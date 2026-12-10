@@ -8,6 +8,7 @@ pub struct Player {
   priv context : @moondsp.DspContext
   priv reverb : @moondsp.StereoReverb
   priv delay : @moondsp.StereoDelay
+  priv dynamics : @moondsp.MasterDynamics
   priv reverb_send : @moondsp.StereoBuffer
   priv reverb_wet : @moondsp.StereoBuffer
   priv delay_send : @moondsp.StereoBuffer
@@ -42,6 +43,7 @@ pub fn Player::Player(
     ) catch {
       _ => abort("the default stereo delay is valid")
     },
+    dynamics: @moondsp.MasterDynamics(ctx.sample_rate()),
     reverb_send: @moondsp.StereoBuffer::filled(size),
     reverb_wet: @moondsp.StereoBuffer::filled(size),
     delay_send: @moondsp.StereoBuffer::filled(size),
@@ -359,11 +361,45 @@ fn Player::apply_delay_bpm(self : Player, bpm : Double) -> Unit {
 }
 
 ///|
+fn Player::apply_master_config(
+  self : Player,
+  config : @mini.MasterConfig,
+) -> Unit {
+  let drive = config.drive()
+  let comp = config.comp()
+  let dynamics_config = if comp == 0.0 {
+    @moondsp.MasterDynamicsConfig(drive~) catch {
+      _ =>
+        abort(
+          "mini MasterConfig invariant guarantees a valid MasterDynamicsConfig",
+        )
+    }
+  } else {
+    @moondsp.MasterDynamicsConfig(
+      drive~,
+      threshold_db=-6.0 - 14.0 * comp,
+      ratio=1.0 + 3.0 * comp,
+      attack=0.010,
+      release=0.120,
+      makeup_db=3.5 * comp,
+    ) catch {
+      _ =>
+        abort(
+          "mini MasterConfig invariant guarantees a valid MasterDynamicsConfig",
+        )
+    }
+  }
+  self.dynamics.configure(dynamics_config)
+}
+
+///|
 fn Player::enter_playing(self : Player, accepted : AcceptedScore) -> Unit {
   self.reverb.reset()
   self.delay.reset()
+  self.dynamics.reset()
   self.apply_delay_config(accepted.score.delay())
   self.apply_delay_bpm(accepted.playback.bpm())
+  self.apply_master_config(accepted.score.master())
   self.session = Playing(accepted)
 }
 
@@ -417,6 +453,7 @@ pub fn Cue::replace(self : Cue) -> Unit raise ReplaceError {
       }
       player.apply_delay_config(accepted.score.delay())
       player.apply_delay_bpm(accepted.playback.bpm())
+      player.apply_master_config(accepted.score.master())
       if session is Paused(_) {
         Paused(accepted)
       } else {
@@ -441,8 +478,10 @@ pub fn Player::play(self : Player) -> Unit raise PlayError {
       score.playback.start()
       self.reverb.reset()
       self.delay.reset()
+      self.dynamics.reset()
       self.apply_delay_config(score.score.delay())
       self.apply_delay_bpm(score.playback.bpm())
+      self.apply_master_config(score.score.master())
       self.session = Playing(score)
     }
   }
@@ -503,6 +542,7 @@ pub fn Player::process(self : Player) -> FaultReason? {
       (right.get(i) + reverb_right.get(i) + delay_right.get(i)) * gain,
     )
   }
+  self.dynamics.process(self.context, self.output)
   self.last_sanitized_count = self.scheduler.last_sanitized_count() +
     @moondsp.sanitize_buffer(left, size) +
     @moondsp.sanitize_buffer(right, size)

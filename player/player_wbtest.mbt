@@ -1461,3 +1461,50 @@ test "delay() declaration configures shared bus across begin, live replace, and 
   assert_true((song_player.delay.feedback() - 0.65).abs() < 1.0e-9)
   assert_true((song_player.delay.damping() - 0.4).abs() < 1.0e-9)
 }
+
+///|
+test "master() default is bit-identical to transparent and live edits reconfigure dynamics" {
+  let dry_player = test_player()
+  let explicit_zero = test_player()
+  let processed_player = test_player()
+  let pattern = "stack(s(\"bd\"), note(\"C3 E3 G3 B3\"))"
+  ignore(dry_player.cue(tracked(dry_player, pattern)).start())
+  ignore(
+    explicit_zero
+    .cue(tracked(explicit_zero, "master(0, 0); \{pattern}"))
+    .start(),
+  )
+  ignore(
+    processed_player
+    .cue(tracked(processed_player, "master(0.5, 0.6); \{pattern}"))
+    .start(),
+  )
+  assert_true(dry_player.dynamics.config().is_transparent())
+  assert_true(explicit_zero.dynamics.config().is_transparent())
+  assert_true(!processed_player.dynamics.config().is_transparent())
+
+  let mut diff_energy = 0.0
+  for _ in 0..<8 {
+    assert_true(dry_player.process() is None)
+    assert_true(explicit_zero.process() is None)
+    assert_true(processed_player.process() is None)
+    let n = dry_player.block_size()
+    for i in 0..<n {
+      // Omitted master() and master(0, 0) are bit-identical.
+      assert_eq(dry_player.left_sample(i), explicit_zero.left_sample(i))
+      assert_eq(dry_player.right_sample(i), explicit_zero.right_sample(i))
+      // Active master(0.5, 0.6) stays finite and bounded under 1.0.
+      let pl = processed_player.left_sample(i)
+      let pr = processed_player.right_sample(i)
+      assert_true(!pl.is_nan() && !pl.is_inf() && pl.abs() < 1.0)
+      assert_true(!pr.is_nan() && !pr.is_inf() && pr.abs() < 1.0)
+      let dl = (pl - dry_player.left_sample(i)).to_double()
+      diff_energy += dl * dl
+    }
+  }
+  assert_true(diff_energy > 0.0)
+
+  // Live edit removing master() restores transparent bypass cleanly.
+  processed_player.cue(tracked(processed_player, pattern)).replace()
+  assert_true(processed_player.dynamics.config().is_transparent())
+}

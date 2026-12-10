@@ -2380,7 +2380,9 @@ fn sample(argument : @mini.Argument) -> String raise {
         | "left_beats"
         | "right_beats"
         | "feedback"
-        | "damping" => "0.5"
+        | "damping"
+        | "drive"
+        | "comp" => "0.5"
         "start" => "8"
         name => fail("no sample for number '\{name}'")
       }
@@ -2898,6 +2900,67 @@ test "delay() declaration rejects duplicates, out-of-range values, and extra arg
     }
     match res {
       Ok(_) => abort("expected invalid delay declaration to fail: " + source)
+      Err(message) => assert_true(message.contains(expected), msg=message)
+    }
+  }
+}
+
+///|
+test "master() declaration parses drive and optional comp with transparent default" {
+  let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
+  let default_cfg = @mini.PlaybackInput::text("note(\"C4\")")
+    .playable_within(window)
+    .master()
+  assert_eq(default_cfg, @mini.MasterConfig::default())
+  assert_true(default_cfg.is_transparent())
+  assert_eq(default_cfg.drive(), 0.0)
+  assert_eq(default_cfg.comp(), 0.0)
+
+  let drive_only = @mini.PlaybackInput::text("master(0.35); note(\"C4\")")
+    .playable_within(window)
+    .master()
+  assert_true(!drive_only.is_transparent())
+  assert_true((drive_only.drive() - 0.35).abs() < 1.0e-9)
+  assert_eq(drive_only.comp(), 0.0)
+
+  let full = @mini.PlaybackInput::text(
+    "bpm(124); delay(0.75, 1); master(0.4, 0.5); note(\"C4\")",
+  ).playable_within(window)
+  assert_eq(full.bpm(), 124.0)
+  assert_true((full.master().drive() - 0.4).abs() < 1.0e-9)
+  assert_true((full.master().comp() - 0.5).abs() < 1.0e-9)
+
+  let song_src = "master(0.25, 0.6); song(bpm(110), section(\"a\", 1, s(\"bd\")), part(\"a1\", \"a\"))"
+  let playable_song = @mini.PlaybackInput::text(song_src).playable_within(
+    window,
+  )
+  assert_eq(playable_song.bpm(), 110.0)
+  assert_true((playable_song.master().drive() - 0.25).abs() < 1.0e-9)
+  assert_true((playable_song.master().comp() - 0.6).abs() < 1.0e-9)
+}
+
+///|
+test "master() declaration rejects duplicates, out-of-range values, and extra args" {
+  let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
+  let cases = [
+    ("master(-0.1); note(\"C4\")", "master() requires drive between 0 and 1"),
+    ("master(1.1); note(\"C4\")", "master() requires drive between 0 and 1"),
+    (
+      "master(0.3, -0.1); note(\"C4\")", "master() requires comp between 0 and 1",
+    ),
+    ("master(0.3, 1.5); note(\"C4\")", "master() requires comp between 0 and 1"),
+    ("master(0.2); master(0.4); note(\"C4\")", "duplicate master(...)"),
+    ("master(0.2, 0.3, 0.4); note(\"C4\")", "expected ')'"),
+  ]
+  for pair in cases {
+    let (source, expected) = pair
+    let res : Result[@mini.Playable, String] = Ok(
+      @mini.PlaybackInput::text(source).playable_within(window),
+    ) catch {
+      err => Err(err.to_string())
+    }
+    match res {
+      Ok(_) => abort("expected invalid master declaration to fail: " + source)
       Err(message) => assert_true(message.contains(expected), msg=message)
     }
   }

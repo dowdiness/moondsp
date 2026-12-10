@@ -655,6 +655,7 @@ pub struct Playable {
   priv material : AdmittedMaterial
   priv bpm : Double
   priv delay : DelayConfig
+  priv master : MasterConfig
   priv window : @pattern.QueryWindow
   priv outline : Array[PartOutline]
   priv solo_sources : SoloSources?
@@ -674,6 +675,11 @@ pub fn Playable::bpm(self : Playable) -> Double {
 ///|
 pub fn Playable::delay(self : Playable) -> DelayConfig {
   self.delay
+}
+
+///|
+pub fn Playable::master(self : Playable) -> MasterConfig {
+  self.master
 }
 
 ///|
