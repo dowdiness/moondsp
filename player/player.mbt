@@ -365,29 +365,14 @@ fn Player::apply_master_config(
   self : Player,
   config : @mini.MasterConfig,
 ) -> Unit {
-  let drive = config.drive()
-  let comp = config.comp()
-  let dynamics_config = if comp == 0.0 {
-    @moondsp.MasterDynamicsConfig(drive~) catch {
-      _ =>
-        abort(
-          "mini MasterConfig invariant guarantees a valid MasterDynamicsConfig",
-        )
-    }
-  } else {
-    @moondsp.MasterDynamicsConfig(
-      drive~,
-      threshold_db=-6.0 - 14.0 * comp,
-      ratio=1.0 + 3.0 * comp,
-      attack=0.010,
-      release=0.120,
-      makeup_db=3.5 * comp,
-    ) catch {
-      _ =>
-        abort(
-          "mini MasterConfig invariant guarantees a valid MasterDynamicsConfig",
-        )
-    }
+  let dynamics_config = @moondsp.MasterDynamicsConfig::glue(
+    drive=config.drive(),
+    comp=config.comp(),
+  ) catch {
+    _ =>
+      abort(
+        "mini MasterConfig invariant guarantees a valid MasterDynamicsConfig",
+      )
   }
   self.dynamics.configure(dynamics_config)
 }
@@ -542,8 +527,11 @@ pub fn Player::process(self : Player) -> FaultReason? {
       (right.get(i) + reverb_right.get(i) + delay_right.get(i)) * gain,
     )
   }
+  let pre_sanitized = @moondsp.sanitize_buffer(left, size) +
+    @moondsp.sanitize_buffer(right, size)
   self.dynamics.process(self.context, self.output)
   self.last_sanitized_count = self.scheduler.last_sanitized_count() +
+    pre_sanitized +
     @moondsp.sanitize_buffer(left, size) +
     @moondsp.sanitize_buffer(right, size)
   if self.session is Playing(score) {

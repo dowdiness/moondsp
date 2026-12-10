@@ -44,6 +44,18 @@ pub suberror DspValueError {
   ChannelLengthMismatch(Int32, Int32)
   /// Not finite, not positive, or exceeds the supported delay capacity.
   InvalidDelayTime(Double)
+  /// Outside 0 to 1.
+  InvalidDrive(Double)
+  /// Outside 0 to 1.
+  InvalidCompAmount(Double)
+  /// Outside -36 to 0 dB.
+  InvalidThresholdDb(Double)
+  /// Outside 1 to 20.
+  InvalidCompressorRatio(Double)
+  /// Outside 0 to 12 dB.
+  InvalidMakeupDb(Double)
+  /// Not finite, not positive, or exceeds the supported dynamics time range.
+  InvalidDynamicsTime(Double)
 }
 
 ///|
@@ -111,6 +123,20 @@ pub impl Show for DspValueError with fn output(self, logger) {
     InvalidDelayTime(seconds) =>
       logger.write_string(
         "delay time \{seconds} s is not finite, not positive, or exceeds capacity",
+      )
+    InvalidDrive(drive) =>
+      logger.write_string("drive \{drive} is outside 0 to 1")
+    InvalidCompAmount(comp) =>
+      logger.write_string("compression amount \{comp} is outside 0 to 1")
+    InvalidThresholdDb(db) =>
+      logger.write_string("threshold \{db} dB is outside -36 to 0 dB")
+    InvalidCompressorRatio(ratio) =>
+      logger.write_string("compressor ratio \{ratio} is outside 1 to 20")
+    InvalidMakeupDb(db) =>
+      logger.write_string("makeup gain \{db} dB is outside 0 to 12 dB")
+    InvalidDynamicsTime(seconds) =>
+      logger.write_string(
+        "dynamics time \{seconds} s is not finite, not positive, or exceeds range",
       )
   }
 }

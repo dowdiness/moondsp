@@ -1,5 +1,5 @@
 ///|
-test "MasterDynamicsConfig defaults are transparent and validates bounds" {
+test "MasterDynamicsConfig defaults are transparent and validates with specific errors" {
   let def = @dsp.MasterDynamicsConfig::default()
   assert_true(def.is_transparent())
   assert_eq(def.drive(), 0.0)
@@ -10,42 +10,60 @@ test "MasterDynamicsConfig defaults are transparent and validates bounds" {
   let nan = 0.0 / 0.0
   let inf = 1.0 / 0.0
   assert_true(
-    (Some(@dsp.MasterDynamicsConfig(drive=-0.1)) catch { _ => None }) is None,
+    (Err(@dsp.MasterDynamicsConfig(drive=-0.1)) catch { e => Ok(e) })
+    is Ok(InvalidDrive(_)),
   )
   assert_true(
-    (Some(@dsp.MasterDynamicsConfig(drive=1.1)) catch { _ => None }) is None,
+    (Err(@dsp.MasterDynamicsConfig(drive=1.1)) catch { e => Ok(e) })
+    is Ok(InvalidDrive(_)),
   )
   assert_true(
-    (Some(@dsp.MasterDynamicsConfig(drive=nan)) catch { _ => None }) is None,
+    (Err(@dsp.MasterDynamicsConfig(drive=nan)) catch { e => Ok(e) })
+    is Ok(InvalidDrive(_)),
   )
   assert_true(
-    (Some(@dsp.MasterDynamicsConfig(threshold_db=0.1)) catch { _ => None })
-    is None,
+    (Err(@dsp.MasterDynamicsConfig(threshold_db=0.1)) catch { e => Ok(e) })
+    is Ok(InvalidThresholdDb(_)),
   )
   assert_true(
-    (Some(@dsp.MasterDynamicsConfig(threshold_db=-40.0)) catch { _ => None })
-    is None,
+    (Err(@dsp.MasterDynamicsConfig(threshold_db=-40.0)) catch { e => Ok(e) })
+    is Ok(InvalidThresholdDb(_)),
   )
   assert_true(
-    (Some(@dsp.MasterDynamicsConfig(ratio=0.5)) catch { _ => None }) is None,
+    (Err(@dsp.MasterDynamicsConfig(ratio=0.5)) catch { e => Ok(e) })
+    is Ok(InvalidCompressorRatio(_)),
   )
   assert_true(
-    (Some(@dsp.MasterDynamicsConfig(ratio=25.0)) catch { _ => None }) is None,
+    (Err(@dsp.MasterDynamicsConfig(ratio=25.0)) catch { e => Ok(e) })
+    is Ok(InvalidCompressorRatio(_)),
   )
   assert_true(
-    (Some(@dsp.MasterDynamicsConfig(attack=0.0)) catch { _ => None }) is None,
+    (Err(@dsp.MasterDynamicsConfig(attack=0.0)) catch { e => Ok(e) })
+    is Ok(InvalidDynamicsTime(_)),
   )
   assert_true(
-    (Some(@dsp.MasterDynamicsConfig(release=inf)) catch { _ => None }) is None,
+    (Err(@dsp.MasterDynamicsConfig(release=inf)) catch { e => Ok(e) })
+    is Ok(InvalidDynamicsTime(_)),
   )
   assert_true(
-    (Some(@dsp.MasterDynamicsConfig(makeup_db=-1.0)) catch { _ => None })
-    is None,
+    (Err(@dsp.MasterDynamicsConfig(makeup_db=-1.0)) catch { e => Ok(e) })
+    is Ok(InvalidMakeupDb(_)),
   )
   assert_true(
-    (Some(@dsp.MasterDynamicsConfig(makeup_db=13.0)) catch { _ => None })
-    is None,
+    (Err(@dsp.MasterDynamicsConfig(makeup_db=13.0)) catch { e => Ok(e) })
+    is Ok(InvalidMakeupDb(_)),
   )
+
+  // Macro constructor validation and transparency
+  assert_true(@dsp.MasterDynamicsConfig::glue().is_transparent())
+  assert_true(
+    (Err(@dsp.MasterDynamicsConfig::glue(comp=1.5)) catch { e => Ok(e) })
+    is Ok(InvalidCompAmount(_)),
+  )
+  let glued = @dsp.MasterDynamicsConfig::glue(drive=0.4, comp=0.5)
+  assert_true(!glued.is_transparent())
+  assert_eq(glued.drive(), 0.4)
+  assert_true(glued.ratio() > 1.0 && glued.threshold_db() < 0.0)
 }
 
 ///|
@@ -68,21 +86,22 @@ test "MasterDynamics transparent default leaves stereo buffer bit-identical" {
 }
 
 ///|
-test "MasterDynamics soft clipper bounds hot peaks smoothly and symmetrically" {
+test "MasterDynamics soft clipper preserves unity gain below knee and bounds peaks under 1.0" {
   let sr = @dsp.SampleRate(48000.0)
   let ctx = @dsp.DspContext(sample_rate=sr, block_size=4)
   let cfg = @dsp.MasterDynamicsConfig(drive=0.5)
   let dynamics = @dsp.MasterDynamics(sr, config=cfg)
   let buf = @dsp.StereoBuffer::filled(4)
+  // Quiet signal below knee (1 - 0.5*0.65 = 0.675) stays bit-identical unity gain
   buf.left().set(0, 0.25)
   buf.right().set(0, -0.25)
+  // Hot peak above knee is smoothly clipped strictly under 1.0
   buf.left().set(1, 2.5)
   buf.right().set(1, -2.5)
   dynamics.process(ctx, buf)
-  // Odd symmetry preserved
-  assert_true((buf.left().get(0) + buf.right().get(0)).abs() < 1.0e-6)
+  assert_eq(buf.left().get(0), (0.25 : Float))
+  assert_eq(buf.right().get(0), (-0.25 : Float))
   assert_true((buf.left().get(1) + buf.right().get(1)).abs() < 1.0e-6)
-  // Hot peak smoothly bounded strictly under 1.0
   assert_true(buf.left().get(1) > 0.9 && buf.left().get(1) < 1.0)
 }
 

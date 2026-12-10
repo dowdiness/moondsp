@@ -83,6 +83,12 @@ pub suberror DspValueError {
   InvalidPulseWidth(Double)
   ChannelLengthMismatch(Int32, Int32)
   InvalidDelayTime(Double)
+  InvalidDrive(Double)
+  InvalidCompAmount(Double)
+  InvalidThresholdDb(Double)
+  InvalidCompressorRatio(Double)
+  InvalidMakeupDb(Double)
+  InvalidDynamicsTime(Double)
 }
 pub impl Show for DspValueError
 
@@ -293,6 +299,7 @@ pub fn MasterDynamicsConfig::MasterDynamicsConfig(drive? : Double, threshold_db?
 pub fn MasterDynamicsConfig::attack(Self) -> Double
 pub fn MasterDynamicsConfig::default() -> Self
 pub fn MasterDynamicsConfig::drive(Self) -> Double
+pub fn MasterDynamicsConfig::glue(drive? : Double, comp? : Double) -> Self raise DspValueError
 pub fn MasterDynamicsConfig::is_transparent(Self) -> Bool
 pub fn MasterDynamicsConfig::makeup_db(Self) -> Double
 pub fn MasterDynamicsConfig::ratio(Self) -> Double
