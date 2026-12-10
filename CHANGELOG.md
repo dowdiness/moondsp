@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **ADR-0044 Slice 2 (`voice` & `scheduler` semantic `VoiceStatus` and MIDI-aligned voice control):**
+  - Replaced `VoiceControlError?` (`None` = success, `Some(err)` = refusal) with
+    a flat, zero-allocation `VoiceStatus` enum (`Applied`,
+    `InvalidVoiceHandle`, `PatchRejected`, `InvalidHeldValue`) and
+    `VoiceStatus::is_applied(self) -> Bool` across `voice` (`VoicePool`,
+    `VoiceSelection`), root facade re-exports, `scheduler`
+    (`PatternScheduler::apply_pattern_voice_effect`,
+    `apply_song_voice_effect`, `queue_pattern_snapshot_effect`,
+    `queue_song_snapshot_effect`), `clap_engine`, and probes.
+  - Renamed `VoicePool::stop_now` → `VoicePool::silence_voice` to pair
+    symmetrically with `VoicePool::silence_all` while preserving MIDI-aligned
+    `note_off` / `note_off_all`.
+
 - **ADR-0043 Phase 3 (`@moondsp/browser` TypeScript & browser API migration):**
   - Renamed `Graph(params, build)` / `Graph<Name, Gate>` to
     `Patch(params, build)` / `Patch<Name, Gate>`, `GraphBuilder<Name>` to

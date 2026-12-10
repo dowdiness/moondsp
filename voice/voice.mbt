@@ -119,35 +119,43 @@ pub impl Show for VoicePoolError with fn output(self, logger) {
 pub extend VoicePoolError with Show::{to_string, output}
 
 ///|
-/// Why a voice control changes nothing. Returning one allocates nothing; the
-/// pool's `last_rejection` names the handle, key, target and value.
+/// Flat, zero-allocation outcome of a voice pool control operation.
+/// When not `Applied`, the pool's `last_rejection` names the handle, key,
+/// target, and value off the audio thread.
 #derive(Debug, Eq)
-pub(all) enum VoiceControlError {
+pub(all) enum VoiceStatus {
+  /// The voice operation succeeded.
+  Applied
   /// The handle's voice was stolen, or no longer sounds.
   InvalidVoiceHandle
   /// The voice's patch refused a control.
-  Patch
+  PatchRejected
   /// The note would have no gate length.
   InvalidHeldValue
 }
 
 ///|
-pub extend VoiceControlError with @moonbitlang/core/debug.Debug::{to_repr}
+pub fn VoiceStatus::is_applied(self : VoiceStatus) -> Bool {
+  self is Applied
+}
 
 ///|
-pub extend VoiceControlError with Eq::{not_equal, equal}
+pub extend VoiceStatus with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub impl Show for VoiceControlError with fn output(self, logger) {
+pub extend VoiceStatus with Eq::{not_equal, equal}
+
+///|
+pub impl Show for VoiceStatus with fn output(self, logger) {
   logger.write_string(@debug.to_string(self))
 }
 
 ///|
-pub extend VoiceControlError with Show::{to_string, output}
+pub extend VoiceStatus with Show::{to_string, output}
 
 ///|
 /// What a pool's last refused voice control was: its `last_rejection`, one
-/// case for each `VoiceControlError`.
+/// case for each refused `VoiceStatus`.
 #derive(Debug, Eq)
 pub(all) enum VoiceRejection {
   InvalidVoiceHandle(VoiceHandle)
@@ -217,7 +225,7 @@ fn Refusal::Refusal(graph : AudioPatch[@control.Control]) -> Refusal {
 
 ///|
 /// Record that `handle` names no sounding voice.
-fn Refusal::stale(self : Refusal, handle : VoiceHandle) -> VoiceControlError {
+fn Refusal::stale(self : Refusal, handle : VoiceHandle) -> VoiceStatus {
   self.handle = handle
   self.refused = Some(Stale)
   InvalidVoiceHandle
@@ -229,7 +237,7 @@ fn Refusal::held(
   self : Refusal,
   key : @control.Control,
   value : Double,
-) -> VoiceControlError {
+) -> VoiceStatus {
   self.key = key
   self.value = value
   self.refused = Some(Held)
@@ -241,25 +249,25 @@ fn Refusal::held(
 fn Refusal::refused_by(
   self : Refusal,
   graph : AudioPatch[@control.Control],
-) -> VoiceControlError {
+) -> VoiceStatus {
   self.graph = graph
   self.refused = Some(ByGraph)
-  Patch
+  PatchRejected
 }
 
 ///|
 /// Record that a voice control wrote `Gate` by key.
-fn Refusal::gate_write(self : Refusal) -> VoiceControlError {
+fn Refusal::gate_write(self : Refusal) -> VoiceStatus {
   self.refused = Some(GateKey)
-  Patch
+  PatchRejected
 }
 
 ///|
 /// Record that the `entry`-th write of a staged batch wrote `Gate`.
-fn Refusal::gate_entry(self : Refusal, entry : Int32) -> VoiceControlError {
+fn Refusal::gate_entry(self : Refusal, entry : Int32) -> VoiceStatus {
   self.entry = entry
   self.refused = Some(GateEntry)
-  Patch
+  PatchRejected
 }
 
 ///|
@@ -735,7 +743,7 @@ fn[C : @control.ControlSource] onset_value(
 pub fn[C : @control.ControlSource] VoicePool::check_note_on(
   self : VoicePool,
   controls : C,
-) -> VoiceControlError? {
+) -> VoiceStatus {
   let mut held = false
   let mut seconds = 0.0
   if self.envelope is Full(default_attack) && !controls.value(Hold).is_absent() {
@@ -746,14 +754,14 @@ pub fn[C : @control.ControlSource] VoicePool::check_note_on(
       value
     } else {
       self.refusal.refused = Some(MissingAttack)
-      return Some(InvalidHeldValue)
+      return InvalidHeldValue
     }
     let hold = controls.value(Hold).unwrap_or(0.0)
     guard @control.Control::Attack.admits(attack) else {
-      return Some(self.refusal.held(Attack, attack))
+      return self.refusal.held(Attack, attack)
     }
     guard @control.Control::Hold.admits(hold) else {
-      return Some(self.refusal.held(Hold, hold))
+      return self.refusal.held(Hold, hold)
     }
     held = true
     seconds = attack + hold
@@ -778,9 +786,9 @@ pub fn[C : @control.ControlSource] VoicePool::check_note_on(
     onset.set(gate, 1.0)
   }
   if !(voicing.graph.check(onset) is Applied) {
-    return Some(self.refusal.refused_by(voicing.graph))
+    return self.refusal.refused_by(voicing.graph)
   }
-  None
+  Applied
 }
 
 ///|
@@ -800,17 +808,16 @@ pub fn[C : @control.ControlSource] VoicePool::start_note(
   self : VoicePool,
   controls : C,
   into~ : StartedNote,
-) -> VoiceControlError? {
-  if self.check_note_on(controls) is Some(error) {
-    return Some(error)
-  }
+) -> VoiceStatus {
+  let check = self.check_note_on(controls)
+  guard check is Applied else { return check }
   let held = self.onset_held
   let seconds = self.onset_seconds
   let slot = self.slots[self.find_slot()]
   let voicing = slot.prepared
   let keys = voicing.patch.bindings().keys()
   if !(voicing.graph.restart(self.onset) is Applied) {
-    return Some(self.refusal.refused_by(voicing.graph))
+    return self.refusal.refused_by(voicing.graph)
   }
   slot.begin()
   for index in 0..<keys.length() {
@@ -827,7 +834,7 @@ pub fn[C : @control.ControlSource] VoicePool::start_note(
   )
   into.gate = if held { AfterSeconds } else { EventEnd }
   into.seconds = seconds
-  None
+  Applied
 }
 
 ///|
@@ -862,13 +869,13 @@ pub fn VoicePool::update_follows(
 pub fn VoicePool::note_off(
   self : VoicePool,
   handle : VoiceHandle,
-) -> VoiceControlError? {
+) -> VoiceStatus {
   guard self.sounding_slot(handle) is Some(slot) else {
-    return Some(self.refusal.stale(handle))
+    return self.refusal.stale(handle)
   }
   slot.playing.close_gates()
   slot.state = VoiceState::Releasing
-  None
+  Applied
 }
 
 ///|
@@ -880,18 +887,18 @@ fn Voicing::close_gates(self : Voicing) -> Unit {
 }
 
 ///|
-/// Silence the voice behind `handle` at once; `None` when it stops,
+/// Silence the voice behind `handle` at once; returns `Applied` when it stops,
 /// otherwise why not. Allocates nothing.
-pub fn VoicePool::stop_now(
+pub fn VoicePool::silence_voice(
   self : VoicePool,
   handle : VoiceHandle,
-) -> VoiceControlError? {
+) -> VoiceStatus {
   guard self.sounding_slot(handle) is Some(slot) else {
-    return Some(self.refusal.stale(handle))
+    return self.refusal.stale(handle)
   }
   slot.playing.graph.reset()
   slot.state = VoiceState::Idle
-  None
+  Applied
 }
 
 ///|
@@ -952,16 +959,16 @@ pub fn VoiceSelection::clear(self : VoiceSelection) -> Unit {
 pub fn VoiceSelection::push(
   self : VoiceSelection,
   handle : VoiceHandle,
-) -> VoiceControlError? {
+) -> VoiceStatus {
   guard self.pool.sounding_slot(handle) is Some(slot) else {
-    return Some(self.pool.refusal.stale(handle))
+    return self.pool.refusal.stale(handle)
   }
   if !self.chosen[slot.index] {
     self.chosen[slot.index] = true
     self.count += 1
   }
   self.handles[slot.index] = handle
-  None
+  Applied
 }
 
 ///|
@@ -981,19 +988,18 @@ pub fn VoiceSelection::length(self : VoiceSelection) -> Int32 {
 pub fn VoiceSelection::apply(
   self : VoiceSelection,
   batch : ControlUpdate[@control.Control],
-) -> VoiceControlError? {
+) -> VoiceStatus {
   let pool = self.pool
   for index, chosen in self.chosen {
     if chosen && pool.sounding_slot(self.handles[index]) is None {
-      return Some(pool.refusal.stale(self.handles[index]))
+      return pool.refusal.stale(self.handles[index])
     }
   }
-  if pool.refuse_gate(batch) is Some(error) {
-    return Some(error)
-  }
+  let gate_check = pool.refuse_gate(batch)
+  guard gate_check is Applied else { return gate_check }
   for index, chosen in self.chosen {
     if chosen && !(pool.slots[index].addressed.check(batch) is Applied) {
-      return Some(pool.refusal.refused_by(pool.slots[index].addressed))
+      return pool.refusal.refused_by(pool.slots[index].addressed)
     }
   }
   for index, chosen in self.chosen {
@@ -1001,7 +1007,7 @@ pub fn VoiceSelection::apply(
       ignore(pool.slots[index].addressed.apply(batch))
     }
   }
-  None
+  Applied
 }
 
 ///|
@@ -1010,14 +1016,14 @@ pub fn VoiceSelection::apply(
 fn VoicePool::refuse_gate(
   self : VoicePool,
   batch : ControlUpdate[@control.Control],
-) -> VoiceControlError? {
-  guard self.gate is Some(gate) else { return None }
+) -> VoiceStatus {
+  guard self.gate is Some(gate) else { return Applied }
   for entry in 0..<batch.length() {
     if batch.slot(entry) == gate {
-      return Some(self.refusal.gate_entry(entry))
+      return self.refusal.gate_entry(entry)
     }
   }
-  None
+  Applied
 }
 
 ///|
@@ -1028,15 +1034,15 @@ pub fn VoicePool::set(
   handle : VoiceHandle,
   key : @control.Control,
   value : Double,
-) -> VoiceControlError? {
+) -> VoiceStatus {
   guard self.sounding_slot(handle) is Some(slot) else {
-    return Some(self.refusal.stale(handle))
+    return self.refusal.stale(handle)
   }
-  guard !(key is Gate) else { return Some(self.refusal.gate_write()) }
+  guard !(key is Gate) else { return self.refusal.gate_write() }
   if !(slot.playing.graph.set(key, value) is Applied) {
-    return Some(self.refusal.refused_by(slot.playing.graph))
+    return self.refusal.refused_by(slot.playing.graph)
   }
-  None
+  Applied
 }
 
 ///|
@@ -1048,17 +1054,16 @@ pub fn VoicePool::apply(
   self : VoicePool,
   handle : VoiceHandle,
   batch : ControlUpdate[@control.Control],
-) -> VoiceControlError? {
+) -> VoiceStatus {
   guard self.sounding_slot(handle) is Some(slot) else {
-    return Some(self.refusal.stale(handle))
+    return self.refusal.stale(handle)
   }
-  if self.refuse_gate(batch) is Some(error) {
-    return Some(error)
-  }
+  let gate_check = self.refuse_gate(batch)
+  guard gate_check is Applied else { return gate_check }
   if !(slot.addressed.apply(batch) is Applied) {
-    return Some(self.refusal.refused_by(slot.addressed))
+    return self.refusal.refused_by(slot.addressed)
   }
-  None
+  Applied
 }
 
 ///|

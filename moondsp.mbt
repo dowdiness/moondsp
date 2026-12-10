@@ -141,7 +141,7 @@ pub using @voice {
   type NoteGate,
   type StartedNote,
   type VoiceParam,
-  type VoiceControlError,
+  type VoiceStatus,
   type VoiceRejection,
   type VoiceHandle,
   type VoicePoolError,

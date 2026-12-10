@@ -59,8 +59,8 @@ fn[C : @control.ControlSource] start(
 ) -> @voice.VoiceHandle? {
   let start = @voice.StartedNote()
   match pool.start_note(controls, into=start) {
-    None => Some(start.handle())
-    Some(_) => None
+    Applied => Some(start.handle())
+    _ => None
   }
 }
 
@@ -82,9 +82,9 @@ test "voice gain is validated as Double and multiplied with pan as Float" {
   assert_eq(right.get(0), Float::from_double(0.1) * @dsp.pan_right_gain(centre))
   // The two adjacent Double controls straddle Float's overflow midpoint.
   let last_finite = 0x1.fffffefffffffp127
-  assert_eq(pool.set(handle, Gain, last_finite), None)
-  assert_true(pool.set(handle, Gain, 0x1.ffffffp127) is Some(_))
-  assert_eq(pool.set(handle, Pan, -1.0), None)
+  assert_eq(pool.set(handle, Gain, last_finite), Applied)
+  assert_true(pool.set(handle, Gain, 0x1.ffffffp127) is PatchRejected)
+  assert_eq(pool.set(handle, Pan, -1.0), Applied)
   left.fill(0.0)
   right.fill(0.0)
   pool.process(ctx, output~)
@@ -242,7 +242,7 @@ test "drum template sd: noise envelope decays to silence via envelope_gain" {
   }
   assert_true(has_nonzero)
   // After note_off + several blocks, output should decay to silence
-  assert_true(pool.note_off(handle) is None)
+  assert_true(pool.note_off(handle) is Applied)
   for j = 0; j < 50; j = j + 1 {
     let output = @dsp.StereoBuffer::filled(128)
     pool.process(ctx, output~)
@@ -324,7 +324,7 @@ test "followed values reach a releasing voice and end with the voice's slot" {
     ignore(level())
   }
   let full = level()
-  assert_true(pool.note_off(first) is None)
+  assert_true(pool.note_off(first) is Applied)
   pool.update_follows(1L, 4L)
   let released = level()
   assert_true(pool.voice_state(first) is Releasing)
@@ -423,7 +423,7 @@ fn sample_voice_restart(
   render()
   assert_eq(store.register(0, second, root_pitch=60.0), None)
   if !steal {
-    assert_true(pool.stop_now(earlier) is None)
+    assert_true(pool.silence_voice(earlier) is Applied)
   }
   let later = start(pool, play).unwrap()
   render()
@@ -557,7 +557,7 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
   }
   // The sounding voice plays the first waveform, 4,796 samples from its end,
   // and keeps it through its release.
-  assert_true(pool.note_off(voice) is None)
+  assert_true(pool.note_off(voice) is Applied)
   pool.process(ctx, output~)
   assert_true(pool.voice_state(voice) is @voice.VoiceState::Releasing)
   scan()
@@ -632,7 +632,7 @@ test "one follower sets every target its key binds, each at its scale" {
   // 0.25 × 0.5: only the first target would give 0.25, only the second 0.5.
   assert_true((level() / full - 0.125).abs() < 0.000001)
   // A killed voice follows nothing.
-  assert_true(pool.stop_now(handle) is None)
+  assert_true(pool.silence_voice(handle) is Applied)
   assert_true(pool.followed_key(handle, 0) is None)
   assert_true(pool.followed_reader(handle, 0) is None)
 }
@@ -685,15 +685,15 @@ test "staged voice controls that write the template's gate slot are refused and 
     let batch = @graph.ControlUpdate(2)
     batch.set(template.slot(Gain).unwrap(), 0.5)
     batch.set(template.slot(Gate).unwrap(), closing)
-    assert_true(pool.apply(handle, batch) is Some(Patch))
+    assert_true(pool.apply(handle, batch) is PatchRejected)
     @debug.assert_eq(
       pool.last_rejection(),
       Some(Patch(UnknownKey(@control.Control::Gate, entry=Some(1)))),
     )
     ignore(pool.note_off(@voice.StartedNote().handle()))
     let selection = @voice.VoiceSelection(pool)
-    assert_true(selection.push(handle) is None)
-    assert_true(selection.apply(batch) is Some(Patch))
+    assert_true(selection.push(handle) is Applied)
+    assert_true(selection.apply(batch) is PatchRejected)
     @debug.assert_eq(
       pool.last_rejection(),
       Some(Patch(UnknownKey(@control.Control::Gate, entry=Some(1)))),
@@ -725,14 +725,14 @@ test "a chosen voice that stops sounding before its selection applies is refused
   let kept = start(pool, Map::from_array([(@control.Control::Gain, 1.0)])).unwrap()
   let killed = start(pool, Map::from_array([(@control.Control::Gain, 1.0)])).unwrap()
   let selection = @voice.VoiceSelection(pool)
-  assert_true(selection.push(kept) is None)
-  assert_true(selection.push(killed) is None)
-  assert_true(selection.push(kept) is None)
+  assert_true(selection.push(kept) is Applied)
+  assert_true(selection.push(killed) is Applied)
+  assert_true(selection.push(kept) is Applied)
   @debug.assert_eq(selection.length(), 2)
-  assert_true(pool.stop_now(killed) is None)
+  assert_true(pool.silence_voice(killed) is Applied)
   let batch = @graph.ControlUpdate(1)
   batch.set(pool.slot(Gain).unwrap(), 0.5)
-  assert_true(selection.apply(batch) is Some(InvalidVoiceHandle))
+  assert_true(selection.apply(batch) is InvalidVoiceHandle)
   @debug.assert_eq(pool.last_rejection(), Some(InvalidVoiceHandle(killed)))
   let output = @dsp.StereoBuffer::filled(8)
   let left = output.left()
@@ -741,9 +741,9 @@ test "a chosen voice that stops sounding before its selection applies is refused
   assert_true(left.all(x => (x - centre).abs() < 0.000001))
   selection.clear()
   @debug.assert_eq(selection.length(), 0)
-  assert_true(selection.push(killed) is Some(InvalidVoiceHandle))
-  assert_true(selection.push(kept) is None)
-  assert_true(selection.apply(batch) is None)
+  assert_true(selection.push(killed) is InvalidVoiceHandle)
+  assert_true(selection.push(kept) is Applied)
+  assert_true(selection.apply(batch) is Applied)
   left.fill(0.0)
   pool.process(ctx, output~)
   assert_true(left.all(x => (x - 0.5 * centre).abs() < 0.000001))
@@ -758,11 +758,9 @@ test "a note start no note has written names no voice of any pool" {
     start(pool, Map::from_array([(@control.Control::Gain, 1.0)])) is Some(_),
   )
   assert_true(pool.voice_state(unstarted) is Idle)
-  assert_true(pool.note_off(unstarted) is Some(InvalidVoiceHandle))
-  assert_true(pool.stop_now(unstarted) is Some(InvalidVoiceHandle))
-  assert_true(
-    @voice.VoiceSelection(pool).push(unstarted) is Some(InvalidVoiceHandle),
-  )
+  assert_true(pool.note_off(unstarted) is InvalidVoiceHandle)
+  assert_true(pool.silence_voice(unstarted) is InvalidVoiceHandle)
+  assert_true(@voice.VoiceSelection(pool).push(unstarted) is InvalidVoiceHandle)
   assert_true(pool.followed_key(unstarted, 0) is None)
   @debug.assert_eq(pool.active_voice_count(), 1)
 }
@@ -842,7 +840,7 @@ test "zero-length block does not reclaim active non-ADSR or delay-tail voices" {
   let delay_pool = unbound_pool(delay_nodes, ctx, max_voices=1)
   let delay_handle = start(delay_pool, fixed([])).unwrap()
   delay_pool.process(ctx, output~)
-  assert_true(delay_pool.note_off(delay_handle) is None)
+  assert_true(delay_pool.note_off(delay_handle) is Applied)
   left.fill(0.0)
   right.fill(0.0)
   delay_pool.process(ctx, output~)
