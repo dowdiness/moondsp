@@ -260,7 +260,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
           .all(handle => pool.voice_state(handle) == state_of(handle)) else {
           return false
         }
-        let result = pool.start_note(controls, into=start)
+        let result = pool.note_on(controls, into=start)
         guard checked == result &&
           (
             result is Applied ||
@@ -520,7 +520,7 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
       (Room, gen.between(0.0, 1.0)),
       (Speed, graph_boost(gen)),
     ]
-    guard pool.start_note(Map::from_array(values), into=start) is Applied else {
+    guard pool.note_on(Map::from_array(values), into=start) is Applied else {
       return false
     }
     let onset = @graph.ControlUpdate(values.length() + 1)
@@ -625,7 +625,7 @@ fn unwritten_start_names_no_voice(seed : Int32) -> Bool raise {
   let start = @voice.StartedNote()
   let unwritten = @voice.StartedNote().handle()
   for _ in 0..<gen.next(12) {
-    guard pool.start_note(
+    guard pool.note_on(
         Map::from_array([(@control.Control::Note, gen.between(40.0, 80.0))]),
         into=start,
       )

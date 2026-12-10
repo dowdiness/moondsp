@@ -7,7 +7,7 @@ test "a block past the clock's range is refused and moves nothing, until a resta
   )
   sequencer.start()
   for _ in 0..<268 {
-    assert_true(sequencer.clock.advance(4294967295U) is None)
+    assert_true(sequencer.clock.advance(4294967295U) is Completed)
   }
   let before = (
     sequencer.clock.sample(),
@@ -102,7 +102,7 @@ test "current_step and step_phase do not overflow at max rate, max steps, and ne
   )
   sequencer.start()
   for _ in 0..<200 {
-    assert_true(sequencer.clock.advance(4294967295U) is None)
+    assert_true(sequencer.clock.advance(4294967295U) is Completed)
   }
   assert_true(sequencer.clock.ticks > 0L)
   let step = sequencer.current_step()

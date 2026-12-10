@@ -115,8 +115,8 @@ fn[T] play_shared(
       cursor_a.play(track_a)
     }
     match clock.begin_block(frames) {
-      None => ()
-      Some(_) => sum = sum + 3.0
+      Completed => ()
+      Exhausted => sum = sum + 3.0
     }
     match cursor_a.begin_block() {
       Ready => ()

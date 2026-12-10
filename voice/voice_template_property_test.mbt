@@ -186,7 +186,7 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
         // The pool still plays the earlier template: its level, set by the
         // note, centred.
         let start = @voice.StartedNote()
-        guard pool.start_note(fixed([(Note, 0.5)]), into=start) is Applied &&
+        guard pool.note_on(fixed([(Note, 0.5)]), into=start) is Applied &&
           pool.active_voice_count() == 1 else {
           return false
         }
@@ -212,7 +212,7 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
   }
   let start = @voice.StartedNote()
   guard pool.slot(Gate) is None &&
-    pool.start_note(fixed([]), into=start) is Applied else {
+    pool.note_on(fixed([]), into=start) is Applied else {
     return false
   }
   let handle = start.handle()
@@ -336,7 +336,7 @@ fn held_notes_gate_for_attack_and_hold(seed : Int32) -> Bool raise {
     guard pool.active_voice_count() == sounding && start.handle().slot() == -1 else {
       return false
     }
-    let result = pool.start_note(controls, into=start)
+    let result = pool.note_on(controls, into=start)
     guard checked == result &&
       (
         result is Applied ||
@@ -422,14 +422,14 @@ test "prop: held notes distinguish a bound envelope key from its missing default
     let controls : Map[@control.Control, Double] = Map([(Hold, hold)])
     let start = @voice.StartedNote()
     if primary is Attack {
-      guard pool.start_note(controls, into=start) is InvalidHeldValue &&
+      guard pool.note_on(controls, into=start) is InvalidHeldValue &&
         pool.last_rejection() is Some(MissingHeldAttack) &&
         pool.active_voice_count() == 0 else {
         return false
       }
       controls[Attack] = attack
     }
-    pool.start_note(controls, into=start) is Applied &&
+    pool.note_on(controls, into=start) is Applied &&
     start.gate() is AfterSeconds &&
     start.seconds() == attack + hold
   })
@@ -595,14 +595,14 @@ fn voice_cells_stay_in_domain(seed : Int32) -> Bool raise {
           @control.Control::all()
           .iter()
           .all(key => pool.bindings(key) == earlier.bindings().bindings(key)) &&
-          pool.start_note(fixed([]), into=start) is Applied &&
+          pool.note_on(fixed([]), into=start) is Applied &&
           mixes_at(pool, 0.0, 0.0)
     }
     pool
   }
   let pan = if with_pan { initial } else { 0.0 }
   guard !refused &&
-    pool.start_note(fixed([]), into=start) is Applied &&
+    pool.note_on(fixed([]), into=start) is Applied &&
     mixes_at(pool, pan, send) &&
     pool.set(start.handle(), Gain, gen.between(1.0e39, 1.0e40)) is PatchRejected &&
     mixes_at(pool, pan, send) else {
@@ -665,7 +665,7 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
     let op = if step == 0 { 0 } else { gen.next(5) }
     match op {
       0 => {
-        guard pool.start_note(fixed([]), into=start) is Applied else {
+        guard pool.note_on(fixed([]), into=start) is Applied else {
           return false
         }
         issued.push(start.handle())

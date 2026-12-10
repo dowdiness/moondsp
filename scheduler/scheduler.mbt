@@ -225,7 +225,7 @@ fn PatternScheduler::start_note(
   sourced : @playback.PlaybackSourcedEvent,
   whole : @pattern.TimeSpan,
   sample : Int64,
-) -> @transport.ClockExhausted? {
+) -> @transport.ClockStatus {
   let event = sourced.event()
   // The pool's bindings decide what each key sets and in which unit.
   let controls = self.note_on_controls
@@ -234,21 +234,21 @@ fn PatternScheduler::start_note(
   let id = (self.route)(event.value.sound)
   guard physical_equal(id.owner, self.owner) && id.index < self.pools.length() else {
     self.rejected_notes += 1
-    return None
+    return Completed
   }
   let span_gate = match parse_gate_policy(controls.controls) {
-    Some(Skip) => return None
+    Some(Skip) => return Completed
     Some(Play(span_gate)) => span_gate
     None => {
       self.rejected_notes += 1
-      return None
+      return Completed
     }
   }
   let instrument = id.index
   let pool = self.pools[instrument]
-  guard pool.start_note(controls, into=self.started) is Applied else {
+  guard pool.note_on(controls, into=self.started) is Applied else {
     self.rejected_notes += 1
-    return None
+    return Completed
   }
   let started = self.started
   let handle = started.handle()
@@ -262,14 +262,14 @@ fn PatternScheduler::start_note(
       self.clock,
     )
     is Some(release) else {
-    return Some(@transport.ClockExhausted)
+    return Exhausted
   }
   self.active_notes.push_note(instrument~, handle~, origin~, release~)
   self.follow_voice(instrument, handle, controls.controls)
   if self.onset_observer is Some(report) && sourced.source() is Some(source) {
     report(sample, source)
   }
-  None
+  Completed
 }
 
 ///|
@@ -386,7 +386,7 @@ fn PatternScheduler::process_block(
   output : @moondsp.StereoBuffer,
   reverb_send : @moondsp.StereoBuffer?,
   delay_send : @moondsp.StereoBuffer?,
-) -> @transport.ClockExhausted? {
+) -> @transport.ClockStatus {
   let sounding = self.playback_state.sounding_at(num, den)
   self.active_notes.expire_at_sample(self.pools, sample_begin)
   let sample_end = self.clock.sample()
@@ -409,8 +409,8 @@ fn PatternScheduler::process_block(
         self.carried_whole[i],
         sample_begin,
       )
-      is Some(e) {
-      return Some(e)
+      is Exhausted {
+      return Exhausted
     }
   }
   self.carried_sourced.clear()
@@ -431,7 +431,7 @@ fn PatternScheduler::process_block(
         continue
       }
       guard @transport.reachable(whole.begin) is Some(begin) else {
-        return Some(@transport.ClockExhausted)
+        return Exhausted
       }
       let start = self.clock.sample_at(begin)
       if start == sample_end {
@@ -442,8 +442,8 @@ fn PatternScheduler::process_block(
       cursor = self.render_until(
         cursor, start, sample_begin, output, reverb_send, delay_send,
       )
-      if self.start_note(sourced, whole, start) is Some(e) {
-        return Some(e)
+      if self.start_note(sourced, whole, start) is Exhausted {
+        return Exhausted
       }
     }
     self.query_events.clear()
@@ -453,7 +453,7 @@ fn PatternScheduler::process_block(
       cursor, sample_end, sample_begin, output, reverb_send, delay_send,
     ),
   )
-  None
+  Completed
 }
 
 ///|
@@ -466,7 +466,7 @@ pub fn PatternScheduler::render_block(
   output~ : @moondsp.StereoBuffer,
   reverb_send? : @moondsp.StereoBuffer,
   delay_send? : @moondsp.StereoBuffer,
-) -> @transport.ClockExhausted? {
+) -> @transport.ClockStatus {
   self.render_snapshot_outputs(output, reverb_send, delay_send)
 }
 
@@ -509,7 +509,7 @@ fn PatternScheduler::render_snapshot_outputs(
   output : @moondsp.StereoBuffer,
   reverb_send : @moondsp.StereoBuffer?,
   delay_send : @moondsp.StereoBuffer?,
-) -> @transport.ClockExhausted? {
+) -> @transport.ClockStatus {
   self.last_sanitized_count = 0
   // Stop advancing the musical clock once a finite song has reached its end
   // and all active notes have finished gating off; only pool releases remain.
@@ -517,21 +517,21 @@ fn PatternScheduler::render_snapshot_outputs(
     self.carried_sourced.is_empty() &&
     self.playback_state.is_finite_song_finished(self.clock) {
     self.render_pools_only(output, reverb_send, delay_send)
-    return None
+    return Completed
   }
   let sample_begin = self.clock.sample()
   let num = self.clock.position_num()
   let den = self.clock.position_den()
-  let failed = match
+  let status = match
     self.clock.advance(self.ctx.block_size().reinterpret_as_uint()) {
-    Some(e) => Some(e)
-    None =>
+    Exhausted => @transport.ClockStatus::Exhausted
+    Completed =>
       self.process_block(
         sample_begin, num, den, output, reverb_send, delay_send,
       )
   }
   let size = self.ctx.block_size()
-  if failed is Some(_) {
+  if status is Exhausted {
     output.fill(0.0)
     if reverb_send is Some(bus) {
       bus.fill(0.0)
@@ -554,7 +554,7 @@ fn PatternScheduler::render_snapshot_outputs(
       self.last_sanitized_count += sanitize_stereo(bus, size)
     }
   }
-  failed
+  status
 }
 
 ///|

@@ -58,7 +58,7 @@ fn[C : @control.ControlSource] start(
   controls : C,
 ) -> @voice.VoiceHandle? {
   let start = @voice.StartedNote()
-  match pool.start_note(controls, into=start) {
+  match pool.note_on(controls, into=start) {
     Applied => Some(start.handle())
     _ => None
   }

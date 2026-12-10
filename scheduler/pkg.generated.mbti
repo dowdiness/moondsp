@@ -103,7 +103,7 @@ pub fn PatternScheduler::queue_pattern_snapshot_effect(Self, PlaybackSnapshot, P
 pub fn PatternScheduler::queue_playback_snapshot(Self, PlaybackSnapshot) -> Unit
 pub fn PatternScheduler::queue_song_snapshot_effect(Self, PlaybackSnapshot, SongVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus
 pub fn PatternScheduler::rejected_note_count(Self) -> Int32
-pub fn PatternScheduler::render_block(Self, output~ : @dsp.StereoBuffer, reverb_send? : @dsp.StereoBuffer, delay_send? : @dsp.StereoBuffer) -> @transport.ClockExhausted?
+pub fn PatternScheduler::render_block(Self, output~ : @dsp.StereoBuffer, reverb_send? : @dsp.StereoBuffer, delay_send? : @dsp.StereoBuffer) -> @transport.ClockStatus
 pub fn PatternScheduler::reset_transport(Self) -> Unit
 pub fn PatternScheduler::reset_transport_and_kill_notes(Self) -> Unit
 pub fn PatternScheduler::sample_at(Self, @time.Rational) -> Int64 raise @transport.ClockExhausted

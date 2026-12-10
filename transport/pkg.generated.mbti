@@ -75,9 +75,9 @@ pub fn BlockStatus::to_repr(Self) -> @debug.Repr
 pub struct Clock {
   // private fields
 }
-pub fn Clock::advance(Self, UInt32) -> ClockExhausted?
+pub fn Clock::advance(Self, UInt32) -> ClockStatus
 pub fn Clock::at_start(Tempo, SampleRate) -> Self
-pub fn Clock::begin_block(Self, BlockFrames) -> ClockExhausted?
+pub fn Clock::begin_block(Self, BlockFrames) -> ClockStatus
 pub fn Clock::block_span(Self, BlockFrames, tempo? : Tempo) -> @time.Rational
 pub fn Clock::grid(Self) -> TickGrid
 pub fn Clock::has_reached(Self, Reachable) -> Bool
@@ -92,6 +92,16 @@ pub fn Clock::set_tempo(Self, Tempo) -> Unit
 pub fn Clock::start(Self) -> Unit
 pub fn Clock::stop(Self) -> Unit
 pub fn Clock::tempo(Self) -> Tempo
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClockStatus {
+  Completed
+  Exhausted
+}
+pub fn ClockStatus::equal(Self, Self) -> Bool
+pub fn ClockStatus::is_completed(Self) -> Bool
+pub fn ClockStatus::not_equal(Self, Self) -> Bool
+pub fn ClockStatus::to_repr(Self) -> @debug.Repr
 
 pub struct Reachable(@time.Rational)
 

@@ -243,7 +243,7 @@ fn RenderGen::cyclic_graph(self : RenderGen) -> Array[DspNode[Int32]] {
       0 => DspNode::noise(42U)
       1 => DspNode::mix(any(), any())
       2 => DspNode::mul(any(), any())
-      3 => DspNode::envelope_gain(input=any(), envelope=any(), amount=0.5)
+      3 => DspNode::envelope_gain(input=any(), envelope=any(), level=0.5)
       4 => DspNode::oscillator_from(any(), @dsp.Waveform::Sine, phase=any())
       _ =>
         DspNode::delay(

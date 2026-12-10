@@ -213,7 +213,7 @@ fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
           DspNode::envelope_gain(
             input=mono(),
             envelope=mono(),
-            amount=self.param_value(FiniteSignal),
+            level=self.param_value(FiniteSignal),
           ),
           false,
         )

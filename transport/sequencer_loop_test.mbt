@@ -98,8 +98,8 @@ test "a long loop reaches its exact high step at the maximum sample rate" {
     clock,
   )
   clock.start()
-  assert_true(clock.advance(1105966080U) is None)
-  assert_true(clock.begin_block(@transport.BlockFrames(1)) is None)
+  assert_true(clock.advance(1105966080U) is Completed)
+  assert_true(clock.begin_block(@transport.BlockFrames(1)) is Completed)
   assert_true(cursor.begin_block() is Ready)
   assert_eq(cursor.current_step(), 48002)
   assert_eq(cursor.next_onset(), Some(48002))

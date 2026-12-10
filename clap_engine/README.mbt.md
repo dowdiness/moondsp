@@ -90,7 +90,7 @@ rendered span every sounding voice reads the buses it follows, including
 voices in their release tail. The engine is an ordinary bound instrument: its
 template binds the note's MIDI key to the oscillator's pitch and the envelope's
 gate, voice gain to the envelope gain, cutoff and resonance to the filter, and
-pan to the voice frame. A note starts with `VoicePool::start_note` through a
+pan to the voice frame. A note starts with `VoicePool::note_on` through a
 control source over the buses, so it follows them from its onset; its velocity
 is a constant on its voice-frame gain. Master gain scales the summed output.
 

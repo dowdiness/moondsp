@@ -524,7 +524,7 @@ pub fn ClapSynthEngine::note_on(
   // Released first, the earlier note's voice is the one a full pool steals.
   let map_key = note_map_key(note_id, key)
   ignore(self.release_active_note(map_key))
-  guard self.pool.start_note(self.note, into=self.started) is Applied else {
+  guard self.pool.note_on(self.note, into=self.started) is Applied else {
     return false
   }
   let handle = self.started.handle()

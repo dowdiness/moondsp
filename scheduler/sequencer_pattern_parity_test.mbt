@@ -62,7 +62,7 @@ fn parity_query_second(pattern : @pattern.Pat[Int32]) -> Int64 raise {
   for _ in 0..<PARITY_BENCH_BLOCKS {
     let begin = parity_now(clock)
     let first = clock.sample()
-    guard clock.advance(128U) is None else { fail("advance") }
+    guard clock.advance(128U) is Completed else { fail("advance") }
     let span = @pattern.TimeSpan(begin, parity_now(clock))
     for event in pattern.query(span) {
       guard event.whole is Some(whole) && span.contains(whole.begin) else {
@@ -157,7 +157,9 @@ test "prop: the sequencer plays the onsets the pattern query finds" {
         until - clock.sample()
       }
       let begin = parity_now(clock)
-      assert_true(clock.advance(length.to_int().reinterpret_as_uint()) is None)
+      assert_true(
+        clock.advance(length.to_int().reinterpret_as_uint()) is Completed,
+      )
       let span = @pattern.TimeSpan(begin, parity_now(clock))
       for event in pattern.query(span) {
         guard event.whole is Some(whole) && span.contains(whole.begin) else {

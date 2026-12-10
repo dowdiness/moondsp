@@ -213,13 +213,11 @@ test "bench/voice/note_on" (b : @bench.T) {
   let empty : Map[@control.Control, Double] = Map([])
   let start = StartedNote()
   b.bench(name="minimal_voice", fn() {
-    b.keep(pool_min.start_note(empty, into=start))
+    b.keep(pool_min.note_on(empty, into=start))
   })
-  b.bench(name="fm_voice", fn() {
-    b.keep(pool_fm.start_note(empty, into=start))
-  })
+  b.bench(name="fm_voice", fn() { b.keep(pool_fm.note_on(empty, into=start)) })
   b.bench(name="full_voice", fn() {
-    b.keep(pool_full.start_note(empty, into=start))
+    b.keep(pool_full.note_on(empty, into=start))
   })
 }
 

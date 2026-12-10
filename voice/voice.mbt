@@ -804,7 +804,7 @@ pub fn[C : @control.ControlSource] VoicePool::check_note_on(
 /// Each key whose value varies keeps following it while the voice sounds,
 /// unless the key is fixed at onset (`Control::follows`); `update_follows`
 /// applies it. Allocates nothing when `controls` reads without allocating.
-pub fn[C : @control.ControlSource] VoicePool::start_note(
+pub fn[C : @control.ControlSource] VoicePool::note_on(
   self : VoicePool,
   controls : C,
   into~ : StartedNote,

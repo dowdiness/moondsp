@@ -957,7 +957,7 @@ Current semantics:
   write path, under the key `Gate`.
 - the voice frame (gain, pan, send) lives in cells of the voice's graph:
   `VoiceParam::binding(key)` binds a key to one.
-- `VoicePool::start_note(controls, into=started)` takes any
+- `VoicePool::note_on(controls, into=started)` takes any
   `@control.ControlSource` (a pattern event's `@pattern.Controls`, or a
   `Map[Control, Double]` of fixed controls) and a caller-made `StartedNote`. It
   stages each bound key's onset value in key order, then `Gate`, and
@@ -990,7 +990,7 @@ Current semantics:
   control bindings.
 - `PatternScheduler::render_block(...)` routes each event to the first
   instrument pool whose selector matches it, expires old notes, queries the accepted snapshot for the current block arc, passes the
-  event's `@pattern.Controls` to `start_note(...)`, then renders and sums
+  event's `@pattern.Controls` to `note_on(...)`, then renders and sums
   every instrument pool. The pool's bindings decide what each key sets: a
   graph parameter, converted by the binding's unit (`Linear` or `MidiToHz`),
   or a voice-frame parameter (gain, pan, or the single

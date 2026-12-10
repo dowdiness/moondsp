@@ -10,11 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Breaking
 
 - **ADR-0044 Slice 3 (`transport` semantic `BlockStatus`):**
-  - Replaced `BlockRefusal?` (`None` = ready, `Some(err)` = refused) with a
-    flat, zero-allocation `BlockStatus` enum (`Ready`, `OnsetsUnread`,
-    `ClockExhausted`) and `BlockStatus::is_ready(self) -> Bool` across
+  - Replaced `BlockRefusal?` with a flat, zero-allocation `BlockStatus` enum
+    (`Ready`, `OnsetsUnread`, `ClockExhausted` + `is_ready()`) across
     `StepCursor::begin_block`, `Sequencer::begin_block`, and
-    `examples/step_hits` (`StepHits::render_block`).
+    `examples/step_hits` (`StepHits::render_block`), and replaced
+    `ClockExhausted?` with a flat `ClockStatus` enum (`Completed`, `Exhausted`
+    + `is_completed()`) across `Clock::begin_block`, `Clock::advance`, and
+    `PatternScheduler::render_block`.
   - Documented in ADR-0044 that `next_onset() -> T?` + `onset_offset()` is
     intentionally retained because MoonBit prohibits `#valtype` on generic
     struct fields (`Error [4173]`), preserving zero-allocation audio hot paths.
@@ -28,9 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     (`PatternScheduler::apply_pattern_voice_effect`,
     `apply_song_voice_effect`, `queue_pattern_snapshot_effect`,
     `queue_song_snapshot_effect`), `clap_engine`, and probes.
-  - Renamed `VoicePool::stop_now` → `VoicePool::silence_voice` to pair
-    symmetrically with `VoicePool::silence_all` while preserving MIDI-aligned
-    `note_off` / `note_off_all`.
+  - Aligned `VoicePool` lifecycle verbs consistently with MIDI:
+    renamed `VoicePool::start_note` → `VoicePool::note_on` (pairing with
+    `check_note_on`, `note_off`, `note_off_all`) and `VoicePool::stop_now` →
+    `VoicePool::silence_voice` (pairing symmetrically with `silence_all`).
 - **ADR-0044 Slice 1 (Semantic, self-explanatory `Patch`, `Signal`, `player`, `sounds`, and `identity` naming):**
   - Replaced `Signal::range(lo, hi)` with explicit `Signal::scale_bipolar(from~, to~)` and added `Signal::scale_unit(from~, to~)` for `[0, 1]` envelope outputs.
   - Replaced `Signal::lin_map(in_lo~, in_hi~, out_lo~, out_hi~)` with `Signal::remap(from_min~, from_max~, to_min~, to_max~)`.

@@ -85,13 +85,13 @@ pub fn VoicePool::mark_samples(Self) -> Unit
 pub fn VoicePool::max_voices(Self) -> Int32
 pub fn VoicePool::note_off(Self, VoiceHandle) -> VoiceStatus
 pub fn VoicePool::note_off_all(Self) -> Unit
+pub fn[C : @control.ControlSource] VoicePool::note_on(Self, C, into~ : StartedNote) -> VoiceStatus
 pub fn VoicePool::process(Self, @dsp.DspContext, output~ : @dsp.StereoBuffer, reverb_send? : @dsp.StereoBuffer, delay_send? : @dsp.StereoBuffer) -> Unit
 pub fn VoicePool::set(Self, VoiceHandle, @control.Control, Double) -> VoiceStatus
 pub fn VoicePool::set_patch(Self, @graph.Patch[@control.Control]) -> Unit raise VoicePoolError
 pub fn VoicePool::silence_all(Self) -> Unit
 pub fn VoicePool::silence_voice(Self, VoiceHandle) -> VoiceStatus
 pub fn VoicePool::slot(Self, @control.Control) -> @graph.ControlSlot?
-pub fn[C : @control.ControlSource] VoicePool::start_note(Self, C, into~ : StartedNote) -> VoiceStatus
 pub fn VoicePool::update_follows(Self, Int64, Int64) -> Unit
 pub fn VoicePool::voice_state(Self, VoiceHandle) -> VoiceState
 

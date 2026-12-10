@@ -21,8 +21,6 @@ import {
 // Values
 pub fn bind_voice_frame(@graph.PatchBuilder[@control.Control]) -> Unit
 
-pub fn voice_frame_bindings() -> Array[@graph.Binding[@control.Control]]
-
 // Errors
 #derive(Eq, @debug.Debug)
 pub suberror AdmissionError {

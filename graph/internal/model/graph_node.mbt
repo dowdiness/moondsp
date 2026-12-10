@@ -345,9 +345,9 @@ pub fn[I] DspNode::gain(input : I, amount : Double) -> DspNode[I] {
 pub fn[I] DspNode::envelope_gain(
   input~ : I,
   envelope~ : I,
-  amount~ : Double,
+  level~ : Double,
 ) -> DspNode[I] {
-  Gain(input~, envelope=Some(envelope), amount~)
+  Gain(input~, envelope=Some(envelope), amount=level)
 }
 
 ///|

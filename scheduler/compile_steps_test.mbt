@@ -16,7 +16,9 @@ fn compile_test_query_trace(
       until - clock.sample()
     }
     let begin = @time.Rational(clock.position_num(), clock.position_den())
-    assert_true(clock.advance(length.to_int().reinterpret_as_uint()) is None)
+    assert_true(
+      clock.advance(length.to_int().reinterpret_as_uint()) is Completed,
+    )
     let span = @pattern.TimeSpan(
       begin,
       @time.Rational(clock.position_num(), clock.position_den()),
@@ -656,7 +658,7 @@ test "compiled Steps play in lockstep on shared Clock via StepCursor" {
     let wanted = partition[i % partition.length()].to_int64()
     let length = if wanted < until - sample { wanted } else { until - sample }
     let frames = @transport.BlockFrames::BlockFrames(length.to_int())
-    assert_true(clock.begin_block(frames) is None)
+    assert_true(clock.begin_block(frames) is Completed)
     assert_true(kick_cursor.begin_block() is Ready)
     assert_true(hat_cursor.begin_block() is Ready)
     while kick_cursor.next_onset() is Some(v) {

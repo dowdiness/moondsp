@@ -526,9 +526,7 @@ pub fn voice_onsets(notes : Int32) -> Double {
   for i in 0..<notes {
     onset.values[0] = 48.0 + (i % 12).to_double()
     onset.values[1] = 500.0 + (i % 9).to_double() * 100.0
-    guard pool.start_note(onset, into=handle) is Applied else {
-      abort("note_on")
-    }
+    guard pool.note_on(onset, into=handle) is Applied else { abort("note_on") }
     left.fill(0.0)
     right.fill(0.0)
     pool.process(context, output~)
@@ -560,12 +558,12 @@ pub fn voice_onsets_rejected(notes : Int32) -> Double {
     onset.values[0] = 48.0 + (i % 12).to_double()
     if i % 2 == 0 {
       onset.values[1] = 500.0 + (i % 9).to_double() * 100.0
-      guard pool.start_note(onset, into=handle) is Applied else {
+      guard pool.note_on(onset, into=handle) is Applied else {
         abort("note_on")
       }
     } else {
       onset.values[1] = 30000.0
-      guard pool.start_note(onset, into=handle)
+      guard pool.note_on(onset, into=handle)
         is @voice.VoiceStatus::PatchRejected else {
         abort("rejected note_on")
       }
@@ -655,7 +653,7 @@ pub fn voice_held_onsets(notes : Int32) -> Double {
     onset.values[0] = 48.0 + (i % 12).to_double()
     onset.values[1] = 0.0005 + (i % 5).to_double() * 0.0005
     onset.values[2] = 0.001 + (i % 7).to_double() * 0.001
-    guard pool.start_note(onset, into=handle) is Applied &&
+    guard pool.note_on(onset, into=handle) is Applied &&
       handle.gate() is AfterSeconds else {
       abort("held note_on")
     }
@@ -684,9 +682,7 @@ fn sounding_voices(
   FixedArray::makei(3, i => {
     onset.values[0] = 48.0 + i.to_double()
     onset.values[1] = 800.0
-    guard pool.start_note(onset, into=start) is Applied else {
-      abort("note_on")
-    }
+    guard pool.note_on(onset, into=start) is Applied else { abort("note_on") }
     start.handle()
   })
 }

@@ -1,4 +1,15 @@
 ///|
+/// `graph` bound to `bindings`, which the player makes valid for it.
+fn bound(
+  patch : @moondsp.Patch[Unit],
+  bindings : Array[@moondsp.Binding[@moondsp.Control]],
+) -> @moondsp.Patch[@moondsp.Control] {
+  patch.with_controls(bindings) catch {
+    error => abort("the player's bindings are valid: \{error}")
+  }
+}
+
+///|
 /// `graph` bound to the voice frame, `Note` on `pitch_node`'s `pitch_param`
 /// (MIDI to Hz), the gate of every envelope it reaches, and `controls`.
 fn note_template(
@@ -313,7 +324,7 @@ fn sampler_energy(
     (Lpf, lpf_hz),
     (Gain, gain),
   ])
-  assert_true(pool.start_note(controls, into=@moondsp.StartedNote()) is Applied)
+  assert_true(pool.note_on(controls, into=@moondsp.StartedNote()) is Applied)
   let output = @moondsp.StereoBuffer::filled(128)
   let mut energy = 0.0
   for _ in 0..<blocks {
@@ -630,7 +641,13 @@ test "a player names the instrument whose template makes no pool, apart from the
   }
   assert_true(setup_error(i => test_voice(i).to_patch()) is None)
   // No note would open or close the envelope.
-  let ungated = bound(test_voice(bass).graph(), [..voice_frame_bindings()])
+  let ungated = try! @moondsp.Patch::build(b => {
+    bind_voice_frame(b)
+    let env = b
+      .adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3)
+      .named("env")
+    b.sine(440.0).shaped_by(env)
+  })
   guard setup_error(only_bass(t => { ..t, patch: ungated, }))
     is Some(InvalidInstrument(instrument, UngatedEnvelope("env"))) else {
     fail("an ungated envelope sets up")

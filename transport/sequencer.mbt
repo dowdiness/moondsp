@@ -449,7 +449,9 @@ pub fn[T] Sequencer::begin_block(
 ) -> BlockStatus {
   guard self.clock.running else { return Ready }
   guard self.cursor.is_ready_for_block() else { return OnsetsUnread }
-  guard self.clock.begin_block(frames) is None else { return ClockExhausted }
+  guard self.clock.begin_block(frames) is Completed else {
+    return ClockExhausted
+  }
   self.cursor.begin_block()
 }
 

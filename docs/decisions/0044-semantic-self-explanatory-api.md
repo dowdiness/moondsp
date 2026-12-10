@@ -10,7 +10,7 @@ ADR-0043 consolidated the core graph runtime around `Patch`, `AudioPatch`, `Live
 
 1. **Residual pre-Patch vocabulary and split gain terminology:** `identity::GraphNodeId`, `player::NoteTemplate` (producing `template.template` at call sites), `SetupError::InvalidInstrumentGraph` / `InvalidSamplerGraph`, and `Node::envelope_gain(..., amount~)` vs. `Signal::envelope_gain(..., level~)` vs. `NoteVoice.amount` break the unified `Patch` mental model.
 2. **Hidden assumptions and boilerplate in signal authoring:** `Signal::range(lo, hi)` assumes bipolar `[-1, 1]` input without stating so, leaving unipolar `[0, 1]` envelopes (e.g., kick pitch sweeps in `sounds/sounds.mbt`) to hand-wire `gain + constant` and explain the intent in comments.
-3. **C-style hot-path protocols where `None` means success or state is split across calls:** `VoicePool` operations (`start_note`, `note_off`, `stop_now`, `set`, `apply`) return `VoiceControlError?` where `None` signals success, contradicting `ControlStatus::Applied`. In `transport`, `StepCursor` / `Sequencer` split onset retrieval across `next_onset() -> T?` and `onset_offset() -> Int32`, relying on implicit call order, while `begin_block` returns `BlockRefusal?`.
+3. **C-style hot-path protocols where `None` means success or state is split across calls:** `VoicePool` operations (`start_note` → `note_on`, `note_off`, `stop_now` → `silence_voice`, `set`, `apply`) return `VoiceControlError?` where `None` signals success, contradicting `ControlStatus::Applied`. In `transport`, `StepCursor` / `Sequencer` split onset retrieval across `next_onset() -> T?` and `onset_offset() -> Int32`, relying on implicit call order, while `begin_block` returns `BlockRefusal?`.
 
 ## Decision
 
@@ -55,7 +55,7 @@ Continue ADR-0043 in three independent, zero-shim PR slices that prioritize natu
 
 * **Retain zero-allocation `next_onset() -> T?` + `onset_offset() -> Int32` (`transport/sequencer.mbt`):**
   MoonBit forbids `#valtype` on structs with generic type-parameter fields (`Error [4173]: Value type is not allowed for type with type parameter as field`). A boxed `StepOnset[T]?` would allocate on every onset in the audio hot path, so `next_onset() -> T?` paired with `onset_offset() -> Int32` is intentionally retained to preserve zero-allocation rendering.
-* **Replace `BlockRefusal?` with flat `BlockStatus`:**
+* **Replace `BlockRefusal?` with flat `BlockStatus` and `ClockExhausted?` with flat `ClockStatus` (`Completed`, `Exhausted`):**
   ```moonbit
   pub(all) enum BlockStatus {
     Ready

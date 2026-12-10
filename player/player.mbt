@@ -480,7 +480,7 @@ pub fn Player::process(self : Player) -> FaultReason? {
       reverb_send=self.reverb_send,
       delay_send=self.delay_send,
     )
-    is Some(_) {
+    is Exhausted {
     self.session = Fault(TransportExhausted)
     return Some(TransportExhausted)
   }
