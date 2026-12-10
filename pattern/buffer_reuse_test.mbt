@@ -320,7 +320,7 @@ test "Pat::query_into and PlaybackPattern::query_for_entry_into match query acro
     atom("n2", 2L, @control.Control::Note, 64.0),
     atom("n3", 3L, @control.Control::Note, 67.0),
   ])
-  let euclid = seq
+  let degraded = seq
     .euclid(
       id=pid("euc"),
       rhythm=@pattern.EuclidRhythm::new(pulses=3, steps=4).unwrap(),
@@ -330,11 +330,11 @@ test "Pat::query_into and PlaybackPattern::query_for_entry_into match query acro
       p=@pattern.Probability::new(0.25).unwrap(),
       seed=11,
     )
-    .every(
-      id=pid("ev"),
-      n=@time.CycleCount(2),
-      transform=@pattern.TimeTransform::Reverse,
-    )
+  let euclid = degraded.every(
+    id=pid("ev"),
+    n=@time.CycleCount(2),
+    transformed=degraded.rev(id=pid("ev_rev")),
+  )
 
   // Continuous and one-shot control buses merged via MergeControl.
   let lpf_bus = @pattern.PatternDoc::continuous(
@@ -357,11 +357,15 @@ test "Pat::query_into and PlaybackPattern::query_for_entry_into match query acro
     left=euclid,
     right=lpf_bus,
   )
-  let with_buses = @pattern.PatternDoc::merge_control(
+  let mc2 = @pattern.PatternDoc::merge_control(
     id=pid("mc2"),
     left=with_lpf,
     right=gain_bus,
-  ).jux(id=pid("jux"), transform=@pattern.TimeTransform::Reverse)
+  )
+  let with_buses = mc2.jux(
+    id=pid("jux"),
+    transformed=mc2.rev(id=pid("jux_rev")),
+  )
 
   // Time-varying MergeValues (exercises merge_at_onset_kernel + onset_scratch).
   let vel_provider = @pattern.PatternDoc::sequence(id=pid("vel_seq"), docs=[

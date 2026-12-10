@@ -171,6 +171,8 @@ priv enum Method {
   Begin
   End
   Speed
+  Slice
+  LoopAt
   Every
   Jux
   /// `.s("…")`, which chooses the instrument of notes.
@@ -200,6 +202,8 @@ fn Method::all() -> Array[Method] {
     Begin,
     End,
     Speed,
+    Slice,
+    LoopAt,
     Every,
     Jux,
     Instrument,
@@ -229,6 +233,8 @@ fn Method::name(self : Method) -> String {
     Begin => "begin"
     End => "end"
     Speed => "speed"
+    Slice => "slice"
+    LoopAt => "loopAt"
     Every => "every"
     Jux => "jux"
     Instrument => "s"
@@ -241,39 +247,10 @@ fn Method::parse(name : String) -> Method? {
 }
 
 ///|
-/// A callback inside `jux(…)` and `every(n, …)`.
-priv enum Callback {
-  Fast
-  Slow
-  Rev
-}
-
-///|
-fn Callback::all() -> Array[Callback] {
-  [Fast, Slow, Rev]
-}
-
-///|
-fn Callback::name(self : Callback) -> String {
-  match self {
-    Fast => "fast"
-    Slow => "slow"
-    Rev => "rev"
-  }
-}
-
-///|
-/// How the callback is written, for messages that list the callbacks.
-fn Callback::written(self : Callback) -> String {
-  match self {
-    Fast | Slow => "\{self.name()}(N)"
-    Rev => "rev"
-  }
-}
-
-///|
-fn Callback::parse(name : String) -> Callback? {
-  Callback::all().iter().find_first(callback => callback.name() == name)
+/// Whether a method may stand as a transform callback inside `every(n, …)` or
+/// `jux(…)`. Every pattern transform except `.s("…")` is allowed.
+fn Method::is_callback(self : Method) -> Bool {
+  !(self is Instrument)
 }
 
 ///|
@@ -619,7 +596,9 @@ pub fn vocabulary() -> Vocabulary {
       ..SongItem::all().map(SongItem::call),
       ..ArrangementMethod::all().map(ArrangementMethod::call),
       ..Method::all().map(Method::call),
-      ..Callback::all().map(Callback::call),
+      ..Method::all()
+      .filter(Method::is_callback)
+      .map(m => m.signature().call(m.name(), Callback)),
       ..SignalMethod::all().map(SignalMethod::call),
     ],
   }
@@ -839,6 +818,15 @@ fn Method::signature(self : Method) -> Signature {
     Begin => control("where a sample starts (0–1), fixed at onset")
     End => control("where a sample stops (0–1), fixed at onset")
     Speed => control("sample playback rate; negative plays backwards")
+    Slice =>
+      signature("slice a sample into n equal parts and sequence them", required=[
+        argument("n", Number),
+        argument("pattern", Text),
+      ])
+    LoopAt =>
+      signature("fit a sample to n cycles and slow by n", required=[
+        argument("cycles", Number),
+      ])
     Every =>
       signature("apply f every nth cycle", required=[
         argument("n", Number),
@@ -855,19 +843,7 @@ fn Method::signature(self : Method) -> Signature {
   }
 }
 
-///|
-fn Callback::call(self : Callback) -> Call {
-  self.signature().call(self.name(), Callback)
-}
 
-///|
-fn Callback::signature(self : Callback) -> Signature {
-  match self {
-    Fast => signature("k× faster", required=[argument("k", Number)])
-    Slow => signature("k× slower", required=[argument("k", Number)])
-    Rev => signature("reverse")
-  }
-}
 
 ///|
 fn SignalMethod::call(self : SignalMethod) -> Call {

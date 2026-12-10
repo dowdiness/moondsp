@@ -35,6 +35,10 @@ pub(all) enum Control {
   End
   /// A sample's playback-rate multiplier; a negative speed plays backwards.
   Speed
+  /// Target sample playback duration in cycles (`.loopAt(cycles)`).
+  /// Fixed at onset; the scheduler converts cycles to samples for the
+  /// sampler pool.
+  LoopCycles
   /// The number of the sample a sampler voice plays. Like `Note`, the
   /// scheduler sets it from the event's sound at note-on and no score method
   /// names it (ADR-0026 Decision 1).
@@ -74,6 +78,7 @@ pub fn Control::name(self : Control) -> String {
     Begin => "begin"
     End => "end"
     Speed => "speed"
+    LoopCycles => "loop_cycles"
     SampleNumber => "sample_number"
     Gate => "gate"
     Velocity => "velocity"
@@ -110,11 +115,12 @@ pub impl Hash for Control with fn hash(self) {
     Begin => 14
     End => 15
     Speed => 16
-    SampleNumber => 17
-    Gate => 18
-    Velocity => 19
-    GateRatio => 20
-    Release => 21
+    LoopCycles => 17
+    SampleNumber => 18
+    Gate => 19
+    Velocity => 20
+    GateRatio => 21
+    Release => 22
   }
 }
 
@@ -145,6 +151,7 @@ pub fn Control::all() -> FixedArray[Control] {
     Begin,
     End,
     Speed,
+    LoopCycles,
     SampleNumber,
     Gate,
     Velocity,
@@ -192,6 +199,7 @@ pub fn Control::nesting(self : Control) -> Nesting {
     | Begin
     | End
     | Speed
+    | LoopCycles
     | SampleNumber
     | Gate
     | Velocity
@@ -207,7 +215,8 @@ pub fn Control::nesting(self : Control) -> Nesting {
 /// the gate and the velocity belong to the note, not to a score value.
 pub fn Control::follows(self : Control) -> Bool {
   match self {
-    Begin | End | SampleNumber | Gate | Velocity | GateRatio => false
+    Begin | End | LoopCycles | SampleNumber | Gate | Velocity | GateRatio =>
+      false
     Note
     | Gain
     | Pan
@@ -258,7 +267,7 @@ fn Control::least(self : Control) -> Double {
     | Gate
     | Velocity
     | GateRatio => 0.0
-    Lpf | Hpf | LpfResonance | HpfResonance => MIN_POSITIVE
+    Lpf | Hpf | LpfResonance | HpfResonance | LoopCycles => MIN_POSITIVE
     Note | Gain | Pan | Speed => -MAX_FINITE
   }
 }
@@ -278,7 +287,8 @@ fn Control::greatest(self : Control) -> Double {
     | Note
     | Gain
     | Pan
-    | Speed => MAX_FINITE
+    | Speed
+    | LoopCycles => MAX_FINITE
   }
 }
 
@@ -314,6 +324,7 @@ pub fn Control::documented_range(self : Control) -> (Double, Double)? {
     | Begin
     | End
     | Speed
+    | LoopCycles
     | SampleNumber
     | Gate
     | Velocity

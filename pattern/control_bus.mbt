@@ -1072,11 +1072,13 @@ fn[A : WithControls] control_keys(
     | Slow(child, _)
     | Rev(child)
     | Euclid(child, _)
-    | Every(child, _, _)
     | DegradeBy(child, _, _)
-    | FilterMap(child, _, _)
-    | Jux(child, _, _) => control_keys(nodes, child, keys)
-    MergeControl(left, right) => {
+    | FilterMap(child, _, _) => control_keys(nodes, child, keys)
+    Every(plain, _, transformed) | Jux(plain, transformed, _) => {
+      control_keys(nodes, plain, keys)
+      control_keys(nodes, transformed, keys)
+    }
+    MergeControl(left, right, _) => {
       control_keys(nodes, left, keys)
       control_keys(right.nodes, right.root, keys)
     }
@@ -1128,16 +1130,13 @@ fn[A : WithControls] compile_signal(
       sub(child).through(TimeTransform::Slow(factor).time_map())
     Rev(child) => sub(child).through(MirrorCycles)
     Euclid(child, rhythm) => euclid_slots(rhythm, sub(child))
-    Every(child, n, transform) => {
-      let plain = sub(child)
-      Every(n, plain, plain.through(transform.time_map()))
-    }
+    Every(plain, n, transformed) => Every(n, sub(plain), sub(transformed))
     Sequence(children) =>
       Mapped(TimeMap::sequence(children.length()), children.map(sub))
     WeightedSequence(children, weights) =>
       Mapped(TimeMap::weighted(weights), children.map(sub))
     Stack(children) => Stack(children.map(sub))
-    MergeControl(left, right) =>
+    MergeControl(left, right, Left) =>
       match key {
         None => sub(left)
         Some(key) => {
@@ -1153,6 +1152,7 @@ fn[A : WithControls] compile_signal(
           )
         }
       }
+    MergeControl(_, _, Right(_)) => raise UnsupportedControl(id)
     DegradeBy(_, _, _)
     | FilterMap(_, _, _)
     | Jux(_, _, _)

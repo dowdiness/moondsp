@@ -34,8 +34,8 @@ test "silent, filtered and transformed materials retain their entry period" {
     pat.filter_map(_ => None).entry_period().map(p => p.cycles()) ==
     pat.entry_period().map(p => p.cycles()),
   )
-  let a = @mini.parse("stack(note(\"60\"),note(\"72\")).jux(rev)")
-  let b = @mini.parse("stack(note(\"61\"),note(\"72\")).jux(rev)")
+  let a = @mini.parse("stack(note(\"60\"),note(\"72\")).jux(rev())")
+  let b = @mini.parse("stack(note(\"61\"),note(\"72\")).jux(rev())")
   assert_eq(a.entries().length(), 1)
   assert_false(a.same_content(b))
 }
@@ -44,8 +44,8 @@ test "silent, filtered and transformed materials retain their entry period" {
 test "compiled transforms keep stable identities and distinguish their parameters" {
   let pairs = [
     (".gain(0.2)", ".gain(0.3)"),
-    (".every(2, rev)", ".every(3, rev)"),
-    (".jux(rev)", ".jux(fast(2))"),
+    (".every(2, rev())", ".every(3, rev())"),
+    (".jux(rev())", ".jux(fast(2))"),
     (".degradeBy(0.2)", ".degradeBy(0.3)"),
     (".fast(2)", ".fast(3)"),
   ]
@@ -117,7 +117,7 @@ test "a transformed silent layer leaves its stacked sibling playing" {
     @time.Rational::from_int(0),
     @time.Rational::from_int(2),
   )
-  for silent in [".every(2, fast(2))", ".jux(rev)", ".degradeBy(0.5)", ".rev()"] {
+  for silent in [".every(2, fast(2))", ".jux(rev())", ".degradeBy(0.5)", ".rev()"] {
     let snapshot = @mini.parse_snapshot(
       "stack(s(\"~\")" + silent + ", s(\"bd\"))",
     )

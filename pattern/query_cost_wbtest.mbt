@@ -112,15 +112,24 @@ fn CostDocBuilder::apply(self : CostDocBuilder, raw : Int32) -> Unit raise {
         id=self.id(),
         p=Probability::new((op % 3).to_double() / 2.0).unwrap(),
       )
-    12 =>
-      self
-      .pop(op)
-      .every(
-        id=self.id(),
-        n=@time.CycleCount(op % 3 + 1),
-        transform=cost_transform(op / 3),
-      )
-    13 => self.pop(op).jux(id=self.id(), transform=cost_transform(op))
+    12 => {
+      let base = self.pop(op)
+      let transformed = match cost_transform(op / 3) {
+        Fast(factor) => base.fast(id=self.id(), factor~)
+        Slow(factor) => base.slow(id=self.id(), factor~)
+        Reverse => base.rev(id=self.id())
+      }
+      base.every(id=self.id(), n=@time.CycleCount(op % 3 + 1), transformed~)
+    }
+    13 => {
+      let base = self.pop(op)
+      let transformed = match cost_transform(op) {
+        Fast(factor) => base.fast(id=self.id(), factor~)
+        Slow(factor) => base.slow(id=self.id(), factor~)
+        Reverse => base.rev(id=self.id())
+      }
+      base.jux(id=self.id(), transformed~)
+    }
     14 =>
       self
       .pop(op)

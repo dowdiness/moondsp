@@ -70,7 +70,7 @@ test "prop: a loop solo keeps the full loop's selected onsets across cycles" {
       let slow = 1 + (seed / 15 % 3).reinterpret_as_int()
       let start = (seed / 45 % 7).reinterpret_as_int()
       let phrase = "s(\"bd*\{hits} ~ sd\")"
-      let source = "let beat = \{phrase}; stack(\{phrase}.slow(3), beat.rev()).degradeBy(0.35).every(\{every},rev).slow(\{slow})"
+      let source = "let beat = \{phrase}; stack(\{phrase}.slow(3), beat.rev()).degradeBy(0.35).every(\{every}, rev()).slow(\{slow})"
       let input = @mini.PlaybackInput::text(source)
       let arc = @pattern.TimeSpan(
         @time.Rational::from_int(start),

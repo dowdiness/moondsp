@@ -318,9 +318,9 @@ pub fn[A] MiniDocBuilder::every(
   self : MiniDocBuilder,
   doc : @pattern.PatternDoc[A],
   n : @time.CycleCount,
-  transform : @pattern.TimeTransform,
+  transformed : @pattern.PatternDoc[A],
 ) -> Result[@pattern.PatternDoc[A], String] {
-  let doc = self.every_doc(doc, n, transform) catch {
+  let doc = self.every_doc(doc, n, transformed) catch {
     problem => return Err(problem.to_string())
   }
   Ok(doc)
@@ -331,9 +331,9 @@ pub fn[A] MiniDocBuilder::every(
 pub fn[A : @pattern.WithControls] MiniDocBuilder::jux(
   self : MiniDocBuilder,
   doc : @pattern.PatternDoc[A],
-  transform : @pattern.TimeTransform,
+  transformed : @pattern.PatternDoc[A],
 ) -> Result[@pattern.PatternDoc[A], String] {
-  let doc = self.jux_doc(doc, transform) catch {
+  let doc = self.jux_doc(doc, transformed) catch {
     problem => return Err(problem.to_string())
   }
   Ok(doc)
@@ -655,11 +655,14 @@ fn[A] MiniDocBuilder::every_doc(
   self : MiniDocBuilder,
   doc : @pattern.PatternDoc[A],
   n : @time.CycleCount,
-  transform : @pattern.TimeTransform,
+  transformed : @pattern.PatternDoc[A],
 ) -> @pattern.PatternDoc[A] raise SourceProblem {
-  let signature = time_transform_signature(transform)
-  let id = self.node_id("every", [doc.root()], "\{n.count()}:\{signature}")
-  doc.every(id~, n~, transform~) catch {
+  let id = self.node_id(
+    "every",
+    [doc.root(), transformed.root()],
+    "\{n.count()}",
+  )
+  doc.every(id~, n~, transformed~) catch {
     _ => raise Internal("internal mini PatternDoc construction failed")
   }
 }
@@ -668,33 +671,24 @@ fn[A] MiniDocBuilder::every_doc(
 fn[A : @pattern.WithControls] MiniDocBuilder::jux_doc(
   self : MiniDocBuilder,
   doc : @pattern.PatternDoc[A],
-  transform : @pattern.TimeTransform,
+  transformed : @pattern.PatternDoc[A],
 ) -> @pattern.PatternDoc[A] raise SourceProblem {
-  let id = self.node_id(
-    "jux",
-    [doc.root()],
-    time_transform_signature(transform),
-  )
-  doc.jux(id~, transform~) catch {
+  let id = self.node_id("jux", [doc.root(), transformed.root()], "")
+  doc.jux(id~, transformed~) catch {
     _ => raise Internal("internal mini PatternDoc construction failed")
   }
 }
 
 ///|
-fn time_transform_signature(transform : @pattern.TimeTransform) -> String {
-  fn factor(name : String, scale : @pattern.TimeScale) -> String {
-    let r = scale.factor()
-    if r.den == 1L {
-      "\{name}:\{r.num}"
-    } else {
-      "\{name}:\{r.num}/\{r.den}"
-    }
-  }
-
-  match transform {
-    Fast(r) => factor("fast", r)
-    Slow(r) => factor("slow", r)
-    Reverse => "rev"
+fn[A : @pattern.WithControls] MiniDocBuilder::slice_doc(
+  self : MiniDocBuilder,
+  doc : @pattern.PatternDoc[A],
+  count : Int32,
+  slices : @pattern.PatternDoc[@pattern.ControlMap],
+) -> @pattern.PatternDoc[A] raise SourceProblem {
+  let id = self.node_id("slice", [doc.root(), slices.root()], "\{count}")
+  @pattern.PatternDoc::merge_control_right(id~, left=doc, right=slices) catch {
+    _ => raise Internal("internal mini PatternDoc construction failed")
   }
 }
 
@@ -1016,6 +1010,36 @@ fn MiniDocBuilder::control_number_doc(
     span.end,
   )
   self.control_doc(id, key, number.value)
+}
+
+///|
+fn MiniDocBuilder::slice_index_doc(
+  self : MiniDocBuilder,
+  count : Int32,
+  index : Int32,
+  span : MiniSpan,
+) -> @pattern.PatternDoc[@pattern.ControlMap] raise SourceProblem {
+  let begin = index.to_double() / count.to_double()
+  let end_ = if index + 1 == count {
+    1.0
+  } else {
+    (index + 1).to_double() / count.to_double()
+  }
+  let id = self.atom_id_at(
+    "slice",
+    "\{count}:\{index}",
+    span.start,
+    span.end,
+  )
+  let controls = @pattern.ControlMap::single(Begin, begin).set(End, end_)
+  let content = "slice:\{count}:\{index}"
+  self.contents[id.value()] = Content::of(content)
+  @pattern.PatternDoc::atom(
+    id~,
+    source_atom?=self.source_atom_by_graph_id.get(id.value()),
+    value=controls,
+    content~,
+  )
 }
 
 ///|

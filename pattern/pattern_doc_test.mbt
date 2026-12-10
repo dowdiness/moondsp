@@ -214,7 +214,7 @@ test "PatternSnapshot::query_sourced_events covers every callback subtrees" {
     child.every(
       id=pid("every"),
       n=cycles,
-      transform=@pattern.TimeTransform::Fast(times(2)),
+      transformed=child.fast(id=pid("every-fast"), factor=times(2)),
     )
   })
   let events = unwrap_snapshot(() => doc.lower()).query_sourced_events(
@@ -222,7 +222,7 @@ test "PatternSnapshot::query_sourced_events covers every callback subtrees" {
   )
   assert_true(events.length() > 0)
   assert_pattern_event_path(events[0], [
-    "every", "every-stack", "every-left", "every-right",
+    "every", "every-stack", "every-left", "every-right", "every-fast",
   ])
 }
 
@@ -243,14 +243,17 @@ test "PatternSnapshot::query_sourced_events covers jux callback subtrees" {
     ])
   })
   let doc = unwrap_doc(() => {
-    child.jux(id=pid("jux"), transform=@pattern.TimeTransform::Fast(times(2)))
+    child.jux(
+      id=pid("jux"),
+      transformed=child.fast(id=pid("jux-fast"), factor=times(2)),
+    )
   })
   let events = unwrap_snapshot(() => doc.lower()).query_sourced_events(
     doc_span(0, 1, 1, 100),
   )
   assert_true(events.length() > 0)
   assert_pattern_event_path(events[0], [
-    "jux", "jux-stack", "jux-left", "jux-right",
+    "jux", "jux-stack", "jux-left", "jux-right", "jux-fast",
   ])
 }
 
@@ -649,13 +652,14 @@ test "PatternDoc::degrade_by lowers through runtime combinator" {
 test "PatternDoc::every lowers through runtime combinator" {
   let cycles = @time.CycleCount(2)
   let doc = unwrap_doc(() => {
-    @pattern.PatternDoc::pure(id=pid("leaf"), value=n(1)).every(
+    let leaf = @pattern.PatternDoc::pure(id=pid("leaf"), value=n(1))
+    leaf.every(
       id=pid("every"),
       n=cycles,
-      transform=@pattern.TimeTransform::Fast(times(2)),
+      transformed=leaf.fast(id=pid("every-fast"), factor=times(2)),
     )
   })
-  inspect(doc.revision().value(), content="1")
+  inspect(doc.revision().value(), content="2")
   let events = unwrap_snapshot(() => doc.lower()).query(doc_span(0, 1, 2, 1))
   inspect(events.length(), content="3")
 }
@@ -669,9 +673,9 @@ test "PatternDoc::jux lowers through control-map runtime combinator" {
     ])
   })
   let juxed = unwrap_doc(() => {
-    doc.jux(id=pid("jux"), transform=@pattern.TimeTransform::Reverse)
+    doc.jux(id=pid("jux"), transformed=doc.rev(id=pid("jux-rev")))
   })
-  inspect(juxed.revision().value(), content="2")
+  inspect(juxed.revision().value() > doc.revision().value(), content="true")
   let events = unwrap_snapshot(() => juxed.lower()).query(doc_span(0, 1, 1, 1))
   inspect(events.length(), content="4")
   let (pan_neg1, pan_pos1) = for event in events; neg = 0, pos = 0 {
@@ -1106,16 +1110,133 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
   )
 
   // Every exceeding MAX_PERIOD is unbounded for both period and tail_period.
+  let huge_base = with_ctrl(once(Some(@time.Rational::from_int(1))))
   let huge_every = trace_of(
-    with_ctrl(once(Some(@time.Rational::from_int(1)))).every(
+    huge_base.every(
       id=id("huge_every"),
       n=@time.CycleCount(2000),
-      transform=@pattern.TimeTransform::Fast(
-        @pattern.TimeScale::new(@time.Rational::from_int(2)).unwrap(),
+      transformed=huge_base.fast(
+        id=id("huge_every_fast"),
+        factor=@pattern.TimeScale::new(@time.Rational::from_int(2)).unwrap(),
       ),
     ),
   )
   @debug.assert_eq(huge_every.period(), None)
   @debug.assert_eq(huge_every.change_end(), None)
   @debug.assert_eq(huge_every.tail_period(), None)
+}
+
+///|
+test "PatternDoc::every supports arbitrary transformed branch including MergeControl" {
+  let base = @pattern.PatternDoc::atom(
+    id=pid("every-gen-base"),
+    source_atom=try! @identity.SourceAtomId(@identity.SourceEpoch(1L), 101L),
+    value=@pattern.ControlMap::empty().set(Note, 60.0),
+  )
+  let filter_doc = @pattern.PatternDoc::pure(
+    id=pid("every-gen-lpf-val"),
+    value=@pattern.ControlMap::empty().set(Lpf, 800.0),
+  )
+  let filtered = @pattern.PatternDoc::merge_control(
+    id=pid("every-gen-lpf"),
+    left=base,
+    right=filter_doc,
+  )
+  let doc = base.every(
+    id=pid("every-gen-root"),
+    n=cycle_count(2),
+    transformed=filtered,
+  )
+  let snap = doc.lower_tracked()
+  // Cycle 0: transformed branch active (Lpf = 800)
+  let c0 = snap.query(doc_span(0, 1, 1, 1))
+  assert_eq(c0.length(), 1)
+  assert_eq(
+    @control.ControlSource::value(c0[0].controls(), Lpf).get(),
+    Some(800.0),
+  )
+  // Cycle 1: plain branch active (Lpf absent)
+  let c1 = snap.query(doc_span(1, 1, 2, 1))
+  assert_eq(c1.length(), 1)
+  assert_eq(@control.ControlSource::value(c1[0].controls(), Lpf).get(), None)
+}
+
+///|
+test "PatternDoc::merge_control_right drives structure from right, keeps rests and stacked sources, and preserves left buses" {
+  // Stacked left source with a continuous LFO bus on Lpf
+  let left_a = @pattern.PatternDoc::atom(
+    id=pid("mcr-a"),
+    source_atom=try! @identity.SourceAtomId(@identity.SourceEpoch(1L), 102L),
+    value=@pattern.ControlMap::empty().set(Note, 60.0),
+  )
+  let left_b = @pattern.PatternDoc::atom(
+    id=pid("mcr-b"),
+    source_atom=try! @identity.SourceAtomId(@identity.SourceEpoch(1L), 103L),
+    value=@pattern.ControlMap::empty().set(Note, 67.0),
+  )
+  let stacked = @pattern.PatternDoc::stack(
+    id=pid("mcr-stack"),
+    docs=[left_a, left_b],
+  )
+  let lfo = @pattern.PatternDoc::continuous(
+    id=pid("mcr-lfo"),
+    key=Lpf,
+    f=(t, _) => 200.0 + 1800.0 * (0.5 + 0.5 * @math.sin(2.0 * @math.PI * t)),
+    signature="sine(200,2000)",
+  )
+  let left_with_bus = @pattern.PatternDoc::merge_control(
+    id=pid("mcr-left-bus"),
+    left=stacked,
+    right=lfo,
+  )
+  // Right structure: [Begin=0.0, silence, Begin=0.5, silence]
+  let right = @pattern.PatternDoc::sequence(
+    id=pid("mcr-right"),
+    docs=[
+      @pattern.PatternDoc::pure(
+        id=pid("mcr-r0"),
+        value=@pattern.ControlMap::empty().set(Begin, 0.0).set(End, 0.25),
+      ),
+      @pattern.PatternDoc::silence(id=pid("mcr-r1")),
+      @pattern.PatternDoc::pure(
+        id=pid("mcr-r2"),
+        value=@pattern.ControlMap::empty().set(Begin, 0.5).set(End, 0.75),
+      ),
+      @pattern.PatternDoc::silence(id=pid("mcr-r3")),
+    ],
+  )
+  let merged = @pattern.PatternDoc::merge_control_right(
+    id=pid("mcr-root"),
+    left=left_with_bus,
+    right~,
+  )
+  let snap = merged.lower_tracked()
+  let events = snap.query(doc_span(0, 1, 1, 1))
+  // 2 active right slots * 2 stacked left events = 4 events
+  assert_eq(events.length(), 4)
+  // First slot at [0, 1/4) gets Begin=0.0, End=0.25 and still follows Lpf bus
+  assert_eq(events[0].event().whole.unwrap().begin, @time.Rational(0L, 1L))
+  assert_eq(events[0].event().whole.unwrap().end_, @time.Rational(1L, 4L))
+  assert_eq(
+    @control.ControlSource::value(events[0].controls(), Begin).get(),
+    Some(0.0),
+  )
+  assert_eq(
+    @control.ControlSource::value(events[0].controls(), End).get(),
+    Some(0.25),
+  )
+  assert_true(
+    @control.ControlSource::reader(events[0].controls(), Lpf) is Some(_),
+  )
+  // Second active slot at [1/2, 3/4) gets Begin=0.5, End=0.75
+  assert_eq(events[2].event().whole.unwrap().begin, @time.Rational(1L, 2L))
+  assert_eq(events[2].event().whole.unwrap().end_, @time.Rational(3L, 4L))
+  assert_eq(
+    @control.ControlSource::value(events[2].controls(), Begin).get(),
+    Some(0.5),
+  )
+  assert_eq(
+    @control.ControlSource::value(events[2].controls(), End).get(),
+    Some(0.75),
+  )
 }

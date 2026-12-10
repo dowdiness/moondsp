@@ -81,6 +81,7 @@ pub(all) enum NodeParam {
   Speed
   Begin
   End
+  LoopSamples
 }
 
 ///|

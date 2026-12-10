@@ -82,12 +82,15 @@ fn bench_jux_doc(
       content=sound.content(),
     )
   })
-  @pattern.PatternDoc::sequence(
+  let seq = @pattern.PatternDoc::sequence(
     id=@identity.PatternNodeId::from_string("\{prefix}:sequence"),
     docs=notes,
-  ).jux(
+  )
+  seq.jux(
     id=@identity.PatternNodeId::from_string("\{prefix}:jux"),
-    transform=Reverse,
+    transformed=seq.rev(
+      id=@identity.PatternNodeId::from_string("\{prefix}:rev"),
+    ),
   )
 }
 

@@ -179,6 +179,8 @@ fn Method::follows(self : Method, score : Score) -> Bool {
     | Begin
     | End
     | Speed
+    | Slice
+    | LoopAt
     | Every
     | Jux => true
   }

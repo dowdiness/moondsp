@@ -424,9 +424,9 @@ pub struct SamplePlayer {
 pub fn SamplePlayer::SamplePlayer(SampleStore) -> Self
 pub fn SamplePlayer::copy_state_from(Self, Self) -> Unit
 pub fn SamplePlayer::mark_samples(Self) -> Unit
-pub fn SamplePlayer::process(Self, DspContext, AudioBuffer, number~ : SampleNumber, pitch~ : Double, speed~ : Double, begin? : SliceFraction, end? : SliceFraction) -> Unit
+pub fn SamplePlayer::process(Self, DspContext, AudioBuffer, number~ : SampleNumber, pitch~ : Double, speed~ : Double, begin? : SliceFraction, end? : SliceFraction, loop_samples? : Double) -> Unit
 pub fn SamplePlayer::reset(Self) -> Unit
-pub fn SamplePlayer::tick(Self, number~ : SampleNumber, pitch~ : Double, speed~ : Double, begin? : SliceFraction, end? : SliceFraction) -> Float
+pub fn SamplePlayer::tick(Self, number~ : SampleNumber, pitch~ : Double, speed~ : Double, begin? : SliceFraction, end? : SliceFraction, loop_samples? : Double) -> Float
 
 #derive(Eq, @debug.Debug)
 pub struct SampleRate {

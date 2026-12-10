@@ -46,7 +46,7 @@ pub(all) enum DspNode[I] {
   Output(input~ : I)
   Pan(input~ : I, position~ : Double)
   StereoMixDown(input~ : I)
-  SamplePlayer(number~ : Double, pitch~ : Double, speed~ : Double, begin~ : Double, end~ : Double)
+  SamplePlayer(number~ : Double, pitch~ : Double, speed~ : Double, begin~ : Double, end~ : Double, loop_samples~ : Double)
 }
 pub fn[I] DspNode::adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double) -> Self[I]
 pub fn[I] DspNode::biquad(input~ : I, mode~ : @dsp.BiquadMode, cutoff_hz~ : Double, q~ : Double) -> Self[I]
@@ -67,7 +67,7 @@ pub fn[I] DspNode::oscillator(@dsp.Waveform, Double) -> Self[I]
 pub fn[I] DspNode::oscillator_from(I, @dsp.Waveform, phase? : I) -> Self[I]
 pub fn[I] DspNode::output(I) -> Self[I]
 pub fn[I] DspNode::pan(I, Double) -> Self[I]
-pub fn[I] DspNode::sample_player(number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double) -> Self[I]
+pub fn[I] DspNode::sample_player(number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double, loop_samples? : Double) -> Self[I]
 pub fn[I] DspNode::stereo_mixdown(I) -> Self[I]
 pub impl[I : Eq] Eq for DspNode[I]
 

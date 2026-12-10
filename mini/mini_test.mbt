@@ -412,7 +412,7 @@ test "parse_snapshot supports repeated gain and pan values in PatternDoc" {
 
 ///|
 test "parse pan method is overridden by jux outer pan" {
-  let pat = @mini.parse("s(\"bd\").pan(0.5).jux(rev)")
+  let pat = @mini.parse("s(\"bd\").pan(0.5).jux(rev())")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="2")
   let (pan_neg1, pan_pos1) = for event in events; neg = 0, pos = 0 {
@@ -1547,7 +1547,7 @@ test "parse every(2, fast(2)) doubles events on cycle 0" {
 
 ///|
 test "parse every(2, rev) — cycle 0 timing reversed" {
-  let pat = @mini.parse("s(\"bd sd hh\").every(2, rev)")
+  let pat = @mini.parse("s(\"bd sd hh\").every(2, rev())")
   let events = query_one_cycle(pat)
   // rev mirrors timing, not array order. bd's slot under rev moves from
   // [0, 1/3) to [2/3, 1) on cycle 0.
@@ -1570,7 +1570,7 @@ test "parse every with unknown callback returns error" {
 
 ///|
 test "parse every with non-positive n returns error" {
-  match try_parse("s(\"bd sd\").every(0, rev)") {
+  match try_parse("s(\"bd sd\").every(0, rev())") {
     Err(_) => () // expected
     Ok(_) => fail("expected Err for every(0, ...)")
   }
@@ -1578,18 +1578,22 @@ test "parse every with non-positive n returns error" {
 
 ///|
 test "parse every with non-integer n returns error (no silent truncation)" {
-  match try_parse("s(\"bd sd\").every(2.5, rev)") {
+  match try_parse("s(\"bd sd\").every(2.5, rev())") {
     Err(_) => () // expected
     Ok(_) => fail("expected Err for every(2.5, ...)")
   }
 }
 
 ///|
-test "parse every with non-integer callback arg returns error" {
-  match try_parse("s(\"bd sd\").every(2, fast(1.5))") {
-    Err(_) => () // expected
-    Ok(_) => fail("expected Err for every(2, fast(1.5))")
-  }
+test "parse every with decimal fast factor preserves exact ratio" {
+  let pat = @mini.parse("note(\"60\").every(2, fast(1.5))")
+  let c0 = query_one_cycle(pat)
+  assert_eq(c0.length(), 2)
+  assert_eq(c0[1].whole.unwrap().begin, @time.Rational(2L, 3L))
+  let c1 = pat.query(
+    @pattern.TimeSpan(@time.Rational::from_int(1), @time.Rational::from_int(2)),
+  )
+  assert_eq(c1.length(), 1)
 }
 
 ///|
@@ -1682,7 +1686,7 @@ test "parse with rev method" {
 
 ///|
 test "parse jux(rev) produces 4 events from 2-element pattern" {
-  let pat = @mini.parse("s(\"bd sd\").jux(rev)")
+  let pat = @mini.parse("s(\"bd sd\").jux(rev())")
   let events = query_one_cycle(pat)
   // 2 events left + 2 events right = 4
   inspect(events.length(), content="4")
@@ -1704,8 +1708,8 @@ test "parse jux(weird) errors with jux() in the message" {
 }
 
 ///|
-test "parse note(60 64).jux(rev) parses (non-s primary)" {
-  let pat = @mini.parse("note(\"60 64\").jux(rev)")
+test "parse note(60 64).jux(rev()) parses (non-s primary)" {
+  let pat = @mini.parse("note(\"60 64\").jux(rev())")
   let events = query_one_cycle(pat)
   // 2 events left + 2 events right = 4
   inspect(events.length(), content="4")
@@ -1975,8 +1979,8 @@ test "note(...) enforces MIDI 0-127 range for note names" {
 }
 
 ///|
-test "note(name).jux(rev) works with note names" {
-  let pat = @mini.parse("note(\"C4 E4\").jux(rev)")
+test "note(name).jux(rev()) works with note names" {
+  let pat = @mini.parse("note(\"C4 E4\").jux(rev())")
   let events = query_one_cycle(pat)
   // 2 events left + 2 events right = 4
   inspect(events.length(), content="4")
@@ -2264,7 +2268,7 @@ test "methods_after names the methods the compiler accepts after a receiver" {
   let pattern = [
     "fast", "slow", "fadeIn", "fadeOut", "gate", "rev", "degradeBy", "lpf", "hpf",
     "attack", "hold", "release", "gain", "pan", "room", "delay", "duck", "begin",
-    "end", "speed", "every", "jux",
+    "end", "speed", "slice", "loopAt", "every", "jux",
   ]
   let notes = [..pattern, "s"]
   let song = "song(section(\"a\", 4, s(\"bd\")), part(\"p\", \"a\"))"
@@ -2322,7 +2326,7 @@ fn sample(argument : @mini.Argument) -> String raise {
   match argument.kind {
     Drums => "\"bd\""
     Instruments => "\"bass\""
-    Callback => "rev"
+    Callback => "rev()"
     Control => "sine.range(0.2, 0.8)"
     Pattern => "s(\"bd\")"
     SongItem => "section(\"a\", 4, s(\"bd\")), part(\"p\", \"a\")"
@@ -2349,6 +2353,7 @@ fn sample(argument : @mini.Argument) -> String raise {
         "section" => "\"a\""
         "prefix" => "\"f\""
         "id" => "\"occ_0123456789abcdef0123456789abcdef\""
+        "pattern" => "\"0 1\""
         name => fail("no sample for text '\{name}'")
       }
   }
@@ -2404,7 +2409,7 @@ test "unknown names are errors that list their position's names" {
     case in [
       ("note(\"60\").wobble(1)", "position 11: unknown method 'wobble'"),
       (
-        "note(\"60\").jux(spin)", "jux() callback must be fast(N), slow(N), or rev; got 'spin'",
+        "note(\"60\").jux(spin)", "jux() expects a pattern transform; got 'spin'",
       ),
       (
         "note(\"60\").gain(sine.wobble(2))", "unknown signal method 'wobble'; use range, fast, or slow",
@@ -2453,7 +2458,7 @@ test "signal graphs follow transforms around the control" {
   )
   // jux plays a reversed copy on the right: a second curve that falls.
   let (graph, _) = signal_curve_at(
-    "note(\"C2\").lpf(saw.range(200, 4000)).jux(rev)", "saw",
+    "note(\"C2\").lpf(saw.range(200, 4000)).jux(rev())", "saw",
   )
   let curves = graph.curves()
   assert_eq(curves.length(), 2)
@@ -2673,7 +2678,7 @@ fn compile_text(
 /// scores play differently.
 test "degrade seeds follow nested content and stay fixed" {
   let sources = [
-    "note(\"[60 64 67 72]*4?\").fast(2)", "let m = note(\"[60 62]*8\").rev(); stack(m.degradeBy(0.5), m.fast(2).jux(rev).degradeBy(0.5))",
+    "note(\"[60 64 67 72]*4?\").fast(2)", "let m = note(\"[60 62]*8\").rev(); stack(m.degradeBy(0.5), m.fast(2).jux(rev()).degradeBy(0.5))",
     "note(\"60 [62 64]? 65(3,8)?\").every(2, fast(2)).gain(\"0.2 0.4\").degradeBy(0.3)",
   ]
   let kept = sources.map(source => {
@@ -2691,8 +2696,8 @@ test "degrade seeds follow nested content and stay fixed" {
   })
   assert_eq(kept, [
     "1/32 1/16 3/32 7/32 1/4 11/32 3/8 13/32 7/16 17/32 5/8 11/16 23/32 3/4 13/16 27/32 7/8 15/16 31/32",
-    "13/16 3/4 11/16 1/2 3/8 1/8 0/1 15/32 13/32 5/16 1/4 7/32 3/16 1/8 0/1 7/8 27/32 13/16 23/32 11/16 5/8 19/32 17/32 1/2 1/2 17/32 19/32 5/8 11/16 23/32 13/16 27/32 7/8 0/1 1/8 3/16 7/32 1/4 5/16 13/32 15/32",
-    "0/1 1/3 19/48 1/2 2/3 5/6",
+    "13/16 3/4 11/16 1/2 3/8 1/8 0/1 15/32 7/16 13/32 3/8 1/4 3/16 1/32 29/32 7/8 25/32 3/4 11/16 5/8 19/32 9/16 17/32 1/2 1/2 17/32 9/16 19/32 5/8 11/16 3/4 25/32 7/8 29/32 1/32 3/16 1/4 3/8 13/32 7/16 15/32",
+    "1/6 19/48 1/2 2/3 23/24",
   ])
 }
 
@@ -2957,4 +2962,165 @@ test ".duck() parses constant depth, modulated signals, and rejects out-of-range
         )
     }
   }
+}
+
+///|
+test ".every() accepts general transforms, dot-chains, and bare rev" {
+  // Control transform inside every()
+  let lpf_every = @mini.Draft("note(\"60\").every(4, lpf(800))")
+  let lpf_snap = draft_snapshot(lpf_every)
+  let c0 = lpf_snap.query(
+    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
+  )
+  let c1 = lpf_snap.query(
+    @pattern.TimeSpan(@time.Rational::from_int(1), @time.Rational::from_int(2)),
+  )
+  assert_eq(@control.ControlSource::value(c0[0].controls(), Lpf).get(), Some(800.0))
+  assert_eq(@control.ControlSource::value(c1[0].controls(), Lpf).get(), None)
+
+  // Dot-chained transform inside every()
+  let chained = @mini.Draft("note(\"60\").every(4, fast(2).gain(0.5))")
+  let ch_snap = draft_snapshot(chained)
+  let ch_c0 = ch_snap.query(
+    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
+  )
+  let ch_c1 = ch_snap.query(
+    @pattern.TimeSpan(@time.Rational::from_int(1), @time.Rational::from_int(2)),
+  )
+  assert_eq(ch_c0.length(), 2)
+  assert_eq(@control.ControlSource::value(ch_c0[0].controls(), Gain).get(), Some(0.5))
+  assert_eq(ch_c1.length(), 1)
+  assert_eq(@control.ControlSource::value(ch_c1[0].controls(), Gain).get(), None)
+
+  // degradeBy inside every()
+  assert_true(compile_text("s(\"bd sd\").every(4, degradeBy(0.5))") is Ok(_))
+  // Uniform rev() works inside every() and jux(); bare rev without parens is rejected
+  assert_true(compile_text("s(\"bd sd\").every(2, rev())") is Ok(_))
+  assert_true(compile_text("s(\"bd sd\").every(2, rev)") is Err(_))
+  // General transform and dot-chain inside jux()
+  let jux_lpf = @mini.Draft("note(\"60\").jux(lpf(600))")
+  let jux_events = draft_snapshot(jux_lpf).query(draft_arc())
+  assert_eq(jux_events.length(), 2)
+  assert_eq(@control.ControlSource::value(jux_events[0].controls(), Lpf).get(), None)
+  assert_eq(
+    @control.ControlSource::value(jux_events[1].controls(), Lpf).get(),
+    Some(600.0),
+  )
+  assert_true(compile_text("note(\"60\").jux(fast(2).gain(0.5))") is Ok(_))
+}
+
+///|
+test ".slice() computes exact slice bounds, preserves rests and LFO buses, and rejects invalid arguments" {
+  let sliced = @mini.Draft("s(\"ping\").slice(8, \"0 3 [1 2] 7\")")
+  let events = draft_snapshot(sliced).query(draft_arc())
+  assert_eq(events.length(), 5)
+  let expected_bounds : Array[(Double, Double)] = [
+    (0.0, 0.125),
+    (0.375, 0.5),
+    (0.125, 0.25),
+    (0.25, 0.375),
+    (0.875, 1.0),
+  ]
+  for i, bounds in expected_bounds {
+    let (exp_begin, exp_end) = bounds
+    assert_eq(
+      @control.ControlSource::value(events[i].controls(), Begin).get(),
+      Some(exp_begin),
+    )
+    assert_eq(
+      @control.ControlSource::value(events[i].controls(), End).get(),
+      Some(exp_end),
+    )
+  }
+
+  // Right-driven structure retriggers pitched notes across the cycle
+  let pitched = @mini.Draft("note(\"C4 E4\").s(\"ping\").slice(4, \"0 1 2 3\")")
+  let pitched_events = draft_snapshot(pitched).query(draft_arc())
+  assert_eq(pitched_events.length(), 4)
+  assert_eq(
+    pitched_events.map(e => {
+      match e.event().value.sound {
+        Play(_, pitch~) => pitch.to_int()
+        _ => -1
+      }
+    }),
+    [60, 60, 64, 64],
+  )
+
+  // Rests in slice index pattern produce silence
+  let gapped = @mini.Draft("s(\"ping\").slice(4, \"0 ~ 2 ~\")")
+  let gapped_events = draft_snapshot(gapped).query(draft_arc())
+  assert_eq(gapped_events.length(), 2)
+
+  // Continuous LFO bus on left is preserved without time-squeezing
+  let lfo_sliced = @mini.Draft(
+    "s(\"ping\").lpf(sine.range(200, 2000)).slice(4, \"0 1 2 3\")",
+  )
+  let lfo_events = draft_snapshot(lfo_sliced).query(draft_arc())
+  assert_eq(lfo_events.length(), 4)
+  assert_true(
+    @control.ControlSource::reader(lfo_events[0].controls(), Lpf) is Some(_),
+  )
+
+  // Invalid slice arguments
+  for
+    invalid in [
+      "s(\"ping\").slice(0, \"0\")",
+      "s(\"ping\").slice(-2, \"0\")",
+      "s(\"ping\").slice(4, \"0 4\")",
+      "s(\"ping\").slice(4, \"-1\")",
+      "s(\"ping\").slice(4, \"1.5\")",
+    ] {
+    assert_true(compile_text(invalid) is Err(_), msg=invalid)
+  }
+}
+
+///|
+test ".loopAt() slows pattern, sets LoopCycles, composes with .slice(), and rejects non-positive cycles" {
+  let looped = @mini.Draft("s(\"ping\").loopAt(2)")
+  let snap = draft_snapshot(looped)
+  let c0 = snap.query(
+    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(2)),
+  )
+  assert_eq(c0.length(), 1)
+  assert_eq(c0[0].event().whole.unwrap().begin, @time.Rational(0L, 1L))
+  assert_eq(c0[0].event().whole.unwrap().end_, @time.Rational(2L, 1L))
+  assert_eq(
+    @control.ControlSource::value(c0[0].controls(), LoopCycles).get(),
+    Some(2.0),
+  )
+
+  // Composing .loopAt(2).slice(8, "0 3 [1 2] 7") preserves LoopCycles and sets slice bounds
+  let combo = @mini.Draft("s(\"ping\").loopAt(2).slice(8, \"0 3 [1 2] 7\")")
+  let combo_events = draft_snapshot(combo).query(draft_arc())
+  assert_eq(combo_events.length(), 5)
+  assert_eq(
+    @control.ControlSource::value(combo_events[0].controls(), LoopCycles).get(),
+    Some(2.0),
+  )
+  assert_eq(
+    @control.ControlSource::value(combo_events[0].controls(), Begin).get(),
+    Some(0.0),
+  )
+  assert_eq(
+    @control.ControlSource::value(combo_events[0].controls(), End).get(),
+    Some(0.125),
+  )
+
+  // Non-positive loopAt values fail
+  for invalid in ["s(\"ping\").loopAt(0)", "s(\"ping\").loopAt(-2)"] {
+    assert_true(compile_text(invalid) is Err(_), msg=invalid)
+  }
+}
+
+///|
+test "playback admission still enforces query cost limits on nested general .every()" {
+  let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
+  let excessive = "s(\"bd sd\").every(2, fast(16).every(2, fast(16).every(2, fast(16))))"
+  let result : Result[@mini.Playable, String] = Ok(
+    @mini.PlaybackInput::text(excessive).playable_within(window),
+  ) catch {
+    err => Err(err.to_string())
+  }
+  assert_true(result is Err(_))
 }

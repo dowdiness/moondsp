@@ -16,28 +16,3 @@ pub fn[A] TimeTransform::apply(self : TimeTransform, pat : Pat[A]) -> Pat[A] {
   }
 }
 
-///|
-fn TimeTransform::signature(self : TimeTransform) -> String {
-  match self {
-    Fast(n) => "fast:\{n.factor.num}:\{n.factor.den}"
-    Slow(n) => "slow:\{n.factor.num}:\{n.factor.den}"
-    Reverse => "rev"
-  }
-}
-
-///|
-pub fn[A] TimeTransform::every(
-  self : TimeTransform,
-  n : @time.CycleCount,
-  pat : Pat[A],
-) -> Pat[A] {
-  every_known(n, p => self.apply(p), pat, self.signature())
-}
-
-///|
-pub fn[A : WithControls] TimeTransform::jux(
-  self : TimeTransform,
-  pat : Pat[A],
-) -> Pat[A] {
-  pat.jux_known(p => self.apply(p), self.signature())
-}

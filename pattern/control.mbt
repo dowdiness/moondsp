@@ -154,21 +154,21 @@ fn[A : WithControls] Pat::jux_known(
   f : (Pat[A]) -> Pat[A],
   signature : String,
 ) -> Pat[A] {
-  jux_kernel(self, f, A::with_controls, signature)
+  jux_branch(self, f(self), A::with_controls, signature)
 }
 
 ///|
-fn[A] jux_kernel(
+fn[A] jux_branch(
   pat : Pat[A],
-  f : (Pat[A]) -> Pat[A],
+  transformed : Pat[A],
   merge : (A, ControlMap) -> A,
   signature : String,
 ) -> Pat[A] {
-  if signature != "" && pat.body is Silence {
+  if signature != "" && pat.body is Silence && transformed.body is Silence {
     return pat
   }
   let left = merge_control_kernel(pat, pan(-1.0), merge)
-  let right = merge_control_kernel(f(pat), pan(1.0), merge)
+  let right = merge_control_kernel(transformed, pan(1.0), merge)
   let combined = stack([left, right])
   make_pat(
     combined.query_into,
@@ -316,6 +316,82 @@ fn[A, B] merge_at_onset_kernel(
     repeat_period=periods_lcm([|
       a.metadata.repeat_period,
       b.metadata.repeat_period,
+    |]),
+  )
+}
+
+///|
+/// Drive event structure (onsets, durations, rests) from `structure`, sampling
+/// `source` at each structure event's onset without time-squeezing `source`.
+/// Rests in either pattern stay silent; simultaneous events in `source` are all
+/// emitted with the structure event's controls merged in.
+fn[A, B] retrigger_with_controls_kernel(
+  structure : Pat[B],
+  source : Pat[A],
+  merge : (A, B) -> A,
+) -> Pat[A] {
+  if structure.body is Silence || source.body is Silence {
+    return Pat::silence()
+  }
+  let struct_scratch : Array[Event[B]] = []
+  let in_arc_scratch : Array[Event[A]] = []
+  let onset_scratch : Array[Event[A]] = []
+  let provider = structure.entry_signature()
+  make_pat(
+    fn(arc, out) {
+      let struct_base = struct_scratch.length()
+      structure.query_into(arc, struct_scratch)
+      let struct_end = struct_scratch.length()
+      let in_arc_base = in_arc_scratch.length()
+      source.query_into(arc, in_arc_scratch)
+      let in_arc_end = in_arc_scratch.length()
+      for i in struct_base..<struct_end {
+        let se = struct_scratch[i]
+        let onset = match se.whole {
+          Some(whole) => whole.begin
+          None => se.part.begin
+        }
+        if onset < arc.begin {
+          let onset_base = onset_scratch.length()
+          if arc.begin.checked_sub(onset) is Some(back) &&
+            arc.end_.checked_sub(arc.begin) is Some(dur) {
+            let width = if back < dur { back } else { dur }
+            if onset.checked_add(width) is Some(end_) {
+              source.query_into(TimeSpan(onset, end_), onset_scratch)
+            }
+          }
+          let onset_end = onset_scratch.length()
+          probe_fold_steps((onset_end - onset_base).to_int64())
+          for j in onset_base..<onset_end {
+            let be = onset_scratch[j]
+            if be.part.contains(onset) {
+              out.push({ whole: se.whole, part: se.part, value: merge(be.value, se.value), })
+            }
+          }
+          onset_scratch.truncate(onset_base)
+        } else {
+          probe_fold_steps((in_arc_end - in_arc_base).to_int64())
+          for j in in_arc_base..<in_arc_end {
+            let be = in_arc_scratch[j]
+            if be.part.contains(onset) {
+              out.push({ whole: se.whole, part: se.part, value: merge(be.value, se.value), })
+            }
+          }
+        }
+      }
+      in_arc_scratch.truncate(in_arc_base)
+      struct_scratch.truncate(struct_base)
+    },
+    structure.metadata.period,
+    Opaque([]),
+    source.metadata.scope,
+    transformed_signature(
+      source.entry_signature(),
+      if provider == "" { "" } else { "right:" + provider },
+    ),
+    repeat_period=periods_lcm([|
+      source.metadata.repeat_period,
+      structure.metadata.repeat_period,
     |]),
   )
 }

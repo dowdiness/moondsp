@@ -1,9 +1,9 @@
 let motif = note("E4 G4 A4");
 let orbit = note("D5 A4 G4 E5");
 let lead = motif.slow(0.75).gain(0.105);
-let answer = orbit.jux(rev).gain(0.055);
+let answer = orbit.jux(rev()).gain(0.055);
 let kick = s("bd*4").gain(0.46);
-let hats = s("hh(5,8)").every(3, rev).degradeBy(0.12).gain(0.065);
+let hats = s("hh(5,8)").every(3, rev()).degradeBy(0.12).gain(0.065);
 let clap = s("cp(2,4,1)").gain(0.13);
 let open_hat = s("oh(2,8,1)").gain(0.055);
 let harmony = chord("Cmaj9 Am7 Fmaj9 G6").slow(12).gain(0.12);
@@ -15,7 +15,7 @@ song(
   section("second_orbit",3,stack(lead,answer,s("hh(3,8)").gain(0.045))),
   section("ground",6,stack(lead,answer,kick,hats,note("C2(3,8) A1(3,8,1)").slow(6).gain(0.23),chord("Cmaj9 Am7").slow(6).gain(0.11))),
   section("daybreak",12,stack(lead,answer,harmony,bass,groove)),
-  section("suspension",6,stack(chord("Fmaj9 Cmaj9").slow(6).gain(0.12),motif.slow(1.5).jux(rev).gain(0.075),orbit.slow(2).gain(0.065))),
+  section("suspension",6,stack(chord("Fmaj9 Cmaj9").slow(6).gain(0.12),motif.slow(1.5).jux(rev()).gain(0.075),orbit.slow(2).gain(0.065))),
   section("refraction",23/4,stack(note("A4 G4 E4").slow(0.75).gain(0.105),answer,chord("Am7 G6").slow(6).gain(0.11),note("A1(3,8) G2(3,8,1)").slow(6).gain(0.23),s("bd(3,8)").gain(0.40),hats,clap)),
   section("one_breath",1/4,silence()),
   section("confluence",6,stack(lead,answer,harmony,bass,groove,note("G5(2,8) E5(2,8,1)").slow(3).gain(0.035))),

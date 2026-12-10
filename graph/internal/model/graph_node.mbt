@@ -50,6 +50,7 @@ pub(all) enum DspNode[I] {
     speed~ : Double,
     begin~ : Double,
     end~ : Double,
+    loop_samples~ : Double,
   )
 }
 
@@ -138,20 +139,22 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
     (Pan(input~, position~), Pan(input=other_input, position=other_position)) =>
       input == other_input && same_value(position, other_position)
     (
-      SamplePlayer(number~, pitch~, speed~, begin~, end~),
+      SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~),
       SamplePlayer(
         number=other_number,
         pitch=other_pitch,
         speed=other_speed,
         begin=other_begin,
         end=other_end,
+        loop_samples=other_loop_samples,
       ),
     ) =>
       same_value(number, other_number) &&
       same_value(pitch, other_pitch) &&
       same_value(speed, other_speed) &&
       same_value(begin, other_begin) &&
-      same_value(end, other_end)
+      same_value(end, other_end) &&
+      same_value(loop_samples, other_loop_samples)
     _ => false
   }
 }
@@ -225,8 +228,8 @@ pub fn[A, B] map_node_inputs(node : DspNode[A], f : (A) -> B) -> DspNode[B] {
     Noise(seed~) => Noise(seed~)
     Adsr(attack~, decay~, sustain~, release~) =>
       Adsr(attack~, decay~, sustain~, release~)
-    SamplePlayer(number~, pitch~, speed~, begin~, end~) =>
-      SamplePlayer(number~, pitch~, speed~, begin~, end~)
+    SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~) =>
+      SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~)
     OscillatorFrom(input~, waveform~, phase~) => {
       let input = f(input)
       OscillatorFrom(input~, waveform~, phase=phase.map(f))
@@ -296,8 +299,9 @@ pub fn[I] DspNode::sample_player(
   speed~ : Double,
   begin~ : Double = 0.0,
   end~ : Double = 1.0,
+  loop_samples~ : Double = 0.0,
 ) -> DspNode[I] {
-  SamplePlayer(number~, pitch~, speed~, begin~, end~)
+  SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~)
 }
 
 ///|
@@ -451,6 +455,7 @@ pub fn[I] param_value(node : DspNode[I], param : NodeParam) -> Double? {
     (SamplePlayer(speed~, ..), Speed) => Some(speed)
     (SamplePlayer(begin~, ..), Begin) => Some(begin)
     (SamplePlayer(end~, ..), End) => Some(end)
+    (SamplePlayer(loop_samples~, ..), LoopSamples) => Some(loop_samples)
     _ => None
   }
 }
@@ -485,16 +490,18 @@ pub fn[I] with_param(
     (Gain(input~, envelope~, ..), Gain) => Gain(input~, envelope~, amount=value)
     (Clip(input~, ..), Threshold) => Clip(input~, threshold=value)
     (Pan(input~, ..), Position) => Pan(input~, position=value)
-    (SamplePlayer(pitch~, speed~, begin~, end~, ..), Sample) =>
-      SamplePlayer(number=value, pitch~, speed~, begin~, end~)
-    (SamplePlayer(number~, speed~, begin~, end~, ..), Pitch) =>
-      SamplePlayer(number~, pitch=value, speed~, begin~, end~)
-    (SamplePlayer(number~, pitch~, begin~, end~, ..), Speed) =>
-      SamplePlayer(number~, pitch~, speed=value, begin~, end~)
-    (SamplePlayer(number~, pitch~, speed~, end~, ..), Begin) =>
-      SamplePlayer(number~, pitch~, speed~, begin=value, end~)
-    (SamplePlayer(number~, pitch~, speed~, begin~, ..), End) =>
-      SamplePlayer(number~, pitch~, speed~, begin~, end=value)
+    (SamplePlayer(pitch~, speed~, begin~, end~, loop_samples~, ..), Sample) =>
+      SamplePlayer(number=value, pitch~, speed~, begin~, end~, loop_samples~)
+    (SamplePlayer(number~, speed~, begin~, end~, loop_samples~, ..), Pitch) =>
+      SamplePlayer(number~, pitch=value, speed~, begin~, end~, loop_samples~)
+    (SamplePlayer(number~, pitch~, begin~, end~, loop_samples~, ..), Speed) =>
+      SamplePlayer(number~, pitch~, speed=value, begin~, end~, loop_samples~)
+    (SamplePlayer(number~, pitch~, speed~, end~, loop_samples~, ..), Begin) =>
+      SamplePlayer(number~, pitch~, speed~, begin=value, end~, loop_samples~)
+    (SamplePlayer(number~, pitch~, speed~, begin~, loop_samples~, ..), End) =>
+      SamplePlayer(number~, pitch~, speed~, begin~, end=value, loop_samples~)
+    (SamplePlayer(number~, pitch~, speed~, begin~, end~, ..), LoopSamples) =>
+      SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples=value)
     _ => abort("a parameter its node does not have")
   }
 }
@@ -510,7 +517,7 @@ pub fn[I] param_domain(node : DspNode[I], param : NodeParam) -> ParamDomain? {
       Sample => ParamDomain::SampleNumber
       Begin | End => ParamDomain::SliceFraction
       Position => PanPosition
-      Attack | Decay | Release => NonNegative
+      Attack | Decay | Release | LoopSamples => NonNegative
       Sustain => UnitInterval
       Threshold => Positive
       Q => ParamDomain::QFactor

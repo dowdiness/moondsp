@@ -30,6 +30,7 @@ pub(all) enum Control {
   Begin
   End
   Speed
+  LoopCycles
   SampleNumber
   Gate
   Velocity
