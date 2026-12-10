@@ -21,7 +21,7 @@ import {
 // Values
 pub fn bind_voice_frame(@graph.PatchBuilder[@control.Control]) -> Unit
 
-pub fn shape_voice_chain(@graph.PatchBuilder[@control.Control], @graph.Signal[@control.Control], attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double, lpf_hz~ : Double, lpf_q~ : Double, level~ : Double) -> @graph.Signal[@control.Control]
+pub fn shape_voice_chain(@graph.PatchBuilder[@control.Control], @graph.Signal[@control.Control], attack~ : Double, decay~ : Double, sustain? : Double, release~ : Double, lpf_hz? : Double, lpf_q? : Double, hpf_hz? : Double, hpf_q? : Double, level? : Double) -> @graph.Signal[@control.Control]
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -50,6 +50,7 @@ pub fn ReplaceError::message(Self) -> String
 #derive(Eq, @debug.Debug)
 pub suberror SetupError {
   UnsupportedFormat
+  InvalidDrumPatch(@sound.Drum, @graph.PatchError)
   InvalidDrum(@sound.Drum, @voice.VoicePoolError)
   InvalidInstrumentPatch(@sound.Instrument, @graph.PatchError)
   InvalidInstrument(@sound.Instrument, @voice.VoicePoolError)
@@ -154,6 +155,7 @@ pub(all) struct SamplerVoice {
   level : Double
   voices : Int32
 }
+pub fn SamplerVoice::to_patch(Self) -> VoicePatch raise @graph.PatchError
 
 pub struct Score {
   // private fields
@@ -178,9 +180,9 @@ pub fn ScoreKind::not_equal(Self, Self) -> Bool
 pub fn ScoreKind::to_repr(Self) -> @debug.Repr
 
 pub(all) struct Sounds {
-  drum : (@sound.Drum) -> VoicePatch
+  drum : (@sound.Drum) -> VoicePatch raise @graph.PatchError
   instrument : (@sound.Instrument) -> VoicePatch raise @graph.PatchError
-  sampler : SamplerVoice
+  sampler : () -> VoicePatch raise @graph.PatchError
 }
 
 pub(all) struct VoicePatch {

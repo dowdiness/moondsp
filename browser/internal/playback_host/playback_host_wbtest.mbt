@@ -1,6 +1,8 @@
 ///|
 /// Each drum's test patch routed through the shared voice channel strip.
-fn test_drum(drum : @sound.Drum) -> @player.VoicePatch {
+fn test_drum(
+  drum : @sound.Drum,
+) -> @player.VoicePatch raise @moondsp.PatchError {
   let freq = match drum {
     Bd => 60.0
     Sd => 180.0
@@ -8,17 +10,13 @@ fn test_drum(drum : @sound.Drum) -> @player.VoicePatch {
     Cp => 1200.0
     Oh => 6000.0
   }
-  let patch = try! @moondsp.Patch::build(b => {
+  let patch = @moondsp.Patch::build(b => {
     @player.shape_voice_chain(
       b,
       b.sine(freq),
       attack=0.0005,
       decay=0.06,
-      sustain=0.0,
       release=0.04,
-      lpf_hz=18000.0,
-      lpf_q=0.707,
-      level=1.0,
     )
   })
   { patch, voices: 8, }
@@ -55,7 +53,7 @@ let test_sampler : @player.SamplerVoice = {
 let test_sounds : @player.Sounds = {
   drum: test_drum,
   instrument: i => test_voice(i).to_patch(),
-  sampler: test_sampler,
+  sampler: () => test_sampler.to_patch(),
 }
 
 ///|

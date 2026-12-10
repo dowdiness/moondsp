@@ -9,15 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
-- **Unified drum voice channel strip (`player::shape_voice_chain`, `Sounds.drum`):**
+- **Unified voice channel strip & symmetric `Sounds` contract (`player::shape_voice_chain`, `Sounds`, `SamplerVoice::to_patch`):**
   - Routed all five built-in drums (`bd`, `sd`, `hh`, `oh`, `cp`) through the
     shared `player::shape_voice_chain` channel strip used by `NoteVoice` and
     `SamplerVoice`, removing drum special-casing so `.lpf()`, `.hpf()`,
     `.attack()`, `.decay()`, `.sustain()`, and `.release()` shape drums
-    identically to synths and samples.
-  - Unified `Sounds.drum` from `(@sound.Drum) -> @moondsp.Patch[@moondsp.Control]`
-    to `(@sound.Drum) -> VoicePatch`, matching `Sounds.instrument` and removing
-    the hardcoded `make_drum_pool` polyphony wrapper.
+    identically to synths and samples, and removed the unused `.gain(1.0)` node
+    at the tail of `shape_voice_chain`.
+  - Unified `Sounds` so `drum`, `instrument`, and `sampler` all produce
+    `VoicePatch raise @moondsp.PatchError` (adding `SamplerVoice::to_patch` and
+    `SetupError::InvalidDrumPatch`, and removing `make_drum_pool`,
+    `make_sample_pool`, and `try!` panics in `sounds/sounds.mbt`).
 
 - **Semantic `dsp`, `pattern`, and `mini` API unification (Phase 2):**
   - **`dsp` tagless scaling vocabulary**: Replaced `range(input, lo, hi)` with

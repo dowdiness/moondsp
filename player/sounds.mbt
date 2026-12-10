@@ -26,7 +26,7 @@ pub fn bind_voice_frame(
 }
 
 ///|
-/// Shared filter + envelope + gain channel strip for every voice (`NoteVoice`,
+/// Shared filter + envelope channel strip for every voice (`NoteVoice`,
 /// `SamplerVoice`, and drum patches): binds the voice frame (`Gain`, `Pan`,
 /// `Room`, `Delay`, `Duck`), envelope (`Gate`, `Attack`, `Decay`, `Sustain`,
 /// `Release`), and filters (`Lpf`, `LpfResonance`, `Hpf`, `HpfResonance`).
@@ -35,11 +35,13 @@ pub fn shape_voice_chain(
   source : @moondsp.Signal[@moondsp.Control],
   attack~ : Double,
   decay~ : Double,
-  sustain~ : Double,
+  sustain~ : Double = 0.0,
   release~ : Double,
-  lpf_hz~ : Double,
-  lpf_q~ : Double,
-  level~ : Double,
+  lpf_hz~ : Double = 18000.0,
+  lpf_q~ : Double = 0.707,
+  hpf_hz~ : Double = 20.0,
+  hpf_q~ : Double = 0.707,
+  level~ : Double = 1.0,
 ) -> @moondsp.Signal[@moondsp.Control] {
   bind_voice_frame(patch)
   let env = patch
@@ -55,33 +57,30 @@ pub fn shape_voice_chain(
   .named("lpf")
   .bind(Lpf, Cutoff)
   .bind(LpfResonance, Q)
-  .highpass(cutoff_hz=20.0, q=0.707)
+  .highpass(cutoff_hz=hpf_hz, q=hpf_q)
   .named("hpf")
   .bind(Hpf, Cutoff)
   .bind(HpfResonance, Q)
   .shaped_by(env, level~)
   .named("env_gain")
-  .gain(1.0)
-  .named("gain")
 }
 
 ///|
-/// A voice's sound (drum or note instrument): a bound patch and how many
-/// voices it sounds at once. Its bindings say where the note's pitch goes (`Note`, usually
-/// MIDI to Hz), the envelopes a note gates under `Gate`, the voice frame's
-/// `Gain`, `Pan`, `Room`, `Delay` and `Duck` (`bind_voice_frame`), and the
-/// instrument's own keys. A key may drive several targets, each at its
+/// A voice's sound (drum, note instrument, or sampler): a bound patch and how
+/// many voices it sounds at once. Its bindings say where the note's pitch goes
+/// (`Note`, usually MIDI to Hz), the envelopes a note gates under `Gate`, the
+/// voice frame's `Gain`, `Pan`, `Room`, `Delay` and `Duck` (`bind_voice_frame`),
+/// and the voice's own keys. A key may drive several targets, each at its
 /// binding's scale: a second oscillator, detuned at scale 2^(cents / 1200),
-/// or an FM modulator and its depth (ADR-0038). `NoteVoice::to_patch` makes
-/// the player's standard instrument.
+/// or an FM modulator and its depth (ADR-0038).
 pub(all) struct VoicePatch {
   patch : @moondsp.Patch[@moondsp.Control]
   voices : Int32
 }
 
 ///|
-/// The player's standard note instrument: an oscillator through an envelope,
-/// a low-pass and a high-pass. `to_patch` builds its patch and controls.
+/// The player's standard note instrument: an oscillator through the shared
+/// channel strip. `to_patch` builds its patch and controls.
 pub(all) struct NoteVoice {
   waveform : @moondsp.Waveform
   attack : Double
@@ -125,8 +124,8 @@ pub fn NoteVoice::to_patch(
 }
 
 ///|
-/// The sound of the sampler, which plays every sample: the envelope and
-/// filters of an instrument over a sample player.
+/// The player's standard sampler: a sample player through the shared channel
+/// strip. `to_patch` builds its patch and controls.
 pub(all) struct SamplerVoice {
   attack : Double
   decay : Double
@@ -140,14 +139,12 @@ pub(all) struct SamplerVoice {
 }
 
 ///|
-/// The one pool every sample plays on (ADR-0026). A note's sample number
-/// and MIDI pitch, which the scheduler sets from its `Play` sound, are the
-/// player's sample and pitch. Raises the field `voice`'s patch refuses, or
-/// why its patch makes no pool.
-fn make_sample_pool(
-  voice : SamplerVoice,
-  ctx : @moondsp.DspContext,
-) -> @moondsp.VoicePool raise SetupError {
+/// The sampler's patch, bound to the voice frame, sample number, pitch, speed,
+/// trim bounds (`Begin`, `End`), envelope, and filters. Raises the field its
+/// patch refuses.
+pub fn SamplerVoice::to_patch(
+  self : SamplerVoice,
+) -> VoicePatch raise @moondsp.PatchError {
   let patch = @moondsp.Patch::build((
     b : @moondsp.PatchBuilder[@moondsp.Control],
   ) => {
@@ -162,20 +159,16 @@ fn make_sample_pool(
     shape_voice_chain(
       b,
       sample,
-      attack=voice.attack,
-      decay=voice.decay,
-      sustain=voice.sustain,
-      release=voice.release,
-      lpf_hz=voice.lpf_hz,
-      lpf_q=voice.lpf_q,
-      level=voice.level,
+      attack=self.attack,
+      decay=self.decay,
+      sustain=self.sustain,
+      release=self.release,
+      lpf_hz=self.lpf_hz,
+      lpf_q=self.lpf_q,
+      level=self.level,
     )
-  }) catch {
-    error => raise InvalidSamplerPatch(error)
-  }
-  @moondsp.VoicePool(patch, ctx, max_voices=voice.voices) catch {
-    error => raise InvalidSampler(error)
-  }
+  })
+  { patch, voices: self.voices, }
 }
 
 ///|
@@ -183,12 +176,13 @@ fn make_sample_pool(
 /// an offline renderer that must sound alike share one.
 pub(all) struct Sounds {
   /// The patch and voice count each drum plays on.
-  drum : (@sound.Drum) -> VoicePatch
-  /// The template each instrument plays notes on; `NoteVoice::to_patch`
-  /// makes the standard one. Raises the field its graph refuses.
+  drum : (@sound.Drum) -> VoicePatch raise @moondsp.PatchError
+  /// The patch and voice count each instrument plays on; `NoteVoice::to_patch`
+  /// makes the standard one.
   instrument : (@sound.Instrument) -> VoicePatch raise @moondsp.PatchError
-  /// The voice every sample plays on.
-  sampler : SamplerVoice
+  /// The patch and voice count every sample plays on; `SamplerVoice::to_patch`
+  /// makes the standard one.
+  sampler : () -> VoicePatch raise @moondsp.PatchError
 }
 
 ///|
@@ -204,7 +198,9 @@ fn scheduler_with_sounds(
   let instruments = @sound.Instrument::all()
   let pools = @scheduler.VoicePools::VoicePools()
   let drum_pools = drums.map(drum => {
-    let voice_patch = (sounds.drum)(drum)
+    let voice_patch = (sounds.drum)(drum) catch {
+      error => raise InvalidDrumPatch(drum, error)
+    }
     pools.add(
       @moondsp.VoicePool(voice_patch.patch, ctx, max_voices=voice_patch.voices) catch {
         error => raise InvalidDrum(drum, error)
@@ -221,7 +217,16 @@ fn scheduler_with_sounds(
       },
     )
   })
-  let sampler = make_sample_pool(sounds.sampler, ctx)
+  let sampler_patch = (sounds.sampler)() catch {
+    error => raise InvalidSamplerPatch(error)
+  }
+  let sampler = @moondsp.VoicePool(
+    sampler_patch.patch,
+    ctx,
+    max_voices=sampler_patch.voices,
+  ) catch {
+    error => raise InvalidSampler(error)
+  }
   let sampler_pool = pools.add(sampler)
   let route = (sound : @sound.Sound) => {
     match sound {

@@ -36,7 +36,7 @@ fn note_template(
 }
 
 ///|
-fn test_drum(drum : @sound.Drum) -> VoicePatch {
+fn test_drum(drum : @sound.Drum) -> VoicePatch raise @moondsp.PatchError {
   let freq = match drum {
     Bd => 60.0
     Sd => 180.0
@@ -44,18 +44,8 @@ fn test_drum(drum : @sound.Drum) -> VoicePatch {
     Cp => 1200.0
     Oh => 6000.0
   }
-  let patch = try! @moondsp.Patch::build(b => {
-    shape_voice_chain(
-      b,
-      b.sine(freq),
-      attack=0.0005,
-      decay=0.06,
-      sustain=0.0,
-      release=0.04,
-      lpf_hz=18000.0,
-      lpf_q=0.707,
-      level=1.0,
-    )
+  let patch = @moondsp.Patch::build(b => {
+    shape_voice_chain(b, b.sine(freq), attack=0.0005, decay=0.06, release=0.04)
   })
   { patch, voices: 8, }
 }
@@ -87,15 +77,18 @@ fn test_player(
   Player(ctx, {
     drum: test_drum,
     instrument: i => test_voice(i).to_patch(),
-    sampler: {
-      attack: 0.0,
-      decay: 0.0,
-      sustain: 1.0,
-      release: 0.01,
-      lpf_hz: 8000.0,
-      lpf_q: 0.707,
-      level: 1.0,
-      voices: 4,
+    sampler: () => {
+      (
+        {
+          attack: 0.0,
+          decay: 0.0,
+          sustain: 1.0,
+          release: 0.01,
+          lpf_hz: 8000.0,
+          lpf_q: 0.707,
+          level: 1.0,
+          voices: 4,
+        } : SamplerVoice).to_patch()
     },
   })
 }
@@ -286,15 +279,18 @@ test "a player counts the non-finite samples its voices' graphs replaced" {
   let player = Player(ctx, {
     drum: test_drum,
     instrument: _ => instrument(),
-    sampler: {
-      attack: 0.0,
-      decay: 0.0,
-      sustain: 1.0,
-      release: 0.01,
-      lpf_hz: 8000.0,
-      lpf_q: 0.707,
-      level: 1.0,
-      voices: 4,
+    sampler: () => {
+      (
+        {
+          attack: 0.0,
+          decay: 0.0,
+          sustain: 1.0,
+          release: 0.01,
+          lpf_hz: 8000.0,
+          lpf_q: 0.707,
+          level: 1.0,
+          voices: 4,
+        } : SamplerVoice).to_patch()
     },
   })
   ignore(player.cue(tracked(player, "bpm(1000); note(\"60*64\")")).start())
@@ -348,7 +344,7 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
     block_size=128,
     samples~,
   )
-  let pool = make_sample_pool(
+  let sampler = (
     {
       attack: 0.0,
       decay: 0.0,
@@ -358,9 +354,8 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
       lpf_q: 0.707,
       level: 1.0,
       voices: 4,
-    },
-    ctx,
-  )
+    } : SamplerVoice).to_patch()
+  let pool = @moondsp.VoicePool(sampler.patch, ctx, max_voices=sampler.voices)
   assert_eq(pool.bindings(Lpf).map(b => b.length()), Some(1))
   // The sample's pitch; the envelope's gate is under `Gate`.
   assert_eq(pool.bindings(Note).map(b => b.length()), Some(1))
@@ -457,15 +452,18 @@ fn rendered_with(
   let player = Player(ctx, {
     drum: test_drum,
     instrument: _ => instrument(),
-    sampler: {
-      attack: 0.0,
-      decay: 0.0,
-      sustain: 1.0,
-      release: 0.01,
-      lpf_hz: 8000.0,
-      lpf_q: 0.707,
-      level: 1.0,
-      voices: 4,
+    sampler: () => {
+      (
+        {
+          attack: 0.0,
+          decay: 0.0,
+          sustain: 1.0,
+          release: 0.01,
+          lpf_hz: 8000.0,
+          lpf_q: 0.707,
+          level: 1.0,
+          voices: 4,
+        } : SamplerVoice).to_patch()
     },
   })
   ignore(player.cue(tracked(player, text)).start())
@@ -617,7 +615,11 @@ fn setup_error(
     block_size=128,
   )
   ignore(
-    Player(ctx, { drum: test_drum, instrument, sampler, }) catch {
+    Player(ctx, {
+      drum: test_drum,
+      instrument,
+      sampler: () => sampler.to_patch(),
+    }) catch {
       error => return Some(error)
     },
   )

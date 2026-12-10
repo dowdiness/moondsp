@@ -4,32 +4,27 @@
 const DRUM_VOICES : Int32 = 8
 
 ///|
-fn kick_patch() -> @moondsp.Patch[@moondsp.Control] {
+fn kick_patch() -> @moondsp.Patch[@moondsp.Control] raise @moondsp.PatchError {
   // Pitch sweep 240 -> 60 Hz through the shared voice channel strip.
-  try! @moondsp.Patch::build(patch => {
+  @moondsp.Patch::build(patch => {
     let pitch_envelope = patch
       .adsr(attack=0.0005, decay=0.04, sustain=0.0, release=0.04)
       .named("pitch_env")
       .bind_gate(Gate)
     let pitch_hz = pitch_envelope.scale_unit(from=60.0, to=240.0)
-    let body = patch.sine_from(pitch_hz)
     @player.shape_voice_chain(
       patch,
-      body,
+      patch.sine_from(pitch_hz),
       attack=0.0005,
       decay=0.12,
-      sustain=0.0,
       release=0.08,
-      lpf_hz=18000.0,
-      lpf_q=0.707,
-      level=1.0,
     )
   })
 }
 
 ///|
-fn snare_patch() -> @moondsp.Patch[@moondsp.Control] {
-  try! @moondsp.Patch::build(patch => {
+fn snare_patch() -> @moondsp.Patch[@moondsp.Control] raise @moondsp.PatchError {
+  @moondsp.Patch::build(patch => {
     let rattle = patch.noise(seed=12345U).bandpass(cutoff_hz=1500.0, q=1.5)
     let body = patch.sine(180.0)
     @player.shape_voice_chain(
@@ -37,66 +32,53 @@ fn snare_patch() -> @moondsp.Patch[@moondsp.Control] {
       rattle + body,
       attack=0.0005,
       decay=0.06,
-      sustain=0.0,
       release=0.04,
-      lpf_hz=18000.0,
-      lpf_q=0.707,
-      level=1.0,
     )
   })
 }
 
 ///|
-fn closed_hihat_patch() -> @moondsp.Patch[@moondsp.Control] {
-  try! @moondsp.Patch::build(patch => {
+fn closed_hihat_patch() -> @moondsp.Patch[@moondsp.Control] raise @moondsp.PatchError {
+  @moondsp.Patch::build(patch => {
     let shimmer = patch.noise(seed=67890U).highpass(cutoff_hz=7000.0, q=1.5)
     @player.shape_voice_chain(
       patch,
       shimmer,
       attack=0.0005,
       decay=0.025,
-      sustain=0.0,
       release=0.015,
-      lpf_hz=18000.0,
-      lpf_q=0.707,
       level=0.8,
     )
   })
 }
 
 ///|
-fn open_hihat_patch() -> @moondsp.Patch[@moondsp.Control] {
+fn open_hihat_patch() -> @moondsp.Patch[@moondsp.Control] raise @moondsp.PatchError {
   // Different noise seed from closed hi-hat so layered hits do not beat phase-coherently.
-  try! @moondsp.Patch::build(patch => {
+  @moondsp.Patch::build(patch => {
     let shimmer = patch.noise(seed=24680U).highpass(cutoff_hz=6000.0, q=1.5)
     @player.shape_voice_chain(
       patch,
       shimmer,
       attack=0.0005,
       decay=0.2,
-      sustain=0.0,
       release=0.1,
-      lpf_hz=18000.0,
-      lpf_q=0.707,
       level=0.5,
     )
   })
 }
 
 ///|
-fn clap_patch() -> @moondsp.Patch[@moondsp.Control] {
+fn clap_patch() -> @moondsp.Patch[@moondsp.Control] raise @moondsp.PatchError {
   // Peak level 3.2 compensates the ~13 dB attenuation of Q=2.0 bandpass white noise.
-  try! @moondsp.Patch::build(patch => {
+  @moondsp.Patch::build(patch => {
     let burst = patch.noise(seed=13579U).bandpass(cutoff_hz=1200.0, q=2.0)
     @player.shape_voice_chain(
       patch,
       burst,
       attack=0.0005,
       decay=0.04,
-      sustain=0.0,
       release=0.03,
-      lpf_hz=18000.0,
-      lpf_q=0.707,
       level=3.2,
     )
   })
@@ -104,7 +86,9 @@ fn clap_patch() -> @moondsp.Patch[@moondsp.Control] {
 
 ///|
 /// Each drum's voice patch, routed through the same channel strip as synths and samples.
-fn drum_patch(drum : @sound.Drum) -> @player.VoicePatch {
+fn drum_patch(
+  drum : @sound.Drum,
+) -> @player.VoicePatch raise @moondsp.PatchError {
   let patch = match drum {
     Bd => kick_patch()
     Sd => snare_patch()
@@ -211,6 +195,6 @@ pub fn standard() -> @player.Sounds {
   {
     drum: drum_patch,
     instrument: instrument => instrument_voice(instrument).to_patch(),
-    sampler: sampler_voice(),
+    sampler: () => sampler_voice().to_patch(),
   }
 }
