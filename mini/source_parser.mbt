@@ -71,20 +71,20 @@ pub const DEFAULT_MASTER_DRIVE : Double = 0.0
 
 ///|
 /// Default master bus compressor amount when a score declares no `master(...)`.
-pub const DEFAULT_MASTER_COMP : Double = 0.0
+pub const DEFAULT_MASTER_COMPRESSION : Double = 0.0
 
 ///|
-/// Master bus dynamics configuration for a score (`drive` and `comp` in `0..1`).
+/// Master bus dynamics configuration for a score (`drive` and `compression` in `0..1`).
 /// The default (`0.0, 0.0`) is transparent and leaves dry + wet output untouched.
 #derive(Eq, Debug)
 pub struct MasterConfig {
   priv drive : Double
-  priv comp : Double
+  priv compression : Double
 }
 
 ///|
 pub fn MasterConfig::default() -> MasterConfig {
-  { drive: DEFAULT_MASTER_DRIVE, comp: DEFAULT_MASTER_COMP, }
+  { drive: DEFAULT_MASTER_DRIVE, compression: DEFAULT_MASTER_COMPRESSION, }
 }
 
 ///|
@@ -93,13 +93,13 @@ pub fn MasterConfig::drive(self : MasterConfig) -> Double {
 }
 
 ///|
-pub fn MasterConfig::comp(self : MasterConfig) -> Double {
-  self.comp
+pub fn MasterConfig::compression(self : MasterConfig) -> Double {
+  self.compression
 }
 
 ///|
 pub fn MasterConfig::is_transparent(self : MasterConfig) -> Bool {
-  self.drive == 0.0 && self.comp == 0.0
+  self.drive == 0.0 && self.compression == 0.0
 }
 
 ///|
@@ -228,7 +228,7 @@ fn Parser::parse_delay_statement(
 }
 
 ///|
-/// The `master(drive[, comp])` arguments written at `start`, read from after
+/// The `master(drive[, compression])` arguments written at `start`, read from after
 /// `(` through `)`.
 fn Parser::parse_master_args(
   self : Parser,
@@ -238,11 +238,11 @@ fn Parser::parse_master_args(
   self.skip_whitespace()
   let drive = self.read_number()
   self.skip_whitespace()
-  let mut comp = DEFAULT_MASTER_COMP
+  let mut compression = DEFAULT_MASTER_COMPRESSION
   if !self.at_end() && self.input[self.pos] == ',' {
     self.pos += 1
     self.skip_whitespace()
-    comp = self.read_number()
+    compression = self.read_number()
     self.skip_whitespace()
   }
   self.expect_close_paren(open_at)
@@ -252,10 +252,13 @@ fn Parser::parse_master_args(
       "master() requires drive between 0 and 1, got \{drive}",
     )
   }
-  guard comp >= 0.0 && comp <= 1.0 else {
-    raise Mistake(start, "master() requires comp between 0 and 1, got \{comp}")
+  guard compression >= 0.0 && compression <= 1.0 else {
+    raise Mistake(
+      start,
+      "master() requires compression between 0 and 1, got \{compression}",
+    )
   }
-  { drive, comp, }
+  { drive, compression, }
 }
 
 ///|

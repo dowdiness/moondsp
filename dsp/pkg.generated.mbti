@@ -84,10 +84,10 @@ pub suberror DspValueError {
   ChannelLengthMismatch(Int32, Int32)
   InvalidDelayTime(Double)
   InvalidDrive(Double)
-  InvalidCompAmount(Double)
+  InvalidCompression(Double)
   InvalidThresholdDb(Double)
   InvalidCompressorRatio(Double)
-  InvalidMakeupDb(Double)
+  InvalidMakeupGainDb(Double)
   InvalidDynamicsTime(Double)
 }
 pub impl Show for DspValueError
@@ -295,13 +295,13 @@ pub fn MasterDynamics::reset(Self) -> Unit
 pub struct MasterDynamicsConfig {
   // private fields
 }
-pub fn MasterDynamicsConfig::MasterDynamicsConfig(drive? : Double, threshold_db? : Double, ratio? : Double, attack? : Double, release? : Double, makeup_db? : Double) -> Self raise DspValueError
+pub fn MasterDynamicsConfig::MasterDynamicsConfig(drive? : Double, threshold_db? : Double, ratio? : Double, attack? : Double, release? : Double, makeup_gain_db? : Double) -> Self raise DspValueError
 pub fn MasterDynamicsConfig::attack(Self) -> Double
 pub fn MasterDynamicsConfig::default() -> Self
 pub fn MasterDynamicsConfig::drive(Self) -> Double
-pub fn MasterDynamicsConfig::glue(drive? : Double, comp? : Double) -> Self raise DspValueError
+pub fn MasterDynamicsConfig::glue(drive? : Double, compression? : Double) -> Self raise DspValueError
 pub fn MasterDynamicsConfig::is_transparent(Self) -> Bool
-pub fn MasterDynamicsConfig::makeup_db(Self) -> Double
+pub fn MasterDynamicsConfig::makeup_gain_db(Self) -> Double
 pub fn MasterDynamicsConfig::ratio(Self) -> Double
 pub fn MasterDynamicsConfig::release(Self) -> Double
 pub fn MasterDynamicsConfig::threshold_db(Self) -> Double

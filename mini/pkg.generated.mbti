@@ -24,7 +24,7 @@ pub const DEFAULT_DELAY_LEFT_BEATS : Double = 0.75
 
 pub const DEFAULT_DELAY_RIGHT_BEATS : Double = 1.0
 
-pub const DEFAULT_MASTER_COMP : Double = 0.0
+pub const DEFAULT_MASTER_COMPRESSION : Double = 0.0
 
 pub const DEFAULT_MASTER_DRIVE : Double = 0.0
 
@@ -208,7 +208,7 @@ pub impl @json.ToJson for Instruments
 pub struct MasterConfig {
   // private fields
 }
-pub fn MasterConfig::comp(Self) -> Double
+pub fn MasterConfig::compression(Self) -> Double
 pub fn MasterConfig::default() -> Self
 pub fn MasterConfig::drive(Self) -> Double
 pub fn MasterConfig::is_transparent(Self) -> Bool

@@ -688,7 +688,7 @@ fn Declaration::signature(self : Declaration) -> Signature {
       signature(
         "master bus soft-clipper drive and bus compressor glue (0..1; default off)",
         required=[argument("drive", Number)],
-        optional=[argument("comp", Number)],
+        optional=[argument("compression", Number)],
       )
   }
 }

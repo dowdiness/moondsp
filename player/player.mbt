@@ -367,7 +367,7 @@ fn Player::apply_master_config(
 ) -> Unit {
   let dynamics_config = @moondsp.MasterDynamicsConfig::glue(
     drive=config.drive(),
-    comp=config.comp(),
+    compression=config.compression(),
   ) catch {
     _ =>
       abort(

@@ -47,13 +47,13 @@ pub suberror DspValueError {
   /// Outside 0 to 1.
   InvalidDrive(Double)
   /// Outside 0 to 1.
-  InvalidCompAmount(Double)
+  InvalidCompression(Double)
   /// Outside -36 to 0 dB.
   InvalidThresholdDb(Double)
   /// Outside 1 to 20.
   InvalidCompressorRatio(Double)
   /// Outside 0 to 12 dB.
-  InvalidMakeupDb(Double)
+  InvalidMakeupGainDb(Double)
   /// Not finite, not positive, or exceeds the supported dynamics time range.
   InvalidDynamicsTime(Double)
 }
@@ -126,13 +126,13 @@ pub impl Show for DspValueError with fn output(self, logger) {
       )
     InvalidDrive(drive) =>
       logger.write_string("drive \{drive} is outside 0 to 1")
-    InvalidCompAmount(comp) =>
-      logger.write_string("compression amount \{comp} is outside 0 to 1")
+    InvalidCompression(compression) =>
+      logger.write_string("compression \{compression} is outside 0 to 1")
     InvalidThresholdDb(db) =>
       logger.write_string("threshold \{db} dB is outside -36 to 0 dB")
     InvalidCompressorRatio(ratio) =>
       logger.write_string("compressor ratio \{ratio} is outside 1 to 20")
-    InvalidMakeupDb(db) =>
+    InvalidMakeupGainDb(db) =>
       logger.write_string("makeup gain \{db} dB is outside 0 to 12 dB")
     InvalidDynamicsTime(seconds) =>
       logger.write_string(
