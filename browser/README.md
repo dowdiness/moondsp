@@ -32,7 +32,7 @@ AudioWorklet transport adapter:
 - **Upstream consumers**: `web/graph-engine.js`, `web/graph-processor.js`,
   `web/live/`, and the `@moondsp/browser` package.
 - **Downstream dependencies**: Delegates graph compilation and mounting to
-  [`engine/`](../engine/) (`GraphEngine`); delegates pattern/song playback to
+  [`engine/`](../engine/) (`PatchEngine`); delegates pattern/song playback to
   [`player/`](../player/) (ADR-0029) through its adapter
   `browser/internal/playback_host`, and `player` drives
   [`scheduler/`](../scheduler/); uses
@@ -94,14 +94,14 @@ for wire fields and consumer requirements.
 lifecycle objects, and browser resource ownership.
 
 ```js
-import { GraphEngine, Graph } from "./graph-engine.js";
+import { PatchEngine, Patch } from "./graph-engine.js";
 
 const context = new AudioContext();
 await context.suspend();
 
-const engine = await GraphEngine({ context });
-const sound = await engine.mount(Graph({}, g => ({
-  output: g.gain(g.oscillator("triangle", 220), 0.1),
+const engine = await PatchEngine({ context });
+const sound = await engine.mount(Patch({}, p => ({
+  output: p.gain(p.oscillator("triangle", 220), 0.1),
 })));
 
 engine.connect(context.destination);
@@ -119,8 +119,8 @@ Creation and mounting require a suspended `AudioContext` or
 `OfflineAudioContext`. Mount all graphs before the first successful `play`.
 Playback permanently closes mount admission for that engine.
 
-`mount` accepts only opaque values created by this module's `Graph` function,
-not raw descriptions or cloned graphs. The private browser description is
+`mount` accepts only opaque values created by this module's `Patch` function,
+not raw descriptions or cloned patches. The private browser description is
 deliberately narrow:
 
 - 1–64 nodes;
@@ -136,9 +136,9 @@ deliberately narrow:
 
 This description is positional: node inputs and gate targets are array indices.
 MoonBit decodes it, naming node `i` `"n{i}"`, and compiles it with the same
-graph analyzer and compiler as `GraphEngine::mount`; error node indices are
+graph analyzer and compiler as `PatchEngine::mount`; error node indices are
 positions in the description. JavaScript does not contain a second graph compiler or DSP
-implementation. Use `Graph(params, build)` to create this description
+implementation. Use `Patch(params, build)` to create this description
 with opaque node references rather than numeric input indices; see the
 [application example](../packages/browser/README.md#updating-sound-prefer-named-parameters).
 
@@ -151,8 +151,8 @@ transaction. Invalid names or values reject the whole update with `INVALID_CONTR
 Mounting returns binding IDs to the adapter; updates send numeric pairs into
 fixed-capacity storage, without JSON decoding or name lookup in the Worklet.
 There is no raw-control JSON ABI or JavaScript `applyControls` method.
-Native MoonBit callers stage controls by slot in a `ControlBatch` and apply
-them with `MountedGraph::set_all`.
+Native MoonBit callers stage controls by slot in a `ControlUpdate` and apply
+them with `MountedPatch::apply`.
 
 See the [browser API contract](../docs/browser-api-contract.md) for lifecycle,
 error precedence, cancellation, TypeScript declarations, and deployment.
@@ -175,7 +175,7 @@ AudioWorklet glue uses these exports:
 `graph_host_command` uses `0` for play, `1` for pause, and `2` for unmount. A
 returned handle of `0` means mounting failed. The JavaScript wrapper owns these
 integer transport details; native MoonBit callers should use typed
-`MountedGraph` handles from `engine` instead.
+`MountedPatch` handles from `engine` instead.
 
 ```moonbit
 ///|
@@ -200,7 +200,7 @@ test "primitive graph host mounts and renders" {
 
 The graph host accepts only 128-frame render quanta. It returns structured JSON
 errors through its error-character functions; `web/graph-engine.js` maps them
-to `GraphEngineError` values.
+to `PatchEngineError` values.
 
 ## Scheduler playback ABI
 

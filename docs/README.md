@@ -7,8 +7,8 @@ Use this file as a router. Read the documents for the surface you are changing; 
 ## Start as a library consumer
 
 - [Choose an API](../README.mbt.md#use-moondsp-as-a-library) — browser audio ownership, direct MoonBit rendering, or pattern authoring.
-- [Browser package quick start](../packages/browser/README.md#choose-an-api) — prefer `AudioPower` for owned realtime audio, `Graph` for connections without indices, and `update()` for named parameters and gates.
-- [MoonBit engine examples](../engine/README.mbt.md#mount-and-play-a-graph) — mount, render into a reusable buffer, mix, and close.
+- [Browser package quick start](../packages/browser/README.md#choose-an-api) — prefer `AudioPower` for owned realtime audio, `Patch` for connections without indices, and `update()` for named parameters and gates.
+- [MoonBit engine examples](../engine/README.mbt.md#mount-and-play-a-patch) — mount, render into a reusable buffer, mix, and close.
 - [Audio files: WAV and FLAC](audio-codec.md) — decode and encode WAV files with `codec/wav`, decode FLAC files with `codec/flac`, and render a score to a file with `render`.
 - [Complete keyboard synth](../examples/basic-synth/README.md) — runnable vanilla TypeScript and Svelte adapters with cancellation and failure recovery.
 
@@ -41,7 +41,7 @@ Use this file as a router. Read the documents for the surface you are changing; 
 
 - **Browser:** [`browser-api-contract.md`](browser-api-contract.md) — Web AudioWorklet export ABI (`wasm-gc`), JS/TS bindings, and browser integration review rules.
 - **Native DAW:** [`clap-plugin-guide.md`](clap-plugin-guide.md) — Native CLAP plugin architecture, C ABI bridge, Linux/Windows builds, and zero-allocation audit.
-- **Host-independent MoonBit:** Direct programmatic API via `GraphEngine` (see [Architecture guide](engine-architecture.md#host-independent-moonbit-api)).
+- **Host-independent MoonBit:** Direct programmatic API via `PatchEngine` (see [Architecture guide](engine-architecture.md#host-independent-moonbit-api)).
 
 For a browser instrument, start with the [basic synth guide](../examples/basic-synth/README.md), which provides Svelte and framework-free adapters over one shared core. Then use the browser contract's [graph lifecycle](browser-api-contract.md#rendering-and-lifecycle) and [live controls](browser-api-contract.md#live-controls) sections.
 
@@ -51,7 +51,7 @@ For a browser instrument, start with the [basic synth guide](../examples/basic-s
 - **[`technical-reference.md`](technical-reference.md)** — **Authoritative** reference for graph runtime-control behavior: node types, parameters, compilation, and rendering. Update it first when that contract changes; code remains the implementation source of truth.
 - **[`blueprint.md`](blueprint.md)** — Architectural vision, design principles, and multi-target roadmap.
 - **[`decisions/`](decisions/README.md)** — Architecture Decision Records capturing why key architectural choices were made.
-- **[`external-dsl-lowering.md`](external-dsl-lowering.md)** — Contract for external editors and DSLs lowering graphs into a named `GraphDocument` and `AnalyzedGraph`.
+- **[`external-dsl-lowering.md`](external-dsl-lowering.md)** — Contract for external editors and DSLs lowering graphs into a named `Patch`.
 - **[`editor-audio-preview-handoff.md`](editor-audio-preview-handoff.md)** — State machine and ownership contract for live graph staging and parameter preview.
 
 ## Evidence & Contributor Resources

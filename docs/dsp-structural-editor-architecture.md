@@ -21,7 +21,7 @@ StructuralDoc
   -> Projection(text + source map)
   -> Local text edit bridge
   -> NormalizedDslGraph
-  -> GraphDocument (named DspNodes)
+  -> Patch (named Nodes)
   -> Dsp
 ```
 
@@ -264,10 +264,10 @@ Expected responsibilities:
 - identify runtime-updatable parameters
 - preserve a mapping from structural IDs to lowered graph entities
 
-### 9.2 `DspNode` Lowering
+### 9.2 `Patch` / `Node` Lowering
 
-The normalized graph then lowers to a `GraphDocument` built with
-`GraphDocument::of([(name, DspNode)])`.
+The normalized graph then lowers to a `Patch` built with
+`Patch([(name, Node)])`.
 
 This lowering stage should be deterministic and intentionally narrower than the
 editor document model. The editor may represent states that the runtime cannot
@@ -279,14 +279,14 @@ compile yet.
 
 The architecture assumes reuse of current runtime update paths:
 
-- keyed controls of a `BoundTemplate`
-- `GraphTopologyEdit`
+- keyed controls of a `Patch`
+- `PatchEdit`
 - full compile plus hot swap
 
 ### 10.2 Structural ID to Runtime Mapping
 
-The current runtime APIs address nodes by name: `GraphDocument` entries,
-node inputs, control bindings, `GraphTopologyEdit`, and compile
+The current runtime APIs address nodes by name: `Patch` entries,
+node inputs, control bindings, `PatchEdit`, and compile
 diagnostics all use node names. The editor/runtime bridge must maintain a
 mapping:
 
@@ -305,7 +305,7 @@ node.
 The runtime bridge should prefer:
 
 1. keyed controls
-2. `GraphTopologyEdit`
+2. `PatchEdit`
 3. full replacement
 
 This depends on a later diff layer, but the architecture assumes that the
@@ -364,7 +364,7 @@ plan is written:
   references
 - what unsupported full-text edits do in the first implementation
 - what exact matching rules define semantic-role identity preservation
-- what subset of structural changes are eligible for `GraphTopologyEdit`
+- what subset of structural changes are eligible for `PatchEdit`
 
 ## 14. Non-Goals of This Document
 

@@ -26,7 +26,7 @@ compiled DSP graph execution:
 
 - **Upstream consumers**: [`scheduler/`](../scheduler/) routes pattern note
   events to voice slots and reads each note's gate duration from the
-  `StartedNote` that `VoicePool::note_on` fills;
+  `StartedNote` that `VoicePool::start_note` fills;
   [`clap_engine/`](../clap_engine/) uses `VoicePool` for polyphonic native synthesis.
 - **Downstream dependencies**: [`graph/`](../graph/) provides the compiled
   synth templates and runtime controls; [`dsp/`](../dsp/) performs sample-level
@@ -36,9 +36,9 @@ compiled DSP graph execution:
 
 | Category | Types | Key operations |
 |---|---|---|
-| **Voice Pools** | `VoicePool` | `VoicePool(...)`, `VoicePool::set_template`, `VoicePool::process` |
-| **Note Lifecycle** | `VoiceHandle`, `VoiceState`, `StartedNote`, `NoteGate` | `VoicePool::note_on`, `VoicePool::note_off`, `VoicePool::kill` |
-| **Voice Control & Frame** | `VoicePool`, `VoiceParam` | `VoiceParam::binding`, `VoicePool::apply_voice_control`, `VoicePool::apply_voice_controls`, `VoiceSelection::apply` |
+| **Voice Pools** | `VoicePool` | `VoicePool(...)`, `VoicePool::set_patch`, `VoicePool::process` |
+| **Note Lifecycle** | `VoiceHandle`, `VoiceState`, `StartedNote`, `NoteGate` | `VoicePool::start_note`, `VoicePool::note_off`, `VoicePool::stop_now`, `VoicePool::silence_all` |
+| **Voice Control & Frame** | `VoicePool`, `VoiceParam` | `VoiceParam::binding`, `VoicePool::set`, `VoicePool::apply`, `VoiceSelection::apply` |
 | **Inspection & Safety** | `VoicePool` | `VoicePool::active_voice_count`, `VoicePool::voice_state`, `VoicePool::last_sanitized_count` |
 | **Errors** | `VoicePoolError`, `VoiceControlError` | Rejection reporting for invalid max voices, ungated envelopes, a `Gate` key bound to anything but gates, compile failures, out-of-range values, or stale `VoiceHandle` values |
 
@@ -88,10 +88,10 @@ test "start, render, and release a voice" {
 }
 ```
 
-`note_on` writes the new voice's handle and gate to the `StartedNote` it is
+`start_note` writes the new voice's handle and gate to the `StartedNote` it is
 given and returns `None`, or returns why it rejects the note and claims
-nothing. `note_off` starts the envelope release. `kill` immediately returns
-a slot to `Idle`; `note_off_all` and `kill_all` apply those behaviors to the
+nothing. `note_off` starts the envelope release. `stop_now` immediately returns
+a slot to `Idle`; `note_off_all` and `silence_all` apply those behaviors to the
 whole pool.
 
 ## Voice stealing and handles
@@ -143,9 +143,9 @@ test "a stolen handle cannot control its replacement" {
 
 ## Bind pattern controls once
 
-`VoicePool` plays a `BoundTemplate`: an `AnalyzedGraph` and the
-`BindingMap` validated against it. Notes and live voice controls address
-the template by key, so the pattern layer never knows graph node names.
+`VoicePool` plays a `Patch[@control.Control]`: a validated mono patch and its
+control bindings. Notes and live voice controls address the patch by key, so
+the pattern layer never knows internal node names.
 
 ```mbt check
 ///|
@@ -180,14 +180,14 @@ test "resolve a named control at note-on" {
 }
 ```
 
-`set_template` replaces the bound template transactionally. It compiles every
-voice's graph for the new template, so starting a note never compiles; if
-validation or compilation fails, the previous template and bindings remain
-active. Notes already sounding keep their compiled graph and its bindings.
+`set_patch` replaces the patch transactionally. It compiles every
+voice's `AudioPatch` for the new patch, so starting a note never compiles; if
+validation or compilation fails, the previous patch and bindings remain
+active. Notes already sounding keep their compiled `AudioPatch` and its bindings.
 
-`apply_voice_controls` and `VoiceSelection::apply` set a `ControlBatch`
+`VoicePool::apply` and `VoiceSelection::apply` apply a `ControlUpdate`
 staged by the pool's slots (`VoicePool::slot`) on sounding voices: each
-voice's graph checks the whole batch first, so a rejected batch changes no
+voice's patch checks the whole update first, so a rejected update changes no
 voice. A batch that writes the template's `Gate` slot is refused as
 `UnknownKey(Gate, entry=Some(index))` in `last_rejection`: notes open and
 close gates. A voice still playing an earlier template reads the slots through its
@@ -217,19 +217,19 @@ recent call.
 
 ## Gate timing
 
-`note_on` also resolves a note's gate into its `StartedNote`.
+`start_note` also resolves a note's gate into its `StartedNote`.
 
 Release processing continues after gate-off until the compiled graph reports
 that the voice is finished.
 
 ## Real-time behavior
 
-`VoicePool(...)` and `set_template` allocate every slot, mono scratch
-buffer, and compiled graph before playback. A note resets and reuses its
-slot's prepared graph, so `note_on` allocates nothing when its `ControlSource`
+`VoicePool(...)` and `set_patch` allocate every slot, mono scratch
+buffer, and compiled `AudioPatch` before playback. A note resets and reuses its
+slot's prepared patch, so `start_note` allocates nothing when its `ControlSource`
 reads without allocating; a host may start notes on the audio callback from a
 source over preallocated storage. `note_off` on a sounding voice allocates
-nothing either. Keep template changes off the audio callback.
+nothing either. Keep patch changes off the audio callback.
 
 ## Package boundary
 

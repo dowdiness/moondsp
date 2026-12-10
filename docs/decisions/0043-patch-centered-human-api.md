@@ -1,6 +1,6 @@
 # ADR-0043: Patch-centered, human-readable public API
 
-* **Status:** Draft (Proposed)
+* **Status:** Accepted (Implemented in PRs #543, #544, #546, #547)
 
 * **Date:** 2026-12-10
 

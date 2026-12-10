@@ -65,14 +65,14 @@ The audio engine is written in [MoonBit](https://www.moonbitlang.com/), featurin
 | Goal | Recommended entry point | Start here |
 |---|---|---|
 | Build a browser instrument with one Power on/off control | `AudioPower` from `@moondsp/browser/audio` owns the context and engine | [Browser package guide](packages/browser/README.md#choose-an-api) |
-| Use an existing AudioContext or custom output routing | `GraphEngine` from `@moondsp/browser`; your app owns the context | [Caller-owned context example](packages/browser/README.md#2-caller-owned-context-example) |
-| Render audio in a MoonBit host | `GraphEngine` and a reusable `AudioBuffer` | [Checked MoonBit examples](engine/README.mbt.md#mount-and-play-a-graph) |
+| Use an existing AudioContext or custom output routing | `PatchEngine` from `@moondsp/browser`; your app owns the context | [Caller-owned context example](packages/browser/README.md#2-caller-owned-context-example) |
+| Render audio in a MoonBit host | `PatchEngine` and a reusable `AudioBuffer` | [Checked MoonBit examples](engine/README.mbt.md#mount-and-play-a-patch) |
 | Build a complete keyboard synth | Shared instrument core with vanilla TypeScript or Svelte UI | [Basic synth example](examples/basic-synth/README.md) |
 | Write patterns and arrangements in the editor | Mini notation | [Live coding cookbook](docs/guides/live-coding-cookbook.md) |
 
-For browser authoring, use `Graph()` to connect node references without
-indices, and `update()` for atomic named parameter and gate changes. Mount all graphs
-before the first `play()`. The browser graph API is mono and does not provide
+For browser authoring, use `Patch()` to connect signal references without
+indices, and `update()` for atomic named parameter and gate changes. Mount all patches
+before the first `play()`. The browser patch API is mono and does not provide
 timestamped automation or polyphonic note allocation. Its package is available
 as a [locally built tarball](packages/browser/README.md#1-installation), not a
 documented npm-registry release. CLAP remains a prototype, not DAW-ready.

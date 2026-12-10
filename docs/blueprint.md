@@ -51,12 +51,12 @@ The unifying design principle is the **Incremental Hylomorphism Pipeline**: ever
 │                                                               │
 │   DspSym trait (Finally Tagless)                              │
 │   ┌──────────────┐    ┌────────────┐    ┌─────────────────┐  │
-│   │ DspNode enum │───▶│ compile()  │───▶│ Dsp     │  │
+│   │ Patch / Node │───▶│ compile()  │───▶│ AudioPatch│
 │   │ (declarative │    │ topo-sort  │    │ (process() per  │  │
 │   │  graph)      │    │ + flatten  │    │  128 samples)   │  │
 │   └──────────────┘    └────────────┘    └────────┬────────┘  │
 │                                                  │           │
-│   event_to_dsp: ControlMap → DspNode mutations   │           │
+│   event_to_dsp: ControlMap → ControlUpdate writes│           │
 │                                                  ▼           │
 │                                         Audio Samples        │
 └─────────────────────────────────────────┬────────────────────┘
@@ -73,11 +73,10 @@ The unifying design principle is the **Incremental Hylomorphism Pipeline**: ever
 └───────────────────────────────────────────────────────────────┘
 ```
 
-Inside the DSP Engine box above, the `DspNode enum → compile() → Dsp`
-flow has an explicit intermediate stage:
-`DspNode → AnalyzedGraph::analyze → AnalyzedGraph → Dsp::compile → Dsp`.
-`AnalyzedGraph` is the runtime exchange boundary between authoring
-and compile. See ADR-0010 for the contract.
+Inside the DSP Engine box above, authoring crosses into runtime via
+`Patch[K] → AudioPatch(patch, context) → AudioPatch[K]`, with
+`AnalyzedGraph` maintained internally behind `graph/internal/`.
+See ADR-0010 and ADR-0043 for the contract.
 
 ### Key Separation
 
@@ -108,7 +107,7 @@ Pattern Graph ──(cata: replay)──▶ Pat ──(query)──▶ Events
 ### 3.2 Finally Tagless / Two-Layer Architecture
 
 - **Layer 1 (Abstract)**: Traits (`PatternSym`, `DspSym`) define the algebra. Each backend provides a different interpretation.
-- **Layer 2 (Concrete)**: Enums (`PatternNode`, `DspNode`) provide a concrete AST for pattern matching, serialization, optimization.
+- **Layer 2 (Concrete)**: Concrete AST types (`PatternNode`, `Node` / `NodeKind`) support pattern matching, serialization, and optimization.
 - **`replay()`** bridges Layer 2 → Layer 1: walks the concrete AST and calls trait methods.
 
 This gives open extensibility (new interpretations without modifying existing code) while retaining closed analysis (pattern matching on the enum for optimization).
@@ -196,32 +195,29 @@ processing.
 **Question**: Can we dynamically compose DSP blocks into a signal graph and hot-swap it?
 
 ```
-DspNode enum  ──(flatten)──▶  Array[FlatNode]
+Patch / Node  ──(flatten)──▶  Array[FlatNode]
               ──(topo-sort)──▶  sorted execution order
               ──(compile)──▶   Dsp (process() function)
 ```
 
-The boundary type makes the pipeline explicit:
-`DspNode → AnalyzedGraph::analyze → AnalyzedGraph → Dsp::compile → Dsp`.
-`AnalyzedGraph` is the runtime exchange boundary between authoring
-and compile. See ADR-0010 for the contract.
+The public pipeline is `Patch[K] → AudioPatch(patch, context) → AudioPatch[K]`,
+with `AnalyzedGraph` maintained internally behind `graph/internal/`.
+See ADR-0010 and ADR-0043 for the contract.
 
 Current implemented surface:
-- Declarative mono `DspNode` graph compiled into opaque `Dsp`
+- Declarative `Patch[K]` (authored via `Patch(entries)` or `Patch::build`) compiled into opaque `AudioPatch[K]`
 - Explicit `Mono -> Stereo -> Mono` graph segments via `Pan` and
-  `StereoMixDown` inside `Dsp`
-- One `Dsp` for every output channel count; a signal's channel count is
+  `StereoMixDown` inside `AudioPatch`
+- One `AudioPatch` for every output channel count; a signal's channel count is
   inferred, and `Gain`, `Clip`, `Biquad`, `Delay` and `Output` take mono or
   stereo input
 - `Delay` supports internal recirculating feedback coefficients
 - Graph feedback via implicit `z^-1` back-edges, mono, stereo and
   mixed-channel, with runtime retunes on accepted loops
-- `DspHotSwap` replaces a compiled graph with another of the same channel
-  count, with queued swap plus optional equal-power crossfade, proven in the
-  browser AudioWorklet for mono and stereo graphs
-- `DspTopologyController` adds transactional topology edits above hot-swap:
-  node replacement, input rewiring, insertion and deletion, proven in the
-  browser AudioWorklet for mono and stereo graphs
+- `LivePatch[K]` unifies block-boundary hot-swap (`swap`, with optional
+  equal-power crossfade) and transactional topology editing (`edit` / `edit_one`:
+  node addition, replacement, input rewiring, and removal), proven in the
+  browser AudioWorklet for mono and stereo patches
 - Topological sorting, graph validation, and runtime control for the current
   graph paths
 - Integration coverage for compiled mono voice paths, runtime retuning, and the
@@ -237,9 +233,9 @@ Completed in Phase 2:
 - `ChannelSpec` trait with `Mono` / `Stereo` types
 - Two-layer Finally Tagless trait hierarchy (`ArithSym`, `DspSym`, `FilterSym`,
   `DelaySym`, `StereoSym`)
-- `GraphBuilder` interpretation and `replay()` tagless round-trip
+- `PatchBuilder` authoring and `replay(patch, root~)` tagless round-trip
 - Composed `range()` / `lin_map()` operations as generic `ArithSym` functions
-- Oscillator FM mode via `DspNode::oscillator_from()`
+- Oscillator FM mode via `Node::oscillator_from()`
 
 Deferred to later phases:
 - Broader stereo node coverage beyond the current filter/delay slice
@@ -260,11 +256,11 @@ browser proof.
 arbitrary control maps need open extensibility.
 
 Implemented:
-- `VoicePool` managing 32+ mono `Dsp` instances with stereo mixdown
+- `VoicePool` managing 32+ mono `AudioPatch` instances with stereo mixdown
 - Priority-based stealing: idle → oldest releasing → oldest active
 - Generation-tagged `VoiceHandle` preventing stale-handle bugs
 - Two-stage silence detection: ADSR idle AND output buffer silent (catches delay tails)
-- Transactional `note_on` with param validation via `apply_controls`
+- Transactional `start_note` with param validation via `apply`
 - Per-voice equal-power pan cached at control rate (no trig in audio thread)
 - Recompile-on-steal template changes (no N-voice recompile spike)
 - 21 tests in `voice/voice.mbt` / `voice/voice_test.mbt`
@@ -313,7 +309,7 @@ Pattern Engine                          DSP Engine
   event_to_dsp()  ←── ControlMap catamorphism
      │                  (same shape as Serialize driving SerializerSym)
      ▼
-  Voice allocation + DspNode construction
+  Voice allocation + Patch compilation
      │
      ▼
   Dsp.process() → audio
