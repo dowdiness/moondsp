@@ -84,7 +84,7 @@ fn shape_voice_chain(
 /// A note instrument's sound: a bound patch and how many notes it sounds
 /// at once. Its bindings say where the note's pitch goes (`Note`, usually
 /// MIDI to Hz), the envelopes a note gates under `Gate`, the voice frame's
-/// `Gain`, `Pan`, `Room` and `Delay` (`bind_voice_frame`), and the
+/// `Gain`, `Pan`, `Room`, `Delay` and `Duck` (`bind_voice_frame`), and the
 /// instrument's own keys. A key may drive several targets, each at its
 /// binding's scale: a second oscillator, detuned at scale 2^(cents / 1200),
 /// or an FM modulator and its depth (ADR-0038). `NoteVoice::to_patch` makes

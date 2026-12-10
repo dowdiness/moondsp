@@ -10,6 +10,7 @@ import kalimbaGarden from "../../../examples/kalimba-garden.mini?raw";
 import overlayGroove from "../../../examples/overlay-groove.mini?raw";
 import overlayGrouping from "../../../examples/overlay-grouping.mini?raw";
 import restsAndGates from "../../../examples/rests-and-gates.mini?raw";
+import sidechainPulse from "../../../examples/sidechain-pulse.mini?raw";
 
 export type StartingSound = Readonly<{
   title: string;
@@ -76,6 +77,8 @@ stack(warm, air)` },
 $: s("bd ~ sd ~").gain("1 0.7")
 $: s("hh*8").gain("0.2 0.6 0.3 0.8")
 $: chord("Cm9").gain(0.3).lpf(saw.range(300, 3000), 2).pan(sine.range(-0.5, 0.5).slow(2))` },
+  { label: "Sidechain pulse: duck + master glue", note: "Four-on-the-floor kick ducks bass, pad, and pluck via .duck(); master(0.35, 0.45) glues the mix. Try changing .duck(0.8) to 0 while playing.",
+    source: sidechainPulse },
   { label: "Room of Light — pop sketch", note: "Short bass, soft chords, and a singing lead. 39 seconds.",
     source: roomOfLight },
   { label: "Dry → shared room comparison", note: "Same groove dry, then drums and chords send into one room. 16 seconds.",

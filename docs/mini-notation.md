@@ -19,6 +19,9 @@ In the live app, open **Show help** and select an example; it plays at once:
   layers. The two sections last 20 seconds in total at BPM 96.
 - [Space in the groove](../examples/rests-and-gates.mini) combines `~` rests
   with two gate lengths so the pulse stays fixed while notes leave audible room.
+- [Sidechain pulse](../examples/sidechain-pulse.mini) pairs kick-triggered
+  `.duck(...)` on bass, pad, and pluck with top-level `master(0.35, 0.45);` bus
+  saturation and glue.
 
 ## Syntax reference
 
@@ -65,6 +68,7 @@ in the browser bundle.
   <dt>.pan(n)</dt><dd>left −1, center 0, right 1</dd>
   <dt>.room(n)</dt><dd>send 0–1 into the shared room reverb</dd>
   <dt>.delay(n)</dt><dd>send 0–1 into the shared tempo-synced stereo delay</dd>
+  <dt>.duck(n)</dt><dd>sidechain ducking depth triggered by kick (<code>bd</code>) onsets, 0–1</dd>
   <dt>.attack(s)</dt><dd>fade in over s seconds</dd>
   <dt>.hold(s)</dt><dd>stay at peak volume for s seconds</dd>
   <dt>.release(s)</dt><dd>fade out over s seconds</dd>
@@ -81,7 +85,8 @@ in the browser bundle.
 <p class="cheat-note">0.31 seconds total, independent of tempo. Omit hold to follow the pattern's note length. Omitted attack/release use the sound's defaults; release starts from the current level.</p>
 <p class="cheat-note"><code>.gate(0.4)</code> keeps every onset in place and scales each note's sounding duration to 40% of its step, leaving the rest silent. <code>.gate(0)</code> is silent; <code>.gate(1)</code> keeps the full step. The gate follows tempo and accepts any decimal from 0 to 1 without affecting exact-time precision. An explicit <code>.hold(s)</code> instead uses physical seconds and overrides the event-derived ending.</p>
 <p class="cheat-note">Room and delay are shared stereo effects for every part. Delay locks to the active BPM (default 0.75 beats left / 1.0 beat right, feedback 0.42, damping 0.35). Configure the shared delay bus at the top level with <code>delay(left_beats, right_beats?, feedback?, damping?);</code> before a pattern or song (omitting <code>right_beats</code> defaults to <code>left_beats</code>; feedback and damping range from 0 to 0.95). The shared delay buffer has a 2-second maximum length; longer beat values at low BPM are clamped to 2 seconds. Both tails continue across note endings, section changes, <code>silence()</code>, and live edits. Pause freezes playback and effect tails; Play resumes them. Restart clears the room and delay state.</p>
-<p class="cheat-note"><code>.gain(n)</code>, <code>.pan(n)</code>, <code>.room(n)</code>, and <code>.delay(n)</code> apply to every sound. <code>.lpf(hz, resonance?)</code> and <code>.hpf(hz, resonance?)</code> shape note and chord voices; drum templates keep their authored filter shape.</p>
+<p class="cheat-note"><code>.duck(0)</code> is off (default); <code>.duck(0.8)</code> ducks a voice by 80% on every <code>bd</code> kick onset and releases smoothly over 160 ms, leaving the kick itself full-scale even when applied to a <code>stack</code>. Shape the shared master bus at the top level with <code>master(drive, compression?);</code> (both 0–1; omitted <code>compression</code> defaults to 0; <code>master(0, 0)</code> is transparent bypass) for soft-knee saturation and bus glue without harsh clipping.</p>
+<p class="cheat-note"><code>.gain(n)</code>, <code>.pan(n)</code>, <code>.room(n)</code>, <code>.delay(n)</code>, and <code>.duck(n)</code> apply to every sound (except that the <code>bd</code> kick trigger never self-ducks). <code>.lpf(hz, resonance?)</code> and <code>.hpf(hz, resonance?)</code> shape note and chord voices; drum templates keep their authored filter shape.</p>
 
 <h2 id="changing-values">Values that change over time</h2>
 <p class="cheat-note">Every control above takes a number, a quoted pattern of numbers, or a signal. A sounding note follows the change, including its release.</p>
@@ -153,7 +158,7 @@ in the browser bundle.
   <dt>bpm(n)</dt><dd>tempo inside song(); editable while playing</dd>
 </dl>
 <p class="cheat-note">Separate calls with commas. Section lengths and explicit starts accept integers or fractions such as <code>3/2</code>; section lengths must be positive and starts must not be negative. Pattern expressions inside sections support <code>+</code> and parentheses.</p>
-<p class="cheat-note">The editor accepts patterns and <code>song(...)</code> without a mode selector. Set tempo with <code>bpm(96);</code> before the pattern or song (or <code>bpm(96)</code> inside <code>song(...)</code>), and shared delay with <code>delay(0.75, 1, 0.65, 0.5);</code> before the pattern or song. Declare each at most once; there is no separate header BPM control.</p>
+<p class="cheat-note">The editor accepts patterns and <code>song(...)</code> without a mode selector. Set tempo with <code>bpm(96);</code> before the pattern or song (or <code>bpm(96)</code> inside <code>song(...)</code>), shared delay with <code>delay(0.75, 1, 0.65, 0.5);</code>, and master bus dynamics with <code>master(0.35, 0.45);</code> before the pattern or song. Declare each at most once; there is no separate header BPM control.</p>
 <!-- LIVE_SYNTAX_REFERENCE_END -->
 
 ## Additional notation examples
