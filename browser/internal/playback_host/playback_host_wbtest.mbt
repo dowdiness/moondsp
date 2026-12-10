@@ -2,7 +2,7 @@
 /// Each drum's test patch routed through the shared voice channel strip.
 fn test_drum(
   drum : @sound.Drum,
-) -> @player.VoicePatch raise @moondsp.PatchError {
+) -> @player.VoicePatch raise @player.VoicePatchError {
   let freq = match drum {
     Bd => 60.0
     Sd => 180.0
@@ -10,7 +10,7 @@ fn test_drum(
     Cp => 1200.0
     Oh => 6000.0
   }
-  let patch = @moondsp.Patch::build(b => {
+  @player.VoicePatch::build(voices=8, b => {
     @player.shape_voice_chain(
       b,
       b.sine(freq),
@@ -19,7 +19,6 @@ fn test_drum(
       release=0.04,
     )
   })
-  { patch, voices: 8, }
 }
 
 ///|
@@ -50,11 +49,11 @@ let test_sampler : @player.SamplerVoice = {
 }
 
 ///|
-let test_sounds : @player.Sounds = {
-  drum: test_drum,
-  instrument: i => test_voice(i).to_patch(),
-  sampler: () => test_sampler.to_patch(),
-}
+let test_sounds : @player.Sounds = try! @player.Sounds::new(
+  drum=test_drum,
+  instrument=i => test_voice(i).to_patch(),
+  sampler=() => test_sampler.to_patch(),
+)
 
 ///|
 fn fresh_store_for_test(
@@ -250,13 +249,16 @@ test ".s plays each note on its instrument's pool" {
   // Each instrument's voice is louder by its position in `all()`.
   fn energy(text : String) -> Double raise {
     assert_true(
-      init_scheduler_graph_for_test(sounds={
-        ..test_sounds,
-        instrument: i => {
-          let index = @sound.Instrument::all().search(i).unwrap()
-          { ..test_voice(i), level: (1 << index).to_double() / 16.0, }.to_patch()
-        },
-      }),
+      init_scheduler_graph_for_test(
+        sounds=@player.Sounds::new(
+          drum=test_drum,
+          instrument=i => {
+            let index = @sound.Instrument::all().search(i).unwrap()
+            { ..test_voice(i), level: (1 << index).to_double() / 16.0, }.to_patch()
+          },
+          sampler=() => test_sampler.to_patch(),
+        ),
+      ),
     )
     assert_eq(submit_for_test(text), 0)
     let mut energy = 0.0

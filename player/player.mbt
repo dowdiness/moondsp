@@ -152,17 +152,11 @@ pub extend PlayState with @moonbitlang/core/debug.Debug::{to_repr}
 pub suberror SetupError {
   /// The scheduler cannot run the context's sample rate and block size.
   UnsupportedFormat
-  /// A drum's graph refuses a field of its voice.
-  InvalidDrumPatch(@sound.Drum, @moondsp.PatchError)
-  /// A drum's template makes no voice pool.
+  /// A drum's patch makes no voice pool for this context.
   InvalidDrum(@sound.Drum, @moondsp.VoicePoolError)
-  /// An instrument's graph refuses a field of its voice.
-  InvalidInstrumentPatch(@sound.Instrument, @moondsp.PatchError)
-  /// An instrument's template makes no voice pool.
+  /// An instrument's patch makes no voice pool for this context.
   InvalidInstrument(@sound.Instrument, @moondsp.VoicePoolError)
-  /// The sampler's graph refuses a field of its voice.
-  InvalidSamplerPatch(@moondsp.PatchError)
-  /// The sampler's voice makes no voice pool.
+  /// The sampler's patch makes no voice pool for this context.
   InvalidSampler(@moondsp.VoicePoolError)
 }
 
@@ -170,16 +164,10 @@ pub suberror SetupError {
 pub fn SetupError::message(self : SetupError) -> String {
   match self {
     UnsupportedFormat => "the player cannot run this sample rate and block size"
-    InvalidDrumPatch(drum, error) =>
-      "the \{drum.name()} drum's graph refuses its voice: \{error}"
     InvalidDrum(drum, error) =>
       "the \{drum.name()} drum makes no voice pool: \{error}"
-    InvalidInstrumentPatch(instrument, error) =>
-      "the \{instrument.name()} instrument's graph refuses its voice: \{error}"
     InvalidInstrument(instrument, error) =>
       "the \{instrument.name()} instrument makes no voice pool: \{error}"
-    InvalidSamplerPatch(error) =>
-      "the sampler's graph refuses its voice: \{error}"
     InvalidSampler(error) => "the sampler makes no voice pool: \{error}"
   }
 }

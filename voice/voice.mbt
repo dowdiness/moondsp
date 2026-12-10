@@ -320,6 +320,24 @@ fn VoiceParam::cell_name(self : VoiceParam) -> String {
 const MAX_FINITE_FLOAT_INPUT : Double = 0x1.fffffefffffffp127
 
 ///|
+/// Register this voice-frame parameter's value cell on `patch` under `key`.
+pub fn[K] VoiceParam::bind_to(
+  self : VoiceParam,
+  patch : @graph.PatchBuilder[K],
+  key : K,
+) -> Unit {
+  let name = self.cell_name()
+  match self {
+    Gain =>
+      patch.value(key~, name~, min=0.0, max=MAX_FINITE_FLOAT_INPUT, default=1.0)
+    Pan => patch.value(key~, name~, min=-1.0, max=1.0, default=0.0)
+    ReverbSend => patch.value(key~, name~, min=0.0, max=1.0, default=0.0)
+    DelaySend => patch.value(key~, name~, min=0.0, max=1.0, default=0.0)
+    Duck => patch.value(key~, name~, min=0.0, max=1.0, default=0.0)
+  }
+}
+
+///|
 /// Bind `key` to this parameter's cell.
 pub fn[K] VoiceParam::binding(self : VoiceParam, key : K) -> Binding[K] {
   let name = self.cell_name()
