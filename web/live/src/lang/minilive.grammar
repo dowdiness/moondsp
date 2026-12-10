@@ -10,7 +10,7 @@
 
 Binding { @specialize<identifier, "let"> BindingName "=" Expression ";" }
 BindingName { identifier }
-// The source compiler restricts declarations to bpm(...) and delay(...).
+// The source compiler restricts declarations to bpm(...), delay(...), and master(...).
 Declaration { Call ";" }
 
 DollarStack { DollarLine+ }
