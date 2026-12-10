@@ -51,12 +51,12 @@ The unifying design principle is the **Incremental Hylomorphism Pipeline**: ever
 │                                                               │
 │   DspSym trait (Finally Tagless)                              │
 │   ┌──────────────┐    ┌────────────┐    ┌─────────────────┐  │
-│   │ DspNode enum │───▶│ compile()  │───▶│ Dsp     │  │
+│   │ Patch / Node │───▶│ compile()  │───▶│ AudioPatch│
 │   │ (declarative │    │ topo-sort  │    │ (process() per  │  │
 │   │  graph)      │    │ + flatten  │    │  128 samples)   │  │
 │   └──────────────┘    └────────────┘    └────────┬────────┘  │
 │                                                  │           │
-│   event_to_dsp: ControlMap → DspNode mutations   │           │
+│   event_to_dsp: ControlMap → ControlUpdate writes│           │
 │                                                  ▼           │
 │                                         Audio Samples        │
 └─────────────────────────────────────────┬────────────────────┘
@@ -107,7 +107,7 @@ Pattern Graph ──(cata: replay)──▶ Pat ──(query)──▶ Events
 ### 3.2 Finally Tagless / Two-Layer Architecture
 
 - **Layer 1 (Abstract)**: Traits (`PatternSym`, `DspSym`) define the algebra. Each backend provides a different interpretation.
-- **Layer 2 (Concrete)**: Enums (`PatternNode`, `DspNode`) provide a concrete AST for pattern matching, serialization, optimization.
+- **Layer 2 (Concrete)**: Concrete AST types (`PatternNode`, `Node` / `NodeKind`) support pattern matching, serialization, and optimization.
 - **`replay()`** bridges Layer 2 → Layer 1: walks the concrete AST and calls trait methods.
 
 This gives open extensibility (new interpretations without modifying existing code) while retaining closed analysis (pattern matching on the enum for optimization).
@@ -195,7 +195,7 @@ processing.
 **Question**: Can we dynamically compose DSP blocks into a signal graph and hot-swap it?
 
 ```
-DspNode enum  ──(flatten)──▶  Array[FlatNode]
+Patch / Node  ──(flatten)──▶  Array[FlatNode]
               ──(topo-sort)──▶  sorted execution order
               ──(compile)──▶   Dsp (process() function)
 ```
@@ -309,7 +309,7 @@ Pattern Engine                          DSP Engine
   event_to_dsp()  ←── ControlMap catamorphism
      │                  (same shape as Serialize driving SerializerSym)
      ▼
-  Voice allocation + DspNode construction
+  Voice allocation + Patch compilation
      │
      ▼
   Dsp.process() → audio

@@ -287,4 +287,4 @@ parameter automation, hot-swap, or browser resource management.
 - [`dsp/`](../dsp/) — buffers and signal-processing primitives.
 - [`graph/`](../graph/) — compilation, controls, and hot-swap.
 - [Browser API contract](../docs/browser-api-contract.md) — JavaScript adapter.
-- [Technical reference](../docs/technical-reference.md#354-host-independent-graph-engine)
+- [Technical reference](../docs/technical-reference.md#354-host-independent-patch-engine)

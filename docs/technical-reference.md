@@ -621,7 +621,7 @@ for historical context).
 
 The current repository already implements:
 
-- a compiled graph path: `DspNode` authoring graphs compile into an opaque
+- a compiled patch path: `Node` authoring patches compile into an opaque
   `Dsp`, including explicit `Mono -> Stereo -> Mono` subgraphs through
   `Pan` and `StereoMixDown`, plus feedback cycles of either channel count
   through automatic `z^-1` back-edge insertion
@@ -768,7 +768,7 @@ Current runtime control support:
   `HighPass` and `BandPass`, not just output-difference checks
 - accepted mono feedback graphs keep the existing supported runtime-control
   surface; coverage now includes direct `Gain` retunes and transactional
-  `set_all(...)` batches inside a compiled `z^-1` loop, plus direct
+  `apply(...)` updates inside a compiled `z^-1` loop, plus direct
   `Delay` and `Biquad` runtime-update equivalence checks against fixed feedback
   graph compiles
 - stereo graph coverage now includes:
@@ -893,8 +893,8 @@ let output = compiled.left()
 
 `apply(...)` returns `ControlStatus`, `Applied` when the update applied;
 the example aborts for brevity, but real callers typically pattern match on
-the rejection code (`UnknownKey`, `InvalidParamValue`, `InvalidGateValue`,
-`BatchCapacityExceeded`) and read `last_rejection()` off the audio thread
+the status code (`UnknownKey`, `InvalidParamValue`, `InvalidGateValue`,
+`CapacityExceeded`) and read `last_rejection()` off the audio thread
 for the key, target and value. The slots and the batch are made once;
 staging, applying and rejecting the batch allocate nothing.
 
@@ -902,12 +902,12 @@ Current semantics:
 
 - writes are evaluated in the batch's push order
 - a slot addresses one bound key; a key may drive several targets
-- `set_all(...)` is transactional:
-  - if any write in the batch is invalid, none of them are applied
-  - if the batch succeeds, all writes are committed before the next
+- `apply(...)` is transactional:
+  - if any write in the update is invalid, none of them are applied
+  - if the update succeeds, all writes are committed before the next
     `process(...)` call
-- `write(...)` is the single-slot form of the same runtime API
-- `check_all(...)` does not mutate audible graph state.
+- `set_slot(...)` is the single-slot form of the same runtime API
+- `check(...)` does not mutate audible patch state.
   Multi-voice effects fill a `VoiceSelection`, preallocated for one pool's
   voices, and `apply` a batch to it: every selected voice's graph checks the
   batch first, then every voice applies its targets, voice-frame cells
@@ -1190,14 +1190,14 @@ Current semantics:
 - the internal swap state is `Playing` or `Switching`; queueing constructs the
   completion state before rendering. Fade progress is mutable preallocated state,
   so completing either a cut or a crossfade does not allocate on the render path
-- runtime `write(...)` / `set(...)` / `set_all(...)` target the active graph
+- runtime `set_slot(...)` / `set(...)` / `apply(...)` target the active patch
   when no swap is pending
 - while a queued graph is taking over, a control is checked against the
   active graph and the pending graph, each through its own targets for the
   wrapper's slots, and then applied to both
   - if either graph rejects the control batch, nothing is applied
-- topology controllers also record accepted graph-target values, and the
-  next `queue_topology_edit(...)` sets them in the document it edits, so
+- `LivePatch` also records accepted parameter-target values, and the
+  next `edit(...)` / `edit_one(...)` sets them in the patch it edits, so
   recompiles preserve the current parameter baseline
 
 Current limits:

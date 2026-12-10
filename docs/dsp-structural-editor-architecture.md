@@ -264,7 +264,7 @@ Expected responsibilities:
 - identify runtime-updatable parameters
 - preserve a mapping from structural IDs to lowered graph entities
 
-### 9.2 `DspNode` Lowering
+### 9.2 `Patch` / `Node` Lowering
 
 The normalized graph then lowers to a `Patch` built with
 `Patch([(name, Node)])`.
