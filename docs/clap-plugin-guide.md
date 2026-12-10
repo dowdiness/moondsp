@@ -16,9 +16,9 @@ DAW / CLAP host
 
 `clap_engine/` provides:
 
-- a fixed default synth template with stable node indices for CLAP parameter
+- a fixed default synth patch (`default_patch()`) with stable node names for CLAP parameter
   binding;
-- `ClapSynthEngine(sample_rate?, max_block_size?, max_voices?)` (raises `ClapEngineError`);
+- `ClapSynth(sample_rate?, max_block_size?, max_voices?)` (raises `ClapSynthError`);
 - CLAP-style `note_on(note_id~, key~, velocity~)` and
   `note_off(note_id~, key~)`;
 - parameter ids for master gain, voice gain, cutoff, resonance, and pan;
