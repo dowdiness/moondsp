@@ -73,7 +73,7 @@ test "ActiveNotes and scheduler scratch buffers reset cleanly and handle voice e
       Release,
       outcome,
     )
-    is None,
+    is Applied,
   )
   assert_eq(outcome.detached_note_count, 1)
   assert_eq(sched.active_note_count(), 1)
@@ -88,7 +88,7 @@ test "ActiveNotes and scheduler scratch buffers reset cleanly and handle voice e
       Retune(batch),
       outcome,
     )
-    is None,
+    is Applied,
   )
   assert_eq(outcome.retuned_voice_count, 1)
   assert_eq(outcome.detached_note_count, 0)

@@ -932,7 +932,7 @@ fn crackle_probe_stream_voice_pool_state(
     pool => {
       let controls : Map[@moondsp.Control, Double] = Map([(Note, freq_hz)])
       let handle = @moondsp.StartedNote()
-      if pool.start_note(controls, into=handle) is Some(_) {
+      if !(pool.start_note(controls, into=handle) is Applied) {
         crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_NOTE_ON_FAILED
         return None
       }
@@ -1001,7 +1001,7 @@ fn crackle_probe_stream_browser_synth_shape_state(
     pool => {
       let controls : Map[@moondsp.Control, Double] = Map([(Note, freq_hz)])
       let handle = @moondsp.StartedNote()
-      if pool.start_note(controls, into=handle) is Some(_) {
+      if !(pool.start_note(controls, into=handle) is Applied) {
         crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_NOTE_ON_FAILED
         return None
       }

@@ -24,7 +24,7 @@ fn measure_template_levels(
     None => ()
   }
   let started = @moondsp.StartedNote()
-  assert_true(pool.start_note(controls, into=started) is None)
+  assert_true(pool.start_note(controls, into=started) is Applied)
   let mut peak = 0.0
   let mut sum_sq = 0.0
   let blocks = 188 // ~0.5 s at 48 kHz (one quarter note at 120 BPM)

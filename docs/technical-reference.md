@@ -971,12 +971,12 @@ Current semantics:
   `VoicePool::set(handle, key, value)` addresses a control by key and
   `VoicePool::apply(handle, update)` takes a `ControlUpdate` staged by the
   pool's slots (`VoicePool::slot`); both return `None` when applied, and
-  report a rejected patch control as `VoiceControlError::Patch`. A voice still
+  report a rejected patch control as `VoiceStatus::PatchRejected`. A voice still
   playing an earlier patch reads the update through that patch's
   targets for the pool's slots, resolved in `set_patch`; a slot whose key
   its patch does not bind is refused, `Patch(UnknownKey(key))` in
   `last_rejection()`
-- voice mutators (`note_off`, `stop_now`) return `VoiceControlError?` and
+- voice mutators (`note_off`, `silence_voice`) return `VoiceStatus` and
   allocate nothing.
   `VoicePool::last_rejection() -> VoiceRejection?` gives the reason for the refusal.
 - the pool reuses each slot's prepared `AudioPatch` for a new note; already-sounding
@@ -1070,7 +1070,7 @@ Current semantics:
   selected effect succeeds, so invalid controls leave both voices and queued
   snapshot state unchanged. See `scheduler/README.mbt.md` for a checked
   end-to-end example.
-- Effect calls return `VoiceControlError?`, `None` when applied, and write
+- Effect calls return `VoiceStatus`, `Applied` when applied, and write
   their counts to a caller-owned `ActiveVoiceEffectOutcome` in place.
   `retuned_voice_count` counts
   voices successfully controlled by Retune. `detached_note_count` counts note

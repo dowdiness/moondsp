@@ -46,12 +46,11 @@ pub fn PatternScheduler::queue_pattern_snapshot_effect(
   scope : PatternVoiceScope,
   effect : ActiveVoiceEffect,
   outcome : ActiveVoiceEffectOutcome,
-) -> @moondsp.VoiceControlError? {
-  if self.apply_pattern_voice_effect(scope, effect, outcome) is Some(error) {
-    return Some(error)
-  }
+) -> @moondsp.VoiceStatus {
+  let status = self.apply_pattern_voice_effect(scope, effect, outcome)
+  guard status is Applied else { return status }
   self.queue_playback_snapshot(snapshot)
-  None
+  Applied
 }
 
 ///|
@@ -63,10 +62,9 @@ pub fn PatternScheduler::queue_song_snapshot_effect(
   scope : SongVoiceScope,
   effect : ActiveVoiceEffect,
   outcome : ActiveVoiceEffectOutcome,
-) -> @moondsp.VoiceControlError? {
-  if self.apply_song_voice_effect(scope, effect, outcome) is Some(error) {
-    return Some(error)
-  }
+) -> @moondsp.VoiceStatus {
+  let status = self.apply_song_voice_effect(scope, effect, outcome)
+  guard status is Applied else { return status }
   self.queue_playback_snapshot(snapshot)
-  None
+  Applied
 }

@@ -246,7 +246,7 @@ fn PatternScheduler::start_note(
   }
   let instrument = id.index
   let pool = self.pools[instrument]
-  guard pool.start_note(controls, into=self.started) is None else {
+  guard pool.start_note(controls, into=self.started) is Applied else {
     self.rejected_notes += 1
     return None
   }

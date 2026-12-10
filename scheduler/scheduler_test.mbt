@@ -400,7 +400,7 @@ test "Rejected retune preserves audio and the previously queued snapshot" {
       @scheduler.ActiveVoiceEffect::Retune(invalid),
       @scheduler.ActiveVoiceEffectOutcome(),
     )
-    is Some(_),
+    is PatchRejected,
   )
   assert_true(sched.render_block(output~) is None)
   assert_true(reference.render_block(output=expected_output) is None)
@@ -551,7 +551,7 @@ test "Retune preflights later voices before mutating the first voice" {
       @scheduler.ActiveVoiceEffect::Retune(controls),
       @scheduler.ActiveVoiceEffectOutcome(),
     )
-    is Some(_),
+    is PatchRejected,
   )
   assert_true(sched.render_block(output~) is None)
   assert_true(reference.render_block(output=expected_output) is None)
@@ -1262,8 +1262,9 @@ fn pattern_effect(
   effect : @scheduler.ActiveVoiceEffect,
 ) -> @scheduler.ActiveVoiceEffectOutcome raise {
   let outcome = @scheduler.ActiveVoiceEffectOutcome()
-  if sched.apply_pattern_voice_effect(scope, effect, outcome) is Some(error) {
-    fail("pattern effect refused: \{error}")
+  let status = sched.apply_pattern_voice_effect(scope, effect, outcome)
+  if !(status is Applied) {
+    fail("pattern effect refused: \{status}")
   }
   outcome
 }
@@ -1277,8 +1278,9 @@ fn song_effect(
   effect : @scheduler.ActiveVoiceEffect,
 ) -> @scheduler.ActiveVoiceEffectOutcome raise {
   let outcome = @scheduler.ActiveVoiceEffectOutcome()
-  if sched.apply_song_voice_effect(scope, effect, outcome) is Some(error) {
-    fail("song effect refused: \{error}")
+  let status = sched.apply_song_voice_effect(scope, effect, outcome)
+  if !(status is Applied) {
+    fail("song effect refused: \{status}")
   }
   outcome
 }

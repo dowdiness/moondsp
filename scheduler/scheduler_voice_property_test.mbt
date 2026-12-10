@@ -154,7 +154,7 @@ fn effect_acts_on_its_scope(seed : Int32) -> Bool raise {
       effect,
       outcome,
     )
-    is None else {
+    is Applied else {
     return false
   }
   let counted = match retuned {
@@ -236,7 +236,7 @@ fn foreign_retune_changes_no_voice(seed : Int32) -> Bool raise {
       Retune(batch),
       outcome,
     )
-    is None &&
+    is Applied &&
     outcome.retuned_voice_count == 0 &&
     outcome.detached_note_count == 0 &&
     sched.active_note_count() == count else {

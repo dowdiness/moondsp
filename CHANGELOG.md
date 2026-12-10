@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **ADR-0044 Slice 2 (`voice` & `scheduler` semantic `VoiceStatus` and MIDI-aligned voice control):**
+  - Replaced `VoiceControlError?` (`None` = success, `Some(err)` = refusal) with
+    a flat, zero-allocation `VoiceStatus` enum (`Applied`,
+    `InvalidVoiceHandle`, `PatchRejected`, `InvalidHeldValue`) and
+    `VoiceStatus::is_applied(self) -> Bool` across `voice` (`VoicePool`,
+    `VoiceSelection`), root facade re-exports, `scheduler`
+    (`PatternScheduler::apply_pattern_voice_effect`,
+    `apply_song_voice_effect`, `queue_pattern_snapshot_effect`,
+    `queue_song_snapshot_effect`), `clap_engine`, and probes.
+  - Renamed `VoicePool::stop_now` → `VoicePool::silence_voice` to pair
+    symmetrically with `VoicePool::silence_all` while preserving MIDI-aligned
+    `note_off` / `note_off_all`.
 - **ADR-0044 Slice 1 (Semantic, self-explanatory `Patch`, `Signal`, `player`, `sounds`, and `identity` naming):**
   - Replaced `Signal::range(lo, hi)` with explicit `Signal::scale_bipolar(from~, to~)` and added `Signal::scale_unit(from~, to~)` for `[0, 1]` envelope outputs.
   - Replaced `Signal::lin_map(in_lo~, in_hi~, out_lo~, out_hi~)` with `Signal::remap(from_min~, from_max~, to_min~, to_max~)`.

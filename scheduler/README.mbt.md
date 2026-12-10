@@ -333,7 +333,7 @@ test "edit orchestration stages a replacement and reconciles active voices" {
     outcome,
   )
 
-  assert_true(refused is None)
+  assert_true(refused is Applied)
 
   assert_eq(outcome.retuned_voice_count, 0)
   assert_eq(outcome.detached_note_count, 1)
