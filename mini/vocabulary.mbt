@@ -166,6 +166,7 @@ priv enum Method {
   Pan
   Room
   Delay
+  Duck
   /// `begin`, `end` and `speed`, which slice and pace samples (ADR-0026).
   Begin
   End
@@ -195,6 +196,7 @@ fn Method::all() -> Array[Method] {
     Pan,
     Room,
     Delay,
+    Duck,
     Begin,
     End,
     Speed,
@@ -223,6 +225,7 @@ fn Method::name(self : Method) -> String {
     Pan => "pan"
     Room => "room"
     Delay => "delay"
+    Duck => "duck"
     Begin => "begin"
     End => "end"
     Speed => "speed"
@@ -832,6 +835,7 @@ fn Method::signature(self : Method) -> Signature {
     Pan => control("stereo position (0 left, 1 right)")
     Room => control("send to shared room (0–1)")
     Delay => control("send to shared stereo delay (0–1)")
+    Duck => control("sidechain ducking depth triggered by kick (0–1)")
     Begin => control("where a sample starts (0–1), fixed at onset")
     End => control("where a sample stops (0–1), fixed at onset")
     Speed => control("sample playback rate; negative plays backwards")

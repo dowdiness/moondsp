@@ -2308,8 +2308,8 @@ test ".s keeps exact origins; default instruments keep chord tone paths" {
 test "methods_after names the methods the compiler accepts after a receiver" {
   let pattern = [
     "fast", "slow", "fadeIn", "fadeOut", "gate", "rev", "degradeBy", "lpf", "hpf",
-    "attack", "hold", "release", "gain", "pan", "room", "delay", "begin", "end",
-    "speed", "every", "jux",
+    "attack", "hold", "release", "gain", "pan", "room", "delay", "duck", "begin",
+    "end", "speed", "every", "jux",
   ]
   let notes = [..pattern, "s"]
   let song = "song(section(\"a\", 4, s(\"bd\")), part(\"p\", \"a\"))"
@@ -2964,6 +2964,41 @@ test "master() declaration rejects duplicates, out-of-range values, and extra ar
     match res {
       Ok(_) => abort("expected invalid master declaration to fail: " + source)
       Err(message) => assert_true(message.contains(expected), msg=message)
+    }
+  }
+}
+
+///|
+test ".duck() parses constant depth, modulated signals, and rejects out-of-range values" {
+  let draft = @mini.Draft("note(\"C3\").s(\"pad\").duck(0.6)")
+  let events = draft_snapshot(draft).query(draft_arc())
+  assert_eq(events.length(), 1)
+  let duck_depth = @control.ControlSource::value(events[0].controls(), Duck).unwrap_or(
+    -1.0,
+  )
+  assert_true((duck_depth - 0.6).abs() < 1.0e-9)
+
+  let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
+  // Continuous signal modulation works like other 0..1 controls.
+  ignore(
+    @mini.PlaybackInput::text("note(\"C3\").duck(sine.range(0, 0.8))").playable_within(
+      window,
+    ),
+  )
+
+  for invalid in ["note(\"C3\").duck(-0.1)", "note(\"C3\").duck(1.1)"] {
+    let result : Result[@mini.Playable, String] = Ok(
+      @mini.PlaybackInput::text(invalid).playable_within(window),
+    ) catch {
+      err => Err(err.to_string())
+    }
+    match result {
+      Ok(_) => abort("expected invalid duck depth to fail: " + invalid)
+      Err(message) =>
+        assert_true(
+          message.contains("duck() expects a depth between 0 and 1"),
+          msg=message,
+        )
     }
   }
 }

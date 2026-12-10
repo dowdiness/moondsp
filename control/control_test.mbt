@@ -18,7 +18,7 @@ fn modelled_domain(control : @control.Control, value : Double) -> Bool {
   match control {
     Attack | Decay | Hold | Release =>
       value >= 0.0 && value <= @control.MAX_SECONDS
-    Room | Delay | Begin | End | Sustain | Velocity | GateRatio =>
+    Room | Delay | Duck | Begin | End | Sustain | Velocity | GateRatio =>
       value >= 0.0 && value <= 1.0
     Gate => value == 0.0 || value == 1.0
     SampleNumber => finite && value >= 0.0 && value == value.floor()

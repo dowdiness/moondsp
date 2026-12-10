@@ -6,11 +6,12 @@ fn voice_frame_bindings() -> Array[@moondsp.Binding[@moondsp.Control]] {
     @moondsp.VoiceParam::Pan.binding(@moondsp.Control::Pan),
     @moondsp.VoiceParam::ReverbSend.binding(@moondsp.Control::Room),
     @moondsp.VoiceParam::DelaySend.binding(@moondsp.Control::Delay),
+    @moondsp.VoiceParam::Duck.binding(@moondsp.Control::Duck),
   ]
 }
 
 ///|
-/// Attach the player's voice-frame controls (`Gain`, `Pan`, `Room`, `Delay`)
+/// Attach the player's voice-frame controls (`Gain`, `Pan`, `Room`, `Delay`, `Duck`)
 /// inside a `Patch::build` callback.
 pub fn bind_voice_frame(
   patch : @moondsp.PatchBuilder[@moondsp.Control],

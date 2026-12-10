@@ -13,6 +13,8 @@ pub(all) enum Control {
   Room
   /// Send level to the shared tempo-synced stereo delay.
   Delay
+  /// Sidechain ducking depth triggered by kick onsets (0–1).
+  Duck
   Lpf
   LpfResonance
   Hpf
@@ -60,6 +62,7 @@ pub fn Control::name(self : Control) -> String {
     Pan => "pan"
     Room => "room"
     Delay => "delay"
+    Duck => "duck"
     Lpf => "lpf"
     LpfResonance => "lpf_resonance"
     Hpf => "hpf"
@@ -95,22 +98,23 @@ pub impl Hash for Control with fn hash(self) {
     Pan => 2
     Room => 3
     Delay => 4
-    Lpf => 5
-    LpfResonance => 6
-    Hpf => 7
-    HpfResonance => 8
-    Attack => 9
-    Decay => 10
-    Sustain => 11
-    Hold => 12
-    Begin => 13
-    End => 14
-    Speed => 15
-    SampleNumber => 16
-    Gate => 17
-    Velocity => 18
-    GateRatio => 19
-    Release => 20
+    Duck => 5
+    Lpf => 6
+    LpfResonance => 7
+    Hpf => 8
+    HpfResonance => 9
+    Attack => 10
+    Decay => 11
+    Sustain => 12
+    Hold => 13
+    Begin => 14
+    End => 15
+    Speed => 16
+    SampleNumber => 17
+    Gate => 18
+    Velocity => 19
+    GateRatio => 20
+    Release => 21
   }
 }
 
@@ -129,6 +133,7 @@ pub fn Control::all() -> FixedArray[Control] {
     Pan,
     Room,
     Delay,
+    Duck,
     Lpf,
     LpfResonance,
     Hpf,
@@ -175,6 +180,7 @@ pub fn Control::nesting(self : Control) -> Nesting {
     | Pan
     | Room
     | Delay
+    | Duck
     | Lpf
     | LpfResonance
     | Hpf
@@ -207,6 +213,7 @@ pub fn Control::follows(self : Control) -> Bool {
     | Pan
     | Room
     | Delay
+    | Duck
     | Lpf
     | LpfResonance
     | Hpf
@@ -243,6 +250,7 @@ fn Control::least(self : Control) -> Double {
     | Release
     | Room
     | Delay
+    | Duck
     | Begin
     | End
     | Sustain
@@ -260,7 +268,8 @@ fn Control::least(self : Control) -> Double {
 fn Control::greatest(self : Control) -> Double {
   match self {
     Attack | Decay | Hold | Release => MAX_SECONDS
-    Room | Delay | Begin | End | Sustain | Gate | Velocity | GateRatio => 1.0
+    Room | Delay | Duck | Begin | End | Sustain | Gate | Velocity | GateRatio =>
+      1.0
     Lpf
     | Hpf
     | LpfResonance
@@ -293,6 +302,7 @@ pub fn Control::documented_range(self : Control) -> (Double, Double)? {
     Note
     | Room
     | Delay
+    | Duck
     | Lpf
     | LpfResonance
     | Hpf

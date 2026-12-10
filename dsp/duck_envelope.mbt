@@ -1,0 +1,88 @@
+///|
+const DEFAULT_DUCK_RELEASE_SECONDS : Double = 0.160
+
+///|
+const MAX_DUCK_RELEASE_SECONDS : Double = 2.0
+
+///|
+const DUCK_SILENCE_FLOOR : Float = 1.0e-6
+
+///|
+/// Allocation-free trigger-driven exponential decay envelope for sidechain
+/// ducking. Calling `trigger()` snaps the envelope to `1.0` at the onset sample
+/// boundary, then `fill_block()` writes a smooth exponential release curve into
+/// a preallocated `AudioBuffer`.
+pub struct DuckEnvelope {
+  priv release_decay : Float
+  priv mut level : Float
+}
+
+///|
+pub fn DuckEnvelope::DuckEnvelope(
+  sample_rate : SampleRate,
+  release_seconds~ : Double = DEFAULT_DUCK_RELEASE_SECONDS,
+) -> DuckEnvelope raise DspValueError {
+  guard is_finite_positive(release_seconds) &&
+    release_seconds <= MAX_DUCK_RELEASE_SECONDS else {
+    raise InvalidDynamicsTime(release_seconds)
+  }
+  let release_samples = release_seconds * sample_rate.hz()
+  let release_decay = Float::from_double(@math.exp(-1.0 / release_samples))
+  { release_decay, level: (0.0 : Float), }
+}
+
+///|
+/// Snap the ducking envelope to full depth (`1.0`) at a trigger onset.
+pub fn DuckEnvelope::trigger(self : DuckEnvelope) -> Unit {
+  self.level = (1.0 : Float)
+}
+
+///|
+/// Clear the envelope back to rest (`0.0`).
+pub fn DuckEnvelope::reset(self : DuckEnvelope) -> Unit {
+  self.level = (0.0 : Float)
+}
+
+///|
+/// True while the envelope is still above the silence floor.
+pub fn DuckEnvelope::is_active(self : DuckEnvelope) -> Bool {
+  self.level > DUCK_SILENCE_FLOOR
+}
+
+///|
+/// Current envelope level in `[0.0, 1.0]`.
+pub fn DuckEnvelope::level(self : DuckEnvelope) -> Float {
+  self.level
+}
+
+///|
+/// Write `sample_count` samples of the decaying ducking envelope into `output`
+/// without allocating.
+pub fn DuckEnvelope::fill_block(
+  self : DuckEnvelope,
+  output : AudioBuffer,
+  sample_count : Int32,
+) -> Unit {
+  let limit = if sample_count < output.length() {
+    sample_count
+  } else {
+    output.length()
+  }
+  if limit <= 0 {
+    return
+  }
+  let zero : Float = 0.0
+  let release_decay = self.release_decay
+  let mut level = self.level
+  for sample_index in 0..<limit {
+    if level <= DUCK_SILENCE_FLOOR {
+      level = zero
+    }
+    output.set(sample_index, level)
+    level = level * release_decay
+  }
+  if level <= DUCK_SILENCE_FLOOR {
+    level = zero
+  }
+  self.level = level
+}
