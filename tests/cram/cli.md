@@ -226,28 +226,28 @@ $ moondsp chek examples/kalimba-garden.mini 2>/dev/null
 $ echo 's("bd sd")' | moondsp render --cycles 1 --tail 0 -
 -: pattern, 120 bpm, 2.00 s
         from       to    peak     RMS  clipped  silence  bright  notes/s
-all     0.00     2.00   -12.4   -31.6        0     0.00    1862      1.0
+all     0.00     2.00   -12.7   -31.7        0     0.00    1746      1.0
 ```
 
 ```mooncram
 $ moondsp render --tail 0.5 tests/cram/fixtures/two-layers.mini
 tests/cram/fixtures/two-layers.mini: song, 120 bpm, 4.50 s
            from       to    peak     RMS  clipped  silence  bright  notes/s
-all        0.00     4.50   -14.4   -35.0        0     0.00    1249      1.3
-p1#1 a     0.00     2.00   -18.4   -37.6        0     0.00    1862      1.0
-p2#1 b     2.00     4.00   -14.4   -32.7        0     0.00    1113      2.0
+all        0.00     4.50   -14.3   -35.1        0     0.00    1206      1.3
+p1#1 a     0.00     2.00   -18.7   -37.7        0     0.00    1746      1.0
+p2#1 b     2.00     4.00   -14.3   -32.7        0     0.00    1087      2.0
 ```
 
 ```mooncram
 $ moondsp render --tail 0.5 --layers tests/cram/fixtures/two-layers.mini
 tests/cram/fixtures/two-layers.mini: song, 120 bpm, 4.50 s
                  from       to    peak     RMS  clipped  silence  bright  notes/s
-all              0.00     4.50   -14.4   -35.0        0     0.00    1249      1.3
-p1#1 a           0.00     2.00   -18.4   -37.6        0     0.00    1862      1.0
-p2#1 b           2.00     4.00   -14.4   -32.7        0     0.00    1113      2.0
+all              0.00     4.50   -14.3   -35.1        0     0.00    1206      1.3
+p1#1 a           0.00     2.00   -18.7   -37.7        0     0.00    1746      1.0
+p2#1 b           2.00     4.00   -14.3   -32.7        0     0.00    1087      2.0
 
 RMS by layer  bright  notes/s     all    p1#1    p2#1
-kick            1862      1.0   -38.1   -37.6   -37.6
+kick            1746      1.0   -38.2   -37.7   -37.7
 keys             922      1.0   -38.1       -   -34.5
 ```
 

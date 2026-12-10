@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **Unified voice channel strip & parsed `Sounds` / `VoicePatch` model (`player::shape_voice_chain`, `Sounds`, `VoicePatch`, `VoiceParam::bind_to`):**
+  - Routed all five built-in drums (`bd`, `sd`, `hh`, `oh`, `cp`) through the
+    shared `player::shape_voice_chain` channel strip used by `NoteVoice` and
+    `SamplerVoice`, removing drum special-casing so `.lpf()`, `.hpf()`,
+    `.attack()`, `.decay()`, `.sustain()`, and `.release()` shape drums
+    identically to synths and samples, and removed the unused `.gain(1.0)` node
+    at the tail of `shape_voice_chain`.
+  - Applied Parse, don't validate to `VoicePatch` and `Sounds`: made both opaque
+    parsed types (`VoicePatch::new` enforces `voices >= 1`, `Sounds::new` parses
+    every drum, instrument, and sampler once up front into total named fields),
+    added `SamplerVoice::to_patch`, `VoicePatchError`, and `SoundsError`,
+    removed `InvalidInstrumentPatch` / `InvalidSamplerPatch` from `SetupError`,
+    and replaced positional `drum_pools[0]` indexing with explicit named pools.
+  - Added `VoiceParam::bind_to` to register voice-frame cells directly on
+    `PatchBuilder`, eliminating the `BindingTarget` validate-and-no-op match in
+    `player::bind_voice_frame`.
+
 - **Semantic `dsp`, `pattern`, and `mini` API unification (Phase 2):**
   - **`dsp` tagless scaling vocabulary**: Replaced `range(input, lo, hi)` with
     `scale_bipolar(input, from~, to~)`, added `scale_unit(input, from~, to~)`

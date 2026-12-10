@@ -1,7 +1,8 @@
 ///|
-/// Each drum's test patch bound to the voice frame, a hit gating its
-/// envelope.
-fn test_drum(drum : @sound.Drum) -> @moondsp.Patch[@moondsp.Control] {
+/// Each drum's test patch routed through the shared voice channel strip.
+fn test_drum(
+  drum : @sound.Drum,
+) -> @player.VoicePatch raise @player.VoicePatchError {
   let freq = match drum {
     Bd => 60.0
     Sd => 180.0
@@ -9,13 +10,15 @@ fn test_drum(drum : @sound.Drum) -> @moondsp.Patch[@moondsp.Control] {
     Cp => 1200.0
     Oh => 6000.0
   }
-  try! @moondsp.Patch::build(b => {
-    @player.bind_voice_frame(b)
-    let env = b
-      .adsr(attack=0.0005, decay=0.06, sustain=0.0, release=0.04)
-      .named("env")
-      .bind_gate(Gate)
-    b.sine(freq).shaped_by(env)
+  @player.VoicePatch::build(voices=8, b => {
+    @player.shape_voice_chain(
+      b,
+      b.sine(freq),
+      attack=0.0005,
+      decay=0.06,
+      release=0.04,
+      lpf_hz=8000.0,
+    )
   })
 }
 
@@ -47,11 +50,11 @@ let test_sampler : @player.SamplerVoice = {
 }
 
 ///|
-let test_sounds : @player.Sounds = {
-  drum: test_drum,
-  instrument: i => test_voice(i).to_patch(),
-  sampler: test_sampler,
-}
+let test_sounds : @player.Sounds = try! @player.Sounds::new(
+  drum=test_drum,
+  instrument=i => test_voice(i).to_patch(),
+  sampler=() => test_sampler.to_patch(),
+)
 
 ///|
 fn fresh_store_for_test(
@@ -205,7 +208,7 @@ test "live edits preserve the sounding envelope" {
 }
 
 ///|
-test "envelope controls on a mixed stack leave drum voices unchanged" {
+test "envelope controls on a mixed stack shape drum voices too" {
   fn render(text : String) -> Array[Double] raise {
     assert_true(init_scheduler_graph_for_test())
     assert_eq(submit_for_test(text), 0)
@@ -222,14 +225,14 @@ test "envelope controls on a mixed stack leave drum voices unchanged" {
 
   let drums = render("s(\"bd\").slow(8)")
   assert_true(drums.any(fn(sample) { sample.abs() > 0.01 }))
-  assert_eq(render("s(\"bd\").slow(8).hold(0)"), drums)
-  assert_eq(render("s(\"bd\").slow(8).hold(3)"), drums)
+  assert_not_eq(render("s(\"bd\").slow(8).hold(0)"), drums)
+  assert_not_eq(render("s(\"bd\").slow(8).attack(0.05)"), drums)
   assert_eq(
     render(
       "stack(note(\"60\"), s(\"bd\")).attack(0.01).hold(0.02).release(0.03)",
     ),
     render(
-      "stack(note(\"60\").attack(0.01).hold(0.02).release(0.03), s(\"bd\"))",
+      "stack(note(\"60\").attack(0.01).hold(0.02).release(0.03), s(\"bd\").attack(0.01).hold(0.02).release(0.03))",
     ),
   )
 }
@@ -247,13 +250,16 @@ test ".s plays each note on its instrument's pool" {
   // Each instrument's voice is louder by its position in `all()`.
   fn energy(text : String) -> Double raise {
     assert_true(
-      init_scheduler_graph_for_test(sounds={
-        ..test_sounds,
-        instrument: i => {
-          let index = @sound.Instrument::all().search(i).unwrap()
-          { ..test_voice(i), level: (1 << index).to_double() / 16.0, }.to_patch()
-        },
-      }),
+      init_scheduler_graph_for_test(
+        sounds=@player.Sounds::new(
+          drum=test_drum,
+          instrument=i => {
+            let index = @sound.Instrument::all().search(i).unwrap()
+            { ..test_voice(i), level: (1 << index).to_double() / 16.0, }.to_patch()
+          },
+          sampler=() => test_sampler.to_patch(),
+        ),
+      ),
     )
     assert_eq(submit_for_test(text), 0)
     let mut energy = 0.0
