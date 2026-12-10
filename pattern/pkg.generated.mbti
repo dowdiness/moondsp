@@ -26,17 +26,17 @@ pub fn controls(ControlMap) -> Pat[ControlMap]
 
 pub fn[A] every(@time.CycleCount, (Pat[A]) -> Pat[A], Pat[A]) -> Pat[A]
 
+pub fn gain(Double) -> Pat[ControlMap]
+
+pub fn highpass(Double, resonance? : Double) -> Pat[ControlMap]
+
+pub fn lowpass(Double, resonance? : Double) -> Pat[ControlMap]
+
 pub fn note_name_to_midi(String) -> Double?
 
+pub fn pan(Double) -> Pat[ControlMap]
+
 pub fn parse_chord(String) -> Array[Int32]?
-
-pub fn s_gain(Double) -> Pat[ControlMap]
-
-pub fn s_hpf(Double, resonance? : Double) -> Pat[ControlMap]
-
-pub fn s_lpf(Double, resonance? : Double) -> Pat[ControlMap]
-
-pub fn s_pan(Double) -> Pat[ControlMap]
 
 pub fn[A] sequence(Array[Pat[A]]) -> Pat[A]
 

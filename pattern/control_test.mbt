@@ -1,7 +1,7 @@
 ///|
-test "s_lpf and s_hpf carry cutoff and resonance on one event" {
-  let lpf = @pattern.s_lpf(800.0, resonance=2.0).query(span(0, 1, 1, 1))
-  let hpf = @pattern.s_hpf(120.0).query(span(0, 1, 1, 1))
+test "lowpass and highpass carry cutoff and resonance on one event" {
+  let lpf = @pattern.lowpass(800.0, resonance=2.0).query(span(0, 1, 1, 1))
+  let hpf = @pattern.highpass(120.0).query(span(0, 1, 1, 1))
   @debug.assert_eq(lpf.length(), 1)
   @debug.assert_eq(lpf[0].value.get(LpfResonance), Some(2.0))
   @debug.assert_eq(hpf[0].value.get(HpfResonance), None)

@@ -97,7 +97,7 @@ pub fn continuous(
 }
 
 ///|
-pub fn s_lpf(frequency_hz : Double, resonance? : Double) -> Pat[ControlMap] {
+pub fn lowpass(frequency_hz : Double, resonance? : Double) -> Pat[ControlMap] {
   let cutoff = ControlMap::single(Lpf, frequency_hz)
   controls(
     match resonance {
@@ -108,7 +108,7 @@ pub fn s_lpf(frequency_hz : Double, resonance? : Double) -> Pat[ControlMap] {
 }
 
 ///|
-pub fn s_hpf(frequency_hz : Double, resonance? : Double) -> Pat[ControlMap] {
+pub fn highpass(frequency_hz : Double, resonance? : Double) -> Pat[ControlMap] {
   let cutoff = ControlMap::single(Hpf, frequency_hz)
   controls(
     match resonance {
@@ -119,13 +119,13 @@ pub fn s_hpf(frequency_hz : Double, resonance? : Double) -> Pat[ControlMap] {
 }
 
 ///|
-pub fn s_gain(g : Double) -> Pat[ControlMap] {
-  control(Gain, g)
+pub fn gain(level : Double) -> Pat[ControlMap] {
+  control(Gain, level)
 }
 
 ///|
-pub fn s_pan(p : Double) -> Pat[ControlMap] {
-  control(Pan, p)
+pub fn pan(position : Double) -> Pat[ControlMap] {
+  control(Pan, position)
 }
 
 ///|
@@ -167,8 +167,8 @@ fn[A] jux_kernel(
   if signature != "" && pat.body is Silence {
     return pat
   }
-  let left = merge_control_kernel(pat, s_pan(-1.0), merge)
-  let right = merge_control_kernel(f(pat), s_pan(1.0), merge)
+  let left = merge_control_kernel(pat, pan(-1.0), merge)
+  let right = merge_control_kernel(f(pat), pan(1.0), merge)
   let combined = stack([left, right])
   make_pat(
     combined.query_into,
