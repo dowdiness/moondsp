@@ -1,5 +1,5 @@
 ///|
-using @dsp {type DspContext, type StereoBuffer}
+using @dsp {type DspContext, type StereoView}
 
 ///|
 using @graph {
@@ -1181,48 +1181,48 @@ fn sample_duck_gain(
 ///|
 /// Accumulate a mono voice buffer into the dry stereo output bus.
 fn accumulate_dry_stereo_bus(
-  mono_buffer : @dsp.BufferView,
+  mono_buffer : ArrayView[Float],
   sample_count : Int32,
-  bus : StereoBuffer,
+  bus : StereoView,
   left_gain : Float,
   right_gain : Float,
 ) -> Unit {
   let bus_left = bus.left()
   let bus_right = bus.right()
   for sample_index in 0..<sample_count {
-    let mono = mono_buffer.get(sample_index)
-    bus_left.set(sample_index, bus_left.get(sample_index) + mono * left_gain)
-    bus_right.set(sample_index, bus_right.get(sample_index) + mono * right_gain)
+    let mono = mono_buffer[sample_index]
+    bus_left[sample_index] = bus_left[sample_index] + mono * left_gain
+    bus_right[sample_index] = bus_right[sample_index] + mono * right_gain
   }
 }
 
 ///|
 /// Accumulate a sidechain-ducked mono voice buffer into the dry stereo bus.
 fn accumulate_ducked_dry_stereo_bus(
-  mono_buffer : @dsp.BufferView,
+  mono_buffer : ArrayView[Float],
   duck_envelope : @dsp.AudioBuffer,
   duck_depth : Float,
   sample_count : Int32,
-  bus : StereoBuffer,
+  bus : StereoView,
   left_gain : Float,
   right_gain : Float,
 ) -> Unit {
   let bus_left = bus.left()
   let bus_right = bus.right()
   for sample_index in 0..<sample_count {
-    let mono = mono_buffer.get(sample_index) *
+    let mono = mono_buffer[sample_index] *
       sample_duck_gain(duck_envelope, sample_index, duck_depth)
-    bus_left.set(sample_index, bus_left.get(sample_index) + mono * left_gain)
-    bus_right.set(sample_index, bus_right.get(sample_index) + mono * right_gain)
+    bus_left[sample_index] = bus_left[sample_index] + mono * left_gain
+    bus_right[sample_index] = bus_right[sample_index] + mono * right_gain
   }
 }
 
 ///|
 /// Accumulate a post-pan send (`(mono * pan_gain) * send_gain`) into `bus`.
 fn accumulate_send_stereo_bus(
-  mono_buffer : @dsp.BufferView,
+  mono_buffer : ArrayView[Float],
   sample_count : Int32,
-  bus : StereoBuffer,
+  bus : StereoView,
   left_gain : Float,
   right_gain : Float,
   send_gain : Float,
@@ -1230,22 +1230,22 @@ fn accumulate_send_stereo_bus(
   let bus_left = bus.left()
   let bus_right = bus.right()
   for sample_index in 0..<sample_count {
-    let mono = mono_buffer.get(sample_index)
+    let mono = mono_buffer[sample_index]
     let left = mono * left_gain
     let right = mono * right_gain
-    bus_left.set(sample_index, bus_left.get(sample_index) + left * send_gain)
-    bus_right.set(sample_index, bus_right.get(sample_index) + right * send_gain)
+    bus_left[sample_index] = bus_left[sample_index] + left * send_gain
+    bus_right[sample_index] = bus_right[sample_index] + right * send_gain
   }
 }
 
 ///|
 /// Accumulate a sidechain-ducked post-pan send into `bus`.
 fn accumulate_ducked_send_stereo_bus(
-  mono_buffer : @dsp.BufferView,
+  mono_buffer : ArrayView[Float],
   duck_envelope : @dsp.AudioBuffer,
   duck_depth : Float,
   sample_count : Int32,
-  bus : StereoBuffer,
+  bus : StereoView,
   left_gain : Float,
   right_gain : Float,
   send_gain : Float,
@@ -1253,21 +1253,21 @@ fn accumulate_ducked_send_stereo_bus(
   let bus_left = bus.left()
   let bus_right = bus.right()
   for sample_index in 0..<sample_count {
-    let mono = mono_buffer.get(sample_index) *
+    let mono = mono_buffer[sample_index] *
       sample_duck_gain(duck_envelope, sample_index, duck_depth)
     let left = mono * left_gain
     let right = mono * right_gain
-    bus_left.set(sample_index, bus_left.get(sample_index) + left * send_gain)
-    bus_right.set(sample_index, bus_right.get(sample_index) + right * send_gain)
+    bus_left[sample_index] = bus_left[sample_index] + left * send_gain
+    bus_right[sample_index] = bus_right[sample_index] + right * send_gain
   }
 }
 
 ///|
 /// Mix one voice into the dry output bus, hoisting ducking out of the loop.
 fn mix_voice_into_dry_bus(
-  mono_buffer : @dsp.BufferView,
+  mono_buffer : ArrayView[Float],
   sample_count : Int32,
-  bus : StereoBuffer,
+  bus : StereoView,
   left_gain : Float,
   right_gain : Float,
   duck_envelope : @dsp.AudioBuffer?,
@@ -1288,9 +1288,9 @@ fn mix_voice_into_dry_bus(
 ///|
 /// Mix one voice into a post-pan send bus, hoisting ducking out of the loop.
 fn mix_voice_into_send_bus(
-  mono_buffer : @dsp.BufferView,
+  mono_buffer : ArrayView[Float],
   sample_count : Int32,
-  bus : StereoBuffer,
+  bus : StereoView,
   left_gain : Float,
   right_gain : Float,
   send_gain : Float,
@@ -1316,26 +1316,24 @@ fn mix_voice_into_send_bus(
 /// per-sample sidechain ducking from `duck_envelope`.
 pub fn VoicePool::process(
   self : VoicePool,
-  context : DspContext,
-  output~ : StereoBuffer,
-  reverb_send? : StereoBuffer,
-  delay_send? : StereoBuffer,
+  output~ : StereoView,
+  reverb_send~ : StereoView = StereoView::empty(),
+  delay_send~ : StereoView = StereoView::empty(),
   duck_envelope? : @dsp.AudioBuffer,
 ) -> Unit {
-  let block_size = context.block_size()
+  let block_size = output.length()
   if block_size <= 0 || block_size > self.context.block_size() {
     self.last_sanitized_count = 0
     return
   }
+  let has_reverb = reverb_send.length() > 0
+  let has_delay = delay_send.length() > 0
   let mut sample_count = block_size
-  if output.length() < sample_count {
-    sample_count = output.length()
+  if has_reverb && reverb_send.length() < sample_count {
+    sample_count = reverb_send.length()
   }
-  if reverb_send is Some(bus) && bus.length() < sample_count {
-    sample_count = bus.length()
-  }
-  if delay_send is Some(bus) && bus.length() < sample_count {
-    sample_count = bus.length()
+  if has_delay && delay_send.length() < sample_count {
+    sample_count = delay_send.length()
   }
   if duck_envelope is Some(envelope) && envelope.length() < sample_count {
     sample_count = envelope.length()
@@ -1344,15 +1342,13 @@ pub fn VoicePool::process(
     self.last_sanitized_count = 0
     return
   }
-  let left_output = output.left()
-  let right_output = output.right()
   let mut sanitized = 0
   for slot in self.slots {
     if slot.state is VoiceState::Idle {
       continue
     }
     let graph = slot.playing.graph
-    graph.process(context)
+    graph.process(self.context, frames=sample_count)
     sanitized += graph.last_sanitized_count()
     let mono_buffer = graph.left()
     let slot_samples = if mono_buffer.length() < sample_count {
@@ -1373,11 +1369,11 @@ pub fn VoicePool::process(
     mix_voice_into_dry_bus(
       mono_buffer, slot_samples, output, left_gain, right_gain, active_duck, duck_depth,
     )
-    if reverb_send is Some(reverb) {
+    if has_reverb {
       mix_voice_into_send_bus(
         mono_buffer,
         slot_samples,
-        reverb,
+        reverb_send,
         left_gain,
         right_gain,
         Float::from_double(frame.send(graph)),
@@ -1385,11 +1381,11 @@ pub fn VoicePool::process(
         duck_depth,
       )
     }
-    if delay_send is Some(delay) {
+    if has_delay {
       mix_voice_into_send_bus(
         mono_buffer,
         slot_samples,
-        delay,
+        delay_send,
         left_gain,
         right_gain,
         Float::from_double(frame.delay_send(graph)),
@@ -1404,15 +1400,19 @@ pub fn VoicePool::process(
       slot.state = VoiceState::Idle
     }
   }
-  sanitized += @dsp.sanitize_buffer(left_output, sample_count) +
-    @dsp.sanitize_buffer(right_output, sample_count)
-  if reverb_send is Some(reverb) {
-    sanitized += @dsp.sanitize_buffer(reverb.left(), sample_count) +
-      @dsp.sanitize_buffer(reverb.right(), sample_count)
+  sanitized += @dsp.sanitize_buffer(output.left().mut_view(end=sample_count)) +
+    @dsp.sanitize_buffer(output.right().mut_view(end=sample_count))
+  if has_reverb {
+    sanitized += @dsp.sanitize_buffer(
+        reverb_send.left().mut_view(end=sample_count),
+      ) +
+      @dsp.sanitize_buffer(reverb_send.right().mut_view(end=sample_count))
   }
-  if delay_send is Some(delay) {
-    sanitized += @dsp.sanitize_buffer(delay.left(), sample_count) +
-      @dsp.sanitize_buffer(delay.right(), sample_count)
+  if has_delay {
+    sanitized += @dsp.sanitize_buffer(
+        delay_send.left().mut_view(end=sample_count),
+      ) +
+      @dsp.sanitize_buffer(delay_send.right().mut_view(end=sample_count))
   }
   self.last_sanitized_count = sanitized
 }

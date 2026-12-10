@@ -198,13 +198,12 @@ fn probe_bandlimited_osc() -> Double {
       )
     sum = sum + samples.to_double()
     match block % 4 {
-      0 => osc.process_saw(context=ctx, output~, step~)
-      1 => osc.process_square(context=ctx, output~, step~)
-      2 => osc.process_pulse(context=ctx, output~, step~, pulse_width=pw)
+      0 => osc.process_saw(output=output.mut_view(), step~)
+      1 => osc.process_square(output=output.mut_view(), step~)
+      2 => osc.process_pulse(output=output.mut_view(), step~, pulse_width=pw)
       _ =>
         osc.process_waveform(
-          context=ctx,
-          output~,
+          output=output.mut_view(),
           waveform=waveforms[block % 3],
           step~,
           pulse_width=pw,
@@ -256,9 +255,9 @@ fn probe_fractional_delay() -> Double {
       delay.tick_with_delay(0.5, 8.75)
     sum = sum + samples.to_double()
     if block % 2 == 0 {
-      delay.process(ctx, buffer)
+      delay.process(buffer.mut_view())
     } else {
-      delay.process_modulated(ctx, buffer, mod_delays.view())
+      delay.process_modulated(buffer.mut_view(), mod_delays.as_view())
     }
     for i in 0..<buffer.length() {
       sum = sum + buffer.get(i).to_double()

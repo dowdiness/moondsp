@@ -68,7 +68,6 @@ test "MasterDynamicsConfig defaults are transparent and validates with specific 
 ///|
 test "MasterDynamics transparent default leaves stereo buffer bit-identical" {
   let sample_rate = @dsp.SampleRate(48000.0)
-  let context = @dsp.DspContext(sample_rate~, block_size=8)
   let dynamics = @dsp.MasterDynamics(sample_rate)
   let stereo_buffer = @dsp.StereoBuffer::filled(8)
   for sample_index in 0..<8 {
@@ -76,7 +75,7 @@ test "MasterDynamics transparent default leaves stereo buffer bit-identical" {
     stereo_buffer.left().set(sample_index, signal)
     stereo_buffer.right().set(sample_index, -signal * 0.75)
   }
-  dynamics.process(context, stereo_buffer)
+  dynamics.process(stereo_buffer.mut_view())
   for sample_index in 0..<8 {
     let signal = Float::from_double((sample_index - 3).to_double() * 0.4)
     assert_eq(stereo_buffer.left().get(sample_index), signal)
@@ -87,7 +86,6 @@ test "MasterDynamics transparent default leaves stereo buffer bit-identical" {
 ///|
 test "MasterDynamics soft clipper preserves unity gain below knee and bounds peaks under 1.0" {
   let sample_rate = @dsp.SampleRate(48000.0)
-  let context = @dsp.DspContext(sample_rate~, block_size=4)
   let config = @dsp.MasterDynamicsConfig(drive=0.5)
   let dynamics = @dsp.MasterDynamics(sample_rate, config~)
   let stereo_buffer = @dsp.StereoBuffer::filled(4)
@@ -97,7 +95,7 @@ test "MasterDynamics soft clipper preserves unity gain below knee and bounds pea
   // Hot peak above knee is smoothly clipped strictly under 1.0
   stereo_buffer.left().set(1, 2.5)
   stereo_buffer.right().set(1, -2.5)
-  dynamics.process(context, stereo_buffer)
+  dynamics.process(stereo_buffer.mut_view())
   assert_eq(stereo_buffer.left().get(0), (0.25 : Float))
   assert_eq(stereo_buffer.right().get(0), (-0.25 : Float))
   assert_true(
@@ -111,7 +109,6 @@ test "MasterDynamics soft clipper preserves unity gain below knee and bounds pea
 ///|
 test "MasterDynamics stereo-linked compressor reduces gain identically on L and R" {
   let sample_rate = @dsp.SampleRate(48000.0)
-  let context = @dsp.DspContext(sample_rate~, block_size=256)
   let config = @dsp.MasterDynamicsConfig(
     threshold_db=-12.0,
     ratio=4.0,
@@ -125,7 +122,7 @@ test "MasterDynamics stereo-linked compressor reduces gain identically on L and 
     stereo_buffer.left().set(sample_index, 0.8)
     stereo_buffer.right().set(sample_index, 0.4)
   }
-  dynamics.process(context, stereo_buffer)
+  dynamics.process(stereo_buffer.mut_view())
   let final_left = stereo_buffer.left().get(255)
   let final_right = stereo_buffer.right().get(255)
   assert_true(final_left < 0.6)
@@ -135,7 +132,6 @@ test "MasterDynamics stereo-linked compressor reduces gain identically on L and 
 ///|
 test "MasterDynamics sanitizes non-finite input without poisoning envelope state" {
   let sample_rate = @dsp.SampleRate(48000.0)
-  let context = @dsp.DspContext(sample_rate~, block_size=4)
   let config = @dsp.MasterDynamicsConfig(
     drive=0.4,
     threshold_db=-12.0,
@@ -150,7 +146,7 @@ test "MasterDynamics sanitizes non-finite input without poisoning envelope state
   stereo_buffer.right().set(0, inf)
   stereo_buffer.left().set(1, 0.25)
   stereo_buffer.right().set(1, 0.25)
-  dynamics.process(context, stereo_buffer)
+  dynamics.process(stereo_buffer.mut_view())
   assert_eq(stereo_buffer.left().get(0), (0.0 : Float))
   assert_eq(stereo_buffer.right().get(0), (0.0 : Float))
   assert_true(

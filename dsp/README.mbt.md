@@ -33,7 +33,7 @@ signal processing leaf layer:
 
 | Category | Types / Primitives | Key operations |
 |---|---|---|
-| **Context & Buffers** | `DspContext`, `SampleRate`, `AudioBuffer`, `BufferView` | `SampleRate(hz)`, `DspContext::make_buffer`, `DspContext::shorter_blocks`, `AudioBuffer::filled`, `AudioBuffer::adopt`, `AudioBuffer::fill`, `AudioBuffer::set`, `AudioBuffer::get`, `AudioBuffer::all`, `AudioBuffer::any`, `AudioBuffer::view`, `BufferView::get`, `BufferView::length`, `BufferView::all`, `BufferView::any`, `sanitize_buffer` |
+| **Context & Buffers** | `DspContext`, `SampleRate`, `AudioBuffer`, `StereoBuffer`, `StereoView` | `SampleRate(hz)`, `DspContext::make_buffer`, `AudioBuffer::filled`, `AudioBuffer::adopt`, `AudioBuffer::fill`, `AudioBuffer::set`, `AudioBuffer::get`, `AudioBuffer::all`, `AudioBuffer::any`, `AudioBuffer::as_view`, `AudioBuffer::mut_view`, `StereoBuffer::mut_view`, `sanitize_buffer` |
 | **Generators** | `Oscillator`, `PhaseStep`, `Noise`, `Waveform` | `PhaseStep(freq_hz, sample_rate)`, `Oscillator::process_waveform`, `Oscillator::process_sine`, `Oscillator::tick_sine`, `Noise::process`, `Noise::tick`, `Noise::reset` |
 | **Envelopes & Modulation** | `Adsr`, `StageTime`, `SustainLevel`, `ParamSmoother`, `SmoothingTime`, `ParamRamp`, `RampTime`, `Smoothable`, `EnvStage` | `StageTime(seconds, sample_rate)`, `SustainLevel(level)`, `SmoothingTime(seconds, sample_rate)`, `RampTime(seconds, sample_rate)`, `Adsr::gate_on`, `Adsr::gate_off`, `Adsr::process`, `Adsr::tick`, `Adsr::set_parameters`, `ParamSmoother::set_target`, `ParamSmoother::tick`, `ParamSmoother::current`, `ParamRamp::set_target`, `ParamRamp::tick`, `ParamRamp::reset` |
 | **Filters & Space** | `Biquad`, `BiquadMode`, `CutoffFrequency`, `QFactor`, `PanPosition`, `StereoReverb` | `CutoffFrequency(hz, sample_rate)`, `QFactor(q)`, `Biquad::update`, `Biquad::process`, `Biquad::tick`, `PanPosition(position)`, `pan_left_gain`, `pan_right_gain`, `StereoReverb(sample_rate, decay_seconds~, damping~)`, `StereoReverb::process` |
@@ -67,8 +67,7 @@ test "render one oscillator block" {
   let oscillator = @dsp.Oscillator()
 
   oscillator.process_waveform(
-    context~,
-    output~,
+    output=output.mut_view(),
     waveform=@dsp.Waveform::Sine,
     step=@dsp.PhaseStep(440.0, context.sample_rate()),
   )
@@ -87,19 +86,15 @@ the audio callback, then reuse them for every block.
 Use `AudioBuffer::filled(size)` or `DspContext::make_buffer()` to allocate a new
 buffer. `AudioBuffer(samples)` copies a `FixedArray`; `AudioBuffer::adopt`
 wraps it without copying. `AudioBuffer::view()` gives a read-only
-`BufferView` of the same samples; graphs hand out their output this way.
+`ArrayView[Float]` of the same samples; graphs hand out their output this way.
 
 ```mbt check
 ///|
 test "mix adds one buffer into another in place" {
-  let context = @dsp.DspContext(
-    sample_rate=@dsp.SampleRate(48000.0),
-    block_size=4,
-  )
   let buffer = @dsp.AudioBuffer::filled(4, init=0.5)
   let other = @dsp.AudioBuffer::filled(4, init=0.25)
 
-  buffer.mix_from(context, other)
+  buffer.mix_from(other.as_view())
 
   assert_true(buffer.all(sample => sample == 0.75))
 }
@@ -147,8 +142,7 @@ test "process a mono source into stereo" {
   let position = @dsp.PanPosition(-0.5)
 
   oscillator.process_waveform(
-    context~,
-    output=mono,
+    output=mono.mut_view(),
     waveform=@dsp.Waveform::Saw,
     step=@dsp.PhaseStep(220.0, context.sample_rate()),
   )
@@ -157,7 +151,7 @@ test "process a mono source into stereo" {
     @dsp.CutoffFrequency(1200.0, context.sample_rate()),
     @dsp.QFactor(0.707),
   )
-  filter.process(context, mono)
+  filter.process(mono.mut_view())
   let left_gain = @dsp.pan_left_gain(position)
   let right_gain = @dsp.pan_right_gain(position)
   for index in 0..<context.block_size() {

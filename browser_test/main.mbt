@@ -160,7 +160,7 @@ pub fn compiled_output_sample(index : Int32) -> Double {
     Some(feedback) => {
       let output = feedback.graph.left()
       if index >= 0 && index < output.length() {
-        output.get(index).to_double()
+        output[index].to_double()
       } else {
         0.0
       }
@@ -301,7 +301,7 @@ pub fn mul_adsr_peak(sample_rate : Double, block_size : Int32) -> Double {
   graph.process(ctx)
   let buf = graph.left()
   for i in 0..<block_size; best = (0.0 : Float) {
-    let s = buf.get(i).abs()
+    let s = buf[i].abs()
     if s > best {
       continue s
     }

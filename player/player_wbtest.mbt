@@ -300,7 +300,7 @@ test "a player counts the non-finite samples its voices' graphs replaced" {
 /// note's controls are set by key, so the pool is tested without a score.
 fn sampler_energy(
   pool : @moondsp.VoicePool,
-  ctx : @moondsp.DspContext,
+  _ctx : @moondsp.DspContext,
   lpf_hz~ : Double = 18000.0,
   gain~ : Double = 1.0,
   blocks~ : Int32 = 8,
@@ -316,7 +316,7 @@ fn sampler_energy(
   let mut energy = 0.0
   for _ in 0..<blocks {
     output.fill(0.0)
-    pool.process(ctx, output~)
+    pool.process(output=output.mut_view())
     for i in 0..<128 {
       let s = output.left().get(i).to_double()
       energy = energy + s * s

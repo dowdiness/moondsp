@@ -343,28 +343,28 @@ pub fn StereoDelay::reset(self : StereoDelay) -> Unit {
 /// out as computed and clears the delay state.
 pub fn StereoDelay::process(
   self : StereoDelay,
-  context : DspContext,
-  input~ : StereoBuffer,
-  output~ : StereoBuffer,
+  input~ : StereoView,
+  output~ : StereoView,
 ) -> Unit {
   let left_input = input.left()
   let right_input = input.right()
   let left_output = output.left()
   let right_output = output.right()
-  let mut count = effective_sample_count(context, left_input)
-  if output.length() < count {
-    count = output.length()
+  let count = if input.length() < output.length() {
+    input.length()
+  } else {
+    output.length()
   }
   let damping = self.config.damping
   let feedback = self.config.feedback
   let one_minus_damping = 1.0 - damping
   for i in 0..<count {
-    let raw_l = left_input.get(i)
-    let raw_r = right_input.get(i)
+    let raw_l = left_input[i]
+    let raw_r = right_input[i]
     if !raw_l.is_finite() || !raw_r.is_finite() {
       self.reset()
-      left_output.set(i, raw_l)
-      right_output.set(i, raw_r)
+      left_output[i] = raw_l
+      right_output[i] = raw_r
       continue
     }
     let delayed_l = self.left_line.read(self.left_delay_samples)
@@ -387,13 +387,13 @@ pub fn StereoDelay::process(
     )
     self.left_line.write(write_l)
     self.right_line.write(write_r)
-    left_output.set(i, delayed_l)
-    right_output.set(i, delayed_r)
+    left_output[i] = delayed_l
+    right_output[i] = delayed_r
   }
   for i in count..<left_output.length() {
-    left_output.set(i, 0.0)
+    left_output[i] = 0.0
   }
   for i in count..<right_output.length() {
-    right_output.set(i, 0.0)
+    right_output[i] = 0.0
   }
 }

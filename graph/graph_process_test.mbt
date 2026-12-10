@@ -15,7 +15,7 @@ test "compiled dsp renders an oscillator gain clip chain" {
 
   compiled.process(context)
 
-  @debug.assert_eq(output.get(0), ZERO_SAMPLE)
+  @debug.assert_eq(output[0], ZERO_SAMPLE)
   assert_true(output.any(sample => sample != ZERO_SAMPLE))
   assert_true(
     output.all(sample => {
@@ -52,7 +52,7 @@ test "property: folded and live mixes round at the same signal boundaries" {
       ])
       let graph = try! @graph.AudioPatch(controlled(doc), context)
       graph.process(context)
-      graph.left().get(0)
+      graph.left()[0]
     }
     assert_eq(render(false), render(true))
   })
@@ -91,12 +91,10 @@ test "property: static, folded and live two-stage Mix round each sum to binary32
         init=Float::from_double(authored),
       )
       signal.mix_from(
-        context,
-        @dsp.AudioBuffer::filled(1, init=Float::from_double(small)),
+        @dsp.AudioBuffer::filled(1, init=Float::from_double(small)).as_view(),
       )
       signal.mix_from(
-        context,
-        @dsp.AudioBuffer::filled(1, init=Float::from_double(last)),
+        @dsp.AudioBuffer::filled(1, init=Float::from_double(last)).as_view(),
       )
       let render = (live : Bool) => {
         let nodes = if live {
@@ -117,7 +115,7 @@ test "property: static, folded and live two-stage Mix round each sum to binary32
           context,
         )
         graph.process(context)
-        graph.left().get(0)
+        graph.left()[0]
       }
       assert_eq(
         (signal.get(0), render(false), render(true)),
@@ -177,18 +175,18 @@ test "compiled dsp applies adsr envelope through multiply" {
   assert_true(compiled.set(Ctl::Gate("env"), 1.0) is Applied)
   compiled.process(context)
 
-  @debug.assert_eq(output.get(0), Float::from_double(UNIT_SAMPLE))
-  @debug.assert_eq(output.get(1), Float::from_double(ADSR_SUSTAIN_LEVEL))
-  @debug.assert_eq(output.get(2), Float::from_double(ADSR_SUSTAIN_LEVEL))
-  @debug.assert_eq(output.get(3), Float::from_double(ADSR_SUSTAIN_LEVEL))
+  @debug.assert_eq(output[0], Float::from_double(UNIT_SAMPLE))
+  @debug.assert_eq(output[1], Float::from_double(ADSR_SUSTAIN_LEVEL))
+  @debug.assert_eq(output[2], Float::from_double(ADSR_SUSTAIN_LEVEL))
+  @debug.assert_eq(output[3], Float::from_double(ADSR_SUSTAIN_LEVEL))
 
   assert_true(compiled.set(Ctl::Gate("env"), 0.0) is Applied)
   compiled.process(context)
 
-  @debug.assert_eq(output.get(0), 0.125)
-  @debug.assert_eq(output.get(1), ZERO_SAMPLE)
-  @debug.assert_eq(output.get(2), ZERO_SAMPLE)
-  @debug.assert_eq(output.get(3), ZERO_SAMPLE)
+  @debug.assert_eq(output[0], 0.125)
+  @debug.assert_eq(output[1], ZERO_SAMPLE)
+  @debug.assert_eq(output[2], ZERO_SAMPLE)
+  @debug.assert_eq(output[3], ZERO_SAMPLE)
 }
 
 ///|
@@ -215,11 +213,11 @@ test "compiled dsp applies low-pass biquad in graph" {
 
   compiled.process(context)
 
-  assert_true(output.get(0) > ZERO_SAMPLE)
-  assert_true(output.get(0) < Float::from_double(UNIT_SAMPLE))
-  assert_true(output.get(1) > output.get(0))
-  assert_true(output.get(2) > output.get(1))
-  assert_true(output.get(7) < Float::from_double(UNIT_SAMPLE))
+  assert_true(output[0] > ZERO_SAMPLE)
+  assert_true(output[0] < Float::from_double(UNIT_SAMPLE))
+  assert_true(output[1] > output[0])
+  assert_true(output[2] > output[1])
+  assert_true(output[7] < Float::from_double(UNIT_SAMPLE))
 }
 
 ///|
@@ -239,11 +237,7 @@ fn block_then_zeros_holds(seed : Int32) -> Bool raise {
   }
   let ctx = channels_context()
   let capacity = ctx.block_size()
-  let blocks = ctx.shorter_blocks()
-  let longer = DspContext(
-    sample_rate=ctx.sample_rate(),
-    block_size=capacity + 1 + gen.next(capacity),
-  )
+  let longer_size = capacity + 1 + gen.next(capacity)
   let template = unbound(document)
   let dsp = @graph.AudioPatch(template, ctx)
   let twin = @graph.AudioPatch(template, ctx)
@@ -252,21 +246,19 @@ fn block_then_zeros_holds(seed : Int32) -> Bool raise {
   for index in 0..<6 {
     let size = match gen.next(4) {
       _ if index == 0 => capacity
-      0 => longer.block_size()
+      0 => longer_size
       _ => gen.next(capacity + 1)
     }
-    dsp.process(if size > capacity { longer } else { blocks[size] })
+    dsp.process(ctx, frames=size)
     for i in 0..<capacity {
       let (want_left, want_right) = if i < size && size <= capacity {
-        twin.process(blocks[1])
-        (twin.left().get(0), twin.right().get(0))
+        twin.process(ctx, frames=1)
+        (twin.left()[0], twin.right()[0])
       } else {
         (0.0, 0.0)
       }
-      guard (left.get(i) - want_left).abs() <=
-        0.000000001 * (1.0 + want_left.abs()) &&
-        (right.get(i) - want_right).abs() <=
-        0.000000001 * (1.0 + want_right.abs()) else {
+      guard (left[i] - want_left).abs() <= 0.000000001 * (1.0 + want_left.abs()) &&
+        (right[i] - want_right).abs() <= 0.000000001 * (1.0 + want_right.abs()) else {
         return false
       }
     }
@@ -314,7 +306,7 @@ test "prop: a Float filter overflow clears history at both signal boundaries" {
     let mut first : Float = 0.0
     for i, x in [loud, loud, 0.0, loud] {
       buffer.set(0, x)
-      filter.process(ctx, buffer)
+      filter.process(buffer.mut_view())
       guard dsp.set(Ctl::Param("x", Value), x.to_double()) is Applied else {
         return false
       }
@@ -323,17 +315,17 @@ test "prop: a Float filter overflow clears history at both signal boundaries" {
       guard (match i {
         1 =>
           sample.to_double().is_inf() &&
-          dsp.left().get(0) == 0.0 &&
+          dsp.left()[0] == 0.0 &&
           dsp.last_sanitized_count() > 0
         2 =>
           sample == 0.0 &&
-          dsp.left().get(0) == 0.0 &&
+          dsp.left()[0] == 0.0 &&
           dsp.last_sanitized_count() == 0
         0 => {
           first = sample
-          sample.to_double() * sign > 0.0 && dsp.left().get(0) == sample
+          sample.to_double() * sign > 0.0 && dsp.left()[0] == sample
         }
-        _ => sample == first && dsp.left().get(0) == first
+        _ => sample == first && dsp.left()[0] == first
       }) else {
         return false
       }
@@ -358,7 +350,7 @@ test "compiled dsp: oscillator reads frequency from input buffer" {
 
   compiled.process(context)
 
-  @debug.assert_eq(output.get(0), ZERO_SAMPLE)
+  @debug.assert_eq(output[0], ZERO_SAMPLE)
   assert_true(output.any(sample => sample != ZERO_SAMPLE))
 }
 

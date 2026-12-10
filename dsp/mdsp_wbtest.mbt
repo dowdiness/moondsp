@@ -13,22 +13,21 @@ test "reset rewinds phase to zero" {
 }
 
 ///|
-test "process_waveform respects context block size" {
+test "process_waveform respects slice length and leaves tail untouched" {
   let osc = Oscillator()
-  let context = DspContext(sample_rate=SampleRate(48000.0), block_size=2)
+  let rate = SampleRate(48000.0)
   let buffer = AudioBuffer::filled(4, init=1.0)
 
   osc.process_waveform(
-    context~,
-    output=buffer,
+    output=buffer.mut_view(end=2),
     waveform=Waveform::Saw,
-    step=PhaseStep(440.0, context.sample_rate()),
+    step=PhaseStep(440.0, rate),
   )
 
   assert_true(buffer.get(0) != 1.0)
   assert_true(buffer.get(1) != 1.0)
-  assert_eq(buffer.get(2), 0.0)
-  assert_eq(buffer.get(3), 0.0)
+  assert_eq(buffer.get(2), 1.0)
+  assert_eq(buffer.get(3), 1.0)
 }
 
 ///|
@@ -54,30 +53,25 @@ test "waveform selection preserves shared phase progression" {
 }
 
 ///|
-test "process respects context block size" {
+test "process_sine respects slice length and leaves tail untouched" {
   let osc = Oscillator()
-  let context = DspContext(sample_rate=SampleRate(48000.0), block_size=2)
+  let rate = SampleRate(48000.0)
   let buffer = AudioBuffer::filled(4, init=1.0)
 
-  osc.process_sine(
-    context~,
-    output=buffer,
-    step=PhaseStep(440.0, context.sample_rate()),
-  )
+  osc.process_sine(output=buffer.mut_view(end=2), step=PhaseStep(440.0, rate))
 
   assert_eq(buffer.get(0), 0.0)
   assert_true(buffer.get(1) != 0.0)
-  assert_eq(buffer.get(2), 0.0)
-  assert_eq(buffer.get(3), 0.0)
+  assert_eq(buffer.get(2), 1.0)
+  assert_eq(buffer.get(3), 1.0)
 }
 
 ///|
-test "mix respects context block size" {
-  let context = DspContext(sample_rate=SampleRate(48000.0), block_size=2)
+test "mix respects input slice length" {
   let output = AudioBuffer(make_mix_output_samples_wb())
   let input = AudioBuffer(make_mix_input_samples_wb())
 
-  output.mix_from(context, input)
+  output.mix_from(input.as_view(end=2))
 
   assert_eq(output.get(0), 0.35)
   assert_eq(output.get(1), -0.3)
@@ -87,11 +81,10 @@ test "mix respects context block size" {
 
 ///|
 test "mix stops at the shorter input length" {
-  let context = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let output = AudioBuffer(make_mix_output_samples_wb())
   let input = AudioBuffer(make_short_mix_input_samples_wb())
 
-  output.mix_from(context, input)
+  output.mix_from(input.as_view())
 
   assert_eq(output.get(0), 0.35)
   assert_eq(output.get(1), -0.3)
@@ -136,17 +129,16 @@ test "noise normalizes zero seed to a usable internal state" {
 }
 
 ///|
-test "noise respects context block size and zeros the tail" {
+test "noise respects slice length and leaves tail untouched" {
   let noise = Noise(17U)
-  let context = DspContext(sample_rate=SampleRate(48000.0), block_size=2)
   let buffer = AudioBuffer::filled(4, init=1.0)
 
-  noise.process(context, buffer)
+  noise.process(buffer.mut_view(end=2))
 
   assert_true(buffer.get(0) != 0.0)
   assert_true(buffer.get(1) != 0.0)
-  assert_eq(buffer.get(2), 0.0)
-  assert_eq(buffer.get(3), 0.0)
+  assert_eq(buffer.get(2), 1.0)
+  assert_eq(buffer.get(3), 1.0)
 }
 
 ///|
@@ -167,23 +159,22 @@ test "adsr zero times transition immediately" {
 }
 
 ///|
-test "adsr process respects context block size" {
+test "adsr process respects slice length" {
   let env = Adsr(
     attack=StageTime(0.0, SampleRate(1.0)),
     decay=StageTime(0.0, SampleRate(1.0)),
     sustain=SustainLevel(0.5),
     release=StageTime(10.0, SampleRate(1.0)),
   )
-  let context = DspContext(sample_rate=SampleRate(1000.0), block_size=2)
   let buffer = AudioBuffer::filled(4, init=1.0)
 
   env.gate_on()
-  env.process(context, buffer)
+  env.process(buffer.mut_view(end=2))
 
   assert_eq(buffer.get(0), 0.5)
   assert_eq(buffer.get(1), 0.5)
-  assert_eq(buffer.get(2), 0.0)
-  assert_eq(buffer.get(3), 0.0)
+  assert_eq(buffer.get(2), 1.0)
+  assert_eq(buffer.get(3), 1.0)
 }
 
 ///|
@@ -194,14 +185,13 @@ test "adsr zero-sample process preserves state" {
     sustain=SustainLevel(0.5),
     release=StageTime(10.0, SampleRate(1.0)),
   )
-  let context = DspContext(sample_rate=SampleRate(1000.0), block_size=0)
   let buffer = AudioBuffer::filled(4, init=1.0)
 
   env.gate_on()
   ignore(env.tick())
   let level_before = env.level()
 
-  env.process(context, buffer)
+  env.process(buffer.mut_view(end=0))
 
   assert_true(env.stage() is EnvStage::Attack)
   assert_eq(env.level(), level_before)
@@ -212,28 +202,29 @@ test "adsr zero-sample process preserves state" {
 }
 
 ///|
-test "delay line process respects context block size" {
+test "delay line process respects slice length" {
   let delay = DelayLine(DelaySamples(1, capacity=4))
-  let context = DspContext(sample_rate=SampleRate(48000.0), block_size=2)
   let buffer = AudioBuffer(make_delay_process_samples())
 
-  delay.process(context, buffer)
+  delay.process(buffer.mut_view(end=2))
 
   assert_eq(buffer.get(0), 0.0)
   assert_eq(buffer.get(1), 1.0)
-  assert_eq(buffer.get(2), 0.0)
-  assert_eq(buffer.get(3), 0.0)
+  assert_eq(buffer.get(2), 3.0)
+  assert_eq(buffer.get(3), 4.0)
 }
 
 ///|
-test "delay line zero-sample process writes silence" {
+test "delay line zero-sample process leaves buffer unchanged" {
   let delay = DelayLine(DelaySamples(1, capacity=4))
-  let context = DspContext(sample_rate=SampleRate(48000.0), block_size=0)
   let buffer = AudioBuffer(make_delay_process_samples())
 
-  delay.process(context, buffer)
+  delay.process(buffer.mut_view(end=0))
 
-  assert_true(buffer.every(sample => sample == 0.0))
+  assert_eq(buffer.get(0), 1.0)
+  assert_eq(buffer.get(1), 2.0)
+  assert_eq(buffer.get(2), 3.0)
+  assert_eq(buffer.get(3), 4.0)
 }
 
 ///|

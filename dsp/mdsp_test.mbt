@@ -16,22 +16,17 @@ test "tick advances phase continuously" {
 ///|
 test "process fills a block with bounded samples" {
   let osc = @dsp.Oscillator()
-  let context = @dsp.DspContext(
-    sample_rate=@dsp.SampleRate(48000.0),
-    block_size=128,
-  )
   let buffer = @dsp.AudioBuffer::filled(128)
 
   osc.process_sine(
-    context~,
-    output=buffer,
-    step=@dsp.PhaseStep(440.0, context.sample_rate()),
+    output=buffer.mut_view(),
+    step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0)),
   )
 
   @debug.assert_eq(buffer.length(), 128)
   @debug.assert_eq(buffer.get(0), 0.0)
   assert_true(buffer.any(sample => sample != 0.0))
-  assert_true(buffer.every(sample => sample >= -1.0 && sample <= 1.0))
+  assert_true(buffer.all(sample => sample >= -1.0 && sample <= 1.0))
 }
 
 ///|
@@ -59,39 +54,29 @@ test "saw waveform ramps upward from negative values" {
 ///|
 test "square waveform toggles only between bipolar levels" {
   let osc = @dsp.Oscillator()
-  let context = @dsp.DspContext(
-    sample_rate=@dsp.SampleRate(48000.0),
-    block_size=8,
-  )
   let buffer = @dsp.AudioBuffer::filled(8)
 
   osc.process_waveform(
-    context~,
-    output=buffer,
+    output=buffer.mut_view(),
     waveform=@dsp.Waveform::Square,
-    step=@dsp.PhaseStep(440.0, context.sample_rate()),
+    step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0)),
   )
 
-  assert_true(buffer.every(sample => sample == 1.0 || sample == -1.0))
+  assert_true(buffer.all(sample => sample == 1.0 || sample == -1.0))
 }
 
 ///|
 test "triangle waveform stays bounded and changes smoothly" {
   let osc = @dsp.Oscillator()
-  let context = @dsp.DspContext(
-    sample_rate=@dsp.SampleRate(48000.0),
-    block_size=8,
-  )
   let buffer = @dsp.AudioBuffer::filled(8)
 
   osc.process_waveform(
-    context~,
-    output=buffer,
+    output=buffer.mut_view(),
     waveform=@dsp.Waveform::Triangle,
-    step=@dsp.PhaseStep(440.0, context.sample_rate()),
+    step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0)),
   )
 
-  assert_true(buffer.every(sample => sample >= -1.0 && sample <= 1.0))
+  assert_true(buffer.all(sample => sample >= -1.0 && sample <= 1.0))
   assert_true((buffer.get(1) - buffer.get(0)).abs() < 0.1)
   assert_true((buffer.get(2) - buffer.get(1)).abs() < 0.1)
 }
@@ -142,14 +127,10 @@ test "audio buffer new does not share storage with source array" {
 
 ///|
 test "mix sums two buffers in place" {
-  let context = @dsp.DspContext(
-    sample_rate=@dsp.SampleRate(48000.0),
-    block_size=4,
-  )
   let output = @dsp.AudioBuffer(make_mix_output_samples())
   let input = @dsp.AudioBuffer(make_mix_input_samples())
 
-  output.mix_from(context, input)
+  output.mix_from(input.as_view())
 
   @debug.assert_eq(output.get(0), 0.35)
   @debug.assert_eq(output.get(1), -0.3)
@@ -159,14 +140,10 @@ test "mix sums two buffers in place" {
 
 ///|
 test "mix does not implicitly clip summed output" {
-  let context = @dsp.DspContext(
-    sample_rate=@dsp.SampleRate(48000.0),
-    block_size=2,
-  )
   let output = @dsp.AudioBuffer(make_mix_hot_output_samples())
   let input = @dsp.AudioBuffer(make_mix_hot_input_samples())
 
-  output.mix_from(context, input)
+  output.mix_from(input.as_view())
 
   @debug.assert_eq(output.get(0), 1.25)
   @debug.assert_eq(output.get(1), -1.3)
@@ -233,17 +210,13 @@ test "noise reset reproduces the same sequence" {
 ///|
 test "noise process fills a block with bounded samples" {
   let noise = @dsp.Noise(7U)
-  let context = @dsp.DspContext(
-    sample_rate=@dsp.SampleRate(48000.0),
-    block_size=128,
-  )
   let buffer = @dsp.AudioBuffer::filled(128)
 
-  noise.process(context, buffer)
+  noise.process(buffer.mut_view())
 
   @debug.assert_eq(buffer.length(), 128)
   assert_true(buffer.any(sample => sample != 0.0))
-  assert_true(buffer.every(sample => sample >= -1.0 && sample <= 1.0))
+  assert_true(buffer.all(sample => sample >= -1.0 && sample <= 1.0))
 }
 
 ///|
@@ -284,14 +257,10 @@ test "adsr release falls from the current level to idle" {
 ///|
 test "adsr process fills a block of envelope values" {
   let env = adsr(0.0, 0.0, 0.75, 10.0)
-  let context = @dsp.DspContext(
-    sample_rate=@dsp.SampleRate(1000.0),
-    block_size=4,
-  )
   let buffer = @dsp.AudioBuffer::filled(4)
 
   env.gate_on()
-  env.process(context, buffer)
+  env.process(buffer.mut_view())
 
   @debug.assert_eq(buffer.get(0), 0.75)
   @debug.assert_eq(buffer.get(1), 0.75)

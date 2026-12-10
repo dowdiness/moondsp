@@ -242,21 +242,21 @@ fn reverb_channel_tick(
 /// or the state non-finite comes out as computed and clears the state.
 pub fn StereoReverb::process(
   self : StereoReverb,
-  context : DspContext,
-  input~ : StereoBuffer,
-  output~ : StereoBuffer,
+  input~ : StereoView,
+  output~ : StereoView,
 ) -> Unit {
   let left_input = input.left()
   let right_input = input.right()
   let left_output = output.left()
   let right_output = output.right()
-  let mut count = effective_sample_count(context, left_input)
-  if output.length() < count {
-    count = output.length()
+  let count = if input.length() < output.length() {
+    input.length()
+  } else {
+    output.length()
   }
   for i in 0..<count {
     let input = reverb_flush(
-      (left_input.get(i).to_double() + right_input.get(i).to_double()) *
+      (left_input[i].to_double() + right_input[i].to_double()) *
       REVERB_INPUT_GAIN,
     )
     let left = reverb_channel_tick(self.left_combs, self.left_allpasses, input)
@@ -268,11 +268,11 @@ pub fn StereoReverb::process(
     if !is_finite(left) || !is_finite(right) {
       self.reset()
     }
-    left_output.set(i, Float::from_double(left))
-    right_output.set(i, Float::from_double(right))
+    left_output[i] = Float::from_double(left)
+    right_output[i] = Float::from_double(right)
   }
   for i in count..<output.length() {
-    left_output.set(i, 0.0)
-    right_output.set(i, 0.0)
+    left_output[i] = 0.0
+    right_output[i] = 0.0
   }
 }

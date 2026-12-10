@@ -397,11 +397,14 @@ pub fn crackle_probe_stream_process() -> Bool {
                   output.set(i, output_osc.tick_waveform(waveform~, step~))
                 }
               } else {
-                output_osc.process_waveform(context~, output~, waveform~, step~)
+                output_osc.process_waveform(
+                  output=output.mut_view(),
+                  waveform~,
+                  step~,
+                )
               }
               reference_osc.process_waveform(
-                context~,
-                output=reference,
+                output=reference.mut_view(),
                 waveform~,
                 step~,
               )
@@ -411,8 +414,7 @@ pub fn crackle_probe_stream_process() -> Bool {
               graph.process(context)
               crackle_probe_copy_buffer(graph.left(), output, block_size)
               reference_osc.process_waveform(
-                context~,
-                output=reference,
+                output=reference.mut_view(),
                 waveform~,
                 step~,
               )
@@ -429,12 +431,13 @@ pub fn crackle_probe_stream_process() -> Bool {
               output.fill(0.0)
               right.fill(0.0)
               pool.process(
-                context,
-                output=try! @moondsp.StereoBuffer(left=output, right~),
+                output=try! @moondsp.StereoView(
+                  left=output.mut_view(),
+                  right=right.mut_view(),
+                ),
               )
               reference_osc.process_waveform(
-                context~,
-                output=reference,
+                output=reference.mut_view(),
                 waveform~,
                 step~,
               )
@@ -445,10 +448,12 @@ pub fn crackle_probe_stream_process() -> Bool {
               output.fill(0.0)
               right.fill(0.0)
               pool.process(
-                context,
-                output=try! @moondsp.StereoBuffer(left=output, right~),
+                output=try! @moondsp.StereoView(
+                  left=output.mut_view(),
+                  right=right.mut_view(),
+                ),
               )
-              crackle_probe_copy_buffer(output.view(), reference, block_size)
+              crackle_probe_copy_buffer(output.as_view(), reference, block_size)
               pool.last_sanitized_count()
             }
           }
@@ -638,7 +643,7 @@ fn crackle_probe_run_direct(
   route_id : Int32,
   waveform : @moondsp.Waveform,
   step : @moondsp.PhaseStep,
-  context : @moondsp.DspContext,
+  _context : @moondsp.DspContext,
   block_size : Int32,
   block_count : Int32,
   output : @moondsp.AudioBuffer,
@@ -657,9 +662,13 @@ fn crackle_probe_run_direct(
         output.set(i, output_osc.tick_waveform(waveform~, step~))
       }
     } else {
-      output_osc.process_waveform(context~, output~, waveform~, step~)
+      output_osc.process_waveform(output=output.mut_view(), waveform~, step~)
     }
-    reference_osc.process_waveform(context~, output=reference, waveform~, step~)
+    reference_osc.process_waveform(
+      output=reference.mut_view(),
+      waveform~,
+      step~,
+    )
     crackle_probe_write_metrics(
       metrics, block, output, reference, residual, block_size, 0, has_previous, previous_output,
       previous_reference,
@@ -697,8 +706,7 @@ fn crackle_probe_run_compiled(
         graph.process(context)
         crackle_probe_copy_buffer(graph.left(), output, block_size)
         reference_osc.process_waveform(
-          context~,
-          output=reference,
+          output=reference.mut_view(),
           waveform=stream_waveform,
           step=stream_step,
         )
@@ -758,12 +766,13 @@ fn crackle_probe_run_voice_pool(
         output.fill(0.0)
         right.fill(0.0)
         pool.process(
-          context,
-          output=try! @moondsp.StereoBuffer(left=output, right~),
+          output=try! @moondsp.StereoView(
+            left=output.mut_view(),
+            right=right.mut_view(),
+          ),
         )
         reference_osc.process_waveform(
-          context~,
-          output=reference,
+          output=reference.mut_view(),
           waveform=stream_waveform,
           step=stream_step,
         )
@@ -814,10 +823,12 @@ fn crackle_probe_run_browser_synth_shape(
         output.fill(0.0)
         right.fill(0.0)
         pool.process(
-          context,
-          output=try! @moondsp.StereoBuffer(left=output, right~),
+          output=try! @moondsp.StereoView(
+            left=output.mut_view(),
+            right=right.mut_view(),
+          ),
         )
-        crackle_probe_copy_buffer(output.view(), reference, block_size)
+        crackle_probe_copy_buffer(output.as_view(), reference, block_size)
         crackle_probe_write_metrics(
           metrics,
           block,
@@ -1014,12 +1025,12 @@ fn crackle_probe_stream_browser_synth_shape_state(
 
 ///|
 fn crackle_probe_copy_buffer(
-  source : @moondsp.BufferView,
+  source : ArrayView[Float],
   target : @moondsp.AudioBuffer,
   block_size : Int32,
 ) -> Unit {
   for i in 0..<block_size {
-    target.set(i, source.get(i))
+    target.set(i, source[i])
   }
 }
 

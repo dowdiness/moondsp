@@ -171,7 +171,7 @@ test "bench graph: runtime-control fold-barrier A/B shapes are equivalent" {
       ctx,
     )
     compiled.process(ctx)
-    @debug.assert_eq(compiled.left().get(0), 5.0)
+    @debug.assert_eq(compiled.left()[0], 5.0)
   }
 }
 

@@ -31,7 +31,7 @@ fn measure_template_levels(
   let total_samples = (blocks * 128).to_double()
   for _ in 0..<blocks {
     output.fill(0.0)
-    pool.process(ctx, output~)
+    pool.process(output=output.mut_view())
     let left = output.left()
     for i in 0..<128 {
       let v = left.get(i).to_double()
@@ -171,7 +171,7 @@ fn measure_template_with_controls(
   let total_samples = (blocks * 128).to_double()
   for _ in 0..<blocks {
     output.fill(0.0)
-    pool.process(ctx, output~)
+    pool.process(output=output.mut_view())
     let left = output.left()
     for i in 0..<128 {
       let v = left.get(i).to_double()

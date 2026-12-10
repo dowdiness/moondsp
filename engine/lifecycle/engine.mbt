@@ -38,7 +38,7 @@ pub struct Engine[G] {
   priv context : @dsp.DspContext
   priv slots : FixedArray[Instance[G]?]
   /// Render one block of the graph and give its mono output.
-  priv render : (G, @dsp.DspContext) -> @dsp.BufferView
+  priv render : (G, @dsp.DspContext) -> ArrayView[Float]
   priv mut state : EngineState
 }
 
@@ -52,7 +52,7 @@ pub struct Mount[G] {
 ///|
 pub fn[G] Engine::Engine(
   context : @dsp.DspContext,
-  render : (G, @dsp.DspContext) -> @dsp.BufferView,
+  render : (G, @dsp.DspContext) -> ArrayView[Float],
   capacity~ : Int32 = 16,
 ) -> Engine[G] raise LifecycleError {
   guard capacity > 0 && context.block_size() > 0 else {
@@ -160,11 +160,11 @@ pub fn[G] Engine::process(
       instance.state is Live(graph) {
       let rendered = (self.render)(graph, self.context)
       for i in 0..<output.length() {
-        output.set(i, output.get(i) + rendered.get(i))
+        output.set(i, output.get(i) + rendered[i])
       }
     }
   }
-  ignore(@dsp.sanitize_buffer(output, output.length()))
+  ignore(@dsp.sanitize_buffer(output.mut_view()))
   None
 }
 

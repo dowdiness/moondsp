@@ -94,5 +94,5 @@ test "editor preview handoff: failed candidate maps diagnostics to stable ids" {
 
   // The failed candidate must not replace the previous preview runtime.
   last_good.process(ctx)
-  @debug.assert_eq(last_good.left().get(0), 0.25)
+  @debug.assert_eq(last_good.left()[0], 0.25)
 }

@@ -35,16 +35,11 @@ fn sample_test_play(
   begin~ : Double = 0.0,
   end~ : Double = 1.0,
 ) -> Array[Double] raise {
-  let context = @dsp.DspContext(
-    sample_rate=@dsp.SampleRate(48000.0),
-    block_size=4,
-  )
   let block = @dsp.AudioBuffer::filled(4)
   let played = []
   while played.length() < count {
     player.process(
-      context,
-      block,
+      block.mut_view(),
       number=@dsp.SampleNumber(number),
       pitch~,
       speed~,

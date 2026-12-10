@@ -342,28 +342,24 @@ test "fractional delay bounded feedback remains finite and decays" {
 }
 
 ///|
-test "fractional delay process and process_modulated respect effective sample count" {
-  let context = @dsp.DspContext(
-    sample_rate=@dsp.SampleRate(48000.0),
-    block_size=4,
-  )
+test "fractional delay process and process_modulated respect slice length" {
   let buf = @dsp.AudioBuffer::filled(6, init=1.0)
   let delay = fractional_delay_line(8, 1.5)
-  delay.process(context, buf)
+  delay.process(buf.mut_view(end=4))
   // First 4 samples processed: input=[1,1,1,1] at d=1.5 -> [0.0, 0.5, 1.0, 1.0]
   assert_eq(buf.get(0), 0.0)
   assert_true((buf.get(1) - 0.5).abs() < 1.0e-12)
   assert_true((buf.get(2) - 1.0).abs() < 1.0e-12)
   assert_true((buf.get(3) - 1.0).abs() < 1.0e-12)
-  // Tail beyond block_size is zeroed.
-  assert_eq(buf.get(4), 0.0)
-  assert_eq(buf.get(5), 0.0)
+  // Tail beyond slice is untouched.
+  assert_eq(buf.get(4), 1.0)
+  assert_eq(buf.get(5), 1.0)
 
   // process_modulated with shorter delay buffer uses min length and zeroes tail.
   let mod_delay = fractional_delay_line(8, 1.0)
   let sig = @dsp.AudioBuffer::adopt([1.0, 2.0, 3.0, 4.0, 5.0])
   let delays = @dsp.AudioBuffer::adopt([0.0, 1.0, 1.5])
-  mod_delay.process_modulated(context, sig, delays.view())
+  mod_delay.process_modulated(sig.mut_view(), delays.as_view())
   // i=0: d=0.0 -> 1.0 (writes 1.0)
   // i=1: d=1.0 -> 1.0 (writes 2.0)
   // i=2: d=1.5 -> 0.5*2.0 + 0.5*1.0 = 1.5 (writes 3.0)
