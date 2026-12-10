@@ -63,7 +63,7 @@ in the browser bundle.
 <p class="cheat-note">A short reversed note can finish while it is still playing the quiet tail of the recording. Moving <code>.end()</code> earlier skips that tail. In the kalimba example, <code>.end(0.22)</code> keeps the first 22% of the recording. Choose the boundary for your sample and phrase, or leave <code>.end()</code> unset to reverse from the recording's end.</p>
 
 <h2 id="method-chains">Sound shape</h2>
-<p class="cheat-note">Shape browser notes and chords with filters: LPF softens high frequencies, while HPF clears low frequencies. Add the optional second argument to emphasize the cutoff frequency.</p>
+<p class="cheat-note">Shape any sound—notes, chords, samples, and drums—with filters and envelopes: LPF softens high frequencies, HPF clears low frequencies, and the optional second argument emphasizes the cutoff frequency.</p>
 <dl>
   <dt>.pan(n)</dt><dd>left −1, center 0, right 1</dd>
   <dt>.room(n)</dt><dd>send 0–1 into the shared room reverb</dd>
@@ -73,11 +73,11 @@ in the browser bundle.
   <dt>.hold(s)</dt><dd>stay at peak volume for s seconds</dd>
   <dt>.release(s)</dt><dd>fade out over s seconds</dd>
   <dt>.gate(n)</dt><dd>sound for n of each step, from 0 to 1</dd>
-  <dt>.gain(n)</dt><dd>level of any sound, including drums; 0 is silent, 1 keeps the template level</dd>
+  <dt>.gain(n)</dt><dd>level of any sound; 0 is silent, 1 keeps the template level</dd>
   <dt>.lpf(hz, resonance?)</dt><dd>reduce frequencies above hz, which must be finite and above 0; resonance/Q must be finite and greater than 0 (default 0.707)</dd>
   <dt>.hpf(hz, resonance?)</dt><dd>reduce frequencies below hz, which must be finite and above 0; resonance/Q must be finite and greater than 0 (default 0.707)</dd>
 </dl>
-<p><code>s("bd hh").slow(2) +<br>note("E4").slow(4).gain(0.6).lpf(1800, 2).hpf(80).room(0.35)</code></p>
+<p><code>s("bd hh*4").lpf(4000).slow(2) +<br>note("E4").slow(4).gain(0.6).lpf(1800, 2).hpf(80).room(0.35)</code></p>
 <p class="cheat-note">Resonance is the filter Q: it defaults to <code>0.707</code> when omitted and must be finite and above 0. Higher values create a stronger peak around the cutoff frequency.</p>
 <p class="cheat-note"><code>.room(0)</code> is dry and is the default; <code>.room(1)</code> is the maximum send. Here the drums stay dry and the note sends at 0.35. Both keep their dry signal.</p>
 <p class="cheat-note">Envelopes apply to every sound, including drums and samples. Each time is in seconds, from 0 to 86400.</p>

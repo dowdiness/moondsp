@@ -97,13 +97,10 @@ pub fn VoicePatch::build(
     @moondsp.Control,
   ],
 ) -> VoicePatch raise VoicePatchError {
-  if voices <= 0 {
-    raise NonPositiveVoices(voices)
-  }
   let patch = @moondsp.Patch::build(build) catch {
     error => raise InvalidPatch(error)
   }
-  { patch, voices, }
+  VoicePatch::new(patch, voices~)
 }
 
 ///|
@@ -265,22 +262,34 @@ pub fn Sounds::new(
   instrument~ : (@sound.Instrument) -> VoicePatch raise VoicePatchError,
   sampler~ : () -> VoicePatch raise VoicePatchError,
 ) -> Sounds raise SoundsError {
-  let parsed_sampler = sampler() catch {
-    error => raise InvalidSamplerVoice(error)
-  }
   let all_drums = @sound.Drum::all()
-  let drums = FixedArray::make(all_drums.length(), parsed_sampler)
+  let drum_slots : FixedArray[VoicePatch?] = FixedArray::make(
+    all_drums.length(),
+    None,
+  )
   for d in all_drums {
     let vp = drum(d) catch { error => raise InvalidDrumVoice(d, error) }
-    drums[drum_index(d)] = vp
+    drum_slots[drum_index(d)] = Some(vp)
   }
+  let drums = FixedArray::makei(all_drums.length(), i => drum_slots[i].unwrap())
+
   let all_instruments = @sound.Instrument::all()
-  let instruments = FixedArray::make(all_instruments.length(), parsed_sampler)
+  let instrument_slots : FixedArray[VoicePatch?] = FixedArray::make(
+    all_instruments.length(),
+    None,
+  )
   for i in all_instruments {
     let vp = instrument(i) catch {
       error => raise InvalidInstrumentVoice(i, error)
     }
-    instruments[instrument_index(i)] = vp
+    instrument_slots[instrument_index(i)] = Some(vp)
+  }
+  let instruments = FixedArray::makei(all_instruments.length(), i => {
+    instrument_slots[i].unwrap()
+  })
+
+  let parsed_sampler = sampler() catch {
+    error => raise InvalidSamplerVoice(error)
   }
   { drums, instruments, sampler: parsed_sampler, }
 }
@@ -322,8 +331,11 @@ fn scheduler_with_sounds(
   let sampler_pool = pools.add(sampler)
 
   let all_drums = @sound.Drum::all()
-  let drum_pools = FixedArray::make(all_drums.length(), sampler_pool)
-  let mut bd_pool = sampler_pool
+  let drum_slots : FixedArray[@scheduler.PoolId?] = FixedArray::make(
+    all_drums.length(),
+    None,
+  )
+  let mut bd_pool : @scheduler.PoolId? = None
   for d in all_drums {
     let vp = sounds.drum(d)
     let id = pools.add(
@@ -331,16 +343,20 @@ fn scheduler_with_sounds(
         error => raise InvalidDrum(d, error)
       },
     )
-    drum_pools[drum_index(d)] = id
+    drum_slots[drum_index(d)] = Some(id)
     if d is Bd {
-      bd_pool = id
+      bd_pool = Some(id)
     }
   }
+  let drum_pools = FixedArray::makei(all_drums.length(), i => {
+    drum_slots[i].unwrap()
+  })
+  let bd_pool = bd_pool.unwrap()
 
   let all_instruments = @sound.Instrument::all()
-  let instrument_pools = FixedArray::make(
+  let instrument_slots : FixedArray[@scheduler.PoolId?] = FixedArray::make(
     all_instruments.length(),
-    sampler_pool,
+    None,
   )
   for i in all_instruments {
     let vp = sounds.instrument(i)
@@ -349,8 +365,11 @@ fn scheduler_with_sounds(
         error => raise InvalidInstrument(i, error)
       },
     )
-    instrument_pools[instrument_index(i)] = id
+    instrument_slots[instrument_index(i)] = Some(id)
   }
+  let instrument_pools = FixedArray::makei(all_instruments.length(), i => {
+    instrument_slots[i].unwrap()
+  })
 
   let route = (sound : @sound.Sound) => {
     match sound {
