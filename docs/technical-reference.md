@@ -1001,13 +1001,12 @@ Current semantics:
   every non-idle voice, including release tails. The browser host binds `room` to the voice
   send as a normalized `0..1` value; it is not a graph control and does not
   add reverb nodes to each voice.
-- The browser note/chord template binds Mini `lpf` and `hpf` controls to each
-  biquad's `Cutoff`. When `.lpf(hz, resonance)` or
-  `.hpf(hz, resonance)` includes its optional second argument, the corresponding
-  `lpf_resonance` or `hpf_resonance` control targets that filter's `Q`.
-  Omitting resonance preserves the template default Q of `0.707`; drum
-  templates bind only the voice frame and their envelopes' gates, and retain
-  their authored filter shape.
+- Every voice template (instruments, sampler, and drums) is routed through
+  the shared `shape_voice_chain` channel strip, binding Mini `lpf` and `hpf`
+  controls to each biquad's `Cutoff` and optional second arguments
+  (`lpf_resonance`, `hpf_resonance`) to `Q` (default `0.707`), alongside the
+  voice frame and envelope controls (`attack`, `decay`, `sustain`, `release`,
+  `gate`).
 - Quoted Mini notation lowers `~` to a silent sequence member: it emits no event
   but still occupies one equal subdivision of its containing layer. `.gate(n)`
   attaches a `GateRatio` control (`0..1`) without mutating rational `TimeSpan`

@@ -26,26 +26,11 @@ pub fn bind_voice_frame(
 }
 
 ///|
-/// Create a drum instrument pool.
-fn make_drum_pool(
-  template : @moondsp.Patch[@moondsp.Control],
-  ctx : @moondsp.DspContext,
-) -> @moondsp.VoicePool raise @moondsp.VoicePoolError {
-  @moondsp.VoicePool(
-    // 8 voices = defensive headroom for .jux(f) patterns where f causes
-    // same-sound overlap (e.g. the demo's hh*16? layer puts left's hh at
-    // slot t and right's hh at slot 1-t — frequent coincidence at fine
-    // subdivisions). Multi-sound patterns like s("bd sd hh sd").jux(rev)
-    // do NOT need this headroom because per-pool pressure stays at 1.
-    template,
-    ctx,
-    max_voices=8,
-  )
-}
-
-///|
-/// Shared filter + envelope + gain chain used by `NoteVoice` and `SamplerVoice`.
-fn shape_voice_chain(
+/// Shared filter + envelope + gain channel strip for every voice (`NoteVoice`,
+/// `SamplerVoice`, and drum patches): binds the voice frame (`Gain`, `Pan`,
+/// `Room`, `Delay`, `Duck`), envelope (`Gate`, `Attack`, `Decay`, `Sustain`,
+/// `Release`), and filters (`Lpf`, `LpfResonance`, `Hpf`, `HpfResonance`).
+pub fn shape_voice_chain(
   patch : @moondsp.PatchBuilder[@moondsp.Control],
   source : @moondsp.Signal[@moondsp.Control],
   attack~ : Double,
@@ -81,8 +66,8 @@ fn shape_voice_chain(
 }
 
 ///|
-/// A note instrument's sound: a bound patch and how many notes it sounds
-/// at once. Its bindings say where the note's pitch goes (`Note`, usually
+/// A voice's sound (drum or note instrument): a bound patch and how many
+/// voices it sounds at once. Its bindings say where the note's pitch goes (`Note`, usually
 /// MIDI to Hz), the envelopes a note gates under `Gate`, the voice frame's
 /// `Gain`, `Pan`, `Room`, `Delay` and `Duck` (`bind_voice_frame`), and the
 /// instrument's own keys. A key may drive several targets, each at its
@@ -197,9 +182,8 @@ fn make_sample_pool(
 /// How a player's drums, instruments and samples sound. The browser host and
 /// an offline renderer that must sound alike share one.
 pub(all) struct Sounds {
-  /// The template each drum plays, which gates every envelope its output
-  /// reaches.
-  drum : (@sound.Drum) -> @moondsp.Patch[@moondsp.Control]
+  /// The patch and voice count each drum plays on.
+  drum : (@sound.Drum) -> VoicePatch
   /// The template each instrument plays notes on; `NoteVoice::to_patch`
   /// makes the standard one. Raises the field its graph refuses.
   instrument : (@sound.Instrument) -> VoicePatch raise @moondsp.PatchError
@@ -220,8 +204,9 @@ fn scheduler_with_sounds(
   let instruments = @sound.Instrument::all()
   let pools = @scheduler.VoicePools::VoicePools()
   let drum_pools = drums.map(drum => {
+    let voice_patch = (sounds.drum)(drum)
     pools.add(
-      make_drum_pool((sounds.drum)(drum), ctx) catch {
+      @moondsp.VoicePool(voice_patch.patch, ctx, max_voices=voice_patch.voices) catch {
         error => raise InvalidDrum(drum, error)
       },
     )

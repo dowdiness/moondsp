@@ -1,46 +1,66 @@
 ///|
+// 8 voices per drum gives headroom for `.jux(f)` patterns where left/right
+// hits overlap at fine subdivisions (e.g. `hh*16?`).
+const DRUM_VOICES : Int32 = 8
+
+///|
 fn kick_patch() -> @moondsp.Patch[@moondsp.Control] {
-  // Pitch sweep 240 -> 60 Hz with amplitude envelope.
+  // Pitch sweep 240 -> 60 Hz through the shared voice channel strip.
   try! @moondsp.Patch::build(patch => {
-    @player.bind_voice_frame(patch)
     let pitch_envelope = patch
       .adsr(attack=0.0005, decay=0.04, sustain=0.0, release=0.04)
       .named("pitch_env")
       .bind_gate(Gate)
     let pitch_hz = pitch_envelope.scale_unit(from=60.0, to=240.0)
     let body = patch.sine_from(pitch_hz)
-    let amp_envelope = patch
-      .adsr(attack=0.0005, decay=0.12, sustain=0.0, release=0.08)
-      .named("amp_env")
-      .bind_gate(Gate)
-    body.shaped_by(amp_envelope)
+    @player.shape_voice_chain(
+      patch,
+      body,
+      attack=0.0005,
+      decay=0.12,
+      sustain=0.0,
+      release=0.08,
+      lpf_hz=18000.0,
+      lpf_q=0.707,
+      level=1.0,
+    )
   })
 }
 
 ///|
 fn snare_patch() -> @moondsp.Patch[@moondsp.Control] {
   try! @moondsp.Patch::build(patch => {
-    @player.bind_voice_frame(patch)
     let rattle = patch.noise(seed=12345U).bandpass(cutoff_hz=1500.0, q=1.5)
     let body = patch.sine(180.0)
-    let amp_envelope = patch
-      .adsr(attack=0.0005, decay=0.06, sustain=0.0, release=0.04)
-      .named("env")
-      .bind_gate(Gate)
-    (rattle + body).shaped_by(amp_envelope)
+    @player.shape_voice_chain(
+      patch,
+      rattle + body,
+      attack=0.0005,
+      decay=0.06,
+      sustain=0.0,
+      release=0.04,
+      lpf_hz=18000.0,
+      lpf_q=0.707,
+      level=1.0,
+    )
   })
 }
 
 ///|
 fn closed_hihat_patch() -> @moondsp.Patch[@moondsp.Control] {
   try! @moondsp.Patch::build(patch => {
-    @player.bind_voice_frame(patch)
     let shimmer = patch.noise(seed=67890U).highpass(cutoff_hz=7000.0, q=1.5)
-    let amp_envelope = patch
-      .adsr(attack=0.0005, decay=0.025, sustain=0.0, release=0.015)
-      .named("env")
-      .bind_gate(Gate)
-    shimmer.shaped_by(amp_envelope, level=0.8)
+    @player.shape_voice_chain(
+      patch,
+      shimmer,
+      attack=0.0005,
+      decay=0.025,
+      sustain=0.0,
+      release=0.015,
+      lpf_hz=18000.0,
+      lpf_q=0.707,
+      level=0.8,
+    )
   })
 }
 
@@ -48,13 +68,18 @@ fn closed_hihat_patch() -> @moondsp.Patch[@moondsp.Control] {
 fn open_hihat_patch() -> @moondsp.Patch[@moondsp.Control] {
   // Different noise seed from closed hi-hat so layered hits do not beat phase-coherently.
   try! @moondsp.Patch::build(patch => {
-    @player.bind_voice_frame(patch)
     let shimmer = patch.noise(seed=24680U).highpass(cutoff_hz=6000.0, q=1.5)
-    let amp_envelope = patch
-      .adsr(attack=0.0005, decay=0.2, sustain=0.0, release=0.1)
-      .named("env")
-      .bind_gate(Gate)
-    shimmer.shaped_by(amp_envelope, level=0.5)
+    @player.shape_voice_chain(
+      patch,
+      shimmer,
+      attack=0.0005,
+      decay=0.2,
+      sustain=0.0,
+      release=0.1,
+      lpf_hz=18000.0,
+      lpf_q=0.707,
+      level=0.5,
+    )
   })
 }
 
@@ -62,26 +87,32 @@ fn open_hihat_patch() -> @moondsp.Patch[@moondsp.Control] {
 fn clap_patch() -> @moondsp.Patch[@moondsp.Control] {
   // Peak level 3.2 compensates the ~13 dB attenuation of Q=2.0 bandpass white noise.
   try! @moondsp.Patch::build(patch => {
-    @player.bind_voice_frame(patch)
     let burst = patch.noise(seed=13579U).bandpass(cutoff_hz=1200.0, q=2.0)
-    let amp_envelope = patch
-      .adsr(attack=0.0005, decay=0.04, sustain=0.0, release=0.03)
-      .named("env")
-      .bind_gate(Gate)
-    burst.shaped_by(amp_envelope, level=3.2)
+    @player.shape_voice_chain(
+      patch,
+      burst,
+      attack=0.0005,
+      decay=0.04,
+      sustain=0.0,
+      release=0.03,
+      lpf_hz=18000.0,
+      lpf_q=0.707,
+      level=3.2,
+    )
   })
 }
 
 ///|
-/// Each drum's patch bound to the voice frame, with a hit gating its envelopes.
-fn drum_patch(drum : @sound.Drum) -> @moondsp.Patch[@moondsp.Control] {
-  match drum {
+/// Each drum's voice patch, routed through the same channel strip as synths and samples.
+fn drum_patch(drum : @sound.Drum) -> @player.VoicePatch {
+  let patch = match drum {
     Bd => kick_patch()
     Sd => snare_patch()
     Cp => clap_patch()
     Hh => closed_hihat_patch()
     Oh => open_hihat_patch()
   }
+  { patch, voices: DRUM_VOICES, }
 }
 
 ///|

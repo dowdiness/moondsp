@@ -31,11 +31,11 @@ both. **Download** saves the score as a plain-text `.mini` file.
 One cycle is one bar of four beats. At the default 120 BPM, a cycle lasts two
 seconds, so `s("bd hh sd hh")` plays quarter notes without `.slow(4)`.
 
-> `.pan()`, `.room()`, `.attack()`, `.hold()`, `.release()`, and `.gate()` work
-> with the browser instruments. `.gain()`, `.lpf(hz, resonance?)`, and
-> `.hpf(hz, resonance?)` shape note and chord voices; each optional resonance
-> value controls that filter's Q. Drum templates keep their authored level and
-> filter shape.
+> `.gain()`, `.pan()`, `.room()`, `.delay()`, `.duck()`, `.lpf(hz, resonance?)`,
+> `.hpf(hz, resonance?)`, `.attack()`, `.decay()`, `.sustain()`, `.hold()`,
+> `.release()`, and `.gate()` apply uniformly to all voices—notes, chords,
+> samples, and drums alike. Each optional resonance value controls that
+> filter's Q.
 
 ## Make a beat
 

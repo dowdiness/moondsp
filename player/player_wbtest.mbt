@@ -36,7 +36,7 @@ fn note_template(
 }
 
 ///|
-fn test_drum(drum : @sound.Drum) -> @moondsp.Patch[@moondsp.Control] {
+fn test_drum(drum : @sound.Drum) -> VoicePatch {
   let freq = match drum {
     Bd => 60.0
     Sd => 180.0
@@ -44,22 +44,20 @@ fn test_drum(drum : @sound.Drum) -> @moondsp.Patch[@moondsp.Control] {
     Cp => 1200.0
     Oh => 6000.0
   }
-
-  try! (@moondsp.Patch([
-    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, freq)),
-    (
-      "env",
-      @moondsp.Node::adsr(attack=0.0005, decay=0.06, sustain=0.0, release=0.04),
-    ),
-    (
-      "amp",
-      @moondsp.Node::envelope_gain(input="osc", envelope="env", level=1.0),
-    ),
-    ("out", @moondsp.Node::output("amp")),
-  ])
-  |> bound(
-    [..voice_frame_bindings(), @moondsp.Binding::gate(key=Gate, node="env")],
-  ))
+  let patch = try! @moondsp.Patch::build(b => {
+    shape_voice_chain(
+      b,
+      b.sine(freq),
+      attack=0.0005,
+      decay=0.06,
+      sustain=0.0,
+      release=0.04,
+      lpf_hz=18000.0,
+      lpf_q=0.707,
+      level=1.0,
+    )
+  })
+  { patch, voices: 8, }
 }
 
 ///|

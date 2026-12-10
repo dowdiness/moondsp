@@ -1,7 +1,6 @@
 ///|
-/// Each drum's test patch bound to the voice frame, a hit gating its
-/// envelope.
-fn test_drum(drum : @sound.Drum) -> @moondsp.Patch[@moondsp.Control] {
+/// Each drum's test patch routed through the shared voice channel strip.
+fn test_drum(drum : @sound.Drum) -> @player.VoicePatch {
   let freq = match drum {
     Bd => 60.0
     Sd => 180.0
@@ -9,14 +8,20 @@ fn test_drum(drum : @sound.Drum) -> @moondsp.Patch[@moondsp.Control] {
     Cp => 1200.0
     Oh => 6000.0
   }
-  try! @moondsp.Patch::build(b => {
-    @player.bind_voice_frame(b)
-    let env = b
-      .adsr(attack=0.0005, decay=0.06, sustain=0.0, release=0.04)
-      .named("env")
-      .bind_gate(Gate)
-    b.sine(freq).shaped_by(env)
+  let patch = try! @moondsp.Patch::build(b => {
+    @player.shape_voice_chain(
+      b,
+      b.sine(freq),
+      attack=0.0005,
+      decay=0.06,
+      sustain=0.0,
+      release=0.04,
+      lpf_hz=18000.0,
+      lpf_q=0.707,
+      level=1.0,
+    )
   })
+  { patch, voices: 8, }
 }
 
 ///|
