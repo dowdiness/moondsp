@@ -57,7 +57,7 @@ fn feedback_loop_interprets(seed : Int32) -> Bool raise {
       })
     })
   }
-  let dsp = @graph.AudioPatch(patch, ctx, channels=rig_channels(stereo_out))
+  let dsp = @graph.PatchRuntime(patch, ctx, channels=rig_channels(stereo_out))
   let play = dsp_rig(dsp, ctx).block
   let clean = (value : Double) => {
     if @dsp.is_finite(value) {

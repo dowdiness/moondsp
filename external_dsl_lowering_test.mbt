@@ -32,7 +32,7 @@ test "external DSL lowering contract: generated graph compiles with bindings" {
   )
   let template = valid_external_lowering_patch()
   @debug.assert_eq(template.bindings().length(), 2)
-  let compiled = @moondsp.AudioPatch(template, context)
+  let compiled = @moondsp.PatchRuntime(template, context)
   assert_true(
     compiled.apply(
       staged(key => compiled.control(key), key => compiled.gate_control(key), [
@@ -61,7 +61,7 @@ test "external DSL lowering contract: compile errors preserve last good runtime"
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=16,
   )
-  let last_good = @moondsp.AudioPatch(
+  let last_good = @moondsp.PatchRuntime(
     (@moondsp.Patch::build(p => p.constant(0.25)) : @moondsp.Patch[TestKey]),
     context,
   )
@@ -70,7 +70,7 @@ test "external DSL lowering contract: compile errors preserve last good runtime"
     .oscillator(p.constant(440.0), waveform=Sine)
     .biquad(mode=LowPass, cutoff_hz=30000.0, q=0.707)
   })
-  match (Ok(@moondsp.AudioPatch(template, context)) catch { e => Err(e) }) {
+  match (Ok(@moondsp.PatchRuntime(template, context)) catch { e => Err(e) }) {
     Err(@moondsp.PatchCompileError::InvalidParamValue(_, kind, param, value)) => {
       @debug.assert_eq(kind, @moondsp.NodeKind::Biquad)
       @debug.assert_eq(param, @moondsp.NodeParam::Cutoff)

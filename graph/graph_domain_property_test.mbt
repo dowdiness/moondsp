@@ -133,7 +133,7 @@ fn authoring_parses_domains(seed : Int32) -> Bool raise {
       }
       guard first_outside(case, authored, true) is None else { return false }
       let compiled = try
-        @graph.AudioPatch(
+        @graph.PatchRuntime(
           patch,
           ctx,
           channels=rig_channels(param_stereo(case, place)),

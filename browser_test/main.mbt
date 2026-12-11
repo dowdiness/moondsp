@@ -66,7 +66,7 @@ const BROWSER_TEST_FEEDBACK_CLIP_THRESHOLD : Double = 1.0
 /// The feedback graph and the batch each block stages, its slots resolved
 /// once.
 priv struct CompiledFeedback {
-  graph : @moondsp.AudioPatch[String]
+  graph : @moondsp.PatchRuntime[String]
   batch : @moondsp.ControlUpdate[String]
   constant : @moondsp.ParamHandle[String]
   gain : @moondsp.ParamHandle[String]
@@ -238,7 +238,7 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
       .clip(BROWSER_TEST_FEEDBACK_CLIP_THRESHOLD)
     })
   })
-  let graph = @moondsp.AudioPatch(patch, context, channels=Mono) catch {
+  let graph = @moondsp.PatchRuntime(patch, context, channels=Mono) catch {
     _ => {
       reset_compiled_graph()
       return false
@@ -286,7 +286,7 @@ pub fn mul_adsr_peak(sample_rate : Double, block_size : Int32) -> Double {
     )
     osc * env
   })
-  let graph = @moondsp.AudioPatch(patch, ctx, channels=Mono) catch {
+  let graph = @moondsp.PatchRuntime(patch, ctx, channels=Mono) catch {
     _ => return -1.0
   }
   guard graph.set_gate("env", true) is Applied else { return -1.0 }

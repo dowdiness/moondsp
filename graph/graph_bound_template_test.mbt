@@ -34,7 +34,7 @@ test "prop: a gain default exists exactly when its authored inverse replays the 
     }) catch {
       _ => return false
     }
-    let dsp = @graph.AudioPatch(template, ctx) catch { _ => return false }
+    let dsp = @graph.PatchRuntime(template, ctx) catch { _ => return false }
     guard dsp.set(0, -20000.0) is Applied else { return false }
     let candidate = match unit {
       Linear => amount / scale
@@ -77,7 +77,7 @@ test "prop: constant and clip defaults replay an accepted value with the same si
           p.constant(3.0).clip(value, bind=@graph.ParamBind(0, scale~, unit~))
         }
       })
-      let dsp = @graph.AudioPatch(template, ctx)
+      let dsp = @graph.PatchRuntime(template, ctx)
       let candidate = match unit {
         Linear => value / scale
         MidiToHz => @dsp.hz_to_midi(value / scale)
@@ -130,7 +130,7 @@ test "prop: a shared key takes only its primary default, but writes must satisfy
         guard template.bindings().default_value(0) == expected else {
           return false
         }
-        let dsp = @graph.AudioPatch(template, ctx) catch { _ => return false }
+        let dsp = @graph.PatchRuntime(template, ctx) catch { _ => return false }
         guard dsp.set(0, writable) is Applied else { return false }
         if gain_first && scale == 1.0 {
           guard dsp.set(0, amount) is InvalidValue else { return false }
@@ -201,8 +201,8 @@ test "a gate opens its envelope when eliminated nodes are positioned before it" 
     )
     level.apply_envelope(env, level=1.0)
   })
-  let reference = dsp_rig(@graph.AudioPatch(ref_patch, ctx), ctx)
-  let folded = dsp_rig(@graph.AudioPatch(folded_patch, ctx), ctx)
+  let reference = dsp_rig(@graph.PatchRuntime(ref_patch, ctx), ctx)
+  let folded = dsp_rig(@graph.PatchRuntime(folded_patch, ctx), ctx)
   assert_true((reference.set)(Ctl::Gate("env"), 1.0) is Applied)
   assert_true((folded.set)(Ctl::Gate("env"), 1.0) is Applied)
   assert_eq(blocks_of(folded.block, 3), blocks_of(reference.block, 3))

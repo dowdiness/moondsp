@@ -10,7 +10,7 @@ test "compiled dsp renders an oscillator gain clip chain" {
     .gain(HALF_GAIN)
     .clip(CLIP_THRESHOLD)
   })
-  let compiled = @graph.AudioPatch(patch, context)
+  let compiled = @graph.PatchRuntime(patch, context)
   let output = compiled.left()
 
   compiled.process()
@@ -47,7 +47,7 @@ test "property: folded and live mixes round at the same signal boundaries" {
         let src = if live { big_sig.gain(1.0) } else { big_sig }
         src + small_sig + cancel_sig
       })
-      let graph = try! @graph.AudioPatch(patch, context)
+      let graph = try! @graph.PatchRuntime(patch, context)
       graph.process()
       graph.left()[0]
     }
@@ -102,7 +102,7 @@ test "property: static, folded and live two-stage Mix round each sum to binary32
           }
           p.constant(authored) + small_sig + p.constant(last)
         })
-        let graph = try! @graph.AudioPatch(patch, context)
+        let graph = try! @graph.PatchRuntime(patch, context)
         graph.process()
         graph.left()[0]
       }
@@ -123,7 +123,7 @@ test "compiled dsp noise graph stays bounded and non-zero" {
   let patch : @graph.Patch[Unit] = @graph.Patch::build(p => {
     p.noise(seed=NOISE_SEED)
   })
-  let compiled = @graph.AudioPatch(patch, context)
+  let compiled = @graph.PatchRuntime(patch, context)
   let output = compiled.left()
 
   compiled.process()
@@ -154,7 +154,7 @@ test "compiled dsp applies adsr envelope through multiply" {
     )
     env * p.constant(UNIT_SAMPLE)
   })
-  let compiled = @graph.AudioPatch(patch, context)
+  let compiled = @graph.PatchRuntime(patch, context)
   let output = compiled.left()
 
   assert_true(compiled.set_gate(Ctl::Gate("env"), true) is Applied)
@@ -183,7 +183,7 @@ test "compiled dsp applies low-pass biquad in graph" {
   let patch : @graph.Patch[Unit] = @graph.Patch::build(p => {
     p.constant(UNIT_SAMPLE).lowpass(cutoff_hz=LOWPASS_CUTOFF, q=LOWPASS_Q)
   })
-  let compiled = @graph.AudioPatch(patch, context)
+  let compiled = @graph.PatchRuntime(patch, context)
   let output = compiled.left()
 
   compiled.process()
@@ -209,8 +209,8 @@ fn block_then_zeros_holds(seed : Int32) -> Bool raise {
   let ctx = channels_context()
   let capacity = ctx.block_size()
   let longer_size = capacity + 1 + gen.next(capacity)
-  let dsp = @graph.AudioPatch(patch, ctx)
-  let twin = @graph.AudioPatch(patch, ctx)
+  let dsp = @graph.PatchRuntime(patch, ctx)
+  let twin = @graph.PatchRuntime(patch, ctx)
   let left = dsp.left()
   let right = dsp.right()
   for index in 0..<6 {
@@ -268,7 +268,7 @@ test "prop: a Float filter overflow clears history at both signal boundaries" {
     }) catch {
       _ => return false
     }
-    let dsp = @graph.AudioPatch(patch, ctx) catch { _ => return false }
+    let dsp = @graph.PatchRuntime(patch, ctx) catch { _ => return false }
     let mut first : Float = 0.0
     for i, x in [loud, loud, 0.0, loud] {
       buffer.set(0, x)
@@ -309,7 +309,7 @@ test "compiled dsp: oscillator reads frequency from input buffer" {
   let patch : @graph.Patch[Unit] = @graph.Patch::build(p => {
     p.oscillator(p.constant(OSCILLATOR_FREQ), waveform=Sine)
   })
-  let compiled = @graph.AudioPatch(patch, context)
+  let compiled = @graph.PatchRuntime(patch, context)
   let output = compiled.left()
 
   compiled.process()
@@ -329,7 +329,7 @@ test "compiled dsp: FM oscillator with modulated frequency" {
     let freq = mod_sig + p.constant(300.0)
     p.oscillator(freq, waveform=Sine)
   })
-  let compiled = @graph.AudioPatch(patch, context)
+  let compiled = @graph.PatchRuntime(patch, context)
   let output = compiled.left()
 
   compiled.process()

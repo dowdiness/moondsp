@@ -12,8 +12,8 @@ fn pm_step(freq_hz : Double) -> @dsp.PhaseStep raise {
 }
 
 ///|
-fn[K] pm_dsp(patch : @graph.Patch[K]) -> @graph.AudioPatch[K] raise {
-  @graph.AudioPatch(
+fn[K] pm_dsp(patch : @graph.Patch[K]) -> @graph.PatchRuntime[K] raise {
+  @graph.PatchRuntime(
     patch,
     DspContext(sample_rate=pm_rate(), block_size=PM_CAPACITY),
   )
@@ -21,7 +21,7 @@ fn[K] pm_dsp(patch : @graph.Patch[K]) -> @graph.AudioPatch[K] raise {
 
 ///|
 fn[K] pm_play(
-  dsp : @graph.AudioPatch[K],
+  dsp : @graph.PatchRuntime[K],
   sizes : Array[Int32],
 ) -> Array[Double]? {
   let samples = []

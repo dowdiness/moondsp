@@ -85,7 +85,7 @@ fn voice_finishes_when_idle_and_quiet(seed : Int32) -> Bool raise {
   let lengths = [64, 64, 1 + gen.next(63)]
   let gates = Array::makei(2, _ => finished_gate(gen, lengths.length()))
   let patch = finished_patch(gen, gates)
-  let dsp = @graph.AudioPatch(patch, ctx)
+  let dsp = @graph.PatchRuntime(patch, ctx)
   let quiet = [0.0, 0.00005, -0.00005, 0.0001, -0.0001, 0.0002, -0.0002, 0.8]
   for block, length in lengths {
     let level = if block == 1 { 0.8 } else { quiet[gen.next(quiet.length())] }

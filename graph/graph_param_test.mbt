@@ -443,38 +443,10 @@ fn param_rig(
   }
   let stereo = param_stereo(case, place)
   let (rig, reset) : (GraphRig, (() -> Unit)?) = if live {
-    let lp = @graph.LivePatch(
-      patch,
-      ctx,
-      crossfade_samples=0,
-      channels=rig_channels(stereo),
-    )
-    (
-      {
-        block: rig_block(
-          ctx,
-          lp.channels(),
-          () => lp.process(),
-          lp.left(),
-          lp.right(),
-        ),
-        set: (key, v) => {
-          match key {
-            Gate(_) => lp.set_gate(key, v == 1.0)
-            _ => lp.set(key, v)
-          }
-        },
-        set_all: writes => {
-          lp.apply(
-            staged(key => lp.control(key), key => lp.gate_control(key), writes),
-          )
-        },
-        last_rejection: () => lp.last_rejection(),
-      },
-      None,
-    )
+    let lp = @graph.PatchRuntime(patch, ctx, channels=rig_channels(stereo))
+    (dsp_rig(lp, ctx), None)
   } else {
-    let dsp = @graph.AudioPatch(patch, ctx, channels=rig_channels(stereo))
+    let dsp = @graph.PatchRuntime(patch, ctx, channels=rig_channels(stereo))
     (dsp_rig(dsp, ctx), Some(() => dsp.reset()))
   }
   {

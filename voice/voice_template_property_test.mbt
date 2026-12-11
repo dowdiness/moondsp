@@ -629,7 +629,7 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
   let ref_patch : @graph.Patch[Int32] = @graph.Patch::build(p => {
     p.constant(level)
   })
-  let reference = @graph.AudioPatch(ref_patch, ctx)
+  let reference = @graph.PatchRuntime(ref_patch, ctx)
   reference.process()
   let mono = reference.left()
   let values = initial.copy()

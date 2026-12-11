@@ -16,23 +16,25 @@ fn keyed_dsp(
   value : (@graph.NodeParam) -> Double,
   targets : Array[KeyedTarget],
   ctx : DspContext,
-) -> (() -> Array[Double], @graph.AudioPatch[Int32]) raise {
+) -> (() -> Array[Double], @graph.PatchRuntime[Int32]) raise {
   let bindings = targets.map(t => (t.key, t.param, t.unit, t.scale))
   let patch = if case.gated {
     param_patch(case, plain_place, value, bindings, gate_key=GATE_KEY)
   } else {
     param_patch(case, plain_place, value, bindings)
   }
-  let dsp = @graph.AudioPatch(patch, ctx, channels=rig_channels(case.stereo))
+  let dsp = @graph.PatchRuntime(patch, ctx, channels=rig_channels(case.stereo))
   (
-    rig_block(ctx, dsp.channels(), () => dsp.process(), dsp.left(), dsp.right()),
+    rig_block(ctx, dsp.channels(), () => dsp.process(), () => dsp.left(), () => {
+      dsp.right()
+    }),
     dsp,
   )
 }
 
 ///|
 fn keyed_set_all(
-  dsp : @graph.AudioPatch[Int32],
+  dsp : @graph.PatchRuntime[Int32],
   controls : Array[(Int32, Double)],
 ) -> (@graph.ControlStatus, @graph.PatchRejection[Int32]?)? {
   if controls.length() == 1 {
@@ -100,7 +102,7 @@ fn rejection_code(
 ///|
 fn keyed_runs(
   process : () -> Array[Double],
-  dsp : @graph.AudioPatch[Int32],
+  dsp : @graph.PatchRuntime[Int32],
   gated : Bool,
 ) -> Array[Double] {
   let samples = []

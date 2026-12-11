@@ -12,35 +12,35 @@ import {
 
 // Errors
 #derive(@debug.Debug)
-pub suberror PatchEngineError {
+pub suberror PatchMixerError {
   InvalidConfiguration
-  EngineClosed
+  MixerClosed
   MountClosed
   CapacityExceeded
   InvalidHandle
   InvalidPatch(@vocab.PatchCompileError)
   BufferSizeMismatch(expected~ : Int32, actual~ : Int32)
 }
-pub fn PatchEngineError::to_repr(Self) -> @debug.Repr
+pub fn PatchMixerError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 pub struct MountedPatch[K] {
   // private fields
 }
-pub fn[K] MountedPatch::apply(Self[K], @graph.ControlUpdate[K]) -> @graph.ControlStatus raise PatchEngineError
-pub fn[K] MountedPatch::last_rejection(Self[K]) -> @graph.PatchRejection[K]? raise PatchEngineError
-pub fn[K] MountedPatch::pause(Self[K]) -> Unit raise PatchEngineError
-pub fn[K] MountedPatch::play(Self[K]) -> Unit raise PatchEngineError
-pub fn[K : Eq] MountedPatch::set(Self[K], K, Double) -> @graph.ControlStatus raise PatchEngineError
-pub fn[K] MountedPatch::unmount(Self[K]) -> Unit raise PatchEngineError
+pub fn[K] MountedPatch::apply(Self[K], @graph.ControlUpdate[K]) -> @graph.ControlStatus raise PatchMixerError
+pub fn[K] MountedPatch::last_rejection(Self[K]) -> @graph.PatchRejection[K]? raise PatchMixerError
+pub fn[K] MountedPatch::pause(Self[K]) -> Unit raise PatchMixerError
+pub fn[K] MountedPatch::play(Self[K]) -> Unit raise PatchMixerError
+pub fn[K : Eq] MountedPatch::set(Self[K], K, Double) -> @graph.ControlStatus raise PatchMixerError
+pub fn[K] MountedPatch::unmount(Self[K]) -> Unit raise PatchMixerError
 
-pub struct PatchEngine[K] {
+pub struct PatchMixer[K] {
   // private fields
 }
-pub fn[K] PatchEngine::PatchEngine(@dsp.DspContext, capacity? : Int32) -> Self[K] raise PatchEngineError
-pub fn[K] PatchEngine::close(Self[K]) -> Unit
-pub fn[K] PatchEngine::mount(Self[K], @graph.Patch[K]) -> MountedPatch[K] raise PatchEngineError
-pub fn[K] PatchEngine::process(Self[K], @dsp.AudioBuffer) -> Unit raise PatchEngineError
+pub fn[K] PatchMixer::PatchMixer(@dsp.DspContext, capacity? : Int32) -> Self[K] raise PatchMixerError
+pub fn[K] PatchMixer::close(Self[K]) -> Unit
+pub fn[K] PatchMixer::mount(Self[K], @graph.Patch[K]) -> MountedPatch[K] raise PatchMixerError
+pub fn[K] PatchMixer::process(Self[K], @dsp.AudioBuffer) -> Unit raise PatchMixerError
 
 // Type aliases
 

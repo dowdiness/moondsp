@@ -4,7 +4,7 @@
 struct MiniGraphPreparedTemplate {
   name : String
   template : @moondsp.Patch[@moondsp.Control]
-  runtime : @moondsp.AudioPatch[@moondsp.Control]
+  runtime : @moondsp.PatchRuntime[@moondsp.Control]
 }
 
 ///|
@@ -34,7 +34,7 @@ fn prepared_bd_graph_template(
     )
     .gain(0.2, bind=@moondsp.ParamBind(Gain))
   })
-  let runtime = @moondsp.AudioPatch(template, ctx)
+  let runtime = @moondsp.PatchRuntime(template, ctx)
   { name: "bd", template, runtime, }
 }
 

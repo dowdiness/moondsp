@@ -23,6 +23,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **Unify `AudioPatch` and `LivePatch` into `PatchRuntime` and rename `PatchEngine` to `PatchMixer` (Phase 3, part 1; #555):**
+  - Merged `@graph.AudioPatch[K]` and `@graph.LivePatch[K]` into a single `@graph.PatchRuntime[K]`
+    with optional block-boundary hot-swap (`swap(next, crossfade_samples~ = 0) -> Unit raise PatchSwapError`)
+    and `is_switching() -> Bool`. Crossfade buffers (`@staging.Crossfader`) are allocated lazily
+    only for positive-length swaps (`crossfade_samples > 0`) and released on settle; steady-state
+    runtimes and zero-sample cuts pay zero extra memory or buffer-copy overhead. Deleted internal
+    `DspHotSwap`, `HotSwapError`, and `HotSwapQueueError`.
+  - Deleted `AudioPatch`, `LivePatch`, `LivePatchError`, and `LivePatchSwapError`, replacing them
+    with `PatchRuntime` and `PatchSwapError` (`PendingSwap`, `NegativeCrossfade(Int32)`,
+    `RecompileRejected(PatchCompileError)`).
+  - Renamed `@engine.PatchEngine[K]` to `@engine.PatchMixer[K]`, `@engine.PatchEngineError` to
+    `@engine.PatchMixerError`, and `EngineClosed` to `MixerClosed` (re-exported from root
+    `@moondsp`), backed by `@graph.PatchRuntime[K]`.
+
 - **Eliminate runtime param binding, float gate encoding, and silent process fallbacks (Phase 2, part 8; #555):**
   - Replaced untyped `Signal::bind(key, NodeParam)` and `StereoSignal::bind(key, NodeParam)`
     with compile-time-typed `ParamBind[K]` optional arguments directly on node constructors

@@ -44,8 +44,8 @@ test "independent MoonBit engines and graph handles preserve paused phase" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=128,
   )
-  let engine = @engine.PatchEngine::PatchEngine(ctx)
-  let other_engine = @engine.PatchEngine::PatchEngine(ctx)
+  let engine = @engine.PatchMixer::PatchMixer(ctx)
+  let other_engine = @engine.PatchMixer::PatchMixer(ctx)
   let sound = engine.mount(patch(437.0))
   let other = engine.mount(patch(613.0))
   let independent = other_engine.mount(patch(437.0))
@@ -105,7 +105,7 @@ test "retired handles cannot affect a reused slot or seal mount admission" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=128,
   )
-  let engine = @engine.PatchEngine::PatchEngine(ctx, capacity=1)
+  let engine = @engine.PatchMixer::PatchMixer(ctx, capacity=1)
   let retired = engine.mount(patch(440.0))
   retired.unmount()
   let replacement = engine.mount(patch(375.0))
@@ -116,7 +116,7 @@ test "retired handles cannot affect a reused slot or seal mount admission" {
   } catch {
     error => Some(error)
   }
-  guard stale is Some(@engine.PatchEngineError::InvalidHandle) else {
+  guard stale is Some(@engine.PatchMixerError::InvalidHandle) else {
     fail("expected invalid handle")
   }
   replacement.play()
@@ -131,7 +131,7 @@ test "retired handles cannot affect a reused slot or seal mount admission" {
   } catch {
     error => Some(error)
   }
-  guard admission is Some(@engine.PatchEngineError::MountClosed) else {
+  guard admission is Some(@engine.PatchMixerError::MountClosed) else {
     fail("expected sealed admission")
   }
   engine.close()
@@ -143,7 +143,7 @@ test "invalid compilation and capacity rejection leave the engine usable" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=128,
   )
-  let engine = @engine.PatchEngine::PatchEngine(ctx, capacity=1)
+  let engine = @engine.PatchMixer::PatchMixer(ctx, capacity=1)
   let invalid = try {
     let _ = engine.mount(
       @graph.Patch::build(p => {
@@ -154,7 +154,7 @@ test "invalid compilation and capacity rejection leave the engine usable" {
   } catch {
     error => Some(error)
   }
-  guard invalid is Some(@engine.PatchEngineError::InvalidPatch(_)) else {
+  guard invalid is Some(@engine.PatchMixerError::InvalidPatch(_)) else {
     fail("expected compile failure")
   }
   let sound = engine.mount(patch(375.0))
@@ -164,7 +164,7 @@ test "invalid compilation and capacity rejection leave the engine usable" {
   } catch {
     error => Some(error)
   }
-  guard full is Some(@engine.PatchEngineError::CapacityExceeded) else {
+  guard full is Some(@engine.PatchMixerError::CapacityExceeded) else {
     fail("expected capacity rejection")
   }
   sound.play()
@@ -177,7 +177,7 @@ test "invalid compilation and capacity rejection leave the engine usable" {
   }
   guard rejected
     is Some(
-      @engine.PatchEngineError::BufferSizeMismatch(expected=128, actual=127),
+      @engine.PatchMixerError::BufferSizeMismatch(expected=128, actual=127),
     ) else {
     fail("expected buffer mismatch")
   }
@@ -196,7 +196,7 @@ test "stereo graphs are rejected at mount without consuming capacity" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=16,
   )
-  let engine = @engine.PatchEngine::PatchEngine(ctx, capacity=1)
+  let engine = @engine.PatchMixer::PatchMixer(ctx, capacity=1)
   let stereo : @graph.Patch[String] = @graph.Patch::build_stereo(p => {
     p.constant(0.25).pan(0.0)
   })
@@ -208,7 +208,7 @@ test "stereo graphs are rejected at mount without consuming capacity" {
   }
   guard rejected
     is Some(
-      @engine.PatchEngineError::InvalidPatch(WrongChannels(_, Mono, Stereo)),
+      @engine.PatchMixerError::InvalidPatch(WrongChannels(_, Mono, Stereo)),
     ) else {
     fail("expected stereo rejection")
   }
@@ -226,7 +226,7 @@ test "mounted control batches are atomic and lifecycle-aware" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=128,
   )
-  let engine = @engine.PatchEngine::PatchEngine(ctx)
+  let engine = @engine.PatchMixer::PatchMixer(ctx)
   let template = gain_patch(440.0)
   let sound = engine.mount(template)
   let rejected = sound.apply(
@@ -255,7 +255,7 @@ test "mounted control batches are atomic and lifecycle-aware" {
   } catch {
     error => Some(error)
   }
-  guard after_unmount is Some(@engine.PatchEngineError::InvalidHandle) else {
+  guard after_unmount is Some(@engine.PatchMixerError::InvalidHandle) else {
     fail("expected unmounted handle rejection")
   }
   engine.close()
@@ -265,7 +265,7 @@ test "mounted control batches are atomic and lifecycle-aware" {
   } catch {
     error => Some(error)
   }
-  guard after_close is Some(@engine.PatchEngineError::EngineClosed) else {
+  guard after_close is Some(@engine.PatchMixerError::MixerClosed) else {
     fail("expected closed engine rejection")
   }
 }
@@ -276,7 +276,7 @@ test "close is idempotent and invalidates remaining handles with typed errors" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=128,
   )
-  let engine = @engine.PatchEngine::PatchEngine(ctx)
+  let engine = @engine.PatchMixer::PatchMixer(ctx)
   let sound = engine.mount(patch(440.0))
   let retired = engine.mount(patch(220.0))
   retired.unmount()
@@ -318,7 +318,7 @@ test "close is idempotent and invalidates remaining handles with typed errors" {
     },
   ]
   for error in errors {
-    guard error is Some(@engine.PatchEngineError::EngineClosed) else {
+    guard error is Some(@engine.PatchMixerError::MixerClosed) else {
       fail("expected closed engine")
     }
   }
@@ -331,7 +331,7 @@ test "invalid engine configuration is rejected before allocation" {
     block_size=128,
   )
   let invalid = try {
-    let _ : @engine.PatchEngine[String] = @engine.PatchEngine::PatchEngine(
+    let _ : @engine.PatchMixer[String] = @engine.PatchMixer::PatchMixer(
       ctx,
       capacity=0,
     )
@@ -339,7 +339,7 @@ test "invalid engine configuration is rejected before allocation" {
   } catch {
     error => Some(error)
   }
-  guard invalid is Some(@engine.PatchEngineError::InvalidConfiguration) else {
+  guard invalid is Some(@engine.PatchMixerError::InvalidConfiguration) else {
     fail("expected invalid capacity")
   }
   @debug.assert_eq(ctx.block_size(), 128)
@@ -351,7 +351,7 @@ test "public controls reject orphan targets atomically without changing defaults
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=128,
   )
-  let engine = @engine.PatchEngine::PatchEngine(ctx, capacity=1)
+  let engine = @engine.PatchMixer::PatchMixer(ctx, capacity=1)
   try {
     let _ : @graph.Patch[String] = @graph.Patch::build(p => {
       let _ = p.oscillator(p.param("osc1", default=220.0), waveform=Sine)
@@ -409,7 +409,7 @@ fn engine_mix_replaces_overflow(seed : Int32) -> Bool raise {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=8,
   )
-  let engine : @engine.PatchEngine[String] = @engine.PatchEngine::PatchEngine(
+  let engine : @engine.PatchMixer[String] = @engine.PatchMixer::PatchMixer(
     ctx,
     capacity=4,
   )

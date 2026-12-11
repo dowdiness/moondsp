@@ -79,7 +79,9 @@ pub fn sample_store_create(
 }
 
 ///|
-let sample_player_probe_graph : @ref.Ref[@moondsp.AudioPatch[Unit]?] = Ref(None)
+let sample_player_probe_graph : @ref.Ref[@moondsp.PatchRuntime[Unit]?] = Ref(
+  None,
+)
 
 ///|
 /// The audit's store and the waveform it registers as sample 0.
@@ -123,7 +125,7 @@ pub fn sample_player_probe_init(
   let patch : @moondsp.Patch[Unit] = try! @moondsp.Patch::build(b => {
     b.sample_player(number=0.0, pitch~, speed~, begin~, end~)
   })
-  let graph = @moondsp.AudioPatch(patch, context, channels=Mono) catch {
+  let graph = @moondsp.PatchRuntime(patch, context, channels=Mono) catch {
     _ => {
       sample_player_probe_graph.val = None
       return 0

@@ -21,26 +21,6 @@ pub fn ControlUpdateError::to_repr(Self) -> @debug.Repr
 pub fn ControlUpdateError::to_string(Self) -> String
 pub impl Show for ControlUpdateError
 
-#derive(@debug.Debug)
-pub(all) suberror LivePatchError {
-  Compile(@vocab.PatchCompileError)
-  NegativeCrossfade(Int32)
-}
-pub fn LivePatchError::output(Self, &Logger) -> Unit
-pub fn LivePatchError::to_repr(Self) -> @debug.Repr
-pub fn LivePatchError::to_string(Self) -> String
-pub impl Show for LivePatchError
-
-#derive(@debug.Debug)
-pub(all) suberror LivePatchSwapError {
-  PendingSwap
-  RecompileRejected(@vocab.PatchCompileError)
-}
-pub fn LivePatchSwapError::output(Self, &Logger) -> Unit
-pub fn LivePatchSwapError::to_repr(Self) -> @debug.Repr
-pub fn LivePatchSwapError::to_string(Self) -> String
-pub impl Show for LivePatchSwapError
-
 #derive(Eq, @debug.Debug)
 pub(all) suberror PatchError {
   InvalidParamValue(Int32, @vocab.NodeParam, Double)
@@ -59,33 +39,18 @@ pub fn PatchError::to_repr(Self) -> @debug.Repr
 pub fn PatchError::to_string(Self) -> String
 pub impl Show for PatchError
 
-// Types and methods
-type AudioPatch[K]
-pub fn[K] AudioPatch::AudioPatch(Patch[K], @dsp.DspContext, channels? : @vocab.Channels) -> Self[K] raise @vocab.PatchCompileError
-pub fn[K] AudioPatch::apply(Self[K], ControlUpdate[K]) -> ControlStatus
-pub fn[K] AudioPatch::channels(Self[K]) -> @vocab.Channels
-pub fn[K] AudioPatch::check(Self[K], ControlUpdate[K]) -> ControlStatus
-pub fn[K : Eq] AudioPatch::control(Self[K], K) -> ParamHandle[K]?
-pub fn[K : Eq] AudioPatch::gate_control(Self[K], K) -> GateHandle[K]?
-pub fn[K] AudioPatch::has_feedback_edges(Self[K]) -> Bool
-pub fn[K] AudioPatch::has_finished(Self[K]) -> Bool
-pub fn[K] AudioPatch::last_rejection(Self[K]) -> PatchRejection[K]?
-pub fn[K] AudioPatch::last_sanitized_count(Self[K]) -> Int32
-pub fn[K] AudioPatch::left(Self[K]) -> ArrayView[Float]
-pub fn[K] AudioPatch::mark_samples(Self[K]) -> Unit
-pub fn[K] AudioPatch::process(Self[K]) -> Unit
-pub fn[K] AudioPatch::process_frames(Self[K], Int32) -> Bool
-pub fn[K : Eq] AudioPatch::rebind(Self[K], Patch[K]) -> Self[K]
-pub fn[K] AudioPatch::refused_entry(Self[K]) -> Int32?
-pub fn[K] AudioPatch::reset(Self[K]) -> Unit
-pub fn[K] AudioPatch::restart(Self[K], ControlUpdate[K]) -> ControlStatus
-pub fn[K] AudioPatch::right(Self[K]) -> ArrayView[Float]
-pub fn[K : Eq] AudioPatch::set(Self[K], K, Double) -> ControlStatus
-pub fn[K : Eq] AudioPatch::set_gate(Self[K], K, Bool) -> ControlStatus
-pub fn[K] AudioPatch::set_gate_handle(Self[K], GateHandle[K], Bool) -> ControlStatus
-pub fn[K] AudioPatch::set_handle(Self[K], ParamHandle[K], Double) -> ControlStatus
-pub fn[K] AudioPatch::value(Self[K], ValueRef) -> Double
+#derive(@debug.Debug)
+pub(all) suberror PatchSwapError {
+  PendingSwap
+  NegativeCrossfade(Int32)
+  RecompileRejected(@vocab.PatchCompileError)
+}
+pub fn PatchSwapError::output(Self, &Logger) -> Unit
+pub fn PatchSwapError::to_repr(Self) -> @debug.Repr
+pub fn PatchSwapError::to_string(Self) -> String
+pub impl Show for PatchSwapError
 
+// Types and methods
 #derive(Eq, @debug.Debug)
 pub struct BindingMap[K] {
   // private fields
@@ -177,26 +142,6 @@ pub fn GateTarget::node(Self) -> Int32
 pub fn GateTarget::not_equal(Self, Self) -> Bool
 pub fn GateTarget::to_repr(Self) -> @debug.Repr
 
-pub struct LivePatch[K] {
-  // private fields
-}
-pub fn[K] LivePatch::LivePatch(Patch[K], @dsp.DspContext, crossfade_samples? : Int32, channels? : @vocab.Channels) -> Self[K] raise LivePatchError
-pub fn[K] LivePatch::apply(Self[K], ControlUpdate[K]) -> ControlStatus
-pub fn[K] LivePatch::channels(Self[K]) -> @vocab.Channels
-pub fn[K : Eq] LivePatch::control(Self[K], K) -> ParamHandle[K]?
-pub fn[K : Eq] LivePatch::gate_control(Self[K], K) -> GateHandle[K]?
-pub fn[K] LivePatch::last_rejection(Self[K]) -> PatchRejection[K]?
-pub fn[K] LivePatch::last_sanitized_count(Self[K]) -> Int32
-pub fn[K] LivePatch::left(Self[K]) -> ArrayView[Float]
-pub fn[K] LivePatch::process(Self[K]) -> Unit
-pub fn[K] LivePatch::process_frames(Self[K], Int32) -> Bool
-pub fn[K] LivePatch::right(Self[K]) -> ArrayView[Float]
-pub fn[K : Eq] LivePatch::set(Self[K], K, Double) -> ControlStatus
-pub fn[K : Eq] LivePatch::set_gate(Self[K], K, Bool) -> ControlStatus
-pub fn[K] LivePatch::set_gate_handle(Self[K], GateHandle[K], Bool) -> ControlStatus
-pub fn[K] LivePatch::set_handle(Self[K], ParamHandle[K], Double) -> ControlStatus
-pub fn[K : Eq] LivePatch::swap(Self[K], Patch[K]) -> Unit raise LivePatchSwapError
-
 #derive(Eq, @debug.Debug)
 pub struct ParamBind[K] {
   key : K
@@ -271,6 +216,36 @@ pub fn[K : @debug.Debug] PatchRejection::output(Self[K], &Logger) -> Unit
 pub fn[K : @debug.Debug] PatchRejection::to_repr(Self[K]) -> @debug.Repr
 pub fn[K : @debug.Debug] PatchRejection::to_string(Self[K]) -> String
 pub impl[K : @debug.Debug] Show for PatchRejection[K]
+
+pub struct PatchRuntime[K] {
+  // private fields
+}
+pub fn[K] PatchRuntime::PatchRuntime(Patch[K], @dsp.DspContext, channels? : @vocab.Channels) -> Self[K] raise @vocab.PatchCompileError
+pub fn[K] PatchRuntime::apply(Self[K], ControlUpdate[K]) -> ControlStatus
+pub fn[K] PatchRuntime::channels(Self[K]) -> @vocab.Channels
+pub fn[K] PatchRuntime::check(Self[K], ControlUpdate[K]) -> ControlStatus
+pub fn[K : Eq] PatchRuntime::control(Self[K], K) -> ParamHandle[K]?
+pub fn[K : Eq] PatchRuntime::gate_control(Self[K], K) -> GateHandle[K]?
+pub fn[K] PatchRuntime::has_feedback_edges(Self[K]) -> Bool
+pub fn[K] PatchRuntime::has_finished(Self[K]) -> Bool
+pub fn[K] PatchRuntime::is_switching(Self[K]) -> Bool
+pub fn[K] PatchRuntime::last_rejection(Self[K]) -> PatchRejection[K]?
+pub fn[K] PatchRuntime::last_sanitized_count(Self[K]) -> Int32
+pub fn[K] PatchRuntime::left(Self[K]) -> ArrayView[Float]
+pub fn[K] PatchRuntime::mark_samples(Self[K]) -> Unit
+pub fn[K] PatchRuntime::process(Self[K]) -> Unit
+pub fn[K] PatchRuntime::process_frames(Self[K], Int32) -> Bool
+pub fn[K : Eq] PatchRuntime::rebind(Self[K], Patch[K]) -> Self[K]
+pub fn[K] PatchRuntime::refused_entry(Self[K]) -> Int32?
+pub fn[K] PatchRuntime::reset(Self[K]) -> Unit
+pub fn[K] PatchRuntime::restart(Self[K], ControlUpdate[K]) -> ControlStatus
+pub fn[K] PatchRuntime::right(Self[K]) -> ArrayView[Float]
+pub fn[K : Eq] PatchRuntime::set(Self[K], K, Double) -> ControlStatus
+pub fn[K : Eq] PatchRuntime::set_gate(Self[K], K, Bool) -> ControlStatus
+pub fn[K] PatchRuntime::set_gate_handle(Self[K], GateHandle[K], Bool) -> ControlStatus
+pub fn[K] PatchRuntime::set_handle(Self[K], ParamHandle[K], Double) -> ControlStatus
+pub fn[K : Eq] PatchRuntime::swap(Self[K], Patch[K], crossfade_samples? : Int32) -> Unit raise PatchSwapError
+pub fn[K] PatchRuntime::value(Self[K], ValueRef) -> Double
 
 pub struct Signal[K] {
   // private fields

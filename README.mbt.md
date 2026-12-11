@@ -66,7 +66,7 @@ The audio engine is written in [MoonBit](https://www.moonbitlang.com/), featurin
 |---|---|---|
 | Build a browser instrument with one Power on/off control | `AudioPower` from `@moondsp/browser/audio` owns the context and engine | [Browser package guide](packages/browser/README.md#choose-an-api) |
 | Use an existing AudioContext or custom output routing | `PatchEngine` from `@moondsp/browser`; your app owns the context | [Caller-owned context example](packages/browser/README.md#2-caller-owned-context-example) |
-| Render audio in a MoonBit host | `PatchEngine` and a reusable `AudioBuffer` | [Checked MoonBit examples](engine/README.mbt.md#mount-and-play-a-patch) |
+| Render audio in a MoonBit host | `PatchMixer` and a reusable `AudioBuffer` | [Checked MoonBit examples](engine/README.mbt.md#mount-and-play-a-patch) |
 | Build a complete keyboard synth | Shared instrument core with vanilla TypeScript or Svelte UI | [Basic synth example](examples/basic-synth/README.md) |
 | Write patterns and arrangements in the editor | Mini notation | [Live coding cookbook](docs/guides/live-coding-cookbook.md) |
 

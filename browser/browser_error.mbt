@@ -92,7 +92,7 @@ fn[K : @debug.Debug] set_browser_control_error(
 ///|
 fn set_browser_topology_queue_error(
   context : String,
-  error : @moondsp.LivePatchSwapError,
+  error : @moondsp.PatchSwapError,
 ) -> Bool {
   set_browser_error_detail(
     BROWSER_ERROR_TOPOLOGY_QUEUE,

@@ -1,7 +1,7 @@
 ///|
 /// The proof graph and the batch each block stages, its slots resolved once.
 priv struct CompiledProof {
-  graph : @moondsp.AudioPatch[String]
+  graph : @moondsp.PatchRuntime[String]
   batch : @moondsp.ControlUpdate[String]
   freq : @moondsp.ParamHandle[String]
   gain : @moondsp.ParamHandle[String]
@@ -15,7 +15,7 @@ let compiled : GraphSlot[CompiledProof] = GraphSlot(compile=fn(ctx) raise {
     .gain(BROWSER_COMPILED_DEFAULT_GAIN, bind=@moondsp.ParamBind("gain"))
     .clip(BROWSER_COMPILED_CLIP_THRESHOLD)
   })
-  let graph = @moondsp.AudioPatch(patch, ctx, channels=Mono)
+  let graph = @moondsp.PatchRuntime(patch, ctx, channels=Mono)
   let freq = graph.control("osc").unwrap()
   let gain = graph.control("gain").unwrap()
   { graph, batch: @moondsp.ControlUpdate(capacity=2), freq, gain, }

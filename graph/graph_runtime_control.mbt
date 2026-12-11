@@ -521,140 +521,237 @@ fn[K] SlotTable::update(
 }
 
 ///|
-/// Resolve numeric `key` and write `value` to `graph`.
-fn[K : Eq] SlotTable::set(
-  self : SlotTable[K],
-  graph : @runtime.CompiledGraph,
-  cells : FixedArray[Double],
-  key : K,
-  value : Double,
-  rejection : Rejection[K],
-) -> ControlStatus {
-  guard self.param_handle(key) is Some(handle) else {
-    return rejection.unbound_key(self, key)
-  }
-  self.write_param(graph, cells, handle, value, rejection)
-}
-
-///|
-/// Resolve gate `key` and write `open` to `graph`.
-fn[K : Eq] SlotTable::set_gate(
-  self : SlotTable[K],
-  graph : @runtime.CompiledGraph,
-  key : K,
-  open : Bool,
-  rejection : Rejection[K],
-) -> ControlStatus {
-  guard self.gate_handle(key) is Some(handle) else {
-    return rejection.unbound_key(self, key)
-  }
-  self.write_gate(graph, handle, open, rejection)
-}
-
-///|
-/// The numeric control handle of `key` in this patch's template, or `None`
+/// The numeric control handle of `key` in this runtime's template, or `None`
 /// when `key` is unbound or is a gate key.
-pub fn[K : Eq] AudioPatch::control(
-  self : AudioPatch[K],
+pub fn[K : Eq] PatchRuntime::control(
+  self : PatchRuntime[K],
   key : K,
 ) -> ParamHandle[K]? {
-  self.slots.param_handle(key)
+  self.current_instance().slots.param_handle(key)
 }
 
 ///|
-/// The gate control handle of `key` in this patch's template, or `None` when
+/// The gate control handle of `key` in this runtime's template, or `None` when
 /// `key` is unbound or is not a gate key.
-pub fn[K : Eq] AudioPatch::gate_control(
-  self : AudioPatch[K],
+pub fn[K : Eq] PatchRuntime::gate_control(
+  self : PatchRuntime[K],
   key : K,
 ) -> GateHandle[K]? {
-  self.slots.gate_handle(key)
+  self.current_instance().slots.gate_handle(key)
 }
 
 ///|
-/// Set every numeric target of `handle` to `value`. Allocates nothing.
-pub fn[K] AudioPatch::set_handle(
-  self : AudioPatch[K],
+/// Set every numeric target of `handle` to `value` in the active and any
+/// pending patch. Allocates nothing.
+pub fn[K] PatchRuntime::set_handle(
+  self : PatchRuntime[K],
   handle : ParamHandle[K],
   value : Double,
 ) -> ControlStatus {
-  self.slots.write_param(self.raw, self.cells, handle, value, self.rejection)
+  let rejection = self.rejection
+  match self.swap_state {
+    None =>
+      self.active.slots.write_param(
+        self.active.raw,
+        self.active.cells,
+        handle,
+        value,
+        rejection,
+      )
+    Some(Crossfade(crossfader~, pending~)) if !crossfader.is_active() =>
+      pending.slots.write_param(
+        pending.raw,
+        pending.cells,
+        handle,
+        value,
+        rejection,
+      )
+    Some(Cut(pending)) | Some(Crossfade(pending~, ..)) => {
+      let active = self.active
+      let status = active.slots.check_param(
+        active.raw,
+        handle.index,
+        value,
+        rejection,
+      )
+      if !(status is Applied) {
+        return status
+      }
+      let pending_status = pending.slots.check_param(
+        pending.raw,
+        handle.index,
+        value,
+        rejection,
+      )
+      if !(pending_status is Applied) {
+        return pending_status
+      }
+      active.slots.apply_param(active.raw, active.cells, handle.index, value)
+      pending.slots.apply_param(pending.raw, pending.cells, handle.index, value)
+      Applied
+    }
+  }
 }
 
 ///|
 /// Set every envelope gate target of `handle` open (`true`) or closed
-/// (`false`). Allocates nothing.
-pub fn[K] AudioPatch::set_gate_handle(
-  self : AudioPatch[K],
+/// (`false`) in the active and any pending patch. Allocates nothing.
+pub fn[K] PatchRuntime::set_gate_handle(
+  self : PatchRuntime[K],
   handle : GateHandle[K],
   open : Bool,
 ) -> ControlStatus {
-  self.slots.write_gate(self.raw, handle, open, self.rejection)
+  let rejection = self.rejection
+  match self.swap_state {
+    None =>
+      self.active.slots.write_gate(self.active.raw, handle, open, rejection)
+    Some(Crossfade(crossfader~, pending~)) if !crossfader.is_active() =>
+      pending.slots.write_gate(pending.raw, handle, open, rejection)
+    Some(Cut(pending)) | Some(Crossfade(pending~, ..)) => {
+      let active = self.active
+      let status = active.slots.check_gate(handle.index, open, rejection)
+      if !(status is Applied) {
+        return status
+      }
+      let pending_status = pending.slots.check_gate(
+        handle.index,
+        open,
+        rejection,
+      )
+      if !(pending_status is Applied) {
+        return pending_status
+      }
+      active.slots.apply_gate(active.raw, handle.index, open)
+      pending.slots.apply_gate(pending.raw, handle.index, open)
+      Applied
+    }
+  }
 }
 
 ///|
-/// Resolve numeric `key` and write `value` to it. Allocates nothing.
-pub fn[K : Eq] AudioPatch::set(
-  self : AudioPatch[K],
+/// Resolve numeric `key` and write `value` to the active and any pending patch.
+/// Allocates nothing.
+pub fn[K : Eq] PatchRuntime::set(
+  self : PatchRuntime[K],
   key : K,
   value : Double,
 ) -> ControlStatus {
-  self.slots.set(self.raw, self.cells, key, value, self.rejection)
+  let current = self.current_instance()
+  guard current.slots.param_handle(key) is Some(handle) else {
+    return self.rejection.unbound_key(current.slots, key)
+  }
+  self.set_handle(handle, value)
 }
 
 ///|
-/// Resolve gate `key` and set it open (`true`) or closed (`false`).
-/// Allocates nothing.
-pub fn[K : Eq] AudioPatch::set_gate(
-  self : AudioPatch[K],
+/// Resolve gate `key` and set it open (`true`) or closed (`false`) in the
+/// active and any pending patch. Allocates nothing.
+pub fn[K : Eq] PatchRuntime::set_gate(
+  self : PatchRuntime[K],
   key : K,
   open : Bool,
 ) -> ControlStatus {
-  self.slots.set_gate(self.raw, key, open, self.rejection)
+  let current = self.current_instance()
+  guard current.slots.gate_handle(key) is Some(handle) else {
+    return self.rejection.unbound_key(current.slots, key)
+  }
+  self.set_gate_handle(handle, open)
 }
 
 ///|
-/// Check the whole update, then set it in order, or report the first rejected
-/// write and change nothing. `Applied` when applied. Allocates nothing.
-pub fn[K] AudioPatch::apply(
-  self : AudioPatch[K],
+/// Check the whole `update`, then apply it in order to the active and any
+/// pending patch, or report the first rejected write and change nothing.
+/// `Applied` when applied. Allocates nothing.
+pub fn[K] PatchRuntime::apply(
+  self : PatchRuntime[K],
   update : ControlUpdate[K],
 ) -> ControlStatus {
-  self.slots.update(self.raw, self.cells, update, self.rejection)
+  let rejection = self.rejection
+  match self.swap_state {
+    None =>
+      self.active.slots.update(
+        self.active.raw,
+        self.active.cells,
+        update,
+        rejection,
+      )
+    Some(Crossfade(crossfader~, pending~)) if !crossfader.is_active() =>
+      pending.slots.update(pending.raw, pending.cells, update, rejection)
+    Some(Cut(pending)) | Some(Crossfade(pending~, ..)) => {
+      let active = self.active
+      let status = active.slots.check_update(active.raw, update, rejection)
+      if !(status is Applied) {
+        return status
+      }
+      let pending_status = pending.slots.check_update(
+        pending.raw,
+        update,
+        rejection,
+      )
+      if !(pending_status is Applied) {
+        return pending_status
+      }
+      active.slots.apply_update(active.raw, active.cells, update)
+      pending.slots.apply_update(pending.raw, pending.cells, update)
+      Applied
+    }
+  }
 }
 
 ///|
-/// What `apply(update)` would report, changing nothing in the patch; a
+/// What `apply(update)` would report, changing nothing in the runtime; a
 /// rejection is recorded for `last_rejection`. Allocates nothing.
-pub fn[K] AudioPatch::check(
-  self : AudioPatch[K],
+pub fn[K] PatchRuntime::check(
+  self : PatchRuntime[K],
   update : ControlUpdate[K],
 ) -> ControlStatus {
-  self.slots.check_update(self.raw, update, self.rejection)
+  let rejection = self.rejection
+  match self.swap_state {
+    None => self.active.slots.check_update(self.active.raw, update, rejection)
+    Some(Crossfade(crossfader~, pending~)) if !crossfader.is_active() =>
+      pending.slots.check_update(pending.raw, update, rejection)
+    Some(Cut(pending)) | Some(Crossfade(pending~, ..)) => {
+      let status = self.active.slots.check_update(
+        self.active.raw,
+        update,
+        rejection,
+      )
+      if !(status is Applied) {
+        return status
+      }
+      pending.slots.check_update(pending.raw, update, rejection)
+    }
+  }
 }
 
 ///|
 /// Atomically validate `update`, reset runtime state, and apply `update`.
 /// Allocates nothing.
-pub fn[K] AudioPatch::restart(
-  self : AudioPatch[K],
+pub fn[K] PatchRuntime::restart(
+  self : PatchRuntime[K],
   update : ControlUpdate[K],
 ) -> ControlStatus {
-  let graph = self.raw
-  let status = self.slots.check_update(graph, update, self.rejection)
+  let target = match self.swap_state {
+    Some(Cut(pending)) | Some(Crossfade(pending~, ..)) => pending
+    None => self.active
+  }
+  let status = target.slots.check_update(target.raw, update, self.rejection)
   if !(status is Applied) {
     return status
   }
   self.reset()
-  self.slots.apply_update(graph, self.cells, update)
+  self.active.slots.apply_update(self.active.raw, self.active.cells, update)
   Applied
 }
 
 ///|
-/// The value of `cell`, a cell of the template this patch was compiled
+/// The value of `cell`, a cell of the template this runtime was compiled
 /// from. Allocates nothing.
-pub fn[K] AudioPatch::value(self : AudioPatch[K], cell : ValueRef) -> Double {
-  self.cells[cell.index]
+pub fn[K] PatchRuntime::value(
+  self : PatchRuntime[K],
+  cell : ValueRef,
+) -> Double {
+  self.current_instance().cells[cell.index]
 }
 
 ///|
@@ -662,52 +759,18 @@ pub fn[K] AudioPatch::value(self : AudioPatch[K], cell : ValueRef) -> Double {
 /// or `restart` refused; `None` for an overflowed update or a refused single
 /// write. Meaningful only right after such a refusal. Allocates nothing, so
 /// an audio thread may read it.
-pub fn[K] AudioPatch::refused_entry(self : AudioPatch[K]) -> Int32? {
+pub fn[K] PatchRuntime::refused_entry(self : PatchRuntime[K]) -> Int32? {
   self.rejection.entry
 }
 
 ///|
-/// What the last control this patch rejected was, by key, target and value;
+/// What the last control this runtime rejected was, by key, target and value;
 /// `None` before the first rejection. Later successful controls leave it.
 /// Allocates, so read it off the audio thread.
-pub fn[K] AudioPatch::last_rejection(
-  self : AudioPatch[K],
+pub fn[K] PatchRuntime::last_rejection(
+  self : PatchRuntime[K],
 ) -> PatchRejection[K]? {
   self.rejection.details()
-}
-
-///|
-/// This running patch, its cells included, with keyed writes addressed by
-/// the slots of `template`: slot `i` sets what this patch's template binds
-/// to the key `template` binds at slot `i`, and a key it does not bind
-/// reports `UnknownKey`. Its rejections are its own. A voice still playing
-/// an older template takes writes staged for the newer one through it.
-/// Allocates.
-pub fn[K : Eq] AudioPatch::rebind(
-  self : AudioPatch[K],
-  patch : Patch[K],
-) -> AudioPatch[K] {
-  AudioPatch::of(
-    self.raw,
-    self.bindings,
-    self.bindings.slots.rekey(patch.template.bindings.slots.keys),
-    self.cells,
-  )
-}
-
-///|
-/// This running patch, slot `i` naming `keys[i]`; itself when its slots
-/// already do.
-fn[K : Eq] AudioPatch::rekeyed(
-  self : AudioPatch[K],
-  keys : ReadOnlyArray[K],
-) -> AudioPatch[K] {
-  let slots = self.slots.rekey(keys)
-  if physical_equal(slots, self.slots) {
-    self
-  } else {
-    AudioPatch::of(self.raw, self.bindings, slots, self.cells)
-  }
 }
 
 ///|
@@ -734,32 +797,4 @@ pub fn ParamTarget::node(self : ParamTarget) -> Int32 {
 ///|
 pub fn ParamTarget::param(self : ParamTarget) -> NodeParam {
   self.raw.param
-}
-
-///|
-/// Returns true when a voice using this compiled patch can be safely reclaimed.
-///
-/// Two-stage check:
-/// 1. All ADSR nodes must be in Idle stage (envelope has finished)
-/// 2. The last output buffer must be silent (all samples below threshold)
-///
-/// WHY two stages: ADSR-only detection would cut voices with downstream delay
-/// or feedback tails that are still audible. Energy-only detection would keep
-/// voices alive during sustain (where output is non-zero but expected).
-pub fn[K] AudioPatch::has_finished(self : AudioPatch[K]) -> Bool {
-  self.raw.is_voice_finished()
-}
-
-///|
-/// Reset mutable runtime state and restore compile-time node parameters.
-pub fn[K] AudioPatch::reset(self : AudioPatch[K]) -> Unit {
-  self.raw.reset_runtime_state()
-  self.bindings.reset_cells(self.cells)
-}
-
-///|
-/// Mark the waveforms this patch's sample players still play in a scan of
-/// their store (`SampleStore::scan`, ADR-0026). Allocates nothing.
-pub fn[K] AudioPatch::mark_samples(self : AudioPatch[K]) -> Unit {
-  self.raw.mark_samples()
 }

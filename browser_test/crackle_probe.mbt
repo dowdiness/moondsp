@@ -101,7 +101,7 @@ priv enum CrackleProbeStreamState {
   StreamCompiled(
     @moondsp.Waveform,
     @moondsp.PhaseStep,
-    @moondsp.AudioPatch[Unit],
+    @moondsp.PatchRuntime[Unit],
     @moondsp.Oscillator,
   )
   StreamVoicePool(
@@ -867,7 +867,7 @@ fn crackle_probe_stream_compiled_state(
       })
     _ => return None
   }
-  let graph = @moondsp.AudioPatch(template, context, channels=Mono) catch {
+  let graph = @moondsp.PatchRuntime(template, context, channels=Mono) catch {
     _ => {
       crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_COMPILE_FAILED
       return None

@@ -2,7 +2,7 @@
 using @dsp {type DspContext, type Waveform}
 
 ///|
-using @graph {type AudioPatch, type Patch}
+using @graph {type PatchRuntime, type Patch}
 
 ///|
 /// Register the standard voice frame (`Gain`, `Pan`, `Room`) on `p`.
@@ -68,7 +68,7 @@ test "is_voice_finished returns false during active envelope" {
     )
     osc * env
   })
-  let compiled = AudioPatch(patch, ctx)
+  let compiled = PatchRuntime(patch, ctx)
   ignore(compiled.set_gate(Gate, true))
   compiled.process()
   assert_true(!compiled.has_finished())
@@ -88,7 +88,7 @@ test "is_voice_finished returns true after envelope completes release" {
     )
     osc * env
   })
-  let compiled = AudioPatch(patch, ctx)
+  let compiled = PatchRuntime(patch, ctx)
   ignore(compiled.set_gate(Gate, true))
   compiled.process()
   ignore(compiled.set_gate(Gate, false))
@@ -102,7 +102,7 @@ test "is_voice_finished returns true after envelope completes release" {
 test "is_voice_finished returns true for graph with no ADSR when output is silent" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let patch : Patch[@control.Control] = Patch::build(p => p.constant(0.0))
-  let compiled = AudioPatch(patch, ctx)
+  let compiled = PatchRuntime(patch, ctx)
   compiled.process()
   assert_true(compiled.has_finished())
 }
@@ -159,7 +159,7 @@ test "is_voice_finished returns false when delay tail is audible" {
     )
     (osc * env).delay(max_delay=0.1, delay=16.0 / 48000.0, feedback=0.9)
   })
-  let compiled = AudioPatch(patch, ctx)
+  let compiled = PatchRuntime(patch, ctx)
   ignore(compiled.set_gate(Gate, true))
   compiled.process()
   ignore(compiled.set_gate(Gate, false))
@@ -792,7 +792,7 @@ test "zero-length block does not reclaim active non-ADSR or delay-tail voices" {
     delay_pool.voice_state(delay_handle) is @voice.VoiceState::Releasing,
   )
   // 3. Direct Dsp::is_voice_finished returns false after a zero-length block.
-  let compiled = AudioPatch(delay_patch, ctx)
+  let compiled = PatchRuntime(delay_patch, ctx)
   ignore(compiled.set_gate(Gate, true))
   compiled.process()
   ignore(compiled.set_gate(Gate, false))

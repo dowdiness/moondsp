@@ -360,7 +360,7 @@ test "compiled stereo graph voice path responds to runtime pan updates" {
     .gain(GRAPH_STEREO_POST_GAIN)
     .clip(GRAPH_STEREO_CLIP)
   })
-  let compiled = @moondsp.AudioPatch(patch, context)
+  let compiled = @moondsp.PatchRuntime(patch, context)
   let left_output = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
   let right_output = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
 
@@ -437,7 +437,7 @@ test "compiled stereo graph applies batched control frames" {
       bind=@moondsp.ParamBind(Param("clip", @moondsp.NodeParam::Threshold)),
     )
   })
-  let compiled = @moondsp.AudioPatch(patch, context)
+  let compiled = @moondsp.PatchRuntime(patch, context)
   let left_output = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
   let right_output = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
 
@@ -511,8 +511,8 @@ test "compiled stereo graph stereo biquad retune changes output" {
     .gain(GRAPH_STEREO_POST_GAIN)
     .clip(GRAPH_STEREO_CLIP)
   })
-  let baseline = @moondsp.AudioPatch(patch, context)
-  let retuned = @moondsp.AudioPatch(patch, context)
+  let baseline = @moondsp.PatchRuntime(patch, context)
+  let retuned = @moondsp.PatchRuntime(patch, context)
   let baseline_left = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
   let baseline_right = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
   let retuned_left = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
@@ -592,8 +592,8 @@ test "compiled stereo graph stereo delay retune changes output" {
       ),
     )
   })
-  let baseline = @moondsp.AudioPatch(patch, context)
-  let retuned = @moondsp.AudioPatch(patch, context)
+  let baseline = @moondsp.PatchRuntime(patch, context)
+  let retuned = @moondsp.PatchRuntime(patch, context)
   let baseline_left = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
   let baseline_right = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
   let retuned_left = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
@@ -672,8 +672,8 @@ test "compiled stereo graph stereo delay feedback increases tail energy" {
       ),
     )
   })
-  let baseline = @moondsp.AudioPatch(patch, context)
-  let retuned = @moondsp.AudioPatch(patch, context)
+  let baseline = @moondsp.PatchRuntime(patch, context)
+  let retuned = @moondsp.PatchRuntime(patch, context)
   let baseline_left = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
   let baseline_right = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
   let retuned_left = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
@@ -746,8 +746,8 @@ test "compiled graph stereo delay mixdown matches equivalent mono delay path" {
     .constant(GRAPH_STEREO_CENTER_GAIN)
     .delay(max_delay=graph_stereo_max_delay, delay=graph_stereo_delay)
   })
-  let stereo_mixdown = @moondsp.AudioPatch(stereo_patch, context)
-  let mono = @moondsp.AudioPatch(mono_patch, context)
+  let stereo_mixdown = @moondsp.PatchRuntime(stereo_patch, context)
+  let mono = @moondsp.PatchRuntime(mono_patch, context)
   let stereo_mixdown_output = @moondsp.AudioBuffer::filled(
     GRAPH_STEREO_BLOCK_SIZE,
   )
@@ -798,8 +798,8 @@ test "compiled graph stereo mixdown matches equivalent mono gain path" {
     .gain(mono_gain)
     .clip(1.0)
   })
-  let stereo_mixdown = @moondsp.AudioPatch(stereo_patch, context)
-  let mono = @moondsp.AudioPatch(mono_patch, context)
+  let stereo_mixdown = @moondsp.PatchRuntime(stereo_patch, context)
+  let mono = @moondsp.PatchRuntime(mono_patch, context)
   let stereo_mixdown_output = @moondsp.AudioBuffer::filled(
     GRAPH_STEREO_BLOCK_SIZE,
   )
@@ -831,7 +831,7 @@ test "compiled graph z^-1 feedback cycle persists across blocks and stays bounde
     let constant = p.constant(1.0)
     p.feedback(fb => (constant + fb).gain(GRAPH_FEEDBACK_GAIN))
   })
-  let compiled = @moondsp.AudioPatch(patch, context)
+  let compiled = @moondsp.PatchRuntime(patch, context)
   let first_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
   let second_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
 
@@ -873,7 +873,7 @@ test "compiled graph z^-1 feedback cycle applies batched runtime changes" {
       )
     })
   })
-  let compiled = @moondsp.AudioPatch(patch, context)
+  let compiled = @moondsp.PatchRuntime(patch, context)
   let first_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
   let second_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
 
@@ -916,7 +916,7 @@ test "compiled stereo graph mono z^-1 feedback cycle persists across blocks" {
     .feedback(fb => (constant + fb).gain(GRAPH_FEEDBACK_GAIN))
     .pan(GRAPH_STEREO_CENTER)
   })
-  let compiled = @moondsp.AudioPatch(patch, context)
+  let compiled = @moondsp.PatchRuntime(patch, context)
   let first_left = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
   let first_right = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
   let second_left = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
@@ -991,7 +991,7 @@ test "compiled stereo graph mono z^-1 feedback cycle applies batched runtime cha
       bind=@moondsp.ParamBind(Param("pan", @moondsp.NodeParam::Position)),
     )
   })
-  let compiled = @moondsp.AudioPatch(patch, context)
+  let compiled = @moondsp.PatchRuntime(patch, context)
   let first_left = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
   let first_right = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
   let second_left = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
@@ -1041,13 +1041,13 @@ test "compiled graph hot swap crossfades between bounded mono graphs" {
   let replacement : @moondsp.Patch[Unit] = @moondsp.Patch::build(p => {
     p.constant(0.75)
   })
-  let hot_swap = @moondsp.LivePatch(active, context, crossfade_samples=8)
+  let hot_swap = @moondsp.PatchRuntime(active, context)
   let first_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
   let second_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
   let settled_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
 
   assert_true(
-    try hot_swap.swap(replacement) catch {
+    try hot_swap.swap(replacement, crossfade_samples=8) catch {
       _ => false
     } noraise {
       _ => true
@@ -1083,7 +1083,7 @@ test "compiled stereo graph hot swap preserves bounded stereo output" {
   let replacement : @moondsp.Patch[Unit] = @moondsp.Patch::build_stereo(p => {
     p.constant(0.75).pan(GRAPH_STEREO_CENTER)
   })
-  let hot_swap = @moondsp.LivePatch(active, context, crossfade_samples=8)
+  let hot_swap = @moondsp.PatchRuntime(active, context)
   let first_left = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
   let first_right = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
   let second_left = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
@@ -1092,7 +1092,7 @@ test "compiled stereo graph hot swap preserves bounded stereo output" {
   let settled_right = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
 
   assert_true(
-    try hot_swap.swap(replacement) catch {
+    try hot_swap.swap(replacement, crossfade_samples=8) catch {
       _ => false
     } noraise {
       _ => true
@@ -1194,7 +1194,7 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
     )
     .clip(GRAPH_VOICE_CLIP)
   })
-  let compiled = @moondsp.AudioPatch(patch, context)
+  let compiled = @moondsp.PatchRuntime(patch, context)
   let output = @moondsp.AudioBuffer::filled(GRAPH_VOICE_BLOCK_SIZE)
 
   assert_true(compiled.set_gate(Gate("env"), true) is Applied)
@@ -1298,7 +1298,7 @@ test "compiled graph control frames apply batched runtime changes per block" {
     )
     .clip(GRAPH_VOICE_CLIP)
   })
-  let compiled = @moondsp.AudioPatch(patch, context)
+  let compiled = @moondsp.PatchRuntime(patch, context)
   let output = @moondsp.AudioBuffer::filled(GRAPH_VOICE_BLOCK_SIZE)
 
   assert_true(
@@ -1390,8 +1390,8 @@ test "compiled graph multi-source path responds to runtime biquad retune" {
     .gain(GRAPH_MULTI_SOURCE_OUTPUT_GAIN)
     .clip(GRAPH_MULTI_SOURCE_CLIP)
   })
-  let baseline = @moondsp.AudioPatch(patch, context)
-  let retuned = @moondsp.AudioPatch(patch, context)
+  let baseline = @moondsp.PatchRuntime(patch, context)
+  let retuned = @moondsp.PatchRuntime(patch, context)
   let baseline_output = @moondsp.AudioBuffer::filled(
     GRAPH_MULTI_SOURCE_BLOCK_SIZE,
   )
@@ -1484,8 +1484,8 @@ test "compiled graph runtime high-pass retune changes output directionally" {
     )
     .clip(GRAPH_HIGHPASS_CLIP)
   })
-  let baseline = @moondsp.AudioPatch(patch, context)
-  let retuned = @moondsp.AudioPatch(patch, context)
+  let baseline = @moondsp.PatchRuntime(patch, context)
+  let retuned = @moondsp.PatchRuntime(patch, context)
   let baseline_output = @moondsp.AudioBuffer::filled(GRAPH_HIGHPASS_BLOCK_SIZE)
   let retuned_output = @moondsp.AudioBuffer::filled(GRAPH_HIGHPASS_BLOCK_SIZE)
 
@@ -1555,8 +1555,8 @@ test "compiled graph runtime band-pass retune changes output" {
     )
     .clip(GRAPH_BANDPASS_CLIP)
   })
-  let baseline = @moondsp.AudioPatch(patch, context)
-  let retuned = @moondsp.AudioPatch(patch, context)
+  let baseline = @moondsp.PatchRuntime(patch, context)
+  let retuned = @moondsp.PatchRuntime(patch, context)
   let baseline_output = @moondsp.AudioBuffer::filled(GRAPH_BANDPASS_BLOCK_SIZE)
   let retuned_output = @moondsp.AudioBuffer::filled(GRAPH_BANDPASS_BLOCK_SIZE)
 
@@ -1617,7 +1617,7 @@ test "exit deliverable compiles and produces non-zero output" {
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  let compiled = @moondsp.AudioPatch(patch, ctx)
+  let compiled = @moondsp.PatchRuntime(patch, ctx)
   let buf = @moondsp.AudioBuffer::filled(128)
   compiled.process()
   keep_block(compiled.left(), buf)

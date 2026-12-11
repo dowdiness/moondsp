@@ -42,33 +42,13 @@ fn swap_rig(
   stereo : Bool,
   fade : Int32,
   ctx : DspContext,
-) -> (GraphRig, Result[Unit, @graph.LivePatchSwapError]) raise {
+) -> (GraphRig, Result[Unit, @graph.PatchSwapError]) raise {
   let channels = rig_channels(stereo)
-  let swap = @graph.LivePatch(old, ctx, crossfade_samples=fade, channels~)
-  let queued = Ok(swap.swap(new)) catch { error => Err(error) }
-  (
-    {
-      block: rig_block(
-        ctx,
-        swap.channels(),
-        () => swap.process(),
-        swap.left(),
-        swap.right(),
-      ),
-      set: (key, value) => swap.set(key, value),
-      set_all: writes => {
-        swap.apply(
-          staged(
-            key => swap.control(key),
-            key => swap.gate_control(key),
-            writes,
-          ),
-        )
-      },
-      last_rejection: () => swap.last_rejection(),
-    },
-    queued,
-  )
+  let swap = @graph.PatchRuntime(old, ctx, channels~)
+  let queued = Ok(swap.swap(new, crossfade_samples=fade)) catch {
+    error => Err(error)
+  }
+  (dsp_rig(swap, ctx), queued)
 }
 
 ///|
@@ -119,11 +99,11 @@ fn swap_matches_model(seed : Int32, stereo : Bool) -> Bool raise {
   }
   let value = swap_value(gen, param)
   let active = dsp_rig(
-    @graph.AudioPatch(old, ctx, channels=rig_channels(stereo)),
+    @graph.PatchRuntime(old, ctx, channels=rig_channels(stereo)),
     ctx,
   )
   let pending = dsp_rig(
-    @graph.AudioPatch(new, ctx, channels=rig_channels(stereo)),
+    @graph.PatchRuntime(new, ctx, channels=rig_channels(stereo)),
     ctx,
   )
   let refusal = match (active.set)(key, value) {
@@ -135,11 +115,11 @@ fn swap_matches_model(seed : Int32, stereo : Bool) -> Bool raise {
     error => Some((error, (active.last_rejection)()))
   }
   let old_ref = dsp_rig(
-    @graph.AudioPatch(old, ctx, channels=rig_channels(stereo)),
+    @graph.PatchRuntime(old, ctx, channels=rig_channels(stereo)),
     ctx,
   )
   let new_ref = dsp_rig(
-    @graph.AudioPatch(new, ctx, channels=rig_channels(stereo)),
+    @graph.PatchRuntime(new, ctx, channels=rig_channels(stereo)),
     ctx,
   )
   match ((swap.set)(key, value), refusal) {
@@ -203,11 +183,11 @@ fn swap_replaces_overflow(seed : Int32, stereo : Bool) -> Bool raise {
   guard queued is Ok(_) else { return false }
   let blocks = (fade + 63) / 64 + 1
   let old_ref = dsp_rig(
-    @graph.AudioPatch(old, ctx, channels=rig_channels(stereo)),
+    @graph.PatchRuntime(old, ctx, channels=rig_channels(stereo)),
     ctx,
   )
   let new_ref = dsp_rig(
-    @graph.AudioPatch(new, ctx, channels=rig_channels(stereo)),
+    @graph.PatchRuntime(new, ctx, channels=rig_channels(stereo)),
     ctx,
   )
   crossfaded(
@@ -250,23 +230,25 @@ fn refused_channel_swap_holds(seed : Int32) -> Bool raise {
   let old = generate(stereo)
   let other = generate(!stereo)
   let ctx = channels_context()
-  let swap = @graph.LivePatch(old, ctx, crossfade_samples=gen.next(301))
+  let swap = @graph.PatchRuntime(old, ctx)
   let played = rig_block(
     ctx,
     swap.channels(),
     () => swap.process(),
-    swap.left(),
-    swap.right(),
+    () => swap.left(),
+    () => swap.right(),
   )
   let reference = dsp_rig(
-    @graph.AudioPatch(old, ctx, channels=rig_channels(stereo)),
+    @graph.PatchRuntime(old, ctx, channels=rig_channels(stereo)),
     ctx,
   )
   let before = gen.next(4)
   guard blocks_of(played, before) == blocks_of(reference.block, before) else {
     return false
   }
-  let queued = Ok(swap.swap(other)) catch { error => Err(error) }
+  let queued = Ok(swap.swap(other, crossfade_samples=gen.next(301))) catch {
+    error => Err(error)
+  }
   guard queued is Err(RecompileRejected(WrongChannels(_, active, next))) &&
     active == rig_channels(stereo) &&
     next == rig_channels(!stereo) &&

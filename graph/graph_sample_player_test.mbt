@@ -24,7 +24,7 @@ fn sample_graph_render(
   context : DspContext,
   blocks : Int32,
 ) -> Array[Double] raise {
-  let graph = @graph.AudioPatch(patch, context)
+  let graph = @graph.PatchRuntime(patch, context)
   let block = graph.left()
   let rendered = []
   for _ in 0..<blocks {
@@ -72,14 +72,13 @@ test "a live swap keeps the context's sample store" {
   let patch_b : @graph.Patch[Unit] = @graph.Patch::build(p => {
     p.sample_player(number=0.0, pitch=60.0, speed=1.0).gain(2.0)
   })
-  let live = @graph.LivePatch(patch_a, context, crossfade_samples=8)
-  let block = live.left()
+  let live = @graph.PatchRuntime(patch_a, context)
   live.process()
-  assert_true(block.all(sample => sample == 0.5))
-  live.swap(patch_b)
+  assert_true(live.left().all(sample => sample == 0.5))
+  live.swap(patch_b, crossfade_samples=8)
   // Two blocks cross-fade; the third is the swapped graph alone.
   for _ in 0..<3 {
     live.process()
   }
-  assert_true(block.all(sample => sample == 1.0))
+  assert_true(live.left().all(sample => sample == 1.0))
 }

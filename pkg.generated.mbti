@@ -33,8 +33,6 @@ pub using @dsp {type Adsr}
 
 pub using @dsp {type AudioBuffer}
 
-pub using @graph {type AudioPatch}
-
 pub using @dsp {type BandLimitedOscillator}
 
 pub using @dsp {type BandLimitedWaveform}
@@ -93,12 +91,6 @@ pub using @graph {type GateTarget}
 
 pub using @vocab {type InputSlot}
 
-pub using @graph {type LivePatch}
-
-pub using @graph {type LivePatchError}
-
-pub using @graph {type LivePatchSwapError}
-
 pub using @dsp {type MasterDynamics}
 
 pub using @dsp {type MasterDynamicsConfig}
@@ -131,15 +123,19 @@ pub using @graph {type PatchBuilder}
 
 pub using @vocab {type PatchCompileError}
 
-pub using @engine {type PatchEngine}
-
-pub using @engine {type PatchEngineError}
-
 pub using @graph {type PatchError}
+
+pub using @engine {type PatchMixer}
+
+pub using @engine {type PatchMixerError}
 
 pub using @identity {type PatchNodeId}
 
 pub using @graph {type PatchRejection}
+
+pub using @graph {type PatchRuntime}
+
+pub using @graph {type PatchSwapError}
 
 pub using @dsp {type PhaseStep}
 

@@ -101,7 +101,7 @@ test "bench graph: passthrough compiles" {
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
-  let compiled = AudioPatch(build_bench_passthrough(), ctx)
+  let compiled = PatchRuntime(build_bench_passthrough(), ctx)
   ignore(compiled)
 }
 
@@ -117,7 +117,7 @@ test "bench graph: runtime-control fold-barrier A/B shapes are equivalent" {
     build_bench_retained_clip(),
   ]
   for patch in shapes {
-    let compiled = AudioPatch(patch, ctx)
+    let compiled = PatchRuntime(patch, ctx)
     compiled.process()
     @debug.assert_eq(compiled.left()[0], 5.0)
   }
@@ -129,7 +129,7 @@ test "bench graph: minimal voice compiles" {
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
-  let compiled = AudioPatch(build_bench_minimal_voice(), ctx)
+  let compiled = PatchRuntime(build_bench_minimal_voice(), ctx)
   ignore(compiled)
 }
 
@@ -139,7 +139,7 @@ test "bench graph: fm voice compiles" {
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
-  let compiled = AudioPatch(build_bench_fm_voice(), ctx)
+  let compiled = PatchRuntime(build_bench_fm_voice(), ctx)
   ignore(compiled)
 }
 
@@ -149,7 +149,7 @@ test "bench graph: full voice compiles" {
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
-  let compiled = AudioPatch(build_bench_full_voice(), ctx)
+  let compiled = PatchRuntime(build_bench_full_voice(), ctx)
   ignore(compiled)
 }
 
@@ -159,7 +159,7 @@ test "bench graph: feedback voice compiles" {
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
-  let compiled = AudioPatch(build_bench_feedback_voice(), ctx)
+  let compiled = PatchRuntime(build_bench_feedback_voice(), ctx)
   ignore(compiled)
 }
 
@@ -169,7 +169,7 @@ test "bench graph: stereo chain compiles" {
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
-  let compiled = AudioPatch(build_bench_stereo_chain(), ctx)
+  let compiled = PatchRuntime(build_bench_stereo_chain(), ctx)
   ignore(compiled)
 }
 
@@ -180,7 +180,7 @@ test "bench graph: stereo chain hotswap compiles" {
     block_size=128,
   )
   let patch = build_bench_stereo_chain()
-  let hs = LivePatch(patch, ctx, crossfade_samples=128)
+  let hs = PatchRuntime(patch, ctx)
   hs.process()
 }
 
@@ -192,9 +192,9 @@ test "bench/process/runtime_control_fold_barrier_ab" (b : @bench.T) {
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
-  let folded = AudioPatch(build_bench_folded_control_equivalent(), ctx)
-  let retained_gain = AudioPatch(build_bench_retained_gain(), ctx)
-  let retained_clip = AudioPatch(build_bench_retained_clip(), ctx)
+  let folded = PatchRuntime(build_bench_folded_control_equivalent(), ctx)
+  let retained_gain = PatchRuntime(build_bench_retained_gain(), ctx)
+  let retained_clip = PatchRuntime(build_bench_retained_clip(), ctx)
   b.bench(name="folded_equivalent/128", fn() {
     folded.process()
     b.keep(folded.left())
@@ -214,7 +214,7 @@ test "bench/process/passthrough" (b : @bench.T) {
   let patch = build_bench_passthrough()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled = AudioPatch(patch, ctx)
+    let compiled = PatchRuntime(patch, ctx)
     b.bench(name="passthrough/\{block_size}", fn() {
       compiled.process()
       b.keep(compiled)
@@ -227,7 +227,7 @@ test "bench/process/minimal_voice" (b : @bench.T) {
   let patch = build_bench_minimal_voice()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled = AudioPatch(patch, ctx)
+    let compiled = PatchRuntime(patch, ctx)
     b.bench(name="minimal_voice/\{block_size}", fn() {
       compiled.process()
       b.keep(compiled)
@@ -240,7 +240,7 @@ test "bench/process/fm_voice" (b : @bench.T) {
   let patch = build_bench_fm_voice()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled = AudioPatch(patch, ctx)
+    let compiled = PatchRuntime(patch, ctx)
     b.bench(name="fm_voice/\{block_size}", fn() {
       compiled.process()
       b.keep(compiled)
@@ -253,7 +253,7 @@ test "bench/process/full_voice" (b : @bench.T) {
   let patch = build_bench_full_voice()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled = AudioPatch(patch, ctx)
+    let compiled = PatchRuntime(patch, ctx)
     b.bench(name="full_voice/\{block_size}", fn() {
       compiled.process()
       b.keep(compiled)
@@ -266,7 +266,7 @@ test "bench/process/feedback_voice" (b : @bench.T) {
   let patch = build_bench_feedback_voice()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled = AudioPatch(patch, ctx)
+    let compiled = PatchRuntime(patch, ctx)
     b.bench(name="feedback_voice/\{block_size}", fn() {
       compiled.process()
       b.keep(compiled)
@@ -279,7 +279,7 @@ test "bench/process/stereo_chain" (b : @bench.T) {
   let patch = build_bench_stereo_chain()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled = AudioPatch(patch, ctx)
+    let compiled = PatchRuntime(patch, ctx)
     b.bench(name="stereo_chain/\{block_size}", fn() {
       compiled.process()
       b.keep(compiled)
@@ -296,7 +296,7 @@ test "bench/compile/passthrough" (b : @bench.T) {
     block_size=128,
   )
   b.bench(name="passthrough", fn() {
-    let compiled = try! AudioPatch(patch, ctx)
+    let compiled = try! PatchRuntime(patch, ctx)
     b.keep(compiled)
   })
 }
@@ -309,7 +309,7 @@ test "bench/compile/minimal_voice" (b : @bench.T) {
     block_size=128,
   )
   b.bench(name="minimal_voice", fn() {
-    let compiled = try! AudioPatch(patch, ctx)
+    let compiled = try! PatchRuntime(patch, ctx)
     b.keep(compiled)
   })
 }
@@ -322,7 +322,7 @@ test "bench/compile/fm_voice" (b : @bench.T) {
     block_size=128,
   )
   b.bench(name="fm_voice", fn() {
-    let compiled = try! AudioPatch(patch, ctx)
+    let compiled = try! PatchRuntime(patch, ctx)
     b.keep(compiled)
   })
 }
@@ -335,7 +335,7 @@ test "bench/compile/full_voice" (b : @bench.T) {
     block_size=128,
   )
   b.bench(name="full_voice", fn() {
-    let compiled = try! AudioPatch(patch, ctx)
+    let compiled = try! PatchRuntime(patch, ctx)
     b.keep(compiled)
   })
 }
@@ -348,7 +348,7 @@ test "bench/compile/feedback_voice" (b : @bench.T) {
     block_size=128,
   )
   b.bench(name="feedback_voice", fn() {
-    let compiled = try! AudioPatch(patch, ctx)
+    let compiled = try! PatchRuntime(patch, ctx)
     b.keep(compiled)
   })
 }
@@ -361,7 +361,7 @@ test "bench/compile/stereo_chain" (b : @bench.T) {
     block_size=128,
   )
   b.bench(name="stereo_chain", fn() {
-    let compiled = try! AudioPatch(patch, ctx)
+    let compiled = try! PatchRuntime(patch, ctx)
     b.keep(compiled)
   })
 }
@@ -386,12 +386,12 @@ test "bench/hotswap/minimal_voice" (b : @bench.T) {
   let patch_b = build_bench_minimal_voice_alt()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let hs = LivePatch(patch_a, ctx, crossfade_samples=block_size)
+    let hs = PatchRuntime(patch_a, ctx)
     let use_b = Ref(true)
     b.bench(name="minimal_voice/\{block_size}", fn() {
       let next = if use_b.val { patch_b } else { patch_a }
       use_b.val = !use_b.val
-      try! hs.swap(next)
+      try! hs.swap(next, crossfade_samples=block_size)
       hs.process()
       b.keep(hs)
     })
@@ -404,12 +404,12 @@ test "bench/hotswap/fm_voice" (b : @bench.T) {
   let patch_b = build_bench_minimal_voice()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let hs = LivePatch(patch_a, ctx, crossfade_samples=block_size)
+    let hs = PatchRuntime(patch_a, ctx)
     let use_b = Ref(true)
     b.bench(name="fm_voice/\{block_size}", fn() {
       let next = if use_b.val { patch_b } else { patch_a }
       use_b.val = !use_b.val
-      try! hs.swap(next)
+      try! hs.swap(next, crossfade_samples=block_size)
       hs.process()
       b.keep(hs)
     })
@@ -422,12 +422,12 @@ test "bench/hotswap/full_voice" (b : @bench.T) {
   let patch_b = build_bench_fm_voice()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let hs = LivePatch(patch_a, ctx, crossfade_samples=block_size)
+    let hs = PatchRuntime(patch_a, ctx)
     let use_b = Ref(true)
     b.bench(name="full_voice/\{block_size}", fn() {
       let next = if use_b.val { patch_b } else { patch_a }
       use_b.val = !use_b.val
-      try! hs.swap(next)
+      try! hs.swap(next, crossfade_samples=block_size)
       hs.process()
       b.keep(hs)
     })
@@ -440,12 +440,12 @@ test "bench/hotswap/stereo_chain" (b : @bench.T) {
   let patch_b = build_bench_stereo_chain_alt()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let hs = LivePatch(patch_a, ctx, crossfade_samples=block_size)
+    let hs = PatchRuntime(patch_a, ctx)
     let use_b = Ref(true)
     b.bench(name="stereo_chain/\{block_size}", fn() {
       let next = if use_b.val { patch_b } else { patch_a }
       use_b.val = !use_b.val
-      try! hs.swap(next)
+      try! hs.swap(next, crossfade_samples=block_size)
       hs.process()
       b.keep(hs)
       b.keep(hs.right())
@@ -493,7 +493,7 @@ test "bench/process/phase_modulation" (b : @bench.T) {
         sample_rate=SampleRate(BENCH_SAMPLE_RATE),
         block_size~,
       )
-      let compiled = AudioPatch(patch, ctx)
+      let compiled = PatchRuntime(patch, ctx)
       b.bench(name="\{name}/\{block_size}", fn() {
         compiled.process()
         b.keep(compiled)

@@ -1,4 +1,4 @@
-# Host-independent patch engine
+# Host-independent patch mixer
 
 `engine` manages the lifecycle of compiled mono patches without browser globals,
 JSON, or a host registry. It mounts `Patch[K]` blueprints, returns typed handles that
@@ -21,20 +21,20 @@ of compiled graphs, providing host-independent mounting and buffer mixing:
 [ dsp ] (primitive state & buffer processing)
 ```
 
-- **Upstream consumers**: `browser/` uses `PatchEngine` to fulfill browser
+- **Upstream consumers**: `browser/` uses `PatchMixer` to fulfill browser
   mount requests; CLI tools and standalone MoonBit applications embed
-  `PatchEngine` directly for headless audio rendering.
+  `PatchMixer` directly for headless audio rendering.
 - **Downstream dependencies**: [`graph/`](../graph/) compiles DAG templates and
-  provides `AudioPatch` runtimes; [`dsp/`](../dsp/) supplies `DspContext` and
+  provides `PatchRuntime` runtimes; [`dsp/`](../dsp/) supplies `DspContext` and
   `AudioBuffer`. `engine` has zero dependencies on browser globals or JSON.
 
 ## API quick reference
 
 | Category | Types | Key operations |
 |---|---|---|
-| **Lifecycle & Mixing** | `PatchEngine` | `PatchEngine::PatchEngine`, `PatchEngine::mount`, `PatchEngine::process`, `PatchEngine::close` |
+| **Lifecycle & Mixing** | `PatchMixer` | `PatchMixer::PatchMixer`, `PatchMixer::mount`, `PatchMixer::process`, `PatchMixer::close` |
 | **Mounted Sound** | `MountedPatch` | `MountedPatch::play`, `MountedPatch::pause`, `MountedPatch::unmount`, `MountedPatch::set`, `MountedPatch::apply` |
-| **Errors** | `PatchEngineError` | `InvalidConfiguration`, `EngineClosed`, `MountClosed`, `CapacityExceeded`, `InvalidHandle`, `InvalidPatch`, `BufferSizeMismatch` |
+| **Errors** | `PatchMixerError` | `InvalidConfiguration`, `MixerClosed`, `MountClosed`, `CapacityExceeded`, `InvalidHandle`, `InvalidPatch`, `BufferSizeMismatch` |
 
 ## Mount and play a patch
 
@@ -56,7 +56,7 @@ test "mount and play a graph" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=128,
   )
-  let engine : @engine.PatchEngine[Unit] = @engine.PatchEngine::PatchEngine(
+  let engine : @engine.PatchMixer[Unit] = @engine.PatchMixer::PatchMixer(
     context,
   )
   let sound = engine.mount(
@@ -78,9 +78,9 @@ test "mount and play a graph" {
 }
 ```
 
-`mount` compiles with `AudioPatch(patch, context, channels=Mono)`; bind
+`mount` compiles with `PatchRuntime(patch, context, channels=Mono)`; bind
 controls directly inside `Patch::build`. Invalid patches, including stereo ones
-(`WrongChannels`), raise `PatchEngineError::InvalidPatch` with the underlying
+(`WrongChannels`), raise `PatchMixerError::InvalidPatch` with the underlying
 `PatchCompileError` and do not consume capacity.
 
 ## Mix independent mounts
@@ -95,7 +95,7 @@ test "mix playing mounts" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
-  let engine : @engine.PatchEngine[Unit] = @engine.PatchEngine::PatchEngine(
+  let engine : @engine.PatchMixer[Unit] = @engine.PatchMixer::PatchMixer(
     context,
   )
   let quiet = engine.mount(@graph.Patch::build(p => p.constant(0.25)))
@@ -128,7 +128,7 @@ checks the whole update first and returns `ControlStatus::Applied` when it
 succeeds; a rejected update returns the first failing write's `ControlStatus`
 and changes nothing. The status allocates nothing; `MountedPatch::last_rejection`
 names the key, target, and value off the audio thread. Lifecycle failures
-raise `PatchEngineError`.
+raise `PatchMixerError`.
 
 ```mbt check
 ///|
@@ -137,7 +137,7 @@ test "set a mounted gain by key" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
-  let engine = @engine.PatchEngine::PatchEngine(context)
+  let engine = @engine.PatchMixer::PatchMixer(context)
   let template : @graph.Patch[String] = @graph.Patch::build(p => {
     p.constant(1.0).gain(0.5, bind=@graph.ParamBind("level"))
   })
@@ -181,7 +181,7 @@ test "play seals mount admission" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
-  let engine : @engine.PatchEngine[Unit] = @engine.PatchEngine::PatchEngine(
+  let engine : @engine.PatchMixer[Unit] = @engine.PatchMixer::PatchMixer(
     context,
     capacity=2,
   )
@@ -194,14 +194,14 @@ test "play seals mount admission" {
   } catch {
     error => Some(error)
   }
-  assert_true(rejected is Some(@engine.PatchEngineError::MountClosed))
+  assert_true(rejected is Some(@engine.PatchMixerError::MountClosed))
 
   sound.unmount()
   engine.close()
 }
 ```
 
-Separate `PatchEngine` instances have separate capacity, admission, playback,
+Separate `PatchMixer` instances have separate capacity, admission, playback,
 and close state.
 
 ## Typed handles
@@ -210,12 +210,12 @@ and close state.
 generation. If an unmounted slot is reused, the retired handle cannot play,
 pause, or unmount the replacement.
 
-Use the checked `PatchEngineError` variants at integration boundaries:
+Use the checked `PatchMixerError` variants at integration boundaries:
 
 | Error | Meaning |
 |---|---|
 | `InvalidConfiguration` | Invalid context or engine capacity |
-| `EngineClosed` | Operation after engine shutdown |
+| `MixerClosed` | Operation after engine shutdown |
 | `MountClosed` | Mount attempted after playback began |
 | `CapacityExceeded` | No free mount slot |
 | `InvalidHandle` | Retired or foreign mounted handle |
@@ -237,7 +237,7 @@ test "reject a mismatched output buffer" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
-  let engine : @engine.PatchEngine[String] = @engine.PatchEngine::PatchEngine(
+  let engine : @engine.PatchMixer[String] = @engine.PatchMixer::PatchMixer(
     context,
   )
   let output = @dsp.AudioBuffer::filled(3, init=0.25)
@@ -250,7 +250,7 @@ test "reject a mismatched output buffer" {
 
   assert_true(
     rejected
-    is Some(@engine.PatchEngineError::BufferSizeMismatch(expected=4, actual=3)),
+    is Some(@engine.PatchMixerError::BufferSizeMismatch(expected=4, actual=3)),
   )
   assert_true(output.all(sample => sample == 0.25))
   engine.close()
@@ -259,7 +259,7 @@ test "reject a mismatched output buffer" {
 
 Compilation and lifecycle mutation belong outside processing. Successful
 `process` calls reuse preallocated graph and mix buffers. The caller must
-serialize operations; `PatchEngine` is not a concurrent API.
+serialize operations; `PatchMixer` is not a concurrent API.
 
 ## Package boundary
 

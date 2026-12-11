@@ -1,21 +1,16 @@
 ///|
-let compiled_stereo_hot_swap : GraphSlot[@moondsp.LivePatch[String]] = GraphSlot(compile=fn(
+let compiled_stereo_hot_swap : GraphSlot[@moondsp.PatchRuntime[String]] = GraphSlot(compile=fn(
     ctx,
   ) raise {
     let active : @moondsp.Patch[String] = try! @moondsp.Patch::build_stereo(b => {
       b.constant(BROWSER_STEREO_HOT_SWAP_OLD_CONSTANT).pan(0.0)
     })
-    @moondsp.LivePatch(
-      active,
-      ctx,
-      crossfade_samples=BROWSER_STEREO_HOT_SWAP_CROSSFADE_SAMPLES,
-      channels=Stereo,
-    )
+    @moondsp.PatchRuntime(active, ctx, channels=Stereo)
   },
 )
 
 ///|
-/// Initialize the browser proof graph that runs through a stereo `LivePatch`.
+/// Initialize the browser proof graph that runs through a stereo `PatchRuntime`.
 #export_name("init_compiled_stereo_hot_swap_graph")
 pub fn init_compiled_stereo_hot_swap_graph(
   sample_rate : Double,
@@ -43,7 +38,12 @@ pub fn queue_compiled_stereo_hot_swap() -> Bool {
   let replacement : @moondsp.Patch[String] = try! @moondsp.Patch::build_stereo(b => {
     b.constant(BROWSER_STEREO_HOT_SWAP_NEW_CONSTANT).pan(0.0)
   })
-  try hot_swap.swap(replacement) catch {
+  try
+    hot_swap.swap(
+      replacement,
+      crossfade_samples=BROWSER_STEREO_HOT_SWAP_CROSSFADE_SAMPLES,
+    )
+  catch {
     RecompileRejected(error) =>
       set_browser_compile_error("compiled_stereo_hot_swap.queue", error)
     error =>
@@ -57,7 +57,7 @@ pub fn queue_compiled_stereo_hot_swap() -> Bool {
 }
 
 ///|
-/// Run one render quantum through the browser proof stereo `LivePatch` graph.
+/// Run one render quantum through the browser proof stereo `PatchRuntime` graph.
 #export_name("process_compiled_stereo_hot_swap_block")
 pub fn process_compiled_stereo_hot_swap_block(
   sample_rate : Double,

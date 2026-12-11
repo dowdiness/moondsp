@@ -4,7 +4,6 @@ package "dowdiness/moondsp/graph/internal/staging"
 import {
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph/internal/runtime",
-  "dowdiness/moondsp/graph/vocab",
 }
 
 // Values
@@ -12,15 +11,15 @@ import {
 // Errors
 
 // Types and methods
-type DspHotSwap
-pub fn DspHotSwap::from_graph(@runtime.CompiledGraph, crossfade_samples? : Int32) -> Self raise @vocab.HotSwapError
-pub fn DspHotSwap::is_switching(Self) -> Bool
-pub fn DspHotSwap::last_sanitized_count(Self) -> Int32
-pub fn DspHotSwap::left(Self) -> @dsp.AudioBuffer
-pub fn DspHotSwap::process(Self) -> Unit
-pub fn DspHotSwap::process_frames(Self, Int32) -> Bool
-pub fn DspHotSwap::queue_swap(Self, @runtime.CompiledGraph) -> Unit raise @vocab.HotSwapQueueError
-pub fn DspHotSwap::right(Self) -> @dsp.AudioBuffer
+type Crossfader
+pub fn Crossfader::has_output(Self) -> Bool
+pub fn Crossfader::is_active(Self) -> Bool
+pub fn Crossfader::last_sanitized_count(Self) -> Int32
+pub fn Crossfader::left(Self) -> @dsp.AudioBuffer
+pub fn Crossfader::new(@runtime.CompiledGraph, @runtime.CompiledGraph, length~ : Int32) -> Self
+pub fn Crossfader::process(Self) -> Unit
+pub fn Crossfader::process_frames(Self, Int32) -> Bool
+pub fn Crossfader::right(Self) -> @dsp.AudioBuffer
 
 // Type aliases
 

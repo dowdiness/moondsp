@@ -10,7 +10,7 @@ using @graph {
   type BindingMap,
   type ParamHandle,
   type GateHandle,
-  type AudioPatch,
+  type PatchRuntime,
   type PatchCompileError,
   type PatchRejection,
 }
@@ -203,7 +203,7 @@ priv struct Refusal {
   mut handle : VoiceHandle
   /// For a control a voice's graph refused, that graph, which records why
   /// (`Dsp::last_rejection`).
-  mut graph : AudioPatch[@control.Control]
+  mut graph : PatchRuntime[@control.Control]
   /// For `GateEntry`, the index in its batch of the write to `Gate`.
   mut entry : Int32
   /// The refused key and value, for `Held`.
@@ -212,7 +212,7 @@ priv struct Refusal {
 }
 
 ///|
-fn Refusal::Refusal(graph : AudioPatch[@control.Control]) -> Refusal {
+fn Refusal::Refusal(graph : PatchRuntime[@control.Control]) -> Refusal {
   {
     refused: None,
     handle: VoiceHandle(0L),
@@ -248,7 +248,7 @@ fn Refusal::held(
 /// Record that `graph` refused a control, and recorded why.
 fn Refusal::refused_by(
   self : Refusal,
-  graph : AudioPatch[@control.Control],
+  graph : PatchRuntime[@control.Control],
 ) -> VoiceStatus {
   self.graph = graph
   self.refused = Some(ByGraph)
@@ -380,7 +380,7 @@ fn VoiceFrame::of(patch : Patch[@control.Control]) -> VoiceFrame {
 /// nothing.
 fn VoiceFrame::follow_pan(
   self : VoiceFrame,
-  graph : AudioPatch[@control.Control],
+  graph : PatchRuntime[@control.Control],
 ) -> Unit {
   guard self.pan is Some(cell) else { return }
   let pan = graph.value(cell)
@@ -396,7 +396,7 @@ fn VoiceFrame::follow_pan(
 /// `graph`'s gain. Allocates nothing.
 fn VoiceFrame::gain(
   self : VoiceFrame,
-  graph : AudioPatch[@control.Control],
+  graph : PatchRuntime[@control.Control],
 ) -> Double {
   match self.gain {
     Some(cell) => graph.value(cell)
@@ -408,7 +408,7 @@ fn VoiceFrame::gain(
 /// `graph`'s post-pan gain into its pool's send. Allocates nothing.
 fn VoiceFrame::send(
   self : VoiceFrame,
-  graph : AudioPatch[@control.Control],
+  graph : PatchRuntime[@control.Control],
 ) -> Double {
   match self.send {
     Some(cell) => graph.value(cell)
@@ -420,7 +420,7 @@ fn VoiceFrame::send(
 /// `graph`'s post-pan gain into its pool's delay send. Allocates nothing.
 fn VoiceFrame::delay_send(
   self : VoiceFrame,
-  graph : AudioPatch[@control.Control],
+  graph : PatchRuntime[@control.Control],
 ) -> Double {
   match self.delay_send {
     Some(cell) => graph.value(cell)
@@ -432,7 +432,7 @@ fn VoiceFrame::delay_send(
 /// `graph`'s sidechain ducking depth in `[0.0, 1.0]`. Allocates nothing.
 fn VoiceFrame::duck(
   self : VoiceFrame,
-  graph : AudioPatch[@control.Control],
+  graph : PatchRuntime[@control.Control],
 ) -> Double {
   match self.duck {
     Some(cell) => graph.value(cell)
@@ -445,10 +445,10 @@ fn VoiceFrame::duck(
 priv struct Voicing {
   patch : Patch[@control.Control]
   /// The graph, keyed writes addressed by the slots of `template`.
-  graph : AudioPatch[@control.Control]
+  graph : PatchRuntime[@control.Control]
   /// `graph` for the values of followed buses, whose refusals are not the
   /// pool's.
-  follows : AudioPatch[@control.Control]
+  follows : PatchRuntime[@control.Control]
   /// The slot of each key of `template`, in key order.
   slots : FixedArray[ParamHandle[@control.Control]?]
   /// The slot of `Gate`, or `None` when the graph has no envelope to gate.
@@ -470,7 +470,7 @@ fn Voicing::Voicing(
   gate : GateHandle[@control.Control]?,
   context : DspContext,
 ) -> Voicing raise VoicePoolError {
-  let graph = AudioPatch(patch, context, channels=Mono) catch {
+  let graph = PatchRuntime(patch, context, channels=Mono) catch {
     error => raise CompileRejected(error)
   }
   {
@@ -518,7 +518,7 @@ priv struct VoiceSlot {
   mut prepared : Voicing
   /// `playing.graph` addressed by the slots of the pool's template, which a
   /// staged batch names.
-  mut addressed : AudioPatch[@control.Control]
+  mut addressed : PatchRuntime[@control.Control]
   mut state : VoiceState
   mut generation : Int32
   mut allocation_order : Int32
