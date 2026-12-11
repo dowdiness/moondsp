@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`PatchBuilder::feedback` and `Patch::build` / `Patch::build_stereo` migrations (Phase 2, part 5; #555):**
+  - Added `PatchBuilder::feedback(step : (Signal[K]) -> Signal[K]) -> Signal[K]` backed
+    by internal `ForwardRef` resolution so feedback cycles can be authored directly in
+    `Patch::build` and `Patch::build_stereo` without materializing extra graph nodes.
+  - Replaced dummy `Constant(0.0)` node allocation on cross-builder errors with an
+    unmaterialized `id: -1` invalid signal sentinel (`invalid_signal` /
+    `invalid_stereo_signal`).
+  - Migrated `browser/` (`browser_compiled`, `browser_hot_swap`, `browser_stereo`,
+    `browser_stereo_hot_swap`), `browser_test/` (`main`, `sample_copy_probe`,
+    `scheduler_probe`, `crackle_probe`), and `scripts/render_allocations/` to
+    `Patch::build` / `Patch::build_stereo`.
+
 ### Breaking
 
 - **Typed `#valtype ParamHandle[K]` & `GateHandle[K]`, zero `InvalidGateValue`, and `LiveState[K]` (Phase 2, part 3; #555):**

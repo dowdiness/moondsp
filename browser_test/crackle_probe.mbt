@@ -847,42 +847,25 @@ fn crackle_probe_stream_compiled_state(
   step : @moondsp.PhaseStep,
   context : @moondsp.DspContext,
 ) -> CrackleProbeStreamState? {
-  let document = match route_id {
+  let has_control = route_id == 3 || route_id == 5
+  let template : @moondsp.Patch[Unit] = match route_id {
     2 =>
-      try! @moondsp.Patch([
-        ("osc", @moondsp.Node::oscillator(waveform, freq_hz)),
-        ("out", @moondsp.Node::output("osc")),
-      ])
+      try! @moondsp.Patch::build(b => {
+        b.oscillator(b.constant(freq_hz), waveform~)
+      })
     3 =>
-      try! @moondsp.Patch([
-        ("osc", @moondsp.Node::oscillator(waveform, 0.0)),
-        ("out", @moondsp.Node::output("osc")),
-      ])
+      try! @moondsp.Patch::build(b => {
+        b.oscillator(b.param((), default=0.0), waveform~)
+      })
     4 =>
-      try! @moondsp.Patch([
-        ("frequency", @moondsp.Node::constant(freq_hz)),
-        ("osc", @moondsp.Node::oscillator_from("frequency", waveform)),
-        ("out", @moondsp.Node::output("osc")),
-      ])
+      try! @moondsp.Patch::build(b => {
+        b.oscillator(b.constant(freq_hz), waveform~)
+      })
     5 =>
-      try! @moondsp.Patch([
-        ("frequency", @moondsp.Node::constant(0.0)),
-        ("osc", @moondsp.Node::oscillator_from("frequency", waveform)),
-        ("out", @moondsp.Node::output("osc")),
-      ])
+      try! @moondsp.Patch::build(b => {
+        b.oscillator(b.param((), default=0.0), waveform~)
+      })
     _ => return None
-  }
-  // Routes 3 and 5 set the frequency through the one control they bind.
-  let bindings : Array[@moondsp.Binding[Unit]] = match route_id {
-    3 => [@moondsp.Binding::param(key=(), node="osc", param=Frequency)]
-    5 => [@moondsp.Binding::param(key=(), node="frequency", param=Value)]
-    _ => []
-  }
-  let template = document.with_controls(bindings) catch {
-    _ => {
-      crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_CONTROL_FAILED
-      return None
-    }
   }
   let graph = @moondsp.AudioPatch(template, context, channels=Mono) catch {
     _ => {
@@ -890,7 +873,7 @@ fn crackle_probe_stream_compiled_state(
       return None
     }
   }
-  if !bindings.is_empty() && !(graph.set((), freq_hz) is Applied) {
+  if has_control && !(graph.set((), freq_hz) is Applied) {
     crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_CONTROL_FAILED
     return None
   }
@@ -905,23 +888,9 @@ fn crackle_probe_stream_voice_pool_state(
   context : @moondsp.DspContext,
   block_size : Int32,
 ) -> CrackleProbeStreamState? {
-  let template = try! @moondsp.Patch([
-    ("osc", @moondsp.Node::oscillator(waveform, 0.0)),
-    ("out", @moondsp.Node::output("osc")),
-  ])
-  let bindings = [
-    @moondsp.Binding::param(
-      key=@moondsp.Control::Note,
-      node="osc",
-      param=@moondsp.NodeParam::Frequency,
-    ),
-  ]
-  let bound = template.with_controls(bindings) catch {
-    _ => {
-      crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_COMPILE_FAILED
-      return None
-    }
-  }
+  let bound : @moondsp.Patch[@moondsp.Control] = try! @moondsp.Patch::build(b => {
+    b.oscillator(b.param(@moondsp.Control::Note, default=0.0), waveform~)
+  })
   try @moondsp.VoicePool(bound, context, max_voices=1) catch {
     _ => {
       crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_COMPILE_FAILED
@@ -956,41 +925,20 @@ fn crackle_probe_stream_browser_synth_shape_state(
   context : @moondsp.DspContext,
   block_size : Int32,
 ) -> CrackleProbeStreamState? {
-  let template = try! @moondsp.Patch([
-    ("osc", @moondsp.Node::oscillator(waveform, 0.0)),
-    (
-      "env",
-      @moondsp.Node::adsr(attack=0.002, decay=0.8, sustain=0.08, release=0.02),
-    ),
-    (
-      "voice",
-      @moondsp.Node::envelope_gain(input="osc", envelope="env", level=0.5),
-    ),
-    (
-      "filter",
-      @moondsp.Node::biquad(
-        input="voice",
-        mode=@moondsp.BiquadMode::LowPass,
-        cutoff_hz=8000.0,
-        q=0.707,
-      ),
-    ),
-    ("out", @moondsp.Node::output("filter")),
-  ])
-  let bindings = [
-    @moondsp.Binding::param(
-      key=@moondsp.Control::Note,
-      node="osc",
-      param=@moondsp.NodeParam::Frequency,
-    ),
-    @moondsp.Binding::gate(key=@moondsp.Control::Gate, node="env"),
-  ]
-  let bound = template.with_controls(bindings) catch {
-    _ => {
-      crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_COMPILE_FAILED
-      return None
-    }
-  }
+  let bound : @moondsp.Patch[@moondsp.Control] = try! @moondsp.Patch::build(b => {
+    let osc = b.oscillator(
+      b.param(@moondsp.Control::Note, default=0.0),
+      waveform~,
+    )
+    let env = b.adsr(
+      gate=b.gate(@moondsp.Control::Gate),
+      attack=0.002,
+      decay=0.8,
+      sustain=0.08,
+      release=0.02,
+    )
+    osc.apply_envelope(env, level=0.5).lowpass(cutoff_hz=8000.0, q=0.707)
+  })
   try @moondsp.VoicePool(bound, context, max_voices=1) catch {
     _ => {
       crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_COMPILE_FAILED

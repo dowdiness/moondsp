@@ -306,6 +306,7 @@ pub struct PatchBuilder[K] {
 }
 pub fn[K] PatchBuilder::adsr(Self[K], gate? : GateSignal[K], attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double) -> Signal[K]
 pub fn[K] PatchBuilder::constant(Self[K], Double) -> Signal[K]
+pub fn[K] PatchBuilder::feedback(Self[K], (Signal[K]) -> Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::gate(Self[K], K) -> GateSignal[K]
 pub fn[K] PatchBuilder::noise(Self[K], seed? : UInt32) -> Signal[K]
 pub fn[K] PatchBuilder::oscillator(Self[K], Signal[K], waveform~ : @dsp.Waveform, phase? : Signal[K]) -> Signal[K]

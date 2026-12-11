@@ -10,13 +10,6 @@ fn context(samples? : @dsp.SampleStore) -> @dsp.DspContext {
 }
 
 ///|
-fn document(nodes : Array[(String, @graph.Node)]) -> @graph.Patch[Unit] {
-  @graph.Patch(nodes) catch {
-    _ => abort("document")
-  }
-}
-
-///|
 fn[K] batch(capacity : Int32) -> @graph.ControlUpdate[K] {
   @graph.ControlUpdate(capacity~) catch {
     _ => abort("batch")
@@ -24,45 +17,12 @@ fn[K] batch(capacity : Int32) -> @graph.ControlUpdate[K] {
 }
 
 ///|
-fn unbound(nodes : Array[(String, @graph.Node)]) -> @graph.Patch[Unit] {
-  document(nodes).with_controls(([] : Array[@graph.Binding[Unit]])) catch {
-    _ => abort("bind")
-  }
-}
-
-///|
-fn mono(
-  nodes : Array[(String, @graph.Node)],
+fn[K] compile(
+  patch : @graph.Patch[K],
   context : @dsp.DspContext,
-) -> @graph.AudioPatch[Unit] {
-  @graph.AudioPatch(unbound(nodes), context) catch {
+) -> @graph.AudioPatch[K] {
+  @graph.AudioPatch(patch, context) catch {
     _ => abort("compile")
-  }
-}
-
-///|
-/// `nodes` compiled with the envelope "env" gated by the unit key.
-fn gated_mono(
-  nodes : Array[(String, @graph.Node)],
-  context : @dsp.DspContext,
-) -> @graph.AudioPatch[Unit] {
-  let template = document(nodes).with_controls([
-    @graph.Binding::gate(key=(), node="env"),
-  ]) catch {
-    _ => abort("bind gated")
-  }
-  @graph.AudioPatch(template, context) catch {
-    _ => abort("compile gated")
-  }
-}
-
-///|
-fn stereo(
-  nodes : Array[(String, @graph.Node)],
-  context : @dsp.DspContext,
-) -> @graph.AudioPatch[Unit] {
-  @graph.AudioPatch(unbound(nodes), context, channels=Stereo) catch {
-    _ => abort("compile stereo")
   }
 }
 
@@ -81,86 +41,49 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
     abort("register")
   }
   let context = context(samples=store)
-  let mono_dsp = gated_mono(
-    [
-      ("saw", @graph.Node::oscillator(@dsp.Waveform::Saw, 110.0)),
-      ("noise", @graph.Node::noise(7U)),
-      ("source", @graph.Node::mix("saw", "noise")),
-      (
-        "env",
-        @graph.Node::adsr(attack=0.005, decay=0.05, sustain=0.5, release=0.05),
-      ),
-      ("shaped", @graph.Node::mul("source", "env")),
-      (
-        "echo",
-        @graph.Node::delay(
-          input="shaped",
-          max_delay=0.01,
-          delay=0.005,
-          feedback=0.3,
-        ),
-      ),
-      ("amp", @graph.Node::gain("echo", 0.8)),
-      ("limit", @graph.Node::clip("amp", 0.9)),
-      ("pitch", @graph.Node::constant(330.0)),
-      ("tri", @graph.Node::oscillator_from("pitch", @dsp.Waveform::Triangle)),
-      (
-        "voiced",
-        @graph.Node::envelope_gain(input="tri", envelope="env", level=0.5),
-      ),
-      ("sample", @graph.Node::sample_player(number=0.0, pitch=60.0, speed=1.0)),
-      ("both", @graph.Node::mix("limit", "voiced")),
-      ("all", @graph.Node::mix("both", "sample")),
-      (
-        "pm",
-        @graph.Node::oscillator_from("pitch", @dsp.Waveform::Sine, phase="tri"),
-      ),
-      ("all_pm", @graph.Node::mix("all", "pm")),
-      (
-        "filter",
-        @graph.Node::biquad(
-          input="all_pm",
-          mode=LowPass,
-          cutoff_hz=1200.0,
-          q=0.7,
-        ),
-      ),
-      ("out", @graph.Node::output("filter")),
-    ],
-    context,
-  )
-  let stereo_dsp = stereo(
-    [
-      ("square", @graph.Node::oscillator(@dsp.Waveform::Square, 220.0)),
-      ("pan", @graph.Node::pan("square", -0.4)),
-      ("amp", @graph.Node::gain("pan", 0.7)),
-      (
-        "filter",
-        @graph.Node::biquad(input="amp", mode=HighPass, cutoff_hz=300.0, q=0.9),
-      ),
-      (
-        "echo",
-        @graph.Node::delay(
-          input="filter",
-          max_delay=0.01,
-          delay=100.0 / 48000.0,
-          feedback=0.2,
-        ),
-      ),
-      ("limit", @graph.Node::clip("echo", 0.8)),
-      ("out", @graph.Node::output("limit")),
-    ],
-    context,
-  )
-  let mixdown_dsp = mono(
-    [
-      ("sine", @graph.Node::oscillator(@dsp.Waveform::Sine, 440.0)),
-      ("pan", @graph.Node::pan("sine", 0.2)),
-      ("mixdown", @graph.Node::stereo_mixdown("pan")),
-      ("out", @graph.Node::output("mixdown")),
-    ],
-    context,
-  )
+  let mono_patch : @graph.Patch[Unit] = @graph.Patch::build(b => {
+    let saw = b.saw(b.constant(110.0))
+    let noise = b.noise(seed=7U)
+    let source = saw + noise
+    let env = b.adsr(
+      gate=b.gate(()),
+      attack=0.005,
+      decay=0.05,
+      sustain=0.5,
+      release=0.05,
+    )
+    let limit = (source * env)
+      .delay(max_delay=0.01, delay=0.005, feedback=0.3)
+      .gain(0.8)
+      .clip(0.9)
+    let pitch = b.constant(330.0)
+    let tri = b.triangle(pitch)
+    let voiced = tri.apply_envelope(env, level=0.5)
+    let sample = b.sample_player(number=0.0, pitch=60.0, speed=1.0)
+    let pm = b.sine(pitch, phase=tri)
+    (limit + voiced + sample + pm).lowpass(cutoff_hz=1200.0, q=0.7)
+  }) catch {
+    _ => abort("build mono")
+  }
+  let mono_dsp = compile(mono_patch, context)
+  let stereo_patch : @graph.Patch[Unit] = @graph.Patch::build_stereo(b => {
+    b
+    .square(b.constant(220.0))
+    .pan(-0.4)
+    .gain(0.7)
+    .highpass(cutoff_hz=300.0, q=0.9)
+    .delay(max_delay=0.01, delay=100.0 / 48000.0, feedback=0.2)
+    .clip(0.8)
+  }) catch {
+    _ => abort("build stereo")
+  }
+  let stereo_dsp = compile(stereo_patch, context)
+  let mixdown_patch : @graph.Patch[Unit] = @graph.Patch::build(b => {
+    b.sine(b.constant(440.0)).pan(0.2).mixdown()
+  }) catch {
+    _ => abort("build mixdown")
+  }
+  let mixdown_dsp = compile(mixdown_patch, context)
   guard mono_dsp.set_gate((), true) is Applied else { abort("gate") }
   let out = mono_dsp.left()
   let left = stereo_dsp.left()
@@ -182,19 +105,16 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
 #export_name("render_feedback")
 pub fn render_feedback(blocks : Int32) -> Double {
   let context = context()
-  let dsp = mono(
-    [
-      ("carrier", @graph.Node::oscillator(@dsp.Waveform::Sine, 220.0)),
-      ("pitch", @graph.Node::mix("carrier", "amp")),
-      (
-        "fm",
-        @graph.Node::oscillator_from("pitch", @dsp.Waveform::Sine, phase="amp"),
-      ),
-      ("amp", @graph.Node::gain("fm", 0.5)),
-      ("out", @graph.Node::output("amp")),
-    ],
-    context,
-  )
+  let patch : @graph.Patch[Unit] = @graph.Patch::build(b => {
+    let carrier = b.sine(b.constant(220.0))
+    b.feedback(amp => {
+      let pitch = carrier + amp
+      b.sine(pitch, phase=amp).gain(0.5)
+    })
+  }) catch {
+    _ => abort("build feedback")
+  }
+  let dsp = compile(patch, context)
   guard dsp.has_feedback_edges() else { abort("no feedback edge") }
   let out = dsp.left()
   let mut sum = 0.0
@@ -209,41 +129,46 @@ pub fn render_feedback(blocks : Int32) -> Double {
 #export_name("render_hot_swap")
 pub fn render_hot_swap(blocks : Int32) -> Double {
   let context = context()
-  let sine = [
-    ("osc", @graph.Node::oscillator(@dsp.Waveform::Sine, 220.0)),
-    ("out", @graph.Node::output("osc")),
-  ]
-  let saw = [
-    ("osc", @graph.Node::oscillator(@dsp.Waveform::Saw, 330.0)),
-    ("out", @graph.Node::output("osc")),
-  ]
+  let sine : @graph.Patch[Unit] = @graph.Patch::build(b => {
+    b.sine(b.constant(220.0))
+  }) catch {
+    _ => abort("build sine")
+  }
+  let saw : @graph.Patch[Unit] = @graph.Patch::build(b => {
+    b.saw(b.constant(330.0))
+  }) catch {
+    _ => abort("build saw")
+  }
   let swap = @graph.LivePatch(
-    document(sine),
+    sine,
     context,
     crossfade_samples=blocks * 128,
     channels=Mono,
   ) catch {
     _ => abort("hot swap")
   }
-  swap.swap(document(saw)) catch {
+  swap.swap(saw) catch {
     _ => abort("swap")
   }
-  let panned = (nodes : Array[(String, @graph.Node)], position : Double) => {
-    document([
-      nodes[0],
-      ("pan", @graph.Node::pan("osc", position)),
-      ("out", @graph.Node::output("pan")),
-    ])
+  let panned_sine : @graph.Patch[Unit] = @graph.Patch::build_stereo(b => {
+    b.sine(b.constant(220.0)).pan(-0.5)
+  }) catch {
+    _ => abort("build panned sine")
+  }
+  let panned_saw : @graph.Patch[Unit] = @graph.Patch::build_stereo(b => {
+    b.saw(b.constant(330.0)).pan(0.5)
+  }) catch {
+    _ => abort("build panned saw")
   }
   let stereo_swap = @graph.LivePatch(
-    panned(sine, -0.5),
+    panned_sine,
     context,
     crossfade_samples=blocks * 128,
     channels=Stereo,
   ) catch {
     _ => abort("stereo hot swap")
   }
-  stereo_swap.swap(panned(saw, 0.5)) catch {
+  stereo_swap.swap(panned_saw) catch {
     _ => abort("stereo swap")
   }
   let out = swap.left()
@@ -270,18 +195,18 @@ priv struct Outputs {
 
 ///|
 fn outputs(context : @dsp.DspContext) -> Outputs {
-  let nodes = [
-    ("osc", @graph.Node::oscillator(@dsp.Waveform::Saw, 220.0)),
-    ("pan", @graph.Node::pan("osc", -0.3)),
-    ("out", @graph.Node::output("pan")),
-  ]
-  let controller = @graph.LivePatch(document(nodes), context) catch {
+  let patch : @graph.Patch[Unit] = @graph.Patch::build_stereo(b => {
+    b.saw(b.constant(220.0)).pan(-0.3)
+  }) catch {
+    _ => abort("build outputs")
+  }
+  let controller = @graph.LivePatch(patch, context) catch {
     _ => abort("controller")
   }
-  let swap = @graph.LivePatch(document(nodes), context, channels=Stereo) catch {
+  let swap = @graph.LivePatch(patch, context, channels=Stereo) catch {
     _ => abort("hot swap")
   }
-  { dsp: stereo(nodes, context), swap, controller, }
+  { dsp: compile(patch, context), swap, controller, }
 }
 
 ///|
@@ -358,14 +283,9 @@ pub fn tick_demo(calls : Int32) -> Double {
 ///|
 /// A sine through a gain: key 0 sets the gain, key 1 the frequency.
 fn keyed(context : @dsp.DspContext) -> @graph.AudioPatch[Int32] {
-  let template = document([
-    ("osc", @graph.Node::oscillator(@dsp.Waveform::Sine, 220.0)),
-    ("amp", @graph.Node::gain("osc", 0.5)),
-    ("out", @graph.Node::output("amp")),
-  ]).with_controls([
-    @graph.Binding::param(key=0, node="amp", param=Gain),
-    @graph.Binding::param(key=1, node="osc", param=Frequency),
-  ]) catch {
+  let template : @graph.Patch[Int32] = @graph.Patch::build(b => {
+    b.sine(b.param(1, default=220.0)).gain(0.5).bind(0, Gain)
+  }) catch {
     _ => abort("bind keyed")
   }
   @graph.AudioPatch(template, context) catch {
@@ -404,14 +324,9 @@ pub fn keyed_set(blocks : Int32) -> Double {
 ///|
 /// A saw through a low-pass filter: key 0 sets the cutoff.
 fn filtered(context : @dsp.DspContext) -> @graph.AudioPatch[Int32] {
-  let template = document([
-    ("osc", @graph.Node::oscillator(@dsp.Waveform::Saw, 220.0)),
-    (
-      "filter",
-      @graph.Node::biquad(input="osc", mode=LowPass, cutoff_hz=3000.0, q=0.9),
-    ),
-    ("out", @graph.Node::output("filter")),
-  ]).with_controls([@graph.Binding::param(key=0, node="filter", param=Cutoff)]) catch {
+  let template : @graph.Patch[Int32] = @graph.Patch::build(b => {
+    b.saw(b.constant(220.0)).lowpass(cutoff_hz=3000.0, q=0.9).bind(0, Cutoff)
+  }) catch {
     _ => abort("bind filtered")
   }
   @graph.AudioPatch(template, context) catch {
@@ -512,32 +427,22 @@ impl @control.ControlSource for Onset with fn reader(_, _) {
 /// A voice whose notes set the oscillator's pitch and the filter's cutoff
 /// and gate the envelope.
 fn onset_template() -> @graph.Patch[@control.Control] {
-  let graph = document([
-    ("osc", @graph.Node::oscillator(@dsp.Waveform::Saw, 220.0)),
-    (
-      "filter",
-      @graph.Node::biquad(input="osc", mode=LowPass, cutoff_hz=3000.0, q=0.9),
-    ),
-    (
-      "env",
-      @graph.Node::adsr(attack=0.0005, decay=0.001, sustain=0.6, release=0.002),
-    ),
-    ("shaped", @graph.Node::mul("filter", "env")),
-    ("out", @graph.Node::output("shaped")),
-  ])
-  let template = graph.with_controls([
-    @graph.Binding::param(
-      key=@control.Control::Note,
-      node="osc",
-      param=Frequency,
-      unit=MidiToHz,
-    ),
-    @graph.Binding::param(key=Lpf, node="filter", param=Cutoff),
-    @graph.Binding::gate(key=Gate, node="env"),
-  ]) catch {
+  @graph.Patch::build(b => {
+    let osc = b.saw(
+      b.param(@control.Control::Note, default=220.0, unit=MidiToHz),
+    )
+    let filter = osc.lowpass(cutoff_hz=3000.0, q=0.9).bind(Lpf, Cutoff)
+    let env = b.adsr(
+      gate=b.gate(Gate),
+      attack=0.0005,
+      decay=0.001,
+      sustain=0.6,
+      release=0.002,
+    )
+    filter * env
+  }) catch {
     _ => abort("bind voice")
   }
-  template
 }
 
 ///|
@@ -644,28 +549,24 @@ impl @control.ControlSource for HeldOnset with fn reader(_, _) {
 /// A pool of 4 voices whose template binds all four envelope keys, so a note
 /// that carries a hold gates for its attack and hold.
 fn held_pool(context : @dsp.DspContext) -> @voice.VoicePool {
-  let graph = document([
-    ("osc", @graph.Node::oscillator(@dsp.Waveform::Saw, 220.0)),
-    (
-      "env",
-      @graph.Node::adsr(attack=0.0005, decay=0.001, sustain=0.6, release=0.002),
-    ),
-    ("shaped", @graph.Node::mul("osc", "env")),
-    ("out", @graph.Node::output("shaped")),
-  ])
-  let template = graph.with_controls([
-    @graph.Binding::param(
-      key=@control.Control::Note,
-      node="osc",
-      param=Frequency,
-      unit=MidiToHz,
-    ),
-    @graph.Binding::param(key=Attack, node="env", param=Attack),
-    @graph.Binding::param(key=Decay, node="env", param=Decay),
-    @graph.Binding::param(key=Sustain, node="env", param=Sustain),
-    @graph.Binding::param(key=Release, node="env", param=Release),
-    @graph.Binding::gate(key=Gate, node="env"),
-  ]) catch {
+  let template : @graph.Patch[@control.Control] = @graph.Patch::build(b => {
+    let osc = b.saw(
+      b.param(@control.Control::Note, default=220.0, unit=MidiToHz),
+    )
+    let env = b
+      .adsr(
+        gate=b.gate(Gate),
+        attack=0.0005,
+        decay=0.001,
+        sustain=0.6,
+        release=0.002,
+      )
+      .bind(Attack, Attack)
+      .bind(Decay, Decay)
+      .bind(Sustain, Sustain)
+      .bind(Release, Release)
+    osc * env
+  }) catch {
     _ => abort("bind held voice")
   }
   @voice.VoicePool(template, context, max_voices=4) catch {

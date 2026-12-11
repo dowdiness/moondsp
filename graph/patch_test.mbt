@@ -541,3 +541,71 @@ test "Patch::build_stereo rejects a StereoSignal from another builder" {
   }
   @debug.assert_eq(err, Err(@graph.PatchError::CrossBuilderSignal))
 }
+
+///|
+test "PatchBuilder::feedback wires mono feedback cycles without extra nodes" {
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
+  let patch : @graph.Patch[Unit] = @graph.Patch::build(b => {
+    let input = b.constant(1.0)
+    b.feedback(prev => (input + prev).gain(0.5).clip(1.0))
+  })
+  let audio = @graph.AudioPatch(patch, context)
+  assert_true(audio.has_feedback_edges())
+  audio.process()
+  // sample 0: (1.0 + 0.0) * 0.5 = 0.5
+  // sample 1: (1.0 + 0.5) * 0.5 = 0.75
+  // sample 2: (1.0 + 0.75) * 0.5 = 0.875
+  // sample 3: (1.0 + 0.875) * 0.5 = 0.9375
+  assert_eq(audio.left()[0], (0.5 : Float))
+  assert_eq(audio.left()[1], (0.75 : Float))
+  assert_eq(audio.left()[2], (0.875 : Float))
+  assert_eq(audio.left()[3], (0.9375 : Float))
+}
+
+///|
+test "PatchBuilder::feedback works inside Patch::build_stereo" {
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=16,
+  )
+  let patch : @graph.Patch[Unit] = @graph.Patch::build_stereo(b => {
+    let osc = b.sine(b.constant(220.0))
+    b.feedback(prev => (osc + prev).gain(0.25).clip(0.9)).pan(-0.5)
+  })
+  let audio = @graph.AudioPatch(patch, context)
+  @debug.assert_eq(audio.channels(), @graph.Channels::Stereo)
+  assert_true(audio.has_feedback_edges())
+  audio.process()
+  assert_true(audio.left().any(s => s != 0.0))
+}
+
+///|
+test "Patch::build rejects foreign Signal across operators and feedback" {
+  let mut leaked : @graph.Signal[Unit]? = None
+  let _ = @graph.Patch::build(b => {
+    let s = b.constant(1.0)
+    leaked = Some(s)
+    s
+  })
+  let foreign = leaked.unwrap()
+  let op_err : Result[Unit, @graph.PatchError] = try {
+    let _ = @graph.Patch::build(b => {
+      (b.constant(1.0) + foreign).gain(0.5) - b.constant(0.1)
+    })
+    Ok(())
+  } catch {
+    e => Err(e)
+  }
+  @debug.assert_eq(op_err, Err(@graph.PatchError::CrossBuilderSignal))
+
+  let fb_err : Result[Unit, @graph.PatchError] = try {
+    let _ = @graph.Patch::build(b => b.feedback(_ => foreign).gain(0.5))
+    Ok(())
+  } catch {
+    e => Err(e)
+  }
+  @debug.assert_eq(fb_err, Err(@graph.PatchError::CrossBuilderSignal))
+}

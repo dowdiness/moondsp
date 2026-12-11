@@ -15,55 +15,33 @@ priv struct CompiledStereoProof {
 let compiled_stereo : GraphSlot[CompiledStereoProof] = GraphSlot(compile=fn(
   ctx,
 ) raise {
-  let graph = compile_graph(
-    try! @moondsp.Patch([
-      ("constant", @moondsp.Node::constant(1.0)),
-      (
-        "osc",
-        @moondsp.Node::oscillator(
-          @moondsp.Waveform::Sine,
-          BROWSER_COMPILED_DEFAULT_FREQ,
-        ),
-      ),
-      ("osc_gain", @moondsp.Node::gain("osc", BROWSER_COMPILED_OSC_GAIN)),
-      ("base_mix", @moondsp.Node::mix("constant", "osc_gain")),
-      ("feedback_mix", @moondsp.Node::mix("base_mix", "feedback_gain")),
-      (
-        "feedback_gain",
-        @moondsp.Node::gain("feedback_mix", BROWSER_COMPILED_DEFAULT_GAIN),
-      ),
-      ("pan", @moondsp.Node::pan("feedback_gain", BROWSER_COMPILED_DEFAULT_PAN)),
-      (
-        "delay",
-        @moondsp.Node::delay(
-          input="pan",
-          max_delay=BROWSER_COMPILED_DELAY_CAPACITY.to_double() /
-            ctx.sample_rate().hz(),
-          delay=0.0,
-        ),
-      ),
-      (
-        "filter",
-        @moondsp.Node::biquad(
-          input="delay",
-          mode=@moondsp.BiquadMode::LowPass,
-          cutoff_hz=BROWSER_COMPILED_DEFAULT_CUTOFF,
-          q=BROWSER_COMPILED_FILTER_Q,
-        ),
-      ),
-      ("clip", @moondsp.Node::clip("filter", BROWSER_COMPILED_CLIP_THRESHOLD)),
-      ("out", @moondsp.Node::output("clip")),
-    ]),
-    [
-      ("osc", Frequency),
-      ("feedback_gain", Gain),
-      ("pan", Position),
-      ("delay", DelayTime),
-      ("filter", Cutoff),
-    ],
-    ctx,
-    Stereo,
-  )
+  let patch = try! @moondsp.Patch::build_stereo(b => {
+    let osc = b
+      .sine(b.param("osc", default=BROWSER_COMPILED_DEFAULT_FREQ))
+      .gain(BROWSER_COMPILED_OSC_GAIN)
+    let base_mix = b.constant(1.0) + osc
+    let looped = b.feedback(fb => {
+      (base_mix + fb)
+      .gain(BROWSER_COMPILED_DEFAULT_GAIN)
+      .bind("feedback_gain", Gain)
+    })
+    looped
+    .pan(BROWSER_COMPILED_DEFAULT_PAN)
+    .bind("pan", Position)
+    .delay(
+      max_delay=BROWSER_COMPILED_DELAY_CAPACITY.to_double() /
+        ctx.sample_rate().hz(),
+      delay=0.0,
+    )
+    .bind("delay", DelayTime)
+    .lowpass(
+      cutoff_hz=BROWSER_COMPILED_DEFAULT_CUTOFF,
+      q=BROWSER_COMPILED_FILTER_Q,
+    )
+    .bind("filter", Cutoff)
+    .clip(BROWSER_COMPILED_CLIP_THRESHOLD)
+  })
+  let graph = @moondsp.AudioPatch(patch, ctx, channels=Stereo)
   let freq = graph.control("osc").unwrap()
   let gain = graph.control("feedback_gain").unwrap()
   let pan = graph.control("pan").unwrap()

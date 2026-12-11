@@ -2,17 +2,9 @@
 let compiled_stereo_hot_swap : GraphSlot[@moondsp.LivePatch[String]] = GraphSlot(compile=fn(
     ctx,
   ) raise {
-    let active : @moondsp.Patch[String] = try! bind_params(
-      try! @moondsp.Patch([
-        (
-          "constant",
-          @moondsp.Node::constant(BROWSER_STEREO_HOT_SWAP_OLD_CONSTANT),
-        ),
-        ("pan", @moondsp.Node::pan("constant", 0.0)),
-        ("out", @moondsp.Node::output("pan")),
-      ]),
-      [],
-    )
+    let active : @moondsp.Patch[String] = try! @moondsp.Patch::build_stereo(b => {
+      b.constant(BROWSER_STEREO_HOT_SWAP_OLD_CONSTANT).pan(0.0)
+    })
     @moondsp.LivePatch(
       active,
       ctx,
@@ -48,17 +40,9 @@ pub fn queue_compiled_stereo_hot_swap() -> Bool {
     Some(h) => h
     None => return set_browser_not_initialized("compiled_stereo_hot_swap.queue")
   }
-  let replacement : @moondsp.Patch[String] = try! bind_params(
-    try! @moondsp.Patch([
-      (
-        "constant",
-        @moondsp.Node::constant(BROWSER_STEREO_HOT_SWAP_NEW_CONSTANT),
-      ),
-      ("pan", @moondsp.Node::pan("constant", 0.0)),
-      ("out", @moondsp.Node::output("pan")),
-    ]),
-    [],
-  )
+  let replacement : @moondsp.Patch[String] = try! @moondsp.Patch::build_stereo(b => {
+    b.constant(BROWSER_STEREO_HOT_SWAP_NEW_CONSTANT).pan(0.0)
+  })
   try hot_swap.swap(replacement) catch {
     RecompileRejected(error) =>
       set_browser_compile_error("compiled_stereo_hot_swap.queue", error)
