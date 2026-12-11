@@ -286,4 +286,28 @@ test "bench/float_voice/hit_voice" (b : @bench.T) {
     }
     b.keep(block[0])
   })
+  // The same four voices, each tick summed as the single-voice parts are,
+  // without `render`.
+  b.bench(name="voice_double_4x_summed", () => {
+    blocks += 1
+    let mut sum : Double = 0.0
+    for i, v in four_double {
+      v.strike(doubles[(blocks + i) % 2])
+      for _ in 0..<BLOCK {
+        sum += v.tick()
+      }
+    }
+    b.keep(sum)
+  })
+  b.bench(name="voice_float_4x_summed", () => {
+    blocks += 1
+    let mut sum : Float = 0.0
+    for i, v in four {
+      v.strike(tunings[(blocks + i) % 2])
+      for _ in 0..<BLOCK {
+        sum += v.tick()
+      }
+    }
+    b.keep(sum)
+  })
 }
