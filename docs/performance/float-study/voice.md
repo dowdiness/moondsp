@@ -2,7 +2,7 @@
 
 Issue [#458](https://github.com/dowdiness/moondsp/issues/458), stages A and B. The prototypes live in [`proto/float_voice`](../../../proto/float_voice), which imports no moondsp package; `dsp` is unchanged and remains the Double baseline. Proposed decisions: [ADR-0044](../../decisions/0044-voice-hot-path-numerics.md). Inventory of every production `Double`/`Float` use: [inventory.md](inventory.md).
 
-**Result.** A Q0.32 phase, a `Float` minimax sine and countdown ramps and envelopes meet every precision criterion below, except two domain limits each recorded as a counterexample. They allocate nothing, and on Cortex-M33 their per-sample code calls no software double routine. A STRIKE-shaped voice built from them executes 274 Cortex-M33 instructions per sample in its worst block. At the 1.47–1.56 cycles per instruction calibrated against Sapling's board times, that is an **estimated 2.7–2.9 µs per voice-sample**: about 9× faster than the measured 24.6 µs Double voice, but **short of Sapling's 2.0 µs gate**. Precision is no longer the bottleneck; fixed per-sample work is (see [Board estimate](#board-estimate)). No board run has measured these parts.
+**Result.** A Q0.32 phase, a `Float` minimax sine and countdown ramps and envelopes meet every precision criterion below, except two domain limits each recorded as a counterexample. They allocate nothing, and on Cortex-M33 their per-sample code calls no software double routine. A STRIKE-shaped voice built from them executes 274 Cortex-M33 instructions per sample in its worst block. At the 1.47–1.56 cycles per instruction calibrated against Sapling's board times, that is an **estimated 2.7–2.9 µs per voice-sample**: against 24.6 µs measured for STRIKE's Double voice on the board, about a ninth, but **short of Sapling's 2.0 µs gate**; the ratio compares an emulator estimate for a STRIKE-shaped voice with a board measurement, and holds only until the board run. Precision is no longer the bottleneck; fixed per-sample work is (see [Board estimate](#board-estimate)). No board run has measured these parts.
 
 ## Baselines and tools
 
@@ -72,7 +72,7 @@ Both countdown ramps land exactly, stay monotone and between their ends after re
 
 ### PhaseStep smoothing
 
-`StepSmootherDouble` checks the weight once, in `Keep`, and drops `Smoothable for PhaseStep`'s per-sample `is_finite` and clamps: `ParamSmoother::tick`'s strictly-between rule already sends a mean outside the two values to the target, so every value matches `dsp` bit for bit (quickcheck). `StepSmootherQ32` moves `trunc(rest·(target − current))` units a tick with `rest = 1 − keep` rounded once; it ends on its target, stays monotone and within 0.1 cent of the Double glide. Its last jump is below `1/rest` units: 0.011 Hz for a 20 ms glide at 48 kHz, but **5.4 Hz for a 10 s glide** (measured). Long smoothing needs wider state than Q0.32 (ADR-0044).
+`StepSmootherDouble` checks the weight once, in `Keep`, and drops `Smoothable for PhaseStep`'s per-sample `is_finite` and clamps: `ParamSmoother::tick`'s strictly-between rule already sends a mean outside the two values to the target, so every value matches `dsp` bit for bit (quickcheck). `StepSmootherQ32` moves `trunc(rest·(target − current))` units a tick with `rest = 1 − keep` rounded once, keeping `dsp`'s strictly-between rule, so a move that would reach or pass the target takes it; a glide wider than half a turn per sample moves in `Float` from the current value. It ends on its target, stays monotone and within 0.1 cent of the Double glide, and a near-zero time lands on the first tick even across the full step range. Its last jump is below `1/rest` units: 0.011 Hz for a 20 ms glide at 48 kHz, but **5.4 Hz for a 10 s glide** (measured). Long smoothing needs wider state than Q0.32 (ADR-0044).
 
 ### Effects separated
 
@@ -89,7 +89,7 @@ Both countdown ramps land exactly, stay monotone and between their ends after re
 
 ### Composite voice
 
-`HitVoice` has the per-sample work of Sapling's STRIKE voice: six ramps, three envelopes, two Q0.32 sines with PM, two `Float`-to-Q0.32 step conversions and a `Float` drive curve. After each strike it was compared with a Double mirror built from `dsp`'s `Oscillator`, `ParamRamp`, `Adsr` and `PhaseStep` (`mirror_test.mbt`). With stage lengths that `Adsr` reaches exactly (powers of two in samples), the largest differences over 10 ms after strikes from silence, while ringing, and back were −119.5, −114.5 and −105.2 dBFS, within the −80 dBFS criterion. With STRIKE's 3 ms attack they were −58.5, −64.5 and **−33.0 dBFS**, failing it. This is not precision: `Adsr` reaches 1 a tick late (above), the depth envelope then lags one tick, and phase modulation scales that into the carrier. The criterion is kept for exact lengths; the stage-timing change is an intended behavior change that stage C must state and test (ADR-0044). Rendering in blocks of 1, 64 or 256 samples gives identical samples.
+`HitVoice` has the per-sample work of Sapling's STRIKE voice: six ramps, three envelopes, two Q0.32 sines with PM, two `Float`-to-Q0.32 step conversions and a `Float` drive curve. After each strike it was compared with a Double mirror built from `dsp`'s `Oscillator`, `ParamRamp`, `Adsr` and `PhaseStep` (`mirror_test.mbt`). With stage lengths that `Adsr` reaches exactly (powers of two in samples), the largest differences over 10 ms after strikes from silence, while ringing, and back were −119.5, −114.5 and −105.2 dBFS, within the −80 dBFS criterion. With STRIKE's 3 ms attack they were −58.5, −64.5 and **−33.0 dBFS**, failing it. This is not precision: `Adsr` reaches 1 a tick late (above). In the first two windows the depth envelope lags one tick, and phase modulation scales that into the carrier. The third comes from the pitch-drop envelope, whose 144-sample attack (when restruck while ringing) also ends a tick apart; that shifts the carrier's pitch curve and leaves a lasting phase offset. Without a pitch drop the third window measures −103.6 dBFS. The criterion is kept for exact lengths; the stage-timing change is an intended behavior change that stage C must state and test (ADR-0044). Rendering in blocks of 1, 64 or 256 samples gives identical samples.
 
 ## Generated code
 
@@ -122,10 +122,10 @@ Both countdown ramps land exactly, stay monotone and between their ends after re
 | PM pair, Q0.32 | 4.50 | 5.79 | **20.73** |
 | ramp moving, `dsp` / Float countdown | 2.01 / 1.89 | 3.60 / 2.06 | 2.66 / 3.06 |
 | ADSR decaying, `dsp` / counted | 2.10 / 2.13 | 3.06 / 2.58 | 3.28 / 3.72 |
-| smoother gliding, `dsp` / Q0.32 | 2.75 / 2.17 | 3.43 / 2.64 | 3.52 / 2.98 |
+| smoother gliding, `dsp` / Q0.32 (rerun after restoring the strictly-between rule) | 3.20 / 2.59 | 3.78 / **4.94** | 3.53 / 3.32 |
 | voice struck every block, Double mirror / Float | 14.98 / 8.13 | 24.92 / 14.94 | 32.08 / **34.22** |
 
-On JS the Float voice is 7 % slower than the Double mirror and the Q0.32 PM pair 49 % slower than `dsp`'s, because of `Math.fround` and unsigned-integer coercions. The browser renders on wasm-gc, where the Float voice is 40 % faster; the JS backend does not render audio today.
+The Q0.32 smoother is slower than `dsp`'s on wasm-gc in this run; not investigated. On JS the Float voice is 7 % slower than the Double mirror and the Q0.32 PM pair 49 % slower than `dsp`'s, because of `Math.fround` and unsigned-integer coercions. The browser renders on wasm-gc, where the Float voice is 40 % faster; the JS backend does not render audio today.
 
 ## Board estimate
 
@@ -143,7 +143,7 @@ On JS the Float voice is 7 % slower than the Double mirror and the Q0.32 PM pair
 | Never struck | 221.5–222.7 | 2.17–2.32 |
 | Sapling gate, STRIKE struck every block, slowest block ÷ 256 (SRAM, measured, Double) | — | 24.6 |
 
-The gate is **2.0 µs** (target 1.0): on this estimate the parts reach 2.7–2.9 µs, about 9× faster than the Double voice but 35–43 % over the gate. The estimate assumes the calibration parts' cycles per instruction hold for the voice; branches, loads and `softfp` register moves are a larger share of the voice, so the board may differ in either direction. The strike's `Double` setup ran libgcc in the emulator; on the board the Pico SDK's routines run it. Where the instructions go, per sample of the worst block, counted function by function in a build without inlining (379 in all; inlining removes about a third of that, mostly calls and `softfp` moves):
+The gate is **2.0 µs** (target 1.0): on this estimate the parts reach 2.7–2.9 µs, about a ninth of the Double voice's measured 24.6 µs (estimate against measurement) but 35–43 % over the gate. The estimate assumes the calibration parts' cycles per instruction hold for the voice; branches, loads and `softfp` register moves are a larger share of the voice, so the board may differ in either direction. The strike's `Double` setup ran libgcc in the emulator; on the board the Pico SDK's routines run it. Where the instructions go, per sample of the worst block, counted function by function in a build without inlining (379 in all; inlining removes about a third of that, mostly calls and `softfp` moves):
 
 | Part | Instructions per sample |
 |---|---:|

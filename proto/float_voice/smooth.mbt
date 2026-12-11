@@ -85,8 +85,8 @@ pub fn StepSmootherDouble::tick(self : StepSmootherDouble) -> Double {
 /// `1 − keep` rounded once to `Float` from `Double`, so the time constant
 /// keeps 2⁻²⁴ relative precision however close `keep` is to 1. The
 /// difference is exact unless it exceeds half a turn per sample. A move
-/// under one unit ends the glide on the target, as `dsp`'s rule does when
-/// rounding stalls; that last jump is below `1 / rest` units, 2⁻³²·τ·sr
+/// under one unit, or one that would reach or pass the target, ends the glide
+/// on the target, as `dsp`'s rule does; that last jump is below `1 / rest` units, 2⁻³²·τ·sr
 /// turns for a time constant τ (0.011 Hz at 20 ms and 48 kHz, 5.4 Hz at
 /// 10 s), so this suits pitch glides, not slow sweeps.
 pub struct StepSmootherQ32 {
@@ -127,13 +127,21 @@ pub fn StepSmootherQ32::tick(self : StepSmootherQ32) -> StepQ32 {
   guard current != target else { return StepQ32::of_units(current) }
   let difference = target - current
   // The difference wraps only beyond half a turn per sample; then its sign
-  // disagrees with the order of the two.
-  let distance = if (difference < 0) == (target < current) {
-    Float::from_int(difference)
+  // disagrees with the order of the two, and the move is taken in `Float`
+  // from `current`, where it cannot saturate.
+  let next = if (difference < 0) == (target < current) {
+    current + (self.rest * Float::from_int(difference)).to_int()
   } else {
-    Float::from_int(target) - Float::from_int(current)
+    let from = Float::from_int(current)
+    (from + self.rest * (Float::from_int(target) - from)).to_int()
   }
-  let next = current + (self.rest * distance).to_int()
-  self.current = if next != current { next } else { target }
+  // `dsp`'s rule: keep a move only if it lands strictly between the two. A
+  // distance rounded up with `rest` near 1 takes the target instead.
+  self.current = if (current < next && next < target) ||
+    (target < next && next < current) {
+    next
+  } else {
+    target
+  }
   StepQ32::of_units(self.current)
 }

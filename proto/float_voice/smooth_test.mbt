@@ -97,6 +97,27 @@ test "a Q0.32 glide ends on its target, moves monotonically, and stays within 0.
 }
 
 ///|
+test "a Q0.32 smoother with a time near zero lands on its target on the first tick, never past it" {
+  let keep = @float_voice.Keep::of_seconds(1.0e-9, RATE).unwrap()
+  for
+    pair in [
+      (0, 2147483647),
+      (2147483647, -2147483648),
+      (-2147483648, 2147483647),
+      (100, 16777217),
+      (-16777217, 3),
+    ] {
+    let fixed = @float_voice.StepSmootherQ32(
+      @float_voice.StepQ32::of_units(pair.0),
+      keep~,
+    )
+    let target = @float_voice.StepQ32::of_units(pair.1)
+    fixed.set_target(target)
+    assert_eq(fixed.tick(), target)
+  }
+}
+
+///|
 /// The jump in Hz with which a Q0.32 glide of `seconds` from 220 to 440 Hz
 /// ends.
 fn final_jump_hz(seconds : Double) -> Double {

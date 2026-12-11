@@ -192,6 +192,10 @@ def web(tmp):
     run("moon", "-C", str(module), "build", "--release", "--target", "wasm-gc", "--output-wat")
     wat = next((module / "_build/wasm-gc/release/build/main").glob("*.wat")).read_text()
     funcs = bodies(wat, r"^\s*\(func \$(\S+)", r"^\s*\(func ")
+    # moonc may inline any part except the voice's own tick, which the probe
+    # calls through `render`; finding none means the name match broke.
+    if not any(WEB_PROTO in n and "8HitVoice4tick" in n for n in funcs):
+        failures.append("wasm-gc: HitVoice::tick not found; nothing was checked")
     print("\nwasm-gc, per-sample candidates that moonc kept as functions")
     print("| Function | f32 ops | f64 ops | f32↔f64 | allocations | calls |")
     print("|---|---:|---:|---:|---:|---|")
@@ -210,6 +214,8 @@ def web(tmp):
     run("moon", "-C", str(module), "build", "--release", "--target", "js")
     js = next((module / "_build/js/release/build/main").glob("*.js")).read_text()
     funcs = bodies(js, r"^function (\S+)\(", r"^}$")
+    if not any(WEB_PROTO in n and "8HitVoice4tick" in n for n in funcs):
+        failures.append("js: HitVoice::tick not found; nothing was checked")
     print("\nJS, per-sample candidates that moonc kept as functions")
     print("| Function | Math.fround | allocations |")
     print("|---|---:|---:|")
