@@ -367,7 +367,7 @@ test "compiled stereo graph voice path responds to runtime pan updates" {
   let left_output = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
   let right_output = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
 
-  compiled.process(context)
+  compiled.process()
 
   keep_block(compiled.left(), left_output)
 
@@ -391,13 +391,13 @@ test "compiled stereo graph voice path responds to runtime pan updates" {
 
   assert_true(
     compiled.apply(
-      staged(key => compiled.slot(key), [
+      staged(key => compiled.control(key), [
         (Param("pan", Position), GRAPH_STEREO_HARD_LEFT),
       ]),
     )
     is Applied,
   )
-  compiled.process(context)
+  compiled.process()
   keep_block(compiled.left(), left_output)
   keep_block(compiled.right(), right_output)
 
@@ -445,7 +445,7 @@ test "compiled stereo graph applies batched control frames" {
 
   assert_true(
     compiled.apply(
-      staged(key => compiled.slot(key), [
+      staged(key => compiled.control(key), [
         (Param("gain", Gain), GRAPH_STEREO_BATCH_GAIN),
         (Param("pan", Position), GRAPH_STEREO_HARD_LEFT),
         (Param("post", Gain), HALF_GAIN),
@@ -453,7 +453,7 @@ test "compiled stereo graph applies batched control frames" {
     )
     is Applied,
   )
-  compiled.process(context)
+  compiled.process()
   keep_block(compiled.left(), left_output)
   keep_block(compiled.right(), right_output)
 
@@ -467,7 +467,7 @@ test "compiled stereo graph applies batched control frames" {
 
   assert_true(
     compiled.apply(
-      staged(key => compiled.slot(key), [
+      staged(key => compiled.control(key), [
         (Param("pan", Position), GRAPH_STEREO_CENTER),
         (Param("pan", Position), GRAPH_STEREO_HARD_RIGHT),
         (Param("clip", Threshold), GRAPH_STEREO_CLIP),
@@ -475,7 +475,7 @@ test "compiled stereo graph applies batched control frames" {
     )
     is Applied,
   )
-  compiled.process(context)
+  compiled.process()
   keep_block(compiled.left(), left_output)
   keep_block(compiled.right(), right_output)
 
@@ -530,12 +530,12 @@ test "compiled stereo graph stereo biquad retune changes output" {
   let retuned_left = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
   let retuned_right = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
 
-  baseline.process(context)
+  baseline.process()
 
   keep_block(baseline.left(), baseline_left)
 
   keep_block(baseline.right(), baseline_right)
-  retuned.process(context)
+  retuned.process()
   keep_block(retuned.left(), retuned_left)
   keep_block(retuned.right(), retuned_right)
 
@@ -558,13 +558,13 @@ test "compiled stereo graph stereo biquad retune changes output" {
 
   assert_true(
     retuned.apply(
-      staged(key => retuned.slot(key), [
+      staged(key => retuned.control(key), [
         (Param("filter", Cutoff), GRAPH_STEREO_FILTER_RETUNED_CUTOFF),
       ]),
     )
     is Applied,
   )
-  retuned.process(context)
+  retuned.process()
   keep_block(retuned.left(), retuned_left)
   keep_block(retuned.right(), retuned_right)
 
@@ -618,18 +618,18 @@ test "compiled stereo graph stereo delay retune changes output" {
   let retuned_left = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
   let retuned_right = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
 
-  baseline.process(context)
+  baseline.process()
 
   keep_block(baseline.left(), baseline_left)
 
   keep_block(baseline.right(), baseline_right)
   assert_true(
     retuned.apply(
-      staged(key => retuned.slot(key), [(Param("delay", DelayTime), 0.0)]),
+      staged(key => retuned.control(key), [(Param("delay", DelayTime), 0.0)]),
     )
     is Applied,
   )
-  retuned.process(context)
+  retuned.process()
   keep_block(retuned.left(), retuned_left)
   keep_block(retuned.right(), retuned_right)
 
@@ -703,26 +703,26 @@ test "compiled stereo graph stereo delay feedback increases tail energy" {
   let retuned_left = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
   let retuned_right = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
 
-  baseline.process(context)
+  baseline.process()
 
   keep_block(baseline.left(), baseline_left)
 
   keep_block(baseline.right(), baseline_right)
-  retuned.process(context)
+  retuned.process()
   keep_block(retuned.left(), retuned_left)
   keep_block(retuned.right(), retuned_right)
   assert_true(
     retuned.apply(
-      staged(key => retuned.slot(key), [
+      staged(key => retuned.control(key), [
         (Param("delay", Feedback), GRAPH_STEREO_DELAY_FEEDBACK),
       ]),
     )
     is Applied,
   )
-  baseline.process(context)
+  baseline.process()
   keep_block(baseline.left(), baseline_left)
   keep_block(baseline.right(), baseline_right)
-  retuned.process(context)
+  retuned.process()
   keep_block(retuned.left(), retuned_left)
   keep_block(retuned.right(), retuned_right)
 
@@ -791,10 +791,10 @@ test "compiled graph stereo delay mixdown matches equivalent mono delay path" {
   )
   let mono_output = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
 
-  stereo_mixdown.process(context)
+  stereo_mixdown.process()
 
   keep_block(stereo_mixdown.left(), stereo_mixdown_output)
-  mono.process(context)
+  mono.process()
   keep_block(mono.left(), mono_output)
 
   assert_true(
@@ -849,10 +849,10 @@ test "compiled graph stereo mixdown matches equivalent mono gain path" {
   )
   let mono_output = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
 
-  stereo_mixdown.process(context)
+  stereo_mixdown.process()
 
   keep_block(stereo_mixdown.left(), stereo_mixdown_output)
-  mono.process(context)
+  mono.process()
   keep_block(mono.left(), mono_output)
 
   assert_true(
@@ -881,10 +881,10 @@ test "compiled graph z^-1 feedback cycle persists across blocks and stays bounde
   let first_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
   let second_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
 
-  compiled.process(context)
+  compiled.process()
 
   keep_block(compiled.left(), first_block)
-  compiled.process(context)
+  compiled.process()
   keep_block(compiled.left(), second_block)
 
   assert_true(integration_buffer_is_finite_and_bounded(first_block, 1.0))
@@ -923,19 +923,19 @@ test "compiled graph z^-1 feedback cycle applies batched runtime changes" {
   let first_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
   let second_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
 
-  compiled.process(context)
+  compiled.process()
 
   keep_block(compiled.left(), first_block)
   assert_true(
     compiled.apply(
-      staged(key => compiled.slot(key), [
+      staged(key => compiled.control(key), [
         (Param("constant", Value), GRAPH_FEEDBACK_RETUNED_CONSTANT),
         (Param("feedback", Gain), GRAPH_FEEDBACK_RETUNED_GAIN),
       ]),
     )
     is Applied,
   )
-  compiled.process(context)
+  compiled.process()
   keep_block(compiled.left(), second_block)
 
   assert_true(integration_buffer_is_finite_and_bounded(second_block, 0.75))
@@ -969,12 +969,12 @@ test "compiled stereo graph mono z^-1 feedback cycle persists across blocks" {
   let second_left = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
   let second_right = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
 
-  compiled.process(context)
+  compiled.process()
 
   keep_block(compiled.left(), first_left)
 
   keep_block(compiled.right(), first_right)
-  compiled.process(context)
+  compiled.process()
   keep_block(compiled.left(), second_left)
   keep_block(compiled.right(), second_right)
 
@@ -1040,21 +1040,21 @@ test "compiled stereo graph mono z^-1 feedback cycle applies batched runtime cha
   let second_left = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
   let second_right = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
 
-  compiled.process(context)
+  compiled.process()
 
   keep_block(compiled.left(), first_left)
 
   keep_block(compiled.right(), first_right)
   assert_true(
     compiled.apply(
-      staged(key => compiled.slot(key), [
+      staged(key => compiled.control(key), [
         (Param("feedback", Gain), GRAPH_FEEDBACK_RETUNED_GAIN),
         (Param("pan", Position), GRAPH_STEREO_HARD_LEFT),
       ]),
     )
     is Applied,
   )
-  compiled.process(context)
+  compiled.process()
   keep_block(compiled.left(), second_left)
   keep_block(compiled.right(), second_right)
 
@@ -1104,11 +1104,11 @@ test "compiled graph hot swap crossfades between bounded mono graphs" {
       _ => true
     },
   )
-  hot_swap.process(context)
+  hot_swap.process()
   keep_block(hot_swap.left(), first_block)
-  hot_swap.process(context)
+  hot_swap.process()
   keep_block(hot_swap.left(), second_block)
-  hot_swap.process(context)
+  hot_swap.process()
   keep_block(hot_swap.left(), settled_block)
 
   assert_true(integration_buffer_is_finite_and_bounded(first_block, 0.8))
@@ -1157,15 +1157,15 @@ test "compiled graph topology edit crossfades rebuilt mono graphs" {
   )
   assert_true(
     topology.apply(
-      staged(key => topology.slot(key), [(Param("gain", Gain), HALF_GAIN)]),
+      staged(key => topology.control(key), [(Param("gain", Gain), HALF_GAIN)]),
     )
     is Applied,
   )
-  topology.process(context)
+  topology.process()
   keep_block(topology.left(), first_block)
-  topology.process(context)
+  topology.process()
   keep_block(topology.left(), second_block)
-  topology.process(context)
+  topology.process()
   keep_block(topology.left(), settled_block)
 
   assert_true(
@@ -1221,11 +1221,11 @@ test "compiled graph topology edit rewires rebuilt mono graphs" {
       _ => true
     },
   )
-  topology.process(context)
+  topology.process()
   keep_block(topology.left(), first_block)
-  topology.process(context)
+  topology.process()
   keep_block(topology.left(), second_block)
-  topology.process(context)
+  topology.process()
   keep_block(topology.left(), settled_block)
 
   assert_true(integration_buffer_is_finite_and_bounded(first_block, 4.1))
@@ -1269,11 +1269,11 @@ test "compiled graph topology edit inserts rebuilt mono graphs" {
       _ => true
     },
   )
-  topology.process(context)
+  topology.process()
   keep_block(topology.left(), first_block)
-  topology.process(context)
+  topology.process()
   keep_block(topology.left(), second_block)
-  topology.process(context)
+  topology.process()
   keep_block(topology.left(), settled_block)
 
   assert_true(integration_buffer_is_finite_and_bounded(first_block, 1.2))
@@ -1314,11 +1314,11 @@ test "compiled graph topology edit deletes rebuilt mono graphs" {
       _ => true
     },
   )
-  topology.process(context)
+  topology.process()
   keep_block(topology.left(), first_block)
-  topology.process(context)
+  topology.process()
   keep_block(topology.left(), second_block)
-  topology.process(context)
+  topology.process()
   keep_block(topology.left(), settled_block)
 
   assert_true(integration_buffer_is_finite_and_bounded(first_block, 1.2))
@@ -1373,11 +1373,11 @@ test "compiled graph topology edit insert delete roundtrip restores rebuilt mono
       _ => true
     },
   )
-  topology.process(context)
+  topology.process()
   keep_block(topology.left(), insert_first_block)
-  topology.process(context)
+  topology.process()
   keep_block(topology.left(), insert_second_block)
-  topology.process(context)
+  topology.process()
   keep_block(topology.left(), inserted_block)
 
   assert_true(
@@ -1387,11 +1387,11 @@ test "compiled graph topology edit insert delete roundtrip restores rebuilt mono
       _ => true
     },
   )
-  topology.process(context)
+  topology.process()
   keep_block(topology.left(), delete_first_block)
-  topology.process(context)
+  topology.process()
   keep_block(topology.left(), delete_second_block)
-  topology.process(context)
+  topology.process()
   keep_block(topology.left(), restored_block)
 
   assert_true(integration_buffer_is_finite_and_bounded(insert_first_block, 1.2))
@@ -1451,13 +1451,13 @@ test "compiled stereo graph hot swap preserves bounded stereo output" {
       _ => true
     },
   )
-  hot_swap.process(context)
+  hot_swap.process()
   keep_block(hot_swap.left(), first_left)
   keep_block(hot_swap.right(), first_right)
-  hot_swap.process(context)
+  hot_swap.process()
   keep_block(hot_swap.left(), second_left)
   keep_block(hot_swap.right(), second_right)
-  hot_swap.process(context)
+  hot_swap.process()
   keep_block(hot_swap.left(), settled_left)
   keep_block(hot_swap.right(), settled_right)
 
@@ -1555,19 +1555,19 @@ test "compiled stereo graph topology edit crossfades rebuilt stereo graphs" {
   )
   assert_true(
     topology.apply(
-      staged(key => topology.slot(key), [
+      staged(key => topology.control(key), [
         (Param("pan", Position), GRAPH_STEREO_HARD_LEFT),
       ]),
     )
     is Applied,
   )
-  topology.process(context)
+  topology.process()
   keep_block(topology.left(), first_left)
   keep_block(topology.right(), first_right)
-  topology.process(context)
+  topology.process()
   keep_block(topology.left(), second_left)
   keep_block(topology.right(), second_right)
-  topology.process(context)
+  topology.process()
   keep_block(topology.left(), settled_left)
   keep_block(topology.right(), settled_right)
 
@@ -1646,10 +1646,10 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
   let output = @moondsp.AudioBuffer::filled(GRAPH_VOICE_BLOCK_SIZE)
 
   assert_true(
-    compiled.apply(staged(key => compiled.slot(key), [(Gate("env"), 1.0)]))
+    compiled.apply(staged(key => compiled.control(key), [(Gate("env"), 1.0)]))
     is Applied,
   )
-  compiled.process(context)
+  compiled.process()
   keep_block(compiled.left(), output)
 
   assert_true(
@@ -1659,11 +1659,11 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
 
   assert_true(
     compiled.apply(
-      staged(key => compiled.slot(key), [(Param("gain", Gain), 0.0)]),
+      staged(key => compiled.control(key), [(Param("gain", Gain), 0.0)]),
     )
     is Applied,
   )
-  compiled.process(context)
+  compiled.process()
   keep_block(compiled.left(), output)
 
   assert_true(
@@ -1674,7 +1674,7 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
 
   assert_true(
     compiled.apply(
-      staged(key => compiled.slot(key), [
+      staged(key => compiled.control(key), [
         (Param("gain", Gain), GRAPH_VOICE_GAIN),
       ]),
     )
@@ -1682,13 +1682,13 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
   )
   assert_true(
     compiled.apply(
-      staged(key => compiled.slot(key), [
+      staged(key => compiled.control(key), [
         (Param("delay", DelayTime), GRAPH_VOICE_DELAY),
       ]),
     )
     is Applied,
   )
-  compiled.process(context)
+  compiled.process()
   keep_block(compiled.left(), output)
 
   assert_true(
@@ -1697,10 +1697,10 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
   assert_true(integration_any_non_zero(output))
 
   assert_true(
-    compiled.apply(staged(key => compiled.slot(key), [(Gate("env"), 0.0)]))
+    compiled.apply(staged(key => compiled.control(key), [(Gate("env"), 0.0)]))
     is Applied,
   )
-  compiled.process(context)
+  compiled.process()
   keep_block(compiled.left(), output)
 
   assert_true(
@@ -1708,7 +1708,7 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
   )
 
   for repeat = 0; repeat < 6; repeat = repeat + 1 {
-    compiled.process(context)
+    compiled.process()
     keep_block(compiled.left(), output)
   }
 
@@ -1770,14 +1770,14 @@ test "compiled graph control frames apply batched runtime changes per block" {
 
   assert_true(
     compiled.apply(
-      staged(key => compiled.slot(key), [
+      staged(key => compiled.control(key), [
         (Gate("env"), 1.0),
         (Param("gain", Gain), 0.0),
       ]),
     )
     is Applied,
   )
-  compiled.process(context)
+  compiled.process()
   keep_block(compiled.left(), output)
 
   assert_true(
@@ -1787,14 +1787,14 @@ test "compiled graph control frames apply batched runtime changes per block" {
 
   assert_true(
     compiled.apply(
-      staged(key => compiled.slot(key), [
+      staged(key => compiled.control(key), [
         (Param("gain", Gain), GRAPH_VOICE_GAIN),
         (Param("delay", DelayTime), 0.0),
       ]),
     )
     is Applied,
   )
-  compiled.process(context)
+  compiled.process()
   keep_block(compiled.left(), output)
 
   assert_true(
@@ -1803,10 +1803,10 @@ test "compiled graph control frames apply batched runtime changes per block" {
   assert_true(integration_any_non_zero(output))
 
   assert_true(
-    compiled.apply(staged(key => compiled.slot(key), [(Gate("env"), 0.0)]))
+    compiled.apply(staged(key => compiled.control(key), [(Gate("env"), 0.0)]))
     is Applied,
   )
-  compiled.process(context)
+  compiled.process()
   keep_block(compiled.left(), output)
 
   assert_true(
@@ -1815,7 +1815,7 @@ test "compiled graph control frames apply batched runtime changes per block" {
   assert_true(integration_any_non_zero(output))
 
   for repeat = 0; repeat < 6; repeat = repeat + 1 {
-    compiled.process(context)
+    compiled.process()
     keep_block(compiled.left(), output)
   }
 
@@ -1872,10 +1872,10 @@ test "compiled graph multi-source path responds to runtime biquad retune" {
     GRAPH_MULTI_SOURCE_BLOCK_SIZE,
   )
 
-  baseline.process(context)
+  baseline.process()
 
   keep_block(baseline.left(), baseline_output)
-  retuned.process(context)
+  retuned.process()
   keep_block(retuned.left(), retuned_output)
 
   assert_true(
@@ -1902,17 +1902,17 @@ test "compiled graph multi-source path responds to runtime biquad retune" {
 
   assert_true(
     retuned.apply(
-      staged(key => retuned.slot(key), [
+      staged(key => retuned.control(key), [
         (Param("filter", Cutoff), GRAPH_MULTI_SOURCE_RETUNED_CUTOFF),
       ]),
     )
     is Applied,
   )
 
-  baseline.process(context)
+  baseline.process()
 
   keep_block(baseline.left(), baseline_output)
-  retuned.process(context)
+  retuned.process()
   keep_block(retuned.left(), retuned_output)
 
   assert_true(
@@ -1972,25 +1972,25 @@ test "compiled graph runtime high-pass retune changes output directionally" {
   let baseline_output = @moondsp.AudioBuffer::filled(GRAPH_HIGHPASS_BLOCK_SIZE)
   let retuned_output = @moondsp.AudioBuffer::filled(GRAPH_HIGHPASS_BLOCK_SIZE)
 
-  baseline.process(context)
+  baseline.process()
 
   keep_block(baseline.left(), baseline_output)
-  retuned.process(context)
+  retuned.process()
   keep_block(retuned.left(), retuned_output)
 
   assert_true(
     retuned.apply(
-      staged(key => retuned.slot(key), [
+      staged(key => retuned.control(key), [
         (Param("filter", Cutoff), GRAPH_HIGHPASS_RETUNED_CUTOFF),
       ]),
     )
     is Applied,
   )
 
-  baseline.process(context)
+  baseline.process()
 
   keep_block(baseline.left(), baseline_output)
-  retuned.process(context)
+  retuned.process()
   keep_block(retuned.left(), retuned_output)
 
   assert_true(
@@ -2053,25 +2053,25 @@ test "compiled graph runtime band-pass retune changes output" {
   let baseline_output = @moondsp.AudioBuffer::filled(GRAPH_BANDPASS_BLOCK_SIZE)
   let retuned_output = @moondsp.AudioBuffer::filled(GRAPH_BANDPASS_BLOCK_SIZE)
 
-  baseline.process(context)
+  baseline.process()
 
   keep_block(baseline.left(), baseline_output)
-  retuned.process(context)
+  retuned.process()
   keep_block(retuned.left(), retuned_output)
 
   assert_true(
     retuned.apply(
-      staged(key => retuned.slot(key), [
+      staged(key => retuned.control(key), [
         (Param("filter", Cutoff), GRAPH_BANDPASS_RETUNED_CUTOFF),
       ]),
     )
     is Applied,
   )
 
-  baseline.process(context)
+  baseline.process()
 
   keep_block(baseline.left(), baseline_output)
-  retuned.process(context)
+  retuned.process()
   keep_block(retuned.left(), retuned_output)
 
   assert_true(
@@ -2103,7 +2103,7 @@ test "compiled graph runtime band-pass retune changes output" {
 ///|
 test "exit deliverable compiles and produces non-zero output" {
   let patch : @moondsp.Patch[Unit] = @moondsp.Patch::build(p => {
-    let lfo = p.sine(2.0).scale_bipolar(from=200.0, to=400.0)
+    let lfo = p.sine(2.0).map_bipolar(min=200.0, max=400.0)
     p
     .oscillator_from(lfo, waveform=Sine)
     .lowpass(cutoff_hz=800.0, q=1.0)
@@ -2115,7 +2115,7 @@ test "exit deliverable compiles and produces non-zero output" {
   )
   let compiled = @moondsp.AudioPatch(patch, ctx)
   let buf = @moondsp.AudioBuffer::filled(128)
-  compiled.process(ctx)
+  compiled.process()
   keep_block(compiled.left(), buf)
   let has_nonzero = for i in 0..<128 {
     if buf.get(i) != 0.0 {

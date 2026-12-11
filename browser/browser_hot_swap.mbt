@@ -76,7 +76,7 @@ pub fn process_compiled_hot_swap_block(
     )
   }
   let hot_swap = compiled_hot_swap.graph_val()
-  hot_swap.process(compiled_hot_swap.ctx_val())
+  hot_swap.process()
   clear_browser_error()
   true
 }

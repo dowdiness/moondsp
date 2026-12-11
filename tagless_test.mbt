@@ -128,21 +128,21 @@ test "DspSym gain" {
 ///|
 test "scale_bipolar maps -1 to from" {
   let input : Eval = @moondsp.ArithSym::constant(-1.0)
-  let result = @moondsp.scale_bipolar(input, from=200.0, to=400.0)
+  let result = @moondsp.map_bipolar(input, min=200.0, max=400.0)
   @debug.assert_eq(result.value, 200.0)
 }
 
 ///|
 test "scale_bipolar maps 1 to to" {
   let input : Eval = @moondsp.ArithSym::constant(1.0)
-  let result = @moondsp.scale_bipolar(input, from=200.0, to=400.0)
+  let result = @moondsp.map_bipolar(input, min=200.0, max=400.0)
   @debug.assert_eq(result.value, 400.0)
 }
 
 ///|
 test "scale_bipolar maps 0 to midpoint" {
   let input : Eval = @moondsp.ArithSym::constant(0.0)
-  let result = @moondsp.scale_bipolar(input, from=200.0, to=400.0)
+  let result = @moondsp.map_bipolar(input, min=200.0, max=400.0)
   @debug.assert_eq(result.value, 300.0)
 }
 
@@ -150,8 +150,8 @@ test "scale_bipolar maps 0 to midpoint" {
 test "scale_unit maps [0, 1] to [from, to]" {
   let zero : Eval = @moondsp.ArithSym::constant(0.0)
   let one : Eval = @moondsp.ArithSym::constant(1.0)
-  @debug.assert_eq(@moondsp.scale_unit(zero, from=50.0, to=150.0).value, 50.0)
-  @debug.assert_eq(@moondsp.scale_unit(one, from=50.0, to=150.0).value, 150.0)
+  @debug.assert_eq(@moondsp.map_unit(zero, min=50.0, max=150.0).value, 50.0)
+  @debug.assert_eq(@moondsp.map_unit(one, min=50.0, max=150.0).value, 150.0)
 }
 
 ///|

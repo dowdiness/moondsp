@@ -12,6 +12,10 @@ import {
 }
 
 // Values
+pub fn[T : @dsp.ArithSym] map_bipolar(T, min~ : Double, max~ : Double) -> T
+
+pub fn[T : @dsp.ArithSym] map_unit(T, min~ : Double, max~ : Double) -> T
+
 pub fn pan_left_gain(@dsp.PanPosition) -> Float
 
 pub fn pan_right_gain(@dsp.PanPosition) -> Float
@@ -21,10 +25,6 @@ pub fn[T : @dsp.ArithSym] remap(T, from_min~ : Double, from_max~ : Double, to_mi
 pub fn[K, T : @dsp.ArithSym + @dsp.DspSym + @dsp.FilterSym + @dsp.DelaySym + @dsp.StereoSym] replay(@graph.Patch[K], root~ : String) -> T?
 
 pub fn sanitize_buffer(MutArrayView[Float]) -> Int32
-
-pub fn[T : @dsp.ArithSym] scale_bipolar(T, from~ : Double, to~ : Double) -> T
-
-pub fn[T : @dsp.ArithSym] scale_unit(T, from~ : Double, to~ : Double) -> T
 
 // Errors
 
@@ -57,7 +57,7 @@ pub using @vocab {type Channels}
 
 pub using @control {type Control}
 
-pub using @graph {type ControlSlot}
+pub using @graph {type ControlHandle}
 
 pub using @graph {type ControlStatus}
 

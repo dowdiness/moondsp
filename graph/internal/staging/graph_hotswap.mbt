@@ -138,23 +138,19 @@ pub fn DspHotSwap::is_switching(self : DspHotSwap) -> Bool {
 /// Process one block of the context's block size into the buffers `left`
 /// and `right` give, crossfading between the active and pending graphs when
 /// a swap is in flight.
-pub fn DspHotSwap::process(
-  self : DspHotSwap,
-  context : DspContext,
-  frames? : Int32,
-) -> Unit {
-  let n = frames.unwrap_or(context.block_size())
+pub fn DspHotSwap::process(self : DspHotSwap, frames? : Int32) -> Unit {
+  let n = frames.unwrap_or(self.left.length())
   match self.state {
-    Playing(graph) => self.play(graph, context, frames=n)
+    Playing(graph) => self.play(graph, frames=n)
     Switching(prepared) =>
       match prepared.mode {
         Cut => {
           self.state = prepared.completion
-          self.play(prepared.next, context, frames=n)
+          self.play(prepared.next, frames=n)
         }
         Crossfade(fade) => {
-          prepared.old.process(context, frames=n)
-          prepared.next.process(context, frames=n)
+          prepared.old.process(frames=n)
+          prepared.next.process(frames=n)
           self.last_sanitized_count = prepared.old.last_sanitized_count() +
             prepared.next.last_sanitized_count() +
             self.crossfade_block(fade, prepared.old, prepared.next, n)
@@ -171,10 +167,9 @@ pub fn DspHotSwap::process(
 fn DspHotSwap::play(
   self : DspHotSwap,
   graph : @runtime.CompiledGraph,
-  context : DspContext,
   frames~ : Int32,
 ) -> Unit {
-  graph.process(context, frames~)
+  graph.process(frames~)
   self.last_sanitized_count = graph.last_sanitized_count()
   copy_lane(graph.left(), self.left)
   if self.channels is Stereo {

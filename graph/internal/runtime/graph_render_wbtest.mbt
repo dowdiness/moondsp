@@ -367,14 +367,8 @@ fn render_orders_agree(seed : Int32) -> Bool raise {
       let from = gen.next(count + 1)
       (from, from + gen.next(count - from + 1))
     }
-    by_node.render_output(
-      context,
-      n=length,
-      per_sample_from=0,
-      per_sample_until=0,
-    )
+    by_node.render_output(n=length, per_sample_from=0, per_sample_until=0)
     by_sample.render_output(
-      context,
       n=length,
       per_sample_from=from,
       per_sample_until=until,
@@ -513,8 +507,8 @@ fn optimized_renders_like_unoptimized(seed : Int32) -> Bool raise {
   }
   let optimized = build_template_program(analyzed, context, channels~).instantiate()
   for _ in 0..<3 {
-    unoptimized.process(context)
-    optimized.process(context)
+    unoptimized.process()
+    optimized.process()
     for i in 0..<size {
       guard same_sample(unoptimized.left.get(i), optimized.left.get(i)) &&
         same_sample(unoptimized.right.get(i), optimized.right.get(i)) else {
@@ -570,7 +564,7 @@ fn oscillator_steps_at_its_frequency(seed : Int32) -> Bool raise {
   }
   let lone = @dsp.Oscillator()
   let renders = (freq_hz : Double) => {
-    graph.process(context)
+    graph.process()
     let step = @dsp.PhaseStep::from_valid(freq_hz, rate)
     for i in 0..<size {
       guard same_sample(graph.left.get(i), lone.tick_waveform(waveform~, step~)) else {
@@ -611,8 +605,8 @@ fn renders_alike(
     }
   }
   for _ in 0..<3 {
-    x.process(context)
-    y.process(context)
+    x.process()
+    y.process()
     for i in 0..<context.block_size() {
       guard same_sample(x.left.get(i), y.left.get(i)) &&
         same_sample(x.right.get(i), y.right.get(i)) else {

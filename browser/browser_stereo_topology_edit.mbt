@@ -5,7 +5,7 @@ let stereo_topo_edit_level : @ref.Ref[Double] = Ref(1.0)
 /// The stereo topology proof controller, its level slot resolved once.
 priv struct StereoTopologyProof {
   topology : @moondsp.LivePatch[String]
-  level : @moondsp.ControlSlot
+  level : @moondsp.ControlHandle
 }
 
 ///|
@@ -26,7 +26,7 @@ let compiled_stereo_topology_edit : GraphSlot[StereoTopologyProof] = GraphSlot(c
     crossfade_samples=BROWSER_STEREO_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
     channels=Stereo,
   )
-  let level = topology.slot("level").unwrap()
+  let level = topology.control("level").unwrap()
   { topology, level, }
 })
 
@@ -110,13 +110,13 @@ pub fn process_compiled_stereo_topology_edit_block(
   }
   let proof = compiled_stereo_topology_edit.graph_val()
   let topology = proof.topology
-  if !(topology.set_slot(proof.level, stereo_topo_edit_level.val) is Applied) {
+  if !(topology.set_handle(proof.level, stereo_topo_edit_level.val) is Applied) {
     return set_browser_control_error(
       "compiled_stereo_topology_edit.process",
       topology.last_rejection(),
     )
   }
-  topology.process(compiled_stereo_topology_edit.ctx_val())
+  topology.process()
   clear_browser_error()
   true
 }

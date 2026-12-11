@@ -4,11 +4,11 @@
 priv struct CompiledStereoProof {
   graph : @moondsp.AudioPatch[String]
   batch : @moondsp.ControlUpdate[String]
-  freq : @moondsp.ControlSlot
-  gain : @moondsp.ControlSlot
-  pan : @moondsp.ControlSlot
-  delay : @moondsp.ControlSlot
-  cutoff : @moondsp.ControlSlot
+  freq : @moondsp.ControlHandle
+  gain : @moondsp.ControlHandle
+  pan : @moondsp.ControlHandle
+  delay : @moondsp.ControlHandle
+  cutoff : @moondsp.ControlHandle
 }
 
 ///|
@@ -64,12 +64,20 @@ let compiled_stereo : GraphSlot[CompiledStereoProof] = GraphSlot(compile=fn(
     ctx,
     Stereo,
   )
-  let freq = graph.slot("osc").unwrap()
-  let gain = graph.slot("feedback_gain").unwrap()
-  let pan = graph.slot("pan").unwrap()
-  let delay = graph.slot("delay").unwrap()
-  let cutoff = graph.slot("filter").unwrap()
-  { graph, batch: @moondsp.ControlUpdate(5), freq, gain, pan, delay, cutoff, }
+  let freq = graph.control("osc").unwrap()
+  let gain = graph.control("feedback_gain").unwrap()
+  let pan = graph.control("pan").unwrap()
+  let delay = graph.control("delay").unwrap()
+  let cutoff = graph.control("filter").unwrap()
+  {
+    graph,
+    batch: @moondsp.ControlUpdate(capacity=5),
+    freq,
+    gain,
+    pan,
+    delay,
+    cutoff,
+  }
 })
 
 ///|
@@ -126,7 +134,7 @@ pub fn process_compiled_stereo_block(
       proof.graph.last_rejection(),
     )
   }
-  proof.graph.process(compiled_stereo.ctx_val())
+  proof.graph.process()
   clear_browser_error()
   true
 }

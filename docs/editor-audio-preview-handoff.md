@@ -122,7 +122,7 @@ Use the control path when the graph topology and control declarations are
 unchanged and only runtime values change:
 
 - `GraphOperation::SetParam`-style edits for an already declared parameter;
-- `set_slot(slot, value)` / `apply(update)` addressing slots the current
+- `set_handle(handle, value)` / `apply(update)` addressing slots the current
   `Patch` resolves for keys it binds to live parameters or envelope
   gates, or `set(key, value)` for a one-off write;
 - Mini/pattern `ControlMap` events addressed through the current `Patch`;

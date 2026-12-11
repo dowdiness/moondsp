@@ -82,18 +82,18 @@ test "a hot swap and a topology controller count the samples a crossfade and the
       crossfade_samples=2,
       channels~,
     )
-    swap.process(ctx)
+    swap.process()
     assert_eq(swap.last_sanitized_count(), 0)
     swap.swap(controlled(loud))
-    swap.process(ctx)
+    swap.process()
     assert_eq(swap.last_sanitized_count(), width)
-    swap.process(ctx)
+    swap.process()
     assert_eq(swap.last_sanitized_count(), 0)
     let overflowing_patch = controlled(loud_document(1.0e10, stereo))
     swap.swap(overflowing_patch)
-    swap.process(ctx)
+    swap.process()
     assert_eq(swap.last_sanitized_count(), 4 * width)
-    swap.process(ctx)
+    swap.process()
     assert_eq(swap.last_sanitized_count(), 4 * width)
     assert_eq(swap.last_sanitized_count(), 4 * width)
     let controller = @graph.LivePatch(
@@ -102,12 +102,12 @@ test "a hot swap and a topology controller count the samples a crossfade and the
       crossfade_samples=2,
       channels~,
     )
-    controller.process(ctx)
+    controller.process()
     assert_eq(controller.last_sanitized_count(), 0)
     controller.edit_one(Replace("gain", loud_gain(1.5, stereo)))
-    controller.process(ctx)
+    controller.process()
     assert_eq(controller.last_sanitized_count(), width)
-    controller.process(ctx)
+    controller.process()
     assert_eq(controller.last_sanitized_count(), 0)
   }
 }

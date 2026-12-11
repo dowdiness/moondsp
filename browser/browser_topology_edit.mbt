@@ -17,7 +17,7 @@ fn topo_edit_inserted_name() -> String {
 /// The topology proof controller, its level slot resolved once.
 priv struct TopologyProof {
   topology : @moondsp.LivePatch[String]
-  level : @moondsp.ControlSlot
+  level : @moondsp.ControlHandle
 }
 
 ///|
@@ -37,7 +37,7 @@ let compiled_topology_edit : GraphSlot[TopologyProof] = GraphSlot(compile=fn(
     crossfade_samples=BROWSER_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
     channels=Mono,
   )
-  let level = topology.slot("level").unwrap()
+  let level = topology.control("level").unwrap()
   { topology, level, }
 })
 
@@ -158,13 +158,13 @@ pub fn process_compiled_topology_edit_block(
   }
   let proof = compiled_topology_edit.graph_val()
   let topology = proof.topology
-  if !(topology.set_slot(proof.level, topo_edit_gain.val) is Applied) {
+  if !(topology.set_handle(proof.level, topo_edit_gain.val) is Applied) {
     return set_browser_control_error(
       "compiled_topology_edit.process",
       topology.last_rejection(),
     )
   }
-  topology.process(compiled_topology_edit.ctx_val())
+  topology.process()
   clear_browser_error()
   true
 }

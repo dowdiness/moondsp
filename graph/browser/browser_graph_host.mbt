@@ -9,17 +9,14 @@ const GRAPH_HOST_BLOCK_SIZE : Int32 = 128
 priv struct HostGraph {
   graph : @graph.AudioPatch[Int32]
   /// The slot of each declared target, by binding index.
-  slots : FixedArray[@graph.ControlSlot]
+  slots : FixedArray[@graph.ControlHandle]
   /// The description index of each declared target's node, by binding index.
   nodes : FixedArray[Int32]
 }
 
 ///|
-fn HostGraph::process(
-  self : HostGraph,
-  context : @moondsp.DspContext,
-) -> ArrayView[Float] {
-  self.graph.process(context)
+fn HostGraph::process(self : HostGraph) -> ArrayView[Float] {
+  self.graph.process()
   self.graph.left()
 }
 
@@ -63,7 +60,7 @@ let graph_host_pending : PendingUpdate = {
 ///|
 /// The pending writes, staged by the slots of the mount they update.
 let graph_host_batch : @graph.ControlUpdate[Int32] = @graph.ControlUpdate(
-  GRAPH_HOST_UPDATE_CAPACITY,
+  capacity=GRAPH_HOST_UPDATE_CAPACITY,
 ) catch {
   NegativeCapacity(_) => abort("the update capacity is not negative")
 }
@@ -170,7 +167,9 @@ fn compile_host_graph(
   }
   {
     graph,
-    slots: FixedArray::makei(targets.length(), key => patch.slot(key).unwrap()),
+    slots: FixedArray::makei(targets.length(), key => {
+      patch.control(key).unwrap()
+    }),
     nodes: FixedArray::makei(targets.length(), key => {
       target_node_index(targets[key])
     }),
@@ -224,7 +223,7 @@ fn graph_host_batch_error(
   let (message, node_index) : (String, Int32?) = match status {
     Applied => return true
     CapacityExceeded => ("Update capacity exceeded", None)
-    UnknownKey | UnknownSlot => ("Unknown control binding", None)
+    UnknownKey | UnknownHandle => ("Unknown control binding", None)
     InvalidGateValue => ("Gate value must be 0 or 1", refused_node(graph))
     InvalidParamValue | InvalidValue =>
       ("Parameter value is outside its valid range", refused_node(graph))

@@ -363,12 +363,12 @@ fn bench_external_template(
 /// Every fixture control at `0.5 + offset`, staged for the slots `slot`
 /// resolves.
 fn bench_external_control_batch(
-  slot : (String) -> ControlSlot?,
+  slot : (String) -> ControlHandle?,
   fixture : BenchExternalAuthoringFixture,
   offset : Double,
   extra~ : Int32 = 0,
 ) -> ControlUpdate[String] raise ControlUpdateError {
-  let batch = ControlUpdate(fixture.control_keys.length() + extra)
+  let batch = ControlUpdate(capacity=fixture.control_keys.length() + extra)
   for key in fixture.control_keys {
     batch.set(slot(key).unwrap(), 0.5 + offset)
   }
@@ -628,7 +628,7 @@ fn bench_external_duplicate_key_bindings(
 
 ///|
 fn bench_external_invalid_param_batch(
-  slot : (String) -> ControlSlot?,
+  slot : (String) -> ControlHandle?,
   fixture : BenchExternalAuthoringFixture,
   offset : Double,
 ) -> ControlUpdate[String] raise ControlUpdateError {
@@ -730,7 +730,7 @@ test "bench graph: external authoring fixtures compile, bind, and edit" {
     let compiled = AudioPatch::compile(bound, ctx)
     bench_expect_applied(
       compiled.apply(
-        bench_external_control_batch(key => bound.slot(key), fixture, 0.01),
+        bench_external_control_batch(key => bound.control(key), fixture, 0.01),
       ),
     )
     assert_true(
@@ -793,7 +793,7 @@ test "bench graph: external authoring diagnostic fixtures reject safely" {
     }
     let bound = bench_external_template(doc, fixture)
     let compiled = AudioPatch::compile(bound, ctx)
-    let slot = key => bound.slot(key)
+    let slot = key => bound.control(key)
     assert_true(
       !(compiled.apply(bench_external_invalid_param_batch(slot, fixture, 0.01))
       is Applied),
@@ -809,7 +809,7 @@ test "bench graph: external authoring diagnostic fixtures reject safely" {
       ctx,
       crossfade_samples=128,
     )
-    let controller_slot = key => controller.slot(key)
+    let controller_slot = key => controller.control(key)
     assert_true(
       !(controller.apply(
         bench_external_invalid_param_batch(controller_slot, fixture, 0.03),
@@ -880,7 +880,7 @@ test "bench graph: realistic external authoring fixtures compile, bind, and edit
     assert_true(bindings.length() == fixture.control_keys.length())
     let bound = bench_external_template(doc, fixture)
     let controls = bench_external_control_batch(
-      key => bound.slot(key),
+      key => bound.control(key),
       fixture,
       0.01,
     )
@@ -946,12 +946,12 @@ test "bench/external_control/apply_param_batch_compiled" (b : @bench.T) {
     let bound = bench_external_template(bench_external_doc(fixture), fixture)
     let compiled = AudioPatch::compile(bound, ctx)
     let controls_a = bench_external_control_batch(
-      key => bound.slot(key),
+      key => bound.control(key),
       fixture,
       0.01,
     )
     let controls_b = bench_external_control_batch(
-      key => bound.slot(key),
+      key => bound.control(key),
       fixture,
       0.02,
     )
@@ -982,12 +982,12 @@ test "bench/external_control/apply_param_batch_topology_controller" (
       crossfade_samples=128,
     )
     let controls_a = bench_external_control_batch(
-      key => controller.slot(key),
+      key => controller.control(key),
       fixture,
       0.01,
     )
     let controls_b = bench_external_control_batch(
-      key => controller.slot(key),
+      key => controller.control(key),
       fixture,
       0.02,
     )
@@ -1127,12 +1127,12 @@ test "bench/external_control_diagnostics/apply_invalid_param_batch_compiled" (
     let bound = bench_external_template(bench_external_doc(fixture), fixture)
     let compiled = AudioPatch::compile(bound, ctx)
     let controls_a = bench_external_invalid_param_batch(
-      key => bound.slot(key),
+      key => bound.control(key),
       fixture,
       0.01,
     )
     let controls_b = bench_external_invalid_param_batch(
-      key => bound.slot(key),
+      key => bound.control(key),
       fixture,
       0.02,
     )
@@ -1166,12 +1166,12 @@ test "bench/external_control_diagnostics/apply_invalid_param_batch_topology_cont
       crossfade_samples=128,
     )
     let controls_a = bench_external_invalid_param_batch(
-      key => controller.slot(key),
+      key => controller.control(key),
       fixture,
       0.01,
     )
     let controls_b = bench_external_invalid_param_batch(
-      key => controller.slot(key),
+      key => controller.control(key),
       fixture,
       0.02,
     )
@@ -1380,12 +1380,12 @@ test "bench/external_control/realistic_apply_param_batch_compiled" (
   for fixture in bench_external_realistic_authoring_fixtures() {
     let bound = bench_external_template(bench_external_doc(fixture), fixture)
     let controls_a = bench_external_control_batch(
-      key => bound.slot(key),
+      key => bound.control(key),
       fixture,
       0.01,
     )
     let controls_b = bench_external_control_batch(
-      key => bound.slot(key),
+      key => bound.control(key),
       fixture,
       0.02,
     )
@@ -1413,12 +1413,12 @@ test "bench/external_control/realistic_apply_param_batch_topology_controller" (
     // of the fixture's template.
     let bound = bench_external_template(bench_external_doc(fixture), fixture)
     let controls_a = bench_external_control_batch(
-      key => bound.slot(key),
+      key => bound.control(key),
       fixture,
       0.01,
     )
     let controls_b = bench_external_control_batch(
-      key => bound.slot(key),
+      key => bound.control(key),
       fixture,
       0.02,
     )

@@ -37,8 +37,8 @@ fn compile_graph(
 priv struct CompiledProof {
   graph : @moondsp.AudioPatch[String]
   batch : @moondsp.ControlUpdate[String]
-  freq : @moondsp.ControlSlot
-  gain : @moondsp.ControlSlot
+  freq : @moondsp.ControlHandle
+  gain : @moondsp.ControlHandle
 }
 
 ///|
@@ -60,9 +60,9 @@ let compiled : GraphSlot[CompiledProof] = GraphSlot(compile=fn(ctx) raise {
     ctx,
     Mono,
   )
-  let freq = graph.slot("osc").unwrap()
-  let gain = graph.slot("gain").unwrap()
-  { graph, batch: @moondsp.ControlUpdate(2), freq, gain, }
+  let freq = graph.control("osc").unwrap()
+  let gain = graph.control("gain").unwrap()
+  { graph, batch: @moondsp.ControlUpdate(capacity=2), freq, gain, }
 })
 
 ///|
@@ -99,7 +99,7 @@ pub fn process_compiled_block(
       proof.graph.last_rejection(),
     )
   }
-  proof.graph.process(compiled.ctx_val())
+  proof.graph.process()
   clear_browser_error()
   true
 }

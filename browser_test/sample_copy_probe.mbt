@@ -172,7 +172,7 @@ pub fn sample_player_probe_process(
   reset_every : Int32,
 ) -> Double {
   guard sample_player_probe_graph.val is Some(graph) &&
-    sample_player_probe_context.val is Some(context) else {
+    sample_player_probe_context.val is Some(_) else {
     return 0.0
   }
   let output = graph.left()
@@ -181,7 +181,7 @@ pub fn sample_player_probe_process(
     if reset_every > 0 && block % reset_every == 0 {
       graph.reset()
     }
-    graph.process(context)
+    graph.process()
     for index in 0..<output.length() {
       sum = sum + output[index].to_double() * output[index].to_double()
     }

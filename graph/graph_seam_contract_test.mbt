@@ -28,8 +28,8 @@ test "seam contract: one analyzed AnalyzedGraph compiles into independent determ
   let compiled_b = @graph.AudioPatch(unbound(template), context)
   let out_a = compiled_a.left()
   let out_b = compiled_b.left()
-  compiled_a.process(context)
-  compiled_b.process(context)
+  compiled_a.process()
+  compiled_b.process()
   assert_true(buffers_identical(out_a, out_b, 64))
   let all_finite = for s in 0..<64 {
     if !out_a[s].is_finite() {
@@ -70,8 +70,8 @@ test "seam contract: one analyzed AnalyzedGraph compiles into independent determ
   let right_a = compiled_a.right()
   let left_b = compiled_b.left()
   let right_b = compiled_b.right()
-  compiled_a.process(context)
-  compiled_b.process(context)
+  compiled_a.process()
+  compiled_b.process()
   assert_true(buffers_identical(left_a, left_b, 64))
   assert_true(buffers_identical(right_a, right_b, 64))
   let all_finite = for s in 0..<64 {

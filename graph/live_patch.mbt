@@ -218,7 +218,10 @@ pub fn[K] LivePatch::channels(self : LivePatch[K]) -> Channels {
 
 ///|
 /// The slot of `key` in the initial patch, or `None` when not bound.
-pub fn[K : Eq] LivePatch::slot(self : LivePatch[K], key : K) -> ControlSlot? {
+pub fn[K : Eq] LivePatch::control(
+  self : LivePatch[K],
+  key : K,
+) -> ControlHandle? {
   self.active.slots.slot(key)
 }
 
@@ -287,12 +290,8 @@ pub fn[K : Eq] LivePatch::edit(
 /// Process one block of the context's block size into the buffers `left`
 /// and `right` give, crossfading between active and pending patches when a
 /// swap or edit is in flight. Allocates nothing.
-pub fn[K] LivePatch::process(
-  self : LivePatch[K],
-  context : DspContext,
-  frames? : Int32,
-) -> Unit {
-  self.raw.process(context, frames?)
+pub fn[K] LivePatch::process(self : LivePatch[K], frames? : Int32) -> Unit {
+  self.raw.process(frames?)
 }
 
 ///|
@@ -319,9 +318,9 @@ pub fn[K] LivePatch::last_sanitized_count(self : LivePatch[K]) -> Int32 {
 ///|
 /// Set every target of `slot` in the active and any pending patch, recording
 /// it for future live edits. Allocates nothing.
-pub fn[K] LivePatch::set_slot(
+pub fn[K] LivePatch::set_handle(
   self : LivePatch[K],
-  slot : ControlSlot,
+  slot : ControlHandle,
   value : Double,
 ) -> ControlStatus {
   self.settle()
@@ -356,7 +355,7 @@ pub fn[K : Eq] LivePatch::set(
   guard self.active.slots.index_of(key) is Some(index) else {
     return self.rejection.unbound_key(self.active.slots, key)
   }
-  self.set_slot({ index, }, value)
+  self.set_handle({ index, }, value)
 }
 
 ///|

@@ -234,13 +234,13 @@ fn persist_rig(
     block: rig_block(
       ctx,
       controller.channels(),
-      () => controller.process(ctx),
+      () => controller.process(),
       controller.left(),
       controller.right(),
     ),
     set: (key, value) => controller.set(key, value),
     set_all: writes => {
-      controller.apply(staged(key => controller.slot(key), writes))
+      controller.apply(staged(key => controller.control(key), writes))
     },
     queue: edits => Ok(controller.edit(edits)) catch { error => Err(error) },
   }
@@ -255,13 +255,7 @@ fn persist_fresh(
 ) -> Array[Double] raise {
   let template = unbound(persist_document(entries))
   let dsp = @graph.AudioPatch(template, ctx, channels=rig_channels(stereo))
-  rig_block(
-    ctx,
-    dsp.channels(),
-    () => dsp.process(ctx),
-    dsp.left(),
-    dsp.right(),
-  )()
+  rig_block(ctx, dsp.channels(), () => dsp.process(), dsp.left(), dsp.right())()
 }
 
 ///|

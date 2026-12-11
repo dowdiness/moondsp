@@ -80,7 +80,7 @@ test "ActiveNotes and scheduler scratch buffers reset cleanly and handle voice e
 
   // Apply pattern voice effect (Retune) on node_b.
   let batch = VoiceControlBatch(pool=only, 2)
-  let note_slot = pool.slot(@moondsp.Control::Note).unwrap()
+  let note_slot = pool.control(@moondsp.Control::Note).unwrap()
   batch.push(note_slot, 72.0)
   assert_true(
     sched.apply_pattern_voice_effect(

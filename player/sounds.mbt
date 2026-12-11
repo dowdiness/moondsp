@@ -47,7 +47,7 @@ pub fn shape_voice_chain(
   .named("hpf")
   .bind(Hpf, Cutoff)
   .bind(HpfResonance, Q)
-  .shaped_by(env, level~)
+  .apply_envelope(env, level~)
   .named("env_gain")
 }
 

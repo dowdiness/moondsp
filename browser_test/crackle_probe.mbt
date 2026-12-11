@@ -377,13 +377,7 @@ pub fn crackle_probe_stream_process() -> Bool {
           crackle_probe_residual.val,
           crackle_probe_metrics.val,
         ) {
-        (
-          Some(context),
-          Some(output),
-          Some(reference),
-          Some(residual),
-          Some(metrics),
-        ) => {
+        (Some(_), Some(output), Some(reference), Some(residual), Some(metrics)) => {
           let block_index = crackle_probe_blocks.val
           if block_index < 0 || block_index >= CRACKLE_PROBE_MAX_BLOCK_COUNT {
             crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_INVALID_BLOCK_COUNT
@@ -411,7 +405,7 @@ pub fn crackle_probe_stream_process() -> Bool {
               0
             }
             StreamCompiled(waveform, step, graph, reference_osc) => {
-              graph.process(context)
+              graph.process()
               crackle_probe_copy_buffer(graph.left(), output, block_size)
               reference_osc.process_waveform(
                 output=reference.mut_view(),
@@ -703,7 +697,7 @@ fn crackle_probe_run_compiled(
       let mut previous_output = 0.0
       let mut previous_reference = 0.0
       for block in 0..<block_count {
-        graph.process(context)
+        graph.process()
         crackle_probe_copy_buffer(graph.left(), output, block_size)
         reference_osc.process_waveform(
           output=reference.mut_view(),

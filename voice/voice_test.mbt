@@ -104,7 +104,7 @@ test "is_voice_finished returns false during active envelope" {
   ])
   let compiled = AudioPatch(gated(nodes, []), ctx)
   ignore(compiled.set(Gate, 1.0))
-  compiled.process(ctx)
+  compiled.process()
   assert_true(!compiled.has_finished())
 }
 
@@ -119,10 +119,10 @@ test "is_voice_finished returns true after envelope completes release" {
   ])
   let compiled = AudioPatch(gated(nodes, []), ctx)
   ignore(compiled.set(Gate, 1.0))
-  compiled.process(ctx)
+  compiled.process()
   ignore(compiled.set(Gate, 0.0))
   for i = 0; i < 10; i = i + 1 {
-    compiled.process(ctx)
+    compiled.process()
   }
   assert_true(compiled.has_finished())
 }
@@ -135,7 +135,7 @@ test "is_voice_finished returns true for graph with no ADSR when output is silen
     ("out", Node::output("level")),
   ])
   let compiled = AudioPatch(unbound(nodes), ctx)
-  compiled.process(ctx)
+  compiled.process()
   assert_true(compiled.has_finished())
 }
 
@@ -202,9 +202,9 @@ test "is_voice_finished returns false when delay tail is audible" {
   ])
   let compiled = AudioPatch(gated(nodes, []), ctx)
   ignore(compiled.set(Gate, 1.0))
-  compiled.process(ctx)
+  compiled.process()
   ignore(compiled.set(Gate, 0.0))
-  compiled.process(ctx)
+  compiled.process()
   assert_true(!compiled.has_finished())
 }
 
@@ -684,9 +684,9 @@ test "staged voice controls that write the template's gate slot are refused and 
     let (pool, template) = held_level_pool(ctx)
     let handle = start(pool, Map::from_array([(@control.Control::Gain, 1.0)])).unwrap()
     pool.process(output=output.mut_view())
-    let batch = @graph.ControlUpdate(2)
-    batch.set(template.slot(Gain).unwrap(), 0.5)
-    batch.set(template.slot(Gate).unwrap(), closing)
+    let batch = @graph.ControlUpdate(capacity=2)
+    batch.set(template.control(Gain).unwrap(), 0.5)
+    batch.set(template.control(Gate).unwrap(), closing)
     assert_true(pool.apply(handle, batch) is PatchRejected)
     @debug.assert_eq(
       pool.last_rejection(),
@@ -732,8 +732,8 @@ test "a chosen voice that stops sounding before its selection applies is refused
   assert_true(selection.push(kept) is Applied)
   @debug.assert_eq(selection.length(), 2)
   assert_true(pool.silence_voice(killed) is Applied)
-  let batch = @graph.ControlUpdate(1)
-  batch.set(pool.slot(Gain).unwrap(), 0.5)
+  let batch = @graph.ControlUpdate(capacity=1)
+  batch.set(pool.control(Gain).unwrap(), 0.5)
   assert_true(selection.apply(batch) is InvalidVoiceHandle)
   @debug.assert_eq(pool.last_rejection(), Some(InvalidVoiceHandle(killed)))
   let output = @dsp.StereoBuffer::filled(8)
@@ -806,7 +806,6 @@ test "VoicePool::process guards oversized block sizes with and without sends" {
 ///|
 test "zero-length block does not reclaim active non-ADSR or delay-tail voices" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
-  let zero_ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=0)
   // 1. Non-ADSR voice stays Active across a zero-length block.
   let const_nodes = Patch([
     ("level", Node::constant(0.5)),
@@ -859,11 +858,11 @@ test "zero-length block does not reclaim active non-ADSR or delay-tail voices" {
   // 3. Direct Dsp::is_voice_finished returns false after a zero-length block.
   let compiled = AudioPatch(gated(delay_nodes, []), ctx)
   ignore(compiled.set(Gate, 1.0))
-  compiled.process(ctx)
+  compiled.process()
   ignore(compiled.set(Gate, 0.0))
-  compiled.process(ctx)
+  compiled.process()
   assert_true(!compiled.has_finished())
-  compiled.process(zero_ctx)
+  compiled.process(frames=0)
   assert_true(!compiled.has_finished())
 }
 

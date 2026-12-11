@@ -11,7 +11,7 @@ test "Patch::build wires signals with + / * / - and compiles to audio" {
     (a + b - c) * p.constant(0.5)
   })
   let audio = @graph.AudioPatch(patch, context)
-  audio.process(context)
+  audio.process()
   // ((0.5 + 0.25) - 0.1) * 0.5 = 0.325
   assert_true(audio.left().all(sample => (sample - 0.325).abs() < 0.0001))
 }
@@ -43,18 +43,18 @@ test "Patch::build supports inline bind, bind_gate, named, and ControlStatus" {
   assert_true(synth["missing"] is None)
 
   let audio = @graph.AudioPatch(synth, context)
-  let cutoff = synth.slot("cutoff").unwrap()
-  let gate = synth.slot("gate").unwrap()
-  let level = synth.slot("level").unwrap()
+  let cutoff = synth.control("cutoff").unwrap()
+  let gate = synth.control("gate").unwrap()
+  let level = synth.control("level").unwrap()
 
-  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(4)
+  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=4)
   batch.set(cutoff, 3500.0)
   batch.set(level, 0.4)
   batch.gate_on(gate)
   assert_true(audio.apply(batch) is Applied)
   assert_true(audio.apply(batch).is_applied())
 
-  audio.process(context)
+  audio.process()
   assert_true(audio.left().any(sample => sample != 0.0))
 
   // Invalid value returns flat ControlStatus::InvalidParamValue
@@ -79,11 +79,11 @@ test "Patch::build supports multi-target scaled bindings (ADR-0038)" {
     (osc1 + osc2).gain(0.2)
   })
   let audio = @graph.AudioPatch(patch, context)
-  let note = patch.slot("note").unwrap()
-  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(2)
+  let note = patch.control("note").unwrap()
+  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=2)
   batch.set(note, 60.0)
   assert_true(audio.apply(batch) is Applied)
-  audio.process(context)
+  audio.process()
   assert_true(audio.left().any(sample => sample != 0.0))
 }
 
@@ -105,7 +105,7 @@ test "Patch custom constructor, with_controls, and edit" {
     @graph.PatchEdit::Replace("src", @graph.Node::constant(0.5)),
   ])
   let audio = @graph.AudioPatch(edited, context)
-  audio.process(context)
+  audio.process()
   assert_true(audio.left().all(sample => (sample - 0.25).abs() < 0.0001))
 }
 
@@ -117,10 +117,10 @@ test "Signal::range maps bipolar signal cleanly" {
   )
   let patch : @graph.Patch[Unit] = @graph.Patch::build(p => {
     // 1.0 in [-1, 1] maps to hi (800.0)
-    p.constant(1.0).scale_bipolar(from=200.0, to=800.0)
+    p.constant(1.0).map_bipolar(min=200.0, max=800.0)
   })
   let audio = @graph.AudioPatch(patch, context)
-  audio.process(context)
+  audio.process()
   assert_true(audio.left().all(sample => (sample - 800.0).abs() < 0.01))
 }
 
@@ -139,15 +139,15 @@ test "Signal::named works even when called after downstream wiring" {
   })
   assert_true(patch["source"] is Some(_))
   let audio = @graph.AudioPatch(patch, context)
-  audio.process(context)
+  audio.process()
   assert_true(audio.left().all(sample => (sample - 0.25).abs() < 0.0001))
 
   // Updating the late-named node via its control slot affects output.
-  let val = patch.slot("val").unwrap()
-  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(1)
+  let val = patch.control("val").unwrap()
+  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=1)
   batch.set(val, 1.0)
   assert_true(audio.apply(batch) is Applied)
-  audio.process(context)
+  audio.process()
   assert_true(audio.left().all(sample => (sample - 0.5).abs() < 0.0001))
 }
 
@@ -165,7 +165,7 @@ test "Signal::named supports naming a node 'out' or 'n0' without collision" {
   assert_true(patch["n0"] is Some(_))
   assert_true(patch["out"] is Some(_))
   let audio = @graph.AudioPatch(patch, context)
-  audio.process(context)
+  audio.process()
   assert_true(audio.left().all(sample => (sample - 0.75).abs() < 0.0001))
 }
 
@@ -253,11 +253,11 @@ test "ControlStatus covers gate, cell, and capacity errors" {
     p.saw(220.0) * env
   })
   let audio = @graph.AudioPatch(patch, context)
-  let gate = patch.slot("gate").unwrap()
-  let send = patch.slot("send").unwrap()
+  let gate = patch.control("gate").unwrap()
+  let send = patch.control("send").unwrap()
 
   // InvalidGateValue (gate expects 0.0 or 1.0)
-  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(1)
+  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=1)
   batch.set(gate, 2.0)
   assert_true(audio.apply(batch) is InvalidGateValue)
 
@@ -288,10 +288,10 @@ test "AudioPatch custom constructor compiles Patch directly" {
     p.constant(0.4).named("src").bind("v", Value)
   })
   let audio = @graph.AudioPatch(patch, context)
-  audio.process(context)
+  audio.process()
   assert_true(audio.left().all(sample => (sample - 0.4).abs() < 0.0001))
   assert_true(audio.set("v", 0.9) is Applied)
-  audio.process(context)
+  audio.process()
   assert_true(audio.left().all(sample => (sample - 0.9).abs() < 0.0001))
 }
 
@@ -305,15 +305,15 @@ test "LivePatch unifies live topology edit and crossfade swap" {
     p.constant(0.5).named("src").bind("val", Value)
   })
   let live = @graph.LivePatch(patch, context, crossfade_samples=4)
-  live.process(context)
+  live.process()
   assert_true(live.left().all(sample => (sample - 0.5).abs() < 0.0001))
 
   // Live control update + live topology edit preserves edited topology
   assert_true(live.set("val", 0.75) is Applied)
   live.edit([@graph.PatchEdit::Replace("src", @graph.Node::constant(0.25))])
   // First block crossfades, second block is fully on the edited patch
-  live.process(context)
-  live.process(context)
+  live.process()
+  live.process()
   assert_true(live.left().all(sample => (sample - 0.25).abs() < 0.0001))
 
   // Full crossfade swap with a new AudioPatch
@@ -321,8 +321,8 @@ test "LivePatch unifies live topology edit and crossfade swap" {
     p.constant(0.8).named("src").bind("val", Value)
   })
   live.swap(next_patch)
-  live.process(context)
-  live.process(context)
+  live.process()
+  live.process()
   assert_true(live.left().all(sample => (sample - 0.8).abs() < 0.0001))
 }
 
@@ -334,10 +334,10 @@ test "Signal::scale_unit, remap, shaped_by, and sine_from compose self-explanato
   )
   let unit_patch : @graph.Patch[Unit] = @graph.Patch::build(patch => {
     // 0.5 in [0, 1] maps to 150.0 in [60, 240]
-    patch.constant(0.5).scale_unit(from=60.0, to=240.0)
+    patch.constant(0.5).map_unit(min=60.0, max=240.0)
   })
   let unit_audio = @graph.AudioPatch(unit_patch, context)
-  unit_audio.process(context)
+  unit_audio.process()
   assert_true(unit_audio.left().all(sample => (sample - 150.0).abs() < 0.01))
 
   let remap_patch : @graph.Patch[Unit] = @graph.Patch::build(patch => {
@@ -347,7 +347,7 @@ test "Signal::scale_unit, remap, shaped_by, and sine_from compose self-explanato
     .remap(from_min=0.0, from_max=4.0, to_min=0.0, to_max=100.0)
   })
   let remap_audio = @graph.AudioPatch(remap_patch, context)
-  remap_audio.process(context)
+  remap_audio.process()
   assert_true(remap_audio.left().all(sample => (sample - 50.0).abs() < 0.01))
 
   let kick : @graph.Patch[String] = @graph.Patch::build(patch => {
@@ -357,14 +357,14 @@ test "Signal::scale_unit, remap, shaped_by, and sine_from compose self-explanato
     let amp_env = patch
       .adsr(attack=0.0005, decay=0.1, sustain=0.0, release=0.05)
       .bind_gate("gate")
-    let pitch_hz = pitch_env.scale_unit(from=60.0, to=240.0)
-    patch.sine_from(pitch_hz).shaped_by(amp_env, level=0.8)
+    let pitch_hz = pitch_env.map_unit(min=60.0, max=240.0)
+    patch.sine_from(pitch_hz).apply_envelope(amp_env, level=0.8)
   })
   let kick_audio = @graph.AudioPatch(kick, context)
-  let gate = kick.slot("gate").unwrap()
-  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(1)
+  let gate = kick.control("gate").unwrap()
+  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=1)
   batch.gate_on(gate)
   assert_true(kick_audio.apply(batch) is Applied)
-  kick_audio.process(context)
+  kick_audio.process()
   assert_true(kick_audio.left().any(sample => sample != 0.0))
 }

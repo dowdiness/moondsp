@@ -119,8 +119,8 @@ pub fn[K] Patch::node(self : Patch[K], name : String) -> Node? {
 
 ///|
 /// Resolve the control slot for `key`, or `None` if `key` is not bound.
-pub fn[K : Eq] Patch::slot(self : Patch[K], key : K) -> ControlSlot? {
-  self.template.slot(key)
+pub fn[K : Eq] Patch::control(self : Patch[K], key : K) -> ControlHandle? {
+  self.template.control(key)
 }
 
 ///|
@@ -556,7 +556,7 @@ pub fn[K] Signal::gain(self : Signal[K], level : Double) -> Signal[K] {
 
 ///|
 /// Shape this signal's amplitude with `envelope` at peak `level` (defaults to `1.0`).
-pub fn[K] Signal::shaped_by(
+pub fn[K] Signal::apply_envelope(
   self : Signal[K],
   envelope : Signal[K],
   level~ : Double = 1.0,
@@ -640,24 +640,24 @@ pub fn[K] Signal::stereo_mixdown(self : Signal[K]) -> Signal[K] {
 
 ///|
 /// Map a bipolar signal in `[-1.0, 1.0]` to `[from, to]`.
-pub fn[K] Signal::scale_bipolar(
+pub fn[K] Signal::map_bipolar(
   self : Signal[K],
-  from~ : Double,
-  to~ : Double,
+  min~ : Double,
+  max~ : Double,
 ) -> Signal[K] {
-  let half = (to - from) * 0.5
-  let mid = (to + from) * 0.5
+  let half = (max - min) * 0.5
+  let mid = (max + min) * 0.5
   self.gain(half) + self.builder.constant(mid)
 }
 
 ///|
-/// Map a unit-range signal in `[0.0, 1.0]` (such as an ADSR envelope) to `[from, to]`.
-pub fn[K] Signal::scale_unit(
+/// Map a unit-range signal in `[0.0, 1.0]` (such as an ADSR envelope) to `[min, max]`.
+pub fn[K] Signal::map_unit(
   self : Signal[K],
-  from~ : Double,
-  to~ : Double,
+  min~ : Double,
+  max~ : Double,
 ) -> Signal[K] {
-  self.gain(to - from) + self.builder.constant(from)
+  self.gain(max - min) + self.builder.constant(min)
 }
 
 ///|

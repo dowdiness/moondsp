@@ -68,7 +68,7 @@ pub fn VoiceControlBatch::VoiceControlBatch(
 ) -> VoiceControlBatch raise @moondsp.ControlUpdateError {
   {
     pool,
-    controls: @moondsp.ControlUpdate(capacity),
+    controls: @moondsp.ControlUpdate(capacity~),
     selection: @moondsp.VoiceSelection(pool.owner.pools[pool.index]),
   }
 }
@@ -85,7 +85,7 @@ pub fn VoiceControlBatch::clear(self : VoiceControlBatch) -> Unit {
 /// (`CapacityExceeded`).
 pub fn VoiceControlBatch::push(
   self : VoiceControlBatch,
-  slot : @moondsp.ControlSlot,
+  slot : @moondsp.ControlHandle,
   value : Double,
 ) -> Unit {
   self.controls.set(slot, value)

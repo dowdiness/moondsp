@@ -79,6 +79,7 @@ pub fn VoicePool::active_voice_count(Self) -> Int32
 pub fn VoicePool::apply(Self, VoiceHandle, @graph.ControlUpdate[@control.Control]) -> VoiceStatus
 pub fn VoicePool::bindings(Self, @control.Control) -> ReadOnlyArray[@graph.BoundTarget]?
 pub fn[C : @control.ControlSource] VoicePool::check_note_on(Self, C) -> VoiceStatus
+pub fn VoicePool::control(Self, @control.Control) -> @graph.ControlHandle?
 pub fn VoicePool::followed_key(Self, VoiceHandle, Int32) -> @control.Control?
 pub fn VoicePool::followed_reader(Self, VoiceHandle, Int32) -> ((Int64, Int64) -> @control.ControlValue)?
 pub fn VoicePool::last_rejection(Self) -> VoiceRejection?
@@ -93,7 +94,6 @@ pub fn VoicePool::set(Self, VoiceHandle, @control.Control, Double) -> VoiceStatu
 pub fn VoicePool::set_patch(Self, @graph.Patch[@control.Control]) -> Unit raise VoicePoolError
 pub fn VoicePool::silence_all(Self) -> Unit
 pub fn VoicePool::silence_voice(Self, VoiceHandle) -> VoiceStatus
-pub fn VoicePool::slot(Self, @control.Control) -> @graph.ControlSlot?
 pub fn VoicePool::update_follows(Self, Int64, Int64) -> Unit
 pub fn VoicePool::voice_state(Self, VoiceHandle) -> VoiceState
 

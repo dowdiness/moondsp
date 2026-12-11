@@ -9,7 +9,7 @@ test "public graph facade smoke test covers source-facing graph API" {
   let bound = template.with_controls([
     @graph.Binding::param(key="level", node="amp", param=Gain),
   ])
-  assert_true(bound.slot("level") is Some(_))
+  assert_true(bound.control("level") is Some(_))
 
   let amp = doc.node("amp").unwrap()
   assert_true(amp.kind() is @graph.NodeKind::Gain)

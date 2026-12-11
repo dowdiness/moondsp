@@ -75,21 +75,21 @@ pub fn[K] AudioPatch::AudioPatch(Patch[K], @dsp.DspContext, channels? : @vocab.C
 pub fn[K] AudioPatch::apply(Self[K], ControlUpdate[K]) -> ControlStatus
 pub fn[K] AudioPatch::channels(Self[K]) -> @vocab.Channels
 pub fn[K] AudioPatch::check(Self[K], ControlUpdate[K]) -> ControlStatus
+pub fn[K : Eq] AudioPatch::control(Self[K], K) -> ControlHandle?
 pub fn[K] AudioPatch::has_feedback_edges(Self[K]) -> Bool
 pub fn[K] AudioPatch::has_finished(Self[K]) -> Bool
 pub fn[K] AudioPatch::last_rejection(Self[K]) -> PatchRejection[K]?
 pub fn[K] AudioPatch::last_sanitized_count(Self[K]) -> Int32
 pub fn[K] AudioPatch::left(Self[K]) -> ArrayView[Float]
 pub fn[K] AudioPatch::mark_samples(Self[K]) -> Unit
-pub fn[K] AudioPatch::process(Self[K], @dsp.DspContext, frames? : Int32) -> Unit
+pub fn[K] AudioPatch::process(Self[K], frames? : Int32) -> Unit
 pub fn[K : Eq] AudioPatch::rebind(Self[K], Patch[K]) -> Self[K]
 pub fn[K] AudioPatch::refused_entry(Self[K]) -> Int32?
 pub fn[K] AudioPatch::reset(Self[K]) -> Unit
 pub fn[K] AudioPatch::restart(Self[K], ControlUpdate[K]) -> ControlStatus
 pub fn[K] AudioPatch::right(Self[K]) -> ArrayView[Float]
 pub fn[K : Eq] AudioPatch::set(Self[K], K, Double) -> ControlStatus
-pub fn[K] AudioPatch::set_slot(Self[K], ControlSlot, Double) -> ControlStatus
-pub fn[K : Eq] AudioPatch::slot(Self[K], K) -> ControlSlot?
+pub fn[K] AudioPatch::set_handle(Self[K], ControlHandle, Double) -> ControlStatus
 pub fn[K] AudioPatch::value(Self[K], ValueRef) -> Double
 
 #derive(Eq, @debug.Debug)
@@ -135,18 +135,18 @@ pub fn BoundTarget::not_equal(Self, Self) -> Bool
 pub fn BoundTarget::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub struct ControlSlot {
+pub struct ControlHandle {
   // private fields
 }
-pub fn ControlSlot::equal(Self, Self) -> Bool
-pub fn ControlSlot::not_equal(Self, Self) -> Bool
-pub fn ControlSlot::to_repr(Self) -> @debug.Repr
+pub fn ControlHandle::equal(Self, Self) -> Bool
+pub fn ControlHandle::not_equal(Self, Self) -> Bool
+pub fn ControlHandle::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ControlStatus {
   Applied
   UnknownKey
-  UnknownSlot
+  UnknownHandle
   InvalidParamValue
   InvalidGateValue
   InvalidValue
@@ -183,13 +183,13 @@ pub fn ControlUnit::to_repr(Self) -> @debug.Repr
 pub struct ControlUpdate[K] {
   // private fields
 }
-pub fn[K] ControlUpdate::ControlUpdate(Int32) -> Self[K] raise ControlUpdateError
+pub fn[K] ControlUpdate::ControlUpdate(capacity~ : Int32) -> Self[K] raise ControlUpdateError
 pub fn[K] ControlUpdate::clear(Self[K]) -> Unit
-pub fn[K] ControlUpdate::gate_off(Self[K], ControlSlot) -> Unit
-pub fn[K] ControlUpdate::gate_on(Self[K], ControlSlot) -> Unit
+pub fn[K] ControlUpdate::gate_off(Self[K], ControlHandle) -> Unit
+pub fn[K] ControlUpdate::gate_on(Self[K], ControlHandle) -> Unit
+pub fn[K] ControlUpdate::handle(Self[K], Int32) -> ControlHandle
 pub fn[K] ControlUpdate::length(Self[K]) -> Int32
-pub fn[K] ControlUpdate::set(Self[K], ControlSlot, Double) -> Unit
-pub fn[K] ControlUpdate::slot(Self[K], Int32) -> ControlSlot
+pub fn[K] ControlUpdate::set(Self[K], ControlHandle, Double) -> Unit
 pub fn[K] ControlUpdate::value(Self[K], Int32) -> Double
 
 #derive(Eq, @debug.Debug)
@@ -207,16 +207,16 @@ pub struct LivePatch[K] {
 pub fn[K] LivePatch::LivePatch(Patch[K], @dsp.DspContext, crossfade_samples? : Int32, channels? : @vocab.Channels) -> Self[K] raise LivePatchError
 pub fn[K] LivePatch::apply(Self[K], ControlUpdate[K]) -> ControlStatus
 pub fn[K] LivePatch::channels(Self[K]) -> @vocab.Channels
+pub fn[K : Eq] LivePatch::control(Self[K], K) -> ControlHandle?
 pub fn[K : Eq] LivePatch::edit(Self[K], Array[PatchEdit]) -> Unit raise LivePatchEditError
 pub fn[K : Eq] LivePatch::edit_one(Self[K], PatchEdit) -> Unit raise LivePatchEditError
 pub fn[K] LivePatch::last_rejection(Self[K]) -> PatchRejection[K]?
 pub fn[K] LivePatch::last_sanitized_count(Self[K]) -> Int32
 pub fn[K] LivePatch::left(Self[K]) -> ArrayView[Float]
-pub fn[K] LivePatch::process(Self[K], @dsp.DspContext, frames? : Int32) -> Unit
+pub fn[K] LivePatch::process(Self[K], frames? : Int32) -> Unit
 pub fn[K] LivePatch::right(Self[K]) -> ArrayView[Float]
 pub fn[K : Eq] LivePatch::set(Self[K], K, Double) -> ControlStatus
-pub fn[K] LivePatch::set_slot(Self[K], ControlSlot, Double) -> ControlStatus
-pub fn[K : Eq] LivePatch::slot(Self[K], K) -> ControlSlot?
+pub fn[K] LivePatch::set_handle(Self[K], ControlHandle, Double) -> ControlStatus
 pub fn[K : Eq] LivePatch::swap(Self[K], Patch[K]) -> Unit raise LivePatchEditError
 
 pub struct Node {
@@ -263,6 +263,7 @@ pub fn[K] Patch::bindings(Self[K]) -> BindingMap[K]
 pub fn[K : Eq] Patch::build((PatchBuilder[K]) -> Signal[K]) -> Self[K] raise PatchError
 pub fn[K] Patch::contains_node(Self[K], String) -> Bool
 pub fn[K] Patch::contains_retired_node(Self[K], String) -> Bool
+pub fn[K : Eq] Patch::control(Self[K], K) -> ControlHandle?
 pub fn[K : Eq] Patch::edit(Self[K], Array[PatchEdit]) -> Self[K] raise PatchError
 pub fn[K] Patch::entries(Self[K]) -> Array[(String, Node)]
 pub fn[K] Patch::length(Self[K]) -> Int32
@@ -270,7 +271,6 @@ pub fn[K] Patch::length(Self[K]) -> Int32
 pub fn[K] Patch::node(Self[K], String) -> Node?
 pub fn[K] Patch::revision(Self[K]) -> @identity.Revision
 pub fn[K1, K2] Patch::same_topology(Self[K1], Self[K2]) -> Bool
-pub fn[K : Eq] Patch::slot(Self[K], K) -> ControlSlot?
 pub fn[K] Patch::value(Self[K], String) -> ValueRef?
 pub fn[K, K2 : Eq] Patch::with_controls(Self[K], Array[Binding[K2]]) -> Self[K2] raise PatchError
 
@@ -319,7 +319,7 @@ pub impl Show for PatchEditError
 #derive(Eq, @debug.Debug)
 pub(all) enum PatchRejection[K] {
   UnknownKey(K, entry~ : Int32?)
-  UnknownSlot(ControlSlot, entry~ : Int32?)
+  UnknownHandle(ControlHandle, entry~ : Int32?)
   InvalidParamValue(K, String, @vocab.NodeParam, Double, entry~ : Int32?)
   InvalidGateValue(K, Double, entry~ : Int32?)
   InvalidValue(K, String, Double, entry~ : Int32?)
@@ -335,6 +335,7 @@ pub impl[K : @debug.Debug] Show for PatchRejection[K]
 pub struct Signal[K] {
   // private fields
 }
+pub fn[K] Signal::apply_envelope(Self[K], Self[K], level? : Double) -> Self[K]
 pub fn[K] Signal::bandpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
 pub fn[K] Signal::bind(Self[K], K, @vocab.NodeParam, unit? : ControlUnit, scale? : Double) -> Self[K]
 pub fn[K] Signal::bind_gate(Self[K], K) -> Self[K]
@@ -344,12 +345,11 @@ pub fn[K] Signal::delay(Self[K], max_delay~ : Double, delay? : Double, feedback?
 pub fn[K] Signal::gain(Self[K], Double) -> Self[K]
 pub fn[K] Signal::highpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
 pub fn[K] Signal::lowpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
+pub fn[K] Signal::map_bipolar(Self[K], min~ : Double, max~ : Double) -> Self[K]
+pub fn[K] Signal::map_unit(Self[K], min~ : Double, max~ : Double) -> Self[K]
 pub fn[K] Signal::named(Self[K], String) -> Self[K]
 pub fn[K] Signal::pan(Self[K], Double) -> Self[K]
 pub fn[K] Signal::remap(Self[K], from_min~ : Double, from_max~ : Double, to_min~ : Double, to_max~ : Double) -> Self[K]
-pub fn[K] Signal::scale_bipolar(Self[K], from~ : Double, to~ : Double) -> Self[K]
-pub fn[K] Signal::scale_unit(Self[K], from~ : Double, to~ : Double) -> Self[K]
-pub fn[K] Signal::shaped_by(Self[K], Self[K], level? : Double) -> Self[K]
 pub fn[K] Signal::stereo_mixdown(Self[K]) -> Self[K]
 pub impl[K] Add for Signal[K]
 pub impl[K] Mul for Signal[K]

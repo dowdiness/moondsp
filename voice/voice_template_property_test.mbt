@@ -211,7 +211,7 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
     guard !on || drawn.contains((Gate, GateOf(index))) else { return false }
   }
   let start = @voice.StartedNote()
-  guard pool.slot(Gate) is None &&
+  guard pool.control(Gate) is None &&
     pool.note_on(fixed([]), into=start) is Applied else {
     return false
   }
@@ -650,7 +650,7 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
     graph.with_controls(([] : Array[@graph.Binding[Int32]])),
     ctx,
   )
-  reference.process(ctx)
+  reference.process()
   let mono = reference.left()
   let values = initial.copy()
   let issued : Array[@voice.VoiceHandle] = []

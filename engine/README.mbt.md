@@ -153,9 +153,9 @@ test "set a mounted gain by key" {
     ("out", @graph.Node::output("gain")),
   ]).with_controls([@graph.Binding::param(key="level", node="gain", param=Gain)])
   let sound = engine.mount(template)
-  let level = template.slot("level").unwrap()
+  let level = template.control("level").unwrap()
   let output = context.make_buffer()
-  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(2)
+  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=2)
 
   batch.set(level, 0.25)
   assert_true(sound.apply(batch) is Applied)

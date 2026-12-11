@@ -1,22 +1,18 @@
 ///|
-/// Map a bipolar signal in `[-1, 1]` linearly to `[from, to]`.
+/// Map a bipolar signal in `[-1, 1]` linearly to `[min, max]`.
 /// Only requires `ArithSym`.
-pub fn[T : ArithSym] scale_bipolar(
-  input : T,
-  from~ : Double,
-  to~ : Double,
-) -> T {
+pub fn[T : ArithSym] map_bipolar(input : T, min~ : Double, max~ : Double) -> T {
   T::mix(
-    T::mul(T::mix(input, T::constant(1.0)), T::constant(0.5 * (to - from))),
-    T::constant(from),
+    T::mul(T::mix(input, T::constant(1.0)), T::constant(0.5 * (max - min))),
+    T::constant(min),
   )
 }
 
 ///|
-/// Map a unipolar signal in `[0, 1]` linearly to `[from, to]`.
+/// Map a unipolar signal in `[0, 1]` linearly to `[min, max]`.
 /// Only requires `ArithSym`.
-pub fn[T : ArithSym] scale_unit(input : T, from~ : Double, to~ : Double) -> T {
-  T::mix(T::mul(input, T::constant(to - from)), T::constant(from))
+pub fn[T : ArithSym] map_unit(input : T, min~ : Double, max~ : Double) -> T {
+  T::mix(T::mul(input, T::constant(max - min)), T::constant(min))
 }
 
 ///|

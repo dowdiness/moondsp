@@ -2,9 +2,9 @@
 /// The exit deliverable graph, its slots resolved once.
 priv struct ExitDeliverable {
   graph : @moondsp.AudioPatch[String]
-  lfo_rate : @moondsp.ControlSlot
-  cutoff : @moondsp.ControlSlot
-  gain : @moondsp.ControlSlot
+  lfo_rate : @moondsp.ControlHandle
+  cutoff : @moondsp.ControlHandle
+  gain : @moondsp.ControlHandle
 }
 
 ///|
@@ -50,9 +50,9 @@ let exit_deliverable : GraphSlot[ExitDeliverable] = GraphSlot(compile=fn(
     ctx,
     Mono,
   )
-  let lfo_rate = graph.slot("lfo_rate").unwrap()
-  let cutoff = graph.slot("filter").unwrap()
-  let gain = graph.slot("master_gain").unwrap()
+  let lfo_rate = graph.control("lfo_rate").unwrap()
+  let cutoff = graph.control("filter").unwrap()
+  let gain = graph.control("master_gain").unwrap()
   { graph, lfo_rate, cutoff, gain, }
 })
 
@@ -78,10 +78,10 @@ pub fn init_exit_deliverable_graph(
 fn write_exit_deliverable(
   context : String,
   exit : ExitDeliverable,
-  slot : @moondsp.ControlSlot,
+  slot : @moondsp.ControlHandle,
   value : Double,
 ) -> Bool {
-  if !(exit.graph.set_slot(slot, value) is Applied) {
+  if !(exit.graph.set_handle(slot, value) is Applied) {
     return set_browser_control_error(context, exit.graph.last_rejection())
   }
   clear_browser_error()
@@ -131,7 +131,7 @@ pub fn process_exit_deliverable_block(
       exit_deliverable.failure(),
     )
   }
-  exit_deliverable.graph_val().graph.process(exit_deliverable.ctx_val())
+  exit_deliverable.graph_val().graph.process()
   clear_browser_error()
   true
 }
