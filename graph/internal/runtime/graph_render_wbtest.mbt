@@ -300,7 +300,6 @@ fn render_store(gen : RenderGen) -> @dsp.SampleStore {
 fn RenderGen::retune_and_gate(
   self : RenderGen,
   nodes : Array[DspNode[Int32]],
-  names : FixedArray[String],
   graphs : Array[CompiledGraph],
 ) -> Unit {
   for _ in 0..<self.next(3) {
@@ -313,7 +312,7 @@ fn RenderGen::retune_and_gate(
       let domain = @model.param_domain(nodes[position], param).unwrap()
       let target : @model.ParamTarget = {
         live: position,
-        name: names[position],
+        node: position,
         param,
         domain,
       }
@@ -348,17 +347,15 @@ fn render_orders_agree(seed : Int32) -> Bool raise {
     block_size=size,
     samples=render_store(gen),
   )
-  let names = FixedArray::makei(nodes.length(), i => "n\{i}")
   let program = build_graph_program(
     nodes,
-    names,
     context,
     channels=if out_stereo { Stereo } else { Mono },
   )
   let by_node = program.instantiate()
   let by_sample = program.instantiate()
   for _ in 0..<4 {
-    gen.retune_and_gate(nodes, names, [by_node, by_sample])
+    gen.retune_and_gate(nodes, [by_node, by_sample])
     let length = if gen.next(3) == 0 { 1 + gen.next(size) } else { size }
     let count = by_node.nodes.length()
     let (from, until) = if gen.next(2) == 0 {
@@ -489,16 +486,9 @@ fn optimized_renders_like_unoptimized(seed : Int32) -> Bool raise {
     block_size=size,
     samples=render_store(gen),
   )
-  let names = FixedArray::makei(nodes.length(), i => "n\{i}")
   let channels : Channels = if out_stereo { Stereo } else { Mono }
-  let unoptimized = build_graph_program(nodes, names, context, channels~).instantiate()
-  let analyzed = AnalyzedGraph::analyze(
-    Map(
-      nodes.mapi((i, node) => {
-        (names[i], @model.map_node_inputs(node, input => names[input]))
-      }),
-    ),
-  )
+  let unoptimized = build_graph_program(nodes, context, channels~).instantiate()
+  let (analyzed, _) = AnalyzedGraph::analyze(nodes)
   guard analyzed
     .optimized_nodes()
     .iter()
@@ -553,12 +543,11 @@ fn oscillator_steps_at_its_frequency(seed : Int32) -> Bool raise {
   let context = DspContext(sample_rate=rate, block_size=size)
   let graph = build_graph_program(
     [DspNode::oscillator(waveform, compiled_at), DspNode::output(0)],
-    ["osc", "out"],
     context,
   ).instantiate()
   let target : @model.ParamTarget = {
     live: 0,
-    name: "osc",
+    node: 0,
     param: Frequency,
     domain: Finite,
   }
@@ -631,10 +620,9 @@ fn params_agree_with_compile(seed : Int32) -> Bool raise {
     block_size=1 + gen.next(16),
     samples=render_store(gen),
   )
-  let names = FixedArray::makei(nodes.length(), i => "n\{i}")
   let channels : Channels = if out_stereo { Stereo } else { Mono }
   let compile = (nodes : Array[DspNode[Int32]]) => {
-    build_graph_program(nodes, names, context, channels~).instantiate()
+    build_graph_program(nodes, context, channels~).instantiate()
   }
   let position = gen.next(nodes.length())
   let node = nodes[position]
@@ -659,7 +647,7 @@ fn params_agree_with_compile(seed : Int32) -> Bool raise {
       return false
     }
     let set = compile(nodes)
-    set.assign({ live: position, name: names[position], param, domain, }, value)
+    set.assign({ live: position, node: position, param, domain, }, value)
     let edited = nodes.copy()
     edited[position] = changed
     guard renders_alike(set, compile(edited), nodes, context) else {

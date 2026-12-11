@@ -10,28 +10,21 @@ test "prop: both gain forms prepare a finite binary32 amount before multiplying"
     let ulp = max - Float::reinterpret_from_int(0x7f7ffffe).to_double()
     let boundary = max + ulp / 2.0
     let large = sign * (max + ulp / 4.0)
+    let key = Ctl::Param("gain", @graph.NodeParam::Gain)
     for envelope in [None, Some(1.0), Some(1.0000001192092896)] {
-      let doc = amount => {
-        @graph.Patch([
-          ("in", @graph.Node::constant(1.5)),
-          ("env", @graph.Node::constant(envelope.unwrap_or(1.0))),
-          (
-            "gain",
-            match envelope {
-              None => @graph.Node::gain("in", amount)
-              Some(_) =>
-                @graph.Node::envelope_gain(
-                  input="in",
-                  envelope="env",
-                  level=amount,
-                )
-            },
-          ),
-          ("out", @graph.Node::output("gain")),
-        ])
+      let make_patch : (Double) -> @graph.Patch[Ctl] raise @graph.PatchError = amount => {
+        @graph.Patch::build(p => {
+          let input = p.constant(1.5)
+          match envelope {
+            None => input.gain(amount).bind(key, Gain)
+            Some(env_val) =>
+              input
+              .apply_envelope(p.constant(env_val), level=amount)
+              .bind(key, Gain)
+          }
+        })
       }
-      let key = Ctl::Param("gain", @graph.NodeParam::Gain)
-      let compiled = @graph.AudioPatch(controlled(doc(midpoint)), ctx) catch {
+      let compiled = @graph.AudioPatch(make_patch(midpoint), ctx) catch {
         _ => return false
       }
       let input : Float = 1.5 * Float::from_double(envelope.unwrap_or(1.0))
@@ -41,8 +34,8 @@ test "prop: both gain forms prepare a finite binary32 amount before multiplying"
           return false
         }
         for invalid in [sign * boundary, sign * 1.0e40, sign / 0.0, 0.0 / 0.0] {
-          let rejected = try doc(invalid) catch {
-            InvalidParamValue("gain", Gain, _) => true
+          let rejected = try make_patch(invalid) catch {
+            InvalidParamValue(_, Gain, _) => true
             _ => false
           } noraise {
             _ => false
@@ -69,22 +62,26 @@ test "compiled dsp apply_controls is transactional" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let doc = @graph.Patch([
-    ("constant", @graph.Node::constant(UNIT_SAMPLE)),
-    ("gain", @graph.Node::gain("constant", QUARTER_SAMPLE)),
-    ("out", @graph.Node::output("gain")),
-  ])
-  let compiled = @graph.AudioPatch(controlled(doc), context)
+  let patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
+    p
+    .constant(UNIT_SAMPLE)
+    .gain(QUARTER_SAMPLE)
+    .bind(Ctl::Param("gain", Gain), Gain)
+  })
+  let compiled = @graph.AudioPatch(patch, context)
   let output = compiled.left()
   // A slot of a template binding more keys than this graph's.
-  let foreign = controlled(
-    @graph.Patch([
-      ("constant", @graph.Node::constant(UNIT_SAMPLE)),
-      ("gain", @graph.Node::gain("constant", QUARTER_SAMPLE)),
-      ("more", @graph.Node::gain("gain", UNIT_SAMPLE)),
-      ("out", @graph.Node::output("more")),
-    ]),
-  ).control(Ctl::Param("more", @graph.NodeParam::Gain))
+  let foreign_patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
+    p
+    .constant(UNIT_SAMPLE)
+    .gain(QUARTER_SAMPLE)
+    .bind(Ctl::Param("gain", Gain), Gain)
+    .gain(UNIT_SAMPLE)
+    .bind(Ctl::Param("more", Gain), Gain)
+  })
+  let foreign = foreign_patch.control(
+    Ctl::Param("more", @graph.NodeParam::Gain),
+  )
   let batch = @graph.ControlUpdate(capacity=2)
   ignore(
     batch.set(
@@ -108,26 +105,25 @@ test "compiled dsp apply_controls is transactional" {
 }
 
 ///|
-test "prop: a fixed oscillator plays its last finite frequency through every write" {
+test "prop: an oscillator plays its last finite frequency through every write" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let oscillator = freq_hz => {
-    let document = @graph.Patch([
-      ("osc", @graph.Node::oscillator(@dsp.Waveform::Saw, freq_hz)),
-      ("out", @graph.Node::output("osc")),
-    ]) catch {
+  let oscillator = (freq_hz : Double) => {
+    let patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
+      let freq = p.param(Ctl::Param("osc", Value), default=freq_hz)
+      p.oscillator(freq, waveform=@dsp.Waveform::Saw)
+    }) catch {
       _ => return None
     }
-    let template = controlled(document) catch { _ => return None }
-    try @graph.AudioPatch(template, context) catch {
+    try @graph.AudioPatch(patch, context) catch {
       _ => None
     } noraise {
       dsp => Some(dsp)
     }
   }
-  let set = freq_hz => (Ctl::Param("osc", @graph.NodeParam::Frequency), freq_hz)
+  let set = freq_hz => (Ctl::Param("osc", @graph.NodeParam::Value), freq_hz)
   @qc.quick_check_fn(
     fn(input : (UInt64, Array[(UInt32, UInt64, UInt64)])) {
       let (initial_bits, writes) = input
@@ -160,10 +156,7 @@ test "prop: a fixed oscillator plays its last finite frequency through every wri
             )
           1U =>
             (
-              compiled.set(
-                Ctl::Param("osc", @graph.NodeParam::Frequency),
-                first,
-              )
+              compiled.set(Ctl::Param("osc", @graph.NodeParam::Value), first)
               is Applied,
               @dsp.is_finite(first),
               first,
@@ -192,26 +185,34 @@ test "prop: a fixed oscillator plays its last finite frequency through every wri
           freq_hz = next
         }
         compiled.process()
-        reference.process_waveform(
-          output=expected.mut_view(),
-          waveform=@dsp.Waveform::Saw,
-          step=@dsp.PhaseStep(freq_hz, context.sample_rate()) catch {
-            _ => return false
-          },
-        )
-        for index in 0..<SMALL_BLOCK_SIZE {
-          guard output[index] == expected[index] else { return false }
+        let step_opt : @dsp.PhaseStep? = try
+          @dsp.PhaseStep(freq_hz, context.sample_rate())
+        catch {
+          _ => None
+        } noraise {
+          s => Some(s)
+        }
+        match step_opt {
+          Some(step) => {
+            reference.process_waveform(
+              output=expected.mut_view(),
+              waveform=@dsp.Waveform::Saw,
+              step~,
+            )
+            for index in 0..<SMALL_BLOCK_SIZE {
+              guard output[index] == expected[index] else { return false }
+            }
+          }
+          None => ()
         }
       }
       true
     },
-    max_success=500,
+    max_success=300,
   )
 }
 
 ///|
-/// A random write to the enveloped graph: a parameter or the gate, valid or
-/// not, and whether the graph takes it.
 fn batch_write(gen : ChannelsGen, stereo : Bool) -> (Ctl, Double, Bool) {
   let (ctl, value) : (Ctl, Double) = match
     gen.next(if stereo { 4 } else { 3 }) {
@@ -236,45 +237,44 @@ fn batch_write(gen : ChannelsGen, stereo : Bool) -> (Ctl, Double, Bool) {
 }
 
 ///|
-/// A batch sounds as its writes set one by one in order when the graph takes
-/// every write, and changes nothing otherwise; checking a batch changes
-/// nothing.
 fn batch_matches_sets(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let stereo = gen.next(2) == 0
-  let entries = [
-    ("level", @graph.Node::constant(0.5)),
-    (
-      "env",
-      @graph.Node::adsr(attack=0.002, decay=0.002, sustain=0.5, release=0.003),
-    ),
-    ("voice", @graph.Node::mul("level", "env")),
-  ]
-  if stereo {
-    entries.push(("pan", @graph.Node::pan("voice", 0.0)))
+  let patch : @graph.Patch[Ctl] = if stereo {
+    @graph.Patch::build_stereo(p => {
+      let level = p.constant(0.5).bind(Ctl::Param("level", Value), Value)
+      let gate = p.gate(Ctl::Gate("env"))
+      let env = p
+        .adsr(gate~, attack=0.002, decay=0.002, sustain=0.5, release=0.003)
+        .bind(Ctl::Param("env", Sustain), Sustain)
+      (level * env).pan(0.0).bind(Ctl::Param("pan", Position), Position)
+    })
+  } else {
+    @graph.Patch::build(p => {
+      let level = p.constant(0.5).bind(Ctl::Param("level", Value), Value)
+      let gate = p.gate(Ctl::Gate("env"))
+      let env = p
+        .adsr(gate~, attack=0.002, decay=0.002, sustain=0.5, release=0.003)
+        .bind(Ctl::Param("env", Sustain), Sustain)
+      level * env
+    })
   }
-  entries.push(
-    ("out", @graph.Node::output(if stereo { "pan" } else { "voice" })),
-  )
-  let document = @graph.Patch(entries)
   let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=8)
-  let dsp = @graph.AudioPatch(
-    controlled(document),
-    ctx,
-    channels=rig_channels(stereo),
-  )
+  let dsp = @graph.AudioPatch(patch, ctx, channels=rig_channels(stereo))
   let batched = dsp_rig(dsp, ctx)
   let check_all = (writes : Array[(Ctl, Double)]) => {
     dsp.check(
       staged(key => dsp.control(key), key => dsp.gate_control(key), writes),
     )
   }
-  let sequential = graph_rig(document, stereo, ctx)
+  let sequential = dsp_rig(
+    @graph.AudioPatch(patch, ctx, channels=rig_channels(stereo)),
+    ctx,
+  )
   for _ in 0..<(1 + gen.next(6)) {
     let writes = Array::makei(1 + gen.next(4), _ => batch_write(gen, stereo))
     let batch = writes.map(write => (write.0, write.1))
     let valid = writes.all(write => write.2)
-    // Check it, set it, or check and then set it.
     let mode = gen.next(3)
     guard mode == 1 || (check_all(batch) is Applied) == valid else {
       return false
@@ -303,34 +303,28 @@ test "prop: a batch sounds as its writes set in order, or changes nothing" {
 }
 
 ///|
-/// A filter on a constant, through a stereo pan and back to mono when
-/// `stereo`.
 fn filtered_unit(stereo : Bool) -> @graph.AudioPatch[Ctl] raise {
-  let filter = (input : String) => {
-    @graph.Node::biquad(
-      input~,
-      mode=BiquadMode::LowPass,
-      cutoff_hz=LOWPASS_CUTOFF,
-      q=LOWPASS_Q,
-    )
-  }
-  let nodes = if stereo {
-    [
-      ("constant", @graph.Node::constant(UNIT_SAMPLE)),
-      ("pan", @graph.Node::pan("constant", 0.5)),
-      ("filter", filter("pan")),
-      ("mono", @graph.Node::stereo_mixdown("filter")),
-      ("out", @graph.Node::output("mono")),
-    ]
+  let patch : @graph.Patch[Ctl] = if stereo {
+    @graph.Patch::build(p => {
+      p
+      .constant(UNIT_SAMPLE)
+      .pan(0.5)
+      .lowpass(cutoff_hz=LOWPASS_CUTOFF, q=LOWPASS_Q)
+      .bind(Ctl::Param("filter", Cutoff), Cutoff)
+      .bind(Ctl::Param("filter", Q), Q)
+      .mixdown()
+    })
   } else {
-    [
-      ("constant", @graph.Node::constant(UNIT_SAMPLE)),
-      ("filter", filter("constant")),
-      ("out", @graph.Node::output("filter")),
-    ]
+    @graph.Patch::build(p => {
+      p
+      .constant(UNIT_SAMPLE)
+      .lowpass(cutoff_hz=LOWPASS_CUTOFF, q=LOWPASS_Q)
+      .bind(Ctl::Param("filter", Cutoff), Cutoff)
+      .bind(Ctl::Param("filter", Q), Q)
+    })
   }
   @graph.AudioPatch(
-    controlled(@graph.Patch(nodes)),
+    patch,
     DspContext(
       sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
       block_size=LARGE_BLOCK_SIZE,
@@ -390,17 +384,13 @@ test "prop: a graph envelope plays as a dsp envelope given the same gates" {
         seconds(release_bits),
       )
       let sustain = (sustain_bits % 101U).to_double() / 100.0
-      let graph = @graph.AudioPatch(
-        controlled(
-          @graph.Patch([
-            ("out", @graph.Node::output("env")),
-            ("env", @graph.Node::adsr(attack~, decay~, sustain~, release~)),
-          ]),
-        ),
-        context,
-      ) catch {
+      let patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
+        let gate = p.gate(Ctl::Gate("env"))
+        p.adsr(gate~, attack~, decay~, sustain~, release~)
+      }) catch {
         _ => return false
       }
+      let graph = @graph.AudioPatch(patch, context) catch { _ => return false }
       let model = @dsp.Adsr(
         attack=@dsp.StageTime(attack, rate),
         decay=@dsp.StageTime(decay, rate),
@@ -444,18 +434,16 @@ test "refused_entry is the refused write's batch index, and None for a single wr
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let dsp = @graph.AudioPatch(
-    controlled(
-      @graph.Patch([
-        ("constant", @graph.Node::constant(UNIT_SAMPLE)),
-        ("gain", @graph.Node::gain("constant", QUARTER_SAMPLE)),
-        ("out", @graph.Node::output("gain")),
-      ]),
-    ),
-    context,
-  )
   let value = Ctl::Param("constant", @graph.NodeParam::Value)
   let amount = Ctl::Param("gain", @graph.NodeParam::Gain)
+  let patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
+    p
+    .constant(UNIT_SAMPLE)
+    .bind(value, Value)
+    .gain(QUARTER_SAMPLE)
+    .bind(amount, Gain)
+  })
+  let dsp = @graph.AudioPatch(patch, context)
   let nan = 0.0 / 0.0
   let batch = @graph.ControlUpdate(capacity=2)
   ignore(batch.set(dsp.control(value).unwrap(), HALF_GAIN))

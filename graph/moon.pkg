@@ -1,5 +1,4 @@
 import {
-  "dowdiness/moondsp/identity",
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph/vocab",
   "dowdiness/moondsp/graph/internal/model",

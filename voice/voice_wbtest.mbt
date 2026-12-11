@@ -1,13 +1,9 @@
 ///|
-using @graph {type Node}
-
-///|
-fn unbound_pool(
-  nodes : Patch[Unit],
-  ctx : DspContext,
-  max_voices~ : Int32,
-) -> VoicePool raise {
-  VoicePool(nodes.with_controls([]), ctx, max_voices~)
+fn unbound_pool(ctx : DspContext, max_voices~ : Int32) -> VoicePool raise {
+  let patch : Patch[@control.Control] = @graph.Patch::build(p => {
+    p.constant(440.0)
+  })
+  VoicePool(patch, ctx, max_voices~)
 }
 
 ///|
@@ -49,11 +45,7 @@ fn start(
 ///|
 test "VoiceHandle becomes invalid after generation overflow resets to 0" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
-  let nodes = @graph.Patch([
-    ("level", Node::constant(440.0)),
-    ("out", Node::output("level")),
-  ])
-  let pool = unbound_pool(nodes, ctx, max_voices=1)
+  let pool = unbound_pool(ctx, max_voices=1)
   // Force generation near the overflow cap (@int.MAX_VALUE - 1 = 2147483646).
   // Next note_on increments to 2147483646, the one after triggers the guard.
   set_slot_generation(pool, 0, @int.MAX_VALUE - 2)
@@ -72,11 +64,7 @@ test "VoiceHandle becomes invalid after generation overflow resets to 0" {
 ///|
 test "compact_allocation_orders preserves relative voice age" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
-  let nodes = @graph.Patch([
-    ("level", Node::constant(440.0)),
-    ("out", Node::output("level")),
-  ])
-  let pool = unbound_pool(nodes, ctx, max_voices=4)
+  let pool = unbound_pool(ctx, max_voices=4)
   // Activate 3 voices so they get sequential allocation_orders 0, 1, 2
   let h0 = start(pool, no_controls()).unwrap()
   let h1 = start(pool, no_controls()).unwrap()
@@ -101,11 +89,7 @@ test "compact_allocation_orders preserves relative voice age" {
 ///|
 test "compacted allocation orders keep the sounding voices' age order and steal the oldest" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
-  let nodes = @graph.Patch([
-    ("level", Node::constant(440.0)),
-    ("out", Node::output("level")),
-  ])
-  let pool = unbound_pool(nodes, ctx, max_voices=4)
+  let pool = unbound_pool(ctx, max_voices=4)
   let handles = Array::makei(3, _ => start(pool, no_controls()).unwrap())
   pool.slots[handles[0].slot()].allocation_order = 900
   pool.slots[handles[1].slot()].allocation_order = 40

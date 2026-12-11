@@ -5,16 +5,10 @@
 /// cycle reads it.
 pub struct CompiledGraph {
   priv compile_sample_rate : @dsp.SampleRate
-  /// Each compiled node's model node.
-  priv template : FixedArray[@model.DspNode[Int32]]
   /// The parameters `reset_runtime_state` restores.
   priv initial : InitialParams
   /// Each compiled node's channel count.
   priv channels : FixedArray[Channels]
-  /// Each analyzed node's name, in analysis order.
-  priv names : FixedArray[String]
-  /// Each analyzed node's compiled position, `None` for an eliminated one.
-  priv index_map : FixedArray[Int32?]
   /// Each optimized node's compiled position.
   priv compiled_of : FixedArray[Int32]
   priv lanes : FixedArray[AudioBuffer]
@@ -125,11 +119,8 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
   let output = lane_of[node_count - 1]
   {
     compile_sample_rate,
-    template: self.nodes,
     initial: InitialParams(self.nodes),
     channels: self.channels,
-    names: self.names,
-    index_map: self.index_map,
     compiled_of: self.compiled_of,
     lanes,
     lane_of,

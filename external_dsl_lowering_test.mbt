@@ -1,46 +1,27 @@
 ///|
-struct ExternalLoweredGraphFixture {
-  document : @moondsp.Patch[Unit]
-  bindings : Array[@moondsp.Binding[String]]
-}
-
-///|
 #derive(Debug, Eq)
 enum ExternalLoweringError {
   UnresolvedReference(String)
 }
 
 ///|
-fn valid_external_lowering_fixture() -> ExternalLoweredGraphFixture raise @moondsp.PatchError {
-  {
-    document: @moondsp.Patch([
-      ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
-      ("amp", @moondsp.Node::gain("osc", 0.3)),
-      ("out", @moondsp.Node::output("amp")),
-    ]),
-    bindings: [
-      @moondsp.Binding::param(
-        key="freq",
-        node="osc",
-        param=@moondsp.NodeParam::Frequency,
-      ),
-      @moondsp.Binding::param(
-        key="gain",
-        node="amp",
-        param=@moondsp.NodeParam::Gain,
-      ),
-    ],
-  }
+fn valid_external_lowering_patch() -> @moondsp.Patch[String] raise @moondsp.PatchError {
+  @moondsp.Patch::build(p => {
+    p
+    .oscillator(p.param("freq", default=440.0), waveform=Sine)
+    .gain(0.3)
+    .bind("gain", @moondsp.NodeParam::Gain)
+  })
 }
 
 ///|
 fn unresolved_external_reference_fixture() -> Result[
-  ExternalLoweredGraphFixture,
+  @moondsp.Patch[String],
   ExternalLoweringError,
 ] {
-  // An external DSL should reject unresolved stable IDs before it creates a
-  // graph document; MoonDsp cannot recover source spans or name-resolution
-  // context from an unresolved reference.
+  // An external DSL should reject unresolved stable IDs before it builds a
+  // patch; MoonDsp cannot recover source spans or name-resolution context
+  // from an unresolved reference.
   Err(ExternalLoweringError::UnresolvedReference("filter:missing"))
 }
 
@@ -50,8 +31,7 @@ test "external DSL lowering contract: generated graph compiles with bindings" {
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=16,
   )
-  let fixture = valid_external_lowering_fixture()
-  let template = fixture.document.with_controls(fixture.bindings)
+  let template = valid_external_lowering_patch()
   @debug.assert_eq(template.bindings().length(), 2)
   let compiled = @moondsp.AudioPatch(template, context)
   assert_true(
@@ -83,32 +63,16 @@ test "external DSL lowering contract: compile errors preserve last good runtime"
     block_size=16,
   )
   let last_good = @moondsp.AudioPatch(
-    keyed(
-      @moondsp.Patch([
-        ("constant", @moondsp.Node::constant(0.25)),
-        ("out", @moondsp.Node::output("constant")),
-      ]),
-      [],
-    ),
+    (@moondsp.Patch::build(p => p.constant(0.25)) : @moondsp.Patch[TestKey]),
     context,
   )
-  let current_template = @moondsp.Patch([
-    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
-    (
-      "lpf",
-      @moondsp.Node::biquad(
-        input="osc",
-        mode=LowPass,
-        cutoff_hz=30000.0,
-        q=0.707,
-      ),
-    ),
-    ("out", @moondsp.Node::output("lpf")),
-  ])
-  let template = keyed(current_template, [])
+  let template : @moondsp.Patch[TestKey] = @moondsp.Patch::build(p => {
+    p
+    .oscillator(p.constant(440.0), waveform=Sine)
+    .biquad(mode=LowPass, cutoff_hz=30000.0, q=0.707)
+  })
   match (Ok(@moondsp.AudioPatch(template, context)) catch { e => Err(e) }) {
-    Err(@moondsp.PatchCompileError::InvalidParamValue(node, kind, param, value)) => {
-      @debug.assert_eq(node, "lpf")
+    Err(@moondsp.PatchCompileError::InvalidParamValue(_, kind, param, value)) => {
       @debug.assert_eq(kind, @moondsp.NodeKind::Biquad)
       @debug.assert_eq(param, @moondsp.NodeParam::Cutoff)
       @debug.assert_eq(value, 30000.0)

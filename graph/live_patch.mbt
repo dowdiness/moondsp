@@ -20,135 +20,24 @@ pub impl Show for LivePatchError with fn output(self, logger) {
 pub extend LivePatchError with Show::{to_string, output}
 
 ///|
-/// Why a live swap or topology edit batch cannot be queued on a `LivePatch`.
+/// Why a live swap cannot be queued on a `LivePatch`.
 #derive(Debug)
-pub(all) suberror LivePatchEditError {
+pub(all) suberror LivePatchSwapError {
   PendingSwap
-  /// The edited patch or its bindings failed validation.
-  InvalidPatch(PatchError)
-  /// The replacement or edited patch does not compile.
+  /// The replacement patch does not compile.
   RecompileRejected(PatchCompileError)
 }
 
 ///|
-pub extend LivePatchEditError with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend LivePatchSwapError with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub impl Show for LivePatchEditError with fn output(self, logger) {
+pub impl Show for LivePatchSwapError with fn output(self, logger) {
   logger.write_string(@debug.to_string(self))
 }
 
 ///|
-pub extend LivePatchEditError with Show::{to_string, output}
-
-///|
-/// The value each slot last set since the document was last edited, and
-/// the order the slots were last set in. Its arrays are sized by the slot
-/// count when it is made; recording allocates nothing.
-priv struct WrittenControls {
-  values : FixedArray[Double]
-  written : FixedArray[Bool]
-  /// The written slots, the least recently set first.
-  order : FixedArray[Int32]
-  mut count : Int32
-}
-
-///|
-fn WrittenControls::WrittenControls(slot_count : Int32) -> WrittenControls {
-  {
-    values: FixedArray::make(slot_count, 0.0),
-    written: FixedArray::make(slot_count, false),
-    order: FixedArray::make(slot_count, 0),
-    count: 0,
-  }
-}
-
-///|
-/// Record that `slot` set `value`. Allocates nothing.
-fn WrittenControls::record(
-  self : WrittenControls,
-  slot : Int32,
-  value : Double,
-) -> Unit {
-  if self.written[slot] {
-    let mut at = 0
-    while self.order[at] != slot {
-      at += 1
-    }
-    for index in at..<(self.count - 1) {
-      self.order[index] = self.order[index + 1]
-    }
-    self.order[self.count - 1] = slot
-  } else {
-    self.written[slot] = true
-    self.order[self.count] = slot
-    self.count += 1
-  }
-  self.values[slot] = value
-}
-
-///|
-/// Record each numeric write of `update`, in order. Allocates nothing.
-fn[K] WrittenControls::record_update(
-  self : WrittenControls,
-  update : ControlUpdate[K],
-) -> Unit {
-  for index in 0..<update.raw.length() {
-    if !update.raw.is_gate(index) {
-      self.record(update.raw.slot(index), update.raw.value(index))
-    }
-  }
-}
-
-///|
-/// Each recorded value as a `(name, param, value)` of the parameters
-/// `slots` targets, the least recently set first.
-fn[K] WrittenControls::fold(
-  self : WrittenControls,
-  slots : SlotTable[K],
-) -> Array[(String, NodeParam, Double)] {
-  let params : Array[(String, NodeParam, Double)] = []
-  for index in 0..<self.count {
-    let slot = self.order[index]
-    guard slots.row(slot) is Some(targets) else { continue }
-    for target in 0..<targets.length() {
-      if targets[target] is Param(target, unit~, scale~) {
-        params.push(
-          (
-            target.raw.name,
-            target.raw.param,
-            unit.convert(self.values[slot]) * scale,
-          ),
-        )
-      }
-    }
-  }
-  params
-}
-
-///|
-fn WrittenControls::clear(self : WrittenControls) -> Unit {
-  for index in 0..<self.count {
-    self.written[self.order[index]] = false
-  }
-  self.count = 0
-}
-
-///|
-fn[K : Eq] edited_template(
-  document : GraphDocument,
-  params : Array[(String, NodeParam, Double)],
-  edits : Array[PatchEdit],
-  bindings : Array[Binding[K]],
-) -> (GraphDocument, BoundTemplate[K]) raise LivePatchEditError {
-  let edited = document.apply(params, edits) catch {
-    error => raise InvalidPatch(error)
-  }
-  let template = BoundTemplate::of(AnalyzedGraph::analyze(edited), bindings) catch {
-    error => raise InvalidPatch(error)
-  }
-  (edited, template)
-}
+pub extend LivePatchSwapError with Show::{to_string, output}
 
 ///|
 /// Explicit state machine for `LivePatch`: either playing a single steady patch
@@ -166,22 +55,19 @@ fn[K] LiveState::active(self : LiveState[K]) -> AudioPatch[K] {
 }
 
 ///|
-/// Live-editable, crossfading audio patch runtime (ADR-0043).
-/// Unifies block-boundary hot swaps (`swap`) and live transactional topology
-/// edits (`edit`) with zero-allocation audio rendering and control updates.
+/// Crossfading live audio patch runtime.
+/// Supports block-boundary hot swaps (`swap`) with zero-allocation audio
+/// rendering and control updates.
 pub struct LivePatch[K] {
   priv raw : @staging.DspHotSwap
   priv mut state : LiveState[K]
   priv rejection : Rejection[K]
-  priv mut bindings : Array[Binding[K]]
   priv context : DspContext
-  priv mut document : GraphDocument?
-  priv written : WrittenControls
 }
 
 ///|
-/// Create a `LivePatch[K]` from an editable `Patch[K]` blueprint, supporting
-/// both live topology `edit(...)` and full crossfade `swap(...)`.
+/// Create a `LivePatch[K]` from a `Patch[K]` blueprint, supporting
+/// crossfading hot swaps (`swap(...)`).
 pub fn[K] LivePatch::LivePatch(
   patch : Patch[K],
   context : DspContext,
@@ -194,16 +80,7 @@ pub fn[K] LivePatch::LivePatch(
   let raw = @staging.DspHotSwap::from_graph(active.raw, crossfade_samples~) catch {
     NegativeCrossfade(samples) => raise NegativeCrossfade(samples)
   }
-  let bindings = extract_raw_bindings(patch.template.bindings())
-  {
-    raw,
-    state: Steady(active),
-    rejection: Rejection(active.slots),
-    bindings,
-    context,
-    document: patch.document,
-    written: WrittenControls(active.slots.keys.length()),
-  }
+  { raw, state: Steady(active), rejection: Rejection(active.slots), context, }
 }
 
 ///|
@@ -211,16 +88,6 @@ pub fn[K] LivePatch::LivePatch(
 fn[K] LivePatch::settle(self : LivePatch[K]) -> Unit {
   if self.state is Switching(pending~, ..) && !self.raw.is_switching() {
     self.state = Steady(pending)
-  }
-}
-
-///|
-/// The patch playing once any swap in flight finishes.
-fn[K] LivePatch::newest(self : LivePatch[K]) -> AudioPatch[K] {
-  self.settle()
-  match self.state {
-    Steady(active) => active
-    Switching(pending~, ..) => pending
   }
 }
 
@@ -257,7 +124,7 @@ pub fn[K : Eq] LivePatch::gate_control(
 pub fn[K : Eq] LivePatch::swap(
   self : LivePatch[K],
   next : Patch[K],
-) -> Unit raise LivePatchEditError {
+) -> Unit raise LivePatchSwapError {
   self.settle()
   guard self.state is Steady(active) else { raise PendingSwap }
   let compiled = AudioPatch(next, self.context, channels=self.channels()) catch {
@@ -265,48 +132,6 @@ pub fn[K : Eq] LivePatch::swap(
   }
   try! self.raw.queue_swap(compiled.raw)
   self.state = Switching(active~, pending=compiled.rekeyed(active.slots.keys))
-  self.document = next.document
-  self.bindings = extract_raw_bindings(next.template.bindings())
-  self.written.clear()
-}
-
-///|
-/// Queue a single topology edit for the next block boundary.
-pub fn[K : Eq] LivePatch::edit_one(
-  self : LivePatch[K],
-  edit : PatchEdit,
-) -> Unit raise LivePatchEditError {
-  self.edit([edit])
-}
-
-///|
-/// Queue an ordered topology-edit batch for the next block boundary. The
-/// batch is transactional: an edit that cannot apply, a binding that no
-/// longer validates, or a recompilation failure raises and leaves the
-/// current patch unchanged.
-pub fn[K : Eq] LivePatch::edit(
-  self : LivePatch[K],
-  edits : Array[PatchEdit],
-) -> Unit raise LivePatchEditError {
-  let params = self.written.fold(self.newest().slots)
-  guard self.document is Some(doc) else {
-    raise InvalidPatch(InvalidNodeId("Patch::build patches use swap"))
-  }
-  let (edited, template) = edited_template(doc, params, edits, self.bindings)
-  self.settle()
-  guard self.state is Steady(active) else { raise PendingSwap }
-  let next = AudioPatch::compile(
-    template,
-    self.context,
-    channels=self.channels(),
-  ) catch {
-    error => raise RecompileRejected(error)
-  }
-  next.raw.copy_compatible_runtime_state_from(active.raw)
-  try! self.raw.queue_swap(next.raw)
-  self.state = Switching(active~, pending=next.rekeyed(active.slots.keys))
-  self.document = Some(edited)
-  self.written.clear()
 }
 
 ///|
@@ -384,7 +209,6 @@ pub fn[K] LivePatch::set_handle(
       pending.slots.apply_param(pending.raw, pending.cells, handle.index, value)
     }
   }
-  self.written.record(handle.index, value)
   Applied
 }
 
@@ -491,7 +315,6 @@ pub fn[K] LivePatch::apply(
       pending.slots.apply_update(pending.raw, pending.cells, update)
     }
   }
-  self.written.record_update(update)
   Applied
 }
 

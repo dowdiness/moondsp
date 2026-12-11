@@ -22,8 +22,6 @@ pub fn[A, B] map_node_inputs(DspNode[A], (A) -> B) -> DspNode[B]
 
 pub fn mark_reachable(Array[DspNode[Int32]], FixedArray[Bool], Int32) -> Unit
 
-pub fn name_position(FixedArray[String], String) -> Int32?
-
 pub fn[I] param_domain(DspNode[I], @vocab.NodeParam) -> ParamDomain?
 
 pub fn[I] param_value(DspNode[I], @vocab.NodeParam) -> Double?
@@ -100,7 +98,7 @@ pub fn ParamDomain::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) struct ParamTarget {
   live : Int32
-  name : String
+  node : Int32
   param : @vocab.NodeParam
   domain : ParamDomain
 }

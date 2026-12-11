@@ -1,10 +1,4 @@
 ///|
-/// The authoring position of the node named `name`.
-fn CompiledGraph::position(self : CompiledGraph, name : String) -> Int32? {
-  @model.name_position(self.names, name)
-}
-
-///|
 /// Whether `target` takes `value`.
 pub fn CompiledGraph::param_accepts(
   self : CompiledGraph,

@@ -1,33 +1,27 @@
 ///|
-fn editor_preview_base_doc() -> @moondsp.Patch[Unit] raise @moondsp.PatchError {
-  @moondsp.Patch([
-    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
-    ("gain", @moondsp.Node::gain("osc", 0.3)),
-    ("out", @moondsp.Node::output("gain")),
-  ])
-}
-
-///|
 test "editor preview handoff: stages topology replacement and parameter update" {
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=16,
   )
-  let active_doc = editor_preview_base_doc()
-  let preview = @moondsp.LivePatch(
-    keyed(active_doc, [Param("gain", Gain)]),
-    ctx,
-    crossfade_samples=16,
-  )
+  let initial : @moondsp.Patch[TestKey] = @moondsp.Patch::build(p => {
+    p
+    .oscillator(p.constant(440.0), waveform=Sine)
+    .gain(0.3)
+    .bind(Param("gain", Gain), Gain)
+  })
+  let preview = @moondsp.LivePatch(initial, ctx, crossfade_samples=16)
 
-  let replacement_doc = active_doc.edit([
-    @moondsp.PatchEdit::Add("clip", @moondsp.Node::clip("gain", 0.75)),
-    @moondsp.PatchEdit::Replace("out", @moondsp.Node::output("clip")),
-  ])
-  let replacement_template = keyed(replacement_doc, [Param("gain", Gain)])
-  @debug.assert_eq(replacement_template.bindings().length(), 1)
+  let replacement : @moondsp.Patch[TestKey] = @moondsp.Patch::build(p => {
+    p
+    .oscillator(p.constant(440.0), waveform=Sine)
+    .gain(0.3)
+    .bind(Param("gain", Gain), Gain)
+    .clip(0.75)
+  })
+  @debug.assert_eq(replacement.bindings().length(), 1)
 
-  preview.swap(replacement_template)
+  preview.swap(replacement)
 
   // Parameter-only UI edits address a bound key and are applied as controls,
   // not as graph recompiles. Because a hot-swap is pending, the runtime
@@ -39,52 +33,23 @@ test "editor preview handoff: stages topology replacement and parameter update" 
 }
 
 ///|
-test "editor preview handoff: a refused edit names its reason" {
-  let refused = try
-    editor_preview_base_doc().edit([@moondsp.PatchEdit::Remove("missing")])
-  catch {
-    error => Some(error)
-  } noraise {
-    _ => None
-  }
-  let reason : @moondsp.PatchEditError = UnknownNode("missing")
-  @debug.assert_eq(refused, Some(Edit(0, reason)))
-}
-
-///|
-test "editor preview handoff: failed candidate maps diagnostics to stable ids" {
+test "editor preview handoff: failed candidate preserves last good runtime" {
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=16,
   )
   let last_good = @moondsp.AudioPatch(
-    keyed(
-      @moondsp.Patch([
-        ("constant", @moondsp.Node::constant(0.25)),
-        ("out", @moondsp.Node::output("constant")),
-      ]),
-      [],
-    ),
+    (@moondsp.Patch::build(p => p.constant(0.25)) : @moondsp.Patch[TestKey]),
     ctx,
   )
-  let candidate = @moondsp.Patch([
-    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
-    (
-      "lpf",
-      @moondsp.Node::biquad(
-        input="osc",
-        mode=LowPass,
-        cutoff_hz=30000.0,
-        q=0.707,
-      ),
-    ),
-    ("out", @moondsp.Node::output("lpf")),
-  ])
+  let candidate : @moondsp.Patch[TestKey] = @moondsp.Patch::build(p => {
+    p
+    .oscillator(p.constant(440.0), waveform=Sine)
+    .biquad(mode=LowPass, cutoff_hz=30000.0, q=0.707)
+  })
 
-  let template = keyed(candidate, [])
-  match (Ok(@moondsp.AudioPatch(template, ctx)) catch { e => Err(e) }) {
-    Err(@moondsp.PatchCompileError::InvalidParamValue(node, kind, param, value)) => {
-      @debug.assert_eq(node, "lpf")
+  match (Ok(@moondsp.AudioPatch(candidate, ctx)) catch { e => Err(e) }) {
+    Err(@moondsp.PatchCompileError::InvalidParamValue(_, kind, param, value)) => {
       @debug.assert_eq(kind, @moondsp.NodeKind::Biquad)
       @debug.assert_eq(param, @moondsp.NodeParam::Cutoff)
       @debug.assert_eq(value, 30000.0)

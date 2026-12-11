@@ -32,90 +32,11 @@ fn ControlUnit::invert(self : ControlUnit, value : Double) -> Double {
 }
 
 ///|
-/// What a bound key sets. A graph parameter takes the score value through
-/// `unit`, times `scale`, so one key can drive several parameters at fixed
-/// ratios: a detuned oscillator takes the pitch in Hz at scale
-/// 2^(cents / 1200) (ADR-0038). A gate opens its envelope at 1 and closes it
-/// at 0. A cell is a named value the graph's owner keeps beside the graph
-/// and reads itself.
-#derive(Debug, Eq)
-pub(all) enum ControlTarget {
-  Param(
-    node~ : String,
-    param~ : NodeParam,
-    unit~ : ControlUnit,
-    scale~ : Double,
-  )
-  Gate(node~ : String)
-  Value(name~ : String, min~ : Double, max~ : Double, default~ : Double)
-}
-
-///|
-pub extend ControlTarget with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend ControlTarget with Eq::{not_equal, equal}
-
-///|
-/// `key` driving `target`. A key may bind several targets.
-#derive(Debug, Eq)
-pub struct Binding[K] {
-  key : K
-  target : ControlTarget
-}
-
-///|
-pub extend Binding with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend Binding with Eq::{not_equal, equal}
-
-///|
-pub fn[K] Binding::Binding(key~ : K, target~ : ControlTarget) -> Binding[K] {
-  { key, target, }
-}
-
-///|
-/// Bind `key` to parameter `param` of the node named `node`; `unit` converts
-/// score values to the parameter's unit, and `scale` multiplies the result.
-pub fn[K] Binding::param(
-  key~ : K,
-  node~ : String,
-  param~ : NodeParam,
-  unit~ : ControlUnit = Linear,
-  scale~ : Double = 1.0,
-) -> Binding[K] {
-  { key, target: Param(node~, param~, unit~, scale~), }
-}
-
-///|
-/// Bind `key` to the cell named `name`.
-pub fn[K] Binding::value(
-  key~ : K,
-  name~ : String,
-  min~ : Double,
-  max~ : Double,
-  default~ : Double,
-) -> Binding[K] {
-  { key, target: Value(name~, min~, max~, default~), }
-}
-
-///|
-/// Bind `key` to the gate of the envelope named `node`.
-pub fn[K] Binding::gate(key~ : K, node~ : String) -> Binding[K] {
-  { key, target: Gate(node~), }
-}
-
-///|
-/// Why `BoundTemplate::of` rejects a binding. An `Int32` is the index of the
-/// offending binding in the bindings it was given.
-
-///|
 /// The gate of a live envelope, resolved once against an analyzed template.
 #derive(Debug, Eq)
 pub struct GateTarget {
   priv live : Int32
-  priv name : String
+  priv node : Int32
 }
 
 ///|
@@ -125,9 +46,9 @@ pub extend GateTarget with @moonbitlang/core/debug.Debug::{to_repr}
 pub extend GateTarget with Eq::{not_equal, equal}
 
 ///|
-/// The name of the target's envelope.
-pub fn GateTarget::node(self : GateTarget) -> String {
-  self.name
+/// The authoring index of the target's envelope.
+pub fn GateTarget::node(self : GateTarget) -> Int32 {
+  self.node
 }
 
 ///|
@@ -319,7 +240,7 @@ priv struct IndexedBinding[K] {
 ///|
 /// Validate index-addressed `bindings` against `graph` directly without string
 /// name lookups.
-fn[K : Eq] BoundTemplate::of_indexed(
+fn[K : Eq] BoundTemplate::of(
   graph : AnalyzedGraph,
   bindings : Array[IndexedBinding[K]],
 ) -> BoundTemplate[K] raise PatchError {
@@ -329,7 +250,6 @@ fn[K : Eq] BoundTemplate::of_indexed(
   let defaults : Array[Double?] = []
   let cells : Array[CellSpec] = []
   let raw = graph.raw()
-  let names = raw.names()
   for i, binding in bindings {
     for j in 0..<i {
       let earlier = bindings[j]
@@ -339,9 +259,9 @@ fn[K : Eq] BoundTemplate::of_indexed(
           Param(position~, param~, ..),
           Param(position=other_pos, param=other_param, ..),
         ) if position == other_pos && param == other_param =>
-          raise DuplicateParamBinding(i, names[position], param)
+          raise DuplicateParamBinding(i, raw.authoring_index(position), param)
         (Gate(position~), Gate(position=other_pos)) if position == other_pos =>
-          raise DuplicateGateBinding(i, names[position])
+          raise DuplicateGateBinding(i, raw.authoring_index(position))
         (Value(name~, ..), Value(name=other_name, ..)) if name == other_name =>
           raise DuplicateValueBinding(i, name)
         _ => ()
@@ -382,17 +302,17 @@ fn[K : Eq] BoundTemplate::of_indexed(
         (Value({ index, }, name~, min~, max~), Some(default))
       }
       Gate(position~) => {
-        let node = names[position]
+        let node = raw.authoring_index(position)
         guard raw.live_position(position) is Some(live) else {
           raise OrphanBinding(i, node)
         }
-        (Gate({ live, name: node, }), Some(0.0))
+        (Gate({ live, node, }), Some(0.0))
       }
       Param(position~, param~, unit~, scale~) => {
         if scale == 0.0 || scale.is_nan() || scale.is_inf() {
           raise InvalidScale(i)
         }
-        let node = names[position]
+        let node = raw.authoring_index(position)
         let template_node = raw.node_at(position)
         guard @model.param_domain(template_node, param) is Some(domain) else {
           raise InvalidParamForNode(i, node, param)
@@ -416,143 +336,7 @@ fn[K : Eq] BoundTemplate::of_indexed(
           Some(score)
         }
         (
-          Param({ raw: { live, name: node, param, domain, }, }, unit~, scale~),
-          default,
-        )
-      }
-    }
-    order.push(reference)
-    if slot < rows.length() {
-      if (rows[slot][0] is Gate(_)) != (target is Gate(_)) {
-        raise MixedGateAndParamBinding(i)
-      }
-      rows[slot].push(target)
-    } else {
-      keys.push(binding.key)
-      rows.push([target])
-      defaults.push(default)
-    }
-  }
-  {
-    graph,
-    bindings: {
-      order: ReadOnlyArray::from_array(order),
-      slots: {
-        keys: ReadOnlyArray::from_array(keys),
-        rows: ReadOnlyArray::from_array(
-          rows.map(row => Some(ReadOnlyArray::from_array(row))),
-        ),
-      },
-      defaults: ReadOnlyArray::from_array(defaults),
-      cells: ReadOnlyArray::from_array(cells),
-    },
-  }
-}
-
-///|
-/// Validate `bindings` against `graph`, raising on the first invalid one.
-fn[K : Eq] BoundTemplate::of(
-  graph : AnalyzedGraph,
-  bindings : Array[Binding[K]],
-) -> BoundTemplate[K] raise PatchError {
-  let order : Array[BindingRef] = []
-  let keys : Array[K] = []
-  let rows : Array[Array[BoundTarget]] = []
-  let defaults : Array[Double?] = []
-  let cells : Array[CellSpec] = []
-  for i, binding in bindings {
-    for j in 0..<i {
-      let earlier = bindings[j]
-      guard earlier.key == binding.key else { continue }
-      match (earlier.target, binding.target) {
-        (Param(node~, param~, ..), Param(node=other_node, param=other_param, ..)
-        ) if node == other_node && param == other_param =>
-          raise DuplicateParamBinding(i, node, param)
-        (Gate(node~), Gate(node=other_node)) if node == other_node =>
-          raise DuplicateGateBinding(i, node)
-        (Value(name~, ..), Value(name=other_name, ..)) if name == other_name =>
-          raise DuplicateValueBinding(i, name)
-        _ => ()
-      }
-    }
-    let slot = match keys.search(binding.key) {
-      Some(slot) => slot
-      None => keys.length()
-    }
-    let reference : BindingRef = {
-      slot,
-      target: if slot < rows.length() {
-        rows[slot].length()
-      } else {
-        0
-      },
-    }
-    let (target, default) : (BoundTarget, Double?) = match binding.target {
-      Value(name~, min~, max~, default~) => {
-        // `NaN` fails every comparison, so no bound or initial value is NaN.
-        guard min <= max && min <= default && default <= max else {
-          raise InvalidValueRange(i, name)
-        }
-        let index = match cells.search_by(cell => cell.name == name) {
-          Some(index) => {
-            let cell = cells[index]
-            guard cell.least == min &&
-              cell.greatest == max &&
-              cell.initial == default else {
-              raise InvalidValueRange(i, name)
-            }
-            index
-          }
-          None => {
-            cells.push({ name, least: min, greatest: max, initial: default, })
-            cells.length() - 1
-          }
-        }
-        (Value({ index, }, name~, min~, max~), Some(default))
-      }
-      Gate(node~) => {
-        guard graph.raw().position(node) is Some(position) else {
-          raise PatchError::UnknownNode(i, node)
-        }
-        guard graph.raw().node_at(position).kind() is Adsr else {
-          raise InvalidGateNode(i, node)
-        }
-        guard graph.raw().live_position(position) is Some(live) else {
-          raise OrphanBinding(i, node)
-        }
-        (Gate({ live, name: node, }), Some(0.0))
-      }
-      Param(node~, param~, unit~, scale~) => {
-        if scale == 0.0 || scale.is_nan() || scale.is_inf() {
-          raise InvalidScale(i)
-        }
-        guard graph.raw().position(node) is Some(position) else {
-          raise PatchError::UnknownNode(i, node)
-        }
-        let template_node = graph.raw().node_at(position)
-        guard @model.param_domain(template_node, param) is Some(domain) else {
-          raise InvalidParamForNode(i, node, param)
-        }
-        guard graph.raw().live_position(position) is Some(live) else {
-          raise OrphanBinding(i, node)
-        }
-        let value = @model.param_value(template_node, param).unwrap()
-        let score = unit.invert(value / scale)
-        let default = if param is (Value | Gain | Threshold) {
-          let replay = unit.convert(score) * scale
-          if score.is_finite() &&
-            domain.contains_at_some_rate(replay) &&
-            Float::from_double(replay).reinterpret_as_int() ==
-            Float::from_double(value).reinterpret_as_int() {
-            Some(score)
-          } else {
-            None
-          }
-        } else {
-          Some(score)
-        }
-        (
-          Param({ raw: { live, name: node, param, domain, }, }, unit~, scale~),
+          Param({ raw: { live, node, param, domain, }, }, unit~, scale~),
           default,
         )
       }
@@ -755,14 +539,6 @@ pub fn[K : Eq] BindingMap::bindings(
     None => None
   }
 }
-
-///|
-pub impl[K : Debug] Show for Binding[K] with fn output(self, logger) {
-  logger.write_string(@debug.to_string(self))
-}
-
-///|
-pub extend Binding with Show::{to_string, output}
 
 ///|
 pub impl[K : Debug] Show for BindingMap[K] with fn output(self, logger) {

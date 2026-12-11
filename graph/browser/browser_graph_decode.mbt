@@ -331,10 +331,7 @@ fn decode_browser_graph(
                 Some(k) => b.param(k, default=freq.value)
                 None => b.constant(freq.value)
               }
-              builder_to_source.push(idx)
-              let osc = b.oscillator(freq_sig, waveform~)
-              builder_to_source.push(idx)
-              osc
+              b.oscillator(freq_sig, waveform~)
             }
             Adsr(attack~, decay~, sustain~, release~, gate_key~) => {
               let env = b.adsr(
@@ -344,7 +341,6 @@ fn decode_browser_graph(
                 sustain=sustain.value,
                 release=release.value,
               )
-              builder_to_source.push(idx)
               bind_if_key(
                 bind_if_key(
                   bind_if_key(bind_if_key(env, attack, Attack), decay, Decay),
@@ -356,25 +352,23 @@ fn decode_browser_graph(
               )
             }
             Biquad(input~, mode~, cutoff~, q~) => {
-              let f = emit(input).biquad(
-                mode~,
-                cutoff_hz=cutoff.value,
-                q=q.value,
-              )
-              builder_to_source.push(idx)
+              let src_sig = emit(input)
+              let f = src_sig.biquad(mode~, cutoff_hz=cutoff.value, q=q.value)
               bind_if_key(bind_if_key(f, cutoff, Cutoff), q, Q)
             }
             Gain(input~, gain~) => {
-              let g = emit(input).gain(gain.value)
-              builder_to_source.push(idx)
-              bind_if_key(g, gain, Gain)
+              let src_sig = emit(input)
+              bind_if_key(src_sig.gain(gain.value), gain, Gain)
             }
             Mul(input0~, input1~) => {
-              let m = emit(input0) * emit(input1)
-              builder_to_source.push(idx)
-              m
+              let a = emit(input0)
+              let c = emit(input1)
+              a * c
             }
             Output(_) => abort("output already rejected as input")
+          }
+          while builder_to_source.length() < b.node_count() {
+            builder_to_source.push(idx)
           }
           memo[idx] = Some(sig)
           sig
@@ -383,31 +377,16 @@ fn decode_browser_graph(
     }
     emit(out_in)
   }) catch {
-    InvalidParamValue(node_name, param, value) =>
+    InvalidParamValue(node_idx, param, value) =>
       raise InvalidDescription(
         "Parameter \{param} value \{value} is outside its valid range",
-        source_index_for_builder_name(node_name, builder_to_source),
+        if node_idx >= 0 && node_idx < builder_to_source.length() {
+          Some(builder_to_source[node_idx])
+        } else {
+          None
+        },
       )
     error => raise InvalidDescription(@debug.to_string(error), None)
   }
   patch
-}
-
-///|
-fn source_index_for_builder_name(
-  node_name : String,
-  builder_to_source : Array[Int32],
-) -> Int32? {
-  guard node_name.length() >= 2 && node_name[0] == 'n' else { return None }
-  let mut idx : Int32 = 0
-  for i in 1..<node_name.length() {
-    let ch = node_name[i].to_int()
-    guard ch >= '0'.to_int() && ch <= '9'.to_int() else { return None }
-    idx = idx * 10 + (ch - '0'.to_int())
-  }
-  if idx >= 0 && idx < builder_to_source.length() {
-    Some(builder_to_source[idx])
-  } else {
-    None
-  }
 }

@@ -1,29 +1,20 @@
 ///|
-/// Unified authoring, editing, and control-binding error for `Patch`.
+/// Unified authoring and control-binding error for `Patch`.
 #derive(Debug, Eq)
 pub(all) suberror PatchError {
-  InvalidNodeId(String)
-  DuplicateNodeId(String)
-  /// The node named first reads an input, named second, that names no entry.
-  UnknownInput(String, String)
-  /// Edit `Int32` of a batch cannot apply.
-  Edit(Int32, PatchEditError)
   /// The node's parameter value lies outside its domain at every sample rate.
-  InvalidParamValue(String, NodeParam, Double)
-  UnknownNode(Int32, String)
-  InvalidParamForNode(Int32, String, NodeParam)
+  InvalidParamValue(Int32, NodeParam, Double)
+  InvalidParamForNode(Int32, Int32, NodeParam)
   /// The binding binds a graph parameter an earlier binding of its key binds.
-  DuplicateParamBinding(Int32, String, NodeParam)
+  DuplicateParamBinding(Int32, Int32, NodeParam)
   DuplicateValueBinding(Int32, String)
   InvalidValueRange(Int32, String)
   /// The binding's scale on a graph parameter is zero or not finite.
   InvalidScale(Int32)
   /// The binding targets a node that optimization eliminated.
-  OrphanBinding(Int32, String)
-  /// The binding gates a node that is not an envelope.
-  InvalidGateNode(Int32, String)
+  OrphanBinding(Int32, Int32)
   /// The binding gates an envelope an earlier binding of its key gates.
-  DuplicateGateBinding(Int32, String)
+  DuplicateGateBinding(Int32, Int32)
   /// A key was bound to both a gate and a numeric parameter/value target.
   MixedGateAndParamBinding(Int32)
   CrossBuilderSignal
@@ -45,85 +36,16 @@ pub impl Show for PatchError with fn output(self, logger) {
 pub extend PatchError with Show::{to_string, output}
 
 ///|
-/// Reusable, immutable audio patch blueprint pairing named node wiring with
-/// validated control bindings (ADR-0043).
+/// Reusable, immutable audio patch blueprint pairing analyzed DSP topology
+/// with validated control bindings.
 pub struct Patch[K] {
-  priv document : GraphDocument?
   priv template : BoundTemplate[K]
 }
 
 ///|
-/// Build an uncontrolled `Patch[Unit]` from named nodes.
-pub fn Patch::Patch(
-  entries : Array[(String, Node)],
-) -> Patch[Unit] raise PatchError {
-  let document = GraphDocument::of(entries)
-  let analyzed = AnalyzedGraph::analyze(document)
-  let template = BoundTemplate::of(analyzed, [])
-  { document: Some(document), template, }
-}
-
-///|
-/// Attach control bindings to this patch, returning a `Patch[K2]` with the
-/// same underlying wiring and validated bindings.
-pub fn[K, K2 : Eq] Patch::with_controls(
-  self : Patch[K],
-  bindings : Array[Binding[K2]],
-) -> Patch[K2] raise PatchError {
-  let template = BoundTemplate::of(self.template.graph(), bindings)
-  { document: self.document, template, }
-}
-
-///|
-/// Return a new patch with topology `edits` applied and existing controls
-/// re-validated against the updated wiring.
-fn[K] extract_raw_bindings(binding_map : BindingMap[K]) -> Array[Binding[K]] {
-  let raw_bindings : Array[Binding[K]] = []
-  for pair in binding_map.in_order() {
-    let (key, bound) = pair
-    let target : ControlTarget = match bound {
-      Param(pt, unit~, scale~) =>
-        Param(node=pt.node(), param=pt.param(), unit~, scale~)
-      Gate(gt) => Gate(node=gt.node())
-      Value(cell_ref, name~, min~, max~) => {
-        let default = binding_map.cells[cell_ref.index].initial
-        Value(name~, min~, max~, default~)
-      }
-    }
-    raw_bindings.push(Binding::Binding(key~, target~))
-  }
-  raw_bindings
-}
-
-///|
-pub fn[K : Eq] Patch::edit(
-  self : Patch[K],
-  edits : Array[PatchEdit],
-) -> Patch[K] raise PatchError {
-  guard self.document is Some(doc) else {
-    raise PatchError::InvalidNodeId("Patch::build patches are immutable")
-  }
-  let document = doc.edit(edits)
-  let raw_bindings = extract_raw_bindings(self.template.bindings())
-  let analyzed = AnalyzedGraph::analyze(document)
-  let template = BoundTemplate::of(analyzed, raw_bindings)
-  { document: Some(document), template, }
-}
-
-///|
-/// Number of nodes declared in this patch.
+/// Number of nodes declared in this patch (including the implicit output node).
 pub fn[K] Patch::length(self : Patch[K]) -> Int32 {
-  match self.document {
-    Some(doc) => doc.length()
-    None => self.template.graph().raw().length()
-  }
-}
-
-///|
-/// Look up a node in this patch by name.
-#alias("_[_]")
-pub fn[K] Patch::node(self : Patch[K], name : String) -> Node? {
-  self.document.bind(doc => doc.node(name))
+  self.template.graph().raw().length()
 }
 
 ///|
@@ -141,16 +63,6 @@ pub fn[K : Eq] Patch::gate_control(self : Patch[K], key : K) -> GateHandle[K]? {
 }
 
 ///|
-/// The statically inferred `SignalRate` of the live node named `name`, or
-/// `None` if `name` does not exist or was eliminated by optimization.
-pub fn[K] Patch::node_rate(self : Patch[K], name : String) -> SignalRate? {
-  let analyzed = self.template.graph().raw()
-  analyzed
-  .position(name)
-  .bind(pos => analyzed.live_position(pos).map(live => analyzed.rate(live)))
-}
-
-///|
 /// Resolve a host-side value cell reference by name.
 pub fn[K] Patch::value(self : Patch[K], name : String) -> ValueRef? {
   self.template.value(name)
@@ -163,45 +75,9 @@ pub fn[K] Patch::bindings(self : Patch[K]) -> BindingMap[K] {
 }
 
 ///|
-/// Names of the ADSR envelope nodes in this patch.
-pub fn[K] Patch::adsr_nodes(self : Patch[K]) -> ReadOnlyArray[String] {
+/// Authoring indices of the ADSR envelope nodes that survived optimization.
+pub fn[K] Patch::adsr_nodes(self : Patch[K]) -> ReadOnlyArray[Int32] {
   self.template.graph().adsr_nodes()
-}
-
-///|
-/// Each node with its name, in authoring order.
-pub fn[K] Patch::entries(self : Patch[K]) -> Array[(String, Node)] {
-  match self.document {
-    Some(doc) => doc.entries()
-    None => []
-  }
-}
-
-///|
-/// True when `name` is an active node in this patch.
-pub fn[K] Patch::contains_node(self : Patch[K], name : String) -> Bool {
-  match self.document {
-    Some(doc) => doc.contains_node(name)
-    None => self.template.graph().raw().position(name) is Some(_)
-  }
-}
-
-///|
-/// True when a prior topology edit removed a node named `name`.
-pub fn[K] Patch::contains_retired_node(self : Patch[K], name : String) -> Bool {
-  match self.document {
-    Some(doc) => doc.contains_retired_node(name)
-    None => false
-  }
-}
-
-///|
-/// Authoring revision of this patch (starts at 0 and increments on each `edit`).
-pub fn[K] Patch::revision(self : Patch[K]) -> @identity.Revision {
-  match self.document {
-    Some(doc) => doc.revision()
-    None => @identity.Revision::zero()
-  }
 }
 
 ///|
@@ -219,7 +95,7 @@ pub fn[K1, K2] Patch::same_topology(
 
 ///|
 priv enum BuilderNodeSpec {
-  ForwardRef(target~ : Int32)
+  ForwardRef(target~ : Int32?)
   Constant(Double)
   Param(Double)
   Oscillator(Int32, Waveform, Int32?)
@@ -238,11 +114,6 @@ priv enum BuilderNodeSpec {
 }
 
 ///|
-priv struct BuilderNode {
-  spec : BuilderNodeSpec
-}
-
-///|
 priv enum PendingBinding[K] {
   NodeParam(K, Int32, NodeParam, ControlUnit, Double)
   NodeGate(K, Int32)
@@ -250,15 +121,15 @@ priv enum PendingBinding[K] {
 }
 
 ///|
-/// Synchronous builder passed to `Patch::build`. Nodes are wired by `Signal[K]`
-/// variable reference; control-rate parameters are introduced via `b.param(...)`,
-/// typed gate sources via `b.gate(...)`, and node parameter bindings via
-/// `.bind(...)`.
+/// Synchronous builder passed to `Patch::build` / `Patch::build_stereo`. Nodes
+/// are wired by `Signal[K]` variable reference; control-rate parameters are
+/// introduced via `b.param(...)`, typed gate sources via `b.gate(...)`, and
+/// node parameter bindings via `.bind(...)`.
 pub struct PatchBuilder[K] {
-  priv nodes : Array[BuilderNode]
+  priv nodes : Array[BuilderNodeSpec]
+  priv mut materialized_count : Int32
   priv bindings : Array[PendingBinding[K]]
-  priv mut cross_builder : Bool
-  priv mut invalid_remap : Bool
+  priv mut error : PatchError?
 }
 
 ///|
@@ -268,7 +139,7 @@ pub struct PatchBuilder[K] {
 /// `StereoSignal[K]`, and inline control bindings.
 pub struct Signal[K] {
   priv builder : PatchBuilder[K]
-  priv id : Int32
+  priv id : Int32?
 }
 
 ///|
@@ -278,7 +149,7 @@ pub struct Signal[K] {
 /// summed back to mono via `mixdown`.
 pub struct StereoSignal[K] {
   priv builder : PatchBuilder[K]
-  priv id : Int32
+  priv id : Int32?
 }
 
 ///|
@@ -290,17 +161,38 @@ pub struct GateSignal[K] {
 }
 
 ///|
-fn[K] PatchBuilder::invalid_signal(self : PatchBuilder[K]) -> Signal[K] {
-  self.cross_builder = true
-  { builder: self, id: -1, }
+/// Number of materialized IR nodes added to this builder so far (excluding
+/// unresolved/resolved `ForwardRef` placeholders).
+pub fn[K] PatchBuilder::node_count(self : PatchBuilder[K]) -> Int32 {
+  self.materialized_count
 }
 
 ///|
-fn[K] PatchBuilder::invalid_stereo_signal(
+fn[K] PatchBuilder::record_error(
   self : PatchBuilder[K],
+  error : PatchError,
+) -> Unit {
+  if self.error is None {
+    self.error = Some(error)
+  }
+}
+
+///|
+fn[K] PatchBuilder::fail_signal(
+  self : PatchBuilder[K],
+  error : PatchError,
+) -> Signal[K] {
+  self.record_error(error)
+  { builder: self, id: None, }
+}
+
+///|
+fn[K] PatchBuilder::fail_stereo_signal(
+  self : PatchBuilder[K],
+  error : PatchError,
 ) -> StereoSignal[K] {
-  self.cross_builder = true
-  { builder: self, id: -1, }
+  self.record_error(error)
+  { builder: self, id: None, }
 }
 
 ///|
@@ -309,8 +201,9 @@ fn[K] PatchBuilder::add_node(
   spec : BuilderNodeSpec,
 ) -> Signal[K] {
   let id = self.nodes.length()
-  self.nodes.push({ spec, })
-  { builder: self, id, }
+  self.nodes.push(spec)
+  self.materialized_count += 1
+  { builder: self, id: Some(id), }
 }
 
 ///|
@@ -319,24 +212,28 @@ fn[K] PatchBuilder::add_stereo_node(
   spec : BuilderNodeSpec,
 ) -> StereoSignal[K] {
   let id = self.nodes.length()
-  self.nodes.push({ spec, })
-  { builder: self, id, }
+  self.nodes.push(spec)
+  self.materialized_count += 1
+  { builder: self, id: Some(id), }
 }
 
 ///|
-fn resolve_forward_target(nodes : Array[BuilderNode], start : Int32) -> Int32 {
-  let mut cur = start
+fn resolve_forward_target(
+  nodes : Array[BuilderNodeSpec],
+  start : Int32,
+) -> Int32? {
+  let mut cur : Int32? = Some(start)
   let mut steps = 0
-  while cur >= 0 && steps <= nodes.length() {
-    match nodes[cur].spec {
+  while cur is Some(idx) && steps <= nodes.length() {
+    match nodes[idx] {
       ForwardRef(target~) => {
         cur = target
         steps += 1
       }
-      _ => return cur
+      _ => return Some(idx)
     }
   }
-  -1
+  None
 }
 
 ///|
@@ -382,29 +279,26 @@ fn materialize_indexed_node(
 fn[K : Eq] finalize_builder_patch(
   builder : PatchBuilder[K],
   out_builder : PatchBuilder[K],
-  out_id : Int32,
+  out_id : Int32?,
 ) -> Patch[K] raise PatchError {
-  if builder.invalid_remap {
-    raise InvalidRemapRange
+  if builder.error is Some(err) {
+    raise err
   }
-  if builder.cross_builder ||
-    !physical_equal(out_builder, builder) ||
-    out_id < 0 {
+  guard physical_equal(out_builder, builder) && out_id is Some(out_raw) else {
     raise CrossBuilderSignal
   }
   let count = builder.nodes.length()
   let dense = FixedArray::make(count, -1)
   let mut next_dense = 0
   for i in 0..<count {
-    if !(builder.nodes[i].spec is ForwardRef(_)) {
+    if !(builder.nodes[i] is ForwardRef(_)) {
       dense[i] = next_dense
       next_dense += 1
     }
   }
   for i in 0..<count {
-    if builder.nodes[i].spec is ForwardRef(_) {
-      let target = resolve_forward_target(builder.nodes, i)
-      if target < 0 {
+    if builder.nodes[i] is ForwardRef(_) {
+      guard resolve_forward_target(builder.nodes, i) is Some(target) else {
         raise CrossBuilderSignal
       }
       dense[i] = dense[target]
@@ -412,19 +306,17 @@ fn[K : Eq] finalize_builder_patch(
   }
   let ir_nodes : Array[@model.DspNode[Int32]] = Array(capacity=next_dense + 1)
   for i in 0..<count {
-    if builder.nodes[i].spec is ForwardRef(_) {
+    if builder.nodes[i] is ForwardRef(_) {
       continue
     }
-    let ir_node = materialize_indexed_node(builder.nodes[i].spec, dense)
+    let ir_node = materialize_indexed_node(builder.nodes[i], dense)
     if @model.invalid_param(ir_node) is Some((param, value)) {
-      raise InvalidParamValue("n\{dense[i]}", param, value)
+      raise InvalidParamValue(dense[i], param, value)
     }
     ir_nodes.push(ir_node)
   }
-  ir_nodes.push(@model.DspNode::output(dense[out_id]))
-  let (raw_analyzed, positions) = @template.AnalyzedGraph::analyze_indexed(
-    ir_nodes,
-  )
+  ir_nodes.push(@model.DspNode::output(dense[out_raw]))
+  let (raw_analyzed, positions) = @template.AnalyzedGraph::analyze(ir_nodes)
   let analyzed : AnalyzedGraph = { raw: raw_analyzed, }
   let indexed_bindings : Array[IndexedBinding[K]] = Array(
     capacity=builder.bindings.length(),
@@ -448,8 +340,8 @@ fn[K : Eq] finalize_builder_patch(
         })
     }
   }
-  let template = BoundTemplate::of_indexed(analyzed, indexed_bindings)
-  { document: None, template, }
+  let template = BoundTemplate::of(analyzed, indexed_bindings)
+  { template, }
 }
 
 ///|
@@ -461,9 +353,9 @@ pub fn[K : Eq] Patch::build(
 ) -> Patch[K] raise PatchError {
   let builder : PatchBuilder[K] = {
     nodes: [],
+    materialized_count: 0,
     bindings: [],
-    cross_builder: false,
-    invalid_remap: false,
+    error: None,
   }
   let out_signal = f(builder)
   finalize_builder_patch(builder, out_signal.builder, out_signal.id)
@@ -478,9 +370,9 @@ pub fn[K : Eq] Patch::build_stereo(
 ) -> Patch[K] raise PatchError {
   let builder : PatchBuilder[K] = {
     nodes: [],
+    materialized_count: 0,
     bindings: [],
-    cross_builder: false,
-    invalid_remap: false,
+    error: None,
   }
   let out_signal = f(builder)
   finalize_builder_patch(builder, out_signal.builder, out_signal.id)
@@ -506,7 +398,9 @@ pub fn[K] PatchBuilder::param(
   scale~ : Double = 1.0,
 ) -> Signal[K] {
   let signal = self.add_node(Param(default))
-  self.bindings.push(NodeParam(key, signal.id, Value, unit, scale))
+  if signal.id is Some(id) {
+    self.bindings.push(NodeParam(key, id, Value, unit, scale))
+  }
   signal
 }
 
@@ -517,10 +411,6 @@ pub fn[K] PatchBuilder::gate(self : PatchBuilder[K], key : K) -> GateSignal[K] {
 }
 
 ///|
-/// Oscillator driven by frequency `Signal[K]` (constant, control-rate, or
-/// audio-rate) and optional phase modulation `Signal[K]`.
-
-///|
 /// Build a feedback loop by passing a forward-referenced `Signal[K]` to `step`
 /// and wiring `step`'s returned signal back into that reference.
 pub fn[K] PatchBuilder::feedback(
@@ -528,34 +418,39 @@ pub fn[K] PatchBuilder::feedback(
   step : (Signal[K]) -> Signal[K],
 ) -> Signal[K] {
   let slot = self.nodes.length()
-  self.nodes.push({ spec: ForwardRef(target=-1), })
-  let out = step({ builder: self, id: slot, })
-  if !physical_equal(self, out.builder) || out.id < 0 {
-    return self.invalid_signal()
+  self.nodes.push(ForwardRef(target=None))
+  let out = step({ builder: self, id: Some(slot), })
+  guard physical_equal(self, out.builder) && out.id is Some(out_id) else {
+    return self.fail_signal(CrossBuilderSignal)
   }
-  let resolved = resolve_forward_target(self.nodes, out.id)
-  if resolved < 0 {
-    return self.invalid_signal()
+  guard resolve_forward_target(self.nodes, out_id) is Some(resolved) else {
+    return self.fail_signal(CrossBuilderSignal)
   }
-  self.nodes[slot] = { spec: ForwardRef(target=resolved), }
-  { builder: self, id: resolved, }
+  self.nodes[slot] = ForwardRef(target=Some(resolved))
+  { builder: self, id: Some(resolved), }
 }
 
 ///|
+/// Oscillator driven by frequency `Signal[K]` (constant, control-rate, or
+/// audio-rate) and optional phase modulation `Signal[K]`.
 pub fn[K] PatchBuilder::oscillator(
   self : PatchBuilder[K],
   freq : Signal[K],
   waveform~ : Waveform,
   phase? : Signal[K],
 ) -> Signal[K] {
-  let phase_ok = match phase {
-    None => true
-    Some(p) => physical_equal(self, p.builder) && p.id >= 0
+  guard physical_equal(self, freq.builder) && freq.id is Some(freq_id) else {
+    return self.fail_signal(CrossBuilderSignal)
   }
-  if !physical_equal(self, freq.builder) || freq.id < 0 || !phase_ok {
-    return self.invalid_signal()
+  let phase_id : Int32? = match phase {
+    None => None
+    Some(p) =>
+      match p.id {
+        Some(pid) if physical_equal(self, p.builder) => Some(pid)
+        _ => return self.fail_signal(CrossBuilderSignal)
+      }
   }
-  self.add_node(Oscillator(freq.id, waveform, phase.map(p => p.id)))
+  self.add_node(Oscillator(freq_id, waveform, phase_id))
 }
 
 ///|
@@ -621,9 +516,9 @@ pub fn[K] PatchBuilder::adsr(
   let signal = self.add_node(Adsr(attack, decay, sustain, release))
   if gate is Some(g) {
     if !physical_equal(self, g.builder) {
-      self.cross_builder = true
-    } else {
-      self.bindings.push(NodeGate(g.key, signal.id))
+      self.record_error(CrossBuilderSignal)
+    } else if signal.id is Some(id) {
+      self.bindings.push(NodeGate(g.key, id))
     }
   }
   signal
@@ -658,19 +553,23 @@ pub fn[K] PatchBuilder::value(
 ///|
 /// Mix two signals (`a + b`).
 pub impl[K] Add for Signal[K] with fn add(self, other) {
-  if self.id < 0 || other.id < 0 || !physical_equal(self.builder, other.builder) {
-    return self.builder.invalid_signal()
+  guard physical_equal(self.builder, other.builder) &&
+    self.id is Some(a) &&
+    other.id is Some(b) else {
+    return self.builder.fail_signal(CrossBuilderSignal)
   }
-  self.builder.add_node(Mix(self.id, other.id))
+  self.builder.add_node(Mix(a, b))
 }
 
 ///|
 /// Multiply two signals sample-wise (`a * b`), e.g. `osc * env`.
 pub impl[K] Mul for Signal[K] with fn mul(self, other) {
-  if self.id < 0 || other.id < 0 || !physical_equal(self.builder, other.builder) {
-    return self.builder.invalid_signal()
+  guard physical_equal(self.builder, other.builder) &&
+    self.id is Some(a) &&
+    other.id is Some(b) else {
+    return self.builder.fail_signal(CrossBuilderSignal)
   }
-  self.builder.add_node(Mul(self.id, other.id))
+  self.builder.add_node(Mul(a, b))
 }
 
 ///|
@@ -688,10 +587,8 @@ pub impl[K] Sub for Signal[K] with fn sub(self, other) {
 ///|
 /// Scale signal amplitude by `level`.
 pub fn[K] Signal::gain(self : Signal[K], level : Double) -> Signal[K] {
-  if self.id < 0 {
-    return self
-  }
-  self.builder.add_node(Gain(self.id, level))
+  guard self.id is Some(id) else { return self }
+  self.builder.add_node(Gain(id, level))
 }
 
 ///|
@@ -701,12 +598,12 @@ pub fn[K] Signal::apply_envelope(
   envelope : Signal[K],
   level~ : Double = 1.0,
 ) -> Signal[K] {
-  if self.id < 0 ||
-    envelope.id < 0 ||
-    !physical_equal(self.builder, envelope.builder) {
-    return self.builder.invalid_signal()
+  guard physical_equal(self.builder, envelope.builder) &&
+    self.id is Some(a) &&
+    envelope.id is Some(e) else {
+    return self.builder.fail_signal(CrossBuilderSignal)
   }
-  self.builder.add_node(EnvelopeGain(self.id, envelope.id, level))
+  self.builder.add_node(EnvelopeGain(a, e, level))
 }
 
 ///|
@@ -717,10 +614,8 @@ pub fn[K] Signal::biquad(
   cutoff_hz~ : Double,
   q~ : Double,
 ) -> Signal[K] {
-  if self.id < 0 {
-    return self
-  }
-  self.builder.add_node(Biquad(self.id, mode, cutoff_hz, q))
+  guard self.id is Some(id) else { return self }
+  self.builder.add_node(Biquad(id, mode, cutoff_hz, q))
 }
 
 ///|
@@ -761,28 +656,24 @@ pub fn[K] Signal::delay(
   delay? : Double,
   feedback? : Double,
 ) -> Signal[K] {
-  if self.id < 0 {
-    return self
-  }
-  self.builder.add_node(Delay(self.id, max_delay, delay, feedback))
+  guard self.id is Some(id) else { return self }
+  self.builder.add_node(Delay(id, max_delay, delay, feedback))
 }
 
 ///|
 /// Hard-clip the signal symmetrically at `±threshold`.
 pub fn[K] Signal::clip(self : Signal[K], threshold : Double) -> Signal[K] {
-  if self.id < 0 {
-    return self
-  }
-  self.builder.add_node(Clip(self.id, threshold))
+  guard self.id is Some(id) else { return self }
+  self.builder.add_node(Clip(id, threshold))
 }
 
 ///|
 /// Pan a mono signal to stereo (`-1.0` left, `0.0` center, `1.0` right).
 pub fn[K] Signal::pan(self : Signal[K], position : Double) -> StereoSignal[K] {
-  if self.id < 0 {
-    return self.builder.invalid_stereo_signal()
+  guard self.id is Some(id) else {
+    return self.builder.fail_stereo_signal(CrossBuilderSignal)
   }
-  self.builder.add_stereo_node(Pan(self.id, position))
+  self.builder.add_stereo_node(Pan(id, position))
 }
 
 ///|
@@ -816,9 +707,7 @@ pub fn[K] Signal::remap(
   to_min~ : Double,
   to_max~ : Double,
 ) -> Signal[K] {
-  if self.id < 0 {
-    return self
-  }
+  guard self.id is Some(_) else { return self }
   let span = from_max - from_min
   if span == 0.0 ||
     !span.is_finite() ||
@@ -826,8 +715,7 @@ pub fn[K] Signal::remap(
     !from_max.is_finite() ||
     !to_min.is_finite() ||
     !to_max.is_finite() {
-    self.builder.invalid_remap = true
-    return self.builder.invalid_signal()
+    return self.builder.fail_signal(InvalidRemapRange)
   }
   let scale = (to_max - to_min) / span
   let offset = to_min - from_min * scale
@@ -843,8 +731,8 @@ pub fn[K] Signal::bind(
   unit~ : ControlUnit = Linear,
   scale~ : Double = 1.0,
 ) -> Signal[K] {
-  if self.id >= 0 {
-    self.builder.bindings.push(NodeParam(key, self.id, param, unit, scale))
+  if self.id is Some(id) {
+    self.builder.bindings.push(NodeParam(key, id, param, unit, scale))
   }
   self
 }
@@ -852,10 +740,10 @@ pub fn[K] Signal::bind(
 ///|
 /// Sum a stereo signal back to mono.
 pub fn[K] StereoSignal::mixdown(self : StereoSignal[K]) -> Signal[K] {
-  if self.id < 0 {
-    return self.builder.invalid_signal()
+  guard self.id is Some(id) else {
+    return self.builder.fail_signal(CrossBuilderSignal)
   }
-  self.builder.add_node(StereoMixdown(self.id))
+  self.builder.add_node(StereoMixdown(id))
 }
 
 ///|
@@ -870,10 +758,8 @@ pub fn[K] StereoSignal::gain(
   self : StereoSignal[K],
   level : Double,
 ) -> StereoSignal[K] {
-  if self.id < 0 {
-    return self
-  }
-  self.builder.add_stereo_node(Gain(self.id, level))
+  guard self.id is Some(id) else { return self }
+  self.builder.add_stereo_node(Gain(id, level))
 }
 
 ///|
@@ -884,10 +770,8 @@ pub fn[K] StereoSignal::biquad(
   cutoff_hz~ : Double,
   q~ : Double,
 ) -> StereoSignal[K] {
-  if self.id < 0 {
-    return self
-  }
-  self.builder.add_stereo_node(Biquad(self.id, mode, cutoff_hz, q))
+  guard self.id is Some(id) else { return self }
+  self.builder.add_stereo_node(Biquad(id, mode, cutoff_hz, q))
 }
 
 ///|
@@ -928,10 +812,8 @@ pub fn[K] StereoSignal::delay(
   delay? : Double,
   feedback? : Double,
 ) -> StereoSignal[K] {
-  if self.id < 0 {
-    return self
-  }
-  self.builder.add_stereo_node(Delay(self.id, max_delay, delay, feedback))
+  guard self.id is Some(id) else { return self }
+  self.builder.add_stereo_node(Delay(id, max_delay, delay, feedback))
 }
 
 ///|
@@ -940,10 +822,8 @@ pub fn[K] StereoSignal::clip(
   self : StereoSignal[K],
   threshold : Double,
 ) -> StereoSignal[K] {
-  if self.id < 0 {
-    return self
-  }
-  self.builder.add_stereo_node(Clip(self.id, threshold))
+  guard self.id is Some(id) else { return self }
+  self.builder.add_stereo_node(Clip(id, threshold))
 }
 
 ///|
@@ -955,8 +835,8 @@ pub fn[K] StereoSignal::bind(
   unit~ : ControlUnit = Linear,
   scale~ : Double = 1.0,
 ) -> StereoSignal[K] {
-  if self.id >= 0 {
-    self.builder.bindings.push(NodeParam(key, self.id, param, unit, scale))
+  if self.id is Some(id) {
+    self.builder.bindings.push(NodeParam(key, id, param, unit, scale))
   }
   self
 }

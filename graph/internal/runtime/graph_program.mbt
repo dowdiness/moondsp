@@ -10,9 +10,6 @@ priv struct GraphProgram {
   channels : FixedArray[Channels]
   /// Each node's statically inferred signal rate.
   rates : FixedArray[SignalRate]
-  names : FixedArray[String]
-  /// Each analyzed node's compiled position, `None` for an eliminated one.
-  index_map : FixedArray[Int32?]
   /// Each optimized node's compiled position.
   compiled_of : FixedArray[Int32]
   feedback_edges : FixedArray[(Int32, Int32, InputSlot)]

@@ -4,7 +4,6 @@ package "dowdiness/moondsp/graph"
 import {
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph/vocab",
-  "dowdiness/moondsp/identity",
   "moonbitlang/core/debug",
 }
 
@@ -23,17 +22,6 @@ pub fn ControlUpdateError::to_string(Self) -> String
 pub impl Show for ControlUpdateError
 
 #derive(@debug.Debug)
-pub(all) suberror LivePatchEditError {
-  PendingSwap
-  InvalidPatch(PatchError)
-  RecompileRejected(@vocab.PatchCompileError)
-}
-pub fn LivePatchEditError::output(Self, &Logger) -> Unit
-pub fn LivePatchEditError::to_repr(Self) -> @debug.Repr
-pub fn LivePatchEditError::to_string(Self) -> String
-pub impl Show for LivePatchEditError
-
-#derive(@debug.Debug)
 pub(all) suberror LivePatchError {
   Compile(@vocab.PatchCompileError)
   NegativeCrossfade(Int32)
@@ -43,22 +31,26 @@ pub fn LivePatchError::to_repr(Self) -> @debug.Repr
 pub fn LivePatchError::to_string(Self) -> String
 pub impl Show for LivePatchError
 
+#derive(@debug.Debug)
+pub(all) suberror LivePatchSwapError {
+  PendingSwap
+  RecompileRejected(@vocab.PatchCompileError)
+}
+pub fn LivePatchSwapError::output(Self, &Logger) -> Unit
+pub fn LivePatchSwapError::to_repr(Self) -> @debug.Repr
+pub fn LivePatchSwapError::to_string(Self) -> String
+pub impl Show for LivePatchSwapError
+
 #derive(Eq, @debug.Debug)
 pub(all) suberror PatchError {
-  InvalidNodeId(String)
-  DuplicateNodeId(String)
-  UnknownInput(String, String)
-  Edit(Int32, PatchEditError)
-  InvalidParamValue(String, @vocab.NodeParam, Double)
-  UnknownNode(Int32, String)
-  InvalidParamForNode(Int32, String, @vocab.NodeParam)
-  DuplicateParamBinding(Int32, String, @vocab.NodeParam)
+  InvalidParamValue(Int32, @vocab.NodeParam, Double)
+  InvalidParamForNode(Int32, Int32, @vocab.NodeParam)
+  DuplicateParamBinding(Int32, Int32, @vocab.NodeParam)
   DuplicateValueBinding(Int32, String)
   InvalidValueRange(Int32, String)
   InvalidScale(Int32)
-  OrphanBinding(Int32, String)
-  InvalidGateNode(Int32, String)
-  DuplicateGateBinding(Int32, String)
+  OrphanBinding(Int32, Int32)
+  DuplicateGateBinding(Int32, Int32)
   MixedGateAndParamBinding(Int32)
   CrossBuilderSignal
   InvalidRemapRange
@@ -95,22 +87,6 @@ pub fn[K : Eq] AudioPatch::set_gate(Self[K], K, Bool) -> ControlStatus
 pub fn[K] AudioPatch::set_gate_handle(Self[K], GateHandle[K], Bool) -> ControlStatus
 pub fn[K] AudioPatch::set_handle(Self[K], ParamHandle[K], Double) -> ControlStatus
 pub fn[K] AudioPatch::value(Self[K], ValueRef) -> Double
-
-#derive(Eq, @debug.Debug)
-pub struct Binding[K] {
-  key : K
-  target : ControlTarget
-}
-pub fn[K] Binding::Binding(key~ : K, target~ : ControlTarget) -> Self[K]
-pub fn[K : Eq] Binding::equal(Self[K], Self[K]) -> Bool
-pub fn[K] Binding::gate(key~ : K, node~ : String) -> Self[K]
-pub fn[K : Eq] Binding::not_equal(Self[K], Self[K]) -> Bool
-pub fn[K : @debug.Debug] Binding::output(Self[K], &Logger) -> Unit
-pub fn[K] Binding::param(key~ : K, node~ : String, param~ : @vocab.NodeParam, unit? : ControlUnit, scale? : Double) -> Self[K]
-pub fn[K : @debug.Debug] Binding::to_repr(Self[K]) -> @debug.Repr
-pub fn[K : @debug.Debug] Binding::to_string(Self[K]) -> String
-pub fn[K] Binding::value(key~ : K, name~ : String, min~ : Double, max~ : Double, default~ : Double) -> Self[K]
-pub impl[K : @debug.Debug] Show for Binding[K]
 
 #derive(Eq, @debug.Debug)
 pub struct BindingMap[K] {
@@ -156,16 +132,6 @@ pub fn ControlStatus::to_string(Self) -> String
 pub impl Show for ControlStatus
 
 #derive(Eq, @debug.Debug)
-pub(all) enum ControlTarget {
-  Param(node~ : String, param~ : @vocab.NodeParam, unit~ : ControlUnit, scale~ : Double)
-  Gate(node~ : String)
-  Value(name~ : String, min~ : Double, max~ : Double, default~ : Double)
-}
-pub fn ControlTarget::equal(Self, Self) -> Bool
-pub fn ControlTarget::not_equal(Self, Self) -> Bool
-pub fn ControlTarget::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
 pub(all) enum ControlUnit {
   Linear
   MidiToHz
@@ -209,7 +175,7 @@ pub struct GateTarget {
   // private fields
 }
 pub fn GateTarget::equal(Self, Self) -> Bool
-pub fn GateTarget::node(Self) -> String
+pub fn GateTarget::node(Self) -> Int32
 pub fn GateTarget::not_equal(Self, Self) -> Bool
 pub fn GateTarget::to_repr(Self) -> @debug.Repr
 
@@ -220,8 +186,6 @@ pub fn[K] LivePatch::LivePatch(Patch[K], @dsp.DspContext, crossfade_samples? : I
 pub fn[K] LivePatch::apply(Self[K], ControlUpdate[K]) -> ControlStatus
 pub fn[K] LivePatch::channels(Self[K]) -> @vocab.Channels
 pub fn[K : Eq] LivePatch::control(Self[K], K) -> ParamHandle[K]?
-pub fn[K : Eq] LivePatch::edit(Self[K], Array[PatchEdit]) -> Unit raise LivePatchEditError
-pub fn[K : Eq] LivePatch::edit_one(Self[K], PatchEdit) -> Unit raise LivePatchEditError
 pub fn[K : Eq] LivePatch::gate_control(Self[K], K) -> GateHandle[K]?
 pub fn[K] LivePatch::last_rejection(Self[K]) -> PatchRejection[K]?
 pub fn[K] LivePatch::last_sanitized_count(Self[K]) -> Int32
@@ -232,33 +196,7 @@ pub fn[K : Eq] LivePatch::set(Self[K], K, Double) -> ControlStatus
 pub fn[K : Eq] LivePatch::set_gate(Self[K], K, Bool) -> ControlStatus
 pub fn[K] LivePatch::set_gate_handle(Self[K], GateHandle[K], Bool) -> ControlStatus
 pub fn[K] LivePatch::set_handle(Self[K], ParamHandle[K], Double) -> ControlStatus
-pub fn[K : Eq] LivePatch::swap(Self[K], Patch[K]) -> Unit raise LivePatchEditError
-
-pub struct Node {
-  // private fields
-}
-pub fn Node::adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double) -> Self
-pub fn Node::biquad(input~ : String, mode~ : @dsp.BiquadMode, cutoff_hz~ : Double, q~ : Double) -> Self
-pub fn Node::clip(String, Double) -> Self
-pub fn Node::constant(Double) -> Self
-pub fn Node::delay(input~ : String, max_delay~ : Double, delay? : Double, feedback? : Double) -> Self
-pub fn Node::envelope_gain(input~ : String, envelope~ : String, level~ : Double) -> Self
-pub fn Node::equal(Self, Self) -> Bool
-pub fn Node::gain(String, Double) -> Self
-pub fn Node::inputs(Self) -> Array[String]
-pub fn Node::kind(Self) -> @vocab.NodeKind
-pub fn Node::mix(String, String) -> Self
-pub fn Node::mul(String, String) -> Self
-pub fn Node::noise(UInt32) -> Self
-pub fn Node::not_equal(Self, Self) -> Bool
-pub fn Node::oscillator(@dsp.Waveform, Double) -> Self
-pub fn Node::oscillator_from(String, @dsp.Waveform, phase? : String) -> Self
-pub fn Node::output(String) -> Self
-pub fn Node::pan(String, Double) -> Self
-pub fn Node::param(Double) -> Self
-pub fn Node::sample_player(number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double) -> Self
-pub fn Node::stereo_mixdown(String) -> Self
-pub impl Eq for Node
+pub fn[K : Eq] LivePatch::swap(Self[K], Patch[K]) -> Unit raise LivePatchSwapError
 
 #derive(Eq, @debug.Debug)
 pub struct ParamHandle[K] {
@@ -273,7 +211,7 @@ pub struct ParamTarget {
   // private fields
 }
 pub fn ParamTarget::equal(Self, Self) -> Bool
-pub fn ParamTarget::node(Self) -> String
+pub fn ParamTarget::node(Self) -> Int32
 pub fn ParamTarget::not_equal(Self, Self) -> Bool
 pub fn ParamTarget::param(Self) -> @vocab.NodeParam
 pub fn ParamTarget::to_repr(Self) -> @debug.Repr
@@ -281,25 +219,15 @@ pub fn ParamTarget::to_repr(Self) -> @debug.Repr
 pub struct Patch[K] {
   // private fields
 }
-pub fn Patch::Patch(Array[(String, Node)]) -> Self[Unit] raise PatchError
-pub fn[K] Patch::adsr_nodes(Self[K]) -> ReadOnlyArray[String]
+pub fn[K] Patch::adsr_nodes(Self[K]) -> ReadOnlyArray[Int32]
 pub fn[K] Patch::bindings(Self[K]) -> BindingMap[K]
 pub fn[K : Eq] Patch::build((PatchBuilder[K]) -> Signal[K]) -> Self[K] raise PatchError
 pub fn[K : Eq] Patch::build_stereo((PatchBuilder[K]) -> StereoSignal[K]) -> Self[K] raise PatchError
-pub fn[K] Patch::contains_node(Self[K], String) -> Bool
-pub fn[K] Patch::contains_retired_node(Self[K], String) -> Bool
 pub fn[K : Eq] Patch::control(Self[K], K) -> ParamHandle[K]?
-pub fn[K : Eq] Patch::edit(Self[K], Array[PatchEdit]) -> Self[K] raise PatchError
-pub fn[K] Patch::entries(Self[K]) -> Array[(String, Node)]
 pub fn[K : Eq] Patch::gate_control(Self[K], K) -> GateHandle[K]?
 pub fn[K] Patch::length(Self[K]) -> Int32
-#alias("_[_]")
-pub fn[K] Patch::node(Self[K], String) -> Node?
-pub fn[K] Patch::node_rate(Self[K], String) -> @vocab.SignalRate?
-pub fn[K] Patch::revision(Self[K]) -> @identity.Revision
 pub fn[K1, K2] Patch::same_topology(Self[K1], Self[K2]) -> Bool
 pub fn[K] Patch::value(Self[K], String) -> ValueRef?
-pub fn[K, K2 : Eq] Patch::with_controls(Self[K], Array[Binding[K2]]) -> Self[K2] raise PatchError
 
 pub struct PatchBuilder[K] {
   // private fields
@@ -308,6 +236,7 @@ pub fn[K] PatchBuilder::adsr(Self[K], gate? : GateSignal[K], attack~ : Double, d
 pub fn[K] PatchBuilder::constant(Self[K], Double) -> Signal[K]
 pub fn[K] PatchBuilder::feedback(Self[K], (Signal[K]) -> Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::gate(Self[K], K) -> GateSignal[K]
+pub fn[K] PatchBuilder::node_count(Self[K]) -> Int32
 pub fn[K] PatchBuilder::noise(Self[K], seed? : UInt32) -> Signal[K]
 pub fn[K] PatchBuilder::oscillator(Self[K], Signal[K], waveform~ : @dsp.Waveform, phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::param(Self[K], K, default~ : Double, unit? : ControlUnit, scale? : Double) -> Signal[K]
@@ -318,34 +247,11 @@ pub fn[K] PatchBuilder::square(Self[K], Signal[K], phase? : Signal[K]) -> Signal
 pub fn[K] PatchBuilder::triangle(Self[K], Signal[K], phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::value(Self[K], key~ : K, name~ : String, min~ : Double, max~ : Double, default~ : Double) -> Unit
 
-pub(all) enum PatchEdit {
-  Add(String, Node)
-  Replace(String, Node)
-  Remove(String)
-}
-
-#derive(Eq, @debug.Debug)
-pub(all) enum PatchEditError {
-  InvalidNodeId(String)
-  UnknownNode(String)
-  DuplicateNode(String)
-  RetiredNode(String)
-  UnknownInput(String, String)
-  RemovedNodeHasNoInput(String)
-  InvalidParamValue(String, @vocab.NodeParam, Double)
-}
-pub fn PatchEditError::equal(Self, Self) -> Bool
-pub fn PatchEditError::not_equal(Self, Self) -> Bool
-pub fn PatchEditError::output(Self, &Logger) -> Unit
-pub fn PatchEditError::to_repr(Self) -> @debug.Repr
-pub fn PatchEditError::to_string(Self) -> String
-pub impl Show for PatchEditError
-
 #derive(Eq, @debug.Debug)
 pub(all) enum PatchRejection[K] {
   UnknownKey(K, entry~ : Int32?)
   UnknownHandle(entry~ : Int32?)
-  InvalidParamValue(K, String, @vocab.NodeParam, Double, entry~ : Int32?)
+  InvalidParamValue(K, Int32, @vocab.NodeParam, Double, entry~ : Int32?)
   InvalidValue(K, String, Double, entry~ : Int32?)
   CapacityExceeded
 }

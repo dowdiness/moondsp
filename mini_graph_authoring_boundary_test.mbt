@@ -17,47 +17,16 @@ enum MiniGraphBridgeError {
 fn prepared_bd_graph_template(
   ctx : @moondsp.DspContext,
 ) -> MiniGraphPreparedTemplate raise {
-  let document = @moondsp.Patch([
-    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 110.0)),
-    (
-      "lpf",
-      @moondsp.Node::biquad(
-        input="osc",
-        mode=@moondsp.BiquadMode::LowPass,
-        cutoff_hz=800.0,
-        q=0.707,
-      ),
-    ),
-    (
-      "hpf",
-      @moondsp.Node::biquad(
-        input="lpf",
-        mode=@moondsp.BiquadMode::HighPass,
-        cutoff_hz=20.0,
-        q=0.707,
-      ),
-    ),
-    ("amp", @moondsp.Node::gain("hpf", 0.2)),
-    ("out", @moondsp.Node::output("amp")),
-  ])
-  let template = document
-  let template = template.with_controls([
-    @moondsp.Binding::param(
-      key=@moondsp.Control::Lpf,
-      node="lpf",
-      param=@moondsp.NodeParam::Cutoff,
-    ),
-    @moondsp.Binding::param(
-      key=Hpf,
-      node="hpf",
-      param=@moondsp.NodeParam::Cutoff,
-    ),
-    @moondsp.Binding::param(
-      key=Gain,
-      node="amp",
-      param=@moondsp.NodeParam::Gain,
-    ),
-  ])
+  let template : @moondsp.Patch[@moondsp.Control] = @moondsp.Patch::build(p => {
+    p
+    .oscillator(p.constant(110.0), waveform=Sine)
+    .biquad(mode=@moondsp.BiquadMode::LowPass, cutoff_hz=800.0, q=0.707)
+    .bind(Lpf, @moondsp.NodeParam::Cutoff)
+    .biquad(mode=@moondsp.BiquadMode::HighPass, cutoff_hz=20.0, q=0.707)
+    .bind(Hpf, @moondsp.NodeParam::Cutoff)
+    .gain(0.2)
+    .bind(Gain, @moondsp.NodeParam::Gain)
+  })
   let runtime = @moondsp.AudioPatch(template, ctx)
   { name: "bd", template, runtime, }
 }

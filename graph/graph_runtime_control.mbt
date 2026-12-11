@@ -46,7 +46,7 @@ pub(all) enum PatchRejection[K] {
   UnknownHandle(entry~ : Int32?)
   /// The key, the node and parameter of its target, and the converted value
   /// outside the parameter's domain.
-  InvalidParamValue(K, String, NodeParam, Double, entry~ : Int32?)
+  InvalidParamValue(K, Int32, NodeParam, Double, entry~ : Int32?)
   InvalidValue(K, String, Double, entry~ : Int32?)
   CapacityExceeded
 }
@@ -720,9 +720,9 @@ pub extend ParamTarget with @moonbitlang/core/debug.Debug::{to_repr}
 pub extend ParamTarget with Eq::{not_equal, equal}
 
 ///|
-/// The name of the target's node.
-pub fn ParamTarget::node(self : ParamTarget) -> String {
-  self.raw.name
+/// The authoring index of the target's node.
+pub fn ParamTarget::node(self : ParamTarget) -> Int32 {
+  self.raw.node
 }
 
 ///|

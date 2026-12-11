@@ -5,50 +5,41 @@ fn build_template_program(
   channels? : Channels,
 ) -> GraphProgram raise PatchCompileError {
   let sample_rate = context.sample_rate()
-  let names = compiled_template.names()
   if authoring_graph_compile_error(
       compiled_template.template_nodes(),
-      names,
+      index => compiled_template.authoring_index(index),
       sample_rate,
     )
     is Some(error) {
     raise error
   }
-  let program = build_graph_program(
-    compiled_template.optimized_nodes(),
-    names,
-    context,
-    channels?,
-    node_name=index => optimized_node_name(compiled_template, index),
-  )
-  {
-    ..program,
-    index_map: FixedArray::makei(compiled_template.length(), i => {
-      compiled_template.live_position(i).map(live => program.compiled_of[live])
-    }),
-  }
+  build_graph_program(compiled_template.optimized_nodes(), context, channels?, node_id=index => {
+    optimized_node_authoring_index(compiled_template, index)
+  })
 }
 
 ///|
-/// The name of the authoring node of `analyzed` at optimized position
+/// The authoring node index of the node of `analyzed` at optimized position
 /// `index`.
-fn optimized_node_name(analyzed : AnalyzedGraph, index : Int32) -> String {
+fn optimized_node_authoring_index(
+  analyzed : AnalyzedGraph,
+  index : Int32,
+) -> Int32 {
   for authoring in 0..<analyzed.length() {
     if analyzed.live_position(authoring) == Some(index) {
-      return analyzed.names()[authoring]
+      return analyzed.authoring_index(authoring)
     }
   }
   abort("every optimized node has an authoring origin")
 }
 
 ///|
-/// `node_name(i)` names `nodes[i]` in rejections.
+/// `node_id(i)` identifies `nodes[i]` in rejections.
 fn build_graph_program(
   nodes : Array[DspNode[Int32]],
-  names : FixedArray[String],
   context : DspContext,
   channels? : Channels,
-  node_name~ : (Int32) -> String = index => names[index],
+  node_id~ : (Int32) -> Int32 = index => index,
 ) -> GraphProgram raise PatchCompileError {
   let sample_rate = context.sample_rate()
   let output_count = count_outputs(nodes)
@@ -59,8 +50,7 @@ fn build_graph_program(
     raise PatchCompileError::MultipleOutputs
   }
   for index in 0..<nodes.length() {
-    if invalid_params(index, nodes[index], sample_rate, node_name)
-      is Some(error) {
+    if invalid_params(index, nodes[index], sample_rate, node_id) is Some(error) {
       raise error
     }
   }
@@ -76,7 +66,7 @@ fn build_graph_program(
   )
   for index in 0..<nodes.length() {
     if marks[index] == 0 {
-      raise PatchCompileError::UnreachableNode(node_name(index))
+      raise PatchCompileError::UnreachableNode(node_id(index))
     }
   }
   let topo_map = FixedArray::make(nodes.length(), 0)
@@ -88,11 +78,11 @@ fn build_graph_program(
   })
   let feedback_edges = remapped_feedback_edges(raw_feedback_edges, topo_map)
   let taps = feedback_taps(feedback_edges, nodes.length())
-  if output_feedback_error(fixed_nodes, order, feedback_edges, node_name)
+  if output_feedback_error(fixed_nodes, order, feedback_edges, node_id)
     is Some(error) {
     raise error
   }
-  let channels = infer_channels(fixed_nodes, order, channels, node_name)
+  let channels = infer_channels(fixed_nodes, order, channels, node_id)
   let rates = @model.classify_rates(fixed_nodes)
   {
     sample_rate,
@@ -101,8 +91,6 @@ fn build_graph_program(
     nodes: fixed_nodes,
     channels,
     rates,
-    names,
-    index_map: FixedArray::makei(nodes.length(), i => Some(topo_map[i])),
     compiled_of: topo_map,
     feedback_edges,
     taps,
@@ -112,12 +100,12 @@ fn build_graph_program(
 
 ///|
 /// The first parameter of the reachable authoring graph outside its domain
-/// at `sample_rate`, naming nodes by authoring name. Dead authoring nodes are
-/// ignored here so diagnostics preserve compile compatibility with optimizer
-/// elimination.
+/// at `sample_rate`, identifying nodes by authoring index. Dead authoring
+/// nodes are ignored here so diagnostics preserve compile compatibility with
+/// optimizer elimination.
 fn authoring_graph_compile_error(
   nodes : Array[DspNode[Int32]],
-  names : FixedArray[String],
+  node_id : (Int32) -> Int32,
   sample_rate : @dsp.SampleRate,
 ) -> PatchCompileError? {
   let output_index = match find_single_output_index(nodes) {
@@ -126,10 +114,9 @@ fn authoring_graph_compile_error(
   }
   let reachable = FixedArray::make(nodes.length(), false)
   @model.mark_reachable(nodes, reachable, output_index)
-  let node_name = index => names[index]
   for index in 0..<nodes.length() {
     if reachable[index] {
-      match invalid_params(index, nodes[index], sample_rate, node_name) {
+      match invalid_params(index, nodes[index], sample_rate, node_id) {
         Some(error) => return Some(error)
         None => ()
       }
@@ -152,12 +139,12 @@ fn count_outputs(nodes : Array[DspNode[Int32]]) -> Int32 {
 
 ///|
 /// The first of the node's settable parameters outside its domain at
-/// `sample_rate`; `node_name(index)` names the node.
+/// `sample_rate`; `node_id(index)` identifies the node.
 fn invalid_params(
   index : Int32,
   node : DspNode[Int32],
   sample_rate : @dsp.SampleRate,
-  node_name : (Int32) -> String,
+  node_id : (Int32) -> Int32,
 ) -> PatchCompileError? {
   for param in @model.all_graph_params {
     guard @model.param_domain(node, param) is Some(domain) &&
@@ -167,7 +154,7 @@ fn invalid_params(
     guard !domain.admits_at(value, sample_rate) else { continue }
     return Some(
       PatchCompileError::InvalidParamValue(
-        node_name(index),
+        node_id(index),
         node.kind(),
         param,
         value,

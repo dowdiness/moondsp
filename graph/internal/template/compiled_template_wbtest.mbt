@@ -1,70 +1,48 @@
 ///|
-priv struct OrderGen {
-  mut state : UInt32
-}
-
-///|
-fn OrderGen::OrderGen(seed : Int32) -> OrderGen {
-  { state: seed.reinterpret_as_uint() * 2654435761U + 1U, }
-}
-
-///|
-fn OrderGen::next(self : OrderGen, bound : Int32) -> Int32 {
-  self.state = self.state * 1664525U + 1013904223U
-  ((self.state >> 8) % bound.reinterpret_as_uint()).reinterpret_as_int()
-}
-
-///|
-fn[T] OrderGen::random_order(self : OrderGen, items : Array[T]) -> Array[T] {
-  let result = items.copy()
-  for i = result.length() - 1; i > 0; i = i - 1 {
-    let j = self.next(i + 1)
-    let item = result[i]
-    result[i] = result[j]
-    result[j] = item
+/// A small acyclic graph of `Int32` node indices in a deterministic random order.
+fn random_acyclic_nodes(seed : Int32) -> Array[@model.DspNode[Int32]] {
+  let mut state = if seed == 0 { 1 } else { seed }
+  fn next(bound : Int32) -> Int32 {
+    state = state * 1664525 + 1013904223
+    let positive = state & 0x7FFFFFFF
+    positive % bound
   }
-  result
-}
-
-///|
-/// An acyclic document of constants, oscillators, products, sums and gains,
-/// with names ranked at random against its topology, declared at random.
-fn OrderGen::acyclic_entries(
-  self : OrderGen,
-) -> Array[(String, @model.DspNode[String])] {
-  let count = 2 + self.next(12)
-  let names = self.random_order(Array::makei(count, i => "n\{i}"))
-  let entries : Array[(String, @model.DspNode[String])] = []
-  for i in 0..<count {
-    let earlier = () => names[self.next(i)]
-    let node : @model.DspNode[String] = match
-      (if i == 0 { self.next(2) } else { self.next(7) }) {
-      0 => @model.DspNode::constant(1.5)
-      1 => @model.DspNode::oscillator(@dsp.Waveform::Sine, 220.0)
-      2 | 3 => @model.DspNode::mul(earlier(), earlier())
-      4 => @model.DspNode::mix(earlier(), earlier())
-      5 => @model.DspNode::gain(earlier(), 0.5)
-      _ => @model.DspNode::output(earlier())
+  let count = 3 + next(8)
+  let perm = Array::makei(count, i => i)
+  for i in 0..<(count - 1) {
+    let j = i + next(count - i)
+    let tmp = perm[i]
+    perm[i] = perm[j]
+    perm[j] = tmp
+  }
+  let nodes = Array::make(count, @model.DspNode::constant(0.0))
+  for rank in 0..<count {
+    let idx = perm[rank]
+    nodes[idx] = if rank == 0 {
+      @model.DspNode::constant(rank.to_double())
+    } else if rank == count - 1 {
+      @model.DspNode::output(perm[rank - 1])
+    } else if rank >= 2 && next(2) == 0 {
+      @model.DspNode::mix(perm[next(rank)], perm[next(rank)])
+    } else {
+      @model.DspNode::gain(perm[next(rank)], 0.5)
     }
-    entries.push((names[i], node))
   }
-  self.random_order(entries)
+  nodes
 }
 
 ///|
-/// Analysis names each node it was given and places every input of an
-/// acyclic document before the node reading it.
+/// Analysis preserves every node it was given and places every input of an
+/// acyclic graph before the node reading it.
 fn analysis_places_inputs_first(seed : Int32) -> Bool {
-  let entries = OrderGen(seed).acyclic_entries()
-  let analyzed = AnalyzedGraph::analyze(Map(entries))
-  let names = analyzed.names()
-  guard names.length() == entries.length() else { return false }
+  let nodes = random_acyclic_nodes(seed)
+  let (analyzed, positions) = AnalyzedGraph::analyze(nodes)
+  guard analyzed.length() == nodes.length() else { return false }
   for position, node in analyzed.template_nodes() {
-    guard entries.search_by(entry => entry.0 == names[position]) is Some(index) else {
-      return false
-    }
-    guard @model.map_node_inputs(node, input => names[input]) ==
-      entries[index].1 else {
+    let src = analyzed.authoring_index(position)
+    guard positions[src] == position else { return false }
+    guard @model.map_node_inputs(node, input => analyzed.authoring_index(input)) ==
+      nodes[src] else {
       return false
     }
     guard node.inputs().iter().all(input => input < position) else {
@@ -75,47 +53,30 @@ fn analysis_places_inputs_first(seed : Int32) -> Bool {
 }
 
 ///|
-test "prop: analysis places every input of an acyclic document before its reader" {
+test "prop: analysis places every input of an acyclic graph before its reader" {
   @qc.quick_check_fn(analysis_places_inputs_first, max_success=1000)
 }
 
 ///|
 /// An oscillator through a gain to the output, and an envelope nothing reads,
 /// which `optimize_graph` eliminates.
-fn gain_with_dead_envelope() -> AnalyzedGraph {
-  AnalyzedGraph::analyze({
-    "osc": @model.DspNode::oscillator(@dsp.Waveform::Sine, 440.0),
-    "gain": @model.DspNode::gain("osc", 0.5),
-    "env": @model.DspNode::adsr(
-      attack=0.01,
-      decay=0.1,
-      sustain=0.5,
-      release=0.2,
-    ),
-    "out": @model.DspNode::output("gain"),
-  })
-}
-
-///|
-test "position is the analysis position of a name, and None for a missing one" {
-  let analyzed = gain_with_dead_envelope()
-  for index, name in analyzed.names() {
-    @debug.assert_eq(analyzed.position(name), Some(index))
-  }
-  @debug.assert_eq(analyzed.position("missing"), None)
+fn gain_with_dead_envelope() -> (AnalyzedGraph, FixedArray[Int32]) {
+  AnalyzedGraph::analyze([
+    @model.DspNode::oscillator(@dsp.Waveform::Sine, 440.0),
+    @model.DspNode::gain(0, 0.5),
+    @model.DspNode::adsr(attack=0.01, decay=0.1, sustain=0.5, release=0.2),
+    @model.DspNode::output(1),
+  ])
 }
 
 ///|
 test "live_position is the optimized position of a live node, None for an eliminated one" {
-  let analyzed = gain_with_dead_envelope()
+  let (analyzed, positions) = gain_with_dead_envelope()
   let optimized = analyzed.optimized_nodes()
-  for name in ["osc", "gain", "out"] {
-    let position = analyzed.position(name).unwrap()
+  for idx in [0, 1, 3] {
+    let position = positions[idx]
     let live = analyzed.live_position(position).unwrap()
     assert_true(optimized[live].kind() == analyzed.node_at(position).kind())
   }
-  @debug.assert_eq(
-    analyzed.live_position(analyzed.position("env").unwrap()),
-    None,
-  )
+  @debug.assert_eq(analyzed.live_position(positions[2]), None)
 }

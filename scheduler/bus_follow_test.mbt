@@ -40,38 +40,21 @@ fn bus_doc(
 
 ///|
 fn bus_pool(ctx : @moondsp.DspContext) -> @moondsp.VoicePool raise {
-  @moondsp.VoicePool(
-    @moondsp.Patch([
-      ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Saw, 110.0)),
-      (
-        "lpf",
-        @moondsp.Node::biquad(
-          input="osc",
-          mode=@moondsp.BiquadMode::LowPass,
-          cutoff_hz=8000.0,
-          q=0.707,
-        ),
-      ),
-      (
-        "env",
-        @moondsp.Node::adsr(attack=0.005, decay=0.01, sustain=1.0, release=0.05),
-      ),
-      (
-        "amp",
-        @moondsp.Node::envelope_gain(input="lpf", envelope="env", level=1.0),
-      ),
-      ("out", @moondsp.Node::output("amp")),
-    ]).with_controls([
-      @moondsp.Binding::param(
-        key=@moondsp.Control::Lpf,
-        node="lpf",
-        param=@moondsp.NodeParam::Cutoff,
-      ),
-      @moondsp.Binding::gate(key=@moondsp.Control::Gate, node="env"),
-    ]),
-    ctx,
-    max_voices=4,
-  )
+  let patch : @moondsp.Patch[@moondsp.Control] = @moondsp.Patch::build(p => {
+    let lpf = p
+      .oscillator(p.constant(110.0), waveform=Saw)
+      .biquad(mode=@moondsp.BiquadMode::LowPass, cutoff_hz=8000.0, q=0.707)
+      .bind(Lpf, @moondsp.NodeParam::Cutoff)
+    let env = p.adsr(
+      attack=0.005,
+      decay=0.01,
+      sustain=1.0,
+      release=0.05,
+      gate=p.gate(Gate),
+    )
+    lpf.apply_envelope(env, level=1.0)
+  })
+  @moondsp.VoicePool(patch, ctx, max_voices=4)
 }
 
 ///|
@@ -152,14 +135,11 @@ fn bus_first_block_rms(
     sample_rate=@moondsp.SampleRate(BUS_RATE),
     block_size=BUS_BLOCK,
   )
-  let pool = @moondsp.VoicePool(
-    @moondsp.Patch([
-      ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Saw, 110.0)),
-      ("out", @moondsp.Node::output("osc")),
-    ]).with_controls([@moondsp.VoiceParam::Gain.binding(@moondsp.Control::Gain)]),
-    ctx,
-    max_voices=4,
-  )
+  let patch : @moondsp.Patch[@moondsp.Control] = @moondsp.Patch::build(p => {
+    @moondsp.VoiceParam::Gain.bind_to(p, Gain)
+    p.oscillator(p.constant(110.0), waveform=Saw)
+  })
+  let pool = @moondsp.VoicePool(patch, ctx, max_voices=4)
   let scheduler = scheduler_on(pool, ctx)
   scheduler.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(doc.lower().looping().unwrap()),

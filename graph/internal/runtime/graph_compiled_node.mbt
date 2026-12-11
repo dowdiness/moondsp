@@ -334,32 +334,3 @@ fn CompiledNode::reset(
     | StereoMixDown(_) => ()
   }
 }
-
-///|
-fn CompiledNode::continue_from(self : CompiledNode, old : CompiledNode) -> Unit {
-  match (old, self) {
-    (
-      Oscillator(osc=old, ..)
-      | OscillatorFrom(osc=old, ..),
-      Oscillator(osc=new, ..)
-      | OscillatorFrom(osc=new, ..),
-    ) => new.copy_state_from(old)
-    (Noise(noise=old, ..), Noise(noise=new, ..)) => new.copy_state_from(old)
-    (SamplePlayer(player=old, ..), SamplePlayer(player=new, ..)) =>
-      new.copy_state_from(old)
-    (Adsr(env=old, ..), Adsr(env=new, ..)) => new.copy_state_from(old)
-    (Biquad(filters=old, ..), Biquad(channels~, filters=new, ..)) => {
-      new[0].copy_state_from(old[0])
-      if channels is Stereo {
-        new[1].copy_state_from(old[1])
-      }
-    }
-    (Delay(lines=old, ..), Delay(channels~, lines=new, ..)) => {
-      ignore(new[0].copy_state_from(old[0]))
-      if channels is Stereo {
-        ignore(new[1].copy_state_from(old[1]))
-      }
-    }
-    _ => ()
-  }
-}

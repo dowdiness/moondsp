@@ -17,22 +17,13 @@ fn keyed_dsp(
   targets : Array[KeyedTarget],
   ctx : DspContext,
 ) -> (() -> Array[Double], @graph.AudioPatch[Int32]) raise {
-  let bindings : Array[@graph.Binding[Int32]] = targets.map(target => {
-    @graph.Binding::param(
-      key=target.key,
-      node="node",
-      param=target.param,
-      unit=target.unit,
-      scale=target.scale,
-    )
-  })
-  if case.gated {
-    bindings.push(@graph.Binding::gate(key=GATE_KEY, node="node"))
+  let bindings = targets.map(t => (t.key, t.param, t.unit, t.scale))
+  let patch = if case.gated {
+    param_patch(case, plain_place, value, bindings, gate_key=GATE_KEY)
+  } else {
+    param_patch(case, plain_place, value, bindings)
   }
-  let template = param_document(case, plain_place, value).with_controls(
-    bindings,
-  )
-  let dsp = @graph.AudioPatch(template, ctx, channels=rig_channels(case.stereo))
+  let dsp = @graph.AudioPatch(patch, ctx, channels=rig_channels(case.stereo))
   (
     rig_block(ctx, dsp.channels(), () => dsp.process(), dsp.left(), dsp.right()),
     dsp,
@@ -40,7 +31,6 @@ fn keyed_dsp(
 }
 
 ///|
-/// The code `keyed_set_all` returns, and the graph's `last_rejection`.
 fn keyed_set_all(
   dsp : @graph.AudioPatch[Int32],
   controls : Array[(Int32, Double)],
@@ -62,8 +52,6 @@ fn keyed_set_all(
 }
 
 ///|
-/// Stage `controls` by slot and `set_all` them. A key without a slot cannot
-/// be staged: it is reported once the writes staged before it are checked.
 fn keyed_staged(
   slot : (Int32) -> @graph.ParamHandle[Int32]?,
   check_all : (@graph.ControlUpdate[Int32]) -> @graph.ControlStatus,
@@ -97,7 +85,6 @@ fn keyed_staged(
 }
 
 ///|
-/// The code a rejection reports.
 fn rejection_code(
   rejection : @graph.PatchRejection[Int32],
 ) -> @graph.ControlStatus {
@@ -130,10 +117,6 @@ fn keyed_runs(
 }
 
 ///|
-/// Random keyed writes against a model: each accepted batch sets every
-/// target of its keys to `unit.convert(value) * scale`; a batch with an
-/// unknown key or a converted value outside its domain changes nothing. The
-/// graph then sounds as one authored with the model's values.
 fn keyed_controls_match_authoring(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let ctx = param_context()
@@ -166,7 +149,6 @@ fn keyed_controls_match_authoring(seed : Int32) -> Bool raise {
   for _ in 0..<(1 + gen.next(5)) {
     let controls = Array::makei(1 + gen.next(3), _ => {
       let key = gen.next(4)
-      // A value that lands inside the first target's range, or anywhere.
       let value = match targets.iter().find_first(target => target.key == key) {
         Some(target) if gen.next(4) != 0 => {
           let (_, low, high) = case.params
@@ -183,11 +165,9 @@ fn keyed_controls_match_authoring(seed : Int32) -> Bool raise {
       }
       (key, value)
     })
-    // The model: check the whole batch, then apply it.
     let mut expected : @graph.PatchRejection[Int32]? = None
     let writes : Array[(@graph.NodeParam, Double)] = []
     for index, control in controls {
-      // A single control is `set`; several are staged as one batch.
       let entry = if controls.length() == 1 { None } else { Some(index) }
       let (key, value) = control
       let of_key = targets.filter(target => target.key == key)
@@ -199,7 +179,7 @@ fn keyed_controls_match_authoring(seed : Int32) -> Bool raise {
         let converted = target.unit.convert(value) * target.scale
         if !in_domain(target.param, converted, false, case_max_delay(case)) {
           expected = Some(
-            InvalidParamValue(key, "node", target.param, converted, entry~),
+            InvalidParamValue(key, 0, target.param, converted, entry~),
           )
           break
         }
@@ -214,11 +194,24 @@ fn keyed_controls_match_authoring(seed : Int32) -> Bool raise {
         for write in writes {
           values[params.search(write.0).unwrap()] = write.1
         }
-      (Some((error, Some(rejection))), Some(wanted)) =>
-        if error != rejection_code(wanted) ||
-          @debug.to_string(rejection) != @debug.to_string(wanted) {
+      (Some((error, Some(rejection))), Some(wanted)) => {
+        if error != rejection_code(wanted) {
           return false
         }
+        match (rejection, wanted) {
+          (
+            InvalidParamValue(k1, _, p1, v1, entry=e1),
+            InvalidParamValue(k2, _, p2, v2, entry=e2),
+          ) =>
+            if k1 != k2 || p1 != p2 || !same_value(v1, v2) || e1 != e2 {
+              return false
+            }
+          _ =>
+            if @debug.to_string(rejection) != @debug.to_string(wanted) {
+              return false
+            }
+        }
+      }
       _ => return false
     }
   }

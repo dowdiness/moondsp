@@ -31,8 +31,6 @@ fn in_domain(
 }
 
 ///|
-/// Every edge value, the ends of the case's range and just past each end,
-/// and one drawn from inside it.
 fn domain_values(
   gen : ChannelsGen,
   low : Double,
@@ -70,7 +68,6 @@ fn domain_values(
 }
 
 ///|
-/// Each settable (param, value) pair of `case` to try.
 fn domain_pairs(
   gen : ChannelsGen,
   case : ParamCase,
@@ -84,8 +81,6 @@ fn domain_pairs(
 }
 
 ///|
-/// Every case, and mono and stereo delays of a random maximum delay, zero
-/// when `zero_delay`.
 fn domain_cases(gen : ChannelsGen, zero_delay : Bool) -> Array[ParamCase] {
   let max_delay = if zero_delay && gen.next(2) == 0 {
     0.0
@@ -93,13 +88,12 @@ fn domain_cases(gen : ChannelsGen, zero_delay : Bool) -> Array[ParamCase] {
     gen.between(0.0001, 0.02)
   }
   let cases = param_cases()
-  cases.push(delay_case("src", false, max_delay))
-  cases.push(delay_case("wide", true, max_delay))
+  cases.push(delay_case(false, max_delay))
+  cases.push(delay_case(true, max_delay))
   cases
 }
 
 ///|
-/// The first of `case`'s parameters whose `value` is outside its domain.
 fn first_outside(
   case : ParamCase,
   value : (@graph.NodeParam) -> Double,
@@ -126,10 +120,9 @@ fn authoring_parses_domains(seed : Int32) -> Bool raise {
       let (param, value) = pair
       let authored = authored_with(case, param, value)
       let place = ParamPlace::random(gen)
-      let document = param_document(case, place, authored) catch {
-        InvalidParamValue(node, rejected, got) => {
-          guard node == "node" &&
-            first_outside(case, authored, true) is Some(wanted) &&
+      let patch : @graph.Patch[Unit] = param_patch(case, place, authored, []) catch {
+        InvalidParamValue(_, rejected, got) => {
+          guard first_outside(case, authored, true) is Some(wanted) &&
             rejected == wanted &&
             same_value(got, authored(wanted)) else {
             return false
@@ -139,10 +132,9 @@ fn authoring_parses_domains(seed : Int32) -> Bool raise {
         _ => return false
       }
       guard first_outside(case, authored, true) is None else { return false }
-      let bound = unbound(document)
       let compiled = try
         @graph.AudioPatch(
-          bound,
+          patch,
           ctx,
           channels=rig_channels(param_stereo(case, place)),
         )
@@ -154,8 +146,7 @@ fn authoring_parses_domains(seed : Int32) -> Bool raise {
       let wanted = first_outside(case, authored, false)
       guard (match (compiled, wanted) {
         (Ok(_), None) => true
-        (Err(InvalidParamValue(node, kind, rejected, got)), Some(wanted)) =>
-          node == "node" &&
+        (Err(InvalidParamValue(_, kind, rejected, got)), Some(wanted)) =>
           kind == case.kind &&
           rejected == wanted &&
           same_value(got, authored(wanted))
@@ -169,7 +160,7 @@ fn authoring_parses_domains(seed : Int32) -> Bool raise {
 }
 
 ///|
-test "prop: a document takes a value only inside its parameter's domain" {
+test "prop: a patch takes a value only inside its parameter's domain" {
   @qc.quick_check_fn(
     seed => authoring_parses_domains(seed) catch { _ => false },
     max_success=10,
@@ -201,8 +192,7 @@ fn setting_parses_domains(seed : Int32) -> Bool raise {
         Applied => if !inside { return false }
         InvalidParamValue => {
           guard (tried.last_rejection)()
-            is Some(InvalidParamValue(_, node, rejected, got, ..)) &&
-            node == "node" &&
+            is Some(InvalidParamValue(_, _, rejected, got, ..)) &&
             rejected == param &&
             same_value(got, value) &&
             !inside &&

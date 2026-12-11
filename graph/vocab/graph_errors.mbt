@@ -1,15 +1,15 @@
 ///|
-/// Typed rejection reason for graph compilation, naming the nodes involved.
+/// Typed rejection reason for graph compilation, identifying nodes by index.
 #derive(Eq, Debug)
 pub(all) suberror PatchCompileError {
   MissingOutput
   MultipleOutputs
-  InvalidParamValue(String, NodeKind, NodeParam, Double)
-  UnreachableNode(String)
+  InvalidParamValue(Int32, NodeKind, NodeParam, Double)
+  UnreachableNode(Int32)
   /// A feedback edge from the first node into input slot
   /// `InputSlot` of the second.
-  InvalidFeedbackEdge(String, String, InputSlot)
-  WrongChannels(String, Channels, Channels)
+  InvalidFeedbackEdge(Int32, Int32, InputSlot)
+  WrongChannels(Int32, Channels, Channels)
 }
 
 ///|
