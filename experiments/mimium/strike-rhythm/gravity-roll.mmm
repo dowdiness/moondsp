@@ -1,0 +1,54 @@
+fn latch(v,e){if(e){v}else{self}}
+fn since(e){if(e){0}else{self+1}}
+fn noise(){(self*173+127)%65521}
+fn skin(hit,key,metal){
+ let a=since(hit>0)/48000
+ let v=latch(hit,hit>0)
+ let f=latch(key,hit>0)
+ let m=latch(metal,hit>0)
+ let phase=6.2831853*(a*f+0.65*(1-2.71828^(0-43*a)))
+ let body=sin(phase+1.45*m*2.71828^(0-38*a)*sin(phase*2.19))
+ let edge=sin(phase*2.71)+0.55*sin(phase*4.13)
+ v*(1-2.71828^(0-1900*a))*(0.69*body*2.71828^(0-(10+12*m)*a)+0.18*m*edge*2.71828^(0-30*a))
+}
+fn instrument(frame,gate,bend){
+ let span=48000
+ let local=frame%span
+ let step=floor(frame/6000)%16
+ let edge=frame%6000==0
+ let strike=gate>mem(gate)
+ let age=since(strike)
+ let length=latch(span-local,strike)
+ let curve=latch(max(0,min(1,bend)),strike)
+ let occupied=age<length
+ let active=(length>0)*occupied
+ let phase=min(1,age/max(1,length))
+ let strokes=max(1,min(9,floor(length/6000)+1))
+ let line=floor(strokes*((1-curve)*phase+curve*phase*phase*phase))
+ let bounce=strike+active*gate*(line>mem(line))*(local!=0)
+ let vel=if(bounce>0){0.73-0.33*phase+0.18*(line%3==0)}else{0}
+ let kick=edge*((step==0)+(step==8)+(step==11)*(1-active))
+ let sn=edge*((step==4)+(step==12))*(1-active)
+ let ht=edge*((step%2==0)*0.38+(step==7)*0.29+(step==15)*0.34)*(1-active)
+ let bass=skin(kick*0.96,48,0)
+ let snbody=skin(sn*0.72,158,0.77)
+ let drum=skin(vel,112+210*phase,0.22+0.75*phase)
+ let wire=noise()/32760-1
+ let sa=since(sn)/48000
+ let ha=since(ht>0)/48000
+ let sh=latch(ht,ht>0)*2.71828^(0-85*ha)*(wire-mem(wire))
+ let slap=latch(sn,sn)*2.71828^(0-30*sa)*wire
+ let upAge=since(gate<mem(gate))
+ let hand=if(active && gate==0){2.71828^(0-210*upAge/48000)}else{1}
+ let mix=0.63*bass+0.55*snbody+0.26*slap+0.14*sh+0.68*drum*hand
+ (mix,bounce,kick,sn,ht)
+}
+
+fn dsp(){
+ let t=now/48000
+ let gate=(t>=4.25 && t<5)+(t>=6.75 && t<7)+(t>=8.25 && t<8.66)+(t>=10.25 && t<11)+(t>=11.5 && t<11.75)+(t>=12.125 && t<13)+(t>=13.625 && t<14)+(t>=14.375 && t<14.71)
+ let bend=if(t<10){0.82}else{if(t<12){0.15}else{0.92}}
+ let (mix,b,k,s,h)=instrument(now,gate,bend)
+ mix
+}
+
