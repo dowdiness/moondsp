@@ -3,7 +3,7 @@
 /// positive sample length. Owns only the transient mix buffers and gain tables
 /// needed while a crossfade is in flight; `PatchRuntime` owns the swap
 /// lifecycle.
-pub struct Crossfader {
+struct Crossfader {
   old : @runtime.CompiledGraph
   next : @runtime.CompiledGraph
   channels : Channels

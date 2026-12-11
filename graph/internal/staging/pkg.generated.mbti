@@ -4,7 +4,6 @@ package "dowdiness/moondsp/graph/internal/staging"
 import {
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph/internal/runtime",
-  "dowdiness/moondsp/graph/vocab",
 }
 
 // Values
@@ -12,19 +11,7 @@ import {
 // Errors
 
 // Types and methods
-pub struct Crossfader {
-  old : @runtime.CompiledGraph
-  next : @runtime.CompiledGraph
-  channels : @vocab.Channels
-  left : @dsp.AudioBuffer
-  right : @dsp.AudioBuffer
-  old_gains : FixedArray[Float]
-  new_gains : FixedArray[Float]
-  length : Int32
-  mut position : Int32
-  mut has_output : Bool
-  mut last_sanitized_count : Int32
-}
+type Crossfader
 pub fn Crossfader::has_output(Self) -> Bool
 pub fn Crossfader::is_active(Self) -> Bool
 pub fn Crossfader::last_sanitized_count(Self) -> Int32
