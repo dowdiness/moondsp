@@ -39,14 +39,14 @@ The candidates in `proto/float_voice` meet every criterion fixed before comparis
 
 ## Consequences
 
-- The voice hot path runs no `Double` arithmetic per sample or per event, but that is not quite enough for Sapling's gate. A STRIKE-shaped voice from these parts executes 214 instructions per sample on Cortex-M33 in an emulator, an estimated 2.1–2.2 µs, just over 2.0 µs. The board measures 24.6 µs for STRIKE's Double voice; that comparison is an estimate against a measurement until a board run confirms it. The remaining cost is per-sample work in segments, checked conversions and the voice itself, not precision. That is a design question for #443 (control-rate envelopes and ramps for a drum voice), not a reason to revisit `Float`.
+- The voice hot path runs no `Double` arithmetic per sample or per event, but that is not quite enough for Sapling's gate. On the Pico 2 H a STRIKE-shaped voice from these parts takes 2.049 µs per sample in its slowest block from SRAM and 2.131 µs from flash, over the 2.0 µs gate; STRIKE's Double voice takes 24.64 µs and 26.73 µs in the same firmware image. The remaining cost is per-sample work in segments, checked conversions and the voice itself, not precision. That is a design question for #443 (control-rate envelopes and ramps for a drum voice), not a reason to revisit `Float`.
 - On the JS backend each binary32 operation is a `Math.fround`: the candidate voice is 14 % slower than the `Double` one on the host. The browser renders on wasm-gc, where it is 45 % faster. JS gets no separate numeric path.
 - Phase readouts for Saw, Square, Triangle and the PolyBLEP oscillator need their own Q0.32 conversion and tests; `bandlimited_osc.mbt` was not prototyped.
 - `PhaseStep::turns()` stays exact (`units / 2³²` in `Double`). Equality and ordering of steps follow the folded integer.
 
 ## Alternatives
 
-- **Keep `Double` phase, narrowed once for a `Float` sine** (ADR-0042 as written): meets every precision criterion, but costs 0.69 µs a sine on the board against 0.33 µs. In a two-oscillator voice that difference alone is 36 % of the 2.0 µs gate.
+- **Keep `Double` phase, narrowed once for a `Float` sine** (ADR-0042 as written): meets every precision criterion, but costs 0.89 µs a sine on the board against 0.27 µs for Q0.32 (this study's variants, same image). In a two-oscillator voice that difference alone is 62 % of the 2.0 µs gate.
 - **binary32 phase:** fastest to write, but a 1 mHz step at 0.5 turn is lost entirely and the frequency error reaches 0.06 cent at 20 Hz.
 - **Accumulated `Float` envelope** with precomputed increments: ends long stages early (0.79 % at 60 s); rejected.
 - **Envelope stages anchored at their start** (`from + k·step`, as `Adsr` adds): follows `Adsr` on restarts but needs a clamp on every tick to stay short of the end, and a ramp would be a second primitive.
@@ -62,4 +62,4 @@ The candidates in `proto/float_voice` meet every criterion fixed before comparis
 
 ## Verification
 
-The tests in `proto/float_voice` and `proto/float_voice/study` pass on native, wasm, wasm-gc and JS with identical recorded values. Stage C moves each passing candidate into `dsp`, runs those tests against the production types, and keeps `dsp`'s current behavior as the comparison only within the short windows the criteria allow. Before claiming a voice budget, measure the items listed in [voice.md](../performance/float-study/voice.md#board-measurements) on the board, from SRAM and flash, in the same firmware image as the `Double` parts.
+The tests in `proto/float_voice` and `proto/float_voice/study` pass on native, wasm, wasm-gc and JS with identical recorded values. Stage C moves each passing candidate into `dsp`, runs those tests against the production types, and keeps `dsp`'s current behavior as the comparison only within the short windows the criteria allow. The board items in [voice.md](../performance/float-study/voice.md#board-measurements) were measured from SRAM and flash in the same firmware image as the `Double` parts; repeat them when stage C changes a part.

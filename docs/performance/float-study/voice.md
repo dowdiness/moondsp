@@ -1,17 +1,18 @@
-# The voice hot path in Float: prototypes, errors and generated code (2026-12-11)
+# The voice hot path in Float: prototypes, errors, generated code and board times (2026-12-11)
 
 Issue [#458](https://github.com/dowdiness/moondsp/issues/458), stages A and B. The candidates live in [`proto/float_voice`](../../../proto/float_voice), which imports no moondsp package; the comparison variants and a STRIKE-shaped workload live beside them in [`proto/float_voice/study`](../../../proto/float_voice/study). `dsp` is unchanged and remains the Double baseline. Proposed decisions: [ADR-0044](../../decisions/0044-voice-hot-path-numerics.md). Inventory of every production `Double`/`Float` use: [inventory.md](inventory.md).
 
 **Result.** The candidates meet every precision criterion below and allocate nothing. Their per-sample code on Cortex-M33 calls no software double routine, and a strike or gate no longer needs `Double` either; only preparing a value from Hz or seconds does. The candidates are a Q0.32 phase and step, a `Float` minimax sine, ramps and envelope stages built on one counted segment, and a Q0.32 glide that carries its fraction. Two binary32 variants fail their criteria and are recorded as counterexamples.
 
-A STRIKE-shaped voice built from the candidates executes 214 Cortex-M33 instructions per sample in its worst block. At the 1.47–1.56 cycles per instruction calibrated against Sapling's board times, that is an **estimated 2.1–2.2 µs per voice-sample**, just **over Sapling's 2.0 µs gate**. The Double STRIKE voice measures 24.6 µs on the board; the comparison is an emulator estimate against a board measurement, and stands only until a board run. Precision is no longer the bottleneck: fixed per-sample work is (see [Board estimate](#board-estimate)).
+On the Pico 2 H (RP2350, 150 MHz), a STRIKE-shaped voice built from the candidates takes **2.049 µs per voice-sample in its slowest block from SRAM and 2.131 µs from flash**, struck every block. That **fails Sapling's 2.0 µs gate** by 2.5 % and 6.5 %. STRIKE's Double voice, measured in the same firmware image, takes 24.64 µs and 26.73 µs: the candidates are 12.0 and 12.5 times faster. Every timed prototype part allocates nothing. Precision is no longer the bottleneck: fixed per-sample work is (see [Board measurements](#board-measurements) and [Board estimate](#board-estimate)).
 
 ## Baselines and tools
 
 | Item | Revision |
 |---|---|
 | moondsp | main `3d8386a`; the hot-path arithmetic of `osc.mbt`, `ramp.mbt`, `env.mbt` and `smooth.mbt` is identical at Sapling's pinned `92fd331` (only renames differ) |
-| Sapling | board numbers from `1d61b1d` ([report](https://github.com/dowdiness/sapling/blob/1d61b1d1cb988a43f89de592fd87f4da5dfd8aff/docs/hardware-validation/pico2h-2026-12-11-dsp-bench-float-strike.md)); bench parts checked against `38ac873` |
+| Sapling | board runs of this study: `38ac873` (`perf/strike-dsp-bench`) with the parts below; calibration times from `1d61b1d` ([report](https://github.com/dowdiness/sapling/blob/1d61b1d1cb988a43f89de592fd87f4da5dfd8aff/docs/hardware-validation/pico2h-2026-12-11-dsp-bench-float-strike.md)) |
+| Board | Pico 2 H, RP2350 at 150 MHz; Pico SDK 2.1.1, picotool 2.1.1, `-DPICO_BOARD=pico2 -DCMAKE_BUILD_TYPE=Release` |
 | MoonBit | moon `0.1.20261126 (ccd306a)`, moonc `v1.0.0-rc1+3c0520448` (Sapling's board builds used rc2) |
 | Arm | arm-none-eabi-gcc 13.2.1, `-mcpu=cortex-m33 -mthumb -mfloat-abi=softfp -mfpu=fpv5-sp-d16 -O3 -fwrapv -fno-strict-aliasing -ffp-contract=off` |
 | Host | Linux x86-64 (WSL2), Node v24.14.1 |
@@ -47,15 +48,15 @@ Two criteria were corrected after a first run. The Double-ramp comparison scales
 
 ### Phase and PhaseStep
 
-| Phase | 1 mHz in 10 s (start 0.5) | Worst error, 20 Hz–18 kHz | Waveform error at 20 Hz / 997 Hz / 18 kHz | Board, Sapling 1f51670 (µs per sine) |
+| Phase | 1 mHz in 10 s (start 0.5) | Worst error, 20 Hz–18 kHz | Waveform error at 20 Hz / 997 Hz / 18 kHz | Board, SRAM (µs per sine) |
 |---|---:|---:|---:|---:|
-| `Double` (`dsp`, core `sin`) | 0.0100000 | 8.1e-11 cent | −153.3 / −153.7 / −158.3 dBc | 1.881 (`osc_d_trig`) |
-| `Double`, same polynomial in `Double` | 0.0100000 | 8.1e-11 cent | −153.2 / −153.6 / −158.3 dBc | 2.658 (`osc_d_poly`) |
-| `Double`, narrowed once, `Float` polynomial | 0.0100000 | 8.1e-11 cent | −140.4 / −140.3 / −147.2 dBc | 0.688 (`osc_dphase_f_poly`) |
-| binary32 | **0 (stalls)** | 0.060 cent at 20 Hz | −145.4 / −145.4 / −147.2 dBc | 0.360 (`osc_f_poly`) |
-| **Q0.32** | 0.0099465 | 6.8e-4 cent | −145.2 / −145.1 / −147.2 dBc | 0.330 (`osc_q32_f_poly`) |
+| `Double` (`dsp`, core `sin`) | 0.0100000 | 8.1e-11 cent | −153.3 / −153.7 / −158.3 dBc | 1.886 (`osc_d_trig`) |
+| `Double`, same polynomial in `Double` | 0.0100000 | 8.1e-11 cent | −153.2 / −153.6 / −158.3 dBc | 2.912 (`fv_osc_double_poly`) |
+| `Double`, narrowed once, `Float` polynomial | 0.0100000 | 8.1e-11 cent | −140.4 / −140.3 / −147.2 dBc | 0.892 (`fv_osc_double_narrow`) |
+| binary32 | **0 (stalls)** | 0.060 cent at 20 Hz | −145.4 / −145.4 / −147.2 dBc | 0.385 (`fv_osc_float`) |
+| **Q0.32** | 0.0099465 | 6.8e-4 cent | −145.2 / −145.1 / −147.2 dBc | 0.273 (`fv_osc_q32`) |
 
-The board column is Sapling's measurement of its own equivalent parts, not of these packages. Q0.32 meets every criterion. Its grid is `sr / 2³²` (11.2 µHz at 48 kHz) and conversion truncates, so a step plays at most one unit slow. A step under one unit is zero, so it cannot play frequencies under 11.2 µHz at 48 kHz; a `Double` phase at 0.5 turn plays down to about 2.7 pHz. The binary32 phase fails the slow-phase criterion (counterexample). The audio-path `Float` conversion gives the same units as the prepared `Double` one on every binary32 quickcheck sampled. A non-finite audio-path step is a zero step, so the phase holds, as a graph oscillator's does at a non-finite frequency.
+The board column is one SRAM firmware image: `osc_d_trig` is Sapling's Double oscillator with the Pico SDK `sin`; the others are this study's variants. Q0.32 meets every criterion. Its grid is `sr / 2³²` (11.2 µHz at 48 kHz) and conversion truncates, so a step plays at most one unit slow. A step under one unit is zero, so it cannot play frequencies under 11.2 µHz at 48 kHz; a `Double` phase at 0.5 turn plays down to about 2.7 pHz. The binary32 phase fails the slow-phase criterion (counterexample). The audio-path `Float` conversion gives the same units as the prepared `Double` one on every binary32 quickcheck sampled. A non-finite audio-path step is a zero step, so the phase holds, as a graph oscillator's does at a non-finite frequency.
 
 ### Sine kernel
 
@@ -91,18 +92,18 @@ A stage that restarts partway keeps its rate and takes `⌈share · length⌉` t
 
 ### Effects separated
 
-| Change, alone | Error effect | Cost effect on the board |
+| Change, alone | Error effect | Cost effect on the board (SRAM, µs per call) |
 |---|---|---|
-| Sine approximation (Double phase, Double polynomial vs core `sin`) | waveform error −153.7 → −153.6 dBc (both limited by Float output) | 1.881 → 2.658 µs: a Double polynomial in MoonBit is slower than the Pico SDK `sin` |
-| Precision of the sine (Double → Float polynomial, Double phase) | −153.6 → −140.3 dBc | 2.658 → 0.688 µs |
-| Phase representation (Double → Q0.32, Float polynomial) | −140.3 → −145.1 dBc; frequency error 8e-11 → 6.8e-4 cent | 0.688 → 0.330 µs |
-| Ramp algorithm (per-tick division → countdown), Double | within 1e-9 of `dsp`'s values | not measured |
-| Ramp precision (Double → Float countdown) | ≤ 1e-6 from the line | not measured |
-| Envelope algorithm (per-tick division → precomputed), Double | none: identical bits | not measured |
-| Envelope precision (Double → Float, accumulated) | 60 s decay ends 0.79 % early | not measured |
-| Envelope algorithm (accumulated → segment stages), Float | whole stages exact; `Adsr` within one tick; restarts anchored at the end | not measured |
-| Glide validation (per sample → once), Double | none: identical bits | not measured |
-| Glide representation (Double → exact Q0.32 with carry) | within 0.1 cent; last jump under one unit | not measured |
+| Sine approximation (Double phase, Double polynomial vs core `sin`) | waveform error −153.7 → −153.6 dBc (both limited by Float output) | 1.886 → 2.912: a Double polynomial in MoonBit is slower than the Pico SDK `sin` |
+| Precision of the sine (Double → Float polynomial, Double phase) | −153.6 → −140.3 dBc | 2.912 → 0.892 |
+| Phase representation (Double → Q0.32, Float polynomial) | −140.3 → −145.1 dBc; frequency error 8e-11 → 6.8e-4 cent | 0.892 → 0.273 |
+| Ramp algorithm (per-tick division → countdown), Double | within 1e-9 of `dsp`'s values | no `ParamRamp` part on the board (#450); the countdown takes 0.742 |
+| Ramp precision (Double → Float countdown) | ≤ 1e-6 from the line | 0.742 → 0.148 |
+| Envelope algorithm (per-tick division → precomputed), Double | none: identical bits | 1.374 → 0.741 |
+| Envelope precision (Double → Float, accumulated) | 60 s decay ends 0.79 % early | 0.741 → 0.214 |
+| Envelope algorithm (accumulated → segment stages), Float | whole stages exact; `Adsr` within one tick; restarts anchored at the end | 0.214 → 0.224 |
+| Glide validation (per sample → once), Double | none: identical bits | 3.633 → 1.530; the baseline also scales its target every call (`step_scale` alone: 0.593) |
+| Glide representation (Double → exact Q0.32 with carry) | within 0.1 cent; last jump under one unit | 1.530 → 0.466 |
 
 ### Composite voice
 
@@ -161,13 +162,12 @@ On JS the candidate voice is 14 % slower than the Double mirror, because of `Mat
 | `float_sin_poly` | 32.5 | 0.333 | 1.54 |
 | `osc_q32_f_poly` | 33.7 | 0.330 | 1.47 |
 
-| Prototype voice at 32 kHz | Instructions per sample | Estimate, µs per sample |
-|---|---:|---:|
-| Struck every block, alternating tunings, worst block (strike included, about 650 instructions) | 213.6 | 2.09–2.23 |
-| Never struck | 152.5–153.7 | 1.49–1.60 |
-| Sapling gate, STRIKE struck every block, slowest block ÷ 256 (SRAM, measured, Double) | — | 24.6 |
+| Prototype voice at 32 kHz | Instructions per sample | Estimate, µs per sample | Board, SRAM: slowest block ÷ 256 |
+|---|---:|---:|---:|
+| Struck every block, alternating tunings, worst block (strike included, about 650 instructions) | 213.6 | 2.09–2.23 | 2.049 |
+| Never struck | 152.5–153.7 | 1.49–1.60 | 1.541 |
 
-The gate is **2.0 µs** (target 1.0). On this estimate the parts reach 2.1–2.2 µs, 5–12 % over the gate. The estimate assumes the calibration parts' cycles per instruction hold for the voice; branches, loads and `softfp` register moves are a larger share of the voice, so the board may differ in either direction.
+The estimate came within 2–9 % of the board: the struck voice ran at 1.44 cycles per instruction, just below the calibration parts' 1.47–1.56.
 
 Where the instructions go, per sample of the worst block, counted function by function in a build without inlining (402 in all). Inlining removes about half of that, mostly calls and `softfp` moves.
 
@@ -179,7 +179,7 @@ Where the instructions go, per sample of the worst block, counted function by fu
 | `HitVoice::tick` itself: blends, PM depth, drive curve with one `vdiv` | 74 |
 | `render` loop | 10 |
 
-Each `Float::to_int` compares NaN and both bounds before the C cast (core `float/to_int.mbt`, toolchain above), though `vcvt` already saturates and takes NaN to 0 on this core. The idle voice still costs 72 % of a struck one. Next experiments, in order:
+Each `Float::to_int` compares NaN and both bounds before the C cast (core `float/to_int.mbt`, toolchain above), though `vcvt` already saturates and takes NaN to 0 on this core. The idle voice still costs 75 % of a struck one on the board (72 % in the emulator). Next experiments, in order:
 
 1. A conversion without the redundant checks.
 2. Envelopes and ramps updated at control rate for a drum voice (#443 question 4).
@@ -187,33 +187,45 @@ Each `Float::to_int` compares NaN and both bounds before the C cast (core `float
 
 None of them needs `Double`.
 
-For #327's target (four PM voices at 48 kHz, worst block ≤ 70 % including control and conversion): four of these voices take an estimated 2.14–2.28 ms of the 5.33 ms block (40–43 %), or 43–46 % with #443's 182 µs conversion, before `control`. A chord voice (two sines, one glide, one envelope) does less work per sample than this drum voice. This is an estimate, not a board result.
+For #327's target (four PM voices at 48 kHz, worst block ≤ 70 % including control and conversion), four of these voices measured 2,201 µs in their slowest 256-frame block from SRAM and 2,190 µs from flash: 41 % of the 5,333 µs block, or 45 % with #443's 182 µs conversion, before `control`. CHROMA's four Double PM tones (`timbre=B tones=4`) take 10,322 µs in the same image. A chord voice (two sines, one glide, one envelope) does less work per sample than this drum voice; it was not measured.
 
 ## Board measurements
 
-All **unmeasured**. To run them in Sapling (`38ac873`, bench at `instruments/bench`):
+Measured 2026-12-11 on a Pico 2 H at 150 MHz, Sapling `38ac873` with the parts below, three full rounds from SRAM and three from flash. Each `part=` line agrees across rounds within 0.001 µs per call from SRAM and 0.008 µs from flash; its slowest block within 1.1 µs and 22 µs. Both images print `38ac873-dirty` (the bench packages are copied in and moondsp is linked from Sapling's checkout); the UF2s are identified by SHA-256 below. Logs, taken from the owner's pasted terminal output in this session's history: [SRAM](board/2026-12-11-voice-sram-fe100535.txt), [flash](board/2026-12-11-voice-flash-dd425bd4.txt).
+
+| UF2 | Code | `.text` | SHA-256 |
+|---|---|---:|---|
+| `bench-fv-sram.uf2` | SRAM (`-DSAPLING_COPY_TO_RAM=ON`, `.text` at 0x20000120) | 164,748 B | `fe100535871a8129b091aad8508d9ab43ea8484086e281195962ece297618062` |
+| `bench-fv-flash.uf2` | flash, XIP | 164,876 B | `dd425bd494740ef89aa661fd3ec4004d12c4b13f19cdc71c3b9f6a803e8501d9` |
+
+The parts add 18,728 B of `.text` to the flash build (146,148 B without them). Disassembling both ELFs shows soft-double calls only in setup and in the Double comparison parts, and allocation only in setup.
+
+| Voice at 32 kHz, µs per sample | Double, SRAM: mean / slowest block ÷ 256 | Candidates, SRAM | Double, flash | Candidates, flash |
+|---|---:|---:|---:|---:|
+| **Struck every block, alternating Kick and Snare (gate)** | 24.48 / 24.64 | 2.013 / **2.049** | 26.22 / 26.73 | 1.999 / **2.131** |
+| Restruck with one tuning | 20.98 / 21.04 | 1.900 / 1.912 | 22.66 / 23.06 | 1.880 / 1.952 |
+| Ringing (60 s, no drop) | 19.73 / 19.78 | 1.705 / 1.721 | 21.27 / 21.82 | 1.692 / 1.768 |
+| Never struck | 17.04 / 17.04 | 1.532 / 1.541 | 17.78 / 18.59 | 1.526 / 1.682 |
+
+**The gate is not met**: 2.049 µs from SRAM and 2.131 µs from flash against 2.0 µs (target 1.0). An earlier SRAM image, identical except for the envelope bench parts, measured 2.041 / 2.079 µs for the struck voice ([log](board/2026-12-11-voice-sram-2fc797c3.txt), UF2 `2fc797c3…`, five rounds). Its envelope parts allocated a closure per call in the bench harness and are superseded. Every other part moved by at most 0.03 µs per call between the two images (4–5 cycles), the struck voice by 1.4 %: code placement, since the timed code is the same.
+
+| Part, µs per call | Sapling baseline, SRAM / flash | Prototype part | SRAM / flash |
+|---|---:|---|---:|
+| Sine, 48 kHz | 1.886 / 1.887 (`osc_d_trig`) | `fv_osc_q32` | 0.273 / 0.267 |
+| PM pair | 6.051 / 6.106 (`osc_pm_pair`) | `fv_pm_pair_q32` | 0.837 / 0.842 |
+| Step on the audio path | 0.593 / 0.586 (`step_scale`) | `fv_step_from_float` | 0.147 / 0.153 |
+| Moving ramp | none (#450) | `fv_ramp_double_moving` / `fv_ramp_moving` | 0.742 / 0.743; 0.148 / 0.148 |
+| Decaying envelope | 1.374 / 1.401 (`adsr_decaying`) | `fv_adsr_double_decaying` / `fv_adsr_float_decaying` / `fv_envelope_decaying` | 0.741 / 0.741; 0.214 / 0.194; 0.224 / 0.224 |
+| Sustaining envelope | 0.400 / 0.427 (`adsr_sustain`) | `fv_envelope_sustain` | 0.093 / 0.093 |
+| Glide | 3.633 / 3.624 (`smoother_gliding`) | `fv_glide_double` / `fv_glide_q32` | 1.530 / 1.527; 0.466 / 0.480 |
+
+Every `fv_` part and renderer made 0 allocations. To repeat the run in Sapling (`38ac873`, bench at `instruments/bench`):
 
 1. Copy `proto/float_voice/*.mbt` and `proto/float_voice/study/*.mbt`, without `*_test.mbt`, into `instruments/float_voice/` and `instruments/float_voice/study/`.
 2. Give the first a `moon.pkg` importing `moonbitlang/core/{double,float,math}`, and the study package one importing `dowdiness/sapling-instruments/float_voice` and `moonbitlang/core/math`.
 3. Add both to `instruments/bench/moon.pkg`.
 4. Append [`voice-sapling-parts.mbt.txt`](voice-sapling-parts.mbt.txt) to `instruments/bench/main.mbt` and wire it into `round()` as its header says. In `main_wbtest.mbt` the counts become 41 parts and 11 renderers.
-
-This needs no moondsp update in Sapling: the Double parts already in the bench run the same arithmetic as main. The bench's host test passes with these steps at `38ac873`. Build from SRAM (`-DSAPLING_COPY_TO_RAM=ON`) and from flash, in the same UF2 as the Double parts.
-
-| Measurement | Bench name | Compare with |
-|---|---|---|
-| Gate: STRIKE-shaped prototype voice struck every block, alternating Kick and Snare, slowest block ÷ 256 and mean, 32 kHz, SRAM and flash | `fv_strike_voice_struck` | `strike_voice_struck` |
-| Idle, ringing (60 s, no drop) and restruck voices | `fv_strike_voice_{idle,ringing,restruck}` | `strike_voice_{idle,ringing,restruck}` |
-| Four prototype voices per 256-frame block at 48 kHz and 32 kHz, mean and slowest | `fv_hit_voices=4 rate=…` | `timbre=B tones=4`, 5,333 µs and 8,000 µs deadlines |
-| Sine per phase representation | `fv_osc_{double_poly,double_narrow,float,q32}` | `osc_d_trig`, `osc_*_poly` |
-| PM pair in Q0.32 | `fv_pm_pair_q32` | `osc_pm_pair` |
-| Audio-path step conversion | `fv_step_from_float` | `step_scale` |
-| Moving ramp, Double countdown and `Ramp` | `fv_ramp_double_moving`, `fv_ramp_moving` | none on the board yet (#450) |
-| Decaying envelope: precomputed Double, accumulated Float, `Envelope` | `fv_adsr_{double,float}_decaying`, `fv_envelope_decaying` | `adsr_decaying` |
-| Sustaining `Envelope` | `fv_envelope_sustain` | `adsr_sustain` |
-| Glide, Double checked once and Q0.32 | `fv_glide_{double,q32}` | `smoother_gliding` |
-| Allocations per call of every `fv_` part (expected 0) | all | — |
-| Code size of the firmware with and without the parts | linker map | — |
+5. Build with and without `-DSAPLING_COPY_TO_RAM=ON`.
 
 Not covered: the ESP32-S3, DMA underruns and `convert` in a playing firmware, and a listening comparison.
 
