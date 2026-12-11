@@ -34,7 +34,7 @@ of compiled graphs, providing host-independent mounting and buffer mixing:
 |---|---|---|
 | **Lifecycle & Mixing** | `PatchMixer` | `PatchMixer::PatchMixer`, `PatchMixer::mount`, `PatchMixer::process`, `PatchMixer::close` |
 | **Mounted Sound** | `MountedPatch` | `MountedPatch::play`, `MountedPatch::pause`, `MountedPatch::unmount`, `MountedPatch::set`, `MountedPatch::apply` |
-| **Errors** | `PatchMixerError` | `InvalidConfiguration`, `EngineClosed`, `MountClosed`, `CapacityExceeded`, `InvalidHandle`, `InvalidPatch`, `BufferSizeMismatch` |
+| **Errors** | `PatchMixerError` | `InvalidConfiguration`, `MixerClosed`, `MountClosed`, `CapacityExceeded`, `InvalidHandle`, `InvalidPatch`, `BufferSizeMismatch` |
 
 ## Mount and play a patch
 
@@ -215,7 +215,7 @@ Use the checked `PatchMixerError` variants at integration boundaries:
 | Error | Meaning |
 |---|---|
 | `InvalidConfiguration` | Invalid context or engine capacity |
-| `EngineClosed` | Operation after engine shutdown |
+| `MixerClosed` | Operation after engine shutdown |
 | `MountClosed` | Mount attempted after playback began |
 | `CapacityExceeded` | No free mount slot |
 | `InvalidHandle` | Retired or foreign mounted handle |

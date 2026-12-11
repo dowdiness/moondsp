@@ -165,3 +165,32 @@ test "PatchRuntime::reset during a pending swap promotes and resets pending" {
   // Restored to new_patch's compile-time default of 0.75.
   assert_true(runtime.left().all(sample => sample == 0.75))
 }
+
+///|
+test "PatchRuntime::swap with zero crossfade cuts on the next block without clobbering active output" {
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
+  let old_patch : @graph.Patch[String] = @graph.Patch::build(p => {
+    p.param("level", default=0.25)
+  })
+  let new_patch : @graph.Patch[String] = @graph.Patch::build(p => {
+    p.param("level", default=0.75)
+  })
+  let runtime = @graph.PatchRuntime(old_patch, ctx)
+  let level = runtime.control("level").unwrap()
+
+  runtime.process()
+  assert_true(runtime.left().all(sample => sample == 0.25))
+
+  runtime.swap(new_patch)
+  assert_true(runtime.is_switching())
+  assert_true(runtime.left().all(sample => sample == 0.25))
+  assert_true(runtime.set_handle(level, 0.6) is Applied)
+
+  // Out-of-range frames clears output to silence without consuming the pending cut.
+  assert_false(runtime.process_frames(0))
+  assert_true(runtime.is_switching())
+
+  runtime.process()
+  assert_false(runtime.is_switching())
+  assert_true(runtime.left().all(sample => sample == 0.6))
+}

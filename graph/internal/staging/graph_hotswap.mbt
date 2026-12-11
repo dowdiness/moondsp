@@ -1,62 +1,39 @@
 ///|
-priv enum GraphSwapState {
-  Playing(@runtime.CompiledGraph)
-  Switching(PreparedGraphSwap)
-}
-
-///|
-priv struct CrossfadeProgress {
-  length : Int32
-  mut position : Int32
-}
-
-///|
-priv enum GraphSwapMode {
-  Cut
-  Crossfade(CrossfadeProgress)
-}
-
-///|
-priv struct PreparedGraphSwap {
+/// Equal-power crossfade mixer between two compatible compiled graphs over a
+/// positive sample length. Owns only the transient mix buffers and gain tables
+/// needed while a crossfade is in flight; `PatchRuntime` owns the swap
+/// lifecycle.
+pub struct Crossfader {
   old : @runtime.CompiledGraph
   next : @runtime.CompiledGraph
-  mode : GraphSwapMode
-  completion : GraphSwapState
-}
-
-///|
-/// Block-boundary graph hot swap: swaps between compiled graphs of one
-/// channel count with an optional equal-power crossfade. It does not migrate
-/// internal node state between graphs.
-struct DspHotSwap {
-  mut state : GraphSwapState
-  crossfade_samples : Int32
   channels : Channels
-  /// The output's first and last channel, one buffer for a mono output.
+  /// The mixed output's channel 0 and channel 1 (aliased for mono).
   left : AudioBuffer
   right : AudioBuffer
-  /// Each crossfade sample's gain for each side.
+  /// Per-sample equal-power gains for one block.
   old_gains : FixedArray[Float]
   new_gains : FixedArray[Float]
+  length : Int32
+  mut position : Int32
+  mut has_output : Bool
   mut last_sanitized_count : Int32
 }
 
 ///|
-/// Create a hot-swap wrapper around an active compiled graph, or raise on a
-/// negative `crossfade_samples`.
-pub fn DspHotSwap::from_graph(
-  active : @runtime.CompiledGraph,
-  crossfade_samples~ : Int32 = 0,
-) -> DspHotSwap raise HotSwapError {
-  guard crossfade_samples >= 0 else {
-    raise NegativeCrossfade(crossfade_samples)
-  }
-  let channels = active.channels()
-  let capacity = active.compiled_buffer_capacity()
+/// Create an equal-power crossfader between `old` and `next` over `length`
+/// samples. Precondition: `length > 0`, and `old` and `next` share the same
+/// channel count and compiled buffer capacity (guaranteed by `PatchRuntime`).
+pub fn Crossfader::new(
+  old : @runtime.CompiledGraph,
+  next : @runtime.CompiledGraph,
+  length~ : Int32,
+) -> Crossfader {
+  let channels = old.channels()
+  let capacity = old.compiled_buffer_capacity()
   let left = AudioBuffer::filled(capacity)
   {
-    state: Playing(active),
-    crossfade_samples,
+    old,
+    next,
     channels,
     left,
     right: if channels is Stereo {
@@ -66,163 +43,104 @@ pub fn DspHotSwap::from_graph(
     },
     old_gains: FixedArray::make(capacity, 0.0),
     new_gains: FixedArray::make(capacity, 0.0),
+    length,
+    position: 0,
+    has_output: false,
     last_sanitized_count: 0,
   }
 }
 
 ///|
+/// Whether more crossfade samples remain to be rendered.
+pub fn Crossfader::is_active(self : Crossfader) -> Bool {
+  self.position < self.length
+}
+
+///|
+/// Whether at least one block has been rendered into `left` and `right`.
+pub fn Crossfader::has_output(self : Crossfader) -> Bool {
+  self.has_output
+}
+
+///|
 /// Number of non-finite samples replaced with 0.0 during the most recent
-/// process() call, by the graphs it rendered and by the crossfade mixing
-/// them. Returns 0 if output was clean.
-pub fn DspHotSwap::last_sanitized_count(self : DspHotSwap) -> Int32 {
+/// `process` call, by both graphs and by the crossfade mix.
+pub fn Crossfader::last_sanitized_count(self : Crossfader) -> Int32 {
   self.last_sanitized_count
 }
 
 ///|
-/// The output's channel 0 as the last block rendered it.
-pub fn DspHotSwap::left(self : DspHotSwap) -> AudioBuffer {
+/// Channel 0 of the last crossfaded block.
+pub fn Crossfader::left(self : Crossfader) -> AudioBuffer {
   self.left
 }
 
 ///|
-/// The output's channel 1 as the last block rendered it; for a mono output,
-/// the buffer `left` gives.
-pub fn DspHotSwap::right(self : DspHotSwap) -> AudioBuffer {
+/// Channel 1 of the last crossfaded block (aliased to `left` for mono).
+pub fn Crossfader::right(self : Crossfader) -> AudioBuffer {
   self.right
 }
 
 ///|
-/// Queue a replacement graph for the next `process(...)` call. A queue
-/// during a fade replaces the next graph while retaining the currently
-/// playing graph as the old side.
-///
-/// Raises when the replacement graph's compile-time sample rate, block
-/// capacity or channel count differs from the active graph's.
-pub fn DspHotSwap::queue_swap(
-  self : DspHotSwap,
-  next : @runtime.CompiledGraph,
-) -> Unit raise HotSwapQueueError {
-  let old = match self.state {
-    Playing(active) => active
-    Switching(prepared) => prepared.old
-  }
-  if old.compile_sample_rate() != next.compile_sample_rate() {
-    raise SampleRateMismatch(
-      old.compile_sample_rate(),
-      next.compile_sample_rate(),
-    )
-  }
-  let old_capacity = old.compiled_buffer_capacity()
-  let next_capacity = next.compiled_buffer_capacity()
-  if old_capacity != next_capacity {
-    raise BlockCapacityMismatch(old_capacity, next_capacity)
-  }
-  if old.channels() != next.channels() {
-    raise ChannelMismatch(old.channels(), next.channels())
-  }
-  let mode = if self.crossfade_samples > 0 {
-    GraphSwapMode::Crossfade({ length: self.crossfade_samples, position: 0, })
-  } else {
-    GraphSwapMode::Cut
-  }
-  self.state = Switching({ old, next, mode, completion: Playing(next), })
-}
-
-///|
-/// Whether a queued graph is still taking over.
-pub fn DspHotSwap::is_switching(self : DspHotSwap) -> Bool {
-  self.state is Switching(_)
-}
-
-///|
-/// Process one full block of the compiled buffer capacity into `left` and
-/// `right`, crossfading between the active and pending graphs when a swap is
-/// in flight. Allocates nothing.
-pub fn DspHotSwap::process(self : DspHotSwap) -> Unit {
+/// Render and equal-power mix one full block into `left` and `right`.
+/// Allocates nothing.
+pub fn Crossfader::process(self : Crossfader) -> Unit {
   ignore(self.process_frames(self.left.length()))
 }
 
 ///|
-/// Process `frames` samples into `left` and `right`, returning `true` when
-/// `0 < frames <= capacity`, or `false` (clearing output to silence) when
-/// `frames` is out of range. Allocates nothing.
-pub fn DspHotSwap::process_frames(self : DspHotSwap, frames : Int32) -> Bool {
+/// Render and equal-power mix `frames` samples into `left` and `right`,
+/// returning `true` when `0 < frames <= capacity`, or `false` (clearing output
+/// to silence) when `frames` is out of range. Allocates nothing.
+pub fn Crossfader::process_frames(self : Crossfader, frames : Int32) -> Bool {
   if frames <= 0 || frames > self.left.length() {
     self.left.fill(0.0)
     if self.channels is Stereo {
       self.right.fill(0.0)
     }
     self.last_sanitized_count = 0
+    self.has_output = true
     return false
   }
-  match self.state {
-    Playing(graph) => self.play(graph, frames~)
-    Switching(prepared) =>
-      match prepared.mode {
-        Cut => {
-          self.state = prepared.completion
-          self.play(prepared.next, frames~)
-        }
-        Crossfade(fade) => {
-          ignore(prepared.old.process_frames(frames))
-          ignore(prepared.next.process_frames(frames))
-          self.last_sanitized_count = prepared.old.last_sanitized_count() +
-            prepared.next.last_sanitized_count() +
-            self.crossfade_block(fade, prepared.old, prepared.next, frames)
-          if fade.position >= fade.length {
-            self.state = prepared.completion
-          }
-        }
-      }
-  }
+  ignore(self.old.process_frames(frames))
+  ignore(self.next.process_frames(frames))
+  self.last_sanitized_count = self.old.last_sanitized_count() +
+    self.next.last_sanitized_count() +
+    self.crossfade_block(frames)
+  self.has_output = true
   true
 }
 
 ///|
-/// Render `graph` and copy its output.
-fn DspHotSwap::play(
-  self : DspHotSwap,
-  graph : @runtime.CompiledGraph,
-  frames~ : Int32,
-) -> Unit {
-  ignore(graph.process_frames(frames))
-  self.last_sanitized_count = graph.last_sanitized_count()
-  copy_lane(graph.left(), self.left)
-  if self.channels is Stereo {
-    copy_lane(graph.right(), self.right)
-  }
-}
-
-///|
-/// Mix the outputs of both sides over `[0, n)` with equal-power gains that
-/// advance `fade` once per sample, then replace non-finite samples and zero
-/// each tail. Precondition: `0 < n <= self.left.length()`.
-fn DspHotSwap::crossfade_block(
-  self : DspHotSwap,
-  fade : CrossfadeProgress,
-  old : @runtime.CompiledGraph,
-  next : @runtime.CompiledGraph,
-  n : Int32,
-) -> Int32 {
+/// Mix the outputs of `old` and `next` over `[0, n)` with equal-power gains
+/// that advance `position` once per sample, then sanitize and zero each tail.
+/// Precondition: `0 < n <= self.left.length()`.
+fn Crossfader::crossfade_block(self : Crossfader, n : Int32) -> Int32 {
   for index in 0..<n {
-    let progress = hot_swap_progress(fade.position, fade.length)
+    let progress = crossfade_progress(self.position, self.length)
     self.old_gains[index] = Float::from_double(equal_power_old_gain(progress))
     self.new_gains[index] = Float::from_double(equal_power_new_gain(progress))
-    fade.position += 1
+    self.position += 1
   }
-  let sanitized = self.crossfade_channel(old.left(), next.left(), self.left, n)
+  let sanitized = self.crossfade_channel(
+    self.old.left(),
+    self.next.left(),
+    self.left,
+    n,
+  )
   if self.channels is Stereo {
-    sanitized + self.crossfade_channel(old.right(), next.right(), self.right, n)
+    sanitized +
+    self.crossfade_channel(self.old.right(), self.next.right(), self.right, n)
   } else {
     sanitized
   }
 }
 
 ///|
-/// Mix `old` and `new` into `output` over `[0, n)`, replace its non-finite
-/// samples and zero its tail; the count replaced.
-fn DspHotSwap::crossfade_channel(
-  self : DspHotSwap,
+/// Mix `old` and `new` into `output` over `[0, n)`, replace non-finite samples
+/// and zero its tail; returns the count replaced.
+fn Crossfader::crossfade_channel(
+  self : Crossfader,
   old : AudioBuffer,
   new : AudioBuffer,
   output : AudioBuffer,
@@ -244,22 +162,13 @@ fn DspHotSwap::crossfade_channel(
 }
 
 ///|
-fn copy_lane(source : AudioBuffer, target : AudioBuffer) -> Unit {
-  for index in 0..<target.length() {
-    target.set(index, source.get(index))
-  }
-}
-
-///|
-fn hot_swap_progress(position : Int32, crossfade_samples : Int32) -> Double {
-  if crossfade_samples <= 0 {
-    1.0
-  } else if position <= 0 {
+fn crossfade_progress(position : Int32, length : Int32) -> Double {
+  if position <= 0 {
     0.0
-  } else if position >= crossfade_samples {
+  } else if position >= length {
     1.0
   } else {
-    position.to_double() / crossfade_samples.to_double()
+    position.to_double() / length.to_double()
   }
 }
 

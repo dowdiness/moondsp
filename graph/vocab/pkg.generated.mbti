@@ -8,26 +8,6 @@ import {
 // Values
 
 // Errors
-#derive(@debug.Debug)
-pub(all) suberror HotSwapError {
-  NegativeCrossfade(Int32)
-}
-pub fn HotSwapError::output(Self, &Logger) -> Unit
-pub fn HotSwapError::to_repr(Self) -> @debug.Repr
-pub fn HotSwapError::to_string(Self) -> String
-pub impl Show for HotSwapError
-
-#derive(@debug.Debug)
-pub(all) suberror HotSwapQueueError {
-  SampleRateMismatch(Double, Double)
-  BlockCapacityMismatch(Int32, Int32)
-  ChannelMismatch(Channels, Channels)
-}
-pub fn HotSwapQueueError::output(Self, &Logger) -> Unit
-pub fn HotSwapQueueError::to_repr(Self) -> @debug.Repr
-pub fn HotSwapQueueError::to_string(Self) -> String
-pub impl Show for HotSwapQueueError
-
 #derive(Eq, @debug.Debug)
 pub(all) suberror PatchCompileError {
   MissingOutput

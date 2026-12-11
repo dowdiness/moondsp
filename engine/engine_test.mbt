@@ -265,7 +265,7 @@ test "mounted control batches are atomic and lifecycle-aware" {
   } catch {
     error => Some(error)
   }
-  guard after_close is Some(@engine.PatchMixerError::EngineClosed) else {
+  guard after_close is Some(@engine.PatchMixerError::MixerClosed) else {
     fail("expected closed engine rejection")
   }
 }
@@ -318,7 +318,7 @@ test "close is idempotent and invalidates remaining handles with typed errors" {
     },
   ]
   for error in errors {
-    guard error is Some(@engine.PatchMixerError::EngineClosed) else {
+    guard error is Some(@engine.PatchMixerError::MixerClosed) else {
       fail("expected closed engine")
     }
   }

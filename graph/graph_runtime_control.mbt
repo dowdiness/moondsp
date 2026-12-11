@@ -558,45 +558,38 @@ pub fn[K] PatchRuntime::set_handle(
         value,
         rejection,
       )
-    Some(s) =>
-      if s.hot_swap.is_switching() {
-        let active = self.active
-        let pending = s.pending
-        let status = active.slots.check_param(
-          active.raw,
-          handle.index,
-          value,
-          rejection,
-        )
-        if !(status is Applied) {
-          return status
-        }
-        let pending_status = pending.slots.check_param(
-          pending.raw,
-          handle.index,
-          value,
-          rejection,
-        )
-        if !(pending_status is Applied) {
-          return pending_status
-        }
-        active.slots.apply_param(active.raw, active.cells, handle.index, value)
-        pending.slots.apply_param(
-          pending.raw,
-          pending.cells,
-          handle.index,
-          value,
-        )
-        Applied
-      } else {
-        s.pending.slots.write_param(
-          s.pending.raw,
-          s.pending.cells,
-          handle,
-          value,
-          rejection,
-        )
+    Some(Crossfade(crossfader~, pending~)) if !crossfader.is_active() =>
+      pending.slots.write_param(
+        pending.raw,
+        pending.cells,
+        handle,
+        value,
+        rejection,
+      )
+    Some(Cut(pending)) | Some(Crossfade(pending~, ..)) => {
+      let active = self.active
+      let status = active.slots.check_param(
+        active.raw,
+        handle.index,
+        value,
+        rejection,
+      )
+      if !(status is Applied) {
+        return status
       }
+      let pending_status = pending.slots.check_param(
+        pending.raw,
+        handle.index,
+        value,
+        rejection,
+      )
+      if !(pending_status is Applied) {
+        return pending_status
+      }
+      active.slots.apply_param(active.raw, active.cells, handle.index, value)
+      pending.slots.apply_param(pending.raw, pending.cells, handle.index, value)
+      Applied
+    }
   }
 }
 
@@ -612,28 +605,26 @@ pub fn[K] PatchRuntime::set_gate_handle(
   match self.swap_state {
     None =>
       self.active.slots.write_gate(self.active.raw, handle, open, rejection)
-    Some(s) =>
-      if s.hot_swap.is_switching() {
-        let active = self.active
-        let pending = s.pending
-        let status = active.slots.check_gate(handle.index, open, rejection)
-        if !(status is Applied) {
-          return status
-        }
-        let pending_status = pending.slots.check_gate(
-          handle.index,
-          open,
-          rejection,
-        )
-        if !(pending_status is Applied) {
-          return pending_status
-        }
-        active.slots.apply_gate(active.raw, handle.index, open)
-        pending.slots.apply_gate(pending.raw, handle.index, open)
-        Applied
-      } else {
-        s.pending.slots.write_gate(s.pending.raw, handle, open, rejection)
+    Some(Crossfade(crossfader~, pending~)) if !crossfader.is_active() =>
+      pending.slots.write_gate(pending.raw, handle, open, rejection)
+    Some(Cut(pending)) | Some(Crossfade(pending~, ..)) => {
+      let active = self.active
+      let status = active.slots.check_gate(handle.index, open, rejection)
+      if !(status is Applied) {
+        return status
       }
+      let pending_status = pending.slots.check_gate(
+        handle.index,
+        open,
+        rejection,
+      )
+      if !(pending_status is Applied) {
+        return pending_status
+      }
+      active.slots.apply_gate(active.raw, handle.index, open)
+      pending.slots.apply_gate(pending.raw, handle.index, open)
+      Applied
+    }
   }
 }
 
@@ -684,33 +675,26 @@ pub fn[K] PatchRuntime::apply(
         update,
         rejection,
       )
-    Some(s) =>
-      if s.hot_swap.is_switching() {
-        let active = self.active
-        let pending = s.pending
-        let status = active.slots.check_update(active.raw, update, rejection)
-        if !(status is Applied) {
-          return status
-        }
-        let pending_status = pending.slots.check_update(
-          pending.raw,
-          update,
-          rejection,
-        )
-        if !(pending_status is Applied) {
-          return pending_status
-        }
-        active.slots.apply_update(active.raw, active.cells, update)
-        pending.slots.apply_update(pending.raw, pending.cells, update)
-        Applied
-      } else {
-        s.pending.slots.update(
-          s.pending.raw,
-          s.pending.cells,
-          update,
-          rejection,
-        )
+    Some(Crossfade(crossfader~, pending~)) if !crossfader.is_active() =>
+      pending.slots.update(pending.raw, pending.cells, update, rejection)
+    Some(Cut(pending)) | Some(Crossfade(pending~, ..)) => {
+      let active = self.active
+      let status = active.slots.check_update(active.raw, update, rejection)
+      if !(status is Applied) {
+        return status
       }
+      let pending_status = pending.slots.check_update(
+        pending.raw,
+        update,
+        rejection,
+      )
+      if !(pending_status is Applied) {
+        return pending_status
+      }
+      active.slots.apply_update(active.raw, active.cells, update)
+      pending.slots.apply_update(pending.raw, pending.cells, update)
+      Applied
+    }
   }
 }
 
@@ -724,20 +708,19 @@ pub fn[K] PatchRuntime::check(
   let rejection = self.rejection
   match self.swap_state {
     None => self.active.slots.check_update(self.active.raw, update, rejection)
-    Some(s) =>
-      if s.hot_swap.is_switching() {
-        let status = self.active.slots.check_update(
-          self.active.raw,
-          update,
-          rejection,
-        )
-        if !(status is Applied) {
-          return status
-        }
-        s.pending.slots.check_update(s.pending.raw, update, rejection)
-      } else {
-        s.pending.slots.check_update(s.pending.raw, update, rejection)
+    Some(Crossfade(crossfader~, pending~)) if !crossfader.is_active() =>
+      pending.slots.check_update(pending.raw, update, rejection)
+    Some(Cut(pending)) | Some(Crossfade(pending~, ..)) => {
+      let status = self.active.slots.check_update(
+        self.active.raw,
+        update,
+        rejection,
+      )
+      if !(status is Applied) {
+        return status
       }
+      pending.slots.check_update(pending.raw, update, rejection)
+    }
   }
 }
 
@@ -749,7 +732,7 @@ pub fn[K] PatchRuntime::restart(
   update : ControlUpdate[K],
 ) -> ControlStatus {
   let target = match self.swap_state {
-    Some(s) => s.pending
+    Some(Cut(pending)) | Some(Crossfade(pending~, ..)) => pending
     None => self.active
   }
   let status = target.slots.check_update(target.raw, update, self.rejection)

@@ -3,7 +3,7 @@
 #derive(Debug)
 pub suberror PatchMixerError {
   InvalidConfiguration
-  EngineClosed
+  MixerClosed
   MountClosed
   CapacityExceeded
   InvalidHandle
@@ -18,7 +18,7 @@ pub extend PatchMixerError with @moonbitlang/core/debug.Debug::{to_repr}
 fn lifecycle_error(error : @lifecycle.LifecycleError) -> PatchMixerError {
   match error {
     InvalidConfiguration => InvalidConfiguration
-    EngineClosed => EngineClosed
+    EngineClosed => MixerClosed
     MountClosed => MountClosed
     CapacityExceeded => CapacityExceeded
     InvalidHandle => InvalidHandle

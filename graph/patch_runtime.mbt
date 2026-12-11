@@ -82,18 +82,21 @@ fn[K] CompiledInstance::reset(self : CompiledInstance[K]) -> Unit {
 }
 
 ///|
-/// Active hot-swap state allocated lazily on `swap(...)` and released once the
-/// swap settles on a subsequent `process()`, `swap()`, or `reset()`.
-priv struct PendingSwap[K] {
-  hot_swap : @staging.DspHotSwap
-  pending : CompiledInstance[K]
+/// Pending replacement state queued by `swap(...)` and released (`None`,
+/// zero-allocation) once it settles on a subsequent `process()`, `swap()`, or
+/// `reset()`.
+priv enum PendingSwap[K] {
+  /// Immediate cut on the next valid `process()` — allocates no mix buffers.
+  Cut(CompiledInstance[K])
+  /// Equal-power crossfade over a positive sample count.
+  Crossfade(crossfader~ : @staging.Crossfader, pending~ : CompiledInstance[K])
 }
 
 ///|
 /// Executable buffer-based DSP patch runtime compiled from a `Patch[K]`, its
 /// controls addressed by key `K`. Supports optional block-boundary hot swaps
-/// (`swap`) with lazy crossfade buffer allocation; non-swapping runtimes pay
-/// zero crossfade memory or copy overhead.
+/// (`swap`) with lazy crossfade buffer allocation; non-swapping runtimes and
+/// zero-sample cuts pay zero crossfade memory or copy overhead.
 pub struct PatchRuntime[K] {
   priv mut active : CompiledInstance[K]
   priv mut swap_state : PendingSwap[K]?
@@ -115,23 +118,26 @@ pub fn[K] PatchRuntime::PatchRuntime(
 }
 
 ///|
-/// Promote the pending patch once the swap to it has finished. Allocates
+/// Promote the pending patch once its crossfade has finished. Allocates
 /// nothing.
 fn[K] PatchRuntime::settle(self : PatchRuntime[K]) -> Unit {
-  if self.swap_state is Some(s) && !s.hot_swap.is_switching() {
-    self.active = s.pending
-    self.swap_state = None
+  match self.swap_state {
+    Some(Crossfade(crossfader~, pending~)) if !crossfader.is_active() => {
+      self.active = pending
+      self.swap_state = None
+    }
+    _ => ()
   }
 }
 
 ///|
 /// The instance currently authoritative for metadata and control lookup,
-/// without discarding `hot_swap`'s final crossfaded output block.
+/// without discarding a finished `Crossfader`'s final mixed output block.
 fn[K] PatchRuntime::current_instance(
   self : PatchRuntime[K],
 ) -> CompiledInstance[K] {
   match self.swap_state {
-    Some(s) if !s.hot_swap.is_switching() => s.pending
+    Some(Crossfade(crossfader~, pending~)) if !crossfader.is_active() => pending
     _ => self.active
   }
 }
@@ -140,8 +146,9 @@ fn[K] PatchRuntime::current_instance(
 /// Whether a queued replacement patch is still taking over.
 pub fn[K] PatchRuntime::is_switching(self : PatchRuntime[K]) -> Bool {
   match self.swap_state {
-    Some(s) => s.hot_swap.is_switching()
     None => false
+    Some(Cut(_)) => true
+    Some(Crossfade(crossfader~, ..)) => crossfader.is_active()
   }
 }
 
@@ -167,25 +174,16 @@ pub fn[K : Eq] PatchRuntime::swap(
   ) catch {
     error => raise RecompileRejected(error)
   }
-  let hot_swap = try! @staging.DspHotSwap::from_graph(
-    active.raw,
-    crossfade_samples~,
-  )
-  copy_audio_buffer(active.raw.left(), hot_swap.left())
-  if active.raw.channels() is Stereo {
-    copy_audio_buffer(active.raw.right(), hot_swap.right())
-  }
-  try! hot_swap.queue_swap(compiled.raw)
-  self.swap_state = Some({
-    hot_swap,
-    pending: compiled.rekeyed(active.slots.keys),
-  })
-}
-
-///|
-fn copy_audio_buffer(src : @dsp.AudioBuffer, dst : @dsp.AudioBuffer) -> Unit {
-  for index in 0..<dst.length() {
-    dst.set(index, src.get(index))
+  let pending = compiled.rekeyed(active.slots.keys)
+  if crossfade_samples == 0 {
+    self.swap_state = Some(Cut(pending))
+  } else {
+    let crossfader = @staging.Crossfader::new(
+      active.raw,
+      pending.raw,
+      length=crossfade_samples,
+    )
+    self.swap_state = Some(Crossfade(crossfader~, pending~))
   }
 }
 
@@ -196,7 +194,12 @@ pub fn[K] PatchRuntime::process(self : PatchRuntime[K]) -> Unit {
   self.settle()
   match self.swap_state {
     None => self.active.raw.process()
-    Some(s) => s.hot_swap.process()
+    Some(Cut(pending)) => {
+      self.active = pending
+      self.swap_state = None
+      self.active.raw.process()
+    }
+    Some(Crossfade(crossfader~, ..)) => crossfader.process()
   }
 }
 
@@ -212,7 +215,15 @@ pub fn[K] PatchRuntime::process_frames(
   self.settle()
   match self.swap_state {
     None => self.active.raw.process_frames(frames)
-    Some(s) => s.hot_swap.process_frames(frames)
+    Some(Cut(pending)) =>
+      if frames <= 0 || frames > self.context.block_size() {
+        self.active.raw.process_frames(frames)
+      } else {
+        self.active = pending
+        self.swap_state = None
+        self.active.raw.process_frames(frames)
+      }
+    Some(Crossfade(crossfader~, ..)) => crossfader.process_frames(frames)
   }
 }
 
@@ -221,8 +232,9 @@ pub fn[K] PatchRuntime::process_frames(
 /// each `process`; the next one overwrites it.
 pub fn[K] PatchRuntime::left(self : PatchRuntime[K]) -> ArrayView[Float] {
   match self.swap_state {
-    None => self.active.raw.left().as_view()
-    Some(s) => s.hot_swap.left().as_view()
+    Some(Crossfade(crossfader~, ..)) if crossfader.has_output() =>
+      crossfader.left().as_view()
+    _ => self.active.raw.left().as_view()
   }
 }
 
@@ -232,8 +244,9 @@ pub fn[K] PatchRuntime::left(self : PatchRuntime[K]) -> ArrayView[Float] {
 /// one overwrites it.
 pub fn[K] PatchRuntime::right(self : PatchRuntime[K]) -> ArrayView[Float] {
   match self.swap_state {
-    None => self.active.raw.right().as_view()
-    Some(s) => s.hot_swap.right().as_view()
+    Some(Crossfade(crossfader~, ..)) if crossfader.has_output() =>
+      crossfader.right().as_view()
+    _ => self.active.raw.right().as_view()
   }
 }
 
@@ -242,8 +255,9 @@ pub fn[K] PatchRuntime::right(self : PatchRuntime[K]) -> ArrayView[Float] {
 /// `process()` call. Returns 0 if output was clean.
 pub fn[K] PatchRuntime::last_sanitized_count(self : PatchRuntime[K]) -> Int32 {
   match self.swap_state {
-    None => self.active.raw.last_sanitized_count()
-    Some(s) => s.hot_swap.last_sanitized_count()
+    Some(Crossfade(crossfader~, ..)) if crossfader.has_output() =>
+      crossfader.last_sanitized_count()
+    _ => self.active.raw.last_sanitized_count()
   }
 }
 
@@ -267,12 +281,17 @@ pub fn[K] PatchRuntime::channels(self : PatchRuntime[K]) -> Channels {
 /// 1. All ADSR nodes must be in Idle stage (envelope has finished)
 /// 2. The last output buffer must be silent (all samples below threshold)
 ///
-/// Returns `false` while a hot-swap crossfade is still in flight.
+/// Returns `false` while a hot-swap is queued or crossfading.
 pub fn[K] PatchRuntime::has_finished(self : PatchRuntime[K]) -> Bool {
   match self.swap_state {
-    Some(s) if s.hot_swap.is_switching() => false
-    Some(s) => s.pending.raw.is_voice_finished()
     None => self.active.raw.is_voice_finished()
+    Some(Cut(_)) => false
+    Some(Crossfade(crossfader~, pending~)) =>
+      if crossfader.is_active() {
+        false
+      } else {
+        pending.raw.is_voice_finished()
+      }
   }
 }
 
@@ -280,9 +299,12 @@ pub fn[K] PatchRuntime::has_finished(self : PatchRuntime[K]) -> Bool {
 /// Reset mutable runtime state and restore compile-time node parameters.
 /// If a swap is queued or in flight, promotes the pending patch and resets it.
 pub fn[K] PatchRuntime::reset(self : PatchRuntime[K]) -> Unit {
-  if self.swap_state is Some(s) {
-    self.active = s.pending
-    self.swap_state = None
+  match self.swap_state {
+    Some(Cut(pending)) | Some(Crossfade(pending~, ..)) => {
+      self.active = pending
+      self.swap_state = None
+    }
+    None => ()
   }
   self.active.reset()
 }
@@ -293,11 +315,15 @@ pub fn[K] PatchRuntime::reset(self : PatchRuntime[K]) -> Unit {
 pub fn[K] PatchRuntime::mark_samples(self : PatchRuntime[K]) -> Unit {
   match self.swap_state {
     None => self.active.raw.mark_samples()
-    Some(s) => {
-      if s.hot_swap.is_switching() {
+    Some(Cut(pending)) => {
+      self.active.raw.mark_samples()
+      pending.raw.mark_samples()
+    }
+    Some(Crossfade(crossfader~, pending~)) => {
+      if crossfader.is_active() {
         self.active.raw.mark_samples()
       }
-      s.pending.raw.mark_samples()
+      pending.raw.mark_samples()
     }
   }
 }
@@ -316,7 +342,9 @@ pub fn[K : Eq] PatchRuntime::rebind(
   let active = self.active.rebind(patch)
   let swap_state : PendingSwap[K]? = match self.swap_state {
     None => None
-    Some(s) => Some({ hot_swap: s.hot_swap, pending: s.pending.rebind(patch), })
+    Some(Cut(pending)) => Some(Cut(pending.rebind(patch)))
+    Some(Crossfade(crossfader~, pending~)) =>
+      Some(Crossfade(crossfader~, pending=pending.rebind(patch)))
   }
   {
     active,

@@ -14,7 +14,7 @@ import {
 #derive(@debug.Debug)
 pub suberror PatchMixerError {
   InvalidConfiguration
-  EngineClosed
+  MixerClosed
   MountClosed
   CapacityExceeded
   InvalidHandle
