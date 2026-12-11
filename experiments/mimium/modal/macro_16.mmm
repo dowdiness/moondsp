@@ -1,0 +1,21 @@
+fn rot(x,c,s){let (u,v)=self
+ (c*u-s*v+x,s*u+c*v)}
+fn cell(x,c,s,w){let (u,v)=rot(x,c,s)
+ w*v}
+fn pulse(){if(now%48000==4800){1.0}else{0.0}}
+#stage(macro)
+fn bank(n,gen,x){
+ if(n>0){
+ let hz=110*n*sqrt((1+0.00015*n*n)/1.00015)
+ let t60=1.6/(1+0.055*(n-1))
+ let theta=6.283185307179586*hz/48000
+ let r=pow(10,-3/(48000*t60))
+ let c=lift_f(r*cos(theta))
+ let s=lift_f(r*sin(theta))
+ let w=lift_f(0.18*sin(3.141592653589793*n*0.23)/pow(n,0.70))
+ `{ $(bank(n-1,gen,x)) + ($gen)($x,$c,$s,$w) }
+ }else{`0.0}
+}
+#stage(main)
+fn dsp(){let x=pulse()
+ bank!(16,`cell,`x)}

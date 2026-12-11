@@ -1,0 +1,74 @@
+// One voice. Strike is a one-sample impulse; pressure and material can change during decay.
+// Material 0..1; variant 0=linear reference, 1=continuous coupling, 2=threshold coupling.
+fn follow(x,a){self+a*(x-self)}
+fn env(hit,r){max(hit,r*self)}
+fn rng(){(self*251+17)%65521}
+fn turn(x,theta,r){let (u,v)=self
+ let c=r*cos(theta)
+ let s=r*sin(theta)
+ (c*u-s*v+x,s*u+c*v)}
+fn displacement(x,hz,decay){let (u,v)=turn(x,6.283185307179586*min(hz,21500)/48000,decay)
+ v}
+fn drive(x,theta,r,press,bite){let (u,v)=self
+ let slip=(0.13-u)/0.042
+ let friction=press*0.018*slip/(1+slip*slip)
+ let angle=theta*(1+bite*min(1,abs(u))*0.12)
+ let c=r*cos(angle)
+ let s=r*sin(angle)
+ (c*u-s*v+x+friction,s*u+c*v)}
+fn edge(x){let (previous,unused)=self
+ (x,max(0,x-previous))}
+// First-order allpass in the string loop; each call owns its previous input and output.
+fn disperse(x,a){let (last,old)=self
+ (x,last+a*(x-old))}
+fn wire(hit,returning,p,m,hand,noise,impact){
+ let (prev,y)=disperse(returning,0.1+0.55*m)
+ let lp=follow(y,0.22+0.72*m)
+ let slip=(0.16-lp)/0.065
+ let bow=p*0.048*slip/(1+slip*slip)
+ let buzz=max(0,lp-(0.10+0.07*(1-m)))
+ let force=impact*(0.45+0.55*m)*noise*0.31+hit*0.5+bow
+ let back=lp*(0.994-0.10*hand)-0.34*buzz+force
+ (tanh(back*0.85)/0.85,buzz)}
+fn voice(hit,hz,pressure,material,palm,variant,returning,tap){
+ let p=follow(pressure,0.0018)
+ let m=follow(material,0.0008)
+ let hand=follow(palm,0.0024)
+ let bite=if(variant>0){1.0}else{0.0}
+ let bright=env(hit,0.99953)
+ let thud=env(hit,0.9968)
+ let dust=rng()/32760-1
+ let grain=dust-follow(dust,0.14)
+ let hardness=0.12+0.88*m
+ let blow=hit*(0.62+0.23*hardness)+bite*grain*thud*(0.025+0.095*hardness)
+ let damp=1-hand*0.0021
+ let pitch=6.283185307179586*hz/48000
+ let (speed,body)=drive(blow,pitch,0.999955*damp,p*bite,bite)
+ let scrape=grain*p*0.0022*bite
+ let burst=env(hit,0.9982)
+ let (bridge,rasp)=wire(hit,returning,p,m,hand,dust,burst)
+ let force=blow+scrape+0.022*rasp
+ let skin=displacement(force,hz*(2.001+0.016*bright*bite),0.999927*damp)
+ let rim=displacement(force,hz*(3.006+m*bite*0.71),0.999941*damp)
+ let wood=displacement(force,hz*(4.01+m*bite*1.39),0.999865*damp)
+ let crest=displacement(force,hz*(5.02+m*bite*2.12),0.999850*damp)
+ let glass=displacement(force,hz*(6.01+m*bite*3.62),0.999913*damp)
+ let air=displacement(force,hz*(8.03+m*bite*4.91),0.999772*damp)
+ let contact=if(speed>0.28-0.10*m){1.0}else{0.0}
+ let (level,click)=edge(contact)
+ let excite=if(variant==1){0.0038*tanh(5*speed)+0.26*click}else{
+ if(variant==2){(0.10+0.12*hardness)*click+0.0012*max(0,abs(speed)-0.13)*rim}else{0.0}}
+ // Secondary object has its own decay; muting the primary does not clear it.
+ let bell1=displacement(excite,hz*2.704,0.999958)
+ let bell2=displacement(excite,hz*4.113,0.999938)
+ let bell3=displacement(excite,hz*6.779,0.999911)
+ let bell4=displacement(excite,hz*9.181,0.999873)
+ let bodymix=0.39*body+0.14*skin+(0.08+0.09*hardness)*rim+0.075*wood
+ let upper=0.075*crest+0.085*glass+0.048*air
+ let metal=0.10*bell1+0.064*bell2+0.047*bell3+0.032*bell4
+ let pickup=returning-tap
+ let l=0.67*bodymix+upper+metal+0.72*pickup+0.21*returning+0.030*bell2+0.020*glass
+ let r=0.67*bodymix+upper+metal+0.66*pickup+0.33*tap-0.030*bell2-0.020*glass
+ (l,r,bridge)}
+fn dsp(hit,hz,pressure,material,palm,variant,returning,tap){voice(hit,hz,pressure,material,palm,variant,returning,tap)}
+

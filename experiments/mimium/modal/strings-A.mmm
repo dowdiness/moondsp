@@ -1,0 +1,41 @@
+// 48 kHz. All state, including gesture and particle clocks, belongs to mimium.
+fn pair(x,c,s,d){let (u,v)=self
+ (d*(c*u-s*v)+x,d*(s*u+c*v))}
+fn cell(x,c,s,d){let (u,v)=pair(x,c,s,d)
+ v}
+fn charge(g){if(g>0){min(1,self+1/19200)}else{0.0}}
+fn walk(g,irregular){let (left,period,seed,tick)=self
+ if(g<=0){(0.0,1800.0,17.0,0.0)}else{
+ if(left<=0){let z=(seed*251+17)%4093
+ let multiplier=if(z<1650){0.72}else{if(z>2600){1.19}else{1.0}}
+ let next=if(irregular>0){max(360,min(3600,period*multiplier))}else{1800.0}
+ (floor(next)-1,next,z,1.0)}else{(left-1,period,seed,0.0)}}}
+fn instrument(g,route,grain,releaseMode,irregular,listen){
+ let old=mem(g)
+ let start=max(0,g-old)
+ let end=max(0,old-g)
+ let tension=charge(g)
+ let last=mem(tension)
+ let (left,period,seed,tick)=walk(g,irregular)
+ let pick=if(releaseMode>0){end*(0.45+0.55*last)-0.09*start}else{start}
+ let x=pick+grain*tick*0.19
+ let damping=if(releaseMode*g>0){0.9990}else{1.0}
+ let odd=cell(x,0.99966125758891355,0.02159449118014532,damping)*0.2500000 +
+ cell(x,0.99777706189011151,0.06474194279425716,damping)*0.1293205 +
+ cell(x,0.99403143920010384,0.10776695301552926,damping)*0.0951827 +
+ cell(x,0.98843144896033963,0.15058925708234616,damping)*0.0777824
+ let even=cell(x,0.99895214379066744,0.04317849481149481,damping)*0.1649385 +
+ cell(x,0.99613656896929825,0.08627477681043162,damping)*0.1088188 +
+ cell(x,0.99146266347893341,0.12920844672345211,damping)*0.0853197 +
+ cell(x,0.98493921848977006,0.17189941173924628,damping)*0.0717936
+ let send=(1-route)*odd+route*even
+ let shadow=cell(send,0.99901186158759592,0.04318107604083685,1.0)*0.00016 +
+ cell(send,0.99784628283577137,0.06474643427704950,1.0)*0.00016 +
+ cell(send,0.99621523385275834,0.08628158992770364,1.0)*0.00016 +
+ cell(send,0.99411947548194568,0.10777649738351881,1.0)*0.00016
+ (odd+even)*(1-listen)+shadow}
+fn win(t,a,b){if(t>=a && t<b){1.0}else{0.0}}
+fn ramp(t,a,b){max(0,min(1,(t-a)/(b-a)))}
+fn dsp(){let t=now%144000
+ let g=win(t,9600,24000)
+ instrument(g,0,0,1,0,1)}
