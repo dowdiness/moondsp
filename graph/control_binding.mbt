@@ -297,6 +297,159 @@ priv struct BoundTemplate[K] {
 }
 
 ///|
+/// Index-addressed control binding produced directly by `PatchBuilder`,
+/// bypassing string node names and name lookups.
+priv enum IndexedTarget {
+  Param(
+    position~ : Int32,
+    param~ : NodeParam,
+    unit~ : ControlUnit,
+    scale~ : Double,
+  )
+  Gate(position~ : Int32)
+  Value(name~ : String, min~ : Double, max~ : Double, default~ : Double)
+}
+
+///|
+priv struct IndexedBinding[K] {
+  key : K
+  target : IndexedTarget
+}
+
+///|
+/// Validate index-addressed `bindings` against `graph` directly without string
+/// name lookups.
+fn[K : Eq] BoundTemplate::of_indexed(
+  graph : AnalyzedGraph,
+  bindings : Array[IndexedBinding[K]],
+) -> BoundTemplate[K] raise PatchError {
+  let order : Array[BindingRef] = []
+  let keys : Array[K] = []
+  let rows : Array[Array[BoundTarget]] = []
+  let defaults : Array[Double?] = []
+  let cells : Array[CellSpec] = []
+  let raw = graph.raw()
+  let names = raw.names()
+  for i, binding in bindings {
+    for j in 0..<i {
+      let earlier = bindings[j]
+      guard earlier.key == binding.key else { continue }
+      match (earlier.target, binding.target) {
+        (
+          Param(position~, param~, ..),
+          Param(position=other_pos, param=other_param, ..),
+        ) if position == other_pos && param == other_param =>
+          raise DuplicateParamBinding(i, names[position], param)
+        (Gate(position~), Gate(position=other_pos)) if position == other_pos =>
+          raise DuplicateGateBinding(i, names[position])
+        (Value(name~, ..), Value(name=other_name, ..)) if name == other_name =>
+          raise DuplicateValueBinding(i, name)
+        _ => ()
+      }
+    }
+    let slot = match keys.search(binding.key) {
+      Some(slot) => slot
+      None => keys.length()
+    }
+    let reference : BindingRef = {
+      slot,
+      target: if slot < rows.length() {
+        rows[slot].length()
+      } else {
+        0
+      },
+    }
+    let (target, default) : (BoundTarget, Double?) = match binding.target {
+      Value(name~, min~, max~, default~) => {
+        guard min <= max && min <= default && default <= max else {
+          raise InvalidValueRange(i, name)
+        }
+        let index = match cells.search_by(cell => cell.name == name) {
+          Some(index) => {
+            let cell = cells[index]
+            guard cell.least == min &&
+              cell.greatest == max &&
+              cell.initial == default else {
+              raise InvalidValueRange(i, name)
+            }
+            index
+          }
+          None => {
+            cells.push({ name, least: min, greatest: max, initial: default, })
+            cells.length() - 1
+          }
+        }
+        (Value({ index, }, name~, min~, max~), Some(default))
+      }
+      Gate(position~) => {
+        let node = names[position]
+        guard raw.live_position(position) is Some(live) else {
+          raise OrphanBinding(i, node)
+        }
+        (Gate({ live, name: node, }), Some(0.0))
+      }
+      Param(position~, param~, unit~, scale~) => {
+        if scale == 0.0 || scale.is_nan() || scale.is_inf() {
+          raise InvalidScale(i)
+        }
+        let node = names[position]
+        let template_node = raw.node_at(position)
+        guard @model.param_domain(template_node, param) is Some(domain) else {
+          raise InvalidParamForNode(i, node, param)
+        }
+        guard raw.live_position(position) is Some(live) else {
+          raise OrphanBinding(i, node)
+        }
+        let value = @model.param_value(template_node, param).unwrap()
+        let score = unit.invert(value / scale)
+        let default = if param is (Value | Gain | Threshold) {
+          let replay = unit.convert(score) * scale
+          if score.is_finite() &&
+            domain.contains_at_some_rate(replay) &&
+            Float::from_double(replay).reinterpret_as_int() ==
+            Float::from_double(value).reinterpret_as_int() {
+            Some(score)
+          } else {
+            None
+          }
+        } else {
+          Some(score)
+        }
+        (
+          Param({ raw: { live, name: node, param, domain, }, }, unit~, scale~),
+          default,
+        )
+      }
+    }
+    order.push(reference)
+    if slot < rows.length() {
+      if (rows[slot][0] is Gate(_)) != (target is Gate(_)) {
+        raise MixedGateAndParamBinding(i)
+      }
+      rows[slot].push(target)
+    } else {
+      keys.push(binding.key)
+      rows.push([target])
+      defaults.push(default)
+    }
+  }
+  {
+    graph,
+    bindings: {
+      order: ReadOnlyArray::from_array(order),
+      slots: {
+        keys: ReadOnlyArray::from_array(keys),
+        rows: ReadOnlyArray::from_array(
+          rows.map(row => Some(ReadOnlyArray::from_array(row))),
+        ),
+      },
+      defaults: ReadOnlyArray::from_array(defaults),
+      cells: ReadOnlyArray::from_array(cells),
+    },
+  }
+}
+
+///|
 /// Validate `bindings` against `graph`, raising on the first invalid one.
 fn[K : Eq] BoundTemplate::of(
   graph : AnalyzedGraph,

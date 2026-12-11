@@ -103,6 +103,51 @@ pub fn AnalyzedGraph::analyze(
 }
 
 ///|
+/// Position the already-indexed nodes of `nodes` directly (without string names
+/// or maps) and pair them with their `optimize_graph` result. Returns the
+/// analyzed graph and a mapping from each input index `0..<nodes.length()` to
+/// its analysis position.
+pub fn AnalyzedGraph::analyze_indexed(
+  nodes : Array[@model.DspNode[Int32]],
+) -> (AnalyzedGraph, FixedArray[Int32]) {
+  let count = nodes.length()
+  let inputs = nodes.map(node => node.inputs())
+  let position = FixedArray::make(count, -1)
+  let visited = FixedArray::make(count, false)
+  let next_input = FixedArray::make(count, 0)
+  let order : Array[Int32] = Array(capacity=count)
+  let stack : Array[Int32] = Array(capacity=count)
+  for root in 0..<count {
+    guard !visited[root] else { continue }
+    visited[root] = true
+    stack.push(root)
+    while !stack.is_empty() {
+      let node = stack[stack.length() - 1]
+      let at = next_input[node]
+      if at < inputs[node].length() {
+        next_input[node] = at + 1
+        let input = inputs[node][at]
+        if !visited[input] {
+          visited[input] = true
+          stack.push(input)
+        }
+      } else {
+        position[node] = order.length()
+        order.push(node)
+        ignore(stack.pop())
+      }
+    }
+  }
+  let template = order.map(node => {
+    @model.map_node_inputs(nodes[node], input => position[input])
+  })
+  let names = FixedArray::makei(count, at => "n\{order[at]}")
+  let (optimized, index_map) = optimize_graph(template)
+  let rates = @model.classify_rates(FixedArray::from_array(optimized))
+  ({ template, names, optimized, index_map, rates, }, position)
+}
+
+///|
 /// Each node's name, in analysis order.
 pub fn AnalyzedGraph::names(self : AnalyzedGraph) -> FixedArray[String] {
   self.names

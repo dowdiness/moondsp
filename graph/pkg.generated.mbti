@@ -9,7 +9,6 @@ import {
 }
 
 // Values
-pub fn[K, T : @dsp.ArithSym + @dsp.DspSym + @dsp.FilterSym + @dsp.DelaySym + @dsp.StereoSym] replay(Patch[K], root~ : String) -> T?
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -62,6 +61,7 @@ pub(all) suberror PatchError {
   DuplicateGateBinding(Int32, String)
   MixedGateAndParamBinding(Int32)
   CrossBuilderSignal
+  InvalidRemapRange
 }
 pub fn PatchError::equal(Self, Self) -> Bool
 pub fn PatchError::not_equal(Self, Self) -> Bool
@@ -370,7 +370,6 @@ pub fn[K] Signal::highpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
 pub fn[K] Signal::lowpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
 pub fn[K] Signal::map_bipolar(Self[K], min~ : Double, max~ : Double) -> Self[K]
 pub fn[K] Signal::map_unit(Self[K], min~ : Double, max~ : Double) -> Self[K]
-pub fn[K] Signal::named(Self[K], String) -> Self[K]
 pub fn[K] Signal::pan(Self[K], Double) -> StereoSignal[K]
 pub fn[K] Signal::remap(Self[K], from_min~ : Double, from_max~ : Double, to_min~ : Double, to_max~ : Double) -> Self[K]
 pub impl[K] Add for Signal[K]
@@ -390,7 +389,6 @@ pub fn[K] StereoSignal::gain(Self[K], Double) -> Self[K]
 pub fn[K] StereoSignal::highpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
 pub fn[K] StereoSignal::lowpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
 pub fn[K] StereoSignal::mixdown(Self[K]) -> Signal[K]
-pub fn[K] StereoSignal::named(Self[K], String) -> Self[K]
 pub impl[K] Neg for StereoSignal[K]
 
 #derive(Eq, @debug.Debug)

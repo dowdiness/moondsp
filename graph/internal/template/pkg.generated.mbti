@@ -16,6 +16,7 @@ pub struct AnalyzedGraph {
 }
 pub fn AnalyzedGraph::adsr_positions(Self) -> FixedArray[Int32]
 pub fn AnalyzedGraph::analyze(Map[String, @model.DspNode[String]]) -> Self
+pub fn AnalyzedGraph::analyze_indexed(Array[@model.DspNode[Int32]]) -> (Self, FixedArray[Int32])
 pub fn AnalyzedGraph::equal(Self, Self) -> Bool
 pub fn AnalyzedGraph::length(Self) -> Int32
 pub fn AnalyzedGraph::live_position(Self, Int32) -> Int32?

@@ -33,22 +33,18 @@ pub fn shape_voice_chain(
   let gate = patch.gate(Gate)
   let env = patch
     .adsr(gate~, attack~, decay~, sustain~, release~)
-    .named("env")
     .bind(Attack, Attack)
     .bind(Decay, Decay)
     .bind(Sustain, Sustain)
     .bind(Release, Release)
   source
   .lowpass(cutoff_hz=lpf_hz, q=lpf_q)
-  .named("lpf")
   .bind(Lpf, Cutoff)
   .bind(LpfResonance, Q)
   .highpass(cutoff_hz=hpf_hz, q=hpf_q)
-  .named("hpf")
   .bind(Hpf, Cutoff)
   .bind(HpfResonance, Q)
   .apply_envelope(env, level~)
-  .named("env_gain")
 }
 
 ///|
@@ -137,7 +133,7 @@ pub fn NoteVoice::to_patch(
 ) -> VoicePatch raise VoicePatchError {
   VoicePatch::build(voices=self.voices, b => {
     let freq = b.param(Note, default=440.0, unit=MidiToHz)
-    let osc = b.oscillator(freq, waveform=self.waveform).named("osc")
+    let osc = b.oscillator(freq, waveform=self.waveform)
     shape_voice_chain(
       b,
       osc,
@@ -176,7 +172,6 @@ pub fn SamplerVoice::to_patch(
   VoicePatch::build(voices=self.voices, b => {
     let sample = b
       .sample_player(number=0.0, pitch=60.0, speed=1.0)
-      .named("sample")
       .bind(SampleNumber, Sample)
       .bind(Note, Pitch)
       .bind(Speed, Speed)

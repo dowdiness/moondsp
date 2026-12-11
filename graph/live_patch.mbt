@@ -175,7 +175,7 @@ pub struct LivePatch[K] {
   priv rejection : Rejection[K]
   priv mut bindings : Array[Binding[K]]
   priv context : DspContext
-  priv mut document : GraphDocument
+  priv mut document : GraphDocument?
   priv written : WrittenControls
 }
 
@@ -289,12 +289,10 @@ pub fn[K : Eq] LivePatch::edit(
   edits : Array[PatchEdit],
 ) -> Unit raise LivePatchEditError {
   let params = self.written.fold(self.newest().slots)
-  let (edited, template) = edited_template(
-    self.document,
-    params,
-    edits,
-    self.bindings,
-  )
+  guard self.document is Some(doc) else {
+    raise InvalidPatch(InvalidNodeId("Patch::build patches use swap"))
+  }
+  let (edited, template) = edited_template(doc, params, edits, self.bindings)
   self.settle()
   guard self.state is Steady(active) else { raise PendingSwap }
   let next = AudioPatch::compile(
@@ -307,7 +305,7 @@ pub fn[K : Eq] LivePatch::edit(
   next.raw.copy_compatible_runtime_state_from(active.raw)
   try! self.raw.queue_swap(next.raw)
   self.state = Switching(active~, pending=next.rekeyed(active.slots.keys))
-  self.document = edited
+  self.document = Some(edited)
   self.written.clear()
 }
 

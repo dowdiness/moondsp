@@ -565,7 +565,7 @@ test "bench/topology/replace_node" (b : @bench.T) {
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let tc = LivePatch(
-      try! Patch(document.entries()).with_controls(bench_no_bindings()),
+      try! Patch(document.unwrap().entries()).with_controls(bench_no_bindings()),
       ctx,
       crossfade_samples=block_size,
     )
@@ -590,7 +590,7 @@ test "bench/topology/insert_delete_roundtrip" (b : @bench.T) {
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let tc = LivePatch(
-      try! Patch(document.entries()).with_controls(bench_no_bindings()),
+      try! Patch(document.unwrap().entries()).with_controls(bench_no_bindings()),
       ctx,
       crossfade_samples=block_size,
     )

@@ -17,7 +17,7 @@ test "Patch::build wires signals with + / * / - and compiles to audio" {
 }
 
 ///|
-test "Patch::build supports param, gate, named, and ControlStatus" {
+test "Patch::build supports param, gate, and ControlStatus" {
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=8,
@@ -25,23 +25,14 @@ test "Patch::build supports param, gate, named, and ControlStatus" {
   let synth : @graph.Patch[String] = @graph.Patch::build(p => {
     let freq = p.param("freq", default=220.0)
     let gate = p.gate("gate")
-    let osc = p.saw(freq).named("osc")
-    let env = p
-      .adsr(gate~, attack=0.001, decay=0.05, sustain=0.8, release=0.05)
-      .named("env")
+    let osc = p.saw(freq)
+    let env = p.adsr(gate~, attack=0.001, decay=0.05, sustain=0.8, release=0.05)
     (osc * env)
     .lowpass(cutoff_hz=1200.0, q=1.0)
-    .named("filter")
     .bind("cutoff", Cutoff)
     .gain(0.25)
-    .named("amp")
     .bind("level", Gain)
   })
-
-  // Named lookup via indexing operator
-  assert_true(synth["osc"] is Some(_))
-  assert_true(synth["filter"] is Some(_))
-  assert_true(synth["missing"] is None)
 
   let audio = @graph.AudioPatch(synth, context)
   let cutoff = synth.control("cutoff").unwrap()
@@ -64,7 +55,7 @@ test "Patch::build supports param, gate, named, and ControlStatus" {
   assert_true(audio.apply(batch) is InvalidParamValue)
   assert_true(
     audio.last_rejection()
-    is Some(InvalidParamValue("cutoff", "filter", Cutoff, _, entry=Some(0))),
+    is Some(InvalidParamValue("cutoff", _, Cutoff, _, entry=Some(0))),
   )
 }
 
@@ -127,7 +118,7 @@ test "Signal::range maps bipolar signal cleanly" {
 }
 
 ///|
-test "Signal::named works even when called after downstream wiring" {
+test "Signal::bind works even when called after downstream wiring" {
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
@@ -135,16 +126,13 @@ test "Signal::named works even when called after downstream wiring" {
   let patch : @graph.Patch[String] = @graph.Patch::build(p => {
     let src = p.constant(0.5)
     let scaled = src.gain(0.5)
-    // Naming `src` after passing it to `gain` must still resolve cleanly.
-    let _ = src.named("source").bind("val", Value)
+    let _ = src.bind("val", Value)
     scaled
   })
-  assert_true(patch["source"] is Some(_))
   let audio = @graph.AudioPatch(patch, context)
   audio.process()
   assert_true(audio.left().all(sample => (sample - 0.25).abs() < 0.0001))
 
-  // Updating the late-named node via its control slot affects output.
   let val = patch.control("val").unwrap()
   let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=1)
   assert_true(batch.set(val, 1.0))
@@ -154,35 +142,26 @@ test "Signal::named works even when called after downstream wiring" {
 }
 
 ///|
-test "Signal::named supports naming a node 'out' or 'n0' without collision" {
-  let context = @dsp.DspContext(
-    sample_rate=@dsp.SampleRate(48000.0),
-    block_size=4,
-  )
-  let patch : @graph.Patch[Unit] = @graph.Patch::build(p => {
-    let unnamed = p.constant(0.25)
-    let named_n0 = p.constant(0.5).named("n0")
-    (unnamed + named_n0).named("out")
-  })
-  assert_true(patch["n0"] is Some(_))
-  assert_true(patch["out"] is Some(_))
-  let audio = @graph.AudioPatch(patch, context)
-  audio.process()
-  assert_true(audio.left().all(sample => (sample - 0.75).abs() < 0.0001))
-}
-
-///|
-test "Patch::build rejects duplicate explicit node names" {
-  let result : Result[@graph.Patch[Unit], @graph.PatchError] = Ok(
+test "Signal::remap rejects degenerate or non-finite ranges instead of falling back" {
+  let zero_span : Result[@graph.Patch[Unit], @graph.PatchError] = Ok(
     @graph.Patch::build(p => {
-      let a = p.constant(0.25).named("dup")
-      let b = p.constant(0.5).named("dup")
-      a + b
+      p.constant(0.5).remap(from_min=1.0, from_max=1.0, to_min=0.0, to_max=10.0)
     }),
   ) catch {
     err => Err(err)
   }
-  assert_true(result is Err(DuplicateNodeId("dup")))
+  assert_true(zero_span is Err(InvalidRemapRange))
+
+  let nan_range : Result[@graph.Patch[Unit], @graph.PatchError] = Ok(
+    @graph.Patch::build(p => {
+      p
+      .constant(0.5)
+      .remap(from_min=0.0 / 0.0, from_max=1.0, to_min=0.0, to_max=10.0)
+    }),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(nan_range is Err(InvalidRemapRange))
 }
 
 ///|
@@ -218,27 +197,6 @@ test "Patch::build rejects signals mixed across different PatchBuilders" {
     err => Err(err)
   }
   assert_true(osc_res is Err(CrossBuilderSignal))
-}
-
-///|
-test "Patch::edit preserves Cell initial value even when key also binds a graph param" {
-  let context = @dsp.DspContext(
-    sample_rate=@dsp.SampleRate(48000.0),
-    block_size=4,
-  )
-  let patch : @graph.Patch[String] = @graph.Patch::build(p => {
-    let src = p.constant(0.8).named("src").bind("macro", Value)
-    // Same key "macro" also drives a cell whose initial value (0.25) differs
-    // from the primary graph target's default (0.8).
-    p.value(key="macro", name="send", min=0.0, max=1.0, default=0.25)
-    src
-  })
-  let edited = patch.edit([
-    @graph.PatchEdit::Replace("src", @graph.Node::constant(0.6)),
-  ])
-  let audio = @graph.AudioPatch(edited, context)
-  let send_cell = edited.value("send").unwrap()
-  assert_true((audio.value(send_cell) - 0.25).abs() < 0.0001)
 }
 
 ///|
@@ -285,7 +243,7 @@ test "AudioPatch custom constructor compiles Patch directly" {
     block_size=4,
   )
   let patch : @graph.Patch[String] = @graph.Patch::build(p => {
-    p.constant(0.4).named("src").bind("v", Value)
+    p.param("v", default=0.4)
   })
   let audio = @graph.AudioPatch(patch, context)
   audio.process()
@@ -296,29 +254,25 @@ test "AudioPatch custom constructor compiles Patch directly" {
 }
 
 ///|
-test "LivePatch unifies live topology edit and crossfade swap" {
+test "LivePatch crossfade swap preserves control handles across Patch::build patches" {
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
   let patch : @graph.Patch[String] = @graph.Patch::build(p => {
-    p.constant(0.5).named("src").bind("val", Value)
+    p.param("val", default=0.5)
   })
   let live = @graph.LivePatch(patch, context, crossfade_samples=4)
+  let val = live.control("val").unwrap()
   live.process()
   assert_true(live.left().all(sample => (sample - 0.5).abs() < 0.0001))
 
-  // Live control update + live topology edit preserves edited topology
-  assert_true(live.set("val", 0.75) is Applied)
-  live.edit([@graph.PatchEdit::Replace("src", @graph.Node::constant(0.25))])
-  // First block crossfades, second block is fully on the edited patch
+  assert_true(live.set_handle(val, 0.75) is Applied)
   live.process()
-  live.process()
-  assert_true(live.left().all(sample => (sample - 0.25).abs() < 0.0001))
+  assert_true(live.left().all(sample => (sample - 0.75).abs() < 0.0001))
 
-  // Full crossfade swap with a new AudioPatch
   let next_patch : @graph.Patch[String] = @graph.Patch::build(p => {
-    p.constant(0.8).named("src").bind("val", Value)
+    p.param("val", default=0.8)
   })
   live.swap(next_patch)
   live.process()
@@ -381,25 +335,18 @@ test "Signal::map_unit, remap, apply_envelope, and sine compose self-explanatori
 ///|
 test "Patch::node_rate statically classifies Constant, ControlRate, and AudioRate" {
   let patch : @graph.Patch[String] = @graph.Patch::build(b => {
-    let c = b.constant(2.0).named("c")
-    let p = b.param("freq", default=440.0).named("p")
-    let detuned = (p * c).named("detuned")
-    let osc = b.sine(detuned).named("osc")
-    let scaled = osc.gain(0.5).named("scaled")
-    scaled
+    let c = b.constant(2.0)
+    let p = b.param("freq", default=440.0)
+    let detuned = p * c
+    let osc = b.sine(detuned)
+    osc.gain(0.5)
   })
-  // Constant `c` is live because `p * c` is ControlRate (not constant-folded).
-  @debug.assert_eq(patch.node_rate("c"), Some(@graph.SignalRate::Constant))
-  @debug.assert_eq(patch.node_rate("p"), Some(@graph.SignalRate::ControlRate))
-  @debug.assert_eq(
-    patch.node_rate("detuned"),
-    Some(@graph.SignalRate::ControlRate),
-  )
-  @debug.assert_eq(patch.node_rate("osc"), Some(@graph.SignalRate::AudioRate))
-  @debug.assert_eq(
-    patch.node_rate("scaled"),
-    Some(@graph.SignalRate::AudioRate),
-  )
+  // Constant `n0` is live because `n1 * n0` is ControlRate (not constant-folded).
+  @debug.assert_eq(patch.node_rate("n0"), Some(@graph.SignalRate::Constant))
+  @debug.assert_eq(patch.node_rate("n1"), Some(@graph.SignalRate::ControlRate))
+  @debug.assert_eq(patch.node_rate("n2"), Some(@graph.SignalRate::ControlRate))
+  @debug.assert_eq(patch.node_rate("n3"), Some(@graph.SignalRate::AudioRate))
+  @debug.assert_eq(patch.node_rate("n4"), Some(@graph.SignalRate::AudioRate))
   @debug.assert_eq(patch.node_rate("missing"), None)
 }
 
@@ -463,7 +410,6 @@ test "Patch::build_stereo wires StereoSignal processors and compiles as Stereo" 
     b
     .sine(freq)
     .pan(0.8)
-    .named("panner")
     .bind("pan", Position)
     .lowpass(cutoff_hz=4000.0, q=0.707)
     .bind("cutoff", Cutoff)
@@ -471,7 +417,6 @@ test "Patch::build_stereo wires StereoSignal processors and compiles as Stereo" 
     .gain(0.9)
     .clip(0.95)
   })
-  assert_true(patch.contains_node("panner"))
   let audio = @graph.AudioPatch(patch, context)
   @debug.assert_eq(audio.channels(), @graph.Channels::Stereo)
   audio.process()

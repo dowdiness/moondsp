@@ -1064,11 +1064,11 @@ test "bench/external_authoring/queue_prepared_hotswap_setup" (b : @bench.T) {
       "prepared hotswap edit",
     )
     let patch_a : Patch[String] = {
-      document: doc,
+      document: Some(doc),
       template: bench_external_template(doc, fixture),
     }
     let patch_b : Patch[String] = {
-      document: edited_doc,
+      document: Some(edited_doc),
       template: bench_external_template(edited_doc, fixture),
     }
     let use_b = Ref(false)
@@ -1495,11 +1495,11 @@ test "bench/external_authoring/realistic_queue_prepared_hotswap_setup" (
     let edited_doc = bench_external_shape_rewire_doc(doc, fixture)
     let use_b = Ref(false)
     let patch_a : Patch[String] = {
-      document: doc,
+      document: Some(doc),
       template: bench_external_template(doc, fixture),
     }
     let patch_b : Patch[String] = {
-      document: edited_doc,
+      document: Some(edited_doc),
       template: bench_external_template(edited_doc, fixture),
     }
     b.bench(name=fixture.name, fn() {

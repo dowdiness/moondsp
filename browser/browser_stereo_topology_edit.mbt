@@ -9,19 +9,21 @@ priv struct StereoTopologyProof {
 }
 
 ///|
+fn stereo_topo_edit_patch(
+  level : Double,
+  pan : Double,
+) -> @moondsp.Patch[String] {
+  try! @moondsp.Patch::build_stereo(b => {
+    b.param("level", default=level).pan(pan)
+  })
+}
+
+///|
 let compiled_stereo_topology_edit : GraphSlot[StereoTopologyProof] = GraphSlot(compile=fn(
   ctx,
 ) raise {
-  let patch = try! bind_params(
-    try! @moondsp.Patch([
-      ("level", @moondsp.Node::constant(1.0)),
-      ("pan", @moondsp.Node::pan("level", BROWSER_STEREO_TOPOLOGY_EDIT_OLD_PAN)),
-      ("out", @moondsp.Node::output("pan")),
-    ]),
-    [("level", Value)],
-  )
   let topology = @moondsp.LivePatch(
-    patch,
+    stereo_topo_edit_patch(1.0, BROWSER_STEREO_TOPOLOGY_EDIT_OLD_PAN),
     ctx,
     crossfade_samples=BROWSER_STEREO_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
     channels=Stereo,
@@ -51,8 +53,6 @@ pub fn init_compiled_stereo_topology_edit_graph(
 
 ///|
 /// Queue the fixed browser stereo topology edit that replaces the pan node.
-/// WHY no idempotency guard (unlike mono topology_edit's `inserted` bool):
-/// Replace is inherently idempotent — replacing with the same node is a no-op.
 #export_name("queue_compiled_stereo_topology_edit")
 pub fn queue_compiled_stereo_topology_edit() -> Bool {
   let topology = match compiled_stereo_topology_edit.graph() {
@@ -61,10 +61,10 @@ pub fn queue_compiled_stereo_topology_edit() -> Bool {
       return set_browser_not_initialized("compiled_stereo_topology_edit.queue")
   }
   try
-    topology.edit_one(
-      @moondsp.PatchEdit::Replace(
-        "pan",
-        @moondsp.Node::pan("level", BROWSER_STEREO_TOPOLOGY_EDIT_NEW_PAN),
+    topology.swap(
+      stereo_topo_edit_patch(
+        stereo_topo_edit_level.val,
+        BROWSER_STEREO_TOPOLOGY_EDIT_NEW_PAN,
       ),
     )
   catch {
