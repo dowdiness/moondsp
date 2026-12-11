@@ -11,7 +11,7 @@ The study used [moondsp `7c7fcc0`](https://github.com/dowdiness/moondsp/tree/7c7
 | How do other systems handle these choices? | [12 DSP library families across 11 domains, with primary sources](libraries.md); [boards, hosts, Rust and Mooncakes](platforms.md) |
 | What does the compiled code do? | [Generated code on four MoonBit targets](backend/README.md); [four arithmetic models and baseline data](bench/README.md); compiled-graph results below |
 | Where is each `Double` and `Float` used today? | [Inventory by role: signal, state, coefficient, physical parameter, time, host and codec](inventory.md) |
-| Can the voice hot path drop `Double`? | [Q0.32 phase, Float sine, counted ramps, envelopes and glide: criteria, errors, generated code, board estimate and Pico 2 H times (2026-12-11)](voice.md); [ADR-0044 (proposed)](../../decisions/0044-voice-hot-path-numerics.md) |
+| Can the voice hot path drop `Double`? | [Q0.32 phase, Float sine, counted ramps, envelopes and glide: criteria, errors, generated code, board estimate and Pico 2 H times (2026-12-11)](voice.md); [ADR-0044 (accepted)](../../decisions/0044-voice-hot-path-numerics.md) |
 | What would justify shipping a change? | [Issue drafts, dependencies, related PRs and proposed per-algorithm acceptance criteria](migration.md); outstanding measurements below |
 
 ## Narrower graph lanes changed the waveform slightly; timing varied between runs

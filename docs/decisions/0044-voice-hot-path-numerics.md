@@ -1,6 +1,6 @@
 # ADR-0044: The voice hot path runs in Float and Q0.32, with Double only where a value is prepared
 
-- **Status:** Proposed (draft for review in the #458 stage A–B PR; no production code follows it yet)
+- **Status:** Accepted 2026-12-12. The #458 stage A–B prototypes in `proto/float_voice` meet it; no production code follows it yet, and stage C implements it in `dsp`.
 - **Date:** 2026-12-11
 - **Source:** [Issue #458](https://github.com/dowdiness/moondsp/issues/458) stages A and B; [prototypes, criteria and measurements](../performance/float-study/voice.md); [inventory of Double and Float uses](../performance/float-study/inventory.md)
 - **Refines:** [ADR-0042](0042-float-dsp-signals.md) decision 2, for oscillator phase, `PhaseStep`, `ParamRamp`, `ParamSmoother` and `Adsr`
@@ -12,7 +12,7 @@ ADR-0042 made `Float` the signal type and kept oscillator phase and `PhaseStep` 
 
 The candidates in `proto/float_voice` meet the criteria fixed before comparison but one. The composite voice misses its −80 dBFS criterion after a strike from silence with STRIKE's stage lengths (−53.1 dBFS), from stage timing on both sides (decision 4); it holds only with lengths `Adsr` reaches exactly, a restriction added after the first run. Their per-sample code on Cortex-M33 calls no software double routine and allocates nothing; neither does a strike or a gate, which use no `Double`. The comparison variants in `proto/float_voice/study` separate the effects of precision, sine approximation and algorithm. Three of them fail and are recorded as counterexamples: a binary32 phase stops at 1 mHz, a binary32 envelope that accumulates its level ends a 60 s decay 0.79 % early, and `dsp`'s per-tick ramp division in `Float` drifts 4.5e-4 from the line.
 
-## Decision (proposed)
+## Decision
 
 1. **Phase and `PhaseStep` are Q0.32.** The phase is a `UInt` fraction of a turn that wraps by overflow. `PhaseStep` holds a two's-complement `Int`, so folding into [−½, ½), negative steps and whole-turn offsets cost nothing. Every conversion to Q0.32 truncates toward zero modulo 2³², by one rule: a step built from Hz in `Double` where it is validated today (`PhaseStep(freq_hz, sample_rate)`), a `Float` step computed on the audio path, and a PM offset. A step therefore plays at most one unit slow on the grid `sr / 2³²` (11.2 µHz at 48 kHz), and a step under one unit is zero: below 11.2 µHz at 48 kHz an oscillator holds still. That is the representable domain, documented at the type. A non-finite audio-path step is a zero step, as a graph oscillator's phase holds at a non-finite frequency. `PhaseStep::scale` becomes a preparation operation; per-sample frequency modulation goes through the `Float` conversion.
 
