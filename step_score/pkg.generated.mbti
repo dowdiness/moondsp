@@ -26,7 +26,7 @@ pub struct StepScore {
 }
 pub fn StepScore::StepScore(@transport.Tempo, ArrayView[@sound.Drum?], cycles~ : Int32) -> Self raise @transport.StepLayoutError
 pub fn StepScore::drums(Self) -> ArrayView[@sound.Drum?]
-pub fn StepScore::from_grid(@transport.Tempo, GridShape, (Int32) -> @sound.Drum?) -> Self
+pub fn StepScore::from_grid(@transport.Tempo, GridShape, (Int32) -> @sound.Drum? raise?) -> Self raise?
 pub fn StepScore::shape(Self) -> GridShape
 pub fn StepScore::tempo(Self) -> @transport.Tempo
 pub fn StepScore::to_steps(Self) -> @transport.Steps[@sound.Drum]

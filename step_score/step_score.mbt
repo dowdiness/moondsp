@@ -63,11 +63,13 @@ pub fn StepScore::StepScore(
 
 ///|
 /// Fill a validated grid in slot order.
+/// Propagate callback errors with their original type. A non-raising callback
+/// keeps this call non-raising.
 pub fn StepScore::from_grid(
   tempo : @transport.Tempo,
   shape : GridShape,
-  drum_at : (Int32) -> @sound.Drum?,
-) -> StepScore {
+  drum_at : (Int32) -> @sound.Drum? raise?,
+) -> StepScore raise? {
   { tempo, drums: Array::makei(shape.slot_count(), drum_at), shape, }
 }
 
