@@ -8,14 +8,15 @@ MoonBit flags), links it bare-metal with stub runtime calls, and runs it in
 Unicorn (a QEMU-based CPU emulator), counting executed instructions between the
 probe's markers. This is an instruction count, not a cycle count: the estimate
 in voice.md multiplies it by cycles per instruction calibrated against the same
-harness's parts that Sapling timed on the board.
+harness's parts that Sapling timed on the board, in the same firmware image
+as the prototype parts (a serial log under board/, the SRAM one by default).
 
-  uv run --with unicorn --with pyelftools --with capstone \\
-    docs/performance/float-study/voice-m33-count.py
+  uv run --with unicorn --with pyelftools \\
+    docs/performance/float-study/voice-m33-count.py [board-log]
 """
 
-import collections
 import os
+import re
 import pathlib
 import shutil
 import subprocess
@@ -58,10 +59,24 @@ static char heap[1 << 16]; static size_t top;
 void *_sbrk(ptrdiff_t n) { void *p = heap + top; top += (size_t)n; return p; }
 void _start(void) { extern int main(int, char **); main(0, 0); for (;;) {} }
 """
-# Sapling's board times for its parts (µs per call, less an empty closure call),
-# from docs/hardware-validation/pico2h-2026-12-11-dsp-bench-float-strike.md.
-CALIBRATION = {101: ("float_mul_add", 0.073), 102: ("float_sin_poly", 0.333), 103: ("osc_q32_f_poly", 0.330)}
+# Sapling's parts behind markers 101-103, timed on the board (µs per call, less
+# an empty closure call) in the image whose log is read.
+CALIBRATION = {101: "float_mul_add", 102: "float_sin_poly", 103: "osc_q32_f_poly"}
+BOARD_LOG = ROOT / "docs/performance/float-study/board/2026-12-11-voice-sram-fe100535.txt"
 MHZ = 150.0
+# Calls per calibration run; voice-m33-count.mbt.txt's `calls` must match.
+CALLS = 1024
+
+
+def board_times(log):
+    """Each calibration part's mean µs per call over the log's rounds."""
+    times = {}
+    for name in CALIBRATION.values():
+        values = [float(v) for v in re.findall(rf"bench part={name} us_per_call=(\S+)", log.read_text())]
+        if not values:
+            sys.exit(f"{log}: no {name} line")
+        times[name] = sum(values) / len(values)
+    return times
 
 
 def copy_packages(module):
@@ -116,8 +131,6 @@ def count(elf_path):
     for segment in elf.iter_segments():
         if segment["p_type"] == "PT_LOAD":
             uc.mem_write(segment["p_paddr"], segment.data())
-    uc.mem_map(0xE0000000, 0x100000)
-    uc.mem_write(0xE000ED88, (0xF << 20).to_bytes(4, "little"))  # CPACR: enable the FPU
     uc.reg_write(UC_ARM_REG_SP, 0x1F0000)
     marker = syms["fv_marker"] & ~1
     state = {"n": 0}
@@ -137,17 +150,19 @@ def count(elf_path):
 
 
 def main():
+    log = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else BOARD_LOG
+    times = board_times(log)
     with tempfile.TemporaryDirectory(prefix="float-voice-m33-") as tmp:
         spans = count(build(pathlib.Path(tmp)))
-    calls = 1024
-    empty = spans[100] / calls
-    print("Calibration against Sapling's board times (instructions per call, less the empty closure call):")
+    empty = spans[100] / CALLS
+    print(f"Calibration against {log.name} (instructions per call, less the empty closure call):")
     cpis = []
-    for marker, (name, us) in CALIBRATION.items():
-        instructions = spans[marker] / calls - empty
+    for marker, name in CALIBRATION.items():
+        us = times[name]
+        instructions = spans[marker] / CALLS - empty
         cpi = us * MHZ / instructions
         cpis.append(cpi)
-        print(f"  {name}: {instructions:.1f} instructions, {us} µs → {cpi:.2f} cycles per instruction")
+        print(f"  {name}: {instructions:.1f} instructions, {us:.4f} µs → {cpi:.2f} cycles per instruction")
     low, high = min(cpis), max(cpis)
     print("\nPrototype voice (instructions per 256-sample block):")
     rows = []

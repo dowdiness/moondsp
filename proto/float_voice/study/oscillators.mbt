@@ -1,23 +1,26 @@
-// The comparison variants for the #458 candidates: the same phase
-// arithmetic as `dsp`'s `Oscillator` read through a Double or Float
-// polynomial, and a binary32 phase. They separate the effects of the sine
-// approximation, of evaluating it in Float, and of the phase representation.
+// The comparison variants for the #458 candidates, each one change from the
+// last: `dsp`'s `Oscillator` phase read through the candidate polynomial in
+// `Double` (the sine approximation alone), then folded in `Double` and read
+// by the `Float` polynomial (evaluation in Float alone), and a binary32
+// phase. With the Q0.32 candidate this separates the sine approximation,
+// evaluating it in Float, and the phase representation.
 
 ///|
-/// The candidates' sine coefficients in `Double`.
-const SINE_C1 : Double = 6.2831851600897104235
+/// The candidates' sine coefficients, the binary32 values exactly, in
+/// `Double`: the candidate polynomial evaluated without binary32 rounding.
+const SINE_C1 : Double = 6.283185005187988
 
 ///|
-const SINE_C3 : Double = -41.341655031463974819
+const SINE_C3 : Double = -41.34165573120117
 
 ///|
-const SINE_C5 : Double = 81.601004075381308168
+const SINE_C5 : Double = 81.60100555419922
 
 ///|
-const SINE_C7 : Double = -76.549782327534570915
+const SINE_C7 : Double = -76.5497817993164
 
 ///|
-const SINE_C9 : Double = 39.536706244199512596
+const SINE_C9 : Double = 39.536705017089844
 
 ///|
 /// `sin(2π·turns)` for `turns` in [-1/2, 1], folded in `Float` (both folds
@@ -35,14 +38,27 @@ pub fn sine_of_turns(turns : Float) -> Float {
 }
 
 ///|
-/// `sine_of_turns` in `Double`: the approximation alone, without binary32
-/// rounding.
+/// `sine_of_turns` in `Double`: the candidate polynomial without binary32
+/// rounding of its argument or its arithmetic.
 pub fn sine_of_turns_double(turns : Double) -> Double {
-  let u = if turns >= 0.5 { turns - 1.0 } else { turns }
-  let u = if u > 0.25 { 0.5 - u } else if u < -0.25 { -0.5 - u } else { u }
+  let u = fold_turns_double(turns)
   let u2 = u * u
   u *
   (SINE_C1 + u2 * (SINE_C3 + u2 * (SINE_C5 + u2 * (SINE_C7 + u2 * SINE_C9))))
+}
+
+///|
+/// `turns` in [-1/2, 1] folded into [-1/4, 1/4] with the same sine, in
+/// `Double`.
+fn fold_turns_double(turns : Double) -> Double {
+  let u = if turns >= 0.5 { turns - 1.0 } else { turns }
+  if u > 0.25 {
+    0.5 - u
+  } else if u < -0.25 {
+    -0.5 - u
+  } else {
+    u
+  }
 }
 
 ///|
@@ -149,8 +165,8 @@ pub fn OscDoublePoly::tick_sine(
 }
 
 ///|
-/// The same `Double` phase, narrowed once after wrapping and read with the
-/// `Float` polynomial: migration.md step 2's "D phase, F sine".
+/// The same `Double` phase, folded in `Double` and narrowed only then, read
+/// with the `Float` polynomial: the effect of evaluating the sine in Float.
 pub struct OscDoubleNarrow {
   priv mut phase : Double
 }
@@ -180,7 +196,9 @@ pub fn OscDoubleNarrow::tick_sine(
   phase_offset_turns~ : Float = 0.0,
 ) -> Float {
   let phase = read_phase_double(self.phase, phase_offset_turns)
-  let out = sine_of_turns(Float::from_double(phase))
+  let out = @float_voice.sine_quarter(
+    Float::from_double(fold_turns_double(phase)),
+  )
   self.phase = advance_phase_double(self.phase, step)
   out
 }

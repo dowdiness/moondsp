@@ -208,12 +208,13 @@ test "bench/float_voice/hit_voice" (b : @bench.T) {
   let timing = strike_timing()
   let hits = [kick(timing), snare(timing)]
   let tunings = hits.map(hit => hit.tuning(timing))
+  let doubles = hits.map(hit => hit.double_tuning())
   let mirror = DoubleHitVoice(hits[0], timing)
   let voice = float_voice(hits[0], timing)
   let mut blocks = 0
   b.bench(name="voice_double_struck", () => {
     blocks += 1
-    mirror.strike(hits[blocks % 2])
+    mirror.strike(doubles[blocks % 2])
     for _ in 0..<BLOCK {
       b.keep(mirror.tick())
     }

@@ -1,17 +1,22 @@
-// Composite voice criteria for #458 stage B (fixed before comparing): right
+// Composite voice criterion for #458 stage B, fixed before comparing: right
 // after a strike from silence the candidate voice matches the Double mirror
 // within 1e-4 (-80 dBFS) for 10 ms. Only that short window is compared sample
 // by sample: Q0.32 truncates each frequency by up to 11.2 µHz at 48 kHz, so
 // phases drift apart slowly and a long comparison would fail on an inaudible
 // difference.
 //
-// The strict comparison needs stage lengths that `Adsr` reaches exactly: with
-// STRIKE's 3 ms attack `Adsr` accumulates 1/144 per tick and reaches 1 on
-// tick 145, the envelope on tick 144. Strikes while ringing are measured, not
-// held to the criterion: an envelope stage that restarts from a ringing level
-// ends on its exact end, with its line anchored there, while `Adsr` adds from
-// the ringing level. The two differ by less than one stage step, and phase
-// modulation scales that into the carrier.
+// With STRIKE's lengths the criterion FAILS (-53.1 dBFS from silence), from
+// stage timing rather than precision, and from both sides: `Adsr` accumulates
+// 1/144 per tick of a 3 ms attack and reaches 1 on tick 145, the envelope on
+// tick 144; and 35 ms is 1680.0000000000002 samples in `Double`, which the
+// candidate takes as 1681 whole ticks (slope 1/1681) where `Adsr` moves
+// 1/1680.0000000000002 a tick. After that first run the criterion was held
+// only with stage lengths `Adsr` reaches exactly (powers of two in samples,
+// with the hits' decays set to match), where it passes. Strikes while ringing
+// are measured, not held to it: a stage that restarts from a ringing level
+// has its line anchored at its end, while `Adsr` adds from the ringing level;
+// the two differ by less than one stage step, and phase modulation scales
+// that into the carrier.
 
 ///|
 /// The largest difference over `count` samples after striking both voices.
@@ -22,7 +27,7 @@ fn after_strike(
   count : Int32,
 ) -> Double {
   voice.strike(hit.tuning(mirror.timing))
-  mirror.strike(hit)
+  mirror.strike(hit.double_tuning())
   let mut worst = 0.0
   for _ in 0..<count {
     worst = worst.max((voice.tick().to_double() - mirror.tick()).abs())
@@ -49,6 +54,11 @@ fn strike_differences(timing : Timing) -> Array[Double] {
 ///|
 test "with exactly reached stage lengths, the Float voice matches the Double mirror within 1e-4 for 10 ms after a strike from silence" {
   assert_true(strike_differences(exact_timing())[0] <= -80.0)
+}
+
+///|
+test "counterexample: with STRIKE's lengths the voice misses -80 dBFS after a strike from silence" {
+  assert_true(strike_differences(strike_timing())[0] > -80.0)
 }
 
 ///|

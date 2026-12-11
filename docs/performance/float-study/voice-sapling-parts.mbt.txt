@@ -6,37 +6,44 @@
 // the comparison package as @study. In `round()`, add
 //
 //   ..measure(BLOCKS, BLOCK_FRAMES, float_voice_parts(), keep=keep_float),
+//   ..measure(BLOCKS, BLOCK_FRAMES, float_voice_double_parts(), keep~),
 //   ..measure(BLOCKS, BLOCK_FRAMES, float_voice_strike_parts(), keep=keep_float),
 //
-// to `part_costs`, and time `float_voice_renderers()` like `renderers()`:
+// to `part_costs`, and make `render_costs`
 //
-//   let float_render_costs = measure(BLOCKS, 1, float_voice_renderers(), keep=keep_float)
+//   [
+//     ..measure(BLOCKS, 1, renderers(), keep~),
+//     ..measure(BLOCKS, 1, float_voice_renderers(), keep=keep_float),
+//   ]
 //
-// printing it with the `render_costs` loop. Every part is one call per
-// sample; `us_max_block` is the slowest block of 256 calls.
+// so `main()` prints them with the others (in `main_wbtest.mbt`: 41 parts,
+// 11 renderers). Every part is one call per sample; `us_max_block` is the
+// slowest block of 256 calls.
 
 ///|
 /// One sine per sample at 48 kHz and 261.63 Hz, as `oscillator_parts`, through
-/// each phase representation; then a PM pair, the step conversion on the audio
-/// path, ramps, envelopes and PhaseStep glides, each candidate beside the
-/// comparison variant that changes one thing.
+/// each phase representation; then a PM pair converting its modulator step on
+/// the audio path as `osc_pm_pair` scales it, the step conversion alone,
+/// ramps, envelopes at 32 kHz as `adsr_decaying`, and PhaseStep glides: each
+/// candidate beside the comparison variant that changes one thing. The
+/// `Double` variants that return `Double` are in `float_voice_double_parts`,
+/// so no narrowing is timed with them.
 fn float_voice_parts() -> Array[(String, () -> Float)] {
   let turns = 261.63 / rate().hz()
   let poly = @study.OscDoublePoly()
   let narrow = @study.OscDoubleNarrow()
   let float = @study.OscFloat()
   let float_step = Float::from_double(turns)
+  let modulator_turns = float_step * 2.0
   let q32 = @float_voice.OscQ32()
   let step = @float_voice.StepQ32::from_turns(turns)
   let carrier = @float_voice.OscQ32()
   let modulator = @float_voice.OscQ32()
-  let modulator_step = @float_voice.StepQ32::from_turns(2.0 * turns)
   let mut bent = float_step
   let ticks = @float_voice.Ticks::of_count
-  let ramp_double = @study.RampDouble(0.0, length=48000)
   let ramp = @float_voice.Ramp(0.0, length=ticks(48000))
   let mut ramp_calls = 0
-  let decay = 0.3 * rate().hz()
+  let decay = 0.3 * strike_rate().hz()
   let adsr_double = @study.AdsrDouble(
     attack=0.0,
     decay~,
@@ -52,7 +59,7 @@ fn float_voice_parts() -> Array[(String, () -> Float)] {
   let silent = @float_voice.SustainLevel(0.0)
   let envelope = @float_voice.Envelope(
     attack=ticks(0),
-    decay=@float_voice.Ticks::of_seconds(0.3, rate().hz()),
+    decay=@float_voice.Ticks::of_seconds(0.3, strike_rate().hz()),
     sustain=silent,
     release=ticks(0),
   )
@@ -66,11 +73,6 @@ fn float_voice_parts() -> Array[(String, () -> Float)] {
   let mut adsr_calls = 0
   let low = @float_voice.StepQ32::from_turns(turns)
   let high = @float_voice.StepQ32::from_turns(2.0 * turns)
-  let glide_double = @study.StepSmootherDouble(
-    turns,
-    seconds=0.02,
-    sample_rate=rate().hz(),
-  )
   let glide = @float_voice.StepSmoother(
     low,
     smoothing=@float_voice.Smoothing::of_seconds(0.02, rate().hz()).unwrap(),
@@ -84,7 +86,9 @@ fn float_voice_parts() -> Array[(String, () -> Float)] {
     (
       "fv_pm_pair_q32",
       () => {
-        let modulation = modulator.tick_sine(step=modulator_step)
+        let modulation = modulator.tick_sine(
+          step=@float_voice.StepQ32::from_turns_float(modulator_turns),
+        )
         carrier.tick_sine(step~, phase_offset_turns=0.95 * modulation)
       },
     ),
@@ -93,17 +97,6 @@ fn float_voice_parts() -> Array[(String, () -> Float)] {
       () => {
         bent = if bent > 0.4 { float_step } else { bent * 1.001 }
         Float::from_int(@float_voice.StepQ32::from_turns_float(bent).units())
-      },
-    ),
-    (
-      "fv_ramp_double_moving",
-      () => {
-        if ramp_calls % BLOCK_FRAMES == 0 {
-          ramp_double.reset(0.0)
-          ramp_double.set_target(1.0)
-        }
-        ramp_calls += 1
-        Float::from_double(ramp_double.tick())
       },
     ),
     (
@@ -149,19 +142,48 @@ fn float_voice_parts() -> Array[(String, () -> Float)] {
     ),
     ("fv_envelope_sustain", () => sustaining.tick()),
     (
-      "fv_glide_double",
-      () => {
-        toggle = !toggle
-        glide_double.set_target(if toggle { 2.0 * turns } else { turns })
-        Float::from_double(glide_double.tick())
-      },
-    ),
-    (
       "fv_glide_q32",
       () => {
         toggle = !toggle
         glide.set_target(if toggle { high } else { low })
         Float::from_int(glide.tick().units())
+      },
+    ),
+  ]
+}
+
+///|
+/// The `Double` ramp and glide variants, returning `Double` as `parts()`
+/// does: their only change from the candidates is the representation.
+fn float_voice_double_parts() -> Array[(String, () -> Double)] {
+  let turns = 261.63 / rate().hz()
+  let high_turns = 2.0 * turns
+  let ramp_double = @study.RampDouble(0.0, length=48000)
+  let mut ramp_calls = 0
+  let glide_double = @study.StepSmootherDouble(
+    turns,
+    seconds=0.02,
+    sample_rate=rate().hz(),
+  )
+  let mut toggle = false
+  [
+    (
+      "fv_ramp_double_moving",
+      () => {
+        if ramp_calls % BLOCK_FRAMES == 0 {
+          ramp_double.reset(0.0)
+          ramp_double.set_target(1.0)
+        }
+        ramp_calls += 1
+        ramp_double.tick()
+      },
+    ),
+    (
+      "fv_glide_double",
+      () => {
+        toggle = !toggle
+        glide_double.set_target(if toggle { high_turns } else { turns })
+        glide_double.tick()
       },
     ),
   ]

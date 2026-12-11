@@ -2,7 +2,7 @@
 
 Issue [#458](https://github.com/dowdiness/moondsp/issues/458), stages A and B. The candidates live in [`proto/float_voice`](../../../proto/float_voice), which imports no moondsp package; the comparison variants and a STRIKE-shaped workload live beside them in [`proto/float_voice/study`](../../../proto/float_voice/study). `dsp` is unchanged and remains the Double baseline. Proposed decisions: [ADR-0044](../../decisions/0044-voice-hot-path-numerics.md). Inventory of every production `Double`/`Float` use: [inventory.md](inventory.md).
 
-**Result.** The candidates meet every precision criterion below and allocate nothing. Their per-sample code on Cortex-M33 calls no software double routine, and a strike or gate no longer needs `Double` either; only preparing a value from Hz or seconds does. The candidates are a Q0.32 phase and step, a `Float` minimax sine, ramps and envelope stages built on one counted segment, and a Q0.32 glide that carries its fraction. Two binary32 variants fail their criteria and are recorded as counterexamples.
+**Result.** The candidates are a Q0.32 phase and step, a `Float` minimax sine, ramps and envelope stages built on one counted segment, and a Q0.32 glide that carries its fraction. They meet every criterion below but one: the composite voice misses its −80 dBFS criterion with STRIKE's stage lengths (−53.1 dBFS), from stage timing, not precision; it passes only with lengths `Adsr` reaches exactly, a restriction added after the first run ([corrections](#criteria-fixed-before-comparing)). They allocate nothing; their per-sample code on Cortex-M33 calls no software double routine, and a strike or gate no longer needs `Double` either; only preparing a value from Hz or seconds does. Three binary32 variants fail their criteria and are recorded as counterexamples: a binary32 phase, an accumulated `Float` envelope and `dsp`'s per-tick ramp division in `Float`.
 
 On the Pico 2 H (RP2350, 150 MHz), a STRIKE-shaped voice built from the candidates takes **2.049 µs per voice-sample in its slowest block from SRAM and 2.131 µs from flash**, struck every block. That **fails Sapling's 2.0 µs gate** by 2.5 % and 6.5 %. STRIKE's Double voice, measured in the same firmware image, takes 24.64 µs and 26.73 µs: the candidates are 12.0 and 12.5 times faster. Every timed prototype part allocates nothing. Precision is no longer the bottleneck: fixed per-sample work is (see [Board measurements](#board-measurements) and [Board estimate](#board-estimate)).
 
@@ -24,9 +24,9 @@ On the Pico 2 H (RP2350, 150 MHz), a STRIKE-shaped voice built from the candidat
 | `StepQ32`, `OscQ32` | phase `UInt` turns over 2³²; step two's-complement `Int`. Both conversions (`Double` at preparation, `Float` on the audio path, and the PM offset) truncate toward zero modulo 2³² by one rule | one integer add; wrapping folds, negates and drops whole turns |
 | `sine_of_q32` | phase folded to a quarter turn in integers, one Int→Float conversion, degree-9 odd minimax polynomial in `Float` | 10 `Float` operations |
 | `Segment` (private), `Ramp` | `end − left·step`: counted down to the end, so nothing accumulates, the last tick is the end exactly, and no value passes it | one conversion, one multiply, one subtraction; one comparison at rest |
-| `Envelope` | each stage a segment at that stage's rate; lengths are whole `Ticks`, sustain a checked `SustainLevel`; a stage with nothing to cover takes no tick | one segment tick; a stage's last tick starts the next (two `Float` divisions and a `ceil`) |
-| `StepSmoother` | the exact current step as an `Int`; each tick moves by `share · distance` truncated to whole units and carries the fraction | one multiply-add, three Int↔Float conversions, one comparison (68 instructions on M33 without inlining) |
-| `Smoothing`, `Ticks`, `SustainLevel` | checked once when made; nothing that takes one checks it again | — |
+| `Envelope` | each stage a segment at that stage's rate; lengths are whole `Ticks`, sustain a checked `SustainLevel`; a stage with nothing to cover takes no tick; the level last played is kept, and gates and copies start from it | one segment tick and one store; a stage's last tick starts the next (two `Float` divisions and a `ceil`) |
+| `StepSmoother` | the exact current step as an `Int`; each tick moves by `share · distance` truncated to whole units and carries the fraction | one multiply-add, three Int↔Float conversions and a few integer and `Float` comparisons (66 instructions on M33 without inlining) |
+| `Smoothing`, `Ticks`, `SustainLevel` | checked once when made; nothing that takes one checks it again. `Smoothing` takes shares from 2⁻²⁴ (about 349.5 s at 48 kHz) to 1, so a glide's carry always grows | — |
 
 ## Criteria fixed before comparing
 
@@ -34,15 +34,22 @@ On the Pico 2 H (RP2350, 150 MHz), a STRIKE-shaped voice built from the candidat
 |---|---|---|
 | Slow phase | 1 mHz at 48 kHz advances 0.01 ± 1e-4 turn in 10 s, changing on every sample, both directions | `phase_test.mbt` |
 | Frequency | 20 Hz–18 kHz (1/3 octave, ±) within 0.1 cent over 1 s | `phase_test.mbt` |
-| Sine kernel | ≤ 3e-7 (5 ulp at 1) for Float kernels, ≤ 4e-9 for the Double polynomial, around 0, ¼, ½, ¾, 1 turn and a sweep | `phase_test.mbt`, `study/oscillators_test.mbt` |
+| Sine kernel | ≤ 3e-7 (5 ulp at 1) for Float kernels, ≤ 5e-8 for the candidate polynomial evaluated in Double, around 0, ¼, ½, ¾, 1 turn and a sweep | `phase_test.mbt`, `study/oscillators_test.mbt` |
 | Distortion | waveform error against `sin` of the oscillator's own phase ≤ −100 dBc over 0.1 s at 20 Hz, 997 Hz, 18 kHz | `phase_test.mbt`, `study/oscillators_test.mbt` |
 | Phase modulation | read at phase + offset mod 1 within 3e-7 (Q0.32), 1e-7 (Double poly) or 5e-7 (binary32) for offsets from 1e-9 to 3e9 turns; a non-finite offset makes only that sample NaN | `phase_test.mbt`, `study/oscillators_test.mbt` |
-| Ramp | lands on tick N exactly, monotone, between start and target, also after retargeting; ≤ 1e-6 from the line for a normalized 2²⁰-tick ramp | `ramp_test.mbt` |
+| Ramp | lands on tick N exactly, monotone, between start and target, also after retargeting; ≤ 1e-6 from the line for a normalized 10⁶-tick ramp | `ramp_test.mbt` |
 | Envelope | a whole stage takes its length and ends on its exact level, `Adsr` within one tick; monotone; zero-length stages pass in the same tick; ≤ 1e-6 from the line | `envelope_test.mbt` |
-| Glide | ends on its target, monotone, within 0.1 cent of `ParamSmoother[PhaseStep]` or 0.02 Hz near 0 Hz; the last jump under one unit; time constant within 1 % at 20 ms, 1 s, 10 s | `smooth_test.mbt` |
-| Voice | within 1e-4 (−80 dBFS) of a Double mirror for 10 ms after a strike from silence; Q0.32 truncates a frequency by up to 11.2 µHz at 48 kHz, so only short windows are compared sample by sample | `study/voice_test.mbt` |
+| Glide | ends on its target, monotone, within 0.1 cent of `ParamSmoother[PhaseStep]` or 0.02 Hz near 0 Hz; the last jump at most one unit; no stall at the slowest accepted share; time constant within 1 % at 20 ms, 1 s, 10 s | `smooth_test.mbt` |
+| Voice | within 1e-4 (−80 dBFS) of a Double mirror for 10 ms after a strike from silence; Q0.32 truncates a frequency by up to 11.2 µHz at 48 kHz, so only short windows are compared sample by sample. **Fails** with STRIKE's lengths; held with lengths `Adsr` reaches exactly | `study/voice_test.mbt` |
 
-Two criteria were corrected after a first run. The Double-ramp comparison scales its 1e-9 tolerance by the values' magnitude as well as the span, because both implementations round relative to the values. The voice criterion is held only for strikes from silence: a stage restarted from a ringing level now anchors its line at its end, so it differs from `Adsr` by design ([Composite voice](#composite-voice)). One candidate failed its glide criterion and was redesigned rather than given a looser bound. That candidate kept the remaining distance as a `Float`, which loses up to 2⁻²⁵ of it on every tick, 0.027 Hz near 0 Hz.
+Criteria changed after a first run, each for the stated reason:
+
+- The Double-ramp comparison scales its 1e-9 tolerance by the values' magnitude as well as the span, because both implementations round relative to the values.
+- The voice criterion is held only after strikes from silence, and only with stage lengths `Adsr` reaches exactly (powers of two in samples, with the hits' decays set to match). With STRIKE's lengths it fails, −53.1 dBFS, and that failure is recorded as a counterexample test ([Composite voice](#composite-voice)).
+- The Double polynomial's bound was 4e-9, the error of the unrounded Remez fit. The variant evaluated that unrounded polynomial, not the candidate's. It now evaluates the candidate's binary32 coefficients exactly, whose error is 4.93e-8, so the bound is 5e-8.
+- The ramp's line test used 2²⁰ ticks, where every value is exact in binary32 and an accumulating ramp passes too. It now uses 10⁶ ticks, where an accumulating ramp is 9.5e-3 off.
+
+One candidate failed its glide criterion and was redesigned rather than given a looser bound. It kept the remaining distance as a `Float`, which loses up to 2⁻²⁵ of it on every tick, 0.027 Hz near 0 Hz.
 
 ## Results
 
@@ -51,8 +58,8 @@ Two criteria were corrected after a first run. The Double-ramp comparison scales
 | Phase | 1 mHz in 10 s (start 0.5) | Worst error, 20 Hz–18 kHz | Waveform error at 20 Hz / 997 Hz / 18 kHz | Board, SRAM (µs per sine) |
 |---|---:|---:|---:|---:|
 | `Double` (`dsp`, core `sin`) | 0.0100000 | 8.1e-11 cent | −153.3 / −153.7 / −158.3 dBc | 1.886 (`osc_d_trig`) |
-| `Double`, same polynomial in `Double` | 0.0100000 | 8.1e-11 cent | −153.2 / −153.6 / −158.3 dBc | 2.912 (`fv_osc_double_poly`) |
-| `Double`, narrowed once, `Float` polynomial | 0.0100000 | 8.1e-11 cent | −140.4 / −140.3 / −147.2 dBc | 0.892 (`fv_osc_double_narrow`) |
+| `Double`, the candidate polynomial in `Double` | 0.0100000 | 8.1e-11 cent | −147.9 / −147.5 / −147.2 dBc | 2.912 (`fv_osc_double_poly`) |
+| `Double`, folded, then narrowed into the `Float` polynomial | 0.0100000 | 8.1e-11 cent | −145.1 / −145.1 / −147.2 dBc | 0.892 (`fv_osc_double_narrow`) |
 | binary32 | **0 (stalls)** | 0.060 cent at 20 Hz | −145.4 / −145.4 / −147.2 dBc | 0.385 (`fv_osc_float`) |
 | **Q0.32** | 0.0099465 | 6.8e-4 cent | −145.2 / −145.1 / −147.2 dBc | 0.273 (`fv_osc_q32`) |
 
@@ -60,18 +67,18 @@ The board column is one SRAM firmware image: `osc_d_trig` is Sapling's Double os
 
 ### Sine kernel
 
-`sine_quarter` is a degree-9 odd minimax polynomial for `sin(2πu)`, `u` in [−¼, ¼] (Remez error 3.34e-9). Measured once, its error against `sin` is at most 2.04e-7 over every binary32 multiple of 2⁻²⁴ in [0, 1) (`sine_of_turns`) and 2.03e-7 over 2²⁰ evenly spaced Q0.32 phases (`sine_of_q32`); the tests hold 3e-7 over a 2⁻¹⁶ sweep and every fold boundary. Zeros at 0 and ½ turn are exact. It does not divide, reduce a range, call a library or allocate on any backend, unlike core `@math.sinf`, which allocates on every call on the board (3.0 µs) and is not used.
+`sine_quarter` is a degree-9 odd minimax polynomial for `sin(2πu)`, `u` in [−¼, ¼]. The Remez fit's error is 3.34e-9; rounded to binary32, its coefficients give 4.93e-8 in exact arithmetic. Measured once over every input, its error against `sin` is at most 2.06e-7 over every binary32 `u` in [0, ¼] (`sine_quarter`) and 2.07e-7 over every Q0.32 phase of a quarter turn (`sine_of_q32`); the tests hold 3e-7 over a 2⁻¹⁶ sweep and every fold boundary. Zeros at 0 and ½ turn are exact. It does not divide, reduce a range, call a library or allocate on any backend, unlike core `@math.sinf`, which allocates on every call on the board (3.0 µs) and is not used.
 
 ### Ramp
 
-| Ramp | Tick when moving | 2²⁰-tick normalized ramp, worst distance from line |
+| Ramp | Tick when moving | Normalized long ramp, worst distance from line |
 |---|---|---:|
 | `dsp` `ParamRamp` (`Double`) | 2 Int→Double, 1 Double division, `toward` (2 `is_finite`, 4 range comparisons) | not measured at this length |
-| `study` `RampDouble`: the countdown in `Double` | 1 conversion, 1 multiply, 1 subtraction | within 1e-9 of `dsp`'s values |
-| **`Ramp`** (a segment) | the same in binary32 | ≤ 1e-6 |
-| `dsp`'s per-tick division in `Float` (test only) | — | **4.5e-4**; a 2²⁵-tick ramp does not move on its first tick, because (2²⁵−1)/2²⁵ rounds to 1 |
+| `study` `RampDouble`: the countdown in `Double` | 1 conversion, 1 multiply, 1 subtraction | within 1e-9 of `dsp`'s values (1 to 4,800 ticks) |
+| **`Ramp`** (a segment) | the same in binary32 | ≤ 1e-6 over 10⁶ ticks |
+| `dsp`'s per-tick division in `Float` (test only) | — | **4.5e-4** over 2²⁰ ticks; a 2²⁵-tick ramp does not move on its first tick, because (2²⁵−1)/2²⁵ rounds to 1 |
 
-`Ramp` lands exactly, stays monotone and between its ends after retargeting (quickcheck over 1 to 2²⁰ ticks), and tracks `dsp`'s ramp within four binary32 steps of its values. The bound holds while 1/N exceeds about three binary32 rounding steps, about 2²² ticks (87 s at 48 kHz); longer ramps were not tested.
+`Ramp` lands exactly, stays monotone and between its ends after retargeting (quickcheck over 1 to 2²⁰ ticks), and tracks `dsp`'s ramp within four binary32 steps of its values. The bound holds while 1/N exceeds about three binary32 rounding steps, about 2²² ticks (87 s at 48 kHz); longer ramps were not tested. A span beyond binary32 range has no finite step, so the ramp jumps to its target instead of producing NaN. `Ticks` refuses a negative, NaN or endless duration and a sample rate that is not positive.
 
 ### Envelope
 
@@ -84,26 +91,26 @@ The board column is one SRAM firmware image: `osc_d_trig` is Sapling's Double os
 
 Each whole stage takes its length in ticks and ends on its exact level. `Adsr` takes the same within one tick, and every level is within one stage step of `Adsr`'s (quickcheck). With lengths `Adsr` reaches exactly, the two stay within 1e-6 throughout. `Adsr` sometimes takes one tick more because its accumulated level falls short: a 3 ms attack at 48 kHz, exactly 144 samples, reaches 1 on tick 145.
 
-A stage that restarts partway keeps its rate and takes `⌈share · length⌉` ticks. Examples are a retrigger from a ringing level and a release from below sustain. Its line is anchored at the end, so its first value lies within one step of the level it starts from: from 0.125 with a 4-tick attack, the levels are 0.25, 0.5, 0.75, 1 where `Adsr` gives 0.375, 0.625, 0.875, 1. Lengths are whole ticks (`⌈seconds · rate⌉`, as `RampTime`), so a fractional stage length is rounded up. Nothing in a gate, strike or parameter change uses `Double`: lengths and sustain are checked when made, and a stage start costs two `Float` divisions and one `ceil`.
+A stage that restarts partway keeps its rate and takes `⌈share · length⌉` ticks. Examples are a retrigger from a ringing level and a release from below sustain. Its line is anchored at the end, so its first value lies within one step of the level it starts from: from 0.125 with a 4-tick attack, the levels are 0.25, 0.5, 0.75, 1 where `Adsr` gives 0.375, 0.625, 0.875, 1. Lengths are whole ticks (`⌈seconds · rate⌉`, as `RampTime`), so a fractional stage length is rounded up. Until its first tick, such a stage still reports, releases from and copies the level last played, not its line's anchored start: a note released at once after a retrigger from 0.125 releases from 0.125. Nothing in a gate, strike or parameter change uses `Double`: lengths and sustain are checked when made, and a stage start costs two `Float` divisions and one `ceil`.
 
 ### Glide
 
-`study` `StepSmootherDouble` checks the weight once and drops `Smoothable for PhaseStep`'s per-sample `is_finite` and clamps; every value matches `dsp` bit for bit (quickcheck). The candidate `StepSmoother` holds the exact current step and moves `share · (target − current) + carry` a tick, truncated to whole units, carrying the fraction. Its rounding is at most one binary32 rounding of each tick's move. It ends on its target, stays monotone and within 0.1 cent of `ParamSmoother[PhaseStep]` (or 0.02 Hz near 0 Hz), and lands on the first tick at a near-zero time across the full step range. Its time constant at 20 ms, 1 s and 10 s is within 1 % (the 10 s one within 5e-7), and its last jump is under one unit. The share comes from `−expm1(−1 / (seconds · rate))`, so a long time constant keeps its precision.
+`study` `StepSmootherDouble` checks the weight once and drops `Smoothable for PhaseStep`'s per-sample `is_finite` and clamps; every value matches `dsp` bit for bit (quickcheck). The candidate `StepSmoother` holds the exact current step and moves `share · (target − current) + carry` a tick, truncated to whole units, carrying the fraction. A tick rounds the distance (beyond 2²⁴ units), the product and the sum in binary32; a move that falls short of the target only by the rounding of the distance takes it. The share comes from `−expm1(−1 / (seconds · rate))` and is at least 2⁻²⁴: below that, adding it no longer moves a carry in [½, 1), and a glide over 700 s at 48 kHz stalled one unit short of its target. The glide ends on its target, stays monotone and within 0.1 cent of `ParamSmoother[PhaseStep]` (or 0.02 Hz near 0 Hz), lands on the first tick at a near-zero time across the full step range (also 2²⁴ + 1 units, which binary32 rounds down), and lands a one-unit glide at the slowest share. Its time constant at 20 ms, 1 s and 10 s is within 1 % (the 10 s one within 5e-7), and its last jump is at most one unit.
 
 ### Effects separated
 
 | Change, alone | Error effect | Cost effect on the board (SRAM, µs per call) |
 |---|---|---|
-| Sine approximation (Double phase, Double polynomial vs core `sin`) | waveform error −153.7 → −153.6 dBc (both limited by Float output) | 1.886 → 2.912: a Double polynomial in MoonBit is slower than the Pico SDK `sin` |
-| Precision of the sine (Double → Float polynomial, Double phase) | −153.6 → −140.3 dBc | 2.912 → 0.892 |
-| Phase representation (Double → Q0.32, Float polynomial) | −140.3 → −145.1 dBc; frequency error 8e-11 → 6.8e-4 cent | 0.892 → 0.273 |
+| Sine approximation (Double phase, the candidate polynomial in Double vs core `sin`) | waveform error −153.7 → −147.5 dBc at 997 Hz, −158.3 → −147.2 at 18 kHz | 1.886 → 2.912: a Double polynomial in MoonBit is slower than the Pico SDK `sin` |
+| Precision of the sine (Double → Float polynomial, Double phase folded first) | −147.5 → −145.1 dBc | 2.912 → 0.892 |
+| Phase representation (Double → Q0.32, Float polynomial) | none in waveform error (−145.1 dBc); frequency error 8e-11 → 6.8e-4 cent | 0.892 → 0.273 |
 | Ramp algorithm (per-tick division → countdown), Double | within 1e-9 of `dsp`'s values | no `ParamRamp` part on the board (#450); the countdown takes 0.742 |
 | Ramp precision (Double → Float countdown) | ≤ 1e-6 from the line | 0.742 → 0.148 |
 | Envelope algorithm (per-tick division → precomputed), Double | none: identical bits | 1.374 → 0.741 |
 | Envelope precision (Double → Float, accumulated) | 60 s decay ends 0.79 % early | 0.741 → 0.214 |
 | Envelope algorithm (accumulated → segment stages), Float | whole stages exact; `Adsr` within one tick; restarts anchored at the end | 0.214 → 0.224 |
 | Glide validation (per sample → once), Double | none: identical bits | 3.633 → 1.530; the baseline also scales its target every call (`step_scale` alone: 0.593) |
-| Glide representation (Double → exact Q0.32 with carry) | within 0.1 cent; last jump under one unit | 1.530 → 0.466 |
+| Glide representation (Double → exact Q0.32 with carry) | within 0.1 cent; last jump at most one unit | 1.530 → 0.466 |
 
 ### Composite voice
 
@@ -114,70 +121,71 @@ A stage that restarts partway keeps its rate and takes `⌈share · length⌉` t
 | Powers of two in samples, which `Adsr` reaches exactly | **−119.5 dBFS** | −31.8 dBFS | −42.1 dBFS |
 | STRIKE's 3 ms attack and 35 ms pitch drop | −53.1 dBFS | −38.5 dBFS | −34.1 dBFS |
 
-Precision passes where the two can be compared: −119.5 dBFS from silence. The other windows measure the envelope's rules, not rounding. Restarted from a ringing level, the attack's line is anchored at 1 where `Adsr` adds from the ringing level. With STRIKE's lengths, `Adsr` also ends a stage one tick late. Phase modulation turns either into a difference in the carrier. Rendering in blocks of 1, 64 or 256 samples gives identical samples.
+The criterion **fails** with STRIKE's lengths: −53.1 dBFS after a strike from silence. It passes, −119.5 dBFS, only with lengths `Adsr` reaches exactly, a restriction added after the first run. The STRIKE-length windows measure stage timing, from both sides: `Adsr` accumulates 1/144 per tick of a 3 ms attack and reaches 1 on tick 145, the envelope on tick 144; and 35 ms is 1680.0000000000002 samples in `Double`, which `Ticks` takes as 1681 whole ticks (slope 1/1681) where `Adsr` moves 1/1680.0000000000002 a tick. Restarted from a ringing level, the attack's line is anchored at 1 where `Adsr` adds from the ringing level. Phase modulation turns each into a difference in the carrier. Rendering in blocks of 1, 64 or 256 samples gives identical samples.
 
 ## Generated code
 
-[`voice-codegen.py`](voice-codegen.py) builds `scripts/native_render_allocations` (candidates, comparison variants and `dsp`'s Double parts in one program) for Cortex-M33 with `-fno-inline`, so each function keeps its body. It also builds [`voice-probe.mbt.txt`](voice-probe.mbt.txt) against a copy of both packages on wasm-gc and JS. It fails on any software double call, double instruction, conversion to double or allocation in the per-sample functions, and when it finds no body to check; it passes. Selected Cortex-M33 rows:
+[`voice-codegen.py`](voice-codegen.py) builds `scripts/native_render_allocations` (candidates, comparison variants and `dsp`'s Double parts in one program) for Cortex-M33 with `-fno-inline`, so each function keeps its body. It also builds [`voice-probe.mbt.txt`](voice-probe.mbt.txt) against a copy of both packages on wasm-gc and JS. From fixed roots (`HitVoice::tick`, `render`, `strike`, `OscQ32::tick_sine`, `StepSmoother::tick`, `set_target`, `Ramp::tick`, `set_target`, `Envelope::tick`, `gate_on`, `gate_off`, `StepQ32::from_turns_float`, and the binary32 variants) it follows every call and checks each function reached. On Cortex-M33 a call must go to another reached MoonBit function or to an allowlisted single-precision or runtime helper; on wasm-gc no `f64` operation, conversion or allocation may appear. A missing root fails the check unless it is listed as inlined into a scanned root. On JS only allocation patterns are checked. It passes, and fails when a Double operation is put into `Envelope::enter`. Selected Cortex-M33 rows (instructions, relocation lines excluded):
 
-| Function | Instructions | Library calls |
+| Function | Instructions | Calls |
 |---|---:|---|
-| `HitVoice::tick` | 87 | own parts only |
-| `OscQ32::tick_sine` + `sine_of_q32` + `sine_quarter` | 27 + 13 + 24 | none |
-| `units_of_turns` (PM offset and audio-path step) | 38 | core `Float::trunc`, `Float::to_int` (MoonBit code) |
-| `Segment::tick`; `Ramp::tick`; `Envelope::tick` | 13; 2; 22 | none |
-| `StepSmoother::tick` | 68 | core `Float::to_int` |
-| `dsp` `Adsr::tick` | 161 | `__aeabi_ddiv`×3, `__aeabi_dcmple`×7, `__aeabi_dsub`×3, `__aeabi_d2f`×3, … |
-| `dsp` `ParamRamp[PhaseStep]::tick` | 45 | `__aeabi_i2d`×2, `__aeabi_ddiv`, `toward` (`is_finite`×2, 9 more double calls) |
-| `dsp` `trig::sine_of_turns` | 15 | `__aeabi_dmul`, `__aeabi_dadd`, `sin` |
+| `HitVoice::tick` | 74 | own parts only |
+| `OscQ32::tick_sine` + `sine_of_q32` + `sine_quarter` | 24 + 11 + 19 | none |
+| `units_of_turns` (PM offset and audio-path step) | 31 | core `Float::trunc`, `Float::to_int` (MoonBit code) |
+| `Float::to_int` (core) | 21 | none |
+| `Segment::tick`; `Ramp::tick`; `Envelope::tick` | 13; 1; 21 | none |
+| `StepSmoother::tick` | 66 | core `Float::to_int`, `Float::trunc` |
+| `dsp` `Adsr::tick` | 140 | `__aeabi_ddiv`×3, `__aeabi_dcmple`×7, `__aeabi_dsub`×3, `__aeabi_d2f`×3, … |
+| `dsp` `ParamRamp[PhaseStep]::tick` | 41 | `__aeabi_i2d`×2, `__aeabi_ddiv`, `toward` (`is_finite`×2, 9 more double calls) |
+| `dsp` `trig::sine_of_turns` | 10 | `__aeabi_dmul`, `__aeabi_dadd`, `sin` |
 
 - **Native C**: `float` fields and arithmetic; `-ffp-contract=off` keeps separate `vmul`/`vadd`. The `softfp` ABI moves every `Float` argument and result between core and FPU registers at a non-inlined call.
-- **wasm-gc**: only `f32` arithmetic in the candidates, no `f64` operation, no `f64.promote_f32`/`f32.demote_f64`, no `struct.new`/`array.new`. moonc inlines `units_of_turns` and `whole_units` into their callers.
-- **JS**: each binary32 operation is wrapped in `Math.fround` (15 in `sine_quarter`), with no allocation. The probe printed the same sum, 15659.819, on native, wasm-gc and JS. Every test, including the recorded measurements, passes on native, wasm, wasm-gc and JS: rounding agrees. Performance does not (below).
+- **wasm-gc**: only `f32` arithmetic in the reached functions, no `f64` operation, no `f64.promote_f32`/`f32.demote_f64`, no `struct.new`/`array.new`.
+- **JS**: each binary32 operation is wrapped in `Math.fround` (15 in `sine_quarter`), with no allocation pattern; JS is not checked for Double arithmetic. The probe printed the same sum, 15789.001, on native, wasm-gc and JS. Every test, including the recorded measurements, passes on native, wasm, wasm-gc and JS: rounding agrees. Performance does not (below).
 
 ## Host timings
 
-`moon bench` on the shared host, µs per 256 calls, mean of 10 batches; these do not predict a Cortex-M33 without a double-precision FPU.
+`moon bench` on the shared host, µs per 256 calls, mean of 10 batches; these do not predict a Cortex-M33 without a double-precision FPU. The host was busier than in earlier runs (load about 1), so compare within a column, not with older numbers.
 
 | Part | native | wasm-gc | JS |
 |---|---:|---:|---:|
-| sine, `dsp` `Oscillator` | 4.18 | 5.50 | 5.80 |
-| sine, Q0.32 | 2.48 | 2.33 | 4.83 |
-| sine, binary32 phase | 2.48 | 3.61 | 11.31 |
-| PM pair, `dsp` (with `scale` per sample) / Q0.32 | 14.70 / 5.12 | 11.45 / 5.73 | 14.58 / 14.37 |
-| ramp moving, `dsp` / `Ramp` | 2.30 / 2.07 | 3.61 / 2.36 | 2.84 / 2.62 |
-| ADSR decaying, `dsp` / `Envelope` | 2.29 / 2.25 | 3.13 / 2.34 | 2.72 / 2.60 |
-| glide, `dsp` / `StepSmoother` | 2.97 / 2.59 | 3.67 / 3.24 | 3.60 / 3.92 |
-| voice struck every block, Double mirror / candidates | 15.44 / 7.49 | 25.23 / 14.00 | 31.87 / **36.24** |
+| sine, `dsp` `Oscillator` | 4.77 | 7.12 | 6.70 |
+| sine, Q0.32 | 2.69 | 2.66 | 5.99 |
+| sine, binary32 phase | 2.78 | 4.08 | 12.58 |
+| PM pair, `dsp` (with `scale` per sample) / Q0.32 | 17.55 / 6.31 | 13.78 / 7.02 | 18.26 / 17.91 |
+| ramp moving, `dsp` / `Ramp` | 2.50 / 2.41 | 4.16 / 2.83 | 3.28 / 3.07 |
+| ADSR decaying, `dsp` / `Envelope` | 2.73 / 2.54 | 3.83 / 2.72 | 3.38 / 3.24 |
+| glide, `dsp` / `StepSmoother` | 3.41 / 3.04 | 4.20 / 3.70 | 4.17 / 4.86 |
+| voice struck every block, Double mirror / candidates | 17.55 / 9.11 | 28.29 / 16.59 | 40.00 / **49.95** |
 
-On JS the candidate voice is 14 % slower than the Double mirror, because of `Math.fround` and unsigned-integer coercions. The browser renders on wasm-gc, where it is 45 % faster; the JS backend does not render audio today.
+The Double mirror's `strike` takes tunings and stage times prepared outside the timed loop, as the candidate's does. On JS the candidate voice takes 25 % more time than the Double mirror, because of `Math.fround` and unsigned-integer coercions. The browser renders on wasm-gc, where it takes 41 % less time (1.7×); the JS backend does not render audio today.
 
 ## Board estimate
 
-[`voice-m33-count.py`](voice-m33-count.py) compiles [`voice-m33-count.mbt.txt`](voice-m33-count.mbt.txt) against a copy of both packages as Sapling's firmware is compiled (`-O3`, inlining on). It runs the result in the Unicorn emulator and counts executed instructions. It also runs Sapling's own `float_mul_add`, `float_sin_poly` and `osc_q32_f_poly` through closures, as Sapling's harness does, to convert instructions to cycles with the board times Sapling measured for them.
+[`voice-m33-count.py`](voice-m33-count.py) compiles [`voice-m33-count.mbt.txt`](voice-m33-count.mbt.txt) against a copy of both packages as Sapling's firmware is compiled (`-O3`, inlining on). It runs the result in the Unicorn emulator and counts executed instructions. It also runs Sapling's own `float_mul_add`, `float_sin_poly` and `osc_q32_f_poly` through closures, as Sapling's harness does, to convert instructions to cycles with the board times of those same parts in the image the voice was timed in (read from its serial log). The voice runs STRIKE's Kick and Snare, converted as the board parts convert them.
 
 | Calibration part | Instructions per call, less empty call | Board µs per call | Cycles per instruction at 150 MHz |
 |---|---:|---:|---:|
-| `float_mul_add` | 7.0 | 0.073 | 1.56 |
-| `float_sin_poly` | 32.5 | 0.333 | 1.54 |
-| `osc_q32_f_poly` | 33.7 | 0.330 | 1.47 |
+| `float_mul_add` | 7.0 | 0.0666 | 1.43 |
+| `float_sin_poly` | 32.5 | 0.3216 | 1.48 |
+| `osc_q32_f_poly` | 33.7 | 0.3233 | 1.44 |
 
 | Prototype voice at 32 kHz | Instructions per sample | Estimate, µs per sample | Board, SRAM: slowest block ÷ 256 |
 |---|---:|---:|---:|
 | Struck every block, alternating tunings, worst block (strike included, about 650 instructions) | 213.6 | 2.09–2.23 | 2.049 |
 | Never struck | 152.5–153.7 | 1.49–1.60 | 1.541 |
 
-The estimate came within 2–9 % of the board: the struck voice ran at 1.44 cycles per instruction, just below the calibration parts' 1.47–1.56.
+The board column is the image before the review fixes; the emulator rows are the fixed code with same-image calibration, so the two are not yet compared (run 2 pending).
 
-Where the instructions go, per sample of the worst block, counted function by function in a build without inlining (402 in all). Inlining removes about half of that, mostly calls and `softfp` moves.
+Where the instructions go, per sample of the worst block, counted function by function in a build without inlining (406 in all). Inlining removes about half of that, mostly calls and `softfp` moves.
 
 | Part | Instructions per sample |
 |---|---:|
-| nine segment ticks (six ramps, three envelopes) | 133 |
-| `Float` to Q0.32 conversions (`units_of_turns` ×3, `Float::to_int` ×5) | 101 |
+| nine segment ticks (six ramps, three envelopes, stage starts) | 135 |
+| `Float` to Q0.32 conversions (`units_of_turns` ×3, `Float::to_int` ×5) | 103 |
 | two sines (`OscQ32::tick_sine`, `sine_of_q32`, `sine_quarter`) | 83 |
 | `HitVoice::tick` itself: blends, PM depth, drive curve with one `vdiv` | 74 |
-| `render` loop | 10 |
+| `render` loop and the strike | 11 |
 
 Each `Float::to_int` compares NaN and both bounds before the C cast (core `float/to_int.mbt`, toolchain above), though `vcvt` already saturates and takes NaN to 0 on this core. The idle voice still costs 75 % of a struck one on the board (72 % in the emulator). Next experiments, in order:
 
@@ -190,6 +198,8 @@ None of them needs `Double`.
 For #327's target (four PM voices at 48 kHz, worst block ≤ 70 % including control and conversion), four of these voices measured 2,201 µs in their slowest 256-frame block from SRAM and 2,190 µs from flash: 41 % of the 5,333 µs block, or 45 % with #443's 182 µs conversion, before `control`. CHROMA's four Double PM tones (`timbre=B tones=4`) take 10,322 µs in the same image. A chord voice (two sines, one glide, one envelope) does less work per sample than this drum voice; it was not measured.
 
 ## Board measurements
+
+**Pending re-run.** The board figures in this section, in the Result and in the board columns above were measured before the review fixes (the envelope's kept level, the glide's bounds, the bench parts timing `Double` variants without narrowing). The fixed firmware (run 2) has not been measured yet; the figures below describe the images named by their SHA-256.
 
 Measured 2026-12-11 on a Pico 2 H at 150 MHz, Sapling `38ac873` with the parts below, three full rounds from SRAM and three from flash. Each `part=` line agrees across rounds within 0.001 µs per call from SRAM and 0.008 µs from flash; its slowest block within 1.1 µs and 22 µs. Both images print `38ac873-dirty` (the bench packages are copied in and moondsp is linked from Sapling's checkout); the UF2s are identified by SHA-256 below. Logs, taken from the owner's pasted terminal output in this session's history: [SRAM](board/2026-12-11-voice-sram-fe100535.txt), [flash](board/2026-12-11-voice-flash-dd425bd4.txt).
 
@@ -236,5 +246,5 @@ NEW_MOON_MOD=0 moon test proto/float_voice proto/float_voice/study --target all
 NEW_MOON_MOD=0 moon bench --target native -p dowdiness/moondsp/proto/float_voice/study   # also wasm-gc, js
 python3 scripts/check-native-render-allocations.py
 python3 docs/performance/float-study/voice-codegen.py
-uv run --with unicorn --with pyelftools --with capstone docs/performance/float-study/voice-m33-count.py
+uv run --with unicorn --with pyelftools docs/performance/float-study/voice-m33-count.py
 ```

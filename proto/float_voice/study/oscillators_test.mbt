@@ -12,7 +12,7 @@ test "counterexample: a binary32 phase at 0.5 turn never moves at 1 mHz" {
 }
 
 ///|
-test "the Float and Double polynomials stay within 3e-7 and 4e-9 of sin across every fold and wrap boundary" {
+test "the Float and Double polynomials stay within 3e-7 and 5e-8 of sin across every fold and wrap boundary" {
   let turns = []
   for boundary in [0.0, 0.25, 0.5, 0.75, 1.0] {
     for k in 0..<=64 {
@@ -37,7 +37,8 @@ test "the Float and Double polynomials stay within 3e-7 and 4e-9 of sin across e
     )
   }
   assert_true(float_error <= 3.0e-7)
-  assert_true(double_error <= 4.0e-9)
+  // The candidate's binary32 coefficients in exact arithmetic: 4.93e-8.
+  assert_true(double_error <= 5.0e-8)
   inspect(@study.sine_of_turns(0.5), content="0")
   inspect(@study.sine_of_turns(1.0), content="0")
 }
@@ -128,19 +129,19 @@ test "measured: waveform error in dBc at 20 Hz, 997 Hz and 18 kHz (production, D
   inspect(
     distortions(20.0).map(one_decimal).join(" "),
     content=(
-      #|-153.3 -153.2 -140.4 -145.4 -145.2
+      #|-153.3 -147.9 -145.1 -145.4 -145.2
     ),
   )
   inspect(
     distortions(997.0).map(one_decimal).join(" "),
     content=(
-      #|-153.7 -153.6 -140.3 -145.4 -145.1
+      #|-153.7 -147.5 -145.1 -145.4 -145.1
     ),
   )
   inspect(
     distortions(18000.0).map(one_decimal).join(" "),
     content=(
-      #|-158.3 -158.3 -147.2 -147.2 -147.2
+      #|-158.3 -147.2 -147.2 -147.2 -147.2
     ),
   )
 }

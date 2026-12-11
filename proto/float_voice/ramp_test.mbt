@@ -119,8 +119,10 @@ test "a ramp follows the production ramp within 4 binary32 steps of its values' 
 }
 
 ///|
-test "a ramp of 2^20 ticks stays within 1e-6 of the line" {
-  let ticks = 1048576
+test "a ramp of 10^6 ticks stays within 1e-6 of the line" {
+  // Not a power of two: over 2^20 ticks every value is exact in binary32,
+  // so an accumulating ramp would pass too (it is 9.5e-3 off here).
+  let ticks = 1000000
   let ramp = @float_voice.Ramp(0.0, length=@float_voice.Ticks::of_count(ticks))
   ramp.set_target(1.0)
   let mut worst = 0.0
@@ -130,6 +132,16 @@ test "a ramp of 2^20 ticks stays within 1e-6 of the line" {
     )
   }
   assert_true(worst <= 1.0e-6)
+}
+
+///|
+test "a span beyond binary32 reaches its target at once instead of NaN" {
+  let ramp = @float_voice.Ramp(-3.0e38, length=@float_voice.Ticks::of_count(4))
+  ramp.set_target(3.0e38)
+  for _ in 0..<4 {
+    assert_eq(ramp.tick(), 3.0e38)
+  }
+  assert_eq(ramp.current(), 3.0e38)
 }
 
 ///|
@@ -152,4 +164,19 @@ test "panic: a negative tick count" {
 ///|
 test "panic: a duration beyond 2^31 - 1 ticks" {
   ignore(@float_voice.Ticks::of_seconds(1.0e6, 48000.0))
+}
+
+///|
+test "panic: a duration at a negative sample rate" {
+  ignore(@float_voice.Ticks::of_seconds(1.0, -48000.0))
+}
+
+///|
+test "panic: a duration of NaN seconds" {
+  ignore(@float_voice.Ticks::of_seconds(@double.not_a_number, 48000.0))
+}
+
+///|
+test "panic: an endless duration" {
+  ignore(@float_voice.Ticks::of_seconds(@double.infinity, 48000.0))
 }

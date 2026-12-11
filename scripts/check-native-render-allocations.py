@@ -95,7 +95,9 @@ METHODS = (
     "process__pulse",
     "process__waveform",
     "phase",
+    "set__phase",
     "copy__state__from",
+    "set__phase__units",
     "read",
     "write",
     "tick",
@@ -117,6 +119,63 @@ METHODS = (
     "move__to",
     "from__turns__float",
 )
+# Public, non-constructor methods of each audited #458 prototype type. Keeping
+# this inventory type-scoped prevents a same-named method on another type from
+# masking a missing probe call. Factories and constructors are intentionally
+# excluded; expected inlining exceptions must name a pair and explain why.
+PROTOTYPE_METHODS = {
+    "7StepQ32": ("turns", "units", "of__units", "from__turns__float"),
+    "6OscQ32": ("reset", "phase__units", "phase", "set__phase__units", "copy__state__from"),
+    "7Segment": (),
+    "4Ramp": ("current", "set__target", "tick"),
+    "8Envelope": ("configure", "stage", "level", "gate__on", "gate__off", "reset", "copy__state__from", "tick"),
+    "12StepSmoother": ("current", "target", "reset", "set__target", "tick"),
+    "8HitVoice": ("strike", "tick", "render"),
+    "8OscFloat": ("phase", "set__phase", "tick__sine"),
+    "15OscDoubleNarrow": ("phase", "set__phase", "tick__sine"),
+    "13OscDoublePoly": ("phase", "set__phase", "tick__sine"),
+    "10RampDouble": ("current", "target", "reset", "set__target", "tick"),
+    "10AdsrDouble": ("configure", "stage", "level", "gate__on", "gate__off", "reset", "copy__state__from", "tick"),
+    "9AdsrFloat": ("configure", "stage", "level", "gate__on", "gate__off", "tick"),
+    "18StepSmootherDouble": ("set__target", "current", "tick"),
+}
+EXPECTED_INLINED = {
+    (owner, name): "moonc inlines it into the probe, so it has no function of its own to audit; its body only reads or writes fields (and divides once in AdsrDouble::copy_state_from)"
+    for owner, name in (
+        ("10AdsrDouble", "copy__state__from"),
+        ("10AdsrDouble", "gate__on"),
+        ("10AdsrDouble", "level"),
+        ("10AdsrDouble", "reset"),
+        ("10AdsrDouble", "stage"),
+        ("10RampDouble", "current"),
+        ("10RampDouble", "reset"),
+        ("10RampDouble", "target"),
+        ("12StepSmoother", "current"),
+        ("12StepSmoother", "target"),
+        ("13OscDoublePoly", "phase"),
+        ("13OscDoublePoly", "set__phase"),
+        ("15OscDoubleNarrow", "phase"),
+        ("15OscDoubleNarrow", "set__phase"),
+        ("18StepSmootherDouble", "current"),
+        ("18StepSmootherDouble", "set__target"),
+        ("4Ramp", "current"),
+        ("6OscQ32", "copy__state__from"),
+        ("6OscQ32", "phase"),
+        ("6OscQ32", "phase__units"),
+        ("6OscQ32", "reset"),
+        ("6OscQ32", "set__phase__units"),
+        ("7StepQ32", "of__units"),
+        ("7StepQ32", "turns"),
+        ("7StepQ32", "units"),
+        ("8Envelope", "level"),
+        ("8Envelope", "stage"),
+        ("8OscFloat", "phase"),
+        ("8OscFloat", "set__phase"),
+        ("9AdsrFloat", "gate__on"),
+        ("9AdsrFloat", "level"),
+        ("9AdsrFloat", "stage"),
+    )
+}
 REQUIRED = (
     "begin__block",
     "next__onset",
@@ -192,15 +251,33 @@ def main():
         for pkg, owner, excluded in TYPES:
             match = re.search(rf"{pkg}{owner}\d+(\w+?)(?:_2einner)?(?:G|$)", name)
             if match and not any(skip in name for skip in excluded):
-                return match.group(1)
+                method_name = match.group(1)
+                return (owner, method_name) if owner in PROTOTYPE_METHODS else method_name
         return None
 
     roots = [name for name in functions if method(name) is not None]
     found = {method(name) for name in roots}
-    missing = [m for m in REQUIRED if m not in found]
+    prototype_found = {pair for pair in found if isinstance(pair, tuple)}
+    expected_pairs = {
+        (owner, method_name)
+        for owner, methods in PROTOTYPE_METHODS.items()
+        for method_name in methods
+    }
+    missing_pairs = sorted(expected_pairs - prototype_found - set(EXPECTED_INLINED))
+    if missing_pairs:
+        formatted = ", ".join(f"{owner}::{name}" for owner, name in missing_pairs)
+        sys.exit(f"{PACKAGE}: prototype methods missing from probe: {formatted}")
+    inlined_pairs = sorted(expected_pairs & set(EXPECTED_INLINED))
+    for owner, name in inlined_pairs:
+        print(f"not in program or inlined, not checked: {owner}::{name} ({EXPECTED_INLINED[(owner, name)]})")
+    found_names = {
+        item[1] if isinstance(item, tuple) else item
+        for item in found
+    }
+    missing = [m for m in REQUIRED if m not in found_names]
     if missing:
         sys.exit(f"{PACKAGE}: no {', '.join(missing)} in the program")
-    inlined = [m for m in METHODS if m not in found]
+    inlined = [m for m in METHODS if m not in found_names]
     if inlined:
         print(f"not in the program or inlined, not checked: {', '.join(inlined)}")
     seen = set()

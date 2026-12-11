@@ -37,6 +37,20 @@ fn main {
     sustain=@float_voice.SustainLevel(0.5),
     release=ticks(960),
   )
+  let float_osc = @study.OscFloat()
+  let float_adsr = @study.AdsrFloat(
+    attack=0.003,
+    decay=0.3,
+    sustain=0.5,
+    release=0.1,
+  )
+  float_adsr.gate_on()
+  let mut float_sum : Float = 0.0
+  for i in 0..<128 {
+    float_sum = float_sum + float_osc.tick_sine(step=220.0 / 48000.0) + float_adsr.tick()
+  }
+  float_adsr.gate_off()
+  float_sum = float_sum + float_adsr.tick()
   let block = FixedArray::make(128, (0.0 : Float))
   let mut sum : Float = 0.0
   for b in 0..<200 {
@@ -56,5 +70,5 @@ fn main {
         env.tick()
     }
   }
-  println(sum)
+  println(sum + float_sum)
 }

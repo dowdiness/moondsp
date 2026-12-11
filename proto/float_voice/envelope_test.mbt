@@ -236,3 +236,38 @@ test "a 60 s decay at 32 kHz ends after exactly 1,920,000 ticks on 0, within 1e-
   assert_eq(env.level(), 0.0)
   assert_true(worst <= 1.0e-6)
 }
+
+///|
+test "a retrigger keeps the level it was played at, so a release at once starts from it" {
+  let env = envelope(4, 0, 0.5, 4)
+  env.gate_on()
+  ignore(env.tick())
+  env.gate_off()
+  for _ in 0..<2 {
+    ignore(env.tick())
+  }
+  assert_eq(env.level(), 0.125)
+  env.gate_on()
+  // The attack's line is anchored at 1, four ticks of 1/4 away, but the
+  // level is still the one just played.
+  assert_eq(env.level(), 0.125)
+  env.gate_off()
+  assert_true(env.stage() == Release)
+  let first = env.tick()
+  assert_true(first > 0.0 && first < 0.125)
+}
+
+///|
+test "a copy into another attack length keeps the copied level until it ticks" {
+  let source = envelope(10, 10, 0.0, 10)
+  source.gate_on()
+  for _ in 0..<5 {
+    ignore(source.tick())
+  }
+  let copy = envelope(15, 10, 0.0, 10)
+  copy.copy_state_from(source)
+  assert_eq(copy.level(), 0.5)
+  copy.gate_off()
+  let first = copy.tick()
+  assert_true(first < 0.5 && first > 0.4)
+}

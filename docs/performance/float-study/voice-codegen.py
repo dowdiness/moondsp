@@ -1,19 +1,16 @@
 #!/usr/bin/env python3
 """Generated-code check of the #458 stage B prototypes (proto/float_voice).
 
-1. Cortex-M33 (RP2350): builds scripts/native_render_allocations, which runs
-   both the prototypes and the unchanged Double voice parts of `dsp`, compiles
-   its generated C with arm-none-eabi-gcc as Sapling's Pico 2 H firmware does
-   (`-mfloat-abi=softfp`, `-O3`, MoonBit's `-fwrapv -fno-strict-aliasing
-   -ffp-contract=off`) plus `-fno-inline`, so every function keeps its own
-   body, and lists each function's library calls. Fails if a per-sample
-   candidate calls a software double routine (`__aeabi_d*`, `__aeabi_f2d`,
-   `__aeabi_?2d`), allocates, or uses a double-precision instruction.
-2. wasm-gc and JS: copies the package's sources into a temporary module that
-   imports no moondsp package, builds docs/performance/float-study/
-   voice-probe.mbt.txt, and reads each candidate's function body: f32 versus
-   f64 operations and allocations on wasm-gc, `Math.fround` and allocations
-   in JS.
+1. Cortex-M33 (RP2350): builds scripts/native_render_allocations, compiles its
+   generated C with arm-none-eabi-gcc using MoonBit's firmware flags plus
+   `-fno-inline`, then follows relocations from fixed per-sample roots. Every
+   reachable function is checked for double instructions and every call target
+   must be a reachable MoonBit function or an explicitly allowlisted float32 or
+   runtime helper.
+2. wasm-gc and JS: copies the package sources into a temporary module and
+   follows calls from the same roots. wasm-gc checks f32/f64 operations and
+   allocations; JS checks `Math.fround` counts and conservative allocation
+   patterns only (not numeric precision).
 
 Run from the repository root with the MoonBit toolchain, arm-none-eabi-gcc
 and objdump on PATH. Writes nothing in the checkout except moon's _build.
@@ -44,38 +41,38 @@ M33_FLAGS = [
     "-ffunction-sections",
 ]
 PROTO = "5proto12float__voice"
-# Functions on the per-sample path, by mangled suffix: the candidates, the
-# STRIKE-shaped workload, and the binary32 comparison variants. moonc may
-# inline any of them but the workload's tick into its callers.
-PER_SAMPLE = (
+ROOTS = (
     "8HitVoice4tick",
     "8HitVoice6render",
+    "8HitVoice6strike",
     "6OscQ3218tick__sine",
-    "13sine__of__q32",
-    "13sine__quarter",
-    "16units__of__turns",
-    "7StepQ3218from__turns__float",
-    "4Ramp4tick",
-    "7Segment4tick",
-    "8Envelope4tick",
-    "8Envelope5enter",
-    "8Envelope8move__to",
     "12StepSmoother4tick",
-    "12whole__units",
+    "12StepSmoother11set__target",
+    "4Ramp4tick",
+    "4Ramp11set__target",
+    "8Envelope4tick",
+    "8Envelope8gate__on",
+    "8Envelope9gate__off",
+    "7StepQ3218from__turns__float",
     "8OscFloat18tick__sine",
-    "18read__phase__float",
-    "15sine__of__turns",
     "9AdsrFloat4tick",
 )
-REQUIRED = ("8HitVoice4tick",)
-# Core functions the candidates call per sample.
-CORE = (
-    "_M0MPC15float5Float5floor",
-    "_M0MPC15float5Float5trunc",
-    "_M0MPC15float5Float4ceil",
-    "_M0MPC15float5Float7to__int",
-)
-# Production per-sample parts, printed for comparison.
+# Missing helpers may be treated as inlined only when a listed caller is a
+# scanned root. All other absent or renamed helpers are failures.
+EXPECTED_INLINED = {
+    "13sine__of__q32": ("6OscQ3218tick__sine",),
+    "13sine__quarter": ("6OscQ3218tick__sine",),
+    "16units__of__turns": ("6OscQ3218tick__sine", "7StepQ3218from__turns__float"),
+    "7Segment5start": ("4Ramp4tick", "8Envelope4tick"),
+    "7Segment4rest": ("4Ramp4tick", "8Envelope4tick"),
+    "7Segment5value": ("4Ramp4tick", "8Envelope4tick"),
+    "7Segment4tick": ("4Ramp4tick", "8Envelope4tick"),
+    "10next__stage": ("8Envelope4tick",),
+    "7Int3max": ("8Envelope4tick",),
+    "12whole__units": ("12StepSmoother4tick",),
+    "15sine__of__turns": ("8OscFloat18tick__sine",),
+    "18read__phase__float": ("8OscFloat18tick__sine",),
+}
 BASELINE = (
     "3dsp10Oscillator22tick__waveform",
     "3dsp11read__phase",
@@ -87,9 +84,23 @@ BASELINE = (
     "3dsp9PhaseStepP39dowdiness7moondsp3dsp10Smoothable6toward",
     "3dsp10fold__step",
 )
-FORBIDDEN = re.compile(r"^(__aeabi_d|__aeabi_f2d|__aeabi_[il]2d|__aeabi_ul2d|malloc|moonbit_malloc|moonbit_make_)")
+# Runtime references are permitted only for refcount/GC bookkeeping, and
+# explicitly enumerated float32 arithmetic/conversion helpers.
+ALLOWED_CALLS = {
+    "__aeabi_i2f", "__aeabi_ui2f", "__aeabi_f2iz", "__aeabi_f2uiz",
+    "fabsf", "sqrtf", "floorf", "ceilf", "truncf",
+    "moonbit_decref", "moonbit_incref", "moonbit_retain",
+    "moonbit_release", "moonbit_refcount_inc", "moonbit_refcount_dec",
+    "moonbit_panic",  # compiler-generated bounds-check failure path
+}
+ALLOWED_CALL_PREFIXES = ("__aeabi_f",)
+CALL_RE = re.compile(r"call\s+\$([^()\s]+)")
 
 
+def allowed_helper(target):
+    return target in ALLOWED_CALLS or (
+        target.startswith(ALLOWED_CALL_PREFIXES) and target != "__aeabi_f2d"
+    )
 def run(*args, cwd=ROOT):
     return subprocess.run(args, cwd=cwd, env=ENV, check=True, capture_output=True, text=True).stdout
 
@@ -113,9 +124,9 @@ def m33(tmp):
 
     def summary(name):
         body = functions[name]
-        insns = [l for l in body if re.match(r"\s+[0-9a-f]+:\s", l)]
+        insns = [l for l in body if re.match(r"\s+[0-9a-f]+:\s+(?!R_)[a-z]", l)]
         calls = collections.Counter(
-            m.group(1)
+            m.group(1).split("+")[0]
             for l in body
             for m in [re.search(r"R_ARM_THM_(?:CALL|JUMP24)\s+(\S+)", l)]
             if m
@@ -125,7 +136,9 @@ def m33(tmp):
         return len(insns), f32, f64, calls
 
     def short(name):
-        return re.sub(r"^_M0[A-Z]+P\d+dowdiness7moondsp\d+", "", name).replace(PROTO, "")
+        if PROTO in name:
+            name = name[name.index(PROTO):]
+        return name.replace(PROTO, "")
 
     def table(title, names):
         print(f"\n{title}")
@@ -136,29 +149,66 @@ def m33(tmp):
             listed = ", ".join(f"{short(k)}×{v}" for k, v in sorted(calls.items())) or "none"
             print(f"| `{short(name)}` | {n} | {f32} | {f64} | {listed} |")
 
-    candidates = [
-        name
-        for name in functions
-        if (PROTO in name and any(s in name for s in PER_SAMPLE)) or name.startswith(CORE)
-    ]
+    roots, failures = resolve_roots(functions, PROTO)
+    failures.extend(verify_expected_inlining(functions, PROTO, roots))
+    reachable = follow_calls(roots, functions, summary)
+    candidates = [n for n in functions if n in reachable]
     baseline = [name for name in functions if "P39dowdiness7moondsp" in name and any(s in name for s in BASELINE)]
-    table("Cortex-M33, per-sample candidates (-O3 -fno-inline)", candidates)
+    table("Cortex-M33, reachable per-sample functions (-O3 -fno-inline)", candidates)
     table("Cortex-M33, unchanged Double parts of dsp (-O3 -fno-inline)", baseline)
-    found = {s for s in PER_SAMPLE if any(s in name for name in candidates)}
-    inlined = [s for s in PER_SAMPLE if s not in found]
-    if inlined:
-        print(f"\nInlined by moonc, checked inside their callers: {', '.join(inlined)}")
-    failures = [f"not in the program: {s}" for s in REQUIRED if s not in found]
+    allowed_seen = set()
     for name in candidates:
-        n, f32, f64, calls = summary(name)
-        bad = [k for k in calls if FORBIDDEN.match(k)]
-        if bad or f64:
-            failures.append(f"{short(name)}: {', '.join(bad)}{' f64 instructions' if f64 else ''}")
+        _, _, f64, calls = summary(name)
+        for target in calls:
+            if target in functions and target in reachable:
+                continue
+            if allowed_helper(target):
+                allowed_seen.add(target)
+                continue
+            failures.append(f"{short(name)}: unallowlisted call {target}")
+        if f64:
+            failures.append(f"{short(name)}: f64 instructions")
+    print(f"\nAllowlisted Cortex-M33 helpers seen: {', '.join(sorted(allowed_seen)) or 'none'}")
+    return failures
+
+def resolve_roots(functions, namespace, suffixes=ROOTS):
+    roots, failures = set(), []
+    for suffix in suffixes:
+        matches = [name for name in functions if namespace in name and suffix in name]
+        if matches:
+            roots.update(matches)
+        elif suffix not in EXPECTED_INLINED:
+            failures.append(f"root not in program: {suffix}")
+    return roots, failures
+
+
+def verify_expected_inlining(functions, namespace, roots):
+    failures = []
+    for suffix, callers in EXPECTED_INLINED.items():
+        if any(namespace in name and suffix in name for name in functions):
+            continue
+        if not any(any(caller in root for root in roots) for caller in callers):
+            failures.append(
+                f"{namespace}: {suffix} absent without a scanned inlining caller"
+            )
     return failures
 
 
+def follow_calls(roots, functions, summary):
+    reachable, pending = set(), list(roots)
+    while pending:
+        name = pending.pop()
+        if name in reachable:
+            continue
+        reachable.add(name)
+        for target in summary(name)[3]:
+            target = target.split("+")[0]
+            if target in functions and target not in reachable:
+                pending.append(target)
+    return reachable
+
 def bodies(text, start, end_line):
-    """Function bodies by name: from a line matching `start` to `end_line`."""
+    """Extract function bodies and stop at the next top-level form."""
     found = {}
     lines = text.splitlines()
     i = 0
@@ -169,8 +219,7 @@ def bodies(text, start, end_line):
             while j < len(lines) and not re.match(end_line, lines[j]):
                 j += 1
             found[m.group(1)] = "\n".join(lines[i:j])
-            # The line that ended this body may start the next one.
-            i = j if j < len(lines) and re.match(start, lines[j]) else j + 1
+            i = j
             continue
         i += 1
     return found
@@ -209,8 +258,7 @@ def web(tmp):
         '  "moonbitlang/core/math",\n}\n\noptions("is-main": true)\n'
     )
     shutil.copy(ROOT / "docs/performance/float-study/voice-probe.mbt.txt", main / "main.mbt")
-    failures = []
-    outputs = {}
+    failures, outputs = [], {}
     for target in ("native", "wasm-gc", "js"):
         outputs[target] = run("moon", "-C", str(module), "run", "main", "--release", "--target", target).strip()
     if len(set(outputs.values())) != 1:
@@ -218,42 +266,60 @@ def web(tmp):
     print(f"\nProbe output on native, wasm-gc and JS: {outputs['native']}")
     run("moon", "-C", str(module), "build", "--release", "--target", "wasm-gc", "--output-wat")
     wat = next((module / "_build/wasm-gc/release/build/main").glob("*.wat")).read_text()
-    funcs = bodies(wat, r"^\s*\(func \$(\S+)", r"^\s*\(func ")
-    # moonc may inline any part except the voice's own tick, which the probe
-    # calls through `render`; finding none means the name match broke.
-    if not any(WEB_PROTO in n and "8HitVoice4tick" in n for n in funcs):
-        failures.append("wasm-gc: HitVoice::tick not found; nothing was checked")
-    print("\nwasm-gc, per-sample candidates that moonc kept as functions")
+    # WAT top-level forms are indented two spaces; nested instructions are deeper.
+    funcs = bodies(
+        wat,
+        r"^\s{0,2}\(func \$(\S+)",
+        r"^\s{0,2}\((?:type|import|func|memory|table|global|export|start|elem|data|tag|custom)\b",
+    )
+    web_roots, missing = resolve_roots(funcs, WEB_PROTO)
+    failures.extend(f"wasm-gc: {item}" for item in missing)
+    failures.extend(verify_expected_inlining(funcs, WEB_PROTO, web_roots))
+    reachable = follow_calls(web_roots, funcs, lambda n: (0, 0, 0, set(CALL_RE.findall(funcs[n]))))
+    print("\nwasm-gc, reachable per-sample functions")
     print("| Function | f32 ops | f64 ops | f32↔f64 | allocations | calls |")
     print("|---|---:|---:|---:|---:|---|")
-    for name, body in funcs.items():
-        if WEB_PROTO not in name or not any(s in name for s in PER_SAMPLE):
-            continue
+    for name in sorted(reachable):
+        body = funcs[name]
         f32 = len(re.findall(r"\bf32\.(?!const)\w+", body))
         f64 = len(re.findall(r"\bf64\.(?!const)\w+", body))
         mixed = len(re.findall(r"f64\.promote_f32|f32\.demote_f64", body))
         allocs = len(re.findall(r"struct\.new|array\.new|gc\.malloc", body))
-        calls = sorted(set(re.findall(r"call \$(\S+?)\)?\s", body)))
-        calls = ", ".join(web_short(c) for c in calls) or "none"
-        print(f"| `{web_short(name)}` | {f32} | {f64} | {mixed} | {allocs} | {calls} |")
+        calls = CALL_RE.findall(body)
+        print(f"| `{web_short(name)}` | {f32} | {f64} | {mixed} | {allocs} | {', '.join(web_short(c) for c in calls) or 'none'} |")
+        for target in calls:
+            if target in funcs and target in reachable:
+                continue
+            if allowed_helper(target):
+                continue
+            failures.append(f"wasm-gc {name}: unallowlisted call {target}")
         if f64 or mixed or allocs:
             failures.append(f"wasm-gc {name}: f64={f64} f32<->f64={mixed} allocations={allocs}")
     run("moon", "-C", str(module), "build", "--release", "--target", "js")
     js = next((module / "_build/js/release/build/main").glob("*.js")).read_text()
     funcs = bodies(js, r"^function (\S+)\(", r"^}$")
-    if not any(WEB_PROTO in n and "8HitVoice4tick" in n for n in funcs):
-        failures.append("js: HitVoice::tick not found; nothing was checked")
-    print("\nJS, per-sample candidates that moonc kept as functions")
-    print("| Function | Math.fround | allocations |")
+    js_roots, missing = resolve_roots(funcs, WEB_PROTO)
+    failures.extend(f"js: {item}" for item in missing)
+    failures.extend(verify_expected_inlining(funcs, WEB_PROTO, js_roots))
+    js_call = lambda n: (0, 0, 0, set(re.findall(r"\b([A-Za-z_$][\w$]*)\s*\(", funcs[n])))
+    reachable = follow_calls(js_roots, funcs, js_call)
+    print("\nJS, reachable per-sample functions (Math.fround and allocation patterns)")
+    print("| Function | Math.fround | allocation patterns |")
     print("|---|---:|---:|")
-    for name, body in funcs.items():
-        if WEB_PROTO not in name or not any(s in name for s in PER_SAMPLE):
-            continue
+    for name in sorted(reachable):
+        body = funcs[name]
         fround = body.count("Math.fround")
-        allocs = len(re.findall(r"\bnew \w|=\s*\[|\{\s*\w+:", body))
+        alloc_pattern = (
+            r"\bnew\s+\w+"
+            r"|\$make_array_len_and_init\s*\("
+            r"|=>"
+            r"|(?:^|[=(:,]|\breturn)\s*\[[^\]\n]*\]"
+            r"|(?:^|[=(:,]|\breturn)\s*\{\s*[A-Za-z_$][\w$]*\s*:"
+        )
+        allocs = len(re.findall(alloc_pattern, body))
         print(f"| `{web_short(name)}` | {fround} | {allocs} |")
         if allocs:
-            failures.append(f"js {name}: {allocs} allocations")
+            failures.append(f"js {name}: {allocs} allocation patterns")
     return failures
 
 
@@ -266,7 +332,7 @@ def main():
         for failure in failures:
             print(f"  {failure}")
         sys.exit(1)
-    print("\nOK: no software double, double instruction, conversion to double or allocation on the candidates' per-sample path.")
+    print("\nOK: reachable M33 and wasm-gc paths passed double-operation checks; JS passed its reachable-path allocation-pattern check.")
 
 
 if __name__ == "__main__":

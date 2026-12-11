@@ -1,21 +1,28 @@
 ///|
 /// A one-pole time constant at a sample rate, checked once: the share of the
 /// remaining distance covered each tick, `1 − exp(−1 / (seconds · rate))`,
-/// in (0, 1].
+/// from 2⁻²⁴ to 1.
 #valtype
 pub struct Smoothing {
   priv rest : Float
 }
 
 ///|
+/// The smallest share: a carry in [1/2, 1) still moves by it in binary32,
+/// so a glide's last unit arrives. About 349.5 s at 48 kHz.
+const MIN_SHARE : Float = 5.9604644775390625e-8
+
+///|
 /// The smoothing of `seconds` at `sample_rate` Hz; 0 seconds moves in one
-/// tick. `None` when `seconds` is negative or not finite, or so long that
-/// the share rounds to zero.
+/// tick. `None` when `seconds` is negative or not finite, `sample_rate` is
+/// not positive, or the share is below 2⁻²⁴.
 pub fn Smoothing::of_seconds(
   seconds : Double,
   sample_rate : Double,
 ) -> Smoothing? {
-  guard seconds >= 0.0 && seconds * sample_rate < @double.infinity else {
+  guard seconds >= 0.0 &&
+    sample_rate > 0.0 &&
+    seconds * sample_rate < @double.infinity else {
     return None
   }
   // `expm1` keeps the share's precision when it is tiny.
@@ -25,7 +32,7 @@ pub fn Smoothing::of_seconds(
     -@math.expm1(-1.0 / (seconds * sample_rate))
   }
   let rest = Float::from_double(rest)
-  guard rest > 0.0 else { return None }
+  guard rest >= MIN_SHARE else { return None }
   Some({ rest, })
 }
 
@@ -37,12 +44,13 @@ pub fn Smoothing::share(self : Smoothing) -> Float {
 
 ///|
 /// A one-pole glide between Q0.32 phase steps. The step is an exact integer;
-/// each tick moves it by the share of its exact distance to the target,
-/// truncated to whole units, and carries the fraction to the next tick. So
-/// the rounding of one tick is at most one binary32 rounding of that tick's
-/// move, nothing stalls however slow the glide, and no fraction is lost. A
-/// move that would reach the target takes it: every step lies between the
-/// start and the target, the glide is monotone, and it ends on the target.
+/// each tick moves it by the share of its distance to the target plus the
+/// carried fraction, truncated to whole units, and carries what is left. A
+/// tick rounds the distance (beyond 2²⁴ units), the product and the sum in
+/// binary32. With a share of at least 2⁻²⁴ the carry always grows, so no
+/// glide stalls. A move that reaches the target, exactly or within the
+/// rounding of the distance, takes it: every step lies between the start
+/// and the target, the glide is monotone, and it ends on the target.
 pub struct StepSmoother {
   priv mut current : Int32
   priv mut target : Int32
@@ -104,21 +112,25 @@ pub fn StepSmoother::tick(self : StepSmoother) -> StepQ32 {
     Float::from_int(difference)
   }
   let delta = self.rest * distance + self.carry
-  // Within half a turn `to_int` saturates at most to the distance itself.
+  // Within half a turn `to_int` saturates at most to the distance, which
+  // lands.
   let units = if wrapped { whole_units(delta) } else { delta.to_int() }
-  // A move as long as the distance, or longer by rounding, lands.
-  let lands = if wrapped {
-    delta.abs() >= distance.abs()
-  } else {
-    (units >= difference) == (difference > 0)
-  }
+  // A move as long as the distance lands, also when it falls short only by
+  // the rounding of the distance itself.
+  let lands = delta.abs() >= distance.abs() ||
+    (!wrapped && (units >= difference) == (difference > 0))
   if lands {
     self.current = target
     self.carry = 0.0
   } else {
-    // Past half a turn a binary32 move is a whole number of units.
     self.current = current + units
-    self.carry = if wrapped { 0.0 } else { delta - Float::from_int(units) }
+    // Past half a turn `units` may be shifted by a whole turn; the fraction
+    // is the move's own, nonzero only below 2²³ units.
+    self.carry = if wrapped {
+      delta - delta.trunc()
+    } else {
+      delta - Float::from_int(units)
+    }
   }
   StepQ32::of_units(self.current)
 }

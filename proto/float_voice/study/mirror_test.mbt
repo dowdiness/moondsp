@@ -116,8 +116,44 @@ impl @dsp.Smoothable for Turns with fn toward(current, target, keep) {
 }
 
 ///|
+/// A hit prepared for the Double mirror, as `HitTuning` is for the candidate
+/// voice: steps in turns and stage times, validated outside the strike.
+priv struct DoubleTuning {
+  step : Double
+  modulator_step : Double
+  drop_step : Double
+  drop_modulator_step : Double
+  drive : Double
+  peak_turns : Double
+  has_drop : Bool
+  amplitude_decay : @dsp.StageTime
+  depth_decay : @dsp.StageTime
+}
+
+///|
+fn Hit::double_tuning(self : Hit) -> DoubleTuning {
+  let step = self.hz / RATE
+  {
+    step,
+    modulator_step: step * self.ratio,
+    drop_step: step * self.pitch_drop_ratio,
+    drop_modulator_step: step * self.ratio * self.pitch_drop_ratio,
+    drive: self.drive,
+    peak_turns: self.peak_turns,
+    has_drop: self.pitch_drop_ratio > 1.0,
+    amplitude_decay: seconds(self.decay_s),
+    depth_decay: seconds(self.depth_decay_share * self.decay_s),
+  }
+}
+
+///|
 priv struct DoubleHitVoice {
   timing : Timing
+  rate : @dsp.SampleRate
+  instant : @dsp.StageTime
+  attack : @dsp.StageTime
+  drop_decay : @dsp.StageTime
+  silent : @dsp.SustainLevel
   amplitude : @dsp.Adsr
   depth : @dsp.Adsr
   pitch_drop : @dsp.Adsr
@@ -137,25 +173,23 @@ fn seconds(s : Double) -> @dsp.StageTime {
 }
 
 ///|
-fn silent() -> @dsp.SustainLevel {
-  @dsp.SustainLevel::from_valid(0.0)
-}
-
-///|
 fn DoubleHitVoice::DoubleHitVoice(hit : Hit, timing : Timing) -> DoubleHitVoice {
+  let silent = @dsp.SustainLevel::from_valid(0.0)
+  let instant = seconds(0.0)
+  let attack = seconds(timing.attack_s)
   let envelope = (decay : Double) => {
-    @dsp.Adsr(
-      attack=seconds(timing.attack_s),
-      decay=seconds(decay),
-      sustain=silent(),
-      release=seconds(0.0),
-    )
+    @dsp.Adsr(attack~, decay=seconds(decay), sustain=silent, release=instant)
   }
   let glide = @dsp.RampTime::from_valid(timing.attack_s, rate48())
   let ramp = (value : Double) => @dsp.ParamRamp(Turns(value), duration=glide)
   let step = hit.hz / RATE
   {
     timing,
+    rate: rate48(),
+    instant,
+    attack,
+    drop_decay: seconds(timing.drop_s),
+    silent,
     amplitude: envelope(hit.decay_s),
     depth: envelope(hit.depth_decay_share * hit.decay_s),
     pitch_drop: envelope(timing.drop_s),
@@ -171,52 +205,53 @@ fn DoubleHitVoice::DoubleHitVoice(hit : Hit, timing : Timing) -> DoubleHitVoice 
 }
 
 ///|
-fn DoubleHitVoice::strike(self : DoubleHitVoice, hit : Hit) -> Unit {
-  let step = hit.hz / RATE
-  let targets = [
-    (self.pitch, step),
-    (self.modulator_pitch, step * hit.ratio),
-    (self.drop_pitch, step * hit.pitch_drop_ratio),
-    (self.drop_modulator_pitch, step * hit.ratio * hit.pitch_drop_ratio),
-    (self.drive, hit.drive),
-  ]
-  let from_silence = self.amplitude.level() == 0.0
-  for target in targets {
-    if from_silence {
-      target.0.reset(Turns(target.1))
-    } else {
-      target.0.set_target(Turns(target.1))
-    }
-  }
-  if self.depth.level() == 0.0 {
-    self.peak.reset(Turns(hit.peak_turns))
+/// Jump to `value` from silence, else glide to it.
+fn retune(
+  ramp : @dsp.ParamRamp[Turns],
+  value : Double,
+  from_silence : Bool,
+) -> Unit {
+  if from_silence {
+    ramp.reset(Turns(value))
   } else {
-    self.peak.set_target(Turns(hit.peak_turns))
+    ramp.set_target(Turns(value))
   }
-  if hit.pitch_drop_ratio > 1.0 {
+}
+
+///|
+fn DoubleHitVoice::strike(self : DoubleHitVoice, hit : DoubleTuning) -> Unit {
+  let from_silence = self.amplitude.level() == 0.0
+  retune(self.pitch, hit.step, from_silence)
+  retune(self.modulator_pitch, hit.modulator_step, from_silence)
+  retune(self.drop_pitch, hit.drop_step, from_silence)
+  retune(self.drop_modulator_pitch, hit.drop_modulator_step, from_silence)
+  retune(self.drive, hit.drive, from_silence)
+  retune(self.peak, hit.peak_turns, self.depth.level() == 0.0)
+  if hit.has_drop {
     self.pitch_drop.configure(
-      attack=seconds(if from_silence { 0.0 } else { self.timing.attack_s }),
-      decay=seconds(self.timing.drop_s),
-      sustain=silent(),
-      release=seconds(0.0),
+      attack=if from_silence { self.instant } else { self.attack },
+      decay=self.drop_decay,
+      sustain=self.silent,
+      release=self.instant,
     )
     self.pitch_drop.gate_on()
   } else {
     self.pitch_drop.reset()
   }
-  for
-    envelope in [
-      (self.amplitude, hit.decay_s),
-      (self.depth, hit.depth_decay_share * hit.decay_s),
-    ] {
-    envelope.0.configure(
-      attack=seconds(self.timing.attack_s),
-      decay=seconds(envelope.1),
-      sustain=silent(),
-      release=seconds(0.0),
-    )
-    envelope.0.gate_on()
-  }
+  self.amplitude.configure(
+    attack=self.attack,
+    decay=hit.amplitude_decay,
+    sustain=self.silent,
+    release=self.instant,
+  )
+  self.amplitude.gate_on()
+  self.depth.configure(
+    attack=self.attack,
+    decay=hit.depth_decay,
+    sustain=self.silent,
+    release=self.instant,
+  )
+  self.depth.gate_on()
 }
 
 ///|
@@ -232,13 +267,13 @@ fn DoubleHitVoice::tick(self : DoubleHitVoice) -> Double {
     (1.0 - curve) * base_modulator
   let modulation = self.modulator
     .tick_sine(
-      step=@dsp.PhaseStep::from_valid(modulator_turns * RATE, rate48()),
+      step=@dsp.PhaseStep::from_valid(modulator_turns * RATE, self.rate),
     )
     .to_double()
   let offset = self.depth.tick().to_double() * self.peak.tick().0 * modulation
   let carrier = self.carrier
     .tick_sine(
-      step=@dsp.PhaseStep::from_valid(carrier_turns * RATE, rate48()),
+      step=@dsp.PhaseStep::from_valid(carrier_turns * RATE, self.rate),
       phase_offset_turns=Float::from_double(offset),
     )
     .to_double()

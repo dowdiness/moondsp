@@ -396,15 +396,30 @@ fn probe_float_voice() -> Double {
     sustain=0.5,
     release=960.0,
   )
+  let source = @float_voice.OscQ32()
+  let double_source = @study.AdsrDouble(
+    attack=96.0,
+    decay=2400.0,
+    sustain=0.4,
+    release=480.0,
+  )
   let mut sum : Float = 0.0
   let mut wide_sum = 0.0
   for b in 0..<200 {
     voice.strike(if b % 2 == 0 { kick } else { snare })
     voice.render(block)
     sum = sum + block[0] + block[127]
+    fixed.set_phase_units((b * 7919).reinterpret_as_uint())
+    fixed.reset()
+    fixed.copy_state_from(source)
+    float.set_phase(Float::from_int(b % 17) / 17.0)
+    narrow.set_phase((b % 19).to_double() / 19.0)
+    poly.set_phase((b % 23).to_double() / 23.0)
+    glide.reset(if b % 2 == 0 { high } else { low })
     glide.set_target(if b % 2 == 0 { high } else { low })
     wide_glide.set_target(if b % 2 == 0 { high.turns() } else { low.turns() })
     ramp.set_target(if b % 2 == 0 { 1.0 } else { -1.0 })
+    wide_ramp.reset(if b % 2 == 0 { 1.0 } else { -1.0 })
     wide_ramp.set_target(if b % 2 == 0 { 1.0 } else { -1.0 })
     if b % 20 == 0 {
       env.gate_on()
@@ -416,6 +431,9 @@ fn probe_float_voice() -> Double {
         sustain=quicker.2,
         release=quicker.3,
       )
+      env.copy_state_from(env)
+      wide_env.reset()
+      wide_env.copy_state_from(double_source)
     } else if b % 20 == 10 {
       env.gate_off()
       wide_env.gate_off()

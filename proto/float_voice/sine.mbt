@@ -1,9 +1,11 @@
 ///|
 /// Odd minimax polynomial for `sin(2π·u)` on `u` in [-1/4, 1/4], rounded to
-/// binary32: `u·(C1 + u²·(C3 + u²·(C5 + u²·(C7 + u²·C9))))`. Its error in
-/// exact arithmetic is at most 3.34e-9 (Remez fit; see
-/// docs/performance/float-study/voice.md); evaluated in `Float` the rounding
-/// dominates, at most 2.05e-7.
+/// binary32: `u·(C1 + u²·(C3 + u²·(C5 + u²·(C7 + u²·C9))))`. The Remez fit's
+/// error is 3.34e-9; with its coefficients rounded to binary32 it is 4.93e-8
+/// in exact arithmetic. Evaluated in `Float` the rounding dominates: at most
+/// 2.06e-7 over every binary32 `u` in [0, 1/4], and 2.07e-7 through
+/// `sine_of_q32` over every Q0.32 phase (see
+/// docs/performance/float-study/voice.md).
 const SINE_C1 : Float = 6.2831851600897104235
 
 ///|

@@ -38,7 +38,23 @@ test "both step conversions truncate toward zero modulo 2^32, and fold whole tur
 }
 
 ///|
-test "the Float conversion on the audio path gives the prepared conversion's units for every binary32" {
+test "the Float conversion truncates the same way on both sides of half a turn" {
+  let units = (turns : Float) => {
+    @float_voice.StepQ32::from_turns_float(turns).units()
+  }
+  assert_eq(units(0.5), -2147483648)
+  assert_eq(units(-0.5), -2147483648)
+  // The largest binary32 below 1/2, and the next one above it.
+  assert_eq(units(0.49999997), 2147483520)
+  assert_eq(units(0.50000006), -2147483392)
+  assert_eq(units(-3.75), 1073741824)
+  assert_eq(units(3.75), -1073741824)
+  assert_eq(units(Float::from_double(1.75 / 4294967296.0)), 1)
+  assert_eq(units(Float::from_double(-1.75 / 4294967296.0)), -1)
+}
+
+///|
+test "the Float conversion on the audio path gives the prepared conversion's units on sampled binary32 values" {
   @qc.quick_check_fn((bits : UInt32) => {
     let turns = Float::reinterpret_from_uint(bits)
     guard turns.is_finite() else { true }
@@ -57,6 +73,27 @@ test "a non-finite Float step is a zero step: the phase holds" {
 ///|
 test "panic: a prepared step of NaN turns" {
   ignore(@float_voice.StepQ32::from_turns(@double.not_a_number))
+}
+
+///|
+test "panic: a prepared step of infinite turns" {
+  ignore(@float_voice.StepQ32::from_turns(@double.infinity))
+}
+
+///|
+test "an oscillator resets to phase 0, and a copy goes on from the copied phase" {
+  let step = @float_voice.StepQ32::from_turns(0.013)
+  let osc = @float_voice.OscQ32()
+  osc.set_phase_units(1058644959)
+  ignore(osc.tick_sine(step~))
+  let copy = @float_voice.OscQ32()
+  copy.copy_state_from(osc)
+  assert_eq(copy.phase_units(), osc.phase_units())
+  for _ in 0..<8 {
+    assert_eq(copy.tick_sine(step~), osc.tick_sine(step~))
+  }
+  osc.reset()
+  assert_eq(osc.phase_units(), 0)
 }
 
 ///|

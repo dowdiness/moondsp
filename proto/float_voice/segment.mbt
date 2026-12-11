@@ -61,11 +61,13 @@ pub struct Ticks {
 }
 
 ///|
-/// `⌈seconds · sample_rate⌉` ticks. Aborts unless `seconds` is finite, not
-/// negative, and fits 2³¹ − 1 ticks.
+/// `⌈seconds · sample_rate⌉` ticks. Aborts unless `seconds` is finite and not
+/// negative, `sample_rate` is positive, and the count fits 2³¹ − 1 ticks.
 pub fn Ticks::of_seconds(seconds : Double, sample_rate : Double) -> Ticks {
   let count = @math.ceil(seconds * sample_rate)
-  guard seconds >= 0.0 && count <= 2147483647.0 else { abort("not a duration") }
+  guard seconds >= 0.0 && sample_rate > 0.0 && count <= 2147483647.0 else {
+    abort("not a duration")
+  }
   { count: count.to_int(), }
 }
 
@@ -87,7 +89,7 @@ pub fn Ticks::count(self : Ticks) -> Int32 {
 /// per target; per tick one conversion, one multiply and one subtraction
 /// while moving, one comparison at rest. The line stays between its ends
 /// while `1/length` exceeds about three binary32 rounding steps, about 2²²
-/// ticks.
+/// ticks. A span beyond binary32 range has no line: the ramp jumps.
 pub struct Ramp {
   priv segment : Segment
   priv length : Int32
@@ -120,15 +122,12 @@ pub fn Ramp::reset(self : Ramp, value : Float) -> Unit {
 /// already the target.
 pub fn Ramp::set_target(self : Ramp, value : Float) -> Unit {
   guard value != self.segment.end else { return }
-  if self.length == 0 {
+  // A zero length or a span beyond binary32 range gives no finite step.
+  let step = (value - self.segment.value()) / Float::from_int(self.length)
+  if !step.is_finite() {
     self.segment.rest(value)
   } else {
-    let length = Float::from_int(self.length)
-    self.segment.start(
-      value,
-      (value - self.segment.value()) / length,
-      self.length,
-    )
+    self.segment.start(value, step, self.length)
   }
 }
 

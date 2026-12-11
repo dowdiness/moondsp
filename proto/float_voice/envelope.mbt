@@ -36,10 +36,11 @@ pub fn SustainLevel::level(self : SustainLevel) -> Float {
 /// (`Ticks`). A stage that starts partway, a retrigger from a
 /// ringing level or a release from below the sustain level, keeps the rate
 /// and takes `⌈distance / span · length⌉` ticks; its line is anchored at the
-/// end, so its first value is within one step of the start. A stage with no
-/// distance to cover takes no tick. Everything but `tick` runs when a gate
-/// or a parameter changes; `tick` is one segment tick and, on a stage's last
-/// tick, the start of the next.
+/// end, so its first value is within one step of the start; the level it
+/// reports, releases from and copies stays the one last played until then.
+/// A stage with no distance to cover takes no tick. Everything but `tick`
+/// runs when a gate or a parameter changes; `tick` is one segment tick and,
+/// on a stage's last tick, the start of the next.
 pub struct Envelope {
   priv mut attack : Int32
   priv mut decay : Int32
@@ -47,6 +48,7 @@ pub struct Envelope {
   priv mut release : Int32
   priv mut stage : Stage
   priv mut level_at_release : Float
+  priv mut level : Float
   priv segment : Segment
 }
 
@@ -65,6 +67,7 @@ pub fn Envelope::Envelope(
     release: 0,
     stage: Idle,
     level_at_release: 0.0,
+    level: 0.0,
     segment: Segment::resting(0.0),
   }
   env.configure(attack~, decay~, sustain~, release~)
@@ -95,7 +98,7 @@ pub fn Envelope::stage(self : Envelope) -> Stage {
 
 ///|
 pub fn Envelope::level(self : Envelope) -> Float {
-  self.segment.value()
+  self.level
 }
 
 ///|
@@ -108,14 +111,14 @@ pub fn Envelope::gate_on(self : Envelope) -> Unit {
 /// any level, as in `Adsr`.
 pub fn Envelope::gate_off(self : Envelope) -> Unit {
   guard !(self.stage is Idle) else { return }
-  self.level_at_release = self.segment.value()
+  self.level_at_release = self.level
   self.enter(Release)
 }
 
 ///|
 pub fn Envelope::reset(self : Envelope) -> Unit {
   self.level_at_release = 0.0
-  self.segment.rest(0.0)
+  self.rest(0.0)
   self.stage = Idle
 }
 
@@ -123,7 +126,7 @@ pub fn Envelope::reset(self : Envelope) -> Unit {
 /// Take the source's stage and level and go on at this envelope's rate.
 pub fn Envelope::copy_state_from(self : Envelope, source : Envelope) -> Unit {
   self.level_at_release = source.level_at_release
-  self.segment.rest(source.segment.value())
+  self.rest(source.level)
   self.enter(source.stage)
 }
 
@@ -131,17 +134,17 @@ pub fn Envelope::copy_state_from(self : Envelope, source : Envelope) -> Unit {
 /// Start `stage` from the present level, going on at once through stages
 /// with nothing to cover (at most attack, then decay, into sustain).
 fn Envelope::enter(self : Envelope, stage : Stage) -> Unit {
-  let level = self.segment.value()
+  let level = self.level
   let moving = match stage {
     Attack => self.move_to(level, 0.0, 1.0, self.attack)
     Decay => self.move_to(level, 1.0, self.sustain, self.decay)
     Release => self.move_to(level, self.level_at_release, 0.0, self.release)
     Sustain => {
-      self.segment.rest(self.sustain)
+      self.rest(self.sustain)
       true
     }
     Idle => {
-      self.segment.rest(0.0)
+      self.rest(0.0)
       true
     }
   }
@@ -164,6 +167,13 @@ fn next_stage(stage : Stage) -> Stage {
 }
 
 ///|
+/// Hold `value` and play it from now on.
+fn Envelope::rest(self : Envelope, value : Float) -> Unit {
+  self.segment.rest(value)
+  self.level = value
+}
+
+///|
 /// From `level`, head for `end` in a stage that runs from `start` to `end`
 /// in `length` ticks, at that stage's rate. False, holding `end`, when there
 /// is nothing left to cover.
@@ -178,7 +188,7 @@ fn Envelope::move_to(
   // The share of the stage still to cover; NaN or not positive when none.
   let share = (end - level) / span
   guard length > 0 && span != 0.0 && share > 0.0 else {
-    self.segment.rest(end)
+    self.rest(end)
     return false
   }
   let ticks = if share >= 1.0 {
@@ -195,6 +205,7 @@ pub fn Envelope::tick(self : Envelope) -> Float {
   let left = self.segment.left
   guard left > 0 else { return self.segment.end }
   let value = self.segment.tick()
+  self.level = value
   if left == 1 {
     self.enter(next_stage(self.stage))
   }
