@@ -21,6 +21,8 @@ import {
 // Values
 pub fn bind_voice_frame(@graph.PatchBuilder[@control.Control]) -> Unit
 
+pub fn shape_voice_chain(@graph.PatchBuilder[@control.Control], @graph.Signal[@control.Control], attack~ : Double, decay~ : Double, sustain? : Double, release~ : Double, lpf_hz? : Double, lpf_q? : Double, hpf_hz? : Double, hpf_q? : Double, level? : Double) -> @graph.Signal[@control.Control]
+
 // Errors
 #derive(Eq, @debug.Debug)
 pub suberror AdmissionError {
@@ -49,18 +51,31 @@ pub fn ReplaceError::message(Self) -> String
 pub suberror SetupError {
   UnsupportedFormat
   InvalidDrum(@sound.Drum, @voice.VoicePoolError)
-  InvalidInstrumentPatch(@sound.Instrument, @graph.PatchError)
   InvalidInstrument(@sound.Instrument, @voice.VoicePoolError)
-  InvalidSamplerPatch(@graph.PatchError)
   InvalidSampler(@voice.VoicePoolError)
 }
 pub fn SetupError::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub suberror SoundsError {
+  InvalidDrumVoice(@sound.Drum, VoicePatchError)
+  InvalidInstrumentVoice(@sound.Instrument, VoicePatchError)
+  InvalidSamplerVoice(VoicePatchError)
+}
+pub fn SoundsError::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub suberror StartError {
   StartFaulted(FaultReason)
 }
 pub fn StartError::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub suberror VoicePatchError {
+  NonPositiveVoices(Int32)
+  InvalidPatch(@graph.PatchError)
+}
+pub fn VoicePatchError::message(Self) -> String
 
 // Types and methods
 pub struct Cue {
@@ -91,7 +106,7 @@ pub(all) struct NoteVoice {
   level : Double
   voices : Int32
 }
-pub fn NoteVoice::to_patch(Self) -> VoicePatch raise @graph.PatchError
+pub fn NoteVoice::to_patch(Self) -> VoicePatch raise VoicePatchError
 
 pub struct Performance {
   // private fields
@@ -152,6 +167,7 @@ pub(all) struct SamplerVoice {
   level : Double
   voices : Int32
 }
+pub fn SamplerVoice::to_patch(Self) -> VoicePatch raise VoicePatchError
 
 pub struct Score {
   // private fields
@@ -175,16 +191,21 @@ pub fn ScoreKind::equal(Self, Self) -> Bool
 pub fn ScoreKind::not_equal(Self, Self) -> Bool
 pub fn ScoreKind::to_repr(Self) -> @debug.Repr
 
-pub(all) struct Sounds {
-  drum : (@sound.Drum) -> @graph.Patch[@control.Control]
-  instrument : (@sound.Instrument) -> VoicePatch raise @graph.PatchError
-  sampler : SamplerVoice
+pub struct Sounds {
+  // private fields
 }
+pub fn Sounds::drum(Self, @sound.Drum) -> VoicePatch
+pub fn Sounds::instrument(Self, @sound.Instrument) -> VoicePatch
+pub fn Sounds::new(drum~ : (@sound.Drum) -> VoicePatch raise VoicePatchError, instrument~ : (@sound.Instrument) -> VoicePatch raise VoicePatchError, sampler~ : () -> VoicePatch raise VoicePatchError) -> Self raise SoundsError
+pub fn Sounds::sampler(Self) -> VoicePatch
 
-pub(all) struct VoicePatch {
-  patch : @graph.Patch[@control.Control]
-  voices : Int32
+pub struct VoicePatch {
+  // private fields
 }
+pub fn VoicePatch::build(voices~ : Int32, (@graph.PatchBuilder[@control.Control]) -> @graph.Signal[@control.Control]) -> Self raise VoicePatchError
+pub fn VoicePatch::new(@graph.Patch[@control.Control], voices~ : Int32) -> Self raise VoicePatchError
+pub fn VoicePatch::patch(Self) -> @graph.Patch[@control.Control]
+pub fn VoicePatch::voices(Self) -> Int32
 
 // Type aliases
 pub using @scheduler {type FitError}

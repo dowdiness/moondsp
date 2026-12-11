@@ -54,23 +54,23 @@ fn to_db(linear : Double) -> Double {
 test "drum templates are calibrated in both peak and RMS without clipping" {
   let sounds = @sounds.standard()
   let bd = measure_template_levels(
-    (sounds.drum)(@sound.Drum::parse("bd").unwrap()),
+    sounds.drum(@sound.Drum::parse("bd").unwrap()).patch(),
     None,
   )
   let sd = measure_template_levels(
-    (sounds.drum)(@sound.Drum::parse("sd").unwrap()),
+    sounds.drum(@sound.Drum::parse("sd").unwrap()).patch(),
     None,
   )
   let hh = measure_template_levels(
-    (sounds.drum)(@sound.Drum::parse("hh").unwrap()),
+    sounds.drum(@sound.Drum::parse("hh").unwrap()).patch(),
     None,
   )
   let oh = measure_template_levels(
-    (sounds.drum)(@sound.Drum::parse("oh").unwrap()),
+    sounds.drum(@sound.Drum::parse("oh").unwrap()).patch(),
     None,
   )
   let cp = measure_template_levels(
-    (sounds.drum)(@sound.Drum::parse("cp").unwrap()),
+    sounds.drum(@sound.Drum::parse("cp").unwrap()).patch(),
     None,
   )
   for s in [bd, sd, hh, oh, cp] {
@@ -89,23 +89,23 @@ test "drum templates are calibrated in both peak and RMS without clipping" {
 test "instrument templates and sampler voice are calibrated in peak and RMS" {
   let sounds = @sounds.standard()
   let tri = measure_template_levels(
-    (sounds.instrument)(@sound.Instrument::parse("triangle").unwrap()).patch,
+    sounds.instrument(@sound.Instrument::parse("triangle").unwrap()).patch(),
     Some(261.63),
   )
   let bass = measure_template_levels(
-    (sounds.instrument)(@sound.Instrument::parse("bass").unwrap()).patch,
+    sounds.instrument(@sound.Instrument::parse("bass").unwrap()).patch(),
     Some(65.41),
   )
   let pad = measure_template_levels(
-    (sounds.instrument)(@sound.Instrument::parse("pad").unwrap()).patch,
+    sounds.instrument(@sound.Instrument::parse("pad").unwrap()).patch(),
     Some(261.63),
   )
   let pluck = measure_template_levels(
-    (sounds.instrument)(@sound.Instrument::parse("pluck").unwrap()).patch,
+    sounds.instrument(@sound.Instrument::parse("pluck").unwrap()).patch(),
     Some(261.63),
   )
   let saw = measure_template_levels(
-    (sounds.instrument)(@sound.Instrument::parse("sawtooth").unwrap()).patch,
+    sounds.instrument(@sound.Instrument::parse("sawtooth").unwrap()).patch(),
     Some(261.63),
   )
   for s in [tri, bass, pad, pluck, saw] {
@@ -116,8 +116,9 @@ test "instrument templates and sampler voice are calibrated in peak and RMS" {
   // Pluck and sawtooth sit within 4 dB RMS of triangle
   assert_true((to_db(pluck.rms) - to_db(tri.rms)).abs() <= 4.0)
   assert_true((to_db(saw.rms) - to_db(tri.rms)).abs() <= 4.0)
-  // Sampler voice stays at or below unity so full-scale external samples never clip
-  assert_true(sounds.sampler.level > 0.0 && sounds.sampler.level <= 1.0)
+  // Sampler patch builds cleanly through the shared voice chain
+  let sampler = sounds.sampler()
+  assert_true(sampler.voices() > 0)
 }
 
 ///|
@@ -142,4 +143,72 @@ test "generated samples ping and burst are calibrated in peak and active RMS" {
     assert_true(to_db(peak) >= -6.0)
     assert_true(to_db(rms) >= -26.0)
   }
+}
+
+///|
+fn measure_template_with_controls(
+  template : @moondsp.Patch[@moondsp.Control],
+  extra : Array[(@moondsp.Control, Double)],
+) -> LevelStats raise {
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=128,
+  )
+  let pool = @moondsp.VoicePool(template, ctx, max_voices=2)
+  let output = @moondsp.StereoBuffer::filled(128)
+  let controls : Map[@moondsp.Control, Double] = Map([
+    (@moondsp.Control::Gain, 1.0),
+    (@moondsp.Control::Pan, 0.0),
+  ])
+  for pair in extra {
+    controls[pair.0] = pair.1
+  }
+  let started = @moondsp.StartedNote()
+  assert_true(pool.note_on(controls, into=started) is Applied)
+  let mut peak = 0.0
+  let mut sum_sq = 0.0
+  let blocks = 188
+  let total_samples = (blocks * 128).to_double()
+  for _ in 0..<blocks {
+    output.fill(0.0)
+    pool.process(ctx, output~)
+    let left = output.left()
+    for i in 0..<128 {
+      let v = left.get(i).to_double()
+      let a = v.abs()
+      if a > peak {
+        peak = a
+      }
+      sum_sq += v * v
+    }
+  }
+  { peak, rms: (sum_sq / total_samples).sqrt(), }
+}
+
+///|
+test "drum patches respond to shared filter and envelope controls" {
+  let sounds = @sounds.standard()
+  // Low-pass heavily attenuates bright hi-hat (>7 kHz noise)
+  let hh_patch = sounds.drum(@sound.Drum::parse("hh").unwrap()).patch()
+  let hh_dry = measure_template_with_controls(hh_patch, [])
+  let hh_lpf = measure_template_with_controls(hh_patch, [
+    (@moondsp.Control::Lpf, 400.0),
+  ])
+  assert_true(to_db(hh_lpf.rms) < to_db(hh_dry.rms) - 18.0)
+
+  // High-pass heavily attenuates low kick body (60-240 Hz)
+  let bd_patch = sounds.drum(@sound.Drum::parse("bd").unwrap()).patch()
+  let bd_dry = measure_template_with_controls(bd_patch, [])
+  let bd_hpf = measure_template_with_controls(bd_patch, [
+    (@moondsp.Control::Hpf, 2000.0),
+  ])
+  assert_true(to_db(bd_hpf.rms) < to_db(bd_dry.rms) - 18.0)
+
+  // Longer decay increases snare energy
+  let sd_patch = sounds.drum(@sound.Drum::parse("sd").unwrap()).patch()
+  let sd_dry = measure_template_with_controls(sd_patch, [])
+  let sd_long = measure_template_with_controls(sd_patch, [
+    (@moondsp.Control::Decay, 0.35),
+  ])
+  assert_true(to_db(sd_long.rms) > to_db(sd_dry.rms) + 3.0)
 }

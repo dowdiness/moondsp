@@ -65,6 +65,7 @@ pub(all) enum VoiceParam {
   DelaySend
   Duck
 }
+pub fn[K] VoiceParam::bind_to(Self, @graph.PatchBuilder[K], K) -> Unit
 pub fn[K] VoiceParam::binding(Self, K) -> @graph.Binding[K]
 pub fn VoiceParam::equal(Self, Self) -> Bool
 pub fn VoiceParam::not_equal(Self, Self) -> Bool
