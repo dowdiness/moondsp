@@ -1,9 +1,10 @@
 # Compiled DSP graphs
 
-`graph` accepts a `Patch[K]` blueprint and compiles it into a reusable `AudioPatch[K]`
-runtime. It validates topology, optimizes the graph once, compiles preallocated
-runtime state, applies live controls, and supports block-boundary replacement
-and live topology editing via `LivePatch[K]`.
+`graph` accepts a `Patch[K]` blueprint built with `Patch::build` or
+`Patch::build_stereo` and compiles it into a reusable `AudioPatch[K]` runtime.
+It analyzes and optimizes the graph once, compiles preallocated runtime state,
+applies zero-allocation live controls, and supports block-boundary crossfade
+replacement via `LivePatch[K]`.
 
 ## Architecture context
 
@@ -19,48 +20,42 @@ and low-level sample processing:
    ↓
 [ voice ] / [ engine ] (voice allocation & mixing)
    ↓
-[ graph ] ← (topology validation, optimization, compilation, hot-swap)
+[ graph ] ← (topology analysis, optimization, compilation, hot-swap)
    ↓
 [ dsp ] (primitive state & buffer processing)
 ```
 
-- **Upstream consumers**: [`voice/`](../voice/) compiles templates into voice
+- **Upstream consumers**: [`voice/`](../voice/) compiles patches into voice
   slots and applies pitch/gate controls; [`engine/`](../engine/) mounts and
   mixes independent patches; live editors use `Patch` and `LivePatch`.
 - **Downstream dependencies**: [`dsp/`](../dsp/) executes individual sample
-  operations; [`identity/`](../identity/) provides stable node IDs and
-  revisions across edits.
+  operations.
 
 ## API quick reference
 
 | Category | Types | Key operations |
 |---|---|---|
-| **Authoring** | `Patch`, `PatchBuilder`, `Signal`, `GateSignal`, `SignalRate`, `Node`, `NodeKind` | `Patch::build`, `Patch(entries)`, `Patch::with_controls`, `Patch::edit`, `Patch::node_rate`, `PatchBuilder::param/gate/oscillator/sine/saw/square/triangle/adsr/noise/constant/value`, `Signal::lowpass/highpass/bandpass/gain/delay/pan/clip/apply_envelope/bind/named` |
+| **Authoring** | `Patch`, `PatchBuilder`, `Signal`, `StereoSignal`, `GateSignal`, `NodeKind` | `Patch::build`, `Patch::build_stereo`, `PatchBuilder::param/gate/oscillator/sine/saw/square/triangle/adsr/noise/constant/sample_player/feedback/value`, `Signal::lowpass/highpass/bandpass/gain/delay/pan/clip/apply_envelope/bind`, `StereoSignal::mixdown` |
 | **Audio Runtime** | `AudioPatch`, `Channels` | `AudioPatch(patch, context, channels?)`, `channels`, `process`, `left`, `right`, `reset`, `has_finished`, `rebind` |
-| **Runtime Control** | `Binding`, `NodeParam`, `BindingMap`, `ParamHandle`, `GateHandle`, `ControlUpdate`, `ControlStatus`, `ValueRef` | `Binding::param`, `Binding::gate`, `Binding::value`, `Patch::control`, `Patch::value`, `set`, `set_handle`, `apply`, `check`, `restart`, `value`, `last_rejection` |
-| **Live Editing & Hot-Swap** | `LivePatch`, `PatchEdit` | `LivePatch(patch, context, crossfade_samples?, channels?)`, `swap`, `edit`, `edit_one`, `process`, `set`, `set_handle`, `apply` |
-| **Diagnostics & Errors** | `PatchError`, `PatchEditError`, `PatchCompileError`, `LivePatchError`, `LivePatchEditError`, `PatchRejection` | Structured rejection reporting for invalid nodes, edits, bindings, cycles, or channel mismatches; rejected audio-thread controls return a flat `ControlStatus` and `last_rejection()` names the offending key, target, and value |
+| **Runtime Control** | `NodeParam`, `BindingMap`, `ParamHandle`, `GateHandle`, `ControlUpdate`, `ControlStatus`, `ValueRef` | `Patch::control`, `Patch::gate_control`, `Patch::value`, `set`, `set_handle`, `set_gate`, `apply`, `check`, `restart`, `value`, `last_rejection` |
+| **Live Hot-Swap** | `LivePatch` | `LivePatch(patch, context, crossfade_samples?, channels?)`, `swap`, `process`, `set`, `set_handle`, `apply` |
+| **Diagnostics & Errors** | `PatchError`, `PatchCompileError`, `LivePatchError`, `LivePatchSwapError`, `PatchRejection` | Structured rejection reporting using `Int32` authoring node indices; rejected audio-thread controls return a flat `ControlStatus` and `last_rejection()` names the offending key, node index, parameter, and value |
 
 ## Author, compile, process
 
 The canonical pipeline is:
 
 ```text
-Patch[K] (via Patch(entries) or Patch::build(...), optionally .with_controls(...))
+Patch[K] (via Patch::build(...) or Patch::build_stereo(...))
   -> AudioPatch(patch, context, channels?)
   -> AudioPatch[K]
 ```
-`Patch[K]` is the single immutable blueprint crossing between authoring and
-runtime compilation; analyzed/optimized IR (`AnalyzedGraph`) is maintained
-internally behind `graph/internal/`. A patch without controls has type
-`Patch[Unit]` and compiles directly with `AudioPatch(patch, context)`. Build and
-bind a `Patch[K]` once, then reuse it when creating multiple runtime instances
-such as the slots in a `VoicePool`.
 
-Internal analysis normalizes node order regardless of declaration or edit
-sequence. Compilation builds a checked internal program before allocating
-runtime state; each `AudioPatch` instance owns its mutable parameters and
-histories.
+`Patch[K]` is the single immutable blueprint crossing between authoring and
+runtime compilation; analyzed/optimized IR is maintained internally behind
+`graph/internal/`. A patch without controls has type `Patch[Unit]` and compiles
+directly with `AudioPatch(patch, context)`. Build a `Patch[K]` once, then reuse
+it when creating multiple runtime instances such as the slots in a `VoicePool`.
 
 ```mbt check
 ///|
@@ -69,13 +64,10 @@ test "compile and process a mono graph" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=8,
   )
-  let document = @graph.Patch([
-    ("src", @graph.Node::constant(0.5)),
-    ("amp", @graph.Node::gain("src", 0.4)),
-    ("out", @graph.Node::output("amp")),
-  ])
-  let template = document.with_controls(([] : Array[@graph.Binding[Unit]]))
-  let compiled = @graph.AudioPatch(template, context)
+  let patch : @graph.Patch[Unit] = @graph.Patch::build(p => {
+    p.constant(0.5).gain(0.4)
+  })
+  let compiled = @graph.AudioPatch(patch, context)
 
   compiled.process()
 
@@ -83,19 +75,13 @@ test "compile and process a mono graph" {
 }
 ```
 
-Inputs refer to node names. In the example, `amp` reads `src`, and the terminal
-output reads `amp`. Entries may appear out of dependency order; the compiler
-topologically sorts reachable nodes.
-
 ## Compilation failures
 
-`Patch(...)`, `Patch::with_controls`, and `AudioPatch(...)` raise typed errors
-explaining why an input was rejected. Compilation (`PatchCompileError`)
-rejects missing or multiple outputs, a filter cutoff at or above the Nyquist
-frequency of the compile rate, a delay line longer than 2^24 samples at the
-compile rate, unreachable nodes, and unsupported feedback
-cycles. Authoring (`PatchError`) validates node names, input references, control
-bindings, and every sample-rate-independent parameter domain up front.
+`Patch::build` (`PatchError`) validates bindings, cross-builder signal usage,
+remap ranges, and sample-rate-independent parameter domains up front.
+`AudioPatch(...)` (`PatchCompileError`) rejects rate-dependent failures such as
+a filter cutoff at or above the Nyquist frequency, a delay line longer than
+2^24 samples at the compile rate, or an explicit channel count mismatch.
 
 ```mbt check
 ///|
@@ -104,21 +90,12 @@ test "compile reports a cutoff above Nyquist" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=8,
   )
-  let document = @graph.Patch([
-    ("src", @graph.Node::noise(1)),
-    (
-      "lpf",
-      @graph.Node::biquad(input="src", mode=LowPass, cutoff_hz=30000.0, q=0.707),
-    ),
-    ("out", @graph.Node::output("lpf")),
-  ])
-  let template = document.with_controls(([] : Array[@graph.Binding[Unit]]))
+  let patch : @graph.Patch[Unit] = @graph.Patch::build(p => {
+    p.noise(seed=1U).lowpass(cutoff_hz=30000.0, q=0.707)
+  })
 
-  try @graph.AudioPatch(template, context) catch {
-    InvalidParamValue(name, _, _, value) => {
-      assert_eq(name, "lpf")
-      assert_eq(value, 30000.0)
-    }
+  try @graph.AudioPatch(patch, context) catch {
+    InvalidParamValue(_, _, _, value) => assert_eq(value, 30000.0)
     _ => assert_true(false)
   } noraise {
     _ => assert_true(false)
@@ -128,22 +105,11 @@ test "compile reports a cutoff above Nyquist" {
 
 ## Runtime controls
 
-Controls are addressed by key. `Patch::with_controls` (or `PatchBuilder::param` /
-`PatchBuilder::gate` / `Signal::bind` inside `Patch::build`) validates each `Binding` against the
-patch: a parameter binding names a node and `NodeParam` and converts the key's
-value through `unit` times `scale`; a gate binding names an `Adsr` node and
-opens it at 1 and closes it at 0; a value binding names a value the patch's
-owner keeps beside the patch. Each bound key has a slot: resolve it once with
-`Patch::control` (or the owner's `control`) and `set_handle(handle, value)` sets every
-target of the key. `set(key, value)` resolves and writes. A `ControlUpdate`,
-made with a fixed capacity, stages slot writes that `apply` checks whole before
-applying them in order, returning a flat `ControlStatus`.
-
-`AudioPatch` has this one control surface. `restart(update)` starts the patch
-afresh from a `ControlUpdate`; a voice starts each note with it. `value` reads
-a bound value by the `ValueRef` that `Patch::value` resolves, and `rebind`
-views a running patch through another patch's slots.
-`graph_restart_property_test.mbt` states the rules of restarts and values.
+Controls are addressed by key using `PatchBuilder::param`, `PatchBuilder::gate`,
+`PatchBuilder::value`, and `Signal::bind` / `StereoSignal::bind`. Each bound key
+has a typed handle: resolve it once with `Patch::control` or
+`Patch::gate_control` (or the runtime's `control` / `gate_control`) and write
+via `set_handle` or a preallocated `ControlUpdate` batch with `apply`.
 
 ```mbt check
 ///|
@@ -152,16 +118,11 @@ test "retune a compiled graph" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
-  let document = @graph.Patch([
-    ("src", @graph.Node::constant(1.0)),
-    ("amp", @graph.Node::gain("src", 0.25)),
-    ("out", @graph.Node::output("amp")),
-  ])
-  let template = document.with_controls([
-    @graph.Binding::param(key="level", node="amp", param=Gain),
-  ])
-  let compiled = @graph.AudioPatch(template, context)
-  let level = template.control("level").unwrap()
+  let patch : @graph.Patch[String] = @graph.Patch::build(p => {
+    p.constant(1.0).gain(0.25).bind("level", Gain)
+  })
+  let compiled = @graph.AudioPatch(patch, context)
+  let level = patch.control("level").unwrap()
   let output = compiled.left()
 
   compiled.process()
@@ -179,19 +140,13 @@ test "retune a compiled graph" {
 }
 ```
 
-The settable parameters depend on the node kind. See the technical reference
-for the current parameter matrix and validation rules.
-
 ## Channels
 
-A compiled graph owns its output: `process` renders one block into it, and
-`left()` and `right()` give channel 0 and channel 1 as read-only
-`ArrayView[Float]` slices, the same buffer for a
-mono output. `channels()` is `Mono` or `Stereo`, inferred at compile. Read the
-buffers after each `process`; the next one overwrites them, so do not keep
-their samples across blocks. An owner that needs a channel count states it
-with `channels=`, and compile then rejects a graph whose output has another
-one with `WrongChannels`.
+Mono patches are built with `Patch::build` (returning a `Signal`) and stereo
+patches with `Patch::build_stereo` (returning a `StereoSignal`). `left()` and
+`right()` expose channel 0 and channel 1 as read-only `ArrayView[Float]` slices.
+An owner that requires a specific channel count states it with `channels=`, and
+compile rejects a mismatch with `WrongChannels`.
 
 ```mbt check
 ///|
@@ -200,12 +155,10 @@ test "compile a stereo graph" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
-  let template = @graph.Patch([
-    ("src", @graph.Node::constant(1.0)),
-    ("pan", @graph.Node::pan("src", -1.0)),
-    ("out", @graph.Node::output("pan")),
-  ]).with_controls(([] : Array[@graph.Binding[Unit]]))
-  let compiled = @graph.AudioPatch(template, context)
+  let patch : @graph.Patch[Unit] = @graph.Patch::build_stereo(p => {
+    p.constant(1.0).pan(-1.0)
+  })
+  let compiled = @graph.AudioPatch(patch, context)
   assert_true(compiled.channels() is Stereo)
 
   compiled.process()
@@ -213,11 +166,9 @@ test "compile a stereo graph" {
   assert_true(compiled.left().all(sample => sample > 0.99))
   assert_true(compiled.right().all(sample => sample.abs() < 0.000001))
 
-  try @graph.AudioPatch(template, context, channels=Mono) catch {
-    WrongChannels(name, needed, got) => {
-      assert_eq(name, "out")
+  try @graph.AudioPatch(patch, context, channels=Mono) catch {
+    WrongChannels(_, needed, got) =>
       assert_true(needed is Mono && got is Stereo)
-    }
     _ => assert_true(false)
   } noraise {
     _ => assert_true(false)
@@ -234,18 +185,12 @@ test "modulate a carrier's phase" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=64,
   )
-  let document = @graph.Patch([
-    ("mod_hz", @graph.Node::constant(440.0)),
-    ("mod", @graph.Node::oscillator_from("mod_hz", Sine)),
-    ("index", @graph.Node::gain("mod", 0.25)),
-    ("car_hz", @graph.Node::constant(220.0)),
-    ("car", @graph.Node::oscillator_from("car_hz", Sine, phase="index")),
-    ("out", @graph.Node::output("car")),
-  ])
-  let template = document.with_controls([
-    @graph.Binding::param(key="index", node="index", param=Gain),
-  ])
-  let compiled = @graph.AudioPatch(template, context)
+  let patch : @graph.Patch[String] = @graph.Patch::build(p => {
+    let mod_osc = p.sine(p.constant(440.0))
+    let index = mod_osc.gain(0.25).bind("index", Gain)
+    p.oscillator(p.constant(220.0), waveform=Sine, phase=index)
+  })
+  let compiled = @graph.AudioPatch(patch, context)
   assert_true(compiled.set("index", 0.5) is Applied)
   compiled.process()
 
@@ -265,9 +210,9 @@ test "modulate a carrier's phase" {
 
 ## Hot-swap
 
-`LivePatch` stages one compatible
-replacement for the next `process` call. A positive `crossfade_samples` value
-uses an equal-power transition; the default replaces the graph immediately.
+`LivePatch` stages one compatible replacement for the next `process` call via
+`swap`. A positive `crossfade_samples` value uses an equal-power transition;
+the default replaces the graph immediately.
 
 ```mbt check
 ///|
@@ -276,14 +221,10 @@ test "replace a graph at a block boundary" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
-  let old_patch = @graph.Patch([
-    ("src", @graph.Node::constant(0.25)),
-    ("out", @graph.Node::output("src")),
-  ])
-  let replacement = @graph.Patch([
-    ("src", @graph.Node::constant(0.75)),
-    ("out", @graph.Node::output("src")),
-  ])
+  let old_patch : @graph.Patch[Unit] = @graph.Patch::build(p => p.constant(0.25))
+  let replacement : @graph.Patch[Unit] = @graph.Patch::build(p => {
+    p.constant(0.75)
+  })
   let hot_swap = @graph.LivePatch(old_patch, context)
 
   assert_true(
@@ -299,53 +240,11 @@ test "replace a graph at a block boundary" {
 }
 ```
 
-Replacement patches must match the active patch's channel count; `swap`
-compiles the replacement at the live patch's context, reports the first error
-(`LivePatchError`), and changes nothing on failure. Prepare replacements on the
-control side, not in the audio callback. Controls on a `LivePatch` address the
-active and any pending patch by the slots of the patch it was made from. A
-`LivePatch`'s `left()` and `right()` are its own buffers, the same ones before,
-during, and after a swap.
-
-Internally `LivePatch` is either playing one patch or crossfading between two.
-Staging prepares the completion state; the render callback only advances fade
-progress and adopts that prebuilt state. Calling `swap` again replaces the
-pending patch and restarts the fade; `edit` / `edit_one` reject another edit
-with `LivePatchEditError::PendingSwap` until the active swap is adopted.
-
-## Topology editing and stable identity
-
-`LivePatch` applies transactional, name-based `PatchEdit` batches (`edit` /
-`edit_one`), recompiles a replacement, and stages it for block-boundary
-adoption. It holds its control bindings and validates them again against each
-edited patch; a batch that breaks bindings or topology is rejected with
-`LivePatchEditError::InvalidPatch`. Each edit recompiles with the live patch's
-channel count, so an edit that changes the output's count raises
-`LivePatchEditError::RecompileRejected`. `Patch` owns the ordered node entries and
-revisions used by editors.
-
-Edits identify nodes and input references by name. New node names must be fresh;
-deleted names remain retired and cannot be reused. Compatible DSP histories
-follow surviving nodes by name and kind.
-
-Use these layers for structural live editing:
-
-1. create a `Patch[K]` with its control bindings on the control side;
-2. derive `PatchEdit` values using node names, and controls by key;
-3. stage the validated replacement via `LivePatch::edit` or `LivePatch::swap`;
-4. let the next `process` block adopt it.
-
 ## Real-time boundary
 
-Compilation, analysis, topology editing, and graph replacement may allocate.
-`process` on a graph, hot swap or topology controller operates on
-preallocated runtime state and renders into the buffers it owns. A block of
-the context's block size is rendered, then zeros up to the compiled capacity;
-a block larger than the compiled capacity renders silence.
-
-The graph package owns topology and runtime control. DSP algorithms remain in
-[`dsp/`](../dsp/); polyphonic allocation and mixing remain in
-[`voice/`](../voice/).
+Compilation, analysis, and graph replacement may allocate. `process` on an
+`AudioPatch` or `LivePatch` operates on preallocated runtime state and renders
+into the buffers it owns.
 
 - [Technical reference](../docs/technical-reference.md#351-compiled-graph--runtime-control-surface)
 - [Graph boundary ADR](../docs/decisions/0010-compiled-template-runtime-boundary.md)

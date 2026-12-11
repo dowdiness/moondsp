@@ -7,7 +7,6 @@ using @graph {
   type Patch,
   type ValueRef,
   type ControlUpdate,
-  type Binding,
   type BindingMap,
   type ParamHandle,
   type GateHandle,
@@ -95,7 +94,7 @@ pub fn VoiceHandle::generation(self : VoiceHandle) -> Int32 {
 pub(all) suberror VoicePoolError {
   InvalidMaxVoices
   /// No note would open or close this envelope.
-  UngatedEnvelope(String)
+  UngatedEnvelope(Int32)
   /// Closing a note's gates would set this target.
   GateKeyNotGate(BoundTarget)
   /// The template's cell of this name lets its voice parameter leave the
@@ -342,13 +341,6 @@ pub fn[K] VoiceParam::bind_to(
 ) -> Unit {
   let (name, min, max, default) = self.spec()
   patch.value(key~, name~, min~, max~, default~)
-}
-
-///|
-/// Bind `key` to this parameter's cell.
-pub fn[K] VoiceParam::binding(self : VoiceParam, key : K) -> Binding[K] {
-  let (name, min, max, default) = self.spec()
-  Binding::value(key~, name~, min~, max~, default~)
 }
 
 ///|

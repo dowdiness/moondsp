@@ -3,15 +3,6 @@
 /// result. Holds the minimum needed to answer post-optimization topology
 /// questions ("is this node live?", "which envelopes survived?") without
 /// allocating runtime buffers or per-voice state.
-///
-/// WHY a separate artifact from Dsp: Dsp conflates topology
-/// with runtime state. Binding validation and pool-level envelope checks only
-/// need topology — making that a lightweight standalone type avoids
-/// paying for buffers we never use, and keeps the API mono/stereo-agnostic
-/// (the same AnalyzedGraph shape applies to any graph variant).
-///
-/// `AnalyzedGraph::analyze(GraphDocument)` is the authoring/runtime
-/// crossing; the implementation lives in `graph/internal/template`.
 priv struct AnalyzedGraph {
   raw : @template.AnalyzedGraph
 }
@@ -28,19 +19,10 @@ impl Eq for AnalyzedGraph with fn equal(self, other) {
 }
 
 ///|
-
-///|
-/// Snapshot `document` and run optimize_graph once. Infallible: the
-/// document's names and references are already checked, and the optimizer
-/// does not depend on the sample rate or block size.
-fn AnalyzedGraph::analyze(document : GraphDocument) -> AnalyzedGraph {
-  { raw: @template.AnalyzedGraph::analyze(document.entries), }
-}
-
-///|
-/// The names of the ADSR nodes that survived optimize_graph, each once.
-fn AnalyzedGraph::adsr_nodes(self : AnalyzedGraph) -> ReadOnlyArray[String] {
+/// The authoring node indices of the ADSR nodes that survived optimize_graph.
+fn AnalyzedGraph::adsr_nodes(self : AnalyzedGraph) -> ReadOnlyArray[Int32] {
   let positions = self.raw.adsr_positions()
-  let names = self.raw.names()
-  ReadOnlyArray::makei(positions.length(), i => names[positions[i]])
+  ReadOnlyArray::makei(positions.length(), i => {
+    self.raw.authoring_index(positions[i])
+  })
 }

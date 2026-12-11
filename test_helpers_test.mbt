@@ -13,26 +13,6 @@ enum TestKey {
 }
 
 ///|
-/// Each key bound to the target it names.
-fn bindings_of(keys : Array[TestKey]) -> Array[@moondsp.Binding[TestKey]] {
-  keys.map(key => {
-    match key {
-      Param(node, param) => @moondsp.Binding::param(key~, node~, param~)
-      Gate(node) => @moondsp.Binding::gate(key~, node~)
-    }
-  })
-}
-
-///|
-/// `graph` with each key bound to the target it names.
-fn keyed(
-  graph : @moondsp.Patch[Unit],
-  keys : Array[TestKey],
-) -> @moondsp.Patch[TestKey] raise @moondsp.PatchError {
-  graph.with_controls(bindings_of(keys))
-}
-
-///|
 /// `controls` staged for the slots `slot` resolves; aborts on a key it does
 /// not resolve.
 fn[K] staged(

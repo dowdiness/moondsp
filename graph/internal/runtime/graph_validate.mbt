@@ -62,7 +62,7 @@ fn infer_channels(
   nodes : FixedArray[DspNode[Int32]],
   order : Array[Int32],
   output : Channels?,
-  node_name : (Int32) -> String,
+  node_id : (Int32) -> Int32,
 ) -> FixedArray[Channels] raise PatchCompileError {
   let channels = FixedArray::make(nodes.length(), Channels::Mono)
   let marks = FixedArray::make(nodes.length(), 0)
@@ -83,7 +83,7 @@ fn infer_channels(
   }
   match error {
     Some((needed, got)) =>
-      raise WrongChannels(node_name(error_position), needed, got)
+      raise WrongChannels(node_id(error_position), needed, got)
     None => channels
   }
 }
@@ -95,14 +95,14 @@ fn output_feedback_error(
   nodes : FixedArray[DspNode[Int32]],
   order : Array[Int32],
   feedback_edges : FixedArray[(Int32, Int32, InputSlot)],
-  node_name : (Int32) -> String,
+  node_id : (Int32) -> Int32,
 ) -> PatchCompileError? {
   for edge in feedback_edges {
     if nodes[edge.0].kind() is Output || nodes[edge.1].kind() is Output {
       return Some(
         InvalidFeedbackEdge(
-          node_name(order[edge.0]),
-          node_name(order[edge.1]),
+          node_id(order[edge.0]),
+          node_id(order[edge.1]),
           edge.2,
         ),
       )

@@ -262,34 +262,18 @@ test "edit orchestration stages a replacement and reconciles active voices" {
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  let pool = @moondsp.VoicePool(
-    @moondsp.Patch([
-      ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
-      (
-        "env",
-        @moondsp.Node::adsr(
-          attack=0.00001,
-          decay=0.0001,
-          sustain=0.7,
-          release=0.0003,
-        ),
-      ),
-      (
-        "amp",
-        @moondsp.Node::envelope_gain(input="osc", envelope="env", level=1.0),
-      ),
-      ("out", @moondsp.Node::output("amp")),
-    ]).with_controls([
-      @moondsp.Binding::param(
-        key=@moondsp.Control::Note,
-        node="osc",
-        param=@moondsp.NodeParam::Frequency,
-      ),
-      @moondsp.Binding::gate(key=@moondsp.Control::Gate, node="env"),
-    ]),
-    ctx,
-    max_voices=4,
-  )
+  let patch : @moondsp.Patch[@moondsp.Control] = @moondsp.Patch::build(p => {
+    let osc = p.oscillator(p.param(Note, default=440.0), waveform=Sine)
+    let env = p.adsr(
+      attack=0.00001,
+      decay=0.0001,
+      sustain=0.7,
+      release=0.0003,
+      gate=p.gate(Gate),
+    )
+    osc.apply_envelope(env, level=1.0)
+  })
+  let pool = @moondsp.VoicePool(patch, ctx, max_voices=4)
   let pools = @scheduler.VoicePools::VoicePools()
   let lead_pool = pools.add(pool)
   let sched = try! @scheduler.PatternScheduler::PatternScheduler(

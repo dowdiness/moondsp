@@ -56,13 +56,13 @@ test "mount and play a graph" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=128,
   )
-  let engine = @engine.PatchEngine::PatchEngine(context)
+  let engine : @engine.PatchEngine[Unit] = @engine.PatchEngine::PatchEngine(
+    context,
+  )
   let sound = engine.mount(
-    @graph.Patch([
-      ("osc", @graph.Node::oscillator(@dsp.Waveform::Sine, 375.0)),
-      ("gain", @graph.Node::gain("osc", 0.1)),
-      ("out", @graph.Node::output("gain")),
-    ]),
+    @graph.Patch::build(p => {
+      p.oscillator(p.constant(375.0), waveform=Sine).gain(0.1)
+    }),
   )
   let output = context.make_buffer()
 
@@ -78,11 +78,10 @@ test "mount and play a graph" {
 }
 ```
 
-`mount` compiles with `AudioPatch(patch, context, channels=Mono)`; attach
-control bindings with `Patch::with_controls` (or inside `Patch::build`). Invalid
-patches, including stereo ones (`WrongChannels`), raise
-`PatchEngineError::InvalidPatch` with the underlying `PatchCompileError` and do not
-consume capacity.
+`mount` compiles with `AudioPatch(patch, context, channels=Mono)`; bind
+controls directly inside `Patch::build`. Invalid patches, including stereo ones
+(`WrongChannels`), raise `PatchEngineError::InvalidPatch` with the underlying
+`PatchCompileError` and do not consume capacity.
 
 ## Mix independent mounts
 
@@ -96,19 +95,11 @@ test "mix playing mounts" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
-  let engine = @engine.PatchEngine::PatchEngine(context)
-  let quiet = engine.mount(
-    @graph.Patch([
-      ("constant", @graph.Node::constant(0.25)),
-      ("out", @graph.Node::output("constant")),
-    ]),
+  let engine : @engine.PatchEngine[Unit] = @engine.PatchEngine::PatchEngine(
+    context,
   )
-  let loud = engine.mount(
-    @graph.Patch([
-      ("constant", @graph.Node::constant(0.5)),
-      ("out", @graph.Node::output("constant")),
-    ]),
-  )
+  let quiet = engine.mount(@graph.Patch::build(p => p.constant(0.25)))
+  let loud = engine.mount(@graph.Patch::build(p => p.constant(0.5)))
   let output = context.make_buffer()
 
   quiet.play()
@@ -132,7 +123,7 @@ test "mix playing mounts" {
 ## Set controls by slot
 
 `MountedPatch::apply` writes a staged `ControlUpdate` to the mounted patch;
-its slots come from the mounted patch (`Patch::slot`). The patch
+its slots come from the mounted patch (`Patch::control`). The patch
 checks the whole update first and returns `ControlStatus::Applied` when it
 succeeds; a rejected update returns the first failing write's `ControlStatus`
 and changes nothing. The status allocates nothing; `MountedPatch::last_rejection`
@@ -147,11 +138,9 @@ test "set a mounted gain by key" {
     block_size=4,
   )
   let engine = @engine.PatchEngine::PatchEngine(context)
-  let template = @graph.Patch([
-    ("constant", @graph.Node::constant(1.0)),
-    ("gain", @graph.Node::gain("constant", 0.5)),
-    ("out", @graph.Node::output("gain")),
-  ]).with_controls([@graph.Binding::param(key="level", node="gain", param=Gain)])
+  let template : @graph.Patch[String] = @graph.Patch::build(p => {
+    p.constant(1.0).gain(0.5).bind("level", Gain)
+  })
   let sound = engine.mount(template)
   let level = template.control("level").unwrap()
   let output = context.make_buffer()
@@ -192,22 +181,15 @@ test "play seals mount admission" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
-  let engine = @engine.PatchEngine::PatchEngine(context, capacity=2)
-  let sound = engine.mount(
-    @graph.Patch([
-      ("constant", @graph.Node::constant(0.25)),
-      ("out", @graph.Node::output("constant")),
-    ]),
+  let engine : @engine.PatchEngine[Unit] = @engine.PatchEngine::PatchEngine(
+    context,
+    capacity=2,
   )
+  let sound = engine.mount(@graph.Patch::build(p => p.constant(0.25)))
   sound.play()
 
   let rejected = try {
-    let _ = engine.mount(
-      @graph.Patch([
-        ("constant", @graph.Node::constant(0.5)),
-        ("out", @graph.Node::output("constant")),
-      ]),
-    )
+    let _ = engine.mount(@graph.Patch::build(p => p.constant(0.5)))
     None
   } catch {
     error => Some(error)

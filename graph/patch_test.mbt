@@ -81,28 +81,6 @@ test "Patch::build supports multi-target scaled bindings (ADR-0038)" {
 }
 
 ///|
-test "Patch custom constructor, with_controls, and edit" {
-  let context = @dsp.DspContext(
-    sample_rate=@dsp.SampleRate(48000.0),
-    block_size=4,
-  )
-  let base = @graph.Patch([
-    ("src", @graph.Node::constant(1.0)),
-    ("amp", @graph.Node::gain("src", 0.5)),
-    ("out", @graph.Node::output("amp")),
-  ])
-  let wired = base.with_controls([
-    @graph.Binding::param(key="level", node="amp", param=Gain),
-  ])
-  let edited = wired.edit([
-    @graph.PatchEdit::Replace("src", @graph.Node::constant(0.5)),
-  ])
-  let audio = @graph.AudioPatch(edited, context)
-  audio.process()
-  assert_true(audio.left().all(sample => (sample - 0.25).abs() < 0.0001))
-}
-
-///|
 test "Signal::range maps bipolar signal cleanly" {
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(48000.0),
@@ -330,24 +308,6 @@ test "Signal::map_unit, remap, apply_envelope, and sine compose self-explanatori
   assert_true(kick_audio.apply(batch) is Applied)
   kick_audio.process()
   assert_true(kick_audio.left().any(sample => sample != 0.0))
-}
-
-///|
-test "Patch::node_rate statically classifies Constant, ControlRate, and AudioRate" {
-  let patch : @graph.Patch[String] = @graph.Patch::build(b => {
-    let c = b.constant(2.0)
-    let p = b.param("freq", default=440.0)
-    let detuned = p * c
-    let osc = b.sine(detuned)
-    osc.gain(0.5)
-  })
-  // Constant `n0` is live because `n1 * n0` is ControlRate (not constant-folded).
-  @debug.assert_eq(patch.node_rate("n0"), Some(@graph.SignalRate::Constant))
-  @debug.assert_eq(patch.node_rate("n1"), Some(@graph.SignalRate::ControlRate))
-  @debug.assert_eq(patch.node_rate("n2"), Some(@graph.SignalRate::ControlRate))
-  @debug.assert_eq(patch.node_rate("n3"), Some(@graph.SignalRate::AudioRate))
-  @debug.assert_eq(patch.node_rate("n4"), Some(@graph.SignalRate::AudioRate))
-  @debug.assert_eq(patch.node_rate("missing"), None)
 }
 
 ///|

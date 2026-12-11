@@ -13,50 +13,30 @@ fn bench_ctx() -> @moondsp.DspContext raise {
 }
 
 ///|
-fn bench_template() -> @moondsp.Patch[Unit] raise {
-  @moondsp.Patch([
-    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
-    (
-      "env",
-      @moondsp.Node::adsr(
-        attack=0.00001,
-        decay=0.0001,
-        sustain=0.7,
-        release=0.0003,
-      ),
-    ),
-    (
-      "amp",
-      @moondsp.Node::envelope_gain(input="osc", envelope="env", level=1.0),
-    ),
-    ("out", @moondsp.Node::output("amp")),
-  ])
-}
-
-///|
-fn bench_bindings() -> Array[@moondsp.Binding[@moondsp.Control]] {
-  [
-    @moondsp.Binding::param(
-      key=Note,
-      node="osc",
-      param=@moondsp.NodeParam::Frequency,
-      unit=MidiToHz,
-    ),
-    @moondsp.VoiceParam::Pan.binding(@moondsp.Control::Pan),
-    @moondsp.Binding::gate(key=Gate, node="env"),
-  ]
+fn bench_template() -> @moondsp.Patch[@moondsp.Control] raise {
+  @moondsp.Patch::build(p => {
+    @moondsp.VoiceParam::Pan.bind_to(p, Pan)
+    let osc = p.oscillator(
+      p.param(Note, default=440.0, unit=MidiToHz),
+      waveform=Sine,
+    )
+    let env = p.adsr(
+      attack=0.00001,
+      decay=0.0001,
+      sustain=0.7,
+      release=0.0003,
+      gate=p.gate(Gate),
+    )
+    osc.apply_envelope(env, level=1.0)
+  })
 }
 
 ///|
 fn bench_pool(
-  template : @moondsp.Patch[Unit],
+  template : @moondsp.Patch[@moondsp.Control],
   ctx : @moondsp.DspContext,
 ) -> @moondsp.VoicePool raise {
-  @moondsp.VoicePool(
-    template.with_controls(bench_bindings()),
-    ctx,
-    max_voices=16,
-  )
+  @moondsp.VoicePool(template, ctx, max_voices=16)
 }
 
 ///|

@@ -93,7 +93,6 @@ pub using @control {type Control, type ControlValue, trait ControlSource}
 pub using @graph {
   type AudioPatch,
   type LivePatch,
-  type Node,
   type NodeKind,
   type PatchCompileError,
   type Channels,
@@ -102,15 +101,11 @@ pub using @graph {
   type SignalRate,
   type ParamTarget,
   type GateTarget,
-  type PatchEditError,
-  type PatchEdit,
   type InputSlot,
-  type LivePatchEditError,
+  type LivePatchSwapError,
   type LivePatchError,
 
   // Control binding
-  type Binding,
-  type ControlTarget,
   type BoundTarget,
   type ControlUnit,
   type ValueRef,

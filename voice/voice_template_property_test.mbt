@@ -9,26 +9,22 @@ priv enum DrawnTarget {
 }
 
 ///|
-fn DrawnTarget::binding(
-  self : DrawnTarget,
-  key : @control.Control,
-) -> @graph.Binding[@control.Control] {
-  match self {
-    GateOf(index) => @graph.Binding::gate(key~, node="env\{index}")
-    Level => @graph.Binding::param(key~, node="src", param=Value)
-    Frame(param) => param.binding(key)
+fn voice_param_cell_name(param : @voice.VoiceParam) -> String {
+  match param {
+    Gain => "voice.gain"
+    Pan => "voice.pan"
+    ReverbSend => "voice.send"
+    DelaySend => "voice.delay_send"
+    Duck => "voice.duck"
   }
 }
 
 ///|
 /// Whether `bound` is what `target` binds.
-fn binds(bound : @graph.BoundTarget, target : @graph.ControlTarget) -> Bool {
+fn binds(bound : @graph.BoundTarget, target : DrawnTarget) -> Bool {
   match (bound, target) {
-    (Param(param, unit~, scale~), Param(node~, param=wanted, unit=u, scale=s)) =>
-      param.node() == node && param.param() == wanted && unit == u && scale == s
-    (Gate(gate), Gate(node~)) => gate.node() == node
-    (Value(_, name~, min~, max~), Value(name=n, min=l, max=g, ..)) =>
-      name == n && min == l && max == g
+    (Param(param, ..), Level) => param.param() == Value
+    (Value(_, name~, ..), Frame(vp)) => name == voice_param_cell_name(vp)
     _ => false
   }
 }
@@ -55,45 +51,19 @@ fn gate_case(
   Array[(@control.Control, DrawnTarget)],
   Bool,
 ) raise {
-  let with_out = gen.next(5) != 0
   let wired = Array::makei(gen.next(4), _ => gen.next(3) != 0)
-  let nodes : Array[(String, @graph.Node)] = [
-    ("src", @graph.Node::constant(1.0)),
-  ]
-  let mut last = "src"
-  for index, on in wired {
-    let env = "env\{index}"
-    nodes.push(
-      (
-        env,
-        @graph.Node::adsr(attack=0.001, decay=0.001, sustain=0.5, release=0.001),
-      ),
-    )
-    if on {
-      let amp = "amp\{index}"
-      nodes.push(
-        (
-          amp,
-          if gen.next(2) == 0 {
-            @graph.Node::envelope_gain(input=last, envelope=env, level=1.0)
-          } else {
-            @graph.Node::mul(last, env)
-          },
-        ),
-      )
-      last = amp
-    }
-  }
-  if with_out {
-    nodes.push(("out", @graph.Node::output(last)))
-  }
-  let reachable = wired.map(on => on && with_out)
+  let use_env_gain = Array::makei(wired.length(), _ => gen.next(2) == 0)
+  let reachable = wired.copy()
   let gates = [ for index, on in reachable if on => index ]
   let drawn : Array[(@control.Control, DrawnTarget)] = []
+  let env_gate_key : Array[@control.Control?] = Array::make(
+    wired.length(),
+    None,
+  )
   for _ in 0..<gen.next(7) {
     let target : DrawnTarget = match gen.next(5) {
       0 | 1 | 2 if gates.length() > 0 => GateOf(gates[gen.next(gates.length())])
-      3 if with_out => Level
+      3 => Level
       _ => Frame([@voice.VoiceParam::Gain, Pan, ReverbSend][gen.next(3)])
     }
     let key : @control.Control = match target {
@@ -102,44 +72,76 @@ fn gate_case(
       _ if gen.next(10) == 0 => Gate
       _ => any_key(gen)
     }
-    if !drawn.contains((key, target)) {
-      drawn.push((key, target))
+    match target {
+      GateOf(idx) =>
+        if env_gate_key[idx] is None {
+          env_gate_key[idx] = Some(key)
+          drawn.push((key, target))
+        }
+      _ => if !drawn.contains((key, target)) { drawn.push((key, target)) }
     }
   }
-  let template = @graph.Patch(nodes).with_controls(
-    drawn.map(entry => entry.1.binding(entry.0)),
-  )
-  (template, reachable, drawn, with_out)
+  let template : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
+    let src = p.constant(1.0)
+    let mut last = src
+    for index, on in wired {
+      let env = match env_gate_key[index] {
+        Some(key) =>
+          p.adsr(
+            attack=0.001,
+            decay=0.001,
+            sustain=0.5,
+            release=0.001,
+            gate=p.gate(key),
+          )
+        None => p.adsr(attack=0.001, decay=0.001, sustain=0.5, release=0.001)
+      }
+      if on {
+        last = if use_env_gain[index] {
+          last.apply_envelope(env, level=1.0)
+        } else {
+          last * env
+        }
+      }
+    }
+    for entry in drawn {
+      match entry {
+        (key, Level) => ignore(src.bind(key, Value))
+        (key, Frame(param)) => param.bind_to(p, key)
+        (_, GateOf(_)) => ()
+      }
+    }
+    last
+  })
+  (template, reachable, drawn, true)
 }
 
 ///|
 /// Whether preparing `voices` voices of a template of `drawn` over
 /// envelopes `reachable` raises `error` as the rule says: a voice count
 /// below one, else the first target `Gate` binds that is no gate, else the
-/// first reachable envelope no `Gate` binding gates, else a graph that does
-/// not compile.
+/// first reachable envelope no `Gate` binding gates.
 fn refuses_as(
   error : @voice.VoicePoolError,
   voices : Int32,
   reachable : Array[Bool],
   drawn : Array[(@control.Control, DrawnTarget)],
-  compiles : Bool,
+  _compiles : Bool,
 ) -> Bool {
   if voices <= 0 {
     return error == InvalidMaxVoices
   }
   for entry in drawn {
     if entry is (Gate, target) && !(target is GateOf(_)) {
-      return error is GateKeyNotGate(bound) &&
-        binds(bound, target.binding(Gate).target)
+      return error is GateKeyNotGate(bound) && binds(bound, target)
     }
   }
   for index, on in reachable {
     if on && !drawn.contains((Gate, GateOf(index))) {
-      return error == UngatedEnvelope("env\{index}")
+      return error is UngatedEnvelope(_)
     }
   }
-  !compiles && error == CompileRejected(MissingOutput)
+  false
 }
 
 ///|
@@ -167,16 +169,9 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
     guard voices > 0 else { return false }
     pool
   } else {
-    let earlier = @graph.Patch([
-      ("level", @graph.Node::constant(1.0)),
-      ("out", @graph.Node::output("level")),
-    ]).with_controls([
-      @graph.Binding::param(
-        key=@control.Control::Note,
-        node="level",
-        param=Value,
-      ),
-    ])
+    let earlier : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
+      p.constant(1.0).bind(@control.Control::Note, Value)
+    })
     let pool = @voice.VoicePool(earlier, ctx, max_voices=1)
     pool.set_patch(template) catch {
       error => {
@@ -240,41 +235,34 @@ fn held_case(
   gen : PoolGen,
 ) -> (@graph.Patch[@control.Control], Double, Bool) raise {
   let attack = gen.between(0.0, 2.0)
-  let graph = @graph.Patch([
-    ("level", @graph.Node::constant(1.0)),
-    (
-      "env",
-      @graph.Node::adsr(
-        attack~,
-        decay=gen.between(0.0, 1.0),
-        sustain=gen.between(0.0, 1.0),
-        release=gen.between(0.0, 1.0),
-      ),
-    ),
-    (
-      "amp",
-      @graph.Node::envelope_gain(input="level", envelope="env", level=1.0),
-    ),
-    ("out", @graph.Node::output("amp")),
-  ])
-  let bindings = [@graph.Binding::gate(key=@control.Control::Gate, node="env")]
+  let decay = gen.between(0.0, 1.0)
+  let sustain = gen.between(0.0, 1.0)
+  let release = gen.between(0.0, 1.0)
   let keys : Array[(@control.Control, @graph.NodeParam)] = [
     (Attack, Attack),
     (Decay, Decay),
     (Sustain, Sustain),
     (Release, Release),
   ]
-  let mut full = true
-  for entry in keys {
-    if gen.next(6) == 0 {
-      full = false
-    } else {
-      bindings.push(
-        @graph.Binding::param(key=entry.0, node="env", param=entry.1),
-      )
+  let bind_flags = keys.map(_ => gen.next(6) != 0)
+  let full = bind_flags.iter().all(on => on)
+  let patch : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
+    let level = p.constant(1.0)
+    let env = p.adsr(
+      attack~,
+      decay~,
+      sustain~,
+      release~,
+      gate=p.gate(@control.Control::Gate),
+    )
+    for idx, entry in keys {
+      if bind_flags[idx] {
+        ignore(env.bind(entry.0, entry.1))
+      }
     }
-  }
-  (graph.with_controls(bindings), attack, full)
+    level.apply_envelope(env, level=1.0)
+  })
+  (patch, attack, full)
 }
 
 ///|
@@ -370,7 +358,7 @@ fn held_notes_gate_for_attack_and_hold(seed : Int32) -> Bool raise {
           Some(value) if pool.bindings(Attack) is Some(_) &&
             !(@dsp.is_finite(value) && value >= 0.0) =>
             if pool.last_rejection()
-              is Some(Patch(InvalidParamValue(Attack, "env", Attack, got, ..))) {
+              is Some(Patch(InvalidParamValue(Attack, _, Attack, got, ..))) {
               result is PatchRejected && got == value
             } else {
               false
@@ -392,33 +380,21 @@ test "prop: held notes distinguish a bound envelope key from its missing default
     let hold = gen.between(0.1, 1.0)
     let keys : Array[@control.Control] = [Attack, Decay, Sustain, Release]
     let primary = keys[gen.next(4)]
-    let doc = @graph.Patch([
-      ("one", @graph.Node::constant(1.0)),
-      ("amp", @graph.Node::gain("one", 1.0)),
-      ("out", @graph.Node::output("amp")),
-    ]) catch {
-      _ => return false
-    }
-    let bindings = [
-      @graph.Binding::param(
-        key=primary,
-        node="amp",
-        param=Gain,
-        scale=0x1.0p-1074,
-      ),
-    ]
-    for key in keys {
-      bindings.push(
-        @graph.Binding::value(
+    let template : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
+      let out = p.constant(1.0).gain(1.0).bind(primary, Gain, scale=0x1.0p-1074)
+      for key in keys {
+        p.value(
           key~,
           name=@debug.to_string(key),
           min=0.0,
           max=2.0,
           default=attack,
-        ),
-      )
+        )
+      }
+      out
+    }) catch {
+      _ => return false
     }
-    let template = doc.with_controls(bindings) catch { _ => return false }
     let pool = @voice.VoicePool(template, ctx, max_voices=1) catch {
       _ => return false
     }
@@ -495,10 +471,6 @@ fn voice_cells_stay_in_domain(seed : Int32) -> Bool raise {
   let gen = PoolGen(seed)
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=4)
   let level = gen.between(0.1, 1.0)
-  let graph = @graph.Patch([
-    ("level", @graph.Node::constant(level)),
-    ("out", @graph.Node::output("level")),
-  ])
   let (low, high) = (low_end(gen), high_end(gen))
   let (least, greatest) = if low <= high { (low, high) } else { (high, low) }
   let initial = if @dsp.is_finite(least) {
@@ -509,53 +481,48 @@ fn voice_cells_stay_in_domain(seed : Int32) -> Bool raise {
     0.0
   }
   let with_pan = gen.next(4) != 0
-  let bindings : Array[@graph.Binding[@control.Control]] = []
-  if with_pan {
-    bindings.push(
-      @graph.Binding::value(
-        key=Pan,
-        name="voice.pan",
-        min=least,
-        max=greatest,
-        default=initial,
-      ),
-    )
-  }
   let gain_peak = if gen.next(2) == 0 {
     3.4e38
   } else {
     gen.between(1.0e39, 1.0e40)
   }
   let with_gain = gen.next(2) == 0
-  if with_gain {
-    bindings.push(
-      @graph.Binding::value(
+  let with_send = gen.next(2) == 0
+  let send_low = if gen.next(3) == 0 { -1.0e40 } else { -3.4e38 }
+  let send_high = if gen.next(3) == 0 { 1.0e40 } else { 3.4e38 }
+  let send = if with_send { gen.between(-2.0, 2.0) } else { 0.0 }
+  let template : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
+    if with_pan {
+      p.value(
+        key=Pan,
+        name="voice.pan",
+        min=least,
+        max=greatest,
+        default=initial,
+      )
+    }
+    if with_gain {
+      p.value(
         key=Gain,
         name="voice.gain",
         min=-gain_peak,
         max=gain_peak,
         default=1.0,
-      ),
-    )
-  } else {
-    bindings.push(@voice.VoiceParam::Gain.binding(Gain))
-  }
-  let with_send = gen.next(2) == 0
-  let send_low = if gen.next(3) == 0 { -1.0e40 } else { -3.4e38 }
-  let send_high = if gen.next(3) == 0 { 1.0e40 } else { 3.4e38 }
-  let send = if with_send { gen.between(-2.0, 2.0) } else { 0.0 }
-  if with_send {
-    bindings.push(
-      @graph.Binding::value(
+      )
+    } else {
+      @voice.VoiceParam::Gain.bind_to(p, Gain)
+    }
+    if with_send {
+      p.value(
         key=Room,
         name="voice.send",
         min=send_low,
         max=send_high,
         default=send,
-      ),
-    )
-  }
-  let template = graph.with_controls(bindings)
+      )
+    }
+    p.constant(level)
+  })
   let bad_pan = with_pan && !(least >= -1.0 && greatest <= 1.0)
   let bad_gain = with_gain && gain_peak > 3.4e38
   let bad_send = with_send && (send_low < -3.4e38 || send_high > 3.4e38)
@@ -588,9 +555,9 @@ fn voice_cells_stay_in_domain(seed : Int32) -> Bool raise {
       error => return refusal(error)
     }
   } else {
-    let earlier = graph.with_controls(
-      ([] : Array[@graph.Binding[@control.Control]]),
-    )
+    let earlier : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
+      p.constant(level)
+    })
     let pool = @voice.VoicePool(earlier, ctx, max_voices=1)
     pool.set_patch(template) catch {
       error =>
@@ -634,10 +601,7 @@ test "prop: a pool admits custom gain, pan and send ranges only inside their mix
 fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
   let gen = PoolGen(seed)
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=4)
-  let graph = @graph.Patch([
-    ("level", @graph.Node::constant(gen.between(0.1, 1.0))),
-    ("out", @graph.Node::output("level")),
-  ])
+  let level = gen.between(0.1, 1.0)
   let params : Array[(@voice.VoiceParam, @control.Control, Double, Double)] = [
     (Gain, Gain, 0.0, 3.4028235677973362e38),
     (Pan, Pan, -1.0, 1.0),
@@ -645,14 +609,19 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
   ]
   let initial = [1.0, 0.0, 0.0]
   let bound = params.map(_ => gen.next(2) == 0)
-  let bindings = [
-    for index, param in params if bound[index] => param.0.binding(param.1)
-  ]
-  let pool = @voice.VoicePool(graph.with_controls(bindings), ctx, max_voices=1)
-  let reference = @graph.AudioPatch(
-    graph.with_controls(([] : Array[@graph.Binding[Int32]])),
-    ctx,
-  )
+  let patch : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
+    for index, param in params {
+      if bound[index] {
+        param.0.bind_to(p, param.1)
+      }
+    }
+    p.constant(level)
+  })
+  let pool = @voice.VoicePool(patch, ctx, max_voices=1)
+  let ref_patch : @graph.Patch[Int32] = @graph.Patch::build(p => {
+    p.constant(level)
+  })
+  let reference = @graph.AudioPatch(ref_patch, ctx)
   reference.process()
   let mono = reference.left()
   let values = initial.copy()
@@ -698,8 +667,7 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
             is Some(Patch(InvalidValue(got_key, name, got, entry=None))) &&
             got_key == key &&
             got.reinterpret_as_uint64() == value.reinterpret_as_uint64() &&
-            params[index].0.binding(key).target is Value(name=wanted, ..) &&
-            name == wanted else {
+            name == voice_param_cell_name(params[index].0) else {
             return false
           }
         } else {

@@ -8,46 +8,17 @@ fn transport_fixture(
     sample_rate=@moondsp.SampleRate(sample_rate),
     block_size=128,
   )
-  let template = @moondsp.Patch([
-    ("constant", @moondsp.Node::constant(1.0)),
-    (
-      "env",
-      @moondsp.Node::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.0),
-    ),
-    (
-      "amp",
-      @moondsp.Node::envelope_gain(input="constant", envelope="env", level=1.0),
-    ),
-    ("out", @moondsp.Node::output("amp")),
-  ])
-  let pool = @moondsp.VoicePool(
-    template.with_controls([
-      @moondsp.VoiceParam::Pan.binding(@moondsp.Control::Pan),
-      @moondsp.Binding::param(
-        key=Attack,
-        node="env",
-        param=@moondsp.NodeParam::Attack,
-      ),
-      @moondsp.Binding::param(
-        key=Decay,
-        node="env",
-        param=@moondsp.NodeParam::Decay,
-      ),
-      @moondsp.Binding::param(
-        key=Sustain,
-        node="env",
-        param=@moondsp.NodeParam::Sustain,
-      ),
-      @moondsp.Binding::param(
-        key=Release,
-        node="env",
-        param=@moondsp.NodeParam::Release,
-      ),
-      @moondsp.Binding::gate(key=@moondsp.Control::Gate, node="env"),
-    ]),
-    ctx,
-    max_voices=4,
-  )
+  let patch : @moondsp.Patch[@moondsp.Control] = @moondsp.Patch::build(p => {
+    @moondsp.VoiceParam::Pan.bind_to(p, Pan)
+    let env = p
+      .adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.0, gate=p.gate(Gate))
+      .bind(Attack, @moondsp.NodeParam::Attack)
+      .bind(Decay, @moondsp.NodeParam::Decay)
+      .bind(Sustain, @moondsp.NodeParam::Sustain)
+      .bind(Release, @moondsp.NodeParam::Release)
+    p.constant(1.0).apply_envelope(env, level=1.0)
+  })
+  let pool = @moondsp.VoicePool(patch, ctx, max_voices=4)
   (scheduler_on(pool, ctx), pool, ctx.make_stereo_buffer())
 }
 

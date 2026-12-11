@@ -4,32 +4,21 @@ test "ActiveNotes and scheduler scratch buffers reset cleanly and handle voice e
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  let graph = @moondsp.Patch([
-    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
-    (
-      "env",
-      @moondsp.Node::adsr(attack=0.001, decay=0.05, sustain=0.8, release=0.05),
-    ),
-    (
-      "amp",
-      @moondsp.Node::envelope_gain(input="osc", envelope="env", level=0.5),
-    ),
-    ("out", @moondsp.Node::output("amp")),
-  ])
-  let bindings = [
-    @moondsp.Binding::param(
-      key=@moondsp.Control::Note,
-      node="osc",
-      param=@moondsp.NodeParam::Frequency,
-      unit=@moondsp.ControlUnit::MidiToHz,
-    ),
-    @moondsp.Binding::gate(key=@moondsp.Control::Gate, node="env"),
-  ]
-  let pool = @moondsp.VoicePool(
-    graph.with_controls(bindings),
-    ctx,
-    max_voices=2,
-  )
+  let patch : @moondsp.Patch[@moondsp.Control] = @moondsp.Patch::build(p => {
+    let osc = p.oscillator(
+      p.param(Note, default=440.0, unit=MidiToHz),
+      waveform=Sine,
+    )
+    let env = p.adsr(
+      attack=0.001,
+      decay=0.05,
+      sustain=0.8,
+      release=0.05,
+      gate=p.gate(Gate),
+    )
+    osc.apply_envelope(env, level=0.5)
+  })
+  let pool = @moondsp.VoicePool(patch, ctx, max_voices=2)
   let pools = VoicePools()
   let only = pools.add(pool)
   let tempo = @transport.Tempo(240.0)

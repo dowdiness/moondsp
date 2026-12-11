@@ -32,10 +32,10 @@ pub impl Show for HotSwapQueueError
 pub(all) suberror PatchCompileError {
   MissingOutput
   MultipleOutputs
-  InvalidParamValue(String, NodeKind, NodeParam, Double)
-  UnreachableNode(String)
-  InvalidFeedbackEdge(String, String, InputSlot)
-  WrongChannels(String, Channels, Channels)
+  InvalidParamValue(Int32, NodeKind, NodeParam, Double)
+  UnreachableNode(Int32)
+  InvalidFeedbackEdge(Int32, Int32, InputSlot)
+  WrongChannels(Int32, Channels, Channels)
 }
 pub fn PatchCompileError::equal(Self, Self) -> Bool
 pub fn PatchCompileError::not_equal(Self, Self) -> Bool

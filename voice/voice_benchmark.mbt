@@ -26,101 +26,62 @@ const BENCH_BLOCK_SIZE : Int32 = 128
 ///|
 /// Minimal wired-ADSR voice (4 nodes). Exercises the ungated-envelope check
 /// in the well-formed path; matches the smallest real voice in production.
-fn bench_minimal_voice_nodes() -> @graph.Patch[Unit] raise @graph.PatchError {
-  @graph.Patch([
-    ("osc", @graph.Node::oscillator(@dsp.Waveform::Sine, 440.0)),
-    (
-      "env",
-      @graph.Node::adsr(attack=0.005, decay=0.01, sustain=0.6, release=0.05),
-    ),
-    ("amp", @graph.Node::mul("osc", "env")),
-    ("out", @graph.Node::output("amp")),
-  ])
+fn bench_minimal_voice_patch() -> @graph.Patch[@control.Control] raise @graph.PatchError {
+  @graph.Patch::build(p => {
+    let osc = p.oscillator(p.constant(440.0), waveform=Sine)
+    let env = p.adsr(
+      attack=0.005,
+      decay=0.01,
+      sustain=0.6,
+      release=0.05,
+      gate=p.gate(@control.Control::Gate),
+    )
+    osc * env
+  })
 }
 
 ///|
 /// FM voice (11 nodes). Genuine FM: a modulator oscillator (whose
 /// frequency is supplied by an upstream constant) is scaled by an FM
-/// depth gain and mixed into the carrier's frequency input via
-/// `oscillator_from`. Without `oscillator_from`, the modulator nodes
-/// would be dead-code-eliminated by `analyze` and this row would only
-/// measure a carrier-plus-env chain.
-fn bench_fm_voice_nodes() -> @graph.Patch[Unit] raise @graph.PatchError {
-  @graph.Patch([
-    ("mod_base", @graph.Node::constant(5.0)),
-    ("mod", @graph.Node::oscillator_from("mod_base", @dsp.Waveform::Sine)),
-    ("fm_depth", @graph.Node::gain("mod", 200.0)),
-    ("carrier_base", @graph.Node::constant(220.0)),
-    ("carrier_freq", @graph.Node::mix("carrier_base", "fm_depth")),
-    (
-      "carrier",
-      @graph.Node::oscillator_from("carrier_freq", @dsp.Waveform::Saw),
-    ),
-    (
-      "env",
-      @graph.Node::adsr(attack=0.005, decay=0.01, sustain=0.6, release=0.05),
-    ),
-    ("amp", @graph.Node::mul("carrier", "env")),
-    (
-      "filter",
-      @graph.Node::biquad(
-        input="amp",
-        mode=@dsp.BiquadMode::LowPass,
-        cutoff_hz=1200.0,
-        q=0.707,
-      ),
-    ),
-    ("trim", @graph.Node::gain("filter", 0.7)),
-    ("out", @graph.Node::output("trim")),
-  ])
+/// depth gain and mixed into the carrier's frequency input.
+fn bench_fm_voice_patch() -> @graph.Patch[@control.Control] raise @graph.PatchError {
+  @graph.Patch::build(p => {
+    let mod_osc = p.oscillator(p.constant(5.0), waveform=Sine)
+    let fm_depth = mod_osc.gain(200.0)
+    let carrier_freq = p.constant(220.0) + fm_depth
+    let carrier = p.oscillator(carrier_freq, waveform=Saw)
+    let env = p.adsr(
+      attack=0.005,
+      decay=0.01,
+      sustain=0.6,
+      release=0.05,
+      gate=p.gate(@control.Control::Gate),
+    )
+    (carrier * env).biquad(mode=LowPass, cutoff_hz=1200.0, q=0.707).gain(0.7)
+  })
 }
 
 ///|
 /// Full voice (10 nodes): osc + noise → ADSR → filter → gain → delay → output.
 /// Largest realistic voice topology; the longest compile is the upper bound
 /// on the cost we're worried about.
-fn bench_full_voice_nodes() -> @graph.Patch[Unit] raise @graph.PatchError {
-  @graph.Patch([
-    ("osc", @graph.Node::oscillator(@dsp.Waveform::Saw, 220.0)),
-    ("noise", @graph.Node::noise(42U)),
-    ("noise_gain", @graph.Node::gain("noise", 0.2)),
-    ("mix", @graph.Node::mix("osc", "noise_gain")),
-    (
-      "env",
-      @graph.Node::adsr(attack=0.005, decay=0.01, sustain=0.6, release=0.05),
-    ),
-    ("amp", @graph.Node::mul("mix", "env")),
-    (
-      "filter",
-      @graph.Node::biquad(
-        input="amp",
-        mode=@dsp.BiquadMode::LowPass,
-        cutoff_hz=1200.0,
-        q=0.707,
-      ),
-    ),
-    ("trim", @graph.Node::gain("filter", 0.7)),
-    (
-      "delay",
-      @graph.Node::delay(input="trim", max_delay=0.1, delay=0.05, feedback=0.3),
-    ),
-    ("out", @graph.Node::output("delay")),
-  ])
-}
-
-///|
-/// The graph of `nodes`, every envelope it reaches gated by `Gate`.
-fn bench_template(
-  nodes : @graph.Patch[Unit],
-) -> @graph.Patch[@control.Control] raise {
-  let graph = nodes
-  graph.with_controls(
-    graph
-    .adsr_nodes()
-    .iter()
-    .map(node => @graph.Binding::gate(key=@control.Control::Gate, node~))
-    .collect(),
-  )
+fn bench_full_voice_patch() -> @graph.Patch[@control.Control] raise @graph.PatchError {
+  @graph.Patch::build(p => {
+    let osc = p.oscillator(p.constant(220.0), waveform=Saw)
+    let noise = p.noise(seed=42U).gain(0.2)
+    let mix = osc + noise
+    let env = p.adsr(
+      attack=0.005,
+      decay=0.01,
+      sustain=0.6,
+      release=0.05,
+      gate=p.gate(@control.Control::Gate),
+    )
+    (mix * env)
+    .biquad(mode=LowPass, cutoff_hz=1200.0, q=0.707)
+    .gain(0.7)
+    .delay(max_delay=0.1, delay=0.05, feedback=0.3)
+  })
 }
 
 // ---- Validation tests ----
@@ -134,7 +95,7 @@ test "bench voice: minimal_voice template compiles + pool accepts" {
     sample_rate=@dsp.SampleRate(BENCH_SAMPLE_RATE),
     block_size=BENCH_BLOCK_SIZE,
   )
-  let template = bench_template(bench_minimal_voice_nodes())
+  let template = bench_minimal_voice_patch()
   ignore(@graph.AudioPatch(template, ctx))
   ignore(VoicePool(template, ctx))
 }
@@ -145,7 +106,7 @@ test "bench voice: fm_voice template compiles + pool accepts" {
     sample_rate=@dsp.SampleRate(BENCH_SAMPLE_RATE),
     block_size=BENCH_BLOCK_SIZE,
   )
-  let template = bench_template(bench_fm_voice_nodes())
+  let template = bench_fm_voice_patch()
   ignore(@graph.AudioPatch(template, ctx))
   ignore(VoicePool(template, ctx))
 }
@@ -156,7 +117,7 @@ test "bench voice: full_voice template compiles + pool accepts" {
     sample_rate=@dsp.SampleRate(BENCH_SAMPLE_RATE),
     block_size=BENCH_BLOCK_SIZE,
   )
-  let template = bench_template(bench_full_voice_nodes())
+  let template = bench_full_voice_patch()
   ignore(@graph.AudioPatch(template, ctx))
   ignore(VoicePool(template, ctx))
 }
@@ -172,9 +133,9 @@ test "bench/voice/set_template" (b : @bench.T) {
     sample_rate=@dsp.SampleRate(BENCH_SAMPLE_RATE),
     block_size=BENCH_BLOCK_SIZE,
   )
-  let minimal = bench_template(bench_minimal_voice_nodes())
-  let fm = bench_template(bench_fm_voice_nodes())
-  let full = bench_template(bench_full_voice_nodes())
+  let minimal = bench_minimal_voice_patch()
+  let fm = bench_fm_voice_patch()
+  let full = bench_full_voice_patch()
   let pool_min = VoicePool(minimal, ctx)
   let pool_fm = VoicePool(fm, ctx)
   let pool_full = VoicePool(full, ctx)
@@ -204,9 +165,9 @@ test "bench/voice/note_on" (b : @bench.T) {
     sample_rate=@dsp.SampleRate(BENCH_SAMPLE_RATE),
     block_size=BENCH_BLOCK_SIZE,
   )
-  let minimal = bench_template(bench_minimal_voice_nodes())
-  let fm = bench_template(bench_fm_voice_nodes())
-  let full = bench_template(bench_full_voice_nodes())
+  let minimal = bench_minimal_voice_patch()
+  let fm = bench_fm_voice_patch()
+  let full = bench_full_voice_patch()
   let pool_min = VoicePool(minimal, ctx, max_voices=1)
   let pool_fm = VoicePool(fm, ctx, max_voices=1)
   let pool_full = VoicePool(full, ctx, max_voices=1)
@@ -223,7 +184,7 @@ test "bench/voice/note_on" (b : @bench.T) {
 
 // ---- voicepool_new (constructor cost, post-analyze) ----
 // WHY: measures validate + 32 × VoiceSlot (each allocates a one-buffer
-// outputs array of block_size doubles). `AnalyzedGraph::analyze` is
+// outputs array of block_size doubles). `Patch::build` is
 // hoisted OUT of the bench closure because real authoring re-uses one
 // analyzed template across many pool constructions; the bench therefore
 // reports the steady-state per-call cost, not first-edit cost from raw
@@ -237,9 +198,9 @@ test "bench/voice/voicepool_new" (b : @bench.T) {
     sample_rate=@dsp.SampleRate(BENCH_SAMPLE_RATE),
     block_size=BENCH_BLOCK_SIZE,
   )
-  let minimal = bench_template(bench_minimal_voice_nodes())
-  let fm = bench_template(bench_fm_voice_nodes())
-  let full = bench_template(bench_full_voice_nodes())
+  let minimal = bench_minimal_voice_patch()
+  let fm = bench_fm_voice_patch()
+  let full = bench_full_voice_patch()
   b.bench(name="minimal_voice", fn() {
     let pool = try! VoicePool(minimal, ctx)
     b.keep(pool)

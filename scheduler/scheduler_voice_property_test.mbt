@@ -355,36 +355,25 @@ fn level_pool(
   level : Double,
   ctx : @moondsp.DspContext,
 ) -> @moondsp.VoicePool raise {
-  let graph = @moondsp.Patch([
-    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
-    ("level", @moondsp.Node::constant(level)),
-    ("tone", @moondsp.Node::mul("level", "osc")),
-    (
-      "env",
-      @moondsp.Node::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.01),
-    ),
-    (
-      "amp",
-      @moondsp.Node::envelope_gain(input="tone", envelope="env", level=1.0),
-    ),
-    ("out", @moondsp.Node::output("amp")),
-  ])
-  @moondsp.VoicePool(
-    graph.with_controls([
-      @moondsp.Binding::param(
-        key=@moondsp.Control::Note,
-        node="osc",
-        param=@moondsp.NodeParam::Frequency,
-        unit=MidiToHz,
-      ),
-      @moondsp.VoiceParam::Gain.binding(@moondsp.Control::Gain),
-      @moondsp.VoiceParam::Pan.binding(@moondsp.Control::Pan),
-      @moondsp.VoiceParam::ReverbSend.binding(@moondsp.Control::Room),
-      @moondsp.Binding::gate(key=@moondsp.Control::Gate, node="env"),
-    ]),
-    ctx,
-    max_voices=1,
-  )
+  let patch : @moondsp.Patch[@moondsp.Control] = @moondsp.Patch::build(p => {
+    @moondsp.VoiceParam::Gain.bind_to(p, Gain)
+    @moondsp.VoiceParam::Pan.bind_to(p, Pan)
+    @moondsp.VoiceParam::ReverbSend.bind_to(p, Room)
+    let osc = p.oscillator(
+      p.param(Note, default=440.0, unit=MidiToHz),
+      waveform=Sine,
+    )
+    let tone = p.constant(level) * osc
+    let env = p.adsr(
+      attack=0.0,
+      decay=0.0,
+      sustain=1.0,
+      release=0.01,
+      gate=p.gate(Gate),
+    )
+    tone.apply_envelope(env, level=1.0)
+  })
+  @moondsp.VoicePool(patch, ctx, max_voices=1)
 }
 
 ///|

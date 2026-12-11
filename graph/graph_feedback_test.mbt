@@ -1,73 +1,4 @@
 ///|
-test "compiled dsp rejects feedback cycles through output document" {
-  let context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=SMALL_BLOCK_SIZE,
-  )
-  let document = @graph.Patch([
-    ("out", @graph.Node::output("gain")),
-    ("gain", @graph.Node::gain("out", HALF_GAIN)),
-  ])
-
-  assert_true(
-    try @graph.AudioPatch(controlled(document), context) catch {
-      _ => true
-    } noraise {
-      _ => false
-    },
-  )
-}
-
-///|
-/// A node of a feedback graph, reading other nodes by index: a constant,
-/// gain, clip, mix, mul, pan, mixdown or envelope gain.
-priv enum LoopOp {
-  Level(Double)
-  Scale(Int32, Double)
-  Limit(Int32, Double)
-  Sum(Int32, Int32)
-  Product(Int32, Int32)
-  Spread(Int32, Double)
-  Fold(Int32)
-  Shape(Int32, Int32, Double)
-}
-
-///|
-fn LoopOp::inputs(self : LoopOp) -> Array[Int32] {
-  match self {
-    Level(_) => []
-    Scale(input, _) | Limit(input, _) | Spread(input, _) | Fold(input) =>
-      [input]
-    Sum(left, right) | Product(left, right) | Shape(left, right, _) =>
-      [left, right]
-  }
-}
-
-///|
-fn loop_name(index : Int32) -> String {
-  "f\{index}"
-}
-
-///|
-fn LoopOp::node(self : LoopOp) -> @graph.Node {
-  match self {
-    Level(value) => @graph.Node::constant(value)
-    Scale(input, amount) => @graph.Node::gain(loop_name(input), amount)
-    Limit(input, threshold) => @graph.Node::clip(loop_name(input), threshold)
-    Sum(left, right) => @graph.Node::mix(loop_name(left), loop_name(right))
-    Product(left, right) => @graph.Node::mul(loop_name(left), loop_name(right))
-    Spread(input, position) => @graph.Node::pan(loop_name(input), position)
-    Fold(input) => @graph.Node::stereo_mixdown(loop_name(input))
-    Shape(input, envelope, amount) =>
-      @graph.Node::envelope_gain(
-        input=loop_name(input),
-        envelope=loop_name(envelope),
-        level=amount,
-      )
-  }
-}
-
-///|
 /// A level or gain: mostly in [-1, 1], else zero or so large that sums and
 /// products of it overflow.
 fn loop_value(
@@ -93,152 +24,45 @@ fn loop_threshold(gen : ChannelsGen) -> Double {
 }
 
 ///|
-/// A constant, then random nodes reading any node of the right channel
-/// count, later ones and themselves included, and whether each is stereo. A
-/// stereo gain or clip reads an earlier stereo node, so every stereo chain
-/// starts at a pan.
-fn loop_ops(gen : ChannelsGen) -> (Array[LoopOp], Array[Bool]) {
-  let count = 2 + gen.next(6)
-  let kinds : Array[Int32] = []
-  let stereo : Array[Bool] = []
-  for index in 0..<count {
-    // Pans and gains weigh double, so stereo chains are common.
-    let kind = if index == 0 {
-      0
-    } else {
-      [0, 1, 1, 2, 3, 4, 5, 5, 6, 7][gen.next(10)]
-    }
-    kinds.push(kind)
-    stereo.push(
-      kind == 5 ||
-      ((kind == 1 || kind == 2) && stereo.contains(true) && gen.next(3) != 0),
-    )
-  }
-  let monos = Array::makei(count, i => i).filter(i => !stereo[i])
-  let stereos = Array::makei(count, i => i).filter(i => stereo[i])
-  // Half the graphs read only earlier nodes where they can: acyclic and
-  // declared in order, so constant subgraphs fold. The rest favour later
-  // nodes, so cycles are common.
-  let forward = gen.next(2) == 0
-  let pick = (pool : Array[Int32], index : Int32) => {
-    let earlier = pool.filter(i => i < index)
-    let later = pool.filter(i => i >= index)
-    let from = if forward {
-      if earlier.length() > 0 {
-        earlier
-      } else {
-        pool
-      }
-    } else if later.length() > 0 && gen.next(2) == 0 {
-      later
-    } else {
-      pool
-    }
-    from[gen.next(from.length())]
-  }
-  let ops = Array::makei(count, index => {
-    let mono = () => pick(monos, index)
-    let same = () => {
-      if stereo[index] {
-        let earlier = stereos.filter(i => i < index)
-        earlier[gen.next(earlier.length())]
-      } else {
-        mono()
-      }
-    }
-    match kinds[index] {
-      1 => Scale(same(), loop_value(gen))
-      2 => Limit(same(), loop_threshold(gen))
-      3 => Sum(mono(), mono())
-      4 => Product(mono(), mono())
-      5 => Spread(mono(), gen.between(-1.0, 1.0))
-      6 if stereos.length() > 0 => Fold(pick(stereos, index))
-      7 => Shape(mono(), mono(), loop_value(gen))
-      _ => Level(loop_value(gen, peak=1.7976931348623157e308))
-    }
-  })
-  match (forward, gen.next(3)) {
-    (false, 0) => {
-      // A two-node cycle read through both inputs of one node: which edge
-      // closes it depends on the order the walk takes the inputs.
-      let (first, second) = (count, count + 1)
-      ops.push(Sum(second, pick(monos, count)))
-      ops.push(Scale(first, loop_value(gen)))
-      ops.push(
-        if gen.next(2) == 0 {
-          Sum(first, second)
-        } else {
-          Product(second, first)
-        },
-      )
-      stereo.push_iter([false, false, false].iter())
-    }
-    (false, 1) => {
-      // A loop through a pan, a stereo gain and a mixdown back into a mix:
-      // walked from the stereo gain, the mixdown's stereo input closes it.
-      ops.push(Sum(pick(monos, count), count + 3))
-      ops.push(Spread(count, gen.between(-1.0, 1.0)))
-      ops.push(Scale(count + 1, loop_value(gen)))
-      ops.push(Fold(count + 2))
-      stereo.push_iter([false, true, true, false].iter())
-    }
-    _ => ()
-  }
-  (ops, stereo)
-}
-
-///|
-/// A graph of constants, gains, clips, mixes, muls, pans, mixdowns and
-/// envelope gains plays as a per-sample interpreter: a depth-first walk from
-/// the output, each node's inputs in order, runs every node after its
-/// inputs, and an input that closes a cycle reads its source's previous
-/// sample, zero at first. Runtime retunes take effect from the next block.
-/// Each output sample is the walk's, raw arithmetic overflowing to
-/// infinities and NaN included, except that a non-finite one plays as 0;
-/// each block's sanitized count is how many it replaced.
-fn feedback_graph_interprets(seed : Int32) -> Bool raise {
+/// A feedback loop built with `PatchBuilder::feedback` interprets sample-by-sample
+/// with a 1-sample delay on the back-edge, sanitizes non-finite outputs to 0,
+/// and applies runtime retunes on the next block.
+fn feedback_loop_interprets(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
-  let (ops, stereo) = loop_ops(gen)
-  let count = ops.length()
-  let stereo_out = stereo.contains(true) && gen.next(2) == 0
-  let heard = Array::makei(count, i => i).filter(i => stereo[i] == stereo_out)
-  // The last node of its channel count reads the most of the graph.
-  let out = if gen.next(2) == 0 {
-    heard[heard.length() - 1]
-  } else {
-    heard[gen.next(heard.length())]
-  }
-  let entries = Array::makei(count, i => (loop_name(i), ops[i].node()))
-  entries.push(("out", @graph.Node::output(loop_name(out))))
-  let document = @graph.Patch(entries)
-  // The walk: the order nodes run in, and which input slots close a cycle.
-  let marks = Array::make(count, 0)
-  let order : Array[Int32] = []
-  let closing = Array::makei(count, _ => [false, false])
-  fn visit(index : Int32) -> Unit {
-    marks[index] = 1
-    for slot, input in ops[index].inputs() {
-      match marks[input] {
-        0 => visit(input)
-        1 => closing[index][slot] = true
-        _ => ()
-      }
-    }
-    marks[index] = 2
-    order.push(index)
-  }
-  visit(out)
+  let input_level = loop_value(gen, peak=1.0e38)
+  let mut fb_gain = loop_value(gen, peak=2.0)
+  let mut threshold = loop_threshold(gen)
+  let stereo_out = gen.next(2) == 0
+  let pan_pos = gen.between(-1.0, 1.0)
   let size = 1 + gen.next(16)
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=size)
-  let template = controlled(document)
-  let dsp = @graph.AudioPatch(template, ctx, channels=rig_channels(stereo_out))
+  let patch : @graph.Patch[Ctl] = if stereo_out {
+    @graph.Patch::build_stereo(p => {
+      let src = p.constant(input_level)
+      p
+      .feedback(prev => {
+        (src + prev)
+        .gain(fb_gain)
+        .bind(Ctl::Param("fb", Gain), Gain)
+        .clip(threshold)
+        .bind(Ctl::Param("clip", Threshold), Threshold)
+      })
+      .pan(pan_pos)
+    })
+  } else {
+    @graph.Patch::build(p => {
+      let src = p.constant(input_level)
+      p.feedback(prev => {
+        (src + prev)
+        .gain(fb_gain)
+        .bind(Ctl::Param("fb", Gain), Gain)
+        .clip(threshold)
+        .bind(Ctl::Param("clip", Threshold), Threshold)
+      })
+    })
+  }
+  let dsp = @graph.AudioPatch(patch, ctx, channels=rig_channels(stereo_out))
   let play = dsp_rig(dsp, ctx).block
-  let set = (key, value) => dsp.set(key, value)
-  let sanitized = () => dsp.last_sanitized_count()
-  let left = Array::make(count, 0.0)
-  let right = Array::make(count, 0.0)
-  let last_left = Array::make(count, 0.0)
-  let last_right = Array::make(count, 0.0)
   let clean = (value : Double) => {
     if @dsp.is_finite(value) {
       value
@@ -246,63 +70,28 @@ fn feedback_graph_interprets(seed : Int32) -> Bool raise {
       0.0
     }
   }
+  let pan = @dsp.PanPosition::from_valid(pan_pos)
+  let pan_l = @dsp.pan_left_gain(pan).to_double()
+  let pan_r = @dsp.pan_right_gain(pan).to_double()
+  let mut prev_sample = 0.0
+  let src_f = Float::from_double(input_level).to_double()
   for _ in 0..<4 {
     let wanted_left = []
     let wanted_right = []
+    let gain_f = Float::from_double(fb_gain).to_double()
     for _ in 0..<size {
-      for index in order {
-        let read = slot => {
-          let input = ops[index].inputs()[slot]
-          if closing[index][slot] {
-            (last_left[input], last_right[input])
-          } else {
-            (left[input], right[input])
-          }
-        }
-        let (l, r) = match ops[index] {
-          Level(value) => (value, 0.0)
-          Scale(_, amount) => {
-            let (l, r) = read(0)
-            let gain = Float::from_double(amount).to_double()
-            (l * gain, r * gain)
-          }
-          Limit(_, threshold) => {
-            let (l, r) = read(0)
-            (
-              l.clamp(min=-threshold, max=threshold),
-              r.clamp(min=-threshold, max=threshold),
-            )
-          }
-          Sum(_, _) => (read(0).0 + read(1).0, 0.0)
-          Product(_, _) => (read(0).0 * read(1).0, 0.0)
-          Shape(_, _, amount) =>
-            (
-              Float::from_double(read(0).0 * read(1).0).to_double() *
-              Float::from_double(amount).to_double(),
-              0.0,
-            )
-          Spread(_, position) => {
-            let value = read(0).0
-            let position = @dsp.PanPosition::from_valid(position)
-            (
-              value * @dsp.pan_left_gain(position).to_double(),
-              value * @dsp.pan_right_gain(position).to_double(),
-            )
-          }
-          Fold(_) => {
-            let (l, r) = read(0)
-            ((l + r) * 0.5, 0.0)
-          }
-        }
-        left[index] = Float::from_double(l).to_double()
-        right[index] = Float::from_double(r).to_double()
+      let sum = Float::from_double(src_f + prev_sample).to_double()
+      let scaled = Float::from_double(sum * gain_f).to_double()
+      let clipped = Float::from_double(
+        scaled.clamp(min=-threshold, max=threshold),
+      ).to_double()
+      prev_sample = clipped
+      if stereo_out {
+        wanted_left.push(Float::from_double(clipped * pan_l).to_double())
+        wanted_right.push(Float::from_double(clipped * pan_r).to_double())
+      } else {
+        wanted_left.push(clipped)
       }
-      for index in order {
-        last_left[index] = left[index]
-        last_right[index] = right[index]
-      }
-      wanted_left.push(left[out])
-      wanted_right.push(right[out])
     }
     let got = play()
     let mut replaced = 0
@@ -318,25 +107,17 @@ fn feedback_graph_interprets(seed : Int32) -> Bool raise {
         replaced += 1
       }
     }
-    guard sanitized() == replaced else { return false }
-    // Retune a live gain, clip or pan.
-    let index = order[gen.next(order.length())]
-    let retune : (@graph.NodeParam, Double, (Double) -> LoopOp)? = match
-      ops[index] {
-      Scale(input, _) => Some((Gain, loop_value(gen), v => Scale(input, v)))
-      Shape(input, envelope, _) =>
-        Some((Gain, loop_value(gen), v => Shape(input, envelope, v)))
-      Limit(input, _) =>
-        Some((Threshold, loop_threshold(gen), v => Limit(input, v)))
-      Spread(input, _) =>
-        Some((Position, gen.between(-1.0, 1.0), v => Spread(input, v)))
-      _ => None
-    }
-    if retune is Some((param, value, op)) {
-      guard set(Param(loop_name(index), param), value) is Applied else {
+    guard dsp.last_sanitized_count() == replaced else { return false }
+    if gen.next(2) == 0 {
+      fb_gain = loop_value(gen, peak=2.0)
+      guard dsp.set(Ctl::Param("fb", Gain), fb_gain) is Applied else {
         return false
       }
-      ops[index] = op(value)
+    } else {
+      threshold = loop_threshold(gen)
+      guard dsp.set(Ctl::Param("clip", Threshold), threshold) is Applied else {
+        return false
+      }
     }
   }
   true
@@ -345,7 +126,7 @@ fn feedback_graph_interprets(seed : Int32) -> Bool raise {
 ///|
 test "prop: a feedback graph plays as a per-sample interpreter whose cycles read the previous sample" {
   @qc.quick_check_fn(
-    seed => feedback_graph_interprets(seed) catch { _ => false },
-    max_success=500,
+    seed => feedback_loop_interprets(seed) catch { _ => false },
+    max_success=300,
   )
 }

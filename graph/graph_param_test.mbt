@@ -21,39 +21,52 @@ let all_graph_params : Array[@graph.NodeParam] = [
 ]
 
 ///|
-/// A node of one kind, named "node", that may read "src" (mono) or "wide"
-/// (stereo), with the parameters it can set and a range to draw each from.
-/// `stereo` is whether the node's output is stereo.
+priv enum ParamNodeShape {
+  PConstant
+  POscillatorFrom
+  PNoise
+  PEnvelopeGain
+  PPan
+  PAdsr
+  PSamplePlayer
+  PMix
+  PMul
+  PStereoMixDown
+  PMonoGain
+  PMonoClip
+  PMonoBiquad
+  PMonoDelay(Double)
+  PStereoGain
+  PStereoClip
+  PStereoBiquad
+  PStereoDelay(Double)
+}
+
+///|
 priv struct ParamCase {
   kind : @graph.NodeKind
   stereo : Bool
   gated : Bool
   params : Array[(@graph.NodeParam, Double, Double)]
-  make : ((@graph.NodeParam) -> Double) -> @graph.Node
+  shape : ParamNodeShape
 }
 
 ///|
-/// A delay reading `input` whose maximum delay is `max_delay`; it draws its
-/// delay time from that whole domain.
-fn delay_case(input : String, stereo : Bool, max_delay : Double) -> ParamCase {
+fn delay_case(stereo : Bool, max_delay : Double) -> ParamCase {
   {
     kind: Delay,
     stereo,
     gated: false,
     params: [(Feedback, -0.9, 0.9), (DelayTime, 0.0, max_delay)],
-    make: v => {
-      @graph.Node::delay(
-        input~,
-        max_delay~,
-        delay=v(DelayTime),
-        feedback=v(Feedback),
-      )
+    shape: if stereo {
+      PStereoDelay(max_delay)
+    } else {
+      PMonoDelay(max_delay)
     },
   }
 }
 
 ///|
-/// The maximum delay of `case`'s delay node: the top of its delay-time range.
 fn case_max_delay(case : ParamCase) -> Double {
   match case.params.iter().find_first(entry => entry.0 is DelayTime) {
     Some((_, _, high)) => high
@@ -62,33 +75,42 @@ fn case_max_delay(case : ParamCase) -> Double {
 }
 
 ///|
-/// The channel-keeping stages reading `input`.
-fn keeping_cases(input : String, stereo : Bool) -> Array[ParamCase] {
+fn keeping_cases(stereo : Bool) -> Array[ParamCase] {
   [
     {
       kind: Gain,
       stereo,
       gated: false,
       params: [(Gain, -2.0, 2.0)],
-      make: v => @graph.Node::gain(input, v(Gain)),
+      shape: if stereo {
+        PStereoGain
+      } else {
+        PMonoGain
+      },
     },
     {
       kind: Clip,
       stereo,
       gated: false,
       params: [(Threshold, 0.1, 2.0)],
-      make: v => @graph.Node::clip(input, v(Threshold)),
+      shape: if stereo {
+        PStereoClip
+      } else {
+        PMonoClip
+      },
     },
     {
       kind: Biquad,
       stereo,
       gated: false,
       params: [(Cutoff, 50.0, 10000.0), (Q, 0.3, 5.0)],
-      make: v => {
-        @graph.Node::biquad(input~, mode=LowPass, cutoff_hz=v(Cutoff), q=v(Q))
+      shape: if stereo {
+        PStereoBiquad
+      } else {
+        PMonoBiquad
       },
     },
-    delay_case(input, stereo, 0.01),
+    delay_case(stereo, 0.01),
   ]
 }
 
@@ -100,44 +122,29 @@ fn param_cases() -> Array[ParamCase] {
       stereo: false,
       gated: false,
       params: [(Value, -2.0, 2.0)],
-      make: v => @graph.Node::constant(v(Value)),
-    },
-    {
-      kind: Oscillator,
-      stereo: false,
-      gated: false,
-      params: [(Frequency, 20.0, 2000.0)],
-      make: v => @graph.Node::oscillator(Saw, v(Frequency)),
+      shape: PConstant,
     },
     {
       kind: Oscillator,
       stereo: false,
       gated: false,
       params: [],
-      make: _ => @graph.Node::oscillator_from("src", Sine),
+      shape: POscillatorFrom,
     },
-    {
-      kind: Noise,
-      stereo: false,
-      gated: false,
-      params: [],
-      make: _ => @graph.Node::noise(3),
-    },
+    { kind: Noise, stereo: false, gated: false, params: [], shape: PNoise, },
     {
       kind: Gain,
       stereo: false,
       gated: false,
       params: [(Gain, -2.0, 2.0)],
-      make: v => {
-        @graph.Node::envelope_gain(input="src", envelope="src", level=v(Gain))
-      },
+      shape: PEnvelopeGain,
     },
     {
       kind: Pan,
       stereo: true,
       gated: false,
       params: [(Position, -1.0, 1.0)],
-      make: v => @graph.Node::pan("src", v(Position)),
+      shape: PPan,
     },
     {
       kind: Adsr,
@@ -149,14 +156,7 @@ fn param_cases() -> Array[ParamCase] {
         (Sustain, 0.0, 1.0),
         (Release, 0.0, 0.002),
       ],
-      make: v => {
-        @graph.Node::adsr(
-          attack=v(Attack),
-          decay=v(Decay),
-          sustain=v(Sustain),
-          release=v(Release),
-        )
-      },
+      shape: PAdsr,
     },
     {
       kind: SamplePlayer,
@@ -169,47 +169,24 @@ fn param_cases() -> Array[ParamCase] {
         (Begin, 0.0, 0.5),
         (End, 0.5, 1.0),
       ],
-      make: v => {
-        @graph.Node::sample_player(
-          number=v(Sample),
-          pitch=v(Pitch),
-          speed=v(Speed),
-          begin=v(Begin),
-          end=v(End),
-        )
-      },
+      shape: PSamplePlayer,
     },
-    {
-      kind: Mix,
-      stereo: false,
-      gated: false,
-      params: [],
-      make: _ => @graph.Node::mix("src", "src"),
-    },
-    {
-      kind: Mul,
-      stereo: false,
-      gated: false,
-      params: [],
-      make: _ => @graph.Node::mul("src", "src"),
-    },
+    { kind: Mix, stereo: false, gated: false, params: [], shape: PMix, },
+    { kind: Mul, stereo: false, gated: false, params: [], shape: PMul, },
     {
       kind: StereoMixDown,
       stereo: false,
       gated: false,
       params: [],
-      make: _ => @graph.Node::stereo_mixdown("wide"),
+      shape: PStereoMixDown,
     },
   ]
-  cases.push_iter(keeping_cases("src", false).iter())
-  cases.push_iter(keeping_cases("wide", true).iter())
+  cases.push_iter(keeping_cases(false).iter())
+  cases.push_iter(keeping_cases(true).iter())
   cases
 }
 
 ///|
-/// Where a case's node plays: fed by a constant instead of an oscillator,
-/// inside a loop that mixes its output, scaled, back into "src", and
-/// followed by a tail that flips its channel count.
 priv struct ParamPlace {
   constant : Bool
   looped : Bool
@@ -233,52 +210,173 @@ fn ParamPlace::random(gen : ChannelsGen) -> ParamPlace {
 }
 
 ///|
-/// Whether the graph of `case` at `place` plays stereo.
 fn param_stereo(case : ParamCase, place : ParamPlace) -> Bool {
   case.stereo != place.tailed
 }
 
 ///|
-/// The graph around the case's node at `place`. Only a mono node can feed
-/// the mono loop.
-fn param_document(
+fn[K] build_mono_param_node(
+  p : @graph.PatchBuilder[K],
+  case : ParamCase,
+  src : @graph.Signal[K],
+  wide : @graph.StereoSignal[K],
+  value : (@graph.NodeParam) -> Double,
+  gate : @graph.GateSignal[K]?,
+  targets : Array[(K, @graph.NodeParam, @graph.ControlUnit, Double)],
+) -> @graph.Signal[K] {
+  let sig = match case.shape {
+    PConstant => p.constant(value(Value))
+    POscillatorFrom => p.oscillator(src, waveform=Sine)
+    PNoise => p.noise(seed=3U)
+    PEnvelopeGain => src.apply_envelope(src, level=value(Gain))
+    PAdsr =>
+      match gate {
+        Some(g) =>
+          p.adsr(
+            gate=g,
+            attack=value(Attack),
+            decay=value(Decay),
+            sustain=value(Sustain),
+            release=value(Release),
+          )
+        None =>
+          p.adsr(
+            attack=value(Attack),
+            decay=value(Decay),
+            sustain=value(Sustain),
+            release=value(Release),
+          )
+      }
+    PSamplePlayer =>
+      p.sample_player(
+        number=value(Sample),
+        pitch=value(Pitch),
+        speed=value(Speed),
+        begin=value(Begin),
+        end=value(End),
+      )
+    PMix => src + src
+    PMul => src * src
+    PStereoMixDown => wide.mixdown()
+    PMonoGain => src.gain(value(Gain))
+    PMonoClip => src.clip(value(Threshold))
+    PMonoBiquad => src.lowpass(cutoff_hz=value(Cutoff), q=value(Q))
+    PMonoDelay(max_delay) =>
+      src.delay(max_delay~, delay=value(DelayTime), feedback=value(Feedback))
+    _ => abort("expected mono ParamCase")
+  }
+  let mut bound = sig
+  for target in targets {
+    bound = bound.bind(target.0, target.1, unit=target.2, scale=target.3)
+  }
+  bound
+}
+
+///|
+fn[K] build_stereo_param_node(
+  case : ParamCase,
+  src : @graph.Signal[K],
+  wide : @graph.StereoSignal[K],
+  value : (@graph.NodeParam) -> Double,
+  targets : Array[(K, @graph.NodeParam, @graph.ControlUnit, Double)],
+) -> @graph.StereoSignal[K] {
+  let sig = match case.shape {
+    PPan => src.pan(value(Position))
+    PStereoGain => wide.gain(value(Gain))
+    PStereoClip => wide.clip(value(Threshold))
+    PStereoBiquad => wide.lowpass(cutoff_hz=value(Cutoff), q=value(Q))
+    PStereoDelay(max_delay) =>
+      wide.delay(max_delay~, delay=value(DelayTime), feedback=value(Feedback))
+    _ => abort("expected stereo ParamCase")
+  }
+  let mut bound = sig
+  for target in targets {
+    bound = bound.bind(target.0, target.1, unit=target.2, scale=target.3)
+  }
+  bound
+}
+
+///|
+/// Build a patch around `case` at `place`, binding `targets` (and optional `gate_key`)
+/// to the node under test.
+fn[K : Eq] param_patch(
   case : ParamCase,
   place : ParamPlace,
   value : (@graph.NodeParam) -> Double,
-) -> @graph.Patch[Unit] raise @graph.PatchError {
-  let source = if place.constant {
-    @graph.Node::constant(0.75)
-  } else {
-    @graph.Node::oscillator(Saw, 330.0)
+  targets : Array[(K, @graph.NodeParam, @graph.ControlUnit, Double)],
+  gate_key? : K,
+) -> @graph.Patch[K] raise @graph.PatchError {
+  let build_src = (p : @graph.PatchBuilder[K]) => {
+    if place.constant {
+      p.constant(0.75)
+    } else {
+      p.oscillator(p.constant(330.0), waveform=Saw)
+    }
   }
-  let entries = if place.looped && !case.stereo {
-    [
-      ("osc", source),
-      ("src", @graph.Node::mix("osc", "fb")),
-      ("fb", @graph.Node::gain("node", 0.25)),
-    ]
-  } else {
-    [("src", source)]
+  let make_gate = (p : @graph.PatchBuilder[K]) => {
+    match gate_key {
+      Some(k) => Some(p.gate(k))
+      None => None
+    }
   }
-  entries.push(("wide", @graph.Node::pan("src", 0.3)))
-  entries.push(("node", (case.make)(value)))
-  let last = if place.tailed {
-    entries.push(
-      (
-        "tail",
-        if case.stereo {
-          @graph.Node::stereo_mixdown("node")
-        } else {
-          @graph.Node::pan("node", -0.4)
-        },
-      ),
-    )
-    "tail"
+  if param_stereo(case, place) {
+    @graph.Patch::build_stereo(p => {
+      if case.stereo {
+        let src = build_src(p)
+        let wide = src.pan(0.3)
+        build_stereo_param_node(case, src, wide, value, targets)
+      } else if place.looped {
+        let osc = build_src(p)
+        let node_out = p.feedback(fb => {
+          let src = osc + fb.gain(0.25)
+          let wide = src.pan(0.3)
+          build_mono_param_node(
+            p,
+            case,
+            src,
+            wide,
+            value,
+            make_gate(p),
+            targets,
+          )
+        })
+        node_out.pan(-0.4)
+      } else {
+        let src = build_src(p)
+        let wide = src.pan(0.3)
+        build_mono_param_node(p, case, src, wide, value, make_gate(p), targets).pan(
+          -0.4,
+        )
+      }
+    })
   } else {
-    "node"
+    @graph.Patch::build(p => {
+      if case.stereo {
+        let src = build_src(p)
+        let wide = src.pan(0.3)
+        build_stereo_param_node(case, src, wide, value, targets).mixdown()
+      } else if place.looped {
+        let osc = build_src(p)
+        p.feedback(fb => {
+          let src = osc + fb.gain(0.25)
+          let wide = src.pan(0.3)
+          build_mono_param_node(
+            p,
+            case,
+            src,
+            wide,
+            value,
+            make_gate(p),
+            targets,
+          )
+        })
+      } else {
+        let src = build_src(p)
+        let wide = src.pan(0.3)
+        build_mono_param_node(p, case, src, wide, value, make_gate(p), targets)
+      }
+    })
   }
-  entries.push(("out", @graph.Node::output(last)))
-  @graph.Patch(entries)
 }
 
 ///|
@@ -300,10 +398,6 @@ fn param_context() -> DspContext raise {
 }
 
 ///|
-/// A running graph around the case's node, compiled or played by a topology
-/// controller, with a `set` that writes one of its parameters through one of
-/// the public control paths, the graph's `last_rejection`, and its
-/// `reset_runtime_state` when it has one.
 priv struct ParamRig {
   process : () -> Array[Double]
   set : (@graph.NodeParam, Double) -> @graph.ControlStatus
@@ -318,19 +412,52 @@ fn param_rig(
   place : ParamPlace,
   value : (@graph.NodeParam) -> Double,
   through_control : Bool,
-  controller : Bool,
+  live : Bool,
   ctx : DspContext,
 ) -> ParamRig raise {
-  let document = param_document(case, place, value)
-  let stereo = param_stereo(case, place)
-  let (rig, reset) : (GraphRig, (() -> Unit)?) = if controller {
-    (controller_rig(document, ctl_bindings(document), stereo, 0, ctx).0, None)
+  let targets : Array[(Ctl, @graph.NodeParam, @graph.ControlUnit, Double)] = case.params.map(entry => {
+      (Ctl::Param("node", entry.0), entry.0, @graph.ControlUnit::Linear, 1.0)
+    },
+  )
+  let patch = if case.gated {
+    param_patch(case, place, value, targets, gate_key=Ctl::Gate("node"))
   } else {
-    let dsp = @graph.AudioPatch(
-      controlled(document),
+    param_patch(case, place, value, targets)
+  }
+  let stereo = param_stereo(case, place)
+  let (rig, reset) : (GraphRig, (() -> Unit)?) = if live {
+    let lp = @graph.LivePatch(
+      patch,
       ctx,
+      crossfade_samples=0,
       channels=rig_channels(stereo),
     )
+    (
+      {
+        block: rig_block(
+          ctx,
+          lp.channels(),
+          () => lp.process(),
+          lp.left(),
+          lp.right(),
+        ),
+        set: (key, v) => {
+          match key {
+            Gate(_) => lp.set_gate(key, v == 1.0)
+            _ => lp.set(key, v)
+          }
+        },
+        set_all: writes => {
+          lp.apply(
+            staged(key => lp.control(key), key => lp.gate_control(key), writes),
+          )
+        },
+        last_rejection: () => lp.last_rejection(),
+      },
+      None,
+    )
+  } else {
+    let dsp = @graph.AudioPatch(patch, ctx, channels=rig_channels(stereo))
     (dsp_rig(dsp, ctx), Some(() => dsp.reset()))
   }
   {
@@ -365,7 +492,6 @@ fn param_runs(rig : ParamRig, gated : Bool) -> Array[Double] {
 }
 
 ///|
-/// A value of `param` from `low` to `high`; a whole one for `Number`.
 fn ChannelsGen::param_between(
   self : ChannelsGen,
   param : @graph.NodeParam,
@@ -392,7 +518,6 @@ fn param_default(case : ParamCase, param : @graph.NodeParam) -> Double {
 }
 
 ///|
-/// The case's defaults, with `value` for `param`.
 fn authored_with(
   case : ParamCase,
   param : @graph.NodeParam,
@@ -402,8 +527,6 @@ fn authored_with(
 }
 
 ///|
-/// Setting a parameter sounds as authoring it, wherever its node plays; a
-/// reset then sounds as the graph authored with its defaults.
 fn setting_matches_authoring(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let ctx = param_context()
@@ -454,26 +577,24 @@ test "prop: setting a parameter at runtime sounds the same as authoring it" {
 }
 
 ///|
-fn only_listed_params_are_settable(seed : Int32) -> Bool raise {
+fn only_listed_params_are_settable(seed : Int32) -> Bool {
   let gen = ChannelsGen(seed)
   for case in param_cases() {
-    let graph = param_document(case, plain_place, p => param_default(case, p))
     for param in all_graph_params {
       let listed = case.params.iter().any(entry => entry.0 == param)
       let bound : Result[_, @graph.PatchError] = try
-        graph.with_controls([
-          @graph.Binding::param(key=gen.next(3), node="node", param~),
+        param_patch(case, plain_place, p => param_default(case, p), [
+          (gen.next(3), param, @graph.ControlUnit::Linear, 1.0),
         ])
       catch {
         error => Err(error)
       } noraise {
-        template => Ok(template)
+        patch => Ok(patch)
       }
       guard (listed && bound is Ok(_)) ||
         (
           !listed &&
-          bound is Err(InvalidParamForNode(0, node, rejected)) &&
-          node == "node" &&
+          bound is Err(InvalidParamForNode(0, _, rejected)) &&
           rejected == param
         ) else {
         return false
@@ -486,7 +607,7 @@ fn only_listed_params_are_settable(seed : Int32) -> Bool raise {
 ///|
 test "prop: a node sets exactly its kind's parameters" {
   @qc.quick_check_fn(
-    seed => only_listed_params_are_settable(seed) catch { _ => false },
+    seed => only_listed_params_are_settable(seed),
     max_success=20,
   )
 }

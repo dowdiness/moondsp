@@ -20,53 +20,65 @@ fn PoolGen::between(self : PoolGen, low : Double, high : Double) -> Double {
 }
 
 ///|
-fn pool_graph(
-  waveform : @dsp.Waveform,
-  release : Double,
-) -> @graph.Patch[Unit] raise {
-  @graph.Patch([
-    ("osc", @graph.Node::oscillator(waveform, 220.0)),
-    (
-      "filter",
-      @graph.Node::biquad(input="osc", mode=LowPass, cutoff_hz=3000.0, q=0.9),
-    ),
-    (
-      "env",
-      @graph.Node::adsr(attack=0.0005, decay=0.001, sustain=0.6, release~),
-    ),
-    ("shaped", @graph.Node::mul("filter", "env")),
-    ("out", @graph.Node::output("shaped")),
-  ])
-}
-
-///|
 /// Templates of one voice graph whose note gates its envelope and sets its
 /// pitch: the first also sets the cutoff, the second binds nothing more, the
 /// third sets half the cutoff and each envelope stage.
 fn pool_templates() -> Array[@graph.Patch[@control.Control]] raise {
-  let note = @graph.Binding::param(
-    key=@control.Control::Note,
-    node="osc",
-    param=Frequency,
-    unit=MidiToHz,
-  )
-  let gate = @graph.Binding::gate(key=@control.Control::Gate, node="env")
   [
-    pool_graph(Saw, 0.002).with_controls([
-      note,
-      @graph.Binding::param(key=Lpf, node="filter", param=Cutoff),
-      gate,
-    ]),
-    pool_graph(Square, 0.004).with_controls([note, gate]),
-    pool_graph(Saw, 0.003).with_controls([
-      note,
-      @graph.Binding::param(key=Lpf, node="filter", param=Cutoff, scale=0.5),
-      @graph.Binding::param(key=Attack, node="env", param=Attack),
-      @graph.Binding::param(key=Decay, node="env", param=Decay),
-      @graph.Binding::param(key=Sustain, node="env", param=Sustain),
-      @graph.Binding::param(key=Release, node="env", param=Release),
-      gate,
-    ]),
+    @graph.Patch::build(p => {
+      let osc = p.oscillator(
+        p.param(@control.Control::Note, default=220.0, unit=MidiToHz),
+        waveform=Saw,
+      )
+      let filter = osc
+        .biquad(mode=LowPass, cutoff_hz=3000.0, q=0.9)
+        .bind(Lpf, Cutoff)
+      let env = p.adsr(
+        attack=0.0005,
+        decay=0.001,
+        sustain=0.6,
+        release=0.002,
+        gate=p.gate(Gate),
+      )
+      filter * env
+    }),
+    @graph.Patch::build(p => {
+      let osc = p.oscillator(
+        p.param(@control.Control::Note, default=220.0, unit=MidiToHz),
+        waveform=Square,
+      )
+      let filter = osc.biquad(mode=LowPass, cutoff_hz=3000.0, q=0.9)
+      let env = p.adsr(
+        attack=0.0005,
+        decay=0.001,
+        sustain=0.6,
+        release=0.004,
+        gate=p.gate(Gate),
+      )
+      filter * env
+    }),
+    @graph.Patch::build(p => {
+      let osc = p.oscillator(
+        p.param(@control.Control::Note, default=220.0, unit=MidiToHz),
+        waveform=Saw,
+      )
+      let filter = osc
+        .biquad(mode=LowPass, cutoff_hz=3000.0, q=0.9)
+        .bind(Lpf, Cutoff, scale=0.5)
+      let env = p
+        .adsr(
+          attack=0.0005,
+          decay=0.001,
+          sustain=0.6,
+          release=0.003,
+          gate=p.gate(Gate),
+        )
+        .bind(Attack, Attack)
+        .bind(Decay, Decay)
+        .bind(Sustain, Sustain)
+        .bind(Release, Release)
+      filter * env
+    }),
   ]
 }
 
@@ -459,27 +471,6 @@ fn loud_gain(gen : PoolGen) -> Double {
 }
 
 ///|
-/// `pool_graph(Saw, 0.002)` with its output passed through two gains, each
-/// `Speed` times.
-fn boosted_pool_graph() -> @graph.Patch[Unit] raise {
-  @graph.Patch([
-    ("osc", @graph.Node::oscillator(Saw, 220.0)),
-    (
-      "filter",
-      @graph.Node::biquad(input="osc", mode=LowPass, cutoff_hz=3000.0, q=0.9),
-    ),
-    (
-      "env",
-      @graph.Node::adsr(attack=0.0005, decay=0.001, sustain=0.6, release=0.002),
-    ),
-    ("shaped", @graph.Node::mul("filter", "env")),
-    ("boost", @graph.Node::gain("shaped", 1.0)),
-    ("louder", @graph.Node::gain("boost", 1.0)),
-    ("out", @graph.Node::output("louder")),
-  ])
-}
-
-///|
 /// A boost overflowing a voice's graph when squared, or none.
 fn graph_boost(gen : PoolGen) -> Double {
   if gen.next(3) == 0 {
@@ -500,24 +491,24 @@ fn graph_boost(gen : PoolGen) -> Double {
 fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
   let gen = PoolGen(seed)
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=64)
-  let template = boosted_pool_graph().with_controls([
-    @graph.Binding::param(
-      key=@control.Control::Note,
-      node="osc",
-      param=Frequency,
-      unit=MidiToHz,
-    ),
-    @graph.Binding::gate(key=@control.Control::Gate, node="env"),
-    @voice.VoiceParam::Gain.binding(@control.Control::Gain),
-    @voice.VoiceParam::Pan.binding(@control.Control::Pan),
-    @voice.VoiceParam::ReverbSend.binding(@control.Control::Room),
-    @graph.Binding::param(key=@control.Control::Speed, node="boost", param=Gain),
-    @graph.Binding::param(
-      key=@control.Control::Speed,
-      node="louder",
-      param=Gain,
-    ),
-  ])
+  let template : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
+    @voice.VoiceParam::Gain.bind_to(p, Gain)
+    @voice.VoiceParam::Pan.bind_to(p, Pan)
+    @voice.VoiceParam::ReverbSend.bind_to(p, Room)
+    let osc = p.oscillator(
+      p.param(Note, default=220.0, unit=MidiToHz),
+      waveform=Saw,
+    )
+    let filter = osc.biquad(mode=LowPass, cutoff_hz=3000.0, q=0.9)
+    let env = p.adsr(
+      attack=0.0005,
+      decay=0.001,
+      sustain=0.6,
+      release=0.002,
+      gate=p.gate(Gate),
+    )
+    (filter * env).gain(1.0).bind(Speed, Gain).gain(1.0).bind(Speed, Gain)
+  })
   let voices = 1 + gen.next(4)
   let pool = @voice.VoicePool(template, ctx, max_voices=voices)
   let start = @voice.StartedNote()
@@ -630,15 +621,21 @@ test "prop: a voice pool hands back its voices' raw mix with every non-finite sa
 fn unwritten_start_names_no_voice(seed : Int32) -> Bool raise {
   let gen = PoolGen(seed)
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=64)
-  let template = pool_graph(Saw, 0.002).with_controls([
-    @graph.Binding::param(
-      key=@control.Control::Note,
-      node="osc",
-      param=Frequency,
-      unit=MidiToHz,
-    ),
-    @graph.Binding::gate(key=@control.Control::Gate, node="env"),
-  ])
+  let template : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
+    let osc = p.oscillator(
+      p.param(Note, default=220.0, unit=MidiToHz),
+      waveform=Saw,
+    )
+    let filter = osc.biquad(mode=LowPass, cutoff_hz=3000.0, q=0.9)
+    let env = p.adsr(
+      attack=0.0005,
+      decay=0.001,
+      sustain=0.6,
+      release=0.002,
+      gate=p.gate(Gate),
+    )
+    filter * env
+  })
   let pool = @voice.VoicePool(template, ctx, max_voices=1 + gen.next(4))
   let start = @voice.StartedNote()
   let unwritten = @voice.StartedNote().handle()

@@ -34,54 +34,58 @@ fn finished_gate(gen : ChannelsGen, blocks : Int32) -> FinishedGate {
 ///|
 /// Two enveloped unit signals at random amounts, some inaudible, mixed with
 /// a bound constant "level", each envelope gated by `Gate(name)`.
-fn finished_document(
+fn finished_patch(
   gen : ChannelsGen,
   gates : Array[FinishedGate],
-) -> @graph.Patch[Unit] raise {
-  let entries = [
-    ("one", @graph.Node::constant(1.0)),
-    ("level", @graph.Node::constant(0.0)),
-  ]
-  for index, gate in gates {
-    entries.push(
-      (
-        "env\{index}",
-        @graph.Node::adsr(
-          attack=[0.0, 0.001][gen.next(2)],
-          decay=[0.0, 0.001][gen.next(2)],
-          sustain=if gate.release > 0.0 { 0.5 } else { [0.0, 0.5][gen.next(2)] },
-          release=gate.release,
-        ),
-      ),
+) -> @graph.Patch[Ctl] raise {
+  let attacks = Array::makei(gates.length(), _ => [0.0, 0.001][gen.next(2)])
+  let decays = Array::makei(gates.length(), _ => [0.0, 0.001][gen.next(2)])
+  let sustains = Array::makei(gates.length(), i => {
+    if gates[i].release > 0.0 {
+      0.5
+    } else {
+      [0.0, 0.5][gen.next(2)]
+    }
+  })
+  let levels = Array::makei(gates.length(), _ => {
+    [0.0, 0.00005, 1.0][gen.next(3)]
+  })
+  @graph.Patch::build(p => {
+    let one = p.constant(1.0)
+    let level = p.constant(0.0).bind(Ctl::Param("level", Value), Value)
+    let g0 = p.gate(Ctl::Gate("env0"))
+    let env0 = p.adsr(
+      gate=g0,
+      attack=attacks[0],
+      decay=decays[0],
+      sustain=sustains[0],
+      release=gates[0].release,
     )
-    entries.push(
-      (
-        "shaped\{index}",
-        @graph.Node::envelope_gain(
-          input="one",
-          envelope="env\{index}",
-          level=[0.0, 0.00005, 1.0][gen.next(3)],
-        ),
-      ),
+    let shaped0 = one.apply_envelope(env0, level=levels[0])
+    let g1 = p.gate(Ctl::Gate("env1"))
+    let env1 = p.adsr(
+      gate=g1,
+      attack=attacks[1],
+      decay=decays[1],
+      sustain=sustains[1],
+      release=gates[1].release,
     )
-  }
-  entries.push(("voices", @graph.Node::mix("shaped0", "shaped1")))
-  entries.push(("sum", @graph.Node::mix("level", "voices")))
-  entries.push(("out", @graph.Node::output("sum")))
-  @graph.Patch(entries)
+    let shaped1 = one.apply_envelope(env1, level=levels[1])
+    level + (shaped0 + shaped1)
+  })
 }
 
 ///|
 /// Blocks of 64 samples, the second at level 0.8, then a block of 1 to 63
-/// samples: after each, `is_voice_finished` holds iff every envelope is idle
+/// samples: after each, `has_finished` holds iff every envelope is idle
 /// and every sample the block rendered is within 1e-4 of zero.
 fn voice_finishes_when_idle_and_quiet(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=64)
   let lengths = [64, 64, 1 + gen.next(63)]
   let gates = Array::makei(2, _ => finished_gate(gen, lengths.length()))
-  let document = finished_document(gen, gates)
-  let dsp = @graph.AudioPatch(controlled(document), ctx)
+  let patch = finished_patch(gen, gates)
+  let dsp = @graph.AudioPatch(patch, ctx)
   let quiet = [0.0, 0.00005, -0.00005, 0.0001, -0.0001, 0.0002, -0.0002, 0.8]
   for block, length in lengths {
     let level = if block == 1 { 0.8 } else { quiet[gen.next(quiet.length())] }

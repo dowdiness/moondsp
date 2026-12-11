@@ -1,23 +1,18 @@
 ///|
-fn patch(frequency : Double) -> @graph.Patch[Unit] raise {
-  @graph.Patch([
-    ("osc", @graph.Node::oscillator(@dsp.Waveform::Sine, frequency)),
-    ("gain", @graph.Node::gain("osc", 0.1)),
-    ("out", @graph.Node::output("gain")),
-  ])
+fn patch(frequency : Double) -> @graph.Patch[String] raise {
+  @graph.Patch::build(p => {
+    p.oscillator(p.constant(frequency), waveform=Sine).gain(0.1)
+  })
 }
 
 ///|
-fn bound(
-  p : @graph.Patch[Unit],
-  bindings~ : Array[@graph.Binding[String]] = [],
-) -> @graph.Patch[String] raise {
-  p.with_controls(bindings)
-}
-
-///|
-fn gain_binding() -> Array[@graph.Binding[String]] {
-  [@graph.Binding::param(key="gain", node="gain", param=Gain)]
+fn gain_patch(frequency : Double) -> @graph.Patch[String] raise {
+  @graph.Patch::build(p => {
+    p
+    .oscillator(p.constant(frequency), waveform=Sine)
+    .gain(0.1)
+    .bind("gain", Gain)
+  })
 }
 
 ///|
@@ -52,9 +47,9 @@ test "independent MoonBit engines and graph handles preserve paused phase" {
   )
   let engine = @engine.PatchEngine::PatchEngine(ctx)
   let other_engine = @engine.PatchEngine::PatchEngine(ctx)
-  let sound = engine.mount(bound(patch(437.0)))
-  let other = engine.mount(bound(patch(613.0)))
-  let independent = other_engine.mount(bound(patch(437.0)))
+  let sound = engine.mount(patch(437.0))
+  let other = engine.mount(patch(613.0))
+  let independent = other_engine.mount(patch(437.0))
   let out = ctx.make_buffer()
   let reference = ctx.make_buffer()
   engine.process(out)
@@ -112,9 +107,9 @@ test "retired handles cannot affect a reused slot or seal mount admission" {
     block_size=128,
   )
   let engine = @engine.PatchEngine::PatchEngine(ctx, capacity=1)
-  let retired = engine.mount(bound(patch(440.0)))
+  let retired = engine.mount(patch(440.0))
   retired.unmount()
-  let replacement = engine.mount(bound(patch(375.0)))
+  let replacement = engine.mount(patch(375.0))
   retired.unmount()
   let stale = try {
     retired.play()
@@ -132,7 +127,7 @@ test "retired handles cannot affect a reused slot or seal mount admission" {
   replacement.pause()
   replacement.unmount()
   let admission = try {
-    let _ = engine.mount(bound(patch(440.0)))
+    let _ = engine.mount(patch(440.0))
     None
   } catch {
     error => Some(error)
@@ -151,7 +146,11 @@ test "invalid compilation and capacity rejection leave the engine usable" {
   )
   let engine = @engine.PatchEngine::PatchEngine(ctx, capacity=1)
   let invalid = try {
-    let _ = engine.mount(bound(@graph.Patch([])))
+    let _ = engine.mount(
+      @graph.Patch::build(p => {
+        p.constant(1.0).biquad(mode=LowPass, cutoff_hz=30000.0, q=0.707)
+      }),
+    )
     None
   } catch {
     error => Some(error)
@@ -159,9 +158,9 @@ test "invalid compilation and capacity rejection leave the engine usable" {
   guard invalid is Some(@engine.PatchEngineError::InvalidPatch(_)) else {
     fail("expected compile failure")
   }
-  let sound = engine.mount(bound(patch(375.0)))
+  let sound = engine.mount(patch(375.0))
   let full = try {
-    let _ = engine.mount(bound(patch(440.0)))
+    let _ = engine.mount(patch(440.0))
     None
   } catch {
     error => Some(error)
@@ -199,31 +198,22 @@ test "stereo graphs are rejected at mount without consuming capacity" {
     block_size=16,
   )
   let engine = @engine.PatchEngine::PatchEngine(ctx, capacity=1)
-  let stereo = @graph.Patch([
-    ("constant", @graph.Node::constant(0.25)),
-    ("pan", @graph.Node::pan("constant", 0.0)),
-    ("out", @graph.Node::output("pan")),
-  ])
+  let stereo : @graph.Patch[String] = @graph.Patch::build_stereo(p => {
+    p.constant(0.25).pan(0.0)
+  })
   let rejected = try {
-    let _ = engine.mount(bound(stereo))
+    let _ = engine.mount(stereo)
     None
   } catch {
     error => Some(error)
   }
   guard rejected
     is Some(
-      @engine.PatchEngineError::InvalidPatch(WrongChannels("out", Mono, Stereo)),
+      @engine.PatchEngineError::InvalidPatch(WrongChannels(_, Mono, Stereo)),
     ) else {
     fail("expected stereo rejection")
   }
-  let sound = engine.mount(
-    bound(
-      @graph.Patch([
-        ("constant", @graph.Node::constant(0.25)),
-        ("out", @graph.Node::output("constant")),
-      ]),
-    ),
-  )
+  let sound = engine.mount(@graph.Patch::build(p => p.constant(0.25)))
   sound.play()
   let out = ctx.make_buffer()
   engine.process(out)
@@ -238,7 +228,7 @@ test "mounted control batches are atomic and lifecycle-aware" {
     block_size=128,
   )
   let engine = @engine.PatchEngine::PatchEngine(ctx)
-  let template = bound(patch(440.0), bindings=gain_binding())
+  let template = gain_patch(440.0)
   let sound = engine.mount(template)
   let rejected = sound.apply(
     staged(template, [("gain", 0.2), ("gain", 0.0 / 0.0)]),
@@ -250,7 +240,7 @@ test "mounted control batches are atomic and lifecycle-aware" {
     ) else {
     fail("expected atomic control rejection")
   }
-  let other = engine.mount(bound(patch(220.0)))
+  let other = engine.mount(patch(220.0))
   sound.play()
   let out = ctx.make_buffer()
   engine.process(out)
@@ -288,14 +278,14 @@ test "close is idempotent and invalidates remaining handles with typed errors" {
     block_size=128,
   )
   let engine = @engine.PatchEngine::PatchEngine(ctx)
-  let sound = engine.mount(bound(patch(440.0)))
-  let retired = engine.mount(bound(patch(220.0)))
+  let sound = engine.mount(patch(440.0))
+  let retired = engine.mount(patch(220.0))
   retired.unmount()
   sound.play()
   engine.close()
   engine.close()
   retired.unmount()
-  let late = bound(patch(440.0))
+  let late = patch(440.0)
   let errors = [
     try {
       sound.play()
@@ -363,28 +353,30 @@ test "public controls reject orphan targets atomically without changing defaults
     block_size=128,
   )
   let engine = @engine.PatchEngine::PatchEngine(ctx, capacity=1)
-  let document = @graph.Patch([
-    ("osc1", @graph.Node::oscillator(@dsp.Waveform::Sine, 220.0)),
-    ("osc2", @graph.Node::oscillator(@dsp.Waveform::Square, 375.0)),
-    ("env", @graph.Node::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.0)),
-    ("mix", @graph.Node::mul("osc2", "env")),
-    ("gain", @graph.Node::gain("mix", 0.1)),
-    ("out", @graph.Node::output("gain")),
-  ])
-  try
-    document.with_controls([
-      @graph.Binding::param(key="osc1", node="osc1", param=Frequency),
-    ])
-  catch {
-    OrphanBinding(0, "osc1") => ()
+  try {
+    let _ : @graph.Patch[String] = @graph.Patch::build(p => {
+      let _ = p.oscillator(p.param("osc1", default=220.0), waveform=Sine)
+      let osc2 = p.oscillator(p.constant(375.0), waveform=Square)
+      let env = p.adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.0)
+      (osc2 * env).gain(0.1)
+    })
+  } catch {
+    OrphanBinding(0, _) => ()
     _ => fail("expected optimized-away target rejection")
   } noraise {
     _ => fail("expected optimized-away target rejection")
   }
-  let template = bound(
-    document,
-    bindings=[@graph.Binding::gate(key="gate", node="env"), ..gain_binding()],
-  )
+  let template : @graph.Patch[String] = @graph.Patch::build(p => {
+    let osc2 = p.oscillator(p.constant(375.0), waveform=Square)
+    let env = p.adsr(
+      attack=0.0,
+      decay=0.0,
+      sustain=1.0,
+      release=0.0,
+      gate=p.gate("gate"),
+    )
+    (osc2 * env).gain(0.1).bind("gain", Gain)
+  })
   let sound = engine.mount(template)
   let rejected = sound.apply(
     staged(template, [("gate", 1.0), ("gain", 0.0), ("gain", 0.0 / 0.0)]),
@@ -418,7 +410,10 @@ fn engine_mix_replaces_overflow(seed : Int32) -> Bool raise {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=8,
   )
-  let engine = @engine.PatchEngine::PatchEngine(ctx, capacity=4)
+  let engine : @engine.PatchEngine[String] = @engine.PatchEngine::PatchEngine(
+    ctx,
+    capacity=4,
+  )
   let mut state = seed.reinterpret_as_uint() * 2654435761U + 1U
   let next = (bound : Int32) => {
     state = state * 1664525U + 1013904223U
@@ -429,14 +424,7 @@ fn engine_mix_replaces_overflow(seed : Int32) -> Bool raise {
   let mounts = []
   for _ in 0..<(1 + next(4)) {
     let level = levels[next(levels.length())]
-    let mount = engine.mount(
-      bound(
-        @graph.Patch([
-          ("level", @graph.Node::constant(level)),
-          ("out", @graph.Node::output("level")),
-        ]),
-      ),
-    )
+    let mount = engine.mount(@graph.Patch::build(p => p.constant(level)))
     mounts.push(mount)
     sum = sum + Float::from_double(level)
   }

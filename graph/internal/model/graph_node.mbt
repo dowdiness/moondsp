@@ -620,7 +620,7 @@ pub fn ParamDomain::contains(
 #derive(Debug, Eq)
 pub(all) struct ParamTarget {
   live : Int32
-  name : String
+  node : Int32
   param : NodeParam
   domain : ParamDomain
 }
@@ -630,17 +630,6 @@ pub extend ParamTarget with Eq::{not_equal, equal}
 
 ///|
 pub extend ParamTarget with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-/// The position of `name` in `names`.
-pub fn name_position(names : FixedArray[String], name : String) -> Int32? {
-  for index in 0..<names.length() {
-    if names[index] == name {
-      return Some(index)
-    }
-  }
-  None
-}
 
 ///|
 /// Mark node `start` of `nodes` and every node it reads, directly or not,

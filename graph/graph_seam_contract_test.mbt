@@ -1,31 +1,21 @@
 ///|
 /// Seam contract for the one canonical authoring->runtime crossing, ADR-0010.
 ///
-/// `AnalyzedGraph::analyze(GraphDocument)` is the single boundary between the
-/// authoring model and the runtime. The analyzed template is reusable and
-/// immutable: optimization runs once per template, and the same value can be
-/// compiled repeatedly.
-test "seam contract: one analyzed AnalyzedGraph compiles into independent deterministic graphs" {
+/// `Patch::build` analyzes once and the resulting `Patch` is reusable and
+/// immutable: optimization runs once per patch, and the same value can be
+/// compiled repeatedly into independent audio instances.
+test "seam contract: one Patch compiles into independent deterministic graphs" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=64,
   )
-  let doc = @graph.Patch([
-    ("osc", @graph.Node::oscillator(Waveform::Saw, 220.0)),
-    (
-      "filter",
-      @graph.Node::biquad(
-        input="osc",
-        mode=BiquadMode::LowPass,
-        cutoff_hz=1000.0,
-        q=0.707,
-      ),
-    ),
-    ("out", @graph.Node::output("filter")),
-  ])
-  let template = doc
-  let compiled_a = @graph.AudioPatch(unbound(template), context)
-  let compiled_b = @graph.AudioPatch(unbound(template), context)
+  let patch : @graph.Patch[Unit] = @graph.Patch::build(p => {
+    p
+    .oscillator(p.constant(220.0), waveform=Saw)
+    .lowpass(cutoff_hz=1000.0, q=0.707)
+  })
+  let compiled_a = @graph.AudioPatch(patch, context)
+  let compiled_b = @graph.AudioPatch(patch, context)
   let out_a = compiled_a.left()
   let out_b = compiled_b.left()
   compiled_a.process()
@@ -42,30 +32,21 @@ test "seam contract: one analyzed AnalyzedGraph compiles into independent determ
 }
 
 ///|
-/// Stereo compilation needs a stereo output. Reusing the analyzed graph must
+/// Stereo compilation needs a stereo output. Reusing the patch must
 /// still construct independent histories for every stereo instance.
-test "seam contract: one analyzed AnalyzedGraph compiles into independent deterministic stereo graphs" {
+test "seam contract: one Patch compiles into independent deterministic stereo graphs" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=64,
   )
-  let doc = @graph.Patch([
-    ("osc", @graph.Node::oscillator(Waveform::Saw, 220.0)),
-    (
-      "filter",
-      @graph.Node::biquad(
-        input="osc",
-        mode=BiquadMode::LowPass,
-        cutoff_hz=1000.0,
-        q=0.707,
-      ),
-    ),
-    ("pan", @graph.Node::pan("filter", PAN_CENTER)),
-    ("out", @graph.Node::output("pan")),
-  ])
-  let template = doc
-  let compiled_a = @graph.AudioPatch(unbound(template), context)
-  let compiled_b = @graph.AudioPatch(unbound(template), context)
+  let patch : @graph.Patch[Unit] = @graph.Patch::build_stereo(p => {
+    p
+    .oscillator(p.constant(220.0), waveform=Saw)
+    .lowpass(cutoff_hz=1000.0, q=0.707)
+    .pan(PAN_CENTER)
+  })
+  let compiled_a = @graph.AudioPatch(patch, context)
+  let compiled_b = @graph.AudioPatch(patch, context)
   let left_a = compiled_a.left()
   let right_a = compiled_a.right()
   let left_b = compiled_b.left()

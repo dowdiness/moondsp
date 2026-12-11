@@ -3,34 +3,25 @@
 /// 2 the gate, 3 the cell "level", and 4 both the cell "pan" and the
 /// filter's Q.
 fn restart_template() -> @graph.Patch[Int32] raise {
-  @graph.Patch([
-    ("osc", @graph.Node::oscillator(Saw, 220.0)),
-    (
-      "filter",
-      @graph.Node::biquad(input="osc", mode=LowPass, cutoff_hz=2000.0, q=0.7),
-    ),
-    (
-      "env",
-      @graph.Node::adsr(attack=0.001, decay=0.002, sustain=0.5, release=0.004),
-    ),
-    (
-      "amp",
-      @graph.Node::envelope_gain(input="filter", envelope="env", level=1.0),
-    ),
-    ("out", @graph.Node::output("amp")),
-  ]).with_controls([
-    @graph.Binding::param(key=0, node="osc", param=Frequency, unit=MidiToHz),
-    @graph.Binding::param(key=1, node="filter", param=Cutoff),
-    @graph.Binding::gate(key=2, node="env"),
-    @graph.Binding::value(key=3, name="level", min=0.0, max=1.0, default=0.5),
-    @graph.Binding::value(key=4, name="pan", min=-1.0, max=1.0, default=0.0),
-    @graph.Binding::param(key=4, node="filter", param=Q),
-  ])
+  @graph.Patch::build(p => {
+    let freq = p.param(0, default=220.0, unit=MidiToHz)
+    let osc = p.saw(freq)
+    let filter = osc.lowpass(cutoff_hz=2000.0, q=0.7).bind(1, Cutoff).bind(4, Q)
+    let gate = p.gate(2)
+    let env = p.adsr(
+      gate~,
+      attack=0.001,
+      decay=0.002,
+      sustain=0.5,
+      release=0.004,
+    )
+    p.value(key=3, name="level", min=0.0, max=1.0, default=0.5)
+    p.value(key=4, name="pan", min=-1.0, max=1.0, default=0.0)
+    filter.apply_envelope(env, level=1.0)
+  })
 }
 
 ///|
-/// A value for `key`, inside every target's range or, one time in four,
-/// anywhere.
 fn restart_value(gen : ChannelsGen, key : Int32) -> Double {
   if gen.next(4) == 0 {
     return gen.between(-3.0, 30000.0)
@@ -45,9 +36,6 @@ fn restart_value(gen : ChannelsGen, key : Int32) -> Double {
 }
 
 ///|
-/// Random writes, then a random batch: `restart` either refuses it, as
-/// `check_all` would, changing nothing, cells included, or sounds and reads
-/// as `reset_runtime_state` followed by `set_all`.
 fn restart_is_reset_then_apply(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=64)
@@ -57,7 +45,6 @@ fn restart_is_reset_then_apply(seed : Int32) -> Bool raise {
   let cells = [template.value("level").unwrap(), template.value("pan").unwrap()]
   let out = restarted.left()
   let expected = model.left()
-  // Both graphs get the same history, so they hold the same state.
   for _ in 0..<gen.next(6) {
     let key = gen.next(5)
     let value = restart_value(gen, key)
@@ -115,8 +102,6 @@ test "prop: restart changes nothing or equals reset then apply" {
 }
 
 ///|
-/// A cell bound or initial value, on a grid so drawn ranges collide, and
-/// now and then `NaN`.
 fn cell_value(gen : ChannelsGen) -> Double {
   match gen.next(9) {
     0 => 0.0 / 0.0
@@ -125,19 +110,9 @@ fn cell_value(gen : ChannelsGen) -> Double {
 }
 
 ///|
-/// Random cell bindings: names "a" and "b" under keys 0 to 2, ranges ordered
-/// or not, initial values inside or not. `BoundTemplate::of` refuses the
-/// first binding naming a cell an earlier binding of its key names, then the
-/// first whose initial value lies outside its range or whose range and
-/// initial value differ from its cell's first binding, by index; otherwise
-/// each name is its own cell, holding its initial value in a compiled graph.
 fn cell_bindings_validate_as_modelled(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=64)
-  let graph = @graph.Patch([
-    ("src", @graph.Node::constant(1.0)),
-    ("out", @graph.Node::output("src")),
-  ])
   let drawn = Array::makei(1 + gen.next(5), _ => {
     let (least, greatest, initial) = match gen.next(4) {
       0 | 1 => (-1.0, 1.0, 0.0)
@@ -167,16 +142,18 @@ fn cell_bindings_validate_as_modelled(seed : Int32) -> Bool raise {
     }
     firsts[name] = range
   }
-  let bindings = drawn.map(entry => {
-    @graph.Binding::value(
-      key=entry.0,
-      name=entry.1,
-      min=entry.2,
-      max=entry.3,
-      default=entry.4,
-    )
-  })
-  let template = graph.with_controls(bindings) catch {
+  let template : @graph.Patch[Int32] = @graph.Patch::build(p => {
+    for entry in drawn {
+      p.value(
+        key=entry.0,
+        name=entry.1,
+        min=entry.2,
+        max=entry.3,
+        default=entry.4,
+      )
+    }
+    p.constant(1.0)
+  }) catch {
     error => return wanted == Some(error)
   }
   guard wanted is None && template.value("c") is None else { return false }
@@ -202,18 +179,12 @@ test "prop: a template takes cell bindings with one range per cell holding its i
 }
 
 ///|
-/// A target of a key in the cell model: cell `index`, or the filter's Q.
 priv enum CellModelTarget {
   CellAt(Int32)
   FilterQ
 }
 
 ///|
-/// The restart template's graph with keys 0 to 2 its pitch, cutoff and gate,
-/// and one to three cells "c0".. with random ranges, bound under keys 3 to
-/// 5, some under two, with key 5 maybe also binding the filter's Q, in a
-/// random order: the template, each cell's range and initial value, and
-/// each binding of keys 3 to 5 in binding order.
 fn cell_model_case(
   gen : ChannelsGen,
 ) -> (
@@ -240,28 +211,33 @@ fn cell_model_case(
   if gen.next(2) == 0 {
     place((5, FilterQ))
   }
-  let bindings = [
-    @graph.Binding::param(key=0, node="osc", param=Frequency, unit=MidiToHz),
-    @graph.Binding::param(key=1, node="filter", param=Cutoff),
-    @graph.Binding::gate(key=2, node="env"),
-  ]
-  for entry in keyed {
-    bindings.push(
+  let patch : @graph.Patch[Int32] = @graph.Patch::build(p => {
+    let freq = p.param(0, default=220.0, unit=MidiToHz)
+    let osc = p.saw(freq)
+    let mut filter = osc.lowpass(cutoff_hz=2000.0, q=0.7).bind(1, Cutoff)
+    let gate = p.gate(2)
+    let env = p.adsr(
+      gate~,
+      attack=0.001,
+      decay=0.002,
+      sustain=0.5,
+      release=0.004,
+    )
+    for entry in keyed {
       match entry.1 {
         CellAt(index) => {
           let (name, min, max, default) = specs[index]
-          @graph.Binding::value(key=entry.0, name~, min~, max~, default~)
+          p.value(key=entry.0, name~, min~, max~, default~)
         }
-        FilterQ => @graph.Binding::param(key=5, node="filter", param=Q)
-      },
-    )
-  }
-  (restart_template().with_controls(bindings), specs, keyed)
+        FilterQ => filter = filter.bind(5, Q)
+      }
+    }
+    filter.apply_envelope(env, level=1.0)
+  })
+  (patch, specs, keyed)
 }
 
 ///|
-/// Random keyed writes, batches set, checked or restarted from, and resets,
-/// against a model of the cells.
 fn cells_follow_model(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=64)
@@ -282,7 +258,7 @@ fn cells_follow_model(seed : Int32) -> Bool raise {
         }
         FilterQ =>
           if !(value > 0.0) {
-            found = Some(InvalidParamValue(key, "filter", Q, value, entry~))
+            found = Some(InvalidParamValue(key, 2, Q, value, entry~))
           }
       }
     }

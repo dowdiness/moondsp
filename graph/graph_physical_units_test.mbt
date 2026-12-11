@@ -10,15 +10,14 @@ fn delay_counts_seconds(seed : Int32) -> Bool raise {
   let mut level = gen.between(-1.0, 1.0)
   let mut delay = gen.between(0.0, max_delay)
   let ctx = DspContext(sample_rate=SampleRate(rate), block_size=size)
-  let rig = graph_rig(
-    @graph.Patch([
-      ("one", @graph.Node::constant(level)),
-      ("late", @graph.Node::delay(input="one", max_delay~, delay~)),
-      ("out", @graph.Node::output("late")),
-    ]),
-    false,
-    ctx,
-  )
+  let patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
+    p
+    .constant(level)
+    .bind(Ctl::Param("one", Value), Value)
+    .delay(max_delay~, delay~)
+    .bind(Ctl::Param("late", DelayTime), DelayTime)
+  })
+  let rig = dsp_rig(@graph.AudioPatch(patch, ctx), ctx)
   let history = []
   for _ in 0..<6 {
     if gen.next(2) == 0 {
@@ -61,14 +60,11 @@ fn attack_counts_seconds(seed : Int32) -> Bool raise {
   let size = 1 + gen.next(128)
   let attack = gen.between(0.0005, 0.01)
   let ctx = DspContext(sample_rate=SampleRate(rate), block_size=size)
-  let rig = graph_rig(
-    @graph.Patch([
-      ("env", @graph.Node::adsr(attack~, decay=0.0, sustain=1.0, release=0.1)),
-      ("out", @graph.Node::output("env")),
-    ]),
-    false,
-    ctx,
-  )
+  let patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
+    let gate = p.gate(Ctl::Gate("env"))
+    p.adsr(gate~, attack~, decay=0.0, sustain=1.0, release=0.1)
+  })
+  let rig = dsp_rig(@graph.AudioPatch(patch, ctx), ctx)
   guard (rig.set)(Gate("env"), 1.0) is Applied else { return false }
   let length = attack * rate
   let samples = blocks_of(rig.block, 1 + (length + 2.0).to_int() / size)

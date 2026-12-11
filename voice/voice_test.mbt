@@ -2,53 +2,14 @@
 using @dsp {type DspContext, type Waveform}
 
 ///|
-using @graph {
-  type AudioPatch,
-  type Patch,
-  type Binding,
-  type Node,
-  type NodeParam,
-}
+using @graph {type AudioPatch, type Patch, type NodeParam}
 
 ///|
-/// `graph` with no control bindings.
-fn unbound(graph : Patch[Unit]) -> Patch[@control.Control] raise {
-  graph.with_controls([])
-}
-
-///|
-/// `graph` with `bindings`, and every envelope its output reaches gated by
-/// `Gate`.
-fn gated(
-  graph : Patch[Unit],
-  bindings : Array[Binding[@control.Control]],
-) -> Patch[@control.Control] raise {
-  let all = bindings.copy()
-  for node in graph.adsr_nodes() {
-    all.push(Binding::gate(key=@control.Control::Gate, node~))
-  }
-  graph.with_controls(all)
-}
-
-///|
-/// The voice frame, `Gain`, `Pan` and `Room` on gain, pan and send.
-fn frame_bindings() -> Array[Binding[@control.Control]] {
-  [
-    @voice.VoiceParam::Gain.binding(@control.Control::Gain),
-    @voice.VoiceParam::Pan.binding(@control.Control::Pan),
-    @voice.VoiceParam::ReverbSend.binding(@control.Control::Room),
-  ]
-}
-
-///|
-/// A pool of `graph` whose notes gate every envelope it reaches, with the
-/// voice frame bound.
-fn unbound_pool(
-  graph : Patch[Unit],
-  ctx : DspContext,
-  max_voices~ : Int32 = 32,
-) -> @voice.VoicePool raise @voice.VoicePoolError {
-  @voice.VoicePool(try! gated(graph, frame_bindings()), ctx, max_voices~)
+/// Register the standard voice frame (`Gain`, `Pan`, `Room`) on `p`.
+fn bind_frame(p : @graph.PatchBuilder[@control.Control]) -> Unit {
+  @voice.VoiceParam::Gain.bind_to(p, Gain)
+  @voice.VoiceParam::Pan.bind_to(p, Pan)
+  @voice.VoiceParam::ReverbSend.bind_to(p, Room)
 }
 
 ///|
@@ -67,11 +28,11 @@ fn[C : @control.ControlSource] start(
 ///|
 test "voice gain is validated as Double and multiplied with pan as Float" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=1)
-  let pool = unbound_pool(
-    Patch([("one", Node::constant(1.0)), ("out", Node::output("one"))]),
-    ctx,
-    max_voices=1,
-  )
+  let patch : Patch[@control.Control] = Patch::build(p => {
+    bind_frame(p)
+    p.constant(1.0)
+  })
+  let pool = @voice.VoicePool(patch, ctx, max_voices=1)
   let handle = start(pool, fixed([(Gain, 0.1)])).unwrap()
   let output = @dsp.StereoBuffer::filled(1)
   let left = output.left()
@@ -96,13 +57,18 @@ test "voice gain is validated as Double and multiplied with pan as Float" {
 ///|
 test "is_voice_finished returns false during active envelope" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
-  let nodes = Patch([
-    ("osc", Node::oscillator(Waveform::Sine, 440.0)),
-    ("env", Node::adsr(attack=0.005, decay=0.005, sustain=0.5, release=0.05)),
-    ("amp", Node::mul("osc", "env")),
-    ("out", Node::output("amp")),
-  ])
-  let compiled = AudioPatch(gated(nodes, []), ctx)
+  let patch : Patch[@control.Control] = Patch::build(p => {
+    let osc = p.oscillator(p.constant(440.0), waveform=Waveform::Sine)
+    let env = p.adsr(
+      attack=0.005,
+      decay=0.005,
+      sustain=0.5,
+      release=0.05,
+      gate=p.gate(Gate),
+    )
+    osc * env
+  })
+  let compiled = AudioPatch(patch, ctx)
   ignore(compiled.set_gate(Gate, true))
   compiled.process()
   assert_true(!compiled.has_finished())
@@ -111,13 +77,18 @@ test "is_voice_finished returns false during active envelope" {
 ///|
 test "is_voice_finished returns true after envelope completes release" {
   let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=8)
-  let nodes = Patch([
-    ("osc", Node::oscillator(Waveform::Sine, 100.0)),
-    ("env", Node::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.001)),
-    ("amp", Node::mul("osc", "env")),
-    ("out", Node::output("amp")),
-  ])
-  let compiled = AudioPatch(gated(nodes, []), ctx)
+  let patch : Patch[@control.Control] = Patch::build(p => {
+    let osc = p.oscillator(p.constant(100.0), waveform=Waveform::Sine)
+    let env = p.adsr(
+      attack=0.0,
+      decay=0.0,
+      sustain=1.0,
+      release=0.001,
+      gate=p.gate(Gate),
+    )
+    osc * env
+  })
+  let compiled = AudioPatch(patch, ctx)
   ignore(compiled.set_gate(Gate, true))
   compiled.process()
   ignore(compiled.set_gate(Gate, false))
@@ -130,11 +101,8 @@ test "is_voice_finished returns true after envelope completes release" {
 ///|
 test "is_voice_finished returns true for graph with no ADSR when output is silent" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
-  let nodes = Patch([
-    ("level", Node::constant(0.0)),
-    ("out", Node::output("level")),
-  ])
-  let compiled = AudioPatch(unbound(nodes), ctx)
+  let patch : Patch[@control.Control] = Patch::build(p => p.constant(0.0))
+  let compiled = AudioPatch(patch, ctx)
   compiled.process()
   assert_true(compiled.has_finished())
 }
@@ -142,36 +110,31 @@ test "is_voice_finished returns true for graph with no ADSR when output is silen
 ///|
 test "voice pools refuse stereo templates and keep their own" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
-  let stereo = unbound(
-    Patch([
-      ("level", Node::constant(0.25)),
-      ("pan", Node::pan("level", 0.0)),
-      ("out", Node::output("pan")),
-    ]),
-  )
+  let stereo : Patch[@control.Control] = Patch::build_stereo(p => {
+    p.constant(0.25).pan(0.0)
+  })
   let refused : Result[@voice.VoicePool, @voice.VoicePoolError] = Ok(
     @voice.VoicePool(stereo, ctx, max_voices=1),
   ) catch {
     error => Err(error)
   }
-  guard refused is Err(error) else { fail("expected refusal") }
-  @debug.assert_eq(
-    error,
-    @voice.VoicePoolError::CompileRejected(WrongChannels("out", Mono, Stereo)),
+  assert_true(
+    refused
+    is Err(
+      @voice.VoicePoolError::CompileRejected(WrongChannels(_, Mono, Stereo)),
+    ),
   )
-  let mono = unbound(
-    Patch([("level", Node::constant(0.25)), ("out", Node::output("level"))]),
-  )
+  let mono : Patch[@control.Control] = Patch::build(p => p.constant(0.25))
   let pool = @voice.VoicePool(mono, ctx, max_voices=1)
   let replaced : Result[Unit, @voice.VoicePoolError] = Ok(
     pool.set_patch(stereo),
   ) catch {
     error => Err(error)
   }
-  @debug.assert_eq(
-    replaced,
-    Err(
-      @voice.VoicePoolError::CompileRejected(WrongChannels("out", Mono, Stereo)),
+  assert_true(
+    replaced
+    is Err(
+      @voice.VoicePoolError::CompileRejected(WrongChannels(_, Mono, Stereo)),
     ),
   )
   assert_true(start(pool, fixed([])) is Some(_))
@@ -185,22 +148,18 @@ test "voice pools refuse stereo templates and keep their own" {
 ///|
 test "is_voice_finished returns false when delay tail is audible" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
-  let nodes = Patch([
-    ("osc", Node::oscillator(Waveform::Sine, 440.0)),
-    ("env", Node::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.0)),
-    ("amp", Node::mul("osc", "env")),
-    (
-      "delay",
-      Node::delay(
-        input="amp",
-        max_delay=0.1,
-        delay=16.0 / 48000.0,
-        feedback=0.9,
-      ),
-    ),
-    ("out", Node::output("delay")),
-  ])
-  let compiled = AudioPatch(gated(nodes, []), ctx)
+  let patch : Patch[@control.Control] = Patch::build(p => {
+    let osc = p.oscillator(p.constant(440.0), waveform=Waveform::Sine)
+    let env = p.adsr(
+      attack=0.0,
+      decay=0.0,
+      sustain=1.0,
+      release=0.0,
+      gate=p.gate(Gate),
+    )
+    (osc * env).delay(max_delay=0.1, delay=16.0 / 48000.0, feedback=0.9)
+  })
+  let compiled = AudioPatch(patch, ctx)
   ignore(compiled.set_gate(Gate, true))
   compiled.process()
   ignore(compiled.set_gate(Gate, false))
@@ -212,22 +171,21 @@ test "is_voice_finished returns false when delay tail is audible" {
 test "drum template sd: noise envelope decays to silence via envelope_gain" {
   // Exact sd_template from browser_scheduler: noise → biquad → adsr → envelope_gain → output
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
-  let nodes = Patch([
-    ("noise", Node::noise(12345U)),
-    (
-      "filter",
-      Node::biquad(
-        input="noise",
-        mode=@dsp.BiquadMode::BandPass,
-        cutoff_hz=800.0,
-        q=2.0,
-      ),
-    ),
-    ("env", Node::adsr(attack=0.001, decay=0.08, sustain=0.0, release=0.05)),
-    ("amp", Node::envelope_gain(input="filter", envelope="env", level=1.0)),
-    ("out", Node::output("amp")),
-  ])
-  let pool = unbound_pool(nodes, ctx, max_voices=4)
+  let patch : Patch[@control.Control] = Patch::build(p => {
+    bind_frame(p)
+    let filter = p
+      .noise(seed=12345U)
+      .biquad(mode=@dsp.BiquadMode::BandPass, cutoff_hz=800.0, q=2.0)
+    let env = p.adsr(
+      attack=0.001,
+      decay=0.08,
+      sustain=0.0,
+      release=0.05,
+      gate=p.gate(Gate),
+    )
+    filter.apply_envelope(env, level=1.0)
+  })
+  let pool = @voice.VoicePool(patch, ctx, max_voices=4)
   let handle = start(pool, fixed([])).unwrap()
   // First block: should have non-zero output (attack/decay phase)
   let output1 = @dsp.StereoBuffer::filled(128)
@@ -253,23 +211,22 @@ test "drum template sd: noise envelope decays to silence via envelope_gain" {
 
 ///|
 test "a held note sustains at full level until its gate ends" {
-  let template = Patch([
-    ("level", Node::constant(1.0)),
-    ("env", Node::adsr(attack=0.01, decay=0.01, sustain=0.5, release=0.1)),
-    ("amp", Node::envelope_gain(input="level", envelope="env", level=1.0)),
-    ("out", Node::output("amp")),
-  ])
-  let bindings = template.with_controls([
-    Binding::param(
-      key=@control.Control::Attack,
-      node="env",
-      param=NodeParam::Attack,
-    ),
-    Binding::param(key=Decay, node="env", param=NodeParam::Decay),
-    Binding::param(key=Sustain, node="env", param=NodeParam::Sustain),
-    Binding::param(key=Release, node="env", param=NodeParam::Release),
-    Binding::gate(key=Gate, node="env"),
-  ])
+  let bindings : Patch[@control.Control] = Patch::build(p => {
+    let level = p.constant(1.0)
+    let env = p
+      .adsr(
+        attack=0.01,
+        decay=0.01,
+        sustain=0.5,
+        release=0.1,
+        gate=p.gate(Gate),
+      )
+      .bind(Attack, NodeParam::Attack)
+      .bind(Decay, NodeParam::Decay)
+      .bind(Sustain, NodeParam::Sustain)
+      .bind(Release, NodeParam::Release)
+    level.apply_envelope(env, level=1.0)
+  })
   let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=100)
   fn level(controls : Map[@control.Control, Double]) -> Double raise {
     let pool = @voice.VoicePool(bindings, ctx, max_voices=1)
@@ -294,18 +251,18 @@ test "a held note sustains at full level until its gate ends" {
 test "followed values reach a releasing voice and end with the voice's slot" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let pool = @voice.VoicePool(
-    Patch([
-      ("level", Node::constant(1.0)),
-      (
-        "env",
-        Node::adsr(attack=0.00001, decay=0.00001, sustain=1.0, release=1.0),
-      ),
-      ("amp", Node::envelope_gain(input="level", envelope="env", level=1.0)),
-      ("out", Node::output("amp")),
-    ]).with_controls([
-      @voice.VoiceParam::Gain.binding(@control.Control::Gain),
-      Binding::gate(key=Gate, node="env"),
-    ]),
+    Patch::build(p => {
+      @voice.VoiceParam::Gain.bind_to(p, Gain)
+      let level = p.constant(1.0)
+      let env = p.adsr(
+        attack=0.00001,
+        decay=0.00001,
+        sustain=1.0,
+        release=1.0,
+        gate=p.gate(Gate),
+      )
+      level.apply_envelope(env, level=1.0)
+    }),
     ctx,
     max_voices=1,
   )
@@ -397,16 +354,11 @@ fn sample_voice_restart(
     samples=store,
   )
   let pool = @voice.VoicePool(
-    Patch([
-      ("sampleplayer", Node::sample_player(number=0.0, pitch=60.0, speed=1.0)),
-      ("out", Node::output("sampleplayer")),
-    ]).with_controls([
-      Binding::param(
-        key=@control.Control::SampleNumber,
-        node="sampleplayer",
-        param=NodeParam::Sample,
-      ),
-    ]),
+    Patch::build(p => {
+      p
+      .sample_player(number=0.0, pitch=60.0, speed=1.0)
+      .bind(SampleNumber, NodeParam::Sample)
+    }),
     ctx,
     max_voices=1,
   )
@@ -485,27 +437,15 @@ impl @control.ControlSource for SliceRamp with fn reader(_, key) {
 test "controls fixed at onset get no follower; speed and gain follow" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let pool = @voice.VoicePool(
-    Patch([
-      ("sampleplayer", Node::sample_player(number=0.0, pitch=60.0, speed=1.0)),
-      ("out", Node::output("sampleplayer")),
-    ]).with_controls([
-      Binding::param(
-        key=@control.Control::Speed,
-        node="sampleplayer",
-        param=NodeParam::Speed,
-      ),
-      Binding::param(
-        key=@control.Control::Begin,
-        node="sampleplayer",
-        param=NodeParam::Begin,
-      ),
-      Binding::param(
-        key=@control.Control::End,
-        node="sampleplayer",
-        param=NodeParam::End,
-      ),
-      @voice.VoiceParam::Gain.binding(@control.Control::Gain),
-    ]),
+    Patch::build(p => {
+      let sp = p
+        .sample_player(number=0.0, pitch=60.0, speed=1.0)
+        .bind(Speed, NodeParam::Speed)
+        .bind(Begin, NodeParam::Begin)
+        .bind(End, NodeParam::End)
+      @voice.VoiceParam::Gain.bind_to(p, Gain)
+      sp
+    }),
     ctx,
     max_voices=1,
   )
@@ -533,22 +473,19 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
     samples=store,
   )
   let pool = @voice.VoicePool(
-    Patch([
-      ("sampleplayer", Node::sample_player(number=0.0, pitch=60.0, speed=1.0)),
-      ("env", Node::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.001)),
-      (
-        "amp",
-        Node::envelope_gain(input="sampleplayer", envelope="env", level=1.0),
-      ),
-      ("out", Node::output("amp")),
-    ]).with_controls([
-      Binding::param(
-        key=@control.Control::SampleNumber,
-        node="sampleplayer",
-        param=NodeParam::Sample,
-      ),
-      Binding::gate(key=Gate, node="env"),
-    ]),
+    Patch::build(p => {
+      let sp = p
+        .sample_player(number=0.0, pitch=60.0, speed=1.0)
+        .bind(SampleNumber, NodeParam::Sample)
+      let env = p.adsr(
+        attack=0.0,
+        decay=0.0,
+        sustain=1.0,
+        release=0.001,
+        gate=p.gate(Gate),
+      )
+      sp.apply_envelope(env, level=1.0)
+    }),
     ctx,
     max_voices=2,
   )
@@ -581,30 +518,22 @@ test "one follower sets every target its key binds, each at its scale" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   // Two gains in series, both following Lpf: the second at twice the value.
   let pool = @voice.VoicePool(
-    Patch([
-      ("level", Node::constant(1.0)),
-      (
-        "env",
-        Node::adsr(attack=0.00001, decay=0.00001, sustain=1.0, release=1.0),
-      ),
-      ("amp", Node::envelope_gain(input="level", envelope="env", level=1.0)),
-      ("gain", Node::gain("amp", 1.0)),
-      ("gain2", Node::gain("gain", 1.0)),
-      ("out", Node::output("gain2")),
-    ]).with_controls([
-      Binding::param(
-        key=@control.Control::Lpf,
-        node="gain",
-        param=NodeParam::Gain,
-      ),
-      Binding::param(
-        key=@control.Control::Lpf,
-        node="gain2",
-        param=NodeParam::Gain,
-        scale=2.0,
-      ),
-      Binding::gate(key=Gate, node="env"),
-    ]),
+    Patch::build(p => {
+      let level = p.constant(1.0)
+      let env = p.adsr(
+        attack=0.00001,
+        decay=0.00001,
+        sustain=1.0,
+        release=1.0,
+        gate=p.gate(Gate),
+      )
+      level
+      .apply_envelope(env, level=1.0)
+      .gain(1.0)
+      .bind(Lpf, NodeParam::Gain)
+      .gain(1.0)
+      .bind(Lpf, NodeParam::Gain, scale=2.0)
+    }),
     ctx,
     max_voices=1,
   )
@@ -662,15 +591,17 @@ impl @control.ControlSource for LpfBus with fn reader(_, key) {
 fn held_level_pool(
   ctx : DspContext,
 ) -> (@voice.VoicePool, Patch[@control.Control]) raise {
-  let template = gated(
-    Patch([
-      ("level", Node::constant(1.0)),
-      ("env", Node::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.001)),
-      ("amp", Node::mul("level", "env")),
-      ("out", Node::output("amp")),
-    ]),
-    [Binding::param(key=@control.Control::Gain, node="level", param=Value)],
-  )
+  let template : Patch[@control.Control] = Patch::build(p => {
+    let level = p.constant(1.0).bind(Gain, Value)
+    let env = p.adsr(
+      attack=0.0,
+      decay=0.0,
+      sustain=1.0,
+      release=0.001,
+      gate=p.gate(Gate),
+    )
+    level * env
+  })
   (@voice.VoicePool(template, ctx, max_voices=1), template)
 }
 
@@ -714,15 +645,17 @@ test "staged voice controls that write the template's gate slot are refused and 
 ///|
 test "a chosen voice that stops sounding before its selection applies is refused, and no chosen voice changes" {
   let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=8)
-  let template = gated(
-    Patch([
-      ("level", Node::constant(1.0)),
-      ("env", Node::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.001)),
-      ("amp", Node::mul("level", "env")),
-      ("out", Node::output("amp")),
-    ]),
-    [Binding::param(key=@control.Control::Gain, node="level", param=Value)],
-  )
+  let template : Patch[@control.Control] = Patch::build(p => {
+    let level = p.constant(1.0).bind(Gain, Value)
+    let env = p.adsr(
+      attack=0.0,
+      decay=0.0,
+      sustain=1.0,
+      release=0.001,
+      gate=p.gate(Gate),
+    )
+    level * env
+  })
   let pool = @voice.VoicePool(template, ctx, max_voices=2)
   let kept = start(pool, Map::from_array([(@control.Control::Gain, 1.0)])).unwrap()
   let killed = start(pool, Map::from_array([(@control.Control::Gain, 1.0)])).unwrap()
@@ -770,11 +703,11 @@ test "a note start no note has written names no voice of any pool" {
 ///|
 test "VoicePool::process guards oversized block sizes with and without sends" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=8)
-  let nodes = Patch([
-    ("level", Node::constant(0.5)),
-    ("out", Node::output("level")),
-  ])
-  let pool = unbound_pool(nodes, ctx, max_voices=2)
+  let patch : Patch[@control.Control] = Patch::build(p => {
+    bind_frame(p)
+    p.constant(0.5)
+  })
+  let pool = @voice.VoicePool(patch, ctx, max_voices=2)
   let handle = start(pool, fixed([])).unwrap()
   let output = @dsp.StereoBuffer::filled(32)
   let left = output.left()
@@ -807,11 +740,11 @@ test "VoicePool::process guards oversized block sizes with and without sends" {
 test "zero-length block does not reclaim active non-ADSR or delay-tail voices" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   // 1. Non-ADSR voice stays Active across a zero-length block.
-  let const_nodes = Patch([
-    ("level", Node::constant(0.5)),
-    ("out", Node::output("level")),
-  ])
-  let const_pool = unbound_pool(const_nodes, ctx, max_voices=1)
+  let const_patch : Patch[@control.Control] = Patch::build(p => {
+    bind_frame(p)
+    p.constant(0.5)
+  })
+  let const_pool = @voice.VoicePool(const_patch, ctx, max_voices=1)
   let const_handle = start(const_pool, fixed([])).unwrap()
   let output = @dsp.StereoBuffer::filled(16)
   let left = output.left()
@@ -825,22 +758,19 @@ test "zero-length block does not reclaim active non-ADSR or delay-tail voices" {
   )
   assert_true(const_pool.voice_state(const_handle) is @voice.VoiceState::Active)
   // 2. Delay-tail voice whose ADSR is already Idle stays Releasing across a zero-length block.
-  let delay_nodes = Patch([
-    ("osc", Node::oscillator(Waveform::Sine, 440.0)),
-    ("env", Node::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.0)),
-    ("amp", Node::mul("osc", "env")),
-    (
-      "delay",
-      Node::delay(
-        input="amp",
-        max_delay=0.1,
-        delay=16.0 / 48000.0,
-        feedback=0.9,
-      ),
-    ),
-    ("out", Node::output("delay")),
-  ])
-  let delay_pool = unbound_pool(delay_nodes, ctx, max_voices=1)
+  let delay_patch : Patch[@control.Control] = Patch::build(p => {
+    bind_frame(p)
+    let osc = p.oscillator(p.constant(440.0), waveform=Waveform::Sine)
+    let env = p.adsr(
+      attack=0.0,
+      decay=0.0,
+      sustain=1.0,
+      release=0.0,
+      gate=p.gate(Gate),
+    )
+    (osc * env).delay(max_delay=0.1, delay=16.0 / 48000.0, feedback=0.9)
+  })
+  let delay_pool = @voice.VoicePool(delay_patch, ctx, max_voices=1)
   let delay_handle = start(delay_pool, fixed([])).unwrap()
   delay_pool.process(output=output.mut_view())
   assert_true(delay_pool.note_off(delay_handle) is Applied)
@@ -856,7 +786,7 @@ test "zero-length block does not reclaim active non-ADSR or delay-tail voices" {
     delay_pool.voice_state(delay_handle) is @voice.VoiceState::Releasing,
   )
   // 3. Direct Dsp::is_voice_finished returns false after a zero-length block.
-  let compiled = AudioPatch(gated(delay_nodes, []), ctx)
+  let compiled = AudioPatch(delay_patch, ctx)
   ignore(compiled.set_gate(Gate, true))
   compiled.process()
   ignore(compiled.set_gate(Gate, false))
@@ -869,13 +799,11 @@ test "zero-length block does not reclaim active non-ADSR or delay-tail voices" {
 ///|
 test "VoicePool::process scales reverb_send and delay_send independently" {
   let ctx = DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=16)
-  let nodes = Patch([("c", Node::constant(0.5)), ("out", Node::output("c"))])
-  let template = nodes.with_controls([
-    @voice.VoiceParam::Gain.binding(@control.Control::Gain),
-    @voice.VoiceParam::Pan.binding(@control.Control::Pan),
-    @voice.VoiceParam::ReverbSend.binding(@control.Control::Room),
-    @voice.VoiceParam::DelaySend.binding(@control.Control::Delay),
-  ])
+  let template : Patch[@control.Control] = Patch::build(p => {
+    bind_frame(p)
+    @voice.VoiceParam::DelaySend.bind_to(p, Delay)
+    p.constant(0.5)
+  })
   let pool = @voice.VoicePool(template, ctx, max_voices=2)
   ignore(start(pool, fixed([(Room, 0.25), (Delay, 0.6)])).unwrap())
   let output = @dsp.StereoBuffer::filled(16)
@@ -906,12 +834,12 @@ test "VoicePool::process scales reverb_send and delay_send independently" {
 ///|
 test "VoicePool::process writes delay_send even when reverb_send is omitted" {
   let ctx = DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=16)
-  let nodes = Patch([("c", Node::constant(0.5)), ("out", Node::output("c"))])
-  let template = nodes.with_controls([
-    @voice.VoiceParam::Gain.binding(@control.Control::Gain),
-    @voice.VoiceParam::Pan.binding(@control.Control::Pan),
-    @voice.VoiceParam::DelaySend.binding(@control.Control::Delay),
-  ])
+  let template : Patch[@control.Control] = Patch::build(p => {
+    @voice.VoiceParam::Gain.bind_to(p, Gain)
+    @voice.VoiceParam::Pan.bind_to(p, Pan)
+    @voice.VoiceParam::DelaySend.bind_to(p, Delay)
+    p.constant(0.5)
+  })
   let pool = @voice.VoicePool(template, ctx, max_voices=2)
   ignore(start(pool, fixed([(Delay, 0.6)])).unwrap())
   let output = ctx.make_stereo_buffer()
@@ -931,13 +859,11 @@ test "VoicePool::process writes delay_send even when reverb_send is omitted" {
 ///|
 test "VoicePool::process scales voice output and sends by sidechain duck_envelope" {
   let ctx = DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=16)
-  let nodes = Patch([("c", Node::constant(0.5)), ("out", Node::output("c"))])
-  let template = nodes.with_controls([
-    @voice.VoiceParam::Gain.binding(@control.Control::Gain),
-    @voice.VoiceParam::Pan.binding(@control.Control::Pan),
-    @voice.VoiceParam::ReverbSend.binding(@control.Control::Room),
-    @voice.VoiceParam::Duck.binding(@control.Control::Duck),
-  ])
+  let template : Patch[@control.Control] = Patch::build(p => {
+    bind_frame(p)
+    @voice.VoiceParam::Duck.bind_to(p, Duck)
+    p.constant(0.5)
+  })
   let dry_pool = @voice.VoicePool(template, ctx, max_voices=2)
   let ducked_pool = @voice.VoicePool(template, ctx, max_voices=2)
   let zero_duck_pool = @voice.VoicePool(template, ctx, max_voices=2)
@@ -1001,12 +927,12 @@ test "VoicePool::process scales voice output and sends by sidechain duck_envelop
 ///|
 test "VoicePool::process clamps out-of-range duck_envelope samples to [0, 1]" {
   let ctx = DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=16)
-  let nodes = Patch([("c", Node::constant(0.5)), ("out", Node::output("c"))])
-  let template = nodes.with_controls([
-    @voice.VoiceParam::Gain.binding(@control.Control::Gain),
-    @voice.VoiceParam::Pan.binding(@control.Control::Pan),
-    @voice.VoiceParam::Duck.binding(@control.Control::Duck),
-  ])
+  let template : Patch[@control.Control] = Patch::build(p => {
+    @voice.VoiceParam::Gain.bind_to(p, Gain)
+    @voice.VoiceParam::Pan.bind_to(p, Pan)
+    @voice.VoiceParam::Duck.bind_to(p, Duck)
+    p.constant(0.5)
+  })
   let dry_pool = @voice.VoicePool(template, ctx, max_voices=2)
   let ducked_pool = @voice.VoicePool(template, ctx, max_voices=2)
   ignore(start(dry_pool, fixed([])).unwrap())

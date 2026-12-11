@@ -38,7 +38,7 @@ compiled DSP graph execution:
 |---|---|---|
 | **Voice Pools** | `VoicePool` | `VoicePool(...)`, `VoicePool::set_patch`, `VoicePool::process` |
 | **Note Lifecycle** | `VoiceHandle`, `VoiceState`, `StartedNote`, `NoteGate` | `VoicePool::note_on`, `VoicePool::note_off`, `VoicePool::silence_voice`, `VoicePool::silence_all` |
-| **Voice Control & Frame** | `VoicePool`, `VoiceParam` | `VoiceParam::binding`, `VoicePool::set`, `VoicePool::apply`, `VoiceSelection::apply` |
+| **Voice Control & Frame** | `VoicePool`, `VoiceParam` | `VoiceParam::bind_to`, `VoicePool::set`, `VoicePool::apply`, `VoiceSelection::apply` |
 | **Inspection & Safety** | `VoicePool` | `VoicePool::active_voice_count`, `VoicePool::voice_state`, `VoicePool::last_sanitized_count` |
 | **Errors & Status** | `VoicePoolError`, `VoiceStatus` | Rejection reporting for invalid max voices, ungated envelopes, a `Gate` key bound to anything but gates, compile failures, out-of-range values, or stale `VoiceHandle` values |
 
@@ -55,18 +55,17 @@ test "start, render, and release a voice" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=16,
   )
-  let template = @graph.Patch([
-    ("osc", @graph.Node::oscillator(@dsp.Waveform::Sine, 440.0)),
-    (
-      "env",
-      @graph.Node::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.005),
-    ),
-    ("amp", @graph.Node::envelope_gain(input="osc", envelope="env", level=0.25)),
-    ("out", @graph.Node::output("amp")),
-  ])
-  let template = template.with_controls([
-    @graph.Binding::gate(key=@control.Control::Gate, node="env"),
-  ])
+  let template : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
+    let osc = p.oscillator(p.constant(440.0), waveform=Sine)
+    let env = p.adsr(
+      attack=0.0,
+      decay=0.0,
+      sustain=1.0,
+      release=0.005,
+      gate=p.gate(Gate),
+    )
+    osc.apply_envelope(env, level=0.25)
+  })
   let pool = @voice.VoicePool(template, context, max_voices=4)
   let no_controls : Map[@control.Control, Double] = Map([])
   let started = @voice.StartedNote()
@@ -88,7 +87,7 @@ test "start, render, and release a voice" {
 ```
 
 `note_on` writes the new voice's handle and gate to the `StartedNote` it is
-given and returns `None`, or returns why it rejects the note and claims
+given and returns `Applied`, or returns why it rejects the note and claims
 nothing. `note_off` starts the envelope release. `silence_voice` immediately returns
 a slot to `Idle`; `note_off_all` and `silence_all` apply those behaviors to the
 whole pool.
@@ -114,11 +113,9 @@ test "a stolen handle cannot control its replacement" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
-  let template = @graph.Patch([
-    ("level", @graph.Node::constant(0.25)),
-    ("out", @graph.Node::output("level")),
-  ])
-  let template : @graph.Patch[@control.Control] = template.with_controls([])
+  let template : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
+    p.constant(0.25)
+  })
   let pool = @voice.VoicePool(template, context, max_voices=1)
   let no_controls : Map[@control.Control, Double] = Map([])
   let started = @voice.StartedNote()
@@ -142,7 +139,7 @@ test "a stolen handle cannot control its replacement" {
 
 `VoicePool` plays a `Patch[@control.Control]`: a validated mono patch and its
 control bindings. Notes and live voice controls address the patch by key, so
-the pattern layer never knows internal node names.
+the pattern layer never knows internal node indices.
 
 ```mbt check
 ///|
@@ -151,17 +148,9 @@ test "resolve a named control at note-on" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=8,
   )
-  let template = @graph.Patch([
-    ("osc", @graph.Node::oscillator(@dsp.Waveform::Saw, 220.0)),
-    ("out", @graph.Node::output("osc")),
-  ])
-  let template = template.with_controls([
-    @graph.Binding::param(
-      key=@control.Control::Note,
-      node="osc",
-      param=@graph.NodeParam::Frequency,
-    ),
-  ])
+  let template : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
+    p.oscillator(p.param(Note, default=220.0), waveform=Saw)
+  })
   let pool = @voice.VoicePool(template, context, max_voices=4)
   let started = @voice.StartedNote()
   let controls : Map[@control.Control, Double] = Map([(Note, 330.0)])
@@ -183,7 +172,7 @@ validation or compilation fails, the previous patch and bindings remain
 active. Notes already sounding keep their compiled `AudioPatch` and its bindings.
 
 `VoicePool::apply` and `VoiceSelection::apply` apply a `ControlUpdate`
-staged by the pool's slots (`VoicePool::slot`) on sounding voices: each
+staged by the pool's slots (`VoicePool::control`) on sounding voices: each
 voice's patch checks the whole update first, so a rejected update changes no
 voice. A batch that writes the template's `Gate` slot is refused as
 `UnknownKey(Gate, entry=Some(index))` in `last_rejection`: notes open and
@@ -201,7 +190,7 @@ keep their last value.
 ## Voice frame, send, and output
 
 The frame's parameters, gain, pan and send, are cells of the voice's graph
-(`VoiceParam::binding(key)` binds a key to one), so a note's onset value or a
+(`VoiceParam::bind_to(p, key)` binds a key to one), so a note's onset value or a
 live keyed write sets them like any other target. The pool caches the
 equal-power gains of each voice's pan and recomputes them only when the pan
 moves. Passing optional `reverb_send~` and/or `delay_send~` to `process` also

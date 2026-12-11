@@ -20,11 +20,11 @@ fn sample_graph_store(
 
 ///|
 fn sample_graph_render(
-  document : @graph.Patch[Unit],
+  patch : @graph.Patch[Unit],
   context : DspContext,
   blocks : Int32,
 ) -> Array[Double] raise {
-  let graph = @graph.AudioPatch(controlled(document), context)
+  let graph = @graph.AudioPatch(patch, context)
   let block = graph.left()
   let rendered = []
   for _ in 0..<blocks {
@@ -44,48 +44,42 @@ test "a compiled sample player reads the waveform from its context's store" {
     block_size=4,
     samples=store,
   )
-  let player = @graph.Patch([
-    ("player", @graph.Node::sample_player(number=0.0, pitch=60.0, speed=1.0)),
-    ("out", @graph.Node::output("player")),
-  ])
+  let player : @graph.Patch[Unit] = @graph.Patch::build(p => {
+    p.sample_player(number=0.0, pitch=60.0, speed=1.0)
+  })
   assert_eq(sample_graph_render(player, context, 2), [
     0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.0, 0.0,
   ])
-  let unregistered = @graph.Patch([
-    ("player", @graph.Node::sample_player(number=1.0, pitch=60.0, speed=1.0)),
-    ("out", @graph.Node::output("player")),
-  ])
+  let unregistered : @graph.Patch[Unit] = @graph.Patch::build(p => {
+    p.sample_player(number=1.0, pitch=60.0, speed=1.0)
+  })
   assert_eq(sample_graph_render(unregistered, context, 1), [0.0, 0.0, 0.0, 0.0])
   let no_store = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   assert_eq(sample_graph_render(player, no_store, 1), [0.0, 0.0, 0.0, 0.0])
 }
 
 ///|
-test "a topology recompile keeps the context's sample store" {
+test "a live swap keeps the context's sample store" {
   let store = sample_graph_store(64, _ => 0.5)
   let context = DspContext(
     sample_rate=SampleRate(48000.0),
     block_size=4,
     samples=store,
   )
-  let topology = @graph.LivePatch(
-    @graph.Patch([
-      ("player", @graph.Node::sample_player(number=0.0, pitch=60.0, speed=1.0)),
-      ("amp", @graph.Node::gain("player", 1.0)),
-      ("out", @graph.Node::output("amp")),
-    ]).with_controls(no_bindings()),
-    context,
-    crossfade_samples=8,
-  )
-  let block = topology.left()
-  topology.process()
+  let patch_a : @graph.Patch[Unit] = @graph.Patch::build(p => {
+    p.sample_player(number=0.0, pitch=60.0, speed=1.0).gain(1.0)
+  })
+  let patch_b : @graph.Patch[Unit] = @graph.Patch::build(p => {
+    p.sample_player(number=0.0, pitch=60.0, speed=1.0).gain(2.0)
+  })
+  let live = @graph.LivePatch(patch_a, context, crossfade_samples=8)
+  let block = live.left()
+  live.process()
   assert_true(block.all(sample => sample == 0.5))
-  topology.edit_one(
-    @graph.PatchEdit::Replace("amp", @graph.Node::gain("player", 2.0)),
-  )
-  // Two blocks cross-fade; the third is the recompiled graph alone.
+  live.swap(patch_b)
+  // Two blocks cross-fade; the third is the swapped graph alone.
   for _ in 0..<3 {
-    topology.process()
+    live.process()
   }
   assert_true(block.all(sample => sample == 1.0))
 }

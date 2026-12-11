@@ -29,12 +29,14 @@ fn ChannelsGen::between(
 }
 
 ///|
-fn channels_stage(gen : ChannelsGen, input : String) -> @graph.Node {
+fn apply_mono_stage(
+  gen : ChannelsGen,
+  sig : @graph.Signal[Unit],
+) -> @graph.Signal[Unit] {
   match gen.next(4) {
-    0 => @graph.Node::gain(input, gen.between(0.1, 2.0))
+    0 => sig.gain(gen.between(0.1, 2.0))
     1 =>
-      @graph.Node::biquad(
-        input~,
+      sig.biquad(
         mode=match gen.next(3) {
           0 => LowPass
           1 => HighPass
@@ -43,13 +45,30 @@ fn channels_stage(gen : ChannelsGen, input : String) -> @graph.Node {
         cutoff_hz=gen.between(100.0, 8000.0),
         q=gen.between(0.5, 2.0),
       )
-    2 =>
-      @graph.Node::delay(
-        input~,
-        max_delay=0.01,
-        delay=gen.next(481).to_double() / 48000.0,
+    2 => sig.delay(max_delay=0.01, delay=gen.next(481).to_double() / 48000.0)
+    _ => sig.clip(gen.between(0.05, 1.0))
+  }
+}
+
+///|
+fn apply_stereo_stage(
+  gen : ChannelsGen,
+  sig : @graph.StereoSignal[Unit],
+) -> @graph.StereoSignal[Unit] {
+  match gen.next(4) {
+    0 => sig.gain(gen.between(0.1, 2.0))
+    1 =>
+      sig.biquad(
+        mode=match gen.next(3) {
+          0 => LowPass
+          1 => HighPass
+          _ => BandPass
+        },
+        cutoff_hz=gen.between(100.0, 8000.0),
+        q=gen.between(0.5, 2.0),
       )
-    _ => @graph.Node::clip(input, gen.between(0.05, 1.0))
+    2 => sig.delay(max_delay=0.01, delay=gen.next(481).to_double() / 48000.0)
+    _ => sig.clip(gen.between(0.05, 1.0))
   }
 }
 
@@ -62,33 +81,38 @@ fn channel_keeping_holds(seed : Int32) -> Bool raise {
   let position = gen.between(-1.0, 1.0)
   let stages = Array::makei(gen.next(7), _ => gen.next(1 << 30))
   let mixed_down = gen.next(2) == 0
-  fn chain(head : @graph.Node, mixdown : Bool) -> @graph.Patch[Unit] raise {
-    let entries = [("osc", @graph.Node::oscillator(Saw, 220.0)), ("head", head)]
-    let mut previous = "head"
-    for index, stage in stages {
-      let name = "s\{index}"
-      entries.push((name, channels_stage(ChannelsGen(stage), previous)))
-      previous = name
-    }
-    if mixdown {
-      entries.push(("down", @graph.Node::stereo_mixdown(previous)))
-      previous = "down"
-    }
-    entries.push(("out", @graph.Node::output(previous)))
-    @graph.Patch(entries)
-  }
   let ctx = channels_context()
-  let channel = gain => {
-    @graph.AudioPatch(
-      controlled(chain(@graph.Node::gain("osc", gain), false)),
-      ctx,
-    )
+  let mono_channel = (gain : Double) => {
+    let patch : @graph.Patch[Unit] = @graph.Patch::build(p => {
+      let mut sig = p.oscillator(p.constant(220.0), waveform=Saw).gain(gain)
+      for stage in stages {
+        sig = apply_mono_stage(ChannelsGen(stage), sig)
+      }
+      sig
+    })
+    @graph.AudioPatch(patch, ctx)
   }
   let pan = @dsp.PanPosition(position)
-  let left_mono = channel(@dsp.pan_left_gain(pan).to_double())
-  let right_mono = channel(@dsp.pan_right_gain(pan).to_double())
-  let panned = chain(@graph.Node::pan("osc", position), mixed_down)
-  let dsp = @graph.AudioPatch(controlled(panned), ctx)
+  let left_mono = mono_channel(@dsp.pan_left_gain(pan).to_double())
+  let right_mono = mono_channel(@dsp.pan_right_gain(pan).to_double())
+  let panned : @graph.Patch[Unit] = if mixed_down {
+    @graph.Patch::build(p => {
+      let mut sig = p.oscillator(p.constant(220.0), waveform=Saw).pan(position)
+      for stage in stages {
+        sig = apply_stereo_stage(ChannelsGen(stage), sig)
+      }
+      sig.mixdown()
+    })
+  } else {
+    @graph.Patch::build_stereo(p => {
+      let mut sig = p.oscillator(p.constant(220.0), waveform=Saw).pan(position)
+      for stage in stages {
+        sig = apply_stereo_stage(ChannelsGen(stage), sig)
+      }
+      sig
+    })
+  }
+  let dsp = @graph.AudioPatch(panned, ctx)
   let left = dsp.left()
   let right = dsp.right()
   let left_ref = left_mono.left()
@@ -122,157 +146,24 @@ test "prop: each channel after a pan sounds as its own mono chain, and a mixdown
 }
 
 ///|
-priv enum ChannelsOp {
-  Keep
-  Pan
-  MixDown
-  EnvelopeGain
-  Mul
-  /// The phase of an oscillator.
-  Modulate
-  /// Mixed with the oscillator, or fed back from the given later node.
-  Mix(Int32?)
-}
-
-///|
-fn channels_name(index : Int32) -> String {
-  if index < 0 {
-    "osc"
-  } else {
-    "n\{index}"
-  }
-}
-
-///|
-fn channel_inference_holds(seed : Int32) -> Bool raise {
-  let gen = ChannelsGen(seed)
-  let count = gen.next(7)
-  let ops = Array::makei(count, index => {
-    match gen.next(7) {
-      0 => Keep
-      1 => Pan
-      2 => MixDown
-      3 => EnvelopeGain
-      4 => Mul
-      5 => Modulate
-      _ =>
-        Mix(
-          if index + 1 < count && gen.next(2) == 0 {
-            Some(index + 1 + gen.next(count - index - 1))
-          } else {
-            None
-          },
-        )
-    }
-  })
-  // No op's output count depends on its second input, so a forward pass
-  // gives every node's count, feedback sources included.
-  let channels : Array[@graph.Channels] = []
-  for index, op in ops {
-    let input : @graph.Channels = if index == 0 {
-      Mono
-    } else {
-      channels[index - 1]
-    }
-    channels.push(
-      match op {
-        Keep => input
-        Pan => Stereo
-        _ => Mono
-      },
-    )
-  }
-  let source = if gen.next(2) == 0 {
-    @graph.Node::oscillator(Saw, 220.0)
-  } else {
-    @graph.Node::constant(0.5)
-  }
-  let entries = [("osc", source)]
-  let wrong : Array[(String, @graph.Channels, @graph.Channels)] = []
-  for index, op in ops {
-    let name = channels_name(index)
-    let input = channels_name(index - 1)
-    let got : @graph.Channels = if index == 0 {
-      Mono
-    } else {
-      channels[index - 1]
-    }
-    let (node, need, second) : (@graph.Node, @graph.Channels?, @graph.Channels) = match
-      op {
-      Keep => (channels_stage(gen, input), None, Mono)
-      Pan => (@graph.Node::pan(input, 0.0), Some(Mono), Mono)
-      MixDown => (@graph.Node::stereo_mixdown(input), Some(Stereo), Mono)
-      EnvelopeGain =>
-        (
-          @graph.Node::envelope_gain(input~, envelope="osc", level=0.5),
-          Some(Mono),
-          Mono,
-        )
-      Mul => (@graph.Node::mul(input, "osc"), Some(Mono), Mono)
-      Modulate =>
-        (
-          @graph.Node::oscillator_from("osc", Sine, phase=input),
-          Some(Mono),
-          Mono,
-        )
-      Mix(None) => (@graph.Node::mix(input, "osc"), Some(Mono), Mono)
-      Mix(Some(source)) =>
-        (
-          @graph.Node::mix(input, channels_name(source)),
-          Some(Mono),
-          channels[source],
-        )
-    }
-    if need is Some(need) && need != got {
-      wrong.push((name, need, got))
-    } else if second is Stereo {
-      wrong.push((name, Mono, Stereo))
-    }
-    entries.push((name, node))
-  }
-  entries.push(("out", @graph.Node::output(channels_name(count - 1))))
-  let template = @graph.Patch(entries)
-  let bound = unbound(template)
+test "AudioPatch rejects explicit channel count mismatch with WrongChannels" {
   let ctx = channels_context()
-  let last : @graph.Channels = if count == 0 {
-    Mono
-  } else {
-    channels[count - 1]
+  let mono : @graph.Patch[Unit] = @graph.Patch::build(p => p.constant(0.5))
+  let stereo : @graph.Patch[Unit] = @graph.Patch::build_stereo(p => {
+    p.constant(0.5).pan(0.0)
+  })
+  let mono_as_stereo : Result[Unit, @graph.PatchCompileError] = try {
+    ignore(@graph.AudioPatch(mono, ctx, channels=Stereo))
+    Ok(())
+  } catch {
+    err => Err(err)
   }
-  fn expected(
-    wanted : @graph.Channels?,
-  ) -> Array[(String, @graph.Channels, @graph.Channels)] {
-    match wanted {
-      _ if wrong.length() > 0 => wrong
-      Some(wanted) if last != wanted => [("out", wanted, last)]
-      _ => []
-    }
+  assert_true(mono_as_stereo is Err(WrongChannels(_, Stereo, Mono)))
+  let stereo_as_mono : Result[Unit, @graph.PatchCompileError] = try {
+    ignore(@graph.AudioPatch(stereo, ctx, channels=Mono))
+    Ok(())
+  } catch {
+    err => Err(err)
   }
-  let compiled = (channels : @graph.Channels?) => {
-    try @graph.AudioPatch(bound, ctx, channels?) catch {
-      error => Err(error)
-    } noraise {
-      dsp => Ok(dsp.channels())
-    }
-  }
-  fn matches(
-    result : Result[@graph.Channels, @graph.PatchCompileError],
-    errors : Array[(String, @graph.Channels, @graph.Channels)],
-  ) -> Bool {
-    match result {
-      Ok(got) => errors.is_empty() && got == last
-      Err(WrongChannels(node, need, got)) => errors.contains((node, need, got))
-      _ => false
-    }
-  }
-  let requirements : Array[@graph.Channels?] = [Some(Mono), Some(Stereo), None]
-  requirements.all(wanted => matches(compiled(wanted), expected(wanted)))
-}
-
-///|
-test "prop: compile infers each signal's channel count and names a node that gets the wrong one" {
-  @qc.quick_check_fn(
-    seed => channel_inference_holds(seed) catch { _ => false },
-    max_success=1000,
-  )
+  assert_true(stereo_as_mono is Err(WrongChannels(_, Mono, Stereo)))
 }

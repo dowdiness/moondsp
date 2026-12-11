@@ -1,7 +1,4 @@
 ///|
-/// Whether `got` is `old` crossfaded equal-power over `fade` samples into
-/// `new`, each block holding `size` samples of each channel, left before
-/// right, and 0 where that blend is not finite.
 fn crossfaded(
   got : Array[Double],
   old : Array[Double],
@@ -39,25 +36,16 @@ fn crossfaded(
 }
 
 ///|
-/// A hot swap from `old`, compiled at `ctx` to a stereo output when
-/// `stereo`, else a mono one, with `new`, compiled at `next_ctx`, queued;
-/// and what queueing returned.
 fn swap_rig(
-  old : @graph.Patch[Unit],
-  new : @graph.Patch[Unit],
+  old : @graph.Patch[Ctl],
+  new : @graph.Patch[Ctl],
   stereo : Bool,
   fade : Int32,
   ctx : DspContext,
-) -> (GraphRig, Result[Unit, @graph.LivePatchEditError]) raise {
+) -> (GraphRig, Result[Unit, @graph.LivePatchSwapError]) raise {
   let channels = rig_channels(stereo)
-  let swap = @graph.LivePatch(
-    controlled(old),
-    ctx,
-    crossfade_samples=fade,
-    channels~,
-  )
-  let next_patch = controlled(new)
-  let queued = Ok(swap.swap(next_patch)) catch { error => Err(error) }
+  let swap = @graph.LivePatch(old, ctx, crossfade_samples=fade, channels~)
+  let queued = Ok(swap.swap(new)) catch { error => Err(error) }
   (
     {
       block: rig_block(
@@ -84,22 +72,17 @@ fn swap_rig(
 }
 
 ///|
-/// Every parameter key `ctl_bindings(document)` binds.
-fn param_keys(document : @graph.Patch[Unit]) -> Array[Ctl] {
-  let graph = document
+fn patch_param_keys(patch : @graph.Patch[Ctl]) -> Array[Ctl] {
   let keys = []
-  for entry in document.entries() {
-    for param in every_graph_param {
-      if resolved_param(graph, entry.0, param) is Some(_) {
-        keys.push(Ctl::Param(entry.0, param))
-      }
+  for entry in patch.bindings().in_order() {
+    if entry.1 is Param(_, ..) && !keys.contains(entry.0) {
+      keys.push(entry.0)
     }
   }
   keys
 }
 
 ///|
-/// A value for `param`, sometimes outside its domain or a generated graph's.
 fn swap_value(gen : ChannelsGen, param : @graph.NodeParam) -> Double {
   guard gen.next(4) != 0 else { return 0.0 / 0.0 }
   match param {
@@ -122,8 +105,8 @@ fn swap_matches_model(seed : Int32, stereo : Bool) -> Bool raise {
   let ctx = channels_context()
   let (swap, queued) = swap_rig(old, new, stereo, fade, ctx)
   guard queued is Ok(_) else { return false }
-  let keys = param_keys(old)
-  for key in param_keys(new) {
+  let keys = patch_param_keys(old)
+  for key in patch_param_keys(new) {
     if !keys.contains(key) {
       keys.push(key)
     }
@@ -135,8 +118,14 @@ fn swap_matches_model(seed : Int32, stereo : Bool) -> Bool raise {
     Gate(_) => Gain
   }
   let value = swap_value(gen, param)
-  let active = graph_rig(old, stereo, ctx)
-  let pending = graph_rig(new, stereo, ctx)
+  let active = dsp_rig(
+    @graph.AudioPatch(old, ctx, channels=rig_channels(stereo)),
+    ctx,
+  )
+  let pending = dsp_rig(
+    @graph.AudioPatch(new, ctx, channels=rig_channels(stereo)),
+    ctx,
+  )
   let refusal = match (active.set)(key, value) {
     Applied =>
       match (pending.set)(key, value) {
@@ -145,15 +134,22 @@ fn swap_matches_model(seed : Int32, stereo : Bool) -> Bool raise {
       }
     error => Some((error, (active.last_rejection)()))
   }
-  let old_ref = graph_rig(old, stereo, ctx)
-  let new_ref = graph_rig(new, stereo, ctx)
+  let old_ref = dsp_rig(
+    @graph.AudioPatch(old, ctx, channels=rig_channels(stereo)),
+    ctx,
+  )
+  let new_ref = dsp_rig(
+    @graph.AudioPatch(new, ctx, channels=rig_channels(stereo)),
+    ctx,
+  )
   match ((swap.set)(key, value), refusal) {
     (Applied, None) => {
       ignore((old_ref.set)(key, value))
       ignore((new_ref.set)(key, value))
     }
     (error, Some((wanted, rejection))) if !(error is Applied) => {
-      guard error == wanted && same((swap.last_rejection)(), rejection) else {
+      guard error == wanted &&
+        @debug.to_string((swap.last_rejection)()) == @debug.to_string(rejection) else {
         return false
       }
     }
@@ -187,34 +183,37 @@ test "prop: a hot swap crossfades equal-power into the queued graph, which takes
 }
 
 ///|
-/// Constant graphs at levels up to the largest finite Float, panned when stereo:
-/// the hot swap plays the same crossfade, 0 where the blend overflows.
 fn swap_replaces_overflow(seed : Int32, stereo : Bool) -> Bool raise {
   let gen = ChannelsGen(seed)
   let levels = [0.5, -0.5, 2.5e38, -2.5e38, 3.4028234663852886e38]
   let level_graph = () => {
-    let level = @graph.Node::constant(levels[gen.next(levels.length())])
+    let level = levels[gen.next(levels.length())]
     if stereo {
-      @graph.Patch([
-        ("level", level),
-        ("pan", @graph.Node::pan("level", gen.between(-1.0, 1.0))),
-        ("out", @graph.Node::output("pan")),
-      ])
+      let pan_pos = gen.between(-1.0, 1.0)
+      @graph.Patch::build_stereo(p => p.constant(level).pan(pan_pos))
     } else {
-      @graph.Patch([("level", level), ("out", @graph.Node::output("level"))])
+      @graph.Patch::build(p => p.constant(level))
     }
   }
-  let old = level_graph()
-  let new = level_graph()
+  let old : @graph.Patch[Ctl] = level_graph()
+  let new : @graph.Patch[Ctl] = level_graph()
   let fade = 1 + gen.next(300)
   let ctx = channels_context()
   let (swap, queued) = swap_rig(old, new, stereo, fade, ctx)
   guard queued is Ok(_) else { return false }
   let blocks = (fade + 63) / 64 + 1
+  let old_ref = dsp_rig(
+    @graph.AudioPatch(old, ctx, channels=rig_channels(stereo)),
+    ctx,
+  )
+  let new_ref = dsp_rig(
+    @graph.AudioPatch(new, ctx, channels=rig_channels(stereo)),
+    ctx,
+  )
   crossfaded(
     blocks_of(swap.block, blocks),
-    blocks_of(graph_rig(old, stereo, ctx).block, blocks),
-    blocks_of(graph_rig(new, stereo, ctx).block, blocks),
+    blocks_of(old_ref.block, blocks),
+    blocks_of(new_ref.block, blocks),
     fade,
     64,
     if stereo {
@@ -238,8 +237,6 @@ test "prop: a hot swap plays 0 where its crossfade overflows" {
 }
 
 ///|
-/// A hot swap refuses a replacement with the other channel count, naming
-/// both counts, and plays on as if nothing had been queued.
 fn refused_channel_swap_holds(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let stereo = gen.next(2) == 0
@@ -253,11 +250,7 @@ fn refused_channel_swap_holds(seed : Int32) -> Bool raise {
   let old = generate(stereo)
   let other = generate(!stereo)
   let ctx = channels_context()
-  let swap = @graph.LivePatch(
-    controlled(old),
-    ctx,
-    crossfade_samples=gen.next(301),
-  )
+  let swap = @graph.LivePatch(old, ctx, crossfade_samples=gen.next(301))
   let played = rig_block(
     ctx,
     swap.channels(),
@@ -265,21 +258,23 @@ fn refused_channel_swap_holds(seed : Int32) -> Bool raise {
     swap.left(),
     swap.right(),
   )
-  let reference = graph_rig(old, stereo, ctx)
+  let reference = dsp_rig(
+    @graph.AudioPatch(old, ctx, channels=rig_channels(stereo)),
+    ctx,
+  )
   let before = gen.next(4)
   guard blocks_of(played, before) == blocks_of(reference.block, before) else {
     return false
   }
-  let other_patch = controlled(other)
-  let queued = Ok(swap.swap(other_patch)) catch { error => Err(error) }
+  let queued = Ok(swap.swap(other)) catch { error => Err(error) }
   guard queued is Err(RecompileRejected(WrongChannels(_, active, next))) &&
     active == rig_channels(stereo) &&
     next == rig_channels(!stereo) &&
     swap.channels() == rig_channels(stereo) else {
     return false
   }
-  let keys = param_keys(old)
-  keys.push_iter(param_keys(other).iter())
+  let keys = patch_param_keys(old)
+  keys.push_iter(patch_param_keys(other).iter())
   keys.push(Ctl::Param("ghost", Gain))
   let key = keys[gen.next(keys.length())]
   let value = swap_value(

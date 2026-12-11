@@ -39,8 +39,6 @@ pub using @dsp {type BandLimitedOscillator}
 
 pub using @dsp {type BandLimitedWaveform}
 
-pub using @graph {type Binding}
-
 pub using @graph {type BindingMap}
 
 pub using @dsp {type Biquad}
@@ -56,8 +54,6 @@ pub using @vocab {type Channels}
 pub using @control {type Control}
 
 pub using @graph {type ControlStatus}
-
-pub using @graph {type ControlTarget}
 
 pub using @graph {type ControlUnit}
 
@@ -99,17 +95,15 @@ pub using @vocab {type InputSlot}
 
 pub using @graph {type LivePatch}
 
-pub using @graph {type LivePatchEditError}
-
 pub using @graph {type LivePatchError}
+
+pub using @graph {type LivePatchSwapError}
 
 pub using @dsp {type MasterDynamics}
 
 pub using @dsp {type MasterDynamicsConfig}
 
 pub using @engine {type MountedPatch}
-
-pub using @graph {type Node}
 
 pub using @vocab {type NodeKind}
 
@@ -134,10 +128,6 @@ pub using @graph {type Patch}
 pub using @graph {type PatchBuilder}
 
 pub using @vocab {type PatchCompileError}
-
-pub using @graph {type PatchEdit}
-
-pub using @graph {type PatchEditError}
 
 pub using @engine {type PatchEngine}
 

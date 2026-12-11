@@ -1,80 +1,29 @@
 ///|
-/// 4-node template where "orphan" has no downstream consumer and is eliminated
-/// by optimize_graph.
-fn orphan_template() -> @moondsp.Patch[Unit] raise @moondsp.PatchError {
-  @moondsp.Patch([
-    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
-    ("orphan", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 880.0)),
-    ("amp", @moondsp.Node::gain("osc", 0.3)),
-    ("out", @moondsp.Node::output("amp")),
-  ])
-}
-
-///|
-/// The bindings of `graph` bound to `bindings`.
-fn[K : Eq] bind(
-  graph : @moondsp.Patch[Unit],
-  bindings : Array[@moondsp.Binding[K]],
-) -> @moondsp.BindingMap[K] raise @moondsp.PatchError {
-  graph.with_controls(bindings).bindings()
-}
-
-///|
-test "build: a node missing from the template returns UnknownNode" {
-  let template = @moondsp.Patch([
-    ("base", @moondsp.Node::constant(1.0)),
-    ("out", @moondsp.Node::output("base")),
-  ])
-  @debug.assert_eq(
-    Ok(
-      bind(template, [
-        @moondsp.Binding::param(key="note", node="missing", param=Frequency),
-      ]),
-    ) catch {
-      e => Err(e)
-    },
-    Err(@moondsp.PatchError::UnknownNode(0, "missing")),
-  )
-}
-
-///|
 test "build: a key binding one parameter twice returns DuplicateParamBinding, whatever its scale" {
-  let template = @moondsp.Patch([
-    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
-    ("amp", @moondsp.Node::gain("osc", 0.3)),
-    ("out", @moondsp.Node::output("amp")),
-  ])
-  let result = Ok(
-    bind(template, [
-      @moondsp.Binding::param(key="freq", node="osc", param=Frequency),
-      @moondsp.Binding::param(key="freq", node="amp", param=Gain),
-      @moondsp.Binding::param(
-        key="freq",
-        node="osc",
-        param=Frequency,
-        scale=2.0,
-      ),
-    ]),
+  let result : Result[@moondsp.Patch[String], @moondsp.PatchError] = Ok(
+    @moondsp.Patch::build(p => {
+      let freq = p.constant(440.0)
+      let amp = p.oscillator(freq, waveform=Sine).gain(0.3)
+      ignore(freq.bind("freq", Value))
+      ignore(amp.bind("freq", Gain))
+      ignore(freq.bind("freq", Value, scale=2.0))
+      amp
+    }),
   ) catch {
     e => Err(e)
   }
-  @debug.assert_eq(
-    result,
-    Err(@moondsp.PatchError::DuplicateParamBinding(2, "osc", Frequency)),
+  assert_true(
+    result is Err(@moondsp.PatchError::DuplicateParamBinding(2, _, Value)),
   )
 }
 
 ///|
 test "build: multiple keys mapping to same node and param are allowed" {
-  let template = @moondsp.Patch([
-    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
-    ("out", @moondsp.Node::output("osc")),
-  ])
-  let result = Ok(
-    bind(template, [
-      @moondsp.Binding::param(key="freq", node="osc", param=Frequency),
-      @moondsp.Binding::param(key="note", node="osc", param=Frequency),
-    ]),
+  let result : Result[@moondsp.Patch[String], @moondsp.PatchError] = Ok(
+    @moondsp.Patch::build(p => {
+      let freq = p.constant(440.0).bind("freq", Value).bind("note", Value)
+      p.oscillator(freq, waveform=Sine)
+    }),
   ) catch {
     e => Err(e)
   }
@@ -83,101 +32,95 @@ test "build: multiple keys mapping to same node and param are allowed" {
 
 ///|
 test "build: a binding on a node optimize_graph eliminated returns the first one's OrphanBinding" {
-  let template = orphan_template()
-  let result = Ok(
-    bind(template, [
-      @moondsp.Binding::param(key="orphan_a", node="orphan", param=Frequency),
-      @moondsp.Binding::param(key="orphan_b", node="orphan", param=Frequency),
-    ]),
+  let result : Result[@moondsp.Patch[String], @moondsp.PatchError] = Ok(
+    @moondsp.Patch::build(p => {
+      let osc = p.oscillator(p.constant(440.0), waveform=Sine)
+      let _ = p
+        .oscillator(p.constant(880.0), waveform=Sine)
+        .gain(0.5)
+        .bind("orphan_a", Gain)
+        .bind("orphan_b", Gain)
+      osc.gain(0.3)
+    }),
   ) catch {
     e => Err(e)
   }
-  @debug.assert_eq(result, Err(@moondsp.PatchError::OrphanBinding(0, "orphan")))
+  assert_true(result is Err(@moondsp.PatchError::OrphanBinding(0, _)))
 }
 
 ///|
-test "build: a binding with several errors reports duplicate, scale, node, param, then liveness" {
-  let template = orphan_template()
-  let first = @moondsp.Binding::Binding(
-    key="k",
-    target=Param(node="osc", param=Frequency, unit=Linear, scale=1.0),
-  )
-  // Each case has every error of the case after it, plus one more.
-  let build = (target : @moondsp.ControlTarget) => {
-    Ok(bind(template, [first, @moondsp.Binding::Binding(key="k", target~)])) catch {
-      e => Err(e)
-    }
+test "build: a binding with several errors reports duplicate, scale, param, then liveness" {
+  // Duplicate takes precedence over invalid scale.
+  let dup : Result[@moondsp.Patch[String], @moondsp.PatchError] = Ok(
+    @moondsp.Patch::build(p => {
+      let freq = p.constant(440.0).bind("k", Value).bind("k", Value, scale=0.0)
+      p.oscillator(freq, waveform=Sine).gain(0.3)
+    }),
+  ) catch {
+    e => Err(e)
   }
-  @debug.assert_eq(
-    build(Param(node="osc", param=Frequency, unit=Linear, scale=0.0)),
-    Err(@moondsp.PatchError::DuplicateParamBinding(1, "osc", Frequency)),
+  assert_true(
+    dup is Err(@moondsp.PatchError::DuplicateParamBinding(1, _, Value)),
   )
-  @debug.assert_eq(
-    build(Param(node="absent", param=Frequency, unit=Linear, scale=0.0)),
-    Err(@moondsp.PatchError::InvalidScale(1)),
-  )
-  @debug.assert_eq(
-    build(Param(node="absent", param=Frequency, unit=Linear, scale=1.0)),
-    Err(@moondsp.PatchError::UnknownNode(1, "absent")),
-  )
-  // The orphaned oscillator has no delay param.
-  @debug.assert_eq(
-    build(Param(node="orphan", param=DelayTime, unit=Linear, scale=1.0)),
-    Err(@moondsp.PatchError::InvalidParamForNode(1, "orphan", DelayTime)),
+  // Invalid scale takes precedence over invalid param for node.
+  let bad_scale : Result[@moondsp.Patch[String], @moondsp.PatchError] = Ok(
+    @moondsp.Patch::build(p => {
+      let freq = p.constant(440.0)
+      let _ = p
+        .oscillator(p.constant(880.0), waveform=Sine)
+        .bind("k", DelayTime, scale=0.0)
+      p.oscillator(freq.bind("k", Value), waveform=Sine).gain(0.3)
+    }),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(bad_scale is Err(@moondsp.PatchError::InvalidScale(0)))
+  // InvalidParamForNode takes precedence over OrphanBinding.
+  let bad_param : Result[@moondsp.Patch[String], @moondsp.PatchError] = Ok(
+    @moondsp.Patch::build(p => {
+      let freq = p.constant(440.0).bind("k", Value)
+      let osc = p.oscillator(freq, waveform=Sine)
+      let _ = p
+        .oscillator(p.constant(880.0), waveform=Sine)
+        .bind("k", DelayTime)
+      osc.gain(0.3)
+    }),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(
+    bad_param is Err(@moondsp.PatchError::InvalidParamForNode(1, _, DelayTime)),
   )
 }
 
 ///|
 test "build: constant-fed source and Gain bindings remain valid" {
-  let template = @moondsp.Patch([
-    ("base", @moondsp.Node::constant(1.0)),
-    ("amp", @moondsp.Node::gain("base", 0.3)),
-    ("out", @moondsp.Node::output("amp")),
-  ])
-  let bindings = bind(template, [
-    @moondsp.Binding::param(key="base", node="base", param=Value),
-    @moondsp.Binding::param(key="gain", node="amp", param=Gain),
-  ])
-  @debug.assert_eq(bindings.length(), 2)
-}
-
-///|
-test "bind: adding to the bindings afterwards does not mutate the validated map" {
-  let template = @moondsp.Patch([
-    ("base", @moondsp.Node::constant(1.0)),
-    ("out", @moondsp.Node::output("base")),
-  ])
-  let bindings = [@moondsp.Binding::param(key="freq", node="base", param=Value)]
-  let map = bind(template, bindings)
-  bindings.push(@moondsp.Binding::param(key="extra", node="base", param=Value))
-  @debug.assert_eq(map.length(), 1)
+  let patch : @moondsp.Patch[String] = @moondsp.Patch::build(p => {
+    p.constant(1.0).bind("base", Value).gain(0.3).bind("gain", Gain)
+  })
+  @debug.assert_eq(patch.bindings().length(), 2)
 }
 
 ///|
 test "an empty map builds on any template and binds nothing" {
-  let map = bind(orphan_template(), ([] : Array[@moondsp.Binding[String]]))
-  @debug.assert_eq(map.length(), 0)
+  let patch : @moondsp.Patch[String] = @moondsp.Patch::build(p => {
+    let osc = p.oscillator(p.constant(440.0), waveform=Sine)
+    let _ = p.oscillator(p.constant(880.0), waveform=Sine)
+    osc.gain(0.3)
+  })
+  @debug.assert_eq(patch.bindings().length(), 0)
 }
 
 ///|
 test "binding defaults belong to each validated template" {
-  let bindings = [
-    @moondsp.Binding::param(key="note", node="osc", param=Frequency),
-  ]
-  let original = bind(
-    @moondsp.Patch([
-      ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
-      ("out", @moondsp.Node::output("osc")),
-    ]),
-    bindings,
-  )
-  let changed = bind(
-    @moondsp.Patch([
-      ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 880.0)),
-      ("out", @moondsp.Node::output("osc")),
-    ]),
-    bindings,
-  )
+  let original = (
+    @moondsp.Patch::build(p => {
+      p.oscillator(p.param("note", default=440.0), waveform=Sine)
+    }) : @moondsp.Patch[String]).bindings()
+  let changed = (
+    @moondsp.Patch::build(p => {
+      p.oscillator(p.param("note", default=880.0), waveform=Sine)
+    }) : @moondsp.Patch[String]).bindings()
   assert_eq(original.default_value("note"), Some(440.0))
   assert_eq(changed.default_value("note"), Some(880.0))
   assert_eq(original.default_value("missing"), None)
@@ -185,30 +128,18 @@ test "binding defaults belong to each validated template" {
 
 ///|
 test "bindings convert score units and route voice-frame keys" {
-  let map = bind(
-    @moondsp.Patch([
-      ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
-      (
-        "env",
-        @moondsp.Node::adsr(attack=0.005, decay=0.01, sustain=1.0, release=0.05),
-      ),
-      (
-        "amp",
-        @moondsp.Node::envelope_gain(input="osc", envelope="env", level=1.0),
-      ),
-      ("out", @moondsp.Node::output("amp")),
-    ]),
-    [
-      @moondsp.Binding::param(
-        key="note",
-        node="osc",
-        param=Frequency,
-        unit=MidiToHz,
-      ),
-      @moondsp.Binding::param(key="attack", node="env", param=Attack),
-      @moondsp.VoiceParam::Pan.binding("pan"),
-    ],
-  )
+  let map = (
+    @moondsp.Patch::build(p => {
+      let osc = p.oscillator(
+        p.param("note", default=440.0, unit=MidiToHz),
+        waveform=Sine,
+      )
+      let env = p
+        .adsr(attack=0.005, decay=0.01, sustain=1.0, release=0.05)
+        .bind("attack", Attack)
+      @moondsp.VoiceParam::Pan.bind_to(p, "pan")
+      osc.apply_envelope(env, level=1.0)
+    }) : @moondsp.Patch[String]).bindings()
   // A graph target converts score units: 440 × 2^((60 − 69) / 12).
   guard map.bindings("note").unwrap()[0] is Param(_, unit~, scale~) else {
     fail("expected the oscillator's frequency")
@@ -235,38 +166,28 @@ test "bindings convert score units and route voice-frame keys" {
 
 ///|
 test "one key drives several targets, each at its own scale" {
-  let template = @moondsp.Patch([
-    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 220.0)),
-    ("osc2", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
-    ("mix", @moondsp.Node::mix("osc", "osc2")),
-    ("out", @moondsp.Node::output("mix")),
-  ])
-  let map = bind(template, [
-    @moondsp.Binding::param(
-      key="note",
-      node="osc",
-      param=Frequency,
-      unit=MidiToHz,
-    ),
-    @moondsp.Binding::param(
-      key="note",
-      node="osc2",
-      param=Frequency,
-      unit=MidiToHz,
-      scale=1.5,
-    ),
-    @moondsp.VoiceParam::Gain.binding("note"),
-  ])
+  let map = (
+    @moondsp.Patch::build(p => {
+      let osc = p.oscillator(
+        p.param("note", default=220.0, unit=MidiToHz),
+        waveform=Sine,
+      )
+      let osc2 = p.oscillator(
+        p.param("note", default=440.0, unit=MidiToHz, scale=1.5),
+        waveform=Sine,
+      )
+      @moondsp.VoiceParam::Gain.bind_to(p, "note")
+      osc + osc2
+    }) : @moondsp.Patch[String]).bindings()
   let controls = { "note": 69.0 }
   let note = map.bindings("note").unwrap()
   @debug.assert_eq(note.length(), 3)
-  guard note[0] is Param(first, unit~, scale~) && first.node() == "osc" else {
+  guard note[0] is Param(_, unit~, scale~) else {
     fail("expected the first oscillator's frequency")
   }
   @debug.assert_eq(unit.convert(69.0) * scale, 440.0)
   guard note[1] is Param(param, unit=MidiToHz, scale=1.5) &&
-    param.node() == "osc2" &&
-    param.param() is Frequency else {
+    param.param() is Value else {
     fail("expected the second oscillator's frequency at scale 1.5")
   }
   @debug.assert_eq(@moondsp.ControlUnit::MidiToHz.convert(69.0) * 1.5, 660.0)
@@ -286,18 +207,15 @@ test "one key drives several targets, each at its own scale" {
 
 ///|
 test "a scale must be finite and non-zero, and divides the default" {
-  let template = @moondsp.Patch([
-    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
-    ("out", @moondsp.Node::output("osc")),
-  ])
   let with_scale = (scale : Double) => {
-    Ok(
-      bind(template, [
-        @moondsp.Binding::param(key="freq", node="osc", param=Frequency, scale~),
-      ]),
+    let r : Result[@moondsp.Patch[String], @moondsp.PatchError] = Ok(
+      @moondsp.Patch::build(p => {
+        p.oscillator(p.param("freq", default=440.0, scale~), waveform=Sine)
+      }),
     ) catch {
       e => Err(e)
     }
+    r.map(p => p.bindings())
   }
   for scale in [0.0, 0.0 / 0.0, 1.0 / 0.0] {
     @debug.assert_eq(

@@ -23,6 +23,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **Delete legacy string graph API, eliminate `String` node names, and clean up `PatchBuilder` internals (Phase 2, part 7; #555):**
+  - Physically deleted the legacy string-addressed graph authoring and topology-edit API:
+    `GraphDocument`, `Node`, `PatchEdit`, `PatchEditError`, `LivePatchEditError`,
+    `Patch::Patch`, `Patch::edit`, `Patch::with_controls`, `Patch::node`, `Patch::entries`,
+    `Patch::contains_node`, `Patch::contains_retired_node`, `Patch::revision`,
+    `Patch::node_rate`, `Binding[K]`, `ControlTarget`, `LivePatch::edit`,
+    `LivePatch::edit_one`, `WrittenControls`, `CompiledNode::continue_from`,
+    `graph_state_transfer.mbt`, and `@voice.VoiceParam::binding`. `Patch::build` /
+    `Patch::build_stereo` and `LivePatch::swap` are now the single authoring and
+    hot-swap pipeline.
+  - Eliminated all synthetic `"n0"` node names and `String` node identifiers across
+    `AnalyzedGraph`, `GraphProgram`, `CompiledGraph`, `PatchError`, `PatchCompileError`,
+    `PatchRejection`, `VoicePoolError::UngatedEnvelope(Int32)`, `ParamTarget`,
+    `GateTarget`, and `Patch::adsr_nodes() -> ReadOnlyArray[Int32]`.
+  - Decoupled `graph/browser/browser_graph_decode.mbt` from `PatchBuilder` internal node
+    counts by exposing `PatchBuilder::node_count(self) -> Int32` and populating
+    `builder_to_source` dynamically after each emitted node.
+  - Collapsed `PatchBuilder`'s boolean error flags (`cross_builder`, `invalid_remap`) into
+    a single `error : PatchError?` field and replaced `-1` integer sentinels with `Int32?`
+    in `ForwardRef(target~ : Int32?)`, `Signal.id`, and `StereoSignal.id`.
+
 - **Direct indexed IR pipeline, production migration off legacy string graph API, and `Signal::remap` / `named` / `replay` cleanup (Phase 2, part 6; #555):**
   - Added `AnalyzedGraph::analyze_indexed` and `BoundTemplate::of_indexed` so `Patch::build`
     and `Patch::build_stereo` compile directly from `PatchBuilder` indexed nodes to
