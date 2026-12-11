@@ -1,9 +1,7 @@
 ///|
-/// A drum, played with `s("name")`. Other packages can match it but not
-/// construct it, so `all` is the only place that constructs each drum: one
-/// missing from `all` fails `moon check --deny-warn` with `unused_constructor`.
+/// A built-in drum, played with `s("name")` or constructed directly by hosts.
 #derive(Eq, Debug)
-pub enum Drum {
+pub(all) enum Drum {
   Bd
   Sd
   Cp
@@ -18,8 +16,8 @@ pub extend Drum with Eq::{not_equal, equal}
 pub extend Drum with Debug::{to_repr}
 
 ///|
-/// Every drum, so a host can give each one a voice pool. Keep this the only
-/// expression in the package that constructs a `Drum`.
+/// Every drum, so a host can give each one a voice pool. Blackbox tests check
+/// this list against directly constructed variants with an exhaustive match.
 pub fn Drum::all() -> Array[Drum] {
   [Bd, Sd, Cp, Hh, Oh]
 }
@@ -53,10 +51,10 @@ pub fn Drum::parse(name : String) -> Drum? {
 }
 
 ///|
-/// An instrument that plays pitches, chosen with `.s("name")`. Constructed
-/// only by `all`, as for `Drum`.
+/// A built-in pitched instrument, chosen with `.s("name")` or constructed
+/// directly by hosts.
 #derive(Eq, Debug)
-pub enum Instrument {
+pub(all) enum Instrument {
   Triangle
   Bass
   Pad
@@ -72,8 +70,7 @@ pub extend Instrument with Debug::{to_repr}
 
 ///|
 /// Every instrument, the default first, so a host can give each one a voice
-/// pool. Keep this the only expression in the package that constructs an
-/// `Instrument`.
+/// pool. Blackbox tests check completeness, as for `Drum::all`.
 pub fn Instrument::all() -> Array[Instrument] {
   [Triangle, Bass, Pad, Pluck, Sawtooth]
 }
@@ -113,12 +110,12 @@ pub fn Instrument::parse(name : String) -> Instrument? {
 }
 
 ///|
-/// A recorded sample of the built-in bank (ADR-0026). Constructed only by
-/// `all`, as for `Drum`. `ping` and `burst` are generated in code; the others
+/// A sample of the built-in bank (ADR-0026), constructible directly by hosts.
+/// `ping` and `burst` are generated in code; the others
 /// are recordings from the Versilian Community Sample Library (CC0), named
 /// after their instrument and their measured root (`fs5` is F#5).
 #derive(Eq, Debug)
-pub enum Sample {
+pub(all) enum Sample {
   Ping
   Burst
   PianoC2
@@ -140,8 +137,8 @@ pub extend Sample with Debug::{to_repr}
 
 ///|
 /// Every sample, in sample-number order: a host registers each one's
-/// waveform under its position here. Keep this the only expression in the
-/// package that constructs a `Sample`.
+/// waveform under its position here. Blackbox tests check completeness and
+/// sample numbers against directly constructed variants.
 pub fn Sample::all() -> Array[Sample] {
   [
     Ping,

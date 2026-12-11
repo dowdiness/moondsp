@@ -67,11 +67,14 @@ pub(all) struct ScoreEvent {
 }
 ```
 
-`Drum` and `Instrument` are closed enums. Each constructor is built only in
-its `all()`, so one missing from the list fails `moon check --deny-warn`
-with `unused_constructor`. The sound types live in `score/sound`, independent
-of the pattern engine. `score` pairs those types with pattern controls for
-consumers such as `mini`, `song`, and `scheduler`.
+`Drum` and `Instrument` are closed `pub(all)` enums: hosts can construct
+known sounds directly without parsing strings (issue #566). Blackbox tests
+compare `all()` with directly constructed variants and use exhaustive matches
+to require test updates when a variant is added. This replaces the original
+read-only visibility and `unused_constructor` check for omissions from `all()`.
+The sound types live in `score/sound`, independent of the pattern engine.
+`score` pairs those types with pattern controls for consumers such as `mini`,
+`song`, and `scheduler`.
 
 `Control::Sound` is removed. `Control::Note` stays as a parameter the engine
 applies, like `Decay` and `Sustain`: Mini never writes it, and the scheduler

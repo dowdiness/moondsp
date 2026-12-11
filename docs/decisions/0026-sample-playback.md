@@ -101,8 +101,10 @@ Rejected:
 
 ### 3. `Sound` gains `Play(Sample, pitch~ : Double)`
 
-`@sound.Sample` is a closed enum like `Drum` and `Instrument`, and its `all()`
-is the only expression that constructs it. Sample names join both sound
+`@sound.Sample` is a closed `pub(all)` enum like `Drum` and `Instrument`.
+Hosts can construct it directly; blackbox tests check its `all()` against
+directly constructed variants, with an exhaustive match to require test
+updates when a variant is added (issue #566). Sample names join both sound
 strings, and each keeps what it already accepts (ADR-0022 Decision 4):
 
 - `s("…")` accepts drums and samples. `s("rain")` plays

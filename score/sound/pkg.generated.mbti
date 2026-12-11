@@ -11,7 +11,7 @@ import {
 
 // Types and methods
 #derive(Eq, @debug.Debug)
-pub enum Drum {
+pub(all) enum Drum {
   Bd
   Sd
   Cp
@@ -27,7 +27,7 @@ pub fn Drum::parse(String) -> Self?
 pub fn Drum::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub enum Instrument {
+pub(all) enum Instrument {
   Triangle
   Bass
   Pad
@@ -44,7 +44,7 @@ pub fn Instrument::parse(String) -> Self?
 pub fn Instrument::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub enum Sample {
+pub(all) enum Sample {
   Ping
   Burst
   PianoC2

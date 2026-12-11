@@ -79,6 +79,13 @@ follow `song(` or `.`, so a reference never stands where they are read.
 `bpm` is a case of both `Declaration` and `SongItem`: one name in two
 positions, ending in `;` only as a declaration.
 
+The sound enums are an exception to the construction restriction: `Drum`,
+`Instrument`, and `Sample` are `pub(all)` so hosts can construct known sounds
+without parsing strings (issue #566). Their blackbox tests check `all()`
+against directly constructed variants, with exhaustive matches that require
+test updates when a variant is added. Parser vocabulary enums retain the
+`unused_constructor` check above.
+
 A declaration and an arrangement both stand at the top of a score, but they
 are different things: a declaration such as `bpm(n);` may come before the
 body and ends with `;`, while `song(…)` is the body itself, like a
