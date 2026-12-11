@@ -12,10 +12,12 @@ fn delay_counts_seconds(seed : Int32) -> Bool raise {
   let ctx = DspContext(sample_rate=SampleRate(rate), block_size=size)
   let patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
     p
-    .constant(level)
-    .bind(Ctl::Param("one", Value), Value)
-    .delay(max_delay~, delay~)
-    .bind(Ctl::Param("late", DelayTime), DelayTime)
+    .param(Ctl::Param("one", Value), default=level)
+    .delay(
+      max_delay~,
+      delay~,
+      delay_bind=@graph.ParamBind(Ctl::Param("late", DelayTime)),
+    )
   })
   let rig = dsp_rig(@graph.AudioPatch(patch, ctx), ctx)
   let history = []

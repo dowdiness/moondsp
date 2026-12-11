@@ -117,6 +117,8 @@ pub using @dsp {type Oscillator}
 
 pub using @dsp {type PanPosition}
 
+pub using @graph {type ParamBind}
+
 pub using @graph {type ParamHandle}
 
 pub using @dsp {type ParamSmoother}

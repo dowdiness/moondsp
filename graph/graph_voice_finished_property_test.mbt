@@ -52,7 +52,7 @@ fn finished_patch(
   })
   @graph.Patch::build(p => {
     let one = p.constant(1.0)
-    let level = p.constant(0.0).bind(Ctl::Param("level", Value), Value)
+    let level = p.param(Ctl::Param("level", Value), default=0.0)
     let g0 = p.gate(Ctl::Gate("env0"))
     let env0 = p.adsr(
       gate=g0,
@@ -106,7 +106,7 @@ fn voice_finishes_when_idle_and_quiet(seed : Int32) -> Bool raise {
         }
       }
     }
-    dsp.process(frames=length)
+    ignore(dsp.process_frames(length))
     let out = dsp.left()
     let silent = Array::makei(length, i => out[i])
       .iter()

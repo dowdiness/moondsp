@@ -353,8 +353,10 @@ test "compiled stereo graph voice path responds to runtime pan updates" {
     p
     .oscillator(p.constant(GRAPH_STEREO_FREQ), waveform=Triangle)
     .gain(GRAPH_STEREO_GAIN)
-    .pan(GRAPH_STEREO_CENTER)
-    .bind(Param("pan", Position), Position)
+    .pan(
+      GRAPH_STEREO_CENTER,
+      bind=@moondsp.ParamBind(Param("pan", @moondsp.NodeParam::Position)),
+    )
     .gain(GRAPH_STEREO_POST_GAIN)
     .clip(GRAPH_STEREO_CLIP)
   })
@@ -418,14 +420,22 @@ test "compiled stereo graph applies batched control frames" {
   let patch : @moondsp.Patch[TestKey] = @moondsp.Patch::build_stereo(p => {
     p
     .oscillator(p.constant(GRAPH_STEREO_FREQ), waveform=Triangle)
-    .gain(GRAPH_STEREO_GAIN)
-    .bind(Param("gain", Gain), Gain)
-    .pan(GRAPH_STEREO_CENTER)
-    .bind(Param("pan", Position), Position)
-    .gain(GRAPH_STEREO_POST_GAIN)
-    .bind(Param("post", Gain), Gain)
-    .clip(GRAPH_STEREO_CLIP)
-    .bind(Param("clip", Threshold), Threshold)
+    .gain(
+      GRAPH_STEREO_GAIN,
+      bind=@moondsp.ParamBind(Param("gain", @moondsp.NodeParam::Gain)),
+    )
+    .pan(
+      GRAPH_STEREO_CENTER,
+      bind=@moondsp.ParamBind(Param("pan", @moondsp.NodeParam::Position)),
+    )
+    .gain(
+      GRAPH_STEREO_POST_GAIN,
+      bind=@moondsp.ParamBind(Param("post", @moondsp.NodeParam::Gain)),
+    )
+    .clip(
+      GRAPH_STEREO_CLIP,
+      bind=@moondsp.ParamBind(Param("clip", @moondsp.NodeParam::Threshold)),
+    )
   })
   let compiled = @moondsp.AudioPatch(patch, context)
   let left_output = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
@@ -494,8 +504,10 @@ test "compiled stereo graph stereo biquad retune changes output" {
       mode=LowPass,
       cutoff_hz=GRAPH_STEREO_FILTER_INITIAL_CUTOFF,
       q=GRAPH_STEREO_FILTER_Q,
+      cutoff_bind=@moondsp.ParamBind(
+        Param("filter", @moondsp.NodeParam::Cutoff),
+      ),
     )
-    .bind(Param("filter", Cutoff), Cutoff)
     .gain(GRAPH_STEREO_POST_GAIN)
     .clip(GRAPH_STEREO_CLIP)
   })
@@ -572,8 +584,13 @@ test "compiled stereo graph stereo delay retune changes output" {
     p
     .constant(1.0)
     .pan(GRAPH_STEREO_CENTER)
-    .delay(max_delay=graph_stereo_max_delay, delay=graph_stereo_delay)
-    .bind(Param("delay", DelayTime), DelayTime)
+    .delay(
+      max_delay=graph_stereo_max_delay,
+      delay=graph_stereo_delay,
+      delay_bind=@moondsp.ParamBind(
+        Param("delay", @moondsp.NodeParam::DelayTime),
+      ),
+    )
   })
   let baseline = @moondsp.AudioPatch(patch, context)
   let retuned = @moondsp.AudioPatch(patch, context)
@@ -647,8 +664,13 @@ test "compiled stereo graph stereo delay feedback increases tail energy" {
     p
     .constant(1.0)
     .pan(GRAPH_STEREO_CENTER)
-    .delay(max_delay=graph_stereo_max_delay, delay=graph_stereo_delay)
-    .bind(Param("delay", Feedback), Feedback)
+    .delay(
+      max_delay=graph_stereo_max_delay,
+      delay=graph_stereo_delay,
+      feedback_bind=@moondsp.ParamBind(
+        Param("delay", @moondsp.NodeParam::Feedback),
+      ),
+    )
   })
   let baseline = @moondsp.AudioPatch(patch, context)
   let retuned = @moondsp.AudioPatch(patch, context)
@@ -845,9 +867,10 @@ test "compiled graph z^-1 feedback cycle applies batched runtime changes" {
   let patch : @moondsp.Patch[TestKey] = @moondsp.Patch::build(p => {
     let constant = p.param(Param("constant", Value), default=1.0)
     p.feedback(fb => {
-      (constant + fb)
-      .gain(GRAPH_FEEDBACK_GAIN)
-      .bind(Param("feedback", Gain), Gain)
+      (constant + fb).gain(
+        GRAPH_FEEDBACK_GAIN,
+        bind=@moondsp.ParamBind(Param("feedback", @moondsp.NodeParam::Gain)),
+      )
     })
   })
   let compiled = @moondsp.AudioPatch(patch, context)
@@ -958,12 +981,15 @@ test "compiled stereo graph mono z^-1 feedback cycle applies batched runtime cha
     let constant = p.constant(1.0)
     p
     .feedback(fb => {
-      (constant + fb)
-      .gain(GRAPH_FEEDBACK_GAIN)
-      .bind(Param("feedback", Gain), Gain)
+      (constant + fb).gain(
+        GRAPH_FEEDBACK_GAIN,
+        bind=@moondsp.ParamBind(Param("feedback", @moondsp.NodeParam::Gain)),
+      )
     })
-    .pan(GRAPH_STEREO_CENTER)
-    .bind(Param("pan", Position), Position)
+    .pan(
+      GRAPH_STEREO_CENTER,
+      bind=@moondsp.ParamBind(Param("pan", @moondsp.NodeParam::Position)),
+    )
   })
   let compiled = @moondsp.AudioPatch(patch, context)
   let first_left = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
@@ -1155,10 +1181,17 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
     )
     (osc * env)
     .biquad(mode=LowPass, cutoff_hz=GRAPH_VOICE_CUTOFF, q=GRAPH_VOICE_Q)
-    .gain(GRAPH_VOICE_GAIN)
-    .bind(Param("gain", Gain), Gain)
-    .delay(max_delay=GRAPH_VOICE_MAX_DELAY, delay=GRAPH_VOICE_DELAY)
-    .bind(Param("delay", DelayTime), DelayTime)
+    .gain(
+      GRAPH_VOICE_GAIN,
+      bind=@moondsp.ParamBind(Param("gain", @moondsp.NodeParam::Gain)),
+    )
+    .delay(
+      max_delay=GRAPH_VOICE_MAX_DELAY,
+      delay=GRAPH_VOICE_DELAY,
+      delay_bind=@moondsp.ParamBind(
+        Param("delay", @moondsp.NodeParam::DelayTime),
+      ),
+    )
     .clip(GRAPH_VOICE_CLIP)
   })
   let compiled = @moondsp.AudioPatch(patch, context)
@@ -1252,10 +1285,17 @@ test "compiled graph control frames apply batched runtime changes per block" {
     )
     (osc * env)
     .biquad(mode=LowPass, cutoff_hz=GRAPH_VOICE_CUTOFF, q=GRAPH_VOICE_Q)
-    .gain(GRAPH_VOICE_GAIN)
-    .bind(Param("gain", Gain), Gain)
-    .delay(max_delay=GRAPH_VOICE_MAX_DELAY, delay=GRAPH_VOICE_DELAY)
-    .bind(Param("delay", DelayTime), DelayTime)
+    .gain(
+      GRAPH_VOICE_GAIN,
+      bind=@moondsp.ParamBind(Param("gain", @moondsp.NodeParam::Gain)),
+    )
+    .delay(
+      max_delay=GRAPH_VOICE_MAX_DELAY,
+      delay=GRAPH_VOICE_DELAY,
+      delay_bind=@moondsp.ParamBind(
+        Param("delay", @moondsp.NodeParam::DelayTime),
+      ),
+    )
     .clip(GRAPH_VOICE_CLIP)
   })
   let compiled = @moondsp.AudioPatch(patch, context)
@@ -1343,8 +1383,10 @@ test "compiled graph multi-source path responds to runtime biquad retune" {
       mode=LowPass,
       cutoff_hz=GRAPH_MULTI_SOURCE_CUTOFF,
       q=GRAPH_MULTI_SOURCE_Q,
+      cutoff_bind=@moondsp.ParamBind(
+        Param("filter", @moondsp.NodeParam::Cutoff),
+      ),
     )
-    .bind(Param("filter", Cutoff), Cutoff)
     .gain(GRAPH_MULTI_SOURCE_OUTPUT_GAIN)
     .clip(GRAPH_MULTI_SOURCE_CLIP)
   })
@@ -1436,8 +1478,10 @@ test "compiled graph runtime high-pass retune changes output directionally" {
       mode=HighPass,
       cutoff_hz=GRAPH_HIGHPASS_INITIAL_CUTOFF,
       q=GRAPH_HIGHPASS_Q,
+      cutoff_bind=@moondsp.ParamBind(
+        Param("filter", @moondsp.NodeParam::Cutoff),
+      ),
     )
-    .bind(Param("filter", Cutoff), Cutoff)
     .clip(GRAPH_HIGHPASS_CLIP)
   })
   let baseline = @moondsp.AudioPatch(patch, context)
@@ -1505,8 +1549,10 @@ test "compiled graph runtime band-pass retune changes output" {
       mode=BandPass,
       cutoff_hz=GRAPH_BANDPASS_INITIAL_CUTOFF,
       q=GRAPH_BANDPASS_Q,
+      cutoff_bind=@moondsp.ParamBind(
+        Param("filter", @moondsp.NodeParam::Cutoff),
+      ),
     )
-    .bind(Param("filter", Cutoff), Cutoff)
     .clip(GRAPH_BANDPASS_CLIP)
   })
   let baseline = @moondsp.AudioPatch(patch, context)

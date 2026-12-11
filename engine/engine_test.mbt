@@ -10,8 +10,7 @@ fn gain_patch(frequency : Double) -> @graph.Patch[String] raise {
   @graph.Patch::build(p => {
     p
     .oscillator(p.constant(frequency), waveform=Sine)
-    .gain(0.1)
-    .bind("gain", Gain)
+    .gain(0.1, bind=@graph.ParamBind("gain"))
   })
 }
 
@@ -375,7 +374,7 @@ test "public controls reject orphan targets atomically without changing defaults
       release=0.0,
       gate=p.gate("gate"),
     )
-    (osc2 * env).gain(0.1).bind("gain", Gain)
+    (osc2 * env).gain(0.1, bind=@graph.ParamBind("gain"))
   })
   let sound = engine.mount(template)
   let rejected = sound.apply(

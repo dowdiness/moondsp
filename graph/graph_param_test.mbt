@@ -1,26 +1,4 @@
 ///|
-let all_graph_params : Array[@graph.NodeParam] = [
-  Value,
-  Frequency,
-  Gain,
-  Position,
-  Threshold,
-  Cutoff,
-  Q,
-  Feedback,
-  DelayTime,
-  Attack,
-  Decay,
-  Sustain,
-  Release,
-  Sample,
-  Pitch,
-  Speed,
-  Begin,
-  End,
-]
-
-///|
 priv enum ParamNodeShape {
   PConstant
   POscillatorFrom
@@ -215,6 +193,19 @@ fn param_stereo(case : ParamCase, place : ParamPlace) -> Bool {
 }
 
 ///|
+fn[K] find_param_bind(
+  targets : Array[(K, @graph.NodeParam, @graph.ControlUnit, Double)],
+  param : @graph.NodeParam,
+) -> @graph.ParamBind[K]? {
+  for target in targets {
+    if target.1 == param {
+      return Some(@graph.ParamBind(target.0, unit=target.2, scale=target.3))
+    }
+  }
+  None
+}
+
+///|
 fn[K] build_mono_param_node(
   p : @graph.PatchBuilder[K],
   case : ParamCase,
@@ -224,29 +215,34 @@ fn[K] build_mono_param_node(
   gate : @graph.GateSignal[K]?,
   targets : Array[(K, @graph.NodeParam, @graph.ControlUnit, Double)],
 ) -> @graph.Signal[K] {
-  let sig = match case.shape {
-    PConstant => p.constant(value(Value))
+  let b = param => find_param_bind(targets, param)
+  match case.shape {
+    PConstant =>
+      match b(Value) {
+        Some(bind) =>
+          p.param(
+            bind.key,
+            default=value(Value),
+            unit=bind.unit,
+            scale=bind.scale,
+          )
+        None => p.constant(value(Value))
+      }
     POscillatorFrom => p.oscillator(src, waveform=Sine)
     PNoise => p.noise(seed=3U)
-    PEnvelopeGain => src.apply_envelope(src, level=value(Gain))
+    PEnvelopeGain => src.apply_envelope(src, level=value(Gain), bind?=b(Gain))
     PAdsr =>
-      match gate {
-        Some(g) =>
-          p.adsr(
-            gate=g,
-            attack=value(Attack),
-            decay=value(Decay),
-            sustain=value(Sustain),
-            release=value(Release),
-          )
-        None =>
-          p.adsr(
-            attack=value(Attack),
-            decay=value(Decay),
-            sustain=value(Sustain),
-            release=value(Release),
-          )
-      }
+      p.adsr(
+        gate?,
+        attack=value(Attack),
+        decay=value(Decay),
+        sustain=value(Sustain),
+        release=value(Release),
+        attack_bind?=b(Attack),
+        decay_bind?=b(Decay),
+        sustain_bind?=b(Sustain),
+        release_bind?=b(Release),
+      )
     PSamplePlayer =>
       p.sample_player(
         number=value(Sample),
@@ -254,22 +250,35 @@ fn[K] build_mono_param_node(
         speed=value(Speed),
         begin=value(Begin),
         end=value(End),
+        number_bind?=b(Sample),
+        pitch_bind?=b(Pitch),
+        speed_bind?=b(Speed),
+        begin_bind?=b(Begin),
+        end_bind?=b(End),
+        loop_samples_bind?=b(LoopSamples),
       )
     PMix => src + src
     PMul => src * src
     PStereoMixDown => wide.mixdown()
-    PMonoGain => src.gain(value(Gain))
-    PMonoClip => src.clip(value(Threshold))
-    PMonoBiquad => src.lowpass(cutoff_hz=value(Cutoff), q=value(Q))
+    PMonoGain => src.gain(value(Gain), bind?=b(Gain))
+    PMonoClip => src.clip(value(Threshold), bind?=b(Threshold))
+    PMonoBiquad =>
+      src.lowpass(
+        cutoff_hz=value(Cutoff),
+        q=value(Q),
+        cutoff_bind?=b(Cutoff),
+        q_bind?=b(Q),
+      )
     PMonoDelay(max_delay) =>
-      src.delay(max_delay~, delay=value(DelayTime), feedback=value(Feedback))
+      src.delay(
+        max_delay~,
+        delay=value(DelayTime),
+        feedback=value(Feedback),
+        delay_bind?=b(DelayTime),
+        feedback_bind?=b(Feedback),
+      )
     _ => abort("expected mono ParamCase")
   }
-  let mut bound = sig
-  for target in targets {
-    bound = bound.bind(target.0, target.1, unit=target.2, scale=target.3)
-  }
-  bound
 }
 
 ///|
@@ -280,20 +289,28 @@ fn[K] build_stereo_param_node(
   value : (@graph.NodeParam) -> Double,
   targets : Array[(K, @graph.NodeParam, @graph.ControlUnit, Double)],
 ) -> @graph.StereoSignal[K] {
-  let sig = match case.shape {
-    PPan => src.pan(value(Position))
-    PStereoGain => wide.gain(value(Gain))
-    PStereoClip => wide.clip(value(Threshold))
-    PStereoBiquad => wide.lowpass(cutoff_hz=value(Cutoff), q=value(Q))
+  let b = param => find_param_bind(targets, param)
+  match case.shape {
+    PPan => src.pan(value(Position), bind?=b(Position))
+    PStereoGain => wide.gain(value(Gain), bind?=b(Gain))
+    PStereoClip => wide.clip(value(Threshold), bind?=b(Threshold))
+    PStereoBiquad =>
+      wide.lowpass(
+        cutoff_hz=value(Cutoff),
+        q=value(Q),
+        cutoff_bind?=b(Cutoff),
+        q_bind?=b(Q),
+      )
     PStereoDelay(max_delay) =>
-      wide.delay(max_delay~, delay=value(DelayTime), feedback=value(Feedback))
+      wide.delay(
+        max_delay~,
+        delay=value(DelayTime),
+        feedback=value(Feedback),
+        delay_bind?=b(DelayTime),
+        feedback_bind?=b(Feedback),
+      )
     _ => abort("expected stereo ParamCase")
   }
-  let mut bound = sig
-  for target in targets {
-    bound = bound.bind(target.0, target.1, unit=target.2, scale=target.3)
-  }
-  bound
 }
 
 ///|
@@ -573,41 +590,5 @@ test "prop: setting a parameter at runtime sounds the same as authoring it" {
   @qc.quick_check_fn(
     seed => setting_matches_authoring(seed) catch { _ => false },
     max_success=40,
-  )
-}
-
-///|
-fn only_listed_params_are_settable(seed : Int32) -> Bool {
-  let gen = ChannelsGen(seed)
-  for case in param_cases() {
-    for param in all_graph_params {
-      let listed = case.params.iter().any(entry => entry.0 == param)
-      let bound : Result[_, @graph.PatchError] = try
-        param_patch(case, plain_place, p => param_default(case, p), [
-          (gen.next(3), param, @graph.ControlUnit::Linear, 1.0),
-        ])
-      catch {
-        error => Err(error)
-      } noraise {
-        patch => Ok(patch)
-      }
-      guard (listed && bound is Ok(_)) ||
-        (
-          !listed &&
-          bound is Err(InvalidParamForNode(0, _, rejected)) &&
-          rejected == param
-        ) else {
-        return false
-      }
-    }
-  }
-  true
-}
-
-///|
-test "prop: a node sets exactly its kind's parameters" {
-  @qc.quick_check_fn(
-    seed => only_listed_params_are_settable(seed),
-    max_success=20,
   )
 }

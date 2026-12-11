@@ -2,7 +2,7 @@
 using @dsp {type DspContext, type Waveform}
 
 ///|
-using @graph {type AudioPatch, type Patch, type NodeParam}
+using @graph {type AudioPatch, type Patch}
 
 ///|
 /// Register the standard voice frame (`Gain`, `Pan`, `Room`) on `p`.
@@ -213,18 +213,17 @@ test "drum template sd: noise envelope decays to silence via envelope_gain" {
 test "a held note sustains at full level until its gate ends" {
   let bindings : Patch[@control.Control] = Patch::build(p => {
     let level = p.constant(1.0)
-    let env = p
-      .adsr(
-        attack=0.01,
-        decay=0.01,
-        sustain=0.5,
-        release=0.1,
-        gate=p.gate(Gate),
-      )
-      .bind(Attack, NodeParam::Attack)
-      .bind(Decay, NodeParam::Decay)
-      .bind(Sustain, NodeParam::Sustain)
-      .bind(Release, NodeParam::Release)
+    let env = p.adsr(
+      attack=0.01,
+      decay=0.01,
+      sustain=0.5,
+      release=0.1,
+      gate=p.gate(Gate),
+      attack_bind=@graph.ParamBind(Attack),
+      decay_bind=@graph.ParamBind(Decay),
+      sustain_bind=@graph.ParamBind(Sustain),
+      release_bind=@graph.ParamBind(Release),
+    )
     level.apply_envelope(env, level=1.0)
   })
   let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=100)
@@ -355,9 +354,12 @@ fn sample_voice_restart(
   )
   let pool = @voice.VoicePool(
     Patch::build(p => {
-      p
-      .sample_player(number=0.0, pitch=60.0, speed=1.0)
-      .bind(SampleNumber, NodeParam::Sample)
+      p.sample_player(
+        number=0.0,
+        pitch=60.0,
+        speed=1.0,
+        number_bind=@graph.ParamBind(SampleNumber),
+      )
     }),
     ctx,
     max_voices=1,
@@ -438,11 +440,14 @@ test "controls fixed at onset get no follower; speed and gain follow" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let pool = @voice.VoicePool(
     Patch::build(p => {
-      let sp = p
-        .sample_player(number=0.0, pitch=60.0, speed=1.0)
-        .bind(Speed, NodeParam::Speed)
-        .bind(Begin, NodeParam::Begin)
-        .bind(End, NodeParam::End)
+      let sp = p.sample_player(
+        number=0.0,
+        pitch=60.0,
+        speed=1.0,
+        speed_bind=@graph.ParamBind(Speed),
+        begin_bind=@graph.ParamBind(Begin),
+        end_bind=@graph.ParamBind(End),
+      )
       @voice.VoiceParam::Gain.bind_to(p, Gain)
       sp
     }),
@@ -474,9 +479,12 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
   )
   let pool = @voice.VoicePool(
     Patch::build(p => {
-      let sp = p
-        .sample_player(number=0.0, pitch=60.0, speed=1.0)
-        .bind(SampleNumber, NodeParam::Sample)
+      let sp = p.sample_player(
+        number=0.0,
+        pitch=60.0,
+        speed=1.0,
+        number_bind=@graph.ParamBind(SampleNumber),
+      )
       let env = p.adsr(
         attack=0.0,
         decay=0.0,
@@ -529,10 +537,8 @@ test "one follower sets every target its key binds, each at its scale" {
       )
       level
       .apply_envelope(env, level=1.0)
-      .gain(1.0)
-      .bind(Lpf, NodeParam::Gain)
-      .gain(1.0)
-      .bind(Lpf, NodeParam::Gain, scale=2.0)
+      .gain(1.0, bind=@graph.ParamBind(Lpf))
+      .gain(1.0, bind=@graph.ParamBind(Lpf, scale=2.0))
     }),
     ctx,
     max_voices=1,
@@ -592,7 +598,7 @@ fn held_level_pool(
   ctx : DspContext,
 ) -> (@voice.VoicePool, Patch[@control.Control]) raise {
   let template : Patch[@control.Control] = Patch::build(p => {
-    let level = p.constant(1.0).bind(Gain, Value)
+    let level = p.param(Gain, default=1.0)
     let env = p.adsr(
       attack=0.0,
       decay=0.0,
@@ -646,7 +652,7 @@ test "staged voice controls that write the template's gate slot are refused and 
 test "a chosen voice that stops sounding before its selection applies is refused, and no chosen voice changes" {
   let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=8)
   let template : Patch[@control.Control] = Patch::build(p => {
-    let level = p.constant(1.0).bind(Gain, Value)
+    let level = p.param(Gain, default=1.0)
     let env = p.adsr(
       attack=0.0,
       decay=0.0,
@@ -792,7 +798,7 @@ test "zero-length block does not reclaim active non-ADSR or delay-tail voices" {
   ignore(compiled.set_gate(Gate, false))
   compiled.process()
   assert_true(!compiled.has_finished())
-  compiled.process(frames=0)
+  assert_false(compiled.process_frames(0))
   assert_true(!compiled.has_finished())
 }
 

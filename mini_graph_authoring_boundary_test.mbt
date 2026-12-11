@@ -20,12 +20,19 @@ fn prepared_bd_graph_template(
   let template : @moondsp.Patch[@moondsp.Control] = @moondsp.Patch::build(p => {
     p
     .oscillator(p.constant(110.0), waveform=Sine)
-    .biquad(mode=@moondsp.BiquadMode::LowPass, cutoff_hz=800.0, q=0.707)
-    .bind(Lpf, @moondsp.NodeParam::Cutoff)
-    .biquad(mode=@moondsp.BiquadMode::HighPass, cutoff_hz=20.0, q=0.707)
-    .bind(Hpf, @moondsp.NodeParam::Cutoff)
-    .gain(0.2)
-    .bind(Gain, @moondsp.NodeParam::Gain)
+    .biquad(
+      mode=@moondsp.BiquadMode::LowPass,
+      cutoff_hz=800.0,
+      q=0.707,
+      cutoff_bind=@moondsp.ParamBind(Lpf),
+    )
+    .biquad(
+      mode=@moondsp.BiquadMode::HighPass,
+      cutoff_hz=20.0,
+      q=0.707,
+      cutoff_bind=@moondsp.ParamBind(Hpf),
+    )
+    .gain(0.2, bind=@moondsp.ParamBind(Gain))
   })
   let runtime = @moondsp.AudioPatch(template, ctx)
   { name: "bd", template, runtime, }

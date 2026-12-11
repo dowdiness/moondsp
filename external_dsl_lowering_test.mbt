@@ -9,8 +9,7 @@ fn valid_external_lowering_patch() -> @moondsp.Patch[String] raise @moondsp.Patc
   @moondsp.Patch::build(p => {
     p
     .oscillator(p.param("freq", default=440.0), waveform=Sine)
-    .gain(0.3)
-    .bind("gain", @moondsp.NodeParam::Gain)
+    .gain(0.3, bind=@moondsp.ParamBind("gain"))
   })
 }
 

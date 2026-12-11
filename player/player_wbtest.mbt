@@ -227,7 +227,9 @@ test "a player counts the non-finite samples its voices' graphs replaced" {
   let instrument = () => {
     try! VoicePatch::build(voices=1, b => {
       bind_voice_frame(b)
-      let loud = b.constant(1.0e308).gain(1.0).bind(Note, Gain, unit=MidiToHz)
+      let loud = b
+        .constant(1.0e308)
+        .gain(1.0, bind=@moondsp.ParamBind(Note, unit=MidiToHz))
       let env = b.adsr(
         attack=0.01,
         decay=0.1,
@@ -470,26 +472,31 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
         b.param(Note, default=440.0, unit=MidiToHz),
         waveform=Saw,
       )
-      let env = b
-        .adsr(
-          attack=0.01,
-          decay=0.1,
-          sustain=0.7,
-          release=0.3,
-          gate=b.gate(Gate),
-        )
-        .bind(Attack, @moondsp.NodeParam::Attack)
-        .bind(Decay, @moondsp.NodeParam::Decay)
-        .bind(Sustain, @moondsp.NodeParam::Sustain)
-        .bind(Release, @moondsp.NodeParam::Release)
-      let lpf = osc
-        .biquad(mode=@moondsp.BiquadMode::LowPass, cutoff_hz=8000.0, q=2.0)
-        .bind(Lpf, @moondsp.NodeParam::Cutoff)
-        .bind(LpfResonance, @moondsp.NodeParam::Q)
-      let hpf = lpf
-        .biquad(mode=@moondsp.BiquadMode::HighPass, cutoff_hz=20.0, q=0.707)
-        .bind(Hpf, @moondsp.NodeParam::Cutoff)
-        .bind(HpfResonance, @moondsp.NodeParam::Q)
+      let env = b.adsr(
+        attack=0.01,
+        decay=0.1,
+        sustain=0.7,
+        release=0.3,
+        gate=b.gate(Gate),
+        attack_bind=@moondsp.ParamBind(Attack),
+        decay_bind=@moondsp.ParamBind(Decay),
+        sustain_bind=@moondsp.ParamBind(Sustain),
+        release_bind=@moondsp.ParamBind(Release),
+      )
+      let lpf = osc.biquad(
+        mode=@moondsp.BiquadMode::LowPass,
+        cutoff_hz=8000.0,
+        q=2.0,
+        cutoff_bind=@moondsp.ParamBind(Lpf),
+        q_bind=@moondsp.ParamBind(LpfResonance),
+      )
+      let hpf = lpf.biquad(
+        mode=@moondsp.BiquadMode::HighPass,
+        cutoff_hz=20.0,
+        q=0.707,
+        cutoff_bind=@moondsp.ParamBind(Hpf),
+        q_bind=@moondsp.ParamBind(HpfResonance),
+      )
       hpf.apply_envelope(env, level=1.0).gain(1.0)
     })
   }
@@ -834,7 +841,10 @@ test "FM: Note sets the carrier, the modulator and the depth at their ratios" {
         let depth = if index == 0.0 {
           modulator.gain(0.0)
         } else {
-          modulator.gain(0.0).bind(Note, Gain, unit=MidiToHz, scale=2.0 * index)
+          modulator.gain(
+            0.0,
+            bind=@moondsp.ParamBind(Note, unit=MidiToHz, scale=2.0 * index),
+          )
         }
         b.oscillator(carrier + depth, waveform=Sine)
       })
@@ -843,8 +853,8 @@ test "FM: Note sets the carrier, the modulator and the depth at their ratios" {
   let plain = rendered_with(
     () => {
       enveloped_voice(b => {
-        let carrier = b.constant(440.0).bind(Note, Value, unit=MidiToHz)
-        b.oscillator(carrier, waveform=Sine)
+        let carrier = b.param(Note, default=440.0, unit=MidiToHz)
+        b.oscillator(carrier + b.constant(0.0), waveform=Sine)
       })
     },
     "note(\"60\")",

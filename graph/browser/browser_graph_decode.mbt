@@ -106,15 +106,8 @@ fn graph_json_param(
 }
 
 ///|
-fn bind_if_key(
-  sig : @graph.Signal[Int32],
-  p : ParsedParam,
-  param : @graph.NodeParam,
-) -> @graph.Signal[Int32] {
-  match p.key {
-    Some(k) => sig.bind(k, param)
-    None => sig
-  }
+fn param_bind(p : ParsedParam) -> @graph.ParamBind[Int32]? {
+  p.key.map(k => @graph.ParamBind(k))
 }
 
 ///|
@@ -333,33 +326,28 @@ fn decode_browser_graph(
               }
               b.oscillator(freq_sig, waveform~)
             }
-            Adsr(attack~, decay~, sustain~, release~, gate_key~) => {
-              let env = b.adsr(
+            Adsr(attack~, decay~, sustain~, release~, gate_key~) =>
+              b.adsr(
                 gate?=gate_key.map(k => b.gate(k)),
                 attack=attack.value,
                 decay=decay.value,
                 sustain=sustain.value,
                 release=release.value,
+                attack_bind?=param_bind(attack),
+                decay_bind?=param_bind(decay),
+                sustain_bind?=param_bind(sustain),
+                release_bind?=param_bind(release),
               )
-              bind_if_key(
-                bind_if_key(
-                  bind_if_key(bind_if_key(env, attack, Attack), decay, Decay),
-                  sustain,
-                  Sustain,
-                ),
-                release,
-                Release,
+            Biquad(input~, mode~, cutoff~, q~) =>
+              emit(input).biquad(
+                mode~,
+                cutoff_hz=cutoff.value,
+                q=q.value,
+                cutoff_bind?=param_bind(cutoff),
+                q_bind?=param_bind(q),
               )
-            }
-            Biquad(input~, mode~, cutoff~, q~) => {
-              let src_sig = emit(input)
-              let f = src_sig.biquad(mode~, cutoff_hz=cutoff.value, q=q.value)
-              bind_if_key(bind_if_key(f, cutoff, Cutoff), q, Q)
-            }
-            Gain(input~, gain~) => {
-              let src_sig = emit(input)
-              bind_if_key(src_sig.gain(gain.value), gain, Gain)
-            }
+            Gain(input~, gain~) =>
+              emit(input).gain(gain.value, bind?=param_bind(gain))
             Mul(input0~, input1~) => {
               let a = emit(input0)
               let c = emit(input1)

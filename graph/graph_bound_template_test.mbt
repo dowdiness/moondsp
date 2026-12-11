@@ -30,7 +30,7 @@ test "prop: a gain default exists exactly when its authored inverse replays the 
       _ => (Linear, sign * gen.between(0.1, 2.0), 3.5)
     }
     let template : @graph.Patch[Int32] = @graph.Patch::build(p => {
-      p.constant(1.0).gain(amount).bind(0, Gain, scale~, unit~)
+      p.constant(1.0).gain(amount, bind=@graph.ParamBind(0, scale~, unit~))
     }) catch {
       _ => return false
     }
@@ -72,9 +72,9 @@ test "prop: constant and clip defaults replay an accepted value with the same si
       }
       let template : @graph.Patch[Int32] = @graph.Patch::build(p => {
         if param is Value {
-          p.constant(value).bind(0, Value, scale~, unit~).clip(2.0)
+          p.param(0, default=value, scale~, unit~).clip(2.0)
         } else {
-          p.constant(3.0).clip(value).bind(0, Threshold, scale~, unit~)
+          p.constant(3.0).clip(value, bind=@graph.ParamBind(0, scale~, unit~))
         }
       })
       let dsp = @graph.AudioPatch(template, ctx)
@@ -108,12 +108,14 @@ test "prop: a shared key takes only its primary default, but writes must satisfy
       for gain_first in [true, false] {
         let template : @graph.Patch[Int32] = @graph.Patch::build(p => {
           if gain_first {
-            let amp = p.constant(1.0).gain(amount).bind(0, Gain, scale~)
+            let amp = p
+              .constant(1.0)
+              .gain(amount, bind=@graph.ParamBind(0, scale~))
             p.value(key=0, name="range", min=0.0, max=1.0, default=initial)
             amp
           } else {
             p.value(key=0, name="range", min=0.0, max=1.0, default=initial)
-            p.constant(1.0).gain(amount).bind(0, Gain, scale~)
+            p.constant(1.0).gain(amount, bind=@graph.ParamBind(0, scale~))
           }
         }) catch {
           _ => return false

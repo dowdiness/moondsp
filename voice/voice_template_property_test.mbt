@@ -106,7 +106,7 @@ fn gate_case(
     }
     for entry in drawn {
       match entry {
-        (key, Level) => ignore(src.bind(key, Value))
+        (key, Level) => last = last * p.param(key, default=1.0)
         (key, Frame(param)) => param.bind_to(p, key)
         (_, GateOf(_)) => ()
       }
@@ -170,7 +170,7 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
     pool
   } else {
     let earlier : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
-      p.constant(1.0).bind(@control.Control::Note, Value)
+      p.param(@control.Control::Note, default=1.0)
     })
     let pool = @voice.VoicePool(earlier, ctx, max_voices=1)
     pool.set_patch(template) catch {
@@ -248,18 +248,24 @@ fn held_case(
   let full = bind_flags.iter().all(on => on)
   let patch : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
     let level = p.constant(1.0)
+    let maybe = (idx : Int32) => {
+      if bind_flags[idx] {
+        Some(@graph.ParamBind(keys[idx].0))
+      } else {
+        None
+      }
+    }
     let env = p.adsr(
       attack~,
       decay~,
       sustain~,
       release~,
       gate=p.gate(@control.Control::Gate),
+      attack_bind?=maybe(0),
+      decay_bind?=maybe(1),
+      sustain_bind?=maybe(2),
+      release_bind?=maybe(3),
     )
-    for idx, entry in keys {
-      if bind_flags[idx] {
-        ignore(env.bind(entry.0, entry.1))
-      }
-    }
     level.apply_envelope(env, level=1.0)
   })
   (patch, attack, full)
@@ -381,7 +387,9 @@ test "prop: held notes distinguish a bound envelope key from its missing default
     let keys : Array[@control.Control] = [Attack, Decay, Sustain, Release]
     let primary = keys[gen.next(4)]
     let template : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
-      let out = p.constant(1.0).gain(1.0).bind(primary, Gain, scale=0x1.0p-1074)
+      let out = p
+        .constant(1.0)
+        .gain(1.0, bind=@graph.ParamBind(primary, scale=0x1.0p-1074))
       for key in keys {
         p.value(
           key~,

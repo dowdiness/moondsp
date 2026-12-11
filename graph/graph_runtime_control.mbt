@@ -120,10 +120,13 @@ fn[K] Rejection::refuse(
         UnknownHandle
       }
     Some(target) =>
-      match slots.rows[slot].unwrap()[target] {
-        Param(_, ..) => InvalidParamValue
-        Value(_, ..) => InvalidValue
-        Gate(_) => UnknownHandle
+      match slots.rows[slot] {
+        Some(Numeric(targets)) =>
+          match targets[target] {
+            Param(_, ..) => InvalidParamValue
+            Value(_, ..) => InvalidValue
+          }
+        Some(Gate(_)) | None => UnknownHandle
       }
   }
   self.record(slots, Some(slot), target, value, status)
@@ -186,17 +189,20 @@ fn[K] Rejection::details(self : Rejection[K]) -> PatchRejection[K]? {
     (UnknownHandle, _) => UnknownHandle(entry~)
     (InvalidParamValue | InvalidValue, slot) => {
       let slot = slot.unwrap()
-      match self.slots.rows[slot].unwrap()[self.target.unwrap()] {
-        Param(target, unit~, scale~) =>
-          InvalidParamValue(
-            keys[slot],
-            target.node(),
-            target.param(),
-            unit.convert(value) * scale,
-            entry~,
-          )
-        Value(_, name~, ..) => InvalidValue(keys[slot], name, value, entry~)
-        Gate(_) => UnknownHandle(entry~)
+      match self.slots.rows[slot] {
+        Some(Numeric(targets)) =>
+          match targets[self.target.unwrap()] {
+            Param(target, unit~, scale~) =>
+              InvalidParamValue(
+                keys[slot],
+                target.node(),
+                target.param(),
+                unit.convert(value) * scale,
+                entry~,
+              )
+            Value(_, name~, ..) => InvalidValue(keys[slot], name, value, entry~)
+          }
+        Some(Gate(_)) | None => UnknownHandle(entry~)
       }
     }
   }
@@ -343,7 +349,7 @@ pub fn[K] ControlUpdate::contains_gate(
 }
 
 ///|
-/// The value of the `index`-th staged write, which is below `length()`.
+/// The numeric value of the `index`-th staged write, which is below `length()`.
 pub fn[K] ControlUpdate::value(
   self : ControlUpdate[K],
   index : Int32,
@@ -361,11 +367,11 @@ fn[K] SlotTable::check_param(
   value : Double,
   rejection : Rejection[K],
 ) -> ControlStatus {
-  guard self.row(slot) is Some(row) && !row_is_gate(row) else {
+  guard self.row(slot) is Some(Numeric(targets)) else {
     return rejection.refuse(self, slot, None, value)
   }
-  for target in 0..<row.length() {
-    if !row[target].accepts_numeric(graph, value) {
+  for target in 0..<targets.length() {
+    if !targets[target].accepts(graph, value) {
       return rejection.refuse(self, slot, Some(target), value)
     }
   }
@@ -382,7 +388,7 @@ fn[K] SlotTable::check_gate(
   open : Bool,
   rejection : Rejection[K],
 ) -> ControlStatus {
-  guard self.row(slot) is Some(row) && row_is_gate(row) else {
+  guard self.row(slot) is Some(Gate(_)) else {
     return rejection.refuse(self, slot, None, if open { 1.0 } else { 0.0 })
   }
   Applied
@@ -398,9 +404,9 @@ fn[K] SlotTable::apply_param(
   slot : Int32,
   value : Double,
 ) -> Unit {
-  guard self.rows[slot] is Some(row) else { return }
-  for target in 0..<row.length() {
-    row[target].apply_numeric(graph, cells, value)
+  guard self.rows[slot] is Some(Numeric(targets)) else { return }
+  for target in 0..<targets.length() {
+    targets[target].apply(graph, cells, value)
   }
 }
 
@@ -413,9 +419,9 @@ fn[K] SlotTable::apply_gate(
   slot : Int32,
   open : Bool,
 ) -> Unit {
-  guard self.rows[slot] is Some(row) else { return }
-  for target in 0..<row.length() {
-    row[target].apply_gate(graph, open)
+  guard self.rows[slot] is Some(Gate(targets)) else { return }
+  for target in 0..<targets.length() {
+    graph.gate(targets[target].live, open)
   }
 }
 
@@ -467,7 +473,7 @@ fn[K] SlotTable::check_update(
   for index in 0..<update.raw.length() {
     let slot = update.raw.slot(index)
     let status = if update.raw.is_gate(index) {
-      self.check_gate(slot, update.raw.value(index) == 1.0, rejection)
+      self.check_gate(slot, update.raw.gate_value(index), rejection)
     } else {
       self.check_param(graph, slot, update.raw.value(index), rejection)
     }
@@ -490,7 +496,7 @@ fn[K] SlotTable::apply_update(
   for index in 0..<update.raw.length() {
     let slot = update.raw.slot(index)
     if update.raw.is_gate(index) {
-      self.apply_gate(graph, slot, update.raw.value(index) == 1.0)
+      self.apply_gate(graph, slot, update.raw.gate_value(index))
     } else {
       self.apply_param(graph, cells, slot, update.raw.value(index))
     }

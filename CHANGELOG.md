@@ -23,6 +23,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **Eliminate runtime param binding, float gate encoding, and silent process fallbacks (Phase 2, part 8; #555):**
+  - Replaced untyped `Signal::bind(key, NodeParam)` and `StereoSignal::bind(key, NodeParam)`
+    with compile-time-typed `ParamBind[K]` optional arguments directly on node constructors
+    (`adsr`, `sample_player`, `Signal::gain`/`apply_envelope`/`biquad`/`lowpass`/`highpass`/
+    `bandpass`/`delay`/`clip`/`pan`, `StereoSignal::gain`/`biquad`/`lowpass`/`highpass`/
+    `bandpass`/`delay`/`clip`; controllable constant signals use `PatchBuilder::param`).
+    Deleted `PatchError::InvalidParamForNode`, `PatchError::DuplicateParamBinding`, and
+    `PatchError::DuplicateGateBinding` — those error states are now unrepresentable at compile time.
+  - Structurally separated numeric and gate rows in `SlotTable` (`SlotRow::Numeric` vs
+    `SlotRow::Gate`), removing the parallel `row_is_gate` array and unreachable branches,
+    and replaced `1.0`/`0.0` float gate encoding in `ControlBatch` with an explicit
+    `BatchKind` (`Numeric | GateOff | GateOn`) and `gate_value(index) -> Bool`.
+  - Split `process(frames?)` into infallible full-block `process() -> Unit` and explicit
+    sub-block `process_frames(frames : Int32) -> Bool` on `CompiledGraph`, `AudioPatch`,
+    `DspHotSwap`, and `LivePatch` (returns `false` and renders silence on out-of-range
+    `frames`, zero-allocation on native).
+  - Replaced the `-1` sentinel in `find_single_output_index` (`graph_compile.mbt`) with `Int32?`.
+
 - **Delete legacy string graph API, eliminate `String` node names, and clean up `PatchBuilder` internals (Phase 2, part 7; #555):**
   - Physically deleted the legacy string-addressed graph authoring and topology-edit API:
     `GraphDocument`, `Node`, `PatchEdit`, `PatchEditError`, `LivePatchEditError`,

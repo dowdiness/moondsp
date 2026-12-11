@@ -135,31 +135,47 @@ pub fn DspHotSwap::is_switching(self : DspHotSwap) -> Bool {
 }
 
 ///|
-/// Process `frames` samples (defaulting to the compiled buffer capacity) into
-/// the buffers `left` and `right` give, crossfading between the active and
-/// pending graphs when a swap is in flight.
-pub fn DspHotSwap::process(self : DspHotSwap, frames? : Int32) -> Unit {
-  let n = frames.unwrap_or(self.left.length())
+/// Process one full block of the compiled buffer capacity into `left` and
+/// `right`, crossfading between the active and pending graphs when a swap is
+/// in flight. Allocates nothing.
+pub fn DspHotSwap::process(self : DspHotSwap) -> Unit {
+  ignore(self.process_frames(self.left.length()))
+}
+
+///|
+/// Process `frames` samples into `left` and `right`, returning `true` when
+/// `0 < frames <= capacity`, or `false` (clearing output to silence) when
+/// `frames` is out of range. Allocates nothing.
+pub fn DspHotSwap::process_frames(self : DspHotSwap, frames : Int32) -> Bool {
+  if frames <= 0 || frames > self.left.length() {
+    self.left.fill(0.0)
+    if self.channels is Stereo {
+      self.right.fill(0.0)
+    }
+    self.last_sanitized_count = 0
+    return false
+  }
   match self.state {
-    Playing(graph) => self.play(graph, frames=n)
+    Playing(graph) => self.play(graph, frames~)
     Switching(prepared) =>
       match prepared.mode {
         Cut => {
           self.state = prepared.completion
-          self.play(prepared.next, frames=n)
+          self.play(prepared.next, frames~)
         }
         Crossfade(fade) => {
-          prepared.old.process(frames=n)
-          prepared.next.process(frames=n)
+          ignore(prepared.old.process_frames(frames))
+          ignore(prepared.next.process_frames(frames))
           self.last_sanitized_count = prepared.old.last_sanitized_count() +
             prepared.next.last_sanitized_count() +
-            self.crossfade_block(fade, prepared.old, prepared.next, n)
+            self.crossfade_block(fade, prepared.old, prepared.next, frames)
           if fade.position >= fade.length {
             self.state = prepared.completion
           }
         }
       }
   }
+  true
 }
 
 ///|
@@ -169,7 +185,7 @@ fn DspHotSwap::play(
   graph : @runtime.CompiledGraph,
   frames~ : Int32,
 ) -> Unit {
-  graph.process(frames~)
+  ignore(graph.process_frames(frames))
   self.last_sanitized_count = graph.last_sanitized_count()
   copy_lane(graph.left(), self.left)
   if self.channels is Stereo {
@@ -180,8 +196,7 @@ fn DspHotSwap::play(
 ///|
 /// Mix the outputs of both sides over `[0, n)` with equal-power gains that
 /// advance `fade` once per sample, then replace non-finite samples and zero
-/// each tail; silence for a block of no samples or more than the capacity.
-/// The count replaced.
+/// each tail. Precondition: `0 < n <= self.left.length()`.
 fn DspHotSwap::crossfade_block(
   self : DspHotSwap,
   fade : CrossfadeProgress,
@@ -189,13 +204,6 @@ fn DspHotSwap::crossfade_block(
   next : @runtime.CompiledGraph,
   n : Int32,
 ) -> Int32 {
-  if n <= 0 || n > self.left.length() {
-    self.left.fill(0.0)
-    if self.channels is Stereo {
-      self.right.fill(0.0)
-    }
-    return 0
-  }
   for index in 0..<n {
     let progress = hot_swap_progress(fade.position, fade.length)
     self.old_gains[index] = Float::from_double(equal_power_old_gain(progress))

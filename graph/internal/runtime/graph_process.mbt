@@ -508,13 +508,29 @@ fn CompiledGraph::render(
 }
 
 ///|
-/// Render one block of the context's block size into the output lanes
-/// `left` and `right` give: those samples, then zeros, with non-finite
-/// samples replaced by 0.0. A block of no samples or more than the compiled
-/// capacity renders silence.
-pub fn CompiledGraph::process(self : CompiledGraph, frames? : Int32) -> Unit {
+/// Render one full block of the compiled buffer capacity into `left` and
+/// `right`, replacing non-finite samples with `0.0`. Allocates nothing.
+pub fn CompiledGraph::process(self : CompiledGraph) -> Unit {
+  ignore(
+    self.render_output(
+      n=self.compiled_buffer_capacity(),
+      per_sample_from=self.cycle_from,
+      per_sample_until=self.cycle_until,
+    ),
+  )
+}
+
+///|
+/// Render `frames` samples into `left` and `right` (followed by zeros up to
+/// the compiled capacity), returning `true` when `0 < frames <= capacity`.
+/// Returns `false` and clears the output to silence when `frames` is out of
+/// range. Allocates nothing.
+pub fn CompiledGraph::process_frames(
+  self : CompiledGraph,
+  frames : Int32,
+) -> Bool {
   self.render_output(
-    n=frames.unwrap_or(self.compiled_buffer_capacity()),
+    n=frames,
     per_sample_from=self.cycle_from,
     per_sample_until=self.cycle_until,
   )
@@ -528,12 +544,12 @@ fn CompiledGraph::render_output(
   n~ : Int32,
   per_sample_from~ : Int32,
   per_sample_until~ : Int32,
-) -> Unit {
+) -> Bool {
   if n <= 0 || n > self.compiled_buffer_capacity() {
     clear_compiled_buffers(self.lanes)
     self.rendered = 0
     self.last_sanitized_count = 0
-    return
+    return false
   }
   self.render(n, per_sample_from~, per_sample_until~)
   let mut sanitized = sanitize_output(self.left, n)
@@ -542,6 +558,7 @@ fn CompiledGraph::render_output(
   }
   self.rendered = n
   self.last_sanitized_count = sanitized
+  true
 }
 
 ///|

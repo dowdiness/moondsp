@@ -21,24 +21,24 @@ let compiled_stereo : GraphSlot[CompiledStereoProof] = GraphSlot(compile=fn(
       .gain(BROWSER_COMPILED_OSC_GAIN)
     let base_mix = b.constant(1.0) + osc
     let looped = b.feedback(fb => {
-      (base_mix + fb)
-      .gain(BROWSER_COMPILED_DEFAULT_GAIN)
-      .bind("feedback_gain", Gain)
+      (base_mix + fb).gain(
+        BROWSER_COMPILED_DEFAULT_GAIN,
+        bind=@moondsp.ParamBind("feedback_gain"),
+      )
     })
     looped
-    .pan(BROWSER_COMPILED_DEFAULT_PAN)
-    .bind("pan", Position)
+    .pan(BROWSER_COMPILED_DEFAULT_PAN, bind=@moondsp.ParamBind("pan"))
     .delay(
       max_delay=BROWSER_COMPILED_DELAY_CAPACITY.to_double() /
         ctx.sample_rate().hz(),
       delay=0.0,
+      delay_bind=@moondsp.ParamBind("delay"),
     )
-    .bind("delay", DelayTime)
     .lowpass(
       cutoff_hz=BROWSER_COMPILED_DEFAULT_CUTOFF,
       q=BROWSER_COMPILED_FILTER_Q,
+      cutoff_bind=@moondsp.ParamBind("filter"),
     )
-    .bind("filter", Cutoff)
     .clip(BROWSER_COMPILED_CLIP_THRESHOLD)
   })
   let graph = @moondsp.AudioPatch(patch, ctx, channels=Stereo)

@@ -43,8 +43,12 @@ fn bus_pool(ctx : @moondsp.DspContext) -> @moondsp.VoicePool raise {
   let patch : @moondsp.Patch[@moondsp.Control] = @moondsp.Patch::build(p => {
     let lpf = p
       .oscillator(p.constant(110.0), waveform=Saw)
-      .biquad(mode=@moondsp.BiquadMode::LowPass, cutoff_hz=8000.0, q=0.707)
-      .bind(Lpf, @moondsp.NodeParam::Cutoff)
+      .biquad(
+        mode=@moondsp.BiquadMode::LowPass,
+        cutoff_hz=8000.0,
+        q=0.707,
+        cutoff_bind=@moondsp.ParamBind(Lpf),
+      )
     let env = p.adsr(
       attack=0.005,
       decay=0.01,

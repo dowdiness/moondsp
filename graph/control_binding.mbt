@@ -52,8 +52,8 @@ pub fn GateTarget::node(self : GateTarget) -> Int32 {
 }
 
 ///|
-/// A cell of the graphs compiled from one template, which `Dsp::cell` reads.
-/// Resolve it once with `BoundTemplate::cell`; passing it constructs nothing.
+/// A cell of the graphs compiled from one template, which `AudioPatch::value`
+/// reads. Resolve it once with `Patch::value`; passing it constructs nothing.
 #derive(Debug, Eq)
 #valtype
 pub struct ValueRef {
@@ -69,7 +69,7 @@ pub extend ValueRef with Eq::{not_equal, equal}
 ///|
 /// What a validated binding sets: a graph parameter of the template the map
 /// was built against, through `unit` and times `scale`, an envelope's gate,
-/// or the cell named `name`, from `least` to `greatest`.
+/// or the cell named `name`, from `min` to `max`.
 #derive(Debug, Eq)
 pub(all) enum BoundTarget {
   Param(ParamTarget, unit~ : ControlUnit, scale~ : Double)
@@ -84,22 +84,91 @@ pub extend BoundTarget with @moonbitlang/core/debug.Debug::{to_repr}
 pub extend BoundTarget with Eq::{not_equal, equal}
 
 ///|
+/// A numeric control target (either a live DSP node parameter or a host value
+/// cell). Separated structurally from `GateTarget` so numeric writes never
+/// encounter gate targets.
+#derive(Debug, Eq)
+priv enum NumericTarget {
+  Param(ParamTarget, unit~ : ControlUnit, scale~ : Double)
+  Value(ValueRef, name~ : String, min~ : Double, max~ : Double)
+}
+
+///|
+fn NumericTarget::to_bound(self : NumericTarget) -> BoundTarget {
+  match self {
+    Param(target, unit~, scale~) => Param(target, unit~, scale~)
+    Value(cell, name~, min~, max~) => Value(cell, name~, min~, max~)
+  }
+}
+
+///|
+/// Whether `graph` takes numeric `value` for this numeric target.
+fn NumericTarget::accepts(
+  self : NumericTarget,
+  graph : @runtime.CompiledGraph,
+  value : Double,
+) -> Bool {
+  match self {
+    Param(target, unit~, scale~) =>
+      graph.param_accepts(target.raw, unit.convert(value) * scale)
+    Value(_, min~, max~, ..) => value >= min && value <= max
+  }
+}
+
+///|
+/// Set numeric `value`, which `accepts` took, in `graph` or its `cells`.
+fn NumericTarget::apply(
+  self : NumericTarget,
+  graph : @runtime.CompiledGraph,
+  cells : FixedArray[Double],
+  value : Double,
+) -> Unit {
+  match self {
+    Param(target, unit~, scale~) =>
+      graph.assign(target.raw, unit.convert(value) * scale)
+    Value(cell, ..) => cells[cell.index] = value
+  }
+}
+
+///|
+/// A homogeneous slot row: either numeric targets or gate targets.
+#derive(Debug, Eq)
+priv enum SlotRow {
+  Numeric(ReadOnlyArray[NumericTarget])
+  Gate(ReadOnlyArray[GateTarget])
+}
+
+///|
+fn SlotRow::to_bound_array(self : SlotRow) -> ReadOnlyArray[BoundTarget] {
+  match self {
+    Numeric(targets) =>
+      ReadOnlyArray::makei(targets.length(), i => targets[i].to_bound())
+    Gate(targets) =>
+      ReadOnlyArray::makei(targets.length(), i => Gate(targets[i]))
+  }
+}
+
+///|
+fn SlotRow::bound_at(self : SlotRow, index : Int32) -> BoundTarget {
+  match self {
+    Numeric(targets) => targets[index].to_bound()
+    Gate(targets) => Gate(targets[index])
+  }
+}
+
+///|
 /// Slots naming the targets of one template's graphs: slot `i` is the key
 /// `keys[i]`, and sets the targets of row `i`, or nothing when the template
 /// does not bind that key.
 #derive(Debug, Eq)
 priv struct SlotTable[K] {
   keys : ReadOnlyArray[K]
-  rows : ReadOnlyArray[ReadOnlyArray[BoundTarget]?]
+  rows : ReadOnlyArray[SlotRow?]
 }
 
 ///|
-/// The targets of `slot`, or `None` when it names no row or one without
-/// targets.
-fn[K] SlotTable::row(
-  self : SlotTable[K],
-  slot : Int32,
-) -> ReadOnlyArray[BoundTarget]? {
+/// The row of `slot`, or `None` when it names no row or one without targets.
+fn[K] SlotTable::row(self : SlotTable[K], slot : Int32) -> SlotRow? {
   if slot >= 0 && slot < self.rows.length() {
     self.rows[slot]
   } else {
@@ -164,7 +233,7 @@ pub fn[K] BindingMap::in_order(
     let binding = self.order[index]
     (
       self.slots.keys[binding.slot],
-      self.slots.rows[binding.slot].unwrap()[binding.target],
+      self.slots.rows[binding.slot].unwrap().bound_at(binding.target),
     )
   })
 }
@@ -238,33 +307,51 @@ priv struct IndexedBinding[K] {
 }
 
 ///|
+priv enum RowBuilder {
+  Numeric(Array[NumericTarget])
+  Gate(Array[GateTarget])
+}
+
+///|
+fn RowBuilder::length(self : RowBuilder) -> Int32 {
+  match self {
+    Numeric(targets) => targets.length()
+    Gate(targets) => targets.length()
+  }
+}
+
+///|
+fn RowBuilder::freeze(self : RowBuilder) -> SlotRow {
+  match self {
+    Numeric(targets) => Numeric(ReadOnlyArray::from_array(targets))
+    Gate(targets) => Gate(ReadOnlyArray::from_array(targets))
+  }
+}
+
+///|
 /// Validate index-addressed `bindings` against `graph` directly without string
-/// name lookups.
+/// name lookups. Because `PatchBuilder` only constructs valid `(node, param)`
+/// pairs and binds each node parameter or envelope gate at most once, invalid
+/// param-for-node and duplicate param/gate bindings are unrepresentable.
 fn[K : Eq] BoundTemplate::of(
   graph : AnalyzedGraph,
   bindings : Array[IndexedBinding[K]],
 ) -> BoundTemplate[K] raise PatchError {
   let order : Array[BindingRef] = []
   let keys : Array[K] = []
-  let rows : Array[Array[BoundTarget]] = []
+  let rows : Array[RowBuilder] = []
   let defaults : Array[Double?] = []
   let cells : Array[CellSpec] = []
   let raw = graph.raw()
   for i, binding in bindings {
-    for j in 0..<i {
-      let earlier = bindings[j]
-      guard earlier.key == binding.key else { continue }
-      match (earlier.target, binding.target) {
-        (
-          Param(position~, param~, ..),
-          Param(position=other_pos, param=other_param, ..),
-        ) if position == other_pos && param == other_param =>
-          raise DuplicateParamBinding(i, raw.authoring_index(position), param)
-        (Gate(position~), Gate(position=other_pos)) if position == other_pos =>
-          raise DuplicateGateBinding(i, raw.authoring_index(position))
-        (Value(name~, ..), Value(name=other_name, ..)) if name == other_name =>
+    if binding.target is Value(name~, ..) {
+      for j in 0..<i {
+        let earlier = bindings[j]
+        if earlier.key == binding.key &&
+          earlier.target is Value(name=other_name, ..) &&
+          name == other_name {
           raise DuplicateValueBinding(i, name)
-        _ => ()
+        }
       }
     }
     let slot = match keys.search(binding.key) {
@@ -279,7 +366,7 @@ fn[K : Eq] BoundTemplate::of(
         0
       },
     }
-    let (target, default) : (BoundTarget, Double?) = match binding.target {
+    match binding.target {
       Value(name~, min~, max~, default~) => {
         guard min <= max && min <= default && default <= max else {
           raise InvalidValueRange(i, name)
@@ -299,14 +386,34 @@ fn[K : Eq] BoundTemplate::of(
             cells.length() - 1
           }
         }
-        (Value({ index, }, name~, min~, max~), Some(default))
+        let target = NumericTarget::Value({ index, }, name~, min~, max~)
+        if slot < rows.length() {
+          match rows[slot] {
+            Numeric(targets) => targets.push(target)
+            Gate(_) => raise MixedGateAndParamBinding(i)
+          }
+        } else {
+          keys.push(binding.key)
+          rows.push(Numeric([target]))
+          defaults.push(Some(default))
+        }
       }
       Gate(position~) => {
         let node = raw.authoring_index(position)
         guard raw.live_position(position) is Some(live) else {
           raise OrphanBinding(i, node)
         }
-        (Gate({ live, node, }), Some(0.0))
+        let target : GateTarget = { live, node, }
+        if slot < rows.length() {
+          match rows[slot] {
+            Gate(targets) => targets.push(target)
+            Numeric(_) => raise MixedGateAndParamBinding(i)
+          }
+        } else {
+          keys.push(binding.key)
+          rows.push(Gate([target]))
+          defaults.push(Some(0.0))
+        }
       }
       Param(position~, param~, unit~, scale~) => {
         if scale == 0.0 || scale.is_nan() || scale.is_inf() {
@@ -314,9 +421,8 @@ fn[K : Eq] BoundTemplate::of(
         }
         let node = raw.authoring_index(position)
         let template_node = raw.node_at(position)
-        guard @model.param_domain(template_node, param) is Some(domain) else {
-          raise InvalidParamForNode(i, node, param)
-        }
+        // Construction invariant: PatchBuilder only binds params owned by this node.
+        let domain = @model.param_domain(template_node, param).unwrap()
         guard raw.live_position(position) is Some(live) else {
           raise OrphanBinding(i, node)
         }
@@ -335,23 +441,24 @@ fn[K : Eq] BoundTemplate::of(
         } else {
           Some(score)
         }
-        (
-          Param({ raw: { live, node, param, domain, }, }, unit~, scale~),
-          default,
+        let target = NumericTarget::Param(
+          { raw: { live, node, param, domain, }, },
+          unit~,
+          scale~,
         )
+        if slot < rows.length() {
+          match rows[slot] {
+            Numeric(targets) => targets.push(target)
+            Gate(_) => raise MixedGateAndParamBinding(i)
+          }
+        } else {
+          keys.push(binding.key)
+          rows.push(Numeric([target]))
+          defaults.push(default)
+        }
       }
     }
     order.push(reference)
-    if slot < rows.length() {
-      if (rows[slot][0] is Gate(_)) != (target is Gate(_)) {
-        raise MixedGateAndParamBinding(i)
-      }
-      rows[slot].push(target)
-    } else {
-      keys.push(binding.key)
-      rows.push([target])
-      defaults.push(default)
-    }
   }
   {
     graph,
@@ -359,9 +466,7 @@ fn[K : Eq] BoundTemplate::of(
       order: ReadOnlyArray::from_array(order),
       slots: {
         keys: ReadOnlyArray::from_array(keys),
-        rows: ReadOnlyArray::from_array(
-          rows.map(row => Some(ReadOnlyArray::from_array(row))),
-        ),
+        rows: ReadOnlyArray::from_array(rows.map(row => Some(row.freeze()))),
       },
       defaults: ReadOnlyArray::from_array(defaults),
       cells: ReadOnlyArray::from_array(cells),
@@ -378,49 +483,6 @@ fn[K] BoundTemplate::value(self : BoundTemplate[K], name : String) -> ValueRef? 
     }
   }
   None
-}
-
-///|
-/// Whether `graph` takes numeric `value` for this non-gate target.
-fn BoundTarget::accepts_numeric(
-  self : BoundTarget,
-  graph : @runtime.CompiledGraph,
-  value : Double,
-) -> Bool {
-  match self {
-    Param(target, unit~, scale~) =>
-      graph.param_accepts(target.raw, unit.convert(value) * scale)
-    Value(_, min~, max~, ..) => value >= min && value <= max
-    Gate(_) => false
-  }
-}
-
-///|
-/// Set numeric `value`, which `accepts_numeric` took, in `graph` or its `cells`.
-fn BoundTarget::apply_numeric(
-  self : BoundTarget,
-  graph : @runtime.CompiledGraph,
-  cells : FixedArray[Double],
-  value : Double,
-) -> Unit {
-  match self {
-    Param(target, unit~, scale~) =>
-      graph.assign(target.raw, unit.convert(value) * scale)
-    Value(cell, ..) => cells[cell.index] = value
-    Gate(_) => ()
-  }
-}
-
-///|
-/// Set a gate target open (`true`) or closed (`false`).
-fn BoundTarget::apply_gate(
-  self : BoundTarget,
-  graph : @runtime.CompiledGraph,
-  open : Bool,
-) -> Unit {
-  if self is Gate(gate) {
-    graph.gate(gate.live, open)
-  }
 }
 
 ///|
@@ -459,19 +521,13 @@ fn[K : Eq] BoundTemplate::gate_control(
 }
 
 ///|
-/// Whether `row` is a gate row (every row is non-empty and homogeneous).
-fn row_is_gate(row : ReadOnlyArray[BoundTarget]) -> Bool {
-  row[0] is Gate(_)
-}
-
-///|
 /// The numeric handle of `key`, or `None` when unbound or a gate key.
 fn[K : Eq] SlotTable::param_handle(
   self : SlotTable[K],
   key : K,
 ) -> ParamHandle[K]? {
   guard self.index_of(key) is Some(index) else { return None }
-  guard self.rows[index] is Some(row) && !row_is_gate(row) else { return None }
+  guard self.rows[index] is Some(Numeric(_)) else { return None }
   Some({ index, })
 }
 
@@ -482,7 +538,7 @@ fn[K : Eq] SlotTable::gate_handle(
   key : K,
 ) -> GateHandle[K]? {
   guard self.index_of(key) is Some(index) else { return None }
-  guard self.rows[index] is Some(row) && row_is_gate(row) else { return None }
+  guard self.rows[index] is Some(Gate(_)) else { return None }
   Some({ index, })
 }
 
@@ -529,13 +585,12 @@ fn[K : Eq] SlotTable::index_of(self : SlotTable[K], key : K) -> Int32? {
 
 ///|
 /// The targets of `key`, in binding order; `None` when `key` is unbound.
-/// Allocates nothing.
 pub fn[K : Eq] BindingMap::bindings(
   self : BindingMap[K],
   key : K,
 ) -> ReadOnlyArray[BoundTarget]? {
   match self.slots.index_of(key) {
-    Some(index) => self.slots.rows[index]
+    Some(index) => self.slots.rows[index].map(row => row.to_bound_array())
     None => None
   }
 }

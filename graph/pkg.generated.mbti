@@ -44,13 +44,10 @@ pub impl Show for LivePatchSwapError
 #derive(Eq, @debug.Debug)
 pub(all) suberror PatchError {
   InvalidParamValue(Int32, @vocab.NodeParam, Double)
-  InvalidParamForNode(Int32, Int32, @vocab.NodeParam)
-  DuplicateParamBinding(Int32, Int32, @vocab.NodeParam)
   DuplicateValueBinding(Int32, String)
   InvalidValueRange(Int32, String)
   InvalidScale(Int32)
   OrphanBinding(Int32, Int32)
-  DuplicateGateBinding(Int32, Int32)
   MixedGateAndParamBinding(Int32)
   CrossBuilderSignal
   InvalidRemapRange
@@ -76,7 +73,8 @@ pub fn[K] AudioPatch::last_rejection(Self[K]) -> PatchRejection[K]?
 pub fn[K] AudioPatch::last_sanitized_count(Self[K]) -> Int32
 pub fn[K] AudioPatch::left(Self[K]) -> ArrayView[Float]
 pub fn[K] AudioPatch::mark_samples(Self[K]) -> Unit
-pub fn[K] AudioPatch::process(Self[K], frames? : Int32) -> Unit
+pub fn[K] AudioPatch::process(Self[K]) -> Unit
+pub fn[K] AudioPatch::process_frames(Self[K], Int32) -> Bool
 pub fn[K : Eq] AudioPatch::rebind(Self[K], Patch[K]) -> Self[K]
 pub fn[K] AudioPatch::refused_entry(Self[K]) -> Int32?
 pub fn[K] AudioPatch::reset(Self[K]) -> Unit
@@ -190,13 +188,25 @@ pub fn[K : Eq] LivePatch::gate_control(Self[K], K) -> GateHandle[K]?
 pub fn[K] LivePatch::last_rejection(Self[K]) -> PatchRejection[K]?
 pub fn[K] LivePatch::last_sanitized_count(Self[K]) -> Int32
 pub fn[K] LivePatch::left(Self[K]) -> ArrayView[Float]
-pub fn[K] LivePatch::process(Self[K], frames? : Int32) -> Unit
+pub fn[K] LivePatch::process(Self[K]) -> Unit
+pub fn[K] LivePatch::process_frames(Self[K], Int32) -> Bool
 pub fn[K] LivePatch::right(Self[K]) -> ArrayView[Float]
 pub fn[K : Eq] LivePatch::set(Self[K], K, Double) -> ControlStatus
 pub fn[K : Eq] LivePatch::set_gate(Self[K], K, Bool) -> ControlStatus
 pub fn[K] LivePatch::set_gate_handle(Self[K], GateHandle[K], Bool) -> ControlStatus
 pub fn[K] LivePatch::set_handle(Self[K], ParamHandle[K], Double) -> ControlStatus
 pub fn[K : Eq] LivePatch::swap(Self[K], Patch[K]) -> Unit raise LivePatchSwapError
+
+#derive(Eq, @debug.Debug)
+pub struct ParamBind[K] {
+  key : K
+  unit : ControlUnit
+  scale : Double
+}
+pub fn[K] ParamBind::ParamBind(K, unit? : ControlUnit, scale? : Double) -> Self[K]
+pub fn[K : Eq] ParamBind::equal(Self[K], Self[K]) -> Bool
+pub fn[K : Eq] ParamBind::not_equal(Self[K], Self[K]) -> Bool
+pub fn[K : @debug.Debug] ParamBind::to_repr(Self[K]) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct ParamHandle[K] {
@@ -232,7 +242,7 @@ pub fn[K] Patch::value(Self[K], String) -> ValueRef?
 pub struct PatchBuilder[K] {
   // private fields
 }
-pub fn[K] PatchBuilder::adsr(Self[K], gate? : GateSignal[K], attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double) -> Signal[K]
+pub fn[K] PatchBuilder::adsr(Self[K], gate? : GateSignal[K], attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double, attack_bind? : ParamBind[K], decay_bind? : ParamBind[K], sustain_bind? : ParamBind[K], release_bind? : ParamBind[K]) -> Signal[K]
 pub fn[K] PatchBuilder::constant(Self[K], Double) -> Signal[K]
 pub fn[K] PatchBuilder::feedback(Self[K], (Signal[K]) -> Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::gate(Self[K], K) -> GateSignal[K]
@@ -240,7 +250,7 @@ pub fn[K] PatchBuilder::node_count(Self[K]) -> Int32
 pub fn[K] PatchBuilder::noise(Self[K], seed? : UInt32) -> Signal[K]
 pub fn[K] PatchBuilder::oscillator(Self[K], Signal[K], waveform~ : @dsp.Waveform, phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::param(Self[K], K, default~ : Double, unit? : ControlUnit, scale? : Double) -> Signal[K]
-pub fn[K] PatchBuilder::sample_player(Self[K], number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double) -> Signal[K]
+pub fn[K] PatchBuilder::sample_player(Self[K], number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double, number_bind? : ParamBind[K], pitch_bind? : ParamBind[K], speed_bind? : ParamBind[K], begin_bind? : ParamBind[K], end_bind? : ParamBind[K], loop_samples_bind? : ParamBind[K]) -> Signal[K]
 pub fn[K] PatchBuilder::saw(Self[K], Signal[K], phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::sine(Self[K], Signal[K], phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::square(Self[K], Signal[K], phase? : Signal[K]) -> Signal[K]
@@ -265,18 +275,17 @@ pub impl[K : @debug.Debug] Show for PatchRejection[K]
 pub struct Signal[K] {
   // private fields
 }
-pub fn[K] Signal::apply_envelope(Self[K], Self[K], level? : Double) -> Self[K]
-pub fn[K] Signal::bandpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
-pub fn[K] Signal::bind(Self[K], K, @vocab.NodeParam, unit? : ControlUnit, scale? : Double) -> Self[K]
-pub fn[K] Signal::biquad(Self[K], mode~ : @dsp.BiquadMode, cutoff_hz~ : Double, q~ : Double) -> Self[K]
-pub fn[K] Signal::clip(Self[K], Double) -> Self[K]
-pub fn[K] Signal::delay(Self[K], max_delay~ : Double, delay? : Double, feedback? : Double) -> Self[K]
-pub fn[K] Signal::gain(Self[K], Double) -> Self[K]
-pub fn[K] Signal::highpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
-pub fn[K] Signal::lowpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
+pub fn[K] Signal::apply_envelope(Self[K], Self[K], level? : Double, bind? : ParamBind[K]) -> Self[K]
+pub fn[K] Signal::bandpass(Self[K], cutoff_hz~ : Double, q~ : Double, cutoff_bind? : ParamBind[K], q_bind? : ParamBind[K]) -> Self[K]
+pub fn[K] Signal::biquad(Self[K], mode~ : @dsp.BiquadMode, cutoff_hz~ : Double, q~ : Double, cutoff_bind? : ParamBind[K], q_bind? : ParamBind[K]) -> Self[K]
+pub fn[K] Signal::clip(Self[K], Double, bind? : ParamBind[K]) -> Self[K]
+pub fn[K] Signal::delay(Self[K], max_delay~ : Double, delay? : Double, feedback? : Double, delay_bind? : ParamBind[K], feedback_bind? : ParamBind[K]) -> Self[K]
+pub fn[K] Signal::gain(Self[K], Double, bind? : ParamBind[K]) -> Self[K]
+pub fn[K] Signal::highpass(Self[K], cutoff_hz~ : Double, q~ : Double, cutoff_bind? : ParamBind[K], q_bind? : ParamBind[K]) -> Self[K]
+pub fn[K] Signal::lowpass(Self[K], cutoff_hz~ : Double, q~ : Double, cutoff_bind? : ParamBind[K], q_bind? : ParamBind[K]) -> Self[K]
 pub fn[K] Signal::map_bipolar(Self[K], min~ : Double, max~ : Double) -> Self[K]
 pub fn[K] Signal::map_unit(Self[K], min~ : Double, max~ : Double) -> Self[K]
-pub fn[K] Signal::pan(Self[K], Double) -> StereoSignal[K]
+pub fn[K] Signal::pan(Self[K], Double, bind? : ParamBind[K]) -> StereoSignal[K]
 pub fn[K] Signal::remap(Self[K], from_min~ : Double, from_max~ : Double, to_min~ : Double, to_max~ : Double) -> Self[K]
 pub impl[K] Add for Signal[K]
 pub impl[K] Mul for Signal[K]
@@ -286,14 +295,13 @@ pub impl[K] Sub for Signal[K]
 pub struct StereoSignal[K] {
   // private fields
 }
-pub fn[K] StereoSignal::bandpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
-pub fn[K] StereoSignal::bind(Self[K], K, @vocab.NodeParam, unit? : ControlUnit, scale? : Double) -> Self[K]
-pub fn[K] StereoSignal::biquad(Self[K], mode~ : @dsp.BiquadMode, cutoff_hz~ : Double, q~ : Double) -> Self[K]
-pub fn[K] StereoSignal::clip(Self[K], Double) -> Self[K]
-pub fn[K] StereoSignal::delay(Self[K], max_delay~ : Double, delay? : Double, feedback? : Double) -> Self[K]
-pub fn[K] StereoSignal::gain(Self[K], Double) -> Self[K]
-pub fn[K] StereoSignal::highpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
-pub fn[K] StereoSignal::lowpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
+pub fn[K] StereoSignal::bandpass(Self[K], cutoff_hz~ : Double, q~ : Double, cutoff_bind? : ParamBind[K], q_bind? : ParamBind[K]) -> Self[K]
+pub fn[K] StereoSignal::biquad(Self[K], mode~ : @dsp.BiquadMode, cutoff_hz~ : Double, q~ : Double, cutoff_bind? : ParamBind[K], q_bind? : ParamBind[K]) -> Self[K]
+pub fn[K] StereoSignal::clip(Self[K], Double, bind? : ParamBind[K]) -> Self[K]
+pub fn[K] StereoSignal::delay(Self[K], max_delay~ : Double, delay? : Double, feedback? : Double, delay_bind? : ParamBind[K], feedback_bind? : ParamBind[K]) -> Self[K]
+pub fn[K] StereoSignal::gain(Self[K], Double, bind? : ParamBind[K]) -> Self[K]
+pub fn[K] StereoSignal::highpass(Self[K], cutoff_hz~ : Double, q~ : Double, cutoff_bind? : ParamBind[K], q_bind? : ParamBind[K]) -> Self[K]
+pub fn[K] StereoSignal::lowpass(Self[K], cutoff_hz~ : Double, q~ : Double, cutoff_bind? : ParamBind[K], q_bind? : ParamBind[K]) -> Self[K]
 pub fn[K] StereoSignal::mixdown(Self[K]) -> Signal[K]
 pub impl[K] Neg for StereoSignal[K]
 

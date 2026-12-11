@@ -30,9 +30,12 @@ fn pool_templates() -> Array[@graph.Patch[@control.Control]] raise {
         p.param(@control.Control::Note, default=220.0, unit=MidiToHz),
         waveform=Saw,
       )
-      let filter = osc
-        .biquad(mode=LowPass, cutoff_hz=3000.0, q=0.9)
-        .bind(Lpf, Cutoff)
+      let filter = osc.biquad(
+        mode=LowPass,
+        cutoff_hz=3000.0,
+        q=0.9,
+        cutoff_bind=@graph.ParamBind(Lpf),
+      )
       let env = p.adsr(
         attack=0.0005,
         decay=0.001,
@@ -62,21 +65,23 @@ fn pool_templates() -> Array[@graph.Patch[@control.Control]] raise {
         p.param(@control.Control::Note, default=220.0, unit=MidiToHz),
         waveform=Saw,
       )
-      let filter = osc
-        .biquad(mode=LowPass, cutoff_hz=3000.0, q=0.9)
-        .bind(Lpf, Cutoff, scale=0.5)
-      let env = p
-        .adsr(
-          attack=0.0005,
-          decay=0.001,
-          sustain=0.6,
-          release=0.003,
-          gate=p.gate(Gate),
-        )
-        .bind(Attack, Attack)
-        .bind(Decay, Decay)
-        .bind(Sustain, Sustain)
-        .bind(Release, Release)
+      let filter = osc.biquad(
+        mode=LowPass,
+        cutoff_hz=3000.0,
+        q=0.9,
+        cutoff_bind=@graph.ParamBind(Lpf, scale=0.5),
+      )
+      let env = p.adsr(
+        attack=0.0005,
+        decay=0.001,
+        sustain=0.6,
+        release=0.003,
+        gate=p.gate(Gate),
+        attack_bind=@graph.ParamBind(Attack),
+        decay_bind=@graph.ParamBind(Decay),
+        sustain_bind=@graph.ParamBind(Sustain),
+        release_bind=@graph.ParamBind(Release),
+      )
       filter * env
     }),
   ]
@@ -507,7 +512,9 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
       release=0.002,
       gate=p.gate(Gate),
     )
-    (filter * env).gain(1.0).bind(Speed, Gain).gain(1.0).bind(Speed, Gain)
+    (filter * env)
+    .gain(1.0, bind=@graph.ParamBind(Speed))
+    .gain(1.0, bind=@graph.ParamBind(Speed))
   })
   let voices = 1 + gen.next(4)
   let pool = @voice.VoicePool(template, ctx, max_voices=voices)

@@ -483,7 +483,7 @@ test "Retune preflights later voices before mutating the first voice" {
           gate=b.gate(Gate),
         )
         let osc = b.oscillator(b.param(Note, default=440.0), waveform=Sine)
-        osc.apply_envelope(env, level=1.0).bind(Gain, @moondsp.NodeParam::Gain)
+        osc.apply_envelope(env, level=1.0, bind=@moondsp.ParamBind(Gain))
       }),
     )
     // A distinct entry starts while the retiring original voice is still held.

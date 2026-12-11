@@ -42,10 +42,8 @@ fn feedback_loop_interprets(seed : Int32) -> Bool raise {
       p
       .feedback(prev => {
         (src + prev)
-        .gain(fb_gain)
-        .bind(Ctl::Param("fb", Gain), Gain)
-        .clip(threshold)
-        .bind(Ctl::Param("clip", Threshold), Threshold)
+        .gain(fb_gain, bind=@graph.ParamBind(Ctl::Param("fb", Gain)))
+        .clip(threshold, bind=@graph.ParamBind(Ctl::Param("clip", Threshold)))
       })
       .pan(pan_pos)
     })
@@ -54,10 +52,8 @@ fn feedback_loop_interprets(seed : Int32) -> Bool raise {
       let src = p.constant(input_level)
       p.feedback(prev => {
         (src + prev)
-        .gain(fb_gain)
-        .bind(Ctl::Param("fb", Gain), Gain)
-        .clip(threshold)
-        .bind(Ctl::Param("clip", Threshold), Threshold)
+        .gain(fb_gain, bind=@graph.ParamBind(Ctl::Param("fb", Gain)))
+        .clip(threshold, bind=@graph.ParamBind(Ctl::Param("clip", Threshold)))
       })
     })
   }

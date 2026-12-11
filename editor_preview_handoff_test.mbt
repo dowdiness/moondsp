@@ -7,16 +7,14 @@ test "editor preview handoff: stages topology replacement and parameter update" 
   let initial : @moondsp.Patch[TestKey] = @moondsp.Patch::build(p => {
     p
     .oscillator(p.constant(440.0), waveform=Sine)
-    .gain(0.3)
-    .bind(Param("gain", Gain), Gain)
+    .gain(0.3, bind=@moondsp.ParamBind(Param("gain", @moondsp.NodeParam::Gain)))
   })
   let preview = @moondsp.LivePatch(initial, ctx, crossfade_samples=16)
 
   let replacement : @moondsp.Patch[TestKey] = @moondsp.Patch::build(p => {
     p
     .oscillator(p.constant(440.0), waveform=Sine)
-    .gain(0.3)
-    .bind(Param("gain", Gain), Gain)
+    .gain(0.3, bind=@moondsp.ParamBind(Param("gain", @moondsp.NodeParam::Gain)))
     .clip(0.75)
   })
   @debug.assert_eq(replacement.bindings().length(), 1)
