@@ -128,7 +128,7 @@ The criterion **fails** with STRIKE's lengths: −53.1 dBFS after a strike from 
 
 ## Generated code
 
-[`voice-codegen.py`](voice-codegen.py) builds `scripts/native_render_allocations` (candidates, comparison variants and `dsp`'s Double parts in one program) for Cortex-M33 with `-fno-inline`, so each function keeps its body. It also builds [`voice-probe.mbt.txt`](voice-probe.mbt.txt) against a copy of both packages on wasm-gc and JS. From fixed roots (`HitVoice::tick`, `render`, `strike`, `OscQ32::tick_sine`, `StepSmoother::tick`, `set_target`, `Ramp::tick`, `set_target`, `Envelope::tick`, `gate_on`, `gate_off`, `StepQ32::from_turns_float`, and the binary32 variants) it follows every call and checks each function reached. On Cortex-M33 a call must go to another reached MoonBit function or to an allowlisted single-precision or runtime helper; on wasm-gc no `f64` operation, conversion or allocation may appear. A missing root fails the check; helpers are covered by following calls from the roots. wasm-gc functions are read as balanced forms, and a reached body that is empty or unbalanced fails. No reached function may call indirectly (`call_ref` or `call_indirect` on wasm-gc, `blx`/`bx` through a register on Cortex-M33). On JS every call must resolve to a reached function or an allowlisted runtime helper, and only allocation patterns are checked, except in the cold bounds trap `$oob`. It passes, and fails when a Double operation is put into `Envelope::enter`. Selected Cortex-M33 rows (instructions, relocation lines excluded):
+[`voice-codegen.py`](voice-codegen.py) builds `scripts/native_render_allocations` (candidates, comparison variants and `dsp`'s Double parts in one program) for Cortex-M33 with `-fno-inline`, so each function keeps its body. It also builds [`voice-probe.mbt.txt`](voice-probe.mbt.txt) against a copy of both packages on wasm-gc and JS. From fixed roots (`HitVoice::tick`, `render`, `strike`, `OscQ32::tick_sine`, `StepSmoother::tick`, `set_target`, `Ramp::tick`, `set_target`, `Envelope::tick`, `gate_on`, `gate_off`, `StepQ32::from_turns_float`, and the binary32 variants) it follows every call and checks each function reached. On Cortex-M33 a call must go to another reached MoonBit function or to an allowlisted single-precision or runtime helper; on wasm-gc no `f64` operation, conversion or allocation may appear. A missing root fails the check; helpers are covered by following calls from the roots. wasm-gc functions are read as balanced forms, and a reached body that is empty or unbalanced fails. No reached function may call indirectly (`call_ref` or `call_indirect` on wasm-gc, `blx`/`bx` through a register on Cortex-M33). On JS every call must resolve to a reached function or an allowlisted runtime helper, and only allocation patterns are checked, except in the cold bounds trap `$oob`. It passes. Each guard was checked by a mutation after the second review: a Double multiply in `Envelope::enter` fails on Cortex-M33 (`__aeabi_dmul` and both conversions) and wasm-gc (`f64` and promote/demote); a call through a stored closure in `Envelope::enter` fails on all three (`blx` through a register, `call_ref`, an unresolved JS call). Selected Cortex-M33 rows (instructions, relocation lines excluded):
 
 | Function | Instructions | Calls |
 |---|---:|---|
@@ -148,20 +148,19 @@ The criterion **fails** with STRIKE's lengths: −53.1 dBFS after a strike from 
 
 ## Host timings
 
-`moon bench` on the shared host, µs per 256 calls: the median of two runs, each the mean of 10 batches; these do not predict a Cortex-M33 without a double-precision FPU. Each part sums its values locally and keeps the sum once per 256 calls: core's `Bench::keep` allocates on every call, and an earlier table that kept every value measured that allocation more than the parts (about 2.5 µs per 256 calls for every cheap part). The Q0.32 PM pair converts its modulator step every sample, as the board part does.
+`moon bench` on the shared host with nothing else running, µs per 256 calls: the median of two runs on the final code, each the mean of 10 batches; these do not predict a Cortex-M33 without a double-precision FPU. Each part sums its values locally and keeps the sum once per 256 calls: core's `Bench::keep` allocates on every call, and an earlier table that kept every value measured that allocation more than the parts (about 2.5 µs per 256 calls for every cheap part). The Q0.32 PM pair converts its modulator step every sample, as the board part does.
 
 | Part | native | wasm-gc | JS |
 |---|---:|---:|---:|
-| sine, `dsp` `Oscillator` | 2.23 | 3.46 | 2.88 |
-| sine, Q0.32 | 0.20 | 0.36 | 2.18 |
-| sine, binary32 phase | 0.52 | 0.90 | 4.64 |
-| PM pair, `dsp` (with `scale` per sample) / Q0.32 (step converted per sample) | 6.62 / 1.85 | 7.89 / 3.23 | 7.28 / 11.38 |
-| ramp moving, `dsp` / `Ramp` | 0.88 / 0.21 | 0.92 / 0.21 | 0.88 / 0.54 |
-| ADSR decaying, `dsp` / `Envelope` | 0.73 / 0.21 | 0.98 / 0.40 | 0.78 / 0.59 |
-| glide, `dsp` / `StepSmoother` | 1.54 / 1.46 | 1.44 / 1.49 | 1.33 / 2.72 |
-| voice struck every block, Double mirror / candidates | 11.74 / 5.01 | 19.28 / 9.06 | 23.24 / **29.30** |
-
-Four voices rendered into one block, native only: 45.88 µs for the Double mirror, 20.12 µs for the candidates. The Double mirror's `strike` takes tunings and stage times prepared outside the timed loop, as the candidate's does. On JS the candidate voice takes 26 % more time than the Double mirror, because of `Math.fround` and unsigned-integer coercions; the glide and PM pair are slower there too. The browser renders on wasm-gc, where the voice takes 53 % less time (2.1×); the JS backend does not render audio today. On the host the Q0.32 glide is no faster than `dsp`'s, and slower on wasm-gc; on the board it takes 0.507 µs against 1.420 µs for the `Double` glide with its weight checked once ([Board measurements](#board-measurements)).
+| sine, `dsp` `Oscillator` | 2.35 | 3.54 | 2.83 |
+| sine, Q0.32 | 0.21 | 0.37 | 2.15 |
+| sine, binary32 phase | 0.54 | 0.91 | 4.67 |
+| PM pair, `dsp` (with `scale` per sample) / Q0.32 (step converted per sample) | 6.89 / 1.89 | 7.95 / 3.21 | 7.33 / 11.84 |
+| ramp moving, `dsp` / `Ramp` | 0.88 / 0.21 | 0.90 / 0.20 | 0.89 / 0.54 |
+| ADSR decaying, `dsp` / `Envelope` | 0.75 / 0.21 | 0.96 / 0.40 | 0.78 / 0.59 |
+| glide, `dsp` / `StepSmoother` | 1.33 / 1.42 | 1.44 / 1.46 | 1.33 / 2.56 |
+| voice struck every block, Double mirror / candidates | 11.67 / 5.20 | 18.81 / 8.99 | 22.61 / **28.77** |
+| four voices into one block, Double mirror / candidates | 47.45 / 21.63 | 73.84 / 48.28 | 91.96 / **122.53** | The Double mirror's `strike` takes tunings and stage times prepared outside the timed loop, as the candidate's does. On JS the candidate voice takes 27 % more time than the Double mirror, because of `Math.fround` and unsigned-integer coercions; the glide and PM pair are slower there too. The browser renders on wasm-gc, where the voice takes 52 % less time (2.1×); the JS backend does not render audio today. On the host the Q0.32 glide is slightly slower than `dsp`'s on native and wasm-gc; on the board it takes 0.507 µs against 1.420 µs for the `Double` glide with its weight checked once ([Board measurements](#board-measurements)).
 
 ## Board estimate
 
