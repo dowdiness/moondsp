@@ -78,7 +78,7 @@ pub fn Instrument::all() -> Array[Instrument] {
 ///|
 /// The instrument a note plays without `.s`.
 pub fn Instrument::default() -> Instrument {
-  Instrument::all()[0]
+  Triangle
 }
 
 ///|
