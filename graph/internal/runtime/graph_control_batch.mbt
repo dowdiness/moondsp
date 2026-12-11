@@ -1,9 +1,16 @@
 ///|
+priv enum BatchKind {
+  Numeric
+  GateOff
+  GateOn
+}
+
+///|
 /// Fixed-capacity staged control writes (numeric parameter or boolean gate).
 pub struct ControlBatch {
   priv slots : FixedArray[Int32]
   priv values : FixedArray[Double]
-  priv gates : FixedArray[Bool]
+  priv kinds : FixedArray[BatchKind]
   priv mut count : Int32
   priv mut overflowed : Bool
 }
@@ -17,7 +24,7 @@ pub fn ControlBatch::with_capacity(capacity : Int32) -> ControlBatch? {
   Some({
     slots: FixedArray::make(capacity, 0),
     values: FixedArray::make(capacity, 0.0),
-    gates: FixedArray::make(capacity, false),
+    kinds: FixedArray::make(capacity, Numeric),
     count: 0,
     overflowed: false,
   })
@@ -60,7 +67,16 @@ pub fn ControlBatch::value(self : ControlBatch, index : Int32) -> Double {
 ///|
 /// Whether the `index`-th entry is a gate write.
 pub fn ControlBatch::is_gate(self : ControlBatch, index : Int32) -> Bool {
-  self.gates[index]
+  match self.kinds[index] {
+    GateOff | GateOn => true
+    Numeric => false
+  }
+}
+
+///|
+/// The boolean value of the `index`-th gate entry (`true` for gate-on).
+pub fn ControlBatch::gate_value(self : ControlBatch, index : Int32) -> Bool {
+  self.kinds[index] is GateOn
 }
 
 ///|
@@ -77,7 +93,7 @@ pub fn ControlBatch::push(
   }
   self.slots[self.count] = slot
   self.values[self.count] = value
-  self.gates[self.count] = false
+  self.kinds[self.count] = Numeric
   self.count += 1
   true
 }
@@ -95,8 +111,8 @@ pub fn ControlBatch::push_gate(
     return false
   }
   self.slots[self.count] = slot
-  self.values[self.count] = if open { 1.0 } else { 0.0 }
-  self.gates[self.count] = true
+  self.values[self.count] = 0.0
+  self.kinds[self.count] = if open { GateOn } else { GateOff }
   self.count += 1
   true
 }

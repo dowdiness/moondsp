@@ -1,45 +1,12 @@
 ///|
-test "build: a key binding one parameter twice returns DuplicateParamBinding, whatever its scale" {
-  let result : Result[@moondsp.Patch[String], @moondsp.PatchError] = Ok(
-    @moondsp.Patch::build(p => {
-      let freq = p.constant(440.0)
-      let amp = p.oscillator(freq, waveform=Sine).gain(0.3)
-      ignore(freq.bind("freq", Value))
-      ignore(amp.bind("freq", Gain))
-      ignore(freq.bind("freq", Value, scale=2.0))
-      amp
-    }),
-  ) catch {
-    e => Err(e)
-  }
-  assert_true(
-    result is Err(@moondsp.PatchError::DuplicateParamBinding(2, _, Value)),
-  )
-}
-
-///|
-test "build: multiple keys mapping to same node and param are allowed" {
-  let result : Result[@moondsp.Patch[String], @moondsp.PatchError] = Ok(
-    @moondsp.Patch::build(p => {
-      let freq = p.constant(440.0).bind("freq", Value).bind("note", Value)
-      p.oscillator(freq, waveform=Sine)
-    }),
-  ) catch {
-    e => Err(e)
-  }
-  assert_true(result is Ok(_))
-}
-
-///|
 test "build: a binding on a node optimize_graph eliminated returns the first one's OrphanBinding" {
   let result : Result[@moondsp.Patch[String], @moondsp.PatchError] = Ok(
     @moondsp.Patch::build(p => {
       let osc = p.oscillator(p.constant(440.0), waveform=Sine)
       let _ = p
         .oscillator(p.constant(880.0), waveform=Sine)
-        .gain(0.5)
-        .bind("orphan_a", Gain)
-        .bind("orphan_b", Gain)
+        .gain(0.5, bind=@moondsp.ParamBind("orphan_a"))
+        .gain(0.5, bind=@moondsp.ParamBind("orphan_b"))
       osc.gain(0.3)
     }),
   ) catch {
@@ -49,54 +16,24 @@ test "build: a binding on a node optimize_graph eliminated returns the first one
 }
 
 ///|
-test "build: a binding with several errors reports duplicate, scale, param, then liveness" {
-  // Duplicate takes precedence over invalid scale.
-  let dup : Result[@moondsp.Patch[String], @moondsp.PatchError] = Ok(
-    @moondsp.Patch::build(p => {
-      let freq = p.constant(440.0).bind("k", Value).bind("k", Value, scale=0.0)
-      p.oscillator(freq, waveform=Sine).gain(0.3)
-    }),
-  ) catch {
-    e => Err(e)
-  }
-  assert_true(
-    dup is Err(@moondsp.PatchError::DuplicateParamBinding(1, _, Value)),
-  )
-  // Invalid scale takes precedence over invalid param for node.
+test "build: invalid scale takes precedence over OrphanBinding" {
   let bad_scale : Result[@moondsp.Patch[String], @moondsp.PatchError] = Ok(
     @moondsp.Patch::build(p => {
-      let freq = p.constant(440.0)
       let _ = p
         .oscillator(p.constant(880.0), waveform=Sine)
-        .bind("k", DelayTime, scale=0.0)
-      p.oscillator(freq.bind("k", Value), waveform=Sine).gain(0.3)
+        .gain(0.5, bind=@moondsp.ParamBind("k", scale=0.0))
+      p.oscillator(p.param("k", default=440.0), waveform=Sine).gain(0.3)
     }),
   ) catch {
     e => Err(e)
   }
   assert_true(bad_scale is Err(@moondsp.PatchError::InvalidScale(0)))
-  // InvalidParamForNode takes precedence over OrphanBinding.
-  let bad_param : Result[@moondsp.Patch[String], @moondsp.PatchError] = Ok(
-    @moondsp.Patch::build(p => {
-      let freq = p.constant(440.0).bind("k", Value)
-      let osc = p.oscillator(freq, waveform=Sine)
-      let _ = p
-        .oscillator(p.constant(880.0), waveform=Sine)
-        .bind("k", DelayTime)
-      osc.gain(0.3)
-    }),
-  ) catch {
-    e => Err(e)
-  }
-  assert_true(
-    bad_param is Err(@moondsp.PatchError::InvalidParamForNode(1, _, DelayTime)),
-  )
 }
 
 ///|
 test "build: constant-fed source and Gain bindings remain valid" {
   let patch : @moondsp.Patch[String] = @moondsp.Patch::build(p => {
-    p.constant(1.0).bind("base", Value).gain(0.3).bind("gain", Gain)
+    p.param("base", default=1.0).gain(0.3, bind=@moondsp.ParamBind("gain"))
   })
   @debug.assert_eq(patch.bindings().length(), 2)
 }
@@ -134,9 +71,13 @@ test "bindings convert score units and route voice-frame keys" {
         p.param("note", default=440.0, unit=MidiToHz),
         waveform=Sine,
       )
-      let env = p
-        .adsr(attack=0.005, decay=0.01, sustain=1.0, release=0.05)
-        .bind("attack", Attack)
+      let env = p.adsr(
+        attack=0.005,
+        decay=0.01,
+        sustain=1.0,
+        release=0.05,
+        attack_bind=@moondsp.ParamBind("attack"),
+      )
       @moondsp.VoiceParam::Pan.bind_to(p, "pan")
       osc.apply_envelope(env, level=1.0)
     }) : @moondsp.Patch[String]).bindings()

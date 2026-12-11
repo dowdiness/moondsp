@@ -139,7 +139,7 @@ test "set a mounted gain by key" {
   )
   let engine = @engine.PatchEngine::PatchEngine(context)
   let template : @graph.Patch[String] = @graph.Patch::build(p => {
-    p.constant(1.0).gain(0.5).bind("level", Gain)
+    p.constant(1.0).gain(0.5, bind=@graph.ParamBind("level"))
   })
   let sound = engine.mount(template)
   let level = template.control("level").unwrap()

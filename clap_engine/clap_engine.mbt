@@ -313,11 +313,13 @@ fn synth_template() -> @moondsp.Patch[@moondsp.Control] {
     )
     b
     .saw(freq)
-    .lowpass(cutoff_hz=DEFAULT_CUTOFF_HZ, q=DEFAULT_RESONANCE)
-    .bind(Lpf, Cutoff)
-    .bind(LpfResonance, Q)
-    .apply_envelope(env, level=1.0)
-    .bind(Gain, Gain)
+    .lowpass(
+      cutoff_hz=DEFAULT_CUTOFF_HZ,
+      q=DEFAULT_RESONANCE,
+      cutoff_bind=@moondsp.ParamBind(Lpf),
+      q_bind=@moondsp.ParamBind(LpfResonance),
+    )
+    .apply_envelope(env, level=1.0, bind=@moondsp.ParamBind(Gain))
   }) catch {
     error => abort("the default synth template is valid: \{error}")
   }

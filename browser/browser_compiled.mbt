@@ -12,8 +12,7 @@ let compiled : GraphSlot[CompiledProof] = GraphSlot(compile=fn(ctx) raise {
   let patch = try! @moondsp.Patch::build(b => {
     b
     .triangle(b.param("osc", default=BROWSER_COMPILED_DEFAULT_FREQ))
-    .gain(BROWSER_COMPILED_DEFAULT_GAIN)
-    .bind("gain", Gain)
+    .gain(BROWSER_COMPILED_DEFAULT_GAIN, bind=@moondsp.ParamBind("gain"))
     .clip(BROWSER_COMPILED_CLIP_THRESHOLD)
   })
   let graph = @moondsp.AudioPatch(patch, ctx, channels=Mono)

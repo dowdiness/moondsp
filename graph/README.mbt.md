@@ -119,7 +119,7 @@ test "retune a compiled graph" {
     block_size=4,
   )
   let patch : @graph.Patch[String] = @graph.Patch::build(p => {
-    p.constant(1.0).gain(0.25).bind("level", Gain)
+    p.constant(1.0).gain(0.25, bind=@graph.ParamBind("level"))
   })
   let compiled = @graph.AudioPatch(patch, context)
   let level = patch.control("level").unwrap()
@@ -187,7 +187,7 @@ test "modulate a carrier's phase" {
   )
   let patch : @graph.Patch[String] = @graph.Patch::build(p => {
     let mod_osc = p.sine(p.constant(440.0))
-    let index = mod_osc.gain(0.25).bind("index", Gain)
+    let index = mod_osc.gain(0.25, bind=@graph.ParamBind("index"))
     p.oscillator(p.constant(220.0), waveform=Sine, phase=index)
   })
   let compiled = @graph.AudioPatch(patch, context)

@@ -28,7 +28,8 @@ pub fn CompiledGraph::last_sanitized_count(Self) -> Int32
 pub fn CompiledGraph::left(Self) -> @dsp.AudioBuffer
 pub fn CompiledGraph::mark_samples(Self) -> Unit
 pub fn CompiledGraph::param_accepts(Self, @model.ParamTarget, Double) -> Bool
-pub fn CompiledGraph::process(Self, frames? : Int32) -> Unit
+pub fn CompiledGraph::process(Self) -> Unit
+pub fn CompiledGraph::process_frames(Self, Int32) -> Bool
 pub fn CompiledGraph::reset_runtime_state(Self) -> Unit
 pub fn CompiledGraph::right(Self) -> @dsp.AudioBuffer
 
@@ -37,6 +38,7 @@ pub struct ControlBatch {
 }
 pub fn ControlBatch::capacity(Self) -> Int32
 pub fn ControlBatch::clear(Self) -> Unit
+pub fn ControlBatch::gate_value(Self, Int32) -> Bool
 pub fn ControlBatch::is_gate(Self, Int32) -> Bool
 pub fn ControlBatch::length(Self) -> Int32
 pub fn ControlBatch::overflowed(Self) -> Bool

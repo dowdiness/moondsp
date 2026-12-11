@@ -26,7 +26,7 @@ fn[K] pm_play(
 ) -> Array[Double]? {
   let samples = []
   for size in sizes {
-    dsp.process(frames=size)
+    ignore(dsp.process_frames(size))
     guard dsp.last_sanitized_count() == 0 else { return None }
     for i in 0..<size {
       samples.push(dsp.left()[i].to_double())
@@ -188,8 +188,8 @@ fn pm_invalid_offset_holds(seed : Int32) -> Bool raise {
   let freq_hz = gen.between(-30000.0, 30000.0)
   let waveform = pm_waveform(gen)
   let patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
-    let a = p.constant(0.0).bind(Ctl::Param("a", Value), Value)
-    let b = p.constant(0.0).bind(Ctl::Param("b", Value), Value)
+    let a = p.param(Ctl::Param("a", Value), default=0.0)
+    let b = p.param(Ctl::Param("b", Value), default=0.0)
     let offset = a.gain(1.0e30) + b.gain(1.0e30)
     p.oscillator(p.constant(freq_hz), waveform~, phase=offset)
   })

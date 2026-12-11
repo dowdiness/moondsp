@@ -10,12 +10,17 @@ fn transport_fixture(
   )
   let patch : @moondsp.Patch[@moondsp.Control] = @moondsp.Patch::build(p => {
     @moondsp.VoiceParam::Pan.bind_to(p, Pan)
-    let env = p
-      .adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.0, gate=p.gate(Gate))
-      .bind(Attack, @moondsp.NodeParam::Attack)
-      .bind(Decay, @moondsp.NodeParam::Decay)
-      .bind(Sustain, @moondsp.NodeParam::Sustain)
-      .bind(Release, @moondsp.NodeParam::Release)
+    let env = p.adsr(
+      attack=0.0,
+      decay=0.0,
+      sustain=1.0,
+      release=0.0,
+      gate=p.gate(Gate),
+      attack_bind=@moondsp.ParamBind(Attack),
+      decay_bind=@moondsp.ParamBind(Decay),
+      sustain_bind=@moondsp.ParamBind(Sustain),
+      release_bind=@moondsp.ParamBind(Release),
+    )
     p.constant(1.0).apply_envelope(env, level=1.0)
   })
   let pool = @moondsp.VoicePool(patch, ctx, max_voices=4)

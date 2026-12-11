@@ -28,10 +28,8 @@ test "Patch::build supports param, gate, and ControlStatus" {
     let osc = p.saw(freq)
     let env = p.adsr(gate~, attack=0.001, decay=0.05, sustain=0.8, release=0.05)
     (osc * env)
-    .lowpass(cutoff_hz=1200.0, q=1.0)
-    .bind("cutoff", Cutoff)
-    .gain(0.25)
-    .bind("level", Gain)
+    .lowpass(cutoff_hz=1200.0, q=1.0, cutoff_bind=@graph.ParamBind("cutoff"))
+    .gain(0.25, bind=@graph.ParamBind("level"))
   })
 
   let audio = @graph.AudioPatch(synth, context)
@@ -93,30 +91,6 @@ test "Signal::range maps bipolar signal cleanly" {
   let audio = @graph.AudioPatch(patch, context)
   audio.process()
   assert_true(audio.left().all(sample => (sample - 800.0).abs() < 0.01))
-}
-
-///|
-test "Signal::bind works even when called after downstream wiring" {
-  let context = @dsp.DspContext(
-    sample_rate=@dsp.SampleRate(48000.0),
-    block_size=4,
-  )
-  let patch : @graph.Patch[String] = @graph.Patch::build(p => {
-    let src = p.constant(0.5)
-    let scaled = src.gain(0.5)
-    let _ = src.bind("val", Value)
-    scaled
-  })
-  let audio = @graph.AudioPatch(patch, context)
-  audio.process()
-  assert_true(audio.left().all(sample => (sample - 0.25).abs() < 0.0001))
-
-  let val = patch.control("val").unwrap()
-  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=1)
-  assert_true(batch.set(val, 1.0))
-  assert_true(audio.apply(batch) is Applied)
-  audio.process()
-  assert_true(audio.left().all(sample => (sample - 0.5).abs() < 0.0001))
 }
 
 ///|
@@ -369,10 +343,8 @@ test "Patch::build_stereo wires StereoSignal processors and compiles as Stereo" 
     let freq = b.param("freq", default=440.0)
     b
     .sine(freq)
-    .pan(0.8)
-    .bind("pan", Position)
-    .lowpass(cutoff_hz=4000.0, q=0.707)
-    .bind("cutoff", Cutoff)
+    .pan(0.8, bind=@graph.ParamBind("pan"))
+    .lowpass(cutoff_hz=4000.0, q=0.707, cutoff_bind=@graph.ParamBind("cutoff"))
     .delay(max_delay=0.05, delay=0.0, feedback=0.0)
     .gain(0.9)
     .clip(0.95)

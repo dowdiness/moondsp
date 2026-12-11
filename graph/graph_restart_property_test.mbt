@@ -6,7 +6,12 @@ fn restart_template() -> @graph.Patch[Int32] raise {
   @graph.Patch::build(p => {
     let freq = p.param(0, default=220.0, unit=MidiToHz)
     let osc = p.saw(freq)
-    let filter = osc.lowpass(cutoff_hz=2000.0, q=0.7).bind(1, Cutoff).bind(4, Q)
+    let filter = osc.lowpass(
+      cutoff_hz=2000.0,
+      q=0.7,
+      cutoff_bind=@graph.ParamBind(1),
+      q_bind=@graph.ParamBind(4),
+    )
     let gate = p.gate(2)
     let env = p.adsr(
       gate~,
@@ -209,12 +214,23 @@ fn cell_model_case(
     }
   }
   if gen.next(2) == 0 {
-    place((5, FilterQ))
+    keyed.insert(0, (5, FilterQ))
   }
   let patch : @graph.Patch[Int32] = @graph.Patch::build(p => {
     let freq = p.param(0, default=220.0, unit=MidiToHz)
     let osc = p.saw(freq)
-    let mut filter = osc.lowpass(cutoff_hz=2000.0, q=0.7).bind(1, Cutoff)
+    let has_filter_q = keyed.iter().any(entry => entry.1 is FilterQ)
+    let q_bind : @graph.ParamBind[Int32]? = if has_filter_q {
+      Some(@graph.ParamBind(5))
+    } else {
+      None
+    }
+    let filter = osc.lowpass(
+      cutoff_hz=2000.0,
+      q=0.7,
+      cutoff_bind=@graph.ParamBind(1),
+      q_bind?,
+    )
     let gate = p.gate(2)
     let env = p.adsr(
       gate~,
@@ -229,7 +245,7 @@ fn cell_model_case(
           let (name, min, max, default) = specs[index]
           p.value(key=entry.0, name~, min~, max~, default~)
         }
-        FilterQ => filter = filter.bind(5, Q)
+        FilterQ => ()
       }
     }
     filter.apply_envelope(env, level=1.0)

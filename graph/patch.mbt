@@ -4,17 +4,12 @@
 pub(all) suberror PatchError {
   /// The node's parameter value lies outside its domain at every sample rate.
   InvalidParamValue(Int32, NodeParam, Double)
-  InvalidParamForNode(Int32, Int32, NodeParam)
-  /// The binding binds a graph parameter an earlier binding of its key binds.
-  DuplicateParamBinding(Int32, Int32, NodeParam)
   DuplicateValueBinding(Int32, String)
   InvalidValueRange(Int32, String)
   /// The binding's scale on a graph parameter is zero or not finite.
   InvalidScale(Int32)
   /// The binding targets a node that optimization eliminated.
   OrphanBinding(Int32, Int32)
-  /// The binding gates an envelope an earlier binding of its key gates.
-  DuplicateGateBinding(Int32, Int32)
   /// A key was bound to both a gate and a numeric parameter/value target.
   MixedGateAndParamBinding(Int32)
   CrossBuilderSignal
@@ -158,6 +153,49 @@ pub struct StereoSignal[K] {
 pub struct GateSignal[K] {
   priv builder : PatchBuilder[K]
   priv key : K
+}
+
+///|
+/// Typed parameter binding passed directly to node constructors (e.g.
+/// `gain(0.5, bind=ParamBind(Gain))` or
+/// `lowpass(cutoff_hz=800.0, q=1.0, cutoff_bind=ParamBind(Lpf))`).
+/// Because each node constructor only accepts bindings for parameters it owns,
+/// invalid parameter-for-node and duplicate parameter bindings are
+/// unrepresentable at compile time.
+#derive(Debug, Eq)
+pub struct ParamBind[K] {
+  key : K
+  unit : ControlUnit
+  scale : Double
+}
+
+///|
+pub extend ParamBind with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend ParamBind with Eq::{not_equal, equal}
+
+///|
+/// Construct a typed parameter binding for `key` with optional unit conversion
+/// and scale factor.
+pub fn[K] ParamBind::ParamBind(
+  key : K,
+  unit~ : ControlUnit = Linear,
+  scale~ : Double = 1.0,
+) -> ParamBind[K] {
+  { key, unit, scale, }
+}
+
+///|
+fn[K] PatchBuilder::push_bind(
+  self : PatchBuilder[K],
+  id : Int32?,
+  param : NodeParam,
+  bind : ParamBind[K]?,
+) -> Unit {
+  if id is Some(node_id) && bind is Some(b) {
+    self.bindings.push(NodeParam(b.key, node_id, param, b.unit, b.scale))
+  }
 }
 
 ///|
@@ -512,6 +550,10 @@ pub fn[K] PatchBuilder::adsr(
   decay~ : Double,
   sustain~ : Double,
   release~ : Double,
+  attack_bind? : ParamBind[K],
+  decay_bind? : ParamBind[K],
+  sustain_bind? : ParamBind[K],
+  release_bind? : ParamBind[K],
 ) -> Signal[K] {
   let signal = self.add_node(Adsr(attack, decay, sustain, release))
   if gate is Some(g) {
@@ -521,6 +563,10 @@ pub fn[K] PatchBuilder::adsr(
       self.bindings.push(NodeGate(g.key, id))
     }
   }
+  self.push_bind(signal.id, Attack, attack_bind)
+  self.push_bind(signal.id, Decay, decay_bind)
+  self.push_bind(signal.id, Sustain, sustain_bind)
+  self.push_bind(signal.id, Release, release_bind)
   signal
 }
 
@@ -533,8 +579,21 @@ pub fn[K] PatchBuilder::sample_player(
   speed~ : Double,
   begin? : Double,
   end? : Double,
+  number_bind? : ParamBind[K],
+  pitch_bind? : ParamBind[K],
+  speed_bind? : ParamBind[K],
+  begin_bind? : ParamBind[K],
+  end_bind? : ParamBind[K],
+  loop_samples_bind? : ParamBind[K],
 ) -> Signal[K] {
-  self.add_node(SamplePlayer(number, pitch, speed, begin, end))
+  let signal = self.add_node(SamplePlayer(number, pitch, speed, begin, end))
+  self.push_bind(signal.id, Sample, number_bind)
+  self.push_bind(signal.id, Pitch, pitch_bind)
+  self.push_bind(signal.id, Speed, speed_bind)
+  self.push_bind(signal.id, Begin, begin_bind)
+  self.push_bind(signal.id, End, end_bind)
+  self.push_bind(signal.id, LoopSamples, loop_samples_bind)
+  signal
 }
 
 ///|
@@ -586,9 +645,15 @@ pub impl[K] Sub for Signal[K] with fn sub(self, other) {
 
 ///|
 /// Scale signal amplitude by `level`.
-pub fn[K] Signal::gain(self : Signal[K], level : Double) -> Signal[K] {
+pub fn[K] Signal::gain(
+  self : Signal[K],
+  level : Double,
+  bind? : ParamBind[K],
+) -> Signal[K] {
   guard self.id is Some(id) else { return self }
-  self.builder.add_node(Gain(id, level))
+  let out = self.builder.add_node(Gain(id, level))
+  self.builder.push_bind(out.id, Gain, bind)
+  out
 }
 
 ///|
@@ -597,13 +662,16 @@ pub fn[K] Signal::apply_envelope(
   self : Signal[K],
   envelope : Signal[K],
   level~ : Double = 1.0,
+  bind? : ParamBind[K],
 ) -> Signal[K] {
   guard physical_equal(self.builder, envelope.builder) &&
     self.id is Some(a) &&
     envelope.id is Some(e) else {
     return self.builder.fail_signal(CrossBuilderSignal)
   }
-  self.builder.add_node(EnvelopeGain(a, e, level))
+  let out = self.builder.add_node(EnvelopeGain(a, e, level))
+  self.builder.push_bind(out.id, Gain, bind)
+  out
 }
 
 ///|
@@ -613,9 +681,14 @@ pub fn[K] Signal::biquad(
   mode~ : BiquadMode,
   cutoff_hz~ : Double,
   q~ : Double,
+  cutoff_bind? : ParamBind[K],
+  q_bind? : ParamBind[K],
 ) -> Signal[K] {
   guard self.id is Some(id) else { return self }
-  self.builder.add_node(Biquad(id, mode, cutoff_hz, q))
+  let out = self.builder.add_node(Biquad(id, mode, cutoff_hz, q))
+  self.builder.push_bind(out.id, Cutoff, cutoff_bind)
+  self.builder.push_bind(out.id, Q, q_bind)
+  out
 }
 
 ///|
@@ -624,8 +697,10 @@ pub fn[K] Signal::lowpass(
   self : Signal[K],
   cutoff_hz~ : Double,
   q~ : Double,
+  cutoff_bind? : ParamBind[K],
+  q_bind? : ParamBind[K],
 ) -> Signal[K] {
-  self.biquad(mode=LowPass, cutoff_hz~, q~)
+  self.biquad(mode=LowPass, cutoff_hz~, q~, cutoff_bind?, q_bind?)
 }
 
 ///|
@@ -634,8 +709,10 @@ pub fn[K] Signal::highpass(
   self : Signal[K],
   cutoff_hz~ : Double,
   q~ : Double,
+  cutoff_bind? : ParamBind[K],
+  q_bind? : ParamBind[K],
 ) -> Signal[K] {
-  self.biquad(mode=HighPass, cutoff_hz~, q~)
+  self.biquad(mode=HighPass, cutoff_hz~, q~, cutoff_bind?, q_bind?)
 }
 
 ///|
@@ -644,8 +721,10 @@ pub fn[K] Signal::bandpass(
   self : Signal[K],
   cutoff_hz~ : Double,
   q~ : Double,
+  cutoff_bind? : ParamBind[K],
+  q_bind? : ParamBind[K],
 ) -> Signal[K] {
-  self.biquad(mode=BandPass, cutoff_hz~, q~)
+  self.biquad(mode=BandPass, cutoff_hz~, q~, cutoff_bind?, q_bind?)
 }
 
 ///|
@@ -655,25 +734,42 @@ pub fn[K] Signal::delay(
   max_delay~ : Double,
   delay? : Double,
   feedback? : Double,
+  delay_bind? : ParamBind[K],
+  feedback_bind? : ParamBind[K],
 ) -> Signal[K] {
   guard self.id is Some(id) else { return self }
-  self.builder.add_node(Delay(id, max_delay, delay, feedback))
+  let out = self.builder.add_node(Delay(id, max_delay, delay, feedback))
+  self.builder.push_bind(out.id, Feedback, feedback_bind)
+  self.builder.push_bind(out.id, DelayTime, delay_bind)
+  out
 }
 
 ///|
 /// Hard-clip the signal symmetrically at `±threshold`.
-pub fn[K] Signal::clip(self : Signal[K], threshold : Double) -> Signal[K] {
+pub fn[K] Signal::clip(
+  self : Signal[K],
+  threshold : Double,
+  bind? : ParamBind[K],
+) -> Signal[K] {
   guard self.id is Some(id) else { return self }
-  self.builder.add_node(Clip(id, threshold))
+  let out = self.builder.add_node(Clip(id, threshold))
+  self.builder.push_bind(out.id, Threshold, bind)
+  out
 }
 
 ///|
 /// Pan a mono signal to stereo (`-1.0` left, `0.0` center, `1.0` right).
-pub fn[K] Signal::pan(self : Signal[K], position : Double) -> StereoSignal[K] {
+pub fn[K] Signal::pan(
+  self : Signal[K],
+  position : Double,
+  bind? : ParamBind[K],
+) -> StereoSignal[K] {
   guard self.id is Some(id) else {
     return self.builder.fail_stereo_signal(CrossBuilderSignal)
   }
-  self.builder.add_stereo_node(Pan(id, position))
+  let out = self.builder.add_stereo_node(Pan(id, position))
+  self.builder.push_bind(out.id, Position, bind)
+  out
 }
 
 ///|
@@ -723,21 +819,6 @@ pub fn[K] Signal::remap(
 }
 
 ///|
-/// Bind control `key` to `param` on this signal's node.
-pub fn[K] Signal::bind(
-  self : Signal[K],
-  key : K,
-  param : NodeParam,
-  unit~ : ControlUnit = Linear,
-  scale~ : Double = 1.0,
-) -> Signal[K] {
-  if self.id is Some(id) {
-    self.builder.bindings.push(NodeParam(key, id, param, unit, scale))
-  }
-  self
-}
-
-///|
 /// Sum a stereo signal back to mono.
 pub fn[K] StereoSignal::mixdown(self : StereoSignal[K]) -> Signal[K] {
   guard self.id is Some(id) else {
@@ -757,9 +838,12 @@ pub impl[K] Neg for StereoSignal[K] with fn neg(self) {
 pub fn[K] StereoSignal::gain(
   self : StereoSignal[K],
   level : Double,
+  bind? : ParamBind[K],
 ) -> StereoSignal[K] {
   guard self.id is Some(id) else { return self }
-  self.builder.add_stereo_node(Gain(id, level))
+  let out = self.builder.add_stereo_node(Gain(id, level))
+  self.builder.push_bind(out.id, Gain, bind)
+  out
 }
 
 ///|
@@ -769,9 +853,14 @@ pub fn[K] StereoSignal::biquad(
   mode~ : BiquadMode,
   cutoff_hz~ : Double,
   q~ : Double,
+  cutoff_bind? : ParamBind[K],
+  q_bind? : ParamBind[K],
 ) -> StereoSignal[K] {
   guard self.id is Some(id) else { return self }
-  self.builder.add_stereo_node(Biquad(id, mode, cutoff_hz, q))
+  let out = self.builder.add_stereo_node(Biquad(id, mode, cutoff_hz, q))
+  self.builder.push_bind(out.id, Cutoff, cutoff_bind)
+  self.builder.push_bind(out.id, Q, q_bind)
+  out
 }
 
 ///|
@@ -780,8 +869,10 @@ pub fn[K] StereoSignal::lowpass(
   self : StereoSignal[K],
   cutoff_hz~ : Double,
   q~ : Double,
+  cutoff_bind? : ParamBind[K],
+  q_bind? : ParamBind[K],
 ) -> StereoSignal[K] {
-  self.biquad(mode=LowPass, cutoff_hz~, q~)
+  self.biquad(mode=LowPass, cutoff_hz~, q~, cutoff_bind?, q_bind?)
 }
 
 ///|
@@ -790,8 +881,10 @@ pub fn[K] StereoSignal::highpass(
   self : StereoSignal[K],
   cutoff_hz~ : Double,
   q~ : Double,
+  cutoff_bind? : ParamBind[K],
+  q_bind? : ParamBind[K],
 ) -> StereoSignal[K] {
-  self.biquad(mode=HighPass, cutoff_hz~, q~)
+  self.biquad(mode=HighPass, cutoff_hz~, q~, cutoff_bind?, q_bind?)
 }
 
 ///|
@@ -800,8 +893,10 @@ pub fn[K] StereoSignal::bandpass(
   self : StereoSignal[K],
   cutoff_hz~ : Double,
   q~ : Double,
+  cutoff_bind? : ParamBind[K],
+  q_bind? : ParamBind[K],
 ) -> StereoSignal[K] {
-  self.biquad(mode=BandPass, cutoff_hz~, q~)
+  self.biquad(mode=BandPass, cutoff_hz~, q~, cutoff_bind?, q_bind?)
 }
 
 ///|
@@ -811,9 +906,14 @@ pub fn[K] StereoSignal::delay(
   max_delay~ : Double,
   delay? : Double,
   feedback? : Double,
+  delay_bind? : ParamBind[K],
+  feedback_bind? : ParamBind[K],
 ) -> StereoSignal[K] {
   guard self.id is Some(id) else { return self }
-  self.builder.add_stereo_node(Delay(id, max_delay, delay, feedback))
+  let out = self.builder.add_stereo_node(Delay(id, max_delay, delay, feedback))
+  self.builder.push_bind(out.id, Feedback, feedback_bind)
+  self.builder.push_bind(out.id, DelayTime, delay_bind)
+  out
 }
 
 ///|
@@ -821,22 +921,10 @@ pub fn[K] StereoSignal::delay(
 pub fn[K] StereoSignal::clip(
   self : StereoSignal[K],
   threshold : Double,
+  bind? : ParamBind[K],
 ) -> StereoSignal[K] {
   guard self.id is Some(id) else { return self }
-  self.builder.add_stereo_node(Clip(id, threshold))
-}
-
-///|
-/// Bind control `key` to `param` on this stereo signal's node.
-pub fn[K] StereoSignal::bind(
-  self : StereoSignal[K],
-  key : K,
-  param : NodeParam,
-  unit~ : ControlUnit = Linear,
-  scale~ : Double = 1.0,
-) -> StereoSignal[K] {
-  if self.id is Some(id) {
-    self.builder.bindings.push(NodeParam(key, id, param, unit, scale))
-  }
-  self
+  let out = self.builder.add_stereo_node(Clip(id, threshold))
+  self.builder.push_bind(out.id, Threshold, bind)
+  out
 }

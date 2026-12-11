@@ -16,10 +16,8 @@ let exit_deliverable : GraphSlot[ExitDeliverable] = GraphSlot(compile=fn(
     let carrier_freq = lfo.map_bipolar(min=200.0, max=400.0)
     b
     .sine(carrier_freq)
-    .lowpass(cutoff_hz=800.0, q=1.0)
-    .bind("filter", Cutoff)
-    .gain(0.3)
-    .bind("master_gain", Gain)
+    .lowpass(cutoff_hz=800.0, q=1.0, cutoff_bind=@moondsp.ParamBind("filter"))
+    .gain(0.3, bind=@moondsp.ParamBind("master_gain"))
   })
   let graph = @moondsp.AudioPatch(patch, ctx, channels=Mono)
   let lfo_rate = graph.control("lfo_rate").unwrap()

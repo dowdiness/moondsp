@@ -284,7 +284,7 @@ pub fn tick_demo(calls : Int32) -> Double {
 /// A sine through a gain: key 0 sets the gain, key 1 the frequency.
 fn keyed(context : @dsp.DspContext) -> @graph.AudioPatch[Int32] {
   let template : @graph.Patch[Int32] = @graph.Patch::build(b => {
-    b.sine(b.param(1, default=220.0)).gain(0.5).bind(0, Gain)
+    b.sine(b.param(1, default=220.0)).gain(0.5, bind=@graph.ParamBind(0))
   }) catch {
     _ => abort("bind keyed")
   }
@@ -325,7 +325,9 @@ pub fn keyed_set(blocks : Int32) -> Double {
 /// A saw through a low-pass filter: key 0 sets the cutoff.
 fn filtered(context : @dsp.DspContext) -> @graph.AudioPatch[Int32] {
   let template : @graph.Patch[Int32] = @graph.Patch::build(b => {
-    b.saw(b.constant(220.0)).lowpass(cutoff_hz=3000.0, q=0.9).bind(0, Cutoff)
+    b
+    .saw(b.constant(220.0))
+    .lowpass(cutoff_hz=3000.0, q=0.9, cutoff_bind=@graph.ParamBind(0))
   }) catch {
     _ => abort("bind filtered")
   }
@@ -431,7 +433,11 @@ fn onset_template() -> @graph.Patch[@control.Control] {
     let osc = b.saw(
       b.param(@control.Control::Note, default=220.0, unit=MidiToHz),
     )
-    let filter = osc.lowpass(cutoff_hz=3000.0, q=0.9).bind(Lpf, Cutoff)
+    let filter = osc.lowpass(
+      cutoff_hz=3000.0,
+      q=0.9,
+      cutoff_bind=@graph.ParamBind(Lpf),
+    )
     let env = b.adsr(
       gate=b.gate(Gate),
       attack=0.0005,
@@ -553,18 +559,17 @@ fn held_pool(context : @dsp.DspContext) -> @voice.VoicePool {
     let osc = b.saw(
       b.param(@control.Control::Note, default=220.0, unit=MidiToHz),
     )
-    let env = b
-      .adsr(
-        gate=b.gate(Gate),
-        attack=0.0005,
-        decay=0.001,
-        sustain=0.6,
-        release=0.002,
-      )
-      .bind(Attack, Attack)
-      .bind(Decay, Decay)
-      .bind(Sustain, Sustain)
-      .bind(Release, Release)
+    let env = b.adsr(
+      gate=b.gate(Gate),
+      attack=0.0005,
+      decay=0.001,
+      sustain=0.6,
+      release=0.002,
+      attack_bind=@graph.ParamBind(Attack),
+      decay_bind=@graph.ParamBind(Decay),
+      sustain_bind=@graph.ParamBind(Sustain),
+      release_bind=@graph.ParamBind(Release),
+    )
     osc * env
   }) catch {
     _ => abort("bind held voice")

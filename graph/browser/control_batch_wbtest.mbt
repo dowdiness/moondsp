@@ -107,9 +107,14 @@ test "numeric gates retain supplied order and reject atomically" {
   )
   let patch = @graph.Patch::build(b => {
     let _ = b.constant(99.0)
-    b
-    .adsr(gate=b.gate(0), attack=0.0, decay=0.0, sustain=0.25, release=0.0)
-    .bind(1, Sustain)
+    b.adsr(
+      gate=b.gate(0),
+      attack=0.0,
+      decay=0.0,
+      sustain=0.25,
+      release=0.0,
+      sustain_bind=@graph.ParamBind(1),
+    )
   })
   let sound = mount(engine, ctx, patch, [
     BrowserTarget::Gate(1),

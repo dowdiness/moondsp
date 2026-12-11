@@ -219,10 +219,11 @@ fn block_then_zeros_holds(seed : Int32) -> Bool raise {
       0 => longer_size
       _ => gen.next(capacity + 1)
     }
-    dsp.process(frames=size)
+    let ok = dsp.process_frames(size)
+    guard ok == (size > 0 && size <= capacity) else { return false }
     for i in 0..<capacity {
       let (want_left, want_right) = if i < size && size <= capacity {
-        twin.process(frames=1)
+        guard twin.process_frames(1) else { return false }
         (twin.left()[0], twin.right()[0])
       } else {
         (0.0, 0.0)
@@ -262,8 +263,7 @@ test "prop: a Float filter overflow clears history at both signal boundaries" {
     let buffer = @dsp.AudioBuffer::filled(1)
     let patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
       p
-      .constant(0.0)
-      .bind(Ctl::Param("x", Value), Value)
+      .param(Ctl::Param("x", Value), default=0.0)
       .lowpass(cutoff_hz=12000.0, q~)
     }) catch {
       _ => return false

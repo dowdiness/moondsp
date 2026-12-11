@@ -57,7 +57,7 @@ fn gen_mono_graph(seed : Int32) -> @graph.Patch[Ctl] {
       1 => p.noise(seed=s.reinterpret_as_uint())
       2 => {
         let val = (s % 200).to_double() / 200.0 - 0.5
-        p.constant(val).bind(Ctl::Param("src", Value), Value)
+        p.param(Ctl::Param("src", Value), default=val)
       }
       _ => {
         let mod_freq = 1.0 + (s % 20).to_double()
@@ -67,32 +67,37 @@ fn gen_mono_graph(seed : Int32) -> @graph.Patch[Ctl] {
     }
     if chain_bits % 2 >= 1 {
       let gain_val = 0.1 + (s % 9).to_double() * 0.1
-      sig = sig.gain(gain_val).bind(Ctl::Param("gain", Gain), Gain)
+      sig = sig.gain(gain_val, bind=@graph.ParamBind(Ctl::Param("gain", Gain)))
     }
     if chain_bits / 2 % 2 >= 1 {
       let threshold = 0.1 + (s % 9).to_double() * 0.1
-      sig = sig.clip(threshold).bind(Ctl::Param("clip", Threshold), Threshold)
+      sig = sig.clip(
+        threshold,
+        bind=@graph.ParamBind(Ctl::Param("clip", Threshold)),
+      )
     }
     if chain_bits / 4 % 2 >= 1 {
       let cutoff = 200.0 + (s % 4000).to_double()
       let q = 0.5 + (s % 10).to_double() * 0.1
-      sig = sig
-        .biquad(mode=prop_biquad_mode(s / 3), cutoff_hz=cutoff, q~)
-        .bind(Ctl::Param("filter", Cutoff), Cutoff)
-        .bind(Ctl::Param("filter", Q), Q)
+      sig = sig.biquad(
+        mode=prop_biquad_mode(s / 3),
+        cutoff_hz=cutoff,
+        q~,
+        cutoff_bind=@graph.ParamBind(Ctl::Param("filter", Cutoff)),
+        q_bind=@graph.ParamBind(Ctl::Param("filter", Q)),
+      )
     }
     if chain_bits / 8 % 2 >= 1 {
       let max_samples = 4 + s % 60
       let delay_samples = 1 + s % max_samples
       let feedback = (s % 8).to_double() * 0.1
-      sig = sig
-        .delay(
-          max_delay=max_samples.to_double() / PROP_SAMPLE_RATE,
-          delay=delay_samples.to_double() / PROP_SAMPLE_RATE,
-          feedback~,
-        )
-        .bind(Ctl::Param("delay", DelayTime), DelayTime)
-        .bind(Ctl::Param("delay", Feedback), Feedback)
+      sig = sig.delay(
+        max_delay=max_samples.to_double() / PROP_SAMPLE_RATE,
+        delay=delay_samples.to_double() / PROP_SAMPLE_RATE,
+        feedback~,
+        delay_bind=@graph.ParamBind(Ctl::Param("delay", DelayTime)),
+        feedback_bind=@graph.ParamBind(Ctl::Param("delay", Feedback)),
+      )
     }
     sig
   }) catch {
@@ -115,45 +120,57 @@ fn gen_stereo_graph(seed : Int32) -> @graph.Patch[Ctl] {
       1 => p.noise(seed=s.reinterpret_as_uint())
       _ => {
         let val = (s % 200).to_double() / 200.0 - 0.5
-        p.constant(val).bind(Ctl::Param("src", Value), Value)
+        p.param(Ctl::Param("src", Value), default=val)
       }
     }
     if s / 3 % 2 == 0 {
       let gain_val = 0.1 + (s % 9).to_double() * 0.1
-      mono = mono.gain(gain_val).bind(Ctl::Param("gain", Gain), Gain)
+      mono = mono.gain(
+        gain_val,
+        bind=@graph.ParamBind(Ctl::Param("gain", Gain)),
+      )
     }
     let pan_pos = ((s % 20).to_double() - 10.0) / 10.0
-    let mut sig = mono.pan(pan_pos).bind(Ctl::Param("pan", Position), Position)
+    let mut sig = mono.pan(
+      pan_pos,
+      bind=@graph.ParamBind(Ctl::Param("pan", Position)),
+    )
     if stereo_bits % 2 >= 1 {
       let gain_val = 0.1 + (s % 9).to_double() * 0.1
-      sig = sig.gain(gain_val).bind(Ctl::Param("stereo_gain", Gain), Gain)
+      sig = sig.gain(
+        gain_val,
+        bind=@graph.ParamBind(Ctl::Param("stereo_gain", Gain)),
+      )
     }
     if stereo_bits / 2 % 2 >= 1 {
       let threshold = 0.1 + (s % 9).to_double() * 0.1
-      sig = sig
-        .clip(threshold)
-        .bind(Ctl::Param("stereo_clip", Threshold), Threshold)
+      sig = sig.clip(
+        threshold,
+        bind=@graph.ParamBind(Ctl::Param("stereo_clip", Threshold)),
+      )
     }
     if stereo_bits / 4 % 2 >= 1 {
       let cutoff = 200.0 + (s % 4000).to_double()
       let q = 0.5 + (s % 10).to_double() * 0.1
-      sig = sig
-        .biquad(mode=prop_biquad_mode(s / 3), cutoff_hz=cutoff, q~)
-        .bind(Ctl::Param("stereo_filter", Cutoff), Cutoff)
-        .bind(Ctl::Param("stereo_filter", Q), Q)
+      sig = sig.biquad(
+        mode=prop_biquad_mode(s / 3),
+        cutoff_hz=cutoff,
+        q~,
+        cutoff_bind=@graph.ParamBind(Ctl::Param("stereo_filter", Cutoff)),
+        q_bind=@graph.ParamBind(Ctl::Param("stereo_filter", Q)),
+      )
     }
     if stereo_bits / 8 % 2 >= 1 {
       let max_samples = 4 + s % 60
       let delay_samples = 1 + s % max_samples
       let feedback = (s % 8).to_double() * 0.1
-      sig = sig
-        .delay(
-          max_delay=max_samples.to_double() / PROP_SAMPLE_RATE,
-          delay=delay_samples.to_double() / PROP_SAMPLE_RATE,
-          feedback~,
-        )
-        .bind(Ctl::Param("stereo_delay", DelayTime), DelayTime)
-        .bind(Ctl::Param("stereo_delay", Feedback), Feedback)
+      sig = sig.delay(
+        max_delay=max_samples.to_double() / PROP_SAMPLE_RATE,
+        delay=delay_samples.to_double() / PROP_SAMPLE_RATE,
+        feedback~,
+        delay_bind=@graph.ParamBind(Ctl::Param("stereo_delay", DelayTime)),
+        feedback_bind=@graph.ParamBind(Ctl::Param("stereo_delay", Feedback)),
+      )
     }
     sig
   }) catch {
@@ -182,7 +199,7 @@ fn gen_binary_graph(seed : Int32) -> @graph.Patch[Ctl] {
     let mut sig = if s % 2 == 0 { a + b } else { a * b }
     if s / 11 % 2 == 0 {
       let gain_val = 0.1 + (s % 9).to_double() * 0.1
-      sig = sig.gain(gain_val).bind(Ctl::Param("gain", Gain), Gain)
+      sig = sig.gain(gain_val, bind=@graph.ParamBind(Ctl::Param("gain", Gain)))
     }
     sig
   }) catch {
@@ -237,7 +254,10 @@ fn gen_mono_feedback_graph(seed : Int32) -> @graph.Patch[Ctl] {
           )
         }
       }
-      processed.gain(feedback_gain).bind(Ctl::Param("gain", Gain), Gain)
+      processed.gain(
+        feedback_gain,
+        bind=@graph.ParamBind(Ctl::Param("gain", Gain)),
+      )
     })
   }) catch {
     error =>
@@ -496,8 +516,7 @@ test "prop: runtime param update is deterministic across compilations" {
       let patch : @graph.Patch[Ctl] = try! @graph.Patch::build(p => {
         p
         .oscillator(p.constant(freq), waveform=Sine)
-        .gain(gain_val)
-        .bind(Ctl::Param("gain", Gain), Gain)
+        .gain(gain_val, bind=@graph.ParamBind(Ctl::Param("gain", Gain)))
       })
       let context = prop_context()
       let compiled_a = try! @graph.AudioPatch(patch, context)
@@ -532,9 +551,12 @@ test "prop: runtime control variants are deterministic" {
           let patch : @graph.Patch[Ctl] = try! @graph.Patch::build(p => {
             p
             .oscillator(p.constant(440.0), waveform=Saw)
-            .lowpass(cutoff_hz=cutoff, q~)
-            .bind(Ctl::Param("filter", Cutoff), Cutoff)
-            .bind(Ctl::Param("filter", Q), Q)
+            .lowpass(
+              cutoff_hz=cutoff,
+              q~,
+              cutoff_bind=@graph.ParamBind(Ctl::Param("filter", Cutoff)),
+              q_bind=@graph.ParamBind(Ctl::Param("filter", Q)),
+            )
           })
           let ca = try! @graph.AudioPatch(patch, context)
           let cb = try! @graph.AudioPatch(patch, context)
@@ -563,8 +585,8 @@ test "prop: runtime control variants are deterministic" {
               max_delay=max_samples.to_double() / PROP_SAMPLE_RATE,
               delay=initial_delay.to_double() / PROP_SAMPLE_RATE,
               feedback=0.3,
+              delay_bind=@graph.ParamBind(Ctl::Param("delay", DelayTime)),
             )
-            .bind(Ctl::Param("delay", DelayTime), DelayTime)
           })
           let ca = try! @graph.AudioPatch(patch, context)
           let cb = try! @graph.AudioPatch(patch, context)

@@ -110,6 +110,7 @@ pub using @graph {
   type ControlUnit,
   type ValueRef,
   type BindingMap,
+  type ParamBind,
   type ParamHandle,
   type GateHandle,
   type ControlUpdate,

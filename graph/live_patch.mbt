@@ -135,11 +135,22 @@ pub fn[K : Eq] LivePatch::swap(
 }
 
 ///|
-/// Process `frames` samples (defaulting to the compiled buffer capacity) into
-/// the buffers `left` and `right` give, crossfading between active and pending
-/// patches when a swap or edit is in flight. Allocates nothing.
-pub fn[K] LivePatch::process(self : LivePatch[K], frames? : Int32) -> Unit {
-  self.raw.process(frames?)
+/// Process one full block of the compiled buffer capacity into `left` and
+/// `right`, crossfading between active and pending patches when a swap is in
+/// flight. Allocates nothing.
+pub fn[K] LivePatch::process(self : LivePatch[K]) -> Unit {
+  self.raw.process()
+}
+
+///|
+/// Process `frames` samples into `left` and `right`, returning `true` when
+/// `0 < frames <= capacity`, or `false` (clearing output to silence) when
+/// `frames` is out of range. Allocates nothing.
+pub fn[K] LivePatch::process_frames(
+  self : LivePatch[K],
+  frames : Int32,
+) -> Bool {
+  self.raw.process_frames(frames)
 }
 
 ///|

@@ -364,11 +364,15 @@ fn render_orders_agree(seed : Int32) -> Bool raise {
       let from = gen.next(count + 1)
       (from, from + gen.next(count - from + 1))
     }
-    by_node.render_output(n=length, per_sample_from=0, per_sample_until=0)
-    by_sample.render_output(
-      n=length,
-      per_sample_from=from,
-      per_sample_until=until,
+    ignore(
+      by_node.render_output(n=length, per_sample_from=0, per_sample_until=0),
+    )
+    ignore(
+      by_sample.render_output(
+        n=length,
+        per_sample_from=from,
+        per_sample_until=until,
+      ),
     )
     for i in 0..<size {
       guard same_sample(by_node.left.get(i), by_sample.left.get(i)) &&

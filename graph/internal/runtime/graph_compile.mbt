@@ -230,20 +230,16 @@ fn visit_graph_input_with_feedback(
 
 ///|
 fn find_single_output_index(nodes : Array[DspNode[Int32]]) -> Int32? {
-  let mut output_index = -1
+  let mut output_index : Int32? = None
   for index = 0; index < nodes.length(); index = index + 1 {
     if nodes[index].kind() is Output {
-      if output_index >= 0 {
+      if output_index is Some(_) {
         return None
       }
-      output_index = index
+      output_index = Some(index)
     }
   }
-  if output_index >= 0 {
-    Some(output_index)
-  } else {
-    None
-  }
+  output_index
 }
 
 ///|

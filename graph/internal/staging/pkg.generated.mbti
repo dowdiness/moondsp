@@ -17,7 +17,8 @@ pub fn DspHotSwap::from_graph(@runtime.CompiledGraph, crossfade_samples? : Int32
 pub fn DspHotSwap::is_switching(Self) -> Bool
 pub fn DspHotSwap::last_sanitized_count(Self) -> Int32
 pub fn DspHotSwap::left(Self) -> @dsp.AudioBuffer
-pub fn DspHotSwap::process(Self, frames? : Int32) -> Unit
+pub fn DspHotSwap::process(Self) -> Unit
+pub fn DspHotSwap::process_frames(Self, Int32) -> Bool
 pub fn DspHotSwap::queue_swap(Self, @runtime.CompiledGraph) -> Unit raise @vocab.HotSwapQueueError
 pub fn DspHotSwap::right(Self) -> @dsp.AudioBuffer
 

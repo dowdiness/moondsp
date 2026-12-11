@@ -16,11 +16,13 @@ test "prop: both gain forms prepare a finite binary32 amount before multiplying"
         @graph.Patch::build(p => {
           let input = p.constant(1.5)
           match envelope {
-            None => input.gain(amount).bind(key, Gain)
+            None => input.gain(amount, bind=@graph.ParamBind(key))
             Some(env_val) =>
-              input
-              .apply_envelope(p.constant(env_val), level=amount)
-              .bind(key, Gain)
+              input.apply_envelope(
+                p.constant(env_val),
+                level=amount,
+                bind=@graph.ParamBind(key),
+              )
           }
         })
       }
@@ -65,8 +67,7 @@ test "compiled dsp apply_controls is transactional" {
   let patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
     p
     .constant(UNIT_SAMPLE)
-    .gain(QUARTER_SAMPLE)
-    .bind(Ctl::Param("gain", Gain), Gain)
+    .gain(QUARTER_SAMPLE, bind=@graph.ParamBind(Ctl::Param("gain", Gain)))
   })
   let compiled = @graph.AudioPatch(patch, context)
   let output = compiled.left()
@@ -74,10 +75,8 @@ test "compiled dsp apply_controls is transactional" {
   let foreign_patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
     p
     .constant(UNIT_SAMPLE)
-    .gain(QUARTER_SAMPLE)
-    .bind(Ctl::Param("gain", Gain), Gain)
-    .gain(UNIT_SAMPLE)
-    .bind(Ctl::Param("more", Gain), Gain)
+    .gain(QUARTER_SAMPLE, bind=@graph.ParamBind(Ctl::Param("gain", Gain)))
+    .gain(UNIT_SAMPLE, bind=@graph.ParamBind(Ctl::Param("more", Gain)))
   })
   let foreign = foreign_patch.control(
     Ctl::Param("more", @graph.NodeParam::Gain),
@@ -242,20 +241,30 @@ fn batch_matches_sets(seed : Int32) -> Bool raise {
   let stereo = gen.next(2) == 0
   let patch : @graph.Patch[Ctl] = if stereo {
     @graph.Patch::build_stereo(p => {
-      let level = p.constant(0.5).bind(Ctl::Param("level", Value), Value)
+      let level = p.param(Ctl::Param("level", Value), default=0.5)
       let gate = p.gate(Ctl::Gate("env"))
-      let env = p
-        .adsr(gate~, attack=0.002, decay=0.002, sustain=0.5, release=0.003)
-        .bind(Ctl::Param("env", Sustain), Sustain)
-      (level * env).pan(0.0).bind(Ctl::Param("pan", Position), Position)
+      let env = p.adsr(
+        gate~,
+        attack=0.002,
+        decay=0.002,
+        sustain=0.5,
+        release=0.003,
+        sustain_bind=@graph.ParamBind(Ctl::Param("env", Sustain)),
+      )
+      (level * env).pan(0.0, bind=@graph.ParamBind(Ctl::Param("pan", Position)))
     })
   } else {
     @graph.Patch::build(p => {
-      let level = p.constant(0.5).bind(Ctl::Param("level", Value), Value)
+      let level = p.param(Ctl::Param("level", Value), default=0.5)
       let gate = p.gate(Ctl::Gate("env"))
-      let env = p
-        .adsr(gate~, attack=0.002, decay=0.002, sustain=0.5, release=0.003)
-        .bind(Ctl::Param("env", Sustain), Sustain)
+      let env = p.adsr(
+        gate~,
+        attack=0.002,
+        decay=0.002,
+        sustain=0.5,
+        release=0.003,
+        sustain_bind=@graph.ParamBind(Ctl::Param("env", Sustain)),
+      )
       level * env
     })
   }
@@ -309,18 +318,24 @@ fn filtered_unit(stereo : Bool) -> @graph.AudioPatch[Ctl] raise {
       p
       .constant(UNIT_SAMPLE)
       .pan(0.5)
-      .lowpass(cutoff_hz=LOWPASS_CUTOFF, q=LOWPASS_Q)
-      .bind(Ctl::Param("filter", Cutoff), Cutoff)
-      .bind(Ctl::Param("filter", Q), Q)
+      .lowpass(
+        cutoff_hz=LOWPASS_CUTOFF,
+        q=LOWPASS_Q,
+        cutoff_bind=@graph.ParamBind(Ctl::Param("filter", Cutoff)),
+        q_bind=@graph.ParamBind(Ctl::Param("filter", Q)),
+      )
       .mixdown()
     })
   } else {
     @graph.Patch::build(p => {
       p
       .constant(UNIT_SAMPLE)
-      .lowpass(cutoff_hz=LOWPASS_CUTOFF, q=LOWPASS_Q)
-      .bind(Ctl::Param("filter", Cutoff), Cutoff)
-      .bind(Ctl::Param("filter", Q), Q)
+      .lowpass(
+        cutoff_hz=LOWPASS_CUTOFF,
+        q=LOWPASS_Q,
+        cutoff_bind=@graph.ParamBind(Ctl::Param("filter", Cutoff)),
+        q_bind=@graph.ParamBind(Ctl::Param("filter", Q)),
+      )
     })
   }
   @graph.AudioPatch(
@@ -438,10 +453,8 @@ test "refused_entry is the refused write's batch index, and None for a single wr
   let amount = Ctl::Param("gain", @graph.NodeParam::Gain)
   let patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
     p
-    .constant(UNIT_SAMPLE)
-    .bind(value, Value)
-    .gain(QUARTER_SAMPLE)
-    .bind(amount, Gain)
+    .param(value, default=UNIT_SAMPLE)
+    .gain(QUARTER_SAMPLE, bind=@graph.ParamBind(amount))
   })
   let dsp = @graph.AudioPatch(patch, context)
   let nan = 0.0 / 0.0
