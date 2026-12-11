@@ -54,6 +54,26 @@ test "the Float conversion truncates the same way on both sides of half a turn" 
 }
 
 ///|
+test "the Float conversion gives the prepared conversion's units at every finite exponent, both signs" {
+  // 257 mantissas, every 2^15th plus the largest, at each of the 254 finite
+  // exponents and the subnormals, positive and negative.
+  for exponent in 0U..<255U {
+    for k in 0U..<=256U {
+      let mantissa = if k == 256U { 0x7FFFFFU } else { k << 15 }
+      for sign in [0U, 0x80000000U] {
+        let turns = Float::reinterpret_from_uint(
+          sign | (exponent << 23) | mantissa,
+        )
+        assert_eq(
+          @float_voice.StepQ32::from_turns_float(turns),
+          @float_voice.StepQ32::from_turns(turns.to_double()),
+        )
+      }
+    }
+  }
+}
+
+///|
 test "the Float conversion on the audio path gives the prepared conversion's units on sampled binary32 values" {
   @qc.quick_check_fn((bits : UInt32) => {
     let turns = Float::reinterpret_from_uint(bits)

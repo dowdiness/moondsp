@@ -42,19 +42,32 @@ pub fn StepQ32::from_turns_float(turns : Float) -> StepQ32 {
 ///|
 /// `turns` as Q0.32 units modulo 2³², truncated toward zero, or `None` for
 /// NaN or an infinity. Below half a turn the product keeps 2⁻³² turn; from
-/// half a turn up a binary32 value has no bits below 2⁻²⁴ turn, so its exact
-/// fractional part converts without loss.
+/// half a turn up a binary32 value has no bits below 2⁻²⁴ turn, so its whole
+/// number of 2⁻²⁴ turns is exact, and only its low 24 bits matter. Every
+/// conversion is to a value the branch has shown to be within `Int`, so none
+/// needs `Float::to_int`'s NaN and range checks.
 fn units_of_turns(turns : Float) -> UInt32? {
   let magnitude = turns.abs()
   if magnitude < 0.5 {
-    Some((turns * TWO_POW_32_F).to_int().reinterpret_as_uint())
+    // |turns · 2³²| < 2³¹.
+    Some(in_range_int(turns * TWO_POW_32_F).reinterpret_as_uint())
+  } else if magnitude < 128.0 {
+    // |turns · 2²⁴| < 2³¹, a whole number; the shift drops the whole turns.
+    Some(in_range_int(turns * TWO_POW_24_F).reinterpret_as_uint() << 8)
   } else if magnitude <= @float.max_value {
+    // |fraction · 2²⁴| < 2²⁴.
     let fraction = turns - turns.trunc()
-    Some((fraction * TWO_POW_24_F).to_int().reinterpret_as_uint() << 8)
+    Some(in_range_int(fraction * TWO_POW_24_F).reinterpret_as_uint() << 8)
   } else {
     None
   }
 }
+
+///|
+/// `value` truncated toward zero. `value` must be a number strictly between
+/// −2³¹ − 1 and 2³¹: outside that, or for NaN, the result is unspecified on
+/// native and JS and traps on wasm.
+fn in_range_int(value : Float) -> Int32 = "%f32.to_i32"
 
 ///|
 /// The step in turns per sample, in [-1/2, 1/2), exactly.

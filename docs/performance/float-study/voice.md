@@ -131,8 +131,8 @@ The criterion **fails** with STRIKE's lengths: −53.1 dBFS after a strike from 
 |---|---:|---|
 | `HitVoice::tick` | 74 | own parts only |
 | `OscQ32::tick_sine` + `sine_of_q32` + `sine_quarter` | 24 + 11 + 19 | none |
-| `units_of_turns` (PM offset and audio-path step) | 31 | core `Float::trunc`, `Float::to_int` (MoonBit code) |
-| `Float::to_int` (core) | 21 | none |
+| `units_of_turns` (PM offset and audio-path step) | 37 | core `Float::trunc` beyond 128 turns; converts unchecked (see the experiment below) |
+| `Float::to_int` (core; left only in `StepSmoother`) | 21 | none |
 | `Segment::tick`; `Ramp::tick`; `Envelope::tick` | 13; 1; 21 | none |
 | `StepSmoother::tick` | 66 | core `Float::to_int`, `Float::trunc` |
 | `dsp` `Adsr::tick` | 140 | `__aeabi_ddiv`×3, `__aeabi_dcmple`×7, `__aeabi_dsub`×3, `__aeabi_d2f`×3, … |
@@ -189,13 +189,28 @@ Where the instructions go, per sample of the worst block, counted function by fu
 
 Each `Float::to_int` compares NaN and both bounds before the C cast (core `float/to_int.mbt`, toolchain above), though `vcvt` already saturates and takes NaN to 0 on this core. The idle voice still costs 73 % of a struck one on the board (71 % in the emulator). Next experiments, in order:
 
-1. A conversion without the redundant checks.
+1. A conversion without the redundant checks: tried, [below](#experiment-conversion-without-redundant-checks-2026-12-12).
 2. Envelopes and ramps updated at control rate for a drum voice (#443 question 4).
 3. Fewer per-sample stages.
 
 None of them needs `Double`.
 
 For #327's target (four PM voices at 48 kHz, worst block ≤ 70 % including control and conversion), four of these voices measured 2,245 µs in their slowest 256-frame block from SRAM and 2,277 µs from flash: 42–43 % of the 5,333 µs block, or 46 % with #443's 182 µs conversion, before `control`. CHROMA's four Double PM tones (`timbre=B tones=4`) take 10,313 µs in the same image. At 32 kHz the four voices take 2,202 µs of 8,000 µs (28 %). A chord voice (two sines, one glide, one envelope) does less work per sample than this drum voice; it was not measured.
+
+### Experiment: conversion without redundant checks (2026-12-12)
+
+Core's `Float::to_int` compares NaN and both bounds before converting (core `float/to_int.mbt`, toolchain above). `units_of_turns`, behind the PM offset and both audio-path steps, now converts through the unchecked intrinsic `%f32.to_i32` on ranges each branch has proven: below half a turn `|turns · 2³²| < 2³¹`; below 128 turns the whole number `turns · 2²⁴` is under 2³¹, so `trunc` is not needed either; above that only the fraction is converted. The same units as before, at every finite exponent and both signs (`phase_test.mbt`), on all four backends.
+
+| Cortex-M33, instructions | Before | After |
+|---|---:|---:|
+| `from_turns_float` below ½ turn, inlined (micro-benchmark, per call) | 13 | 15 |
+| `from_turns_float` from ½ to 2 turns, inlined | 36 | 17 |
+| the same without inlining | 43 / 61 | 26 / 31 |
+| voice, worst struck block, per sample | 214.5 | **209.2** |
+| voice, never struck, per sample | 152.7–153.0 | 151.7–152.0 |
+| `Float::to_int` in the voice per sample, without inlining | 45.4 | 0.4 |
+
+With inlining, GCC already removed the checks below half a turn, so the gain comes from PM offsets of half a turn or more (STRIKE's Snare peaks at 0.64 turn) and from dropping `trunc` there. At the 1.48 cycles per instruction the board showed for this voice, 209.2 instructions predict about **2.06 µs**: still over the 2.0 µs gate, by about 3 %. **Not measured on the board yet**: firmware UF2s are built (SRAM `93df575a…`, flash `570d0670…`); the board figures in the next section are from the code before this change.
 
 ## Board measurements
 

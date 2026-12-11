@@ -57,7 +57,7 @@ The candidates in `proto/float_voice` meet the criteria fixed before comparison 
 ## Open questions
 
 1. Generic `ParamRamp[T]`: count ticks through `Smoothable` with a weight `left·(1/N)` from one multiply, which then needs a law that `toward` is monotone in its weight, or restrict ramps to types with a difference.
-2. Whether core's checked `Float::to_int` (five a sample in the prototype voice, 21 instructions each without inlining) can be avoided where the range is known.
+2. Core's checked `Float::to_int` is avoided where the range is proven: the prototype converts through the unchecked intrinsic, 5.3 fewer instructions per sample in the voice's worst block, an estimated 2.06 µs, not yet measured on the board. Whether stage C should rely on the intrinsic, or core should expose a range-checked-once conversion, is open.
 3. A segment's line stays between its ends while `1/length` exceeds about three binary32 rounding steps, about 2²² ticks (87 s at 48 kHz). Longer stages were not tested.
 
 ## Verification
