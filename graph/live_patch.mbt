@@ -217,7 +217,7 @@ pub fn[K] LivePatch::channels(self : LivePatch[K]) -> Channels {
 }
 
 ///|
-/// The slot of `key` in the initial patch, or `None` when not bound.
+/// The control handle of `key` in the initial patch, or `None` when not bound.
 pub fn[K : Eq] LivePatch::control(
   self : LivePatch[K],
   key : K,
@@ -287,9 +287,9 @@ pub fn[K : Eq] LivePatch::edit(
 }
 
 ///|
-/// Process one block of the context's block size into the buffers `left`
-/// and `right` give, crossfading between active and pending patches when a
-/// swap or edit is in flight. Allocates nothing.
+/// Process `frames` samples (defaulting to the compiled buffer capacity) into
+/// the buffers `left` and `right` give, crossfading between active and pending
+/// patches when a swap or edit is in flight. Allocates nothing.
 pub fn[K] LivePatch::process(self : LivePatch[K], frames? : Int32) -> Unit {
   self.raw.process(frames?)
 }
@@ -316,31 +316,31 @@ pub fn[K] LivePatch::last_sanitized_count(self : LivePatch[K]) -> Int32 {
 }
 
 ///|
-/// Set every target of `slot` in the active and any pending patch, recording
+/// Set every target of `handle` in the active and any pending patch, recording
 /// it for future live edits. Allocates nothing.
 pub fn[K] LivePatch::set_handle(
   self : LivePatch[K],
-  slot : ControlHandle,
+  handle : ControlHandle,
   value : Double,
 ) -> ControlStatus {
   self.settle()
   let active = self.active
   let rejection = self.rejection
-  let status = active.slots.check(active.raw, slot, value, rejection)
+  let status = active.slots.check(active.raw, handle, value, rejection)
   if !(status is Applied) {
     return status
   }
   if self.pending is Some(next) {
-    let pending_status = next.slots.check(next.raw, slot, value, rejection)
+    let pending_status = next.slots.check(next.raw, handle, value, rejection)
     if !(pending_status is Applied) {
       return pending_status
     }
   }
-  active.slots.apply(active.raw, active.cells, slot, value)
+  active.slots.apply(active.raw, active.cells, handle, value)
   if self.pending is Some(next) {
-    next.slots.apply(next.raw, next.cells, slot, value)
+    next.slots.apply(next.raw, next.cells, handle, value)
   }
-  self.written.record(slot.index, value)
+  self.written.record(handle.index, value)
   Applied
 }
 

@@ -268,7 +268,10 @@ pub fn graph_host_init(sample_rate : Double) -> Bool {
   }
   try {
     graph_host_engine.val = Some(
-      @lifecycle.Engine::Engine(context, HostGraph::process),
+      @lifecycle.Engine::Engine(
+        block_size=context.block_size(),
+        HostGraph::process,
+      ),
     )
     graph_host_context.val = Some(context)
     true

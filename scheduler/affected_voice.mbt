@@ -64,7 +64,7 @@ pub struct VoiceControlBatch {
 /// An empty batch for the voices of `pool`, taking up to `capacity` writes.
 pub fn VoiceControlBatch::VoiceControlBatch(
   pool~ : PoolId,
-  capacity : Int32,
+  capacity~ : Int32,
 ) -> VoiceControlBatch raise @moondsp.ControlUpdateError {
   {
     pool,

@@ -76,9 +76,6 @@ priv struct CompiledFeedback {
 let compiled_graph : @ref.Ref[CompiledFeedback?] = Ref(None)
 
 ///|
-let compiled_context : @ref.Ref[@moondsp.DspContext?] = Ref(None)
-
-///|
 let compiled_sample_rate : @ref.Ref[Double] = Ref(0.0)
 
 ///|
@@ -254,7 +251,6 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
     constant: graph.control("constant").unwrap(),
     gain: graph.control("gain").unwrap(),
   })
-  compiled_context.val = Some(context)
   compiled_sample_rate.val = sample_rate
   compiled_block_size.val = block_size
   true
@@ -263,7 +259,6 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
 ///|
 fn reset_compiled_graph() -> Unit {
   compiled_graph.val = None
-  compiled_context.val = None
   compiled_sample_rate.val = 0.0
   compiled_block_size.val = 0
 }

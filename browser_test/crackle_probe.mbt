@@ -149,9 +149,6 @@ let crackle_probe_last_error_code : @ref.Ref[Int32] = Ref(0)
 let crackle_probe_stream_state : @ref.Ref[CrackleProbeStreamState?] = Ref(None)
 
 ///|
-let crackle_probe_stream_context : @ref.Ref[@moondsp.DspContext?] = Ref(None)
-
-///|
 let crackle_probe_stream_block_size : @ref.Ref[Int32] = Ref(0)
 
 ///|
@@ -337,7 +334,6 @@ pub fn crackle_probe_stream_init(
   match state {
     Some(stream_state) => {
       crackle_probe_stream_state.val = Some(stream_state)
-      crackle_probe_stream_context.val = Some(context)
       crackle_probe_stream_block_size.val = input.block_size
       crackle_probe_stream_has_previous.val = false
       crackle_probe_stream_previous_output.val = 0.0
@@ -371,13 +367,12 @@ pub fn crackle_probe_stream_process() -> Bool {
     Some(stream_state) =>
       match
         (
-          crackle_probe_stream_context.val,
           crackle_probe_output.val,
           crackle_probe_reference.val,
           crackle_probe_residual.val,
           crackle_probe_metrics.val,
         ) {
-        (Some(_), Some(output), Some(reference), Some(residual), Some(metrics)) => {
+        (Some(output), Some(reference), Some(residual), Some(metrics)) => {
           let block_index = crackle_probe_blocks.val
           if block_index < 0 || block_index >= CRACKLE_PROBE_MAX_BLOCK_COUNT {
             crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_INVALID_BLOCK_COUNT
@@ -552,7 +547,6 @@ fn crackle_probe_clear_results() -> Unit {
   crackle_probe_residual.val = None
   crackle_probe_blocks.val = 0
   crackle_probe_stream_state.val = None
-  crackle_probe_stream_context.val = None
   crackle_probe_stream_block_size.val = 0
   crackle_probe_stream_has_previous.val = false
   crackle_probe_stream_previous_output.val = 0.0

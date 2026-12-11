@@ -135,9 +135,9 @@ pub fn DspHotSwap::is_switching(self : DspHotSwap) -> Bool {
 }
 
 ///|
-/// Process one block of the context's block size into the buffers `left`
-/// and `right` give, crossfading between the active and pending graphs when
-/// a swap is in flight.
+/// Process `frames` samples (defaulting to the compiled buffer capacity) into
+/// the buffers `left` and `right` give, crossfading between the active and
+/// pending graphs when a swap is in flight.
 pub fn DspHotSwap::process(self : DspHotSwap, frames? : Int32) -> Unit {
   let n = frames.unwrap_or(self.left.length())
   match self.state {

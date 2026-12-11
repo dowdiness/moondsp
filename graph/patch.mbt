@@ -118,7 +118,7 @@ pub fn[K] Patch::node(self : Patch[K], name : String) -> Node? {
 }
 
 ///|
-/// Resolve the control slot for `key`, or `None` if `key` is not bound.
+/// Resolve the control handle for `key`, or `None` if `key` is not bound.
 pub fn[K : Eq] Patch::control(self : Patch[K], key : K) -> ControlHandle? {
   self.template.control(key)
 }
@@ -639,7 +639,7 @@ pub fn[K] Signal::stereo_mixdown(self : Signal[K]) -> Signal[K] {
 }
 
 ///|
-/// Map a bipolar signal in `[-1.0, 1.0]` to `[from, to]`.
+/// Map a bipolar signal in `[-1.0, 1.0]` to `[min, max]`.
 pub fn[K] Signal::map_bipolar(
   self : Signal[K],
   min~ : Double,

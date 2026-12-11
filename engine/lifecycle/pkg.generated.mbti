@@ -24,7 +24,7 @@ pub fn LifecycleError::to_repr(Self) -> @debug.Repr
 pub struct Engine[G] {
   // private fields
 }
-pub fn[G] Engine::Engine(@dsp.DspContext, (G) -> ArrayView[Float], capacity? : Int32) -> Self[G] raise LifecycleError
+pub fn[G] Engine::Engine(block_size~ : Int32, (G) -> ArrayView[Float], capacity? : Int32) -> Self[G] raise LifecycleError
 pub fn[G] Engine::check_mount(Self[G]) -> Unit raise LifecycleError
 pub fn[G] Engine::close(Self[G]) -> Unit
 pub fn[G] Engine::process(Self[G], @dsp.AudioBuffer) -> LifecycleError?

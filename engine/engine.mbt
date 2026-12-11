@@ -48,7 +48,7 @@ pub fn[K] PatchEngine::PatchEngine(
   capacity~ : Int32 = 16,
 ) -> PatchEngine[K] raise PatchEngineError {
   let raw = @lifecycle.Engine::Engine(
-    context,
+    block_size=context.block_size(),
     (patch : @graph.AudioPatch[K]) => {
       patch.process()
       patch.left()

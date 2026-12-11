@@ -4,10 +4,9 @@
 
 ///|
 /// Generic slot parameterised by graph type `T`.
-/// Holds the uniform 4-Ref scaffolding and drives rate/block caching.
+/// Holds the uniform graph/rate/block caching scaffolding.
 pub struct GraphSlot[T] {
   graph : @ref.Ref[T?]
-  context : @ref.Ref[@moondsp.DspContext?]
   priv sample_rate : @ref.Ref[Double]
   priv block_size : @ref.Ref[Int32]
   priv compile : (@moondsp.DspContext) -> T raise
@@ -21,7 +20,6 @@ pub fn[T] GraphSlot::GraphSlot(
 ) -> GraphSlot[T] {
   {
     graph: Ref(None),
-    context: Ref(None),
     sample_rate: Ref(0.0),
     block_size: Ref(0),
     compile,
@@ -39,7 +37,7 @@ pub fn[T] GraphSlot::failure(self : GraphSlot[T]) -> String? {
 /// Ensure the slot is initialized for the given rate/block.
 /// Returns true iff the slot is now ready to `process`.
 ///
-/// Invariant: after `ensure` returns true, graph/context/rate/block are all
+/// Invariant: after `ensure` returns true, graph/rate/block are all
 /// consistent. After it returns false, the slot is reset.
 ///
 /// `on_rebuild` fires when the graph is actually rebuilt (not on cache
@@ -81,7 +79,6 @@ pub fn[T] GraphSlot::ensure(
   }
   self.failure.val = None
   self.graph.val = Some(g)
-  self.context.val = Some(ctx)
   self.sample_rate.val = rate
   self.block_size.val = block
   on_rebuild()
@@ -91,7 +88,6 @@ pub fn[T] GraphSlot::ensure(
 ///|
 pub fn[T] GraphSlot::reset(self : GraphSlot[T]) -> Unit {
   self.graph.val = None
-  self.context.val = None
   self.sample_rate.val = 0.0
   self.block_size.val = 0
 }
@@ -99,11 +95,6 @@ pub fn[T] GraphSlot::reset(self : GraphSlot[T]) -> Unit {
 ///|
 pub fn[T] GraphSlot::graph_val(self : GraphSlot[T]) -> T {
   self.graph.val.unwrap()
-}
-
-///|
-pub fn[T] GraphSlot::ctx_val(self : GraphSlot[T]) -> @moondsp.DspContext {
-  self.context.val.unwrap()
 }
 
 ///|

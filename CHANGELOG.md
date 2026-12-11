@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Renamed `ControlSlot` → `ControlHandle`, `UnknownSlot` → `UnknownHandle`,
     `Patch`/`AudioPatch`/`LivePatch`/`VoicePool::slot` → `control`,
     `AudioPatch`/`LivePatch::set_slot` → `set_handle`,
-    `ControlUpdate::slot` → `handle`, and labeled `ControlUpdate(capacity~)`.
+    `ControlUpdate::slot` → `handle`, and labeled `ControlUpdate(capacity~)` and `VoiceControlBatch(pool~, capacity~)`.
   - Renamed `Signal::shaped_by` → `Signal::apply_envelope`,
     `scale_bipolar(from~, to~)` → `map_bipolar(min~, max~)`, and
     `scale_unit(from~, to~)` → `map_unit(min~, max~)` across `graph` and `dsp`.

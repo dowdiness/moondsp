@@ -289,7 +289,7 @@ pub fn[K] ControlUpdate::length(self : ControlUpdate[K]) -> Int32 {
 }
 
 ///|
-/// The slot of the `index`-th staged write, which is below `length()`.
+/// The handle of the `index`-th staged write, which is below `length()`.
 pub fn[K] ControlUpdate::handle(
   self : ControlUpdate[K],
   index : Int32,
@@ -433,8 +433,8 @@ fn[K : Eq] SlotTable::set(
 }
 
 ///|
-/// The slot of `key` in this patch's template, or `None` when it does not
-/// bind `key`.
+/// The control handle of `key` in this patch's template, or `None` when it
+/// does not bind `key`.
 pub fn[K : Eq] AudioPatch::control(
   self : AudioPatch[K],
   key : K,
@@ -443,13 +443,13 @@ pub fn[K : Eq] AudioPatch::control(
 }
 
 ///|
-/// Set every target of `slot` to `value`. Allocates nothing.
+/// Set every target of `handle` to `value`. Allocates nothing.
 pub fn[K] AudioPatch::set_handle(
   self : AudioPatch[K],
-  slot : ControlHandle,
+  handle : ControlHandle,
   value : Double,
 ) -> ControlStatus {
-  self.slots.write(self.raw, self.cells, slot, value, self.rejection)
+  self.slots.write(self.raw, self.cells, handle, value, self.rejection)
 }
 
 ///|
