@@ -1,14 +1,15 @@
 ///|
-/// A struck two-operator phase-modulation voice built only from this
-/// package's candidates: the per-sample work of Sapling's STRIKE voice
+/// A struck two-operator phase-modulation voice built only from the
+/// candidates: the per-sample work of Sapling's STRIKE voice
 /// (`examples/knob_synth/strike_voice` at Sapling 1d61b1d), so a board can
 /// time it beside the `Double` voice in one firmware image. Six ramps (four
-/// unfolded steps, drive and peak depth), three `AdsrCount` envelopes, two
-/// `OscQ32` sines and a `Float` drive curve; nothing in `tick` uses `Double`.
+/// unfolded steps, drive and peak depth), three envelopes, two Q0.32 sines
+/// and a `Float` drive curve; nothing in `tick` uses `Double`.
 ///
 /// The settings of one hit, prepared outside the render path. Steps are in
 /// unfolded turns per sample, so pitch ramps and drops interpolate before
-/// folding; every value is narrowed to `Float` here, once.
+/// folding; every value is narrowed to `Float` and every length rounded up
+/// to whole ticks here, once.
 pub struct HitTuning {
   priv step : Float
   priv modulator_step : Float
@@ -16,29 +17,32 @@ pub struct HitTuning {
   priv drop_modulator_step : Float
   priv peak : Float
   priv drive : Float
-  priv amplitude_decay : Double
-  priv depth_decay : Double
-  priv pitch_drop_decay : Double
+  priv amplitude_decay : @float_voice.Ticks
+  priv depth_decay : @float_voice.Ticks
+  priv pitch_drop_decay : @float_voice.Ticks
   priv has_pitch_drop : Bool
 }
 
 ///|
 /// `step_turns` is the carrier's frequency over the sample rate, `ratio`
-/// the modulator's frequency over the carrier's, `peak_turns` the peak
-/// phase-modulation depth in turns, `pitch_drop_ratio` (at least 1) how far
-/// above the carrier a hit starts, and lengths are in samples. Aborts when a
-/// value is not finite or does not stay finite in `Float`.
+/// the modulator's over the carrier's, `peak_turns` the peak phase
+/// modulation in turns, `pitch_drop_ratio` (at least 1) how far above the
+/// carrier a hit starts. Aborts when a value does not stay finite in `Float`.
 pub fn HitTuning::HitTuning(
   step_turns~ : Double,
   ratio~ : Double,
   peak_turns~ : Double,
-  decay_samples~ : Double,
+  decay_s~ : Double,
   depth_decay_share~ : Double,
   pitch_drop_ratio~ : Double,
-  pitch_drop_decay_samples~ : Double,
+  pitch_drop_decay_s~ : Double,
   drive~ : Double,
+  sample_rate~ : Double,
 ) -> HitTuning {
   let modulator = step_turns * ratio
+  let ticks = (seconds : Double) => {
+    @float_voice.Ticks::of_seconds(seconds, sample_rate)
+  }
   {
     step: narrow(step_turns),
     modulator_step: narrow(modulator),
@@ -46,9 +50,9 @@ pub fn HitTuning::HitTuning(
     drop_modulator_step: narrow(modulator * pitch_drop_ratio),
     peak: narrow(peak_turns),
     drive: narrow(drive),
-    amplitude_decay: decay_samples,
-    depth_decay: depth_decay_share * decay_samples,
-    pitch_drop_decay: pitch_drop_decay_samples,
+    amplitude_decay: ticks(decay_s),
+    depth_decay: ticks(depth_decay_share * decay_s),
+    pitch_drop_decay: ticks(pitch_drop_decay_s),
     has_pitch_drop: pitch_drop_ratio > 1.0,
   }
 }
@@ -63,34 +67,42 @@ fn narrow(value : Double) -> Float {
 
 ///|
 pub struct HitVoice {
-  priv attack : Double
-  priv amplitude : AdsrCount
-  priv depth : AdsrCount
-  priv pitch_drop : AdsrCount
-  priv pitch : RampFloat
-  priv modulator_pitch : RampFloat
-  priv drop_pitch : RampFloat
-  priv drop_modulator_pitch : RampFloat
-  priv drive : RampFloat
-  priv peak : RampFloat
-  priv carrier : OscQ32
-  priv modulator : OscQ32
+  priv attack : @float_voice.Ticks
+  /// The envelopes decay to silence and are never released.
+  priv silent : @float_voice.SustainLevel
+  priv instant : @float_voice.Ticks
+  priv amplitude : @float_voice.Envelope
+  priv depth : @float_voice.Envelope
+  priv pitch_drop : @float_voice.Envelope
+  priv pitch : @float_voice.Ramp
+  priv modulator_pitch : @float_voice.Ramp
+  priv drop_pitch : @float_voice.Ramp
+  priv drop_modulator_pitch : @float_voice.Ramp
+  priv drive : @float_voice.Ramp
+  priv peak : @float_voice.Ramp
+  priv carrier : @float_voice.OscQ32
+  priv modulator : @float_voice.OscQ32
 }
 
 ///|
-/// A silent voice at rest on `tuning`. A hit rises over `attack_samples`;
-/// pitch, drive and peak depth glide to a new hit's over `glide_samples`.
+/// A silent voice at rest on `tuning`. A hit rises over `attack_s`; pitch,
+/// drive and peak depth glide to a new hit's in the same time.
 pub fn HitVoice::HitVoice(
-  attack_samples~ : Double,
-  glide_samples~ : Int32,
+  attack_s~ : Double,
+  sample_rate~ : Double,
   tuning~ : HitTuning,
 ) -> HitVoice {
-  let envelope = (decay : Double) => {
-    AdsrCount(attack=attack_samples, decay~, sustain=0.0, release=0.0)
+  let attack = @float_voice.Ticks::of_seconds(attack_s, sample_rate)
+  let silent = @float_voice.SustainLevel(0.0)
+  let instant = @float_voice.Ticks::of_count(0)
+  let envelope = (decay : @float_voice.Ticks) => {
+    @float_voice.Envelope(attack~, decay~, sustain=silent, release=instant)
   }
-  let ramp = (value : Float) => RampFloat(value, length=glide_samples)
+  let ramp = (value : Float) => @float_voice.Ramp(value, length=attack)
   {
-    attack: attack_samples,
+    attack,
+    silent,
+    instant,
     amplitude: envelope(tuning.amplitude_decay),
     depth: envelope(tuning.depth_decay),
     pitch_drop: envelope(tuning.pitch_drop_decay),
@@ -100,8 +112,8 @@ pub fn HitVoice::HitVoice(
     drop_modulator_pitch: ramp(tuning.drop_modulator_step),
     drive: ramp(tuning.drive),
     peak: ramp(tuning.peak),
-    carrier: OscQ32(),
-    modulator: OscQ32(),
+    carrier: @float_voice.OscQ32(),
+    modulator: @float_voice.OscQ32(),
   }
 }
 
@@ -131,10 +143,10 @@ pub fn HitVoice::strike(self : HitVoice, tuning : HitTuning) -> Unit {
   }
   if tuning.has_pitch_drop {
     self.pitch_drop.configure(
-      attack=if from_silence { 0.0 } else { self.attack },
+      attack=if from_silence { self.instant } else { self.attack },
       decay=tuning.pitch_drop_decay,
-      sustain=0.0,
-      release=0.0,
+      sustain=self.silent,
+      release=self.instant,
     )
     self.pitch_drop.gate_on()
   } else {
@@ -143,15 +155,15 @@ pub fn HitVoice::strike(self : HitVoice, tuning : HitTuning) -> Unit {
   self.amplitude.configure(
     attack=self.attack,
     decay=tuning.amplitude_decay,
-    sustain=0.0,
-    release=0.0,
+    sustain=self.silent,
+    release=self.instant,
   )
   self.amplitude.gate_on()
   self.depth.configure(
     attack=self.attack,
     decay=tuning.depth_decay,
-    sustain=0.0,
-    release=0.0,
+    sustain=self.silent,
+    release=self.instant,
   )
   self.depth.gate_on()
 }
@@ -169,11 +181,11 @@ pub fn HitVoice::tick(self : HitVoice) -> Float {
   let modulator_turns = curve * self.drop_modulator_pitch.tick() +
     rest * base_modulator
   let modulation = self.modulator.tick_sine(
-    step=StepQ32::from_turns_float(modulator_turns),
+    step=@float_voice.StepQ32::from_turns_float(modulator_turns),
   )
   let offset = self.depth.tick() * self.peak.tick() * modulation
   let carrier = self.carrier.tick_sine(
-    step=StepQ32::from_turns_float(carrier_turns),
+    step=@float_voice.StepQ32::from_turns_float(carrier_turns),
     phase_offset_turns=offset,
   )
   let raw = self.amplitude.tick() * carrier

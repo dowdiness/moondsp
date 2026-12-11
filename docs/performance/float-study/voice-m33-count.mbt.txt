@@ -82,31 +82,30 @@ fn main {
   }
   marker(104)
   // The candidate voice, STRIKE-shaped, at 32 kHz.
-  let rate = 32000.0
-  let tuning = (hz : Double, ratio : Double, peak : Double, decay_s : Double, drop : Double, drive : Double) => {
-    @float_voice.HitTuning(
-      step_turns=hz / rate,
+  let tuning = (
+    hz : Double,
+    ratio : Double,
+    peak : Double,
+    decay_s : Double,
+    drop : Double,
+    drive : Double,
+  ) => {
+    @study.HitTuning(
+      step_turns=hz / 32000.0,
       ratio~,
       peak_turns=peak,
-      decay_samples=decay_s * rate,
+      decay_s~,
       depth_decay_share=0.3,
       pitch_drop_ratio=drop,
-      pitch_drop_decay_samples=0.035 * rate,
+      pitch_drop_decay_s=0.035,
       drive~,
+      sample_rate=32000.0,
     )
   }
   let kick = tuning(55.0, 1.5, 0.6, 0.3, 2.0, 1.5)
   let snare = tuning(180.0, 2.3, 0.35, 0.15, 1.0, 1.0)
-  let voice = @float_voice.HitVoice(
-    attack_samples=0.003 * rate,
-    glide_samples=(0.003 * rate).ceil().to_int(),
-    tuning=kick,
-  )
-  let idle = @float_voice.HitVoice(
-    attack_samples=0.003 * rate,
-    glide_samples=(0.003 * rate).ceil().to_int(),
-    tuning=kick,
-  )
+  let voice = @study.HitVoice(attack_s=0.003, sample_rate=32000.0, tuning=kick)
+  let idle = @study.HitVoice(attack_s=0.003, sample_rate=32000.0, tuning=kick)
   let block = FixedArray::make(256, (0.0 : Float))
   // Blocks 0-5: struck every block, alternating; 6-7: never struck.
   for b in 0..<8 {

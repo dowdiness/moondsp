@@ -1,9 +1,9 @@
 // Host timings for #458 stage B: each candidate beside the unchanged Double
-// implementation, 256 calls (one block) per iteration. Host numbers do not
-// predict a Cortex-M33 without a double-precision FPU; see
-// docs/performance/float-study/voice.md for the board items.
+// implementation and the comparison variants, 256 calls (one block) per
+// iteration. Host numbers do not predict a Cortex-M33 without a
+// double-precision FPU; see docs/performance/float-study/voice.md.
 //
-//   NEW_MOON_MOD=0 moon bench --target native -p dowdiness/moondsp/proto/float_voice
+//   NEW_MOON_MOD=0 moon bench --target native -p dowdiness/moondsp/proto/float_voice/study
 
 ///|
 const BLOCK : Int32 = 256
@@ -14,9 +14,9 @@ test "bench/float_voice/sine" (b : @bench.T) {
   let turns = hz / RATE
   let production = @dsp.Oscillator()
   let production_step = @dsp.PhaseStep::from_valid(hz, rate48())
-  let poly = @float_voice.OscDoublePoly()
-  let narrow = @float_voice.OscDoubleNarrow()
-  let float = @float_voice.OscFloat()
+  let poly = @study.OscDoublePoly()
+  let narrow = @study.OscDoubleNarrow()
+  let float = @study.OscFloat()
   let float_step = Float::from_double(turns)
   let fixed = @float_voice.OscQ32()
   let step = @float_voice.StepQ32::from_turns(turns)
@@ -81,8 +81,8 @@ test "bench/float_voice/ramp_moving" (b : @bench.T) {
     Level(0.0),
     duration=@dsp.RampTime::from_valid(1.0, rate48()),
   )
-  let wide = @float_voice.RampDouble(0.0, length=48000)
-  let narrow = @float_voice.RampFloat(0.0, length=48000)
+  let wide = @study.RampDouble(0.0, length=48000)
+  let ramp = @float_voice.Ramp(0.0, length=@float_voice.Ticks::of_count(48000))
   b.bench(name="ramp_production", () => {
     production.reset(Level(0.0))
     production.set_target(Level(1.0))
@@ -97,36 +97,41 @@ test "bench/float_voice/ramp_moving" (b : @bench.T) {
       b.keep(wide.tick())
     }
   })
-  b.bench(name="ramp_float_countdown", () => {
-    narrow.reset(0.0)
-    narrow.set_target(1.0)
+  b.bench(name="ramp_segment", () => {
+    ramp.reset(0.0)
+    ramp.set_target(1.0)
     for _ in 0..<BLOCK {
-      b.keep(narrow.tick())
+      b.keep(ramp.tick())
     }
   })
 }
 
 ///|
 test "bench/float_voice/adsr_decaying" (b : @bench.T) {
-  let decay = 0.3 * RATE
-  let production = production_adsr(0.0, decay, 0.0, 0.0)
-  let precomputed = @float_voice.AdsrDouble(
+  let decay = 14400.0
+  let production = @dsp.Adsr(
+    attack=stage_time(0.0),
+    decay=stage_time(decay),
+    sustain=@dsp.SustainLevel::from_valid(0.0),
+    release=stage_time(0.0),
+  )
+  let precomputed = @study.AdsrDouble(
     attack=0.0,
     decay=held(decay),
     sustain=0.0,
     release=0.0,
   )
-  let float = @float_voice.AdsrFloat(
+  let float = @study.AdsrFloat(
     attack=0.0,
     decay=held(decay),
     sustain=0.0,
     release=0.0,
   )
-  let counted = @float_voice.AdsrCount(
-    attack=0.0,
-    decay=held(decay),
-    sustain=0.0,
-    release=0.0,
+  let envelope = @float_voice.Envelope(
+    attack=@float_voice.Ticks::of_count(0),
+    decay=@float_voice.Ticks::of_count(14400),
+    sustain=@float_voice.SustainLevel(0.0),
+    release=@float_voice.Ticks::of_count(0),
   )
   b.bench(name="adsr_production", () => {
     production.gate_on()
@@ -140,16 +145,16 @@ test "bench/float_voice/adsr_decaying" (b : @bench.T) {
       b.keep(precomputed.tick())
     }
   })
-  b.bench(name="adsr_float_precomputed", () => {
+  b.bench(name="adsr_float_accumulated", () => {
     float.gate_on()
     for _ in 0..<BLOCK {
       b.keep(float.tick())
     }
   })
-  b.bench(name="adsr_float_counted", () => {
-    counted.gate_on()
+  b.bench(name="adsr_segment", () => {
+    envelope.gate_on()
     for _ in 0..<BLOCK {
-      b.keep(counted.tick())
+      b.keep(envelope.tick())
     }
   })
 }
@@ -163,11 +168,17 @@ test "bench/float_voice/smoother_gliding" (b : @bench.T) {
     low,
     smoothing=@dsp.SmoothingTime::from_valid(0.02, rate),
   )
-  let keep = @float_voice.Keep::of_seconds(0.02, RATE).unwrap()
-  let wide = @float_voice.StepSmootherDouble(low.turns(), keep~)
+  let wide = @study.StepSmootherDouble(
+    low.turns(),
+    seconds=0.02,
+    sample_rate=RATE,
+  )
   let fixed_low = @float_voice.StepQ32::from_turns(low.turns())
   let fixed_high = @float_voice.StepQ32::from_turns(high.turns())
-  let fixed = @float_voice.StepSmootherQ32(fixed_low, keep~)
+  let glide = @float_voice.StepSmoother(
+    fixed_low,
+    smoothing=@float_voice.Smoothing::of_seconds(0.02, RATE).unwrap(),
+  )
   let mut toggle = false
   b.bench(name="smoother_production", () => {
     for _ in 0..<BLOCK {
@@ -186,8 +197,8 @@ test "bench/float_voice/smoother_gliding" (b : @bench.T) {
   b.bench(name="smoother_q32", () => {
     for _ in 0..<BLOCK {
       toggle = !toggle
-      fixed.set_target(if toggle { fixed_high } else { fixed_low })
-      b.keep(fixed.tick())
+      glide.set_target(if toggle { fixed_high } else { fixed_low })
+      b.keep(glide.tick())
     }
   })
 }

@@ -43,28 +43,38 @@ M33_FLAGS = [
     "-ffp-contract=off",
     "-ffunction-sections",
 ]
-PROTO = "P49dowdiness7moondsp5proto12float__voice"
-# Functions on the per-sample path of the candidates, by mangled suffix.
+PROTO = "5proto12float__voice"
+# Functions on the per-sample path, by mangled suffix: the candidates, the
+# STRIKE-shaped workload, and the binary32 comparison variants. moonc may
+# inline any of them but the workload's tick into its callers.
 PER_SAMPLE = (
     "8HitVoice4tick",
     "8HitVoice6render",
     "6OscQ3218tick__sine",
     "13sine__of__q32",
     "13sine__quarter",
-    "15sine__of__turns",
-    "13offset__units",
+    "16units__of__turns",
     "7StepQ3218from__turns__float",
-    "9RampFloat4tick",
-    "9AdsrCount4tick",
-    "9AdsrCount8move__to",
-    "9AdsrCount10end__stage",
-    "15StepSmootherQ324tick",
+    "4Ramp4tick",
+    "7Segment4tick",
+    "8Envelope4tick",
+    "8Envelope5enter",
+    "8Envelope8move__to",
+    "12StepSmoother4tick",
+    "12whole__units",
     "8OscFloat18tick__sine",
     "18read__phase__float",
+    "15sine__of__turns",
     "9AdsrFloat4tick",
 )
+REQUIRED = ("8HitVoice4tick",)
 # Core functions the candidates call per sample.
-CORE = ("_M0MPC15float5Float5floor", "_M0MPC15float5Float5trunc", "_M0MPC15float5Float7to__int")
+CORE = (
+    "_M0MPC15float5Float5floor",
+    "_M0MPC15float5Float5trunc",
+    "_M0MPC15float5Float4ceil",
+    "_M0MPC15float5Float7to__int",
+)
 # Production per-sample parts, printed for comparison.
 BASELINE = (
     "3dsp10Oscillator22tick__waveform",
@@ -135,10 +145,10 @@ def m33(tmp):
     table("Cortex-M33, per-sample candidates (-O3 -fno-inline)", candidates)
     table("Cortex-M33, unchanged Double parts of dsp (-O3 -fno-inline)", baseline)
     found = {s for s in PER_SAMPLE if any(s in name for name in candidates)}
-    missing = [s for s in PER_SAMPLE if s not in found]
-    failures = []
-    if missing:
-        failures.append(f"not in the program: {', '.join(missing)}")
+    inlined = [s for s in PER_SAMPLE if s not in found]
+    if inlined:
+        print(f"\nInlined by moonc, checked inside their callers: {', '.join(inlined)}")
+    failures = [f"not in the program: {s}" for s in REQUIRED if s not in found]
     for name in candidates:
         n, f32, f64, calls = summary(name)
         bad = [k for k in calls if FORBIDDEN.match(k)]
@@ -166,21 +176,38 @@ def bodies(text, start, end_line):
     return found
 
 
-WEB_PROTO = "P35local7fvprobe12float__voice"
+WEB_PROTO = "7fvprobe12float__voice"
+
+
+def web_short(name):
+    return re.sub(r"^_M0\w*?7fvprobe12float__voice(?:5study)?", "", name)
+
+
+def copy_packages(module):
+    """proto/float_voice and its study package, without tests, into a module
+    of their own: they need no other moondsp package."""
+    package, study = module / "float_voice", module / "float_voice/study"
+    study.mkdir(parents=True)
+    for source_dir, target in ((ROOT / "proto/float_voice", package), (ROOT / "proto/float_voice/study", study)):
+        for source in source_dir.glob("*.mbt"):
+            if not source.name.endswith("_test.mbt"):
+                shutil.copy(source, target)
+    (module / "moon.mod").write_text('name = "local/fvprobe"\nversion = "0.1.0"\n')
+    (package / "moon.pkg").write_text(
+        'import {\n  "moonbitlang/core/double",\n  "moonbitlang/core/float",\n  "moonbitlang/core/math",\n}\n'
+    )
+    (study / "moon.pkg").write_text('import {\n  "local/fvprobe/float_voice",\n  "moonbitlang/core/math",\n}\n')
 
 
 def web(tmp):
     module = tmp / "module"
-    package = module / "float_voice"
+    copy_packages(module)
     main = module / "main"
-    package.mkdir(parents=True)
     main.mkdir()
-    for source in (ROOT / "proto/float_voice").glob("*.mbt"):
-        if not source.name.endswith("_test.mbt"):
-            shutil.copy(source, package)
-    (module / "moon.mod").write_text('name = "local/fvprobe"\nversion = "0.1.0"\n')
-    (package / "moon.pkg").write_text('import {\n  "moonbitlang/core/float",\n  "moonbitlang/core/math",\n}\n')
-    (main / "moon.pkg").write_text('import {\n  "local/fvprobe/float_voice",\n}\n\noptions("is-main": true)\n')
+    (main / "moon.pkg").write_text(
+        'import {\n  "local/fvprobe/float_voice",\n  "local/fvprobe/float_voice/study",\n'
+        '  "moonbitlang/core/math",\n}\n\noptions("is-main": true)\n'
+    )
     shutil.copy(ROOT / "docs/performance/float-study/voice-probe.mbt.txt", main / "main.mbt")
     failures = []
     outputs = {}
@@ -207,8 +234,8 @@ def web(tmp):
         mixed = len(re.findall(r"f64\.promote_f32|f32\.demote_f64", body))
         allocs = len(re.findall(r"struct\.new|array\.new|gc\.malloc", body))
         calls = sorted(set(re.findall(r"call \$(\S+?)\)?\s", body)))
-        calls = ", ".join(c.replace("_M0", "").replace(WEB_PROTO, "") for c in calls) or "none"
-        print(f"| `{name.replace(WEB_PROTO, '')}` | {f32} | {f64} | {mixed} | {allocs} | {calls} |")
+        calls = ", ".join(web_short(c) for c in calls) or "none"
+        print(f"| `{web_short(name)}` | {f32} | {f64} | {mixed} | {allocs} | {calls} |")
         if f64 or mixed or allocs:
             failures.append(f"wasm-gc {name}: f64={f64} f32<->f64={mixed} allocations={allocs}")
     run("moon", "-C", str(module), "build", "--release", "--target", "js")
@@ -224,7 +251,7 @@ def web(tmp):
             continue
         fround = body.count("Math.fround")
         allocs = len(re.findall(r"\bnew \w|=\s*\[|\{\s*\w+:", body))
-        print(f"| `{name.replace(WEB_PROTO, '')}` | {fround} | {allocs} |")
+        print(f"| `{web_short(name)}` | {fround} | {allocs} |")
         if allocs:
             failures.append(f"js {name}: {allocs} allocations")
     return failures

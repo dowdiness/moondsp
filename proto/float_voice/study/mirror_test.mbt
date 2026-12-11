@@ -83,24 +83,25 @@ fn snare(timing : Timing) -> Hit {
 }
 
 ///|
-fn Hit::tuning(self : Hit, timing : Timing) -> @float_voice.HitTuning {
-  @float_voice.HitTuning(
+fn Hit::tuning(self : Hit, timing : Timing) -> @study.HitTuning {
+  @study.HitTuning(
     step_turns=self.hz / RATE,
     ratio=self.ratio,
     peak_turns=self.peak_turns,
-    decay_samples=self.decay_s * RATE,
+    decay_s=self.decay_s,
     depth_decay_share=self.depth_decay_share,
     pitch_drop_ratio=self.pitch_drop_ratio,
-    pitch_drop_decay_samples=timing.drop_s * RATE,
+    pitch_drop_decay_s=timing.drop_s,
     drive=self.drive,
+    sample_rate=RATE,
   )
 }
 
 ///|
-fn float_voice(hit : Hit, timing : Timing) -> @float_voice.HitVoice {
-  @float_voice.HitVoice(
-    attack_samples=timing.attack_s * RATE,
-    glide_samples=@math.ceil(timing.attack_s * RATE).to_int(),
+fn float_voice(hit : Hit, timing : Timing) -> @study.HitVoice {
+  @study.HitVoice(
+    attack_s=timing.attack_s,
+    sample_rate=RATE,
     tuning=hit.tuning(timing),
   )
 }

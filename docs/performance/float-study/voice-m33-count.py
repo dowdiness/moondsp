@@ -64,18 +64,30 @@ CALIBRATION = {101: ("float_mul_add", 0.073), 102: ("float_sin_poly", 0.333), 10
 MHZ = 150.0
 
 
+def copy_packages(module):
+    """proto/float_voice and its study package, without tests, into a module
+    of their own: they need no other moondsp package."""
+    package, study = module / "float_voice", module / "float_voice/study"
+    study.mkdir(parents=True)
+    for source_dir, target in ((ROOT / "proto/float_voice", package), (ROOT / "proto/float_voice/study", study)):
+        for source in source_dir.glob("*.mbt"):
+            if not source.name.endswith("_test.mbt"):
+                shutil.copy(source, target)
+    (module / "moon.mod").write_text('name = "local/fvprobe"\nversion = "0.1.0"\n')
+    (package / "moon.pkg").write_text(
+        'import {\n  "moonbitlang/core/double",\n  "moonbitlang/core/float",\n  "moonbitlang/core/math",\n}\n'
+    )
+    (study / "moon.pkg").write_text('import {\n  "local/fvprobe/float_voice",\n  "moonbitlang/core/math",\n}\n')
+
+
 def build(tmp):
     module = tmp / "module"
-    package, main = module / "float_voice", module / "main"
-    package.mkdir(parents=True)
+    copy_packages(module)
+    main = module / "main"
     main.mkdir()
-    for source in (ROOT / "proto/float_voice").glob("*.mbt"):
-        if not source.name.endswith("_test.mbt"):
-            shutil.copy(source, package)
-    (module / "moon.mod").write_text('name = "local/fvprobe"\nversion = "0.1.0"\n')
-    (package / "moon.pkg").write_text('import {\n  "moonbitlang/core/float",\n  "moonbitlang/core/math",\n}\n')
     (main / "moon.pkg").write_text(
-        'import {\n  "local/fvprobe/float_voice",\n  "moonbitlang/core/math",\n}\n\noptions("is-main": true)\n'
+        'import {\n  "local/fvprobe/float_voice/study",\n  "moonbitlang/core/math",\n}\n\n'
+        'options("is-main": true)\n'
     )
     shutil.copy(ROOT / "docs/performance/float-study/voice-m33-count.mbt.txt", main / "main.mbt")
     # The host link fails on the marker, which only the stubs define; the C is

@@ -1,147 +1,138 @@
 ///|
-/// A one-pole smoother's per-sample weight on the current value, checked once
-/// when it is made: finite and in [0, 1). `SmoothingTime` already guarantees
-/// this; carrying it as a type lets `tick` skip `is_finite` and the range
-/// checks that `Smoothable for PhaseStep` repeats on every sample.
+/// A one-pole time constant at a sample rate, checked once: the share of the
+/// remaining distance covered each tick, `1 − exp(−1 / (seconds · rate))`,
+/// in (0, 1].
 #valtype
-pub struct Keep {
-  priv keep : Double
-}
-
-///|
-/// `exp(−1 / (seconds · sample_rate))`, as `SmoothingTime` computes it; 0 for
-/// 0 seconds. `None` when it is not in [0, 1) (negative, NaN or infinite
-/// seconds, or a constant too long to move at all).
-pub fn Keep::of_seconds(seconds : Double, sample_rate : Double) -> Keep? {
-  let keep = if seconds == 0.0 {
-    0.0
-  } else {
-    @math.exp(-1.0 / (seconds * sample_rate))
-  }
-  guard keep >= 0.0 && keep < 1.0 else { return None }
-  Some({ keep, })
-}
-
-///|
-pub fn Keep::value(self : Keep) -> Double {
-  self.keep
-}
-
-///|
-/// `ParamSmoother[PhaseStep]` with the weight checked once (`Keep`) and the
-/// weighted mean taken without `Smoothable::toward`'s checks. `tick` keeps
-/// `ParamSmoother::tick`'s own rule: a step is kept only if it lands strictly
-/// between the current value and the target, else the target is taken. So a
-/// mean outside them, which `toward` would clamp to one of them, gives the
-/// same result, and every value is the one `dsp` computes: only the
-/// algorithm differs.
-pub struct StepSmootherDouble {
-  priv mut current : Double
-  priv mut target : Double
-  priv keep : Double
-}
-
-///|
-/// `initial` is `PhaseStep::turns()`.
-pub fn StepSmootherDouble::StepSmootherDouble(
-  initial : Double,
-  keep~ : Keep,
-) -> StepSmootherDouble {
-  { current: initial, target: initial, keep: keep.keep, }
-}
-
-///|
-pub fn StepSmootherDouble::set_target(
-  self : StepSmootherDouble,
-  turns : Double,
-) -> Unit {
-  self.target = turns
-}
-
-///|
-pub fn StepSmootherDouble::current(self : StepSmootherDouble) -> Double {
-  self.current
-}
-
-///|
-pub fn StepSmootherDouble::tick(self : StepSmootherDouble) -> Double {
-  let current = self.current
-  let target = self.target
-  guard current != target else { return current }
-  let keep = self.keep
-  let next = keep * current + (1.0 - keep) * target
-  self.current = if (current < next && next < target) ||
-    (target < next && next < current) {
-    next
-  } else {
-    target
-  }
-  self.current
-}
-
-///|
-/// The same smoother on a Q0.32 step with a `Float` weight: the candidate.
-/// Each tick moves `trunc(rest · (target − current))` units, `rest` being
-/// `1 − keep` rounded once to `Float` from `Double`, so the time constant
-/// keeps 2⁻²⁴ relative precision however close `keep` is to 1. The
-/// difference is exact unless it exceeds half a turn per sample. A move
-/// under one unit, or one that would reach or pass the target, ends the glide
-/// on the target, as `dsp`'s rule does; that last jump is below `1 / rest` units, 2⁻³²·τ·sr
-/// turns for a time constant τ (0.011 Hz at 20 ms and 48 kHz, 5.4 Hz at
-/// 10 s), so this suits pitch glides, not slow sweeps.
-pub struct StepSmootherQ32 {
-  priv mut current : Int32
-  priv mut target : Int32
+pub struct Smoothing {
   priv rest : Float
 }
 
 ///|
-pub fn StepSmootherQ32::StepSmootherQ32(
+/// The smoothing of `seconds` at `sample_rate` Hz; 0 seconds moves in one
+/// tick. `None` when `seconds` is negative or not finite, or so long that
+/// the share rounds to zero.
+pub fn Smoothing::of_seconds(
+  seconds : Double,
+  sample_rate : Double,
+) -> Smoothing? {
+  guard seconds >= 0.0 && seconds * sample_rate < @double.infinity else {
+    return None
+  }
+  // `expm1` keeps the share's precision when it is tiny.
+  let rest = if seconds == 0.0 {
+    1.0
+  } else {
+    -@math.expm1(-1.0 / (seconds * sample_rate))
+  }
+  let rest = Float::from_double(rest)
+  guard rest > 0.0 else { return None }
+  Some({ rest, })
+}
+
+///|
+/// The share of the remaining distance covered each tick.
+pub fn Smoothing::share(self : Smoothing) -> Float {
+  self.rest
+}
+
+///|
+/// A one-pole glide between Q0.32 phase steps. The step is an exact integer;
+/// each tick moves it by the share of its exact distance to the target,
+/// truncated to whole units, and carries the fraction to the next tick. So
+/// the rounding of one tick is at most one binary32 rounding of that tick's
+/// move, nothing stalls however slow the glide, and no fraction is lost. A
+/// move that would reach the target takes it: every step lies between the
+/// start and the target, the glide is monotone, and it ends on the target.
+pub struct StepSmoother {
+  priv mut current : Int32
+  priv mut target : Int32
+  priv mut carry : Float
+  priv rest : Float
+}
+
+///|
+pub fn StepSmoother::StepSmoother(
   initial : StepQ32,
-  keep~ : Keep,
-) -> StepSmootherQ32 {
+  smoothing~ : Smoothing,
+) -> StepSmoother {
   {
     current: initial.units(),
     target: initial.units(),
-    rest: Float::from_double(1.0 - keep.keep),
+    carry: 0.0,
+    rest: smoothing.rest,
   }
 }
 
 ///|
-pub fn StepSmootherQ32::set_target(
-  self : StepSmootherQ32,
-  step : StepQ32,
-) -> Unit {
-  self.target = step.units()
-}
-
-///|
-pub fn StepSmootherQ32::current(self : StepSmootherQ32) -> StepQ32 {
+pub fn StepSmoother::current(self : StepSmoother) -> StepQ32 {
   StepQ32::of_units(self.current)
 }
 
 ///|
-pub fn StepSmootherQ32::tick(self : StepSmootherQ32) -> StepQ32 {
+pub fn StepSmoother::target(self : StepSmoother) -> StepQ32 {
+  StepQ32::of_units(self.target)
+}
+
+///|
+/// Jump to `step` and rest there.
+pub fn StepSmoother::reset(self : StepSmoother, step : StepQ32) -> Unit {
+  self.current = step.units()
+  self.target = step.units()
+  self.carry = 0.0
+}
+
+///|
+/// Glide from the present step toward `step`. Steps are folded, so a glide
+/// between steps of opposite sign passes through zero, as in `dsp`.
+pub fn StepSmoother::set_target(self : StepSmoother, step : StepQ32) -> Unit {
+  self.target = step.units()
+  self.carry = 0.0
+}
+
+///|
+pub fn StepSmoother::tick(self : StepSmoother) -> StepQ32 {
   let current = self.current
   let target = self.target
   guard current != target else { return StepQ32::of_units(current) }
   let difference = target - current
-  // The difference wraps only beyond half a turn per sample; then its sign
-  // disagrees with the order of the two, and the move is taken in `Float`
-  // from `current`, where it cannot saturate.
-  let next = if (difference < 0) == (target < current) {
-    current + (self.rest * Float::from_int(difference)).to_int()
+  // The difference wraps beyond half a turn per sample; its sign then
+  // disagrees with the order of the two, and it is taken in `Float`.
+  let wrapped = (difference < 0) != (target < current)
+  let distance = if wrapped {
+    Float::from_int(target) - Float::from_int(current)
   } else {
-    let from = Float::from_int(current)
-    (from + self.rest * (Float::from_int(target) - from)).to_int()
+    Float::from_int(difference)
   }
-  // `dsp`'s rule: keep a move only if it lands strictly between the two. A
-  // distance rounded up with `rest` near 1 takes the target instead.
-  self.current = if (current < next && next < target) ||
-    (target < next && next < current) {
-    next
+  let delta = self.rest * distance + self.carry
+  // Within half a turn `to_int` saturates at most to the distance itself.
+  let units = if wrapped { whole_units(delta) } else { delta.to_int() }
+  // A move as long as the distance, or longer by rounding, lands.
+  let lands = if wrapped {
+    delta.abs() >= distance.abs()
   } else {
-    target
+    (units >= difference) == (difference > 0)
+  }
+  if lands {
+    self.current = target
+    self.carry = 0.0
+  } else {
+    // Past half a turn a binary32 move is a whole number of units.
+    self.current = current + units
+    self.carry = if wrapped { 0.0 } else { delta - Float::from_int(units) }
   }
   StepQ32::of_units(self.current)
+}
+
+///|
+/// `distance` units, |distance| < 2³², truncated toward zero, modulo 2³².
+/// Past half a turn it is shifted by a whole turn first, exactly in binary32.
+fn whole_units(distance : Float) -> Int32 {
+  let distance = if distance >= 2147483648.0 {
+    distance - 4294967296.0
+  } else if distance < -2147483648.0 {
+    distance + 4294967296.0
+  } else {
+    distance
+  }
+  distance.to_int()
 }

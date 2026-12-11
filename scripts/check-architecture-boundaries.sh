@@ -172,10 +172,15 @@ check_manifest "scripts/render_allocations/moon.pkg" '^(dowdiness/moondsp/(contr
 check_manifest "examples/step_hits/moon.pkg" '^(dowdiness/moondsp/(dsp|transport))$'
 # The native probe of the transport and DSP hot-path operations, and of the
 # #458 voice prototypes beside the Double parts they are compared with.
-check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|proto/float_voice|transport))$'
+check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|proto/float_voice(/study)?|transport))$'
 # #458 stage B prototypes: a leaf that an embedded benchmark can copy next to
 # any moondsp revision; its tests compare it with the unchanged `dsp`.
 check_manifest "proto/float_voice/moon.pkg" '^$' '^(dowdiness/moondsp/dsp)$'
+# Its comparison variants and workload, beside the candidates.
+check_manifest \
+  "proto/float_voice/study/moon.pkg" \
+  '^(dowdiness/moondsp/proto/float_voice)$' \
+  '^(dowdiness/moondsp/(dsp|proto/float_voice))$'
 check_manifest "scripts/player_allocations/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|mini|pattern|player|score|sounds))$'
 check_manifest "cmd/main/moon.pkg" '^(dowdiness/moondsp/cli)$'
 check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/cli/(bank|check|render|render/limits))$'

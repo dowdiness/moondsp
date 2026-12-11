@@ -1,0 +1,97 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/proto/float_voice/study"
+
+import {
+  "dowdiness/moondsp/proto/float_voice",
+}
+
+// Values
+pub fn sine_of_turns(Float) -> Float
+
+pub fn sine_of_turns_double(Double) -> Double
+
+// Errors
+
+// Types and methods
+pub struct AdsrDouble {
+  // private fields
+}
+pub fn AdsrDouble::AdsrDouble(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double) -> Self
+pub fn AdsrDouble::configure(Self, attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double) -> Unit
+pub fn AdsrDouble::copy_state_from(Self, Self) -> Unit
+pub fn AdsrDouble::gate_off(Self) -> Unit
+pub fn AdsrDouble::gate_on(Self) -> Unit
+pub fn AdsrDouble::level(Self) -> Double
+pub fn AdsrDouble::reset(Self) -> Unit
+pub fn AdsrDouble::stage(Self) -> @float_voice.Stage
+pub fn AdsrDouble::tick(Self) -> Float
+
+pub struct AdsrFloat {
+  // private fields
+}
+pub fn AdsrFloat::AdsrFloat(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double) -> Self
+pub fn AdsrFloat::configure(Self, attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double) -> Unit
+pub fn AdsrFloat::gate_off(Self) -> Unit
+pub fn AdsrFloat::gate_on(Self) -> Unit
+pub fn AdsrFloat::level(Self) -> Float
+pub fn AdsrFloat::stage(Self) -> @float_voice.Stage
+pub fn AdsrFloat::tick(Self) -> Float
+
+pub struct HitTuning {
+  // private fields
+}
+pub fn HitTuning::HitTuning(step_turns~ : Double, ratio~ : Double, peak_turns~ : Double, decay_s~ : Double, depth_decay_share~ : Double, pitch_drop_ratio~ : Double, pitch_drop_decay_s~ : Double, drive~ : Double, sample_rate~ : Double) -> Self
+
+pub struct HitVoice {
+  // private fields
+}
+pub fn HitVoice::HitVoice(attack_s~ : Double, sample_rate~ : Double, tuning~ : HitTuning) -> Self
+pub fn HitVoice::render(Self, FixedArray[Float]) -> Unit
+pub fn HitVoice::strike(Self, HitTuning) -> Unit
+pub fn HitVoice::tick(Self) -> Float
+
+pub struct OscDoubleNarrow {
+  // private fields
+}
+pub fn OscDoubleNarrow::OscDoubleNarrow() -> Self
+pub fn OscDoubleNarrow::phase(Self) -> Double
+pub fn OscDoubleNarrow::set_phase(Self, Double) -> Unit
+pub fn OscDoubleNarrow::tick_sine(Self, step~ : Double, phase_offset_turns? : Float) -> Float
+
+pub struct OscDoublePoly {
+  // private fields
+}
+pub fn OscDoublePoly::OscDoublePoly() -> Self
+pub fn OscDoublePoly::phase(Self) -> Double
+pub fn OscDoublePoly::set_phase(Self, Double) -> Unit
+pub fn OscDoublePoly::tick_sine(Self, step~ : Double, phase_offset_turns? : Float) -> Float
+
+pub struct OscFloat {
+  // private fields
+}
+pub fn OscFloat::OscFloat() -> Self
+pub fn OscFloat::phase(Self) -> Float
+pub fn OscFloat::set_phase(Self, Float) -> Unit
+pub fn OscFloat::tick_sine(Self, step~ : Float, phase_offset_turns? : Float) -> Float
+
+pub struct RampDouble {
+  // private fields
+}
+pub fn RampDouble::RampDouble(Double, length~ : Int32) -> Self
+pub fn RampDouble::current(Self) -> Double
+pub fn RampDouble::reset(Self, Double) -> Unit
+pub fn RampDouble::set_target(Self, Double) -> Unit
+pub fn RampDouble::target(Self) -> Double
+pub fn RampDouble::tick(Self) -> Double
+
+pub struct StepSmootherDouble {
+  // private fields
+}
+pub fn StepSmootherDouble::StepSmootherDouble(Double, seconds~ : Double, sample_rate~ : Double) -> Self
+pub fn StepSmootherDouble::current(Self) -> Double
+pub fn StepSmootherDouble::set_target(Self, Double) -> Unit
+pub fn StepSmootherDouble::tick(Self) -> Double
+
+// Type aliases
+
+// Traits

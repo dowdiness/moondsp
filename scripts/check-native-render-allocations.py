@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Fail when a call reachable from audited render-path types (`Sequencer`,
 `StepCursor`, `Steps`, `Clock`, `BandLimitedOscillator`,
-`FractionalDelayLine`, and the #458 voice prototypes in proto/float_voice)
+`FractionalDelayLine`, and the #458 voice prototypes in proto/float_voice and
+proto/float_voice/study)
 other than their constructors can allocate, in the generated native C of
 scripts/native_render_allocations.
 
@@ -43,22 +44,23 @@ TYPES = (
             "19FractionalDelayLine19set__delay__samples",
         ),
     ),
-    # #458 stage B prototypes. Their constructors allocate; `StepQ32::from_turns`
-    # prepares a step from validated turns and aborts otherwise.
-    ("12float__voice", "8HitVoice", ("8HitVoice8HitVoice",)),
-    ("12float__voice", "6OscQ32", ("6OscQ326OscQ32",)),
-    ("12float__voice", "8OscFloat", ("8OscFloat8OscFloat",)),
-    ("12float__voice", "15OscDoubleNarrow", ("15OscDoubleNarrow15OscDoubleNarrow",)),
-    ("12float__voice", "13OscDoublePoly", ("13OscDoublePoly13OscDoublePoly",)),
+    # #458 stage B candidates and comparison variants. Their constructors
+    # allocate; `StepQ32::from_turns` prepares a step and aborts on NaN.
     ("12float__voice", "7StepQ32", ("7StepQ3211from__turns",)),
-    ("12float__voice", "9RampFloat", ("9RampFloat9RampFloat",)),
-    ("12float__voice", "10RampDouble", ("10RampDouble10RampDouble",)),
-    ("12float__voice", "9AdsrCount", ("9AdsrCount9AdsrCount",)),
-    ("12float__voice", "10AdsrDouble", ("10AdsrDouble10AdsrDouble",)),
-    ("12float__voice", "9AdsrFloat", ("9AdsrFloat9AdsrFloat",)),
-    ("12float__voice", "15StepSmootherQ32", ("15StepSmootherQ3215StepSmootherQ32",)),
+    ("12float__voice", "6OscQ32", ("6OscQ326OscQ32",)),
+    ("12float__voice", "7Segment", ("7Segment7resting",)),
+    ("12float__voice", "4Ramp", ("4Ramp4Ramp",)),
+    ("12float__voice", "8Envelope", ("8Envelope8Envelope",)),
+    ("12float__voice", "12StepSmoother", ("12StepSmoother12StepSmoother",)),
+    ("5study", "8HitVoice", ("8HitVoice8HitVoice",)),
+    ("5study", "8OscFloat", ("8OscFloat8OscFloat",)),
+    ("5study", "15OscDoubleNarrow", ("15OscDoubleNarrow15OscDoubleNarrow",)),
+    ("5study", "13OscDoublePoly", ("13OscDoublePoly13OscDoublePoly",)),
+    ("5study", "10RampDouble", ("10RampDouble10RampDouble",)),
+    ("5study", "10AdsrDouble", ("10AdsrDouble10AdsrDouble",)),
+    ("5study", "9AdsrFloat", ("9AdsrFloat9AdsrFloat",)),
     (
-        "12float__voice",
+        "5study",
         "18StepSmootherDouble",
         ("18StepSmootherDouble18StepSmootherDouble",),
     ),
@@ -111,7 +113,8 @@ METHODS = (
     "gate__on",
     "gate__off",
     "configure",
-    "anchor",
+    "enter",
+    "move__to",
     "from__turns__float",
 )
 REQUIRED = (
