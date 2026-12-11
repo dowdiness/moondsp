@@ -294,40 +294,22 @@ fn ActiveNoteTable::store_handle(
 /// Default subtractive synth graph used by the CLAP MVP. Its names and wiring
 /// are literals, so building it cannot fail.
 pub fn default_patch() -> @moondsp.Patch[Unit] {
-  @moondsp.Patch([
-    (NOTE_NODE_NAME, @moondsp.Node::constant(440.0)),
-    (
-      "osc",
-      @moondsp.Node::oscillator_from(NOTE_NODE_NAME, @moondsp.Waveform::Saw),
-    ),
-    (
-      ENVELOPE_NODE_NAME,
-      @moondsp.Node::adsr(attack=0.002, decay=0.08, sustain=0.7, release=0.12),
-    ),
-    (
-      FILTER_NODE_NAME,
-      @moondsp.Node::biquad(
-        input="osc",
-        mode=@moondsp.BiquadMode::LowPass,
-        cutoff_hz=DEFAULT_CUTOFF_HZ,
-        q=DEFAULT_RESONANCE,
-      ),
-    ),
-    (
-      GAIN_NODE_NAME,
-      @moondsp.Node::envelope_gain(
-        input=FILTER_NODE_NAME,
-        envelope=ENVELOPE_NODE_NAME,
-        level=1.0,
-      ),
-    ),
-    ("out", @moondsp.Node::output(GAIN_NODE_NAME)),
-  ]) catch {
+  @moondsp.Patch::build(b => {
+    let note = b.constant(440.0).named(NOTE_NODE_NAME)
+    let env = b
+      .adsr(attack=0.002, decay=0.08, sustain=0.7, release=0.12)
+      .named(ENVELOPE_NODE_NAME)
+    b
+    .saw(note)
+    .named("osc")
+    .lowpass(cutoff_hz=DEFAULT_CUTOFF_HZ, q=DEFAULT_RESONANCE)
+    .named(FILTER_NODE_NAME)
+    .apply_envelope(env, level=1.0)
+    .named(GAIN_NODE_NAME)
+  }) catch {
     error => abort("the default synth template is valid: \{error}")
   }
 }
-
-///|
 
 ///|
 /// The default synth bound as an instrument: a note's MIDI key sets the
@@ -335,35 +317,31 @@ pub fn default_patch() -> @moondsp.Patch[Unit] {
 /// cutoff, resonance and pan buses set the envelope's level, the filter and
 /// the voice's pan. A note's `Velocity` is its voice-frame gain.
 fn synth_template() -> @moondsp.Patch[@moondsp.Control] {
-  let graph = default_patch()
-  let bindings : Array[@moondsp.Binding[@moondsp.Control]] = [
-    @moondsp.Binding::param(
-      key=Note,
-      node=NOTE_NODE_NAME,
-      param=@moondsp.NodeParam::Value,
-      unit=MidiToHz,
-    ),
-    @moondsp.Binding::param(
-      key=Lpf,
-      node=FILTER_NODE_NAME,
-      param=@moondsp.NodeParam::Cutoff,
-    ),
-    @moondsp.Binding::param(
-      key=LpfResonance,
-      node=FILTER_NODE_NAME,
-      param=@moondsp.NodeParam::Q,
-    ),
-    @moondsp.Binding::param(
-      key=Gain,
-      node=GAIN_NODE_NAME,
-      param=@moondsp.NodeParam::Gain,
-    ),
-    @moondsp.VoiceParam::Pan.binding(@moondsp.Control::Pan),
-    @moondsp.VoiceParam::Gain.binding(@moondsp.Control::Velocity),
-    @moondsp.Binding::gate(key=Gate, node=ENVELOPE_NODE_NAME),
-  ]
-  graph.with_controls(bindings) catch {
-    error => abort("the default synth bindings are valid: \{error}")
+  @moondsp.Patch::build(b => {
+    @moondsp.VoiceParam::Pan.bind_to(b, @moondsp.Control::Pan)
+    @moondsp.VoiceParam::Gain.bind_to(b, @moondsp.Control::Velocity)
+    let freq = b.param(Note, default=440.0, unit=MidiToHz).named(NOTE_NODE_NAME)
+    let env = b
+      .adsr(
+        gate=b.gate(Gate),
+        attack=0.002,
+        decay=0.08,
+        sustain=0.7,
+        release=0.12,
+      )
+      .named(ENVELOPE_NODE_NAME)
+    b
+    .saw(freq)
+    .named("osc")
+    .lowpass(cutoff_hz=DEFAULT_CUTOFF_HZ, q=DEFAULT_RESONANCE)
+    .named(FILTER_NODE_NAME)
+    .bind(Lpf, Cutoff)
+    .bind(LpfResonance, Q)
+    .apply_envelope(env, level=1.0)
+    .named(GAIN_NODE_NAME)
+    .bind(Gain, Gain)
+  }) catch {
+    error => abort("the default synth template is valid: \{error}")
   }
 }
 

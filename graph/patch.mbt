@@ -242,10 +242,21 @@ pub struct PatchBuilder[K] {
 }
 
 ///|
-/// A signal reference inside `Patch::build`. Supports `+` (mix), `*` (multiply),
-/// `-` (invert / subtract), fluent processing methods, and inline control
-/// bindings.
+/// A mono (1-channel) signal reference inside `Patch::build` or
+/// `Patch::build_stereo`. Supports `+` (mix), `*` (multiply),
+/// `-` (invert / subtract), fluent mono processing methods, `pan` into a
+/// `StereoSignal[K]`, and inline control bindings.
 pub struct Signal[K] {
+  priv builder : PatchBuilder[K]
+  priv id : Int32
+}
+
+///|
+/// A stereo (2-channel) signal reference inside `Patch::build_stereo`.
+/// Produced by `Signal::pan` and accepted by channel-preserving processors
+/// (`gain`, `biquad`/`lowpass`/`highpass`/`bandpass`, `delay`, `clip`), or
+/// summed back to mono via `mixdown`.
+pub struct StereoSignal[K] {
   priv builder : PatchBuilder[K]
   priv id : Int32
 }
@@ -263,6 +274,16 @@ fn[K] PatchBuilder::add_node(
   self : PatchBuilder[K],
   spec : BuilderNodeSpec,
 ) -> Signal[K] {
+  let id = self.nodes.length()
+  self.nodes.push({ name: None, spec, })
+  { builder: self, id, }
+}
+
+///|
+fn[K] PatchBuilder::add_stereo_node(
+  self : PatchBuilder[K],
+  spec : BuilderNodeSpec,
+) -> StereoSignal[K] {
   let id = self.nodes.length()
   self.nodes.push({ name: None, spec, })
   { builder: self, id, }
@@ -343,18 +364,12 @@ fn materialize_builder_node(
 }
 
 ///|
-/// Build a `Patch[K]` by wiring `Signal[K]` values in a synchronous callback.
-/// The returned `Signal[K]` is automatically connected to the patch output.
-pub fn[K : Eq] Patch::build(
-  f : (PatchBuilder[K]) -> Signal[K],
+fn[K : Eq] finalize_builder_patch(
+  builder : PatchBuilder[K],
+  out_builder : PatchBuilder[K],
+  out_id : Int32,
 ) -> Patch[K] raise PatchError {
-  let builder : PatchBuilder[K] = {
-    nodes: [],
-    bindings: [],
-    cross_builder: false,
-  }
-  let out_signal = f(builder)
-  if builder.cross_builder || !physical_equal(out_signal.builder, builder) {
+  if builder.cross_builder || !physical_equal(out_builder, builder) {
     raise CrossBuilderSignal
   }
   let (names, out_node_name) = resolve_builder_names(builder.nodes)
@@ -364,7 +379,7 @@ pub fn[K : Eq] Patch::build(
       (names[i], materialize_builder_node(builder.nodes[i].spec, names)),
     )
   }
-  entries.push((out_node_name, Node::output(names[out_signal.id])))
+  entries.push((out_node_name, Node::output(names[out_id])))
   let document = GraphDocument::of(entries)
   let bindings : Array[Binding[K]] = []
   for pending in builder.bindings {
@@ -381,6 +396,38 @@ pub fn[K : Eq] Patch::build(
   let analyzed = AnalyzedGraph::analyze(document)
   let template = BoundTemplate::of(analyzed, bindings)
   { document, template, }
+}
+
+///|
+/// Build a mono `Patch[K]` by wiring `Signal[K]` values in a synchronous
+/// callback. The returned `Signal[K]` is automatically connected to the patch
+/// output.
+pub fn[K : Eq] Patch::build(
+  f : (PatchBuilder[K]) -> Signal[K],
+) -> Patch[K] raise PatchError {
+  let builder : PatchBuilder[K] = {
+    nodes: [],
+    bindings: [],
+    cross_builder: false,
+  }
+  let out_signal = f(builder)
+  finalize_builder_patch(builder, out_signal.builder, out_signal.id)
+}
+
+///|
+/// Build a stereo `Patch[K]` by wiring `Signal[K]` and `StereoSignal[K]`
+/// values in a synchronous callback. The returned `StereoSignal[K]` is
+/// automatically connected to the stereo patch output.
+pub fn[K : Eq] Patch::build_stereo(
+  f : (PatchBuilder[K]) -> StereoSignal[K],
+) -> Patch[K] raise PatchError {
+  let builder : PatchBuilder[K] = {
+    nodes: [],
+    bindings: [],
+    cross_builder: false,
+  }
+  let out_signal = f(builder)
+  finalize_builder_patch(builder, out_signal.builder, out_signal.id)
 }
 
 ///|
@@ -642,14 +689,8 @@ pub fn[K] Signal::clip(self : Signal[K], threshold : Double) -> Signal[K] {
 
 ///|
 /// Pan a mono signal to stereo (`-1.0` left, `0.0` center, `1.0` right).
-pub fn[K] Signal::pan(self : Signal[K], position : Double) -> Signal[K] {
-  self.builder.add_node(Pan(self.id, position))
-}
-
-///|
-/// Sum a stereo signal to mono.
-pub fn[K] Signal::stereo_mixdown(self : Signal[K]) -> Signal[K] {
-  self.builder.add_node(StereoMixdown(self.id))
+pub fn[K] Signal::pan(self : Signal[K], position : Double) -> StereoSignal[K] {
+  self.builder.add_stereo_node(Pan(self.id, position))
 }
 
 ///|
@@ -710,6 +751,111 @@ pub fn[K] Signal::bind(
   unit~ : ControlUnit = Linear,
   scale~ : Double = 1.0,
 ) -> Signal[K] {
+  self.builder.bindings.push(NodeParam(key, self.id, param, unit, scale))
+  self
+}
+
+///|
+/// Sum a stereo signal back to mono.
+pub fn[K] StereoSignal::mixdown(self : StereoSignal[K]) -> Signal[K] {
+  self.builder.add_node(StereoMixdown(self.id))
+}
+
+///|
+/// Invert stereo signal polarity (`-stereo`).
+pub impl[K] Neg for StereoSignal[K] with fn neg(self) {
+  self.gain(-1.0)
+}
+
+///|
+/// Scale both stereo channels by `level`.
+pub fn[K] StereoSignal::gain(
+  self : StereoSignal[K],
+  level : Double,
+) -> StereoSignal[K] {
+  self.builder.add_stereo_node(Gain(self.id, level))
+}
+
+///|
+/// Filter both stereo channels through a matched biquad filter pair.
+pub fn[K] StereoSignal::biquad(
+  self : StereoSignal[K],
+  mode~ : BiquadMode,
+  cutoff_hz~ : Double,
+  q~ : Double,
+) -> StereoSignal[K] {
+  self.builder.add_stereo_node(Biquad(self.id, mode, cutoff_hz, q))
+}
+
+///|
+/// Stereo low-pass biquad filter.
+pub fn[K] StereoSignal::lowpass(
+  self : StereoSignal[K],
+  cutoff_hz~ : Double,
+  q~ : Double,
+) -> StereoSignal[K] {
+  self.biquad(mode=LowPass, cutoff_hz~, q~)
+}
+
+///|
+/// Stereo high-pass biquad filter.
+pub fn[K] StereoSignal::highpass(
+  self : StereoSignal[K],
+  cutoff_hz~ : Double,
+  q~ : Double,
+) -> StereoSignal[K] {
+  self.biquad(mode=HighPass, cutoff_hz~, q~)
+}
+
+///|
+/// Stereo band-pass biquad filter.
+pub fn[K] StereoSignal::bandpass(
+  self : StereoSignal[K],
+  cutoff_hz~ : Double,
+  q~ : Double,
+) -> StereoSignal[K] {
+  self.biquad(mode=BandPass, cutoff_hz~, q~)
+}
+
+///|
+/// Stereo fixed delay line; times are in seconds.
+pub fn[K] StereoSignal::delay(
+  self : StereoSignal[K],
+  max_delay~ : Double,
+  delay? : Double,
+  feedback? : Double,
+) -> StereoSignal[K] {
+  self.builder.add_stereo_node(Delay(self.id, max_delay, delay, feedback))
+}
+
+///|
+/// Hard-clip both stereo channels symmetrically at `±threshold`.
+pub fn[K] StereoSignal::clip(
+  self : StereoSignal[K],
+  threshold : Double,
+) -> StereoSignal[K] {
+  self.builder.add_stereo_node(Clip(self.id, threshold))
+}
+
+///|
+/// Assign an explicit name to this stereo node.
+pub fn[K] StereoSignal::named(
+  self : StereoSignal[K],
+  name : String,
+) -> StereoSignal[K] {
+  self.builder.nodes[self.id].name = Some(name)
+  self
+}
+
+///|
+/// Bind control `key` to `param` on this stereo signal's node.
+pub fn[K] StereoSignal::bind(
+  self : StereoSignal[K],
+  key : K,
+  param : NodeParam,
+  unit~ : ControlUnit = Linear,
+  scale~ : Double = 1.0,
+) -> StereoSignal[K] {
   self.builder.bindings.push(NodeParam(key, self.id, param, unit, scale))
   self
 }

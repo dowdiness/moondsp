@@ -281,20 +281,18 @@ pub fn mul_adsr_peak(sample_rate : Double, block_size : Int32) -> Double {
   ) catch {
     _ => return -1.0
   }
-  let document = try! @moondsp.Patch([
-    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
-    (
-      "env",
-      @moondsp.Node::adsr(attack=0.005, decay=0.005, sustain=0.5, release=0.05),
-    ),
-    ("voice", @moondsp.Node::mul("osc", "env")),
-    ("out", @moondsp.Node::output("voice")),
-  ])
-  let graph = @moondsp.AudioPatch(
-    document.with_controls([@moondsp.Binding::gate(key="env", node="env")]),
-    ctx,
-    channels=Mono,
-  ) catch {
+  let patch = try! @moondsp.Patch::build(b => {
+    let osc = b.sine(b.constant(440.0))
+    let env = b.adsr(
+      gate=b.gate("env"),
+      attack=0.005,
+      decay=0.005,
+      sustain=0.5,
+      release=0.05,
+    )
+    osc * env
+  })
+  let graph = @moondsp.AudioPatch(patch, ctx, channels=Mono) catch {
     _ => return -1.0
   }
   guard graph.set_gate("env", true) is Applied else { return -1.0 }
