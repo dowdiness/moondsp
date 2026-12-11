@@ -161,7 +161,7 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
     ],
     context,
   )
-  guard mono_dsp.set((), 1.0) is Applied else { abort("gate") }
+  guard mono_dsp.set_gate((), true) is Applied else { abort("gate") }
   let out = mono_dsp.left()
   let left = stereo_dsp.left()
   let right = stereo_dsp.right()
@@ -375,7 +375,10 @@ fn keyed(context : @dsp.DspContext) -> @graph.AudioPatch[Int32] {
 
 ///|
 /// The slot of `key` in `dsp`.
-fn slot(dsp : @graph.AudioPatch[Int32], key : Int32) -> @graph.ControlHandle {
+fn slot(
+  dsp : @graph.AudioPatch[Int32],
+  key : Int32,
+) -> @graph.ParamHandle[Int32] {
   guard dsp.control(key) is Some(slot) else { abort("slot") }
   slot
 }
@@ -451,8 +454,8 @@ pub fn keyed_set_all(blocks : Int32) -> Double {
   let context = context()
   let dsp = keyed(context)
   let batch = batch(2)
-  batch.set(slot(dsp, 0), 0.75)
-  batch.set(slot(dsp, 1), 330.0)
+  ignore(batch.set(slot(dsp, 0), 0.75))
+  ignore(batch.set(slot(dsp, 1), 330.0))
   let out = dsp.left()
   let mut sum = 0.0
   for _ in 0..<blocks {
@@ -476,8 +479,8 @@ pub fn keyed_batch_changing(blocks : Int32) -> Double {
   let mut sum = 0.0
   for i in 0..<blocks {
     batch.clear()
-    batch.set(gain, 0.25 + (i % 4).to_double() * 0.125)
-    batch.set(frequency, 220.0 + (i % 7).to_double() * 10.0)
+    ignore(batch.set(gain, 0.25 + (i % 4).to_double() * 0.125))
+    ignore(batch.set(frequency, 220.0 + (i % 7).to_double() * 10.0))
     guard dsp.apply(batch) is Applied else { abort("set_all") }
     dsp.process()
     sum = sum + out[17].to_double()
@@ -743,8 +746,8 @@ pub fn voice_controls(blocks : Int32) -> Double {
   let mut sum = 0.0
   for i in 0..<blocks {
     batch.clear()
-    batch.set(note, 50.0 + (i % 12).to_double())
-    batch.set(cutoff, 600.0 + (i % 9).to_double() * 100.0)
+    ignore(batch.set(note, 50.0 + (i % 12).to_double()))
+    ignore(batch.set(cutoff, 600.0 + (i % 9).to_double() * 100.0))
     guard pool.apply(handles[i % 3], batch) is Applied else {
       abort("apply_voice_controls")
     }
@@ -776,7 +779,7 @@ pub fn voice_controls_rejected(blocks : Int32) -> Double {
   })
   let note = pool.control(Note).unwrap()
   let cutoff = pool.control(Lpf).unwrap()
-  let gate = template.control(Gate).unwrap()
+  let gate = template.gate_control(Gate).unwrap()
   let unstarted = @voice.StartedNote().handle()
   let batch = batch(2)
   let selection = @voice.VoiceSelection(pool)
@@ -786,11 +789,11 @@ pub fn voice_controls_rejected(blocks : Int32) -> Double {
   let mut sum = 0.0
   for i in 0..<blocks {
     batch.clear()
-    batch.set(note, 50.0 + (i % 12).to_double())
+    ignore(batch.set(note, 50.0 + (i % 12).to_double()))
     if i % 2 == 0 {
-      batch.set(gate, (i % 4 / 2).to_double())
+      ignore(batch.set_gate(gate, i % 4 / 2 == 1))
     } else {
-      batch.set(cutoff, 30000.0)
+      ignore(batch.set(cutoff, 30000.0))
     }
     guard pool.apply(handles[i % 3], batch) is PatchRejected else {
       abort("rejected apply_voice_controls")

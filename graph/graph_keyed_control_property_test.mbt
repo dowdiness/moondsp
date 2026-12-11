@@ -65,7 +65,7 @@ fn keyed_set_all(
 /// Stage `controls` by slot and `set_all` them. A key without a slot cannot
 /// be staged: it is reported once the writes staged before it are checked.
 fn keyed_staged(
-  slot : (Int32) -> @graph.ControlHandle?,
+  slot : (Int32) -> @graph.ParamHandle[Int32]?,
   check_all : (@graph.ControlUpdate[Int32]) -> @graph.ControlStatus,
   set_all : (@graph.ControlUpdate[Int32]) -> @graph.ControlStatus,
   last_rejection : () -> @graph.PatchRejection[Int32]?,
@@ -76,7 +76,7 @@ fn keyed_staged(
   }
   for control in controls {
     match slot(control.0) {
-      Some(slot) => batch.set(slot, control.1)
+      Some(slot) => ignore(batch.set(slot, control.1))
       None =>
         return match check_all(batch) {
           Applied =>
@@ -105,7 +105,6 @@ fn rejection_code(
     UnknownKey(_) => UnknownKey
     UnknownHandle(_) => UnknownHandle
     InvalidParamValue(_, _, _, _, ..) => InvalidParamValue
-    InvalidGateValue(_, _, ..) => InvalidGateValue
     InvalidValue(_, _, _, ..) => InvalidValue
     CapacityExceeded => CapacityExceeded
   }
@@ -119,11 +118,11 @@ fn keyed_runs(
 ) -> Array[Double] {
   let samples = []
   if gated {
-    ignore(dsp.set(GATE_KEY, 1.0))
+    ignore(dsp.set_gate(GATE_KEY, true))
   }
   for block in 0..<6 {
     if gated && block == 3 {
-      ignore(dsp.set(GATE_KEY, 0.0))
+      ignore(dsp.set_gate(GATE_KEY, false))
     }
     samples.push_iter(process().iter())
   }

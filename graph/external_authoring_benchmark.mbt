@@ -363,14 +363,14 @@ fn bench_external_template(
 /// Every fixture control at `0.5 + offset`, staged for the slots `slot`
 /// resolves.
 fn bench_external_control_batch(
-  slot : (String) -> ControlHandle?,
+  slot : (String) -> ParamHandle[String]?,
   fixture : BenchExternalAuthoringFixture,
   offset : Double,
   extra~ : Int32 = 0,
 ) -> ControlUpdate[String] raise ControlUpdateError {
   let batch = ControlUpdate(capacity=fixture.control_keys.length() + extra)
   for key in fixture.control_keys {
-    batch.set(slot(key).unwrap(), 0.5 + offset)
+    ignore(batch.set(slot(key).unwrap(), 0.5 + offset))
   }
   batch
 }
@@ -628,14 +628,14 @@ fn bench_external_duplicate_key_bindings(
 
 ///|
 fn bench_external_invalid_param_batch(
-  slot : (String) -> ControlHandle?,
+  slot : (String) -> ParamHandle[String]?,
   fixture : BenchExternalAuthoringFixture,
   offset : Double,
 ) -> ControlUpdate[String] raise ControlUpdateError {
   let controls = bench_external_control_batch(slot, fixture, offset, extra=1)
   // Node 3 is the first generated Clip stage in all benchmark fixtures.
   let clip = fixture.control_nodes.search(fixture.nodes[3].0).unwrap()
-  controls.set(slot(fixture.control_keys[clip]).unwrap(), -1.0)
+  ignore(controls.set(slot(fixture.control_keys[clip]).unwrap(), -1.0))
   controls
 }
 

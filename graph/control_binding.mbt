@@ -255,20 +255,39 @@ pub fn[K] BindingMap::length(self : BindingMap[K]) -> Int32 {
 }
 
 ///|
-/// The index of a bound key: what a staged write names instead of the key.
-/// Resolve it once with `BoundTemplate::slot`; it addresses the graphs
-/// compiled from that template. Passing it constructs nothing.
+/// Typed zero-cost handle addressing a numeric parameter or value key `K`.
+/// Resolve it once with `Patch::control` (or `AudioPatch::control` /
+/// `LivePatch::control`).
 #derive(Debug, Eq)
 #valtype
-pub struct ControlHandle {
+#warnings("-unused_type_variable")
+pub struct ParamHandle[K] {
   priv index : Int32
 }
 
 ///|
-pub extend ControlHandle with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend ParamHandle with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub extend ControlHandle with Eq::{not_equal, equal}
+pub extend ParamHandle with Eq::{not_equal, equal}
+
+///|
+/// Typed zero-cost handle addressing an envelope gate key `K`.
+/// Resolve it once with `Patch::gate_control` (or `AudioPatch::gate_control` /
+/// `LivePatch::gate_control`). Gate handles only accept `Bool` (`set_gate`,
+/// `gate_on`, `gate_off`), making invalid gate values unrepresentable.
+#derive(Debug, Eq)
+#valtype
+#warnings("-unused_type_variable")
+pub struct GateHandle[K] {
+  priv index : Int32
+}
+
+///|
+pub extend GateHandle with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend GateHandle with Eq::{not_equal, equal}
 
 ///|
 /// An analyzed graph and the control bindings validated against it.
@@ -387,6 +406,9 @@ fn[K : Eq] BoundTemplate::of(
     }
     order.push(reference)
     if slot < rows.length() {
+      if (rows[slot][0] is Gate(_)) != (target is Gate(_)) {
+        raise MixedGateAndParamBinding(i)
+      }
       rows[slot].push(target)
     } else {
       keys.push(binding.key)
@@ -422,8 +444,8 @@ fn[K] BoundTemplate::value(self : BoundTemplate[K], name : String) -> ValueRef? 
 }
 
 ///|
-/// Whether `graph` takes `value` for this target.
-fn BoundTarget::accepts(
+/// Whether `graph` takes numeric `value` for this non-gate target.
+fn BoundTarget::accepts_numeric(
   self : BoundTarget,
   graph : @runtime.CompiledGraph,
   value : Double,
@@ -431,15 +453,14 @@ fn BoundTarget::accepts(
   match self {
     Param(target, unit~, scale~) =>
       graph.param_accepts(target.raw, unit.convert(value) * scale)
-    Gate(_) => value == 0.0 || value == 1.0
     Value(_, min~, max~, ..) => value >= min && value <= max
+    Gate(_) => false
   }
 }
 
 ///|
-/// Set `value`, which `accepts` took, in `graph` or its `cells`: a gate
-/// opens at 1 and closes at 0.
-fn BoundTarget::apply(
+/// Set numeric `value`, which `accepts_numeric` took, in `graph` or its `cells`.
+fn BoundTarget::apply_numeric(
   self : BoundTarget,
   graph : @runtime.CompiledGraph,
   cells : FixedArray[Double],
@@ -448,8 +469,20 @@ fn BoundTarget::apply(
   match self {
     Param(target, unit~, scale~) =>
       graph.assign(target.raw, unit.convert(value) * scale)
-    Gate(gate) => graph.gate(gate.live, value == 1.0)
     Value(cell, ..) => cells[cell.index] = value
+    Gate(_) => ()
+  }
+}
+
+///|
+/// Set a gate target open (`true`) or closed (`false`).
+fn BoundTarget::apply_gate(
+  self : BoundTarget,
+  graph : @runtime.CompiledGraph,
+  open : Bool,
+) -> Unit {
+  if self is Gate(gate) {
+    graph.gate(gate.live, open)
   }
 }
 
@@ -471,21 +504,49 @@ fn[K] BindingMap::reset_cells(
 }
 
 ///|
-/// The slot of `key`, or `None` when this template does not bind it.
+/// The numeric control handle of `key`, or `None` when unbound or a gate key.
 fn[K : Eq] BoundTemplate::control(
   self : BoundTemplate[K],
   key : K,
-) -> ControlHandle? {
-  self.bindings.slots.slot(key)
+) -> ParamHandle[K]? {
+  self.bindings.slots.param_handle(key)
 }
 
 ///|
-/// The slot of `key`, or `None` when these slots set nothing for it.
-fn[K : Eq] SlotTable::slot(self : SlotTable[K], key : K) -> ControlHandle? {
-  match self.index_of(key) {
-    Some(index) => Some({ index, })
-    None => None
-  }
+/// The gate control handle of `key`, or `None` when unbound or not a gate key.
+fn[K : Eq] BoundTemplate::gate_control(
+  self : BoundTemplate[K],
+  key : K,
+) -> GateHandle[K]? {
+  self.bindings.slots.gate_handle(key)
+}
+
+///|
+/// Whether `row` is a gate row (every row is non-empty and homogeneous).
+fn row_is_gate(row : ReadOnlyArray[BoundTarget]) -> Bool {
+  row[0] is Gate(_)
+}
+
+///|
+/// The numeric handle of `key`, or `None` when unbound or a gate key.
+fn[K : Eq] SlotTable::param_handle(
+  self : SlotTable[K],
+  key : K,
+) -> ParamHandle[K]? {
+  guard self.index_of(key) is Some(index) else { return None }
+  guard self.rows[index] is Some(row) && !row_is_gate(row) else { return None }
+  Some({ index, })
+}
+
+///|
+/// The gate handle of `key`, or `None` when unbound or not a gate key.
+fn[K : Eq] SlotTable::gate_handle(
+  self : SlotTable[K],
+  key : K,
+) -> GateHandle[K]? {
+  guard self.index_of(key) is Some(index) else { return None }
+  guard self.rows[index] is Some(row) && row_is_gate(row) else { return None }
+  Some({ index, })
 }
 
 ///|

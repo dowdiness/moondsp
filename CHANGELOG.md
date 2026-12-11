@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **Typed `#valtype ParamHandle[K]` & `GateHandle[K]`, zero `InvalidGateValue`, and `LiveState[K]` (Phase 2, part 3; #555):**
+  - Replaced untyped `ControlHandle` with `#valtype ParamHandle[K]` (numeric parameters/values)
+    and `#valtype GateHandle[K]` (envelope gates), resolved via `control(key)` and
+    `gate_control(key)` on `Patch`, `AudioPatch`, and `LivePatch`.
+  - Rejected mixing gate and numeric targets on the same key at parse time via
+    `PatchError::MixedGateAndParamBinding(Int32)`.
+  - Replaced numeric gate writes (`0.0` / `1.0`) with boolean `set_gate` /
+    `set_gate_handle` / `ControlUpdate::set_gate` / `gate_on` / `gate_off`,
+    removing `ControlStatus::InvalidGateValue` and `PatchRejection::InvalidGateValue`
+    completely (the untyped JS browser host FFI boundary now parses `0.0`/`1.0` once
+    at the boundary).
+  - Updated `ControlUpdate::set` / `set_gate` / `gate_on` / `gate_off` and
+    `VoiceControlBatch::push` to return `Bool` so callers immediately see capacity
+    saturation instead of silent no-op staging; added `ControlUpdate::capacity`,
+    `is_full`, `is_gate`, `matches_gate`, and `contains_gate`.
+  - Modeled `LivePatch[K]` with a single `LiveState[K] { Steady | Switching }` sum
+    type (eliminating nullable `pending : AudioPatch[K]?`) and removed dead defensive
+    bounds clamping in `DspHotSwap::crossfade_channel`.
+
 - **Typed `param` / `gate` signals, static `SignalRate`, and unified oscillators (Phase 2, part 2; #555):**
   - Added `PatchBuilder::param(key, default~, unit?, scale?) -> Signal[K]` backed by
     a first-class `DspNode::Param` / `NodeKind::Param` node (never constant-folded,

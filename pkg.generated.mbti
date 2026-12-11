@@ -57,8 +57,6 @@ pub using @vocab {type Channels}
 
 pub using @control {type Control}
 
-pub using @graph {type ControlHandle}
-
 pub using @graph {type ControlStatus}
 
 pub using @graph {type ControlTarget}
@@ -93,6 +91,8 @@ pub using @dsp {type FractionalDelaySamples}
 
 pub using @dsp {type FrequencyRatio}
 
+pub using @graph {type GateHandle}
+
 pub using @graph {type GateSignal}
 
 pub using @graph {type GateTarget}
@@ -124,6 +124,8 @@ pub using @voice {type NoteGate}
 pub using @dsp {type Oscillator}
 
 pub using @dsp {type PanPosition}
+
+pub using @graph {type ParamHandle}
 
 pub using @dsp {type ParamSmoother}
 

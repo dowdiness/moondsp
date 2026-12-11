@@ -2,6 +2,7 @@
 package "dowdiness/moondsp/scheduler"
 
 import {
+  "dowdiness/moondsp/control",
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph",
   "dowdiness/moondsp/identity",
@@ -168,7 +169,7 @@ pub struct VoiceControlBatch {
 }
 pub fn VoiceControlBatch::VoiceControlBatch(pool~ : PoolId, capacity~ : Int32) -> Self raise @graph.ControlUpdateError
 pub fn VoiceControlBatch::clear(Self) -> Unit
-pub fn VoiceControlBatch::push(Self, @graph.ControlHandle, Double) -> Unit
+pub fn VoiceControlBatch::push(Self, @graph.ParamHandle[@control.Control], Double) -> Bool
 
 pub struct VoicePools {
   // private fields

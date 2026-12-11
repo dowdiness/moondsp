@@ -5,11 +5,18 @@
 const GRAPH_HOST_BLOCK_SIZE : Int32 = 128
 
 ///|
+/// Parsed handle for a declared browser host target.
+priv enum HostSlot {
+  Param(@graph.ParamHandle[Int32])
+  Gate(@graph.GateHandle[Int32])
+}
+
+///|
 /// A mounted graph and its controls, keyed by binding index.
 priv struct HostGraph {
   graph : @graph.AudioPatch[Int32]
   /// The slot of each declared target, by binding index.
-  slots : FixedArray[@graph.ControlHandle]
+  slots : FixedArray[HostSlot]
   /// The description index of each declared target's node, by binding index.
   nodes : FixedArray[Int32]
 }
@@ -168,7 +175,10 @@ fn compile_host_graph(
   {
     graph,
     slots: FixedArray::makei(targets.length(), key => {
-      patch.control(key).unwrap()
+      match targets[key] {
+        Param(_, _) => HostSlot::Param(patch.control(key).unwrap())
+        Gate(_) => HostSlot::Gate(patch.gate_control(key).unwrap())
+      }
     }),
     nodes: FixedArray::makei(targets.length(), key => {
       target_node_index(targets[key])
@@ -224,7 +234,6 @@ fn graph_host_batch_error(
     Applied => return true
     CapacityExceeded => ("Update capacity exceeded", None)
     UnknownKey | UnknownHandle => ("Unknown control binding", None)
-    InvalidGateValue => ("Gate value must be 0 or 1", refused_node(graph))
     InvalidParamValue | InvalidValue =>
       ("Parameter value is outside its valid range", refused_node(graph))
   }
@@ -447,7 +456,26 @@ fn apply_pending(graph : HostGraph) -> Bool {
       }
       return graph_host_batch_error(graph, status)
     }
-    batch.set(graph.slots[target], pending.values[index])
+    let value = pending.values[index]
+    match graph.slots[target] {
+      Param(handle) => ignore(batch.set(handle, value))
+      Gate(handle) =>
+        if value == 1.0 {
+          ignore(batch.gate_on(handle))
+        } else if value == 0.0 {
+          ignore(batch.gate_off(handle))
+        } else {
+          let status = graph.graph.check(batch)
+          if !(status is Applied) {
+            return graph_host_batch_error(graph, status)
+          }
+          return graph_host_reject(
+            InvalidControl,
+            "Gate value must be 0 or 1",
+            node_index=Some(graph.nodes[target]),
+          )
+        }
+    }
   }
   let status = graph.graph.apply(batch)
   if !(status is Applied) {

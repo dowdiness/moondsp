@@ -389,8 +389,8 @@ test "Rejected retune preserves audio and the previously queued snapshot" {
   // A valid mutation followed by an invalid one must not partially apply:
   // no frequency is NaN.
   let invalid = @scheduler.VoiceControlBatch(pool=id, capacity=2)
-  invalid.push(pool.control(Gain).unwrap(), 0.0)
-  invalid.push(pool.control(Note).unwrap(), 0.0 / 0.0)
+  ignore(invalid.push(pool.control(Gain).unwrap(), 0.0))
+  ignore(invalid.push(pool.control(Note).unwrap(), 0.0 / 0.0))
   assert_true(
     sched.queue_pattern_snapshot_effect(
       @scheduler.PlaybackSnapshot::pattern(
@@ -544,7 +544,7 @@ test "Retune preflights later voices before mutating the first voice" {
   @debug.assert_eq(sched.active_note_count(), 2)
   // The original voice takes the NaN gain; the new voice refuses it.
   let controls = @scheduler.VoiceControlBatch(pool=id, capacity=1)
-  controls.push(pool.control(Gain).unwrap(), 0.0 / 0.0)
+  ignore(controls.push(pool.control(Gain).unwrap(), 0.0 / 0.0))
   assert_true(
     sched.apply_pattern_voice_effect(
       @scheduler.PatternVoiceScope::node(root),

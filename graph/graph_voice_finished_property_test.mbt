@@ -97,7 +97,7 @@ fn voice_finishes_when_idle_and_quiet(seed : Int32) -> Bool raise {
         None
       }
       if open is Some(value) {
-        guard dsp.set(Ctl::Gate("env\{index}"), value) is Applied else {
+        guard dsp.set_gate(Ctl::Gate("env\{index}"), value == 1.0) is Applied else {
           return false
         }
       }

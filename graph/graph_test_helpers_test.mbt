@@ -110,14 +110,19 @@ fn controlled(document : @graph.Patch[Unit]) -> @graph.Patch[Ctl] raise {
 /// `controls` staged for the slots `slot` resolves; aborts on a key it does
 /// not resolve.
 fn[K] staged(
-  slot : (K) -> @graph.ControlHandle?,
+  slot : (K) -> @graph.ParamHandle[K]?,
+  gate_slot : (K) -> @graph.GateHandle[K]?,
   controls : Array[(K, Double)],
 ) -> @graph.ControlUpdate[K] {
   let batch = @graph.ControlUpdate(capacity=controls.length()) catch {
     NegativeCapacity(_) => abort("a length is not negative")
   }
   for control in controls {
-    batch.set(slot(control.0).unwrap(), control.1)
+    match slot(control.0) {
+      Some(handle) => ignore(batch.set(handle, control.1))
+      None =>
+        ignore(batch.set_gate(gate_slot(control.0).unwrap(), control.1 == 1.0))
+    }
   }
   batch
 }
@@ -174,8 +179,17 @@ fn dsp_rig(dsp : @graph.AudioPatch[Ctl], ctx : DspContext) -> GraphRig {
       dsp.left(),
       dsp.right(),
     ),
-    set: (key, value) => dsp.set(key, value),
-    set_all: writes => dsp.apply(staged(key => dsp.control(key), writes)),
+    set: (key, value) => {
+      match key {
+        Gate(_) => dsp.set_gate(key, value == 1.0)
+        _ => dsp.set(key, value)
+      }
+    },
+    set_all: writes => {
+      dsp.apply(
+        staged(key => dsp.control(key), key => dsp.gate_control(key), writes),
+      )
+    },
     last_rejection: () => dsp.last_rejection(),
   }
 }
@@ -222,9 +236,20 @@ fn controller_rig(
         controller.left(),
         controller.right(),
       ),
-      set: (key, value) => controller.set(key, value),
+      set: (key, value) => {
+        match key {
+          Gate(_) => controller.set_gate(key, value == 1.0)
+          _ => controller.set(key, value)
+        }
+      },
       set_all: writes => {
-        controller.apply(staged(key => controller.control(key), writes))
+        controller.apply(
+          staged(
+            key => controller.control(key),
+            key => controller.gate_control(key),
+            writes,
+          ),
+        )
       },
       last_rejection: () => controller.last_rejection(),
     },

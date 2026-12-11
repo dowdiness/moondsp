@@ -86,11 +86,13 @@ test "compiled dsp apply_controls is transactional" {
     ]),
   ).control(Ctl::Param("more", @graph.NodeParam::Gain))
   let batch = @graph.ControlUpdate(capacity=2)
-  batch.set(
-    compiled.control(Ctl::Param("gain", @graph.NodeParam::Gain)).unwrap(),
-    HALF_GAIN,
+  ignore(
+    batch.set(
+      compiled.control(Ctl::Param("gain", @graph.NodeParam::Gain)).unwrap(),
+      HALF_GAIN,
+    ),
   )
-  batch.set(foreign.unwrap(), DELAY_TIME)
+  ignore(batch.set(foreign.unwrap(), DELAY_TIME))
 
   match compiled.apply(batch) {
     UnknownHandle => ()
@@ -145,7 +147,13 @@ test "prop: a fixed oscillator plays its last finite frequency through every wri
         let (accepted, valid, next) = match kind % 4U {
           0U =>
             (
-              compiled.apply(staged(key => compiled.control(key), [set(first)]))
+              compiled.apply(
+                staged(
+                  key => compiled.control(key),
+                  key => compiled.gate_control(key),
+                  [set(first)],
+                ),
+              )
               is Applied,
               @dsp.is_finite(first),
               first,
@@ -163,7 +171,11 @@ test "prop: a fixed oscillator plays its last finite frequency through every wri
           2U =>
             (
               compiled.apply(
-                staged(key => compiled.control(key), [set(first), set(second)]),
+                staged(
+                  key => compiled.control(key),
+                  key => compiled.gate_control(key),
+                  [set(first), set(second)],
+                ),
               )
               is Applied,
               @dsp.is_finite(first) && @dsp.is_finite(second),
@@ -218,7 +230,7 @@ fn batch_write(gen : ChannelsGen, stereo : Bool) -> (Ctl, Double, Bool) {
   }
   let valid = match ctl {
     Param(_, param) => in_domain(param, value, false, 0.0)
-    Gate(_) => value == 0.0 || value == 1.0
+    Gate(_) => true
   }
   (ctl, value, valid)
 }
@@ -253,7 +265,9 @@ fn batch_matches_sets(seed : Int32) -> Bool raise {
   )
   let batched = dsp_rig(dsp, ctx)
   let check_all = (writes : Array[(Ctl, Double)]) => {
-    dsp.check(staged(key => dsp.control(key), writes))
+    dsp.check(
+      staged(key => dsp.control(key), key => dsp.gate_control(key), writes),
+    )
   }
   let sequential = graph_rig(document, stereo, ctx)
   for _ in 0..<(1 + gen.next(6)) {
@@ -399,13 +413,13 @@ test "prop: a graph envelope plays as a dsp envelope given the same gates" {
       for op in ops {
         match op % 3U {
           0U => {
-            guard graph.set(Ctl::Gate("env"), 1.0) is Applied else {
+            guard graph.set_gate(Ctl::Gate("env"), true) is Applied else {
               return false
             }
             model.gate_on()
           }
           1U => {
-            guard graph.set(Ctl::Gate("env"), 0.0) is Applied else {
+            guard graph.set_gate(Ctl::Gate("env"), false) is Applied else {
               return false
             }
             model.gate_off()
@@ -444,8 +458,8 @@ test "refused_entry is the refused write's batch index, and None for a single wr
   let amount = Ctl::Param("gain", @graph.NodeParam::Gain)
   let nan = 0.0 / 0.0
   let batch = @graph.ControlUpdate(capacity=2)
-  batch.set(dsp.control(value).unwrap(), HALF_GAIN)
-  batch.set(dsp.control(amount).unwrap(), nan)
+  ignore(batch.set(dsp.control(value).unwrap(), HALF_GAIN))
+  ignore(batch.set(dsp.control(amount).unwrap(), nan))
   assert_true(dsp.apply(batch) is InvalidParamValue)
   @debug.assert_eq(dsp.refused_entry(), Some(1))
   assert_true(dsp.set(amount, nan) is InvalidParamValue)
@@ -453,8 +467,8 @@ test "refused_entry is the refused write's batch index, and None for a single wr
   assert_true(dsp.check(batch) is InvalidParamValue)
   @debug.assert_eq(dsp.refused_entry(), Some(1))
   let overflowed = @graph.ControlUpdate(capacity=1)
-  overflowed.set(dsp.control(value).unwrap(), HALF_GAIN)
-  overflowed.set(dsp.control(value).unwrap(), HALF_GAIN)
+  ignore(overflowed.set(dsp.control(value).unwrap(), HALF_GAIN))
+  ignore(overflowed.set(dsp.control(value).unwrap(), HALF_GAIN))
   assert_true(dsp.restart(overflowed) is CapacityExceeded)
   @debug.assert_eq(dsp.refused_entry(), None)
 }

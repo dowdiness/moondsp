@@ -60,6 +60,7 @@ pub(all) suberror PatchError {
   OrphanBinding(Int32, String)
   InvalidGateNode(Int32, String)
   DuplicateGateBinding(Int32, String)
+  MixedGateAndParamBinding(Int32)
   CrossBuilderSignal
 }
 pub fn PatchError::equal(Self, Self) -> Bool
@@ -75,7 +76,8 @@ pub fn[K] AudioPatch::AudioPatch(Patch[K], @dsp.DspContext, channels? : @vocab.C
 pub fn[K] AudioPatch::apply(Self[K], ControlUpdate[K]) -> ControlStatus
 pub fn[K] AudioPatch::channels(Self[K]) -> @vocab.Channels
 pub fn[K] AudioPatch::check(Self[K], ControlUpdate[K]) -> ControlStatus
-pub fn[K : Eq] AudioPatch::control(Self[K], K) -> ControlHandle?
+pub fn[K : Eq] AudioPatch::control(Self[K], K) -> ParamHandle[K]?
+pub fn[K : Eq] AudioPatch::gate_control(Self[K], K) -> GateHandle[K]?
 pub fn[K] AudioPatch::has_feedback_edges(Self[K]) -> Bool
 pub fn[K] AudioPatch::has_finished(Self[K]) -> Bool
 pub fn[K] AudioPatch::last_rejection(Self[K]) -> PatchRejection[K]?
@@ -89,7 +91,9 @@ pub fn[K] AudioPatch::reset(Self[K]) -> Unit
 pub fn[K] AudioPatch::restart(Self[K], ControlUpdate[K]) -> ControlStatus
 pub fn[K] AudioPatch::right(Self[K]) -> ArrayView[Float]
 pub fn[K : Eq] AudioPatch::set(Self[K], K, Double) -> ControlStatus
-pub fn[K] AudioPatch::set_handle(Self[K], ControlHandle, Double) -> ControlStatus
+pub fn[K : Eq] AudioPatch::set_gate(Self[K], K, Bool) -> ControlStatus
+pub fn[K] AudioPatch::set_gate_handle(Self[K], GateHandle[K], Bool) -> ControlStatus
+pub fn[K] AudioPatch::set_handle(Self[K], ParamHandle[K], Double) -> ControlStatus
 pub fn[K] AudioPatch::value(Self[K], ValueRef) -> Double
 
 #derive(Eq, @debug.Debug)
@@ -135,20 +139,11 @@ pub fn BoundTarget::not_equal(Self, Self) -> Bool
 pub fn BoundTarget::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub struct ControlHandle {
-  // private fields
-}
-pub fn ControlHandle::equal(Self, Self) -> Bool
-pub fn ControlHandle::not_equal(Self, Self) -> Bool
-pub fn ControlHandle::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
 pub(all) enum ControlStatus {
   Applied
   UnknownKey
   UnknownHandle
   InvalidParamValue
-  InvalidGateValue
   InvalidValue
   CapacityExceeded
 }
@@ -184,13 +179,26 @@ pub struct ControlUpdate[K] {
   // private fields
 }
 pub fn[K] ControlUpdate::ControlUpdate(capacity~ : Int32) -> Self[K] raise ControlUpdateError
+pub fn[K] ControlUpdate::capacity(Self[K]) -> Int32
 pub fn[K] ControlUpdate::clear(Self[K]) -> Unit
-pub fn[K] ControlUpdate::gate_off(Self[K], ControlHandle) -> Unit
-pub fn[K] ControlUpdate::gate_on(Self[K], ControlHandle) -> Unit
-pub fn[K] ControlUpdate::handle(Self[K], Int32) -> ControlHandle
+pub fn[K] ControlUpdate::contains_gate(Self[K], GateHandle[K]) -> Bool
+pub fn[K] ControlUpdate::gate_off(Self[K], GateHandle[K]) -> Bool
+pub fn[K] ControlUpdate::gate_on(Self[K], GateHandle[K]) -> Bool
+pub fn[K] ControlUpdate::is_full(Self[K]) -> Bool
+pub fn[K] ControlUpdate::is_gate(Self[K], Int32) -> Bool
 pub fn[K] ControlUpdate::length(Self[K]) -> Int32
-pub fn[K] ControlUpdate::set(Self[K], ControlHandle, Double) -> Unit
+pub fn[K] ControlUpdate::matches_gate(Self[K], Int32, GateHandle[K]) -> Bool
+pub fn[K] ControlUpdate::set(Self[K], ParamHandle[K], Double) -> Bool
+pub fn[K] ControlUpdate::set_gate(Self[K], GateHandle[K], Bool) -> Bool
 pub fn[K] ControlUpdate::value(Self[K], Int32) -> Double
+
+#derive(Eq, @debug.Debug)
+pub struct GateHandle[K] {
+  // private fields
+}
+pub fn[K : Eq] GateHandle::equal(Self[K], Self[K]) -> Bool
+pub fn[K : Eq] GateHandle::not_equal(Self[K], Self[K]) -> Bool
+pub fn[K : @debug.Debug] GateHandle::to_repr(Self[K]) -> @debug.Repr
 
 pub struct GateSignal[K] {
   // private fields
@@ -211,16 +219,19 @@ pub struct LivePatch[K] {
 pub fn[K] LivePatch::LivePatch(Patch[K], @dsp.DspContext, crossfade_samples? : Int32, channels? : @vocab.Channels) -> Self[K] raise LivePatchError
 pub fn[K] LivePatch::apply(Self[K], ControlUpdate[K]) -> ControlStatus
 pub fn[K] LivePatch::channels(Self[K]) -> @vocab.Channels
-pub fn[K : Eq] LivePatch::control(Self[K], K) -> ControlHandle?
+pub fn[K : Eq] LivePatch::control(Self[K], K) -> ParamHandle[K]?
 pub fn[K : Eq] LivePatch::edit(Self[K], Array[PatchEdit]) -> Unit raise LivePatchEditError
 pub fn[K : Eq] LivePatch::edit_one(Self[K], PatchEdit) -> Unit raise LivePatchEditError
+pub fn[K : Eq] LivePatch::gate_control(Self[K], K) -> GateHandle[K]?
 pub fn[K] LivePatch::last_rejection(Self[K]) -> PatchRejection[K]?
 pub fn[K] LivePatch::last_sanitized_count(Self[K]) -> Int32
 pub fn[K] LivePatch::left(Self[K]) -> ArrayView[Float]
 pub fn[K] LivePatch::process(Self[K], frames? : Int32) -> Unit
 pub fn[K] LivePatch::right(Self[K]) -> ArrayView[Float]
 pub fn[K : Eq] LivePatch::set(Self[K], K, Double) -> ControlStatus
-pub fn[K] LivePatch::set_handle(Self[K], ControlHandle, Double) -> ControlStatus
+pub fn[K : Eq] LivePatch::set_gate(Self[K], K, Bool) -> ControlStatus
+pub fn[K] LivePatch::set_gate_handle(Self[K], GateHandle[K], Bool) -> ControlStatus
+pub fn[K] LivePatch::set_handle(Self[K], ParamHandle[K], Double) -> ControlStatus
 pub fn[K : Eq] LivePatch::swap(Self[K], Patch[K]) -> Unit raise LivePatchEditError
 
 pub struct Node {
@@ -250,6 +261,14 @@ pub fn Node::stereo_mixdown(String) -> Self
 pub impl Eq for Node
 
 #derive(Eq, @debug.Debug)
+pub struct ParamHandle[K] {
+  // private fields
+}
+pub fn[K : Eq] ParamHandle::equal(Self[K], Self[K]) -> Bool
+pub fn[K : Eq] ParamHandle::not_equal(Self[K], Self[K]) -> Bool
+pub fn[K : @debug.Debug] ParamHandle::to_repr(Self[K]) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct ParamTarget {
   // private fields
 }
@@ -268,9 +287,10 @@ pub fn[K] Patch::bindings(Self[K]) -> BindingMap[K]
 pub fn[K : Eq] Patch::build((PatchBuilder[K]) -> Signal[K]) -> Self[K] raise PatchError
 pub fn[K] Patch::contains_node(Self[K], String) -> Bool
 pub fn[K] Patch::contains_retired_node(Self[K], String) -> Bool
-pub fn[K : Eq] Patch::control(Self[K], K) -> ControlHandle?
+pub fn[K : Eq] Patch::control(Self[K], K) -> ParamHandle[K]?
 pub fn[K : Eq] Patch::edit(Self[K], Array[PatchEdit]) -> Self[K] raise PatchError
 pub fn[K] Patch::entries(Self[K]) -> Array[(String, Node)]
+pub fn[K : Eq] Patch::gate_control(Self[K], K) -> GateHandle[K]?
 pub fn[K] Patch::length(Self[K]) -> Int32
 #alias("_[_]")
 pub fn[K] Patch::node(Self[K], String) -> Node?
@@ -322,9 +342,8 @@ pub impl Show for PatchEditError
 #derive(Eq, @debug.Debug)
 pub(all) enum PatchRejection[K] {
   UnknownKey(K, entry~ : Int32?)
-  UnknownHandle(ControlHandle, entry~ : Int32?)
+  UnknownHandle(entry~ : Int32?)
   InvalidParamValue(K, String, @vocab.NodeParam, Double, entry~ : Int32?)
-  InvalidGateValue(K, Double, entry~ : Int32?)
   InvalidValue(K, String, Double, entry~ : Int32?)
   CapacityExceeded
 }

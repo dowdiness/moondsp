@@ -240,7 +240,13 @@ fn persist_rig(
     ),
     set: (key, value) => controller.set(key, value),
     set_all: writes => {
-      controller.apply(staged(key => controller.control(key), writes))
+      controller.apply(
+        staged(
+          key => controller.control(key),
+          key => controller.gate_control(key),
+          writes,
+        ),
+      )
     },
     queue: edits => Ok(controller.edit(edits)) catch { error => Err(error) },
   }

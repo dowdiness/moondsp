@@ -24,6 +24,8 @@ pub(all) suberror PatchError {
   InvalidGateNode(Int32, String)
   /// The binding gates an envelope an earlier binding of its key gates.
   DuplicateGateBinding(Int32, String)
+  /// A key was bound to both a gate and a numeric parameter/value target.
+  MixedGateAndParamBinding(Int32)
   CrossBuilderSignal
 }
 
@@ -118,9 +120,17 @@ pub fn[K] Patch::node(self : Patch[K], name : String) -> Node? {
 }
 
 ///|
-/// Resolve the control handle for `key`, or `None` if `key` is not bound.
-pub fn[K : Eq] Patch::control(self : Patch[K], key : K) -> ControlHandle? {
+/// Resolve the numeric control handle for `key`, or `None` if `key` is unbound
+/// or is a gate key.
+pub fn[K : Eq] Patch::control(self : Patch[K], key : K) -> ParamHandle[K]? {
   self.template.control(key)
+}
+
+///|
+/// Resolve the gate control handle for `key`, or `None` if `key` is unbound or
+/// is not a gate key.
+pub fn[K : Eq] Patch::gate_control(self : Patch[K], key : K) -> GateHandle[K]? {
+  self.template.gate_control(key)
 }
 
 ///|

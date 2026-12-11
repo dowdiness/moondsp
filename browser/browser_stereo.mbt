@@ -4,11 +4,11 @@
 priv struct CompiledStereoProof {
   graph : @moondsp.AudioPatch[String]
   batch : @moondsp.ControlUpdate[String]
-  freq : @moondsp.ControlHandle
-  gain : @moondsp.ControlHandle
-  pan : @moondsp.ControlHandle
-  delay : @moondsp.ControlHandle
-  cutoff : @moondsp.ControlHandle
+  freq : @moondsp.ParamHandle[String]
+  gain : @moondsp.ParamHandle[String]
+  pan : @moondsp.ParamHandle[String]
+  delay : @moondsp.ParamHandle[String]
+  cutoff : @moondsp.ParamHandle[String]
 }
 
 ///|
@@ -122,11 +122,11 @@ pub fn process_compiled_stereo_block(
   }
   let batch = proof.batch
   batch.clear()
-  batch.set(proof.freq, freq)
-  batch.set(proof.gain, gain)
-  batch.set(proof.pan, pan)
-  batch.set(proof.delay, delay_samples / sample_rate)
-  batch.set(proof.cutoff, cutoff)
+  ignore(batch.set(proof.freq, freq))
+  ignore(batch.set(proof.gain, gain))
+  ignore(batch.set(proof.pan, pan))
+  ignore(batch.set(proof.delay, delay_samples / sample_rate))
+  ignore(batch.set(proof.cutoff, cutoff))
   if !(proof.graph.apply(batch) is Applied) {
     return set_browser_control_error(
       "compiled_stereo.process",
