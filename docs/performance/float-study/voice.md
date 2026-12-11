@@ -207,7 +207,7 @@ The parts add 18,728 B of `.text` to the flash build (146,148 B without them). D
 | Ringing (60 s, no drop) | 19.73 / 19.78 | 1.705 / 1.721 | 21.27 / 21.82 | 1.692 / 1.768 |
 | Never struck | 17.04 / 17.04 | 1.532 / 1.541 | 17.78 / 18.59 | 1.526 / 1.682 |
 
-**The gate is not met**: 2.049 µs from SRAM and 2.131 µs from flash against 2.0 µs (target 1.0). An earlier SRAM image, identical except for the envelope bench parts, measured 2.041 / 2.079 µs for the struck voice ([log](board/2026-12-11-voice-sram-2fc797c3.txt), UF2 `2fc797c3…`, five rounds). Its envelope parts allocated a closure per call in the bench harness and are superseded. Every other part moved by at most 0.03 µs per call between the two images (4–5 cycles), the struck voice by 1.4 %: code placement, since the timed code is the same.
+**The gate is not met**: 2.049 µs from SRAM and 2.131 µs from flash against 2.0 µs (target 1.0). An earlier SRAM image, identical except for the envelope bench parts, measured 2.041 / 2.079 µs for the struck voice ([log](board/2026-12-11-voice-sram-2fc797c3.txt), UF2 `2fc797c3…`, five rounds). Its envelope parts allocated a closure per call in the bench harness and are superseded. Between the two images every other `fv_` part moved by at most 0.03 µs per call (4–5 cycles) and every Sapling part by at most 0.047 µs (7 cycles); the struck voice moved 1.4 %. The timed code is the same, so this is code placement.
 
 | Part, µs per call | Sapling baseline, SRAM / flash | Prototype part | SRAM / flash |
 |---|---:|---|---:|
