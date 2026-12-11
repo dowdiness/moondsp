@@ -76,12 +76,6 @@ fn float_voice_parts() -> Array[(String, () -> Float)] {
     smoothing=@float_voice.Smoothing::of_seconds(0.02, rate().hz()).unwrap(),
   )
   let mut toggle = false
-  let gate = (env : () -> Unit) => {
-    if adsr_calls % BLOCK_FRAMES == 0 {
-      env()
-    }
-    adsr_calls += 1
-  }
   [
     ("fv_osc_double_poly", () => poly.tick_sine(step=turns)),
     ("fv_osc_double_narrow", () => narrow.tick_sine(step=turns)),
@@ -126,21 +120,30 @@ fn float_voice_parts() -> Array[(String, () -> Float)] {
     (
       "fv_adsr_double_decaying",
       () => {
-        gate(() => adsr_double.gate_on())
+        if adsr_calls % BLOCK_FRAMES == 0 {
+          adsr_double.gate_on()
+        }
+        adsr_calls += 1
         adsr_double.tick()
       },
     ),
     (
       "fv_adsr_float_decaying",
       () => {
-        gate(() => adsr_float.gate_on())
+        if adsr_calls % BLOCK_FRAMES == 0 {
+          adsr_float.gate_on()
+        }
+        adsr_calls += 1
         adsr_float.tick()
       },
     ),
     (
       "fv_envelope_decaying",
       () => {
-        gate(() => envelope.gate_on())
+        if adsr_calls % BLOCK_FRAMES == 0 {
+          envelope.gate_on()
+        }
+        adsr_calls += 1
         envelope.tick()
       },
     ),
