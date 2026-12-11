@@ -169,11 +169,11 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
   let mut sum = 0.0
   for _ in 0..<blocks {
     mono_dsp.process(context)
-    sum = sum + out.get(5).to_double()
+    sum = sum + out[5].to_double()
     stereo_dsp.process(context)
-    sum = sum + left.get(9).to_double() + right.get(99).to_double()
+    sum = sum + left[9].to_double() + right[99].to_double()
     mixdown_dsp.process(context)
-    sum = sum + mixed.get(77).to_double()
+    sum = sum + mixed[77].to_double()
   }
   sum
 }
@@ -200,7 +200,7 @@ pub fn render_feedback(blocks : Int32) -> Double {
   let mut sum = 0.0
   for _ in 0..<blocks {
     dsp.process(context)
-    sum = sum + out.get(31).to_double()
+    sum = sum + out[31].to_double()
   }
   sum
 }
@@ -252,9 +252,9 @@ pub fn render_hot_swap(blocks : Int32) -> Double {
   let mut sum = 0.0
   for _ in 0..<blocks {
     swap.process(context)
-    sum = sum + out.get(64).to_double()
+    sum = sum + out[64].to_double()
     stereo_swap.process(context)
-    sum = sum + left.get(32).to_double() + right.get(96).to_double()
+    sum = sum + left[32].to_double() + right[96].to_double()
   }
   sum
 }
@@ -290,7 +290,7 @@ fn outputs(context : @dsp.DspContext) -> Outputs {
 pub fn read_outputs(blocks : Int32) -> Double {
   let context = context()
   let outputs = outputs(context)
-  let readers : Array[(@graph.AudioPatch[Unit]) -> @dsp.BufferView] = [
+  let readers : Array[(@graph.AudioPatch[Unit]) -> ArrayView[Float]] = [
     dsp => dsp.left(),
     dsp => dsp.right(),
   ]
@@ -303,10 +303,10 @@ pub fn read_outputs(blocks : Int32) -> Double {
     let swap = outputs.swap.left()
     let controller = outputs.controller.right()
     sum = sum +
-      read(outputs.dsp).get(i % 128).to_double() +
+      read(outputs.dsp)[i % 128].to_double() +
       read(outputs.dsp).length().to_double() +
-      swap.get(i % 64).to_double() +
-      controller.get(127 - i % 128).to_double()
+      swap[i % 64].to_double() +
+      controller[127 - i % 128].to_double()
   }
   sum
 }
@@ -393,7 +393,7 @@ pub fn keyed_set(blocks : Int32) -> Double {
       abort("write")
     }
     dsp.process(context)
-    sum = sum + out.get(17).to_double()
+    sum = sum + out[17].to_double()
   }
   sum
 }
@@ -439,7 +439,7 @@ pub fn keyed_set_rejected(blocks : Int32) -> Double {
       }
     }
     dsp.process(context)
-    sum = sum + out.get(17).to_double()
+    sum = sum + out[17].to_double()
   }
   sum
 }
@@ -457,7 +457,7 @@ pub fn keyed_set_all(blocks : Int32) -> Double {
   for _ in 0..<blocks {
     guard dsp.apply(batch) is Applied else { abort("set_all") }
     dsp.process(context)
-    sum = sum + out.get(17).to_double()
+    sum = sum + out[17].to_double()
   }
   sum
 }
@@ -479,7 +479,7 @@ pub fn keyed_batch_changing(blocks : Int32) -> Double {
     batch.set(frequency, 220.0 + (i % 7).to_double() * 10.0)
     guard dsp.apply(batch) is Applied else { abort("set_all") }
     dsp.process(context)
-    sum = sum + out.get(17).to_double()
+    sum = sum + out[17].to_double()
   }
   sum
 }
@@ -563,13 +563,13 @@ pub fn voice_onsets(notes : Int32) -> Double {
     guard pool.note_on(onset, into=handle) is Applied else { abort("note_on") }
     left.fill(0.0)
     right.fill(0.0)
-    pool.process(context, output~)
-    sum = sum + left.get(17).to_double()
+    pool.process(output=output.mut_view())
+    sum = sum + left[17].to_double()
     guard pool.note_off(handle.handle()) is Applied else { abort("note_off") }
     left.fill(0.0)
     right.fill(0.0)
-    pool.process(context, output~)
-    sum = sum + right.get(33).to_double()
+    pool.process(output=output.mut_view())
+    sum = sum + right[33].to_double()
   }
   sum
 }
@@ -604,13 +604,13 @@ pub fn voice_onsets_rejected(notes : Int32) -> Double {
     }
     left.fill(0.0)
     right.fill(0.0)
-    pool.process(context, output~)
-    sum = sum + left.get(17).to_double()
+    pool.process(output=output.mut_view())
+    sum = sum + left[17].to_double()
     ignore(pool.note_off(handle.handle()))
     left.fill(0.0)
     right.fill(0.0)
-    pool.process(context, output~)
-    sum = sum + right.get(33).to_double()
+    pool.process(output=output.mut_view())
+    sum = sum + right[33].to_double()
   }
   sum
 }
@@ -694,13 +694,13 @@ pub fn voice_held_onsets(notes : Int32) -> Double {
     sum = sum + handle.seconds()
     left.fill(0.0)
     right.fill(0.0)
-    pool.process(context, output~)
-    sum = sum + left.get(17).to_double()
+    pool.process(output=output.mut_view())
+    sum = sum + left[17].to_double()
     guard pool.note_off(handle.handle()) is Applied else { abort("note_off") }
     left.fill(0.0)
     right.fill(0.0)
-    pool.process(context, output~)
-    sum = sum + right.get(33).to_double()
+    pool.process(output=output.mut_view())
+    sum = sum + right[33].to_double()
   }
   sum
 }
@@ -754,8 +754,8 @@ pub fn voice_controls(blocks : Int32) -> Double {
     guard selection.apply(batch) is Applied else { abort("apply") }
     left.fill(0.0)
     right.fill(0.0)
-    pool.process(context, output~)
-    sum = sum + left.get(17).to_double()
+    pool.process(output=output.mut_view())
+    sum = sum + left[17].to_double()
   }
   sum
 }
@@ -804,8 +804,8 @@ pub fn voice_controls_rejected(blocks : Int32) -> Double {
     }
     left.fill(0.0)
     right.fill(0.0)
-    pool.process(context, output~)
-    sum = sum + left.get(17).to_double()
+    pool.process(output=output.mut_view())
+    sum = sum + left[17].to_double()
   }
   sum
 }

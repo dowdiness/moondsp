@@ -210,22 +210,9 @@ pub fn Adsr::tick(self : Adsr) -> Float {
 
 ///|
 /// Fill a buffer with successive envelope values.
-pub fn Adsr::process(
-  self : Adsr,
-  context : DspContext,
-  output : AudioBuffer,
-) -> Unit {
-  let sample_count = effective_sample_count(context, output)
-  if sample_count <= 0 {
-    return
-  }
-
-  for index = 0; index < sample_count; index = index + 1 {
-    output.set(index, self.tick())
-  }
-
-  for index = sample_count; index < output.length(); index = index + 1 {
-    output.set(index, 0.0)
+pub fn Adsr::process(self : Adsr, output : MutArrayView[Float]) -> Unit {
+  for index in 0..<output.length() {
+    output[index] = self.tick()
   }
 }
 

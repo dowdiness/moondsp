@@ -465,9 +465,11 @@ fn CompiledGraph::render(
 pub fn CompiledGraph::process(
   self : CompiledGraph,
   context : DspContext,
+  frames? : Int32,
 ) -> Unit {
   self.render_output(
     context,
+    n=frames.unwrap_or(context.block_size()),
     per_sample_from=self.cycle_from,
     per_sample_until=self.cycle_until,
   )
@@ -479,10 +481,10 @@ pub fn CompiledGraph::process(
 fn CompiledGraph::render_output(
   self : CompiledGraph,
   context : DspContext,
+  n~ : Int32,
   per_sample_from~ : Int32,
   per_sample_until~ : Int32,
 ) -> Unit {
-  let n = context.block_size()
   if n <= 0 || n > self.compiled_buffer_capacity() {
     clear_compiled_buffers(self.lanes)
     self.rendered = 0
@@ -502,8 +504,15 @@ fn CompiledGraph::render_output(
 /// Replace the non-finite samples of `lane` over `[0, n)` with 0.0 and zero
 /// the rest; the count replaced.
 fn sanitize_output(lane : AudioBuffer, n : Int32) -> Int32 {
-  let sanitized = @dsp.sanitize_buffer(lane, n)
-  for i in n..<lane.length() {
+  let clamped = if n > lane.length() {
+    lane.length()
+  } else if n < 0 {
+    0
+  } else {
+    n
+  }
+  let sanitized = @dsp.sanitize_buffer(lane.mut_view(end=clamped))
+  for i in clamped..<lane.length() {
     lane.set(i, 0.0)
   }
   sanitized

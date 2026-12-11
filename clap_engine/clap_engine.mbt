@@ -106,7 +106,6 @@ pub struct ClapSynth {
   priv max_block_size : Int32
   priv pool : @moondsp.VoicePool
   priv output : @moondsp.StereoBuffer
-  priv render_contexts : FixedArray[@moondsp.DspContext]
   priv active_notes : ActiveNoteTable
   priv mut last_frame_count : Int32
   /// Each host parameter's value, indexed by parameter id. The voice
@@ -403,7 +402,6 @@ pub fn ClapSynth::ClapSynth(
     max_block_size,
     pool,
     output: @moondsp.StereoBuffer::filled(max_block_size),
-    render_contexts: ctx.shorter_blocks(),
     active_notes: ActiveNoteTable(max_voices),
     last_frame_count: 0,
     params,
@@ -622,10 +620,10 @@ pub fn ClapSynth::process(self : ClapSynth, frame_count : Int32) -> Int32 {
     return 0
   }
   self.last_frame_count = frame_count
-  self.output.fill(0.0)
-  let ctx = self.render_contexts[frame_count]
+  let out = self.output.mut_view(end=frame_count)
+  out.fill(0.0)
   self.pool.update_follows(self.rendered_frames, 1L)
-  self.pool.process(ctx, output=self.output)
+  self.pool.process(output=out)
   self.rendered_frames = self.rendered_frames + frame_count.to_int64()
   let gain = Float::from_double(self.master_gain())
   let left = self.output.left()

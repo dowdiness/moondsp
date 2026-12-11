@@ -10,7 +10,7 @@
 pub using @dsp {
   type AudioBuffer,
   type StereoBuffer,
-  type BufferView,
+  type StereoView,
   type DspContext,
   type SampleRate,
   type PhaseStep,

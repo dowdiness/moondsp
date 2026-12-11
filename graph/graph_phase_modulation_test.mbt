@@ -31,7 +31,7 @@ fn pm_play(
     dsp.process(DspContext(sample_rate=pm_rate(), block_size=size))
     guard dsp.last_sanitized_count() == 0 else { return None }
     for i in 0..<size {
-      samples.push(dsp.left().get(i).to_double())
+      samples.push(dsp.left()[i].to_double())
     }
   }
   Some(samples)

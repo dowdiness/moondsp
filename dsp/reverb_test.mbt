@@ -10,7 +10,7 @@ fn render_reverb_block(
   input : @dsp.StereoBuffer,
   output : @dsp.StereoBuffer,
 ) -> (Double, Double) raise {
-  reverb.process(context, input~, output~)
+  reverb.process(input=input.mut_view(), output=output.mut_view())
   let mut energy = 0.0
   let mut stereo_difference = 0.0
   for i in 0..<context.block_size() {
@@ -101,17 +101,17 @@ test "a non-finite history write comes out non-finite and the reverb goes on fro
     // A tail in every delay line.
     for i in 0..<2000 {
       input.left().set(0, if i == 0 { 1.0 } else { 0.0 })
-      reverb.process(one, input~, output~)
+      reverb.process(input=input.mut_view(), output=output.mut_view())
     }
     input.left().set(0, Float::from_double(poison))
-    reverb.process(one, input~, output~)
+    reverb.process(input=input.mut_view(), output=output.mut_view())
     assert_true(!output.left().get(0).is_finite(), msg="\{poison}")
     assert_true(!output.right().get(0).is_finite(), msg="\{poison}")
     let mut energy = 0.0
     for i in 0..<4000 {
       input.left().set(0, if i == 0 { 1.0 } else { 0.0 })
-      reverb.process(one, input~, output~)
-      fresh.process(one, input~, output=fresh_output)
+      reverb.process(input=input.mut_view(), output=output.mut_view())
+      fresh.process(input=input.mut_view(), output=fresh_output.mut_view())
       assert_eq(output.left().get(0), fresh_output.left().get(0))
       assert_eq(output.right().get(0), fresh_output.right().get(0))
       energy += output.left().get(0).to_double() *

@@ -37,7 +37,7 @@ test "prop: both gain forms prepare a finite binary32 amount before multiplying"
       let input : Float = 1.5 * Float::from_double(envelope.unwrap_or(1.0))
       for amount in [midpoint, -midpoint] {
         compiled.process(ctx)
-        guard compiled.left().get(0) == input * Float::from_double(amount) else {
+        guard compiled.left()[0] == input * Float::from_double(amount) else {
           return false
         }
         for invalid in [sign * boundary, sign * 1.0e40, sign / 0.0, 0.0 / 0.0] {
@@ -51,7 +51,7 @@ test "prop: both gain forms prepare a finite binary32 amount before multiplying"
             return false
           }
           compiled.process(ctx)
-          guard compiled.left().get(0) == input * Float::from_double(amount) else {
+          guard compiled.left()[0] == input * Float::from_double(amount) else {
             return false
           }
         }
@@ -99,10 +99,10 @@ test "compiled dsp apply_controls is transactional" {
 
   compiled.process(context)
 
-  @debug.assert_eq(output.get(0), Float::from_double(QUARTER_SAMPLE))
-  @debug.assert_eq(output.get(1), Float::from_double(QUARTER_SAMPLE))
-  @debug.assert_eq(output.get(2), Float::from_double(QUARTER_SAMPLE))
-  @debug.assert_eq(output.get(3), Float::from_double(QUARTER_SAMPLE))
+  @debug.assert_eq(output[0], Float::from_double(QUARTER_SAMPLE))
+  @debug.assert_eq(output[1], Float::from_double(QUARTER_SAMPLE))
+  @debug.assert_eq(output[2], Float::from_double(QUARTER_SAMPLE))
+  @debug.assert_eq(output[3], Float::from_double(QUARTER_SAMPLE))
 }
 
 ///|
@@ -181,15 +181,14 @@ test "prop: a fixed oscillator plays its last finite frequency through every wri
         }
         compiled.process(context)
         reference.process_waveform(
-          context~,
-          output=expected,
+          output=expected.mut_view(),
           waveform=@dsp.Waveform::Saw,
           step=@dsp.PhaseStep(freq_hz, context.sample_rate()) catch {
             _ => return false
           },
         )
         for index in 0..<SMALL_BLOCK_SIZE {
-          guard output.get(index) == expected.get(index) else { return false }
+          guard output[index] == expected[index] else { return false }
         }
       }
       true
@@ -333,7 +332,7 @@ fn filtered_block(dsp : @graph.AudioPatch[Ctl]) -> Array[Double] raise {
       block_size=LARGE_BLOCK_SIZE,
     ),
   )
-  Array::makei(LARGE_BLOCK_SIZE, i => dsp.left().get(i).to_double())
+  Array::makei(LARGE_BLOCK_SIZE, i => dsp.left()[i].to_double())
 }
 
 ///|
@@ -423,7 +422,7 @@ test "prop: a graph envelope plays as a dsp envelope given the same gates" {
           _ => {
             graph.process(context)
             for index in 0..<SMALL_BLOCK_SIZE {
-              guard output.get(index) == model.tick() else { return false }
+              guard output[index] == model.tick() else { return false }
             }
           }
         }

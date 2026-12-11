@@ -186,13 +186,6 @@ pub fn DspContext::DspContext(
 }
 
 ///|
-/// This context at every block size from 0 to its own, indexed by size, with
-/// the same sample rate and store. For hosts that render shorter blocks.
-pub fn DspContext::shorter_blocks(self : DspContext) -> FixedArray[DspContext] {
-  FixedArray::makei(self.block_size + 1, block_size => { ..self, block_size, })
-}
-
-///|
 /// The store graphs compiled with this context read waveforms from.
 pub fn DspContext::samples(self : DspContext) -> SampleStore {
   self.samples

@@ -20,7 +20,6 @@ const SCHEDULER_PROBE_UNSUPPORTED_PATTERN_ERROR : String = "browser_test schedul
 
 ///|
 priv struct SchedulerProbeRuntime {
-  context : @moondsp.DspContext
   pool : @moondsp.VoicePool
   output : @moondsp.StereoBuffer
 }
@@ -122,7 +121,6 @@ fn init_scheduler_probe_graph_with_waveform(
   } noraise {
     pool => {
       scheduler_probe_runtime.val = Some({
-        context: ctx,
         pool,
         output: @moondsp.StereoBuffer::filled(block_size),
       })
@@ -271,7 +269,7 @@ pub fn process_scheduler_block() -> Bool {
           if !scheduler_probe_start_notes(runtime, notes) {
             return false
           }
-          runtime.pool.process(runtime.context, output=runtime.output)
+          runtime.pool.process(output=runtime.output.mut_view())
         }
         None => runtime.output.fill(0.0)
       }

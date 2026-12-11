@@ -204,20 +204,19 @@ test "voice chain stays bounded across note on and release" {
 
   env.gate_on()
   osc.process_waveform(
-    context~,
-    output=signal,
+    output=signal.mut_view(),
     waveform=@moondsp.Waveform::Saw,
     step=@moondsp.PhaseStep(220.0, context.sample_rate()),
   )
-  env.process(context, envelope)
+  env.process(envelope.mut_view())
   integration_apply_modulation(signal, envelope)
-  filter.process(context, signal)
+  filter.process(signal.mut_view())
   integration_scale(signal, 0.8)
 
   assert_true(integration_buffer_is_finite_and_bounded(signal, 1.0))
   assert_true(integration_any_non_zero(signal))
 
-  delay.process(context, signal)
+  delay.process(signal.mut_view())
 
   assert_true(integration_buffer_is_finite_and_bounded(signal, 1.0))
   assert_true(integration_any_non_zero(signal))
@@ -225,20 +224,19 @@ test "voice chain stays bounded across note on and release" {
 
   env.gate_off()
   osc.process_waveform(
-    context~,
-    output=signal,
+    output=signal.mut_view(),
     waveform=@moondsp.Waveform::Saw,
     step=@moondsp.PhaseStep(220.0, context.sample_rate()),
   )
-  env.process(context, envelope)
+  env.process(envelope.mut_view())
   integration_apply_modulation(signal, envelope)
-  filter.process(context, signal)
+  filter.process(signal.mut_view())
   integration_scale(signal, 0.8)
 
   assert_true(integration_buffer_is_finite_and_bounded(signal, 1.0))
   assert_true(integration_any_non_zero(signal))
 
-  delay.process(context, signal)
+  delay.process(signal.mut_view())
 
   assert_true(integration_buffer_is_finite_and_bounded(signal, 1.0))
   assert_true(env.stage() is @moondsp.EnvStage::Release)
@@ -267,14 +265,13 @@ test "mixed oscillator and noise buses remain finite and bounded" {
   )
 
   osc.process_waveform(
-    context~,
-    output=tone,
+    output=tone.mut_view(),
     waveform=@moondsp.Waveform::Triangle,
     step=@moondsp.PhaseStep(110.0, context.sample_rate()),
   )
   let tone_before_mix = integration_copy_samples(tone)
-  noise.process(context, noise_bus)
-  filter.process(context, noise_bus)
+  noise.process(noise_bus.mut_view())
+  filter.process(noise_bus.mut_view())
 
   smoother.set_target(IntegrationGain(0.5))
   integration_apply_smoothed_gain(noise_bus, smoother)
@@ -282,7 +279,7 @@ test "mixed oscillator and noise buses remain finite and bounded" {
   assert_true(integration_buffer_is_finite_and_bounded(noise_bus, 1.0))
   assert_true(integration_any_non_zero(noise_bus))
 
-  tone.mix_from(context, noise_bus)
+  tone.mix_from(noise_bus.as_view())
   assert_true(integration_buffer_is_finite_and_bounded(tone, 2.0))
   assert_true(
     integration_buffer_differs_from_fixed_array(tone, tone_before_mix),
@@ -320,14 +317,13 @@ test "stereo voice path with pan stays balanced and bounded" {
 
   env.gate_on()
   osc.process_waveform(
-    context~,
-    output=mono,
+    output=mono.mut_view(),
     waveform=@moondsp.Waveform::Triangle,
     step=@moondsp.PhaseStep(330.0, context.sample_rate()),
   )
-  env.process(context, envelope)
+  env.process(envelope.mut_view())
   integration_apply_modulation(mono, envelope)
-  filter.process(context, mono)
+  filter.process(mono.mut_view())
   integration_scale(mono, 0.8)
 
   assert_true(integration_buffer_is_finite_and_bounded(mono, 1.0))
@@ -412,7 +408,7 @@ test "compiled stereo graph voice path responds to runtime pan updates" {
     integration_buffer_is_finite_and_bounded(right_output, GRAPH_STEREO_CLIP),
   )
   assert_true(integration_any_non_zero(left_output))
-  assert_true(right_output.every(sample => sample == 0.0))
+  assert_true(right_output.all(sample => sample == 0.0))
   assert_true(
     integration_abs_sum(left_output) > integration_abs_sum(right_output),
   )
@@ -464,7 +460,7 @@ test "compiled stereo graph applies batched control frames" {
   assert_true(integration_buffer_is_finite_and_bounded(left_output, HALF_GAIN))
   assert_true(integration_buffer_is_finite_and_bounded(right_output, HALF_GAIN))
   assert_true(integration_any_non_zero(left_output))
-  assert_true(right_output.every(sample => sample == 0.0))
+  assert_true(right_output.all(sample => sample == 0.0))
   assert_true(
     integration_abs_sum(left_output) > integration_abs_sum(right_output),
   )
@@ -489,7 +485,7 @@ test "compiled stereo graph applies batched control frames" {
   assert_true(
     integration_buffer_is_finite_and_bounded(right_output, GRAPH_STEREO_CLIP),
   )
-  assert_true(left_output.every(sample => sample == 0.0))
+  assert_true(left_output.all(sample => sample == 0.0))
   assert_true(integration_any_non_zero(right_output))
   assert_true(
     integration_abs_sum(right_output) > integration_abs_sum(left_output),
@@ -1122,8 +1118,8 @@ test "compiled graph hot swap crossfades between bounded mono graphs" {
   assert_true(first_block.get(1) > first_block.get(0))
   assert_true(first_block.get(2) > first_block.get(1))
   assert_true(first_block.get(3) > first_block.get(2))
-  assert_true(second_block.every(sample => sample == 0.75))
-  assert_true(settled_block.every(sample => sample == 0.75))
+  assert_true(second_block.all(sample => sample == 0.75))
+  assert_true(settled_block.all(sample => sample == 0.75))
 }
 
 ///|
@@ -1184,7 +1180,7 @@ test "compiled graph topology edit crossfades rebuilt mono graphs" {
   assert_true(first_block.get(0) == Float::from_double(HALF_GAIN))
   assert_true(second_block.get(0) >= Float::from_double(HALF_GAIN))
   assert_true(
-    settled_block.every(sample => sample == Float::from_double(HALF_GAIN)),
+    settled_block.all(sample => sample == Float::from_double(HALF_GAIN)),
   )
 }
 
@@ -1237,7 +1233,7 @@ test "compiled graph topology edit rewires rebuilt mono graphs" {
   assert_true(integration_buffer_is_finite_and_bounded(settled_block, 3.5))
   assert_true(first_block.get(0) == 2.0)
   assert_true(second_block.get(0) >= 2.0)
-  assert_true(settled_block.every(sample => sample == 3.5))
+  assert_true(settled_block.all(sample => sample == 3.5))
 }
 
 ///|
@@ -1288,7 +1284,7 @@ test "compiled graph topology edit inserts rebuilt mono graphs" {
   assert_true(first_block.get(0) == 1.0)
   assert_true(second_block.get(0) >= Float::from_double(HALF_GAIN))
   assert_true(
-    settled_block.every(sample => sample == Float::from_double(HALF_GAIN)),
+    settled_block.all(sample => sample == Float::from_double(HALF_GAIN)),
   )
 }
 
@@ -1330,7 +1326,7 @@ test "compiled graph topology edit deletes rebuilt mono graphs" {
   assert_true(integration_buffer_is_finite_and_bounded(settled_block, 1.0))
   assert_true(first_block.get(0) == Float::from_double(HALF_GAIN))
   assert_true(second_block.get(0) >= Float::from_double(HALF_GAIN))
-  assert_true(settled_block.every(sample => sample == 1.0))
+  assert_true(settled_block.all(sample => sample == 1.0))
 }
 
 ///|
@@ -1412,10 +1408,10 @@ test "compiled graph topology edit insert delete roundtrip restores rebuilt mono
   assert_true(integration_buffer_is_finite_and_bounded(restored_block, 1.0))
   assert_true(insert_first_block.get(0) == 1.0)
   assert_true(
-    inserted_block.every(sample => sample == Float::from_double(HALF_GAIN)),
+    inserted_block.all(sample => sample == Float::from_double(HALF_GAIN)),
   )
   assert_true(delete_first_block.get(0) == Float::from_double(HALF_GAIN))
-  assert_true(restored_block.every(sample => sample == 1.0))
+  assert_true(restored_block.all(sample => sample == 1.0))
 }
 
 ///|
@@ -1508,13 +1504,13 @@ test "compiled stereo graph hot swap preserves bounded stereo output" {
     first_left.get(0) == 0.25 * Float::from_double(GRAPH_STEREO_CENTER_GAIN),
   )
   assert_true(
-    second_left.every(sample => {
+    second_left.all(sample => {
       (sample - 0.75 * Float::from_double(GRAPH_STEREO_CENTER_GAIN)).abs() <
       Float::from_double(INTEGRATION_BUFFER_EPSILON)
     }),
   )
   assert_true(
-    settled_left.every(sample => {
+    settled_left.all(sample => {
       (sample - 0.75 * Float::from_double(GRAPH_STEREO_CENTER_GAIN)).abs() <
       Float::from_double(INTEGRATION_BUFFER_EPSILON)
     }),
@@ -1584,18 +1580,18 @@ test "compiled stereo graph topology edit crossfades rebuilt stereo graphs" {
   assert_true(first_left.get(0) == 1.0)
   assert_true(second_left.get(0) >= 1.0)
   assert_true(
-    first_right.every(sample => {
+    first_right.all(sample => {
       sample.abs() < Float::from_double(INTEGRATION_BUFFER_EPSILON)
     }),
   )
   assert_true(
-    second_right.every(sample => {
+    second_right.all(sample => {
       sample.abs() < Float::from_double(INTEGRATION_BUFFER_EPSILON)
     }),
   )
-  assert_true(settled_left.every(sample => sample == 1.0))
+  assert_true(settled_left.all(sample => sample == 1.0))
   assert_true(
-    settled_right.every(sample => {
+    settled_right.all(sample => {
       sample.abs() < Float::from_double(INTEGRATION_BUFFER_EPSILON)
     }),
   )
@@ -1787,7 +1783,7 @@ test "compiled graph control frames apply batched runtime changes per block" {
   assert_true(
     integration_buffer_is_finite_and_bounded(output, GRAPH_VOICE_CLIP),
   )
-  assert_true(output.every(sample => sample == 0.0))
+  assert_true(output.all(sample => sample == 0.0))
 
   assert_true(
     compiled.apply(
@@ -2262,7 +2258,7 @@ fn integration_buffer_is_finite_and_bounded(
   buffer : @moondsp.AudioBuffer,
   limit : Double,
 ) -> Bool {
-  buffer.every(sample => {
+  buffer.all(sample => {
     !sample.is_nan() &&
     !sample.is_inf() &&
     sample >= -Float::from_double(limit) &&
@@ -2284,10 +2280,10 @@ fn integration_abs_sum(buffer : @moondsp.AudioBuffer) -> Double {
 /// Copy the block `rendered` holds into `block`, which outlives the next
 /// `process`.
 fn keep_block(
-  rendered : @moondsp.BufferView,
+  rendered : ArrayView[Float],
   block : @moondsp.AudioBuffer,
 ) -> Unit {
   for i in 0..<block.length() {
-    block.set(i, rendered.get(i))
+    block.set(i, rendered[i])
   }
 }

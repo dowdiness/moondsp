@@ -193,7 +193,7 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
         let output = @dsp.StereoBuffer::filled(16)
         let left = output.left()
         let right = output.right()
-        pool.process(ctx, output~)
+        pool.process(output=output.mut_view())
         let centre = @dsp.PanPosition(0.0)
         return left.get(0) == 0.5 * @dsp.pan_left_gain(centre) &&
           right.get(0) == 0.5 * @dsp.pan_right_gain(centre)
@@ -572,7 +572,7 @@ fn voice_cells_stay_in_domain(seed : Int32) -> Bool raise {
     for buffer in [left, right, send_left, send_right] {
       buffer.fill(0.0)
     }
-    pool.process(ctx, output~, reverb_send~)
+    pool.process(output=output.mut_view(), reverb_send=reverb_send.mut_view())
     let pan = @dsp.PanPosition::from_valid(pan)
     left.get(0) == Float::from_double(level) * @dsp.pan_left_gain(pan) &&
     right.get(0) == Float::from_double(level) * @dsp.pan_right_gain(pan) &&
@@ -710,9 +710,12 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
           buffer.fill(0.0)
         }
         if with_send {
-          pool.process(ctx, output~, reverb_send~)
+          pool.process(
+            output=output.mut_view(),
+            reverb_send=reverb_send.mut_view(),
+          )
         } else {
-          pool.process(ctx, output~)
+          pool.process(output=output.mut_view())
         }
         let pan = @dsp.PanPosition(values[1])
         let gain = Float::from_double(values[0])
@@ -726,8 +729,8 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
           }
         }
         for i in 0..<4 {
-          let dry_left = mono.get(i) * left_gain
-          let dry_right = mono.get(i) * right_gain
+          let dry_left = mono[i] * left_gain
+          let dry_right = mono[i] * right_gain
           guard left.get(i) == clean(dry_left) &&
             right.get(i) == clean(dry_right) else {
             return false

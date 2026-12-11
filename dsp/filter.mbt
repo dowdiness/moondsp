@@ -24,7 +24,7 @@ pub struct Biquad {
 
 ///|
 /// Create a new biquad filter with zeroed state and coefficients, which
-/// pass nothing until `update`.
+/// pass nothing until `configure`.
 pub fn Biquad::Biquad() -> Biquad {
   { b0: 0.0, b1: 0.0, b2: 0.0, a1: 0.0, a2: 0.0, z1: 0.0, z2: 0.0, }
 }
@@ -83,7 +83,7 @@ pub fn is_cutoff_frequency(hz : Double, sample_rate : SampleRate) -> Bool {
 
 ///|
 /// A biquad resonance: finite and above 0, with a finite reciprocal, so
-/// every coefficient `Biquad::update` derives from it is finite.
+/// every coefficient `Biquad::configure` derives from it is finite.
 #valtype
 pub struct QFactor {
   priv q : Double
@@ -166,22 +166,8 @@ pub fn Biquad::tick(self : Biquad, sample : Float) -> Float {
 
 ///|
 /// Filter one block of samples in place.
-pub fn Biquad::process(
-  self : Biquad,
-  context : DspContext,
-  buffer : AudioBuffer,
-) -> Unit {
-  let sample_count = effective_sample_count(context, buffer)
-  if sample_count <= 0 {
-    buffer.fill(0.0)
-    return
-  }
-
-  for index = 0; index < sample_count; index = index + 1 {
-    buffer.set(index, self.tick(buffer.get(index)))
-  }
-
-  for index = sample_count; index < buffer.length(); index = index + 1 {
-    buffer.set(index, 0.0)
+pub fn Biquad::process(self : Biquad, buffer : MutArrayView[Float]) -> Unit {
+  for index in 0..<buffer.length() {
+    buffer[index] = self.tick(buffer[index])
   }
 }

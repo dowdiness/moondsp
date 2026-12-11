@@ -74,7 +74,6 @@ pub fn AudioBuffer::set(
 
 ///|
 /// Test whether `predicate` holds for every sample in the buffer.
-#alias(every)
 pub fn AudioBuffer::all(
   self : AudioBuffer,
   predicate : (Float) -> Bool raise?,
@@ -84,7 +83,6 @@ pub fn AudioBuffer::all(
 
 ///|
 /// Test whether `predicate` holds for at least one sample in the buffer.
-#alias(exists)
 pub fn AudioBuffer::any(
   self : AudioBuffer,
   predicate : (Float) -> Bool raise?,
@@ -93,49 +91,29 @@ pub fn AudioBuffer::any(
 }
 
 ///|
-/// A read-only view of an `AudioBuffer`: reads see the buffer's current
-/// samples, and nothing can write through the view.
-#valtype
-pub struct BufferView {
-  priv buffer : AudioBuffer
+/// Return a mutable slice view of this buffer over `[start, end)`.
+pub fn AudioBuffer::mut_view(
+  self : AudioBuffer,
+  start~ : Int32 = 0,
+  end? : Int32,
+) -> MutArrayView[Float] {
+  match end {
+    Some(e) => self.data.mut_view(start~, end=e)
+    None => self.data.mut_view(start~)
+  }
 }
 
 ///|
-/// A read-only view of this buffer.
-pub fn AudioBuffer::view(self : AudioBuffer) -> BufferView {
-  { buffer: self, }
-}
-
-///|
-/// Get the number of samples the viewed buffer stores.
-pub fn BufferView::length(self : BufferView) -> Int32 {
-  self.buffer.length()
-}
-
-///|
-/// Read one sample from the viewed buffer.
-#alias("_[_]")
-pub fn BufferView::get(self : BufferView, index : Int32) -> Float {
-  self.buffer.get(index)
-}
-
-///|
-/// Test whether `predicate` holds for every sample in the viewed buffer.
-pub fn BufferView::all(
-  self : BufferView,
-  predicate : (Float) -> Bool raise?,
-) -> Bool raise? {
-  self.buffer.all(predicate)
-}
-
-///|
-/// Test whether `predicate` holds for at least one sample in the viewed
-/// buffer.
-pub fn BufferView::any(
-  self : BufferView,
-  predicate : (Float) -> Bool raise?,
-) -> Bool raise? {
-  self.buffer.any(predicate)
+/// Return a read-only slice view of this buffer over `[start, end)`.
+pub fn AudioBuffer::as_view(
+  self : AudioBuffer,
+  start~ : Int32 = 0,
+  end? : Int32,
+) -> ArrayView[Float] {
+  match end {
+    Some(e) => self.data[start:e]
+    None => self.data[start:]
+  }
 }
 
 ///|
@@ -190,4 +168,92 @@ pub fn StereoBuffer::length(self : StereoBuffer) -> Int32 {
 pub fn StereoBuffer::fill(self : StereoBuffer, value : Float) -> Unit {
   self.left.fill(value)
   self.right.fill(value)
+}
+
+///|
+/// A non-owning mutable stereo view pairing equal-length left and right slices.
+#valtype
+pub struct StereoView {
+  priv left : MutArrayView[Float]
+  priv right : MutArrayView[Float]
+}
+
+///|
+/// Pair two mutable channel slices into a stereo view.
+/// Raises `ChannelLengthMismatch` if `left` and `right` have different lengths.
+pub fn StereoView::StereoView(
+  left~ : MutArrayView[Float],
+  right~ : MutArrayView[Float],
+) -> StereoView raise DspValueError {
+  guard left.length() == right.length() else {
+    raise ChannelLengthMismatch(left.length(), right.length())
+  }
+  { left, right, }
+}
+
+///|
+/// Return the left channel slice.
+pub fn StereoView::left(self : StereoView) -> MutArrayView[Float] {
+  self.left
+}
+
+///|
+/// Return the right channel slice.
+pub fn StereoView::right(self : StereoView) -> MutArrayView[Float] {
+  self.right
+}
+
+///|
+/// Return the number of sample frames in this stereo view.
+pub fn StereoView::length(self : StereoView) -> Int32 {
+  self.left.length()
+}
+
+///|
+/// Fill both channels of this stereo view with `value`.
+pub fn StereoView::fill(self : StereoView, value : Float) -> Unit {
+  for i in 0..<self.left.length() {
+    self.left[i] = value
+    self.right[i] = value
+  }
+}
+
+///|
+/// Return a sub-view over `[start, end)`.
+pub fn StereoView::mut_view(
+  self : StereoView,
+  start~ : Int32 = 0,
+  end? : Int32,
+) -> StereoView {
+  match end {
+    Some(e) =>
+      {
+        left: self.left.mut_view(start~, end=e),
+        right: self.right.mut_view(start~, end=e),
+      }
+    None =>
+      { left: self.left.mut_view(start~), right: self.right.mut_view(start~), }
+  }
+}
+
+///|
+/// Return a mutable stereo view of this buffer over `[start, end)`.
+pub fn StereoBuffer::mut_view(
+  self : StereoBuffer,
+  start~ : Int32 = 0,
+  end? : Int32,
+) -> StereoView {
+  {
+    left: self.left.mut_view(start~, end?),
+    right: self.right.mut_view(start~, end?),
+  }
+}
+
+///|
+let empty_float_array : FixedArray[Float] = []
+
+///|
+/// Return an empty zero-length stereo view. Allocates nothing.
+pub fn StereoView::empty() -> StereoView {
+  { left: empty_float_array.mut_view(), right: empty_float_array.mut_view(), }
 }

@@ -2,11 +2,10 @@
 test "noise is deterministic given same seed" {
   let noise1 = @dsp.Noise(42U)
   let noise2 = @dsp.Noise(42U)
-  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=8)
   let buf1 = @dsp.AudioBuffer::filled(8)
   let buf2 = @dsp.AudioBuffer::filled(8)
-  noise1.process(ctx, buf1)
-  noise2.process(ctx, buf2)
+  noise1.process(buf1.mut_view())
+  noise2.process(buf2.mut_view())
   for i = 0; i < 8; i = i + 1 {
     assert_true(buf1.get(i) == buf2.get(i))
   }

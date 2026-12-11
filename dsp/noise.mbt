@@ -41,24 +41,9 @@ pub fn Noise::tick(self : Noise) -> Float {
 
 ///|
 /// Fill an output buffer with white-noise samples.
-pub fn Noise::process(
-  self : Noise,
-  context : DspContext,
-  output : AudioBuffer,
-) -> Unit {
-  let sample_count = effective_sample_count(context, output)
-
-  if sample_count <= 0 {
-    output.fill(0.0)
-    return
-  }
-
-  for index = 0; index < sample_count; index = index + 1 {
-    output.set(index, self.tick())
-  }
-
-  for index = sample_count; index < output.length(); index = index + 1 {
-    output.set(index, 0.0)
+pub fn Noise::process(self : Noise, output : MutArrayView[Float]) -> Unit {
+  for index in 0..<output.length() {
+    output[index] = self.tick()
   }
 }
 

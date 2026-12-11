@@ -4,8 +4,7 @@ test "sine oscillator accumulates phase correctly" {
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=4)
   let buf = @dsp.AudioBuffer::filled(4)
   osc.process_waveform(
-    context=ctx,
-    output=buf,
+    output=buf.mut_view(),
     waveform=@dsp.Waveform::Sine,
     step=@dsp.PhaseStep(12000.0, ctx.sample_rate()),
   )
@@ -51,14 +50,12 @@ test "saw oscillator produces distinct output from sine" {
   let buf_sine = @dsp.AudioBuffer::filled(4)
   let buf_saw = @dsp.AudioBuffer::filled(4)
   osc_sine.process_waveform(
-    context=ctx,
-    output=buf_sine,
+    output=buf_sine.mut_view(),
     waveform=@dsp.Waveform::Sine,
     step=@dsp.PhaseStep(440.0, ctx.sample_rate()),
   )
   osc_saw.process_waveform(
-    context=ctx,
-    output=buf_saw,
+    output=buf_saw.mut_view(),
     waveform=@dsp.Waveform::Saw,
     step=@dsp.PhaseStep(440.0, ctx.sample_rate()),
   )
@@ -72,8 +69,7 @@ test "oscillator tick matches process output" {
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=4)
   let buf = @dsp.AudioBuffer::filled(4)
   osc1.process_waveform(
-    context=ctx,
-    output=buf,
+    output=buf.mut_view(),
     waveform=@dsp.Waveform::Sine,
     step=@dsp.PhaseStep(440.0, ctx.sample_rate()),
   )
@@ -102,8 +98,7 @@ test "oscillator with zero frequency produces zero (sine)" {
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=4)
   let buf = @dsp.AudioBuffer::filled(4)
   osc.process_waveform(
-    context=ctx,
-    output=buf,
+    output=buf.mut_view(),
     waveform=@dsp.Waveform::Sine,
     step=@dsp.PhaseStep(0.0, ctx.sample_rate()),
   )
@@ -138,8 +133,7 @@ test "prop: all waveforms output in [-1, 1]" {
         osc.reset()
         let buf = @dsp.AudioBuffer::filled(128)
         osc.process_waveform(
-          context=ctx,
-          output=buf,
+          output=buf.mut_view(),
           waveform=waveforms[w],
           step~,
         )

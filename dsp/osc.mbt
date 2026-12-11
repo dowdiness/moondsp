@@ -166,17 +166,12 @@ pub fn Oscillator::tick_sine(
 /// by `step` each sample.
 pub fn Oscillator::process_waveform(
   self : Oscillator,
-  context~ : DspContext,
-  output~ : AudioBuffer,
+  output~ : MutArrayView[Float],
   waveform~ : Waveform,
   step~ : PhaseStep,
 ) -> Unit {
-  let sample_count = effective_sample_count(context, output)
-  for index in 0..<sample_count {
-    output.set(index, self.tick_waveform(waveform~, step~))
-  }
-  for index in sample_count..<output.length() {
-    output.set(index, 0.0)
+  for index in 0..<output.length() {
+    output[index] = self.tick_waveform(waveform~, step~)
   }
 }
 
@@ -184,11 +179,10 @@ pub fn Oscillator::process_waveform(
 /// Fill an output buffer with sine samples.
 pub fn Oscillator::process_sine(
   self : Oscillator,
-  context~ : DspContext,
-  output~ : AudioBuffer,
+  output~ : MutArrayView[Float],
   step~ : PhaseStep,
 ) -> Unit {
-  self.process_waveform(context~, output~, waveform=Waveform::Sine, step~)
+  self.process_waveform(output~, waveform=Waveform::Sine, step~)
 }
 
 ///|

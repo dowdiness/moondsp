@@ -499,12 +499,14 @@ pub fn Player::process(self : Player) -> FaultReason? {
     return Some(TransportExhausted)
   }
   self.reverb.process(
-    self.context,
-    input=self.reverb_send,
-    output=self.reverb_wet,
+    input=self.reverb_send.mut_view(end=size),
+    output=self.reverb_wet.mut_view(end=size),
   )
   self.apply_delay_bpm(self.bpm())
-  self.delay.process(self.context, input=self.delay_send, output=self.delay_wet)
+  self.delay.process(
+    input=self.delay_send.mut_view(end=size),
+    output=self.delay_wet.mut_view(end=size),
+  )
   let gain = self.gain
   let reverb_left = self.reverb_wet.left()
   let reverb_right = self.reverb_wet.right()
@@ -517,13 +519,13 @@ pub fn Player::process(self : Player) -> FaultReason? {
       (right.get(i) + reverb_right.get(i) + delay_right.get(i)) * gain,
     )
   }
-  let pre_sanitized = @moondsp.sanitize_buffer(left, size) +
-    @moondsp.sanitize_buffer(right, size)
-  self.dynamics.process(self.context, self.output)
+  let pre_sanitized = @moondsp.sanitize_buffer(left.mut_view(end=size)) +
+    @moondsp.sanitize_buffer(right.mut_view(end=size))
+  self.dynamics.process(self.output.mut_view(end=size))
   self.last_sanitized_count = self.scheduler.last_sanitized_count() +
     pre_sanitized +
-    @moondsp.sanitize_buffer(left, size) +
-    @moondsp.sanitize_buffer(right, size)
+    @moondsp.sanitize_buffer(left.mut_view(end=size)) +
+    @moondsp.sanitize_buffer(right.mut_view(end=size))
   if self.session is Playing(score) {
     match self.scheduler.song_end() {
       Ahead => ()

@@ -210,22 +210,10 @@ pub fn DelayLine::tick(self : DelayLine, input : Float) -> Float {
 /// Process one block of samples in place.
 pub fn DelayLine::process(
   self : DelayLine,
-  context : DspContext,
-  buffer : AudioBuffer,
+  buffer : MutArrayView[Float],
 ) -> Unit {
-  let sample_count = effective_sample_count(context, buffer)
-  if sample_count <= 0 {
-    buffer.fill(0.0)
-    return
-  }
-
-  for index = 0; index < sample_count; index = index + 1 {
-    let input = buffer.get(index)
-    buffer.set(index, self.tick(input))
-  }
-
-  for index = sample_count; index < buffer.length(); index = index + 1 {
-    buffer.set(index, 0.0)
+  for index in 0..<buffer.length() {
+    buffer[index] = self.tick(buffer[index])
   }
 }
 

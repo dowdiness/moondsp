@@ -30,7 +30,7 @@ fn sample_graph_render(
   for _ in 0..<blocks {
     graph.process(context)
     for index in 0..<block.length() {
-      rendered.push(block.get(index).to_double())
+      rendered.push(block[index].to_double())
     }
   }
   rendered
