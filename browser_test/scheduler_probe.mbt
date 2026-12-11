@@ -217,10 +217,9 @@ fn scheduler_probe_start_notes(
   if scheduler_probe_voices_started.val {
     return true
   }
-  let handle = @moondsp.StartedNote()
   for freq in notes {
     let controls : Map[@moondsp.Control, Double] = Map([(Note, freq)])
-    if !(runtime.pool.note_on(controls, into=handle) is Applied) {
+    if !runtime.pool.note_on(controls).is_started() {
       scheduler_probe_last_error.val = "browser_test scheduler comparison note_on failed"
       return false
     }

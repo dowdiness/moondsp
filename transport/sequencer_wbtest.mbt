@@ -11,7 +11,7 @@ test "a block past the clock's range is refused and moves nothing, until a resta
   }
   let before = (
     sequencer.clock.sample(),
-    sequencer.clock.position_num(),
+    sequencer.clock.position().num,
     sequencer.cursor.next_step_distance,
   )
   let frames = BlockFrames::BlockFrames(65536)
@@ -19,30 +19,29 @@ test "a block past the clock's range is refused and moves nothing, until a resta
     let status = sequencer.begin_block(frames)
     if !(status is Ready) {
       assert_eq(status, BlockStatus::ClockExhausted)
-      assert_eq(sequencer.next_onset(), None)
+      assert_true(sequencer.next_onset().is_empty())
       let after = (
         sequencer.clock.sample(),
-        sequencer.clock.position_num(),
+        sequencer.clock.position().num,
         sequencer.cursor.next_step_distance,
       )
       assert_true(after.0 >= before.0)
       assert_eq(sequencer.begin_block(frames), BlockStatus::ClockExhausted)
-      assert_eq(sequencer.next_onset(), None)
+      assert_true(sequencer.next_onset().is_empty())
       assert_true(
         (
           sequencer.clock.sample(),
-          sequencer.clock.position_num(),
+          sequencer.clock.position().num,
           sequencer.cursor.next_step_distance,
         ) ==
         after,
       )
       sequencer.start()
       assert_true(sequencer.begin_block(frames) is Ready)
-      assert_eq(sequencer.next_onset(), Some(1))
-      assert_eq(sequencer.onset_offset(), 0)
+      assert_eq(sequencer.next_onset(), { offset: 0, payload: Some(1), })
       return
     }
-    while sequencer.next_onset() is Some(_) {
+    while sequencer.next_onset().payload is Some(_) {
 
     }
   }
@@ -79,7 +78,7 @@ test "prop: after a block is read to its end, the next step is less than one sam
         is Ready,
       )
       assert_true(sequencer.cursor.next_step_distance > -behind)
-      while sequencer.next_onset() is Some(_) {
+      while sequencer.next_onset().payload is Some(_) {
 
       }
       sequencer.set_tempo(
@@ -106,9 +105,10 @@ test "current_step and step_phase do not overflow at max rate, max steps, and ne
   }
   assert_true(sequencer.clock.ticks > 0L)
   let step = sequencer.current_step()
-  let num = sequencer.step_phase_num()
-  let den = sequencer.step_phase_den()
-  let phase = sequencer.step_phase()
+  let phase_rat = sequencer.step_phase()
+  let num = phase_rat.num
+  let den = phase_rat.den
+  let phase = phase_rat.to_double()
   assert_true(step >= 0 && step < MAX_STEPS)
   assert_true(num >= 0L && num < den)
   assert_true(den >= 1L)

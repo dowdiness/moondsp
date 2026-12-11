@@ -83,8 +83,7 @@ pub fn Clock::grid(Self) -> TickGrid
 pub fn Clock::has_reached(Self, Reachable) -> Bool
 pub fn Clock::has_reached_position(Self, @time.Rational) -> Bool
 pub fn Clock::is_running(Self) -> Bool
-pub fn Clock::position_den(Self) -> Int64
-pub fn Clock::position_num(Self) -> Int64
+pub fn Clock::position(Self) -> @time.Rational
 pub fn Clock::reset(Self) -> Unit
 pub fn Clock::sample(Self) -> Int64
 pub fn Clock::sample_at(Self, Reachable) -> Int64
@@ -103,6 +102,22 @@ pub fn ClockStatus::is_completed(Self) -> Bool
 pub fn ClockStatus::not_equal(Self, Self) -> Bool
 pub fn ClockStatus::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub struct NextOnset[T] {
+  offset : Int32
+  payload : T?
+}
+pub fn[T] NextOnset::is_empty(Self[T]) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub struct NextStep[T] {
+  status : StepStatus
+  index : Int32
+  offset : Int32
+  payload : T?
+}
+pub fn[T] NextStep::is_empty(Self[T]) -> Bool
+
 pub struct Reachable(@time.Rational)
 
 pub struct SampleRate {
@@ -117,17 +132,12 @@ pub struct Sequencer[T] {
 pub fn[T] Sequencer::Sequencer(Steps[T], Tempo, sample_rate~ : SampleRate) -> Self[T]
 pub fn[T] Sequencer::begin_block(Self[T], BlockFrames) -> BlockStatus
 pub fn[T] Sequencer::current_step(Self[T]) -> Int32
-pub fn[T] Sequencer::next_onset(Self[T]) -> T?
-pub fn[T] Sequencer::next_step(Self[T]) -> Int32?
-pub fn[T] Sequencer::onset_offset(Self[T]) -> Int32
+pub fn[T] Sequencer::next_onset(Self[T]) -> NextOnset[T]
+pub fn[T] Sequencer::next_step(Self[T]) -> NextStep[T]
 pub fn[T] Sequencer::play(Self[T], Steps[T]) -> Unit
 pub fn[T] Sequencer::set_tempo(Self[T], Tempo) -> Unit
 pub fn[T] Sequencer::start(Self[T]) -> Unit
-pub fn[T] Sequencer::step_offset(Self[T]) -> Int32
-pub fn[T] Sequencer::step_payload(Self[T]) -> T?
-pub fn[T] Sequencer::step_phase(Self[T]) -> Double
-pub fn[T] Sequencer::step_phase_den(Self[T]) -> Int64
-pub fn[T] Sequencer::step_phase_num(Self[T]) -> Int64
+pub fn[T] Sequencer::step_phase(Self[T]) -> @time.Rational
 pub fn[T] Sequencer::stop(Self[T]) -> Unit
 
 pub struct StepCursor[T] {
@@ -136,15 +146,10 @@ pub struct StepCursor[T] {
 pub fn[T] StepCursor::StepCursor(Steps[T], Clock) -> Self[T]
 pub fn[T] StepCursor::begin_block(Self[T]) -> BlockStatus
 pub fn[T] StepCursor::current_step(Self[T]) -> Int32
-pub fn[T] StepCursor::next_onset(Self[T]) -> T?
-pub fn[T] StepCursor::next_step(Self[T]) -> Int32?
-pub fn[T] StepCursor::onset_offset(Self[T]) -> Int32
+pub fn[T] StepCursor::next_onset(Self[T]) -> NextOnset[T]
+pub fn[T] StepCursor::next_step(Self[T]) -> NextStep[T]
 pub fn[T] StepCursor::play(Self[T], Steps[T]) -> Unit
-pub fn[T] StepCursor::step_offset(Self[T]) -> Int32
-pub fn[T] StepCursor::step_payload(Self[T]) -> T?
-pub fn[T] StepCursor::step_phase(Self[T]) -> Double
-pub fn[T] StepCursor::step_phase_den(Self[T]) -> Int64
-pub fn[T] StepCursor::step_phase_num(Self[T]) -> Int64
+pub fn[T] StepCursor::step_phase(Self[T]) -> @time.Rational
 
 pub struct StepLayout {
   cycles : @time.CycleCount
@@ -153,6 +158,15 @@ pub struct StepLayout {
 pub fn StepLayout::StepLayout(steps_per_cycle~ : Int32, cycles~ : Int32, max_slots? : Int32) -> Self raise StepLayoutError
 pub fn StepLayout::from_slots(Int32, cycles~ : Int32, max_slots? : Int32) -> Self raise StepLayoutError
 pub fn StepLayout::slot_count(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StepStatus {
+  Step
+  Empty
+}
+pub fn StepStatus::equal(Self, Self) -> Bool
+pub fn StepStatus::not_equal(Self, Self) -> Bool
+pub fn StepStatus::to_repr(Self) -> @debug.Repr
 
 pub struct Steps[T] {
   // private fields

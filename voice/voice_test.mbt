@@ -18,9 +18,8 @@ fn[C : @control.ControlSource] start(
   pool : @voice.VoicePool,
   controls : C,
 ) -> @voice.VoiceHandle? {
-  let start = @voice.StartedNote()
-  match pool.note_on(controls, into=start) {
-    Applied => Some(start.handle())
+  match pool.note_on(controls) {
+    { status: Started, handle, .. } => Some(handle)
     _ => None
   }
 }
@@ -629,7 +628,9 @@ test "staged voice controls that write the template's gate slot are refused and 
       pool.last_rejection(),
       Some(Patch(UnknownKey(@control.Control::Gate, entry=Some(1)))),
     )
-    ignore(pool.note_off(@voice.StartedNote().handle()))
+    ignore(
+      pool.note_off(@voice.VoiceHandle::from_parts(slot=-1, generation=-1)),
+    )
     let selection = @voice.VoiceSelection(pool)
     assert_true(selection.push(handle) is Applied)
     assert_true(selection.apply(batch) is PatchRejected)
@@ -694,7 +695,7 @@ test "a chosen voice that stops sounding before its selection applies is refused
 test "a note start no note has written names no voice of any pool" {
   let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=8)
   let pool = held_level_pool(ctx).0
-  let unstarted = @voice.StartedNote().handle()
+  let unstarted = @voice.VoiceHandle::from_parts(slot=-1, generation=-1)
   assert_true(
     start(pool, Map::from_array([(@control.Control::Gain, 1.0)])) is Some(_),
   )

@@ -257,8 +257,8 @@ test "prop: a change made while a block's onsets are unread plays as if made aft
         if mid_block && i == change_block && change_after == 0 {
           change()
         }
-        while sequencer.next_onset() is Some(payload) {
-          trace.push((sample + sequencer.onset_offset().to_int64(), payload))
+        while sequencer.next_onset() is { offset, payload: Some(payload), } {
+          trace.push((sample + offset.to_int64(), payload))
           read += 1
           if mid_block && i == change_block && read == change_after {
             change()
@@ -302,7 +302,7 @@ test "prop: edits while stopped play nothing, and play from step 0 at the next s
       )
       assert_true(sequencer.begin_block(frames) is Ready)
       if i < last {
-        while sequencer.next_onset() is Some(_) {
+        while sequencer.next_onset().payload is Some(_) {
 
         }
       } else {

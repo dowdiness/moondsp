@@ -205,6 +205,59 @@ fn cycle_base(cycle : Int64, cycles : Int32, steps_per_cycle : Int32) -> Int32 {
 }
 
 ///|
+
+///|
+/// Whether `NextStep` carries a step boundary or the current block is exhausted.
+#derive(Eq, Debug)
+pub(all) enum StepStatus {
+  Step
+  Empty
+}
+
+///|
+pub extend StepStatus with Eq::{not_equal, equal}
+
+///|
+pub extend StepStatus with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+/// Next step boundary crossed in the current audio block.
+/// When `status` is `Step`, `index` is the slot index, `offset` is the
+/// sample offset within the block, and `payload` is the slot's payload (or
+/// `None` for a rest). When `status` is `Empty`, the block has no more steps.
+#valtype
+#derive(Eq, Debug)
+pub struct NextStep[T] {
+  status : StepStatus
+  index : Int32
+  offset : Int32
+  payload : T?
+}
+
+///|
+/// Whether the current block has no more step boundaries.
+pub fn[T] NextStep::is_empty(self : NextStep[T]) -> Bool {
+  self.status is Empty
+}
+
+///|
+/// Next non-empty onset in the current audio block.
+/// `payload` is `Some(value)` when an onset occurred at sample `offset`,
+/// or `None` when the current block has no more onsets.
+#valtype
+#derive(Eq, Debug)
+pub struct NextOnset[T] {
+  offset : Int32
+  payload : T?
+}
+
+///|
+/// Whether the current block has no more onsets.
+pub fn[T] NextOnset::is_empty(self : NextOnset[T]) -> Bool {
+  self.payload is None
+}
+
+///|
 pub struct StepCursor[T] {
   priv clock : Clock
   priv mut next : Steps[T]
@@ -215,8 +268,6 @@ pub struct StepCursor[T] {
   priv mut next_step_distance : Int64
   priv mut frames : Int32
   priv mut sample_distance : Int64
-  priv mut offset : Int32
-  priv mut last_payload : T?
   priv mut read : Bool
   priv mut seen_epoch : UInt64
   priv mut seen_block_gen : UInt64
@@ -237,8 +288,6 @@ pub fn[T] StepCursor::StepCursor(
     next_step_distance: 0L,
     frames: 0,
     sample_distance: 1L,
-    offset: 0,
-    last_payload: None,
     read: true,
     seen_epoch: clock.transport_epoch,
     seen_block_gen: clock.block_gen,
@@ -270,8 +319,6 @@ pub fn[T] StepCursor::begin_block(self : StepCursor[T]) -> BlockStatus {
   guard self.clock.running else {
     self.read = true
     self.frames = 0
-    self.offset = 0
-    self.last_payload = None
     self.seen_epoch = self.clock.transport_epoch
     return Ready
   }
@@ -279,8 +326,6 @@ pub fn[T] StepCursor::begin_block(self : StepCursor[T]) -> BlockStatus {
     self.seen_epoch = self.clock.transport_epoch
     self.read = true
     self.frames = 0
-    self.offset = 0
-    self.last_payload = None
   }
   guard self.read else { return OnsetsUnread }
   guard self.clock.block_frames > 0 &&
@@ -315,12 +360,14 @@ pub fn[T] StepCursor::begin_block(self : StepCursor[T]) -> BlockStatus {
 }
 
 ///|
-pub fn[T] StepCursor::next_step(self : StepCursor[T]) -> Int32? {
+pub fn[T] StepCursor::next_step(self : StepCursor[T]) -> NextStep[T] {
   guard self.clock.running && self.seen_epoch == self.clock.transport_epoch else {
     self.read = true
-    return None
+    return { status: Empty, index: 0, offset: 0, payload: None, }
   }
-  guard !self.read else { return None }
+  guard !self.read else {
+    return { status: Empty, index: 0, offset: 0, payload: None, }
+  }
   let count = self.playing.length()
   let offset = if self.next_step_distance <= 0L {
     0L
@@ -329,39 +376,23 @@ pub fn[T] StepCursor::next_step(self : StepCursor[T]) -> Int32? {
   }
   guard offset < self.frames.to_int64() else {
     self.read = true
-    return None
+    return { status: Empty, index: 0, offset: 0, payload: None, }
   }
   let index = self.step
-  self.last_payload = self.playing[index]
-  self.offset = offset.to_int()
+  let payload = self.playing[index]
   self.step = if index + 1 == count { 0 } else { index + 1 }
   self.next_step_distance += self.clock.scale
-  Some(index)
+  { status: Step, index, offset: offset.to_int(), payload, }
 }
 
 ///|
-pub fn[T] StepCursor::step_offset(self : StepCursor[T]) -> Int32 {
-  self.offset
-}
-
-///|
-pub fn[T] StepCursor::step_payload(self : StepCursor[T]) -> T? {
-  self.last_payload
-}
-
-///|
-pub fn[T] StepCursor::next_onset(self : StepCursor[T]) -> T? {
-  while self.next_step() is Some(_) {
-    if self.last_payload is Some(_) {
-      return self.last_payload
+pub fn[T] StepCursor::next_onset(self : StepCursor[T]) -> NextOnset[T] {
+  while self.next_step() is { status: Step, offset, payload, .. } {
+    if payload is Some(_) {
+      return { offset, payload, }
     }
   }
-  None
-}
-
-///|
-pub fn[T] StepCursor::onset_offset(self : StepCursor[T]) -> Int32 {
-  self.offset
+  { offset: 0, payload: None, }
 }
 
 ///|
@@ -387,23 +418,10 @@ pub fn[T] StepCursor::current_step(self : StepCursor[T]) -> Int32 {
 }
 
 ///|
-pub fn[T] StepCursor::step_phase_num(self : StepCursor[T]) -> Int64 {
+/// Exact fractional progress through the current step, in `[0, 1)`.
+pub fn[T] StepCursor::step_phase(self : StepCursor[T]) -> @time.Rational {
   let scale = self.clock.scale
-  let remainder = self.step_ticks() % scale
-  remainder / gcd(remainder, scale)
-}
-
-///|
-pub fn[T] StepCursor::step_phase_den(self : StepCursor[T]) -> Int64 {
-  let scale = self.clock.scale
-  let remainder = self.step_ticks() % scale
-  scale / gcd(remainder, scale)
-}
-
-///|
-pub fn[T] StepCursor::step_phase(self : StepCursor[T]) -> Double {
-  let scale = self.clock.scale
-  (self.step_ticks() % scale).to_double() / scale.to_double()
+  @time.Rational(self.step_ticks() % scale, scale)
 }
 
 ///|
@@ -456,28 +474,13 @@ pub fn[T] Sequencer::begin_block(
 }
 
 ///|
-pub fn[T] Sequencer::next_step(self : Sequencer[T]) -> Int32? {
+pub fn[T] Sequencer::next_step(self : Sequencer[T]) -> NextStep[T] {
   self.cursor.next_step()
 }
 
 ///|
-pub fn[T] Sequencer::step_offset(self : Sequencer[T]) -> Int32 {
-  self.cursor.step_offset()
-}
-
-///|
-pub fn[T] Sequencer::step_payload(self : Sequencer[T]) -> T? {
-  self.cursor.step_payload()
-}
-
-///|
-pub fn[T] Sequencer::next_onset(self : Sequencer[T]) -> T? {
+pub fn[T] Sequencer::next_onset(self : Sequencer[T]) -> NextOnset[T] {
   self.cursor.next_onset()
-}
-
-///|
-pub fn[T] Sequencer::onset_offset(self : Sequencer[T]) -> Int32 {
-  self.cursor.onset_offset()
 }
 
 ///|
@@ -486,16 +489,7 @@ pub fn[T] Sequencer::current_step(self : Sequencer[T]) -> Int32 {
 }
 
 ///|
-pub fn[T] Sequencer::step_phase_num(self : Sequencer[T]) -> Int64 {
-  self.cursor.step_phase_num()
-}
-
-///|
-pub fn[T] Sequencer::step_phase_den(self : Sequencer[T]) -> Int64 {
-  self.cursor.step_phase_den()
-}
-
-///|
-pub fn[T] Sequencer::step_phase(self : Sequencer[T]) -> Double {
+/// Exact fractional progress through the current step, in `[0, 1)`.
+pub fn[T] Sequencer::step_phase(self : Sequencer[T]) -> @time.Rational {
   self.cursor.step_phase()
 }

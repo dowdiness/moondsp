@@ -1,4 +1,16 @@
 ///|
+fn active_handle(
+  engine : ClapSynth,
+  note_id~ : Int32,
+  key~ : Int32,
+) -> @moondsp.VoiceHandle {
+  let index = engine.active_notes
+    .index_for_map_key(note_map_key(note_id, key))
+    .unwrap()
+  engine.active_notes.handle_at(index)
+}
+
+///|
 test "a note starts from its key, velocity and each parameter bus, and reads no other control" {
   let params = FixedArray::makei(5, i => 10.0 + i.to_double())
   let note = ClapNote(params)
@@ -26,7 +38,7 @@ test "a note-on the voice pool refuses leaves the earlier note on its key soundi
   for note_id in [-1, 5] {
     let engine = ClapSynth(sample_rate=48000.0, max_block_size=64, max_voices=2)
     assert_true(engine.note_on(note_id~, key=60, velocity=1.0))
-    let held = engine.started.handle()
+    let held = active_handle(engine, note_id~, key=60)
     // A cutoff outside the filter's domain, which the host setter refuses.
     engine.params[PARAM_CUTOFF_HZ] = 0.0
     assert_true(!engine.note_on(note_id~, key=60, velocity=1.0))
@@ -45,11 +57,11 @@ test "retriggering a key in a full pool reuses that key's voice and cuts no othe
     let engine = ClapSynth(sample_rate=48000.0, max_block_size=64, max_voices=2)
     // The other key's note is the oldest, the voice a full pool steals.
     assert_true(engine.note_on(note_id=-1, key=64, velocity=1.0))
-    let other = engine.started.handle()
+    let other = active_handle(engine, note_id=-1, key=64)
     assert_true(engine.note_on(note_id~, key=60, velocity=1.0))
-    let earlier = engine.started.handle()
+    let earlier = active_handle(engine, note_id~, key=60)
     assert_true(engine.note_on(note_id~, key=60, velocity=1.0))
-    let later = engine.started.handle()
+    let later = active_handle(engine, note_id~, key=60)
     assert_eq(later.slot(), earlier.slot(), msg="\{note_id}")
     assert_true(
       engine.pool.voice_state(other) is @moondsp.VoiceState::Active,

@@ -27,7 +27,7 @@ fn parity_millibeats(milli : Int32) -> @transport.Tempo raise {
 
 ///|
 fn parity_now(clock : @transport.Clock) -> @time.Rational {
-  @time.Rational(clock.position_num(), clock.position_den())
+  clock.position()
 }
 
 ///|
@@ -107,8 +107,8 @@ fn parity_played(
     let length = if wanted < until - sample { wanted } else { until - sample }
     let frames = @transport.BlockFrames::BlockFrames(length.to_int())
     guard sequencer.begin_block(frames) is Ready else { fail("block") }
-    while sequencer.next_onset() is Some(payload) {
-      trace.push((sample + sequencer.onset_offset().to_int64(), payload))
+    while sequencer.next_onset() is { offset, payload: Some(payload), } {
+      trace.push((sample + offset.to_int64(), payload))
     }
     sample += length
     i += 1

@@ -127,7 +127,8 @@ pub using @graph {
 pub using @voice {
   type VoicePool,
   type NoteGate,
-  type StartedNote,
+  type NoteOnStatus,
+  type NoteOnResult,
   type VoiceParam,
   type VoiceStatus,
   type VoiceRejection,

@@ -17,10 +17,8 @@ pub fn PatternScheduler::accept_playback_snapshot(
   snapshot : PlaybackSnapshot,
 ) -> Unit {
   self.queue_playback_snapshot(snapshot)
-  self.playback_state.commit_pending(
-    self.clock.position_num(),
-    self.clock.position_den(),
-  )
+  let pos = self.clock.position()
+  self.playback_state.commit_pending(pos.num, pos.den)
 }
 
 ///|

@@ -23,6 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **Replace C-style out-params and split side-channel getters with `#valtype` value returns in `time`, `transport`, and `voice` (Phase 3, part 2; #555):**
+  - Made `@time.Rational` a `#valtype` struct with a zero-allocation `Rational::Rational` constructor on `native`.
+  - Replaced `Clock::position_num()` / `Clock::position_den()` with `Clock::position() -> @time.Rational`, and replaced `Sequencer`/`StepCursor::step_phase_num()`, `step_phase_den()`, and `step_phase() -> Double` with `step_phase() -> @time.Rational` (call `.to_double()` for float phase).
+  - Replaced order-dependent `Sequencer`/`StepCursor::next_onset()` + `onset_offset()` and `next_step()` + `step_offset()` + `step_payload()` with `#valtype` return structs `NextOnset[T]` (`{ offset, payload }`) and `NextStep[T]` (`{ status: StepStatus, index, offset, payload }`), eliminating the internal `offset` / `last_payload` side-channel fields on `StepCursor`.
+  - Replaced `VoicePool::note_on(controls, into~ : StartedNote) -> VoiceStatus` and mutable `StartedNote` with `VoicePool::note_on(controls) -> NoteOnResult` (`#valtype` struct carrying `status : NoteOnStatus`, `handle`, `gate`, `seconds`), removing `StartedNote` out-parameter fields from `PatternScheduler` and `ClapSynth`.
+  - Verified zero heap allocations on `native` across all audited `Clock`, `Sequencer`, and `StepCursor` methods via `scripts/check-native-render-allocations.py`.
+
 - **Unify `AudioPatch` and `LivePatch` into `PatchRuntime` and rename `PatchEngine` to `PatchMixer` (Phase 3, part 1; #555):**
   - Merged `@graph.AudioPatch[K]` and `@graph.LivePatch[K]` into a single `@graph.PatchRuntime[K]`
     with optional block-boundary hot-swap (`swap(next, crossfade_samples~ = 0) -> Unit raise PatchSwapError`)

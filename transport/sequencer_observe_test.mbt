@@ -40,10 +40,10 @@ fn[T] stepped(
       sequencer.begin_block(@transport.BlockFrames::BlockFrames(length))
       is Ready,
     )
-    while sequencer.next_step() is Some(step) {
-      let offset = sequencer.step_offset()
+    while sequencer.next_step()
+          is { status: Step, index: step, offset, payload, } {
       assert_true(offset >= 0 && offset < length)
-      trace.push((sample + offset.to_int64(), step, sequencer.step_payload()))
+      trace.push((sample + offset.to_int64(), step, payload))
     }
     sample += length.to_int64()
   }
@@ -69,8 +69,9 @@ fn quantize_nearest_step(
   step_count : Int32,
 ) -> Int32 {
   let step = sequencer.current_step()
-  let num = sequencer.step_phase_num()
-  let den = sequencer.step_phase_den()
+  let phase = sequencer.step_phase()
+  let num = phase.num
+  let den = phase.den
   if 2L * num >= den {
     (step + 1) % step_count
   } else {
@@ -103,7 +104,7 @@ fn advance_to(
       sequencer.begin_block(@transport.BlockFrames::BlockFrames(length))
       is Ready,
     )
-    while sequencer.next_step() is Some(_) {
+    while sequencer.next_step().status is Step {
 
     }
     sample += length.to_int64()
@@ -154,8 +155,7 @@ test "next_step observes every boundary in an all-rest pattern while next_onset 
     (96000L, 0, None),
   ])
   assert_eq(b.current_step(), 0)
-  assert_eq(b.step_phase_num(), 1L)
-  assert_eq(b.step_phase_den(), 24000L)
+  assert_eq(b.step_phase(), @time.Rational(1L, 24000L))
 }
 
 ///|
@@ -168,55 +168,48 @@ test "step_phase and nearest-step quantization at exact fractions and wraparound
   )
   sequencer.start()
   assert_eq(sequencer.current_step(), 0)
-  assert_eq(sequencer.step_phase_num(), 0L)
-  assert_eq(sequencer.step_phase_den(), 1L)
-  assert_eq(sequencer.step_phase(), 0.0)
+  assert_eq(sequencer.step_phase(), @time.Rational(0L, 1L))
+  assert_eq(sequencer.step_phase().to_double(), 0.0)
   assert_eq(quantize_nearest_step(sequencer, 16), 0)
 
   // 1500 / 6000 = 1 / 4 of step 0
   advance_to(sequencer, [256], 1500L)
   assert_eq(sequencer.current_step(), 0)
-  assert_eq(sequencer.step_phase_num(), 1L)
-  assert_eq(sequencer.step_phase_den(), 4L)
-  assert_eq(sequencer.step_phase(), 0.25)
+  assert_eq(sequencer.step_phase(), @time.Rational(1L, 4L))
+  assert_eq(sequencer.step_phase().to_double(), 0.25)
   assert_eq(quantize_nearest_step(sequencer, 16), 0)
 
   // 2999 / 6000 -> still quantizes to step 0
   advance_to(sequencer, [256], 1499L)
   assert_eq(sequencer.current_step(), 0)
-  assert_eq(sequencer.step_phase_num(), 2999L)
-  assert_eq(sequencer.step_phase_den(), 6000L)
+  assert_eq(sequencer.step_phase(), @time.Rational(2999L, 6000L))
   assert_eq(quantize_nearest_step(sequencer, 16), 0)
 
   // 3000 / 6000 = 1 / 2 -> quantizes to step 1
   advance_to(sequencer, [1], 1L)
   assert_eq(sequencer.current_step(), 0)
-  assert_eq(sequencer.step_phase_num(), 1L)
-  assert_eq(sequencer.step_phase_den(), 2L)
-  assert_eq(sequencer.step_phase(), 0.5)
+  assert_eq(sequencer.step_phase(), @time.Rational(1L, 2L))
+  assert_eq(sequencer.step_phase().to_double(), 0.5)
   assert_eq(quantize_nearest_step(sequencer, 16), 1)
 
   // 6000 samples -> exact start of step 1
   advance_to(sequencer, [256], 3000L)
   assert_eq(sequencer.current_step(), 1)
-  assert_eq(sequencer.step_phase_num(), 0L)
-  assert_eq(sequencer.step_phase_den(), 1L)
-  assert_eq(sequencer.step_phase(), 0.0)
+  assert_eq(sequencer.step_phase(), @time.Rational(0L, 1L))
+  assert_eq(sequencer.step_phase().to_double(), 0.0)
   assert_eq(quantize_nearest_step(sequencer, 16), 1)
 
   // 93000 samples -> step 15 at phase 1/2 -> wraps quantization to step 0
   advance_to(sequencer, [1024], 87000L)
   assert_eq(sequencer.current_step(), 15)
-  assert_eq(sequencer.step_phase_num(), 1L)
-  assert_eq(sequencer.step_phase_den(), 2L)
+  assert_eq(sequencer.step_phase(), @time.Rational(1L, 2L))
   assert_eq(quantize_nearest_step(sequencer, 16), 0)
 
   // 96000 samples -> exact cycle wraparound to step 0
   advance_to(sequencer, [512], 3000L)
   assert_eq(sequencer.current_step(), 0)
-  assert_eq(sequencer.step_phase_num(), 0L)
-  assert_eq(sequencer.step_phase_den(), 1L)
-  assert_eq(sequencer.step_phase(), 0.0)
+  assert_eq(sequencer.step_phase(), @time.Rational(0L, 1L))
+  assert_eq(sequencer.step_phase().to_double(), 0.0)
 }
 
 ///|
@@ -227,31 +220,27 @@ test "stopped sequencer yields no steps and freezes playhead until restart" {
     @transport.Tempo(120.0),
     sample_rate=@transport.SampleRate(48000.0),
   )
-  assert_eq(sequencer.next_step(), None)
+  assert_true(sequencer.next_step().is_empty())
   assert_eq(sequencer.current_step(), 0)
-  assert_eq(sequencer.step_phase_num(), 0L)
-  assert_eq(sequencer.step_phase_den(), 1L)
+  assert_eq(sequencer.step_phase(), @time.Rational(0L, 1L))
 
   sequencer.start()
   advance_to(sequencer, [256], 30000L)
   assert_eq(sequencer.current_step(), 1)
-  assert_eq(sequencer.step_phase_num(), 1L)
-  assert_eq(sequencer.step_phase_den(), 4L)
+  assert_eq(sequencer.step_phase(), @time.Rational(1L, 4L))
 
   sequencer.stop()
-  assert_eq(sequencer.next_step(), None)
+  assert_true(sequencer.next_step().is_empty())
   assert_true(
     sequencer.begin_block(@transport.BlockFrames::BlockFrames(256)) is Ready,
   )
-  assert_eq(sequencer.next_step(), None)
+  assert_true(sequencer.next_step().is_empty())
   assert_eq(sequencer.current_step(), 1)
-  assert_eq(sequencer.step_phase_num(), 1L)
-  assert_eq(sequencer.step_phase_den(), 4L)
+  assert_eq(sequencer.step_phase(), @time.Rational(1L, 4L))
 
   sequencer.start()
   assert_eq(sequencer.current_step(), 0)
-  assert_eq(sequencer.step_phase_num(), 0L)
-  assert_eq(sequencer.step_phase_den(), 1L)
+  assert_eq(sequencer.step_phase(), @time.Rational(0L, 1L))
 }
 
 ///|
@@ -345,15 +334,9 @@ test "prop: next_step enforces block draining before begin_block without droppin
       let mut ended = false
       for _ in 0..<(limits[i % limits.length()] % 4U).reinterpret_as_int() {
         match sequencer.next_step() {
-          Some(step) =>
-            trace.push(
-              (
-                sample + sequencer.step_offset().to_int64(),
-                step,
-                sequencer.step_payload(),
-              ),
-            )
-          None => {
+          { status: Step, index: step, offset, payload, } =>
+            trace.push((sample + offset.to_int64(), step, payload))
+          { status: Empty, .. } => {
             ended = true
             break
           }
@@ -362,14 +345,9 @@ test "prop: next_step enforces block draining before begin_block without droppin
       if !ended {
         assert_eq(sequencer.begin_block(frames), OnsetsUnread)
       }
-      while sequencer.next_step() is Some(step) {
-        trace.push(
-          (
-            sample + sequencer.step_offset().to_int64(),
-            step,
-            sequencer.step_payload(),
-          ),
-        )
+      while sequencer.next_step()
+            is { status: Step, index: step, offset, payload, } {
+        trace.push((sample + offset.to_int64(), step, payload))
       }
       sample += length.to_int64()
     }
@@ -401,20 +379,17 @@ test "prop: current_step and step_phase are identical across arbitrary block par
     advance_to(seq_b, lengths(raw_b), until, tempo_change=(change_at, second))
     let count = config.pattern.length()
     assert_eq(seq_a.current_step(), seq_b.current_step())
-    assert_eq(seq_a.step_phase_num(), seq_b.step_phase_num())
-    assert_eq(seq_a.step_phase_den(), seq_b.step_phase_den())
     assert_eq(seq_a.step_phase(), seq_b.step_phase())
+    assert_eq(seq_a.step_phase().to_double(), seq_b.step_phase().to_double())
     assert_eq(
       quantize_nearest_step(seq_a, count),
       quantize_nearest_step(seq_b, count),
     )
     assert_true(seq_a.current_step() >= 0 && seq_a.current_step() < count)
-    assert_true(
-      seq_a.step_phase_num() >= 0L &&
-      seq_a.step_phase_num() < seq_a.step_phase_den(),
-    )
-    assert_true(seq_a.step_phase_den() >= 1L)
-    assert_true(seq_a.step_phase() >= 0.0 && seq_a.step_phase() < 1.0)
+    let phase_a = seq_a.step_phase()
+    assert_true(phase_a.num >= 0L && phase_a.num < phase_a.den)
+    assert_true(phase_a.den >= 1L)
+    assert_true(phase_a.to_double() >= 0.0 && phase_a.to_double() < 1.0)
     true
   })
 }
@@ -436,14 +411,12 @@ test "prop: current_step and step_phase match exact rational tick position acros
     let expected_step = (scaled / scale).to_int()
     let expected_rem = scaled % scale
     assert_eq(sequencer.current_step(), expected_step)
-    let num = sequencer.step_phase_num()
-    let den = sequencer.step_phase_den()
+    let phase = sequencer.step_phase()
+    let num = phase.num
+    let den = phase.den
     assert_true(scale % den == 0L)
     assert_eq(num * (scale / den), expected_rem)
-    assert_eq(
-      sequencer.step_phase(),
-      expected_rem.to_double() / scale.to_double(),
-    )
+    assert_eq(phase.to_double(), num.to_double() / den.to_double())
     true
   })
 }

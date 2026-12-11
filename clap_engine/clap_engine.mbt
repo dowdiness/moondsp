@@ -103,7 +103,6 @@ pub struct ClapSynth {
   /// The controls of the next note, over `params`.
   priv note : ClapNote
   /// What the last note started: its voice's handle.
-  priv started : @moondsp.StartedNote
   /// Frames rendered since activation: the time voices read their buses at.
   priv mut rendered_frames : Int64
 }
@@ -364,7 +363,6 @@ pub fn ClapSynth::ClapSynth(
     last_frame_count: 0,
     params,
     note: ClapNote(params),
-    started: @moondsp.StartedNote(),
     rendered_frames: 0L,
   }
 }
@@ -477,10 +475,9 @@ pub fn ClapSynth::note_on(
   // Released first, the earlier note's voice is the one a full pool steals.
   let map_key = note_map_key(note_id, key)
   ignore(self.release_active_note(map_key))
-  guard self.pool.note_on(self.note, into=self.started) is Applied else {
+  guard self.pool.note_on(self.note) is { status: Started, handle, .. } else {
     return false
   }
-  let handle = self.started.handle()
   self.active_notes.store_handle(map_key, key, handle)
   true
 }

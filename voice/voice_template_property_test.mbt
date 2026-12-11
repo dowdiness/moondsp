@@ -183,8 +183,7 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
         }
         // The pool still plays the earlier template: its level, set by the
         // note, centred.
-        let start = @voice.StartedNote()
-        guard pool.note_on(fixed([(Note, 0.5)]), into=start) is Applied &&
+        guard pool.note_on(fixed([(Note, 0.5)])).is_started() &&
           pool.active_voice_count() == 1 else {
           return false
         }
@@ -208,12 +207,10 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
   for index, on in reachable {
     guard !on || drawn.contains((Gate, GateOf(index))) else { return false }
   }
-  let start = @voice.StartedNote()
   guard pool.control(Gate) is None &&
-    pool.note_on(fixed([]), into=start) is Applied else {
+    pool.note_on(fixed([])) is { status: Started, handle, .. } else {
     return false
   }
-  let handle = start.handle()
   pool.set(handle, Gate, gen.next(2).to_double()) is PatchRejected &&
   pool.last_rejection() is Some(Patch(UnknownKey(Gate, entry=None))) &&
   pool.voice_state(handle) is Active
@@ -326,14 +323,16 @@ fn held_notes_gate_for_attack_and_hold(seed : Int32) -> Bool raise {
       Some(value) if !value.is_nan() => Some(value)
       _ => None
     }
-    let start = @voice.StartedNote()
     let sounding = pool.active_voice_count()
     let checked = pool.check_note_on(controls)
     let checked_rejection = pool.last_rejection()
-    guard pool.active_voice_count() == sounding && start.handle().slot() == -1 else {
-      return false
+    guard pool.active_voice_count() == sounding else { return false }
+    let started = pool.note_on(controls)
+    let result : @voice.VoiceStatus = match started.status {
+      Started => Applied
+      PatchRejected => PatchRejected
+      InvalidHeldValue => InvalidHeldValue
     }
-    let result = pool.note_on(controls, into=start)
     guard checked == result &&
       (
         result is Applied ||
@@ -350,13 +349,12 @@ fn held_notes_gate_for_attack_and_hold(seed : Int32) -> Bool raise {
           } else {
             InvalidHeldValue(Attack, attack)
           }
-          result is InvalidHeldValue &&
+          started.status is InvalidHeldValue &&
           pool.last_rejection() == Some(wanted) &&
-          start.handle().slot() == -1
+          started.handle.slot() == -1
         } else {
-          result is Applied &&
-          start.gate() is AfterSeconds &&
-          start.seconds() == attack + hold
+          started is { status: Started, gate: AfterSeconds, seconds, .. } &&
+          seconds == attack + hold
         }
       }
       _ =>
@@ -365,11 +363,11 @@ fn held_notes_gate_for_attack_and_hold(seed : Int32) -> Bool raise {
             !(@dsp.is_finite(value) && value >= 0.0) =>
             if pool.last_rejection()
               is Some(Patch(InvalidParamValue(Attack, _, Attack, got, ..))) {
-              result is PatchRejected && got == value
+              started.status is PatchRejected && got == value
             } else {
               false
             }
-          _ => result is Applied && start.gate() is EventEnd
+          _ => started is { status: Started, gate: EventEnd, .. }
         }
     }
     guard as_modelled else { return false }
@@ -407,18 +405,17 @@ test "prop: held notes distinguish a bound envelope key from its missing default
       _ => return false
     }
     let controls : Map[@control.Control, Double] = Map([(Hold, hold)])
-    let start = @voice.StartedNote()
     if primary is Attack {
-      guard pool.note_on(controls, into=start) is InvalidHeldValue &&
+      guard pool.note_on(controls).status is InvalidHeldValue &&
         pool.last_rejection() is Some(MissingHeldAttack) &&
         pool.active_voice_count() == 0 else {
         return false
       }
       controls[Attack] = attack
     }
-    pool.note_on(controls, into=start) is Applied &&
-    start.gate() is AfterSeconds &&
-    start.seconds() == attack + hold
+    pool.note_on(controls)
+    is { status: Started, gate: AfterSeconds, seconds, .. } &&
+    seconds == attack + hold
   })
 }
 
@@ -557,7 +554,6 @@ fn voice_cells_stay_in_domain(seed : Int32) -> Bool raise {
     send_left.get(0) == left.get(0) * Float::from_double(send) &&
     send_right.get(0) == right.get(0) * Float::from_double(send)
   }
-  let start = @voice.StartedNote()
   let pool = if gen.next(2) == 0 {
     @voice.VoicePool(template, ctx, max_voices=1) catch {
       error => return refusal(error)
@@ -573,22 +569,22 @@ fn voice_cells_stay_in_domain(seed : Int32) -> Bool raise {
           @control.Control::all()
           .iter()
           .all(key => pool.bindings(key) == earlier.bindings().bindings(key)) &&
-          pool.note_on(fixed([]), into=start) is Applied &&
+          pool.note_on(fixed([])).is_started() &&
           mixes_at(pool, 0.0, 0.0)
     }
     pool
   }
   let pan = if with_pan { initial } else { 0.0 }
   guard !refused &&
-    pool.note_on(fixed([]), into=start) is Applied &&
+    pool.note_on(fixed([])) is { status: Started, handle, .. } &&
     mixes_at(pool, pan, send) &&
-    pool.set(start.handle(), Gain, gen.between(1.0e39, 1.0e40)) is PatchRejected &&
+    pool.set(handle, Gain, gen.between(1.0e39, 1.0e40)) is PatchRejected &&
     mixes_at(pool, pan, send) else {
     return false
   }
   guard with_pan else { return true }
   let moved = if @dsp.is_finite(greatest) { greatest } else { least }
-  pool.set(start.handle(), Pan, moved) is Applied && mixes_at(pool, moved, send)
+  pool.set(handle, Pan, moved) is Applied && mixes_at(pool, moved, send)
 }
 
 ///|
@@ -634,7 +630,6 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
   let mono = reference.left()
   let values = initial.copy()
   let issued : Array[@voice.VoiceHandle] = []
-  let start = @voice.StartedNote()
   let output = @dsp.StereoBuffer::filled(4)
   let left = output.left()
   let right = output.right()
@@ -645,10 +640,10 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
     let op = if step == 0 { 0 } else { gen.next(5) }
     match op {
       0 => {
-        guard pool.note_on(fixed([]), into=start) is Applied else {
+        guard pool.note_on(fixed([])) is { status: Started, handle, .. } else {
           return false
         }
-        issued.push(start.handle())
+        issued.push(handle)
         for index in 0..<3 {
           values[index] = initial[index]
         }

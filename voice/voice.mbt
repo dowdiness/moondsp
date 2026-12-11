@@ -832,17 +832,21 @@ pub fn[C : @control.ControlSource] VoicePool::check_note_on(
 pub fn[C : @control.ControlSource] VoicePool::note_on(
   self : VoicePool,
   controls : C,
-  into~ : StartedNote,
-) -> VoiceStatus {
-  let check = self.check_note_on(controls)
-  guard check is Applied else { return check }
+) -> NoteOnResult {
+  match self.check_note_on(controls) {
+    Applied => ()
+    InvalidHeldValue => return NoteOnResult::rejected(InvalidHeldValue)
+    PatchRejected | InvalidVoiceHandle =>
+      return NoteOnResult::rejected(PatchRejected)
+  }
   let held = self.onset_held
   let seconds = self.onset_seconds
   let slot = self.slots[self.find_slot()]
   let voicing = slot.prepared
   let keys = voicing.patch.bindings().keys()
   if !(voicing.graph.restart(self.onset) is Applied) {
-    return self.refusal.refused_by(voicing.graph)
+    ignore(self.refusal.refused_by(voicing.graph))
+    return NoteOnResult::rejected(PatchRejected)
   }
   slot.begin()
   for index in 0..<keys.length() {
@@ -853,13 +857,16 @@ pub fn[C : @control.ControlSource] VoicePool::note_on(
     }
   }
   self.activate(slot)
-  into.handle = VoiceHandle::from_parts(
-    slot=slot.index,
-    generation=slot.generation,
-  )
-  into.gate = if held { AfterSeconds } else { EventEnd }
-  into.seconds = seconds
-  Applied
+  {
+    status: Started,
+    handle: VoiceHandle::from_parts(slot=slot.index, generation=slot.generation),
+    gate: if held {
+      AfterSeconds
+    } else {
+      EventEnd
+    },
+    seconds,
+  }
 }
 
 ///|
@@ -1551,7 +1558,7 @@ fn VoicePool::activate(self : VoicePool, slot : VoiceSlot) -> Unit {
 pub(all) enum NoteGate {
   /// The gate lasts the event.
   EventEnd
-  /// The gate lasts the seconds its `NoteStart` holds.
+  /// The gate lasts `NoteOnResult::seconds` seconds.
   AfterSeconds
 }
 
@@ -1562,19 +1569,55 @@ pub extend NoteGate with @moonbitlang/core/debug.Debug::{to_repr}
 pub extend NoteGate with Eq::{not_equal, equal}
 
 ///|
-/// What `VoicePool::note_on` writes when a note starts: the new voice's
-/// handle, its gate and a held note's gate length. Make it off the audio
-/// thread and reuse it.
-pub struct StartedNote {
-  priv mut handle : VoiceHandle
-  priv mut gate : NoteGate
-  priv mut seconds : Double
+/// Outcome status of `VoicePool::note_on`.
+#derive(Debug, Eq)
+pub(all) enum NoteOnStatus {
+  /// A voice started; `NoteOnResult` carries its handle and gate timing.
+  Started
+  /// The voice's patch refused an onset control (`VoicePool::last_rejection`).
+  PatchRejected
+  /// The held note's attack or hold value was invalid (`VoicePool::last_rejection`).
+  InvalidHeldValue
 }
 
 ///|
-/// A start no note has written yet.
-pub fn StartedNote::StartedNote() -> StartedNote {
+pub fn NoteOnStatus::is_started(self : NoteOnStatus) -> Bool {
+  self is Started
+}
+
+///|
+pub extend NoteOnStatus with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend NoteOnStatus with Eq::{not_equal, equal}
+
+///|
+pub impl Show for NoteOnStatus with fn output(self, logger) {
+  logger.write_string(@debug.to_string(self))
+}
+
+///|
+pub extend NoteOnStatus with Show::{to_string, output}
+
+///|
+/// Unboxed outcome of `VoicePool::note_on`.
+/// When `status` is `Started`, `handle`, `gate`, and `seconds` (when `gate` is
+/// `AfterSeconds`) describe the started voice. Otherwise,
+/// `VoicePool::last_rejection` holds the structured refusal details off the
+/// audio thread.
+#valtype
+#derive(Debug, Eq)
+pub struct NoteOnResult {
+  status : NoteOnStatus
+  handle : VoiceHandle
+  gate : NoteGate
+  seconds : Double
+}
+
+///|
+fn NoteOnResult::rejected(status : NoteOnStatus) -> NoteOnResult {
   {
+    status,
     handle: VoiceHandle::from_parts(slot=-1, generation=-1),
     gate: EventEnd,
     seconds: 0.0,
@@ -1582,20 +1625,7 @@ pub fn StartedNote::StartedNote() -> StartedNote {
 }
 
 ///|
-/// The handle of the voice the last accepted note started.
-pub fn StartedNote::handle(self : StartedNote) -> VoiceHandle {
-  self.handle
-}
-
-///|
-/// How long the last accepted note's gate lasts.
-pub fn StartedNote::gate(self : StartedNote) -> NoteGate {
-  self.gate
-}
-
-///|
-/// The gate length, in seconds, of the last accepted note when its gate is
-/// `AfterSeconds`; read it only then.
-pub fn StartedNote::seconds(self : StartedNote) -> Double {
-  self.seconds
+/// Whether `note_on` started a voice.
+pub fn NoteOnResult::is_started(self : NoteOnResult) -> Bool {
+  self.status is Started
 }

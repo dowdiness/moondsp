@@ -51,26 +51,25 @@ fn[T] play(
       ClockExhausted => sum = sum + 2.0
     }
     if block % 2 == 0 {
-      while sequencer.next_onset() is Some(payload) {
-        sum = sum + weight(payload) * sequencer.onset_offset().to_double()
+      while sequencer.next_onset() is { offset, payload: Some(payload), } {
+        sum = sum + weight(payload) * offset.to_double()
         groove[0] = steps[block % 16]
       }
     } else {
-      while sequencer.next_step() is Some(step) {
-        let offset = sequencer.step_offset().to_double()
-        let value = match sequencer.step_payload() {
+      while sequencer.next_step() is { status: Step, index, offset, payload, } {
+        let value = match payload {
           Some(payload) => weight(payload)
           None => 0.5
         }
-        sum = sum + (step.to_double() + value) * offset
+        sum = sum + (index.to_double() + value) * offset.to_double()
         groove[0] = steps[block % 16]
       }
     }
+    let phase = sequencer.step_phase()
     sum = sum +
       sequencer.current_step().to_double() +
-      sequencer.step_phase() +
-      sequencer.step_phase_num().to_double() /
-      sequencer.step_phase_den().to_double()
+      phase.to_double() +
+      phase.num.to_double() / phase.den.to_double()
   }
   sum
 }
@@ -129,39 +128,37 @@ fn[T] play_shared(
       ClockExhausted => sum = sum + 2.0
     }
     if block % 2 == 0 {
-      while cursor_a.next_onset() is Some(payload) {
-        sum = sum + weight(payload) * cursor_a.onset_offset().to_double()
+      while cursor_a.next_onset() is { offset, payload: Some(payload), } {
+        sum = sum + weight(payload) * offset.to_double()
       }
-      while cursor_b.next_step() is Some(step) {
-        let offset = cursor_b.step_offset().to_double()
-        let value = match cursor_b.step_payload() {
+      while cursor_b.next_step() is { status: Step, index, offset, payload, } {
+        let value = match payload {
           Some(payload) => weight(payload)
           None => 0.5
         }
-        sum = sum + (step.to_double() + value) * offset
+        sum = sum + (index.to_double() + value) * offset.to_double()
       }
     } else {
-      while cursor_a.next_step() is Some(step) {
-        let offset = cursor_a.step_offset().to_double()
-        let value = match cursor_a.step_payload() {
+      while cursor_a.next_step() is { status: Step, index, offset, payload, } {
+        let value = match payload {
           Some(payload) => weight(payload)
           None => 0.5
         }
-        sum = sum + (step.to_double() + value) * offset
+        sum = sum + (index.to_double() + value) * offset.to_double()
       }
-      while cursor_b.next_onset() is Some(payload) {
-        sum = sum + weight(payload) * cursor_b.onset_offset().to_double()
+      while cursor_b.next_onset() is { offset, payload: Some(payload), } {
+        sum = sum + weight(payload) * offset.to_double()
       }
     }
+    let phase_a = cursor_a.step_phase()
+    let phase_b = cursor_b.step_phase()
+    let pos = clock.position()
     sum = sum +
       cursor_a.current_step().to_double() +
-      cursor_a.step_phase() +
-      cursor_a.step_phase_num().to_double() /
-      cursor_a.step_phase_den().to_double() +
+      phase_a.to_double() +
       cursor_b.current_step().to_double() +
-      cursor_b.step_phase() +
-      cursor_b.step_phase_num().to_double() /
-      cursor_b.step_phase_den().to_double()
+      phase_b.to_double() +
+      pos.to_double()
   }
   sum
 }

@@ -53,7 +53,7 @@ pub fn PatternScheduler::sample_counter(self : PatternScheduler) -> Int64 {
 ///|
 /// Current zero-based musical cycle position from the authoritative clock.
 pub fn PatternScheduler::cycle_position(self : PatternScheduler) -> Double {
-  self.clock.position_num().to_double() / self.clock.position_den().to_double()
+  self.clock.position().to_double()
 }
 
 ///|
@@ -235,7 +235,7 @@ pub fn Playback::replace(self : Playback) -> Unit raise ReplaceError {
   }
   guard owner.playback_state.prepare_acceptance(
       self.snapshot.raw,
-      @time.Rational(owner.clock.position_num(), owner.clock.position_den()),
+      owner.clock.position(),
       material_limit=self.material_limit,
     )
     is Some(proposed) else {

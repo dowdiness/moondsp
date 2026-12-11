@@ -64,7 +64,6 @@ pub struct PatternScheduler {
   priv mut signal_observer : ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?
   priv following : FollowingVoices
   /// What the last accepted note started: its voice's handle and its gate.
-  priv started : @moondsp.StartedNote
   priv mut rejected_notes : Int32
   priv mut last_sanitized_count : Int32
 }
@@ -125,7 +124,6 @@ pub fn PatternScheduler::PatternScheduler(
     onset_observer: None,
     signal_observer: None,
     following: FollowingVoices(pools),
-    started: @moondsp.StartedNote(),
     rejected_notes: 0,
     last_sanitized_count: 0,
   }
@@ -272,16 +270,14 @@ fn PatternScheduler::start_note(
   }
   let instrument = id.index
   let pool = self.pools[instrument]
-  guard pool.note_on(controls, into=self.started) is Applied else {
+  guard pool.note_on(controls) is { status: Started, handle, gate, seconds, } else {
     self.rejected_notes += 1
     return Completed
   }
-  let started = self.started
-  let handle = started.handle()
   let origin = sourced.origin()
   guard resolve_note_release(
-      started.gate(),
-      started.seconds(),
+      gate,
+      seconds,
       whole,
       span_gate,
       self.ctx.sample_rate().hz(),
@@ -459,8 +455,9 @@ fn PatternScheduler::process_block(
   self.carried_whole.clear()
   let mut cursor = sample_begin
   if sounding is Some(run) {
-    let end_num = self.clock.position_num()
-    let end_den = self.clock.position_den()
+    let end_pos = self.clock.position()
+    let end_num = end_pos.num
+    let end_den = end_pos.den
     self.query_events.clear()
     run.query_onsets_into(num, den, end_num, end_den, self.query_events)
     if self.query_events.length() > 1 {
@@ -562,8 +559,9 @@ fn PatternScheduler::render_snapshot_outputs(
     return Completed
   }
   let sample_begin = self.clock.sample()
-  let num = self.clock.position_num()
-  let den = self.clock.position_den()
+  let pos = self.clock.position()
+  let num = pos.num
+  let den = pos.den
   let status = match
     self.clock.advance(self.ctx.block_size().reinterpret_as_uint()) {
     Exhausted => @transport.ClockStatus::Exhausted
