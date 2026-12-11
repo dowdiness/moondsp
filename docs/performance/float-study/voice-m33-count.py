@@ -62,7 +62,7 @@ void _start(void) { extern int main(int, char **); main(0, 0); for (;;) {} }
 # Sapling's parts behind markers 101-103, timed on the board (µs per call, less
 # an empty closure call) in the image whose log is read.
 CALIBRATION = {101: "float_mul_add", 102: "float_sin_poly", 103: "osc_q32_f_poly"}
-BOARD_LOG = ROOT / "docs/performance/float-study/board/2026-12-11-voice-sram-fe100535.txt"
+BOARD_LOG = ROOT / "docs/performance/float-study/board/2026-12-12-voice-sram-81a2ee8d.txt"
 MHZ = 150.0
 # Calls per calibration run; voice-m33-count.mbt.txt's `calls` must match.
 CALLS = 1024
