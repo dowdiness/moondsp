@@ -2,7 +2,7 @@
 test "query costs cover phase edges full-cycle slots and future callbacks" {
   let sources = [
     "note(\"60*16 ~ 64(3,8)\").slow(2)", "note(\"60 64\").every(1000000,fast(16))",
-    "chord(\"C G7\").jux(rev).gain(0.5)", "stack(note(\"60 64\").fast(3),note(\"67\").slow(2)).rev()",
+    "chord(\"C G7\").jux(rev()).gain(0.5)", "stack(note(\"60 64\").fast(3),note(\"67\").slow(2)).rev()",
   ]
   let starts = [
     @time.Rational::from_int(0),
@@ -130,7 +130,7 @@ test "generated transform compositions respect their query cost and preserve out
     "note(\"60 64\")", "note(\"60*2 ~\")", "chord(\"C G7\").slow(2)", "stack(note(\"60\"),note(\"67\"))",
   ]
   let transforms = [
-    ".fast(2)", ".slow(2)", ".rev()", ".every(3,fast(2))", ".jux(rev)", ".gain(0.5)",
+    ".fast(2)", ".slow(2)", ".rev()", ".every(3,fast(2))", ".jux(rev())", ".gain(0.5)",
     ".gate(0.5)", ".lpf(1200,0.7)",
   ]
   let starts = [

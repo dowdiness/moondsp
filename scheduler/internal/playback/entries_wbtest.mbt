@@ -212,10 +212,11 @@ test "reverting cancels a reservation while a new material waits for its entry" 
 ///|
 test "content edits preserve the cycle count used by variation" {
   fn varying(note : Int32) -> @pattern.PatternDoc[@score.ScoreEvent] raise {
-    material("a", note, 3).every(
+    let base = material("a", note, 3)
+    base.every(
       id=@identity.PatternNodeId::from_string("a:every"),
       n=@time.CycleCount(2),
-      transform=Reverse,
+      transformed=base.rev(id=@identity.PatternNodeId::from_string("a:rev")),
     )
   }
   let state = PlaybackState(grid=test_grid())
@@ -234,14 +235,18 @@ test "content edits preserve the cycle count used by variation" {
 test "combined custom content without signatures is conservatively replaced" {
   fn combined(note : Int32) -> @pattern.PatternDoc[@score.ScoreEvent] raise {
     // The map is a callback, so the combined content has no signature.
-    @pattern.PatternDoc::stack(
+    let stack_doc = @pattern.PatternDoc::stack(
       id=@identity.PatternNodeId::from_string("a:stack"),
       docs=[
         note_doc("a:0", note.to_double()),
         note_doc("a:1", (note + 1).to_double()),
       ],
     )
-    .jux(id=@identity.PatternNodeId::from_string("a:jux"), transform=Reverse)
+    stack_doc
+    .jux(
+      id=@identity.PatternNodeId::from_string("a:jux"),
+      transformed=stack_doc.rev(id=@identity.PatternNodeId::from_string("a:rev")),
+    )
     .filter_map(id=@identity.PatternNodeId::from_string("a"), f=event => {
       Some(event)
     })

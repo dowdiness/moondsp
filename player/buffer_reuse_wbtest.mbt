@@ -99,11 +99,11 @@ test "Multi-section song with nested combinators and control buses renders ident
   let song_source =
     #|bpm(240); song(
     #|  section("intro", 2, stack(
-    #|    note("C3(3,8) E3(3,8,1)").gate(0.5).every(2, rev).lpf(saw.range(300, 2800)),
+    #|    note("C3(3,8) E3(3,8,1)").gate(0.5).every(2, rev()).lpf(saw.range(300, 2800)),
     #|    s("bd(3,8) hh*4").degradeBy(0.2)
     #|  )),
     #|  section("drop", 2, stack(
-    #|    note("C2*4 G2*4").slow(2).jux(rev).pan(sine).gain(0.5),
+    #|    note("C2*4 G2*4").slow(2).jux(rev()).pan(sine).gain(0.5),
     #|    s("bd*4 sd*2 hh*8").fast(2)
     #|  )),
     #|  part("p1", "intro"),

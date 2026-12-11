@@ -108,6 +108,14 @@ fn control_numbers(key : @control.Control) -> NotationVocabulary[ControlNumber] 
 }
 
 ///|
+fn slice_indices(count : Int32) -> NotationVocabulary[Int32] {
+  {
+    read_word: cursor => cursor.read_slice_index(count),
+    random_drop: Allowed,
+  }
+}
+
+///|
 /// The numbers of `(pulses,steps[,rotation])` as written.
 priv struct EuclidArguments {
   pulses : Int32
@@ -731,6 +739,23 @@ fn NotationCursor::read_control_number(
   let start = self.pos
   let value = self.read_number()
   { text: self.input[start:self.pos].to_owned(), value, }
+}
+
+///|
+fn NotationCursor::read_slice_index(
+  self : NotationCursor,
+  count : Int32,
+) -> Int32 raise SourceProblem {
+  let start = self.pos
+  let value = self.read_number()
+  let rounded = value.round()
+  guard value == rounded && value >= 0.0 && value < count.to_double() else {
+    raise self.mistake(
+      start,
+      "slice() index must be an integer from 0 to \{count - 1}",
+    )
+  }
+  rounded.to_int()
 }
 
 ///|

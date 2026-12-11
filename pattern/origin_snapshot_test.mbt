@@ -72,9 +72,9 @@ test "exact compiler shares musical kernels without changing material metadata" 
     base.every(
       id=pid("every"),
       n=cycle_count(2),
-      transform=@pattern.TimeTransform::Fast(factor),
+      transformed=base.fast(id=pid("every-fast"), factor~),
     ),
-    base.jux(id=pid("jux"), transform=@pattern.TimeTransform::Reverse),
+    base.jux(id=pid("jux"), transformed=base.rev(id=pid("jux-rev"))),
     @pattern.PatternDoc::stack(id=pid("stack"), docs=[
       a.slow(id=pid("a-slow"), factor~),
       b.fast(id=pid("b-fast"), factor~),

@@ -5,6 +5,7 @@
 priv struct NoteOnControls {
   mut sound : @sound.Sound?
   mut controls : @pattern.Controls
+  mut samples_per_cycle : Double
 }
 
 ///|
@@ -14,6 +15,16 @@ impl @control.ControlSource for NoteOnControls with fn value(self, key) {
       @control.ControlValue::of(pitch)
     (SampleNumber, Some(Play(sample, ..))) =>
       @control.ControlValue::of(sample.number().to_double())
+    (LoopCycles, _) => {
+      let cycles = @control.ControlSource::value(self.controls, LoopCycles)
+      if cycles.is_absent() {
+        cycles
+      } else {
+        @control.ControlValue::of(
+          cycles.unwrap_or(0.0) * self.samples_per_cycle,
+        )
+      }
+    }
     _ => @control.ControlSource::value(self.controls, key)
   }
 }
@@ -105,6 +116,7 @@ pub fn PatternScheduler::PatternScheduler(
     note_on_controls: {
       sound: None,
       controls: @pattern.Controls::fixed(@pattern.ControlMap::empty()),
+      samples_per_cycle: 0.0,
     },
     ctx,
     owner,
@@ -244,6 +256,9 @@ fn PatternScheduler::start_note(
   let controls = self.note_on_controls
   controls.sound = Some(event.value.sound)
   controls.controls = sourced.controls()
+  controls.samples_per_cycle = 240.0 /
+    self.clock.tempo().bpm() *
+    self.ctx.sample_rate().hz()
   let id = (self.route)(event.value.sound)
   guard physical_equal(id.owner, self.owner) && id.index < self.pools.length() else {
     self.rejected_notes += 1

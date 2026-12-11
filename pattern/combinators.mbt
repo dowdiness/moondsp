@@ -303,22 +303,20 @@ pub fn[A] every(
   f : (Pat[A]) -> Pat[A],
   pat : Pat[A],
 ) -> Pat[A] {
-  every_known(n, f, pat, "")
+  every_branch(n, pat, f(pat), "")
 }
 
 ///|
-fn[A] every_known(
+fn[A] every_branch(
   n : @time.CycleCount,
-  f : (Pat[A]) -> Pat[A],
-  pat : Pat[A],
+  inner : Pat[A],
+  transformed : Pat[A],
   signature : String,
 ) -> Pat[A] {
-  if signature != "" && pat.body is Silence {
-    return pat
+  if signature != "" && inner.body is Silence && transformed.body is Silence {
+    return inner
   }
   let n64 = n.count().to_int64()
-  let inner = pat
-  let transformed = f(inner)
   make_pat(
     fn(arc, out) {
       let mut cycle = arc.begin.floor()
@@ -343,11 +341,11 @@ fn[A] every_known(
         cycle = next_cycle
       }
     },
-    pat.metadata.period,
+    inner.metadata.period,
     Opaque([]),
-    pat.metadata.scope,
+    inner.metadata.scope,
     transformed_signature(
-      pat.entry_signature(),
+      inner.entry_signature(),
       if signature == "" {
         ""
       } else {

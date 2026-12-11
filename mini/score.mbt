@@ -159,27 +159,6 @@ pub fn methods_after(receiver : String) -> Array[Call] {
 fn Method::follows(self : Method, score : Score) -> Bool {
   match self {
     Instrument => score.notes() is Some(_)
-    Fast
-    | Slow
-    | FadeIn
-    | FadeOut
-    | Gate
-    | Rev
-    | DegradeBy
-    | Lpf
-    | Hpf
-    | Attack
-    | Hold
-    | Release
-    | Gain
-    | Pan
-    | Room
-    | Delay
-    | Duck
-    | Begin
-    | End
-    | Speed
-    | Every
-    | Jux => true
+    Transform(_) => true
   }
 }

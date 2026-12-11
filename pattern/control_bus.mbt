@@ -1072,16 +1072,19 @@ fn[A : WithControls] control_keys(
     | Slow(child, _)
     | Rev(child)
     | Euclid(child, _)
-    | Every(child, _, _)
     | DegradeBy(child, _, _)
-    | FilterMap(child, _, _)
-    | Jux(child, _, _) => control_keys(nodes, child, keys)
+    | FilterMap(child, _, _) => control_keys(nodes, child, keys)
+    Every(plain, _, transformed) | Jux(plain, transformed, _) => {
+      control_keys(nodes, plain, keys)
+      control_keys(nodes, transformed, keys)
+    }
     MergeControl(left, right) => {
       control_keys(nodes, left, keys)
       control_keys(right.nodes, right.root, keys)
     }
-    // Its values are sampled at onsets, so they cannot follow a bus.
-    MergeValues(_, _) => raise UnsupportedControl(id)
+    // Their values are sampled at onsets, so they cannot follow a bus.
+    RetriggerControl(_, _, _) | MergeValues(_, _) =>
+      raise UnsupportedControl(id)
     Sequence(children) | Stack(children) | WeightedSequence(children, _) =>
       for child in children {
         control_keys(nodes, child, keys)
@@ -1128,10 +1131,7 @@ fn[A : WithControls] compile_signal(
       sub(child).through(TimeTransform::Slow(factor).time_map())
     Rev(child) => sub(child).through(MirrorCycles)
     Euclid(child, rhythm) => euclid_slots(rhythm, sub(child))
-    Every(child, n, transform) => {
-      let plain = sub(child)
-      Every(n, plain, plain.through(transform.time_map()))
-    }
+    Every(plain, n, transformed) => Every(n, sub(plain), sub(transformed))
     Sequence(children) =>
       Mapped(TimeMap::sequence(children.length()), children.map(sub))
     WeightedSequence(children, weights) =>
@@ -1156,6 +1156,7 @@ fn[A : WithControls] compile_signal(
     DegradeBy(_, _, _)
     | FilterMap(_, _, _)
     | Jux(_, _, _)
+    | RetriggerControl(_, _, _)
     | MergeValues(_, _) => raise UnsupportedControl(id)
   }
 }

@@ -203,14 +203,15 @@ pub fn PatternDoc::control_atom(id~ : @identity.PatternNodeId, source_atom? : @i
 pub fn[A] PatternDoc::cost_culprit(Self[A], QueryCostMetric, Double, from_cycle_start? : Bool) -> CostCulprit?
 pub fn[A] PatternDoc::degrade_by(Self[A], id~ : @identity.PatternNodeId, p~ : Probability, seed? : Int32) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::euclid(Self[A], id~ : @identity.PatternNodeId, rhythm~ : EuclidRhythm) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::every(Self[A], id~ : @identity.PatternNodeId, n~ : @time.CycleCount, transform~ : TimeTransform) -> Self[A] raise PatternDocError
+pub fn[A] PatternDoc::every(Self[A], id~ : @identity.PatternNodeId, n~ : @time.CycleCount, transformed~ : Self[A]) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::fast(Self[A], id~ : @identity.PatternNodeId, factor~ : TimeScale) -> Self[A] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::filter_map(Self[A], id~ : @identity.PatternNodeId, f~ : (A) -> A?) -> Self[A] raise PatternDocError
-pub fn[A : WithControls] PatternDoc::jux(Self[A], id~ : @identity.PatternNodeId, transform~ : TimeTransform) -> Self[A] raise PatternDocError
+pub fn[A : WithControls] PatternDoc::jux(Self[A], id~ : @identity.PatternNodeId, transformed~ : Self[A]) -> Self[A] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::lower(Self[A]) -> UntrackedPatternSnapshot[A] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::lower_tracked(Self[A], cache? : PatternLoweringCache[A]) -> TrackedPatternSnapshot[A] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::lower_with_cache(Self[A], PatternLoweringCache[A]) -> UntrackedPatternSnapshot[A] raise PatternDocError
 pub fn[A] PatternDoc::merge_control(id~ : @identity.PatternNodeId, left~ : Self[A], right~ : Self[ControlMap]) -> Self[A] raise PatternDocError
+pub fn[A : WithControls] PatternDoc::merge_control_right(id~ : @identity.PatternNodeId, left~ : Self[A], right~ : Self[ControlMap]) -> Self[A] raise PatternDocError
 pub fn[A, B] PatternDoc::merge_values(id~ : @identity.PatternNodeId, left~ : Self[A], right~ : Self[B], apply~ : (A, B) -> A) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::node_count(Self[A]) -> Int32
 pub fn[A] PatternDoc::node_revision(Self[A], @identity.PatternNodeId) -> @identity.Revision raise PatternDocError
@@ -384,8 +385,6 @@ pub(all) enum TimeTransform {
   Reverse
 }
 pub fn[A] TimeTransform::apply(Self, Pat[A]) -> Pat[A]
-pub fn[A] TimeTransform::every(Self, @time.CycleCount, Pat[A]) -> Pat[A]
-pub fn[A : WithControls] TimeTransform::jux(Self, Pat[A]) -> Pat[A]
 
 pub struct TrackedPatternSnapshot[A] {
   // private fields

@@ -246,3 +246,22 @@ test "loading scans the sampler pool for the waveform a sounding voice plays" {
   reset_scheduler_graph()
   assert_eq(load(), 0)
 }
+
+///|
+test "loopAt scales sample playback to cycle duration and slice retriggers slices" {
+  fresh_store_for_test()
+  load_sine_for_test(@sound.Sample::parse("ping").unwrap().number())
+  // Default tempo is 120 BPM (1 cycle = 2.0 s = 96,000 samples).
+  // `ping` is a 1.0 s (48,000-sample) sine.
+  // `loopAt(0.25)` targets 0.25 cycles = 0.5 s = 24,000 samples -> 2x playback rate.
+  // So `end(0.1)` (4,800 waveform samples) finishes in 2,400 output samples with loopAt(0.25),
+  // vs 4,800 output samples without loopAt.
+  let plain_end = sample_score_energy("s(\"ping\").slow(40).end(0.1)")
+  let looped_end = sample_score_energy("s(\"ping\").loopAt(0.25).end(0.1)")
+  assert_true(plain_end > 10.0)
+  assert_true((looped_end / plain_end - 0.5).abs() < 0.05)
+
+  // `.slice(4, "0 2")` renders audible audio
+  let sliced = sample_score_energy("s(\"ping\").slice(4, \"0 2\")")
+  assert_true(sliced > 10.0)
+}

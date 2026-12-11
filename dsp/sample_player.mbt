@@ -93,10 +93,11 @@ pub struct SamplePlayer {
   priv mut last : Int32
   priv mut root : Double
   priv mut position : Double
-  /// Whether `rate` was computed from `pitch` and `speed` and the root.
+  /// Whether `rate` was computed from `pitch`, `speed`, `loop_samples` and root.
   priv mut rate_known : Bool
   priv mut pitch : Double
   priv mut speed : Double
+  priv mut loop_samples : Double
   /// Waveform samples advanced per output sample.
   priv mut rate : Double
 }
@@ -119,6 +120,7 @@ pub fn SamplePlayer::SamplePlayer(store : SampleStore) -> SamplePlayer {
     rate_known: false,
     pitch: 0.0,
     speed: 0.0,
+    loop_samples: 0.0,
     rate: 0.0,
   }
 }
@@ -136,6 +138,7 @@ pub fn SamplePlayer::reset(self : SamplePlayer) -> Unit {
   self.root = 0.0
   self.position = 0.0
   self.rate_known = false
+  self.loop_samples = 0.0
   self.rate = 0.0
 }
 
@@ -167,6 +170,7 @@ pub fn SamplePlayer::copy_state_from(
   self.rate_known = source.rate_known
   self.pitch = source.pitch
   self.speed = source.speed
+  self.loop_samples = source.loop_samples
   self.rate = source.rate
 }
 
@@ -257,6 +261,7 @@ pub fn SamplePlayer::tick(
   speed~ : Double,
   begin~ : SliceFraction = { fraction: 0.0, },
   end~ : SliceFraction = { fraction: 1.0, },
+  loop_samples~ : Double = 0.0,
 ) -> Float {
   let begin = begin.fraction
   let end = end.fraction
@@ -265,11 +270,20 @@ pub fn SamplePlayer::tick(
   } else if begin != self.begin || end != self.end {
     self.slice(begin, end)
   }
-  if !self.rate_known || pitch != self.pitch || speed != self.speed {
+  if !self.rate_known ||
+    pitch != self.pitch ||
+    speed != self.speed ||
+    loop_samples != self.loop_samples {
     self.rate_known = true
-    let rate = @math.pow(2.0, (pitch - self.root) / 12.0) * speed
+    let loop_scale = if loop_samples > 0.0 && is_finite(loop_samples) {
+      self.length.to_double() / loop_samples
+    } else {
+      1.0
+    }
+    let rate = loop_scale * @math.pow(2.0, (pitch - self.root) / 12.0) * speed
     self.pitch = pitch
     self.speed = speed
+    self.loop_samples = loop_samples
     if is_finite(rate) {
       self.rate = rate
     } else {
@@ -308,10 +322,14 @@ pub fn SamplePlayer::process(
   speed~ : Double,
   begin~ : SliceFraction = { fraction: 0.0, },
   end~ : SliceFraction = { fraction: 1.0, },
+  loop_samples~ : Double = 0.0,
 ) -> Unit {
   let sample_count = effective_sample_count(context, output)
   for index in 0..<sample_count {
-    output.set(index, self.tick(number~, pitch~, speed~, begin~, end~))
+    output.set(
+      index,
+      self.tick(number~, pitch~, speed~, begin~, end~, loop_samples~),
+    )
   }
   for index in sample_count..<output.length() {
     output.set(index, 0.0)

@@ -13,10 +13,24 @@ test "public transformations of identified material reach playback" {
       [],
     ),
     (
-      source.every(id=changed, n=@time.CycleCount(1), transform=Reverse),
+      source.every(
+        id=changed,
+        n=@time.CycleCount(1),
+        transformed=source.rev(
+          id=@identity.PatternNodeId::from_string("changed:rev"),
+        ),
+      ),
       [72, 60],
     ),
-    (source.jux(id=changed, transform=Reverse), [60, 72, 72, 60]),
+    (
+      source.jux(
+        id=changed,
+        transformed=source.rev(
+          id=@identity.PatternNodeId::from_string("changed:rev"),
+        ),
+      ),
+      [60, 72, 72, 60],
+    ),
   ]
   for case in cases {
     let (changed, expected) = case

@@ -362,6 +362,22 @@ fn NodeCost::merged_at_onset(self : NodeCost, provider : NodeCost) -> NodeCost {
 }
 
 ///|
+/// Right-structure control merge (`retrigger_with_controls_kernel`): `structure`
+/// drives events, querying `self` at each onset and emitting up to
+/// `self.events.anywhere` simultaneous source events per structure event.
+fn NodeCost::retriggered_by(self : NodeCost, structure : NodeCost) -> NodeCost {
+  let merged = structure.merged_at_onset(self)
+  let events = structure.events.times(self.events.anywhere)
+  {
+    events,
+    work: merged.work.plus(events),
+    depth: merged.depth,
+    magnitude: merged.magnitude,
+    has_buses: self.has_buses,
+  }
+}
+
+///|
 /// The same node in every cycle: `bound` for the pieces, which are cut at
 /// cycle boundaries (`every`).
 fn NodeCost::per_cycle(self : NodeCost) -> NodeCost {

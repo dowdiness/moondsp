@@ -30,12 +30,17 @@ priv enum PatternDocNode[A] {
   FilterMap(@identity.PatternNodeId, (A) -> A?, ControlAccess[A])
   Euclid(@identity.PatternNodeId, EuclidRhythm)
   DegradeBy(@identity.PatternNodeId, Probability, Int32)
-  Every(@identity.PatternNodeId, @time.CycleCount, TimeTransform)
-  Jux(@identity.PatternNodeId, TimeTransform, ControlAccess[A])
-  /// The right-hand controls merge into each left-hand event, as buses.
-  /// The provider is a document of its own, as a reference keeps its
-  /// definition: it sets controls and sounds nothing (ADR-0022).
+  Every(@identity.PatternNodeId, @time.CycleCount, @identity.PatternNodeId)
+  Jux(@identity.PatternNodeId, @identity.PatternNodeId, ControlAccess[A])
+  /// Left drives event structure and right supplies control buses (ADR-0019).
   MergeControl(@identity.PatternNodeId, PatternDoc[ControlMap])
+  /// Right drives event structure and onset controls while sampling left's
+  /// sounding values and preserving left's control buses without time-squeezing.
+  RetriggerControl(
+    @identity.PatternNodeId,
+    PatternDoc[ControlMap],
+    ControlAccess[A],
+  )
   /// Each left-hand event takes the right-hand value at its onset; the value
   /// does not change while the event sounds, so it derives no bus.
   MergeValues(@identity.PatternNodeId, ProvidedValues[A])
@@ -93,9 +98,11 @@ fn[A] PatternDocNode::snapshot(self : PatternDocNode[A]) -> PatternDocNode[A] {
     FilterMap(child, f, access) => FilterMap(child, f, access)
     Euclid(child, rhythm) => Euclid(child, rhythm)
     DegradeBy(child, p, seed) => DegradeBy(child, p, seed)
-    Every(child, n, f) => Every(child, n, f)
-    Jux(child, transform, access) => Jux(child, transform, access)
+    Every(plain, n, transformed) => Every(plain, n, transformed)
+    Jux(plain, transformed, access) => Jux(plain, transformed, access)
     MergeControl(left, right) => MergeControl(left, right)
+    RetriggerControl(left, right, access) =>
+      RetriggerControl(left, right, access)
     MergeValues(left, provided) => MergeValues(left, provided)
     Sequence(children) => Sequence(children.copy())
     WeightedSequence(children, weights) =>
@@ -169,6 +176,24 @@ fn[A] merge_pattern_nodes(
       raise DuplicateNodeId(id)
     }
     target[id] = entry.snapshot()
+  })
+}
+
+///|
+/// Merge two documents that may share identical ancestor nodes (same generation),
+/// preserving DAG sharing while rejecting colliding distinct nodes.
+fn[A] merge_shared_pattern_nodes(
+  target : Map[String, PatternDocEntry[A]],
+  source : Map[String, PatternDocEntry[A]],
+) -> Unit raise PatternDocError {
+  source.each((id, entry) => {
+    match target.get(id) {
+      Some(existing) =>
+        if existing.generation != entry.generation {
+          raise DuplicateNodeId(id)
+        }
+      None => target[id] = entry.snapshot()
+    }
   })
 }
 
@@ -251,14 +276,22 @@ fn[A] pattern_node_cache_token_memoized(
             | Rev(child)
             | FilterMap(child, _, _)
             | Euclid(child, _)
-            | DegradeBy(child, _, _)
-            | Every(child, _, _)
-            | Jux(child, _, _) =>
+            | DegradeBy(child, _, _) =>
               append_pattern_cache_token(
                 token,
                 pattern_node_cache_token_memoized(nodes, child, memo),
               )
-            MergeControl(left, right) => {
+            Every(plain, _, transformed) | Jux(plain, transformed, _) => {
+              append_pattern_cache_token(
+                token,
+                pattern_node_cache_token_memoized(nodes, plain, memo),
+              )
+              append_pattern_cache_token(
+                token,
+                pattern_node_cache_token_memoized(nodes, transformed, memo),
+              )
+            }
+            MergeControl(left, right) | RetriggerControl(left, right, _) => {
               append_pattern_cache_token(
                 token,
                 pattern_node_cache_token_memoized(nodes, left, memo),
@@ -336,11 +369,13 @@ fn[A] copy_reachable_pattern_nodes(
         | Rev(child)
         | FilterMap(child, _, _)
         | Euclid(child, _)
-        | DegradeBy(child, _, _)
-        | Every(child, _, _)
-        | Jux(child, _, _) =>
+        | DegradeBy(child, _, _) =>
           copy_reachable_pattern_nodes(source, child, target)
-        MergeControl(left, _) | MergeValues(left, _) =>
+        Every(plain, _, transformed) | Jux(plain, transformed, _) => {
+          copy_reachable_pattern_nodes(source, plain, target)
+          copy_reachable_pattern_nodes(source, transformed, target)
+        }
+        MergeControl(left, _) | RetriggerControl(left, _, _) | MergeValues(left, _) =>
           copy_reachable_pattern_nodes(source, left, target)
         Sequence(children) | Stack(children) | WeightedSequence(children, _) =>
           for child in children {
@@ -374,13 +409,19 @@ fn[A] pattern_node_revision_memoized(
             | Rev(child)
             | FilterMap(child, _, _)
             | Euclid(child, _)
-            | DegradeBy(child, _, _)
-            | Every(child, _, _)
-            | Jux(child, _, _) =>
+            | DegradeBy(child, _, _) =>
               revision = revision.combine(
                 pattern_node_revision_memoized(nodes, child, memo),
               )
-            MergeControl(left, right) => {
+            Every(plain, _, transformed) | Jux(plain, transformed, _) => {
+              revision = revision.combine(
+                pattern_node_revision_memoized(nodes, plain, memo),
+              )
+              revision = revision.combine(
+                pattern_node_revision_memoized(nodes, transformed, memo),
+              )
+            }
+            MergeControl(left, right) | RetriggerControl(left, right, _) => {
               revision = revision.combine(
                 pattern_node_revision_memoized(nodes, left, memo),
               )
@@ -1071,11 +1112,13 @@ fn[A] append_reachable_pattern_source_ids(
         | Rev(child)
         | FilterMap(child, _, _)
         | Euclid(child, _)
-        | DegradeBy(child, _, _)
-        | Every(child, _, _)
-        | Jux(child, _, _) =>
+        | DegradeBy(child, _, _) =>
           append_reachable_pattern_source_ids(nodes, child, result, seen)
-        MergeControl(left, right) => {
+        Every(plain, _, transformed) | Jux(plain, transformed, _) => {
+          append_reachable_pattern_source_ids(nodes, plain, result, seen)
+          append_reachable_pattern_source_ids(nodes, transformed, result, seen)
+        }
+        MergeControl(left, right) | RetriggerControl(left, right, _) => {
           append_reachable_pattern_source_ids(nodes, left, result, seen)
           append_reachable_pattern_source_ids(
             right.nodes,
@@ -1373,51 +1416,66 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
     }
     DegradeBy(child, p, seed) =>
       lower(child).transform(pat => prepend(pat.degrade_by(p, seed~)))
-    Every(child_id, n, transform) => {
-      let child = lower(child_id)
-      let scope = pattern_source_path_for_opaque_children(nodes, id, [child_id])
-      let base = prepend(child.pat)
-      let pat = every_known(
-        n,
-        fn(p : Pat[ScopedValue[A, O]]) {
-          transform
-          .apply(p)
-          .map_payload_in_place(value => value.remap(value.value, scope))
-        },
-        base,
-        transform.signature(),
+    Every(plain_id, n, transformed_id) => {
+      let plain = lower(plain_id)
+      let transformed = lower(transformed_id)
+      let scope = pattern_source_path_for_opaque_children(
+        nodes,
+        id,
+        [plain_id, transformed_id],
       )
-      // `every_known` returns these unchanged, so they keep the child's entries.
-      let unchanged = base.body is Silence
+      let base = prepend(plain.pat)
+      let offset = plain.buses.length()
+      let shifted_transformed = if offset == 0 || transformed.buses.is_empty() {
+        transformed.pat
+      } else {
+        transformed.pat.shift_buses(offset)
+      }
+      let changed = prepend(shifted_transformed).map_payload_in_place(value => {
+        value.remap(value.value, scope)
+      })
+      let pat = every_branch(n, base, changed, transformed.pat.entry_signature())
+      let unchanged = base.body is Silence && changed.body is Silence
       let entries = if unchanged {
-        child.entries.map(entry => {
+        plain.entries.map(entry => {
           CompiledEntry(entry.key, prepend(entry.source))
         })
       } else {
         [CompiledEntry("\{id.value().length()}:\{id.value()}", pat)]
       }
       let buses = if unchanged {
-        child.buses
+        plain.buses
       } else {
-        child.buses.map(bus => {
-          bus.map_signal(signal => {
-            Every(n, signal, signal.through(transform.time_map()))
-          })
-        })
+        let merged_buses : Array[ControlBus] = []
+        for bus in plain.buses {
+          merged_buses.push(bus.map_signal(signal => Every(n, signal, Absent)))
+        }
+        for bus in transformed.buses {
+          merged_buses.push(bus.map_signal(signal => Every(n, Absent, signal)))
+        }
+        merged_buses
       }
       CompiledPattern(pat, entries, buses~)
     }
     // The transformed branch reads its own copy of each bus. The fixed pan
     // overrides a pan bus.
-    Jux(child_id, transform, access) => {
-      let child = lower(child_id)
-      let scope = pattern_source_path_for_opaque_children(nodes, id, [child_id])
-      let offset = child.buses.length()
-      let pat = jux_kernel(
-        child.pat,
-        p => {
-          transform.apply(if offset == 0 { p } else { p.shift_buses(offset) })
-        },
+    Jux(plain_id, transformed_id, access) => {
+      let plain = lower(plain_id)
+      let transformed = lower(transformed_id)
+      let scope = pattern_source_path_for_opaque_children(
+        nodes,
+        id,
+        [plain_id, transformed_id],
+      )
+      let offset = plain.buses.length()
+      let shifted_transformed = if offset == 0 || transformed.buses.is_empty() {
+        transformed.pat
+      } else {
+        transformed.pat.shift_buses(offset)
+      }
+      let pat = jux_branch(
+        plain.pat,
+        shifted_transformed,
         (value, pan) => {
           value.remap(
             (access.with_controls)(value.value, pan),
@@ -1425,15 +1483,49 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
             bindings=unbind_keys(value.bindings, pan),
           )
         },
-        transform.signature(),
+        transformed.pat.entry_signature(),
       ).map_payload_in_place(value => value.remap(value.value, scope))
-      let buses = child.buses.copy()
-      for bus in child.buses {
-        buses.push(
-          bus.map_signal(signal => signal.through(transform.time_map())),
-        )
+      let buses = plain.buses.copy()
+      for bus in transformed.buses {
+        buses.push(bus)
       }
       CompiledPattern(pat, opaque_compiled_entries(pat, id), buses~)
+    }
+    // Right-structure control merge: `provider` drives event structure and
+    // onset controls while sampling `left`'s sound and keeping `left`'s buses
+    // without time-squeezing.
+    RetriggerControl(left_id, provider, access) => {
+      let left = lower(left_id)
+      let right : CompiledPattern[ControlMap, Unit] = lower_pattern_node_cached(
+        provider.nodes,
+        provider.root,
+        CompiledCache::new(),
+        CompiledCache::new(),
+        Map([]),
+        End,
+      )
+      let descendants : Array[@identity.PatternNodeId] = []
+      let seen : Map[String, Bool] = Map([(id.value(), true)])
+      append_reachable_pattern_source_ids(nodes, left_id, descendants, seen)
+      append_reachable_pattern_source_ids(
+        provider.nodes,
+        provider.root,
+        descendants,
+        seen,
+      )
+      let scope = PatternNodePath(id, descendants~)
+      let pat = retrigger_with_controls_kernel(
+        right.pat.map_payload(v => v.value),
+        left.pat,
+        (value, controls) => {
+          value.remap(
+            (access.with_controls)(value.value, controls),
+            scope,
+            bindings=unbind_keys(value.bindings, controls),
+          )
+        },
+      )
+      CompiledPattern(pat, opaque_compiled_entries(pat, id), buses=left.buses)
     }
     // One new bus per key the provider sets, after the left side's buses,
     // plus one per inner bus of that key that combines with it: nested
@@ -1650,31 +1742,42 @@ fn[A] pattern_node_cost(
       )
       .layers(2)
     }
-    Every(c, _, transform) => {
-      let base = child(c).layers(1)
-      let changed = transform.time_map().cost([base]).layers(2)
+    Every(plain_id, _, transformed_id) => {
+      let base = child(plain_id).layers(1)
+      let raw_changed = child(transformed_id)
+      let shifted = if base.has_buses && raw_changed.has_buses {
+        raw_changed.layers(1)
+      } else {
+        raw_changed
+      }
+      let changed = shifted.layers(2)
       NodeCost::{
         events: base.events.max_of(changed.events),
         work: base.work.max_of(changed.work),
         depth: base.depth.max(changed.depth),
         magnitude: base.magnitude.max(changed.magnitude),
-        has_buses: base.has_buses,
+        has_buses: base.has_buses || raw_changed.has_buses,
       }
       .per_cycle()
       .layers(1)
     }
-    Jux(c, transform, _) => {
-      let base = child(c)
+    Jux(plain_id, transformed_id, _) => {
+      let base = child(plain_id)
+      let raw_changed = child(transformed_id)
       let pan = NodeCost::pure()
-      // The transformed branch shifts its bus bindings in one more layer only
-      // when the child has buses (`offset > 0` in `compile_pattern_node`).
-      let shifted = if base.has_buses { base.layers(1) } else { base }
-      let moved = transform.time_map().cost([shifted]).layers(1)
-      NodeCost::stacked([base.merged_with(pan), moved.merged_with(pan)]).layers(
+      let shifted = if base.has_buses && raw_changed.has_buses {
+        raw_changed.layers(1)
+      } else {
+        raw_changed
+      }
+      NodeCost::stacked([base.merged_with(pan), shifted.merged_with(pan)]).layers(
         2,
       )
     }
-    MergeControl(c, provider) => child(c).merged_control(provider.signal_cost())
+    MergeControl(c, provider) =>
+      child(c).merged_control(provider.signal_cost())
+    RetriggerControl(c, provider, _) =>
+      child(c).retriggered_by(provider.root_cost().layers(1))
     MergeValues(c, provided) =>
       match provided.constant {
         Some(_) => child(c).layers(1)
@@ -1777,7 +1880,8 @@ fn[A] PatternDoc::delegates_to_named_reference(
         reached_delegatable = true
         break
       }
-      MergeControl(child, _) | MergeValues(child, _) => cursor = child
+      MergeControl(child, _) | RetriggerControl(child, _, _) | MergeValues(child, _) =>
+        cursor = child
       _ => break
     }
   }
@@ -1871,11 +1975,20 @@ fn[A] walk_cost_culprit(
     | FilterMap(c, _, _)
     | Euclid(c, _)
     | DegradeBy(c, _, _)
-    | Every(c, _, _)
-    | Jux(c, _, _)
     | MergeControl(c, _)
+    | RetriggerControl(c, _, _)
     | MergeValues(c, _) =>
       walk_cost_culprit(nodes, c, memo, metric, width, from_cycle_start)
+    Every(plain, _, transformed) | Jux(plain, transformed, _) => {
+      let plain_val = memo[plain.value()].metric_value(
+        metric, width, from_cycle_start,
+      )
+      let trans_val = memo[transformed.value()].metric_value(
+        metric, width, from_cycle_start,
+      )
+      let pick = if trans_val > plain_val { transformed } else { plain }
+      walk_cost_culprit(nodes, pick, memo, metric, width, from_cycle_start)
+    }
     Silence | Pure(_) | Atom(_, _, _) | Continuous(_, _, _, _) => None
   }
 }
@@ -1929,9 +2042,9 @@ fn[A] pattern_signal_cost(
     Slow(c, scale) => child(c).mapped(TimeTransform::Slow(scale).time_map())
     Rev(c) => child(c).mapped(MirrorCycles)
     Euclid(c, rhythm) => child(c).mapped(TimeMap::sequence(rhythm.steps))
-    Every(c, _, transform) => {
-      let plain = child(c)
-      let changed = plain.mapped(transform.time_map())
+    Every(plain_id, _, transformed_id) => {
+      let plain = child(plain_id)
+      let changed = child(transformed_id)
       {
         work: plain.work.max(changed.work) + 1.0,
         depth: plain.depth.max(changed.depth) + 1,
@@ -1966,7 +2079,10 @@ fn[A] pattern_signal_cost(
         magnitude: inner.magnitude.max(outer.magnitude),
       }
     }
-    DegradeBy(c, _, _) | FilterMap(c, _, _) | Jux(c, _, _) => {
+    DegradeBy(c, _, _)
+    | FilterMap(c, _, _)
+    | Jux(c, _, _)
+    | RetriggerControl(c, _, _) => {
       let inner = child(c)
       { ..inner, work: inner.work + 1.0, depth: inner.depth + 1, }
     }
@@ -2914,32 +3030,36 @@ pub fn[A] PatternDoc::every(
   self : PatternDoc[A],
   id~ : @identity.PatternNodeId,
   n~ : @time.CycleCount,
-  transform~ : TimeTransform,
+  transformed~ : PatternDoc[A],
 ) -> PatternDoc[A] raise PatternDocError {
   let nodes = copy_pattern_nodes(self.nodes)
+  merge_shared_pattern_nodes(nodes, transformed.nodes)
+  let revision = self.revision.combine(transformed.revision).next()
   insert_pattern_node(
     nodes,
     id,
-    Every(self.root, n, transform),
-    revision=self.revision.next(),
+    Every(self.root, n, transformed.root),
+    revision~,
   )
-  PatternDoc(root=id, revision=self.revision.next(), nodes~)
+  PatternDoc(root=id, revision~, nodes~)
 }
 
 ///|
 pub fn[A : WithControls] PatternDoc::jux(
   self : PatternDoc[A],
   id~ : @identity.PatternNodeId,
-  transform~ : TimeTransform,
+  transformed~ : PatternDoc[A],
 ) -> PatternDoc[A] raise PatternDocError {
   let nodes = copy_pattern_nodes(self.nodes)
+  merge_shared_pattern_nodes(nodes, transformed.nodes)
+  let revision = self.revision.combine(transformed.revision).next()
   insert_pattern_node(
     nodes,
     id,
-    Jux(self.root, transform, ControlAccess::of()),
-    revision=self.revision.next(),
+    Jux(self.root, transformed.root, ControlAccess::of()),
+    revision~,
   )
-  PatternDoc(root=id, revision=self.revision.next(), nodes~)
+  PatternDoc(root=id, revision~, nodes~)
 }
 
 ///|
@@ -2953,6 +3073,27 @@ pub fn[A] PatternDoc::merge_control(
   let nodes = copy_pattern_nodes(left.nodes)
   let revision = left.revision.combine(right.revision).next()
   insert_pattern_node(nodes, id, MergeControl(left.root, right), revision~)
+  PatternDoc(root=id, revision~, nodes~)
+}
+
+///|
+/// Right-structure control merge: `right` drives event timing (onsets,
+/// durations, rests) and supplies onset controls, while `left` supplies the
+/// sounding values at each onset and keeps its own control buses without
+/// time-squeezing.
+pub fn[A : WithControls] PatternDoc::merge_control_right(
+  id~ : @identity.PatternNodeId,
+  left~ : PatternDoc[A],
+  right~ : PatternDoc[ControlMap],
+) -> PatternDoc[A] raise PatternDocError {
+  let nodes = copy_pattern_nodes(left.nodes)
+  let revision = left.revision.combine(right.revision).next()
+  insert_pattern_node(
+    nodes,
+    id,
+    RetriggerControl(left.root, right, ControlAccess::of()),
+    revision~,
+  )
   PatternDoc(root=id, revision~, nodes~)
 }
 

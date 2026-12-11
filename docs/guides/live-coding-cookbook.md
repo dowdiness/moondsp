@@ -114,7 +114,7 @@ s("bd*4").every(3, fast(2))
 ```
 
 ```mini
-s("bd hh sd hh").every(4, rev)
+s("bd hh sd hh").every(4, rev())
 ```
 
 Use `.rev()` to reverse every cycle:
@@ -239,7 +239,7 @@ melody.pan(-0.45) + melody.rev().pan(0.45)
 `.jux(f)` puts the original on the left and a changed copy on the right:
 
 ```mini
-note("C4 E4 G4").jux(rev)
+note("C4 E4 G4").jux(rev())
 ```
 
 Send sound to the shared room reverb. `0` is dry and `1` is the largest send:
@@ -261,7 +261,7 @@ Replace the whole editor score with this arrangement; no mode switch is needed:
 let beat = s("bd hh sd hh");
 let bass = note("C2 C2 A1 G1");
 let chords = chord("C Am F G7");
-let lead = note("E4 G4 A4 G4").jux(rev);
+let lead = note("E4 G4 A4 G4").jux(rev());
 
 song(
   bpm(96),

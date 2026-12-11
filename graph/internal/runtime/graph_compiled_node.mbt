@@ -23,6 +23,7 @@ priv enum CompiledNode {
     mut speed~ : Double,
     mut begin~ : @dsp.SliceFraction,
     mut end~ : @dsp.SliceFraction,
+    mut loop_samples~ : Double,
     player~ : @dsp.SamplePlayer,
   )
   Adsr(
@@ -82,13 +83,14 @@ fn compile_node(
         osc=Oscillator(),
       )
     Noise(seed~) => Noise(noise=Noise(seed), seed~)
-    SamplePlayer(number~, pitch~, speed~, begin~, end~) =>
+    SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~) =>
       SamplePlayer(
         number=@dsp.SampleNumber::or_abort(number),
         pitch~,
         speed~,
         begin=@dsp.SliceFraction::or_abort(begin),
         end=@dsp.SliceFraction::or_abort(end),
+        loop_samples~,
         player=@dsp.SamplePlayer(samples),
       )
     Adsr(attack~, decay~, sustain~, release~) => {
@@ -205,6 +207,7 @@ fn CompiledNode::assign(
       node.begin = @dsp.SliceFraction::or_abort(value)
     (SamplePlayer(_) as node, End) =>
       node.end = @dsp.SliceFraction::or_abort(value)
+    (SamplePlayer(_) as node, LoopSamples) => node.loop_samples = value
     (Adsr(env~, ..) as node, Attack | Decay | Sustain | Release) => {
       match param {
         Attack => node.attack = @dsp.StageTime::or_abort(value, sample_rate)

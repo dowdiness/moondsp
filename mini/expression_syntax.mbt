@@ -14,12 +14,7 @@ priv enum MiniLiteral {
   Chord
 }
 
-///|
-priv enum MiniCallback {
-  Fast(@time.CycleCount)
-  Slow(@time.CycleCount)
-  Rev
-}
+
 
 ///|
 priv enum MiniFilterKind {
@@ -154,15 +149,17 @@ priv struct ControlArgument {
 
 ///|
 /// A transform; `A` is its control arguments, as written or as read.
-priv enum MiniTransform[A] {
+priv enum MiniTransform[A, S] {
   Fast(@pattern.TimeScale)
   Slow(@pattern.TimeScale)
   Rev
   Degrade(@pattern.Probability)
   Control(@control.Control, A)
   Filter(MiniFilterKind, A, A?)
-  Every(@time.CycleCount, MiniCallback)
-  Jux(MiniCallback)
+  Slice(Int32, S)
+  LoopAt(@pattern.TimeScale)
+  Every(@time.CycleCount, Array[MiniTransform[A, S]])
+  Jux(Array[MiniTransform[A, S]])
 }
 
 ///|
@@ -189,7 +186,7 @@ priv enum MiniExprNode {
   Silence
   Stack(Array[MiniExpr])
   Reference(String)
-  Apply(MiniExpr, MiniTransform[ControlArgument])
+  Apply(MiniExpr, MiniTransform[ControlArgument, QuotedNotation])
   /// `.s("bass pad")`: the instrument each note plays.
   Instruments(MiniExpr, QuotedNotation)
 }
@@ -255,7 +252,7 @@ fn Parser::parse_syntax_chain(
     guard chain_depth < SYNTAX_NESTING_LIMIT else {
       raise OverLimit(Nesting(SYNTAX_NESTING_LIMIT))
     }
-    let node = self.parse_method(expr)
+    let node = self.parse_method(expr, chain_depth)
     expr = { span: { start, end: self.pos, }, node, }
   }
   expr
@@ -347,6 +344,7 @@ fn Parser::parse_syntax_primary(
 fn Parser::parse_method(
   self : Parser,
   receiver : MiniExpr,
+  depth : Int32,
 ) -> MiniExprNode raise SourceProblem {
   let method_start = self.pos
   let name = self.read_ident()
@@ -356,13 +354,67 @@ fn Parser::parse_method(
     }
     raise Mistake(method_start, "unknown method '\{name}'")
   }
-  let transform : MiniTransform[ControlArgument] = match called {
+  match called {
     Instrument => {
       let open_at = self.expect_open_paren()
       let (text, at) = self.read_quoted_string_with_start()
       self.expect_close_paren(open_at)
-      return Instruments(receiver, { text, at, })
+      Instruments(receiver, { text, at, })
     }
+    Transform(transform) =>
+      Apply(
+        receiver,
+        self.parse_transform_body(transform, name, method_start, depth),
+      )
+  }
+}
+
+///|
+/// Parse one or more dot-chained transforms inside `every(n, …)` or `jux(…)`.
+fn Parser::parse_transform_chain(
+  self : Parser,
+  calling_method~ : String,
+  depth~ : Int32,
+) -> Array[MiniTransform[ControlArgument, QuotedNotation]] raise SourceProblem {
+  let transforms : Array[MiniTransform[ControlArgument, QuotedNotation]] = []
+  let mut chain_depth = depth
+  while true {
+    chain_depth += 1
+    guard chain_depth < SYNTAX_NESTING_LIMIT else {
+      raise OverLimit(Nesting(SYNTAX_NESTING_LIMIT))
+    }
+    let step_start = self.pos
+    let name = self.read_ident()
+    guard TransformMethod::parse(name) is Some(called) else {
+      raise Mistake(
+        step_start,
+        "\{calling_method}() expects a pattern transform; got '\{name}'",
+      )
+    }
+    transforms.push(
+      self.parse_transform_body(called, name, step_start, chain_depth),
+    )
+    let before_ws = self.pos
+    self.skip_whitespace()
+    if self.at_end() || self.input[self.pos] != '.' {
+      self.pos = before_ws
+      break
+    }
+    self.pos += 1
+    self.skip_whitespace()
+  }
+  transforms
+}
+
+///|
+fn Parser::parse_transform_body(
+  self : Parser,
+  called : TransformMethod,
+  name : String,
+  method_start : Int32,
+  depth : Int32,
+) -> MiniTransform[ControlArgument, QuotedNotation] raise SourceProblem {
+  match called {
     Fast => Fast(self.read_positive_factor(method_start, name))
     Slow => Slow(self.read_positive_factor(method_start, name))
     FadeIn | FadeOut => {
@@ -427,6 +479,26 @@ fn Parser::parse_method(
     Begin => Control(Begin, self.read_method_control_argument(method_start))
     End => Control(End, self.read_method_control_argument(method_start))
     Speed => Control(Speed, self.read_method_control_argument(method_start))
+    Slice => {
+      let open_at = self.expect_open_paren()
+      self.skip_whitespace()
+      let n_dbl = self.read_number()
+      self.skip_whitespace()
+      self.expect_char(',')
+      self.skip_whitespace()
+      let (text, at) = self.read_quoted_string_with_start()
+      self.skip_whitespace()
+      self.expect_close_paren(open_at)
+      let n = require_integer(n_dbl, method_start, "slice() first argument")
+      guard n > 0 else {
+        raise Mistake(
+          method_start,
+          "slice() requires a positive integer count, got \{n}",
+        )
+      }
+      Slice(n, { text, at, })
+    }
+    LoopAt => LoopAt(self.read_positive_factor(method_start, name))
     Every => {
       let open_at = self.expect_open_paren()
       self.skip_whitespace()
@@ -434,10 +506,7 @@ fn Parser::parse_method(
       self.skip_whitespace()
       self.expect_char(',')
       self.skip_whitespace()
-      let f = self.parse_transform_callback(
-        method_start,
-        calling_method="every",
-      )
+      let f = self.parse_transform_chain(calling_method="every", depth~)
       self.skip_whitespace()
       self.expect_close_paren(open_at)
       let n = require_integer(n_dbl, method_start, "every() first argument")
@@ -453,69 +522,10 @@ fn Parser::parse_method(
     Jux => {
       let open_at = self.expect_open_paren()
       self.skip_whitespace()
-      let f = self.parse_transform_callback(method_start, calling_method="jux")
+      let f = self.parse_transform_chain(calling_method="jux", depth~)
       self.skip_whitespace()
       self.expect_close_paren(open_at)
       Jux(f)
-    }
-  }
-  Apply(receiver, transform)
-}
-
-///|
-fn Parser::parse_transform_callback(
-  self : Parser,
-  method_start : Int32,
-  calling_method~ : String,
-) -> MiniCallback raise SourceProblem {
-  let name = self.read_ident()
-  guard Callback::parse(name) is Some(callback) else {
-    let expected = or_list(Callback::all().map(Callback::written))
-    raise Mistake(
-      method_start,
-      "\{calling_method}() callback must be \{expected}; got '\{name}'",
-    )
-  }
-  match callback {
-    Fast => {
-      let open_at = self.expect_open_paren()
-      self.skip_whitespace()
-      let k_dbl = self.read_number()
-      self.skip_whitespace()
-      self.expect_close_paren(open_at)
-      let k = require_integer(k_dbl, method_start, "\{calling_method}(fast(k))")
-      let k = @time.CycleCount(k) catch {
-        @time.NonPositiveCycleCount =>
-          raise Mistake(
-            method_start,
-            "\{calling_method}(fast(k)) requires a positive integer, got \{k}",
-          )
-      }
-      Fast(k)
-    }
-    Slow => {
-      let open_at = self.expect_open_paren()
-      self.skip_whitespace()
-      let k_dbl = self.read_number()
-      self.skip_whitespace()
-      self.expect_close_paren(open_at)
-      let k = require_integer(k_dbl, method_start, "\{calling_method}(slow(k))")
-      let k = @time.CycleCount(k) catch {
-        @time.NonPositiveCycleCount =>
-          raise Mistake(
-            method_start,
-            "\{calling_method}(slow(k)) requires a positive integer, got \{k}",
-          )
-      }
-      Slow(k)
-    }
-    Rev => {
-      // Accept both `rev` and `rev()` as the callback form.
-      if !self.at_end() && self.input[self.pos] == '(' {
-        let open_at = self.expect_open_paren()
-        self.expect_close_paren(open_at)
-      }
-      Rev
     }
   }
 }
@@ -526,7 +536,7 @@ fn Parser::read_filter(
   self : Parser,
   kind : MiniFilterKind,
   method_start : Int32,
-) -> MiniTransform[ControlArgument] raise SourceProblem {
+) -> MiniTransform[ControlArgument, QuotedNotation] raise SourceProblem {
   let open_at = self.expect_open_paren()
   let frequency_hz = self.read_control_argument(method_start)
   self.skip_whitespace()

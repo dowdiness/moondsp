@@ -93,7 +93,7 @@ fn CompiledNode::run(
         rate,
       )
     Noise(noise~, ..) => noise_run(noise, lanes[out], from, until)
-    SamplePlayer(number~, pitch~, speed~, begin~, end~, player~) =>
+    SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~, player~) =>
       sample_player_run(
         player,
         lanes[out],
@@ -104,6 +104,7 @@ fn CompiledNode::run(
         speed,
         begin,
         end,
+        loop_samples,
       )
     Adsr(env~, ..) => adsr_run(env, lanes[out], from, until)
     Biquad(input~, channels~, filters~, ..) => {
@@ -250,9 +251,13 @@ fn sample_player_run(
   speed : Double,
   begin : @dsp.SliceFraction,
   end : @dsp.SliceFraction,
+  loop_samples : Double,
 ) -> Unit {
   for i in from..<until {
-    output.set(i, player.tick(number~, pitch~, speed~, begin~, end~))
+    output.set(
+      i,
+      player.tick(number~, pitch~, speed~, begin~, end~, loop_samples~),
+    )
   }
 }
 

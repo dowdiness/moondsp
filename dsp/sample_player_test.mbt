@@ -795,3 +795,44 @@ test "SamplePlayer::copy_state_from resets when copying from a different SampleS
     3.0,
   )
 }
+
+///|
+test "loop_samples stretches and compresses playback rate and composes with speed and pitch" {
+  let store = sample_test_store()
+  // 8-sample ramp 1..8
+  let waveform = sample_test_waveform(8, index => (index + 1).to_double())
+  assert_eq(store.register(0, waveform, root_pitch=60.0), None)
+  let number = @dsp.SampleNumber(0.0)
+  let play = (
+    frames : Int32,
+    loop_samples : Double,
+    speed : Double,
+    pitch : Double,
+  ) => {
+    let player = @dsp.SamplePlayer(store)
+    let out = []
+    for _ in 0..<frames {
+      out.push(
+        player
+        .tick(number~, pitch~, speed~, loop_samples~)
+        .to_double(),
+      )
+    }
+    out
+  }
+  // 8-sample waveform stretched to 16 samples -> rate = 0.5
+  let stretched = play(6, 16.0, 1.0, 60.0)
+  assert_eq(stretched, [1.0, 1.5, 2.0, 2.5, 3.0, 3.5])
+  // 8-sample waveform compressed to 4 samples -> rate = 2.0
+  let compressed = play(6, 4.0, 1.0, 60.0)
+  assert_eq(compressed, [1.0, 3.0, 5.0, 7.0, 0.0, 0.0])
+  // Reverse playback with loop_samples=4.0 -> rate = -2.0 from last sample (8.0)
+  let reversed = play(6, 4.0, -1.0, 60.0)
+  assert_eq(reversed, [8.0, 6.0, 4.0, 2.0, 0.0, 0.0])
+  // Composes with speed=2.0 and pitch=+12 (octave up = 2x): 0.5 * 2 * 2 = 2.0
+  let composed = play(6, 16.0, 2.0, 72.0)
+  assert_eq(composed, [1.0, 3.0, 5.0, 7.0, 0.0, 0.0])
+  // loop_samples=0.0 disables loop scaling -> original rate = 1.0
+  let unscaled = play(4, 0.0, 1.0, 60.0)
+  assert_eq(unscaled, [1.0, 2.0, 3.0, 4.0])
+}

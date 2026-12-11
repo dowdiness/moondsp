@@ -184,6 +184,7 @@ pub fn SamplerVoice::to_patch(
       .bind(Speed, Speed)
       .bind(Begin, Begin)
       .bind(End, End)
+      .bind(LoopCycles, LoopSamples)
     shape_voice_chain(
       b,
       sample,

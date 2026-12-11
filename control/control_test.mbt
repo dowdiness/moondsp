@@ -22,7 +22,8 @@ fn modelled_domain(control : @control.Control, value : Double) -> Bool {
       value >= 0.0 && value <= 1.0
     Gate => value == 0.0 || value == 1.0
     SampleNumber => finite && value >= 0.0 && value == value.floor()
-    Lpf | Hpf | LpfResonance | HpfResonance => finite && value > 0.0
+    Lpf | Hpf | LpfResonance | HpfResonance | LoopCycles =>
+      finite && value > 0.0
     Note | Gain | Pan | Speed => finite
   }
 }
@@ -71,7 +72,7 @@ test "prop: admits holds exactly each control's domain" {
 test "onset-fixed controls do not follow; the rest follow" {
   for control in @control.Control::all() {
     let fixed = control
-      is (Begin | End | SampleNumber | Gate | Velocity | GateRatio)
+      is (Begin | End | LoopCycles | SampleNumber | Gate | Velocity | GateRatio)
     assert_eq(control.follows(), !fixed, msg=control.name())
   }
 }

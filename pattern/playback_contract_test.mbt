@@ -86,7 +86,7 @@ test "document every preserves negative cycle selection and branch voice scopes"
     .every(
       id=pid("every"),
       n=cycle_count(2),
-      transform=@pattern.TimeTransform::Fast(times(2)),
+      transformed=source.fast(id=pid("every-fast"), factor=times(2)),
     )
     .lower()
   let events = snapshot.query_sourced_events(doc_span(-1, 1, 1, 1))
@@ -101,7 +101,9 @@ test "document every preserves negative cycle selection and branch voice scopes"
   assert_pattern_event_path(events[0], ["every", "parts", "left"])
   assert_pattern_event_path(events[1], ["every", "parts", "right"])
   for i in 2..<events.length() {
-    assert_pattern_event_path(events[i], ["every", "parts", "left", "right"])
+    assert_pattern_event_path(events[i], [
+      "every", "parts", "left", "right", "every-fast",
+    ])
   }
   @debug.assert_eq(snapshot.pat().entries().length(), 1)
   assert_false(snapshot.pat().same_content(snapshot.pat()))
@@ -118,7 +120,7 @@ test "document jux preserves atomic material pan precedence and its content" {
     @pattern.PatternDoc::control_atom(id=pid("right"), key=Note, value=64.0),
   ])
   let snapshot = source
-    .jux(id=pid("jux"), transform=@pattern.TimeTransform::Reverse)
+    .jux(id=pid("jux"), transformed=source.rev(id=pid("jux-rev")))
     .lower()
   let events = snapshot.query_sourced_events(doc_span(0, 1, 1, 1))
   @debug.assert_eq(
@@ -131,18 +133,28 @@ test "document jux preserves atomic material pan precedence and its content" {
     ],
   )
   for event in events {
-    assert_pattern_event_path(event, ["jux", "parts", "left", "right"])
+    assert_pattern_event_path(event, [
+      "jux", "parts", "left", "right", "jux-rev",
+    ])
   }
   @debug.assert_eq(snapshot.pat().entries().length(), 1)
   @debug.assert_eq(
     snapshot.pat().entry_period().map(p => p.cycles()),
     Some(@time.Rational::from_int(1)),
   )
-  // The typed transform is part of the content, so a different one differs.
-  fn jux_with(transform) raise {
-    source.jux(id=pid("jux"), transform~).lower().pat()
-  }
+  // The transformed document is part of the content, so a different one differs.
+  let same_jux = source
+    .jux(id=pid("jux"), transformed=source.rev(id=pid("jux-rev")))
+    .lower()
+    .pat()
+  let diff_jux = source
+    .jux(
+      id=pid("jux"),
+      transformed=source.fast(id=pid("jux-fast"), factor=times(2)),
+    )
+    .lower()
+    .pat()
 
-  assert_true(snapshot.pat().same_content(jux_with(Reverse)))
-  assert_false(snapshot.pat().same_content(jux_with(Fast(times(2)))))
+  assert_true(snapshot.pat().same_content(same_jux))
+  assert_false(snapshot.pat().same_content(diff_jux))
 }

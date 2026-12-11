@@ -1,11 +1,4 @@
-///|
-fn MiniCallback::operation(self : MiniCallback) -> @pattern.TimeTransform {
-  match self {
-    Fast(n) => @pattern.TimeTransform::Fast(@pattern.TimeScale::whole(n))
-    Slow(n) => @pattern.TimeTransform::Slow(@pattern.TimeScale::whole(n))
-    Rev => @pattern.TimeTransform::Reverse
-  }
-}
+
 
 ///|
 priv struct MiniDefinition {
@@ -27,7 +20,7 @@ priv enum ResolvedMiniExprNode {
   Silence
   Stack(Array[ResolvedMiniExpr])
   Reference(String, MiniDefinition)
-  Apply(ResolvedMiniExpr, MiniTransform[ControlValue])
+  Apply(ResolvedMiniExpr, MiniTransform[ControlValue, NotationSyntax[Int32]])
   /// The instruments of `.s`, and where its argument is written.
   Instruments(ResolvedMiniExpr, NotationSyntax[VoiceName], Int32)
 }
@@ -54,6 +47,7 @@ fn control_domain_message(key : @control.Control) -> String {
     HpfResonance => "hpf() expects finite resonance above 0"
     Note | Gain | Pan | Speed | SampleNumber =>
       "\{key}() expects a finite number"
+    LoopCycles => "loopAt() expects a positive number of cycles"
     Gate => "\{key}() expects 0 or 1"
     GateRatio => "gate() expects a fraction between 0 and 1"
     Velocity => "\{key}() expects a level between 0 and 1"
@@ -216,9 +210,9 @@ fn ControlArgument::read(
 
 ///|
 fn read_transform_controls(
-  transform : MiniTransform[ControlArgument],
+  transform : MiniTransform[ControlArgument, QuotedNotation],
   warnings : Array[SourceWarning],
-) -> MiniTransform[ControlValue] raise SourceProblem {
+) -> MiniTransform[ControlValue, NotationSyntax[Int32]] raise SourceProblem {
   match transform {
     Fast(n) => Fast(n)
     Slow(n) => Slow(n)
@@ -233,8 +227,12 @@ fn read_transform_controls(
       }
       Filter(kind, frequency_hz, resonance)
     }
-    Every(n, callback) => Every(n, callback)
-    Jux(callback) => Jux(callback)
+    Slice(n, quoted) => Slice(n, quoted.parse(slice_indices(n)))
+    LoopAt(cycles) => LoopAt(cycles)
+    Every(n, chain) =>
+      Every(n, chain.map(step => read_transform_controls(step, warnings)))
+    Jux(chain) =>
+      Jux(chain.map(step => read_transform_controls(step, warnings)))
   }
 }
 
@@ -350,37 +348,64 @@ fn compile_score(
       )
       Notes(notes.on(builder, instruments))
     }
-    Apply(child, transform) => {
-      let score = compile_score(child, builder)
-      match transform {
-        Fast(n) => score.map(doc => builder.fast_doc(doc, n))
-        Slow(n) => score.map(doc => builder.slow_doc(doc, n))
-        Rev => score.map(doc => builder.rev_doc(doc))
-        Degrade(p) => score.map(doc => builder.degrade_doc(doc, p))
-        Control(key, value) =>
-          score.map(doc => builder.control_value_doc(doc, key, value))
-        Filter(kind, frequency_hz, resonance) =>
-          score.map(doc => {
-            let filtered = builder.control_value_doc(
-              doc,
-              kind.control_key(),
-              frequency_hz,
-            )
-            match resonance {
-              None => filtered
-              Some(q) =>
-                builder.control_value_doc(
-                  filtered,
-                  kind.resonance_control_key(),
-                  q,
-                )
-            }
-          })
-        Every(n, callback) =>
-          score.map(doc => builder.every_doc(doc, n, callback.operation()))
-        Jux(callback) =>
-          score.map(doc => builder.jux_doc(doc, callback.operation()))
+    Apply(child, transform) =>
+      compile_score(child, builder).map(doc => {
+        apply_doc_transform(doc, transform, builder)
+      })
+  }
+}
+
+///|
+fn apply_doc_transform(
+  doc : ScoreDoc,
+  transform : MiniTransform[ControlValue, NotationSyntax[Int32]],
+  builder : MiniDocBuilder,
+) -> ScoreDoc raise SourceProblem {
+  match transform {
+    Fast(n) => builder.fast_doc(doc, n)
+    Slow(n) => builder.slow_doc(doc, n)
+    Rev => builder.rev_doc(doc)
+    Degrade(p) => builder.degrade_doc(doc, p)
+    Control(key, value) => builder.control_value_doc(doc, key, value)
+    Filter(kind, frequency_hz, resonance) => {
+      let filtered = builder.control_value_doc(
+        doc,
+        kind.control_key(),
+        frequency_hz,
+      )
+      match resonance {
+        None => filtered
+        Some(q) =>
+          builder.control_value_doc(filtered, kind.resonance_control_key(), q)
       }
+    }
+    Slice(n, notation) => {
+      let slices = builder.notation_doc(notation, (b, idx, span) => {
+        b.slice_index_doc(n, idx, span)
+      })
+      builder.slice_doc(doc, n, slices)
+    }
+    LoopAt(cycles) => {
+      let slowed = builder.slow_doc(doc, cycles)
+      builder.scalar_control_doc(
+        slowed,
+        LoopCycles,
+        cycles.factor().to_double(),
+      )
+    }
+    Every(n, chain) => {
+      let mut transformed = doc
+      for step in chain {
+        transformed = apply_doc_transform(transformed, step, builder)
+      }
+      builder.every_doc(doc, n, transformed)
+    }
+    Jux(chain) => {
+      let mut transformed = doc
+      for step in chain {
+        transformed = apply_doc_transform(transformed, step, builder)
+      }
+      builder.jux_doc(doc, transformed)
     }
   }
 }
