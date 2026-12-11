@@ -1,0 +1,298 @@
+// Four two-bit cells. Memory is sampled once per two-bar phrase.
+fn digit(word,j){floor(word/(4^j))%4}
+fn dice(phrase,salt){
+ let z=(173+phrase*379+salt*587)%65521
+ (((z*z+7919)%65521)*229%65521)/65521
+}
+fn remember(pair,write,boundary){
+ let old=self
+ if(boundary && pair==0){228}else{
+ if(boundary && dice(pair,4)<write){
+ let j=floor(dice(pair,2)*4)
+ let v=digit(old,j)
+ let next=(v+1+floor(dice(pair,3)*3))%4
+ old+(next-v)*4^j
+ }else{old}}
+}
+fn latch(v,edge){if(edge>0){v}else{self}}
+fn turns(flip){if(flip>0){1-self}else{self}}
+fn noise_state(){(self*173+127)%65521}
+fn age(hit){if(hit>0){0}else{self+1}}
+fn loss(x){2.718281828459045^x}
+fn sat(x){tanh(x)}
+fn glide(x,k){self+k*(x-self)}
+fn randbody(){(self*179+337)%65521}
+fn env(hit,tau,rate){if(hit>0){hit}else{self*loss(0-1/(rate*tau))}}
+fn rotor(x,c,s,r){
+ let (a,b)=self
+ (r*(c*a-s*b)+x,r*(s*a+c*b))
+}
+fn modecell(x,c,s,r,grip){
+ let (a,b)=rotor(x,c,s,r*(1-grip))
+ b
+}
+fn colour(k,s,h,bell,n,rate){
+ let kt=age(k)/rate
+ let kick=env(k,0.132,rate)*sin(6.2831853*(46.25*kt+2.30*(1-loss(0-kt*49))))
+ let st=age(s)/rate
+ let shell=env(s,0.096,rate)*(0.64*sin(6.2831853*(168*st+0.38*(1-loss(0-80*st))))+0.36*sin(6.2831853*248.3*st))
+ let mesh=env(s,0.082,rate)*n
+ let ht=age(h)/rate
+ let hat=env(h,0.029,rate)*(0.66*n+0.34*sin(17431*ht+3.2*sin(27889*ht)))
+ let bt=age(bell)/rate
+ let tick=env(bell,0.016,rate)*sin(16053*bt+3*sin(9254*bt))
+ (kick,shell,mesh,hat,tick)
+}
+fn metalbank(k,s,h,bell,token,pos,skin,grip,rate){
+ let bang=k*0.13+s*0.66+h*0.47+bell
+ let excitation=if(bang>0){bang}else{0}
+ let strike=latch(pos,excitation)
+ // Stereo pickup positions and modal weights are material-specific.
+ let b0=modecell(excitation*sin(1*3.141593*strike)*(0.65+0.35*cos(token*0.7300)),0.999891763920188,0.014712594760136,0.999967949231586,grip*0.300)
+ let b1=modecell(excitation*sin(2*3.141593*strike)*(0.65+0.35*cos(token*1.4600)),0.999566693892071,0.029435088953059,0.999952652636073,grip*0.400)
+ let b2=modecell(excitation*sin(3*3.141593*strike)*(0.65+0.35*cos(token*2.1900)),0.999213541900686,0.039652209046743,0.999970238538119,grip*0.500)
+ let b3=modecell(excitation*sin(4*3.141593*strike)*(0.65+0.35*cos(token*2.9200)),0.998673029179294,0.051499328052432,0.999940477961983,grip*0.600)
+ let b4=modecell(excitation*sin(5*3.141593*strike)*(0.65+0.35*cos(token*3.6500)),0.997426412382944,0.071697642087373,0.999950398055614,grip*0.700)
+ let b5=modecell(excitation*sin(6*3.141593*strike)*(0.65+0.35*cos(token*4.3800)),0.996559357333697,0.082882129018554,0.999979575371984,grip*0.800)
+ let b6=modecell(excitation*sin(7*3.141593*strike)*(0.65+0.35*cos(token*5.1100)),0.996514731908139,0.083416959247203,0.999975775487217,grip*0.900)
+ let b7=modecell(excitation*sin(8*3.141593*strike)*(0.65+0.35*cos(token*5.8400)),0.992651596774034,0.121007468455298,0.999974593818677,grip*1.000)
+ let b8=modecell(excitation*sin(9*3.141593*strike)*(0.65+0.35*cos(token*6.5700)),0.984785772317972,0.173772790275390,0.999959936699991,grip*1.100)
+ let b9=modecell(excitation*sin(10*3.141593*strike)*(0.65+0.35*cos(token*7.3000)),0.970446485814982,0.241316427475114,0.999930557966765,grip*1.200)
+ let b10=modecell(excitation*sin(11*3.141593*strike)*(0.65+0.35*cos(token*8.0300)),0.923010552914952,0.384774634309013,0.999884265956960,grip*1.300)
+ let b11=modecell(excitation*sin(12*3.141593*strike)*(0.65+0.35*cos(token*8.7600)),0.794880817401624,0.606765594053360,0.999851201547779,grip*1.400)
+ let pickupL=b0*(0.3236156)+b1*(0.3143319)+b2*(0.1686138)+b3*(-0.1362061)+b4*(-0.2948275)+b5*(-0.3546177)+b6*(-0.0438666)+b7*(0.2259005)+b8*(0.2994080)+b9*(0.1528242)+b10*(-0.0522249)+b11*(-0.1357241)
+ let pickupR=b0*(0.4098850)+b1*(0.1362494)+b2*(-0.2765543)+b3*(-0.2850899)+b4*(0.1407371)+b5*(0.4068049)+b6*(-0.0109938)+b7*(-0.3241548)+b8*(-0.1191444)+b9*(0.2103444)+b10*(0.1575233)+b11*(-0.0722631)
+ (pickupL,pickupR)
+}
+fn ghosttone(hit,code,rate){
+ let t=age(hit)/rate
+ let v=latch(hit,hit)
+ let note=latch(code,hit)
+ let hz=if(note==0){220}else{if(note==1){293.66}else{if(note==2){369.99}else{493.88}}}
+ let phase=6.2831853*hz*t
+ // This private contact microphone records even a fully withheld strike.
+ let partials=sin(phase+3.8*loss(0-t*29)*sin(phase*1.429))+0.36*loss(0-t*12)*sin(phase*3.89)
+ 0.59*v*(1-loss(0-t*1400))*loss(0-t*15)*partials
+}
+// A small loose rim accumulates travel only while the body touches it.
+fn rim(drive,pressure,rate){
+ let (travel,impact)=self
+ let friction=max(0,drive-(0.076+pressure*0.12))
+ let next=travel+friction*1180/rate
+ if(next>=1){(next-1,min(0.98,0.23+drive))}else{(next,0)}
+}
+fn splinter(impact,grip){
+ let one=modecell(impact,0.98297,0.18377,0.99876,grip)
+ let two=modecell(impact,0.94717,0.32073,0.99912,grip)
+ let three=modecell(impact,0.88182,0.47159,0.99952,grip)
+ (one*0.26+two*0.27+three*0.25,one*0.18-two*0.24+three*0.31)
+}
+
+fn glottalPhase(f,rate){(self+f/rate)%1}
+fn tract(x,hz,bw,rate){
+ let a=6.2831853*hz/rate
+ let (u,v)=rotor(x,cos(a),sin(a),loss(0-3.141593*bw/rate))
+ v
+}
+fn mouthvoice(hit,note,lip,noise,rate){
+ let t=age(hit)/rate
+ let v=latch(hit,hit)
+ let pitch=latch(note,hit)
+ let a=(1-loss(0-30*t))*loss(0-3*t)
+ let f=(91+pitch*21)*(1+0.39*loss(0-18*t))
+ let ph=glottalPhase(f,rate)
+ let burst=if(ph<f/rate){1}else{0}
+ let breath=0.025*noise*loss(0-50*t)
+ let e=v*(1-loss(0-230*t))*loss(0-8.0*t)
+ let src=e*(burst+breath)
+ let f1=290+511*a+100*lip
+ let f2=810+860*lip+710*a*lip
+ let f3=2430+290*lip
+ let vowel=tract(src,f1,68,rate)+0.84*tract(src,f2,97,rate)+0.39*tract(src,f3,144,rate)
+ 1.65*vowel
+}
+
+fn derivative(n){let (old,d)=self
+ (n,n-old)}
+fn body(k,v,pitch,base,lend,record,answer,readBeat,j,beat,offset,rate,pos,skin,hand,wet){
+ let kick=if(k==1){v}else{0}
+ let snare=if(k==2){v}else{0}
+ let hat=if(k==3){v}else{0}
+ let bell=if(k==4){v}else{0}
+ let noise=randbody()/32760.5-1
+ let (raw,delta)=derivative(noise)
+ let brightnoise=delta*0.69
+ let (bass,shell,mesh,tick,stick)=colour(kick,snare,hat,bell,brightnoise,rate)
+ let grip=glide(hand,0.003)*0.0024
+ let (left,right)=metalbank(kick,snare,hat,bell,pitch,pos,skin,grip,rate)
+ let wireDrive=abs(shell+0.32*left+0.16*bass)
+ let contact=max(0,wireDrive-(0.16-0.10*skin))
+ let wire=brightnoise*sat(4.8*contact)
+ let ghost=ghosttone(if(record){base*lend}else{0},pitch,rate)
+ let returned=answer*(v>0)
+ let t=age(returned)/rate
+ let distance=latch((4+j-readBeat)*0.5+(offset/rate)-0.25,returned)
+ let window=0.12
+ let lag=max(1,min(239998,(distance-window+2*t)*rate))
+ let tape=delay(240000,ghost,lag)
+ let shape=if(t<window){sin(3.14159265*t/window)^0.72}else{0}
+ let echo=tape*shape*wet
+ 
+ let impactDrive=abs(0.55*bass+shell+0.36*left)
+ let (travel,impact)=rim(impactDrive,hand,rate)
+ let (chipL,chipR)=splinter(impact,grip)
+ let voiceHit=if(k==2){0.65*v}else{if(k>=3){v}else{0}}
+ let throat=mouthvoice(voiceHit,pitch,pos*1.9,noise,rate)
+ let returnMix=if(answer){0.18}else{1}
+ let accent=latch(returnMix,v)
+ let dry=0.94*bass+0.75*shell+0.31*mesh+accent*(0.42*tick+0.20*stick)
+ let throatAmount=skin*skin
+ let duck=1-0.58*env(kick,0.045,rate)
+ let l=0.91*sat(dry+duck*(0.36*left+0.88*chipL+0.90*throatAmount*throat)+2.4*echo+0.18*wire)
+ let r=0.91*sat(dry+duck*(0.36*right+0.88*chipR+0.90*throatAmount*throat)+2.1*echo+0.14*wire)
+ (l,r,left,impact,echo)
+}
+
+fn rhythm(frame,rate,memory,depth,keep,mode,pos,skin,hand,wet,pad,autoOn){
+ let beat=floor(frame/(rate/2))
+ let offset=frame-ceil(beat*rate/2)
+ let edge=offset==0
+ let j=beat%4
+ let pair=floor(beat/8)
+ let first=beat%8<4
+ let boundary=edge*(beat%8==0)
+ let writing=max(0,1-2*memory)
+ let word=remember(pair,writing,boundary)
+ let shift=latch(if(memory>0.67){if(memory>0.86){2}else{1}}else{0},boundary)
+ let token=if(edge){if(mode==1){floor(4*dice(beat,9))}else{digit(word,(j+shift)%4)}}else{0}
+ let code=latch(token,edge)
+ let flip=if(edge){if(mode==1){token>=2}else{0}}else{0}
+ let path=turns(flip)
+ let route=if(mode==1){path}else{code>=2}
+ let d=latch(depth,boundary)
+ let mirror=latch(keep,boundary)
+ // One downbeat per quarter. The offbeat changes owner; the previous tail is choked.
+ let anchor=if(j%2==0){1}else{2}
+ let kind=if(route){4}else{3}
+ let base=0.50+code*0.095
+ let off=offset==floor(rate/4)
+ let eligible=if(mode==5){1}else{code>=2}
+ let lend=if(mode>=3 && eligible){if(mode==5){depth}else{d}}else{0}
+ let record=first*off
+ let cell0=latch(base*lend,record*(j==0))
+ let cell1=latch(base*lend,record*(j==1))
+ let cell2=latch(base*lend,record*(j==2))
+ let cell3=latch(base*lend,record*(j==3))
+ let reverse=latch(keep,edge*(beat%8==4))
+ let readBeat=if(mode==5 && reverse>=0.5){3-j}else{j}
+ let stored=if(readBeat==0){cell0}else{if(readBeat==1){cell1}else{if(readBeat==2){cell2}else{cell3}}}
+ // In mirror mode the return walks the four stored beats backwards.
+ let back=latch(if(mode==5){digit(word,(readBeat+shift)%4)}else{if(mode==4 && mirror>=0.5){digit(word,(3-j+shift)%4)}else{code}},edge)
+ let later=offset==floor(rate*(if(back%2==0){2.0/3}else{5.0/6})/2)
+ let original=if(first){base*(1-lend)}else{base}
+ let returned=if(first){0}else{if(mode==5){stored}else{if(mode<3 || back<2){0}else{(0.50+back*0.095)*d}}}
+ let k=if(edge){anchor}else{if(off && original>0){kind}else{if(later && returned>0){if(back<2){3}else{4}}else{0}}}
+ let v=if(edge){if(anchor==1){1}else{0.82}}else{if(off){original}else{if(later){returned}else{0}}}
+ let pitch=if(later && returned>0){back}else{code}
+ let (l,r,bodyL,wire,tape)=body(if(pad>0){4}else{k},if(pad>0){pad}else{autoOn*v},pitch,base,lend,record*autoOn,later*(returned>0)*autoOn,readBeat,j,beat,offset,rate,pos,skin,hand,wet)
+ (l,r,k,v,bodyL,wire,tape)
+}
+
+// 120 ms continuous capture. Recirculating a full period fixes the recorded material.
+fn spool(x,locked){
+ let feed=if(locked){self}else{x}
+ delay(5760,feed,5759)
+}
+fn cursor(speed,reset){if(reset){0}else{(self+speed+5760)%5760}}
+fn mixHead(feed,ageFrames,p){
+ let lag=(ageFrames+5760-p)%5760
+ delay(5762,feed,lag)
+}
+fn grainClock(hz,reset){if(reset){0}else{(self+hz/48000)%1}}
+fn grain(feed,clock,center,phase,span){
+ let readPos=(center+(phase-0.5)*span+11520)%5760
+ let wave=mixHead(feed,clock,readPos)
+ wave*(0.5-0.5*cos(6.283185307*phase))
+}
+fn loopvoice(l,r,gate,strike,x,y,variant){
+ let (g0,dg)=derivative(gate)
+ let down=dg>0
+ let up=dg<0
+ let downAge=age(down)
+ let upAge=age(up)
+ let qualified=latch(downAge>=4800,up)
+ let released=latch(up*qualified*(strike==0),down+up+(strike>0))
+ let capture=gate*(downAge>=4800)
+ let after=if(variant>=3){released*(upAge<43200)}else{0}
+ let locked=(capture+after)>0
+ let (state,change)=derivative(locked)
+ let start=change>0
+ let heldAge=age(start)
+ let clock=heldAge%5760
+ let mid=(l+r)*0.5
+ let delayed=spool(mid,locked)
+ let feed=if(locked){delayed}else{mid}
+ let sx=glide(x,0.002)
+ let sy=glide(y,0.002)
+ let speed=if(variant==1){1}else{0.42+1.60*sx}
+ let p=cursor(speed,start)
+ let raw=mixHead(feed,clock,p)
+ let fade=glide(locked*(variant>0),0.006)
+ let tail=upAge/48000
+ let lastX=latch(sx,up)
+ let lastY=latch(sy,up)
+ let historyLength=latch(min(36000,max(1,downAge)),up)
+ let readBack=min(119998,upAge+min(historyLength-1,1.45*upAge))
+ let rewindX=delay(120000,x,readBack)
+ let rewindY=delay(120000,y,readBack)
+ let direction=latch(if(sx>=glide(x,0.0008)){1}else{0-1},up)
+ let travel=if(after){if(variant==4){rewindX}else{lastX+direction*0.39*(1-loss(0-4*tail))}}else{sx}
+ let tension=if(after){if(variant==4){rewindY}else{lastY*(1-0.65*min(1,tail))}}else{sy}
+ let hz=18+178*tension*tension
+ let phi=grainClock(hz,start)
+ let ph2=(phi+0.5)%1
+ let center=1000+3250*travel
+ let span=48000/hz*(0.55+1.55*tension)
+ let a=grain(feed,clock,center,phi,span)
+ let b=grain(feed,clock,center,ph2,span)
+ let ph3=grainClock(hz*1.502,start)
+ let c=grain(feed,clock,center+420,ph3,span*0.72)
+ let e=grain(feed,clock,center+420,(ph3+0.5)%1,span*0.72)
+ let bowed=(a+b)*2.45
+ let upper=(c+e)*1.15*tension
+ let roll=tail*(3.2+6.6*tail)
+ let motion=min(1,18*abs(travel-glide(travel,0.00075))+12*abs(tension-glide(tension,0.00075)))
+ let returning=if(variant==4){loss(0-2.6*tail)*(0.18+0.82*motion)}else{loss(0-3.5*tail)*(0.12+0.88*loss(0-5.2*(roll%1)))}
+ let envelope=if(after){returning}else{1}
+ let left=if(variant<=1){raw}else{sat(bowed+upper)*envelope}
+ let right=if(variant<=1){raw}else{sat(bowed-upper*0.55)*envelope}
+ let outL=l*(1-0.82*fade)+left*(0.78*fade)
+ let outR=r*(1-0.82*fade)+right*(0.78*fade)
+ (outL,outR)
+}
+
+
+fn play(frame,x,y,gate,hit,backing,variant){
+ let beat=floor(frame/24000)
+ let j=beat%4
+ let pair=floor(beat/8)
+ let d=if(beat%8<4){j/3}else{0}
+ let (l,r,k,v,b,w,t)=rhythm(frame,48000,0.5,d,pair%2,5,0.06+0.39*x,0.15+0.81*y,0,1,hit,backing)
+ let (left,right)=loopvoice(l,r,gate,hit,x,y,variant)
+ (left,right)
+}
+fn dsp(){
+ let sec=now/48000
+ let bar=floor(sec/2)
+ let within=now%96000
+ let opening=sec<8
+ let naked=now==0 || now==84000 || now==192000 || now==267000 || now==318000
+ let accents=(bar==10 || bar==13)*(within==27000 || within==42000 || within==86000)
+ let ending=now==1344000 || now==1380000 || now==1500000 || now==1660800
+ let h=if((opening*naked) || accents || ending){if(within==42000){0.56}else{0.93}}else{0}
+ let a=if((sec>=8 && sec<16) || (sec>=20 && sec<28)){1}else{0}
+ let g=if((sec>=1.75 && sec<3.08) || (sec>=4 && sec<5.39) || (sec>=6.625 && sec<7.34) || (sec>=10.70 && sec<11.57) || (sec>=14.40 && sec<15.14) || (sec>=15.77 && sec<18.93) || (sec>=22.53 && sec<23.5) || (sec>=26.55 && sec<27.45) || (sec>=31.25 && sec<33.82)){1}else{0}
+ let x=if(sec<8){0.45-0.4*cos(sec*2.8)}else{0.5+0.47*sin(sec*(if(sec<20){1.19}else{2.05}))}
+ let y=if(sec<4){0.18}else{if(sec<8){0.82}else{min(0.99,0.51+0.46*cos(sec*0.74))}}
+
+ play(now,x,y,g,h,a,4)}

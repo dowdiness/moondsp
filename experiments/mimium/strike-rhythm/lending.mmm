@@ -1,0 +1,88 @@
+// Four two-bit cells. Memory is sampled once per two-bar phrase.
+fn digit(word,j){floor(word/(4^j))%4}
+fn dice(phrase,salt){
+ let z=(173+phrase*379+salt*587)%65521
+ (((z*z+7919)%65521)*229%65521)/65521
+}
+fn remember(pair,write,boundary){
+ let old=self
+ if(boundary && pair==0){228}else{
+ if(boundary && dice(pair,4)<write){
+ let j=floor(dice(pair,2)*4)
+ let v=digit(old,j)
+ let next=(v+1+floor(dice(pair,3)*3))%4
+ old+(next-v)*4^j
+ }else{old}}
+}
+fn latch(v,edge){if(edge>0){v}else{self}}
+fn turns(flip){if(flip>0){1-self}else{self}}
+fn noise_state(){(self*173+127)%65521}
+fn age(hit){if(hit>0){0}else{self+1}}
+fn voice(kind,vel,token,rate){
+ let event=vel>0
+ let t=age(event)/rate
+ let v=latch(vel,event)
+ let tone=latch(kind,event)
+ let note=latch(token,event)
+ let n=noise_state()/32760-1
+ let f=if(tone==1){49}else{if(tone==2){177}else{if(tone==3){1800}else{180*2^(note/5)}}}
+ let fall=if(tone==1){13}else{if(tone==2){25}else{if(tone==3){74}else{19}}}
+ let ph=6.2831853*(f*t+if(tone==1){2.2*(1-2.71828^(0-60*t))}else{0})
+ let wave=if(tone==1){sin(ph)}else{if(tone==2){0.64*n+0.36*sin(ph)}else{if(tone==3){0.7*n+0.3*sin(ph*2.27)}else{0.65*sin(ph)+0.35*sin(ph*2.71)}}}
+ v*wave*(1-2.71828^(0-1850*t))*2.71828^(0-fall*t)*0.68
+}
+fn rhythm(frame,rate,memory,depth,keep,mode){
+ let beat=floor(frame/(rate/2))
+ let offset=frame-ceil(beat*rate/2)
+ let edge=offset==0
+ let j=beat%4
+ let pair=floor(beat/8)
+ let first=beat%8<4
+ let boundary=edge*(beat%8==0)
+ let writing=max(0,1-2*memory)
+ let word=remember(pair,writing,boundary)
+ let shift=latch(if(memory>0.67){if(memory>0.86){2}else{1}}else{0},boundary)
+ let token=if(edge){if(mode==1){floor(4*dice(beat,9))}else{digit(word,(j+shift)%4)}}else{0}
+ let code=latch(token,edge)
+ let flip=if(edge){if(mode==1){token>=2}else{0}}else{0}
+ let path=turns(flip)
+ let route=if(mode==1){path}else{code>=2}
+ let d=latch(depth,boundary)
+ let mirror=latch(keep,boundary)
+ // One downbeat per quarter. The offbeat changes owner; the previous tail is choked.
+ let anchor=if(j%2==0){1}else{2}
+ let kind=if(route){4}else{3}
+ let base=0.50+code*0.095
+ let off=offset==floor(rate/4)
+ let eligible=if(mode==5){1}else{code>=2}
+ let lend=if(mode>=3 && eligible){if(mode==5){depth}else{d}}else{0}
+ let record=first*off
+ let cell0=latch(base*lend,record*(j==0))
+ let cell1=latch(base*lend,record*(j==1))
+ let cell2=latch(base*lend,record*(j==2))
+ let cell3=latch(base*lend,record*(j==3))
+ let reverse=latch(keep,edge*(beat%8==4))
+ let readBeat=if(mode==5 && reverse>=0.5){3-j}else{j}
+ let stored=if(readBeat==0){cell0}else{if(readBeat==1){cell1}else{if(readBeat==2){cell2}else{cell3}}}
+ // In mirror mode the return walks the four stored beats backwards.
+ let back=latch(if(mode==5){digit(word,(readBeat+shift)%4)}else{if(mode==4 && mirror>=0.5){digit(word,(3-j+shift)%4)}else{code}},edge)
+ let later=offset==floor(rate*(if(back%2==0){2.0/3}else{5.0/6})/2)
+ let original=if(first){base*(1-lend)}else{base}
+ let returned=if(first){0}else{if(mode==5){stored}else{if(mode<3 || back<2){0}else{(0.50+back*0.095)*d}}}
+ let k=if(edge){anchor}else{if(off && original>0){kind}else{if(later && returned>0){if(back<2){3}else{4}}else{0}}}
+ let v=if(edge){if(anchor==1){1}else{0.82}}else{if(off){original}else{if(later){returned}else{0}}}
+ let pitch=if(later && returned>0){back}else{code}
+ let audio=voice(k,v,pitch,rate)
+ (audio,k,v,pitch,word)
+}
+
+
+fn dsp(){let pair=floor(now/(samplerate*4))
+let levels=[0,0,0,0,0,0.45,0.9,1,0,0.45,0.9,1,1,0,0,0.72,0.8,0.6,0.4,0.2,1,1,1,1,0,0.85,0,0.85,0,0,0,0]
+ let beat=floor(now/(samplerate/2))
+ let p=min(7,pair)
+ let m=if(p==4 || p==5){0}else{if(p==6){0.96}else{0.5}}
+ let d=if(beat%8<4){levels[p*4+beat%4]}else{0}
+ let f=if(p==2 || p==4 || p==6){1}else{0}
+ let (audio,k,v,c,w)=rhythm(now,samplerate,m,d,f,5)
+ audio}

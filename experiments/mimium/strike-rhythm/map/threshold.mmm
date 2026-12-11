@@ -1,0 +1,115 @@
+fn attenuation(x){2.718281828459045^x}
+// A tick is emitted on frame zero, then on integer phase wrap.
+fn phase(bpm){if(now==0){0}else{(self+bpm)%(15*samplerate)}}
+fn counter(tick){self+tick}
+fn elapsed(hit){if(hit>0){0}else{self+1}}
+fn gain(hit){if(hit>0){hit}else{self}}
+fn grain_state(factor,bias){(self*factor+bias)%65521}
+fn diff(v){let old=mem(v)
+ v-old}
+fn drumkit(k,s,h){
+ let kt=elapsed(k)/samplerate
+ let st=elapsed(s)/samplerate
+ let ht=elapsed(h)/samplerate
+ let kn=gain(k)
+ let sn=gain(s)
+ let hn=gain(h)
+ let body=sin(6.2831853*(49*kt+2.4*(1-attenuation(0-kt*55))))
+ let sand=grain_state(173,127)/32760-1
+ let air=diff(grain_state(251,197)/32760)/2
+ let kick=kn*body*attenuation(0-kt*13)
+ let snare=sn*(0.62*sand+0.38*sin(1160*st))*attenuation(0-st*22)*(1-attenuation(0-st*1800))
+ let hat=hn*air*attenuation(0-ht*55)*(1-attenuation(0-ht*3200))
+ 0.48*kick+0.32*snare+0.22*hat
+}
+
+let bank00=[1.000000,0.000000,0.000000,0.000000,0.888889,0.000000,0.000000,0.000000,0.888889,0.000000,0.000000,0.000000,0.888889,0.000000,0.000000,0.222222]
+let bank01=[0.000000,0.000000,0.000000,0.000000,1.000000,0.000000,0.000000,0.111111,0.000000,0.000000,0.000000,0.000000,1.000000,0.000000,0.000000,0.000000]
+let bank02=[0.888889,0.000000,0.555556,0.000000,0.777778,0.000000,0.555556,0.000000,0.888889,0.000000,0.555556,0.000000,0.777778,0.000000,0.555556,0.222222]
+let bank10=[1.000000,0.000000,0.000000,0.222222,0.000000,0.000000,0.888889,0.000000,0.000000,0.000000,0.777778,0.000000,0.000000,0.000000,0.111111,0.000000]
+let bank11=[0.000000,0.000000,0.000000,0.000000,1.000000,0.000000,0.000000,0.333333,0.000000,0.000000,0.222222,0.000000,0.888889,0.000000,0.000000,0.444444]
+let bank12=[0.777778,0.000000,0.666667,0.000000,0.444444,0.000000,1.000000,0.000000,0.666667,0.000000,0.333333,0.000000,0.444444,0.000000,0.888889,0.333333]
+let bank20=[1.000000,0.000000,0.000000,0.000000,0.000000,0.000000,0.000000,0.111111,0.000000,0.000000,0.666667,0.000000,0.000000,0.000000,0.000000,0.000000]
+let bank21=[0.000000,0.000000,0.000000,0.000000,0.000000,0.111111,0.000000,0.000000,1.000000,0.000000,0.000000,0.000000,0.000000,0.000000,0.000000,0.222222]
+let bank22=[0.888889,0.000000,0.444444,0.000000,0.000000,0.000000,0.333333,0.000000,0.888889,0.000000,0.444444,0.000000,0.000000,0.000000,0.333333,0.000000]
+let bank30=[1.000000,0.000000,0.000000,0.777778,0.000000,0.000000,0.000000,0.000000,0.888889,0.000000,0.000000,0.666667,0.000000,0.000000,0.888889,0.000000]
+let bank31=[0.000000,0.000000,0.000000,0.222222,0.000000,0.000000,0.777778,0.000000,1.000000,0.000000,0.000000,0.000000,0.000000,0.444444,0.000000,0.000000]
+let bank32=[0.333333,0.000000,0.666667,0.000000,0.888889,0.000000,0.333333,0.000000,0.777778,0.000000,0.666667,0.000000,0.888889,0.000000,0.333333,0.444444]
+fn at0(v,i){if(v==0){bank00[i]}else{if(v==1){bank01[i]}else{bank02[i]}}}
+fn at1(v,i){if(v==0){bank10[i]}else{if(v==1){bank11[i]}else{bank12[i]}}}
+fn at2(v,i){if(v==0){bank20[i]}else{if(v==1){bank21[i]}else{bank22[i]}}}
+fn at3(v,i){if(v==0){bank30[i]}else{if(v==1){bank31[i]}else{bank32[i]}}}
+fn mix(a,b,t){a+(b-a)*t}
+fn bounded(x){if(x>1){1}else{if(x<0){0}else{x}}}
+fn map_strength(v,i,x,y){
+ mix(mix(at0(v,i),at1(v,i),x),mix(at2(v,i),at3(v,i),x),y)
+}
+// Indexed random draw: independent addresses per voice and step.
+fn draw(epoch,v,i,salt){
+ let a=(173+epoch*211+v*997+i*401+salt*41)%65521
+ let b=(a*a+3191)%65521
+ ((b*251+1237)%65521)/65521
+}
+fn articulate(w,d,v,i,e,mode){
+ let cut=1-d
+ let amp=0.2+0.8*w
+ let coin=draw(e,v,i,0)
+ if(d<=0 || w<=0){0}else{
+ if(mode<=1){if(w>cut){if(w>=0.8){1}else{0.67}}else{0}}else{
+ if(mode==2){let soft=bounded((w-cut+0.18)/0.36)
+ if(soft*amp>=0.14){soft*amp}else{0}}else{
+ if(mode==3){if(coin<bounded(2*d*w)){amp}else{0}}else{
+ if(w>=0.72 && w>cut){amp}else{
+ if(w>cut*0.50 && coin<bounded(d*w*1.35)){amp*0.74}else{0}}
+ }}}}
+}
+// Eight adjacent pairs. The mask changes by toggling one pair at a bar boundary.
+fn evolve(bar,amount,locked){
+ let old=self
+ let pair=floor(8*draw(bar,2,0,3))
+ let bit=2^pair
+ if(bar>0 && locked==0 && draw(bar,1,0,5)<amount){
+ if(floor(old/bit)%2==0){old+bit}else{old-bit}
+ }else{old}
+}
+fn hold_value(x,update){if(update>0){x}else{self}}
+fn handoff(send,tick){
+ let (last,prev)=self
+ if(tick>0){(send,last)}else{(last,prev)}
+}
+fn pair_index(i,mask){
+ let pair=floor(i/2)
+ if(floor(mask/(2^pair))%2==1){2*pair+1-i%2}else{i}
+}
+fn dsp(){
+ 
+ let tempo=120
+ let ph=phase(tempo)
+ let tick=if(ph<tempo || now==0){1}else{0}
+ let n=counter(tick)-1
+ let i=n%16
+ let bar=floor(n/16)
+ let p=bounded(n/63)
+ let start=tick*(i==0)
+ let locked=0
+ let capture=tick*(locked==0 || n==0)
+ let x=hold_value(p,capture)
+ let y=hold_value(1-abs(2*p-1),capture)
+ let d=hold_value(0.52,capture)
+ let m=0
+ let reply=hold_value(0,capture)
+ let mask=if(start>0){evolve(bar,m,locked)}else{0}
+ let bits=hold_value(mask,start)
+ let (k,s,basehat)=if(tick>0){
+ let ki=map_strength(0,i,x,y)
+ let si=map_strength(1,i,x,y)
+ let hi=map_strength(2,i,x,y)
+ let k=articulate(ki,d,0,i,bar,1)
+ let s=articulate(si,d,1,i,bar,1)
+ let h=articulate(hi,d,2,i,bar,1)
+ (k,s,h)
+ }else{(0,0,0)}
+ let h=basehat
+ let sound=drumkit(k,s,h)
+ sound
+}
