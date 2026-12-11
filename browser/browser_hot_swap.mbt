@@ -2,13 +2,9 @@
 let compiled_hot_swap : GraphSlot[@moondsp.LivePatch[String]] = GraphSlot(compile=fn(
   ctx,
 ) raise {
-  let active : @moondsp.Patch[String] = try! bind_params(
-    try! @moondsp.Patch([
-      ("constant", @moondsp.Node::constant(BROWSER_HOT_SWAP_OLD_CONSTANT)),
-      ("out", @moondsp.Node::output("constant")),
-    ]),
-    [],
-  )
+  let active : @moondsp.Patch[String] = try! @moondsp.Patch::build(b => {
+    b.constant(BROWSER_HOT_SWAP_OLD_CONSTANT)
+  })
   @moondsp.LivePatch(
     active,
     ctx,
@@ -43,13 +39,9 @@ pub fn queue_compiled_hot_swap() -> Bool {
     Some(h) => h
     None => return set_browser_not_initialized("compiled_hot_swap.queue")
   }
-  let replacement : @moondsp.Patch[String] = try! bind_params(
-    try! @moondsp.Patch([
-      ("constant", @moondsp.Node::constant(BROWSER_HOT_SWAP_NEW_CONSTANT)),
-      ("out", @moondsp.Node::output("constant")),
-    ]),
-    [],
-  )
+  let replacement : @moondsp.Patch[String] = try! @moondsp.Patch::build(b => {
+    b.constant(BROWSER_HOT_SWAP_NEW_CONSTANT)
+  })
   try hot_swap.swap(replacement) catch {
     RecompileRejected(error) =>
       set_browser_compile_error("compiled_hot_swap.queue", error)

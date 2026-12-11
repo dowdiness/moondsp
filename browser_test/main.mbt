@@ -227,24 +227,19 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
       return false
     }
   }
-  let document = try! @moondsp.Patch([
-    (
+  let patch = try! @moondsp.Patch::build(b => {
+    let constant = b.param(
       "constant",
-      @moondsp.Node::constant(BROWSER_TEST_FEEDBACK_DEFAULT_CONSTANT),
-    ),
-    ("mix", @moondsp.Node::mix("constant", "clip")),
-    ("gain", @moondsp.Node::gain("mix", BROWSER_TEST_FEEDBACK_DEFAULT_GAIN)),
-    ("clip", @moondsp.Node::clip("gain", BROWSER_TEST_FEEDBACK_CLIP_THRESHOLD)),
-    ("out", @moondsp.Node::output("clip")),
-  ])
-  let graph = @moondsp.AudioPatch(
-    document.with_controls([
-      @moondsp.Binding::param(key="constant", node="constant", param=Value),
-      @moondsp.Binding::param(key="gain", node="gain", param=Gain),
-    ]),
-    context,
-    channels=Mono,
-  ) catch {
+      default=BROWSER_TEST_FEEDBACK_DEFAULT_CONSTANT,
+    )
+    b.feedback(prev => {
+      (constant + prev)
+      .gain(BROWSER_TEST_FEEDBACK_DEFAULT_GAIN)
+      .bind("gain", Gain)
+      .clip(BROWSER_TEST_FEEDBACK_CLIP_THRESHOLD)
+    })
+  })
+  let graph = @moondsp.AudioPatch(patch, context, channels=Mono) catch {
     _ => {
       reset_compiled_graph()
       return false

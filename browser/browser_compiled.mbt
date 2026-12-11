@@ -17,22 +17,6 @@ fn bind_params(
 }
 
 ///|
-/// Compile `patch` with `params` bound, requiring `channels` outputs.
-fn compile_graph(
-  patch : @moondsp.Patch[Unit],
-  params : Array[(String, @moondsp.NodeParam)],
-  ctx : @moondsp.DspContext,
-  channels : @moondsp.Channels,
-) -> @moondsp.AudioPatch[String] raise @moondsp.PatchCompileError {
-  @moondsp.AudioPatch(
-    // Every caller binds a constant patch by constant names.
-    try! bind_params(patch, params),
-    ctx,
-    channels~,
-  )
-}
-
-///|
 /// The proof graph and the batch each block stages, its slots resolved once.
 priv struct CompiledProof {
   graph : @moondsp.AudioPatch[String]
@@ -43,23 +27,14 @@ priv struct CompiledProof {
 
 ///|
 let compiled : GraphSlot[CompiledProof] = GraphSlot(compile=fn(ctx) raise {
-  let graph = compile_graph(
-    try! @moondsp.Patch([
-      (
-        "osc",
-        @moondsp.Node::oscillator(
-          @moondsp.Waveform::Triangle,
-          BROWSER_COMPILED_DEFAULT_FREQ,
-        ),
-      ),
-      ("gain", @moondsp.Node::gain("osc", BROWSER_COMPILED_DEFAULT_GAIN)),
-      ("clip", @moondsp.Node::clip("gain", BROWSER_COMPILED_CLIP_THRESHOLD)),
-      ("out", @moondsp.Node::output("clip")),
-    ]),
-    [("osc", Frequency), ("gain", Gain)],
-    ctx,
-    Mono,
-  )
+  let patch = try! @moondsp.Patch::build(b => {
+    b
+    .triangle(b.param("osc", default=BROWSER_COMPILED_DEFAULT_FREQ))
+    .gain(BROWSER_COMPILED_DEFAULT_GAIN)
+    .bind("gain", Gain)
+    .clip(BROWSER_COMPILED_CLIP_THRESHOLD)
+  })
+  let graph = @moondsp.AudioPatch(patch, ctx, channels=Mono)
   let freq = graph.control("osc").unwrap()
   let gain = graph.control("gain").unwrap()
   { graph, batch: @moondsp.ControlUpdate(capacity=2), freq, gain, }

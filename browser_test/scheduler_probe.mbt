@@ -45,28 +45,21 @@ let scheduler_probe_last_error : @ref.Ref[String] = Ref("")
 ///|
 fn scheduler_probe_synth_template(
   waveform : @moondsp.Waveform,
-) -> @moondsp.Patch[Unit] {
-  try! @moondsp.Patch([
-    ("osc", @moondsp.Node::oscillator(waveform, 440.0)),
-    (
-      "env",
-      @moondsp.Node::adsr(attack=0.002, decay=0.8, sustain=0.08, release=0.02),
-    ),
-    (
-      "voice",
-      @moondsp.Node::envelope_gain(input="osc", envelope="env", level=0.5),
-    ),
-    (
-      "filter",
-      @moondsp.Node::biquad(
-        input="voice",
-        mode=@moondsp.BiquadMode::LowPass,
-        cutoff_hz=8000.0,
-        q=0.707,
-      ),
-    ),
-    ("out", @moondsp.Node::output("filter")),
-  ])
+) -> @moondsp.Patch[@moondsp.Control] {
+  try! @moondsp.Patch::build(b => {
+    let osc = b.oscillator(
+      b.param(@moondsp.Control::Note, default=440.0),
+      waveform~,
+    )
+    let env = b.adsr(
+      gate=b.gate(@moondsp.Control::Gate),
+      attack=0.002,
+      decay=0.8,
+      sustain=0.08,
+      release=0.02,
+    )
+    osc.apply_envelope(env, level=0.5).lowpass(cutoff_hz=8000.0, q=0.707)
+  })
 }
 
 ///|
@@ -99,20 +92,7 @@ fn init_scheduler_probe_graph_with_waveform(
       return false
     }
   }
-  let bindings = [
-    @moondsp.Binding::param(
-      key=@moondsp.Control::Note,
-      node="osc",
-      param=@moondsp.NodeParam::Frequency,
-    ),
-    @moondsp.Binding::gate(key=@moondsp.Control::Gate, node="env"),
-  ]
-  let bound = scheduler_probe_synth_template(waveform).with_controls(bindings) catch {
-    _ => {
-      reset_scheduler_probe_graph()
-      return false
-    }
-  }
+  let bound = scheduler_probe_synth_template(waveform)
   try @moondsp.VoicePool(bound, ctx, max_voices=24) catch {
     _ => {
       reset_scheduler_probe_graph()
