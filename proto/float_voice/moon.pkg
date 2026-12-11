@@ -1,0 +1,16 @@
+// Issue #458 stage B prototypes: Float / Q0.32 voice hot-path parts, measured
+// against the unchanged Double implementation in `dsp`. Not production code:
+// no package outside tests, scripts and benchmarks may import it. It imports
+// no moondsp package, so an embedded benchmark can copy it next to any
+// moondsp revision. See docs/performance/float-study/voice.md.
+import {
+  "moonbitlang/core/float",
+  "moonbitlang/core/math",
+}
+
+import {
+  "dowdiness/moondsp/dsp",
+  "moonbitlang/core/bench",
+  "moonbitlang/core/double",
+  "moonbitlang/quickcheck" @qc,
+} for "test"

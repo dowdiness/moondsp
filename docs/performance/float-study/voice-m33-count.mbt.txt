@@ -1,0 +1,124 @@
+// Main package for docs/performance/float-study/voice-m33-count.py. It runs
+// Sapling's own calibration parts (float_mul_add, float_sin_poly,
+// osc_q32_f_poly, whose board times are known) and the prototype HitVoice,
+// with a marker call between runs so an emulator can count the Cortex-M33
+// instructions each executes. Blocks 0-5 strike every block, alternating two
+// STRIKE-like tunings; blocks 6-7 render a voice that was never struck.
+
+///|
+extern "c" fn marker(block : Int) -> Unit = "fv_marker"
+
+///|
+/// Sapling's `time_runs` inner loop (dsp_bench_pico2h_backend/main.mbt at
+/// 1d61b1d): `calls` calls of `body` through a closure, summed in its type.
+fn[T : Add + Default] run_calls(calls : Int, body : () -> T) -> T {
+  let mut sum = Default::default()
+  for _ in 0..<calls {
+    sum = sum + body()
+  }
+  sum
+}
+
+///|
+/// Sapling's `sin_poly_f`, unchanged.
+fn sin_poly_f(x : Float) -> Float {
+  let pi = Float::from_double(@math.PI)
+  let half_pi = pi * 0.5
+  let x = if x > half_pi { pi - x } else if x < -half_pi { -pi - x } else { x }
+  let x2 = x * x
+  x *
+  (
+    1.0 +
+    x2 *
+    (
+      -0.16666666666666666 +
+      x2 *
+      (
+        0.008333333333333333 +
+        x2 * (-1.984126984126984e-4 + x2 * 2.7557319223985893e-6)
+      )
+    )
+  )
+}
+
+///|
+priv struct FixedPhase {
+  mut turns : UInt
+  step : UInt
+}
+
+///|
+fn FixedPhase::advance(self : FixedPhase) -> Float {
+  self.turns = self.turns + self.step
+  Float::from_int(self.turns.reinterpret_as_int()) *
+  Float::from_double(2.3283064365386963e-10)
+}
+
+///|
+fn main {
+  // Calibration: Sapling's parts measured on the board (SRAM, 9e6f703),
+  // called through closures in an array as Sapling's `measure` does.
+  let calls = 1024
+  let mut x : Float = 0.5
+  let pi = Float::from_double(@math.PI)
+  let mut poly_phase : Float = 0.0
+  let fixed : FixedPhase = { turns: 0, step: 23410000 }
+  let parts : Array[() -> Float] = [
+    () => 0.0,
+    () => {
+      x = x * 0.999 + 0.001
+      x
+    },
+    () => {
+      poly_phase = if poly_phase >= pi { poly_phase - 2.0 * pi } else { poly_phase + 0.01 }
+      sin_poly_f(poly_phase)
+    },
+    () => sin_poly_f(fixed.advance() * Float::from_double(6.283185307179586)),
+  ]
+  let mut keep : Float = 0.0
+  for i, part in parts {
+    marker(100 + i)
+    keep = keep + run_calls(calls, part)
+  }
+  marker(104)
+  // The candidate voice, STRIKE-shaped, at 32 kHz.
+  let rate = 32000.0
+  let tuning = (hz : Double, ratio : Double, peak : Double, decay_s : Double, drop : Double, drive : Double) => {
+    @float_voice.HitTuning(
+      step_turns=hz / rate,
+      ratio~,
+      peak_turns=peak,
+      decay_samples=decay_s * rate,
+      depth_decay_share=0.3,
+      pitch_drop_ratio=drop,
+      pitch_drop_decay_samples=0.035 * rate,
+      drive~,
+    )
+  }
+  let kick = tuning(55.0, 1.5, 0.6, 0.3, 2.0, 1.5)
+  let snare = tuning(180.0, 2.3, 0.35, 0.15, 1.0, 1.0)
+  let voice = @float_voice.HitVoice(
+    attack_samples=0.003 * rate,
+    glide_samples=(0.003 * rate).ceil().to_int(),
+    tuning=kick,
+  )
+  let idle = @float_voice.HitVoice(
+    attack_samples=0.003 * rate,
+    glide_samples=(0.003 * rate).ceil().to_int(),
+    tuning=kick,
+  )
+  let block = FixedArray::make(256, (0.0 : Float))
+  // Blocks 0-5: struck every block, alternating; 6-7: never struck.
+  for b in 0..<8 {
+    marker(b)
+    if b < 6 {
+      voice.strike(if b % 2 == 0 { kick } else { snare })
+      marker(50 + b)
+      voice.render(block)
+    } else {
+      idle.render(block)
+    }
+  }
+  marker(8)
+  marker(Float::to_int(block[0] * 1000.0 + keep))
+}

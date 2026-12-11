@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Fail when a call reachable from audited render-path types (`Sequencer`,
-`StepCursor`, `Steps`, `Clock`, `BandLimitedOscillator`, or
-`FractionalDelayLine`) other than their constructors can allocate, in the
-generated native C of scripts/native_render_allocations.
+`StepCursor`, `Steps`, `Clock`, `BandLimitedOscillator`,
+`FractionalDelayLine`, and the #458 voice prototypes in proto/float_voice)
+other than their constructors can allocate, in the generated native C of
+scripts/native_render_allocations.
 
 Every call reachable from those methods, on every path and for every payload
 type the probe plays, must be a MoonBit function of the program or one of
@@ -41,6 +42,25 @@ TYPES = (
             "19FractionalDelayLine19FractionalDelayLine",
             "19FractionalDelayLine19set__delay__samples",
         ),
+    ),
+    # #458 stage B prototypes. Their constructors allocate; `StepQ32::from_turns`
+    # prepares a step from validated turns and aborts otherwise.
+    ("12float__voice", "8HitVoice", ("8HitVoice8HitVoice",)),
+    ("12float__voice", "6OscQ32", ("6OscQ326OscQ32",)),
+    ("12float__voice", "8OscFloat", ("8OscFloat8OscFloat",)),
+    ("12float__voice", "15OscDoubleNarrow", ("15OscDoubleNarrow15OscDoubleNarrow",)),
+    ("12float__voice", "13OscDoublePoly", ("13OscDoublePoly13OscDoublePoly",)),
+    ("12float__voice", "7StepQ32", ("7StepQ3211from__turns",)),
+    ("12float__voice", "9RampFloat", ("9RampFloat9RampFloat",)),
+    ("12float__voice", "10RampDouble", ("10RampDouble10RampDouble",)),
+    ("12float__voice", "9AdsrCount", ("9AdsrCount9AdsrCount",)),
+    ("12float__voice", "10AdsrDouble", ("10AdsrDouble10AdsrDouble",)),
+    ("12float__voice", "9AdsrFloat", ("9AdsrFloat9AdsrFloat",)),
+    ("12float__voice", "15StepSmootherQ32", ("15StepSmootherQ3215StepSmootherQ32",)),
+    (
+        "12float__voice",
+        "18StepSmootherDouble",
+        ("18StepSmootherDouble18StepSmootherDouble",),
     ),
 )
 METHODS = (
@@ -84,6 +104,15 @@ METHODS = (
     "delay__samples",
     "feedback",
     "max__delay__samples",
+    "tick__sine",
+    "strike",
+    "render",
+    "set__target",
+    "gate__on",
+    "gate__off",
+    "configure",
+    "anchor",
+    "from__turns__float",
 )
 REQUIRED = (
     "begin__block",
@@ -97,6 +126,10 @@ REQUIRED = (
     "tick__with__delay",
     "process",
     "process__modulated",
+    "tick__sine",
+    "strike",
+    "render",
+    "from__turns__float",
 )
 
 NON_ALLOCATING = {
@@ -108,6 +141,7 @@ NON_ALLOCATING = {
     "moonbit_incref_cycle_free",
     "moonbit_decref_cycle_free",
     "fabs",
+    "fabsf",
 }
 
 C_KEYWORDS = {"if", "while", "for", "switch", "return", "sizeof"}
@@ -187,7 +221,7 @@ def main():
         print(f"  {call}")
     print(
         f"{len(roots)} Sequencer, StepCursor, Steps, Clock, "
-        f"BandLimitedOscillator and FractionalDelayLine functions: "
+        f"BandLimitedOscillator, FractionalDelayLine and proto/float_voice functions: "
         f"{'may allocate' if offending else 'ok'}"
     )
     sys.exit(1 if offending else 0)

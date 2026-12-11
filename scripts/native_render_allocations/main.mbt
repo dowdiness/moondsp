@@ -325,6 +325,155 @@ fn main {
     play_shared(doubles, double_groove, d => d) +
     play_shared(accents, accent_groove, a => a.level) +
     probe_bandlimited_osc() +
-    probe_fractional_delay(),
+    probe_fractional_delay() +
+    probe_float_voice() +
+    probe_double_voice_parts(),
   )
+}
+
+///|
+/// The #458 stage B prototypes' per-sample and per-event calls
+/// (proto/float_voice).
+fn probe_float_voice() -> Double {
+  let tuning = (hz : Double, ratio : Double, drop : Double) => {
+    @float_voice.HitTuning(
+      step_turns=hz / 48000.0,
+      ratio~,
+      peak_turns=0.5,
+      decay_samples=14400.0,
+      depth_decay_share=0.3,
+      pitch_drop_ratio=drop,
+      pitch_drop_decay_samples=1680.0,
+      drive=1.5,
+    )
+  }
+  let kick = tuning(55.0, 1.5, 2.0)
+  let snare = tuning(180.0, 2.3, 1.0)
+  let voice = @float_voice.HitVoice(
+    attack_samples=144.0,
+    glide_samples=144,
+    tuning=kick,
+  )
+  let block = FixedArray::make(128, (0.0 : Float))
+  let keep = match @float_voice.Keep::of_seconds(0.02, 48000.0) {
+    Some(keep) => keep
+    None => abort("keep")
+  }
+  let low = @float_voice.StepQ32::from_turns(220.0 / 48000.0)
+  let high = @float_voice.StepQ32::from_turns(440.0 / 48000.0)
+  let fixed = @float_voice.OscQ32()
+  let float = @float_voice.OscFloat()
+  let narrow = @float_voice.OscDoubleNarrow()
+  let poly = @float_voice.OscDoublePoly()
+  let smoother = @float_voice.StepSmootherQ32(low, keep~)
+  let wide_smoother = @float_voice.StepSmootherDouble(low.turns(), keep~)
+  let ramp = @float_voice.RampFloat(0.0, length=144)
+  let wide_ramp = @float_voice.RampDouble(0.0, length=144)
+  let env = @float_voice.AdsrCount(
+    attack=144.0,
+    decay=4800.0,
+    sustain=0.5,
+    release=960.0,
+  )
+  let wide_env = @float_voice.AdsrDouble(
+    attack=144.0,
+    decay=4800.0,
+    sustain=0.5,
+    release=960.0,
+  )
+  let float_env = @float_voice.AdsrFloat(
+    attack=144.0,
+    decay=4800.0,
+    sustain=0.5,
+    release=960.0,
+  )
+  let mut sum : Float = 0.0
+  let mut wide_sum = 0.0
+  for b in 0..<200 {
+    voice.strike(if b % 2 == 0 { kick } else { snare })
+    voice.render(block)
+    sum = sum + block[0] + block[127]
+    smoother.set_target(if b % 2 == 0 { high } else { low })
+    wide_smoother.set_target(
+      if b % 2 == 0 {
+        high.turns()
+      } else {
+        low.turns()
+      },
+    )
+    ramp.set_target(if b % 2 == 0 { 1.0 } else { -1.0 })
+    wide_ramp.set_target(if b % 2 == 0 { 1.0 } else { -1.0 })
+    if b % 20 == 0 {
+      env.gate_on()
+      wide_env.gate_on()
+      float_env.gate_on()
+      env.configure(attack=96.0, decay=4800.0, sustain=0.25, release=960.0)
+    } else if b % 20 == 10 {
+      env.gate_off()
+      wide_env.gate_off()
+      float_env.gate_off()
+    }
+    for i in 0..<128 {
+      let offset = block[i] * 1.7
+      let step = smoother.tick()
+      sum = sum +
+        fixed.tick_sine(step~, phase_offset_turns=offset) +
+        float.tick_sine(step=0.01, phase_offset_turns=offset) +
+        narrow.tick_sine(step=wide_smoother.tick(), phase_offset_turns=offset) +
+        poly.tick_sine(step=0.01, phase_offset_turns=offset) +
+        ramp.tick() +
+        env.tick() +
+        wide_env.tick() +
+        float_env.tick() +
+        @float_voice.sine_of_turns(block[i]) +
+        Float::from_int(@float_voice.StepQ32::from_turns_float(offset).units())
+      wide_sum = wide_sum + wide_ramp.tick()
+    }
+  }
+  sum.to_double() + wide_sum
+}
+
+///|
+/// The unchanged Double voice parts the #458 prototypes are compared with,
+/// so the generated-code check sees both in one program. Not audited here:
+/// they are the baseline.
+fn probe_double_voice_parts() -> Double {
+  let rate = @dsp.SampleRate(48000.0) catch { _ => abort("rate") }
+  let low = @dsp.PhaseStep::from_valid(220.0, rate)
+  let high = @dsp.PhaseStep::from_valid(440.0, rate)
+  let osc = @dsp.Oscillator()
+  let modulator = @dsp.Oscillator()
+  let ramp = @dsp.ParamRamp(
+    low,
+    duration=@dsp.RampTime::from_valid(0.003, rate),
+  )
+  let smoother = @dsp.ParamSmoother(
+    low,
+    smoothing=@dsp.SmoothingTime::from_valid(0.02, rate),
+  )
+  let env = @dsp.Adsr(
+    attack=@dsp.StageTime::from_valid(0.003, rate),
+    decay=@dsp.StageTime::from_valid(0.3, rate),
+    sustain=@dsp.SustainLevel::from_valid(0.5),
+    release=@dsp.StageTime::from_valid(0.1, rate),
+  )
+  let mut sum = 0.0
+  for b in 0..<200 {
+    ramp.set_target(if b % 2 == 0 { high } else { low })
+    smoother.set_target(if b % 2 == 0 { low } else { high })
+    if b % 20 == 0 {
+      env.gate_on()
+    } else if b % 20 == 10 {
+      env.gate_off()
+    }
+    for _ in 0..<128 {
+      let modulation = modulator.tick_sine(step=ramp.tick())
+      sum = sum +
+        osc
+        .tick_sine(step=smoother.tick(), phase_offset_turns=modulation)
+        .to_double() +
+        env.tick().to_double()
+    }
+  }
+  sum
 }

@@ -170,8 +170,12 @@ check_manifest "browser_test/moon.pkg" '^(dowdiness/moondsp)$'
 check_manifest "scripts/render_allocations/moon.pkg" '^(dowdiness/moondsp/(control|dsp|examples/step_hits|graph|transport|voice))$'
 # The graph-free step-hits demo: a transport sequencer driving one DSP voice.
 check_manifest "examples/step_hits/moon.pkg" '^(dowdiness/moondsp/(dsp|transport))$'
-# The native probe of the transport and DSP hot-path operations.
-check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|transport))$'
+# The native probe of the transport and DSP hot-path operations, and of the
+# #458 voice prototypes beside the Double parts they are compared with.
+check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|proto/float_voice|transport))$'
+# #458 stage B prototypes: a leaf that an embedded benchmark can copy next to
+# any moondsp revision; its tests compare it with the unchanged `dsp`.
+check_manifest "proto/float_voice/moon.pkg" '^$' '^(dowdiness/moondsp/dsp)$'
 check_manifest "scripts/player_allocations/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|mini|pattern|player|score|sounds))$'
 check_manifest "cmd/main/moon.pkg" '^(dowdiness/moondsp/cli)$'
 check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/cli/(bank|check|render|render/limits))$'
@@ -218,6 +222,17 @@ while IFS= read -r manifest; do
     violations+=("$manifest imports dowdiness/moondsp/graph/vocab; import the graph facade instead")
   fi
 done < <(find . \( -path './.*' -o -path ./graph -o -name _build -o -name .mooncakes -o -name node_modules \) -prune -o -name moon.pkg -print)
+
+# Prototypes are evidence, not production: only the probes under scripts/ may
+# import them (docs/decisions/0044-voice-hot-path-numerics.md).
+while IFS= read -r manifest; do
+  case "$manifest" in
+    ./proto/* | ./scripts/*) continue ;;
+  esac
+  if manifest_imports "$manifest" | grep -E '^prod dowdiness/moondsp/proto/' >/dev/null; then
+    violations+=("$manifest imports a prototype under proto/; prototypes are not production code")
+  fi
+done < <(find . \( -path './.*' -o -name _build -o -name .mooncakes -o -name node_modules \) -prune -o -name moon.pkg -print)
 
 # ADR-0036, ADR-0041: the codecs, and the renderer, allocate and are
 # offline only. No audio-path package may import them in production code, even

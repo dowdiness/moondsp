@@ -1,6 +1,6 @@
 # Decision table: output width and what to retain between samples
 
-Proposal dated 2026-12-08. F = Float, D = Double, I = integer. High confidence means a contract or counterexample settles the question. Medium means representative cases support the recommendation, but it has not been verified on hardware or across the full range. Low means a hypothesis for a future design. The verification column lists release conditions, not passing results. [Baseline revision](https://github.com/dowdiness/moondsp/tree/7c7fcc048b4fba4728d2f048d88113ce71bf2ae8).
+Proposal dated 2026-12-08. The rows for oscillator phase and `PhaseStep`, ADSR, `ParamSmoother` and `ParamRamp` are re-evaluated with board-oriented prototypes in [voice.md](voice.md) and [ADR-0044 (proposed)](../../decisions/0044-voice-hot-path-numerics.md), which proposes Q0.32 phase and counted stages. F = Float, D = Double, I = integer. High confidence means a contract or counterexample settles the question. Medium means representative cases support the recommendation, but it has not been verified on hardware or across the full range. Low means a hypothesis for a future design. The verification column lists release conditions, not passing results. [Baseline revision](https://github.com/dowdiness/moondsp/tree/7c7fcc048b4fba4728d2f048d88113ce71bf2ae8).
 
 | Operation or data (current owner) | Recommended type | Rationale | Trade-offs | Verification | Confidence |
 |---|---|---|---|---|---|

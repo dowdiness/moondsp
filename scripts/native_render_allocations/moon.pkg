@@ -1,6 +1,7 @@
 // Run by scripts/check-native-render-allocations.py.
 import {
   "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/proto/float_voice",
   "dowdiness/moondsp/transport",
 }
 
