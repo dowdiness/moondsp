@@ -297,7 +297,7 @@ pub fn mul_adsr_peak(sample_rate : Double, block_size : Int32) -> Double {
   ) catch {
     _ => return -1.0
   }
-  ignore(graph.set("env", 1.0))
+  guard graph.set_gate("env", true) is Applied else { return -1.0 }
   graph.process()
   let buf = graph.left()
   for i in 0..<block_size; best = (0.0 : Float) {
