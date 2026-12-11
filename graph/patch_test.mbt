@@ -17,17 +17,18 @@ test "Patch::build wires signals with + / * / - and compiles to audio" {
 }
 
 ///|
-test "Patch::build supports inline bind, bind_gate, named, and ControlStatus" {
+test "Patch::build supports param, gate, named, and ControlStatus" {
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=8,
   )
   let synth : @graph.Patch[String] = @graph.Patch::build(p => {
-    let osc = p.saw(220.0).named("osc").bind("freq", Frequency)
+    let freq = p.param("freq", default=220.0)
+    let gate = p.gate("gate")
+    let osc = p.saw(freq).named("osc")
     let env = p
-      .adsr(attack=0.001, decay=0.05, sustain=0.8, release=0.05)
+      .adsr(gate~, attack=0.001, decay=0.05, sustain=0.8, release=0.05)
       .named("env")
-      .bind_gate("gate")
     (osc * env)
     .lowpass(cutoff_hz=1200.0, q=1.0)
     .named("filter")
@@ -74,8 +75,9 @@ test "Patch::build supports multi-target scaled bindings (ADR-0038)" {
     block_size=8,
   )
   let patch : @graph.Patch[String] = @graph.Patch::build(p => {
-    let osc1 = p.saw(440.0).bind("note", Frequency, unit=MidiToHz)
-    let osc2 = p.saw(440.0).bind("note", Frequency, unit=MidiToHz, scale=1.01)
+    let freq = p.param("note", default=440.0, unit=MidiToHz)
+    let osc1 = p.saw(freq)
+    let osc2 = p.saw(freq.gain(1.01))
     (osc1 + osc2).gain(0.2)
   })
   let audio = @graph.AudioPatch(patch, context)
@@ -209,9 +211,9 @@ test "Patch::build rejects signals mixed across different PatchBuilders" {
   }
   assert_true(ret_res is Err(CrossBuilderSignal))
 
-  // Passing a foreign signal to oscillator_from
+  // Passing a foreign signal to oscillator
   let osc_res : Result[@graph.Patch[Unit], @graph.PatchError] = Ok(
-    @graph.Patch::build(p => p.oscillator_from(foreign, waveform=Sine)),
+    @graph.Patch::build(p => p.oscillator(foreign, waveform=Sine)),
   ) catch {
     err => Err(err)
   }
@@ -246,11 +248,10 @@ test "ControlStatus covers gate, cell, and capacity errors" {
     block_size=4,
   )
   let patch : @graph.Patch[String] = @graph.Patch::build(p => {
-    let env = p
-      .adsr(attack=0.001, decay=0.05, sustain=0.5, release=0.05)
-      .bind_gate("gate")
+    let gate = p.gate("gate")
+    let env = p.adsr(gate~, attack=0.001, decay=0.05, sustain=0.5, release=0.05)
     p.value(key="send", name="send", min=0.0, max=1.0, default=0.5)
-    p.saw(220.0) * env
+    p.saw(p.constant(220.0)) * env
   })
   let audio = @graph.AudioPatch(patch, context)
   let gate = patch.control("gate").unwrap()
@@ -327,7 +328,7 @@ test "LivePatch unifies live topology edit and crossfade swap" {
 }
 
 ///|
-test "Signal::scale_unit, remap, shaped_by, and sine_from compose self-explanatorily" {
+test "Signal::map_unit, remap, apply_envelope, and sine compose self-explanatorily" {
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=8,
@@ -351,14 +352,23 @@ test "Signal::scale_unit, remap, shaped_by, and sine_from compose self-explanato
   assert_true(remap_audio.left().all(sample => (sample - 50.0).abs() < 0.01))
 
   let kick : @graph.Patch[String] = @graph.Patch::build(patch => {
-    let pitch_env = patch
-      .adsr(attack=0.0005, decay=0.04, sustain=0.0, release=0.04)
-      .bind_gate("gate")
-    let amp_env = patch
-      .adsr(attack=0.0005, decay=0.1, sustain=0.0, release=0.05)
-      .bind_gate("gate")
+    let gate = patch.gate("gate")
+    let pitch_env = patch.adsr(
+      gate~,
+      attack=0.0005,
+      decay=0.04,
+      sustain=0.0,
+      release=0.04,
+    )
+    let amp_env = patch.adsr(
+      gate~,
+      attack=0.0005,
+      decay=0.1,
+      sustain=0.0,
+      release=0.05,
+    )
     let pitch_hz = pitch_env.map_unit(min=60.0, max=240.0)
-    patch.sine_from(pitch_hz).apply_envelope(amp_env, level=0.8)
+    patch.sine(pitch_hz).apply_envelope(amp_env, level=0.8)
   })
   let kick_audio = @graph.AudioPatch(kick, context)
   let gate = kick.control("gate").unwrap()
@@ -367,4 +377,57 @@ test "Signal::scale_unit, remap, shaped_by, and sine_from compose self-explanato
   assert_true(kick_audio.apply(batch) is Applied)
   kick_audio.process()
   assert_true(kick_audio.left().any(sample => sample != 0.0))
+}
+
+///|
+test "Patch::node_rate statically classifies Constant, ControlRate, and AudioRate" {
+  let patch : @graph.Patch[String] = @graph.Patch::build(b => {
+    let c = b.constant(2.0).named("c")
+    let p = b.param("freq", default=440.0).named("p")
+    let detuned = (p * c).named("detuned")
+    let osc = b.sine(detuned).named("osc")
+    let scaled = osc.gain(0.5).named("scaled")
+    scaled
+  })
+  // Constant `c` is live because `p * c` is ControlRate (not constant-folded).
+  @debug.assert_eq(patch.node_rate("c"), Some(@graph.SignalRate::Constant))
+  @debug.assert_eq(patch.node_rate("p"), Some(@graph.SignalRate::ControlRate))
+  @debug.assert_eq(
+    patch.node_rate("detuned"),
+    Some(@graph.SignalRate::ControlRate),
+  )
+  @debug.assert_eq(patch.node_rate("osc"), Some(@graph.SignalRate::AudioRate))
+  @debug.assert_eq(
+    patch.node_rate("scaled"),
+    Some(@graph.SignalRate::AudioRate),
+  )
+  @debug.assert_eq(patch.node_rate("missing"), None)
+}
+
+///|
+test "PatchBuilder::param is never constant-folded and updates oscillator at control rate" {
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=16,
+  )
+  let patch : @graph.Patch[String] = @graph.Patch::build(b => {
+    let freq = b.param("freq", default=220.0)
+    b.sine(freq.gain(2.0))
+  })
+  let audio = @graph.AudioPatch(patch, context)
+  audio.process()
+  let at_440 = audio.left().to_owned()
+
+  // Compare with fixed 440 Hz oscillator
+  let ref_patch : @graph.Patch[Unit] = @graph.Patch::build(b => {
+    b.sine(b.constant(440.0))
+  })
+  let ref_audio = @graph.AudioPatch(ref_patch, context)
+  ref_audio.process()
+  @debug.assert_eq(at_440, ref_audio.left().to_owned())
+
+  // Update param to 440.0 -> oscillator now runs at 880.0 Hz
+  assert_true(audio.set("freq", 440.0) is Applied)
+  audio.process()
+  assert_true(audio.left().any(sample => sample != 0.0))
 }

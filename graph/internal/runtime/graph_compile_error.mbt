@@ -93,12 +93,14 @@ fn build_graph_program(
     raise error
   }
   let channels = infer_channels(fixed_nodes, order, channels, node_name)
+  let rates = @model.classify_rates(fixed_nodes)
   {
     sample_rate,
     block_size: context.block_size(),
     samples: context.samples(),
     nodes: fixed_nodes,
     channels,
+    rates,
     names,
     index_map: FixedArray::makei(nodes.length(), i => Some(topo_map[i])),
     compiled_of: topo_map,

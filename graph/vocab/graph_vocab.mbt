@@ -2,6 +2,7 @@
 #derive(Eq, Debug)
 pub(all) enum NodeKind {
   Constant
+  Param
   Oscillator
   Noise
   Adsr
@@ -97,3 +98,28 @@ pub impl Show for NodeParam with fn output(self, logger) {
 
 ///|
 pub extend NodeParam with Show::{to_string, output}
+
+///|
+/// Static evaluation rate of a graph signal, inferred once at analysis time.
+#derive(Eq, Debug)
+pub(all) enum SignalRate {
+  Constant
+  ControlRate
+  AudioRate
+}
+
+///|
+pub extend SignalRate with Eq::{not_equal, equal}
+
+///|
+pub extend SignalRate with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+/// The higher (faster) rate of `self` and `other`.
+pub fn SignalRate::join(self : SignalRate, other : SignalRate) -> SignalRate {
+  match (self, other) {
+    (AudioRate, _) | (_, AudioRate) => AudioRate
+    (ControlRate, _) | (_, ControlRate) => ControlRate
+    (Constant, Constant) => Constant
+  }
+}

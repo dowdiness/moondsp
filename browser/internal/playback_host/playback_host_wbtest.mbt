@@ -13,7 +13,7 @@ fn test_drum(
   @player.VoicePatch::build(voices=8, b => {
     @player.shape_voice_chain(
       b,
-      b.sine(freq),
+      b.sine(b.constant(freq)),
       attack=0.0005,
       decay=0.06,
       release=0.04,

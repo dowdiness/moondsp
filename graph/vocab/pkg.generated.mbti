@@ -67,6 +67,7 @@ pub fn InputSlot::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum NodeKind {
   Constant
+  Param
   Oscillator
   Noise
   Adsr
@@ -113,6 +114,17 @@ pub fn NodeParam::output(Self, &Logger) -> Unit
 pub fn NodeParam::to_repr(Self) -> @debug.Repr
 pub fn NodeParam::to_string(Self) -> String
 pub impl Show for NodeParam
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SignalRate {
+  Constant
+  ControlRate
+  AudioRate
+}
+pub fn SignalRate::equal(Self, Self) -> Bool
+pub fn SignalRate::join(Self, Self) -> Self
+pub fn SignalRate::not_equal(Self, Self) -> Bool
+pub fn SignalRate::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

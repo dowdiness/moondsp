@@ -192,6 +192,10 @@ pub fn[K] ControlUpdate::length(Self[K]) -> Int32
 pub fn[K] ControlUpdate::set(Self[K], ControlHandle, Double) -> Unit
 pub fn[K] ControlUpdate::value(Self[K], Int32) -> Double
 
+pub struct GateSignal[K] {
+  // private fields
+}
+
 #derive(Eq, @debug.Debug)
 pub struct GateTarget {
   // private fields
@@ -240,6 +244,7 @@ pub fn Node::oscillator(@dsp.Waveform, Double) -> Self
 pub fn Node::oscillator_from(String, @dsp.Waveform, phase? : String) -> Self
 pub fn Node::output(String) -> Self
 pub fn Node::pan(String, Double) -> Self
+pub fn Node::param(Double) -> Self
 pub fn Node::sample_player(number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double) -> Self
 pub fn Node::stereo_mixdown(String) -> Self
 pub impl Eq for Node
@@ -269,6 +274,7 @@ pub fn[K] Patch::entries(Self[K]) -> Array[(String, Node)]
 pub fn[K] Patch::length(Self[K]) -> Int32
 #alias("_[_]")
 pub fn[K] Patch::node(Self[K], String) -> Node?
+pub fn[K] Patch::node_rate(Self[K], String) -> @vocab.SignalRate?
 pub fn[K] Patch::revision(Self[K]) -> @identity.Revision
 pub fn[K1, K2] Patch::same_topology(Self[K1], Self[K2]) -> Bool
 pub fn[K] Patch::value(Self[K], String) -> ValueRef?
@@ -277,20 +283,17 @@ pub fn[K, K2 : Eq] Patch::with_controls(Self[K], Array[Binding[K2]]) -> Self[K2]
 pub struct PatchBuilder[K] {
   // private fields
 }
-pub fn[K] PatchBuilder::adsr(Self[K], attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double) -> Signal[K]
+pub fn[K] PatchBuilder::adsr(Self[K], gate? : GateSignal[K], attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double) -> Signal[K]
 pub fn[K] PatchBuilder::constant(Self[K], Double) -> Signal[K]
+pub fn[K] PatchBuilder::gate(Self[K], K) -> GateSignal[K]
 pub fn[K] PatchBuilder::noise(Self[K], seed? : UInt32) -> Signal[K]
-pub fn[K] PatchBuilder::oscillator(Self[K], waveform~ : @dsp.Waveform, freq_hz~ : Double) -> Signal[K]
-pub fn[K] PatchBuilder::oscillator_from(Self[K], Signal[K], waveform~ : @dsp.Waveform, phase? : Signal[K]) -> Signal[K]
+pub fn[K] PatchBuilder::oscillator(Self[K], Signal[K], waveform~ : @dsp.Waveform, phase? : Signal[K]) -> Signal[K]
+pub fn[K] PatchBuilder::param(Self[K], K, default~ : Double, unit? : ControlUnit, scale? : Double) -> Signal[K]
 pub fn[K] PatchBuilder::sample_player(Self[K], number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double) -> Signal[K]
-pub fn[K] PatchBuilder::saw(Self[K], Double) -> Signal[K]
-pub fn[K] PatchBuilder::saw_from(Self[K], Signal[K], phase? : Signal[K]) -> Signal[K]
-pub fn[K] PatchBuilder::sine(Self[K], Double) -> Signal[K]
-pub fn[K] PatchBuilder::sine_from(Self[K], Signal[K], phase? : Signal[K]) -> Signal[K]
-pub fn[K] PatchBuilder::square(Self[K], Double) -> Signal[K]
-pub fn[K] PatchBuilder::square_from(Self[K], Signal[K], phase? : Signal[K]) -> Signal[K]
-pub fn[K] PatchBuilder::triangle(Self[K], Double) -> Signal[K]
-pub fn[K] PatchBuilder::triangle_from(Self[K], Signal[K], phase? : Signal[K]) -> Signal[K]
+pub fn[K] PatchBuilder::saw(Self[K], Signal[K], phase? : Signal[K]) -> Signal[K]
+pub fn[K] PatchBuilder::sine(Self[K], Signal[K], phase? : Signal[K]) -> Signal[K]
+pub fn[K] PatchBuilder::square(Self[K], Signal[K], phase? : Signal[K]) -> Signal[K]
+pub fn[K] PatchBuilder::triangle(Self[K], Signal[K], phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::value(Self[K], key~ : K, name~ : String, min~ : Double, max~ : Double, default~ : Double) -> Unit
 
 pub(all) enum PatchEdit {
@@ -338,7 +341,6 @@ pub struct Signal[K] {
 pub fn[K] Signal::apply_envelope(Self[K], Self[K], level? : Double) -> Self[K]
 pub fn[K] Signal::bandpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
 pub fn[K] Signal::bind(Self[K], K, @vocab.NodeParam, unit? : ControlUnit, scale? : Double) -> Self[K]
-pub fn[K] Signal::bind_gate(Self[K], K) -> Self[K]
 pub fn[K] Signal::biquad(Self[K], mode~ : @dsp.BiquadMode, cutoff_hz~ : Double, q~ : Double) -> Self[K]
 pub fn[K] Signal::clip(Self[K], Double) -> Self[K]
 pub fn[K] Signal::delay(Self[K], max_delay~ : Double, delay? : Double, feedback? : Double) -> Self[K]
@@ -374,5 +376,7 @@ pub using @vocab {type NodeKind}
 pub using @vocab {type NodeParam}
 
 pub using @vocab {type PatchCompileError}
+
+pub using @vocab {type SignalRate}
 
 // Traits

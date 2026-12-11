@@ -8,6 +8,8 @@ priv struct GraphProgram {
   nodes : FixedArray[@model.DspNode[Int32]]
   /// Each node's inferred channel count.
   channels : FixedArray[Channels]
+  /// Each node's statically inferred signal rate.
+  rates : FixedArray[SignalRate]
   names : FixedArray[String]
   /// Each analyzed node's compiled position, `None` for an eliminated one.
   index_map : FixedArray[Int32?]

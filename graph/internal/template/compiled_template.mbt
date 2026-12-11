@@ -16,6 +16,8 @@ pub struct AnalyzedGraph {
   priv optimized : Array[@model.DspNode[Int32]]
   /// Each position's optimized position, `None` for an eliminated node.
   priv index_map : FixedArray[Int32?]
+  /// Static evaluation rate of each optimized node.
+  priv rates : FixedArray[@vocab.SignalRate]
 }
 
 ///|
@@ -96,7 +98,8 @@ pub fn AnalyzedGraph::analyze(
   })
   let names = FixedArray::makei(count, at => sorted[order[at]])
   let (optimized, index_map) = optimize_graph(template)
-  { template, names, optimized, index_map, }
+  let rates = @model.classify_rates(FixedArray::from_array(optimized))
+  { template, names, optimized, index_map, rates, }
 }
 
 ///|
@@ -163,4 +166,13 @@ pub fn AnalyzedGraph::adsr_positions(self : AnalyzedGraph) -> FixedArray[Int32] 
     }
   }
   FixedArray::from_array(positions)
+}
+
+///|
+/// The statically inferred signal rate of the optimized node at `live`.
+pub fn AnalyzedGraph::rate(
+  self : AnalyzedGraph,
+  live : Int32,
+) -> @vocab.SignalRate {
+  self.rates[live]
 }

@@ -12,6 +12,8 @@ pub const MAX_DELAY_SAMPLES : Double = 16777216.0
 
 pub let all_graph_params : FixedArray[@vocab.NodeParam]
 
+pub fn classify_rates(FixedArray[DspNode[Int32]]) -> FixedArray[@vocab.SignalRate]
+
 pub fn fold_constant(DspNode[Int32], (Int32) -> Float?) -> Float?
 
 pub fn[I] invalid_param(DspNode[I]) -> (@vocab.NodeParam, Double)?
@@ -33,6 +35,7 @@ pub fn[I] with_param(DspNode[I], @vocab.NodeParam, Double) -> DspNode[I]
 // Types and methods
 pub(all) enum DspNode[I] {
   Constant(value~ : Double)
+  Param(default~ : Double)
   Oscillator(waveform~ : @dsp.Waveform, frequency~ : Double)
   OscillatorFrom(input~ : I, waveform~ : @dsp.Waveform, phase~ : I?)
   Noise(seed~ : UInt32)
@@ -67,6 +70,7 @@ pub fn[I] DspNode::oscillator(@dsp.Waveform, Double) -> Self[I]
 pub fn[I] DspNode::oscillator_from(I, @dsp.Waveform, phase? : I) -> Self[I]
 pub fn[I] DspNode::output(I) -> Self[I]
 pub fn[I] DspNode::pan(I, Double) -> Self[I]
+pub fn[I] DspNode::param(Double) -> Self[I]
 pub fn[I] DspNode::sample_player(number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double, loop_samples? : Double) -> Self[I]
 pub fn[I] DspNode::stereo_mixdown(I) -> Self[I]
 pub impl[I : Eq] Eq for DspNode[I]

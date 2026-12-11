@@ -61,6 +61,7 @@ fn CompiledNode::prepare_block(self : CompiledNode) -> Unit {
 /// mono helper, the left before the right.
 fn CompiledNode::run(
   self : CompiledNode,
+  nodes : FixedArray[CompiledNode],
   lanes : FixedArray[AudioBuffer],
   out : Int32,
   from : Int32,
@@ -69,9 +70,32 @@ fn CompiledNode::run(
 ) -> Unit {
   match self {
     Constant(value~) => constant_run(lanes[out], from, until, value)
+    Param(value~) =>
+      constant_run(lanes[out], from, until, Float::from_double(value))
     Oscillator(step~, waveform~, osc~) =>
       oscillator_run(osc, waveform, step, lanes[out], from, until)
-    OscillatorFrom(input~, phase=None, waveform~, osc~) =>
+    OscillatorFrom(
+      input~,
+      freq_node~,
+      phase=None,
+      block_rate_freq=true,
+      waveform~,
+      osc~,
+    ) => {
+      let freq = match nodes[freq_node] {
+        Param(value~) => value
+        _ => lanes[input].get(from).to_double()
+      }
+      control_frequency_run(osc, waveform, freq, lanes[out], from, until, rate)
+    }
+    OscillatorFrom(
+      input~,
+      phase=None,
+      block_rate_freq=false,
+      waveform~,
+      osc~,
+      ..
+    ) =>
       frequency_signal_run(
         osc,
         waveform,
@@ -81,7 +105,7 @@ fn CompiledNode::run(
         until,
         rate,
       )
-    OscillatorFrom(input~, phase=Some(phase), waveform~, osc~) =>
+    OscillatorFrom(input~, phase=Some(phase), waveform~, osc~, ..) =>
       phase_signal_run(
         osc,
         waveform,
@@ -183,6 +207,33 @@ fn oscillator_run(
   for i in from..<until {
     output.set(i, osc.tick_waveform(waveform~, step~))
   }
+}
+
+///|
+fn control_frequency_run(
+  osc : Oscillator,
+  waveform : @dsp.Waveform,
+  freq : Double,
+  output : AudioBuffer,
+  from : Int32,
+  until : Int32,
+  rate : @dsp.SampleRate,
+) -> Unit {
+  guard from < until else { return }
+  guard @dsp.is_finite(freq) else {
+    for i in from..<until {
+      output.set(i, 0.0)
+    }
+    return
+  }
+  oscillator_run(
+    osc,
+    waveform,
+    @dsp.PhaseStep::from_valid(freq, rate),
+    output,
+    from,
+    until,
+  )
 }
 
 ///|
@@ -416,7 +467,7 @@ fn CompiledGraph::render(
     nodes[k].prepare_block()
   }
   for k in 0..<per_sample_from {
-    nodes[k].run(lanes, lane_of[k], 0, n, rate)
+    nodes[k].run(nodes, lanes, lane_of[k], 0, n, rate)
   }
   let held = self.held
   let first_tap_lane = lane_of[count]
@@ -432,7 +483,7 @@ fn CompiledGraph::render(
       for t in 0..<taps.length() {
         let source = taps[t]
         while k <= source {
-          nodes[k].run(lanes, lane_of[k], i, i + 1, rate)
+          nodes[k].run(nodes, lanes, lane_of[k], i, i + 1, rate)
           k += 1
         }
         let from = lane_of[source]
@@ -443,7 +494,7 @@ fn CompiledGraph::render(
         }
       }
       while k < per_sample_until {
-        nodes[k].run(lanes, lane_of[k], i, i + 1, rate)
+        nodes[k].run(nodes, lanes, lane_of[k], i, i + 1, rate)
         k += 1
       }
     }
@@ -452,7 +503,7 @@ fn CompiledGraph::render(
     held[c] = lanes[first_tap_lane + c].get(n)
   }
   for k in per_sample_until..<count {
-    nodes[k].run(lanes, lane_of[k], 0, n, rate)
+    nodes[k].run(nodes, lanes, lane_of[k], 0, n, rate)
   }
 }
 

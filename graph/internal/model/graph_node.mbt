@@ -26,6 +26,7 @@ pub let all_graph_params : FixedArray[NodeParam] = [
 /// value: `with_param` gives a node with one parameter changed.
 pub(all) enum DspNode[I] {
   Constant(value~ : Double)
+  Param(default~ : Double)
   Oscillator(waveform~ : Waveform, frequency~ : Double)
   OscillatorFrom(input~ : I, waveform~ : Waveform, phase~ : I?)
   Noise(seed~ : UInt32)
@@ -71,6 +72,8 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
   match (self, other) {
     (Constant(value~), Constant(value=other_value)) =>
       same_value(value, other_value)
+    (Param(default~), Param(default=other_default)) =>
+      same_value(default, other_default)
     (
       Oscillator(waveform~, frequency~),
       Oscillator(waveform=other_waveform, frequency=other_frequency),
@@ -166,6 +169,7 @@ pub extend DspNode with Eq::{not_equal, equal}
 pub fn[I] DspNode::kind(self : DspNode[I]) -> NodeKind {
   match self {
     Constant(_) => Constant
+    Param(_) => Param
     Oscillator(_) | OscillatorFrom(_) => Oscillator
     Noise(_) => Noise
     Adsr(_) => Adsr
@@ -197,7 +201,12 @@ pub fn[I] DspNode::each_input(
   f : (InputSlot, I) -> Unit,
 ) -> Unit {
   match self {
-    Constant(_) | Oscillator(_) | Noise(_) | Adsr(_) | SamplePlayer(_) => ()
+    Constant(_)
+    | Param(_)
+    | Oscillator(_)
+    | Noise(_)
+    | Adsr(_)
+    | SamplePlayer(_) => ()
     OscillatorFrom(input~, phase=second, ..)
     | Gain(input~, envelope=second, ..) => {
       f(Input0, input)
@@ -224,6 +233,7 @@ pub fn[I] DspNode::each_input(
 pub fn[A, B] map_node_inputs(node : DspNode[A], f : (A) -> B) -> DspNode[B] {
   match node {
     Constant(value~) => Constant(value~)
+    Param(default~) => Param(default~)
     Oscillator(waveform~, frequency~) => Oscillator(waveform~, frequency~)
     Noise(seed~) => Noise(seed~)
     Adsr(attack~, decay~, sustain~, release~) =>
@@ -261,6 +271,11 @@ pub fn[A, B] map_node_inputs(node : DspNode[A], f : (A) -> B) -> DspNode[B] {
 /// Create a constant-value node.
 pub fn[I] DspNode::constant(value : Double) -> DspNode[I] {
   Constant(value~)
+}
+
+///|
+pub fn[I] DspNode::param(default : Double) -> DspNode[I] {
+  Param(default~)
 }
 
 ///|
@@ -438,6 +453,7 @@ pub extend ParamDomain with @moonbitlang/core/debug.Debug::{to_repr}
 pub fn[I] param_value(node : DspNode[I], param : NodeParam) -> Double? {
   match (node, param) {
     (Constant(value~), Value) => Some(value)
+    (Param(default~), Value) => Some(default)
     (Oscillator(frequency~, ..), Frequency) => Some(frequency)
     (Adsr(attack~, ..), Attack) => Some(attack)
     (Adsr(decay~, ..), Decay) => Some(decay)
@@ -469,6 +485,7 @@ pub fn[I] with_param(
 ) -> DspNode[I] {
   match (node, param) {
     (Constant(_), Value) => Constant(value~)
+    (Param(_), Value) => Param(default=value)
     (Oscillator(waveform~, ..), Frequency) =>
       Oscillator(waveform~, frequency=value)
     (Adsr(decay~, sustain~, release~, ..), Attack) =>
@@ -641,4 +658,52 @@ pub fn mark_reachable(
     reachable[index] = true
     nodes[index].each_input((_, input) => stack.push(input))
   }
+}
+
+///|
+/// Statically classify the evaluation rate of each node in `nodes`.
+/// Nodes participating in a feedback cycle (reading an input at index >= self)
+/// or driven by time-varying generators (`Oscillator`, `Noise`, `Adsr`,
+/// `SamplePlayer`, `Biquad`, `Delay`) are `AudioRate`; `Param` is `ControlRate`;
+/// `Constant` is `Constant`; stateless combinators inherit the join of their
+/// inputs' rates.
+pub fn classify_rates(
+  nodes : FixedArray[DspNode[Int32]],
+) -> FixedArray[SignalRate] {
+  let count = nodes.length()
+  let rates = FixedArray::make(count, SignalRate::AudioRate)
+  let marks = FixedArray::make(count, 0)
+  fn eval(index : Int32) -> SignalRate {
+    match marks[index] {
+      0 => ()
+      1 => return AudioRate
+      _ => return rates[index]
+    }
+    marks[index] = 1
+    let rate = match nodes[index] {
+      Constant(_) => SignalRate::Constant
+      Param(_) => SignalRate::ControlRate
+      Oscillator(_)
+      | OscillatorFrom(_)
+      | Noise(_)
+      | Adsr(_)
+      | SamplePlayer(_)
+      | Biquad(_)
+      | Delay(_) => SignalRate::AudioRate
+      Gain(input~, envelope=None, ..)
+      | Clip(input~, ..)
+      | Pan(input~, ..)
+      | StereoMixDown(input~)
+      | Output(input~) => eval(input)
+      Gain(input~, envelope=Some(env), ..) => eval(input).join(eval(env))
+      Mul(left~, right~) | Mix(left~, right~) => eval(left).join(eval(right))
+    }
+    rates[index] = rate
+    marks[index] = 2
+    rate
+  }
+  for i in 0..<count {
+    ignore(eval(i))
+  }
+  rates
 }

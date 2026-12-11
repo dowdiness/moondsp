@@ -93,6 +93,8 @@ pub using @dsp {type FractionalDelaySamples}
 
 pub using @dsp {type FrequencyRatio}
 
+pub using @graph {type GateSignal}
+
 pub using @graph {type GateTarget}
 
 pub using @vocab {type InputSlot}
@@ -170,6 +172,8 @@ pub using @dsp {type SampleStore}
 pub using @dsp {type SampleWriteError}
 
 pub using @graph {type Signal}
+
+pub using @vocab {type SignalRate}
 
 pub using @dsp {type SliceFraction}
 

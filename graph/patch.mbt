@@ -124,6 +124,16 @@ pub fn[K : Eq] Patch::control(self : Patch[K], key : K) -> ControlHandle? {
 }
 
 ///|
+/// The statically inferred `SignalRate` of the live node named `name`, or
+/// `None` if `name` does not exist or was eliminated by optimization.
+pub fn[K] Patch::node_rate(self : Patch[K], name : String) -> SignalRate? {
+  let analyzed = self.template.graph().raw()
+  analyzed
+  .position(name)
+  .bind(pos => analyzed.live_position(pos).map(live => analyzed.rate(live)))
+}
+
+///|
 /// Resolve a host-side value cell reference by name.
 pub fn[K] Patch::value(self : Patch[K], name : String) -> ValueRef? {
   self.template.value(name)
@@ -181,8 +191,8 @@ pub fn[K1, K2] Patch::same_topology(
 ///|
 priv enum BuilderNodeSpec {
   Constant(Double)
-  Oscillator(Waveform, Double)
-  OscillatorFrom(Int32, Waveform, Int32?)
+  Param(Double)
+  Oscillator(Int32, Waveform, Int32?)
   Noise(UInt32)
   Adsr(Double, Double, Double, Double)
   SamplePlayer(Double, Double, Double, Double?, Double?)
@@ -212,8 +222,9 @@ priv enum PendingBinding[K] {
 
 ///|
 /// Synchronous builder passed to `Patch::build`. Nodes are wired by `Signal[K]`
-/// variable reference and controls are attached inline via `.bind(...)` and
-/// `.bind_gate(...)`.
+/// variable reference; control-rate parameters are introduced via `b.param(...)`,
+/// typed gate sources via `b.gate(...)`, and node parameter bindings via
+/// `.bind(...)`.
 pub struct PatchBuilder[K] {
   priv nodes : Array[BuilderNode]
   priv bindings : Array[PendingBinding[K]]
@@ -227,6 +238,14 @@ pub struct PatchBuilder[K] {
 pub struct Signal[K] {
   priv builder : PatchBuilder[K]
   priv id : Int32
+}
+
+///|
+/// A typed gate control source inside `Patch::build`. Pass to
+/// `PatchBuilder::adsr(gate~, ...)` so only envelopes can be gated.
+pub struct GateSignal[K] {
+  priv builder : PatchBuilder[K]
+  priv key : K
 }
 
 ///|
@@ -286,8 +305,8 @@ fn materialize_builder_node(
 ) -> Node {
   match spec {
     Constant(value) => Node::constant(value)
-    Oscillator(waveform, freq_hz) => Node::oscillator(waveform, freq_hz)
-    OscillatorFrom(freq_id, waveform, phase_id) =>
+    Param(default) => Node::param(default)
+    Oscillator(freq_id, waveform, phase_id) =>
       Node::oscillator_from(
         names[freq_id],
         waveform,
@@ -355,7 +374,7 @@ pub fn[K : Eq] Patch::build(
 }
 
 ///|
-/// Constant signal value.
+/// Constant signal value (`SignalRate::Constant`, eligible for constant folding).
 pub fn[K] PatchBuilder::constant(
   self : PatchBuilder[K],
   value : Double,
@@ -364,55 +383,30 @@ pub fn[K] PatchBuilder::constant(
 }
 
 ///|
-/// Fixed-frequency oscillator with explicit `waveform` and `freq_hz`.
+/// Runtime-controllable parameter signal (`SignalRate::ControlRate`, never
+/// constant-folded), bound to `key` with initial `default` value.
+pub fn[K] PatchBuilder::param(
+  self : PatchBuilder[K],
+  key : K,
+  default~ : Double,
+  unit~ : ControlUnit = Linear,
+  scale~ : Double = 1.0,
+) -> Signal[K] {
+  let signal = self.add_node(Param(default))
+  self.bindings.push(NodeParam(key, signal.id, Value, unit, scale))
+  signal
+}
+
+///|
+/// Declare a typed gate control for `key`, to wire into `PatchBuilder::adsr`.
+pub fn[K] PatchBuilder::gate(self : PatchBuilder[K], key : K) -> GateSignal[K] {
+  { builder: self, key, }
+}
+
+///|
+/// Oscillator driven by frequency `Signal[K]` (constant, control-rate, or
+/// audio-rate) and optional phase modulation `Signal[K]`.
 pub fn[K] PatchBuilder::oscillator(
-  self : PatchBuilder[K],
-  waveform~ : Waveform,
-  freq_hz~ : Double,
-) -> Signal[K] {
-  self.add_node(Oscillator(waveform, freq_hz))
-}
-
-///|
-/// Sine oscillator at `freq_hz`.
-pub fn[K] PatchBuilder::sine(
-  self : PatchBuilder[K],
-  freq_hz : Double,
-) -> Signal[K] {
-  self.oscillator(waveform=Sine, freq_hz~)
-}
-
-///|
-/// Sawtooth oscillator at `freq_hz`.
-pub fn[K] PatchBuilder::saw(
-  self : PatchBuilder[K],
-  freq_hz : Double,
-) -> Signal[K] {
-  self.oscillator(waveform=Saw, freq_hz~)
-}
-
-///|
-/// Square oscillator at `freq_hz`.
-pub fn[K] PatchBuilder::square(
-  self : PatchBuilder[K],
-  freq_hz : Double,
-) -> Signal[K] {
-  self.oscillator(waveform=Square, freq_hz~)
-}
-
-///|
-/// Triangle oscillator at `freq_hz`.
-pub fn[K] PatchBuilder::triangle(
-  self : PatchBuilder[K],
-  freq_hz : Double,
-) -> Signal[K] {
-  self.oscillator(waveform=Triangle, freq_hz~)
-}
-
-///|
-/// Oscillator driven by a frequency `Signal[K]` and optional phase modulation
-/// `Signal[K]`.
-pub fn[K] PatchBuilder::oscillator_from(
   self : PatchBuilder[K],
   freq : Signal[K],
   waveform~ : Waveform,
@@ -426,47 +420,47 @@ pub fn[K] PatchBuilder::oscillator_from(
     self.cross_builder = true
     return self.add_node(Constant(0.0))
   }
-  self.add_node(OscillatorFrom(freq.id, waveform, phase.map(p => p.id)))
+  self.add_node(Oscillator(freq.id, waveform, phase.map(p => p.id)))
 }
 
 ///|
-/// Sine oscillator driven by a frequency signal (and optional phase modulation).
-pub fn[K] PatchBuilder::sine_from(
+/// Sine oscillator driven by frequency `Signal[K]` (and optional phase modulation).
+pub fn[K] PatchBuilder::sine(
   self : PatchBuilder[K],
   freq : Signal[K],
   phase? : Signal[K],
 ) -> Signal[K] {
-  self.oscillator_from(freq, waveform=Sine, phase?)
+  self.oscillator(freq, waveform=Sine, phase?)
 }
 
 ///|
-/// Sawtooth oscillator driven by a frequency signal (and optional phase modulation).
-pub fn[K] PatchBuilder::saw_from(
+/// Sawtooth oscillator driven by frequency `Signal[K]` (and optional phase modulation).
+pub fn[K] PatchBuilder::saw(
   self : PatchBuilder[K],
   freq : Signal[K],
   phase? : Signal[K],
 ) -> Signal[K] {
-  self.oscillator_from(freq, waveform=Saw, phase?)
+  self.oscillator(freq, waveform=Saw, phase?)
 }
 
 ///|
-/// Square oscillator driven by a frequency signal (and optional phase modulation).
-pub fn[K] PatchBuilder::square_from(
+/// Square oscillator driven by frequency `Signal[K]` (and optional phase modulation).
+pub fn[K] PatchBuilder::square(
   self : PatchBuilder[K],
   freq : Signal[K],
   phase? : Signal[K],
 ) -> Signal[K] {
-  self.oscillator_from(freq, waveform=Square, phase?)
+  self.oscillator(freq, waveform=Square, phase?)
 }
 
 ///|
-/// Triangle oscillator driven by a frequency signal (and optional phase modulation).
-pub fn[K] PatchBuilder::triangle_from(
+/// Triangle oscillator driven by frequency `Signal[K]` (and optional phase modulation).
+pub fn[K] PatchBuilder::triangle(
   self : PatchBuilder[K],
   freq : Signal[K],
   phase? : Signal[K],
 ) -> Signal[K] {
-  self.oscillator_from(freq, waveform=Triangle, phase?)
+  self.oscillator(freq, waveform=Triangle, phase?)
 }
 
 ///|
@@ -480,14 +474,24 @@ pub fn[K] PatchBuilder::noise(
 
 ///|
 /// ADSR envelope generator; times are in seconds and sustain is in `0.0..1.0`.
+/// Pass `gate` from `PatchBuilder::gate(key)` to bind its gate directly.
 pub fn[K] PatchBuilder::adsr(
   self : PatchBuilder[K],
+  gate? : GateSignal[K],
   attack~ : Double,
   decay~ : Double,
   sustain~ : Double,
   release~ : Double,
 ) -> Signal[K] {
-  self.add_node(Adsr(attack, decay, sustain, release))
+  let signal = self.add_node(Adsr(attack, decay, sustain, release))
+  if gate is Some(g) {
+    if !physical_equal(self, g.builder) {
+      self.cross_builder = true
+    } else {
+      self.bindings.push(NodeGate(g.key, signal.id))
+    }
+  }
+  signal
 }
 
 ///|
@@ -700,13 +704,6 @@ pub fn[K] Signal::bind(
   self
 }
 
-///|
-/// Bind control `key` to this ADSR signal's gate.
-pub fn[K] Signal::bind_gate(self : Signal[K], key : K) -> Signal[K] {
-  self.builder.bindings.push(NodeGate(key, self.id))
-  self
-}
-
 // ---------------------------------------------------------------------------
 // Replay bridge
 // ---------------------------------------------------------------------------
@@ -727,6 +724,7 @@ pub fn[K, T : ArithSym + DspSym + FilterSym + DelaySym + StereoSym] replay(
   for name, node in patch.document.entries {
     let value : T? = match node {
       Constant(value~) => Some(@dsp.ArithSym::constant(value))
+      Param(default~) => Some(@dsp.ArithSym::constant(default))
       OscillatorFrom(input~, waveform~, phase=None) =>
         read(input).map(v => @dsp.DspSym::oscillator(v, waveform))
       OscillatorFrom(phase=Some(_), ..) => None

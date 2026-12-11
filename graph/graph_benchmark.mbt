@@ -58,19 +58,16 @@ fn build_bench_retained_clip_nodes() -> GraphDocument raise {
 ///|
 /// Minimal voice: osc → gain → output (~4 nodes).
 fn build_bench_minimal_voice() -> Patch[Unit] raise {
-  Patch::build(p => p.oscillator_from(p.constant(440.0), waveform=Saw).gain(0.5))
+  Patch::build(p => p.oscillator(p.constant(440.0), waveform=Saw).gain(0.5))
 }
 
 ///|
 /// FM voice: LFO → range → carrier → LPF → gain → output (12 nodes).
 fn build_bench_fm_voice() -> Patch[Unit] raise {
   Patch::build(p => {
-    let lfo = p.oscillator_from(p.constant(2.0), waveform=Sine)
+    let lfo = p.oscillator(p.constant(2.0), waveform=Sine)
     let freq = lfo.map_bipolar(min=200.0, max=400.0)
-    p
-    .oscillator_from(freq, waveform=Sine)
-    .lowpass(cutoff_hz=800.0, q=1.0)
-    .gain(0.3)
+    p.oscillator(freq, waveform=Sine).lowpass(cutoff_hz=800.0, q=1.0).gain(0.3)
   })
 }
 
@@ -78,7 +75,7 @@ fn build_bench_fm_voice() -> Patch[Unit] raise {
 /// Full voice: osc + noise → ADSR → filter → gain → delay → clip → output.
 fn build_bench_full_voice() -> Patch[Unit] raise {
   Patch::build(p => {
-    let osc = p.oscillator_from(p.constant(220.0), waveform=Saw)
+    let osc = p.oscillator(p.constant(220.0), waveform=Saw)
     let noise = p.noise(seed=42U).gain(0.2)
     let env = p.adsr(attack=0.005, decay=0.01, sustain=0.6, release=0.05)
     ((osc + noise) * env)
@@ -122,7 +119,7 @@ fn build_bench_feedback_voice_nodes() -> GraphDocument raise {
 /// stereo gain → stereo clip → stereo output.
 fn build_bench_stereo_chain() -> Patch[Unit] raise {
   Patch::build(p => {
-    let osc = p.oscillator_from(p.constant(220.0), waveform=Saw)
+    let osc = p.oscillator(p.constant(220.0), waveform=Saw)
     let noise = p.noise(seed=42U).gain(0.2)
     let env = p.adsr(attack=0.005, decay=0.01, sustain=0.6, release=0.05)
     ((osc + noise) * env)
@@ -460,9 +457,7 @@ test "bench/compile/stereo_chain" (b : @bench.T) {
 /// freq/gain) ensures the crossfade codepath is exercised with genuinely
 /// different sample values rather than blending a graph with itself.
 fn build_bench_minimal_voice_alt() -> Patch[Unit] raise {
-  Patch::build(p => {
-    p.oscillator_from(p.constant(880.0), waveform=Sine).gain(0.3)
-  })
+  Patch::build(p => p.oscillator(p.constant(880.0), waveform=Sine).gain(0.3))
 }
 
 ///|
@@ -471,11 +466,7 @@ fn build_bench_minimal_voice_alt() -> Patch[Unit] raise {
 /// real-world case (user edits simplify or expand the graph).
 fn build_bench_stereo_chain_alt() -> Patch[Unit] raise {
   Patch::build(p => {
-    p
-    .oscillator_from(p.constant(330.0), waveform=Sine)
-    .gain(0.5)
-    .pan(0.3)
-    .gain(0.7)
+    p.oscillator(p.constant(330.0), waveform=Sine).gain(0.5).pan(0.3).gain(0.7)
   })
 }
 
