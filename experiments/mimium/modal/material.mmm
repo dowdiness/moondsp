@@ -1,0 +1,22 @@
+// 48 kHz. Captured material is read externally from two circular wavetables.
+fn smooth(x,a){self+a*(x-self)}
+fn mode(x,f,r){let (u,v)=self
+ let w=6.283185307179586*min(f,18000)/48000
+ let c=r*cos(w)
+ let s=r*sin(w)
+ (u*c-v*s+x,u*s+v*c)}
+fn selfEnv(x){max(x,self*0.999917)}
+fn dsp(a,b,hz,hit,pressure,stress,grain){
+ let p=smooth(pressure,0.0013)
+ let energy=max(hit,selfEnv(hit))
+ let brush=0.52*p
+ let bloom=smooth(energy,0.00035)
+ let blend=min(1,0.20+bloom*0.45+p*0.46)
+ let carrier=a*(1-blend)+b*blend
+ let folded=sin(carrier*(1.45+stress*2.7))
+ let body=carrier*(0.33*energy+brush)+folded*0.11*bloom
+ let snap=grain + (a-b)*energy*0.004
+ let (u,v)=mode(snap,hz*1.503,0.99992)
+ let (y,z)=mode(snap,hz*(2.705+0.10*stress),0.99986)
+ (body+0.115*v+0.073*z,body+0.085*v-0.066*z)}
+
