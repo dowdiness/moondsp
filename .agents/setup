@@ -10,7 +10,7 @@ step() {
 }
 
 # Match the toolchain CI pins so dependencies and warnings resolve the same way.
-moonbit_version='0.10.21+06da1ed44'
+moonbit_version='1.0.0-rc2+ca74ebe6d'
 # The installer replaces lib/core after the binaries, so an interrupted install
 # can leave the right moonc without core; require all three before skipping.
 if ! { [[ -x "$HOME/.moon/bin/moon" && -f "$HOME/.moon/lib/core/moon.mod" ]] &&
