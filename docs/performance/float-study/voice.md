@@ -193,7 +193,7 @@ Each `Float::to_int` compares NaN and both bounds before the C cast (core `float
 2. Envelopes and ramps updated at control rate for a drum voice (#443 question 4).
 3. Fewer per-sample stages.
 
-None of them needs `Double`.
+None of them needs `Double`. This study stops after the first: the candidates are 11–12 times faster than the Double voice on the board, which is enough to decide the representation. Meeting the 2.0 µs gate belongs to #443's voice design (experiments 2 and 3).
 
 For #327's target (four PM voices at 48 kHz, worst block ≤ 70 % including control and conversion), four of these voices measured 2,245 µs in their slowest 256-frame block from SRAM and 2,277 µs from flash: 42–43 % of the 5,333 µs block, or 46 % with #443's 182 µs conversion, before `control`. CHROMA's four Double PM tones (`timbre=B tones=4`) take 10,313 µs in the same image. At 32 kHz the four voices take 2,202 µs of 8,000 µs (28 %). A chord voice (two sines, one glide, one envelope) does less work per sample than this drum voice; it was not measured.
 
