@@ -1,2 +1,2 @@
 ///|
-using @vocab {type NodeKind, type NodeParam, type InputSlot}
+using @vocab {type NodeKind, type NodeParam, type SignalRate, type InputSlot}

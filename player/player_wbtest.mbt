@@ -51,7 +51,13 @@ fn test_drum(drum : @sound.Drum) -> VoicePatch raise VoicePatchError {
     Oh => 6000.0
   }
   VoicePatch::build(voices=8, b => {
-    shape_voice_chain(b, b.sine(freq), attack=0.0005, decay=0.06, release=0.04)
+    shape_voice_chain(
+      b,
+      b.sine(b.constant(freq)),
+      attack=0.0005,
+      decay=0.06,
+      release=0.04,
+    )
   })
 }
 
@@ -616,7 +622,7 @@ test "a player names the instrument whose template makes no pool, apart from the
     let env = b
       .adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3)
       .named("env")
-    b.sine(440.0).apply_envelope(env)
+    b.sine(b.constant(440.0)).apply_envelope(env)
   })
   let ungated_sounds = Sounds::new(
     drum=test_drum,

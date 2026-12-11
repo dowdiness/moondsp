@@ -30,10 +30,10 @@ pub fn shape_voice_chain(
   level~ : Double = 1.0,
 ) -> @moondsp.Signal[@moondsp.Control] {
   bind_voice_frame(patch)
+  let gate = patch.gate(Gate)
   let env = patch
-    .adsr(attack~, decay~, sustain~, release~)
+    .adsr(gate~, attack~, decay~, sustain~, release~)
     .named("env")
-    .bind_gate(Gate)
     .bind(Attack, Attack)
     .bind(Decay, Decay)
     .bind(Sustain, Sustain)
@@ -136,10 +136,8 @@ pub fn NoteVoice::to_patch(
   self : NoteVoice,
 ) -> VoicePatch raise VoicePatchError {
   VoicePatch::build(voices=self.voices, b => {
-    let osc = b
-      .oscillator(waveform=self.waveform, freq_hz=440.0)
-      .named("osc")
-      .bind(Note, Frequency, unit=MidiToHz)
+    let freq = b.param(Note, default=440.0, unit=MidiToHz)
+    let osc = b.oscillator(freq, waveform=self.waveform).named("osc")
     shape_voice_chain(
       b,
       osc,

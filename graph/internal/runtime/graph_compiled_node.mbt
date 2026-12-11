@@ -5,6 +5,7 @@
 /// writes that many lanes from its input's and its own first lane.
 priv enum CompiledNode {
   Constant(mut value~ : Float)
+  Param(mut value~ : Double)
   Oscillator(
     mut step~ : @dsp.PhaseStep,
     waveform~ : @dsp.Waveform,
@@ -12,7 +13,9 @@ priv enum CompiledNode {
   )
   OscillatorFrom(
     input~ : Int32,
+    freq_node~ : Int32,
     phase~ : Int32?,
+    block_rate_freq~ : Bool,
     waveform~ : @dsp.Waveform,
     osc~ : Oscillator,
   )
@@ -62,6 +65,7 @@ priv enum CompiledNode {
 fn compile_node(
   node : DspNode[Int32],
   channels : Channels,
+  rates : FixedArray[SignalRate],
   lanes : Array[Int32],
   samples : @dsp.SampleStore,
   sample_rate : @dsp.SampleRate,
@@ -69,10 +73,13 @@ fn compile_node(
   let width = channels.width()
   match node {
     Constant(value~) => Constant(value=Float::from_double(value))
-    OscillatorFrom(waveform~, phase~, ..) =>
+    Param(default~) => Param(value=default)
+    OscillatorFrom(input~, waveform~, phase~) =>
       OscillatorFrom(
         input=lanes[0],
+        freq_node=input,
         phase=phase.map(_ => lanes[1]),
+        block_rate_freq=phase is None && !(rates[input] is AudioRate),
         waveform~,
         osc=Oscillator(),
       )
@@ -197,6 +204,7 @@ fn CompiledNode::assign(
 ) -> Unit {
   match (self, param) {
     (Constant(_) as node, Value) => node.value = Float::from_double(value)
+    (Param(_) as node, Value) => node.value = value
     (Oscillator(_) as node, Frequency) =>
       node.step = @dsp.PhaseStep::from_valid(value, sample_rate)
     (SamplePlayer(_) as node, Sample) =>
@@ -315,6 +323,7 @@ fn CompiledNode::reset(
       }
     }
     Constant(_)
+    | Param(_)
     | Gain(_)
     | EnvelopeGain(_)
     | Mul(_)

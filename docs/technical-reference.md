@@ -676,8 +676,9 @@ The current repository already implements:
 Current graph node support:
 
 - `Constant`
+- `Param`: live-controllable control-rate scalar (never constant-folded)
 - `Oscillator`
-- `oscillator_from(input, …)`: reads its frequency per sample from a named input
+- `oscillator_from(input, …)`: reads its frequency from a named input (at block rate for `Constant` / `ControlRate` inputs when `phase` is omitted, or per sample for `AudioRate` / phase-modulated inputs)
 - `Noise`
 - `SamplePlayer`
 - `Adsr`
@@ -698,8 +699,8 @@ Current runtime control support:
   node~)` to an `Adsr` node's gate, and `Binding::value(key~, name~,
   min~, max~, default~)` to a named value: a value the patch's owner
   keeps beside the patch and reads itself (`AudioPatch::value`).
-  `Patch::with_controls(bindings)` (or `Signal::bind` / `Signal::bind_gate`
-  inside `Patch::build`) validates them in binding order and raises `PatchError`
+  `Patch::with_controls(bindings)` (or `PatchBuilder::param` / `PatchBuilder::gate`
+  / `Signal::bind` inside `Patch::build`) validates them in binding order and raises `PatchError`
   for the first invalid one: `UnknownNode`, `InvalidParamForNode`,
   `OrphanBinding` (the node was optimized away), `InvalidScale`,
   `InvalidGateNode` (a gate on a node that is not an `Adsr`),

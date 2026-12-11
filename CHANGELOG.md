@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **Typed `param` / `gate` signals, static `SignalRate`, and unified oscillators (Phase 2, part 2; #555):**
+  - Added `PatchBuilder::param(key, default~, unit?, scale?) -> Signal[K]` backed by
+    a first-class `DspNode::Param` / `NodeKind::Param` node (never constant-folded,
+    retaining exact `Double` precision on block-rate oscillator frequency paths).
+  - Added `PatchBuilder::gate(key) -> GateSignal[K]` and `PatchBuilder::adsr(gate? : GateSignal[K], ...)`,
+    and removed `Signal::bind_gate` so only envelopes can be gated by construction.
+  - Added static `SignalRate` (`Constant | ControlRate | AudioRate`) analysis and
+    `Patch::node_rate(name)` so `OscillatorFrom` automatically runs at block rate
+    (single `PhaseStep` per block) when its frequency input is `Constant` or
+    `ControlRate` and `phase` is `None`.
+  - Unified `PatchBuilder::oscillator`, `sine`, `saw`, `square`, and `triangle` to
+    accept `Signal[K]` directly (with optional `phase? : Signal[K]`) and removed the
+    redundant `oscillator_from`, `sine_from`, `saw_from`, `square_from`, and
+    `triangle_from` builder methods.
+
 - **Graph & control runtime ergonomics (Phase 2, part 1; #555):**
   - Removed the redundant `DspContext` argument from `AudioPatch::process`,
     `LivePatch::process`, `CompiledGraph::process`, `DspHotSwap::process`, and

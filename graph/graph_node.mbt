@@ -41,6 +41,12 @@ pub fn Node::constant(value : Double) -> Node {
 }
 
 ///|
+/// Create a control-rate parameter source node (never constant-folded).
+pub fn Node::param(default : Double) -> Node {
+  { node: @model.DspNode::param(default), }
+}
+
+///|
 /// Create an oscillator node with a fixed frequency.
 pub fn Node::oscillator(waveform : Waveform, freq : Double) -> Node {
   { node: @model.DspNode::oscillator(waveform, freq), }

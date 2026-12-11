@@ -35,7 +35,7 @@ and low-level sample processing:
 
 | Category | Types | Key operations |
 |---|---|---|
-| **Authoring** | `Patch`, `PatchBuilder`, `Signal`, `Node`, `NodeKind` | `Patch::build`, `Patch(entries)`, `Patch::with_controls`, `Patch::edit`, `PatchBuilder::sine/saw/square/triangle/adsr/noise/constant/value`, `Signal::lowpass/highpass/bandpass/gain/delay/pan/clip/bind/bind_gate/named` |
+| **Authoring** | `Patch`, `PatchBuilder`, `Signal`, `GateSignal`, `SignalRate`, `Node`, `NodeKind` | `Patch::build`, `Patch(entries)`, `Patch::with_controls`, `Patch::edit`, `Patch::node_rate`, `PatchBuilder::param/gate/oscillator/sine/saw/square/triangle/adsr/noise/constant/value`, `Signal::lowpass/highpass/bandpass/gain/delay/pan/clip/apply_envelope/bind/named` |
 | **Audio Runtime** | `AudioPatch`, `Channels` | `AudioPatch(patch, context, channels?)`, `channels`, `process`, `left`, `right`, `reset`, `has_finished`, `rebind` |
 | **Runtime Control** | `Binding`, `NodeParam`, `BindingMap`, `ControlHandle`, `ControlUpdate`, `ControlStatus`, `ValueRef` | `Binding::param`, `Binding::gate`, `Binding::value`, `Patch::control`, `Patch::value`, `set`, `set_handle`, `apply`, `check`, `restart`, `value`, `last_rejection` |
 | **Live Editing & Hot-Swap** | `LivePatch`, `PatchEdit` | `LivePatch(patch, context, crossfade_samples?, channels?)`, `swap`, `edit`, `edit_one`, `process`, `set`, `set_handle`, `apply` |
@@ -128,8 +128,8 @@ test "compile reports a cutoff above Nyquist" {
 
 ## Runtime controls
 
-Controls are addressed by key. `Patch::with_controls` (or `Signal::bind` /
-`Signal::bind_gate` inside `Patch::build`) validates each `Binding` against the
+Controls are addressed by key. `Patch::with_controls` (or `PatchBuilder::param` /
+`PatchBuilder::gate` / `Signal::bind` inside `Patch::build`) validates each `Binding` against the
 patch: a parameter binding names a node and `NodeParam` and converts the key's
 value through `unit` times `scale`; a gate binding names an `Adsr` node and
 opens it at 1 and closes it at 0; a value binding names a value the patch's

@@ -115,6 +115,7 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
     compile_node(
       self.nodes[index],
       self.channels[index],
+      self.rates,
       self.input_lanes(index),
       self.samples,
       compile_sample_rate,

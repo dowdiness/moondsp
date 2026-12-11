@@ -7,14 +7,14 @@ const DRUM_VOICES : Int32 = 8
 fn kick_patch() -> @player.VoicePatch raise @player.VoicePatchError {
   // Pitch sweep 240 -> 60 Hz through the shared voice channel strip.
   @player.VoicePatch::build(voices=DRUM_VOICES, patch => {
+    let gate = patch.gate(Gate)
     let pitch_envelope = patch
-      .adsr(attack=0.0005, decay=0.04, sustain=0.0, release=0.04)
+      .adsr(gate~, attack=0.0005, decay=0.04, sustain=0.0, release=0.04)
       .named("pitch_env")
-      .bind_gate(Gate)
     let pitch_hz = pitch_envelope.map_unit(min=60.0, max=240.0)
     @player.shape_voice_chain(
       patch,
-      patch.sine_from(pitch_hz),
+      patch.sine(pitch_hz),
       attack=0.0005,
       decay=0.12,
       release=0.08,
@@ -26,7 +26,7 @@ fn kick_patch() -> @player.VoicePatch raise @player.VoicePatchError {
 fn snare_patch() -> @player.VoicePatch raise @player.VoicePatchError {
   @player.VoicePatch::build(voices=DRUM_VOICES, patch => {
     let rattle = patch.noise(seed=12345U).bandpass(cutoff_hz=1500.0, q=1.5)
-    let body = patch.sine(180.0)
+    let body = patch.sine(patch.constant(180.0))
     @player.shape_voice_chain(
       patch,
       rattle + body,

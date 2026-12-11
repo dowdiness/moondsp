@@ -99,6 +99,7 @@ pub using @graph {
   type Channels,
   type PatchRejection,
   type NodeParam,
+  type SignalRate,
   type ParamTarget,
   type GateTarget,
   type PatchEditError,
@@ -120,6 +121,7 @@ pub using @graph {
   type ControlStatus,
   type Patch,
   type PatchBuilder,
+  type GateSignal,
   type Signal,
   type PatchError,
 
