@@ -704,41 +704,43 @@ Current runtime control support:
   for the first invalid one: `UnknownNode`, `InvalidParamForNode`,
   `OrphanBinding` (the node was optimized away), `InvalidScale`,
   `InvalidGateNode` (a gate on a node that is not an `Adsr`),
-  `InvalidValueRange`, or a key bound twice to the same target
+  `InvalidValueRange`, `MixedGateAndParamBinding` (a single key bound to both
+  gate and numeric param/value targets), or a key bound twice to the same target
   (`DuplicateParamBinding`, `DuplicateGateBinding`, `DuplicateValueBinding`).
   A variant about one binding carries that binding's index in `bindings`.
-- A bound key resolves once, off the audio thread, to a `ControlHandle`:
-  `Patch::slot(key)`, or `slot(key)` on a patch owner, returns
-  `None` when the key is unbound. `set_handle(handle, value) ->
-  ControlStatus` writes every target of the slot without scanning
-  keys: a parameter target takes `unit.convert(value) * scale`, which must lie
-  in its parameter's domain; a gate target takes `1.0` (open) or `0.0`
-  (close). The slot's targets are checked first, then applied. `Applied` means
-  applied. A write allocates nothing, applied or rejected, so it may run on
-  the audio thread. `set(key, value)` resolves the key and writes it.
-- `ControlUpdate[K]` stages writes by slot. `ControlUpdate(capacity~)` is made
-  off the audio thread and raises `ControlUpdateError::NegativeCapacity` for a
-  negative capacity; `clear()` empties it and `set(slot, value)` (plus
-  `gate_on(slot)` / `gate_off(slot)`) stages a write without allocating. A
-  write past the capacity poisons the update until `clear`. `apply(update)`
-  checks the whole update first, then applies it in order; a rejected update
-  changes nothing and reports its first failing write, or `CapacityExceeded`
-  for a poisoned update. `AudioPatch::check(update)` reports the same result
-  without applying anything, so a caller can check several patches before
-  changing any.
+- A bound key resolves once, off the audio thread, to a typed handle:
+  `control(key) -> ParamHandle[K]?` for numeric parameter/value keys and
+  `gate_control(key) -> GateHandle[K]?` for boolean gate keys (returning `None`
+  when unbound or bound to the opposite kind). `set_handle(handle, value)` and
+  `set_gate_handle(handle, open)` write every target of the handle without
+  scanning keys: a parameter target takes `unit.convert(value) * scale`, which
+  must lie in its parameter's domain; a gate target takes a `Bool`. The
+  handle's targets are checked first, then applied. `Applied` means applied. A
+  write allocates nothing, applied or rejected, so it may run on the audio
+  thread. `set(key, value)` and `set_gate(key, open)` resolve the key and write
+  it.
+- `ControlUpdate[K]` stages writes by typed handle. `ControlUpdate(capacity~)`
+  is made off the audio thread and raises `ControlUpdateError::NegativeCapacity`
+  for a negative capacity; `clear()` empties it and `set(param, value)` /
+  `set_gate(gate, open)` / `gate_on(gate)` / `gate_off(gate)` stage writes
+  without allocating, returning `Bool` (`false` on overflow, which also poisons
+  the update until `clear`). `apply(update)` checks the whole update first, then
+  applies it in order; a rejected update changes nothing and reports its first
+  failing write, or `CapacityExceeded` for a poisoned update.
+  `AudioPatch::check(update)` reports the same result without applying anything,
+  so a caller can check several patches before changing any.
 - `ControlStatus` is a field-less enum, so returning one allocates
-  nothing: `Applied`, `UnknownKey`, `UnknownHandle` (a slot past the patch's
-  keys), `InvalidParamValue`, `InvalidGateValue`, `InvalidValue`, or
-  `CapacityExceeded`. The owner records the details in place, and
+  nothing: `Applied`, `UnknownKey`, `UnknownHandle` (a handle past the patch's
+  keys or mismatched with the slot's kind), `InvalidParamValue`, `InvalidValue`,
+  or `CapacityExceeded`. The owner records the details in place, and
   `last_rejection() -> PatchRejection[K]?` reads them off the audio thread:
-  `UnknownKey(K)`, `UnknownHandle(ControlHandle)`, `InvalidParamValue(K, String,
+  `UnknownKey(K)`, `UnknownHandle`, `InvalidParamValue(K, String,
   NodeParam, Double)` (the key, its target's node and parameter, and the
-  converted value), `InvalidGateValue(K, Double)`, `InvalidValue(K,
-  String, Double)`, or `CapacityExceeded`. Each but the last also
-  carries `entry~ : Int32?`. It reads its key from the patch by slot, and
-  stays until the next rejection; reading it allocates.
-- `AudioPatch` and `LivePatch` share `control`, `set_handle`, `set`, `apply`, and
-  `last_rejection`. `LivePatch` keeps the slots of the patch it was made from:
+  converted value), `InvalidValue(K, String, Double)`, or `CapacityExceeded`.
+  Each but the last also carries `entry~ : Int32?`. It reads its key from the
+  patch by slot, and stays until the next rejection; reading it allocates.
+- `AudioPatch` and `LivePatch` share `control`, `gate_control`, `set_handle`,
+  `set_gate_handle`, `set`, `set_gate`, `apply`, and `last_rejection`. `LivePatch` keeps the slots of the patch it was made from:
   a replacement patch that does not bind a slot's key reports `UnknownKey` for
   it.
 - A patch does not expose its targets, and `AudioPatch` has one control surface.
@@ -878,23 +880,23 @@ let patch = base_patch.with_controls([
   Binding::param(key="cutoff", node="filter", param=Cutoff),
 ])
 let compiled = AudioPatch(patch, context)
-let gate = patch.slot("gate").unwrap()
-let level = patch.slot("level").unwrap()
-let cutoff = patch.slot("cutoff").unwrap()
+let gate = patch.gate_control("gate").unwrap()
+let level = patch.control("level").unwrap()
+let cutoff = patch.control("cutoff").unwrap()
 let update = ControlUpdate(capacity=3)
 // Per block:
 update.clear()
-update.gate_on(gate)
-update.set(level, 0.5)
-update.set(cutoff, 1200.0)
+ignore(update.gate_on(gate))
+ignore(update.set(level, 0.5))
+ignore(update.set(cutoff, 1200.0))
 guard compiled.apply(update) is Applied else { abort("controls rejected") }
-compiled.process(context)
+compiled.process()
 let output = compiled.left()
 ```
 
 `apply(...)` returns `ControlStatus`, `Applied` when the update applied;
 the example aborts for brevity, but real callers typically pattern match on
-the status code (`UnknownKey`, `InvalidParamValue`, `InvalidGateValue`,
+the status code (`UnknownKey`, `InvalidParamValue`, `InvalidValue`,
 `CapacityExceeded`) and read `last_rejection()` off the audio thread
 for the key, target and value. The slots and the batch are made once;
 staging, applying and rejecting the batch allocate nothing.

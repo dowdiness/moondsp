@@ -157,11 +157,11 @@ test "set a mounted gain by key" {
   let output = context.make_buffer()
   let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=2)
 
-  batch.set(level, 0.25)
+  ignore(batch.set(level, 0.25))
   assert_true(sound.apply(batch) is Applied)
   batch.clear()
-  batch.set(level, 1.0)
-  batch.set(level, 0.0 / 0.0)
+  ignore(batch.set(level, 1.0))
+  ignore(batch.set(level, 0.0 / 0.0))
   assert_true(sound.apply(batch) is @graph.ControlStatus::InvalidParamValue)
   assert_true(
     sound.last_rejection()

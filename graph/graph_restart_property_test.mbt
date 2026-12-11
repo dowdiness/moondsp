@@ -61,15 +61,25 @@ fn restart_is_reset_then_apply(seed : Int32) -> Bool raise {
   for _ in 0..<gen.next(6) {
     let key = gen.next(5)
     let value = restart_value(gen, key)
-    ignore(restarted.set(key, value))
-    ignore(model.set(key, value))
+    if key == 2 {
+      ignore(restarted.set_gate(key, value == 1.0))
+      ignore(model.set_gate(key, value == 1.0))
+    } else {
+      ignore(restarted.set(key, value))
+      ignore(model.set(key, value))
+    }
     restarted.process()
     model.process()
   }
   let batch = @graph.ControlUpdate(capacity=4)
   for _ in 0..<(1 + gen.next(4)) {
     let key = gen.next(5)
-    batch.set(template.control(key).unwrap(), restart_value(gen, key))
+    let value = restart_value(gen, key)
+    if key == 2 {
+      ignore(batch.set_gate(template.gate_control(key).unwrap(), value == 1.0))
+    } else {
+      ignore(batch.set(template.control(key).unwrap(), value))
+    }
   }
   let refused = model.check(batch)
   match (restarted.restart(batch), refused) {
@@ -310,7 +320,11 @@ fn cells_follow_model(seed : Int32) -> Bool raise {
         } else {
           Some(@graph.PatchRejection::UnknownKey(key, entry=None))
         }
-        let result = dsp.set(key, value)
+        let result = if key == 2 {
+          dsp.set_gate(key, value == 1.0)
+        } else {
+          dsp.set(key, value)
+        }
         guard (result is Applied) == (wanted is None) else { return false }
         if wanted is None {
           apply(key, value)
@@ -328,7 +342,16 @@ fn cells_follow_model(seed : Int32) -> Bool raise {
         })
         let mut wanted : (Int32, @graph.PatchRejection[Int32])? = None
         for index, write in writes {
-          batch.set(template.control(write.0).unwrap(), write.1)
+          if write.0 == 2 {
+            ignore(
+              batch.set_gate(
+                template.gate_control(write.0).unwrap(),
+                write.1 == 1.0,
+              ),
+            )
+          } else {
+            ignore(batch.set(template.control(write.0).unwrap(), write.1))
+          }
           if wanted is None &&
             refusal(write.0, write.1, Some(index)) is Some(rejection) {
             wanted = Some((index, rejection))

@@ -2,9 +2,9 @@
 /// The exit deliverable graph, its slots resolved once.
 priv struct ExitDeliverable {
   graph : @moondsp.AudioPatch[String]
-  lfo_rate : @moondsp.ControlHandle
-  cutoff : @moondsp.ControlHandle
-  gain : @moondsp.ControlHandle
+  lfo_rate : @moondsp.ParamHandle[String]
+  cutoff : @moondsp.ParamHandle[String]
+  gain : @moondsp.ParamHandle[String]
 }
 
 ///|
@@ -78,7 +78,7 @@ pub fn init_exit_deliverable_graph(
 fn write_exit_deliverable(
   context : String,
   exit : ExitDeliverable,
-  slot : @moondsp.ControlHandle,
+  slot : @moondsp.ParamHandle[String],
   value : Double,
 ) -> Bool {
   if !(exit.graph.set_handle(slot, value) is Applied) {

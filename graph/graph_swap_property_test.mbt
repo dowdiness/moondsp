@@ -68,7 +68,15 @@ fn swap_rig(
         swap.right(),
       ),
       set: (key, value) => swap.set(key, value),
-      set_all: writes => swap.apply(staged(key => swap.control(key), writes)),
+      set_all: writes => {
+        swap.apply(
+          staged(
+            key => swap.control(key),
+            key => swap.gate_control(key),
+            writes,
+          ),
+        )
+      },
       last_rejection: () => swap.last_rejection(),
     },
     queued,

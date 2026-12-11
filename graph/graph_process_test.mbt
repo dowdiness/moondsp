@@ -172,7 +172,7 @@ test "compiled dsp applies adsr envelope through multiply" {
   let compiled = @graph.AudioPatch(controlled(document), context)
   let output = compiled.left()
 
-  assert_true(compiled.set(Ctl::Gate("env"), 1.0) is Applied)
+  assert_true(compiled.set_gate(Ctl::Gate("env"), true) is Applied)
   compiled.process()
 
   @debug.assert_eq(output[0], Float::from_double(UNIT_SAMPLE))
@@ -180,7 +180,7 @@ test "compiled dsp applies adsr envelope through multiply" {
   @debug.assert_eq(output[2], Float::from_double(ADSR_SUSTAIN_LEVEL))
   @debug.assert_eq(output[3], Float::from_double(ADSR_SUSTAIN_LEVEL))
 
-  assert_true(compiled.set(Ctl::Gate("env"), 0.0) is Applied)
+  assert_true(compiled.set_gate(Ctl::Gate("env"), false) is Applied)
   compiled.process()
 
   @debug.assert_eq(output[0], 0.125)

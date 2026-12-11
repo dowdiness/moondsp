@@ -45,13 +45,13 @@ test "Patch::build supports param, gate, named, and ControlStatus" {
 
   let audio = @graph.AudioPatch(synth, context)
   let cutoff = synth.control("cutoff").unwrap()
-  let gate = synth.control("gate").unwrap()
+  let gate = synth.gate_control("gate").unwrap()
   let level = synth.control("level").unwrap()
 
   let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=4)
-  batch.set(cutoff, 3500.0)
-  batch.set(level, 0.4)
-  batch.gate_on(gate)
+  assert_true(batch.set(cutoff, 3500.0))
+  assert_true(batch.set(level, 0.4))
+  assert_true(batch.gate_on(gate))
   assert_true(audio.apply(batch) is Applied)
   assert_true(audio.apply(batch).is_applied())
 
@@ -60,7 +60,7 @@ test "Patch::build supports param, gate, named, and ControlStatus" {
 
   // Invalid value returns flat ControlStatus::InvalidParamValue
   batch.clear()
-  batch.set(cutoff, 0.0 / 0.0)
+  assert_true(batch.set(cutoff, 0.0 / 0.0))
   assert_true(audio.apply(batch) is InvalidParamValue)
   assert_true(
     audio.last_rejection()
@@ -83,7 +83,7 @@ test "Patch::build supports multi-target scaled bindings (ADR-0038)" {
   let audio = @graph.AudioPatch(patch, context)
   let note = patch.control("note").unwrap()
   let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=2)
-  batch.set(note, 60.0)
+  assert_true(batch.set(note, 60.0))
   assert_true(audio.apply(batch) is Applied)
   audio.process()
   assert_true(audio.left().any(sample => sample != 0.0))
@@ -147,7 +147,7 @@ test "Signal::named works even when called after downstream wiring" {
   // Updating the late-named node via its control slot affects output.
   let val = patch.control("val").unwrap()
   let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=1)
-  batch.set(val, 1.0)
+  assert_true(batch.set(val, 1.0))
   assert_true(audio.apply(batch) is Applied)
   audio.process()
   assert_true(audio.left().all(sample => (sample - 0.5).abs() < 0.0001))
@@ -254,28 +254,27 @@ test "ControlStatus covers gate, cell, and capacity errors" {
     p.saw(p.constant(220.0)) * env
   })
   let audio = @graph.AudioPatch(patch, context)
-  let gate = patch.control("gate").unwrap()
+  let gate = patch.gate_control("gate").unwrap()
   let send = patch.control("send").unwrap()
 
-  // InvalidGateValue (gate expects 0.0 or 1.0)
-  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=1)
-  batch.set(gate, 2.0)
-  assert_true(audio.apply(batch) is InvalidGateValue)
+  // Typed handles prevent cross-kind lookup
+  assert_true(patch.control("gate") is None)
+  assert_true(patch.gate_control("send") is None)
 
   // InvalidValue (cell out of [0.0, 1.0])
-  batch.clear()
-  batch.set(send, 1.5)
+  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=1)
+  assert_true(batch.set(send, 1.5))
   assert_true(audio.apply(batch) is InvalidValue)
 
-  // CapacityExceeded (batch capacity is 1, pushing 2 entries)
+  // CapacityExceeded (batch capacity is 1, pushing 2 entries returns false)
   batch.clear()
-  batch.gate_on(gate)
-  batch.set(send, 0.5)
+  assert_true(batch.gate_on(gate))
+  assert_false(batch.set(send, 0.5))
   assert_true(audio.apply(batch) is CapacityExceeded)
 
   // gate_off applies cleanly
   batch.clear()
-  batch.gate_off(gate)
+  assert_true(batch.gate_off(gate))
   assert_true(audio.apply(batch) is Applied)
 }
 
@@ -371,9 +370,9 @@ test "Signal::map_unit, remap, apply_envelope, and sine compose self-explanatori
     patch.sine(pitch_hz).apply_envelope(amp_env, level=0.8)
   })
   let kick_audio = @graph.AudioPatch(kick, context)
-  let gate = kick.control("gate").unwrap()
+  let gate = kick.gate_control("gate").unwrap()
   let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=1)
-  batch.gate_on(gate)
+  assert_true(batch.gate_on(gate))
   assert_true(kick_audio.apply(batch) is Applied)
   kick_audio.process()
   assert_true(kick_audio.left().any(sample => sample != 0.0))
@@ -430,4 +429,25 @@ test "PatchBuilder::param is never constant-folded and updates oscillator at con
   assert_true(audio.set("freq", 440.0) is Applied)
   audio.process()
   assert_true(audio.left().any(sample => sample != 0.0))
+}
+
+///|
+test "Patch rejects mixing gate and param bindings on the same key" {
+  let result : Result[@graph.Patch[String], @graph.PatchError] = Ok(
+    @graph.Patch::build(p => {
+      let gate = p.gate("shared")
+      let env = p.adsr(
+        gate~,
+        attack=0.01,
+        decay=0.05,
+        sustain=0.5,
+        release=0.05,
+      )
+      let freq = p.param("shared", default=440.0)
+      p.sine(freq) * env
+    }),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(result is Err(MixedGateAndParamBinding(1)))
 }

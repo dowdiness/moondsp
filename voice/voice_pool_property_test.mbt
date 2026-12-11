@@ -177,14 +177,28 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
     let batch = @graph.ControlUpdate(capacity=count)
     for _ in 0..<count {
       let key = keys[gen.next(keys.length())]
-      batch.set(templates[current].control(key).unwrap(), drawn_value(gen, key))
+      if key is Gate {
+        ignore(
+          batch.set_gate(
+            templates[current].gate_control(key).unwrap(),
+            drawn_value(gen, key) == 1.0,
+          ),
+        )
+      } else {
+        ignore(
+          batch.set(
+            templates[current].control(key).unwrap(),
+            drawn_value(gen, key),
+          ),
+        )
+      }
     }
     batch
   }
   let gate_write = (batch : @graph.ControlUpdate[@control.Control]) => {
-    let gate = templates[current].control(Gate).unwrap()
+    let gate = templates[current].gate_control(Gate).unwrap()
     for entry in 0..<batch.length() {
-      if batch.handle(entry) == gate {
+      if batch.matches_gate(entry, gate) {
         return Some(
           @voice.VoiceRejection::Patch(UnknownKey(Gate, entry=Some(entry))),
         )
@@ -244,11 +258,11 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
           if !(key is Gate) &&
             controls.get(key) is Some(value) &&
             !value.is_nan() {
-            onset.set(template.control(key).unwrap(), value)
+            ignore(onset.set(template.control(key).unwrap(), value))
           }
         }
-        if template.control(Gate) is Some(gate) {
-          onset.set(gate, 1.0)
+        if template.gate_control(Gate) is Some(gate) {
+          ignore(onset.gate_on(gate))
         }
         let lone = @graph.AudioPatch(template, ctx)
         let before = start.handle()
@@ -287,7 +301,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
         let result = pool.note_off(handle)
         if sounding(handle) {
           states[handle.slot()] = Releasing
-          guard graphs[handle.slot()].unwrap().set(Gate, 0.0) is Applied else {
+          guard graphs[handle.slot()].unwrap().set_gate(Gate, false) is Applied else {
             return false
           }
           (result, None)
@@ -525,9 +539,9 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
     }
     let onset = @graph.ControlUpdate(capacity=values.length() + 1)
     for entry in values {
-      onset.set(template.control(entry.0).unwrap(), entry.1)
+      ignore(onset.set(template.control(entry.0).unwrap(), entry.1))
     }
-    onset.set(template.control(Gate).unwrap(), 1.0)
+    ignore(onset.gate_on(template.gate_control(Gate).unwrap()))
     let lone = @graph.AudioPatch(template, ctx)
     guard lone.restart(onset) is Applied else { return false }
     lones.push(lone)

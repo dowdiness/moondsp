@@ -501,8 +501,8 @@ test "prop: mono ADSR graph — compile twice, process identically" {
       let context = prop_context()
       let compiled_a = try! @graph.AudioPatch(controlled(document), context)
       let compiled_b = try! @graph.AudioPatch(controlled(document), context)
-      if !(compiled_a.set(Ctl::Gate("env"), 1.0) is Applied) ||
-        compiled_b.set(Ctl::Gate("env"), 1.0) != Applied {
+      if !(compiled_a.set_gate(Ctl::Gate("env"), true) is Applied) ||
+        compiled_b.set_gate(Ctl::Gate("env"), true) != Applied {
         return false
       }
       let out_a = compiled_a.left()
@@ -517,8 +517,8 @@ test "prop: mono ADSR graph — compile twice, process identically" {
       } nobreak {
         same
       }
-      if !(compiled_a.set(Ctl::Gate("env"), 0.0) is Applied) ||
-        compiled_b.set(Ctl::Gate("env"), 0.0) != Applied {
+      if !(compiled_a.set_gate(Ctl::Gate("env"), false) is Applied) ||
+        compiled_b.set_gate(Ctl::Gate("env"), false) != Applied {
         return false
       }
       let release_identical = for
@@ -753,8 +753,8 @@ test "prop: runtime control variants are deterministic" {
           ])
           let ca = try! @graph.AudioPatch(controlled(document), context)
           let cb = try! @graph.AudioPatch(controlled(document), context)
-          if !(ca.set(Ctl::Gate("env"), 1.0) is Applied) ||
-            cb.set(Ctl::Gate("env"), 1.0) != Applied {
+          if !(ca.set_gate(Ctl::Gate("env"), true) is Applied) ||
+            cb.set_gate(Ctl::Gate("env"), true) != Applied {
             return false
           }
           ca.process()
@@ -762,8 +762,8 @@ test "prop: runtime control variants are deterministic" {
           if !buffers_identical(ca.left(), cb.left(), PROP_BLOCK_SIZE) {
             return false
           }
-          if !(ca.set(Ctl::Gate("env"), 0.0) is Applied) ||
-            cb.set(Ctl::Gate("env"), 0.0) != Applied {
+          if !(ca.set_gate(Ctl::Gate("env"), false) is Applied) ||
+            cb.set_gate(Ctl::Gate("env"), false) != Applied {
             return false
           }
           ca.process()

@@ -5,7 +5,7 @@ let stereo_topo_edit_level : @ref.Ref[Double] = Ref(1.0)
 /// The stereo topology proof controller, its level slot resolved once.
 priv struct StereoTopologyProof {
   topology : @moondsp.LivePatch[String]
-  level : @moondsp.ControlHandle
+  level : @moondsp.ParamHandle[String]
 }
 
 ///|

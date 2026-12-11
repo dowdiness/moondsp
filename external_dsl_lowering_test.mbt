@@ -56,7 +56,10 @@ test "external DSL lowering contract: generated graph compiles with bindings" {
   let compiled = @moondsp.AudioPatch(template, context)
   assert_true(
     compiled.apply(
-      staged(key => compiled.control(key), [("freq", 660.0), ("gain", 0.25)]),
+      staged(key => compiled.control(key), key => compiled.gate_control(key), [
+        ("freq", 660.0),
+        ("gain", 0.25),
+      ]),
     )
     is Applied,
   )

@@ -85,9 +85,9 @@ pub fn VoiceControlBatch::clear(self : VoiceControlBatch) -> Unit {
 /// (`CapacityExceeded`).
 pub fn VoiceControlBatch::push(
   self : VoiceControlBatch,
-  slot : @moondsp.ControlHandle,
+  slot : @moondsp.ParamHandle[@control.Control],
   value : Double,
-) -> Unit {
+) -> Bool {
   self.controls.set(slot, value)
 }
 

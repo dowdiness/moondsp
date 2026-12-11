@@ -391,7 +391,7 @@ test "compiled stereo graph voice path responds to runtime pan updates" {
 
   assert_true(
     compiled.apply(
-      staged(key => compiled.control(key), [
+      staged(key => compiled.control(key), key => compiled.gate_control(key), [
         (Param("pan", Position), GRAPH_STEREO_HARD_LEFT),
       ]),
     )
@@ -445,7 +445,7 @@ test "compiled stereo graph applies batched control frames" {
 
   assert_true(
     compiled.apply(
-      staged(key => compiled.control(key), [
+      staged(key => compiled.control(key), key => compiled.gate_control(key), [
         (Param("gain", Gain), GRAPH_STEREO_BATCH_GAIN),
         (Param("pan", Position), GRAPH_STEREO_HARD_LEFT),
         (Param("post", Gain), HALF_GAIN),
@@ -467,7 +467,7 @@ test "compiled stereo graph applies batched control frames" {
 
   assert_true(
     compiled.apply(
-      staged(key => compiled.control(key), [
+      staged(key => compiled.control(key), key => compiled.gate_control(key), [
         (Param("pan", Position), GRAPH_STEREO_CENTER),
         (Param("pan", Position), GRAPH_STEREO_HARD_RIGHT),
         (Param("clip", Threshold), GRAPH_STEREO_CLIP),
@@ -558,7 +558,7 @@ test "compiled stereo graph stereo biquad retune changes output" {
 
   assert_true(
     retuned.apply(
-      staged(key => retuned.control(key), [
+      staged(key => retuned.control(key), key => retuned.gate_control(key), [
         (Param("filter", Cutoff), GRAPH_STEREO_FILTER_RETUNED_CUTOFF),
       ]),
     )
@@ -625,7 +625,9 @@ test "compiled stereo graph stereo delay retune changes output" {
   keep_block(baseline.right(), baseline_right)
   assert_true(
     retuned.apply(
-      staged(key => retuned.control(key), [(Param("delay", DelayTime), 0.0)]),
+      staged(key => retuned.control(key), key => retuned.gate_control(key), [
+        (Param("delay", DelayTime), 0.0),
+      ]),
     )
     is Applied,
   )
@@ -713,7 +715,7 @@ test "compiled stereo graph stereo delay feedback increases tail energy" {
   keep_block(retuned.right(), retuned_right)
   assert_true(
     retuned.apply(
-      staged(key => retuned.control(key), [
+      staged(key => retuned.control(key), key => retuned.gate_control(key), [
         (Param("delay", Feedback), GRAPH_STEREO_DELAY_FEEDBACK),
       ]),
     )
@@ -928,7 +930,7 @@ test "compiled graph z^-1 feedback cycle applies batched runtime changes" {
   keep_block(compiled.left(), first_block)
   assert_true(
     compiled.apply(
-      staged(key => compiled.control(key), [
+      staged(key => compiled.control(key), key => compiled.gate_control(key), [
         (Param("constant", Value), GRAPH_FEEDBACK_RETUNED_CONSTANT),
         (Param("feedback", Gain), GRAPH_FEEDBACK_RETUNED_GAIN),
       ]),
@@ -1047,7 +1049,7 @@ test "compiled stereo graph mono z^-1 feedback cycle applies batched runtime cha
   keep_block(compiled.right(), first_right)
   assert_true(
     compiled.apply(
-      staged(key => compiled.control(key), [
+      staged(key => compiled.control(key), key => compiled.gate_control(key), [
         (Param("feedback", Gain), GRAPH_FEEDBACK_RETUNED_GAIN),
         (Param("pan", Position), GRAPH_STEREO_HARD_LEFT),
       ]),
@@ -1157,7 +1159,9 @@ test "compiled graph topology edit crossfades rebuilt mono graphs" {
   )
   assert_true(
     topology.apply(
-      staged(key => topology.control(key), [(Param("gain", Gain), HALF_GAIN)]),
+      staged(key => topology.control(key), key => topology.gate_control(key), [
+        (Param("gain", Gain), HALF_GAIN),
+      ]),
     )
     is Applied,
   )
@@ -1555,7 +1559,7 @@ test "compiled stereo graph topology edit crossfades rebuilt stereo graphs" {
   )
   assert_true(
     topology.apply(
-      staged(key => topology.control(key), [
+      staged(key => topology.control(key), key => topology.gate_control(key), [
         (Param("pan", Position), GRAPH_STEREO_HARD_LEFT),
       ]),
     )
@@ -1645,10 +1649,7 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
   )
   let output = @moondsp.AudioBuffer::filled(GRAPH_VOICE_BLOCK_SIZE)
 
-  assert_true(
-    compiled.apply(staged(key => compiled.control(key), [(Gate("env"), 1.0)]))
-    is Applied,
-  )
+  assert_true(compiled.set_gate(Gate("env"), true) is Applied)
   compiled.process()
   keep_block(compiled.left(), output)
 
@@ -1659,7 +1660,9 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
 
   assert_true(
     compiled.apply(
-      staged(key => compiled.control(key), [(Param("gain", Gain), 0.0)]),
+      staged(key => compiled.control(key), key => compiled.gate_control(key), [
+        (Param("gain", Gain), 0.0),
+      ]),
     )
     is Applied,
   )
@@ -1674,7 +1677,7 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
 
   assert_true(
     compiled.apply(
-      staged(key => compiled.control(key), [
+      staged(key => compiled.control(key), key => compiled.gate_control(key), [
         (Param("gain", Gain), GRAPH_VOICE_GAIN),
       ]),
     )
@@ -1682,7 +1685,7 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
   )
   assert_true(
     compiled.apply(
-      staged(key => compiled.control(key), [
+      staged(key => compiled.control(key), key => compiled.gate_control(key), [
         (Param("delay", DelayTime), GRAPH_VOICE_DELAY),
       ]),
     )
@@ -1696,10 +1699,7 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
   )
   assert_true(integration_any_non_zero(output))
 
-  assert_true(
-    compiled.apply(staged(key => compiled.control(key), [(Gate("env"), 0.0)]))
-    is Applied,
-  )
+  assert_true(compiled.set_gate(Gate("env"), false) is Applied)
   compiled.process()
   keep_block(compiled.left(), output)
 
@@ -1770,7 +1770,7 @@ test "compiled graph control frames apply batched runtime changes per block" {
 
   assert_true(
     compiled.apply(
-      staged(key => compiled.control(key), [
+      staged(key => compiled.control(key), key => compiled.gate_control(key), [
         (Gate("env"), 1.0),
         (Param("gain", Gain), 0.0),
       ]),
@@ -1787,7 +1787,7 @@ test "compiled graph control frames apply batched runtime changes per block" {
 
   assert_true(
     compiled.apply(
-      staged(key => compiled.control(key), [
+      staged(key => compiled.control(key), key => compiled.gate_control(key), [
         (Param("gain", Gain), GRAPH_VOICE_GAIN),
         (Param("delay", DelayTime), 0.0),
       ]),
@@ -1803,7 +1803,11 @@ test "compiled graph control frames apply batched runtime changes per block" {
   assert_true(integration_any_non_zero(output))
 
   assert_true(
-    compiled.apply(staged(key => compiled.control(key), [(Gate("env"), 0.0)]))
+    compiled.apply(
+      staged(key => compiled.control(key), key => compiled.gate_control(key), [
+        (Gate("env"), 0.0),
+      ]),
+    )
     is Applied,
   )
   compiled.process()
@@ -1902,7 +1906,7 @@ test "compiled graph multi-source path responds to runtime biquad retune" {
 
   assert_true(
     retuned.apply(
-      staged(key => retuned.control(key), [
+      staged(key => retuned.control(key), key => retuned.gate_control(key), [
         (Param("filter", Cutoff), GRAPH_MULTI_SOURCE_RETUNED_CUTOFF),
       ]),
     )
@@ -1980,7 +1984,7 @@ test "compiled graph runtime high-pass retune changes output directionally" {
 
   assert_true(
     retuned.apply(
-      staged(key => retuned.control(key), [
+      staged(key => retuned.control(key), key => retuned.gate_control(key), [
         (Param("filter", Cutoff), GRAPH_HIGHPASS_RETUNED_CUTOFF),
       ]),
     )
@@ -2061,7 +2065,7 @@ test "compiled graph runtime band-pass retune changes output" {
 
   assert_true(
     retuned.apply(
-      staged(key => retuned.control(key), [
+      staged(key => retuned.control(key), key => retuned.gate_control(key), [
         (Param("filter", Cutoff), GRAPH_BANDPASS_RETUNED_CUTOFF),
       ]),
     )

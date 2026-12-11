@@ -228,14 +228,7 @@ fn DspHotSwap::crossfade_channel(
       old.get(index) * old_gains[index] + new.get(index) * new_gains[index],
     )
   }
-  let clamped = if n > output.length() {
-    output.length()
-  } else if n < 0 {
-    0
-  } else {
-    n
-  }
-  let sanitized = @dsp.sanitize_buffer(output.mut_view(end=clamped))
+  let sanitized = @dsp.sanitize_buffer(output.mut_view(end=n))
   for index in n..<output.length() {
     output.set(index, 0.0)
   }

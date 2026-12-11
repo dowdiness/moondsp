@@ -107,13 +107,20 @@ fn bound_template_matches_rules(seed : Int32) -> Bool raise {
     let kind = gen.next(5)
     let binding = if kind == 0 {
       let (name, min, max, default) = cells[gen.next(3)]
-      if expected is None &&
-        bindings
-        .iter()
-        .any(earlier => {
-          earlier.key == key && earlier.target is Value(name=n, ..) && n == name
-        }) {
-        expected = Some(DuplicateValueBinding(bindings.length(), name))
+      if expected is None {
+        if bindings
+          .iter()
+          .any(earlier => {
+            earlier.key == key &&
+            earlier.target is Value(name=n, ..) &&
+            n == name
+          }) {
+          expected = Some(DuplicateValueBinding(bindings.length(), name))
+        } else if bindings
+          .iter()
+          .any(earlier => earlier.key == key && earlier.target is Gate(_)) {
+          expected = Some(MixedGateAndParamBinding(bindings.length()))
+        }
       }
       @graph.Binding::value(key~, name~, min~, max~, default~)
     } else if kind == 1 {
@@ -131,7 +138,16 @@ fn bound_template_matches_rules(seed : Int32) -> Bool raise {
             Some((_, params, _)) if !params.iter().any(p => p.0 is Attack) =>
               Some(InvalidGateNode(bindings.length(), node))
             Some((_, _, false)) => Some(OrphanBinding(bindings.length(), node))
-            Some(_) => None
+            Some(_) =>
+              if bindings
+                .iter()
+                .any(earlier => {
+                  earlier.key == key && !(earlier.target is Gate(_))
+                }) {
+                Some(MixedGateAndParamBinding(bindings.length()))
+              } else {
+                None
+              }
           }
         }
       }
@@ -165,7 +181,14 @@ fn bound_template_matches_rules(seed : Int32) -> Bool raise {
               .any(entry => entry.0 == param) =>
               Some(InvalidParamForNode(bindings.length(), node, param))
             Some((_, _, false)) => Some(OrphanBinding(bindings.length(), node))
-            Some(_) => None
+            Some(_) =>
+              if bindings
+                .iter()
+                .any(earlier => earlier.key == key && earlier.target is Gate(_)) {
+                Some(MixedGateAndParamBinding(bindings.length()))
+              } else {
+                None
+              }
           }
         }
       }

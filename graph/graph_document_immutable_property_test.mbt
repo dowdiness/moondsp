@@ -182,7 +182,11 @@ fn use_document(
     if gen.next(2) == 0 {
       ignore(
         dsp.restart(
-          staged(key => dsp.control(key), random_controls(gen, case, keys)),
+          staged(
+            key => dsp.control(key),
+            key => dsp.gate_control(key),
+            random_controls(gen, case, keys),
+          ),
         ),
       )
     } else {

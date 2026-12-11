@@ -37,8 +37,8 @@ fn compile_graph(
 priv struct CompiledProof {
   graph : @moondsp.AudioPatch[String]
   batch : @moondsp.ControlUpdate[String]
-  freq : @moondsp.ControlHandle
-  gain : @moondsp.ControlHandle
+  freq : @moondsp.ParamHandle[String]
+  gain : @moondsp.ParamHandle[String]
 }
 
 ///|
@@ -90,8 +90,8 @@ pub fn process_compiled_block(
     return set_browser_init_error("compiled.process", compiled.failure())
   }
   proof.batch.clear()
-  proof.batch.set(proof.freq, freq)
-  proof.batch.set(proof.gain, gain)
+  ignore(proof.batch.set(proof.freq, freq))
+  ignore(proof.batch.set(proof.gain, gain))
   if !(proof.graph.apply(proof.batch) is Applied) {
     return set_browser_control_error(
       "compiled.process",

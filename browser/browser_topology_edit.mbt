@@ -17,7 +17,7 @@ fn topo_edit_inserted_name() -> String {
 /// The topology proof controller, its level slot resolved once.
 priv struct TopologyProof {
   topology : @moondsp.LivePatch[String]
-  level : @moondsp.ControlHandle
+  level : @moondsp.ParamHandle[String]
 }
 
 ///|

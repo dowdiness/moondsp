@@ -37,7 +37,7 @@ and low-level sample processing:
 |---|---|---|
 | **Authoring** | `Patch`, `PatchBuilder`, `Signal`, `GateSignal`, `SignalRate`, `Node`, `NodeKind` | `Patch::build`, `Patch(entries)`, `Patch::with_controls`, `Patch::edit`, `Patch::node_rate`, `PatchBuilder::param/gate/oscillator/sine/saw/square/triangle/adsr/noise/constant/value`, `Signal::lowpass/highpass/bandpass/gain/delay/pan/clip/apply_envelope/bind/named` |
 | **Audio Runtime** | `AudioPatch`, `Channels` | `AudioPatch(patch, context, channels?)`, `channels`, `process`, `left`, `right`, `reset`, `has_finished`, `rebind` |
-| **Runtime Control** | `Binding`, `NodeParam`, `BindingMap`, `ControlHandle`, `ControlUpdate`, `ControlStatus`, `ValueRef` | `Binding::param`, `Binding::gate`, `Binding::value`, `Patch::control`, `Patch::value`, `set`, `set_handle`, `apply`, `check`, `restart`, `value`, `last_rejection` |
+| **Runtime Control** | `Binding`, `NodeParam`, `BindingMap`, `ParamHandle`, `GateHandle`, `ControlUpdate`, `ControlStatus`, `ValueRef` | `Binding::param`, `Binding::gate`, `Binding::value`, `Patch::control`, `Patch::value`, `set`, `set_handle`, `apply`, `check`, `restart`, `value`, `last_rejection` |
 | **Live Editing & Hot-Swap** | `LivePatch`, `PatchEdit` | `LivePatch(patch, context, crossfade_samples?, channels?)`, `swap`, `edit`, `edit_one`, `process`, `set`, `set_handle`, `apply` |
 | **Diagnostics & Errors** | `PatchError`, `PatchEditError`, `PatchCompileError`, `LivePatchError`, `LivePatchEditError`, `PatchRejection` | Structured rejection reporting for invalid nodes, edits, bindings, cycles, or channel mismatches; rejected audio-thread controls return a flat `ControlStatus` and `last_rejection()` names the offending key, target, and value |
 
@@ -172,7 +172,7 @@ test "retune a compiled graph" {
   assert_true(output.all(sample => sample == 0.75))
 
   let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=1)
-  batch.set(level, 0.5)
+  ignore(batch.set(level, 0.5))
   assert_true(compiled.apply(batch) is Applied)
   compiled.process()
   assert_true(output.all(sample => sample == 0.5))

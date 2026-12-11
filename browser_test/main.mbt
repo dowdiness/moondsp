@@ -68,8 +68,8 @@ const BROWSER_TEST_FEEDBACK_CLIP_THRESHOLD : Double = 1.0
 priv struct CompiledFeedback {
   graph : @moondsp.AudioPatch[String]
   batch : @moondsp.ControlUpdate[String]
-  constant : @moondsp.ControlHandle
-  gain : @moondsp.ControlHandle
+  constant : @moondsp.ParamHandle[String]
+  gain : @moondsp.ParamHandle[String]
 }
 
 ///|
@@ -141,8 +141,13 @@ pub fn process_compiled_block(
   }
   let feedback = compiled_graph.val.unwrap()
   feedback.batch.clear()
-  feedback.batch.set(feedback.constant, freq / BROWSER_TEST_FEEDBACK_FREQ_SCALE)
-  feedback.batch.set(feedback.gain, gain)
+  ignore(
+    feedback.batch.set(
+      feedback.constant,
+      freq / BROWSER_TEST_FEEDBACK_FREQ_SCALE,
+    ),
+  )
+  ignore(feedback.batch.set(feedback.gain, gain))
   if !(feedback.graph.apply(feedback.batch) is Applied) {
     return false
   }
@@ -292,7 +297,7 @@ pub fn mul_adsr_peak(sample_rate : Double, block_size : Int32) -> Double {
   ) catch {
     _ => return -1.0
   }
-  ignore(graph.set("env", 1.0))
+  guard graph.set_gate("env", true) is Applied else { return -1.0 }
   graph.process()
   let buf = graph.left()
   for i in 0..<block_size; best = (0.0 : Float) {

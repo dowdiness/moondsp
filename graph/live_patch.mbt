@@ -88,13 +88,15 @@ fn WrittenControls::record(
 }
 
 ///|
-/// Record each write of `update`, in order. Allocates nothing.
+/// Record each numeric write of `update`, in order. Allocates nothing.
 fn[K] WrittenControls::record_update(
   self : WrittenControls,
   update : ControlUpdate[K],
 ) -> Unit {
   for index in 0..<update.raw.length() {
-    self.record(update.raw.slot(index), update.raw.value(index))
+    if !update.raw.is_gate(index) {
+      self.record(update.raw.slot(index), update.raw.value(index))
+    }
   }
 }
 
@@ -149,13 +151,27 @@ fn[K : Eq] edited_template(
 }
 
 ///|
+/// Explicit state machine for `LivePatch`: either playing a single steady patch
+/// or crossfading from `active` to `pending`.
+priv enum LiveState[K] {
+  Steady(AudioPatch[K])
+  Switching(active~ : AudioPatch[K], pending~ : AudioPatch[K])
+}
+
+///|
+fn[K] LiveState::active(self : LiveState[K]) -> AudioPatch[K] {
+  match self {
+    Steady(active) | Switching(active~, ..) => active
+  }
+}
+
+///|
 /// Live-editable, crossfading audio patch runtime (ADR-0043).
 /// Unifies block-boundary hot swaps (`swap`) and live transactional topology
 /// edits (`edit`) with zero-allocation audio rendering and control updates.
 pub struct LivePatch[K] {
   priv raw : @staging.DspHotSwap
-  priv mut active : AudioPatch[K]
-  priv mut pending : AudioPatch[K]?
+  priv mut state : LiveState[K]
   priv rejection : Rejection[K]
   priv mut bindings : Array[Binding[K]]
   priv context : DspContext
@@ -181,8 +197,7 @@ pub fn[K] LivePatch::LivePatch(
   let bindings = extract_raw_bindings(patch.template.bindings())
   {
     raw,
-    active,
-    pending: None,
+    state: Steady(active),
     rejection: Rejection(active.slots),
     bindings,
     context,
@@ -194,9 +209,8 @@ pub fn[K] LivePatch::LivePatch(
 ///|
 /// Promote the pending patch once the swap to it has finished.
 fn[K] LivePatch::settle(self : LivePatch[K]) -> Unit {
-  if self.pending is Some(next) && !self.raw.is_switching() {
-    self.active = next
-    self.pending = None
+  if self.state is Switching(pending~, ..) && !self.raw.is_switching() {
+    self.state = Steady(pending)
   }
 }
 
@@ -204,25 +218,36 @@ fn[K] LivePatch::settle(self : LivePatch[K]) -> Unit {
 /// The patch playing once any swap in flight finishes.
 fn[K] LivePatch::newest(self : LivePatch[K]) -> AudioPatch[K] {
   self.settle()
-  match self.pending {
-    Some(next) => next
-    None => self.active
+  match self.state {
+    Steady(active) => active
+    Switching(pending~, ..) => pending
   }
 }
 
 ///|
 /// The channel count of every patch it plays.
 pub fn[K] LivePatch::channels(self : LivePatch[K]) -> Channels {
-  self.active.channels()
+  self.state.active().channels()
 }
 
 ///|
-/// The control handle of `key` in the initial patch, or `None` when not bound.
+/// The numeric control handle of `key` in the initial patch, or `None` when
+/// unbound or a gate key.
 pub fn[K : Eq] LivePatch::control(
   self : LivePatch[K],
   key : K,
-) -> ControlHandle? {
-  self.active.slots.slot(key)
+) -> ParamHandle[K]? {
+  self.state.active().slots.param_handle(key)
+}
+
+///|
+/// The gate control handle of `key` in the initial patch, or `None` when
+/// unbound or not a gate key.
+pub fn[K : Eq] LivePatch::gate_control(
+  self : LivePatch[K],
+  key : K,
+) -> GateHandle[K]? {
+  self.state.active().slots.gate_handle(key)
 }
 
 ///|
@@ -234,12 +259,12 @@ pub fn[K : Eq] LivePatch::swap(
   next : Patch[K],
 ) -> Unit raise LivePatchEditError {
   self.settle()
-  guard self.pending is None else { raise PendingSwap }
+  guard self.state is Steady(active) else { raise PendingSwap }
   let compiled = AudioPatch(next, self.context, channels=self.channels()) catch {
     error => raise RecompileRejected(error)
   }
   try! self.raw.queue_swap(compiled.raw)
-  self.pending = Some(compiled.rekeyed(self.active.slots.keys))
+  self.state = Switching(active~, pending=compiled.rekeyed(active.slots.keys))
   self.document = next.document
   self.bindings = extract_raw_bindings(next.template.bindings())
   self.written.clear()
@@ -271,7 +296,7 @@ pub fn[K : Eq] LivePatch::edit(
     self.bindings,
   )
   self.settle()
-  guard self.pending is None else { raise PendingSwap }
+  guard self.state is Steady(active) else { raise PendingSwap }
   let next = AudioPatch::compile(
     template,
     self.context,
@@ -279,9 +304,9 @@ pub fn[K : Eq] LivePatch::edit(
   ) catch {
     error => raise RecompileRejected(error)
   }
-  next.raw.copy_compatible_runtime_state_from(self.active.raw)
+  next.raw.copy_compatible_runtime_state_from(active.raw)
   try! self.raw.queue_swap(next.raw)
-  self.pending = Some(next.rekeyed(self.active.slots.keys))
+  self.state = Switching(active~, pending=next.rekeyed(active.slots.keys))
   self.document = edited
   self.written.clear()
 }
@@ -316,46 +341,121 @@ pub fn[K] LivePatch::last_sanitized_count(self : LivePatch[K]) -> Int32 {
 }
 
 ///|
-/// Set every target of `handle` in the active and any pending patch, recording
-/// it for future live edits. Allocates nothing.
+/// Set every numeric target of `handle` in the active and any pending patch,
+/// recording it for future live edits. Allocates nothing.
 pub fn[K] LivePatch::set_handle(
   self : LivePatch[K],
-  handle : ControlHandle,
+  handle : ParamHandle[K],
   value : Double,
 ) -> ControlStatus {
   self.settle()
-  let active = self.active
   let rejection = self.rejection
-  let status = active.slots.check(active.raw, handle, value, rejection)
-  if !(status is Applied) {
-    return status
-  }
-  if self.pending is Some(next) {
-    let pending_status = next.slots.check(next.raw, handle, value, rejection)
-    if !(pending_status is Applied) {
-      return pending_status
+  match self.state {
+    Steady(active) => {
+      let status = active.slots.check_param(
+        active.raw,
+        handle.index,
+        value,
+        rejection,
+      )
+      if !(status is Applied) {
+        return status
+      }
+      active.slots.apply_param(active.raw, active.cells, handle.index, value)
     }
-  }
-  active.slots.apply(active.raw, active.cells, handle, value)
-  if self.pending is Some(next) {
-    next.slots.apply(next.raw, next.cells, handle, value)
+    Switching(active~, pending~) => {
+      let status = active.slots.check_param(
+        active.raw,
+        handle.index,
+        value,
+        rejection,
+      )
+      if !(status is Applied) {
+        return status
+      }
+      let pending_status = pending.slots.check_param(
+        pending.raw,
+        handle.index,
+        value,
+        rejection,
+      )
+      if !(pending_status is Applied) {
+        return pending_status
+      }
+      active.slots.apply_param(active.raw, active.cells, handle.index, value)
+      pending.slots.apply_param(pending.raw, pending.cells, handle.index, value)
+    }
   }
   self.written.record(handle.index, value)
   Applied
 }
 
 ///|
-/// Resolve `key` and set `value` in the active and any pending patch.
+/// Set every gate target of `handle` in the active and any pending patch.
+/// Allocates nothing.
+pub fn[K] LivePatch::set_gate_handle(
+  self : LivePatch[K],
+  handle : GateHandle[K],
+  open : Bool,
+) -> ControlStatus {
+  self.settle()
+  let rejection = self.rejection
+  match self.state {
+    Steady(active) => {
+      let status = active.slots.check_gate(handle.index, open, rejection)
+      if !(status is Applied) {
+        return status
+      }
+      active.slots.apply_gate(active.raw, handle.index, open)
+    }
+    Switching(active~, pending~) => {
+      let status = active.slots.check_gate(handle.index, open, rejection)
+      if !(status is Applied) {
+        return status
+      }
+      let pending_status = pending.slots.check_gate(
+        handle.index,
+        open,
+        rejection,
+      )
+      if !(pending_status is Applied) {
+        return pending_status
+      }
+      active.slots.apply_gate(active.raw, handle.index, open)
+      pending.slots.apply_gate(pending.raw, handle.index, open)
+    }
+  }
+  Applied
+}
+
+///|
+/// Resolve numeric `key` and set `value` in the active and any pending patch.
 /// Allocates nothing.
 pub fn[K : Eq] LivePatch::set(
   self : LivePatch[K],
   key : K,
   value : Double,
 ) -> ControlStatus {
-  guard self.active.slots.index_of(key) is Some(index) else {
-    return self.rejection.unbound_key(self.active.slots, key)
+  let active = self.state.active()
+  guard active.slots.param_handle(key) is Some(handle) else {
+    return self.rejection.unbound_key(active.slots, key)
   }
-  self.set_handle({ index, }, value)
+  self.set_handle(handle, value)
+}
+
+///|
+/// Resolve gate `key` and set `open` in the active and any pending patch.
+/// Allocates nothing.
+pub fn[K : Eq] LivePatch::set_gate(
+  self : LivePatch[K],
+  key : K,
+  open : Bool,
+) -> ControlStatus {
+  let active = self.state.active()
+  guard active.slots.gate_handle(key) is Some(handle) else {
+    return self.rejection.unbound_key(active.slots, key)
+  }
+  self.set_gate_handle(handle, open)
 }
 
 ///|
@@ -367,21 +467,31 @@ pub fn[K] LivePatch::apply(
   update : ControlUpdate[K],
 ) -> ControlStatus {
   self.settle()
-  let active = self.active
   let rejection = self.rejection
-  let status = active.slots.check_update(active.raw, update, rejection)
-  if !(status is Applied) {
-    return status
-  }
-  if self.pending is Some(next) {
-    let pending_status = next.slots.check_update(next.raw, update, rejection)
-    if !(pending_status is Applied) {
-      return pending_status
+  match self.state {
+    Steady(active) => {
+      let status = active.slots.check_update(active.raw, update, rejection)
+      if !(status is Applied) {
+        return status
+      }
+      active.slots.apply_update(active.raw, active.cells, update)
     }
-  }
-  active.slots.apply_update(active.raw, active.cells, update)
-  if self.pending is Some(next) {
-    next.slots.apply_update(next.raw, next.cells, update)
+    Switching(active~, pending~) => {
+      let status = active.slots.check_update(active.raw, update, rejection)
+      if !(status is Applied) {
+        return status
+      }
+      let pending_status = pending.slots.check_update(
+        pending.raw,
+        update,
+        rejection,
+      )
+      if !(pending_status is Applied) {
+        return pending_status
+      }
+      active.slots.apply_update(active.raw, active.cells, update)
+      pending.slots.apply_update(pending.raw, pending.cells, update)
+    }
   }
   self.written.record_update(update)
   Applied

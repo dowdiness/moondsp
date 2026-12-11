@@ -151,7 +151,10 @@ fn refuses_as(
 fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
   let gen = PoolGen(seed)
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=16)
-  let (template, reachable, drawn, compiles) = gate_case(gen)
+  let (template, reachable, drawn, compiles) = gate_case(gen) catch {
+    @graph.PatchError::MixedGateAndParamBinding(_) => return true
+    other => raise other
+  }
   let pool = if gen.next(2) == 0 {
     let voices = if gen.next(4) == 0 {
       gen.next(2) - 1

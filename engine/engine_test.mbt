@@ -30,7 +30,16 @@ fn staged(
     NegativeCapacity(_) => abort("a length is not negative")
   }
   for control in controls {
-    batch.set(template.control(control.0).unwrap(), control.1)
+    match template.control(control.0) {
+      Some(handle) => ignore(batch.set(handle, control.1))
+      None =>
+        ignore(
+          batch.set_gate(
+            template.gate_control(control.0).unwrap(),
+            control.1 == 1.0,
+          ),
+        )
+    }
   }
   batch
 }
@@ -378,12 +387,14 @@ test "public controls reject orphan targets atomically without changing defaults
   )
   let sound = engine.mount(template)
   let rejected = sound.apply(
-    staged(template, [("gate", 1.0), ("gain", 0.0), ("gate", 0.5)]),
+    staged(template, [("gate", 1.0), ("gain", 0.0), ("gain", 0.0 / 0.0)]),
   )
-  guard rejected is @graph.ControlStatus::InvalidGateValue &&
+  guard rejected is @graph.ControlStatus::InvalidParamValue &&
     sound.last_rejection()
-    is Some(@graph.PatchRejection::InvalidGateValue("gate", _, entry=Some(2))) else {
-    fail("expected atomic gate rejection")
+    is Some(
+      @graph.PatchRejection::InvalidParamValue("gain", _, _, _, entry=Some(2)),
+    ) else {
+    fail("expected atomic param rejection")
   }
   sound.play()
   let output = ctx.make_buffer()

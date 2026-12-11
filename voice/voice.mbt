@@ -9,7 +9,8 @@ using @graph {
   type ControlUpdate,
   type Binding,
   type BindingMap,
-  type ControlHandle,
+  type ParamHandle,
+  type GateHandle,
   type AudioPatch,
   type PatchCompileError,
   type PatchRejection,
@@ -457,9 +458,9 @@ priv struct Voicing {
   /// pool's.
   follows : AudioPatch[@control.Control]
   /// The slot of each key of `template`, in key order.
-  slots : FixedArray[ControlHandle]
+  slots : FixedArray[ParamHandle[@control.Control]?]
   /// The slot of `Gate`, or `None` when the graph has no envelope to gate.
-  gate : ControlHandle?
+  gate : GateHandle[@control.Control]?
   frame : VoiceFrame
   /// By slot of `template`: the bus the voice follows for that key, if any,
   /// a function of exact time `num / den` in the caller's clock (ADR-0019
@@ -473,8 +474,8 @@ priv struct Voicing {
 ///|
 fn Voicing::Voicing(
   patch : Patch[@control.Control],
-  slots : FixedArray[ControlHandle],
-  gate : ControlHandle?,
+  slots : FixedArray[ParamHandle[@control.Control]?],
+  gate : GateHandle[@control.Control]?,
   context : DspContext,
 ) -> Voicing raise VoicePoolError {
   let graph = AudioPatch(patch, context, channels=Mono) catch {
@@ -555,7 +556,7 @@ pub struct VoicePool {
   priv slots : FixedArray[VoiceSlot]
   priv mut patch : Patch[@control.Control]
   /// The slot of `Gate` in `template`, which no staged batch may write.
-  priv mut gate : ControlHandle?
+  priv mut gate : GateHandle[@control.Control]?
   priv mut envelope : Envelope
   /// A note's onset values, staged by the slots of `template`.
   priv mut onset : ControlUpdate[@control.Control]
@@ -606,9 +607,9 @@ fn prepare_voicings(
   }
   let keys = patch.bindings().keys()
   let slots = FixedArray::makei(keys.length(), index => {
-    patch.control(keys[index]).unwrap()
+    patch.control(keys[index])
   })
-  let gate = patch.control(@control.Control::Gate)
+  let gate = patch.gate_control(@control.Control::Gate)
   let voicings = []
   for _ in 0..<count {
     voicings.push(Voicing(patch, slots, gate, context))
@@ -641,7 +642,7 @@ pub fn VoicePool::VoicePool(
   {
     slots: FixedArray::makei(max_voices, i => VoiceSlot(i, voicings[i])),
     patch,
-    gate: patch.control(@control.Control::Gate),
+    gate: patch.gate_control(@control.Control::Gate),
     envelope: Envelope::of(patch.bindings()),
     onset: onset_batch(patch),
     onset_held: false,
@@ -672,7 +673,7 @@ pub fn VoicePool::set_patch(
     }
   }
   self.patch = patch
-  self.gate = patch.control(@control.Control::Gate)
+  self.gate = patch.gate_control(@control.Control::Gate)
   self.envelope = Envelope::of(patch.bindings())
   self.onset = onset_batch(patch)
 }
@@ -684,7 +685,7 @@ pub fn VoicePool::set_patch(
 pub fn VoicePool::control(
   self : VoicePool,
   key : @control.Control,
-) -> ControlHandle? {
+) -> ParamHandle[@control.Control]? {
   guard !(key is Gate) else { return None }
   self.patch.control(key)
 }
@@ -809,11 +810,13 @@ pub fn[C : @control.ControlSource] VoicePool::check_note_on(
     guard !(key is Gate) else { continue }
     let value = onset_value(controls, key, held)
     if !value.is_absent() {
-      onset.set(voicing.slots[index], value.unwrap_or(0.0))
+      if voicing.slots[index] is Some(handle) {
+        ignore(onset.set(handle, value.unwrap_or(0.0)))
+      }
     }
   }
   if voicing.gate is Some(gate) {
-    onset.set(gate, 1.0)
+    ignore(onset.gate_on(gate))
   }
   if !(voicing.graph.check(onset) is Applied) {
     return self.refusal.refused_by(voicing.graph)
@@ -888,7 +891,11 @@ pub fn VoicePool::update_follows(
       }
       voicing.lasts[index] = value
       ignore(
-        voicing.follows.set_handle(voicing.slots[index], value.unwrap_or(0.0)),
+        match voicing.slots[index] {
+          Some(handle) =>
+            voicing.follows.set_handle(handle, value.unwrap_or(0.0))
+          None => Applied
+        },
       )
     }
   }
@@ -912,7 +919,7 @@ pub fn VoicePool::note_off(
 /// Write `Gate` = 0.
 fn Voicing::close_gates(self : Voicing) -> Unit {
   if self.gate is Some(gate) {
-    ignore(self.graph.set_handle(gate, 0.0))
+    ignore(self.graph.set_gate_handle(gate, false))
   }
 }
 
@@ -1049,7 +1056,7 @@ fn VoicePool::refuse_gate(
 ) -> VoiceStatus {
   guard self.gate is Some(gate) else { return Applied }
   for entry in 0..<batch.length() {
-    if batch.handle(entry) == gate {
+    if batch.matches_gate(entry, gate) {
       return self.refusal.gate_entry(entry)
     }
   }
