@@ -70,31 +70,34 @@ fn rig_block(
   ctx : DspContext,
   channels : @graph.Channels,
   play : () -> Unit,
-  left : ArrayView[Float],
-  right : ArrayView[Float],
+  left : () -> ArrayView[Float],
+  right : () -> ArrayView[Float],
 ) -> () -> Array[Double] {
   let size = ctx.block_size()
-  let buffers = [left, right]
   let width = match channels {
     Mono => 1
     Stereo => 2
   }
   () => {
     play()
-    Array::makei(width * size, i => buffers[i / size][i % size].to_double())
+    let l = left()
+    let r = right()
+    Array::makei(width * size, i => {
+      (if i / size == 0 { l } else { r })[i % size].to_double()
+    })
   }
 }
 
 ///|
 /// A rig playing `dsp`.
-fn dsp_rig(dsp : @graph.AudioPatch[Ctl], ctx : DspContext) -> GraphRig {
+fn dsp_rig(dsp : @graph.PatchRuntime[Ctl], ctx : DspContext) -> GraphRig {
   {
     block: rig_block(
       ctx,
       dsp.channels(),
       () => dsp.process(),
-      dsp.left(),
-      dsp.right(),
+      () => dsp.left(),
+      () => dsp.right(),
     ),
     set: (key, value) => {
       match key {

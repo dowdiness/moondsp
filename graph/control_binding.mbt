@@ -52,7 +52,7 @@ pub fn GateTarget::node(self : GateTarget) -> Int32 {
 }
 
 ///|
-/// A cell of the graphs compiled from one template, which `AudioPatch::value`
+/// A cell of the graphs compiled from one template, which `PatchRuntime::value`
 /// reads. Resolve it once with `Patch::value`; passing it constructs nothing.
 #derive(Debug, Eq)
 #valtype
@@ -246,8 +246,7 @@ pub fn[K] BindingMap::length(self : BindingMap[K]) -> Int32 {
 
 ///|
 /// Typed zero-cost handle addressing a numeric parameter or value key `K`.
-/// Resolve it once with `Patch::control` (or `AudioPatch::control` /
-/// `LivePatch::control`).
+/// Resolve it once with `Patch::control` (or `PatchRuntime::control`).
 #derive(Debug, Eq)
 #valtype
 #warnings("-unused_type_variable")
@@ -263,8 +262,7 @@ pub extend ParamHandle with Eq::{not_equal, equal}
 
 ///|
 /// Typed zero-cost handle addressing an envelope gate key `K`.
-/// Resolve it once with `Patch::gate_control` (or `AudioPatch::gate_control` /
-/// `LivePatch::gate_control`). Gate handles only accept `Bool` (`set_gate`,
+/// Resolve it once with `Patch::gate_control` (or `PatchRuntime::gate_control`). Gate handles only accept `Bool` (`set_gate`,
 /// `gate_on`, `gate_off`), making invalid gate values unrepresentable.
 #derive(Debug, Eq)
 #valtype

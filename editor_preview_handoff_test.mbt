@@ -9,7 +9,7 @@ test "editor preview handoff: stages topology replacement and parameter update" 
     .oscillator(p.constant(440.0), waveform=Sine)
     .gain(0.3, bind=@moondsp.ParamBind(Param("gain", @moondsp.NodeParam::Gain)))
   })
-  let preview = @moondsp.LivePatch(initial, ctx, crossfade_samples=16)
+  let preview = @moondsp.PatchRuntime(initial, ctx)
 
   let replacement : @moondsp.Patch[TestKey] = @moondsp.Patch::build(p => {
     p
@@ -19,7 +19,7 @@ test "editor preview handoff: stages topology replacement and parameter update" 
   })
   @debug.assert_eq(replacement.bindings().length(), 1)
 
-  preview.swap(replacement)
+  preview.swap(replacement, crossfade_samples=16)
 
   // Parameter-only UI edits address a bound key and are applied as controls,
   // not as graph recompiles. Because a hot-swap is pending, the runtime
@@ -36,7 +36,7 @@ test "editor preview handoff: failed candidate preserves last good runtime" {
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=16,
   )
-  let last_good = @moondsp.AudioPatch(
+  let last_good = @moondsp.PatchRuntime(
     (@moondsp.Patch::build(p => p.constant(0.25)) : @moondsp.Patch[TestKey]),
     ctx,
   )
@@ -46,7 +46,7 @@ test "editor preview handoff: failed candidate preserves last good runtime" {
     .biquad(mode=LowPass, cutoff_hz=30000.0, q=0.707)
   })
 
-  match (Ok(@moondsp.AudioPatch(candidate, ctx)) catch { e => Err(e) }) {
+  match (Ok(@moondsp.PatchRuntime(candidate, ctx)) catch { e => Err(e) }) {
     Err(@moondsp.PatchCompileError::InvalidParamValue(_, kind, param, value)) => {
       @debug.assert_eq(kind, @moondsp.NodeKind::Biquad)
       @debug.assert_eq(param, @moondsp.NodeParam::Cutoff)

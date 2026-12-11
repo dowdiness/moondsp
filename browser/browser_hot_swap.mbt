@@ -1,20 +1,15 @@
 ///|
-let compiled_hot_swap : GraphSlot[@moondsp.LivePatch[String]] = GraphSlot(compile=fn(
+let compiled_hot_swap : GraphSlot[@moondsp.PatchRuntime[String]] = GraphSlot(compile=fn(
   ctx,
 ) raise {
   let active : @moondsp.Patch[String] = try! @moondsp.Patch::build(b => {
     b.constant(BROWSER_HOT_SWAP_OLD_CONSTANT)
   })
-  @moondsp.LivePatch(
-    active,
-    ctx,
-    crossfade_samples=BROWSER_HOT_SWAP_CROSSFADE_SAMPLES,
-    channels=Mono,
-  )
+  @moondsp.PatchRuntime(active, ctx, channels=Mono)
 })
 
 ///|
-/// Initialize the browser proof graph that runs through `LivePatch`.
+/// Initialize the browser proof graph that runs through `PatchRuntime`.
 #export_name("init_compiled_hot_swap_graph")
 pub fn init_compiled_hot_swap_graph(
   sample_rate : Double,
@@ -42,7 +37,12 @@ pub fn queue_compiled_hot_swap() -> Bool {
   let replacement : @moondsp.Patch[String] = try! @moondsp.Patch::build(b => {
     b.constant(BROWSER_HOT_SWAP_NEW_CONSTANT)
   })
-  try hot_swap.swap(replacement) catch {
+  try
+    hot_swap.swap(
+      replacement,
+      crossfade_samples=BROWSER_HOT_SWAP_CROSSFADE_SAMPLES,
+    )
+  catch {
     RecompileRejected(error) =>
       set_browser_compile_error("compiled_hot_swap.queue", error)
     error => set_browser_topology_queue_error("compiled_hot_swap.queue", error)
@@ -55,7 +55,7 @@ pub fn queue_compiled_hot_swap() -> Bool {
 }
 
 ///|
-/// Run one render quantum through the browser proof `LivePatch` graph.
+/// Run one render quantum through the browser proof `PatchRuntime` graph.
 #export_name("process_compiled_hot_swap_block")
 pub fn process_compiled_hot_swap_block(
   sample_rate : Double,

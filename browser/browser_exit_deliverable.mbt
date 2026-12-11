@@ -1,7 +1,7 @@
 ///|
 /// The exit deliverable graph, its slots resolved once.
 priv struct ExitDeliverable {
-  graph : @moondsp.AudioPatch[String]
+  graph : @moondsp.PatchRuntime[String]
   lfo_rate : @moondsp.ParamHandle[String]
   cutoff : @moondsp.ParamHandle[String]
   gain : @moondsp.ParamHandle[String]
@@ -19,7 +19,7 @@ let exit_deliverable : GraphSlot[ExitDeliverable] = GraphSlot(compile=fn(
     .lowpass(cutoff_hz=800.0, q=1.0, cutoff_bind=@moondsp.ParamBind("filter"))
     .gain(0.3, bind=@moondsp.ParamBind("master_gain"))
   })
-  let graph = @moondsp.AudioPatch(patch, ctx, channels=Mono)
+  let graph = @moondsp.PatchRuntime(patch, ctx, channels=Mono)
   let lfo_rate = graph.control("lfo_rate").unwrap()
   let cutoff = graph.control("filter").unwrap()
   let gain = graph.control("master_gain").unwrap()

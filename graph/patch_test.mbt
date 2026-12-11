@@ -10,7 +10,7 @@ test "Patch::build wires signals with + / * / - and compiles to audio" {
     let c = p.constant(0.1)
     (a + b - c) * p.constant(0.5)
   })
-  let audio = @graph.AudioPatch(patch, context)
+  let audio = @graph.PatchRuntime(patch, context)
   audio.process()
   // ((0.5 + 0.25) - 0.1) * 0.5 = 0.325
   assert_true(audio.left().all(sample => (sample - 0.325).abs() < 0.0001))
@@ -32,7 +32,7 @@ test "Patch::build supports param, gate, and ControlStatus" {
     .gain(0.25, bind=@graph.ParamBind("level"))
   })
 
-  let audio = @graph.AudioPatch(synth, context)
+  let audio = @graph.PatchRuntime(synth, context)
   let cutoff = synth.control("cutoff").unwrap()
   let gate = synth.gate_control("gate").unwrap()
   let level = synth.control("level").unwrap()
@@ -69,7 +69,7 @@ test "Patch::build supports multi-target scaled bindings (ADR-0038)" {
     let osc2 = p.saw(freq.gain(1.01))
     (osc1 + osc2).gain(0.2)
   })
-  let audio = @graph.AudioPatch(patch, context)
+  let audio = @graph.PatchRuntime(patch, context)
   let note = patch.control("note").unwrap()
   let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=2)
   assert_true(batch.set(note, 60.0))
@@ -88,7 +88,7 @@ test "Signal::range maps bipolar signal cleanly" {
     // 1.0 in [-1, 1] maps to hi (800.0)
     p.constant(1.0).map_bipolar(min=200.0, max=800.0)
   })
-  let audio = @graph.AudioPatch(patch, context)
+  let audio = @graph.PatchRuntime(patch, context)
   audio.process()
   assert_true(audio.left().all(sample => (sample - 800.0).abs() < 0.01))
 }
@@ -163,7 +163,7 @@ test "ControlStatus covers gate, cell, and capacity errors" {
     p.value(key="send", name="send", min=0.0, max=1.0, default=0.5)
     p.saw(p.constant(220.0)) * env
   })
-  let audio = @graph.AudioPatch(patch, context)
+  let audio = @graph.PatchRuntime(patch, context)
   let gate = patch.gate_control("gate").unwrap()
   let send = patch.control("send").unwrap()
 
@@ -189,7 +189,7 @@ test "ControlStatus covers gate, cell, and capacity errors" {
 }
 
 ///|
-test "AudioPatch custom constructor compiles Patch directly" {
+test "PatchRuntime custom constructor compiles Patch directly" {
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
@@ -197,7 +197,7 @@ test "AudioPatch custom constructor compiles Patch directly" {
   let patch : @graph.Patch[String] = @graph.Patch::build(p => {
     p.param("v", default=0.4)
   })
-  let audio = @graph.AudioPatch(patch, context)
+  let audio = @graph.PatchRuntime(patch, context)
   audio.process()
   assert_true(audio.left().all(sample => (sample - 0.4).abs() < 0.0001))
   assert_true(audio.set("v", 0.9) is Applied)
@@ -206,7 +206,7 @@ test "AudioPatch custom constructor compiles Patch directly" {
 }
 
 ///|
-test "LivePatch crossfade swap preserves control handles across Patch::build patches" {
+test "PatchRuntime crossfade swap preserves control handles across Patch::build patches" {
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
@@ -214,7 +214,7 @@ test "LivePatch crossfade swap preserves control handles across Patch::build pat
   let patch : @graph.Patch[String] = @graph.Patch::build(p => {
     p.param("val", default=0.5)
   })
-  let live = @graph.LivePatch(patch, context, crossfade_samples=4)
+  let live = @graph.PatchRuntime(patch, context)
   let val = live.control("val").unwrap()
   live.process()
   assert_true(live.left().all(sample => (sample - 0.5).abs() < 0.0001))
@@ -226,7 +226,7 @@ test "LivePatch crossfade swap preserves control handles across Patch::build pat
   let next_patch : @graph.Patch[String] = @graph.Patch::build(p => {
     p.param("val", default=0.8)
   })
-  live.swap(next_patch)
+  live.swap(next_patch, crossfade_samples=4)
   live.process()
   live.process()
   assert_true(live.left().all(sample => (sample - 0.8).abs() < 0.0001))
@@ -242,7 +242,7 @@ test "Signal::map_unit, remap, apply_envelope, and sine compose self-explanatori
     // 0.5 in [0, 1] maps to 150.0 in [60, 240]
     patch.constant(0.5).map_unit(min=60.0, max=240.0)
   })
-  let unit_audio = @graph.AudioPatch(unit_patch, context)
+  let unit_audio = @graph.PatchRuntime(unit_patch, context)
   unit_audio.process()
   assert_true(unit_audio.left().all(sample => (sample - 150.0).abs() < 0.01))
 
@@ -252,7 +252,7 @@ test "Signal::map_unit, remap, apply_envelope, and sine compose self-explanatori
     .constant(2.0)
     .remap(from_min=0.0, from_max=4.0, to_min=0.0, to_max=100.0)
   })
-  let remap_audio = @graph.AudioPatch(remap_patch, context)
+  let remap_audio = @graph.PatchRuntime(remap_patch, context)
   remap_audio.process()
   assert_true(remap_audio.left().all(sample => (sample - 50.0).abs() < 0.01))
 
@@ -275,7 +275,7 @@ test "Signal::map_unit, remap, apply_envelope, and sine compose self-explanatori
     let pitch_hz = pitch_env.map_unit(min=60.0, max=240.0)
     patch.sine(pitch_hz).apply_envelope(amp_env, level=0.8)
   })
-  let kick_audio = @graph.AudioPatch(kick, context)
+  let kick_audio = @graph.PatchRuntime(kick, context)
   let gate = kick.gate_control("gate").unwrap()
   let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=1)
   assert_true(batch.gate_on(gate))
@@ -294,7 +294,7 @@ test "PatchBuilder::param is never constant-folded and updates oscillator at con
     let freq = b.param("freq", default=220.0)
     b.sine(freq.gain(2.0))
   })
-  let audio = @graph.AudioPatch(patch, context)
+  let audio = @graph.PatchRuntime(patch, context)
   audio.process()
   let at_440 = audio.left().to_owned()
 
@@ -302,7 +302,7 @@ test "PatchBuilder::param is never constant-folded and updates oscillator at con
   let ref_patch : @graph.Patch[Unit] = @graph.Patch::build(b => {
     b.sine(b.constant(440.0))
   })
-  let ref_audio = @graph.AudioPatch(ref_patch, context)
+  let ref_audio = @graph.PatchRuntime(ref_patch, context)
   ref_audio.process()
   @debug.assert_eq(at_440, ref_audio.left().to_owned())
 
@@ -349,7 +349,7 @@ test "Patch::build_stereo wires StereoSignal processors and compiles as Stereo" 
     .gain(0.9)
     .clip(0.95)
   })
-  let audio = @graph.AudioPatch(patch, context)
+  let audio = @graph.PatchRuntime(patch, context)
   @debug.assert_eq(audio.channels(), @graph.Channels::Stereo)
   audio.process()
   let mut right_peak : Float = 0.0
@@ -392,7 +392,7 @@ test "StereoSignal::mixdown returns a mono Signal usable in Patch::build" {
   let patch : @graph.Patch[Unit] = @graph.Patch::build(b => {
     (-b.sine(b.constant(440.0)).pan(-0.6).lowpass(cutoff_hz=2000.0, q=0.707)).mixdown()
   })
-  let audio = @graph.AudioPatch(patch, context)
+  let audio = @graph.PatchRuntime(patch, context)
   @debug.assert_eq(audio.channels(), @graph.Channels::Mono)
   audio.process()
   assert_true(audio.left().any(s => s != 0.0))
@@ -429,7 +429,7 @@ test "PatchBuilder::feedback wires mono feedback cycles without extra nodes" {
     let input = b.constant(1.0)
     b.feedback(prev => (input + prev).gain(0.5).clip(1.0))
   })
-  let audio = @graph.AudioPatch(patch, context)
+  let audio = @graph.PatchRuntime(patch, context)
   assert_true(audio.has_feedback_edges())
   audio.process()
   // sample 0: (1.0 + 0.0) * 0.5 = 0.5
@@ -452,7 +452,7 @@ test "PatchBuilder::feedback works inside Patch::build_stereo" {
     let osc = b.sine(b.constant(220.0))
     b.feedback(prev => (osc + prev).gain(0.25).clip(0.9)).pan(-0.5)
   })
-  let audio = @graph.AudioPatch(patch, context)
+  let audio = @graph.PatchRuntime(patch, context)
   @debug.assert_eq(audio.channels(), @graph.Channels::Stereo)
   assert_true(audio.has_feedback_edges())
   audio.process()

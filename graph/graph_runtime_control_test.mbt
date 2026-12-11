@@ -26,7 +26,7 @@ test "prop: both gain forms prepare a finite binary32 amount before multiplying"
           }
         })
       }
-      let compiled = @graph.AudioPatch(make_patch(midpoint), ctx) catch {
+      let compiled = @graph.PatchRuntime(make_patch(midpoint), ctx) catch {
         _ => return false
       }
       let input : Float = 1.5 * Float::from_double(envelope.unwrap_or(1.0))
@@ -69,7 +69,7 @@ test "compiled dsp apply_controls is transactional" {
     .constant(UNIT_SAMPLE)
     .gain(QUARTER_SAMPLE, bind=@graph.ParamBind(Ctl::Param("gain", Gain)))
   })
-  let compiled = @graph.AudioPatch(patch, context)
+  let compiled = @graph.PatchRuntime(patch, context)
   let output = compiled.left()
   // A slot of a template binding more keys than this graph's.
   let foreign_patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
@@ -116,7 +116,7 @@ test "prop: an oscillator plays its last finite frequency through every write" {
     }) catch {
       _ => return None
     }
-    try @graph.AudioPatch(patch, context) catch {
+    try @graph.PatchRuntime(patch, context) catch {
       _ => None
     } noraise {
       dsp => Some(dsp)
@@ -269,7 +269,7 @@ fn batch_matches_sets(seed : Int32) -> Bool raise {
     })
   }
   let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=8)
-  let dsp = @graph.AudioPatch(patch, ctx, channels=rig_channels(stereo))
+  let dsp = @graph.PatchRuntime(patch, ctx, channels=rig_channels(stereo))
   let batched = dsp_rig(dsp, ctx)
   let check_all = (writes : Array[(Ctl, Double)]) => {
     dsp.check(
@@ -277,7 +277,7 @@ fn batch_matches_sets(seed : Int32) -> Bool raise {
     )
   }
   let sequential = dsp_rig(
-    @graph.AudioPatch(patch, ctx, channels=rig_channels(stereo)),
+    @graph.PatchRuntime(patch, ctx, channels=rig_channels(stereo)),
     ctx,
   )
   for _ in 0..<(1 + gen.next(6)) {
@@ -312,7 +312,7 @@ test "prop: a batch sounds as its writes set in order, or changes nothing" {
 }
 
 ///|
-fn filtered_unit(stereo : Bool) -> @graph.AudioPatch[Ctl] raise {
+fn filtered_unit(stereo : Bool) -> @graph.PatchRuntime[Ctl] raise {
   let patch : @graph.Patch[Ctl] = if stereo {
     @graph.Patch::build(p => {
       p
@@ -338,7 +338,7 @@ fn filtered_unit(stereo : Bool) -> @graph.AudioPatch[Ctl] raise {
       )
     })
   }
-  @graph.AudioPatch(
+  @graph.PatchRuntime(
     patch,
     DspContext(
       sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
@@ -348,7 +348,7 @@ fn filtered_unit(stereo : Bool) -> @graph.AudioPatch[Ctl] raise {
 }
 
 ///|
-fn filtered_block(dsp : @graph.AudioPatch[Ctl]) -> Array[Double] {
+fn filtered_block(dsp : @graph.PatchRuntime[Ctl]) -> Array[Double] {
   dsp.process()
   Array::makei(LARGE_BLOCK_SIZE, i => dsp.left()[i].to_double())
 }
@@ -405,7 +405,9 @@ test "prop: a graph envelope plays as a dsp envelope given the same gates" {
       }) catch {
         _ => return false
       }
-      let graph = @graph.AudioPatch(patch, context) catch { _ => return false }
+      let graph = @graph.PatchRuntime(patch, context) catch {
+        _ => return false
+      }
       let model = @dsp.Adsr(
         attack=@dsp.StageTime(attack, rate),
         decay=@dsp.StageTime(decay, rate),
@@ -456,7 +458,7 @@ test "refused_entry is the refused write's batch index, and None for a single wr
     .param(value, default=UNIT_SAMPLE)
     .gain(QUARTER_SAMPLE, bind=@graph.ParamBind(amount))
   })
-  let dsp = @graph.AudioPatch(patch, context)
+  let dsp = @graph.PatchRuntime(patch, context)
   let nan = 0.0 / 0.0
   let batch = @graph.ControlUpdate(capacity=2)
   ignore(batch.set(dsp.control(value).unwrap(), HALF_GAIN))

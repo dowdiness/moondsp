@@ -90,7 +90,7 @@ fn channel_keeping_holds(seed : Int32) -> Bool raise {
       }
       sig
     })
-    @graph.AudioPatch(patch, ctx)
+    @graph.PatchRuntime(patch, ctx)
   }
   let pan = @dsp.PanPosition(position)
   let left_mono = mono_channel(@dsp.pan_left_gain(pan).to_double())
@@ -112,7 +112,7 @@ fn channel_keeping_holds(seed : Int32) -> Bool raise {
       sig
     })
   }
-  let dsp = @graph.AudioPatch(panned, ctx)
+  let dsp = @graph.PatchRuntime(panned, ctx)
   let left = dsp.left()
   let right = dsp.right()
   let left_ref = left_mono.left()
@@ -146,21 +146,21 @@ test "prop: each channel after a pan sounds as its own mono chain, and a mixdown
 }
 
 ///|
-test "AudioPatch rejects explicit channel count mismatch with WrongChannels" {
+test "PatchRuntime rejects explicit channel count mismatch with WrongChannels" {
   let ctx = channels_context()
   let mono : @graph.Patch[Unit] = @graph.Patch::build(p => p.constant(0.5))
   let stereo : @graph.Patch[Unit] = @graph.Patch::build_stereo(p => {
     p.constant(0.5).pan(0.0)
   })
   let mono_as_stereo : Result[Unit, @graph.PatchCompileError] = try {
-    ignore(@graph.AudioPatch(mono, ctx, channels=Stereo))
+    ignore(@graph.PatchRuntime(mono, ctx, channels=Stereo))
     Ok(())
   } catch {
     err => Err(err)
   }
   assert_true(mono_as_stereo is Err(WrongChannels(_, Stereo, Mono)))
   let stereo_as_mono : Result[Unit, @graph.PatchCompileError] = try {
-    ignore(@graph.AudioPatch(stereo, ctx, channels=Mono))
+    ignore(@graph.PatchRuntime(stereo, ctx, channels=Mono))
     Ok(())
   } catch {
     err => Err(err)

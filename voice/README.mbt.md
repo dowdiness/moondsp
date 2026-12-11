@@ -167,9 +167,9 @@ test "resolve a named control at note-on" {
 ```
 
 `set_patch` replaces the patch transactionally. It compiles every
-voice's `AudioPatch` for the new patch, so starting a note never compiles; if
+voice's `PatchRuntime` for the new patch, so starting a note never compiles; if
 validation or compilation fails, the previous patch and bindings remain
-active. Notes already sounding keep their compiled `AudioPatch` and its bindings.
+active. Notes already sounding keep their compiled `PatchRuntime` and its bindings.
 
 `VoicePool::apply` and `VoiceSelection::apply` apply a `ControlUpdate`
 staged by the pool's slots (`VoicePool::control`) on sounding voices: each
@@ -211,7 +211,7 @@ that the voice is finished.
 ## Real-time behavior
 
 `VoicePool(...)` and `set_patch` allocate every slot, mono scratch
-buffer, and compiled `AudioPatch` before playback. A note resets and reuses its
+buffer, and compiled `PatchRuntime` before playback. A note resets and reuses its
 slot's prepared patch, so `note_on` allocates nothing when its `ControlSource`
 reads without allocating; a host may start notes on the audio callback from a
 source over preallocated storage. `note_off` on a sounding voice allocates

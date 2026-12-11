@@ -154,7 +154,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
   let pool = @voice.VoicePool(templates[current], ctx, max_voices=voices)
   // Per slot: the lone graph while its voice sounds, its state, its newest
   // handle and when that note began.
-  let graphs : Array[@graph.AudioPatch[@control.Control]?] = Array::make(
+  let graphs : Array[@graph.PatchRuntime[@control.Control]?] = Array::make(
     voices,
     None,
   )
@@ -184,7 +184,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
   let stale = (handle : @voice.VoiceHandle) => {
     Some(@voice.VoiceRejection::InvalidVoiceHandle(handle))
   }
-  let refused_by = (graph : @graph.AudioPatch[@control.Control]) => {
+  let refused_by = (graph : @graph.PatchRuntime[@control.Control]) => {
     Some(@voice.VoiceRejection::Patch(graph.last_rejection().unwrap()))
   }
   let any_handle = () => issued[gen.next(issued.length())]
@@ -281,7 +281,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
         if template.gate_control(Gate) is Some(gate) {
           ignore(onset.gate_on(gate))
         }
-        let lone = @graph.AudioPatch(template, ctx)
+        let lone = @graph.PatchRuntime(template, ctx)
         let before = start.handle()
         let checked = pool.check_note_on(controls)
         let checked_rejection = pool.last_rejection()
@@ -519,7 +519,7 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
   let voices = 1 + gen.next(4)
   let pool = @voice.VoicePool(template, ctx, max_voices=voices)
   let start = @voice.StartedNote()
-  let lones : Array[@graph.AudioPatch[@control.Control]] = []
+  let lones : Array[@graph.PatchRuntime[@control.Control]] = []
   let handles : Array[@voice.VoiceHandle] = []
   let gains : Array[Double] = []
   let pans : Array[Double] = []
@@ -540,7 +540,7 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
       ignore(onset.set(template.control(entry.0).unwrap(), entry.1))
     }
     ignore(onset.gate_on(template.gate_control(Gate).unwrap()))
-    let lone = @graph.AudioPatch(template, ctx)
+    let lone = @graph.PatchRuntime(template, ctx)
     guard lone.restart(onset) is Applied else { return false }
     lones.push(lone)
     handles.push(start.handle())

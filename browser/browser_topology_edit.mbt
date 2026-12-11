@@ -7,7 +7,7 @@ let topo_edit_inserted : @ref.Ref[Bool] = Ref(false)
 ///|
 /// The topology proof controller, its level slot resolved once.
 priv struct TopologyProof {
-  topology : @moondsp.LivePatch[String]
+  topology : @moondsp.PatchRuntime[String]
   level : @moondsp.ParamHandle[String]
 }
 
@@ -27,10 +27,9 @@ fn topo_edit_inserted_patch(level : Double) -> @moondsp.Patch[String] {
 let compiled_topology_edit : GraphSlot[TopologyProof] = GraphSlot(compile=fn(
   ctx,
 ) raise {
-  let topology = @moondsp.LivePatch(
+  let topology = @moondsp.PatchRuntime(
     topo_edit_baseline_patch(BROWSER_COMPILED_DEFAULT_GAIN),
     ctx,
-    crossfade_samples=BROWSER_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
     channels=Mono,
   )
   let level = topology.control("level").unwrap()
@@ -39,7 +38,7 @@ let compiled_topology_edit : GraphSlot[TopologyProof] = GraphSlot(compile=fn(
 
 ///|
 /// Initialize the browser proof graph that runs through
-/// `LivePatch`.
+/// `PatchRuntime`.
 #export_name("init_compiled_topology_edit_graph")
 pub fn init_compiled_topology_edit_graph(
   sample_rate : Double,
@@ -74,7 +73,12 @@ pub fn queue_compiled_topology_edit() -> Bool {
       "compiled_topology_edit.queue: insert already queued",
     )
   }
-  try topology.swap(topo_edit_inserted_patch(topo_edit_gain.val)) catch {
+  try
+    topology.swap(
+      topo_edit_inserted_patch(topo_edit_gain.val),
+      crossfade_samples=BROWSER_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
+    )
+  catch {
     error =>
       set_browser_topology_queue_error("compiled_topology_edit.queue", error)
   } noraise {
@@ -101,7 +105,12 @@ pub fn queue_compiled_topology_delete_edit() -> Bool {
       "compiled_topology_delete.queue: no inserted node to delete",
     )
   }
-  try topology.swap(topo_edit_baseline_patch(topo_edit_gain.val)) catch {
+  try
+    topology.swap(
+      topo_edit_baseline_patch(topo_edit_gain.val),
+      crossfade_samples=BROWSER_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
+    )
+  catch {
     error =>
       set_browser_topology_queue_error("compiled_topology_delete.queue", error)
   } noraise {
@@ -127,7 +136,7 @@ pub fn set_compiled_topology_edit_gain(gain : Double) -> Bool {
 
 ///|
 /// Run one render quantum through the browser proof
-/// `LivePatch` graph.
+/// `PatchRuntime` graph.
 #export_name("process_compiled_topology_edit_block")
 pub fn process_compiled_topology_edit_block(
   sample_rate : Double,

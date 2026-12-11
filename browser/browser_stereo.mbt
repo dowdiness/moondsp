@@ -2,7 +2,7 @@
 /// The stereo proof graph and the batch each block stages, its slots
 /// resolved once.
 priv struct CompiledStereoProof {
-  graph : @moondsp.AudioPatch[String]
+  graph : @moondsp.PatchRuntime[String]
   batch : @moondsp.ControlUpdate[String]
   freq : @moondsp.ParamHandle[String]
   gain : @moondsp.ParamHandle[String]
@@ -41,7 +41,7 @@ let compiled_stereo : GraphSlot[CompiledStereoProof] = GraphSlot(compile=fn(
     )
     .clip(BROWSER_COMPILED_CLIP_THRESHOLD)
   })
-  let graph = @moondsp.AudioPatch(patch, ctx, channels=Stereo)
+  let graph = @moondsp.PatchRuntime(patch, ctx, channels=Stereo)
   let freq = graph.control("osc").unwrap()
   let gain = graph.control("feedback_gain").unwrap()
   let pan = graph.control("pan").unwrap()

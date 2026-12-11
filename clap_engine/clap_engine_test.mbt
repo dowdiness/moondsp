@@ -24,7 +24,7 @@ test "default synth template has the expected node count and compiles" {
   let template = @clap_engine.default_patch()
   @debug.assert_eq(template.length(), 6)
   ignore(
-    @moondsp.LivePatch(
+    @moondsp.PatchRuntime(
       template,
       @moondsp.DspContext(
         sample_rate=@moondsp.SampleRate(48000.0),

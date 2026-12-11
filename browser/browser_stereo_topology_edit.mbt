@@ -4,7 +4,7 @@ let stereo_topo_edit_level : @ref.Ref[Double] = Ref(1.0)
 ///|
 /// The stereo topology proof controller, its level slot resolved once.
 priv struct StereoTopologyProof {
-  topology : @moondsp.LivePatch[String]
+  topology : @moondsp.PatchRuntime[String]
   level : @moondsp.ParamHandle[String]
 }
 
@@ -22,10 +22,9 @@ fn stereo_topo_edit_patch(
 let compiled_stereo_topology_edit : GraphSlot[StereoTopologyProof] = GraphSlot(compile=fn(
   ctx,
 ) raise {
-  let topology = @moondsp.LivePatch(
+  let topology = @moondsp.PatchRuntime(
     stereo_topo_edit_patch(1.0, BROWSER_STEREO_TOPOLOGY_EDIT_OLD_PAN),
     ctx,
-    crossfade_samples=BROWSER_STEREO_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
     channels=Stereo,
   )
   let level = topology.control("level").unwrap()
@@ -34,7 +33,7 @@ let compiled_stereo_topology_edit : GraphSlot[StereoTopologyProof] = GraphSlot(c
 
 ///|
 /// Initialize the browser proof graph that runs through a stereo
-/// `LivePatch`.
+/// `PatchRuntime`.
 #export_name("init_compiled_stereo_topology_edit_graph")
 pub fn init_compiled_stereo_topology_edit_graph(
   sample_rate : Double,
@@ -66,6 +65,7 @@ pub fn queue_compiled_stereo_topology_edit() -> Bool {
         stereo_topo_edit_level.val,
         BROWSER_STEREO_TOPOLOGY_EDIT_NEW_PAN,
       ),
+      crossfade_samples=BROWSER_STEREO_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
     )
   catch {
     error =>
@@ -96,7 +96,7 @@ pub fn set_compiled_stereo_topology_edit_level(level : Double) -> Bool {
 
 ///|
 /// Run one render quantum through the browser proof stereo
-/// `LivePatch` graph.
+/// `PatchRuntime` graph.
 #export_name("process_compiled_stereo_topology_edit_block")
 pub fn process_compiled_stereo_topology_edit_block(
   sample_rate : Double,

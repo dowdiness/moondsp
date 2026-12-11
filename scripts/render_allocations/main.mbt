@@ -20,8 +20,8 @@ fn[K] batch(capacity : Int32) -> @graph.ControlUpdate[K] {
 fn[K] compile(
   patch : @graph.Patch[K],
   context : @dsp.DspContext,
-) -> @graph.AudioPatch[K] {
-  @graph.AudioPatch(patch, context) catch {
+) -> @graph.PatchRuntime[K] {
+  @graph.PatchRuntime(patch, context) catch {
     _ => abort("compile")
   }
 }
@@ -139,15 +139,10 @@ pub fn render_hot_swap(blocks : Int32) -> Double {
   }) catch {
     _ => abort("build saw")
   }
-  let swap = @graph.LivePatch(
-    sine,
-    context,
-    crossfade_samples=blocks * 128,
-    channels=Mono,
-  ) catch {
+  let swap = @graph.PatchRuntime(sine, context, channels=Mono) catch {
     _ => abort("hot swap")
   }
-  swap.swap(saw) catch {
+  swap.swap(saw, crossfade_samples=blocks * 128) catch {
     _ => abort("swap")
   }
   let panned_sine : @graph.Patch[Unit] = @graph.Patch::build_stereo(b => {
@@ -160,15 +155,10 @@ pub fn render_hot_swap(blocks : Int32) -> Double {
   }) catch {
     _ => abort("build panned saw")
   }
-  let stereo_swap = @graph.LivePatch(
-    panned_sine,
-    context,
-    crossfade_samples=blocks * 128,
-    channels=Stereo,
-  ) catch {
+  let stereo_swap = @graph.PatchRuntime(panned_sine, context, channels=Stereo) catch {
     _ => abort("stereo hot swap")
   }
-  stereo_swap.swap(panned_saw) catch {
+  stereo_swap.swap(panned_saw, crossfade_samples=blocks * 128) catch {
     _ => abort("stereo swap")
   }
   let out = swap.left()
@@ -188,9 +178,9 @@ pub fn render_hot_swap(blocks : Int32) -> Double {
 /// A stereo graph played directly, through a hot swap, and through a
 /// topology controller.
 priv struct Outputs {
-  dsp : @graph.AudioPatch[Unit]
-  swap : @graph.LivePatch[Unit]
-  controller : @graph.LivePatch[Unit]
+  dsp : @graph.PatchRuntime[Unit]
+  swap : @graph.PatchRuntime[Unit]
+  controller : @graph.PatchRuntime[Unit]
 }
 
 ///|
@@ -200,10 +190,10 @@ fn outputs(context : @dsp.DspContext) -> Outputs {
   }) catch {
     _ => abort("build outputs")
   }
-  let controller = @graph.LivePatch(patch, context) catch {
+  let controller = @graph.PatchRuntime(patch, context) catch {
     _ => abort("controller")
   }
-  let swap = @graph.LivePatch(patch, context, channels=Stereo) catch {
+  let swap = @graph.PatchRuntime(patch, context, channels=Stereo) catch {
     _ => abort("hot swap")
   }
   { dsp: compile(patch, context), swap, controller, }
@@ -215,7 +205,7 @@ fn outputs(context : @dsp.DspContext) -> Outputs {
 pub fn read_outputs(blocks : Int32) -> Double {
   let context = context()
   let outputs = outputs(context)
-  let readers : Array[(@graph.AudioPatch[Unit]) -> ArrayView[Float]] = [
+  let readers : Array[(@graph.PatchRuntime[Unit]) -> ArrayView[Float]] = [
     dsp => dsp.left(),
     dsp => dsp.right(),
   ]
@@ -282,13 +272,13 @@ pub fn tick_demo(calls : Int32) -> Double {
 
 ///|
 /// A sine through a gain: key 0 sets the gain, key 1 the frequency.
-fn keyed(context : @dsp.DspContext) -> @graph.AudioPatch[Int32] {
+fn keyed(context : @dsp.DspContext) -> @graph.PatchRuntime[Int32] {
   let template : @graph.Patch[Int32] = @graph.Patch::build(b => {
     b.sine(b.param(1, default=220.0)).gain(0.5, bind=@graph.ParamBind(0))
   }) catch {
     _ => abort("bind keyed")
   }
-  @graph.AudioPatch(template, context) catch {
+  @graph.PatchRuntime(template, context) catch {
     _ => abort("compile keyed")
   }
 }
@@ -296,7 +286,7 @@ fn keyed(context : @dsp.DspContext) -> @graph.AudioPatch[Int32] {
 ///|
 /// The slot of `key` in `dsp`.
 fn slot(
-  dsp : @graph.AudioPatch[Int32],
+  dsp : @graph.PatchRuntime[Int32],
   key : Int32,
 ) -> @graph.ParamHandle[Int32] {
   guard dsp.control(key) is Some(slot) else { abort("slot") }
@@ -323,7 +313,7 @@ pub fn keyed_set(blocks : Int32) -> Double {
 
 ///|
 /// A saw through a low-pass filter: key 0 sets the cutoff.
-fn filtered(context : @dsp.DspContext) -> @graph.AudioPatch[Int32] {
+fn filtered(context : @dsp.DspContext) -> @graph.PatchRuntime[Int32] {
   let template : @graph.Patch[Int32] = @graph.Patch::build(b => {
     b
     .saw(b.constant(220.0))
@@ -331,7 +321,7 @@ fn filtered(context : @dsp.DspContext) -> @graph.AudioPatch[Int32] {
   }) catch {
     _ => abort("bind filtered")
   }
-  @graph.AudioPatch(template, context) catch {
+  @graph.PatchRuntime(template, context) catch {
     _ => abort("compile filtered")
   }
 }

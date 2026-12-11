@@ -19,7 +19,7 @@ fn delay_counts_seconds(seed : Int32) -> Bool raise {
       delay_bind=@graph.ParamBind(Ctl::Param("late", DelayTime)),
     )
   })
-  let rig = dsp_rig(@graph.AudioPatch(patch, ctx), ctx)
+  let rig = dsp_rig(@graph.PatchRuntime(patch, ctx), ctx)
   let history = []
   for _ in 0..<6 {
     if gen.next(2) == 0 {
@@ -66,7 +66,7 @@ fn attack_counts_seconds(seed : Int32) -> Bool raise {
     let gate = p.gate(Ctl::Gate("env"))
     p.adsr(gate~, attack~, decay=0.0, sustain=1.0, release=0.1)
   })
-  let rig = dsp_rig(@graph.AudioPatch(patch, ctx), ctx)
+  let rig = dsp_rig(@graph.PatchRuntime(patch, ctx), ctx)
   guard (rig.set)(Gate("env"), 1.0) is Applied else { return false }
   let length = attack * rate
   let samples = blocks_of(rig.block, 1 + (length + 2.0).to_int() / size)

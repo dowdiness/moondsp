@@ -1,7 +1,7 @@
 ///|
-/// Recoverable failures of the host-independent patch engine.
+/// Recoverable failures of the host-independent patch mixer.
 #derive(Debug)
-pub suberror PatchEngineError {
+pub suberror PatchMixerError {
   InvalidConfiguration
   EngineClosed
   MountClosed
@@ -12,10 +12,10 @@ pub suberror PatchEngineError {
 }
 
 ///|
-pub extend PatchEngineError with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend PatchMixerError with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-fn lifecycle_error(error : @lifecycle.LifecycleError) -> PatchEngineError {
+fn lifecycle_error(error : @lifecycle.LifecycleError) -> PatchMixerError {
   match error {
     InvalidConfiguration => InvalidConfiguration
     EngineClosed => EngineClosed
@@ -28,28 +28,28 @@ fn lifecycle_error(error : @lifecycle.LifecycleError) -> PatchEngineError {
 }
 
 ///|
-/// An independent mono runtime whose mounted patches address controls by key
+/// An independent mono mixer whose mounted patches address controls by key
 /// `K`. Mounting allocates; processing reuses buffers.
-pub struct PatchEngine[K] {
+pub struct PatchMixer[K] {
   priv context : @dsp.DspContext
-  priv raw : @lifecycle.Engine[@graph.AudioPatch[K]]
+  priv raw : @lifecycle.Engine[@graph.PatchRuntime[K]]
 }
 
 ///|
-/// A typed, engine-owned handle to a mounted `Patch[K]`, with no browser
+/// A typed, mixer-owned handle to a mounted `Patch[K]`, with no browser
 /// binding surface.
 pub struct MountedPatch[K] {
-  priv raw : @lifecycle.Mount[@graph.AudioPatch[K]]
+  priv raw : @lifecycle.Mount[@graph.PatchRuntime[K]]
 }
 
 ///|
-pub fn[K] PatchEngine::PatchEngine(
+pub fn[K] PatchMixer::PatchMixer(
   context : @dsp.DspContext,
   capacity~ : Int32 = 16,
-) -> PatchEngine[K] raise PatchEngineError {
+) -> PatchMixer[K] raise PatchMixerError {
   let raw = @lifecycle.Engine::Engine(
     block_size=context.block_size(),
-    (patch : @graph.AudioPatch[K]) => {
+    (patch : @graph.PatchRuntime[K]) => {
       patch.process()
       patch.left()
     },
@@ -63,14 +63,14 @@ pub fn[K] PatchEngine::PatchEngine(
 ///|
 /// Compile and register a paused `Patch[K]`. First successful play seals
 /// mounting.
-pub fn[K] PatchEngine::mount(
-  self : PatchEngine[K],
+pub fn[K] PatchMixer::mount(
+  self : PatchMixer[K],
   patch : @graph.Patch[K],
-) -> MountedPatch[K] raise PatchEngineError {
+) -> MountedPatch[K] raise PatchMixerError {
   self.raw.check_mount() catch {
     error => raise lifecycle_error(error)
   }
-  let compiled = @graph.AudioPatch(patch, self.context, channels=Mono) catch {
+  let compiled = @graph.PatchRuntime(patch, self.context, channels=Mono) catch {
     error => raise InvalidPatch(error)
   }
   let raw = self.raw.register(compiled) catch {
@@ -82,7 +82,7 @@ pub fn[K] PatchEngine::mount(
 ///|
 pub fn[K] MountedPatch::play(
   self : MountedPatch[K],
-) -> Unit raise PatchEngineError {
+) -> Unit raise PatchMixerError {
   self.raw.play() catch {
     error => raise lifecycle_error(error)
   }
@@ -91,7 +91,7 @@ pub fn[K] MountedPatch::play(
 ///|
 pub fn[K] MountedPatch::pause(
   self : MountedPatch[K],
-) -> Unit raise PatchEngineError {
+) -> Unit raise PatchMixerError {
   self.raw.pause() catch {
     error => raise lifecycle_error(error)
   }
@@ -99,12 +99,12 @@ pub fn[K] MountedPatch::pause(
 
 ///|
 /// Resolve `key` and set `value` on the mounted patch. Allocates nothing;
-/// raises only when the mount or its engine is gone.
+/// raises only when the mount or its mixer is gone.
 pub fn[K : Eq] MountedPatch::set(
   self : MountedPatch[K],
   key : K,
   value : Double,
-) -> @graph.ControlStatus raise PatchEngineError {
+) -> @graph.ControlStatus raise PatchMixerError {
   let patch = self.raw.graph() catch { error => raise lifecycle_error(error) }
   patch.set(key, value)
 }
@@ -113,22 +113,22 @@ pub fn[K : Eq] MountedPatch::set(
 /// Atomically check and apply `update`, addressed by the slots of the mounted
 /// patch, or change nothing when a write is rejected. Returns `Applied` on
 /// success, with details of rejections in `last_rejection()`. Raises only when
-/// the mount or its engine is gone.
+/// the mount or its mixer is gone.
 pub fn[K] MountedPatch::apply(
   self : MountedPatch[K],
   update : @graph.ControlUpdate[K],
-) -> @graph.ControlStatus raise PatchEngineError {
+) -> @graph.ControlStatus raise PatchMixerError {
   let patch = self.raw.graph() catch { error => raise lifecycle_error(error) }
   patch.apply(update)
 }
 
 ///|
 /// What the last write the mounted patch rejected was
-/// (`@graph.AudioPatch::last_rejection`). Allocates. Raises only when the
-/// mount or its engine is gone.
+/// (`@graph.PatchRuntime::last_rejection`). Allocates. Raises only when the
+/// mount or its mixer is gone.
 pub fn[K] MountedPatch::last_rejection(
   self : MountedPatch[K],
-) -> @graph.PatchRejection[K]? raise PatchEngineError {
+) -> @graph.PatchRejection[K]? raise PatchMixerError {
   let patch = self.raw.graph() catch { error => raise lifecycle_error(error) }
   patch.last_rejection()
 }
@@ -136,23 +136,23 @@ pub fn[K] MountedPatch::last_rejection(
 ///|
 pub fn[K] MountedPatch::unmount(
   self : MountedPatch[K],
-) -> Unit raise PatchEngineError {
+) -> Unit raise PatchMixerError {
   self.raw.unmount() catch {
     error => raise lifecycle_error(error)
   }
 }
 
 ///|
-pub fn[K] PatchEngine::process(
-  self : PatchEngine[K],
+pub fn[K] PatchMixer::process(
+  self : PatchMixer[K],
   output : @dsp.AudioBuffer,
-) -> Unit raise PatchEngineError {
+) -> Unit raise PatchMixerError {
   if self.raw.process(output) is Some(error) {
     raise lifecycle_error(error)
   }
 }
 
 ///|
-pub fn[K] PatchEngine::close(self : PatchEngine[K]) -> Unit {
+pub fn[K] PatchMixer::close(self : PatchMixer[K]) -> Unit {
   self.raw.close()
 }

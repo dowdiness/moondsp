@@ -91,8 +91,8 @@ pub using @control {type Control, type ControlValue, trait ControlSource}
 ///|
 // Re-export graph/ package — compiled graph runtime, topology editing, etc.
 pub using @graph {
-  type AudioPatch,
-  type LivePatch,
+  type PatchRuntime,
+  type PatchSwapError,
   type NodeKind,
   type PatchCompileError,
   type Channels,
@@ -102,8 +102,6 @@ pub using @graph {
   type ParamTarget,
   type GateTarget,
   type InputSlot,
-  type LivePatchSwapError,
-  type LivePatchError,
 
   // Control binding
   type BoundTarget,
@@ -141,4 +139,4 @@ pub using @voice {
 
 ///|
 // Host-independent graph lifecycle and mixing.
-pub using @engine {type PatchEngine, type MountedPatch, type PatchEngineError}
+pub using @engine {type PatchMixer, type MountedPatch, type PatchMixerError}

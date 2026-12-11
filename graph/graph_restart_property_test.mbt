@@ -45,8 +45,8 @@ fn restart_is_reset_then_apply(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=64)
   let template = restart_template()
-  let restarted = @graph.AudioPatch(template, ctx)
-  let model = @graph.AudioPatch(template, ctx)
+  let restarted = @graph.PatchRuntime(template, ctx)
+  let model = @graph.PatchRuntime(template, ctx)
   let cells = [template.value("level").unwrap(), template.value("pan").unwrap()]
   let out = restarted.left()
   let expected = model.left()
@@ -162,7 +162,7 @@ fn cell_bindings_validate_as_modelled(seed : Int32) -> Bool raise {
     error => return wanted == Some(error)
   }
   guard wanted is None && template.value("c") is None else { return false }
-  let dsp = @graph.AudioPatch(template, ctx)
+  let dsp = @graph.PatchRuntime(template, ctx)
   let cells = []
   for name, range in firsts {
     guard template.value(name) is Some(cell) &&
@@ -258,7 +258,7 @@ fn cells_follow_model(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=64)
   let (template, specs, keyed) = cell_model_case(gen)
-  let dsp = @graph.AudioPatch(template, ctx)
+  let dsp = @graph.PatchRuntime(template, ctx)
   let refs = specs.map(spec => template.value(spec.0).unwrap())
   let model = specs.map(spec => spec.3)
   let refusal = (key : Int32, value : Double, entry : Int32?) => {

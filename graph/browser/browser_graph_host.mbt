@@ -14,7 +14,7 @@ priv enum HostSlot {
 ///|
 /// A mounted graph and its controls, keyed by binding index.
 priv struct HostGraph {
-  graph : @graph.AudioPatch[Int32]
+  graph : @graph.PatchRuntime[Int32]
   /// The slot of each declared target, by binding index.
   slots : FixedArray[HostSlot]
   /// The description index of each declared target's node, by binding index.
@@ -148,7 +148,7 @@ fn compile_host_graph(
   targets : Array[BrowserTarget],
   context : @moondsp.DspContext,
 ) -> HostGraph raise GraphDecodeError {
-  let graph = @graph.AudioPatch(patch, context, channels=Mono) catch {
+  let graph = @graph.PatchRuntime(patch, context, channels=Mono) catch {
     error => raise InvalidDescription(@debug.to_string(error), None)
   }
   {

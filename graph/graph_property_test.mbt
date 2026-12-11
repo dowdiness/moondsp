@@ -313,20 +313,20 @@ fn samples_identical(a : Array[Double], b : Array[Double]) -> Bool {
 }
 
 ///|
-fn compile_mono(patch : @graph.Patch[Ctl]) -> @graph.AudioPatch[Ctl] {
+fn compile_mono(patch : @graph.Patch[Ctl]) -> @graph.PatchRuntime[Ctl] {
   let context = prop_context()
-  try! @graph.AudioPatch(patch, context, channels=Mono)
+  try! @graph.PatchRuntime(patch, context, channels=Mono)
 }
 
 ///|
-fn compile_stereo(patch : @graph.Patch[Ctl]) -> @graph.AudioPatch[Ctl] {
+fn compile_stereo(patch : @graph.Patch[Ctl]) -> @graph.PatchRuntime[Ctl] {
   let context = prop_context()
-  try! @graph.AudioPatch(patch, context, channels=Stereo)
+  try! @graph.PatchRuntime(patch, context, channels=Stereo)
 }
 
 ///|
 fn run_mono(
-  compiled : @graph.AudioPatch[Ctl],
+  compiled : @graph.PatchRuntime[Ctl],
   num_blocks : Int32,
 ) -> Array[Double] {
   let output = compiled.left()
@@ -342,7 +342,7 @@ fn run_mono(
 
 ///|
 fn run_stereo(
-  compiled : @graph.AudioPatch[Ctl],
+  compiled : @graph.PatchRuntime[Ctl],
   num_blocks : Int32,
 ) -> (Array[Double], Array[Double]) {
   let left = compiled.left()
@@ -395,8 +395,8 @@ test "prop: mono ADSR graph — compile twice, process identically" {
     fn(seed : Int32) {
       let patch = gen_adsr_graph(seed)
       let context = prop_context()
-      let compiled_a = try! @graph.AudioPatch(patch, context)
-      let compiled_b = try! @graph.AudioPatch(patch, context)
+      let compiled_a = try! @graph.PatchRuntime(patch, context)
+      let compiled_b = try! @graph.PatchRuntime(patch, context)
       if !(compiled_a.set_gate(Ctl::Gate("env"), true) is Applied) ||
         compiled_b.set_gate(Ctl::Gate("env"), true) != Applied {
         return false
@@ -468,8 +468,8 @@ test "prop: mono feedback cycle — runtime retune is deterministic" {
       let s = prop_seed(seed)
       let patch = gen_mono_feedback_graph(s)
       let context = prop_context()
-      let compiled_a = try! @graph.AudioPatch(patch, context)
-      let compiled_b = try! @graph.AudioPatch(patch, context)
+      let compiled_a = try! @graph.PatchRuntime(patch, context)
+      let compiled_b = try! @graph.PatchRuntime(patch, context)
       let new_gain = 0.05 + (s / 13 % 18).to_double() * 0.05
       let out_a = compiled_a.left()
       let out_b = compiled_b.left()
@@ -519,8 +519,8 @@ test "prop: runtime param update is deterministic across compilations" {
         .gain(gain_val, bind=@graph.ParamBind(Ctl::Param("gain", Gain)))
       })
       let context = prop_context()
-      let compiled_a = try! @graph.AudioPatch(patch, context)
-      let compiled_b = try! @graph.AudioPatch(patch, context)
+      let compiled_a = try! @graph.PatchRuntime(patch, context)
+      let compiled_b = try! @graph.PatchRuntime(patch, context)
       if compiled_a.set(Ctl::Param("gain", @graph.NodeParam::Gain), new_gain) !=
         Applied ||
         compiled_b.set(Ctl::Param("gain", @graph.NodeParam::Gain), new_gain) !=
@@ -558,8 +558,8 @@ test "prop: runtime control variants are deterministic" {
               q_bind=@graph.ParamBind(Ctl::Param("filter", Q)),
             )
           })
-          let ca = try! @graph.AudioPatch(patch, context)
-          let cb = try! @graph.AudioPatch(patch, context)
+          let ca = try! @graph.PatchRuntime(patch, context)
+          let cb = try! @graph.PatchRuntime(patch, context)
           ca.process()
           cb.process()
           if ca.set(Ctl::Param("filter", @graph.NodeParam::Cutoff), new_cutoff) !=
@@ -588,8 +588,8 @@ test "prop: runtime control variants are deterministic" {
               delay_bind=@graph.ParamBind(Ctl::Param("delay", DelayTime)),
             )
           })
-          let ca = try! @graph.AudioPatch(patch, context)
-          let cb = try! @graph.AudioPatch(patch, context)
+          let ca = try! @graph.PatchRuntime(patch, context)
+          let cb = try! @graph.PatchRuntime(patch, context)
           ca.process()
           cb.process()
           if ca.set(
@@ -618,8 +618,8 @@ test "prop: runtime control variants are deterministic" {
             let env = p.adsr(gate~, attack~, decay~, sustain~, release~)
             env * p.oscillator(p.constant(440.0), waveform=Sine)
           })
-          let ca = try! @graph.AudioPatch(patch, context)
-          let cb = try! @graph.AudioPatch(patch, context)
+          let ca = try! @graph.PatchRuntime(patch, context)
+          let cb = try! @graph.PatchRuntime(patch, context)
           if !(ca.set_gate(Ctl::Gate("env"), true) is Applied) ||
             cb.set_gate(Ctl::Gate("env"), true) != Applied {
             return false
@@ -753,12 +753,12 @@ test "graph generators compile at signed seed boundaries and topology variants" 
       generate in [
         gen_mono_graph, gen_binary_graph, gen_adsr_graph, gen_mono_feedback_graph,
       ] {
-      ignore(@graph.AudioPatch(generate(seed), context, channels=Mono)) catch {
+      ignore(@graph.PatchRuntime(generate(seed), context, channels=Mono)) catch {
         error => fail("mono seed \{seed}: \{error}")
       }
     }
     for generate in [gen_stereo_graph, gen_stereo_feedback_graph] {
-      ignore(@graph.AudioPatch(generate(seed), context, channels=Stereo)) catch {
+      ignore(@graph.PatchRuntime(generate(seed), context, channels=Stereo)) catch {
         error => fail("stereo seed \{seed}: \{error}")
       }
     }
