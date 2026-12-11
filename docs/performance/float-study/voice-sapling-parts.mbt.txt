@@ -31,7 +31,7 @@ fn float_voice_parts() -> Array[(String, () -> Float)] {
   let carrier = @float_voice.OscQ32()
   let modulator = @float_voice.OscQ32()
   let modulator_step = @float_voice.StepQ32::from_turns(2.0 * turns)
-  let mut bent = Float::from_double(turns)
+  let mut bent = float_step
   let ticks = @float_voice.Ticks::of_count
   let ramp_double = @study.RampDouble(0.0, length=48000)
   let ramp = @float_voice.Ramp(0.0, length=ticks(48000))
@@ -97,7 +97,7 @@ fn float_voice_parts() -> Array[(String, () -> Float)] {
     (
       "fv_step_from_float",
       () => {
-        bent = if bent > 0.4 { Float::from_double(turns) } else { bent * 1.001 }
+        bent = if bent > 0.4 { float_step } else { bent * 1.001 }
         Float::from_int(@float_voice.StepQ32::from_turns_float(bent).units())
       },
     ),
