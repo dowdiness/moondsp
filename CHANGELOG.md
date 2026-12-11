@@ -706,6 +706,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the live editor's status says how many notes were dropped.
 
 ### Changed
+- **Compile-time channel safety with `StereoSignal[K]` and `Patch::build_stereo` (Phase 2, part 4; #555):**
+  - Split stereo signals out of `Signal[K]` into a dedicated `StereoSignal[K]` type: `Signal::pan` now returns `StereoSignal[K]` and `Signal::stereo_mixdown` is replaced by `StereoSignal::mixdown() -> Signal[K]`.
+  - Exposed only channel-preserving processors on `StereoSignal[K]` (`gain`, `Neg`, `biquad`/`lowpass`/`highpass`/`bandpass`, `delay`, `clip`, `named`, `bind`), preventing mono-only operations on stereo signals and stereo mixdowns on mono signals at compile time.
+  - Added `Patch::build_stereo((PatchBuilder[K]) -> StereoSignal[K]) -> Patch[K]` alongside `Patch::build` (which now guarantees mono output), and re-exported `StereoSignal` from the root `dowdiness/moondsp` facade.
+  - Migrated `clap_engine`, `browser/browser_exit_deliverable.mbt`, `browser_test/main.mbt`, and stereo graph benchmarks to `Patch::build` / `Patch::build_stereo`.
 
 - Calibrated default loudness across built-in drums, synths, and samples (#537): normalized VCSL recordings (`web/live/public/samples/vcsl/*.flac` and `cli/bank/bank.mbt`) with pure linear gain to `-16 dBFS` active 0.5 s RMS (capped at `-1 dBFS` peak) while keeping `sampler_voice().amount` at `0.8` (`<= 1.0`), calibrated `burst` (`0.5` -> `0.85`), and tuned drum/synth templates (`cp` `0.7` -> `3.2`, `hh` `0.6` -> `0.8`, `oh` `0.45` -> `0.5`, `pluck` `0.3` -> `0.42`, `sawtooth` `0.3` -> `0.34`, `pad` `0.22` -> `0.26`).
 

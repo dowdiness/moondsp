@@ -124,6 +124,7 @@ pub using @graph {
   type PatchBuilder,
   type GateSignal,
   type Signal,
+  type StereoSignal,
   type PatchError,
 
   // Functions

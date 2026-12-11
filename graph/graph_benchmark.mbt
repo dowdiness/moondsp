@@ -118,7 +118,7 @@ fn build_bench_feedback_voice_nodes() -> GraphDocument raise {
 /// Stereo chain: full voice → pan → stereo filter → stereo delay →
 /// stereo gain → stereo clip → stereo output.
 fn build_bench_stereo_chain() -> Patch[Unit] raise {
-  Patch::build(p => {
+  Patch::build_stereo(p => {
     let osc = p.oscillator(p.constant(220.0), waveform=Saw)
     let noise = p.noise(seed=42U).gain(0.2)
     let env = p.adsr(attack=0.005, decay=0.01, sustain=0.6, release=0.05)
@@ -465,7 +465,7 @@ fn build_bench_minimal_voice_alt() -> Patch[Unit] raise {
 /// hot-swap crossfade blends graphs of different sizes, which is the common
 /// real-world case (user edits simplify or expand the graph).
 fn build_bench_stereo_chain_alt() -> Patch[Unit] raise {
-  Patch::build(p => {
+  Patch::build_stereo(p => {
     p.oscillator(p.constant(330.0), waveform=Sine).gain(0.5).pan(0.3).gain(0.7)
   })
 }

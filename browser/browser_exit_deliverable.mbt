@@ -11,45 +11,17 @@ priv struct ExitDeliverable {
 let exit_deliverable : GraphSlot[ExitDeliverable] = GraphSlot(compile=fn(
   ctx,
 ) raise {
-  let graph = compile_graph(
-    try! @moondsp.Patch([
-      ("lfo_rate", @moondsp.Node::constant(2.0)),
-      (
-        "lfo",
-        @moondsp.Node::oscillator_from("lfo_rate", @moondsp.Waveform::Sine),
-      ),
-      ("range_offset", @moondsp.Node::constant(1.0)),
-      ("lfo_offset", @moondsp.Node::mix("lfo", "range_offset")),
-      ("range_scale", @moondsp.Node::constant(100.0)),
-      ("scaled_modulation", @moondsp.Node::mul("lfo_offset", "range_scale")),
-      ("base_frequency", @moondsp.Node::constant(200.0)),
-      (
-        "modulated_frequency",
-        @moondsp.Node::mix("scaled_modulation", "base_frequency"),
-      ),
-      (
-        "carrier",
-        @moondsp.Node::oscillator_from(
-          "modulated_frequency",
-          @moondsp.Waveform::Sine,
-        ),
-      ),
-      (
-        "filter",
-        @moondsp.Node::biquad(
-          input="carrier",
-          mode=@moondsp.BiquadMode::LowPass,
-          cutoff_hz=800.0,
-          q=1.0,
-        ),
-      ),
-      ("master_gain", @moondsp.Node::gain("filter", 0.3)),
-      ("out", @moondsp.Node::output("master_gain")),
-    ]),
-    [("lfo_rate", Value), ("filter", Cutoff), ("master_gain", Gain)],
-    ctx,
-    Mono,
-  )
+  let patch = try! @moondsp.Patch::build(b => {
+    let lfo = b.sine(b.param("lfo_rate", default=2.0))
+    let carrier_freq = lfo.map_bipolar(min=200.0, max=400.0)
+    b
+    .sine(carrier_freq)
+    .lowpass(cutoff_hz=800.0, q=1.0)
+    .bind("filter", Cutoff)
+    .gain(0.3)
+    .bind("master_gain", Gain)
+  })
+  let graph = @moondsp.AudioPatch(patch, ctx, channels=Mono)
   let lfo_rate = graph.control("lfo_rate").unwrap()
   let cutoff = graph.control("filter").unwrap()
   let gain = graph.control("master_gain").unwrap()

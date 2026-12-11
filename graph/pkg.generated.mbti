@@ -285,6 +285,7 @@ pub fn Patch::Patch(Array[(String, Node)]) -> Self[Unit] raise PatchError
 pub fn[K] Patch::adsr_nodes(Self[K]) -> ReadOnlyArray[String]
 pub fn[K] Patch::bindings(Self[K]) -> BindingMap[K]
 pub fn[K : Eq] Patch::build((PatchBuilder[K]) -> Signal[K]) -> Self[K] raise PatchError
+pub fn[K : Eq] Patch::build_stereo((PatchBuilder[K]) -> StereoSignal[K]) -> Self[K] raise PatchError
 pub fn[K] Patch::contains_node(Self[K], String) -> Bool
 pub fn[K] Patch::contains_retired_node(Self[K], String) -> Bool
 pub fn[K : Eq] Patch::control(Self[K], K) -> ParamHandle[K]?
@@ -369,13 +370,27 @@ pub fn[K] Signal::lowpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
 pub fn[K] Signal::map_bipolar(Self[K], min~ : Double, max~ : Double) -> Self[K]
 pub fn[K] Signal::map_unit(Self[K], min~ : Double, max~ : Double) -> Self[K]
 pub fn[K] Signal::named(Self[K], String) -> Self[K]
-pub fn[K] Signal::pan(Self[K], Double) -> Self[K]
+pub fn[K] Signal::pan(Self[K], Double) -> StereoSignal[K]
 pub fn[K] Signal::remap(Self[K], from_min~ : Double, from_max~ : Double, to_min~ : Double, to_max~ : Double) -> Self[K]
-pub fn[K] Signal::stereo_mixdown(Self[K]) -> Self[K]
 pub impl[K] Add for Signal[K]
 pub impl[K] Mul for Signal[K]
 pub impl[K] Neg for Signal[K]
 pub impl[K] Sub for Signal[K]
+
+pub struct StereoSignal[K] {
+  // private fields
+}
+pub fn[K] StereoSignal::bandpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
+pub fn[K] StereoSignal::bind(Self[K], K, @vocab.NodeParam, unit? : ControlUnit, scale? : Double) -> Self[K]
+pub fn[K] StereoSignal::biquad(Self[K], mode~ : @dsp.BiquadMode, cutoff_hz~ : Double, q~ : Double) -> Self[K]
+pub fn[K] StereoSignal::clip(Self[K], Double) -> Self[K]
+pub fn[K] StereoSignal::delay(Self[K], max_delay~ : Double, delay? : Double, feedback? : Double) -> Self[K]
+pub fn[K] StereoSignal::gain(Self[K], Double) -> Self[K]
+pub fn[K] StereoSignal::highpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
+pub fn[K] StereoSignal::lowpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
+pub fn[K] StereoSignal::mixdown(Self[K]) -> Signal[K]
+pub fn[K] StereoSignal::named(Self[K], String) -> Self[K]
+pub impl[K] Neg for StereoSignal[K]
 
 #derive(Eq, @debug.Debug)
 pub struct ValueRef {

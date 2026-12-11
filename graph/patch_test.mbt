@@ -451,3 +451,93 @@ test "Patch rejects mixing gate and param bindings on the same key" {
   }
   assert_true(result is Err(MixedGateAndParamBinding(1)))
 }
+
+///|
+test "Patch::build_stereo wires StereoSignal processors and compiles as Stereo" {
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=32,
+  )
+  let patch : @graph.Patch[String] = @graph.Patch::build_stereo(b => {
+    let freq = b.param("freq", default=440.0)
+    b
+    .sine(freq)
+    .pan(0.8)
+    .named("panner")
+    .bind("pan", Position)
+    .lowpass(cutoff_hz=4000.0, q=0.707)
+    .bind("cutoff", Cutoff)
+    .delay(max_delay=0.05, delay=0.0, feedback=0.0)
+    .gain(0.9)
+    .clip(0.95)
+  })
+  assert_true(patch.contains_node("panner"))
+  let audio = @graph.AudioPatch(patch, context)
+  @debug.assert_eq(audio.channels(), @graph.Channels::Stereo)
+  audio.process()
+  let mut right_peak : Float = 0.0
+  let mut left_peak : Float = 0.0
+  for i in 0..<32 {
+    let l = audio.left()[i].abs()
+    let r = audio.right()[i].abs()
+    if l > left_peak {
+      left_peak = l
+    }
+    if r > right_peak {
+      right_peak = r
+    }
+  }
+  assert_true(right_peak > left_peak)
+  assert_true(audio.set("pan", -0.8) is Applied)
+  audio.process()
+  audio.process()
+  let mut left_after : Float = 0.0
+  let mut right_after : Float = 0.0
+  for i in 0..<32 {
+    let l = audio.left()[i].abs()
+    let r = audio.right()[i].abs()
+    if l > left_after {
+      left_after = l
+    }
+    if r > right_after {
+      right_after = r
+    }
+  }
+  assert_true(left_after > right_after)
+}
+
+///|
+test "StereoSignal::mixdown returns a mono Signal usable in Patch::build" {
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=16,
+  )
+  let patch : @graph.Patch[Unit] = @graph.Patch::build(b => {
+    (-b.sine(b.constant(440.0)).pan(-0.6).lowpass(cutoff_hz=2000.0, q=0.707)).mixdown()
+  })
+  let audio = @graph.AudioPatch(patch, context)
+  @debug.assert_eq(audio.channels(), @graph.Channels::Mono)
+  audio.process()
+  assert_true(audio.left().any(s => s != 0.0))
+  for i in 0..<16 {
+    assert_eq(audio.left()[i], audio.right()[i])
+  }
+}
+
+///|
+test "Patch::build_stereo rejects a StereoSignal from another builder" {
+  let mut leaked : @graph.StereoSignal[Unit]? = None
+  let _ = @graph.Patch::build_stereo(b => {
+    let s = b.constant(0.5).pan(0.0)
+    leaked = Some(s)
+    s
+  })
+  let foreign = leaked.unwrap()
+  let err : Result[Unit, @graph.PatchError] = try {
+    let _ = @graph.Patch::build_stereo(_ => foreign)
+    Ok(())
+  } catch {
+    e => Err(e)
+  }
+  @debug.assert_eq(err, Err(@graph.PatchError::CrossBuilderSignal))
+}
