@@ -1,7 +1,8 @@
-// Composite voice criterion for #458 stage B, fixed before comparing: right
-// after a strike from silence the candidate voice matches the Double mirror
-// within 1e-4 (-80 dBFS) for 10 ms. Only that short window is compared sample
-// by sample: Q0.32 truncates each frequency by up to 11.2 µHz at 48 kHz, so
+// Composite voice criterion for #458 stage B, fixed before comparing: after a
+// strike the candidate voice matches the Double mirror within 1e-4 (-80 dBFS)
+// for 10 ms. Only that short window is compared sample
+// by sample: each `Float` step is rounded to binary32 (up to 2⁻²⁵ of the
+// frequency) and Q0.32 then truncates it by up to 11.2 µHz at 48 kHz, so
 // phases drift apart slowly and a long comparison would fail on an inaudible
 // difference.
 //
@@ -10,13 +11,14 @@
 // 1/144 per tick of a 3 ms attack and reaches 1 on tick 145, the envelope on
 // tick 144; and 35 ms is 1680.0000000000002 samples in `Double`, which the
 // candidate takes as 1681 whole ticks (slope 1/1681) where `Adsr` moves
-// 1/1680.0000000000002 a tick. After that first run the criterion was held
-// only with stage lengths `Adsr` reaches exactly (powers of two in samples,
-// with the hits' decays set to match), where it passes. Strikes while ringing
-// are measured, not held to it: a stage that restarts from a ringing level
-// has its line anchored at its end, while `Adsr` adds from the ringing level;
-// the two differ by less than one stage step, and phase modulation scales
-// that into the carrier.
+// 1/1680.0000000000002 a tick. After the first run the criterion was
+// narrowed, as recorded in voice.md: it is held only right after a strike
+// from silence, and only with stage lengths `Adsr` reaches exactly (powers of
+// two in samples, with the hits' decays set to match), where it passes.
+// Strikes while ringing, held to it in the first run, are now measured only:
+// a stage that restarts from a ringing level has its line anchored at its
+// end, while `Adsr` adds from the ringing level; the two differ by less than
+// one stage step, and phase modulation scales that into the carrier.
 
 ///|
 /// The largest difference over `count` samples after striking both voices.

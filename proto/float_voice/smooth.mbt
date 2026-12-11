@@ -8,14 +8,17 @@ pub struct Smoothing {
 }
 
 ///|
-/// The smallest share: a carry in [1/2, 1) still moves by it in binary32,
-/// so a glide's last unit arrives. About 349.5 s at 48 kHz.
+/// The smallest share accepted, 2⁻²⁴: a carry in [1/2, 1) moves by at least
+/// one binary32 step a tick, so a glide's last unit arrives. About 349.5 s
+/// at 48 kHz. The bound is conservative: a carry stalls only from a share of
+/// 2⁻²⁵ (about 699 s), half a step, down.
 const MIN_SHARE : Float = 5.9604644775390625e-8
 
 ///|
 /// The smoothing of `seconds` at `sample_rate` Hz; 0 seconds moves in one
 /// tick. `None` when `seconds` is negative or not finite, `sample_rate` is
-/// not positive, or the share is below 2⁻²⁴.
+/// not positive and finite, `seconds · sample_rate` is not finite, or the
+/// share is below 2⁻²⁴.
 pub fn Smoothing::of_seconds(
   seconds : Double,
   sample_rate : Double,
@@ -48,9 +51,10 @@ pub fn Smoothing::share(self : Smoothing) -> Float {
 /// carried fraction, truncated to whole units, and carries what is left. A
 /// tick rounds the distance (beyond 2²⁴ units), the product and the sum in
 /// binary32. With a share of at least 2⁻²⁴ the carry always grows, so no
-/// glide stalls. A move that reaches the target, exactly or within the
-/// rounding of the distance, takes it: every step lies between the start
-/// and the target, the glide is monotone, and it ends on the target.
+/// glide stalls. A move at least as long as the binary32 distance takes the
+/// target, which also covers a distance that rounds short: every step lies
+/// between the start and the target, the glide is monotone, and it ends on
+/// the target.
 pub struct StepSmoother {
   priv mut current : Int32
   priv mut target : Int32
@@ -112,25 +116,23 @@ pub fn StepSmoother::tick(self : StepSmoother) -> StepQ32 {
     Float::from_int(difference)
   }
   let delta = self.rest * distance + self.carry
-  // Within half a turn `to_int` saturates at most to the distance, which
-  // lands.
-  let units = if wrapped { whole_units(delta) } else { delta.to_int() }
-  // A move as long as the distance lands, also when it falls short only by
-  // the rounding of the distance itself.
-  let lands = delta.abs() >= distance.abs() ||
-    (!wrapped && (units >= difference) == (difference > 0))
-  if lands {
+  // A move at least as long as the binary32 distance lands. Monotone
+  // rounding makes that also hold when the distance rounds short of the
+  // true difference: a whole move as long as the difference is already as
+  // long as its rounding.
+  if delta.abs() >= distance.abs() {
     self.current = target
     self.carry = 0.0
-  } else {
-    self.current = current + units
-    // Past half a turn `units` may be shifted by a whole turn; the fraction
+  } else if wrapped {
+    // Past half a turn the move may be shifted by a whole turn; the fraction
     // is the move's own, nonzero only below 2²³ units.
-    self.carry = if wrapped {
-      delta - delta.trunc()
-    } else {
-      delta - Float::from_int(units)
-    }
+    self.current = current + whole_units(delta)
+    self.carry = delta - delta.trunc()
+  } else {
+    // Shorter than the distance, so within Int range.
+    let units = delta.to_int()
+    self.current = current + units
+    self.carry = delta - Float::from_int(units)
   }
   StepQ32::of_units(self.current)
 }

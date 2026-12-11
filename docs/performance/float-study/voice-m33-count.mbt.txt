@@ -63,7 +63,7 @@ fn main {
   let mut x : Float = 0.5
   let pi = Float::from_double(@math.PI)
   let mut poly_phase : Float = 0.0
-  let fixed : FixedPhase = { turns: 0, step: 23410000 }
+  let fixed : FixedPhase = { turns: 0, step: 23410256 }
   let parts : Array[() -> Float] = [
     () => 0.0,
     () => {
@@ -107,18 +107,38 @@ fn main {
   let kick = tuning(89.34776359918588, 1.05, 0.6000000000000001, 0.5023772863019161, 12.0)
   let snare = tuning(252.7136380993477, 2.0, 4.0, 0.28250750892455095, 7.199999999999999)
   let voice = @study.HitVoice(attack_s=0.003, sample_rate=32000.0, tuning=kick)
+  let render_voice = @study.HitVoice(attack_s=0.003, sample_rate=32000.0, tuning=kick)
   let idle = @study.HitVoice(attack_s=0.003, sample_rate=32000.0, tuning=kick)
+  let idle_render = @study.HitVoice(attack_s=0.003, sample_rate=32000.0, tuning=kick)
   let block = FixedArray::make(256, (0.0 : Float))
-  // Blocks 0-5: struck every block, alternating; 6-7: never struck.
-  for b in 0..<8 {
+  // Match Sapling's fv_strike_voice_struck / idle: one tick closure call per
+  // sample, with the alternating strike in the first call of each block.
+  for b in 0..<6 {
     marker(b)
-    if b < 6 {
-      voice.strike(if b % 2 == 0 { kick } else { snare })
-      marker(50 + b)
-      voice.render(block)
-    } else {
-      idle.render(block)
-    }
+    let tuning = if b % 2 == 0 { kick } else { snare }
+    let mut calls = 0
+    keep = keep + run_calls(256, () => {
+      if calls == 0 {
+        voice.strike(tuning)
+      }
+      calls += 1
+      voice.tick()
+    })
+  }
+  for b in 6..<8 {
+    marker(b)
+    keep = keep + run_calls(256, () => idle.tick())
+  }
+  // Keep render() as a separate renderer-path comparison. tick() now has
+  // multiple call sites, so its closure form is not render-only/inlined.
+  for b in 0..<6 {
+    marker(20 + b)
+    render_voice.strike(if b % 2 == 0 { kick } else { snare })
+    render_voice.render(block)
+  }
+  for b in 6..<8 {
+    marker(20 + b)
+    idle_render.render(block)
   }
   marker(8)
   marker(Float::to_int(block[0] * 1000.0 + keep))

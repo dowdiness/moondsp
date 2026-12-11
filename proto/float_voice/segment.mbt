@@ -89,7 +89,9 @@ pub fn Ticks::count(self : Ticks) -> Int32 {
 /// per target; per tick one conversion, one multiply and one subtraction
 /// while moving, one comparison at rest. The line stays between its ends
 /// while `1/length` exceeds about three binary32 rounding steps, about 2²²
-/// ticks. A span beyond binary32 range has no line: the ramp jumps.
+/// ticks. A span beyond binary32 range has no line: the ramp jumps. Near
+/// that range, where `length · step` rounds past the largest binary32 value,
+/// the value read before the first tick can be infinite.
 pub struct Ramp {
   priv segment : Segment
   priv length : Int32

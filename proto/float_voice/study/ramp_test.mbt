@@ -15,12 +15,12 @@ fn ramp_value(bits : UInt32) -> Double {
 }
 
 ///|
-test "a Double countdown ramp follows the production ramp within 1e-9 of the larger of its span and its values" {
-  @qc.quick_check_fn((input : (UInt32, UInt32, UInt32)) => {
-    let (a, b, c) = input
-    let ticks = (a % 4800 + 1).reinterpret_as_int()
+test "a Double countdown ramp follows the production ramp through retargets and resets, within 1e-9 relative to its spans and values" {
+  @qc.quick_check_fn((input : (UInt32, UInt32, Array[(UInt32, UInt32, UInt32)])) => {
+    let (a, b, events) = input
+    // Lengths from 0 ticks, which jumps, to 100 ms.
+    let ticks = (a % 4801).reinterpret_as_int()
     let start = ramp_value(b)
-    let target = ramp_value(c)
     let seconds = ticks.to_double() / RATE
     let production = @dsp.ParamRamp(
       Level(start),
@@ -30,13 +30,28 @@ test "a Double countdown ramp follows the production ramp within 1e-9 of the lar
       start,
       length=@math.ceil(seconds * RATE).to_int(),
     )
-    production.set_target(Level(target))
-    variant.set_target(target)
     // Both round relative to the values' magnitude, not to the span.
-    let scale = (target - start).abs().max(start.abs()).max(target.abs())
+    let mut scale = start.abs()
+    let mut target = start
     let mut ok = true
-    for _ in 0..<(ticks + 2) {
-      ok = ok && (production.tick().0 - variant.tick()).abs() <= 1.0e-9 * scale
+    for event in events {
+      let (kind, bits, count) = event
+      let value = ramp_value(bits)
+      scale = scale.max(value.abs()).max((value - target).abs())
+      target = value
+      if kind % 5 == 0 {
+        production.reset(Level(value))
+        variant.reset(value)
+      } else {
+        production.set_target(Level(value))
+        variant.set_target(value)
+      }
+      // As often mid-ramp as after it.
+      let limit = 2 * ticks + 2
+      for _ in 0..<(count % limit.reinterpret_as_uint()).reinterpret_as_int() {
+        ok = ok &&
+          (production.tick().0 - variant.tick()).abs() <= 1.0e-9 * scale
+      }
     }
     ok
   })
@@ -80,7 +95,9 @@ test "measured: the per-tick Float division drifts from the line (in millionths)
       #|454.4
     ),
   )
-  // (2^25 - 1) / 2^25 rounds to 1 in binary32: the first tick keeps 0.
+  // 2^25 - 1 has no binary32 value and rounds to 2^25, so keep is 1 and the
+  // first tick keeps 0. Above 2^24 every tick whose left + 1 rounds down to
+  // left stalls.
   let long : DividingRamp = { current: 0.0, target: 1.0, left: 33554432, }
   inspect(long.tick(), content="0")
 }

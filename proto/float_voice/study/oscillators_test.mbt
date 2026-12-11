@@ -147,7 +147,7 @@ test "measured: waveform error in dBc at 20 Hz, 997 Hz and 18 kHz (production, D
 }
 
 ///|
-test "measured: a Double phase's 1 mHz advance in 10 s from 0.5 turn, and Q0.32's" {
+test "measured: a Double phase's 1 mHz advance in 10 s from 0.5 turn, and Q0.32's from 0" {
   let narrow = @study.OscDoubleNarrow()
   narrow.set_phase(0.5)
   let fixed = @float_voice.OscQ32()

@@ -415,6 +415,11 @@ fn probe_float_voice() -> Double {
     float.set_phase(Float::from_int(b % 17) / 17.0)
     narrow.set_phase((b % 19).to_double() / 19.0)
     poly.set_phase((b % 23).to_double() / 23.0)
+    ramp.reset(if b % 2 == 0 { 0.25 } else { -0.25 })
+    wide_sum = wide_sum +
+      float.phase().to_double() +
+      narrow.phase() +
+      poly.phase()
     glide.reset(if b % 2 == 0 { high } else { low })
     glide.set_target(if b % 2 == 0 { high } else { low })
     wide_glide.set_target(if b % 2 == 0 { high.turns() } else { low.turns() })
@@ -432,6 +437,8 @@ fn probe_float_voice() -> Double {
         release=quicker.3,
       )
       env.copy_state_from(env)
+      env.reset()
+      float_env.configure(attack=96.0, decay=2400.0, sustain=0.4, release=480.0)
       wide_env.reset()
       wide_env.copy_state_from(double_source)
     } else if b % 20 == 10 {
@@ -452,10 +459,150 @@ fn probe_float_voice() -> Double {
         float_env.tick() +
         @study.sine_of_turns(block[i]) +
         Float::from_int(@float_voice.StepQ32::from_turns_float(offset).units())
-      wide_sum = wide_sum + wide_ramp.tick()
+      let env_stage = match env.stage() {
+        Idle => 0.0
+        Attack => 1.0
+        Decay => 2.0
+        Sustain => 3.0
+        Release => 4.0
+      }
+      let float_env_stage = match float_env.stage() {
+        Idle => 0.0
+        Attack => 1.0
+        Decay => 2.0
+        Sustain => 3.0
+        Release => 4.0
+      }
+      let wide_env_stage = match wide_env.stage() {
+        Idle => 0.0
+        Attack => 1.0
+        Decay => 2.0
+        Sustain => 3.0
+        Release => 4.0
+      }
+      wide_sum = wide_sum +
+        fixed.phase() +
+        fixed.phase_units().to_double() +
+        @float_voice.StepQ32::of_units(i).turns() +
+        @float_voice.StepQ32::of_units(i).units().to_double() +
+        glide.current().turns() +
+        glide.target().turns() +
+        wide_glide.current() +
+        ramp.current().to_double() +
+        ramp.target().to_double() +
+        wide_ramp.current() +
+        wide_ramp.target() +
+        env.level().to_double() +
+        float_env.level().to_double() +
+        wide_env.level() +
+        env_stage +
+        float_env_stage +
+        wide_env_stage +
+        wide_ramp.tick()
     }
   }
+  wide_sum = wide_sum +
+    probe_float_voice_accessors(
+      fixed, source, float, narrow, poly, glide, wide_glide, ramp, wide_ramp, env,
+      wide_env, float_env, double_source, low, high, quicker,
+    )
   sum.to_double() + wide_sum
+}
+
+///|
+fn probe_float_voice_accessors(
+  fixed : @float_voice.OscQ32,
+  source : @float_voice.OscQ32,
+  float : @study.OscFloat,
+  narrow : @study.OscDoubleNarrow,
+  poly : @study.OscDoublePoly,
+  glide : @float_voice.StepSmoother,
+  wide_glide : @study.StepSmootherDouble,
+  ramp : @float_voice.Ramp,
+  wide_ramp : @study.RampDouble,
+  env : @float_voice.Envelope,
+  wide_env : @study.AdsrDouble,
+  float_env : @study.AdsrFloat,
+  double_source : @study.AdsrDouble,
+  low : @float_voice.StepQ32,
+  high : @float_voice.StepQ32,
+  quicker : (
+    @float_voice.Ticks,
+    @float_voice.Ticks,
+    @float_voice.SustainLevel,
+    @float_voice.Ticks,
+  ),
+) -> Double {
+  fixed.set_phase_units(7919U)
+  fixed.reset()
+  fixed.copy_state_from(source)
+  float.set_phase(0.25)
+  narrow.set_phase(0.25)
+  poly.set_phase(0.25)
+  glide.reset(low)
+  glide.set_target(high)
+  wide_glide.set_target(high.turns())
+  ramp.reset(0.25)
+  ramp.set_target(-0.25)
+  wide_ramp.reset(0.25)
+  wide_ramp.set_target(-0.25)
+  env.gate_on()
+  env.configure(
+    attack=quicker.0,
+    decay=quicker.1,
+    sustain=quicker.2,
+    release=quicker.3,
+  )
+  env.copy_state_from(env)
+  env.reset()
+  wide_env.gate_on()
+  wide_env.reset()
+  wide_env.copy_state_from(double_source)
+  wide_env.gate_off()
+  float_env.configure(attack=96.0, decay=2400.0, sustain=0.4, release=480.0)
+  float_env.gate_on()
+  float_env.gate_off()
+  let env_stage = match env.stage() {
+    Idle => 0.0
+    Attack => 1.0
+    Decay => 2.0
+    Sustain => 3.0
+    Release => 4.0
+  }
+  let float_env_stage = match float_env.stage() {
+    Idle => 0.0
+    Attack => 1.0
+    Decay => 2.0
+    Sustain => 3.0
+    Release => 4.0
+  }
+  let wide_env_stage = match wide_env.stage() {
+    Idle => 0.0
+    Attack => 1.0
+    Decay => 2.0
+    Sustain => 3.0
+    Release => 4.0
+  }
+  fixed.phase() +
+  fixed.phase_units().to_double() +
+  @float_voice.StepQ32::of_units(7).turns() +
+  @float_voice.StepQ32::of_units(7).units().to_double() +
+  glide.current().turns() +
+  glide.target().turns() +
+  wide_glide.current() +
+  ramp.current().to_double() +
+  ramp.target().to_double() +
+  wide_ramp.current() +
+  wide_ramp.target() +
+  float.phase().to_double() +
+  narrow.phase() +
+  poly.phase() +
+  env.level().to_double() +
+  float_env.level().to_double() +
+  wide_env.level() +
+  env_stage +
+  float_env_stage +
+  wide_env_stage
 }
 
 ///|

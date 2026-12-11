@@ -1,8 +1,9 @@
 // Glide criteria: a Q0.32 glide ends exactly on its target, moves
 // monotonically between its ends, and stays within 0.1 cent of the
 // production Double glide, or within 0.02 Hz near 0 Hz, where cents mean
-// nothing; its last jump is at most one unit; a slow glide neither stalls nor
-// jumps, and keeps its time constant within 1 %.
+// nothing; for the times tested, 20 ms to 10 s, its last jump is at most one
+// unit (much shorter times land in fewer, larger moves, at 0 s in one); a
+// slow glide neither stalls nor jumps, and keeps its time constant within 1 %.
 
 ///|
 /// A step from `bits`: -24 kHz to 24 kHz in 0.01 Hz, at 48 kHz.
@@ -21,11 +22,13 @@ test "a smoothing time is checked once: negative, NaN, infinite, too slow to mov
   )
   assert_true(@float_voice.Smoothing::of_seconds(1.0e300, RATE) is None)
   assert_true(@float_voice.Smoothing::of_seconds(1.0e41, RATE) is None)
-  // A share below 2⁻²⁴ no longer moves a carry in [1/2, 1): 349.5 s at 48 kHz.
+  // Below a share of 2⁻²⁴ (349.5 s at 48 kHz) a carry in [1/2, 1) no longer
+  // moves by a whole binary32 step a tick; it stalls from 2⁻²⁵ (about 699 s).
   assert_true(@float_voice.Smoothing::of_seconds(349.0, RATE) is Some(_))
   assert_true(@float_voice.Smoothing::of_seconds(350.0, RATE) is None)
   assert_true(@float_voice.Smoothing::of_seconds(0.01, 0.0) is None)
   assert_true(@float_voice.Smoothing::of_seconds(0.01, -48000.0) is None)
+  assert_true(@float_voice.Smoothing::of_seconds(0.0, @double.infinity) is None)
   assert_eq(
     @float_voice.Smoothing::of_seconds(0.0, RATE).map(s => s.share()),
     Some(1.0),
@@ -59,7 +62,7 @@ fn glide_matches(from : Double, to : Double, seconds : Double) -> Bool {
     let gap = (step.turns() - exact).abs()
     ok = ok &&
       (if rising { step >= previous } else { step <= previous }) &&
-      (gap <= exact.abs() * 5.8e-5 || gap * RATE <= 0.02)
+      (gap <= exact.abs() * 5.777e-5 || gap * RATE <= 0.02)
     previous = step
   }
   ok && glide.current() == target

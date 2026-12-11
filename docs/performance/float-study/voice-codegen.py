@@ -57,22 +57,6 @@ ROOTS = (
     "8OscFloat18tick__sine",
     "9AdsrFloat4tick",
 )
-# Missing helpers may be treated as inlined only when a listed caller is a
-# scanned root. All other absent or renamed helpers are failures.
-EXPECTED_INLINED = {
-    "13sine__of__q32": ("6OscQ3218tick__sine",),
-    "13sine__quarter": ("6OscQ3218tick__sine",),
-    "16units__of__turns": ("6OscQ3218tick__sine", "7StepQ3218from__turns__float"),
-    "7Segment5start": ("4Ramp4tick", "8Envelope4tick"),
-    "7Segment4rest": ("4Ramp4tick", "8Envelope4tick"),
-    "7Segment5value": ("4Ramp4tick", "8Envelope4tick"),
-    "7Segment4tick": ("4Ramp4tick", "8Envelope4tick"),
-    "10next__stage": ("8Envelope4tick",),
-    "7Int3max": ("8Envelope4tick",),
-    "12whole__units": ("12StepSmoother4tick",),
-    "15sine__of__turns": ("8OscFloat18tick__sine",),
-    "18read__phase__float": ("8OscFloat18tick__sine",),
-}
 BASELINE = (
     "3dsp10Oscillator22tick__waveform",
     "3dsp11read__phase",
@@ -95,12 +79,24 @@ ALLOWED_CALLS = {
 }
 ALLOWED_CALL_PREFIXES = ("__aeabi_f",)
 CALL_RE = re.compile(r"call\s+\$([^()\s]+)")
+INDIRECT_CALL_RE = re.compile(r"\b(?:call_ref|call_indirect|return_call_ref)\b")
+WAT_INSTRUCTION_RE = re.compile(
+    r"\b(?:unreachable|nop|drop|select|block|loop|if|br(?:_if|_table)?|"
+    r"return_call(?:_ref|_indirect)?|return|throw(?:_ref)?|"
+    r"call(?:_ref|_indirect)?|local\.(?:get|set|tee)|global\.(?:get|set)|"
+    r"(?:i32|i64|f32|f64|ref|struct|array|table)\.\w+)\b"
+)
+JS_CALL_RE = re.compile(r"(?<![\w$])(\$?[A-Za-z_][\w$]*)\s*\(")
+JS_KEYWORDS = {"if", "while", "for", "switch", "catch", "function"}
+JS_ALLOWED_CALLS = {"$panic", "$make_array_len_and_init", "$oob", "Error"}
 
 
 def allowed_helper(target):
     return target in ALLOWED_CALLS or (
         target.startswith(ALLOWED_CALL_PREFIXES) and target != "__aeabi_f2d"
     )
+
+
 def run(*args, cwd=ROOT):
     return subprocess.run(args, cwd=cwd, env=ENV, check=True, capture_output=True, text=True).stdout
 
@@ -150,7 +146,6 @@ def m33(tmp):
             print(f"| `{short(name)}` | {n} | {f32} | {f64} | {listed} |")
 
     roots, failures = resolve_roots(functions, PROTO)
-    failures.extend(verify_expected_inlining(functions, PROTO, roots))
     reachable = follow_calls(roots, functions, summary)
     candidates = [n for n in functions if n in reachable]
     baseline = [name for name in functions if "P39dowdiness7moondsp" in name and any(s in name for s in BASELINE)]
@@ -168,6 +163,8 @@ def m33(tmp):
             failures.append(f"{short(name)}: unallowlisted call {target}")
         if f64:
             failures.append(f"{short(name)}: f64 instructions")
+        if any(re.search(r"\b(?:blx|bx)\s+r(?!lr)\d+\b", line) for line in functions[name]):
+            failures.append(f"{short(name)}: indirect branch")
     print(f"\nAllowlisted Cortex-M33 helpers seen: {', '.join(sorted(allowed_seen)) or 'none'}")
     return failures
 
@@ -177,21 +174,11 @@ def resolve_roots(functions, namespace, suffixes=ROOTS):
         matches = [name for name in functions if namespace in name and suffix in name]
         if matches:
             roots.update(matches)
-        elif suffix not in EXPECTED_INLINED:
+        else:
             failures.append(f"root not in program: {suffix}")
     return roots, failures
 
 
-def verify_expected_inlining(functions, namespace, roots):
-    failures = []
-    for suffix, callers in EXPECTED_INLINED.items():
-        if any(namespace in name and suffix in name for name in functions):
-            continue
-        if not any(any(caller in root for root in roots) for caller in callers):
-            failures.append(
-                f"{namespace}: {suffix} absent without a scanned inlining caller"
-            )
-    return failures
 
 
 def follow_calls(roots, functions, summary):
@@ -207,22 +194,42 @@ def follow_calls(roots, functions, summary):
                 pending.append(target)
     return reachable
 
-def bodies(text, start, end_line):
-    """Extract function bodies and stop at the next top-level form."""
-    found = {}
-    lines = text.splitlines()
-    i = 0
-    while i < len(lines):
-        m = re.match(start, lines[i])
-        if m:
-            j = i + 1
-            while j < len(lines) and not re.match(end_line, lines[j]):
-                j += 1
-            found[m.group(1)] = "\n".join(lines[i:j])
-            i = j
+def wat_function_body(text, start):
+    """Return one WAT function form, balancing parentheses outside strings."""
+    depth = 0
+    in_string = False
+    escaped = False
+    for index in range(start, len(text)):
+        char = text[index]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
             continue
-        i += 1
-    return found
+        if char == '"':
+            in_string = True
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth == 0:
+                return text[start:index + 1], True
+    return text[start:], False
+
+
+def bodies(text, start):
+    """Extract WAT function forms by balancing parentheses, not indentation."""
+    found, balanced = {}, {}
+    pattern = re.compile(start, re.M)
+    for match in pattern.finditer(text):
+        body, is_balanced = wat_function_body(text, match.start())
+        name = match.group(1)
+        found[name] = body
+        balanced[name] = is_balanced
+    return found, balanced
 
 
 WEB_PROTO = "7fvprobe12float__voice"
@@ -266,16 +273,17 @@ def web(tmp):
     print(f"\nProbe output on native, wasm-gc and JS: {outputs['native']}")
     run("moon", "-C", str(module), "build", "--release", "--target", "wasm-gc", "--output-wat")
     wat = next((module / "_build/wasm-gc/release/build/main").glob("*.wat")).read_text()
-    # WAT top-level forms are indented two spaces; nested instructions are deeper.
-    funcs = bodies(
-        wat,
-        r"^\s{0,2}\(func \$(\S+)",
-        r"^\s{0,2}\((?:type|import|func|memory|table|global|export|start|elem|data|tag|custom)\b",
-    )
+    # Parse each WAT function as a balanced form; instruction indentation varies
+    # by compiler version and shallow instructions can resemble top-level forms.
+    funcs, balanced = bodies(wat, r"^\s*\(func \$(\S+)")
     web_roots, missing = resolve_roots(funcs, WEB_PROTO)
     failures.extend(f"wasm-gc: {item}" for item in missing)
-    failures.extend(verify_expected_inlining(funcs, WEB_PROTO, web_roots))
     reachable = follow_calls(web_roots, funcs, lambda n: (0, 0, 0, set(CALL_RE.findall(funcs[n]))))
+    for name in reachable:
+        if not WAT_INSTRUCTION_RE.search(funcs[name]) or not balanced[name]:
+            failures.append(f"wasm-gc {name}: empty or unbalanced function body")
+        if INDIRECT_CALL_RE.search(funcs[name]):
+            failures.append(f"wasm-gc {name}: indirect call")
     print("\nwasm-gc, reachable per-sample functions")
     print("| Function | f32 ops | f64 ops | f32↔f64 | allocations | calls |")
     print("|---|---:|---:|---:|---:|---|")
@@ -297,12 +305,27 @@ def web(tmp):
             failures.append(f"wasm-gc {name}: f64={f64} f32<->f64={mixed} allocations={allocs}")
     run("moon", "-C", str(module), "build", "--release", "--target", "js")
     js = next((module / "_build/js/release/build/main").glob("*.js")).read_text()
-    funcs = bodies(js, r"^function (\S+)\(", r"^}$")
+    funcs = {}
+    js_pattern = re.compile(r"^function (\S+)\(", re.M)
+    js_matches = list(js_pattern.finditer(js))
+    for i, match in enumerate(js_matches):
+        end = js_matches[i + 1].start() if i + 1 < len(js_matches) else len(js)
+        funcs[match.group(1)] = js[match.start():end]
     js_roots, missing = resolve_roots(funcs, WEB_PROTO)
     failures.extend(f"js: {item}" for item in missing)
-    failures.extend(verify_expected_inlining(funcs, WEB_PROTO, js_roots))
-    js_call = lambda n: (0, 0, 0, set(re.findall(r"\b([A-Za-z_$][\w$]*)\s*\(", funcs[n])))
+    js_call = lambda n: (0, 0, 0, set(JS_CALL_RE.findall(funcs[n])))
     reachable = follow_calls(js_roots, funcs, js_call)
+    for name in reachable:
+        body = funcs[name]
+        for match in JS_CALL_RE.finditer(body):
+            target = match.group(1)
+            if target in funcs and target in reachable:
+                continue
+            if target in JS_KEYWORDS or target in JS_ALLOWED_CALLS:
+                continue
+            if body[max(0, match.start() - 5):match.start()].endswith("Math."):
+                continue
+            failures.append(f"js {name}: unresolved call {target}")
     print("\nJS, reachable per-sample functions (Math.fround and allocation patterns)")
     print("| Function | Math.fround | allocation patterns |")
     print("|---|---:|---:|")
@@ -318,7 +341,9 @@ def web(tmp):
         )
         allocs = len(re.findall(alloc_pattern, body))
         print(f"| `{web_short(name)}` | {fround} | {allocs} |")
-        if allocs:
+        # The generated out-of-bounds trap is a cold failure path, not a
+        # per-sample allocation site.
+        if allocs and name != "$oob":
             failures.append(f"js {name}: {allocs} allocation patterns")
     return failures
 

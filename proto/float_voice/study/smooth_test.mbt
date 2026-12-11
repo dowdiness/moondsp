@@ -9,7 +9,9 @@ fn step_hz(bits : UInt32) -> Double {
 test "a weight checked once leaves every smoothed PhaseStep the production value" {
   @qc.quick_check_fn((input : (UInt32, Array[(UInt32, UInt32)])) => {
     let (seconds_bits, moves) = input
-    let seconds = (seconds_bits % 2001).reinterpret_as_int().to_double() / 1.0e4
+    // Mostly short times, 0 to 2 ms, so most glides reach their last tick,
+    // where the variant takes the target as `toward`'s clamps do.
+    let seconds = (seconds_bits % 2001).reinterpret_as_int().to_double() / 1.0e6
     let start = @dsp.PhaseStep::from_valid(step_hz(seconds_bits), rate48())
     let production = @dsp.ParamSmoother(
       start,

@@ -21,29 +21,39 @@ test "bench/float_voice/sine" (b : @bench.T) {
   let fixed = @float_voice.OscQ32()
   let step = @float_voice.StepQ32::from_turns(turns)
   b.bench(name="osc_production", () => {
+    let mut sum : Float = 0.0
     for _ in 0..<BLOCK {
-      b.keep(production.tick_sine(step=production_step))
+      sum += production.tick_sine(step=production_step)
     }
+    b.keep(sum)
   })
   b.bench(name="osc_double_poly", () => {
+    let mut sum : Float = 0.0
     for _ in 0..<BLOCK {
-      b.keep(poly.tick_sine(step=turns))
+      sum += poly.tick_sine(step=turns)
     }
+    b.keep(sum)
   })
   b.bench(name="osc_double_narrow", () => {
+    let mut sum : Float = 0.0
     for _ in 0..<BLOCK {
-      b.keep(narrow.tick_sine(step=turns))
+      sum += narrow.tick_sine(step=turns)
     }
+    b.keep(sum)
   })
   b.bench(name="osc_float", () => {
+    let mut sum : Float = 0.0
     for _ in 0..<BLOCK {
-      b.keep(float.tick_sine(step=float_step))
+      sum += float.tick_sine(step=float_step)
     }
+    b.keep(sum)
   })
   b.bench(name="osc_q32", () => {
+    let mut sum : Float = 0.0
     for _ in 0..<BLOCK {
-      b.keep(fixed.tick_sine(step~))
+      sum += fixed.tick_sine(step~)
     }
+    b.keep(sum)
   })
 }
 
@@ -55,23 +65,27 @@ test "bench/float_voice/pm_pair" (b : @bench.T) {
   let ratio = @dsp.FrequencyRatio::from_valid(2.0)
   let fixed = (@float_voice.OscQ32(), @float_voice.OscQ32())
   let step = @float_voice.StepQ32::from_turns(hz / RATE)
-  let modulator_step = @float_voice.StepQ32::from_turns(2.0 * hz / RATE)
+  let modulator_turns = Float::from_double(2.0 * hz / RATE)
   b.bench(name="pm_production", () => {
+    let mut sum : Float = 0.0
     for _ in 0..<BLOCK {
       let modulation = production.0.tick_sine(step=carrier_step.scale(ratio))
-      b.keep(
-        production.1.tick_sine(
-          step=carrier_step,
-          phase_offset_turns=0.95 * modulation,
-        ),
+      sum += production.1.tick_sine(
+        step=carrier_step,
+        phase_offset_turns=0.95 * modulation,
       )
     }
+    b.keep(sum)
   })
   b.bench(name="pm_q32", () => {
+    let mut sum : Float = 0.0
     for _ in 0..<BLOCK {
-      let modulation = fixed.0.tick_sine(step=modulator_step)
-      b.keep(fixed.1.tick_sine(step~, phase_offset_turns=0.95 * modulation))
+      let modulation = fixed.0.tick_sine(
+        step=@float_voice.StepQ32::from_turns_float(modulator_turns),
+      )
+      sum += fixed.1.tick_sine(step~, phase_offset_turns=0.95 * modulation)
     }
+    b.keep(sum)
   })
 }
 
@@ -86,23 +100,29 @@ test "bench/float_voice/ramp_moving" (b : @bench.T) {
   b.bench(name="ramp_production", () => {
     production.reset(Level(0.0))
     production.set_target(Level(1.0))
+    let mut sum : Double = 0.0
     for _ in 0..<BLOCK {
-      b.keep(production.tick())
+      sum += production.tick().0
     }
+    b.keep(sum)
   })
   b.bench(name="ramp_double_countdown", () => {
     wide.reset(0.0)
     wide.set_target(1.0)
+    let mut sum : Double = 0.0
     for _ in 0..<BLOCK {
-      b.keep(wide.tick())
+      sum += wide.tick()
     }
+    b.keep(sum)
   })
   b.bench(name="ramp_segment", () => {
     ramp.reset(0.0)
     ramp.set_target(1.0)
+    let mut sum : Float = 0.0
     for _ in 0..<BLOCK {
-      b.keep(ramp.tick())
+      sum += ramp.tick()
     }
+    b.keep(sum)
   })
 }
 
@@ -135,27 +155,35 @@ test "bench/float_voice/adsr_decaying" (b : @bench.T) {
   )
   b.bench(name="adsr_production", () => {
     production.gate_on()
+    let mut sum : Float = 0.0
     for _ in 0..<BLOCK {
-      b.keep(production.tick())
+      sum += production.tick()
     }
+    b.keep(sum)
   })
   b.bench(name="adsr_double_precomputed", () => {
     precomputed.gate_on()
+    let mut sum : Float = 0.0
     for _ in 0..<BLOCK {
-      b.keep(precomputed.tick())
+      sum += precomputed.tick()
     }
+    b.keep(sum)
   })
   b.bench(name="adsr_float_accumulated", () => {
     float.gate_on()
+    let mut sum : Float = 0.0
     for _ in 0..<BLOCK {
-      b.keep(float.tick())
+      sum += float.tick()
     }
+    b.keep(sum)
   })
   b.bench(name="adsr_segment", () => {
     envelope.gate_on()
+    let mut sum : Float = 0.0
     for _ in 0..<BLOCK {
-      b.keep(envelope.tick())
+      sum += envelope.tick()
     }
+    b.keep(sum)
   })
 }
 
@@ -179,27 +207,33 @@ test "bench/float_voice/smoother_gliding" (b : @bench.T) {
     fixed_low,
     smoothing=@float_voice.Smoothing::of_seconds(0.02, RATE).unwrap(),
   )
+  let production_block = FixedArray::make(BLOCK, low)
+  let q32_block = FixedArray::make(BLOCK, fixed_low)
   let mut toggle = false
   b.bench(name="smoother_production", () => {
-    for _ in 0..<BLOCK {
+    for i in 0..<BLOCK {
       toggle = !toggle
       production.set_target(if toggle { high } else { low })
-      b.keep(production.tick())
+      production_block[i] = production.tick()
     }
+    b.keep(production_block[0])
   })
   b.bench(name="smoother_double_checked_once", () => {
+    let mut sum : Double = 0.0
     for _ in 0..<BLOCK {
       toggle = !toggle
       wide.set_target(if toggle { high.turns() } else { low.turns() })
-      b.keep(wide.tick())
+      sum += wide.tick()
     }
+    b.keep(sum)
   })
   b.bench(name="smoother_q32", () => {
-    for _ in 0..<BLOCK {
+    for i in 0..<BLOCK {
       toggle = !toggle
       glide.set_target(if toggle { fixed_high } else { fixed_low })
-      b.keep(glide.tick())
+      q32_block[i] = glide.tick()
     }
+    b.keep(q32_block[0])
   })
 }
 
@@ -215,19 +249,35 @@ test "bench/float_voice/hit_voice" (b : @bench.T) {
   b.bench(name="voice_double_struck", () => {
     blocks += 1
     mirror.strike(doubles[blocks % 2])
+    let mut sum : Double = 0.0
     for _ in 0..<BLOCK {
-      b.keep(mirror.tick())
+      sum += mirror.tick()
     }
+    b.keep(sum)
   })
   b.bench(name="voice_float_struck", () => {
     blocks += 1
     voice.strike(tunings[blocks % 2])
+    let mut sum : Float = 0.0
     for _ in 0..<BLOCK {
-      b.keep(voice.tick())
+      sum += voice.tick()
     }
+    b.keep(sum)
   })
+  let four_double = Array::makei(4, i => DoubleHitVoice(hits[i % 2], timing))
+  let double_block = FixedArray::make(BLOCK, (0.0 : Double))
   let four = Array::makei(4, i => float_voice(hits[i % 2], timing))
   let block = FixedArray::make(BLOCK, (0.0 : Float))
+  b.bench(name="voice_double_4x_struck", () => {
+    blocks += 1
+    for i, v in four_double {
+      v.strike(doubles[(blocks + i) % 2])
+      for j in 0..<BLOCK {
+        double_block[j] = v.tick()
+      }
+    }
+    b.keep(double_block[0])
+  })
   b.bench(name="voice_float_4x_struck", () => {
     blocks += 1
     for i, v in four {

@@ -159,6 +159,42 @@ test "zero-length stages pass in the same tick" {
 }
 
 ///|
+test "after an attack, a zero-length decay waits for the next tick, as Adsr does" {
+  let env = envelope(4, 0, 0.5, 4)
+  let production = production_adsr(4, 0, 0.5, 4)
+  env.gate_on()
+  production.gate_on()
+  for _ in 0..<4 {
+    assert_eq(env.tick(), production.tick())
+  }
+  // The attack's last tick played 1: that is the level reported, released
+  // from and copied until the next tick.
+  assert_eq(env.level(), 1.0)
+  assert_eq(env.stage(), Decay)
+  let copy = envelope(4, 8, 0.5, 4)
+  copy.copy_state_from(env)
+  assert_eq(copy.tick(), 0.9375)
+  env.gate_off()
+  production.gate_off()
+  let levels = Array::makei(5, _ => env.tick())
+  assert_eq(levels, Array::makei(5, _ => production.tick()))
+  assert_eq(levels, [0.75, 0.5, 0.25, 0.0, 0.0])
+}
+
+///|
+test "after an attack, a zero-length decay ends on the next tick at the sustain level" {
+  let env = envelope(4, 0, 0.5, 4)
+  let production = production_adsr(4, 0, 0.5, 4)
+  env.gate_on()
+  production.gate_on()
+  let levels = Array::makei(6, _ => env.tick())
+  assert_eq(levels, Array::makei(6, _ => production.tick()))
+  assert_eq(levels, [0.25, 0.5, 0.75, 1.0, 0.5, 0.5])
+  assert_eq(env.stage(), Sustain)
+  assert_eq(env.level(), 0.5)
+}
+
+///|
 test "a retrigger keeps the attack's rate from the interrupted level, within one step of Adsr, and ends on 1" {
   let env = envelope(4, 0, 0.5, 4)
   let production = production_adsr(4, 0, 0.5, 4)

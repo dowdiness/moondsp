@@ -63,5 +63,3 @@ pub fn RampDouble::tick(self : RampDouble) -> Double {
   }
   self.current
 }
-
-///|

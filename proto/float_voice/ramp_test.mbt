@@ -90,32 +90,46 @@ test "zero, one and two tick ramps; the same target does not restart" {
 }
 
 ///|
-test "a ramp follows the production ramp within 4 binary32 steps of its values' magnitude" {
+/// The largest gap between this ramp and `dsp`'s over a ramp of `ticks` from
+/// `start` to `target`, in binary32 steps of the larger magnitude (2⁻²⁴ of it).
+fn ramp_gap(ticks : Int32, start : Float, target : Float) -> Double {
+  let seconds = ticks.to_double() / RATE
+  let production = @dsp.ParamRamp(
+    Level(start.to_double()),
+    duration=@dsp.RampTime::from_valid(seconds, rate48()),
+  )
+  let ramp = @float_voice.Ramp(
+    start,
+    length=@float_voice.Ticks::of_seconds(seconds, RATE),
+  )
+  production.set_target(Level(target.to_double()))
+  ramp.set_target(target)
+  let unit = start.abs().to_double().max(target.abs().to_double()) *
+    5.9604644775390625e-8
+  let mut worst = 0.0
+  for _ in 0..<(ticks + 2) {
+    worst = worst.max(
+      (production.tick().0 - ramp.tick().to_double()).abs() / unit,
+    )
+  }
+  worst
+}
+
+///|
+test "a ramp follows the production ramp within 8 binary32 steps of its values' magnitude" {
+  // `end - left·step` rounds the span, the step, the product and the
+  // difference: up to 2 + 2 + 2 + 1 steps, and `dsp` drifts a little.
   @qc.quick_check_fn((input : (UInt32, UInt32, UInt32)) => {
     let (a, b, c) = input
-    let ticks = (a % 4800 + 1).reinterpret_as_int()
-    let start = ramp_value(b)
-    let target = ramp_value(c)
-    let seconds = ticks.to_double() / RATE
-    let production = @dsp.ParamRamp(
-      Level(start.to_double()),
-      duration=@dsp.RampTime::from_valid(seconds, rate48()),
-    )
-    let ramp = @float_voice.Ramp(
-      start,
-      length=@float_voice.Ticks::of_seconds(seconds, RATE),
-    )
-    production.set_target(Level(target.to_double()))
-    ramp.set_target(target)
-    let scale = start.abs().to_double().max(target.abs().to_double())
-    let mut ok = true
-    for _ in 0..<(ticks + 2) {
-      ok = ok &&
-        (production.tick().0 - ramp.tick().to_double()).abs() <=
-        4.0 * scale * 5.9604644775390625e-8
-    }
-    ok
+    ramp_gap((a % 4800 + 1).reinterpret_as_int(), ramp_value(b), ramp_value(c)) <=
+    8.0
   })
+}
+
+///|
+test "a ramp can be more than 4 binary32 steps from the production ramp" {
+  // The first criterion, 4 steps, held only for quickcheck's fixed seed.
+  inspect(ramp_gap(3867, 549.712, -490.6), content="5.19168839014372")
 }
 
 ///|

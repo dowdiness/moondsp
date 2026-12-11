@@ -97,7 +97,6 @@ METHODS = (
     "phase",
     "set__phase",
     "copy__state__from",
-    "set__phase__units",
     "read",
     "write",
     "tick",
@@ -108,16 +107,9 @@ METHODS = (
     "delay__samples",
     "feedback",
     "max__delay__samples",
-    "tick__sine",
-    "strike",
-    "render",
     "set__target",
-    "gate__on",
-    "gate__off",
-    "configure",
     "enter",
     "move__to",
-    "from__turns__float",
 )
 # Public, non-constructor methods of each audited #458 prototype type. Keeping
 # this inventory type-scoped prevents a same-named method on another type from
@@ -125,9 +117,9 @@ METHODS = (
 # excluded; expected inlining exceptions must name a pair and explain why.
 PROTOTYPE_METHODS = {
     "7StepQ32": ("turns", "units", "of__units", "from__turns__float"),
-    "6OscQ32": ("reset", "phase__units", "phase", "set__phase__units", "copy__state__from"),
+    "6OscQ32": ("reset", "phase__units", "phase", "set__phase__units", "copy__state__from", "tick__sine"),
     "7Segment": (),
-    "4Ramp": ("current", "set__target", "tick"),
+    "4Ramp": ("current", "reset", "set__target", "target", "tick"),
     "8Envelope": ("configure", "stage", "level", "gate__on", "gate__off", "reset", "copy__state__from", "tick"),
     "12StepSmoother": ("current", "target", "reset", "set__target", "tick"),
     "8HitVoice": ("strike", "tick", "render"),
@@ -139,43 +131,33 @@ PROTOTYPE_METHODS = {
     "9AdsrFloat": ("configure", "stage", "level", "gate__on", "gate__off", "tick"),
     "18StepSmootherDouble": ("set__target", "current", "tick"),
 }
+# Pairs moonc inlines leave no function: the script sees only that they are
+# absent, not that the helper still calls them. Dropping such a call from
+# `probe_float_voice_accessors` goes unnoticed (their bodies read fields or do
+# a few arithmetic operations and cannot allocate); a pair found as a function
+# fails as a stale waiver.
 EXPECTED_INLINED = {
-    (owner, name): "moonc inlines it into the probe, so it has no function of its own to audit; its body only reads or writes fields (and divides once in AdsrDouble::copy_state_from)"
-    for owner, name in (
-        ("10AdsrDouble", "copy__state__from"),
-        ("10AdsrDouble", "gate__on"),
-        ("10AdsrDouble", "level"),
-        ("10AdsrDouble", "reset"),
-        ("10AdsrDouble", "stage"),
-        ("10RampDouble", "current"),
-        ("10RampDouble", "reset"),
-        ("10RampDouble", "target"),
-        ("12StepSmoother", "current"),
-        ("12StepSmoother", "target"),
-        ("13OscDoublePoly", "phase"),
-        ("13OscDoublePoly", "set__phase"),
-        ("15OscDoubleNarrow", "phase"),
-        ("15OscDoubleNarrow", "set__phase"),
-        ("18StepSmootherDouble", "current"),
-        ("18StepSmootherDouble", "set__target"),
-        ("4Ramp", "current"),
-        ("6OscQ32", "copy__state__from"),
-        ("6OscQ32", "phase"),
-        ("6OscQ32", "phase__units"),
-        ("6OscQ32", "reset"),
-        ("6OscQ32", "set__phase__units"),
-        ("7StepQ32", "of__units"),
-        ("7StepQ32", "turns"),
-        ("7StepQ32", "units"),
-        ("8Envelope", "level"),
-        ("8Envelope", "stage"),
-        ("8OscFloat", "phase"),
-        ("8OscFloat", "set__phase"),
-        ("9AdsrFloat", "gate__on"),
-        ("9AdsrFloat", "level"),
-        ("9AdsrFloat", "stage"),
-    )
+    (owner, method_name): "inlined into probe_float_voice_accessors; audited from the helper body"
+    for owner, method_names in {
+        "10AdsrDouble": ("copy__state__from", "gate__on", "level", "reset", "stage"),
+        "10RampDouble": ("current", "reset", "target"),
+        "12StepSmoother": (),
+        "13OscDoublePoly": ("phase", "set__phase"),
+        "15OscDoubleNarrow": ("phase", "set__phase"),
+        "18StepSmootherDouble": ("current", "set__target"),
+        "4Ramp": ("target",),
+        "6OscQ32": ("copy__state__from", "phase", "phase__units", "reset", "set__phase__units"),
+        "7StepQ32": ("turns", "units"),
+        "8Envelope": ("stage",),
+        "8OscFloat": ("phase", "set__phase"),
+        "9AdsrFloat": ("gate__on", "level", "stage"),
+    }.items()
+    for method_name in method_names
 }
+EXPECTED_INLINED.update({
+    ("8Envelope", "level"): "inlined into HitVoice::strike; audited from the caller",
+    ("7StepQ32", "of__units"): "inlined into StepSmoother::tick; audited from the caller",
+})
 REQUIRED = (
     "begin__block",
     "next__onset",
@@ -256,7 +238,8 @@ def main():
         return None
 
     roots = [name for name in functions if method(name) is not None]
-    found = {method(name) for name in roots}
+    roots.extend(name for name in functions if "probe__float__voice__accessors" in name)
+    found = {method(name) for name in roots if method(name) is not None}
     prototype_found = {pair for pair in found if isinstance(pair, tuple)}
     expected_pairs = {
         (owner, method_name)
@@ -267,9 +250,13 @@ def main():
     if missing_pairs:
         formatted = ", ".join(f"{owner}::{name}" for owner, name in missing_pairs)
         sys.exit(f"{PACKAGE}: prototype methods missing from probe: {formatted}")
-    inlined_pairs = sorted(expected_pairs & set(EXPECTED_INLINED))
+    inlined_pairs = sorted(set(EXPECTED_INLINED) - prototype_found)
+    stale_waivers = sorted(set(EXPECTED_INLINED) & prototype_found)
+    if stale_waivers:
+        formatted = ", ".join(f"{owner}::{name}" for owner, name in stale_waivers)
+        sys.exit(f"{PACKAGE}: stale inlining waiver; function is present: {formatted}")
     for owner, name in inlined_pairs:
-        print(f"not in program or inlined, not checked: {owner}::{name} ({EXPECTED_INLINED[(owner, name)]})")
+        print(f"inlined into audited caller, not checked separately: {owner}::{name} ({EXPECTED_INLINED[(owner, name)]})")
     found_names = {
         item[1] if isinstance(item, tuple) else item
         for item in found

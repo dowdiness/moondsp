@@ -27,7 +27,8 @@ from elftools.elf.elffile import ELFFile
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_MCLASS, UC_MODE_THUMB, Uc
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_SP, UC_CPU_ARM_CORTEX_M33
 
-ROOT = pathlib.Path(__file__).resolve().parents[3]
+SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
+ROOT = pathlib.Path(os.environ.get("FVPROBE_ROOT", SCRIPT_DIR.parents[2])).resolve()
 ENV = {**os.environ, "NEW_MOON_MOD": "0"}
 FLAGS = [
     "-mcpu=cortex-m33", "-mthumb", "-mfloat-abi=softfp", "-mfpu=fpv5-sp-d16", "-O3",
@@ -43,7 +44,7 @@ void moonbit_runtime_init(int argc, char **argv) { (void)argc; (void)argv; }
 void moonbit_drop_object(void *p) { (void)p; }
 void moonbit_eprintln(void *s) { (void)s; }
 void moonbit_flush_cycles(void) {}
-void moonbit_panic(void) { for (;;) {} }
+__attribute__((noinline)) void moonbit_panic(void) { for (;;) {} }
 static void *array(int32_t len, size_t width) {
   struct obj *o = malloc(sizeof(struct obj) + (size_t)len * width);
   o->rc = 1 << 5; o->meta = (uint32_t)len;
@@ -104,13 +105,16 @@ def build(tmp):
         'import {\n  "local/fvprobe/float_voice/study",\n  "moonbitlang/core/math",\n}\n\n'
         'options("is-main": true)\n'
     )
-    shutil.copy(ROOT / "docs/performance/float-study/voice-m33-count.mbt.txt", main / "main.mbt")
+    shutil.copy(SCRIPT_DIR / "voice-m33-count.mbt.txt", main / "main.mbt")
     # The host link fails on the marker, which only the stubs define; the C is
     # written before that.
-    subprocess.run(["moon", "-C", str(module), "build", "--release", "--target", "native"], env=ENV, capture_output=True)
+    result = subprocess.run(
+        ["moon", "-C", str(module), "build", "--release", "--target", "native"],
+        env=ENV, capture_output=True, text=True,
+    )
     c = module / "_build/native/release/build/main/main.c"
     if not c.exists():
-        sys.exit("moon did not generate main.c")
+        sys.exit(f"moon did not generate main.c:\n{result.stdout}{result.stderr}")
     stubs = tmp / "stubs.c"
     stubs.write_text(STUBS)
     elf = tmp / "probe.elf"
@@ -133,11 +137,16 @@ def count(elf_path):
             uc.mem_write(segment["p_paddr"], segment.data())
     uc.reg_write(UC_ARM_REG_SP, 0x1F0000)
     marker = syms["fv_marker"] & ~1
-    state = {"n": 0}
+    panic = syms["moonbit_panic"] & ~1
+    state = {"n": 0, "panic": False}
     events = []
 
     def hook(uc, address, size, _):
         state["n"] += 1
+        if address == panic:
+            state["panic"] = True
+            uc.emu_stop()
+            return
         if address == marker:
             value = uc.reg_read(UC_ARM_REG_R0)
             events.append((value, state["n"]))
@@ -145,15 +154,22 @@ def count(elf_path):
                 uc.emu_stop()
 
     uc.hook_add(UC_HOOK_CODE, hook)
-    uc.emu_start(syms["_start"] | 1, 0x100000)
+    uc.emu_start(syms["_start"] | 1, 0x100000, count=100_000_000)
+    if state["panic"]:
+        sys.exit("probe reached moonbit_panic")
+    if not events or events[-1][0] != 8:
+        sys.exit("probe exceeded 100,000,000 instructions before its completion marker")
     return {a: b_n - a_n for (a, a_n), (_, b_n) in zip(events, events[1:])}
 
 
 def main():
-    log = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else BOARD_LOG
+    log = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "docs/performance/float-study/board/2026-12-12-voice-sram-81a2ee8d.txt"
     times = board_times(log)
     with tempfile.TemporaryDirectory(prefix="float-voice-m33-") as tmp:
         spans = count(build(pathlib.Path(tmp)))
+    expected = set(range(8)) | set(range(20, 28)) | {100, 101, 102, 103, 104}
+    if not expected.issubset(spans):
+        sys.exit(f"missing marker spans; observed {sorted(spans)}")
     empty = spans[100] / CALLS
     print(f"Calibration against {log.name} (instructions per call, less the empty closure call):")
     cpis = []
@@ -164,20 +180,26 @@ def main():
         cpis.append(cpi)
         print(f"  {name}: {instructions:.1f} instructions, {us:.4f} µs → {cpi:.2f} cycles per instruction")
     low, high = min(cpis), max(cpis)
-    print("\nPrototype voice (instructions per 256-sample block):")
-    rows = []
-    for block in range(6):
-        strike, render = spans[block], spans[50 + block]
-        rows.append(strike + render)
-        print(f"  block {block}: strike {strike}, render {render}, per sample {(strike + render) / 256:.1f}")
-    for block in (6, 7):
-        print(f"  block {block} (never struck): per sample {spans[block] / 256:.1f}")
-    worst = max(rows) / 256
+    closure_struck = [(spans[b] / 256 - empty, b) for b in range(6)]
+    closure_idle = [spans[b] / 256 - empty for b in (6, 7)]
+    render_struck = [spans[20 + b] / 256 for b in range(6)]
+    render_idle = [spans[20 + b] / 256 for b in (6, 7)]
+    worst_net, worst_block = max(closure_struck)
+    worst_render = max(render_struck)
+    print("\nPrototype voice (instructions per sample; closure path subtracts the measured empty closure):")
+    for block, (net, _) in enumerate(closure_struck):
+        print(f"  struck block {block}: closure gross {spans[block] / 256:.1f}, net {net:.1f}; render() {render_struck[block]:.1f}")
+    for i, block in enumerate((6, 7)):
+        print(f"  never-struck block {block}: closure gross {spans[block] / 256:.1f}, net {closure_idle[i]:.1f}; render() {render_idle[i]:.1f}")
+    print(f"  empty closure: {empty:.2f} instructions per call")
     print(
-        f"\nWorst struck block: {worst:.1f} instructions per sample → "
-        f"{worst * low / MHZ:.2f}–{worst * high / MHZ:.2f} µs per sample at {low:.2f}–{high:.2f} cycles per "
-        f"instruction and {MHZ:.0f} MHz (estimate; tunings are prepared before the counted blocks)."
+        f"\nWorst struck closure block {worst_block}: {worst_net:.1f} net instructions per sample → "
+        f"{worst_net * low / MHZ:.2f}–{worst_net * high / MHZ:.2f} µs per sample at "
+        f"{low:.2f}–{high:.2f} cycles per instruction and {MHZ:.0f} MHz."
     )
+    print(f"Worst struck render() path: {worst_render:.1f} instructions per sample.")
+
+
 
 
 if __name__ == "__main__":

@@ -33,14 +33,15 @@ pub fn SustainLevel::level(self : SustainLevel) -> Float {
 /// An ADSR envelope whose stages are segments: each stage moves at its rate,
 /// `span / length` a tick, and ends after the whole number of ticks that
 /// reaches its end, on the end exactly. Stage lengths are whole ticks
-/// (`Ticks`). A stage that starts partway, a retrigger from a
-/// ringing level or a release from below the sustain level, keeps the rate
-/// and takes `⌈distance / span · length⌉` ticks; its line is anchored at the
-/// end, so its first value is within one step of the start; the level it
-/// reports, releases from and copies stays the one last played until then.
-/// A stage with no distance to cover takes no tick. Everything but `tick`
-/// runs when a gate or a parameter changes; `tick` is one segment tick and,
-/// on a stage's last tick, the start of the next.
+/// (`Ticks`). A stage that starts partway, a retrigger from a ringing level
+/// or a release copied or reconfigured partway, keeps the rate and takes
+/// `⌈distance / span · length⌉` ticks; its line is anchored at the end, so
+/// its first value is within one step of the start; until it ticks, the
+/// level it reports, releases from and copies stays the one last played. A
+/// stage with no distance to cover takes no tick. Everything but `tick` runs
+/// when a gate or a parameter changes; `tick` is one segment tick and, on a
+/// stage's last tick, the start of the next. A next stage with nothing to
+/// cover still takes one tick, playing its end, as in `Adsr`.
 pub struct Envelope {
   priv mut attack : Int32
   priv mut decay : Int32
@@ -88,7 +89,7 @@ pub fn Envelope::configure(
   self.decay = decay.count
   self.sustain = sustain.level
   self.release = release.count
-  self.enter(self.stage)
+  self.enter(self.stage, after_tick=false)
 }
 
 ///|
@@ -103,7 +104,7 @@ pub fn Envelope::level(self : Envelope) -> Float {
 
 ///|
 pub fn Envelope::gate_on(self : Envelope) -> Unit {
-  self.enter(Attack)
+  self.enter(Attack, after_tick=false)
 }
 
 ///|
@@ -112,7 +113,7 @@ pub fn Envelope::gate_on(self : Envelope) -> Unit {
 pub fn Envelope::gate_off(self : Envelope) -> Unit {
   guard !(self.stage is Idle) else { return }
   self.level_at_release = self.level
-  self.enter(Release)
+  self.enter(Release, after_tick=false)
 }
 
 ///|
@@ -127,18 +128,22 @@ pub fn Envelope::reset(self : Envelope) -> Unit {
 pub fn Envelope::copy_state_from(self : Envelope, source : Envelope) -> Unit {
   self.level_at_release = source.level_at_release
   self.rest(source.level)
-  self.enter(source.stage)
+  self.enter(source.stage, after_tick=false)
 }
 
 ///|
-/// Start `stage` from the present level, going on at once through stages
-/// with nothing to cover (at most attack, then decay, into sustain).
-fn Envelope::enter(self : Envelope, stage : Stage) -> Unit {
+/// Start `stage` from the present level. On a gate or parameter change it
+/// goes on at once through stages with nothing to cover (at most attack,
+/// then decay, into sustain). After a stage's last tick (`after_tick`) such
+/// a stage still takes the next tick, playing its end, as in `Adsr`, so the
+/// level and stage reported until then are the ones just played.
+fn Envelope::enter(self : Envelope, stage : Stage, after_tick~ : Bool) -> Unit {
   let level = self.level
   let moving = match stage {
-    Attack => self.move_to(level, 0.0, 1.0, self.attack)
-    Decay => self.move_to(level, 1.0, self.sustain, self.decay)
-    Release => self.move_to(level, self.level_at_release, 0.0, self.release)
+    Attack => self.move_to(level, 0.0, 1.0, self.attack, after_tick~)
+    Decay => self.move_to(level, 1.0, self.sustain, self.decay, after_tick~)
+    Release =>
+      self.move_to(level, self.level_at_release, 0.0, self.release, after_tick~)
     Sustain => {
       self.rest(self.sustain)
       true
@@ -151,7 +156,7 @@ fn Envelope::enter(self : Envelope, stage : Stage) -> Unit {
   if moving {
     self.stage = stage
   } else {
-    self.enter(next_stage(stage))
+    self.enter(next_stage(stage), after_tick~)
   }
 }
 
@@ -176,18 +181,24 @@ fn Envelope::rest(self : Envelope, value : Float) -> Unit {
 ///|
 /// From `level`, head for `end` in a stage that runs from `start` to `end`
 /// in `length` ticks, at that stage's rate. False, holding `end`, when there
-/// is nothing left to cover.
+/// is nothing left to cover, unless `after_tick`: then it plays `end` on the
+/// next tick.
 fn Envelope::move_to(
   self : Envelope,
   level : Float,
   start : Float,
   end : Float,
   length : Int32,
+  after_tick~ : Bool,
 ) -> Bool {
   let span = end - start
   // The share of the stage still to cover; NaN or not positive when none.
   let share = (end - level) / span
   guard length > 0 && span != 0.0 && share > 0.0 else {
+    if after_tick {
+      self.segment.start(end, 0.0, 1)
+      return true
+    }
     self.rest(end)
     return false
   }
@@ -207,7 +218,7 @@ pub fn Envelope::tick(self : Envelope) -> Float {
   let value = self.segment.tick()
   self.level = value
   if left == 1 {
-    self.enter(next_stage(self.stage))
+    self.enter(next_stage(self.stage), after_tick=true)
   }
   value
 }
