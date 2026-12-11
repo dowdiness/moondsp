@@ -2,7 +2,7 @@
 
 Issue [#458](https://github.com/dowdiness/moondsp/issues/458), stages A and B. The candidates live in [`proto/float_voice`](../../../proto/float_voice), which imports no moondsp package; the comparison variants and a STRIKE-shaped workload live beside them in [`proto/float_voice/study`](../../../proto/float_voice/study). `dsp` is unchanged and remains the Double baseline. Proposed decisions: [ADR-0044](../../decisions/0044-voice-hot-path-numerics.md). Inventory of every production `Double`/`Float` use: [inventory.md](inventory.md).
 
-**Result.** The candidates meet every precision criterion below and allocate nothing. Their per-sample code on Cortex-M33 calls no software double routine, and a strike or retune no longer needs `Double` either. The candidates are a Q0.32 phase and step, a `Float` minimax sine, ramps and envelope stages built on one counted segment, and a Q0.32 glide that carries its fraction. Two binary32 variants fail their criteria and are recorded as counterexamples.
+**Result.** The candidates meet every precision criterion below and allocate nothing. Their per-sample code on Cortex-M33 calls no software double routine, and a strike or gate no longer needs `Double` either; only preparing a value from Hz or seconds does. The candidates are a Q0.32 phase and step, a `Float` minimax sine, ramps and envelope stages built on one counted segment, and a Q0.32 glide that carries its fraction. Two binary32 variants fail their criteria and are recorded as counterexamples.
 
 A STRIKE-shaped voice built from the candidates executes 214 Cortex-M33 instructions per sample in its worst block. At the 1.47–1.56 cycles per instruction calibrated against Sapling's board times, that is an **estimated 2.1–2.2 µs per voice-sample**, just **over Sapling's 2.0 µs gate**. The Double STRIKE voice measures 24.6 µs on the board; the comparison is an emulator estimate against a board measurement, and stands only until a board run. Precision is no longer the bottleneck: fixed per-sample work is (see [Board estimate](#board-estimate)).
 
@@ -24,7 +24,7 @@ A STRIKE-shaped voice built from the candidates executes 214 Cortex-M33 instruct
 | `sine_of_q32` | phase folded to a quarter turn in integers, one Int→Float conversion, degree-9 odd minimax polynomial in `Float` | 10 `Float` operations |
 | `Segment` (private), `Ramp` | `end − left·step`: counted down to the end, so nothing accumulates, the last tick is the end exactly, and no value passes it | one conversion, one multiply, one subtraction; one comparison at rest |
 | `Envelope` | each stage a segment at that stage's rate; lengths are whole `Ticks`, sustain a checked `SustainLevel`; a stage with nothing to cover takes no tick | one segment tick; a stage's last tick starts the next (two `Float` divisions and a `ceil`) |
-| `StepSmoother` | the exact current step as an `Int`; each tick moves by `share · distance` truncated to whole units and carries the fraction | one multiply-add, one conversion, one comparison |
+| `StepSmoother` | the exact current step as an `Int`; each tick moves by `share · distance` truncated to whole units and carries the fraction | one multiply-add, three Int↔Float conversions, one comparison (68 instructions on M33 without inlining) |
 | `Smoothing`, `Ticks`, `SustainLevel` | checked once when made; nothing that takes one checks it again | — |
 
 ## Criteria fixed before comparing
@@ -55,11 +55,11 @@ Two criteria were corrected after a first run. The Double-ramp comparison scales
 | binary32 | **0 (stalls)** | 0.060 cent at 20 Hz | −145.4 / −145.4 / −147.2 dBc | 0.360 (`osc_f_poly`) |
 | **Q0.32** | 0.0099465 | 6.8e-4 cent | −145.2 / −145.1 / −147.2 dBc | 0.330 (`osc_q32_f_poly`) |
 
-The board column is Sapling's measurement of its own equivalent parts, not of these packages. Q0.32 meets every criterion. Its grid is `sr / 2³²` (11.2 µHz at 48 kHz) and conversion truncates, so a step plays at most one unit slow. A step under one unit is zero, so it cannot play frequencies under 11.2 µHz at 48 kHz; a `Double` phase at 0.5 turn plays down to about 2.7 pHz. The binary32 phase fails the slow-phase criterion (counterexample). The audio-path `Float` conversion gives the same units as the prepared `Double` one for every binary32 (quickcheck). A non-finite audio-path step is a zero step, so the phase holds, as a graph oscillator's does at a non-finite frequency.
+The board column is Sapling's measurement of its own equivalent parts, not of these packages. Q0.32 meets every criterion. Its grid is `sr / 2³²` (11.2 µHz at 48 kHz) and conversion truncates, so a step plays at most one unit slow. A step under one unit is zero, so it cannot play frequencies under 11.2 µHz at 48 kHz; a `Double` phase at 0.5 turn plays down to about 2.7 pHz. The binary32 phase fails the slow-phase criterion (counterexample). The audio-path `Float` conversion gives the same units as the prepared `Double` one on every binary32 quickcheck sampled. A non-finite audio-path step is a zero step, so the phase holds, as a graph oscillator's does at a non-finite frequency.
 
 ### Sine kernel
 
-`sine_quarter` is a degree-9 odd minimax polynomial for `sin(2πu)`, `u` in [−¼, ¼] (Remez error 3.34e-9). Its error against `sin` is at most 2.04e-7 over every binary32 multiple of 2⁻²⁴ in [0, 1), and within 3e-7 through `sine_of_q32` across every fold boundary. Zeros at 0 and ½ turn are exact. It does not divide, reduce a range, call a library or allocate on any backend, unlike core `@math.sinf`, which allocates on every call on the board (3.0 µs) and is not used.
+`sine_quarter` is a degree-9 odd minimax polynomial for `sin(2πu)`, `u` in [−¼, ¼] (Remez error 3.34e-9). Measured once, its error against `sin` is at most 2.04e-7 over every binary32 multiple of 2⁻²⁴ in [0, 1) (`sine_of_turns`) and 2.03e-7 over 2²⁰ evenly spaced Q0.32 phases (`sine_of_q32`); the tests hold 3e-7 over a 2⁻¹⁶ sweep and every fold boundary. Zeros at 0 and ½ turn are exact. It does not divide, reduce a range, call a library or allocate on any backend, unlike core `@math.sinf`, which allocates on every call on the board (3.0 µs) and is not used.
 
 ### Ramp
 

@@ -161,7 +161,7 @@ def main():
     print(
         f"\nWorst struck block: {worst:.1f} instructions per sample → "
         f"{worst * low / MHZ:.2f}–{worst * high / MHZ:.2f} µs per sample at {low:.2f}–{high:.2f} cycles per "
-        f"instruction and {MHZ:.0f} MHz (estimate; the strike's Double setup runs libgcc here, the Pico SDK's on the board)."
+        f"instruction and {MHZ:.0f} MHz (estimate; tunings are prepared before the counted blocks)."
     )
 
 
