@@ -3,45 +3,53 @@
 /// reads its samples from the buffers its graph owns.
 
 ///|
+priv enum SlotState[T] {
+  Empty
+  Failed(String)
+  Ready(graph~ : T, sample_rate~ : Double, block_size~ : Int32)
+}
+
+///|
 /// Generic slot parameterised by graph type `T`.
-/// Holds the uniform graph/rate/block caching scaffolding.
+/// Encodes empty, failed, and ready states as a single sum type so
+/// graph/rate/block are always consistent by construction.
 pub struct GraphSlot[T] {
-  graph : @ref.Ref[T?]
-  priv sample_rate : @ref.Ref[Double]
-  priv block_size : @ref.Ref[Int32]
+  priv mut state : SlotState[T]
   priv compile : (@moondsp.DspContext) -> T raise
-  /// Why the last build failed, until a build succeeds.
-  priv failure : @ref.Ref[String?]
 }
 
 ///|
 pub fn[T] GraphSlot::GraphSlot(
   compile~ : (@moondsp.DspContext) -> T raise,
 ) -> GraphSlot[T] {
-  {
-    graph: Ref(None),
-    sample_rate: Ref(0.0),
-    block_size: Ref(0),
-    compile,
-    failure: Ref(None),
+  { state: Empty, compile, }
+}
+
+///|
+/// The compiled graph when ready, or `None` when empty or failed.
+pub fn[T] GraphSlot::graph(self : GraphSlot[T]) -> T? {
+  match self.state {
+    Ready(graph~, ..) => Some(graph)
+    Empty | Failed(_) => None
   }
 }
 
 ///|
-/// Why the last build of this slot failed, until one succeeds.
+/// Why the last build of this slot failed, until a build succeeds or resets.
 pub fn[T] GraphSlot::failure(self : GraphSlot[T]) -> String? {
-  self.failure.val
+  match self.state {
+    Failed(reason) => Some(reason)
+    Empty | Ready(..) => None
+  }
 }
 
 ///|
 /// Ensure the slot is initialized for the given rate/block.
-/// Returns true iff the slot is now ready to `process`.
-///
-/// Invariant: after `ensure` returns true, graph/rate/block are all
-/// consistent. After it returns false, the slot is reset.
+/// Returns `Some(graph)` when ready to `process`, or `None` on failure
+/// (recording the reason in `Failed(...)`).
 ///
 /// `on_rebuild` fires when the graph is actually rebuilt (not on cache
-/// hit or reset). Use it to reset variant-owned structural state
+/// hit or failure). Use it to reset variant-owned structural state
 /// (e.g. a `topo_edit_inserted` flag) whose validity is tied to the
 /// specific compiled graph instance.
 pub fn[T] GraphSlot::ensure(
@@ -49,52 +57,39 @@ pub fn[T] GraphSlot::ensure(
   rate : Double,
   block : Int32,
   on_rebuild~ : () -> Unit = fn() {  },
-) -> Bool {
+) -> T? {
   if block <= 0 {
-    self.reset()
-    self.failure.val = Some("block size \{block} is not positive")
-    return false
+    self.state = Failed("block size \{block} is not positive")
+    return None
   }
-  if self.graph.val is Some(_) &&
-    self.sample_rate.val == rate &&
-    self.block_size.val == block {
-    return true
+  if self.state is Ready(graph~, sample_rate~, block_size~) &&
+    sample_rate == rate &&
+    block_size == block {
+    return Some(graph)
   }
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(rate),
     block_size=block,
   ) catch {
     error => {
-      self.reset()
-      self.failure.val = Some("\{error}")
-      return false
+      self.state = Failed("\{error}")
+      return None
     }
   }
-  let g = (self.compile)(ctx) catch {
+  let graph = (self.compile)(ctx) catch {
     error => {
-      self.reset()
-      self.failure.val = Some(error.to_string())
-      return false
+      self.state = Failed(error.to_string())
+      return None
     }
   }
-  self.failure.val = None
-  self.graph.val = Some(g)
-  self.sample_rate.val = rate
-  self.block_size.val = block
+  self.state = Ready(graph~, sample_rate=rate, block_size=block)
   on_rebuild()
-  true
+  Some(graph)
 }
 
 ///|
 pub fn[T] GraphSlot::reset(self : GraphSlot[T]) -> Unit {
-  self.graph.val = None
-  self.sample_rate.val = 0.0
-  self.block_size.val = 0
-}
-
-///|
-pub fn[T] GraphSlot::graph_val(self : GraphSlot[T]) -> T {
-  self.graph.val.unwrap()
+  self.state = Empty
 }
 
 ///|

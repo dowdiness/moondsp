@@ -87,7 +87,7 @@ pub fn init_compiled_stereo_graph(
   sample_rate : Double,
   block_size : Int32,
 ) -> Bool {
-  if compiled_stereo.ensure(sample_rate, block_size) {
+  if compiled_stereo.ensure(sample_rate, block_size) is Some(_) {
     clear_browser_error()
     true
   } else {
@@ -107,7 +107,7 @@ pub fn process_compiled_stereo_block(
   sample_rate : Double,
   block_size : Int32,
 ) -> Bool {
-  if !compiled_stereo.ensure(sample_rate, block_size) {
+  guard compiled_stereo.ensure(sample_rate, block_size) is Some(proof) else {
     return set_browser_init_error(
       "compiled_stereo.process",
       compiled_stereo.failure(),
@@ -120,7 +120,6 @@ pub fn process_compiled_stereo_block(
       "loop gain \{gain} outside 0..\{BROWSER_COMPILED_MAX_FEEDBACK_GAIN}",
     )
   }
-  let proof = compiled_stereo.graph_val()
   let batch = proof.batch
   batch.clear()
   batch.set(proof.freq, freq)
@@ -143,7 +142,7 @@ pub fn process_compiled_stereo_block(
 /// Read one sample from the most recent compiled stereo left block.
 #export_name("compiled_stereo_left_sample")
 pub fn compiled_stereo_left_sample(index : Int32) -> Double {
-  match compiled_stereo.graph.val {
+  match compiled_stereo.graph() {
     Some(proof) => @slot.checked_sample(index, proof.graph.left())
     None => 0.0
   }
@@ -153,7 +152,7 @@ pub fn compiled_stereo_left_sample(index : Int32) -> Double {
 /// Read one sample from the most recent compiled stereo right block.
 #export_name("compiled_stereo_right_sample")
 pub fn compiled_stereo_right_sample(index : Int32) -> Double {
-  match compiled_stereo.graph.val {
+  match compiled_stereo.graph() {
     Some(proof) => @slot.checked_sample(index, proof.graph.right())
     None => 0.0
   }

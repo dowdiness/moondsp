@@ -24,7 +24,7 @@ pub fn init_compiled_hot_swap_graph(
   sample_rate : Double,
   block_size : Int32,
 ) -> Bool {
-  if compiled_hot_swap.ensure(sample_rate, block_size) {
+  if compiled_hot_swap.ensure(sample_rate, block_size) is Some(_) {
     clear_browser_error()
     true
   } else {
@@ -39,7 +39,7 @@ pub fn init_compiled_hot_swap_graph(
 /// Queue the fixed browser hot-swap replacement graph.
 #export_name("queue_compiled_hot_swap")
 pub fn queue_compiled_hot_swap() -> Bool {
-  let hot_swap = match compiled_hot_swap.graph.val {
+  let hot_swap = match compiled_hot_swap.graph() {
     Some(h) => h
     None => return set_browser_not_initialized("compiled_hot_swap.queue")
   }
@@ -69,13 +69,12 @@ pub fn process_compiled_hot_swap_block(
   sample_rate : Double,
   block_size : Int32,
 ) -> Bool {
-  if !compiled_hot_swap.ensure(sample_rate, block_size) {
+  guard compiled_hot_swap.ensure(sample_rate, block_size) is Some(hot_swap) else {
     return set_browser_init_error(
       "compiled_hot_swap.process",
       compiled_hot_swap.failure(),
     )
   }
-  let hot_swap = compiled_hot_swap.graph_val()
   hot_swap.process()
   clear_browser_error()
   true
@@ -85,7 +84,7 @@ pub fn process_compiled_hot_swap_block(
 /// Read one sample from the most recent hot-swap browser output block.
 #export_name("compiled_hot_swap_output_sample")
 pub fn compiled_hot_swap_output_sample(index : Int32) -> Double {
-  match compiled_hot_swap.graph.val {
+  match compiled_hot_swap.graph() {
     Some(hot_swap) => @slot.checked_sample(index, hot_swap.left())
     None => 0.0
   }

@@ -69,7 +69,7 @@ let compiled : GraphSlot[CompiledProof] = GraphSlot(compile=fn(ctx) raise {
 /// Initialize the browser proof graph that runs through `Dsp`.
 #export_name("init_compiled_graph")
 pub fn init_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
-  if compiled.ensure(sample_rate, block_size) {
+  if compiled.ensure(sample_rate, block_size) is Some(_) {
     clear_browser_error()
     true
   } else {
@@ -86,10 +86,9 @@ pub fn process_compiled_block(
   sample_rate : Double,
   block_size : Int32,
 ) -> Bool {
-  if !compiled.ensure(sample_rate, block_size) {
+  guard compiled.ensure(sample_rate, block_size) is Some(proof) else {
     return set_browser_init_error("compiled.process", compiled.failure())
   }
-  let proof = compiled.graph_val()
   proof.batch.clear()
   proof.batch.set(proof.freq, freq)
   proof.batch.set(proof.gain, gain)
@@ -108,7 +107,7 @@ pub fn process_compiled_block(
 /// Read one sample from the most recent compiled browser output block.
 #export_name("compiled_output_sample")
 pub fn compiled_output_sample(index : Int32) -> Double {
-  match compiled.graph.val {
+  match compiled.graph() {
     Some(proof) => @slot.checked_sample(index, proof.graph.left())
     None => 0.0
   }

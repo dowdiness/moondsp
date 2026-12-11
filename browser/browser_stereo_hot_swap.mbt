@@ -29,7 +29,7 @@ pub fn init_compiled_stereo_hot_swap_graph(
   sample_rate : Double,
   block_size : Int32,
 ) -> Bool {
-  if compiled_stereo_hot_swap.ensure(sample_rate, block_size) {
+  if compiled_stereo_hot_swap.ensure(sample_rate, block_size) is Some(_) {
     clear_browser_error()
     true
   } else {
@@ -44,7 +44,7 @@ pub fn init_compiled_stereo_hot_swap_graph(
 /// Queue the fixed browser stereo hot-swap replacement graph.
 #export_name("queue_compiled_stereo_hot_swap")
 pub fn queue_compiled_stereo_hot_swap() -> Bool {
-  let hot_swap = match compiled_stereo_hot_swap.graph.val {
+  let hot_swap = match compiled_stereo_hot_swap.graph() {
     Some(h) => h
     None => return set_browser_not_initialized("compiled_stereo_hot_swap.queue")
   }
@@ -79,13 +79,13 @@ pub fn process_compiled_stereo_hot_swap_block(
   sample_rate : Double,
   block_size : Int32,
 ) -> Bool {
-  if !compiled_stereo_hot_swap.ensure(sample_rate, block_size) {
+  guard compiled_stereo_hot_swap.ensure(sample_rate, block_size)
+    is Some(hot_swap) else {
     return set_browser_init_error(
       "compiled_stereo_hot_swap.process",
       compiled_stereo_hot_swap.failure(),
     )
   }
-  let hot_swap = compiled_stereo_hot_swap.graph_val()
   hot_swap.process()
   clear_browser_error()
   true
@@ -95,7 +95,7 @@ pub fn process_compiled_stereo_hot_swap_block(
 /// Read one sample from the most recent stereo hot-swap browser left block.
 #export_name("compiled_stereo_hot_swap_left_sample")
 pub fn compiled_stereo_hot_swap_left_sample(index : Int32) -> Double {
-  match compiled_stereo_hot_swap.graph.val {
+  match compiled_stereo_hot_swap.graph() {
     Some(hot_swap) => @slot.checked_sample(index, hot_swap.left())
     None => 0.0
   }
@@ -105,7 +105,7 @@ pub fn compiled_stereo_hot_swap_left_sample(index : Int32) -> Double {
 /// Read one sample from the most recent stereo hot-swap browser right block.
 #export_name("compiled_stereo_hot_swap_right_sample")
 pub fn compiled_stereo_hot_swap_right_sample(index : Int32) -> Double {
-  match compiled_stereo_hot_swap.graph.val {
+  match compiled_stereo_hot_swap.graph() {
     Some(hot_swap) => @slot.checked_sample(index, hot_swap.right())
     None => 0.0
   }

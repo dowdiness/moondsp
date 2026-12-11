@@ -496,16 +496,10 @@ fn CompiledGraph::render_output(
 ///|
 /// Replace the non-finite samples of `lane` over `[0, n)` with 0.0 and zero
 /// the rest; the count replaced.
+/// Precondition: `0 < n <= lane.length()` (enforced at `render_output`).
 fn sanitize_output(lane : AudioBuffer, n : Int32) -> Int32 {
-  let clamped = if n > lane.length() {
-    lane.length()
-  } else if n < 0 {
-    0
-  } else {
-    n
-  }
-  let sanitized = @dsp.sanitize_buffer(lane.mut_view(end=clamped))
-  for i in clamped..<lane.length() {
+  let sanitized = @dsp.sanitize_buffer(lane.mut_view(end=n))
+  for i in n..<lane.length() {
     lane.set(i, 0.0)
   }
   sanitized
