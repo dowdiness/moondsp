@@ -254,10 +254,10 @@ test "modulate a carrier's phase" {
   let carrier = @dsp.Oscillator()
   let step = (hz : Double) => @dsp.PhaseStep(hz, context.sample_rate())
   for i in 0..<64 {
-    let offset = modulator.tick(step=step(440.0)) * 0.5
+    let offset = modulator.tick_sine(step=step(440.0)) * 0.5
     assert_eq(
       compiled.left().get(i),
-      carrier.tick(step=step(220.0), phase_offset_turns=offset),
+      carrier.tick_sine(step=step(220.0), phase_offset_turns=offset),
     )
   }
 }

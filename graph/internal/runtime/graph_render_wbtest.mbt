@@ -281,11 +281,15 @@ fn same_lanes(x : CompiledGraph, y : CompiledGraph, n : Int32) -> Bool {
 ///|
 /// A store whose sample 0 is 40 samples long and sample 1 has no waveform.
 fn render_store(gen : RenderGen) -> @dsp.SampleStore {
-  let store = @dsp.SampleStore(entries=2, max_length=64, capacity=64)
+  let store = @dsp.SampleStore(
+    max_entries=2,
+    max_samples_per_entry=64,
+    total_sample_capacity=64,
+  )
   let waveform = FixedArray::makei(40, _ => {
     Float::from_double(gen.between(-1.0, 1.0))
   })
-  guard store.register(0, waveform, root_pitch=60.0) is None else {
+  guard store.register(id=0, waveform, root_pitch=60.0) is None else {
     abort("the render store rejected its waveform")
   }
   store
@@ -562,7 +566,7 @@ fn oscillator_steps_at_its_frequency(seed : Int32) -> Bool raise {
   let lone = @dsp.Oscillator()
   let renders = (freq_hz : Double) => {
     graph.process(context)
-    let step = @dsp.PhaseStep::or_abort(freq_hz, rate)
+    let step = @dsp.PhaseStep::from_valid(freq_hz, rate)
     for i in 0..<size {
       guard same_sample(graph.left.get(i), lone.tick_waveform(waveform~, step~)) else {
         return false

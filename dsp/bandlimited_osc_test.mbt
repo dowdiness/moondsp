@@ -73,8 +73,8 @@ test "PulseWidth validates bounds and rejects out-of-range or non-finite values"
 }
 
 ///|
-test "PulseWidth::clamped and PulseWidth::or_abort handle edge inputs" {
-  assert_eq(@dsp.PulseWidth::or_abort(0.25).value(), 0.25)
+test "PulseWidth::clamped and PulseWidth::from_valid handle edge inputs" {
+  assert_eq(@dsp.PulseWidth::from_valid(0.25).value(), 0.25)
   assert_eq(@dsp.PulseWidth::clamped(0.5).value(), 0.5)
   assert_eq(@dsp.PulseWidth::clamped(0.0).value(), @dsp.min_pulse_width())
   assert_eq(@dsp.PulseWidth::clamped(-5.0).value(), @dsp.min_pulse_width())
@@ -92,8 +92,8 @@ test "PulseWidth::clamped and PulseWidth::or_abort handle edge inputs" {
 }
 
 ///|
-test "panic PulseWidth::or_abort aborts on out-of-range value" {
-  ignore(@dsp.PulseWidth::or_abort(0.0))
+test "panic PulseWidth::from_valid aborts on out-of-range value" {
+  ignore(@dsp.PulseWidth::from_valid(0.0))
 }
 
 ///|

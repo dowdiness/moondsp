@@ -68,15 +68,7 @@ pub using @dsp {
   trait StereoSym,
 
   // Utility functions
-  is_finite,
-  is_finite_positive,
-  is_fractional_delay_samples,
-  effective_sample_count,
   sanitize_buffer,
-  max_feedback_amount,
-  min_pulse_width,
-  max_pulse_width,
-  is_pulse_width,
   pan_left_gain,
   pan_right_gain,
 
@@ -84,9 +76,6 @@ pub using @dsp {
   scale_bipolar,
   scale_unit,
   remap,
-
-  // Demo
-  type DemoSource,
 }
 
 ///|

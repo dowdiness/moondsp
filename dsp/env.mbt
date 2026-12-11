@@ -43,7 +43,7 @@ pub fn StageTime::StageTime(
 ///|
 /// `StageTime(seconds, sample_rate)` for `seconds` known to be a stage
 /// time, without raising; aborts otherwise.
-pub fn StageTime::or_abort(
+pub fn StageTime::from_valid(
   seconds : Double,
   sample_rate : SampleRate,
 ) -> StageTime {
@@ -74,7 +74,7 @@ pub fn SustainLevel::SustainLevel(
 ///|
 /// `SustainLevel(level)` for `level` known to be a sustain level, without
 /// raising; aborts otherwise.
-pub fn SustainLevel::or_abort(level : Double) -> SustainLevel {
+pub fn SustainLevel::from_valid(level : Double) -> SustainLevel {
   guard is_sustain_level(level) else { abort("not a sustain level") }
   { level, }
 }
@@ -231,7 +231,7 @@ pub fn Adsr::process(
 
 ///|
 /// Update envelope parameters without restarting its stage or level.
-pub fn Adsr::set_parameters(
+pub fn Adsr::configure(
   self : Adsr,
   attack~ : StageTime,
   decay~ : StageTime,

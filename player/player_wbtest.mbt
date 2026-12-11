@@ -328,9 +328,9 @@ fn sampler_energy(
 ///|
 test "the sampler pool is silent until its sample loads, then lpf and gain shape it" {
   let samples = @moondsp.SampleStore(
-    entries=4,
-    max_length=48000,
-    capacity=48000,
+    max_entries=4,
+    max_samples_per_entry=48000,
+    total_sample_capacity=48000,
   )
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),
@@ -353,18 +353,18 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
   // The sample's pitch; the envelope's gate is under `Gate`.
   assert_eq(pool.bindings(Note).map(b => b.length()), Some(1))
   assert_eq(pool.bindings(Gate).map(b => b.length()), Some(1))
-  assert_true(!samples.has(0))
+  assert_true(!samples.has(id=0))
   assert_eq(sampler_energy(pool, ctx), 0.0)
   // A noise burst, so the low-pass has highs to remove.
   let length = 4800
   let mut state = 12345
-  assert_true(samples.begin(0, length, root_pitch=60.0) is None)
+  assert_true(samples.begin(id=0, length~, root_pitch=60.0) is None)
   for offset in 0..<length {
     state = (state * 1103515245 + 12345) & 0x7fffffff
     assert_eq(
       samples.write(
-        offset,
-        Float::from_double(state.to_double() / 1073741824.0 - 1.0),
+        offset~,
+        sample=Float::from_double(state.to_double() / 1073741824.0 - 1.0),
       ),
       None,
     )
@@ -372,7 +372,7 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
   // Pending, not yet committed: still silence.
   assert_eq(sampler_energy(pool, ctx), 0.0)
   assert_true(samples.commit())
-  assert_true(samples.has(0))
+  assert_true(samples.has(id=0))
   let open = sampler_energy(pool, ctx)
   let filtered = sampler_energy(pool, ctx, lpf_hz=300.0)
   let quieter = sampler_energy(pool, ctx, gain=0.5)
@@ -1038,7 +1038,7 @@ fn player_output_is_finite(seed : Int32) -> Bool raise {
     "note(\"60\")\{pan}\{room}",
     blocks=20,
   )
-  samples.iter().all(sample => @moondsp.is_finite(sample))
+  samples.iter().all(sample => !sample.is_nan() && !sample.is_inf())
 }
 
 ///|

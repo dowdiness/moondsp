@@ -109,10 +109,7 @@ fn control_numbers(key : @control.Control) -> NotationVocabulary[ControlNumber] 
 
 ///|
 fn slice_indices(count : Int32) -> NotationVocabulary[Int32] {
-  {
-    read_word: cursor => cursor.read_slice_index(count),
-    random_drop: Allowed,
-  }
+  { read_word: cursor => cursor.read_slice_index(count), random_drop: Allowed, }
 }
 
 ///|

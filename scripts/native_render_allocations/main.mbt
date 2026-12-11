@@ -237,8 +237,8 @@ fn probe_fractional_delay() -> Double {
   let alt_delay = @dsp.FractionalDelaySamples(12.25, capacity=64) catch {
     _ => abort("alt_delay")
   }
-  let fb_a = @dsp.FeedbackAmount::or_abort(0.35)
-  let fb_b = @dsp.FeedbackAmount::or_abort(-0.2)
+  let fb_a = @dsp.FeedbackAmount::from_valid(0.35)
+  let fb_b = @dsp.FeedbackAmount::from_valid(-0.2)
   let delay = @dsp.FractionalDelayLine(init_delay, feedback=fb_a)
   let backup = @dsp.FractionalDelayLine(alt_delay, feedback=fb_b)
   let mut sum = 0.0

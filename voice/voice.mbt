@@ -377,8 +377,8 @@ fn VoiceFrame::of(patch : Patch[@control.Control]) -> VoiceFrame {
     delay_send: patch.value(VoiceParam::DelaySend.cell_name()),
     duck: patch.value(VoiceParam::Duck.cell_name()),
     panned: 0.0,
-    pan_left_gain: @dsp.pan_left_gain(@dsp.PanPosition::or_abort(0.0)),
-    pan_right_gain: @dsp.pan_right_gain(@dsp.PanPosition::or_abort(0.0)),
+    pan_left_gain: @dsp.pan_left_gain(@dsp.PanPosition::from_valid(0.0)),
+    pan_right_gain: @dsp.pan_right_gain(@dsp.PanPosition::from_valid(0.0)),
   }
 }
 
@@ -393,7 +393,7 @@ fn VoiceFrame::follow_pan(
   let pan = graph.value(cell)
   if pan != self.panned {
     self.panned = pan
-    let position = @dsp.PanPosition::or_abort(pan)
+    let position = @dsp.PanPosition::from_valid(pan)
     self.pan_left_gain = @dsp.pan_left_gain(position)
     self.pan_right_gain = @dsp.pan_right_gain(position)
   }

@@ -4,11 +4,15 @@ fn sample_graph_store(
   length : Int32,
   at : (Int32) -> Double,
 ) -> @dsp.SampleStore {
-  let store = @dsp.SampleStore(entries=2, max_length=length, capacity=length)
+  let store = @dsp.SampleStore(
+    max_entries=2,
+    max_samples_per_entry=length,
+    total_sample_capacity=length,
+  )
   let waveform = FixedArray::makei(length, index => {
     Float::from_double(at(index))
   })
-  guard store.register(0, waveform, root_pitch=60.0) is None else {
+  guard store.register(id=0, waveform, root_pitch=60.0) is None else {
     abort("sample graph store rejected its waveform")
   }
   store

@@ -39,7 +39,7 @@ pub fn Player::Player(
     },
     delay: @moondsp.StereoDelay::StereoDelay(
       ctx.sample_rate(),
-      bpm=@moondsp.Bpm::or_abort(@mini.DEFAULT_BPM),
+      bpm=@moondsp.Bpm::from_valid(@mini.DEFAULT_BPM),
     ) catch {
       _ => abort("the default stereo delay is valid")
     },
@@ -80,9 +80,7 @@ pub fn Player::sample_at(
 /// nothing; the pool stays private to the player.
 pub fn Player::reclaim_samples(self : Player) -> Unit {
   let store = self.context.samples()
-  store.begin_scan()
-  self.sampler_pool.mark_samples()
-  store.end_scan()
+  store.scan(() => self.sampler_pool.mark_samples())
 }
 
 ///|
@@ -349,7 +347,7 @@ fn Player::apply_delay_config(
 
 ///|
 fn Player::apply_delay_bpm(self : Player, bpm : Double) -> Unit {
-  self.delay.set_bpm(@moondsp.Bpm::or_abort(bpm))
+  self.delay.set_bpm(@moondsp.Bpm::from_valid(bpm))
 }
 
 ///|

@@ -1025,12 +1025,7 @@ fn MiniDocBuilder::slice_index_doc(
   } else {
     (index + 1).to_double() / count.to_double()
   }
-  let id = self.atom_id_at(
-    "slice",
-    "\{count}:\{index}",
-    span.start,
-    span.end,
-  )
+  let id = self.atom_id_at("slice", "\{count}:\{index}", span.start, span.end)
   let controls = @pattern.ControlMap::single(Begin, begin).set(End, end_)
   let content = "slice:\{count}:\{index}"
   self.contents[id.value()] = Content::of(content)

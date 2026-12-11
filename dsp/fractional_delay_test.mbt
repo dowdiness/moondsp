@@ -289,11 +289,11 @@ test "fractional delay continuous modulation is smooth without integer-step glit
 
   // Warm up so both lines are filled with the sine tone.
   for i in 0..<2048 {
-    let x = osc.tick(step=tone_step)
-    let mod_delay = 120.0 + 40.0 * lfo.tick(step=lfo_step).to_double()
+    let x = osc.tick_sine(step=tone_step)
+    let mod_delay = 120.0 + 40.0 * lfo.tick_sine(step=lfo_step).to_double()
     let y_frac = frac.tick_with_delay(x, mod_delay)
     int_line.set_delay_samples(
-      @dsp.DelaySamples::or_abort(mod_delay.floor().to_int(), capacity=512),
+      @dsp.DelaySamples::from_valid(mod_delay.floor().to_int(), capacity=512),
     )
     let y_int = int_line.tick(x)
     if i >= 256 {
@@ -488,13 +488,13 @@ test "property: integer offsets match DelayLine across feedback and reset for au
     let delay_len = (raw_delay % (capacity.reinterpret_as_uint() + 1U)).reinterpret_as_int()
     let fb_step = (raw_fb % 199U).reinterpret_as_int() - 99
     let feedback = fb_step.to_double() / 100.0
-    let fb = @dsp.FeedbackAmount::or_abort(feedback)
+    let fb = @dsp.FeedbackAmount::from_valid(feedback)
     let int_line = @dsp.DelayLine(
-      @dsp.DelaySamples::or_abort(delay_len, capacity~),
+      @dsp.DelaySamples::from_valid(delay_len, capacity~),
       feedback=fb,
     )
     let frac_line = @dsp.FractionalDelayLine(
-      @dsp.FractionalDelaySamples::or_abort(delay_len.to_double(), capacity~),
+      @dsp.FractionalDelaySamples::from_valid(delay_len.to_double(), capacity~),
       feedback=fb,
     )
     let int_ref = new_physical_delay_reference(delay_len, feedback)
@@ -527,9 +527,9 @@ test "property: fractional delay matches unbounded physical reference across wra
     let capacity = (raw_cap % 12U).reinterpret_as_int() + 1
     let fb_step = (raw_fb % 199U).reinterpret_as_int() - 99
     let feedback = fb_step.to_double() / 100.0
-    let fb = @dsp.FeedbackAmount::or_abort(feedback)
+    let fb = @dsp.FeedbackAmount::from_valid(feedback)
     let actual = @dsp.FractionalDelayLine(
-      @dsp.FractionalDelaySamples::or_abort(0.0, capacity~),
+      @dsp.FractionalDelaySamples::from_valid(0.0, capacity~),
       feedback=fb,
     )
     let reference = new_physical_fractional_reference(capacity, feedback)
@@ -569,8 +569,8 @@ test "property: arbitrary delay modulation and NaN/Inf always yield finite outpu
     let (raw_cap, pairs) = input
     let capacity = (raw_cap % 16U).reinterpret_as_int() + 1
     let line = @dsp.FractionalDelayLine(
-      @dsp.FractionalDelaySamples::or_abort(0.5, capacity~),
-      feedback=@dsp.FeedbackAmount::or_abort(0.5),
+      @dsp.FractionalDelaySamples::from_valid(0.5, capacity~),
+      feedback=@dsp.FeedbackAmount::from_valid(0.5),
     )
     let limit = if pairs.length() > 48 { 48 } else { pairs.length() }
     for i in 0..<limit {

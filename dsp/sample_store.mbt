@@ -114,18 +114,22 @@ const MAX_SAMPLE_STORE_ENTRIES : Int32 = 65536
 /// samples long, `capacity` samples in all. Negative sizes count as zero, and
 /// `entries` is clamped to 65536 so block table sizing cannot overflow `Int32`.
 pub fn SampleStore::SampleStore(
-  entries~ : Int32,
-  max_length~ : Int32,
-  capacity~ : Int32,
+  max_entries~ : Int32,
+  max_samples_per_entry~ : Int32,
+  total_sample_capacity~ : Int32,
 ) -> SampleStore {
-  let entries = if entries <= 0 {
+  let entries = if max_entries <= 0 {
     0
-  } else if entries > MAX_SAMPLE_STORE_ENTRIES {
+  } else if max_entries > MAX_SAMPLE_STORE_ENTRIES {
     MAX_SAMPLE_STORE_ENTRIES
   } else {
-    entries
+    max_entries
   }
-  let capacity = if capacity > 0 { capacity } else { 0 }
+  let capacity = if total_sample_capacity > 0 {
+    total_sample_capacity
+  } else {
+    0
+  }
   // Each entry's waveform, as many retired ones, the pending one, and a free
   // block beside each of them.
   let slots = 4 * entries + 4
@@ -137,8 +141,8 @@ pub fn SampleStore::SampleStore(
   }
   {
     memory: FixedArray::make(capacity, 0.0),
-    max_length: if max_length > 0 {
-      max_length
+    max_length: if max_samples_per_entry > 0 {
+      max_samples_per_entry
     } else {
       0
     },
@@ -162,9 +166,9 @@ pub fn SampleStore::SampleStore(
 /// The store of a context made without one: it has no entries, so every
 /// registration fails and every sample number plays silence.
 let empty_sample_store : SampleStore = SampleStore(
-  entries=0,
-  max_length=0,
-  capacity=0,
+  max_entries=0,
+  max_samples_per_entry=0,
+  total_sample_capacity=0,
 )
 
 ///|
@@ -182,13 +186,13 @@ pub fn SampleStore::capacity(self : SampleStore) -> Int32 {
 ///|
 /// Whether `entry` has a committed waveform, so a host can report the samples
 /// a score plays that are still loading (ADR-0026 Decision 5).
-pub fn SampleStore::has(self : SampleStore, entry : Int32) -> Bool {
-  entry >= 0 && entry < self.lengths.length() && self.lengths[entry] is Some(_)
+pub fn SampleStore::has(self : SampleStore, id~ : Int32) -> Bool {
+  id >= 0 && id < self.lengths.length() && self.lengths[id] is Some(_)
 }
 
 ///|
 /// Start a scan for the waveforms players read: no block is marked.
-pub fn SampleStore::begin_scan(self : SampleStore) -> Unit {
+fn SampleStore::begin_scan(self : SampleStore) -> Unit {
   self.block_marked.fill(false)
 }
 
@@ -200,7 +204,19 @@ fn SampleStore::mark(self : SampleStore, block : Int32) -> Unit {
 
 ///|
 /// End a scan: a replaced waveform no player was marked reading is free.
-pub fn SampleStore::end_scan(self : SampleStore) -> Unit {
+
+///|
+/// Scan for waveforms players are still reading and free any retired
+/// waveform not marked during `body`.
+pub fn SampleStore::scan(self : SampleStore, body : () -> Unit) -> Unit {
+  self.begin_scan()
+  defer self.end_scan()
+  body()
+}
+
+///|
+/// End a scan: a replaced waveform no player was marked reading is free.
+fn SampleStore::end_scan(self : SampleStore) -> Unit {
   for block in 0..<self.block_kind.length() {
     if self.block_kind[block] is Retired && !self.block_marked[block] {
       self.free_block(block)
@@ -256,10 +272,11 @@ fn SampleStore::abandon(self : SampleStore) -> Unit {
 /// memory a replaced waveform still holds fails with `Memory`.
 pub fn SampleStore::begin(
   self : SampleStore,
-  entry : Int32,
-  length : Int32,
+  id~ : Int32,
+  length~ : Int32,
   root_pitch~ : Double,
 ) -> SampleLimit? {
+  let entry = id
   if entry < 0 || entry >= self.lengths.length() {
     return Some(Entries)
   }
@@ -310,13 +327,13 @@ pub fn SampleStore::begin(
 /// nothing, or `None`. Allocates nothing.
 pub fn SampleStore::write(
   self : SampleStore,
-  offset : Int32,
-  value : Float,
+  offset~ : Int32,
+  sample~ : Float,
 ) -> SampleWriteError? {
   guard self.pending_entry is Some(_) else { return Some(NoRegistration) }
   guard offset >= 0 && offset < self.pending_length else { return Some(Offset) }
-  guard !value.is_nan() && !value.is_inf() else { return Some(NotFinite) }
-  self.memory[self.pending_start + offset] = value
+  guard !sample.is_nan() && !sample.is_inf() else { return Some(NotFinite) }
+  self.memory[self.pending_start + offset] = sample
   None
 }
 
@@ -344,16 +361,16 @@ pub fn SampleStore::commit(self : SampleStore) -> Bool {
 /// unchanged and nothing pending.
 pub fn SampleStore::register(
   self : SampleStore,
-  entry : Int32,
+  id~ : Int32,
   data : FixedArray[Float],
   root_pitch~ : Double,
 ) -> SampleRegistrationError? {
-  if self.begin(entry, data.length(), root_pitch~) is Some(limit) {
+  if self.begin(id~, length=data.length(), root_pitch~) is Some(limit) {
     self.abandon()
     return Some(Limit(limit))
   }
   for offset in 0..<data.length() {
-    if self.write(offset, data[offset]) is Some(_) {
+    if self.write(offset~, sample=data[offset]) is Some(_) {
       self.abandon()
       return Some(NotFinite)
     }

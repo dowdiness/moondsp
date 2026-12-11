@@ -1,8 +1,12 @@
 ///|
 test "tick advances phase continuously" {
   let osc = @dsp.Oscillator()
-  let first = osc.tick(step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0)))
-  let second = osc.tick(step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0)))
+  let first = osc.tick_sine(
+    step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0)),
+  )
+  let second = osc.tick_sine(
+    step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0)),
+  )
 
   @debug.assert_eq(first, 0.0)
   assert_true(second > first)
@@ -18,7 +22,7 @@ test "process fills a block with bounded samples" {
   )
   let buffer = @dsp.AudioBuffer::filled(128)
 
-  osc.process(
+  osc.process_sine(
     context~,
     output=buffer,
     step=@dsp.PhaseStep(440.0, context.sample_rate()),

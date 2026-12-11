@@ -80,7 +80,7 @@ pub fn FractionalDelaySamples::FractionalDelaySamples(
 ///|
 /// `FractionalDelaySamples(samples, capacity~)` for values known to fit,
 /// without raising; aborts otherwise.
-pub fn FractionalDelaySamples::or_abort(
+pub fn FractionalDelaySamples::from_valid(
   samples : Double,
   capacity~ : Int32,
 ) -> FractionalDelaySamples {

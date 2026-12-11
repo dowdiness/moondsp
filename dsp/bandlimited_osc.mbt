@@ -41,7 +41,7 @@ pub fn PulseWidth::PulseWidth(width : Double) -> PulseWidth raise DspValueError 
 ///|
 /// `PulseWidth(width)` for `width` known to be in [0.01, 0.99], without
 /// raising; aborts otherwise.
-pub fn PulseWidth::or_abort(width : Double) -> PulseWidth {
+pub fn PulseWidth::from_valid(width : Double) -> PulseWidth {
   guard is_pulse_width(width) else { abort("not a pulse width") }
   { width, }
 }

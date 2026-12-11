@@ -54,7 +54,11 @@ pub fn sample_copy_checksum() -> Double {
 /// Measurement prototype for ADR-0026 stage 3: the store a host would make at
 /// start-up, so JS can time making it.
 let sample_store_probe : @ref.Ref[@moondsp.SampleStore] = Ref(
-  @moondsp.SampleStore(entries=0, max_length=0, capacity=0),
+  @moondsp.SampleStore(
+    max_entries=0,
+    max_samples_per_entry=0,
+    total_sample_capacity=0,
+  ),
 )
 
 ///|
@@ -67,9 +71,9 @@ pub fn sample_store_create(
   capacity : Int32,
 ) -> Int32 {
   sample_store_probe.val = @moondsp.SampleStore(
-    entries~,
-    max_length~,
-    capacity~,
+    max_entries=entries,
+    max_samples_per_entry=max_length,
+    total_sample_capacity=capacity,
   )
   sample_store_probe.val.capacity()
 }
@@ -101,16 +105,16 @@ pub fn sample_player_probe_init(
   // Room for the waveform and two replacements, which `reload` writes while
   // the player still plays an earlier one.
   let store = @moondsp.SampleStore(
-    entries=1,
-    max_length=48000,
-    capacity=3 * 48000,
+    max_entries=1,
+    max_samples_per_entry=48000,
+    total_sample_capacity=3 * 48000,
   )
   let sine = FixedArray::makei(48000, index => {
     Float::from_double(
       @math.sin(2.0 * @math.PI * 440.0 * index.to_double() / 48000.0),
     )
   })
-  guard store.register(0, sine, root_pitch=69.0) is None else { return 0 }
+  guard store.register(id=0, sine, root_pitch=69.0) is None else { return 0 }
   sample_player_probe_store.val = Some((store, sine))
   let context = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),
@@ -150,10 +154,8 @@ pub fn sample_player_probe_reload() -> Int32 {
     sample_player_probe_graph.val is Some(graph) else {
     return 0
   }
-  store.begin_scan()
-  graph.mark_samples()
-  store.end_scan()
-  if store.register(0, sine, root_pitch=69.0) is None {
+  store.scan(() => graph.mark_samples())
+  if store.register(id=0, sine, root_pitch=69.0) is None {
     1
   } else {
     0

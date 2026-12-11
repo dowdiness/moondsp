@@ -866,8 +866,6 @@ fn Method::signature(self : Method) -> Signature {
   }
 }
 
-
-
 ///|
 fn SignalMethod::call(self : SignalMethod) -> Call {
   self.signature().call(self.name(), AfterSignal)

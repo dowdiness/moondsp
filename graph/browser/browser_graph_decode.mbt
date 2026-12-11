@@ -22,7 +22,8 @@ fn graph_json_number(
 ) -> Double raise GraphDecodeError {
   guard node is Object(fields) &&
     fields.get(key) is Some(Number(value, ..)) &&
-    @moondsp.is_finite(value) else {
+    !value.is_nan() &&
+    !value.is_inf() else {
     raise InvalidDescription("Expected finite numeric \{key}", Some(index))
   }
   value
@@ -115,7 +116,7 @@ fn decode_browser_graph(
         )
       }
       for name, initial in params {
-        guard initial is Number(value, ..) && @moondsp.is_finite(value) else {
+        guard initial is Number(value, ..) && !value.is_nan() && !value.is_inf() else {
           raise InvalidDescription(
             "Expected finite initial value for \{name}",
             None,
@@ -271,7 +272,7 @@ fn decode_browser_graph(
       }
       for name, target in names {
         guard target is Number(index, ..) &&
-          @moondsp.is_finite(index) &&
+          (!index.is_nan() && !index.is_inf()) &&
           index >= 0.0 &&
           index < nodes.length().to_double() &&
           @math.floor(index) == index else {

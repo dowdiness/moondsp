@@ -19,8 +19,8 @@ pub struct MidiNote {
   // private fields
 }
 pub fn MidiNote::MidiNote(Int32) -> Self raise InvalidMidiNote
+pub fn MidiNote::from_valid(Int32) -> Self
 pub fn MidiNote::number(Self) -> Int32
-pub fn MidiNote::or_abort(Int32) -> Self
 
 // Type aliases
 

@@ -59,7 +59,7 @@ test "prop: every MIDI note gives the finite step of its frequency" {
   @qc.quick_check_fn((bits : Int32) => {
     let rate = pitch_test_rate(bits) catch { _ => return false }
     for number in 0..<=127 {
-      let note = @pitch.MidiNote::or_abort(number)
+      let note = @pitch.MidiNote::from_valid(number)
       let step = @dsp.PhaseStep::of_midi(note, rate)
       let wanted = @dsp.PhaseStep(@dsp.midi_to_hz(number.to_double()), rate) catch {
         _ => return false

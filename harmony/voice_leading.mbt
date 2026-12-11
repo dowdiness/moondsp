@@ -89,7 +89,7 @@ pub fn Chord::voicings(
       guard bass is None || bass == Some(PitchClass(pitches[0])) else {
         continue
       }
-      found.push({ pitches: pitches.map(@pitch.MidiNote::or_abort), })
+      found.push({ pitches: pitches.map(@pitch.MidiNote::from_valid), })
     }
   }
   // Every voicing has as many pitches, so this is lowest pitches first.

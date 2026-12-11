@@ -6,8 +6,8 @@
 /// primary evidence for active-use cost.
 fn delay_reset_fixture(capacity : Int32) -> DelayLine {
   let delay = DelayLine(
-    DelaySamples::or_abort(1, capacity~),
-    feedback=FeedbackAmount::or_abort(0.3),
+    DelaySamples::from_valid(1, capacity~),
+    feedback=FeedbackAmount::from_valid(0.3),
   )
   ignore(delay.tick(1.0))
   delay
@@ -16,8 +16,8 @@ fn delay_reset_fixture(capacity : Int32) -> DelayLine {
 ///|
 fn delay_tick_fixture(capacity : Int32) -> DelayLine {
   DelayLine(
-    DelaySamples::or_abort(2400, capacity~),
-    feedback=FeedbackAmount::or_abort(0.3),
+    DelaySamples::from_valid(2400, capacity~),
+    feedback=FeedbackAmount::from_valid(0.3),
   )
 }
 

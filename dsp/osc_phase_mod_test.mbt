@@ -8,7 +8,7 @@ test "the phase offset moves the read position and wraps" {
   // With no phase step the phase stays at 0, so the offset alone sets the
   // read position.
   let read = (offset : Float) => {
-    @dsp.Oscillator().tick(step=at_48k(0.0), phase_offset_turns=offset)
+    @dsp.Oscillator().tick_sine(step=at_48k(0.0), phase_offset_turns=offset)
   }
   assert_true((read(0.25) - 1.0).abs() < 1.0e-12)
   assert_true((read(-0.25) + 1.0).abs() < 1.0e-12)
@@ -30,7 +30,7 @@ test "prop: whole-turn modulation preserves a nonzero carrier phase" {
     let blep = @dsp.BandLimitedOscillator()
     let advance = at_48k(hz)
     let step = at_48k(0.0)
-    ignore(osc.tick(step=advance))
+    ignore(osc.tick_sine(step=advance))
     ignore(blep.tick_saw(step=advance))
     assert_eq(
       osc.tick_waveform(waveform=Saw, step~, phase_offset_turns=offset),
@@ -56,7 +56,7 @@ test "prop: subtracting whole turns preserves which side of a square edge is rea
       let osc = @dsp.Oscillator()
       let blep = @dsp.BandLimitedOscillator()
       for _ in 0..<2 {
-        ignore(osc.tick(step=advance))
+        ignore(osc.tick_sine(step=advance))
         ignore(blep.tick_square(step=advance))
       }
       let expected : Float = if delta < 0.0 { 1.0 } else { -1.0 }
@@ -92,9 +92,9 @@ test "modulation does not accumulate in the phase" {
   let plain = @dsp.Oscillator()
   let modulated = @dsp.Oscillator()
   for i in 0..<500 {
-    ignore(plain.tick(step~))
+    ignore(plain.tick_sine(step~))
     ignore(
-      modulated.tick(
+      modulated.tick_sine(
         step~,
         phase_offset_turns=Float::from_double(3.0 * @math.sin(i.to_double())),
       ),
@@ -113,8 +113,8 @@ test "a modulator driving the offset gives sin(2π·carrier + index·sin(2π·mo
   let carrier = @dsp.Oscillator()
   let modulator = @dsp.Oscillator()
   for n in 0..<512 {
-    let modulation = modulator.tick(step=modulator_step)
-    let actual = carrier.tick(
+    let modulation = modulator.tick_sine(step=modulator_step)
+    let actual = carrier.tick_sine(
       step=carrier_step,
       phase_offset_turns=turns_per_unit * modulation,
     )
@@ -132,9 +132,9 @@ test "a modulator driving the offset gives sin(2π·carrier + index·sin(2π·mo
 test "a non-finite offset spoils only its own sample" {
   let osc = @dsp.Oscillator()
   let step = at_48k(12000.0)
-  assert_true(osc.tick(step~, phase_offset_turns=0.0 / 0.0).is_nan())
+  assert_true(osc.tick_sine(step~, phase_offset_turns=0.0 / 0.0).is_nan())
   assert_eq(osc.phase(), 0.25)
-  assert_eq(osc.tick(step~), 1.0)
+  assert_eq(osc.tick_sine(step~), 1.0)
 }
 
 ///|
@@ -159,7 +159,7 @@ fn any_double(bits : UInt64) -> Double {
 }
 
 ///|
-test "prop: PhaseStep::or_abort is PhaseStep for every finite frequency" {
+test "prop: PhaseStep::from_valid is PhaseStep for every finite frequency" {
   @qc.quick_check_fn(
     fn(bits : (UInt64, UInt64)) {
       let sample_rate = @dsp.SampleRate(any_double(bits.1)) catch {
@@ -167,7 +167,7 @@ test "prop: PhaseStep::or_abort is PhaseStep for every finite frequency" {
       }
       let freq_hz = any_double(bits.0)
       guard @dsp.is_finite(freq_hz) else { return true }
-      (@dsp.PhaseStep::or_abort(freq_hz, sample_rate) ==
+      (@dsp.PhaseStep::from_valid(freq_hz, sample_rate) ==
       @dsp.PhaseStep(freq_hz, sample_rate)) catch {
         _ => false
       }
@@ -177,8 +177,8 @@ test "prop: PhaseStep::or_abort is PhaseStep for every finite frequency" {
 }
 
 ///|
-test "panic PhaseStep::or_abort aborts on a frequency that is not finite" {
-  ignore(@dsp.PhaseStep::or_abort(0.0 / 0.0, @dsp.SampleRate(48000.0)))
+test "panic PhaseStep::from_valid aborts on a frequency that is not finite" {
+  ignore(@dsp.PhaseStep::from_valid(0.0 / 0.0, @dsp.SampleRate(48000.0)))
 }
 
 ///|

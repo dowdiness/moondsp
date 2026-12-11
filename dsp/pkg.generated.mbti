@@ -99,13 +99,13 @@ pub struct Adsr {
   // private fields
 }
 pub fn Adsr::Adsr(attack~ : StageTime, decay~ : StageTime, sustain~ : SustainLevel, release~ : StageTime) -> Self
+pub fn Adsr::configure(Self, attack~ : StageTime, decay~ : StageTime, sustain~ : SustainLevel, release~ : StageTime) -> Unit
 pub fn Adsr::copy_state_from(Self, Self) -> Unit
 pub fn Adsr::gate_off(Self) -> Unit
 pub fn Adsr::gate_on(Self) -> Unit
 pub fn Adsr::level(Self) -> Double
 pub fn Adsr::process(Self, DspContext, AudioBuffer) -> Unit
 pub fn Adsr::reset(Self) -> Unit
-pub fn Adsr::set_parameters(Self, attack~ : StageTime, decay~ : StageTime, sustain~ : SustainLevel, release~ : StageTime) -> Unit
 pub fn Adsr::stage(Self) -> EnvStage
 pub fn Adsr::tick(Self) -> Float
 
@@ -157,11 +157,11 @@ pub struct Biquad {
   // private fields
 }
 pub fn Biquad::Biquad() -> Self
+pub fn Biquad::configure(Self, BiquadMode, CutoffFrequency, QFactor) -> Unit
 pub fn Biquad::copy_state_from(Self, Self) -> Unit
 pub fn Biquad::process(Self, DspContext, AudioBuffer) -> Unit
 pub fn Biquad::reset(Self) -> Unit
 pub fn Biquad::tick(Self, Float) -> Float
-pub fn Biquad::update(Self, BiquadMode, CutoffFrequency, QFactor) -> Unit
 
 #derive(Eq)
 pub(all) enum BiquadMode {
@@ -178,7 +178,7 @@ pub struct Bpm {
 }
 pub fn Bpm::Bpm(Double) -> Self raise DspValueError
 pub fn Bpm::default() -> Self
-pub fn Bpm::or_abort(Double) -> Self
+pub fn Bpm::from_valid(Double) -> Self
 pub fn Bpm::value(Self) -> Double
 
 pub struct BufferView {
@@ -194,7 +194,7 @@ pub struct CutoffFrequency {
   // private fields
 }
 pub fn CutoffFrequency::CutoffFrequency(Double, SampleRate) -> Self raise DspValueError
-pub fn CutoffFrequency::or_abort(Double, SampleRate) -> Self
+pub fn CutoffFrequency::from_valid(Double, SampleRate) -> Self
 
 pub struct DelayLine {
   // private fields
@@ -214,14 +214,7 @@ pub struct DelaySamples {
   // private fields
 }
 pub fn DelaySamples::DelaySamples(Int32, capacity~ : Int32) -> Self raise DspValueError
-pub fn DelaySamples::or_abort(Int32, capacity~ : Int32) -> Self
-
-pub struct DemoSource {
-  // private fields
-}
-pub fn DemoSource::DemoSource(SampleRate) -> Self
-pub fn DemoSource::reset(Self) -> Unit
-pub fn DemoSource::tick_source(Self, source_id~ : Int32, freq_hz~ : Double) -> Float
+pub fn DelaySamples::from_valid(Int32, capacity~ : Int32) -> Self
 
 pub struct DspContext {
   // private fields
@@ -260,7 +253,7 @@ pub struct FeedbackAmount {
   // private fields
 }
 pub fn FeedbackAmount::FeedbackAmount(Double) -> Self raise DspValueError
-pub fn FeedbackAmount::or_abort(Double) -> Self
+pub fn FeedbackAmount::from_valid(Double) -> Self
 
 pub struct FractionalDelayLine {
   // private fields
@@ -285,7 +278,7 @@ pub struct FractionalDelaySamples {
 }
 pub fn FractionalDelaySamples::FractionalDelaySamples(Double, capacity~ : Int32) -> Self raise DspValueError
 pub fn FractionalDelaySamples::capacity(Self) -> Int32
-pub fn FractionalDelaySamples::or_abort(Double, capacity~ : Int32) -> Self
+pub fn FractionalDelaySamples::from_valid(Double, capacity~ : Int32) -> Self
 pub fn FractionalDelaySamples::samples(Self) -> Double
 
 #derive(Compare, Eq, @debug.Debug)
@@ -293,7 +286,7 @@ pub struct FrequencyRatio {
   // private fields
 }
 pub fn FrequencyRatio::FrequencyRatio(Double) -> Self raise DspValueError
-pub fn FrequencyRatio::or_abort(Double) -> Self
+pub fn FrequencyRatio::from_valid(Double) -> Self
 
 pub struct MasterDynamics {
   // private fields
@@ -335,17 +328,17 @@ pub struct Oscillator {
 pub fn Oscillator::Oscillator() -> Self
 pub fn Oscillator::copy_state_from(Self, Self) -> Unit
 pub fn Oscillator::phase(Self) -> Double
-pub fn Oscillator::process(Self, context~ : DspContext, output~ : AudioBuffer, step~ : PhaseStep) -> Unit
+pub fn Oscillator::process_sine(Self, context~ : DspContext, output~ : AudioBuffer, step~ : PhaseStep) -> Unit
 pub fn Oscillator::process_waveform(Self, context~ : DspContext, output~ : AudioBuffer, waveform~ : Waveform, step~ : PhaseStep) -> Unit
 pub fn Oscillator::reset(Self) -> Unit
-pub fn Oscillator::tick(Self, step~ : PhaseStep, phase_offset_turns? : Float) -> Float
+pub fn Oscillator::tick_sine(Self, step~ : PhaseStep, phase_offset_turns? : Float) -> Float
 pub fn Oscillator::tick_waveform(Self, waveform~ : Waveform, step~ : PhaseStep, phase_offset_turns? : Float) -> Float
 
 pub struct PanPosition {
   // private fields
 }
 pub fn PanPosition::PanPosition(Double) -> Self raise DspValueError
-pub fn PanPosition::or_abort(Double) -> Self
+pub fn PanPosition::from_valid(Double) -> Self
 
 pub struct ParamRamp[T] {
   // private fields
@@ -373,8 +366,8 @@ pub struct PhaseStep {
 }
 pub fn PhaseStep::PhaseStep(Double, SampleRate) -> Self raise DspValueError
 pub fn PhaseStep::freq_hz(Self, SampleRate) -> Double
+pub fn PhaseStep::from_valid(Double, SampleRate) -> Self
 pub fn PhaseStep::of_midi(@pitch.MidiNote, SampleRate) -> Self
-pub fn PhaseStep::or_abort(Double, SampleRate) -> Self
 pub fn PhaseStep::scale(Self, FrequencyRatio) -> Self
 pub fn PhaseStep::turns(Self) -> Double
 pub impl Smoothable for PhaseStep
@@ -386,7 +379,7 @@ pub struct PulseWidth {
 pub fn PulseWidth::PulseWidth(Double) -> Self raise DspValueError
 pub fn PulseWidth::center() -> Self
 pub fn PulseWidth::clamped(Double) -> Self
-pub fn PulseWidth::or_abort(Double) -> Self
+pub fn PulseWidth::from_valid(Double) -> Self
 pub fn PulseWidth::value(Self) -> Double
 pub impl Smoothable for PulseWidth
 
@@ -394,13 +387,13 @@ pub struct QFactor {
   // private fields
 }
 pub fn QFactor::QFactor(Double) -> Self raise DspValueError
-pub fn QFactor::or_abort(Double) -> Self
+pub fn QFactor::from_valid(Double) -> Self
 
 pub struct RampTime {
   // private fields
 }
 pub fn RampTime::RampTime(Double, SampleRate) -> Self raise DspValueError
-pub fn RampTime::or_abort(Double, SampleRate) -> Self
+pub fn RampTime::from_valid(Double, SampleRate) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SampleLimit {
@@ -416,7 +409,7 @@ pub struct SampleNumber {
   // private fields
 }
 pub fn SampleNumber::SampleNumber(Double) -> Self raise DspValueError
-pub fn SampleNumber::or_abort(Double) -> Self
+pub fn SampleNumber::from_valid(Double) -> Self
 
 pub struct SamplePlayer {
   // private fields
@@ -447,16 +440,15 @@ pub fn SampleRegistrationError::to_repr(Self) -> @debug.Repr
 pub struct SampleStore {
   // private fields
 }
-pub fn SampleStore::SampleStore(entries~ : Int32, max_length~ : Int32, capacity~ : Int32) -> Self
-pub fn SampleStore::begin(Self, Int32, Int32, root_pitch~ : Double) -> SampleLimit?
-pub fn SampleStore::begin_scan(Self) -> Unit
+pub fn SampleStore::SampleStore(max_entries~ : Int32, max_samples_per_entry~ : Int32, total_sample_capacity~ : Int32) -> Self
+pub fn SampleStore::begin(Self, id~ : Int32, length~ : Int32, root_pitch~ : Double) -> SampleLimit?
 pub fn SampleStore::capacity(Self) -> Int32
 pub fn SampleStore::commit(Self) -> Bool
-pub fn SampleStore::end_scan(Self) -> Unit
 pub fn SampleStore::entries(Self) -> Int32
-pub fn SampleStore::has(Self, Int32) -> Bool
-pub fn SampleStore::register(Self, Int32, FixedArray[Float], root_pitch~ : Double) -> SampleRegistrationError?
-pub fn SampleStore::write(Self, Int32, Float) -> SampleWriteError?
+pub fn SampleStore::has(Self, id~ : Int32) -> Bool
+pub fn SampleStore::register(Self, id~ : Int32, FixedArray[Float], root_pitch~ : Double) -> SampleRegistrationError?
+pub fn SampleStore::scan(Self, () -> Unit) -> Unit
+pub fn SampleStore::write(Self, offset~ : Int32, sample~ : Float) -> SampleWriteError?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SampleWriteError {
@@ -472,19 +464,19 @@ pub struct SliceFraction {
   // private fields
 }
 pub fn SliceFraction::SliceFraction(Double) -> Self raise DspValueError
-pub fn SliceFraction::or_abort(Double) -> Self
+pub fn SliceFraction::from_valid(Double) -> Self
 
 pub struct SmoothingTime {
   // private fields
 }
 pub fn SmoothingTime::SmoothingTime(Double, SampleRate) -> Self raise DspValueError
-pub fn SmoothingTime::or_abort(Double, SampleRate) -> Self
+pub fn SmoothingTime::from_valid(Double, SampleRate) -> Self
 
 pub struct StageTime {
   // private fields
 }
 pub fn StageTime::StageTime(Double, SampleRate) -> Self raise DspValueError
-pub fn StageTime::or_abort(Double, SampleRate) -> Self
+pub fn StageTime::from_valid(Double, SampleRate) -> Self
 
 pub struct StereoBuffer {
   // private fields
@@ -535,7 +527,7 @@ pub struct SustainLevel {
   // private fields
 }
 pub fn SustainLevel::SustainLevel(Double) -> Self raise DspValueError
-pub fn SustainLevel::or_abort(Double) -> Self
+pub fn SustainLevel::from_valid(Double) -> Self
 
 #derive(Eq)
 pub(all) enum Waveform {

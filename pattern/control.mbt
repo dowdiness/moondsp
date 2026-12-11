@@ -365,7 +365,11 @@ fn[A, B] retrigger_with_controls_kernel(
           for j in onset_base..<onset_end {
             let be = onset_scratch[j]
             if be.part.contains(onset) {
-              out.push({ whole: se.whole, part: se.part, value: merge(be.value, se.value), })
+              out.push({
+                whole: se.whole,
+                part: se.part,
+                value: merge(be.value, se.value),
+              })
             }
           }
           onset_scratch.truncate(onset_base)
@@ -374,7 +378,11 @@ fn[A, B] retrigger_with_controls_kernel(
           for j in in_arc_base..<in_arc_end {
             let be = in_arc_scratch[j]
             if be.part.contains(onset) {
-              out.push({ whole: se.whole, part: se.part, value: merge(be.value, se.value), })
+              out.push({
+                whole: se.whole,
+                part: se.part,
+                value: merge(be.value, se.value),
+              })
             }
           }
         }
@@ -387,7 +395,11 @@ fn[A, B] retrigger_with_controls_kernel(
     source.metadata.scope,
     transformed_signature(
       source.entry_signature(),
-      if provider == "" { "" } else { "right:" + provider },
+      if provider == "" {
+        ""
+      } else {
+        "right:" + provider
+      },
     ),
     repeat_period=periods_lcm([|
       source.metadata.repeat_period,

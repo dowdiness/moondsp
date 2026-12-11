@@ -63,9 +63,9 @@ fn fresh_store_for_test(
 ) -> Unit {
   host.val = Ready(
     samples=@moondsp.SampleStore(
-      entries=SAMPLE_ENTRIES,
-      max_length=SAMPLE_MAX_LENGTH,
-      capacity~,
+      max_entries=SAMPLE_ENTRIES,
+      max_samples_per_entry=SAMPLE_MAX_LENGTH,
+      total_sample_capacity=capacity,
     ),
     rate=@moondsp.SampleRate(hz) catch { _ => panic() },
   )

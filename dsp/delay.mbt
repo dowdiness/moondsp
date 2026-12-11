@@ -37,7 +37,7 @@ pub fn DelaySamples::DelaySamples(
 ///|
 /// `DelaySamples(samples, capacity~)` for values known to fit, without
 /// raising; aborts otherwise.
-pub fn DelaySamples::or_abort(
+pub fn DelaySamples::from_valid(
   samples : Int32,
   capacity~ : Int32,
 ) -> DelaySamples {
@@ -71,7 +71,7 @@ pub fn FeedbackAmount::FeedbackAmount(
 ///|
 /// `FeedbackAmount(amount)` for `amount` known to be in range, without
 /// raising; aborts otherwise.
-pub fn FeedbackAmount::or_abort(amount : Double) -> FeedbackAmount {
+pub fn FeedbackAmount::from_valid(amount : Double) -> FeedbackAmount {
   guard is_feedback_amount(amount) else { abort("not a feedback amount") }
   { amount, }
 }

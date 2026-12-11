@@ -31,7 +31,7 @@
 /// during a `process_*` call.
 
 ///|
-let demo : @ref.Ref[@moondsp.DemoSource?] = Ref(None)
+let demo : @ref.Ref[DemoSource?] = Ref(None)
 
 // ---------------------------------------------------------------------------
 // Shared constants
@@ -111,7 +111,7 @@ pub fn init_demo(sample_rate : Double) -> Bool {
       return set_browser_init_error("demo.init", Some("\{error}"))
     }
   }
-  demo.val = Some(@moondsp.DemoSource(rate))
+  demo.val = Some(DemoSource(rate))
   clear_browser_error()
   true
 }

@@ -1,5 +1,3 @@
-
-
 ///|
 priv struct MiniDefinition {
   body : Score

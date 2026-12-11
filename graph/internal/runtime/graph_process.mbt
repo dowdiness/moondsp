@@ -13,7 +13,7 @@ fn tick_frequency_signal(
   guard @dsp.is_finite(freq_hz) else { return 0.0 }
   osc.tick_waveform(
     waveform~,
-    step=@dsp.PhaseStep::or_abort(freq_hz, sample_rate),
+    step=@dsp.PhaseStep::from_valid(freq_hz, sample_rate),
     phase_offset_turns~,
   )
 }
@@ -46,9 +46,9 @@ fn tick_phase_signal(
 fn CompiledNode::prepare_block(self : CompiledNode) -> Unit {
   match self {
     Biquad(channels~, mode~, cutoff~, q~, filters~, ..) => {
-      filters[0].update(mode, cutoff, q)
+      filters[0].configure(mode, cutoff, q)
       if channels is Stereo {
-        filters[1].update(mode, cutoff, q)
+        filters[1].configure(mode, cutoff, q)
       }
     }
     _ => ()
