@@ -358,15 +358,6 @@ pub fn[K] ControlUpdate::value(
 }
 
 ///|
-/// The boolean value of the `index`-th staged gate write (`true` for gate-on).
-pub fn[K] ControlUpdate::gate_value(
-  self : ControlUpdate[K],
-  index : Int32,
-) -> Bool {
-  self.raw.gate_value(index)
-}
-
-///|
 /// Why `graph` refuses numeric `value` for `handle`, recorded in `rejection`,
 /// or `Applied`. Allocates nothing.
 fn[K] SlotTable::check_param(

@@ -148,7 +148,6 @@ pub fn[K] ControlUpdate::clear(Self[K]) -> Unit
 pub fn[K] ControlUpdate::contains_gate(Self[K], GateHandle[K]) -> Bool
 pub fn[K] ControlUpdate::gate_off(Self[K], GateHandle[K]) -> Bool
 pub fn[K] ControlUpdate::gate_on(Self[K], GateHandle[K]) -> Bool
-pub fn[K] ControlUpdate::gate_value(Self[K], Int32) -> Bool
 pub fn[K] ControlUpdate::is_full(Self[K]) -> Bool
 pub fn[K] ControlUpdate::is_gate(Self[K], Int32) -> Bool
 pub fn[K] ControlUpdate::length(Self[K]) -> Int32

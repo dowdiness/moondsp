@@ -106,7 +106,8 @@ test "compile reports a cutoff above Nyquist" {
 ## Runtime controls
 
 Controls are addressed by key using `PatchBuilder::param`, `PatchBuilder::gate`,
-`PatchBuilder::value`, and `Signal::bind` / `StereoSignal::bind`. Each bound key
+`PatchBuilder::value`, and typed `ParamBind[K]` arguments on node constructors.
+Each bound key
 has a typed handle: resolve it once with `Patch::control` or
 `Patch::gate_control` (or the runtime's `control` / `gate_control`) and write
 via `set_handle` or a preallocated `ControlUpdate` batch with `apply`.

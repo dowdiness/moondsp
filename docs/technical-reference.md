@@ -694,20 +694,17 @@ Current graph node support:
 
 Current runtime control support:
 
-- Controls are addressed by key. `Binding::param(key~, node~, param~,
-  unit?, scale?)` binds a key to a node's parameter, `Binding::gate(key~,
-  node~)` to an `Adsr` node's gate, and `Binding::value(key~, name~,
-  min~, max~, default~)` to a named value: a value the patch's owner
-  keeps beside the patch and reads itself (`AudioPatch::value`).
-  `Patch::with_controls(bindings)` (or `PatchBuilder::param` / `PatchBuilder::gate`
-  / `Signal::bind` inside `Patch::build`) validates them in binding order and raises `PatchError`
-  for the first invalid one: `UnknownNode`, `InvalidParamForNode`,
-  `OrphanBinding` (the node was optimized away), `InvalidScale`,
-  `InvalidGateNode` (a gate on a node that is not an `Adsr`),
-  `InvalidValueRange`, `MixedGateAndParamBinding` (a single key bound to both
-  gate and numeric param/value targets), or a key bound twice to the same target
-  (`DuplicateParamBinding`, `DuplicateGateBinding`, `DuplicateValueBinding`).
-  A variant about one binding carries that binding's index in `bindings`.
+- Controls are addressed by key during `Patch::build` / `Patch::build_stereo`:
+  `PatchBuilder::param(key, default~, unit?, scale?)` creates a controllable
+  scalar signal, `PatchBuilder::gate(key)` creates a typed `GateSignal[K]` for
+  `PatchBuilder::adsr`, `PatchBuilder::value(key~, name~, min~, max~, default~)`
+  registers a named host value kept beside the patch (`AudioPatch::value`), and
+  typed `ParamBind[K]` optional arguments on node constructors bind individual
+  node parameters. Patch construction validates bindings in order and raises
+  `PatchError` for invalid declarations: `OrphanBinding` (a bound node was
+  eliminated as dead code), `InvalidScale`, `InvalidValueRange`,
+  `DuplicateValueBinding`, or `MixedGateAndParamBinding` (a single key bound to
+  both gate and numeric param/value targets).
 - A bound key resolves once, off the audio thread, to a typed handle:
   `control(key) -> ParamHandle[K]?` for numeric parameter/value keys and
   `gate_control(key) -> GateHandle[K]?` for boolean gate keys (returning `None`
