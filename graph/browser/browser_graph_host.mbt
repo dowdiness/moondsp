@@ -137,89 +137,31 @@ fn graph_host_reject(
 /// The description index of the node `target` names.
 fn target_node_index(target : BrowserTarget) -> Int32 {
   match target {
-    Param(index, _) | Gate(index) => index
+    Param(index) | Gate(index) => index
   }
 }
 
 ///|
-/// `document`, its node at description index `i` named `names[i]`, compiled
-/// with `targets` bound by their position in it, or why not, naming the
-/// description index of the offending node.
+/// Compile a decoded `patch` with its declared `targets`.
 fn compile_host_graph(
-  document : @graph.Patch[Unit],
-  names : FixedArray[String],
+  patch : @graph.Patch[Int32],
   targets : Array[BrowserTarget],
   context : @moondsp.DspContext,
 ) -> HostGraph raise GraphDecodeError {
-  let bindings = targets.mapi((key, target) => {
-    match target {
-      Param(index, param) =>
-        @graph.Binding::param(key~, node=names[index], param~)
-      Gate(index) => @graph.Binding::gate(key~, node=names[index])
-    }
-  })
-  let patch = document.with_controls(bindings) catch {
-    error =>
-      raise InvalidDescription(
-        @debug.to_string(error),
-        binding_error_node_index(error, names, targets),
-      )
-  }
   let graph = @graph.AudioPatch(patch, context, channels=Mono) catch {
-    error =>
-      raise InvalidDescription(
-        @debug.to_string(error),
-        graph_compile_error_node_index(error, names),
-      )
+    error => raise InvalidDescription(@debug.to_string(error), None)
   }
   {
     graph,
     slots: FixedArray::makei(targets.length(), key => {
       match targets[key] {
-        Param(_, _) => HostSlot::Param(patch.control(key).unwrap())
+        Param(_) => HostSlot::Param(patch.control(key).unwrap())
         Gate(_) => HostSlot::Gate(patch.gate_control(key).unwrap())
       }
     }),
     nodes: FixedArray::makei(targets.length(), key => {
       target_node_index(targets[key])
     }),
-  }
-}
-
-///|
-/// The description index of the node a binding rejection names.
-fn binding_error_node_index(
-  error : @graph.PatchError,
-  names : FixedArray[String],
-  targets : Array[BrowserTarget],
-) -> Int32? {
-  match error {
-    UnknownNode(_, name)
-    | InvalidParamForNode(_, name, _)
-    | DuplicateParamBinding(_, name, _)
-    | OrphanBinding(_, name)
-    | InvalidGateNode(_, name)
-    | DuplicateGateBinding(_, name) => node_index(names, name)
-    DuplicateValueBinding(binding, _)
-    | InvalidValueRange(binding, _)
-    | InvalidScale(binding) => Some(target_node_index(targets[binding]))
-    _ => None
-  }
-}
-
-///|
-/// The authoring node a compile rejection names, or `None` for the whole
-/// graph.
-fn graph_compile_error_node_index(
-  error : @graph.PatchCompileError,
-  names : FixedArray[String],
-) -> Int32? {
-  match error {
-    WrongChannels(name, _, _)
-    | InvalidParamValue(name, _, _, _)
-    | UnreachableNode(name)
-    | InvalidFeedbackEdge(name, _, _) => node_index(names, name)
-    MissingOutput | MultipleOutputs => None
   }
 }
 
@@ -348,12 +290,7 @@ pub fn graph_host_mount() -> Int32 {
   let bindings : Map[String, Array[Int32]] = Map([])
   let gates : Map[String, Int32] = Map([])
   let targets : Array[BrowserTarget] = []
-  let (document, names) = decode_browser_graph(
-    text,
-    bindings~,
-    gates~,
-    targets~,
-  ) catch {
+  let patch = decode_browser_graph(text, bindings~, gates~, targets~) catch {
     InvalidDescription(message, node_index) => {
       let _ = graph_host_reject(InvalidGraph, message, node_index~)
       return 0
@@ -366,7 +303,7 @@ pub fn graph_host_mount() -> Int32 {
     }
   }
   guard graph_host_context.val is Some(context) else { return 0 }
-  let compiled = compile_host_graph(document, names, targets, context) catch {
+  let compiled = compile_host_graph(patch, targets, context) catch {
     InvalidDescription(message, node_index) => {
       let _ = graph_host_reject(InvalidGraph, message, node_index~)
       return 0

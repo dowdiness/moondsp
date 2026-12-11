@@ -27,6 +27,7 @@ pub(all) suberror PatchError {
   /// A key was bound to both a gate and a numeric parameter/value target.
   MixedGateAndParamBinding(Int32)
   CrossBuilderSignal
+  InvalidRemapRange
 }
 
 ///|
@@ -47,7 +48,7 @@ pub extend PatchError with Show::{to_string, output}
 /// Reusable, immutable audio patch blueprint pairing named node wiring with
 /// validated control bindings (ADR-0043).
 pub struct Patch[K] {
-  priv document : GraphDocument
+  priv document : GraphDocument?
   priv template : BoundTemplate[K]
 }
 
@@ -59,7 +60,7 @@ pub fn Patch::Patch(
   let document = GraphDocument::of(entries)
   let analyzed = AnalyzedGraph::analyze(document)
   let template = BoundTemplate::of(analyzed, [])
-  { document, template, }
+  { document: Some(document), template, }
 }
 
 ///|
@@ -99,24 +100,30 @@ pub fn[K : Eq] Patch::edit(
   self : Patch[K],
   edits : Array[PatchEdit],
 ) -> Patch[K] raise PatchError {
-  let document = self.document.edit(edits)
+  guard self.document is Some(doc) else {
+    raise PatchError::InvalidNodeId("Patch::build patches are immutable")
+  }
+  let document = doc.edit(edits)
   let raw_bindings = extract_raw_bindings(self.template.bindings())
   let analyzed = AnalyzedGraph::analyze(document)
   let template = BoundTemplate::of(analyzed, raw_bindings)
-  { document, template, }
+  { document: Some(document), template, }
 }
 
 ///|
 /// Number of nodes declared in this patch.
 pub fn[K] Patch::length(self : Patch[K]) -> Int32 {
-  self.document.length()
+  match self.document {
+    Some(doc) => doc.length()
+    None => self.template.graph().raw().length()
+  }
 }
 
 ///|
 /// Look up a node in this patch by name.
 #alias("_[_]")
 pub fn[K] Patch::node(self : Patch[K], name : String) -> Node? {
-  self.document.node(name)
+  self.document.bind(doc => doc.node(name))
 }
 
 ///|
@@ -164,25 +171,37 @@ pub fn[K] Patch::adsr_nodes(self : Patch[K]) -> ReadOnlyArray[String] {
 ///|
 /// Each node with its name, in authoring order.
 pub fn[K] Patch::entries(self : Patch[K]) -> Array[(String, Node)] {
-  self.document.entries()
+  match self.document {
+    Some(doc) => doc.entries()
+    None => []
+  }
 }
 
 ///|
 /// True when `name` is an active node in this patch.
 pub fn[K] Patch::contains_node(self : Patch[K], name : String) -> Bool {
-  self.document.contains_node(name)
+  match self.document {
+    Some(doc) => doc.contains_node(name)
+    None => self.template.graph().raw().position(name) is Some(_)
+  }
 }
 
 ///|
 /// True when a prior topology edit removed a node named `name`.
 pub fn[K] Patch::contains_retired_node(self : Patch[K], name : String) -> Bool {
-  self.document.contains_retired_node(name)
+  match self.document {
+    Some(doc) => doc.contains_retired_node(name)
+    None => false
+  }
 }
 
 ///|
 /// Authoring revision of this patch (starts at 0 and increments on each `edit`).
 pub fn[K] Patch::revision(self : Patch[K]) -> @identity.Revision {
-  self.document.revision()
+  match self.document {
+    Some(doc) => doc.revision()
+    None => @identity.Revision::zero()
+  }
 }
 
 ///|
@@ -220,7 +239,6 @@ priv enum BuilderNodeSpec {
 
 ///|
 priv struct BuilderNode {
-  mut name : String?
   spec : BuilderNodeSpec
 }
 
@@ -240,6 +258,7 @@ pub struct PatchBuilder[K] {
   priv nodes : Array[BuilderNode]
   priv bindings : Array[PendingBinding[K]]
   priv mut cross_builder : Bool
+  priv mut invalid_remap : Bool
 }
 
 ///|
@@ -290,7 +309,7 @@ fn[K] PatchBuilder::add_node(
   spec : BuilderNodeSpec,
 ) -> Signal[K] {
   let id = self.nodes.length()
-  self.nodes.push({ name: None, spec, })
+  self.nodes.push({ spec, })
   { builder: self, id, }
 }
 
@@ -300,7 +319,7 @@ fn[K] PatchBuilder::add_stereo_node(
   spec : BuilderNodeSpec,
 ) -> StereoSignal[K] {
   let id = self.nodes.length()
-  self.nodes.push({ name: None, spec, })
+  self.nodes.push({ spec, })
   { builder: self, id, }
 }
 
@@ -321,91 +340,41 @@ fn resolve_forward_target(nodes : Array[BuilderNode], start : Int32) -> Int32 {
 }
 
 ///|
-fn resolve_builder_names(nodes : Array[BuilderNode]) -> (Array[String], String) {
-  let used : Map[String, Bool] = Map([])
-  for entry in nodes {
-    if entry.spec is ForwardRef(_) {
-      continue
-    }
-    match entry.name {
-      Some(explicit) => used[explicit] = true
-      None => ()
-    }
-  }
-  let names : Array[String] = Array::make(nodes.length(), "")
-  let mut next_auto = 0
-  for i, entry in nodes {
-    if entry.spec is ForwardRef(_) {
-      continue
-    }
-    match entry.name {
-      Some(explicit) => names[i] = explicit
-      None => {
-        let mut candidate = "n\{next_auto}"
-        while used.contains(candidate) {
-          next_auto = next_auto + 1
-          candidate = "n\{next_auto}"
-        }
-        next_auto = next_auto + 1
-        used[candidate] = true
-        names[i] = candidate
-      }
-    }
-  }
-  for i, entry in nodes {
-    if entry.spec is ForwardRef(_) {
-      let target = resolve_forward_target(nodes, i)
-      if target >= 0 {
-        names[i] = names[target]
-      }
-    }
-  }
-  let out_name = if !used.contains("out") {
-    "out"
-  } else {
-    let mut k = 0
-    let mut candidate = "__patch_out_0"
-    while used.contains(candidate) {
-      k = k + 1
-      candidate = "__patch_out_\{k}"
-    }
-    candidate
-  }
-  (names, out_name)
-}
-
-///|
-fn materialize_builder_node(
+fn materialize_indexed_node(
   spec : BuilderNodeSpec,
-  names : Array[String],
-) -> Node {
+  dense : FixedArray[Int32],
+) -> @model.DspNode[Int32] {
   match spec {
     ForwardRef(_) => abort("ForwardRef should not be materialized")
-    Constant(value) => Node::constant(value)
-    Param(default) => Node::param(default)
+    Constant(value) => @model.DspNode::constant(value)
+    Param(default) => @model.DspNode::param(default)
     Oscillator(freq_id, waveform, phase_id) =>
-      Node::oscillator_from(
-        names[freq_id],
+      @model.DspNode::oscillator_from(
+        dense[freq_id],
         waveform,
-        phase?=phase_id.map(id => names[id]),
+        phase?=phase_id.map(id => dense[id]),
       )
-    Noise(seed) => Node::noise(seed)
+    Noise(seed) => @model.DspNode::noise(seed)
     Adsr(attack, decay, sustain, release) =>
-      Node::adsr(attack~, decay~, sustain~, release~)
+      @model.DspNode::adsr(attack~, decay~, sustain~, release~)
     SamplePlayer(number, pitch, speed, begin, end) =>
-      Node::sample_player(number~, pitch~, speed~, begin?, end?)
-    Mix(a, b) => Node::mix(names[a], names[b])
-    Mul(a, b) => Node::mul(names[a], names[b])
-    Gain(input, level) => Node::gain(names[input], level)
+      @model.DspNode::sample_player(number~, pitch~, speed~, begin?, end?)
+    Mix(a, b) => @model.DspNode::mix(dense[a], dense[b])
+    Mul(a, b) => @model.DspNode::mul(dense[a], dense[b])
+    Gain(input, level) => @model.DspNode::gain(dense[input], level)
     EnvelopeGain(input, env, level) =>
-      Node::envelope_gain(input=names[input], envelope=names[env], level~)
+      @model.DspNode::envelope_gain(
+        input=dense[input],
+        envelope=dense[env],
+        level~,
+      )
     Biquad(input, mode, cutoff_hz, q) =>
-      Node::biquad(input=names[input], mode~, cutoff_hz~, q~)
+      @model.DspNode::biquad(input=dense[input], mode~, cutoff_hz~, q~)
     Delay(input, max_delay, delay, feedback) =>
-      Node::delay(input=names[input], max_delay~, delay?, feedback?)
-    Clip(input, threshold) => Node::clip(names[input], threshold)
-    Pan(input, position) => Node::pan(names[input], position)
-    StereoMixdown(input) => Node::stereo_mixdown(names[input])
+      @model.DspNode::delay(input=dense[input], max_delay~, delay?, feedback?)
+    Clip(input, threshold) => @model.DspNode::clip(dense[input], threshold)
+    Pan(input, position) => @model.DspNode::pan(dense[input], position)
+    StereoMixdown(input) => @model.DspNode::stereo_mixdown(dense[input])
   }
 }
 
@@ -415,38 +384,72 @@ fn[K : Eq] finalize_builder_patch(
   out_builder : PatchBuilder[K],
   out_id : Int32,
 ) -> Patch[K] raise PatchError {
+  if builder.invalid_remap {
+    raise InvalidRemapRange
+  }
   if builder.cross_builder ||
     !physical_equal(out_builder, builder) ||
     out_id < 0 {
     raise CrossBuilderSignal
   }
-  let (names, out_node_name) = resolve_builder_names(builder.nodes)
-  let entries : Array[(String, Node)] = []
-  for i in 0..<builder.nodes.length() {
+  let count = builder.nodes.length()
+  let dense = FixedArray::make(count, -1)
+  let mut next_dense = 0
+  for i in 0..<count {
+    if !(builder.nodes[i].spec is ForwardRef(_)) {
+      dense[i] = next_dense
+      next_dense += 1
+    }
+  }
+  for i in 0..<count {
+    if builder.nodes[i].spec is ForwardRef(_) {
+      let target = resolve_forward_target(builder.nodes, i)
+      if target < 0 {
+        raise CrossBuilderSignal
+      }
+      dense[i] = dense[target]
+    }
+  }
+  let ir_nodes : Array[@model.DspNode[Int32]] = Array(capacity=next_dense + 1)
+  for i in 0..<count {
     if builder.nodes[i].spec is ForwardRef(_) {
       continue
     }
-    entries.push(
-      (names[i], materialize_builder_node(builder.nodes[i].spec, names)),
-    )
+    let ir_node = materialize_indexed_node(builder.nodes[i].spec, dense)
+    if @model.invalid_param(ir_node) is Some((param, value)) {
+      raise InvalidParamValue("n\{dense[i]}", param, value)
+    }
+    ir_nodes.push(ir_node)
   }
-  entries.push((out_node_name, Node::output(names[out_id])))
-  let document = GraphDocument::of(entries)
-  let bindings : Array[Binding[K]] = []
+  ir_nodes.push(@model.DspNode::output(dense[out_id]))
+  let (raw_analyzed, positions) = @template.AnalyzedGraph::analyze_indexed(
+    ir_nodes,
+  )
+  let analyzed : AnalyzedGraph = { raw: raw_analyzed, }
+  let indexed_bindings : Array[IndexedBinding[K]] = Array(
+    capacity=builder.bindings.length(),
+  )
   for pending in builder.bindings {
     match pending {
       NodeParam(key, id, param, unit, scale) =>
-        bindings.push(
-          Binding::param(key~, node=names[id], param~, unit~, scale~),
-        )
-      NodeGate(key, id) => bindings.push(Binding::gate(key~, node=names[id]))
+        indexed_bindings.push({
+          key,
+          target: Param(position=positions[dense[id]], param~, unit~, scale~),
+        })
+      NodeGate(key, id) =>
+        indexed_bindings.push({
+          key,
+          target: Gate(position=positions[dense[id]]),
+        })
       HostValue(key, name, min, max, default) =>
-        bindings.push(Binding::value(key~, name~, min~, max~, default~))
+        indexed_bindings.push({
+          key,
+          target: Value(name~, min~, max~, default~),
+        })
     }
   }
-  let analyzed = AnalyzedGraph::analyze(document)
-  let template = BoundTemplate::of(analyzed, bindings)
-  { document, template, }
+  let template = BoundTemplate::of_indexed(analyzed, indexed_bindings)
+  { document: None, template, }
 }
 
 ///|
@@ -460,6 +463,7 @@ pub fn[K : Eq] Patch::build(
     nodes: [],
     bindings: [],
     cross_builder: false,
+    invalid_remap: false,
   }
   let out_signal = f(builder)
   finalize_builder_patch(builder, out_signal.builder, out_signal.id)
@@ -476,6 +480,7 @@ pub fn[K : Eq] Patch::build_stereo(
     nodes: [],
     bindings: [],
     cross_builder: false,
+    invalid_remap: false,
   }
   let out_signal = f(builder)
   finalize_builder_patch(builder, out_signal.builder, out_signal.id)
@@ -523,7 +528,7 @@ pub fn[K] PatchBuilder::feedback(
   step : (Signal[K]) -> Signal[K],
 ) -> Signal[K] {
   let slot = self.nodes.length()
-  self.nodes.push({ name: None, spec: ForwardRef(target=-1), })
+  self.nodes.push({ spec: ForwardRef(target=-1), })
   let out = step({ builder: self, id: slot, })
   if !physical_equal(self, out.builder) || out.id < 0 {
     return self.invalid_signal()
@@ -532,7 +537,7 @@ pub fn[K] PatchBuilder::feedback(
   if resolved < 0 {
     return self.invalid_signal()
   }
-  self.nodes[slot] = { name: None, spec: ForwardRef(target=resolved), }
+  self.nodes[slot] = { spec: ForwardRef(target=resolved), }
   { builder: self, id: resolved, }
 }
 
@@ -811,24 +816,22 @@ pub fn[K] Signal::remap(
   to_min~ : Double,
   to_max~ : Double,
 ) -> Signal[K] {
+  if self.id < 0 {
+    return self
+  }
   let span = from_max - from_min
-  if span == 0.0 {
-    self.builder.constant(to_min)
-  } else {
-    let scale = (to_max - to_min) / span
-    let offset = to_min - from_min * scale
-    self.gain(scale) + self.builder.constant(offset)
+  if span == 0.0 ||
+    !span.is_finite() ||
+    !from_min.is_finite() ||
+    !from_max.is_finite() ||
+    !to_min.is_finite() ||
+    !to_max.is_finite() {
+    self.builder.invalid_remap = true
+    return self.builder.invalid_signal()
   }
-}
-
-///|
-/// Assign an explicit name to this node (useful for `Patch::edit` and
-/// inspection). May be called before or after wiring downstream signals.
-pub fn[K] Signal::named(self : Signal[K], name : String) -> Signal[K] {
-  if self.id >= 0 {
-    self.builder.nodes[self.id].name = Some(name)
-  }
-  self
+  let scale = (to_max - to_min) / span
+  let offset = to_min - from_min * scale
+  self.gain(scale) + self.builder.constant(offset)
 }
 
 ///|
@@ -944,18 +947,6 @@ pub fn[K] StereoSignal::clip(
 }
 
 ///|
-/// Assign an explicit name to this stereo node.
-pub fn[K] StereoSignal::named(
-  self : StereoSignal[K],
-  name : String,
-) -> StereoSignal[K] {
-  if self.id >= 0 {
-    self.builder.nodes[self.id].name = Some(name)
-  }
-  self
-}
-
-///|
 /// Bind control `key` to `param` on this stereo signal's node.
 pub fn[K] StereoSignal::bind(
   self : StereoSignal[K],
@@ -968,71 +959,4 @@ pub fn[K] StereoSignal::bind(
     self.builder.bindings.push(NodeParam(key, self.id, param, unit, scale))
   }
   self
-}
-
-// ---------------------------------------------------------------------------
-// Replay bridge
-// ---------------------------------------------------------------------------
-
-///|
-/// The entry of `patch` named `root`, rebuilt through the tagless API,
-/// enabling round-trip testing (`Patch` -> `replay` -> tagless interpreter).
-/// Entries are rebuilt in authoring order. Returns `None` when no entry is
-/// named `root`, or when `root` reaches a node that reads a later entry (a
-/// feedback edge), a sample player, an oscillator with a phase input or an
-/// envelope gain, which the tagless API does not express.
-pub fn[K, T : ArithSym + DspSym + FilterSym + DelaySym + StereoSym] replay(
-  patch : Patch[K],
-  root~ : String,
-) -> T? {
-  let results : Map[String, T?] = Map([])
-  let read = (input : String) => results.get(input).bind(value => value)
-  for name, node in patch.document.entries {
-    let value : T? = match node {
-      Constant(value~) => Some(@dsp.ArithSym::constant(value))
-      Param(default~) => Some(@dsp.ArithSym::constant(default))
-      OscillatorFrom(input~, waveform~, phase=None) =>
-        read(input).map(v => @dsp.DspSym::oscillator(v, waveform))
-      OscillatorFrom(phase=Some(_), ..) => None
-      Oscillator(waveform~, frequency~) =>
-        Some(
-          @dsp.DspSym::oscillator(@dsp.ArithSym::constant(frequency), waveform),
-        )
-      Noise(seed~) => Some(@dsp.DspSym::noise(seed))
-      SamplePlayer(_) => None
-      Adsr(attack~, decay~, sustain~, release~) =>
-        Some(@dsp.DspSym::adsr(attack, decay, sustain, release))
-      Biquad(input~, mode~, cutoff~, q~) =>
-        read(input).map(v => @dsp.FilterSym::biquad(v, mode, cutoff, q))
-      Delay(input~, max_delay~, delay_time~, feedback~) =>
-        read(input).map(v => {
-          @dsp.DelaySym::delay(v, max_delay, delay_time, feedback)
-        })
-      Gain(envelope=Some(_), ..) => None
-      Gain(input~, envelope=None, amount~) =>
-        read(input).map(v => @dsp.DspSym::gain(v, amount))
-      Mul(left~, right~) =>
-        match (read(left), read(right)) {
-          (Some(a), Some(b)) => Some(@dsp.ArithSym::mul(a, b))
-          _ => None
-        }
-      Mix(left~, right~) =>
-        match (read(left), read(right)) {
-          (Some(a), Some(b)) => Some(@dsp.ArithSym::mix(a, b))
-          _ => None
-        }
-      Clip(input~, threshold~) =>
-        read(input).map(v => @dsp.ArithSym::clip(v, threshold))
-      Output(input~) => read(input).map(v => @dsp.DspSym::output(v))
-      Pan(input~, position~) =>
-        read(input).map(v => @dsp.StereoSym::pan(v, position))
-      StereoMixDown(input~) =>
-        read(input).map(v => @dsp.StereoSym::stereo_mixdown(v))
-    }
-    if name == root {
-      return value
-    }
-    results[name] = value
-  }
-  None
 }

@@ -126,9 +126,6 @@ pub using @graph {
   type Signal,
   type StereoSignal,
   type PatchError,
-
-  // Functions
-  replay,
 }
 
 ///|

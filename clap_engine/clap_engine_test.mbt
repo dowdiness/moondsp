@@ -20,17 +20,18 @@ fn rendered_peak(engine : @clap_engine.ClapSynth, frames : Int32) -> Float {
 }
 
 ///|
-test "default synth template has the expected CLAP binding shape" {
+test "default synth template has the expected node count and compiles" {
   let template = @clap_engine.default_patch()
   @debug.assert_eq(template.length(), 6)
-  // Each parameter a note starts from binds, so its node accepts it.
-  let bindings : Array[@moondsp.Binding[Int32]] = [
-    @moondsp.Binding::param(key=0, node="note", param=Value),
-    @moondsp.Binding::param(key=1, node="filter", param=Cutoff),
-    @moondsp.Binding::param(key=2, node="filter", param=Q),
-    @moondsp.Binding::param(key=3, node="gain", param=Gain),
-  ]
-  ignore(template.with_controls(bindings))
+  ignore(
+    @moondsp.LivePatch(
+      template,
+      @moondsp.DspContext(
+        sample_rate=@moondsp.SampleRate(48000.0),
+        block_size=128,
+      ),
+    ),
+  )
 }
 
 ///|

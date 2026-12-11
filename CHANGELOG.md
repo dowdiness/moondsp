@@ -23,6 +23,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **Direct indexed IR pipeline, production migration off legacy string graph API, and `Signal::remap` / `named` / `replay` cleanup (Phase 2, part 6; #555):**
+  - Added `AnalyzedGraph::analyze_indexed` and `BoundTemplate::of_indexed` so `Patch::build`
+    and `Patch::build_stereo` compile directly from `PatchBuilder` indexed nodes to
+    `CompiledTemplate` without materializing a `GraphDocument` or `"n0"` string node names.
+  - Migrated the remaining production files (`browser/browser_topology_edit.mbt`,
+    `browser/browser_stereo_topology_edit.mbt`, `graph/browser/browser_graph_decode.mbt`,
+    and `graph/browser/browser_graph_host.mbt`) to `Patch::build` / `Patch::build_stereo`
+    and `LivePatch::swap`; zero non-test `.mbt` files now use `Patch([...])`, `Node::*`,
+    `PatchEdit`, or `LivePatch::edit`.
+  - Removed `Signal::named`, `StereoSignal::named`, and `@moondsp.replay` / `@graph.replay`.
+  - Replaced `Signal::remap`'s silent `constant(to_min)` fallback on zero-span or non-finite
+    ranges with `PatchError::InvalidRemapRange`.
+
 - **Typed `#valtype ParamHandle[K]` & `GateHandle[K]`, zero `InvalidGateValue`, and `LiveState[K]` (Phase 2, part 3; #555):**
   - Replaced untyped `ControlHandle` with `#valtype ParamHandle[K]` (numeric parameters/values)
     and `#valtype GateHandle[K]` (envelope gates), resolved via `control(key)` and

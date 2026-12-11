@@ -5,15 +5,6 @@ let topo_edit_gain : @ref.Ref[Double] = Ref(BROWSER_COMPILED_DEFAULT_GAIN)
 let topo_edit_inserted : @ref.Ref[Bool] = Ref(false)
 
 ///|
-/// Inserts so far, naming each inserted node: a deleted name cannot return.
-let topo_edit_insertions : @ref.Ref[Int32] = Ref(0)
-
-///|
-fn topo_edit_inserted_name() -> String {
-  "inserted_gain_\{topo_edit_insertions.val}"
-}
-
-///|
 /// The topology proof controller, its level slot resolved once.
 priv struct TopologyProof {
   topology : @moondsp.LivePatch[String]
@@ -21,18 +12,23 @@ priv struct TopologyProof {
 }
 
 ///|
+fn topo_edit_baseline_patch(level : Double) -> @moondsp.Patch[String] {
+  try! @moondsp.Patch::build(b => b.param("level", default=level))
+}
+
+///|
+fn topo_edit_inserted_patch(level : Double) -> @moondsp.Patch[String] {
+  try! @moondsp.Patch::build(b => {
+    b.param("level", default=level).gain(BROWSER_TOPOLOGY_EDIT_INSERTED_GAIN)
+  })
+}
+
+///|
 let compiled_topology_edit : GraphSlot[TopologyProof] = GraphSlot(compile=fn(
   ctx,
 ) raise {
-  let patch = try! bind_params(
-    try! @moondsp.Patch([
-      ("level", @moondsp.Node::constant(BROWSER_COMPILED_DEFAULT_GAIN)),
-      ("out", @moondsp.Node::output("level")),
-    ]),
-    [("level", Value)],
-  )
   let topology = @moondsp.LivePatch(
-    patch,
+    topo_edit_baseline_patch(BROWSER_COMPILED_DEFAULT_GAIN),
     ctx,
     crossfade_samples=BROWSER_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
     channels=Mono,
@@ -78,17 +74,7 @@ pub fn queue_compiled_topology_edit() -> Bool {
       "compiled_topology_edit.queue: insert already queued",
     )
   }
-  topo_edit_insertions.val += 1
-  let inserted = topo_edit_inserted_name()
-  try
-    topology.edit([
-      @moondsp.PatchEdit::Add(
-        inserted,
-        @moondsp.Node::gain("level", BROWSER_TOPOLOGY_EDIT_INSERTED_GAIN),
-      ),
-      @moondsp.PatchEdit::Replace("out", @moondsp.Node::output(inserted)),
-    ])
-  catch {
+  try topology.swap(topo_edit_inserted_patch(topo_edit_gain.val)) catch {
     error =>
       set_browser_topology_queue_error("compiled_topology_edit.queue", error)
   } noraise {
@@ -115,9 +101,7 @@ pub fn queue_compiled_topology_delete_edit() -> Bool {
       "compiled_topology_delete.queue: no inserted node to delete",
     )
   }
-  try
-    topology.edit_one(@moondsp.PatchEdit::Remove(topo_edit_inserted_name()))
-  catch {
+  try topology.swap(topo_edit_baseline_patch(topo_edit_gain.val)) catch {
     error =>
       set_browser_topology_queue_error("compiled_topology_delete.queue", error)
   } noraise {

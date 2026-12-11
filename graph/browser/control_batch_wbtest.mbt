@@ -3,14 +3,11 @@
 fn mount(
   engine : @lifecycle.Engine[HostGraph],
   context : @moondsp.DspContext,
-  entries : Array[(String, @graph.Node)],
+  patch : @graph.Patch[Int32],
   targets : Array[BrowserTarget],
 ) -> @lifecycle.Mount[HostGraph] raise {
   engine.check_mount()
-  let names = FixedArray::makei(entries.length(), index => entries[index].0)
-  engine.register(
-    compile_host_graph(@graph.Patch(entries), names, targets, context),
-  )
+  engine.register(compile_host_graph(patch, targets, context))
 }
 
 ///|
@@ -48,18 +45,15 @@ test "numeric batches are bounded atomic and mount-local" {
     HostGraph::process,
     capacity=1,
   )
-  let entries = [
-    ("n0", @graph.Node::constant(0.25)),
-    ("n1", @graph.Node::output("n0")),
-  ]
-  let targets = [BrowserTarget::Param(0, @graph.NodeParam::Value)]
-  let sound = mount(engine, ctx, entries, targets)
+  let patch = @graph.Patch::build(b => b.param(0, default=0.25))
+  let targets = [BrowserTarget::Param(0)]
+  let sound = mount(engine, ctx, patch, targets)
   assert_true(sound.live_graph() is Some(_))
   assert_false(update(sound.graph(), [(0, 0.5), (1, 0.75)]))
   assert_true(refused("Unknown control binding", -1))
   sound.unmount()
   assert_true(sound.live_graph() is None)
-  let replacement = mount(engine, ctx, entries, targets)
+  let replacement = mount(engine, ctx, patch, targets)
   let stale : Result[HostGraph, @lifecycle.LifecycleError] = Ok(sound.graph()) catch {
     e => Err(e)
   }
@@ -111,19 +105,16 @@ test "numeric gates retain supplied order and reject atomically" {
     block_size=ctx.block_size(),
     HostGraph::process,
   )
-  let sound = mount(
-    engine,
-    ctx,
-    [
-      ("n0", @graph.Node::constant(99.0)),
-      (
-        "n1",
-        @graph.Node::adsr(attack=0.0, decay=0.0, sustain=0.25, release=0.0),
-      ),
-      ("n2", @graph.Node::output("n1")),
-    ],
-    [BrowserTarget::Gate(1), BrowserTarget::Param(1, @graph.NodeParam::Sustain)],
-  )
+  let patch = @graph.Patch::build(b => {
+    let _ = b.constant(99.0)
+    b
+    .adsr(gate=b.gate(0), attack=0.0, decay=0.0, sustain=0.25, release=0.0)
+    .bind(1, Sustain)
+  })
+  let sound = mount(engine, ctx, patch, [
+    BrowserTarget::Gate(1),
+    BrowserTarget::Param(1),
+  ])
   assert_false(update(sound.graph(), [(0, 1.0), (1, 0.75), (0, 2.0)]))
   assert_true(refused("Gate value must be 0 or 1", 1))
   sound.play()
@@ -150,23 +141,18 @@ test "targets resolve before registration and are independent of authoring array
     HostGraph::process,
     capacity=1,
   )
-  let entries = [
-    ("n0", @graph.Node::constant(99.0)),
-    ("n1", @graph.Node::constant(0.25)),
-    ("n2", @graph.Node::output("n1")),
-  ]
-  let names = FixedArray::makei(entries.length(), index => entries[index].0)
-  let document = @graph.Patch(entries)
-  let orphan : Result[HostGraph, GraphDecodeError] = Ok(
-    compile_host_graph(document, names, [BrowserTarget::Param(0, Value)], ctx),
+  let orphan_json = "{\"nodes\":[{\"type\":\"oscillator\",\"waveform\":\"sine\",\"frequency\":{\"param\":\"f\"}},{\"type\":\"oscillator\",\"waveform\":\"sine\",\"frequency\":440},{\"type\":\"output\",\"input\":1}],\"params\":{\"f\":220}}"
+  let orphan : Result[@graph.Patch[Int32], GraphDecodeError] = Ok(
+    decode_browser_graph(orphan_json, bindings=Map([]), gates=Map([]), targets=[]),
   ) catch {
     error => Err(error)
   }
   guard orphan is Err(InvalidDescription(_, Some(0))) else {
     fail("orphan target rejected")
   }
-  let targets = [BrowserTarget::Param(1, @graph.NodeParam::Value)]
-  let sound = mount(engine, ctx, entries, targets)
+  let patch = @graph.Patch::build(b => b.param(0, default=0.25))
+  let targets = [BrowserTarget::Param(1)]
+  let sound = mount(engine, ctx, patch, targets)
   targets[0] = BrowserTarget::Gate(0)
   sound.play()
   let out = ctx.make_buffer()
@@ -175,4 +161,19 @@ test "targets resolve before registration and are independent of authoring array
   assert_true(update(sound.graph(), [(0, 0.75)]))
   assert_true(engine.process(out) is None)
   assert_true(out.all(x => x == 0.75))
+}
+
+///|
+test "invalid parameter diagnostic retains JSON authoring index across dead nodes" {
+  let json =
+    #|{"nodes":[{"type":"oscillator","waveform":"sine","frequency":220},{"type":"adsr","attack":0,"decay":0,"sustain":1.5,"release":0},{"type":"output","input":1}]}
+  let result : Result[@graph.Patch[Int32], GraphDecodeError] = Ok(
+    decode_browser_graph(json, bindings=Map([]), gates=Map([]), targets=[]),
+  ) catch {
+    error => Err(error)
+  }
+  match result {
+    Err(InvalidDescription(_, Some(1))) => ()
+    _ => fail("expected InvalidDescription naming authoring node index 1")
+  }
 }

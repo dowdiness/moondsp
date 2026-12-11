@@ -619,9 +619,7 @@ test "a player names the instrument whose template makes no pool, apart from the
   // No note would open or close the envelope.
   let ungated = try! @moondsp.Patch::build(b => {
     bind_voice_frame(b)
-    let env = b
-      .adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3)
-      .named("env")
+    let env = b.adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3)
     b.sine(b.constant(440.0)).apply_envelope(env)
   })
   let ungated_sounds = Sounds::new(
@@ -637,7 +635,7 @@ test "a player names the instrument whose template makes no pool, apart from the
     sampler=() => default_test_sampler.to_patch(),
   )
   guard setup_error(ungated_sounds)
-    is Some(InvalidInstrument(instrument, UngatedEnvelope("env"))) else {
+    is Some(InvalidInstrument(instrument, UngatedEnvelope(_))) else {
     fail("an ungated envelope sets up")
   }
   assert_eq(instrument, bass)
@@ -658,12 +656,10 @@ test "Sounds::new parses voice parameters and rejects invalid fields or non-posi
   }
   let refused = (
     error : VoicePatchError,
-    node : String,
     param : @moondsp.NodeParam,
     value : Double,
   ) => {
-    error is InvalidPatch(InvalidParamValue(n, p, v)) &&
-    n == node &&
+    error is InvalidPatch(InvalidParamValue(_, p, v)) &&
     p == param &&
     v == value
   }
@@ -671,12 +667,12 @@ test "Sounds::new parses voice parameters and rejects invalid fields or non-posi
     is Some(InvalidInstrumentVoice(instrument, error)) else {
     fail("a sustain above 1 parses")
   }
-  assert_true(instrument == bass && refused(error, "env", Sustain, 2.0))
+  assert_true(instrument == bass && refused(error, Sustain, 2.0))
   guard sounds_error(only_bass(v => { ..v, lpf_q: 0.0, }))
     is Some(InvalidInstrumentVoice(instrument, error)) else {
     fail("a low-pass Q of 0 parses")
   }
-  assert_true(instrument == bass && refused(error, "lpf", Q, 0.0))
+  assert_true(instrument == bass && refused(error, Q, 0.0))
   guard sounds_error(only_bass(v => { ..v, voices: 0, }))
     is Some(InvalidInstrumentVoice(instrument, NonPositiveVoices(0))) else {
     fail("zero voices parses")
@@ -687,7 +683,7 @@ test "Sounds::new parses voice parameters and rejects invalid fields or non-posi
     is Some(InvalidSamplerVoice(error)) else {
     fail("a sampler sustain above 1 parses")
   }
-  assert_true(refused(error, "env", Sustain, 2.0))
+  assert_true(refused(error, Sustain, 2.0))
   guard sounds_error(i => test_voice(i).to_patch(), sampler={
       ..sampler,
       sustain: 1.0,
@@ -696,7 +692,7 @@ test "Sounds::new parses voice parameters and rejects invalid fields or non-posi
     is Some(InvalidSamplerVoice(error)) else {
     fail("a negative sampler attack parses")
   }
-  assert_true(refused(error, "env", Attack, -1.0))
+  assert_true(refused(error, Attack, -1.0))
 }
 
 ///|

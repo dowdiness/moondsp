@@ -93,21 +93,6 @@ impl FilterSym for Eval with fn biquad(self, _mode, _cutoff, _q) {
 }
 
 ///|
-impl DelaySym for Eval with fn delay(self, _max_delay, _delay, _feedback) {
-  self
-}
-
-///|
-impl StereoSym for Eval with fn pan(self, _pos) {
-  self
-}
-
-///|
-impl StereoSym for Eval with fn stereo_mixdown(a) {
-  a
-}
-
-///|
 fn[T : FilterSym] exercise_filter() -> T {
   @dsp.ArithSym::constant(1.0)
 }

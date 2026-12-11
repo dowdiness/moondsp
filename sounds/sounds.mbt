@@ -8,9 +8,13 @@ fn kick_patch() -> @player.VoicePatch raise @player.VoicePatchError {
   // Pitch sweep 240 -> 60 Hz through the shared voice channel strip.
   @player.VoicePatch::build(voices=DRUM_VOICES, patch => {
     let gate = patch.gate(Gate)
-    let pitch_envelope = patch
-      .adsr(gate~, attack=0.0005, decay=0.04, sustain=0.0, release=0.04)
-      .named("pitch_env")
+    let pitch_envelope = patch.adsr(
+      gate~,
+      attack=0.0005,
+      decay=0.04,
+      sustain=0.0,
+      release=0.04,
+    )
     let pitch_hz = pitch_envelope.map_unit(min=60.0, max=240.0)
     @player.shape_voice_chain(
       patch,

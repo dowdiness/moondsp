@@ -1,22 +1,4 @@
 ///|
-/// Each node's parameter, keyed by the node's name.
-fn node_params(
-  params : Array[(String, @moondsp.NodeParam)],
-) -> Array[@moondsp.Binding[String]] {
-  params.map(param => {
-    @moondsp.Binding::param(key=param.0, node=param.0, param=param.1)
-  })
-}
-
-///|
-fn bind_params(
-  patch : @moondsp.Patch[Unit],
-  params : Array[(String, @moondsp.NodeParam)],
-) -> @moondsp.Patch[String] raise @moondsp.PatchError {
-  patch.with_controls(node_params(params))
-}
-
-///|
 /// The proof graph and the batch each block stages, its slots resolved once.
 priv struct CompiledProof {
   graph : @moondsp.AudioPatch[String]

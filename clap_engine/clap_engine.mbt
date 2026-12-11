@@ -19,18 +19,6 @@ pub const PARAM_RESONANCE : Int32 = 3
 pub const PARAM_PAN : Int32 = 4
 
 ///|
-const NOTE_NODE_NAME : String = "note"
-
-///|
-const FILTER_NODE_NAME : String = "filter"
-
-///|
-const GAIN_NODE_NAME : String = "gain"
-
-///|
-const ENVELOPE_NODE_NAME : String = "env"
-
-///|
 const DEFAULT_SAMPLE_RATE : Double = 48000.0
 
 ///|
@@ -295,17 +283,12 @@ fn ActiveNoteTable::store_handle(
 /// are literals, so building it cannot fail.
 pub fn default_patch() -> @moondsp.Patch[Unit] {
   @moondsp.Patch::build(b => {
-    let note = b.constant(440.0).named(NOTE_NODE_NAME)
-    let env = b
-      .adsr(attack=0.002, decay=0.08, sustain=0.7, release=0.12)
-      .named(ENVELOPE_NODE_NAME)
+    let note = b.constant(440.0)
+    let env = b.adsr(attack=0.002, decay=0.08, sustain=0.7, release=0.12)
     b
     .saw(note)
-    .named("osc")
     .lowpass(cutoff_hz=DEFAULT_CUTOFF_HZ, q=DEFAULT_RESONANCE)
-    .named(FILTER_NODE_NAME)
     .apply_envelope(env, level=1.0)
-    .named(GAIN_NODE_NAME)
   }) catch {
     error => abort("the default synth template is valid: \{error}")
   }
@@ -320,25 +303,20 @@ fn synth_template() -> @moondsp.Patch[@moondsp.Control] {
   @moondsp.Patch::build(b => {
     @moondsp.VoiceParam::Pan.bind_to(b, @moondsp.Control::Pan)
     @moondsp.VoiceParam::Gain.bind_to(b, @moondsp.Control::Velocity)
-    let freq = b.param(Note, default=440.0, unit=MidiToHz).named(NOTE_NODE_NAME)
-    let env = b
-      .adsr(
-        gate=b.gate(Gate),
-        attack=0.002,
-        decay=0.08,
-        sustain=0.7,
-        release=0.12,
-      )
-      .named(ENVELOPE_NODE_NAME)
+    let freq = b.param(Note, default=440.0, unit=MidiToHz)
+    let env = b.adsr(
+      gate=b.gate(Gate),
+      attack=0.002,
+      decay=0.08,
+      sustain=0.7,
+      release=0.12,
+    )
     b
     .saw(freq)
-    .named("osc")
     .lowpass(cutoff_hz=DEFAULT_CUTOFF_HZ, q=DEFAULT_RESONANCE)
-    .named(FILTER_NODE_NAME)
     .bind(Lpf, Cutoff)
     .bind(LpfResonance, Q)
     .apply_envelope(env, level=1.0)
-    .named(GAIN_NODE_NAME)
     .bind(Gain, Gain)
   }) catch {
     error => abort("the default synth template is valid: \{error}")
