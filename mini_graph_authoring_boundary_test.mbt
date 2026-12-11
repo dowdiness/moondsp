@@ -130,9 +130,10 @@ test "Mini graph boundary: sound selects template and controls resolve" {
     (Gain, 0.5),
   ])
   assert_true(
-    bd.runtime.apply(staged(key => bd.runtime.slot(key), resolved)) is Applied,
+    bd.runtime.apply(staged(key => bd.runtime.control(key), resolved))
+    is Applied,
   )
-  bd.runtime.process(ctx)
+  bd.runtime.process()
   assert_true(bd.runtime.left().all(fn(sample) { sample.is_finite() }))
 }
 

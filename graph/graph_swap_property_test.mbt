@@ -63,12 +63,12 @@ fn swap_rig(
       block: rig_block(
         ctx,
         swap.channels(),
-        () => swap.process(ctx),
+        () => swap.process(),
         swap.left(),
         swap.right(),
       ),
       set: (key, value) => swap.set(key, value),
-      set_all: writes => swap.apply(staged(key => swap.slot(key), writes)),
+      set_all: writes => swap.apply(staged(key => swap.control(key), writes)),
       last_rejection: () => swap.last_rejection(),
     },
     queued,
@@ -253,7 +253,7 @@ fn refused_channel_swap_holds(seed : Int32) -> Bool raise {
   let played = rig_block(
     ctx,
     swap.channels(),
-    () => swap.process(ctx),
+    () => swap.process(),
     swap.left(),
     swap.right(),
   )

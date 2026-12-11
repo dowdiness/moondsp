@@ -5,7 +5,7 @@ let stereo_topo_edit_level : @ref.Ref[Double] = Ref(1.0)
 /// The stereo topology proof controller, its level slot resolved once.
 priv struct StereoTopologyProof {
   topology : @moondsp.LivePatch[String]
-  level : @moondsp.ControlSlot
+  level : @moondsp.ControlHandle
 }
 
 ///|
@@ -26,7 +26,7 @@ let compiled_stereo_topology_edit : GraphSlot[StereoTopologyProof] = GraphSlot(c
     crossfade_samples=BROWSER_STEREO_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
     channels=Stereo,
   )
-  let level = topology.slot("level").unwrap()
+  let level = topology.control("level").unwrap()
   { topology, level, }
 })
 
@@ -38,7 +38,7 @@ pub fn init_compiled_stereo_topology_edit_graph(
   sample_rate : Double,
   block_size : Int32,
 ) -> Bool {
-  if compiled_stereo_topology_edit.ensure(sample_rate, block_size) {
+  if compiled_stereo_topology_edit.ensure(sample_rate, block_size) is Some(_) {
     clear_browser_error()
     true
   } else {
@@ -55,7 +55,7 @@ pub fn init_compiled_stereo_topology_edit_graph(
 /// Replace is inherently idempotent — replacing with the same node is a no-op.
 #export_name("queue_compiled_stereo_topology_edit")
 pub fn queue_compiled_stereo_topology_edit() -> Bool {
-  let topology = match compiled_stereo_topology_edit.graph.val {
+  let topology = match compiled_stereo_topology_edit.graph() {
     Some(proof) => proof.topology
     None =>
       return set_browser_not_initialized("compiled_stereo_topology_edit.queue")
@@ -84,7 +84,7 @@ pub fn queue_compiled_stereo_topology_edit() -> Bool {
 /// Update the fixed browser stereo topology-edit level control.
 #export_name("set_compiled_stereo_topology_edit_level")
 pub fn set_compiled_stereo_topology_edit_level(level : Double) -> Bool {
-  if compiled_stereo_topology_edit.graph.val is None {
+  if compiled_stereo_topology_edit.graph() is None {
     return set_browser_not_initialized(
       "compiled_stereo_topology_edit.set_level",
     )
@@ -102,21 +102,21 @@ pub fn process_compiled_stereo_topology_edit_block(
   sample_rate : Double,
   block_size : Int32,
 ) -> Bool {
-  if !compiled_stereo_topology_edit.ensure(sample_rate, block_size) {
+  guard compiled_stereo_topology_edit.ensure(sample_rate, block_size)
+    is Some(proof) else {
     return set_browser_init_error(
       "compiled_stereo_topology_edit.process",
       compiled_stereo_topology_edit.failure(),
     )
   }
-  let proof = compiled_stereo_topology_edit.graph_val()
   let topology = proof.topology
-  if !(topology.set_slot(proof.level, stereo_topo_edit_level.val) is Applied) {
+  if !(topology.set_handle(proof.level, stereo_topo_edit_level.val) is Applied) {
     return set_browser_control_error(
       "compiled_stereo_topology_edit.process",
       topology.last_rejection(),
     )
   }
-  topology.process(compiled_stereo_topology_edit.ctx_val())
+  topology.process()
   clear_browser_error()
   true
 }
@@ -125,7 +125,7 @@ pub fn process_compiled_stereo_topology_edit_block(
 /// Read one sample from the most recent stereo topology-edit browser left block.
 #export_name("compiled_stereo_topology_edit_left_sample")
 pub fn compiled_stereo_topology_edit_left_sample(index : Int32) -> Double {
-  match compiled_stereo_topology_edit.graph.val {
+  match compiled_stereo_topology_edit.graph() {
     Some(proof) => @slot.checked_sample(index, proof.topology.left())
     None => 0.0
   }
@@ -135,7 +135,7 @@ pub fn compiled_stereo_topology_edit_left_sample(index : Int32) -> Double {
 /// Read one sample from the most recent stereo topology-edit browser right block.
 #export_name("compiled_stereo_topology_edit_right_sample")
 pub fn compiled_stereo_topology_edit_right_sample(index : Int32) -> Double {
-  match compiled_stereo_topology_edit.graph.val {
+  match compiled_stereo_topology_edit.graph() {
     Some(proof) => @slot.checked_sample(index, proof.topology.right())
     None => 0.0
   }

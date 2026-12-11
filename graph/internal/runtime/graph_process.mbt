@@ -403,12 +403,11 @@ fn copy_run(
 /// of the one before.
 fn CompiledGraph::render(
   self : CompiledGraph,
-  context : DspContext,
   n : Int32,
   per_sample_from~ : Int32,
   per_sample_until~ : Int32,
 ) -> Unit {
-  let rate = context.sample_rate()
+  let rate = self.compile_sample_rate
   let nodes = self.nodes
   let lanes = self.lanes
   let lane_of = self.lane_of
@@ -462,14 +461,9 @@ fn CompiledGraph::render(
 /// `left` and `right` give: those samples, then zeros, with non-finite
 /// samples replaced by 0.0. A block of no samples or more than the compiled
 /// capacity renders silence.
-pub fn CompiledGraph::process(
-  self : CompiledGraph,
-  context : DspContext,
-  frames? : Int32,
-) -> Unit {
+pub fn CompiledGraph::process(self : CompiledGraph, frames? : Int32) -> Unit {
   self.render_output(
-    context,
-    n=frames.unwrap_or(context.block_size()),
+    n=frames.unwrap_or(self.compiled_buffer_capacity()),
     per_sample_from=self.cycle_from,
     per_sample_until=self.cycle_until,
   )
@@ -480,7 +474,6 @@ pub fn CompiledGraph::process(
 /// sample by sample, as for `render`.
 fn CompiledGraph::render_output(
   self : CompiledGraph,
-  context : DspContext,
   n~ : Int32,
   per_sample_from~ : Int32,
   per_sample_until~ : Int32,
@@ -491,7 +484,7 @@ fn CompiledGraph::render_output(
     self.last_sanitized_count = 0
     return
   }
-  self.render(context, n, per_sample_from~, per_sample_until~)
+  self.render(n, per_sample_from~, per_sample_until~)
   let mut sanitized = sanitize_output(self.left, n)
   if !physical_equal(self.left, self.right) {
     sanitized += sanitize_output(self.right, n)
@@ -503,16 +496,10 @@ fn CompiledGraph::render_output(
 ///|
 /// Replace the non-finite samples of `lane` over `[0, n)` with 0.0 and zero
 /// the rest; the count replaced.
+/// Precondition: `0 < n <= lane.length()` (enforced at `render_output`).
 fn sanitize_output(lane : AudioBuffer, n : Int32) -> Int32 {
-  let clamped = if n > lane.length() {
-    lane.length()
-  } else if n < 0 {
-    0
-  } else {
-    n
-  }
-  let sanitized = @dsp.sanitize_buffer(lane.mut_view(end=clamped))
-  for i in clamped..<lane.length() {
+  let sanitized = @dsp.sanitize_buffer(lane.mut_view(end=n))
+  for i in n..<lane.length() {
     lane.set(i, 0.0)
   }
   sanitized

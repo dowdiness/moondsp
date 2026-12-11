@@ -174,17 +174,17 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
   let staged = () => {
     let keys = templates[current].bindings().keys()
     let count = 1 + gen.next(3)
-    let batch = @graph.ControlUpdate(count)
+    let batch = @graph.ControlUpdate(capacity=count)
     for _ in 0..<count {
       let key = keys[gen.next(keys.length())]
-      batch.set(templates[current].slot(key).unwrap(), drawn_value(gen, key))
+      batch.set(templates[current].control(key).unwrap(), drawn_value(gen, key))
     }
     batch
   }
   let gate_write = (batch : @graph.ControlUpdate[@control.Control]) => {
-    let gate = templates[current].slot(Gate).unwrap()
+    let gate = templates[current].control(Gate).unwrap()
     for entry in 0..<batch.length() {
-      if batch.slot(entry) == gate {
+      if batch.handle(entry) == gate {
         return Some(
           @voice.VoiceRejection::Patch(UnknownKey(Gate, entry=Some(entry))),
         )
@@ -239,15 +239,15 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
         }
         let template = templates[current]
         let keys = template.bindings().keys()
-        let onset = @graph.ControlUpdate(keys.length())
+        let onset = @graph.ControlUpdate(capacity=keys.length())
         for key in keys {
           if !(key is Gate) &&
             controls.get(key) is Some(value) &&
             !value.is_nan() {
-            onset.set(template.slot(key).unwrap(), value)
+            onset.set(template.control(key).unwrap(), value)
           }
         }
-        if template.slot(Gate) is Some(gate) {
+        if template.control(Gate) is Some(gate) {
           onset.set(gate, 1.0)
         }
         let lone = @graph.AudioPatch(template, ctx)
@@ -396,7 +396,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
         let expected_right : Array[Float] = Array::make(64, 0.0)
         for slot in 0..<voices {
           guard graphs[slot] is Some(graph) else { continue }
-          graph.process(ctx)
+          graph.process()
           let out = graph.left()
           for i in 0..<64 {
             expected_left[i] = expected_left[i] + out[i] * centre_left
@@ -523,11 +523,11 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
     guard pool.note_on(Map::from_array(values), into=start) is Applied else {
       return false
     }
-    let onset = @graph.ControlUpdate(values.length() + 1)
+    let onset = @graph.ControlUpdate(capacity=values.length() + 1)
     for entry in values {
-      onset.set(template.slot(entry.0).unwrap(), entry.1)
+      onset.set(template.control(entry.0).unwrap(), entry.1)
     }
-    onset.set(template.slot(Gate).unwrap(), 1.0)
+    onset.set(template.control(Gate).unwrap(), 1.0)
     let lone = @graph.AudioPatch(template, ctx)
     guard lone.restart(onset) is Applied else { return false }
     lones.push(lone)
@@ -567,7 +567,7 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
     let wanted : Array[Array[Float]] = Array::makei(4, _ => Array::make(64, 0.0))
     let mut replaced = 0
     for voice in 0..<voices {
-      lones[voice].process(ctx)
+      lones[voice].process()
       replaced += lones[voice].last_sanitized_count()
       let out = lones[voice].left()
       let pan = @dsp.PanPosition(pans[voice])

@@ -36,10 +36,10 @@ fn keyed(
 /// `controls` staged for the slots `slot` resolves; aborts on a key it does
 /// not resolve.
 fn[K] staged(
-  slot : (K) -> @moondsp.ControlSlot?,
+  slot : (K) -> @moondsp.ControlHandle?,
   controls : Array[(K, Double)],
 ) -> @moondsp.ControlUpdate[K] {
-  let batch = @moondsp.ControlUpdate(controls.length()) catch {
+  let batch = @moondsp.ControlUpdate(capacity=controls.length()) catch {
     NegativeCapacity(_) => abort("a length is not negative")
   }
   for control in controls {

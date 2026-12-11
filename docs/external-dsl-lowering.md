@@ -90,7 +90,7 @@ carrying the first failing binding's index otherwise.
 Rebind whenever the patch changes; bindings are proven against the patch they
 were validated on.
 The `AudioPatch` compiled from it resolves each key once to a slot
-(`slot(key)`) and writes slots: `set_slot(slot, value)` and `apply(update)`
+(`control(key)`) and writes handles: `set_handle(handle, value)` and `apply(update)`
 with a staged `ControlUpdate`; `set(key, value)` resolves and writes in one
 call.
 

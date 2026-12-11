@@ -64,11 +64,11 @@ pub struct VoiceControlBatch {
 /// An empty batch for the voices of `pool`, taking up to `capacity` writes.
 pub fn VoiceControlBatch::VoiceControlBatch(
   pool~ : PoolId,
-  capacity : Int32,
+  capacity~ : Int32,
 ) -> VoiceControlBatch raise @moondsp.ControlUpdateError {
   {
     pool,
-    controls: @moondsp.ControlUpdate(capacity),
+    controls: @moondsp.ControlUpdate(capacity~),
     selection: @moondsp.VoiceSelection(pool.owner.pools[pool.index]),
   }
 }
@@ -85,7 +85,7 @@ pub fn VoiceControlBatch::clear(self : VoiceControlBatch) -> Unit {
 /// (`CapacityExceeded`).
 pub fn VoiceControlBatch::push(
   self : VoiceControlBatch,
-  slot : @moondsp.ControlSlot,
+  slot : @moondsp.ControlHandle,
   value : Double,
 ) -> Unit {
   self.controls.set(slot, value)

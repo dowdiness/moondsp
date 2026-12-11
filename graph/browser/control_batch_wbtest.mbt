@@ -43,7 +43,11 @@ fn context() -> @moondsp.DspContext raise {
 ///|
 test "numeric batches are bounded atomic and mount-local" {
   let ctx = context()
-  let engine = @lifecycle.Engine::Engine(ctx, HostGraph::process, capacity=1)
+  let engine = @lifecycle.Engine::Engine(
+    block_size=ctx.block_size(),
+    HostGraph::process,
+    capacity=1,
+  )
   let entries = [
     ("n0", @graph.Node::constant(0.25)),
     ("n1", @graph.Node::output("n0")),
@@ -103,7 +107,10 @@ test "numeric batches are bounded atomic and mount-local" {
 ///|
 test "numeric gates retain supplied order and reject atomically" {
   let ctx = context()
-  let engine = @lifecycle.Engine::Engine(ctx, HostGraph::process)
+  let engine = @lifecycle.Engine::Engine(
+    block_size=ctx.block_size(),
+    HostGraph::process,
+  )
   let sound = mount(
     engine,
     ctx,
@@ -138,7 +145,11 @@ test "numeric gates retain supplied order and reject atomically" {
 ///|
 test "targets resolve before registration and are independent of authoring arrays" {
   let ctx = context()
-  let engine = @lifecycle.Engine::Engine(ctx, HostGraph::process, capacity=1)
+  let engine = @lifecycle.Engine::Engine(
+    block_size=ctx.block_size(),
+    HostGraph::process,
+    capacity=1,
+  )
   let entries = [
     ("n0", @graph.Node::constant(99.0)),
     ("n1", @graph.Node::constant(0.25)),

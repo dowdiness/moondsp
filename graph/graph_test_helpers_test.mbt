@@ -110,10 +110,10 @@ fn controlled(document : @graph.Patch[Unit]) -> @graph.Patch[Ctl] raise {
 /// `controls` staged for the slots `slot` resolves; aborts on a key it does
 /// not resolve.
 fn[K] staged(
-  slot : (K) -> @graph.ControlSlot?,
+  slot : (K) -> @graph.ControlHandle?,
   controls : Array[(K, Double)],
 ) -> @graph.ControlUpdate[K] {
-  let batch = @graph.ControlUpdate(controls.length()) catch {
+  let batch = @graph.ControlUpdate(capacity=controls.length()) catch {
     NegativeCapacity(_) => abort("a length is not negative")
   }
   for control in controls {
@@ -170,12 +170,12 @@ fn dsp_rig(dsp : @graph.AudioPatch[Ctl], ctx : DspContext) -> GraphRig {
     block: rig_block(
       ctx,
       dsp.channels(),
-      () => dsp.process(ctx),
+      () => dsp.process(),
       dsp.left(),
       dsp.right(),
     ),
     set: (key, value) => dsp.set(key, value),
-    set_all: writes => dsp.apply(staged(key => dsp.slot(key), writes)),
+    set_all: writes => dsp.apply(staged(key => dsp.control(key), writes)),
     last_rejection: () => dsp.last_rejection(),
   }
 }
@@ -218,13 +218,13 @@ fn controller_rig(
       block: rig_block(
         ctx,
         controller.channels(),
-        () => controller.process(ctx),
+        () => controller.process(),
         controller.left(),
         controller.right(),
       ),
       set: (key, value) => controller.set(key, value),
       set_all: writes => {
-        controller.apply(staged(key => controller.slot(key), writes))
+        controller.apply(staged(key => controller.control(key), writes))
       },
       last_rejection: () => controller.last_rejection(),
     },

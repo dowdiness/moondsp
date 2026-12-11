@@ -5,7 +5,7 @@ fn feedback_block_after(rejected : Bool) -> Array[Double] raise {
   if rejected {
     assert_false(process_compiled_block(880.0, 0.0 / 0.0, 48000.0, 4))
   }
-  compiled_graph.val.unwrap().graph.process(compiled_context.val.unwrap())
+  compiled_graph.val.unwrap().graph.process()
   [
     for index in 0..<4 => compiled_output_sample(index)
   ]

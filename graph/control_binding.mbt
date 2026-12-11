@@ -260,15 +260,15 @@ pub fn[K] BindingMap::length(self : BindingMap[K]) -> Int32 {
 /// compiled from that template. Passing it constructs nothing.
 #derive(Debug, Eq)
 #valtype
-pub struct ControlSlot {
+pub struct ControlHandle {
   priv index : Int32
 }
 
 ///|
-pub extend ControlSlot with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend ControlHandle with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub extend ControlSlot with Eq::{not_equal, equal}
+pub extend ControlHandle with Eq::{not_equal, equal}
 
 ///|
 /// An analyzed graph and the control bindings validated against it.
@@ -472,16 +472,16 @@ fn[K] BindingMap::reset_cells(
 
 ///|
 /// The slot of `key`, or `None` when this template does not bind it.
-fn[K : Eq] BoundTemplate::slot(
+fn[K : Eq] BoundTemplate::control(
   self : BoundTemplate[K],
   key : K,
-) -> ControlSlot? {
+) -> ControlHandle? {
   self.bindings.slots.slot(key)
 }
 
 ///|
 /// The slot of `key`, or `None` when these slots set nothing for it.
-fn[K : Eq] SlotTable::slot(self : SlotTable[K], key : K) -> ControlSlot? {
+fn[K : Eq] SlotTable::slot(self : SlotTable[K], key : K) -> ControlHandle? {
   match self.index_of(key) {
     Some(index) => Some({ index, })
     None => None

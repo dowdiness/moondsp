@@ -1,2 +1,2 @@
 ///|
-using @dsp {type AudioBuffer, type DspContext}
+using @dsp {type AudioBuffer}

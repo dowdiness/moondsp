@@ -66,7 +66,7 @@ fn build_bench_minimal_voice() -> Patch[Unit] raise {
 fn build_bench_fm_voice() -> Patch[Unit] raise {
   Patch::build(p => {
     let lfo = p.oscillator_from(p.constant(2.0), waveform=Sine)
-    let freq = lfo.scale_bipolar(from=200.0, to=400.0)
+    let freq = lfo.map_bipolar(min=200.0, max=400.0)
     p
     .oscillator_from(freq, waveform=Sine)
     .lowpass(cutoff_hz=800.0, q=1.0)
@@ -170,7 +170,7 @@ test "bench graph: runtime-control fold-barrier A/B shapes are equivalent" {
       bench_unbound(AnalyzedGraph::analyze(document)),
       ctx,
     )
-    compiled.process(ctx)
+    compiled.process()
     @debug.assert_eq(compiled.left()[0], 5.0)
   }
 }
@@ -248,7 +248,7 @@ test "bench graph: stereo chain hotswap compiles" {
   )
   let patch = build_bench_stereo_chain()
   let hs = LivePatch(patch, ctx, crossfade_samples=128)
-  hs.process(ctx)
+  hs.process()
 }
 
 // ---- Process benchmarks ----
@@ -278,15 +278,15 @@ test "bench/process/runtime_control_fold_barrier_ab" (b : @bench.T) {
     ctx,
   )
   b.bench(name="folded_equivalent/128", fn() {
-    folded.process(ctx)
+    folded.process()
     b.keep(folded.left())
   })
   b.bench(name="retained_gain/128", fn() {
-    retained_gain.process(ctx)
+    retained_gain.process()
     b.keep(retained_gain.left())
   })
   b.bench(name="retained_clip/128", fn() {
-    retained_clip.process(ctx)
+    retained_clip.process()
     b.keep(retained_clip.left())
   })
 }
@@ -298,7 +298,7 @@ test "bench/process/passthrough" (b : @bench.T) {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let compiled = AudioPatch::compile(bench_unbound(nodes), ctx)
     b.bench(name="passthrough/\{block_size}", fn() {
-      compiled.process(ctx)
+      compiled.process()
       b.keep(compiled)
     })
   }
@@ -311,7 +311,7 @@ test "bench/process/minimal_voice" (b : @bench.T) {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let compiled = AudioPatch::compile(bench_unbound(nodes), ctx)
     b.bench(name="minimal_voice/\{block_size}", fn() {
-      compiled.process(ctx)
+      compiled.process()
       b.keep(compiled)
     })
   }
@@ -324,7 +324,7 @@ test "bench/process/fm_voice" (b : @bench.T) {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let compiled = AudioPatch::compile(bench_unbound(nodes), ctx)
     b.bench(name="fm_voice/\{block_size}", fn() {
-      compiled.process(ctx)
+      compiled.process()
       b.keep(compiled)
     })
   }
@@ -337,7 +337,7 @@ test "bench/process/full_voice" (b : @bench.T) {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let compiled = AudioPatch::compile(bench_unbound(nodes), ctx)
     b.bench(name="full_voice/\{block_size}", fn() {
-      compiled.process(ctx)
+      compiled.process()
       b.keep(compiled)
     })
   }
@@ -353,7 +353,7 @@ test "bench/process/feedback_voice" (b : @bench.T) {
       ctx,
     )
     b.bench(name="feedback_voice/\{block_size}", fn() {
-      compiled.process(ctx)
+      compiled.process()
       b.keep(compiled)
     })
   }
@@ -366,7 +366,7 @@ test "bench/process/stereo_chain" (b : @bench.T) {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let compiled = AudioPatch::compile(bench_unbound(nodes), ctx)
     b.bench(name="stereo_chain/\{block_size}", fn() {
-      compiled.process(ctx)
+      compiled.process()
       b.keep(compiled)
       b.keep(compiled.right())
     })
@@ -498,7 +498,7 @@ test "bench/hotswap/minimal_voice" (b : @bench.T) {
       let next = if use_b.val { patch_b } else { patch_a }
       use_b.val = !use_b.val
       try! hs.swap(next)
-      hs.process(ctx)
+      hs.process()
       b.keep(hs)
     })
   }
@@ -516,7 +516,7 @@ test "bench/hotswap/fm_voice" (b : @bench.T) {
       let next = if use_b.val { patch_b } else { patch_a }
       use_b.val = !use_b.val
       try! hs.swap(next)
-      hs.process(ctx)
+      hs.process()
       b.keep(hs)
     })
   }
@@ -534,7 +534,7 @@ test "bench/hotswap/full_voice" (b : @bench.T) {
       let next = if use_b.val { patch_b } else { patch_a }
       use_b.val = !use_b.val
       try! hs.swap(next)
-      hs.process(ctx)
+      hs.process()
       b.keep(hs)
     })
   }
@@ -552,7 +552,7 @@ test "bench/hotswap/stereo_chain" (b : @bench.T) {
       let next = if use_b.val { patch_b } else { patch_a }
       use_b.val = !use_b.val
       try! hs.swap(next)
-      hs.process(ctx)
+      hs.process()
       b.keep(hs)
       b.keep(hs.right())
     })
@@ -581,7 +581,7 @@ test "bench/topology/replace_node" (b : @bench.T) {
     let edit = PatchEdit::Replace("n0", Node::constant(3.0))
     b.bench(name="replace_node/\{block_size}", fn() {
       try! tc.edit_one(edit)
-      tc.process(ctx)
+      tc.process()
       b.keep(tc)
     })
   }
@@ -611,9 +611,9 @@ test "bench/topology/insert_delete_roundtrip" (b : @bench.T) {
         Add(name, Node::gain("n10", 0.9)),
         Replace("n11", Node::output(name)),
       ])
-      tc.process(ctx)
+      tc.process()
       try! tc.edit_one(Remove(name))
-      tc.process(ctx)
+      tc.process()
       b.keep(tc)
     })
   }
@@ -673,7 +673,7 @@ test "bench/process/phase_modulation" (b : @bench.T) {
         ctx,
       )
       b.bench(name="\{name}/\{block_size}", fn() {
-        compiled.process(ctx)
+        compiled.process()
         b.keep(compiled)
       })
     }

@@ -616,7 +616,7 @@ test "a player names the instrument whose template makes no pool, apart from the
     let env = b
       .adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3)
       .named("env")
-    b.sine(440.0).shaped_by(env)
+    b.sine(440.0).apply_envelope(env)
   })
   let ungated_sounds = Sounds::new(
     drum=test_drum,

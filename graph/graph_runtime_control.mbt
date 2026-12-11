@@ -7,7 +7,7 @@ pub(all) enum ControlStatus {
   /// The key is not bound, or the slot names a key the patch does not bind.
   UnknownKey
   /// A slot no key of the patch's template has.
-  UnknownSlot
+  UnknownHandle
   /// A parameter's domain does not hold the converted value.
   InvalidParamValue
   /// A gate takes only 0 or 1.
@@ -44,7 +44,7 @@ pub fn ControlStatus::is_applied(self : ControlStatus) -> Bool {
 #derive(Debug, Eq)
 pub(all) enum PatchRejection[K] {
   UnknownKey(K, entry~ : Int32?)
-  UnknownSlot(ControlSlot, entry~ : Int32?)
+  UnknownHandle(ControlHandle, entry~ : Int32?)
   /// The key, the node and parameter of its target, and the converted value
   /// outside the parameter's domain.
   InvalidParamValue(K, String, NodeParam, Double, entry~ : Int32?)
@@ -120,7 +120,7 @@ fn[K] Rejection::refuse(
       if slot >= 0 && slot < slots.keys.length() {
         UnknownKey
       } else {
-        UnknownSlot
+        UnknownHandle
       }
     Some(target) =>
       match slots.rows[slot].unwrap()[target] {
@@ -186,7 +186,7 @@ fn[K] Rejection::details(self : Rejection[K]) -> PatchRejection[K]? {
     (CapacityExceeded, _) => CapacityExceeded
     (UnknownKey, None) => UnknownKey(self.unbound[0], entry~)
     (UnknownKey, Some(slot)) => UnknownKey(keys[slot], entry~)
-    (UnknownSlot, slot) => UnknownSlot({ index: slot.unwrap(), }, entry~)
+    (UnknownHandle, slot) => UnknownHandle({ index: slot.unwrap(), }, entry~)
     (InvalidParamValue | InvalidGateValue | InvalidValue, slot) => {
       let slot = slot.unwrap()
       match self.slots.rows[slot].unwrap()[self.target.unwrap()] {
@@ -239,7 +239,7 @@ pub struct ControlUpdate[K] {
 ///|
 /// An empty control update taking up to `capacity` writes.
 pub fn[K] ControlUpdate::ControlUpdate(
-  capacity : Int32,
+  capacity~ : Int32,
 ) -> ControlUpdate[K] raise ControlUpdateError {
   guard @runtime.ControlBatch::with_capacity(capacity) is Some(raw) else {
     raise NegativeCapacity(capacity)
@@ -258,7 +258,7 @@ pub fn[K] ControlUpdate::clear(self : ControlUpdate[K]) -> Unit {
 /// until `clear`: `apply` then reports `CapacityExceeded`.
 pub fn[K] ControlUpdate::set(
   self : ControlUpdate[K],
-  slot : ControlSlot,
+  slot : ControlHandle,
   value : Double,
 ) -> Unit {
   ignore(self.raw.push(slot.index, value))
@@ -268,7 +268,7 @@ pub fn[K] ControlUpdate::set(
 /// Stage a gate-on event (`1.0`) for an ADSR gate `slot`.
 pub fn[K] ControlUpdate::gate_on(
   self : ControlUpdate[K],
-  slot : ControlSlot,
+  slot : ControlHandle,
 ) -> Unit {
   ignore(self.raw.push(slot.index, 1.0))
 }
@@ -277,7 +277,7 @@ pub fn[K] ControlUpdate::gate_on(
 /// Stage a gate-off event (`0.0`) for an ADSR gate `slot`.
 pub fn[K] ControlUpdate::gate_off(
   self : ControlUpdate[K],
-  slot : ControlSlot,
+  slot : ControlHandle,
 ) -> Unit {
   ignore(self.raw.push(slot.index, 0.0))
 }
@@ -289,11 +289,11 @@ pub fn[K] ControlUpdate::length(self : ControlUpdate[K]) -> Int32 {
 }
 
 ///|
-/// The slot of the `index`-th staged write, which is below `length()`.
-pub fn[K] ControlUpdate::slot(
+/// The handle of the `index`-th staged write, which is below `length()`.
+pub fn[K] ControlUpdate::handle(
   self : ControlUpdate[K],
   index : Int32,
-) -> ControlSlot {
+) -> ControlHandle {
   { index: self.raw.slot(index), }
 }
 
@@ -312,7 +312,7 @@ pub fn[K] ControlUpdate::value(
 fn[K] SlotTable::check(
   self : SlotTable[K],
   graph : @runtime.CompiledGraph,
-  slot : ControlSlot,
+  slot : ControlHandle,
   value : Double,
   rejection : Rejection[K],
 ) -> ControlStatus {
@@ -334,7 +334,7 @@ fn[K] SlotTable::apply(
   self : SlotTable[K],
   graph : @runtime.CompiledGraph,
   cells : FixedArray[Double],
-  slot : ControlSlot,
+  slot : ControlHandle,
   value : Double,
 ) -> Unit {
   guard self.rows[slot.index] is Some(row) else { return }
@@ -349,7 +349,7 @@ fn[K] SlotTable::write(
   self : SlotTable[K],
   graph : @runtime.CompiledGraph,
   cells : FixedArray[Double],
-  slot : ControlSlot,
+  slot : ControlHandle,
   value : Double,
   rejection : Rejection[K],
 ) -> ControlStatus {
@@ -374,7 +374,7 @@ fn[K] SlotTable::check_update(
   for index in 0..<update.raw.length() {
     let status = self.check(
       graph,
-      update.slot(index),
+      update.handle(index),
       update.raw.value(index),
       rejection,
     )
@@ -395,7 +395,7 @@ fn[K] SlotTable::apply_update(
   update : ControlUpdate[K],
 ) -> Unit {
   for index in 0..<update.raw.length() {
-    self.apply(graph, cells, update.slot(index), update.raw.value(index))
+    self.apply(graph, cells, update.handle(index), update.raw.value(index))
   }
 }
 
@@ -433,20 +433,23 @@ fn[K : Eq] SlotTable::set(
 }
 
 ///|
-/// The slot of `key` in this patch's template, or `None` when it does not
-/// bind `key`.
-pub fn[K : Eq] AudioPatch::slot(self : AudioPatch[K], key : K) -> ControlSlot? {
+/// The control handle of `key` in this patch's template, or `None` when it
+/// does not bind `key`.
+pub fn[K : Eq] AudioPatch::control(
+  self : AudioPatch[K],
+  key : K,
+) -> ControlHandle? {
   self.slots.slot(key)
 }
 
 ///|
-/// Set every target of `slot` to `value`. Allocates nothing.
-pub fn[K] AudioPatch::set_slot(
+/// Set every target of `handle` to `value`. Allocates nothing.
+pub fn[K] AudioPatch::set_handle(
   self : AudioPatch[K],
-  slot : ControlSlot,
+  handle : ControlHandle,
   value : Double,
 ) -> ControlStatus {
-  self.slots.write(self.raw, self.cells, slot, value, self.rejection)
+  self.slots.write(self.raw, self.cells, handle, value, self.rejection)
 }
 
 ///|

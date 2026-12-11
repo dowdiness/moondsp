@@ -2,9 +2,9 @@
 /// The exit deliverable graph, its slots resolved once.
 priv struct ExitDeliverable {
   graph : @moondsp.AudioPatch[String]
-  lfo_rate : @moondsp.ControlSlot
-  cutoff : @moondsp.ControlSlot
-  gain : @moondsp.ControlSlot
+  lfo_rate : @moondsp.ControlHandle
+  cutoff : @moondsp.ControlHandle
+  gain : @moondsp.ControlHandle
 }
 
 ///|
@@ -50,9 +50,9 @@ let exit_deliverable : GraphSlot[ExitDeliverable] = GraphSlot(compile=fn(
     ctx,
     Mono,
   )
-  let lfo_rate = graph.slot("lfo_rate").unwrap()
-  let cutoff = graph.slot("filter").unwrap()
-  let gain = graph.slot("master_gain").unwrap()
+  let lfo_rate = graph.control("lfo_rate").unwrap()
+  let cutoff = graph.control("filter").unwrap()
+  let gain = graph.control("master_gain").unwrap()
   { graph, lfo_rate, cutoff, gain, }
 })
 
@@ -64,7 +64,7 @@ pub fn init_exit_deliverable_graph(
   sample_rate : Double,
   block_size : Int32,
 ) -> Bool {
-  if exit_deliverable.ensure(sample_rate, block_size) {
+  if exit_deliverable.ensure(sample_rate, block_size) is Some(_) {
     clear_browser_error()
     true
   } else {
@@ -78,10 +78,10 @@ pub fn init_exit_deliverable_graph(
 fn write_exit_deliverable(
   context : String,
   exit : ExitDeliverable,
-  slot : @moondsp.ControlSlot,
+  slot : @moondsp.ControlHandle,
   value : Double,
 ) -> Bool {
-  if !(exit.graph.set_slot(slot, value) is Applied) {
+  if !(exit.graph.set_handle(slot, value) is Applied) {
     return set_browser_control_error(context, exit.graph.last_rejection())
   }
   clear_browser_error()
@@ -92,7 +92,7 @@ fn write_exit_deliverable(
 /// Set the LFO rate (Hz) for the exit deliverable.
 #export_name("set_exit_deliverable_lfo_rate")
 pub fn set_exit_deliverable_lfo_rate(rate : Double) -> Bool {
-  guard exit_deliverable.graph.val is Some(exit) else {
+  guard exit_deliverable.graph() is Some(exit) else {
     return set_browser_not_initialized("exit_deliverable.lfo")
   }
   write_exit_deliverable("exit_deliverable.lfo", exit, exit.lfo_rate, rate)
@@ -102,7 +102,7 @@ pub fn set_exit_deliverable_lfo_rate(rate : Double) -> Bool {
 /// Set the filter cutoff (Hz) for the exit deliverable.
 #export_name("set_exit_deliverable_cutoff")
 pub fn set_exit_deliverable_cutoff(cutoff : Double) -> Bool {
-  guard exit_deliverable.graph.val is Some(exit) else {
+  guard exit_deliverable.graph() is Some(exit) else {
     return set_browser_not_initialized("exit_deliverable.cutoff")
   }
   write_exit_deliverable("exit_deliverable.cutoff", exit, exit.cutoff, cutoff)
@@ -112,7 +112,7 @@ pub fn set_exit_deliverable_cutoff(cutoff : Double) -> Bool {
 /// Set the master gain for the exit deliverable.
 #export_name("set_exit_deliverable_gain")
 pub fn set_exit_deliverable_gain(gain : Double) -> Bool {
-  guard exit_deliverable.graph.val is Some(exit) else {
+  guard exit_deliverable.graph() is Some(exit) else {
     return set_browser_not_initialized("exit_deliverable.gain")
   }
   write_exit_deliverable("exit_deliverable.gain", exit, exit.gain, gain)
@@ -125,13 +125,13 @@ pub fn process_exit_deliverable_block(
   sample_rate : Double,
   block_size : Int32,
 ) -> Bool {
-  if !exit_deliverable.ensure(sample_rate, block_size) {
+  guard exit_deliverable.ensure(sample_rate, block_size) is Some(exit) else {
     return set_browser_init_error(
       "exit_deliverable.process",
       exit_deliverable.failure(),
     )
   }
-  exit_deliverable.graph_val().graph.process(exit_deliverable.ctx_val())
+  exit.graph.process()
   clear_browser_error()
   true
 }
@@ -140,7 +140,7 @@ pub fn process_exit_deliverable_block(
 /// Read one sample from the most recent exit deliverable output block.
 #export_name("exit_deliverable_output_sample")
 pub fn exit_deliverable_output_sample(index : Int32) -> Double {
-  match exit_deliverable.graph.val {
+  match exit_deliverable.graph() {
     Some(exit) => @slot.checked_sample(index, exit.graph.left())
     None => 0.0
   }

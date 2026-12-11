@@ -34,13 +34,7 @@ fn keyed_dsp(
   )
   let dsp = @graph.AudioPatch(template, ctx, channels=rig_channels(case.stereo))
   (
-    rig_block(
-      ctx,
-      dsp.channels(),
-      () => dsp.process(ctx),
-      dsp.left(),
-      dsp.right(),
-    ),
+    rig_block(ctx, dsp.channels(), () => dsp.process(), dsp.left(), dsp.right()),
     dsp,
   )
 }
@@ -58,7 +52,7 @@ fn keyed_set_all(
     }
   } else {
     keyed_staged(
-      key => dsp.slot(key),
+      key => dsp.control(key),
       batch => dsp.check(batch),
       batch => dsp.apply(batch),
       () => dsp.last_rejection(),
@@ -71,13 +65,13 @@ fn keyed_set_all(
 /// Stage `controls` by slot and `set_all` them. A key without a slot cannot
 /// be staged: it is reported once the writes staged before it are checked.
 fn keyed_staged(
-  slot : (Int32) -> @graph.ControlSlot?,
+  slot : (Int32) -> @graph.ControlHandle?,
   check_all : (@graph.ControlUpdate[Int32]) -> @graph.ControlStatus,
   set_all : (@graph.ControlUpdate[Int32]) -> @graph.ControlStatus,
   last_rejection : () -> @graph.PatchRejection[Int32]?,
   controls : Array[(Int32, Double)],
 ) -> (@graph.ControlStatus, @graph.PatchRejection[Int32]?)? {
-  let batch = @graph.ControlUpdate(controls.length()) catch {
+  let batch = @graph.ControlUpdate(capacity=controls.length()) catch {
     NegativeCapacity(_) => abort("a length is not negative")
   }
   for control in controls {
@@ -109,7 +103,7 @@ fn rejection_code(
 ) -> @graph.ControlStatus {
   match rejection {
     UnknownKey(_) => UnknownKey
-    UnknownSlot(_) => UnknownSlot
+    UnknownHandle(_) => UnknownHandle
     InvalidParamValue(_, _, _, _, ..) => InvalidParamValue
     InvalidGateValue(_, _, ..) => InvalidGateValue
     InvalidValue(_, _, _, ..) => InvalidValue

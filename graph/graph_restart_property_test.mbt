@@ -63,13 +63,13 @@ fn restart_is_reset_then_apply(seed : Int32) -> Bool raise {
     let value = restart_value(gen, key)
     ignore(restarted.set(key, value))
     ignore(model.set(key, value))
-    restarted.process(ctx)
-    model.process(ctx)
+    restarted.process()
+    model.process()
   }
-  let batch = @graph.ControlUpdate(4)
+  let batch = @graph.ControlUpdate(capacity=4)
   for _ in 0..<(1 + gen.next(4)) {
     let key = gen.next(5)
-    batch.set(template.slot(key).unwrap(), restart_value(gen, key))
+    batch.set(template.control(key).unwrap(), restart_value(gen, key))
   }
   let refused = model.check(batch)
   match (restarted.restart(batch), refused) {
@@ -87,8 +87,8 @@ fn restart_is_reset_then_apply(seed : Int32) -> Bool raise {
     guard restarted.value(cell) == model.value(cell) else { return false }
   }
   for _ in 0..<4 {
-    restarted.process(ctx)
-    model.process(ctx)
+    restarted.process()
+    model.process()
     for i in 0..<64 {
       guard out.get(i) == expected.get(i) else { return false }
     }
@@ -299,7 +299,7 @@ fn cells_follow_model(seed : Int32) -> Bool raise {
       bound.push(target.0)
     }
   }
-  let batch = @graph.ControlUpdate(4)
+  let batch = @graph.ControlUpdate(capacity=4)
   for _ in 0..<(1 + gen.next(12)) {
     match gen.next(5) {
       0 => {
@@ -328,7 +328,7 @@ fn cells_follow_model(seed : Int32) -> Bool raise {
         })
         let mut wanted : (Int32, @graph.PatchRejection[Int32])? = None
         for index, write in writes {
-          batch.set(template.slot(write.0).unwrap(), write.1)
+          batch.set(template.control(write.0).unwrap(), write.1)
           if wanted is None &&
             refusal(write.0, write.1, Some(index)) is Some(rejection) {
             wanted = Some((index, rejection))

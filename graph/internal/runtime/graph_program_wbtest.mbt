@@ -40,19 +40,19 @@ test "program instances own parameters reset and oscillator history" {
     { live: 0, name: "n0", param: NodeParam::Value, domain: Finite, },
     880.0,
   )
-  changed.process(context)
+  changed.process()
   changed.reset_runtime_state()
   for _ in 0..<3 {
-    changed.process(context)
-    untouched.process(context)
-    reference.process(context)
+    changed.process()
+    untouched.process()
+    reference.process()
     assert_same_audio(changed.left(), reference.left())
     assert_same_audio(untouched.left(), reference.left())
   }
   let fresh = program.instantiate()
   changed.reset_runtime_state()
-  changed.process(context)
-  fresh.process(context)
+  changed.process()
+  fresh.process()
   assert_same_audio(changed.left(), fresh.left())
 }
 
@@ -97,14 +97,14 @@ test "transferred mono histories are independent of the old graph" {
       reference.gate(0, true)
     }
     for _ in 0..<3 {
-      old.process(context)
-      reference.process(context)
+      old.process()
+      reference.process()
     }
     next.copy_compatible_runtime_state_from(old)
     for _ in 0..<4 {
-      old.process(context)
-      next.process(context)
-      reference.process(context)
+      old.process()
+      next.process()
+      reference.process()
       assert_same_audio(next.left(), reference.left())
     }
   }
@@ -135,14 +135,14 @@ test "transferred stereo filter and delay histories remain independent" {
   let next = compile_raw(nodes, names, context, Stereo)
   let reference = compile_raw(nodes, names, context, Stereo)
   for _ in 0..<3 {
-    old.process(context)
-    reference.process(context)
+    old.process()
+    reference.process()
   }
   next.copy_compatible_runtime_state_from(old)
   for _ in 0..<4 {
-    old.process(context)
-    next.process(context)
-    reference.process(context)
+    old.process()
+    next.process()
+    reference.process()
     assert_same_audio(next.left(), reference.left())
     assert_same_audio(next.right(), reference.right())
   }
@@ -167,12 +167,12 @@ test "state transfers to the node of the same name, wherever it sits" {
   let reference = compile_raw(in_order, in_order_names, context, Mono)
   let next = compile_raw(swapped, swapped_names, context, Mono)
   for _ in 0..<5 {
-    old.process(context)
-    reference.process(context)
+    old.process()
+    reference.process()
   }
   next.copy_compatible_runtime_state_from(old)
-  next.process(context)
-  reference.process(context)
+  next.process()
+  reference.process()
   assert_same_audio(next.left(), reference.left())
 }
 
@@ -201,7 +201,7 @@ test "a graph compiled at block size 0 holds and renders no samples" {
       Mono,
     )
     assert_true(graph.compiled_buffer_capacity() == 0)
-    graph.process(context)
+    graph.process()
     assert_true(graph.left().length() == 0)
     assert_true(graph.rendered == 0)
   }

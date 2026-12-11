@@ -110,7 +110,7 @@ fn order_render(
   }
   let bits = []
   for _ in 0..<4 {
-    dsp.process(ctx)
+    dsp.process()
     for i in 0..<dsp.left().length() {
       bits.push(dsp.left()[i].reinterpret_as_uint())
     }

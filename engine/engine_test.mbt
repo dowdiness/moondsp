@@ -26,11 +26,11 @@ fn staged(
   template : @graph.Patch[String],
   controls : Array[(String, Double)],
 ) -> @graph.ControlUpdate[String] {
-  let batch = @graph.ControlUpdate(controls.length()) catch {
+  let batch = @graph.ControlUpdate(capacity=controls.length()) catch {
     NegativeCapacity(_) => abort("a length is not negative")
   }
   for control in controls {
-    batch.set(template.slot(control.0).unwrap(), control.1)
+    batch.set(template.control(control.0).unwrap(), control.1)
   }
   batch
 }

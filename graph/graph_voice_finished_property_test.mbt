@@ -102,7 +102,7 @@ fn voice_finishes_when_idle_and_quiet(seed : Int32) -> Bool raise {
         }
       }
     }
-    dsp.process(ctx, frames=length)
+    dsp.process(frames=length)
     let out = dsp.left()
     let silent = Array::makei(length, i => out[i])
       .iter()

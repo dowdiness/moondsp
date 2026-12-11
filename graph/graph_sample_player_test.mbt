@@ -28,7 +28,7 @@ fn sample_graph_render(
   let block = graph.left()
   let rendered = []
   for _ in 0..<blocks {
-    graph.process(context)
+    graph.process()
     for index in 0..<block.length() {
       rendered.push(block[index].to_double())
     }
@@ -78,14 +78,14 @@ test "a topology recompile keeps the context's sample store" {
     crossfade_samples=8,
   )
   let block = topology.left()
-  topology.process(context)
+  topology.process()
   assert_true(block.all(sample => sample == 0.5))
   topology.edit_one(
     @graph.PatchEdit::Replace("amp", @graph.Node::gain("player", 2.0)),
   )
   // Two blocks cross-fade; the third is the recompiled graph alone.
   for _ in 0..<3 {
-    topology.process(context)
+    topology.process()
   }
   assert_true(block.all(sample => sample == 1.0))
 }

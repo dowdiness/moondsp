@@ -88,9 +88,6 @@ let sample_player_probe_store : @ref.Ref[
 ] = Ref(None)
 
 ///|
-let sample_player_probe_context : @ref.Ref[@moondsp.DspContext?] = Ref(None)
-
-///|
 /// Register one second of a 440 Hz sine as sample 0, root pitch 69, and
 /// compile a sample player of it at `pitch` and `speed`, playing the slice
 /// from `begin` to `end`, at 48 kHz in blocks of 128, for the allocation
@@ -123,7 +120,6 @@ pub fn sample_player_probe_init(
   ) catch {
     _ => return 0
   }
-  sample_player_probe_context.val = Some(context)
   let graph = @moondsp.AudioPatch(
     (try! @moondsp.Patch([
       (
@@ -171,17 +167,14 @@ pub fn sample_player_probe_process(
   blocks : Int32,
   reset_every : Int32,
 ) -> Double {
-  guard sample_player_probe_graph.val is Some(graph) &&
-    sample_player_probe_context.val is Some(context) else {
-    return 0.0
-  }
+  guard sample_player_probe_graph.val is Some(graph) else { return 0.0 }
   let output = graph.left()
   let mut sum = 0.0
   for block in 0..<blocks {
     if reset_every > 0 && block % reset_every == 0 {
       graph.reset()
     }
-    graph.process(context)
+    graph.process()
     for index in 0..<output.length() {
       sum = sum + output[index].to_double() * output[index].to_double()
     }

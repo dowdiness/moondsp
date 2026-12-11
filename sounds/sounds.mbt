@@ -11,7 +11,7 @@ fn kick_patch() -> @player.VoicePatch raise @player.VoicePatchError {
       .adsr(attack=0.0005, decay=0.04, sustain=0.0, release=0.04)
       .named("pitch_env")
       .bind_gate(Gate)
-    let pitch_hz = pitch_envelope.scale_unit(from=60.0, to=240.0)
+    let pitch_hz = pitch_envelope.map_unit(min=60.0, max=240.0)
     @player.shape_voice_chain(
       patch,
       patch.sine_from(pitch_hz),

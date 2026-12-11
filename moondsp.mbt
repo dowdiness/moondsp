@@ -73,8 +73,8 @@ pub using @dsp {
   pan_right_gain,
 
   // Tagless compositions
-  scale_bipolar,
-  scale_unit,
+  map_bipolar,
+  map_unit,
   remap,
 }
 
@@ -114,7 +114,7 @@ pub using @graph {
   type ControlUnit,
   type ValueRef,
   type BindingMap,
-  type ControlSlot,
+  type ControlHandle,
   type ControlUpdate,
   type ControlUpdateError,
   type ControlStatus,

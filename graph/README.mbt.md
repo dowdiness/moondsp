@@ -37,8 +37,8 @@ and low-level sample processing:
 |---|---|---|
 | **Authoring** | `Patch`, `PatchBuilder`, `Signal`, `Node`, `NodeKind` | `Patch::build`, `Patch(entries)`, `Patch::with_controls`, `Patch::edit`, `PatchBuilder::sine/saw/square/triangle/adsr/noise/constant/value`, `Signal::lowpass/highpass/bandpass/gain/delay/pan/clip/bind/bind_gate/named` |
 | **Audio Runtime** | `AudioPatch`, `Channels` | `AudioPatch(patch, context, channels?)`, `channels`, `process`, `left`, `right`, `reset`, `has_finished`, `rebind` |
-| **Runtime Control** | `Binding`, `NodeParam`, `BindingMap`, `ControlSlot`, `ControlUpdate`, `ControlStatus`, `ValueRef` | `Binding::param`, `Binding::gate`, `Binding::value`, `Patch::slot`, `Patch::value`, `set`, `set_slot`, `apply`, `check`, `restart`, `value`, `last_rejection` |
-| **Live Editing & Hot-Swap** | `LivePatch`, `PatchEdit` | `LivePatch(patch, context, crossfade_samples?, channels?)`, `swap`, `edit`, `edit_one`, `process`, `set`, `set_slot`, `apply` |
+| **Runtime Control** | `Binding`, `NodeParam`, `BindingMap`, `ControlHandle`, `ControlUpdate`, `ControlStatus`, `ValueRef` | `Binding::param`, `Binding::gate`, `Binding::value`, `Patch::control`, `Patch::value`, `set`, `set_handle`, `apply`, `check`, `restart`, `value`, `last_rejection` |
+| **Live Editing & Hot-Swap** | `LivePatch`, `PatchEdit` | `LivePatch(patch, context, crossfade_samples?, channels?)`, `swap`, `edit`, `edit_one`, `process`, `set`, `set_handle`, `apply` |
 | **Diagnostics & Errors** | `PatchError`, `PatchEditError`, `PatchCompileError`, `LivePatchError`, `LivePatchEditError`, `PatchRejection` | Structured rejection reporting for invalid nodes, edits, bindings, cycles, or channel mismatches; rejected audio-thread controls return a flat `ControlStatus` and `last_rejection()` names the offending key, target, and value |
 
 ## Author, compile, process
@@ -77,7 +77,7 @@ test "compile and process a mono graph" {
   let template = document.with_controls(([] : Array[@graph.Binding[Unit]]))
   let compiled = @graph.AudioPatch(template, context)
 
-  compiled.process(context)
+  compiled.process()
 
   assert_true(compiled.left().all(sample => (sample - 0.2).abs() < 0.000001))
 }
@@ -134,7 +134,7 @@ patch: a parameter binding names a node and `NodeParam` and converts the key's
 value through `unit` times `scale`; a gate binding names an `Adsr` node and
 opens it at 1 and closes it at 0; a value binding names a value the patch's
 owner keeps beside the patch. Each bound key has a slot: resolve it once with
-`Patch::slot` (or the owner's `slot`) and `set_slot(slot, value)` sets every
+`Patch::control` (or the owner's `control`) and `set_handle(handle, value)` sets every
 target of the key. `set(key, value)` resolves and writes. A `ControlUpdate`,
 made with a fixed capacity, stages slot writes that `apply` checks whole before
 applying them in order, returning a flat `ControlStatus`.
@@ -161,20 +161,20 @@ test "retune a compiled graph" {
     @graph.Binding::param(key="level", node="amp", param=Gain),
   ])
   let compiled = @graph.AudioPatch(template, context)
-  let level = template.slot("level").unwrap()
+  let level = template.control("level").unwrap()
   let output = compiled.left()
 
-  compiled.process(context)
+  compiled.process()
   assert_true(output.all(sample => sample == 0.25))
 
-  assert_true(compiled.set_slot(level, 0.75) is Applied)
-  compiled.process(context)
+  assert_true(compiled.set_handle(level, 0.75) is Applied)
+  compiled.process()
   assert_true(output.all(sample => sample == 0.75))
 
-  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(1)
+  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=1)
   batch.set(level, 0.5)
   assert_true(compiled.apply(batch) is Applied)
-  compiled.process(context)
+  compiled.process()
   assert_true(output.all(sample => sample == 0.5))
 }
 ```
@@ -208,7 +208,7 @@ test "compile a stereo graph" {
   let compiled = @graph.AudioPatch(template, context)
   assert_true(compiled.channels() is Stereo)
 
-  compiled.process(context)
+  compiled.process()
 
   assert_true(compiled.left().all(sample => sample > 0.99))
   assert_true(compiled.right().all(sample => sample.abs() < 0.000001))
@@ -247,7 +247,7 @@ test "modulate a carrier's phase" {
   ])
   let compiled = @graph.AudioPatch(template, context)
   assert_true(compiled.set("index", 0.5) is Applied)
-  compiled.process(context)
+  compiled.process()
 
   // The same operators, ticked directly.
   let modulator = @dsp.Oscillator()
@@ -293,7 +293,7 @@ test "replace a graph at a block boundary" {
       _ => true
     },
   )
-  hot_swap.process(context)
+  hot_swap.process()
 
   assert_true(hot_swap.left().all(sample => sample == 0.75))
 }

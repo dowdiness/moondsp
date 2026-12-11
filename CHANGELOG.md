@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **Graph & control runtime ergonomics (Phase 2, part 1; #555):**
+  - Removed the redundant `DspContext` argument from `AudioPatch::process`,
+    `LivePatch::process`, `CompiledGraph::process`, `DspHotSwap::process`, and
+    the internal `engine/lifecycle` render callback; each compiled graph uses
+    its compile-time sample rate and defaults `frames` to its compiled buffer
+    capacity.
+  - Renamed `ControlSlot` → `ControlHandle`, `UnknownSlot` → `UnknownHandle`,
+    `Patch`/`AudioPatch`/`LivePatch`/`VoicePool::slot` → `control`,
+    `AudioPatch`/`LivePatch::set_slot` → `set_handle`,
+    `ControlUpdate::slot` → `handle`, and labeled `ControlUpdate(capacity~)` and `VoiceControlBatch(pool~, capacity~)`.
+  - Renamed `Signal::shaped_by` → `Signal::apply_envelope`,
+    `scale_bipolar(from~, to~)` → `map_bipolar(min~, max~)`, and
+    `scale_unit(from~, to~)` → `map_unit(min~, max~)` across `graph` and `dsp`.
+
 - **Zero-allocation slice views (`MutArrayView[Float]`, `#valtype StereoView`) & `shorter_blocks` removal (Phase 1, part 2; #555):**
   - Removed custom `BufferView` wrapper and legacy `AudioBuffer` `#alias(every)` /
     `#alias(exists)` aliases in favor of MoonBit's native `ArrayView[Float]` and

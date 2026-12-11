@@ -9,7 +9,7 @@ using @graph {
   type ControlUpdate,
   type Binding,
   type BindingMap,
-  type ControlSlot,
+  type ControlHandle,
   type AudioPatch,
   type PatchCompileError,
   type PatchRejection,
@@ -457,9 +457,9 @@ priv struct Voicing {
   /// pool's.
   follows : AudioPatch[@control.Control]
   /// The slot of each key of `template`, in key order.
-  slots : FixedArray[ControlSlot]
+  slots : FixedArray[ControlHandle]
   /// The slot of `Gate`, or `None` when the graph has no envelope to gate.
-  gate : ControlSlot?
+  gate : ControlHandle?
   frame : VoiceFrame
   /// By slot of `template`: the bus the voice follows for that key, if any,
   /// a function of exact time `num / den` in the caller's clock (ADR-0019
@@ -473,8 +473,8 @@ priv struct Voicing {
 ///|
 fn Voicing::Voicing(
   patch : Patch[@control.Control],
-  slots : FixedArray[ControlSlot],
-  gate : ControlSlot?,
+  slots : FixedArray[ControlHandle],
+  gate : ControlHandle?,
   context : DspContext,
 ) -> Voicing raise VoicePoolError {
   let graph = AudioPatch(patch, context, channels=Mono) catch {
@@ -555,7 +555,7 @@ pub struct VoicePool {
   priv slots : FixedArray[VoiceSlot]
   priv mut patch : Patch[@control.Control]
   /// The slot of `Gate` in `template`, which no staged batch may write.
-  priv mut gate : ControlSlot?
+  priv mut gate : ControlHandle?
   priv mut envelope : Envelope
   /// A note's onset values, staged by the slots of `template`.
   priv mut onset : ControlUpdate[@control.Control]
@@ -606,9 +606,9 @@ fn prepare_voicings(
   }
   let keys = patch.bindings().keys()
   let slots = FixedArray::makei(keys.length(), index => {
-    patch.slot(keys[index]).unwrap()
+    patch.control(keys[index]).unwrap()
   })
-  let gate = patch.slot(@control.Control::Gate)
+  let gate = patch.control(@control.Control::Gate)
   let voicings = []
   for _ in 0..<count {
     voicings.push(Voicing(patch, slots, gate, context))
@@ -621,7 +621,7 @@ fn prepare_voicings(
 fn onset_batch(
   patch : Patch[@control.Control],
 ) -> ControlUpdate[@control.Control] {
-  ControlUpdate(patch.bindings().keys().length()) catch {
+  ControlUpdate(capacity=patch.bindings().keys().length()) catch {
     NegativeCapacity(_) => abort("a key count is not negative")
   }
 }
@@ -641,7 +641,7 @@ pub fn VoicePool::VoicePool(
   {
     slots: FixedArray::makei(max_voices, i => VoiceSlot(i, voicings[i])),
     patch,
-    gate: patch.slot(@control.Control::Gate),
+    gate: patch.control(@control.Control::Gate),
     envelope: Envelope::of(patch.bindings()),
     onset: onset_batch(patch),
     onset_held: false,
@@ -672,7 +672,7 @@ pub fn VoicePool::set_patch(
     }
   }
   self.patch = patch
-  self.gate = patch.slot(@control.Control::Gate)
+  self.gate = patch.control(@control.Control::Gate)
   self.envelope = Envelope::of(patch.bindings())
   self.onset = onset_batch(patch)
 }
@@ -681,12 +681,12 @@ pub fn VoicePool::set_patch(
 /// The slot of `key` in this pool's template, or `None` when it does not bind
 /// `key`. A staged batch for this pool's voices names these slots;
 /// `set_template` gives the pool new ones.
-pub fn VoicePool::slot(
+pub fn VoicePool::control(
   self : VoicePool,
   key : @control.Control,
-) -> ControlSlot? {
+) -> ControlHandle? {
   guard !(key is Gate) else { return None }
-  self.patch.slot(key)
+  self.patch.control(key)
 }
 
 ///|
@@ -888,7 +888,7 @@ pub fn VoicePool::update_follows(
       }
       voicing.lasts[index] = value
       ignore(
-        voicing.follows.set_slot(voicing.slots[index], value.unwrap_or(0.0)),
+        voicing.follows.set_handle(voicing.slots[index], value.unwrap_or(0.0)),
       )
     }
   }
@@ -912,7 +912,7 @@ pub fn VoicePool::note_off(
 /// Write `Gate` = 0.
 fn Voicing::close_gates(self : Voicing) -> Unit {
   if self.gate is Some(gate) {
-    ignore(self.graph.set_slot(gate, 0.0))
+    ignore(self.graph.set_handle(gate, 0.0))
   }
 }
 
@@ -1049,7 +1049,7 @@ fn VoicePool::refuse_gate(
 ) -> VoiceStatus {
   guard self.gate is Some(gate) else { return Applied }
   for entry in 0..<batch.length() {
-    if batch.slot(entry) == gate {
+    if batch.handle(entry) == gate {
       return self.refusal.gate_entry(entry)
     }
   }
@@ -1348,7 +1348,7 @@ pub fn VoicePool::process(
       continue
     }
     let graph = slot.playing.graph
-    graph.process(self.context, frames=sample_count)
+    graph.process(frames=sample_count)
     sanitized += graph.last_sanitized_count()
     let mono_buffer = graph.left()
     let slot_samples = if mono_buffer.length() < sample_count {

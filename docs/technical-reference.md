@@ -706,16 +706,16 @@ Current runtime control support:
   `InvalidValueRange`, or a key bound twice to the same target
   (`DuplicateParamBinding`, `DuplicateGateBinding`, `DuplicateValueBinding`).
   A variant about one binding carries that binding's index in `bindings`.
-- A bound key resolves once, off the audio thread, to a `ControlSlot`:
+- A bound key resolves once, off the audio thread, to a `ControlHandle`:
   `Patch::slot(key)`, or `slot(key)` on a patch owner, returns
-  `None` when the key is unbound. `set_slot(slot, value) ->
+  `None` when the key is unbound. `set_handle(handle, value) ->
   ControlStatus` writes every target of the slot without scanning
   keys: a parameter target takes `unit.convert(value) * scale`, which must lie
   in its parameter's domain; a gate target takes `1.0` (open) or `0.0`
   (close). The slot's targets are checked first, then applied. `Applied` means
   applied. A write allocates nothing, applied or rejected, so it may run on
   the audio thread. `set(key, value)` resolves the key and writes it.
-- `ControlUpdate[K]` stages writes by slot. `ControlUpdate(capacity)` is made
+- `ControlUpdate[K]` stages writes by slot. `ControlUpdate(capacity~)` is made
   off the audio thread and raises `ControlUpdateError::NegativeCapacity` for a
   negative capacity; `clear()` empties it and `set(slot, value)` (plus
   `gate_on(slot)` / `gate_off(slot)`) stages a write without allocating. A
@@ -726,17 +726,17 @@ Current runtime control support:
   without applying anything, so a caller can check several patches before
   changing any.
 - `ControlStatus` is a field-less enum, so returning one allocates
-  nothing: `Applied`, `UnknownKey`, `UnknownSlot` (a slot past the patch's
+  nothing: `Applied`, `UnknownKey`, `UnknownHandle` (a slot past the patch's
   keys), `InvalidParamValue`, `InvalidGateValue`, `InvalidValue`, or
   `CapacityExceeded`. The owner records the details in place, and
   `last_rejection() -> PatchRejection[K]?` reads them off the audio thread:
-  `UnknownKey(K)`, `UnknownSlot(ControlSlot)`, `InvalidParamValue(K, String,
+  `UnknownKey(K)`, `UnknownHandle(ControlHandle)`, `InvalidParamValue(K, String,
   NodeParam, Double)` (the key, its target's node and parameter, and the
   converted value), `InvalidGateValue(K, Double)`, `InvalidValue(K,
   String, Double)`, or `CapacityExceeded`. Each but the last also
   carries `entry~ : Int32?`. It reads its key from the patch by slot, and
   stays until the next rejection; reading it allocates.
-- `AudioPatch` and `LivePatch` share `slot`, `set_slot`, `set`, `apply`, and
+- `AudioPatch` and `LivePatch` share `control`, `set_handle`, `set`, `apply`, and
   `last_rejection`. `LivePatch` keeps the slots of the patch it was made from:
   a replacement patch that does not bind a slot's key reports `UnknownKey` for
   it.
@@ -823,7 +823,7 @@ The table is the parameter domains' only statement in code
 (`PatchError::InvalidParamValue`), `Patch::edit` with the edit's index
 (`PatchError::Edit(index, InvalidParamValue(..))`), compile rejects a cutoff not below
 the compile rate's Nyquist frequency and a delay line longer than 2^24 samples
-at the compile rate, and `set_slot` / `set` / `apply` reject
+at the compile rate, and `set_handle` / `set` / `apply` reject
 a slot whose converted value lies outside it. A voice applies the same
 domains: a note whose onset value puts a target outside its domain is
 rejected whole, so `note("60").lpf(30000)` at 48 kHz plays nothing, and a
@@ -880,7 +880,7 @@ let compiled = AudioPatch(patch, context)
 let gate = patch.slot("gate").unwrap()
 let level = patch.slot("level").unwrap()
 let cutoff = patch.slot("cutoff").unwrap()
-let update = ControlUpdate(3)
+let update = ControlUpdate(capacity=3)
 // Per block:
 update.clear()
 update.gate_on(gate)
@@ -906,7 +906,7 @@ Current semantics:
   - if any write in the update is invalid, none of them are applied
   - if the update succeeds, all writes are committed before the next
     `process(...)` call
-- `set_slot(...)` is the single-slot form of the same runtime API
+- `set_handle(...)` is the single-slot form of the same runtime API
 - `check(...)` does not mutate audible patch state.
   Multi-voice effects fill a `VoiceSelection`, preallocated for one pool's
   voices, and `apply` a batch to it: every selected voice's graph checks the
@@ -1189,7 +1189,7 @@ Current semantics:
 - the internal swap state is `Playing` or `Switching`; queueing constructs the
   completion state before rendering. Fade progress is mutable preallocated state,
   so completing either a cut or a crossfade does not allocate on the render path
-- runtime `set_slot(...)` / `set(...)` / `apply(...)` target the active patch
+- runtime `set_handle(...)` / `set(...)` / `apply(...)` target the active patch
   when no swap is pending
 - while a queued graph is taking over, a control is checked against the
   active graph and the pending graph, each through its own targets for the
@@ -1427,7 +1427,7 @@ Minimum set needed for a useful synthesizer:
 | `FeedbackWrite` | Write to feedback register |
 | `Range` | Map [-1,1] to [min,max]: `(input + 1) / 2 * (max - min) + min` |
 | `range()` | Composed `ArithSym` function — maps [-1,1] to [min,max] using arithmetic; no new enum variant |
-| `remap()` / `scale_bipolar()` / `scale_unit()` | Composed `ArithSym` functions — linear range mapping; no new enum variant |
+| `remap()` / `map_bipolar()` / `map_unit()` | Composed `ArithSym` functions — linear range mapping; no new enum variant |
 
 ---
 

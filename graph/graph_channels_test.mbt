@@ -94,9 +94,9 @@ fn channel_keeping_holds(seed : Int32) -> Bool raise {
   let left_ref = left_mono.left()
   let right_ref = right_mono.left()
   for _ in 0..<12 {
-    left_mono.process(ctx)
-    right_mono.process(ctx)
-    dsp.process(ctx)
+    left_mono.process()
+    right_mono.process()
+    dsp.process()
     for i in 0..<64 {
       let (want_left, want_right) = if mixed_down {
         let mean = (left_ref[i] + right_ref[i]) * 0.5

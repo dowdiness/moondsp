@@ -4,11 +4,11 @@
 priv struct CompiledStereoProof {
   graph : @moondsp.AudioPatch[String]
   batch : @moondsp.ControlUpdate[String]
-  freq : @moondsp.ControlSlot
-  gain : @moondsp.ControlSlot
-  pan : @moondsp.ControlSlot
-  delay : @moondsp.ControlSlot
-  cutoff : @moondsp.ControlSlot
+  freq : @moondsp.ControlHandle
+  gain : @moondsp.ControlHandle
+  pan : @moondsp.ControlHandle
+  delay : @moondsp.ControlHandle
+  cutoff : @moondsp.ControlHandle
 }
 
 ///|
@@ -64,12 +64,20 @@ let compiled_stereo : GraphSlot[CompiledStereoProof] = GraphSlot(compile=fn(
     ctx,
     Stereo,
   )
-  let freq = graph.slot("osc").unwrap()
-  let gain = graph.slot("feedback_gain").unwrap()
-  let pan = graph.slot("pan").unwrap()
-  let delay = graph.slot("delay").unwrap()
-  let cutoff = graph.slot("filter").unwrap()
-  { graph, batch: @moondsp.ControlUpdate(5), freq, gain, pan, delay, cutoff, }
+  let freq = graph.control("osc").unwrap()
+  let gain = graph.control("feedback_gain").unwrap()
+  let pan = graph.control("pan").unwrap()
+  let delay = graph.control("delay").unwrap()
+  let cutoff = graph.control("filter").unwrap()
+  {
+    graph,
+    batch: @moondsp.ControlUpdate(capacity=5),
+    freq,
+    gain,
+    pan,
+    delay,
+    cutoff,
+  }
 })
 
 ///|
@@ -79,7 +87,7 @@ pub fn init_compiled_stereo_graph(
   sample_rate : Double,
   block_size : Int32,
 ) -> Bool {
-  if compiled_stereo.ensure(sample_rate, block_size) {
+  if compiled_stereo.ensure(sample_rate, block_size) is Some(_) {
     clear_browser_error()
     true
   } else {
@@ -99,7 +107,7 @@ pub fn process_compiled_stereo_block(
   sample_rate : Double,
   block_size : Int32,
 ) -> Bool {
-  if !compiled_stereo.ensure(sample_rate, block_size) {
+  guard compiled_stereo.ensure(sample_rate, block_size) is Some(proof) else {
     return set_browser_init_error(
       "compiled_stereo.process",
       compiled_stereo.failure(),
@@ -112,7 +120,6 @@ pub fn process_compiled_stereo_block(
       "loop gain \{gain} outside 0..\{BROWSER_COMPILED_MAX_FEEDBACK_GAIN}",
     )
   }
-  let proof = compiled_stereo.graph_val()
   let batch = proof.batch
   batch.clear()
   batch.set(proof.freq, freq)
@@ -126,7 +133,7 @@ pub fn process_compiled_stereo_block(
       proof.graph.last_rejection(),
     )
   }
-  proof.graph.process(compiled_stereo.ctx_val())
+  proof.graph.process()
   clear_browser_error()
   true
 }
@@ -135,7 +142,7 @@ pub fn process_compiled_stereo_block(
 /// Read one sample from the most recent compiled stereo left block.
 #export_name("compiled_stereo_left_sample")
 pub fn compiled_stereo_left_sample(index : Int32) -> Double {
-  match compiled_stereo.graph.val {
+  match compiled_stereo.graph() {
     Some(proof) => @slot.checked_sample(index, proof.graph.left())
     None => 0.0
   }
@@ -145,7 +152,7 @@ pub fn compiled_stereo_left_sample(index : Int32) -> Double {
 /// Read one sample from the most recent compiled stereo right block.
 #export_name("compiled_stereo_right_sample")
 pub fn compiled_stereo_right_sample(index : Int32) -> Double {
-  match compiled_stereo.graph.val {
+  match compiled_stereo.graph() {
     Some(proof) => @slot.checked_sample(index, proof.graph.right())
     None => 0.0
   }

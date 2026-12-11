@@ -18,7 +18,7 @@ fn document(nodes : Array[(String, @graph.Node)]) -> @graph.Patch[Unit] {
 
 ///|
 fn[K] batch(capacity : Int32) -> @graph.ControlUpdate[K] {
-  @graph.ControlUpdate(capacity) catch {
+  @graph.ControlUpdate(capacity~) catch {
     _ => abort("batch")
   }
 }
@@ -168,11 +168,11 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
   let mixed = mixdown_dsp.left()
   let mut sum = 0.0
   for _ in 0..<blocks {
-    mono_dsp.process(context)
+    mono_dsp.process()
     sum = sum + out[5].to_double()
-    stereo_dsp.process(context)
+    stereo_dsp.process()
     sum = sum + left[9].to_double() + right[99].to_double()
-    mixdown_dsp.process(context)
+    mixdown_dsp.process()
     sum = sum + mixed[77].to_double()
   }
   sum
@@ -199,7 +199,7 @@ pub fn render_feedback(blocks : Int32) -> Double {
   let out = dsp.left()
   let mut sum = 0.0
   for _ in 0..<blocks {
-    dsp.process(context)
+    dsp.process()
     sum = sum + out[31].to_double()
   }
   sum
@@ -251,9 +251,9 @@ pub fn render_hot_swap(blocks : Int32) -> Double {
   let right = stereo_swap.right()
   let mut sum = 0.0
   for _ in 0..<blocks {
-    swap.process(context)
+    swap.process()
     sum = sum + out[64].to_double()
-    stereo_swap.process(context)
+    stereo_swap.process()
     sum = sum + left[32].to_double() + right[96].to_double()
   }
   sum
@@ -296,9 +296,9 @@ pub fn read_outputs(blocks : Int32) -> Double {
   ]
   let mut sum = 0.0
   for i in 0..<blocks {
-    outputs.dsp.process(context)
-    outputs.swap.process(context)
-    outputs.controller.process(context)
+    outputs.dsp.process()
+    outputs.swap.process()
+    outputs.controller.process()
     let read = readers[i % 2]
     let swap = outputs.swap.left()
     let controller = outputs.controller.right()
@@ -375,8 +375,8 @@ fn keyed(context : @dsp.DspContext) -> @graph.AudioPatch[Int32] {
 
 ///|
 /// The slot of `key` in `dsp`.
-fn slot(dsp : @graph.AudioPatch[Int32], key : Int32) -> @graph.ControlSlot {
-  guard dsp.slot(key) is Some(slot) else { abort("slot") }
+fn slot(dsp : @graph.AudioPatch[Int32], key : Int32) -> @graph.ControlHandle {
+  guard dsp.control(key) is Some(slot) else { abort("slot") }
   slot
 }
 
@@ -389,10 +389,10 @@ pub fn keyed_set(blocks : Int32) -> Double {
   let out = dsp.left()
   let mut sum = 0.0
   for i in 0..<blocks {
-    guard dsp.set_slot(gain, 0.25 + (i % 4).to_double() * 0.125) is Applied else {
+    guard dsp.set_handle(gain, 0.25 + (i % 4).to_double() * 0.125) is Applied else {
       abort("write")
     }
-    dsp.process(context)
+    dsp.process()
     sum = sum + out[17].to_double()
   }
   sum
@@ -428,17 +428,18 @@ pub fn keyed_set_rejected(blocks : Int32) -> Double {
   let mut sum = 0.0
   for i in 0..<blocks {
     if i % 2 == 0 {
-      guard dsp.set_slot(cutoff, 500.0 + (i % 9).to_double() * 100.0) is Applied else {
+      guard dsp.set_handle(cutoff, 500.0 + (i % 9).to_double() * 100.0)
+        is Applied else {
         abort("write")
       }
     } else {
-      guard dsp.set_slot(cutoff, 30000.0)
+      guard dsp.set_handle(cutoff, 30000.0)
         is @graph.ControlStatus::InvalidParamValue &&
         dsp.set(9, 1.0) is @graph.ControlStatus::UnknownKey else {
         abort("rejected write")
       }
     }
-    dsp.process(context)
+    dsp.process()
     sum = sum + out[17].to_double()
   }
   sum
@@ -456,7 +457,7 @@ pub fn keyed_set_all(blocks : Int32) -> Double {
   let mut sum = 0.0
   for _ in 0..<blocks {
     guard dsp.apply(batch) is Applied else { abort("set_all") }
-    dsp.process(context)
+    dsp.process()
     sum = sum + out[17].to_double()
   }
   sum
@@ -478,7 +479,7 @@ pub fn keyed_batch_changing(blocks : Int32) -> Double {
     batch.set(gain, 0.25 + (i % 4).to_double() * 0.125)
     batch.set(frequency, 220.0 + (i % 7).to_double() * 10.0)
     guard dsp.apply(batch) is Applied else { abort("set_all") }
-    dsp.process(context)
+    dsp.process()
     sum = sum + out[17].to_double()
   }
   sum
@@ -732,8 +733,8 @@ pub fn voice_controls(blocks : Int32) -> Double {
   let handles = sounding_voices(pool, Onset::{
     values: FixedArray::make(2, 0.0),
   })
-  let note = pool.slot(Note).unwrap()
-  let cutoff = pool.slot(Lpf).unwrap()
+  let note = pool.control(Note).unwrap()
+  let cutoff = pool.control(Lpf).unwrap()
   let batch = batch(2)
   let selection = @voice.VoiceSelection(pool)
   let output = @dsp.StereoBuffer::filled(128)
@@ -773,9 +774,9 @@ pub fn voice_controls_rejected(blocks : Int32) -> Double {
   let handles = sounding_voices(pool, Onset::{
     values: FixedArray::make(2, 0.0),
   })
-  let note = pool.slot(Note).unwrap()
-  let cutoff = pool.slot(Lpf).unwrap()
-  let gate = template.slot(Gate).unwrap()
+  let note = pool.control(Note).unwrap()
+  let cutoff = pool.control(Lpf).unwrap()
+  let gate = template.control(Gate).unwrap()
   let unstarted = @voice.StartedNote().handle()
   let batch = batch(2)
   let selection = @voice.VoiceSelection(pool)

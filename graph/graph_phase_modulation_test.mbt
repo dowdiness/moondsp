@@ -25,10 +25,10 @@ fn pm_dsp(document : @graph.Patch[Unit]) -> @graph.AudioPatch[Ctl] raise {
 fn pm_play(
   dsp : @graph.AudioPatch[Ctl],
   sizes : Array[Int32],
-) -> Array[Double]? raise {
+) -> Array[Double]? {
   let samples = []
   for size in sizes {
-    dsp.process(DspContext(sample_rate=pm_rate(), block_size=size))
+    dsp.process(frames=size)
     guard dsp.last_sanitized_count() == 0 else { return None }
     for i in 0..<size {
       samples.push(dsp.left()[i].to_double())

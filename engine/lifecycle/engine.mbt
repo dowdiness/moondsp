@@ -35,10 +35,10 @@ priv struct Instance[G] {
 
 ///|
 pub struct Engine[G] {
-  priv context : @dsp.DspContext
+  priv block_size : Int32
   priv slots : FixedArray[Instance[G]?]
   /// Render one block of the graph and give its mono output.
-  priv render : (G, @dsp.DspContext) -> ArrayView[Float]
+  priv render : (G) -> ArrayView[Float]
   priv mut state : EngineState
 }
 
@@ -51,14 +51,17 @@ pub struct Mount[G] {
 
 ///|
 pub fn[G] Engine::Engine(
-  context : @dsp.DspContext,
-  render : (G, @dsp.DspContext) -> ArrayView[Float],
+  block_size~ : Int32,
+  render : (G) -> ArrayView[Float],
   capacity~ : Int32 = 16,
 ) -> Engine[G] raise LifecycleError {
-  guard capacity > 0 && context.block_size() > 0 else {
-    raise InvalidConfiguration
+  guard capacity > 0 && block_size > 0 else { raise InvalidConfiguration }
+  {
+    block_size,
+    render,
+    slots: FixedArray::make(capacity, None),
+    state: Mounting,
   }
-  { context, render, slots: FixedArray::make(capacity, None), state: Mounting, }
 }
 
 ///|
@@ -145,12 +148,9 @@ pub fn[G] Engine::process(
   output : @dsp.AudioBuffer,
 ) -> LifecycleError? {
   guard !(self.state is Closed) else { return Some(EngineClosed) }
-  guard output.length() == self.context.block_size() else {
+  guard output.length() == self.block_size else {
     return Some(
-      BufferSizeMismatch(
-        expected=self.context.block_size(),
-        actual=output.length(),
-      ),
+      BufferSizeMismatch(expected=self.block_size, actual=output.length()),
     )
   }
   output.fill(0.0)
@@ -158,7 +158,7 @@ pub fn[G] Engine::process(
     if slot is Some(instance) &&
       instance.playing &&
       instance.state is Live(graph) {
-      let rendered = (self.render)(graph, self.context)
+      let rendered = (self.render)(graph)
       for i in 0..<output.length() {
         output.set(i, output.get(i) + rendered[i])
       }

@@ -68,15 +68,12 @@ const BROWSER_TEST_FEEDBACK_CLIP_THRESHOLD : Double = 1.0
 priv struct CompiledFeedback {
   graph : @moondsp.AudioPatch[String]
   batch : @moondsp.ControlUpdate[String]
-  constant : @moondsp.ControlSlot
-  gain : @moondsp.ControlSlot
+  constant : @moondsp.ControlHandle
+  gain : @moondsp.ControlHandle
 }
 
 ///|
 let compiled_graph : @ref.Ref[CompiledFeedback?] = Ref(None)
-
-///|
-let compiled_context : @ref.Ref[@moondsp.DspContext?] = Ref(None)
 
 ///|
 let compiled_sample_rate : @ref.Ref[Double] = Ref(0.0)
@@ -149,7 +146,7 @@ pub fn process_compiled_block(
   if !(feedback.graph.apply(feedback.batch) is Applied) {
     return false
   }
-  feedback.graph.process(compiled_context.val.unwrap())
+  feedback.graph.process()
   true
 }
 
@@ -250,11 +247,10 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
   }
   compiled_graph.val = Some({
     graph,
-    batch: try! @moondsp.ControlUpdate(2),
-    constant: graph.slot("constant").unwrap(),
-    gain: graph.slot("gain").unwrap(),
+    batch: try! @moondsp.ControlUpdate(capacity=2),
+    constant: graph.control("constant").unwrap(),
+    gain: graph.control("gain").unwrap(),
   })
-  compiled_context.val = Some(context)
   compiled_sample_rate.val = sample_rate
   compiled_block_size.val = block_size
   true
@@ -263,7 +259,6 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
 ///|
 fn reset_compiled_graph() -> Unit {
   compiled_graph.val = None
-  compiled_context.val = None
   compiled_sample_rate.val = 0.0
   compiled_block_size.val = 0
 }
@@ -298,7 +293,7 @@ pub fn mul_adsr_peak(sample_rate : Double, block_size : Int32) -> Double {
     _ => return -1.0
   }
   ignore(graph.set("env", 1.0))
-  graph.process(ctx)
+  graph.process()
   let buf = graph.left()
   for i in 0..<block_size; best = (0.0 : Float) {
     let s = buf[i].abs()

@@ -34,7 +34,7 @@ test "editor preview handoff: stages topology replacement and parameter update" 
   // checks and applies this batch to both graphs transactionally.
   assert_true(preview.set(Param("gain", Gain), 0.2) is Applied)
 
-  preview.process(ctx)
+  preview.process()
   assert_true(preview.left().all(fn(sample) { sample.is_finite() }))
 }
 
@@ -93,6 +93,6 @@ test "editor preview handoff: failed candidate maps diagnostics to stable ids" {
   }
 
   // The failed candidate must not replace the previous preview runtime.
-  last_good.process(ctx)
+  last_good.process()
   @debug.assert_eq(last_good.left()[0], 0.25)
 }
