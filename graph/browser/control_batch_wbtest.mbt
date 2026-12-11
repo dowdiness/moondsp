@@ -162,3 +162,18 @@ test "targets resolve before registration and are independent of authoring array
   assert_true(engine.process(out) is None)
   assert_true(out.all(x => x == 0.75))
 }
+
+///|
+test "invalid parameter diagnostic retains JSON authoring index across dead nodes" {
+  let json =
+    #|{"nodes":[{"type":"oscillator","waveform":"sine","frequency":220},{"type":"adsr","attack":0,"decay":0,"sustain":1.5,"release":0},{"type":"output","input":1}]}
+  let result : Result[@graph.Patch[Int32], GraphDecodeError] = Ok(
+    decode_browser_graph(json, bindings=Map([]), gates=Map([]), targets=[]),
+  ) catch {
+    error => Err(error)
+  }
+  match result {
+    Err(InvalidDescription(_, Some(1))) => ()
+    _ => fail("expected InvalidDescription naming authoring node index 1")
+  }
+}

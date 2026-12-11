@@ -319,6 +319,7 @@ fn decode_browser_graph(
     }
   }
   let memo : FixedArray[@graph.Signal[Int32]?] = FixedArray::make(count, None)
+  let builder_to_source : Array[Int32] = []
   let patch = @graph.Patch::build(b => {
     fn emit(idx : Int32) -> @graph.Signal[Int32] {
       match memo[idx] {
@@ -330,7 +331,10 @@ fn decode_browser_graph(
                 Some(k) => b.param(k, default=freq.value)
                 None => b.constant(freq.value)
               }
-              b.oscillator(freq_sig, waveform~)
+              builder_to_source.push(idx)
+              let osc = b.oscillator(freq_sig, waveform~)
+              builder_to_source.push(idx)
+              osc
             }
             Adsr(attack~, decay~, sustain~, release~, gate_key~) => {
               let env = b.adsr(
@@ -340,6 +344,7 @@ fn decode_browser_graph(
                 sustain=sustain.value,
                 release=release.value,
               )
+              builder_to_source.push(idx)
               bind_if_key(
                 bind_if_key(
                   bind_if_key(bind_if_key(env, attack, Attack), decay, Decay),
@@ -356,11 +361,19 @@ fn decode_browser_graph(
                 cutoff_hz=cutoff.value,
                 q=q.value,
               )
+              builder_to_source.push(idx)
               bind_if_key(bind_if_key(f, cutoff, Cutoff), q, Q)
             }
-            Gain(input~, gain~) =>
-              bind_if_key(emit(input).gain(gain.value), gain, Gain)
-            Mul(input0~, input1~) => emit(input0) * emit(input1)
+            Gain(input~, gain~) => {
+              let g = emit(input).gain(gain.value)
+              builder_to_source.push(idx)
+              bind_if_key(g, gain, Gain)
+            }
+            Mul(input0~, input1~) => {
+              let m = emit(input0) * emit(input1)
+              builder_to_source.push(idx)
+              m
+            }
             Output(_) => abort("output already rejected as input")
           }
           memo[idx] = Some(sig)
@@ -370,12 +383,31 @@ fn decode_browser_graph(
     }
     emit(out_in)
   }) catch {
-    InvalidParamValue(_, param, value) =>
+    InvalidParamValue(node_name, param, value) =>
       raise InvalidDescription(
         "Parameter \{param} value \{value} is outside its valid range",
-        None,
+        source_index_for_builder_name(node_name, builder_to_source),
       )
     error => raise InvalidDescription(@debug.to_string(error), None)
   }
   patch
+}
+
+///|
+fn source_index_for_builder_name(
+  node_name : String,
+  builder_to_source : Array[Int32],
+) -> Int32? {
+  guard node_name.length() >= 2 && node_name[0] == 'n' else { return None }
+  let mut idx : Int32 = 0
+  for i in 1..<node_name.length() {
+    let ch = node_name[i].to_int()
+    guard ch >= '0'.to_int() && ch <= '9'.to_int() else { return None }
+    idx = idx * 10 + (ch - '0'.to_int())
+  }
+  if idx >= 0 && idx < builder_to_source.length() {
+    Some(builder_to_source[idx])
+  } else {
+    None
+  }
 }
