@@ -243,6 +243,7 @@ function offered(source: string, language: ScoreLanguage | null): string[] | nul
 test("completion offers each position's names from the vocabulary", () => {
   const language = { vocabulary: vocabulary(), methodsAfter };
   const patterns = ["s", "note", "chord", "silence", "stack"];
+  const transforms = ["fast", "slow", "fadeIn", "fadeOut", "gate", "rev", "degradeBy", "lpf", "hpf", "attack", "hold", "release", "gain", "pan", "room", "delay", "duck", "begin", "end", "speed", "slice", "loopAt", "every", "jux"];
   for (const [source, expected] of [
     ["|", ["let", "$:", "bpm", "delay", "master", "song", ...patterns]],
     ['let beat = s("bd");\n|', ["beat", "let", "$:", "bpm", "delay", "master", "song", ...patterns]],
@@ -250,8 +251,8 @@ test("completion offers each position's names from the vocabulary", () => {
     ['$: (|', patterns],
     ["song(|", ["bpm", "section", "part", "part_id", "fill"]],
     ['song(section("a", 4, |', patterns],
-    ['note("C4").jux(|', ["fast", "slow", "rev"]],
-    ['note("C4").every(2, |', ["fast", "slow", "rev"]],
+    ['note("C4").jux(|', transforms],
+    ['note("C4").every(2, |', transforms],
     ['note("C4").every(|', null],
     ['note("C4").pan(|', ["ramp", "sine", "cosine", "saw", "isaw", "tri", "square"]],
     ['note("C4").lpf(200, |', ["ramp", "sine", "cosine", "saw", "isaw", "tri", "square"]],
@@ -260,7 +261,7 @@ test("completion offers each position's names from the vocabulary", () => {
     ['s("|', ["bd", "sd", "cp", "hh", "oh", "ping", "burst", ...SAMPLES]],
     ['note("C4").s("|', ["triangle", "bass", "pad", "pluck", "sawtooth", "ping", "burst", ...SAMPLES]],
     ['note("|', null],
-    ['note("C4").|', ["fast", "slow", "fadeIn", "fadeOut", "gate", "rev", "degradeBy", "lpf", "hpf", "attack", "hold", "release", "gain", "pan", "room", "delay", "duck", "begin", "end", "speed", "every", "jux", "s"]],
+    ['note("C4").|', [...transforms, "s"]],
   ] as const) {
     expect(offered(source, language), source).toEqual(expected);
   }
