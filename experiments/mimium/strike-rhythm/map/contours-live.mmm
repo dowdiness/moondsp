@@ -1,0 +1,51 @@
+fn attenuation(x){2.718281828459045^x}
+// A tick is emitted on frame zero, then on integer phase wrap.
+fn phase(bpm){if(now==0){0}else{(self+bpm)%(15*samplerate)}}
+fn counter(tick){self+tick}
+fn elapsed(hit){if(hit>0){0}else{self+1}}
+fn gain(hit){if(hit>0){hit}else{self}}
+fn grain_state(factor,bias){(self*factor+bias)%65521}
+fn diff(v){let old=mem(v)
+ v-old}
+fn drumkit(k,s,h){
+ let kt=elapsed(k)/samplerate
+ let st=elapsed(s)/samplerate
+ let ht=elapsed(h)/samplerate
+ let kn=gain(k)
+ let sn=gain(s)
+ let hn=gain(h)
+ let body=sin(6.2831853*(49*kt+2.4*(1-attenuation(0-kt*55))))
+ let sand=grain_state(173,127)/32760-1
+ let air=diff(grain_state(251,197)/32760)/2
+ let kick=kn*body*attenuation(0-kt*13)
+ let snare=sn*(0.62*sand+0.38*sin(1160*st))*attenuation(0-st*22)*(1-attenuation(0-st*1800))
+ let hat=hn*air*attenuation(0-ht*55)*(1-attenuation(0-ht*3200))
+ 0.48*kick+0.32*snare+0.22*hat
+}
+
+
+let corner0=[9,0,0,0,4,3,8,0,7,0,3,0,2,0,6,0,0,1,2,0,9,2,0,1,0,0,2,4,8,1,1,2,7,0,3,0,6,0,5,0,8,0,3,0,6,0,5,2]
+
+let corner1=[9,0,0,0,4,0,6,0,9,0,0,3,0,0,6,0,0,1,2,0,9,2,0,1,0,0,2,4,8,1,1,2,3,0,5,0,7,0,3,0,3,0,5,0,7,0,6,0]
+
+let corner2=[9,0,0,0,4,3,8,0,4,0,6,0,2,0,3,0,0,1,2,0,6,2,0,1,9,0,2,4,4,1,1,7,7,0,5,0,3,0,3,0,8,0,5,0,3,0,5,2]
+
+let corner3=[9,0,0,0,4,0,6,0,5,0,0,6,0,0,3,0,0,1,2,0,6,2,0,1,9,0,2,4,4,1,1,7,3,0,5,0,7,0,3,0,5,0,3,0,7,0,6,0]
+
+fn mixval(a,b,u){a+(b-a)*u}
+fn level(v,i,x,y){let j=v*16+i
+ mixval(mixval(corner0[j],corner1[j],x),mixval(corner2[j],corner3[j],x),y)}
+fn hit(v,i,x,y,d){
+ let w=level(v,i,x,y)
+ if(w>9*(1-d)){if(w>=7.2){0.94}else{0.31+0.39*w/9}}else{0}}
+fn groove(frame,x,y,d){
+ let i=floor(frame/6000)%16
+ let tick=frame%6000==0
+ let (k,s,h)=if(tick){(hit(0,i,x,y,d),hit(1,i,x,y,d),hit(2,i,x,y,d))}else{(0,0,0)}
+ let a=drumkit(k,s,h)
+ (a,k,s,h)}
+fn dsp(){
+ let p=Control!("Contours",{x=0.0,y=0.0,density=0.5})
+ let (a,k,s,h)=groove(now,max(0,min(1,p.x)),max(0,min(1,p.y)),max(0,min(1,p.density)))
+ a
+}
