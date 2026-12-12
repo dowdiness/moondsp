@@ -101,7 +101,10 @@ def allowed_helper(target):
 
 
 def run(*args, cwd=ROOT):
-    return subprocess.run(args, cwd=cwd, env=ENV, check=True, capture_output=True, text=True).stdout
+    result = subprocess.run(args, cwd=cwd, env=ENV, capture_output=True, text=True)
+    if result.returncode != 0:
+        sys.exit(f"{' '.join(map(str, args))} failed:\n{result.stdout}{result.stderr}")
+    return result.stdout
 
 
 def m33(tmp):

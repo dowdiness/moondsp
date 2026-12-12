@@ -1,0 +1,62 @@
+name: Float Study Probes
+
+# The #458 study's generated-code check and the probes its records come from.
+# They build copies of proto/float_voice outside the workspace, so the test
+# jobs do not see when a change to the prototypes breaks them.
+on:
+  pull_request:
+    paths:
+      - "proto/float_voice/**"
+      - "docs/performance/float-study/**"
+      - "scripts/native_render_allocations/**"
+      - ".github/workflows/float-study.yml"
+  push:
+    branches: [main]
+    paths:
+      - "proto/float_voice/**"
+      - "docs/performance/float-study/**"
+      - "scripts/native_render_allocations/**"
+      - ".github/workflows/float-study.yml"
+
+jobs:
+  probes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Install the Arm GNU toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi
+          arm-none-eabi-gcc --version | head -1
+
+      - name: Set up MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- 1.0.0-rc2+ca74ebe6d
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Fetch MoonBit dependencies
+        run: moon update
+
+      - name: Generated code (Cortex-M33, wasm-gc, JS)
+        run: python3 docs/performance/float-study/voice-codegen.py
+
+      - name: Cortex-M33 instruction count builds and runs
+        run: uv run -q --with unicorn --with pyelftools docs/performance/float-study/voice-m33-count.py
+
+      - name: Render-gap module builds
+        run: python3 docs/performance/float-study/voice-render-gap.py --build-only
+
+      - name: Sapling bench parts type-check
+        run: python3 docs/performance/float-study/voice-sapling-parts-check.py

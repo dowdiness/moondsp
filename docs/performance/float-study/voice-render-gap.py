@@ -5,6 +5,7 @@ Builds voice-render-gap.mbt.txt against a copy of proto/float_voice and its
 study package (as voice-codegen.py does), then runs each exported variant for
 six rounds in one Node process per flag set. Prints microseconds per call:
 one call is one 256-sample block of four voices (`*_4`) or one voice (`*_1`).
+With --build-only it builds the module and stops (CI checks that it builds).
 """
 
 import importlib.util
@@ -63,6 +64,9 @@ def main():
         shutil.copy(HERE / "voice-render-gap.mbt.txt", main_dir / "main.mbt")
         codegen.run("moon", "-C", str(module), "build", "--release", "--target", "wasm-gc")
         wasm = module / "_build/wasm-gc/release/build/main/main.wasm"
+        if "--build-only" in sys.argv[1:]:
+            print(f"built {wasm.name}")
+            return
         for flags in FLAG_SETS:
             print(f"node {' '.join(flags) or '(default flags)'}")
             out = subprocess.run(

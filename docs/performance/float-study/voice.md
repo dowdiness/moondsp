@@ -345,6 +345,7 @@ python3 scripts/check-native-render-allocations.py
 python3 docs/performance/float-study/voice-codegen.py
 uv run --with unicorn --with pyelftools docs/performance/float-study/voice-m33-count.py
 python3 docs/performance/float-study/voice-render-gap.py
+python3 docs/performance/float-study/voice-sapling-parts-check.py
 ```
 
-The tests, the allocation check, `voice-codegen.py` and the emulator count reproduce exactly on the code of this commit; `moon bench` and `voice-render-gap.py` reproduce within host noise. The board figures need Sapling and a board ([Board measurements](#board-measurements)).
+The tests, the allocation check, `voice-codegen.py` and the emulator count reproduce exactly on the code of this commit; `moon bench` and `voice-render-gap.py` reproduce within host noise. The board figures need Sapling and a board ([Board measurements](#board-measurements)); `voice-sapling-parts-check.py` type-checks the bench parts against stubs of Sapling's bench, not against Sapling. CI (`.github/workflows/float-study.yml`) runs `voice-codegen.py`, the emulator count (without checking its figures), `voice-render-gap.py --build-only` and the parts check whenever the prototypes or this study change.
