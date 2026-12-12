@@ -18,7 +18,7 @@ test "ActiveNotes and scheduler scratch buffers reset cleanly and handle voice e
     )
     osc.apply_envelope(env, level=0.5)
   })
-  let pool = @moondsp.VoicePool(patch, ctx, max_voices=2)
+  let pool = @moondsp.VoicePool(patch, ctx, max_voices=2, gate_key=Gate)
   let pools = VoicePools()
   let only = pools.add(pool)
   let tempo = @transport.Tempo(240.0)

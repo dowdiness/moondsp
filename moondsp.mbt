@@ -87,7 +87,7 @@ pub using @identity {type PatchNodeId, type Revision, type StableIdError}
 ///|
 // Re-export control/ package — the closed set of controls voice pools bind,
 // the value a voice reads, and the note controls a voice starts from.
-pub using @control {type Control, type ControlValue, trait ControlSource}
+pub using @control {type Control, type ControlValue}
 
 ///|
 // Re-export graph/ package — compiled graph runtime, topology editing, etc.
@@ -127,7 +127,6 @@ pub using @graph {
 // Re-export voice/ package — polyphonic voice pool with priority stealing.
 pub using @voice {
   type VoicePool,
-  type NoteGate,
   type NoteOnStatus,
   type NoteOnResult,
   type VoiceParam,

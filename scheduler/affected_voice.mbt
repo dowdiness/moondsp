@@ -57,7 +57,7 @@ pub fn SongVoiceScope::layer(
 pub struct VoiceControlBatch {
   priv pool : PoolId
   priv controls : @moondsp.ControlUpdate[@moondsp.Control]
-  priv selection : @moondsp.VoiceSelection
+  priv selection : @moondsp.VoiceSelection[@control.Control]
 }
 
 ///|

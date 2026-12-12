@@ -1,16 +1,23 @@
 ///|
-fn unbound_pool(ctx : DspContext, max_voices~ : Int32) -> VoicePool raise {
-  let patch : Patch[@control.Control] = @graph.Patch::build(p => {
-    p.constant(440.0)
-  })
-  VoicePool(patch, ctx, max_voices~)
+#derive(Eq, Hash)
+priv enum WbKey {
+  Gate
+}
+
+///|
+fn unbound_pool(
+  ctx : DspContext,
+  max_voices~ : Int32,
+) -> VoicePool[WbKey] raise {
+  let patch : Patch[WbKey] = @graph.Patch::build(p => p.constant(440.0))
+  VoicePool(patch, ctx, max_voices~, gate_key=Gate)
 }
 
 ///|
 /// Force a slot's generation to a specific value.
 /// Whitebox test helper — needs access to private `slots` field.
-fn set_slot_generation(
-  pool : VoicePool,
+fn[K] set_slot_generation(
+  pool : VoicePool[K],
   slot_index : Int32,
   generation : Int32,
 ) -> Unit {
@@ -22,24 +29,22 @@ fn set_slot_generation(
 ///|
 /// Force the pool's next_allocation_order to a specific value.
 /// Whitebox test helper — needs access to private field.
-fn set_next_allocation_order(pool : VoicePool, value : Int32) -> Unit {
+fn[K] set_next_allocation_order(pool : VoicePool[K], value : Int32) -> Unit {
   pool.next_allocation_order = value
 }
 
 ///|
-fn no_controls() -> Map[@control.Control, Double] {
+fn no_controls() -> Map[WbKey, Double] {
   Map([])
 }
 
 ///|
 /// Start a note on `pool`, which takes it.
-fn start(
-  pool : VoicePool,
-  controls : Map[@control.Control, Double],
+fn[K : Eq + Hash] start(
+  pool : VoicePool[K],
+  controls : Map[K, Double],
 ) -> VoiceHandle? {
-  guard pool.note_on(controls) is { status: Started, handle, .. } else {
-    return None
-  }
+  guard pool.note_on_map(controls) is Started(handle) else { return None }
   Some(handle)
 }
 

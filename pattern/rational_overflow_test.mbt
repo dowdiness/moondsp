@@ -34,7 +34,7 @@ test "ControlTrace evaluation returns absent instead of wrapping near Int64 extr
   let source = @identity.SourceAtomId::SourceAtomId(epoch, 1L)
   let ramp : @pattern.PatternDoc[@pattern.ControlMap] = @pattern.PatternDoc::continuous(
     id=ramp_id,
-    key=Lpf,
+    key=LowpassCutoff,
     f=(t, _) => t,
     signature="t",
     source=Some(source),
@@ -58,7 +58,7 @@ test "ControlTrace evaluation returns absent instead of wrapping near Int64 extr
   let ramp2_id = @identity.PatternNodeId::from_string("ramp2")
   let ramp2 : @pattern.PatternDoc[@pattern.ControlMap] = @pattern.PatternDoc::continuous(
     id=ramp2_id,
-    key=Lpf,
+    key=LowpassCutoff,
     f=(t, _) => t,
     signature="t",
     source=Some(source),
@@ -73,7 +73,7 @@ test "ControlTrace evaluation returns absent instead of wrapping near Int64 extr
     0,
     @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
-  let seq_reader = events[0].controls().reader(Lpf).unwrap()
+  let seq_reader = events[0].controls().reader(LowpassCutoff).unwrap()
   assert_true(seq_reader(max_val, 1L).is_absent())
   assert_true(seq_reader(min_val, 1L).is_absent())
 }

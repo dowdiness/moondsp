@@ -31,14 +31,14 @@ test "PatternScheduler::bpm round-trips construction and set_tempo" {
 /// block after gate-off contains a tail, and the following block is silent.
 /// Release/Kill tests deliberately use this timing to distinguish their effects.
 fn make_test_pool() -> (
-  @moondsp.VoicePool,
+  @moondsp.VoicePool[@control.Control],
   @moondsp.Patch[@moondsp.Control],
   @moondsp.DspContext,
 ) raise {
   let template : @moondsp.Patch[@moondsp.Control] = @moondsp.Patch::build(p => {
     @moondsp.VoiceParam::Gain.bind_to(p, Gain)
     @moondsp.VoiceParam::Pan.bind_to(p, Pan)
-    @moondsp.VoiceParam::ReverbSend.bind_to(p, Room)
+    @moondsp.VoiceParam::ReverbSend.bind_to(p, ReverbSend)
     let osc = p.oscillator(
       p.param(Note, default=440.0, unit=MidiToHz),
       waveform=Sine,
@@ -56,7 +56,7 @@ fn make_test_pool() -> (
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  let pool = Ok(@moondsp.VoicePool(template, ctx, max_voices=4)) catch {
+  let pool = Ok(@moondsp.VoicePool(template, ctx, max_voices=4, gate_key=Gate)) catch {
     e => Err(e)
   }
   match pool {
@@ -68,7 +68,7 @@ fn make_test_pool() -> (
 ///|
 /// Helper: build pool + scheduler + audio buffers for standard test setup.
 fn make_test_sched() -> (
-  @moondsp.VoicePool,
+  @moondsp.VoicePool[@control.Control],
   @scheduler.PatternScheduler,
   @moondsp.StereoBuffer,
 ) raise {
@@ -79,7 +79,7 @@ fn make_test_sched() -> (
 ///|
 /// `make_test_sched`, with the id its scheduler plays the pool by.
 fn routed_test_sched() -> (
-  @moondsp.VoicePool,
+  @moondsp.VoicePool[@control.Control],
   @scheduler.PoolId,
   @scheduler.PatternScheduler,
   @moondsp.StereoBuffer,
@@ -104,7 +104,7 @@ fn tempo(bpm : Double) -> @transport.Tempo raise {
 ///|
 /// A scheduler at `bpm` whose only pool, `pool`, plays every sound.
 fn scheduler_on(
-  pool : @moondsp.VoicePool,
+  pool : @moondsp.VoicePool[@control.Control],
   ctx : @moondsp.DspContext,
   bpm~ : Double = 120.0,
 ) -> @scheduler.PatternScheduler raise {
@@ -160,11 +160,13 @@ test "each event plays on the pool its sound routes to" {
 
 ///|
 /// A pool of one voice whose graph plays a constant 3.0e38 from its onset.
-fn loud_pool(ctx : @moondsp.DspContext) -> @moondsp.VoicePool raise {
+fn loud_pool(
+  ctx : @moondsp.DspContext,
+) -> @moondsp.VoicePool[@control.Control] raise {
   let template : @moondsp.Patch[@moondsp.Control] = @moondsp.Patch::build(p => {
     @moondsp.VoiceParam::Gain.bind_to(p, Gain)
     @moondsp.VoiceParam::Pan.bind_to(p, Pan)
-    @moondsp.VoiceParam::ReverbSend.bind_to(p, Room)
+    @moondsp.VoiceParam::ReverbSend.bind_to(p, ReverbSend)
     let env = p.adsr(
       attack=0.0,
       decay=0.0,
@@ -174,7 +176,7 @@ fn loud_pool(ctx : @moondsp.DspContext) -> @moondsp.VoicePool raise {
     )
     p.constant(3.0e38).apply_envelope(env, level=1.0)
   })
-  @moondsp.VoicePool(template, ctx, max_voices=1)
+  @moondsp.VoicePool(template, ctx, max_voices=1, gate_key=Gate)
 }
 
 ///|
@@ -985,7 +987,7 @@ test "render_block: stolen voice gate-off is harmless" {
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  let pool = Ok(@moondsp.VoicePool(template, ctx, max_voices=1)) catch {
+  let pool = Ok(@moondsp.VoicePool(template, ctx, max_voices=1, gate_key=Gate)) catch {
     e => Err(e)
   }
   match pool {
@@ -1049,7 +1051,7 @@ test "Switching send output leaves dry playback and transport unchanged" {
   let dry_right = dry_output.right()
   let snapshot = @pattern.PatternDoc::pure(
     id=pid("send-toggle"),
-    value=played(@pattern.ControlMap::single(Note, 60.0).set(Room, 0.5)),
+    value=played(@pattern.ControlMap::single(Note, 60.0).set(ReverbSend, 0.5)),
   ).lower()
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
@@ -1238,12 +1240,14 @@ test "PatternScheduler::process_with_sends renders room and delay sends" {
   let template : @moondsp.Patch[@control.Control] = @moondsp.Patch::build(p => {
     @moondsp.VoiceParam::Gain.bind_to(p, Gain)
     @moondsp.VoiceParam::Pan.bind_to(p, Pan)
-    @moondsp.VoiceParam::ReverbSend.bind_to(p, Room)
-    @moondsp.VoiceParam::DelaySend.bind_to(p, Delay)
+    @moondsp.VoiceParam::ReverbSend.bind_to(p, ReverbSend)
+    @moondsp.VoiceParam::DelaySend.bind_to(p, DelaySend)
     p.constant(0.5)
   })
   let pools = @scheduler.VoicePools::VoicePools()
-  let pool_id = pools.add(@moondsp.VoicePool(template, ctx, max_voices=4))
+  let pool_id = pools.add(
+    @moondsp.VoicePool(template, ctx, max_voices=4, gate_key=Gate),
+  )
   let sched = @scheduler.PatternScheduler(
     tempo=@transport.Tempo(120.0),
     ctx~,
@@ -1253,7 +1257,9 @@ test "PatternScheduler::process_with_sends renders room and delay sends" {
   let snapshot = @pattern.PatternDoc::pure(
     id=pid("delay-sends"),
     value=played(
-      @pattern.ControlMap::single(Note, 60.0).set(Room, 0.25).set(Delay, 0.5),
+      @pattern.ControlMap::single(Note, 60.0)
+      .set(ReverbSend, 0.25)
+      .set(DelaySend, 0.5),
     ),
   ).lower()
   sched.queue_playback_snapshot(
@@ -1290,10 +1296,10 @@ test "PatternScheduler::process writes delay_send when reverb_send is omitted" {
   let template : @moondsp.Patch[@control.Control] = @moondsp.Patch::build(p => {
     @moondsp.VoiceParam::Gain.bind_to(p, Gain)
     @moondsp.VoiceParam::Pan.bind_to(p, Pan)
-    @moondsp.VoiceParam::DelaySend.bind_to(p, Delay)
+    @moondsp.VoiceParam::DelaySend.bind_to(p, DelaySend)
     p.constant(0.5)
   })
-  let pool = @moondsp.VoicePool(template, ctx, max_voices=4)
+  let pool = @moondsp.VoicePool(template, ctx, max_voices=4, gate_key=Gate)
   let pools = @scheduler.VoicePools()
   let pool_id = pools.add(pool)
   let sched = @scheduler.PatternScheduler(
@@ -1304,7 +1310,7 @@ test "PatternScheduler::process writes delay_send when reverb_send is omitted" {
   )
   let snapshot = @pattern.PatternDoc::pure(
     id=pid("delay-only-send"),
-    value=played(@pattern.ControlMap::single(Note, 60.0).set(Delay, 0.5)),
+    value=played(@pattern.ControlMap::single(Note, 60.0).set(DelaySend, 0.5)),
   ).lower()
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(snapshot.looping().unwrap()),

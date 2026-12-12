@@ -5,22 +5,22 @@ using @dsp {type DspContext, type Waveform}
 using @graph {type PatchRuntime, type Patch}
 
 ///|
-/// Register the standard voice frame (`Gain`, `Pan`, `Room`) on `p`.
+/// Register the standard voice frame (`Gain`, `Pan`, `ReverbSend`) on `p`.
 fn bind_frame(p : @graph.PatchBuilder[@control.Control]) -> Unit {
   @voice.VoiceParam::Gain.bind_to(p, Gain)
   @voice.VoiceParam::Pan.bind_to(p, Pan)
-  @voice.VoiceParam::ReverbSend.bind_to(p, Room)
+  @voice.VoiceParam::ReverbSend.bind_to(p, ReverbSend)
 }
 
 ///|
 /// Start a note on `pool`: its handle, or `None` when the pool rejects it.
-fn[C : @control.ControlSource] start(
-  pool : @voice.VoicePool,
-  controls : C,
+fn[K : Eq + Hash] start(
+  pool : @voice.VoicePool[K],
+  controls : Map[K, Double],
 ) -> @voice.VoiceHandle? {
-  match pool.note_on(controls) {
-    { status: Started, handle, .. } => Some(handle)
-    _ => None
+  match pool.note_on_map(controls) {
+    Started(handle) => Some(handle)
+    PatchRejected => None
   }
 }
 
@@ -31,7 +31,7 @@ test "voice gain is validated as Double and multiplied with pan as Float" {
     bind_frame(p)
     p.constant(1.0)
   })
-  let pool = @voice.VoicePool(patch, ctx, max_voices=1)
+  let pool = @voice.VoicePool(patch, ctx, max_voices=1, gate_key=Gate)
   let handle = start(pool, fixed([(Gain, 0.1)])).unwrap()
   let output = @dsp.StereoBuffer::filled(1)
   let left = output.left()
@@ -112,9 +112,10 @@ test "voice pools refuse stereo templates and keep their own" {
   let stereo : Patch[@control.Control] = Patch::build_stereo(p => {
     p.constant(0.25).pan(0.0)
   })
-  let refused : Result[@voice.VoicePool, @voice.VoicePoolError] = Ok(
-    @voice.VoicePool(stereo, ctx, max_voices=1),
-  ) catch {
+  let refused : Result[
+    @voice.VoicePool[@control.Control],
+    @voice.VoicePoolError,
+  ] = Ok(@voice.VoicePool(stereo, ctx, max_voices=1, gate_key=Gate)) catch {
     error => Err(error)
   }
   assert_true(
@@ -124,7 +125,7 @@ test "voice pools refuse stereo templates and keep their own" {
     ),
   )
   let mono : Patch[@control.Control] = Patch::build(p => p.constant(0.25))
-  let pool = @voice.VoicePool(mono, ctx, max_voices=1)
+  let pool = @voice.VoicePool(mono, ctx, max_voices=1, gate_key=Gate)
   let replaced : Result[Unit, @voice.VoicePoolError] = Ok(
     pool.set_patch(stereo),
   ) catch {
@@ -184,7 +185,7 @@ test "drum template sd: noise envelope decays to silence via envelope_gain" {
     )
     filter.apply_envelope(env, level=1.0)
   })
-  let pool = @voice.VoicePool(patch, ctx, max_voices=4)
+  let pool = @voice.VoicePool(patch, ctx, max_voices=4, gate_key=Gate)
   let handle = start(pool, fixed([])).unwrap()
   // First block: should have non-zero output (attack/decay phase)
   let output1 = @dsp.StereoBuffer::filled(128)
@@ -209,61 +210,21 @@ test "drum template sd: noise envelope decays to silence via envelope_gain" {
 }
 
 ///|
-test "a held note sustains at full level until its gate ends" {
-  let bindings : Patch[@control.Control] = Patch::build(p => {
+test "followed values reach a releasing voice and end with the voice's slot" {
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
+  let patch : Patch[@control.Control] = Patch::build(p => {
+    @voice.VoiceParam::Gain.bind_to(p, Gain)
     let level = p.constant(1.0)
     let env = p.adsr(
-      attack=0.01,
-      decay=0.01,
-      sustain=0.5,
-      release=0.1,
+      attack=0.00001,
+      decay=0.00001,
+      sustain=1.0,
+      release=1.0,
       gate=p.gate(Gate),
-      attack_bind=@graph.ParamBind(Attack),
-      decay_bind=@graph.ParamBind(Decay),
-      sustain_bind=@graph.ParamBind(Sustain),
-      release_bind=@graph.ParamBind(Release),
     )
     level.apply_envelope(env, level=1.0)
   })
-  let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=100)
-  fn level(controls : Map[@control.Control, Double]) -> Double raise {
-    let pool = @voice.VoicePool(bindings, ctx, max_voices=1)
-    ignore(start(pool, controls).unwrap())
-    let output = @dsp.StereoBuffer::filled(100)
-    let left = output.left()
-    let right = output.right()
-    for _ in 0..<3 {
-      left.fill(0.0)
-      right.fill(0.0)
-      pool.process(output=output.mut_view())
-    }
-    left.get(99).to_double()
-  }
-  let event = level(fixed([(Sustain, 0.25)]))
-  let held = level(fixed([(Sustain, 0.25), (Hold, 1.0)]))
-  // After attack and decay, an event-gated note sits at its sustain level.
-  assert_true((held / event - 4.0).abs() < 0.000001)
-}
-
-///|
-test "followed values reach a releasing voice and end with the voice's slot" {
-  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
-  let pool = @voice.VoicePool(
-    Patch::build(p => {
-      @voice.VoiceParam::Gain.bind_to(p, Gain)
-      let level = p.constant(1.0)
-      let env = p.adsr(
-        attack=0.00001,
-        decay=0.00001,
-        sustain=1.0,
-        release=1.0,
-        gate=p.gate(Gate),
-      )
-      level.apply_envelope(env, level=1.0)
-    }),
-    ctx,
-    max_voices=1,
-  )
+  let pool = @voice.VoicePool(patch, ctx, max_voices=1, gate_key=Gate)
   let output = @dsp.StereoBuffer::filled(4)
   let left = output.left()
   let right = output.right()
@@ -274,7 +235,15 @@ test "followed values reach a releasing voice and end with the voice's slot" {
     left.get(3)
   }
   // gain follows t = num / den (`GainRamp`).
-  let first = start(pool, GainRamp::{ onset: 1.0, }).unwrap()
+  let first = match
+    pool.note_on(
+      GainRamp::{ onset: 1.0, },
+      value=GainRamp::value,
+      reader=GainRamp::reader,
+    ) {
+    Started(h) => h
+    PatchRejected => abort("expected Started")
+  }
   for _ in 0..<100 {
     ignore(level())
   }
@@ -308,7 +277,10 @@ struct GainRamp {
 }
 
 ///|
-impl @control.ControlSource for GainRamp with fn value(self, key) {
+fn GainRamp::value(
+  self : GainRamp,
+  key : @control.Control,
+) -> @control.ControlValue {
   match key {
     Gain => @control.ControlValue::of(self.onset)
     _ => @control.ControlValue::absent()
@@ -316,7 +288,10 @@ impl @control.ControlSource for GainRamp with fn value(self, key) {
 }
 
 ///|
-impl @control.ControlSource for GainRamp with fn reader(_, key) {
+fn GainRamp::reader(
+  _ : GainRamp,
+  key : @control.Control,
+) -> ((Int64, Int64) -> @control.ControlValue)? {
   match key {
     Gain =>
       Some((num, den) => {
@@ -351,18 +326,15 @@ fn sample_voice_restart(
     block_size=4,
     samples=store,
   )
-  let pool = @voice.VoicePool(
-    Patch::build(p => {
-      p.sample_player(
-        number=0.0,
-        pitch=60.0,
-        speed=1.0,
-        number_bind=@graph.ParamBind(SampleNumber),
-      )
-    }),
-    ctx,
-    max_voices=1,
-  )
+  let patch : Patch[@control.Control] = Patch::build(p => {
+    p.sample_player(
+      number=0.0,
+      pitch=60.0,
+      speed=1.0,
+      number_bind=@graph.ParamBind(SampleNumber),
+    )
+  })
+  let pool = @voice.VoicePool(patch, ctx, max_voices=1, gate_key=Gate)
   let play = fixed([(SampleNumber, 0.0)])
   let output = @dsp.StereoBuffer::filled(4)
   let left = output.left()
@@ -410,59 +382,6 @@ test "a reused voice plays its sample from the start of the current waveform" {
 }
 
 ///|
-/// Begin, end, speed and gain all vary while the note sounds.
-struct SliceRamp {}
-
-///|
-impl @control.ControlSource for SliceRamp with fn value(_, key) {
-  match key {
-    Begin => @control.ControlValue::of(0.25)
-    End => @control.ControlValue::of(0.75)
-    Speed | Gain => @control.ControlValue::of(1.0)
-    _ => @control.ControlValue::absent()
-  }
-}
-
-///|
-impl @control.ControlSource for SliceRamp with fn reader(_, key) {
-  match key {
-    Begin | End | Speed | Gain =>
-      Some((num, den) => {
-        @control.ControlValue::of(num.to_double() / den.to_double())
-      })
-    _ => None
-  }
-}
-
-///|
-test "controls fixed at onset get no follower; speed and gain follow" {
-  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
-  let pool = @voice.VoicePool(
-    Patch::build(p => {
-      let sp = p.sample_player(
-        number=0.0,
-        pitch=60.0,
-        speed=1.0,
-        speed_bind=@graph.ParamBind(Speed),
-        begin_bind=@graph.ParamBind(Begin),
-        end_bind=@graph.ParamBind(End),
-      )
-      @voice.VoiceParam::Gain.bind_to(p, Gain)
-      sp
-    }),
-    ctx,
-    max_voices=1,
-  )
-  let handle = start(pool, SliceRamp::{ }).unwrap()
-  let followed = []
-  while pool.followed_key(handle, followed.length()) is Some(key) {
-    assert_true(pool.followed_reader(handle, followed.length()) is Some(_))
-    followed.push(key)
-  }
-  assert_eq(followed, [@control.Control::Speed, Gain])
-}
-
-///|
 test "a scan finds the sample of a releasing voice, and not of a finished one" {
   let waveform = FixedArray::make(4800, Float::from_double(0.5))
   let store = @dsp.SampleStore(
@@ -476,26 +395,23 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
     block_size=4,
     samples=store,
   )
-  let pool = @voice.VoicePool(
-    Patch::build(p => {
-      let sp = p.sample_player(
-        number=0.0,
-        pitch=60.0,
-        speed=1.0,
-        number_bind=@graph.ParamBind(SampleNumber),
-      )
-      let env = p.adsr(
-        attack=0.0,
-        decay=0.0,
-        sustain=1.0,
-        release=0.001,
-        gate=p.gate(Gate),
-      )
-      sp.apply_envelope(env, level=1.0)
-    }),
-    ctx,
-    max_voices=2,
-  )
+  let patch : Patch[@control.Control] = Patch::build(p => {
+    let sp = p.sample_player(
+      number=0.0,
+      pitch=60.0,
+      speed=1.0,
+      number_bind=@graph.ParamBind(SampleNumber),
+    )
+    let env = p.adsr(
+      attack=0.0,
+      decay=0.0,
+      sustain=1.0,
+      release=0.001,
+      gate=p.gate(Gate),
+    )
+    sp.apply_envelope(env, level=1.0)
+  })
+  let pool = @voice.VoicePool(patch, ctx, max_voices=2, gate_key=Gate)
   let output = @dsp.StereoBuffer::filled(4)
   let voice = start(pool, fixed([(SampleNumber, 0.0)])).unwrap()
   pool.process(output=output.mut_view())
@@ -523,26 +439,23 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
 ///|
 test "one follower sets every target its key binds, each at its scale" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
-  // Two gains in series, both following Lpf: the second at twice the value.
-  let pool = @voice.VoicePool(
-    Patch::build(p => {
-      let level = p.constant(1.0)
-      let env = p.adsr(
-        attack=0.00001,
-        decay=0.00001,
-        sustain=1.0,
-        release=1.0,
-        gate=p.gate(Gate),
-      )
-      level
-      .apply_envelope(env, level=1.0)
-      .gain(1.0, bind=@graph.ParamBind(Lpf))
-      .gain(1.0, bind=@graph.ParamBind(Lpf, scale=2.0))
-    }),
-    ctx,
-    max_voices=1,
-  )
-  assert_eq(pool.bindings(Lpf).map(b => b.length()), Some(2))
+  // Two gains in series, both following LowpassCutoff: the second at twice the value.
+  let patch : Patch[@control.Control] = Patch::build(p => {
+    let level = p.constant(1.0)
+    let env = p.adsr(
+      attack=0.00001,
+      decay=0.00001,
+      sustain=1.0,
+      release=1.0,
+      gate=p.gate(Gate),
+    )
+    level
+    .apply_envelope(env, level=1.0)
+    .gain(1.0, bind=@graph.ParamBind(LowpassCutoff))
+    .gain(1.0, bind=@graph.ParamBind(LowpassCutoff, scale=2.0))
+  })
+  let pool = @voice.VoicePool(patch, ctx, max_voices=1, gate_key=Gate)
+  assert_eq(pool.bindings(LowpassCutoff).map(b => b.length()), Some(2))
   let output = @dsp.StereoBuffer::filled(4)
   let left = output.left()
   let right = output.right()
@@ -552,13 +465,17 @@ test "one follower sets every target its key binds, each at its scale" {
     pool.process(output=output.mut_view())
     left.get(3)
   }
-  let handle = start(pool, LpfBus::{ }).unwrap()
+  let handle = match
+    pool.note_on(LpfBus::{ }, value=LpfBus::value, reader=LpfBus::reader) {
+    Started(h) => h
+    PatchRejected => abort("expected Started")
+  }
   for _ in 0..<100 {
     ignore(level())
   }
   let full = level()
   // One follower for the key, however many targets it binds.
-  assert_eq(pool.followed_key(handle, 0), Some(@control.Control::Lpf))
+  assert_eq(pool.followed_key(handle, 0), Some(@control.Control::LowpassCutoff))
   assert_true(pool.followed_key(handle, 1) is None)
   assert_true(pool.followed_key(handle, -1) is None)
   assert_true(pool.followed_reader(handle, 0) is Some(_))
@@ -574,18 +491,21 @@ test "one follower sets every target its key binds, each at its scale" {
 }
 
 ///|
-/// No value at the onset, then Lpf 0.25 while the note sounds.
+/// No value at the onset, then LowpassCutoff 0.25 while the note sounds.
 struct LpfBus {}
 
 ///|
-impl @control.ControlSource for LpfBus with fn value(_, _) {
+fn LpfBus::value(_ : LpfBus, _ : @control.Control) -> @control.ControlValue {
   @control.ControlValue::absent()
 }
 
 ///|
-impl @control.ControlSource for LpfBus with fn reader(_, key) {
+fn LpfBus::reader(
+  _ : LpfBus,
+  key : @control.Control,
+) -> ((Int64, Int64) -> @control.ControlValue)? {
   match key {
-    Lpf => Some((_, _) => @control.ControlValue::of(0.25))
+    LowpassCutoff => Some((_, _) => @control.ControlValue::of(0.25))
     _ => None
   }
 }
@@ -595,7 +515,7 @@ impl @control.ControlSource for LpfBus with fn reader(_, key) {
 /// then falls silent within one block.
 fn held_level_pool(
   ctx : DspContext,
-) -> (@voice.VoicePool, Patch[@control.Control]) raise {
+) -> (@voice.VoicePool[@control.Control], Patch[@control.Control]) raise {
   let template : Patch[@control.Control] = Patch::build(p => {
     let level = p.param(Gain, default=1.0)
     let env = p.adsr(
@@ -607,7 +527,7 @@ fn held_level_pool(
     )
     level * env
   })
-  (@voice.VoicePool(template, ctx, max_voices=1), template)
+  (@voice.VoicePool(template, ctx, max_voices=1, gate_key=Gate), template)
 }
 
 ///|
@@ -663,7 +583,7 @@ test "a chosen voice that stops sounding before its selection applies is refused
     )
     level * env
   })
-  let pool = @voice.VoicePool(template, ctx, max_voices=2)
+  let pool = @voice.VoicePool(template, ctx, max_voices=2, gate_key=Gate)
   let kept = start(pool, Map::from_array([(@control.Control::Gain, 1.0)])).unwrap()
   let killed = start(pool, Map::from_array([(@control.Control::Gain, 1.0)])).unwrap()
   let selection = @voice.VoiceSelection(pool)
@@ -714,7 +634,7 @@ test "VoicePool::process guards oversized block sizes with and without sends" {
     bind_frame(p)
     p.constant(0.5)
   })
-  let pool = @voice.VoicePool(patch, ctx, max_voices=2)
+  let pool = @voice.VoicePool(patch, ctx, max_voices=2, gate_key=Gate)
   let handle = start(pool, fixed([])).unwrap()
   let output = @dsp.StereoBuffer::filled(32)
   let left = output.left()
@@ -751,7 +671,12 @@ test "zero-length block does not reclaim active non-ADSR or delay-tail voices" {
     bind_frame(p)
     p.constant(0.5)
   })
-  let const_pool = @voice.VoicePool(const_patch, ctx, max_voices=1)
+  let const_pool = @voice.VoicePool(
+    const_patch,
+    ctx,
+    max_voices=1,
+    gate_key=Gate,
+  )
   let const_handle = start(const_pool, fixed([])).unwrap()
   let output = @dsp.StereoBuffer::filled(16)
   let left = output.left()
@@ -777,7 +702,12 @@ test "zero-length block does not reclaim active non-ADSR or delay-tail voices" {
     )
     (osc * env).delay(max_delay=0.1, delay=16.0 / 48000.0, feedback=0.9)
   })
-  let delay_pool = @voice.VoicePool(delay_patch, ctx, max_voices=1)
+  let delay_pool = @voice.VoicePool(
+    delay_patch,
+    ctx,
+    max_voices=1,
+    gate_key=Gate,
+  )
   let delay_handle = start(delay_pool, fixed([])).unwrap()
   delay_pool.process(output=output.mut_view())
   assert_true(delay_pool.note_off(delay_handle) is Applied)
@@ -808,11 +738,11 @@ test "VoicePool::process scales reverb_send and delay_send independently" {
   let ctx = DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=16)
   let template : Patch[@control.Control] = Patch::build(p => {
     bind_frame(p)
-    @voice.VoiceParam::DelaySend.bind_to(p, Delay)
+    @voice.VoiceParam::DelaySend.bind_to(p, DelaySend)
     p.constant(0.5)
   })
-  let pool = @voice.VoicePool(template, ctx, max_voices=2)
-  ignore(start(pool, fixed([(Room, 0.25), (Delay, 0.6)])).unwrap())
+  let pool = @voice.VoicePool(template, ctx, max_voices=2, gate_key=Gate)
+  ignore(start(pool, fixed([(ReverbSend, 0.25), (DelaySend, 0.6)])).unwrap())
   let output = @dsp.StereoBuffer::filled(16)
   let left = output.left()
   let right = output.right()
@@ -844,11 +774,11 @@ test "VoicePool::process writes delay_send even when reverb_send is omitted" {
   let template : Patch[@control.Control] = Patch::build(p => {
     @voice.VoiceParam::Gain.bind_to(p, Gain)
     @voice.VoiceParam::Pan.bind_to(p, Pan)
-    @voice.VoiceParam::DelaySend.bind_to(p, Delay)
+    @voice.VoiceParam::DelaySend.bind_to(p, DelaySend)
     p.constant(0.5)
   })
-  let pool = @voice.VoicePool(template, ctx, max_voices=2)
-  ignore(start(pool, fixed([(Delay, 0.6)])).unwrap())
+  let pool = @voice.VoicePool(template, ctx, max_voices=2, gate_key=Gate)
+  ignore(start(pool, fixed([(DelaySend, 0.6)])).unwrap())
   let output = ctx.make_stereo_buffer()
   let delay_send = ctx.make_stereo_buffer()
   pool.process(output=output.mut_view(), delay_send=delay_send.mut_view())
@@ -871,12 +801,19 @@ test "VoicePool::process scales voice output and sends by sidechain duck_envelop
     @voice.VoiceParam::Duck.bind_to(p, Duck)
     p.constant(0.5)
   })
-  let dry_pool = @voice.VoicePool(template, ctx, max_voices=2)
-  let ducked_pool = @voice.VoicePool(template, ctx, max_voices=2)
-  let zero_duck_pool = @voice.VoicePool(template, ctx, max_voices=2)
-  ignore(start(dry_pool, fixed([(Room, 0.5)])).unwrap())
-  ignore(start(ducked_pool, fixed([(Room, 0.5), (Duck, 0.75)])).unwrap())
-  ignore(start(zero_duck_pool, fixed([(Room, 0.5), (Duck, 0.0)])).unwrap())
+  let dry_pool = @voice.VoicePool(template, ctx, max_voices=2, gate_key=Gate)
+  let ducked_pool = @voice.VoicePool(template, ctx, max_voices=2, gate_key=Gate)
+  let zero_duck_pool = @voice.VoicePool(
+    template,
+    ctx,
+    max_voices=2,
+    gate_key=Gate,
+  )
+  ignore(start(dry_pool, fixed([(ReverbSend, 0.5)])).unwrap())
+  ignore(start(ducked_pool, fixed([(ReverbSend, 0.5), (Duck, 0.75)])).unwrap())
+  ignore(
+    start(zero_duck_pool, fixed([(ReverbSend, 0.5), (Duck, 0.0)])).unwrap(),
+  )
 
   let envelope = ctx.make_buffer()
   envelope.fill(0.8)
@@ -890,7 +827,7 @@ test "VoicePool::process scales voice output and sends by sidechain duck_envelop
   ducked_pool.process(
     output=ducked_out.mut_view(),
     reverb_send=ducked_send.mut_view(),
-    duck_envelope=envelope,
+    duck_envelope=envelope.as_view(),
   )
 
   let zero_out = ctx.make_stereo_buffer()
@@ -898,7 +835,7 @@ test "VoicePool::process scales voice output and sends by sidechain duck_envelop
   zero_duck_pool.process(
     output=zero_out.mut_view(),
     reverb_send=zero_send.mut_view(),
-    duck_envelope=envelope,
+    duck_envelope=envelope.as_view(),
   )
 
   // Expected gain = 1.0 - 0.75 * 0.8 = 0.4
@@ -940,8 +877,8 @@ test "VoicePool::process clamps out-of-range duck_envelope samples to [0, 1]" {
     @voice.VoiceParam::Duck.bind_to(p, Duck)
     p.constant(0.5)
   })
-  let dry_pool = @voice.VoicePool(template, ctx, max_voices=2)
-  let ducked_pool = @voice.VoicePool(template, ctx, max_voices=2)
+  let dry_pool = @voice.VoicePool(template, ctx, max_voices=2, gate_key=Gate)
+  let ducked_pool = @voice.VoicePool(template, ctx, max_voices=2, gate_key=Gate)
   ignore(start(dry_pool, fixed([])).unwrap())
   ignore(start(ducked_pool, fixed([(Duck, 0.8)])).unwrap())
 
@@ -955,7 +892,10 @@ test "VoicePool::process clamps out-of-range duck_envelope samples to [0, 1]" {
   let dry_out = ctx.make_stereo_buffer()
   let ducked_out = ctx.make_stereo_buffer()
   dry_pool.process(output=dry_out.mut_view())
-  ducked_pool.process(output=ducked_out.mut_view(), duck_envelope=envelope)
+  ducked_pool.process(
+    output=ducked_out.mut_view(),
+    duck_envelope=envelope.as_view(),
+  )
 
   for sample_index in 0..<8 {
     // Negative envelope clamps to 0.0 -> gain 1.0 (no boost).
@@ -972,4 +912,54 @@ test "VoicePool::process clamps out-of-range duck_envelope samples to [0, 1]" {
       1.0e-5,
     )
   }
+}
+
+///|
+#derive(Eq, Hash, Debug)
+enum CustomVoiceKey {
+  Pitch
+  Amp
+  Trig
+}
+
+///|
+test "VoicePool[K] works with a custom key enum, both gated and ungated" {
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
+  // Gated pool with custom key enum
+  let gated_patch : Patch[CustomVoiceKey] = Patch::build(p => {
+    @voice.VoiceParam::Gain.bind_to(p, Amp)
+    let osc = p.sine(p.param(Pitch, default=440.0))
+    let env = p.adsr(
+      attack=0.001,
+      decay=0.01,
+      sustain=0.8,
+      release=0.02,
+      gate=p.gate(Trig),
+    )
+    osc * env
+  })
+  let gated_pool = @voice.VoicePool(
+    gated_patch,
+    ctx,
+    max_voices=2,
+    gate_key=Trig,
+  )
+  assert_true(gated_pool.control(Trig) is None)
+  let h = start(gated_pool, Map([(Pitch, 880.0), (Amp, 0.5)])).unwrap()
+  assert_true(gated_pool.set(h, Trig, 0.0) is PatchRejected)
+  assert_true(
+    gated_pool.last_rejection() is Some(Patch(UnknownKey(Trig, entry=None))),
+  )
+  assert_true(gated_pool.note_off(h) is Applied)
+  assert_true(gated_pool.voice_state(h) is Releasing)
+  // Ungated pool (no ADSR, gate_key omitted)
+  let ungated_patch : Patch[CustomVoiceKey] = Patch::build(p => {
+    p.constant(1.0).gain(1.0, bind=@graph.ParamBind(Amp))
+  })
+  let ungated_pool = @voice.VoicePool(ungated_patch, ctx, max_voices=1)
+  let uh = start(ungated_pool, Map([(Amp, 0.25)])).unwrap()
+  let out = @dsp.StereoBuffer::filled(16)
+  ungated_pool.process(output=out.mut_view())
+  assert_true(out.left().get(0) > (0.0 : Float))
+  assert_true(ungated_pool.silence_voice(uh) is Applied)
 }

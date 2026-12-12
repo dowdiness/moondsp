@@ -29,7 +29,7 @@ fn bus_doc(
     ),
     right=@pattern.PatternDoc::continuous(
       id=bus_id("lpf"),
-      key=Lpf,
+      key=LowpassCutoff,
       f=(t, _) => cutoff(t),
       signature="cutoff",
     ),
@@ -39,7 +39,9 @@ fn bus_doc(
 }
 
 ///|
-fn bus_pool(ctx : @moondsp.DspContext) -> @moondsp.VoicePool raise {
+fn bus_pool(
+  ctx : @moondsp.DspContext,
+) -> @moondsp.VoicePool[@control.Control] raise {
   let patch : @moondsp.Patch[@moondsp.Control] = @moondsp.Patch::build(p => {
     let lpf = p
       .oscillator(p.constant(110.0), waveform=Saw)
@@ -47,7 +49,7 @@ fn bus_pool(ctx : @moondsp.DspContext) -> @moondsp.VoicePool raise {
         mode=@moondsp.BiquadMode::LowPass,
         cutoff_hz=8000.0,
         q=0.707,
-        cutoff_bind=@moondsp.ParamBind(Lpf),
+        cutoff_bind=@moondsp.ParamBind(LowpassCutoff),
       )
     let env = p.adsr(
       attack=0.005,
@@ -58,7 +60,7 @@ fn bus_pool(ctx : @moondsp.DspContext) -> @moondsp.VoicePool raise {
     )
     lpf.apply_envelope(env, level=1.0)
   })
-  @moondsp.VoicePool(patch, ctx, max_voices=4)
+  @moondsp.VoicePool(patch, ctx, max_voices=4, gate_key=Gate)
 }
 
 ///|
@@ -143,7 +145,7 @@ fn bus_first_block_rms(
     @moondsp.VoiceParam::Gain.bind_to(p, Gain)
     p.oscillator(p.constant(110.0), waveform=Saw)
   })
-  let pool = @moondsp.VoicePool(patch, ctx, max_voices=4)
+  let pool = @moondsp.VoicePool(patch, ctx, max_voices=4, gate_key=Gate)
   let scheduler = scheduler_on(pool, ctx)
   scheduler.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(doc.lower().looping().unwrap()),
@@ -226,7 +228,7 @@ test "the scheduler reports the value each held voice follows, at every block st
       ]),
       right=@pattern.PatternDoc::continuous(
         id=bus_id("lpf"),
-        key=Lpf,
+        key=LowpassCutoff,
         f=(t, _) => 200.0 + 3800.0 * t,
         signature="sweep",
         source=Some(source),
@@ -276,7 +278,7 @@ test "the scheduler keeps reporting through a voice's release and stops once it 
     ]),
     right=@pattern.PatternDoc::continuous(
       id=bus_id("lpf"),
-      key=Lpf,
+      key=LowpassCutoff,
       f=(t, _) => 200.0 + 3800.0 * t,
       signature="sweep",
       source=Some(
@@ -322,7 +324,7 @@ test "the scheduler keeps signals of different epochs apart even when their seri
       ),
       right=@pattern.PatternDoc::continuous(
         id=bus_id("lpf-\{name}"),
-        key=Lpf,
+        key=LowpassCutoff,
         f=(t, _) => 200.0 + 3800.0 * t,
         signature="sweep",
         source=Some(

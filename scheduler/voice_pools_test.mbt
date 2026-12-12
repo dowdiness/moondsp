@@ -6,8 +6,8 @@
 /// pools.
 priv struct RouteFixture {
   sched : @scheduler.PatternScheduler
-  pools : Array[@moondsp.VoicePool]
-  others : Array[@moondsp.VoicePool]
+  pools : Array[@moondsp.VoicePool[@control.Control]]
+  others : Array[@moondsp.VoicePool[@control.Control]]
 }
 
 ///|
@@ -77,7 +77,10 @@ fn route_doc(count : Int32) -> @scheduler.PlaybackSnapshot raise {
 }
 
 ///|
-fn voices_on(pools : Array[@moondsp.VoicePool], index : Int32) -> Int32 {
+fn voices_on(
+  pools : Array[@moondsp.VoicePool[@control.Control]],
+  index : Int32,
+) -> Int32 {
   pools[index].active_voice_count()
 }
 

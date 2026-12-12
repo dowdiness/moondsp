@@ -20,7 +20,7 @@ const SCHEDULER_PROBE_UNSUPPORTED_PATTERN_ERROR : String = "browser_test schedul
 
 ///|
 priv struct SchedulerProbeRuntime {
-  pool : @moondsp.VoicePool
+  pool : @moondsp.VoicePool[@moondsp.Control]
   output : @moondsp.StereoBuffer
 }
 
@@ -93,7 +93,14 @@ fn init_scheduler_probe_graph_with_waveform(
     }
   }
   let bound = scheduler_probe_synth_template(waveform)
-  try @moondsp.VoicePool(bound, ctx, max_voices=24) catch {
+  try
+    @moondsp.VoicePool(
+      bound,
+      ctx,
+      max_voices=24,
+      gate_key=@moondsp.Control::Gate,
+    )
+  catch {
     _ => {
       reset_scheduler_probe_graph()
       false
@@ -219,7 +226,7 @@ fn scheduler_probe_start_notes(
   }
   for freq in notes {
     let controls : Map[@moondsp.Control, Double] = Map([(Note, freq)])
-    if !runtime.pool.note_on(controls).is_started() {
+    if !runtime.pool.note_on_map(controls).is_started() {
       scheduler_probe_last_error.val = "browser_test scheduler comparison note_on failed"
       return false
     }

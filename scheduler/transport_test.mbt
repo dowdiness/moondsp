@@ -3,7 +3,11 @@
 // nonzero sample ranges, independently of oscillator phase.
 fn transport_fixture(
   sample_rate~ : Double = 48000.0,
-) -> (@scheduler.PatternScheduler, @moondsp.VoicePool, @moondsp.StereoBuffer) raise {
+) -> (
+  @scheduler.PatternScheduler,
+  @moondsp.VoicePool[@control.Control],
+  @moondsp.StereoBuffer,
+) raise {
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(sample_rate),
     block_size=128,
@@ -23,7 +27,7 @@ fn transport_fixture(
     )
     p.constant(1.0).apply_envelope(env, level=1.0)
   })
-  let pool = @moondsp.VoicePool(patch, ctx, max_voices=4)
+  let pool = @moondsp.VoicePool(patch, ctx, max_voices=4, gate_key=Gate)
   (scheduler_on(pool, ctx), pool, ctx.make_stereo_buffer())
 }
 

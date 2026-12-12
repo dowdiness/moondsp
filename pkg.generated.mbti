@@ -3,6 +3,7 @@ package "dowdiness/moondsp"
 
 import {
   "dowdiness/moondsp/control",
+  "dowdiness/moondsp/control/value",
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/engine",
   "dowdiness/moondsp/graph",
@@ -59,7 +60,7 @@ pub using @graph {type ControlUpdate}
 
 pub using @graph {type ControlUpdateError}
 
-pub using @control {type ControlValue}
+pub using @value {type ControlValue}
 
 pub using @dsp {type CutoffFrequency}
 
@@ -104,8 +105,6 @@ pub using @vocab {type NodeKind}
 pub using @vocab {type NodeParam}
 
 pub using @dsp {type Noise}
-
-pub using @voice {type NoteGate}
 
 pub using @voice {type NoteOnResult}
 
@@ -212,8 +211,6 @@ pub using @voice {type VoiceStatus}
 pub using @dsp {type Waveform}
 
 pub using @dsp {trait ArithSym}
-
-pub using @control {trait ControlSource}
 
 pub using @dsp {trait DelaySym}
 

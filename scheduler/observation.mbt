@@ -15,7 +15,7 @@ priv struct FollowingVoices {
 
 ///|
 fn FollowingVoices::FollowingVoices(
-  pools : Array[@moondsp.VoicePool],
+  pools : Array[@moondsp.VoicePool[@control.Control]],
 ) -> FollowingVoices {
   let offsets = FixedArray::make(pools.length(), 0)
   let mut total = 0

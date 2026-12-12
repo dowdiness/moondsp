@@ -175,7 +175,7 @@ pub struct VoicePools {
   // private fields
 }
 pub fn VoicePools::VoicePools() -> Self
-pub fn VoicePools::add(Self, @voice.VoicePool) -> PoolId
+pub fn VoicePools::add(Self, @voice.VoicePool[@control.Control]) -> PoolId
 
 // Type aliases
 

@@ -122,7 +122,8 @@ check_manifest "scripts/gen_wav_fixtures/moon.pkg" '^$'
 check_manifest "codec/flac/moon.pkg" '^$'
 # Likewise the generator of codec/flac's reference-encoder tests (ADR-0041).
 check_manifest "scripts/gen_flac_fixtures/moon.pkg" '^$'
-check_manifest "control/moon.pkg" '^$'
+check_manifest "control/value/moon.pkg" '^$'
+check_manifest "control/moon.pkg" '^(dowdiness/moondsp/control/value)$'
 # `time` holds exact `Rational` musical time: a leaf below both `pattern` and
 # `transport` so `transport` does not depend on `pattern`.
 check_manifest "time/moon.pkg" '^$'
@@ -137,7 +138,10 @@ check_manifest "mini/moon.pkg" '^(dowdiness/moondsp/(control|identity|pattern|sc
 check_manifest "graph/moon.pkg" '^(dowdiness/moondsp/(dsp|identity|graph/vocab|graph/internal/(model|template|runtime|staging)))$'
 # The graph vocabulary types, defined once and re-exported by the graph facade.
 check_manifest "graph/vocab/moon.pkg" '^$'
-check_manifest "voice/moon.pkg" '^(dowdiness/moondsp/(control|dsp|graph))$'
+check_manifest \
+  "voice/moon.pkg" \
+  '^(dowdiness/moondsp/(control/value|dsp|graph))$' \
+  '^(dowdiness/moondsp/(control|control/value|dsp|graph))$'
 # Shared lifecycle and primitive browser adapter; see docs/engine-architecture.md.
 check_manifest "engine/moon.pkg" '^(dowdiness/moondsp/(dsp|graph|engine/lifecycle))$'
 check_manifest "engine/lifecycle/moon.pkg" '^(dowdiness/moondsp/dsp)$'

@@ -2,21 +2,30 @@
 /// What a voice reads at note-on: the event's controls, the pitch of a note
 /// or sample as `Note` (ADR-0022), and a sample's number as `SampleNumber`
 /// (ADR-0026 Decision 1).
+let empty_duck_array : FixedArray[Float] = []
+
+///|
 priv struct NoteOnControls {
   mut sound : @sound.Sound?
   mut controls : @pattern.Controls
   mut samples_per_cycle : Double
+  mut held : Bool
 }
 
 ///|
-impl @control.ControlSource for NoteOnControls with fn value(self, key) {
+fn NoteOnControls::value(
+  self : NoteOnControls,
+  key : @control.Control,
+) -> @control.ControlValue {
   match (key, self.sound) {
+    (Decay, _) if self.held => @control.ControlValue::of(0.0)
+    (Sustain, _) if self.held => @control.ControlValue::of(1.0)
     (Note, Some(Note(_, pitch~) | Play(_, pitch~))) =>
       @control.ControlValue::of(pitch)
     (SampleNumber, Some(Play(sample, ..))) =>
       @control.ControlValue::of(sample.number().to_double())
     (LoopCycles, _) => {
-      let cycles = @control.ControlSource::value(self.controls, LoopCycles)
+      let cycles = self.controls.value(LoopCycles)
       if cycles.is_absent() {
         cycles
       } else {
@@ -25,13 +34,17 @@ impl @control.ControlSource for NoteOnControls with fn value(self, key) {
         )
       }
     }
-    _ => @control.ControlSource::value(self.controls, key)
+    _ => self.controls.value(key)
   }
 }
 
 ///|
-impl @control.ControlSource for NoteOnControls with fn reader(self, key) {
-  @control.ControlSource::reader(self.controls, key)
+fn NoteOnControls::reader(
+  self : NoteOnControls,
+  key : @control.Control,
+) -> ((Int64, Int64) -> @control.ControlValue)? {
+  guard key.follows() else { return None }
+  self.controls.reader(key)
 }
 
 ///|
@@ -53,7 +66,7 @@ pub struct PatternScheduler {
   priv note_on_controls : NoteOnControls
   priv ctx : @moondsp.DspContext
   priv owner : VoicePools
-  priv pools : Array[@moondsp.VoicePool]
+  priv pools : Array[@moondsp.VoicePool[@control.Control]]
   priv route : (@sound.Sound) -> PoolId
   priv active_notes : @voice_runtime.ActiveNotes
   priv playback_state : @playback.PlaybackState
@@ -114,6 +127,7 @@ pub fn PatternScheduler::PatternScheduler(
       sound: None,
       controls: @pattern.Controls::fixed(@pattern.ControlMap::empty()),
       samples_per_cycle: 0.0,
+      held: false,
     },
     ctx,
     owner,
@@ -174,13 +188,13 @@ priv enum GatePolicy {
 /// Parse `GateRatio` and `Hold` once at the note-on boundary.
 /// Returns `None` when `GateRatio` is present with an out-of-range value.
 fn parse_gate_policy(controls : @pattern.Controls) -> GatePolicy? {
-  let gate_ratio_val = @control.ControlSource::value(controls, GateRatio)
+  let gate_ratio_val = controls.value(GateRatio)
   if gate_ratio_val.is_absent() {
     return Some(Play(Full))
   }
   let ratio = gate_ratio_val.unwrap_or(1.0)
   if ratio == 0.0 {
-    if @control.ControlSource::value(controls, Hold).is_absent() {
+    if controls.value(Hold).is_absent() {
       Some(Skip)
     } else {
       Some(Play(Full))
@@ -196,19 +210,67 @@ fn parse_gate_policy(controls : @pattern.Controls) -> GatePolicy? {
 }
 
 ///|
+#valtype
+priv enum HeldResolution {
+  NotHeld
+  Held(Double)
+  InvalidHeld
+}
+
+///|
+/// Resolve `.hold(...)` semantics for a pool: when the pool binds all four
+/// ADSR keys (`Attack`, `Decay`, `Sustain`, `Release`) and the note gives
+/// `Hold`, validate `Attack` and `Hold` and return `Held(attack + hold)`.
+fn resolve_held_note(
+  controls : @pattern.Controls,
+  pool : @moondsp.VoicePool[@control.Control],
+) -> HeldResolution {
+  let hold_val = controls.value(Hold)
+  guard !hold_val.is_absent() &&
+    pool.bindings(Attack) is Some(_) &&
+    pool.bindings(Decay) is Some(_) &&
+    pool.bindings(Sustain) is Some(_) &&
+    pool.bindings(Release) is Some(_) else {
+    return NotHeld
+  }
+  let given_attack = controls.value(Attack)
+  let attack = if !given_attack.is_absent() {
+    given_attack.unwrap_or(0.0)
+  } else if pool.default_value(Attack) is Some(default_attack) {
+    default_attack
+  } else {
+    return InvalidHeld
+  }
+  let hold = hold_val.unwrap_or(0.0)
+  guard @control.Control::Attack.admits(attack) &&
+    @control.Control::Hold.admits(hold) else {
+    return InvalidHeld
+  }
+  Held(attack + hold)
+}
+
+///|
 /// Pure release decision and end-sample calculation for a started note.
 /// Returns `None` when the clock cannot represent the note's onset or release
 /// sample.
 fn resolve_note_release(
-  gate : @moondsp.NoteGate,
-  hold_seconds : Double,
+  held : HeldResolution,
   whole : @pattern.TimeSpan,
   span_gate : SpanGate,
   sample_rate_hz : Double,
   clock : @transport.Clock,
 ) -> @voice_runtime.NoteRelease? {
-  match gate {
-    EventEnd => {
+  match held {
+    Held(hold_seconds) => {
+      guard @transport.reachable(whole.begin) is Some(begin) else {
+        return None
+      }
+      let start = clock.sample_at(begin)
+      let samples = physical_samples(hold_seconds, sample_rate_hz)
+      guard start <= 9223372036854775807L - samples else { return None }
+      Some(@voice_runtime.NoteRelease::fixed(start + samples))
+    }
+    NotHeld | InvalidHeld => {
       guard @transport.reachable(whole.end_) is Some(end_) else { return None }
       let raw_end = clock.sample_at(end_)
       match span_gate {
@@ -227,15 +289,6 @@ fn resolve_note_release(
         }
         Full => Some(@voice_runtime.NoteRelease::musical(raw_end, end_))
       }
-    }
-    AfterSeconds => {
-      guard @transport.reachable(whole.begin) is Some(begin) else {
-        return None
-      }
-      let start = clock.sample_at(begin)
-      let samples = physical_samples(hold_seconds, sample_rate_hz)
-      guard start <= 9223372036854775807L - samples else { return None }
-      Some(@voice_runtime.NoteRelease::fixed(start + samples))
     }
   }
 }
@@ -270,14 +323,24 @@ fn PatternScheduler::start_note(
   }
   let instrument = id.index
   let pool = self.pools[instrument]
-  guard pool.note_on(controls) is { status: Started, handle, gate, seconds, } else {
+  let held = resolve_held_note(controls.controls, pool)
+  guard !(held is InvalidHeld) else {
+    self.rejected_notes += 1
+    return Completed
+  }
+  controls.held = held is Held(_)
+  guard pool.note_on(
+      controls,
+      value=NoteOnControls::value,
+      reader=NoteOnControls::reader,
+    )
+    is Started(handle) else {
     self.rejected_notes += 1
     return Completed
   }
   let origin = sourced.origin()
   guard resolve_note_release(
-      gate,
-      seconds,
+      held,
       whole,
       span_gate,
       self.ctx.sample_rate().hz(),
@@ -353,9 +416,9 @@ fn PatternScheduler::render_pools_slice(
   }
   let active_duck_envelope = if self.duck_envelope.is_active() {
     self.duck_envelope.fill_block(self.scratch_duck.mut_view(end=count))
-    Some(self.scratch_duck)
+    self.scratch_duck.as_view(end=count)
   } else {
-    None
+    empty_duck_array[:]
   }
   // WHY per-instrument scratch: each pool sanitizes its own output, so one
   // instrument's non-finite sample cannot erase another's contribution.
@@ -370,7 +433,7 @@ fn PatternScheduler::render_pools_slice(
     // The trigger pool itself never self-ducks, so applying .duck(...) to a
     // stack containing the kick leaves the kick full-scale.
     let pool_duck_envelope = if pool_index == self.duck_trigger_pool {
-      None
+      empty_duck_array[:]
     } else {
       active_duck_envelope
     }
@@ -378,7 +441,7 @@ fn PatternScheduler::render_pools_slice(
       output=scratch_out,
       reverb_send=scratch_reverb,
       delay_send=scratch_delay,
-      duck_envelope?=pool_duck_envelope,
+      duck_envelope=pool_duck_envelope,
     )
     self.last_sanitized_count += pool.last_sanitized_count()
     accumulate_stereo_slice(output, offset, self.scratch_output, count)

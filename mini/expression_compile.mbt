@@ -34,15 +34,15 @@ fn control_domain_message(key : @control.Control) -> String {
   match key {
     Attack | Decay | Hold | Release =>
       "\{key}() expects seconds between 0 and \{@control.MAX_SECONDS}"
-    Room => "room() expects a send between 0 and 1"
-    Delay => "delay() expects a send between 0 and 1"
+    ReverbSend => "room() expects a send between 0 and 1"
+    DelaySend => "delay() expects a send between 0 and 1"
     Duck => "duck() expects a depth between 0 and 1"
     Sustain => "sustain() expects a level between 0 and 1"
     Begin | End => "\{key}() expects a fraction between 0 and 1"
-    Lpf => "lpf() expects a finite frequency above 0"
-    Hpf => "hpf() expects a finite frequency above 0"
-    LpfResonance => "lpf() expects finite resonance above 0"
-    HpfResonance => "hpf() expects finite resonance above 0"
+    LowpassCutoff => "lpf() expects a finite frequency above 0"
+    HighpassCutoff => "hpf() expects a finite frequency above 0"
+    LowpassResonance => "lpf() expects finite resonance above 0"
+    HighpassResonance => "hpf() expects finite resonance above 0"
     Note | Gain | Pan | Speed | SampleNumber =>
       "\{key}() expects a finite number"
     LoopCycles => "loopAt() expects a positive number of cycles"

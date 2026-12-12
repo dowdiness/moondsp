@@ -92,7 +92,7 @@ pub extend ClapSynthError with Show::{to_string, output}
 pub struct ClapSynth {
   priv sample_rate : Double
   priv max_block_size : Int32
-  priv pool : @moondsp.VoicePool
+  priv pool : @moondsp.VoicePool[ClapControl]
   priv output : @moondsp.StereoBuffer
   priv active_notes : ActiveNoteTable
   priv mut last_frame_count : Int32
@@ -105,6 +105,18 @@ pub struct ClapSynth {
   /// What the last note started: its voice's handle.
   /// Frames rendered since activation: the time voices read their buses at.
   priv mut rendered_frames : Int64
+}
+
+///|
+#derive(Eq)
+priv enum ClapControl {
+  Note
+  Velocity
+  Gain
+  Cutoff
+  Resonance
+  Pan
+  Gate
 }
 
 ///|
@@ -139,26 +151,29 @@ fn ClapNote::ClapNote(params : FixedArray[Double]) -> ClapNote {
 }
 
 ///|
-impl @moondsp.ControlSource for ClapNote with fn value(self, key) {
+fn ClapNote::value(self : ClapNote, key : ClapControl) -> @moondsp.ControlValue {
   match key {
     Note => @moondsp.ControlValue::of(self.key)
     Velocity => @moondsp.ControlValue::of(self.velocity)
     Gain => @moondsp.ControlValue::of(self.params[PARAM_VOICE_GAIN])
-    Lpf => @moondsp.ControlValue::of(self.params[PARAM_CUTOFF_HZ])
-    LpfResonance => @moondsp.ControlValue::of(self.params[PARAM_RESONANCE])
+    Cutoff => @moondsp.ControlValue::of(self.params[PARAM_CUTOFF_HZ])
+    Resonance => @moondsp.ControlValue::of(self.params[PARAM_RESONANCE])
     Pan => @moondsp.ControlValue::of(self.params[PARAM_PAN])
-    _ => @moondsp.ControlValue::absent()
+    Gate => @moondsp.ControlValue::absent()
   }
 }
 
 ///|
-impl @moondsp.ControlSource for ClapNote with fn reader(self, key) {
+fn ClapNote::reader(
+  self : ClapNote,
+  key : ClapControl,
+) -> ((Int64, Int64) -> @moondsp.ControlValue)? {
   match key {
     Gain => self.gain
-    Lpf => self.cutoff
-    LpfResonance => self.resonance
+    Cutoff => self.cutoff
+    Resonance => self.resonance
     Pan => self.pan
-    _ => None
+    Note | Velocity | Gate => None
   }
 }
 
@@ -298,13 +313,13 @@ pub fn default_patch() -> @moondsp.Patch[Unit] {
 /// oscillator's pitch and its `Gate` opens the envelope; the voice gain,
 /// cutoff, resonance and pan buses set the envelope's level, the filter and
 /// the voice's pan. A note's `Velocity` is its voice-frame gain.
-fn synth_template() -> @moondsp.Patch[@moondsp.Control] {
+fn synth_template() -> @moondsp.Patch[ClapControl] {
   @moondsp.Patch::build(b => {
-    @moondsp.VoiceParam::Pan.bind_to(b, @moondsp.Control::Pan)
-    @moondsp.VoiceParam::Gain.bind_to(b, @moondsp.Control::Velocity)
-    let freq = b.param(Note, default=440.0, unit=MidiToHz)
+    @moondsp.VoiceParam::Pan.bind_to(b, ClapControl::Pan)
+    @moondsp.VoiceParam::Gain.bind_to(b, ClapControl::Velocity)
+    let freq = b.param(ClapControl::Note, default=440.0, unit=MidiToHz)
     let env = b.adsr(
-      gate=b.gate(Gate),
+      gate=b.gate(ClapControl::Gate),
       attack=0.002,
       decay=0.08,
       sustain=0.7,
@@ -315,10 +330,10 @@ fn synth_template() -> @moondsp.Patch[@moondsp.Control] {
     .lowpass(
       cutoff_hz=DEFAULT_CUTOFF_HZ,
       q=DEFAULT_RESONANCE,
-      cutoff_bind=@moondsp.ParamBind(Lpf),
-      q_bind=@moondsp.ParamBind(LpfResonance),
+      cutoff_bind=@moondsp.ParamBind(ClapControl::Cutoff),
+      q_bind=@moondsp.ParamBind(ClapControl::Resonance),
     )
-    .apply_envelope(env, level=1.0, bind=@moondsp.ParamBind(Gain))
+    .apply_envelope(env, level=1.0, bind=@moondsp.ParamBind(ClapControl::Gain))
   }) catch {
     error => abort("the default synth template is valid: \{error}")
   }
@@ -345,7 +360,12 @@ pub fn ClapSynth::ClapSynth(
   let ctx = @moondsp.DspContext(sample_rate=rate, block_size=max_block_size) catch {
     _ => raise ClapSynthError::InvalidMaxBlockSize
   }
-  let pool = @moondsp.VoicePool(synth_template(), ctx, max_voices~) catch {
+  let pool = @moondsp.VoicePool(
+    synth_template(),
+    ctx,
+    max_voices~,
+    gate_key=ClapControl::Gate,
+  ) catch {
     error => raise ClapSynthError::PoolInitFailed(error)
   }
   let params = FixedArray::make(5, 0.0)
@@ -471,11 +491,18 @@ pub fn ClapSynth::note_on(
   self.note.key = key.to_double()
   // The note's velocity scales its voice, in the voice frame.
   self.note.velocity = velocity
-  guard self.pool.check_note_on(self.note) is Started else { return false }
+  guard self.pool.check_note_on(self.note, value=ClapNote::value) is Started else {
+    return false
+  }
   // Released first, the earlier note's voice is the one a full pool steals.
   let map_key = note_map_key(note_id, key)
   ignore(self.release_active_note(map_key))
-  guard self.pool.note_on(self.note) is { status: Started, handle, .. } else {
+  guard self.pool.note_on(
+      self.note,
+      value=ClapNote::value,
+      reader=ClapNote::reader,
+    )
+    is Started(handle) else {
     return false
   }
   self.active_notes.store_handle(map_key, key, handle)

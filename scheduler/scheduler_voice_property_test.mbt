@@ -57,7 +57,7 @@ fn scope_doc(
 /// `VoicePools` it was made from.
 priv struct ScopeFixture {
   sched : @scheduler.PatternScheduler
-  pools : Array[@moondsp.VoicePool]
+  pools : Array[@moondsp.VoicePool[@control.Control]]
   ids : Array[@scheduler.PoolId]
   voice_pools : @scheduler.VoicePools
 }
@@ -296,7 +296,7 @@ fn pan_and_room_reach_the_voice(seed : Int32) -> Bool raise {
     @scheduler.PlaybackSnapshot::pattern(
       @pattern.PatternDoc::pure(
         id=pid("panned"),
-        value=played(note.set(Pan, pan).set(Room, room)),
+        value=played(note.set(Pan, pan).set(ReverbSend, room)),
       )
       .lower()
       .looping()
@@ -364,11 +364,11 @@ test "prop: a note's pan and room reach its voice, dry at the pan's gains and se
 fn level_pool(
   level : Double,
   ctx : @moondsp.DspContext,
-) -> @moondsp.VoicePool raise {
+) -> @moondsp.VoicePool[@control.Control] raise {
   let patch : @moondsp.Patch[@moondsp.Control] = @moondsp.Patch::build(p => {
     @moondsp.VoiceParam::Gain.bind_to(p, Gain)
     @moondsp.VoiceParam::Pan.bind_to(p, Pan)
-    @moondsp.VoiceParam::ReverbSend.bind_to(p, Room)
+    @moondsp.VoiceParam::ReverbSend.bind_to(p, ReverbSend)
     let osc = p.oscillator(
       p.param(Note, default=440.0, unit=MidiToHz),
       waveform=Sine,
@@ -383,7 +383,7 @@ fn level_pool(
     )
     tone.apply_envelope(env, level=1.0)
   })
-  @moondsp.VoicePool(patch, ctx, max_voices=1)
+  @moondsp.VoicePool(patch, ctx, max_voices=1, gate_key=Gate)
 }
 
 ///|
@@ -405,7 +405,9 @@ fn scheduler_replaces_overflow(seed : Int32) -> Bool raise {
   let note = (pitch : Double) => {
     @pattern.PatternDoc::pure(
       id=pid("level-\{pitch}"),
-      value=played(@pattern.ControlMap::single(Note, pitch).set(Room, room)),
+      value=played(
+        @pattern.ControlMap::single(Note, pitch).set(ReverbSend, room),
+      ),
     )
   }
   let pools = @scheduler.VoicePools::VoicePools()

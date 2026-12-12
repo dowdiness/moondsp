@@ -181,7 +181,7 @@ test "a provider that is itself a merge sets the key wherever its left has an ev
       id=bus_id("inner"),
       left=@pattern.PatternDoc::pure(
         id=bus_id("lpf"),
-        value=@pattern.ControlMap::single(Lpf, 800.0),
+        value=@pattern.ControlMap::single(LowpassCutoff, 800.0),
       ),
       right=bus_steps("st", [0.3, 0.6, 0.9]),
     ),
@@ -193,7 +193,7 @@ test "a provider that is itself a merge sets the key wherever its left has an ev
     events.map(event => {
       (
         event.event().value.controls.get(Gain),
-        event.event().value.controls.get(Lpf),
+        event.event().value.controls.get(LowpassCutoff),
       )
     }),
     [(Some(0.3), Some(800.0)), (Some(0.6), Some(800.0))],
@@ -345,7 +345,7 @@ test "Mini control arguments accept quoted steps and signals" {
   @debug.assert_eq(
     mini_control_at(
       "note(\"60\").slow(8).lpf(saw.range(200, 1000).slow(4))",
-      Lpf,
+      LowpassCutoff,
       bus_r(2L, 1L),
     ),
     (Some(200.0), 600.0),
@@ -363,7 +363,7 @@ test "Mini control arguments accept quoted steps and signals" {
   @debug.assert_eq(
     mini_control_at(
       "note(\"60\").lpf(800, \"1 4\")",
-      LpfResonance,
+      LowpassResonance,
       bus_r(1L, 2L),
     ),
     (Some(1.0), 4.0),
@@ -601,17 +601,14 @@ test "a voice follows only the keys whose bus varies" {
       @pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 4L)),
     )[0]
   let controls = onset.controls()
-  let keys : Array[@control.Control] = [Lpf, Gain, Pan]
+  let keys : Array[@control.Control] = [LowpassCutoff, Gain, Pan]
   let followed = keys.filter_map(key => {
-    @control.ControlSource::reader(controls, key).map(read => {
-      "\{key} \{read(1L, 2L)}"
-    })
+    controls.reader(key).map(read => "\{key} \{read(1L, 2L)}")
   })
   @debug.assert_eq(followed, ["gain 0.5"])
-  @debug.assert_eq(
-    keys.map(key => "\{@control.ControlSource::value(controls, key)}"),
-    ["1200", "0", "absent"],
-  )
+  @debug.assert_eq(keys.map(key => "\{controls.value(key)}"), [
+    "1200", "0", "absent",
+  ])
 }
 
 ///|

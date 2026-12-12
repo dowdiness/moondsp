@@ -66,9 +66,9 @@ test "start, render, and release a voice" {
     )
     osc.apply_envelope(env, level=0.25)
   })
-  let pool = @voice.VoicePool(template, context, max_voices=4)
+  let pool = @voice.VoicePool(template, context, max_voices=4, gate_key=Gate)
   let no_controls : Map[@control.Control, Double] = Map([])
-  guard pool.note_on(no_controls) is { status: Started, handle, .. } else {
+  guard pool.note_on_map(no_controls) is Started(handle) else {
     fail("note_on failed")
   }
   let left = context.make_buffer()
@@ -116,10 +116,14 @@ test "a stolen handle cannot control its replacement" {
   let template : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
     p.constant(0.25)
   })
-  let pool = @voice.VoicePool(template, context, max_voices=1)
+  let pool = @voice.VoicePool(template, context, max_voices=1, gate_key=Gate)
   let no_controls : Map[@control.Control, Double] = Map([])
-  let stale = pool.note_on(no_controls).handle
-  let current = pool.note_on(no_controls).handle
+  guard pool.note_on_map(no_controls) is Started(stale) else {
+    abort("expected first voice to start")
+  }
+  guard pool.note_on_map(no_controls) is Started(current) else {
+    abort("expected replacement voice to start")
+  }
 
   assert_true(stale != current)
   assert_true(pool.note_off(stale) is @voice.VoiceStatus::InvalidVoiceHandle)
@@ -148,13 +152,13 @@ test "resolve a named control at note-on" {
   let template : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
     p.oscillator(p.param(Note, default=220.0), waveform=Saw)
   })
-  let pool = @voice.VoicePool(template, context, max_voices=4)
+  let pool = @voice.VoicePool(template, context, max_voices=4, gate_key=Gate)
   let controls : Map[@control.Control, Double] = Map([(Note, 330.0)])
-  assert_true(pool.note_on(controls).is_started())
+  assert_true(pool.note_on_map(controls).is_started())
   assert_eq(pool.active_voice_count(), 1)
   // A value outside its target's domain rejects the whole note.
   let infinite : Map[@control.Control, Double] = Map([(Note, 1.0 / 0.0)])
-  assert_true(pool.note_on(infinite).status is PatchRejected)
+  assert_true(pool.note_on_map(infinite) is PatchRejected)
   assert_true(
     pool.last_rejection() is Some(Patch(InvalidParamValue(Note, _, _, _, ..))),
   )

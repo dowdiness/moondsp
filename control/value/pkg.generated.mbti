@@ -1,0 +1,22 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/control/value"
+
+// Values
+
+// Errors
+
+// Types and methods
+type ControlValue
+pub fn ControlValue::absent() -> Self
+pub fn ControlValue::get(Self) -> Double?
+pub fn ControlValue::is_absent(Self) -> Bool
+pub fn ControlValue::of(Double) -> Self
+pub fn ControlValue::or_else(Self, Self) -> Self
+pub fn ControlValue::times(Self, Self) -> Self
+pub fn ControlValue::unwrap_or(Self, Double) -> Double
+pub impl Eq for ControlValue
+pub impl Show for ControlValue
+
+// Type aliases
+
+// Traits
