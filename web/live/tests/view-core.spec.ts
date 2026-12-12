@@ -75,7 +75,8 @@ test("the note grid shows an octave or more of headroom-padded rows inside the M
   expect(midiAtY(geometry, TIME_H + 3.5 * ROW_H)).toBe(66);
   expect(midiAtY(geometry, 10_000)).toBe(58);
   // A canvas drawn at half size maps pointer offsets back into viewBox units, clamped to the plot.
-  expect(plotPoint(geometry, 240, 60, 480, 120)).toEqual({ x: 480, y: TIME_H + 120 });
+  // Halfway down the twelve rows is six rows in.
+  expect(plotPoint(geometry, 240, 60, 480, 120)).toEqual({ x: 480, y: TIME_H + 6 * ROW_H });
   expect(plotPoint(geometry, -5, 999, 480, 120)).toEqual({ x: geometry.plotLeft, y: geometry.plotHeight - 1 });
 });
 

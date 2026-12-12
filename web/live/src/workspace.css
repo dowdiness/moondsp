@@ -277,19 +277,19 @@ a { color: var(--accent); text-underline-offset: 4px; }
 .cm-diagnostic-info { text-decoration-color: var(--info); }
 
 /* ── Phrase controls inside the score ─────────────────────────────── */
-.score-pattern { --part-color: var(--drum); --part-bg: var(--drum-bg); margin: 0 32px 0 0; padding: .3em 0 .9em 30px; cursor: default; font: inherit; white-space: normal; border-left: 1px solid color-mix(in srgb, var(--part-color) 45%, var(--border)); }
-.score-pattern[data-kind='note'] { --part-color: var(--note); --part-bg: var(--note-bg); max-width: 1112px; padding: 8px 0 18px 30px; }
+.score-pattern { --part-color: var(--drum); --part-bg: var(--drum-bg); margin: 0 24px 0 0; padding: .2em 0 .5em 16px; cursor: default; font: inherit; white-space: normal; border-left: 1px solid color-mix(in srgb, var(--part-color) 45%, var(--border)); }
+.score-pattern[data-kind='note'] { --part-color: var(--note); --part-bg: var(--note-bg); max-width: 1112px; padding: 4px 0 8px 16px; }
 .pattern-pitch-editor, .structure-timing { color: var(--ink-muted); }
-.pattern-pitch-editor > summary, .structure-timing > summary { width: fit-content; min-height: 28px; padding: 5px 0; cursor: pointer; font: 12px/1.5 var(--font-body); }
+.pattern-pitch-editor > summary, .structure-timing > summary { width: fit-content; min-height: 24px; padding: 2px 0; cursor: pointer; font: 12px/1.5 var(--font-body); }
 .pattern-pitch-editor > summary:focus-visible, .structure-timing > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pattern-pitch-editor[open] > summary, .structure-timing[open] > summary { margin-bottom: 6px; color: var(--ink); }
 .note-properties { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; color: var(--ink-muted); font: 12px/1.5 var(--font-body); }
 .note-properties[hidden] { display: none; }
 .note-selection { min-width: 3ch; color: var(--ink); font: 600 13px var(--font-mono); }
 .note-properties label { display: inline-flex; align-items: center; gap: 6px; }
-.note-properties input { width: 4.5em; min-height: 32px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--raised); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
+.note-properties input { width: 4.5em; min-height: 28px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--raised); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
 .note-properties input:focus-visible { outline-offset: 1px; border-color: var(--accent); }
-.note-properties .step-rest, .structure-split { min-height: 32px; padding: 3px 14px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--ink); font: 600 12px var(--font-body); }
+.note-properties .step-rest, .structure-split { min-height: 28px; padding: 2px 14px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--ink); font: 600 12px var(--font-body); }
 .note-properties .step-feedback { flex-basis: 100%; color: var(--err-fg); }
 .step-feedback:empty { display: none; }
 .structure-scope { font-size: 11px; color: var(--ink-muted); }

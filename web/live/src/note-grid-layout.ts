@@ -260,7 +260,7 @@ export function noteNodes(layout: GridLayout, phrase: GridPhrase, state: NoteSta
         ...note.edges.flatMap((edge): SvgNode[] => [
           { key: edge.side, tag: "rect", className: "moving-score__note-edge", attrs: { ...rect(edge.hit), "data-edge": edge.side, "aria-hidden": "true" } },
           { key: edge.side, tag: "path", className: "moving-score__note-edge-mark",
-            attrs: { d: `M${edge.markX} ${y - ROW_H / 2 + 6}V${y + ROW_H / 2 - 6}`, "pointer-events": "none" } },
+            attrs: { d: `M${edge.markX} ${y - ROW_H / 2 + 4}V${y + ROW_H / 2 - 4}`, "pointer-events": "none" } },
         ]),
       ],
     };
