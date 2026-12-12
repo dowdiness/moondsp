@@ -38,12 +38,46 @@ fn raised(f : () -> Unit raise) -> Error? {
 }
 
 ///|
-fn energy(samples : ReadOnlyArray[Float], from : Int32, to : Int32) -> Double {
+fn energy(samples : ArrayView[Float], from : Int32, to : Int32) -> Double {
   let mut total = 0.0
   for i in (from * 2)..<(to * 2) {
     total += samples[i].abs().to_double()
   }
   total
+}
+
+///|
+#cfg(target="native")
+async test "a block callback runs after each copy, never for an empty or terminal step" {
+  let p = player()
+  let cue = p.cue(compile(p, "s(\"bd\")"))
+  for (length, blocks) in [(0, 0), (1, 1), (BLOCK, 1), (BLOCK + 1, 2)] {
+    let frames = @render.Frames(length.to_int64())
+    let expected = @render.render(cue, frames)
+    let mut calls = 0
+    let pcm = @render.render_with_blocks(cue, frames, () => {
+      calls += 1
+      assert_eq(p.sample_position(), (calls * BLOCK).to_double())
+    })
+    assert_eq(calls, blocks)
+    assert_eq(pcm, expected)
+  }
+}
+
+///|
+#cfg(target="native")
+async test "a host failure stops the player before processing another block" {
+  let p = player()
+  let cue = p.cue(compile(p, "s(\"bd\")"))
+  try
+    @render.render_with_blocks(cue, @render.Frames(512L), () => fail("stop"))
+  catch {
+    Failure::Failure(_) => ()
+    error => raise error
+  } noraise {
+    _ => fail("the host error must escape the block loop")
+  }
+  assert_eq(p.sample_position(), BLOCK.to_double())
 }
 
 ///|

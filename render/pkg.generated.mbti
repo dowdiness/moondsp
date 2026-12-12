@@ -7,7 +7,9 @@ import {
 }
 
 // Values
-pub fn render(@player.Cue, Frames) -> ReadOnlyArray[Float] raise RenderError
+pub fn render(@player.Cue, Frames) -> ArrayView[Float] raise RenderError
+
+pub async fn render_with_blocks(@player.Cue, Frames, async () -> Unit) -> ArrayView[Float]
 
 // Errors
 #derive(@debug.Debug)

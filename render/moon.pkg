@@ -10,3 +10,12 @@ import {
   "dowdiness/moondsp/sounds",
   "moonbitlang/quickcheck" @qc,
 } for "test"
+
+#cfg(target="native")
+import {
+  "moonbitlang/core/async",
+} for "test"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/async" ],
+)

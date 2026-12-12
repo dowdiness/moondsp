@@ -77,13 +77,18 @@ let score = @player.Score::from_mini(playable)
 // Score::end is None for a pattern or a repeating song, which never end.
 let end_sample = score.end().bind(end_ => player.sample_at(score, end_)).unwrap()
 let samples = @render.render(player.cue(score), @render.Frames(end_sample + 48000L)) // one second of tail
-let bytes = @wav.encode(format=PcmI24, sample_rate=48000, channels=2, samples=samples.exact_view())
+let bytes = @wav.encode_from_float(format=PcmI24, sample_rate=48000, channels=2, samples~)
 ```
 
 `Frames(count)` raises `FramesOutOfRange` unless 0 ≤ count ≤ 1073741823, so rendering itself only
 raises `RenderError`: `Faulted(FaultReason)` if the player has faulted or faults while rendering.
 `Player::cue` raises `AdmissionError` when the player cannot play the score, without touching it. [`examples/render-to-file`](../examples/render-to-file/README.md)
 writes the result to disk on the native target.
+
+`render_with_blocks(cue, frames, after_block)` returns the same read-only PCM
+view and calls the host after each copied block, including a partial final one.
+It propagates host errors and never calls the host for zero frames. The host
+must reserve the cue's player until the call returns.
 
 Use `moondsp render --out mix.wav --normalize -1 score.mini` to set the sample
 peak of the exported Float32 stereo WAV to −1 dBFS. One gain scales the whole

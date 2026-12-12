@@ -1,7 +1,7 @@
 ///|
 fn measure_window(
   window : @plan.FrameWindow,
-  samples : ReadOnlyArray[Float],
+  samples : ArrayView[Float],
   onsets : Int32,
 ) -> Stats {
   Stats::of(samples[window.start * 2:window.end * 2], onsets~)
@@ -11,7 +11,7 @@ fn measure_window(
 fn rendering_from(
   spec : @plan.RenderSpec,
   kind : @player.ScoreKind,
-  samples : ReadOnlyArray[Float],
+  samples : ArrayView[Float],
   onsets : OnsetCounts,
   layers : Array[Layer],
 ) -> Rendering {
@@ -28,7 +28,7 @@ fn rendering_from(
     kind,
     bpm: spec.tempo.bpm(),
     samples,
-    stats: Stats::of(samples[:], onsets=onsets.total),
+    stats: Stats::of(samples, onsets=onsets.total),
     sections,
     layers,
     repeats: spec.repeats,
@@ -39,7 +39,7 @@ fn rendering_from(
 fn layer_sections(
   spec : @plan.RenderSpec,
   solo : @mini.Solo,
-  samples : ReadOnlyArray[Float],
+  samples : ArrayView[Float],
   onsets : OnsetCounts,
 ) -> Array[LayerSection] {
   spec.first_pass.mapi((i, run) => {

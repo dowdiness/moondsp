@@ -50,7 +50,7 @@ pub fn Rendering::encode_wav(
   self : Rendering,
   target_peak? : @limits.PeakTarget,
 ) -> EncodedWav raise RenderFailure {
-  encode_stereo_wav(self.samples[:], self.stats.peak, target_peak)
+  encode_stereo_wav(self.samples, self.stats.peak, target_peak)
 }
 
 ///|

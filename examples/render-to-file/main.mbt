@@ -86,7 +86,7 @@ fn run(args : Array[String]) -> Unit raise {
     format=PcmI16,
     sample_rate=RATE,
     channels=2,
-    samples=samples.exact_view(),
+    samples~,
   )
   if write_file(output, bytes) {
     println("wrote " + output + ": " + bytes.length().to_string() + " bytes")

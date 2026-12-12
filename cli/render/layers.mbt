@@ -2,7 +2,7 @@
 fn OfflineRender::play_solo(
   self : OfflineRender,
   solo : @mini.Solo,
-) -> (ReadOnlyArray[Float], OnsetCounts) raise RenderFailure {
+) -> (ArrayView[Float], OnsetCounts) raise RenderFailure {
   // The projection still queries the original events, then filters them.
   // Only this offline renderer builds a score with that additional work.
   let tempo = self.spec.tempo
@@ -102,7 +102,7 @@ fn OfflineRender::solo_layers(
     let sections = layer_sections(self.spec, solo, samples, onsets)
     {
       definition: solo.name,
-      stats: Stats::of(samples[:], onsets=onsets.total),
+      stats: Stats::of(samples, onsets=onsets.total),
       sections: sections[:],
       silent_parts: self.silent_parts(solo),
     }

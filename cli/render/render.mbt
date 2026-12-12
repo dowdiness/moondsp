@@ -47,7 +47,7 @@ pub struct LayerSection {
 pub struct Rendering {
   kind : @player.ScoreKind
   bpm : Double
-  samples : ReadOnlyArray[Float]
+  samples : ArrayView[Float]
   stats : Stats
   sections : Array[Section]
   layers : Array[Layer]
@@ -230,7 +230,7 @@ fn player_with(store : @moondsp.SampleStore) -> @player.Player {
 fn OfflineRender::play(
   self : OfflineRender,
   cue : @player.Cue,
-) -> (ReadOnlyArray[Float], OnsetCounts) raise RenderFailure {
+) -> (ArrayView[Float], OnsetCounts) raise RenderFailure {
   let player = self.player
   let parts = self.spec.first_pass
   let frames = self.spec.frames

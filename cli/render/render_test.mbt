@@ -75,7 +75,7 @@ test "prop: rendering more cycles only extends the same samples" {
         _ => return false
       }
       short.samples.length() * 2 == long.samples.length() &&
-      short.samples[:] == long.samples[:short.samples.length()]
+      short.samples == long.samples[:short.samples.length()]
     }),
     max_success=4,
   )
@@ -94,7 +94,7 @@ test "prop: the WAV file decodes to the rendered samples at 32-bit float" {
       ) catch {
         _ => return false
       }
-      let pcm : ReadOnlyArray[Float] = r.samples
+      let pcm = r.samples
       let wide = Array::makei(pcm.length(), i => pcm[i].to_double())
       let reference = @wav.encode(
         format=IeeeF32,
@@ -404,7 +404,7 @@ test "prop: layer reports match independent solo songs without changing the mix"
           )
         let report = rendered(mix, bank, layers=true)
         let plain = rendered(mix, bank)
-        assert_eq(report.samples[:], plain.samples[:])
+        assert_eq(report.samples, plain.samples)
         @debug.assert_eq(report.stats, plain.stats)
         @debug.assert_eq(report.sections, plain.sections)
         let solos = [

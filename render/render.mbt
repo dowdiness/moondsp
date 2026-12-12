@@ -37,26 +37,67 @@ pub fn RenderError::message(self : RenderError) -> String {
 }
 
 ///|
-pub fn render(
+priv struct PcmRender {
+  player : @player.Performance
+  samples : FixedArray[Float]
+  mut start : Int32
+}
+
+///|
+fn PcmRender::PcmRender(
   cue : @player.Cue,
   frames : Frames,
-) -> ReadOnlyArray[Float] raise RenderError {
+) -> PcmRender raise RenderError {
   let player = cue.start() catch {
     StartFaulted(reason) => raise Faulted(reason)
   }
-  let block_size = player.block_size()
-  let samples : Array[Float] = Array::make(frames.count * 2, 0.0)
-  for start = 0; start < frames.count; start = start + block_size {
-    if player.process() is Some(reason) {
-      raise Faulted(reason)
-    }
-    let out = player.output()
-    let left = out.left()
-    let right = out.right()
-    for i in 0..<@cmp.minimum(block_size, frames.count - start) {
-      samples[(start + i) * 2] = left[i]
-      samples[(start + i) * 2 + 1] = right[i]
-    }
+  { player, samples: FixedArray::make(frames.count * 2, 0.0), start: 0, }
+}
+
+///|
+/// True exactly when a block was copied, including a partial final block.
+fn PcmRender::copy_next(self : PcmRender) -> Bool raise RenderError {
+  let { player, samples, start, } = self
+  let remaining = samples.length() / 2 - start
+  guard remaining > 0 else { return false }
+  if player.process() is Some(reason) {
+    raise Faulted(reason)
   }
-  ReadOnlyArray::from_array(samples)
+  let out = player.output()
+  let left = out.left()
+  let right = out.right()
+  let count = @cmp.minimum(player.block_size(), remaining)
+  for i in 0..<count {
+    samples[(start + i) * 2] = left[i]
+    samples[(start + i) * 2 + 1] = right[i]
+  }
+  self.start += count
+  true
+}
+
+///|
+pub fn render(
+  cue : @player.Cue,
+  frames : Frames,
+) -> ArrayView[Float] raise RenderError {
+  let pcm = PcmRender(cue, frames)
+  while pcm.copy_next() {
+    ()
+  }
+  pcm.samples[:]
+}
+
+///|
+/// Call the host outside process() after each copied block. Keep the cue's
+/// player exclusive until this returns. A host error stops playback immediately.
+pub async fn render_with_blocks(
+  cue : @player.Cue,
+  frames : Frames,
+  after_block : async () -> Unit,
+) -> ArrayView[Float] {
+  let pcm = PcmRender(cue, frames)
+  while pcm.copy_next() {
+    after_block()
+  }
+  pcm.samples[:]
 }

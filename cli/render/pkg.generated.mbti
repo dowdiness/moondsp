@@ -71,7 +71,7 @@ pub enum Outcome {
 pub struct Rendering {
   kind : @player.ScoreKind
   bpm : Double
-  samples : ReadOnlyArray[Float]
+  samples : ArrayView[Float]
   stats : Stats
   sections : Array[Section]
   layers : Array[Layer]
