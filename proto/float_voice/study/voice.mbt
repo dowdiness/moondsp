@@ -26,10 +26,13 @@ priv enum PitchDrop {
 /// `step_turns` is the carrier's frequency over the sample rate, `ratio`
 /// the modulator's over the carrier's, `peak_turns` the peak phase
 /// modulation in turns, `pitch_drop_ratio` how far above the carrier a hit
-/// starts: 1 for no drop. Refused when a value does not stay finite in
-/// `Float`, a duration is not one (the drop's too, though no drop takes it),
-/// the depth decay's share of the decay is negative, or the drop ratio is
-/// below 1, each whatever the other settings are.
+/// starts: 1 for no drop. Refused when a value or a product of two (the
+/// modulator's and the drop's steps) does not stay finite in `Float`, a
+/// duration is not one (the drop's too, though no drop takes it), the depth
+/// decay's share of the decay is outside [0, 1], or the drop ratio is below
+/// 1. The depth share, the drop ratio and each duration are checked on their
+/// own, so their refusal does not depend on another setting; the steps and
+/// their products are refused only when the product overflows.
 pub fn HitTuning::HitTuning(
   step_turns~ : Double,
   ratio~ : Double,
@@ -52,7 +55,9 @@ pub fn HitTuning::HitTuning(
   guard !depth_decay_share.is_nan() && !depth_decay_share.is_inf() else {
     raise NotFinite
   }
-  guard depth_decay_share >= 0.0 else { raise OutOfRange }
+  guard depth_decay_share >= 0.0 && depth_decay_share <= 1.0 else {
+    raise OutOfRange
+  }
   let drop_decay = ticks(pitch_drop_decay_s)
   {
     step: narrow(step_turns),

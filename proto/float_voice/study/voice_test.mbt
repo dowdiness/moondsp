@@ -270,13 +270,30 @@ test "from silence, a voice with an attack struck twice before it plays sounds a
 }
 
 ///|
-/// A hit setting drawn from `bits`: valid, or with exactly one argument
-/// outside its domain, with the refusal that argument should get.
+/// A hit setting drawn from `bits`: every argument anywhere in its domain,
+/// or exactly one outside it, with the refusal that argument should get.
 fn one_bad_setting(
   bits : UInt32,
 ) -> (Array[Double], @float_voice.InvalidSetting?) {
-  // Step, ratio, peak, decay, depth share, drop ratio, drop decay, drive.
-  let args = [0.01, 1.5, 0.5, 0.3, 0.3, 2.0, 0.035, 1.5]
+  let draw = (salt : UInt32, low : Double, high : Double) => {
+    low + (high - low) * fraction(mix(bits, salt), 1001)
+  }
+  // Step, ratio, peak, decay, depth share, drop ratio, drop decay, drive,
+  // each over its domain, as far as products stay finite in `Float`.
+  let args = [
+    draw(10, -0.5, 0.5),
+    draw(11, -8.0, 8.0),
+    draw(12, -4.0, 4.0),
+    if bits / 9 % 2 == 0 {
+      0.0
+    } else {
+      draw(13, 0.0, 10.0)
+    },
+    draw(14, 0.0, 1.0),
+    draw(15, 1.0, 8.0),
+    draw(16, 0.0, 1.0),
+    draw(17, -4.0, 4.0),
+  ]
   let nan = @double.not_a_number
   let inf = @double.infinity
   // Per argument: bad values, each with its refusal.
@@ -285,15 +302,17 @@ fn one_bad_setting(
     [(nan, NotFinite), (-inf, NotFinite)],
     [(nan, NotFinite), (-inf, NotFinite), (1.0e39, NotFinite)],
     [(nan, NotFinite), (inf, NotFinite), (-0.001, Negative), (1.0e6, TooLong)],
-    [(nan, NotFinite), (inf, NotFinite), (-0.5, OutOfRange)],
+    [
+      (nan, NotFinite),
+      (inf, NotFinite),
+      (-0.5, OutOfRange),
+      (2.0, OutOfRange),
+      (1.0e6, OutOfRange),
+    ],
     [(nan, NotFinite), (inf, NotFinite), (-inf, NotFinite), (0.5, OutOfRange)],
     [(nan, NotFinite), (inf, NotFinite), (-0.001, Negative), (1.0e6, TooLong)],
     [(nan, NotFinite), (inf, NotFinite), (1.0e39, NotFinite)],
   ]
-  // Any valid decay, so a refusal does not depend on another argument.
-  if bits / 9 % 2 == 0 {
-    args[3] = 0.0
-  }
   let which = (bits % 9).reinterpret_as_int()
   guard which < 8 else { (args, None) }
   let (value, refused) = bad[which][(bits /
@@ -304,7 +323,7 @@ fn one_bad_setting(
 }
 
 ///|
-test "a hit tuning is accepted when every setting is in its domain, and with one setting outside it, refused for that setting, whatever the others are" {
+test "a hit tuning is accepted when every setting is in its domain, and with one setting outside it, refused for that setting, whatever valid values the others have" {
   @qc.quick_check_fn(
     (drawn : UInt32) => {
       // Mixed: quickcheck draws mostly small numbers.

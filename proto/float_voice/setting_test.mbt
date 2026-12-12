@@ -48,12 +48,22 @@ test "a count of ticks is refused when negative, instant when 0, and otherwise o
 test "a duration in seconds is refused when not finite, negative or over 2^31 - 1 ticks, and otherwise takes the fewest whole ticks that cover it" {
   @qc.quick_check_fn_error(
     (input : (UInt32, UInt32)) => {
-      let seconds = edgy_double(input.0)
       let hz = match input.1 % 4 {
         0 => 1.0
         1 => 48000.0
         2 => 1.0e-3
         _ => 1.0e9
+      }
+      // Often right at 2³¹ − 1 ticks, where a duration becomes too long.
+      let seconds = match mix(input.0, 7) % 4 {
+        0 =>
+          (
+            2147483647.0 +
+            (mix(input.0, 8) % 5).reinterpret_as_int().to_double() -
+            2.0
+          ) /
+          hz
+        _ => edgy_double(input.0)
       }
       let exact = seconds * hz
       let case = if not_finite(seconds) {

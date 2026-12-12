@@ -209,6 +209,57 @@ test "a 60 s decay at 32 kHz ends after exactly 1,920,000 ticks on 0, within 1e-
 }
 
 ///|
+test "an envelope copies the running state and goes on at its own rate" {
+  let source = envelope(10, 10, 0.0, 10)
+  source.gate_on()
+  for _ in 0..<5 {
+    ignore(source.tick())
+  }
+  let copy = envelope(20, 10, 0.0, 10)
+  copy.copy_state_from(source)
+  assert_eq(copy.level(), source.level())
+  // 0.5 to 1 at 1/20 a tick: ten more ticks.
+  let rest = []
+  while copy.stage() == Attack {
+    rest.push(copy.tick())
+  }
+  assert_eq(rest.length(), 10)
+  assert_eq(rest.last(), Some(1.0))
+}
+
+///|
+/// An envelope with a release of 4 ticks from 0.5, two ticks in: at 0.25.
+fn halfway_released() -> @float_voice.Envelope raise @float_voice.InvalidSetting {
+  let env = envelope(0, 0, 0.5, 4)
+  env.gate_on()
+  ignore(env.tick())
+  env.gate_off()
+  for _ in 0..<2 {
+    ignore(env.tick())
+  }
+  env
+}
+
+///|
+test "a release reconfigured or copied partway goes on from the present level at the new length's rate" {
+  // Half of the release from 0.5 is left: ⌈0.5 · 8⌉ = 4 ticks of 0.0625,
+  // `Adsr`'s rate of 0.5 / 8.
+  let expected : Array[Float] = [0.1875, 0.125, 0.0625, 0.0, 0.0]
+  let env = halfway_released()
+  env.configure(
+    attack=@float_voice.Ticks::of_count(0),
+    decay=@float_voice.Ticks::of_count(0),
+    sustain=@float_voice.SustainLevel(0.5),
+    release=@float_voice.Ticks::of_count(8),
+  )
+  assert_eq(Array::makei(5, _ => env.tick()), expected)
+  let copy = envelope(0, 0, 0.5, 8)
+  copy.copy_state_from(halfway_released())
+  assert_eq(copy.stage(), Release)
+  assert_eq(Array::makei(5, _ => copy.tick()), expected)
+}
+
+///|
 /// The settings an envelope was given, kept beside it to state what it
 /// should do.
 priv struct Settings {
@@ -483,10 +534,13 @@ fn same_stage(stage : @dsp.EnvStage) -> @float_voice.Stage {
 }
 
 ///|
-test "a stage reconfigured or copied partway reaches its end within two ticks of Adsr's count at the new length: it keeps Adsr's rate" {
+test "a stage reconfigured or copied partway reaches its end in Adsr's count of ticks at the new length, within two and the gap they already had: it keeps Adsr's rate" {
   // `Adsr` goes on at its new length's rate from wherever it is, so the
   // ticks each takes to the end compare rates. The envelope takes whole
-  // ticks, and before the change the two may already be a tick apart.
+  // ticks (one), the two may differ by a step of the old length before the
+  // change (one), and that gap costs as many ticks as it takes at the new
+  // rate: a lot when the new rate is much slower, or when a decay toward
+  // 1 − 2⁻²⁴ is too fine for binary32 and holds at 1.
   @qc.quick_check_fn_error(
     (input : (UInt32, UInt32, UInt32, UInt32)) => {
       let first = settings_of(input.0, timed_length)
@@ -517,6 +571,7 @@ test "a stage reconfigured or copied partway reaches its end within two ticks of
           adsr.gate_off()
         })
       }
+      let gap = (env.level().to_double() - adsr.level()).abs()
       let (changed, reference) = if input.3 / 2 % 2 == 0 {
         second.apply(env)
         second.configure_adsr(adsr)
@@ -544,12 +599,17 @@ test "a stage reconfigured or copied partway reaches its end within two ticks of
         last = changed.tick()
         ticks += 1
       }
-      let mut reference_ticks = 0
+      let start = reference.level()
+      ignore(reference.tick())
+      let rate = (reference.level() - start).abs()
+      let mut reference_ticks = 1
       while same_stage(reference.stage()) == stage && reference_ticks < 20000 {
         ignore(reference.tick())
         reference_ticks += 1
       }
-      (last == second.end(stage) && (ticks - reference_ticks).abs() <= 2)
+      let allowed = 2 +
+        (if rate > 0.0 { (gap / rate).ceil().to_int() } else { 0 })
+      (last == second.end(stage) && (ticks - reference_ticks).abs() <= allowed)
       |> @qc.classify(stage is Attack, "attack")
       |> @qc.classify(stage is Decay, "decay")
       |> @qc.classify(stage is Release, "release")
@@ -560,7 +620,7 @@ test "a stage reconfigured or copied partway reaches its end within two ticks of
 }
 
 ///|
-test "a gate off releases over the whole release length from any level, as Adsr does, and ends on 0" {
+test "a gate off releases over the whole release length from any level above 0, at once from 0, and ends on 0" {
   @qc.quick_check_fn_error((input : (UInt32, Array[UInt32])) => {
     let settings = settings_of(input.0, short_length)
     let env = settings.make()
@@ -575,16 +635,18 @@ test "a gate off releases over the whole release length from any level, as Adsr 
         ignore(env.tick())
       }
     }
+    let from = env.level()
     env.gate_off()
     let mut ticks = 0
-    let mut last = env.level()
+    let mut last = from
     while env.stage() == Release {
       last = env.tick()
       ticks += 1
     }
     (env.stage() == Idle &&
-    last == 0.0 &&
-    (ticks == settings.release || ticks == 0))
-    |> @qc.classify(ticks > 0, "released from above 0")
+    env.level() == 0.0 &&
+    (ticks == 0 || last == 0.0) &&
+    ticks == (if from > 0.0 { settings.release } else { 0 }))
+    |> @qc.classify(from > 0.0, "released from above 0")
   })
 }

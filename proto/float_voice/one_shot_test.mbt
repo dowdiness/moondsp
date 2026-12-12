@@ -5,6 +5,33 @@
 // the only silent state.
 
 ///|
+fn one_shot_levels(
+  attack : Int32,
+  decay : Int32,
+  count : Int32,
+) -> (Array[Float], @float_voice.OneShot) raise @float_voice.InvalidSetting {
+  let env = @float_voice.OneShot()
+  env.strike(
+    attack=@float_voice.Ticks::of_count(attack),
+    decay=@float_voice.Ticks::of_count(decay),
+  )
+  (Array::makei(count, _ => env.tick()), env)
+}
+
+///|
+test "a strike while ringing starts from the present level and takes the rounded-up share of the attack left" {
+  let (_, env) = one_shot_levels(4, 4, 5)
+  assert_eq(env.level(), 0.75)
+  env.strike(
+    attack=@float_voice.Ticks::of_count(5),
+    decay=@float_voice.Ticks::of_count(4),
+  )
+  // A quarter of a 5-tick attack is left: ⌈1.25⌉ = 2 ticks of 0.125.
+  assert_eq(env.level(), 0.75)
+  assert_eq(Array::makei(3, _ => env.tick()), [0.875, 1.0, 0.75])
+}
+
+///|
 test "whole stages take their lengths, end on their levels, and stay within one step of Adsr" {
   @qc.quick_check_fn_error((input : (UInt32, UInt32)) => {
     let attack = (input.0 % 4800 + 1).reinterpret_as_int()
@@ -115,8 +142,8 @@ fn drive_one_shots(
 test "through any strikes, resets and ticks, a one-shot is idle exactly when it is silent and still, each stage moves toward its end within its length, and a strike starts from the present level" {
   @qc.quick_check_fn_error((ops : Array[(UInt32, UInt32)]) => {
     let taken = [0]
-    // Struck while ringing, struck at the peak while ringing, an attack and
-    // a decay ended on a tick.
+    // Struck while ringing, struck with an instant attack while ringing, an
+    // attack and a decay ended on a tick.
     let seen = [false, false, false, false]
     drive_one_shots(ops, [@float_voice.OneShot()], (
       _,
@@ -181,7 +208,7 @@ test "through any strikes, resets and ticks, a one-shot is idle exactly when it 
       }
     })
     |> @qc.classify(seen[0], "struck while ringing")
-    |> @qc.classify(seen[1], "struck at the peak while ringing")
+    |> @qc.classify(seen[1], "struck with an instant attack while ringing")
     |> @qc.classify(seen[2], "an attack ended")
     |> @qc.classify(seen[3], "a decay ended")
   })
