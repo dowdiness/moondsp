@@ -84,8 +84,6 @@ pub using @dsp {type FractionalDelayLine}
 
 pub using @dsp {type FractionalDelaySamples}
 
-pub using @graph {type FreqSpec}
-
 pub using @dsp {type FrequencyRatio}
 
 pub using @graph {type GateHandle}
@@ -163,8 +161,6 @@ pub using @dsp {type SampleRegistrationError}
 pub using @dsp {type SampleStore}
 
 pub using @dsp {type SampleWriteError}
-
-pub using @graph {type SettingSpec}
 
 pub using @graph {type Signal}
 

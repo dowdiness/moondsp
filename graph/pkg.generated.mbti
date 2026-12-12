@@ -27,6 +27,8 @@ pub(all) suberror PatchError {
   InvalidScale(binding~ : Int32)
   OrphanBinding(binding~ : Int32, node~ : Int32)
   MixedGateAndParamBinding(binding~ : Int32)
+  UnusedBinding(binding~ : Int32)
+  MissingDefault(param~ : @vocab.NodeParam)
   CrossBuilderSignal
   InvalidRemapRange
 }
@@ -68,6 +70,7 @@ pub impl[K : @debug.Debug] Show for BindingMap[K]
 pub struct BoundParam {
   // private fields
 }
+pub impl FreqInput for BoundParam
 pub impl SettingInput for BoundParam
 
 #derive(Eq, @debug.Debug)

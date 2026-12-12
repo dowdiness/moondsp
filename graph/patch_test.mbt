@@ -522,7 +522,7 @@ test "PatchBuilder::bind omits default to inherit each slot's natural default" {
       loop_samples=b.bind("loop"),
     )
     .shaped_by(env, level=b.bind("level"))
-    .lowpass(cutoff_hz=b.bind("cutoff"), q=b.bind("q"))
+    .lowpass(cutoff_hz=b.bind("cutoff", default=1200.0), q=b.bind("q"))
     .gain(b.bind("gain"))
     .clip(b.bind("clip"))
     .delay(
@@ -544,7 +544,7 @@ test "PatchBuilder::bind omits default to inherit each slot's natural default" {
   @debug.assert_eq(bindings.default_value("end"), Some(1.0))
   @debug.assert_eq(bindings.default_value("loop"), Some(0.0))
   @debug.assert_eq(bindings.default_value("level"), Some(1.0))
-  @debug.assert_eq(bindings.default_value("cutoff"), Some(1000.0))
+  @debug.assert_eq(bindings.default_value("cutoff"), Some(1200.0))
   @debug.assert_eq(bindings.default_value("q"), Some(0.707))
   @debug.assert_eq(bindings.default_value("gain"), Some(1.0))
   @debug.assert_eq(bindings.default_value("clip"), Some(1.0))
@@ -554,14 +554,67 @@ test "PatchBuilder::bind omits default to inherit each slot's natural default" {
 }
 
 ///|
-test "unused PatchBuilder::bind registers no binding and does not fail" {
-  let patch : @graph.Patch[String] = @graph.Patch::build(b => {
-    let _unused = b.bind("never_attached", default=0.5)
-    b.sine(440.0).gain(b.bind("level", default=0.25))
+test "unused PatchBuilder::bind raises UnusedBinding" {
+  let err : Result[Unit, @graph.PatchError] = try {
+    let _ : @graph.Patch[String] = @graph.Patch::build(b => {
+      let _unused = b.bind("never_attached", default=0.5)
+      b.sine(440.0).gain(b.bind("level", default=0.25))
+    })
+    Ok(())
+  } catch {
+    e => Err(e)
+  }
+  @debug.assert_eq(err, Err(@graph.PatchError::UnusedBinding(binding=0)))
+}
+
+///|
+test "PatchBuilder::bind without default on cutoff_hz or oscillator frequency raises MissingDefault" {
+  let cutoff_err : Result[Unit, @graph.PatchError] = try {
+    let _ : @graph.Patch[String] = @graph.Patch::build(b => {
+      b.sine(440.0).lowpass(cutoff_hz=b.bind("cutoff"))
+    })
+    Ok(())
+  } catch {
+    e => Err(e)
+  }
+  @debug.assert_eq(
+    cutoff_err,
+    Err(@graph.PatchError::MissingDefault(param=Cutoff)),
+  )
+
+  let freq_err : Result[Unit, @graph.PatchError] = try {
+    let _ : @graph.Patch[String] = @graph.Patch::build(b => {
+      b.sine(b.bind("freq"))
+    })
+    Ok(())
+  } catch {
+    e => Err(e)
+  }
+  @debug.assert_eq(
+    freq_err,
+    Err(@graph.PatchError::MissingDefault(param=Frequency)),
+  )
+}
+
+///|
+test "oscillator accepts BoundParam directly with identical output to PatchBuilder::param" {
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=32,
+  )
+  let bound_patch : @graph.Patch[String] = @graph.Patch::build(b => {
+    b.saw(b.bind("note", default=440.0, unit=MidiToHz))
   })
-  @debug.assert_eq(patch.bindings().length(), 1)
-  assert_true(patch.control("never_attached") is None)
-  assert_true(patch.control("level") is Some(_))
+  let param_patch : @graph.Patch[String] = @graph.Patch::build(b => {
+    b.saw(b.param("note", default=440.0, unit=MidiToHz))
+  })
+  let bound_rt = @graph.PatchRuntime(bound_patch, context)
+  let param_rt = @graph.PatchRuntime(param_patch, context)
+  assert_true(bound_rt.set("note", 60.0) is Applied)
+  assert_true(param_rt.set("note", 60.0) is Applied)
+  bound_rt.process()
+  param_rt.process()
+  @debug.assert_eq(bound_rt.output().left(), param_rt.output().left())
 }
 
 ///|

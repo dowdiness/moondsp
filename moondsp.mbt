@@ -109,8 +109,6 @@ pub using @graph {
   type ControlUnit,
   type BindingMap,
   type BoundParam,
-  type SettingSpec,
-  type FreqSpec,
   trait SettingInput,
   trait FreqInput,
   type ParamHandle,

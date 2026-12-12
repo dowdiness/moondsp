@@ -313,7 +313,6 @@ pub fn default_patch() -> @moondsp.Patch[Unit] {
 /// the voice's pan. A note's `Velocity` is its voice-frame gain.
 fn synth_template() -> @moondsp.Patch[ClapControl] {
   @moondsp.Patch::build(b => {
-    let freq = b.param(ClapControl::Note, default=440.0, unit=MidiToHz)
     let env = b.adsr(
       gate=b.gate(ClapControl::Gate),
       attack=0.002,
@@ -322,7 +321,7 @@ fn synth_template() -> @moondsp.Patch[ClapControl] {
       release=0.12,
     )
     b
-    .saw(freq)
+    .saw(b.bind(ClapControl::Note, default=440.0, unit=MidiToHz))
     .lowpass(
       cutoff_hz=b.bind(ClapControl::Cutoff, default=DEFAULT_CUTOFF_HZ),
       q=b.bind(ClapControl::Resonance, default=DEFAULT_RESONANCE),

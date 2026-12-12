@@ -10,6 +10,10 @@ pub(all) suberror PatchError {
   OrphanBinding(binding~ : Int32, node~ : Int32)
   /// A key was bound to both a gate and a numeric parameter/value target.
   MixedGateAndParamBinding(binding~ : Int32)
+  /// A `BoundParam` created by `PatchBuilder::bind` was never attached to any node.
+  UnusedBinding(binding~ : Int32)
+  /// A `BoundParam` without `default` was passed to a parameter that has no neutral default (e.g. `cutoff_hz` or oscillator frequency).
+  MissingDefault(param~ : NodeParam)
   CrossBuilderSignal
   InvalidRemapRange
 }
@@ -93,6 +97,7 @@ priv struct StagedBind[K] {
   default : Double?
   unit : ControlUnit
   scale : Double
+  mut attached : Bool
 }
 
 ///|
@@ -121,7 +126,7 @@ pub impl SettingInput for Double with fn to_setting_spec(self) {
 
 ///|
 /// Opaque parameter binding handle created by `PatchBuilder::bind`. Pass to
-/// any node parameter accepting `&SettingInput`. Unused bindings are ignored.
+/// any node parameter accepting `&SettingInput` or `&FreqInput`.
 pub struct BoundParam {
   priv token : BuilderToken
   priv slot : Int32
@@ -135,6 +140,7 @@ pub impl SettingInput for BoundParam with fn to_setting_spec(self) {
 ///|
 priv enum FreqKind {
   Hz(Double)
+  Bound(token~ : BuilderToken, slot~ : Int32)
   SignalRef(token~ : BuilderToken, id~ : Int32?)
 }
 
@@ -145,8 +151,9 @@ pub struct FreqSpec {
 }
 
 ///|
-/// Sealed trait for oscillator frequency inputs: accepts either a fixed
-/// frequency in Hz (`Double`) or a dynamic `Signal[K]`.
+/// Sealed trait for oscillator frequency inputs: accepts a fixed frequency in
+/// Hz (`Double`), a `BoundParam` from `PatchBuilder::bind`, or a dynamic
+/// `Signal[K]`.
 pub trait FreqInput {
   fn to_freq_spec(Self) -> FreqSpec
 }
@@ -154,6 +161,11 @@ pub trait FreqInput {
 ///|
 pub impl FreqInput for Double with fn to_freq_spec(self) {
   { kind: Hz(self), }
+}
+
+///|
+pub impl FreqInput for BoundParam with fn to_freq_spec(self) {
+  { kind: Bound(token=self.token, slot=self.slot), }
 }
 
 ///|
@@ -241,7 +253,7 @@ pub fn[K] PatchBuilder::bind(
   scale~ : Double = 1.0,
 ) -> BoundParam {
   let slot = self.staged_binds.length()
-  self.staged_binds.push({ key, default, unit, scale, })
+  self.staged_binds.push({ key, default, unit, scale, attached: false, })
   { token: self.token, slot, }
 }
 
@@ -261,11 +273,40 @@ fn[K] PatchBuilder::resolve_setting(
         return (fallback_default, None)
       }
       let staged = self.staged_binds[slot]
+      staged.attached = true
       let value = match staged.default {
         Some(v) => v
         None => fallback_default
       }
       (value, Some(staged))
+    }
+  }
+}
+
+///|
+fn[K] PatchBuilder::resolve_required_setting(
+  self : PatchBuilder[K],
+  input : &SettingInput,
+  param : NodeParam,
+) -> (Double, StagedBind[K]?) {
+  match input.to_setting_spec().kind {
+    Fixed(value) => (value, None)
+    Bound(token~, slot~) => {
+      guard physical_equal(self.token, token) &&
+        slot >= 0 &&
+        slot < self.staged_binds.length() else {
+        self.record_error(CrossBuilderSignal)
+        return (0.0, None)
+      }
+      let staged = self.staged_binds[slot]
+      staged.attached = true
+      match staged.default {
+        Some(v) => (v, Some(staged))
+        None => {
+          self.record_error(MissingDefault(param~))
+          (0.0, None)
+        }
+      }
     }
   }
 }
@@ -480,6 +521,11 @@ fn[K : Eq] finalize_builder_patch(
     }
   }
   let template = BoundTemplate::of(analyzed, indexed_bindings)
+  for i, staged in builder.staged_binds {
+    if !staged.attached {
+      raise UnusedBinding(binding=i)
+    }
+  }
   { template, }
 }
 
@@ -588,6 +634,23 @@ pub fn[K] PatchBuilder::oscillator(
         Some(id) => id
         None => return self.fail_signal(CrossBuilderSignal)
       }
+    Bound(token~, slot~) => {
+      guard physical_equal(self.token, token) &&
+        slot >= 0 &&
+        slot < self.staged_binds.length() else {
+        return self.fail_signal(CrossBuilderSignal)
+      }
+      let staged = self.staged_binds[slot]
+      staged.attached = true
+      guard staged.default is Some(hz) else {
+        return self.fail_signal(MissingDefault(param=Frequency))
+      }
+      match
+        self.param(staged.key, default=hz, unit=staged.unit, scale=staged.scale).id {
+        Some(id) => id
+        None => return self.fail_signal(CrossBuilderSignal)
+      }
+    }
     SignalRef(token~, id~) => {
       guard physical_equal(self.token, token) && id is Some(fid) else {
         return self.fail_signal(CrossBuilderSignal)
@@ -783,7 +846,8 @@ pub fn[K] Signal::shaped_by(
 
 ///|
 /// Filter the signal through a biquad filter.
-/// Unbound/omitted defaults: `cutoff_hz=1000.0`, `q=0.707`.
+/// `cutoff_hz` requires an explicit value or `default` on `BoundParam`; `q`
+/// defaults to `0.707`.
 pub fn[K] Signal::biquad(
   self : Signal[K],
   mode~ : BiquadMode,
@@ -791,7 +855,10 @@ pub fn[K] Signal::biquad(
   q~ : &SettingInput = 0.707,
 ) -> Signal[K] {
   guard self.id is Some(id) else { return self }
-  let (cutoff_v, cutoff_b) = self.builder.resolve_setting(cutoff_hz, 1000.0)
+  let (cutoff_v, cutoff_b) = self.builder.resolve_required_setting(
+    cutoff_hz,
+    Cutoff,
+  )
   let (q_v, q_b) = self.builder.resolve_setting(q, 0.707)
   let out = self.builder.add_node(Biquad(id, mode, cutoff_v, q_v))
   self.builder.attach_bind(out.id, Cutoff, cutoff_b)
@@ -800,7 +867,7 @@ pub fn[K] Signal::biquad(
 }
 
 ///|
-/// Low-pass biquad filter (`cutoff_hz` defaults to `1000.0`, `q` to `0.707`).
+/// Low-pass biquad filter (`q` defaults to `0.707`).
 pub fn[K] Signal::lowpass(
   self : Signal[K],
   cutoff_hz~ : &SettingInput,
@@ -810,7 +877,7 @@ pub fn[K] Signal::lowpass(
 }
 
 ///|
-/// High-pass biquad filter (`cutoff_hz` defaults to `1000.0`, `q` to `0.707`).
+/// High-pass biquad filter (`q` defaults to `0.707`).
 pub fn[K] Signal::highpass(
   self : Signal[K],
   cutoff_hz~ : &SettingInput,
@@ -820,7 +887,7 @@ pub fn[K] Signal::highpass(
 }
 
 ///|
-/// Band-pass biquad filter (`cutoff_hz` defaults to `1000.0`, `q` to `0.707`).
+/// Band-pass biquad filter (`q` defaults to `0.707`).
 pub fn[K] Signal::bandpass(
   self : Signal[K],
   cutoff_hz~ : &SettingInput,
@@ -958,7 +1025,8 @@ pub fn[K] StereoSignal::gain(
 
 ///|
 /// Filter both stereo channels through a matched biquad filter pair.
-/// Unbound/omitted defaults: `cutoff_hz=1000.0`, `q=0.707`.
+/// `cutoff_hz` requires an explicit value or `default` on `BoundParam`; `q`
+/// defaults to `0.707`.
 pub fn[K] StereoSignal::biquad(
   self : StereoSignal[K],
   mode~ : BiquadMode,
@@ -966,7 +1034,10 @@ pub fn[K] StereoSignal::biquad(
   q~ : &SettingInput = 0.707,
 ) -> StereoSignal[K] {
   guard self.id is Some(id) else { return self }
-  let (cutoff_v, cutoff_b) = self.builder.resolve_setting(cutoff_hz, 1000.0)
+  let (cutoff_v, cutoff_b) = self.builder.resolve_required_setting(
+    cutoff_hz,
+    Cutoff,
+  )
   let (q_v, q_b) = self.builder.resolve_setting(q, 0.707)
   let out = self.builder.add_stereo_node(Biquad(id, mode, cutoff_v, q_v))
   self.builder.attach_bind(out.id, Cutoff, cutoff_b)
@@ -975,8 +1046,7 @@ pub fn[K] StereoSignal::biquad(
 }
 
 ///|
-/// Stereo low-pass biquad filter (`cutoff_hz` defaults to `1000.0`, `q` to
-/// `0.707`).
+/// Stereo low-pass biquad filter (`q` defaults to `0.707`).
 pub fn[K] StereoSignal::lowpass(
   self : StereoSignal[K],
   cutoff_hz~ : &SettingInput,
@@ -986,8 +1056,7 @@ pub fn[K] StereoSignal::lowpass(
 }
 
 ///|
-/// Stereo high-pass biquad filter (`cutoff_hz` defaults to `1000.0`, `q` to
-/// `0.707`).
+/// Stereo high-pass biquad filter (`q` defaults to `0.707`).
 pub fn[K] StereoSignal::highpass(
   self : StereoSignal[K],
   cutoff_hz~ : &SettingInput,
@@ -997,8 +1066,7 @@ pub fn[K] StereoSignal::highpass(
 }
 
 ///|
-/// Stereo band-pass biquad filter (`cutoff_hz` defaults to `1000.0`, `q` to
-/// `0.707`).
+/// Stereo band-pass biquad filter (`q` defaults to `0.707`).
 pub fn[K] StereoSignal::bandpass(
   self : StereoSignal[K],
   cutoff_hz~ : &SettingInput,
