@@ -826,9 +826,7 @@
               ? "stereo DspHotSwap block runtime"
               : event.data.mode === "compiled-stereo-dsp"
               ? "stereo Dsp block runtime"
-              : event.data.mode === "compiled-dsp"
-                ? "Dsp block runtime"
-                : "legacy tick fallback";
+              : "Dsp block runtime";
             setStatus(`Audio running via ${modeLabel}. Exports: ${event.data.exports.join(", ")}`, "ok");
           } else if (event.data?.type === "error") {
             setStatus(`Processor init failed: ${event.data.message}`, "error");
