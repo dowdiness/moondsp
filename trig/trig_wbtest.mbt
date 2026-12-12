@@ -1,4 +1,9 @@
 ///|
+test "sine_quarter of NaN is NaN" {
+  assert_true(sine_quarter(0.0 / 0.0).is_nan())
+}
+
+///|
 fn assert_sine_phase_matches_core(phase : Double) -> Unit raise {
   assert_eq(
     sine_of_turns(phase).reinterpret_as_uint64(),

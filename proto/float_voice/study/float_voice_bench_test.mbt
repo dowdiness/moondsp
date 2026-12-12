@@ -1,5 +1,5 @@
-// Host timings for #458 stage B: each candidate beside the unchanged Double
-// implementation and the comparison variants, 256 calls (one block) per
+// Host timings for #458 stage B: each candidate beside the pinned pre-C2
+// Double implementation and the comparison variants, 256 calls (one block) per
 // iteration. Host numbers do not predict a Cortex-M33 without a
 // double-precision FPU; see docs/performance/float-study/voice.md.
 //
@@ -12,8 +12,8 @@ const BLOCK : Int32 = 256
 test "bench/float_voice/sine" (b : @bench.T) {
   let hz = 261.63
   let turns = hz / RATE
-  let production = @dsp.Oscillator()
-  let production_step = @dsp.PhaseStep::from_valid(hz, rate48())
+  let production = @study.OscDouble()
+  let production_step = @study.step_turns(hz, RATE)
   let poly = @study.OscDoublePoly()
   let narrow = @study.OscDoubleNarrow()
   let float = @study.OscFloat()
@@ -60,16 +60,18 @@ test "bench/float_voice/sine" (b : @bench.T) {
 ///|
 test "bench/float_voice/pm_pair" (b : @bench.T) {
   let hz = 261.63
-  let production = (@dsp.Oscillator(), @dsp.Oscillator())
-  let carrier_step = @dsp.PhaseStep::from_valid(hz, rate48())
-  let ratio = @dsp.FrequencyRatio::from_valid(2.0)
+  let production = (@study.OscDouble(), @study.OscDouble())
+  let carrier_step = @study.step_turns(hz, RATE)
   let fixed = (@float_voice.OscQ32(), @float_voice.OscQ32())
   let step = @float_voice.StepQ32::from_turns(hz / RATE)
   let modulator_turns = Float::from_double(2.0 * hz / RATE)
   b.bench(name="pm_production", () => {
     let mut sum : Float = 0.0
     for _ in 0..<BLOCK {
-      let modulation = production.0.tick_sine(step=carrier_step.scale(ratio))
+      // As pre-C2 `PhaseStep::scale(2.0)` did, every sample.
+      let modulation = production.0.tick_sine(
+        step=@study.fold_step_turns(carrier_step * 2.0),
+      )
       sum += production.1.tick_sine(
         step=carrier_step,
         phase_offset_turns=0.95 * modulation,
@@ -193,21 +195,47 @@ test "bench/float_voice/adsr_decaying" (b : @bench.T) {
 }
 
 ///|
+/// The pre-C2 `PhaseStep` in turns, with its `Smoothable` impl as it was, so
+/// `dsp`'s `ParamSmoother` over it runs the pre-C2 production glide.
+#derive(Eq, Compare)
+priv struct PreC2Step(Double)
+
+///|
+impl @dsp.Smoothable for PreC2Step with fn toward(current, target, keep) {
+  if !@dsp.is_finite(keep) || keep <= 0.0 {
+    return target
+  }
+  if keep >= 1.0 {
+    return current
+  }
+  let raw = keep * current.0 + (1.0 - keep) * target.0
+  let lo = if current.0 < target.0 { current.0 } else { target.0 }
+  let hi = if current.0 > target.0 { current.0 } else { target.0 }
+  PreC2Step(
+    if !@dsp.is_finite(raw) {
+      target.0
+    } else if raw < lo {
+      lo
+    } else if raw > hi {
+      hi
+    } else {
+      raw
+    },
+  )
+}
+
+///|
 test "bench/float_voice/smoother_gliding" (b : @bench.T) {
-  let rate = rate48()
-  let low = @dsp.PhaseStep::from_valid(220.0, rate)
-  let high = @dsp.PhaseStep::from_valid(440.0, rate)
+  let low = @study.step_turns(220.0, RATE)
+  let high = @study.step_turns(440.0, RATE)
   let production = @dsp.ParamSmoother(
-    low,
-    smoothing=@dsp.SmoothingTime::from_valid(0.02, rate),
+    PreC2Step(low),
+    smoothing=@dsp.SmoothingTime::from_valid(0.02, rate48()),
   )
-  let wide = @study.StepSmootherDouble(
-    low.turns(),
-    seconds=0.02,
-    sample_rate=RATE,
-  )
-  let fixed_low = @float_voice.StepQ32::from_turns(low.turns())
-  let fixed_high = @float_voice.StepQ32::from_turns(high.turns())
+  let wide = @study.StepSmootherDouble(low, seconds=0.02, sample_rate=RATE)
+
+  let fixed_low = @float_voice.StepQ32::from_turns(low)
+  let fixed_high = @float_voice.StepQ32::from_turns(high)
   let glide = @float_voice.StepSmoother(
     fixed_low,
     smoothing=@float_voice.Smoothing::of_seconds(
@@ -215,13 +243,13 @@ test "bench/float_voice/smoother_gliding" (b : @bench.T) {
       @float_voice.SampleRate(RATE),
     ),
   )
-  let production_block = FixedArray::make(BLOCK, low)
+  let production_block = FixedArray::make(BLOCK, PreC2Step(low))
   let q32_block = FixedArray::make(BLOCK, fixed_low)
   let mut toggle = false
   b.bench(name="smoother_production", () => {
     for i in 0..<BLOCK {
       toggle = !toggle
-      production.set_target(if toggle { high } else { low })
+      production.set_target(PreC2Step(if toggle { high } else { low }))
       production_block[i] = production.tick()
     }
     b.keep(production_block[0])
@@ -230,7 +258,7 @@ test "bench/float_voice/smoother_gliding" (b : @bench.T) {
     let mut sum : Double = 0.0
     for _ in 0..<BLOCK {
       toggle = !toggle
-      wide.set_target(if toggle { high.turns() } else { low.turns() })
+      wide.set_target(if toggle { high } else { low })
       sum += wide.tick()
     }
     b.keep(sum)

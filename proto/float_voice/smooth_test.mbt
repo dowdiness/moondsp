@@ -1,6 +1,6 @@
 // Glide criteria: a Q0.32 glide ends exactly on its target, moves
 // monotonically between its ends, and stays within 0.1 cent of the
-// production Double glide, or within 0.02 Hz near 0 Hz, where cents mean
+// pre-C2 Double glide, or within 0.02 Hz near 0 Hz, where cents mean
 // nothing; for the times tested, 20 ms to 10 s, its last jump is at most one
 // unit (much shorter times land in fewer, larger moves, at 0 s in one); a
 // slow glide neither stalls nor jumps, and keeps its time constant within 1 %.
@@ -12,24 +12,25 @@ fn step_hz(bits : UInt32) -> Double {
 }
 
 ///|
-/// A glide of `seconds` from `from` Hz to `to` Hz at 48 kHz beside
-/// `ParamSmoother[PhaseStep]`: whether it ends on its target, moves
+/// A glide of `seconds` from `from` Hz to `to` Hz at 48 kHz beside the
+/// pre-C2 `ParamSmoother[PhaseStep]`: whether it ends on its target, moves
 /// monotonically, and stays within 0.1 cent or 0.02 Hz of the Double glide.
 fn glide_matches(
   from : Double,
   to : Double,
   seconds : Double,
 ) -> Bool raise @float_voice.InvalidSetting {
-  let production = @dsp.ParamSmoother(
-    @dsp.PhaseStep::from_valid(from, rate48()),
-    smoothing=@dsp.SmoothingTime::from_valid(seconds, rate48()),
+  let production = @study.StepSmootherDouble(
+    @study.step_turns(from, RATE),
+    seconds~,
+    sample_rate=RATE,
   )
   let glide = @float_voice.StepSmoother(
     @float_voice.StepQ32::from_turns(from / RATE),
     smoothing=@float_voice.Smoothing::of_seconds(seconds, rate()),
   )
   let target = @float_voice.StepQ32::from_turns(to / RATE)
-  production.set_target(@dsp.PhaseStep::from_valid(to, rate48()))
+  production.set_target(@study.step_turns(to, RATE))
   glide.set_target(target)
   let rising = target > glide.current()
   let mut previous = glide.current()
@@ -37,7 +38,7 @@ fn glide_matches(
   // 40 time constants: about 22 to cover 2³² units, then the last units
   // one by one at `rest · distance` a tick.
   for _ in 0..<(40.0 * seconds * RATE).to_int() {
-    let exact = production.tick().turns()
+    let exact = production.tick()
     let step = glide.tick()
     let gap = (step.turns() - exact).abs()
     ok = ok &&

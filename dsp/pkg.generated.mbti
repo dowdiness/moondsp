@@ -332,8 +332,10 @@ pub fn Oscillator::phase(Self) -> Double
 pub fn Oscillator::process_sine(Self, output~ : MutArrayView[Float], step~ : PhaseStep) -> Unit
 pub fn Oscillator::process_waveform(Self, output~ : MutArrayView[Float], waveform~ : Waveform, step~ : PhaseStep) -> Unit
 pub fn Oscillator::reset(Self) -> Unit
-pub fn Oscillator::tick_sine(Self, step~ : PhaseStep, phase_offset_turns? : Float) -> Float
-pub fn Oscillator::tick_waveform(Self, waveform~ : Waveform, step~ : PhaseStep, phase_offset_turns? : Float) -> Float
+pub fn Oscillator::tick_sine(Self, step~ : PhaseStep) -> Float
+pub fn Oscillator::tick_sine_offset(Self, step~ : PhaseStep, phase_offset_turns~ : Float) -> Float
+pub fn Oscillator::tick_waveform(Self, waveform~ : Waveform, step~ : PhaseStep) -> Float
+pub fn Oscillator::tick_waveform_offset(Self, waveform~ : Waveform, step~ : PhaseStep, phase_offset_turns~ : Float) -> Float
 
 pub struct PanPosition {
   // private fields
@@ -368,6 +370,7 @@ pub struct PhaseStep {
 pub fn PhaseStep::PhaseStep(Double, SampleRate) -> Self raise DspValueError
 pub fn PhaseStep::freq_hz(Self, SampleRate) -> Double
 pub fn PhaseStep::from_valid(Double, SampleRate) -> Self
+pub fn PhaseStep::of_float_turns(Float) -> Self
 pub fn PhaseStep::of_midi(@pitch.MidiNote, SampleRate) -> Self
 pub fn PhaseStep::scale(Self, FrequencyRatio) -> Self
 pub fn PhaseStep::turns(Self) -> Double

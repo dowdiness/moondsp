@@ -204,7 +204,7 @@ test "modulate a carrier's phase" {
     let offset = modulator.tick_sine(step=step(440.0)) * 0.5
     assert_eq(
       compiled.output().left()[i],
-      carrier.tick_sine(step=step(220.0), phase_offset_turns=offset),
+      carrier.tick_sine_offset(step=step(220.0), phase_offset_turns=offset),
     )
   }
 }

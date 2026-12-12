@@ -6,9 +6,13 @@ import {
 }
 
 // Values
+pub fn fold_step_turns(Double) -> Double
+
 pub fn sine_of_turns(Float) -> Float
 
 pub fn sine_of_turns_double(Double) -> Double
+
+pub fn step_turns(Double, Double) -> Double
 
 // Errors
 
@@ -49,6 +53,13 @@ pub fn HitVoice::HitVoice(attack_s~ : Double, sample_rate~ : @float_voice.Sample
 pub fn HitVoice::render(Self, FixedArray[Float]) -> Unit
 pub fn HitVoice::strike(Self, HitTuning) -> Unit
 pub fn HitVoice::tick(Self) -> Float
+
+pub struct OscDouble {
+  // private fields
+}
+pub fn OscDouble::OscDouble() -> Self
+pub fn OscDouble::phase(Self) -> Double
+pub fn OscDouble::tick_sine(Self, step~ : Double, phase_offset_turns? : Float) -> Float
 
 pub struct OscDoubleNarrow {
   // private fields

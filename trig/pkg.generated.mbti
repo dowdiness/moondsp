@@ -8,6 +8,8 @@ pub fn cosine_of_turns(Double) -> Double
 
 pub fn sin(Double) -> Double
 
+pub fn sine_of_q32(UInt32) -> Float
+
 pub fn sine_of_turns(Double) -> Double
 
 // Errors

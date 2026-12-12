@@ -306,6 +306,34 @@ pub fn BandLimitedOscillator::process_waveform(
 }
 
 ///|
+/// `phase` wrapped into [0, 1). NaN and infinities give NaN.
+fn wrap_phase(phase : Double) -> Double {
+  guard phase >= 1.0 || phase < 0.0 else { return phase }
+  let wrapped = phase - @math.floor(phase)
+  // A tiny negative phase rounds up to exactly 1.0 here; that is 0.0.
+  if wrapped >= 1.0 {
+    0.0
+  } else {
+    wrapped
+  }
+}
+
+///|
+/// Advance `phase` in [0, 1) by `step` in [-0.5, 0.5), keeping [0, 1)
+/// without calling `@math.floor`. Both are whole units of 2⁻³² turn, so
+/// every sum here is exact.
+fn advance_phase(phase : Double, step : Double) -> Double {
+  let next = phase + step
+  if next >= 1.0 {
+    next - 1.0
+  } else if next < 0.0 {
+    next + 1.0
+  } else {
+    next
+  }
+}
+
+///|
 fn read_phase(phase : Double, phase_offset_turns : Float) -> Double {
   if phase_offset_turns == 0.0 {
     phase

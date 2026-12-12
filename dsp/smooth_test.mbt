@@ -66,7 +66,8 @@ test "prop: from rest, the first tick moves 1 - exp(-1 / (seconds * rate)) of th
       } else {
         (1.0 - @math.exp(-1.0 / (seconds * rate.hz()))) * 0.25
       }
-      first_tick(time, rate) == moved
+      // A step moves in whole units (2⁻³² turn), rounded toward its target.
+      first_tick(time, rate) == @math.ceil(moved * 0x1.0p32) * 0x1.0p-32
     },
     max_success=1000,
   )

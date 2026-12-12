@@ -192,10 +192,11 @@ check_manifest "scripts/float_study/sapling_stub/strike_voice/moon.pkg" '^$'
 # any moondsp revision; its tests compare it with `dsp` and with the `Adsr`
 # from before stage C1, pinned in its study package.
 check_manifest "proto/float_voice/moon.pkg" '^$' '^(dowdiness/moondsp/(dsp|proto/float_voice/study))$'
-# Its comparison variants and workload, beside the candidates.
+# Its comparison variants and workload, beside the candidates; the pinned
+# pre-C2 Double oscillator uses `trig`'s sine kernel, as `dsp`'s did.
 check_manifest \
   "proto/float_voice/study/moon.pkg" \
-  '^(dowdiness/moondsp/proto/float_voice)$' \
+  '^(dowdiness/moondsp/(proto/float_voice|trig))$' \
   '^(dowdiness/moondsp/(dsp|proto/float_voice))$'
 check_manifest "scripts/player_allocations/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|mini|pattern|player|score|sounds))$'
 check_manifest "cmd/main/moon.pkg" '^(dowdiness/moondsp/cli)$'

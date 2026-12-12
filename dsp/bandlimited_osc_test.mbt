@@ -431,37 +431,29 @@ test "prop: BandLimitedOscillator outputs are finite and in [-1, 1] for all fini
 }
 
 ///|
-test "pulse and square stay bounded and click-free when phase lands 1 ULP below width" {
-  // Frequencies whose accumulated phase at 48 kHz lands at 0.49999999999999994
-  // (1 ULP below 0.5), where wrapping `phase - width + 1.0` rounds to 1.0.
-  for freq in [800.0, 1600.0, 2400.0, 4000.0, 14400.0] {
-    let step = bl_at_48k(freq)
-    let osc = @dsp.BandLimitedOscillator()
-    for _ in 0..<128 {
-      let out = osc.tick_square(step~)
-      assert_true(out.is_finite())
-      assert_true(out >= -1.0 && out <= 1.0)
-    }
-  }
-
-  // Direct 1-ULP-below-width probes across square and extreme pulse widths.
-  let step = bl_at_48k(440.0)
+test "pulse stays bounded and click-free with the phase 1 ULP below its width" {
+  // Steps are whole units of 2⁻³² turn, so the phase reaches a whole unit;
+  // a width one ULP above it makes `phase - width + 1.0` round to 1.0 at
+  // 0.25 and near 0.01.
+  let unit_rate = @dsp.SampleRate(1.0)
+  let near_hundredth = 21474837.0 * 0x1.0p-32
   let probes : Array[(Double, Double)] = [
-    (0.5, 0.49999999999999994),
-    (0.25, 0.24999999999999997),
-    (0.01, 0.009999999999999998),
-    (0.99, 0.9899999999999999),
+    (0.125, 0.25 + 0x1.0p-54),
+    (near_hundredth, 2.0 * near_hundredth + 0x1.0p-59),
+    (0.25, 0.5 + 0x1.0p-53),
   ]
   for probe in probes {
-    let (width, phase_just_below) = probe
-    let pw = @dsp.PulseWidth(width)
+    let (half, width) = probe
     let osc = @dsp.BandLimitedOscillator()
-    // The accumulator, not a Float modulation lane, holds this Double phase.
-    let half_step = @dsp.PhaseStep(phase_just_below / 2.0, @dsp.SampleRate(1.0))
-    ignore(osc.tick_saw(step=half_step))
-    ignore(osc.tick_saw(step=half_step))
-    assert_eq(osc.phase(), phase_just_below)
-    let out = osc.tick_pulse(step~, pulse_width=pw)
+    // Two steps of `half` turns: the phase is `2 · half`, just below `width`.
+    let advance = @dsp.PhaseStep(half, unit_rate)
+    ignore(osc.tick_saw(step=advance))
+    ignore(osc.tick_saw(step=advance))
+    assert_eq(osc.phase(), 2.0 * half)
+    let out = osc.tick_pulse(
+      step=bl_at_48k(440.0),
+      pulse_width=@dsp.PulseWidth(width),
+    )
     assert_true(out.is_finite())
     assert_true(out >= -1.0 && out <= 1.0)
     // Right before the falling edge, PolyBLEP smoothly crosses near 0.0 (not +2.0).

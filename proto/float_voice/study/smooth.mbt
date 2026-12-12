@@ -1,11 +1,10 @@
 ///|
-/// `dsp`'s `ParamSmoother[PhaseStep]` with the weight checked once, when it
-/// is made, and the weighted mean taken without `Smoothable::toward`'s
-/// checks. `tick` keeps `ParamSmoother::tick`'s own rule: a step is kept only
-/// if it lands strictly between the current value and the target, else the
-/// target is taken. A mean outside the two, which `toward` would clamp to
-/// one of them, gives the same result, so every value is the one `dsp`
-/// computes: only the algorithm differs.
+/// The pre-C2 `ParamSmoother[PhaseStep]` behavior with the weight checked
+/// once, when it is made, and the weighted mean taken without
+/// `Smoothable::toward`'s checks. `tick` keeps the pre-C2 smoother's rule: a
+/// step is kept only if it lands strictly between the current value and the
+/// target, else the target is taken. A mean outside the two, which the old
+/// `toward` would clamp to one of them, gives the same result.
 pub struct StepSmootherDouble {
   priv mut current : Double
   priv mut target : Double
@@ -13,8 +12,9 @@ pub struct StepSmootherDouble {
 }
 
 ///|
-/// `initial` is `PhaseStep::turns()`; the weight is `SmoothingTime`'s,
-/// `exp(−1 / (seconds · sample_rate))`, or 0 for 0 seconds.
+/// `initial` is the pre-C2 `PhaseStep::turns()`; the weight is
+/// `SmoothingTime`'s, `exp(−1 / (seconds · sample_rate))`, or 0 for 0
+/// seconds.
 pub fn StepSmootherDouble::StepSmootherDouble(
   initial : Double,
   seconds~ : Double,
