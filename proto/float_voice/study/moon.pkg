@@ -1,0 +1,15 @@
+// Comparison variants for the #458 candidates in proto/float_voice (Double
+// and binary32 phases, Double polynomial, precomputed and accumulated
+// envelopes, the bit-identical Double smoother) and the STRIKE-shaped
+// workload `HitVoice`. Not production code. A board benchmark imports it to
+// time each variant beside the candidates in the same firmware image.
+import {
+  "dowdiness/moondsp/proto/float_voice",
+  "moonbitlang/core/math",
+}
+
+import {
+  "dowdiness/moondsp/dsp",
+  "moonbitlang/core/bench",
+  "moonbitlang/quickcheck" @qc,
+} for "test"

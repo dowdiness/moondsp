@@ -1,0 +1,15 @@
+// Issue #458 stage B candidates for the voice hot path: Q0.32 phase, a Float
+// sine, segment ramps and envelopes, and a Q0.32 glide. Not production code:
+// only tests, scripts and the comparison package `study` may import it. It
+// imports no moondsp package, so an embedded benchmark can copy it next to
+// any moondsp revision. See docs/performance/float-study/voice.md.
+import {
+  "moonbitlang/core/double",
+  "moonbitlang/core/float",
+  "moonbitlang/core/math",
+}
+
+import {
+  "dowdiness/moondsp/dsp",
+  "moonbitlang/quickcheck" @qc,
+} for "test"

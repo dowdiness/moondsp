@@ -1,0 +1,104 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/proto/float_voice"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn sine_of_q32(UInt32) -> Float
+
+pub fn sine_quarter(Float) -> Float
+
+// Errors
+
+// Types and methods
+pub struct Envelope {
+  // private fields
+}
+pub fn Envelope::Envelope(attack~ : Ticks, decay~ : Ticks, sustain~ : SustainLevel, release~ : Ticks) -> Self
+pub fn Envelope::configure(Self, attack~ : Ticks, decay~ : Ticks, sustain~ : SustainLevel, release~ : Ticks) -> Unit
+pub fn Envelope::copy_state_from(Self, Self) -> Unit
+pub fn Envelope::gate_off(Self) -> Unit
+pub fn Envelope::gate_on(Self) -> Unit
+pub fn Envelope::level(Self) -> Float
+pub fn Envelope::reset(Self) -> Unit
+pub fn Envelope::stage(Self) -> Stage
+pub fn Envelope::tick(Self) -> Float
+
+pub struct OscQ32 {
+  // private fields
+}
+pub fn OscQ32::OscQ32() -> Self
+pub fn OscQ32::copy_state_from(Self, Self) -> Unit
+pub fn OscQ32::phase(Self) -> Double
+pub fn OscQ32::phase_units(Self) -> UInt32
+pub fn OscQ32::reset(Self) -> Unit
+pub fn OscQ32::set_phase_units(Self, UInt32) -> Unit
+pub fn OscQ32::tick_sine(Self, step~ : StepQ32, phase_offset_turns? : Float) -> Float
+
+pub struct Ramp {
+  // private fields
+}
+pub fn Ramp::Ramp(Float, length~ : Ticks) -> Self
+pub fn Ramp::current(Self) -> Float
+pub fn Ramp::reset(Self, Float) -> Unit
+pub fn Ramp::set_target(Self, Float) -> Unit
+pub fn Ramp::target(Self) -> Float
+pub fn Ramp::tick(Self) -> Float
+
+type Segment
+
+pub struct Smoothing {
+  // private fields
+}
+pub fn Smoothing::of_seconds(Double, Double) -> Self?
+pub fn Smoothing::share(Self) -> Float
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Stage {
+  Idle
+  Attack
+  Decay
+  Sustain
+  Release
+}
+
+#derive(Compare, Eq, @debug.Debug)
+pub struct StepQ32 {
+  // private fields
+}
+pub fn StepQ32::from_turns(Double) -> Self
+pub fn StepQ32::from_turns_float(Float) -> Self
+pub fn StepQ32::of_units(Int32) -> Self
+pub fn StepQ32::turns(Self) -> Double
+pub fn StepQ32::units(Self) -> Int32
+
+pub struct StepSmoother {
+  // private fields
+}
+pub fn StepSmoother::StepSmoother(StepQ32, smoothing~ : Smoothing) -> Self
+pub fn StepSmoother::current(Self) -> StepQ32
+pub fn StepSmoother::reset(Self, StepQ32) -> Unit
+pub fn StepSmoother::set_target(Self, StepQ32) -> Unit
+pub fn StepSmoother::target(Self) -> StepQ32
+pub fn StepSmoother::tick(Self) -> StepQ32
+
+#derive(Eq, @debug.Debug)
+pub struct SustainLevel {
+  // private fields
+}
+pub fn SustainLevel::SustainLevel(Double) -> Self
+pub fn SustainLevel::level(Self) -> Float
+
+#derive(Eq, @debug.Debug)
+pub struct Ticks {
+  // private fields
+}
+pub fn Ticks::count(Self) -> Int32
+pub fn Ticks::of_count(Int32) -> Self
+pub fn Ticks::of_seconds(Double, Double) -> Self
+
+// Type aliases
+
+// Traits

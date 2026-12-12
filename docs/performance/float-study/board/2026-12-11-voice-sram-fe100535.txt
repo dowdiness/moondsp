@@ -1,0 +1,190 @@
+--- Miniterm on COM4  115200,8,N,1 ---
+--- Quit: Ctrl+] | Menu: Ctrl+T | Help: Ctrl+T followed by Ctrl+H ---
+firmware rev=38ac873-dirty
+bench sys_clk_hz=150000000 code=ram calls=48128 blocks=188 block_frames=256
+bench part=double_mul_add us_per_call=0.4065201130319149 us_max_block=104.90957446808511 allocs_per_call=0
+bench part=math_sin us_per_call=1.672332114361702 us_max_block=429.9095744680851 allocs_per_call=0
+bench part=double_sin_poly us_per_call=2.46625664893617 us_max_block=644.9095744680851 allocs_per_call=0
+bench part=osc_sine us_per_call=2.3986245013297873 us_max_block=614.9095744680851 allocs_per_call=0
+bench part=osc_triangle us_per_call=1.206532579787234 us_max_block=309.9095744680851 allocs_per_call=0
+bench part=osc_pm_pair us_per_call=6.050698138297872 us_max_block=1560.909574468085 allocs_per_call=0
+bench part=step_scale us_per_call=0.5933967752659575 us_max_block=151.9095744680851 allocs_per_call=0
+bench part=smoother_resting us_per_call=0.3132687832446808 us_max_block=80.90957446808511 allocs_per_call=0
+bench part=smoother_gliding us_per_call=3.63324883643617 us_max_block=930.9095744680851 allocs_per_call=0
+bench part=adsr_sustain us_per_call=0.39987117686170215 us_max_block=102.90957446808511 allocs_per_call=0
+bench part=float_mul_add us_per_call=0.06651013962765957 us_max_block=17.632978723404257 allocs_per_call=0
+bench part=math_sinf us_per_call=2.9884266954787235 us_max_block=766.6329787234042 allocs_per_call=1
+bench part=float_sin_poly us_per_call=0.3217253989361702 us_max_block=86.63297872340425 allocs_per_call=0
+bench part=osc_d_trig us_per_call=1.886199301861702 us_max_block=483.9414893617021 allocs_per_call=0
+bench part=osc_d_poly us_per_call=2.6490400598404253 us_max_block=682.9414893617021 allocs_per_call=0
+bench part=osc_dphase_f_poly us_per_call=0.6874584441489362 us_max_block=177.63297872340425 allocs_per_call=0
+bench part=osc_f_poly us_per_call=0.36006067154255317 us_max_block=93.63297872340425 allocs_per_call=0
+bench part=osc_q32_f_poly us_per_call=0.32332529920212766 us_max_block=84.63297872340425 allocs_per_call=0
+bench part=strike_voice_idle us_per_call=17.037795046542552 us_max_block=4362.936170212766 allocs_per_call=0
+bench part=strike_voice_ringing us_per_call=19.731923204787233 us_max_block=5064.936170212766 allocs_per_call=0
+bench part=strike_voice_restruck us_per_call=20.97546126994681 us_max_block=5385.936170212766 allocs_per_call=0
+bench part=strike_voice_struck us_per_call=24.479450631648938 us_max_block=6306.936170212766 allocs_per_call=0
+bench part=adsr_decaying us_per_call=1.3739611037234043 us_max_block=351.93617021276594 allocs_per_call=0
+bench part=fv_osc_double_poly us_per_call=2.9115275930851063 us_max_block=753.6010638297872 allocs_per_call=0
+bench part=fv_osc_double_narrow us_per_call=0.8917262300531915 us_max_block=229.60106382978722 allocs_per_call=0
+bench part=fv_osc_float us_per_call=0.384516289893617 us_max_block=99.60106382978724 allocs_per_call=0
+bench part=fv_osc_q32 us_per_call=0.2728557180851064 us_max_block=70.60106382978724 allocs_per_call=0
+bench part=fv_pm_pair_q32 us_per_call=0.8375581781914894 us_max_block=217.60106382978722 allocs_per_call=0
+bench part=fv_step_from_float us_per_call=0.14667137632978725 us_max_block=37.601063829787236 allocs_per_call=0
+bench part=fv_ramp_double_moving us_per_call=0.7423952792553191 us_max_block=190.60106382978722 allocs_per_call=0
+bench part=fv_ramp_moving us_per_call=0.14808427526595744 us_max_block=38.601063829787236 allocs_per_call=0
+bench part=fv_adsr_double_decaying us_per_call=0.7406291555851063 us_max_block=189.60106382978722 allocs_per_call=0
+bench part=fv_adsr_float_decaying us_per_call=0.21365940824468085 us_max_block=55.601063829787236 allocs_per_call=0
+bench part=fv_envelope_decaying us_per_call=0.22381981382978725 us_max_block=57.601063829787236 allocs_per_call=0
+bench part=fv_envelope_sustain us_per_call=0.0933136635638298 us_max_block=24.601063829787233 allocs_per_call=0
+bench part=fv_glide_double us_per_call=1.5299825465425532 us_max_block=392.6010638297872 allocs_per_call=0
+bench part=fv_glide_q32 us_per_call=0.4664020944148936 us_max_block=119.60106382978724 allocs_per_call=0
+bench part=fv_strike_voice_idle us_per_call=1.5315824468085106 us_max_block=394.6010638297872 allocs_per_call=0
+bench part=fv_strike_voice_ringing us_per_call=1.7050157912234043 us_max_block=440.6010638297872 allocs_per_call=0
+bench part=fv_strike_voice_restruck us_per_call=1.9002451795212767 us_max_block=489.6010638297872 allocs_per_call=0
+bench part=fv_strike_voice_struck us_per_call=2.0126953125 us_max_block=524.6010638297872 allocs_per_call=0
+bench control=math_pow us_per_call=16.402 us_max_call=16.668 allocs_per_call=0
+bench control=step_of_midi us_per_call=18.333 us_max_call=18.668 allocs_per_call=0
+bench control=chords_lead us_per_call=24.663 us_max_call=25.668 allocs_per_call=8
+bench control=ensemble_retune us_per_call=73.188 us_max_call=73.668 allocs_per_call=0
+bench control=app_step_held us_per_call=8.068 us_max_call=8.668 allocs_per_call=1
+bench control=app_step_chord us_per_call=45.066 us_max_call=45.668 allocs_per_call=10.001
+bench control=strike_tune_patch us_per_call=352.301 us_max_call=352.668 allocs_per_call=0
+bench render timbre=A tones=3 us_per_block=5702.132978723404 us_max_block=5843.63829787234 allocs_per_block=0
+bench render timbre=A tones=4 us_per_block=7026.281914893617 us_max_block=7160.63829787234 allocs_per_block=0
+bench render timbre=B tones=3 us_per_block=8196.728723404256 us_max_block=8361.63829787234 allocs_per_block=0
+bench render timbre=B tones=4 us_per_block=10159.329787234043 us_max_block=10322.63829787234 allocs_per_block=0
+bench render timbre=C tones=3 us_per_block=7026.196808510638 us_max_block=7205.63829787234 allocs_per_block=0
+bench render timbre=C tones=4 us_per_block=8983.643617021276 us_max_block=9160.63829787234 allocs_per_block=0
+bench render strike=running rate=32000 us_per_block=5038.771276595745 us_max_block=5853.63829787234 allocs_per_block=0
+bench render strike=stopped rate=32000 us_per_block=4396.223404255319 us_max_block=4397.63829787234 allocs_per_block=0
+bench render strike=dense rate=32000 bpm=200 us_per_block=5255.531914893617 us_max_block=5979.63829787234 allocs_per_block=0
+bench render fv_hit_voices=4 rate=48000 us_per_block=2191.1170212765956 us_max_block=2200.781914893617 allocs_per_block=0
+bench render fv_hit_voices=4 rate=32000 us_per_block=2147.6170212765956 us_max_block=2152.781914893617 allocs_per_block=0
+bench checksum=20374262326497.48
+firmware rev=38ac873-dirty
+bench sys_clk_hz=150000000 code=ram calls=48128 blocks=188 block_frames=256
+bench part=double_mul_add us_per_call=0.4065201130319149 us_max_block=104.90957446808511 allocs_per_call=0
+bench part=math_sin us_per_call=1.6722697805851063 us_max_block=429.9095744680851 allocs_per_call=0
+bench part=double_sin_poly us_per_call=2.4662774268617023 us_max_block=644.9095744680851 allocs_per_call=0
+bench part=osc_sine us_per_call=2.398769946808511 us_max_block=614.9095744680851 allocs_per_call=0
+bench part=osc_triangle us_per_call=1.2065949135638299 us_max_block=309.9095744680851 allocs_per_call=0
+bench part=osc_pm_pair us_per_call=6.0505734707446805 us_max_block=1560.909574468085 allocs_per_call=0
+bench part=step_scale us_per_call=0.5933967752659575 us_max_block=151.9095744680851 allocs_per_call=0
+bench part=smoother_resting us_per_call=0.3132895611702128 us_max_block=80.90957446808511 allocs_per_call=0
+bench part=smoother_gliding us_per_call=3.63324883643617 us_max_block=930.9095744680851 allocs_per_call=0
+bench part=adsr_sustain us_per_call=0.39987117686170215 us_max_block=102.90957446808511 allocs_per_call=0
+bench part=float_mul_add us_per_call=0.06675947473404255 us_max_block=17.595744680851062 allocs_per_call=0
+bench part=math_sinf us_per_call=2.988115026595745 us_max_block=766.5957446808511 allocs_per_call=1
+bench part=float_sin_poly us_per_call=0.3214345079787234 us_max_block=86.59574468085106 allocs_per_call=0
+bench part=osc_d_trig us_per_call=1.886240857712766 us_max_block=483.93617021276594 allocs_per_call=0
+bench part=osc_d_poly us_per_call=2.648936170212766 us_max_block=682.936170212766 allocs_per_call=0
+bench part=osc_dphase_f_poly us_per_call=0.6873961103723404 us_max_block=177.59574468085106 allocs_per_call=0
+bench part=osc_f_poly us_per_call=0.3599775598404255 us_max_block=93.59574468085106 allocs_per_call=0
+bench part=osc_q32_f_poly us_per_call=0.32317985372340424 us_max_block=84.59574468085106 allocs_per_call=0
+bench part=strike_voice_idle us_per_call=17.037691156914892 us_max_block=4362.941489361702 allocs_per_call=0
+bench part=strike_voice_ringing us_per_call=19.7319647606383 us_max_block=5063.941489361702 allocs_per_call=0
+bench part=strike_voice_restruck us_per_call=20.975544381648938 us_max_block=5385.941489361702 allocs_per_call=0
+bench part=strike_voice_struck us_per_call=24.479783078457448 us_max_block=6306.941489361702 allocs_per_call=0
+bench part=adsr_decaying us_per_call=1.3739818816489362 us_max_block=351.9414893617021 allocs_per_call=0
+bench part=fv_osc_double_poly us_per_call=2.911776928191489 us_max_block=753.6329787234042 allocs_per_call=0
+bench part=fv_osc_double_narrow us_per_call=0.8917054521276596 us_max_block=229.63297872340425 allocs_per_call=0
+bench part=fv_osc_float us_per_call=0.3849734042553192 us_max_block=99.63297872340425 allocs_per_call=0
+bench part=fv_osc_q32 us_per_call=0.2735621675531915 us_max_block=70.63297872340425 allocs_per_call=0
+bench part=fv_pm_pair_q32 us_per_call=0.8374335106382979 us_max_block=217.63297872340425 allocs_per_call=0
+bench part=fv_step_from_float us_per_call=0.1467752659574468 us_max_block=37.63297872340426 allocs_per_call=0
+bench part=fv_ramp_double_moving us_per_call=0.7425199468085106 us_max_block=190.63297872340425 allocs_per_call=0
+bench part=fv_ramp_moving us_per_call=0.14806349734042554 us_max_block=38.63297872340426 allocs_per_call=0
+bench part=fv_adsr_double_decaying us_per_call=0.7411278257978723 us_max_block=190.63297872340425 allocs_per_call=0
+bench part=fv_adsr_float_decaying us_per_call=0.21382563164893617 us_max_block=55.63297872340426 allocs_per_call=0
+bench part=fv_envelope_decaying us_per_call=0.22396525930851063 us_max_block=57.63297872340426 allocs_per_call=0
+bench part=fv_envelope_sustain us_per_call=0.0934591090425532 us_max_block=24.632978723404257 allocs_per_call=0
+bench part=fv_glide_double us_per_call=1.5301072140957446 us_max_block=392.6329787234043 allocs_per_call=0
+bench part=fv_glide_q32 us_per_call=0.4665267619680851 us_max_block=119.63297872340425 allocs_per_call=0
+bench part=fv_strike_voice_idle us_per_call=1.5316655585106382 us_max_block=393.59574468085106 allocs_per_call=0
+bench part=fv_strike_voice_ringing us_per_call=1.7045171210106382 us_max_block=439.59574468085106 allocs_per_call=0
+bench part=fv_strike_voice_restruck us_per_call=1.9000997340425532 us_max_block=488.59574468085106 allocs_per_call=0
+bench part=fv_strike_voice_struck us_per_call=2.012632978723404 us_max_block=524.5957446808511 allocs_per_call=0
+bench control=math_pow us_per_call=16.401 us_max_call=16.667 allocs_per_call=0
+bench control=step_of_midi us_per_call=18.331 us_max_call=18.667 allocs_per_call=0
+bench control=chords_lead us_per_call=24.662 us_max_call=25.667 allocs_per_call=8
+bench control=ensemble_retune us_per_call=73.187 us_max_call=73.667 allocs_per_call=0
+bench control=app_step_held us_per_call=8.167 us_max_call=8.667 allocs_per_call=1
+bench control=app_step_chord us_per_call=45.065 us_max_call=45.667 allocs_per_call=10.001
+bench control=strike_tune_patch us_per_call=352.301 us_max_call=352.667 allocs_per_call=0
+bench render timbre=A tones=3 us_per_block=5702.18085106383 us_max_block=5843.63829787234 allocs_per_block=0
+bench render timbre=A tones=4 us_per_block=7026.255319148936 us_max_block=7160.63829787234 allocs_per_block=0
+bench render timbre=B tones=3 us_per_block=8196.670212765957 us_max_block=8361.63829787234 allocs_per_block=0
+bench render timbre=B tones=4 us_per_block=10159.377659574468 us_max_block=10322.63829787234 allocs_per_block=0
+bench render timbre=C tones=3 us_per_block=7026.196808510638 us_max_block=7205.63829787234 allocs_per_block=0
+bench render timbre=C tones=4 us_per_block=8983.691489361701 us_max_block=9161.63829787234 allocs_per_block=0
+bench render strike=running rate=32000 us_per_block=5038.771276595745 us_max_block=5853.63829787234 allocs_per_block=0
+bench render strike=stopped rate=32000 us_per_block=4396.239361702128 us_max_block=4397.63829787234 allocs_per_block=0
+bench render strike=dense rate=32000 bpm=200 us_per_block=5255.558510638298 us_max_block=5978.63829787234 allocs_per_block=0
+bench render fv_hit_voices=4 rate=48000 us_per_block=2191.074468085106 us_max_block=2200.781914893617 allocs_per_block=0
+bench render fv_hit_voices=4 rate=32000 us_per_block=2147.6063829787236 us_max_block=2152.781914893617 allocs_per_block=0
+bench checksum=20374262326497.48
+firmware rev=38ac873-dirty
+bench sys_clk_hz=150000000 code=ram calls=48128 blocks=188 block_frames=256
+bench part=double_mul_add us_per_call=0.40660322473404253 us_max_block=104.90957446808511 allocs_per_call=0
+bench part=math_sin us_per_call=1.672124335106383 us_max_block=429.9095744680851 allocs_per_call=0
+bench part=double_sin_poly us_per_call=2.4662358710106385 us_max_block=644.9095744680851 allocs_per_call=0
+bench part=osc_sine us_per_call=2.398915392287234 us_max_block=614.9095744680851 allocs_per_call=0
+bench part=osc_triangle us_per_call=1.2064494680851063 us_max_block=309.9095744680851 allocs_per_call=0
+bench part=osc_pm_pair us_per_call=6.050822805851064 us_max_block=1560.909574468085 allocs_per_call=0
+bench part=step_scale us_per_call=0.5933967752659575 us_max_block=151.9095744680851 allocs_per_call=0
+bench part=smoother_resting us_per_call=0.3130817819148936 us_max_block=80.90957446808511 allocs_per_call=0
+bench part=smoother_gliding us_per_call=3.6331033909574466 us_max_block=930.9095744680851 allocs_per_call=0
+bench part=adsr_sustain us_per_call=0.39987117686170215 us_max_block=102.90957446808511 allocs_per_call=0
+bench part=float_mul_add us_per_call=0.0665516954787234 us_max_block=17.632978723404257 allocs_per_call=0
+bench part=math_sinf us_per_call=2.988509807180851 us_max_block=766.6329787234042 allocs_per_call=1
+bench part=float_sin_poly us_per_call=0.3215591755319149 us_max_block=86.63297872340425 allocs_per_call=0
+bench part=osc_d_trig us_per_call=1.8861369680851063 us_max_block=483.9414893617021 allocs_per_call=0
+bench part=osc_d_poly us_per_call=2.64887383643617 us_max_block=682.9414893617021 allocs_per_call=0
+bench part=osc_dphase_f_poly us_per_call=0.6874376662234043 us_max_block=177.63297872340425 allocs_per_call=0
+bench part=osc_f_poly us_per_call=0.3602268949468085 us_max_block=93.63297872340425 allocs_per_call=0
+bench part=osc_q32_f_poly us_per_call=0.32330452127659576 us_max_block=84.63297872340425 allocs_per_call=0
+bench part=strike_voice_idle us_per_call=17.0376288231383 us_max_block=4362.941489361702 allocs_per_call=0
+bench part=strike_voice_ringing us_per_call=19.732130984042552 us_max_block=5064.941489361702 allocs_per_call=0
+bench part=strike_voice_restruck us_per_call=20.975211934840427 us_max_block=5384.941489361702 allocs_per_call=0
+bench part=strike_voice_struck us_per_call=24.47961685505319 us_max_block=6306.941489361702 allocs_per_call=0
+bench part=adsr_decaying us_per_call=1.3740234375 us_max_block=351.9414893617021 allocs_per_call=0
+bench part=fv_osc_double_poly us_per_call=2.9115899268617023 us_max_block=752.5957446808511 allocs_per_call=0
+bench part=fv_osc_double_narrow us_per_call=0.8917262300531915 us_max_block=229.59574468085106 allocs_per_call=0
+bench part=fv_osc_float us_per_call=0.3848902925531915 us_max_block=99.59574468085106 allocs_per_call=0
+bench part=fv_osc_q32 us_per_call=0.27354138962765956 us_max_block=70.59574468085106 allocs_per_call=0
+bench part=fv_pm_pair_q32 us_per_call=0.8373296210106383 us_max_block=217.59574468085106 allocs_per_call=0
+bench part=fv_step_from_float us_per_call=0.14662982047872342 us_max_block=37.59574468085106 allocs_per_call=0
+bench part=fv_ramp_double_moving us_per_call=0.7423952792553191 us_max_block=190.59574468085106 allocs_per_call=0
+bench part=fv_ramp_moving us_per_call=0.14777260638297873 us_max_block=38.59574468085106 allocs_per_call=0
+bench part=fv_adsr_double_decaying us_per_call=0.7410031582446809 us_max_block=190.59574468085106 allocs_per_call=0
+bench part=fv_adsr_float_decaying us_per_call=0.21368018617021275 us_max_block=55.59574468085106 allocs_per_call=0
+bench part=fv_envelope_decaying us_per_call=0.22340425531914893 us_max_block=57.59574468085106 allocs_per_call=0
+bench part=fv_envelope_sustain us_per_call=0.09329288563829788 us_max_block=24.595744680851062 allocs_per_call=0
+bench part=fv_glide_double us_per_call=1.5299409906914894 us_max_block=392.59574468085106 allocs_per_call=0
+bench part=fv_glide_q32 us_per_call=0.4664228723404255 us_max_block=119.59574468085106 allocs_per_call=0
+bench part=fv_strike_voice_idle us_per_call=1.5316240026595744 us_max_block=394.6010638297872 allocs_per_call=0
+bench part=fv_strike_voice_ringing us_per_call=1.7049534574468086 us_max_block=439.6010638297872 allocs_per_call=0
+bench part=fv_strike_voice_restruck us_per_call=1.9003075132978724 us_max_block=489.6010638297872 allocs_per_call=0
+bench part=fv_strike_voice_struck us_per_call=2.0123836436170213 us_max_block=524.6010638297872 allocs_per_call=0
+bench control=math_pow us_per_call=16.4 us_max_call=16.668 allocs_per_call=0
+bench control=step_of_midi us_per_call=18.336 us_max_call=18.668 allocs_per_call=0
+bench control=chords_lead us_per_call=24.663 us_max_call=25.668 allocs_per_call=8
+bench control=ensemble_retune us_per_call=73.188 us_max_call=73.668 allocs_per_call=0
+bench control=app_step_held us_per_call=8.168 us_max_call=8.668 allocs_per_call=1
+bench control=app_step_chord us_per_call=45.063 us_max_call=45.668 allocs_per_call=10.001
+bench control=strike_tune_patch us_per_call=352.301 us_max_call=352.668 allocs_per_call=0
+bench render timbre=A tones=3 us_per_block=5702.127659574468 us_max_block=5843.63829787234 allocs_per_block=0
+bench render timbre=A tones=4 us_per_block=7026.265957446809 us_max_block=7160.63829787234 allocs_per_block=0
+bench render timbre=B tones=3 us_per_block=8196.632978723404 us_max_block=8361.63829787234 allocs_per_block=0
+bench render timbre=B tones=4 us_per_block=10159.303191489362 us_max_block=10321.63829787234 allocs_per_block=0
+bench render timbre=C tones=3 us_per_block=7026.06914893617 us_max_block=7205.63829787234 allocs_per_block=0
+bench render timbre=C tones=4 us_per_block=8983.61170212766 us_max_block=9160.63829787234 allocs_per_block=0
+bench render strike=running rate=32000 us_per_block=5038.877659574468 us_max_block=5854.63829787234 allocs_per_block=0
+bench render strike=stopped rate=32000 us_per_block=4396.260638297872 us_max_block=4397.63829787234 allocs_per_block=0
+bench render strike=dense rate=32000 bpm=200 us_per_block=5255.579787234043 us_max_block=5978.63829787234 allocs_per_block=0
+bench render fv_hit_voices=4 rate=48000 us_per_block=2191.0851063829787 us_max_block=2200.781914893617 allocs_per_block=0
+bench render fv_hit_voices=4 rate=32000 us_per_block=2147.558510638298 us_max_block=2152.781914893617 allocs_per_block=0
+bench checksum=20374262326497.48
+firmware rev=38ac873-dirty
+bench sys_clk_hz=150000000 code=ram calls=48128 blocks=188 block_frames=256

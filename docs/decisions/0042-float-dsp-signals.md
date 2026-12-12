@@ -3,6 +3,7 @@
 - **Status:** Accepted 2026-12-09. [Issue #458](https://github.com/dowdiness/moondsp/issues/458) tracks implementation; [PR #523](https://github.com/dowdiness/moondsp/pull/523) covers the remaining DSP signal paths.
 - **Date:** 2026-12-08
 - **Source:** [Issue #458](https://github.com/dowdiness/moondsp/issues/458), [precision study and reproducible measurements](../performance/float-study/README.md)
+- **Refined by:** [ADR-0044: voice hot-path numerics](0044-voice-hot-path-numerics.md) (accepted 2026-12-12) for oscillator phase and `PhaseStep` in decision 2.
 - **Related:** [ADR-0010: compiled graph boundary](0010-compiled-template-runtime-boundary.md), [ADR-0026: sample playback](0026-sample-playback.md), [ADR-0027: allocation-free trigonometry](0027-scalar-trig-leaf.md)
 
 ## Context
@@ -16,6 +17,8 @@ The same narrowing can change the behavior of a processor. At 48 kHz, adding a 1
 1. **Use MoonBit `Float` directly for prepared DSP signals.** This covers static processor sample I/O, `AudioBuffer` and its read-only `BufferView`, and compiled graph lanes, including audio-rate modulation and feedback taps. ±1 is nominal full scale; mixing and modulation do not implicitly clip there. Static composition and compiled graphs share one signal contract and one implementation of each operation.
 
 2. **Choose state by what it must represent.** Keep oscillator phase and `PhaseStep`, the current biquad's coefficients and recurrence, and `SamplePlayer`'s fractional read position in `Double`. Use `Float` for sample and delay storage; keep ring indices and ramp countdowns integral. Keep the transport sample clock integral and musical positions rational. A different accumulator, phase representation or filter form needs evidence for its own domain; it does not require a second signal type. The [per-processor table](../performance/float-study/types.md) gives the reasons and candidate tests.
+
+   [ADR-0044](0044-voice-hot-path-numerics.md) refines this decision: oscillator phase and `PhaseStep` are Q0.32 integers, not `Double`. The rest of this decision stands.
 
 3. **Convert at the boundary that owns the value.** Authoring and control APIs can retain `Double` Hz, seconds and ratios. When compile, prepare or a parameter update narrows a value, check the domain in the representation the processor will use. Reject a finite gain that becomes infinity or a strictly positive parameter that becomes zero; a rejected edit leaves the prior state intact. An ordinary amplitude may round to zero. Dynamic signals retain each operator's existing NaN and infinity behavior.
 
