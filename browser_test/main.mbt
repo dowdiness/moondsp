@@ -67,7 +67,7 @@ const BROWSER_TEST_FEEDBACK_CLIP_THRESHOLD : Double = 1.0
 /// once.
 priv struct CompiledFeedback {
   graph : @moondsp.PatchRuntime[String]
-  batch : @moondsp.ControlUpdate[String]
+  batch : @moondsp.ControlBatch[String]
   constant : @moondsp.ParamHandle[String]
   gain : @moondsp.ParamHandle[String]
 }
@@ -140,14 +140,10 @@ pub fn process_compiled_block(
     return false
   }
   let feedback = compiled_graph.val.unwrap()
-  feedback.batch.clear()
-  ignore(
-    feedback.batch.set(
-      feedback.constant,
-      freq / BROWSER_TEST_FEEDBACK_FREQ_SCALE,
-    ),
-  )
-  ignore(feedback.batch.set(feedback.gain, gain))
+  feedback.batch
+  ..clear()
+  ..set(feedback.constant, freq / BROWSER_TEST_FEEDBACK_FREQ_SCALE)
+  .set(feedback.gain, gain)
   if !(feedback.graph.apply(feedback.batch) is Applied) {
     return false
   }
@@ -246,7 +242,7 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
   }
   compiled_graph.val = Some({
     graph,
-    batch: try! @moondsp.ControlUpdate(capacity=2),
+    batch: try! @moondsp.ControlBatch(capacity=2),
     constant: graph.control("constant").unwrap(),
     gain: graph.control("gain").unwrap(),
   })

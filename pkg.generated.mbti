@@ -54,13 +54,13 @@ pub using @vocab {type Channels}
 
 pub using @control {type Control}
 
+pub using @graph {type ControlBatch}
+
+pub using @graph {type ControlBatchError}
+
 pub using @graph {type ControlStatus}
 
 pub using @graph {type ControlUnit}
-
-pub using @graph {type ControlUpdate}
-
-pub using @graph {type ControlUpdateError}
 
 pub using @value {type ControlValue}
 
@@ -188,9 +188,9 @@ pub using @dsp {type StereoView}
 
 pub using @dsp {type SustainLevel}
 
-pub using @voice {type VoiceControlHandle}
+pub using @voice {type VoiceControlBatch}
 
-pub using @voice {type VoiceControlUpdate}
+pub using @voice {type VoiceControlHandle}
 
 pub using @voice {type VoiceHandle}
 

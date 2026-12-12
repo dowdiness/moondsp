@@ -30,15 +30,14 @@ fn[K] staged(
   slot : (K) -> @graph.ParamHandle[K]?,
   gate_slot : (K) -> @graph.GateHandle[K]?,
   controls : Array[(K, Double)],
-) -> @graph.ControlUpdate[K] {
-  let batch = @graph.ControlUpdate(capacity=controls.length()) catch {
+) -> @graph.ControlBatch[K] {
+  let batch = @graph.ControlBatch(capacity=controls.length()) catch {
     NegativeCapacity(_) => abort("a length is not negative")
   }
   for control in controls {
     match slot(control.0) {
-      Some(handle) => ignore(batch.set(handle, control.1))
-      None =>
-        ignore(batch.set_gate(gate_slot(control.0).unwrap(), control.1 == 1.0))
+      Some(handle) => batch.set(handle, control.1)
+      None => batch.set_gate(gate_slot(control.0).unwrap(), control.1 == 1.0)
     }
   }
   batch

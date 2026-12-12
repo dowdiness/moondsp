@@ -378,8 +378,9 @@ test "Rejected retune preserves audio and the previously queued snapshot" {
   // A valid mutation followed by an invalid one must not partially apply:
   // no frequency is NaN.
   let invalid = @scheduler.VoiceControlBatch(pool=id, capacity=2)
-  ignore(invalid.push(pool.control(Gain).unwrap(), 0.0))
-  ignore(invalid.push(pool.control(Note).unwrap(), 0.0 / 0.0))
+  invalid
+  ..set(pool.control(Gain).unwrap(), 0.0)
+  .set(pool.control(Note).unwrap(), 0.0 / 0.0)
   assert_true(
     sched.queue_pattern_snapshot_effect(
       @scheduler.PlaybackSnapshot::pattern(
@@ -515,7 +516,7 @@ test "Retune preflights later voices before mutating the first voice" {
   @debug.assert_eq(sched.active_note_count(), 2)
   // The original voice takes the NaN gain; the new voice refuses it.
   let controls = @scheduler.VoiceControlBatch(pool=id, capacity=1)
-  ignore(controls.push(pool.control(Gain).unwrap(), 0.0 / 0.0))
+  controls.set(pool.control(Gain).unwrap(), 0.0 / 0.0)
   assert_true(
     sched.apply_pattern_voice_effect(
       @scheduler.PatternVoiceScope::node(root),
@@ -534,7 +535,7 @@ test "Retune preflights later voices before mutating the first voice" {
 
 ///|
 test "a voice control batch of negative capacity is refused" {
-  let (_, id, _, _) = routed_test_sched()
+  let (pool, id, _, _) = routed_test_sched()
   let refused = try @scheduler.VoiceControlBatch(pool=id, capacity=-1) catch {
     error => Some(error)
   } noraise {
@@ -542,8 +543,20 @@ test "a voice control batch of negative capacity is refused" {
   }
   @debug.assert_eq(
     refused,
-    Some(@moondsp.ControlUpdateError::NegativeCapacity(-1)),
+    Some(@moondsp.ControlBatchError::NegativeCapacity(-1)),
   )
+  let gain = pool.control(Gain).unwrap()
+  let batch = @scheduler.VoiceControlBatch(pool=id, capacity=1)
+  @debug.assert_eq(batch.capacity(), 1)
+  @debug.assert_eq(batch.length(), 0)
+  assert_false(batch.is_full())
+  assert_false(batch.is_overflowed())
+  batch..set(gain, 0.5).set(gain, 0.25)
+  assert_true(batch.is_full())
+  assert_true(batch.is_overflowed())
+  batch..clear().set(gain, 0.5)
+  assert_false(batch.is_overflowed())
+  @debug.assert_eq(batch.length(), 1)
 }
 
 ///|

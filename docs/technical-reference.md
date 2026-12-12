@@ -723,16 +723,17 @@ Current runtime control support:
   write allocates nothing, applied or rejected, so it may run on the audio
   thread. `set(key, value)` and `set_gate(key, open)` resolve the key and write
   it.
-- `ControlUpdate[K]` stages writes by typed handle. `ControlUpdate(capacity~)`
-  is made off the audio thread and raises `ControlUpdateError::NegativeCapacity`
+- `ControlBatch[K]` stages writes by typed handle. `ControlBatch(capacity~)`
+  is made off the audio thread and raises `ControlBatchError::NegativeCapacity`
   for a negative capacity; `clear()` empties it and `set(param, value)` /
   `set_gate(gate, open)` / `gate_on(gate)` / `gate_off(gate)` stage writes
-  without allocating, returning `Bool` (`false` on overflow, which also poisons
-  the update until `clear`). `apply(update)` checks the whole update first, then
-  applies it in order; a rejected update changes nothing and reports its first
-  failing write, or `CapacityExceeded` for a poisoned update.
-  `PatchRuntime::check(update)` reports the same result without applying anything,
-  so a caller can check several patches before changing any.
+  without allocating, returning `Unit` so calls cascade with `..` (writing past
+  capacity sets `is_overflowed()` and poisons the batch until `clear`).
+  `apply(batch)` checks the whole batch first, then applies it in order; a
+  rejected batch changes nothing and reports its first failing write, or
+  `CapacityExceeded` for a poisoned batch. `PatchRuntime::check(batch)` reports
+  the same result without applying anything, so a caller can check several
+  patches before changing any.
 - `ControlStatus` is a field-less enum, so returning one allocates
   nothing: `Applied`, `UnknownKey`, `UnknownHandle` (a handle past the patch's
   keys or mismatched with the slot's kind), `InvalidParamValue`, or
@@ -887,10 +888,10 @@ let runtime = PatchRuntime(patch, context)
 let gate = patch.gate_control("gate").unwrap()
 let level = patch.control("level").unwrap()
 let cutoff = patch.control("cutoff").unwrap()
-let update = ControlUpdate(capacity=3)
+let batch = ControlBatch(capacity=3)
 // Per block:
-update..clear()..gate_on(gate)..set(level, 0.5)..set(cutoff, 1200.0)
-guard runtime.apply(update) is Applied else { abort("controls rejected") }
+batch..clear()..gate_on(gate)..set(level, 0.5).set(cutoff, 1200.0)
+guard runtime.apply(batch) is Applied else { abort("controls rejected") }
 runtime.process()
 let output = runtime.output().left()
 ```
@@ -913,10 +914,10 @@ Current semantics:
 - `set_handle(...)` is the single-slot form of the same runtime API
 - `check(...)` does not mutate audible patch state.
   Multi-voice effects fill a `VoiceSelection`, preallocated for one pool's
-  voices, and `apply` a `VoiceControlUpdate[K]` to it: every selected voice
+  voices, and `apply` a `VoiceControlBatch[K]` to it: every selected voice
   checks the batch first, then every voice applies its patch and mixer-strip
   targets. An earlier error takes precedence over a later stale handle, and any
-  rejection leaves all voices unchanged; the pool records why. `VoiceControlUpdate`
+  rejection leaves all voices unchanged; the pool records why. `VoiceControlBatch`
   cannot stage gate writes by construction: notes open and close gates.
 
 This is enough for compiled graphs of either output channel count to
@@ -971,7 +972,7 @@ Current semantics:
   active voice identifier; stale identifiers and invalid control changes are
   rejected without changing the voice-pool patch or bindings.
   `VoicePool::set(handle, key, value)` addresses a control by key and
-  `VoicePool::apply(handle, update)` takes a `VoiceControlUpdate[K]` staged by
+  `VoicePool::apply(handle, batch)` takes a `VoiceControlBatch[K]` staged by
   the pool's handles (`VoicePool::control`); both return `VoiceStatus::Applied`
   when
   applied, and report a rejected patch control as `VoiceStatus::PatchRejected`.
@@ -1063,7 +1064,7 @@ Current semantics:
   section-bounded layer.
 - `ActiveVoiceEffect` makes active-note mutation explicit: `Release` gates off
   and detaches matching notes, `Kill` stops and detaches them immediately, and
-  `Retune(ControlUpdate)` applies a control update staged by the
+  `Retune(VoiceControlBatch)` applies a control batch staged by the
   instrument pool's slots.
   Retune selects matching handles, then asks the bound pool to prepare all
   target updates before changing any voice.
@@ -1105,7 +1106,7 @@ runtime name.)
 - `MountedPatch::play` seals mount admission on its owning mixer only.
   `pause` preserves DSP state; `unmount` detaches permanently and is idempotent.
   A retired handle cannot control a replacement that reuses its slot.
-- `MountedPatch::apply(ControlUpdate[K]) -> ControlStatus raise
+- `MountedPatch::apply(ControlBatch[K]) -> ControlStatus raise
   PatchMixerError` (and `MountedPatch::set(key, value)`) applies the
   handle-staged, transactional compiled-patch control contract to that handle;
   the slots are the mounted patch's. A rejected update leaves all controls
