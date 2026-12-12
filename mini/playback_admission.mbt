@@ -5,7 +5,9 @@
 const PLAYBACK_WORK_LIMIT : Double = 3500.0
 
 ///|
-const PLAYBACK_EVENT_LIMIT : Double = 256.0
+/// Bound on events returned by one admitted Mini playback query within
+/// the player's query window. This excludes dispatches carried from a prior query.
+pub const MAX_EVENTS_PER_QUERY : Int32 = 256
 
 ///|
 /// Query calls nested in one another.
@@ -192,7 +194,7 @@ fn block_excess(
     worst,
     Events,
     cost.events * queries,
-    PLAYBACK_EVENT_LIMIT,
+    MAX_EVENTS_PER_QUERY.to_double(),
     section,
   )
   worst = check_bound(
@@ -710,7 +712,7 @@ fn admit_arrangement(
       worst,
       Events,
       total_events,
-      PLAYBACK_EVENT_LIMIT,
+      MAX_EVENTS_PER_QUERY.to_double(),
       events_section,
     )
     worst = check_bound(
@@ -727,7 +729,7 @@ fn admit_arrangement(
           worst,
           Events,
           peak_events,
-          PLAYBACK_EVENT_LIMIT,
+          MAX_EVENTS_PER_QUERY.to_double(),
           events_section,
         )
         worst = check_bound(
@@ -750,7 +752,7 @@ fn admit_arrangement(
             worst,
             Events,
             entry.events * queries,
-            PLAYBACK_EVENT_LIMIT,
+            MAX_EVENTS_PER_QUERY.to_double(),
             entry.section_name,
           )
           worst = check_bound(
