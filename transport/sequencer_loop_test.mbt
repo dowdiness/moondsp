@@ -41,8 +41,7 @@ test "tempo changes preserve the phase of a running two-cycle grid" {
     ],
   )
   assert_eq(sequencer.current_step(), 0)
-  assert_eq(sequencer.step_phase_num(), 1L)
-  assert_eq(sequencer.step_phase_den(), 2L)
+  assert_eq(sequencer.step_phase(), @time.Rational(1L, 2L))
 }
 
 ///|
@@ -59,14 +58,12 @@ test "a new loop length takes effect next block without restarting the shared cl
   assert_true(sequencer.begin_block(@transport.BlockFrames(4000)) is Ready)
   sequencer.play(@transport.Steps(replacement[:], cycles=2))
   assert_eq(sequencer.current_step(), 1)
-  assert_eq(sequencer.next_onset(), Some(1))
-  assert_eq(sequencer.onset_offset(), 2000)
-  assert_eq(sequencer.next_onset(), None)
+  assert_true(sequencer.next_onset() is { offset: 2000, payload: Some(1), })
+  assert_true(sequencer.next_onset().is_empty())
   assert_true(sequencer.begin_block(@transport.BlockFrames(2000)) is Ready)
   assert_eq(sequencer.current_step(), 5)
-  assert_eq(sequencer.step_phase_num(), 1L)
-  assert_eq(sequencer.step_phase_den(), 6L)
-  assert_eq(sequencer.next_onset(), None)
+  assert_eq(sequencer.step_phase(), @time.Rational(1L, 6L))
+  assert_true(sequencer.next_onset().is_empty())
   // Playback is now at frame 124000. The next step is at 144000, not at the
   // start of the replacement block or one step after the swap.
   assert_eq(played(sequencer, [127], 20001L), [(20000L, 16)])
@@ -102,7 +99,6 @@ test "a long loop reaches its exact high step at the maximum sample rate" {
   assert_true(clock.begin_block(@transport.BlockFrames(1)) is Completed)
   assert_true(cursor.begin_block() is Ready)
   assert_eq(cursor.current_step(), 48002)
-  assert_eq(cursor.next_onset(), Some(48002))
-  assert_eq(cursor.onset_offset(), 0)
-  assert_eq(cursor.next_onset(), None)
+  assert_true(cursor.next_onset() is { offset: 0, payload: Some(48002), })
+  assert_true(cursor.next_onset().is_empty())
 }

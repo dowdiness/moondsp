@@ -172,14 +172,9 @@ test "bench/voice/note_on" (b : @bench.T) {
   let pool_fm = VoicePool(fm, ctx, max_voices=1)
   let pool_full = VoicePool(full, ctx, max_voices=1)
   let empty : Map[@control.Control, Double] = Map([])
-  let start = StartedNote()
-  b.bench(name="minimal_voice", fn() {
-    b.keep(pool_min.note_on(empty, into=start))
-  })
-  b.bench(name="fm_voice", fn() { b.keep(pool_fm.note_on(empty, into=start)) })
-  b.bench(name="full_voice", fn() {
-    b.keep(pool_full.note_on(empty, into=start))
-  })
+  b.bench(name="minimal_voice", fn() { b.keep(pool_min.note_on(empty)) })
+  b.bench(name="fm_voice", fn() { b.keep(pool_fm.note_on(empty)) })
+  b.bench(name="full_voice", fn() { b.keep(pool_full.note_on(empty)) })
 }
 
 // ---- voicepool_new (constructor cost, post-analyze) ----

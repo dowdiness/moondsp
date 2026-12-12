@@ -12,6 +12,7 @@
 /// returns `None` instead of wrapping when the exact reduced result does not
 /// fit in Int64. Operator traits (`Add`, `Sub`, `Mul`, `Div`) trap on
 /// overflow rather than wrapping; comparisons avoid cross-products entirely.
+#valtype
 #derive(Eq, Debug)
 pub struct Rational {
   num : Int64
@@ -183,17 +184,12 @@ fn from_reduced_u64_checked(
 }
 
 ///|
-fn from_reduced_u64(rn : UInt64, rd : UInt64, is_neg : Bool) -> Rational {
-  match from_reduced_u64_checked(rn, rd, is_neg) {
-    Some(r) => r
-    None => abort("Rational: Int64 overflow")
-  }
-}
-
-///|
+/// Construct a reduced `Rational`. Uses `panic()` rather than `abort(...)` so
+/// native render hot paths (`Clock::position`, `StepCursor::step_phase`) stay
+/// statically free of `moonbit_eprintln` / heap allocation symbols.
 pub fn Rational::Rational(num : Int64, den : Int64) -> Rational {
   if den == 0L {
-    abort("Rational: denominator cannot be zero")
+    panic()
   }
   if num == 0L {
     return rational_zero
@@ -201,8 +197,24 @@ pub fn Rational::Rational(num : Int64, den : Int64) -> Rational {
   let abs_n = abs_u64(num)
   let abs_d = abs_u64(den)
   let g = gcd_u64(abs_n, abs_d)
+  let rn = abs_n / g
+  let rd = abs_d / g
   let is_neg = (num < 0L) != (den < 0L)
-  from_reduced_u64(abs_n / g, abs_d / g, is_neg)
+  if rd > INT64_MAX_U64 {
+    panic()
+  }
+  let d = rd.reinterpret_as_int64()
+  if is_neg {
+    if rn > INT64_MIN_ABS_U64 {
+      panic()
+    }
+    { num: (0UL - rn).reinterpret_as_int64(), den: d, }
+  } else {
+    if rn > INT64_MAX_U64 {
+      panic()
+    }
+    { num: rn.reinterpret_as_int64(), den: d, }
+  }
 }
 
 ///|

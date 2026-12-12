@@ -164,7 +164,6 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
   let issued : Array[@voice.VoiceHandle] = []
   let mut order = 0
   let mut rejection : @voice.VoiceRejection? = None
-  let start = @voice.StartedNote()
   let output = @dsp.StereoBuffer::filled(64)
   let left = output.left()
   let right = output.right()
@@ -282,34 +281,38 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
           ignore(onset.gate_on(gate))
         }
         let lone = @graph.PatchRuntime(template, ctx)
-        let before = start.handle()
         let checked = pool.check_note_on(controls)
         let checked_rejection = pool.last_rejection()
-        guard start.handle() == before &&
-          issued
+        guard issued
           .iter()
           .all(handle => pool.voice_state(handle) == state_of(handle)) else {
           return false
         }
-        let result = pool.note_on(controls, into=start)
-        guard checked == result &&
+        let started = pool.note_on(controls)
+        guard checked == started.status &&
           (
-            result is Applied ||
+            started.is_started() ||
             same_refusal(checked_rejection, pool.last_rejection())
           ) else {
           return false
         }
+        let result : @voice.VoiceStatus = match started.status {
+          Started => Applied
+          PatchRejected | InvalidHeldValue => PatchRejected
+        }
         if !(lone.restart(onset) is Applied) {
-          guard start.handle() == before else { return false }
+          guard !started.is_started() else { return false }
           (result, refused_by(lone))
         } else {
-          guard start.handle().slot() == expected else { return false }
+          guard started.is_started() && started.handle.slot() == expected else {
+            return false
+          }
           graphs[expected] = Some(lone)
           states[expected] = Active
-          handles[expected] = Some(start.handle())
+          handles[expected] = Some(started.handle)
           orders[expected] = order
           order += 1
-          issued.push(start.handle())
+          issued.push(started.handle)
           (result, None)
         }
       }
@@ -518,7 +521,6 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
   })
   let voices = 1 + gen.next(4)
   let pool = @voice.VoicePool(template, ctx, max_voices=voices)
-  let start = @voice.StartedNote()
   let lones : Array[@graph.PatchRuntime[@control.Control]] = []
   let handles : Array[@voice.VoiceHandle] = []
   let gains : Array[Double] = []
@@ -532,7 +534,8 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
       (Room, gen.between(0.0, 1.0)),
       (Speed, graph_boost(gen)),
     ]
-    guard pool.note_on(Map::from_array(values), into=start) is Applied else {
+    guard pool.note_on(Map::from_array(values))
+      is { status: Started, handle, .. } else {
       return false
     }
     let onset = @graph.ControlUpdate(capacity=values.length() + 1)
@@ -543,7 +546,7 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
     let lone = @graph.PatchRuntime(template, ctx)
     guard lone.restart(onset) is Applied else { return false }
     lones.push(lone)
-    handles.push(start.handle())
+    handles.push(handle)
     gains.push(values[1].1)
     pans.push(values[2].1)
     sends.push(values[3].1)
@@ -644,14 +647,13 @@ fn unwritten_start_names_no_voice(seed : Int32) -> Bool raise {
     filter * env
   })
   let pool = @voice.VoicePool(template, ctx, max_voices=1 + gen.next(4))
-  let start = @voice.StartedNote()
-  let unwritten = @voice.StartedNote().handle()
+  let unwritten = @voice.VoiceHandle::from_parts(slot=-1, generation=-1)
   for _ in 0..<gen.next(12) {
-    guard pool.note_on(
+    guard pool
+      .note_on(
         Map::from_array([(@control.Control::Note, gen.between(40.0, 80.0))]),
-        into=start,
       )
-      is Applied else {
+      .is_started() else {
       return false
     }
   }

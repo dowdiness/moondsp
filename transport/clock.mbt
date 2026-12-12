@@ -176,15 +176,6 @@ fn mul_overflows(a : Int64, b : Int64) -> Bool {
 }
 
 ///|
-fn gcd(a : Int64, b : Int64) -> Int64 {
-  for a = a, b = b; b != 0L; {
-    continue b, a % b
-  } nobreak {
-    a
-  }
-}
-
-///|
 pub fn Clock::tempo(self : Clock) -> Tempo {
   self.tempo
 }
@@ -195,13 +186,9 @@ pub fn Clock::sample(self : Clock) -> Int64 {
 }
 
 ///|
-pub fn Clock::position_num(self : Clock) -> Int64 {
-  self.ticks / gcd(self.ticks, self.scale)
-}
-
-///|
-pub fn Clock::position_den(self : Clock) -> Int64 {
-  self.scale / gcd(self.ticks, self.scale)
+/// Current musical position in cycles as an exact reduced fraction.
+pub fn Clock::position(self : Clock) -> @time.Rational {
+  @time.Rational(self.ticks, self.scale)
 }
 
 ///|

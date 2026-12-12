@@ -15,14 +15,11 @@ fn compile_test_query_trace(
     } else {
       until - clock.sample()
     }
-    let begin = @time.Rational(clock.position_num(), clock.position_den())
+    let begin = clock.position()
     assert_true(
       clock.advance(length.to_int().reinterpret_as_uint()) is Completed,
     )
-    let span = @pattern.TimeSpan(
-      begin,
-      @time.Rational(clock.position_num(), clock.position_den()),
-    )
+    let span = @pattern.TimeSpan(begin, clock.position())
     for event in pattern.query(span) {
       guard event.whole is Some(whole) && span.contains(whole.begin) else {
         continue
@@ -57,8 +54,8 @@ fn compile_test_sequencer_trace(
     let length = if wanted < until - sample { wanted } else { until - sample }
     let frames = @transport.BlockFrames::BlockFrames(length.to_int())
     guard sequencer.begin_block(frames) is Ready else { fail("begin_block") }
-    while sequencer.next_onset() is Some(payload) {
-      trace.push((sample + sequencer.onset_offset().to_int64(), payload))
+    while sequencer.next_onset() is { offset, payload: Some(payload), } {
+      trace.push((sample + offset.to_int64(), payload))
     }
     sample += length
     i += 1
@@ -661,11 +658,11 @@ test "compiled Steps play in lockstep on shared Clock via StepCursor" {
     assert_true(clock.begin_block(frames) is Completed)
     assert_true(kick_cursor.begin_block() is Ready)
     assert_true(hat_cursor.begin_block() is Ready)
-    while kick_cursor.next_onset() is Some(v) {
-      kick_trace.push((sample + kick_cursor.onset_offset().to_int64(), v))
+    while kick_cursor.next_onset() is { offset, payload: Some(v), } {
+      kick_trace.push((sample + offset.to_int64(), v))
     }
-    while hat_cursor.next_onset() is Some(v) {
-      hat_trace.push((sample + hat_cursor.onset_offset().to_int64(), v))
+    while hat_cursor.next_onset() is { offset, payload: Some(v), } {
+      hat_trace.push((sample + offset.to_int64(), v))
     }
     sample += length
     i += 1

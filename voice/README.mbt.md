@@ -26,7 +26,7 @@ compiled DSP graph execution:
 
 - **Upstream consumers**: [`scheduler/`](../scheduler/) routes pattern note
   events to voice slots and reads each note's gate duration from the
-  `StartedNote` that `VoicePool::note_on` fills;
+  `NoteOnResult` returned by `VoicePool::note_on`;
   [`clap_engine/`](../clap_engine/) uses `VoicePool` for polyphonic native synthesis.
 - **Downstream dependencies**: [`graph/`](../graph/) provides the compiled
   synth templates and runtime controls; [`dsp/`](../dsp/) performs sample-level
@@ -37,7 +37,7 @@ compiled DSP graph execution:
 | Category | Types | Key operations |
 |---|---|---|
 | **Voice Pools** | `VoicePool` | `VoicePool(...)`, `VoicePool::set_patch`, `VoicePool::process` |
-| **Note Lifecycle** | `VoiceHandle`, `VoiceState`, `StartedNote`, `NoteGate` | `VoicePool::note_on`, `VoicePool::note_off`, `VoicePool::silence_voice`, `VoicePool::silence_all` |
+| **Note Lifecycle** | `VoiceHandle`, `VoiceState`, `NoteOnStatus`, `NoteOnResult`, `NoteGate` | `VoicePool::note_on`, `VoicePool::note_off`, `VoicePool::silence_voice`, `VoicePool::silence_all` |
 | **Voice Control & Frame** | `VoicePool`, `VoiceParam` | `VoiceParam::bind_to`, `VoicePool::set`, `VoicePool::apply`, `VoiceSelection::apply` |
 | **Inspection & Safety** | `VoicePool` | `VoicePool::active_voice_count`, `VoicePool::voice_state`, `VoicePool::last_sanitized_count` |
 | **Errors & Status** | `VoicePoolError`, `VoiceStatus` | Rejection reporting for invalid max voices, ungated envelopes, a `Gate` key bound to anything but gates, compile failures, out-of-range values, or stale `VoiceHandle` values |
@@ -68,9 +68,9 @@ test "start, render, and release a voice" {
   })
   let pool = @voice.VoicePool(template, context, max_voices=4)
   let no_controls : Map[@control.Control, Double] = Map([])
-  let started = @voice.StartedNote()
-  assert_true(pool.note_on(no_controls, into=started) is Applied)
-  let handle = started.handle()
+  guard pool.note_on(no_controls) is { status: Started, handle, .. } else {
+    fail("note_on failed")
+  }
   let left = context.make_buffer()
   let right = context.make_buffer()
 
@@ -86,9 +86,9 @@ test "start, render, and release a voice" {
 }
 ```
 
-`note_on` writes the new voice's handle and gate to the `StartedNote` it is
-given and returns `Applied`, or returns why it rejects the note and claims
-nothing. `note_off` starts the envelope release. `silence_voice` immediately returns
+`note_on` returns a `#valtype` `NoteOnResult` carrying `status`, `handle`, and
+gate timing (`gate`, `seconds`) with no out-parameter and zero heap allocation
+on native. `note_off` starts the envelope release. `silence_voice` immediately returns
 a slot to `Idle`; `note_off_all` and `silence_all` apply those behaviors to the
 whole pool.
 
@@ -118,11 +118,8 @@ test "a stolen handle cannot control its replacement" {
   })
   let pool = @voice.VoicePool(template, context, max_voices=1)
   let no_controls : Map[@control.Control, Double] = Map([])
-  let started = @voice.StartedNote()
-  ignore(pool.note_on(no_controls, into=started))
-  let stale = started.handle()
-  ignore(pool.note_on(no_controls, into=started))
-  let current = started.handle()
+  let stale = pool.note_on(no_controls).handle
+  let current = pool.note_on(no_controls).handle
 
   assert_true(stale != current)
   assert_true(pool.note_off(stale) is @voice.VoiceStatus::InvalidVoiceHandle)
@@ -152,13 +149,12 @@ test "resolve a named control at note-on" {
     p.oscillator(p.param(Note, default=220.0), waveform=Saw)
   })
   let pool = @voice.VoicePool(template, context, max_voices=4)
-  let started = @voice.StartedNote()
   let controls : Map[@control.Control, Double] = Map([(Note, 330.0)])
-  assert_true(pool.note_on(controls, into=started) is Applied)
+  assert_true(pool.note_on(controls).is_started())
   assert_eq(pool.active_voice_count(), 1)
   // A value outside its target's domain rejects the whole note.
   let infinite : Map[@control.Control, Double] = Map([(Note, 1.0 / 0.0)])
-  assert_true(pool.note_on(infinite, into=started) is PatchRejected)
+  assert_true(pool.note_on(infinite).status is PatchRejected)
   assert_true(
     pool.last_rejection() is Some(Patch(InvalidParamValue(Note, _, _, _, ..))),
   )
@@ -203,7 +199,7 @@ recent call.
 
 ## Gate timing
 
-`note_on` also resolves a note's gate into its `StartedNote`.
+`note_on` also resolves a note's gate in its `NoteOnResult`.
 
 Release processing continues after gate-off until the compiled graph reports
 that the voice is finished.

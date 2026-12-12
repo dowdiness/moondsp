@@ -51,11 +51,10 @@ test "bench/voice/prepared_steal_delay_reset" (b : @bench.T) {
         (Room, 0.3 + i.to_double() / 1000.0),
       ])
     })
-    let start = StartedNote()
-    ignore(pool.note_on(notes[0], into=start))
+    ignore(pool.note_on(notes[0]))
     let mut fi = 0
     b.bench(name="active_steal_cap_\{max_delay}s", fn() {
-      ignore(pool.note_on(notes[fi], into=start))
+      ignore(pool.note_on(notes[fi]))
       fi = (fi + 1) % 64
     })
   }

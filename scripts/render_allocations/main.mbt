@@ -457,7 +457,6 @@ pub fn voice_onsets(notes : Int32) -> Double {
   let context = context()
   let pool = onset_pool(context)
   let onset = Onset::{ values: FixedArray::make(2, 0.0), }
-  let handle = @voice.StartedNote()
   let output = @dsp.StereoBuffer::filled(128)
   let left = output.left()
   let right = output.right()
@@ -465,12 +464,14 @@ pub fn voice_onsets(notes : Int32) -> Double {
   for i in 0..<notes {
     onset.values[0] = 48.0 + (i % 12).to_double()
     onset.values[1] = 500.0 + (i % 9).to_double() * 100.0
-    guard pool.note_on(onset, into=handle) is Applied else { abort("note_on") }
+    guard pool.note_on(onset) is { status: Started, handle, .. } else {
+      abort("note_on")
+    }
     left.fill(0.0)
     right.fill(0.0)
     pool.process(output=output.mut_view())
     sum = sum + left[17].to_double()
-    guard pool.note_off(handle.handle()) is Applied else { abort("note_off") }
+    guard pool.note_off(handle) is Applied else { abort("note_off") }
     left.fill(0.0)
     right.fill(0.0)
     pool.process(output=output.mut_view())
@@ -488,7 +489,7 @@ pub fn voice_onsets_rejected(notes : Int32) -> Double {
   let context = context()
   let pool = onset_pool(context)
   let onset = Onset::{ values: FixedArray::make(2, 0.0), }
-  let handle = @voice.StartedNote()
+  let mut last_handle = @voice.VoiceHandle::from_parts(slot=-1, generation=-1)
   let output = @dsp.StereoBuffer::filled(128)
   let left = output.left()
   let right = output.right()
@@ -497,13 +498,13 @@ pub fn voice_onsets_rejected(notes : Int32) -> Double {
     onset.values[0] = 48.0 + (i % 12).to_double()
     if i % 2 == 0 {
       onset.values[1] = 500.0 + (i % 9).to_double() * 100.0
-      guard pool.note_on(onset, into=handle) is Applied else {
+      guard pool.note_on(onset) is { status: Started, handle, .. } else {
         abort("note_on")
       }
+      last_handle = handle
     } else {
       onset.values[1] = 30000.0
-      guard pool.note_on(onset, into=handle)
-        is @voice.VoiceStatus::PatchRejected else {
+      guard pool.note_on(onset).status is PatchRejected else {
         abort("rejected note_on")
       }
     }
@@ -511,7 +512,7 @@ pub fn voice_onsets_rejected(notes : Int32) -> Double {
     right.fill(0.0)
     pool.process(output=output.mut_view())
     sum = sum + left[17].to_double()
-    ignore(pool.note_off(handle.handle()))
+    ignore(pool.note_off(last_handle))
     left.fill(0.0)
     right.fill(0.0)
     pool.process(output=output.mut_view())
@@ -578,7 +579,6 @@ pub fn voice_held_onsets(notes : Int32) -> Double {
   let context = context()
   let pool = held_pool(context)
   let onset = HeldOnset::{ values: FixedArray::make(3, 0.0), }
-  let handle = @voice.StartedNote()
   let output = @dsp.StereoBuffer::filled(128)
   let left = output.left()
   let right = output.right()
@@ -587,16 +587,16 @@ pub fn voice_held_onsets(notes : Int32) -> Double {
     onset.values[0] = 48.0 + (i % 12).to_double()
     onset.values[1] = 0.0005 + (i % 5).to_double() * 0.0005
     onset.values[2] = 0.001 + (i % 7).to_double() * 0.001
-    guard pool.note_on(onset, into=handle) is Applied &&
-      handle.gate() is AfterSeconds else {
+    guard pool.note_on(onset)
+      is { status: Started, handle, gate: AfterSeconds, seconds, } else {
       abort("held note_on")
     }
-    sum = sum + handle.seconds()
+    sum = sum + seconds
     left.fill(0.0)
     right.fill(0.0)
     pool.process(output=output.mut_view())
     sum = sum + left[17].to_double()
-    guard pool.note_off(handle.handle()) is Applied else { abort("note_off") }
+    guard pool.note_off(handle) is Applied else { abort("note_off") }
     left.fill(0.0)
     right.fill(0.0)
     pool.process(output=output.mut_view())
@@ -612,12 +612,13 @@ fn sounding_voices(
   pool : @voice.VoicePool,
   onset : Onset,
 ) -> FixedArray[@voice.VoiceHandle] {
-  let start = @voice.StartedNote()
   FixedArray::makei(3, i => {
     onset.values[0] = 48.0 + i.to_double()
     onset.values[1] = 800.0
-    guard pool.note_on(onset, into=start) is Applied else { abort("note_on") }
-    start.handle()
+    guard pool.note_on(onset) is { status: Started, handle, .. } else {
+      abort("note_on")
+    }
+    handle
   })
 }
 
@@ -676,7 +677,7 @@ pub fn voice_controls_rejected(blocks : Int32) -> Double {
   let note = pool.control(Note).unwrap()
   let cutoff = pool.control(Lpf).unwrap()
   let gate = template.gate_control(Gate).unwrap()
-  let unstarted = @voice.StartedNote().handle()
+  let unstarted = @voice.VoiceHandle::from_parts(slot=-1, generation=-1)
   let batch = batch(2)
   let selection = @voice.VoiceSelection(pool)
   let output = @dsp.StereoBuffer::filled(128)
@@ -755,8 +756,8 @@ pub fn transport_steps(blocks : Int32) -> Double {
   let mut sum = 0.0
   for _ in 0..<blocks {
     guard sequencer.begin_block(frames) is Ready else { abort("block") }
-    while sequencer.next_onset() is Some(payload) {
-      sum = sum + payload * (sequencer.onset_offset() + 1).to_double()
+    while sequencer.next_onset() is { offset, payload: Some(payload), } {
+      sum = sum + payload * (offset + 1).to_double()
     }
   }
   sum
@@ -798,8 +799,8 @@ pub fn transport_edits(blocks : Int32) -> Double {
       sequencer.play(grooves[block / 32 % 2])
     }
     guard sequencer.begin_block(frames) is Ready else { abort("block") }
-    while sequencer.next_onset() is Some(payload) {
-      sum = sum + payload * (sequencer.onset_offset() + 1).to_double()
+    while sequencer.next_onset() is { offset, payload: Some(payload), } {
+      sum = sum + payload * (offset + 1).to_double()
       edited[0] = hits[block % 3]
     }
   }
@@ -821,10 +822,8 @@ pub fn transport_struct_steps(blocks : Int32) -> Double {
   let mut sum = 0.0
   for _ in 0..<blocks {
     guard sequencer.begin_block(frames) is Ready else { abort("block") }
-    while sequencer.next_onset() is Some(accent) {
-      sum = sum +
-        (accent.level + accent.pitch) *
-        (sequencer.onset_offset() + 1).to_double()
+    while sequencer.next_onset() is { offset, payload: Some(accent), } {
+      sum = sum + (accent.level + accent.pitch) * (offset + 1).to_double()
     }
   }
   sum

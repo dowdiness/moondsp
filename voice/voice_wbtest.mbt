@@ -37,9 +37,10 @@ fn start(
   pool : VoicePool,
   controls : Map[@control.Control, Double],
 ) -> VoiceHandle? {
-  let start = StartedNote()
-  guard pool.note_on(controls, into=start) is Applied else { return None }
-  Some(start.handle())
+  guard pool.note_on(controls) is { status: Started, handle, .. } else {
+    return None
+  }
+  Some(handle)
 }
 
 ///|

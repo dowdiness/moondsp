@@ -105,6 +105,10 @@ pub using @dsp {type Noise}
 
 pub using @voice {type NoteGate}
 
+pub using @voice {type NoteOnResult}
+
+pub using @voice {type NoteOnStatus}
+
 pub using @dsp {type Oscillator}
 
 pub using @dsp {type PanPosition}
@@ -170,8 +174,6 @@ pub using @dsp {type SmoothingTime}
 pub using @identity {type StableIdError}
 
 pub using @dsp {type StageTime}
-
-pub using @voice {type StartedNote}
 
 pub using @dsp {type StereoBuffer}
 

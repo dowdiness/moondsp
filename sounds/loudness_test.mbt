@@ -23,8 +23,7 @@ fn measure_template_levels(
     Some(hz) => controls[@moondsp.Control::Note] = hz
     None => ()
   }
-  let started = @moondsp.StartedNote()
-  assert_true(pool.note_on(controls, into=started) is Applied)
+  assert_true(pool.note_on(controls).is_started())
   let mut peak = 0.0
   let mut sum_sq = 0.0
   let blocks = 188 // ~0.5 s at 48 kHz (one quarter note at 120 BPM)
@@ -163,8 +162,7 @@ fn measure_template_with_controls(
   for pair in extra {
     controls[pair.0] = pair.1
   }
-  let started = @moondsp.StartedNote()
-  assert_true(pool.note_on(controls, into=started) is Applied)
+  assert_true(pool.note_on(controls).is_started())
   let mut peak = 0.0
   let mut sum_sq = 0.0
   let blocks = 188

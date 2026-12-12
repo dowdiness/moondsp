@@ -147,22 +147,18 @@ test "prop: N cursors on one clock match N independent sequencers across tempo, 
       assert_true(shared_clock.begin_block(frames) is Completed)
       for t in 0..<track_count {
         assert_true(cursors[t].begin_block() is Ready)
-        while cursors[t].next_onset() is Some(payload) {
-          let offset = cursors[t].onset_offset()
+        while cursors[t].next_onset() is { offset, payload: Some(payload), } {
           assert_true(offset >= 0 && offset < length)
           cursor_traces[t].push((sample + offset.to_int64(), payload))
         }
 
         assert_true(sequencers[t].begin_block(frames) is Ready)
-        while sequencers[t].next_onset() is Some(payload) {
-          let offset = sequencers[t].onset_offset()
+        while sequencers[t].next_onset() is { offset, payload: Some(payload), } {
           assert_true(offset >= 0 && offset < length)
           seq_traces[t].push((sample + offset.to_int64(), payload))
         }
 
         assert_eq(cursors[t].current_step(), sequencers[t].current_step())
-        assert_eq(cursors[t].step_phase_num(), sequencers[t].step_phase_num())
-        assert_eq(cursors[t].step_phase_den(), sequencers[t].step_phase_den())
         assert_eq(cursors[t].step_phase(), sequencers[t].step_phase())
       }
       sample += length.to_int64()
@@ -231,25 +227,15 @@ test "prop: N cursors on one clock match N independent sequencers when observing
       assert_true(shared_clock.begin_block(frames) is Completed)
       for t in 0..<track_count {
         assert_true(cursors[t].begin_block() is Ready)
-        while cursors[t].next_step() is Some(step) {
-          cursor_traces[t].push(
-            (
-              sample + cursors[t].step_offset().to_int64(),
-              step,
-              cursors[t].step_payload(),
-            ),
-          )
+        while cursors[t].next_step()
+              is { status: Step, index: step, offset, payload, } {
+          cursor_traces[t].push((sample + offset.to_int64(), step, payload))
         }
 
         assert_true(sequencers[t].begin_block(frames) is Ready)
-        while sequencers[t].next_step() is Some(step) {
-          seq_traces[t].push(
-            (
-              sample + sequencers[t].step_offset().to_int64(),
-              step,
-              sequencers[t].step_payload(),
-            ),
-          )
+        while sequencers[t].next_step()
+              is { status: Step, index: step, offset, payload, } {
+          seq_traces[t].push((sample + offset.to_int64(), step, payload))
         }
       }
       sample += length.to_int64()
@@ -322,8 +308,8 @@ test "prop: a single tempo change on the shared clock reaches every cursor at th
       assert_true(clock.begin_block(frames) is Completed)
       for t in 0..<track_count {
         assert_true(cursors[t].begin_block() is Ready)
-        while cursors[t].next_onset() is Some(step) {
-          let at = sample + cursors[t].onset_offset().to_int64()
+        while cursors[t].next_onset() is { offset, payload: Some(step), } {
+          let at = sample + offset.to_int64()
           traces[t].push((at, step))
           if step == 0 {
             cycle_starts[t].push(at)
@@ -416,7 +402,7 @@ test "prop: a single restart on the shared clock reaches every cursor at the sam
       for t in 0..<track_count {
         assert_true(cursors[t].begin_block() is Ready)
         if b < before_blocks {
-          while cursors[t].next_onset() is Some(_) {
+          while cursors[t].next_onset().payload is Some(_) {
 
           }
         } else {
@@ -432,15 +418,15 @@ test "prop: a single restart on the shared clock reaches every cursor at the sam
     clock.stop()
     assert_false(clock.is_running())
     for t in 0..<track_count {
-      assert_eq(cursors[t].next_onset(), None)
-      assert_eq(cursors[t].next_step(), None)
+      assert_true(cursors[t].next_onset().is_empty())
+      assert_true(cursors[t].next_step().is_empty())
     }
     assert_true(
       clock.begin_block(@transport.BlockFrames::BlockFrames(128)) is Completed,
     )
     for t in 0..<track_count {
       assert_true(cursors[t].begin_block() is Ready)
-      assert_eq(cursors[t].next_onset(), None)
+      assert_true(cursors[t].next_onset().is_empty())
     }
 
     // One restart aligns every cursor at sample 0 (offset 0 of the first block)
@@ -476,16 +462,12 @@ test "prop: a single restart on the shared clock reaches every cursor at the sam
       assert_true(clock.begin_block(frames) is Completed)
       for t in 0..<track_count {
         assert_true(cursors[t].begin_block() is Ready)
-        while cursors[t].next_onset() is Some(payload) {
-          restarted_traces[t].push(
-            (sample + cursors[t].onset_offset().to_int64(), payload),
-          )
+        while cursors[t].next_onset() is { offset, payload: Some(payload), } {
+          restarted_traces[t].push((sample + offset.to_int64(), payload))
         }
         assert_true(fresh_seqs[t].begin_block(frames) is Ready)
-        while fresh_seqs[t].next_onset() is Some(payload) {
-          fresh_traces[t].push(
-            (sample + fresh_seqs[t].onset_offset().to_int64(), payload),
-          )
+        while fresh_seqs[t].next_onset() is { offset, payload: Some(payload), } {
+          fresh_traces[t].push((sample + offset.to_int64(), payload))
         }
       }
       sample += length.to_int64()
@@ -517,16 +499,16 @@ test "mid-block tempo change on shared clock takes effect on the next block for 
   clock.start()
   assert_true(clock.begin_block(frames) is Completed)
   assert_true(cursor_a.begin_block() is Ready)
-  assert_eq(cursor_a.next_onset(), Some(1))
+  assert_eq(cursor_a.next_onset().payload, Some(1))
   // Change tempo mid-block before cursor_b even begins reading this block.
   clock.set_tempo(@transport.Tempo(240.0))
-  while cursor_a.next_onset() is Some(_) {
+  while cursor_a.next_onset().payload is Some(_) {
 
   }
   assert_true(cursor_b.begin_block() is Ready)
   let b_offsets = []
-  while cursor_b.next_onset() is Some(_) {
-    b_offsets.push(cursor_b.onset_offset())
+  while cursor_b.next_onset() is { offset, payload: Some(_), } {
+    b_offsets.push(offset)
   }
   // At 120 BPM (not 240 BPM), 4 steps per 4-beat cycle = 1 beat = 24000 samples per step.
   assert_eq(b_offsets, [0, 24000])
@@ -536,12 +518,12 @@ test "mid-block tempo change on shared clock takes effect on the next block for 
   assert_true(cursor_a.begin_block() is Ready)
   assert_true(cursor_b.begin_block() is Ready)
   let a_next = []
-  while cursor_a.next_onset() is Some(p) {
-    a_next.push((cursor_a.onset_offset(), p))
+  while cursor_a.next_onset() is { offset, payload: Some(p), } {
+    a_next.push((offset, p))
   }
   let b_next = []
-  while cursor_b.next_onset() is Some(p) {
-    b_next.push((cursor_b.onset_offset(), p))
+  while cursor_b.next_onset() is { offset, payload: Some(p), } {
+    b_next.push((offset, p))
   }
   assert_eq(a_next, [(0, 2), (24000, 1)])
   assert_eq(b_next, [(0, 30), (12000, 40), (24000, 10), (36000, 20)])
@@ -560,15 +542,15 @@ test "StepCursor refuses begin_block while unread and does not replay the same c
   clock.start()
   assert_true(clock.begin_block(frames) is Completed)
   assert_true(cursor.begin_block() is Ready)
-  assert_eq(cursor.next_onset(), Some(1))
+  assert_eq(cursor.next_onset().payload, Some(1))
   // Still unread: calling begin_block again must refuse with OnsetsUnread.
   assert_eq(cursor.begin_block(), OnsetsUnread)
-  assert_eq(cursor.next_onset(), Some(2))
-  assert_eq(cursor.next_onset(), None)
+  assert_eq(cursor.next_onset().payload, Some(2))
+  assert_true(cursor.next_onset().is_empty())
 
   // Calling begin_block again without advancing the clock produces nothing.
   assert_true(cursor.begin_block() is Ready)
-  assert_eq(cursor.next_onset(), None)
+  assert_true(cursor.next_onset().is_empty())
 }
 
 ///|
@@ -584,14 +566,13 @@ test "Clock::reset while running invalidates unread StepCursor state cleanly" {
   clock.start()
   assert_true(clock.begin_block(frames) is Completed)
   assert_true(cursor.begin_block() is Ready)
-  assert_eq(cursor.next_onset(), Some(1))
+  assert_eq(cursor.next_onset().payload, Some(1))
 
   // Resetting the running clock directly must invalidate the in-flight block
   // so stale onsets are not emitted and the next block is not refused.
   clock.reset()
-  assert_eq(cursor.next_onset(), None)
+  assert_true(cursor.next_onset().is_empty())
   assert_true(clock.begin_block(frames) is Completed)
   assert_true(cursor.begin_block() is Ready)
-  assert_eq(cursor.next_onset(), Some(1))
-  assert_eq(cursor.onset_offset(), 0)
+  assert_true(cursor.next_onset() is { offset: 0, payload: Some(1), })
 }

@@ -238,8 +238,8 @@ fn onsets(
       }
     }
     assert_true(sequencer.begin_block(frames) is Ready)
-    while sequencer.next_onset() is Some(name) {
-      played.push("\{sample + sequencer.onset_offset()}:\{name}")
+    while sequencer.next_onset() is { offset, payload: Some(name), } {
+      played.push("\{sample + offset}:\{name}")
     }
   }
   played.join(" ")

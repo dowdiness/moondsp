@@ -115,8 +115,7 @@ pub fn StepHits::render_block(
 ) -> @transport.BlockStatus {
   let status = self.sequencer.begin_block(self.frames)
   let mut cursor = 0
-  while self.sequencer.next_onset() is Some(hit) {
-    let at = self.sequencer.onset_offset()
+  while self.sequencer.next_onset() is { offset: at, payload: Some(hit), } {
     self.voice.render(output, cursor, at)
     self.voice.strike(hit)
     cursor = at

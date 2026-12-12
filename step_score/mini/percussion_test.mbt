@@ -20,8 +20,8 @@ fn sequenced_drums(
   for frame = 0; frame <= through_frame; frame = frame + 127 {
     let block = @transport.BlockFrames((through_frame - frame + 1).min(127))
     assert_true(sequencer.begin_block(block) is Ready)
-    while sequencer.next_onset() is Some(drum) {
-      onsets.push((frame + sequencer.onset_offset(), drum.name()))
+    while sequencer.next_onset() is { offset, payload: Some(drum), } {
+      onsets.push((frame + offset, drum.name()))
     }
   }
   onsets

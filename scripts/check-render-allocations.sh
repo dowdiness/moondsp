@@ -7,10 +7,11 @@
 # - `native` (embedded RP2350 / ESP32-S3 / CLAP) is the strict zero-allocation
 #   gate (enforced by scripts/check-native-render-allocations.py).
 # - `wasm-gc` (Browser AudioWorklet) enforces strict zero allocations on
-#   per-sample, transport, empty/paused, and observer-delta paths, and a tight
-#   O(1)/block ceiling on block-rendering probes where MoonBit `ArrayView` /
-#   `MutArrayView` / `StereoView` slices construct small GC structs per block
-#   (never O(samples) or buffer allocations).
+#   per-sample, empty/paused, and observer-delta paths, and a tight O(1)/block
+#   ceiling on block-rendering and transport probes where MoonBit `ArrayView` /
+#   `MutArrayView` / `StereoView` slices and `#valtype` value returns
+#   (`Rational`, `NextStep`, `NextOnset`, `NoteOnResult`) construct small GC
+#   structs per block/step (never O(samples) or buffer allocations).
 # Every probe's output must match an uninstrumented build's.
 
 set -euo pipefail
@@ -85,11 +86,11 @@ for (const [probe, n, maxPerIter] of [
   ["voice_held_onsets", 1000, 32],
   ["voice_controls", 1000, 20],
   ["voice_controls_rejected", 1000, 20],
-  ["transport_steps", 1000, 0],
-  ["transport_edits", 1000, 0],
-  ["transport_struct_steps", 1000, 0],
-  ["transport_hits", 1000, 0],
-  ["transport_hits_edited", 1000, 0],
+  ["transport_steps", 1000, 4],
+  ["transport_edits", 1000, 4],
+  ["transport_struct_steps", 1000, 4],
+  ["transport_hits", 1000, 4],
+  ["transport_hits_edited", 1000, 4],
 ]) {
   const counted = `${work}/render_allocations.counted.wasm`;
   const once = await run(counted, probe, n);

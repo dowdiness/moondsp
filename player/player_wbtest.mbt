@@ -273,7 +273,7 @@ fn sampler_energy(
     (Lpf, lpf_hz),
     (Gain, gain),
   ])
-  assert_true(pool.note_on(controls, into=@moondsp.StartedNote()) is Applied)
+  assert_true(pool.note_on(controls).is_started())
   let output = @moondsp.StereoBuffer::filled(128)
   let mut energy = 0.0
   for _ in 0..<blocks {
