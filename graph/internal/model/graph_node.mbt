@@ -579,8 +579,7 @@ pub fn ParamDomain::contains_at_some_rate(
     FiniteSignal => @dsp.is_finite(Float::from_double(value).to_double())
     PanPosition => @dsp.is_pan_position(value)
     NonNegative => @dsp.is_finite(value) && value >= 0.0
-    // The longest stage at the lowest sample rate, 1 Hz.
-    StageTime => @dsp.is_finite(value) && value >= 0.0 && value <= 2147483647.0
+    StageTime => @dsp.is_stage_time_at_some_rate(value)
     UnitInterval => @dsp.is_sustain_level(value)
     Positive => @dsp.is_finite_positive(Float::from_double(value).to_double())
     Cutoff => @dsp.is_finite_positive(value)

@@ -333,14 +333,12 @@ tick:
   on the last sample, enter the next stage
 ```
 
-A stage longer than 2²² samples is played the same way in pieces of at
-most 2²² samples, each ending on a breakpoint of the whole line, so its
-values stay between its start and end.
-
 - A whole stage takes its length and ends on its level exactly: 1 after the
   attack, the sustain level after the decay, 0 after the release. Within a
-  stage the levels are monotone and stay between the stage's start and end
-  (for a step of at least 2⁻¹²⁶ a sample).
+  stage the levels are monotone and stay between the stage's start and end;
+  the first samples of a stage longer than 5,592,405 samples can pass its
+  start by less than 2⁻²⁰ of its span (for a step of at least 2⁻¹²⁶ a
+  sample).
 - A stage with nothing to cover takes no sample: a zero length, a decay
   that is already at the sustain level, a release from 0. A gate, a
   parameter change or the end of the previous stage passes through it at

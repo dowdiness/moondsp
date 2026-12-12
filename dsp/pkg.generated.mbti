@@ -35,6 +35,8 @@ pub fn is_slice_fraction(Double) -> Bool
 
 pub fn is_stage_time(Double, SampleRate) -> Bool
 
+pub fn is_stage_time_at_some_rate(Double) -> Bool
+
 pub fn is_sustain_level(Double) -> Bool
 
 pub fn[T : ArithSym] map_bipolar(T, min~ : Double, max~ : Double) -> T

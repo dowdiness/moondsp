@@ -24,9 +24,11 @@ pub extend EnvStage with Eq::{not_equal, equal}
 /// gate, a parameter change or the end of the stage before reaches it. The
 /// level is the value the envelope is at: what it releases from and copies,
 /// and where its next tick starts. Within a stage the levels are monotone
-/// and stay between the stage's start and end (for a normal step, one of at
-/// least 2⁻¹²⁶ a sample). `tick` uses no `Double`, and neither do the gates
-/// and `configure`, which check nothing.
+/// and stay between the stage's start and end; the first samples of a stage
+/// longer than 5,592,405 samples can pass its start by less than 2⁻²⁰ of its
+/// span (for a step of at least 2⁻¹²⁶ a sample; see `Segment`). `tick` uses
+/// no `Double`, and neither do the gates and `configure`, which check
+/// nothing.
 pub struct Adsr {
   priv mut attack : StageTime
   priv mut decay : StageTime
@@ -50,7 +52,7 @@ pub fn StageTime::StageTime(
   seconds : Double,
   sample_rate : SampleRate,
 ) -> StageTime raise DspValueError {
-  guard whole_samples(seconds, sample_rate) is Some(samples) else {
+  guard whole_samples(seconds, sample_rate.hz()) is Some(samples) else {
     raise InvalidStageTime(seconds)
   }
   { samples, }
@@ -63,7 +65,7 @@ pub fn StageTime::from_valid(
   seconds : Double,
   sample_rate : SampleRate,
 ) -> StageTime {
-  guard whole_samples(seconds, sample_rate) is Some(samples) else {
+  guard whole_samples(seconds, sample_rate.hz()) is Some(samples) else {
     abort("not a stage time")
   }
   { samples, }
@@ -73,15 +75,22 @@ pub fn StageTime::from_valid(
 /// Whether `StageTime(seconds, sample_rate)` accepts `seconds`: finite, not
 /// negative, and at most 2,147,483,647 samples at `sample_rate`.
 pub fn is_stage_time(seconds : Double, sample_rate : SampleRate) -> Bool {
-  whole_samples(seconds, sample_rate) is Some(_)
+  whole_samples(seconds, sample_rate.hz()) is Some(_)
 }
 
 ///|
-/// `⌈seconds · sample_rate⌉` when `seconds` is not negative and the count
-/// fits an `Int32`: `None` for NaN, an infinity, a negative time or one too
-/// long for the rate. Stage and ramp lengths.
-fn whole_samples(seconds : Double, sample_rate : SampleRate) -> Int32? {
-  let samples = @math.ceil(seconds * sample_rate.hz())
+/// Whether `seconds` is a stage time at some sample rate: at the lowest,
+/// where it takes the fewest samples.
+pub fn is_stage_time_at_some_rate(seconds : Double) -> Bool {
+  whole_samples(seconds, LOWEST_SAMPLE_RATE_HZ) is Some(_)
+}
+
+///|
+/// `⌈seconds · hz⌉` when `seconds` is not negative and the count fits an
+/// `Int32`: `None` for NaN, an infinity, a negative time or one too long for
+/// the rate. Stage and ramp lengths.
+fn whole_samples(seconds : Double, hz : Double) -> Int32? {
+  let samples = @math.ceil(seconds * hz)
   guard seconds >= 0.0 && samples <= 2147483647.0 else { return None }
   Some(samples.to_int())
 }
@@ -251,7 +260,7 @@ pub fn Adsr::tick(self : Adsr) -> Float {
   let left = self.segment.left
   guard left > 0 else { return self.segment.end }
   let value = self.segment.tick()
-  if left == 1 && !self.segment.next_piece() {
+  if left == 1 {
     self.enter(next_stage(self.stage))
   }
   value

@@ -29,8 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Breaking
 
 - **`Adsr` runs its stages as counted lines in `Float` (#458 stage C1, ADR-0044 decision 4):**
-  - A stage is a straight line counted down to its end: a whole stage takes its length and ends on its level exactly, and its levels are monotone and stay between its start and end at any length (for a step of at least 2⁻¹²⁶ a sample). `Adsr` used to add an increment each sample, so a stage could take one sample more than its length.
-  - `StageTime` holds whole samples, `⌈seconds · sample_rate⌉`, and refuses a time longer than 2,147,483,647 samples at the rate with `InvalidStageTime`. `is_stage_time` takes the sample rate. A graph refuses such an `Attack`, `Decay` or `Release` when it compiles or when the value is set.
+  - A stage is a straight line counted down to its end: a whole stage takes its length and ends on its level exactly, and its levels are monotone and stay between its start and end; the first samples of a stage longer than 5,592,405 samples can pass its start by less than 2⁻²⁰ of its span. `Adsr` used to add an increment each sample, so a stage could take one sample more than its length.
+  - `StageTime` holds whole samples, `⌈seconds · sample_rate⌉`, and refuses a time longer than 2,147,483,647 samples at the rate with `InvalidStageTime`. `is_stage_time` takes the sample rate; `is_stage_time_at_some_rate` asks at the lowest rate. A graph refuses such an `Attack`, `Decay` or `Release` when it compiles or when the value is set.
   - A gate-on from a ringing level, a parameter change and a state copy go on from the present level for the share of the stage left, rounded up to whole samples, at the new length; a parameter change that leaves the present stage's length and end level as they are leaves it untouched. A stage with nothing to cover takes no sample, so an attack's last sample can be followed by the sustain level when the decay is instant, and a gate-off at level 0 goes idle at once. A gate-off from any level above 0 still releases over the whole release.
   - `Adsr::level()` returns `Float`.
 

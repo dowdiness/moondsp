@@ -156,9 +156,15 @@ pub struct SampleRate {
 
 ///|
 pub fn SampleRate::SampleRate(hz : Double) -> SampleRate raise DspValueError {
-  guard is_finite(hz) && hz >= 1.0 else { raise InvalidSampleRate(hz) }
+  guard is_finite(hz) && hz >= LOWEST_SAMPLE_RATE_HZ else {
+    raise InvalidSampleRate(hz)
+  }
   { hz, }
 }
+
+///|
+/// The lowest rate `SampleRate` accepts.
+const LOWEST_SAMPLE_RATE_HZ : Double = 1.0
 
 ///|
 /// The rate in Hz.
