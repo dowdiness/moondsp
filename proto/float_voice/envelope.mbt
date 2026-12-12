@@ -174,12 +174,13 @@ fn Envelope::move_to(
   length : Ticks,
 ) -> Bool {
   let level = self.segment.value()
-  // The share of the stage still to cover, in (0, 1] when there is some. It
-  // is NaN or not positive when there is none, and infinite for a decay to a
+  // The share of the stage still to cover: positive when there is some (just
+  // above 1 where a line longer than about 2²⁴ ticks rounds past its start),
+  // NaN or not positive when there is none, and infinite for a decay to a
   // sustain level of 1, which never rises from a lower level.
   let share = (end - level) / (end - start)
   match length {
-    Over(ticks) if share > 0.0 && share <= 1.0 => {
+    Over(ticks) if share > 0.0 && share.is_finite() => {
       self.segment.start(level, end, ticks_for(share, ticks))
       true
     }
@@ -191,8 +192,9 @@ fn Envelope::move_to(
 }
 
 ///|
-/// The ticks a stage of `length` takes for `share` (in (0, 1]) of it: all
-/// of them for a whole stage, otherwise `⌈share · length⌉`, at least 1.
+/// The ticks a stage of `length` takes for a positive, finite `share` of
+/// it: all of them from a share of 1, otherwise `⌈share · length⌉`, at
+/// least 1.
 fn ticks_for(share : Float, length : Int32) -> Int32 {
   if share >= 1.0 {
     length

@@ -342,7 +342,8 @@ def web(tmp):
             r"|(?:^|[=(:,?]|&&|\|\||\breturn)\s*\[[^\]\n]*\]"
             # A ':' right after a name or number is a label (moonc's `_L: {`
             # blocks, `case 1: {`), not a value position; after a '?' or a
-            # space it is a ternary branch, where moonc builds tuples.
+            # space it is a ternary branch, where moonc builds tuples (moonc
+            # spaces its ternaries, so `a?b:{k:v}` is not expected).
             r"|(?:^|[=(,?]|(?<![\w$]):|&&|\|\||\breturn)\s*\{\s*[A-Za-z_$][\w$]*\s*:"
         )
         allocs = len(re.findall(alloc_pattern, body))

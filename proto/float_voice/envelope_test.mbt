@@ -405,3 +405,21 @@ test "a sustain level raised to 1 during the decay is reached at once, as one ju
   assert_eq(copy.stage(), Sustain)
   assert_eq(copy.tick(), 1.0)
 }
+
+///|
+test "a release of 24,000,000 ticks reconfigured after a tick goes on, though its first value rounds past its start" {
+  // Beyond about 2²⁴ ticks the line's first values can round past where the
+  // stage started, so the share left is just above 1; the stage still runs.
+  let env = envelope(0, 0, 0.227, 24000000)
+  env.gate_on()
+  ignore(env.tick())
+  env.gate_off()
+  ignore(env.tick())
+  env.configure(
+    attack=@float_voice.Ticks::of_count(0),
+    decay=@float_voice.Ticks::of_count(0),
+    sustain=@float_voice.SustainLevel(0.227),
+    release=@float_voice.Ticks::of_count(24000000),
+  )
+  assert_eq(env.stage(), Release)
+}
