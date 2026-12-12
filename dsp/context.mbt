@@ -12,7 +12,7 @@ pub suberror DspValueError {
   InvalidSmoothingTime(Double)
   /// Not finite.
   InvalidRatio(Double)
-  /// Not finite, or negative.
+  /// Not finite, negative, or longer than 2,147,483,647 samples at the sample rate.
   InvalidStageTime(Double)
   /// Negative, or longer than 2,147,483,647 samples at the sample rate.
   InvalidRampTime(Double)
@@ -75,7 +75,9 @@ pub impl Show for DspValueError with fn output(self, logger) {
       )
     InvalidRatio(ratio) => logger.write_string("ratio \{ratio} is not finite")
     InvalidStageTime(seconds) =>
-      logger.write_string("stage time \{seconds} s is not finite or negative")
+      logger.write_string(
+        "stage time \{seconds} s is not finite, negative, or longer than 2147483647 samples",
+      )
     InvalidRampTime(seconds) =>
       logger.write_string(
         "ramp time \{seconds} s is negative or longer than 2147483647 samples",
@@ -154,9 +156,15 @@ pub struct SampleRate {
 
 ///|
 pub fn SampleRate::SampleRate(hz : Double) -> SampleRate raise DspValueError {
-  guard is_finite(hz) && hz >= 1.0 else { raise InvalidSampleRate(hz) }
+  guard is_finite(hz) && hz >= LOWEST_SAMPLE_RATE_HZ else {
+    raise InvalidSampleRate(hz)
+  }
   { hz, }
 }
+
+///|
+/// The lowest rate `SampleRate` accepts.
+const LOWEST_SAMPLE_RATE_HZ : Double = 1.0
 
 ///|
 /// The rate in Hz.

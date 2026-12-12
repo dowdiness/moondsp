@@ -66,7 +66,7 @@ fn RenderGen::param_value(
         self.between(-1.0, 1.0)
       }
     PanPosition => self.pan_position()
-    NonNegative => self.stage_time()
+    NonNegative | StageTime => self.stage_time()
     UnitInterval => self.between(0.0, 1.0)
     Positive => if self.next(6) == 0 { 3.4e38 } else { self.between(0.1, 4.0) }
     QFactor =>

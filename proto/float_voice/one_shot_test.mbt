@@ -40,7 +40,7 @@ test "struck while ringing, a one-shot takes the share of its new attack left to
 }
 
 ///|
-test "whole stages take their lengths, end on their levels, and stay within one step of Adsr" {
+test "whole stages take their lengths, end on their levels, and stay within one step of AdsrDouble" {
   @qc.quick_check_fn_error((input : (UInt32, UInt32)) => {
     let attack = (input.0 % 4800 + 1).reinterpret_as_int()
     let decay = (input.1 % 4800 + 1).reinterpret_as_int()
@@ -49,7 +49,7 @@ test "whole stages take their lengths, end on their levels, and stay within one 
       attack=@float_voice.Ticks::of_count(attack),
       decay=@float_voice.Ticks::of_count(decay),
     )
-    let production = production_adsr(attack, decay, 0.0, 0)
+    let production = adsr_double_reference(attack, decay, 0.0, 0)
     production.gate_on()
     let largest_step = (1.0 / attack.to_double()).max(1.0 / decay.to_double())
     let mut ok = true

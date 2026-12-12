@@ -233,18 +233,18 @@ all     0.00     2.00   -12.7   -31.7        0     0.00    1746      1.0
 $ moondsp render --tail 0.5 tests/cram/fixtures/two-layers.mini
 tests/cram/fixtures/two-layers.mini: song, 120 bpm, 4.50 s
            from       to    peak     RMS  clipped  silence  bright  notes/s
-all        0.00     4.50   -14.3   -35.1        0     0.00    1206      1.3
+all        0.00     4.50   -14.3   -35.1        0     0.00    1205      1.3
 p1#1 a     0.00     2.00   -18.7   -37.7        0     0.00    1746      1.0
-p2#1 b     2.00     4.00   -14.3   -32.7        0     0.00    1087      2.0
+p2#1 b     2.00     4.00   -14.3   -32.7        0     0.00    1086      2.0
 ```
 
 ```mooncram
 $ moondsp render --tail 0.5 --layers tests/cram/fixtures/two-layers.mini
 tests/cram/fixtures/two-layers.mini: song, 120 bpm, 4.50 s
                  from       to    peak     RMS  clipped  silence  bright  notes/s
-all              0.00     4.50   -14.3   -35.1        0     0.00    1206      1.3
+all              0.00     4.50   -14.3   -35.1        0     0.00    1205      1.3
 p1#1 a           0.00     2.00   -18.7   -37.7        0     0.00    1746      1.0
-p2#1 b           2.00     4.00   -14.3   -32.7        0     0.00    1087      2.0
+p2#1 b           2.00     4.00   -14.3   -32.7        0     0.00    1086      2.0
 
 RMS by layer  bright  notes/s     all    p1#1    p2#1
 kick            1746      1.0   -38.2   -37.7   -37.7

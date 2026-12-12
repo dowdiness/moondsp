@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Fail when a call reachable from audited render-path types (`Sequencer`,
 `StepCursor`, `Steps`, `Clock`, `BandLimitedOscillator`,
-`FractionalDelayLine`, and the #458 voice prototypes in proto/float_voice and
-proto/float_voice/study)
+`FractionalDelayLine`, `dsp`'s `Adsr` and its `Segment`, and the #458 voice
+prototypes in proto/float_voice and proto/float_voice/study)
 other than their constructors can allocate, in the generated native C of
 scripts/native_render_allocations.
 
@@ -44,6 +44,10 @@ TYPES = (
             "19FractionalDelayLine19set__delay__samples",
         ),
     ),
+    # The envelope since #458 stage C1; `configure` runs during render when a
+    # graph sets a parameter.
+    ("3dsp", "4Adsr", ("4Adsr4Adsr",)),
+    ("3dsp", "7Segment", ("7Segment7resting",)),
     # #458 stage B candidates and comparison variants. Their constructors
     # allocate; `StepQ32::from_turns` prepares a step and raises on NaN.
     ("12float__voice", "7StepQ32", ("7StepQ3211from__turns",)),
@@ -288,7 +292,7 @@ def main():
         print(f"  {call}")
     print(
         f"{len(roots)} Sequencer, StepCursor, Steps, Clock, "
-        f"BandLimitedOscillator, FractionalDelayLine and proto/float_voice functions: "
+        f"BandLimitedOscillator, FractionalDelayLine, Adsr and proto/float_voice functions: "
         f"{'may allocate' if offending else 'ok'}"
     )
     sys.exit(1 if offending else 0)

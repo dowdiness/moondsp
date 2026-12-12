@@ -145,6 +145,8 @@ The criterion **fails** with STRIKE's lengths: −53.1 dBFS after a strike from 
 | `dsp` `ParamRamp[PhaseStep]::tick` | 41 | `__aeabi_i2d`×2, `__aeabi_ddiv`, `toward` (`is_finite`×2, 9 more double calls) |
 | `dsp` `trig::sine_of_turns` | 10 | `__aeabi_dmul`, `__aeabi_dadd`, `sin` |
 
+The `dsp` rows are `dsp` before #458 stage C1. Since C1 `dsp`'s `Adsr` is the counted-segment envelope: `Adsr::tick` is 19 instructions with no double-precision call, and `voice-codegen.py` checks its tick, gates and `configure` on Cortex-M33 from roots of their own beside the prototypes'. The prototypes' comparisons with the old `Adsr` use its pinned copy, `study`'s `AdsrDouble`.
+
 - **Native C**: `float` fields and arithmetic; `-ffp-contract=off` keeps separate `vmul`/`vadd`. The `softfp` ABI moves every `Float` argument and result between core and FPU registers at a non-inlined call.
 - **wasm-gc**: only `f32` arithmetic in the reached functions, no `f64` operation, no `f64.promote_f32`/`f32.demote_f64`, no `struct.new`/`array.new`.
 - **JS**: each binary32 operation is wrapped in `Math.fround` (15 in `sine_quarter`), with no allocation pattern; JS is not checked for Double arithmetic. The probe printed the same sum, 15789.29, on native, wasm-gc and JS. Every test, including the recorded measurements, passes on native, wasm, wasm-gc and JS: rounding agrees. Performance does not (below).

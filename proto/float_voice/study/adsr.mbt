@@ -1,12 +1,14 @@
-// The precomputed-increment Adsr in Double (bit-identical to `dsp`) and in
-// Float with an accumulated level: the algorithm and the precision effects.
+// The pinned precomputed-increment Adsr in Double and in Float with an
+// accumulated level: the algorithm and the precision effects.
 
 ///|
-/// `dsp`'s `Adsr` with each stage's increment divided when it changes
+/// `dsp`'s `Adsr` before #458 stage C1, pinned as the comparison for the
+/// candidates, with each stage's increment divided when it changes
 /// (`configure`, `gate_off`, `copy_state_from`) instead of on every tick.
-/// The quotients are the ones `Adsr::tick` divides, so the levels are the
-/// same bits: only the algorithm differs. Stage lengths are in samples, as
-/// `StageTime` holds them.
+/// The quotients were the ones that `Adsr::tick` divided, and a quickcheck
+/// property found every level the same bits until C1 replaced it. Stage
+/// lengths are in samples, as `StageTime` held them (`seconds · rate`, not
+/// rounded).
 pub struct AdsrDouble {
   priv mut attack : Double
   priv mut decay : Double
