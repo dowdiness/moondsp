@@ -27,7 +27,7 @@ pub(all) suberror PatchError {
   InvalidScale(binding~ : Int32)
   OrphanBinding(binding~ : Int32, node~ : Int32)
   MixedGateAndParamBinding(binding~ : Int32)
-  UnusedBinding(binding~ : Int32)
+  UnusedBinding
   MissingDefault(param~ : @vocab.NodeParam)
   CrossBuilderSignal
   InvalidRemapRange

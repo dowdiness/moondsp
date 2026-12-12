@@ -11,7 +11,7 @@ pub(all) suberror PatchError {
   /// A key was bound to both a gate and a numeric parameter/value target.
   MixedGateAndParamBinding(binding~ : Int32)
   /// A `BoundParam` created by `PatchBuilder::bind` was never attached to any node.
-  UnusedBinding(binding~ : Int32)
+  UnusedBinding
   /// A `BoundParam` without `default` was passed to a parameter that has no neutral default (e.g. `cutoff_hz` or oscillator frequency).
   MissingDefault(param~ : NodeParam)
   CrossBuilderSignal
@@ -521,9 +521,9 @@ fn[K : Eq] finalize_builder_patch(
     }
   }
   let template = BoundTemplate::of(analyzed, indexed_bindings)
-  for i, staged in builder.staged_binds {
+  for staged in builder.staged_binds {
     if !staged.attached {
-      raise UnusedBinding(binding=i)
+      raise UnusedBinding
     }
   }
   { template, }

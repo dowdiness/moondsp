@@ -564,7 +564,7 @@ test "unused PatchBuilder::bind raises UnusedBinding" {
   } catch {
     e => Err(e)
   }
-  @debug.assert_eq(err, Err(@graph.PatchError::UnusedBinding(binding=0)))
+  @debug.assert_eq(err, Err(@graph.PatchError::UnusedBinding))
 }
 
 ///|
