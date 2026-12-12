@@ -45,8 +45,9 @@ M33_FLAGS = [
     "-ffunction-sections",
 ]
 PROTO = "5proto12float__voice"
-# `dsp` parts that follow ADR-0044, checked as the prototypes are: since
-# stage C1, the envelope's tick, gates and parameter changes.
+# `dsp` parts that follow ADR-0044, checked on Cortex-M33 as the prototypes
+# are (the wasm-gc and JS probe imports only the prototypes): since stage C1,
+# the envelope's tick, gates and parameter changes.
 DSP = "P39dowdiness7moondsp3dsp"
 DSP_ROOTS = ("4Adsr4tick", "4Adsr8gate__on", "4Adsr9gate__off", "4Adsr9configure")
 ROOTS = (

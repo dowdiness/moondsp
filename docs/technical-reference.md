@@ -348,10 +348,12 @@ tick:
   `⌈share · attack⌉` samples for the share of the attack left to cover.
 - `note_off` (`gate_off`) releases from the present level over the whole
   release length, whatever that level is.
-- A parameter change (`configure`) or a state copy keeps the stage and the
-  level and goes on at the new lengths for the share of the stage left,
-  rounded up. A parameter change that leaves the present stage's length and
-  end level as they are leaves the stage untouched.
+- A parameter change (`configure`) or a state copy keeps the level and goes
+  on at the new lengths for the share of the stage left, rounded up. A stage
+  whose new end level leaves nothing to cover ends at once: a sustain level
+  changed in sustain, or raised above the level during a decay, is taken
+  at once. A parameter change that leaves the present stage's length and end
+  level as they are leaves the stage untouched.
 
 **Enhancement**: Exponential curves sound more natural than linear:
 ```
@@ -811,7 +813,7 @@ Current settable-parameter matrix:
 | `Oscillator` (FM mode) | none | FM mode: frequency comes from input buffer, no runtime freq param |
 | `Noise` | none | No runtime seed update yet |
 | `SamplePlayer` | `Sample`, `Pitch`, `Speed`, `Begin`, `End` | Sample number, MIDI pitch, speed, begin, end (ADR-0026). The number is a whole number from 0; begin and end lie in `[0, 1]`; pitch and speed are finite. The player reads the number, begin and end when it starts a waveform, after a reset or when the number changes; pitch and speed apply while it plays |
-| `Adsr` | `Attack`, `Decay`, `Sustain`, `Release` | Attack seconds, decay seconds, sustain level, release seconds. Times must be finite, nonnegative and at most 2³¹ − 1 samples at the compile-time sample rate (rounded up to whole samples); sustain is in `[0, 1]`. Parameter changes preserve stage and level and go on at the new lengths for the share of the stage left; note-on applies settings before opening the gate. |
+| `Adsr` | `Attack`, `Decay`, `Sustain`, `Release` | Attack seconds, decay seconds, sustain level, release seconds. Times must be finite, nonnegative and at most 2³¹ − 1 samples at the compile-time sample rate (rounded up to whole samples); sustain is in `[0, 1]`. Parameter changes preserve the level and go on at the new lengths for the share of the stage left (a sustain level that leaves a decay nothing to cover is taken at once); note-on applies settings before opening the gate. |
 | `Biquad` | `Cutoff`, `Q` | `Cutoff` above 0 and below the Nyquist frequency of the compile-time sample rate; `Q` positive and finite with a finite reciprocal |
 | `Delay` | `Feedback`, `DelayTime` | `Feedback` is finite values in `[-0.99, 0.99]` only. `DelayTime` is seconds in `[0, max_delay]`, rounded to whole samples at the compile-time sample rate; compile refuses a `max_delay` whose line would hold more than 2^24 samples at that rate. Both are applied to the live `DelayLine` state (left and right for a stereo delay). Params and domains are the same for mono and stereo `Gain`, `Clip`, `Biquad` and `Delay` |
 | `Gain` (with or without envelope) | `Gain` | Must remain finite when rounded to binary32 |

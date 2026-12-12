@@ -50,7 +50,7 @@ fn short_length(bits : UInt32) -> Int32 {
 
 ///|
 /// A length from `bits` that is a quarter of the time from 2²² to 2³⁰
-/// samples, where the segment's step is shortened.
+/// samples, past the range where a line provably stays between its ends.
 fn any_length(bits : UInt32) -> Int32 {
   if bits % 4 == 3 {
     (4194304U + bits / 4 % 1069547521U).reinterpret_as_int()
@@ -513,8 +513,8 @@ test "reconfigured with the settings it has, or copied into an envelope with the
 
 ///|
 test "an attack given the same settings every 256 samples, as a graph does when another parameter changes, takes exactly its length" {
-  // A restart from the level for the share left would round each time: up
-  // to 0.17 % over a 120 s attack set every 64 samples.
+  // A restart from the level for the share left would round each time, by
+  // tenths of a percent over a 120 s attack set every 64 samples.
   let length = 5000000
   let env = envelope(length, 1, 0.5, 1)
   env.gate_on()
@@ -532,6 +532,43 @@ test "an attack given the same settings every 256 samples, as a graph does when 
     }
   }
   assert_eq(ticks, length)
+}
+
+///|
+test "a sustain level changed partway through a decay goes on from the present level for the share left toward the new level, or ends the decay at once above it" {
+  let env = envelope(0, 100, 0.5, 1)
+  env.gate_on()
+  for _ in 0..<50 {
+    ignore(env.tick())
+  }
+  let level = env.level()
+  assert_true((level - 0.75).abs() < 1.0e-6)
+  // Toward 0.25 from 0.75: (0.25 − 0.75)/(0.25 − 1) = 2/3 of 100 samples,
+  // rounded up to 67.
+  env.configure(
+    attack=samples(0),
+    decay=samples(100),
+    sustain=@dsp.SustainLevel(0.25),
+    release=samples(1),
+  )
+  assert_eq(env.level(), level)
+  assert_eq(ticks_left(env), 67)
+  assert_eq(env.level(), 0.25)
+  // A sustain level above the present level has nothing to cover: the
+  // envelope rests on it at once.
+  let rising = envelope(0, 100, 0.5, 1)
+  rising.gate_on()
+  for _ in 0..<50 {
+    ignore(rising.tick())
+  }
+  rising.configure(
+    attack=samples(0),
+    decay=samples(100),
+    sustain=@dsp.SustainLevel(0.875),
+    release=samples(1),
+  )
+  assert_true(rising.stage() is Sustain)
+  assert_eq(rising.level(), 0.875)
 }
 
 ///|

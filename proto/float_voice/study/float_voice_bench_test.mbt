@@ -136,7 +136,7 @@ test "bench/float_voice/adsr_decaying" (b : @bench.T) {
   let samples = @dsp.SampleRate(1.0)
   let production = @dsp.Adsr(
     attack=@dsp.StageTime(0.0, samples),
-    decay=@dsp.StageTime(14400.0, samples),
+    decay=@dsp.StageTime(decay, samples),
     sustain=@dsp.SustainLevel(0.0),
     release=@dsp.StageTime(0.0, samples),
   )

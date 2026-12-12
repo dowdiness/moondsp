@@ -624,9 +624,11 @@ fn probe_float_voice_accessors(
 }
 
 ///|
-/// The unchanged Double voice parts the #458 prototypes are compared with,
-/// so the generated-code check sees both in one program. Not audited here:
-/// they are the baseline.
+/// `dsp`'s voice parts the #458 prototypes are compared with, so the
+/// generated-code check sees both in one program: the Double oscillator,
+/// ramp and smoother, the baseline, and since stage C1 the Float `Adsr`,
+/// whose tick, gates and `configure` are audited here and in the
+/// generated-code check.
 fn probe_double_voice_parts() -> Double {
   let rate = @dsp.SampleRate(48000.0) catch { _ => abort("rate") }
   let low = @dsp.PhaseStep::from_valid(220.0, rate)
