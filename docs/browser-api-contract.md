@@ -136,11 +136,14 @@ perform browser admission.
   graph before registration, without applying updates or gate actions.
 - `Patch(params, build)` constructs an opaque patch without `new` and retains
   its description privately.
-  The synchronous callback receives `param`, `oscillator`, `gain`, `mul`,
-  `biquad`, and `adsr` operations and returns `{ output, gates? }`. Connections
-  use opaque references owned by that callback's builder; shared references
-  reuse nodes. Foreign references and post-callback builder calls reject with
-  `INVALID_PATCH`. The result is a frozen patch; its private description has
+  The synchronous callback receives `param`, `oscillator`, `sine`, `saw`,
+  `square`, `triangle`, `gain`, `multiply`, `applyEnvelope`, `lowpass`,
+  `highpass`, `bandpass`, and `adsr` operations and returns `{ output, gates? }`.
+  Connections and parameter references use opaque `WeakMap`-branded tokens owned
+  by that callback's builder; shared signal references reuse nodes. Foreign
+  references, counterfeit objects, non-ADSR envelopes passed to `applyEnvelope`,
+  non-object filter/ADSR option records, and post-callback builder calls reject
+  with `INVALID_PATCH`. The result is a frozen patch; its private description has
   one appended output.
   Parameter defaults and references are snapshotted. TypeScript infers parameter
   names from defaults and gate names from the returned map. It does not prove
@@ -148,7 +151,7 @@ perform browser admission.
 - The Worklet serializes the description as JSON. MoonBit decodes the browser
   node and parameter subset, naming node `i` `"n{i}"`, and analyzes and
   compiles it with the same graph analyzer and compiler as
-  `PatchEngine::mount`. There is no JS node validator, DSP implementation, or
+  `PatchMixer::mount`. There is no JS node validator, DSP implementation, or
   second compiler.
 - The browser's 64-node description and 256-parameter limits are adapter
   constraints; the direct MoonBit API accepts canonical nodes supported by the
@@ -654,8 +657,8 @@ replacing it with only `Partial<Record<Name, number>>` would lose that guarantee
 import { PatchEngine, Patch } from "./graph-engine.js";
 
 const patch = Patch({ volume: 0.1, cutoff: 2_000 }, p => {
-  const oscillator = p.oscillator("triangle", 220);
-  const filter = p.biquad(oscillator, "lowpass", p.param("cutoff"), 0.7);
+  const oscillator = p.triangle(220);
+  const filter = p.lowpass(oscillator, { cutoffHz: p.param("cutoff"), q: 0.7 });
   return { output: p.gain(filter, p.param("volume")) };
 });
 
@@ -664,8 +667,9 @@ const sound = await engine.mount(patch);
 await sound.update({ params: { volume: 0.2 } }); // updates every volume target
 ```
 The declaration exports the `Patch` function and `Patch<Name, Gate>` type,
-`PatchBuilder<Name>`, `Signal`, `PatchUpdate<Name, Gate>`, `ParamRef<Name>`,
-`PatchEngineOptions`, `PatchEngineWaitOptions`, `EngineExit`, `PatchEngine`,
+`PatchBuilder<Name>`, `FilterOptions<Name>`, `AdsrOptions<Name>`, `Signal`,
+`PatchUpdate<Name, Gate>`, `ParamRef<Name>`, `PatchEngineOptions`,
+`PatchEngineWaitOptions`, `EngineExit`, `PatchEngine`,
 `MountedPatch<Name, Gate>`, and `PatchEngineErrorCode`. `Name` is inferred from
 the constructor's parameter keys; an explicit union such as
 `Patch<"volume" | "cutoff">` enables exact ref and update-key
@@ -673,7 +677,7 @@ checking. `Gate` is inferred from the builder's returned gate keys. Patches with
 not acquire parameter or gate names from updates. Runtime validation remains
 authoritative for broadened dynamic data.
 
-The patch type is branded; a plain object is not a patch. Runtime identity
+The `Patch`, `Signal`, and `ParamRef` types are all branded; plain objects cannot counterfeit them. Runtime identity
 checks remain necessary even for typed values (for example, structured cloning
 does not preserve identity). Numeric node-shape types are not exported.
 Returned handle properties are readonly, matching their frozen runtime objects.

@@ -390,18 +390,20 @@ if (exit.type === "failed") {
 }
 ```
 
-## Node types
+## PatchBuilder operations
 
-| Node type | Fields | Description |
+| Method | Signature | Description |
 |---|---|---|
-| `oscillator` | `waveform` (`"sine"`, `"saw"`, `"square"`, `"triangle"`), `frequency` | Audio-rate waveform generator |
-| `adsr` | `attack`, `decay`, `sustain`, `release` | Linear attack/decay/release envelope; times in seconds, sustain level (0.0–1.0) |
-| `biquad` | `input`, `mode` (`"lowpass"`, `"highpass"`, `"bandpass"`), `cutoff`, `q` | 2-pole resonant filter |
-| `gain` | `input`, `gain` | Linear gain multiplier |
-| `mul` | `input0`, `input1` | Audio-rate multiplication of two input signals (e.g. VCA / ring modulation) |
-| `output` | `input` | Terminal output node directing signal to the engine's mono bus |
+| `sine`, `saw`, `square`, `triangle` | `(frequency)` | Intent-first oscillator shorthands |
+| `oscillator` | `(waveform, frequency)` | Dynamic waveform oscillator (`"sine"`, `"saw"`, `"square"`, `"triangle"`) |
+| `lowpass`, `highpass`, `bandpass` | `(input, { cutoffHz, q })` | 2-pole resonant filters (`FilterOptions<Name>`) |
+| `adsr` | `({ attack, decay, sustain, release })` | Linear ADSR envelope (`AdsrOptions<Name>`); times in seconds, sustain level (`0..1`), returns `Signal<'adsr'>` |
+| `applyEnvelope` | `(signal, envelope)` | Applies an ADSR `Signal<'adsr'>` to a signal (enforced at compile time and runtime) |
+| `multiply` | `(left, right)` | General audio-rate multiplication of two signals (e.g. ring modulation) |
+| `gain` | `(input, gain)` | Linear gain multiplier |
+| `param` | `(name)` | Returns an opaque `ParamRef<Name>` bound to a declared parameter |
 
-*Note: Scalar fields (`frequency`, `cutoff`, `q`, `gain`, ADSR timings) accept either finite numbers or `{ param: "paramName" }` references.*
+*Note: Scalar parameters (`frequency`, `cutoffHz`, `q`, `gain`, and ADSR fields) accept either finite numbers or opaque `ParamRef<Name>` tokens created by `g.param("name")` inside the same `Patch` callback.*
 
 ## Requirements & Environment
 

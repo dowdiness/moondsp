@@ -36,7 +36,7 @@ and low-level sample processing:
 | Category | Types | Key operations |
 |---|---|---|
 | **Authoring** | `Patch`, `PatchBuilder`, `Signal`, `StereoSignal`, `GateSignal`, `NodeKind` | `Patch::build`, `Patch::build_stereo`, `PatchBuilder::param/gate/oscillator/sine/saw/square/triangle/adsr/noise/constant/sample_player/feedback/value`, `Signal::lowpass/highpass/bandpass/gain/delay/pan/clip/apply_envelope`, `StereoSignal::mixdown` |
-| **Audio Runtime & Hot-Swap** | `PatchRuntime`, `Channels` | `PatchRuntime(patch, context, channels?)`, `channels`, `process`, `process_frames`, `left`, `right`, `swap`, `is_switching`, `reset`, `has_finished`, `rebind` |
+| **Audio Runtime & Hot-Swap** | `PatchRuntime`, `Channels` | `PatchRuntime(patch, context, channels?)`, `channels`, `process`, `process_frames`, `output`, `swap`, `is_switching`, `reset`, `has_finished`, `rebind` |
 | **Runtime Control** | `NodeParam`, `BindingMap`, `ParamHandle`, `GateHandle`, `ControlUpdate`, `ControlStatus`, `ValueRef` | `Patch::control`, `Patch::gate_control`, `Patch::value`, `set`, `set_handle`, `set_gate`, `apply`, `check`, `restart`, `value`, `last_rejection` |
 | **Diagnostics & Errors** | `PatchError`, `PatchCompileError`, `PatchSwapError`, `PatchRejection` | Structured rejection reporting using `Int32` authoring node indices; rejected audio-thread controls return a flat `ControlStatus` and `last_rejection()` names the offending key, node index, parameter, and value |
 

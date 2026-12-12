@@ -195,7 +195,7 @@ The waveform is a function of `phase ∈ [0, 1)`:
 - Use **PolyBLEP** (polynomial bandlimited step) for saw/square — adds a small correction near discontinuities
 - Or use **wavetable** synthesis — pre-compute one cycle at multiple sample rates
 
-For the prototype, naive waveforms are fine. Add PolyBLEP in Phase 1 if aliasing is audible.
+PolyBLEP anti-aliasing is implemented in `dsp/` (`BandLimitedOscillator`) for saw, square, and pulse waveforms.
 
 #### PolyBLEP Correction (Optional Enhancement)
 
@@ -375,12 +375,12 @@ parsed `SmoothingTime`, so building a smoother cannot fail:
 ```moonbit
 let rate = context.sample_rate()
 let pitch = ParamSmoother(
-  PhaseStep::or_abort(440.0, rate),
-  smoothing=SmoothingTime::or_abort(0.02, rate), // seconds; typically 5-20 ms
+  PhaseStep::from_valid(440.0, rate),
+  smoothing=SmoothingTime::from_valid(0.02, rate), // seconds; typically 5-20 ms
 )
 
 // Main thread (via postMessage handler)
-pitch.set_target(PhaseStep::or_abort(880.0, rate))
+pitch.set_target(PhaseStep::from_valid(880.0, rate))
 
 // Audio loop, once per sample
 let step = pitch.tick()
@@ -422,9 +422,8 @@ Trivial but important to get right:
 // Mix: output[i] = sum(inputs[j][i]) — may need scaling by 1/sqrt(N) to prevent clipping
 ```
 
-In the current Phase 1 implementation these are split into separate primitives:
-`gain.mbt`, `mix.mbt`, `clip.mbt`, and `pan.mbt`, all built around
-`DspContext` plus `AudioBuffer`.
+These primitives live in `dsp/` (`gain.mbt`, `mix.mbt`, `clip.mbt`, and `pan.mbt`),
+operating on `MutArrayView[Float]` and `AudioBuffer`.
 
 ---
 
@@ -451,7 +450,7 @@ Executable form (interpreter loop or generated code)
 ```
 
 In the concrete library API, the pipeline is
-`Patch[K] → AudioPatch(patch, context, channels?) → AudioPatch[K]`, with
+`Patch[K] → PatchRuntime(patch, context, channels?) → PatchRuntime[K]`, with
 `AnalyzedGraph` maintained internally behind `graph/internal/` as the
 compilation exchange boundary. See ADR-0010 and ADR-0043 for
 the boundary contract, `docs/external-dsl-lowering.md` for the external
@@ -621,38 +620,32 @@ for historical context).
 
 The current repository already implements:
 
-- a compiled patch path: `Node` authoring patches compile into an opaque
-  `AudioPatch`, including explicit `Mono -> Stereo -> Mono` subgraphs through
-  `Pan` and `StereoMixDown`, plus feedback cycles of either channel count
-  through automatic `z^-1` back-edge insertion
-- one patch type for every output channel count: `AudioPatch::channels()` is the
-  count compile inferred. The graph owns its output: `process(context)`
-  renders one block of the context's block size into it, and `left()` and
-  `right()` give channel 0 and channel 1 as read-only `BufferView`s (the same
-  buffer for both on a mono output). The block's samples are followed by
-  zeros up to the compiled
-  capacity, with non-finite samples replaced by 0.0; a block of no samples or
-  more than the compiled capacity renders silence. Owners read the buffers
-  after `process` and do not keep their samples across blocks: the next
-  `process` overwrites them. Stereo, mixed-channel, and mono `z^-1` feedback
-  loops are accepted
-- a document's entries may come in any order: analysis positions the named
-  nodes the same way whatever order they were declared or edited in, so they
-  fold, bind and compile alike; compile sorts reachable nodes from a single
-  terminal output node
-- `AudioPatch(Patch[K], DspContext, channels? : Channels) -> AudioPatch[K]
-  raise PatchCompileError` is the compile entry point; the error names the
-  nodes involved. Given `channels`, compile raises `WrongChannels` when the
-  output has another count; a mono owner such as a voice states it this way
-  once, when it prepares the patch. A `Patch[K]` pairs the named authoring
-  nodes with its validated control bindings and internal `AnalyzedGraph` IR;
-  an uncontrolled patch has type `Patch[Unit]` and compiles directly. See
+- a compiled patch path: patches authored via `Patch::build` / `Patch::build_stereo`
+  compile into an opaque `PatchRuntime[K]`, including explicit `Mono -> Stereo -> Mono`
+  subgraphs through `pan` and `mixdown`, plus feedback cycles of either channel count
+  through `PatchBuilder::feedback` and automatic `z^-1` back-edge insertion
+- one runtime type for every output channel count: `PatchRuntime::channels()` is the
+  count compile inferred. The runtime owns its output: `process()` renders one block
+  of the context's block size into it, and `output()` returns a read-only `#valtype`
+  `@dsp.StereoView` (`left()` and `right()` share the same buffer on a mono output).
+  Non-finite samples are replaced by 0.0; `process_frames(n)` renders `n` frames up to
+  the compiled capacity and fails closed to silence when `n` is out of range. Owners
+  read `output()` after `process` and do not keep views across blocks: the next
+  `process` overwrites them. Stereo, mixed-channel, and mono `z^-1` feedback loops
+  are accepted
+- `PatchRuntime(Patch[K], DspContext, channels? : Channels) -> PatchRuntime[K]
+  raise PatchCompileError` is the compile entry point; the error identifies the
+  offending authoring node index (`Int32`). Given `channels`, compile raises
+  `WrongChannels` when the output has another count; a mono owner such as a voice
+  states it this way once, when it prepares the patch. A `Patch[K]` pairs the typed
+  authoring graph with its validated control bindings and internal `AnalyzedGraph`
+  IR; an uncontrolled patch has type `Patch[Unit]` and compiles directly. See
   ADR-0010, ADR-0014, and ADR-0043 for the boundary and diagnostic contracts.
-- Internal analysis (`graph/internal/`) captures the named authoring patch, the
-  optimizer's map from authoring nodes to optimized nodes, and the optimized
-  node array; patches of any channel count compile from the same `Patch[K]`
-  via `AudioPatch(...)`, reusing the optimized nodes without running the graph
-  optimizer a second time
+- Internal analysis (`graph/internal/`) captures the authoring graph, static rate
+  classification (`Constant` / `ControlRate` / `AudioRate`), the optimizer's map
+  from authoring nodes to optimized nodes, and the optimized node array; patches of
+  any channel count compile from the same `Patch[K]` via `PatchRuntime(...)`,
+  reusing the optimized nodes without running the graph optimizer a second time
 - compile rejects:
   - unsupported feedback cycles
   - multiple outputs (`MultipleOutputs`)
@@ -662,15 +655,16 @@ The current repository already implements:
   - a feedback edge into or out of the output node (`InvalidFeedbackEdge`)
   - a `Biquad` cutoff at or above the Nyquist frequency of the compile rate,
     or a `Delay` whose line would hold more than 2^24 samples at the compile
-    rate (`InvalidParamValue`); `Patch(...)` and `Patch::edit`
+    rate (`InvalidParamValue`); `Patch::build` / `Patch::build_stereo`
     already reject every other value outside its domain (the table below),
     such as a non-finite constant, an `Adsr` sustain above 1, or a `Delay`
     feedback outside the live supported range
-- runtime processing fails closed to silence if the caller requests a block size
-  larger than the graph was compiled for; a graph compiled at block size 0 holds and renders no samples
-- `AudioPatch::reset(...)` restores compile-time node
+- runtime processing fails closed to silence if the caller requests a frame count
+  larger than the graph was compiled for; a graph compiled at block size 0 holds and
+  renders no samples
+- `PatchRuntime::reset()` restores compile-time node
   parameters, clears compiled buffers, and resets stateful DSP primitives so a
-  preallocated mono voice graph can be reused for a fresh voice without
+  preallocated mono voice runtime can be reused for a fresh voice without
   recompilation
 
 Current graph node support:
@@ -678,7 +672,7 @@ Current graph node support:
 - `Constant`
 - `Param`: live-controllable control-rate scalar (never constant-folded)
 - `Oscillator`
-- `oscillator_from(input, …)`: reads its frequency from a named input (at block rate for `Constant` / `ControlRate` inputs when `phase` is omitted, or per sample for `AudioRate` / phase-modulated inputs)
+- `Oscillator` (signal-driven): `PatchBuilder::oscillator(waveform~, freq~, phase?)` and shorthands (`sine`, `saw`, `square`, `triangle`) accept any `Signal[K]` for frequency and optional phase; static rate analysis runs them at block rate for `Constant` / `ControlRate` inputs when `phase` is omitted, or per sample for `AudioRate` / phase-modulated inputs
 - `Noise`
 - `SamplePlayer`
 - `Adsr`
@@ -698,7 +692,7 @@ Current runtime control support:
   `PatchBuilder::param(key, default~, unit?, scale?)` creates a controllable
   scalar signal, `PatchBuilder::gate(key)` creates a typed `GateSignal[K]` for
   `PatchBuilder::adsr`, `PatchBuilder::value(key~, name~, min~, max~, default~)`
-  registers a named host value kept beside the patch (`AudioPatch::value`), and
+  registers a named host value kept beside the patch (`PatchRuntime::value`), and
   typed `ParamBind[K]` optional arguments on node constructors bind individual
   node parameters. Patch construction validates bindings in order and raises
   `PatchError` for invalid declarations: `OrphanBinding` (a bound node was
@@ -724,29 +718,29 @@ Current runtime control support:
   the update until `clear`). `apply(update)` checks the whole update first, then
   applies it in order; a rejected update changes nothing and reports its first
   failing write, or `CapacityExceeded` for a poisoned update.
-  `AudioPatch::check(update)` reports the same result without applying anything,
+  `PatchRuntime::check(update)` reports the same result without applying anything,
   so a caller can check several patches before changing any.
 - `ControlStatus` is a field-less enum, so returning one allocates
   nothing: `Applied`, `UnknownKey`, `UnknownHandle` (a handle past the patch's
   keys or mismatched with the slot's kind), `InvalidParamValue`, `InvalidValue`,
   or `CapacityExceeded`. The owner records the details in place, and
   `last_rejection() -> PatchRejection[K]?` reads them off the audio thread:
-  `UnknownKey(K)`, `UnknownHandle`, `InvalidParamValue(K, String,
-  NodeParam, Double)` (the key, its target's node and parameter, and the
+  `UnknownKey(K)`, `UnknownHandle`, `InvalidParamValue(K, Int32,
+  NodeParam, Double)` (the key, its authoring node index, parameter, and the
   converted value), `InvalidValue(K, String, Double)`, or `CapacityExceeded`.
   Each but the last also carries `entry~ : Int32?`. It reads its key from the
-  patch by slot, and stays until the next rejection; reading it allocates.
-- `AudioPatch` and `LivePatch` share `control`, `gate_control`, `set_handle`,
-  `set_gate_handle`, `set`, `set_gate`, `apply`, and `last_rejection`. `LivePatch` keeps the slots of the patch it was made from:
-  a replacement patch that does not bind a slot's key reports `UnknownKey` for
-  it.
-- A patch does not expose its targets, and `AudioPatch` has one control surface.
-  Beside the writes above, it has `AudioPatch::restart(update)`,
-  `AudioPatch::value(value_ref)`, and `AudioPatch::refused_entry()`; a
+  patch by handle, and stays until the next rejection; reading it allocates.
+- `PatchRuntime` owns both live control and optional block-boundary `swap(...)`
+  with equal-power crossfade. Handles obtained before a swap remain bound to the
+  original patch's key layout; a replacement patch that does not bind a handle's
+  key reports `UnknownKey` for it.
+- A patch does not expose its internal targets, and `PatchRuntime` has one
+  control surface. Beside the writes above, it has `PatchRuntime::restart(update)`,
+  `PatchRuntime::value(value_ref)`, and `PatchRuntime::refused_entry()`; a
   `ValueRef` resolves once, off the audio thread, with `Patch::value(name)`.
   `graph/graph_restart_property_test.mbt` states the rules of restarts and
-  values. `AudioPatch::rebind(patch)` is the same running patch, values
-  included, with its writes addressed by the slots of another patch and
+  values. `PatchRuntime::rebind(patch)` returns the same running runtime, values
+  included, with its writes addressed by the handles of another patch and
   its own rejections, for a voice still playing an older patch. None of
   these allocate except `rebind`.
 - The browser adapter compiles each mount from a `Patch[Int]` that
@@ -784,11 +778,11 @@ Current runtime control support:
   `StereoMixDown`, including stereo-filtered and stereo-delayed paths through
   stereo `Biquad` and `Delay`
 - mono graph coverage now also includes a bounded `z^-1` feedback recurrence in
-  `AudioPatch`, direct self-feedback acceptance with zero-initialized state,
+  `PatchRuntime`, direct self-feedback acceptance with zero-initialized state,
   a direct multi-back-edge fanout regression, runtime
   gain/delay/biquad/control-batch retunes on accepted loops, and rejection
   coverage for unsupported output/stereo cycles
-- browser automation now also exercises the mono `AudioPatch` feedback path
+- browser automation now also exercises the mono `PatchRuntime` feedback path
   through the wasm-side stereo-init-failure fallback route, checking both the
   first-block `z^-1` recurrence preview and a live loop-gain retune in the
   AudioWorklet pipeline
@@ -858,37 +852,35 @@ Current limits:
 - one topology edit batch may insert, replace and delete several named
   entries, with stereo parity
 - state preservation across topology edit recompilation is supported
-- live patch hot-swap: `LivePatch` replaces a patch with another of the same
-  output channel count, with block-boundary `swap(...)` and optional
-  equal-power crossfade
+- live patch hot-swap: `PatchRuntime::swap(...)` replaces a patch with another
+  of the same output channel count at block boundaries with optional equal-power
+  crossfade
 - runtime parameter updates are partial, not universal across node kinds
 
 ### 3.5.2 Control Frames
 
-The current graph runtime now has an explicit control-frame model for Phase 2.
-
-A control frame is an ordered batch of slot writes applied once between
+A control frame is an ordered batch of handle writes applied once between
 render blocks:
 
 ```moonbit
-let patch = base_patch.with_controls([
-  Binding::gate(key="gate", node="env"),
-  Binding::param(key="level", node="amp", param=Gain),
-  Binding::param(key="cutoff", node="filter", param=Cutoff),
-])
-let compiled = AudioPatch(patch, context)
+let patch = Patch::build(fn(b) {
+  let osc = b.saw(b.constant(220.0))
+  let env = b.adsr(attack=0.01, decay=0.08, sustain=0.7, release=0.2, gate=b.gate("gate"))
+  osc
+  .lowpass(cutoff_hz=1200.0, q=0.7, cutoff_bind=ParamBind("cutoff"))
+  .apply_envelope(env)
+  .gain(0.5, bind=ParamBind("level"))
+})
+let runtime = PatchRuntime(patch, context)
 let gate = patch.gate_control("gate").unwrap()
 let level = patch.control("level").unwrap()
 let cutoff = patch.control("cutoff").unwrap()
 let update = ControlUpdate(capacity=3)
 // Per block:
-update.clear()
-ignore(update.gate_on(gate))
-ignore(update.set(level, 0.5))
-ignore(update.set(cutoff, 1200.0))
-guard compiled.apply(update) is Applied else { abort("controls rejected") }
-compiled.process()
-let output = compiled.left()
+update..clear()..gate_on(gate)..set(level, 0.5)..set(cutoff, 1200.0)
+guard runtime.apply(update) is Applied else { abort("controls rejected") }
+runtime.process()
+let output = runtime.output().left()
 ```
 
 `apply(...)` returns `ControlStatus`, `Applied` when the update applied;
@@ -938,57 +930,57 @@ bindings on the control side.
 
 Current semantics:
 
-- `VoicePool` is the polyphonic mono-voice allocator and mixer, with
-  priority stealing, per-slot patch snapshots, and per-voice pan gains; it
-  holds its `Patch[@control.Control]`, whose bindings are proven against that
-  pool's current patch
-- `Patch::with_controls(bindings)` validates bindings against the patch;
-  `VoicePool(patch, ...)` validates voice-pool requirements
-  against the patch (`UngatedEnvelope`, `GateKeyNotGate`) and
-  refuses a `"voice.pan"` value whose range leaves `[-1, 1]` or a
-  `"voice.gain"` or `"voice.send"` value whose range includes values that overflow binary32
-  (`InvalidVoiceValueRange`); `voice/voice_template_property_test.mbt` states
-  them. It compiles every slot's `AudioPatch`, so starting a note never compiles.
+- `VoicePool[K]` is the generic polyphonic mono-voice allocator and mixer, with
+  priority stealing, per-slot patch snapshots, and per-voice pan gains; it is
+  parameterized over key type `K` (with optional `gate_key? : K`), decoupled from
+  the `.mini` `Control` enum, and holds a `Patch[K]` whose bindings are proven
+  against that pool's current patch
+- `Patch::build` validates bindings against the patch; `VoicePool(patch, ...)`
+  validates voice-pool requirements against the patch (`UngatedEnvelope`,
+  `GateKeyNotGate`) and refuses a `"voice.pan"` value whose range leaves
+  `[-1, 1]` or a `"voice.gain"` / `"voice.send"` value whose range includes
+  values that overflow binary32 (`InvalidVoiceValueRange`);
+  `voice/voice_template_property_test.mbt` states them. It compiles every slot's
+  `PatchRuntime[K]`, so starting a note never compiles.
 - `VoicePool::set_patch(patch)` is transactional:
-  - it validates the replacement template and compiles every slot's graph
-    first
-  - if either fails, the previous template and bindings remain active
+  - it validates the replacement patch and compiles every slot's runtime first
+  - if either fails, the previous patch and bindings remain active
 - a note's start and `note_off` move its gates through the ordinary graph
-  write path, under the key `Gate`.
-- the voice frame (gain, pan, send) lives in cells of the voice's graph:
-  `VoiceParam::binding(key)` binds a key to one.
-- `VoicePool::note_on(controls, into=started)` takes any
-  `@control.ControlSource` (a pattern event's `@pattern.Controls`, or a
-  `Map[Control, Double]` of fixed controls) and a caller-made `StartedNote`. It
-  stages each bound key's onset value in key order, then `Gate`, and
-  restarts the voice's patch from them (`AudioPatch::restart`), following each
-  bound key the source has a reader for; `started` receives the voice's handle
-  and gate. With a source over preallocated storage it allocates nothing,
-  accepted or rejected, so a host may call it on the audio thread.
+  write path under the pool's configured `gate_key`.
+- the voice frame (gain, pan, sends) lives in cells of the voice's patch:
+  `VoiceParam::bind_to(builder, key)` binds a key to one.
+- `VoicePool::note_on(source, value~, reader?=no_reader) -> NoteOnResult` uses
+  zero-allocation pull-based callbacks (`(S, K) -> ControlValue` and optional
+  `(S, K) -> ((Int64, Int64) -> ControlValue)?`) and returns `#valtype`
+  `NoteOnResult` (`Started(VoiceHandle)` or `PatchRejected`). It stages each
+  bound key's onset value in key order, then the gate, and restarts the voice's
+  runtime (`PatchRuntime::restart`), following each bound key that provides a
+  reader. With a source over preallocated storage it allocates nothing, accepted
+  or rejected, so a host may call it on the audio thread.
 - voice-control validation and application target already-sounding voices by
   active voice identifier; stale identifiers and invalid control changes are
   rejected without changing the voice-pool patch or bindings.
   `VoicePool::set(handle, key, value)` addresses a control by key and
-  `VoicePool::apply(handle, update)` takes a `ControlUpdate` staged by the
-  pool's slots (`VoicePool::slot`); both return `None` when applied, and
-  report a rejected patch control as `VoiceStatus::PatchRejected`. A voice still
-  playing an earlier patch reads the update through that patch's
-  targets for the pool's slots, resolved in `set_patch`; a slot whose key
+  `VoicePool::apply(handle, update)` takes a `ControlUpdate[K]` staged by the
+  pool's handles (`VoicePool::control`); both return `VoiceStatus::Applied` when
+  applied, and report a rejected patch control as `VoiceStatus::PatchRejected`.
+  A voice still playing an earlier patch reads the update through that patch's
+  targets for the pool's handles, resolved in `set_patch`; a handle whose key
   its patch does not bind is refused, `Patch(UnknownKey(key))` in
-  `last_rejection()`
+  `last_rejection()`.
 - voice mutators (`note_off`, `silence_voice`) return `VoiceStatus` and
   allocate nothing.
-  `VoicePool::last_rejection() -> VoiceRejection?` gives the reason for the refusal.
-- the pool reuses each slot's prepared `AudioPatch` for a new note; already-sounding
-  voices keep their prior compiled patch and ADSR snapshot after
-  `set_patch(...)`.
+  `VoicePool::last_rejection() -> VoiceRejection[K]?` gives the reason for the refusal.
+- the pool reuses each slot's prepared `PatchRuntime[K]` for a new note;
+  already-sounding voices keep their prior compiled runtime and ADSR snapshot
+  after `set_patch(...)`.
 - `PatternScheduler` stores tempo, sample position, a `DspContext`, and active
   notes that pair each live `VoiceHandle` with a typed `VoiceOrigin`. Pattern
   origins carry a non-empty `PatternNodePath`; song origins always carry
   occurrence, section, and layer identity. The scheduler also owns optional active and pending
   `PlaybackSnapshot` values; it does not duplicate the pool's voice state or
   control bindings.
-- `PatternScheduler::render_block(...)` routes each event to the first
+- `PatternScheduler::process(...)` routes each event to the first
   instrument pool whose selector matches it, expires old notes, queries the accepted snapshot for the current block arc, passes the
   event's `@pattern.Controls` to `note_on(...)`, then renders and sums
   every instrument pool. The pool's bindings decide what each key sets: a
@@ -1016,13 +1008,13 @@ Current semantics:
   tempo-following retiming on live BPM edits). An explicit `.hold(s)` remains a
   physical-duration envelope override and does not use the event-derived gate
   endpoint.
-- Phase 6 incremental authoring adds a snapshot-swap layer over the same
+- Incremental authoring layers a snapshot-swap protocol over the same
   block-processing loop. `queue_playback_snapshot`
   stages a lowered `PlaybackSnapshot` without changing playback immediately;
-  `render_block(output~, reverb_send?~, delay_send?~)` accepts the latest
-  queued snapshot at block start, writes dry stereo into `output`, and
-  optionally writes post-pan, pre-master-gain `reverb_send` and `delay_send`
-  stereo buses in the same pass. It advances the transport once per successful
+  `process(output~, reverb_send?~, delay_send?~)` takes `@dsp.MutStereoView`
+  buffers, accepts the latest queued snapshot at block start, writes dry stereo
+  into `output`, and optionally writes post-pan, pre-master-gain `reverb_send`
+  and `delay_send` stereo buses in the same pass. It advances the transport once per successful
   block. Output buffers are overwritten without caller-side clearing and must
   have at least the configured block size and non-overlapping storage. It
   returns the `ClockExhausted` that silenced the block, if any.
@@ -1084,25 +1076,27 @@ makes single-optimize a static guarantee, not just a dynamic property —
 `optimize_graph` is package-private and runs exactly once during internal
 analysis.
 
-### 3.5.4 Host-independent patch engine
+### 3.5.4 Host-independent patch mixer
 
-`engine/` owns the patch lifecycle API, re-exported by the root facade:
-`PatchEngine[K]`, `MountedPatch[K]`, and the checked `PatchEngineError` type.
+`engine/` owns the multi-patch mixer lifecycle API, re-exported by the root facade:
+`PatchMixer[K]`, `MountedPatch[K]`, and the checked `PatchMixerError` type.
 It depends on `graph/` and `dsp/`, not on browser APIs or global registries.
+(The browser TypeScript package keeps `PatchEngine` as the AudioWorklet host
+runtime name.)
 
-- Construct each engine with a `DspContext` and an optional positive capacity
+- Construct each mixer with a `DspContext` and an optional positive capacity
   (default 16). Sample rate must be finite and positive; block size must be
   positive. Context and capacity failures raise `InvalidConfiguration`.
-- `mount(Patch[K])` compiles through `AudioPatch(...)` and returns
+- `mount(Patch[K])` compiles through `PatchRuntime(...)` and returns
   a paused, typed handle whose controls are the patch's keys.
   Compilation failure retains the underlying `PatchCompileError` in
-  `PatchEngineError::InvalidPatch` and does not consume a slot.
-- `MountedPatch::play` seals mount admission on its owning engine only.
+  `PatchMixerError::InvalidPatch` and does not consume a slot.
+- `MountedPatch::play` seals mount admission on its owning mixer only.
   `pause` preserves DSP state; `unmount` detaches permanently and is idempotent.
   A retired handle cannot control a replacement that reuses its slot.
 - `MountedPatch::apply(ControlUpdate[K]) -> ControlStatus raise
-  PatchEngineError` (and `MountedPatch::set(key, value)`) applies the
-  slot-staged, transactional compiled-patch control contract to that handle;
+  PatchMixerError` (and `MountedPatch::set(key, value)`) applies the
+  handle-staged, transactional compiled-patch control contract to that handle;
   the slots are the mounted patch's. A rejected update leaves all controls
   unapplied and returns the failing `ControlStatus`, with the details in
   `MountedPatch::last_rejection`; handle lifecycle errors raise and take
@@ -1126,135 +1120,68 @@ keeps integer handles only at the WASM boundary. JavaScript owns browser
 resources, serialization, pending promises, and creation cancellation; it
 does not compile graphs or decide the engine's mount/playing state.
 
-### 3.6 Live Patch Hot-Swap and Topology Editing
+### 3.6 Live Patch Hot-Swap (`PatchRuntime::swap`)
 
-`LivePatch[K]` unifies block-boundary hot-swap (`swap`) and transactional
-topology editing (`edit` / `edit_one`) for every output channel count:
-
-Hot-swap and live-edit example:
+`PatchRuntime[K]` supports block-boundary hot-swap (`swap`) for every output
+channel count without a separate wrapper type:
 
 ```moonbit
-let live = LivePatch(old_patch, context, crossfade_samples=128)
+let runtime = PatchRuntime(old_patch, context)
 
-live.swap(new_patch)
-live.process(context)
-
-live.edit_one(PatchEdit::Replace("gain", Node::gain("src", 0.5)))
-live.process(context)
+runtime.swap(new_patch, crossfade_samples=128)
+runtime.process()
+let view = runtime.output()
 ```
 
-`live.left()` and `live.right()` give its output as read-only views of buffers
-`LivePatch` owns, sized by the patch's channel count, the same ones before,
+`runtime.output()` returns a read-only `@dsp.StereoView` backed by buffers
+`PatchRuntime` owns, sized by the patch's channel count, the same buffers before,
 during, and after a swap.
 
 Current semantics:
 
-- `LivePatch(patch, context, crossfade_samples?, channels?)` owns the current
-  `Patch[K]` and active `AudioPatch[K]`; `channels()` is that patch's count.
-  Construction raises `LivePatchError`: `Compile(PatchCompileError)` when the
-  patch does not compile, or `NegativeCrossfade` for a negative crossfade.
-- `swap(replacement)` compiles `replacement` against the live patch's context
-  and channel count, and stages it for the next `process(...)` call, raising
-  `LivePatchError::Compile(PatchCompileError)` on failure (including
-  `WrongChannels` when channel counts differ).
-- `edit(edits)` / `edit_one(edit)` apply an ordered, name-addressed
-  `PatchEdit` batch to the current `Patch[K]`, re-validate its control
-  bindings, recompile a replacement `AudioPatch[K]` with the live patch's
-  channel count, and stage it for block-boundary adoption. The batch is
-  transactional and raises `LivePatchEditError`: `PendingSwap`,
-  `InvalidPatch(PatchError)`, or `RecompileRejected(PatchCompileError)`.
-- `InvalidPatch(PatchError::Edit(index, reason))` carries the zero-based edit
-  position in the submitted batch and a `PatchEditError` reason:
-  `InvalidNodeId`, `UnknownNode`, `DuplicateNode`, `RetiredNode`,
-  `UnknownInput`, `RemovedNodeHasNoInput`, or
-  `InvalidParamValue(node, param, value)` for a node parameter outside its
-  domain.
-- topology-edit batches are transactional:
-  - if any edit cannot apply, nothing is changed
-  - if a binding no longer validates against the edited document, nothing is
-    staged
-  - if the edited document fails recompilation, nothing is staged
-- replacement graphs must match the active graph's compile-time sample rate,
-  block capacity and output channel count
-- `process(...)` runs only the active graph when no swap is pending
-- when a swap is pending and `crossfade_samples > 0`, `process(...)` runs both
+- `swap(replacement, crossfade_samples?)` compiles `replacement` against the
+  runtime's context and channel count, and stages it for the next `process()`
+  call, raising `PatchSwapError`: `Compile(PatchCompileError)` (including
+  `WrongChannels` when channel counts differ) or `NegativeCrossfade` for a
+  negative crossfade.
+- replacement patches must match the active runtime's compile-time sample rate,
+  block capacity, and output channel count.
+- `process()` runs only the active graph when no swap is pending (`is_switching()`
+  is `false`).
+- when a swap is pending and `crossfade_samples > 0`, `process()` runs both
   graphs and mixes them with equal-power gains:
   - `old_gain = cos(t * π/2)`
   - `new_gain = sin(t * π/2)`
 - when `crossfade_samples` is 0, the swap is instantaneous on the next
-  `process(...)` call
-- `last_sanitized_count()` of a hot swap or topology controller counts the
-  non-finite samples replaced during the last `process(...)`: the active
-  graph's, or during a crossfade both graphs' plus those the mix replaces
+  `process()` call.
+- `last_sanitized_count()` counts the non-finite samples replaced during the last
+  `process()`: the active graph's, or during a crossfade both graphs' plus those
+  the mix replaces.
 - the internal swap state is `Playing` or `Switching`; queueing constructs the
   completion state before rendering. Fade progress is mutable preallocated state,
-  so completing either a cut or a crossfade does not allocate on the render path
+  so completing either a cut or a crossfade does not allocate on the render path.
 - runtime `set_handle(...)` / `set(...)` / `apply(...)` target the active patch
-  when no swap is pending
-- while a queued graph is taking over, a control is checked against the
-  active graph and the pending graph, each through its own targets for the
-  wrapper's slots, and then applied to both
-  - if either graph rejects the control batch, nothing is applied
-- `LivePatch` also records accepted parameter-target values, and the
-  next `edit(...)` / `edit_one(...)` sets them in the patch it edits, so
-  recompiles preserve the current parameter baseline
+  when no swap is pending.
+- while a queued patch is taking over, a control is checked against both the
+  active graph and the pending graph (each through its own targets for the
+  runtime's handles), and then applied to both; if either rejects the batch,
+  nothing is applied.
 
-Current limits:
+Current limits and browser proofs:
 
-- direct `swap(...)` does not migrate history; it starts the replacement
-  patch fresh
-- in-flight control mirroring requires both patches to accept the same slot
-  updates during the crossfade window
-- topology edits address entries by name:
-  - `PatchEdit::Add(name, node)` adds an entry at the end, wired by
-    the node's own inputs
-  - `PatchEdit::Replace(name, node)` makes the named entry this node,
-    wired by its own inputs; rewiring an input is a `Replace`
-  - `PatchEdit::Remove(name)` removes the entry; every input that read
-    it reads its first input instead
-  - splicing a node into an edge is an `Add` plus a `Replace` of the
-    consumer
-  - all edit variants work for both mono and stereo topology controllers
-  - every edit batch carries each surviving node's state to the node of the
-    same name and kind: oscillator phase, noise RNG, envelope progress, filter
-    history, delay rings, and feedback registers. Old and replacement graphs
-    own independent histories
-  - destination envelope timing, filter configuration, and delay settings survive
-    the copy. Delay history transfers only between equal-capacity buffers.
-  - only one topology replacement may be staged at a time
-- browser/AudioWorklet hot-swap proof is now narrow but present for both
-  output channel counts: the `browser/` wrapper exports dedicated mono and
-  stereo `LivePatch` hot-swap proof paths, and Playwright checks
-  both the mixed crossfade block and the settled replacement block in the
-  AudioWorklet pipeline
-- browser queue/control paths route through the result-typed APIs and retain a
-  last graph-error string/code for JavaScript callers:
-  `get_browser_error_code()`, `get_browser_error_length()`, and
-  `get_browser_error_char(i)`. The queue/process exports keep their boolean ABI
-  and return `false` while the helper exports carry the specific
-  `LivePatchError`, `LivePatchEditError`, or `PatchRejection`
-  summary.
-- browser/AudioWorklet topology-edit proof is now present for the mono slice:
-  the `browser/` wrapper exports a dedicated `LivePatch` topology-edit
-  proof path, and Playwright checks an add / remove round-trip:
-  - `queue_compiled_topology_edit()` explicitly queues the fixed gain insert
-    (`Add` plus a `Replace` of the output)
-  - `queue_compiled_topology_delete_edit()` explicitly queues the matching
-    `Remove` back to the baseline patch
-  - the first queued edit inserts one gain node with the expected mixed and
-    settled rebuilt blocks, and the second queued edit deletes that node and
-    returns the browser output to the original baseline shape
-  - the browser proof also applies a live runtime gain control while the insert
-    crossfade is already in flight, and Playwright checks that the mixed block
-    reflects the mirrored control on both the active and pending rebuilt graphs
-  - stereo parity exists through a stereo `LivePatch` browser
-    proof path, with Playwright
-    checking the mixed and settled channel-shape transition from a queued
-    stereo topology edit
-  - the stereo browser proof also applies a live runtime level control while
-    the queued pan-replacement crossfade is already in flight, and Playwright
-    checks that the mixed left/right block reflects the mirrored control on
-    both the active and pending stereo graphs
+- direct `swap(...)` does not migrate node state history; it starts the
+  replacement patch fresh.
+- in-flight control mirroring requires both patches to accept the same handle
+  updates during the crossfade window.
+- browser/AudioWorklet hot-swap and topology-transition proofs exist for both
+  mono and stereo channel counts (`browser/browser_hot_swap.mbt`,
+  `browser/browser_stereo_hot_swap.mbt`, `browser/browser_topology_edit.mbt`,
+  `browser/browser_stereo_topology_edit.mbt`), verified by Playwright across both
+  mixed crossfade blocks (including mirrored live controls) and settled
+  replacement blocks.
+- browser queue/control paths retain a last error summary for JavaScript callers
+  via `get_browser_error_code()`, `get_browser_error_length()`, and
+  `get_browser_error_char(i)` while keeping boolean Wasm export return values.
 
 ### 3.7 Multichannel Expansion (SuperCollider-Style)
 
@@ -1267,8 +1194,8 @@ sine([200, 300, 400]).out()
 
 Implementation: during flatten(), detect array inputs and duplicate the subgraph. This is a pre-processing step before topological sort.
 
-Defer this to later Phase 2 work. The current implementation starts with mono
-only.
+Multichannel expansion is not implemented; graphs explicitly compose mono and
+stereo signals via `Patch::build` and `Patch::build_stereo`.
 
 ---
 
@@ -1313,7 +1240,7 @@ Setup requirements:
 - Use `Atomics.load()` / `Atomics.store()` for safe reads/writes
 - **Cannot use `Atomics` on `Float64Array`** — use `Float32Array` (sufficient precision for audio parameters) or encode doubles as two Int32 values
 
-For the prototype, use postMessage only. Add SharedArrayBuffer in Phase 5+ if needed.
+The browser host uses `MessagePort.postMessage` with preallocated numeric control batches rather than `SharedArrayBuffer`.
 
 ### 4.3 Loading wasm-gc in AudioWorklet
 

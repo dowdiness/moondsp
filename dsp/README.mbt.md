@@ -33,10 +33,10 @@ signal processing leaf layer:
 
 | Category | Types / Primitives | Key operations |
 |---|---|---|
-| **Context & Buffers** | `DspContext`, `SampleRate`, `AudioBuffer`, `StereoBuffer`, `StereoView` | `SampleRate(hz)`, `DspContext::make_buffer`, `AudioBuffer::filled`, `AudioBuffer::adopt`, `AudioBuffer::fill`, `AudioBuffer::set`, `AudioBuffer::get`, `AudioBuffer::all`, `AudioBuffer::any`, `AudioBuffer::as_view`, `AudioBuffer::mut_view`, `StereoBuffer::mut_view`, `sanitize_buffer` |
+| **Context & Buffers** | `DspContext`, `SampleRate`, `AudioBuffer`, `StereoBuffer`, `StereoView`, `MutStereoView` | `SampleRate(hz)`, `DspContext::make_buffer`, `AudioBuffer::filled`, `AudioBuffer::adopt`, `AudioBuffer::fill`, `AudioBuffer::set`, `AudioBuffer::get`, `AudioBuffer::all`, `AudioBuffer::any`, `AudioBuffer::as_view`, `AudioBuffer::mut_view`, `StereoBuffer::as_view`, `StereoBuffer::mut_view`, `sanitize_buffer` |
 | **Generators** | `Oscillator`, `PhaseStep`, `Noise`, `Waveform` | `PhaseStep(freq_hz, sample_rate)`, `Oscillator::process_waveform`, `Oscillator::process_sine`, `Oscillator::tick_sine`, `Noise::process`, `Noise::tick`, `Noise::reset` |
-| **Envelopes & Modulation** | `Adsr`, `StageTime`, `SustainLevel`, `ParamSmoother`, `SmoothingTime`, `ParamRamp`, `RampTime`, `Smoothable`, `EnvStage` | `StageTime(seconds, sample_rate)`, `SustainLevel(level)`, `SmoothingTime(seconds, sample_rate)`, `RampTime(seconds, sample_rate)`, `Adsr::gate_on`, `Adsr::gate_off`, `Adsr::process`, `Adsr::tick`, `Adsr::set_parameters`, `ParamSmoother::set_target`, `ParamSmoother::tick`, `ParamSmoother::current`, `ParamRamp::set_target`, `ParamRamp::tick`, `ParamRamp::reset` |
-| **Filters & Space** | `Biquad`, `BiquadMode`, `CutoffFrequency`, `QFactor`, `PanPosition`, `StereoReverb` | `CutoffFrequency(hz, sample_rate)`, `QFactor(q)`, `Biquad::update`, `Biquad::process`, `Biquad::tick`, `PanPosition(position)`, `pan_left_gain`, `pan_right_gain`, `StereoReverb(sample_rate, decay_seconds~, damping~)`, `StereoReverb::process` |
+| **Envelopes & Modulation** | `Adsr`, `StageTime`, `SustainLevel`, `ParamSmoother`, `SmoothingTime`, `ParamRamp`, `RampTime`, `Smoothable`, `EnvStage` | `StageTime(seconds, sample_rate)`, `SustainLevel(level)`, `SmoothingTime(seconds, sample_rate)`, `RampTime(seconds, sample_rate)`, `Adsr::gate_on`, `Adsr::gate_off`, `Adsr::process`, `Adsr::tick`, `Adsr::configure`, `ParamSmoother::set_target`, `ParamSmoother::tick`, `ParamSmoother::current`, `ParamRamp::set_target`, `ParamRamp::tick`, `ParamRamp::reset` |
+| **Filters & Space** | `Biquad`, `BiquadMode`, `CutoffFrequency`, `QFactor`, `PanPosition`, `StereoReverb` | `CutoffFrequency(hz, sample_rate)`, `QFactor(q)`, `Biquad::configure`, `Biquad::process`, `Biquad::tick`, `PanPosition(position)`, `pan_left_gain`, `pan_right_gain`, `StereoReverb(sample_rate, decay_seconds~, damping~)`, `StereoReverb::process` |
 | **Dynamics & Routing** | `Mix`, `DelayLine`, `DelaySamples`, `FractionalDelayLine`, `FractionalDelaySamples`, `FeedbackAmount` | `DelaySamples(samples, capacity~)`, `FractionalDelaySamples(samples, capacity~)`, `FeedbackAmount(amount)`, `Mix::process`, `DelayLine::process`, `DelayLine::tick`, `DelayLine::set_feedback`, `FractionalDelayLine::read`, `FractionalDelayLine::write`, `FractionalDelayLine::tick`, `FractionalDelayLine::tick_with_delay`, `FractionalDelayLine::process_modulated`, `max_feedback_amount` |
 | **Algebraic Patching** | `ArithSym`, `DspSym`, `FilterSym`, `DelaySym`, `StereoSym` | Finally-tagless traits: `constant`, `oscillator`, `adsr`, `biquad`, `delay`, `pan`, `output` |
 
@@ -53,7 +53,7 @@ are parsed the same way (`StageTime`, `SustainLevel`, `CutoffFrequency`,
 `PanPosition`), and so are a reverb's decay and damping when `StereoReverb` is
 built. Each raises `DspValueError` on bad input. Code that holds them needs no
 checks, so processors do not re-check the sample rate, and an oscillator's
-phase cannot become NaN. For a value already known to be valid, `or_abort`
+phase cannot become NaN. For a value already known to be valid, `from_valid`
 builds one without raising, so without allocating on wasm-gc.
 
 ```mbt check

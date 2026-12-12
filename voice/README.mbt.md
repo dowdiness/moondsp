@@ -200,8 +200,8 @@ own template's targets, and refuses a key that template does not bind
 voice-frame cells included, rejects the batch; the pool of the voice that
 refused records why.
 
-Each key whose note value varies keeps following its reader
-(`ControlSource::reader`) while the voice sounds; `update_follows` applies the
+Each key whose note value varies keeps following the reader callback passed to
+`note_on(..., reader?=...)` while the voice sounds; `update_follows` applies the
 readers. A read some target of its key refuses is not applied: the targets
 keep their last value.
 
@@ -230,9 +230,9 @@ that the voice is finished.
 
 `VoicePool(...)` and `set_patch` allocate every slot, mono scratch
 buffer, and compiled `PatchRuntime` before playback. A note resets and reuses its
-slot's prepared patch, so `note_on` allocates nothing when its `ControlSource`
-reads without allocating; a host may start notes on the audio callback from a
-source over preallocated storage. `note_off` on a sounding voice allocates
+slot's prepared patch, so `note_on` allocates nothing when its `value`/`reader`
+callbacks read without allocating; a host may start notes on the audio callback
+from a source over preallocated storage. `note_off` on a sounding voice allocates
 nothing either. Keep patch changes off the audio callback.
 
 ## Package boundary
