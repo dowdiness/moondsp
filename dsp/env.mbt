@@ -24,8 +24,9 @@ pub extend EnvStage with Eq::{not_equal, equal}
 /// gate, a parameter change or the end of the stage before reaches it. The
 /// level is the value the envelope is at: what it releases from and copies,
 /// and where its next tick starts. Within a stage the levels are monotone
-/// and stay between the stage's start and end. `tick` uses no `Double`, and
-/// neither do the gates and `configure`, which check nothing.
+/// and stay between the stage's start and end (for a normal step, one of at
+/// least 2⁻¹²⁶ a sample). `tick` uses no `Double`, and neither do the gates
+/// and `configure`, which check nothing.
 pub struct Adsr {
   priv mut attack : StageTime
   priv mut decay : StageTime
@@ -250,7 +251,7 @@ pub fn Adsr::tick(self : Adsr) -> Float {
   let left = self.segment.left
   guard left > 0 else { return self.segment.end }
   let value = self.segment.tick()
-  if left == 1 {
+  if left == 1 && !self.segment.next_piece() {
     self.enter(next_stage(self.stage))
   }
   value
@@ -265,8 +266,11 @@ pub fn Adsr::process(self : Adsr, output : MutArrayView[Float]) -> Unit {
 }
 
 ///|
-/// Change the parameters without restarting: the present stage goes on from
-/// the present level at its new length, for the share of it left.
+/// Change the parameters without restarting. When the present stage's
+/// length or end level changes, it goes on from the present level at its
+/// new length, for the share of it left; otherwise it goes on untouched, so
+/// settings given again (a graph sets all four when one changes) cost no
+/// rounding.
 pub fn Adsr::configure(
   self : Adsr,
   attack~ : StageTime,
@@ -274,9 +278,34 @@ pub fn Adsr::configure(
   sustain~ : SustainLevel,
   release~ : StageTime,
 ) -> Unit {
+  let length = self.stage_length()
+  let end = self.stage_end()
   self.attack = attack
   self.decay = decay
   self.sustain = sustain
   self.release = release
-  self.enter(self.stage)
+  if self.stage_length() != length || self.stage_end() != end {
+    self.enter(self.stage)
+  }
+}
+
+///|
+/// The present stage's length in samples; 0 at rest.
+fn Adsr::stage_length(self : Adsr) -> Int32 {
+  match self.stage {
+    Attack => self.attack.samples
+    Decay => self.decay.samples
+    Release => self.release.samples
+    Sustain | Idle => 0
+  }
+}
+
+///|
+/// The level the present stage ends or rests on.
+fn Adsr::stage_end(self : Adsr) -> Float {
+  match self.stage {
+    Attack => 1.0
+    Decay | Sustain => self.sustain.level
+    Release | Idle => 0.0
+  }
 }

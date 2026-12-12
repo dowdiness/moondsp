@@ -641,12 +641,14 @@ fn probe_double_voice_parts() -> Double {
     low,
     smoothing=@dsp.SmoothingTime::from_valid(0.02, rate),
   )
-  let env = @dsp.Adsr(
-    attack=@dsp.StageTime::from_valid(0.003, rate),
-    decay=@dsp.StageTime::from_valid(0.3, rate),
-    sustain=@dsp.SustainLevel::from_valid(0.5),
-    release=@dsp.StageTime::from_valid(0.1, rate),
-  )
+  let attack = @dsp.StageTime::from_valid(0.003, rate)
+  let decays = [
+    @dsp.StageTime::from_valid(0.3, rate),
+    @dsp.StageTime::from_valid(0.2, rate),
+  ]
+  let sustain = @dsp.SustainLevel::from_valid(0.5)
+  let release = @dsp.StageTime::from_valid(0.1, rate)
+  let env = @dsp.Adsr(attack~, decay=decays[0], sustain~, release~)
   let mut sum = 0.0
   for b in 0..<200 {
     ramp.set_target(if b % 2 == 0 { high } else { low })
@@ -655,6 +657,9 @@ fn probe_double_voice_parts() -> Double {
       env.gate_on()
     } else if b % 20 == 10 {
       env.gate_off()
+    } else if b % 20 == 5 {
+      // A decay length changed partway restarts the decay.
+      env.configure(attack~, decay=decays[b / 20 % 2], sustain~, release~)
     }
     for _ in 0..<128 {
       let modulation = modulator.tick_sine(step=ramp.tick())

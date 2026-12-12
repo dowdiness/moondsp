@@ -132,11 +132,13 @@ test "bench/float_voice/ramp_moving" (b : @bench.T) {
 ///|
 test "bench/float_voice/adsr_decaying" (b : @bench.T) {
   let decay = 14400.0
-  let production = @study.AdsrDouble(
-    attack=0.0,
-    decay=held(decay),
-    sustain=0.0,
-    release=0.0,
+  // `dsp`'s envelope since #458 stage C1, the candidate below in production.
+  let samples = @dsp.SampleRate(1.0)
+  let production = @dsp.Adsr(
+    attack=@dsp.StageTime(0.0, samples),
+    decay=@dsp.StageTime(14400.0, samples),
+    sustain=@dsp.SustainLevel(0.0),
+    release=@dsp.StageTime(0.0, samples),
   )
   let precomputed = @study.AdsrDouble(
     attack=0.0,
@@ -156,7 +158,7 @@ test "bench/float_voice/adsr_decaying" (b : @bench.T) {
     sustain=@float_voice.SustainLevel(0.0),
     release=@float_voice.Ticks::of_count(0),
   )
-  b.bench(name="adsr_double_reference", () => {
+  b.bench(name="adsr_dsp", () => {
     production.gate_on()
     let mut sum : Float = 0.0
     for _ in 0..<BLOCK {

@@ -224,12 +224,15 @@ test "a stage changed partway, by a new length or a copy, takes the share left o
     let (whole, k) = dyadic_point(input.0)
     let length = timed_length(input.1)
     let kind = input.2 % 3
+    // A dyadic sustain level keeps every level k samples in exact: a decay
+    // falls to 0, 1/4, 1/2 or 3/4, a release starts from 1/4 to 1.
+    let quarters = (mix(input.2, 5) % 4).reinterpret_as_int().to_double()
     // The stage runs over `whole` samples; the others take none, or one.
     let lengths = (stage_length : Int32) => {
       match kind {
         0 => (stage_length, 1, 0.0, 1)
-        1 => (0, stage_length, 0.0, 1)
-        _ => (0, 0, 1.0, stage_length)
+        1 => (0, stage_length, quarters / 4.0, 1)
+        _ => (0, 0, (quarters + 1.0) / 4.0, stage_length)
       }
     }
     let (a, d, s, r) = lengths(whole)
@@ -506,6 +509,29 @@ test "reconfigured with the settings it has, or copied into an envelope with the
     },
     max_success=400,
   )
+}
+
+///|
+test "an attack given the same settings every 256 samples, as a graph does when another parameter changes, takes exactly its length" {
+  // A restart from the level for the share left would round each time: up
+  // to 0.17 % over a 120 s attack set every 64 samples.
+  let length = 5000000
+  let env = envelope(length, 1, 0.5, 1)
+  env.gate_on()
+  let mut ticks = 0
+  while env.stage() is Attack && ticks <= length {
+    ignore(env.tick())
+    ticks += 1
+    if ticks % 256 == 0 {
+      env.configure(
+        attack=samples(length),
+        decay=samples(1),
+        sustain=@dsp.SustainLevel(0.5),
+        release=samples(1),
+      )
+    }
+  }
+  assert_eq(ticks, length)
 }
 
 ///|

@@ -325,7 +325,7 @@ moving stage is a straight line counted down to its end:
 
 ```
 start a stage from level L toward end E over n samples:
-  step = (E − L) / n        (shortened by 1 − 2⁻²¹ when n > 2²²)
+  step = (E − L) / n
   left = n
 tick:
   left -= 1
@@ -333,9 +333,14 @@ tick:
   on the last sample, enter the next stage
 ```
 
+A stage longer than 2²² samples is played the same way in pieces of at
+most 2²² samples, each ending on a breakpoint of the whole line, so its
+values stay between its start and end.
+
 - A whole stage takes its length and ends on its level exactly: 1 after the
   attack, the sustain level after the decay, 0 after the release. Within a
-  stage the levels are monotone and stay between the stage's start and end.
+  stage the levels are monotone and stay between the stage's start and end
+  (for a step of at least 2⁻¹²⁶ a sample).
 - A stage with nothing to cover takes no sample: a zero length, a decay
   that is already at the sustain level, a release from 0. A gate, a
   parameter change or the end of the previous stage passes through it at
@@ -347,7 +352,8 @@ tick:
   release length, whatever that level is.
 - A parameter change (`configure`) or a state copy keeps the stage and the
   level and goes on at the new lengths for the share of the stage left,
-  rounded up.
+  rounded up. A parameter change that leaves the present stage's length and
+  end level as they are leaves the stage untouched.
 
 **Enhancement**: Exponential curves sound more natural than linear:
 ```

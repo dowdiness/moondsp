@@ -46,9 +46,9 @@ M33_FLAGS = [
 ]
 PROTO = "5proto12float__voice"
 # `dsp` parts that follow ADR-0044, checked as the prototypes are: since
-# stage C1, the envelope's tick and gates.
+# stage C1, the envelope's tick, gates and parameter changes.
 DSP = "P39dowdiness7moondsp3dsp"
-DSP_ROOTS = ("4Adsr4tick", "4Adsr8gate__on", "4Adsr9gate__off")
+DSP_ROOTS = ("4Adsr4tick", "4Adsr8gate__on", "4Adsr9gate__off", "4Adsr9configure")
 ROOTS = (
     "8HitVoice4tick",
     "8HitVoice6render",
@@ -73,7 +73,6 @@ BASELINE = (
     "3dsp11read__phase",
     "3dsp14advance__phase",
     "4trig15sine__of__turns",
-    "3dsp4Adsr4tick",
     "3dsp9ParamRamp4tickGRP39dowdiness7moondsp3dsp9PhaseStepE",
     "3dsp13ParamSmoother4tickGRP39dowdiness7moondsp3dsp9PhaseStepE",
     "3dsp9PhaseStepP39dowdiness7moondsp3dsp10Smoothable6toward",
