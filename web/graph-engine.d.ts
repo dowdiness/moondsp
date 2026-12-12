@@ -7,7 +7,11 @@ export interface ParamRef<Name extends string> {
 
 type Scalar<Name extends string> = [Name] extends [never] ? number : number | ParamRef<Name>;
 
-export type BiquadMode = 'lowpass' | 'highpass' | 'bandpass';
+/** Parameters for biquad filter nodes (`lowpass`, `highpass`, `bandpass`). */
+export interface FilterOptions<Name extends string = never> {
+  readonly cutoffHz: Scalar<Name>;
+  readonly q: Scalar<Name>;
+}
 
 declare const patchBrand: unique symbol;
 /** Opaque reusable graph created by Patch() in this module; not serializable. */
@@ -29,9 +33,16 @@ export interface Signal<Kind extends string = string> {
 export interface PatchBuilder<Name extends string> {
   param(name: Name): ParamRef<Name>;
   oscillator(waveform: Waveform, frequency: Scalar<Name>): Signal;
+  sine(frequency: Scalar<Name>): Signal;
+  saw(frequency: Scalar<Name>): Signal;
+  square(frequency: Scalar<Name>): Signal;
+  triangle(frequency: Scalar<Name>): Signal;
   gain(input: Signal, gain: Scalar<Name>): Signal;
-  mul(left: Signal, right: Signal): Signal;
-  biquad(input: Signal, mode: BiquadMode, cutoff: Scalar<Name>, q: Scalar<Name>): Signal;
+  multiply(left: Signal, right: Signal): Signal;
+  applyEnvelope(signal: Signal, envelope: Signal<'adsr'>): Signal;
+  lowpass(input: Signal, options: FilterOptions<Name>): Signal;
+  highpass(input: Signal, options: FilterOptions<Name>): Signal;
+  bandpass(input: Signal, options: FilterOptions<Name>): Signal;
   /** Stage times in seconds; `sustain` is a level from 0 to 1. */
   adsr(options: {
     readonly attack: Scalar<Name>;
@@ -77,6 +88,11 @@ export interface PatchEngineWaitOptions {
   readonly signal?: AbortSignal;
 }
 
+/**
+ * Browser AudioWorklet host runtime for compiled MoonBit patches.
+ * Distinct from MoonBit's pure DSP `PatchMixer`, `PatchEngine` owns the Web Audio
+ * worklet lifecycle, Wasm loading, and asynchronous mount/control messaging.
+ */
 export interface PatchEngine {
   /** Connect the mono output using native overloads/returns. Throws synchronously after closing/failure. */
   readonly connect: AudioNode['connect'];
@@ -128,5 +144,8 @@ export class PatchEngineError extends Error {
   cause?: unknown;
 }
 
-/** Create a mono engine in a caller-owned context. Graph handles start paused. */
+/**
+ * Create a mono browser AudioWorklet host engine in a caller-owned context.
+ * Graph handles start paused.
+ */
 export function PatchEngine(options: PatchEngineOptions): Promise<PatchEngine>;

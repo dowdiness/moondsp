@@ -3,21 +3,30 @@ import {
   Patch,
   PatchEngineError,
   type EngineExit,
+  type FilterOptions,
   type PatchEngineErrorCode,
   type PatchEngineWaitOptions,
   type MountedPatch,
 } from '../web/graph-engine.js';
 
-const graph = Patch({}, g => ({ output: g.gain(g.oscillator('triangle', 220), 0.1) }));
+const graph = Patch({}, g => ({ output: g.gain(g.triangle(220), 0.1) }));
 
 const extendedGraph = Patch({}, g => {
-  const filtered = g.biquad(g.oscillator('triangle', 220), 'lowpass', 2000, 0.7);
+  const osc = g.sine(220);
+  const saw = g.saw(220);
+  const sq = g.square(220);
+  const mixed = g.multiply(osc, g.multiply(saw, sq));
+  const filterOptions: FilterOptions = { cutoffHz: 2000, q: 0.7 };
+  const filtered = g.bandpass(g.highpass(g.lowpass(mixed, filterOptions), { cutoffHz: 120, q: 0.7 }), {
+    cutoffHz: 1000,
+    q: 1.0,
+  });
   const envelope = g.adsr({ attack: 0.01, decay: 0.08, sustain: 0.7, release: 0.18 });
-  return { output: g.gain(g.mul(filtered, envelope), 0.15) };
+  return { output: g.gain(g.applyEnvelope(filtered, envelope), 0.15) };
 });
 
 const parameterizedGraph = Patch({ volume: 0.2, cutoff: 1800 }, g => ({
-  output: g.gain(g.biquad(g.oscillator('sine', 220), 'lowpass', g.param('cutoff'), 0.7), g.param('volume')),
+  output: g.gain(g.lowpass(g.oscillator('sine', 220), { cutoffHz: g.param('cutoff'), q: 0.7 }), g.param('volume')),
 })) satisfies Patch<'volume' | 'cutoff'>;
 
 // @ts-expect-error Graphs are opaque, not structural wire descriptions.
@@ -70,13 +79,13 @@ async function consume(context: AudioContext | OfflineAudioContext, signal: Abor
   const dynamicValues: Record<string, number> = { volume: 0.2 };
   await (await engine.mount(dynamic)).update({ params: dynamicValues });
   const built = Patch({ pitch: 220 }, g => {
-    const oscillator = g.oscillator('sine', g.param('pitch'));
+    const oscillator = g.sine(g.param('pitch'));
     const amp = g.adsr({ attack: 0, decay: 0, sustain: 1, release: 0.01 });
     // @ts-expect-error Numeric indices are not builder references.
     g.gain(0, 0.1);
     // @ts-expect-error Parameter names come from defaults, not their usages.
     g.param('typo');
-    return { output: g.mul(oscillator, amp), gates: { amp } };
+    return { output: g.applyEnvelope(oscillator, amp), gates: { amp } };
   });
   const instrument = await engine.mount(built);
   await instrument.update({ params: { pitch: 440 }, gates: [{ target: 'amp', action: 'on' }] });
@@ -90,6 +99,14 @@ async function consume(context: AudioContext | OfflineAudioContext, signal: Abor
   Patch({}, async g => ({ output: g.oscillator('sine', 220) }));
   // @ts-expect-error A gate must refer to an ADSR, not an oscillator.
   Patch({}, g => { const osc = g.oscillator('sine', 220); return { output: osc, gates: { amp: osc } }; });
+  // @ts-expect-error applyEnvelope requires an ADSR signal as its second argument.
+  Patch({}, g => { const osc = g.sine(220); return { output: g.applyEnvelope(osc, osc) }; });
+  // @ts-expect-error Legacy biquad() method is removed without backwards-compat alias.
+  Patch({}, g => ({ output: g.biquad(g.sine(220), 'lowpass', 1000, 0.7) }));
+  // @ts-expect-error Legacy mul() method is removed without backwards-compat alias.
+  Patch({}, g => ({ output: g.mul(g.sine(220), g.sine(440)) }));
+  // @ts-expect-error Filter options require both cutoffHz and q.
+  Patch({}, g => ({ output: g.lowpass(g.sine(220), { cutoffHz: 1000 }) }));
   // @ts-expect-error The replaced update API is not retained as an alias.
   instrument.setParams({ pitch: 440 });
   const connected: AudioNode = engine.connect(context.destination);

@@ -61,7 +61,7 @@
       status.textContent = 'Mounting graph…';
       try {
         const graph = Patch(JSON.parse(description.value), g => ({
-          output: g.gain(g.oscillator('triangle', g.param('frequency')), g.param('volume')),
+          output: g.gain(g.triangle(g.param('frequency')), g.param('volume')),
         }));
         context = new AudioContext();
         await context.suspend();

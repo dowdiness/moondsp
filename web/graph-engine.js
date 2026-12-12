@@ -102,16 +102,38 @@ export function Patch(params, build) {
     nodes.push(Object.freeze(node));
     return reference;
   };
+  const osc = (waveform, frequency) => add({ type: 'oscillator', waveform, frequency: scalar(frequency) });
+  const filter = (input, mode, options) => {
+    if (!options || typeof options !== 'object' || Array.isArray(options)) {
+      throw invalid('Filter options must be an object with cutoffHz and q');
+    }
+    return add({
+      type: 'biquad',
+      input: index(input),
+      mode,
+      cutoff: scalar(options.cutoffHz),
+      q: scalar(options.q),
+    });
+  };
   const builder = Object.freeze({
     param(name) {
       if (!active) throw invalid('Patch construction has finished');
       if (!Object.hasOwn(defaults, name)) throw invalid(`Unknown parameter ${name}`);
       return Object.freeze({ param: name });
     },
-    oscillator: (waveform, frequency) => add({ type: 'oscillator', waveform, frequency: scalar(frequency) }),
+    oscillator: osc,
+    sine: frequency => osc('sine', frequency),
+    saw: frequency => osc('saw', frequency),
+    square: frequency => osc('square', frequency),
+    triangle: frequency => osc('triangle', frequency),
     gain: (input, gain) => add({ type: 'gain', input: index(input), gain: scalar(gain) }),
-    mul: (left, right) => add({ type: 'mul', input0: index(left), input1: index(right) }),
-    biquad: (input, mode, cutoff, q) => add({ type: 'biquad', input: index(input), mode, cutoff: scalar(cutoff), q: scalar(q) }),
+    multiply: (left, right) => add({ type: 'mul', input0: index(left), input1: index(right) }),
+    applyEnvelope: (signal, envelope) => add({
+      type: 'mul', input0: index(signal), input1: index(envelope, 'adsr'),
+    }),
+    lowpass: (input, options) => filter(input, 'lowpass', options),
+    highpass: (input, options) => filter(input, 'highpass', options),
+    bandpass: (input, options) => filter(input, 'bandpass', options),
     adsr: ({ attack, decay, sustain, release }) => add({
       type: 'adsr', attack: scalar(attack), decay: scalar(decay),
       sustain: scalar(sustain), release: scalar(release),

@@ -593,45 +593,15 @@
     const useCompiledTopologyEdit = urlParams.get("topologyEditMono") === "1";
     const useCompiledStereoHotSwap = urlParams.get("hotSwapStereo") === "1";
     const useCompiledStereoTopologyEdit = urlParams.get("topologyEditStereo") === "1";
-    const useExitDeliverable = urlParams.get("exitDeliverable") === "1";
     const useCompiledStereoFeedback = !(
       useCompiledHotSwap ||
       useCompiledTopologyEdit ||
       useCompiledStereoHotSwap ||
-      useCompiledStereoTopologyEdit ||
-      useExitDeliverable
+      useCompiledStereoTopologyEdit
     );
     if (useCompiledStereoFeedback) {
       // The feedback loop refuses a loop gain above 0.95.
       gainSlider.max = "95";
-    }
-
-    if (useExitDeliverable) {
-      document.getElementById("pageTitle").innerHTML = "MoonBit DSP<br>FM Synthesis";
-      document.getElementById("pageDesc").textContent =
-        "A 2 Hz LFO modulates a carrier between 200–400 Hz through a low-pass filter " +
-        "(sine(2).range(200,400).sine().lpf(800,1).out()). " +
-        "Use the sliders to adjust LFO rate, filter cutoff, and master gain.";
-      document.getElementById("pageDetails").hidden = true;
-      // Relabel the freq slider and update companion readout
-      const freqLabel = freqSlider.closest(".slider-card").querySelector("strong");
-      if (freqLabel) freqLabel.textContent = "LFO Rate";
-      const freqSuffix = freqSlider.closest(".slider-card").querySelector(".slider-row span:last-child");
-      if (freqSuffix) freqSuffix.innerHTML = '<span id="freqValue">2</span> Hz';
-      // Re-acquire freqValue reference after innerHTML replacement
-      freqValue = document.getElementById("freqValue");
-      freqSlider.min = "0";
-      freqSlider.max = "20";
-      freqSlider.value = "2";
-      freqSlider.step = "0.1";
-      // Set gain slider to 30%
-      gainSlider.value = "30";
-      // Relabel gain slider
-      const gainLabel = gainSlider.closest(".slider-card").querySelector("strong");
-      if (gainLabel) gainLabel.textContent = "Master Gain";
-      // Hide delay and pan sliders (not used in exit deliverable)
-      delaySlider.closest(".slider-card").style.display = "none";
-      panSlider.closest(".slider-card").style.display = "none";
     }
 
     let audioContext = null;
@@ -681,14 +651,13 @@
     }
 
     function syncLabels() {
-      const freqUnit = useExitDeliverable ? "Hz" : "Hz";
       freqValue.textContent = freqSlider.value;
       cutoffValue.textContent = cutoffSlider.value;
       delayValue.textContent = delaySlider.value;
       gainValue.textContent = gainSlider.value;
       panValue.textContent = formatPan(panSlider.value);
 
-      freqSlider.setAttribute("aria-valuetext", `${freqSlider.value} ${freqUnit}`);
+      freqSlider.setAttribute("aria-valuetext", `${freqSlider.value} Hz`);
       cutoffSlider.setAttribute("aria-valuetext", `${cutoffSlider.value} Hz`);
       delaySlider.setAttribute("aria-valuetext", `${delaySlider.value} samples`);
       gainSlider.setAttribute("aria-valuetext", `${gainSlider.value}%`);
@@ -838,7 +807,6 @@
             useCompiledTopologyEdit,
             useCompiledStereoHotSwap,
             useCompiledStereoTopologyEdit,
-            useExitDeliverable,
           },
           numberOfInputs: 0,
           numberOfOutputs: 1,
@@ -856,8 +824,6 @@
               ? "stereo DspTopologyController block runtime"
               : event.data.mode === "compiled-stereo-hot-swap-dsp"
               ? "stereo DspHotSwap block runtime"
-              : event.data.mode === "exit-deliverable-dsp"
-              ? "Exit Deliverable FM Synthesis (Phase 2)"
               : event.data.mode === "compiled-stereo-dsp"
               ? "stereo Dsp block runtime"
               : event.data.mode === "compiled-dsp"
