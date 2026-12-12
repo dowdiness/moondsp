@@ -2,13 +2,18 @@ name: Float Study Probes
 
 # The #458 study's generated-code check and the probes its records come from.
 # They build copies of proto/float_voice outside the workspace, so the test
-# jobs do not see when a change to the prototypes breaks them.
+# jobs do not see when a change to the prototypes breaks them. The codegen
+# step also compiles scripts/native_render_allocations, which imports dsp and
+# transport, for Cortex-M33.
 on:
   pull_request:
     paths:
       - "proto/float_voice/**"
       - "docs/performance/float-study/**"
       - "scripts/native_render_allocations/**"
+      - "dsp/**"
+      - "transport/**"
+      - "moon.mod"
       - ".github/workflows/float-study.yml"
   push:
     branches: [main]
@@ -16,10 +21,18 @@ on:
       - "proto/float_voice/**"
       - "docs/performance/float-study/**"
       - "scripts/native_render_allocations/**"
+      - "dsp/**"
+      - "transport/**"
+      - "moon.mod"
       - ".github/workflows/float-study.yml"
+
+permissions:
+  contents: read
 
 jobs:
   probes:
+    # Not ubuntu-latest: the image fixes the apt Arm toolchain (GCC 13.2.1),
+    # whose code the study's records count.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -29,10 +42,12 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: '22'
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.9.26"
 
       - name: Install the Arm GNU toolchain
         run: |
@@ -53,7 +68,7 @@ jobs:
         run: python3 docs/performance/float-study/voice-codegen.py
 
       - name: Cortex-M33 instruction count builds and runs
-        run: uv run -q --with unicorn --with pyelftools docs/performance/float-study/voice-m33-count.py
+        run: uv run -q --with 'unicorn==2.1.4' --with 'pyelftools==0.33' docs/performance/float-study/voice-m33-count.py
 
       - name: Render-gap module builds
         run: python3 docs/performance/float-study/voice-render-gap.py --build-only

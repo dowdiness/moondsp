@@ -8,7 +8,10 @@ the few names it takes from Sapling (`@dsp.SampleRate`, STRIKE's `VoiceSpec`
 and patch, `rate()`, `strike_rate()`, `strike_patch()`, `BLOCK_FRAMES`) and a
 `main` that calls every part list, then runs `moon check`. It proves the file
 agrees with the prototypes' API; it does not prove it agrees with Sapling's.
-Writes nothing in the checkout.
+The stubs keep only the shapes the parts file uses: `VoiceSpec` as Sapling
+declares it (`pub`, so the file cannot build one by a record literal either),
+and a patch whose `voice_spec(Kick)` stands in for Sapling's
+`strike_rhythm.Patch` and its `Sound`. Writes nothing in the checkout.
 """
 
 import importlib.util
@@ -32,7 +35,7 @@ pub(all) enum Hit {
 }
 
 ///|
-pub(all) struct VoiceSpec {
+pub struct VoiceSpec {
   frequency_hz : Double
   ratio : Double
   index_rad : Double

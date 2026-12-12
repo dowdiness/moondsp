@@ -343,7 +343,7 @@ NEW_MOON_MOD=0 moon test proto/float_voice proto/float_voice/study --target all
 NEW_MOON_MOD=0 moon bench --target native -p dowdiness/moondsp/proto/float_voice/study   # also wasm-gc, js
 python3 scripts/check-native-render-allocations.py
 python3 docs/performance/float-study/voice-codegen.py
-uv run --with unicorn --with pyelftools docs/performance/float-study/voice-m33-count.py
+uv run --with 'unicorn==2.1.4' --with 'pyelftools==0.33' docs/performance/float-study/voice-m33-count.py
 python3 docs/performance/float-study/voice-render-gap.py
 python3 docs/performance/float-study/voice-sapling-parts-check.py
 ```
