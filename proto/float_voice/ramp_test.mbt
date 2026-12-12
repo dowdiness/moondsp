@@ -106,10 +106,16 @@ test "a retarget starts from the present value, or jumps where there is no line;
     )
     let mut ok = true
     let mut since = length
+    let mut repeated_moving = false
+    let mut jumped = false
+    let mut landed = false
     for op in input.2 {
       let (kind, bits) = op
       match kind % 3 {
-        0 => ramp.set_target(ramp.target())
+        0 => {
+          repeated_moving = repeated_moving || since < length
+          ramp.set_target(ramp.target())
+        }
         1 => {
           let value = ramp_target(bits)
           let before = ramp.current()
@@ -120,6 +126,7 @@ test "a retarget starts from the present value, or jumps where there is no line;
           if moved {
             since = 0
           }
+          jumped = jumped || (moved && !line && length > 0)
           ok = ok &&
             ramp.target() == value &&
             ramp.current() == (if !moved || line { before } else { value })
@@ -131,6 +138,7 @@ test "a retarget starts from the present value, or jumps where there is no line;
             let target = ramp.target()
             let value = ramp.tick()
             since += 1
+            landed = landed || (since == length && length > 0)
             ok = ok &&
               value == twin.tick() &&
               (if from <= target {
@@ -144,6 +152,9 @@ test "a retarget starts from the present value, or jumps where there is no line;
       ok = ok && ramp.current() == twin.current()
     }
     ok
+    |> @qc.classify(repeated_moving, "same target while moving")
+    |> @qc.classify(jumped, "jumped: no line")
+    |> @qc.classify(landed, "landed after its length")
   })
 }
 

@@ -313,76 +313,98 @@ fn tick_follows(
 
 ///|
 test "through any gates, parameter changes, copies, resets and ticks, an envelope's levels stay consistent, each stage moves toward its end within its length, and an operation that enters a stage starts it from the present level" {
-  @qc.quick_check_fn_error((input : (UInt32, UInt32, Array[(UInt32, UInt32)])) => {
-    let settings = [
-      settings_of(input.0, short_length),
-      settings_of(input.1, short_length),
-    ]
-    let envs = [settings[0].make(), settings[1].make()]
-    // Ticks taken in the present stage since it started or was changed.
-    let taken = [0, 0]
-    let mut ok = true
-    for op in input.2 {
-      let (kind, bits) = op
-      let i = (bits % 2).reinterpret_as_int()
-      let env = envs[i]
-      let before = env.level()
-      let entered = match kind % 7 {
-        0 => {
-          env.gate_on()
-          Some(@float_voice.Stage::Attack)
+  @qc.quick_check_fn_error(
+    (input : (UInt32, UInt32, Array[(UInt32, UInt32)])) => {
+      let settings = [
+        settings_of(input.0, short_length),
+        settings_of(input.1, short_length),
+      ]
+      let envs = [settings[0].make(), settings[1].make()]
+      // Ticks taken in the present stage since it started or was changed.
+      let taken = [0, 0]
+      let mut ok = true
+      let mut retriggered = false
+      let mut reconfigured = false
+      let mut to_full_sustain = false
+      let mut copied = false
+      let mut ended = false
+      for op in input.2 {
+        let (kind, bits) = op
+        let i = (bits % 2).reinterpret_as_int()
+        let env = envs[i]
+        let before = env.level()
+        let entered = match kind % 7 {
+          0 => {
+            retriggered = retriggered || moving(env.stage())
+            env.gate_on()
+            Some(@float_voice.Stage::Attack)
+          }
+          1 => {
+            env.gate_off()
+            Some(@float_voice.Stage::Release)
+          }
+          2 => {
+            let stage = env.stage()
+            settings[i] = settings_of(bits, short_length)
+            reconfigured = reconfigured || moving(stage)
+            to_full_sustain = to_full_sustain ||
+              (stage is Decay && settings[i].sustain == 1.0)
+            settings[i].apply(env)
+            Some(stage)
+          }
+          3 => {
+            copied = copied || moving(envs[1 - i].stage())
+            env.copy_state_from(envs[1 - i])
+            None
+          }
+          4 => {
+            env.reset()
+            None
+          }
+          _ => None
         }
-        1 => {
-          env.gate_off()
-          Some(@float_voice.Stage::Release)
-        }
-        2 => {
-          let stage = env.stage()
-          settings[i] = settings_of(bits, short_length)
-          settings[i].apply(env)
-          Some(stage)
-        }
-        3 => {
-          env.copy_state_from(envs[1 - i])
-          None
-        }
-        4 => {
-          env.reset()
-          None
-        }
-        _ => None
-      }
-      taken[i] = 0
-      let stage = env.stage()
-      // A stage entered and still running starts from the present level and
-      // has something to cover; one with nothing to cover takes no tick.
-      ok = ok &&
-        consistent(env, settings[i]) &&
-        (!moving(stage) || env.level() != settings[i].end(stage)) &&
-        (entered != Some(stage) || !moving(stage) || env.level() == before)
-      if kind % 7 >= 5 {
-        let count = if bits % 8 == 0 { bits / 8 % 5100 } else { bits % 40 }
-        for _ in 0U..<count {
-          for j in 0..<2 {
-            let stage = envs[j].stage()
-            let level = envs[j].level()
-            let value = envs[j].tick()
-            let now = envs[j].stage()
-            taken[j] = if moving(now) && now == stage {
-              taken[j] + 1
-            } else {
-              0
+        taken[i] = 0
+        let stage = env.stage()
+        // A stage entered and still running starts from the present level and
+        // has something to cover; one with nothing to cover takes no tick. (A
+        // line of a tiny span may reach its end before its last tick, so this
+        // holds after an operation, not between ticks.)
+        let operated = kind % 7 < 4
+        ok = ok &&
+          consistent(env, settings[i]) &&
+          (!operated || !moving(stage) || env.level() != settings[i].end(stage)) &&
+          (entered != Some(stage) || !moving(stage) || env.level() == before)
+        if kind % 7 >= 5 {
+          let count = if bits % 8 == 0 { bits / 8 % 5100 } else { bits % 40 }
+          for _ in 0U..<count {
+            for j in 0..<2 {
+              let stage = envs[j].stage()
+              let level = envs[j].level()
+              let value = envs[j].tick()
+              let now = envs[j].stage()
+              ended = ended || (moving(stage) && now != stage)
+              taken[j] = if moving(now) && now == stage {
+                taken[j] + 1
+              } else {
+                0
+              }
+              ok = ok &&
+                tick_follows(envs[j], settings[j], stage, level, value) &&
+                consistent(envs[j], settings[j]) &&
+                (!moving(now) || taken[j] < settings[j].length(now))
             }
-            ok = ok &&
-              tick_follows(envs[j], settings[j], stage, level, value) &&
-              consistent(envs[j], settings[j]) &&
-              (!moving(now) || taken[j] < settings[j].length(now))
           }
         }
       }
-    }
-    ok
-  })
+      ok
+      |> @qc.classify(retriggered, "gate on while moving")
+      |> @qc.classify(reconfigured, "reconfigured while moving")
+      |> @qc.classify(to_full_sustain, "sustain raised to 1 during a decay")
+      |> @qc.classify(copied, "copied from a moving envelope")
+      |> @qc.classify(ended, "a stage ended on a tick")
+    },
+    max_success=500,
+  )
 }
 
 ///|
@@ -393,6 +415,8 @@ test "reconfigured with the settings it has, or copied into an envelope with the
       let env = settings.make()
       let copy = settings.make()
       let mut ok = true
+      let mut long_line = false
+      let mut finished_early = false
       for op in input.1 {
         let (kind, bits) = op
         match kind % 4 {
@@ -407,6 +431,9 @@ test "reconfigured with the settings it has, or copied into an envelope with the
         let level = env.level()
         // A line of a tiny span can reach its end before its last tick.
         let done = moving(stage) && level == settings.end(stage)
+        long_line = long_line ||
+          (moving(stage) && settings.length(stage) >= 16777216)
+        finished_early = finished_early || done
         copy.copy_state_from(env)
         settings.apply(env)
         ok = ok &&
@@ -416,6 +443,8 @@ test "reconfigured with the settings it has, or copied into an envelope with the
           copy.level() == level
       }
       ok
+      |> @qc.classify(long_line, "on a line of 2^24 ticks or more")
+      |> @qc.classify(finished_early, "at its end before its last tick")
     },
     max_success=400,
   )
@@ -458,65 +487,76 @@ test "a stage reconfigured or copied partway reaches its end within two ticks of
   // `Adsr` goes on at its new length's rate from wherever it is, so the
   // ticks each takes to the end compare rates. The envelope takes whole
   // ticks, and before the change the two may already be a tick apart.
-  @qc.quick_check_fn_error((input : (UInt32, UInt32, UInt32, UInt32)) => {
-    let first = settings_of(input.0, timed_length)
-    let second = settings_of(input.1, timed_length)
-    let env = first.make()
-    let adsr = production_adsr(
-      first.attack,
-      first.decay,
-      first.sustain,
-      first.release,
-    )
-    let both = (n : UInt32, act : () -> Unit) => {
-      act()
-      for _ in 0U..<n {
-        ignore(env.tick())
-        ignore(adsr.tick())
-      }
-    }
-    both(input.2 % 10000, () => {
-      env.gate_on()
-      adsr.gate_on()
-    })
-    if input.3 % 2 == 0 {
-      both(input.3 / 2 % 6000, () => {
-        env.gate_off()
-        adsr.gate_off()
-      })
-    }
-    let (changed, reference) = if input.3 / 2 % 2 == 0 {
-      second.apply(env)
-      second.configure_adsr(adsr)
-      (env, adsr)
-    } else {
-      let copy = second.make()
-      let reference = production_adsr(
-        second.attack,
-        second.decay,
-        second.sustain,
-        second.release,
+  @qc.quick_check_fn_error(
+    (input : (UInt32, UInt32, UInt32, UInt32)) => {
+      let first = settings_of(input.0, timed_length)
+      let second = settings_of(input.1, timed_length)
+      let env = first.make()
+      let adsr = production_adsr(
+        first.attack,
+        first.decay,
+        first.sustain,
+        first.release,
       )
-      copy.copy_state_from(env)
-      reference.copy_state_from(adsr)
-      (copy, reference)
-    }
-    let stage = changed.stage()
-    // Only where both are in the same moving stage after the change.
-    guard moving(stage) && same_stage(reference.stage()) == stage else { true }
-    let mut ticks = 0
-    let mut last = changed.level()
-    while changed.stage() == stage {
-      last = changed.tick()
-      ticks += 1
-    }
-    let mut reference_ticks = 0
-    while same_stage(reference.stage()) == stage && reference_ticks < 20000 {
-      ignore(reference.tick())
-      reference_ticks += 1
-    }
-    last == second.end(stage) && (ticks - reference_ticks).abs() <= 2
-  })
+      let both = (n : UInt32, act : () -> Unit) => {
+        act()
+        for _ in 0U..<n {
+          ignore(env.tick())
+          ignore(adsr.tick())
+        }
+      }
+      // Mostly into the attack or decay, then often into the release.
+      let span = (first.attack + first.decay).reinterpret_as_uint()
+      both(input.2 % span, () => {
+        env.gate_on()
+        adsr.gate_on()
+      })
+      if input.3 % 2 == 0 {
+        both(input.3 / 4 % first.release.reinterpret_as_uint(), () => {
+          env.gate_off()
+          adsr.gate_off()
+        })
+      }
+      let (changed, reference) = if input.3 / 2 % 2 == 0 {
+        second.apply(env)
+        second.configure_adsr(adsr)
+        (env, adsr)
+      } else {
+        let copy = second.make()
+        let reference = production_adsr(
+          second.attack,
+          second.decay,
+          second.sustain,
+          second.release,
+        )
+        copy.copy_state_from(env)
+        reference.copy_state_from(adsr)
+        (copy, reference)
+      }
+      let stage = changed.stage()
+      // Only where both are in the same moving stage after the change.
+      guard moving(stage) && same_stage(reference.stage()) == stage else {
+        true |> @qc.classify(true, "not compared: not in one moving stage")
+      }
+      let mut ticks = 0
+      let mut last = changed.level()
+      while changed.stage() == stage {
+        last = changed.tick()
+        ticks += 1
+      }
+      let mut reference_ticks = 0
+      while same_stage(reference.stage()) == stage && reference_ticks < 20000 {
+        ignore(reference.tick())
+        reference_ticks += 1
+      }
+      (last == second.end(stage) && (ticks - reference_ticks).abs() <= 2)
+      |> @qc.classify(stage is Attack, "attack")
+      |> @qc.classify(stage is Decay, "decay")
+      |> @qc.classify(stage is Release, "release")
+      |> @qc.classify(input.3 / 2 % 2 != 0, "copied")
+    },
+    max_success=300,
+  )
 }
 
 ///|
@@ -542,8 +582,9 @@ test "a gate off releases over the whole release length from any level, as Adsr 
       last = env.tick()
       ticks += 1
     }
-    env.stage() == Idle &&
+    (env.stage() == Idle &&
     last == 0.0 &&
-    (ticks == settings.release || ticks == 0)
+    (ticks == settings.release || ticks == 0))
+    |> @qc.classify(ticks > 0, "released from above 0")
   })
 }

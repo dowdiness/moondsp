@@ -115,6 +115,9 @@ fn drive_one_shots(
 test "through any strikes, resets and ticks, a one-shot is idle exactly when it is silent and still, each stage moves toward its end within its length, and a strike starts from the present level" {
   @qc.quick_check_fn_error((ops : Array[(UInt32, UInt32)]) => {
     let taken = [0]
+    // Struck while ringing, struck at the peak while ringing, an attack and
+    // a decay ended on a tick.
+    let seen = [false, false, false, false]
     drive_one_shots(ops, [@float_voice.OneShot()], (
       _,
       env,
@@ -147,6 +150,9 @@ test "through any strikes, resets and ticks, a one-shot is idle exactly when it 
       match played {
         None => {
           taken[0] = 0
+          if level > 0.0 && kind <= 1 {
+            seen[kind.reinterpret_as_int()] = true
+          }
           consistent &&
           (!one_shot_moving(now) || env.level() != end(now)) &&
           (kind != 0 || !(now is Attack) || env.level() == level) &&
@@ -163,6 +169,9 @@ test "through any strikes, resets and ticks, a one-shot is idle exactly when it 
             Decay => value <= level && value >= 0.0
             Idle => value == 0.0 && level == 0.0
           }
+          if now != stage && one_shot_moving(stage) {
+            seen[if stage is Attack { 2 } else { 3 }] = true
+          }
           consistent &&
           toward &&
           (now == stage || !one_shot_moving(stage) || value == end(stage)) &&
@@ -171,6 +180,10 @@ test "through any strikes, resets and ticks, a one-shot is idle exactly when it 
         }
       }
     })
+    |> @qc.classify(seen[0], "struck while ringing")
+    |> @qc.classify(seen[1], "struck at the peak while ringing")
+    |> @qc.classify(seen[2], "an attack ended")
+    |> @qc.classify(seen[3], "a decay ended")
   })
 }
 

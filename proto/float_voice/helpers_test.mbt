@@ -125,8 +125,11 @@ fn mix(seed : UInt32, salt : UInt32) -> UInt32 {
 
 ///|
 /// A double from `bits`, often NaN, an infinity, a signed zero or a value
-/// near a domain edge, otherwise from -2 to 2 in thousandths or huge.
+/// near a domain edge, otherwise from -2 to 2 in thousandths or huge. The
+/// bits are mixed first: quickcheck draws mostly small numbers, which would
+/// pick the first few cases.
 fn edgy_double(bits : UInt32) -> Double {
+  let bits = mix(bits, 16)
   match bits % 16 {
     0 => @double.not_a_number
     1 => @double.infinity

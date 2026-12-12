@@ -197,8 +197,22 @@ test "struck at any times with any tunings and rendered in blocks of any sizes, 
       let strikes = schedule(input.3)
       let count = schedule_length(strikes)
       let ticked = played(timing, tunings, strikes, count)
-      ticked == played(timing, tunings, strikes, count, sizes=input.4) &&
-      ticked.all(sample => sample.is_finite() && sample.abs() <= 1.000001)
+      let at_once = strikes
+        .windows(2)
+        .iter()
+        .any(pair => pair[0].0 == pair[1].0)
+      let ringing = strikes
+        .windows(2)
+        .iter()
+        .any(pair => {
+          let gap = pair[1].0 - pair[0].0
+          gap > 0 && gap < 600
+        })
+      (ticked == played(timing, tunings, strikes, count, sizes=input.4) &&
+      ticked.all(sample => sample.is_finite() && sample.abs() <= 1.000001))
+      |> @qc.classify(at_once, "two strikes at once")
+      |> @qc.classify(ringing, "struck while ringing")
+      |> @qc.classify(input.4.length() > 1, "blocks of several sizes")
     },
     max_success=60,
   )
@@ -215,7 +229,9 @@ test "struck from silence with any tuning, a depth decay of no ticks plays the s
     let share = if hit.decay_s > 0.0 { 0.5 / (hit.decay_s * RATE) } else { 0.0 }
     let none = [{ ..hit, depth_decay_share: 0.0, }.tuning(timing)]
     let one = [{ ..hit, depth_decay_share: share, }.tuning(timing)]
-    played(timing, none, [(0, 0)], 2000) == played(timing, one, [(0, 0)], 2000)
+    (played(timing, none, [(0, 0)], 2000) == played(timing, one, [(0, 0)], 2000))
+    |> @qc.classify(hit.decay_s > 0.0, "a decay of a tick or more")
+    |> @qc.classify(timing.attack_s > 0.0, "an attack of a tick or more")
   })
 }
 
@@ -246,8 +262,10 @@ test "from silence, a voice with an attack struck twice before it plays sounds a
     voices[0].strike(first.tuning(timing))
     voices[0].strike(second.tuning(timing))
     voices[1].strike(second.tuning(timing))
-    Array::makei(600, _ => voices[0].tick()) ==
-    Array::makei(600, _ => voices[1].tick())
+    (Array::makei(600, _ => voices[0].tick()) ==
+    Array::makei(600, _ => voices[1].tick()))
+    |> @qc.classify(input.2 % 2 == 0, "after ringing out")
+    |> @qc.classify(second.pitch_drop_ratio > 1.0, "the second strike drops")
   })
 }
 
@@ -287,25 +305,37 @@ fn one_bad_setting(
 
 ///|
 test "a hit tuning is accepted when every setting is in its domain, and with one setting outside it, refused for that setting, whatever the others are" {
-  @qc.quick_check_fn((bits : UInt32) => {
-    let (args, expected) = one_bad_setting(bits)
-    refusal(() => {
-      ignore(
-        @study.HitTuning(
-          step_turns=args[0],
-          ratio=args[1],
-          peak_turns=args[2],
-          decay_s=args[3],
-          depth_decay_share=args[4],
-          pitch_drop_ratio=args[5],
-          pitch_drop_decay_s=args[6],
-          drive=args[7],
-          sample_rate=rate(),
-        ),
+  @qc.quick_check_fn(
+    (drawn : UInt32) => {
+      // Mixed: quickcheck draws mostly small numbers.
+      let bits = mix(drawn, 9)
+      let (args, expected) = one_bad_setting(bits)
+      let names = [
+        "step", "ratio", "peak", "decay", "depth share", "drop ratio", "drop decay",
+        "drive", "none",
+      ]
+      (refusal(() => {
+        ignore(
+          @study.HitTuning(
+            step_turns=args[0],
+            ratio=args[1],
+            peak_turns=args[2],
+            decay_s=args[3],
+            depth_decay_share=args[4],
+            pitch_drop_ratio=args[5],
+            pitch_drop_decay_s=args[6],
+            drive=args[7],
+            sample_rate=rate(),
+          ),
+        )
+      }) ==
+      expected)
+      |> @qc.collect(
+        "outside its domain: " + names[(bits % 9).reinterpret_as_int()],
       )
-    }) ==
-    expected
-  })
+    },
+    max_success=1000,
+  )
 }
 
 ///|
