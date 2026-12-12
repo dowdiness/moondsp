@@ -98,11 +98,11 @@ fn random_hit(seed : UInt32) -> Hit {
     } else {
       1.0 + 3.0 * fraction(bits(9), 1001)
     },
-    // Drive bends the curve only above 0; near 0 it all but silences.
+    // STRIKE's drive runs from 1, a straight line, up.
     drive: if bits(11) % 4 == 0 {
-      0.001
+      1.0
     } else {
-      0.25 + 3.75 * fraction(bits(10), 1001)
+      1.0 + 7.0 * fraction(bits(10), 1001)
     },
   }
 }
@@ -297,7 +297,7 @@ fn one_bad_setting(
     draw(14, 0.0, 1.0),
     draw(15, 1.0, 8.0),
     draw(16, 0.0, 1.0),
-    draw(17, 0.001, 4.0),
+    draw(17, 1.0, 8.0),
   ]
   let nan = @double.not_a_number
   let inf = @double.infinity
@@ -320,6 +320,7 @@ fn one_bad_setting(
       (nan, NotFinite),
       (inf, NotFinite),
       (1.0e39, NotFinite),
+      (0.999, OutOfRange),
       (0.0, OutOfRange),
       (-0.5, OutOfRange),
       (-1.0e39, OutOfRange),
