@@ -23,7 +23,7 @@ const SINE_C9 : Float = 39.536706244199512596
 ///|
 /// `sin(2π·u)` for `u` in [-1/4, 1/4]: ten `Float` operations, no range
 /// reduction, call or allocation. NaN gives NaN.
-pub fn sine_quarter(u : Float) -> Float {
+fn sine_quarter(u : Float) -> Float {
   let u2 = u * u
   u *
   (SINE_C1 + u2 * (SINE_C3 + u2 * (SINE_C5 + u2 * (SINE_C7 + u2 * SINE_C9))))

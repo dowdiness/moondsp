@@ -34,7 +34,7 @@ pub fn Oscillator::reset(self : Oscillator) -> Unit {
 ///|
 /// The phase in turns, in [0, 1), exactly, for tests and diagnostics.
 pub fn Oscillator::phase(self : Oscillator) -> Double {
-  self.phase.to_double() / TWO_POW_32
+  self.phase.to_double() * TWO_POW_MINUS_32
 }
 
 ///|
@@ -51,11 +51,13 @@ pub fn Oscillator::copy_state_from(
 ///|
 /// How far an oscillator's phase moves in one sample: a Q0.32 fraction of a
 /// turn, two's complement, so it lies in [-1/2, 1/2) turn and a whole number
-/// of turns does not change it. Every conversion to a step truncates toward
-/// zero modulo 2³², so a step plays at most one unit, `sample_rate / 2³²`
-/// Hz (11.2 µHz at 48 kHz), slower than asked, and a frequency under one
-/// unit is a zero step: the oscillator holds still. Equality and ordering
-/// follow the units, so frequencies less than one unit apart are equal.
+/// of turns does not change it. Every conversion to a step truncates the
+/// turns asked for toward zero to whole units of 2⁻³² turn, then folds them
+/// modulo 2³²: a step is within one unit, `sample_rate / 2³²` Hz (11.2 µHz
+/// at 48 kHz), of the turns asked for. Below half a turn it plays up to one
+/// unit slow, and a frequency under one unit is a zero step: the oscillator
+/// holds still. Equality and ordering follow the units, so frequencies that
+/// truncate to the same unit are equal.
 #valtype
 #derive(Eq, Compare, Debug)
 pub struct PhaseStep {
@@ -142,16 +144,18 @@ fn in_range_int(value : Float) -> Int32 = "%f32.to_i32"
 const TWO_POW_32 : Double = 4294967296.0
 
 ///|
+const TWO_POW_MINUS_32 : Double = 2.3283064365386963e-10
+
+///|
 const TWO_POW_32_F : Float = 4294967296.0
 
 ///|
 const TWO_POW_24_F : Float = 16777216.0
 
 ///|
-/// The step in turns per sample, in [-1/2, 1/2), exactly: up to one unit
-/// short of the turns asked for.
+/// The step in turns per sample, in [-1/2, 1/2), exactly.
 pub fn PhaseStep::turns(self : PhaseStep) -> Double {
-  self.units.to_double() / TWO_POW_32
+  self.units.to_double() * TWO_POW_MINUS_32
 }
 
 ///|
@@ -162,7 +166,8 @@ pub fn PhaseStep::freq_hz(self : PhaseStep, sample_rate : SampleRate) -> Double 
 
 ///|
 /// This step times `ratio`: the step of a frequency `ratio` times this one,
-/// prepared in `Double`.
+/// prepared in `Double`. It scales the quantized step, so it is within
+/// `|ratio| + 1` units of the exact multiple of the frequency asked for.
 pub fn PhaseStep::scale(self : PhaseStep, ratio : FrequencyRatio) -> PhaseStep {
   step_of_turns(self.turns() * ratio.value)
 }

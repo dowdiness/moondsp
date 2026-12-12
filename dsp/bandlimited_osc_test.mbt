@@ -431,6 +431,37 @@ test "prop: BandLimitedOscillator outputs are finite and in [-1, 1] for all fini
 }
 
 ///|
+test "pulse stays bounded and click-free with the phase 1 ULP below its width" {
+  // Steps are whole units of 2⁻³² turn, so the phase reaches a whole unit;
+  // a width one ULP above it makes `phase - width + 1.0` round to 1.0 at
+  // 0.25 and near 0.01.
+  let unit_rate = @dsp.SampleRate(1.0)
+  let near_hundredth = 21474837.0 * 0x1.0p-32
+  let probes : Array[(Double, Double)] = [
+    (0.125, 0.25 + 0x1.0p-54),
+    (near_hundredth, 2.0 * near_hundredth + 0x1.0p-59),
+    (0.25, 0.5 + 0x1.0p-53),
+  ]
+  for probe in probes {
+    let (half, width) = probe
+    let osc = @dsp.BandLimitedOscillator()
+    // Two steps of `half` turns: the phase is `2 · half`, just below `width`.
+    let advance = @dsp.PhaseStep(half, unit_rate)
+    ignore(osc.tick_saw(step=advance))
+    ignore(osc.tick_saw(step=advance))
+    assert_eq(osc.phase(), 2.0 * half)
+    let out = osc.tick_pulse(
+      step=bl_at_48k(440.0),
+      pulse_width=@dsp.PulseWidth(width),
+    )
+    assert_true(out.is_finite())
+    assert_true(out >= -1.0 && out <= 1.0)
+    // Right before the falling edge, PolyBLEP smoothly crosses near 0.0 (not +2.0).
+    assert_true(out.abs() < 0.05)
+  }
+}
+
+///|
 test "spectral: negative PhaseStep achieves equivalent PolyBLEP alias suppression" {
   let sr = @dsp.SampleRate(48000.0)
   let n = 512

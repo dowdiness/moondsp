@@ -6,7 +6,7 @@ import {
 }
 
 // Values
-pub fn fold_turns(Double) -> Double
+pub fn fold_step_turns(Double) -> Double
 
 pub fn sine_of_turns(Float) -> Float
 
@@ -58,10 +58,7 @@ pub struct OscDouble {
   // private fields
 }
 pub fn OscDouble::OscDouble() -> Self
-pub fn OscDouble::copy_state_from(Self, Self) -> Unit
 pub fn OscDouble::phase(Self) -> Double
-pub fn OscDouble::reset(Self) -> Unit
-pub fn OscDouble::set_phase(Self, Double) -> Unit
 pub fn OscDouble::tick_sine(Self, step~ : Double, phase_offset_turns? : Float) -> Float
 
 pub struct OscDoubleNarrow {

@@ -41,7 +41,7 @@ dsp/  mini/
   song, and still nothing from the DSP layers.
 - `trig`'s functions are for the ranges its callers use: nonnegative angles
   up to one turn, or `turns` in `[0, 1]`. They are not general-purpose
-  trigonometry.
+  trigonometry. `sine_of_q32` takes every `UInt` phase, a fraction of a turn.
 
 ## Consequences
 

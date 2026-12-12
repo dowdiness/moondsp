@@ -16,8 +16,10 @@ pub impl Smoothable for PhaseStep with fn toward(current, target, keep) {
   if keep >= 1.0 {
     return current
   }
-  // The mean in units, rounded toward the target to a whole unit: it stays
-  // between the two, and moves at least one unit while they differ.
+  // The mean in units, rounded toward the target to a whole unit, so it
+  // stays between the two. A mean that rounds back to `current` returns it:
+  // `ParamSmoother::tick` then takes the target, and `ParamRamp` lands
+  // there when its count ends.
   let from = current.units.to_double()
   let to = target.units.to_double()
   let raw = keep * from + (1.0 - keep) * to

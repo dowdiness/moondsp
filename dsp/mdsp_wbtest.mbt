@@ -48,8 +48,9 @@ test "waveform selection preserves shared phase progression" {
     ),
   )
 
-  assert_true(phase_after_saw > 0.0)
-  assert_eq(osc.phase(), 2.0 * phase_after_saw)
+  // 440 / 48000 · 2³² = 39370533.55 units, truncated, twice.
+  assert_eq(phase_after_saw, 39370533.0 * 0x1.0p-32)
+  assert_eq(osc.phase(), 2.0 * 39370533.0 * 0x1.0p-32)
 }
 
 ///|

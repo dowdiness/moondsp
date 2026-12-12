@@ -41,7 +41,7 @@ test "sine_of_q32 is 0 at the zero crossings and odd about them" {
 }
 
 ///|
-test "sine_of_q32's waveform error over a sweep is below -100 dBc" {
+test "sine_of_q32's waveform error over a sweep is below -140 dBc" {
   let mut error = 0.0
   let mut power = 0.0
   for i in 0U..<65536U {
@@ -52,10 +52,6 @@ test "sine_of_q32's waveform error over a sweep is below -100 dBc" {
     error += (out - reference) * (out - reference)
     power += reference * reference
   }
-  assert_true(10.0 * @math.log10(error / power) <= -100.0)
-}
-
-///|
-test "sine_quarter of NaN is NaN" {
-  assert_true(@trig.sine_quarter(0.0 / 0.0).is_nan())
+  // ADR-0044 decision 2 measured -145 dBc.
+  assert_true(10.0 * @math.log10(error / power) <= -140.0)
 }

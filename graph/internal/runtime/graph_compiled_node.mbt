@@ -11,11 +11,18 @@ priv enum CompiledNode {
     waveform~ : @dsp.Waveform,
     osc~ : Oscillator,
   )
+  /// An oscillator whose frequency is a signal. A block-rate frequency's
+  /// step is prepared at the block's first sample and kept in `step`, with
+  /// `sounding` false when the frequency is not finite; an audio-rate one is
+  /// converted every sample, in `Float`, with `period` the sample period.
   OscillatorFrom(
     input~ : Int32,
     freq_node~ : Int32,
     phase~ : Int32?,
     block_rate_freq~ : Bool,
+    mut step~ : @dsp.PhaseStep,
+    mut sounding~ : Bool,
+    period~ : Float,
     waveform~ : @dsp.Waveform,
     osc~ : Oscillator,
   )
@@ -80,6 +87,9 @@ fn compile_node(
         freq_node=input,
         phase=phase.map(_ => lanes[1]),
         block_rate_freq=!(rates[input] is AudioRate),
+        step=@dsp.PhaseStep::of_float_turns(0.0),
+        sounding=false,
+        period=Float::from_double(1.0 / sample_rate.hz()),
         waveform~,
         osc=Oscillator(),
       )

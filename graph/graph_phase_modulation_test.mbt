@@ -116,6 +116,56 @@ fn pm_network_holds(seed : Int32) -> Bool raise {
 }
 
 ///|
+/// An oscillator whose frequency is an audio-rate signal, a swept LFO,
+/// with or without a constant phase offset: every sample, its step is the
+/// `Float` frequency times the `Float` sample period, converted by
+/// `PhaseStep::of_float_turns`.
+fn audio_rate_frequency_holds(seed : Int32) -> Bool raise {
+  let gen = ChannelsGen(seed)
+  let lfo_hz = gen.between(-200.0, 200.0)
+  let centre = gen.between(-30000.0, 30000.0)
+  let span = gen.between(0.0, 5000.0)
+  let waveform = pm_waveform(gen)
+  let turns = if gen.next(2) == 0 { None } else { Some(gen.between(-8.0, 8.0)) }
+  let sizes = pm_blocks(gen)
+  let total = pm_total(sizes)
+  let patch : @graph.Patch[Unit] = @graph.Patch::build(p => {
+    let freq = p.sine(p.constant(lfo_hz)).gain(span) + p.constant(centre)
+    match turns {
+      None => p.oscillator(freq, waveform~)
+      Some(turns) => p.oscillator(freq, waveform~, phase=p.constant(turns))
+    }
+  })
+  let period = Float::from_double(1.0 / pm_rate().hz())
+  let lfo = @dsp.Oscillator()
+  let osc = @dsp.Oscillator()
+  let wanted = Array::makei(total, _ => {
+    let freq = lfo.tick_sine(step=pm_step(lfo_hz)) * Float::from_double(span) +
+      Float::from_double(centre)
+    let step = @dsp.PhaseStep::of_float_turns(freq * period)
+    let sample = match turns {
+      None => osc.tick_waveform(waveform~, step~)
+      Some(turns) =>
+        osc.tick_waveform_offset(
+          waveform~,
+          step~,
+          phase_offset_turns=Float::from_double(turns),
+        )
+    }
+    sample.to_double()
+  })
+  pm_play(pm_dsp(patch), sizes) == Some(wanted)
+}
+
+///|
+test "prop: an audio-rate frequency converts to a step in Float every sample" {
+  @qc.quick_check_fn(
+    seed => audio_rate_frequency_holds(seed) catch { _ => false },
+    max_success=300,
+  )
+}
+
+///|
 test "prop: a phase modulation network plays its direct oscillators" {
   @qc.quick_check_fn(
     seed => pm_network_holds(seed) catch { _ => false },
@@ -227,6 +277,56 @@ fn pm_invalid_offset_holds(seed : Int32) -> Bool raise {
 test "prop: a non-finite phase offset silences its samples and the phase keeps moving" {
   @qc.quick_check_fn(
     seed => pm_invalid_offset_holds(seed) catch { _ => false },
+    max_success=300,
+  )
+}
+
+///|
+/// A phase-modulated carrier whose block-rate frequency, `a * 1e30 +
+/// b * 1e30`, overflows to an infinity or NaN in some blocks plays 0.0
+/// there with its phase held, and its direct samples elsewhere.
+fn pm_invalid_frequency_holds(seed : Int32) -> Bool raise {
+  let gen = ChannelsGen(seed)
+  let turns = gen.between(-8.0, 8.0)
+  let waveform = pm_waveform(gen)
+  let patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
+    let a = p.param(Ctl::Param("a", Value), default=0.0)
+    let b = p.param(Ctl::Param("b", Value), default=0.0)
+    let freq = a.gain(1.0e30) + b.gain(1.0e30)
+    p.oscillator(freq, waveform~, phase=p.constant(turns))
+  })
+  let dsp = pm_dsp(patch)
+  let level = () => {
+    [0.0, gen.between(-3.0e-26, 3.0e-26), 1.0e10, -1.0e10][gen.next(4)]
+  }
+  let reference = @dsp.Oscillator()
+  let offset = Float::from_double(turns)
+  for size in pm_blocks(gen) {
+    let (a, b) = (level(), level())
+    guard dsp.set(Ctl::Param("a", Value), a) is Applied &&
+      dsp.set(Ctl::Param("b", Value), b) is Applied else {
+      return false
+    }
+    let freq = Float::from_double(a) * 1.0e30F + Float::from_double(b) * 1.0e30F
+    let wanted = Array::makei(size, _ => {
+      guard freq.is_finite() else { 0.0 }
+      reference
+      .tick_waveform_offset(
+        waveform~,
+        step=pm_step(freq.to_double()),
+        phase_offset_turns=offset,
+      )
+      .to_double()
+    })
+    guard pm_play(dsp, [size]) == Some(wanted) else { return false }
+  }
+  true
+}
+
+///|
+test "prop: a non-finite block-rate frequency silences a modulated oscillator and holds its phase" {
+  @qc.quick_check_fn(
+    seed => pm_invalid_frequency_holds(seed) catch { _ => false },
     max_success=300,
   )
 }

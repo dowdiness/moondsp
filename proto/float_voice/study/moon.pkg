@@ -5,6 +5,7 @@
 // time each variant beside the candidates in the same firmware image.
 import {
   "dowdiness/moondsp/proto/float_voice",
+  "dowdiness/moondsp/trig",
   "moonbitlang/core/math",
 }
 

@@ -320,18 +320,14 @@ fn wrap_phase(phase : Double) -> Double {
 
 ///|
 /// Advance `phase` in [0, 1) by `step` in [-0.5, 0.5), keeping [0, 1)
-/// without calling `@math.floor`.
+/// without calling `@math.floor`. Both are whole units of 2⁻³² turn, so
+/// every sum here is exact.
 fn advance_phase(phase : Double, step : Double) -> Double {
   let next = phase + step
   if next >= 1.0 {
     next - 1.0
   } else if next < 0.0 {
-    let wrapped = next + 1.0
-    if wrapped >= 1.0 {
-      0.0
-    } else {
-      wrapped
-    }
+    next + 1.0
   } else {
     next
   }

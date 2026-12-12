@@ -1,7 +1,7 @@
-// The production Double oscillator before #458 stage C2, pinned as the
+// `dsp`'s Double sine oscillator before #458 stage C2, pinned as the
 // comparison for the phase and waveform candidates. `step` is already folded
-// in turns; phase, wrapping, sine evaluation and Float output match that
-// implementation.
+// in turns; phase, wrapping, `trig`'s sine kernel and the Float output are
+// that implementation's.
 
 ///|
 pub struct OscDouble {
@@ -19,30 +19,16 @@ pub fn OscDouble::phase(self : OscDouble) -> Double {
 }
 
 ///|
-pub fn OscDouble::reset(self : OscDouble) -> Unit {
-  self.phase = 0.0
-}
-
-///|
-pub fn OscDouble::set_phase(self : OscDouble, phase : Double) -> Unit {
-  self.phase = phase
-}
-
-///|
-pub fn OscDouble::copy_state_from(self : OscDouble, source : OscDouble) -> Unit {
-  self.phase = source.phase
-}
-
-///|
 /// `freq_hz / rate_hz`, folded into the pre-C2 `PhaseStep` range
 /// `[-0.5, 0.5)`.
 pub fn step_turns(freq_hz : Double, rate_hz : Double) -> Double {
-  fold_turns(freq_hz / rate_hz)
+  fold_step_turns(freq_hz / rate_hz)
 }
 
 ///|
-/// Fold finite turns into the pre-C2 `PhaseStep` range `[-0.5, 0.5)`.
-pub fn fold_turns(turns : Double) -> Double {
+/// Finite turns folded into the pre-C2 `PhaseStep` range `[-0.5, 0.5)`, as
+/// its `scale` folded a scaled step.
+pub fn fold_step_turns(turns : Double) -> Double {
   guard turns < -0.5 || turns >= 0.5 else { return turns }
   let wrapped = turns - @math.floor(turns)
   if wrapped >= 0.5 {
@@ -69,7 +55,7 @@ pub fn OscDouble::tick_sine(
     }
     wrap_phase(self.phase + fraction)
   }
-  let out = @math.sin(phase * 2.0 * @math.PI)
+  let out = @trig.sine_of_turns(phase)
   self.phase = advance_phase(self.phase, step)
   Float::from_double(out)
 }

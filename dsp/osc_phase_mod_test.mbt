@@ -131,7 +131,7 @@ test "a modulator driving the offset gives sin(2π·carrier + index·sin(2π·mo
       2.0 * @math.PI * (freq * t + offset_ref.to_double()),
     )
     // Each step plays up to one unit (2⁻³² turn) slow, so after 512 samples
-    // the carrier lags up to 512 units and the modulator 1,024; with the
+    // the carrier and the modulator each lag up to 512 units; with the
     // binary32 sines (2.1e-7) that is a few millionths. A wrong formula is
     // off by a share of 1.
     assert_true((actual.to_double() - expected).abs() < 1.0e-5)

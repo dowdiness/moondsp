@@ -1,6 +1,6 @@
 ///|
-/// `sin(2π · turns)` for `turns` in `[0, 1]`, as the sine oscillator computes
-/// it.
+/// `sin(2π · turns)` for `turns` in `[0, 1]`, as Mini's `sine` signal
+/// computes it.
 pub fn sine_of_turns(turns : Double) -> Double {
   @math.sin(turns * 2.0 * @math.PI)
 }

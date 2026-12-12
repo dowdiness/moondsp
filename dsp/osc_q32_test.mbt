@@ -227,7 +227,7 @@ test "an oscillator plays every audio frequency within 0.001 cent" {
 }
 
 ///|
-test "the sine's waveform error is at or below -100 dBc over 0.1 s" {
+test "the sine's waveform error is at or below -140 dBc over 0.1 s" {
   let rate = @dsp.SampleRate(Q32_RATE)
   for hz in [20.0, 997.0, 18000.0] {
     let osc = @dsp.Oscillator()
@@ -240,7 +240,8 @@ test "the sine's waveform error is at or below -100 dBc over 0.1 s" {
       error += (out - reference) * (out - reference)
       power += reference * reference
     }
-    assert_true(10.0 * @math.log10(error / power) <= -100.0)
+    // ADR-0044 decision 2 measured -145.2 to -147.2 dBc at these.
+    assert_true(10.0 * @math.log10(error / power) <= -140.0)
   }
 }
 
