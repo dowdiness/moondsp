@@ -266,7 +266,7 @@ test "PatternSnapshot::query_sourced_events covers merge_control inputs" {
   )
   let right = @pattern.PatternDoc::control_atom(
     id=pid("merge-right"),
-    key=Lpf,
+    key=LowpassCutoff,
     value=800.0,
   )
   let doc = unwrap_doc(() => {
@@ -278,7 +278,7 @@ test "PatternSnapshot::query_sourced_events covers merge_control inputs" {
   @debug.assert_eq(events.length(), 1)
   assert_pattern_event_path(events[0], ["merge", "merge-left", "merge-right"])
   assert_true(events[0].event().value.get(Note) == Some(60.0))
-  assert_true(events[0].event().value.get(Lpf) == Some(800.0))
+  assert_true(events[0].event().value.get(LowpassCutoff) == Some(800.0))
 }
 
 ///|
@@ -1135,7 +1135,7 @@ test "PatternDoc::every supports arbitrary transformed branch including MergeCon
   )
   let filter_doc = @pattern.PatternDoc::pure(
     id=pid("every-gen-lpf-val"),
-    value=@pattern.ControlMap::empty().set(Lpf, 800.0),
+    value=@pattern.ControlMap::empty().set(LowpassCutoff, 800.0),
   )
   let filtered = @pattern.PatternDoc::merge_control(
     id=pid("every-gen-lpf"),
@@ -1148,22 +1148,19 @@ test "PatternDoc::every supports arbitrary transformed branch including MergeCon
     transformed=filtered,
   )
   let snap = doc.lower_tracked()
-  // Cycle 0: transformed branch active (Lpf = 800)
+  // Cycle 0: transformed branch active (LowpassCutoff = 800)
   let c0 = snap.query(doc_span(0, 1, 1, 1))
   assert_eq(c0.length(), 1)
-  assert_eq(
-    @control.ControlSource::value(c0[0].controls(), Lpf).get(),
-    Some(800.0),
-  )
-  // Cycle 1: plain branch active (Lpf absent)
+  assert_eq(c0[0].controls().value(LowpassCutoff).get(), Some(800.0))
+  // Cycle 1: plain branch active (LowpassCutoff absent)
   let c1 = snap.query(doc_span(1, 1, 2, 1))
   assert_eq(c1.length(), 1)
-  assert_eq(@control.ControlSource::value(c1[0].controls(), Lpf).get(), None)
+  assert_eq(c1[0].controls().value(LowpassCutoff).get(), None)
 }
 
 ///|
 test "PatternDoc::merge_control_right drives structure from right, keeps rests and stacked sources, and preserves left buses" {
-  // Stacked left source with a continuous LFO bus on Lpf
+  // Stacked left source with a continuous LFO bus on LowpassCutoff
   let left_a = @pattern.PatternDoc::atom(
     id=pid("mcr-a"),
     source_atom=try! @identity.SourceAtomId(@identity.SourceEpoch(1L), 102L),
@@ -1179,7 +1176,7 @@ test "PatternDoc::merge_control_right drives structure from right, keeps rests a
   ])
   let lfo = @pattern.PatternDoc::continuous(
     id=pid("mcr-lfo"),
-    key=Lpf,
+    key=LowpassCutoff,
     f=(t, _) => 200.0 + 1800.0 * (0.5 + 0.5 * @math.sin(2.0 * @math.PI * t)),
     signature="sine(200,2000)",
   )
@@ -1210,29 +1207,15 @@ test "PatternDoc::merge_control_right drives structure from right, keeps rests a
   let events = snap.query(doc_span(0, 1, 1, 1))
   // 2 active right slots * 2 stacked left events = 4 events
   assert_eq(events.length(), 4)
-  // First slot at [0, 1/4) gets Begin=0.0, End=0.25 and still follows Lpf bus
+  // First slot at [0, 1/4) gets Begin=0.0, End=0.25 and still follows LowpassCutoff bus
   assert_eq(events[0].event().whole.unwrap().begin, @time.Rational(0L, 1L))
   assert_eq(events[0].event().whole.unwrap().end_, @time.Rational(1L, 4L))
-  assert_eq(
-    @control.ControlSource::value(events[0].controls(), Begin).get(),
-    Some(0.0),
-  )
-  assert_eq(
-    @control.ControlSource::value(events[0].controls(), End).get(),
-    Some(0.25),
-  )
-  assert_true(
-    @control.ControlSource::reader(events[0].controls(), Lpf) is Some(_),
-  )
+  assert_eq(events[0].controls().value(Begin).get(), Some(0.0))
+  assert_eq(events[0].controls().value(End).get(), Some(0.25))
+  assert_true(events[0].controls().reader(LowpassCutoff) is Some(_))
   // Second active slot at [1/2, 3/4) gets Begin=0.5, End=0.75
   assert_eq(events[2].event().whole.unwrap().begin, @time.Rational(1L, 2L))
   assert_eq(events[2].event().whole.unwrap().end_, @time.Rational(3L, 4L))
-  assert_eq(
-    @control.ControlSource::value(events[2].controls(), Begin).get(),
-    Some(0.5),
-  )
-  assert_eq(
-    @control.ControlSource::value(events[2].controls(), End).get(),
-    Some(0.75),
-  )
+  assert_eq(events[2].controls().value(Begin).get(), Some(0.5))
+  assert_eq(events[2].controls().value(End).get(), Some(0.75))
 }

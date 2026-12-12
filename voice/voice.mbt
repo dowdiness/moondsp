@@ -7,13 +7,18 @@ using @graph {
   type Patch,
   type ValueRef,
   type ControlUpdate,
-  type BindingMap,
   type ParamHandle,
   type GateHandle,
   type PatchRuntime,
   type PatchCompileError,
   type PatchRejection,
 }
+
+///|
+using @value {type ControlValue}
+
+///|
+let empty_float_array : FixedArray[Float] = []
 
 ///|
 #derive(Eq, Debug)
@@ -89,7 +94,7 @@ pub fn VoiceHandle::generation(self : VoiceHandle) -> Int32 {
 }
 
 ///|
-/// Failure modes for VoicePool construction and template replacement.
+/// Failure modes for VoicePool construction and patch replacement.
 #derive(Eq, Debug)
 pub(all) suberror VoicePoolError {
   InvalidMaxVoices
@@ -97,10 +102,10 @@ pub(all) suberror VoicePoolError {
   UngatedEnvelope(Int32)
   /// Closing a note's gates would set this target.
   GateKeyNotGate(BoundTarget)
-  /// The template's cell of this name lets its voice parameter leave the
+  /// The patch's cell of this name lets its voice parameter leave the
   /// parameter's domain.
   InvalidVoiceValueRange(String)
-  /// The template's graph does not compile into a voice.
+  /// The patch's graph does not compile into a voice.
   CompileRejected(PatchCompileError)
 }
 
@@ -155,40 +160,29 @@ pub extend VoiceStatus with Show::{to_string, output}
 /// What a pool's last refused voice control was: its `last_rejection`, one
 /// case for each refused `VoiceStatus`.
 #derive(Debug, Eq)
-pub(all) enum VoiceRejection {
+pub(all) enum VoiceRejection[K] {
   InvalidVoiceHandle(VoiceHandle)
-  Patch(PatchRejection[@control.Control])
-  InvalidHeldValue(@control.Control, Double)
-  MissingHeldAttack
+  Patch(PatchRejection[K])
 }
 
 ///|
-pub extend VoiceRejection with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend VoiceRejection with Eq::{not_equal, equal}
-
-///|
-pub impl Show for VoiceRejection with fn output(self, logger) {
+pub impl[K : @debug.Debug] Show for VoiceRejection[K] with fn output(
+  self,
+  logger,
+) {
   logger.write_string(@debug.to_string(self))
 }
-
-///|
-pub extend VoiceRejection with Show::{to_string, output}
 
 ///|
 /// Which voice control a pool refused last.
 priv enum Refused {
   /// A handle that names no sounding voice.
   Stale
-  /// A held note's value outside its domain.
-  Held
-  MissingAttack
   /// A control the voice's graph refused, recording why.
   ByGraph
-  /// A write of `Gate` by key.
+  /// A write of the pool's gate key by key.
   GateKey
-  /// A staged write of the template's `Gate` slot.
+  /// A staged write of the patch's gate slot.
   GateEntry
 }
 
@@ -196,57 +190,34 @@ priv enum Refused {
 /// Where a pool records its last refused voice control. It is made with the
 /// pool, and a refusal overwrites it in place, allocating nothing: the graph
 /// it keeps is a reference to an existing one.
-priv struct Refusal {
+priv struct Refusal[K] {
   mut refused : Refused?
   mut handle : VoiceHandle
   /// For a control a voice's graph refused, that graph, which records why
-  /// (`Dsp::last_rejection`).
-  mut graph : PatchRuntime[@control.Control]
-  /// For `GateEntry`, the index in its batch of the write to `Gate`.
+  /// (`PatchRuntime::last_rejection`).
+  mut graph : PatchRuntime[K]
+  /// For `GateEntry`, the index in its batch of the write to the gate key.
   mut entry : Int32
-  /// The refused key and value, for `Held`.
-  mut key : @control.Control
-  mut value : Double
 }
 
 ///|
-fn Refusal::Refusal(graph : PatchRuntime[@control.Control]) -> Refusal {
-  {
-    refused: None,
-    handle: VoiceHandle(0L),
-    graph,
-    entry: 0,
-    key: Attack,
-    value: 0.0,
-  }
+fn[K] Refusal::Refusal(graph : PatchRuntime[K]) -> Refusal[K] {
+  { refused: None, handle: VoiceHandle(0L), graph, entry: 0, }
 }
 
 ///|
 /// Record that `handle` names no sounding voice.
-fn Refusal::stale(self : Refusal, handle : VoiceHandle) -> VoiceStatus {
+fn[K] Refusal::stale(self : Refusal[K], handle : VoiceHandle) -> VoiceStatus {
   self.handle = handle
   self.refused = Some(Stale)
   InvalidVoiceHandle
 }
 
 ///|
-/// Record that a held note's `key` is `value`, outside its domain.
-fn Refusal::held(
-  self : Refusal,
-  key : @control.Control,
-  value : Double,
-) -> NoteOnStatus {
-  self.key = key
-  self.value = value
-  self.refused = Some(Held)
-  InvalidHeldValue
-}
-
-///|
 /// Record that `graph` refused a control, and recorded why.
-fn Refusal::refused_by(
-  self : Refusal,
-  graph : PatchRuntime[@control.Control],
+fn[K] Refusal::refused_by(
+  self : Refusal[K],
+  graph : PatchRuntime[K],
 ) -> VoiceStatus {
   self.graph = graph
   self.refused = Some(ByGraph)
@@ -254,15 +225,15 @@ fn Refusal::refused_by(
 }
 
 ///|
-/// Record that a voice control wrote `Gate` by key.
-fn Refusal::gate_write(self : Refusal) -> VoiceStatus {
+/// Record that a voice control wrote the pool's gate key by key.
+fn[K] Refusal::gate_write(self : Refusal[K]) -> VoiceStatus {
   self.refused = Some(GateKey)
   PatchRejected
 }
 
 ///|
-/// Record that the `entry`-th write of a staged batch wrote `Gate`.
-fn Refusal::gate_entry(self : Refusal, entry : Int32) -> VoiceStatus {
+/// Record that the `entry`-th write of a staged batch wrote the pool's gate key.
+fn[K] Refusal::gate_entry(self : Refusal[K], entry : Int32) -> VoiceStatus {
   self.entry = entry
   self.refused = Some(GateEntry)
   PatchRejected
@@ -270,16 +241,13 @@ fn Refusal::gate_entry(self : Refusal, entry : Int32) -> VoiceStatus {
 
 ///|
 /// The last recorded refusal, or `None` before the first. Allocates.
-fn Refusal::details(self : Refusal) -> VoiceRejection? {
+fn[K] Refusal::details(self : Refusal[K], gate_key : K?) -> VoiceRejection[K]? {
   guard self.refused is Some(refused) else { return None }
-  let details : VoiceRejection = match refused {
+  let details : VoiceRejection[K] = match refused {
     Stale => InvalidVoiceHandle(self.handle)
-    Held => InvalidHeldValue(self.key, self.value)
-    MissingAttack => MissingHeldAttack
     ByGraph => Patch(self.graph.last_rejection().unwrap())
-    GateKey => Patch(UnknownKey(@control.Control::Gate, entry=None))
-    GateEntry =>
-      Patch(UnknownKey(@control.Control::Gate, entry=Some(self.entry)))
+    GateKey => Patch(UnknownKey(gate_key.unwrap(), entry=None))
+    GateEntry => Patch(UnknownKey(gate_key.unwrap(), entry=Some(self.entry)))
   }
   Some(details)
 }
@@ -343,7 +311,7 @@ pub fn[K] VoiceParam::bind_to(
 
 ///|
 /// How a voice mixes its graph's output: the cells of its parameters, each
-/// `None` when its template does not bind it, and the equal-power gains of
+/// `None` when its patch does not bind it, and the equal-power gains of
 /// the pan it last read.
 priv struct VoiceFrame {
   gain : ValueRef?
@@ -359,8 +327,8 @@ priv struct VoiceFrame {
 }
 
 ///|
-/// The frame of a graph compiled from `template`, at centre pan.
-fn VoiceFrame::of(patch : Patch[@control.Control]) -> VoiceFrame {
+/// The frame of a graph compiled from `patch`, at centre pan.
+fn[K] VoiceFrame::of(patch : Patch[K]) -> VoiceFrame {
   {
     gain: patch.value(VoiceParam::Gain.cell_name()),
     pan: patch.value(VoiceParam::Pan.cell_name()),
@@ -376,9 +344,9 @@ fn VoiceFrame::of(patch : Patch[@control.Control]) -> VoiceFrame {
 ///|
 /// Read `graph`'s pan, recomputing its gains when it moved. Allocates
 /// nothing.
-fn VoiceFrame::follow_pan(
+fn[K] VoiceFrame::follow_pan(
   self : VoiceFrame,
-  graph : PatchRuntime[@control.Control],
+  graph : PatchRuntime[K],
 ) -> Unit {
   guard self.pan is Some(cell) else { return }
   let pan = graph.value(cell)
@@ -392,10 +360,7 @@ fn VoiceFrame::follow_pan(
 
 ///|
 /// `graph`'s gain. Allocates nothing.
-fn VoiceFrame::gain(
-  self : VoiceFrame,
-  graph : PatchRuntime[@control.Control],
-) -> Double {
+fn[K] VoiceFrame::gain(self : VoiceFrame, graph : PatchRuntime[K]) -> Double {
   match self.gain {
     Some(cell) => graph.value(cell)
     None => 1.0
@@ -404,10 +369,7 @@ fn VoiceFrame::gain(
 
 ///|
 /// `graph`'s post-pan gain into its pool's send. Allocates nothing.
-fn VoiceFrame::send(
-  self : VoiceFrame,
-  graph : PatchRuntime[@control.Control],
-) -> Double {
+fn[K] VoiceFrame::send(self : VoiceFrame, graph : PatchRuntime[K]) -> Double {
   match self.send {
     Some(cell) => graph.value(cell)
     None => 0.0
@@ -416,9 +378,9 @@ fn VoiceFrame::send(
 
 ///|
 /// `graph`'s post-pan gain into its pool's delay send. Allocates nothing.
-fn VoiceFrame::delay_send(
+fn[K] VoiceFrame::delay_send(
   self : VoiceFrame,
-  graph : PatchRuntime[@control.Control],
+  graph : PatchRuntime[K],
 ) -> Double {
   match self.delay_send {
     Some(cell) => graph.value(cell)
@@ -428,10 +390,7 @@ fn VoiceFrame::delay_send(
 
 ///|
 /// `graph`'s sidechain ducking depth in `[0.0, 1.0]`. Allocates nothing.
-fn VoiceFrame::duck(
-  self : VoiceFrame,
-  graph : PatchRuntime[@control.Control],
-) -> Double {
+fn[K] VoiceFrame::duck(self : VoiceFrame, graph : PatchRuntime[K]) -> Double {
   match self.duck {
     Some(cell) => graph.value(cell)
     None => 0.0
@@ -439,35 +398,35 @@ fn VoiceFrame::duck(
 }
 
 ///|
-/// A graph prepared for one template, and what the voice playing it follows.
-priv struct Voicing {
-  patch : Patch[@control.Control]
-  /// The graph, keyed writes addressed by the slots of `template`.
-  graph : PatchRuntime[@control.Control]
+/// A graph prepared for one patch, and what the voice playing it follows.
+priv struct Voicing[K] {
+  patch : Patch[K]
+  /// The graph, keyed writes addressed by the slots of `patch`.
+  graph : PatchRuntime[K]
   /// `graph` for the values of followed buses, whose refusals are not the
   /// pool's.
-  follows : PatchRuntime[@control.Control]
-  /// The slot of each key of `template`, in key order.
-  slots : FixedArray[ParamHandle[@control.Control]?]
-  /// The slot of `Gate`, or `None` when the graph has no envelope to gate.
-  gate : GateHandle[@control.Control]?
+  follows : PatchRuntime[K]
+  /// The slot of each key of `patch`, in key order.
+  slots : FixedArray[ParamHandle[K]?]
+  /// The slot of the pool's gate key, or `None` when the graph has no envelope to gate.
+  gate : GateHandle[K]?
   frame : VoiceFrame
-  /// By slot of `template`: the bus the voice follows for that key, if any,
+  /// By slot of `patch`: the bus the voice follows for that key, if any,
   /// a function of exact time `num / den` in the caller's clock (ADR-0019
   /// Decisions 1 and 9).
-  readers : FixedArray[((Int64, Int64) -> @control.ControlValue)?]
+  readers : FixedArray[((Int64, Int64) -> ControlValue)?]
   /// By slot: the value last applied from that slot's bus, absent until its
   /// note starts.
-  lasts : FixedArray[@control.ControlValue]
+  lasts : FixedArray[ControlValue]
 }
 
 ///|
-fn Voicing::Voicing(
-  patch : Patch[@control.Control],
-  slots : FixedArray[ParamHandle[@control.Control]?],
-  gate : GateHandle[@control.Control]?,
+fn[K : Eq] Voicing::Voicing(
+  patch : Patch[K],
+  slots : FixedArray[ParamHandle[K]?],
+  gate : GateHandle[K]?,
   context : DspContext,
-) -> Voicing raise VoicePoolError {
+) -> Voicing[K] raise VoicePoolError {
   let graph = PatchRuntime(patch, context, channels=Mono) catch {
     error => raise CompileRejected(error)
   }
@@ -479,51 +438,29 @@ fn Voicing::Voicing(
     gate,
     frame: VoiceFrame::of(patch),
     readers: FixedArray::make(slots.length(), None),
-    lasts: FixedArray::make(slots.length(), @control.ControlValue::absent()),
+    lasts: FixedArray::make(slots.length(), ControlValue::absent()),
   }
 }
 
 ///|
-/// Whether a template binds all four envelope keys, so a held note's gate
-/// lasts its attack and hold.
-priv enum Envelope {
-  /// Some envelope key is unbound: a note's gate is its event's.
-  Partial
-  /// All four are bound; the attack a held note takes when it gives none.
-  Full(Double?)
-}
-
-///|
-fn Envelope::of(bindings : BindingMap[@control.Control]) -> Envelope {
-  if bindings.bindings(Attack) is Some(_) &&
-    bindings.bindings(Decay) is Some(_) &&
-    bindings.bindings(Sustain) is Some(_) &&
-    bindings.bindings(Release) is Some(_) {
-    Full(bindings.default_value(Attack))
-  } else {
-    Partial
-  }
-}
-
-///|
-priv struct VoiceSlot {
+priv struct VoiceSlot[K] {
   /// Its position in the pool, which handles carry.
   index : Int32
   /// What the slot's current or last note plays.
-  mut playing : Voicing
-  /// What its next note plays, prepared for the pool's template; `playing`
+  mut playing : Voicing[K]
+  /// What its next note plays, prepared for the pool's patch; `playing`
   /// once a note claims the slot.
-  mut prepared : Voicing
-  /// `playing.graph` addressed by the slots of the pool's template, which a
+  mut prepared : Voicing[K]
+  /// `playing.graph` addressed by the slots of the pool's patch, which a
   /// staged batch names.
-  mut addressed : PatchRuntime[@control.Control]
+  mut addressed : PatchRuntime[K]
   mut state : VoiceState
   mut generation : Int32
   mut allocation_order : Int32
 }
 
 ///|
-fn VoiceSlot::VoiceSlot(index : Int32, voicing : Voicing) -> VoiceSlot {
+fn[K] VoiceSlot::VoiceSlot(index : Int32, voicing : Voicing[K]) -> VoiceSlot[K] {
   {
     index,
     playing: voicing,
@@ -536,35 +473,43 @@ fn VoiceSlot::VoiceSlot(index : Int32, voicing : Voicing) -> VoiceSlot {
 }
 
 ///|
-fn VoiceSlot::is_handle_valid(self : VoiceSlot, handle : VoiceHandle) -> Bool {
+fn[K] VoiceSlot::is_handle_valid(
+  self : VoiceSlot[K],
+  handle : VoiceHandle,
+) -> Bool {
   handle.generation() == self.generation
 }
 
 ///|
-/// A polyphonic pool of voices playing one bound template.
-pub struct VoicePool {
-  priv slots : FixedArray[VoiceSlot]
-  priv mut patch : Patch[@control.Control]
-  /// The slot of `Gate` in `template`, which no staged batch may write.
-  priv mut gate : GateHandle[@control.Control]?
-  priv mut envelope : Envelope
-  /// A note's onset values, staged by the slots of `template`.
-  priv mut onset : ControlUpdate[@control.Control]
+/// A polyphonic pool of voices playing one bound patch, generic over control key `K`.
+pub struct VoicePool[K] {
+  priv slots : FixedArray[VoiceSlot[K]]
+  priv mut patch : Patch[K]
+  /// The control key reserved for opening/closing voice gates, if any.
+  priv gate_key : K?
+  /// The slot of `gate_key` in `patch`, which no staged batch may write.
+  priv mut gate : GateHandle[K]?
+  /// A note's onset values, staged by the slots of `patch`.
+  priv mut onset : ControlUpdate[K]
   priv context : DspContext
   priv mut next_allocation_order : Int32
   priv mut last_sanitized_count : Int32
   /// Why the last voice control it refused was refused.
-  priv refusal : Refusal
+  priv refusal : Refusal[K]
 }
 
 ///|
-/// Graphs for `count` voices of `template`.
-fn prepare_voicings(
-  patch : Patch[@control.Control],
+/// Graphs for `count` voices of `patch`.
+fn[K : Eq] prepare_voicings(
+  patch : Patch[K],
   context : DspContext,
   count : Int32,
-) -> Array[Voicing] raise VoicePoolError {
-  let gates = patch.bindings().bindings(@control.Control::Gate)
+  gate_key : K?,
+) -> Array[Voicing[K]] raise VoicePoolError {
+  let gates = match gate_key {
+    Some(gk) => patch.bindings().bindings(gk)
+    None => None
+  }
   if gates is Some(targets) {
     for target in targets {
       guard target is Gate(_) else { raise GateKeyNotGate(target) }
@@ -595,7 +540,10 @@ fn prepare_voicings(
   let slots = FixedArray::makei(keys.length(), index => {
     patch.control(keys[index])
   })
-  let gate = patch.gate_control(@control.Control::Gate)
+  let gate = match gate_key {
+    Some(gk) => patch.gate_control(gk)
+    None => None
+  }
   let voicings = []
   for _ in 0..<count {
     voicings.push(Voicing(patch, slots, gate, context))
@@ -605,31 +553,44 @@ fn prepare_voicings(
 
 ///|
 /// A batch taking one write for each key `patch` binds.
-fn onset_batch(
-  patch : Patch[@control.Control],
-) -> ControlUpdate[@control.Control] {
+fn[K] onset_batch(patch : Patch[K]) -> ControlUpdate[K] {
   ControlUpdate(capacity=patch.bindings().keys().length()) catch {
     NegativeCapacity(_) => abort("a key count is not negative")
   }
 }
 
 ///|
-/// A pool of `max_voices` voices of `patch`, each with its graph
-/// compiled, so starting a note never compiles.
-pub fn VoicePool::VoicePool(
-  patch : Patch[@control.Control],
+fn[K : Eq] VoicePool::is_gate_key(self : VoicePool[K], key : K) -> Bool {
+  match self.gate_key {
+    Some(gate_key) => key == gate_key
+    None => false
+  }
+}
+
+///|
+/// A pool of `max_voices` voices of `patch`, each with its graph compiled, so
+/// starting a note never compiles. When `patch` contains ADSR envelopes, pass
+/// `gate_key` naming the key bound to their gates; the pool owns that key and
+/// refuses external writes to it.
+pub fn[K : Eq] VoicePool::VoicePool(
+  patch : Patch[K],
   context : DspContext,
   max_voices~ : Int32 = 32,
-) -> VoicePool raise VoicePoolError {
+  gate_key? : K,
+) -> VoicePool[K] raise VoicePoolError {
   if max_voices <= 0 {
     raise VoicePoolError::InvalidMaxVoices
   }
-  let voicings = prepare_voicings(patch, context, max_voices)
+  let voicings = prepare_voicings(patch, context, max_voices, gate_key)
+  let gate = match gate_key {
+    Some(gk) => patch.gate_control(gk)
+    None => None
+  }
   {
     slots: FixedArray::makei(max_voices, i => VoiceSlot(i, voicings[i])),
     patch,
-    gate: patch.gate_control(@control.Control::Gate),
-    envelope: Envelope::of(patch.bindings()),
+    gate_key,
+    gate,
     onset: onset_batch(patch),
     context,
     next_allocation_order: 0,
@@ -642,11 +603,16 @@ pub fn VoicePool::VoicePool(
 /// Play `patch` from the next note on, with every voice's graph compiled
 /// now; sounding voices finish on the patch they play. Raises as the
 /// constructor does, changing nothing.
-pub fn VoicePool::set_patch(
-  self : VoicePool,
-  patch : Patch[@control.Control],
+pub fn[K : Eq] VoicePool::set_patch(
+  self : VoicePool[K],
+  patch : Patch[K],
 ) -> Unit raise VoicePoolError {
-  let voicings = prepare_voicings(patch, self.context, self.slots.length())
+  let voicings = prepare_voicings(
+    patch,
+    self.context,
+    self.slots.length(),
+    self.gate_key,
+  )
   for index, slot in self.slots {
     slot.prepared = voicings[index]
     if slot.state is VoiceState::Idle {
@@ -657,29 +623,31 @@ pub fn VoicePool::set_patch(
     }
   }
   self.patch = patch
-  self.gate = patch.gate_control(@control.Control::Gate)
-  self.envelope = Envelope::of(patch.bindings())
+  self.gate = match self.gate_key {
+    Some(gk) => patch.gate_control(gk)
+    None => None
+  }
   self.onset = onset_batch(patch)
 }
 
 ///|
-/// The slot of `key` in this pool's template, or `None` when it does not bind
-/// `key`. A staged batch for this pool's voices names these slots;
-/// `set_template` gives the pool new ones.
-pub fn VoicePool::control(
-  self : VoicePool,
-  key : @control.Control,
-) -> ParamHandle[@control.Control]? {
-  guard !(key is Gate) else { return None }
+/// The slot of `key` in this pool's patch, or `None` when it does not bind
+/// `key` (or when `key` is the pool's gate key). A staged batch for this
+/// pool's voices names these slots; `set_patch` gives the pool new ones.
+pub fn[K : Eq] VoicePool::control(
+  self : VoicePool[K],
+  key : K,
+) -> ParamHandle[K]? {
+  guard !self.is_gate_key(key) else { return None }
   self.patch.control(key)
 }
 
 ///|
 /// Mark the waveforms this pool's sounding voices play in a scan of their
-/// sample store (`SampleStore::begin_scan`, ADR-0026). An idle voice plays
+/// sample store (`SampleStore::scan`, ADR-0026). An idle voice plays
 /// nothing until it is reset for its next note, so it marks nothing.
 /// Allocates nothing.
-pub fn VoicePool::mark_samples(self : VoicePool) -> Unit {
+pub fn[K] VoicePool::mark_samples(self : VoicePool[K]) -> Unit {
   for slot in self.slots {
     if !(slot.state is VoiceState::Idle) {
       slot.playing.graph.mark_samples()
@@ -689,9 +657,9 @@ pub fn VoicePool::mark_samples(self : VoicePool) -> Unit {
 
 ///|
 /// The slot of the `index`-th bus the voice behind `handle` follows, among
-/// the slots of the template it plays.
-fn VoicePool::followed(
-  self : VoicePool,
+/// the slots of the patch it plays.
+fn[K] VoicePool::followed(
+  self : VoicePool[K],
   handle : VoiceHandle,
   index : Int32,
 ) -> Int32? {
@@ -711,14 +679,14 @@ fn VoicePool::followed(
 
 ///|
 /// The key of the `index`-th bus the voice behind `handle` follows, in the
-/// order the template it plays binds their keys, while it sounds, release
+/// order the patch it plays binds their keys, while it sounds, release
 /// included; `None` past the last, once the voice is idle, or for a stale
 /// handle.
-pub fn VoicePool::followed_key(
-  self : VoicePool,
+pub fn[K] VoicePool::followed_key(
+  self : VoicePool[K],
   handle : VoiceHandle,
   index : Int32,
-) -> @control.Control? {
+) -> K? {
   guard self.followed(handle, index) is Some(followed) else { return None }
   Some(self.slots[handle.slot()].playing.patch.bindings().keys()[followed])
 }
@@ -726,73 +694,27 @@ pub fn VoicePool::followed_key(
 ///|
 /// The reader of the `index`-th bus the voice behind `handle` follows, as
 /// `followed_key` orders them.
-pub fn VoicePool::followed_reader(
-  self : VoicePool,
+pub fn[K] VoicePool::followed_reader(
+  self : VoicePool[K],
   handle : VoiceHandle,
   index : Int32,
-) -> ((Int64, Int64) -> @control.ControlValue)? {
+) -> ((Int64, Int64) -> ControlValue)? {
   guard self.followed(handle, index) is Some(followed) else { return None }
   self.slots[handle.slot()].playing.readers[followed]
 }
 
 ///|
-/// `key`'s onset value: a held note's decay is 0 and its sustain 1.
-fn[C : @control.ControlSource] onset_value(
-  controls : C,
-  key : @control.Control,
-  held : Bool,
-) -> @control.ControlValue {
-  match key {
-    Decay if held => @control.ControlValue::of(0.0)
-    Sustain if held => @control.ControlValue::of(1.0)
-    _ => controls.value(key)
-  }
+fn[S, K] no_reader(_ : S, _ : K) -> ((Int64, Int64) -> ControlValue)? {
+  None
 }
 
 ///|
-#valtype
-priv struct StagedOnset {
-  status : NoteOnStatus
-  held : Bool
-  seconds : Double
-}
-
-///|
-fn[C : @control.ControlSource] VoicePool::stage_note_on(
-  self : VoicePool,
-  controls : C,
-) -> StagedOnset {
-  let mut held = false
-  let mut seconds = 0.0
-  if self.envelope is Full(default_attack) && !controls.value(Hold).is_absent() {
-    let given = controls.value(Attack)
-    let attack = if !given.is_absent() {
-      given.unwrap_or(0.0)
-    } else if default_attack is Some(value) {
-      value
-    } else {
-      self.refusal.refused = Some(MissingAttack)
-      return { status: InvalidHeldValue, held: false, seconds: 0.0, }
-    }
-    let hold = controls.value(Hold).unwrap_or(0.0)
-    guard @control.Control::Attack.admits(attack) else {
-      return {
-        status: self.refusal.held(Attack, attack),
-        held: false,
-        seconds: 0.0,
-      }
-    }
-    guard @control.Control::Hold.admits(hold) else {
-      return {
-        status: self.refusal.held(Hold, hold),
-        held: false,
-        seconds: 0.0,
-      }
-    }
-    held = true
-    seconds = attack + hold
-  }
-  // Every prepared voicing compiles the pool's template and shares its
+fn[K : Eq, S] VoicePool::stage_note_on(
+  self : VoicePool[K],
+  source : S,
+  read_value : (S, K) -> ControlValue,
+) -> Bool {
+  // Every prepared voicing compiles the pool's patch and shares its
   // slots, so one checks the onset for all.
   let voicing = self.slots[0].prepared
   let keys = voicing.patch.bindings().keys()
@@ -800,8 +722,8 @@ fn[C : @control.ControlSource] VoicePool::stage_note_on(
   onset.clear()
   for index in 0..<keys.length() {
     let key = keys[index]
-    guard !(key is Gate) else { continue }
-    let value = onset_value(controls, key, held)
+    guard !self.is_gate_key(key) else { continue }
+    let value = read_value(source, key)
     if !value.is_absent() {
       if voicing.slots[index] is Some(handle) {
         ignore(onset.set(handle, value.unwrap_or(0.0)))
@@ -813,73 +735,58 @@ fn[C : @control.ControlSource] VoicePool::stage_note_on(
   }
   if !(voicing.graph.check(onset) is Applied) {
     ignore(self.refusal.refused_by(voicing.graph))
-    return { status: PatchRejected, held: false, seconds: 0.0, }
+    return false
   }
-  { status: Started, held, seconds, }
+  true
 }
 
 ///|
-/// What `note_on(controls)` would refuse, claiming no voice and changing
-/// none: a held note's attack or hold outside its domain, then an onset
-/// value the template's graph refuses. A refusal is recorded for
-/// `last_rejection`. Allocates nothing when `controls` reads without
-/// allocating.
-pub fn[C : @control.ControlSource] VoicePool::check_note_on(
-  self : VoicePool,
-  controls : C,
-) -> NoteOnStatus {
-  self.stage_note_on(controls).status
+/// Whether `note_on(source, value~)` would be admitted, claiming no voice and
+/// changing none. When `false`, `last_rejection` records why. Allocates
+/// nothing when `value` reads without allocating.
+pub fn[K : Eq, S] VoicePool::check_note_on(
+  self : VoicePool[K],
+  source : S,
+  value~ : (S, K) -> ControlValue,
+) -> Bool {
+  self.stage_note_on(source, value)
 }
 
 ///|
-/// Start a voice from a note's controls, refused as `check_note_on`
-/// refuses.
+/// Start a voice from `source`, refused as `check_note_on` refuses.
 ///
-/// A held note's decay is 0 and its sustain 1. Each bound key's onset value
-/// is staged in key order, the order of the keys' first bindings, and
-/// `Gate` = 1 last; keys this pool does not bind are ignored, and no onset
-/// value writes `Gate`. The voice's graph restarts from them
-/// (`Dsp::restart`).
+/// Each bound key's onset value is staged in key order, the order of the keys'
+/// first bindings, and the pool's gate key = 1 last; keys this pool does not
+/// bind are ignored, and no onset value writes the gate key. The voice's graph
+/// restarts from them (`PatchRuntime::restart`).
 ///
-/// Each key whose value varies keeps following it while the voice sounds,
-/// unless the key is fixed at onset (`Control::follows`); `update_follows`
-/// applies it. Allocates nothing when `controls` reads without allocating.
-pub fn[C : @control.ControlSource] VoicePool::note_on(
-  self : VoicePool,
-  controls : C,
+/// Each non-gate key for which `reader(source, key)` returns `Some(fn)` keeps
+/// following it while the voice sounds; `update_follows` applies it. Allocates
+/// nothing when `value` and `reader` read without allocating.
+pub fn[K : Eq, S] VoicePool::note_on(
+  self : VoicePool[K],
+  source : S,
+  value~ : (S, K) -> ControlValue,
+  reader~ : (S, K) -> ((Int64, Int64) -> ControlValue)? = no_reader,
 ) -> NoteOnResult {
-  let staged = self.stage_note_on(controls)
-  guard staged.status is Started else {
-    return NoteOnResult::rejected(staged.status)
-  }
-  let held = staged.held
-  let seconds = staged.seconds
+  guard self.stage_note_on(source, value) else { return PatchRejected }
   let slot = self.slots[self.find_slot()]
   let voicing = slot.prepared
   let keys = voicing.patch.bindings().keys()
   if !(voicing.graph.restart(self.onset) is Applied) {
     ignore(self.refusal.refused_by(voicing.graph))
-    return NoteOnResult::rejected(PatchRejected)
+    return PatchRejected
   }
   slot.begin()
   for index in 0..<keys.length() {
     let key = keys[index]
-    if key.follows() {
-      voicing.readers[index] = controls.reader(key)
-      voicing.lasts[index] = controls.value(key)
+    if !self.is_gate_key(key) {
+      voicing.readers[index] = reader(source, key)
+      voicing.lasts[index] = value(source, key)
     }
   }
   self.activate(slot)
-  {
-    status: Started,
-    handle: VoiceHandle::from_parts(slot=slot.index, generation=slot.generation),
-    gate: if held {
-      AfterSeconds
-    } else {
-      EventEnd
-    },
-    seconds,
-  }
+  Started(VoiceHandle::from_parts(slot=slot.index, generation=slot.generation))
 }
 
 ///|
@@ -887,8 +794,8 @@ pub fn[C : @control.ControlSource] VoicePool::note_on(
 /// (`den > 0`), only where they changed. A value some target of its key
 /// refuses is not applied: the targets keep their last value. Allocates
 /// nothing.
-pub fn VoicePool::update_follows(
-  self : VoicePool,
+pub fn[K] VoicePool::update_follows(
+  self : VoicePool[K],
   num : Int64,
   den : Int64,
 ) -> Unit {
@@ -915,8 +822,8 @@ pub fn VoicePool::update_follows(
 
 ///|
 /// Release the voice behind `handle`.
-pub fn VoicePool::note_off(
-  self : VoicePool,
+pub fn[K] VoicePool::note_off(
+  self : VoicePool[K],
   handle : VoiceHandle,
 ) -> VoiceStatus {
   guard self.sounding_slot(handle) is Some(slot) else {
@@ -928,8 +835,8 @@ pub fn VoicePool::note_off(
 }
 
 ///|
-/// Write `Gate` = 0.
-fn Voicing::close_gates(self : Voicing) -> Unit {
+/// Write the gate key = 0.
+fn[K] Voicing::close_gates(self : Voicing[K]) -> Unit {
   if self.gate is Some(gate) {
     ignore(self.graph.set_gate_handle(gate, false))
   }
@@ -938,8 +845,8 @@ fn Voicing::close_gates(self : Voicing) -> Unit {
 ///|
 /// Silence the voice behind `handle` at once; returns `Applied` when it stops,
 /// otherwise why not. Allocates nothing.
-pub fn VoicePool::silence_voice(
-  self : VoicePool,
+pub fn[K] VoicePool::silence_voice(
+  self : VoicePool[K],
   handle : VoiceHandle,
 ) -> VoiceStatus {
   guard self.sounding_slot(handle) is Some(slot) else {
@@ -951,7 +858,7 @@ pub fn VoicePool::silence_voice(
 }
 
 ///|
-pub fn VoicePool::note_off_all(self : VoicePool) -> Unit {
+pub fn[K] VoicePool::note_off_all(self : VoicePool[K]) -> Unit {
   for slot in self.slots {
     if slot.state is VoiceState::Active {
       slot.playing.close_gates()
@@ -961,7 +868,7 @@ pub fn VoicePool::note_off_all(self : VoicePool) -> Unit {
 }
 
 ///|
-pub fn VoicePool::silence_all(self : VoicePool) -> Unit {
+pub fn[K] VoicePool::silence_all(self : VoicePool[K]) -> Unit {
   for slot in self.slots {
     if !(slot.state is VoiceState::Idle) {
       slot.playing.graph.reset()
@@ -974,8 +881,8 @@ pub fn VoicePool::silence_all(self : VoicePool) -> Unit {
 /// Sounding voices of one pool chosen to take one staged batch together. It
 /// has room for every voice of its pool, so filling it allocates nothing;
 /// make it off the audio thread and reuse it.
-pub struct VoiceSelection {
-  priv pool : VoicePool
+pub struct VoiceSelection[K] {
+  priv pool : VoicePool[K]
   /// By slot: whether its voice is chosen, and the handle naming it.
   priv chosen : FixedArray[Bool]
   priv handles : FixedArray[VoiceHandle]
@@ -984,7 +891,9 @@ pub struct VoiceSelection {
 
 ///|
 /// An empty selection of `pool`'s voices.
-pub fn VoiceSelection::VoiceSelection(pool : VoicePool) -> VoiceSelection {
+pub fn[K] VoiceSelection::VoiceSelection(
+  pool : VoicePool[K],
+) -> VoiceSelection[K] {
   let voices = pool.slots.length()
   {
     pool,
@@ -996,17 +905,17 @@ pub fn VoiceSelection::VoiceSelection(pool : VoicePool) -> VoiceSelection {
 
 ///|
 /// Choose no voice. Allocates nothing.
-pub fn VoiceSelection::clear(self : VoiceSelection) -> Unit {
+pub fn[K] VoiceSelection::clear(self : VoiceSelection[K]) -> Unit {
   self.chosen.fill(false)
   self.count = 0
 }
 
 ///|
-/// Choose the voice behind `handle`; `None` when it sounds, otherwise why
+/// Choose the voice behind `handle`; `Applied` when it sounds, otherwise why
 /// not, recorded by the pool (`VoicePool::last_rejection`). A voice chosen
 /// twice is chosen once. Allocates nothing.
-pub fn VoiceSelection::push(
-  self : VoiceSelection,
+pub fn[K] VoiceSelection::push(
+  self : VoiceSelection[K],
   handle : VoiceHandle,
 ) -> VoiceStatus {
   guard self.pool.sounding_slot(handle) is Some(slot) else {
@@ -1022,21 +931,21 @@ pub fn VoiceSelection::push(
 
 ///|
 /// How many voices are chosen.
-pub fn VoiceSelection::length(self : VoiceSelection) -> Int32 {
+pub fn[K] VoiceSelection::length(self : VoiceSelection[K]) -> Int32 {
   self.count
 }
 
 ///|
-/// Set a staged batch, addressed by the pool's slots (`VoicePool::slot`), on
+/// Set a staged batch, addressed by the pool's slots (`VoicePool::control`), on
 /// every chosen voice, or change nothing. Refused, in this order, when a
-/// chosen voice no longer sounds, when the batch writes `Gate`, or when a
+/// chosen voice no longer sounds, when the batch writes the gate key, or when a
 /// voice's graph refuses it, voices checked in slot order; the first refusal
 /// is the error, recorded by the pool (`VoicePool::last_rejection`). A voice
-/// of an earlier template takes each slot's key as its own template binds
+/// of an earlier patch takes each slot's key as its own patch binds
 /// it. Allocates nothing.
-pub fn VoiceSelection::apply(
-  self : VoiceSelection,
-  batch : ControlUpdate[@control.Control],
+pub fn[K] VoiceSelection::apply(
+  self : VoiceSelection[K],
+  batch : ControlUpdate[K],
 ) -> VoiceStatus {
   let pool = self.pool
   for index, chosen in self.chosen {
@@ -1060,11 +969,11 @@ pub fn VoiceSelection::apply(
 }
 
 ///|
-/// Refuse `batch` when it writes this pool's `Gate` slot, recording the
+/// Refuse `batch` when it writes this pool's gate slot, recording the
 /// first such write.
-fn VoicePool::refuse_gate(
-  self : VoicePool,
-  batch : ControlUpdate[@control.Control],
+fn[K] VoicePool::refuse_gate(
+  self : VoicePool[K],
+  batch : ControlUpdate[K],
 ) -> VoiceStatus {
   guard self.gate is Some(gate) else { return Applied }
   for entry in 0..<batch.length() {
@@ -1078,16 +987,16 @@ fn VoicePool::refuse_gate(
 ///|
 /// Set `key` on an already-sounding voice, or change nothing when its graph
 /// rejects the value. Allocates nothing.
-pub fn VoicePool::set(
-  self : VoicePool,
+pub fn[K : Eq] VoicePool::set(
+  self : VoicePool[K],
   handle : VoiceHandle,
-  key : @control.Control,
+  key : K,
   value : Double,
 ) -> VoiceStatus {
   guard self.sounding_slot(handle) is Some(slot) else {
     return self.refusal.stale(handle)
   }
-  guard !(key is Gate) else { return self.refusal.gate_write() }
+  guard !self.is_gate_key(key) else { return self.refusal.gate_write() }
   if !(slot.playing.graph.set(key, value) is Applied) {
     return self.refusal.refused_by(slot.playing.graph)
   }
@@ -1097,12 +1006,12 @@ pub fn VoicePool::set(
 ///|
 /// Set a staged batch, addressed by this pool's slots, on an already-sounding
 /// voice, or change nothing: refused when the handle names no sounding voice,
-/// when the batch writes `Gate`, or when the voice's graph refuses a write.
-/// `None` when applied. Allocates nothing.
-pub fn VoicePool::apply(
-  self : VoicePool,
+/// when the batch writes the gate key, or when the voice's graph refuses a write.
+/// `Applied` when applied. Allocates nothing.
+pub fn[K] VoicePool::apply(
+  self : VoicePool[K],
   handle : VoiceHandle,
-  batch : ControlUpdate[@control.Control],
+  batch : ControlUpdate[K],
 ) -> VoiceStatus {
   guard self.sounding_slot(handle) is Some(slot) else {
     return self.refusal.stale(handle)
@@ -1116,27 +1025,36 @@ pub fn VoicePool::apply(
 }
 
 ///|
-/// What the last voice control this pool refused was: the stale handle, the
-/// graph's reason (`Dsp::last_rejection`), or the held note's value; `None`
-/// before the first refusal. Later successful controls leave it.
-/// Allocates, so read it off the audio thread.
-pub fn VoicePool::last_rejection(self : VoicePool) -> VoiceRejection? {
-  self.refusal.details()
+/// What the last voice control this pool refused was: the stale handle or the
+/// graph's reason (`PatchRuntime::last_rejection`); `None` before the first
+/// refusal. Later successful controls leave it. Allocates, so read it off the
+/// audio thread.
+pub fn[K] VoicePool::last_rejection(self : VoicePool[K]) -> VoiceRejection[K]? {
+  self.refusal.details(self.gate_key)
 }
 
 ///|
-/// Each target this pool's template binds `key` to, in binding order;
-/// `None` when the template does not bind `key`.
-pub fn VoicePool::bindings(
-  self : VoicePool,
-  key : @control.Control,
+/// Each target this pool's patch binds `key` to, in binding order;
+/// `None` when the patch does not bind `key`.
+pub fn[K : Eq] VoicePool::bindings(
+  self : VoicePool[K],
+  key : K,
 ) -> ReadOnlyArray[BoundTarget]? {
   self.patch.bindings().bindings(key)
 }
 
 ///|
-pub fn VoicePool::voice_state(
-  self : VoicePool,
+/// Default value of `key` in this pool's patch, if bound with a default.
+pub fn[K : Eq] VoicePool::default_value(
+  self : VoicePool[K],
+  key : K,
+) -> Double? {
+  self.patch.bindings().default_value(key)
+}
+
+///|
+pub fn[K] VoicePool::voice_state(
+  self : VoicePool[K],
   handle : VoiceHandle,
 ) -> VoiceState {
   match self.resolve_slot(handle) {
@@ -1146,7 +1064,7 @@ pub fn VoicePool::voice_state(
 }
 
 ///|
-pub fn VoicePool::active_voice_count(self : VoicePool) -> Int32 {
+pub fn[K] VoicePool::active_voice_count(self : VoicePool[K]) -> Int32 {
   let count = for i in 0..<self.slots.length(); total = 0 {
     if !(self.slots[i].state is VoiceState::Idle) {
       continue total + 1
@@ -1160,7 +1078,7 @@ pub fn VoicePool::active_voice_count(self : VoicePool) -> Int32 {
 
 ///|
 /// How many voices the pool plays at once: every handle's `slot` is below it.
-pub fn VoicePool::max_voices(self : VoicePool) -> Int32 {
+pub fn[K] VoicePool::max_voices(self : VoicePool[K]) -> Int32 {
   self.slots.length()
 }
 
@@ -1168,7 +1086,7 @@ pub fn VoicePool::max_voices(self : VoicePool) -> Int32 {
 /// Number of non-finite samples replaced with 0.0 during the most recent
 /// process() call anywhere in the output it hands out: by itself and by
 /// what it rendered. Returns 0 if output was clean.
-pub fn VoicePool::last_sanitized_count(self : VoicePool) -> Int32 {
+pub fn[K] VoicePool::last_sanitized_count(self : VoicePool[K]) -> Int32 {
   self.last_sanitized_count
 }
 
@@ -1190,11 +1108,11 @@ fn clamp_unit_float(value : Float) -> Float {
 /// Gain multiplier for one sample under sidechain ducking (`depth` in `[0.0, 1.0]`).
 /// Clamps the envelope sample to `[0.0, 1.0]` so ducking only attenuates.
 fn sample_duck_gain(
-  envelope : @dsp.AudioBuffer,
+  envelope : ArrayView[Float],
   sample_index : Int32,
   depth : Float,
 ) -> Float {
-  (1.0 : Float) - depth * clamp_unit_float(envelope.get(sample_index))
+  (1.0 : Float) - depth * clamp_unit_float(envelope[sample_index])
 }
 
 ///|
@@ -1219,7 +1137,7 @@ fn accumulate_dry_stereo_bus(
 /// Accumulate a sidechain-ducked mono voice buffer into the dry stereo bus.
 fn accumulate_ducked_dry_stereo_bus(
   mono_buffer : ArrayView[Float],
-  duck_envelope : @dsp.AudioBuffer,
+  duck_envelope : ArrayView[Float],
   duck_depth : Float,
   sample_count : Int32,
   bus : MutStereoView,
@@ -1261,7 +1179,7 @@ fn accumulate_send_stereo_bus(
 /// Accumulate a sidechain-ducked post-pan send into `bus`.
 fn accumulate_ducked_send_stereo_bus(
   mono_buffer : ArrayView[Float],
-  duck_envelope : @dsp.AudioBuffer,
+  duck_envelope : ArrayView[Float],
   duck_depth : Float,
   sample_count : Int32,
   bus : MutStereoView,
@@ -1289,18 +1207,17 @@ fn mix_voice_into_dry_bus(
   bus : MutStereoView,
   left_gain : Float,
   right_gain : Float,
-  duck_envelope : @dsp.AudioBuffer?,
+  duck_envelope : ArrayView[Float],
   duck_depth : Float,
 ) -> Unit {
-  match duck_envelope {
-    Some(envelope) =>
-      accumulate_ducked_dry_stereo_bus(
-        mono_buffer, envelope, duck_depth, sample_count, bus, left_gain, right_gain,
-      )
-    None =>
-      accumulate_dry_stereo_bus(
-        mono_buffer, sample_count, bus, left_gain, right_gain,
-      )
+  if duck_envelope.length() > 0 && duck_depth > (0.0 : Float) {
+    accumulate_ducked_dry_stereo_bus(
+      mono_buffer, duck_envelope, duck_depth, sample_count, bus, left_gain, right_gain,
+    )
+  } else {
+    accumulate_dry_stereo_bus(
+      mono_buffer, sample_count, bus, left_gain, right_gain,
+    )
   }
 }
 
@@ -1313,19 +1230,18 @@ fn mix_voice_into_send_bus(
   left_gain : Float,
   right_gain : Float,
   send_gain : Float,
-  duck_envelope : @dsp.AudioBuffer?,
+  duck_envelope : ArrayView[Float],
   duck_depth : Float,
 ) -> Unit {
-  match duck_envelope {
-    Some(envelope) =>
-      accumulate_ducked_send_stereo_bus(
-        mono_buffer, envelope, duck_depth, sample_count, bus, left_gain, right_gain,
-        send_gain,
-      )
-    None =>
-      accumulate_send_stereo_bus(
-        mono_buffer, sample_count, bus, left_gain, right_gain, send_gain,
-      )
+  if duck_envelope.length() > 0 && duck_depth > (0.0 : Float) {
+    accumulate_ducked_send_stereo_bus(
+      mono_buffer, duck_envelope, duck_depth, sample_count, bus, left_gain, right_gain,
+      send_gain,
+    )
+  } else {
+    accumulate_send_stereo_bus(
+      mono_buffer, sample_count, bus, left_gain, right_gain, send_gain,
+    )
   }
 }
 
@@ -1333,12 +1249,12 @@ fn mix_voice_into_send_bus(
 /// Render active voices into `output`, optionally accumulating post-pan
 /// stereo `reverb_send` and `delay_send` buses in the same pass and applying
 /// per-sample sidechain ducking from `duck_envelope`.
-pub fn VoicePool::process(
-  self : VoicePool,
+pub fn[K] VoicePool::process(
+  self : VoicePool[K],
   output~ : MutStereoView,
   reverb_send~ : MutStereoView = MutStereoView::empty(),
   delay_send~ : MutStereoView = MutStereoView::empty(),
-  duck_envelope? : @dsp.AudioBuffer,
+  duck_envelope~ : ArrayView[Float] = empty_float_array[:],
 ) -> Unit {
   let block_size = output.length()
   if block_size <= 0 || block_size > self.context.block_size() {
@@ -1347,6 +1263,7 @@ pub fn VoicePool::process(
   }
   let has_reverb = reverb_send.length() > 0
   let has_delay = delay_send.length() > 0
+  let has_duck = duck_envelope.length() > 0
   let mut sample_count = block_size
   if has_reverb && reverb_send.length() < sample_count {
     sample_count = reverb_send.length()
@@ -1354,8 +1271,8 @@ pub fn VoicePool::process(
   if has_delay && delay_send.length() < sample_count {
     sample_count = delay_send.length()
   }
-  if duck_envelope is Some(envelope) && envelope.length() < sample_count {
-    sample_count = envelope.length()
+  if has_duck && duck_envelope.length() < sample_count {
+    sample_count = duck_envelope.length()
   }
   if sample_count <= 0 {
     self.last_sanitized_count = 0
@@ -1381,12 +1298,8 @@ pub fn VoicePool::process(
     let left_gain = gain * frame.pan_left_gain
     let right_gain = gain * frame.pan_right_gain
     let duck_depth = Float::from_double(frame.duck(graph))
-    let active_duck = match duck_envelope {
-      Some(envelope) if duck_depth > (0.0 : Float) => Some(envelope)
-      _ => None
-    }
     mix_voice_into_dry_bus(
-      mono_buffer, slot_samples, output, left_gain, right_gain, active_duck, duck_depth,
+      mono_buffer, slot_samples, output, left_gain, right_gain, duck_envelope, duck_depth,
     )
     if has_reverb {
       mix_voice_into_send_bus(
@@ -1396,7 +1309,7 @@ pub fn VoicePool::process(
         left_gain,
         right_gain,
         Float::from_double(frame.send(graph)),
-        active_duck,
+        duck_envelope,
         duck_depth,
       )
     }
@@ -1408,7 +1321,7 @@ pub fn VoicePool::process(
         left_gain,
         right_gain,
         Float::from_double(frame.delay_send(graph)),
-        active_duck,
+        duck_envelope,
         duck_depth,
       )
     }
@@ -1439,10 +1352,10 @@ pub fn VoicePool::process(
 ///|
 /// Resolve a VoiceHandle to the slot it references, returning None if the
 /// handle is out of bounds or stale (slot was stolen and reused).
-fn VoicePool::resolve_slot(
-  self : VoicePool,
+fn[K] VoicePool::resolve_slot(
+  self : VoicePool[K],
   handle : VoiceHandle,
-) -> VoiceSlot? {
+) -> VoiceSlot[K]? {
   if handle.slot() < 0 || handle.slot() >= self.slots.length() {
     return None
   }
@@ -1455,10 +1368,10 @@ fn VoicePool::resolve_slot(
 
 ///|
 /// The slot behind `handle` while its voice sounds, release included.
-fn VoicePool::sounding_slot(
-  self : VoicePool,
+fn[K] VoicePool::sounding_slot(
+  self : VoicePool[K],
   handle : VoiceHandle,
-) -> VoiceSlot? {
+) -> VoiceSlot[K]? {
   match self.resolve_slot(handle) {
     Some(slot) if !(slot.state is VoiceState::Idle) => Some(slot)
     _ => None
@@ -1471,7 +1384,7 @@ fn VoicePool::sounding_slot(
 /// pop. Active voices are a last resort — cutting them is audible but
 /// unavoidable at full polyphony. Within each tier, oldest-first ensures
 /// the most recently played notes survive longest.
-fn VoicePool::find_slot(self : VoicePool) -> Int32 {
+fn[K] VoicePool::find_slot(self : VoicePool[K]) -> Int32 {
   let max_voices = self.slots.length()
   // Priority 1: any idle slot (free)
   for i = 0; i < max_voices; i = i + 1 {
@@ -1509,7 +1422,7 @@ fn VoicePool::find_slot(self : VoicePool) -> Int32 {
 /// order, and continue the pool's counter after them. Called when the
 /// counter is about to overflow; keeps oldest-first stealing correct.
 /// Allocates nothing.
-fn VoicePool::compact_allocation_orders(self : VoicePool) -> Unit {
+fn[K] VoicePool::compact_allocation_orders(self : VoicePool[K]) -> Unit {
   let slots = self.slots
   let mut rank = 0
   let mut floor : Int32? = None
@@ -1534,17 +1447,17 @@ fn VoicePool::compact_allocation_orders(self : VoicePool) -> Unit {
 ///|
 /// Give `slot` the prepared graph, which its note's onset started, with no
 /// followers. Nothing carries over from the slot's previous note.
-fn VoiceSlot::begin(self : VoiceSlot) -> Unit {
+fn[K] VoiceSlot::begin(self : VoiceSlot[K]) -> Unit {
   let voicing = self.prepared
   self.playing = voicing
   self.addressed = voicing.graph
   voicing.readers.fill(None)
-  voicing.lasts.fill(@control.ControlValue::absent())
+  voicing.lasts.fill(ControlValue::absent())
 }
 
 ///|
 /// Make the begun `slot` the newest sounding voice, under a new generation.
-fn VoicePool::activate(self : VoicePool, slot : VoiceSlot) -> Unit {
+fn[K] VoicePool::activate(self : VoicePool[K], slot : VoiceSlot[K]) -> Unit {
   slot.state = VoiceState::Active
   // WHY overflow guard on generation: after 2^31 increments the counter
   // wraps negative, which could revalidate stale VoiceHandles. Resetting
@@ -1566,74 +1479,19 @@ fn VoicePool::activate(self : VoicePool, slot : VoiceSlot) -> Unit {
 }
 
 ///|
-/// Gate timing selected by the instrument. Release continues after gate-off.
-#derive(Debug, Eq)
-pub(all) enum NoteGate {
-  /// The gate lasts the event.
-  EventEnd
-  /// The gate lasts `NoteOnResult::seconds` seconds.
-  AfterSeconds
-}
-
-///|
-pub extend NoteGate with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend NoteGate with Eq::{not_equal, equal}
-
-///|
-/// Outcome status of `VoicePool::note_on`.
-#derive(Debug, Eq)
-pub(all) enum NoteOnStatus {
-  /// A voice started; `NoteOnResult` carries its handle and gate timing.
-  Started
-  /// The voice's patch refused an onset control (`VoicePool::last_rejection`).
-  PatchRejected
-  /// The held note's attack or hold value was invalid (`VoicePool::last_rejection`).
-  InvalidHeldValue
-}
-
-///|
-pub extend NoteOnStatus with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend NoteOnStatus with Eq::{not_equal, equal}
-
-///|
-pub impl Show for NoteOnStatus with fn output(self, logger) {
-  logger.write_string(@debug.to_string(self))
-}
-
-///|
-pub extend NoteOnStatus with Show::{to_string, output}
-
-///|
 /// Unboxed outcome of `VoicePool::note_on`.
-/// When `status` is `Started`, `handle`, `gate`, and `seconds` (when `gate` is
-/// `AfterSeconds`) describe the started voice. Otherwise,
+/// When `Started(handle)`, `handle` identifies the started voice. Otherwise,
 /// `VoicePool::last_rejection` holds the structured refusal details off the
 /// audio thread.
 #valtype
 #derive(Debug, Eq)
-pub struct NoteOnResult {
-  status : NoteOnStatus
-  handle : VoiceHandle
-  gate : NoteGate
-  seconds : Double
-}
-
-///|
-fn NoteOnResult::rejected(status : NoteOnStatus) -> NoteOnResult {
-  {
-    status,
-    handle: VoiceHandle::from_parts(slot=-1, generation=-1),
-    gate: EventEnd,
-    seconds: 0.0,
-  }
+pub(all) enum NoteOnResult {
+  Started(VoiceHandle)
+  PatchRejected
 }
 
 ///|
 /// Whether `note_on` started a voice.
 pub fn NoteOnResult::is_started(self : NoteOnResult) -> Bool {
-  self.status is Started
+  self is Started(_)
 }

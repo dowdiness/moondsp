@@ -3,21 +3,21 @@ test "lowpass and highpass carry cutoff and resonance on one event" {
   let lpf = @pattern.lowpass(800.0, resonance=2.0).query(span(0, 1, 1, 1))
   let hpf = @pattern.highpass(120.0).query(span(0, 1, 1, 1))
   @debug.assert_eq(lpf.length(), 1)
-  @debug.assert_eq(lpf[0].value.get(LpfResonance), Some(2.0))
-  @debug.assert_eq(hpf[0].value.get(HpfResonance), None)
+  @debug.assert_eq(lpf[0].value.get(LowpassResonance), Some(2.0))
+  @debug.assert_eq(hpf[0].value.get(HighpassResonance), None)
   let merged = @pattern.controls(
     @pattern.ControlMap::single(Note, 60.0)
     .merge(lpf[0].value)
-    .set(Hpf, 120.0)
-    .set(HpfResonance, 0.5),
+    .set(HighpassCutoff, 120.0)
+    .set(HighpassResonance, 0.5),
   )
   let events = merged.query(span(0, 1, 1, 1))
   @debug.assert_eq(events.length(), 1)
   @debug.assert_eq(events[0].value.get(Note), Some(60.0))
-  @debug.assert_eq(events[0].value.get(Lpf), Some(800.0))
-  @debug.assert_eq(events[0].value.get(LpfResonance), Some(2.0))
-  @debug.assert_eq(events[0].value.get(Hpf), Some(120.0))
-  @debug.assert_eq(events[0].value.get(HpfResonance), Some(0.5))
+  @debug.assert_eq(events[0].value.get(LowpassCutoff), Some(800.0))
+  @debug.assert_eq(events[0].value.get(LowpassResonance), Some(2.0))
+  @debug.assert_eq(events[0].value.get(HighpassCutoff), Some(120.0))
+  @debug.assert_eq(events[0].value.get(HighpassResonance), Some(0.5))
 }
 
 ///|
@@ -48,8 +48,12 @@ test "jux(rev): channel identity (pan=-1 matches self, pan=+1 matches f(self))" 
   // drops a control key while routing through merge_control. Without
   // a non-pan secondary key, the test only proves part+sound parity.
   let pat = @pattern.sequence([
-    @pattern.controls(@pattern.ControlMap::single(Note, 36.0).set(Lpf, 800.0)),
-    @pattern.controls(@pattern.ControlMap::single(Note, 38.0).set(Lpf, 800.0)),
+    @pattern.controls(
+      @pattern.ControlMap::single(Note, 36.0).set(LowpassCutoff, 800.0),
+    ),
+    @pattern.controls(
+      @pattern.ControlMap::single(Note, 38.0).set(LowpassCutoff, 800.0),
+    ),
   ])
   let result = pat.jux(fn(p) { p.rev() })
   let arc = span(0, 1, 1, 1)
@@ -72,13 +76,19 @@ test "jux(rev): channel identity (pan=-1 matches self, pan=+1 matches f(self))" 
   for i in 0..<left.length() {
     @debug.assert_eq(left[i].part, self_events[i].part)
     @debug.assert_eq(left[i].value.get(Note), self_events[i].value.get(Note))
-    @debug.assert_eq(left[i].value.get(Lpf), self_events[i].value.get(Lpf))
+    @debug.assert_eq(
+      left[i].value.get(LowpassCutoff),
+      self_events[i].value.get(LowpassCutoff),
+    )
   }
   @debug.assert_eq(right.length(), f_events.length())
   for i in 0..<right.length() {
     @debug.assert_eq(right[i].part, f_events[i].part)
     @debug.assert_eq(right[i].value.get(Note), f_events[i].value.get(Note))
-    @debug.assert_eq(right[i].value.get(Lpf), f_events[i].value.get(Lpf))
+    @debug.assert_eq(
+      right[i].value.get(LowpassCutoff),
+      f_events[i].value.get(LowpassCutoff),
+    )
   }
 }
 

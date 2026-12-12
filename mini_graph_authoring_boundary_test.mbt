@@ -24,13 +24,13 @@ fn prepared_bd_graph_template(
       mode=@moondsp.BiquadMode::LowPass,
       cutoff_hz=800.0,
       q=0.707,
-      cutoff_bind=@moondsp.ParamBind(Lpf),
+      cutoff_bind=@moondsp.ParamBind(LowpassCutoff),
     )
     .biquad(
       mode=@moondsp.BiquadMode::HighPass,
       cutoff_hz=20.0,
       q=0.707,
-      cutoff_bind=@moondsp.ParamBind(Hpf),
+      cutoff_bind=@moondsp.ParamBind(HighpassCutoff),
     )
     .gain(0.2, bind=@moondsp.ParamBind(Gain))
   })
@@ -101,8 +101,8 @@ test "Mini graph boundary: sound selects template and controls resolve" {
   let resolved = resolve_mini_graph_controls(event, [bd]).unwrap()
 
   @debug.assert_eq(resolved, [
-    (@moondsp.Control::Lpf, 1200.0),
-    (Hpf, 80.0),
+    (@moondsp.Control::LowpassCutoff, 1200.0),
+    (HighpassCutoff, 80.0),
     (Gain, 0.5),
   ])
   assert_true(

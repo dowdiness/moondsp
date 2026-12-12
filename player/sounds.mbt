@@ -1,21 +1,21 @@
 ///|
-/// Attach the player's voice-frame controls (`Gain`, `Pan`, `Room`, `Delay`,
+/// Attach the player's voice-frame controls (`Gain`, `Pan`, `ReverbSend`, `DelaySend`,
 /// `Duck`) directly onto a `PatchBuilder` without intermediate binding wrappers.
 pub fn bind_voice_frame(
   patch : @moondsp.PatchBuilder[@moondsp.Control],
 ) -> Unit {
   @moondsp.VoiceParam::Gain.bind_to(patch, @moondsp.Control::Gain)
   @moondsp.VoiceParam::Pan.bind_to(patch, @moondsp.Control::Pan)
-  @moondsp.VoiceParam::ReverbSend.bind_to(patch, @moondsp.Control::Room)
-  @moondsp.VoiceParam::DelaySend.bind_to(patch, @moondsp.Control::Delay)
+  @moondsp.VoiceParam::ReverbSend.bind_to(patch, @moondsp.Control::ReverbSend)
+  @moondsp.VoiceParam::DelaySend.bind_to(patch, @moondsp.Control::DelaySend)
   @moondsp.VoiceParam::Duck.bind_to(patch, @moondsp.Control::Duck)
 }
 
 ///|
 /// Shared filter + envelope channel strip for every voice (`NoteVoice`,
 /// `SamplerVoice`, and drum patches): binds the voice frame (`Gain`, `Pan`,
-/// `Room`, `Delay`, `Duck`), envelope (`Gate`, `Attack`, `Decay`, `Sustain`,
-/// `Release`), and filters (`Lpf`, `LpfResonance`, `Hpf`, `HpfResonance`).
+/// `ReverbSend`, `DelaySend`, `Duck`), envelope (`Gate`, `Attack`, `Decay`, `Sustain`,
+/// `Release`), and filters (`LowpassCutoff`, `LowpassResonance`, `HighpassCutoff`, `HighpassResonance`).
 pub fn shape_voice_chain(
   patch : @moondsp.PatchBuilder[@moondsp.Control],
   source : @moondsp.Signal[@moondsp.Control],
@@ -46,14 +46,14 @@ pub fn shape_voice_chain(
   .lowpass(
     cutoff_hz=lowpass_cutoff_hz,
     q=lowpass_q,
-    cutoff_bind=@moondsp.ParamBind(Lpf),
-    q_bind=@moondsp.ParamBind(LpfResonance),
+    cutoff_bind=@moondsp.ParamBind(LowpassCutoff),
+    q_bind=@moondsp.ParamBind(LowpassResonance),
   )
   .highpass(
     cutoff_hz=highpass_cutoff_hz,
     q=highpass_q,
-    cutoff_bind=@moondsp.ParamBind(Hpf),
-    q_bind=@moondsp.ParamBind(HpfResonance),
+    cutoff_bind=@moondsp.ParamBind(HighpassCutoff),
+    q_bind=@moondsp.ParamBind(HighpassResonance),
   )
   .apply_envelope(env, level~)
 }
@@ -326,13 +326,14 @@ pub fn Sounds::sampler(self : Sounds) -> VoicePatch {
 fn scheduler_with_sounds(
   ctx : @moondsp.DspContext,
   sounds : Sounds,
-) -> (@scheduler.PatternScheduler, @moondsp.VoicePool) raise SetupError {
+) -> (@scheduler.PatternScheduler, @moondsp.VoicePool[@moondsp.Control]) raise SetupError {
   let pools = @scheduler.VoicePools::VoicePools()
   let sampler_vp = sounds.sampler()
   let sampler = @moondsp.VoicePool(
     sampler_vp.patch,
     ctx,
     max_voices=sampler_vp.voices,
+    gate_key=@moondsp.Control::Gate,
   ) catch {
     error => raise InvalidSampler(error)
   }
@@ -347,7 +348,12 @@ fn scheduler_with_sounds(
   for d in all_drums {
     let vp = sounds.drum(d)
     let id = pools.add(
-      @moondsp.VoicePool(vp.patch, ctx, max_voices=vp.voices) catch {
+      @moondsp.VoicePool(
+        vp.patch,
+        ctx,
+        max_voices=vp.voices,
+        gate_key=@moondsp.Control::Gate,
+      ) catch {
         error => raise InvalidDrum(d, error)
       },
     )
@@ -369,7 +375,12 @@ fn scheduler_with_sounds(
   for i in all_instruments {
     let vp = sounds.instrument(i)
     let id = pools.add(
-      @moondsp.VoicePool(vp.patch, ctx, max_voices=vp.voices) catch {
+      @moondsp.VoicePool(
+        vp.patch,
+        ctx,
+        max_voices=vp.voices,
+        gate_key=@moondsp.Control::Gate,
+      ) catch {
         error => raise InvalidInstrument(i, error)
       },
     )

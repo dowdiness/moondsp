@@ -2,7 +2,7 @@
 package "dowdiness/moondsp/voice"
 
 import {
-  "dowdiness/moondsp/control",
+  "dowdiness/moondsp/control/value",
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph",
   "dowdiness/moondsp/graph/vocab",
@@ -29,35 +29,11 @@ pub impl Show for VoicePoolError
 
 // Types and methods
 #derive(Eq, @debug.Debug)
-pub(all) enum NoteGate {
-  EventEnd
-  AfterSeconds
-}
-pub fn NoteGate::equal(Self, Self) -> Bool
-pub fn NoteGate::not_equal(Self, Self) -> Bool
-pub fn NoteGate::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub struct NoteOnResult {
-  status : NoteOnStatus
-  handle : VoiceHandle
-  gate : NoteGate
-  seconds : Double
+pub(all) enum NoteOnResult {
+  Started(VoiceHandle)
+  PatchRejected
 }
 pub fn NoteOnResult::is_started(Self) -> Bool
-
-#derive(Eq, @debug.Debug)
-pub(all) enum NoteOnStatus {
-  Started
-  PatchRejected
-  InvalidHeldValue
-}
-pub fn NoteOnStatus::equal(Self, Self) -> Bool
-pub fn NoteOnStatus::not_equal(Self, Self) -> Bool
-pub fn NoteOnStatus::output(Self, &Logger) -> Unit
-pub fn NoteOnStatus::to_repr(Self) -> @debug.Repr
-pub fn NoteOnStatus::to_string(Self) -> String
-pub impl Show for NoteOnStatus
 
 #derive(Eq, @debug.Debug)
 type VoiceHandle
@@ -84,54 +60,48 @@ pub fn VoiceParam::equal(Self, Self) -> Bool
 pub fn VoiceParam::not_equal(Self, Self) -> Bool
 pub fn VoiceParam::to_repr(Self) -> @debug.Repr
 
-pub struct VoicePool {
+pub struct VoicePool[K] {
   // private fields
 }
-pub fn VoicePool::VoicePool(@graph.Patch[@control.Control], @dsp.DspContext, max_voices? : Int32) -> Self raise VoicePoolError
-pub fn VoicePool::active_voice_count(Self) -> Int32
-pub fn VoicePool::apply(Self, VoiceHandle, @graph.ControlUpdate[@control.Control]) -> VoiceStatus
-pub fn VoicePool::bindings(Self, @control.Control) -> ReadOnlyArray[@graph.BoundTarget]?
-pub fn[C : @control.ControlSource] VoicePool::check_note_on(Self, C) -> NoteOnStatus
-pub fn VoicePool::control(Self, @control.Control) -> @graph.ParamHandle[@control.Control]?
-pub fn VoicePool::followed_key(Self, VoiceHandle, Int32) -> @control.Control?
-pub fn VoicePool::followed_reader(Self, VoiceHandle, Int32) -> ((Int64, Int64) -> @control.ControlValue)?
-pub fn VoicePool::last_rejection(Self) -> VoiceRejection?
-pub fn VoicePool::last_sanitized_count(Self) -> Int32
-pub fn VoicePool::mark_samples(Self) -> Unit
-pub fn VoicePool::max_voices(Self) -> Int32
-pub fn VoicePool::note_off(Self, VoiceHandle) -> VoiceStatus
-pub fn VoicePool::note_off_all(Self) -> Unit
-pub fn[C : @control.ControlSource] VoicePool::note_on(Self, C) -> NoteOnResult
-pub fn VoicePool::process(Self, output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView, duck_envelope? : @dsp.AudioBuffer) -> Unit
-pub fn VoicePool::set(Self, VoiceHandle, @control.Control, Double) -> VoiceStatus
-pub fn VoicePool::set_patch(Self, @graph.Patch[@control.Control]) -> Unit raise VoicePoolError
-pub fn VoicePool::silence_all(Self) -> Unit
-pub fn VoicePool::silence_voice(Self, VoiceHandle) -> VoiceStatus
-pub fn VoicePool::update_follows(Self, Int64, Int64) -> Unit
-pub fn VoicePool::voice_state(Self, VoiceHandle) -> VoiceState
+pub fn[K : Eq] VoicePool::VoicePool(@graph.Patch[K], @dsp.DspContext, max_voices? : Int32, gate_key? : K) -> Self[K] raise VoicePoolError
+pub fn[K] VoicePool::active_voice_count(Self[K]) -> Int32
+pub fn[K] VoicePool::apply(Self[K], VoiceHandle, @graph.ControlUpdate[K]) -> VoiceStatus
+pub fn[K : Eq] VoicePool::bindings(Self[K], K) -> ReadOnlyArray[@graph.BoundTarget]?
+pub fn[K : Eq, S] VoicePool::check_note_on(Self[K], S, value~ : (S, K) -> @value.ControlValue) -> Bool
+pub fn[K : Eq] VoicePool::control(Self[K], K) -> @graph.ParamHandle[K]?
+pub fn[K : Eq] VoicePool::default_value(Self[K], K) -> Double?
+pub fn[K] VoicePool::followed_key(Self[K], VoiceHandle, Int32) -> K?
+pub fn[K] VoicePool::followed_reader(Self[K], VoiceHandle, Int32) -> ((Int64, Int64) -> @value.ControlValue)?
+pub fn[K] VoicePool::last_rejection(Self[K]) -> VoiceRejection[K]?
+pub fn[K] VoicePool::last_sanitized_count(Self[K]) -> Int32
+pub fn[K] VoicePool::mark_samples(Self[K]) -> Unit
+pub fn[K] VoicePool::max_voices(Self[K]) -> Int32
+pub fn[K] VoicePool::note_off(Self[K], VoiceHandle) -> VoiceStatus
+pub fn[K] VoicePool::note_off_all(Self[K]) -> Unit
+pub fn[K : Eq, S] VoicePool::note_on(Self[K], S, value~ : (S, K) -> @value.ControlValue, reader? : (S, K) -> ((Int64, Int64) -> @value.ControlValue)?) -> NoteOnResult
+pub fn[K] VoicePool::process(Self[K], output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView, duck_envelope? : ArrayView[Float]) -> Unit
+pub fn[K : Eq] VoicePool::set(Self[K], VoiceHandle, K, Double) -> VoiceStatus
+pub fn[K : Eq] VoicePool::set_patch(Self[K], @graph.Patch[K]) -> Unit raise VoicePoolError
+pub fn[K] VoicePool::silence_all(Self[K]) -> Unit
+pub fn[K] VoicePool::silence_voice(Self[K], VoiceHandle) -> VoiceStatus
+pub fn[K] VoicePool::update_follows(Self[K], Int64, Int64) -> Unit
+pub fn[K] VoicePool::voice_state(Self[K], VoiceHandle) -> VoiceState
 
 #derive(Eq, @debug.Debug)
-pub(all) enum VoiceRejection {
+pub(all) enum VoiceRejection[K] {
   InvalidVoiceHandle(VoiceHandle)
-  Patch(@graph.PatchRejection[@control.Control])
-  InvalidHeldValue(@control.Control, Double)
-  MissingHeldAttack
+  Patch(@graph.PatchRejection[K])
 }
-pub fn VoiceRejection::equal(Self, Self) -> Bool
-pub fn VoiceRejection::not_equal(Self, Self) -> Bool
-pub fn VoiceRejection::output(Self, &Logger) -> Unit
-pub fn VoiceRejection::to_repr(Self) -> @debug.Repr
-pub fn VoiceRejection::to_string(Self) -> String
-pub impl Show for VoiceRejection
+pub impl[K : @debug.Debug] Show for VoiceRejection[K]
 
-pub struct VoiceSelection {
+pub struct VoiceSelection[K] {
   // private fields
 }
-pub fn VoiceSelection::VoiceSelection(VoicePool) -> Self
-pub fn VoiceSelection::apply(Self, @graph.ControlUpdate[@control.Control]) -> VoiceStatus
-pub fn VoiceSelection::clear(Self) -> Unit
-pub fn VoiceSelection::length(Self) -> Int32
-pub fn VoiceSelection::push(Self, VoiceHandle) -> VoiceStatus
+pub fn[K] VoiceSelection::VoiceSelection(VoicePool[K]) -> Self[K]
+pub fn[K] VoiceSelection::apply(Self[K], @graph.ControlUpdate[K]) -> VoiceStatus
+pub fn[K] VoiceSelection::clear(Self[K]) -> Unit
+pub fn[K] VoiceSelection::length(Self[K]) -> Int32
+pub fn[K] VoiceSelection::push(Self[K], VoiceHandle) -> VoiceStatus
 
 #derive(Eq, @debug.Debug)
 pub(all) enum VoiceState {

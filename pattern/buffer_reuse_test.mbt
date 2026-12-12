@@ -258,7 +258,9 @@ test "Pat::query_into matches Pat::query across complex nested combinators and b
     @pattern.control(@control.Control::Note, 48.0),
     @pattern.control(@control.Control::Gain, 0.9),
   ]).select_control(@control.Control::Note, value=48.0)
-  let cont = @pattern.continuous(@control.Control::Lpf, t => 200.0 + t * 100.0)
+  let cont = @pattern.continuous(@control.Control::LowpassCutoff, t => {
+    200.0 + t * 100.0
+  })
 
   let complex = @pattern.stack([
     melody, pulse, modulated, filtered, selected, cont,
@@ -339,7 +341,7 @@ test "Pat::query_into and PlaybackPattern::query_for_entry_into match query acro
   // Continuous and one-shot control buses merged via MergeControl.
   let lpf_bus = @pattern.PatternDoc::continuous(
     id=pid("lpf"),
-    key=@control.Control::Lpf,
+    key=@control.Control::LowpassCutoff,
     f=(t, _before) => 400.0 + (t - t.floor()) * 2000.0,
     signature="ramp_lpf",
     period=Some(@pattern.Period::one()),

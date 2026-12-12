@@ -98,22 +98,22 @@ pub fn continuous(
 
 ///|
 pub fn lowpass(frequency_hz : Double, resonance? : Double) -> Pat[ControlMap] {
-  let cutoff = ControlMap::single(Lpf, frequency_hz)
+  let cutoff = ControlMap::single(LowpassCutoff, frequency_hz)
   controls(
     match resonance {
       None => cutoff
-      Some(q) => cutoff.set(LpfResonance, q)
+      Some(q) => cutoff.set(LowpassResonance, q)
     },
   )
 }
 
 ///|
 pub fn highpass(frequency_hz : Double, resonance? : Double) -> Pat[ControlMap] {
-  let cutoff = ControlMap::single(Hpf, frequency_hz)
+  let cutoff = ControlMap::single(HighpassCutoff, frequency_hz)
   controls(
     match resonance {
       None => cutoff
-      Some(q) => cutoff.set(HpfResonance, q)
+      Some(q) => cutoff.set(HighpassResonance, q)
     },
   )
 }

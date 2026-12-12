@@ -4,6 +4,7 @@ package "dowdiness/moondsp/pattern"
 import {
   "dowdiness/incr/types",
   "dowdiness/moondsp/control",
+  "dowdiness/moondsp/control/value",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
@@ -83,8 +84,8 @@ pub fn ControlTrace::change_end(Self) -> @time.Rational?
 pub fn ControlTrace::period(Self) -> Period?
 pub fn ControlTrace::placed(Self, Placement) -> Self
 pub fn ControlTrace::tail_period(Self) -> Period?
-pub fn ControlTrace::value_at(Self, @time.Rational) -> @control.ControlValue
-pub fn ControlTrace::value_before(Self, @time.Rational) -> @control.ControlValue
+pub fn ControlTrace::value_at(Self, @time.Rational) -> @value.ControlValue
+pub fn ControlTrace::value_before(Self, @time.Rational) -> @value.ControlValue
 
 pub struct Controls {
   // private fields
@@ -95,10 +96,10 @@ pub fn Controls::material_origin(Self) -> @time.Rational
 pub fn Controls::material_rate(Self) -> @time.Rational
 pub fn Controls::on_playback_clock(Self, @time.Rational) -> Self
 pub fn Controls::placed(Self, Placement) -> Self
-pub fn Controls::reader(Self, @control.Control) -> ((Int64, Int64) -> @control.ControlValue)?
+pub fn Controls::reader(Self, @control.Control) -> ((Int64, Int64) -> @value.ControlValue)?
 pub fn Controls::signal_source(Self, @control.Control) -> @identity.SourceAtomId?
+pub fn Controls::value(Self, @control.Control) -> @value.ControlValue
 pub fn Controls::values(Self) -> ControlMap
-pub impl @control.ControlSource for Controls
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CostCulprit {

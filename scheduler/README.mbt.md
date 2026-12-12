@@ -273,7 +273,7 @@ test "edit orchestration stages a replacement and reconciles active voices" {
     )
     osc.apply_envelope(env, level=1.0)
   })
-  let pool = @moondsp.VoicePool(patch, ctx, max_voices=4)
+  let pool = @moondsp.VoicePool(patch, ctx, max_voices=4, gate_key=Gate)
   let pools = @scheduler.VoicePools::VoicePools()
   let lead_pool = pools.add(pool)
   let sched = try! @scheduler.PatternScheduler::PatternScheduler(

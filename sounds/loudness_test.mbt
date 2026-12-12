@@ -13,7 +13,12 @@ fn measure_template_levels(
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  let pool = @moondsp.VoicePool(template, ctx, max_voices=2)
+  let pool = @moondsp.VoicePool(
+    template,
+    ctx,
+    max_voices=2,
+    gate_key=@moondsp.Control::Gate,
+  )
   let output = @moondsp.StereoBuffer::filled(128)
   let controls : Map[@moondsp.Control, Double] = Map([
     (@moondsp.Control::Gain, 1.0),
@@ -23,7 +28,7 @@ fn measure_template_levels(
     Some(hz) => controls[@moondsp.Control::Note] = hz
     None => ()
   }
-  assert_true(pool.note_on(controls).is_started())
+  assert_true(pool.note_on(controls, value=map_control_value).is_started())
   let mut peak = 0.0
   let mut sum_sq = 0.0
   let blocks = 188 // ~0.5 s at 48 kHz (one quarter note at 120 BPM)
@@ -153,7 +158,12 @@ fn measure_template_with_controls(
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  let pool = @moondsp.VoicePool(template, ctx, max_voices=2)
+  let pool = @moondsp.VoicePool(
+    template,
+    ctx,
+    max_voices=2,
+    gate_key=@moondsp.Control::Gate,
+  )
   let output = @moondsp.StereoBuffer::filled(128)
   let controls : Map[@moondsp.Control, Double] = Map([
     (@moondsp.Control::Gain, 1.0),
@@ -162,7 +172,7 @@ fn measure_template_with_controls(
   for pair in extra {
     controls[pair.0] = pair.1
   }
-  assert_true(pool.note_on(controls).is_started())
+  assert_true(pool.note_on(controls, value=map_control_value).is_started())
   let mut peak = 0.0
   let mut sum_sq = 0.0
   let blocks = 188
@@ -190,7 +200,7 @@ test "drum patches respond to shared filter and envelope controls" {
   let hh_patch = sounds.drum(@sound.Drum::parse("hh").unwrap()).patch()
   let hh_dry = measure_template_with_controls(hh_patch, [])
   let hh_lpf = measure_template_with_controls(hh_patch, [
-    (@moondsp.Control::Lpf, 400.0),
+    (@moondsp.Control::LowpassCutoff, 400.0),
   ])
   assert_true(to_db(hh_lpf.rms) < to_db(hh_dry.rms) - 18.0)
 
@@ -198,7 +208,7 @@ test "drum patches respond to shared filter and envelope controls" {
   let bd_patch = sounds.drum(@sound.Drum::parse("bd").unwrap()).patch()
   let bd_dry = measure_template_with_controls(bd_patch, [])
   let bd_hpf = measure_template_with_controls(bd_patch, [
-    (@moondsp.Control::Hpf, 2000.0),
+    (@moondsp.Control::HighpassCutoff, 2000.0),
   ])
   assert_true(to_db(bd_hpf.rms) < to_db(bd_dry.rms) - 18.0)
 
@@ -209,4 +219,15 @@ test "drum patches respond to shared filter and envelope controls" {
     (@moondsp.Control::Decay, 0.35),
   ])
   assert_true(to_db(sd_long.rms) > to_db(sd_dry.rms) + 3.0)
+}
+
+///|
+fn map_control_value(
+  controls : Map[@moondsp.Control, Double],
+  key : @moondsp.Control,
+) -> @moondsp.ControlValue {
+  match controls.get(key) {
+    Some(v) => @moondsp.ControlValue::of(v)
+    None => @moondsp.ControlValue::absent()
+  }
 }

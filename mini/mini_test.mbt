@@ -240,7 +240,12 @@ test "parse lpf and hpf methods merges cutoff and optional resonance controls" {
   assert_eq(drum_of(events[0].value), Some("bd"))
   assert_eq(
     events[0].value.controls.entries(),
-    Map([(Lpf, 200), (LpfResonance, 2), (Hpf, 40), (HpfResonance, 0.5)]),
+    Map([
+      (LowpassCutoff, 200),
+      (LowpassResonance, 2),
+      (HighpassCutoff, 40),
+      (HighpassResonance, 0.5),
+    ]),
   )
 }
 
@@ -249,8 +254,8 @@ test "filter resonance accepts any finite positive value" {
   let high_q = query_one_cycle(
     @mini.parse("note(\"C4\").lpf(800, 64).hpf(80, 128)"),
   )
-  assert_eq(high_q[0].value.controls.get(LpfResonance), Some(64.0))
-  assert_eq(high_q[0].value.controls.get(HpfResonance), Some(128.0))
+  assert_eq(high_q[0].value.controls.get(LowpassResonance), Some(64.0))
+  assert_eq(high_q[0].value.controls.get(HighpassResonance), Some(128.0))
   for source in ["note(\"C4\").lpf(800, 0)", "note(\"C4\").hpf(80, -1)"] {
     match try_parse(source) {
       Ok(_) => abort("expected invalid filter resonance to fail")
@@ -278,7 +283,7 @@ test "parse room method adds a shared reverb send" {
   let events = query_one_cycle(pat)
   inspect(events.length(), content="1")
   assert_true(drum_of(events[0].value) == Some("bd"))
-  guard events[0].value.controls.get(Room) is Some(send) else {
+  guard events[0].value.controls.get(ReverbSend) is Some(send) else {
     abort("expected room send")
   }
   assert_true((send - 0.625).abs() < 0.000001)
@@ -351,7 +356,12 @@ test "parse_snapshot lowers filter resonance through PatternDoc" {
   assert_eq(drum_of(events[0].value), Some("bd"))
   assert_eq(
     events[0].value.controls.entries(),
-    Map([(Lpf, 200), (LpfResonance, 2), (Hpf, 40), (HpfResonance, 0.5)]),
+    Map([
+      (LowpassCutoff, 200),
+      (LowpassResonance, 2),
+      (HighpassCutoff, 40),
+      (HighpassResonance, 0.5),
+    ]),
   )
 }
 
@@ -380,8 +390,8 @@ test "parse_snapshot supports repeated lpf values in PatternDoc" {
     @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
   inspect(events.length(), content="2")
-  assert_true(events[0].value.controls.get(Lpf) == Some(200.0))
-  assert_true(events[1].value.controls.get(Lpf) == Some(200.0))
+  assert_true(events[0].value.controls.get(LowpassCutoff) == Some(200.0))
+  assert_true(events[1].value.controls.get(LowpassCutoff) == Some(200.0))
 }
 
 ///|
@@ -392,7 +402,7 @@ test "parse_snapshot supports repeated hpf chain in PatternDoc" {
   )
   inspect(events.length(), content="1")
   assert_true(drum_of(events[0].value) == Some("bd"))
-  assert_true(events[0].value.controls.get(Hpf) == Some(200.0))
+  assert_true(events[0].value.controls.get(HighpassCutoff) == Some(200.0))
 }
 
 ///|
@@ -485,7 +495,7 @@ test "reparsing lpf edit preserves sound atom id" {
   )
   inspect(events.length(), content="1")
   assert_true(drum_of(events[0].value) == Some("bd"))
-  assert_true(events[0].value.controls.get(Lpf) == Some(300.0))
+  assert_true(events[0].value.controls.get(LowpassCutoff) == Some(300.0))
 }
 
 ///|
@@ -2718,7 +2728,7 @@ test "parse delay method adds a shared stereo delay send" {
   let events = query_one_cycle(pat)
   inspect(events.length(), content="1")
   assert_true(drum_of(events[0].value) == Some("bd"))
-  guard events[0].value.controls.get(Delay) is Some(send) else {
+  guard events[0].value.controls.get(DelaySend) is Some(send) else {
     abort("expected delay send")
   }
   assert_true((send - 0.625).abs() < 0.000001)
@@ -2747,7 +2757,7 @@ test "delay send accepts constants, patterns, and signals in range, and rejects 
     assert_true(try_parse(source) is Ok(_), msg=source)
   }
   let one = query_one_cycle(@mini.parse("note(\"C4\").delay(0.4)"))
-  assert_eq(one[0].value.controls.get(Delay), Some(0.4))
+  assert_eq(one[0].value.controls.get(DelaySend), Some(0.4))
   assert_true(try_parse("note(\"C4\").delay(0.4, 0.5)") is Err(_))
 }
 
@@ -2934,9 +2944,7 @@ test ".duck() parses constant depth, modulated signals, and rejects out-of-range
   let draft = @mini.Draft("note(\"C3\").s(\"pad\").duck(0.6)")
   let events = draft_snapshot(draft).query(draft_arc())
   assert_eq(events.length(), 1)
-  let duck_depth = @control.ControlSource::value(events[0].controls(), Duck).unwrap_or(
-    -1.0,
-  )
+  let duck_depth = events[0].controls().value(Duck).unwrap_or(-1.0)
   assert_true((duck_depth - 0.6).abs() < 1.0e-9)
 
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
@@ -2975,11 +2983,8 @@ test ".every() accepts general transforms, dot-chains, and bare rev" {
   let c1 = lpf_snap.query(
     @pattern.TimeSpan(@time.Rational::from_int(1), @time.Rational::from_int(2)),
   )
-  assert_eq(
-    @control.ControlSource::value(c0[0].controls(), Lpf).get(),
-    Some(800.0),
-  )
-  assert_eq(@control.ControlSource::value(c1[0].controls(), Lpf).get(), None)
+  assert_eq(c0[0].controls().value(LowpassCutoff).get(), Some(800.0))
+  assert_eq(c1[0].controls().value(LowpassCutoff).get(), None)
 
   // Dot-chained transform inside every()
   let chained = @mini.Draft("note(\"60\").every(4, fast(2).gain(0.5))")
@@ -2991,15 +2996,9 @@ test ".every() accepts general transforms, dot-chains, and bare rev" {
     @pattern.TimeSpan(@time.Rational::from_int(1), @time.Rational::from_int(2)),
   )
   assert_eq(ch_c0.length(), 2)
-  assert_eq(
-    @control.ControlSource::value(ch_c0[0].controls(), Gain).get(),
-    Some(0.5),
-  )
+  assert_eq(ch_c0[0].controls().value(Gain).get(), Some(0.5))
   assert_eq(ch_c1.length(), 1)
-  assert_eq(
-    @control.ControlSource::value(ch_c1[0].controls(), Gain).get(),
-    None,
-  )
+  assert_eq(ch_c1[0].controls().value(Gain).get(), None)
 
   // degradeBy inside every()
   assert_true(compile_text("s(\"bd sd\").every(4, degradeBy(0.5))") is Ok(_))
@@ -3010,14 +3009,8 @@ test ".every() accepts general transforms, dot-chains, and bare rev" {
   let jux_lpf = @mini.Draft("note(\"60\").jux(lpf(600))")
   let jux_events = draft_snapshot(jux_lpf).query(draft_arc())
   assert_eq(jux_events.length(), 2)
-  assert_eq(
-    @control.ControlSource::value(jux_events[0].controls(), Lpf).get(),
-    None,
-  )
-  assert_eq(
-    @control.ControlSource::value(jux_events[1].controls(), Lpf).get(),
-    Some(600.0),
-  )
+  assert_eq(jux_events[0].controls().value(LowpassCutoff).get(), None)
+  assert_eq(jux_events[1].controls().value(LowpassCutoff).get(), Some(600.0))
   assert_true(compile_text("note(\"60\").jux(fast(2).gain(0.5))") is Ok(_))
 }
 
@@ -3035,14 +3028,8 @@ test ".slice() computes exact slice bounds, preserves rests and LFO buses, and r
   ]
   for i, bounds in expected_bounds {
     let (exp_begin, exp_end) = bounds
-    assert_eq(
-      @control.ControlSource::value(events[i].controls(), Begin).get(),
-      Some(exp_begin),
-    )
-    assert_eq(
-      @control.ControlSource::value(events[i].controls(), End).get(),
-      Some(exp_end),
-    )
+    assert_eq(events[i].controls().value(Begin).get(), Some(exp_begin))
+    assert_eq(events[i].controls().value(End).get(), Some(exp_end))
   }
 
   // Right-driven structure retriggers pitched notes across the cycle
@@ -3070,9 +3057,7 @@ test ".slice() computes exact slice bounds, preserves rests and LFO buses, and r
   )
   let lfo_events = draft_snapshot(lfo_sliced).query(draft_arc())
   assert_eq(lfo_events.length(), 4)
-  assert_true(
-    @control.ControlSource::reader(lfo_events[0].controls(), Lpf) is Some(_),
-  )
+  assert_true(lfo_events[0].controls().reader(LowpassCutoff) is Some(_))
 
   // Invalid slice arguments
   for
@@ -3094,27 +3079,15 @@ test ".loopAt() slows pattern, sets LoopCycles, composes with .slice(), and reje
   assert_eq(c0.length(), 1)
   assert_eq(c0[0].event().whole.unwrap().begin, @time.Rational(0L, 1L))
   assert_eq(c0[0].event().whole.unwrap().end_, @time.Rational(2L, 1L))
-  assert_eq(
-    @control.ControlSource::value(c0[0].controls(), LoopCycles).get(),
-    Some(2.0),
-  )
+  assert_eq(c0[0].controls().value(LoopCycles).get(), Some(2.0))
 
   // Composing .loopAt(2).slice(8, "0 3 [1 2] 7") preserves LoopCycles and sets slice bounds
   let combo = @mini.Draft("s(\"ping\").loopAt(2).slice(8, \"0 3 [1 2] 7\")")
   let combo_events = draft_snapshot(combo).query(draft_arc())
   assert_eq(combo_events.length(), 5)
-  assert_eq(
-    @control.ControlSource::value(combo_events[0].controls(), LoopCycles).get(),
-    Some(2.0),
-  )
-  assert_eq(
-    @control.ControlSource::value(combo_events[0].controls(), Begin).get(),
-    Some(0.0),
-  )
-  assert_eq(
-    @control.ControlSource::value(combo_events[0].controls(), End).get(),
-    Some(0.125),
-  )
+  assert_eq(combo_events[0].controls().value(LoopCycles).get(), Some(2.0))
+  assert_eq(combo_events[0].controls().value(Begin).get(), Some(0.0))
+  assert_eq(combo_events[0].controls().value(End).get(), Some(0.125))
 
   // Non-positive loopAt values fail
   for invalid in ["s(\"ping\").loopAt(0)", "s(\"ping\").loopAt(-2)"] {

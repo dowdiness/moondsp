@@ -3,12 +3,12 @@ test "editing event controls leaves source content unchanged" {
   let source = @pattern.control(Note, 60.0)
   let arc = span(0, 1, 1, 1)
   let value = source.query(arc)[0].value
-  let with_lpf = value.set(Lpf, 800.0)
+  let with_lpf = value.set(LowpassCutoff, 800.0)
   let replaced = with_lpf.merge(@pattern.ControlMap::single(Note, 72.0))
   let exported = replaced.entries()
   exported[Note] = 12.0
-  assert_eq(with_lpf.entries(), Map([(Note, 60.0), (Lpf, 800.0)]))
-  assert_eq(replaced.entries(), Map([(Note, 72.0), (Lpf, 800.0)]))
+  assert_eq(with_lpf.entries(), Map([(Note, 60.0), (LowpassCutoff, 800.0)]))
+  assert_eq(replaced.entries(), Map([(Note, 72.0), (LowpassCutoff, 800.0)]))
   assert_eq(source.query(arc)[0].value.entries(), Map([(Note, 60.0)]))
   assert_true(source.same_content(@pattern.control(Note, 60.0)))
 }

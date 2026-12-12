@@ -35,14 +35,14 @@ fn bench_template() -> @moondsp.Patch[@moondsp.Control] raise {
 fn bench_pool(
   template : @moondsp.Patch[@moondsp.Control],
   ctx : @moondsp.DspContext,
-) -> @moondsp.VoicePool raise {
-  @moondsp.VoicePool(template, ctx, max_voices=16)
+) -> @moondsp.VoicePool[@control.Control] raise {
+  @moondsp.VoicePool(template, ctx, max_voices=16, gate_key=Gate)
 }
 
 ///|
 fn bench_scheduler(
   ctx : @moondsp.DspContext,
-  pool : @moondsp.VoicePool,
+  pool : @moondsp.VoicePool[@control.Control],
 ) -> PatternScheduler raise {
   let pools = VoicePools()
   let only = pools.add(pool)

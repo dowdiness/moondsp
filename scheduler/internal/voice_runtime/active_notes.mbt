@@ -190,17 +190,17 @@ fn ActiveNote::expires_at(self : ActiveNote, sample : Int64) -> Bool {
 }
 
 ///|
-fn ActiveNote::note_off(
+fn[K] ActiveNote::note_off(
   self : ActiveNote,
-  pools : Array[@voice.VoicePool],
+  pools : Array[@voice.VoicePool[K]],
 ) -> Unit {
   ignore(pools[self.instrument].note_off(self.handle))
 }
 
 ///|
-fn ActiveNote::silence(
+fn[K] ActiveNote::silence(
   self : ActiveNote,
-  pools : Array[@voice.VoicePool],
+  pools : Array[@voice.VoicePool[K]],
 ) -> Unit {
   ignore(pools[self.instrument].silence_voice(self.handle))
 }
@@ -268,9 +268,9 @@ fn ActiveNotes::swap_remove_at(self : ActiveNotes, index : Int32) -> Unit {
 }
 
 ///|
-pub fn ActiveNotes::expire_at_sample(
+pub fn[K] ActiveNotes::expire_at_sample(
   self : ActiveNotes,
-  pools : Array[@voice.VoicePool],
+  pools : Array[@voice.VoicePool[K]],
   sample : Int64,
 ) -> Unit {
   let mut i = 0
@@ -303,10 +303,10 @@ pub fn ActiveNotes::matching_count(
 ///|
 /// Remove voices whose origin matches `scope`, without allocating a matcher
 /// closure.
-pub fn[S : @model.VoiceScope] ActiveNotes::remove_matching_scope(
+pub fn[K, S : @model.VoiceScope] ActiveNotes::remove_matching_scope(
   self : ActiveNotes,
   scope : S,
-  pools : Array[@voice.VoicePool],
+  pools : Array[@voice.VoicePool[K]],
   silence~ : Bool,
 ) -> Int32 {
   let mut count = 0
@@ -331,11 +331,11 @@ pub fn[S : @model.VoiceScope] ActiveNotes::remove_matching_scope(
 /// Choose the matching voices of `instrument` in `selection`, a selection of
 /// that instrument's pool; `None` when each sounds, otherwise why not.
 /// Allocates nothing.
-pub fn ActiveNotes::select_voices(
+pub fn[K] ActiveNotes::select_voices(
   self : ActiveNotes,
   matches : (@model.VoiceOrigin) -> Bool,
   instrument : Int32,
-  selection : @voice.VoiceSelection,
+  selection : @voice.VoiceSelection[K],
 ) -> @voice.VoiceStatus {
   for i in 0..<self.len {
     let note = self.notes[i]
@@ -350,11 +350,11 @@ pub fn ActiveNotes::select_voices(
 ///|
 /// Choose the voices of `instrument` matching `scope` in `selection`, without
 /// allocating a matcher closure.
-pub fn[S : @model.VoiceScope] ActiveNotes::select_voices_scope(
+pub fn[K, S : @model.VoiceScope] ActiveNotes::select_voices_scope(
   self : ActiveNotes,
   scope : S,
   instrument : Int32,
-  selection : @voice.VoiceSelection,
+  selection : @voice.VoiceSelection[K],
 ) -> @voice.VoiceStatus {
   for i in 0..<self.len {
     let note = self.notes[i]

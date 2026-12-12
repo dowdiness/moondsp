@@ -402,17 +402,12 @@ priv struct Onset {
 }
 
 ///|
-impl @control.ControlSource for Onset with fn value(self, key) {
+fn Onset::value(self : Onset, key : @control.Control) -> @control.ControlValue {
   match key {
     Note => @control.ControlValue::of(self.values[0])
-    Lpf => @control.ControlValue::of(self.values[1])
+    LowpassCutoff => @control.ControlValue::of(self.values[1])
     _ => @control.ControlValue::absent()
   }
-}
-
-///|
-impl @control.ControlSource for Onset with fn reader(_, _) {
-  None
 }
 
 ///|
@@ -426,7 +421,7 @@ fn onset_template() -> @graph.Patch[@control.Control] {
     let filter = osc.lowpass(
       cutoff_hz=3000.0,
       q=0.9,
-      cutoff_bind=@graph.ParamBind(Lpf),
+      cutoff_bind=@graph.ParamBind(LowpassCutoff),
     )
     let env = b.adsr(
       gate=b.gate(Gate),
@@ -443,8 +438,8 @@ fn onset_template() -> @graph.Patch[@control.Control] {
 
 ///|
 /// A pool of 4 voices of `onset_template`.
-fn onset_pool(context : @dsp.DspContext) -> @voice.VoicePool {
-  @voice.VoicePool(onset_template(), context, max_voices=4) catch {
+fn onset_pool(context : @dsp.DspContext) -> @voice.VoicePool[@control.Control] {
+  @voice.VoicePool(onset_template(), context, max_voices=4, gate_key=Gate) catch {
     _ => abort("pool")
   }
 }
@@ -464,7 +459,7 @@ pub fn voice_onsets(notes : Int32) -> Double {
   for i in 0..<notes {
     onset.values[0] = 48.0 + (i % 12).to_double()
     onset.values[1] = 500.0 + (i % 9).to_double() * 100.0
-    guard pool.note_on(onset) is { status: Started, handle, .. } else {
+    guard pool.note_on(onset, value=Onset::value) is Started(handle) else {
       abort("note_on")
     }
     left.fill(0.0)
@@ -498,13 +493,13 @@ pub fn voice_onsets_rejected(notes : Int32) -> Double {
     onset.values[0] = 48.0 + (i % 12).to_double()
     if i % 2 == 0 {
       onset.values[1] = 500.0 + (i % 9).to_double() * 100.0
-      guard pool.note_on(onset) is { status: Started, handle, .. } else {
+      guard pool.note_on(onset, value=Onset::value) is Started(handle) else {
         abort("note_on")
       }
       last_handle = handle
     } else {
       onset.values[1] = 30000.0
-      guard pool.note_on(onset).status is PatchRejected else {
+      guard pool.note_on(onset, value=Onset::value) is PatchRejected else {
         abort("rejected note_on")
       }
     }
@@ -528,24 +523,23 @@ priv struct HeldOnset {
 }
 
 ///|
-impl @control.ControlSource for HeldOnset with fn value(self, key) {
+fn HeldOnset::value(
+  self : HeldOnset,
+  key : @control.Control,
+) -> @control.ControlValue {
   match key {
     Note => @control.ControlValue::of(self.values[0])
     Attack => @control.ControlValue::of(self.values[1])
-    Hold => @control.ControlValue::of(self.values[2])
+    Decay => @control.ControlValue::of(0.0)
+    Sustain => @control.ControlValue::of(1.0)
     _ => @control.ControlValue::absent()
   }
 }
 
 ///|
-impl @control.ControlSource for HeldOnset with fn reader(_, _) {
-  None
-}
-
-///|
 /// A pool of 4 voices whose template binds all four envelope keys, so a note
 /// that carries a hold gates for its attack and hold.
-fn held_pool(context : @dsp.DspContext) -> @voice.VoicePool {
+fn held_pool(context : @dsp.DspContext) -> @voice.VoicePool[@control.Control] {
   let template : @graph.Patch[@control.Control] = @graph.Patch::build(b => {
     let osc = b.saw(
       b.param(@control.Control::Note, default=220.0, unit=MidiToHz),
@@ -565,7 +559,7 @@ fn held_pool(context : @dsp.DspContext) -> @voice.VoicePool {
   }) catch {
     _ => abort("bind held voice")
   }
-  @voice.VoicePool(template, context, max_voices=4) catch {
+  @voice.VoicePool(template, context, max_voices=4, gate_key=Gate) catch {
     _ => abort("held pool")
   }
 }
@@ -587,11 +581,10 @@ pub fn voice_held_onsets(notes : Int32) -> Double {
     onset.values[0] = 48.0 + (i % 12).to_double()
     onset.values[1] = 0.0005 + (i % 5).to_double() * 0.0005
     onset.values[2] = 0.001 + (i % 7).to_double() * 0.001
-    guard pool.note_on(onset)
-      is { status: Started, handle, gate: AfterSeconds, seconds, } else {
+    guard pool.note_on(onset, value=HeldOnset::value) is Started(handle) else {
       abort("held note_on")
     }
-    sum = sum + seconds
+    sum = sum + onset.values[1] + onset.values[2]
     left.fill(0.0)
     right.fill(0.0)
     pool.process(output=output.mut_view())
@@ -609,13 +602,13 @@ pub fn voice_held_onsets(notes : Int32) -> Double {
 /// Three sounding voices of `onset_template`, the onset values of the last
 /// note staying in `onset`.
 fn sounding_voices(
-  pool : @voice.VoicePool,
+  pool : @voice.VoicePool[@control.Control],
   onset : Onset,
 ) -> FixedArray[@voice.VoiceHandle] {
   FixedArray::makei(3, i => {
     onset.values[0] = 48.0 + i.to_double()
     onset.values[1] = 800.0
-    guard pool.note_on(onset) is { status: Started, handle, .. } else {
+    guard pool.note_on(onset, value=Onset::value) is Started(handle) else {
       abort("note_on")
     }
     handle
@@ -634,7 +627,7 @@ pub fn voice_controls(blocks : Int32) -> Double {
     values: FixedArray::make(2, 0.0),
   })
   let note = pool.control(Note).unwrap()
-  let cutoff = pool.control(Lpf).unwrap()
+  let cutoff = pool.control(LowpassCutoff).unwrap()
   let batch = batch(2)
   let selection = @voice.VoiceSelection(pool)
   let output = @dsp.StereoBuffer::filled(128)
@@ -668,14 +661,14 @@ pub fn voice_controls(blocks : Int32) -> Double {
 pub fn voice_controls_rejected(blocks : Int32) -> Double {
   let context = context()
   let template = onset_template()
-  let pool = @voice.VoicePool(template, context, max_voices=4) catch {
+  let pool = @voice.VoicePool(template, context, max_voices=4, gate_key=Gate) catch {
     _ => abort("pool")
   }
   let handles = sounding_voices(pool, Onset::{
     values: FixedArray::make(2, 0.0),
   })
   let note = pool.control(Note).unwrap()
-  let cutoff = pool.control(Lpf).unwrap()
+  let cutoff = pool.control(LowpassCutoff).unwrap()
   let gate = template.gate_control(Gate).unwrap()
   let unstarted = @voice.VoiceHandle::from_parts(slot=-1, generation=-1)
   let batch = batch(2)

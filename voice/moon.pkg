@@ -1,5 +1,5 @@
 import {
-  "dowdiness/moondsp/control",
+  "dowdiness/moondsp/control/value",
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph",
   "moonbitlang/core/bench",
@@ -8,5 +8,6 @@ import {
 }
 
 import {
+  "dowdiness/moondsp/control",
   "moonbitlang/quickcheck" @qc,
 } for "test"

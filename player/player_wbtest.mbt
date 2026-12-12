@@ -261,7 +261,7 @@ test "a player counts the non-finite samples its voices' graphs replaced" {
 /// store, with its low-pass at `lowpass_cutoff_hz` and its voice gain at `gain`. The
 /// note's controls are set by key, so the pool is tested without a score.
 fn sampler_energy(
-  pool : @moondsp.VoicePool,
+  pool : @moondsp.VoicePool[@moondsp.Control],
   _ctx : @moondsp.DspContext,
   lowpass_cutoff_hz~ : Double = 18000.0,
   gain~ : Double = 1.0,
@@ -270,10 +270,10 @@ fn sampler_energy(
   pool.silence_all()
   let controls : Map[@moondsp.Control, Double] = Map([
     (SampleNumber, 0.0),
-    (Lpf, lowpass_cutoff_hz),
+    (LowpassCutoff, lowpass_cutoff_hz),
     (Gain, gain),
   ])
-  assert_true(pool.note_on(controls).is_started())
+  assert_true(pool.note_on(controls, value=map_control_value).is_started())
   let output = @moondsp.StereoBuffer::filled(128)
   let mut energy = 0.0
   for _ in 0..<blocks {
@@ -310,8 +310,13 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
       level: 1.0,
       voices: 4,
     } : SamplerVoice).to_patch()
-  let pool = @moondsp.VoicePool(sampler.patch, ctx, max_voices=sampler.voices)
-  assert_eq(pool.bindings(Lpf).map(b => b.length()), Some(1))
+  let pool = @moondsp.VoicePool(
+    sampler.patch,
+    ctx,
+    max_voices=sampler.voices,
+    gate_key=@moondsp.Control::Gate,
+  )
+  assert_eq(pool.bindings(LowpassCutoff).map(b => b.length()), Some(1))
   // The sample's pitch; the envelope's gate is under `Gate`.
   assert_eq(pool.bindings(Note).map(b => b.length()), Some(1))
   assert_eq(pool.bindings(Gate).map(b => b.length()), Some(1))
@@ -487,15 +492,15 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
         mode=@moondsp.BiquadMode::LowPass,
         cutoff_hz=8000.0,
         q=2.0,
-        cutoff_bind=@moondsp.ParamBind(Lpf),
-        q_bind=@moondsp.ParamBind(LpfResonance),
+        cutoff_bind=@moondsp.ParamBind(LowpassCutoff),
+        q_bind=@moondsp.ParamBind(LowpassResonance),
       )
       let hpf = lpf.biquad(
         mode=@moondsp.BiquadMode::HighPass,
         cutoff_hz=20.0,
         q=0.707,
-        cutoff_bind=@moondsp.ParamBind(Hpf),
-        q_bind=@moondsp.ParamBind(HpfResonance),
+        cutoff_bind=@moondsp.ParamBind(HighpassCutoff),
+        q_bind=@moondsp.ParamBind(HighpassResonance),
       )
       hpf.apply_envelope(env, level=1.0).gain(1.0)
     })
@@ -1485,5 +1490,16 @@ test ".duck() applied to a stack does not self-duck the kick trigger" {
         pad_only_ducked.output().right()[sample_index],
       )
     }
+  }
+}
+
+///|
+fn map_control_value(
+  controls : Map[@moondsp.Control, Double],
+  key : @moondsp.Control,
+) -> @moondsp.ControlValue {
+  match controls.get(key) {
+    Some(v) => @moondsp.ControlValue::of(v)
+    None => @moondsp.ControlValue::absent()
   }
 }

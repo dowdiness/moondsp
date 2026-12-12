@@ -4,7 +4,7 @@
 /// browser's AudioWorklet and an offline renderer drive it the same way.
 pub struct Player {
   priv scheduler : @scheduler.PatternScheduler
-  priv sampler_pool : @moondsp.VoicePool
+  priv sampler_pool : @moondsp.VoicePool[@moondsp.Control]
   priv context : @moondsp.DspContext
   priv reverb : @moondsp.StereoReverb
   priv delay : @moondsp.StereoDelay

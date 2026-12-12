@@ -23,6 +23,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **Make `VoicePool[K]` generic, decouple `voice/` from `control`, unify held-note policy in `scheduler`, and rename ambiguous `Control` shorthand variants (Phase 3, part 3b; #555):**
+  - Extracted `ControlValue` into zero-dependency leaf package `dowdiness/moondsp/control/value` (re-exported by `control` and root `moondsp`) so `voice/` has zero production dependency on the 23-variant `.mini` `Control` enum; tightened `scripts/check-architecture-boundaries.sh` to enforce this boundary.
+  - Deleted `ControlSource` trait and exposed direct `Controls::value` / `Controls::reader` methods on `pattern::Controls`.
+  - Parameterized `VoicePool[K]`, `VoiceSelection[K]`, and `VoiceRejection[K]` over key type `K` with optional `gate_key? : K`, zero-allocation pull-based `note_on(source, value~, reader?=no_reader) -> NoteOnResult` / `check_note_on(source, value~) -> Bool`, `#valtype pub(all) enum NoteOnResult { Started(VoiceHandle); PatchRejected }` (removing redundant `NoteOnStatus`), and read-only `duck_envelope~ : ArrayView[Float]` in `VoicePool::process`.
+  - Moved `.mini` held-note policy (`Hold`/`Attack`/`Decay`/`Sustain`/`Release` duration gating and `NoteGate`) and `Control::follows()` filtering out of `voice/` and unified them in `scheduler/`.
+  - Decoupled `clap_engine/` from `@control.Control` via its own private `ClapControl` enum and `VoicePool[ClapControl]`.
+  - Renamed ambiguous `.mini` shorthand variants on `control::Control`: `Room` → `ReverbSend`, `Delay` → `DelaySend`, `Lpf` → `LowpassCutoff`, `LpfResonance` → `LowpassResonance`, `Hpf` → `HighpassCutoff`, `HpfResonance` → `HighpassResonance` (preserving `Control::name()` wire strings `"room"`, `"delay"`, `"lpf"`, etc.).
+
 - **Unify block processing verbs, split read-only `StereoView` vs mutable `MutStereoView`, unify `output() -> StereoView`, and isolate `mini::WireLookup` (Phase 3, part 3a; #555):**
   - Split `@dsp.StereoView` into read-only `#valtype StereoView` (`ArrayView[Float]` pair, `StereoBuffer::as_view`) and mutable `#valtype MutStereoView` (`MutArrayView[Float]` pair, `StereoBuffer::mut_view`, `MutStereoView::as_view(start?, end?)`), matching MoonBit's `ArrayView` / `MutArrayView` convention. Updated `StereoReverb::process` and `StereoDelay::process` to take read-only `input~ : StereoView` and mutable `output~ : MutStereoView`, and `MasterDynamics::process`, `VoicePool::process`, and `PatternScheduler::process` to take `MutStereoView` (with `MutStereoView::empty()` defaults for omitted send buses).
   - Unified output reading onto zero-allocation cached `output() -> @dsp.StereoView` across `PatchRuntime`, `Player`, and `Performance`, removing the duplicate `PatchRuntime::left`/`right`, `Player::left_sample`/`right_sample`, and `Performance::left_sample`/`right_sample` accessors.

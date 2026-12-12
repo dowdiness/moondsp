@@ -9,7 +9,7 @@ test "bench/control_bus/per_block" (b : @bench.T) {
   }
   let sweep = @pattern.PatternDoc::continuous(
     id=id("sweep"),
-    key=Lpf,
+    key=LowpassCutoff,
     f=(t, _) => 200.0 + 3800.0 * t,
     signature="sweep",
   )
@@ -45,7 +45,7 @@ test "bench/control_bus/per_block" (b : @bench.T) {
   })
   let read = snapshot.query_sourced_events(arcs[0])[0]
     .controls()
-    .reader(Lpf)
+    .reader(LowpassCutoff)
     .unwrap()
   b.bench(name="one compiled bus signal per block", () => {
     let mut last = @control.ControlValue::absent()

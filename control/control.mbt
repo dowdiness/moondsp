@@ -1,4 +1,7 @@
 ///|
+pub using @value {type ControlValue}
+
+///|
 /// A control the engine applies to a voice (ADR-0020 Decision 1). The set is
 /// closed: text names a control only where it enters, in Mini's method names.
 #derive(Eq, Debug)
@@ -10,15 +13,15 @@ pub(all) enum Control {
   Gain
   Pan
   /// Send level to the shared reverb.
-  Room
+  ReverbSend
   /// Send level to the shared tempo-synced stereo delay.
-  Delay
+  DelaySend
   /// Sidechain ducking depth triggered by kick onsets (0–1).
   Duck
-  Lpf
-  LpfResonance
-  Hpf
-  HpfResonance
+  LowpassCutoff
+  LowpassResonance
+  HighpassCutoff
+  HighpassResonance
   /// Seconds.
   Attack
   /// Seconds.
@@ -64,13 +67,13 @@ pub fn Control::name(self : Control) -> String {
     Note => "note"
     Gain => "gain"
     Pan => "pan"
-    Room => "room"
-    Delay => "delay"
+    ReverbSend => "room"
+    DelaySend => "delay"
     Duck => "duck"
-    Lpf => "lpf"
-    LpfResonance => "lpf_resonance"
-    Hpf => "hpf"
-    HpfResonance => "hpf_resonance"
+    LowpassCutoff => "lpf"
+    LowpassResonance => "lpf_resonance"
+    HighpassCutoff => "hpf"
+    HighpassResonance => "hpf_resonance"
     Attack => "attack"
     Decay => "decay"
     Sustain => "sustain"
@@ -101,13 +104,13 @@ pub impl Hash for Control with fn hash(self) {
     Note => 0
     Gain => 1
     Pan => 2
-    Room => 3
-    Delay => 4
+    ReverbSend => 3
+    DelaySend => 4
     Duck => 5
-    Lpf => 6
-    LpfResonance => 7
-    Hpf => 8
-    HpfResonance => 9
+    LowpassCutoff => 6
+    LowpassResonance => 7
+    HighpassCutoff => 8
+    HighpassResonance => 9
     Attack => 10
     Decay => 11
     Sustain => 12
@@ -137,13 +140,13 @@ pub fn Control::all() -> FixedArray[Control] {
     Note,
     Gain,
     Pan,
-    Room,
-    Delay,
+    ReverbSend,
+    DelaySend,
     Duck,
-    Lpf,
-    LpfResonance,
-    Hpf,
-    HpfResonance,
+    LowpassCutoff,
+    LowpassResonance,
+    HighpassCutoff,
+    HighpassResonance,
     Attack,
     Decay,
     Sustain,
@@ -185,13 +188,13 @@ pub fn Control::nesting(self : Control) -> Nesting {
     Gain | GateRatio => Multiply
     Note
     | Pan
-    | Room
-    | Delay
+    | ReverbSend
+    | DelaySend
     | Duck
-    | Lpf
-    | LpfResonance
-    | Hpf
-    | HpfResonance
+    | LowpassCutoff
+    | LowpassResonance
+    | HighpassCutoff
+    | HighpassResonance
     | Attack
     | Decay
     | Sustain
@@ -220,13 +223,13 @@ pub fn Control::follows(self : Control) -> Bool {
     Note
     | Gain
     | Pan
-    | Room
-    | Delay
+    | ReverbSend
+    | DelaySend
     | Duck
-    | Lpf
-    | LpfResonance
-    | Hpf
-    | HpfResonance
+    | LowpassCutoff
+    | LowpassResonance
+    | HighpassCutoff
+    | HighpassResonance
     | Attack
     | Decay
     | Sustain
@@ -257,8 +260,8 @@ fn Control::least(self : Control) -> Double {
     | Decay
     | Hold
     | Release
-    | Room
-    | Delay
+    | ReverbSend
+    | DelaySend
     | Duck
     | Begin
     | End
@@ -267,7 +270,11 @@ fn Control::least(self : Control) -> Double {
     | Gate
     | Velocity
     | GateRatio => 0.0
-    Lpf | Hpf | LpfResonance | HpfResonance | LoopCycles => MIN_POSITIVE
+    LowpassCutoff
+    | HighpassCutoff
+    | LowpassResonance
+    | HighpassResonance
+    | LoopCycles => MIN_POSITIVE
     Note | Gain | Pan | Speed => -MAX_FINITE
   }
 }
@@ -277,12 +284,19 @@ fn Control::least(self : Control) -> Double {
 fn Control::greatest(self : Control) -> Double {
   match self {
     Attack | Decay | Hold | Release => MAX_SECONDS
-    Room | Delay | Duck | Begin | End | Sustain | Gate | Velocity | GateRatio =>
-      1.0
-    Lpf
-    | Hpf
-    | LpfResonance
-    | HpfResonance
+    ReverbSend
+    | DelaySend
+    | Duck
+    | Begin
+    | End
+    | Sustain
+    | Gate
+    | Velocity
+    | GateRatio => 1.0
+    LowpassCutoff
+    | HighpassCutoff
+    | LowpassResonance
+    | HighpassResonance
     | SampleNumber
     | Note
     | Gain
@@ -310,13 +324,13 @@ pub fn Control::documented_range(self : Control) -> (Double, Double)? {
     Gain => Some((0.0, 1.0))
     Pan => Some((-1.0, 1.0))
     Note
-    | Room
-    | Delay
+    | ReverbSend
+    | DelaySend
     | Duck
-    | Lpf
-    | LpfResonance
-    | Hpf
-    | HpfResonance
+    | LowpassCutoff
+    | LowpassResonance
+    | HighpassCutoff
+    | HighpassResonance
     | Attack
     | Decay
     | Sustain

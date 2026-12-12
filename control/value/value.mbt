@@ -93,28 +93,3 @@ pub impl Show for ControlValue with fn output(self, logger) {
     None => logger.write_string("absent")
   }
 }
-
-///|
-/// A note's controls as a voice reads them (ADR-0020 Decision 4).
-pub(open) trait ControlSource {
-  /// `key`'s value at the note's onset.
-  fn value(Self, Control) -> ControlValue
-  /// `key`'s reader while the note sounds, at exact time `num / den`
-  /// (`den > 0`); `None` when `key` keeps its onset value. Reading allocates
-  /// nothing.
-  fn reader(Self, Control) -> ((Int64, Int64) -> ControlValue)?
-}
-
-///|
-/// Fixed controls: every key holds its value for the whole note.
-pub impl ControlSource for Map[Control, Double] with fn value(self, key) {
-  match self.get(key) {
-    Some(value) => ControlValue(value)
-    None => absent
-  }
-}
-
-///|
-pub impl ControlSource for Map[Control, Double] with fn reader(_, _) {
-  None
-}

@@ -107,12 +107,15 @@ priv enum CrackleProbeStreamState {
   StreamVoicePool(
     @moondsp.Waveform,
     @moondsp.PhaseStep,
-    @moondsp.VoicePool,
+    @moondsp.VoicePool[@moondsp.Control],
     @moondsp.AudioBuffer,
     @moondsp.Oscillator,
     Float,
   )
-  StreamBrowserSynthShape(@moondsp.VoicePool, @moondsp.AudioBuffer)
+  StreamBrowserSynthShape(
+    @moondsp.VoicePool[@moondsp.Control],
+    @moondsp.AudioBuffer,
+  )
 }
 
 ///|
@@ -895,7 +898,14 @@ fn crackle_probe_stream_voice_pool_state(
   let bound : @moondsp.Patch[@moondsp.Control] = try! @moondsp.Patch::build(b => {
     b.oscillator(b.param(@moondsp.Control::Note, default=0.0), waveform~)
   })
-  try @moondsp.VoicePool(bound, context, max_voices=1) catch {
+  try
+    @moondsp.VoicePool(
+      bound,
+      context,
+      max_voices=1,
+      gate_key=@moondsp.Control::Gate,
+    )
+  catch {
     _ => {
       crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_COMPILE_FAILED
       None
@@ -903,7 +913,7 @@ fn crackle_probe_stream_voice_pool_state(
   } noraise {
     pool => {
       let controls : Map[@moondsp.Control, Double] = Map([(Note, freq_hz)])
-      if !pool.note_on(controls).is_started() {
+      if !pool.note_on(controls, value=map_control_value).is_started() {
         crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_NOTE_ON_FAILED
         return None
       }
@@ -942,7 +952,14 @@ fn crackle_probe_stream_browser_synth_shape_state(
     )
     osc.apply_envelope(env, level=0.5).lowpass(cutoff_hz=8000.0, q=0.707)
   })
-  try @moondsp.VoicePool(bound, context, max_voices=1) catch {
+  try
+    @moondsp.VoicePool(
+      bound,
+      context,
+      max_voices=1,
+      gate_key=@moondsp.Control::Gate,
+    )
+  catch {
     _ => {
       crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_COMPILE_FAILED
       None
@@ -950,7 +967,7 @@ fn crackle_probe_stream_browser_synth_shape_state(
   } noraise {
     pool => {
       let controls : Map[@moondsp.Control, Double] = Map([(Note, freq_hz)])
-      if !pool.note_on(controls).is_started() {
+      if !pool.note_on(controls, value=map_control_value).is_started() {
         crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_NOTE_ON_FAILED
         return None
       }

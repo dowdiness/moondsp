@@ -163,7 +163,7 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
     } else {
       1 + gen.next(4)
     }
-    let pool = @voice.VoicePool(template, ctx, max_voices=voices) catch {
+    let pool = @voice.VoicePool(template, ctx, max_voices=voices, gate_key=Gate) catch {
       error => return refuses_as(error, voices, reachable, drawn, compiles)
     }
     guard voices > 0 else { return false }
@@ -172,7 +172,7 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
     let earlier : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
       p.param(@control.Control::Note, default=1.0)
     })
-    let pool = @voice.VoicePool(earlier, ctx, max_voices=1)
+    let pool = @voice.VoicePool(earlier, ctx, max_voices=1, gate_key=Gate)
     pool.set_patch(template) catch {
       error => {
         guard refuses_as(error, 1, reachable, drawn, compiles) &&
@@ -183,7 +183,7 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
         }
         // The pool still plays the earlier template: its level, set by the
         // note, centred.
-        guard pool.note_on(fixed([(Note, 0.5)])).is_started() &&
+        guard pool.note_on(fixed([(Note, 0.5)]), value=map_value).is_started() &&
           pool.active_voice_count() == 1 else {
           return false
         }
@@ -208,7 +208,7 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
     guard !on || drawn.contains((Gate, GateOf(index))) else { return false }
   }
   guard pool.control(Gate) is None &&
-    pool.note_on(fixed([])) is { status: Started, handle, .. } else {
+    pool.note_on(fixed([]), value=map_value) is Started(handle) else {
     return false
   }
   pool.set(handle, Gate, gen.next(2).to_double()) is PatchRejected &&
@@ -220,204 +220,6 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
 test "prop: a pool takes a template whose Gate gates every reachable envelope and nothing else, refusing a voice count below one first and an uncompilable graph last" {
   @qc.quick_check_fn(
     seed => preparation_follows_gate_rule(seed) catch { _ => false },
-    max_success=400,
-  )
-}
-
-///|
-/// An envelope with random defaults, each of `Attack`, `Decay`, `Sustain`
-/// and `Release` bound to it or not, and its gate bound to `Gate`: the
-/// template, the default attack, and whether all four are bound.
-fn held_case(
-  gen : PoolGen,
-) -> (@graph.Patch[@control.Control], Double, Bool) raise {
-  let attack = gen.between(0.0, 2.0)
-  let decay = gen.between(0.0, 1.0)
-  let sustain = gen.between(0.0, 1.0)
-  let release = gen.between(0.0, 1.0)
-  let keys : Array[(@control.Control, @graph.NodeParam)] = [
-    (Attack, Attack),
-    (Decay, Decay),
-    (Sustain, Sustain),
-    (Release, Release),
-  ]
-  let bind_flags = keys.map(_ => gen.next(6) != 0)
-  let full = bind_flags.iter().all(on => on)
-  let patch : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
-    let level = p.constant(1.0)
-    let maybe = (idx : Int32) => {
-      if bind_flags[idx] {
-        Some(@graph.ParamBind(keys[idx].0))
-      } else {
-        None
-      }
-    }
-    let env = p.adsr(
-      attack~,
-      decay~,
-      sustain~,
-      release~,
-      gate=p.gate(@control.Control::Gate),
-      attack_bind?=maybe(0),
-      decay_bind?=maybe(1),
-      sustain_bind?=maybe(2),
-      release_bind?=maybe(3),
-    )
-    level.apply_envelope(env, level=1.0)
-  })
-  (patch, attack, full)
-}
-
-///|
-/// A held value: absent, `NaN`, outside the seconds domain, at its edge, or
-/// inside it.
-fn held_value(gen : PoolGen) -> Double? {
-  match gen.next(7) {
-    0 => None
-    1 => Some(0.0 / 0.0)
-    2 =>
-      Some([-1.0, -1.0e-9, @control.MAX_SECONDS * 1.5, 1.0 / 0.0][gen.next(4)])
-    3 => Some([0.0, @control.MAX_SECONDS][gen.next(2)])
-    _ => Some(gen.between(0.0, 5.0))
-  }
-}
-
-///|
-/// Random notes with random attacks and holds, on a pool whose template is
-/// random and maybe replaced. On a template binding all four envelope keys,
-/// a note with a hold takes the given attack, else the envelope's, and is
-/// refused with `InvalidHeldValue`, naming the attack first, when either
-/// lies outside 0 to `MAX_SECONDS`; otherwise it gates for `attack + hold`.
-/// Any other note gates for its event, unless the envelope refuses its
-/// attack.
-fn held_notes_gate_for_attack_and_hold(seed : Int32) -> Bool raise {
-  let gen = PoolGen(seed)
-  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=16)
-  let (first, first_attack, first_full) = held_case(gen)
-  let pool = @voice.VoicePool(first, ctx, max_voices=2)
-  let (default_attack, full) = if gen.next(2) == 0 {
-    (first_attack, first_full)
-  } else {
-    let (next, attack, full) = held_case(gen)
-    pool.set_patch(next)
-    (attack, full)
-  }
-  let in_seconds = (value : Double) => {
-    value >= 0.0 && value <= @control.MAX_SECONDS
-  }
-  for _ in 0..<(1 + gen.next(6)) {
-    let given_attack = held_value(gen)
-    let given_hold = held_value(gen)
-    let controls : Map[@control.Control, Double] = Map([])
-    if given_attack is Some(value) {
-      controls[Attack] = value
-    }
-    if given_hold is Some(value) {
-      controls[Hold] = value
-    }
-    let attack = match given_attack {
-      Some(value) if !value.is_nan() => Some(value)
-      _ => None
-    }
-    let hold = match given_hold {
-      Some(value) if !value.is_nan() => Some(value)
-      _ => None
-    }
-    let sounding = pool.active_voice_count()
-    let checked = pool.check_note_on(controls)
-    let checked_rejection = pool.last_rejection()
-    guard pool.active_voice_count() == sounding else { return false }
-    let started = pool.note_on(controls)
-    guard checked == started.status &&
-      (
-        started.is_started() ||
-        same_refusal(checked_rejection, pool.last_rejection())
-      ) else {
-      return false
-    }
-    let as_modelled = match hold {
-      Some(hold) if full => {
-        let attack = attack.unwrap_or(default_attack)
-        if !in_seconds(attack) || !in_seconds(hold) {
-          let wanted : @voice.VoiceRejection = if in_seconds(attack) {
-            InvalidHeldValue(Hold, hold)
-          } else {
-            InvalidHeldValue(Attack, attack)
-          }
-          started.status is InvalidHeldValue &&
-          pool.last_rejection() == Some(wanted) &&
-          started.handle.slot() == -1
-        } else {
-          started is { status: Started, gate: AfterSeconds, seconds, .. } &&
-          seconds == attack + hold
-        }
-      }
-      _ =>
-        match attack {
-          Some(value) if pool.bindings(Attack) is Some(_) &&
-            !(@dsp.is_finite(value) && value >= 0.0) =>
-            if pool.last_rejection()
-              is Some(Patch(InvalidParamValue(Attack, _, Attack, got, ..))) {
-              started.status is PatchRejected && got == value
-            } else {
-              false
-            }
-          _ => started is { status: Started, gate: EventEnd, .. }
-        }
-    }
-    guard as_modelled else { return false }
-  }
-  true
-}
-
-///|
-test "prop: held notes distinguish a bound envelope key from its missing default" {
-  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=16)
-  @qc.quick_check_fn(fn(seed : Int32) {
-    let gen = PoolGen(seed)
-    let attack = gen.between(0.1, 1.0)
-    let hold = gen.between(0.1, 1.0)
-    let keys : Array[@control.Control] = [Attack, Decay, Sustain, Release]
-    let primary = keys[gen.next(4)]
-    let template : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
-      let out = p
-        .constant(1.0)
-        .gain(1.0, bind=@graph.ParamBind(primary, scale=0x1.0p-1074))
-      for key in keys {
-        p.value(
-          key~,
-          name=@debug.to_string(key),
-          min=0.0,
-          max=2.0,
-          default=attack,
-        )
-      }
-      out
-    }) catch {
-      _ => return false
-    }
-    let pool = @voice.VoicePool(template, ctx, max_voices=1) catch {
-      _ => return false
-    }
-    let controls : Map[@control.Control, Double] = Map([(Hold, hold)])
-    if primary is Attack {
-      guard pool.note_on(controls).status is InvalidHeldValue &&
-        pool.last_rejection() is Some(MissingHeldAttack) &&
-        pool.active_voice_count() == 0 else {
-        return false
-      }
-      controls[Attack] = attack
-    }
-    pool.note_on(controls)
-    is { status: Started, gate: AfterSeconds, seconds, .. } &&
-    seconds == attack + hold
-  })
-}
-
-///|
-test "prop: a held note gates for its attack and hold, both in their domain" {
-  @qc.quick_check_fn(
-    seed => held_notes_gate_for_attack_and_hold(seed) catch { _ => false },
     max_success=400,
   )
 }
@@ -514,7 +316,7 @@ fn voice_cells_stay_in_domain(seed : Int32) -> Bool raise {
     }
     if with_send {
       p.value(
-        key=Room,
+        key=ReverbSend,
         name="voice.send",
         min=send_low,
         max=send_high,
@@ -538,7 +340,11 @@ fn voice_cells_stay_in_domain(seed : Int32) -> Bool raise {
   let reverb_send = @dsp.StereoBuffer::filled(4)
   let send_left = reverb_send.left()
   let send_right = reverb_send.right()
-  let mixes_at = (pool : @voice.VoicePool, pan : Double, send : Double) => {
+  let mixes_at = (
+    pool : @voice.VoicePool[@control.Control],
+    pan : Double,
+    send : Double,
+  ) => {
     for buffer in [left, right, send_left, send_right] {
       buffer.fill(0.0)
     }
@@ -550,28 +356,28 @@ fn voice_cells_stay_in_domain(seed : Int32) -> Bool raise {
     send_right.get(0) == right.get(0) * Float::from_double(send)
   }
   let pool = if gen.next(2) == 0 {
-    @voice.VoicePool(template, ctx, max_voices=1) catch {
+    @voice.VoicePool(template, ctx, max_voices=1, gate_key=Gate) catch {
       error => return refusal(error)
     }
   } else {
     let earlier : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
       p.constant(level)
     })
-    let pool = @voice.VoicePool(earlier, ctx, max_voices=1)
+    let pool = @voice.VoicePool(earlier, ctx, max_voices=1, gate_key=Gate)
     pool.set_patch(template) catch {
       error =>
         return refusal(error) &&
           @control.Control::all()
           .iter()
           .all(key => pool.bindings(key) == earlier.bindings().bindings(key)) &&
-          pool.note_on(fixed([])).is_started() &&
+          pool.note_on(fixed([]), value=map_value).is_started() &&
           mixes_at(pool, 0.0, 0.0)
     }
     pool
   }
   let pan = if with_pan { initial } else { 0.0 }
   guard !refused &&
-    pool.note_on(fixed([])) is { status: Started, handle, .. } &&
+    pool.note_on(fixed([]), value=map_value) is Started(handle) &&
     mixes_at(pool, pan, send) &&
     pool.set(handle, Gain, gen.between(1.0e39, 1.0e40)) is PatchRejected &&
     mixes_at(pool, pan, send) else {
@@ -604,7 +410,7 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
   let params : Array[(@voice.VoiceParam, @control.Control, Double, Double)] = [
     (Gain, Gain, 0.0, 3.4028235677973362e38),
     (Pan, Pan, -1.0, 1.0),
-    (ReverbSend, Room, 0.0, 1.0),
+    (ReverbSend, ReverbSend, 0.0, 1.0),
   ]
   let initial = [1.0, 0.0, 0.0]
   let bound = params.map(_ => gen.next(2) == 0)
@@ -616,7 +422,7 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
     }
     p.constant(level)
   })
-  let pool = @voice.VoicePool(patch, ctx, max_voices=1)
+  let pool = @voice.VoicePool(patch, ctx, max_voices=1, gate_key=Gate)
   let ref_patch : @graph.Patch[Int32] = @graph.Patch::build(p => {
     p.constant(level)
   })
@@ -635,7 +441,7 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
     let op = if step == 0 { 0 } else { gen.next(5) }
     match op {
       0 => {
-        guard pool.note_on(fixed([])) is { status: Started, handle, .. } else {
+        guard pool.note_on(fixed([]), value=map_value) is Started(handle) else {
           return false
         }
         issued.push(handle)

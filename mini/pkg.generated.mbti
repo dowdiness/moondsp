@@ -3,6 +3,7 @@ package "dowdiness/moondsp/mini"
 
 import {
   "dowdiness/moondsp/control",
+  "dowdiness/moondsp/control/value",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/score",
@@ -314,10 +315,10 @@ pub impl @json.ToJson for SampleTerm
 pub struct SignalCurve {
   // private fields
 }
-pub fn SignalCurve::first(Self) -> @control.ControlValue
-pub fn SignalCurve::highs(Self) -> Array[@control.ControlValue]
-pub fn SignalCurve::last(Self) -> @control.ControlValue
-pub fn SignalCurve::lows(Self) -> Array[@control.ControlValue]
+pub fn SignalCurve::first(Self) -> @value.ControlValue
+pub fn SignalCurve::highs(Self) -> Array[@value.ControlValue]
+pub fn SignalCurve::last(Self) -> @value.ControlValue
+pub fn SignalCurve::lows(Self) -> Array[@value.ControlValue]
 pub fn SignalCurve::spans(Self) -> Array[@pattern.TimeSpan]
 
 pub struct SignalGraph {

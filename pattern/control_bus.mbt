@@ -409,7 +409,10 @@ fn place_signal(signal : BusSignal, placement : Placement) -> BusSignal {
 }
 
 ///|
-pub impl @control.ControlSource for Controls with fn value(self, key) {
+pub fn Controls::value(
+  self : Controls,
+  key : @control.Control,
+) -> @control.ControlValue {
   match self.values.get(key) {
     Some(value) => @control.ControlValue::of(value)
     None => @control.ControlValue::absent()
@@ -420,7 +423,10 @@ pub impl @control.ControlSource for Controls with fn value(self, key) {
 /// The bus `key` follows, read at exact time `num / den` (`den > 0`) on this
 /// event's clock. Reading allocates nothing. `None` when `key` follows no bus
 /// or a constant one: the onset value already holds.
-pub impl @control.ControlSource for Controls with fn reader(self, key) {
+pub fn Controls::reader(
+  self : Controls,
+  key : @control.Control,
+) -> ((Int64, Int64) -> @control.ControlValue)? {
   guard bus_binding_for(self.bindings, key) is Some(binding) else {
     return None
   }
@@ -429,9 +435,6 @@ pub impl @control.ControlSource for Controls with fn reader(self, key) {
   let placed = self.place(signal)
   Some((num, den) => placed.eval(num, den, false))
 }
-
-///|
-pub extend Controls with @control.ControlSource::{reader}
 
 ///|
 /// A control as a function of exact time, with gaps (`Absent`).
