@@ -43,10 +43,10 @@ pub fn SustainLevel::level(self : SustainLevel) -> Float {
 /// parameter changes; `tick` is one segment tick and, on a stage's last
 /// tick, the start of the next.
 pub struct Envelope {
-  priv mut attack : Int32
-  priv mut decay : Int32
-  priv mut sustain : Float
-  priv mut release : Int32
+  priv mut attack : Ticks
+  priv mut decay : Ticks
+  priv mut sustain : SustainLevel
+  priv mut release : Ticks
   priv mut stage : Stage
   priv mut level_at_release : Float
   priv segment : Segment
@@ -61,15 +61,15 @@ pub fn Envelope::Envelope(
   release~ : Ticks,
 ) -> Envelope {
   let env : Envelope = {
-    attack: 0,
-    decay: 0,
-    sustain: 0.0,
-    release: 0,
+    attack,
+    decay,
+    sustain,
+    release,
     stage: Idle,
     level_at_release: 0.0,
     segment: Segment::resting(0.0),
   }
-  env.configure(attack~, decay~, sustain~, release~)
+  env.enter(Idle)
   env
 }
 
@@ -83,10 +83,10 @@ pub fn Envelope::configure(
   sustain~ : SustainLevel,
   release~ : Ticks,
 ) -> Unit {
-  self.attack = attack.count
-  self.decay = decay.count
-  self.sustain = sustain.level
-  self.release = release.count
+  self.attack = attack
+  self.decay = decay
+  self.sustain = sustain
+  self.release = release
   self.enter(self.stage)
 }
 
@@ -109,7 +109,7 @@ pub fn Envelope::gate_on(self : Envelope) -> Unit {
 /// Release from the present level: the release takes its whole length from
 /// any level, as in `Adsr`.
 pub fn Envelope::gate_off(self : Envelope) -> Unit {
-  guard !(self.stage is Idle) else { return }
+  // From idle, a release from 0 has nothing to cover and stays idle.
   self.level_at_release = self.level()
   self.enter(Release)
 }
@@ -135,10 +135,10 @@ pub fn Envelope::copy_state_from(self : Envelope, source : Envelope) -> Unit {
 fn Envelope::enter(self : Envelope, stage : Stage) -> Unit {
   let moving = match stage {
     Attack => self.move_to(0.0, 1.0, self.attack)
-    Decay => self.move_to(1.0, self.sustain, self.decay)
+    Decay => self.move_to(1.0, self.sustain.level, self.decay)
     Release => self.move_to(self.level_at_release, 0.0, self.release)
     Sustain => {
-      self.segment.rest(self.sustain)
+      self.segment.rest(self.sustain.level)
       true
     }
     Idle => {
@@ -172,21 +172,32 @@ fn Envelope::move_to(
   self : Envelope,
   start : Float,
   end : Float,
-  length : Int32,
+  length : Ticks,
 ) -> Bool {
   let level = self.segment.value()
   // The share of the stage still to cover; NaN or not positive when none.
   let share = (end - level) / (end - start)
-  guard length > 0 && share > 0.0 else {
-    self.segment.rest(end)
-    return false
+  match length {
+    Over(length) if share > 0.0 => {
+      self.segment.start(level, end, ticks_for(share, length))
+      true
+    }
+    _ => {
+      self.segment.rest(end)
+      false
+    }
   }
-  let ticks = if share >= 1.0 {
+}
+
+///|
+/// The ticks a stage of `length` takes for `share` (in (0, 1]) of it: all
+/// of them for a whole stage, otherwise `⌈share · length⌉`, at least 1.
+fn ticks_for(share : Float, length : Int32) -> Int32 {
+  if share >= 1.0 {
     length
   } else {
     (share * Float::from_int(length)).ceil().to_int().max(1)
   }
-  self.segment.start(level, end, ticks)
 }
 
 ///|

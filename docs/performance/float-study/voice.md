@@ -25,8 +25,9 @@ On the Pico 2 H (RP2350, 150 MHz), a STRIKE-shaped voice built from the candidat
 | `sine_of_q32` | phase folded to a quarter turn in integers, one Int→Float conversion, degree-9 odd minimax polynomial in `Float` | 11 `Float` operations (10 in the polynomial) |
 | `Segment` (private), `Ramp` | `end − left·step`: counted down to the end, so nothing accumulates, the last tick is the end exactly, and no value passes it | one conversion, one multiply, one subtraction; one comparison at rest; before its first tick it reads its start exactly |
 | `Envelope` | each stage a segment from the present level to the stage's end; lengths are whole `Ticks`, sustain a checked `SustainLevel`; a stage with nothing to cover takes no tick; the level is the segment's present value, which gates and copies start from | one segment tick; a stage's last tick starts the next (two `Float` divisions, a `ceil` and a checked `Float::to_int`) |
+| `OneShot` | an attack–decay envelope for a struck sound: a strike rises to 1 and falls to 0, then the envelope is idle, its only silent state; no gate, sustain or release | as `Envelope`; the cold stage start is kept out of line (`#inline(never)`) |
 | `StepSmoother` | the exact current step as an `Int`; each tick moves by `share · distance` truncated to whole units and carries the fraction | one multiply-add, three Int↔Float conversions and a few integer and `Float` comparisons (56 instructions on M33 without inlining) |
-| `Smoothing`, `Ticks`, `SustainLevel` | checked once when made; nothing that takes one checks it again. `Smoothing` takes shares from 2⁻²⁴ (about 349.5 s at 48 kHz) to 1, so a glide's carry always grows; a carry stalls only below 2⁻²⁵ (about 699 s), so the bound is conservative | — |
+| `Smoothing`, `Ticks`, `SustainLevel` | checked once when made; nothing that takes one checks it again. `Ticks` is `Instant` or `Over(n)` with `n ≥ 1`, a read-only enum only `of_seconds` and `of_count` make, so a stage or ramp matches on it instead of testing a length for zero. `Smoothing` takes shares from 2⁻²⁴ (about 349.5 s at 48 kHz) to 1, so a glide's carry always grows; a carry stalls only below 2⁻²⁵ (about 699 s), so the bound is conservative | — |
 
 ## Criteria fixed before comparing
 
@@ -117,7 +118,7 @@ A stage that restarts partway starts from the present level and takes `⌈share 
 
 ### Composite voice
 
-`study` `HitVoice` has the per-sample work of Sapling's STRIKE voice: six ramps, three envelopes, two Q0.32 sines with PM, two `Float`-to-Q0.32 step conversions and a `Float` drive curve. After each strike it was compared with a Double mirror built from `dsp`'s `Oscillator`, `ParamRamp`, `Adsr` and `PhaseStep` (`study/mirror_test.mbt`). The windows are 10 ms after a strike from silence, a restrike with another tuning while ringing, and a restrike back:
+`study` `HitVoice` has the per-sample work of Sapling's STRIKE voice: six ramps, three one-shot envelopes, two Q0.32 sines with PM, two `Float`-to-Q0.32 step conversions and a `Float` drive curve. After each strike it was compared with a Double mirror built from `dsp`'s `Oscillator`, `ParamRamp`, `Adsr` and `PhaseStep` (`study/mirror_test.mbt`). The windows are 10 ms after a strike from silence, a restrike with another tuning while ringing, and a restrike back:
 
 | Stage lengths | From silence | Restruck | Back |
 |---|---:|---:|---:|
@@ -128,7 +129,7 @@ The criterion **fails** with STRIKE's lengths: −53.1 dBFS after a strike from 
 
 ## Generated code
 
-[`voice-codegen.py`](voice-codegen.py) builds `scripts/native_render_allocations` (candidates, comparison variants and `dsp`'s Double parts in one program) for Cortex-M33 with `-fno-inline`, so each function keeps its body. It also builds [`voice-probe.mbt.txt`](voice-probe.mbt.txt) against a copy of both packages on wasm-gc and JS. From fixed roots (`HitVoice::tick`, `render`, `strike`, `OscQ32::tick_sine`, `StepSmoother::tick`, `set_target`, `Ramp::tick`, `set_target`, `Envelope::tick`, `gate_on`, `gate_off`, `StepQ32::from_turns_float`, and the binary32 variants) it follows every call and checks each function reached. On Cortex-M33 a call must go to another reached MoonBit function or to an allowlisted single-precision or runtime helper; on wasm-gc no `f64` operation, conversion or allocation may appear. A missing root fails the check; helpers are covered by following calls from the roots. wasm-gc functions are read as balanced forms, and a reached body that is empty or unbalanced fails. No reached function may call indirectly (`call_ref` or `call_indirect` on wasm-gc, `blx`/`bx` through a register on Cortex-M33). On JS every call must resolve to a reached function or an allowlisted runtime helper, and only allocation patterns are checked, except in the cold bounds trap `$oob`. It passes. Each guard was checked by a mutation after the second review: a Double multiply in `Envelope::enter` fails on Cortex-M33 (`__aeabi_dmul` and both conversions) and wasm-gc (`f64` and promote/demote); a call through a stored closure in `Envelope::enter` fails on all three (`blx` through a register, `call_ref`, an unresolved JS call). Selected Cortex-M33 rows (instructions, relocation lines excluded):
+[`voice-codegen.py`](voice-codegen.py) builds `scripts/native_render_allocations` (candidates, comparison variants and `dsp`'s Double parts in one program) for Cortex-M33 with `-fno-inline`, so each function keeps its body. It also builds [`voice-probe.mbt.txt`](voice-probe.mbt.txt) against a copy of both packages on wasm-gc and JS. From fixed roots (`HitVoice::tick`, `render`, `strike`, `OscQ32::tick_sine`, `StepSmoother::tick`, `set_target`, `Ramp::tick`, `set_target`, `Envelope::tick`, `gate_on`, `gate_off`, `OneShot::tick`, `strike`, `StepQ32::from_turns_float`, and the binary32 variants) it follows every call and checks each function reached. On Cortex-M33 a call must go to another reached MoonBit function or to an allowlisted single-precision or runtime helper; on wasm-gc no `f64` operation, conversion or allocation may appear. A missing root fails the check; helpers are covered by following calls from the roots. wasm-gc functions are read as balanced forms, and a reached body that is empty or unbalanced fails. No reached function may call indirectly (`call_ref` or `call_indirect` on wasm-gc, `blx`/`bx` through a register on Cortex-M33). On JS every call must resolve to a reached function or an allowlisted runtime helper, and only allocation patterns are checked, except in the cold bounds trap `$oob`. It passes. Each guard was checked by a mutation after the second review: a Double multiply in `Envelope::enter` fails on Cortex-M33 (`__aeabi_dmul` and both conversions) and wasm-gc (`f64` and promote/demote); a call through a stored closure in `Envelope::enter` fails on all three (`blx` through a register, `call_ref`, an unresolved JS call). Selected Cortex-M33 rows (instructions, relocation lines excluded):
 
 | Function | Instructions | Calls |
 |---|---:|---|
@@ -136,7 +137,7 @@ The criterion **fails** with STRIKE's lengths: −53.1 dBFS after a strike from 
 | `OscQ32::tick_sine` + `sine_of_q32` + `sine_quarter` | 24 + 11 + 19 | none |
 | `units_of_turns` (PM offset and audio-path step) | 37 | core `Float::trunc` beyond 128 turns; converts unchecked (see the experiment below) |
 | `Float::to_int` (core; left in `StepSmoother` and in envelope stage starts, `Envelope::move_to`) | 21 | none |
-| `Segment::tick`; `Ramp::tick`; `Envelope::tick` | 13; 1; 21 | none |
+| `Segment::tick`; `Ramp::tick`; `Envelope::tick`; `OneShot::tick` | 13; 1; 19; 22 | none per tick; a stage's last tick starts the next |
 | `StepSmoother::tick` | 56 | core `Float::to_int`, `Float::trunc` |
 | `dsp` `Adsr::tick` | 140 | `__aeabi_ddiv`×3, `__aeabi_dcmple`×7, `__aeabi_dsub`×3, `__aeabi_d2f`×3, … |
 | `dsp` `ParamRamp[PhaseStep]::tick` | 41 | `__aeabi_i2d`×2, `__aeabi_ddiv`, `toward` (`is_finite`×2, 9 more double calls) |
@@ -148,28 +149,28 @@ The criterion **fails** with STRIKE's lengths: −53.1 dBFS after a strike from 
 
 ## Host timings
 
-`moon bench` on the shared host with nothing else running, µs per 256 calls: the median of two runs on the code of this commit, each the mean of 10 batches; these do not predict a Cortex-M33 without a double-precision FPU. Each part sums its values locally and keeps the sum once per 256 calls: core's `Bench::keep` allocates on every call, and an earlier table that kept every value measured that allocation more than the parts (about 2.5 µs per 256 calls for every cheap part). The Q0.32 PM pair converts its modulator step every sample, as the board part does.
+`moon bench` on the shared host with nothing else running, µs per 256 calls, on the code of this commit: native the median of three runs, wasm-gc and JS of two, each run the mean of 10 batches. These do not predict a Cortex-M33 without a double-precision FPU. Each part sums its values locally and keeps the sum once per 256 calls: core's `Bench::keep` allocates on every call, and an earlier table that kept every value measured that allocation more than the parts (about 2.5 µs per 256 calls for every cheap part). The Q0.32 PM pair converts its modulator step every sample, as the board part does.
 
 | Part | native | wasm-gc | JS |
 |---|---:|---:|---:|
-| sine, `dsp` `Oscillator` | 2.12 | 3.35 | 2.71 |
-| sine, Q0.32 | 0.20 | 0.36 | 2.16 |
-| sine, binary32 phase | 0.51 | 0.89 | 4.52 |
-| PM pair, `dsp` (with `scale` per sample) / Q0.32 (step converted per sample) | 6.39 / 1.81 | 7.49 / 3.11 | 6.97 / 11.19 |
-| ramp moving, `dsp` / `Ramp` | 0.86 / 0.19 | 0.91 / 0.20 | 0.87 / 0.53 |
-| ADSR decaying, `dsp` / `Envelope` | 0.70 / 0.20 | 0.94 / 0.40 | 0.76 / 0.56 |
-| glide, `dsp` / `StepSmoother` | 1.27 / 1.38 | 1.40 / 1.48 | 1.28 / 2.58 |
-| voice struck every block, Double mirror / candidates | 11.12 / 4.84 | 18.76 / 8.77 | 22.12 / **27.92** |
-| four voices, each rendered into one block (`render`), Double mirror / candidates | 44.49 / 19.74 | 71.66 / 30.23 | 91.22 / **123.72** |
-| four voices, each tick summed, Double mirror / candidates | 44.76 / 20.23 | 72.49 / 29.69 | 91.33 / **121.55** |
+| sine, `dsp` `Oscillator` | 2.16 | 3.38 | 2.79 |
+| sine, Q0.32 | 0.20 | 0.37 | 2.18 |
+| sine, binary32 phase | 0.51 | 1.36 | 4.58 |
+| PM pair, `dsp` (with `scale` per sample) / Q0.32 (step converted per sample) | 6.75 / 1.95 | 8.01 / 3.39 | 7.17 / 11.48 |
+| ramp moving, `dsp` / `Ramp` | 0.88 / 0.20 | 0.93 / 0.21 | 0.89 / 0.55 |
+| ADSR decaying, `dsp` / `Envelope` | 0.71 / 0.21 | 0.96 / 0.39 | 0.79 / 0.59 |
+| glide, `dsp` / `StepSmoother` | 1.26 / 1.39 | 1.42 / 1.47 | 1.36 / 2.61 |
+| voice struck every block, Double mirror / candidates | 11.24 / 5.17 | 19.08 / 8.92 | 24.01 / **29.38** |
+| four voices, each rendered into one block (`render`), Double mirror / candidates | 45.61 / 19.63 | 73.67 / **52.89** | 97.78 / **127.77** |
+| four voices, each tick summed, Double mirror / candidates | 46.03 / 19.53 | 73.21 / 29.68 | 96.85 / **119.17** |
 
-The Double mirror's `strike` takes tunings and stage times prepared outside the timed loop, as the candidate's does. On JS the candidate voice takes 26 % more time than the Double mirror, because of `Math.fround` and unsigned-integer coercions; the glide and PM pair are slower there too. The browser renders on wasm-gc, where one voice takes 53 % less time (2.1×) and four voices 58–59 % less (2.4×), through `render` or summed per tick; the JS backend does not render audio today. On the host the Q0.32 glide is slightly slower than `dsp`'s on native and wasm-gc; on the board it takes 0.507 µs against 1.420 µs for the `Double` glide with its weight checked once ([Board measurements](#board-measurements)).
+The Double mirror's `strike` takes tunings and stage times prepared outside the timed loop, as the candidate's does. On JS the candidate voice takes 22 % more time than the Double mirror, because of `Math.fround` and unsigned-integer coercions; the glide and PM pair are slower there too. The browser renders on wasm-gc, where one voice takes 53 % less time (2.1×) and four voices summed per tick 59 % less (2.5×), but four voices through `render` only 28 % less (1.4×); the JS backend does not render audio today. On the host the Q0.32 glide is slightly slower than `dsp`'s on native and wasm-gc; on the board it takes 0.507 µs against 1.420 µs for the `Double` glide with its weight checked once ([Board measurements](#board-measurements)).
 
-With the envelope before it was rebuilt on its segment's present value, four voices through `render` took 48.3 µs on wasm-gc against 29.5 µs summed per tick (1.5× against the Double mirror instead of 2.5×); one voice through `render` took the same time as one summed. The rebuild left the arithmetic per tick the same but made `Envelope::tick` smaller, and the gap in `moon bench` closed. That is the effect the next section traces.
+Four voices through `render` on wasm-gc have moved with changes that kept the per-tick arithmetic and the samples: 48.3 µs with the first envelope, 30.2 µs after the envelope was rebuilt on its segment's present value, 52.9 µs with the one-shot envelope (summed per tick: 29.5, 29.7, 29.7 µs). `#inline(never)` on the one-shot's stage start does not change it (54–55 µs with or without). That is the effect the next section traces.
 
 ### wasm-gc: rendering through `render` (2026-12-12)
 
-[`voice-render-gap.py`](voice-render-gap.py) builds [`voice-render-gap.mbt.txt`](voice-render-gap.mbt.txt), four voices exported as wasm-gc functions, and times them under Node (V8, as in Chrome) with and without V8 flags, six rounds in one process. Steady state (rounds 2–6), µs per block of four voices or of one, before and after the envelope rebuild:
+[`voice-render-gap.py`](voice-render-gap.py) builds [`voice-render-gap.mbt.txt`](voice-render-gap.mbt.txt), four voices exported as wasm-gc functions, and times them under Node (V8, as in Chrome) with and without V8 flags, six rounds in one process. Steady state (rounds 2–6), µs per block of four voices or of one, before and after the envelope rebuild, and with the one-shot envelope:
 
 | V8 | one voice: `render` / ticked in the caller | four, one tuning: `render` / ticked in the caller |
 |---|---:|---:|
@@ -177,13 +178,16 @@ With the envelope before it was rebuilt on its segment's present value, four voi
 | default, after | 9.7–9.8 / 9.0–9.3 | 37.1–37.4 / 29.8–30.1 |
 | `--no-wasm-inlining`, after | 14.6–15.2 / 14.9–15.8 | 56.6–58.6 / 59.1–62.0 |
 | `--wasm-inlining-min-budget=2000`, after | 5.3–5.4 / 5.3–5.4 | 20.7–21.2 / 20.9–21.9 |
+| default, one-shot envelope | 10.1–10.2 / 9.6–9.7 | 38.7–39.0 / 31.5–32.4 |
+| `--no-wasm-inlining`, one-shot | 14.9–15.6 / 15.2–15.7 | 58.5–60.1 / 60.9–64.9 |
+| `--wasm-inlining-min-budget=2000`, one-shot | 6.8–7.0 / 6.4–6.6 | 26.7–27.1 / 22.8–23.2 |
 
 In the first round `render` is as fast as the caller's own loop or faster. It slows down once its caller is recompiled, and `--trace-wasm-inlining` (traced before the rebuild) shows why:
 
 - Compiled on its own, `render` has too small a budget to inline `tick`, so it calls a `tick` compiled with all thirteen of its calls inlined.
 - When the caller tiers up, it inlines `render` and then `tick` into itself and runs out of budget inside `tick`. `Envelope::tick` ×3, `OscQ32::tick_sine` ×2, `StepQ32::from_turns_float` ×2 and some `Segment::tick`s stay calls.
 
-With more budget every caller inlines the whole voice and the variants converge; without inlining each takes about 1.5 to 2.9 times as long. The `moon bench` rows above run through closures that V8 recompiles under the same budget; they were not traced, and why alternating tunings change the four-voice figures was not traced either. So the wasm-gc host figures for these prototypes depend on where V8 runs out of inlining budget in the calling code: the same voice measured 1.5× and 2.4× against the Double mirror before and after a change that kept its arithmetic, and the Double mirror was not examined under these flags. Stage C should time the browser's own call path after tier-up rather than read the ratio off `moon bench`. Other engines (Firefox, Safari) were not measured.
+With more budget every caller inlines the whole voice and the variants converged before the one-shot envelope; with it, `render` stays 6–17 % slower than the caller's own loop even then, which was not traced; without inlining each takes about 1.5 to 2.9 times as long. The `moon bench` rows above run through closures that V8 recompiles under the same budget; they were not traced, and why alternating tunings change the four-voice figures was not traced either. So the wasm-gc host figures for these prototypes depend on where V8 runs out of inlining budget in the calling code: four voices through `render` measured 1.5×, 2.4× and 1.4× against the Double mirror across changes that kept their arithmetic, and the Double mirror was not examined under these flags. Stage C should time the browser's own call path after tier-up rather than read the ratio off `moon bench`. Other engines (Firefox, Safari) were not measured.
 
 ## Board estimate
 
@@ -241,9 +245,37 @@ With inlining, GCC already removed the checks below half a turn, so the gain com
 
 The second review changed two per-tick paths: `StepSmoother::tick` lost a landing test that could never decide, and the envelope's handling of an empty stage after a last tick changed twice. First it took one tick, as in `Adsr`: 221.2 instructions per sample in the worst struck block (221.0 before), and 253.3 in a first version that GCC no longer inlined into the voice. Then the envelope was rebuilt so that its level is its segment's present value and an empty stage never takes a tick, with no `level` field and no per-tick store: 218.7 in the worst struck block, `render` 219.1, the never-struck voice 154.3–155.3 (unchanged). `HitVoice` has no glide, so only the envelope changes are in these counts.
 
+### State-space types (2026-12-12, not measured on the board)
+
+Each value or state that could be represented two ways, or checked twice, became one type:
+
+- `Ticks` is `Instant | Over(n ≥ 1)`. A stage or a ramp matches on it; nothing tests a length for zero, and `Segment::start` takes only `Over`'s count, so it no longer returns whether it started.
+- `HitVoice`'s envelopes are `OneShot`s, attack–decay envelopes with no gate. An ADSR with sustain 0 and an instant release, as before, had two silent states, `Idle` and `Sustain` at 0, so the voice decided "silent" by comparing a level with 0.0; it now asks whether the envelope is idle. The voice also drops the sustain level and release it stored only to pass back in on every strike.
+- `HitTuning` holds `PitchDrop`, `NoDrop | Drop(step, modulator step, decay)`, instead of a `Bool` beside three values that meant nothing without it. A drop ratio below 1, documented as invalid but accepted, is now refused.
+- `Envelope::gate_off` lost its idle guard: a release from 0 has nothing to cover, so the general rule leaves the envelope idle. `Ramp::set_target` keeps its guard, which is a transition of the ramp (a ramp already heading for a value goes on), not a check of its input.
+
+The voice's samples are unchanged: every recorded window and test value is the same. Counted as above, the worst struck block takes 217.1 instructions per sample (218.7 before), `render` 217.5, the never-struck voice 154.3–155.3 (unchanged). A first version took 231.3 and 169.3: `OneShot::tick` inlined its stage start and grew too large for GCC to inline into the voice. `#inline(never)` on the cold stage start, which moonc emits as `MOONBIT_NOINLINE`, restored it.
+
+### MoonBit representation, checked in generated code (moonc `v1.0.0-rc1`)
+
+What each language feature compiles to decided which state can be a type:
+
+| Feature | native C (and Cortex-M33) | wasm-gc |
+|---|---|---|
+| `#valtype` enum with payloads | a tagged union inline in its owner; changing variant writes fields, no allocation | `struct.new` on every new value |
+| ordinary enum with payloads | `moonbit_malloc` and `decref` on every new value | `struct.new` |
+| enum without payloads (`Stage`) | an integer | an integer |
+| `#valtype` struct with a `mut` field | refused by the compiler | — |
+| single-field tuple struct (`struct T(Float)`) | the bare field, no wrapper; the compiler refuses `#valtype` on it as "guaranteed unboxed" | the bare field |
+| `#inline(never)` | `MOONBIT_NOINLINE`, which GCC keeps | a call |
+
+So state that changes inside `tick` stays a payload-free tag plus a preallocated `Segment`: a payload enum would allocate on wasm-gc, where the browser renders. Payload enums hold prepared values (`Ticks`, `PitchDrop`), which are made outside the render path and only read on it. Read-only `pub` enums keep their invariants: another package can match `Over(n)` but cannot make one.
+
+Also checked and not used: `#inline` on the per-sample functions made the wasm-gc host times worse in `voice-render-gap.py` (one voice through `render` 9.8 → 11.7 µs, four in the caller's loop 30 → 38 µs), so it is not a fix for V8's inlining budget; `#borrow` would remove nothing, as the native per-sample path has no reference-count operations; `moon prove` reasons over unbounded integers, without `Float` and with local mutation only, so it cannot state Q0.32 wraparound or the binary32 bounds.
+
 ## Board measurements
 
-Measured 2026-12-12 on a Pico 2 H at 150 MHz, Sapling `38ac873` with the parts below, three full rounds from SRAM and three from flash. Each `part=` line agrees across rounds within 0.001 µs per call from SRAM and 0.003 µs from flash; its slowest block within 1.1 µs and 16 µs. Both images print `38ac873-dirty` (the bench packages are copied in and moondsp is linked from Sapling's checkout); the UF2s are identified by SHA-256 below. These are the prototypes of `b6d987b6`; the conversion change, the second review's fixes and the envelope rebuild came later and were counted only in the emulator ([Board estimate](#board-estimate)). Logs, saved by the owner straight from the terminal: [SRAM](board/2026-12-12-voice-sram-81a2ee8d.txt), [flash](board/2026-12-12-voice-flash-b5258b85.txt).
+Measured 2026-12-12 on a Pico 2 H at 150 MHz, Sapling `38ac873` with the parts below, three full rounds from SRAM and three from flash. Each `part=` line agrees across rounds within 0.001 µs per call from SRAM and 0.003 µs from flash; its slowest block within 1.1 µs and 16 µs. Both images print `38ac873-dirty` (the bench packages are copied in and moondsp is linked from Sapling's checkout); the UF2s are identified by SHA-256 below. These are the prototypes of `b6d987b6`; the conversion change, the second review's fixes, the envelope rebuild and the state-space types came later and were counted only in the emulator ([Board estimate](#board-estimate)). Logs, saved by the owner straight from the terminal: [SRAM](board/2026-12-12-voice-sram-81a2ee8d.txt), [flash](board/2026-12-12-voice-flash-b5258b85.txt).
 
 | UF2 | Code | `.text` | SHA-256 |
 |---|---|---:|---|

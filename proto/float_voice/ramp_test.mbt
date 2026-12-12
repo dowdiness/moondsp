@@ -208,3 +208,11 @@ test "before its first tick a ramp reads its present value exactly, also near bi
   assert_eq(ramp.current(), -1.7014117e38)
   assert_true(ramp.tick().is_finite())
 }
+
+///|
+test "a duration of no ticks is instant, any other is over at least one tick" {
+  assert_true(@float_voice.Ticks::of_count(0) is Instant)
+  assert_true(@float_voice.Ticks::of_seconds(0.0, 48000.0) is Instant)
+  assert_true(@float_voice.Ticks::of_count(1) is Over(1))
+  assert_true(@float_voice.Ticks::of_seconds(0.003, 48000.0) is Over(144))
+}

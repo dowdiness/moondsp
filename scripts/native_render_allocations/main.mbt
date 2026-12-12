@@ -403,10 +403,16 @@ fn probe_float_voice() -> Double {
     sustain=0.4,
     release=480.0,
   )
+  let hit = @float_voice.OneShot()
   let mut sum : Float = 0.0
   let mut wide_sum = 0.0
   for b in 0..<200 {
     voice.strike(if b % 2 == 0 { kick } else { snare })
+    if b % 20 == 15 {
+      hit.reset()
+    } else if b % 5 == 0 {
+      hit.strike(attack=ticks(b % 3 * 48), decay=ticks(b % 7 * 96))
+    }
     voice.render(block)
     sum = sum + block[0] + block[127]
     fixed.set_phase_units((b * 7919).reinterpret_as_uint())
@@ -457,6 +463,7 @@ fn probe_float_voice() -> Double {
         env.tick() +
         wide_env.tick() +
         float_env.tick() +
+        hit.tick() +
         @study.sine_of_turns(block[i]) +
         Float::from_int(@float_voice.StepQ32::from_turns_float(offset).units())
       let env_stage = match env.stage() {
@@ -480,6 +487,11 @@ fn probe_float_voice() -> Double {
         Sustain => 3.0
         Release => 4.0
       }
+      let hit_stage = match hit.stage() {
+        Idle => 0.0
+        Attack => 1.0
+        Decay => 2.0
+      }
       wide_sum = wide_sum +
         fixed.phase() +
         fixed.phase_units().to_double() +
@@ -498,13 +510,15 @@ fn probe_float_voice() -> Double {
         env_stage +
         float_env_stage +
         wide_env_stage +
+        hit.level().to_double() +
+        hit_stage +
         wide_ramp.tick()
     }
   }
   wide_sum = wide_sum +
     probe_float_voice_accessors(
       fixed, source, float, narrow, poly, glide, wide_glide, ramp, wide_ramp, env,
-      wide_env, float_env, double_source, low, high, quicker,
+      wide_env, float_env, double_source, low, high, quicker, hit,
     )
   sum.to_double() + wide_sum
 }
@@ -532,6 +546,7 @@ fn probe_float_voice_accessors(
     @float_voice.SustainLevel,
     @float_voice.Ticks,
   ),
+  hit : @float_voice.OneShot,
 ) -> Double {
   fixed.set_phase_units(7919U)
   fixed.reset()
@@ -583,6 +598,11 @@ fn probe_float_voice_accessors(
     Sustain => 3.0
     Release => 4.0
   }
+  let hit_stage = match hit.stage() {
+    Idle => 0.0
+    Attack => 1.0
+    Decay => 2.0
+  }
   fixed.phase() +
   fixed.phase_units().to_double() +
   @float_voice.StepQ32::of_units(7).turns() +
@@ -602,7 +622,8 @@ fn probe_float_voice_accessors(
   wide_env.level() +
   env_stage +
   float_env_stage +
-  wide_env_stage
+  wide_env_stage +
+  hit_stage
 }
 
 ///|

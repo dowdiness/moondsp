@@ -51,6 +51,7 @@ TYPES = (
     ("12float__voice", "7Segment", ("7Segment7resting",)),
     ("12float__voice", "4Ramp", ("4Ramp4Ramp",)),
     ("12float__voice", "8Envelope", ("8Envelope8Envelope",)),
+    ("12float__voice", "7OneShot", ("7OneShot7OneShot",)),
     ("12float__voice", "12StepSmoother", ("12StepSmoother12StepSmoother",)),
     ("5study", "8HitVoice", ("8HitVoice8HitVoice",)),
     ("5study", "8OscFloat", ("8OscFloat8OscFloat",)),
@@ -121,6 +122,7 @@ PROTOTYPE_METHODS = {
     "7Segment": (),
     "4Ramp": ("current", "reset", "set__target", "target", "tick"),
     "8Envelope": ("configure", "stage", "level", "gate__on", "gate__off", "reset", "copy__state__from", "tick"),
+    "7OneShot": ("stage", "level", "strike", "reset", "tick"),
     "12StepSmoother": ("current", "target", "reset", "set__target", "tick"),
     "8HitVoice": ("strike", "tick", "render"),
     "8OscFloat": ("phase", "set__phase", "tick__sine"),
@@ -149,6 +151,7 @@ EXPECTED_INLINED = {
         "6OscQ32": ("copy__state__from", "phase", "phase__units", "reset", "set__phase__units"),
         "7StepQ32": ("turns", "units"),
         "8Envelope": ("stage",),
+        "7OneShot": ("stage",),
         "8OscFloat": ("phase", "set__phase"),
         "9AdsrFloat": ("gate__on", "level", "stage"),
     }.items()
@@ -178,6 +181,8 @@ REQUIRED = (
 NON_ALLOCATING = {
     "Moonbit_array_length",
     "Moonbit_object_tag",
+    # Reads the tag bits of a `#valtype` enum held inline: a mask, no call.
+    "Moonbit_tag_from_header",
     "moonbit_panic",
     "moonbit_incref",
     "moonbit_decref",

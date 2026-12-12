@@ -53,6 +53,8 @@ ROOTS = (
     "8Envelope4tick",
     "8Envelope8gate__on",
     "8Envelope9gate__off",
+    "7OneShot4tick",
+    "7OneShot6strike",
     "7StepQ3218from__turns__float",
     "8OscFloat18tick__sine",
     "9AdsrFloat4tick",
@@ -337,7 +339,9 @@ def web(tmp):
             r"|\$make_array_len_and_init\s*\("
             r"|=>"
             r"|(?:^|[=(:,]|\breturn)\s*\[[^\]\n]*\]"
-            r"|(?:^|[=(:,]|\breturn)\s*\{\s*[A-Za-z_$][\w$]*\s*:"
+            # A ':' right after a name or number is a label (moonc's `_L: {`
+            # blocks, `case 1: {`), not a value position.
+            r"|(?:^|[=(,]|(?<![\w$]):|\breturn)\s*\{\s*[A-Za-z_$][\w$]*\s*:"
         )
         allocs = len(re.findall(alloc_pattern, body))
         print(f"| `{web_short(name)}` | {fround} | {allocs} |")

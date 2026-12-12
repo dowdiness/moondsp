@@ -293,3 +293,11 @@ test "a copy into another attack length starts from the copied level" {
   let first = copy.tick()
   assert_true(first < 0.5 && first > 0.4)
 }
+
+///|
+test "a gate off while idle leaves the envelope idle at 0" {
+  let env = envelope(4, 4, 0.5, 4)
+  env.gate_off()
+  assert_true(env.stage() is Idle)
+  assert_eq(env.tick(), 0.0)
+}

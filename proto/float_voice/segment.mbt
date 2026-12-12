@@ -31,25 +31,20 @@ fn Segment::rest(self : Segment, value : Float) -> Unit {
 
 ///|
 /// From `from`, arrive at `end` in `ticks` ticks of `(end − from) / ticks`.
-/// False, resting at `end`, when that step is not finite: no ticks, or a
-/// span beyond binary32 range.
+/// `ticks` is at least 1 and `end − from` is finite: every caller has one
+/// `Over(ticks)` and a span its own values keep finite.
 fn Segment::start(
   self : Segment,
   from : Float,
   end : Float,
   ticks : Int32,
-) -> Bool {
+) -> Unit {
   let step = (end - from) / Float::from_int(ticks)
-  guard step.is_finite() else {
-    self.rest(end)
-    return false
-  }
   self.from = from
   self.end = end
   self.step = step
   self.ticks = ticks
   self.left = ticks
-  true
 }
 
 ///|
@@ -73,12 +68,14 @@ fn Segment::tick(self : Segment) -> Float {
 
 ///|
 /// A duration in whole ticks, as `RampTime` holds one: ramps and envelope
-/// stages take whole ticks. Checked when it is made, outside the render
-/// path, so nothing that takes one checks it again.
+/// stages take whole ticks. `Instant` takes none; `Over(n)` takes `n ≥ 1`.
+/// Made only by `of_seconds` and `of_count`, outside the render path, so
+/// nothing that takes one checks it again.
 #valtype
 #derive(Eq, Debug)
-pub struct Ticks {
-  priv count : Int32
+pub enum Ticks {
+  Instant
+  Over(Int32)
 }
 
 ///|
@@ -89,19 +86,26 @@ pub fn Ticks::of_seconds(seconds : Double, sample_rate : Double) -> Ticks {
   guard seconds >= 0.0 && sample_rate > 0.0 && count <= 2147483647.0 else {
     abort("not a duration")
   }
-  { count: count.to_int(), }
+  Ticks::of_count(count.to_int())
 }
 
 ///|
 /// `count` ticks; aborts when `count` is negative.
 pub fn Ticks::of_count(count : Int32) -> Ticks {
   guard count >= 0 else { abort("not a duration") }
-  { count, }
+  if count == 0 {
+    Instant
+  } else {
+    Over(count)
+  }
 }
 
 ///|
 pub fn Ticks::count(self : Ticks) -> Int32 {
-  self.count
+  match self {
+    Instant => 0
+    Over(count) => count
+  }
 }
 
 ///|
@@ -113,13 +117,13 @@ pub fn Ticks::count(self : Ticks) -> Int32 {
 /// ticks. A span beyond binary32 range has no line: the ramp jumps.
 pub struct Ramp {
   priv segment : Segment
-  priv length : Int32
+  priv length : Ticks
 }
 
 ///|
 /// A ramp resting at `initial` that takes `length` ticks to each new target.
 pub fn Ramp::Ramp(initial : Float, length~ : Ticks) -> Ramp {
-  { segment: Segment::resting(initial), length: length.count, }
+  { segment: Segment::resting(initial), length, }
 }
 
 ///|
@@ -139,12 +143,18 @@ pub fn Ramp::reset(self : Ramp, value : Float) -> Unit {
 }
 
 ///|
-/// Move from the present value to `value` over `length` ticks, unless it is
-/// already the target.
+/// Move from the present value to `value` over `length` ticks; an instant
+/// ramp, or a span beyond binary32 range, which has no line, jumps there. A
+/// ramp already heading for `value` goes on unchanged rather than starting
+/// over: that is a transition of the ramp, not a check of its input.
 pub fn Ramp::set_target(self : Ramp, value : Float) -> Unit {
   guard value != self.segment.end else { return }
-  // A zero length gives no finite step: the ramp jumps.
-  ignore(self.segment.start(self.segment.value(), value, self.length))
+  let from = self.segment.value()
+  match self.length {
+    Over(ticks) if (value - from).is_finite() =>
+      self.segment.start(from, value, ticks)
+    _ => self.segment.rest(value)
+  }
 }
 
 ///|

@@ -13,21 +13,28 @@
 pub struct HitTuning {
   priv step : Float
   priv modulator_step : Float
-  priv drop_step : Float
-  priv drop_modulator_step : Float
   priv peak : Float
   priv drive : Float
   priv amplitude_decay : @float_voice.Ticks
   priv depth_decay : @float_voice.Ticks
-  priv pitch_drop_decay : @float_voice.Ticks
-  priv has_pitch_drop : Bool
+  priv pitch_drop : PitchDrop
+}
+
+///|
+/// Whether a hit starts above its pitch and falls to it, and if so from
+/// which steps and over how long.
+#valtype
+priv enum PitchDrop {
+  NoDrop
+  Drop(Float, Float, @float_voice.Ticks)
 }
 
 ///|
 /// `step_turns` is the carrier's frequency over the sample rate, `ratio`
 /// the modulator's over the carrier's, `peak_turns` the peak phase
-/// modulation in turns, `pitch_drop_ratio` (at least 1) how far above the
-/// carrier a hit starts. Aborts when a value does not stay finite in `Float`.
+/// modulation in turns, `pitch_drop_ratio` how far above the carrier a hit
+/// starts: 1 for no drop. Aborts when a value does not stay finite in
+/// `Float`, or the drop ratio is below 1.
 pub fn HitTuning::HitTuning(
   step_turns~ : Double,
   ratio~ : Double,
@@ -43,17 +50,41 @@ pub fn HitTuning::HitTuning(
   let ticks = (seconds : Double) => {
     @float_voice.Ticks::of_seconds(seconds, sample_rate)
   }
+  guard pitch_drop_ratio >= 1.0 else { abort("not a pitch drop ratio") }
   {
     step: narrow(step_turns),
     modulator_step: narrow(modulator),
-    drop_step: narrow(step_turns * pitch_drop_ratio),
-    drop_modulator_step: narrow(modulator * pitch_drop_ratio),
     peak: narrow(peak_turns),
     drive: narrow(drive),
     amplitude_decay: ticks(decay_s),
     depth_decay: ticks(depth_decay_share * decay_s),
-    pitch_drop_decay: ticks(pitch_drop_decay_s),
-    has_pitch_drop: pitch_drop_ratio > 1.0,
+    pitch_drop: if pitch_drop_ratio == 1.0 {
+      NoDrop
+    } else {
+      Drop(
+        narrow(step_turns * pitch_drop_ratio),
+        narrow(modulator * pitch_drop_ratio),
+        ticks(pitch_drop_decay_s),
+      )
+    },
+  }
+}
+
+///|
+/// The carrier step a hit starts from: its drop's, or its own.
+fn HitTuning::drop_step(self : HitTuning) -> Float {
+  match self.pitch_drop {
+    Drop(step, _, _) => step
+    NoDrop => self.step
+  }
+}
+
+///|
+/// The modulator step a hit starts from: its drop's, or its own.
+fn HitTuning::drop_modulator_step(self : HitTuning) -> Float {
+  match self.pitch_drop {
+    Drop(_, modulator_step, _) => modulator_step
+    NoDrop => self.modulator_step
   }
 }
 
@@ -68,12 +99,10 @@ fn narrow(value : Double) -> Float {
 ///|
 pub struct HitVoice {
   priv attack : @float_voice.Ticks
-  /// The envelopes decay to silence and are never released.
-  priv silent : @float_voice.SustainLevel
   priv instant : @float_voice.Ticks
-  priv amplitude : @float_voice.Envelope
-  priv depth : @float_voice.Envelope
-  priv pitch_drop : @float_voice.Envelope
+  priv amplitude : @float_voice.OneShot
+  priv depth : @float_voice.OneShot
+  priv pitch_drop : @float_voice.OneShot
   priv pitch : @float_voice.Ramp
   priv modulator_pitch : @float_voice.Ramp
   priv drop_pitch : @float_voice.Ramp
@@ -93,23 +122,17 @@ pub fn HitVoice::HitVoice(
   tuning~ : HitTuning,
 ) -> HitVoice {
   let attack = @float_voice.Ticks::of_seconds(attack_s, sample_rate)
-  let silent = @float_voice.SustainLevel(0.0)
-  let instant = @float_voice.Ticks::of_count(0)
-  let envelope = (decay : @float_voice.Ticks) => {
-    @float_voice.Envelope(attack~, decay~, sustain=silent, release=instant)
-  }
   let ramp = (value : Float) => @float_voice.Ramp(value, length=attack)
   {
     attack,
-    silent,
-    instant,
-    amplitude: envelope(tuning.amplitude_decay),
-    depth: envelope(tuning.depth_decay),
-    pitch_drop: envelope(tuning.pitch_drop_decay),
+    instant: @float_voice.Ticks::of_count(0),
+    amplitude: @float_voice.OneShot(),
+    depth: @float_voice.OneShot(),
+    pitch_drop: @float_voice.OneShot(),
     pitch: ramp(tuning.step),
     modulator_pitch: ramp(tuning.modulator_step),
-    drop_pitch: ramp(tuning.drop_step),
-    drop_modulator_pitch: ramp(tuning.drop_modulator_step),
+    drop_pitch: ramp(tuning.drop_step()),
+    drop_modulator_pitch: ramp(tuning.drop_modulator_step()),
     drive: ramp(tuning.drive),
     peak: ramp(tuning.peak),
     carrier: @float_voice.OscQ32(),
@@ -122,50 +145,35 @@ pub fn HitVoice::HitVoice(
 /// pitch and drive move at once, otherwise they glide; amplitude and depth
 /// rise from where they are.
 pub fn HitVoice::strike(self : HitVoice, tuning : HitTuning) -> Unit {
-  let from_silence = self.amplitude.level() == 0.0
+  let from_silence = self.amplitude.stage() is Idle
   if from_silence {
     self.pitch.reset(tuning.step)
     self.modulator_pitch.reset(tuning.modulator_step)
-    self.drop_pitch.reset(tuning.drop_step)
-    self.drop_modulator_pitch.reset(tuning.drop_modulator_step)
+    self.drop_pitch.reset(tuning.drop_step())
+    self.drop_modulator_pitch.reset(tuning.drop_modulator_step())
     self.drive.reset(tuning.drive)
   } else {
     self.pitch.set_target(tuning.step)
     self.modulator_pitch.set_target(tuning.modulator_step)
-    self.drop_pitch.set_target(tuning.drop_step)
-    self.drop_modulator_pitch.set_target(tuning.drop_modulator_step)
+    self.drop_pitch.set_target(tuning.drop_step())
+    self.drop_modulator_pitch.set_target(tuning.drop_modulator_step())
     self.drive.set_target(tuning.drive)
   }
-  if self.depth.level() == 0.0 {
+  if self.depth.stage() is Idle {
     self.peak.reset(tuning.peak)
   } else {
     self.peak.set_target(tuning.peak)
   }
-  if tuning.has_pitch_drop {
-    self.pitch_drop.configure(
-      attack=if from_silence { self.instant } else { self.attack },
-      decay=tuning.pitch_drop_decay,
-      sustain=self.silent,
-      release=self.instant,
-    )
-    self.pitch_drop.gate_on()
-  } else {
-    self.pitch_drop.reset()
+  match tuning.pitch_drop {
+    Drop(_, _, decay) =>
+      self.pitch_drop.strike(
+        attack=if from_silence { self.instant } else { self.attack },
+        decay~,
+      )
+    NoDrop => self.pitch_drop.reset()
   }
-  self.amplitude.configure(
-    attack=self.attack,
-    decay=tuning.amplitude_decay,
-    sustain=self.silent,
-    release=self.instant,
-  )
-  self.amplitude.gate_on()
-  self.depth.configure(
-    attack=self.attack,
-    decay=tuning.depth_decay,
-    sustain=self.silent,
-    release=self.instant,
-  )
-  self.depth.gate_on()
+  self.amplitude.strike(attack=self.attack, decay=tuning.amplitude_decay)
+  self.depth.strike(attack=self.attack, decay=tuning.depth_decay)
 }
 
 ///|

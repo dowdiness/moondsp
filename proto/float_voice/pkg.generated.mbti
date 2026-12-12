@@ -26,6 +26,23 @@ pub fn Envelope::reset(Self) -> Unit
 pub fn Envelope::stage(Self) -> Stage
 pub fn Envelope::tick(Self) -> Float
 
+pub struct OneShot {
+  // private fields
+}
+pub fn OneShot::OneShot() -> Self
+pub fn OneShot::level(Self) -> Float
+pub fn OneShot::reset(Self) -> Unit
+pub fn OneShot::stage(Self) -> OneShotStage
+pub fn OneShot::strike(Self, attack~ : Ticks, decay~ : Ticks) -> Unit
+pub fn OneShot::tick(Self) -> Float
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OneShotStage {
+  Idle
+  Attack
+  Decay
+}
+
 pub struct OscQ32 {
   // private fields
 }
@@ -92,8 +109,9 @@ pub fn SustainLevel::SustainLevel(Double) -> Self
 pub fn SustainLevel::level(Self) -> Float
 
 #derive(Eq, @debug.Debug)
-pub struct Ticks {
-  // private fields
+pub enum Ticks {
+  Instant
+  Over(Int32)
 }
 pub fn Ticks::count(Self) -> Int32
 pub fn Ticks::of_count(Int32) -> Self
