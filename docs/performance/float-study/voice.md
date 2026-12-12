@@ -163,7 +163,24 @@ The criterion **fails** with STRIKE's lengths: −53.1 dBFS after a strike from 
 | four voices, each rendered into one block (`render`), Double mirror / candidates | 47.45 / 21.63 | 73.84 / **48.28** | 91.96 / **122.53** |
 | four voices, each tick summed, Double mirror / candidates | 45.27 / 19.97 | 72.61 / 29.50 | 90.28 / **119.43** |
 
-The two four-voice rows come from different runs (the summed row was added afterwards and run with the same code). The Double mirror's `strike` takes tunings and stage times prepared outside the timed loop, as the candidate's does. On JS the candidate voice takes 27 % more time than the Double mirror, because of `Math.fround` and unsigned-integer coercions; the glide and PM pair are slower there too. The browser renders on wasm-gc, where one voice takes 52 % less time (2.1×) and four voices summed per tick 59 % less (2.5×). Four voices written through `render` take only 35 % less (1.5×): there the candidates take 48 µs, against 29.5 µs summed per tick, while one voice through `render` takes the same time as one summed per tick (9.2–9.5 against 8.7 µs, in a separate run), and native shows no such gap. The cause was not found; the browser's own render path was not timed. The JS backend does not render audio today. On the host the Q0.32 glide is slightly slower than `dsp`'s on native and wasm-gc; on the board it takes 0.507 µs against 1.420 µs for the `Double` glide with its weight checked once ([Board measurements](#board-measurements)).
+The two four-voice rows come from different runs (the summed row was added afterwards and run with the same code). The Double mirror's `strike` takes tunings and stage times prepared outside the timed loop, as the candidate's does. On JS the candidate voice takes 27 % more time than the Double mirror, because of `Math.fround` and unsigned-integer coercions; the glide and PM pair are slower there too. The browser renders on wasm-gc, where one voice takes 52 % less time (2.1×) and four voices summed per tick 59 % less (2.5×). Four voices written through `render` take only 35 % less (1.5×): there the candidates take 48 µs, against 29.5 µs summed per tick, while one voice through `render` takes the same time as one summed per tick (9.2–9.5 against 8.7 µs, in a separate run), and native shows no such gap. The gap is V8's, not the voice's: see [below](#wasm-gc-rendering-through-render-2026-12-12). The browser's own render path was not timed. The JS backend does not render audio today. On the host the Q0.32 glide is slightly slower than `dsp`'s on native and wasm-gc; on the board it takes 0.507 µs against 1.420 µs for the `Double` glide with its weight checked once ([Board measurements](#board-measurements)).
+
+### wasm-gc: rendering through `render` (2026-12-12)
+
+[`voice-render-gap.py`](voice-render-gap.py) builds [`voice-render-gap.mbt.txt`](voice-render-gap.mbt.txt), four voices exported as wasm-gc functions, and times them under Node (V8, as in Chrome) with and without V8 flags, six rounds in one process. Steady state, µs per block of four voices or of one:
+
+| V8 | one voice: `render` / ticked in the caller | four, one tuning: `render` / ticked in the caller |
+|---|---:|---:|
+| default | 10.4–10.7 / 8.6–9.0 | 42–44 / 32–34 |
+| `--no-wasm-inlining` | 15–16 / 15–16 | 58–69 / 60–61 |
+| `--wasm-inlining-min-budget=2000` | 5.5–5.7 / 5.5–5.7 | 20–22 / 21–22 |
+
+In the first round `render` is as fast as the caller's own loop or faster. It slows down once its caller is recompiled, and `--trace-wasm-inlining` shows why:
+
+- Compiled on its own, `render` has too small a budget to inline `tick`, so it calls a `tick` compiled with all thirteen of its calls inlined.
+- When the caller tiers up, it inlines `render` and then `tick` into itself and runs out of budget inside `tick`. `Envelope::tick` ×3, `OscQ32::tick_sine` ×2, `StepQ32::from_turns_float` ×2 and some `Segment::tick`s stay calls.
+
+With more budget every caller inlines the whole voice and the variants converge; without inlining each takes 1.4–2.9 times as long as with it. The `moon bench` rows above run through closures that V8 recompiles under the same budget; they were not traced, and why alternating tunings change the four-voice figures was not traced either. So the wasm-gc host figures for these prototypes, the 1.5× to 2.5× against the Double mirror included, depend on where V8 runs out of inlining budget in the calling code; the Double mirror was not examined under these flags. Stage C should time the browser's own call path after tier-up rather than read the ratio off `moon bench`. Other engines (Firefox, Safari) were not measured.
 
 ## Board estimate
 
@@ -273,4 +290,5 @@ NEW_MOON_MOD=0 moon bench --target native -p dowdiness/moondsp/proto/float_voice
 python3 scripts/check-native-render-allocations.py
 python3 docs/performance/float-study/voice-codegen.py
 uv run --with unicorn --with pyelftools docs/performance/float-study/voice-m33-count.py
+python3 docs/performance/float-study/voice-render-gap.py
 ```
