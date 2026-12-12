@@ -407,8 +407,10 @@ let step = pitch.tick()
 
 `Ramp` moves a `Float` control in a straight line to each new target over a
 parsed `RampTime` of whole samples, as one counted segment, `end − left·step`:
-the last sample is the target exactly, the values are monotone and stay
-between the line's ends, and nothing accumulates.
+the last sample is the target exactly, the values are monotone, and nothing
+accumulates. Up to 5,592,405 samples (about 116 s at 48 kHz) the values stay
+between the line's ends; a longer line can pass its start by less than 2⁻²⁰
+of its span in its first samples.
 
 ### 2.6 Noise
 

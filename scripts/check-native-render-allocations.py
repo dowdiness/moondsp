@@ -116,10 +116,13 @@ METHODS = (
     "enter",
     "move__to",
 )
-# Public, non-constructor methods of each audited #458 prototype type. Keeping
-# this inventory type-scoped prevents a same-named method on another type from
-# masking a missing probe call. Factories and constructors are intentionally
-# excluded; expected inlining exceptions must name a pair and explain why.
+# Public, non-constructor methods of each audited #458 prototype type, in the
+# prototype packages only (`dsp` has a `Ramp`, `StepSmoother` and `Segment`
+# of its own). Keeping this inventory type-scoped prevents a same-named
+# method on another type from masking a missing probe call. Factories and
+# constructors are intentionally excluded; expected inlining exceptions must
+# name a pair and explain why.
+PROTOTYPE_PACKAGES = ("12float__voice", "5study")
 PROTOTYPE_METHODS = {
     "7StepQ32": ("turns", "units", "of__units", "from__turns__float"),
     "6OscQ32": ("reset", "phase__units", "phase", "set__phase__units", "copy__state__from", "tick__sine", "tick__sine__offset"),
@@ -252,7 +255,8 @@ def main():
             match = re.search(rf"{pkg}{owner}\d+(\w+?)(?:_2einner)?(?:G|$)", name)
             if match and not any(skip in name for skip in excluded):
                 method_name = match.group(1)
-                return (owner, method_name) if owner in PROTOTYPE_METHODS else method_name
+                prototype = pkg in PROTOTYPE_PACKAGES and owner in PROTOTYPE_METHODS
+                return (owner, method_name) if prototype else method_name
         return None
 
     roots = [name for name in functions if method(name) is not None]

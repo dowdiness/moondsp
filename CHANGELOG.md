@@ -31,7 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Glides and ramps are `StepSmoother` and `Ramp` (#458 stage C3, ADR-0044 decisions 4 and 5):**
   - `ParamSmoother[T]`, `ParamRamp[T]` and the `Smoothable` trait are removed, with `Smoothable` for `PhaseStep` and `PulseWidth`.
   - `StepSmoother` glides a `PhaseStep` one-pole: an exact Q0.32 step moved by the share of its distance plus a carried fraction, truncated to whole units, so it is monotone, never stalls and ends on its target, with no `Double` per sample.
-  - `Ramp` moves a `Float` control in a straight line to each new target over its `RampTime`, as the envelope's counted segment: it lands on the target exactly after its length and stays between the line's ends. A span that is not finite jumps.
+  - `Ramp` moves a `Float` control in a straight line to each new target over its `RampTime`, as the envelope's counted segment: it lands on the target exactly after its length, and up to 5,592,405 samples stays between the line's ends (a longer line can pass its start by less than 2⁻²⁰ of its span). A span that is not finite jumps.
+  - `StepSmoother::set_target` with the target the glide already has changes nothing, so a target sent again every block keeps the glide's carried fraction.
+  - Migration: a one-pole glide of a phase step is a `StepSmoother`; any other control, a gain, a pulse width or a delay time, moves linearly on a `Ramp` of its `Float` value (convert a `PulseWidth` or a `Double` delay once a block, not per sample, to keep `Double` off the audio path). There is no one-pole smoother for other types.
   - `SmoothingTime` holds the binary32 share `1 − exp(−1 / (seconds · rate))` (`share()`) and refuses a time whose share is below 2⁻²⁴, about 349.5 s at 48 kHz.
   - The root package exports `StepSmoother`, `Ramp` and `RampTime` in place of `ParamSmoother` and `Smoothable`.
 

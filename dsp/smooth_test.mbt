@@ -99,24 +99,12 @@ test "panic SmoothingTime::from_valid aborts on a time whose share is below 2^-2
 }
 
 ///|
-/// A step of `units` units: any `Int`, so steps of opposite sign and the
-/// extremes, whose difference wraps, are covered.
-fn any_step(units : Int32) -> @dsp.PhaseStep {
-  @dsp.PhaseStep::from_valid(
-    units.to_double() * 0x1.0p-32,
-    @dsp.SampleRate(1.0) catch {
-      _ => panic()
-    },
-  )
-}
-
-///|
 test "prop: a smoothing time of 0 or -0 reaches any target on the first tick" {
   @qc.quick_check_fn((input : (Bool, Int32, Int32)) => {
     let zero = if input.0 { 0.0 } else { -0.0 }
-    let to = any_step(input.2)
+    let to = units_step(input.2)
     let glide = @dsp.StepSmoother(
-      any_step(input.1),
+      units_step(input.1),
       smoothing=@dsp.SmoothingTime::from_valid(zero, rate48()),
     )
     glide.set_target(to)
@@ -137,8 +125,8 @@ test "with a time near zero a glide lands on its target on the first tick, acros
       (0, 16777217),
       (0, -16777217),
     ] {
-    let glide = @dsp.StepSmoother(any_step(pair.0), smoothing~)
-    let target = any_step(pair.1)
+    let glide = @dsp.StepSmoother(units_step(pair.0), smoothing~)
+    let target = units_step(pair.1)
     glide.set_target(target)
     assert_eq(glide.tick(), target)
   }
@@ -151,19 +139,20 @@ test "prop: between any two steps a glide moves monotonically, stays between the
     // 1 µs to 0.2 ms: every glide ends within the ticks below.
     let seconds = (time_bits % 200U + 1U).to_double() / 1000000.0
     let smoothing = @dsp.SmoothingTime::from_valid(seconds, rate48())
-    let glide = @dsp.StepSmoother(any_step(from), smoothing~)
-    let target = any_step(to)
+    let glide = @dsp.StepSmoother(units_step(from), smoothing~)
+    let target = units_step(to)
     glide.set_target(target)
     let start = glide.current()
     // The first move is the share of the exact distance, which may exceed
-    // 2³¹ units: within the binary32 roundings of the distance and the
-    // product (2⁻²³ of it) and the truncation (one unit).
+    // 2³¹ units: within the binary32 roundings of the distance (three for a
+    // wrapped one, `Float(to) − Float(from)`, each up to 2⁻²⁴ of it) and of
+    // the product, so 2⁻²² of it, and the truncation (one unit).
     let distance = to.to_int64().to_double() - from.to_int64().to_double()
     let first = glide.tick()
     let moved = (first.turns() - start.turns()) * 0x1.0p32
     let expected = smoothing.share().to_double() * distance
     guard first == target ||
-      (moved - expected).abs() <= expected.abs() * 0x1.0p-23 + 1.0 else {
+      (moved - expected).abs() <= expected.abs() * 0x1.0p-22 + 1.0 else {
       return false
     }
     let mut previous = start
@@ -226,12 +215,63 @@ test "a glide ends on its target, moves monotonically, and stays within 0.1 cent
 }
 
 ///|
+test "with shares from 1 - 2^-17 to 1 - 2^-24 a glide across the extremes lands monotonically" {
+  // A share near 1 leaves a move just short of a distance near 2³², where
+  // binary32 steps are 256 units: the landing rule must neither overshoot
+  // nor stall there.
+  for k in 17..<=24 {
+    // A share of 1 − exp(−1 / (seconds · rate)) = 1 − 2⁻ᵏ.
+    let seconds = 1.0 / (RATE_HZ * k.to_double() * @math.ln(2.0))
+    let smoothing = @dsp.SmoothingTime::from_valid(seconds, rate48())
+    for pair in [(-2147483648, 2147483647), (2147483647, -2147483648)] {
+      let (from, to) = pair
+      let glide = @dsp.StepSmoother(units_step(from), smoothing~)
+      let target = units_step(to)
+      glide.set_target(target)
+      let mut previous = glide.current()
+      for _ in 0..<64 {
+        let next = glide.tick()
+        assert_true(
+          if from <= to {
+            previous <= next && next <= target
+          } else {
+            target <= next && next <= previous
+          },
+        )
+        previous = next
+      }
+      assert_eq(previous, target)
+    }
+  }
+}
+
+///|
+test "a glide given its target again every block still lands" {
+  // Each sample of the last units moves less than one; the carried
+  // fraction brings them, so a repeated target must keep it.
+  let glide = @dsp.StepSmoother(
+    step(220.0),
+    smoothing=@dsp.SmoothingTime::from_valid(1.0, rate48()),
+  )
+  let target = step(440.0)
+  let mut ticks = 0
+  while glide.current() != target && ticks < 100 * 48000 {
+    if ticks % 128 == 0 {
+      glide.set_target(target)
+    }
+    ignore(glide.tick())
+    ticks += 1
+  }
+  assert_eq(glide.current(), target)
+}
+
+///|
 test "the slowest smoothing accepted still lands a glide of one unit" {
   let glide = @dsp.StepSmoother(
-    any_step(0),
+    units_step(0),
     smoothing=@dsp.SmoothingTime::from_valid(349.0, rate48()),
   )
-  let target = any_step(1)
+  let target = units_step(1)
   glide.set_target(target)
   // In exact arithmetic the carry reaches one unit after 349 · 48000 ticks.
   let mut ticks = 0

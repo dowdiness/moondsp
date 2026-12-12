@@ -42,8 +42,9 @@ fn ramp_time(seconds : Double, sample_rate : SampleRate) -> RampTime? {
 /// target starts a line from the present value, with one division; each
 /// sample costs one conversion, one multiply and one subtraction while
 /// moving and one comparison at rest. The last sample of a line is its
-/// target exactly, the values are monotone, and they stay between the
-/// line's ends up to 5,592,405 samples (`Segment` states the bound beyond).
+/// target exactly and the values are monotone. Up to 5,592,405 samples
+/// (about 116 s at 48 kHz) they stay between the line's ends; a longer line
+/// can pass its start by less than 2⁻²⁰ of its span in its first samples.
 pub struct Ramp {
   priv segment : Segment
   priv length : Int32

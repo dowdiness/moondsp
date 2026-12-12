@@ -1,7 +1,7 @@
 ///|
-/// The Double countdown variant beside the pinned pre-C3 `ParamRamp`,
-/// with the increment divided once per
-/// target instead of once per tick: a ramp to `target` over `n` ticks
+/// The Double countdown variant beside the pinned pre-C3 `ParamRamp`, with
+/// the increment divided once per target instead of once per tick: a ramp
+/// to `target` over `n` ticks
 /// returns `target − left·step` with `step = (target − start)/n` and `left`
 /// the ticks still to go. No value accumulates, so each tick is one
 /// conversion, one multiply and one subtraction; the tick that ends the ramp

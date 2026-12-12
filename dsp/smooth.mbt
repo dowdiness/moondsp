@@ -113,8 +113,11 @@ pub fn StepSmoother::reset(self : StepSmoother, step : PhaseStep) -> Unit {
 
 ///|
 /// Glide from the present step toward `step`. Steps are folded, so a glide
-/// between steps of opposite sign passes through 0 Hz.
+/// between steps of opposite sign passes through 0 Hz. The target it
+/// already has changes nothing: a glide given its target again every block
+/// keeps its carried fraction, so its last units still arrive.
 pub fn StepSmoother::set_target(self : StepSmoother, step : PhaseStep) -> Unit {
+  guard step.units != self.target else { return }
   self.target = step.units
   self.carry = 0.0
 }
@@ -138,7 +141,9 @@ pub fn StepSmoother::tick(self : StepSmoother) -> PhaseStep {
   // A move at least as long as the binary32 distance lands. Monotone
   // rounding makes that also hold when the distance rounds short of the
   // true difference: a whole move as long as the difference is already as
-  // long as its rounding.
+  // long as its rounding. When it rounds long (by up to 256 units, a
+  // wrapped distance near 2³²), a move shorter than it is at most its
+  // predecessor on the binary32 grid, which is not past the difference.
   if delta.abs() >= distance.abs() {
     self.current = target
     self.carry = 0.0
@@ -148,7 +153,7 @@ pub fn StepSmoother::tick(self : StepSmoother) -> PhaseStep {
     self.current = current + whole_units(delta)
     self.carry = delta - delta.trunc()
   } else {
-    // Shorter than a distance below 2³¹ units, so within `Int`.
+    // Shorter than a distance of at most 2³¹ units, so within `Int`.
     let units = in_range_int(delta)
     self.current = current + units
     self.carry = delta - Float::from_int(units)

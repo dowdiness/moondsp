@@ -29,12 +29,7 @@ fn ramp_seconds(bits : UInt64) -> (Double, @dsp.SampleRate) raise {
 ///|
 /// A ramp of exactly `samples` samples.
 fn samples_long(samples : Int32) -> @dsp.RampTime {
-  @dsp.RampTime::from_valid(
-    samples.to_double(),
-    @dsp.SampleRate(1.0) catch {
-      _ => panic()
-    },
-  )
+  @dsp.RampTime::from_valid(samples.to_double(), one_hz())
 }
 
 ///|

@@ -193,7 +193,7 @@ test "bench/float_voice/adsr_decaying" (b : @bench.T) {
 
 ///|
 /// The pre-C2 `PhaseStep` in turns, with its pinned smoother operation, so
-/// the pre-C3 production glide remains the benchmark reference.
+/// the pre-C2 `Double` production glide remains the benchmark reference.
 #derive(Eq, Compare)
 priv struct PreC2Step(Double)
 
