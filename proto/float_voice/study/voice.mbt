@@ -191,11 +191,19 @@ pub fn HitVoice::tick(self : HitVoice) -> Float {
   let modulation = self.modulator.tick_sine(
     step=@float_voice.StepQ32::from_turns_float(modulator_turns),
   )
-  let offset = self.depth.tick() * self.peak.tick() * modulation
-  let carrier = self.carrier.tick_sine(
-    step=@float_voice.StepQ32::from_turns_float(carrier_turns),
-    phase_offset_turns=offset,
-  )
+  let depth = self.depth.tick()
+  let peak = self.peak.tick()
+  let carrier_step = @float_voice.StepQ32::from_turns_float(carrier_turns)
+  // With the depth envelope idle there is no modulation to read the carrier
+  // at: an offset of 0 would read the same sample.
+  let carrier = if self.depth.stage() is Idle {
+    self.carrier.tick_sine(step=carrier_step)
+  } else {
+    self.carrier.tick_sine_offset(
+      step=carrier_step,
+      phase_offset_turns=depth * peak * modulation,
+    )
+  }
   let raw = self.amplitude.tick() * carrier
   let drive = self.drive.tick()
   drive * raw / ((1.0 : Float) + (drive - 1.0) * raw.abs())

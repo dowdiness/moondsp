@@ -233,7 +233,7 @@ test "phase modulation reads the Q0.32 sine at phase + offset, modulo one turn, 
       for offset in pm_offsets() {
         let o = offset.to_double()
         let phase = osc.phase()
-        let out = osc.tick_sine(step=hold, phase_offset_turns=offset)
+        let out = osc.tick_sine_offset(step=hold, phase_offset_turns=offset)
         assert_true(
           (out.to_double() - exact_sine(phase + (o - o.trunc()))).abs() <=
           3.0e-7,
@@ -254,8 +254,21 @@ test "a non-finite phase offset makes only that sample NaN" {
       ignore(hit.tick_sine(step~))
       ignore(clean.tick_sine(step~))
     }
-    assert_true(hit.tick_sine(step~, phase_offset_turns=offset).is_nan())
+    assert_true(hit.tick_sine_offset(step~, phase_offset_turns=offset).is_nan())
     ignore(clean.tick_sine(step~))
     assert_eq(hit.tick_sine(step~), clean.tick_sine(step~))
+  }
+}
+
+///|
+test "an offset of 0 reads the same samples as no offset" {
+  let plain = @float_voice.OscQ32()
+  let offset = @float_voice.OscQ32()
+  let step = @float_voice.StepQ32::from_turns(0.0123)
+  for _ in 0..<1000 {
+    assert_eq(
+      plain.tick_sine(step~),
+      offset.tick_sine_offset(step~, phase_offset_turns=0.0),
+    )
   }
 }

@@ -89,7 +89,7 @@ fn float_voice_parts() -> Array[(String, () -> Float)] {
         let modulation = modulator.tick_sine(
           step=@float_voice.StepQ32::from_turns_float(modulator_turns),
         )
-        carrier.tick_sine(step~, phase_offset_turns=0.95 * modulation)
+        carrier.tick_sine_offset(step~, phase_offset_turns=0.95 * modulation)
       },
     ),
     (

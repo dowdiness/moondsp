@@ -455,7 +455,7 @@ fn probe_float_voice() -> Double {
     for i in 0..<128 {
       let offset = block[i] * 1.7
       sum = sum +
-        fixed.tick_sine(step=glide.tick(), phase_offset_turns=offset) +
+        fixed.tick_sine_offset(step=glide.tick(), phase_offset_turns=offset) +
         float.tick_sine(step=0.01, phase_offset_turns=offset) +
         narrow.tick_sine(step=wide_glide.tick(), phase_offset_turns=offset) +
         poly.tick_sine(step=0.01, phase_offset_turns=offset) +

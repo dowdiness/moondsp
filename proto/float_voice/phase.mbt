@@ -136,22 +136,26 @@ pub fn OscQ32::copy_state_from(self : OscQ32, source : OscQ32) -> Unit {
 }
 
 ///|
+/// One sine sample at the phase, then one step.
+pub fn OscQ32::tick_sine(self : OscQ32, step~ : StepQ32) -> Float {
+  let phase = self.phase
+  self.phase = phase + step.q.reinterpret_as_uint()
+  sine_of_q32(phase)
+}
+
+///|
 /// One sine sample read `phase_offset_turns` away from the phase, then one
-/// step, as `dsp`'s `Oscillator::tick_sine`: the offset is not stored, and a
-/// non-finite offset makes only this sample NaN.
-pub fn OscQ32::tick_sine(
+/// step, as `dsp`'s `Oscillator::tick_sine` with an offset: the offset is
+/// not stored, and a non-finite offset makes only this sample NaN.
+pub fn OscQ32::tick_sine_offset(
   self : OscQ32,
   step~ : StepQ32,
-  phase_offset_turns~ : Float = 0.0,
+  phase_offset_turns~ : Float,
 ) -> Float {
   let phase = self.phase
   self.phase = phase + step.q.reinterpret_as_uint()
-  if phase_offset_turns == 0.0 {
-    sine_of_q32(phase)
-  } else {
-    match units_of_turns(phase_offset_turns) {
-      Some(units) => sine_of_q32(phase + units)
-      None => phase_offset_turns - phase_offset_turns
-    }
+  match units_of_turns(phase_offset_turns) {
+    Some(units) => sine_of_q32(phase + units)
+    None => phase_offset_turns - phase_offset_turns
   }
 }

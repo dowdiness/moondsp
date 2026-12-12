@@ -52,7 +52,8 @@ pub fn OscQ32::phase(Self) -> Double
 pub fn OscQ32::phase_units(Self) -> UInt32
 pub fn OscQ32::reset(Self) -> Unit
 pub fn OscQ32::set_phase_units(Self, UInt32) -> Unit
-pub fn OscQ32::tick_sine(Self, step~ : StepQ32, phase_offset_turns? : Float) -> Float
+pub fn OscQ32::tick_sine(Self, step~ : StepQ32) -> Float
+pub fn OscQ32::tick_sine_offset(Self, step~ : StepQ32, phase_offset_turns~ : Float) -> Float
 
 pub struct Ramp {
   // private fields

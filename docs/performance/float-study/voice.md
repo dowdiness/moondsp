@@ -21,7 +21,7 @@ On the Pico 2 H (RP2350, 150 MHz), a STRIKE-shaped voice built from the candidat
 
 | Part | Representation | Per tick |
 |---|---|---|
-| `StepQ32`, `OscQ32` | phase `UInt` turns over 2³²; step two's-complement `Int`. Both conversions (`Double` at preparation, `Float` on the audio path, and the PM offset) truncate toward zero modulo 2³² by one rule | one integer add; wrapping folds, negates and drops whole turns |
+| `StepQ32`, `OscQ32` | phase `UInt` turns over 2³²; step two's-complement `Int`. Both conversions (`Double` at preparation, `Float` on the audio path, and the PM offset) truncate toward zero modulo 2³² by one rule | one integer add; wrapping folds, negates and drops whole turns. `tick_sine` reads at the phase and `tick_sine_offset` at the phase plus a converted offset: the caller picks one, nothing tests the offset for 0 |
 | `sine_of_q32` | phase folded to a quarter turn in integers, one Int→Float conversion, degree-9 odd minimax polynomial in `Float` | 11 `Float` operations (10 in the polynomial) |
 | `Segment` (private), `Ramp` | `end − left·step`: counted down to the end, so nothing accumulates, the last tick is the end exactly, and no value passes it | one conversion, one multiply, one subtraction; one comparison at rest; before its first tick it reads its start exactly |
 | `Envelope` | each stage a segment from the present level to the stage's end; lengths are whole `Ticks`, sustain a checked `SustainLevel`; a stage with nothing to cover takes no tick; the level is the segment's present value, which gates and copies start from | one segment tick; a stage's last tick starts the next (two `Float` divisions, a `ceil` and a checked `Float::to_int`) |
@@ -133,8 +133,8 @@ The criterion **fails** with STRIKE's lengths: −53.1 dBFS after a strike from 
 
 | Function | Instructions | Calls |
 |---|---:|---|
-| `HitVoice::tick` | 74 | own parts only |
-| `OscQ32::tick_sine` + `sine_of_q32` + `sine_quarter` | 24 + 11 + 19 | none |
+| `HitVoice::tick` | 81 | own parts only |
+| `OscQ32::tick_sine` or `tick_sine_offset`, + `sine_of_q32` + `sine_quarter` | 5 or 20, + 11 + 19 | `units_of_turns` in `tick_sine_offset` |
 | `units_of_turns` (PM offset and audio-path step) | 37 | core `Float::trunc` beyond 128 turns; converts unchecked (see the experiment below) |
 | `Float::to_int` (core; left in `StepSmoother` and in envelope stage starts, `Envelope::move_to`) | 21 | none |
 | `Segment::tick`; `Ramp::tick`; `Envelope::tick`; `OneShot::tick` | 13; 1; 19; 22 | none per tick; a stage's last tick starts the next |
@@ -149,24 +149,24 @@ The criterion **fails** with STRIKE's lengths: −53.1 dBFS after a strike from 
 
 ## Host timings
 
-`moon bench` on the shared host with nothing else running, µs per 256 calls, on the code of this commit: native the median of three runs, wasm-gc and JS of two, each run the mean of 10 batches. These do not predict a Cortex-M33 without a double-precision FPU. Each part sums its values locally and keeps the sum once per 256 calls: core's `Bench::keep` allocates on every call, and an earlier table that kept every value measured that allocation more than the parts (about 2.5 µs per 256 calls for every cheap part). The Q0.32 PM pair converts its modulator step every sample, as the board part does.
+`moon bench` on the shared host with nothing else running, µs per 256 calls, on the code of this commit: the median of three runs per target, each run the mean of 10 batches. These do not predict a Cortex-M33 without a double-precision FPU. Each part sums its values locally and keeps the sum once per 256 calls: core's `Bench::keep` allocates on every call, and an earlier table that kept every value measured that allocation more than the parts (about 2.5 µs per 256 calls for every cheap part). The Q0.32 PM pair converts its modulator step every sample, as the board part does.
 
 | Part | native | wasm-gc | JS |
 |---|---:|---:|---:|
-| sine, `dsp` `Oscillator` | 2.16 | 3.38 | 2.79 |
-| sine, Q0.32 | 0.20 | 0.37 | 2.18 |
-| sine, binary32 phase | 0.51 | 1.36 | 4.58 |
-| PM pair, `dsp` (with `scale` per sample) / Q0.32 (step converted per sample) | 6.75 / 1.95 | 8.01 / 3.39 | 7.17 / 11.48 |
-| ramp moving, `dsp` / `Ramp` | 0.88 / 0.20 | 0.93 / 0.21 | 0.89 / 0.55 |
-| ADSR decaying, `dsp` / `Envelope` | 0.71 / 0.21 | 0.96 / 0.39 | 0.79 / 0.59 |
-| glide, `dsp` / `StepSmoother` | 1.26 / 1.39 | 1.42 / 1.47 | 1.36 / 2.61 |
-| voice struck every block, Double mirror / candidates | 11.24 / 5.17 | 19.08 / 8.92 | 24.01 / **29.38** |
-| four voices, each rendered into one block (`render`), Double mirror / candidates | 45.61 / 19.63 | 73.67 / **52.89** | 97.78 / **127.77** |
-| four voices, each tick summed, Double mirror / candidates | 46.03 / 19.53 | 73.21 / 29.68 | 96.85 / **119.17** |
+| sine, `dsp` `Oscillator` | 2.31 | 3.64 | 3.20 |
+| sine, Q0.32 | 0.20 | 0.37 | 1.98 |
+| sine, binary32 phase | 0.52 | 0.93 | 5.03 |
+| PM pair, `dsp` (with `scale` per sample) / Q0.32 (step converted per sample) | 6.84 / 1.94 | 7.95 / 3.21 | 8.08 / 10.76 |
+| ramp moving, `dsp` / `Ramp` | 0.90 / 0.22 | 0.92 / 0.22 | 0.95 / 0.58 |
+| ADSR decaying, `dsp` / `Envelope` | 0.77 / 0.22 | 0.99 / 0.41 | 0.86 / 0.63 |
+| glide, `dsp` / `StepSmoother` | 1.33 / 1.42 | 1.48 / 1.53 | 1.48 / 2.73 |
+| voice struck every block, Double mirror / candidates | 11.90 / 5.42 | 19.71 / 9.25 | 25.91 / **34.65** |
+| four voices, each rendered into one block (`render`), Double mirror / candidates | 46.00 / 21.25 | 76.47 / **49.81** | 103.07 / **138.58** |
+| four voices, each tick summed, Double mirror / candidates | 48.09 / 21.63 | 77.73 / 32.65 | 101.31 / **137.97** |
 
-The Double mirror's `strike` takes tunings and stage times prepared outside the timed loop, as the candidate's does. On JS the candidate voice takes 22 % more time than the Double mirror, because of `Math.fround` and unsigned-integer coercions; the glide and PM pair are slower there too. The browser renders on wasm-gc, where one voice takes 53 % less time (2.1×) and four voices summed per tick 59 % less (2.5×), but four voices through `render` only 28 % less (1.4×); the JS backend does not render audio today. On the host the Q0.32 glide is slightly slower than `dsp`'s on native and wasm-gc; on the board it takes 0.507 µs against 1.420 µs for the `Double` glide with its weight checked once ([Board measurements](#board-measurements)).
+The Double mirror's `strike` takes tunings and stage times prepared outside the timed loop, as the candidate's does. On JS the candidate voice takes 34 % more time than the Double mirror, because of `Math.fround` and unsigned-integer coercions; the glide and PM pair are slower there too. The browser renders on wasm-gc, where one voice takes 53 % less time (2.1×) and four voices summed per tick 58 % less (2.4×), but four voices through `render` only 35 % less (1.5×); the JS backend does not render audio today. On the host the Q0.32 glide is slightly slower than `dsp`'s on native and wasm-gc; on the board it takes 0.507 µs against 1.420 µs for the `Double` glide with its weight checked once ([Board measurements](#board-measurements)).
 
-Four voices through `render` on wasm-gc have moved with changes that kept the per-tick arithmetic and the samples: 48.3 µs with the first envelope, 30.2 µs after the envelope was rebuilt on its segment's present value, 52.9 µs with the one-shot envelope (summed per tick: 29.5, 29.7, 29.7 µs). `#inline(never)` on the one-shot's stage start does not change it (54–55 µs with or without). That is the effect the next section traces.
+Four voices through `render` on wasm-gc have moved with changes that kept the per-tick arithmetic and the samples: 48.3 µs with the first envelope, 30.2 µs after the envelope was rebuilt on its segment's present value, 52.9 µs with the one-shot envelope, 49.8 µs with the split sine read (summed per tick: 29.5, 29.7, 29.7, 32.7 µs; the host ran 6–7 % slower in the last run on unchanged parts, `dsp`'s oscillator and the Double voice). `#inline(never)` on the one-shot's stage start does not change it (54–55 µs with or without). That is the effect the next section traces.
 
 ### wasm-gc: rendering through `render` (2026-12-12)
 
@@ -187,7 +187,7 @@ In the first round `render` is as fast as the caller's own loop or faster. It sl
 - Compiled on its own, `render` has too small a budget to inline `tick`, so it calls a `tick` compiled with all thirteen of its calls inlined.
 - When the caller tiers up, it inlines `render` and then `tick` into itself and runs out of budget inside `tick`. `Envelope::tick` ×3, `OscQ32::tick_sine` ×2, `StepQ32::from_turns_float` ×2 and some `Segment::tick`s stay calls.
 
-With more budget every caller inlines the whole voice and the variants converged before the one-shot envelope; with it, `render` stays 6–17 % slower than the caller's own loop even then, which was not traced; without inlining each takes about 1.5 to 2.9 times as long. The `moon bench` rows above run through closures that V8 recompiles under the same budget; they were not traced, and why alternating tunings change the four-voice figures was not traced either. So the wasm-gc host figures for these prototypes depend on where V8 runs out of inlining budget in the calling code: four voices through `render` measured 1.5×, 2.4× and 1.4× against the Double mirror across changes that kept their arithmetic, and the Double mirror was not examined under these flags. Stage C should time the browser's own call path after tier-up rather than read the ratio off `moon bench`. Other engines (Firefox, Safari) were not measured.
+With more budget every caller inlines the whole voice and the variants converged before the one-shot envelope; with it, `render` stays 6–17 % slower than the caller's own loop even then, which was not traced; without inlining each takes about 1.5 to 2.9 times as long. The `moon bench` rows above run through closures that V8 recompiles under the same budget; they were not traced, and why alternating tunings change the four-voice figures was not traced either. So the wasm-gc host figures for these prototypes depend on where V8 runs out of inlining budget in the calling code: four voices through `render` measured 1.5×, 2.4×, 1.4× and 1.5× against the Double mirror across changes that kept their arithmetic, and the Double mirror was not examined under these flags. Stage C should time the browser's own call path after tier-up rather than read the ratio off `moon bench`. Other engines (Firefox, Safari) were not measured.
 
 ## Board estimate
 
@@ -256,6 +256,17 @@ Each value or state that could be represented two ways, or checked twice, became
 
 The voice's samples are unchanged: every recorded window and test value is the same. Counted as above, the worst struck block takes 217.1 instructions per sample (218.7 before), `render` 217.5, the never-struck voice 154.3–155.3 (unchanged). A first version took 231.3 and 169.3: `OneShot::tick` inlined its stage start and grew too large for GCC to inline into the voice. `#inline(never)` on the cold stage start, which moonc emits as `MOONBIT_NOINLINE`, restored it.
 
+### Two sine reads (2026-12-12, not measured on the board)
+
+`OscQ32::tick_sine` took an optional offset and tested it for 0 on every sample. It is now two operations: `tick_sine` reads at the phase, `tick_sine_offset` at the phase plus an offset it converts. An offset of exactly 0 reads the same samples as none (a test pins it). In `HitVoice` the modulator never has an offset; the carrier's is `depth × peak × modulation`, which is 0 exactly while the depth envelope is idle, so the voice reads the carrier without one then: the old test of the value becomes a dispatch on the envelope's state. The samples are unchanged. Counted as above:
+
+| Instructions per sample | Before | Split | Split, carrier dispatched on the depth envelope |
+|---|---:|---:|---:|
+| worst struck block | 217.1 | 214.1 | 218.1 |
+| never struck | 154.3–155.3 | 161.3–162.3 | **134.3–135.3** |
+
+Split alone, the never-struck voice converted a zero offset every sample; dispatched on the envelope it does not, and costs 13 % less than before, while the worst struck block costs one instruction more for the branch.
+
 ### MoonBit representation, checked in generated code (moonc `v1.0.0-rc1`)
 
 What each language feature compiles to decided which state can be a type:
@@ -275,7 +286,7 @@ Also checked and not used: `#inline` on the per-sample functions made the wasm-g
 
 ## Board measurements
 
-Measured 2026-12-12 on a Pico 2 H at 150 MHz, Sapling `38ac873` with the parts below, three full rounds from SRAM and three from flash. Each `part=` line agrees across rounds within 0.001 µs per call from SRAM and 0.003 µs from flash; its slowest block within 1.1 µs and 16 µs. Both images print `38ac873-dirty` (the bench packages are copied in and moondsp is linked from Sapling's checkout); the UF2s are identified by SHA-256 below. These are the prototypes of `b6d987b6`; the conversion change, the second review's fixes, the envelope rebuild and the state-space types came later and were counted only in the emulator ([Board estimate](#board-estimate)). Logs, saved by the owner straight from the terminal: [SRAM](board/2026-12-12-voice-sram-81a2ee8d.txt), [flash](board/2026-12-12-voice-flash-b5258b85.txt).
+Measured 2026-12-12 on a Pico 2 H at 150 MHz, Sapling `38ac873` with the parts below, three full rounds from SRAM and three from flash. Each `part=` line agrees across rounds within 0.001 µs per call from SRAM and 0.003 µs from flash; its slowest block within 1.1 µs and 16 µs. Both images print `38ac873-dirty` (the bench packages are copied in and moondsp is linked from Sapling's checkout); the UF2s are identified by SHA-256 below. These are the prototypes of `b6d987b6`; the conversion change, the second review's fixes, the envelope rebuild, the state-space types and the split sine read came later and were counted only in the emulator ([Board estimate](#board-estimate)). Logs, saved by the owner straight from the terminal: [SRAM](board/2026-12-12-voice-sram-81a2ee8d.txt), [flash](board/2026-12-12-voice-flash-b5258b85.txt).
 
 | UF2 | Code | `.text` | SHA-256 |
 |---|---|---:|---|

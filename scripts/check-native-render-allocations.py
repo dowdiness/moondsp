@@ -118,7 +118,7 @@ METHODS = (
 # excluded; expected inlining exceptions must name a pair and explain why.
 PROTOTYPE_METHODS = {
     "7StepQ32": ("turns", "units", "of__units", "from__turns__float"),
-    "6OscQ32": ("reset", "phase__units", "phase", "set__phase__units", "copy__state__from", "tick__sine"),
+    "6OscQ32": ("reset", "phase__units", "phase", "set__phase__units", "copy__state__from", "tick__sine", "tick__sine__offset"),
     "7Segment": (),
     "4Ramp": ("current", "reset", "set__target", "target", "tick"),
     "8Envelope": ("configure", "stage", "level", "gate__on", "gate__off", "reset", "copy__state__from", "tick"),

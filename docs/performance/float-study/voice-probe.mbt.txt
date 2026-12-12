@@ -65,7 +65,7 @@ fn main {
     }
     for i in 0..<128 {
       sum = sum +
-        fixed.tick_sine(step=glide.tick(), phase_offset_turns=block[i]) +
+        fixed.tick_sine_offset(step=glide.tick(), phase_offset_turns=block[i]) +
         ramp.tick() +
         env.tick()
     }

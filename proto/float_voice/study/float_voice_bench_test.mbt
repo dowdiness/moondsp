@@ -83,7 +83,10 @@ test "bench/float_voice/pm_pair" (b : @bench.T) {
       let modulation = fixed.0.tick_sine(
         step=@float_voice.StepQ32::from_turns_float(modulator_turns),
       )
-      sum += fixed.1.tick_sine(step~, phase_offset_turns=0.95 * modulation)
+      sum += fixed.1.tick_sine_offset(
+        step~,
+        phase_offset_turns=0.95 * modulation,
+      )
     }
     b.keep(sum)
   })
