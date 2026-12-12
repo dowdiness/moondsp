@@ -64,7 +64,7 @@ test "start, render, and release a voice" {
       release=0.005,
       gate=p.gate(Gate),
     )
-    osc.apply_envelope(env, level=0.25)
+    osc.shaped_by(env, level=0.25)
   })
   let pool = @voice.VoicePool(template, context, max_voices=4, gate_key=Gate)
   let read = (m : Map[@control.Control, Double], k) => {
@@ -178,7 +178,7 @@ test "resolve a named control at note-on" {
   let infinite : Map[@control.Control, Double] = Map([(Note, 1.0 / 0.0)])
   assert_true(pool.note_on(infinite, value=read) is PatchRejected)
   assert_true(
-    pool.last_rejection() is Some(Patch(InvalidParamValue(Note, _, _, _, ..))),
+    pool.last_rejection() is Some(Patch(InvalidParamValue(key=Note, ..))),
   )
   assert_eq(pool.active_voice_count(), 1)
 }

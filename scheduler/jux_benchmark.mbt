@@ -26,7 +26,7 @@ fn bench_template() -> @moondsp.Patch[@moondsp.Control] raise {
       release=0.0003,
       gate=p.gate(Gate),
     )
-    osc.apply_envelope(env, level=1.0)
+    osc.shaped_by(env, level=1.0)
   })
 }
 

@@ -127,7 +127,7 @@ fn authoring_parses_domains(seed : Int32) -> Bool raise {
       let authored = authored_with(case, param, value)
       let place = ParamPlace::random(gen)
       let patch : @graph.Patch[Unit] = param_patch(case, place, authored, []) catch {
-        InvalidParamValue(_, rejected, got) => {
+        InvalidParamValue(param=rejected, value=got, ..) => {
           guard first_outside(case, authored, true) is Some(wanted) &&
             rejected == wanted &&
             same_value(got, authored(wanted)) else {
@@ -152,7 +152,10 @@ fn authoring_parses_domains(seed : Int32) -> Bool raise {
       let wanted = first_outside(case, authored, false)
       guard (match (compiled, wanted) {
         (Ok(_), None) => true
-        (Err(InvalidParamValue(_, kind, rejected, got)), Some(wanted)) =>
+        (
+          Err(InvalidParamValue(kind~, param=rejected, value=got, ..)),
+          Some(wanted),
+        ) =>
           kind == case.kind &&
           rejected == wanted &&
           same_value(got, authored(wanted))
@@ -198,7 +201,7 @@ fn setting_parses_domains(seed : Int32) -> Bool raise {
         Applied => if !inside { return false }
         InvalidParamValue => {
           guard (tried.last_rejection)()
-            is Some(InvalidParamValue(_, _, rejected, got, ..)) &&
+            is Some(InvalidParamValue(param=rejected, value=got, ..)) &&
             rejected == param &&
             same_value(got, value) &&
             !inside &&

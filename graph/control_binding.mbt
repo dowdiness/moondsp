@@ -314,13 +314,13 @@ fn[K : Eq] BoundTemplate::of(
       Gate(position~) => {
         let node = raw.authoring_index(position)
         guard raw.live_position(position) is Some(live) else {
-          raise OrphanBinding(i, node)
+          raise OrphanBinding(binding=i, node~)
         }
         let target : GateTarget = { live, node, }
         if slot < rows.length() {
           match rows[slot] {
             Gate(targets) => targets.push(target)
-            Numeric(_) => raise MixedGateAndParamBinding(i)
+            Numeric(_) => raise MixedGateAndParamBinding(binding=i)
           }
         } else {
           keys.push(binding.key)
@@ -330,14 +330,14 @@ fn[K : Eq] BoundTemplate::of(
       }
       Param(position~, param~, unit~, scale~) => {
         if scale == 0.0 || scale.is_nan() || scale.is_inf() {
-          raise InvalidScale(i)
+          raise InvalidScale(binding=i)
         }
         let node = raw.authoring_index(position)
         let template_node = raw.node_at(position)
         // Construction invariant: PatchBuilder only binds params owned by this node.
         let domain = @model.param_domain(template_node, param).unwrap()
         guard raw.live_position(position) is Some(live) else {
-          raise OrphanBinding(i, node)
+          raise OrphanBinding(binding=i, node~)
         }
         let value = @model.param_value(template_node, param).unwrap()
         let score = unit.invert(value / scale)
@@ -362,7 +362,7 @@ fn[K : Eq] BoundTemplate::of(
         if slot < rows.length() {
           match rows[slot] {
             Numeric(targets) => targets.push(target)
-            Gate(_) => raise MixedGateAndParamBinding(i)
+            Gate(_) => raise MixedGateAndParamBinding(binding=i)
           }
         } else {
           keys.push(binding.key)

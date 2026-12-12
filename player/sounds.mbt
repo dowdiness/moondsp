@@ -19,29 +19,21 @@ pub fn shape_voice_chain(
   let gate = patch.gate(Gate)
   let env = patch.adsr(
     gate~,
-    attack~,
-    decay~,
-    sustain~,
-    release~,
-    attack_bind=@moondsp.ParamBind(Attack),
-    decay_bind=@moondsp.ParamBind(Decay),
-    sustain_bind=@moondsp.ParamBind(Sustain),
-    release_bind=@moondsp.ParamBind(Release),
+    attack=patch.bind(Attack, default=attack),
+    decay=patch.bind(Decay, default=decay),
+    sustain=patch.bind(Sustain, default=sustain),
+    release=patch.bind(Release, default=release),
   )
   source
   .lowpass(
-    cutoff_hz=lowpass_cutoff_hz,
-    q=lowpass_q,
-    cutoff_bind=@moondsp.ParamBind(LowpassCutoff),
-    q_bind=@moondsp.ParamBind(LowpassResonance),
+    cutoff_hz=patch.bind(LowpassCutoff, default=lowpass_cutoff_hz),
+    q=patch.bind(LowpassResonance, default=lowpass_q),
   )
   .highpass(
-    cutoff_hz=highpass_cutoff_hz,
-    q=highpass_q,
-    cutoff_bind=@moondsp.ParamBind(HighpassCutoff),
-    q_bind=@moondsp.ParamBind(HighpassResonance),
+    cutoff_hz=patch.bind(HighpassCutoff, default=highpass_cutoff_hz),
+    q=patch.bind(HighpassResonance, default=highpass_q),
   )
-  .apply_envelope(env, level~)
+  .shaped_by(env, level~)
 }
 
 ///|
@@ -168,15 +160,12 @@ pub fn SamplerVoice::to_patch(
 ) -> VoicePatch raise VoicePatchError {
   VoicePatch::build(voices=self.voices, b => {
     let sample = b.sample_player(
-      number=0.0,
-      pitch=60.0,
-      speed=1.0,
-      number_bind=@moondsp.ParamBind(SampleNumber),
-      pitch_bind=@moondsp.ParamBind(Note),
-      speed_bind=@moondsp.ParamBind(Speed),
-      begin_bind=@moondsp.ParamBind(Begin),
-      end_bind=@moondsp.ParamBind(End),
-      loop_samples_bind=@moondsp.ParamBind(LoopCycles),
+      number=b.bind(SampleNumber),
+      pitch=b.bind(Note),
+      speed=b.bind(Speed),
+      begin=b.bind(Begin),
+      end=b.bind(End),
+      loop_samples=b.bind(LoopCycles),
     )
     shape_voice_chain(
       b,

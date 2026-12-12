@@ -16,12 +16,11 @@ test "prop: both gain forms prepare a finite binary32 amount before multiplying"
         @graph.Patch::build(p => {
           let input = p.constant(1.5)
           match envelope {
-            None => input.gain(amount, bind=@graph.ParamBind(key))
+            None => input.gain(p.bind(key, default=amount))
             Some(env_val) =>
-              input.apply_envelope(
+              input.shaped_by(
                 p.constant(env_val),
-                level=amount,
-                bind=@graph.ParamBind(key),
+                level=p.bind(key, default=amount),
               )
           }
         })
@@ -37,7 +36,7 @@ test "prop: both gain forms prepare a finite binary32 amount before multiplying"
         }
         for invalid in [sign * boundary, sign * 1.0e40, sign / 0.0, 0.0 / 0.0] {
           let rejected = try make_patch(invalid) catch {
-            InvalidParamValue(_, Gain, _) => true
+            InvalidParamValue(param=Gain, ..) => true
             _ => false
           } noraise {
             _ => false
@@ -68,7 +67,7 @@ test "compiled dsp apply_controls is transactional" {
   let patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
     p
     .constant(UNIT_SAMPLE)
-    .gain(QUARTER_SAMPLE, bind=@graph.ParamBind(Ctl::Param("gain", Gain)))
+    .gain(p.bind(Ctl::Param("gain", Gain), default=QUARTER_SAMPLE))
   })
   let compiled = @graph.PatchRuntime(patch, context)
   let output = compiled.output().left()
@@ -76,8 +75,8 @@ test "compiled dsp apply_controls is transactional" {
   let foreign_patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
     p
     .constant(UNIT_SAMPLE)
-    .gain(QUARTER_SAMPLE, bind=@graph.ParamBind(Ctl::Param("gain", Gain)))
-    .gain(UNIT_SAMPLE, bind=@graph.ParamBind(Ctl::Param("more", Gain)))
+    .gain(p.bind(Ctl::Param("gain", Gain), default=QUARTER_SAMPLE))
+    .gain(p.bind(Ctl::Param("more", Gain), default=UNIT_SAMPLE))
   })
   let foreign = foreign_patch.control(
     Ctl::Param("more", @graph.NodeParam::Gain),
@@ -248,11 +247,10 @@ fn batch_matches_sets(seed : Int32) -> Bool raise {
         gate~,
         attack=0.002,
         decay=0.002,
-        sustain=0.5,
+        sustain=p.bind(Ctl::Param("env", Sustain), default=0.5),
         release=0.003,
-        sustain_bind=@graph.ParamBind(Ctl::Param("env", Sustain)),
       )
-      (level * env).pan(0.0, bind=@graph.ParamBind(Ctl::Param("pan", Position)))
+      (level * env).pan(p.bind(Ctl::Param("pan", Position)))
     })
   } else {
     @graph.Patch::build(p => {
@@ -262,9 +260,8 @@ fn batch_matches_sets(seed : Int32) -> Bool raise {
         gate~,
         attack=0.002,
         decay=0.002,
-        sustain=0.5,
+        sustain=p.bind(Ctl::Param("env", Sustain), default=0.5),
         release=0.003,
-        sustain_bind=@graph.ParamBind(Ctl::Param("env", Sustain)),
       )
       level * env
     })
@@ -320,10 +317,8 @@ fn filtered_unit(stereo : Bool) -> @graph.PatchRuntime[Ctl] raise {
       .constant(UNIT_SAMPLE)
       .pan(0.5)
       .lowpass(
-        cutoff_hz=LOWPASS_CUTOFF,
-        q=LOWPASS_Q,
-        cutoff_bind=@graph.ParamBind(Ctl::Param("filter", Cutoff)),
-        q_bind=@graph.ParamBind(Ctl::Param("filter", Q)),
+        cutoff_hz=p.bind(Ctl::Param("filter", Cutoff), default=LOWPASS_CUTOFF),
+        q=p.bind(Ctl::Param("filter", Q), default=LOWPASS_Q),
       )
       .mixdown()
     })
@@ -332,10 +327,8 @@ fn filtered_unit(stereo : Bool) -> @graph.PatchRuntime[Ctl] raise {
       p
       .constant(UNIT_SAMPLE)
       .lowpass(
-        cutoff_hz=LOWPASS_CUTOFF,
-        q=LOWPASS_Q,
-        cutoff_bind=@graph.ParamBind(Ctl::Param("filter", Cutoff)),
-        q_bind=@graph.ParamBind(Ctl::Param("filter", Q)),
+        cutoff_hz=p.bind(Ctl::Param("filter", Cutoff), default=LOWPASS_CUTOFF),
+        q=p.bind(Ctl::Param("filter", Q), default=LOWPASS_Q),
       )
     })
   }
@@ -457,7 +450,7 @@ test "refused_entry is the refused write's batch index, and None for a single wr
   let patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
     p
     .param(value, default=UNIT_SAMPLE)
-    .gain(QUARTER_SAMPLE, bind=@graph.ParamBind(amount))
+    .gain(p.bind(amount, default=QUARTER_SAMPLE))
   })
   let dsp = @graph.PatchRuntime(patch, context)
   let nan = 0.0 / 0.0

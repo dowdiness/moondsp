@@ -23,7 +23,7 @@ fn delay_reset_voice_patch(
       p.param(DelayBenchKey::Note, default=220.0),
       waveform=Saw,
     )
-    let noise = p.noise(seed=42U).gain(0.2, bind=@graph.ParamBind(Gain))
+    let noise = p.noise(seed=42U).gain(p.bind(DelayBenchKey::Gain, default=0.2))
     let mix = osc + noise
     let env = p.adsr(
       attack=0.005,
@@ -35,12 +35,11 @@ fn delay_reset_voice_patch(
     let amp = mix * env
     let filter = amp.biquad(
       mode=LowPass,
-      cutoff_hz=1200.0,
+      cutoff_hz=p.bind(Cutoff, default=1200.0),
       q=0.707,
-      cutoff_bind=@graph.ParamBind(Cutoff),
     )
-    let trim = filter.gain(0.7, bind=@graph.ParamBind(Send))
-    trim.delay(max_delay~, delay~, feedback=0.3)
+    let trim = filter.gain(p.bind(Send, default=0.7))
+    trim.delay(max_delay_s=max_delay, delay_s=delay, feedback=0.3)
   })
 }
 

@@ -83,7 +83,11 @@ fn infer_channels(
   }
   match error {
     Some((needed, got)) =>
-      raise WrongChannels(node_id(error_position), needed, got)
+      raise WrongChannels(
+        node=node_id(error_position),
+        expected=needed,
+        actual=got,
+      )
     None => channels
   }
 }
@@ -101,9 +105,9 @@ fn output_feedback_error(
     if nodes[edge.0].kind() is Output || nodes[edge.1].kind() is Output {
       return Some(
         InvalidFeedbackEdge(
-          node_id(order[edge.0]),
-          node_id(order[edge.1]),
-          edge.2,
+          from=node_id(order[edge.0]),
+          to=node_id(order[edge.1]),
+          slot=edge.2,
         ),
       )
     }

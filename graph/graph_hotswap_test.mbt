@@ -30,7 +30,7 @@ test "a hot swap refuses an uncompilable replacement and plays on after a refusa
       err => Err(err)
     }
     assert_true(
-      queued is Err(RecompileRejected(InvalidParamValue(_, _, Cutoff, _))),
+      queued is Err(RecompileRejected(InvalidParamValue(param=Cutoff, ..))),
     )
     let ref_dsp = @graph.PatchRuntime(
       make_patch(0.25),

@@ -14,17 +14,13 @@ fn transport_fixture(
   )
   let patch : @moondsp.Patch[@moondsp.Control] = @moondsp.Patch::build(p => {
     let env = p.adsr(
-      attack=0.0,
-      decay=0.0,
-      sustain=1.0,
-      release=0.0,
+      attack=p.bind(Attack),
+      decay=p.bind(Decay),
+      sustain=p.bind(Sustain),
+      release=p.bind(Release),
       gate=p.gate(Gate),
-      attack_bind=@moondsp.ParamBind(Attack),
-      decay_bind=@moondsp.ParamBind(Decay),
-      sustain_bind=@moondsp.ParamBind(Sustain),
-      release_bind=@moondsp.ParamBind(Release),
     )
-    p.constant(1.0).apply_envelope(env, level=1.0)
+    p.constant(1.0).shaped_by(env, level=1.0)
   })
   let pool = @moondsp.VoicePool(
     patch,

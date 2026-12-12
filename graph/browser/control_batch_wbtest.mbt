@@ -111,9 +111,8 @@ test "numeric gates retain supplied order and reject atomically" {
       gate=b.gate(0),
       attack=0.0,
       decay=0.0,
-      sustain=0.25,
+      sustain=b.bind(1, default=0.25),
       release=0.0,
-      sustain_bind=@graph.ParamBind(1),
     )
   })
   let sound = mount(engine, ctx, patch, [

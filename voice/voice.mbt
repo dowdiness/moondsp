@@ -383,8 +383,8 @@ fn[K] Refusal::details(self : Refusal[K], gate_key : K?) -> VoiceRejection[K]? {
   let details : VoiceRejection[K] = match refused {
     Stale => InvalidVoiceHandle(self.handle)
     ByGraph => Patch(self.graph.last_rejection().unwrap())
-    GateKey => Patch(UnknownKey(gate_key.unwrap(), entry=None))
-    UnboundKey => Patch(UnknownKey(self.key_slot[0], entry=self.entry))
+    GateKey => Patch(UnknownKey(key=gate_key.unwrap(), entry=None))
+    UnboundKey => Patch(UnknownKey(key=self.key_slot[0], entry=self.entry))
     UnknownHandle => Patch(UnknownHandle(entry=self.entry))
     InvalidMix =>
       InvalidMixValue(

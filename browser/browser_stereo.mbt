@@ -22,22 +22,19 @@ let compiled_stereo : GraphSlot[CompiledStereoProof] = GraphSlot(compile=fn(
     let base_mix = b.constant(1.0) + osc
     let looped = b.feedback(fb => {
       (base_mix + fb).gain(
-        BROWSER_COMPILED_DEFAULT_GAIN,
-        bind=@moondsp.ParamBind("feedback_gain"),
+        b.bind("feedback_gain", default=BROWSER_COMPILED_DEFAULT_GAIN),
       )
     })
     looped
-    .pan(BROWSER_COMPILED_DEFAULT_PAN, bind=@moondsp.ParamBind("pan"))
+    .pan(b.bind("pan", default=BROWSER_COMPILED_DEFAULT_PAN))
     .delay(
-      max_delay=BROWSER_COMPILED_DELAY_CAPACITY.to_double() /
+      max_delay_s=BROWSER_COMPILED_DELAY_CAPACITY.to_double() /
         ctx.sample_rate().hz(),
-      delay=0.0,
-      delay_bind=@moondsp.ParamBind("delay"),
+      delay_s=b.bind("delay", default=0.0),
     )
     .lowpass(
-      cutoff_hz=BROWSER_COMPILED_DEFAULT_CUTOFF,
+      cutoff_hz=b.bind("filter", default=BROWSER_COMPILED_DEFAULT_CUTOFF),
       q=BROWSER_COMPILED_FILTER_Q,
-      cutoff_bind=@moondsp.ParamBind("filter"),
     )
     .clip(BROWSER_COMPILED_CLIP_THRESHOLD)
   })

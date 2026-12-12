@@ -53,12 +53,12 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
       release=0.05,
     )
     let limit = (source * env)
-      .delay(max_delay=0.01, delay=0.005, feedback=0.3)
+      .delay(max_delay_s=0.01, delay_s=0.005, feedback=0.3)
       .gain(0.8)
       .clip(0.9)
     let pitch = b.constant(330.0)
     let tri = b.triangle(pitch)
-    let voiced = tri.apply_envelope(env, level=0.5)
+    let voiced = tri.shaped_by(env, level=0.5)
     let sample = b.sample_player(number=0.0, pitch=60.0, speed=1.0)
     let pm = b.sine(pitch, phase=tri)
     (limit + voiced + sample + pm).lowpass(cutoff_hz=1200.0, q=0.7)
@@ -72,7 +72,7 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
     .pan(-0.4)
     .gain(0.7)
     .highpass(cutoff_hz=300.0, q=0.9)
-    .delay(max_delay=0.01, delay=100.0 / 48000.0, feedback=0.2)
+    .delay(max_delay_s=0.01, delay_s=100.0 / 48000.0, feedback=0.2)
     .clip(0.8)
   }) catch {
     _ => abort("build stereo")
@@ -274,7 +274,7 @@ pub fn tick_demo(calls : Int32) -> Double {
 /// A sine through a gain: key 0 sets the gain, key 1 the frequency.
 fn keyed(context : @dsp.DspContext) -> @graph.PatchRuntime[Int32] {
   let template : @graph.Patch[Int32] = @graph.Patch::build(b => {
-    b.sine(b.param(1, default=220.0)).gain(0.5, bind=@graph.ParamBind(0))
+    b.sine(b.param(1, default=220.0)).gain(b.bind(0, default=0.5))
   }) catch {
     _ => abort("bind keyed")
   }
@@ -315,9 +315,7 @@ pub fn keyed_set(blocks : Int32) -> Double {
 /// A saw through a low-pass filter: key 0 sets the cutoff.
 fn filtered(context : @dsp.DspContext) -> @graph.PatchRuntime[Int32] {
   let template : @graph.Patch[Int32] = @graph.Patch::build(b => {
-    b
-    .saw(b.constant(220.0))
-    .lowpass(cutoff_hz=3000.0, q=0.9, cutoff_bind=@graph.ParamBind(0))
+    b.saw(b.constant(220.0)).lowpass(cutoff_hz=b.bind(0, default=3000.0), q=0.9)
   }) catch {
     _ => abort("bind filtered")
   }
@@ -419,9 +417,8 @@ fn onset_template() -> @graph.Patch[@control.Control] {
       b.param(@control.Control::Note, default=220.0, unit=MidiToHz),
     )
     let filter = osc.lowpass(
-      cutoff_hz=3000.0,
+      cutoff_hz=b.bind(LowpassCutoff, default=3000.0),
       q=0.9,
-      cutoff_bind=@graph.ParamBind(LowpassCutoff),
     )
     let env = b.adsr(
       gate=b.gate(Gate),
@@ -546,14 +543,10 @@ fn held_pool(context : @dsp.DspContext) -> @voice.VoicePool[@control.Control] {
     )
     let env = b.adsr(
       gate=b.gate(Gate),
-      attack=0.0005,
-      decay=0.001,
-      sustain=0.6,
-      release=0.002,
-      attack_bind=@graph.ParamBind(Attack),
-      decay_bind=@graph.ParamBind(Decay),
-      sustain_bind=@graph.ParamBind(Sustain),
-      release_bind=@graph.ParamBind(Release),
+      attack=b.bind(Attack, default=0.0005),
+      decay=b.bind(Decay, default=0.001),
+      sustain=b.bind(Sustain, default=0.6),
+      release=b.bind(Release, default=0.002),
     )
     osc * env
   }) catch {
