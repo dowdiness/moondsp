@@ -48,7 +48,7 @@ AudioWorklet transport adapter:
 | **Scheduler Playback** | `init_scheduler_graph`, `clear_playback_input`, `push_playback_char`, `player_update_input`, `player_restart_input`, `player_play`, `player_pause`, `player_state`, `player_pending_count`, `player_skipped_count`, `player_rejected_count`, `process_scheduler_block`, `scheduler_left_sample`, `scheduler_right_sample` | Owning Player with unified source parsing, immediate acceptance, material-boundary updates, frozen Pause, and stereo rendering |
 | **Scheduler Status** | `player_state`, `player_mode`, `scheduler_bpm`, `scheduler_sample_position`, `scheduler_cycle_position`, `player_pending_count`, `player_skipped_count`, `player_rejected_count` | Read transport state, accepted source mode/tempo, render position, musical-material transitions, and dropped notes without exposing route internals |
 | **Diagnostics & Error Inspection** | `get_browser_last_error`, `get_browser_error_code`, `get_browser_error_length`, `get_browser_error_char`, `get_playback_error` | Numeric error codes (`BROWSER_ERROR_*`) and diagnostic messages for host inspection |
-| **Compiled & Demo Probes** | `init_compiled_*`, `process_compiled_*`, `queue_compiled_*`, `init_exit_deliverable_graph`, `init_demo`, `tick`, `tick_source`, `reset_phase` | Deterministic integration probes and fixed demo graph verification |
+| **Compiled & Demo Probes** | `init_compiled_*`, `process_compiled_*`, `queue_compiled_*`, `init_demo`, `tick`, `tick_source`, `reset_phase` | Deterministic integration probes and fixed demo graph verification |
 
 ## Public surfaces
 
@@ -278,7 +278,6 @@ repository demos and integration probes:
 - `init_compiled_*`, `process_compiled_*`, and sample readers for compiled mono
   and stereo demonstrations;
 - `queue_compiled_*` and `set_compiled_*` for hot-swap and topology-edit demos;
-- `init_exit_deliverable_graph` and its controls for the integrated graph;
 - `get_browser_*` for numeric error codes and text diagnostics.
 
 These are fixed demo templates, not a general graph-authoring interface.

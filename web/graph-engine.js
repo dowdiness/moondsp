@@ -86,6 +86,7 @@ export function Patch(params, build) {
   const defaults = Object.freeze(snapshotParams(params));
   const nodes = [];
   const references = new WeakMap();
+  const paramRefs = new WeakMap();
   let active = true;
   const invalid = message => new PatchEngineError('INVALID_PATCH', message);
   const index = (reference, kind) => {
@@ -93,8 +94,18 @@ export function Patch(params, build) {
     if (!entry || (kind && entry.kind !== kind)) throw invalid('Expected a signal from this patch');
     return entry.index;
   };
-  const scalar = value => typeof value === 'object' && value !== null
-    ? Object.freeze({ ...value }) : value;
+  const optionsRecord = (options, message) => {
+    if (!options || typeof options !== 'object' || Array.isArray(options)) {
+      throw invalid(message);
+    }
+    return options;
+  };
+  const scalar = value => {
+    if (typeof value === 'number') return value;
+    const wireRef = paramRefs.get(value);
+    if (wireRef) return wireRef;
+    throw invalid('Expected a number or parameter reference from this patch');
+  };
   const add = node => {
     if (!active) throw invalid('Patch construction has finished');
     const reference = Object.freeze({});
@@ -102,20 +113,48 @@ export function Patch(params, build) {
     nodes.push(Object.freeze(node));
     return reference;
   };
+  const osc = (waveform, frequency) => add({ type: 'oscillator', waveform, frequency: scalar(frequency) });
+  const filter = (input, mode, options) => {
+    const { cutoffHz, q } = optionsRecord(options, 'Filter options must be an object with cutoffHz and q');
+    return add({
+      type: 'biquad',
+      input: index(input),
+      mode,
+      cutoff: scalar(cutoffHz),
+      q: scalar(q),
+    });
+  };
   const builder = Object.freeze({
     param(name) {
       if (!active) throw invalid('Patch construction has finished');
       if (!Object.hasOwn(defaults, name)) throw invalid(`Unknown parameter ${name}`);
-      return Object.freeze({ param: name });
+      const reference = Object.freeze({});
+      paramRefs.set(reference, Object.freeze({ param: name }));
+      return reference;
     },
-    oscillator: (waveform, frequency) => add({ type: 'oscillator', waveform, frequency: scalar(frequency) }),
+    oscillator: osc,
+    sine: frequency => osc('sine', frequency),
+    saw: frequency => osc('saw', frequency),
+    square: frequency => osc('square', frequency),
+    triangle: frequency => osc('triangle', frequency),
     gain: (input, gain) => add({ type: 'gain', input: index(input), gain: scalar(gain) }),
-    mul: (left, right) => add({ type: 'mul', input0: index(left), input1: index(right) }),
-    biquad: (input, mode, cutoff, q) => add({ type: 'biquad', input: index(input), mode, cutoff: scalar(cutoff), q: scalar(q) }),
-    adsr: ({ attack, decay, sustain, release }) => add({
-      type: 'adsr', attack: scalar(attack), decay: scalar(decay),
-      sustain: scalar(sustain), release: scalar(release),
+    multiply: (left, right) => add({ type: 'mul', input0: index(left), input1: index(right) }),
+    applyEnvelope: (signal, envelope) => add({
+      type: 'mul', input0: index(signal), input1: index(envelope, 'adsr'),
     }),
+    lowpass: (input, options) => filter(input, 'lowpass', options),
+    highpass: (input, options) => filter(input, 'highpass', options),
+    bandpass: (input, options) => filter(input, 'bandpass', options),
+    adsr: options => {
+      const { attack, decay, sustain, release } = optionsRecord(
+        options,
+        'ADSR options must be an object with attack, decay, sustain, and release',
+      );
+      return add({
+        type: 'adsr', attack: scalar(attack), decay: scalar(decay),
+        sustain: scalar(sustain), release: scalar(release),
+      });
+    },
   });
   try {
     const result = build(builder);

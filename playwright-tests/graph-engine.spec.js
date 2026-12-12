@@ -43,7 +43,11 @@ test('invalid graphs return reasons without damaging a mounted graph', async ({ 
       g => ({ output: g.oscillator('unknown', 440) }),
       g => ({ output: g.oscillator('sine', NaN) }),
       g => { g.oscillator('sine', 440); return {}; },
-      g => ({ output: g.biquad(g.oscillator('sine', 440), 'lowpass', -1, 0.7) }),
+      g => ({ output: g.lowpass(g.sine(440), { cutoffHz: -1, q: 0.7 }) }),
+      g => ({ output: g.lowpass(g.sine(440), null) }),
+      g => ({ output: g.adsr(null) }),
+      g => ({ output: g.adsr([]) }),
+      g => ({ output: g.applyEnvelope(g.sine(440), g.sine(220)) }),
     ]) {
       try { await engine.mount(Patch({}, build)); errors.push(null); }
       catch (error) { errors.push({ code: error.code, nodeIndex: error.nodeIndex }); }
@@ -70,9 +74,9 @@ test('named updates apply atomically and gate release keeps the graph playable',
     const context = new OfflineAudioContext(1, 4096, 48000);
     const engine = await PatchEngine({ context });
     const source = await engine.mount(Patch({ volume: 0.2, sustain: 1 }, g => {
-      const filtered = g.biquad(g.oscillator('sine', 440), 'lowpass', 2000, 0.7);
+      const filtered = g.lowpass(g.sine(440), { cutoffHz: 2000, q: 0.7 });
       const amp = g.adsr({ attack: 0, decay: 0, sustain: g.param('sustain'), release: 0.001 });
-      return { output: g.gain(g.mul(filtered, amp), g.param('volume')), gates: { amp } };
+      return { output: g.gain(g.applyEnvelope(filtered, amp), g.param('volume')), gates: { amp } };
     }));
     let rejected;
     try {
@@ -754,7 +758,7 @@ test.describe('named parameters', () => {
       const sound = await engine.mount(Patch({ shared: 0.5 }, g => {
         const signal = g.gain(g.oscillator('square', 375), g.param('shared'));
         const amp = g.adsr({ attack: 0, decay: 0, sustain: g.param('shared'), release: 0 });
-        return { output: g.mul(signal, amp), gates: { amp } };
+        return { output: g.applyEnvelope(signal, amp), gates: { amp } };
       }));
       await sound.update({ gates: [{ target: 'amp', action: 'on' }] });
       // 1.5 is a valid gain but an invalid sustain.
@@ -899,7 +903,7 @@ test('builder graph applies named params and ordered gates atomically at render 
     const description = Patch({ pitch: 375, volume: 0.5, sustain: 1 }, g => {
       const oscillator = g.oscillator('square', g.param('pitch'));
       const envelope = g.adsr({ attack: 0, decay: 0, sustain: g.param('sustain'), release: 0 });
-      return { output: g.gain(g.mul(oscillator, envelope), g.param('volume')), gates: { '音🙂': envelope } };
+      return { output: g.gain(g.applyEnvelope(oscillator, envelope), g.param('volume')), gates: { '音🙂': envelope } };
     });
     const sound = await engine.mount(description);
     const boundaries = [128, 256, 384, 512, 640].map(frame => context.suspend(frame / 48000));
@@ -1005,18 +1009,21 @@ test('builder graph applies named params and ordered gates atomically at render 
 test('opaque tokens reject counterfeits and preserve independent mounts and shared signals', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const { PatchEngine, Patch } = await import('/graph-engine.js');
-    let builder, source;
+    let builder, source, paramRef;
     const defaults = { gain: 0.25 };
     const graph = Patch(defaults, g => {
       builder = g;
-      source = g.oscillator('sine', 375);
-      return { output: g.gain(g.mul(source, source), g.param('gain')) };
+      source = g.sine(375);
+      paramRef = g.param('gain');
+      return { output: g.gain(g.multiply(source, source), paramRef) };
     });
     defaults.gain = 1;
     const reject = operation => { try { operation(); return null; } catch (error) { return error.code; } };
     const foreign = reject(() => Patch({}, g => ({ output: g.gain(source, 1) })));
+    const foreignParam = reject(() => Patch({ gain: 0.25 }, g => ({ output: g.gain(g.sine(375), paramRef) })));
+    const counterfeitParam = reject(() => Patch({ gain: 0.25 }, g => ({ output: g.gain(g.sine(375), { param: 'gain' }) })));
     const late = reject(() => builder.gain(source, 1));
-    const fake = reject(() => Patch({}, g => ({ output: g.mul({}, {}) })));
+    const fake = reject(() => Patch({}, g => ({ output: g.multiply({}, {}) })));
     const wrongGate = reject(() => Patch({}, g => {
       const oscillator = g.oscillator('sine', 375);
       return { output: oscillator, gates: { amp: oscillator } };
@@ -1050,11 +1057,11 @@ test('opaque tokens reject counterfeits and preserve independent mounts and shar
     const samples = Array.from((await context.startRendering()).getChannelData(0));
     await engine.close();
     const closedCounterfeit = await engine.mount(counterfeit).then(() => null, error => error.code);
-    return { foreign, late, fake, wrongGate, samples, rejected, getterCalls, sealedGraph, sealedCounterfeit, closedCounterfeit,
+    return { foreign, foreignParam, counterfeitParam, late, fake, wrongGate, samples, rejected, getterCalls, sealedGraph, sealedCounterfeit, closedCounterfeit,
       hidden: !('nodes' in graph) && !('params' in graph) && !('gates' in graph),
       ownKeys: Reflect.ownKeys(graph).length, frozen: Object.isFrozen(graph) };
   });
-  expect([result.foreign, result.late, result.fake, result.wrongGate]).toEqual(Array(4).fill('INVALID_PATCH'));
+  expect([result.foreign, result.foreignParam, result.counterfeitParam, result.late, result.fake, result.wrongGate]).toEqual(Array(6).fill('INVALID_PATCH'));
   expect(result.rejected).toEqual(Array(6).fill('INVALID_PATCH'));
   expect(result.getterCalls).toBe(0);
   expect(result.sealedGraph).toBe('MOUNT_CLOSED');
@@ -1066,4 +1073,43 @@ test('opaque tokens reject counterfeits and preserve independent mounts and shar
   for (let i = 0; i < 128; i++) {
     expect(result.samples[i]).toBeCloseTo(0.75 * Math.sin(2 * Math.PI * 375 * i / 48000) ** 2, 6);
   }
+});
+
+test('intent-first waveform shorthands and filter builders compile without legacy aliases', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { PatchEngine, Patch } = await import('/graph-engine.js');
+    let hasLegacyBiquad = true;
+    let hasLegacyMul = true;
+    const patch = Patch({ freq: 220, cutoff: 1200, gain: 0.25 }, g => {
+      hasLegacyBiquad = 'biquad' in g;
+      hasLegacyMul = 'mul' in g;
+      const a = g.sine(g.param('freq'));
+      const b = g.saw(g.param('freq'));
+      const c = g.square(g.param('freq'));
+      const d = g.triangle(g.param('freq'));
+      const shaped = g.bandpass(
+        g.highpass(
+          g.lowpass(g.multiply(a, g.multiply(b, g.multiply(c, d))), { cutoffHz: g.param('cutoff'), q: 0.7 }),
+          { cutoffHz: 80, q: 0.7 },
+        ),
+        { cutoffHz: 900, q: 1.0 },
+      );
+      const env = g.adsr({ attack: 0, decay: 0, sustain: 1, release: 0.01 });
+      return { output: g.gain(g.applyEnvelope(shaped, env), g.param('gain')), gates: { env } };
+    });
+    const context = new OfflineAudioContext(1, 256, 48000);
+    const engine = await PatchEngine({ context });
+    const sound = await engine.mount(patch);
+    await sound.update({ gates: [{ target: 'env', action: 'on' }] });
+    engine.connect(context.destination);
+    await sound.play();
+    const samples = Array.from((await context.startRendering()).getChannelData(0));
+    await engine.close();
+    const peak = samples.reduce((max, s) => Math.max(max, Math.abs(s)), 0);
+    return { hasLegacyBiquad, hasLegacyMul, allFinite: samples.every(Number.isFinite), peak };
+  });
+  expect(result.hasLegacyBiquad).toBe(false);
+  expect(result.hasLegacyMul).toBe(false);
+  expect(result.allFinite).toBe(true);
+  expect(result.peak).toBeGreaterThan(0);
 });

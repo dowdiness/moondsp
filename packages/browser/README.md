@@ -103,8 +103,8 @@ import { PatchEngine, Patch } from "@moondsp/browser";
 
 // 1. Build a reusable patch
 const synthPatch = Patch({ frequency: 220, cutoff: 1200, volume: 0.2 }, g => {
-  const oscillator = g.oscillator("saw", g.param("frequency"));
-  const filter = g.biquad(oscillator, "lowpass", g.param("cutoff"), 1.0);
+  const oscillator = g.saw(g.param("frequency"));
+  const filter = g.lowpass(oscillator, { cutoffHz: g.param("cutoff"), q: 1.0 });
   return { output: g.gain(filter, g.param("volume")) };
 });
 
@@ -152,9 +152,9 @@ Parameter and gate names are inferred through construction, mounting, and update
 import { Patch } from "@moondsp/browser";
 
 const instrument = Patch({ frequency: 220, volume: 0.1 }, g => {
-  const oscillator = g.oscillator("sine", g.param("frequency"));
+  const oscillator = g.sine(g.param("frequency"));
   const amp = g.adsr({ attack: 0.01, decay: 0.08, sustain: 0.7, release: 0.18 });
-  return { output: g.gain(g.mul(oscillator, amp), g.param("volume")), gates: { amp } };
+  return { output: g.gain(g.applyEnvelope(oscillator, amp), g.param("volume")), gates: { amp } };
 });
 
 // During setup, before any graph plays:

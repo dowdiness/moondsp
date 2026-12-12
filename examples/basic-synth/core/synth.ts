@@ -8,10 +8,10 @@ export type SynthPatch = MountedPatch<SynthParam, "amp">;
 export type SynthUpdate = PatchUpdate<SynthParam, "amp">;
 
 export const SYNTH_PATCH = Patch({ ...DEFAULT_SETTINGS, frequency: 261.625565 }, g => {
-  const oscillator = g.oscillator("triangle", g.param("frequency"));
-  const filter = g.biquad(oscillator, "lowpass", g.param("cutoff"), 0.7);
+  const oscillator = g.triangle(g.param("frequency"));
+  const filter = g.lowpass(oscillator, { cutoffHz: g.param("cutoff"), q: 0.7 });
   const amp = g.adsr({ attack: 0.01, decay: 0.08, sustain: 0.7, release: 0.18 });
-  return { output: g.gain(g.mul(filter, amp), g.param("volume")), gates: { amp } };
+  return { output: g.gain(g.applyEnvelope(filter, amp), g.param("volume")), gates: { amp } };
 });
 
 export function noteOn(midi: number): SynthUpdate {
