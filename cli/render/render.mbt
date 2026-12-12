@@ -55,14 +55,9 @@ pub struct Rendering {
 }
 
 ///|
-pub enum Outcome {
-  Refused(@check.Refusal)
-  Rendered(Rendering)
-}
-
-///|
 #derive(@debug.Debug)
 pub(all) suberror RenderFailure {
+  Refused(@check.Refusal)
   Unreadable(@check.UnreadableSource)
   Endless
   PastTransport(@time.Rational)
@@ -73,13 +68,16 @@ pub(all) suberror RenderFailure {
   Unplayable(@player.FaultReason)
   UncuedSolo(String, @player.AdmissionError)
   TooLong
+  TooManyOnsets(Int32)
+  InvalidOnset(Int32)
   NoNormalizablePeak
   Unencodable(@wav.WavError)
 }
 
 ///|
-pub fn RenderFailure::message(self : RenderFailure) -> String {
+pub impl Show for RenderFailure with fn to_string(self) {
   match self {
+    Refused(refusal) => refusal.message()
     Unreadable(error) => error.message()
     Endless => "the score does not end: pass --cycles"
     PastTransport(cycle) => "cycle \{cycle} is past the end of the transport"
@@ -92,6 +90,9 @@ pub fn RenderFailure::message(self : RenderFailure) -> String {
     Unplayable(error) => error.message()
     UncuedSolo(name, error) => "cannot cue solo '\{name}': \{error.message()}"
     TooLong => "the render is longer than one array of samples holds"
+    TooManyOnsets(limit) => "event export exceeds \{limit} onsets in one block"
+    InvalidOnset(seq) =>
+      "invalid sample order or non-finite pitch at onset \{seq}"
     NoNormalizablePeak =>
       "cannot normalize a render without a finite nonzero sample peak"
     Unencodable(error) => "cannot encode WAV: \{@debug.to_string(error)}"
@@ -100,7 +101,7 @@ pub fn RenderFailure::message(self : RenderFailure) -> String {
 
 ///|
 priv struct OnsetCounts {
-  total : Int32
+  mut total : Int32
   sections : FixedArray[Int32]
 }
 
@@ -112,13 +113,46 @@ priv struct OfflineRender {
 }
 
 ///|
-pub fn render(
+/// Each call owns its player. The optional sink receives one main-mix onset
+/// JSON object (without LF) at a time, only between completed blocks.
+/// Discard staged output if rendering, layer analysis or writing fails.
+pub async fn render(
   text : String,
   bank : Map[String, Bytes],
   cycles? : Cycles,
   tail~ : Tail,
   layers~ : Bool = false,
-) -> Outcome raise RenderFailure {
+  on_onset_json? : async (String) -> Unit,
+) -> Rendering {
+  let job = prepare(text, bank, cycles?, tail~, layers~)
+  let (samples, counts) = match on_onset_json {
+    None => job.play(job.cue)
+    Some(emit) => {
+      let block = OnsetBlock()
+      let counts = job.observe(Some(block))
+      defer job.player.observe_onsets(None)
+      let samples = @offline.render_with_blocks(job.cue, job.spec.frames, () => {
+        if block.used > 0 {
+          block.drain(counts.total, emit)
+        }
+      }) catch {
+        @offline.Faulted(reason) => raise Unplayable(reason)
+        error => raise error
+      }
+      (samples, counts)
+    }
+  }
+  job.finish(samples, counts)
+}
+
+///|
+fn prepare(
+  text : String,
+  bank : Map[String, Bytes],
+  cycles? : Cycles,
+  tail~ : Tail,
+  layers~ : Bool = false,
+) -> OfflineRender raise RenderFailure {
   let store = sample_store(bank)
   let player = player_with(store)
   let verdict = @check.check(text, player) catch {
@@ -126,9 +160,9 @@ pub fn render(
   }
   let accepted = match verdict {
     Accepted(accepted) => accepted
-    Refused(refusal) => return Refused(refusal)
+    Refused(refusal) => raise Refused(refusal)
   }
-  Rendered(OfflineRender(accepted, cycles?, tail~, layers~).run())
+  OfflineRender(accepted, cycles?, tail~, layers~)
 }
 
 ///|
@@ -160,8 +194,11 @@ fn OfflineRender::OfflineRender(
 }
 
 ///|
-fn OfflineRender::run(self : OfflineRender) -> Rendering raise RenderFailure {
-  let (samples, onsets) = self.play(self.cue)
+fn OfflineRender::finish(
+  self : OfflineRender,
+  samples : ArrayView[Float],
+  onsets : OnsetCounts,
+) -> Rendering raise RenderFailure {
   rendering_from(
     self.spec,
     self.cue.score().kind(),
@@ -227,35 +264,41 @@ fn player_with(store : @moondsp.SampleStore) -> @player.Player {
 }
 
 ///|
-fn OfflineRender::play(
+fn OfflineRender::observe(
   self : OfflineRender,
-  cue : @player.Cue,
-) -> (ArrayView[Float], OnsetCounts) raise RenderFailure {
-  let player = self.player
+  events : OnsetBlock?,
+) -> OnsetCounts {
   let parts = self.spec.first_pass
-  let frames = self.spec.frames
-  let limit = frames.count().to_int64()
+  let limit = self.spec.frames.count().to_int64()
   let n = parts.length()
-  let section_counts = FixedArray::make(n, 0)
-  let total_count = FixedArray::make(1, 0)
-  player.observe_onsets(
-    Some((at, _) => {
-      if at >= 0L && at < limit {
-        total_count[0] += 1
+  let counts : OnsetCounts = { total: 0, sections: FixedArray::make(n, 0), }
+  self.player.observe_onsets(
+    Some((at, event) => {
+      // The last process() can dispatch beyond the frames copied to the WAV.
+      guard at >= 0L && at < limit else { return }
+      if events is Some(buffer) {
+        buffer.record(at.to_int(), event.event().value.sound)
       }
+      counts.total += 1
       for i in 0..<n {
         if parts[i].window.contains(at) {
-          section_counts[i] += 1
+          counts.sections[i] += 1
         }
       }
     }),
   )
-  let samples = @offline.render(cue, frames) catch {
-    Faulted(reason) => {
-      player.observe_onsets(None)
-      raise Unplayable(reason)
-    }
+  counts
+}
+
+///|
+fn OfflineRender::play(
+  self : OfflineRender,
+  cue : @player.Cue,
+) -> (ArrayView[Float], OnsetCounts) raise RenderFailure {
+  let counts = self.observe(None)
+  defer self.player.observe_onsets(None)
+  let samples = @offline.render(cue, self.spec.frames) catch {
+    Faulted(reason) => raise Unplayable(reason)
   }
-  player.observe_onsets(None)
-  (samples, { total: total_count[0], sections: section_counts, })
+  (samples, counts)
 }

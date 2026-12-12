@@ -260,18 +260,14 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
   }
   let score_path = value(matches, "file")
   let source = read_score(score_path)
-  let outcome = @render.render(
+  let rendering = @render.render(
     source,
     bank,
     cycles?,
     tail~,
     layers=matches.flags.get("layers").unwrap_or(false),
   ) catch {
-    error => return failure(error.message())
-  }
-  let rendering = match outcome {
-    Rendered(rendering) => rendering
-    Refused(refusal) =>
+    @render.Refused(refusal) =>
       return reported(
         {
           sample_rate: @render.RATE,
@@ -281,11 +277,10 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
         score_path,
         format,
       )
+    error => raise error
   }
   let wav = if request is Some({ path: destination, target_peak, }) {
-    let encoded = rendering.encode_wav(target_peak?) catch {
-      error => return failure(error.message())
-    }
+    let encoded = rendering.encode_wav(target_peak?)
     Some(write_wav(encoded, destination))
   } else {
     None

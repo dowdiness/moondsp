@@ -5,19 +5,11 @@ fn rendered(
   cycles? : Int32,
   tail_seconds~ : Double = 0.0,
   layers~ : Bool = false,
-) -> @render.Rendering raise {
-  let cycles = cycles.map(n => @render.Cycles(n))
-  match
-    @render.render(
-      text,
-      bank,
-      cycles?,
-      tail=@render.Tail(tail_seconds),
-      layers~,
-    ) {
-    Rendered(rendering) => rendering
-    Refused(refusal) => fail(refusal.message())
-  }
+) -> Rendering raise {
+  let cycles = cycles.map(n => Cycles(n))
+  let job = prepare(text, bank, cycles?, tail=Tail(tail_seconds), layers~)
+  let (samples, counts) = job.play(job.cue)
+  job.finish(samples, counts)
 }
 
 ///|
@@ -51,8 +43,7 @@ test "prop: a pattern renders exactly its cycles at its tempo, then the tail" {
       let r = rendered("bpm(\{bpm});\n\{pattern}", bank, cycles~, tail_seconds~) catch {
         _ => return false
       }
-      let frames = cycles * 4 * 60 * @render.RATE / bpm +
-        tenths * @render.RATE / 10
+      let frames = cycles * 4 * 60 * RATE / bpm + tenths * RATE / 10
       r.stats.frames == frames &&
       r.sections.is_empty() &&
       r.bpm == bpm.to_double()
@@ -98,7 +89,7 @@ test "prop: the WAV file decodes to the rendered samples at 32-bit float" {
       let wide = Array::makei(pcm.length(), i => pcm[i].to_double())
       let reference = @wav.encode(
         format=IeeeF32,
-        sample_rate=@render.RATE,
+        sample_rate=RATE,
         channels=2,
         samples=wide[:],
       ) catch {
@@ -109,7 +100,7 @@ test "prop: the WAV file decodes to the rendered samples at 32-bit float" {
       let wav = @wav.decode(bytes) catch { _ => return false }
       bytes == reference &&
       wav.channels() == 2 &&
-      wav.sample_rate() == @render.RATE &&
+      wav.sample_rate() == RATE &&
       wav.source_format() is IeeeF32 &&
       wav.samples().length() == r.samples.length() &&
       wav
@@ -153,7 +144,7 @@ test "prop: a song's sections are its parts in order, tiling the song up to the 
       let r = rendered(text, bank, tail_seconds=tenths.to_double() / 10.0) catch {
         _ => return false
       }
-      let cycle = @render.RATE
+      let cycle = RATE
       let mut start = 0
       let tiled = r.sections.length() == expected.length() &&
         r.sections
@@ -168,14 +159,11 @@ test "prop: a song's sections are its parts in order, tiling the song up to the 
           ok
         })
       tiled &&
-      r.stats.frames == start + tenths * @render.RATE / 10 &&
+      r.stats.frames == start + tenths * RATE / 10 &&
       r.sections.fold(init=0, (n, s) => n + s.stats.onsets) == r.stats.onsets &&
       r.sections.all(s => {
         s.stats ==
-        @render.Stats::of(
-          r.samples[s.start * 2:s.end * 2],
-          onsets=s.stats.onsets,
-        )
+        Stats::of(r.samples[s.start * 2:s.end * 2], onsets=s.stats.onsets)
       })
     }),
     max_success=5,
@@ -187,19 +175,14 @@ test "a refused score is not rendered, and carries check's refusal" {
   let bank = @bank.files()
   let sources = ["note(\"c4 ?? e4\")", "bpm(5000);\ns(\"bd\")", "s(\"bd\""]
   for text in sources {
-    let outcome = @render.render(
-      text,
-      bank,
-      cycles=@render.Cycles(1),
-      tail=@render.Tail(0.0),
-    )
-    let player = @check.player(
-      sample_rate=@render.RATE,
-      block_size=@render.BLOCK,
-    )
-    let verdict = @check.check(text, player)
-    match (outcome, verdict) {
-      (Refused(refused), Refused(checked)) => assert_eq(refused, checked)
+    let player = @check.player(sample_rate=RATE, block_size=BLOCK)
+    guard @check.check(text, player) is Refused(checked) else {
+      fail("expected check to refuse \{text}")
+    }
+    try prepare(text, bank, cycles=Cycles(1), tail=Tail(0.0)) catch {
+      Refused(refused) => assert_eq(refused, checked)
+      error => raise error
+    } noraise {
       _ => fail("expected matching refusal for \{text}")
     }
   }
@@ -221,7 +204,7 @@ test "prop: onsets count every note played, each chord tone once" {
       }
       let r = rendered(text, bank, cycles~) catch { _ => return false }
       r.stats.onsets == n * cycles * per_event &&
-      (r.stats.notes_per_second(@render.RATE) -
+      (r.stats.notes_per_second(RATE) -
       (n * cycles * per_event).to_double() / cycles.to_double()).abs() <
       1.0e-9
     }),
@@ -242,9 +225,9 @@ test "prop: a render stops at a missing sample or an endless score, and names it
       if missing >= 0 {
         bank.remove(recorded[missing].name())
       }
-      let tail = @render.Tail(0.0) catch { _ => return false }
+      let tail = Tail(0.0) catch { _ => return false }
       let failure = try {
-        @render.render(pattern, bank, tail~) |> ignore
+        prepare(pattern, bank, tail~) |> ignore
         return false
       } catch {
         failure => failure
@@ -268,14 +251,14 @@ test "prop: cycles are positive and a tail lasts its seconds up to an hour, roun
     @qc.forall(gen, t => {
       let (count, tenths) = t
       let seconds = tenths.to_double() / 10.0
-      let cycles = (Some(@render.Cycles(count)) catch { _ => None }) is Some(_)
-      let tail = Some(@render.Tail(seconds)) catch { _ => None }
+      let cycles = (Some(Cycles(count)) catch { _ => None }) is Some(_)
+      let tail = Some(Tail(seconds)) catch { _ => None }
       cycles == (count > 0) &&
       (match tail {
         Some(tail) =>
           tenths >= 0 &&
           tenths <= 36000 &&
-          tail.frames() == tenths.to_int64() * @render.RATE.to_int64() / 10L
+          tail.frames() == tenths.to_int64() * RATE.to_int64() / 10L
         None => tenths < 0 || tenths > 36000
       })
     }),
@@ -290,7 +273,7 @@ test "prop: cycles that cut a song short keep only the parts begun, cut at the e
     @qc.forall(gen_song().zip(@cqc.int_range(1, 4, inclusive=false)), t => {
       let ((text, expected), cycles) = t
       let r = rendered(text, bank, cycles~) catch { _ => return false }
-      let cycle = @render.RATE
+      let cycle = RATE
       let end = cycles * cycle
       let mut start = 0
       let kept = []
@@ -324,7 +307,7 @@ test "cutting a song short skips out-of-range parts without truncating declarati
     #|  part("early", "a", 0)
     #|)
   let r = rendered(source, @bank.files(), cycles=1, layers=true)
-  let end = @render.RATE / 2
+  let end = RATE / 2
   assert_eq(r.sections.map(s => (s.part, s.start, s.end)), [
     ("middle", end / 2, end),
     ("early", 0, end),
@@ -344,7 +327,7 @@ test "regression: section end past Int32::max_value clamps in Int64 before trunc
     cycles=1,
     tail_seconds=0.0,
   )
-  let expected_frames = @render.RATE
+  let expected_frames = RATE
   assert_eq(r.stats.frames, expected_frames)
   assert_eq(r.sections.length(), 1)
   assert_eq(r.sections[0].part, "p")
@@ -358,7 +341,7 @@ test "regression: section end past Int32::max_value clamps in Int64 before trunc
 test "oversized render duration is rejected before rendering layers" {
   let source = "bpm(480); let hit = s(\"bd\"); hit"
   try rendered(source, @bank.files(), cycles=1000000, layers=true) catch {
-    @render.TooLong => ()
+    TooLong => ()
     error => fail("expected TooLong, got \{error}")
   } noraise {
     _ => fail("expected the render to reject an oversized frame count")
@@ -374,7 +357,7 @@ test "regression: repeat song with section end past transport clamps instead of 
     cycles=1,
     tail_seconds=0.0,
   )
-  let expected_frames = @render.RATE
+  let expected_frames = RATE
   assert_eq(r.stats.frames, expected_frames)
   assert_eq(r.sections.length(), 1)
   assert_eq(r.sections[0].part, "p")
@@ -511,7 +494,7 @@ test "layer warnings distinguish silent uses from unused lets and an audible tai
   guard raw is { "stats": stats, "warnings": Array(warnings), .. } else {
     fail("expected render warnings in JSON")
   }
-  let encoded = r.encode_wav(target_peak=@render.PeakTarget(-1.0))
+  let encoded = r.encode_wav(target_peak=PeakTarget(-1.0))
   let report = r.to_json(
     path="test.mini",
     wav=Some(encoded.report_for("test.wav")),

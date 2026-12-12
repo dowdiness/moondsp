@@ -20,14 +20,6 @@ import {
 
 import {
   "dowdiness/moondsp/cli/bank",
-  "dowdiness/moondsp/codec/wav",
-  "moonbitlang/core/cmp",
-  "moonbitlang/core/quickcheck" @cqc,
-  "moonbitlang/quickcheck" @qc,
-} for "test"
-
-import {
-  "dowdiness/moondsp/cli/bank",
   "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,
 } for "wbtest"

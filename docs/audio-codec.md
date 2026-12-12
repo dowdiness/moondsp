@@ -90,6 +90,12 @@ view and calls the host after each copied block, including a partial final one.
 It propagates host errors and never calls the host for zero frames. The host
 must reserve the cue's player until the call returns.
 
+The higher-level `cli/render` package exposes one async `render` function.
+Each call owns its player, so a nested render cannot replace the outer
+render's observer. Pass `on_onset_json` to receive each main-mix onset as
+a JSON string without the line ending. Omitting it skips event storage and
+serialization. The observer is removed before solos and on failure.
+
 Use `moondsp render --out mix.wav --normalize -1 score.mini` to set the sample
 peak of the exported Float32 stereo WAV to −1 dBFS. One gain scales the whole
 file, including the tail, without changing the stereo balance. Targets must
