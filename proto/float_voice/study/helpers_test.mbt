@@ -112,3 +112,13 @@ fn refusal(
 fn rate() -> @float_voice.SampleRate raise @float_voice.InvalidSetting {
   @float_voice.SampleRate(RATE)
 }
+
+///|
+/// Bits for the `salt`-th independent choice drawn from `seed`, so one
+/// generated number can describe a whole setting (a 32-bit integer hash).
+fn mix(seed : UInt32, salt : UInt32) -> UInt32 {
+  let mut x = seed ^ (salt * 0x9E3779B9U)
+  x = (x ^ (x >> 16)) * 0x85EBCA6BU
+  x = (x ^ (x >> 13)) * 0xC2B2AE35U
+  x ^ (x >> 16)
+}
