@@ -44,7 +44,9 @@ fn[K : Eq + Hash] start(
   pool : VoicePool[K],
   controls : Map[K, Double],
 ) -> VoiceHandle? {
-  guard pool.note_on_map(controls) is Started(handle) else { return None }
+  guard pool.note_on(controls, value=wb_map_value) is Started(handle) else {
+    return None
+  }
   Some(handle)
 }
 
@@ -116,4 +118,15 @@ test "compacted allocation orders keep the sounding voices' age order and steal 
   let stealing = start(pool, no_controls()).unwrap()
   @debug.assert_eq(stealing.slot(), handles[0].slot())
   assert_true(pool.voice_state(handles[0]) is VoiceState::Idle)
+}
+
+///|
+fn[K : Eq + Hash] wb_map_value(
+  controls : Map[K, Double],
+  key : K,
+) -> ControlValue {
+  match controls.get(key) {
+    Some(v) => ControlValue::of(v)
+    None => ControlValue::absent()
+  }
 }

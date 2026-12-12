@@ -183,7 +183,7 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
         }
         // The pool still plays the earlier template: its level, set by the
         // note, centred.
-        guard pool.note_on_map(fixed([(Note, 0.5)])).is_started() &&
+        guard pool.note_on(fixed([(Note, 0.5)]), value=map_value).is_started() &&
           pool.active_voice_count() == 1 else {
           return false
         }
@@ -208,7 +208,7 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
     guard !on || drawn.contains((Gate, GateOf(index))) else { return false }
   }
   guard pool.control(Gate) is None &&
-    pool.note_on_map(fixed([])) is Started(handle) else {
+    pool.note_on(fixed([]), value=map_value) is Started(handle) else {
     return false
   }
   pool.set(handle, Gate, gen.next(2).to_double()) is PatchRejected &&
@@ -370,14 +370,14 @@ fn voice_cells_stay_in_domain(seed : Int32) -> Bool raise {
           @control.Control::all()
           .iter()
           .all(key => pool.bindings(key) == earlier.bindings().bindings(key)) &&
-          pool.note_on_map(fixed([])).is_started() &&
+          pool.note_on(fixed([]), value=map_value).is_started() &&
           mixes_at(pool, 0.0, 0.0)
     }
     pool
   }
   let pan = if with_pan { initial } else { 0.0 }
   guard !refused &&
-    pool.note_on_map(fixed([])) is Started(handle) &&
+    pool.note_on(fixed([]), value=map_value) is Started(handle) &&
     mixes_at(pool, pan, send) &&
     pool.set(handle, Gain, gen.between(1.0e39, 1.0e40)) is PatchRejected &&
     mixes_at(pool, pan, send) else {
@@ -441,7 +441,7 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
     let op = if step == 0 { 0 } else { gen.next(5) }
     match op {
       0 => {
-        guard pool.note_on_map(fixed([])) is Started(handle) else {
+        guard pool.note_on(fixed([]), value=map_value) is Started(handle) else {
           return false
         }
         issued.push(handle)

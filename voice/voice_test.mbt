@@ -18,7 +18,7 @@ fn[K : Eq + Hash] start(
   pool : @voice.VoicePool[K],
   controls : Map[K, Double],
 ) -> @voice.VoiceHandle? {
-  match pool.note_on_map(controls) {
+  match pool.note_on(controls, value=map_value) {
     Started(handle) => Some(handle)
     PatchRejected => None
   }
@@ -962,4 +962,15 @@ test "VoicePool[K] works with a custom key enum, both gated and ungated" {
   ungated_pool.process(output=out.mut_view())
   assert_true(out.left().get(0) > (0.0 : Float))
   assert_true(ungated_pool.silence_voice(uh) is Applied)
+}
+
+///|
+fn[K : Eq + Hash] map_value(
+  controls : Map[K, Double],
+  key : K,
+) -> @control.ControlValue {
+  match controls.get(key) {
+    Some(v) => @control.ControlValue::of(v)
+    None => @control.ControlValue::absent()
+  }
 }

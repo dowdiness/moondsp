@@ -273,7 +273,7 @@ fn sampler_energy(
     (LowpassCutoff, lowpass_cutoff_hz),
     (Gain, gain),
   ])
-  assert_true(pool.note_on_map(controls).is_started())
+  assert_true(pool.note_on(controls, value=map_control_value).is_started())
   let output = @moondsp.StereoBuffer::filled(128)
   let mut energy = 0.0
   for _ in 0..<blocks {
@@ -1490,5 +1490,16 @@ test ".duck() applied to a stack does not self-duck the kick trigger" {
         pad_only_ducked.output().right()[sample_index],
       )
     }
+  }
+}
+
+///|
+fn map_control_value(
+  controls : Map[@moondsp.Control, Double],
+  key : @moondsp.Control,
+) -> @moondsp.ControlValue {
+  match controls.get(key) {
+    Some(v) => @moondsp.ControlValue::of(v)
+    None => @moondsp.ControlValue::absent()
   }
 }

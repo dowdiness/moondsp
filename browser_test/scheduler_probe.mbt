@@ -226,7 +226,7 @@ fn scheduler_probe_start_notes(
   }
   for freq in notes {
     let controls : Map[@moondsp.Control, Double] = Map([(Note, freq)])
-    if !runtime.pool.note_on_map(controls).is_started() {
+    if !runtime.pool.note_on(controls, value=map_control_value).is_started() {
       scheduler_probe_last_error.val = "browser_test scheduler comparison note_on failed"
       return false
     }
@@ -349,4 +349,15 @@ pub fn set_scheduler_gain(gain : Double) -> Bool {
   guard gain >= 0.0 && gain <= 1.0 else { return false }
   scheduler_probe_gain.val = Float::from_double(gain)
   true
+}
+
+///|
+fn map_control_value(
+  controls : Map[@moondsp.Control, Double],
+  key : @moondsp.Control,
+) -> @moondsp.ControlValue {
+  match controls.get(key) {
+    Some(v) => @moondsp.ControlValue::of(v)
+    None => @moondsp.ControlValue::absent()
+  }
 }

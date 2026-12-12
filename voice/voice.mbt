@@ -709,22 +709,11 @@ fn[S, K] no_reader(_ : S, _ : K) -> ((Int64, Int64) -> ControlValue)? {
 }
 
 ///|
-fn[K : Eq + Hash] map_control_value(
-  controls : Map[K, Double],
-  key : K,
-) -> ControlValue {
-  match controls.get(key) {
-    Some(value) => ControlValue::of(value)
-    None => ControlValue::absent()
-  }
-}
-
-///|
 fn[K : Eq, S] VoicePool::stage_note_on(
   self : VoicePool[K],
   source : S,
   read_value : (S, K) -> ControlValue,
-) -> NoteOnStatus {
+) -> Bool {
   // Every prepared voicing compiles the pool's patch and shares its
   // slots, so one checks the onset for all.
   let voicing = self.slots[0].prepared
@@ -746,30 +735,21 @@ fn[K : Eq, S] VoicePool::stage_note_on(
   }
   if !(voicing.graph.check(onset) is Applied) {
     ignore(self.refusal.refused_by(voicing.graph))
-    return PatchRejected
+    return false
   }
-  Started
+  true
 }
 
 ///|
-/// What `note_on(source, value~)` would refuse, claiming no voice and changing
-/// none. A refusal is recorded for `last_rejection`. Allocates nothing when
-/// `value` reads without allocating.
+/// Whether `note_on(source, value~)` would be admitted, claiming no voice and
+/// changing none. When `false`, `last_rejection` records why. Allocates
+/// nothing when `value` reads without allocating.
 pub fn[K : Eq, S] VoicePool::check_note_on(
   self : VoicePool[K],
   source : S,
   value~ : (S, K) -> ControlValue,
-) -> NoteOnStatus {
+) -> Bool {
   self.stage_note_on(source, value)
-}
-
-///|
-/// Convenience overload of `check_note_on` for a fixed `Map[K, Double]`.
-pub fn[K : Eq + Hash] VoicePool::check_note_on_map(
-  self : VoicePool[K],
-  controls : Map[K, Double],
-) -> NoteOnStatus {
-  self.stage_note_on(controls, map_control_value)
 }
 
 ///|
@@ -789,9 +769,7 @@ pub fn[K : Eq, S] VoicePool::note_on(
   value~ : (S, K) -> ControlValue,
   reader~ : (S, K) -> ((Int64, Int64) -> ControlValue)? = no_reader,
 ) -> NoteOnResult {
-  guard self.stage_note_on(source, value) is Started else {
-    return PatchRejected
-  }
+  guard self.stage_note_on(source, value) else { return PatchRejected }
   let slot = self.slots[self.find_slot()]
   let voicing = slot.prepared
   let keys = voicing.patch.bindings().keys()
@@ -809,15 +787,6 @@ pub fn[K : Eq, S] VoicePool::note_on(
   }
   self.activate(slot)
   Started(VoiceHandle::from_parts(slot=slot.index, generation=slot.generation))
-}
-
-///|
-/// Convenience overload of `note_on` for a fixed `Map[K, Double]`.
-pub fn[K : Eq + Hash] VoicePool::note_on_map(
-  self : VoicePool[K],
-  controls : Map[K, Double],
-) -> NoteOnResult {
-  self.note_on(controls, value=map_control_value)
 }
 
 ///|
@@ -1508,30 +1477,6 @@ fn[K] VoicePool::activate(self : VoicePool[K], slot : VoiceSlot[K]) -> Unit {
     self.next_allocation_order = self.next_allocation_order + 1
   }
 }
-
-///|
-/// Outcome status of `VoicePool::check_note_on`.
-#derive(Debug, Eq)
-pub(all) enum NoteOnStatus {
-  /// The onset controls are admitted by the patch.
-  Started
-  /// The voice's patch refused an onset control (`VoicePool::last_rejection`).
-  PatchRejected
-}
-
-///|
-pub extend NoteOnStatus with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend NoteOnStatus with Eq::{not_equal, equal}
-
-///|
-pub impl Show for NoteOnStatus with fn output(self, logger) {
-  logger.write_string(@debug.to_string(self))
-}
-
-///|
-pub extend NoteOnStatus with Show::{to_string, output}
 
 ///|
 /// Unboxed outcome of `VoicePool::note_on`.

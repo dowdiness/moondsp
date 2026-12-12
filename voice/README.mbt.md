@@ -37,7 +37,7 @@ compiled DSP graph execution:
 | Category | Types | Key operations |
 |---|---|---|
 | **Voice Pools** | `VoicePool` | `VoicePool(...)`, `VoicePool::set_patch`, `VoicePool::process` |
-| **Note Lifecycle** | `VoiceHandle`, `VoiceState`, `NoteOnStatus`, `NoteOnResult`, `NoteGate` | `VoicePool::note_on`, `VoicePool::note_off`, `VoicePool::silence_voice`, `VoicePool::silence_all` |
+| **Note Lifecycle** | `VoiceHandle`, `VoiceState`, `NoteOnResult` | `VoicePool::note_on`, `VoicePool::note_off`, `VoicePool::silence_voice`, `VoicePool::silence_all` |
 | **Voice Control & Frame** | `VoicePool`, `VoiceParam` | `VoiceParam::bind_to`, `VoicePool::set`, `VoicePool::apply`, `VoiceSelection::apply` |
 | **Inspection & Safety** | `VoicePool` | `VoicePool::active_voice_count`, `VoicePool::voice_state`, `VoicePool::last_sanitized_count` |
 | **Errors & Status** | `VoicePoolError`, `VoiceStatus` | Rejection reporting for invalid max voices, ungated envelopes, a `Gate` key bound to anything but gates, compile failures, out-of-range values, or stale `VoiceHandle` values |
@@ -67,8 +67,14 @@ test "start, render, and release a voice" {
     osc.apply_envelope(env, level=0.25)
   })
   let pool = @voice.VoicePool(template, context, max_voices=4, gate_key=Gate)
+  let read = (m : Map[@control.Control, Double], k) => {
+    match m.get(k) {
+      Some(v) => @control.ControlValue::of(v)
+      None => @control.ControlValue::absent()
+    }
+  }
   let no_controls : Map[@control.Control, Double] = Map([])
-  guard pool.note_on_map(no_controls) is Started(handle) else {
+  guard pool.note_on(no_controls, value=read) is Started(handle) else {
     fail("note_on failed")
   }
   let left = context.make_buffer()
@@ -117,11 +123,17 @@ test "a stolen handle cannot control its replacement" {
     p.constant(0.25)
   })
   let pool = @voice.VoicePool(template, context, max_voices=1, gate_key=Gate)
+  let read = (m : Map[@control.Control, Double], k) => {
+    match m.get(k) {
+      Some(v) => @control.ControlValue::of(v)
+      None => @control.ControlValue::absent()
+    }
+  }
   let no_controls : Map[@control.Control, Double] = Map([])
-  guard pool.note_on_map(no_controls) is Started(stale) else {
+  guard pool.note_on(no_controls, value=read) is Started(stale) else {
     abort("expected first voice to start")
   }
-  guard pool.note_on_map(no_controls) is Started(current) else {
+  guard pool.note_on(no_controls, value=read) is Started(current) else {
     abort("expected replacement voice to start")
   }
 
@@ -153,12 +165,18 @@ test "resolve a named control at note-on" {
     p.oscillator(p.param(Note, default=220.0), waveform=Saw)
   })
   let pool = @voice.VoicePool(template, context, max_voices=4, gate_key=Gate)
+  let read = (m : Map[@control.Control, Double], k) => {
+    match m.get(k) {
+      Some(v) => @control.ControlValue::of(v)
+      None => @control.ControlValue::absent()
+    }
+  }
   let controls : Map[@control.Control, Double] = Map([(Note, 330.0)])
-  assert_true(pool.note_on_map(controls).is_started())
+  assert_true(pool.note_on(controls, value=read).is_started())
   assert_eq(pool.active_voice_count(), 1)
   // A value outside its target's domain rejects the whole note.
   let infinite : Map[@control.Control, Double] = Map([(Note, 1.0 / 0.0)])
-  assert_true(pool.note_on_map(infinite) is PatchRejected)
+  assert_true(pool.note_on(infinite, value=read) is PatchRejected)
   assert_true(
     pool.last_rejection() is Some(Patch(InvalidParamValue(Note, _, _, _, ..))),
   )

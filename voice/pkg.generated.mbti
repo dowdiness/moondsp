@@ -36,18 +36,6 @@ pub(all) enum NoteOnResult {
 pub fn NoteOnResult::is_started(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
-pub(all) enum NoteOnStatus {
-  Started
-  PatchRejected
-}
-pub fn NoteOnStatus::equal(Self, Self) -> Bool
-pub fn NoteOnStatus::not_equal(Self, Self) -> Bool
-pub fn NoteOnStatus::output(Self, &Logger) -> Unit
-pub fn NoteOnStatus::to_repr(Self) -> @debug.Repr
-pub fn NoteOnStatus::to_string(Self) -> String
-pub impl Show for NoteOnStatus
-
-#derive(Eq, @debug.Debug)
 type VoiceHandle
 pub fn VoiceHandle::equal(Self, Self) -> Bool
 pub fn VoiceHandle::from_parts(slot~ : Int32, generation~ : Int32) -> Self
@@ -79,8 +67,7 @@ pub fn[K : Eq] VoicePool::VoicePool(@graph.Patch[K], @dsp.DspContext, max_voices
 pub fn[K] VoicePool::active_voice_count(Self[K]) -> Int32
 pub fn[K] VoicePool::apply(Self[K], VoiceHandle, @graph.ControlUpdate[K]) -> VoiceStatus
 pub fn[K : Eq] VoicePool::bindings(Self[K], K) -> ReadOnlyArray[@graph.BoundTarget]?
-pub fn[K : Eq, S] VoicePool::check_note_on(Self[K], S, value~ : (S, K) -> @value.ControlValue) -> NoteOnStatus
-pub fn[K : Eq + Hash] VoicePool::check_note_on_map(Self[K], Map[K, Double]) -> NoteOnStatus
+pub fn[K : Eq, S] VoicePool::check_note_on(Self[K], S, value~ : (S, K) -> @value.ControlValue) -> Bool
 pub fn[K : Eq] VoicePool::control(Self[K], K) -> @graph.ParamHandle[K]?
 pub fn[K : Eq] VoicePool::default_value(Self[K], K) -> Double?
 pub fn[K] VoicePool::followed_key(Self[K], VoiceHandle, Int32) -> K?
@@ -92,7 +79,6 @@ pub fn[K] VoicePool::max_voices(Self[K]) -> Int32
 pub fn[K] VoicePool::note_off(Self[K], VoiceHandle) -> VoiceStatus
 pub fn[K] VoicePool::note_off_all(Self[K]) -> Unit
 pub fn[K : Eq, S] VoicePool::note_on(Self[K], S, value~ : (S, K) -> @value.ControlValue, reader? : (S, K) -> ((Int64, Int64) -> @value.ControlValue)?) -> NoteOnResult
-pub fn[K : Eq + Hash] VoicePool::note_on_map(Self[K], Map[K, Double]) -> NoteOnResult
 pub fn[K] VoicePool::process(Self[K], output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView, duck_envelope? : ArrayView[Float]) -> Unit
 pub fn[K : Eq] VoicePool::set(Self[K], VoiceHandle, K, Double) -> VoiceStatus
 pub fn[K : Eq] VoicePool::set_patch(Self[K], @graph.Patch[K]) -> Unit raise VoicePoolError

@@ -76,7 +76,6 @@ pub struct PatternScheduler {
   ) -> Unit)?
   priv mut signal_observer : ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?
   priv following : FollowingVoices
-  /// What the last accepted note started: its voice's handle and its gate.
   priv mut rejected_notes : Int32
   priv mut last_sanitized_count : Int32
 }
@@ -210,28 +209,29 @@ fn parse_gate_policy(controls : @pattern.Controls) -> GatePolicy? {
 }
 
 ///|
+/// Validated `.hold(...)` duration for a note, parsed once before note-on.
 #valtype
-priv enum HeldResolution {
+priv enum HoldDuration {
   NotHeld
   Held(Double)
-  InvalidHeld
 }
 
 ///|
-/// Resolve `.hold(...)` semantics for a pool: when the pool binds all four
-/// ADSR keys (`Attack`, `Decay`, `Sustain`, `Release`) and the note gives
-/// `Hold`, validate `Attack` and `Hold` and return `Held(attack + hold)`.
+/// Parse `.hold(...)` semantics for a pool: when the pool binds all four ADSR
+/// keys (`Attack`, `Decay`, `Sustain`, `Release`) and the note gives `Hold`,
+/// validate `Attack` and `Hold` and return `Some(Held(attack + hold))`, or
+/// `None` when either value is missing or out of domain.
 fn resolve_held_note(
   controls : @pattern.Controls,
   pool : @moondsp.VoicePool[@control.Control],
-) -> HeldResolution {
+) -> HoldDuration? {
   let hold_val = controls.value(Hold)
   guard !hold_val.is_absent() &&
     pool.bindings(Attack) is Some(_) &&
     pool.bindings(Decay) is Some(_) &&
     pool.bindings(Sustain) is Some(_) &&
     pool.bindings(Release) is Some(_) else {
-    return NotHeld
+    return Some(NotHeld)
   }
   let given_attack = controls.value(Attack)
   let attack = if !given_attack.is_absent() {
@@ -239,28 +239,28 @@ fn resolve_held_note(
   } else if pool.default_value(Attack) is Some(default_attack) {
     default_attack
   } else {
-    return InvalidHeld
+    return None
   }
   let hold = hold_val.unwrap_or(0.0)
   guard @control.Control::Attack.admits(attack) &&
     @control.Control::Hold.admits(hold) else {
-    return InvalidHeld
+    return None
   }
-  Held(attack + hold)
+  Some(Held(attack + hold))
 }
 
 ///|
-/// Pure release decision and end-sample calculation for a started note.
+/// Pure release decision and end-sample calculation for a note.
 /// Returns `None` when the clock cannot represent the note's onset or release
 /// sample.
 fn resolve_note_release(
-  held : HeldResolution,
+  hold : HoldDuration,
   whole : @pattern.TimeSpan,
   span_gate : SpanGate,
   sample_rate_hz : Double,
   clock : @transport.Clock,
 ) -> @voice_runtime.NoteRelease? {
-  match held {
+  match hold {
     Held(hold_seconds) => {
       guard @transport.reachable(whole.begin) is Some(begin) else {
         return None
@@ -270,7 +270,7 @@ fn resolve_note_release(
       guard start <= 9223372036854775807L - samples else { return None }
       Some(@voice_runtime.NoteRelease::fixed(start + samples))
     }
-    NotHeld | InvalidHeld => {
+    NotHeld => {
       guard @transport.reachable(whole.end_) is Some(end_) else { return None }
       let raw_end = clock.sample_at(end_)
       match span_gate {
@@ -323,12 +323,21 @@ fn PatternScheduler::start_note(
   }
   let instrument = id.index
   let pool = self.pools[instrument]
-  let held = resolve_held_note(controls.controls, pool)
-  guard !(held is InvalidHeld) else {
+  guard resolve_held_note(controls.controls, pool) is Some(hold) else {
     self.rejected_notes += 1
     return Completed
   }
-  controls.held = held is Held(_)
+  guard resolve_note_release(
+      hold,
+      whole,
+      span_gate,
+      self.ctx.sample_rate().hz(),
+      self.clock,
+    )
+    is Some(release) else {
+    return Exhausted
+  }
+  controls.held = hold is Held(_)
   guard pool.note_on(
       controls,
       value=NoteOnControls::value,
@@ -339,16 +348,6 @@ fn PatternScheduler::start_note(
     return Completed
   }
   let origin = sourced.origin()
-  guard resolve_note_release(
-      held,
-      whole,
-      span_gate,
-      self.ctx.sample_rate().hz(),
-      self.clock,
-    )
-    is Some(release) else {
-    return Exhausted
-  }
   if instrument == self.duck_trigger_pool {
     self.duck_envelope.trigger()
   }

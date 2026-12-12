@@ -28,7 +28,7 @@ fn measure_template_levels(
     Some(hz) => controls[@moondsp.Control::Note] = hz
     None => ()
   }
-  assert_true(pool.note_on_map(controls).is_started())
+  assert_true(pool.note_on(controls, value=map_control_value).is_started())
   let mut peak = 0.0
   let mut sum_sq = 0.0
   let blocks = 188 // ~0.5 s at 48 kHz (one quarter note at 120 BPM)
@@ -172,7 +172,7 @@ fn measure_template_with_controls(
   for pair in extra {
     controls[pair.0] = pair.1
   }
-  assert_true(pool.note_on_map(controls).is_started())
+  assert_true(pool.note_on(controls, value=map_control_value).is_started())
   let mut peak = 0.0
   let mut sum_sq = 0.0
   let blocks = 188
@@ -219,4 +219,15 @@ test "drum patches respond to shared filter and envelope controls" {
     (@moondsp.Control::Decay, 0.35),
   ])
   assert_true(to_db(sd_long.rms) > to_db(sd_dry.rms) + 3.0)
+}
+
+///|
+fn map_control_value(
+  controls : Map[@moondsp.Control, Double],
+  key : @moondsp.Control,
+) -> @moondsp.ControlValue {
+  match controls.get(key) {
+    Some(v) => @moondsp.ControlValue::of(v)
+    None => @moondsp.ControlValue::absent()
+  }
 }

@@ -108,8 +108,6 @@ pub using @dsp {type Noise}
 
 pub using @voice {type NoteOnResult}
 
-pub using @voice {type NoteOnStatus}
-
 pub using @dsp {type Oscillator}
 
 pub using @dsp {type PanPosition}

@@ -102,7 +102,6 @@ pub struct ClapSynth {
   priv params : FixedArray[Double]
   /// The controls of the next note, over `params`.
   priv note : ClapNote
-  /// What the last note started: its voice's handle.
   /// Frames rendered since activation: the time voices read their buses at.
   priv mut rendered_frames : Int64
 }
@@ -491,7 +490,7 @@ pub fn ClapSynth::note_on(
   self.note.key = key.to_double()
   // The note's velocity scales its voice, in the voice frame.
   self.note.velocity = velocity
-  guard self.pool.check_note_on(self.note, value=ClapNote::value) is Started else {
+  guard self.pool.check_note_on(self.note, value=ClapNote::value) else {
     return false
   }
   // Released first, the earlier note's voice is the one a full pool steals.

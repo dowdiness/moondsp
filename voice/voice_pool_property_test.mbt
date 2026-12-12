@@ -299,15 +299,15 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
           ignore(onset.gate_on(gate))
         }
         let lone = @graph.PatchRuntime(template, ctx)
-        let checked = pool.check_note_on_map(controls)
+        let checked = pool.check_note_on(controls, value=map_value)
         let checked_rejection = pool.last_rejection()
         guard issued
           .iter()
           .all(handle => pool.voice_state(handle) == state_of(handle)) else {
           return false
         }
-        let started = pool.note_on_map(controls)
-        guard (checked is Started) == started.is_started() &&
+        let started = pool.note_on(controls, value=map_value)
+        guard checked == started.is_started() &&
           (
             started.is_started() ||
             same_refusal(checked_rejection, pool.last_rejection())
@@ -557,7 +557,8 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
       (ReverbSend, gen.between(0.0, 1.0)),
       (Speed, graph_boost(gen)),
     ]
-    guard pool.note_on_map(Map::from_array(values)) is Started(handle) else {
+    guard pool.note_on(Map::from_array(values), value=map_value)
+      is Started(handle) else {
       return false
     }
     let onset = @graph.ControlUpdate(capacity=values.length() + 1)
@@ -683,8 +684,9 @@ fn unwritten_start_names_no_voice(seed : Int32) -> Bool raise {
   let unwritten = @voice.VoiceHandle::from_parts(slot=-1, generation=-1)
   for _ in 0..<gen.next(12) {
     guard pool
-      .note_on_map(
+      .note_on(
         Map::from_array([(@control.Control::Note, gen.between(40.0, 80.0))]),
+        value=map_value,
       )
       .is_started() else {
       return false

@@ -153,9 +153,15 @@ test "bench/voice/note_on" (b : @bench.T) {
   let pool_fm = VoicePool(fm, ctx, max_voices=1, gate_key=Gate)
   let pool_full = VoicePool(full, ctx, max_voices=1, gate_key=Gate)
   let empty : Map[BenchGateKey, Double] = Map([])
-  b.bench(name="minimal_voice", fn() { b.keep(pool_min.note_on_map(empty)) })
-  b.bench(name="fm_voice", fn() { b.keep(pool_fm.note_on_map(empty)) })
-  b.bench(name="full_voice", fn() { b.keep(pool_full.note_on_map(empty)) })
+  b.bench(name="minimal_voice", fn() {
+    b.keep(pool_min.note_on(empty, value=bench_map_value))
+  })
+  b.bench(name="fm_voice", fn() {
+    b.keep(pool_fm.note_on(empty, value=bench_map_value))
+  })
+  b.bench(name="full_voice", fn() {
+    b.keep(pool_full.note_on(empty, value=bench_map_value))
+  })
 }
 
 ///|
@@ -179,4 +185,15 @@ test "bench/voice/voicepool_new" (b : @bench.T) {
     let pool = try! VoicePool(full, ctx, gate_key=Gate)
     b.keep(pool)
   })
+}
+
+///|
+fn[K : Eq + Hash] bench_map_value(
+  controls : Map[K, Double],
+  key : K,
+) -> ControlValue {
+  match controls.get(key) {
+    Some(v) => ControlValue::of(v)
+    None => ControlValue::absent()
+  }
 }
