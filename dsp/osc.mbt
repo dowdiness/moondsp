@@ -228,7 +228,7 @@ pub fn Oscillator::tick_waveform_offset(
   self.phase = phase + step.units.reinterpret_as_uint()
   match units_of_turns(phase_offset_turns) {
     Some(offset) => sample_at(waveform, phase + offset)
-    None => phase_offset_turns - phase_offset_turns
+    None => @float.not_a_number
   }
 }
 

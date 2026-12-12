@@ -74,15 +74,7 @@ fn CompiledNode::run(
       constant_run(lanes[out], from, until, Float::from_double(value))
     Oscillator(step~, waveform~, osc~) =>
       oscillator_run(osc, waveform, step, lanes[out], from, until)
-    OscillatorFrom(
-      input~,
-      freq_node~,
-      phase~,
-      block_rate_freq=true,
-      waveform~,
-      osc~,
-      ..
-    ) as node => {
+    ControlFrequencyOscillator(input~, freq_node~, phase~, waveform~, osc~, ..) as node => {
       // Every block runs its nodes from sample 0, all at once or, in a
       // feedback span, one sample at a time; a block-rate frequency holds
       // for the block, so its step is prepared once, at sample 0.
@@ -114,15 +106,7 @@ fn CompiledNode::run(
         _ => constant_run(output, from, until, 0.0)
       }
     }
-    OscillatorFrom(
-      input~,
-      phase=None,
-      block_rate_freq=false,
-      period~,
-      waveform~,
-      osc~,
-      ..
-    ) =>
+    SignalFrequencyOscillator(input~, phase=None, period~, waveform~, osc~) =>
       frequency_signal_run(
         osc,
         waveform,
@@ -132,14 +116,12 @@ fn CompiledNode::run(
         until,
         period,
       )
-    OscillatorFrom(
+    SignalFrequencyOscillator(
       input~,
       phase=Some(phase),
-      block_rate_freq=false,
       period~,
       waveform~,
       osc~,
-      ..
     ) =>
       phase_signal_run(
         osc,
