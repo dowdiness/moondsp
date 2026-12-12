@@ -401,7 +401,11 @@ pub fn crackle_probe_stream_process() -> Bool {
             }
             StreamCompiled(waveform, step, graph, reference_osc) => {
               graph.process()
-              crackle_probe_copy_buffer(graph.left(), output, block_size)
+              crackle_probe_copy_buffer(
+                graph.output().left(),
+                output,
+                block_size,
+              )
               reference_osc.process_waveform(
                 output=reference.mut_view(),
                 waveform~,
@@ -420,7 +424,7 @@ pub fn crackle_probe_stream_process() -> Bool {
               output.fill(0.0)
               right.fill(0.0)
               pool.process(
-                output=try! @moondsp.StereoView(
+                output=try! @moondsp.MutStereoView(
                   left=output.mut_view(),
                   right=right.mut_view(),
                 ),
@@ -437,7 +441,7 @@ pub fn crackle_probe_stream_process() -> Bool {
               output.fill(0.0)
               right.fill(0.0)
               pool.process(
-                output=try! @moondsp.StereoView(
+                output=try! @moondsp.MutStereoView(
                   left=output.mut_view(),
                   right=right.mut_view(),
                 ),
@@ -692,7 +696,7 @@ fn crackle_probe_run_compiled(
       let mut previous_reference = 0.0
       for block in 0..<block_count {
         graph.process()
-        crackle_probe_copy_buffer(graph.left(), output, block_size)
+        crackle_probe_copy_buffer(graph.output().left(), output, block_size)
         reference_osc.process_waveform(
           output=reference.mut_view(),
           waveform=stream_waveform,
@@ -754,7 +758,7 @@ fn crackle_probe_run_voice_pool(
         output.fill(0.0)
         right.fill(0.0)
         pool.process(
-          output=try! @moondsp.StereoView(
+          output=try! @moondsp.MutStereoView(
             left=output.mut_view(),
             right=right.mut_view(),
           ),
@@ -811,7 +815,7 @@ fn crackle_probe_run_browser_synth_shape(
         output.fill(0.0)
         right.fill(0.0)
         pool.process(
-          output=try! @moondsp.StereoView(
+          output=try! @moondsp.MutStereoView(
             left=output.mut_view(),
             right=right.mut_view(),
           ),

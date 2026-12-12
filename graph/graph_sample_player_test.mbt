@@ -25,7 +25,7 @@ fn sample_graph_render(
   blocks : Int32,
 ) -> Array[Double] raise {
   let graph = @graph.PatchRuntime(patch, context)
-  let block = graph.left()
+  let block = graph.output().left()
   let rendered = []
   for _ in 0..<blocks {
     graph.process()
@@ -74,11 +74,11 @@ test "a live swap keeps the context's sample store" {
   })
   let live = @graph.PatchRuntime(patch_a, context)
   live.process()
-  assert_true(live.left().all(sample => sample == 0.5))
+  assert_true(live.output().left().all(sample => sample == 0.5))
   live.swap(patch_b, crossfade_samples=8)
   // Two blocks cross-fade; the third is the swapped graph alone.
   for _ in 0..<3 {
     live.process()
   }
-  assert_true(live.left().all(sample => sample == 1.0))
+  assert_true(live.output().left().all(sample => sample == 1.0))
 }

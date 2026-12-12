@@ -341,7 +341,7 @@ pub fn MasterDynamics::reset(self : MasterDynamics) -> Unit {
 /// returns immediately without modifying any sample.
 pub fn MasterDynamics::process(
   self : MasterDynamics,
-  buffer : StereoView,
+  buffer : MutStereoView,
 ) -> Unit {
   let sample_count = buffer.length()
   if sample_count <= 0 || self.config.is_transparent() {

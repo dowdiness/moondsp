@@ -64,7 +64,7 @@ pub fn process_compiled_block(
 #export_name("compiled_output_sample")
 pub fn compiled_output_sample(index : Int32) -> Double {
   match compiled.graph() {
-    Some(proof) => @slot.checked_sample(index, proof.graph.left())
+    Some(proof) => @slot.checked_sample(index, proof.graph.output().left())
     None => 0.0
   }
 }

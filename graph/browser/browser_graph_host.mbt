@@ -24,7 +24,7 @@ priv struct HostGraph {
 ///|
 fn HostGraph::process(self : HostGraph) -> ArrayView[Float] {
   self.graph.process()
-  self.graph.left()
+  self.graph.output().left()
 }
 
 ///|

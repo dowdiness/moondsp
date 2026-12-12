@@ -10,6 +10,8 @@ struct Crossfader {
   /// The mixed output's channel 0 and channel 1 (aliased for mono).
   left : AudioBuffer
   right : AudioBuffer
+  /// Prebuilt read-only stereo view over `left` and `right` (0-alloc reads).
+  output_view : @dsp.StereoView
   /// Per-sample equal-power gains for one block.
   old_gains : FixedArray[Float]
   new_gains : FixedArray[Float]
@@ -31,16 +33,21 @@ pub fn Crossfader::new(
   let channels = old.channels()
   let capacity = old.compiled_buffer_capacity()
   let left = AudioBuffer::filled(capacity)
+  let right = if channels is Stereo {
+    AudioBuffer::filled(capacity)
+  } else {
+    left
+  }
+  let output_view = @dsp.StereoView(left=left.as_view(), right=right.as_view()) catch {
+    _ => abort("Crossfader: mix buffers share capacity")
+  }
   {
     old,
     next,
     channels,
     left,
-    right: if channels is Stereo {
-      AudioBuffer::filled(capacity)
-    } else {
-      left
-    },
+    right,
+    output_view,
     old_gains: FixedArray::make(capacity, 0.0),
     new_gains: FixedArray::make(capacity, 0.0),
     length,
@@ -70,15 +77,9 @@ pub fn Crossfader::last_sanitized_count(self : Crossfader) -> Int32 {
 }
 
 ///|
-/// Channel 0 of the last crossfaded block.
-pub fn Crossfader::left(self : Crossfader) -> AudioBuffer {
-  self.left
-}
-
-///|
-/// Channel 1 of the last crossfaded block (aliased to `left` for mono).
-pub fn Crossfader::right(self : Crossfader) -> AudioBuffer {
-  self.right
+/// Read-only stereo view of the last crossfaded block (zero allocations).
+pub fn Crossfader::output(self : Crossfader) -> @dsp.StereoView {
+  self.output_view
 }
 
 ///|

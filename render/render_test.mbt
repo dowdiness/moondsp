@@ -71,10 +71,10 @@ test "prop: offline PCM retains the player's stereo Float samples through the la
       for start = 0; start < length; start = start + size {
         assert_eq(performance.process(), None)
         for i in 0..<@cmp.minimum(size, length - start) {
-          let left : Float = direct.left_sample(i)
-          let right : Float = direct.right_sample(i)
-          assert_eq(performance.left_sample(i), left)
-          assert_eq(performance.right_sample(i), right)
+          let left : Float = direct.output().left()[i]
+          let right : Float = direct.output().right()[i]
+          assert_eq(performance.output().left()[i], left)
+          assert_eq(performance.output().right()[i], right)
           assert_eq(samples[2 * (start + i)], left)
           assert_eq(samples[2 * (start + i) + 1], right)
           if (if pan_left {
@@ -170,8 +170,8 @@ test "prop: a cue leaves its player untouched until started, then plays as resta
       for _ in 0..<blocks {
         assert_eq(cued.process(), restarted.process())
         for i in 0..<BLOCK {
-          assert_eq(cued.left_sample(i), restarted.left_sample(i))
-          assert_eq(cued.right_sample(i), restarted.right_sample(i))
+          assert_eq(cued.output().left()[i], restarted.output().left()[i])
+          assert_eq(cued.output().right()[i], restarted.output().right()[i])
         }
       }
       assert_eq(cued.state(), restarted.state())

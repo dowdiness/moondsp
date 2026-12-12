@@ -97,6 +97,8 @@ pub using @dsp {type MasterDynamicsConfig}
 
 pub using @engine {type MountedPatch}
 
+pub using @dsp {type MutStereoView}
+
 pub using @vocab {type NodeKind}
 
 pub using @vocab {type NodeParam}

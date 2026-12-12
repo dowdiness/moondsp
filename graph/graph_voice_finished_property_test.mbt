@@ -107,7 +107,7 @@ fn voice_finishes_when_idle_and_quiet(seed : Int32) -> Bool raise {
       }
     }
     ignore(dsp.process_frames(length))
-    let out = dsp.left()
+    let out = dsp.output().left()
     let silent = Array::makei(length, i => out[i])
       .iter()
       .all(sample => sample.abs() <= 0.0001)

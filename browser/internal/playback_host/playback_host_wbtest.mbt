@@ -17,7 +17,7 @@ fn test_drum(
       attack=0.0005,
       decay=0.06,
       release=0.04,
-      lpf_hz=8000.0,
+      lowpass_cutoff_hz=8000.0,
     )
   })
 }
@@ -30,8 +30,8 @@ fn test_voice(_ : @sound.Instrument) -> @player.NoteVoice {
     decay: 0.1,
     sustain: 0.7,
     release: 0.3,
-    lpf_hz: 8000.0,
-    lpf_q: 0.707,
+    lowpass_cutoff_hz: 8000.0,
+    lowpass_q: 0.707,
     level: 1.0,
     voices: 12,
   }
@@ -43,8 +43,8 @@ let test_sampler : @player.SamplerVoice = {
   decay: 0.0,
   sustain: 1.0,
   release: 0.01,
-  lpf_hz: 8000.0,
-  lpf_q: 0.707,
+  lowpass_cutoff_hz: 8000.0,
+  lowpass_q: 0.707,
   level: 1.0,
   voices: 4,
 }

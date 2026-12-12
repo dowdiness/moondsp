@@ -299,7 +299,7 @@ fn PatternScheduler::start_note(
 
 ///|
 fn accumulate_stereo_slice(
-  dest : @moondsp.StereoBuffer,
+  dest : @moondsp.MutStereoView,
   offset : Int32,
   src : @moondsp.StereoBuffer,
   count : Int32,
@@ -309,13 +309,13 @@ fn accumulate_stereo_slice(
   let sl = src.left()
   let sr = src.right()
   for i in 0..<count {
-    dl.set(offset + i, dl.get(offset + i) + sl.get(i))
-    dr.set(offset + i, dr.get(offset + i) + sr.get(i))
+    dl[offset + i] = dl[offset + i] + sl.get(i)
+    dr[offset + i] = dr[offset + i] + sr.get(i)
   }
 }
 
 ///|
-fn sanitize_stereo(buf : @moondsp.StereoBuffer, count : Int32) -> Int32 {
+fn sanitize_stereo(buf : @moondsp.MutStereoView, count : Int32) -> Int32 {
   let clamped = if count > buf.length() {
     buf.length()
   } else if count < 0 {
@@ -334,22 +334,22 @@ fn PatternScheduler::render_pools_slice(
   self : PatternScheduler,
   offset : Int32,
   count : Int32,
-  output : @moondsp.StereoBuffer,
-  reverb_send : @moondsp.StereoBuffer?,
-  delay_send : @moondsp.StereoBuffer?,
+  output : @moondsp.MutStereoView,
+  reverb_send : @moondsp.MutStereoView,
+  delay_send : @moondsp.MutStereoView,
 ) -> Unit {
-  let has_reverb = reverb_send is Some(_)
-  let has_delay = delay_send is Some(_)
+  let has_reverb = reverb_send.length() > 0
+  let has_delay = delay_send.length() > 0
   let scratch_out = self.scratch_output.mut_view(end=count)
   let scratch_reverb = if has_reverb {
     self.scratch_reverb_send.mut_view(end=count)
   } else {
-    @moondsp.StereoView::empty()
+    @moondsp.MutStereoView::empty()
   }
   let scratch_delay = if has_delay {
     self.scratch_delay_send.mut_view(end=count)
   } else {
-    @moondsp.StereoView::empty()
+    @moondsp.MutStereoView::empty()
   }
   let active_duck_envelope = if self.duck_envelope.is_active() {
     self.duck_envelope.fill_block(self.scratch_duck.mut_view(end=count))
@@ -382,11 +382,21 @@ fn PatternScheduler::render_pools_slice(
     )
     self.last_sanitized_count += pool.last_sanitized_count()
     accumulate_stereo_slice(output, offset, self.scratch_output, count)
-    if reverb_send is Some(dest) {
-      accumulate_stereo_slice(dest, offset, self.scratch_reverb_send, count)
+    if has_reverb {
+      accumulate_stereo_slice(
+        reverb_send,
+        offset,
+        self.scratch_reverb_send,
+        count,
+      )
     }
-    if delay_send is Some(dest) {
-      accumulate_stereo_slice(dest, offset, self.scratch_delay_send, count)
+    if has_delay {
+      accumulate_stereo_slice(
+        delay_send,
+        offset,
+        self.scratch_delay_send,
+        count,
+      )
     }
   }
 }
@@ -398,9 +408,9 @@ fn PatternScheduler::render_until(
   cursor : Int64,
   stop : Int64,
   sample_begin : Int64,
-  output : @moondsp.StereoBuffer,
-  reverb_send : @moondsp.StereoBuffer?,
-  delay_send : @moondsp.StereoBuffer?,
+  output : @moondsp.MutStereoView,
+  reverb_send : @moondsp.MutStereoView,
+  delay_send : @moondsp.MutStereoView,
 ) -> Int64 {
   let mut cursor = cursor
   while cursor < stop {
@@ -421,19 +431,19 @@ fn PatternScheduler::process_block(
   sample_begin : Int64,
   num : Int64,
   den : Int64,
-  output : @moondsp.StereoBuffer,
-  reverb_send : @moondsp.StereoBuffer?,
-  delay_send : @moondsp.StereoBuffer?,
+  output : @moondsp.MutStereoView,
+  reverb_send : @moondsp.MutStereoView,
+  delay_send : @moondsp.MutStereoView,
 ) -> @transport.ClockStatus {
   let sounding = self.playback_state.sounding_at(num, den)
   self.active_notes.expire_at_sample(self.pools, sample_begin)
   let sample_end = self.clock.sample()
   output.fill(0.0)
-  if reverb_send is Some(bus) {
-    bus.fill(0.0)
+  if reverb_send.length() > 0 {
+    reverb_send.fill(0.0)
   }
-  if delay_send is Some(bus) {
-    bus.fill(0.0)
+  if delay_send.length() > 0 {
+    delay_send.fill(0.0)
   }
   // Voices started earlier follow their buses from this block's start; a
   // voice starting inside the block begins from its own onset value.
@@ -500,18 +510,18 @@ fn PatternScheduler::process_block(
 /// optionally writing post-pan, pre-master-gain `reverb_send` and `delay_send`
 /// buses in the same pass. All provided buffers must have at least the block
 /// size with non-overlapping storage.
-pub fn PatternScheduler::render_block(
+pub fn PatternScheduler::process(
   self : PatternScheduler,
-  output~ : @moondsp.StereoBuffer,
-  reverb_send? : @moondsp.StereoBuffer,
-  delay_send? : @moondsp.StereoBuffer,
+  output~ : @moondsp.MutStereoView,
+  reverb_send~ : @moondsp.MutStereoView = @moondsp.MutStereoView::empty(),
+  delay_send~ : @moondsp.MutStereoView = @moondsp.MutStereoView::empty(),
 ) -> @transport.ClockStatus {
   self.render_snapshot_outputs(output, reverb_send, delay_send)
 }
 
 ///|
 /// Number of non-finite samples replaced with 0.0 during the most recent
-/// render_block() call anywhere in the output it hands out: by itself and by
+/// process() call anywhere in the output it hands out: by itself and by
 /// what it rendered. Returns 0 if output was clean.
 pub fn PatternScheduler::last_sanitized_count(self : PatternScheduler) -> Int32 {
   self.last_sanitized_count
@@ -520,34 +530,34 @@ pub fn PatternScheduler::last_sanitized_count(self : PatternScheduler) -> Int32 
 ///|
 fn PatternScheduler::render_pools_only(
   self : PatternScheduler,
-  output : @moondsp.StereoBuffer,
-  reverb_send : @moondsp.StereoBuffer?,
-  delay_send : @moondsp.StereoBuffer?,
+  output : @moondsp.MutStereoView,
+  reverb_send : @moondsp.MutStereoView,
+  delay_send : @moondsp.MutStereoView,
 ) -> Unit {
   let count = self.ctx.block_size()
   output.fill(0.0)
-  if reverb_send is Some(bus) {
-    bus.fill(0.0)
+  if reverb_send.length() > 0 {
+    reverb_send.fill(0.0)
   }
-  if delay_send is Some(bus) {
-    bus.fill(0.0)
+  if delay_send.length() > 0 {
+    delay_send.fill(0.0)
   }
   self.render_pools_slice(0, count, output, reverb_send, delay_send)
   self.last_sanitized_count += sanitize_stereo(output, count)
-  if reverb_send is Some(bus) {
-    self.last_sanitized_count += sanitize_stereo(bus, count)
+  if reverb_send.length() > 0 {
+    self.last_sanitized_count += sanitize_stereo(reverb_send, count)
   }
-  if delay_send is Some(bus) {
-    self.last_sanitized_count += sanitize_stereo(bus, count)
+  if delay_send.length() > 0 {
+    self.last_sanitized_count += sanitize_stereo(delay_send, count)
   }
 }
 
 ///|
 fn PatternScheduler::render_snapshot_outputs(
   self : PatternScheduler,
-  output : @moondsp.StereoBuffer,
-  reverb_send : @moondsp.StereoBuffer?,
-  delay_send : @moondsp.StereoBuffer?,
+  output : @moondsp.MutStereoView,
+  reverb_send : @moondsp.MutStereoView,
+  delay_send : @moondsp.MutStereoView,
 ) -> @transport.ClockStatus {
   self.last_sanitized_count = 0
   // Stop advancing the musical clock once a finite song has reached its end
@@ -573,13 +583,13 @@ fn PatternScheduler::render_snapshot_outputs(
   let size = self.ctx.block_size()
   if status is Exhausted {
     output.fill(0.0)
-    if reverb_send is Some(bus) {
-      bus.fill(0.0)
+    if reverb_send.length() > 0 {
+      reverb_send.fill(0.0)
     }
-    if delay_send is Some(bus) {
-      bus.fill(0.0)
+    if delay_send.length() > 0 {
+      delay_send.fill(0.0)
     }
-    self.kill_all_voices()
+    self.silence_all_voices()
     self.duck_envelope.reset()
     self.active_notes.clear()
     self.carried_sourced.clear()
@@ -588,11 +598,11 @@ fn PatternScheduler::render_snapshot_outputs(
     self.last_sanitized_count = 0
   } else {
     self.last_sanitized_count += sanitize_stereo(output, size)
-    if reverb_send is Some(bus) {
-      self.last_sanitized_count += sanitize_stereo(bus, size)
+    if reverb_send.length() > 0 {
+      self.last_sanitized_count += sanitize_stereo(reverb_send, size)
     }
-    if delay_send is Some(bus) {
-      self.last_sanitized_count += sanitize_stereo(bus, size)
+    if delay_send.length() > 0 {
+      self.last_sanitized_count += sanitize_stereo(delay_send, size)
     }
   }
   status

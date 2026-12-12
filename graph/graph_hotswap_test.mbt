@@ -39,9 +39,15 @@ test "a hot swap refuses an uncompilable replacement and plays on after a refusa
     )
     live.process()
     ref_dsp.process()
-    assert_eq(live.left().to_owned(), ref_dsp.left().to_owned())
+    assert_eq(
+      live.output().left().to_owned(),
+      ref_dsp.output().left().to_owned(),
+    )
     if stereo {
-      assert_eq(live.right().to_owned(), ref_dsp.right().to_owned())
+      assert_eq(
+        live.output().right().to_owned(),
+        ref_dsp.output().right().to_owned(),
+      )
     }
   }
 }
@@ -119,17 +125,17 @@ test "PatchRuntime settles lazily without discarding the final crossfade block" 
   assert_false(runtime.is_switching())
 
   runtime.process()
-  assert_true(runtime.left().all(sample => sample == 0.25))
+  assert_true(runtime.output().left().all(sample => sample == 0.25))
 
   // Queuing a swap preserves the last rendered block until the next process().
   runtime.swap(new_patch, crossfade_samples=4)
   assert_true(runtime.is_switching())
-  assert_true(runtime.left().all(sample => sample == 0.25))
+  assert_true(runtime.output().left().all(sample => sample == 0.25))
 
   // One 4-sample block completes the 4-sample crossfade.
   runtime.process()
   assert_false(runtime.is_switching())
-  let faded = runtime.left().to_owned()
+  let faded = runtime.output().left().to_owned()
   assert_true((faded[0] - 0.25).abs() < 0.0001)
   assert_true(faded[1] > faded[0])
   assert_true(faded[2] > faded[1])
@@ -138,11 +144,11 @@ test "PatchRuntime settles lazily without discarding the final crossfade block" 
   // Updating controls after the final crossfade block must not clobber the
   // just-rendered crossfaded output, and must take effect on the settled block.
   assert_true(runtime.set_handle(level, 0.5) is Applied)
-  assert_eq(runtime.left().to_owned(), faded)
+  assert_eq(runtime.output().left().to_owned(), faded)
 
   runtime.process()
   assert_false(runtime.is_switching())
-  assert_true(runtime.left().all(sample => sample == 0.5))
+  assert_true(runtime.output().left().all(sample => sample == 0.5))
 }
 
 ///|
@@ -163,7 +169,7 @@ test "PatchRuntime::reset during a pending swap promotes and resets pending" {
   assert_false(runtime.is_switching())
   runtime.process()
   // Restored to new_patch's compile-time default of 0.75.
-  assert_true(runtime.left().all(sample => sample == 0.75))
+  assert_true(runtime.output().left().all(sample => sample == 0.75))
 }
 
 ///|
@@ -179,11 +185,11 @@ test "PatchRuntime::swap with zero crossfade cuts on the next block without clob
   let level = runtime.control("level").unwrap()
 
   runtime.process()
-  assert_true(runtime.left().all(sample => sample == 0.25))
+  assert_true(runtime.output().left().all(sample => sample == 0.25))
 
   runtime.swap(new_patch)
   assert_true(runtime.is_switching())
-  assert_true(runtime.left().all(sample => sample == 0.25))
+  assert_true(runtime.output().left().all(sample => sample == 0.25))
   assert_true(runtime.set_handle(level, 0.6) is Applied)
 
   // Out-of-range frames clears output to silence without consuming the pending cut.
@@ -192,5 +198,5 @@ test "PatchRuntime::swap with zero crossfade cuts on the next block without clob
 
   runtime.process()
   assert_false(runtime.is_switching())
-  assert_true(runtime.left().all(sample => sample == 0.6))
+  assert_true(runtime.output().left().all(sample => sample == 0.6))
 }

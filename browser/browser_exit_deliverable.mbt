@@ -111,7 +111,7 @@ pub fn process_exit_deliverable_block(
 #export_name("exit_deliverable_output_sample")
 pub fn exit_deliverable_output_sample(index : Int32) -> Double {
   match exit_deliverable.graph() {
-    Some(exit) => @slot.checked_sample(index, exit.graph.left())
+    Some(exit) => @slot.checked_sample(index, exit.graph.output().left())
     None => 0.0
   }
 }

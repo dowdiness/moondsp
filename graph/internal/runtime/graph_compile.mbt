@@ -26,6 +26,8 @@ pub struct CompiledGraph {
   /// The output's first and last channel lanes, one lane for a mono output.
   priv left : AudioBuffer
   priv right : AudioBuffer
+  /// Prebuilt read-only stereo view over `left` and `right` (0-alloc reads).
+  priv output_view : @dsp.StereoView
   /// The samples the last block rendered; 0 after a clear.
   priv mut rendered : Int32
   priv mut last_sanitized_count : Int32
@@ -53,6 +55,12 @@ pub fn CompiledGraph::left(self : CompiledGraph) -> AudioBuffer {
 /// the buffer `left` gives.
 pub fn CompiledGraph::right(self : CompiledGraph) -> AudioBuffer {
   self.right
+}
+
+///|
+/// Read-only stereo view of the output lanes (zero allocations).
+pub fn CompiledGraph::output(self : CompiledGraph) -> @dsp.StereoView {
+  self.output_view
 }
 
 ///|
@@ -117,6 +125,11 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
   })
   let (cycle_from, cycle_until) = self.cycle_span()
   let output = lane_of[node_count - 1]
+  let left = lanes[output]
+  let right = lanes[output + self.channels[node_count - 1].width() - 1]
+  let output_view = @dsp.StereoView(left=left.as_view(), right=right.as_view()) catch {
+    _ => abort("CompiledGraph: output lanes share block_size")
+  }
   {
     compile_sample_rate,
     initial: InitialParams(self.nodes),
@@ -129,8 +142,9 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
     cycle_from,
     cycle_until,
     held: FixedArray::make(lane_count - tap_lanes, 0.0),
-    left: lanes[output],
-    right: lanes[output + self.channels[node_count - 1].width() - 1],
+    left,
+    right,
+    output_view,
     rendered: 0,
     last_sanitized_count: 0,
   }

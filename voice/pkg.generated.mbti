@@ -102,7 +102,7 @@ pub fn VoicePool::max_voices(Self) -> Int32
 pub fn VoicePool::note_off(Self, VoiceHandle) -> VoiceStatus
 pub fn VoicePool::note_off_all(Self) -> Unit
 pub fn[C : @control.ControlSource] VoicePool::note_on(Self, C) -> NoteOnResult
-pub fn VoicePool::process(Self, output~ : @dsp.StereoView, reverb_send? : @dsp.StereoView, delay_send? : @dsp.StereoView, duck_envelope? : @dsp.AudioBuffer) -> Unit
+pub fn VoicePool::process(Self, output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView, duck_envelope? : @dsp.AudioBuffer) -> Unit
 pub fn VoicePool::set(Self, VoiceHandle, @control.Control, Double) -> VoiceStatus
 pub fn VoicePool::set_patch(Self, @graph.Patch[@control.Control]) -> Unit raise VoicePoolError
 pub fn VoicePool::silence_all(Self) -> Unit

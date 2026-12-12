@@ -2626,7 +2626,7 @@ test "a signal keeps its identity across unrelated edits and loses it when its o
   let epoch = epoch.to_int64()
   let find = () => {
     for serial in 1L..<64L {
-      if draft.locate_signal_fields(epoch, serial) is Some(range) {
+      if draft.wire_lookup().locate_signal(epoch, serial) is Some(range) {
         return Some((serial, range.start(), range.end()))
       }
     }
@@ -2642,7 +2642,7 @@ test "a signal keeps its identity across unrelated edits and loses it when its o
       ]),
     ),
   )
-  guard draft.locate_signal_fields(epoch, serial) is Some(moved) else {
+  guard draft.wire_lookup().locate_signal(epoch, serial) is Some(moved) else {
     fail("signal identity lost after an unrelated edit")
   }
   assert_eq((moved.start(), moved.end()), (18, 38))
@@ -2654,7 +2654,7 @@ test "a signal keeps its identity across unrelated edits and loses it when its o
       ]),
     ),
   )
-  assert_true(draft.locate_signal_fields(epoch, serial) is None)
+  assert_true(draft.wire_lookup().locate_signal(epoch, serial) is None)
 }
 
 ///|

@@ -164,8 +164,9 @@ match. Old-version origins can remain locatable during invalid drafts.
 
 Literal content has a separate `SourceFrameId`. Offset-only edits preserve it;
 editing any part of that content retires it without necessarily retiring every
-atom. `locate_frame_fields(epoch, serial)` resolves a surviving literal to its
-current content range. `locate_origin_fields(epoch, atom_serial, path)` validates
+atom. `draft.wire_lookup()` exposes checked scalar-wire lookups for authoring
+adapters: `locate_frame(epoch, serial)` resolves a surviving literal to its
+current content range, and `locate_origin(epoch, atom_serial, path)` validates
 the complete scalar reference/binding/definition path from onset transport.
 Neither lookup infers continuity from spelling, pitch, or nearby text.
 

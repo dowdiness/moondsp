@@ -344,7 +344,7 @@ pub fn StereoDelay::reset(self : StereoDelay) -> Unit {
 pub fn StereoDelay::process(
   self : StereoDelay,
   input~ : StereoView,
-  output~ : StereoView,
+  output~ : MutStereoView,
 ) -> Unit {
   let left_input = input.left()
   let right_input = input.right()

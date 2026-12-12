@@ -96,8 +96,8 @@ fn dsp_rig(dsp : @graph.PatchRuntime[Ctl], ctx : DspContext) -> GraphRig {
       ctx,
       dsp.channels(),
       () => dsp.process(),
-      () => dsp.left(),
-      () => dsp.right(),
+      () => dsp.output().left(),
+      () => dsp.output().right(),
     ),
     set: (key, value) => {
       match key {

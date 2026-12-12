@@ -119,7 +119,7 @@ test "bench graph: runtime-control fold-barrier A/B shapes are equivalent" {
   for patch in shapes {
     let compiled = PatchRuntime(patch, ctx)
     compiled.process()
-    @debug.assert_eq(compiled.left()[0], 5.0)
+    @debug.assert_eq(compiled.output().left()[0], 5.0)
   }
 }
 
@@ -197,15 +197,15 @@ test "bench/process/runtime_control_fold_barrier_ab" (b : @bench.T) {
   let retained_clip = PatchRuntime(build_bench_retained_clip(), ctx)
   b.bench(name="folded_equivalent/128", fn() {
     folded.process()
-    b.keep(folded.left())
+    b.keep(folded.output().left())
   })
   b.bench(name="retained_gain/128", fn() {
     retained_gain.process()
-    b.keep(retained_gain.left())
+    b.keep(retained_gain.output().left())
   })
   b.bench(name="retained_clip/128", fn() {
     retained_clip.process()
-    b.keep(retained_clip.left())
+    b.keep(retained_clip.output().left())
   })
 }
 
@@ -283,7 +283,7 @@ test "bench/process/stereo_chain" (b : @bench.T) {
     b.bench(name="stereo_chain/\{block_size}", fn() {
       compiled.process()
       b.keep(compiled)
-      b.keep(compiled.right())
+      b.keep(compiled.output().right())
     })
   }
 }
@@ -448,7 +448,7 @@ test "bench/hotswap/stereo_chain" (b : @bench.T) {
       try! hs.swap(next, crossfade_samples=block_size)
       hs.process()
       b.keep(hs)
-      b.keep(hs.right())
+      b.keep(hs.output().right())
     })
   }
 }

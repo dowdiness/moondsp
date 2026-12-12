@@ -49,7 +49,7 @@ fn has_signal(
   window : @plan.FrameWindow,
 ) -> Bool raise RenderFailure {
   let (performance, skipped) = cue.start_skipping_leading_silence(
-    before=window.start.reinterpret_as_uint(),
+    max_skip_frames=window.start.reinterpret_as_uint(),
   ) catch {
     StartFaulted(reason) => raise Unplayable(reason)
   }
@@ -60,9 +60,12 @@ fn has_signal(
     }
     let from = (window.start - block).max(0)
     let to = (window.end - block).min(size)
+    let out = performance.output()
+    let left = out.left()
+    let right = out.right()
     for i in from..<to {
-      if performance.left_sample(i).to_double().abs() > SILENCE ||
-        performance.right_sample(i).to_double().abs() > SILENCE {
+      if left[i].to_double().abs() > SILENCE ||
+        right[i].to_double().abs() > SILENCE {
         return true
       }
     }

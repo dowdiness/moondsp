@@ -235,8 +235,8 @@ fn refused_channel_swap_holds(seed : Int32) -> Bool raise {
     ctx,
     swap.channels(),
     () => swap.process(),
-    () => swap.left(),
-    () => swap.right(),
+    () => swap.output().left(),
+    () => swap.output().right(),
   )
   let reference = dsp_rig(
     @graph.PatchRuntime(old, ctx, channels=rig_channels(stereo)),

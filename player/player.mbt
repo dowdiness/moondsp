@@ -14,6 +14,7 @@ pub struct Player {
   priv delay_send : @moondsp.StereoBuffer
   priv delay_wet : @moondsp.StereoBuffer
   priv output : @moondsp.StereoBuffer
+  priv output_view : @moondsp.StereoView
   priv mut gain : Float
   priv mut session : Session
   priv mut last_sanitized_count : Int32
@@ -30,6 +31,8 @@ pub fn Player::Player(
 ) -> Player raise SetupError {
   let (scheduler, sampler_pool) = scheduler_with_sounds(ctx, sounds)
   let size = ctx.block_size()
+  let output = @moondsp.StereoBuffer::filled(size)
+  let output_view = output.as_view(end=size)
   {
     scheduler,
     sampler_pool,
@@ -48,7 +51,8 @@ pub fn Player::Player(
     reverb_wet: @moondsp.StereoBuffer::filled(size),
     delay_send: @moondsp.StereoBuffer::filled(size),
     delay_wet: @moondsp.StereoBuffer::filled(size),
-    output: @moondsp.StereoBuffer::filled(size),
+    output,
+    output_view,
     gain: 0.5,
     session: Empty,
     last_sanitized_count: 0,
@@ -290,12 +294,14 @@ pub fn Cue::start(self : Cue) -> Performance raise StartError {
 /// of the first block the caller will process.
 pub fn Cue::start_skipping_leading_silence(
   self : Cue,
-  before~ : UInt32,
+  max_skip_frames~ : UInt32,
 ) -> (Performance, Int64) raise StartError {
   if self.player.session is Fault(reason) {
     raise StartFaulted(reason)
   }
-  let skipped = self.accepted.playback.start_skipping_leading_silence(before~) catch {
+  let skipped = self.accepted.playback.start_skipping_leading_silence(
+    max_skip_frames~,
+  ) catch {
     _ => raise StartFaulted(TransportExhausted)
   }
   self.player.enter_playing(self.accepted)
@@ -313,13 +319,9 @@ pub fn Performance::process(self : Performance) -> FaultReason? {
 }
 
 ///|
-pub fn Performance::left_sample(self : Performance, index : Int32) -> Float {
-  self.player.left_sample(index)
-}
-
-///|
-pub fn Performance::right_sample(self : Performance, index : Int32) -> Float {
-  self.player.right_sample(index)
+/// Read-only view of the most recently processed stereo block.
+pub fn Performance::output(self : Performance) -> @moondsp.StereoView {
+  self.player.output()
 }
 
 ///|
@@ -489,22 +491,22 @@ pub fn Player::process(self : Player) -> FaultReason? {
     Fault(reason) => return Some(reason)
     Playing(_) | Ended(_, _, _) => ()
   }
-  if self.scheduler.render_block(
-      output=self.output,
-      reverb_send=self.reverb_send,
-      delay_send=self.delay_send,
+  if self.scheduler.process(
+      output=self.output.mut_view(end=size),
+      reverb_send=self.reverb_send.mut_view(end=size),
+      delay_send=self.delay_send.mut_view(end=size),
     )
     is Exhausted {
     self.session = Fault(TransportExhausted)
     return Some(TransportExhausted)
   }
   self.reverb.process(
-    input=self.reverb_send.mut_view(end=size),
+    input=self.reverb_send.as_view(end=size),
     output=self.reverb_wet.mut_view(end=size),
   )
   self.apply_delay_bpm(self.bpm())
   self.delay.process(
-    input=self.delay_send.mut_view(end=size),
+    input=self.delay_send.as_view(end=size),
     output=self.delay_wet.mut_view(end=size),
   )
   let gain = self.gain
@@ -545,13 +547,11 @@ pub fn Player::last_sanitized_count(self : Player) -> Int32 {
 }
 
 ///|
-pub fn Player::left_sample(self : Player, index : Int32) -> Float {
-  self.output.left().get(index)
-}
 
 ///|
-pub fn Player::right_sample(self : Player, index : Int32) -> Float {
-  self.output.right().get(index)
+/// Read-only view of the most recently processed stereo block.
+pub fn Player::output(self : Player) -> @moondsp.StereoView {
+  self.output_view
 }
 
 ///|

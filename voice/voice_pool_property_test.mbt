@@ -431,7 +431,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
         for slot in 0..<voices {
           guard graphs[slot] is Some(graph) else { continue }
           graph.process()
-          let out = graph.left()
+          let out = graph.output().left()
           for i in 0..<64 {
             expected_left[i] = expected_left[i] + out[i] * centre_left
             expected_right[i] = expected_right[i] + out[i] * centre_right
@@ -568,15 +568,21 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
     }
     if with_send {
       pool.process(
-        output=@dsp.StereoView(left=dry[0].mut_view(), right=dry[1].mut_view()),
-        reverb_send=@dsp.StereoView(
+        output=@dsp.MutStereoView(
+          left=dry[0].mut_view(),
+          right=dry[1].mut_view(),
+        ),
+        reverb_send=@dsp.MutStereoView(
           left=send[0].mut_view(),
           right=send[1].mut_view(),
         ),
       )
     } else {
       pool.process(
-        output=@dsp.StereoView(left=dry[0].mut_view(), right=dry[1].mut_view()),
+        output=@dsp.MutStereoView(
+          left=dry[0].mut_view(),
+          right=dry[1].mut_view(),
+        ),
       )
     }
     let wanted : Array[Array[Float]] = Array::makei(4, _ => Array::make(64, 0.0))
@@ -584,7 +590,7 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
     for voice in 0..<voices {
       lones[voice].process()
       replaced += lones[voice].last_sanitized_count()
-      let out = lones[voice].left()
+      let out = lones[voice].output().left()
       let pan = @dsp.PanPosition(pans[voice])
       let gain = Float::from_double(gains[voice])
       let left_gain = gain * @dsp.pan_left_gain(pan)

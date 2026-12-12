@@ -21,7 +21,7 @@ import {
 // Values
 pub fn bind_voice_frame(@graph.PatchBuilder[@control.Control]) -> Unit
 
-pub fn shape_voice_chain(@graph.PatchBuilder[@control.Control], @graph.Signal[@control.Control], attack~ : Double, decay~ : Double, sustain? : Double, release~ : Double, lpf_hz? : Double, lpf_q? : Double, hpf_hz? : Double, hpf_q? : Double, level? : Double) -> @graph.Signal[@control.Control]
+pub fn shape_voice_chain(@graph.PatchBuilder[@control.Control], @graph.Signal[@control.Control], attack~ : Double, decay~ : Double, sustain? : Double, release~ : Double, lowpass_cutoff_hz? : Double, lowpass_q? : Double, highpass_cutoff_hz? : Double, highpass_q? : Double, level? : Double) -> @graph.Signal[@control.Control]
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -84,7 +84,7 @@ pub struct Cue {
 pub fn Cue::replace(Self) -> Unit raise ReplaceError
 pub fn Cue::score(Self) -> Score
 pub fn Cue::start(Self) -> Performance raise StartError
-pub fn Cue::start_skipping_leading_silence(Self, before~ : UInt32) -> (Performance, Int64) raise StartError
+pub fn Cue::start_skipping_leading_silence(Self, max_skip_frames~ : UInt32) -> (Performance, Int64) raise StartError
 
 #derive(Eq, @debug.Debug)
 pub enum FaultReason {
@@ -101,8 +101,8 @@ pub(all) struct NoteVoice {
   decay : Double
   sustain : Double
   release : Double
-  lpf_hz : Double
-  lpf_q : Double
+  lowpass_cutoff_hz : Double
+  lowpass_q : Double
   level : Double
   voices : Int32
 }
@@ -112,9 +112,8 @@ pub struct Performance {
   // private fields
 }
 pub fn Performance::block_size(Self) -> Int32
-pub fn Performance::left_sample(Self, Int32) -> Float
+pub fn Performance::output(Self) -> @dsp.StereoView
 pub fn Performance::process(Self) -> FaultReason?
-pub fn Performance::right_sample(Self, Int32) -> Float
 
 #derive(Eq, @debug.Debug)
 pub enum PlayState {
@@ -138,10 +137,10 @@ pub fn Player::bpm(Self) -> Double
 pub fn Player::cue(Self, Score) -> Cue raise AdmissionError
 pub fn Player::cycle_position(Self) -> Double
 pub fn Player::last_sanitized_count(Self) -> Int32
-pub fn Player::left_sample(Self, Int32) -> Float
 pub fn Player::mode(Self) -> ScoreKind?
 pub fn Player::observe_onsets(Self, ((Int64, @pattern.EventWithOrigin[@score.ScoreEvent]) -> Unit)?) -> Unit
 pub fn Player::observe_signals(Self, ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?) -> Unit
+pub fn Player::output(Self) -> @dsp.StereoView
 pub fn Player::pause(Self) -> Unit raise PlayError
 pub fn Player::pending_materials(Self) -> Int32
 pub fn Player::play(Self) -> Unit raise PlayError
@@ -149,7 +148,6 @@ pub fn Player::process(Self) -> FaultReason?
 pub fn Player::query_window(Self) -> @pattern.QueryWindow
 pub fn Player::reclaim_samples(Self) -> Unit
 pub fn Player::rejected_notes(Self) -> Int32
-pub fn Player::right_sample(Self, Int32) -> Float
 pub fn Player::sample_at(Self, Score, @time.Rational) -> Int64?
 pub fn Player::sample_position(Self) -> Double
 pub fn Player::set_gain(Self, Double) -> Bool
@@ -162,8 +160,8 @@ pub(all) struct SamplerVoice {
   decay : Double
   sustain : Double
   release : Double
-  lpf_hz : Double
-  lpf_q : Double
+  lowpass_cutoff_hz : Double
+  lowpass_q : Double
   level : Double
   voices : Int32
 }

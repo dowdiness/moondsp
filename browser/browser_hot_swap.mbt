@@ -77,7 +77,7 @@ pub fn process_compiled_hot_swap_block(
 #export_name("compiled_hot_swap_output_sample")
 pub fn compiled_hot_swap_output_sample(index : Int32) -> Double {
   match compiled_hot_swap.graph() {
-    Some(hot_swap) => @slot.checked_sample(index, hot_swap.left())
+    Some(hot_swap) => @slot.checked_sample(index, hot_swap.output().left())
     None => 0.0
   }
 }

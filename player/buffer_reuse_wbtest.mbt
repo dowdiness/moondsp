@@ -5,8 +5,8 @@ fn render_pcm_blocks(player : Player, blocks : Int32) -> Array[Float] raise {
   for _ in 0..<blocks {
     assert_true(player.process() is None)
     for i in 0..<size {
-      out.push(player.left_sample(i))
-      out.push(player.right_sample(i))
+      out.push(player.output().left()[i])
+      out.push(player.output().right()[i])
     }
   }
   out

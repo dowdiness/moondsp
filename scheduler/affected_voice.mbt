@@ -94,7 +94,7 @@ pub fn VoiceControlBatch::push(
 ///|
 pub(all) enum ActiveVoiceEffect {
   Release
-  Kill
+  Silence
   Retune(VoiceControlBatch)
 }
 
@@ -106,11 +106,11 @@ fn[S : @model.VoiceScope] PatternScheduler::apply_matching_voice_effect(
   outcome : ActiveVoiceEffectOutcome,
 ) -> @moondsp.VoiceStatus {
   match effect {
-    Release | Kill => {
+    Release | Silence => {
       let detached = self.active_notes.remove_matching_scope(
         scope,
         self.pools,
-        kill=effect is Kill,
+        silence=effect is Silence,
       )
       outcome.record(retuned=0, detached~)
     }

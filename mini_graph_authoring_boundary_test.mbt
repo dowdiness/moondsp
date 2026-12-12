@@ -116,7 +116,7 @@ test "Mini graph boundary: sound selects template and controls resolve" {
     is Applied,
   )
   bd.runtime.process()
-  assert_true(bd.runtime.left().all(fn(sample) { sample.is_finite() }))
+  assert_true(bd.runtime.output().left().all(fn(sample) { sample.is_finite() }))
 }
 
 ///|

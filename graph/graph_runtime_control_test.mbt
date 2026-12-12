@@ -32,7 +32,7 @@ test "prop: both gain forms prepare a finite binary32 amount before multiplying"
       let input : Float = 1.5 * Float::from_double(envelope.unwrap_or(1.0))
       for amount in [midpoint, -midpoint] {
         compiled.process()
-        guard compiled.left()[0] == input * Float::from_double(amount) else {
+        guard compiled.output().left()[0] == input * Float::from_double(amount) else {
           return false
         }
         for invalid in [sign * boundary, sign * 1.0e40, sign / 0.0, 0.0 / 0.0] {
@@ -46,7 +46,8 @@ test "prop: both gain forms prepare a finite binary32 amount before multiplying"
             return false
           }
           compiled.process()
-          guard compiled.left()[0] == input * Float::from_double(amount) else {
+          guard compiled.output().left()[0] ==
+            input * Float::from_double(amount) else {
             return false
           }
         }
@@ -70,7 +71,7 @@ test "compiled dsp apply_controls is transactional" {
     .gain(QUARTER_SAMPLE, bind=@graph.ParamBind(Ctl::Param("gain", Gain)))
   })
   let compiled = @graph.PatchRuntime(patch, context)
-  let output = compiled.left()
+  let output = compiled.output().left()
   // A slot of a template binding more keys than this graph's.
   let foreign_patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
     p
@@ -134,7 +135,7 @@ test "prop: an oscillator plays its last finite frequency through every write" {
       guard compiled is Some(compiled) else { return true }
       let reference = @dsp.Oscillator()
       let mut freq_hz = initial
-      let output = compiled.left()
+      let output = compiled.output().left()
       let expected = AudioBuffer::filled(SMALL_BLOCK_SIZE)
       for write in writes {
         let (kind, a, b) = write
@@ -350,7 +351,7 @@ fn filtered_unit(stereo : Bool) -> @graph.PatchRuntime[Ctl] raise {
 ///|
 fn filtered_block(dsp : @graph.PatchRuntime[Ctl]) -> Array[Double] {
   dsp.process()
-  Array::makei(LARGE_BLOCK_SIZE, i => dsp.left()[i].to_double())
+  Array::makei(LARGE_BLOCK_SIZE, i => dsp.output().left()[i].to_double())
 }
 
 ///|
@@ -416,7 +417,7 @@ test "prop: a graph envelope plays as a dsp envelope given the same gates" {
       ) catch {
         _ => return false
       }
-      let output = graph.left()
+      let output = graph.output().left()
       for op in ops {
         match op % 3U {
           0U => {

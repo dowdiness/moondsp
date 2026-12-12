@@ -497,11 +497,12 @@ fn source_range_json(range : @mini.SourceRange) -> Json {
 pub fn locate_signals(draft : @mini.Draft, wire : String) -> String {
   let decoded = @json.parse(wire) catch { _ => return "[]" }
   guard decoded is Array(rows) else { return "[]" }
+  let lookup = draft.wire_lookup()
   let resolved = rows.map(row => {
     guard row is Array([epoch, serial]) &&
       onset_wire_integer(epoch) is Some(epoch) &&
       onset_wire_integer(serial) is Some(serial) &&
-      draft.locate_signal_fields(epoch, serial) is Some(range) else {
+      lookup.locate_signal(epoch, serial) is Some(range) else {
       return Json::null()
     }
     let json : Json = {
@@ -520,6 +521,7 @@ pub fn locate_signals(draft : @mini.Draft, wire : String) -> String {
 pub fn locate_onsets(draft : @mini.Draft, wire : String) -> String {
   let decoded = @json.parse(wire) catch { _ => return "[]" }
   guard decoded is Array(rows) else { return "[]" }
+  let lookup = draft.wire_lookup()
   let resolved : Array[Json] = []
   for row in rows {
     guard row is Array(fields) &&
@@ -553,13 +555,13 @@ pub fn locate_onsets(draft : @mini.Draft, wire : String) -> String {
       resolved.push(Json::null())
       continue
     }
-    match draft.locate_origin_fields(epoch, serial, path) {
+    match lookup.locate_origin(epoch, serial, path) {
       @mini.OriginLocation::Unavailable(_) => resolved.push(Json::null())
       @mini.OriginLocation::Located(atom, references) => {
         let notation : Json = if frame_serial == 0L || local_start < 0.0 {
           Json::null()
         } else {
-          match draft.locate_frame_fields(epoch, frame_serial) {
+          match lookup.locate_frame(epoch, frame_serial) {
             Some(range) =>
               {
                 "from": Json(range.start()),

@@ -25,9 +25,13 @@ fn keyed_dsp(
   }
   let dsp = @graph.PatchRuntime(patch, ctx, channels=rig_channels(case.stereo))
   (
-    rig_block(ctx, dsp.channels(), () => dsp.process(), () => dsp.left(), () => {
-      dsp.right()
-    }),
+    rig_block(
+      ctx,
+      dsp.channels(),
+      () => dsp.process(),
+      () => dsp.output().left(),
+      () => dsp.output().right(),
+    ),
     dsp,
   )
 }

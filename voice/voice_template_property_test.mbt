@@ -622,7 +622,7 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
   })
   let reference = @graph.PatchRuntime(ref_patch, ctx)
   reference.process()
-  let mono = reference.left()
+  let mono = reference.output().left()
   let values = initial.copy()
   let issued : Array[@voice.VoiceHandle] = []
   let output = @dsp.StereoBuffer::filled(4)

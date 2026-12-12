@@ -366,9 +366,9 @@ test "compiled stereo graph voice path responds to runtime pan updates" {
 
   compiled.process()
 
-  keep_block(compiled.left(), left_output)
+  keep_block(compiled.output().left(), left_output)
 
-  keep_block(compiled.right(), right_output)
+  keep_block(compiled.output().right(), right_output)
 
   assert_true(
     integration_buffer_is_finite_and_bounded(left_output, GRAPH_STEREO_CLIP),
@@ -395,8 +395,8 @@ test "compiled stereo graph voice path responds to runtime pan updates" {
     is Applied,
   )
   compiled.process()
-  keep_block(compiled.left(), left_output)
-  keep_block(compiled.right(), right_output)
+  keep_block(compiled.output().left(), left_output)
+  keep_block(compiled.output().right(), right_output)
 
   assert_true(
     integration_buffer_is_finite_and_bounded(left_output, GRAPH_STEREO_CLIP),
@@ -452,8 +452,8 @@ test "compiled stereo graph applies batched control frames" {
     is Applied,
   )
   compiled.process()
-  keep_block(compiled.left(), left_output)
-  keep_block(compiled.right(), right_output)
+  keep_block(compiled.output().left(), left_output)
+  keep_block(compiled.output().right(), right_output)
 
   assert_true(integration_buffer_is_finite_and_bounded(left_output, HALF_GAIN))
   assert_true(integration_buffer_is_finite_and_bounded(right_output, HALF_GAIN))
@@ -474,8 +474,8 @@ test "compiled stereo graph applies batched control frames" {
     is Applied,
   )
   compiled.process()
-  keep_block(compiled.left(), left_output)
-  keep_block(compiled.right(), right_output)
+  keep_block(compiled.output().left(), left_output)
+  keep_block(compiled.output().right(), right_output)
 
   assert_true(
     integration_buffer_is_finite_and_bounded(left_output, GRAPH_STEREO_CLIP),
@@ -520,12 +520,12 @@ test "compiled stereo graph stereo biquad retune changes output" {
 
   baseline.process()
 
-  keep_block(baseline.left(), baseline_left)
+  keep_block(baseline.output().left(), baseline_left)
 
-  keep_block(baseline.right(), baseline_right)
+  keep_block(baseline.output().right(), baseline_right)
   retuned.process()
-  keep_block(retuned.left(), retuned_left)
-  keep_block(retuned.right(), retuned_right)
+  keep_block(retuned.output().left(), retuned_left)
+  keep_block(retuned.output().right(), retuned_right)
 
   assert_true(integration_any_non_zero(baseline_left))
   assert_true(integration_any_non_zero(retuned_left))
@@ -553,8 +553,8 @@ test "compiled stereo graph stereo biquad retune changes output" {
     is Applied,
   )
   retuned.process()
-  keep_block(retuned.left(), retuned_left)
-  keep_block(retuned.right(), retuned_right)
+  keep_block(retuned.output().left(), retuned_left)
+  keep_block(retuned.output().right(), retuned_right)
 
   assert_true(
     integration_buffer_is_finite_and_bounded(baseline_left, GRAPH_STEREO_CLIP),
@@ -601,9 +601,9 @@ test "compiled stereo graph stereo delay retune changes output" {
 
   baseline.process()
 
-  keep_block(baseline.left(), baseline_left)
+  keep_block(baseline.output().left(), baseline_left)
 
-  keep_block(baseline.right(), baseline_right)
+  keep_block(baseline.output().right(), baseline_right)
   assert_true(
     retuned.apply(
       staged(key => retuned.control(key), key => retuned.gate_control(key), [
@@ -613,8 +613,8 @@ test "compiled stereo graph stereo delay retune changes output" {
     is Applied,
   )
   retuned.process()
-  keep_block(retuned.left(), retuned_left)
-  keep_block(retuned.right(), retuned_right)
+  keep_block(retuned.output().left(), retuned_left)
+  keep_block(retuned.output().right(), retuned_right)
 
   assert_true(
     integration_buffer_is_finite_and_bounded(
@@ -681,12 +681,12 @@ test "compiled stereo graph stereo delay feedback increases tail energy" {
 
   baseline.process()
 
-  keep_block(baseline.left(), baseline_left)
+  keep_block(baseline.output().left(), baseline_left)
 
-  keep_block(baseline.right(), baseline_right)
+  keep_block(baseline.output().right(), baseline_right)
   retuned.process()
-  keep_block(retuned.left(), retuned_left)
-  keep_block(retuned.right(), retuned_right)
+  keep_block(retuned.output().left(), retuned_left)
+  keep_block(retuned.output().right(), retuned_right)
   assert_true(
     retuned.apply(
       staged(key => retuned.control(key), key => retuned.gate_control(key), [
@@ -696,11 +696,11 @@ test "compiled stereo graph stereo delay feedback increases tail energy" {
     is Applied,
   )
   baseline.process()
-  keep_block(baseline.left(), baseline_left)
-  keep_block(baseline.right(), baseline_right)
+  keep_block(baseline.output().left(), baseline_left)
+  keep_block(baseline.output().right(), baseline_right)
   retuned.process()
-  keep_block(retuned.left(), retuned_left)
-  keep_block(retuned.right(), retuned_right)
+  keep_block(retuned.output().left(), retuned_left)
+  keep_block(retuned.output().right(), retuned_right)
 
   assert_true(
     integration_buffer_is_finite_and_bounded(
@@ -755,9 +755,9 @@ test "compiled graph stereo delay mixdown matches equivalent mono delay path" {
 
   stereo_mixdown.process()
 
-  keep_block(stereo_mixdown.left(), stereo_mixdown_output)
+  keep_block(stereo_mixdown.output().left(), stereo_mixdown_output)
   mono.process()
-  keep_block(mono.left(), mono_output)
+  keep_block(mono.output().left(), mono_output)
 
   assert_true(
     integration_buffer_is_finite_and_bounded(
@@ -807,9 +807,9 @@ test "compiled graph stereo mixdown matches equivalent mono gain path" {
 
   stereo_mixdown.process()
 
-  keep_block(stereo_mixdown.left(), stereo_mixdown_output)
+  keep_block(stereo_mixdown.output().left(), stereo_mixdown_output)
   mono.process()
-  keep_block(mono.left(), mono_output)
+  keep_block(mono.output().left(), mono_output)
 
   assert_true(
     integration_buffer_is_finite_and_bounded(stereo_mixdown_output, 1.0),
@@ -837,9 +837,9 @@ test "compiled graph z^-1 feedback cycle persists across blocks and stays bounde
 
   compiled.process()
 
-  keep_block(compiled.left(), first_block)
+  keep_block(compiled.output().left(), first_block)
   compiled.process()
-  keep_block(compiled.left(), second_block)
+  keep_block(compiled.output().left(), second_block)
 
   assert_true(integration_buffer_is_finite_and_bounded(first_block, 1.0))
   assert_true(integration_buffer_is_finite_and_bounded(second_block, 1.0))
@@ -879,7 +879,7 @@ test "compiled graph z^-1 feedback cycle applies batched runtime changes" {
 
   compiled.process()
 
-  keep_block(compiled.left(), first_block)
+  keep_block(compiled.output().left(), first_block)
   assert_true(
     compiled.apply(
       staged(key => compiled.control(key), key => compiled.gate_control(key), [
@@ -890,7 +890,7 @@ test "compiled graph z^-1 feedback cycle applies batched runtime changes" {
     is Applied,
   )
   compiled.process()
-  keep_block(compiled.left(), second_block)
+  keep_block(compiled.output().left(), second_block)
 
   assert_true(integration_buffer_is_finite_and_bounded(second_block, 0.75))
   assert_true(
@@ -924,12 +924,12 @@ test "compiled stereo graph mono z^-1 feedback cycle persists across blocks" {
 
   compiled.process()
 
-  keep_block(compiled.left(), first_left)
+  keep_block(compiled.output().left(), first_left)
 
-  keep_block(compiled.right(), first_right)
+  keep_block(compiled.output().right(), first_right)
   compiled.process()
-  keep_block(compiled.left(), second_left)
-  keep_block(compiled.right(), second_right)
+  keep_block(compiled.output().left(), second_left)
+  keep_block(compiled.output().right(), second_right)
 
   assert_true(
     integration_buffer_is_finite_and_bounded(
@@ -999,9 +999,9 @@ test "compiled stereo graph mono z^-1 feedback cycle applies batched runtime cha
 
   compiled.process()
 
-  keep_block(compiled.left(), first_left)
+  keep_block(compiled.output().left(), first_left)
 
-  keep_block(compiled.right(), first_right)
+  keep_block(compiled.output().right(), first_right)
   assert_true(
     compiled.apply(
       staged(key => compiled.control(key), key => compiled.gate_control(key), [
@@ -1012,8 +1012,8 @@ test "compiled stereo graph mono z^-1 feedback cycle applies batched runtime cha
     is Applied,
   )
   compiled.process()
-  keep_block(compiled.left(), second_left)
-  keep_block(compiled.right(), second_right)
+  keep_block(compiled.output().left(), second_left)
+  keep_block(compiled.output().right(), second_right)
 
   assert_true(integration_buffer_is_finite_and_bounded(second_left, 1.0))
   assert_true(integration_buffer_is_finite_and_bounded(second_right, 0.0))
@@ -1054,11 +1054,11 @@ test "compiled graph hot swap crossfades between bounded mono graphs" {
     },
   )
   hot_swap.process()
-  keep_block(hot_swap.left(), first_block)
+  keep_block(hot_swap.output().left(), first_block)
   hot_swap.process()
-  keep_block(hot_swap.left(), second_block)
+  keep_block(hot_swap.output().left(), second_block)
   hot_swap.process()
-  keep_block(hot_swap.left(), settled_block)
+  keep_block(hot_swap.output().left(), settled_block)
 
   assert_true(integration_buffer_is_finite_and_bounded(first_block, 0.8))
   assert_true(integration_buffer_is_finite_and_bounded(second_block, 0.8))
@@ -1099,14 +1099,14 @@ test "compiled stereo graph hot swap preserves bounded stereo output" {
     },
   )
   hot_swap.process()
-  keep_block(hot_swap.left(), first_left)
-  keep_block(hot_swap.right(), first_right)
+  keep_block(hot_swap.output().left(), first_left)
+  keep_block(hot_swap.output().right(), first_right)
   hot_swap.process()
-  keep_block(hot_swap.left(), second_left)
-  keep_block(hot_swap.right(), second_right)
+  keep_block(hot_swap.output().left(), second_left)
+  keep_block(hot_swap.output().right(), second_right)
   hot_swap.process()
-  keep_block(hot_swap.left(), settled_left)
-  keep_block(hot_swap.right(), settled_right)
+  keep_block(hot_swap.output().left(), settled_left)
+  keep_block(hot_swap.output().right(), settled_right)
 
   assert_true(
     integration_buffer_is_finite_and_bounded(
@@ -1199,7 +1199,7 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
 
   assert_true(compiled.set_gate(Gate("env"), true) is Applied)
   compiled.process()
-  keep_block(compiled.left(), output)
+  keep_block(compiled.output().left(), output)
 
   assert_true(
     integration_buffer_is_finite_and_bounded(output, GRAPH_VOICE_CLIP),
@@ -1215,7 +1215,7 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
     is Applied,
   )
   compiled.process()
-  keep_block(compiled.left(), output)
+  keep_block(compiled.output().left(), output)
 
   assert_true(
     integration_buffer_is_finite_and_bounded(output, GRAPH_VOICE_CLIP),
@@ -1240,7 +1240,7 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
     is Applied,
   )
   compiled.process()
-  keep_block(compiled.left(), output)
+  keep_block(compiled.output().left(), output)
 
   assert_true(
     integration_buffer_is_finite_and_bounded(output, GRAPH_VOICE_CLIP),
@@ -1249,7 +1249,7 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
 
   assert_true(compiled.set_gate(Gate("env"), false) is Applied)
   compiled.process()
-  keep_block(compiled.left(), output)
+  keep_block(compiled.output().left(), output)
 
   assert_true(
     integration_buffer_is_finite_and_bounded(output, GRAPH_VOICE_CLIP),
@@ -1257,7 +1257,7 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
 
   for repeat = 0; repeat < 6; repeat = repeat + 1 {
     compiled.process()
-    keep_block(compiled.left(), output)
+    keep_block(compiled.output().left(), output)
   }
 
   assert_true(
@@ -1311,7 +1311,7 @@ test "compiled graph control frames apply batched runtime changes per block" {
     is Applied,
   )
   compiled.process()
-  keep_block(compiled.left(), output)
+  keep_block(compiled.output().left(), output)
 
   assert_true(
     integration_buffer_is_finite_and_bounded(output, GRAPH_VOICE_CLIP),
@@ -1328,7 +1328,7 @@ test "compiled graph control frames apply batched runtime changes per block" {
     is Applied,
   )
   compiled.process()
-  keep_block(compiled.left(), output)
+  keep_block(compiled.output().left(), output)
 
   assert_true(
     integration_buffer_is_finite_and_bounded(output, GRAPH_VOICE_CLIP),
@@ -1344,7 +1344,7 @@ test "compiled graph control frames apply batched runtime changes per block" {
     is Applied,
   )
   compiled.process()
-  keep_block(compiled.left(), output)
+  keep_block(compiled.output().left(), output)
 
   assert_true(
     integration_buffer_is_finite_and_bounded(output, GRAPH_VOICE_CLIP),
@@ -1353,7 +1353,7 @@ test "compiled graph control frames apply batched runtime changes per block" {
 
   for repeat = 0; repeat < 6; repeat = repeat + 1 {
     compiled.process()
-    keep_block(compiled.left(), output)
+    keep_block(compiled.output().left(), output)
   }
 
   assert_true(
@@ -1401,9 +1401,9 @@ test "compiled graph multi-source path responds to runtime biquad retune" {
 
   baseline.process()
 
-  keep_block(baseline.left(), baseline_output)
+  keep_block(baseline.output().left(), baseline_output)
   retuned.process()
-  keep_block(retuned.left(), retuned_output)
+  keep_block(retuned.output().left(), retuned_output)
 
   assert_true(
     integration_buffer_is_finite_and_bounded(
@@ -1438,9 +1438,9 @@ test "compiled graph multi-source path responds to runtime biquad retune" {
 
   baseline.process()
 
-  keep_block(baseline.left(), baseline_output)
+  keep_block(baseline.output().left(), baseline_output)
   retuned.process()
-  keep_block(retuned.left(), retuned_output)
+  keep_block(retuned.output().left(), retuned_output)
 
   assert_true(
     integration_buffer_is_finite_and_bounded(
@@ -1491,9 +1491,9 @@ test "compiled graph runtime high-pass retune changes output directionally" {
 
   baseline.process()
 
-  keep_block(baseline.left(), baseline_output)
+  keep_block(baseline.output().left(), baseline_output)
   retuned.process()
-  keep_block(retuned.left(), retuned_output)
+  keep_block(retuned.output().left(), retuned_output)
 
   assert_true(
     retuned.apply(
@@ -1506,9 +1506,9 @@ test "compiled graph runtime high-pass retune changes output directionally" {
 
   baseline.process()
 
-  keep_block(baseline.left(), baseline_output)
+  keep_block(baseline.output().left(), baseline_output)
   retuned.process()
-  keep_block(retuned.left(), retuned_output)
+  keep_block(retuned.output().left(), retuned_output)
 
   assert_true(
     integration_buffer_is_finite_and_bounded(
@@ -1562,9 +1562,9 @@ test "compiled graph runtime band-pass retune changes output" {
 
   baseline.process()
 
-  keep_block(baseline.left(), baseline_output)
+  keep_block(baseline.output().left(), baseline_output)
   retuned.process()
-  keep_block(retuned.left(), retuned_output)
+  keep_block(retuned.output().left(), retuned_output)
 
   assert_true(
     retuned.apply(
@@ -1577,9 +1577,9 @@ test "compiled graph runtime band-pass retune changes output" {
 
   baseline.process()
 
-  keep_block(baseline.left(), baseline_output)
+  keep_block(baseline.output().left(), baseline_output)
   retuned.process()
-  keep_block(retuned.left(), retuned_output)
+  keep_block(retuned.output().left(), retuned_output)
 
   assert_true(
     integration_buffer_is_finite_and_bounded(
@@ -1620,7 +1620,7 @@ test "exit deliverable compiles and produces non-zero output" {
   let compiled = @moondsp.PatchRuntime(patch, ctx)
   let buf = @moondsp.AudioBuffer::filled(128)
   compiled.process()
-  keep_block(compiled.left(), buf)
+  keep_block(compiled.output().left(), buf)
   let has_nonzero = for i in 0..<128 {
     if buf.get(i) != 0.0 {
       break true

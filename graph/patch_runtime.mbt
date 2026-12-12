@@ -228,25 +228,13 @@ pub fn[K] PatchRuntime::process_frames(
 }
 
 ///|
-/// The output's channel 0 as the last `process` rendered it. Read it after
-/// each `process`; the next one overwrites it.
-pub fn[K] PatchRuntime::left(self : PatchRuntime[K]) -> ArrayView[Float] {
+/// Read-only stereo view of the last rendered block (`left` and `right`).
+/// For a mono patch, both channels view the mono output buffer.
+pub fn[K] PatchRuntime::output(self : PatchRuntime[K]) -> @dsp.StereoView {
   match self.swap_state {
     Some(Crossfade(crossfader~, ..)) if crossfader.has_output() =>
-      crossfader.left().as_view()
-    _ => self.active.raw.left().as_view()
-  }
-}
-
-///|
-/// The output's channel 1 as the last `process` rendered it; for a mono
-/// output, the buffer `left` gives. Read it after each `process`; the next
-/// one overwrites it.
-pub fn[K] PatchRuntime::right(self : PatchRuntime[K]) -> ArrayView[Float] {
-  match self.swap_state {
-    Some(Crossfade(crossfader~, ..)) if crossfader.has_output() =>
-      crossfader.right().as_view()
-    _ => self.active.raw.right().as_view()
+      crossfader.output()
+    _ => self.active.raw.output()
   }
 }
 
