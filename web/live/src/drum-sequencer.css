@@ -4,7 +4,7 @@
 .drum-sequencer {
   --drum-label-width: 64px;
   --drum-cell-size: 30px;
-  --drum-cell-height: 26px;
+  --drum-cell-height: 20px;
   --drum-gap: 3px;
   /* Pads use the shared --sound-* pastels in both themes. On the light panel
      each filled pad adds a deeper edge of its hue for definition. */
@@ -38,7 +38,7 @@
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-inline: contain;
-  padding: 6px 10px 8px 8px;
+  padding: 4px 10px 6px 8px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--panel);

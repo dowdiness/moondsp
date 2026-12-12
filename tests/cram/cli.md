@@ -233,18 +233,18 @@ all     0.00     2.00   -12.7   -31.7        0     0.00    1746      1.0
 $ moondsp render --tail 0.5 tests/cram/fixtures/two-layers.mini
 tests/cram/fixtures/two-layers.mini: song, 120 bpm, 4.50 s
            from       to    peak     RMS  clipped  silence  bright  notes/s
-all        0.00     4.50   -14.3   -35.1        0     0.00    1206      1.3
+all        0.00     4.50   -14.3   -35.1        0     0.00    1205      1.3
 p1#1 a     0.00     2.00   -18.7   -37.7        0     0.00    1746      1.0
-p2#1 b     2.00     4.00   -14.3   -32.7        0     0.00    1087      2.0
+p2#1 b     2.00     4.00   -14.3   -32.7        0     0.00    1086      2.0
 ```
 
 ```mooncram
 $ moondsp render --tail 0.5 --layers tests/cram/fixtures/two-layers.mini
 tests/cram/fixtures/two-layers.mini: song, 120 bpm, 4.50 s
                  from       to    peak     RMS  clipped  silence  bright  notes/s
-all              0.00     4.50   -14.3   -35.1        0     0.00    1206      1.3
+all              0.00     4.50   -14.3   -35.1        0     0.00    1205      1.3
 p1#1 a           0.00     2.00   -18.7   -37.7        0     0.00    1746      1.0
-p2#1 b           2.00     4.00   -14.3   -32.7        0     0.00    1087      2.0
+p2#1 b           2.00     4.00   -14.3   -32.7        0     0.00    1086      2.0
 
 RMS by layer  bright  notes/s     all    p1#1    p2#1
 kick            1746      1.0   -38.2   -37.7   -37.7
@@ -367,4 +367,158 @@ error: missing sample 'piano_c2'
 ```mooncram
 $ cp -r web/live/public/samples/vcsl "$TMPDIR/bank" && moondsp render --samples "$TMPDIR/bank" --cycles 1 tests/cram/fixtures/two-layers.mini | head -n 1
 tests/cram/fixtures/two-layers.mini: song, 120 bpm, 4.00 s
+```
+
+## Playback onsets
+
+At 480 bpm a cycle lasts 24,000 frames. Three cycles play A, B, A.
+The muted kick, the chord and a separate unison note all dispatch together.
+
+```mooncram
+$ score=tests/cram/fixtures/onsets.mini; events="$TMPDIR/events.jsonl"; wav="$TMPDIR/mix.wav"
+```
+
+Both outputs must protect every recording loaded from the external bank.
+
+```mooncram
+$ ln -s "$TMPDIR/bank/piano_c4.flac" "$TMPDIR/alias.wav" && moondsp render "$score" --cycles 1 --samples "$TMPDIR/bank" --out "$TMPDIR/alias.wav" 2>&1
+error: --out cannot be a symbolic link
+[1]
+```
+
+```mooncram
+$ moondsp render "$score" --cycles 1 --samples "$TMPDIR/bank" --events "$TMPDIR/bank/piano_c2.flac" 2>&1
+error: --events must differ from the input file
+[1]
+```
+
+```mooncram
+$ diff -r web/live/public/samples/vcsl "$TMPDIR/bank"
+```
+
+```mooncram
+$ mix() { moondsp render "$score" --cycles 3 --tail 0 --format json --out "$wav" "$@"; }
+```
+
+```mooncram
+$ mix > "$TMPDIR/plain" && cp "$wav" "$TMPDIR/plain.wav"
+```
+
+```mooncram
+$ mix --events "$events" > "$TMPDIR/report" && cmp "$wav" "$TMPDIR/plain.wav" && cmp "$TMPDIR/report" "$TMPDIR/plain"
+```
+
+```mooncram
+$ python3 tests/cram/check-onsets.py "$events" "$TMPDIR/report"
+```
+
+Re-rendering to the same pair replaces both outputs, without appending old events.
+
+```mooncram
+$ moondsp render "$score" --cycles 1 --tail 0 --out "$wav" --events "$events" >/dev/null && test "$(wc -c < "$wav")" -lt "$(wc -c < "$TMPDIR/plain.wav")" && wc -l < "$events"
+5
+```
+
+```mooncram
+$ mix --events "$events" >/dev/null && cmp "$wav" "$TMPDIR/plain.wav" && python3 tests/cram/check-onsets.py "$events" "$TMPDIR/report"
+```
+
+```mooncram
+$ mix --events "$TMPDIR/solo" --layers --normalize=-1 >/dev/null && cmp "$events" "$TMPDIR/solo"
+```
+
+```mooncram
+$ moondsp render "$score" --cycles 3 --tail 0.1 --events "$TMPDIR/tail" >/dev/null && cmp "$events" "$TMPDIR/tail"
+```
+
+```mooncram
+$ echo 'bpm(480); s("bd*256")' | moondsp render - --cycles 2 --tail 0 --events "$events" --format json > "$TMPDIR/report"
+```
+
+```mooncram
+$ python3 tests/cram/check-onsets.py "$events" "$TMPDIR/report" dense
+```
+
+```mooncram
+$ echo 'silence()' | moondsp render - --cycles 1 --tail 0 --events "$events" >/dev/null && test -f "$events" && test ! -s "$events"
+```
+
+```mooncram
+$ cp "$wav" "$TMPDIR/normalized.wav" && echo preserve > "$events"
+```
+
+```mooncram
+$ moondsp render tests/cram/fixtures/mistake.mini --events "$events" >/dev/null
+[2]
+```
+
+```mooncram
+$ echo 'silence()' | moondsp render - --cycles 1 --out "$wav" --normalize=-1 --events "$events" >/dev/null 2>&1
+[1]
+```
+
+```mooncram
+$ moondsp render "$score" --cycles 1 --out "$events" --events "$TMPDIR/./events.jsonl" 2>&1
+error: --out and --events must name different files
+[1]
+```
+
+```mooncram
+$ cp "$score" "$TMPDIR/input" && ln -s "$TMPDIR/input" "$TMPDIR/link"
+```
+
+```mooncram
+$ moondsp render "$TMPDIR/input" --cycles 1 --events "$TMPDIR/link" 2>&1
+error: --events cannot be a symbolic link
+[1]
+```
+
+```mooncram
+$ moondsp render "$TMPDIR/input" --cycles 1 --out "$TMPDIR/input" --events "$events" 2>&1
+error: --out must differ from the input file
+[1]
+```
+
+```mooncram
+$ moondsp render "$score" --cycles 1 --out "$TMPDIR" --events "$events" >/dev/null 2>&1
+[1]
+```
+
+```mooncram
+$ moondsp render "$score" --cycles 1 --events "$TMPDIR" >"$TMPDIR/failed" 2>/dev/null
+[1]
+```
+
+```mooncram
+$ test ! -s "$TMPDIR/failed" && cmp "$score" "$TMPDIR/input" && cat "$events"
+preserve
+```
+
+Do not replace a broken link with a new output file.
+
+```mooncram
+$ ln -s missing.jsonl "$TMPDIR/broken" && mix --events "$TMPDIR/broken" >/dev/null 2>&1
+[1]
+```
+
+```mooncram
+$ test -L "$TMPDIR/broken" && test ! -e "$TMPDIR/missing.jsonl" && cmp "$wav" "$TMPDIR/normalized.wav"
+```
+
+Output names do not reserve the corresponding `.tmp` names.
+
+```mooncram
+$ moondsp render "$score" --cycles 1 --tail 0 --out "$events.tmp" --events "$events" >/dev/null && head -c 4 "$events.tmp" && echo && wc -l < "$events"
+RIFF
+5
+```
+
+```mooncram
+$ echo preserve > "$events" && echo 's("bd*256")' | (trap '' XFSZ; ulimit -f 1; moondsp render - --cycles 2 --tail 0 --events "$events") >"$TMPDIR/failed" 2>"$TMPDIR/io-error"
+[1]
+```
+
+```mooncram
+$ test ! -s "$TMPDIR/failed" && test -s "$TMPDIR/io-error" && cat "$events" && test -z "$(find "$TMPDIR" -name '.moondsp-*')"
+preserve
 ```

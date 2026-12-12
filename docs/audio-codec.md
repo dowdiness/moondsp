@@ -77,13 +77,24 @@ let score = @player.Score::from_mini(playable)
 // Score::end is None for a pattern or a repeating song, which never end.
 let end_sample = score.end().bind(end_ => player.sample_at(score, end_)).unwrap()
 let samples = @render.render(player.cue(score), @render.Frames(end_sample + 48000L)) // one second of tail
-let bytes = @wav.encode(format=PcmI24, sample_rate=48000, channels=2, samples=samples.exact_view())
+let bytes = @wav.encode_from_float(format=PcmI24, sample_rate=48000, channels=2, samples~)
 ```
 
 `Frames(count)` raises `FramesOutOfRange` unless 0 ≤ count ≤ 1073741823, so rendering itself only
 raises `RenderError`: `Faulted(FaultReason)` if the player has faulted or faults while rendering.
 `Player::cue` raises `AdmissionError` when the player cannot play the score, without touching it. [`examples/render-to-file`](../examples/render-to-file/README.md)
 writes the result to disk on the native target.
+
+`render_with_blocks(cue, frames, after_block)` returns the same read-only PCM
+view and calls the host after each copied block, including a partial final one.
+It propagates host errors and never calls the host for zero frames. The host
+must reserve the cue's player until the call returns.
+
+The higher-level `cli/render` package exposes one async `render` function.
+Each call owns its player, so a nested render cannot replace the outer
+render's observer. Pass `on_onset_json` to receive each main-mix onset as
+a JSON string without the line ending. Omitting it skips event storage and
+serialization. The observer is removed before solos and on failure.
 
 Use `moondsp render --out mix.wav --normalize -1 score.mini` to set the sample
 peak of the exported Float32 stereo WAV to −1 dBFS. One gain scales the whole
@@ -94,6 +105,55 @@ renders cannot be normalized: the command fails without writing or replacing
 the destination. The report's stats and layer warnings remain pre-normalization;
 the export result is reported separately. Without `--normalize`, WAV output
 retains the default headroom, and silent renders can still be exported.
+
+## Sync visuals to a render
+
+```sh
+moondsp render examples/kalimba-garden.mini --out song.wav --events events.jsonl
+```
+
+`--events` writes one UTF-8 JSON object per tracked main-mix dispatch, each
+terminated by LF. It works without `--out` and leaves the stdout report
+(`--format text` or `json`) unchanged. With no dispatches the file is empty.
+For example, `echo 's("bd")' | moondsp render - --cycles 1 --tail 0 --events beat.jsonl`
+writes this single line:
+
+```json
+{"schema":1,"type":"onset","seq":0,"sample":0,"sample_rate":48000,"kind":"hit","sound":"bd","pitch":null}
+```
+
+In schema 1, `sample` counts stereo frames from zero at the start of the WAV.
+Divide by `sample_rate` for seconds. Rows follow dispatch order with
+nondecreasing `sample`. Use the zero-based `seq` to distinguish simultaneous
+notes, even unisons or tones from one chord. `sound` is the canonical drum
+(`hit`), instrument (`note`) or sample (`play`) name. `pitch` is null for
+drums and the dispatched MIDI pitch, including fractions, otherwise.
+
+Muted and zero-gain dispatches count. Rests do not. An onset says nothing
+about loudness, audibility, voice lifetime or release. The line count equals
+`stats.onsets`. `--cycles` and `--tail` select the same interval as the WAV,
+excluding its end. Extending a loop's tail can include new triggers without
+moving earlier ones. `--layers` adds no solo triggers. `--normalize` requires
+`--out` and changes only the WAV samples.
+
+The CLI drains events after each 128-frame block. Mini admits at most 256
+events per query. The scheduler first dispatches any events that rounded up
+to this block's first frame from the previous query. It clears those before
+running the current query, so capture reserves 512 slots for both sources.
+Overflow fails the render rather than dropping events. There is no separate
+whole-song event buffer. The renderer still holds the whole stereo PCM in
+memory, even with `--events` alone.
+
+You can render again to the same WAV and JSONL paths. Each run replaces the
+previous files rather than appending events. Use distinct paths. The CLI
+rejects output symlinks, the input score and FLAC files loaded from the
+external sample bank.
+
+The CLI writes and syncs both requested files in their destination directories
+before replacing either one. It renames the WAV first, then the JSONL. If the
+last rename fails, the new WAV remains and the previous event file stays
+intact. A refused score exits 2. Overflow, render, normalization and I/O
+errors exit 1.
 
 ## Support matrix
 

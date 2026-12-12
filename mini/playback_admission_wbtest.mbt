@@ -462,12 +462,12 @@ test "single-pattern expansion refusals report metric, measured value, and limit
     fail("expected PatternExpansion for dense pattern")
   }
   assert_eq(event_detail.metric, Events)
-  assert_eq(event_detail.limit, PLAYBACK_EVENT_LIMIT)
+  assert_eq(event_detail.limit, MAX_EVENTS_PER_QUERY.to_double())
   assert_eq(event_detail.section, None)
   guard event_detail.measured is Some(measured_events) else {
     fail("expected measured events")
   }
-  assert_true(measured_events > PLAYBACK_EVENT_LIMIT)
+  assert_true(measured_events > MAX_EVENTS_PER_QUERY.to_double())
   let event_msg = event_problem.message()
   assert_true(
     event_msg.contains(

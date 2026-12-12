@@ -7,15 +7,15 @@
   max-width: min(1080px, 100%);
   overflow: hidden;
 }
-.moving-score__structure-label, .moving-score__event-label { color: var(--score-muted); font: 12px/1.4 var(--font-body); margin: 6px 0 4px; }
+.moving-score__structure-label, .moving-score__event-label { color: var(--score-muted); font: 12px/1.4 var(--font-body); margin: 2px 0; }
 .moving-score__heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
 .moving-score__time-view { display: inline-flex; align-items: center; gap: 6px; color: var(--score-muted); font: 12px var(--font-body); }
-.moving-score__time-view select { min-height: 32px; padding: 3px 26px 3px 12px; color: var(--score-ink); background: var(--raised) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 9px center / 12px; border: 1px solid var(--score-border); border-radius: 999px; font: inherit; appearance: none; cursor: pointer; }
-.moving-score__selection-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 6px; }
+.moving-score__time-view select { min-height: 28px; padding: 2px 26px 2px 12px; color: var(--score-ink); background: var(--raised) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 9px center / 12px; border: 1px solid var(--score-border); border-radius: 999px; font: inherit; appearance: none; cursor: pointer; }
+.moving-score__selection-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 4px; }
 .moving-score__selection-tools > .note-properties { order: -1; flex: 1 1 auto; margin: 0; }
-.moving-score__selection-tools > button { min-height: 32px; padding: 3px 14px; color: var(--score-ink); background: transparent; border: 1px solid var(--score-border); border-radius: 999px; font: 600 12px var(--font-body); }
+.moving-score__selection-tools > button { min-height: 28px; padding: 2px 14px; color: var(--score-ink); background: transparent; border: 1px solid var(--score-border); border-radius: 999px; font: 600 12px var(--font-body); }
 .moving-score__select[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--score-cobalt); }
-.moving-score__structure-details > summary { width: fit-content; min-height: 32px; padding-block: 6px; cursor: pointer; color: var(--score-muted); font: 12px var(--font-body); }
+.moving-score__structure-details > summary { width: fit-content; min-height: 24px; padding-block: 2px; cursor: pointer; color: var(--score-muted); font: 12px var(--font-body); }
 .moving-score__tone-details > summary { width: fit-content; min-height: 44px; color: var(--score-muted); font: 12px/1.5 var(--font-body); }
 .moving-score__tone-hint { margin: 0 0 8px; color: var(--score-muted); font: 12px/1.5 var(--font-body); }
 .moving-score__tone-details .moving-score__canvas { cursor: default; }
@@ -42,7 +42,7 @@ rect.moving-score__source { fill: color-mix(in srgb, var(--score-border) 42%, tr
 .moving-score__group:focus-visible .moving-score__bracket, .moving-score__boundary:focus-visible .moving-score__boundary-mark { stroke: var(--score-cobalt); stroke-width: 3; }
 .moving-score__source-hit:focus-visible { stroke: var(--score-cobalt); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .moving-score__structure:focus-visible { outline: 2px solid var(--score-cobalt); outline-offset: 2px; }
-.moving-score__stage { position: relative; max-height: 304px; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--score-border); border-top: 0; border-radius: 0 0 10px 10px; background: var(--stage); }
+.moving-score__stage { position: relative; max-height: 244px; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--score-border); border-top: 0; border-radius: 0 0 10px 10px; background: var(--stage); }
 @supports (animation-timeline: scroll()) {
   .moving-score__stage { animation: stage-edge linear both; animation-timeline: scroll(self); }
   @keyframes stage-edge {

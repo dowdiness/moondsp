@@ -29,6 +29,8 @@ pub const DEFAULT_MASTER_COMPRESSION : Double = 0.0
 
 pub const DEFAULT_MASTER_DRIVE : Double = 0.0
 
+pub const MAX_EVENTS_PER_QUERY : Int32 = 256
+
 pub fn capture_pattern(String, @pattern.QueryWindow) -> PatternSlice raise CaptureError
 
 pub fn methods_after(String) -> Array[Call]

@@ -53,8 +53,9 @@ test "prop: a delay time is seconds at every sample rate, authored or set" {
 }
 
 ///|
-/// A gated envelope at a random sample rate and block size rises by
-/// 1 / (attack × rate) each sample, then holds its full sustain.
+/// A gated envelope at a random sample rate and block size rises over
+/// ⌈attack × rate⌉ samples along the line from 0, reaching 1 on the last of
+/// them, then holds its full sustain.
 fn attack_counts_seconds(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let rate = gen.between(8000.0, 96000.0)
@@ -67,13 +68,12 @@ fn attack_counts_seconds(seed : Int32) -> Bool raise {
   })
   let rig = dsp_rig(@graph.PatchRuntime(patch, ctx), ctx)
   guard (rig.set)(Gate("env"), 1.0) is Applied else { return false }
-  let length = attack * rate
+  let length = @math.ceil(attack * rate)
   let samples = blocks_of(rig.block, 1 + (length + 2.0).to_int() / size)
   for index, sample in samples {
     let rise = (index + 1).to_double()
-    guard (rise - length).abs() < 0.000001 ||
-      (rise < length && sample == Float::from_double(rise / length).to_double()) ||
-      (rise > length && sample == 1.0) else {
+    guard (rise < length && (sample - rise / length).abs() <= 1.0e-6) ||
+      (rise >= length && sample == 1.0) else {
       return false
     }
   }

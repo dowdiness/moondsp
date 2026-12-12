@@ -28,9 +28,10 @@ pub fn RampTime::from_valid(
 
 ///|
 fn ramp_time(seconds : Double, sample_rate : SampleRate) -> RampTime? {
-  let samples = @math.ceil(seconds * sample_rate.hz())
-  guard seconds >= 0.0 && samples <= 2147483647.0 else { return None }
-  Some({ samples: samples.to_int(), })
+  guard whole_samples(seconds, sample_rate.hz()) is Some(samples) else {
+    return None
+  }
+  Some({ samples, })
 }
 
 ///|

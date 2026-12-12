@@ -68,6 +68,11 @@ fn root_command() -> @argparse.Command {
             about="Write the render to this file as 32-bit float WAV.",
           ),
           @argparse.OptionArg(
+            "events",
+            long="events",
+            about="Write main-mix onsets as sample-aligned JSONL, with or without --out.",
+          ),
+          @argparse.OptionArg(
             "normalize",
             long="normalize",
             requires=["out"],
@@ -206,18 +211,10 @@ async fn run_check(matches : @argparse.Matches) -> Exit {
 }
 
 ///|
-priv struct WavRequest {
-  path : String
-  target_peak : @limits.PeakTarget?
-}
-
-///|
-fn parse_wav_request(
+fn parse_normalization(
   matches : @argparse.Matches,
-) -> WavRequest? raise UsageError {
-  guard matches.values.get("out") is Some(_) else { return None }
-  let path = value(matches, "out")
-  let target_peak = match matches.values.get("normalize") {
+) -> @limits.PeakTarget? raise UsageError {
+  match matches.values.get("normalize") {
     Some(_) =>
       Some(
         parsed(matches, "normalize", @limits.PeakTargetOutOfRange.message(), text => {
@@ -226,16 +223,6 @@ fn parse_wav_request(
       )
     None => None
   }
-  Some({ path, target_peak, })
-}
-
-///|
-async fn write_wav(
-  encoded : @render.EncodedWav,
-  destination : String,
-) -> @render.WavExportReport {
-  @fs.write_binary(destination, encoded.bytes)
-  encoded.report_for(destination)
 }
 
 ///|
@@ -253,25 +240,48 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
   let tail = parsed(matches, "tail", @limits.TailOutOfRange.message(), text => {
     @limits.Tail(@string.parse_double(text))
   })
-  let request = parse_wav_request(matches)
+  let target_peak = parse_normalization(matches)
+  let inputs : Set[String] = Set([])
   let bank = match matches.values.get("samples") {
-    Some(_) => read_bank(value(matches, "samples"))
+    Some(_) => read_bank(value(matches, "samples"), inputs)
     None => @bank.files()
   }
   let score_path = value(matches, "file")
   let source = read_score(score_path)
-  let outcome = @render.render(
-    source,
-    bank,
-    cycles?,
-    tail~,
-    layers=matches.flags.get("layers").unwrap_or(false),
-  ) catch {
-    error => return failure(error.message())
+  if score_path != "-" {
+    inputs.insert(@fs.realpath(score_path))
   }
-  let rendering = match outcome {
-    Rendered(rendering) => rendering
-    Refused(refusal) =>
+  let wav = output(matches, "out", inputs)
+  let events = output(matches, "events", inputs)
+  if wav is Some(audio) && events is Some(log) && audio.path == log.path {
+    return failure("--out and --events must name different files")
+  }
+  async fn mix(on_onset_json : (async (String) -> Unit)?) -> @render.Rendering {
+    @render.render(
+      source,
+      bank,
+      cycles?,
+      tail~,
+      layers=matches.flags.get("layers").unwrap_or(false),
+      on_onset_json?,
+    )
+  }
+  let (rendering, pending) = try {
+    match events {
+      None => (mix(None), None)
+      Some(log) => {
+        let (rendering, staged) = log.stage(file => {
+          let buffer = @io.BufferedWriter(file)
+          let writer = @io.Utf8Writer(buffer)
+          let rendering = mix(Some(line => writer.write("\{line}\n")))
+          buffer.flush()
+          rendering
+        })
+        (rendering, Some(staged))
+      }
+    }
+  } catch {
+    @render.Refused(refusal) =>
       return reported(
         {
           sample_rate: @render.RATE,
@@ -281,14 +291,20 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
         score_path,
         format,
       )
+    error => raise error
   }
-  let wav = if request is Some({ path: destination, target_peak, }) {
-    let encoded = rendering.encode_wav(target_peak?) catch {
-      error => return failure(error.message())
-    }
-    Some(write_wav(encoded, destination))
+  errdefer (if pending is Some(log) { @fs.remove(log.temp) catch { _ => () } })
+  let wav = if wav is Some(audio) {
+    let encoded = rendering.encode_wav(target_peak?)
+    let (_, staged) = audio.stage(file => file.write(encoded.bytes))
+    errdefer (@fs.remove(staged.temp) catch { _ => () })
+    staged.publish()
+    Some(encoded.report_for(value(matches, "out")))
   } else {
     None
+  }
+  if pending is Some(log) {
+    log.publish()
   }
   Printed(
     match format {
@@ -299,11 +315,13 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
 }
 
 ///|
-async fn read_bank(dir : String) -> Map[String, Bytes] {
+async fn read_bank(dir : String, inputs : Set[String]) -> Map[String, Bytes] {
   let bank = Map([])
   for file in @fs.readdir(dir) {
     if file.strip_suffix(".flac") is Some(name) {
-      bank[name.to_owned()] = @fs.read_binary("\{dir}/\{file}")
+      let path = @fs.realpath("\{dir}/\{file}")
+      inputs.insert(path)
+      bank[name.to_owned()] = @fs.read_binary(path)
     }
   }
   bank

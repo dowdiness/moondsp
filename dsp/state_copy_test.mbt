@@ -1,18 +1,21 @@
 ///|
 test "copied envelope history retains destination timing" {
-  let old = adsr(100.0, 100.0, 0.5, 100.0)
-  let next = adsr(200.0, 200.0, 0.25, 200.0)
+  let old = envelope(100, 100, 0.5, 100)
+  let next = envelope(200, 200, 0.25, 200)
   old.gate_on()
   for _ in 0..<10 {
     ignore(old.tick())
   }
   next.copy_state_from(old)
-  let before = next.level()
+  // From the copied 0.1, 9/10 of the destination's 200-sample attack is
+  // left: 180 samples, the last on 1.
+  assert_true((next.level() - 0.1).abs() < 1.0e-6)
   ignore(old.tick())
-  assert_eq(next.tick(), Float::from_double(before + 0.005))
-  assert_eq(next.level(), before + 0.005)
   old.gate_off()
-  assert_true(next.stage() is @dsp.EnvStage::Attack)
+  let attack = Array::makei(180, _ => next.tick())
+  assert_true(attack[0] > 0.1 && attack[0] < 0.11)
+  assert_eq(attack[179], 1.0)
+  assert_true(next.stage() is @dsp.EnvStage::Decay)
 }
 
 ///|

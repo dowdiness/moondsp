@@ -189,8 +189,9 @@ check_manifest \
 check_manifest "scripts/float_study/sapling_stub/dsp/moon.pkg" '^$'
 check_manifest "scripts/float_study/sapling_stub/strike_voice/moon.pkg" '^$'
 # #458 stage B prototypes: a leaf that an embedded benchmark can copy next to
-# any moondsp revision; its tests compare it with the unchanged `dsp`.
-check_manifest "proto/float_voice/moon.pkg" '^$' '^(dowdiness/moondsp/dsp)$'
+# any moondsp revision; its tests compare it with `dsp` and with the `Adsr`
+# from before stage C1, pinned in its study package.
+check_manifest "proto/float_voice/moon.pkg" '^$' '^(dowdiness/moondsp/(dsp|proto/float_voice/study))$'
 # Its comparison variants and workload, beside the candidates.
 check_manifest \
   "proto/float_voice/study/moon.pkg" \

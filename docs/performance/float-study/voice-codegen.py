@@ -35,12 +35,21 @@ M33_FLAGS = [
     "-mfpu=fpv5-sp-d16",
     "-O3",
     "-fno-inline",
+    # Identical functions in two packages (`dsp`'s and the prototypes'
+    # `next_stage`) would fold into one symbol, which the call graph below
+    # cannot attribute to either package.
+    "-fno-ipa-icf",
     "-fwrapv",
     "-fno-strict-aliasing",
     "-ffp-contract=off",
     "-ffunction-sections",
 ]
 PROTO = "5proto12float__voice"
+# `dsp` parts that follow ADR-0044, checked on Cortex-M33 as the prototypes
+# are (the wasm-gc and JS probe imports only the prototypes): since stage C1,
+# the envelope's tick, gates and parameter changes.
+DSP = "P39dowdiness7moondsp3dsp"
+DSP_ROOTS = ("4Adsr4tick", "4Adsr8gate__on", "4Adsr9gate__off", "4Adsr9configure")
 ROOTS = (
     "8HitVoice4tick",
     "8HitVoice6render",
@@ -65,7 +74,6 @@ BASELINE = (
     "3dsp11read__phase",
     "3dsp14advance__phase",
     "4trig15sine__of__turns",
-    "3dsp4Adsr4tick",
     "3dsp9ParamRamp4tickGRP39dowdiness7moondsp3dsp9PhaseStepE",
     "3dsp13ParamSmoother4tickGRP39dowdiness7moondsp3dsp9PhaseStepE",
     "3dsp9PhaseStepP39dowdiness7moondsp3dsp10Smoothable6toward",
@@ -152,6 +160,9 @@ def m33(tmp):
             print(f"| `{short(name)}` | {n} | {f32} | {f64} | {listed} |")
 
     roots, failures = resolve_roots(functions, PROTO)
+    dsp_roots, missing = resolve_roots(functions, DSP, DSP_ROOTS)
+    roots |= dsp_roots
+    failures += missing
     reachable = follow_calls(roots, functions, summary)
     candidates = [n for n in functions if n in reachable]
     baseline = [name for name in functions if "P39dowdiness7moondsp" in name and any(s in name for s in BASELINE)]

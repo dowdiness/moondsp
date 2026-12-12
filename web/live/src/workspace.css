@@ -159,7 +159,7 @@ a { color: var(--accent); text-underline-offset: 4px; }
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 20px;
-  padding: 12px 20px 0;
+  padding: 8px 20px 0;
   background: var(--bg);
 }
 .brand { display: flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 700; letter-spacing: -.035em; }
@@ -207,7 +207,7 @@ a { color: var(--accent); text-underline-offset: 4px; }
 .view-toggle[aria-pressed='true'], #cheat-toggle[aria-expanded='true'], #sounds-toggle[aria-expanded='true'] { color: var(--accent); background: var(--accent-soft); }
 
 /* The horizon draws the measured master output across the full width. */
-.horizon { position: relative; flex-basis: calc(100% + 40px); height: clamp(56px, 8.5vh, 92px); margin: 6px -20px 0; pointer-events: none; }
+.horizon { position: relative; flex-basis: calc(100% + 40px); height: clamp(36px, 5vh, 56px); margin: 2px -20px 0; pointer-events: none; }
 .horizon canvas { display: block; width: 100%; height: 100%; }
 
 /* ── Workspace ────────────────────────────────────────────────────── */
@@ -237,10 +237,10 @@ a { color: var(--accent); text-underline-offset: 4px; }
 /* ── Editor ───────────────────────────────────────────────────────── */
 #editor { min-height: 0; flex: 1; overflow: hidden; cursor: text; }
 #editor:focus { outline: none; }
-.cm-editor { height: 100%; font-family: var(--font-mono); --line-start: 2vw; --line-end: 32px; }
+.cm-editor { height: 100%; font-family: var(--font-mono); --line-start: 12px; --line-end: 24px; }
 .cm-editor.cm-focused { outline: none; }
-.cm-editor .cm-scroller { height: 100%; font-family: var(--font-mono); line-height: 1.95; overflow: auto; scrollbar-gutter: stable; }
-.score-sheet .cm-editor .cm-content { padding: 4vh 0 12vh; font-size: var(--code-size); caret-color: var(--accent); min-width: 0; flex-basis: 0; }
+.cm-editor .cm-scroller { height: 100%; font-family: var(--font-mono); line-height: var(--code-leading); overflow: auto; scrollbar-gutter: stable; }
+.score-sheet .cm-editor .cm-content { padding: 12px 0 12vh; font-size: var(--code-size); caret-color: var(--accent); min-width: 0; flex-basis: 0; }
 /* The line inset is registered as lengths so the code layout reads it, in pixels,
    from the content element instead of searching for a line. */
 @property --line-start { syntax: "<length>"; inherits: true; initial-value: 0px; }
@@ -249,18 +249,19 @@ a { color: var(--accent); text-underline-offset: 4px; }
 /* Long statements break by syntax (code-layout.ts): row breaks are widgets, and a
    phrase too long for its row wraps inside a box the layout sizes in columns. */
 .cm-wrap-phrase { display: inline-block; }
-.cm-editor .cm-gutters { background: transparent; border: none; color: var(--ink-faint); padding: 0 0 0 1.6vw; font-size: calc(var(--code-size) * .62); }
-.score-sheet .cm-editor .cm-gutterElement { padding: 0 10px 0 0; line-height: calc(var(--code-size) * 1.95); }
+.cm-editor .cm-gutters { background: transparent; border: none; color: var(--ink-faint); padding: 0 0 0 12px; font-size: calc(var(--code-size) * .78); }
+.score-sheet .cm-editor .cm-gutterElement { padding: 0 10px 0 0; line-height: calc(var(--code-size) * var(--code-leading)); }
 /* Room for three digits, so the code does not shift as a score passes 9 or 99 lines. */
 .score-sheet .cm-editor .cm-lineNumbers .cm-gutterElement { min-width: calc(3ch + 10px); }
-.score-sheet { --code-size: clamp(15px, min(1.3vw, 2.6vh), 22px); }
+/* A dense editor size: about 14 px on a laptop, so a screen holds a whole score. */
+.score-sheet { --code-size: clamp(13px, 1vw, 15px); --code-leading: 1.6; }
 /* A flat tint: a long, low-contrast gradient bands visibly. */
 .cm-editor .cm-activeLine { background: color-mix(in srgb, var(--accent) 6%, transparent); box-shadow: inset 2px 0 var(--accent); }
 .cm-editor .cm-activeLineGutter { background: transparent; color: var(--accent); }
 .cm-editor .cm-cursor { border-left: 2px solid var(--accent); }
 .cm-editor .cm-selectionBackground, .cm-editor.cm-focused .cm-selectionBackground { background: color-mix(in srgb, var(--accent) 22%, transparent) !important; }
 .cm-editor .cm-matchingBracket { background: color-mix(in srgb, var(--accent) 16%, transparent); outline: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 2px; }
-.cm-editor .cm-playback-atom { background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 3px; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); text-decoration: underline 2px var(--accent); text-underline-offset: 4px; }
+.cm-editor .cm-playback-atom { background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 3px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent); text-decoration: underline 2px var(--accent); text-underline-offset: 2px; }
 /* Pointer hints between a source atom and its notes or pads; see source-hints.ts. */
 ::highlight(source-hint) { background-color: color-mix(in srgb, var(--ink) 13%, transparent); text-decoration: underline 2px dotted var(--ink); text-underline-offset: 3px; }
 .step-pad.is-hinted { border-color: var(--part-color); }
@@ -276,19 +277,19 @@ a { color: var(--accent); text-underline-offset: 4px; }
 .cm-diagnostic-info { text-decoration-color: var(--info); }
 
 /* ── Phrase controls inside the score ─────────────────────────────── */
-.score-pattern { --part-color: var(--drum); --part-bg: var(--drum-bg); margin: 0 32px 0 0; padding: .3em 0 .9em 30px; cursor: default; font: inherit; white-space: normal; border-left: 1px solid color-mix(in srgb, var(--part-color) 45%, var(--border)); }
-.score-pattern[data-kind='note'] { --part-color: var(--note); --part-bg: var(--note-bg); max-width: 1112px; padding: 8px 0 18px 30px; }
+.score-pattern { --part-color: var(--drum); --part-bg: var(--drum-bg); margin: 0 24px 0 0; padding: .2em 0 .5em 16px; cursor: default; font: inherit; white-space: normal; border-left: 1px solid color-mix(in srgb, var(--part-color) 45%, var(--border)); }
+.score-pattern[data-kind='note'] { --part-color: var(--note); --part-bg: var(--note-bg); max-width: 1112px; padding: 4px 0 8px 16px; }
 .pattern-pitch-editor, .structure-timing { color: var(--ink-muted); }
-.pattern-pitch-editor > summary, .structure-timing > summary { width: fit-content; min-height: 28px; padding: 5px 0; cursor: pointer; font: 12px/1.5 var(--font-body); }
+.pattern-pitch-editor > summary, .structure-timing > summary { width: fit-content; min-height: 24px; padding: 2px 0; cursor: pointer; font: 12px/1.5 var(--font-body); }
 .pattern-pitch-editor > summary:focus-visible, .structure-timing > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pattern-pitch-editor[open] > summary, .structure-timing[open] > summary { margin-bottom: 6px; color: var(--ink); }
 .note-properties { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; color: var(--ink-muted); font: 12px/1.5 var(--font-body); }
 .note-properties[hidden] { display: none; }
 .note-selection { min-width: 3ch; color: var(--ink); font: 600 13px var(--font-mono); }
 .note-properties label { display: inline-flex; align-items: center; gap: 6px; }
-.note-properties input { width: 4.5em; min-height: 32px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--raised); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
+.note-properties input { width: 4.5em; min-height: 28px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--raised); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
 .note-properties input:focus-visible { outline-offset: 1px; border-color: var(--accent); }
-.note-properties .step-rest, .structure-split { min-height: 32px; padding: 3px 14px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--ink); font: 600 12px var(--font-body); }
+.note-properties .step-rest, .structure-split { min-height: 28px; padding: 2px 14px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--ink); font: 600 12px var(--font-body); }
 .note-properties .step-feedback { flex-basis: 100%; color: var(--err-fg); }
 .step-feedback:empty { display: none; }
 .structure-scope { font-size: 11px; color: var(--ink-muted); }
@@ -457,8 +458,8 @@ footer > #score-readiness, footer > #sample-status, footer > #log, footer > #ses
   .workspace, .workspace.cheat-collapsed, .workspace.cheat-collapsed.sounds-collapsed { grid-template-columns: minmax(0, 1fr); }
   .workspace:not(.cheat-collapsed) #cheat, .workspace:not(.sounds-collapsed) #sound-browser { position: fixed; inset: 0 0 0 auto; z-index: 10; width: min(380px, 100%); height: 100dvh; max-height: 100dvh; padding: 16px 22px 32px; }
   .help-heading { position: sticky; top: -16px; padding: 8px 0; background: var(--bg); z-index: 1; }
-  .score-sheet { --code-size: 14px; }
-  .score-sheet .cm-editor .cm-content { padding-top: 16px; padding-bottom: 48px; }
+  .score-sheet { --code-size: 13px; }
+  .score-sheet .cm-editor .cm-content { padding-top: 8px; padding-bottom: 48px; }
   .cm-editor .cm-gutters { padding-left: 6px; }
   .score-sheet .cm-editor .cm-gutterElement { padding-right: 7px; }
   .score-sheet .cm-editor .cm-lineNumbers .cm-gutterElement { min-width: calc(3ch + 7px); }

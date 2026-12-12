@@ -11,5 +11,6 @@ import {
 
 import {
   "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/proto/float_voice/study",
   "moonbitlang/quickcheck" @qc,
 } for "test"

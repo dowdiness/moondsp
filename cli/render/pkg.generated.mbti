@@ -22,11 +22,12 @@ pub const RATE : Int32 = 48000
 
 pub fn dbfs(Double) -> Double?
 
-pub fn render(String, Map[String, Bytes], cycles? : @limits.Cycles, tail~ : @limits.Tail, layers? : Bool) -> Outcome raise RenderFailure
+pub async fn render(String, Map[String, Bytes], cycles? : @limits.Cycles, tail~ : @limits.Tail, layers? : Bool, on_onset_json? : async (String) -> Unit) -> Rendering
 
 // Errors
 #derive(@debug.Debug)
 pub(all) suberror RenderFailure {
+  Refused(@check.Refusal)
   Unreadable(@check.UnreadableSource)
   Endless
   PastTransport(@time.Rational)
@@ -37,10 +38,12 @@ pub(all) suberror RenderFailure {
   Unplayable(@player.FaultReason)
   UncuedSolo(String, @player.AdmissionError)
   TooLong
+  TooManyOnsets(Int32)
+  InvalidOnset(Int32)
   NoNormalizablePeak
   Unencodable(@wav.WavError)
 }
-pub fn RenderFailure::message(Self) -> String
+pub impl Show for RenderFailure
 
 // Types and methods
 pub struct EncodedWav {
@@ -63,15 +66,10 @@ pub struct LayerSection {
   stats : Stats
 }
 
-pub enum Outcome {
-  Refused(@check.Refusal)
-  Rendered(Rendering)
-}
-
 pub struct Rendering {
   kind : @player.ScoreKind
   bpm : Double
-  samples : ReadOnlyArray[Float]
+  samples : ArrayView[Float]
   stats : Stats
   sections : Array[Section]
   layers : Array[Layer]

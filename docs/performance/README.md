@@ -4,6 +4,7 @@ Keep decision-bearing results here, not a file per benchmark run. These summarie
 
 | Summary | Use it for |
 |---|---|
+| [CLI onset export](2026-12-12-cli-onsets.md) | Capture capacity, observer allocation audit and peak RSS with and without JSONL (#589). |
 | [CLI silence planning for repeating songs](2026-12-09-cli-silence-planning.md) | Plan creation and the first silence check before and after switching from an eager candidate array to lazy iteration (#517). |
 | [Player, scheduler, and pattern render-path allocations](2026-12-08-player-scheduler-allocations.md) | Post-#489/#491 wasm-gc allocation audit across player, scheduler, playback, and pattern layers (#428, #371), restoring zero-allocation `BusSignal::eval`, removing hot-path closures, adding `prepare_signal_tail` and active-playback observation/ceiling probes to CI, and attributing remaining immutable `Event`/`TimeSpan`/`Rational` constructions. |
 | [Transport step sequencing](2026-12-05-transport-step-sequencing.md) | Direct stepping against the per-block pattern query for a repeating step pattern (#417), the value-and-error return shapes that box on wasm-gc, the `transport_*` zero-growth render probes, the `pattern` dependency's linked footprint on Cortex-M33, the Player audits before and after the transport became public, editing and switching steps while playing without allocating, and the per-block cost of finding the first step from the clock (#441), and the unmeasured RP2350 run. |

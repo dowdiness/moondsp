@@ -79,6 +79,7 @@ pub(all) enum ParamDomain {
   FiniteSignal
   PanPosition
   NonNegative
+  StageTime
   UnitInterval
   Positive
   QFactor

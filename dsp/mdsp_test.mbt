@@ -221,7 +221,7 @@ test "noise process fills a block with bounded samples" {
 
 ///|
 test "adsr attack reaches full scale then enters decay" {
-  let env = adsr(1.0, 10.0, 0.5, 10.0)
+  let env = envelope(1, 10, 0.5, 10)
   env.gate_on()
 
   @debug.assert_eq(env.tick(), 1.0)
@@ -230,7 +230,7 @@ test "adsr attack reaches full scale then enters decay" {
 
 ///|
 test "adsr decay settles at sustain level" {
-  let env = adsr(0.0, 2.0, 0.25, 10.0)
+  let env = envelope(0, 2, 0.25, 10)
   env.gate_on()
   ignore(env.tick())
 
@@ -244,7 +244,7 @@ test "adsr decay settles at sustain level" {
 
 ///|
 test "adsr release falls from the current level to idle" {
-  let env = adsr(0.0, 0.0, 0.5, 2.0)
+  let env = envelope(0, 0, 0.5, 2)
   env.gate_on()
   @debug.assert_eq(env.tick(), 0.5)
   env.gate_off()
@@ -256,7 +256,7 @@ test "adsr release falls from the current level to idle" {
 
 ///|
 test "adsr process fills a block of envelope values" {
-  let env = adsr(0.0, 0.0, 0.75, 10.0)
+  let env = envelope(0, 0, 0.75, 10)
   let buffer = @dsp.AudioBuffer::filled(4)
 
   env.gate_on()

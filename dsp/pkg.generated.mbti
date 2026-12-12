@@ -33,7 +33,9 @@ pub fn is_sample_number(Double) -> Bool
 
 pub fn is_slice_fraction(Double) -> Bool
 
-pub fn is_stage_time(Double) -> Bool
+pub fn is_stage_time(Double, SampleRate) -> Bool
+
+pub fn is_stage_time_at_some_rate(Double) -> Bool
 
 pub fn is_sustain_level(Double) -> Bool
 
@@ -101,7 +103,7 @@ pub fn Adsr::configure(Self, attack~ : StageTime, decay~ : StageTime, sustain~ :
 pub fn Adsr::copy_state_from(Self, Self) -> Unit
 pub fn Adsr::gate_off(Self) -> Unit
 pub fn Adsr::gate_on(Self) -> Unit
-pub fn Adsr::level(Self) -> Double
+pub fn Adsr::level(Self) -> Float
 pub fn Adsr::process(Self, MutArrayView[Float]) -> Unit
 pub fn Adsr::reset(Self) -> Unit
 pub fn Adsr::stage(Self) -> EnvStage
