@@ -12,23 +12,6 @@ fn step_hz(bits : UInt32) -> Double {
 }
 
 ///|
-test "a smoothing time is checked once: negative, not finite or too slow to move a binary32 carry, it is refused, saying which" {
-  let smoothing = (seconds : Double) => {
-    refusal(() => ignore(@float_voice.Smoothing::of_seconds(seconds, rate())))
-  }
-  assert_eq(smoothing(-0.01), Some(Negative))
-  assert_eq(smoothing(@double.not_a_number), Some(NotFinite))
-  assert_eq(smoothing(@double.infinity), Some(NotFinite))
-  assert_eq(smoothing(1.0e300), Some(TooSlow))
-  assert_eq(smoothing(1.0e41), Some(TooSlow))
-  // Below a share of 2⁻²⁴ (349.5 s at 48 kHz) a carry in [1/2, 1) no longer
-  // moves by a whole binary32 step a tick; it stalls from 2⁻²⁵ (about 699 s).
-  assert_eq(smoothing(349.0), None)
-  assert_eq(smoothing(350.0), Some(TooSlow))
-  assert_eq(@float_voice.Smoothing::of_seconds(0.0, rate()).share(), 1.0)
-}
-
-///|
 /// A glide of `seconds` from `from` Hz to `to` Hz at 48 kHz beside
 /// `ParamSmoother[PhaseStep]`: whether it ends on its target, moves
 /// monotonically, and stays within 0.1 cent or 0.02 Hz of the Double glide.

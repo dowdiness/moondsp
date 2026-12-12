@@ -112,3 +112,66 @@ fn refusal(
 fn rate() -> @float_voice.SampleRate raise @float_voice.InvalidSetting {
   @float_voice.SampleRate(RATE)
 }
+
+///|
+/// Bits for the `salt`-th independent choice drawn from `seed`, so one
+/// generated number can describe a whole setting (a 32-bit integer hash).
+fn mix(seed : UInt32, salt : UInt32) -> UInt32 {
+  let mut x = seed ^ (salt * 0x9E3779B9U)
+  x = (x ^ (x >> 16)) * 0x85EBCA6BU
+  x = (x ^ (x >> 13)) * 0xC2B2AE35U
+  x ^ (x >> 16)
+}
+
+///|
+/// A double from `bits`, often NaN, an infinity, a signed zero or a value
+/// near a domain edge, otherwise from -2 to 2 in thousandths or huge.
+fn edgy_double(bits : UInt32) -> Double {
+  match bits % 16 {
+    0 => @double.not_a_number
+    1 => @double.infinity
+    2 => @double.neg_infinity
+    3 => 0.0
+    4 => -0.0
+    5 => 1.0
+    6 => -1.0e-300
+    7 => 1.0e300
+    8 => -1.0e300
+    _ => ((bits / 16 % 4001).reinterpret_as_int() - 2000).to_double() / 1000.0
+  }
+}
+
+///|
+/// A stage or ramp length in ticks from `bits`: none, 1 to 8, up to 300 or
+/// up to 5000, short enough for a line to stay between its ends.
+fn short_length(bits : UInt32) -> Int32 {
+  match bits % 4 {
+    0 => 0
+    1 => (bits / 4 % 8 + 1).reinterpret_as_int()
+    2 => (bits / 4 % 300 + 1).reinterpret_as_int()
+    _ => (bits / 4 % 5000 + 1).reinterpret_as_int()
+  }
+}
+
+///|
+/// A length from `bits` that is a quarter of the time from 2²⁴ to 2³⁰
+/// ticks, where a line's first values can round past its start.
+fn any_length(bits : UInt32) -> Int32 {
+  if bits % 4 == 3 {
+    (16777216U + bits / 4 % 1056964609U).reinterpret_as_int()
+  } else {
+    short_length(bits / 4)
+  }
+}
+
+///|
+/// A level in [0, 1] from `bits`, often an edge: 0, 1, 1 − 2⁻²⁴ or 2⁻²⁴.
+fn unit_level(bits : UInt32) -> Double {
+  match bits % 8 {
+    0 => 0.0
+    1 => 1.0
+    2 => 1.0 - 5.9604644775390625e-8
+    3 => 5.9604644775390625e-8
+    _ => (bits / 8 % 1001).reinterpret_as_int().to_double() / 1000.0
+  }
+}

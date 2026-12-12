@@ -5,51 +5,6 @@
 // the only silent state.
 
 ///|
-fn one_shot_levels(
-  attack : Int32,
-  decay : Int32,
-  count : Int32,
-) -> (Array[Float], @float_voice.OneShot) raise @float_voice.InvalidSetting {
-  let env = @float_voice.OneShot()
-  env.strike(
-    attack=@float_voice.Ticks::of_count(attack),
-    decay=@float_voice.Ticks::of_count(decay),
-  )
-  (Array::makei(count, _ => env.tick()), env)
-}
-
-///|
-test "a strike rises over its attack, falls over its decay and ends idle" {
-  let (levels, env) = one_shot_levels(4, 4, 9)
-  assert_eq(levels, [0.25, 0.5, 0.75, 1.0, 0.75, 0.5, 0.25, 0.0, 0.0])
-  assert_true(env.stage() is Idle)
-  assert_eq(env.level(), 0.0)
-}
-
-///|
-test "an instant attack starts the decay from 1 at once; an instant decay ends idle after the attack's last tick" {
-  let (instant_attack, _) = one_shot_levels(0, 2, 3)
-  assert_eq(instant_attack, [0.5, 0.0, 0.0])
-  let (instant_decay, env) = one_shot_levels(2, 0, 3)
-  assert_eq(instant_decay, [0.5, 1.0, 0.0])
-  assert_true(env.stage() is Idle)
-}
-
-///|
-test "a strike while ringing starts from the present level and takes the attack's share" {
-  let (_, env) = one_shot_levels(4, 4, 5)
-  assert_eq(env.level(), 0.75)
-  assert_true(env.stage() is Decay)
-  env.strike(
-    attack=@float_voice.Ticks::of_count(4),
-    decay=@float_voice.Ticks::of_count(4),
-  )
-  // A quarter of the attack is left: ⌈1⌉ = 1 tick to 1.
-  assert_eq(env.level(), 0.75)
-  assert_eq(Array::makei(2, _ => env.tick()), [1.0, 0.75])
-}
-
-///|
 test "whole stages take their lengths, end on their levels, and stay within one step of Adsr" {
   @qc.quick_check_fn_error((input : (UInt32, UInt32)) => {
     let attack = (input.0 % 4800 + 1).reinterpret_as_int()
@@ -93,23 +48,144 @@ test "whole stages take their lengths, end on their levels, and stay within one 
 }
 
 ///|
-test "a strike at the peak starts the decay from 1, from silence or while ringing, as a strike with an instant attack" {
-  let at_peak = @float_voice.OneShot()
-  at_peak.strike_at_peak(decay=@float_voice.Ticks::of_count(2))
-  assert_true(at_peak.stage() is Decay)
-  assert_eq(Array::makei(3, _ => at_peak.tick()), [0.5, 0.0, 0.0])
-  let (instant_attack, _) = one_shot_levels(0, 2, 3)
-  assert_eq(instant_attack, [0.5, 0.0, 0.0])
-  let (_, ringing) = one_shot_levels(4, 4, 2)
-  ringing.strike_at_peak(decay=@float_voice.Ticks::of_count(4))
-  assert_eq(ringing.level(), 1.0)
-  assert_eq(ringing.tick(), 0.75)
+fn one_shot_moving(stage : @float_voice.OneShotStage) -> Bool {
+  stage is (Attack | Decay)
 }
 
 ///|
-test "reset silences a ringing one-shot" {
-  let (_, env) = one_shot_levels(4, 4, 5)
-  env.reset()
-  assert_true(env.stage() is Idle)
-  assert_eq(env.tick(), 0.0)
+/// Strikes, strikes at the peak, resets and runs of ticks drawn from `ops`,
+/// on each one-shot alike, except that a strike at the peak is one on the
+/// second and a strike with an instant attack on the first. Checks `ok`
+/// after every operation and every tick, with the one-shot's index, the last
+/// strike's lengths, the operation, the stage and level before it, and the
+/// value a tick played.
+fn drive_one_shots(
+  ops : Array[(UInt32, UInt32)],
+  envs : Array[@float_voice.OneShot],
+  ok : (
+    Int32,
+    @float_voice.OneShot,
+    (Int32, Int32),
+    UInt32,
+    (@float_voice.OneShotStage, Float),
+    Float?,
+  ) -> Bool,
+) -> Bool raise @float_voice.InvalidSetting {
+  let ticks = @float_voice.Ticks::of_count
+  let mut lengths = (0, 0)
+  let mut held = true
+  for op in ops {
+    let (kind, bits) = op
+    let attack = short_length(mix(bits, 1))
+    let decay = short_length(mix(bits, 2))
+    for i, env in envs {
+      let before = (env.stage(), env.level())
+      match kind % 5 {
+        0 => {
+          lengths = (attack, decay)
+          env.strike(attack=ticks(attack), decay=ticks(decay))
+        }
+        1 => {
+          lengths = (0, decay)
+          if i == 1 {
+            env.strike_at_peak(decay=ticks(decay))
+          } else {
+            env.strike(attack=ticks(0), decay=ticks(decay))
+          }
+        }
+        2 => env.reset()
+        _ => ()
+      }
+      held = held && ok(i, env, lengths, kind % 5, before, None)
+    }
+    if kind % 5 >= 3 {
+      for _ in 0U..<(if bits % 8 == 0 { bits / 8 % 5100 } else { bits % 40 }) {
+        for i, env in envs {
+          let before = (env.stage(), env.level())
+          let value = env.tick()
+          held = held && ok(i, env, lengths, 3, before, Some(value))
+        }
+      }
+    }
+  }
+  held
+}
+
+///|
+test "through any strikes, resets and ticks, a one-shot is idle exactly when it is silent and still, each stage moves toward its end within its length, and a strike starts from the present level" {
+  @qc.quick_check_fn_error((ops : Array[(UInt32, UInt32)]) => {
+    let taken = [0]
+    drive_one_shots(ops, [@float_voice.OneShot()], (
+      _,
+      env,
+      lengths,
+      kind,
+      before,
+      played,
+    ) => {
+      let (stage, level) = before
+      let now = env.stage()
+      let length = (s : @float_voice.OneShotStage) => {
+        match s {
+          Attack => lengths.0
+          Decay => lengths.1
+          Idle => 0
+        }
+      }
+      let end = (s : @float_voice.OneShotStage) => {
+        match s {
+          Attack => (1.0 : Float)
+          Decay | Idle => 0.0
+        }
+      }
+      let consistent = env.level() >= 0.0 &&
+        env.level() <= 1.0 &&
+        (!(now is Idle) || env.level() == 0.0) &&
+        // Silent but not idle only when struck and not yet played.
+        (env.level() != 0.0 || now is (Idle | Attack)) &&
+        (!one_shot_moving(now) || length(now) > 0)
+      match played {
+        None => {
+          taken[0] = 0
+          consistent &&
+          (!one_shot_moving(now) || env.level() != end(now)) &&
+          (kind != 0 || !(now is Attack) || env.level() == level) &&
+          (kind != 1 || (now is Decay && env.level() == 1.0) || now is Idle)
+        }
+        Some(value) => {
+          taken[0] = if one_shot_moving(now) && now == stage {
+            taken[0] + 1
+          } else {
+            0
+          }
+          let toward = match stage {
+            Attack => value >= level && value <= 1.0
+            Decay => value <= level && value >= 0.0
+            Idle => value == 0.0 && level == 0.0
+          }
+          consistent &&
+          toward &&
+          (now == stage || !one_shot_moving(stage) || value == end(stage)) &&
+          (env.level() == value || now != stage) &&
+          (!one_shot_moving(now) || taken[0] < length(now))
+        }
+      }
+    })
+  })
+}
+
+///|
+test "a strike at the peak plays as a strike with an instant attack, from any state" {
+  @qc.quick_check_fn_error((ops : Array[(UInt32, UInt32)]) => {
+    let instant = @float_voice.OneShot()
+    let at_peak = @float_voice.OneShot()
+    let played = []
+    let same = drive_one_shots(ops, [instant, at_peak], (_, env, _, _, _, value) => {
+      played.push((env.stage(), env.level(), value))
+      true
+    })
+    let pairs = played.length() / 2
+    same &&
+    Array::makei(pairs, i => played[2 * i] == played[2 * i + 1]).all(x => x)
+  })
 }

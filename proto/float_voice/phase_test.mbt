@@ -91,29 +91,26 @@ test "a non-finite Float step is a zero step: the phase holds" {
 }
 
 ///|
-test "a prepared step of NaN or infinite turns is refused as not finite" {
-  for turns in [@double.not_a_number, @double.infinity, -@double.infinity] {
-    assert_eq(
-      refusal(() => ignore(@float_voice.StepQ32::from_turns(turns))),
-      Some(NotFinite),
-    )
-  }
-}
-
-///|
-test "an oscillator resets to phase 0, and a copy goes on from the copied phase" {
-  let step = @float_voice.StepQ32::from_turns(0.013)
-  let osc = @float_voice.OscQ32()
-  osc.set_phase_units(1058644959)
-  ignore(osc.tick_sine(step~))
-  let copy = @float_voice.OscQ32()
-  copy.copy_state_from(osc)
-  assert_eq(copy.phase_units(), osc.phase_units())
-  for _ in 0..<8 {
-    assert_eq(copy.tick_sine(step~), osc.tick_sine(step~))
-  }
-  osc.reset()
-  assert_eq(osc.phase_units(), 0)
+test "from any phase and steps, a copy plays as its source, a reset oscillator plays as a new one, and an offset of 0 reads as no offset" {
+  @qc.quick_check_fn((input : (UInt32, Array[Int32])) => {
+    let source = @float_voice.OscQ32()
+    source.set_phase_units(input.0)
+    let copy = @float_voice.OscQ32()
+    copy.copy_state_from(source)
+    let offset = @float_voice.OscQ32()
+    offset.copy_state_from(source)
+    let reset = @float_voice.OscQ32()
+    reset.copy_state_from(source)
+    reset.reset()
+    let fresh = @float_voice.OscQ32()
+    input.1.all(units => {
+      let step = @float_voice.StepQ32::of_units(units)
+      let played = source.tick_sine(step~)
+      played == copy.tick_sine(step~) &&
+      played == offset.tick_sine_offset(step~, phase_offset_turns=0.0) &&
+      reset.tick_sine(step~) == fresh.tick_sine(step~)
+    })
+  })
 }
 
 ///|
@@ -259,18 +256,5 @@ test "a non-finite phase offset makes only that sample NaN" {
     assert_true(hit.tick_sine_offset(step~, phase_offset_turns=offset).is_nan())
     ignore(clean.tick_sine(step~))
     assert_eq(hit.tick_sine(step~), clean.tick_sine(step~))
-  }
-}
-
-///|
-test "an offset of 0 reads the same samples as no offset" {
-  let plain = @float_voice.OscQ32()
-  let offset = @float_voice.OscQ32()
-  let step = @float_voice.StepQ32::from_turns(0.0123)
-  for _ in 0..<1000 {
-    assert_eq(
-      plain.tick_sine(step~),
-      offset.tick_sine_offset(step~, phase_offset_turns=0.0),
-    )
   }
 }

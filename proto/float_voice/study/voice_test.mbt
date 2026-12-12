@@ -67,6 +67,248 @@ test "counterexample: with STRIKE's lengths the voice misses -80 dBFS after a st
 }
 
 ///|
+/// `bits` as a fraction from 0 to 1 in `n − 1` steps.
+fn fraction(bits : UInt32, n : UInt32) -> Double {
+  (bits % n).reinterpret_as_int().to_double() /
+  (n - 1).reinterpret_as_int().to_double()
+}
+
+///|
+/// A hit drawn from `seed`: any pitch, ratio, depth, drive and pitch drop,
+/// with decays often of no ticks or of one.
+fn random_hit(seed : UInt32) -> Hit {
+  let bits = (salt : UInt32) => mix(seed, salt)
+  {
+    hz: 20.0 + 1980.0 * fraction(bits(1), 1001),
+    ratio: 0.5 + 3.5 * fraction(bits(2), 1001),
+    peak_turns: fraction(bits(3), 1001),
+    decay_s: match bits(4) % 4 {
+      0 => 0.0
+      1 => 0.5 / RATE
+      _ => 0.001 + 0.499 * fraction(bits(5), 1001)
+    },
+    depth_decay_share: match bits(6) % 4 {
+      0 => 0.0
+      1 => 1.0e-5
+      2 => 1.0
+      _ => fraction(bits(7), 1001)
+    },
+    pitch_drop_ratio: if bits(8) % 2 == 0 {
+      1.0
+    } else {
+      1.0 + 3.0 * fraction(bits(9), 1001)
+    },
+    drive: 0.25 + 3.75 * fraction(bits(10), 1001),
+  }
+}
+
+///|
+/// An attack and pitch-drop decay drawn from `seed`; with `attack`, the
+/// attack takes at least one tick.
+fn random_timing(seed : UInt32, attack~ : Bool) -> Timing {
+  {
+    attack_s: match mix(seed, 1) % 3 {
+      0 if !attack => 0.0
+      0 | 1 => 1.0 / RATE
+      _ => 480.0 * fraction(mix(seed, 2), 1001) / RATE + 1.0 / RATE
+    },
+    drop_s: match mix(seed, 3) % 3 {
+      0 => 0.0
+      1 => 1.0 / RATE
+      _ => 0.05 * fraction(mix(seed, 4), 1001)
+    },
+  }
+}
+
+///|
+/// Strike times and tunings (0 or 1) drawn from `events`: at most 20
+/// strikes, two at once an eighth of the time, sometimes after the voice has
+/// rung out.
+fn schedule(events : Array[UInt32]) -> Array[(Int32, Int32)] {
+  let strikes = []
+  let mut time = 0
+  for e in events[:events.length().min(20)] {
+    time += match e % 8 {
+      0 => 0
+      1 => (e / 8 % 30000).reinterpret_as_int()
+      _ => (e / 8 % 600).reinterpret_as_int()
+    }
+    strikes.push((time, (e >> 31).reinterpret_as_int()))
+  }
+  strikes
+}
+
+///|
+/// The samples a voice resting on `tunings[0]` plays over `count` ticks,
+/// struck at each time in `strikes` with its tuning and rendered in blocks
+/// of `sizes` (cycled), cut at each strike; with no sizes, ticked one by one.
+fn played(
+  timing : Timing,
+  tunings : Array[@study.HitTuning],
+  strikes : Array[(Int32, Int32)],
+  count : Int32,
+  sizes~ : Array[UInt32] = [],
+) -> Array[Float] raise @float_voice.InvalidSetting {
+  let voice = @study.HitVoice(
+    attack_s=timing.attack_s,
+    sample_rate=rate(),
+    tuning=tunings[0],
+  )
+  let out = []
+  let mut next = 0
+  let mut block = 0
+  while out.length() < count {
+    let now = out.length()
+    while next < strikes.length() && strikes[next].0 == now {
+      voice.strike(tunings[strikes[next].1])
+      next += 1
+    }
+    let until = if next < strikes.length() { strikes[next].0 } else { count }
+    if sizes.is_empty() {
+      out.push(voice.tick())
+    } else {
+      let size = (sizes[block % sizes.length()] % 300 + 1).reinterpret_as_int()
+      block += 1
+      let samples = FixedArray::make(size.min(until - now), (0.0 : Float))
+      voice.render(samples)
+      for sample in samples {
+        out.push(sample)
+      }
+    }
+  }
+  out
+}
+
+///|
+/// The ticks a schedule takes, with 600 after its last strike.
+fn schedule_length(strikes : Array[(Int32, Int32)]) -> Int32 {
+  strikes.last().map(strike => strike.0).unwrap_or(0) + 600
+}
+
+///|
+test "struck at any times with any tunings and rendered in blocks of any sizes, a voice plays the samples it plays ticked one by one, each finite and within ±1" {
+  @qc.quick_check_fn_error(
+    (input : (UInt32, UInt32, UInt32, Array[UInt32], Array[UInt32])) => {
+      let timing = random_timing(input.2, attack=false)
+      let tunings = [
+        random_hit(input.0).tuning(timing),
+        random_hit(input.1).tuning(timing),
+      ]
+      let strikes = schedule(input.3)
+      let count = schedule_length(strikes)
+      let ticked = played(timing, tunings, strikes, count)
+      ticked == played(timing, tunings, strikes, count, sizes=input.4) &&
+      ticked.all(sample => sample.is_finite() && sample.abs() <= 1.000001)
+    },
+    max_success=60,
+  )
+}
+
+///|
+test "struck from silence with any tuning, a depth decay of no ticks plays the samples of one of a single tick: after the attack's 1 both are 0" {
+  // Only from silence: a strike right after the attack finds a one-tick
+  // decay still at 1, where an instant one is already idle at 0.
+  @qc.quick_check_fn_error((input : (UInt32, UInt32)) => {
+    let timing = random_timing(input.1, attack=false)
+    let hit = random_hit(input.0)
+    // Half a tick of the decay: rounded up, one tick.
+    let share = if hit.decay_s > 0.0 { 0.5 / (hit.decay_s * RATE) } else { 0.0 }
+    let none = [{ ..hit, depth_decay_share: 0.0, }.tuning(timing)]
+    let one = [{ ..hit, depth_decay_share: share, }.tuning(timing)]
+    played(timing, none, [(0, 0)], 2000) == played(timing, one, [(0, 0)], 2000)
+  })
+}
+
+///|
+test "from silence, a voice with an attack struck twice before it plays sounds as the second strike alone, whatever it played before" {
+  @qc.quick_check_fn_error((input : (UInt32, UInt32, UInt32, UInt32)) => {
+    let timing = random_timing(input.3, attack=true)
+    let first = random_hit(input.0)
+    let second = random_hit(input.1)
+    let voices = Array::makei(2, _ => {
+      @study.HitVoice(
+        attack_s=timing.attack_s,
+        sample_rate=rate(),
+        tuning=first.tuning(timing),
+      )
+    })
+    if input.2 % 2 == 0 {
+      // Ring out a hit first: past its attack and its amplitude decay.
+      let hit = random_hit(input.2)
+      let ticks = ((timing.attack_s + hit.decay_s) * RATE).to_int() + 4
+      for voice in voices {
+        voice.strike(hit.tuning(timing))
+        for _ in 0..<ticks {
+          ignore(voice.tick())
+        }
+      }
+    }
+    voices[0].strike(first.tuning(timing))
+    voices[0].strike(second.tuning(timing))
+    voices[1].strike(second.tuning(timing))
+    Array::makei(600, _ => voices[0].tick()) ==
+    Array::makei(600, _ => voices[1].tick())
+  })
+}
+
+///|
+/// A hit setting drawn from `bits`: valid, or with exactly one argument
+/// outside its domain, with the refusal that argument should get.
+fn one_bad_setting(
+  bits : UInt32,
+) -> (Array[Double], @float_voice.InvalidSetting?) {
+  // Step, ratio, peak, decay, depth share, drop ratio, drop decay, drive.
+  let args = [0.01, 1.5, 0.5, 0.3, 0.3, 2.0, 0.035, 1.5]
+  let nan = @double.not_a_number
+  let inf = @double.infinity
+  // Per argument: bad values, each with its refusal.
+  let bad : Array[Array[(Double, @float_voice.InvalidSetting)]] = [
+    [(nan, NotFinite), (inf, NotFinite), (1.0e39, NotFinite)],
+    [(nan, NotFinite), (-inf, NotFinite)],
+    [(nan, NotFinite), (-inf, NotFinite), (1.0e39, NotFinite)],
+    [(nan, NotFinite), (inf, NotFinite), (-0.001, Negative), (1.0e6, TooLong)],
+    [(nan, NotFinite), (inf, NotFinite), (-0.5, OutOfRange)],
+    [(nan, NotFinite), (inf, NotFinite), (-inf, NotFinite), (0.5, OutOfRange)],
+    [(nan, NotFinite), (inf, NotFinite), (-0.001, Negative), (1.0e6, TooLong)],
+    [(nan, NotFinite), (inf, NotFinite), (1.0e39, NotFinite)],
+  ]
+  // Any valid decay, so a refusal does not depend on another argument.
+  if bits / 9 % 2 == 0 {
+    args[3] = 0.0
+  }
+  let which = (bits % 9).reinterpret_as_int()
+  guard which < 8 else { (args, None) }
+  let (value, refused) = bad[which][(bits /
+    18 %
+    bad[which].length().reinterpret_as_uint()).reinterpret_as_int()]
+  args[which] = value
+  (args, Some(refused))
+}
+
+///|
+test "a hit tuning is accepted when every setting is in its domain, and with one setting outside it, refused for that setting, whatever the others are" {
+  @qc.quick_check_fn((bits : UInt32) => {
+    let (args, expected) = one_bad_setting(bits)
+    refusal(() => {
+      ignore(
+        @study.HitTuning(
+          step_turns=args[0],
+          ratio=args[1],
+          peak_turns=args[2],
+          decay_s=args[3],
+          depth_decay_share=args[4],
+          pitch_drop_ratio=args[5],
+          pitch_drop_decay_s=args[6],
+          drive=args[7],
+          sample_rate=rate(),
+        ),
+      )
+    }) ==
+    expected
+  })
+}
+
+///|
 test "measured: after-strike differences in dBFS, exact lengths then STRIKE's" {
   inspect(
     strike_differences(exact_timing()).map(one_decimal).join(" "),
@@ -79,91 +321,5 @@ test "measured: after-strike differences in dBFS, exact lengths then STRIKE's" {
     content=(
       #|-53.1 -38.5 -34.1
     ),
-  )
-}
-
-///|
-test "rendering in blocks of 1, 64 or 256 samples gives the same samples" {
-  let timing = strike_timing()
-  let render = (block : Int32) => {
-    let voice = float_voice(kick(timing), timing)
-    let out = FixedArray::make(2048, (0.0 : Float))
-    let scratch = FixedArray::make(block, (0.0 : Float))
-    voice.strike(kick(timing).tuning(timing))
-    for start = 0; start < 2048; start = start + block {
-      if start == 1024 {
-        voice.strike(snare(timing).tuning(timing))
-      }
-      voice.render(scratch)
-      for i in 0..<block {
-        out[start + i] = scratch[i]
-      }
-    }
-    out
-  }
-  let one = render(1)
-  assert_eq(render(64), one)
-  assert_eq(render(256), one)
-}
-
-///|
-/// The refusal of a hit tuned with this drive and pitch drop.
-fn tuning_refusal(
-  drive : Double,
-  pitch_drop_ratio : Double,
-  pitch_drop_decay_s~ : Double = 0.001,
-) -> @float_voice.InvalidSetting? {
-  refusal(() => {
-    ignore(
-      @study.HitTuning(
-        step_turns=0.001,
-        ratio=1.0,
-        peak_turns=0.5,
-        decay_s=0.01,
-        depth_decay_share=0.3,
-        pitch_drop_ratio~,
-        pitch_drop_decay_s~,
-        drive~,
-        sample_rate=rate(),
-      ),
-    )
-  })
-}
-
-///|
-test "a hit setting that overflows Float, a pitch drop ratio below 1 or not finite, or any bad duration is refused when it is prepared" {
-  assert_eq(tuning_refusal(1.0e39, 1.0), Some(NotFinite))
-  assert_eq(tuning_refusal(1.0, 0.5), Some(OutOfRange))
-  assert_eq(tuning_refusal(1.0, @double.infinity), Some(NotFinite))
-  assert_eq(tuning_refusal(1.0, @double.neg_infinity), Some(NotFinite))
-  // A hit with no drop does not take the drop's decay, but it is a setting.
-  assert_eq(tuning_refusal(1.0, 1.0, pitch_drop_decay_s=-1.0), Some(Negative))
-  assert_eq(tuning_refusal(1.0, 1.0), None)
-}
-
-///|
-test "a depth decay of no ticks plays the same samples as one of a single tick: after the attack's 1 both are 0" {
-  let timing = strike_timing()
-  let played = (share : Double) => {
-    let hit = { ..kick(timing), depth_decay_share: share, }
-    let voice = float_voice(hit, timing)
-    voice.strike(hit.tuning(timing))
-    Array::makei(480, _ => voice.tick())
-  }
-  // Of the kick's 0.3 s decay, a share of 1e-5 is 0.144 samples: one tick.
-  assert_eq(played(0.0), played(1.0e-5))
-}
-
-///|
-test "a voice struck twice before it plays sounds as the second strike alone from silence" {
-  let timing = strike_timing()
-  let twice = float_voice(kick(timing), timing)
-  twice.strike(kick(timing).tuning(timing))
-  twice.strike(snare(timing).tuning(timing))
-  let once = float_voice(kick(timing), timing)
-  once.strike(snare(timing).tuning(timing))
-  assert_eq(
-    Array::makei(480, _ => twice.tick()),
-    Array::makei(480, _ => once.tick()),
   )
 }
