@@ -1,0 +1,32 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/scripts/float_study/sapling_stub/strike_voice"
+
+// Values
+
+// Errors
+
+// Types and methods
+pub(all) enum Hit {
+  Kick
+  Snare
+}
+
+pub(all) struct Patch {
+  kick : VoiceSpec
+}
+pub fn Patch::voice_spec(Self, Hit) -> VoiceSpec
+
+pub struct VoiceSpec {
+  frequency_hz : Double
+  ratio : Double
+  index_rad : Double
+  decay_s : Double
+  depth_decay_share : Double
+  pitch_drop_semitones : Double
+  drive : Double
+}
+pub fn VoiceSpec::VoiceSpec(frequency_hz~ : Double, ratio~ : Double, index_rad~ : Double, decay_s~ : Double, depth_decay_share~ : Double, pitch_drop_semitones~ : Double, drive~ : Double) -> Self
+
+// Type aliases
+
+// Traits

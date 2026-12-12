@@ -1,0 +1,13 @@
+// parts.mbt is appended to Sapling's bench (docs/performance/float-study/voice.md,
+// "Board measurements"); bench.mbt and sapling_stub stand in for the names it
+// takes from there, so the check of this package type-checks the parts against
+// the prototypes. It does not check them against Sapling.
+import {
+  "dowdiness/moondsp/proto/float_voice",
+  "dowdiness/moondsp/proto/float_voice/study",
+  "dowdiness/moondsp/scripts/float_study/sapling_stub/dsp",
+  "dowdiness/moondsp/scripts/float_study/sapling_stub/strike_voice",
+  "moonbitlang/core/math",
+}
+
+pkgtype(kind: "executable")

@@ -60,7 +60,10 @@ fn float_voice_parts() -> Array[(String, () -> Float)] {
     let silent = @float_voice.SustainLevel(0.0)
     let envelope = @float_voice.Envelope(
       attack=ticks(0),
-      decay=@float_voice.Ticks::of_seconds(0.3, @float_voice.SampleRate(strike_rate().hz())),
+      decay=@float_voice.Ticks::of_seconds(
+        0.3,
+        @float_voice.SampleRate(strike_rate().hz()),
+      ),
       sustain=silent,
       release=ticks(0),
     )
@@ -76,7 +79,10 @@ fn float_voice_parts() -> Array[(String, () -> Float)] {
     let high = @float_voice.StepQ32::from_turns(2.0 * turns)
     let glide = @float_voice.StepSmoother(
       low,
-      smoothing=@float_voice.Smoothing::of_seconds(0.02, @float_voice.SampleRate(rate().hz())),
+      smoothing=@float_voice.Smoothing::of_seconds(
+        0.02,
+        @float_voice.SampleRate(rate().hz()),
+      ),
     )
     let mut toggle = false
     [
@@ -308,7 +314,9 @@ fn float_voice_renderers() -> Array[(String, () -> Float)] {
         float_tuning(patch.voice_spec(Kick), sample_rate),
         float_tuning(patch.voice_spec(Snare), sample_rate),
       ]
-      let voices = Array::makei(4, i => float_hit_voice(sample_rate, tunings[i % 2]))
+      let voices = Array::makei(4, i => {
+        float_hit_voice(sample_rate, tunings[i % 2])
+      })
       let block = FixedArray::make(BLOCK_FRAMES, (0.0 : Float))
       let mix = FixedArray::make(BLOCK_FRAMES, (0.0 : Float))
       let mut blocks = 0

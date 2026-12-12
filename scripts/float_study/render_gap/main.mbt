@@ -1,7 +1,7 @@
-// Main package for voice-render-gap.py: four STRIKE-shaped voices rendered
-// through `HitVoice::render`, or ticked in the caller's own loop, exported so
-// Node can time them under V8 flags. See voice.md, "wasm-gc: rendering
-// through `render`".
+// Main package for docs/performance/float-study/voice-render-gap.py: four
+// STRIKE-shaped voices rendered through `HitVoice::render`, or ticked in the
+// caller's own loop, exported so Node can time them under V8 flags. See
+// voice.md, "wasm-gc: rendering through `render`".
 
 ///|
 fn tuning(hz : Double, drop : Double) -> @study.HitTuning {
@@ -21,11 +21,18 @@ fn tuning(hz : Double, drop : Double) -> @study.HitTuning {
 }
 
 ///|
-let tunings : FixedArray[@study.HitTuning] = [tuning(89.35, 2.0), tuning(252.7, 1.0)]
+let tunings : FixedArray[@study.HitTuning] = [
+  tuning(89.35, 2.0),
+  tuning(252.7, 1.0),
+]
 
 ///|
 let four : FixedArray[@study.HitVoice] = FixedArray::makei(4, i => {
-  @study.HitVoice(attack_s=0.003, sample_rate=@float_voice.SampleRate(48000.0), tuning=tunings[i % 2]) catch {
+  @study.HitVoice(
+    attack_s=0.003,
+    sample_rate=@float_voice.SampleRate(48000.0),
+    tuning=tunings[i % 2],
+  ) catch {
     _ => abort("a probe setting was refused")
   }
 })
@@ -34,10 +41,11 @@ let four : FixedArray[@study.HitVoice] = FixedArray::makei(4, i => {
 let block : FixedArray[Float] = FixedArray::make(256, 0.0)
 
 ///|
-let blocks : Ref[Int] = { val: 0 }
+let blocks : Ref[Int32] = { val: 0, }
 
 ///|
-pub fn run_render_4(n : Int) -> Float {
+#export_name("run_render_4")
+pub fn run_render_4(n : Int32) -> Float {
   for _ in 0..<n {
     blocks.val += 1
     for i, v in four {
@@ -49,7 +57,8 @@ pub fn run_render_4(n : Int) -> Float {
 }
 
 ///|
-pub fn run_inline_4(n : Int) -> Float {
+#export_name("run_inline_4")
+pub fn run_inline_4(n : Int32) -> Float {
   for _ in 0..<n {
     blocks.val += 1
     for i, v in four {
@@ -63,7 +72,8 @@ pub fn run_inline_4(n : Int) -> Float {
 }
 
 ///|
-pub fn run_render_4_same(n : Int) -> Float {
+#export_name("run_render_4_same")
+pub fn run_render_4_same(n : Int32) -> Float {
   for _ in 0..<n {
     for v in four {
       v.strike(tunings[0])
@@ -74,7 +84,8 @@ pub fn run_render_4_same(n : Int) -> Float {
 }
 
 ///|
-pub fn run_inline_4_same(n : Int) -> Float {
+#export_name("run_inline_4_same")
+pub fn run_inline_4_same(n : Int32) -> Float {
   for _ in 0..<n {
     for v in four {
       v.strike(tunings[0])
@@ -87,7 +98,8 @@ pub fn run_inline_4_same(n : Int) -> Float {
 }
 
 ///|
-pub fn run_render_1(n : Int) -> Float {
+#export_name("run_render_1")
+pub fn run_render_1(n : Int32) -> Float {
   for _ in 0..<n {
     blocks.val += 1
     four[0].strike(tunings[blocks.val % 2])
@@ -97,7 +109,8 @@ pub fn run_render_1(n : Int) -> Float {
 }
 
 ///|
-pub fn run_sum_1(n : Int) -> Float {
+#export_name("run_sum_1")
+pub fn run_sum_1(n : Int32) -> Float {
   let mut sum : Float = 0.0
   for _ in 0..<n {
     blocks.val += 1
@@ -107,9 +120,4 @@ pub fn run_sum_1(n : Int) -> Float {
     }
   }
   sum
-}
-
-///|
-fn main {
-
 }

@@ -1,30 +1,14 @@
 name: Float Study Probes
 
-# The #458 study's generated-code check and the probes its records come from.
-# They build copies of proto/float_voice outside the workspace, so the test
-# jobs do not see when a change to the prototypes breaks them. The codegen
-# step also compiles scripts/native_render_allocations, which imports dsp and
-# transport, for Cortex-M33.
+# The #458 study's checks that need the Arm GNU toolchain or the emulator:
+# the generated-code check (docs/performance/float-study/voice-codegen.py) and
+# the Cortex-M33 instruction count, which must still build and run. The probe
+# packages under scripts/float_study are type-checked with the rest of the
+# workspace.
 on:
   pull_request:
-    paths:
-      - "proto/float_voice/**"
-      - "docs/performance/float-study/**"
-      - "scripts/native_render_allocations/**"
-      - "dsp/**"
-      - "transport/**"
-      - "moon.mod"
-      - ".github/workflows/float-study.yml"
   push:
     branches: [main]
-    paths:
-      - "proto/float_voice/**"
-      - "docs/performance/float-study/**"
-      - "scripts/native_render_allocations/**"
-      - "dsp/**"
-      - "transport/**"
-      - "moon.mod"
-      - ".github/workflows/float-study.yml"
 
 permissions:
   contents: read
@@ -69,9 +53,3 @@ jobs:
 
       - name: Cortex-M33 instruction count builds and runs
         run: uv run -q --with 'unicorn==2.1.4' --with 'pyelftools==0.33' docs/performance/float-study/voice-m33-count.py
-
-      - name: Render-gap module builds
-        run: python3 docs/performance/float-study/voice-render-gap.py --build-only
-
-      - name: Sapling bench parts type-check
-        run: python3 docs/performance/float-study/voice-sapling-parts-check.py
