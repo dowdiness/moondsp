@@ -4,8 +4,6 @@
 pub(all) suberror PatchError {
   /// The node's parameter value lies outside its domain at every sample rate.
   InvalidParamValue(Int32, NodeParam, Double)
-  DuplicateValueBinding(Int32, String)
-  InvalidValueRange(Int32, String)
   /// The binding's scale on a graph parameter is zero or not finite.
   InvalidScale(Int32)
   /// The binding targets a node that optimization eliminated.
@@ -58,12 +56,6 @@ pub fn[K : Eq] Patch::gate_control(self : Patch[K], key : K) -> GateHandle[K]? {
 }
 
 ///|
-/// Resolve a host-side value cell reference by name.
-pub fn[K] Patch::value(self : Patch[K], name : String) -> ValueRef? {
-  self.template.value(name)
-}
-
-///|
 /// Inspect the validated control bindings of this patch.
 pub fn[K] Patch::bindings(self : Patch[K]) -> BindingMap[K] {
   self.template.bindings()
@@ -112,7 +104,6 @@ priv enum BuilderNodeSpec {
 priv enum PendingBinding[K] {
   NodeParam(K, Int32, NodeParam, ControlUnit, Double)
   NodeGate(K, Int32)
-  HostValue(K, String, Double, Double, Double)
 }
 
 ///|
@@ -371,11 +362,6 @@ fn[K : Eq] finalize_builder_patch(
           key,
           target: Gate(position=positions[dense[id]]),
         })
-      HostValue(key, name, min, max, default) =>
-        indexed_bindings.push({
-          key,
-          target: Value(name~, min~, max~, default~),
-        })
     }
   }
   let template = BoundTemplate::of(analyzed, indexed_bindings)
@@ -594,19 +580,6 @@ pub fn[K] PatchBuilder::sample_player(
   self.push_bind(signal.id, End, end_bind)
   self.push_bind(signal.id, LoopSamples, loop_samples_bind)
   signal
-}
-
-///|
-/// Declare a host-side control value (e.g., per-voice gain, pan, or send).
-pub fn[K] PatchBuilder::value(
-  self : PatchBuilder[K],
-  key~ : K,
-  name~ : String,
-  min~ : Double,
-  max~ : Double,
-  default~ : Double,
-) -> Unit {
-  self.bindings.push(HostValue(key, name, min, max, default))
 }
 
 ///|

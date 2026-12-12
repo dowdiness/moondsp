@@ -628,7 +628,11 @@ pub fn voice_controls(blocks : Int32) -> Double {
   })
   let note = pool.control(Note).unwrap()
   let cutoff = pool.control(LowpassCutoff).unwrap()
-  let batch = batch(2)
+  let batch : @voice.VoiceControlUpdate[@control.Control] = @voice.VoiceControlUpdate(
+    capacity=2,
+  ) catch {
+    _ => abort("voice batch")
+  }
   let selection = @voice.VoiceSelection(pool)
   let output = @dsp.StereoBuffer::filled(128)
   let left = output.left()
@@ -655,13 +659,19 @@ pub fn voice_controls(blocks : Int32) -> Double {
 }
 
 ///|
-/// `voice_controls`, but every batch is refused: every other one writes the
-/// gate, the rest a cutoff above Nyquist, and a stale handle is chosen.
+/// `voice_controls`, but every batch is refused: every other one writes an
+/// out-of-range pan, the rest a cutoff above Nyquist, and a stale handle is chosen.
 #export_name("voice_controls_rejected")
 pub fn voice_controls_rejected(blocks : Int32) -> Double {
   let context = context()
   let template = onset_template()
-  let pool = @voice.VoicePool(template, context, max_voices=4, gate_key=Gate) catch {
+  let pool = @voice.VoicePool(
+    template,
+    context,
+    max_voices=4,
+    gate_key=Gate,
+    pan_key=Pan,
+  ) catch {
     _ => abort("pool")
   }
   let handles = sounding_voices(pool, Onset::{
@@ -669,9 +679,13 @@ pub fn voice_controls_rejected(blocks : Int32) -> Double {
   })
   let note = pool.control(Note).unwrap()
   let cutoff = pool.control(LowpassCutoff).unwrap()
-  let gate = template.gate_control(Gate).unwrap()
+  let pan = pool.control(Pan).unwrap()
   let unstarted = @voice.VoiceHandle::from_parts(slot=-1, generation=-1)
-  let batch = batch(2)
+  let batch : @voice.VoiceControlUpdate[@control.Control] = @voice.VoiceControlUpdate(
+    capacity=2,
+  ) catch {
+    _ => abort("voice batch")
+  }
   let selection = @voice.VoiceSelection(pool)
   let output = @dsp.StereoBuffer::filled(128)
   let left = output.left()
@@ -681,7 +695,7 @@ pub fn voice_controls_rejected(blocks : Int32) -> Double {
     batch.clear()
     ignore(batch.set(note, 50.0 + (i % 12).to_double()))
     if i % 2 == 0 {
-      ignore(batch.set_gate(gate, i % 4 / 2 == 1))
+      ignore(batch.set(pan, 2.0))
     } else {
       ignore(batch.set(cutoff, 30000.0))
     }

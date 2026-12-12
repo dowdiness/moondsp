@@ -11,8 +11,6 @@ pub(all) enum ControlStatus {
   UnknownHandle
   /// A parameter's domain does not hold the converted value.
   InvalidParamValue
-  /// A host value cell rejected an out-of-range or non-finite value.
-  InvalidValue
   /// The update took more writes than its capacity since its last `clear`.
   CapacityExceeded
 }
@@ -47,7 +45,6 @@ pub(all) enum PatchRejection[K] {
   /// The key, the node and parameter of its target, and the converted value
   /// outside the parameter's domain.
   InvalidParamValue(K, Int32, NodeParam, Double, entry~ : Int32?)
-  InvalidValue(K, String, Double, entry~ : Int32?)
   CapacityExceeded
 }
 
@@ -119,13 +116,9 @@ fn[K] Rejection::refuse(
       } else {
         UnknownHandle
       }
-    Some(target) =>
+    Some(_) =>
       match slots.rows[slot] {
-        Some(Numeric(targets)) =>
-          match targets[target] {
-            Param(_, ..) => InvalidParamValue
-            Value(_, ..) => InvalidValue
-          }
+        Some(Numeric(_)) => InvalidParamValue
         Some(Gate(_)) | None => UnknownHandle
       }
   }
@@ -187,21 +180,19 @@ fn[K] Rejection::details(self : Rejection[K]) -> PatchRejection[K]? {
     (UnknownKey, None) => UnknownKey(self.unbound[0], entry~)
     (UnknownKey, Some(slot)) => UnknownKey(keys[slot], entry~)
     (UnknownHandle, _) => UnknownHandle(entry~)
-    (InvalidParamValue | InvalidValue, slot) => {
+    (InvalidParamValue, slot) => {
       let slot = slot.unwrap()
       match self.slots.rows[slot] {
-        Some(Numeric(targets)) =>
-          match targets[self.target.unwrap()] {
-            Param(target, unit~, scale~) =>
-              InvalidParamValue(
-                keys[slot],
-                target.node(),
-                target.param(),
-                unit.convert(value) * scale,
-                entry~,
-              )
-            Value(_, name~, ..) => InvalidValue(keys[slot], name, value, entry~)
-          }
+        Some(Numeric(targets)) => {
+          let binding = targets[self.target.unwrap()]
+          InvalidParamValue(
+            keys[slot],
+            binding.target.node(),
+            binding.target.param(),
+            binding.unit.convert(value) * binding.scale,
+            entry~,
+          )
+        }
         Some(Gate(_)) | None => UnknownHandle(entry~)
       }
     }
@@ -395,18 +386,17 @@ fn[K] SlotTable::check_gate(
 }
 
 ///|
-/// Set numeric `value` on every target of `slot` in `graph` and its `cells`,
+/// Set numeric `value` on every target of `slot` in `graph`,
 /// which `check_param` took.
 fn[K] SlotTable::apply_param(
   self : SlotTable[K],
   graph : @runtime.CompiledGraph,
-  cells : FixedArray[Double],
   slot : Int32,
   value : Double,
 ) -> Unit {
   guard self.rows[slot] is Some(Numeric(targets)) else { return }
   for target in 0..<targets.length() {
-    targets[target].apply(graph, cells, value)
+    targets[target].apply(graph, value)
   }
 }
 
@@ -430,7 +420,6 @@ fn[K] SlotTable::apply_gate(
 fn[K] SlotTable::write_param(
   self : SlotTable[K],
   graph : @runtime.CompiledGraph,
-  cells : FixedArray[Double],
   handle : ParamHandle[K],
   value : Double,
   rejection : Rejection[K],
@@ -439,7 +428,7 @@ fn[K] SlotTable::write_param(
   if !(status is Applied) {
     return status
   }
-  self.apply_param(graph, cells, handle.index, value)
+  self.apply_param(graph, handle.index, value)
   Applied
 }
 
@@ -490,7 +479,6 @@ fn[K] SlotTable::check_update(
 fn[K] SlotTable::apply_update(
   self : SlotTable[K],
   graph : @runtime.CompiledGraph,
-  cells : FixedArray[Double],
   update : ControlUpdate[K],
 ) -> Unit {
   for index in 0..<update.raw.length() {
@@ -498,7 +486,7 @@ fn[K] SlotTable::apply_update(
     if update.raw.is_gate(index) {
       self.apply_gate(graph, slot, update.raw.gate_value(index))
     } else {
-      self.apply_param(graph, cells, slot, update.raw.value(index))
+      self.apply_param(graph, slot, update.raw.value(index))
     }
   }
 }
@@ -508,7 +496,6 @@ fn[K] SlotTable::apply_update(
 fn[K] SlotTable::update(
   self : SlotTable[K],
   graph : @runtime.CompiledGraph,
-  cells : FixedArray[Double],
   update : ControlUpdate[K],
   rejection : Rejection[K],
 ) -> ControlStatus {
@@ -516,7 +503,7 @@ fn[K] SlotTable::update(
   if !(status is Applied) {
     return status
   }
-  self.apply_update(graph, cells, update)
+  self.apply_update(graph, update)
   Applied
 }
 
@@ -541,6 +528,47 @@ pub fn[K : Eq] PatchRuntime::gate_control(
 }
 
 ///|
+/// Whether `set_handle(handle, value)` would be accepted without mutating
+/// state. On refusal, records the rejection (with optional batch `entry`
+/// index). Allocates nothing.
+pub fn[K] PatchRuntime::check_handle(
+  self : PatchRuntime[K],
+  handle : ParamHandle[K],
+  value : Double,
+  entry? : Int32,
+) -> ControlStatus {
+  let rejection = self.rejection
+  let status = match self.swap_state {
+    None =>
+      self.active.slots.check_param(
+        self.active.raw,
+        handle.index,
+        value,
+        rejection,
+      )
+    Some(Crossfade(crossfader~, pending~)) if !crossfader.is_active() =>
+      pending.slots.check_param(pending.raw, handle.index, value, rejection)
+    Some(Cut(pending)) | Some(Crossfade(pending~, ..)) => {
+      let status = self.active.slots.check_param(
+        self.active.raw,
+        handle.index,
+        value,
+        rejection,
+      )
+      if !(status is Applied) {
+        status
+      } else {
+        pending.slots.check_param(pending.raw, handle.index, value, rejection)
+      }
+    }
+  }
+  if !(status is Applied) {
+    rejection.entry = entry
+  }
+  status
+}
+
+///|
 /// Set every numeric target of `handle` to `value` in the active and any
 /// pending patch. Allocates nothing.
 pub fn[K] PatchRuntime::set_handle(
@@ -551,21 +579,9 @@ pub fn[K] PatchRuntime::set_handle(
   let rejection = self.rejection
   match self.swap_state {
     None =>
-      self.active.slots.write_param(
-        self.active.raw,
-        self.active.cells,
-        handle,
-        value,
-        rejection,
-      )
+      self.active.slots.write_param(self.active.raw, handle, value, rejection)
     Some(Crossfade(crossfader~, pending~)) if !crossfader.is_active() =>
-      pending.slots.write_param(
-        pending.raw,
-        pending.cells,
-        handle,
-        value,
-        rejection,
-      )
+      pending.slots.write_param(pending.raw, handle, value, rejection)
     Some(Cut(pending)) | Some(Crossfade(pending~, ..)) => {
       let active = self.active
       let status = active.slots.check_param(
@@ -586,8 +602,8 @@ pub fn[K] PatchRuntime::set_handle(
       if !(pending_status is Applied) {
         return pending_status
       }
-      active.slots.apply_param(active.raw, active.cells, handle.index, value)
-      pending.slots.apply_param(pending.raw, pending.cells, handle.index, value)
+      active.slots.apply_param(active.raw, handle.index, value)
+      pending.slots.apply_param(pending.raw, handle.index, value)
       Applied
     }
   }
@@ -668,15 +684,9 @@ pub fn[K] PatchRuntime::apply(
 ) -> ControlStatus {
   let rejection = self.rejection
   match self.swap_state {
-    None =>
-      self.active.slots.update(
-        self.active.raw,
-        self.active.cells,
-        update,
-        rejection,
-      )
+    None => self.active.slots.update(self.active.raw, update, rejection)
     Some(Crossfade(crossfader~, pending~)) if !crossfader.is_active() =>
-      pending.slots.update(pending.raw, pending.cells, update, rejection)
+      pending.slots.update(pending.raw, update, rejection)
     Some(Cut(pending)) | Some(Crossfade(pending~, ..)) => {
       let active = self.active
       let status = active.slots.check_update(active.raw, update, rejection)
@@ -691,8 +701,8 @@ pub fn[K] PatchRuntime::apply(
       if !(pending_status is Applied) {
         return pending_status
       }
-      active.slots.apply_update(active.raw, active.cells, update)
-      pending.slots.apply_update(pending.raw, pending.cells, update)
+      active.slots.apply_update(active.raw, update)
+      pending.slots.apply_update(pending.raw, update)
       Applied
     }
   }
@@ -740,18 +750,8 @@ pub fn[K] PatchRuntime::restart(
     return status
   }
   self.reset()
-  self.active.slots.apply_update(self.active.raw, self.active.cells, update)
+  self.active.slots.apply_update(self.active.raw, update)
   Applied
-}
-
-///|
-/// The value of `cell`, a cell of the template this runtime was compiled
-/// from. Allocates nothing.
-pub fn[K] PatchRuntime::value(
-  self : PatchRuntime[K],
-  cell : ValueRef,
-) -> Double {
-  self.current_instance().cells[cell.index]
 }
 
 ///|

@@ -176,7 +176,7 @@ fn graph_host_batch_error(
     Applied => return true
     CapacityExceeded => ("Update capacity exceeded", None)
     UnknownKey | UnknownHandle => ("Unknown control binding", None)
-    InvalidParamValue | InvalidValue =>
+    InvalidParamValue =>
       ("Parameter value is outside its valid range", refused_node(graph))
   }
   graph_host_reject(InvalidControl, message, node_index~)

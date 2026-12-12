@@ -156,7 +156,7 @@ test "Patch::build rejects signals mixed across different PatchBuilders" {
 }
 
 ///|
-test "ControlStatus covers gate, cell, and capacity errors" {
+test "ControlStatus covers gate, param, and capacity errors" {
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
@@ -164,26 +164,28 @@ test "ControlStatus covers gate, cell, and capacity errors" {
   let patch : @graph.Patch[String] = @graph.Patch::build(p => {
     let gate = p.gate("gate")
     let env = p.adsr(gate~, attack=0.001, decay=0.05, sustain=0.5, release=0.05)
-    p.value(key="send", name="send", min=0.0, max=1.0, default=0.5)
-    p.saw(p.constant(220.0)) * env
+    p
+    .saw(p.constant(220.0))
+    .lowpass(cutoff_hz=1000.0, q=0.707, cutoff_bind=@graph.ParamBind("cutoff")) *
+    env
   })
   let audio = @graph.PatchRuntime(patch, context)
   let gate = patch.gate_control("gate").unwrap()
-  let send = patch.control("send").unwrap()
+  let cutoff = patch.control("cutoff").unwrap()
 
   // Typed handles prevent cross-kind lookup
   assert_true(patch.control("gate") is None)
-  assert_true(patch.gate_control("send") is None)
+  assert_true(patch.gate_control("cutoff") is None)
 
-  // InvalidValue (cell out of [0.0, 1.0])
+  // InvalidParamValue (cutoff above Nyquist)
   let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=1)
-  assert_true(batch.set(send, 1.5))
-  assert_true(audio.apply(batch) is InvalidValue)
+  assert_true(batch.set(cutoff, 30000.0))
+  assert_true(audio.apply(batch) is InvalidParamValue)
 
   // CapacityExceeded (batch capacity is 1, pushing 2 entries returns false)
   batch.clear()
   assert_true(batch.gate_on(gate))
-  assert_false(batch.set(send, 0.5))
+  assert_false(batch.set(cutoff, 1200.0))
   assert_true(audio.apply(batch) is CapacityExceeded)
 
   // gate_off applies cleanly

@@ -28,6 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **Remove `graph::ValueRef` side-channel and `voice::VoiceParam`; move voice mixer strip into `VoicePool` (#555):**
+  - Removed `ValueRef`, `BoundTarget::Value`, `Patch::value`, `PatchBuilder::value`, `PatchRuntime::value`, `PatchError::{DuplicateValueBinding, InvalidValueRange}`, `ControlStatus::InvalidValue`, and `PatchRejection::InvalidValue` so `graph/` is pure DSP without string-keyed host value cells.
+  - Replaced `voice::VoiceParam` (`bind_to`) and `VoicePoolError::InvalidVoiceValueRange(String)` with `VoicePool`-owned mixer strip configuration (`gain_key?`, `pan_key?`, `reverb_send_key?`, `delay_send_key?`, `duck_key?`), `VoiceMixParam`, `VoicePoolError::GateKeyMixConflict`, `VoiceRejection::InvalidMixValue`, and `#valtype VoiceControlHandle[K]` / `VoiceControlUpdate[K]` (which prevent gate writes in staged voice retune batches at compile time).
+  - Removed `player::bind_voice_frame`; `player`, `clap_engine`, and `scheduler` now configure mixer-strip keys directly on `VoicePool` and use `VoiceControlUpdate` / `VoiceControlHandle`.
+
 - **Update `@moondsp/browser` TypeScript API to intent-first authoring and remove legacy `exit_deliverable` Wasm exports (Phase 4; #555):**
   - Replaced `PatchBuilder.biquad(input, mode, cutoff, q)` and the `BiquadMode` type with `lowpass(input, { cutoffHz, q })`, `highpass(input, { cutoffHz, q })`, and `bandpass(input, { cutoffHz, q })` (plus exported `FilterOptions<Name>` and `AdsrOptions<Name>`, with uniform `INVALID_PATCH` option validation and opaque `WeakMap`-branded `ParamRef<Name>` tokens).
   - Added waveform shorthands `sine(frequency)`, `saw(frequency)`, `square(frequency)`, and `triangle(frequency)` alongside `oscillator(waveform, frequency)`.

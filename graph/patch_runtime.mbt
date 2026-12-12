@@ -21,13 +21,12 @@ pub impl Show for PatchSwapError with fn output(self, logger) {
 pub extend PatchSwapError with Show::{to_string, output}
 
 ///|
-/// One compiled graph instance paired with its template bindings, keyed slot
-/// table, and host value cells.
+/// One compiled graph instance paired with its template bindings and keyed slot
+/// table.
 priv struct CompiledInstance[K] {
   raw : @runtime.CompiledGraph
   bindings : BindingMap[K]
   slots : SlotTable[K]
-  cells : FixedArray[Double]
 }
 
 ///|
@@ -41,12 +40,7 @@ fn[K] CompiledInstance::compile(
     context,
     channels?,
   )
-  {
-    raw,
-    bindings: template.bindings,
-    slots: template.bindings.slots,
-    cells: template.bindings.initial_cells(),
-  }
+  { raw, bindings: template.bindings, slots: template.bindings.slots, }
 }
 
 ///|
@@ -58,7 +52,6 @@ fn[K : Eq] CompiledInstance::rebind(
     raw: self.raw,
     bindings: self.bindings,
     slots: self.bindings.slots.rekey(patch.template.bindings.slots.keys),
-    cells: self.cells,
   }
 }
 
@@ -71,14 +64,13 @@ fn[K : Eq] CompiledInstance::rekeyed(
   if physical_equal(slots, self.slots) {
     self
   } else {
-    { raw: self.raw, bindings: self.bindings, slots, cells: self.cells, }
+    { raw: self.raw, bindings: self.bindings, slots, }
   }
 }
 
 ///|
 fn[K] CompiledInstance::reset(self : CompiledInstance[K]) -> Unit {
   self.raw.reset_runtime_state()
-  self.bindings.reset_cells(self.cells)
 }
 
 ///|
@@ -317,7 +309,7 @@ pub fn[K] PatchRuntime::mark_samples(self : PatchRuntime[K]) -> Unit {
 }
 
 ///|
-/// This running patch, its cells included, with keyed writes addressed by
+/// This running patch, with keyed writes addressed by
 /// the slots of `patch`: slot `i` sets what this patch's template binds
 /// to the key `patch` binds at slot `i`, and a key it does not bind
 /// reports `UnknownKey`. Its rejections are its own. A voice still playing

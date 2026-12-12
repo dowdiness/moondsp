@@ -1,21 +1,8 @@
 ///|
-/// Attach the player's voice-frame controls (`Gain`, `Pan`, `ReverbSend`, `DelaySend`,
-/// `Duck`) directly onto a `PatchBuilder` without intermediate binding wrappers.
-pub fn bind_voice_frame(
-  patch : @moondsp.PatchBuilder[@moondsp.Control],
-) -> Unit {
-  @moondsp.VoiceParam::Gain.bind_to(patch, @moondsp.Control::Gain)
-  @moondsp.VoiceParam::Pan.bind_to(patch, @moondsp.Control::Pan)
-  @moondsp.VoiceParam::ReverbSend.bind_to(patch, @moondsp.Control::ReverbSend)
-  @moondsp.VoiceParam::DelaySend.bind_to(patch, @moondsp.Control::DelaySend)
-  @moondsp.VoiceParam::Duck.bind_to(patch, @moondsp.Control::Duck)
-}
-
-///|
 /// Shared filter + envelope channel strip for every voice (`NoteVoice`,
-/// `SamplerVoice`, and drum patches): binds the voice frame (`Gain`, `Pan`,
-/// `ReverbSend`, `DelaySend`, `Duck`), envelope (`Gate`, `Attack`, `Decay`, `Sustain`,
-/// `Release`), and filters (`LowpassCutoff`, `LowpassResonance`, `HighpassCutoff`, `HighpassResonance`).
+/// `SamplerVoice`, and drum patches): binds the envelope (`Gate`, `Attack`,
+/// `Decay`, `Sustain`, `Release`) and filters (`LowpassCutoff`,
+/// `LowpassResonance`, `HighpassCutoff`, `HighpassResonance`).
 pub fn shape_voice_chain(
   patch : @moondsp.PatchBuilder[@moondsp.Control],
   source : @moondsp.Signal[@moondsp.Control],
@@ -29,7 +16,6 @@ pub fn shape_voice_chain(
   highpass_q~ : Double = 0.707,
   level~ : Double = 1.0,
 ) -> @moondsp.Signal[@moondsp.Control] {
-  bind_voice_frame(patch)
   let gate = patch.gate(Gate)
   let env = patch.adsr(
     gate~,
@@ -334,6 +320,11 @@ fn scheduler_with_sounds(
     ctx,
     max_voices=sampler_vp.voices,
     gate_key=@moondsp.Control::Gate,
+    gain_key=@moondsp.Control::Gain,
+    pan_key=@moondsp.Control::Pan,
+    reverb_send_key=@moondsp.Control::ReverbSend,
+    delay_send_key=@moondsp.Control::DelaySend,
+    duck_key=@moondsp.Control::Duck,
   ) catch {
     error => raise InvalidSampler(error)
   }
@@ -353,6 +344,11 @@ fn scheduler_with_sounds(
         ctx,
         max_voices=vp.voices,
         gate_key=@moondsp.Control::Gate,
+        gain_key=@moondsp.Control::Gain,
+        pan_key=@moondsp.Control::Pan,
+        reverb_send_key=@moondsp.Control::ReverbSend,
+        delay_send_key=@moondsp.Control::DelaySend,
+        duck_key=@moondsp.Control::Duck,
       ) catch {
         error => raise InvalidDrum(d, error)
       },
@@ -380,6 +376,11 @@ fn scheduler_with_sounds(
         ctx,
         max_voices=vp.voices,
         gate_key=@moondsp.Control::Gate,
+        gain_key=@moondsp.Control::Gain,
+        pan_key=@moondsp.Control::Pan,
+        reverb_send_key=@moondsp.Control::ReverbSend,
+        delay_send_key=@moondsp.Control::DelaySend,
+        duck_key=@moondsp.Control::Duck,
       ) catch {
         error => raise InvalidInstrument(i, error)
       },

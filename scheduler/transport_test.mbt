@@ -13,7 +13,6 @@ fn transport_fixture(
     block_size=128,
   )
   let patch : @moondsp.Patch[@moondsp.Control] = @moondsp.Patch::build(p => {
-    @moondsp.VoiceParam::Pan.bind_to(p, Pan)
     let env = p.adsr(
       attack=0.0,
       decay=0.0,
@@ -27,7 +26,13 @@ fn transport_fixture(
     )
     p.constant(1.0).apply_envelope(env, level=1.0)
   })
-  let pool = @moondsp.VoicePool(patch, ctx, max_voices=4, gate_key=Gate)
+  let pool = @moondsp.VoicePool(
+    patch,
+    ctx,
+    max_voices=4,
+    gate_key=Gate,
+    pan_key=Pan,
+  )
   (scheduler_on(pool, ctx), pool, ctx.make_stereo_buffer())
 }
 

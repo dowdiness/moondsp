@@ -314,8 +314,6 @@ pub fn default_patch() -> @moondsp.Patch[Unit] {
 /// the voice's pan. A note's `Velocity` is its voice-frame gain.
 fn synth_template() -> @moondsp.Patch[ClapControl] {
   @moondsp.Patch::build(b => {
-    @moondsp.VoiceParam::Pan.bind_to(b, ClapControl::Pan)
-    @moondsp.VoiceParam::Gain.bind_to(b, ClapControl::Velocity)
     let freq = b.param(ClapControl::Note, default=440.0, unit=MidiToHz)
     let env = b.adsr(
       gate=b.gate(ClapControl::Gate),
@@ -364,6 +362,8 @@ pub fn ClapSynth::ClapSynth(
     ctx,
     max_voices~,
     gate_key=ClapControl::Gate,
+    gain_key=ClapControl::Velocity,
+    pan_key=ClapControl::Pan,
   ) catch {
     error => raise ClapSynthError::PoolInitFailed(error)
   }

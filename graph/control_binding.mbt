@@ -52,29 +52,12 @@ pub fn GateTarget::node(self : GateTarget) -> Int32 {
 }
 
 ///|
-/// A cell of the graphs compiled from one template, which `PatchRuntime::value`
-/// reads. Resolve it once with `Patch::value`; passing it constructs nothing.
-#derive(Debug, Eq)
-#valtype
-pub struct ValueRef {
-  priv index : Int32
-}
-
-///|
-pub extend ValueRef with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend ValueRef with Eq::{not_equal, equal}
-
-///|
 /// What a validated binding sets: a graph parameter of the template the map
-/// was built against, through `unit` and times `scale`, an envelope's gate,
-/// or the cell named `name`, from `min` to `max`.
+/// was built against, through `unit` and times `scale`, or an envelope's gate.
 #derive(Debug, Eq)
 pub(all) enum BoundTarget {
   Param(ParamTarget, unit~ : ControlUnit, scale~ : Double)
   Gate(GateTarget)
-  Value(ValueRef, name~ : String, min~ : Double, max~ : Double)
 }
 
 ///|
@@ -84,57 +67,45 @@ pub extend BoundTarget with @moonbitlang/core/debug.Debug::{to_repr}
 pub extend BoundTarget with Eq::{not_equal, equal}
 
 ///|
-/// A numeric control target (either a live DSP node parameter or a host value
-/// cell). Separated structurally from `GateTarget` so numeric writes never
-/// encounter gate targets.
+/// A live DSP node parameter target. Separated structurally from `GateTarget`
+/// so numeric writes never encounter gate targets.
 #derive(Debug, Eq)
-priv enum NumericTarget {
-  Param(ParamTarget, unit~ : ControlUnit, scale~ : Double)
-  Value(ValueRef, name~ : String, min~ : Double, max~ : Double)
+priv struct ParamBinding {
+  target : ParamTarget
+  unit : ControlUnit
+  scale : Double
 }
 
 ///|
-fn NumericTarget::to_bound(self : NumericTarget) -> BoundTarget {
-  match self {
-    Param(target, unit~, scale~) => Param(target, unit~, scale~)
-    Value(cell, name~, min~, max~) => Value(cell, name~, min~, max~)
-  }
+fn ParamBinding::to_bound(self : ParamBinding) -> BoundTarget {
+  Param(self.target, unit=self.unit, scale=self.scale)
 }
 
 ///|
-/// Whether `graph` takes numeric `value` for this numeric target.
-fn NumericTarget::accepts(
-  self : NumericTarget,
+/// Whether `graph` takes numeric `value` for this parameter target.
+fn ParamBinding::accepts(
+  self : ParamBinding,
   graph : @runtime.CompiledGraph,
   value : Double,
 ) -> Bool {
-  match self {
-    Param(target, unit~, scale~) =>
-      graph.param_accepts(target.raw, unit.convert(value) * scale)
-    Value(_, min~, max~, ..) => value >= min && value <= max
-  }
+  graph.param_accepts(self.target.raw, self.unit.convert(value) * self.scale)
 }
 
 ///|
-/// Set numeric `value`, which `accepts` took, in `graph` or its `cells`.
-fn NumericTarget::apply(
-  self : NumericTarget,
+/// Set numeric `value`, which `accepts` took, in `graph`.
+fn ParamBinding::apply(
+  self : ParamBinding,
   graph : @runtime.CompiledGraph,
-  cells : FixedArray[Double],
   value : Double,
 ) -> Unit {
-  match self {
-    Param(target, unit~, scale~) =>
-      graph.assign(target.raw, unit.convert(value) * scale)
-    Value(cell, ..) => cells[cell.index] = value
-  }
+  graph.assign(self.target.raw, self.unit.convert(value) * self.scale)
 }
 
 ///|
 /// A homogeneous slot row: either numeric targets or gate targets.
 #derive(Debug, Eq)
 priv enum SlotRow {
-  Numeric(ReadOnlyArray[NumericTarget])
+  Numeric(ReadOnlyArray[ParamBinding])
   Gate(ReadOnlyArray[GateTarget])
 }
 
@@ -186,16 +157,6 @@ priv struct BindingRef {
 }
 
 ///|
-/// A cell of a template: its name, its range and the value it starts at.
-#derive(Debug, Eq)
-priv struct CellSpec {
-  name : String
-  least : Double
-  greatest : Double
-  initial : Double
-}
-
-///|
 /// Proven-valid control bindings, validated against one AnalyzedGraph: each
 /// graph target is a live node's settable param of that template. Only
 /// `BoundTemplate::of` makes one.
@@ -208,9 +169,6 @@ pub struct BindingMap[K] {
   priv slots : SlotTable[K]
   /// The default each slot's first target captured, in score units.
   priv defaults : ReadOnlyArray[Double?]
-  /// Each cell once, in the order of its first binding: cell `i` is the
-  /// `ValueRef` of index `i`.
-  priv cells : ReadOnlyArray[CellSpec]
 }
 
 ///|
@@ -295,7 +253,6 @@ priv enum IndexedTarget {
     scale~ : Double,
   )
   Gate(position~ : Int32)
-  Value(name~ : String, min~ : Double, max~ : Double, default~ : Double)
 }
 
 ///|
@@ -306,7 +263,7 @@ priv struct IndexedBinding[K] {
 
 ///|
 priv enum RowBuilder {
-  Numeric(Array[NumericTarget])
+  Numeric(Array[ParamBinding])
   Gate(Array[GateTarget])
 }
 
@@ -339,19 +296,8 @@ fn[K : Eq] BoundTemplate::of(
   let keys : Array[K] = []
   let rows : Array[RowBuilder] = []
   let defaults : Array[Double?] = []
-  let cells : Array[CellSpec] = []
   let raw = graph.raw()
   for i, binding in bindings {
-    if binding.target is Value(name~, ..) {
-      for j in 0..<i {
-        let earlier = bindings[j]
-        if earlier.key == binding.key &&
-          earlier.target is Value(name=other_name, ..) &&
-          name == other_name {
-          raise DuplicateValueBinding(i, name)
-        }
-      }
-    }
     let slot = match keys.search(binding.key) {
       Some(slot) => slot
       None => keys.length()
@@ -365,37 +311,6 @@ fn[K : Eq] BoundTemplate::of(
       },
     }
     match binding.target {
-      Value(name~, min~, max~, default~) => {
-        guard min <= max && min <= default && default <= max else {
-          raise InvalidValueRange(i, name)
-        }
-        let index = match cells.search_by(cell => cell.name == name) {
-          Some(index) => {
-            let cell = cells[index]
-            guard cell.least == min &&
-              cell.greatest == max &&
-              cell.initial == default else {
-              raise InvalidValueRange(i, name)
-            }
-            index
-          }
-          None => {
-            cells.push({ name, least: min, greatest: max, initial: default, })
-            cells.length() - 1
-          }
-        }
-        let target = NumericTarget::Value({ index, }, name~, min~, max~)
-        if slot < rows.length() {
-          match rows[slot] {
-            Numeric(targets) => targets.push(target)
-            Gate(_) => raise MixedGateAndParamBinding(i)
-          }
-        } else {
-          keys.push(binding.key)
-          rows.push(Numeric([target]))
-          defaults.push(Some(default))
-        }
-      }
       Gate(position~) => {
         let node = raw.authoring_index(position)
         guard raw.live_position(position) is Some(live) else {
@@ -439,11 +354,11 @@ fn[K : Eq] BoundTemplate::of(
         } else {
           Some(score)
         }
-        let target = NumericTarget::Param(
-          { raw: { live, node, param, domain, }, },
-          unit~,
-          scale~,
-        )
+        let target : ParamBinding = {
+          target: { raw: { live, node, param, domain, }, },
+          unit,
+          scale,
+        }
         if slot < rows.length() {
           match rows[slot] {
             Numeric(targets) => targets.push(target)
@@ -467,36 +382,7 @@ fn[K : Eq] BoundTemplate::of(
         rows: ReadOnlyArray::from_array(rows.map(row => Some(row.freeze()))),
       },
       defaults: ReadOnlyArray::from_array(defaults),
-      cells: ReadOnlyArray::from_array(cells),
     },
-  }
-}
-
-///|
-fn[K] BoundTemplate::value(self : BoundTemplate[K], name : String) -> ValueRef? {
-  let cells = self.bindings.cells
-  for index in 0..<cells.length() {
-    if cells[index].name == name {
-      return Some({ index, })
-    }
-  }
-  None
-}
-
-///|
-/// Each cell's initial value, by cell index: a new graph's cells.
-fn[K] BindingMap::initial_cells(self : BindingMap[K]) -> FixedArray[Double] {
-  FixedArray::makei(self.cells.length(), index => self.cells[index].initial)
-}
-
-///|
-/// Give `cells` their initial values.
-fn[K] BindingMap::reset_cells(
-  self : BindingMap[K],
-  cells : FixedArray[Double],
-) -> Unit {
-  for index in 0..<self.cells.length() {
-    cells[index] = self.cells[index].initial
   }
 }
 

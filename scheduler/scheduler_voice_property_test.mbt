@@ -366,9 +366,6 @@ fn level_pool(
   ctx : @moondsp.DspContext,
 ) -> @moondsp.VoicePool[@control.Control] raise {
   let patch : @moondsp.Patch[@moondsp.Control] = @moondsp.Patch::build(p => {
-    @moondsp.VoiceParam::Gain.bind_to(p, Gain)
-    @moondsp.VoiceParam::Pan.bind_to(p, Pan)
-    @moondsp.VoiceParam::ReverbSend.bind_to(p, ReverbSend)
     let osc = p.oscillator(
       p.param(Note, default=440.0, unit=MidiToHz),
       waveform=Sine,
@@ -383,7 +380,15 @@ fn level_pool(
     )
     tone.apply_envelope(env, level=1.0)
   })
-  @moondsp.VoicePool(patch, ctx, max_voices=1, gate_key=Gate)
+  @moondsp.VoicePool(
+    patch,
+    ctx,
+    max_voices=1,
+    gate_key=Gate,
+    gain_key=Gain,
+    pan_key=Pan,
+    reverb_send_key=ReverbSend,
+  )
 }
 
 ///|

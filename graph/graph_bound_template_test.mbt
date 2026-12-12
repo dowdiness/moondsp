@@ -102,26 +102,27 @@ test "prop: a shared key takes only its primary default, but writes must satisfy
   @qc.quick_check_fn(fn(seed : Int32) {
     let gen = ChannelsGen(seed)
     let amount = (2 + gen.next(32)).to_double()
-    let initial = gen.between(0.0, 0.4)
-    let writable = gen.between(0.6, 1.0)
+    let initial_pan = gen.between(-0.4, 0.4)
+    let writable = gen.between(0.5, 1.0)
     for scale in [1.0, 0x1.0p-1074] {
       for gain_first in [true, false] {
-        let template : @graph.Patch[Int32] = @graph.Patch::build(p => {
+        let template : @graph.Patch[Int32] = @graph.Patch::build_stereo(p => {
           if gain_first {
-            let amp = p
-              .constant(1.0)
-              .gain(amount, bind=@graph.ParamBind(0, scale~))
-            p.value(key=0, name="range", min=0.0, max=1.0, default=initial)
-            amp
+            p
+            .constant(1.0)
+            .gain(amount, bind=@graph.ParamBind(0, scale~))
+            .pan(initial_pan, bind=@graph.ParamBind(0))
           } else {
-            p.value(key=0, name="range", min=0.0, max=1.0, default=initial)
-            p.constant(1.0).gain(amount, bind=@graph.ParamBind(0, scale~))
+            p
+            .constant(1.0)
+            .pan(initial_pan, bind=@graph.ParamBind(0))
+            .gain(amount, bind=@graph.ParamBind(0, scale~))
           }
         }) catch {
           _ => return false
         }
         let expected = if !gain_first {
-          Some(initial)
+          Some(initial_pan)
         } else if scale == 1.0 {
           Some(amount)
         } else {
@@ -130,14 +131,18 @@ test "prop: a shared key takes only its primary default, but writes must satisfy
         guard template.bindings().default_value(0) == expected else {
           return false
         }
-        let dsp = @graph.PatchRuntime(template, ctx) catch { _ => return false }
+        let dsp = @graph.PatchRuntime(template, ctx, channels=Stereo) catch {
+          _ => return false
+        }
         guard dsp.set(0, writable) is Applied else { return false }
         if gain_first && scale == 1.0 {
-          guard dsp.set(0, amount) is InvalidValue else { return false }
+          guard dsp.set(0, amount) is InvalidParamValue else { return false }
         }
         dsp.process()
-        guard dsp.output().left()[0] == Float::from_double(writable * scale) &&
-          dsp.value(template.value("range").unwrap()) == writable else {
+        let pos = @dsp.PanPosition::from_valid(writable)
+        let expected_left = Float::from_double(writable * scale) *
+          @dsp.pan_left_gain(pos)
+        guard (dsp.output().left()[0] - expected_left).abs() < (1.0e-5 : Float) else {
           return false
         }
       }

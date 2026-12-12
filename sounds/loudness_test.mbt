@@ -18,6 +18,11 @@ fn measure_template_levels(
     ctx,
     max_voices=2,
     gate_key=@moondsp.Control::Gate,
+    gain_key=@moondsp.Control::Gain,
+    pan_key=@moondsp.Control::Pan,
+    reverb_send_key=@moondsp.Control::ReverbSend,
+    delay_send_key=@moondsp.Control::DelaySend,
+    duck_key=@moondsp.Control::Duck,
   )
   let output = @moondsp.StereoBuffer::filled(128)
   let controls : Map[@moondsp.Control, Double] = Map([
@@ -163,6 +168,11 @@ fn measure_template_with_controls(
     ctx,
     max_voices=2,
     gate_key=@moondsp.Control::Gate,
+    gain_key=@moondsp.Control::Gain,
+    pan_key=@moondsp.Control::Pan,
+    reverb_send_key=@moondsp.Control::ReverbSend,
+    delay_send_key=@moondsp.Control::DelaySend,
+    duck_key=@moondsp.Control::Duck,
   )
   let output = @moondsp.StereoBuffer::filled(128)
   let controls : Map[@moondsp.Control, Double] = Map([

@@ -1,22 +1,10 @@
 ///|
-/// What a drawn binding sets: the gate of envelope `env<index>`, the value of
-/// "src", or a voice frame cell.
+/// What a drawn binding sets: the gate of envelope `env<index>` or the value of
+/// a parameter.
 #derive(Eq)
 priv enum DrawnTarget {
   GateOf(Int32)
   Level
-  Frame(@voice.VoiceParam)
-}
-
-///|
-fn voice_param_cell_name(param : @voice.VoiceParam) -> String {
-  match param {
-    Gain => "voice.gain"
-    Pan => "voice.pan"
-    ReverbSend => "voice.send"
-    DelaySend => "voice.delay_send"
-    Duck => "voice.duck"
-  }
 }
 
 ///|
@@ -24,7 +12,6 @@ fn voice_param_cell_name(param : @voice.VoiceParam) -> String {
 fn binds(bound : @graph.BoundTarget, target : DrawnTarget) -> Bool {
   match (bound, target) {
     (Param(param, ..), Level) => param.param() == Value
-    (Value(_, name~, ..), Frame(vp)) => name == voice_param_cell_name(vp)
     _ => false
   }
 }
@@ -61,10 +48,9 @@ fn gate_case(
     None,
   )
   for _ in 0..<gen.next(7) {
-    let target : DrawnTarget = match gen.next(5) {
+    let target : DrawnTarget = match gen.next(4) {
       0 | 1 | 2 if gates.length() > 0 => GateOf(gates[gen.next(gates.length())])
-      3 => Level
-      _ => Frame([@voice.VoiceParam::Gain, Pan, ReverbSend][gen.next(3)])
+      _ => Level
     }
     let key : @control.Control = match target {
       GateOf(_) if gen.next(4) != 0 => Gate
@@ -107,7 +93,6 @@ fn gate_case(
     for entry in drawn {
       match entry {
         (key, Level) => last = last * p.param(key, default=1.0)
-        (key, Frame(param)) => param.bind_to(p, key)
         (_, GateOf(_)) => ()
       }
     }
@@ -241,162 +226,6 @@ fn frame_value(gen : PoolGen, least : Double, greatest : Double) -> Double {
 }
 
 ///|
-/// A lower end for a voice cell's range: at or past the pan domain's lower
-/// end, a signed zero or drawn.
-fn low_end(gen : PoolGen) -> Double {
-  match gen.next(7) {
-    0 => -1.0
-    1 => -1.0000000000000002
-    2 => -0.0
-    3 => 0.0
-    4 => -1.0 / 0.0
-    _ => gen.between(-3.0, 1.0)
-  }
-}
-
-///|
-/// An upper end for a voice cell's range: at or past the pan domain's upper
-/// end, a signed zero or drawn.
-fn high_end(gen : PoolGen) -> Double {
-  match gen.next(7) {
-    0 => 1.0
-    1 => 1.0000000000000002
-    2 => -0.0
-    3 => 0.0
-    4 => 1.0 / 0.0
-    _ => gen.between(-1.0, 3.0)
-  }
-}
-
-///|
-fn voice_cells_stay_in_domain(seed : Int32) -> Bool raise {
-  let gen = PoolGen(seed)
-  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=4)
-  let level = gen.between(0.1, 1.0)
-  let (low, high) = (low_end(gen), high_end(gen))
-  let (least, greatest) = if low <= high { (low, high) } else { (high, low) }
-  let initial = if @dsp.is_finite(least) {
-    least
-  } else if @dsp.is_finite(greatest) {
-    greatest
-  } else {
-    0.0
-  }
-  let with_pan = gen.next(4) != 0
-  let gain_peak = if gen.next(2) == 0 {
-    3.4e38
-  } else {
-    gen.between(1.0e39, 1.0e40)
-  }
-  let with_gain = gen.next(2) == 0
-  let with_send = gen.next(2) == 0
-  let send_low = if gen.next(3) == 0 { -1.0e40 } else { -3.4e38 }
-  let send_high = if gen.next(3) == 0 { 1.0e40 } else { 3.4e38 }
-  let send = if with_send { gen.between(-2.0, 2.0) } else { 0.0 }
-  let template : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
-    if with_pan {
-      p.value(
-        key=Pan,
-        name="voice.pan",
-        min=least,
-        max=greatest,
-        default=initial,
-      )
-    }
-    if with_gain {
-      p.value(
-        key=Gain,
-        name="voice.gain",
-        min=-gain_peak,
-        max=gain_peak,
-        default=1.0,
-      )
-    } else {
-      @voice.VoiceParam::Gain.bind_to(p, Gain)
-    }
-    if with_send {
-      p.value(
-        key=ReverbSend,
-        name="voice.send",
-        min=send_low,
-        max=send_high,
-        default=send,
-      )
-    }
-    p.constant(level)
-  })
-  let bad_pan = with_pan && !(least >= -1.0 && greatest <= 1.0)
-  let bad_gain = with_gain && gain_peak > 3.4e38
-  let bad_send = with_send && (send_low < -3.4e38 || send_high > 3.4e38)
-  let refused = bad_pan || bad_gain || bad_send
-  let refusal = (error : @voice.VoicePoolError) => {
-    (bad_pan && error == InvalidVoiceValueRange("voice.pan")) ||
-    (bad_gain && error == InvalidVoiceValueRange("voice.gain")) ||
-    (bad_send && error == InvalidVoiceValueRange("voice.send"))
-  }
-  let output = @dsp.StereoBuffer::filled(4)
-  let left = output.left()
-  let right = output.right()
-  let reverb_send = @dsp.StereoBuffer::filled(4)
-  let send_left = reverb_send.left()
-  let send_right = reverb_send.right()
-  let mixes_at = (
-    pool : @voice.VoicePool[@control.Control],
-    pan : Double,
-    send : Double,
-  ) => {
-    for buffer in [left, right, send_left, send_right] {
-      buffer.fill(0.0)
-    }
-    pool.process(output=output.mut_view(), reverb_send=reverb_send.mut_view())
-    let pan = @dsp.PanPosition::from_valid(pan)
-    left.get(0) == Float::from_double(level) * @dsp.pan_left_gain(pan) &&
-    right.get(0) == Float::from_double(level) * @dsp.pan_right_gain(pan) &&
-    send_left.get(0) == left.get(0) * Float::from_double(send) &&
-    send_right.get(0) == right.get(0) * Float::from_double(send)
-  }
-  let pool = if gen.next(2) == 0 {
-    @voice.VoicePool(template, ctx, max_voices=1, gate_key=Gate) catch {
-      error => return refusal(error)
-    }
-  } else {
-    let earlier : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
-      p.constant(level)
-    })
-    let pool = @voice.VoicePool(earlier, ctx, max_voices=1, gate_key=Gate)
-    pool.set_patch(template) catch {
-      error =>
-        return refusal(error) &&
-          @control.Control::all()
-          .iter()
-          .all(key => pool.bindings(key) == earlier.bindings().bindings(key)) &&
-          pool.note_on(fixed([]), value=map_value).is_started() &&
-          mixes_at(pool, 0.0, 0.0)
-    }
-    pool
-  }
-  let pan = if with_pan { initial } else { 0.0 }
-  guard !refused &&
-    pool.note_on(fixed([]), value=map_value) is Started(handle) &&
-    mixes_at(pool, pan, send) &&
-    pool.set(handle, Gain, gen.between(1.0e39, 1.0e40)) is PatchRejected &&
-    mixes_at(pool, pan, send) else {
-    return false
-  }
-  guard with_pan else { return true }
-  let moved = if @dsp.is_finite(greatest) { greatest } else { least }
-  pool.set(handle, Pan, moved) is Applied && mixes_at(pool, moved, send)
-}
-
-///|
-test "prop: a pool admits custom gain, pan and send ranges only inside their mixer domains" {
-  @qc.quick_check_fn(
-    seed => voice_cells_stay_in_domain(seed) catch { _ => false },
-    max_success=600,
-  )
-}
-
-///|
 /// Random frame bindings, notes, frame writes to current and stolen
 /// handles, and blocks on a one-voice pool. A write to a stolen handle, to
 /// an unbound key or outside its cell's range changes nothing and names
@@ -407,7 +236,7 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
   let gen = PoolGen(seed)
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=4)
   let level = gen.between(0.1, 1.0)
-  let params : Array[(@voice.VoiceParam, @control.Control, Double, Double)] = [
+  let params : Array[(@voice.VoiceMixParam, @control.Control, Double, Double)] = [
     (Gain, Gain, 0.0, 3.4028235677973362e38),
     (Pan, Pan, -1.0, 1.0),
     (ReverbSend, ReverbSend, 0.0, 1.0),
@@ -415,14 +244,24 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
   let initial = [1.0, 0.0, 0.0]
   let bound = params.map(_ => gen.next(2) == 0)
   let patch : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
-    for index, param in params {
-      if bound[index] {
-        param.0.bind_to(p, param.1)
-      }
-    }
     p.constant(level)
   })
-  let pool = @voice.VoicePool(patch, ctx, max_voices=1, gate_key=Gate)
+  let gain_key : @control.Control? = if bound[0] { Some(Gain) } else { None }
+  let pan_key : @control.Control? = if bound[1] { Some(Pan) } else { None }
+  let reverb_send_key : @control.Control? = if bound[2] {
+    Some(ReverbSend)
+  } else {
+    None
+  }
+  let pool = @voice.VoicePool(
+    patch,
+    ctx,
+    max_voices=1,
+    gate_key=Gate,
+    gain_key?,
+    pan_key?,
+    reverb_send_key?,
+  )
   let ref_patch : @graph.Patch[Int32] = @graph.Patch::build(p => {
     p.constant(level)
   })
@@ -468,10 +307,10 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
         } else if !(value >= least && value <= greatest) {
           guard result is PatchRejected &&
             pool.last_rejection()
-            is Some(Patch(InvalidValue(got_key, name, got, entry=None))) &&
+            is Some(InvalidMixValue(got_key, got_param, got, entry=None)) &&
             got_key == key &&
             got.reinterpret_as_uint64() == value.reinterpret_as_uint64() &&
-            name == voice_param_cell_name(params[index].0) else {
+            got_param == params[index].0 else {
             return false
           }
         } else {
