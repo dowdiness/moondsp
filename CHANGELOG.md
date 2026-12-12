@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Synchronize package READMEs, technical reference, and browser API contract with the greenfield API (Phase 5; #555):**
+  - Updated `dsp/README.mbt.md`, `graph/README.mbt.md`, `voice/README.mbt.md`, and `pattern/README.mbt.md` to reflect `Biquad::configure` / `Adsr::configure`, `from_valid`, `MutStereoView`, `PatchRuntime::output() -> StereoView`, generic `VoicePool[K]` pull-based `note_on`, and direct `Controls::value` / `Controls::reader`.
+  - Updated `packages/browser/README.md` and `docs/browser-api-contract.md` for intent-first `PatchBuilder` operations (`sine`/`saw`/`square`/`triangle`, `lowpass`/`highpass`/`bandpass`, `multiply`, `applyEnvelope`), `FilterOptions` / `AdsrOptions`, and opaque `WeakMap`-branded `ParamRef<Name>`.
+  - Updated `docs/technical-reference.md` to replace stale `AudioPatch` / `LivePatch` / `PatchEngine` / `PatchEdit` / `ControlSource` / `StartedNote` / `render_block` / `or_abort` references with `PatchRuntime` (`swap` + `output()`), `PatchMixer`, generic `VoicePool[K]` (`NoteOnResult`), `PatternScheduler::process`, cascade `..` `ControlUpdate`, and `from_valid`.
+
 - **`PatchBuilder::feedback` and `Patch::build` / `Patch::build_stereo` migrations (Phase 2, part 5; #555):**
   - Added `PatchBuilder::feedback(step : (Signal[K]) -> Signal[K]) -> Signal[K]` backed
     by internal `ForwardRef` resolution so feedback cycles can be authored directly in

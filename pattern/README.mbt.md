@@ -268,10 +268,10 @@ periods, musical signatures, and degradation seeds never include source IDs.
 Lowering also derives automatic control buses ([ADR-0019](../docs/decisions/0019-automatic-control-buses.md)):
 one per `PatternDoc::merge_control` and control key. An event's `buses()` carries the
 buses its keys follow, placed on the clock the event is on.
-`Controls(event.value, buses~)` is what a voice reads
-(`@control.ControlSource`): onset values from the payload, and through
-`reader(key)` an allocation-free reader of exact time, yielding a
-`@control.ControlValue`, for a key whose bus changes over time. A
+`Controls(event.value, buses~)` is what a voice reads via `Controls::value` and
+`Controls::reader`: onset values from the payload, and through `reader(key)` an
+allocation-free reader of exact time, yielding a `@control.ControlValue`, for a
+key whose bus changes over time. A
 provider must be built from atoms, `pure`, `continuous`, and time or
 structure nodes; a provider that selects or maps events raises
 `UnsupportedControl`.
