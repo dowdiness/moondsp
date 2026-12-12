@@ -184,28 +184,24 @@ fn probe_bandlimited_osc() -> Double {
     let step = if block % 3 == 0 { step_rev } else { step_fwd }
     let pw = @dsp.PulseWidth::clamped(0.1 + (block % 8).to_double() * 0.1)
     let offset : Float = if block % 4 == 0 { 0.0 } else { 0.125 }
-    let samples = osc.tick_saw(step~, phase_offset_turns=offset) +
-      osc.tick_square(step~, phase_offset_turns=offset) +
-      osc.tick_pulse(step~, pulse_width=pw, phase_offset_turns=offset) +
-      osc.tick_waveform(
+    let samples = osc.tick_waveform(
+        waveform=waveforms[(block + 1) % 3],
+        step~,
+        pulse_width=pw,
+      ) +
+      osc.tick_waveform_offset(
         waveform=waveforms[block % 3],
         step~,
         pulse_width=pw,
         phase_offset_turns=offset,
       )
     sum = sum + samples.to_double()
-    match block % 4 {
-      0 => osc.process_saw(output=output.mut_view(), step~)
-      1 => osc.process_square(output=output.mut_view(), step~)
-      2 => osc.process_pulse(output=output.mut_view(), step~, pulse_width=pw)
-      _ =>
-        osc.process_waveform(
-          output=output.mut_view(),
-          waveform=waveforms[block % 3],
-          step~,
-          pulse_width=pw,
-        )
-    }
+    osc.process_waveform(
+      output=output.mut_view(),
+      waveform=waveforms[block % 3],
+      step~,
+      pulse_width=pw,
+    )
     for i in 0..<output.length() {
       sum = sum + output.get(i).to_double()
     }

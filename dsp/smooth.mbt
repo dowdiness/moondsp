@@ -10,31 +10,38 @@ pub(open) trait Smoothable {
 
 ///|
 pub impl Smoothable for PhaseStep with fn toward(current, target, keep) {
+  {
+    units: units_toward(current.units.to_int64(), target.units.to_int64(), keep).to_int(),
+  }
+}
+
+///|
+/// `Smoothable::toward` for a value held as whole units below 2⁵³ in
+/// magnitude: the mean of `from` and `to` rounded to a whole unit toward
+/// `to`, so it stays between the two. A mean that rounds back to `from`
+/// returns it: `ParamSmoother::tick` then takes the target, and `ParamRamp`
+/// lands there when its count ends.
+fn units_toward(from : Int64, to : Int64, keep : Double) -> Int64 {
   if !is_finite(keep) || keep <= 0.0 {
-    return target
+    return to
   }
   if keep >= 1.0 {
-    return current
+    return from
   }
-  // The mean in units, rounded toward the target to a whole unit, so it
-  // stays between the two. A mean that rounds back to `current` returns it:
-  // `ParamSmoother::tick` then takes the target, and `ParamRamp` lands
-  // there when its count ends.
-  let from = current.units.to_double()
-  let to = target.units.to_double()
-  let raw = keep * from + (1.0 - keep) * to
-  let units = if to > from {
-    @math.ceil(raw).min(to).max(from)
+  let low = from.to_double()
+  let high = to.to_double()
+  let raw = keep * low + (1.0 - keep) * high
+  if to > from {
+    @math.ceil(raw).min(high).max(low).to_int64()
   } else {
-    @math.floor(raw).max(to).min(from)
+    @math.floor(raw).max(high).min(low).to_int64()
   }
-  { units: units.to_int(), }
 }
 
 ///|
 /// One-pole smoother for click-free control changes. It holds values of a
-/// type that keeps its own invariant (`PhaseStep`, or one of yours), so every
-/// value it holds or returns is valid.
+/// type that keeps its own invariant (`PhaseStep`, `PulseWidth`, or one of
+/// yours), so every value it holds or returns is valid.
 pub struct ParamSmoother[T] {
   priv mut current : T
   priv mut target : T

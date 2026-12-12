@@ -93,13 +93,8 @@ METHODS = (
     "at",
     "set",
     "publish",
-    "tick__saw",
-    "tick__square",
-    "tick__pulse",
     "tick__waveform",
-    "process__saw",
-    "process__square",
-    "process__pulse",
+    "tick__waveform__offset",
     "process__waveform",
     "phase",
     "set__phase",
@@ -171,9 +166,6 @@ REQUIRED = (
     "next__onset",
     "next__step",
     "set",
-    "tick__waveform",
-    "process__waveform",
-    "process__pulse",
     "read",
     "tick__with__delay",
     "process",
@@ -182,6 +174,15 @@ REQUIRED = (
     "strike",
     "render",
     "from__turns__float",
+)
+# Methods a type must contribute itself, where another audited type has a
+# method of the same name that would otherwise stand in for it.
+REQUIRED_BY_TYPE = (
+    (
+        "21BandLimitedOscillator",
+        ("tick__waveform", "tick__waveform__offset", "process__waveform"),
+    ),
+    ("10Oscillator", ("tick__waveform", "tick__waveform__offset")),
 )
 
 NON_ALLOCATING = {
@@ -272,6 +273,14 @@ def main():
         for item in found
     }
     missing = [m for m in REQUIRED if m not in found_names]
+    missing += [
+        f"{owner}::{name}"
+        for owner, names in REQUIRED_BY_TYPE
+        for name in names
+        if not any(
+            re.search(rf"{owner}\d+{name}(?:_2einner)?(?:G|$)", root) for root in roots
+        )
+    ]
     if missing:
         sys.exit(f"{PACKAGE}: no {', '.join(missing)} in the program")
     inlined = [m for m in METHODS if m not in found_names]
