@@ -60,7 +60,7 @@ fn float_voice_parts() -> Array[(String, () -> Float)] {
     let silent = @float_voice.SustainLevel(0.0)
     let envelope = @float_voice.Envelope(
       attack=ticks(0),
-      decay=@float_voice.Ticks::of_seconds(0.3, strike_rate().hz()),
+      decay=@float_voice.Ticks::of_seconds(0.3, @float_voice.SampleRate(strike_rate().hz())),
       sustain=silent,
       release=ticks(0),
     )
@@ -76,7 +76,7 @@ fn float_voice_parts() -> Array[(String, () -> Float)] {
     let high = @float_voice.StepQ32::from_turns(2.0 * turns)
     let glide = @float_voice.StepSmoother(
       low,
-      smoothing=@float_voice.Smoothing::of_seconds(0.02, rate().hz()),
+      smoothing=@float_voice.Smoothing::of_seconds(0.02, @float_voice.SampleRate(rate().hz())),
     )
     let mut toggle = false
     [
@@ -209,7 +209,7 @@ fn float_tuning(
     pitch_drop_ratio=@math.pow(2.0, spec.pitch_drop_semitones / 12.0),
     pitch_drop_decay_s=0.035,
     drive=spec.drive,
-    sample_rate=sample_rate.hz(),
+    sample_rate=@float_voice.SampleRate(sample_rate.hz()),
   )
 }
 
@@ -219,7 +219,11 @@ fn float_hit_voice(
   sample_rate : @dsp.SampleRate,
   tuning : @study.HitTuning,
 ) -> @study.HitVoice raise @float_voice.InvalidSetting {
-  @study.HitVoice(attack_s=0.003, sample_rate=sample_rate.hz(), tuning~)
+  @study.HitVoice(
+    attack_s=0.003,
+    sample_rate=@float_voice.SampleRate(sample_rate.hz()),
+    tuning~,
+  )
 }
 
 ///|

@@ -336,6 +336,7 @@ fn main {
 /// (proto/float_voice), the comparison variants and the STRIKE-shaped
 /// workload (proto/float_voice/study).
 fn probe_float_voice() -> Double raise @float_voice.InvalidSetting {
+  let rate = @float_voice.SampleRate(48000.0)
   let tuning = (hz : Double, ratio : Double, drop : Double) => {
     @study.HitTuning(
       step_turns=hz / 48000.0,
@@ -346,14 +347,14 @@ fn probe_float_voice() -> Double raise @float_voice.InvalidSetting {
       pitch_drop_ratio=drop,
       pitch_drop_decay_s=0.035,
       drive=1.5,
-      sample_rate=48000.0,
+      sample_rate=rate,
     )
   }
   let kick = tuning(55.0, 1.5, 2.0)
   let snare = tuning(180.0, 2.3, 1.0)
-  let voice = @study.HitVoice(attack_s=0.003, sample_rate=48000.0, tuning=kick)
+  let voice = @study.HitVoice(attack_s=0.003, sample_rate=rate, tuning=kick)
   let block = FixedArray::make(128, (0.0 : Float))
-  let smoothing = @float_voice.Smoothing::of_seconds(0.02, 48000.0)
+  let smoothing = @float_voice.Smoothing::of_seconds(0.02, rate)
   let low = @float_voice.StepQ32::from_turns(220.0 / 48000.0)
   let high = @float_voice.StepQ32::from_turns(440.0 / 48000.0)
   let fixed = @float_voice.OscQ32()
@@ -407,6 +408,8 @@ fn probe_float_voice() -> Double raise @float_voice.InvalidSetting {
     voice.strike(if b % 2 == 0 { kick } else { snare })
     if b % 20 == 15 {
       hit.reset()
+    } else if b % 20 == 5 {
+      hit.strike_at_peak(decay=ticks(b % 7 * 96))
     } else if b % 5 == 0 {
       hit.strike(attack=ticks(b % 3 * 48), decay=ticks(b % 7 * 96))
     }

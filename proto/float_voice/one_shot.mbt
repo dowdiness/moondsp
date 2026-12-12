@@ -1,7 +1,7 @@
 ///|
 /// The stage of a `OneShot`.
 #derive(Eq, Debug)
-pub(all) enum OneShotStage {
+pub enum OneShotStage {
   Idle
   Attack
   Decay
@@ -55,6 +55,14 @@ pub fn OneShot::strike(self : OneShot, attack~ : Ticks, decay~ : Ticks) -> Unit 
 }
 
 ///|
+/// Start at 1 and fall to 0 over `decay`: a strike with no attack, from any
+/// level.
+pub fn OneShot::strike_at_peak(self : OneShot, decay~ : Ticks) -> Unit {
+  self.decay = decay
+  self.fall()
+}
+
+///|
 /// Silence at once.
 pub fn OneShot::reset(self : OneShot) -> Unit {
   self.segment.rest(0.0)
@@ -84,7 +92,9 @@ pub fn OneShot::tick(self : OneShot) -> Float {
   if left == 1 {
     match self.stage {
       Attack => self.fall()
-      Decay | Idle => self.stage = Idle
+      Decay => self.stage = Idle
+      // Idle rests: it has no tick left to end.
+      Idle => ()
     }
   }
   value

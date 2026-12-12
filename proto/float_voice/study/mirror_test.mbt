@@ -96,7 +96,7 @@ fn Hit::tuning(
     pitch_drop_ratio=self.pitch_drop_ratio,
     pitch_drop_decay_s=timing.drop_s,
     drive=self.drive,
-    sample_rate=RATE,
+    sample_rate=rate(),
   )
 }
 
@@ -107,7 +107,7 @@ fn float_voice(
 ) -> @study.HitVoice raise @float_voice.InvalidSetting {
   @study.HitVoice(
     attack_s=timing.attack_s,
-    sample_rate=RATE,
+    sample_rate=rate(),
     tuning=hit.tuning(timing),
   )
 }

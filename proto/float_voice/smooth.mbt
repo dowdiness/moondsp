@@ -15,21 +15,20 @@ pub struct Smoothing {
 const MIN_SHARE : Float = 5.9604644775390625e-8
 
 ///|
-/// The smoothing of `seconds` at `sample_rate` Hz; 0 seconds moves in one
-/// tick. Refused when `seconds` is negative or not finite, `sample_rate` is
-/// not positive and finite, or the share is below 2⁻²⁴ (a time constant
-/// whose product with the rate overflows has a share of 0).
+/// The smoothing of `seconds` at `sample_rate`; 0 seconds moves in one tick.
+/// Refused when `seconds` is negative or not finite, or the share is below
+/// 2⁻²⁴ (a time constant whose product with the rate overflows has a share
+/// of 0).
 pub fn Smoothing::of_seconds(
   seconds : Double,
-  sample_rate : Double,
+  sample_rate : SampleRate,
 ) -> Smoothing raise InvalidSetting {
   let seconds = checked_seconds(seconds)
-  let sample_rate = checked_rate(sample_rate)
   // `expm1` keeps the share's precision when it is tiny.
   let rest = if seconds == 0.0 {
     1.0
   } else {
-    -@math.expm1(-1.0 / (seconds * sample_rate))
+    -@math.expm1(-1.0 / (seconds * sample_rate.hz))
   }
   let rest = Float::from_double(rest)
   guard rest >= MIN_SHARE else { raise TooSlow }

@@ -11,14 +11,24 @@ import importlib.util
 import pathlib
 import shutil
 import subprocess
+import sys
 import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
+# Loading voice-codegen.py would leave a __pycache__ in the checkout.
+sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location("voice_codegen", HERE / "voice-codegen.py")
 codegen = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(codegen)
 
-VARIANTS = ["run_render_4", "run_inline_4", "run_render_4_same", "run_render_1", "run_sum_1"]
+VARIANTS = [
+    "run_render_4",
+    "run_inline_4",
+    "run_render_4_same",
+    "run_inline_4_same",
+    "run_render_1",
+    "run_sum_1",
+]
 FLAG_SETS = [[], ["--no-wasm-inlining"], ["--wasm-inlining-min-budget=2000"]]
 RUNNER = """
 const fs = require("node:fs");
@@ -47,7 +57,7 @@ def main():
         main_dir.mkdir()
         exports = ", ".join(f'"{name}"' for name in VARIANTS)
         (main_dir / "moon.pkg").write_text(
-            'import {\n  "local/fvprobe/float_voice/study",\n}\n\n'
+            'import {\n  "local/fvprobe/float_voice",\n  "local/fvprobe/float_voice/study",\n}\n\n'
             f'options(\n  "is-main": true,\n  link: {{ "wasm-gc": {{ "exports": [{exports}] }} }},\n)\n'
         )
         shutil.copy(HERE / "voice-render-gap.mbt.txt", main_dir / "main.mbt")

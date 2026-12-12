@@ -43,10 +43,11 @@ pub fn OneShot::level(Self) -> Float
 pub fn OneShot::reset(Self) -> Unit
 pub fn OneShot::stage(Self) -> OneShotStage
 pub fn OneShot::strike(Self, attack~ : Ticks, decay~ : Ticks) -> Unit
+pub fn OneShot::strike_at_peak(Self, decay~ : Ticks) -> Unit
 pub fn OneShot::tick(Self) -> Float
 
 #derive(Eq, @debug.Debug)
-pub(all) enum OneShotStage {
+pub enum OneShotStage {
   Idle
   Attack
   Decay
@@ -74,12 +75,15 @@ pub fn Ramp::set_target(Self, Float) -> Unit
 pub fn Ramp::target(Self) -> Float
 pub fn Ramp::tick(Self) -> Float
 
-type Segment
+pub struct SampleRate {
+  // private fields
+}
+pub fn SampleRate::SampleRate(Double) -> Self raise InvalidSetting
 
 pub struct Smoothing {
   // private fields
 }
-pub fn Smoothing::of_seconds(Double, Double) -> Self raise InvalidSetting
+pub fn Smoothing::of_seconds(Double, SampleRate) -> Self raise InvalidSetting
 pub fn Smoothing::share(Self) -> Float
 
 #derive(Eq, @debug.Debug)
@@ -123,9 +127,8 @@ pub enum Ticks {
   Instant
   Over(Int32)
 }
-pub fn Ticks::count(Self) -> Int32
 pub fn Ticks::of_count(Int32) -> Self raise InvalidSetting
-pub fn Ticks::of_seconds(Double, Double) -> Self raise InvalidSetting
+pub fn Ticks::of_seconds(Double, SampleRate) -> Self raise InvalidSetting
 
 // Type aliases
 

@@ -75,15 +75,11 @@ test "the Float conversion gives the prepared conversion's units at every finite
 
 ///|
 test "the Float conversion on the audio path gives the prepared conversion's units on sampled binary32 values" {
-  @qc.quick_check_fn((bits : UInt32) => {
-    try {
-      let turns = Float::reinterpret_from_uint(bits)
-      guard turns.is_finite() else { true }
-      @float_voice.StepQ32::from_turns_float(turns) ==
-      @float_voice.StepQ32::from_turns(turns.to_double())
-    } catch {
-      _ => false
-    }
+  @qc.quick_check_fn_error((bits : UInt32) => {
+    let turns = Float::reinterpret_from_uint(bits)
+    guard turns.is_finite() else { true }
+    @float_voice.StepQ32::from_turns_float(turns) ==
+    @float_voice.StepQ32::from_turns(turns.to_double())
   })
 }
 

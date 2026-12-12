@@ -6,6 +6,7 @@
 ///|
 fn main {
   try {
+    let rate = @float_voice.SampleRate(48000.0)
     let tuning = (hz : Double, drop : Double) => {
       @study.HitTuning(
         step_turns=hz / 48000.0,
@@ -16,13 +17,13 @@ fn main {
         pitch_drop_ratio=drop,
         pitch_drop_decay_s=0.035,
         drive=1.5,
-        sample_rate=48000.0,
+        sample_rate=rate,
       )
     }
     let kick = tuning(55.0, 2.0)
     let snare = tuning(180.0, 1.0)
-    let voice = @study.HitVoice(attack_s=0.003, sample_rate=48000.0, tuning=kick)
-    let smoothing = @float_voice.Smoothing::of_seconds(0.02, 48000.0)
+    let voice = @study.HitVoice(attack_s=0.003, sample_rate=rate, tuning=kick)
+    let smoothing = @float_voice.Smoothing::of_seconds(0.02, rate)
     let low = @float_voice.StepQ32::from_turns(220.0 / 48000.0)
     let high = @float_voice.StepQ32::from_turns(440.0 / 48000.0)
     let fixed = @float_voice.OscQ32()

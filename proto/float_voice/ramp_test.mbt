@@ -50,29 +50,29 @@ fn ramp_value(bits : UInt32) -> Float {
 
 ///|
 test "a ramp lands on tick N, moves monotonically and stays between start and target, also after retargeting" {
-  @qc.quick_check_fn((input : (UInt32, UInt32, UInt32, UInt32)) => {
-    try {
-      let (a, b, c, d) = input
-      let ticks = ramp_ticks(a)
-      let start = ramp_value(b)
-      let first = ramp_value(c)
-      let second = ramp_value(d)
-      let ramp = @float_voice.Ramp(
-        start,
-        length=@float_voice.Ticks::of_count(ticks),
-      )
-      let partway = (d % ticks.reinterpret_as_uint()).reinterpret_as_int()
-      ramp.set_target(first)
-      let first_values = Array::makei(partway, _ => ramp.tick())
-      let from = ramp.current()
-      ramp.set_target(second)
-      let second_values = Array::makei(ticks, _ => ramp.tick())
-      (first == start || lands([..first_values, first], start, first)) &&
-      (second == first || lands(second_values, from, second)) &&
-      ramp.tick() == second
-    } catch {
-      _ => false
-    }
+  @qc.quick_check_fn_error((input : (UInt32, UInt32, UInt32, UInt32)) => {
+    let (a, b, c, d) = input
+    let ticks = ramp_ticks(a)
+    let start = ramp_value(b)
+    let first = ramp_value(c)
+    let second = ramp_value(d)
+    let ramp = @float_voice.Ramp(
+      start,
+      length=@float_voice.Ticks::of_count(ticks),
+    )
+    let partway = (d % ticks.reinterpret_as_uint()).reinterpret_as_int()
+    ramp.set_target(first)
+    let first_values = Array::makei(partway, _ => ramp.tick())
+    let from = ramp.current()
+    ramp.set_target(second)
+    // A retarget starts from the value last played, or the start.
+    let retargeted = ramp.current()
+    let second_values = Array::makei(ticks, _ => ramp.tick())
+    from == first_values.last().unwrap_or(start) &&
+    retargeted == from &&
+    (first == start || lands([..first_values, first], start, first)) &&
+    (second == first || lands(second_values, from, second)) &&
+    ramp.tick() == second
   })
 }
 
@@ -108,7 +108,7 @@ fn ramp_gap(
   )
   let ramp = @float_voice.Ramp(
     start,
-    length=@float_voice.Ticks::of_seconds(seconds, RATE),
+    length=@float_voice.Ticks::of_seconds(seconds, rate()),
   )
   production.set_target(Level(target.to_double()))
   ramp.set_target(target)
@@ -127,18 +127,10 @@ fn ramp_gap(
 test "a ramp follows the production ramp within 8 binary32 steps of its values' magnitude" {
   // `end - left·step` rounds the span, the step, the product and the
   // difference: up to 2 + 2 + 2 + 1 steps, and `dsp` drifts a little.
-  @qc.quick_check_fn((input : (UInt32, UInt32, UInt32)) => {
-    try {
-      let (a, b, c) = input
-      ramp_gap(
-        (a % 4800 + 1).reinterpret_as_int(),
-        ramp_value(b),
-        ramp_value(c),
-      ) <=
-      8.0
-    } catch {
-      _ => false
-    }
+  @qc.quick_check_fn_error((input : (UInt32, UInt32, UInt32)) => {
+    let (a, b, c) = input
+    ramp_gap((a % 4800 + 1).reinterpret_as_int(), ramp_value(b), ramp_value(c)) <=
+    8.0
   })
 }
 
@@ -175,29 +167,19 @@ test "a span beyond binary32 reaches its target at once instead of NaN" {
 }
 
 ///|
-test "a duration is a whole number of ticks, rounded up; a negative or endless one is refused when prepared" {
-  assert_eq(@float_voice.Ticks::of_seconds(0.003, 48000.0).count(), 144)
-  assert_eq(@float_voice.Ticks::of_seconds(0.0, 48000.0).count(), 0)
-  assert_eq(@float_voice.Ticks::of_seconds(1.5, 1.0).count(), 2)
-}
-
-///|
-test "a duration that is negative, not finite, beyond 2^31 - 1 ticks or at a rate that is not one is refused, saying which" {
-  let seconds = (s : Double, rate : Double) => {
-    refusal(() => ignore(@float_voice.Ticks::of_seconds(s, rate)))
+test "a duration that is negative, not finite or beyond 2^31 - 1 ticks is refused, saying which" {
+  let seconds = (s : Double) => {
+    refusal(() => ignore(@float_voice.Ticks::of_seconds(s, rate())))
   }
-  assert_eq(seconds(-0.001, 48000.0), Some(Negative))
+  assert_eq(seconds(-0.001), Some(Negative))
   assert_eq(
     refusal(() => ignore(@float_voice.Ticks::of_count(-1))),
     Some(Negative),
   )
-  assert_eq(seconds(1.0e6, 48000.0), Some(TooLong))
-  assert_eq(seconds(1.0, -48000.0), Some(NotARate))
-  assert_eq(seconds(1.0, 0.0), Some(NotARate))
-  assert_eq(seconds(1.0, @double.infinity), Some(NotARate))
-  assert_eq(seconds(@double.not_a_number, 48000.0), Some(NotFinite))
-  assert_eq(seconds(@double.infinity, 48000.0), Some(NotFinite))
-  assert_eq(seconds(0.0, 48000.0), None)
+  assert_eq(seconds(1.0e6), Some(TooLong))
+  assert_eq(seconds(@double.not_a_number), Some(NotFinite))
+  assert_eq(seconds(@double.infinity), Some(NotFinite))
+  assert_eq(seconds(0.0), None)
 }
 
 ///|
@@ -215,9 +197,11 @@ test "before its first tick a ramp reads its present value exactly, also near bi
 }
 
 ///|
-test "a duration of no ticks is instant, any other is over at least one tick" {
+test "a duration is whole ticks, rounded up: none is instant, any other is over at least one tick" {
   assert_true(@float_voice.Ticks::of_count(0) is Instant)
-  assert_true(@float_voice.Ticks::of_seconds(0.0, 48000.0) is Instant)
+  assert_true(@float_voice.Ticks::of_seconds(0.0, rate()) is Instant)
   assert_true(@float_voice.Ticks::of_count(1) is Over(1))
-  assert_true(@float_voice.Ticks::of_seconds(0.003, 48000.0) is Over(144))
+  assert_true(@float_voice.Ticks::of_seconds(0.003, rate()) is Over(144))
+  let one_hz = @float_voice.SampleRate(1.0)
+  assert_true(@float_voice.Ticks::of_seconds(1.5, one_hz) is Over(2))
 }

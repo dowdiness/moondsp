@@ -45,7 +45,7 @@ TYPES = (
         ),
     ),
     # #458 stage B candidates and comparison variants. Their constructors
-    # allocate; `StepQ32::from_turns` prepares a step and aborts on NaN.
+    # allocate; `StepQ32::from_turns` prepares a step and raises on NaN.
     ("12float__voice", "7StepQ32", ("7StepQ3211from__turns",)),
     ("12float__voice", "6OscQ32", ("6OscQ326OscQ32",)),
     ("12float__voice", "7Segment", ("7Segment7resting",)),
@@ -122,7 +122,7 @@ PROTOTYPE_METHODS = {
     "7Segment": (),
     "4Ramp": ("current", "reset", "set__target", "target", "tick"),
     "8Envelope": ("configure", "stage", "level", "gate__on", "gate__off", "reset", "copy__state__from", "tick"),
-    "7OneShot": ("stage", "level", "strike", "reset", "tick"),
+    "7OneShot": ("stage", "level", "strike", "strike__at__peak", "reset", "tick"),
     "12StepSmoother": ("current", "target", "reset", "set__target", "tick"),
     "8HitVoice": ("strike", "tick", "render"),
     "8OscFloat": ("phase", "set__phase", "tick__sine"),

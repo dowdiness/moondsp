@@ -1,12 +1,12 @@
 ///|
-/// Why a setting was refused when it was prepared. Durations, sustain
-/// levels, smoothing times and phase steps are checked once, when they are
-/// made, and raise this instead of aborting; everything the render path
-/// takes was made from a setting that passed.
+/// Why a setting was refused when it was prepared. Sample rates, durations,
+/// sustain levels, smoothing times and phase steps are checked once, when
+/// they are made, and raise this instead of aborting; everything the render
+/// path takes was made from a setting that passed.
 #derive(Eq, Debug)
 pub(all) suberror InvalidSetting {
   /// NaN or an infinity, or a value that is not finite once narrowed to
-  /// `Float`.
+  /// `Float`; a sample rate that is not one is `NotARate`.
   NotFinite
   /// A duration below 0 seconds or ticks.
   Negative
@@ -17,18 +17,24 @@ pub(all) suberror InvalidSetting {
   /// A smoothing time whose share of the distance a tick is below 2⁻²⁴, so
   /// that a glide's last unit might never arrive.
   TooSlow
-  /// A value outside its range: a sustain level outside [0, 1], a pitch
-  /// drop ratio below 1.
+  /// A finite value outside its range, such as a sustain level outside
+  /// [0, 1].
   OutOfRange
 }
 
 ///|
-/// `sample_rate` if it is positive and finite.
-fn checked_rate(sample_rate : Double) -> Double raise InvalidSetting {
-  guard sample_rate > 0.0 && sample_rate < @double.infinity else {
-    raise NotARate
-  }
-  sample_rate
+/// A sample rate in Hz, positive and finite: checked once, then taken by
+/// every duration and smoothing time made at it.
+#valtype
+pub struct SampleRate {
+  priv hz : Double
+}
+
+///|
+/// Refused unless `hz` is positive and finite.
+pub fn SampleRate::SampleRate(hz : Double) -> SampleRate raise InvalidSetting {
+  guard hz > 0.0 && hz < @double.infinity else { raise NotARate }
+  { hz, }
 }
 
 ///|

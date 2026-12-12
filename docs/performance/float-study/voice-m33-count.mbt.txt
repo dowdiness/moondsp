@@ -86,6 +86,7 @@ fn main {
     // The candidate voice at 32 kHz with STRIKE's Kick and Snare
     // (`strike_patch().voice_spec`, Sapling 38ac873), converted as the
     // board's `float_tuning` converts them.
+    let rate = @float_voice.SampleRate(32000.0)
     let tuning = (
       hz : Double,
       ratio : Double,
@@ -102,15 +103,15 @@ fn main {
         pitch_drop_ratio=@math.pow(2.0, drop_semitones / 12.0),
         pitch_drop_decay_s=0.035,
         drive=1.0,
-        sample_rate=32000.0,
+        sample_rate=rate,
       )
     }
     let kick = tuning(89.34776359918588, 1.05, 0.6000000000000001, 0.5023772863019161, 12.0)
     let snare = tuning(252.7136380993477, 2.0, 4.0, 0.28250750892455095, 7.199999999999999)
-    let voice = @study.HitVoice(attack_s=0.003, sample_rate=32000.0, tuning=kick)
-    let render_voice = @study.HitVoice(attack_s=0.003, sample_rate=32000.0, tuning=kick)
-    let idle = @study.HitVoice(attack_s=0.003, sample_rate=32000.0, tuning=kick)
-    let idle_render = @study.HitVoice(attack_s=0.003, sample_rate=32000.0, tuning=kick)
+    let voice = @study.HitVoice(attack_s=0.003, sample_rate=rate, tuning=kick)
+    let render_voice = @study.HitVoice(attack_s=0.003, sample_rate=rate, tuning=kick)
+    let idle = @study.HitVoice(attack_s=0.003, sample_rate=rate, tuning=kick)
+    let idle_render = @study.HitVoice(attack_s=0.003, sample_rate=rate, tuning=kick)
     let block = FixedArray::make(256, (0.0 : Float))
     // Match Sapling's fv_strike_voice_struck / idle: one tick closure call per
     // sample, with the alternating strike in the first call of each block.

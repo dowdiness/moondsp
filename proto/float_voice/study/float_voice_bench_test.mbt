@@ -208,7 +208,10 @@ test "bench/float_voice/smoother_gliding" (b : @bench.T) {
   let fixed_high = @float_voice.StepQ32::from_turns(high.turns())
   let glide = @float_voice.StepSmoother(
     fixed_low,
-    smoothing=@float_voice.Smoothing::of_seconds(0.02, RATE),
+    smoothing=@float_voice.Smoothing::of_seconds(
+      0.02,
+      @float_voice.SampleRate(RATE),
+    ),
   )
   let production_block = FixedArray::make(BLOCK, low)
   let q32_block = FixedArray::make(BLOCK, fixed_low)

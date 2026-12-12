@@ -1,11 +1,4 @@
 ///|
-/// A struck two-operator phase-modulation voice built only from the
-/// candidates: the per-sample work of Sapling's STRIKE voice
-/// (`examples/knob_synth/strike_voice` at Sapling 1d61b1d), so a board can
-/// time it beside the `Double` voice in one firmware image. Six ramps (four
-/// unfolded steps, drive and peak depth), three envelopes, two Q0.32 sines
-/// and a `Float` drive curve; nothing in `tick` uses `Double`.
-///
 /// The settings of one hit, prepared outside the render path. Steps are in
 /// unfolded turns per sample, so pitch ramps and drops interpolate before
 /// folding; every value is narrowed to `Float` and every length rounded up
@@ -26,7 +19,7 @@ pub struct HitTuning {
 #valtype
 priv enum PitchDrop {
   NoDrop
-  Drop(Float, Float, @float_voice.Ticks)
+  Drop(step~ : Float, modulator_step~ : Float, decay~ : @float_voice.Ticks)
 }
 
 ///|
@@ -34,7 +27,8 @@ priv enum PitchDrop {
 /// the modulator's over the carrier's, `peak_turns` the peak phase
 /// modulation in turns, `pitch_drop_ratio` how far above the carrier a hit
 /// starts: 1 for no drop. Refused when a value does not stay finite in
-/// `Float`, a duration is not one, or the drop ratio is below 1.
+/// `Float`, a duration is not one (the drop's too, though no drop takes it),
+/// or the drop ratio is below 1.
 pub fn HitTuning::HitTuning(
   step_turns~ : Double,
   ratio~ : Double,
@@ -44,14 +38,17 @@ pub fn HitTuning::HitTuning(
   pitch_drop_ratio~ : Double,
   pitch_drop_decay_s~ : Double,
   drive~ : Double,
-  sample_rate~ : Double,
+  sample_rate~ : @float_voice.SampleRate,
 ) -> HitTuning raise @float_voice.InvalidSetting {
   let modulator = step_turns * ratio
   let ticks = (seconds : Double) => {
     @float_voice.Ticks::of_seconds(seconds, sample_rate)
   }
-  guard !pitch_drop_ratio.is_nan() else { raise NotFinite }
+  guard !pitch_drop_ratio.is_nan() && !pitch_drop_ratio.is_inf() else {
+    raise NotFinite
+  }
   guard pitch_drop_ratio >= 1.0 else { raise OutOfRange }
+  let drop_decay = ticks(pitch_drop_decay_s)
   {
     step: narrow(step_turns),
     modulator_step: narrow(modulator),
@@ -63,9 +60,9 @@ pub fn HitTuning::HitTuning(
       NoDrop
     } else {
       Drop(
-        narrow(step_turns * pitch_drop_ratio),
-        narrow(modulator * pitch_drop_ratio),
-        ticks(pitch_drop_decay_s),
+        step=narrow(step_turns * pitch_drop_ratio),
+        modulator_step=narrow(modulator * pitch_drop_ratio),
+        decay=drop_decay,
       )
     },
   }
@@ -73,18 +70,18 @@ pub fn HitTuning::HitTuning(
 
 ///|
 /// The carrier step a hit starts from: its drop's, or its own.
-fn HitTuning::drop_step(self : HitTuning) -> Float {
+fn HitTuning::start_step(self : HitTuning) -> Float {
   match self.pitch_drop {
-    Drop(step, _, _) => step
+    Drop(step~, ..) => step
     NoDrop => self.step
   }
 }
 
 ///|
 /// The modulator step a hit starts from: its drop's, or its own.
-fn HitTuning::drop_modulator_step(self : HitTuning) -> Float {
+fn HitTuning::start_modulator_step(self : HitTuning) -> Float {
   match self.pitch_drop {
-    Drop(_, modulator_step, _) => modulator_step
+    Drop(modulator_step~, ..) => modulator_step
     NoDrop => self.modulator_step
   }
 }
@@ -98,9 +95,14 @@ fn narrow(value : Double) -> Float raise @float_voice.InvalidSetting {
 }
 
 ///|
+/// A struck two-operator phase-modulation voice built only from the
+/// candidates: the per-sample work of Sapling's STRIKE voice
+/// (`examples/knob_synth/strike_voice` at Sapling 1d61b1d), so a board can
+/// time it beside the `Double` voice in one firmware image. Six ramps (four
+/// unfolded steps, drive and peak depth), three envelopes, two Q0.32 sines
+/// and a `Float` drive curve; nothing in `tick` uses `Double`.
 pub struct HitVoice {
   priv attack : @float_voice.Ticks
-  priv instant : @float_voice.Ticks
   priv amplitude : @float_voice.OneShot
   priv depth : @float_voice.OneShot
   priv pitch_drop : @float_voice.OneShot
@@ -119,21 +121,20 @@ pub struct HitVoice {
 /// drive and peak depth glide to a new hit's in the same time.
 pub fn HitVoice::HitVoice(
   attack_s~ : Double,
-  sample_rate~ : Double,
+  sample_rate~ : @float_voice.SampleRate,
   tuning~ : HitTuning,
 ) -> HitVoice raise @float_voice.InvalidSetting {
   let attack = @float_voice.Ticks::of_seconds(attack_s, sample_rate)
   let ramp = (value : Float) => @float_voice.Ramp(value, length=attack)
   {
     attack,
-    instant: @float_voice.Ticks::of_count(0),
     amplitude: @float_voice.OneShot(),
     depth: @float_voice.OneShot(),
     pitch_drop: @float_voice.OneShot(),
     pitch: ramp(tuning.step),
     modulator_pitch: ramp(tuning.modulator_step),
-    drop_pitch: ramp(tuning.drop_step()),
-    drop_modulator_pitch: ramp(tuning.drop_modulator_step()),
+    drop_pitch: ramp(tuning.start_step()),
+    drop_modulator_pitch: ramp(tuning.start_modulator_step()),
     drive: ramp(tuning.drive),
     peak: ramp(tuning.peak),
     carrier: @float_voice.OscQ32(),
@@ -144,33 +145,36 @@ pub fn HitVoice::HitVoice(
 ///|
 /// Strike with `tuning`, as STRIKE's `Voice::strike`: from silence the
 /// pitch and drive move at once, otherwise they glide; amplitude and depth
-/// rise from where they are.
+/// rise from where they are. Silence is a level of 0, as in STRIKE: an idle
+/// voice, or one struck but not yet played, so a second strike before a
+/// tick sounds as that strike alone.
 pub fn HitVoice::strike(self : HitVoice, tuning : HitTuning) -> Unit {
-  let from_silence = self.amplitude.stage() is Idle
+  let from_silence = self.amplitude.level() == 0.0
   if from_silence {
     self.pitch.reset(tuning.step)
     self.modulator_pitch.reset(tuning.modulator_step)
-    self.drop_pitch.reset(tuning.drop_step())
-    self.drop_modulator_pitch.reset(tuning.drop_modulator_step())
+    self.drop_pitch.reset(tuning.start_step())
+    self.drop_modulator_pitch.reset(tuning.start_modulator_step())
     self.drive.reset(tuning.drive)
   } else {
     self.pitch.set_target(tuning.step)
     self.modulator_pitch.set_target(tuning.modulator_step)
-    self.drop_pitch.set_target(tuning.drop_step())
-    self.drop_modulator_pitch.set_target(tuning.drop_modulator_step())
+    self.drop_pitch.set_target(tuning.start_step())
+    self.drop_modulator_pitch.set_target(tuning.start_modulator_step())
     self.drive.set_target(tuning.drive)
   }
-  if self.depth.stage() is Idle {
+  if self.depth.level() == 0.0 {
     self.peak.reset(tuning.peak)
   } else {
     self.peak.set_target(tuning.peak)
   }
   match tuning.pitch_drop {
-    Drop(_, _, decay) =>
-      self.pitch_drop.strike(
-        attack=if from_silence { self.instant } else { self.attack },
-        decay~,
-      )
+    Drop(decay~, ..) =>
+      if from_silence {
+        self.pitch_drop.strike_at_peak(decay~)
+      } else {
+        self.pitch_drop.strike(attack=self.attack, decay~)
+      }
     NoDrop => self.pitch_drop.reset()
   }
   self.amplitude.strike(attack=self.attack, decay=tuning.amplitude_decay)
@@ -192,18 +196,21 @@ pub fn HitVoice::tick(self : HitVoice) -> Float {
   let modulation = self.modulator.tick_sine(
     step=@float_voice.StepQ32::from_turns_float(modulator_turns),
   )
+  // A depth envelope idle before its tick plays 0: there is no modulation
+  // to read the carrier at, and an offset of 0 would read the same sample.
+  // Its stage after the tick does not say so: the last tick of an attack
+  // with an instant decay plays 1 and leaves it idle.
+  let modulated = !(self.depth.stage() is Idle)
   let depth = self.depth.tick()
   let peak = self.peak.tick()
   let carrier_step = @float_voice.StepQ32::from_turns_float(carrier_turns)
-  // With the depth envelope idle there is no modulation to read the carrier
-  // at: an offset of 0 would read the same sample.
-  let carrier = if self.depth.stage() is Idle {
-    self.carrier.tick_sine(step=carrier_step)
-  } else {
+  let carrier = if modulated {
     self.carrier.tick_sine_offset(
       step=carrier_step,
       phase_offset_turns=depth * peak * modulation,
     )
+  } else {
+    self.carrier.tick_sine(step=carrier_step)
   }
   let raw = self.amplitude.tick() * carrier
   let drive = self.drive.tick()

@@ -339,10 +339,11 @@ def web(tmp):
             r"\bnew\s+\w+"
             r"|\$make_array_len_and_init\s*\("
             r"|=>"
-            r"|(?:^|[=(:,]|\breturn)\s*\[[^\]\n]*\]"
+            r"|(?:^|[=(:,?]|&&|\|\||\breturn)\s*\[[^\]\n]*\]"
             # A ':' right after a name or number is a label (moonc's `_L: {`
-            # blocks, `case 1: {`), not a value position.
-            r"|(?:^|[=(,]|(?<![\w$]):|\breturn)\s*\{\s*[A-Za-z_$][\w$]*\s*:"
+            # blocks, `case 1: {`), not a value position; after a '?' or a
+            # space it is a ternary branch, where moonc builds tuples.
+            r"|(?:^|[=(,?]|(?<![\w$]):|&&|\|\||\breturn)\s*\{\s*[A-Za-z_$][\w$]*\s*:"
         )
         allocs = len(re.findall(alloc_pattern, body))
         print(f"| `{web_short(name)}` | {fround} | {allocs} |")

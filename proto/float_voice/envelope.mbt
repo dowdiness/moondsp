@@ -22,7 +22,7 @@ pub struct SustainLevel {
 pub fn SustainLevel::SustainLevel(
   level : Double,
 ) -> SustainLevel raise InvalidSetting {
-  guard !level.is_nan() else { raise NotFinite }
+  guard !level.is_nan() && !level.is_inf() else { raise NotFinite }
   guard level >= 0.0 && level <= 1.0 else { raise OutOfRange }
   { level: Float::from_double(level), }
 }
@@ -63,7 +63,7 @@ pub fn Envelope::Envelope(
   sustain~ : SustainLevel,
   release~ : Ticks,
 ) -> Envelope {
-  let env : Envelope = {
+  {
     attack,
     decay,
     sustain,
@@ -72,8 +72,6 @@ pub fn Envelope::Envelope(
     level_at_release: 0.0,
     segment: Segment::resting(0.0),
   }
-  env.enter(Idle)
-  env
 }
 
 ///|
@@ -119,9 +117,7 @@ pub fn Envelope::gate_off(self : Envelope) -> Unit {
 
 ///|
 pub fn Envelope::reset(self : Envelope) -> Unit {
-  self.level_at_release = 0.0
-  self.segment.rest(0.0)
-  self.stage = Idle
+  self.enter(Idle)
 }
 
 ///|
@@ -169,8 +165,8 @@ fn next_stage(stage : Stage) -> Stage {
 
 ///|
 /// From the present level, head for `end` in a stage that runs from `start`
-/// to `end` in `length` ticks. False, resting at `end`, when there is
-/// nothing left to cover.
+/// to `end` in `length` ticks. False, resting at `end`, when the stage is
+/// instant or has nothing left to cover.
 fn Envelope::move_to(
   self : Envelope,
   start : Float,
@@ -178,11 +174,13 @@ fn Envelope::move_to(
   length : Ticks,
 ) -> Bool {
   let level = self.segment.value()
-  // The share of the stage still to cover; NaN or not positive when none.
+  // The share of the stage still to cover, in (0, 1] when there is some. It
+  // is NaN or not positive when there is none, and infinite for a decay to a
+  // sustain level of 1, which never rises from a lower level.
   let share = (end - level) / (end - start)
   match length {
-    Over(length) if share > 0.0 => {
-      self.segment.start(level, end, ticks_for(share, length))
+    Over(ticks) if share > 0.0 && share <= 1.0 => {
+      self.segment.start(level, end, ticks_for(share, ticks))
       true
     }
     _ => {

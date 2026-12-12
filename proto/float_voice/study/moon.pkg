@@ -11,5 +11,6 @@ import {
 import {
   "dowdiness/moondsp/dsp",
   "moonbitlang/core/bench",
+  "moonbitlang/core/double",
   "moonbitlang/quickcheck" @qc,
 } for "test"

@@ -14,7 +14,7 @@ fn tuning(hz : Double, drop : Double) -> @study.HitTuning {
     pitch_drop_ratio=drop,
     pitch_drop_decay_s=0.035,
     drive=1.5,
-    sample_rate=48000.0,
+    sample_rate=@float_voice.SampleRate(48000.0),
   ) catch {
     _ => abort("a probe setting was refused")
   }
@@ -25,7 +25,7 @@ let tunings : FixedArray[@study.HitTuning] = [tuning(89.35, 2.0), tuning(252.7, 
 
 ///|
 let four : FixedArray[@study.HitVoice] = FixedArray::makei(4, i => {
-  @study.HitVoice(attack_s=0.003, sample_rate=48000.0, tuning=tunings[i % 2]) catch {
+  @study.HitVoice(attack_s=0.003, sample_rate=@float_voice.SampleRate(48000.0), tuning=tunings[i % 2]) catch {
     _ => abort("a probe setting was refused")
   }
 })
@@ -68,6 +68,19 @@ pub fn run_render_4_same(n : Int) -> Float {
     for v in four {
       v.strike(tunings[0])
       v.render(block)
+    }
+  }
+  block[0]
+}
+
+///|
+pub fn run_inline_4_same(n : Int) -> Float {
+  for _ in 0..<n {
+    for v in four {
+      v.strike(tunings[0])
+      for j in 0..<256 {
+        block[j] = v.tick()
+      }
     }
   }
   block[0]

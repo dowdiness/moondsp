@@ -106,3 +106,9 @@ fn refusal(
     _ => None
   }
 }
+
+///|
+/// The tests' sample rate as the candidates take it.
+fn rate() -> @float_voice.SampleRate raise @float_voice.InvalidSetting {
+  @float_voice.SampleRate(RATE)
+}
