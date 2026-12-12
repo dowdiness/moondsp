@@ -1,45 +1,66 @@
 ///|
-/// A straight line to `end` that arrives after `left` more ticks: tick by
-/// tick it returns `end − left·step`. Counting down to the end, rather than
-/// adding steps from the start, nothing accumulates: the last tick is `end`
-/// exactly, the values move monotonically, and no value passes `end`. At
-/// rest (`left == 0`) it holds `end`. Ramps and envelope stages are both
-/// segments.
+/// A straight line from `from` to `end` in `ticks` ticks: tick by tick it
+/// returns `end − left·step`, `left` counting down from `ticks`. Counting
+/// down to the end, rather than adding steps from the start, nothing
+/// accumulates: the last tick is `end` exactly, the values move
+/// monotonically, and no value passes `end`. Before its first tick it reads
+/// `from` exactly; at rest (`left == ticks == 0`) it holds `end`. Ramps and
+/// envelope stages are both segments.
 struct Segment {
+  mut from : Float
   mut end : Float
   mut step : Float
+  mut ticks : Int32
   mut left : Int32
 }
 
 ///|
 fn Segment::resting(value : Float) -> Segment {
-  { end: value, step: 0.0, left: 0, }
+  { from: value, end: value, step: 0.0, ticks: 0, left: 0, }
 }
 
 ///|
 /// Hold `value` until the next start.
 fn Segment::rest(self : Segment, value : Float) -> Unit {
+  self.from = value
   self.end = value
   self.step = 0.0
+  self.ticks = 0
   self.left = 0
 }
 
 ///|
-/// Arrive at `end` in `ticks` ticks of `step` each; `ticks` is at least 1.
+/// From `from`, arrive at `end` in `ticks` ticks of `(end − from) / ticks`.
+/// False, resting at `end`, when that step is not finite: no ticks, or a
+/// span beyond binary32 range.
 fn Segment::start(
   self : Segment,
+  from : Float,
   end : Float,
-  step : Float,
   ticks : Int32,
-) -> Unit {
+) -> Bool {
+  let step = (end - from) / Float::from_int(ticks)
+  guard step.is_finite() else {
+    self.rest(end)
+    return false
+  }
+  self.from = from
   self.end = end
   self.step = step
+  self.ticks = ticks
   self.left = ticks
+  true
 }
 
 ///|
+/// The present value: `from` before the first tick, then the last value
+/// played.
 fn Segment::value(self : Segment) -> Float {
-  self.end - Float::from_int(self.left) * self.step
+  if self.left == self.ticks {
+    self.from
+  } else {
+    self.end - Float::from_int(self.left) * self.step
+  }
 }
 
 ///|
@@ -89,9 +110,7 @@ pub fn Ticks::count(self : Ticks) -> Int32 {
 /// per target; per tick one conversion, one multiply and one subtraction
 /// while moving, one comparison at rest. The line stays between its ends
 /// while `1/length` exceeds about three binary32 rounding steps, about 2²²
-/// ticks. A span beyond binary32 range has no line: the ramp jumps. Near
-/// that range, where `length · step` rounds past the largest binary32 value,
-/// the value read before the first tick can be infinite.
+/// ticks. A span beyond binary32 range has no line: the ramp jumps.
 pub struct Ramp {
   priv segment : Segment
   priv length : Int32
@@ -124,13 +143,8 @@ pub fn Ramp::reset(self : Ramp, value : Float) -> Unit {
 /// already the target.
 pub fn Ramp::set_target(self : Ramp, value : Float) -> Unit {
   guard value != self.segment.end else { return }
-  // A zero length or a span beyond binary32 range gives no finite step.
-  let step = (value - self.segment.value()) / Float::from_int(self.length)
-  if !step.is_finite() {
-    self.segment.rest(value)
-  } else {
-    self.segment.start(value, step, self.length)
-  }
+  // A zero length gives no finite step: the ramp jumps.
+  ignore(self.segment.start(self.segment.value(), value, self.length))
 }
 
 ///|

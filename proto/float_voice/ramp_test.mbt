@@ -194,3 +194,17 @@ test "panic: a duration of NaN seconds" {
 test "panic: an endless duration" {
   ignore(@float_voice.Ticks::of_seconds(@double.infinity, 48000.0))
 }
+
+///|
+test "before its first tick a ramp reads its present value exactly, also near binary32's limit" {
+  let ramp = @float_voice.Ramp(
+    -1.7014117e38,
+    length=@float_voice.Ticks::of_count(25),
+  )
+  ramp.set_target(1.7014117e38)
+  // 25 · step rounds past the largest binary32 value.
+  assert_eq(ramp.current(), -1.7014117e38)
+  ramp.set_target(0.0)
+  assert_eq(ramp.current(), -1.7014117e38)
+  assert_true(ramp.tick().is_finite())
+}

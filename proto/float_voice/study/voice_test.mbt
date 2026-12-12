@@ -16,9 +16,10 @@
 // from silence, and only with stage lengths `Adsr` reaches exactly (powers of
 // two in samples, with the hits' decays set to match), where it passes.
 // Strikes while ringing, held to it in the first run, are now measured only:
-// a stage that restarts from a ringing level has its line anchored at its
-// end, while `Adsr` adds from the ringing level; the two differ by less than
-// one stage step, and phase modulation scales that into the carrier.
+// a stage that restarts from a ringing level takes ⌈share · length⌉ ticks to
+// its end, while `Adsr` adds whole-stage steps from the ringing level; the
+// two differ by less than one stage step, and phase modulation scales that
+// into the carrier.
 
 ///|
 /// The largest difference over `count` samples after striking both voices.
@@ -68,7 +69,7 @@ test "measured: after-strike differences in dBFS, exact lengths then STRIKE's" {
   inspect(
     strike_differences(exact_timing()).map(one_decimal).join(" "),
     content=(
-      #|-119.5 -31.8 -42.1
+      #|-119.5 -34.3 -42.4
     ),
   )
   inspect(

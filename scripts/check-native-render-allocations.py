@@ -155,7 +155,6 @@ EXPECTED_INLINED = {
     for method_name in method_names
 }
 EXPECTED_INLINED.update({
-    ("8Envelope", "level"): "inlined into HitVoice::strike; audited from the caller",
     ("7StepQ32", "of__units"): "inlined into StepSmoother::tick; audited from the caller",
 })
 REQUIRED = (

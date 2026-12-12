@@ -2,7 +2,7 @@
 // whole stage takes its length in ticks, and `Adsr` takes the same within
 // one tick; levels within a stage are monotone and stay within one stage
 // step (plus 1e-6) of `Adsr`'s; zero-length stages pass in the same tick; a
-// retrigger keeps the stage's rate from the interrupted level; and a
+// stage restarted partway starts from the interrupted level; and a
 // normalized level stays within 1e-6 of the ideal line (migration.md).
 
 ///|
@@ -159,7 +159,7 @@ test "zero-length stages pass in the same tick" {
 }
 
 ///|
-test "after an attack, a zero-length decay waits for the next tick, as Adsr does" {
+test "after an attack, a zero-length decay passes in the same tick, as on a gate; Adsr waits one tick" {
   let env = envelope(4, 0, 0.5, 4)
   let production = production_adsr(4, 0, 0.5, 4)
   env.gate_on()
@@ -167,35 +167,22 @@ test "after an attack, a zero-length decay waits for the next tick, as Adsr does
   for _ in 0..<4 {
     assert_eq(env.tick(), production.tick())
   }
-  // The attack's last tick played 1: that is the level reported, released
-  // from and copied until the next tick.
-  assert_eq(env.level(), 1.0)
-  assert_eq(env.stage(), Decay)
-  let copy = envelope(4, 8, 0.5, 4)
-  copy.copy_state_from(env)
-  assert_eq(copy.tick(), 0.9375)
-  env.gate_off()
-  production.gate_off()
-  let levels = Array::makei(5, _ => env.tick())
-  assert_eq(levels, Array::makei(5, _ => production.tick()))
-  assert_eq(levels, [0.75, 0.5, 0.25, 0.0, 0.0])
-}
-
-///|
-test "after an attack, a zero-length decay ends on the next tick at the sustain level" {
-  let env = envelope(4, 0, 0.5, 4)
-  let production = production_adsr(4, 0, 0.5, 4)
-  env.gate_on()
-  production.gate_on()
-  let levels = Array::makei(6, _ => env.tick())
-  assert_eq(levels, Array::makei(6, _ => production.tick()))
-  assert_eq(levels, [0.25, 0.5, 0.75, 1.0, 0.5, 0.5])
+  // The attack's last tick played 1 and the envelope is already at the
+  // sustain level: that is what it reports, releases from and copies.
   assert_eq(env.stage(), Sustain)
   assert_eq(env.level(), 0.5)
+  let copy = envelope(4, 8, 0.5, 4)
+  copy.copy_state_from(env)
+  assert_eq(copy.tick(), 0.5)
+  // `Adsr` still reports 1 in its decay for one more tick, and releases from
+  // it.
+  assert_true(production.stage() is Decay)
+  env.gate_off()
+  assert_eq(Array::makei(5, _ => env.tick()), [0.375, 0.25, 0.125, 0.0, 0.0])
 }
 
 ///|
-test "a retrigger keeps the attack's rate from the interrupted level, within one step of Adsr, and ends on 1" {
+test "a retrigger starts from the interrupted level, takes the attack's share of its length, within one step of Adsr, and ends on 1" {
   let env = envelope(4, 0, 0.5, 4)
   let production = production_adsr(4, 0, 0.5, 4)
   env.gate_on()
@@ -209,11 +196,11 @@ test "a retrigger keeps the attack's rate from the interrupted level, within one
   inspect(env.level(), content="0.125")
   env.gate_on()
   production.gate_on()
-  // From 0.125 at 1/4 a tick: ⌈3.5⌉ = 4 ticks, the line anchored at 1. Adsr
-  // adds from 0.125 instead: 0.375, 0.625, 0.875, then 1.
+  // From 0.125, 7/8 of the attack is left: ⌈3.5⌉ = 4 ticks of 0.875 / 4.
+  // Adsr adds 1/4 from 0.125 instead: 0.375, 0.625, 0.875, then 1.
   let levels = Array::makei(5, _ => env.tick())
   let production_levels = Array::makei(5, _ => production.tick())
-  assert_eq(levels, [0.25, 0.5, 0.75, 1.0, 0.5])
+  assert_eq(levels, [0.34375, 0.5625, 0.78125, 1.0, 0.5])
   assert_true(
     levels.zip(production_levels).all(pair => (pair.0 - pair.1).abs() <= 0.25),
   )
@@ -274,7 +261,7 @@ test "a 60 s decay at 32 kHz ends after exactly 1,920,000 ticks on 0, within 1e-
 }
 
 ///|
-test "a retrigger keeps the level it was played at, so a release at once starts from it" {
+test "a retrigger starts from the level it was played at, so a release at once starts from it" {
   let env = envelope(4, 0, 0.5, 4)
   env.gate_on()
   ignore(env.tick())
@@ -284,8 +271,7 @@ test "a retrigger keeps the level it was played at, so a release at once starts 
   }
   assert_eq(env.level(), 0.125)
   env.gate_on()
-  // The attack's line is anchored at 1, four ticks of 1/4 away, but the
-  // level is still the one just played.
+  // The attack's line starts at the level just played.
   assert_eq(env.level(), 0.125)
   env.gate_off()
   assert_true(env.stage() == Release)
@@ -294,7 +280,7 @@ test "a retrigger keeps the level it was played at, so a release at once starts 
 }
 
 ///|
-test "a copy into another attack length keeps the copied level until it ticks" {
+test "a copy into another attack length starts from the copied level" {
   let source = envelope(10, 10, 0.0, 10)
   source.gate_on()
   for _ in 0..<5 {
