@@ -24,8 +24,8 @@ let default_test_sampler : SamplerVoice = {
   decay: 0.0,
   sustain: 1.0,
   release: 0.01,
-  lpf_hz: 8000.0,
-  lpf_q: 0.707,
+  lowpass_cutoff_hz: 8000.0,
+  lowpass_q: 0.707,
   level: 1.0,
   voices: 4,
 }
@@ -38,8 +38,8 @@ fn test_voice(_ : @sound.Instrument) -> NoteVoice {
     decay: 0.1,
     sustain: 0.7,
     release: 0.3,
-    lpf_hz: 8000.0,
-    lpf_q: 0.707,
+    lowpass_cutoff_hz: 8000.0,
+    lowpass_q: 0.707,
     level: 1.0,
     voices: 12,
   }
@@ -258,19 +258,19 @@ test "a player counts the non-finite samples its voices' graphs replaced" {
 
 ///|
 /// Energy of `blocks` blocks of a sampler note on sample 0 of the context's
-/// store, with its low-pass at `lpf_hz` and its voice gain at `gain`. The
+/// store, with its low-pass at `lowpass_cutoff_hz` and its voice gain at `gain`. The
 /// note's controls are set by key, so the pool is tested without a score.
 fn sampler_energy(
   pool : @moondsp.VoicePool,
   _ctx : @moondsp.DspContext,
-  lpf_hz~ : Double = 18000.0,
+  lowpass_cutoff_hz~ : Double = 18000.0,
   gain~ : Double = 1.0,
   blocks~ : Int32 = 8,
 ) -> Double raise {
   pool.silence_all()
   let controls : Map[@moondsp.Control, Double] = Map([
     (SampleNumber, 0.0),
-    (Lpf, lpf_hz),
+    (Lpf, lowpass_cutoff_hz),
     (Gain, gain),
   ])
   assert_true(pool.note_on(controls).is_started())
@@ -305,8 +305,8 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
       decay: 0.0,
       sustain: 1.0,
       release: 0.01,
-      lpf_hz: 8000.0,
-      lpf_q: 0.707,
+      lowpass_cutoff_hz: 8000.0,
+      lowpass_q: 0.707,
       level: 1.0,
       voices: 4,
     } : SamplerVoice).to_patch()
@@ -336,7 +336,7 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
   assert_true(samples.commit())
   assert_true(samples.has(id=0))
   let open = sampler_energy(pool, ctx)
-  let filtered = sampler_energy(pool, ctx, lpf_hz=300.0)
+  let filtered = sampler_energy(pool, ctx, lowpass_cutoff_hz=300.0)
   let quieter = sampler_energy(pool, ctx, gain=0.5)
   assert_true(open > 1.0)
   assert_true(filtered < open * 0.2)
@@ -463,7 +463,7 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
   let voice : NoteVoice = {
     ..test_voice(@sound.Instrument::all()[0]),
     waveform: Saw,
-    lpf_q: 2.0,
+    lowpass_q: 2.0,
   }
   let spelled = () => {
     try! VoicePatch::build(voices=12, b => {
@@ -597,7 +597,7 @@ test "Sounds::new parses voice parameters and rejects invalid fields or non-posi
     fail("a sustain above 1 parses")
   }
   assert_true(instrument == bass && refused(error, Sustain, 2.0))
-  guard sounds_error(only_bass(v => { ..v, lpf_q: 0.0, }))
+  guard sounds_error(only_bass(v => { ..v, lowpass_q: 0.0, }))
     is Some(InvalidInstrumentVoice(instrument, error)) else {
     fail("a low-pass Q of 0 parses")
   }

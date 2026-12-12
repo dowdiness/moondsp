@@ -152,7 +152,7 @@ test "each event plays on the pool its sound routes to" {
     @scheduler.PlaybackSnapshot::pattern(doc.lower().looping().unwrap()),
   )
   let output = @moondsp.StereoBuffer::filled(128)
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(drum.active_voice_count(), 1)
   @debug.assert_eq(synth.active_voice_count(), 1)
   @debug.assert_eq(sched.active_note_count(), 2)
@@ -207,7 +207,7 @@ test "a scheduler counts the samples its mix of pools overflows" {
   let left = output.left()
   let right = output.right()
   assert_eq(sched.last_sanitized_count(), 0)
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   assert_eq(drum.last_sanitized_count(), 0)
   assert_eq(synth.last_sanitized_count(), 0)
   assert_eq(sched.last_sanitized_count(), 256)
@@ -305,7 +305,7 @@ test "render_block: pending snapshot commits at block boundary" {
   )
   assert_nothing_playing(sched)
   @debug.assert_eq(pool.active_voice_count(), 0)
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(pool.active_voice_count(), 1)
   @debug.assert_eq(sched.active_note_count(), 1)
   @debug.assert_eq(sched.sample_counter(), 128L)
@@ -322,7 +322,7 @@ test "Release detaches the note while its tail finishes sounding" {
       note_snapshot(root.value(), 60.0).looping().unwrap(),
     ),
   )
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   let outcome = pattern_effect(
     sched,
     @scheduler.PatternVoiceScope::node(root),
@@ -330,9 +330,9 @@ test "Release detaches the note while its tail finishes sounding" {
   )
   @debug.assert_eq(outcome.detached_note_count, 1)
   @debug.assert_eq(sched.active_note_count(), 0)
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   assert_true(buffer_abs_sum(left) > 0.0)
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(buffer_abs_sum(left) + buffer_abs_sum(right), 0.0)
 }
 
@@ -352,8 +352,8 @@ test "Rejected retune preserves audio and the previously queued snapshot" {
   reference.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(playing.looping().unwrap()),
   )
-  assert_true(sched.render_block(output~) is Completed)
-  assert_true(reference.render_block(output=expected_output) is Completed)
+  assert_true(sched.process(output~) is Completed)
+  assert_true(reference.process(output=expected_output) is Completed)
   let pending = silence_snapshot("already-queued")
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(pending.looping().unwrap()),
@@ -377,15 +377,15 @@ test "Rejected retune preserves audio and the previously queued snapshot" {
     )
     is PatchRejected,
   )
-  assert_true(sched.render_block(output~) is Completed)
-  assert_true(reference.render_block(output=expected_output) is Completed)
+  assert_true(sched.process(output~) is Completed)
+  assert_true(reference.process(output=expected_output) is Completed)
   for i in 0..<left.length() {
     @debug.assert_eq(left.get(i), expected_left.get(i))
     @debug.assert_eq(right.get(i), expected_right.get(i))
   }
   // Cross the next cycle onset and the old note's release tail.
   for _ in 0..<760 {
-    assert_true(sched.render_block(output~) is Completed)
+    assert_true(sched.process(output~) is Completed)
   }
   @debug.assert_eq(sched.active_note_count(), 0)
   @debug.assert_eq(buffer_abs_sum(left) + buffer_abs_sum(right), 0.0)
@@ -404,7 +404,7 @@ test "Song layer selection does not cross section boundaries" {
       note_snapshot("unrelated", 72.0).looping().unwrap(),
     ),
   )
-  assert_true(reference.render_block(output=expected_output) is Completed)
+  assert_true(reference.process(output=expected_output) is Completed)
   let layer = lid("shared-layer")
   let selected = try! @song.Section(
     id=sid("selected"),
@@ -436,16 +436,16 @@ test "Song layer selection does not cross section boundaries" {
     ),
   ])
   sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::song(song))
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   let outcome = song_effect(
     sched,
     @scheduler.SongVoiceScope::layer(sid("selected"), layer),
-    @scheduler.ActiveVoiceEffect::Kill,
+    @scheduler.ActiveVoiceEffect::Silence,
   )
   @debug.assert_eq(outcome.detached_note_count, 1)
   @debug.assert_eq(sched.active_note_count(), 1)
-  assert_true(sched.render_block(output~) is Completed)
-  assert_true(reference.render_block(output=expected_output) is Completed)
+  assert_true(sched.process(output~) is Completed)
+  assert_true(reference.process(output=expected_output) is Completed)
   assert_true(buffer_abs_sum(expected_left) > 0.0)
   for i in 0..<left.length() {
     @debug.assert_eq(left.get(i), expected_left.get(i))
@@ -469,7 +469,7 @@ test "Retune preflights later voices before mutating the first voice" {
         note_snapshot(root.value(), 60.0).looping().unwrap(),
       ),
     )
-    assert_true(s.render_block(output~) is Completed)
+    assert_true(s.process(output~) is Completed)
     // Old voices have an ADSR named `env`; new voices name theirs `gate`.
     // Old voices bind Gain to their voice frame, which takes every value;
     // new voices bind it to their envelope depth, which takes no NaN.
@@ -496,7 +496,7 @@ test "Retune preflights later voices before mutating the first voice" {
     s.queue_playback_snapshot(
       @scheduler.PlaybackSnapshot::pattern(quick.lower().looping().unwrap()),
     )
-    assert_true(s.render_block(output~) is Completed)
+    assert_true(s.process(output~) is Completed)
   }
   @debug.assert_eq(sched.active_note_count(), 2)
   // The original voice takes the NaN gain; the new voice refuses it.
@@ -510,8 +510,8 @@ test "Retune preflights later voices before mutating the first voice" {
     )
     is PatchRejected,
   )
-  assert_true(sched.render_block(output~) is Completed)
-  assert_true(reference.render_block(output=expected_output) is Completed)
+  assert_true(sched.process(output~) is Completed)
+  assert_true(reference.process(output=expected_output) is Completed)
   for i in 0..<left.length() {
     @debug.assert_eq(left.get(i), expected_left.get(i))
     @debug.assert_eq(right.get(i), expected_right.get(i))
@@ -535,14 +535,14 @@ test "a voice control batch of negative capacity is refused" {
 ///|
 test "render_block: queued snapshot does not backfill past onsets" {
   let (pool, sched, output) = make_test_sched()
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(sched.sample_counter(), 128L)
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(
       note_snapshot("late_snapshot_note", 60.0).looping().unwrap(),
     ),
   )
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(pool.active_voice_count(), 0)
   @debug.assert_eq(sched.active_note_count(), 0)
   @debug.assert_eq(sched.sample_counter(), 256L)
@@ -556,7 +556,7 @@ test "render_block: silent edit lets active note ring" {
       note_snapshot("ring_note", 60.0).looping().unwrap(),
     ),
   )
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(pool.active_voice_count(), 1)
   @debug.assert_eq(sched.active_note_count(), 1)
   sched.queue_playback_snapshot(
@@ -564,7 +564,7 @@ test "render_block: silent edit lets active note ring" {
       silence_snapshot("ring_silence").looping().unwrap(),
     ),
   )
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(pool.active_voice_count(), 1)
   @debug.assert_eq(sched.active_note_count(), 1)
 }
@@ -582,7 +582,7 @@ test "render_block: multiple pending snapshots keep the latest" {
       silence_snapshot("coalesced_silence").looping().unwrap(),
     ),
   )
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(pool.active_voice_count(), 0)
   @debug.assert_eq(sched.active_note_count(), 0)
 }
@@ -595,7 +595,7 @@ test "render_block: pending song snapshot commits at block boundary" {
   let song = scheduler_song([@song.SongPart(id=main_id, section~)])
   sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::song(song))
   assert_nothing_playing(sched)
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   let outcome = song_effect(
     sched,
     @scheduler.SongVoiceScope::occurrence(main_id),
@@ -615,7 +615,7 @@ test "render_block: song content replacement commits at block boundary" {
   let section = scheduler_section(section_id, 60.0)
   let doc = scheduler_song([@song.SongPart(id=main_id, section~)])
   sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::song(doc))
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   let edited_section = try! @song.Section(
     id=sid(section_id),
     length_cycles=@time.Rational::from_int(1),
@@ -630,7 +630,7 @@ test "render_block: song content replacement commits at block boundary" {
     @song.SongPart(id=main_id, section=edited_section),
   ])
   sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::song(edited))
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(sched.sample_counter(), 256L)
 }
 
@@ -647,11 +647,11 @@ test "render_block: earlier song onset does not backfill past events" {
     ),
   ])
   sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::song(doc))
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(pool.active_voice_count(), 0)
   let edited = scheduler_song([@song.SongPart(id=main_id, section~)])
   sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::song(edited))
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(pool.active_voice_count(), 0)
   @debug.assert_eq(sched.active_note_count(), 0)
   @debug.assert_eq(sched.sample_counter(), 256L)
@@ -664,7 +664,7 @@ test "render_block: moving a song occurrence lets an active note ring" {
   let section = scheduler_section("section:ring", 60.0)
   let doc = scheduler_song([@song.SongPart(id=main_id, section~)])
   sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::song(doc))
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(pool.active_voice_count(), 1)
   @debug.assert_eq(sched.active_note_count(), 1)
   let edited = scheduler_song([
@@ -675,7 +675,7 @@ test "render_block: moving a song occurrence lets an active note ring" {
     ),
   ])
   sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::song(edited))
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(pool.active_voice_count(), 1)
   @debug.assert_eq(sched.active_note_count(), 1)
 }
@@ -695,7 +695,7 @@ test "render_block: multiple pending song snapshots keep the latest" {
   ])
   sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::song(first))
   sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::song(latest))
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(pool.active_voice_count(), 0)
   @debug.assert_eq(sched.active_note_count(), 0)
 }
@@ -721,7 +721,7 @@ test "a later queued snapshot replaces an earlier one in the one pending slot" {
   )
   sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::song(song))
   assert_eq(sched.active_note_count(), 0)
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(pool.active_voice_count(), 0)
   @debug.assert_eq(sched.active_note_count(), 0)
   assert_eq(buffer_abs_sum(left) + buffer_abs_sum(right), 0.0)
@@ -729,16 +729,16 @@ test "a later queued snapshot replaces an earlier one in the one pending slot" {
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(pattern.looping().unwrap()),
   )
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(sched.pending_material_change_count(), 1)
   // A cycle is 96,000 samples at 120 BPM, 750 blocks.
   for _ in 1..<751 {
-    assert_true(sched.render_block(output~) is Completed)
+    assert_true(sched.process(output~) is Completed)
   }
   @debug.assert_eq(sched.pending_material_change_count(), 0)
   @debug.assert_eq(sched.active_note_count(), 1)
   for _ in 751..<1501 {
-    assert_true(sched.render_block(output~) is Completed)
+    assert_true(sched.process(output~) is Completed)
   }
   // Only the pattern's cycle-2 note sounds; the song never started.
   @debug.assert_eq(sched.pending_material_change_count(), 0)
@@ -774,7 +774,7 @@ test "render_block: empty pattern triggers no voices" {
     id=pid("played"),
   )
   play(sched, pat)
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(pool.active_voice_count(), 0)
   @debug.assert_eq(sched.active_note_count(), 0)
 }
@@ -787,11 +787,11 @@ test "render_block: fast(2) triggers two voices per cycle" {
     factor=scale(2),
   )
   play(sched, pat)
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   assert_true(pool.active_voice_count() >= 1)
   let mut voices_seen = pool.active_voice_count()
   for _i = 1; _i < 376; _i = _i + 1 {
-    assert_true(sched.render_block(output~) is Completed)
+    assert_true(sched.process(output~) is Completed)
     if pool.active_voice_count() > voices_seen {
       voices_seen = pool.active_voice_count()
     }
@@ -804,10 +804,10 @@ test "render_block: gate-off is sent within the block containing the endpoint" {
   let (_, sched, output) = make_test_sched()
   let note_pat = note_doc(pid("played"), 60.0)
   play(sched, note_pat)
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   stop(sched)
   for _i = 0; _i < 750; _i = _i + 1 {
-    assert_true(sched.render_block(output~) is Completed)
+    assert_true(sched.process(output~) is Completed)
   }
   @debug.assert_eq(sched.sample_counter(), 96128L)
   @debug.assert_eq(sched.active_note_count(), 0)
@@ -825,14 +825,14 @@ test "render_block: gate ratio ends a note before its next onset" {
     ),
   )
   play(sched, pat)
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   stop(sched)
   for _ in 0..<92 {
-    assert_true(sched.render_block(output~) is Completed)
+    assert_true(sched.process(output~) is Completed)
   }
   @debug.assert_eq(sched.sample_counter(), 11904L)
   @debug.assert_eq(sched.active_note_count(), 1)
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(sched.sample_counter(), 12032L)
   @debug.assert_eq(sched.active_note_count(), 0)
 }
@@ -849,7 +849,7 @@ test "render_block: gate ratio 0 skips note without triggering a voice" {
     ),
   )
   play(sched, pat)
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(sched.active_note_count(), 0)
   @debug.assert_eq(pool.active_voice_count(), 0)
 }
@@ -867,14 +867,14 @@ test "render_block: decimal gate ratio 0.88 scales end_sample without altering r
   )
   // 1 cycle at 60 BPM / 48 kHz = 96000 samples; 0.88 * 96000 = 84480 = 660 * 128.
   play(sched, pat)
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   stop(sched)
   for _ in 0..<658 {
-    assert_true(sched.render_block(output~) is Completed)
+    assert_true(sched.process(output~) is Completed)
   }
   @debug.assert_eq(sched.sample_counter(), 84352L)
   @debug.assert_eq(sched.active_note_count(), 1)
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(sched.sample_counter(), 84480L)
   @debug.assert_eq(sched.active_note_count(), 0)
 }
@@ -892,7 +892,7 @@ test "render_block: out-of-range gate ratio rejects note without triggering a vo
       ),
     )
     play(sched, pat)
-    assert_true(sched.render_block(output~) is Completed)
+    assert_true(sched.process(output~) is Completed)
     @debug.assert_eq(sched.rejected_note_count(), 1)
     @debug.assert_eq(sched.active_note_count(), 0)
     @debug.assert_eq(pool.active_voice_count(), 0)
@@ -918,7 +918,7 @@ test "render_block: gate ratio 0 with explicit hold plays without skipping" {
     ),
   )
   play(sched, pat)
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(sched.rejected_note_count(), 0)
   @debug.assert_eq(sched.active_note_count(), 1)
   @debug.assert_eq(pool.active_voice_count(), 1)
@@ -937,7 +937,7 @@ test "render_block: scaled gate ratio retimes proportionally on tempo change" {
   )
   // At 120 BPM / 48 kHz, 1 cycle = 96000 samples (gate 0.5 -> 48000 samples).
   play(sched, pat)
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   stop(sched)
   @debug.assert_eq(sched.sample_counter(), 128L)
   @debug.assert_eq(sched.active_note_count(), 1)
@@ -945,11 +945,11 @@ test "render_block: scaled gate ratio retimes proportionally on tempo change" {
   // at 240 BPM, sample_at(0) = 64 and sample_at(1) = 48064 -> scaled end = 24064 = 188 * 128.
   sched.set_tempo(@transport.Tempo(240.0))
   for _ in 0..<186 {
-    assert_true(sched.render_block(output~) is Completed)
+    assert_true(sched.process(output~) is Completed)
   }
   @debug.assert_eq(sched.sample_counter(), 23936L)
   @debug.assert_eq(sched.active_note_count(), 1)
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(sched.sample_counter(), 24064L)
   @debug.assert_eq(sched.active_note_count(), 0)
 }
@@ -962,7 +962,7 @@ test "render_block: dense pattern fires multiple note-ons per block" {
     factor=scale(1000),
   )
   play(sched, pat)
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   // Onsets at samples 0 and 96: the first note has ended and still rings.
   @debug.assert_eq(pool.active_voice_count(), 2)
   @debug.assert_eq(sched.active_note_count(), 1)
@@ -999,7 +999,7 @@ test "render_block: stolen voice gate-off is harmless" {
       let output = @moondsp.StereoBuffer::filled(128)
       play(sched, pat)
       for _i = 0; _i < 800; _i = _i + 1 {
-        assert_true(sched.render_block(output~) is Completed)
+        assert_true(sched.process(output~) is Completed)
       }
       assert_true(true)
     }
@@ -1028,7 +1028,7 @@ test "render_block silence produces zero output" {
     id=pid("played"),
   )
   play(sched, pat)
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   let all_zero = for i in 0..<left.length() {
     if left.get(i) != 0.0 || right.get(i) != 0.0 {
       break false
@@ -1064,11 +1064,11 @@ test "Switching send output leaves dry playback and transport unchanged" {
     left.fill(1.0)
     right.fill(-1.0)
     if enabled {
-      assert_true(sched.render_block(output~, reverb_send~) is Completed)
+      assert_true(sched.process(output~, reverb_send~) is Completed)
     } else {
-      assert_true(sched.render_block(output~) is Completed)
+      assert_true(sched.process(output~) is Completed)
     }
-    assert_true(dry_sched.render_block(output=dry_output) is Completed)
+    assert_true(dry_sched.process(output=dry_output) is Completed)
     assert_true(dry_left.any(sample => sample != 0.0))
     @debug.assert_eq(sched.sample_counter(), dry_sched.sample_counter())
     for i in 0..<left.length() {
@@ -1104,7 +1104,7 @@ test "deferred pattern replacement preserves selected voice provenance" {
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(initial.lower().looping().unwrap()),
   )
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(sched.active_note_count(), 2)
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(replacement.lower().looping().unwrap()),
@@ -1112,17 +1112,17 @@ test "deferred pattern replacement preserves selected voice provenance" {
   let old_outcome = pattern_effect(
     sched,
     @scheduler.PatternVoiceScope::node(selected),
-    @scheduler.ActiveVoiceEffect::Kill,
+    @scheduler.ActiveVoiceEffect::Silence,
   )
   @debug.assert_eq(old_outcome.detached_note_count, 1)
   @debug.assert_eq(sched.active_note_count(), 1)
   for _ in 0..<760 {
-    assert_true(sched.render_block(output~) is Completed)
+    assert_true(sched.process(output~) is Completed)
   }
   let new_outcome = pattern_effect(
     sched,
     @scheduler.PatternVoiceScope::node(selected),
-    @scheduler.ActiveVoiceEffect::Kill,
+    @scheduler.ActiveVoiceEffect::Silence,
   )
   @debug.assert_eq(new_outcome.detached_note_count, 1)
   // The sibling remains audible after both selected generations are killed.
@@ -1162,23 +1162,23 @@ test "deferred song replacement preserves selected layer provenance" {
     @song.SongPart(id=occurrence, section=replacement_section),
   ])
   sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::song(initial))
-  assert_true(sched.render_block(output~) is Completed)
+  assert_true(sched.process(output~) is Completed)
   @debug.assert_eq(sched.active_note_count(), 2)
   sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::song(replacement))
   let old_outcome = song_effect(
     sched,
     @scheduler.SongVoiceScope::layer(section_id, lead_id),
-    @scheduler.ActiveVoiceEffect::Kill,
+    @scheduler.ActiveVoiceEffect::Silence,
   )
   @debug.assert_eq(old_outcome.detached_note_count, 1)
   @debug.assert_eq(sched.active_note_count(), 1)
   for _ in 0..<760 {
-    assert_true(sched.render_block(output~) is Completed)
+    assert_true(sched.process(output~) is Completed)
   }
   let new_outcome = song_effect(
     sched,
     @scheduler.SongVoiceScope::layer(section_id, lead_id),
-    @scheduler.ActiveVoiceEffect::Kill,
+    @scheduler.ActiveVoiceEffect::Silence,
   )
   @debug.assert_eq(new_outcome.detached_note_count, 1)
   // The unchanged pad layer remains tracked after both lead generations stop.
@@ -1224,7 +1224,7 @@ fn song_effect(
 }
 
 ///|
-test "PatternScheduler::render_block_with_sends renders room and delay sends" {
+test "PatternScheduler::process_with_sends renders room and delay sends" {
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=16,
@@ -1259,9 +1259,7 @@ test "PatternScheduler::render_block_with_sends renders room and delay sends" {
   let send_left = reverb_send.left()
   let delay_send = ctx.make_stereo_buffer()
   let delay_left = delay_send.left()
-  assert_true(
-    sched.render_block(output~, reverb_send~, delay_send~) is Completed,
-  )
+  assert_true(sched.process(output~, reverb_send~, delay_send~) is Completed)
   assert_true(left.any(s => s != 0.0))
   for i in 0..<16 {
     let l = left.get(i).to_double()
@@ -1271,7 +1269,7 @@ test "PatternScheduler::render_block_with_sends renders room and delay sends" {
 }
 
 ///|
-test "PatternScheduler::render_block writes delay_send when reverb_send is omitted" {
+test "PatternScheduler::process writes delay_send when reverb_send is omitted" {
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=16,
@@ -1300,7 +1298,7 @@ test "PatternScheduler::render_block writes delay_send when reverb_send is omitt
   )
   let output = ctx.make_stereo_buffer()
   let delay_send = ctx.make_stereo_buffer()
-  assert_true(sched.render_block(output~, delay_send~) is Completed)
+  assert_true(sched.process(output~, delay_send~) is Completed)
   assert_true(output.left().any(s => s != 0.0))
   for i in 0..<16 {
     let l = output.left().get(i).to_double()

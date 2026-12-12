@@ -198,7 +198,10 @@ fn ActiveNote::note_off(
 }
 
 ///|
-fn ActiveNote::kill(self : ActiveNote, pools : Array[@voice.VoicePool]) -> Unit {
+fn ActiveNote::silence(
+  self : ActiveNote,
+  pools : Array[@voice.VoicePool],
+) -> Unit {
   ignore(pools[self.instrument].silence_voice(self.handle))
 }
 
@@ -254,16 +257,6 @@ pub fn ActiveNotes::clear(self : ActiveNotes) -> Unit {
 }
 
 ///|
-pub fn ActiveNotes::kill_all(
-  self : ActiveNotes,
-  pools : Array[@voice.VoicePool],
-) -> Unit {
-  for i in 0..<self.len {
-    self.notes[i].kill(pools)
-  }
-}
-
-///|
 fn ActiveNotes::swap_remove_at(self : ActiveNotes, index : Int32) -> Unit {
   let last = self.len - 1
   if index < last {
@@ -308,45 +301,20 @@ pub fn ActiveNotes::matching_count(
 }
 
 ///|
-pub fn ActiveNotes::remove_matching(
-  self : ActiveNotes,
-  matches : (@model.VoiceOrigin) -> Bool,
-  pools : Array[@voice.VoicePool],
-  kill~ : Bool,
-) -> Int32 {
-  let mut count = 0
-  let mut i = 0
-  while i < self.len {
-    if matches(self.notes[i].origin()) {
-      if kill {
-        self.notes[i].kill(pools)
-      } else {
-        self.notes[i].note_off(pools)
-      }
-      self.swap_remove_at(i)
-      count += 1
-    } else {
-      i += 1
-    }
-  }
-  count
-}
-
-///|
 /// Remove voices whose origin matches `scope`, without allocating a matcher
 /// closure.
 pub fn[S : @model.VoiceScope] ActiveNotes::remove_matching_scope(
   self : ActiveNotes,
   scope : S,
   pools : Array[@voice.VoicePool],
-  kill~ : Bool,
+  silence~ : Bool,
 ) -> Int32 {
   let mut count = 0
   let mut i = 0
   while i < self.len {
     if scope.matches(self.notes[i].origin()) {
-      if kill {
-        self.notes[i].kill(pools)
+      if silence {
+        self.notes[i].silence(pools)
       } else {
         self.notes[i].note_off(pools)
       }

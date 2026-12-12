@@ -233,6 +233,7 @@ pub fn[K] PatchRuntime::last_rejection(Self[K]) -> PatchRejection[K]?
 pub fn[K] PatchRuntime::last_sanitized_count(Self[K]) -> Int32
 pub fn[K] PatchRuntime::left(Self[K]) -> ArrayView[Float]
 pub fn[K] PatchRuntime::mark_samples(Self[K]) -> Unit
+pub fn[K] PatchRuntime::output(Self[K]) -> @dsp.StereoView
 pub fn[K] PatchRuntime::process(Self[K]) -> Unit
 pub fn[K] PatchRuntime::process_frames(Self[K], Int32) -> Bool
 pub fn[K : Eq] PatchRuntime::rebind(Self[K], Patch[K]) -> Self[K]

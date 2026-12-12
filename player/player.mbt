@@ -290,12 +290,14 @@ pub fn Cue::start(self : Cue) -> Performance raise StartError {
 /// of the first block the caller will process.
 pub fn Cue::start_skipping_leading_silence(
   self : Cue,
-  before~ : UInt32,
+  max_skip_frames~ : UInt32,
 ) -> (Performance, Int64) raise StartError {
   if self.player.session is Fault(reason) {
     raise StartFaulted(reason)
   }
-  let skipped = self.accepted.playback.start_skipping_leading_silence(before~) catch {
+  let skipped = self.accepted.playback.start_skipping_leading_silence(
+    max_skip_frames~,
+  ) catch {
     _ => raise StartFaulted(TransportExhausted)
   }
   self.player.enter_playing(self.accepted)
@@ -310,6 +312,12 @@ pub fn Performance::block_size(self : Performance) -> Int32 {
 ///|
 pub fn Performance::process(self : Performance) -> FaultReason? {
   self.player.process()
+}
+
+///|
+/// Read-only view of the most recently processed stereo block.
+pub fn Performance::output(self : Performance) -> @moondsp.StereoView {
+  self.player.output()
 }
 
 ///|
@@ -489,7 +497,7 @@ pub fn Player::process(self : Player) -> FaultReason? {
     Fault(reason) => return Some(reason)
     Playing(_) | Ended(_, _, _) => ()
   }
-  if self.scheduler.render_block(
+  if self.scheduler.process(
       output=self.output,
       reverb_send=self.reverb_send,
       delay_send=self.delay_send,
@@ -499,12 +507,12 @@ pub fn Player::process(self : Player) -> FaultReason? {
     return Some(TransportExhausted)
   }
   self.reverb.process(
-    input=self.reverb_send.mut_view(end=size),
+    input=self.reverb_send.as_view(end=size),
     output=self.reverb_wet.mut_view(end=size),
   )
   self.apply_delay_bpm(self.bpm())
   self.delay.process(
-    input=self.delay_send.mut_view(end=size),
+    input=self.delay_send.as_view(end=size),
     output=self.delay_wet.mut_view(end=size),
   )
   let gain = self.gain
@@ -542,6 +550,14 @@ pub fn Player::process(self : Player) -> FaultReason? {
 /// what it rendered. Returns 0 if output was clean.
 pub fn Player::last_sanitized_count(self : Player) -> Int32 {
   self.last_sanitized_count
+}
+
+///|
+
+///|
+/// Read-only view of the most recently processed stereo block.
+pub fn Player::output(self : Player) -> @moondsp.StereoView {
+  self.output.as_view(end=self.context.block_size())
 }
 
 ///|

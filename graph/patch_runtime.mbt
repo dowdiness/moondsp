@@ -251,6 +251,20 @@ pub fn[K] PatchRuntime::right(self : PatchRuntime[K]) -> ArrayView[Float] {
 }
 
 ///|
+/// Read-only stereo view of the last rendered block (`left` and `right`).
+/// For a mono patch, both channels view the mono output buffer.
+pub fn[K] PatchRuntime::output(self : PatchRuntime[K]) -> @dsp.StereoView {
+  let (left, right) = match self.swap_state {
+    Some(Crossfade(crossfader~, ..)) if crossfader.has_output() =>
+      (crossfader.left().as_view(), crossfader.right().as_view())
+    _ => (self.active.raw.left().as_view(), self.active.raw.right().as_view())
+  }
+  @dsp.StereoView(left~, right~) catch {
+    _ => abort("PatchRuntime: left and right channel lengths must match")
+  }
+}
+
+///|
 /// Number of non-finite samples replaced with 0.0 during the most recent
 /// `process()` call. Returns 0 if output was clean.
 pub fn[K] PatchRuntime::last_sanitized_count(self : PatchRuntime[K]) -> Int32 {

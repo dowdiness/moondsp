@@ -344,12 +344,12 @@ fn PatternScheduler::render_pools_slice(
   let scratch_reverb = if has_reverb {
     self.scratch_reverb_send.mut_view(end=count)
   } else {
-    @moondsp.StereoView::empty()
+    @moondsp.MutStereoView::empty()
   }
   let scratch_delay = if has_delay {
     self.scratch_delay_send.mut_view(end=count)
   } else {
-    @moondsp.StereoView::empty()
+    @moondsp.MutStereoView::empty()
   }
   let active_duck_envelope = if self.duck_envelope.is_active() {
     self.duck_envelope.fill_block(self.scratch_duck.mut_view(end=count))
@@ -500,7 +500,7 @@ fn PatternScheduler::process_block(
 /// optionally writing post-pan, pre-master-gain `reverb_send` and `delay_send`
 /// buses in the same pass. All provided buffers must have at least the block
 /// size with non-overlapping storage.
-pub fn PatternScheduler::render_block(
+pub fn PatternScheduler::process(
   self : PatternScheduler,
   output~ : @moondsp.StereoBuffer,
   reverb_send? : @moondsp.StereoBuffer,
@@ -511,7 +511,7 @@ pub fn PatternScheduler::render_block(
 
 ///|
 /// Number of non-finite samples replaced with 0.0 during the most recent
-/// render_block() call anywhere in the output it hands out: by itself and by
+/// process() call anywhere in the output it hands out: by itself and by
 /// what it rendered. Returns 0 if output was clean.
 pub fn PatternScheduler::last_sanitized_count(self : PatternScheduler) -> Int32 {
   self.last_sanitized_count
@@ -579,7 +579,7 @@ fn PatternScheduler::render_snapshot_outputs(
     if delay_send is Some(bus) {
       bus.fill(0.0)
     }
-    self.kill_all_voices()
+    self.silence_all_voices()
     self.duck_envelope.reset()
     self.active_notes.clear()
     self.carried_sourced.clear()

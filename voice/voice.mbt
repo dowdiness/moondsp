@@ -1,5 +1,5 @@
 ///|
-using @dsp {type DspContext, type StereoView}
+using @dsp {type DspContext, type MutStereoView}
 
 ///|
 using @graph {
@@ -1202,7 +1202,7 @@ fn sample_duck_gain(
 fn accumulate_dry_stereo_bus(
   mono_buffer : ArrayView[Float],
   sample_count : Int32,
-  bus : StereoView,
+  bus : MutStereoView,
   left_gain : Float,
   right_gain : Float,
 ) -> Unit {
@@ -1222,7 +1222,7 @@ fn accumulate_ducked_dry_stereo_bus(
   duck_envelope : @dsp.AudioBuffer,
   duck_depth : Float,
   sample_count : Int32,
-  bus : StereoView,
+  bus : MutStereoView,
   left_gain : Float,
   right_gain : Float,
 ) -> Unit {
@@ -1241,7 +1241,7 @@ fn accumulate_ducked_dry_stereo_bus(
 fn accumulate_send_stereo_bus(
   mono_buffer : ArrayView[Float],
   sample_count : Int32,
-  bus : StereoView,
+  bus : MutStereoView,
   left_gain : Float,
   right_gain : Float,
   send_gain : Float,
@@ -1264,7 +1264,7 @@ fn accumulate_ducked_send_stereo_bus(
   duck_envelope : @dsp.AudioBuffer,
   duck_depth : Float,
   sample_count : Int32,
-  bus : StereoView,
+  bus : MutStereoView,
   left_gain : Float,
   right_gain : Float,
   send_gain : Float,
@@ -1286,7 +1286,7 @@ fn accumulate_ducked_send_stereo_bus(
 fn mix_voice_into_dry_bus(
   mono_buffer : ArrayView[Float],
   sample_count : Int32,
-  bus : StereoView,
+  bus : MutStereoView,
   left_gain : Float,
   right_gain : Float,
   duck_envelope : @dsp.AudioBuffer?,
@@ -1309,7 +1309,7 @@ fn mix_voice_into_dry_bus(
 fn mix_voice_into_send_bus(
   mono_buffer : ArrayView[Float],
   sample_count : Int32,
-  bus : StereoView,
+  bus : MutStereoView,
   left_gain : Float,
   right_gain : Float,
   send_gain : Float,
@@ -1335,9 +1335,9 @@ fn mix_voice_into_send_bus(
 /// per-sample sidechain ducking from `duck_envelope`.
 pub fn VoicePool::process(
   self : VoicePool,
-  output~ : StereoView,
-  reverb_send~ : StereoView = StereoView::empty(),
-  delay_send~ : StereoView = StereoView::empty(),
+  output~ : MutStereoView,
+  reverb_send~ : MutStereoView = MutStereoView::empty(),
+  delay_send~ : MutStereoView = MutStereoView::empty(),
   duck_envelope? : @dsp.AudioBuffer,
 ) -> Unit {
   let block_size = output.length()

@@ -1125,22 +1125,38 @@ pub fn Draft::locate_origin(
 }
 
 ///|
-/// Checked scalar-wire lookup for authoring adapters. The path is flattened
-/// as reference, binding, definition serial triples in outer-to-inner order.
-pub fn Draft::locate_origin_fields(
-  self : Draft,
+/// Checked scalar-wire lookup view over a `Draft`'s current source map.
+/// Returned by `Draft::wire_lookup()` for authoring adapters that resolve
+/// serialized epoch/serial wire identities back to source ranges.
+#valtype
+pub struct WireLookup {
+  priv draft : Draft
+}
+
+///|
+/// Return a checked scalar-wire lookup view over this draft's current source map.
+pub fn Draft::wire_lookup(self : Draft) -> WireLookup {
+  { draft: self, }
+}
+
+///|
+/// Resolve a serialized onset origin. `path` is flattened as reference,
+/// binding, and definition serial triples in outer-to-inner order.
+pub fn WireLookup::locate_origin(
+  self : WireLookup,
   atom_epoch : Int64,
   atom_serial : Int64,
   path : Array[Int64],
 ) -> OriginLocation {
-  guard self.mode is Some(_) && path.length() % 3 == 0 else {
+  let draft = self.draft
+  guard draft.mode is Some(_) && path.length() % 3 == 0 else {
     return Unavailable(SourceReset)
   }
-  guard atom_epoch == self.sources.epoch.serial() else {
+  guard atom_epoch == draft.sources.epoch.serial() else {
     return Unavailable(SourceReset)
   }
   let mut atom_span : MiniSpan? = None
-  for atom in self.sources.atoms {
+  for atom in draft.sources.atoms {
     if atom.id.serial() == atom_serial {
       atom_span = Some(atom.span)
       break
@@ -1153,7 +1169,7 @@ pub fn Draft::locate_origin_fields(
     let binding_serial = path[index * 3 + 1]
     let definition_serial = path[index * 3 + 2]
     let mut found = false
-    for reference in self.sources.references {
+    for reference in draft.sources.references {
       if reference.id.serial() == reference_serial {
         if reference.binding is Bound(binding, definition) &&
           binding.serial() == binding_serial &&
@@ -1172,28 +1188,30 @@ pub fn Draft::locate_origin_fields(
 ///|
 /// Resolve a serialized literal-frame identity only while that exact frame is
 /// still present in the current source map.
-pub fn Draft::locate_frame_fields(
-  self : Draft,
+pub fn WireLookup::locate_frame(
+  self : WireLookup,
   frame_epoch : Int64,
   frame_serial : Int64,
 ) -> SourceRange? {
-  guard self.mode is Some(_) else { return None }
-  guard frame_epoch == self.sources.epoch.serial() else { return None }
-  self.sources.frame_range(frame_serial)
+  let draft = self.draft
+  guard draft.mode is Some(_) else { return None }
+  guard frame_epoch == draft.sources.epoch.serial() else { return None }
+  draft.sources.frame_range(frame_serial)
 }
 
 ///|
 /// Resolve a serialized signal identity only while that exact signal is still
 /// present in the current source map; editing a signal's text retires it.
-pub fn Draft::locate_signal_fields(
-  self : Draft,
+pub fn WireLookup::locate_signal(
+  self : WireLookup,
   epoch : Int64,
   serial : Int64,
 ) -> SourceRange? {
-  guard self.mode is Some(_) && epoch == self.sources.epoch.serial() else {
+  let draft = self.draft
+  guard draft.mode is Some(_) && epoch == draft.sources.epoch.serial() else {
     return None
   }
-  for atom in self.sources.atoms {
+  for atom in draft.sources.atoms {
     if atom.kind == "signal" && atom.id.serial() == serial {
       return Some(SourceRange(atom.span))
     }

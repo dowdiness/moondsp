@@ -138,10 +138,10 @@ fn effect_acts_on_its_scope(seed : Int32) -> Bool raise {
   let expected_output = @moondsp.StereoBuffer::filled(128)
   let expected_left = expected_output.left()
   let expected_right = expected_output.right()
-  assert_true(sched.render_block(output~) is Completed)
-  assert_true(reference.render_block(output=expected_output) is Completed)
+  assert_true(sched.process(output~) is Completed)
+  assert_true(reference.process(output=expected_output) is Completed)
   let effect : @scheduler.ActiveVoiceEffect = match retuned {
-    None => Kill
+    None => Silence
     Some(instrument) => {
       let batch = @scheduler.VoiceControlBatch(pool=ids[instrument], capacity=1)
       ignore(batch.push(pools[instrument].control(Gain).unwrap(), 0.0))
@@ -171,8 +171,8 @@ fn effect_acts_on_its_scope(seed : Int32) -> Bool raise {
   }
   guard counted else { return false }
   for _ in 0..<2 {
-    assert_true(sched.render_block(output~) is Completed)
-    assert_true(reference.render_block(output=expected_output) is Completed)
+    assert_true(sched.process(output~) is Completed)
+    assert_true(reference.process(output=expected_output) is Completed)
     for i in 0..<128 {
       guard left.get(i) == expected_left.get(i) &&
         right.get(i) == expected_right.get(i) else {
@@ -215,8 +215,8 @@ fn foreign_retune_changes_no_voice(seed : Int32) -> Bool raise {
   let expected_output = @moondsp.StereoBuffer::filled(128)
   let expected_left = expected_output.left()
   let expected_right = expected_output.right()
-  assert_true(sched.render_block(output~) is Completed)
-  assert_true(reference.render_block(output=expected_output) is Completed)
+  assert_true(sched.process(output~) is Completed)
+  assert_true(reference.process(output=expected_output) is Completed)
   let (pool, _, _) = make_test_pool()
   let target = if gen.next(2) == 0 {
     let foreign = @scheduler.VoicePools::VoicePools()
@@ -243,8 +243,8 @@ fn foreign_retune_changes_no_voice(seed : Int32) -> Bool raise {
     return false
   }
   for _ in 0..<2 {
-    assert_true(sched.render_block(output~) is Completed)
-    assert_true(reference.render_block(output=expected_output) is Completed)
+    assert_true(sched.process(output~) is Completed)
+    assert_true(reference.process(output=expected_output) is Completed)
     for i in 0..<128 {
       guard left.get(i) == expected_left.get(i) &&
         right.get(i) == expected_right.get(i) else {
@@ -324,8 +324,8 @@ fn pan_and_room_reach_the_voice(seed : Int32) -> Bool raise {
     for buffer in [left, right, send_left, send_right] {
       buffer.fill(Float::from_double(gen.between(-1.0, 1.0)))
     }
-    assert_true(sched.render_block(output~, reverb_send~) is Completed)
-    assert_true(centred.render_block(output=centre_output) is Completed)
+    assert_true(sched.process(output~, reverb_send~) is Completed)
+    assert_true(centred.process(output=centre_output) is Completed)
     guard centre_left.any(sample => sample != 0.0) else { return false }
     for i in 0..<128 {
       let dry_left = centre_left.get(i) * left_scale
@@ -436,7 +436,7 @@ fn scheduler_replaces_overflow(seed : Int32) -> Bool raise {
   }
   for _ in 0..<3 {
     assert_true(
-      both.render_block(
+      both.process(
         output=@moondsp.StereoBuffer(left=got[0], right=got[1]),
         reverb_send=@moondsp.StereoBuffer(left=got[2], right=got[3]),
       )
@@ -445,7 +445,7 @@ fn scheduler_replaces_overflow(seed : Int32) -> Bool raise {
     for index, sched in alone {
       let part = parts[index]
       assert_true(
-        sched.render_block(
+        sched.process(
           output=@moondsp.StereoBuffer(left=part[0], right=part[1]),
           reverb_send=@moondsp.StereoBuffer(left=part[2], right=part[3]),
         )

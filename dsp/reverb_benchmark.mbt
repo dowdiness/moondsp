@@ -42,7 +42,7 @@ test "bench/reverb/shared_stereo_128" (b : @bench.T) {
     input.right().set(i, Float::from_int(i % 13 - 6) * 0.01)
   }
   b.bench(fn() {
-    reverb.process(input=input.mut_view(), output=output.mut_view())
+    reverb.process(input=input.as_view(), output=output.mut_view())
     b.keep(output)
   })
 }

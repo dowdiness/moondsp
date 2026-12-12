@@ -281,7 +281,7 @@ pub struct MasterDynamics {
 pub fn MasterDynamics::MasterDynamics(SampleRate, config? : MasterDynamicsConfig) -> Self
 pub fn MasterDynamics::config(Self) -> MasterDynamicsConfig
 pub fn MasterDynamics::configure(Self, MasterDynamicsConfig) -> Unit
-pub fn MasterDynamics::process(Self, StereoView) -> Unit
+pub fn MasterDynamics::process(Self, MutStereoView) -> Unit
 pub fn MasterDynamics::reset(Self) -> Unit
 
 #derive(Eq, @debug.Debug)
@@ -298,6 +298,18 @@ pub fn MasterDynamicsConfig::makeup_gain_db(Self) -> Double
 pub fn MasterDynamicsConfig::ratio(Self) -> Double
 pub fn MasterDynamicsConfig::release(Self) -> Double
 pub fn MasterDynamicsConfig::threshold_db(Self) -> Double
+
+pub struct MutStereoView {
+  // private fields
+}
+pub fn MutStereoView::MutStereoView(left~ : MutArrayView[Float], right~ : MutArrayView[Float]) -> Self raise DspValueError
+pub fn MutStereoView::as_view(Self) -> StereoView
+pub fn MutStereoView::empty() -> Self
+pub fn MutStereoView::fill(Self, Float) -> Unit
+pub fn MutStereoView::left(Self) -> MutArrayView[Float]
+pub fn MutStereoView::length(Self) -> Int32
+pub fn MutStereoView::mut_view(Self, start? : Int32, end? : Int32) -> Self
+pub fn MutStereoView::right(Self) -> MutArrayView[Float]
 
 pub struct Noise {
   // private fields
@@ -469,11 +481,12 @@ pub struct StereoBuffer {
   // private fields
 }
 pub fn StereoBuffer::StereoBuffer(left~ : AudioBuffer, right~ : AudioBuffer) -> Self raise DspValueError
+pub fn StereoBuffer::as_view(Self, start? : Int32, end? : Int32) -> StereoView
 pub fn StereoBuffer::fill(Self, Float) -> Unit
 pub fn StereoBuffer::filled(Int32, init? : Float) -> Self
 pub fn StereoBuffer::left(Self) -> AudioBuffer
 pub fn StereoBuffer::length(Self) -> Int32
-pub fn StereoBuffer::mut_view(Self, start? : Int32, end? : Int32) -> StereoView
+pub fn StereoBuffer::mut_view(Self, start? : Int32, end? : Int32) -> MutStereoView
 pub fn StereoBuffer::right(Self) -> AudioBuffer
 
 pub struct StereoDelay {
@@ -487,7 +500,7 @@ pub fn StereoDelay::damping(Self) -> Double
 pub fn StereoDelay::feedback(Self) -> Double
 pub fn StereoDelay::left_beats(Self) -> Double
 pub fn StereoDelay::left_delay_samples(Self) -> Double
-pub fn StereoDelay::process(Self, input~ : StereoView, output~ : StereoView) -> Unit
+pub fn StereoDelay::process(Self, input~ : StereoView, output~ : MutStereoView) -> Unit
 pub fn StereoDelay::reset(Self) -> Unit
 pub fn StereoDelay::right_beats(Self) -> Double
 pub fn StereoDelay::right_delay_samples(Self) -> Double
@@ -508,19 +521,18 @@ pub struct StereoReverb {
   // private fields
 }
 pub fn StereoReverb::StereoReverb(SampleRate, decay_seconds? : Double, damping? : Double) -> Self raise DspValueError
-pub fn StereoReverb::process(Self, input~ : StereoView, output~ : StereoView) -> Unit
+pub fn StereoReverb::process(Self, input~ : StereoView, output~ : MutStereoView) -> Unit
 pub fn StereoReverb::reset(Self) -> Unit
 
 pub struct StereoView {
   // private fields
 }
-pub fn StereoView::StereoView(left~ : MutArrayView[Float], right~ : MutArrayView[Float]) -> Self raise DspValueError
+pub fn StereoView::StereoView(left~ : ArrayView[Float], right~ : ArrayView[Float]) -> Self raise DspValueError
+pub fn StereoView::as_view(Self, start? : Int32, end? : Int32) -> Self
 pub fn StereoView::empty() -> Self
-pub fn StereoView::fill(Self, Float) -> Unit
-pub fn StereoView::left(Self) -> MutArrayView[Float]
+pub fn StereoView::left(Self) -> ArrayView[Float]
 pub fn StereoView::length(Self) -> Int32
-pub fn StereoView::mut_view(Self, start? : Int32, end? : Int32) -> Self
-pub fn StereoView::right(Self) -> MutArrayView[Float]
+pub fn StereoView::right(Self) -> ArrayView[Float]
 
 pub struct SustainLevel {
   // private fields

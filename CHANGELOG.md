@@ -23,6 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **Unify block processing verbs, split read-only `StereoView` vs mutable `MutStereoView`, add `output() -> StereoView`, and isolate `mini::WireLookup` (Phase 3, part 3a; #555):**
+  - Split `@dsp.StereoView` into read-only `#valtype StereoView` (`ArrayView[Float]` pair, `StereoBuffer::as_view`) and mutable `#valtype MutStereoView` (`MutArrayView[Float]` pair, `StereoBuffer::mut_view`), matching MoonBit's `ArrayView` / `MutArrayView` convention. Updated `StereoReverb::process` and `StereoDelay::process` to take read-only `input~ : StereoView` and mutable `output~ : MutStereoView`, and `MasterDynamics::process` / `VoicePool::process` to take `MutStereoView`.
+  - Added `PatchRuntime::output() -> @dsp.StereoView`, `Player::output() -> @moondsp.StereoView`, and `Performance::output() -> @moondsp.StereoView` for consistent block-level stereo output reads while retaining scalar `left_sample`/`right_sample` for zero-allocation Wasm/FFI per-sample reads.
+  - Unified `scheduler` verbs: renamed `PatternScheduler::render_block` to `process`, `kill_all_voices` to `silence_all_voices`, `reset_transport_and_kill_notes` to `reset_transport_and_silence_voices`, and `ActiveVoiceEffect::Kill` to `ActiveVoiceEffect::Silence`.
+  - Clarified unit/parameter names: renamed `Playback::start_skipping_leading_silence` and `Cue::start_skipping_leading_silence` parameter `before~` to `max_skip_frames~`; renamed `NoteVoice` / `SamplerVoice` fields `lpf_hz` / `lpf_q` to `lowpass_cutoff_hz` / `lowpass_q` and `shape_voice_chain` parameters `lpf_hz` / `lpf_q` / `hpf_hz` / `hpf_q` to `lowpass_cutoff_hz` / `lowpass_q` / `highpass_cutoff_hz` / `highpass_q`.
+  - Moved `Draft::locate_origin_fields`, `locate_frame_fields`, and `locate_signal_fields` onto an explicit `#valtype` `mini::WireLookup` boundary returned by `Draft::wire_lookup()` (`locate_origin`, `locate_frame`, `locate_signal`).
+
 - **Replace C-style out-params and split side-channel getters with `#valtype` value returns in `time`, `transport`, and `voice` (Phase 3, part 2; #555):**
   - Made `@time.Rational` a `#valtype` struct with a zero-allocation `Rational::Rational` constructor on `native`.
   - Replaced `Clock::position_num()` / `Clock::position_den()` with `Clock::position() -> @time.Rational`, and replaced `Sequencer`/`StepCursor::step_phase_num()`, `step_phase_den()`, and `step_phase() -> Double` with `step_phase() -> @time.Rational` (call `.to_double()` for float phase).

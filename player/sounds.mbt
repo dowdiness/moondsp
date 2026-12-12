@@ -23,10 +23,10 @@ pub fn shape_voice_chain(
   decay~ : Double,
   sustain~ : Double = 0.0,
   release~ : Double,
-  lpf_hz~ : Double = 18000.0,
-  lpf_q~ : Double = 0.707,
-  hpf_hz~ : Double = 20.0,
-  hpf_q~ : Double = 0.707,
+  lowpass_cutoff_hz~ : Double = 18000.0,
+  lowpass_q~ : Double = 0.707,
+  highpass_cutoff_hz~ : Double = 20.0,
+  highpass_q~ : Double = 0.707,
   level~ : Double = 1.0,
 ) -> @moondsp.Signal[@moondsp.Control] {
   bind_voice_frame(patch)
@@ -44,14 +44,14 @@ pub fn shape_voice_chain(
   )
   source
   .lowpass(
-    cutoff_hz=lpf_hz,
-    q=lpf_q,
+    cutoff_hz=lowpass_cutoff_hz,
+    q=lowpass_q,
     cutoff_bind=@moondsp.ParamBind(Lpf),
     q_bind=@moondsp.ParamBind(LpfResonance),
   )
   .highpass(
-    cutoff_hz=hpf_hz,
-    q=hpf_q,
+    cutoff_hz=highpass_cutoff_hz,
+    q=highpass_q,
     cutoff_bind=@moondsp.ParamBind(Hpf),
     q_bind=@moondsp.ParamBind(HpfResonance),
   )
@@ -129,8 +129,8 @@ pub(all) struct NoteVoice {
   decay : Double
   sustain : Double
   release : Double
-  lpf_hz : Double
-  lpf_q : Double
+  lowpass_cutoff_hz : Double
+  lowpass_q : Double
   level : Double
   /// How many notes the instrument sounds at once (must be >= 1).
   voices : Int32
@@ -152,8 +152,8 @@ pub fn NoteVoice::to_patch(
       decay=self.decay,
       sustain=self.sustain,
       release=self.release,
-      lpf_hz=self.lpf_hz,
-      lpf_q=self.lpf_q,
+      lowpass_cutoff_hz=self.lowpass_cutoff_hz,
+      lowpass_q=self.lowpass_q,
       level=self.level,
     )
   })
@@ -167,8 +167,8 @@ pub(all) struct SamplerVoice {
   decay : Double
   sustain : Double
   release : Double
-  lpf_hz : Double
-  lpf_q : Double
+  lowpass_cutoff_hz : Double
+  lowpass_q : Double
   level : Double
   /// How many samples the sampler sounds at once (must be >= 1).
   voices : Int32
@@ -199,8 +199,8 @@ pub fn SamplerVoice::to_patch(
       decay=self.decay,
       sustain=self.sustain,
       release=self.release,
-      lpf_hz=self.lpf_hz,
-      lpf_q=self.lpf_q,
+      lowpass_cutoff_hz=self.lowpass_cutoff_hz,
+      lowpass_q=self.lowpass_q,
       level=self.level,
     )
   })

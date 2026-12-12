@@ -78,11 +78,15 @@ test "literal frame identities survive offsets but retire on content edits" {
   }
   assert_true(changed.id != original)
   assert_true(
-    draft.locate_frame_fields(original.epoch().serial(), original.serial())
+    draft
+    .wire_lookup()
+    .locate_frame(original.epoch().serial(), original.serial())
     is None,
   )
   assert_true(
-    draft.locate_origin_fields(
+    draft
+    .wire_lookup()
+    .locate_origin(
       untouched_atom_id.epoch().serial(),
       untouched_atom_id.serial(),
       [],
@@ -90,7 +94,9 @@ test "literal frame identities survive offsets but retire on content edits" {
     is Located(_, _),
   )
   assert_true(
-    draft.locate_frame_fields(changed.id.epoch().serial(), changed.id.serial())
+    draft
+    .wire_lookup()
+    .locate_frame(changed.id.epoch().serial(), changed.id.serial())
     is Some(_),
   )
 }

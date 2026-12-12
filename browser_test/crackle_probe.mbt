@@ -420,7 +420,7 @@ pub fn crackle_probe_stream_process() -> Bool {
               output.fill(0.0)
               right.fill(0.0)
               pool.process(
-                output=try! @moondsp.StereoView(
+                output=try! @moondsp.MutStereoView(
                   left=output.mut_view(),
                   right=right.mut_view(),
                 ),
@@ -437,7 +437,7 @@ pub fn crackle_probe_stream_process() -> Bool {
               output.fill(0.0)
               right.fill(0.0)
               pool.process(
-                output=try! @moondsp.StereoView(
+                output=try! @moondsp.MutStereoView(
                   left=output.mut_view(),
                   right=right.mut_view(),
                 ),
@@ -754,7 +754,7 @@ fn crackle_probe_run_voice_pool(
         output.fill(0.0)
         right.fill(0.0)
         pool.process(
-          output=try! @moondsp.StereoView(
+          output=try! @moondsp.MutStereoView(
             left=output.mut_view(),
             right=right.mut_view(),
           ),
@@ -811,7 +811,7 @@ fn crackle_probe_run_browser_synth_shape(
         output.fill(0.0)
         right.fill(0.0)
         pool.process(
-          output=try! @moondsp.StereoView(
+          output=try! @moondsp.MutStereoView(
             left=output.mut_view(),
             right=right.mut_view(),
           ),

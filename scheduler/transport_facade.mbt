@@ -187,7 +187,7 @@ pub fn Playback::retime(self : Playback) -> Unit {
 ///|
 fn Playback::rewind(self : Playback) -> PatternScheduler {
   let owner = self.owner
-  owner.reset_transport_and_kill_notes()
+  owner.reset_transport_and_silence_voices()
   owner.clock.set_tempo(self.tempo)
   owner
 }
@@ -204,13 +204,15 @@ pub fn Playback::start(self : Playback) -> Unit {
 /// processed block even when it rounds forward onto a block boundary.
 pub fn Playback::start_skipping_leading_silence(
   self : Playback,
-  before~ : UInt32,
+  max_skip_frames~ : UInt32,
 ) -> Int64 raise @transport.ClockExhausted {
   let owner = self.rewind()
   let first = self.snapshot.raw.first_part_start().bind(@transport.reachable)
   let skip = match first {
     Some(first) =>
-      (owner.clock.sample_at(first) - 1L).max(0L).min(before.to_int64())
+      (owner.clock.sample_at(first) - 1L)
+      .max(0L)
+      .min(max_skip_frames.to_int64())
     None => 0L
   }
   let size = owner.ctx.block_size().to_int64()
@@ -276,18 +278,18 @@ pub fn PatternScheduler::reset_transport(self : PatternScheduler) -> Unit {
 /// gate-off is sent, while the voice may keep releasing for a few blocks.
 /// Restarts need a hard boundary so old releases or templates cannot leak
 /// into the next performance.
-pub fn PatternScheduler::kill_all_voices(self : PatternScheduler) -> Unit {
+pub fn PatternScheduler::silence_all_voices(self : PatternScheduler) -> Unit {
   for pool in self.pools {
     pool.silence_all()
   }
 }
 
 ///|
-/// Reset the transport and immediately kill every instrument's voices.
-pub fn PatternScheduler::reset_transport_and_kill_notes(
+/// Reset the transport and immediately silence every instrument's voices.
+pub fn PatternScheduler::reset_transport_and_silence_voices(
   self : PatternScheduler,
 ) -> Unit {
-  self.kill_all_voices()
+  self.silence_all_voices()
   self.reset_transport()
 }
 

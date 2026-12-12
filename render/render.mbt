@@ -50,9 +50,12 @@ pub fn render(
     if player.process() is Some(reason) {
       raise Faulted(reason)
     }
+    let out = player.output()
+    let left = out.left()
+    let right = out.right()
     for i in 0..<@cmp.minimum(block_size, frames.count - start) {
-      samples[(start + i) * 2] = player.left_sample(i)
-      samples[(start + i) * 2 + 1] = player.right_sample(i)
+      samples[(start + i) * 2] = left[i]
+      samples[(start + i) * 2 + 1] = right[i]
     }
   }
   ReadOnlyArray::from_array(samples)
