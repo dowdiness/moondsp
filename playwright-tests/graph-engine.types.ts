@@ -2,6 +2,7 @@ import {
   PatchEngine,
   Patch,
   PatchEngineError,
+  type AdsrOptions,
   type EngineExit,
   type FilterOptions,
   type PatchEngineErrorCode,
@@ -21,7 +22,8 @@ const extendedGraph = Patch({}, g => {
     cutoffHz: 1000,
     q: 1.0,
   });
-  const envelope = g.adsr({ attack: 0.01, decay: 0.08, sustain: 0.7, release: 0.18 });
+  const adsrOptions: AdsrOptions = { attack: 0.01, decay: 0.08, sustain: 0.7, release: 0.18 };
+  const envelope = g.adsr(adsrOptions);
   return { output: g.gain(g.applyEnvelope(filtered, envelope), 0.15) };
 });
 
@@ -107,6 +109,8 @@ async function consume(context: AudioContext | OfflineAudioContext, signal: Abor
   Patch({}, g => ({ output: g.mul(g.sine(220), g.sine(440)) }));
   // @ts-expect-error Filter options require both cutoffHz and q.
   Patch({}, g => ({ output: g.lowpass(g.sine(220), { cutoffHz: 1000 }) }));
+  // @ts-expect-error Structural objects cannot counterfeit ParamRef tokens.
+  Patch({ cutoff: 1000 }, g => ({ output: g.lowpass(g.sine(220), { cutoffHz: { param: 'cutoff' }, q: 0.7 }) }));
   // @ts-expect-error The replaced update API is not retained as an alias.
   instrument.setParams({ pitch: 440 });
   const connected: AudioNode = engine.connect(context.destination);

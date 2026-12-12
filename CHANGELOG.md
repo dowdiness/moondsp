@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Breaking
 
 - **Update `@moondsp/browser` TypeScript API to intent-first authoring and remove legacy `exit_deliverable` Wasm exports (Phase 4; #555):**
-  - Replaced `PatchBuilder.biquad(input, mode, cutoff, q)` and the `BiquadMode` type with `lowpass(input, { cutoffHz, q })`, `highpass(input, { cutoffHz, q })`, and `bandpass(input, { cutoffHz, q })` (plus exported `FilterOptions<Name>`).
+  - Replaced `PatchBuilder.biquad(input, mode, cutoff, q)` and the `BiquadMode` type with `lowpass(input, { cutoffHz, q })`, `highpass(input, { cutoffHz, q })`, and `bandpass(input, { cutoffHz, q })` (plus exported `FilterOptions<Name>` and `AdsrOptions<Name>`, with uniform `INVALID_PATCH` option validation and opaque `WeakMap`-branded `ParamRef<Name>` tokens).
   - Added waveform shorthands `sine(frequency)`, `saw(frequency)`, `square(frequency)`, and `triangle(frequency)` alongside `oscillator(waveform, frequency)`.
   - Replaced `PatchBuilder.mul(left, right)` with `multiply(left, right)` for general signal multiplication and `applyEnvelope(signal, envelope)` requiring `Signal<'adsr'>` at both compile time and runtime.
   - Kept `PatchEngine` as the intentional browser AudioWorklet host runtime name (distinct from MoonBit's pure DSP `PatchMixer`) and documented the distinction in `web/graph-engine.d.ts`.

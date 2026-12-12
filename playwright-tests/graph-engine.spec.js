@@ -45,6 +45,8 @@ test('invalid graphs return reasons without damaging a mounted graph', async ({ 
       g => { g.oscillator('sine', 440); return {}; },
       g => ({ output: g.lowpass(g.sine(440), { cutoffHz: -1, q: 0.7 }) }),
       g => ({ output: g.lowpass(g.sine(440), null) }),
+      g => ({ output: g.adsr(null) }),
+      g => ({ output: g.adsr([]) }),
       g => ({ output: g.applyEnvelope(g.sine(440), g.sine(220)) }),
     ]) {
       try { await engine.mount(Patch({}, build)); errors.push(null); }
@@ -1007,16 +1009,19 @@ test('builder graph applies named params and ordered gates atomically at render 
 test('opaque tokens reject counterfeits and preserve independent mounts and shared signals', async ({ page }) => {
   const result = await page.evaluate(async () => {
     const { PatchEngine, Patch } = await import('/graph-engine.js');
-    let builder, source;
+    let builder, source, paramRef;
     const defaults = { gain: 0.25 };
     const graph = Patch(defaults, g => {
       builder = g;
       source = g.sine(375);
-      return { output: g.gain(g.multiply(source, source), g.param('gain')) };
+      paramRef = g.param('gain');
+      return { output: g.gain(g.multiply(source, source), paramRef) };
     });
     defaults.gain = 1;
     const reject = operation => { try { operation(); return null; } catch (error) { return error.code; } };
     const foreign = reject(() => Patch({}, g => ({ output: g.gain(source, 1) })));
+    const foreignParam = reject(() => Patch({ gain: 0.25 }, g => ({ output: g.gain(g.sine(375), paramRef) })));
+    const counterfeitParam = reject(() => Patch({ gain: 0.25 }, g => ({ output: g.gain(g.sine(375), { param: 'gain' }) })));
     const late = reject(() => builder.gain(source, 1));
     const fake = reject(() => Patch({}, g => ({ output: g.multiply({}, {}) })));
     const wrongGate = reject(() => Patch({}, g => {
@@ -1052,11 +1057,11 @@ test('opaque tokens reject counterfeits and preserve independent mounts and shar
     const samples = Array.from((await context.startRendering()).getChannelData(0));
     await engine.close();
     const closedCounterfeit = await engine.mount(counterfeit).then(() => null, error => error.code);
-    return { foreign, late, fake, wrongGate, samples, rejected, getterCalls, sealedGraph, sealedCounterfeit, closedCounterfeit,
+    return { foreign, foreignParam, counterfeitParam, late, fake, wrongGate, samples, rejected, getterCalls, sealedGraph, sealedCounterfeit, closedCounterfeit,
       hidden: !('nodes' in graph) && !('params' in graph) && !('gates' in graph),
       ownKeys: Reflect.ownKeys(graph).length, frozen: Object.isFrozen(graph) };
   });
-  expect([result.foreign, result.late, result.fake, result.wrongGate]).toEqual(Array(4).fill('INVALID_PATCH'));
+  expect([result.foreign, result.foreignParam, result.counterfeitParam, result.late, result.fake, result.wrongGate]).toEqual(Array(6).fill('INVALID_PATCH'));
   expect(result.rejected).toEqual(Array(6).fill('INVALID_PATCH'));
   expect(result.getterCalls).toBe(0);
   expect(result.sealedGraph).toBe('MOUNT_CLOSED');

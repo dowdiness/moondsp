@@ -1,8 +1,10 @@
 /** Waveforms accepted by oscillator nodes. */
 export type Waveform = 'sine' | 'saw' | 'square' | 'triangle';
 
+declare const paramBrand: unique symbol;
+/** Opaque parameter reference created by PatchBuilder.param(). Runtime checks reject references from other builders. */
 export interface ParamRef<Name extends string> {
-  readonly param: Name;
+  readonly [paramBrand]: Name;
 }
 
 type Scalar<Name extends string> = [Name] extends [never] ? number : number | ParamRef<Name>;
@@ -11,6 +13,14 @@ type Scalar<Name extends string> = [Name] extends [never] ? number : number | Pa
 export interface FilterOptions<Name extends string = never> {
   readonly cutoffHz: Scalar<Name>;
   readonly q: Scalar<Name>;
+}
+
+/** Stage times in seconds; `sustain` is a level from 0 to 1. */
+export interface AdsrOptions<Name extends string = never> {
+  readonly attack: Scalar<Name>;
+  readonly decay: Scalar<Name>;
+  readonly sustain: Scalar<Name>;
+  readonly release: Scalar<Name>;
 }
 
 declare const patchBrand: unique symbol;
@@ -44,12 +54,7 @@ export interface PatchBuilder<Name extends string> {
   highpass(input: Signal, options: FilterOptions<Name>): Signal;
   bandpass(input: Signal, options: FilterOptions<Name>): Signal;
   /** Stage times in seconds; `sustain` is a level from 0 to 1. */
-  adsr(options: {
-    readonly attack: Scalar<Name>;
-    readonly decay: Scalar<Name>;
-    readonly sustain: Scalar<Name>;
-    readonly release: Scalar<Name>;
-  }): Signal<'adsr'>;
+  adsr(options: AdsrOptions<Name>): Signal<'adsr'>;
 }
 
 /** Synchronous, single-owner construction. Returns a frozen opaque graph. */
