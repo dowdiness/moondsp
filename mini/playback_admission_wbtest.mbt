@@ -780,17 +780,17 @@ test "issue 515: arbitrary decimal .gate(...) never inflates time precision" {
       base_magnitude,
     )
     let source =
-      #|let beat = s("bd ~ sd ~") + s("hh*8").gain(0.25);
-      #|let melody = note("C4@4 D4@4 E4@4 F4@4 G4@4 A4@4 B4@4 C5@4 C4@4 D4@4 E4@4 F4@4 G4@4 A4@4 B4@4 C5@4")
-      #|  .slow(8)
-      #|  .lpf(sine.range(400, 2000).slow(8))
-      #|  .gain(sine.range(0.5, 1.0).slow(8))
-      #|  .pan(sine.range(-0.5, 0.5).slow(16))
+      $|let beat = s("bd ~ sd ~") + s("hh*8").gain(0.25);
+      $|let melody = note("C4@4 D4@4 E4@4 F4@4 G4@4 A4@4 B4@4 C5@4 C4@4 D4@4 E4@4 F4@4 G4@4 A4@4 B4@4 C5@4")
+      $|  .slow(8)
+      $|  .lpf(sine.range(400, 2000).slow(8))
+      $|  .gain(sine.range(0.5, 1.0).slow(8))
+      $|  .pan(sine.range(-0.5, 0.5).slow(16))
       $|  .gate(\{ratio});
-      #|song(
-      #|  section("glitch_bloom", 8, beat + melody),
-      #|  part("p1", "glitch_bloom")
-      #|)
+      $|song(
+      $|  section("glitch_bloom", 8, beat + melody),
+      $|  part("p1", "glitch_bloom")
+      $|)
     assert_true(parse_play_source(source, query_window=window) is Ok(_))
   }
 }
