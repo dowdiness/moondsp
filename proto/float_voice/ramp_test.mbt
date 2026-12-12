@@ -8,7 +8,7 @@
 priv struct Level(Double)
 
 ///|
-impl @dsp.Smoothable for Level with fn toward(current, target, keep) {
+impl @study.PinnedSmoothable for Level with fn toward(current, target, keep) {
   Level(keep * current.0 + (1.0 - keep) * target.0)
 }
 
@@ -167,9 +167,9 @@ fn ramp_gap(
   target : Float,
 ) -> Double raise @float_voice.InvalidSetting {
   let seconds = ticks.to_double() / RATE
-  let production = @dsp.ParamRamp(
+  let production = @study.ParamRampPreC3(
     Level(start.to_double()),
-    duration=@dsp.RampTime::from_valid(seconds, rate48()),
+    length=@math.ceil(seconds * RATE).to_int(),
   )
   let ramp = @float_voice.Ramp(
     start,

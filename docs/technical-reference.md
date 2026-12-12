@@ -381,15 +381,19 @@ that have not been written yet return silence. Physical buffer contents may
 remain until overwritten. `StereoReverb` keeps its own hard zero-fill reset
 because its comb/allpass read model is different.
 
-### 2.5 Parameter Smoothing (One-Pole Filter)
+### 2.5 Parameter Smoothing and Ramps
 
-Prevents clicks/pops when parameters change abruptly. `ParamSmoother[T]`
-glides any `Smoothable` value, such as a `PhaseStep`. Its time constant is a
-parsed `SmoothingTime`, so building a smoother cannot fail:
+Prevent clicks/pops when parameters change abruptly (ADR-0044 decisions 4
+and 5). `StepSmoother` glides a `PhaseStep` one-pole toward its target. Its
+step is an exact Q0.32 integer; each sample moves it by the share of the
+distance plus a carried fraction, truncated to whole units, so it is
+monotone, never stalls and ends on its target. Its time constant is a parsed
+`SmoothingTime`, whose share `1 − exp(−1 / (seconds · rate))` must be at least
+2⁻²⁴ (up to about 349.5 s at 48 kHz), so building a smoother cannot fail:
 
 ```moonbit
 let rate = context.sample_rate()
-let pitch = ParamSmoother(
+let pitch = StepSmoother(
   PhaseStep::from_valid(440.0, rate),
   smoothing=SmoothingTime::from_valid(0.02, rate), // seconds; typically 5-20 ms
 )
@@ -400,6 +404,11 @@ pitch.set_target(PhaseStep::from_valid(880.0, rate))
 // Audio loop, once per sample
 let step = pitch.tick()
 ```
+
+`Ramp` moves a `Float` control in a straight line to each new target over a
+parsed `RampTime` of whole samples, as one counted segment, `end − left·step`:
+the last sample is the target exactly, the values are monotone and stay
+between the line's ends, and nothing accumulates.
 
 ### 2.6 Noise
 

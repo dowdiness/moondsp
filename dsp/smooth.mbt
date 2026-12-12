@@ -1,60 +1,19 @@
 ///|
-/// A value a `ParamSmoother` or `ParamRamp` can move.
-/// `toward(current, target, keep)` is the weighted mean
-/// `keep · current + (1 − keep) · target`, with `keep` in [0, 1]. A weighted
-/// mean lies between its two values, so an implementation keeps its type's
-/// invariant without a check.
-pub(open) trait Smoothable {
-  fn toward(Self, Self, Double) -> Self
-}
-
-///|
-pub impl Smoothable for PhaseStep with fn toward(current, target, keep) {
-  {
-    units: units_toward(current.units.to_int64(), target.units.to_int64(), keep).to_int(),
-  }
-}
-
-///|
-/// `Smoothable::toward` for a value held as whole units below 2⁵³ in
-/// magnitude: the mean of `from` and `to` rounded to a whole unit toward
-/// `to`, so it stays between the two. A mean that rounds back to `from`
-/// returns it: `ParamSmoother::tick` then takes the target, and `ParamRamp`
-/// lands there when its count ends.
-fn units_toward(from : Int64, to : Int64, keep : Double) -> Int64 {
-  if !is_finite(keep) || keep <= 0.0 {
-    return to
-  }
-  if keep >= 1.0 {
-    return from
-  }
-  let low = from.to_double()
-  let high = to.to_double()
-  let raw = keep * low + (1.0 - keep) * high
-  if to > from {
-    @math.ceil(raw).min(high).max(low).to_int64()
-  } else {
-    @math.floor(raw).max(high).min(low).to_int64()
-  }
-}
-
-///|
-/// One-pole smoother for click-free control changes. It holds values of a
-/// type that keeps its own invariant (`PhaseStep`, `PulseWidth`, or one of
-/// yours), so every value it holds or returns is valid.
-pub struct ParamSmoother[T] {
-  priv mut current : T
-  priv mut target : T
-  priv keep : Double
-}
-
-///|
-/// A one-pole time constant at a sample rate, held as the share of the
-/// distance to the target that each sample keeps.
+/// A one-pole time constant at a sample rate, checked once: the share of the
+/// remaining distance a glide covers each sample,
+/// `1 − exp(−1 / (seconds · sample_rate))`, from 2⁻²⁴ to 1 (ADR-0044
+/// decision 5). 0 seconds moves in one sample.
 #valtype
 pub struct SmoothingTime {
-  priv keep : Double
+  priv share : Float
 }
+
+///|
+/// The smallest share accepted, 2⁻²⁴: a carry in [1/2, 1) then gains at
+/// least one binary32 step a sample, so a glide's last unit arrives. A time
+/// constant of about 349.5 s at 48 kHz. The bound is conservative: a carry
+/// stalls only from a share of 2⁻²⁵ (about 699 s), half a step, down.
+const MIN_SHARE : Float = 5.9604644775390625e-8
 
 ///|
 pub fn SmoothingTime::SmoothingTime(
@@ -81,71 +40,133 @@ pub fn SmoothingTime::from_valid(
 }
 
 ///|
+/// The share of the remaining distance covered each sample.
+pub fn SmoothingTime::share(self : SmoothingTime) -> Float {
+  self.share
+}
+
+///|
+/// `None` for a negative or non-finite time, or one whose share is below
+/// 2⁻²⁴ (a time whose product with the rate overflows has a share of 0).
 fn smoothing_time(seconds : Double, sample_rate : SampleRate) -> SmoothingTime? {
-  let keep = if seconds == 0.0 {
-    0.0
+  // `expm1` keeps the share's precision when it is tiny.
+  let share = if seconds == 0.0 {
+    1.0
   } else {
-    @math.exp(-1.0 / (seconds * sample_rate.hz()))
+    -@math.expm1(-1.0 / (seconds * sample_rate.hz()))
   }
-  guard keep < 1.0 else { return None }
-  Some({ keep, })
+  let share = Float::from_double(share)
+  guard share >= MIN_SHARE else { return None }
+  Some({ share, })
 }
 
 ///|
-/// A smoother resting at `initial` that glides toward each new target.
-pub fn[T] ParamSmoother::ParamSmoother(
-  initial : T,
+/// A one-pole glide between phase steps (ADR-0044 decision 5). The step is
+/// an exact Q0.32 integer; each sample moves it by the share of its distance
+/// to the target plus the carried fraction, truncated to whole units, and
+/// carries what is left. A sample rounds the distance (beyond 2²⁴ units),
+/// the product and the sum in binary32. With a share of at least 2⁻²⁴ the
+/// carry always grows, so no glide stalls. A move at least as long as the
+/// binary32 distance takes the target, which also covers a distance that
+/// rounds short: every step lies between the start and the target, the
+/// glide is monotone, and it ends on the target.
+pub struct StepSmoother {
+  priv mut current : Int32
+  priv mut target : Int32
+  priv mut carry : Float
+  priv share : Float
+}
+
+///|
+/// A glide resting at `initial` that moves toward each new target.
+pub fn StepSmoother::StepSmoother(
+  initial : PhaseStep,
   smoothing~ : SmoothingTime,
-) -> ParamSmoother[T] {
-  { current: initial, target: initial, keep: smoothing.keep, }
+) -> StepSmoother {
+  {
+    current: initial.units,
+    target: initial.units,
+    carry: 0.0,
+    share: smoothing.share,
+  }
 }
 
 ///|
-/// The current smoothed value.
-pub fn[T] ParamSmoother::current(self : ParamSmoother[T]) -> T {
-  self.current
+/// The present step.
+pub fn StepSmoother::current(self : StepSmoother) -> PhaseStep {
+  { units: self.current, }
 }
 
 ///|
-/// The value the smoother glides toward.
-pub fn[T] ParamSmoother::target(self : ParamSmoother[T]) -> T {
-  self.target
+/// The step the glide moves toward.
+pub fn StepSmoother::target(self : StepSmoother) -> PhaseStep {
+  { units: self.target, }
 }
 
 ///|
-/// Jump to `value` at once and rest there.
-pub fn[T] ParamSmoother::reset(self : ParamSmoother[T], value : T) -> Unit {
-  self.current = value
-  self.target = value
+/// Jump to `step` and rest there.
+pub fn StepSmoother::reset(self : StepSmoother, step : PhaseStep) -> Unit {
+  self.current = step.units
+  self.target = step.units
+  self.carry = 0.0
 }
 
 ///|
-/// Glide toward `value` from now on.
-pub fn[T] ParamSmoother::set_target(self : ParamSmoother[T], value : T) -> Unit {
-  self.target = value
+/// Glide from the present step toward `step`. Steps are folded, so a glide
+/// between steps of opposite sign passes through 0 Hz.
+pub fn StepSmoother::set_target(self : StepSmoother, step : PhaseStep) -> Unit {
+  self.target = step.units
+  self.carry = 0.0
 }
 
 ///|
-/// Advance the smoother by one sample and return its value.
-///
-/// A step is kept only if it lands strictly between the current value and
-/// the target. Otherwise rounding has ended the glide (the weighted mean
-/// returned the current value, or overshot), and the smoother takes the
-/// target exactly. Every kept step moves strictly toward the target over a
-/// finite set of values, so every glide ends on its target, and a resting
-/// smoother costs one comparison per sample.
-pub fn[T : Smoothable + Compare] ParamSmoother::tick(
-  self : ParamSmoother[T],
-) -> T {
+/// Advance the glide by one sample and return its step.
+pub fn StepSmoother::tick(self : StepSmoother) -> PhaseStep {
   let current = self.current
   let target = self.target
-  guard current != target else { return current }
-  let next = Smoothable::toward(current, target, self.keep)
-  self.current = if (current < next && next < target) ||
-    (target < next && next < current) {
-    next
+  guard current != target else { return { units: current, } }
+  let difference = target - current
+  // The difference wraps beyond half a turn per sample; its sign then
+  // disagrees with the order of the two, and it is taken in `Float`.
+  let wrapped = (difference < 0) != (target < current)
+  let distance = if wrapped {
+    Float::from_int(target) - Float::from_int(current)
   } else {
-    target
+    Float::from_int(difference)
   }
-  self.current
+  let delta = self.share * distance + self.carry
+  // A move at least as long as the binary32 distance lands. Monotone
+  // rounding makes that also hold when the distance rounds short of the
+  // true difference: a whole move as long as the difference is already as
+  // long as its rounding.
+  if delta.abs() >= distance.abs() {
+    self.current = target
+    self.carry = 0.0
+  } else if wrapped {
+    // Past half a turn the move may be shifted by a whole turn; the fraction
+    // is the move's own, nonzero only below 2²³ units.
+    self.current = current + whole_units(delta)
+    self.carry = delta - delta.trunc()
+  } else {
+    // Shorter than a distance below 2³¹ units, so within `Int`.
+    let units = in_range_int(delta)
+    self.current = current + units
+    self.carry = delta - Float::from_int(units)
+  }
+  { units: self.current, }
+}
+
+///|
+/// `distance` units, |distance| < 2³², truncated toward zero, modulo 2³².
+/// Past half a turn it is shifted by a whole turn first, exactly in
+/// binary32, into [-2³¹, 2³¹).
+fn whole_units(distance : Float) -> Int32 {
+  let distance = if distance >= 2147483648.0 {
+    distance - 4294967296.0
+  } else if distance < -2147483648.0 {
+    distance + 4294967296.0
+  } else {
+    distance
+  }
+  in_range_int(distance)
 }

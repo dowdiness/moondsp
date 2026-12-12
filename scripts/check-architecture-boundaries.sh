@@ -189,9 +189,9 @@ check_manifest \
 check_manifest "scripts/float_study/sapling_stub/dsp/moon.pkg" '^$'
 check_manifest "scripts/float_study/sapling_stub/strike_voice/moon.pkg" '^$'
 # #458 stage B prototypes: a leaf that an embedded benchmark can copy next to
-# any moondsp revision; its tests compare it with `dsp` and with the `Adsr`
-# from before stage C1, pinned in its study package.
-check_manifest "proto/float_voice/moon.pkg" '^$' '^(dowdiness/moondsp/(dsp|proto/float_voice/study))$'
+# any moondsp revision; its tests compare it with the `dsp` parts from before
+# stage C, pinned in its study package.
+check_manifest "proto/float_voice/moon.pkg" '^$' '^(dowdiness/moondsp/proto/float_voice/study)$'
 # Its comparison variants and workload, beside the candidates; the pinned
 # pre-C2 Double oscillator uses `trig`'s sine kernel, as `dsp`'s did.
 check_manifest \

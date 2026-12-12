@@ -2,7 +2,7 @@
 """Fail when a call reachable from audited render-path types (`Sequencer`,
 `StepCursor`, `Steps`, `Clock`, `BandLimitedOscillator`,
 `FractionalDelayLine`, `dsp`'s `Adsr` and its `Segment`, `dsp`'s
-`Oscillator` and `PhaseStep`, and the #458 voice
+`Oscillator`, `PhaseStep`, `StepSmoother` and `Ramp`, and the #458 voice
 prototypes in proto/float_voice and proto/float_voice/study)
 other than their constructors can allocate, in the generated native C of
 scripts/native_render_allocations.
@@ -53,6 +53,9 @@ TYPES = (
     # raises on a frequency that is not finite, and `from_valid` aborts with
     # a message.
     ("3dsp", "10Oscillator", ("10Oscillator10Oscillator",)),
+    # The glide and the ramp since #458 stage C3.
+    ("3dsp", "12StepSmoother", ("12StepSmoother12StepSmoother",)),
+    ("3dsp", "4Ramp", ("4Ramp4Ramp",)),
     ("3dsp", "9PhaseStep", ("9PhaseStep9PhaseStep", "9PhaseStep11from__valid")),
     # #458 stage B candidates and comparison variants. Their constructors
     # allocate; `StepQ32::from_turns` prepares a step and raises on NaN.
@@ -179,10 +182,14 @@ REQUIRED = (
 # method of the same name that would otherwise stand in for it.
 REQUIRED_BY_TYPE = (
     (
+        "3dsp",
         "21BandLimitedOscillator",
         ("tick__waveform", "tick__waveform__offset", "process__waveform"),
     ),
-    ("10Oscillator", ("tick__waveform", "tick__waveform__offset")),
+    ("3dsp", "10Oscillator", ("tick__waveform", "tick__waveform__offset")),
+    # `set_target` only stores, and is inlined into the probe.
+    ("3dsp", "12StepSmoother", ("tick",)),
+    ("3dsp", "4Ramp", ("tick", "set__target")),
 )
 
 NON_ALLOCATING = {
@@ -274,11 +281,12 @@ def main():
     }
     missing = [m for m in REQUIRED if m not in found_names]
     missing += [
-        f"{owner}::{name}"
-        for owner, names in REQUIRED_BY_TYPE
+        f"{pkg}::{owner}::{name}"
+        for pkg, owner, names in REQUIRED_BY_TYPE
         for name in names
         if not any(
-            re.search(rf"{owner}\d+{name}(?:_2einner)?(?:G|$)", root) for root in roots
+            re.search(rf"{pkg}{owner}\d+{name}(?:_2einner)?(?:G|$)", root)
+            for root in roots
         )
     ]
     if missing:
@@ -307,8 +315,8 @@ def main():
         print(f"  {call}")
     print(
         f"{len(roots)} Sequencer, StepCursor, Steps, Clock, "
-        f"BandLimitedOscillator, FractionalDelayLine, Adsr, Oscillator, PhaseStep "
-        f"and proto/float_voice functions: "
+        f"BandLimitedOscillator, FractionalDelayLine, Adsr, Oscillator, PhaseStep, "
+        f"StepSmoother, Ramp and proto/float_voice functions: "
         f"{'may allocate' if offending else 'ok'}"
     )
     sys.exit(1 if offending else 0)

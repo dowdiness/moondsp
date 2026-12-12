@@ -1,4 +1,6 @@
 ///|
+/// A ramp's length in whole samples, `⌈seconds · sample_rate⌉`, from 0 (a
+/// jump) to 2,147,483,647.
 #valtype
 pub struct RampTime {
   priv samples : Int32
@@ -35,61 +37,60 @@ fn ramp_time(seconds : Double, sample_rate : SampleRate) -> RampTime? {
 }
 
 ///|
-pub struct ParamRamp[T] {
-  priv mut current : T
-  priv mut target : T
-  priv mut left : Int32
+/// A control that moves in a straight line to each new target over its
+/// length, then rests: one counted segment (ADR-0044 decision 4). A new
+/// target starts a line from the present value, with one division; each
+/// sample costs one conversion, one multiply and one subtraction while
+/// moving and one comparison at rest. The last sample of a line is its
+/// target exactly, the values are monotone, and they stay between the
+/// line's ends up to 5,592,405 samples (`Segment` states the bound beyond).
+pub struct Ramp {
+  priv segment : Segment
   priv length : Int32
 }
 
 ///|
-pub fn[T] ParamRamp::ParamRamp(
-  initial : T,
-  duration~ : RampTime,
-) -> ParamRamp[T] {
-  { current: initial, target: initial, left: 0, length: duration.samples, }
+/// A ramp resting at `initial` that takes `duration` to each new target.
+pub fn Ramp::Ramp(initial : Float, duration~ : RampTime) -> Ramp {
+  { segment: Segment::resting(initial), length: duration.samples, }
 }
 
 ///|
-pub fn[T] ParamRamp::current(self : ParamRamp[T]) -> T {
-  self.current
+/// The present value: the value of the last sample, or the start of a line
+/// not yet ticked.
+pub fn Ramp::current(self : Ramp) -> Float {
+  self.segment.value()
 }
 
 ///|
-pub fn[T] ParamRamp::target(self : ParamRamp[T]) -> T {
-  self.target
+/// The value the ramp moves toward or rests at.
+pub fn Ramp::target(self : Ramp) -> Float {
+  self.segment.end
 }
 
 ///|
-pub fn[T] ParamRamp::reset(self : ParamRamp[T], value : T) -> Unit {
-  self.current = value
-  self.target = value
-  self.left = 0
+/// Jump to `value` and rest there.
+pub fn Ramp::reset(self : Ramp, value : Float) -> Unit {
+  self.segment.rest(value)
 }
 
 ///|
-pub fn[T : Eq] ParamRamp::set_target(self : ParamRamp[T], value : T) -> Unit {
-  guard value != self.target else { return }
-  self.target = value
-  self.left = self.length
-  if self.length == 0 {
-    self.current = value
-  }
-}
-
-///|
-pub fn[T : Smoothable] ParamRamp::tick(self : ParamRamp[T]) -> T {
-  guard self.left > 0 else { return self.current }
-  let left = self.left - 1
-  self.left = left
-  self.current = if left == 0 {
-    self.target
+/// Move from the present value to `value` over the ramp's length. A ramp of
+/// length 0, or a span that is not finite, which has no line, jumps there.
+/// A ramp already heading for `value` goes on unchanged rather than
+/// starting over.
+pub fn Ramp::set_target(self : Ramp, value : Float) -> Unit {
+  guard value != self.segment.end else { return }
+  let from = self.segment.value()
+  if self.length > 0 && (value - from).is_finite() {
+    self.segment.start(from, value, self.length)
   } else {
-    Smoothable::toward(
-      self.current,
-      self.target,
-      left.to_double() / (left + 1).to_double(),
-    )
+    self.segment.rest(value)
   }
-  self.current
+}
+
+///|
+/// Advance the ramp by one sample and return its value.
+pub fn Ramp::tick(self : Ramp) -> Float {
+  self.segment.tick()
 }

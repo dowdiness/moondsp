@@ -28,9 +28,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **Glides and ramps are `StepSmoother` and `Ramp` (#458 stage C3, ADR-0044 decisions 4 and 5):**
+  - `ParamSmoother[T]`, `ParamRamp[T]` and the `Smoothable` trait are removed, with `Smoothable` for `PhaseStep` and `PulseWidth`.
+  - `StepSmoother` glides a `PhaseStep` one-pole: an exact Q0.32 step moved by the share of its distance plus a carried fraction, truncated to whole units, so it is monotone, never stalls and ends on its target, with no `Double` per sample.
+  - `Ramp` moves a `Float` control in a straight line to each new target over its `RampTime`, as the envelope's counted segment: it lands on the target exactly after its length and stays between the line's ends. A span that is not finite jumps.
+  - `SmoothingTime` holds the binary32 share `1 − exp(−1 / (seconds · rate))` (`share()`) and refuses a time whose share is below 2⁻²⁴, about 349.5 s at 48 kHz.
+  - The root package exports `StepSmoother`, `Ramp` and `RampTime` in place of `ParamSmoother` and `Smoothable`.
+
 - **`BandLimitedOscillator` and `PulseWidth` are Q0.32 (#458 stage C2b, ADR-0044 decisions 1 and 3):**
   - The PolyBLEP oscillator's phase is a Q0.32 fraction of a turn, as `Oscillator`'s is. The distance to each edge is an exact integer, so a phase just below a pulse width is never read past it; the residual runs in `Float`, within 26·2⁻²⁴ of the `Double` formula.
-  - `PulseWidth` holds whole units of 2⁻³² turn, truncated and kept at least 0.01: `value()` is in [0.01, 0.99], up to one unit below the width asked for, and makes the same width again. `ParamSmoother[PulseWidth]` and `ParamRamp[PulseWidth]` move in whole units, rounded toward the target.
+  - `PulseWidth` holds whole units of 2⁻³² turn, truncated and kept at least 0.01: `value()` is in [0.01, 0.99], up to one unit below the width asked for, and makes the same width again.
   - The oscillator reads with `tick_waveform`, `tick_waveform_offset` (phase modulation, its own operation) and `process_waveform`; `tick_saw`, `tick_square`, `tick_pulse`, `process_saw`, `process_square` and `process_pulse` are removed, and no read takes `phase_offset_turns` as a default argument.
 
 - **Unify `graph` parameter bindings, direct oscillator frequencies, natural signal methods, and labelled diagnostics (Phase 1; #588):**
@@ -45,7 +52,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `tick_waveform` and `tick_sine` no longer take `phase_offset_turns`; phase modulation is `tick_waveform_offset` / `tick_sine_offset`. An offset converts to Q0.32 as a step does.
   - New `PhaseStep::of_float_turns(Float)` builds a step on the audio path; NaN or an infinity is a zero step.
   - A graph oscillator whose frequency is an audio-rate signal converts it in `Float` every sample; one with a block-rate frequency prepares its step once per block, also when its phase is modulated or it runs sample by sample in a feedback loop.
-  - `ParamRamp[PhaseStep]` and `ParamSmoother[PhaseStep]` move in whole units, rounded toward the target.
 
 - **`Adsr` runs its stages as counted lines in `Float` (#458 stage C1, ADR-0044 decision 4):**
   - A stage is a straight line counted down to its end: a whole stage takes its length and ends on its level exactly, and its levels are monotone and stay between its start and end; the first samples of a stage longer than 5,592,405 samples can pass its start by less than 2⁻²⁰ of its span. `Adsr` used to add an increment each sample, so a stage could take one sample more than its length.

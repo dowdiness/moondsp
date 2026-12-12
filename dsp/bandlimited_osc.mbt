@@ -89,16 +89,6 @@ fn width_of_turns(width : Double) -> PulseWidth {
 }
 
 ///|
-pub impl Smoothable for PulseWidth with fn toward(current, target, keep) {
-  let units = units_toward(
-    current.units.to_uint64().reinterpret_as_int64(),
-    target.units.to_uint64().reinterpret_as_int64(),
-    keep,
-  )
-  { units: units.to_int().reinterpret_as_uint(), }
-}
-
-///|
 /// Waveforms supported by `BandLimitedOscillator`.
 #derive(Eq, Debug)
 pub(all) enum BandLimitedWaveform {

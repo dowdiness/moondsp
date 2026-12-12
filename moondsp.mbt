@@ -48,9 +48,10 @@ pub using @dsp {
   type MasterDynamicsConfig,
   type DuckEnvelope,
   type Bpm,
-  type ParamSmoother,
+  type StepSmoother,
   type SmoothingTime,
-  trait Smoothable,
+  type Ramp,
+  type RampTime,
 
   // DSP primitives — stateless
   type PanPosition,

@@ -49,7 +49,8 @@ PROTO = "5proto12float__voice"
 # are (the wasm-gc and JS probe imports only the prototypes): since stage C1,
 # the envelope's tick, gates and parameter changes; since stage C2, the
 # oscillator's reads with and without an offset and the Float step; since
-# stage C2b, the PolyBLEP oscillator's.
+# stage C2b, the PolyBLEP oscillator's; since stage C3, the glide and the
+# ramp, which leave no Double part of the voice in dsp.
 DSP = "P39dowdiness7moondsp3dsp"
 DSP_ROOTS = (
     "4Adsr4tick",
@@ -66,6 +67,10 @@ DSP_ROOTS = (
     # length prefix counts `_2einner`.
     "21BandLimitedOscillator22tick__waveform",
     "21BandLimitedOscillator30tick__waveform__offset",
+    # `StepSmoother::set_target` only stores, and is inlined into callers.
+    "12StepSmoother4tick",
+    "4Ramp4tick",
+    "4Ramp11set__target",
 )
 ROOTS = (
     "8HitVoice4tick",
@@ -85,11 +90,6 @@ ROOTS = (
     "7StepQ3218from__turns__float",
     "8OscFloat18tick__sine",
     "9AdsrFloat4tick",
-)
-BASELINE = (
-    "3dsp9ParamRamp4tickGRP39dowdiness7moondsp3dsp9PhaseStepE",
-    "3dsp13ParamSmoother4tickGRP39dowdiness7moondsp3dsp9PhaseStepE",
-    "3dsp9PhaseStepP39dowdiness7moondsp3dsp10Smoothable6toward",
 )
 # Runtime references are permitted only for refcount/GC bookkeeping, and
 # explicitly enumerated float32 arithmetic/conversion helpers.
@@ -177,9 +177,7 @@ def m33(tmp):
     failures += missing
     reachable = follow_calls(roots, functions, summary)
     candidates = [n for n in functions if n in reachable]
-    baseline = [name for name in functions if "P39dowdiness7moondsp" in name and any(s in name for s in BASELINE)]
     table("Cortex-M33, reachable per-sample functions (-O3 -fno-inline)", candidates)
-    table("Cortex-M33, unchanged Double parts of dsp (-O3 -fno-inline)", baseline)
     allowed_seen = set()
     for name in candidates:
         _, _, f64, calls = summary(name)

@@ -1,76 +1,73 @@
+// Glide criteria (ADR-0044 decision 5): a glide ends exactly on its target,
+// moves monotonically between its ends, and stays within 0.1 cent of the
+// exact one-pole curve at its share, or within 0.02 Hz near 0 Hz, where
+// cents mean nothing; for 20 ms to 10 s its last jump is at most one unit;
+// the slowest smoothing accepted neither stalls nor jumps, and a glide keeps
+// its time constant within 1 %.
+
 ///|
 const RATE_HZ : Double = 48000.0
 
 ///|
+fn rate48() -> @dsp.SampleRate {
+  @dsp.SampleRate(RATE_HZ) catch {
+    _ => panic()
+  }
+}
+
+///|
 /// The step of `freq_hz` at 48 kHz; 48000 Hz is one turn per sample.
-fn step(freq_hz : Double) -> @dsp.PhaseStep raise {
-  @dsp.PhaseStep(freq_hz, @dsp.SampleRate(RATE_HZ))
+fn step(freq_hz : Double) -> @dsp.PhaseStep {
+  @dsp.PhaseStep::from_valid(freq_hz, rate48())
 }
 
 ///|
-fn smoother(seconds : Double) -> @dsp.ParamSmoother[@dsp.PhaseStep] raise {
-  @dsp.ParamSmoother(
+fn smoother(seconds : Double) -> @dsp.StepSmoother {
+  @dsp.StepSmoother(
     step(0.0),
-    smoothing=@dsp.SmoothingTime(seconds, @dsp.SampleRate(RATE_HZ)),
+    smoothing=@dsp.SmoothingTime::from_valid(seconds, rate48()),
   )
 }
 
 ///|
-/// A whole frequency from -24000 to 24000 Hz, so its step at 48 kHz is 0 or
-/// at least 1/48000 turns from 0.
-fn audible_step(bits : UInt64, rate : @dsp.SampleRate) -> @dsp.PhaseStep {
-  @dsp.PhaseStep::from_valid((bits % 48001UL).to_double() - 24000.0, rate)
-}
-
-///|
-/// The turns a smoother with `smoothing` moves on its first tick from 0
-/// toward a quarter turn.
-fn first_tick(smoothing : @dsp.SmoothingTime, rate : @dsp.SampleRate) -> Double {
-  let smoother = @dsp.ParamSmoother(
-    @dsp.PhaseStep::from_valid(0.0, rate),
-    smoothing~,
-  )
-  smoother.set_target(@dsp.PhaseStep::from_valid(rate.hz() / 4.0, rate))
-  smoother.tick().turns()
-}
-
-///|
-test "prop: a smoothing time is accepted exactly when finite, at least 0, and exp(-1 / (seconds * rate)) is below 1" {
+test "prop: a smoothing time is refused when negative or not finite, and otherwise holds its share, refused below 2^-24" {
   @qc.quick_check_fn(
     (input : (UInt64, UInt64)) => {
       let rate = @dsp.SampleRate(any_double(input.1)) catch { _ => return true }
       let seconds = any_double(input.0)
-      let accepted = seconds >= 0.0 &&
-        seconds < 1.0 / 0.0 &&
-        (seconds == 0.0 || @math.exp(-1.0 / (seconds * rate.hz())) < 1.0)
-      match (Ok(@dsp.SmoothingTime(seconds, rate)) catch { e => Err(e) }) {
-        Ok(_) => accepted
+      let made = Ok(@dsp.SmoothingTime(seconds, rate)) catch { e => Err(e) }
+      guard seconds >= 0.0 && seconds < 1.0 / 0.0 else {
+        return made is Err(@dsp.InvalidSmoothingTime(_))
+      }
+      // `1 − exp(−x)` in `Double`: within about 2⁻⁵³ of the exact share,
+      // absolutely, so within 2⁻²⁹ of it relatively from 2⁻²⁴ up.
+      let share = if seconds == 0.0 {
+        1.0
+      } else {
+        1.0 - @math.exp(-1.0 / (seconds * rate.hz()))
+      }
+      match made {
+        // The share rounded to binary32, from `expm1`.
+        Ok(time) => {
+          let held = time.share().to_double()
+          held >= 0x1.0p-24 && (held - share).abs() <= share * 0x1.0p-23
+        }
         Err(@dsp.InvalidSmoothingTime(rejected)) =>
-          !accepted && rejected.to_string() == seconds.to_string()
+          rejected.to_string() == seconds.to_string() &&
+          share < 0x1.0p-24 * (1.0 + 0x1.0p-20)
         Err(_) => false
       }
     },
-    max_success=1000,
+    max_success=2000,
   )
 }
 
 ///|
-test "prop: from rest, the first tick moves 1 - exp(-1 / (seconds * rate)) of the way" {
-  @qc.quick_check_fn(
-    (input : (UInt64, UInt64)) => {
-      let rate = @dsp.SampleRate(any_double(input.1)) catch { _ => return true }
-      let seconds = any_double(input.0)
-      let time = @dsp.SmoothingTime(seconds, rate) catch { _ => return true }
-      let moved = if seconds == 0.0 {
-        0.25
-      } else {
-        (1.0 - @math.exp(-1.0 / (seconds * rate.hz()))) * 0.25
-      }
-      // A step moves in whole units (2⁻³² turn), rounded toward its target.
-      first_tick(time, rate) == @math.ceil(moved * 0x1.0p32) * 0x1.0p-32
-    },
-    max_success=1000,
-  )
+test "the longest smoothing time accepted at 48 kHz is about 349.5 s" {
+  let rate = rate48()
+  ignore(@dsp.SmoothingTime(349.0, rate))
+  let past = Ok(@dsp.SmoothingTime(350.0, rate)) catch { e => Err(e) }
+  assert_true(past is Err(@dsp.InvalidSmoothingTime(_)))
 }
 
 ///|
@@ -80,8 +77,7 @@ test "prop: SmoothingTime::from_valid builds what SmoothingTime builds" {
       let rate = @dsp.SampleRate(any_double(input.1)) catch { _ => return true }
       let seconds = any_double(input.0)
       let time = @dsp.SmoothingTime(seconds, rate) catch { _ => return true }
-      first_tick(@dsp.SmoothingTime::from_valid(seconds, rate), rate) ==
-      first_tick(time, rate)
+      @dsp.SmoothingTime::from_valid(seconds, rate).share() == time.share()
     },
     max_success=1000,
   )
@@ -89,61 +85,199 @@ test "prop: SmoothingTime::from_valid builds what SmoothingTime builds" {
 
 ///|
 test "panic SmoothingTime::from_valid aborts on a negative time" {
-  ignore(@dsp.SmoothingTime::from_valid(-1.0, @dsp.SampleRate(RATE_HZ)))
+  ignore(@dsp.SmoothingTime::from_valid(-1.0, rate48()))
 }
 
 ///|
 test "panic SmoothingTime::from_valid aborts on a non-finite time" {
-  ignore(@dsp.SmoothingTime::from_valid(0.0 / 0.0, @dsp.SampleRate(RATE_HZ)))
+  ignore(@dsp.SmoothingTime::from_valid(0.0 / 0.0, rate48()))
 }
 
 ///|
-test "panic SmoothingTime::from_valid aborts on a time whose factor rounds to 1" {
-  ignore(@dsp.SmoothingTime::from_valid(1.0e300, @dsp.SampleRate(RATE_HZ)))
+test "panic SmoothingTime::from_valid aborts on a time whose share is below 2^-24" {
+  ignore(@dsp.SmoothingTime::from_valid(1.0e300, rate48()))
+}
+
+///|
+/// A step of `units` units: any `Int`, so steps of opposite sign and the
+/// extremes, whose difference wraps, are covered.
+fn any_step(units : Int32) -> @dsp.PhaseStep {
+  @dsp.PhaseStep::from_valid(
+    units.to_double() * 0x1.0p-32,
+    @dsp.SampleRate(1.0) catch {
+      _ => panic()
+    },
+  )
 }
 
 ///|
 test "prop: a smoothing time of 0 or -0 reaches any target on the first tick" {
-  let rate = @dsp.SampleRate(RATE_HZ)
-  @qc.quick_check_fn((input : (UInt64, UInt64)) => {
-    let zero = if input.0 % 2UL == 0UL { 0.0 } else { -0.0 }
-    let to = audible_step(input.1, rate)
-    let smoother = @dsp.ParamSmoother(
-      audible_step(input.0 >> 1, rate),
-      smoothing=@dsp.SmoothingTime::from_valid(zero, rate),
+  @qc.quick_check_fn((input : (Bool, Int32, Int32)) => {
+    let zero = if input.0 { 0.0 } else { -0.0 }
+    let to = any_step(input.2)
+    let glide = @dsp.StepSmoother(
+      any_step(input.1),
+      smoothing=@dsp.SmoothingTime::from_valid(zero, rate48()),
     )
-    smoother.set_target(to)
-    smoother.tick() == to
+    glide.set_target(to)
+    glide.tick() == to
   })
 }
 
 ///|
-test "prop: a glide moves monotonically toward its target and ends on it" {
-  let rate = @dsp.SampleRate(RATE_HZ)
-  @qc.quick_check_fn((input : (UInt64, UInt64, UInt64)) => {
-    let (time_bits, from_bits, to_bits) = input
-    // 0.001 to 2 ms, so every glide ends within the ticks below.
-    let seconds = ((time_bits % 2000UL).to_double() + 1.0) / 1000000.0
-    let from = audible_step(from_bits, rate)
-    let to = audible_step(to_bits, rate)
-    let smoother = @dsp.ParamSmoother(
-      from,
-      smoothing=@dsp.SmoothingTime::from_valid(seconds, rate),
-    )
-    smoother.set_target(to)
-    let mut previous = from
-    for _ in 0..<100000 {
-      let next = smoother.tick()
-      let toward = if from <= to {
-        previous <= next && next <= to
+test "with a time near zero a glide lands on its target on the first tick, across any two steps" {
+  let smoothing = @dsp.SmoothingTime::from_valid(1.0e-9, rate48())
+  for
+    pair in [
+      (0, 2147483647),
+      (2147483647, -2147483648),
+      (-2147483648, 2147483647),
+      (100, 16777217),
+      (-16777217, 3),
+      (0, 16777217),
+      (0, -16777217),
+    ] {
+    let glide = @dsp.StepSmoother(any_step(pair.0), smoothing~)
+    let target = any_step(pair.1)
+    glide.set_target(target)
+    assert_eq(glide.tick(), target)
+  }
+}
+
+///|
+test "prop: between any two steps a glide moves monotonically, stays between them and ends on the target" {
+  @qc.quick_check_fn((input : (Int32, Int32, UInt32)) => {
+    let (from, to, time_bits) = input
+    // 1 µs to 0.2 ms: every glide ends within the ticks below.
+    let seconds = (time_bits % 200U + 1U).to_double() / 1000000.0
+    let smoothing = @dsp.SmoothingTime::from_valid(seconds, rate48())
+    let glide = @dsp.StepSmoother(any_step(from), smoothing~)
+    let target = any_step(to)
+    glide.set_target(target)
+    let start = glide.current()
+    // The first move is the share of the exact distance, which may exceed
+    // 2³¹ units: within the binary32 roundings of the distance and the
+    // product (2⁻²³ of it) and the truncation (one unit).
+    let distance = to.to_int64().to_double() - from.to_int64().to_double()
+    let first = glide.tick()
+    let moved = (first.turns() - start.turns()) * 0x1.0p32
+    let expected = smoothing.share().to_double() * distance
+    guard first == target ||
+      (moved - expected).abs() <= expected.abs() * 0x1.0p-23 + 1.0 else {
+      return false
+    }
+    let mut previous = start
+    for i in 0..<4000 {
+      let next = if i == 0 { first } else { glide.tick() }
+      let toward = if start <= target {
+        previous <= next && next <= target
       } else {
-        to <= next && next <= previous
+        target <= next && next <= previous
       }
       guard toward else { return false }
       previous = next
     }
-    previous == to
+    previous == target
   })
+}
+
+///|
+/// A glide of `seconds` from `from` Hz to `to` Hz at 48 kHz beside the exact
+/// one-pole curve at its share, `to − (to − from)·(1 − share)ⁿ` in `Double`:
+/// whether it ends on its target, moves monotonically, and stays within 0.1
+/// cent or 0.02 Hz of the curve.
+fn glide_matches(from : Double, to : Double, seconds : Double) -> Bool {
+  let smoothing = @dsp.SmoothingTime::from_valid(seconds, rate48())
+  let glide = @dsp.StepSmoother(step(from), smoothing~)
+  let target = step(to)
+  glide.set_target(target)
+  let start = glide.current().turns()
+  let end = target.turns()
+  let keep = 1.0 - smoothing.share().to_double()
+  let rising = target > glide.current()
+  let mut previous = glide.current()
+  let mut remaining = end - start
+  let mut ok = true
+  // 40 time constants: about 22 to cover 2³² units, then the last units.
+  for _ in 0..<(40.0 * seconds * RATE_HZ).to_int() {
+    remaining = remaining * keep
+    let exact = end - remaining
+    let step = glide.tick()
+    let gap = (step.turns() - exact).abs()
+    ok = ok &&
+      (if rising { step >= previous } else { step <= previous }) &&
+      (gap <= exact.abs() * 5.777e-5 || gap * RATE_HZ <= 0.02)
+    previous = step
+  }
+  ok && glide.current() == target
+}
+
+///|
+test "a glide ends on its target, moves monotonically, and stays within 0.1 cent of the exact curve" {
+  @qc.quick_check_fn((input : (UInt32, UInt32)) => {
+    let hz = (bits : UInt32) => {
+      ((bits % 4800001U).reinterpret_as_int() - 2400000).to_double() / 100.0
+    }
+    glide_matches(hz(input.0), hz(input.1), 0.02)
+  })
+  assert_true(glide_matches(220.0, 440.0, 0.02))
+  assert_true(glide_matches(20.0, 18000.0, 0.1))
+  assert_true(glide_matches(-23999.0, 23999.0, 0.02))
+}
+
+///|
+test "the slowest smoothing accepted still lands a glide of one unit" {
+  let glide = @dsp.StepSmoother(
+    any_step(0),
+    smoothing=@dsp.SmoothingTime::from_valid(349.0, rate48()),
+  )
+  let target = any_step(1)
+  glide.set_target(target)
+  // In exact arithmetic the carry reaches one unit after 349 · 48000 ticks.
+  let mut ticks = 0
+  while glide.current() != target && ticks < 40_000_000 {
+    ignore(glide.tick())
+    ticks += 1
+  }
+  assert_eq(glide.current(), target)
+}
+
+///|
+/// A glide of `seconds` from 220 to 440 Hz: the ticks until 1/e of the
+/// distance remains, over the ideal `seconds · rate`, and its last jump in
+/// units; `None` if it has not landed after 40 time constants.
+fn slow_glide(seconds : Double) -> (Double, Double)? {
+  let glide = @dsp.StepSmoother(
+    step(220.0),
+    smoothing=@dsp.SmoothingTime::from_valid(seconds, rate48()),
+  )
+  let target = step(440.0)
+  glide.set_target(target)
+  let start = target.turns() - glide.current().turns()
+  let mut ticks = 0
+  let mut constant = 0.0
+  let mut previous = glide.current()
+  let limit = (40.0 * seconds * RATE_HZ).to_int()
+  while glide.current() != target {
+    guard ticks < limit else { return None }
+    previous = glide.current()
+    ignore(glide.tick())
+    ticks += 1
+    let left = target.turns() - glide.current().turns()
+    if constant == 0.0 && left <= start * @math.exp(-1.0) {
+      constant = ticks.to_double() / (seconds * RATE_HZ)
+    }
+  }
+  Some((constant, (target.turns() - previous.turns()) * 0x1.0p32))
+}
+
+///|
+test "glides of 20 ms, 1 s and 10 s keep their time constant within 1 % and end with a jump of at most one unit" {
+  for seconds in [0.02, 1.0, 10.0] {
+    guard slow_glide(seconds) is Some((constant, jump)) else { fail("stalled") }
+    assert_true((constant - 1.0).abs() <= 0.01)
+    assert_true(jump.abs() <= 1.0)
+  }
 }
 
 ///|
@@ -161,7 +295,7 @@ test "shorter smoothing times move faster than longer ones" {
 }
 
 ///|
-test "reset jumps to a value and rests there" {
+test "reset jumps to a step and rests there" {
   let smoother = smoother(0.01)
   smoother.set_target(step(12000.0))
   ignore(smoother.tick())
@@ -172,16 +306,22 @@ test "reset jumps to a value and rests there" {
 }
 
 ///|
-test "a glide ends exactly on its target" {
-  let smoother = smoother(0.02)
-  // 110 Hz to 880 Hz at 48 kHz: without settling, rounding stalls the glide
-  // short of the target forever.
-  smoother.reset(step(110.0))
-  smoother.set_target(step(880.0))
-  for _ in 0..<48000 {
-    ignore(smoother.tick())
+test "a new target starts from the present step and drops the carried fraction" {
+  let glide = smoother(0.01)
+  glide.set_target(step(880.0))
+  for _ in 0..<37 {
+    ignore(glide.tick())
   }
-  assert_eq(smoother.current(), step(880.0))
+  let present = glide.current()
+  let fresh = @dsp.StepSmoother(
+    present,
+    smoothing=@dsp.SmoothingTime::from_valid(0.01, rate48()),
+  )
+  glide.set_target(step(110.0))
+  fresh.set_target(step(110.0))
+  for _ in 0..<480 {
+    assert_eq(glide.tick(), fresh.tick())
+  }
 }
 
 ///|
@@ -201,80 +341,4 @@ test "a glide toward a step past the Nyquist frequency goes down through 0 Hz" {
   }
   assert_true(crossed_zero)
   assert_eq(smoother.current(), step(-18000.0))
-}
-
-///|
-test "Smoothable::toward for PhaseStep preserves endpoints and stays within [-0.5, 0.5)" {
-  let rate = @dsp.SampleRate::SampleRate(1.0)
-  let max_below_half = @dsp.PhaseStep::PhaseStep(0.49999999999999994, rate)
-  let neg_half = @dsp.PhaseStep::PhaseStep(-0.5, rate)
-  assert_eq(
-    @dsp.Smoothable::toward(max_below_half, neg_half, 1.0),
-    max_below_half,
-  )
-  assert_eq(@dsp.Smoothable::toward(max_below_half, neg_half, 0.0), neg_half)
-  assert_eq(@dsp.Smoothable::toward(neg_half, max_below_half, 1.0), neg_half)
-  assert_eq(
-    @dsp.Smoothable::toward(neg_half, max_below_half, 0.0),
-    max_below_half,
-  )
-  for keep in [0.0, 0.25, 0.5, 0.75, 0.9999999999999999, 1.0] {
-    let a = @dsp.Smoothable::toward(max_below_half, neg_half, keep)
-    assert_true(a.turns() >= -0.5 && a.turns() < 0.5)
-    assert_true(
-      a.turns() >= neg_half.turns() && a.turns() <= max_below_half.turns(),
-    )
-    let b = @dsp.Smoothable::toward(neg_half, max_below_half, keep)
-    assert_true(b.turns() >= -0.5 && b.turns() < 0.5)
-    assert_true(
-      b.turns() >= neg_half.turns() && b.turns() <= max_below_half.turns(),
-    )
-  }
-}
-
-///|
-test "Smoothable::toward for PhaseStep handles non-finite and out-of-range keep safely" {
-  let rate = @dsp.SampleRate::SampleRate(1.0)
-  let pairs : Array[(@dsp.PhaseStep, @dsp.PhaseStep)] = [
-    (
-      @dsp.PhaseStep::PhaseStep(-0.5, rate),
-      @dsp.PhaseStep::PhaseStep(0.49999999999999994, rate),
-    ),
-    (
-      @dsp.PhaseStep::PhaseStep(0.49999999999999994, rate),
-      @dsp.PhaseStep::PhaseStep(-0.5, rate),
-    ),
-    (
-      @dsp.PhaseStep::PhaseStep(0.0, rate),
-      @dsp.PhaseStep::PhaseStep(0.25, rate),
-    ),
-    (
-      @dsp.PhaseStep::PhaseStep(0.25, rate),
-      @dsp.PhaseStep::PhaseStep(0.0, rate),
-    ),
-  ]
-  let keeps : Array[Double] = [
-    @double.not_a_number, @double.infinity, @double.neg_infinity, -1.0, -1.0e300,
-    1.5, 1.0e300,
-  ]
-  for pair in pairs {
-    let (current, target) = pair
-    let lo = if current.turns() < target.turns() {
-      current.turns()
-    } else {
-      target.turns()
-    }
-    let hi = if current.turns() > target.turns() {
-      current.turns()
-    } else {
-      target.turns()
-    }
-    for keep in keeps {
-      let result = @dsp.Smoothable::toward(current, target, keep)
-      let t = result.turns()
-      assert_true(@dsp.is_finite(t))
-      assert_true(t >= -0.5 && t < 0.5)
-      assert_true(t >= lo && t <= hi)
-    }
-  }
 }
