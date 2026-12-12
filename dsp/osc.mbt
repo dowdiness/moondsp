@@ -12,31 +12,33 @@ pub(all) enum Waveform {
 pub extend Waveform with Eq::{not_equal, equal}
 
 ///|
-/// Stateful oscillator for the first reusable Phase 1 DSP primitive.
+/// Stateful oscillator whose phase is a Q0.32 fraction of a turn that wraps
+/// by overflow (ADR-0044 decision 1): a nonzero step always moves it, and
+/// nothing folds, calls `floor` or uses `Double` per sample.
 pub struct Oscillator {
-  priv mut phase : Double
+  priv mut phase : UInt32
 }
 
 ///|
 /// Create a new oscillator at phase zero.
 pub fn Oscillator::Oscillator() -> Oscillator {
-  { phase: 0.0, }
+  { phase: 0, }
 }
 
 ///|
 /// Reset the oscillator to the start of the waveform.
 pub fn Oscillator::reset(self : Oscillator) -> Unit {
-  self.phase = 0.0
+  self.phase = 0
 }
 
 ///|
-/// Expose the current phase for testing and diagnostics.
+/// The phase in turns, in [0, 1), exactly, for tests and diagnostics.
 pub fn Oscillator::phase(self : Oscillator) -> Double {
-  self.phase
+  self.phase.to_double() / TWO_POW_32
 }
 
 ///|
-/// Copy only the phase accumulator from another oscillator.
+/// Copy only the phase from another oscillator.
 ///
 /// The destination oscillator remains its own runtime object.
 pub fn Oscillator::copy_state_from(
@@ -47,24 +49,28 @@ pub fn Oscillator::copy_state_from(
 }
 
 ///|
-/// How far an oscillator's phase moves in one sample, in turns (1.0 is one
-/// cycle), folded into [-0.5, 0.5): a whole number of turns does not change
-/// the phase sequence.
+/// How far an oscillator's phase moves in one sample: a Q0.32 fraction of a
+/// turn, two's complement, so it lies in [-1/2, 1/2) turn and a whole number
+/// of turns does not change it. Every conversion to a step truncates toward
+/// zero modulo 2³², so a step plays at most one unit, `sample_rate / 2³²`
+/// Hz (11.2 µHz at 48 kHz), slower than asked, and a frequency under one
+/// unit is a zero step: the oscillator holds still. Equality and ordering
+/// follow the units, so frequencies less than one unit apart are equal.
 #valtype
 #derive(Eq, Compare, Debug)
 pub struct PhaseStep {
-  priv turns : Double
+  priv units : Int32
 }
 
 ///|
 /// The step of `freq_hz` at `sample_rate`: `freq_hz / sample_rate` turns,
-/// folded.
+/// prepared in `Double`.
 pub fn PhaseStep::PhaseStep(
   freq_hz : Double,
   sample_rate : SampleRate,
 ) -> PhaseStep raise DspValueError {
   guard is_finite(freq_hz) else { raise InvalidFrequency(freq_hz) }
-  fold_step(freq_hz / sample_rate.hz())
+  step_of_turns(freq_hz / sample_rate.hz())
 }
 
 ///|
@@ -75,33 +81,90 @@ pub fn PhaseStep::from_valid(
   sample_rate : SampleRate,
 ) -> PhaseStep {
   guard is_finite(freq_hz) else { abort("not a finite frequency") }
-  fold_step(freq_hz / sample_rate.hz())
+  step_of_turns(freq_hz / sample_rate.hz())
 }
 
 ///|
-/// `turns` (finite) folded into [-0.5, 0.5).
-fn fold_step(turns : Double) -> PhaseStep {
-  guard turns < -0.5 || turns >= 0.5 else { return { turns, } }
-  let wrapped = turns - @math.floor(turns)
-  { turns: if wrapped >= 0.5 { wrapped - 1.0 } else { wrapped }, }
+/// The step of `turns` per sample computed on the audio path in `Float`
+/// (a frequency that is a signal), by the same rule. NaN or an infinity is
+/// a zero step, so the phase holds.
+pub fn PhaseStep::of_float_turns(turns : Float) -> PhaseStep {
+  match units_of_turns(turns) {
+    Some(units) => { units: units.reinterpret_as_int(), }
+    None => { units: 0, }
+  }
 }
 
 ///|
-/// The step in turns per sample, in [-0.5, 0.5).
+/// `turns` (finite) as a step, truncated toward zero modulo 2³².
+fn step_of_turns(turns : Double) -> PhaseStep {
+  if turns.abs() < 0.5 {
+    // |turns · 2³²| < 2³¹.
+    { units: (turns * TWO_POW_32).to_int(), }
+  } else {
+    // Exact; |fraction| < 1, so the product fits Int64 and wraps to 32 bits.
+    let fraction = turns - turns.trunc()
+    { units: (fraction * TWO_POW_32).to_int64().to_int(), }
+  }
+}
+
+///|
+/// `turns` as Q0.32 units modulo 2³², truncated toward zero, or `None` for
+/// NaN or an infinity. Below half a turn the product keeps 2⁻³² turn; from
+/// half a turn up a binary32 value has no bits below 2⁻²⁴ turn, so its whole
+/// number of 2⁻²⁴ turns is exact, and only its low 24 bits matter. Every
+/// conversion is of a value the branch has shown to be within `Int`, so none
+/// needs `Float::to_int`'s NaN and range checks.
+fn units_of_turns(turns : Float) -> UInt32? {
+  let magnitude = turns.abs()
+  if magnitude < 0.5 {
+    // |turns · 2³²| < 2³¹.
+    Some(in_range_int(turns * TWO_POW_32_F).reinterpret_as_uint())
+  } else if magnitude < 128.0 {
+    // |turns · 2²⁴| < 2³¹, a whole number; the shift drops the whole turns.
+    Some(in_range_int(turns * TWO_POW_24_F).reinterpret_as_uint() << 8)
+  } else if magnitude <= @float.max_value {
+    // |fraction · 2²⁴| < 2²⁴.
+    let fraction = turns - turns.trunc()
+    Some(in_range_int(fraction * TWO_POW_24_F).reinterpret_as_uint() << 8)
+  } else {
+    None
+  }
+}
+
+///|
+/// `value` truncated toward zero. `value` must be a number strictly between
+/// −2³¹ − 1 and 2³¹: outside that, or for NaN, the result is unspecified on
+/// native and JS and traps on wasm.
+fn in_range_int(value : Float) -> Int32 = "%f32.to_i32"
+
+///|
+const TWO_POW_32 : Double = 4294967296.0
+
+///|
+const TWO_POW_32_F : Float = 4294967296.0
+
+///|
+const TWO_POW_24_F : Float = 16777216.0
+
+///|
+/// The step in turns per sample, in [-1/2, 1/2), exactly: up to one unit
+/// short of the turns asked for.
 pub fn PhaseStep::turns(self : PhaseStep) -> Double {
-  self.turns
+  self.units.to_double() / TWO_POW_32
 }
 
 ///|
 /// The frequency this step plays at `sample_rate`, in Hz.
 pub fn PhaseStep::freq_hz(self : PhaseStep, sample_rate : SampleRate) -> Double {
-  self.turns * sample_rate.hz()
+  self.turns() * sample_rate.hz()
 }
 
 ///|
-/// This step times `ratio`: the step of a frequency `ratio` times this one.
+/// This step times `ratio`: the step of a frequency `ratio` times this one,
+/// prepared in `Double`.
 pub fn PhaseStep::scale(self : PhaseStep, ratio : FrequencyRatio) -> PhaseStep {
-  fold_step(self.turns * ratio.value)
+  step_of_turns(self.turns() * ratio.value)
 }
 
 ///|
@@ -130,35 +193,55 @@ pub fn FrequencyRatio::from_valid(value : Double) -> FrequencyRatio {
 }
 
 ///|
-/// Generate one sample for the selected waveform and advance the oscillator
-/// state by `step`.
-///
-/// `phase_offset_turns` is phase modulation: the sample is read that many
-/// turns (`i` radians is `i / 2π` turns) away from the oscillator's phase.
-/// Only `step` advances the phase, so modulation never accumulates in it.
-/// The offset is not stored, so it cannot corrupt the oscillator: a
-/// non-finite offset makes only that sample NaN.
+/// Generate one sample for the selected waveform at the oscillator's phase
+/// and advance the phase by `step`.
 pub fn Oscillator::tick_waveform(
   self : Oscillator,
   waveform~ : Waveform,
   step~ : PhaseStep,
-  phase_offset_turns~ : Float = 0.0,
 ) -> Float {
-  let phase = read_phase(self.phase, phase_offset_turns)
-  let out = sample_for_phase(waveform, phase)
-  self.phase = advance_phase(self.phase, step.turns)
-  Float::from_double(out)
+  let phase = self.phase
+  self.phase = phase + step.units.reinterpret_as_uint()
+  sample_at(waveform, phase)
 }
 
 ///|
-/// Generate one sine sample and advance the oscillator state. The arguments
-/// are as for `Oscillator::tick_waveform`.
-pub fn Oscillator::tick_sine(
+/// Phase modulation: one sample read `phase_offset_turns` away from the
+/// oscillator's phase (`i` radians is `i / 2π` turns), converted to Q0.32
+/// as a step is, then a step. Only `step` advances the phase, so modulation
+/// never accumulates in it. The offset is not stored, so it cannot corrupt
+/// the oscillator: a non-finite offset makes only that sample NaN. Reading
+/// with an offset is its own operation, so an oscillator without modulation
+/// tests for none (ADR-0044 decision 3).
+pub fn Oscillator::tick_waveform_offset(
+  self : Oscillator,
+  waveform~ : Waveform,
+  step~ : PhaseStep,
+  phase_offset_turns~ : Float,
+) -> Float {
+  let phase = self.phase
+  self.phase = phase + step.units.reinterpret_as_uint()
+  match units_of_turns(phase_offset_turns) {
+    Some(offset) => sample_at(waveform, phase + offset)
+    None => phase_offset_turns - phase_offset_turns
+  }
+}
+
+///|
+/// Generate one sine sample and advance the oscillator state.
+pub fn Oscillator::tick_sine(self : Oscillator, step~ : PhaseStep) -> Float {
+  self.tick_waveform(waveform=Waveform::Sine, step~)
+}
+
+///|
+/// One sine sample read `phase_offset_turns` away from the phase, then one
+/// step, as `Oscillator::tick_waveform_offset`.
+pub fn Oscillator::tick_sine_offset(
   self : Oscillator,
   step~ : PhaseStep,
-  phase_offset_turns~ : Float = 0.0,
+  phase_offset_turns~ : Float,
 ) -> Float {
-  self.tick_waveform(waveform=Waveform::Sine, step~, phase_offset_turns~)
+  self.tick_waveform_offset(waveform=Waveform::Sine, step~, phase_offset_turns~)
 }
 
 ///|
@@ -186,50 +269,39 @@ pub fn Oscillator::process_sine(
 }
 
 ///|
-fn sample_for_phase(waveform : Waveform, phase : Double) -> Double {
+/// The waveform at a Q0.32 phase `x = phase / 2³²` turn. Saw is `2x − 1`,
+/// square is 1 below half a turn and −1 from it, triangle rises from −1 to 1
+/// over the first half turn and falls back over the second. Each folds in
+/// integers and rounds once, converting to `Float`, scaled exactly by a
+/// power of two: within 2⁻²⁵ of the exact value, in [-1, 1].
+fn sample_at(waveform : Waveform, phase : UInt32) -> Float {
   match waveform {
-    Sine => @trig.sine_of_turns(phase)
-    Saw => 2.0 * phase - 1.0
-    Square =>
-      if phase.is_nan() {
-        phase
-      } else if phase < 0.5 {
-        1.0
-      } else {
-        -1.0
-      }
-    Triangle => if phase < 0.5 { 4.0 * phase - 1.0 } else { 3.0 - 4.0 * phase }
-  }
-}
-
-///|
-/// `phase` wrapped into [0, 1). NaN and infinities give NaN.
-fn wrap_phase(phase : Double) -> Double {
-  guard phase >= 1.0 || phase < 0.0 else { return phase }
-  let wrapped = phase - @math.floor(phase)
-  // A tiny negative phase rounds up to exactly 1.0 here; that is 0.0.
-  if wrapped >= 1.0 {
-    0.0
-  } else {
-    wrapped
-  }
-}
-
-///|
-/// Advance `phase` in [0, 1) by `step` in [-0.5, 0.5), keeping [0, 1)
-/// without calling `@math.floor`.
-fn advance_phase(phase : Double, step : Double) -> Double {
-  let next = phase + step
-  if next >= 1.0 {
-    next - 1.0
-  } else if next < 0.0 {
-    let wrapped = next + 1.0
-    if wrapped >= 1.0 {
-      0.0
-    } else {
-      wrapped
+    Sine => @trig.sine_of_q32(phase)
+    // 2x − 1 = (phase − 2³¹) / 2³¹: flipping the top bit subtracts 2³¹.
+    Saw =>
+      Float::from_int((phase ^ HALF_TURN).reinterpret_as_int()) *
+      TWO_POW_MINUS_31
+    Square => if phase < HALF_TURN { 1.0 } else { -1.0 }
+    // 4x − 1 below half a turn, 3 − 4x from it: (t − 2³⁰) / 2³⁰ for t the
+    // phase or its distance to a whole turn, at most 2³¹.
+    Triangle => {
+      let t = if phase < HALF_TURN { phase } else { 0U - phase }
+      Float::from_int((t - QUARTER_TURN).reinterpret_as_int()) *
+      TWO_POW_MINUS_30
     }
-  } else {
-    next
   }
 }
+
+///|
+/// 2³¹ units: half a turn.
+const HALF_TURN : UInt32 = 2147483648
+
+///|
+/// 2³⁰ units: a quarter turn.
+const QUARTER_TURN : UInt32 = 1073741824
+
+///|
+const TWO_POW_MINUS_31 : Float = 4.656612873077393e-10
+
+///|
+const TWO_POW_MINUS_30 : Float = 9.313225746154785e-10

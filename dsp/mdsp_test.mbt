@@ -10,7 +10,7 @@ test "tick advances phase continuously" {
 
   @debug.assert_eq(first, 0.0)
   assert_true(second > first)
-  @debug.assert_eq(osc.phase(), 880.0 / 48000.0)
+  @debug.assert_eq(osc.phase(), 2.0 * 39370533.0 * 0x1.0p-32)
 }
 
 ///|

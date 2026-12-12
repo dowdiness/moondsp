@@ -83,7 +83,7 @@ fn pm_network_holds(seed : Int32) -> Bool raise {
     let car = @dsp.Oscillator()
     let mut prev = 0.0F
     Array::makei(total, _ => {
-      let sample = car.tick_waveform(
+      let sample = car.tick_waveform_offset(
         waveform=car_wf,
         step=pm_step(car_hz),
         phase_offset_turns=prev * Float::from_double(depth),
@@ -98,7 +98,7 @@ fn pm_network_holds(seed : Int32) -> Bool raise {
       let offset = mod_osc.tick_waveform(waveform=mod_wf, step=pm_step(mod_hz)) *
         Float::from_double(depth)
       car
-      .tick_waveform(
+      .tick_waveform_offset(
         waveform=car_wf,
         step=pm_step(car_hz),
         phase_offset_turns=offset,
@@ -207,7 +207,7 @@ fn pm_invalid_offset_holds(seed : Int32) -> Bool raise {
     let offset = Float::from_double(a) * 1.0e30F +
       Float::from_double(b) * 1.0e30F
     let wanted = Array::makei(size, _ => {
-      let sample = reference.tick_waveform(
+      let sample = reference.tick_waveform_offset(
         waveform~,
         step=pm_step(freq_hz),
         phase_offset_turns=offset,

@@ -16,27 +16,17 @@ pub impl Smoothable for PhaseStep with fn toward(current, target, keep) {
   if keep >= 1.0 {
     return current
   }
-  let raw = keep * current.turns + (1.0 - keep) * target.turns
-  let lo = if current.turns < target.turns {
-    current.turns
+  // The mean in units, rounded toward the target to a whole unit: it stays
+  // between the two, and moves at least one unit while they differ.
+  let from = current.units.to_double()
+  let to = target.units.to_double()
+  let raw = keep * from + (1.0 - keep) * to
+  let units = if to > from {
+    @math.ceil(raw).min(to).max(from)
   } else {
-    target.turns
+    @math.floor(raw).max(to).min(from)
   }
-  let hi = if current.turns > target.turns {
-    current.turns
-  } else {
-    target.turns
-  }
-  let turns = if !is_finite(raw) {
-    target.turns
-  } else if raw < lo {
-    lo
-  } else if raw > hi {
-    hi
-  } else {
-    raw
-  }
-  { turns, }
+  { units: units.to_int(), }
 }
 
 ///|

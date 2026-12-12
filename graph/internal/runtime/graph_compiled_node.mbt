@@ -79,7 +79,7 @@ fn compile_node(
         input=lanes[0],
         freq_node=input,
         phase=phase.map(_ => lanes[1]),
-        block_rate_freq=phase is None && !(rates[input] is AudioRate),
+        block_rate_freq=!(rates[input] is AudioRate),
         waveform~,
         osc=Oscillator(),
       )

@@ -625,16 +625,19 @@ fn probe_float_voice_accessors(
 
 ///|
 /// `dsp`'s voice parts the #458 prototypes are compared with, so the
-/// generated-code check sees both in one program: the Double oscillator,
-/// ramp and smoother, the baseline, and since stage C1 the Float `Adsr`,
-/// whose tick, gates and `configure` are audited here and in the
-/// generated-code check.
+/// generated-code check sees both in one program: the Double ramp and
+/// smoother, the baseline; since stage C1 the Float `Adsr`, whose tick,
+/// gates and `configure` are audited here and in the generated-code check;
+/// and since stage C2 the Q0.32 oscillator, every waveform and a step
+/// computed on the audio path.
 fn probe_double_voice_parts() -> Double {
   let rate = @dsp.SampleRate(48000.0) catch { _ => abort("rate") }
   let low = @dsp.PhaseStep::from_valid(220.0, rate)
   let high = @dsp.PhaseStep::from_valid(440.0, rate)
   let osc = @dsp.Oscillator()
   let modulator = @dsp.Oscillator()
+  let lfo = @dsp.Oscillator()
+  let waveforms : FixedArray[@dsp.Waveform] = [Sine, Saw, Square, Triangle]
   let ramp = @dsp.ParamRamp(
     low,
     duration=@dsp.RampTime::from_valid(0.003, rate),
@@ -663,11 +666,21 @@ fn probe_double_voice_parts() -> Double {
       // A decay length changed partway restarts the decay.
       env.configure(attack~, decay=decays[b / 20 % 2], sustain~, release~)
     }
+    let waveform = waveforms[b % 4]
     for _ in 0..<128 {
       let modulation = modulator.tick_sine(step=ramp.tick())
+      let lfo_step = @dsp.PhaseStep::of_float_turns(modulation * 0.01)
       sum = sum +
         osc
-        .tick_sine(step=smoother.tick(), phase_offset_turns=modulation)
+        .tick_sine_offset(step=smoother.tick(), phase_offset_turns=modulation)
+        .to_double() +
+        lfo.tick_waveform(waveform~, step=lfo_step).to_double() +
+        osc
+        .tick_waveform_offset(
+          waveform~,
+          step=low,
+          phase_offset_turns=modulation,
+        )
         .to_double() +
         env.tick().to_double()
     }

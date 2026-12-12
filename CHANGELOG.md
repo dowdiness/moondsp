@@ -28,6 +28,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **`Oscillator` and `PhaseStep` are Q0.32 (#458 stage C2, ADR-0044 decisions 1–3):**
+  - The phase is a fraction of a turn in 2⁻³² units that wraps by overflow, and `PhaseStep` is two's-complement units in [−½, ½) turn. A step truncates `freq_hz / sample_rate` toward zero to whole units, so it plays up to `sample_rate / 2³²` Hz (11.2 µHz at 48 kHz) slow, and a frequency under one unit is a zero step. `PhaseStep::turns()` and `freq_hz()` return the quantized step exactly, and steps less than one unit apart compare equal.
+  - The sine is `trig`'s new `sine_of_q32` / `sine_quarter`, a binary32 polynomial within 2.1e-7 of `sin`. Saw and Triangle round once to `Float`, within 2⁻²⁵ of the exact waveform; Square is exact.
+  - `tick_waveform` and `tick_sine` no longer take `phase_offset_turns`; phase modulation is `tick_waveform_offset` / `tick_sine_offset`. An offset converts to Q0.32 as a step does.
+  - New `PhaseStep::of_float_turns(Float)` builds a step on the audio path; NaN or an infinity is a zero step.
+  - A graph oscillator whose frequency is an audio-rate signal converts it in `Float` every sample; one with a block-rate frequency prepares its step once per block also when its phase is modulated.
+  - `ParamRamp[PhaseStep]` and `ParamSmoother[PhaseStep]` move in whole units, rounded toward the target. `BandLimitedOscillator` keeps its `Double` phase on the quantized step.
+
 - **`Adsr` runs its stages as counted lines in `Float` (#458 stage C1, ADR-0044 decision 4):**
   - A stage is a straight line counted down to its end: a whole stage takes its length and ends on its level exactly, and its levels are monotone and stay between its start and end; the first samples of a stage longer than 5,592,405 samples can pass its start by less than 2⁻²⁰ of its span. `Adsr` used to add an increment each sample, so a stage could take one sample more than its length.
   - `StageTime` holds whole samples, `⌈seconds · sample_rate⌉`, and refuses a time longer than 2,147,483,647 samples at the rate with `InvalidStageTime`. `is_stage_time` takes the sample rate; `is_stage_time_at_some_rate` asks at the lowest rate. A graph refuses such an `Attack`, `Decay` or `Release` when it compiles or when the value is set.

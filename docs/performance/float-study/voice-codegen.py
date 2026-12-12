@@ -47,9 +47,21 @@ M33_FLAGS = [
 PROTO = "5proto12float__voice"
 # `dsp` parts that follow ADR-0044, checked on Cortex-M33 as the prototypes
 # are (the wasm-gc and JS probe imports only the prototypes): since stage C1,
-# the envelope's tick, gates and parameter changes.
+# the envelope's tick, gates and parameter changes; since stage C2, the
+# oscillator's reads with and without an offset and the Float step.
 DSP = "P39dowdiness7moondsp3dsp"
-DSP_ROOTS = ("4Adsr4tick", "4Adsr8gate__on", "4Adsr9gate__off", "4Adsr9configure")
+DSP_ROOTS = (
+    "4Adsr4tick",
+    "4Adsr8gate__on",
+    "4Adsr9gate__off",
+    "4Adsr9configure",
+    "10Oscillator10tick__sine",
+    "10Oscillator18tick__sine__offset",
+    "10Oscillator14tick__waveform",
+    "10Oscillator22tick__waveform__offset",
+    # `PhaseStep::of_float_turns` is this and a match, inlined into callers.
+    "16units__of__turns",
+)
 ROOTS = (
     "8HitVoice4tick",
     "8HitVoice6render",
@@ -70,14 +82,9 @@ ROOTS = (
     "9AdsrFloat4tick",
 )
 BASELINE = (
-    "3dsp10Oscillator22tick__waveform",
-    "3dsp11read__phase",
-    "3dsp14advance__phase",
-    "4trig15sine__of__turns",
     "3dsp9ParamRamp4tickGRP39dowdiness7moondsp3dsp9PhaseStepE",
     "3dsp13ParamSmoother4tickGRP39dowdiness7moondsp3dsp9PhaseStepE",
     "3dsp9PhaseStepP39dowdiness7moondsp3dsp10Smoothable6toward",
-    "3dsp10fold__step",
 )
 # Runtime references are permitted only for refcount/GC bookkeeping, and
 # explicitly enumerated float32 arithmetic/conversion helpers.

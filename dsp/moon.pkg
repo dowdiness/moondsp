@@ -2,6 +2,7 @@ import {
   "dowdiness/moondsp/pitch",
   "dowdiness/moondsp/trig",
   "moonbitlang/core/bench",
+  "moonbitlang/core/float",
   "moonbitlang/core/math",
 }
 
