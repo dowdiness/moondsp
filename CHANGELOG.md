@@ -30,7 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`BandLimitedOscillator` and `PulseWidth` are Q0.32 (#458 stage C2b, ADR-0044 decisions 1 and 3):**
   - The PolyBLEP oscillator's phase is a Q0.32 fraction of a turn, as `Oscillator`'s is. The distance to each edge is an exact integer, so a phase just below a pulse width is never read past it; the residual runs in `Float`, within 26·2⁻²⁴ of the `Double` formula.
-  - `PulseWidth` holds whole units of 2⁻³² turn, truncated: `value()` is up to one unit below the width asked for. `ParamSmoother[PulseWidth]` and `ParamRamp[PulseWidth]` move in whole units, rounded toward the target.
+  - `PulseWidth` holds whole units of 2⁻³² turn, truncated and kept at least 0.01: `value()` is in [0.01, 0.99], up to one unit below the width asked for, and makes the same width again. `ParamSmoother[PulseWidth]` and `ParamRamp[PulseWidth]` move in whole units, rounded toward the target.
   - The oscillator reads with `tick_waveform`, `tick_waveform_offset` (phase modulation, its own operation) and `process_waveform`; `tick_saw`, `tick_square`, `tick_pulse`, `process_saw`, `process_square` and `process_pulse` are removed, and no read takes `phase_offset_turns` as a default argument.
 
 - **`Oscillator` and `PhaseStep` are Q0.32 (#458 stage C2, ADR-0044 decisions 1–3):**

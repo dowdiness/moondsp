@@ -62,6 +62,8 @@ DSP_ROOTS = (
     "10Oscillator22tick__waveform__offset",
     # `PhaseStep::of_float_turns` is this and a match, inlined into callers.
     "16units__of__turns",
+    # A method with a default argument compiles to `<name>.inner`, so the
+    # length prefix counts `_2einner`.
     "21BandLimitedOscillator22tick__waveform",
     "21BandLimitedOscillator30tick__waveform__offset",
 )

@@ -194,9 +194,9 @@ The waveform is a function of `phase ∈ [0, 1)`:
 - Use **PolyBLEP** (polynomial bandlimited step) for saw/square — adds a small correction near discontinuities
 - Or use **wavetable** synthesis — pre-compute one cycle at multiple sample rates
 
-PolyBLEP anti-aliasing is implemented in `dsp/` (`BandLimitedOscillator`) for saw, square, and pulse waveforms. Its phase is Q0.32, as `Oscillator`'s is, and so is `PulseWidth` (truncated, up to one unit below the width asked for). The distance from the phase to each discontinuity is an exact integer modulo 2³², so the side of an edge is never misread; only the residual's ratio `t / dt` and polynomial run in `Float`.
+PolyBLEP anti-aliasing is implemented in `dsp/` (`BandLimitedOscillator`) for saw, square, and pulse waveforms. Its phase is Q0.32, as `Oscillator`'s is, and so is `PulseWidth` (truncated to whole units, and kept at least 0.01). The distance from the phase to each discontinuity is an exact integer modulo 2³², so the side of an edge is never misread; only the residual's ratio `t / dt` and polynomial run in `Float`.
 
-#### PolyBLEP Correction (Optional Enhancement)
+#### PolyBLEP Correction
 
 ```
 fn poly_blep(t : Double, dt : Double) -> Double {

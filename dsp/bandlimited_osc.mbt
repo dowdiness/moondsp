@@ -22,8 +22,9 @@ pub fn is_pulse_width(width : Double) -> Bool {
 ///|
 /// Duty cycle for a band-limited pulse oscillator: the share of a turn,
 /// from [0.01, 0.99], where the pulse falls. Held as a Q0.32 fraction of a
-/// turn, as the oscillator's phase is, truncated: up to one unit (2⁻³²)
-/// below the width asked for.
+/// turn, as the oscillator's phase is, truncated to whole units (2⁻³²) and
+/// kept at least 0.01, so `value()` is in [0.01, 0.99] and makes the same
+/// width again.
 ///
 /// A value of `0.5` is a symmetric square wave with zero DC offset.
 /// Values other than `0.5` produce an uncompensated pulse wave in `[-1, 1]`
@@ -38,7 +39,7 @@ pub struct PulseWidth {
 /// Construct a validated `PulseWidth` in [0.01, 0.99].
 pub fn PulseWidth::PulseWidth(width : Double) -> PulseWidth raise DspValueError {
   guard is_pulse_width(width) else { raise InvalidPulseWidth(width) }
-  width_of(width)
+  width_of_turns(width)
 }
 
 ///|
@@ -46,7 +47,7 @@ pub fn PulseWidth::PulseWidth(width : Double) -> PulseWidth raise DspValueError 
 /// raising; aborts otherwise.
 pub fn PulseWidth::from_valid(width : Double) -> PulseWidth {
   guard is_pulse_width(width) else { abort("not a pulse width") }
-  width_of(width)
+  width_of_turns(width)
 }
 
 ///|
@@ -58,7 +59,7 @@ pub fn PulseWidth::clamped(width : Double) -> PulseWidth {
   if width.is_nan() {
     PulseWidth::center()
   } else {
-    width_of(width.max(min_pulse_width()).min(max_pulse_width()))
+    width_of_turns(width.max(min_pulse_width()).min(max_pulse_width()))
   }
 }
 
@@ -69,26 +70,32 @@ pub fn PulseWidth::center() -> PulseWidth {
 }
 
 ///|
-/// The duty cycle fraction, exactly: within one unit below the width asked
-/// for, in [0.01 − 2⁻³², 0.99].
+/// The duty cycle fraction, exactly, in [0.01, 0.99]: within one unit below
+/// the width asked for.
 pub fn PulseWidth::value(self : PulseWidth) -> Double {
   self.units.to_double() * TWO_POW_MINUS_32
 }
 
 ///|
-/// `width` (in [0.01, 0.99]) in whole units, truncated; below 2³².
-fn width_of(width : Double) -> PulseWidth {
-  { units: (width * TWO_POW_32).to_int64().to_int().reinterpret_as_uint(), }
+/// The fewest units at least 0.01 turn: 0.01 · 2³² = 42949672.96.
+const LOWEST_WIDTH_UNITS : Int64 = 42949673
+
+///|
+/// `width` (in [0.01, 0.99]) in whole units, truncated and at least
+/// `LOWEST_WIDTH_UNITS`; below 2³².
+fn width_of_turns(width : Double) -> PulseWidth {
+  let units = (width * TWO_POW_32).to_int64().max(LOWEST_WIDTH_UNITS)
+  { units: units.to_int().reinterpret_as_uint(), }
 }
 
 ///|
 pub impl Smoothable for PulseWidth with fn toward(current, target, keep) {
   let units = units_toward(
-    current.units.to_double(),
-    target.units.to_double(),
+    current.units.to_uint64().reinterpret_as_int64(),
+    target.units.to_uint64().reinterpret_as_int64(),
     keep,
   )
-  { units: units.to_int64().to_int().reinterpret_as_uint(), }
+  { units: units.to_int().reinterpret_as_uint(), }
 }
 
 ///|
@@ -119,9 +126,9 @@ pub extend BandLimitedWaveform with Eq::{not_equal, equal}
 /// - For `t > 1 - dt` with `u = (1 - t) / dt`: `residual = (1 - u)^2` (in `(0, 1]`)
 /// - Elsewhere or when `dt == 0`: `residual = 0`
 ///
-/// where `t` is the phase past the discontinuity and `dt = |step|`, both in
-/// whole units. The distances to an edge are exact integers; the residual
-/// runs in `Float`.
+/// where `t` is the phase past the discontinuity and `dt = |step|`, both as
+/// shares of a turn. Both are whole units of 2⁻³² turn, so the distances to
+/// an edge are exact integers; the residual runs in `Float`.
 ///
 /// ## Operating Range, Modulation & Scope
 ///
@@ -192,14 +199,15 @@ pub fn BandLimitedOscillator::tick_waveform(
 ) -> Float {
   let phase = self.phase
   self.phase = phase + step.units.reinterpret_as_uint()
-  band_limited_at(waveform, phase, step_magnitude(step), pulse_width.units)
+  band_limited_at(waveform, phase, step.magnitude(), pulse_width.units)
 }
 
 ///|
 /// Phase modulation: one sample read `phase_offset_turns` away from the
 /// oscillator's phase, converted to Q0.32 as `Oscillator::tick_waveform_offset`
 /// converts it, then a step. Only `step` advances the phase, and a
-/// non-finite offset makes only that sample NaN.
+/// non-finite offset makes only that sample NaN. `pulse_width` is used for
+/// `Pulse` only, as in `tick_waveform`.
 pub fn BandLimitedOscillator::tick_waveform_offset(
   self : BandLimitedOscillator,
   waveform~ : BandLimitedWaveform,
@@ -214,7 +222,7 @@ pub fn BandLimitedOscillator::tick_waveform_offset(
       band_limited_at(
         waveform,
         phase + offset,
-        step_magnitude(step),
+        step.magnitude(),
         pulse_width.units,
       )
     None => @float.not_a_number
@@ -232,17 +240,6 @@ pub fn BandLimitedOscillator::process_waveform(
 ) -> Unit {
   for index in 0..<output.length() {
     output[index] = self.tick_waveform(waveform~, step~, pulse_width~)
-  }
-}
-
-///|
-/// `|step|` in units, in [0, 2³¹].
-fn step_magnitude(step : PhaseStep) -> UInt32 {
-  let units = step.units.reinterpret_as_uint()
-  if step.units < 0 {
-    0U - units
-  } else {
-    units
   }
 }
 
@@ -270,10 +267,11 @@ fn pulse_at(phase : UInt32, dt : UInt32, width : UInt32) -> Float {
 }
 
 ///|
-/// The two-sample PolyBLEP residual of a rising unit step, `after` units
-/// past it (modulo a turn) for a step of `dt` units. Both distances to the
-/// step are exact integers, so the side of the step is never misread; only
-/// their ratio rounds, in `Float`.
+/// The two-sample PolyBLEP residual, in [-1, 1], of a rising edge from -1
+/// to 1, `after` units past it (modulo a turn) for a step of `dt` units.
+/// Both distances to the edge are exact integers, so the side of the edge
+/// is never misread; only their conversion to `Float` (beyond 2²⁴), their
+/// ratio and the polynomial round.
 fn poly_blep(after : UInt32, dt : UInt32) -> Float {
   if after < dt {
     let u = Float::from_uint(after) / Float::from_uint(dt)

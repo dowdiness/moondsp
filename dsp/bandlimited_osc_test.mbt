@@ -53,8 +53,10 @@ test "PulseWidth validates bounds and rejects out-of-range or non-finite values"
   assert_eq(@dsp.max_pulse_width(), 0.99)
   assert_eq(@dsp.PulseWidth::center().value(), 0.5)
   assert_eq(@dsp.PulseWidth(0.5).value(), 0.5)
-  // A width is truncated to whole units of 2⁻³² turn.
-  for width in [0.01, 0.3, 0.99] {
+  // A width is truncated to whole units of 2⁻³² turn, but kept at least
+  // 0.01: 0.01 · 2³² = 42949672.96 is held as 42949673 units.
+  assert_eq(@dsp.PulseWidth(0.01).value(), 42949673.0 * 0x1.0p-32)
+  for width in [0.3, 0.99] {
     let value = @dsp.PulseWidth(width).value()
     assert_true(value <= width && value > width - 0x1.0p-32)
   }
@@ -105,6 +107,9 @@ test "PulseWidth works with ParamSmoother" {
   for _ in 0..<2000 {
     let cur = smoother.tick().value()
     assert_true(cur >= prev)
+    // Each tick moves 1 - exp(-1 / 48) of the remaining 0.8 at most, 0.0165:
+    // no jump to the target.
+    assert_true(cur - prev < 0.02)
     assert_true(@dsp.is_pulse_width(cur))
     prev = cur
   }
@@ -585,6 +590,58 @@ test "prop: every band-limited waveform reads any phase within its bound of the 
     },
     max_success=5000,
   )
+}
+
+///|
+test "prop: a pulse width's value makes the same width, in [0.01, 0.99]" {
+  @qc.quick_check_fn((bits : UInt64) => {
+    try {
+      let width = match bits % 4UL {
+        0UL => @dsp.min_pulse_width()
+        1UL => @dsp.max_pulse_width()
+        _ => 0.01 + (bits >> 2).to_double() * 0x1.0p-64 * 0.98
+      }
+      let pw = @dsp.PulseWidth::from_valid(width)
+      @dsp.is_pulse_width(pw.value()) && @dsp.PulseWidth(pw.value()) == pw
+    } catch {
+      _ => false
+    }
+  })
+}
+
+///|
+test "prop: a phase offset reads every waveform, the pulse at its own width, as the phase that far on" {
+  @qc.quick_check_fn((input : (UInt32, Int32, UInt32, Int32)) => {
+    let (x, step, width_bits, k) = input
+    let pw = @dsp.PulseWidth::clamped(
+      0.01 + (width_bits % 98001U).to_double() / 100000.0,
+    )
+    // k · 2⁻²⁴ turn, |k| < 2²³, converts to exactly k · 2⁸ units.
+    let k = k % 8388608
+    let waveforms : Array[@dsp.BandLimitedWaveform] = [Saw, Square, Pulse]
+    waveforms.all(waveform => {
+      let offset = @dsp.BandLimitedOscillator()
+      ignore(
+        offset.tick_waveform(waveform~, step=units_step(x.reinterpret_as_int())),
+      )
+      let moved = @dsp.BandLimitedOscillator()
+      ignore(
+        moved.tick_waveform(
+          waveform~,
+          step=units_step(
+            (x + (k.reinterpret_as_uint() << 8)).reinterpret_as_int(),
+          ),
+        ),
+      )
+      offset.tick_waveform_offset(
+        waveform~,
+        step=units_step(step),
+        pulse_width=pw,
+        phase_offset_turns=Float::from_int(k) * 0x1.0p-24,
+      ) ==
+      moved.tick_waveform(waveform~, step=units_step(step), pulse_width=pw)
+    })
+  })
 }
 
 ///|
