@@ -382,7 +382,7 @@ Both outputs must protect every recording loaded from the external bank.
 
 ```mooncram
 $ ln -s "$TMPDIR/bank/piano_c4.flac" "$TMPDIR/alias.wav" && moondsp render "$score" --cycles 1 --samples "$TMPDIR/bank" --out "$TMPDIR/alias.wav" 2>&1
-error: --out must differ from the input file
+error: --out cannot be a symbolic link
 [1]
 ```
 
@@ -412,6 +412,17 @@ $ mix --events "$events" > "$TMPDIR/report" && cmp "$wav" "$TMPDIR/plain.wav" &&
 $ python3 tests/cram/check-onsets.py "$events" "$TMPDIR/report"
 ```
 
+Re-rendering to the same pair replaces both outputs, without appending old events.
+
+```mooncram
+$ moondsp render "$score" --cycles 1 --tail 0 --out "$wav" --events "$events" >/dev/null && test "$(wc -c < "$wav")" -lt "$(wc -c < "$TMPDIR/plain.wav")" && wc -l < "$events"
+5
+```
+
+```mooncram
+$ mix --events "$events" >/dev/null && cmp "$wav" "$TMPDIR/plain.wav" && python3 tests/cram/check-onsets.py "$events" "$TMPDIR/report"
+```
+
 ```mooncram
 $ mix --events "$TMPDIR/solo" --layers --normalize=-1 >/dev/null && cmp "$events" "$TMPDIR/solo"
 ```
@@ -433,7 +444,7 @@ $ echo 'silence()' | moondsp render - --cycles 1 --tail 0 --events "$events" >/d
 ```
 
 ```mooncram
-$ echo preserve > "$events"
+$ cp "$wav" "$TMPDIR/normalized.wav" && echo preserve > "$events"
 ```
 
 ```mooncram
@@ -458,7 +469,7 @@ $ cp "$score" "$TMPDIR/input" && ln -s "$TMPDIR/input" "$TMPDIR/link"
 
 ```mooncram
 $ moondsp render "$TMPDIR/input" --cycles 1 --events "$TMPDIR/link" 2>&1
-error: --events must differ from the input file
+error: --events cannot be a symbolic link
 [1]
 ```
 
@@ -481,6 +492,17 @@ $ moondsp render "$score" --cycles 1 --events "$TMPDIR" >"$TMPDIR/failed" 2>/dev
 ```mooncram
 $ test ! -s "$TMPDIR/failed" && cmp "$score" "$TMPDIR/input" && cat "$events"
 preserve
+```
+
+Do not replace a broken link with a new output file.
+
+```mooncram
+$ ln -s missing.jsonl "$TMPDIR/broken" && mix --events "$TMPDIR/broken" >/dev/null 2>&1
+[1]
+```
+
+```mooncram
+$ test -L "$TMPDIR/broken" && test ! -e "$TMPDIR/missing.jsonl" && cmp "$wav" "$TMPDIR/normalized.wav"
 ```
 
 Output names do not reserve the corresponding `.tmp` names.

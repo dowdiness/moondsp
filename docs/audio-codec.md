@@ -144,14 +144,16 @@ Overflow fails the render rather than dropping events. There is no separate
 whole-song event buffer. The renderer still holds the whole stereo PCM in
 memory, even with `--events` alone.
 
-Use distinct regular file paths for the outputs. Neither can replace the
-score or any FLAC loaded from the external sample bank. The CLI checks
-resolved paths, including existing symlinks. It stages each output in a new
-file in the destination directory. A refused score exits 2. Overflow, render,
-normalization and I/O errors exit 1. Neither destination changes until the
-event stream has flushed and any requested WAV is ready. The CLI renames the
-WAV first, then the JSONL. If that last rename fails, the new WAV remains
-and the previous event file stays intact.
+You can render again to the same WAV and JSONL paths. Each run replaces the
+previous files rather than appending events. Use distinct paths. The CLI
+rejects output symlinks, the input score and FLAC files loaded from the
+external sample bank.
+
+The CLI writes and syncs both requested files in their destination directories
+before replacing either one. It renames the WAV first, then the JSONL. If the
+last rename fails, the new WAV remains and the previous event file stays
+intact. A refused score exits 2. Overflow, render, normalization and I/O
+errors exit 1.
 
 ## Support matrix
 

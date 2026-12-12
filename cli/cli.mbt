@@ -226,60 +226,6 @@ fn parse_normalization(
 }
 
 ///|
-async fn output_path(
-  name : String,
-  option : String,
-  inputs : Set[String],
-) -> String {
-  let path = @path.Path(name)
-  guard !name.is_empty() && !name.has_suffix(@path.sep.to_string()) else {
-    raise UsageError("--\{option} requires a file name")
-  }
-  let destination = if @fs.exists(name) {
-    let resolved = @fs.realpath(name)
-    guard @fs.kind(resolved) == Regular && @fs.can_write(resolved) else {
-      raise UsageError("--\{option} requires a writable regular file: \{name}")
-    }
-    resolved
-  } else {
-    let parent = @fs.realpath(path.dirname().to_string())
-    @path.Path(parent).join(@path.Path(path.basename().to_owned())).to_string()
-  }
-  if inputs.contains(destination) {
-    raise UsageError("--\{option} must differ from the input file")
-  }
-  destination
-}
-
-///|
-/// Stage on the destination filesystem so a single rename publishes the file.
-async fn[T] write_output(
-  destination : String,
-  write : async (@fs.File) -> T,
-) -> T {
-  let dir = @path.Path(destination).dirname()
-  let (temp, file) = for ;; {
-    let path = dir.join(@path.Path(".moondsp-\{@random.uint64()}")).to_string()
-    if path == destination {
-      continue
-    }
-    try @fs.create(path, allow_existing=false, permission=0o600) catch {
-      @os_error.OsError(AlreadyExists, ..) => continue
-      error => raise error
-    } noraise {
-      file => break (path, file)
-    }
-  }
-  errdefer (@fs.remove(temp) catch { _ => () })
-  let result = {
-    defer file.close()
-    write(file)
-  }
-  @fs.rename(temp, destination)
-  result
-}
-
-///|
 async fn run_render(matches : @argparse.Matches) -> Exit {
   let format = format(matches)
   let cycles = match matches.values.get("cycles") {
@@ -305,26 +251,13 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
   if score_path != "-" {
     inputs.insert(@fs.realpath(score_path))
   }
-  let wav_path = if matches.values.contains("out") {
-    Some(output_path(value(matches, "out"), "out", inputs))
-  } else {
-    None
-  }
-  let events = if matches.values.contains("events") {
-    Some(output_path(value(matches, "events"), "events", inputs))
-  } else {
-    None
-  }
-  if events is Some(_) && wav_path == events {
+  let wav = output(matches, "out", inputs)
+  let events = output(matches, "events", inputs)
+  if wav is Some(audio) && events is Some(log) && audio.path == log.path {
     return failure("--out and --events must name different files")
   }
-  async fn export_mix(event_file : @fs.File?) -> Exit {
-    let buffer = event_file.map(file => @io.BufferedWriter(file))
-    let on_onset_json : (async (String) -> Unit)? = buffer.map(buffer => {
-      let writer = @io.Utf8Writer(buffer)
-      line => writer.write("\{line}\n")
-    })
-    let rendering = @render.render(
+  async fn mix(on_onset_json : (async (String) -> Unit)?) -> @render.Rendering {
+    @render.render(
       source,
       bank,
       cycles?,
@@ -332,31 +265,24 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
       layers=matches.flags.get("layers").unwrap_or(false),
       on_onset_json?,
     )
-    if buffer is Some(buffer) {
-      buffer.flush()
-    }
-    let wav = if wav_path is Some(destination) {
-      let encoded = rendering.encode_wav(target_peak?)
-      write_output(destination, file => file.write(encoded.bytes))
-      Some(encoded.report_for(value(matches, "out")))
-    } else {
-      None
-    }
-    Printed(
-      match format {
-        Text => rendering.to_text(path=score_path, wav~)
-        Json => rendering.to_json(path=score_path, wav~).stringify()
-      },
-    )
   }
-  try {
+  let (rendering, pending) = try {
     match events {
-      None => export_mix(None)
-      Some(path) => write_output(path, file => export_mix(Some(file)))
+      None => (mix(None), None)
+      Some(log) => {
+        let (rendering, staged) = log.stage(file => {
+          let buffer = @io.BufferedWriter(file)
+          let writer = @io.Utf8Writer(buffer)
+          let rendering = mix(Some(line => writer.write("\{line}\n")))
+          buffer.flush()
+          rendering
+        })
+        (rendering, Some(staged))
+      }
     }
   } catch {
     @render.Refused(refusal) =>
-      reported(
+      return reported(
         {
           sample_rate: @render.RATE,
           block_size: @render.BLOCK,
@@ -367,6 +293,25 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
       )
     error => raise error
   }
+  errdefer (if pending is Some(log) { @fs.remove(log.temp) catch { _ => () } })
+  let wav = if wav is Some(audio) {
+    let encoded = rendering.encode_wav(target_peak?)
+    let (_, staged) = audio.stage(file => file.write(encoded.bytes))
+    errdefer (@fs.remove(staged.temp) catch { _ => () })
+    staged.publish()
+    Some(encoded.report_for(value(matches, "out")))
+  } else {
+    None
+  }
+  if pending is Some(log) {
+    log.publish()
+  }
+  Printed(
+    match format {
+      Text => rendering.to_text(path=score_path, wav~)
+      Json => rendering.to_json(path=score_path, wav~).stringify()
+    },
+  )
 }
 
 ///|
