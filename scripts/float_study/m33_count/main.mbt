@@ -7,12 +7,12 @@
 // `fv_strike_voice_struck` does; blocks 6-7 render a voice never struck.
 
 ///|
-extern "c" fn marker(block : Int) -> Unit = "fv_marker"
+extern "c" fn marker(block : Int32) -> Unit = "fv_marker"
 
 ///|
 /// Sapling's `time_runs` inner loop (dsp_bench_pico2h_backend/main.mbt at
 /// 1d61b1d): `calls` calls of `body` through a closure, summed in its type.
-fn[T : Add + Default] run_calls(calls : Int, body : () -> T) -> T {
+fn[T : Add + Default] run_calls(calls : Int32, body : () -> T) -> T {
   let mut sum = Default::default()
   for _ in 0..<calls {
     sum = sum + body()
@@ -44,8 +44,8 @@ fn sin_poly_f(x : Float) -> Float {
 
 ///|
 priv struct FixedPhase {
-  mut turns : UInt
-  step : UInt
+  mut turns : UInt32
+  step : UInt32
 }
 
 ///|
@@ -64,7 +64,7 @@ fn main {
     let mut x : Float = 0.5
     let pi = Float::from_double(@math.PI)
     let mut poly_phase : Float = 0.0
-    let fixed : FixedPhase = { turns: 0, step: 23410256 }
+    let fixed : FixedPhase = { turns: 0, step: 23410256, }
     let parts : Array[() -> Float] = [
       () => 0.0,
       () => {
@@ -72,7 +72,11 @@ fn main {
         x
       },
       () => {
-        poly_phase = if poly_phase >= pi { poly_phase - 2.0 * pi } else { poly_phase + 0.01 }
+        poly_phase = if poly_phase >= pi {
+          poly_phase - 2.0 * pi
+        } else {
+          poly_phase + 0.01
+        }
         sin_poly_f(poly_phase)
       },
       () => sin_poly_f(fixed.advance() * Float::from_double(6.283185307179586)),
@@ -106,12 +110,24 @@ fn main {
         sample_rate=rate,
       )
     }
-    let kick = tuning(89.34776359918588, 1.05, 0.6000000000000001, 0.5023772863019161, 12.0)
-    let snare = tuning(252.7136380993477, 2.0, 4.0, 0.28250750892455095, 7.199999999999999)
+    let kick = tuning(
+      89.34776359918588, 1.05, 0.6000000000000001, 0.5023772863019161, 12.0,
+    )
+    let snare = tuning(
+      252.7136380993477, 2.0, 4.0, 0.28250750892455095, 7.199999999999999,
+    )
     let voice = @study.HitVoice(attack_s=0.003, sample_rate=rate, tuning=kick)
-    let render_voice = @study.HitVoice(attack_s=0.003, sample_rate=rate, tuning=kick)
+    let render_voice = @study.HitVoice(
+      attack_s=0.003,
+      sample_rate=rate,
+      tuning=kick,
+    )
     let idle = @study.HitVoice(attack_s=0.003, sample_rate=rate, tuning=kick)
-    let idle_render = @study.HitVoice(attack_s=0.003, sample_rate=rate, tuning=kick)
+    let idle_render = @study.HitVoice(
+      attack_s=0.003,
+      sample_rate=rate,
+      tuning=kick,
+    )
     let block = FixedArray::make(256, (0.0 : Float))
     // Match Sapling's fv_strike_voice_struck / idle: one tick closure call per
     // sample, with the alternating strike in the first call of each block.
@@ -119,13 +135,14 @@ fn main {
       marker(b)
       let tuning = if b % 2 == 0 { kick } else { snare }
       let mut calls = 0
-      keep = keep + run_calls(256, () => {
-        if calls == 0 {
-          voice.strike(tuning)
-        }
-        calls += 1
-        voice.tick()
-      })
+      keep = keep +
+        run_calls(256, () => {
+          if calls == 0 {
+            voice.strike(tuning)
+          }
+          calls += 1
+          voice.tick()
+        })
     }
     for b in 6..<8 {
       marker(b)

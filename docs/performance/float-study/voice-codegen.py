@@ -7,10 +7,10 @@
    reachable function is checked for double instructions and every call target
    must be a reachable MoonBit function or an explicitly allowlisted float32 or
    runtime helper.
-2. wasm-gc and JS: copies the package sources into a temporary module and
-   follows calls from the same roots. wasm-gc checks f32/f64 operations and
-   allocations; JS checks `Math.fround` counts and conservative allocation
-   patterns only (not numeric precision).
+2. wasm-gc and JS: builds scripts/float_study/probe and follows calls from
+   the same roots. wasm-gc checks f32/f64 operations and allocations; JS
+   checks `Math.fround` counts and conservative allocation patterns only (not
+   numeric precision).
 
 Run from the repository root with the MoonBit toolchain, arm-none-eabi-gcc
 and objdump on PATH. Writes nothing in the checkout except moon's _build.
@@ -20,7 +20,6 @@ import collections
 import os
 import pathlib
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -28,6 +27,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 ENV = {**os.environ, "NEW_MOON_MOD": "0"}
 PROBE = "scripts/native_render_allocations"
+WEB_PROBE = "scripts/float_study/probe"
 M33_FLAGS = [
     "-mcpu=cortex-m33",
     "-mthumb",
@@ -101,7 +101,10 @@ def allowed_helper(target):
 
 
 def run(*args, cwd=ROOT):
-    return subprocess.run(args, cwd=cwd, env=ENV, check=True, capture_output=True, text=True).stdout
+    result = subprocess.run(args, cwd=cwd, env=ENV, capture_output=True, text=True)
+    if result.returncode != 0:
+        sys.exit(f"{' '.join(map(str, args))} failed:\n{result.stdout}{result.stderr}")
+    return result.stdout
 
 
 def m33(tmp):
@@ -235,51 +238,23 @@ def bodies(text, start):
     return found, balanced
 
 
-WEB_PROTO = "7fvprobe12float__voice"
-
-
 def web_short(name):
-    return re.sub(r"^_M0\w*?7fvprobe12float__voice(?:5study)?", "", name)
+    return re.sub(rf"^_M0\w*?{PROTO}(?:5study)?", "", name)
 
 
-def copy_packages(module):
-    """proto/float_voice and its study package, without tests, into a module
-    of their own: they need no other moondsp package."""
-    package, study = module / "float_voice", module / "float_voice/study"
-    study.mkdir(parents=True)
-    for source_dir, target in ((ROOT / "proto/float_voice", package), (ROOT / "proto/float_voice/study", study)):
-        for source in source_dir.glob("*.mbt"):
-            if not source.name.endswith("_test.mbt"):
-                shutil.copy(source, target)
-    (module / "moon.mod").write_text('name = "local/fvprobe"\nversion = "0.1.0"\n')
-    (package / "moon.pkg").write_text(
-        'import {\n  "moonbitlang/core/double",\n  "moonbitlang/core/float",\n  "moonbitlang/core/math",\n}\n'
-    )
-    (study / "moon.pkg").write_text('import {\n  "local/fvprobe/float_voice",\n  "moonbitlang/core/math",\n}\n')
-
-
-def web(tmp):
-    module = tmp / "module"
-    copy_packages(module)
-    main = module / "main"
-    main.mkdir()
-    (main / "moon.pkg").write_text(
-        'import {\n  "local/fvprobe/float_voice",\n  "local/fvprobe/float_voice/study",\n'
-        '  "moonbitlang/core/math",\n}\n\noptions("is-main": true)\n'
-    )
-    shutil.copy(ROOT / "docs/performance/float-study/voice-probe.mbt.txt", main / "main.mbt")
+def web():
     failures, outputs = [], {}
     for target in ("native", "wasm-gc", "js"):
-        outputs[target] = run("moon", "-C", str(module), "run", "main", "--release", "--target", target).strip()
+        outputs[target] = run("moon", "run", WEB_PROBE, "--release", "--target", target).strip()
     if len(set(outputs.values())) != 1:
         failures.append(f"backends disagree: {outputs}")
     print(f"\nProbe output on native, wasm-gc and JS: {outputs['native']}")
-    run("moon", "-C", str(module), "build", "--release", "--target", "wasm-gc", "--output-wat")
-    wat = next((module / "_build/wasm-gc/release/build/main").glob("*.wat")).read_text()
+    run("moon", "build", "--release", "--target", "wasm-gc", "--output-wat", WEB_PROBE)
+    wat = next((ROOT / "_build/wasm-gc/release/build" / WEB_PROBE).glob("*.wat")).read_text()
     # Parse each WAT function as a balanced form; instruction indentation varies
     # by compiler version and shallow instructions can resemble top-level forms.
     funcs, balanced = bodies(wat, r"^\s*\(func \$(\S+)")
-    web_roots, missing = resolve_roots(funcs, WEB_PROTO)
+    web_roots, missing = resolve_roots(funcs, PROTO)
     failures.extend(f"wasm-gc: {item}" for item in missing)
     reachable = follow_calls(web_roots, funcs, lambda n: (0, 0, 0, set(CALL_RE.findall(funcs[n]))))
     for name in reachable:
@@ -306,15 +281,15 @@ def web(tmp):
             failures.append(f"wasm-gc {name}: unallowlisted call {target}")
         if f64 or mixed or allocs:
             failures.append(f"wasm-gc {name}: f64={f64} f32<->f64={mixed} allocations={allocs}")
-    run("moon", "-C", str(module), "build", "--release", "--target", "js")
-    js = next((module / "_build/js/release/build/main").glob("*.js")).read_text()
+    run("moon", "build", "--release", "--target", "js", WEB_PROBE)
+    js = next((ROOT / "_build/js/release/build" / WEB_PROBE).glob("*.js")).read_text()
     funcs = {}
     js_pattern = re.compile(r"^function (\S+)\(", re.M)
     js_matches = list(js_pattern.finditer(js))
     for i, match in enumerate(js_matches):
         end = js_matches[i + 1].start() if i + 1 < len(js_matches) else len(js)
         funcs[match.group(1)] = js[match.start():end]
-    js_roots, missing = resolve_roots(funcs, WEB_PROTO)
+    js_roots, missing = resolve_roots(funcs, PROTO)
     failures.extend(f"js: {item}" for item in missing)
     js_call = lambda n: (0, 0, 0, set(JS_CALL_RE.findall(funcs[n])))
     reachable = follow_calls(js_roots, funcs, js_call)
@@ -358,7 +333,7 @@ def web(tmp):
 def main():
     with tempfile.TemporaryDirectory(prefix="float-voice-codegen-") as tmp:
         tmp = pathlib.Path(tmp)
-        failures = m33(tmp) + web(tmp)
+        failures = m33(tmp) + web()
     if failures:
         print("\nFAILED:")
         for failure in failures:

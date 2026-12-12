@@ -1,0 +1,16 @@
+// Compiled for Cortex-M33 by docs/performance/float-study/voice-m33-count.py,
+// which links its own `fv_marker`; marker.c is the host's, so the package
+// also builds and runs here.
+import {
+  "dowdiness/moondsp/proto/float_voice",
+  "dowdiness/moondsp/proto/float_voice/study",
+  "moonbitlang/core/math",
+}
+
+supported_targets = "-all+native"
+
+pkgtype(kind: "executable")
+
+options(
+  "native-stub": [ "marker.c" ],
+)

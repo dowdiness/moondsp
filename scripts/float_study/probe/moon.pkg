@@ -1,0 +1,7 @@
+// Run by docs/performance/float-study/voice-codegen.py on native, wasm-gc and JS.
+import {
+  "dowdiness/moondsp/proto/float_voice",
+  "dowdiness/moondsp/proto/float_voice/study",
+}
+
+pkgtype(kind: "executable")

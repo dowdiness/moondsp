@@ -1,7 +1,6 @@
 // Main package for docs/performance/float-study/voice-codegen.py: it drives
-// the copied proto/float_voice sources on every backend, so the generated
-// wasm-gc and JS for each candidate can be read. It prints one sum, so the
-// work is kept.
+// proto/float_voice on every backend, so the generated wasm-gc and JS for
+// each candidate can be read. It prints one sum, so the work is kept.
 
 ///|
 fn main {
@@ -45,8 +44,10 @@ fn main {
     )
     float_adsr.gate_on()
     let mut float_sum : Float = 0.0
-    for i in 0..<128 {
-      float_sum = float_sum + float_osc.tick_sine(step=220.0 / 48000.0) + float_adsr.tick()
+    for _ in 0..<128 {
+      float_sum = float_sum +
+        float_osc.tick_sine(step=220.0 / 48000.0) +
+        float_adsr.tick()
     }
     float_adsr.gate_off()
     float_sum = float_sum + float_adsr.tick()

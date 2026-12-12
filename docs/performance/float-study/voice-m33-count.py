@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Count the Cortex-M33 instructions of the #458 prototype voice per sample.
 
-Builds voice-m33-count.mbt.txt against a copy of proto/float_voice (no other
-moondsp package), compiles the generated C for the RP2350 as Sapling's Pico 2 H
+Builds scripts/float_study/m33_count (proto/float_voice and no other moondsp
+package), compiles the generated C for the RP2350 as Sapling's Pico 2 H
 firmware does (arm-none-eabi-gcc, -mcpu=cortex-m33 -mfloat-abi=softfp -O3, the
 MoonBit flags), links it bare-metal with stub runtime calls, and runs it in
 Unicorn (a QEMU-based CPU emulator), counting executed instructions between the
@@ -11,14 +11,13 @@ in voice.md multiplies it by cycles per instruction calibrated against the same
 harness's parts that Sapling timed on the board, in the same firmware image
 as the prototype parts (a serial log under board/, the SRAM one by default).
 
-  uv run --with unicorn --with pyelftools \\
+  uv run --with 'unicorn==2.1.4' --with 'pyelftools==0.33' \\
     docs/performance/float-study/voice-m33-count.py [board-log]
 """
 
 import os
 import re
 import pathlib
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,8 +26,8 @@ from elftools.elf.elffile import ELFFile
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_MCLASS, UC_MODE_THUMB, Uc
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_SP, UC_CPU_ARM_CORTEX_M33
 
-SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
-ROOT = pathlib.Path(os.environ.get("FVPROBE_ROOT", SCRIPT_DIR.parents[2])).resolve()
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+PACKAGE = "scripts/float_study/m33_count"
 ENV = {**os.environ, "NEW_MOON_MOD": "0"}
 FLAGS = [
     "-mcpu=cortex-m33", "-mthumb", "-mfloat-abi=softfp", "-mfpu=fpv5-sp-d16", "-O3",
@@ -65,7 +64,7 @@ void _start(void) { extern int main(int, char **); main(0, 0); for (;;) {} }
 CALIBRATION = {101: "float_mul_add", 102: "float_sin_poly", 103: "osc_q32_f_poly"}
 BOARD_LOG = ROOT / "docs/performance/float-study/board/2026-12-12-voice-sram-81a2ee8d.txt"
 MHZ = 150.0
-# Calls per calibration run; voice-m33-count.mbt.txt's `calls` must match.
+# Calls per calibration run; scripts/float_study/m33_count's `calls` must match.
 CALLS = 1024
 
 
@@ -80,48 +79,20 @@ def board_times(log):
     return times
 
 
-def copy_packages(module):
-    """proto/float_voice and its study package, without tests, into a module
-    of their own: they need no other moondsp package."""
-    package, study = module / "float_voice", module / "float_voice/study"
-    study.mkdir(parents=True)
-    for source_dir, target in ((ROOT / "proto/float_voice", package), (ROOT / "proto/float_voice/study", study)):
-        for source in source_dir.glob("*.mbt"):
-            if not source.name.endswith("_test.mbt"):
-                shutil.copy(source, target)
-    (module / "moon.mod").write_text('name = "local/fvprobe"\nversion = "0.1.0"\n')
-    (package / "moon.pkg").write_text(
-        'import {\n  "moonbitlang/core/double",\n  "moonbitlang/core/float",\n  "moonbitlang/core/math",\n}\n'
-    )
-    (study / "moon.pkg").write_text('import {\n  "local/fvprobe/float_voice",\n  "moonbitlang/core/math",\n}\n')
-
-
 def build(tmp):
-    module = tmp / "module"
-    copy_packages(module)
-    main = module / "main"
-    main.mkdir()
-    (main / "moon.pkg").write_text(
-        'import {\n  "local/fvprobe/float_voice",\n  "local/fvprobe/float_voice/study",\n  "moonbitlang/core/math",\n}\n\n'
-        'options("is-main": true)\n'
+    subprocess.run(
+        ["moon", "build", "--release", "--target", "native", "--quiet", PACKAGE],
+        cwd=ROOT, env=ENV, check=True,
     )
-    shutil.copy(SCRIPT_DIR / "voice-m33-count.mbt.txt", main / "main.mbt")
-    # The host link fails on the marker, which only the stubs define; the C is
-    # written before that.
-    result = subprocess.run(
-        ["moon", "-C", str(module), "build", "--release", "--target", "native"],
-        env=ENV, capture_output=True, text=True,
-    )
-    c = module / "_build/native/release/build/main/main.c"
-    if not c.exists():
-        sys.exit(f"moon did not generate main.c:\n{result.stdout}{result.stderr}")
+    c = ROOT / "_build/native/release/build" / PACKAGE / "m33_count.c"
+    # The package's marker.c is the host's marker; STUBS defines this one.
     stubs = tmp / "stubs.c"
     stubs.write_text(STUBS)
     elf = tmp / "probe.elf"
     subprocess.run(
         ["arm-none-eabi-gcc", *FLAGS, f"-I{pathlib.Path.home() / '.moon/include'}", "-nostartfiles",
          "--specs=nosys.specs", "-Wl,--gc-sections", "-Wl,-e,_start", str(c), str(stubs), "-o", str(elf)],
-        check=True, capture_output=True,
+        check=True,
     )
     return elf
 
@@ -163,7 +134,7 @@ def count(elf_path):
 
 
 def main():
-    log = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "docs/performance/float-study/board/2026-12-12-voice-sram-81a2ee8d.txt"
+    log = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else BOARD_LOG
     times = board_times(log)
     with tempfile.TemporaryDirectory(prefix="float-voice-m33-") as tmp:
         spans = count(build(pathlib.Path(tmp)))

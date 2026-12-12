@@ -177,6 +177,17 @@ check_manifest "examples/step_hits/moon.pkg" '^(dowdiness/moondsp/(dsp|transport
 # The native probe of the transport and DSP hot-path operations, and of the
 # #458 voice prototypes beside the Double parts they are compared with.
 check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|proto/float_voice(/study)?|transport))$'
+# The #458 study's probes (docs/performance/float-study): the prototypes and
+# no other moondsp package, so each builds what an embedded copy would. The
+# Sapling bench parts take the rest from stand-ins for Sapling's packages.
+check_manifest "scripts/float_study/probe/moon.pkg" '^(dowdiness/moondsp/proto/float_voice(/study)?)$'
+check_manifest "scripts/float_study/render_gap/moon.pkg" '^(dowdiness/moondsp/proto/float_voice(/study)?)$'
+check_manifest "scripts/float_study/m33_count/moon.pkg" '^(dowdiness/moondsp/proto/float_voice(/study)?)$'
+check_manifest \
+  "scripts/float_study/sapling_parts/moon.pkg" \
+  '^(dowdiness/moondsp/(proto/float_voice(/study)?|scripts/float_study/sapling_stub/(dsp|strike_voice)))$'
+check_manifest "scripts/float_study/sapling_stub/dsp/moon.pkg" '^$'
+check_manifest "scripts/float_study/sapling_stub/strike_voice/moon.pkg" '^$'
 # #458 stage B prototypes: a leaf that an embedded benchmark can copy next to
 # any moondsp revision; its tests compare it with the unchanged `dsp`.
 check_manifest "proto/float_voice/moon.pkg" '^$' '^(dowdiness/moondsp/dsp)$'
