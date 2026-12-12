@@ -422,6 +422,104 @@ test "reconfigured with the settings it has, or copied into an envelope with the
 }
 
 ///|
+/// Lengths of 1 to 5000 ticks, for comparing with `Adsr`, which spends a
+/// tick at 1 where an instant decay takes none.
+fn timed_length(bits : UInt32) -> Int32 {
+  match short_length(bits) {
+    0 => 1
+    length => length
+  }
+}
+
+///|
+fn Settings::configure_adsr(self : Settings, adsr : @dsp.Adsr) -> Unit {
+  adsr.configure(
+    attack=stage_time(self.attack),
+    decay=stage_time(self.decay),
+    sustain=@dsp.SustainLevel::from_valid(self.sustain),
+    release=stage_time(self.release),
+  )
+}
+
+///|
+/// `Adsr`'s stage as the envelope's.
+fn same_stage(stage : @dsp.EnvStage) -> @float_voice.Stage {
+  match stage {
+    Idle => Idle
+    Attack => Attack
+    Decay => Decay
+    Sustain => Sustain
+    Release => Release
+  }
+}
+
+///|
+test "a stage reconfigured or copied partway reaches its end within two ticks of Adsr's count at the new length: it keeps Adsr's rate" {
+  // `Adsr` goes on at its new length's rate from wherever it is, so the
+  // ticks each takes to the end compare rates. The envelope takes whole
+  // ticks, and before the change the two may already be a tick apart.
+  @qc.quick_check_fn_error((input : (UInt32, UInt32, UInt32, UInt32)) => {
+    let first = settings_of(input.0, timed_length)
+    let second = settings_of(input.1, timed_length)
+    let env = first.make()
+    let adsr = production_adsr(
+      first.attack,
+      first.decay,
+      first.sustain,
+      first.release,
+    )
+    let both = (n : UInt32, act : () -> Unit) => {
+      act()
+      for _ in 0U..<n {
+        ignore(env.tick())
+        ignore(adsr.tick())
+      }
+    }
+    both(input.2 % 10000, () => {
+      env.gate_on()
+      adsr.gate_on()
+    })
+    if input.3 % 2 == 0 {
+      both(input.3 / 2 % 6000, () => {
+        env.gate_off()
+        adsr.gate_off()
+      })
+    }
+    let (changed, reference) = if input.3 / 2 % 2 == 0 {
+      second.apply(env)
+      second.configure_adsr(adsr)
+      (env, adsr)
+    } else {
+      let copy = second.make()
+      let reference = production_adsr(
+        second.attack,
+        second.decay,
+        second.sustain,
+        second.release,
+      )
+      copy.copy_state_from(env)
+      reference.copy_state_from(adsr)
+      (copy, reference)
+    }
+    let stage = changed.stage()
+    // Only where both are in the same moving stage after the change.
+    guard moving(stage) && same_stage(reference.stage()) == stage else { true }
+    let mut ticks = 0
+    let mut last = changed.level()
+    while changed.stage() == stage {
+      last = changed.tick()
+      ticks += 1
+    }
+    let mut reference_ticks = 0
+    while same_stage(reference.stage()) == stage && reference_ticks < 20000 {
+      ignore(reference.tick())
+      reference_ticks += 1
+    }
+    last == second.end(stage) && (ticks - reference_ticks).abs() <= 2
+  })
+}
+
+///|
 test "a gate off releases over the whole release length from any level, as Adsr does, and ends on 0" {
   @qc.quick_check_fn_error((input : (UInt32, Array[UInt32])) => {
     let settings = settings_of(input.0, short_length)
