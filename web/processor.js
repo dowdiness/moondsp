@@ -257,45 +257,21 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
         !this.usesCompiledStereoTopologyEdit &&
         !this.usesCompiledStereoHotSwap &&
         !this.usesCompiledStereoGraph &&
-        !this.usesCompiledGraph &&
-        (
+        !this.usesCompiledGraph
+      ) {
+        if (
           supportsCompiledHotSwap ||
           supportsCompiledTopologyEdit ||
           supportsCompiledStereoTopologyEdit ||
           supportsCompiledStereoHotSwap ||
           supportsCompiledStereoGraph ||
           supportsCompiledGraph
-        )
-      ) {
-        throw new Error(
-          this.browserErrorMessage("Compiled browser graph failed to initialize"),
-        );
-      }
-
-      if (
-        !this.usesCompiledHotSwap &&
-        !this.usesCompiledTopologyEdit &&
-        !this.usesCompiledStereoTopologyEdit &&
-        !this.usesCompiledStereoHotSwap &&
-        !this.usesCompiledStereoGraph &&
-        !this.usesCompiledGraph
-      ) {
-        if (
-          typeof this.wasm.tick !== "function" &&
-          typeof this.wasm.tick_source !== "function" &&
-          typeof this.wasm.demo_tick !== "function" &&
-          typeof this.wasm.demo_tick_source !== "function"
-        ) {
-          throw new Error("No supported browser DSP exports found");
-        }
-        if (
-          typeof this.wasm.init_demo === "function" &&
-          !this.wasm.init_demo(sampleRate)
         ) {
           throw new Error(
-            this.browserErrorMessage("Demo browser oscillator failed to initialize"),
+            this.browserErrorMessage("Compiled browser graph failed to initialize"),
           );
         }
+        throw new Error("No supported compiled browser DSP exports found");
       }
 
       this.ready = true;
@@ -312,9 +288,7 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
             ? "compiled-stereo-hot-swap-dsp"
           : this.usesCompiledStereoGraph
           ? "compiled-stereo-dsp"
-          : this.usesCompiledGraph
-            ? "compiled-dsp"
-            : "legacy-tick",
+          : "compiled-dsp",
       });
     } catch (error) {
       this.initError = error instanceof Error ? error.message : String(error);
@@ -498,22 +472,7 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
       return true;
     }
 
-    for (let index = 0; index < left.length; index += 1) {
-      const raw = typeof this.wasm.tick_source === "function"
-        ? this.wasm.tick_source(0, this.freq)
-        : typeof this.wasm.demo_tick_source === "function"
-          ? this.wasm.demo_tick_source(0, this.freq)
-          : typeof this.wasm.tick === "function"
-            ? this.wasm.tick(this.freq)
-            : this.wasm.demo_tick(this.freq);
-      const sample = raw * this.gain;
-      left[index] = sample;
-      if (right) {
-        right[index] = sample;
-      }
-    }
-
-    this.reportBlockTelemetry(left, right);
+    this.fillSilence(left, right);
     return true;
   }
 
