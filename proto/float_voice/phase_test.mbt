@@ -145,7 +145,7 @@ test "the Q0.32 sine stays within 3e-7 of sin across every fold boundary and a s
 }
 
 ///|
-test "Q0.32 plays every audio frequency within 0.1 cent, like the Double phase" {
+test "Q0.32 plays every audio frequency within 0.1 cent, like the pre-C2 Double phase" {
   let mut worst_q32 = 0.0
   let mut worst_double = 0.0
   for hz in audio_frequencies() {
@@ -162,8 +162,8 @@ test "Q0.32 plays every audio frequency within 0.1 cent, like the Double phase" 
         hz,
       ),
     )
-    let production = @dsp.Oscillator()
-    let production_step = @dsp.PhaseStep::from_valid(hz, rate48())
+    let production = @study.OscDouble()
+    let production_step = @study.step_turns(hz, RATE)
     worst_double = worst_double.max(
       cents(
         played_hz(
@@ -189,8 +189,8 @@ fn q32_distortion(
 ) -> (Double, Double) raise @float_voice.InvalidSetting {
   let fixed = @float_voice.OscQ32()
   let step = @float_voice.StepQ32::from_turns(hz / RATE)
-  let production = @dsp.Oscillator()
-  let production_step = @dsp.PhaseStep::from_valid(hz, rate48())
+  let production = @study.OscDouble()
+  let production_step = @study.step_turns(hz, RATE)
   (
     distortion_db(4800, () => {
       let phase = fixed.phase()

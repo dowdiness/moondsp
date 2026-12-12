@@ -116,8 +116,9 @@ test "prop: a ramp of your own type lands on its target after exactly its length
 }
 
 ///|
-test "prop: a ramp moves monotonically in equal steps" {
+test "prop: a PhaseStep ramp moves monotonically along its line" {
   let rate = @dsp.SampleRate(RATE_HZ)
+  let unit = 0x1.0p-32
   @qc.quick_check_fn_error((input : (UInt64, UInt64, UInt64)) => {
     let (length_bits, from_bits, to_bits) = input
     let (length, ticks) = ramp_length(length_bits)
@@ -126,17 +127,22 @@ test "prop: a ramp moves monotonically in equal steps" {
     let ramp = @dsp.ParamRamp(audible_step(from_bits, rate), duration=length)
     ramp.set_target(audible_step(to_bits, rate))
     let mut previous = from
+    // Each tick takes the mean toward the line's next point from where the
+    // last tick left off, `left / (left + 1)` of the way kept, and rounds it
+    // up to one unit toward the target: a lead `e` becomes at most
+    // `e · left / (left + 1) + 1` units.
+    let mut lead = 0.0
     for j in 1..<=ticks {
       let value = ramp.tick().turns()
+      let left = (ticks - j).to_double()
+      lead = lead * left / (left + 1.0) + 1.0
       let line = from + (to - from) * j.to_double() / ticks.to_double()
       let toward = if from <= to {
         previous <= value && value <= to
       } else {
         to <= value && value <= previous
       }
-      guard toward && (value - line).abs() <= 1.0e-15 * j.to_double() else {
-        return false
-      }
+      guard toward && (value - line).abs() <= lead * unit else { return false }
       previous = value
     }
     true

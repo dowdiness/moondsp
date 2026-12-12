@@ -15,13 +15,14 @@ test "sine oscillator accumulates phase correctly" {
 }
 
 ///|
-test "property: a slow LFO tracks elapsed time in either direction" {
+test "property: a slow LFO tracks elapsed time in either direction within a unit per sample" {
   @qc.quick_check_fn_error((input : (UInt32, UInt32, UInt32)) => {
     let (a, b, c) = input
     let hz = [22050.0, 44100.0, 48000.0, 96000.0][(a % 4).reinterpret_as_int()]
     let rate = @dsp.SampleRate(hz)
     // Start in the upper half of a turn, where a binary32 accumulator
-    // can lose a whole 1 mHz step. Stay away from wraparound.
+    // can lose a whole 1 mHz step (45 to 194 units). Stay away from
+    // wraparound.
     let start = 0.5 + (b % 128).reinterpret_as_int().to_double() / 512.0
     let osc = @dsp.Oscillator()
     ignore(
@@ -37,8 +38,10 @@ test "property: a slow LFO tracks elapsed time in either direction" {
       ignore(osc.tick_waveform(waveform=Saw, step~))
     }
     let travel = freq * frames.to_double() / hz
-    // ADR-0042 study: at 1 mHz allow 0.0001 turn per 0.01 turn of travel.
-    assert_true((osc.phase() - start - travel).abs() <= travel.abs() * 0.01)
+    // Every step, the first included, plays up to one unit (2⁻³² turn)
+    // short of the turns asked for (ADR-0044 decision 1).
+    let error = (osc.phase() - start - travel).abs()
+    assert_true(error <= (frames + 1).to_double() * 0x1.0p-32)
   })
 }
 
@@ -175,9 +178,9 @@ test "a step is in [-0.5, 0.5) turns" {
     @dsp.PhaseStep(4503599627370497.0, @dsp.SampleRate(1.0)).turns(),
     0.0,
   )
-  // The smallest negative step is already in range and stays as it is.
+  // A step under one unit, the smallest negative one too, is zero.
   let tiny = -1UL.reinterpret_as_double()
-  assert_eq(@dsp.PhaseStep(tiny, @dsp.SampleRate(1.0)).turns(), tiny)
+  assert_eq(@dsp.PhaseStep(tiny, @dsp.SampleRate(1.0)).turns(), 0.0)
   @qc.quick_check_fn(
     fn(freq_hz : Double) {
       let turns = (@dsp.PhaseStep(freq_hz, @dsp.SampleRate(48000.0)) catch {
@@ -193,7 +196,31 @@ test "a step is in [-0.5, 0.5) turns" {
 test "a step plays the frequency that is heard: above Nyquist, its alias" {
   let rate = @dsp.SampleRate(48000.0)
   assert_eq(@dsp.PhaseStep(30000.0, rate).freq_hz(rate), -18000.0)
-  assert_eq(@dsp.PhaseStep(440.0, rate).freq_hz(rate), 440.0)
+  // 440 / 48000 · 2³² = 39370533.55 units, truncated.
+  assert_eq(@dsp.PhaseStep(440.0, rate).turns(), 39370533.0 * 0x1.0p-32)
+}
+
+///|
+test "prop: a step is its turns truncated toward zero to whole units, modulo a turn" {
+  @qc.quick_check_fn(
+    (input : (UInt64, UInt64)) => {
+      let rate = @dsp.SampleRate(any_double(input.1)) catch { _ => return true }
+      let freq_hz = any_double(input.0)
+      let step = @dsp.PhaseStep(freq_hz, rate) catch { _ => return true }
+      let turns = freq_hz / rate.hz()
+      // The fraction of a turn, scaled exactly; |units| < 2³².
+      let units = @math.trunc((turns - @math.trunc(turns)) * 0x1.0p32)
+      let folded = if units >= 0x1.0p31 {
+        units - 0x1.0p32
+      } else if units < -0x1.0p31 {
+        units + 0x1.0p32
+      } else {
+        units
+      }
+      step.turns() == folded * 0x1.0p-32
+    },
+    max_success=2000,
+  )
 }
 
 ///|
@@ -202,9 +229,8 @@ test "folding does not change what an oscillator plays" {
   let step = @dsp.PhaseStep(30000.0, @dsp.SampleRate(48000.0))
   for n in 0..<256 {
     let expected = @math.sin(2.0 * @math.PI * n.to_double() * 0.625)
-    assert_true(
-      (osc.tick_sine(step~) - Float::from_double(expected)).abs() < 1.0e-9,
-    )
+    // The step is exact; the binary32 sine is within 2.1e-7 of sin.
+    assert_true((osc.tick_sine(step~).to_double() - expected).abs() < 3.0e-7)
   }
 }
 

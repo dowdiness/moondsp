@@ -1,36 +1,36 @@
 ///|
 /// One oscillator sample at a frequency that is a graph signal. Graph
-/// signals are plain numbers, so the frequency is parsed into a phase step
-/// here, every sample: one that is not finite gives 0.0 and leaves the phase
-/// unchanged.
+/// signals are plain numbers, so the frequency is turned into a phase step
+/// here, every sample, in `Float`: `freq_hz · period` turns, `period` being
+/// the sample period. A frequency that is not finite gives 0.0 and leaves
+/// the phase unchanged.
 fn tick_frequency_signal(
   osc : @dsp.Oscillator,
   waveform : @dsp.Waveform,
-  freq_hz : Double,
-  sample_rate : @dsp.SampleRate,
-  phase_offset_turns~ : Float = 0.0,
+  freq_hz : Float,
+  period : Float,
 ) -> Float {
-  guard @dsp.is_finite(freq_hz) else { return 0.0 }
+  guard freq_hz.is_finite() else { return 0.0 }
   osc.tick_waveform(
     waveform~,
-    step=@dsp.PhaseStep::from_valid(freq_hz, sample_rate),
-    phase_offset_turns~,
+    step=@dsp.PhaseStep::of_float_turns(freq_hz * period),
   )
 }
 
 ///|
+/// As `tick_frequency_signal`, read `phase_offset_turns` away from the
+/// phase. An offset that is not finite gives 0.0; the phase still advances.
 fn tick_phase_signal(
   osc : @dsp.Oscillator,
   waveform : @dsp.Waveform,
-  freq_hz : Double,
+  freq_hz : Float,
   phase_offset_turns : Float,
-  sample_rate : @dsp.SampleRate,
+  period : Float,
 ) -> Float {
-  let sample = tick_frequency_signal(
-    osc,
-    waveform,
-    freq_hz,
-    sample_rate,
+  guard freq_hz.is_finite() else { return 0.0 }
+  let sample = osc.tick_waveform_offset(
+    waveform~,
+    step=@dsp.PhaseStep::of_float_turns(freq_hz * period),
     phase_offset_turns~,
   )
   if phase_offset_turns.is_finite() {
@@ -74,28 +74,39 @@ fn CompiledNode::run(
       constant_run(lanes[out], from, until, Float::from_double(value))
     Oscillator(step~, waveform~, osc~) =>
       oscillator_run(osc, waveform, step, lanes[out], from, until)
-    OscillatorFrom(
-      input~,
-      freq_node~,
-      phase=None,
-      block_rate_freq=true,
-      waveform~,
-      osc~,
-    ) => {
-      let freq = match nodes[freq_node] {
-        Param(value~) => value
-        _ => lanes[input].get(from).to_double()
+    ControlFrequencyOscillator(input~, freq_node~, phase~, waveform~, osc~, ..) as node => {
+      // Every block runs its nodes from sample 0, all at once or, in a
+      // feedback span, one sample at a time; a block-rate frequency holds
+      // for the block, so its step is prepared once, at sample 0.
+      if from == 0 {
+        let freq = match nodes[freq_node] {
+          Param(value~) => value
+          _ => lanes[input].get(0).to_double()
+        }
+        node.sounding = @dsp.is_finite(freq)
+        if node.sounding {
+          node.step = @dsp.PhaseStep::from_valid(freq, rate)
+        }
       }
-      control_frequency_run(osc, waveform, freq, lanes[out], from, until, rate)
+      let output = lanes[out]
+      match phase {
+        None if node.sounding =>
+          oscillator_run(osc, waveform, node.step, output, from, until)
+        Some(phase) if node.sounding =>
+          control_phase_run(
+            osc,
+            waveform,
+            node.step,
+            lanes[phase],
+            output,
+            from,
+            until,
+          )
+        // A frequency that is not finite plays 0.0 and holds the phase.
+        _ => constant_run(output, from, until, 0.0)
+      }
     }
-    OscillatorFrom(
-      input~,
-      phase=None,
-      block_rate_freq=false,
-      waveform~,
-      osc~,
-      ..
-    ) =>
+    SignalFrequencyOscillator(input~, phase=None, period~, waveform~, osc~) =>
       frequency_signal_run(
         osc,
         waveform,
@@ -103,9 +114,15 @@ fn CompiledNode::run(
         lanes[out],
         from,
         until,
-        rate,
+        period,
       )
-    OscillatorFrom(input~, phase=Some(phase), waveform~, osc~, ..) =>
+    SignalFrequencyOscillator(
+      input~,
+      phase=Some(phase),
+      period~,
+      waveform~,
+      osc~,
+    ) =>
       phase_signal_run(
         osc,
         waveform,
@@ -114,7 +131,7 @@ fn CompiledNode::run(
         lanes[out],
         from,
         until,
-        rate,
+        period,
       )
     Noise(noise~, ..) => noise_run(noise, lanes[out], from, until)
     SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~, player~) =>
@@ -210,30 +227,23 @@ fn oscillator_run(
 }
 
 ///|
-fn control_frequency_run(
+/// A phase-modulated oscillator at a block-rate frequency: the block's
+/// step, and the offset read every sample. An offset that is not finite
+/// gives 0.0 for its sample.
+fn control_phase_run(
   osc : Oscillator,
   waveform : @dsp.Waveform,
-  freq : Double,
+  step : @dsp.PhaseStep,
+  offsets : AudioBuffer,
   output : AudioBuffer,
   from : Int32,
   until : Int32,
-  rate : @dsp.SampleRate,
 ) -> Unit {
-  guard from < until else { return }
-  guard @dsp.is_finite(freq) else {
-    for i in from..<until {
-      output.set(i, 0.0)
-    }
-    return
+  for i in from..<until {
+    let phase_offset_turns = offsets.get(i)
+    let sample = osc.tick_waveform_offset(waveform~, step~, phase_offset_turns~)
+    output.set(i, if phase_offset_turns.is_finite() { sample } else { 0.0 })
   }
-  oscillator_run(
-    osc,
-    waveform,
-    @dsp.PhaseStep::from_valid(freq, rate),
-    output,
-    from,
-    until,
-  )
 }
 
 ///|
@@ -244,12 +254,12 @@ fn frequency_signal_run(
   output : AudioBuffer,
   from : Int32,
   until : Int32,
-  rate : @dsp.SampleRate,
+  period : Float,
 ) -> Unit {
   for i in from..<until {
     output.set(
       i,
-      tick_frequency_signal(osc, waveform, frequencies.get(i).to_double(), rate),
+      tick_frequency_signal(osc, waveform, frequencies.get(i), period),
     )
   }
 }
@@ -263,7 +273,7 @@ fn phase_signal_run(
   output : AudioBuffer,
   from : Int32,
   until : Int32,
-  rate : @dsp.SampleRate,
+  period : Float,
 ) -> Unit {
   for i in from..<until {
     output.set(
@@ -271,9 +281,9 @@ fn phase_signal_run(
       tick_phase_signal(
         osc,
         waveform,
-        frequencies.get(i).to_double(),
+        frequencies.get(i),
         offsets.get(i),
-        rate,
+        period,
       ),
     )
   }

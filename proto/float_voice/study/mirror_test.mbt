@@ -1,5 +1,5 @@
-// A Double mirror of `HitVoice` built from the unchanged production parts
-// (`Oscillator`, `ParamRamp`, `PhaseStep`) and pinned pre-C1 `AdsrDouble`:
+// A Double mirror of `HitVoice` built from the pinned pre-C2 Double
+// oscillator, `ParamRamp`, and the pinned pre-C1 `AdsrDouble`:
 // the reference for the short after-strike comparison and the host timing
 // baseline. On a board it is STRIKE's own voice.
 
@@ -155,7 +155,6 @@ fn Hit::double_tuning(self : Hit) -> DoubleTuning {
 ///|
 priv struct DoubleHitVoice {
   timing : Timing
-  rate : @dsp.SampleRate
   instant : Double
   attack : Double
   drop_decay : Double
@@ -168,8 +167,8 @@ priv struct DoubleHitVoice {
   drop_modulator_pitch : @dsp.ParamRamp[Turns]
   drive : @dsp.ParamRamp[Turns]
   peak : @dsp.ParamRamp[Turns]
-  carrier : @dsp.Oscillator
-  modulator : @dsp.Oscillator
+  carrier : @study.OscDouble
+  modulator : @study.OscDouble
 }
 
 ///|
@@ -194,7 +193,6 @@ fn DoubleHitVoice::DoubleHitVoice(hit : Hit, timing : Timing) -> DoubleHitVoice 
   let step = hit.hz / RATE
   {
     timing,
-    rate: rate48(),
     instant,
     attack,
     drop_decay: seconds(timing.drop_s),
@@ -207,8 +205,8 @@ fn DoubleHitVoice::DoubleHitVoice(hit : Hit, timing : Timing) -> DoubleHitVoice 
     drop_modulator_pitch: ramp(step * hit.ratio * hit.pitch_drop_ratio),
     drive: ramp(hit.drive),
     peak: ramp(hit.peak_turns),
-    carrier: @dsp.Oscillator(),
-    modulator: @dsp.Oscillator(),
+    carrier: @study.OscDouble(),
+    modulator: @study.OscDouble(),
   }
 }
 
@@ -274,14 +272,12 @@ fn DoubleHitVoice::tick(self : DoubleHitVoice) -> Double {
   let modulator_turns = curve * self.drop_modulator_pitch.tick().0 +
     (1.0 - curve) * base_modulator
   let modulation = self.modulator
-    .tick_sine(
-      step=@dsp.PhaseStep::from_valid(modulator_turns * RATE, self.rate),
-    )
+    .tick_sine(step=@study.step_turns(modulator_turns * RATE, RATE))
     .to_double()
   let offset = self.depth.tick().to_double() * self.peak.tick().0 * modulation
   let carrier = self.carrier
     .tick_sine(
-      step=@dsp.PhaseStep::from_valid(carrier_turns * RATE, self.rate),
+      step=@study.step_turns(carrier_turns * RATE, RATE),
       phase_offset_turns=Float::from_double(offset),
     )
     .to_double()

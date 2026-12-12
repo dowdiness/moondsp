@@ -34,12 +34,14 @@ dsp/  mini/
 ```
 
 - `dsp` imports `trig` and nothing else in moondsp. Its oscillators and
-  biquads call `@trig.sine_of_turns`, `@trig.sin`, and `@trig.cos`.
+  biquads call `@trig.sine_of_turns`, `@trig.sin`, and `@trig.cos`. Since
+  ADR-0044 (#458 stage C2), `Oscillator` calls `@trig.sine_of_q32`, a
+  binary32 sine of a Q0.32 phase, instead of `sine_of_turns`.
 - Mini imports `trig` in addition to control, identity, pattern, score, and
   song, and still nothing from the DSP layers.
 - `trig`'s functions are for the ranges its callers use: nonnegative angles
   up to one turn, or `turns` in `[0, 1]`. They are not general-purpose
-  trigonometry.
+  trigonometry. `sine_of_q32` takes every `UInt` phase, a fraction of a turn.
 
 ## Consequences
 

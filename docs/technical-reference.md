@@ -85,7 +85,7 @@ fn apply_gain(buf : FixedArray[Float], gain : Float) -> Unit {
 
 // Pattern: Mutable state in struct fields
 struct Oscillator {
-  mut phase : Double
+  mut phase : UInt // Q0.32: a fraction of a turn that wraps by overflow
 }
 
 // This function allocates NOTHING — only reads/writes mut fields and
@@ -99,13 +99,10 @@ pub fn Oscillator::process(
   output~ : AudioBuffer,
   step~ : PhaseStep,
 ) -> Unit {
-  let two_pi = 6.283185307179586
   for i in 0..<effective_sample_count(context, output) {
-    output.set(i, @math.sin(self.phase * two_pi))
-    self.phase = self.phase + step.turns()
-    if self.phase >= 1.0 {
-      self.phase = self.phase - 1.0
-    }
+    output.set(i, @trig.sine_of_q32(self.phase))
+    // Inside `dsp`, which sees the step's two's-complement units.
+    self.phase = self.phase + step.units.reinterpret_as_uint()
   }
 }
 ```
@@ -180,6 +177,8 @@ Every oscillator uses the same principle: a phase variable that increments by `f
 phase += freq / sample_rate
 if phase >= 1.0: phase -= 1.0
 ```
+
+`dsp`'s `Oscillator` holds its phase as Q0.32, a `UInt` fraction of a turn that wraps by overflow, and `PhaseStep` as a two's-complement `Int` in [−½, ½) turn (ADR-0044). A step is `freq / sample_rate` truncated toward zero to whole units of 2⁻³² turn, then folded: within one unit, `sample_rate / 2³²` Hz (11.2 µHz at 48 kHz), of the turns asked for, up to one unit slow below half a turn, and zero under one unit. `PhaseStep(freq_hz, sample_rate)` prepares it in `Double`; `PhaseStep::of_float_turns` converts a `Float` on the audio path, where NaN or an infinity is a zero step. The sine is `trig`'s `sine_of_q32`, a binary32 polynomial within 2.1e-7 of `sin`; Saw and Triangle round once to `Float`, within 2⁻²⁵, and Square is exact. A phase offset (`tick_waveform_offset`) converts to Q0.32 as a step does and is read, never stored; a non-finite offset makes that sample NaN. `BandLimitedOscillator` keeps a `Double` phase in [0, 1) and steps it by `PhaseStep::turns()`.
 
 The waveform is a function of `phase ∈ [0, 1)`:
 
@@ -688,7 +687,7 @@ Current graph node support:
 - `Constant`
 - `Param`: live-controllable control-rate scalar (never constant-folded)
 - `Oscillator`
-- `Oscillator` (signal-driven): `PatchBuilder::oscillator(waveform~, freq~, phase?)` and shorthands (`sine`, `saw`, `square`, `triangle`) accept any `Signal[K]` for frequency and optional phase; static rate analysis runs them at block rate for `Constant` / `ControlRate` inputs when `phase` is omitted, or per sample for `AudioRate` / phase-modulated inputs
+- `Oscillator` (signal-driven): `PatchBuilder::oscillator(waveform~, freq~, phase?)` and shorthands (`sine`, `saw`, `square`, `triangle`) accept any `Signal[K]` for frequency and optional phase; static rate analysis prepares their phase step once per block, in `Double`, for `Constant` / `ControlRate` frequency inputs, with or without `phase` and also inside a feedback loop, and per sample, in `Float` (`freq · (1 / sample_rate)`, then `PhaseStep::of_float_turns`), for `AudioRate` frequency inputs; a phase input is read every sample
 - `Noise`
 - `SamplePlayer`
 - `Adsr`

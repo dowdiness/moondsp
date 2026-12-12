@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Fail when a call reachable from audited render-path types (`Sequencer`,
 `StepCursor`, `Steps`, `Clock`, `BandLimitedOscillator`,
-`FractionalDelayLine`, `dsp`'s `Adsr` and its `Segment`, and the #458 voice
+`FractionalDelayLine`, `dsp`'s `Adsr` and its `Segment`, `dsp`'s
+`Oscillator` and `PhaseStep`, and the #458 voice
 prototypes in proto/float_voice and proto/float_voice/study)
 other than their constructors can allocate, in the generated native C of
 scripts/native_render_allocations.
@@ -48,6 +49,11 @@ TYPES = (
     # graph sets a parameter.
     ("3dsp", "4Adsr", ("4Adsr4Adsr",)),
     ("3dsp", "7Segment", ("7Segment7resting",)),
+    # The Q0.32 oscillator since #458 stage C2. `PhaseStep(freq_hz, rate)`
+    # raises on a frequency that is not finite, and `from_valid` aborts with
+    # a message.
+    ("3dsp", "10Oscillator", ("10Oscillator10Oscillator",)),
+    ("3dsp", "9PhaseStep", ("9PhaseStep9PhaseStep", "9PhaseStep11from__valid")),
     # #458 stage B candidates and comparison variants. Their constructors
     # allocate; `StepQ32::from_turns` prepares a step and raises on NaN.
     ("12float__voice", "7StepQ32", ("7StepQ3211from__turns",)),
@@ -292,7 +298,8 @@ def main():
         print(f"  {call}")
     print(
         f"{len(roots)} Sequencer, StepCursor, Steps, Clock, "
-        f"BandLimitedOscillator, FractionalDelayLine, Adsr and proto/float_voice functions: "
+        f"BandLimitedOscillator, FractionalDelayLine, Adsr, Oscillator, PhaseStep "
+        f"and proto/float_voice functions: "
         f"{'may allocate' if offending else 'ok'}"
     )
     sys.exit(1 if offending else 0)

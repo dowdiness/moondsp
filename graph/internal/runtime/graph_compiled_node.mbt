@@ -11,11 +11,25 @@ priv enum CompiledNode {
     waveform~ : @dsp.Waveform,
     osc~ : Oscillator,
   )
-  OscillatorFrom(
+  /// An oscillator whose frequency is a block-rate signal, a constant, a
+  /// parameter or a control-rate node: its step is prepared at the block's
+  /// first sample and kept in `step`, with `sounding` false while the
+  /// frequency is not finite.
+  ControlFrequencyOscillator(
     input~ : Int32,
     freq_node~ : Int32,
     phase~ : Int32?,
-    block_rate_freq~ : Bool,
+    mut step~ : @dsp.PhaseStep,
+    mut sounding~ : Bool,
+    waveform~ : @dsp.Waveform,
+    osc~ : Oscillator,
+  )
+  /// An oscillator whose frequency is an audio-rate signal, converted to a
+  /// step every sample in `Float`, with `period` the sample period.
+  SignalFrequencyOscillator(
+    input~ : Int32,
+    phase~ : Int32?,
+    period~ : Float,
     waveform~ : @dsp.Waveform,
     osc~ : Oscillator,
   )
@@ -75,14 +89,25 @@ fn compile_node(
     Constant(value~) => Constant(value=Float::from_double(value))
     Param(default~) => Param(value=default)
     OscillatorFrom(input~, waveform~, phase~) =>
-      OscillatorFrom(
-        input=lanes[0],
-        freq_node=input,
-        phase=phase.map(_ => lanes[1]),
-        block_rate_freq=phase is None && !(rates[input] is AudioRate),
-        waveform~,
-        osc=Oscillator(),
-      )
+      if rates[input] is AudioRate {
+        SignalFrequencyOscillator(
+          input=lanes[0],
+          phase=phase.map(_ => lanes[1]),
+          period=Float::from_double(1.0 / sample_rate.hz()),
+          waveform~,
+          osc=Oscillator(),
+        )
+      } else {
+        ControlFrequencyOscillator(
+          input=lanes[0],
+          freq_node=input,
+          phase=phase.map(_ => lanes[1]),
+          step=@dsp.PhaseStep::of_float_turns(0.0),
+          sounding=false,
+          waveform~,
+          osc=Oscillator(),
+        )
+      }
     Oscillator(waveform~, frequency~) =>
       Oscillator(
         step=@dsp.PhaseStep::from_valid(frequency, sample_rate),
@@ -306,7 +331,9 @@ fn CompiledNode::reset(
     self.assign(initial.params[at], initial.values[at], sample_rate)
   }
   match self {
-    Oscillator(osc~, ..) | OscillatorFrom(osc~, ..) => osc.reset()
+    Oscillator(osc~, ..)
+    | ControlFrequencyOscillator(osc~, ..)
+    | SignalFrequencyOscillator(osc~, ..) => osc.reset()
     Noise(noise~, seed~) => noise.reset(seed)
     SamplePlayer(player~, ..) => player.reset()
     Adsr(env~, ..) => env.reset()

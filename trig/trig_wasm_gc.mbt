@@ -38,8 +38,8 @@ const SINE_PIO2_3 : Double = 2.0222662487111665e-21
 const SINE_PIO2_3T : Double = 8.4784276603688996e-32
 
 ///|
-/// `sin(2π · turns)` for `turns` in `[0, 1]`, as the sine oscillator computes
-/// it. Oscillator phases are always in [0, 1).
+/// `sin(2π · turns)` for `turns` in `[0, 1]`, as Mini's `sine` signal
+/// computes it.
 pub fn sine_of_turns(turns : Double) -> Double {
   let x = turns * 2.0 * @math.PI
   sin(x)
