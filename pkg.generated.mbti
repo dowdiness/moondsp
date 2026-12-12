@@ -188,11 +188,13 @@ pub using @dsp {type StereoView}
 
 pub using @dsp {type SustainLevel}
 
-pub using @graph {type ValueRef}
+pub using @voice {type VoiceControlHandle}
+
+pub using @voice {type VoiceControlUpdate}
 
 pub using @voice {type VoiceHandle}
 
-pub using @voice {type VoiceParam}
+pub using @voice {type VoiceMixParam}
 
 pub using @voice {type VoicePool}
 

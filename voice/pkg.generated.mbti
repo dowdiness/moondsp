@@ -17,7 +17,7 @@ pub(all) suberror VoicePoolError {
   InvalidMaxVoices
   UngatedEnvelope(Int32)
   GateKeyNotGate(@graph.BoundTarget)
-  InvalidVoiceValueRange(String)
+  GateKeyMixConflict(VoiceMixParam)
   CompileRejected(@vocab.PatchCompileError)
 }
 pub fn VoicePoolError::equal(Self, Self) -> Bool
@@ -36,6 +36,23 @@ pub(all) enum NoteOnResult {
 pub fn NoteOnResult::is_started(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
+pub struct VoiceControlHandle[K] {
+  // private fields
+}
+pub fn[K : Eq] VoiceControlHandle::equal(Self[K], Self[K]) -> Bool
+pub fn[K : Eq] VoiceControlHandle::not_equal(Self[K], Self[K]) -> Bool
+pub fn[K : @debug.Debug] VoiceControlHandle::to_repr(Self[K]) -> @debug.Repr
+
+pub struct VoiceControlUpdate[K] {
+  // private fields
+}
+pub fn[K] VoiceControlUpdate::VoiceControlUpdate(capacity~ : Int32) -> Self[K] raise @graph.ControlUpdateError
+pub fn[K] VoiceControlUpdate::capacity(Self[K]) -> Int32
+pub fn[K] VoiceControlUpdate::clear(Self[K]) -> Unit
+pub fn[K] VoiceControlUpdate::length(Self[K]) -> Int32
+pub fn[K] VoiceControlUpdate::set(Self[K], VoiceControlHandle[K], Double) -> Bool
+
+#derive(Eq, @debug.Debug)
 type VoiceHandle
 pub fn VoiceHandle::equal(Self, Self) -> Bool
 pub fn VoiceHandle::from_parts(slot~ : Int32, generation~ : Int32) -> Self
@@ -48,27 +65,29 @@ pub fn VoiceHandle::to_string(Self) -> String
 pub impl Show for VoiceHandle
 
 #derive(Eq, @debug.Debug)
-pub(all) enum VoiceParam {
+pub(all) enum VoiceMixParam {
   Gain
   Pan
   ReverbSend
   DelaySend
   Duck
 }
-pub fn[K] VoiceParam::bind_to(Self, @graph.PatchBuilder[K], K) -> Unit
-pub fn VoiceParam::equal(Self, Self) -> Bool
-pub fn VoiceParam::not_equal(Self, Self) -> Bool
-pub fn VoiceParam::to_repr(Self) -> @debug.Repr
+pub fn VoiceMixParam::equal(Self, Self) -> Bool
+pub fn VoiceMixParam::not_equal(Self, Self) -> Bool
+pub fn VoiceMixParam::output(Self, &Logger) -> Unit
+pub fn VoiceMixParam::to_repr(Self) -> @debug.Repr
+pub fn VoiceMixParam::to_string(Self) -> String
+pub impl Show for VoiceMixParam
 
 pub struct VoicePool[K] {
   // private fields
 }
-pub fn[K : Eq] VoicePool::VoicePool(@graph.Patch[K], @dsp.DspContext, max_voices? : Int32, gate_key? : K) -> Self[K] raise VoicePoolError
+pub fn[K : Eq] VoicePool::VoicePool(@graph.Patch[K], @dsp.DspContext, max_voices? : Int32, gate_key? : K, gain_key? : K, pan_key? : K, reverb_send_key? : K, delay_send_key? : K, duck_key? : K) -> Self[K] raise VoicePoolError
 pub fn[K] VoicePool::active_voice_count(Self[K]) -> Int32
-pub fn[K] VoicePool::apply(Self[K], VoiceHandle, @graph.ControlUpdate[K]) -> VoiceStatus
+pub fn[K] VoicePool::apply(Self[K], VoiceHandle, VoiceControlUpdate[K]) -> VoiceStatus
 pub fn[K : Eq] VoicePool::bindings(Self[K], K) -> ReadOnlyArray[@graph.BoundTarget]?
 pub fn[K : Eq, S] VoicePool::check_note_on(Self[K], S, value~ : (S, K) -> @value.ControlValue) -> Bool
-pub fn[K : Eq] VoicePool::control(Self[K], K) -> @graph.ParamHandle[K]?
+pub fn[K : Eq] VoicePool::control(Self[K], K) -> VoiceControlHandle[K]?
 pub fn[K : Eq] VoicePool::default_value(Self[K], K) -> Double?
 pub fn[K] VoicePool::followed_key(Self[K], VoiceHandle, Int32) -> K?
 pub fn[K] VoicePool::followed_reader(Self[K], VoiceHandle, Int32) -> ((Int64, Int64) -> @value.ControlValue)?
@@ -91,6 +110,8 @@ pub fn[K] VoicePool::voice_state(Self[K], VoiceHandle) -> VoiceState
 pub(all) enum VoiceRejection[K] {
   InvalidVoiceHandle(VoiceHandle)
   Patch(@graph.PatchRejection[K])
+  InvalidMixValue(K, VoiceMixParam, Double, entry~ : Int32?)
+  CapacityExceeded
 }
 pub impl[K : @debug.Debug] Show for VoiceRejection[K]
 
@@ -98,7 +119,7 @@ pub struct VoiceSelection[K] {
   // private fields
 }
 pub fn[K] VoiceSelection::VoiceSelection(VoicePool[K]) -> Self[K]
-pub fn[K] VoiceSelection::apply(Self[K], @graph.ControlUpdate[K]) -> VoiceStatus
+pub fn[K] VoiceSelection::apply(Self[K], VoiceControlUpdate[K]) -> VoiceStatus
 pub fn[K] VoiceSelection::clear(Self[K]) -> Unit
 pub fn[K] VoiceSelection::length(Self[K]) -> Int32
 pub fn[K] VoiceSelection::push(Self[K], VoiceHandle) -> VoiceStatus

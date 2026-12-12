@@ -107,7 +107,6 @@ pub using @graph {
   // Control binding
   type BoundTarget,
   type ControlUnit,
-  type ValueRef,
   type BindingMap,
   type ParamBind,
   type ParamHandle,
@@ -128,7 +127,9 @@ pub using @graph {
 pub using @voice {
   type VoicePool,
   type NoteOnResult,
-  type VoiceParam,
+  type VoiceMixParam,
+  type VoiceControlHandle,
+  type VoiceControlUpdate,
   type VoiceStatus,
   type VoiceRejection,
   type VoiceHandle,

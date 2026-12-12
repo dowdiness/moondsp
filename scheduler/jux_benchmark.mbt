@@ -15,7 +15,6 @@ fn bench_ctx() -> @moondsp.DspContext raise {
 ///|
 fn bench_template() -> @moondsp.Patch[@moondsp.Control] raise {
   @moondsp.Patch::build(p => {
-    @moondsp.VoiceParam::Pan.bind_to(p, Pan)
     let osc = p.oscillator(
       p.param(Note, default=440.0, unit=MidiToHz),
       waveform=Sine,
@@ -36,7 +35,7 @@ fn bench_pool(
   template : @moondsp.Patch[@moondsp.Control],
   ctx : @moondsp.DspContext,
 ) -> @moondsp.VoicePool[@control.Control] raise {
-  @moondsp.VoicePool(template, ctx, max_voices=16, gate_key=Gate)
+  @moondsp.VoicePool(template, ctx, max_voices=16, gate_key=Gate, pan_key=Pan)
 }
 
 ///|

@@ -691,16 +691,14 @@ Current runtime control support:
 - Controls are addressed by key during `Patch::build` / `Patch::build_stereo`:
   `PatchBuilder::param(key, default~, unit?, scale?)` creates a controllable
   scalar signal, `PatchBuilder::gate(key)` creates a typed `GateSignal[K]` for
-  `PatchBuilder::adsr`, `PatchBuilder::value(key~, name~, min~, max~, default~)`
-  registers a named host value kept beside the patch (`PatchRuntime::value`), and
-  typed `ParamBind[K]` optional arguments on node constructors bind individual
-  node parameters. Patch construction validates bindings in order and raises
-  `PatchError` for invalid declarations: `OrphanBinding` (a bound node was
-  eliminated as dead code), `InvalidScale`, `InvalidValueRange`,
-  `DuplicateValueBinding`, or `MixedGateAndParamBinding` (a single key bound to
-  both gate and numeric param/value targets).
+  `PatchBuilder::adsr`, and typed `ParamBind[K]` optional arguments on node
+  constructors bind individual node parameters. Patch construction validates
+  bindings in order and raises `PatchError` for invalid declarations:
+  `OrphanBinding` (a bound node was eliminated as dead code), `InvalidScale`, or
+  `MixedGateAndParamBinding` (a single key bound to both gate and numeric param
+  targets).
 - A bound key resolves once, off the audio thread, to a typed handle:
-  `control(key) -> ParamHandle[K]?` for numeric parameter/value keys and
+  `control(key) -> ParamHandle[K]?` for numeric parameter keys and
   `gate_control(key) -> GateHandle[K]?` for boolean gate keys (returning `None`
   when unbound or bound to the opposite kind). `set_handle(handle, value)` and
   `set_gate_handle(handle, open)` write every target of the handle without
@@ -722,12 +720,12 @@ Current runtime control support:
   so a caller can check several patches before changing any.
 - `ControlStatus` is a field-less enum, so returning one allocates
   nothing: `Applied`, `UnknownKey`, `UnknownHandle` (a handle past the patch's
-  keys or mismatched with the slot's kind), `InvalidParamValue`, `InvalidValue`,
-  or `CapacityExceeded`. The owner records the details in place, and
+  keys or mismatched with the slot's kind), `InvalidParamValue`, or
+  `CapacityExceeded`. The owner records the details in place, and
   `last_rejection() -> PatchRejection[K]?` reads them off the audio thread:
   `UnknownKey(K)`, `UnknownHandle`, `InvalidParamValue(K, Int32,
   NodeParam, Double)` (the key, its authoring node index, parameter, and the
-  converted value), `InvalidValue(K, String, Double)`, or `CapacityExceeded`.
+  converted value), or `CapacityExceeded`.
   Each but the last also carries `entry~ : Int32?`. It reads its key from the
   patch by handle, and stays until the next rejection; reading it allocates.
 - `PatchRuntime` owns both live control and optional block-boundary `swap(...)`
@@ -736,13 +734,12 @@ Current runtime control support:
   key reports `UnknownKey` for it.
 - A patch does not expose its internal targets, and `PatchRuntime` has one
   control surface. Beside the writes above, it has `PatchRuntime::restart(update)`,
-  `PatchRuntime::value(value_ref)`, and `PatchRuntime::refused_entry()`; a
-  `ValueRef` resolves once, off the audio thread, with `Patch::value(name)`.
-  `graph/graph_restart_property_test.mbt` states the rules of restarts and
-  values. `PatchRuntime::rebind(patch)` returns the same running runtime, values
-  included, with its writes addressed by the handles of another patch and
-  its own rejections, for a voice still playing an older patch. None of
-  these allocate except `rebind`.
+  `PatchRuntime::check_handle(handle, value, entry?)`, and
+  `PatchRuntime::refused_entry()`. `graph/graph_restart_property_test.mbt`
+  states the rules of restarts. `PatchRuntime::rebind(patch)` returns the same
+  running runtime with its writes addressed by the handles of another patch and
+  its own rejections, for a voice still playing an older patch. None of these
+  allocate except `rebind`.
 - The browser adapter compiles each mount from a `Patch[Int]` that
   binds each declared target by its binding index. JavaScript sends numeric
   binding-ID/value pairs, and MoonBit stages them in a preallocated batch. Batch capacity and binding-index failures, and invalid
@@ -885,8 +882,8 @@ let output = runtime.output().left()
 
 `apply(...)` returns `ControlStatus`, `Applied` when the update applied;
 the example aborts for brevity, but real callers typically pattern match on
-the status code (`UnknownKey`, `InvalidParamValue`, `InvalidValue`,
-`CapacityExceeded`) and read `last_rejection()` off the audio thread
+the status code (`UnknownKey`, `InvalidParamValue`, `CapacityExceeded`) and
+read `last_rejection()` off the audio thread
 for the key, target and value. The slots and the batch are made once;
 staging, applying and rejecting the batch allocate nothing.
 
@@ -901,12 +898,11 @@ Current semantics:
 - `set_handle(...)` is the single-slot form of the same runtime API
 - `check(...)` does not mutate audible patch state.
   Multi-voice effects fill a `VoiceSelection`, preallocated for one pool's
-  voices, and `apply` a batch to it: every selected voice's graph checks the
-  batch first, then every voice applies its targets, voice-frame cells
-  included. An earlier graph error takes precedence over a later stale
-  handle, and any rejection leaves all voices unchanged; the pool records
-  why. A batch that writes the template's `Gate` slot is refused: notes open
-  and close gates.
+  voices, and `apply` a `VoiceControlUpdate[K]` to it: every selected voice
+  checks the batch first, then every voice applies its patch and mixer-strip
+  targets. An earlier error takes precedence over a later stale handle, and any
+  rejection leaves all voices unchanged; the pool records why. `VoiceControlUpdate`
+  cannot stage gate writes by construction: notes open and close gates.
 
 This is enough for compiled graphs of either output channel count to
 support per-block parameter and gate updates from a host, UI, or future pattern
@@ -937,18 +933,17 @@ Current semantics:
   against that pool's current patch
 - `Patch::build` validates bindings against the patch; `VoicePool(patch, ...)`
   validates voice-pool requirements against the patch (`UngatedEnvelope`,
-  `GateKeyNotGate`) and refuses a `"voice.pan"` value whose range leaves
-  `[-1, 1]` or a `"voice.gain"` / `"voice.send"` value whose range includes
-  values that overflow binary32 (`InvalidVoiceValueRange`);
-  `voice/voice_template_property_test.mbt` states them. It compiles every slot's
-  `PatchRuntime[K]`, so starting a note never compiles.
+  `GateKeyNotGate`, `GateKeyMixConflict`); `voice/voice_template_property_test.mbt`
+  states them. It compiles every slot's `PatchRuntime[K]`, so starting a note
+  never compiles.
 - `VoicePool::set_patch(patch)` is transactional:
   - it validates the replacement patch and compiles every slot's runtime first
   - if either fails, the previous patch and bindings remain active
 - a note's start and `note_off` move its gates through the ordinary graph
   write path under the pool's configured `gate_key`.
-- the voice frame (gain, pan, sends) lives in cells of the voice's patch:
-  `VoiceParam::bind_to(builder, key)` binds a key to one.
+- the voice mixer strip (`Gain`, `Pan`, `ReverbSend`, `DelaySend`, `Duck`) is
+  owned directly by `VoicePool` via optional key arguments (`gain_key?`,
+  `pan_key?`, `reverb_send_key?`, `delay_send_key?`, `duck_key?`).
 - `VoicePool::note_on(source, value~, reader?=no_reader) -> NoteOnResult` uses
   zero-allocation pull-based callbacks (`(S, K) -> ControlValue` and optional
   `(S, K) -> ((Int64, Int64) -> ControlValue)?`) and returns `#valtype`
@@ -961,8 +956,9 @@ Current semantics:
   active voice identifier; stale identifiers and invalid control changes are
   rejected without changing the voice-pool patch or bindings.
   `VoicePool::set(handle, key, value)` addresses a control by key and
-  `VoicePool::apply(handle, update)` takes a `ControlUpdate[K]` staged by the
-  pool's handles (`VoicePool::control`); both return `VoiceStatus::Applied` when
+  `VoicePool::apply(handle, update)` takes a `VoiceControlUpdate[K]` staged by
+  the pool's handles (`VoicePool::control`); both return `VoiceStatus::Applied`
+  when
   applied, and report a rejected patch control as `VoiceStatus::PatchRejected`.
   A voice still playing an earlier patch reads the update through that patch's
   targets for the pool's handles, resolved in `set_patch`; a handle whose key

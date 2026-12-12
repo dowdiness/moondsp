@@ -169,7 +169,7 @@ pub struct VoiceControlBatch {
 }
 pub fn VoiceControlBatch::VoiceControlBatch(pool~ : PoolId, capacity~ : Int32) -> Self raise @graph.ControlUpdateError
 pub fn VoiceControlBatch::clear(Self) -> Unit
-pub fn VoiceControlBatch::push(Self, @graph.ParamHandle[@control.Control], Double) -> Bool
+pub fn VoiceControlBatch::push(Self, @voice.VoiceControlHandle[@control.Control], Double) -> Bool
 
 pub struct VoicePools {
   // private fields

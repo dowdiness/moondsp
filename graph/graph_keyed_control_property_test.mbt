@@ -98,7 +98,6 @@ fn rejection_code(
     UnknownKey(_) => UnknownKey
     UnknownHandle(_) => UnknownHandle
     InvalidParamValue(_, _, _, _, ..) => InvalidParamValue
-    InvalidValue(_, _, _, ..) => InvalidValue
     CapacityExceeded => CapacityExceeded
   }
 }

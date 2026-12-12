@@ -142,10 +142,15 @@ fn bus_first_block_rms(
     block_size=BUS_BLOCK,
   )
   let patch : @moondsp.Patch[@moondsp.Control] = @moondsp.Patch::build(p => {
-    @moondsp.VoiceParam::Gain.bind_to(p, Gain)
     p.oscillator(p.constant(110.0), waveform=Saw)
   })
-  let pool = @moondsp.VoicePool(patch, ctx, max_voices=4, gate_key=Gate)
+  let pool = @moondsp.VoicePool(
+    patch,
+    ctx,
+    max_voices=4,
+    gate_key=Gate,
+    gain_key=Gain,
+  )
   let scheduler = scheduler_on(pool, ctx)
   scheduler.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(doc.lower().looping().unwrap()),

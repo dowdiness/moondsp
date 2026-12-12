@@ -24,8 +24,6 @@ pub impl Show for ControlUpdateError
 #derive(Eq, @debug.Debug)
 pub(all) suberror PatchError {
   InvalidParamValue(Int32, @vocab.NodeParam, Double)
-  DuplicateValueBinding(Int32, String)
-  InvalidValueRange(Int32, String)
   InvalidScale(Int32)
   OrphanBinding(Int32, Int32)
   MixedGateAndParamBinding(Int32)
@@ -71,7 +69,6 @@ pub impl[K : @debug.Debug] Show for BindingMap[K]
 pub(all) enum BoundTarget {
   Param(ParamTarget, unit~ : ControlUnit, scale~ : Double)
   Gate(GateTarget)
-  Value(ValueRef, name~ : String, min~ : Double, max~ : Double)
 }
 pub fn BoundTarget::equal(Self, Self) -> Bool
 pub fn BoundTarget::not_equal(Self, Self) -> Bool
@@ -83,7 +80,6 @@ pub(all) enum ControlStatus {
   UnknownKey
   UnknownHandle
   InvalidParamValue
-  InvalidValue
   CapacityExceeded
 }
 pub fn ControlStatus::equal(Self, Self) -> Bool
@@ -182,7 +178,6 @@ pub fn[K : Eq] Patch::control(Self[K], K) -> ParamHandle[K]?
 pub fn[K : Eq] Patch::gate_control(Self[K], K) -> GateHandle[K]?
 pub fn[K] Patch::length(Self[K]) -> Int32
 pub fn[K1, K2] Patch::same_topology(Self[K1], Self[K2]) -> Bool
-pub fn[K] Patch::value(Self[K], String) -> ValueRef?
 
 pub struct PatchBuilder[K] {
   // private fields
@@ -200,14 +195,12 @@ pub fn[K] PatchBuilder::saw(Self[K], Signal[K], phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::sine(Self[K], Signal[K], phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::square(Self[K], Signal[K], phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::triangle(Self[K], Signal[K], phase? : Signal[K]) -> Signal[K]
-pub fn[K] PatchBuilder::value(Self[K], key~ : K, name~ : String, min~ : Double, max~ : Double, default~ : Double) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PatchRejection[K] {
   UnknownKey(K, entry~ : Int32?)
   UnknownHandle(entry~ : Int32?)
   InvalidParamValue(K, Int32, @vocab.NodeParam, Double, entry~ : Int32?)
-  InvalidValue(K, String, Double, entry~ : Int32?)
   CapacityExceeded
 }
 pub fn[K : Eq] PatchRejection::equal(Self[K], Self[K]) -> Bool
@@ -224,6 +217,7 @@ pub fn[K] PatchRuntime::PatchRuntime(Patch[K], @dsp.DspContext, channels? : @voc
 pub fn[K] PatchRuntime::apply(Self[K], ControlUpdate[K]) -> ControlStatus
 pub fn[K] PatchRuntime::channels(Self[K]) -> @vocab.Channels
 pub fn[K] PatchRuntime::check(Self[K], ControlUpdate[K]) -> ControlStatus
+pub fn[K] PatchRuntime::check_handle(Self[K], ParamHandle[K], Double, entry? : Int32) -> ControlStatus
 pub fn[K : Eq] PatchRuntime::control(Self[K], K) -> ParamHandle[K]?
 pub fn[K : Eq] PatchRuntime::gate_control(Self[K], K) -> GateHandle[K]?
 pub fn[K] PatchRuntime::has_feedback_edges(Self[K]) -> Bool
@@ -244,7 +238,6 @@ pub fn[K : Eq] PatchRuntime::set_gate(Self[K], K, Bool) -> ControlStatus
 pub fn[K] PatchRuntime::set_gate_handle(Self[K], GateHandle[K], Bool) -> ControlStatus
 pub fn[K] PatchRuntime::set_handle(Self[K], ParamHandle[K], Double) -> ControlStatus
 pub fn[K : Eq] PatchRuntime::swap(Self[K], Patch[K], crossfade_samples? : Int32) -> Unit raise PatchSwapError
-pub fn[K] PatchRuntime::value(Self[K], ValueRef) -> Double
 
 pub struct Signal[K] {
   // private fields
@@ -278,14 +271,6 @@ pub fn[K] StereoSignal::highpass(Self[K], cutoff_hz~ : Double, q~ : Double, cuto
 pub fn[K] StereoSignal::lowpass(Self[K], cutoff_hz~ : Double, q~ : Double, cutoff_bind? : ParamBind[K], q_bind? : ParamBind[K]) -> Self[K]
 pub fn[K] StereoSignal::mixdown(Self[K]) -> Signal[K]
 pub impl[K] Neg for StereoSignal[K]
-
-#derive(Eq, @debug.Debug)
-pub struct ValueRef {
-  // private fields
-}
-pub fn ValueRef::equal(Self, Self) -> Bool
-pub fn ValueRef::not_equal(Self, Self) -> Bool
-pub fn ValueRef::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 pub using @vocab {type Channels}

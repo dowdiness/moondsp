@@ -19,8 +19,6 @@ import {
 }
 
 // Values
-pub fn bind_voice_frame(@graph.PatchBuilder[@control.Control]) -> Unit
-
 pub fn shape_voice_chain(@graph.PatchBuilder[@control.Control], @graph.Signal[@control.Control], attack~ : Double, decay~ : Double, sustain? : Double, release~ : Double, lowpass_cutoff_hz? : Double, lowpass_q? : Double, highpass_cutoff_hz? : Double, highpass_q? : Double, level? : Double) -> @graph.Signal[@control.Control]
 
 // Errors

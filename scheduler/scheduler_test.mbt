@@ -36,9 +36,6 @@ fn make_test_pool() -> (
   @moondsp.DspContext,
 ) raise {
   let template : @moondsp.Patch[@moondsp.Control] = @moondsp.Patch::build(p => {
-    @moondsp.VoiceParam::Gain.bind_to(p, Gain)
-    @moondsp.VoiceParam::Pan.bind_to(p, Pan)
-    @moondsp.VoiceParam::ReverbSend.bind_to(p, ReverbSend)
     let osc = p.oscillator(
       p.param(Note, default=440.0, unit=MidiToHz),
       waveform=Sine,
@@ -56,7 +53,17 @@ fn make_test_pool() -> (
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  let pool = Ok(@moondsp.VoicePool(template, ctx, max_voices=4, gate_key=Gate)) catch {
+  let pool = Ok(
+    @moondsp.VoicePool(
+      template,
+      ctx,
+      max_voices=4,
+      gate_key=Gate,
+      gain_key=Gain,
+      pan_key=Pan,
+      reverb_send_key=ReverbSend,
+    ),
+  ) catch {
     e => Err(e)
   }
   match pool {
@@ -164,9 +171,6 @@ fn loud_pool(
   ctx : @moondsp.DspContext,
 ) -> @moondsp.VoicePool[@control.Control] raise {
   let template : @moondsp.Patch[@moondsp.Control] = @moondsp.Patch::build(p => {
-    @moondsp.VoiceParam::Gain.bind_to(p, Gain)
-    @moondsp.VoiceParam::Pan.bind_to(p, Pan)
-    @moondsp.VoiceParam::ReverbSend.bind_to(p, ReverbSend)
     let env = p.adsr(
       attack=0.0,
       decay=0.0,
@@ -176,7 +180,15 @@ fn loud_pool(
     )
     p.constant(3.0e38).apply_envelope(env, level=1.0)
   })
-  @moondsp.VoicePool(template, ctx, max_voices=1, gate_key=Gate)
+  @moondsp.VoicePool(
+    template,
+    ctx,
+    max_voices=1,
+    gate_key=Gate,
+    gain_key=Gain,
+    pan_key=Pan,
+    reverb_send_key=ReverbSend,
+  )
 }
 
 ///|
@@ -1238,15 +1250,20 @@ test "PatternScheduler::process_with_sends renders room and delay sends" {
     block_size=16,
   )
   let template : @moondsp.Patch[@control.Control] = @moondsp.Patch::build(p => {
-    @moondsp.VoiceParam::Gain.bind_to(p, Gain)
-    @moondsp.VoiceParam::Pan.bind_to(p, Pan)
-    @moondsp.VoiceParam::ReverbSend.bind_to(p, ReverbSend)
-    @moondsp.VoiceParam::DelaySend.bind_to(p, DelaySend)
     p.constant(0.5)
   })
   let pools = @scheduler.VoicePools::VoicePools()
   let pool_id = pools.add(
-    @moondsp.VoicePool(template, ctx, max_voices=4, gate_key=Gate),
+    @moondsp.VoicePool(
+      template,
+      ctx,
+      max_voices=4,
+      gate_key=Gate,
+      gain_key=Gain,
+      pan_key=Pan,
+      reverb_send_key=ReverbSend,
+      delay_send_key=DelaySend,
+    ),
   )
   let sched = @scheduler.PatternScheduler(
     tempo=@transport.Tempo(120.0),
@@ -1294,12 +1311,17 @@ test "PatternScheduler::process writes delay_send when reverb_send is omitted" {
     block_size=16,
   )
   let template : @moondsp.Patch[@control.Control] = @moondsp.Patch::build(p => {
-    @moondsp.VoiceParam::Gain.bind_to(p, Gain)
-    @moondsp.VoiceParam::Pan.bind_to(p, Pan)
-    @moondsp.VoiceParam::DelaySend.bind_to(p, DelaySend)
     p.constant(0.5)
   })
-  let pool = @moondsp.VoicePool(template, ctx, max_voices=4, gate_key=Gate)
+  let pool = @moondsp.VoicePool(
+    template,
+    ctx,
+    max_voices=4,
+    gate_key=Gate,
+    gain_key=Gain,
+    pan_key=Pan,
+    delay_send_key=DelaySend,
+  )
   let pools = @scheduler.VoicePools()
   let pool_id = pools.add(pool)
   let sched = @scheduler.PatternScheduler(

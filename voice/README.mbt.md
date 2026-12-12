@@ -38,7 +38,7 @@ compiled DSP graph execution:
 |---|---|---|
 | **Voice Pools** | `VoicePool` | `VoicePool(...)`, `VoicePool::set_patch`, `VoicePool::process` |
 | **Note Lifecycle** | `VoiceHandle`, `VoiceState`, `NoteOnResult` | `VoicePool::note_on`, `VoicePool::note_off`, `VoicePool::silence_voice`, `VoicePool::silence_all` |
-| **Voice Control & Frame** | `VoicePool`, `VoiceParam` | `VoiceParam::bind_to`, `VoicePool::set`, `VoicePool::apply`, `VoiceSelection::apply` |
+| **Voice Control & Mixer** | `VoicePool`, `VoiceMixParam`, `VoiceControlHandle`, `VoiceControlUpdate` | `VoicePool::control`, `VoicePool::set`, `VoicePool::apply`, `VoiceSelection::apply` |
 | **Inspection & Safety** | `VoicePool` | `VoicePool::active_voice_count`, `VoicePool::voice_state`, `VoicePool::last_sanitized_count` |
 | **Errors & Status** | `VoicePoolError`, `VoiceStatus` | Rejection reporting for invalid max voices, ungated envelopes, a `Gate` key bound to anything but gates, compile failures, out-of-range values, or stale `VoiceHandle` values |
 
@@ -192,27 +192,31 @@ active. Notes already sounding keep their compiled `PatchRuntime` and its bindin
 `VoicePool::apply` and `VoiceSelection::apply` apply a `ControlUpdate`
 staged by the pool's slots (`VoicePool::control`) on sounding voices: each
 voice's patch checks the whole update first, so a rejected update changes no
-voice. A batch that writes the template's `Gate` slot is refused as
-`UnknownKey(Gate, entry=Some(index))` in `last_rejection`: notes open and
-close gates. A voice still playing an earlier template reads the slots through its
-own template's targets, and refuses a key that template does not bind
-(`UnknownKey` in `last_rejection`). A value outside a target's domain,
-voice-frame cells included, rejects the batch; the pool of the voice that
-refused records why.
+voice. `VoiceControlUpdate[K]` only accepts `VoiceControlHandle[K]` handles
+resolved via `VoicePool::control(key)` (which returns `None` for the pool's
+`gate_key`), so staged batches cannot target gates by construction: notes open
+and close gates. A voice still playing an earlier template reads the handles
+through its own template's targets, and refuses a key that template does not
+bind (`UnknownKey` in `last_rejection`). A value outside a target's domain,
+including mixer-strip parameters (`InvalidMixValue`), rejects the batch; the
+pool of the voice that refused records why.
 
 Each key whose note value varies keeps following the reader callback passed to
 `note_on(..., reader?=...)` while the voice sounds; `update_follows` applies the
 readers. A read some target of its key refuses is not applied: the targets
 keep their last value.
 
-## Voice frame, send, and output
+## Voice mixer strip, send, and output
 
-The frame's parameters, gain, pan and send, are cells of the voice's graph
-(`VoiceParam::bind_to(p, key)` binds a key to one), so a note's onset value or a
-live keyed write sets them like any other target. The pool caches the
-equal-power gains of each voice's pan and recomputes them only when the pan
-moves. Passing optional `reverb_send~` and/or `delay_send~` to `process` also
-accumulates post-pan stereo effect sends in the same pass.
+`VoicePool` directly owns each voice's 5-parameter mixer strip (`Gain`, `Pan`,
+`ReverbSend`, `DelaySend`, `Duck`), configured via optional key arguments on
+`VoicePool(...)` (`gain_key?`, `pan_key?`, `reverb_send_key?`,
+`delay_send_key?`, `duck_key?`). A note's onset value or a live keyed write
+updates them alongside patch parameters without polluting `graph/` with host
+value cells. The pool caches the equal-power gains of each voice's pan and
+recomputes them only when the pan moves. Passing optional `reverb_send~` and/or
+`delay_send~` to `process` also accumulates post-pan stereo effect sends in the
+same pass.
 
 `process` clears and fills the destination buffers. Each voice's graph
 replaces its own non-finite samples, and after mixing the pool replaces the

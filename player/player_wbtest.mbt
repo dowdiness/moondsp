@@ -226,7 +226,6 @@ test "a player counts the non-finite samples its voices' graphs replaced" {
   // note every 180 samples splits the second and third blocks at an onset.
   let instrument = () => {
     try! VoicePatch::build(voices=1, b => {
-      bind_voice_frame(b)
       let loud = b
         .constant(1.0e308)
         .gain(1.0, bind=@moondsp.ParamBind(Note, unit=MidiToHz))
@@ -315,6 +314,11 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
     ctx,
     max_voices=sampler.voices,
     gate_key=@moondsp.Control::Gate,
+    gain_key=@moondsp.Control::Gain,
+    pan_key=@moondsp.Control::Pan,
+    reverb_send_key=@moondsp.Control::ReverbSend,
+    delay_send_key=@moondsp.Control::DelaySend,
+    duck_key=@moondsp.Control::Duck,
   )
   assert_eq(pool.bindings(LowpassCutoff).map(b => b.length()), Some(1))
   // The sample's pitch; the envelope's gate is under `Gate`.
@@ -431,7 +435,6 @@ test "a custom note template plays through the player with Note on its oscillato
   // layout, with Note on its pitch and the voice frame bound.
   let layered = (seed : UInt32) => {
     try! VoicePatch::build(voices=4, b => {
-      bind_voice_frame(b)
       let osc = b.oscillator(
         b.param(Note, default=440.0, unit=MidiToHz),
         waveform=Square,
@@ -472,7 +475,6 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
   }
   let spelled = () => {
     try! VoicePatch::build(voices=12, b => {
-      bind_voice_frame(b)
       let osc = b.oscillator(
         b.param(Note, default=440.0, unit=MidiToHz),
         waveform=Saw,
@@ -552,7 +554,6 @@ test "a player names the instrument whose template makes no pool, apart from the
   assert_true(setup_error(valid_sounds) is None)
   // No note would open or close the envelope.
   let ungated = try! @moondsp.Patch::build(b => {
-    bind_voice_frame(b)
     let env = b.adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3)
     b.sine(b.constant(440.0)).apply_envelope(env)
   })
@@ -714,7 +715,6 @@ fn enveloped_voice(
   ],
 ) -> VoicePatch {
   try! VoicePatch::build(voices=4, b => {
-    bind_voice_frame(b)
     let source = build(b)
     let env = b.adsr(
       attack=0.001,
@@ -900,7 +900,6 @@ fn player_output_is_finite(seed : Int32) -> Bool raise {
   let pan = pans[pick(pans.length(), 8)]
   let instrument = () => {
     try! VoicePatch::build(voices=1, b => {
-      bind_voice_frame(b)
       let osc = b.oscillator(
         b.param(Note, default=440.0, unit=MidiToHz),
         waveform=Sine,
