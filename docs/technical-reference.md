@@ -195,7 +195,7 @@ The waveform is a function of `phase ∈ [0, 1)`:
 - Use **PolyBLEP** (polynomial bandlimited step) for saw/square — adds a small correction near discontinuities
 - Or use **wavetable** synthesis — pre-compute one cycle at multiple sample rates
 
-For the prototype, naive waveforms are fine. Add PolyBLEP in Phase 1 if aliasing is audible.
+PolyBLEP anti-aliasing is implemented in `dsp/` (`BandLimitedOscillator`) for saw, square, and pulse waveforms.
 
 #### PolyBLEP Correction (Optional Enhancement)
 
@@ -422,9 +422,8 @@ Trivial but important to get right:
 // Mix: output[i] = sum(inputs[j][i]) — may need scaling by 1/sqrt(N) to prevent clipping
 ```
 
-In the current Phase 1 implementation these are split into separate primitives:
-`gain.mbt`, `mix.mbt`, `clip.mbt`, and `pan.mbt`, all built around
-`DspContext` plus `AudioBuffer`.
+These primitives live in `dsp/` (`gain.mbt`, `mix.mbt`, `clip.mbt`, and `pan.mbt`),
+operating on `MutArrayView[Float]` and `AudioBuffer`.
 
 ---
 
@@ -860,9 +859,7 @@ Current limits:
 
 ### 3.5.2 Control Frames
 
-The current graph runtime now has an explicit control-frame model for Phase 2.
-
-A control frame is an ordered batch of slot writes applied once between
+A control frame is an ordered batch of handle writes applied once between
 render blocks:
 
 ```moonbit
@@ -1011,7 +1008,7 @@ Current semantics:
   tempo-following retiming on live BPM edits). An explicit `.hold(s)` remains a
   physical-duration envelope override and does not use the event-derived gate
   endpoint.
-- Phase 6 incremental authoring adds a snapshot-swap layer over the same
+- Incremental authoring layers a snapshot-swap protocol over the same
   block-processing loop. `queue_playback_snapshot`
   stages a lowered `PlaybackSnapshot` without changing playback immediately;
   `process(output~, reverb_send?~, delay_send?~)` takes `@dsp.MutStereoView`
@@ -1197,8 +1194,8 @@ sine([200, 300, 400]).out()
 
 Implementation: during flatten(), detect array inputs and duplicate the subgraph. This is a pre-processing step before topological sort.
 
-Defer this to later Phase 2 work. The current implementation starts with mono
-only.
+Multichannel expansion is not implemented; graphs explicitly compose mono and
+stereo signals via `Patch::build` and `Patch::build_stereo`.
 
 ---
 
@@ -1243,7 +1240,7 @@ Setup requirements:
 - Use `Atomics.load()` / `Atomics.store()` for safe reads/writes
 - **Cannot use `Atomics` on `Float64Array`** — use `Float32Array` (sufficient precision for audio parameters) or encode doubles as two Int32 values
 
-For the prototype, use postMessage only. Add SharedArrayBuffer in Phase 5+ if needed.
+The browser host uses `MessagePort.postMessage` with preallocated numeric control batches rather than `SharedArrayBuffer`.
 
 ### 4.3 Loading wasm-gc in AudioWorklet
 
