@@ -209,54 +209,75 @@ test "a 60 s decay at 32 kHz ends after exactly 1,920,000 ticks on 0, within 1e-
 }
 
 ///|
-test "an envelope copies the running state and goes on at its own rate" {
-  let source = envelope(10, 10, 0.0, 10)
-  source.gate_on()
-  for _ in 0..<5 {
-    ignore(source.tick())
-  }
-  let copy = envelope(20, 10, 0.0, 10)
-  copy.copy_state_from(source)
-  assert_eq(copy.level(), source.level())
-  // 0.5 to 1 at 1/20 a tick: ten more ticks.
-  let rest = []
-  while copy.stage() == Attack {
-    rest.push(copy.tick())
-  }
-  assert_eq(rest.length(), 10)
-  assert_eq(rest.last(), Some(1.0))
-}
-
-///|
-/// An envelope with a release of 4 ticks from 0.5, two ticks in: at 0.25.
-fn halfway_released() -> @float_voice.Envelope raise @float_voice.InvalidSetting {
-  let env = envelope(0, 0, 0.5, 4)
-  env.gate_on()
-  ignore(env.tick())
-  env.gate_off()
-  for _ in 0..<2 {
+/// Ticks `env` takes until it leaves its present stage.
+fn ticks_left(env : @float_voice.Envelope) -> Int32 {
+  let stage = env.stage()
+  let mut ticks = 0
+  while env.stage() == stage {
     ignore(env.tick())
+    ticks += 1
   }
-  env
+  ticks
 }
 
 ///|
-test "a release reconfigured or copied partway goes on from the present level at the new length's rate" {
-  // Half of the release from 0.5 is left: ⌈0.5 · 8⌉ = 4 ticks of 0.0625,
-  // `Adsr`'s rate of 0.5 / 8.
-  let expected : Array[Float] = [0.1875, 0.125, 0.0625, 0.0, 0.0]
-  let env = halfway_released()
-  env.configure(
-    attack=@float_voice.Ticks::of_count(0),
-    decay=@float_voice.Ticks::of_count(0),
-    sustain=@float_voice.SustainLevel(0.5),
-    release=@float_voice.Ticks::of_count(8),
-  )
-  assert_eq(Array::makei(5, _ => env.tick()), expected)
-  let copy = envelope(0, 0, 0.5, 8)
-  copy.copy_state_from(halfway_released())
-  assert_eq(copy.stage(), Release)
-  assert_eq(Array::makei(5, _ => copy.tick()), expected)
+/// `bits` as k in 1 to 2ⁿ − 1 for a stage of 2ⁿ ticks, n from 1 to 10: k
+/// ticks into it a level is exactly k/2ⁿ from its start, and every product
+/// of the share left with a length up to 5000 is exact in binary32.
+fn dyadic_point(bits : UInt32) -> (Int32, Int32) {
+  let whole = 1 << (mix(bits, 1) % 10 + 1).reinterpret_as_int()
+  let k = (mix(bits, 2) % (whole - 1).reinterpret_as_uint() + 1).reinterpret_as_int()
+  (whole, k)
+}
+
+///|
+test "a stage changed partway, by a new length or a copy, takes the share left of its new length rounded up, counted in integers" {
+  // An attack, decay or release of 2ⁿ ticks, k ticks in, has (2ⁿ − k)/2ⁿ of
+  // its span left; at a new length L it takes ⌈(2ⁿ − k)·L / 2ⁿ⌉ ticks.
+  @qc.quick_check_fn_error((input : (UInt32, UInt32, UInt32)) => {
+    let (whole, k) = dyadic_point(input.0)
+    let length = timed_length(input.1)
+    let kind = input.2 % 3
+    // The stage runs over `whole` ticks; the others take none, or one.
+    let lengths = (stage_length : Int32) => {
+      match kind {
+        0 => (stage_length, 1, 0.0, 1)
+        1 => (0, stage_length, 0.0, 1)
+        _ => (0, 0, 1.0, stage_length)
+      }
+    }
+    let (a, d, s, r) = lengths(whole)
+    let env = envelope(a, d, s, r)
+    env.gate_on()
+    if kind == 2 {
+      env.gate_off()
+    }
+    let stage = env.stage()
+    for _ in 0..<k {
+      ignore(env.tick())
+    }
+    let (a, d, s, r) = lengths(length)
+    let changed = if input.2 / 3 % 2 == 0 {
+      env.configure(
+        attack=@float_voice.Ticks::of_count(a),
+        decay=@float_voice.Ticks::of_count(d),
+        sustain=@float_voice.SustainLevel(s),
+        release=@float_voice.Ticks::of_count(r),
+      )
+      env
+    } else {
+      let copy = envelope(a, d, s, r)
+      copy.copy_state_from(env)
+      copy
+    }
+    let expected = ((whole - k) * length + whole - 1) / whole
+    (changed.stage() == stage && ticks_left(changed) == expected)
+    |> @qc.classify(stage is Attack, "attack")
+    |> @qc.classify(stage is Decay, "decay")
+    |> @qc.classify(stage is Release, "release")
+    |> @qc.classify(input.2 / 3 % 2 != 0, "copied")
+    |> @qc.classify((whole - k) * length % whole != 0, "a fraction rounded up")
+  })
 }
 
 ///|

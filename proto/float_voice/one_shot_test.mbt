@@ -5,30 +5,38 @@
 // the only silent state.
 
 ///|
-fn one_shot_levels(
-  attack : Int32,
-  decay : Int32,
-  count : Int32,
-) -> (Array[Float], @float_voice.OneShot) raise @float_voice.InvalidSetting {
-  let env = @float_voice.OneShot()
-  env.strike(
-    attack=@float_voice.Ticks::of_count(attack),
-    decay=@float_voice.Ticks::of_count(decay),
-  )
-  (Array::makei(count, _ => env.tick()), env)
-}
-
-///|
-test "a strike while ringing starts from the present level and takes the rounded-up share of the attack left" {
-  let (_, env) = one_shot_levels(4, 4, 5)
-  assert_eq(env.level(), 0.75)
-  env.strike(
-    attack=@float_voice.Ticks::of_count(5),
-    decay=@float_voice.Ticks::of_count(4),
-  )
-  // A quarter of a 5-tick attack is left: ⌈1.25⌉ = 2 ticks of 0.125.
-  assert_eq(env.level(), 0.75)
-  assert_eq(Array::makei(3, _ => env.tick()), [0.875, 1.0, 0.75])
+test "struck while ringing, a one-shot takes the share of its new attack left to 1, rounded up, counted in integers" {
+  // k ticks into an attack of 2ⁿ ticks the level is k/2ⁿ, and k ticks into
+  // a decay of 2ⁿ it is 1 − k/2ⁿ; a new attack of L ticks then takes
+  // ⌈(2ⁿ − k)·L / 2ⁿ⌉ or ⌈k·L / 2ⁿ⌉ ticks.
+  @qc.quick_check_fn_error((input : (UInt32, UInt32, UInt32)) => {
+    let whole = 1 << (mix(input.0, 1) % 10 + 1).reinterpret_as_int()
+    let k = (mix(input.0, 2) % (whole - 1).reinterpret_as_uint() + 1).reinterpret_as_int()
+    let length = (input.1 % 5000 + 1).reinterpret_as_int()
+    let ticks = @float_voice.Ticks::of_count
+    let env = @float_voice.OneShot()
+    let in_attack = input.2 % 2 == 0
+    if in_attack {
+      env.strike(attack=ticks(whole), decay=ticks(1))
+    } else {
+      // One tick to the top, then into the decay.
+      env.strike(attack=ticks(1), decay=ticks(whole))
+      ignore(env.tick())
+    }
+    for _ in 0..<k {
+      ignore(env.tick())
+    }
+    env.strike(attack=ticks(length), decay=ticks(1))
+    let left = if in_attack { whole - k } else { k }
+    let mut taken = 0
+    while env.stage() is Attack {
+      ignore(env.tick())
+      taken += 1
+    }
+    (taken == (left * length + whole - 1) / whole)
+    |> @qc.classify(in_attack, "struck during the attack")
+    |> @qc.classify(left * length % whole != 0, "a fraction rounded up")
+  })
 }
 
 ///|

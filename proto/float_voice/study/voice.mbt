@@ -29,10 +29,12 @@ priv enum PitchDrop {
 /// starts: 1 for no drop. Refused when a value or a product of two (the
 /// modulator's and the drop's steps) does not stay finite in `Float`, a
 /// duration is not one (the drop's too, though no drop takes it), the depth
-/// decay's share of the decay is outside [0, 1], or the drop ratio is below
-/// 1. The depth share, the drop ratio and each duration are checked on their
-/// own, so their refusal does not depend on another setting; the steps and
-/// their products are refused only when the product overflows.
+/// decay's share of the decay is outside [0, 1], the drive is not above 0
+/// (the curve `drive·x / (1 + (drive − 1)·|x|)` divides by 0 within
+/// |x| ≤ 1 otherwise), or the drop ratio is below 1. The depth share, the
+/// drive, the drop ratio and each duration are checked on their own, so
+/// their refusal does not depend on another setting; the steps and their
+/// products are refused only when the product overflows.
 pub fn HitTuning::HitTuning(
   step_turns~ : Double,
   ratio~ : Double,
@@ -58,6 +60,8 @@ pub fn HitTuning::HitTuning(
   guard depth_decay_share >= 0.0 && depth_decay_share <= 1.0 else {
     raise OutOfRange
   }
+  guard !drive.is_nan() && !drive.is_inf() else { raise NotFinite }
+  guard drive > 0.0 else { raise OutOfRange }
   let drop_decay = ticks(pitch_drop_decay_s)
   {
     step: narrow(step_turns),
