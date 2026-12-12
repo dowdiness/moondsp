@@ -53,7 +53,6 @@ pub(all) enum NoteOnStatus {
   InvalidHeldValue
 }
 pub fn NoteOnStatus::equal(Self, Self) -> Bool
-pub fn NoteOnStatus::is_started(Self) -> Bool
 pub fn NoteOnStatus::not_equal(Self, Self) -> Bool
 pub fn NoteOnStatus::output(Self, &Logger) -> Unit
 pub fn NoteOnStatus::to_repr(Self) -> @debug.Repr
@@ -92,7 +91,7 @@ pub fn VoicePool::VoicePool(@graph.Patch[@control.Control], @dsp.DspContext, max
 pub fn VoicePool::active_voice_count(Self) -> Int32
 pub fn VoicePool::apply(Self, VoiceHandle, @graph.ControlUpdate[@control.Control]) -> VoiceStatus
 pub fn VoicePool::bindings(Self, @control.Control) -> ReadOnlyArray[@graph.BoundTarget]?
-pub fn[C : @control.ControlSource] VoicePool::check_note_on(Self, C) -> VoiceStatus
+pub fn[C : @control.ControlSource] VoicePool::check_note_on(Self, C) -> NoteOnStatus
 pub fn VoicePool::control(Self, @control.Control) -> @graph.ParamHandle[@control.Control]?
 pub fn VoicePool::followed_key(Self, VoiceHandle, Int32) -> @control.Control?
 pub fn VoicePool::followed_reader(Self, VoiceHandle, Int32) -> ((Int64, Int64) -> @control.ControlValue)?
@@ -152,7 +151,6 @@ pub(all) enum VoiceStatus {
   Applied
   InvalidVoiceHandle
   PatchRejected
-  InvalidHeldValue
 }
 pub fn VoiceStatus::equal(Self, Self) -> Bool
 pub fn VoiceStatus::is_applied(Self) -> Bool

@@ -471,7 +471,7 @@ pub fn ClapSynth::note_on(
   self.note.key = key.to_double()
   // The note's velocity scales its voice, in the voice frame.
   self.note.velocity = velocity
-  guard self.pool.check_note_on(self.note) is Applied else { return false }
+  guard self.pool.check_note_on(self.note) is Started else { return false }
   // Released first, the earlier note's voice is the one a full pool steals.
   let map_key = note_map_key(note_id, key)
   ignore(self.release_active_note(map_key))

@@ -184,6 +184,9 @@ fn from_reduced_u64_checked(
 }
 
 ///|
+/// Construct a reduced `Rational`. Uses `panic()` rather than `abort(...)` so
+/// native render hot paths (`Clock::position`, `StepCursor::step_phase`) stay
+/// statically free of `moonbit_eprintln` / heap allocation symbols.
 pub fn Rational::Rational(num : Int64, den : Int64) -> Rational {
   if den == 0L {
     panic()

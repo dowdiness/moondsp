@@ -328,14 +328,9 @@ fn held_notes_gate_for_attack_and_hold(seed : Int32) -> Bool raise {
     let checked_rejection = pool.last_rejection()
     guard pool.active_voice_count() == sounding else { return false }
     let started = pool.note_on(controls)
-    let result : @voice.VoiceStatus = match started.status {
-      Started => Applied
-      PatchRejected => PatchRejected
-      InvalidHeldValue => InvalidHeldValue
-    }
-    guard checked == result &&
+    guard checked == started.status &&
       (
-        result is Applied ||
+        started.is_started() ||
         same_refusal(checked_rejection, pool.last_rejection())
       ) else {
       return false
