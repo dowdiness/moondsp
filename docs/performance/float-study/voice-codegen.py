@@ -45,7 +45,8 @@ ROOTS = (
     "8HitVoice4tick",
     "8HitVoice6render",
     "8HitVoice6strike",
-    "6OscQ3218tick__sine",
+    "6OscQ3210tick__sine",
+    "6OscQ3218tick__sine__offset",
     "12StepSmoother4tick",
     "12StepSmoother11set__target",
     "4Ramp4tick",
@@ -53,6 +54,8 @@ ROOTS = (
     "8Envelope4tick",
     "8Envelope8gate__on",
     "8Envelope9gate__off",
+    "7OneShot4tick",
+    "7OneShot6strike",
     "7StepQ3218from__turns__float",
     "8OscFloat18tick__sine",
     "9AdsrFloat4tick",
@@ -336,8 +339,12 @@ def web(tmp):
             r"\bnew\s+\w+"
             r"|\$make_array_len_and_init\s*\("
             r"|=>"
-            r"|(?:^|[=(:,]|\breturn)\s*\[[^\]\n]*\]"
-            r"|(?:^|[=(:,]|\breturn)\s*\{\s*[A-Za-z_$][\w$]*\s*:"
+            r"|(?:^|[=(:,?]|&&|\|\||\breturn)\s*\[[^\]\n]*\]"
+            # A ':' right after a name or number is a label (moonc's `_L: {`
+            # blocks, `case 1: {`), not a value position; after a '?' or a
+            # space it is a ternary branch, where moonc builds tuples (moonc
+            # spaces its ternaries, so `a?b:{k:v}` is not expected).
+            r"|(?:^|[=(,?]|(?<![\w$]):|&&|\|\||\breturn)\s*\{\s*[A-Za-z_$][\w$]*\s*:"
         )
         allocs = len(re.findall(alloc_pattern, body))
         print(f"| `{web_short(name)}` | {fround} | {allocs} |")

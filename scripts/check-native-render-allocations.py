@@ -45,12 +45,13 @@ TYPES = (
         ),
     ),
     # #458 stage B candidates and comparison variants. Their constructors
-    # allocate; `StepQ32::from_turns` prepares a step and aborts on NaN.
+    # allocate; `StepQ32::from_turns` prepares a step and raises on NaN.
     ("12float__voice", "7StepQ32", ("7StepQ3211from__turns",)),
     ("12float__voice", "6OscQ32", ("6OscQ326OscQ32",)),
     ("12float__voice", "7Segment", ("7Segment7resting",)),
     ("12float__voice", "4Ramp", ("4Ramp4Ramp",)),
     ("12float__voice", "8Envelope", ("8Envelope8Envelope",)),
+    ("12float__voice", "7OneShot", ("7OneShot7OneShot",)),
     ("12float__voice", "12StepSmoother", ("12StepSmoother12StepSmoother",)),
     ("5study", "8HitVoice", ("8HitVoice8HitVoice",)),
     ("5study", "8OscFloat", ("8OscFloat8OscFloat",)),
@@ -113,10 +114,11 @@ METHODS = (
 # excluded; expected inlining exceptions must name a pair and explain why.
 PROTOTYPE_METHODS = {
     "7StepQ32": ("turns", "units", "of__units", "from__turns__float"),
-    "6OscQ32": ("reset", "phase__units", "phase", "set__phase__units", "copy__state__from", "tick__sine"),
+    "6OscQ32": ("reset", "phase__units", "phase", "set__phase__units", "copy__state__from", "tick__sine", "tick__sine__offset"),
     "7Segment": (),
     "4Ramp": ("current", "reset", "set__target", "target", "tick"),
     "8Envelope": ("configure", "stage", "level", "gate__on", "gate__off", "reset", "copy__state__from", "tick"),
+    "7OneShot": ("stage", "level", "strike", "strike__at__peak", "reset", "tick"),
     "12StepSmoother": ("current", "target", "reset", "set__target", "tick"),
     "8HitVoice": ("strike", "tick", "render"),
     "8OscFloat": ("phase", "set__phase", "tick__sine"),
@@ -145,13 +147,13 @@ EXPECTED_INLINED = {
         "6OscQ32": ("copy__state__from", "phase", "phase__units", "reset", "set__phase__units"),
         "7StepQ32": ("turns", "units"),
         "8Envelope": ("stage",),
+        "7OneShot": ("stage",),
         "8OscFloat": ("phase", "set__phase"),
         "9AdsrFloat": ("gate__on", "level", "stage"),
     }.items()
     for method_name in method_names
 }
 EXPECTED_INLINED.update({
-    ("8Envelope", "level"): "inlined into HitVoice::strike; audited from the caller",
     ("7StepQ32", "of__units"): "inlined into StepSmoother::tick; audited from the caller",
 })
 REQUIRED = (
@@ -175,6 +177,8 @@ REQUIRED = (
 NON_ALLOCATING = {
     "Moonbit_array_length",
     "Moonbit_object_tag",
+    # Reads the tag bits of a `#valtype` enum held inline: a mask, no call.
+    "Moonbit_tag_from_header",
     "moonbit_panic",
     "moonbit_incref",
     "moonbit_decref",

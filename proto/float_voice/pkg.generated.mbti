@@ -11,6 +11,15 @@ pub fn sine_of_q32(UInt32) -> Float
 pub fn sine_quarter(Float) -> Float
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror InvalidSetting {
+  NotFinite
+  Negative
+  NotARate
+  TooLong
+  TooSlow
+  OutOfRange
+}
 
 // Types and methods
 pub struct Envelope {
@@ -26,6 +35,24 @@ pub fn Envelope::reset(Self) -> Unit
 pub fn Envelope::stage(Self) -> Stage
 pub fn Envelope::tick(Self) -> Float
 
+pub struct OneShot {
+  // private fields
+}
+pub fn OneShot::OneShot() -> Self
+pub fn OneShot::level(Self) -> Float
+pub fn OneShot::reset(Self) -> Unit
+pub fn OneShot::stage(Self) -> OneShotStage
+pub fn OneShot::strike(Self, attack~ : Ticks, decay~ : Ticks) -> Unit
+pub fn OneShot::strike_at_peak(Self, decay~ : Ticks) -> Unit
+pub fn OneShot::tick(Self) -> Float
+
+#derive(Eq, @debug.Debug)
+pub enum OneShotStage {
+  Idle
+  Attack
+  Decay
+}
+
 pub struct OscQ32 {
   // private fields
 }
@@ -35,7 +62,8 @@ pub fn OscQ32::phase(Self) -> Double
 pub fn OscQ32::phase_units(Self) -> UInt32
 pub fn OscQ32::reset(Self) -> Unit
 pub fn OscQ32::set_phase_units(Self, UInt32) -> Unit
-pub fn OscQ32::tick_sine(Self, step~ : StepQ32, phase_offset_turns? : Float) -> Float
+pub fn OscQ32::tick_sine(Self, step~ : StepQ32) -> Float
+pub fn OscQ32::tick_sine_offset(Self, step~ : StepQ32, phase_offset_turns~ : Float) -> Float
 
 pub struct Ramp {
   // private fields
@@ -47,12 +75,15 @@ pub fn Ramp::set_target(Self, Float) -> Unit
 pub fn Ramp::target(Self) -> Float
 pub fn Ramp::tick(Self) -> Float
 
-type Segment
+pub struct SampleRate {
+  // private fields
+}
+pub fn SampleRate::SampleRate(Double) -> Self raise InvalidSetting
 
 pub struct Smoothing {
   // private fields
 }
-pub fn Smoothing::of_seconds(Double, Double) -> Self?
+pub fn Smoothing::of_seconds(Double, SampleRate) -> Self raise InvalidSetting
 pub fn Smoothing::share(Self) -> Float
 
 #derive(Eq, @debug.Debug)
@@ -68,7 +99,7 @@ pub(all) enum Stage {
 pub struct StepQ32 {
   // private fields
 }
-pub fn StepQ32::from_turns(Double) -> Self
+pub fn StepQ32::from_turns(Double) -> Self raise InvalidSetting
 pub fn StepQ32::from_turns_float(Float) -> Self
 pub fn StepQ32::of_units(Int32) -> Self
 pub fn StepQ32::turns(Self) -> Double
@@ -88,16 +119,16 @@ pub fn StepSmoother::tick(Self) -> StepQ32
 pub struct SustainLevel {
   // private fields
 }
-pub fn SustainLevel::SustainLevel(Double) -> Self
+pub fn SustainLevel::SustainLevel(Double) -> Self raise InvalidSetting
 pub fn SustainLevel::level(Self) -> Float
 
 #derive(Eq, @debug.Debug)
-pub struct Ticks {
-  // private fields
+pub enum Ticks {
+  Instant
+  Over(Int32)
 }
-pub fn Ticks::count(Self) -> Int32
-pub fn Ticks::of_count(Int32) -> Self
-pub fn Ticks::of_seconds(Double, Double) -> Self
+pub fn Ticks::of_count(Int32) -> Self raise InvalidSetting
+pub fn Ticks::of_seconds(Double, SampleRate) -> Self raise InvalidSetting
 
 // Type aliases
 

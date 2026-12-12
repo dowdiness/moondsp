@@ -83,7 +83,10 @@ test "bench/float_voice/pm_pair" (b : @bench.T) {
       let modulation = fixed.0.tick_sine(
         step=@float_voice.StepQ32::from_turns_float(modulator_turns),
       )
-      sum += fixed.1.tick_sine(step~, phase_offset_turns=0.95 * modulation)
+      sum += fixed.1.tick_sine_offset(
+        step~,
+        phase_offset_turns=0.95 * modulation,
+      )
     }
     b.keep(sum)
   })
@@ -205,7 +208,10 @@ test "bench/float_voice/smoother_gliding" (b : @bench.T) {
   let fixed_high = @float_voice.StepQ32::from_turns(high.turns())
   let glide = @float_voice.StepSmoother(
     fixed_low,
-    smoothing=@float_voice.Smoothing::of_seconds(0.02, RATE).unwrap(),
+    smoothing=@float_voice.Smoothing::of_seconds(
+      0.02,
+      @float_voice.SampleRate(RATE),
+    ),
   )
   let production_block = FixedArray::make(BLOCK, low)
   let q32_block = FixedArray::make(BLOCK, fixed_low)

@@ -102,7 +102,7 @@ def build(tmp):
     main = module / "main"
     main.mkdir()
     (main / "moon.pkg").write_text(
-        'import {\n  "local/fvprobe/float_voice/study",\n  "moonbitlang/core/math",\n}\n\n'
+        'import {\n  "local/fvprobe/float_voice",\n  "local/fvprobe/float_voice/study",\n  "moonbitlang/core/math",\n}\n\n'
         'options("is-main": true)\n'
     )
     shutil.copy(SCRIPT_DIR / "voice-m33-count.mbt.txt", main / "main.mbt")

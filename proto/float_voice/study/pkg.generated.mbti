@@ -40,12 +40,12 @@ pub fn AdsrFloat::tick(Self) -> Float
 pub struct HitTuning {
   // private fields
 }
-pub fn HitTuning::HitTuning(step_turns~ : Double, ratio~ : Double, peak_turns~ : Double, decay_s~ : Double, depth_decay_share~ : Double, pitch_drop_ratio~ : Double, pitch_drop_decay_s~ : Double, drive~ : Double, sample_rate~ : Double) -> Self
+pub fn HitTuning::HitTuning(step_turns~ : Double, ratio~ : Double, peak_turns~ : Double, decay_s~ : Double, depth_decay_share~ : Double, pitch_drop_ratio~ : Double, pitch_drop_decay_s~ : Double, drive~ : Double, sample_rate~ : @float_voice.SampleRate) -> Self raise @float_voice.InvalidSetting
 
 pub struct HitVoice {
   // private fields
 }
-pub fn HitVoice::HitVoice(attack_s~ : Double, sample_rate~ : Double, tuning~ : HitTuning) -> Self
+pub fn HitVoice::HitVoice(attack_s~ : Double, sample_rate~ : @float_voice.SampleRate, tuning~ : HitTuning) -> Self raise @float_voice.InvalidSetting
 pub fn HitVoice::render(Self, FixedArray[Float]) -> Unit
 pub fn HitVoice::strike(Self, HitTuning) -> Unit
 pub fn HitVoice::tick(Self) -> Float

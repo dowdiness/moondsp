@@ -16,9 +16,10 @@
 // from silence, and only with stage lengths `Adsr` reaches exactly (powers of
 // two in samples, with the hits' decays set to match), where it passes.
 // Strikes while ringing, held to it in the first run, are now measured only:
-// a stage that restarts from a ringing level has its line anchored at its
-// end, while `Adsr` adds from the ringing level; the two differ by less than
-// one stage step, and phase modulation scales that into the carrier.
+// a stage that restarts from a ringing level takes ⌈share · length⌉ ticks to
+// its end, while `Adsr` adds whole-stage steps from the ringing level; the
+// two differ by less than one stage step, and phase modulation scales that
+// into the carrier.
 
 ///|
 /// The largest difference over `count` samples after striking both voices.
@@ -27,7 +28,7 @@ fn after_strike(
   mirror : DoubleHitVoice,
   hit : Hit,
   count : Int32,
-) -> Double {
+) -> Double raise @float_voice.InvalidSetting {
   voice.strike(hit.tuning(mirror.timing))
   mirror.strike(hit.double_tuning())
   let mut worst = 0.0
@@ -40,7 +41,9 @@ fn after_strike(
 ///|
 /// The largest after-strike differences in dBFS from silence, then while
 /// ringing with another tuning, then while ringing with the first again.
-fn strike_differences(timing : Timing) -> Array[Double] {
+fn strike_differences(
+  timing : Timing,
+) -> Array[Double] raise @float_voice.InvalidSetting {
   let voice = float_voice(kick(timing), timing)
   let mirror = DoubleHitVoice(kick(timing), timing)
   let from_silence = after_strike(voice, mirror, kick(timing), 480)
@@ -68,7 +71,7 @@ test "measured: after-strike differences in dBFS, exact lengths then STRIKE's" {
   inspect(
     strike_differences(exact_timing()).map(one_decimal).join(" "),
     content=(
-      #|-119.5 -31.8 -42.1
+      #|-119.5 -34.3 -42.4
     ),
   )
   inspect(
@@ -104,18 +107,63 @@ test "rendering in blocks of 1, 64 or 256 samples gives the same samples" {
 }
 
 ///|
-test "panic: a hit setting that overflows Float is refused when it is prepared" {
-  ignore(
-    @study.HitTuning(
-      step_turns=0.001,
-      ratio=1.0,
-      peak_turns=0.5,
-      decay_s=0.01,
-      depth_decay_share=0.3,
-      pitch_drop_ratio=1.0,
-      pitch_drop_decay_s=0.001,
-      drive=1.0e39,
-      sample_rate=RATE,
-    ),
+/// The refusal of a hit tuned with this drive and pitch drop.
+fn tuning_refusal(
+  drive : Double,
+  pitch_drop_ratio : Double,
+  pitch_drop_decay_s~ : Double = 0.001,
+) -> @float_voice.InvalidSetting? {
+  refusal(() => {
+    ignore(
+      @study.HitTuning(
+        step_turns=0.001,
+        ratio=1.0,
+        peak_turns=0.5,
+        decay_s=0.01,
+        depth_decay_share=0.3,
+        pitch_drop_ratio~,
+        pitch_drop_decay_s~,
+        drive~,
+        sample_rate=rate(),
+      ),
+    )
+  })
+}
+
+///|
+test "a hit setting that overflows Float, a pitch drop ratio below 1 or not finite, or any bad duration is refused when it is prepared" {
+  assert_eq(tuning_refusal(1.0e39, 1.0), Some(NotFinite))
+  assert_eq(tuning_refusal(1.0, 0.5), Some(OutOfRange))
+  assert_eq(tuning_refusal(1.0, @double.infinity), Some(NotFinite))
+  assert_eq(tuning_refusal(1.0, @double.neg_infinity), Some(NotFinite))
+  // A hit with no drop does not take the drop's decay, but it is a setting.
+  assert_eq(tuning_refusal(1.0, 1.0, pitch_drop_decay_s=-1.0), Some(Negative))
+  assert_eq(tuning_refusal(1.0, 1.0), None)
+}
+
+///|
+test "a depth decay of no ticks plays the same samples as one of a single tick: after the attack's 1 both are 0" {
+  let timing = strike_timing()
+  let played = (share : Double) => {
+    let hit = { ..kick(timing), depth_decay_share: share, }
+    let voice = float_voice(hit, timing)
+    voice.strike(hit.tuning(timing))
+    Array::makei(480, _ => voice.tick())
+  }
+  // Of the kick's 0.3 s decay, a share of 1e-5 is 0.144 samples: one tick.
+  assert_eq(played(0.0), played(1.0e-5))
+}
+
+///|
+test "a voice struck twice before it plays sounds as the second strike alone from silence" {
+  let timing = strike_timing()
+  let twice = float_voice(kick(timing), timing)
+  twice.strike(kick(timing).tuning(timing))
+  twice.strike(snare(timing).tuning(timing))
+  let once = float_voice(kick(timing), timing)
+  once.strike(snare(timing).tuning(timing))
+  assert_eq(
+    Array::makei(480, _ => twice.tick()),
+    Array::makei(480, _ => once.tick()),
   )
 }

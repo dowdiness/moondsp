@@ -75,7 +75,7 @@ test "the Float conversion gives the prepared conversion's units at every finite
 
 ///|
 test "the Float conversion on the audio path gives the prepared conversion's units on sampled binary32 values" {
-  @qc.quick_check_fn((bits : UInt32) => {
+  @qc.quick_check_fn_error((bits : UInt32) => {
     let turns = Float::reinterpret_from_uint(bits)
     guard turns.is_finite() else { true }
     @float_voice.StepQ32::from_turns_float(turns) ==
@@ -91,13 +91,13 @@ test "a non-finite Float step is a zero step: the phase holds" {
 }
 
 ///|
-test "panic: a prepared step of NaN turns" {
-  ignore(@float_voice.StepQ32::from_turns(@double.not_a_number))
-}
-
-///|
-test "panic: a prepared step of infinite turns" {
-  ignore(@float_voice.StepQ32::from_turns(@double.infinity))
+test "a prepared step of NaN or infinite turns is refused as not finite" {
+  for turns in [@double.not_a_number, @double.infinity, -@double.infinity] {
+    assert_eq(
+      refusal(() => ignore(@float_voice.StepQ32::from_turns(turns))),
+      Some(NotFinite),
+    )
+  }
 }
 
 ///|
@@ -187,7 +187,9 @@ test "Q0.32 plays every audio frequency within 0.1 cent, like the Double phase" 
 
 ///|
 /// The Q0.32 and production sines' waveform error at `hz` over 0.1 s.
-fn q32_distortion(hz : Double) -> (Double, Double) {
+fn q32_distortion(
+  hz : Double,
+) -> (Double, Double) raise @float_voice.InvalidSetting {
   let fixed = @float_voice.OscQ32()
   let step = @float_voice.StepQ32::from_turns(hz / RATE)
   let production = @dsp.Oscillator()
@@ -233,7 +235,7 @@ test "phase modulation reads the Q0.32 sine at phase + offset, modulo one turn, 
       for offset in pm_offsets() {
         let o = offset.to_double()
         let phase = osc.phase()
-        let out = osc.tick_sine(step=hold, phase_offset_turns=offset)
+        let out = osc.tick_sine_offset(step=hold, phase_offset_turns=offset)
         assert_true(
           (out.to_double() - exact_sine(phase + (o - o.trunc()))).abs() <=
           3.0e-7,
@@ -254,8 +256,21 @@ test "a non-finite phase offset makes only that sample NaN" {
       ignore(hit.tick_sine(step~))
       ignore(clean.tick_sine(step~))
     }
-    assert_true(hit.tick_sine(step~, phase_offset_turns=offset).is_nan())
+    assert_true(hit.tick_sine_offset(step~, phase_offset_turns=offset).is_nan())
     ignore(clean.tick_sine(step~))
     assert_eq(hit.tick_sine(step~), clean.tick_sine(step~))
+  }
+}
+
+///|
+test "an offset of 0 reads the same samples as no offset" {
+  let plain = @float_voice.OscQ32()
+  let offset = @float_voice.OscQ32()
+  let step = @float_voice.StepQ32::from_turns(0.0123)
+  for _ in 0..<1000 {
+    assert_eq(
+      plain.tick_sine(step~),
+      offset.tick_sine_offset(step~, phase_offset_turns=0.0),
+    )
   }
 }

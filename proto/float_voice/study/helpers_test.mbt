@@ -94,3 +94,21 @@ fn distortion_db(count : Int32, sample : () -> (Double, Double)) -> Double {
   }
   ratio_db(error, power)
 }
+
+///|
+/// The setting `make` refuses, or `None` when it accepts it.
+fn refusal(
+  make : () -> Unit raise @float_voice.InvalidSetting,
+) -> @float_voice.InvalidSetting? {
+  try make() catch {
+    refused => Some(refused)
+  } noraise {
+    _ => None
+  }
+}
+
+///|
+/// The tests' sample rate as the candidates take it.
+fn rate() -> @float_voice.SampleRate raise @float_voice.InvalidSetting {
+  @float_voice.SampleRate(RATE)
+}

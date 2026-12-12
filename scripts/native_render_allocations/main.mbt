@@ -323,7 +323,7 @@ fn main {
     play_shared(accents, accent_groove, a => a.level) +
     probe_bandlimited_osc() +
     probe_fractional_delay() +
-    probe_float_voice() +
+    (probe_float_voice() catch { _ => abort("a probe setting was refused") }) +
     probe_double_voice_parts(),
   )
 }
@@ -332,7 +332,8 @@ fn main {
 /// The #458 stage B candidates' per-sample and per-event calls
 /// (proto/float_voice), the comparison variants and the STRIKE-shaped
 /// workload (proto/float_voice/study).
-fn probe_float_voice() -> Double {
+fn probe_float_voice() -> Double raise @float_voice.InvalidSetting {
+  let rate = @float_voice.SampleRate(48000.0)
   let tuning = (hz : Double, ratio : Double, drop : Double) => {
     @study.HitTuning(
       step_turns=hz / 48000.0,
@@ -343,17 +344,14 @@ fn probe_float_voice() -> Double {
       pitch_drop_ratio=drop,
       pitch_drop_decay_s=0.035,
       drive=1.5,
-      sample_rate=48000.0,
+      sample_rate=rate,
     )
   }
   let kick = tuning(55.0, 1.5, 2.0)
   let snare = tuning(180.0, 2.3, 1.0)
-  let voice = @study.HitVoice(attack_s=0.003, sample_rate=48000.0, tuning=kick)
+  let voice = @study.HitVoice(attack_s=0.003, sample_rate=rate, tuning=kick)
   let block = FixedArray::make(128, (0.0 : Float))
-  let smoothing = match @float_voice.Smoothing::of_seconds(0.02, 48000.0) {
-    Some(smoothing) => smoothing
-    None => abort("smoothing")
-  }
+  let smoothing = @float_voice.Smoothing::of_seconds(0.02, rate)
   let low = @float_voice.StepQ32::from_turns(220.0 / 48000.0)
   let high = @float_voice.StepQ32::from_turns(440.0 / 48000.0)
   let fixed = @float_voice.OscQ32()
@@ -400,10 +398,18 @@ fn probe_float_voice() -> Double {
     sustain=0.4,
     release=480.0,
   )
+  let hit = @float_voice.OneShot()
   let mut sum : Float = 0.0
   let mut wide_sum = 0.0
   for b in 0..<200 {
     voice.strike(if b % 2 == 0 { kick } else { snare })
+    if b % 20 == 15 {
+      hit.reset()
+    } else if b % 20 == 5 {
+      hit.strike_at_peak(decay=ticks(b % 7 * 96))
+    } else if b % 5 == 0 {
+      hit.strike(attack=ticks(b % 3 * 48), decay=ticks(b % 7 * 96))
+    }
     voice.render(block)
     sum = sum + block[0] + block[127]
     fixed.set_phase_units((b * 7919).reinterpret_as_uint())
@@ -446,7 +452,7 @@ fn probe_float_voice() -> Double {
     for i in 0..<128 {
       let offset = block[i] * 1.7
       sum = sum +
-        fixed.tick_sine(step=glide.tick(), phase_offset_turns=offset) +
+        fixed.tick_sine_offset(step=glide.tick(), phase_offset_turns=offset) +
         float.tick_sine(step=0.01, phase_offset_turns=offset) +
         narrow.tick_sine(step=wide_glide.tick(), phase_offset_turns=offset) +
         poly.tick_sine(step=0.01, phase_offset_turns=offset) +
@@ -454,6 +460,7 @@ fn probe_float_voice() -> Double {
         env.tick() +
         wide_env.tick() +
         float_env.tick() +
+        hit.tick() +
         @study.sine_of_turns(block[i]) +
         Float::from_int(@float_voice.StepQ32::from_turns_float(offset).units())
       let env_stage = match env.stage() {
@@ -477,6 +484,11 @@ fn probe_float_voice() -> Double {
         Sustain => 3.0
         Release => 4.0
       }
+      let hit_stage = match hit.stage() {
+        Idle => 0.0
+        Attack => 1.0
+        Decay => 2.0
+      }
       wide_sum = wide_sum +
         fixed.phase() +
         fixed.phase_units().to_double() +
@@ -495,13 +507,15 @@ fn probe_float_voice() -> Double {
         env_stage +
         float_env_stage +
         wide_env_stage +
+        hit.level().to_double() +
+        hit_stage +
         wide_ramp.tick()
     }
   }
   wide_sum = wide_sum +
     probe_float_voice_accessors(
       fixed, source, float, narrow, poly, glide, wide_glide, ramp, wide_ramp, env,
-      wide_env, float_env, double_source, low, high, quicker,
+      wide_env, float_env, double_source, low, high, quicker, hit,
     )
   sum.to_double() + wide_sum
 }
@@ -529,6 +543,7 @@ fn probe_float_voice_accessors(
     @float_voice.SustainLevel,
     @float_voice.Ticks,
   ),
+  hit : @float_voice.OneShot,
 ) -> Double {
   fixed.set_phase_units(7919U)
   fixed.reset()
@@ -580,6 +595,11 @@ fn probe_float_voice_accessors(
     Sustain => 3.0
     Release => 4.0
   }
+  let hit_stage = match hit.stage() {
+    Idle => 0.0
+    Attack => 1.0
+    Decay => 2.0
+  }
   fixed.phase() +
   fixed.phase_units().to_double() +
   @float_voice.StepQ32::of_units(7).turns() +
@@ -599,7 +619,8 @@ fn probe_float_voice_accessors(
   wide_env.level() +
   env_stage +
   float_env_stage +
-  wide_env_stage
+  wide_env_stage +
+  hit_stage
 }
 
 ///|
