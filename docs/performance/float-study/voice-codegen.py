@@ -48,7 +48,8 @@ PROTO = "5proto12float__voice"
 # `dsp` parts that follow ADR-0044, checked on Cortex-M33 as the prototypes
 # are (the wasm-gc and JS probe imports only the prototypes): since stage C1,
 # the envelope's tick, gates and parameter changes; since stage C2, the
-# oscillator's reads with and without an offset and the Float step.
+# oscillator's reads with and without an offset and the Float step; since
+# stage C2b, the PolyBLEP oscillator's.
 DSP = "P39dowdiness7moondsp3dsp"
 DSP_ROOTS = (
     "4Adsr4tick",
@@ -61,6 +62,8 @@ DSP_ROOTS = (
     "10Oscillator22tick__waveform__offset",
     # `PhaseStep::of_float_turns` is this and a match, inlined into callers.
     "16units__of__turns",
+    "21BandLimitedOscillator22tick__waveform",
+    "21BandLimitedOscillator30tick__waveform__offset",
 )
 ROOTS = (
     "8HitVoice4tick",

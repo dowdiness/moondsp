@@ -10,25 +10,33 @@ pub(open) trait Smoothable {
 
 ///|
 pub impl Smoothable for PhaseStep with fn toward(current, target, keep) {
+  {
+    units: units_toward(
+      current.units.to_double(),
+      target.units.to_double(),
+      keep,
+    ).to_int(),
+  }
+}
+
+///|
+/// `Smoothable::toward` for a value held as whole units: the mean of `from`
+/// and `to` rounded to a whole unit toward `to`, so it stays between the
+/// two. A mean that rounds back to `from` returns it: `ParamSmoother::tick`
+/// then takes the target, and `ParamRamp` lands there when its count ends.
+fn units_toward(from : Double, to : Double, keep : Double) -> Double {
   if !is_finite(keep) || keep <= 0.0 {
-    return target
+    return to
   }
   if keep >= 1.0 {
-    return current
+    return from
   }
-  // The mean in units, rounded toward the target to a whole unit, so it
-  // stays between the two. A mean that rounds back to `current` returns it:
-  // `ParamSmoother::tick` then takes the target, and `ParamRamp` lands
-  // there when its count ends.
-  let from = current.units.to_double()
-  let to = target.units.to_double()
   let raw = keep * from + (1.0 - keep) * to
-  let units = if to > from {
+  if to > from {
     @math.ceil(raw).min(to).max(from)
   } else {
     @math.floor(raw).max(to).min(from)
   }
-  { units: units.to_int(), }
 }
 
 ///|

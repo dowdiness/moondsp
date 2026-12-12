@@ -178,7 +178,7 @@ phase += freq / sample_rate
 if phase >= 1.0: phase -= 1.0
 ```
 
-`dsp`'s `Oscillator` holds its phase as Q0.32, a `UInt` fraction of a turn that wraps by overflow, and `PhaseStep` as a two's-complement `Int` in [−½, ½) turn (ADR-0044). A step is `freq / sample_rate` truncated toward zero to whole units of 2⁻³² turn, then folded: within one unit, `sample_rate / 2³²` Hz (11.2 µHz at 48 kHz), of the turns asked for, up to one unit slow below half a turn, and zero under one unit. `PhaseStep(freq_hz, sample_rate)` prepares it in `Double`; `PhaseStep::of_float_turns` converts a `Float` on the audio path, where NaN or an infinity is a zero step. The sine is `trig`'s `sine_of_q32`, a binary32 polynomial within 2.1e-7 of `sin`; Saw and Triangle round once to `Float`, within 2⁻²⁵, and Square is exact. A phase offset (`tick_waveform_offset`) converts to Q0.32 as a step does and is read, never stored; a non-finite offset makes that sample NaN. `BandLimitedOscillator` keeps a `Double` phase in [0, 1) and steps it by `PhaseStep::turns()`.
+`dsp`'s `Oscillator` holds its phase as Q0.32, a `UInt` fraction of a turn that wraps by overflow, and `PhaseStep` as a two's-complement `Int` in [−½, ½) turn (ADR-0044). A step is `freq / sample_rate` truncated toward zero to whole units of 2⁻³² turn, then folded: within one unit, `sample_rate / 2³²` Hz (11.2 µHz at 48 kHz), of the turns asked for, up to one unit slow below half a turn, and zero under one unit. `PhaseStep(freq_hz, sample_rate)` prepares it in `Double`; `PhaseStep::of_float_turns` converts a `Float` on the audio path, where NaN or an infinity is a zero step. The sine is `trig`'s `sine_of_q32`, a binary32 polynomial within 2.1e-7 of `sin`; Saw and Triangle round once to `Float`, within 2⁻²⁵, and Square is exact. A phase offset (`tick_waveform_offset`) converts to Q0.32 as a step does and is read, never stored; a non-finite offset makes that sample NaN. `BandLimitedOscillator` has the same phase, step and offset reads.
 
 The waveform is a function of `phase ∈ [0, 1)`:
 
@@ -194,7 +194,7 @@ The waveform is a function of `phase ∈ [0, 1)`:
 - Use **PolyBLEP** (polynomial bandlimited step) for saw/square — adds a small correction near discontinuities
 - Or use **wavetable** synthesis — pre-compute one cycle at multiple sample rates
 
-PolyBLEP anti-aliasing is implemented in `dsp/` (`BandLimitedOscillator`) for saw, square, and pulse waveforms.
+PolyBLEP anti-aliasing is implemented in `dsp/` (`BandLimitedOscillator`) for saw, square, and pulse waveforms. Its phase is Q0.32, as `Oscillator`'s is, and so is `PulseWidth` (truncated, up to one unit below the width asked for). The distance from the phase to each discontinuity is an exact integer modulo 2³², so the side of an edge is never misread; only the residual's ratio `t / dt` and polynomial run in `Float`.
 
 #### PolyBLEP Correction (Optional Enhancement)
 
@@ -220,10 +220,10 @@ fn wrap01(x : Double) -> Double {
   x - @math.floor(x)
 }
 
-// Square with PolyBLEP:
+// Square with PolyBLEP (a rising edge at 0, a falling one at 0.5):
 // output = (if phase < 0.5 then 1 else -1)
-//        - poly_blep(phase, phase_inc)
-//        + poly_blep(wrap01(phase + 0.5), phase_inc)
+//        + poly_blep(phase, phase_inc)
+//        - poly_blep(wrap01(phase - 0.5), phase_inc)
 ```
 
 ### 2.2 Biquad Filter (Robert Bristow-Johnson's Audio EQ Cookbook)

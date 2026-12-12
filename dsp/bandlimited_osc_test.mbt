@@ -52,9 +52,12 @@ test "PulseWidth validates bounds and rejects out-of-range or non-finite values"
   assert_eq(@dsp.min_pulse_width(), 0.01)
   assert_eq(@dsp.max_pulse_width(), 0.99)
   assert_eq(@dsp.PulseWidth::center().value(), 0.5)
-  assert_eq(@dsp.PulseWidth(0.01).value(), 0.01)
   assert_eq(@dsp.PulseWidth(0.5).value(), 0.5)
-  assert_eq(@dsp.PulseWidth(0.99).value(), 0.99)
+  // A width is truncated to whole units of 2⁻³² turn.
+  for width in [0.01, 0.3, 0.99] {
+    let value = @dsp.PulseWidth(width).value()
+    assert_true(value <= width && value > width - 0x1.0p-32)
+  }
   assert_true(@dsp.is_pulse_width(0.5))
   assert_false(@dsp.is_pulse_width(0.0))
   assert_false(@dsp.is_pulse_width(1.0))
@@ -74,20 +77,16 @@ test "PulseWidth validates bounds and rejects out-of-range or non-finite values"
 
 ///|
 test "PulseWidth::clamped and PulseWidth::from_valid handle edge inputs" {
+  let lowest = @dsp.PulseWidth(@dsp.min_pulse_width())
+  let highest = @dsp.PulseWidth(@dsp.max_pulse_width())
   assert_eq(@dsp.PulseWidth::from_valid(0.25).value(), 0.25)
   assert_eq(@dsp.PulseWidth::clamped(0.5).value(), 0.5)
-  assert_eq(@dsp.PulseWidth::clamped(0.0).value(), @dsp.min_pulse_width())
-  assert_eq(@dsp.PulseWidth::clamped(-5.0).value(), @dsp.min_pulse_width())
-  assert_eq(
-    @dsp.PulseWidth::clamped(@double.neg_infinity).value(),
-    @dsp.min_pulse_width(),
-  )
-  assert_eq(@dsp.PulseWidth::clamped(1.0).value(), @dsp.max_pulse_width())
-  assert_eq(@dsp.PulseWidth::clamped(5.0).value(), @dsp.max_pulse_width())
-  assert_eq(
-    @dsp.PulseWidth::clamped(@double.infinity).value(),
-    @dsp.max_pulse_width(),
-  )
+  assert_eq(@dsp.PulseWidth::clamped(0.0), lowest)
+  assert_eq(@dsp.PulseWidth::clamped(-5.0), lowest)
+  assert_eq(@dsp.PulseWidth::clamped(@double.neg_infinity), lowest)
+  assert_eq(@dsp.PulseWidth::clamped(1.0), highest)
+  assert_eq(@dsp.PulseWidth::clamped(5.0), highest)
+  assert_eq(@dsp.PulseWidth::clamped(@double.infinity), highest)
   assert_eq(@dsp.PulseWidth::clamped(@double.not_a_number).value(), 0.5)
 }
 
@@ -124,16 +123,21 @@ test "50% pulse is bit-for-bit identical to square across frequencies" {
     let wf_sq = @dsp.BandLimitedOscillator()
     let wf_pl = @dsp.BandLimitedOscillator()
     for _ in 0..<128 {
-      let a = sq.tick_square(step~)
-      let b = pl.tick_pulse(step~, pulse_width=@dsp.PulseWidth::center())
-      let c = wf_sq.tick_waveform(
-        waveform=@dsp.BandLimitedWaveform::Square,
-        step~,
-      )
-      let d = wf_pl.tick_waveform(
-        waveform=@dsp.BandLimitedWaveform::Pulse,
+      let a = sq.tick_waveform(waveform=Square, step~)
+      let b = pl.tick_waveform(
+        waveform=Pulse,
         step~,
         pulse_width=@dsp.PulseWidth::center(),
+      )
+      let c = wf_sq.tick_waveform_offset(
+        waveform=Square,
+        step~,
+        phase_offset_turns=0.0,
+      )
+      let d = wf_pl.tick_waveform_offset(
+        waveform=Pulse,
+        step~,
+        phase_offset_turns=0.0,
       )
       assert_eq(a, b)
       assert_eq(a, c)
@@ -150,7 +154,7 @@ test "reset is deterministic and copy_state_from isolates runtime objects" {
   let osc = @dsp.BandLimitedOscillator()
   let first : FixedArray[Float] = FixedArray::make(64, 0.0)
   for i in 0..<64 {
-    first[i] = osc.tick_pulse(step~, pulse_width=pw)
+    first[i] = osc.tick_waveform(waveform=Pulse, step~, pulse_width=pw)
   }
   assert_true(osc.phase() > 0.0)
 
@@ -158,8 +162,8 @@ test "reset is deterministic and copy_state_from isolates runtime objects" {
   let clone = @dsp.BandLimitedOscillator()
   clone.copy_state_from(osc)
   assert_eq(clone.phase(), osc.phase())
-  let next_from_orig = osc.tick_saw(step~)
-  let next_from_clone = clone.tick_saw(step~)
+  let next_from_orig = osc.tick_waveform(waveform=Saw, step~)
+  let next_from_clone = clone.tick_waveform(waveform=Saw, step~)
   assert_eq(next_from_orig, next_from_clone)
 
   // Resetting the first oscillator must reproduce the exact first run and
@@ -169,7 +173,10 @@ test "reset is deterministic and copy_state_from isolates runtime objects" {
   assert_eq(osc.phase(), 0.0)
   assert_eq(clone.phase(), clone_phase)
   for i in 0..<64 {
-    assert_eq(osc.tick_pulse(step~, pulse_width=pw), first[i])
+    assert_eq(
+      osc.tick_waveform(waveform=Pulse, step~, pulse_width=pw),
+      first[i],
+    )
   }
 }
 
@@ -247,7 +254,7 @@ test "pulse-width sweep including clamped out-of-range LFO stays finite and in [
     // Deliberately swing past [0.01, 0.99] into [-0.25, 1.25] to exercise clamping.
     let raw_pw = 0.5 + 0.75 * @math.sin(2.0 * @math.PI * i.to_double() / 256.0)
     let pw = @dsp.PulseWidth::clamped(raw_pw)
-    let out = osc.tick_pulse(step~, pulse_width=pw)
+    let out = osc.tick_waveform(waveform=Pulse, step~, pulse_width=pw)
     assert_true(out.is_finite())
     assert_true(out >= -1.0 && out <= 1.0)
   }
@@ -262,8 +269,8 @@ test "zero and Nyquist steps stay finite and bounded" {
   let saw = @dsp.BandLimitedOscillator()
   let sq = @dsp.BandLimitedOscillator()
   for _ in 0..<16 {
-    let s0 = saw.tick_saw(step=zero)
-    let q0 = sq.tick_square(step=zero)
+    let s0 = saw.tick_waveform(waveform=Saw, step=zero)
+    let q0 = sq.tick_waveform(waveform=Square, step=zero)
     assert_true(s0.is_finite() && s0 >= -1.0 && s0 <= 1.0)
     assert_true(q0.is_finite() && q0 >= -1.0 && q0 <= 1.0)
   }
@@ -272,8 +279,8 @@ test "zero and Nyquist steps stay finite and bounded" {
 
   // At Nyquist starting from phase 0, both saw and square evaluate to 0.0.
   for _ in 0..<16 {
-    assert_eq(saw.tick_saw(step=nyquist), 0.0)
-    assert_eq(sq.tick_square(step=nyquist), 0.0)
+    assert_eq(saw.tick_waveform(waveform=Saw, step=nyquist), 0.0)
+    assert_eq(sq.tick_waveform(waveform=Square, step=nyquist), 0.0)
   }
 }
 
@@ -283,9 +290,10 @@ test "phase_offset_turns does not accumulate and non-finite offset spoils only o
   let plain = @dsp.BandLimitedOscillator()
   let modulated = @dsp.BandLimitedOscillator()
   for i in 0..<64 {
-    ignore(plain.tick_saw(step~))
+    ignore(plain.tick_waveform(waveform=Saw, step~))
     ignore(
-      modulated.tick_saw(
+      modulated.tick_waveform_offset(
+        waveform=Saw,
         step~,
         phase_offset_turns=Float::from_double(1.5 * @math.sin(i.to_double())),
       ),
@@ -303,7 +311,9 @@ test "phase_offset_turns does not accumulate and non-finite offset spoils only o
     for bad in offsets {
       let osc = @dsp.BandLimitedOscillator()
       assert_true(
-        osc.tick_waveform(waveform~, step~, phase_offset_turns=bad).is_nan(),
+        osc
+        .tick_waveform_offset(waveform~, step~, phase_offset_turns=bad)
+        .is_nan(),
       )
       assert_eq(osc.phase(), 0.25)
       let next = osc.tick_waveform(waveform~, step~)
@@ -326,7 +336,7 @@ test "spectral: PolyBLEP saw substantially reduces aliasing compared to naive sa
     let blep_buf : FixedArray[Float] = FixedArray::make(n, 0.0)
     for i in 0..<n {
       naive_buf[i] = naive_osc.tick_waveform(waveform=@dsp.Waveform::Saw, step~)
-      blep_buf[i] = blep_osc.tick_saw(step~)
+      blep_buf[i] = blep_osc.tick_waveform(waveform=Saw, step~)
     }
     let (naive_harm, naive_alias) = harmonic_and_alias_energy(naive_buf, k0)
     let (blep_harm, blep_alias) = harmonic_and_alias_energy(blep_buf, k0)
@@ -354,7 +364,7 @@ test "spectral: PolyBLEP square substantially reduces aliasing compared to naive
         waveform=@dsp.Waveform::Square,
         step~,
       )
-      blep_buf[i] = blep_osc.tick_square(step~)
+      blep_buf[i] = blep_osc.tick_waveform(waveform=Square, step~)
     }
     let (naive_harm, naive_alias) = harmonic_and_alias_energy(naive_buf, k0)
     let (blep_harm, blep_alias) = harmonic_and_alias_energy(blep_buf, k0)
@@ -386,7 +396,7 @@ test "spectral: PolyBLEP 25% pulse reduces aliasing and preserves expected DC of
     if phase >= 1.0 {
       phase = phase - 1.0
     }
-    let s = blep_osc.tick_pulse(step~, pulse_width=pw)
+    let s = blep_osc.tick_waveform(waveform=Pulse, step~, pulse_width=pw)
     blep_buf[i] = s
     dc_sum = dc_sum + s.to_double()
   }
@@ -431,37 +441,6 @@ test "prop: BandLimitedOscillator outputs are finite and in [-1, 1] for all fini
 }
 
 ///|
-test "pulse stays bounded and click-free with the phase 1 ULP below its width" {
-  // Steps are whole units of 2⁻³² turn, so the phase reaches a whole unit;
-  // a width one ULP above it makes `phase - width + 1.0` round to 1.0 at
-  // 0.25 and near 0.01.
-  let unit_rate = @dsp.SampleRate(1.0)
-  let near_hundredth = 21474837.0 * 0x1.0p-32
-  let probes : Array[(Double, Double)] = [
-    (0.125, 0.25 + 0x1.0p-54),
-    (near_hundredth, 2.0 * near_hundredth + 0x1.0p-59),
-    (0.25, 0.5 + 0x1.0p-53),
-  ]
-  for probe in probes {
-    let (half, width) = probe
-    let osc = @dsp.BandLimitedOscillator()
-    // Two steps of `half` turns: the phase is `2 · half`, just below `width`.
-    let advance = @dsp.PhaseStep(half, unit_rate)
-    ignore(osc.tick_saw(step=advance))
-    ignore(osc.tick_saw(step=advance))
-    assert_eq(osc.phase(), 2.0 * half)
-    let out = osc.tick_pulse(
-      step=bl_at_48k(440.0),
-      pulse_width=@dsp.PulseWidth(width),
-    )
-    assert_true(out.is_finite())
-    assert_true(out >= -1.0 && out <= 1.0)
-    // Right before the falling edge, PolyBLEP smoothly crosses near 0.0 (not +2.0).
-    assert_true(out.abs() < 0.05)
-  }
-}
-
-///|
 test "spectral: negative PhaseStep achieves equivalent PolyBLEP alias suppression" {
   let sr = @dsp.SampleRate(48000.0)
   let n = 512
@@ -481,12 +460,12 @@ test "spectral: negative PhaseStep achieves equivalent PolyBLEP alias suppressio
       waveform=@dsp.Waveform::Saw,
       step~,
     )
-    blep_saw_buf[i] = blep_saw.tick_saw(step~)
+    blep_saw_buf[i] = blep_saw.tick_waveform(waveform=Saw, step~)
     naive_sq_buf[i] = naive_sq.tick_waveform(
       waveform=@dsp.Waveform::Square,
       step~,
     )
-    blep_sq_buf[i] = blep_sq.tick_square(step~)
+    blep_sq_buf[i] = blep_sq.tick_waveform(waveform=Square, step~)
   }
   let (ns_h, ns_a) = harmonic_and_alias_energy(naive_saw_buf, k0)
   let (bs_h, bs_a) = harmonic_and_alias_energy(blep_saw_buf, k0)
@@ -498,4 +477,129 @@ test "spectral: negative PhaseStep achieves equivalent PolyBLEP alias suppressio
   assert_true(
     10.0 * @math.log10(bq_h / bq_a) - 10.0 * @math.log10(nq_h / nq_a) > 15.0,
   )
+}
+
+///|
+/// The two-sample PolyBLEP residual of a rising unit step, `t` turns past
+/// it (in [0, 1)), for a step of `dt` turns, in `Double`.
+fn reference_residual(t : Double, dt : Double) -> Double {
+  if t < dt {
+    let u = t / dt
+    2.0 * u - u * u - 1.0
+  } else if t > 1.0 - dt {
+    let u = (1.0 - t) / dt
+    (1.0 - u) * (1.0 - u)
+  } else {
+    0.0
+  }
+}
+
+///|
+/// The documented band-limited waveform in `Double` at phase `x`, for a
+/// step of `dt` and a pulse falling at `w`, all whole units of 2⁻³² turn,
+/// so every difference here is exact.
+fn reference_band_limited(
+  waveform : @dsp.BandLimitedWaveform,
+  x : Double,
+  dt : Double,
+  w : Double,
+) -> Double {
+  let past = (edge : Double) => {
+    let t = x - edge
+    if t < 0.0 {
+      t + 1.0
+    } else {
+      t
+    }
+  }
+  let pulse = (edge : Double) => {
+    (if x < edge { 1.0 } else { -1.0 }) +
+    reference_residual(x, dt) -
+    reference_residual(past(edge), dt)
+  }
+  match waveform {
+    Saw => 2.0 * x - 1.0 - reference_residual(x, dt)
+    Square => pulse(0.5)
+    Pulse => pulse(w)
+  }
+}
+
+///|
+/// Whether every waveform read at phase `x` with step `step` and width `pw`
+/// is in [-1, 1] and within its rounding bound of the `Double` reference.
+/// Each residual rounds its two distances and their ratio (relative 2⁻²⁴
+/// each), through a slope of at most 2, then three operations of values at
+/// most 1: within 10·2⁻²⁴. A saw adds its naive ramp (2⁻²⁵) and one
+/// subtraction; a pulse adds two more residual sums of values at most 2.
+/// So every waveform is within 26·2⁻²⁴.
+fn reads_band_limited(x : UInt32, step : Int32, pw : @dsp.PulseWidth) -> Bool {
+  let dt = step.abs().to_double() * 0x1.0p-32
+  let dt = if step == -2147483648 { 0.5 } else { dt }
+  let waveforms : Array[@dsp.BandLimitedWaveform] = [Saw, Square, Pulse]
+  waveforms.all(waveform => {
+    let osc = @dsp.BandLimitedOscillator()
+    ignore(
+      osc.tick_waveform(waveform~, step=units_step(x.reinterpret_as_int())),
+    )
+    let out = osc.tick_waveform(
+      waveform~,
+      step=units_step(step),
+      pulse_width=pw,
+    )
+    let expected = reference_band_limited(
+      waveform,
+      x.to_double() * 0x1.0p-32,
+      dt,
+      pw.value(),
+    )
+    out >= -1.0 &&
+    out <= 1.0 &&
+    (out.to_double() - expected).abs() <= 26.0 * 0x1.0p-24
+  })
+}
+
+///|
+test "prop: every band-limited waveform reads any phase within its bound of the Double reference" {
+  @qc.quick_check_fn(
+    (input : (UInt32, Int32, UInt32, UInt32)) => {
+      let (bits, step, width_bits, near) = input
+      let pw = @dsp.PulseWidth::clamped(
+        0.01 + (width_bits % 98001U).to_double() / 100000.0,
+      )
+      let w = (pw.value() * 0x1.0p32).to_int64().to_int().reinterpret_as_uint()
+      let dt = if step == -2147483648 {
+        2147483648U
+      } else {
+        step.abs().reinterpret_as_uint()
+      }
+      // Phases within a step of an edge, where the residuals act.
+      let offset = if dt == 0U { 0U } else { near % (dt + 1U) }
+      let x = match bits % 5U {
+        0U => bits
+        1U => offset
+        2U => 0U - offset
+        3U => w + offset
+        _ => w - offset
+      }
+      reads_band_limited(x, step, pw)
+    },
+    max_success=5000,
+  )
+}
+
+///|
+test "every band-limited waveform reads its edges within its bound at the extreme steps" {
+  let widths = [
+    @dsp.PulseWidth(@dsp.min_pulse_width()),
+    @dsp.PulseWidth::center(),
+    @dsp.PulseWidth(@dsp.max_pulse_width()),
+  ]
+  for step in [0, 1, -1, 2147483647, -2147483648, 4800000, -4800000] {
+    for pw in widths {
+      let w = (pw.value() * 0x1.0p32).to_int64().to_int().reinterpret_as_uint()
+      for x in [0U, 1U, 0U - 1U, w, w - 1U, w + 1U, 2147483648U] {
+        assert_true(reads_band_limited(x, step, pw))
+      }
+    }
+  }
 }

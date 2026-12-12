@@ -133,15 +133,10 @@ pub struct BandLimitedOscillator {
 pub fn BandLimitedOscillator::BandLimitedOscillator() -> Self
 pub fn BandLimitedOscillator::copy_state_from(Self, Self) -> Unit
 pub fn BandLimitedOscillator::phase(Self) -> Double
-pub fn BandLimitedOscillator::process_pulse(Self, output~ : MutArrayView[Float], step~ : PhaseStep, pulse_width? : PulseWidth) -> Unit
-pub fn BandLimitedOscillator::process_saw(Self, output~ : MutArrayView[Float], step~ : PhaseStep) -> Unit
-pub fn BandLimitedOscillator::process_square(Self, output~ : MutArrayView[Float], step~ : PhaseStep) -> Unit
 pub fn BandLimitedOscillator::process_waveform(Self, output~ : MutArrayView[Float], waveform~ : BandLimitedWaveform, step~ : PhaseStep, pulse_width? : PulseWidth) -> Unit
 pub fn BandLimitedOscillator::reset(Self) -> Unit
-pub fn BandLimitedOscillator::tick_pulse(Self, step~ : PhaseStep, pulse_width? : PulseWidth, phase_offset_turns? : Float) -> Float
-pub fn BandLimitedOscillator::tick_saw(Self, step~ : PhaseStep, phase_offset_turns? : Float) -> Float
-pub fn BandLimitedOscillator::tick_square(Self, step~ : PhaseStep, phase_offset_turns? : Float) -> Float
-pub fn BandLimitedOscillator::tick_waveform(Self, waveform~ : BandLimitedWaveform, step~ : PhaseStep, pulse_width? : PulseWidth, phase_offset_turns? : Float) -> Float
+pub fn BandLimitedOscillator::tick_waveform(Self, waveform~ : BandLimitedWaveform, step~ : PhaseStep, pulse_width? : PulseWidth) -> Float
+pub fn BandLimitedOscillator::tick_waveform_offset(Self, waveform~ : BandLimitedWaveform, step~ : PhaseStep, pulse_width? : PulseWidth, phase_offset_turns~ : Float) -> Float
 
 #derive(Eq, @debug.Debug)
 pub(all) enum BandLimitedWaveform {

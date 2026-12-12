@@ -28,13 +28,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **`BandLimitedOscillator` and `PulseWidth` are Q0.32 (#458 stage C2b, ADR-0044 decisions 1 and 3):**
+  - The PolyBLEP oscillator's phase is a Q0.32 fraction of a turn, as `Oscillator`'s is. The distance to each edge is an exact integer, so a phase just below a pulse width is never read past it; the residual runs in `Float`, within 26·2⁻²⁴ of the `Double` formula.
+  - `PulseWidth` holds whole units of 2⁻³² turn, truncated: `value()` is up to one unit below the width asked for. `ParamSmoother[PulseWidth]` and `ParamRamp[PulseWidth]` move in whole units, rounded toward the target.
+  - The oscillator reads with `tick_waveform`, `tick_waveform_offset` (phase modulation, its own operation) and `process_waveform`; `tick_saw`, `tick_square`, `tick_pulse`, `process_saw`, `process_square` and `process_pulse` are removed, and no read takes `phase_offset_turns` as a default argument.
+
 - **`Oscillator` and `PhaseStep` are Q0.32 (#458 stage C2, ADR-0044 decisions 1–3):**
   - The phase is a fraction of a turn in 2⁻³² units that wraps by overflow, and `PhaseStep` is two's-complement units in [−½, ½) turn. A step truncates `freq_hz / sample_rate` toward zero to whole units, then folds it: it is within one unit, `sample_rate / 2³²` Hz (11.2 µHz at 48 kHz), of the turns asked for, up to one unit slow below half a turn, and a frequency under one unit is a zero step. `PhaseStep::turns()` and `freq_hz()` return the quantized step exactly, and frequencies that truncate to the same unit compare equal. `scale` scales the quantized step.
   - The sine is `trig`'s new `sine_of_q32`, a binary32 polynomial within 2.1e-7 of `sin`. Saw and Triangle round once to `Float`, within 2⁻²⁵ of the exact waveform; Square is exact.
   - `tick_waveform` and `tick_sine` no longer take `phase_offset_turns`; phase modulation is `tick_waveform_offset` / `tick_sine_offset`. An offset converts to Q0.32 as a step does.
   - New `PhaseStep::of_float_turns(Float)` builds a step on the audio path; NaN or an infinity is a zero step.
   - A graph oscillator whose frequency is an audio-rate signal converts it in `Float` every sample; one with a block-rate frequency prepares its step once per block, also when its phase is modulated or it runs sample by sample in a feedback loop.
-  - `ParamRamp[PhaseStep]` and `ParamSmoother[PhaseStep]` move in whole units, rounded toward the target. `BandLimitedOscillator` keeps its `Double` phase on the quantized step.
+  - `ParamRamp[PhaseStep]` and `ParamSmoother[PhaseStep]` move in whole units, rounded toward the target.
 
 - **`Adsr` runs its stages as counted lines in `Float` (#458 stage C1, ADR-0044 decision 4):**
   - A stage is a straight line counted down to its end: a whole stage takes its length and ends on its level exactly, and its levels are monotone and stay between its start and end; the first samples of a stage longer than 5,592,405 samples can pass its start by less than 2⁻²⁰ of its span. `Adsr` used to add an increment each sample, so a stage could take one sample more than its length.
