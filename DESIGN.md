@@ -20,7 +20,7 @@ A source-bound note grid sits directly beneath its editable phrase: labelled pit
 - **Brand:** the original waveform mark and Manrope bold "moondsp." (16 px, -0.035 em, cobalt dot), hidden at ≤1100 px.
 - **Body:** Manrope (regular 400, bold 700), self-hosted from `/fonts/` under the SIL Open Font License.
 - **Code and notation:** JetBrains Mono (regular 400), self-hosted under the SIL Open Font License.
-- **Scale:** body 14 px / 1.55 on desktop; score content `clamp(13px, 1vw, 15px)` / 1.6 (13 px at ≤760 px), with line numbers at 78% of it. Wordmark 16 px, transport status 13 px, status line 11 px. Help headings are Manrope bold 18 px (title) and 16 px (sections); section labels use 10.5 px uppercase with 0.14 em tracking.
+- **Scale:** body 14 px / 1.55 on desktop; score content `clamp(13px, 1vw, 15px)` / 1.6 (13 px at ≤760 px), with line numbers at 78% of it. Playback highlights keep a 1 px ring and a 2 px underline offset, so highlights on adjacent lines stay apart. Wordmark 16 px, transport status 13 px, status line 11 px. Help headings are Manrope bold 18 px (title) and 16 px (sections); section labels use 10.5 px uppercase with 0.14 em tracking.
 - **Measurements:** tabular numerals in transport and positions.
 
 ## Color
