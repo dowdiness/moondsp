@@ -76,10 +76,14 @@ test "the Float conversion gives the prepared conversion's units at every finite
 ///|
 test "the Float conversion on the audio path gives the prepared conversion's units on sampled binary32 values" {
   @qc.quick_check_fn((bits : UInt32) => {
-    let turns = Float::reinterpret_from_uint(bits)
-    guard turns.is_finite() else { true }
-    @float_voice.StepQ32::from_turns_float(turns) ==
-    @float_voice.StepQ32::from_turns(turns.to_double())
+    try {
+      let turns = Float::reinterpret_from_uint(bits)
+      guard turns.is_finite() else { true }
+      @float_voice.StepQ32::from_turns_float(turns) ==
+      @float_voice.StepQ32::from_turns(turns.to_double())
+    } catch {
+      _ => false
+    }
   })
 }
 
@@ -91,13 +95,13 @@ test "a non-finite Float step is a zero step: the phase holds" {
 }
 
 ///|
-test "panic: a prepared step of NaN turns" {
-  ignore(@float_voice.StepQ32::from_turns(@double.not_a_number))
-}
-
-///|
-test "panic: a prepared step of infinite turns" {
-  ignore(@float_voice.StepQ32::from_turns(@double.infinity))
+test "a prepared step of NaN or infinite turns is refused as not finite" {
+  for turns in [@double.not_a_number, @double.infinity, -@double.infinity] {
+    assert_eq(
+      refusal(() => ignore(@float_voice.StepQ32::from_turns(turns))),
+      Some(NotFinite),
+    )
+  }
 }
 
 ///|
@@ -187,7 +191,9 @@ test "Q0.32 plays every audio frequency within 0.1 cent, like the Double phase" 
 
 ///|
 /// The Q0.32 and production sines' waveform error at `hz` over 0.1 s.
-fn q32_distortion(hz : Double) -> (Double, Double) {
+fn q32_distortion(
+  hz : Double,
+) -> (Double, Double) raise @float_voice.InvalidSetting {
   let fixed = @float_voice.OscQ32()
   let step = @float_voice.StepQ32::from_turns(hz / RATE)
   let production = @dsp.Oscillator()

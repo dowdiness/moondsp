@@ -11,6 +11,15 @@ pub fn sine_of_q32(UInt32) -> Float
 pub fn sine_quarter(Float) -> Float
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror InvalidSetting {
+  NotFinite
+  Negative
+  NotARate
+  TooLong
+  TooSlow
+  OutOfRange
+}
 
 // Types and methods
 pub struct Envelope {
@@ -70,7 +79,7 @@ type Segment
 pub struct Smoothing {
   // private fields
 }
-pub fn Smoothing::of_seconds(Double, Double) -> Self?
+pub fn Smoothing::of_seconds(Double, Double) -> Self raise InvalidSetting
 pub fn Smoothing::share(Self) -> Float
 
 #derive(Eq, @debug.Debug)
@@ -86,7 +95,7 @@ pub(all) enum Stage {
 pub struct StepQ32 {
   // private fields
 }
-pub fn StepQ32::from_turns(Double) -> Self
+pub fn StepQ32::from_turns(Double) -> Self raise InvalidSetting
 pub fn StepQ32::from_turns_float(Float) -> Self
 pub fn StepQ32::of_units(Int32) -> Self
 pub fn StepQ32::turns(Self) -> Double
@@ -106,7 +115,7 @@ pub fn StepSmoother::tick(Self) -> StepQ32
 pub struct SustainLevel {
   // private fields
 }
-pub fn SustainLevel::SustainLevel(Double) -> Self
+pub fn SustainLevel::SustainLevel(Double) -> Self raise InvalidSetting
 pub fn SustainLevel::level(Self) -> Float
 
 #derive(Eq, @debug.Debug)
@@ -115,8 +124,8 @@ pub enum Ticks {
   Over(Int32)
 }
 pub fn Ticks::count(Self) -> Int32
-pub fn Ticks::of_count(Int32) -> Self
-pub fn Ticks::of_seconds(Double, Double) -> Self
+pub fn Ticks::of_count(Int32) -> Self raise InvalidSetting
+pub fn Ticks::of_seconds(Double, Double) -> Self raise InvalidSetting
 
 // Type aliases
 

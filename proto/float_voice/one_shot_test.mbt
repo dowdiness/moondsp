@@ -9,7 +9,7 @@ fn one_shot_levels(
   attack : Int32,
   decay : Int32,
   count : Int32,
-) -> (Array[Float], @float_voice.OneShot) {
+) -> (Array[Float], @float_voice.OneShot) raise @float_voice.InvalidSetting {
   let env = @float_voice.OneShot()
   env.strike(
     attack=@float_voice.Ticks::of_count(attack),
@@ -52,43 +52,50 @@ test "a strike while ringing starts from the present level and takes the attack'
 ///|
 test "whole stages take their lengths, end on their levels, and stay within one step of Adsr" {
   @qc.quick_check_fn((input : (UInt32, UInt32)) => {
-    let attack = (input.0 % 4800 + 1).reinterpret_as_int()
-    let decay = (input.1 % 4800 + 1).reinterpret_as_int()
-    let env = @float_voice.OneShot()
-    env.strike(
-      attack=@float_voice.Ticks::of_count(attack),
-      decay=@float_voice.Ticks::of_count(decay),
-    )
-    let production = production_adsr(attack, decay, 0.0, 0)
-    production.gate_on()
-    let largest_step = (1.0 / attack.to_double()).max(1.0 / decay.to_double())
-    let mut ok = true
-    let mut attack_ticks = 0
-    let mut decay_ticks = 0
-    let mut previous : Float = 0.0
-    for _ in 0..<(attack + decay + 2) {
-      let stage = env.stage()
-      let value = env.tick()
-      ok = ok &&
-        (value.to_double() - production.tick().to_double()).abs() <=
-        largest_step + 1.0e-6
-      match stage {
-        Attack => {
-          attack_ticks += 1
-          ok = ok && value >= previous
+    try {
+      let attack = (input.0 % 4800 + 1).reinterpret_as_int()
+      let decay = (input.1 % 4800 + 1).reinterpret_as_int()
+      let env = @float_voice.OneShot()
+      env.strike(
+        attack=@float_voice.Ticks::of_count(attack),
+        decay=@float_voice.Ticks::of_count(decay),
+      )
+      let production = production_adsr(attack, decay, 0.0, 0)
+      production.gate_on()
+      let largest_step = (1.0 / attack.to_double()).max(1.0 / decay.to_double())
+      let mut ok = true
+      let mut attack_ticks = 0
+      let mut decay_ticks = 0
+      let mut previous : Float = 0.0
+      for _ in 0..<(attack + decay + 2) {
+        let stage = env.stage()
+        let value = env.tick()
+        ok = ok &&
+          (value.to_double() - production.tick().to_double()).abs() <=
+          largest_step + 1.0e-6
+        match stage {
+          Attack => {
+            attack_ticks += 1
+            ok = ok && value >= previous
+          }
+          Decay => {
+            decay_ticks += 1
+            ok = ok && value <= previous
+          }
+          Idle => ok = ok && value == 0.0
         }
-        Decay => {
-          decay_ticks += 1
-          ok = ok && value <= previous
+        if attack_ticks == attack && stage is Attack {
+          ok = ok && value == 1.0
         }
-        Idle => ok = ok && value == 0.0
+        previous = value
       }
-      if attack_ticks == attack && stage is Attack {
-        ok = ok && value == 1.0
-      }
-      previous = value
+      ok &&
+      attack_ticks == attack &&
+      decay_ticks == decay &&
+      env.stage() is Idle
+    } catch {
+      _ => false
     }
-    ok && attack_ticks == attack && decay_ticks == decay && env.stage() is Idle
   })
 }
 

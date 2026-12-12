@@ -326,7 +326,7 @@ fn main {
     play_shared(accents, accent_groove, a => a.level) +
     probe_bandlimited_osc() +
     probe_fractional_delay() +
-    probe_float_voice() +
+    (probe_float_voice() catch { _ => abort("a probe setting was refused") }) +
     probe_double_voice_parts(),
   )
 }
@@ -335,7 +335,7 @@ fn main {
 /// The #458 stage B candidates' per-sample and per-event calls
 /// (proto/float_voice), the comparison variants and the STRIKE-shaped
 /// workload (proto/float_voice/study).
-fn probe_float_voice() -> Double {
+fn probe_float_voice() -> Double raise @float_voice.InvalidSetting {
   let tuning = (hz : Double, ratio : Double, drop : Double) => {
     @study.HitTuning(
       step_turns=hz / 48000.0,
@@ -353,10 +353,7 @@ fn probe_float_voice() -> Double {
   let snare = tuning(180.0, 2.3, 1.0)
   let voice = @study.HitVoice(attack_s=0.003, sample_rate=48000.0, tuning=kick)
   let block = FixedArray::make(128, (0.0 : Float))
-  let smoothing = match @float_voice.Smoothing::of_seconds(0.02, 48000.0) {
-    Some(smoothing) => smoothing
-    None => abort("smoothing")
-  }
+  let smoothing = @float_voice.Smoothing::of_seconds(0.02, 48000.0)
   let low = @float_voice.StepQ32::from_turns(220.0 / 48000.0)
   let high = @float_voice.StepQ32::from_turns(440.0 / 48000.0)
   let fixed = @float_voice.OscQ32()

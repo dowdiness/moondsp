@@ -32,7 +32,7 @@ fn envelope(
   decay : Int32,
   sustain : Double,
   release : Int32,
-) -> @float_voice.Envelope {
+) -> @float_voice.Envelope raise @float_voice.InvalidSetting {
   @float_voice.Envelope(
     attack=@float_voice.Ticks::of_count(attack),
     decay=@float_voice.Ticks::of_count(decay),
@@ -68,58 +68,62 @@ fn monotone(levels : Array[Float], rising : Bool) -> Bool {
 ///|
 test "each whole stage takes its length and ends on its exact level, within one tick and one step of Adsr" {
   @qc.quick_check_fn((input : (UInt32, UInt32, UInt32, UInt32, UInt32)) => {
-    let (a, d, s, r, h) = input
-    let attack = (a % 4800 + 1).reinterpret_as_int()
-    let decay = (d % 4800 + 1).reinterpret_as_int()
-    let release = (r % 4800 + 1).reinterpret_as_int()
-    let sustain = (s % 1000).reinterpret_as_int().to_double() / 1000.0
-    let hold = 2 + (h % 100).reinterpret_as_int()
-    let level = Float::from_double(sustain)
-    let env = envelope(attack, decay, sustain, release)
-    let production = production_adsr(attack, decay, sustain, release)
-    let stages = []
-    let levels = []
-    let production_stages = []
-    let gaps = []
-    let step = () => {
-      stages.push(env.stage())
-      production_stages.push(production.stage())
-      let value = env.tick()
-      levels.push(value)
-      gaps.push((value.to_double() - production.tick().to_double()).abs())
+    try {
+      let (a, d, s, r, h) = input
+      let attack = (a % 4800 + 1).reinterpret_as_int()
+      let decay = (d % 4800 + 1).reinterpret_as_int()
+      let release = (r % 4800 + 1).reinterpret_as_int()
+      let sustain = (s % 1000).reinterpret_as_int().to_double() / 1000.0
+      let hold = 2 + (h % 100).reinterpret_as_int()
+      let level = Float::from_double(sustain)
+      let env = envelope(attack, decay, sustain, release)
+      let production = production_adsr(attack, decay, sustain, release)
+      let stages = []
+      let levels = []
+      let production_stages = []
+      let gaps = []
+      let step = () => {
+        stages.push(env.stage())
+        production_stages.push(production.stage())
+        let value = env.tick()
+        levels.push(value)
+        gaps.push((value.to_double() - production.tick().to_double()).abs())
+      }
+      env.gate_on()
+      production.gate_on()
+      for _ in 0..<(attack + decay + hold) {
+        step()
+      }
+      env.gate_off()
+      production.gate_off()
+      for _ in 0..<(release + 2) {
+        step()
+      }
+      let attack_levels = in_stage(stages, levels, Attack)
+      let decay_levels = in_stage(stages, levels, Decay)
+      let release_levels = in_stage(stages, levels, Release)
+      let production_ticks = (stage : (@dsp.EnvStage) -> Bool) => {
+        production_stages.filter(stage).length()
+      }
+      let largest_step = (1.0 / attack.to_double())
+        .max((1.0 - sustain) / decay.to_double())
+        .max(sustain / release.to_double())
+      attack_levels.length() == attack &&
+      decay_levels.length() == decay &&
+      release_levels.length() == (if sustain == 0.0 { 0 } else { release }) &&
+      (production_ticks(s => s is Attack) - attack).abs() <= 1 &&
+      (production_ticks(s => s is Decay) - decay).abs() <= 1 &&
+      (production_ticks(s => s is Release) - release_levels.length()).abs() <= 1 &&
+      attack_levels.last() == Some(1.0) &&
+      decay_levels.last() == Some(level) &&
+      (sustain == 0.0 || release_levels.last() == Some(0.0)) &&
+      monotone(attack_levels, true) &&
+      monotone(decay_levels, false) &&
+      monotone(release_levels, false) &&
+      gaps.all(gap => gap <= largest_step + 1.0e-6)
+    } catch {
+      _ => false
     }
-    env.gate_on()
-    production.gate_on()
-    for _ in 0..<(attack + decay + hold) {
-      step()
-    }
-    env.gate_off()
-    production.gate_off()
-    for _ in 0..<(release + 2) {
-      step()
-    }
-    let attack_levels = in_stage(stages, levels, Attack)
-    let decay_levels = in_stage(stages, levels, Decay)
-    let release_levels = in_stage(stages, levels, Release)
-    let production_ticks = (stage : (@dsp.EnvStage) -> Bool) => {
-      production_stages.filter(stage).length()
-    }
-    let largest_step = (1.0 / attack.to_double())
-      .max((1.0 - sustain) / decay.to_double())
-      .max(sustain / release.to_double())
-    attack_levels.length() == attack &&
-    decay_levels.length() == decay &&
-    release_levels.length() == (if sustain == 0.0 { 0 } else { release }) &&
-    (production_ticks(s => s is Attack) - attack).abs() <= 1 &&
-    (production_ticks(s => s is Decay) - decay).abs() <= 1 &&
-    (production_ticks(s => s is Release) - release_levels.length()).abs() <= 1 &&
-    attack_levels.last() == Some(1.0) &&
-    decay_levels.last() == Some(level) &&
-    (sustain == 0.0 || release_levels.last() == Some(0.0)) &&
-    monotone(attack_levels, true) &&
-    monotone(decay_levels, false) &&
-    monotone(release_levels, false) &&
-    gaps.all(gap => gap <= largest_step + 1.0e-6)
   })
 }
 
@@ -300,4 +304,16 @@ test "a gate off while idle leaves the envelope idle at 0" {
   env.gate_off()
   assert_true(env.stage() is Idle)
   assert_eq(env.tick(), 0.0)
+}
+
+///|
+test "a sustain level outside [0, 1] is refused as out of range, NaN as not finite" {
+  let sustain = (level : Double) => {
+    refusal(() => ignore(@float_voice.SustainLevel(level)))
+  }
+  assert_eq(sustain(-0.1), Some(OutOfRange))
+  assert_eq(sustain(1.5), Some(OutOfRange))
+  assert_eq(sustain(@double.not_a_number), Some(NotFinite))
+  assert_eq(sustain(0.0), None)
+  assert_eq(sustain(1.0), None)
 }

@@ -18,9 +18,12 @@ pub struct SustainLevel {
 }
 
 ///|
-/// Aborts unless `level` is from 0 to 1.
-pub fn SustainLevel::SustainLevel(level : Double) -> SustainLevel {
-  guard level >= 0.0 && level <= 1.0 else { abort("not a sustain level") }
+/// Refused unless `level` is from 0 to 1.
+pub fn SustainLevel::SustainLevel(
+  level : Double,
+) -> SustainLevel raise InvalidSetting {
+  guard !level.is_nan() else { raise NotFinite }
+  guard level >= 0.0 && level <= 1.0 else { raise OutOfRange }
   { level: Float::from_double(level), }
 }
 

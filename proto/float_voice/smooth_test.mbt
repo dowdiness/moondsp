@@ -12,41 +12,41 @@ fn step_hz(bits : UInt32) -> Double {
 }
 
 ///|
-test "a smoothing time is checked once: negative, NaN, infinite, too slow to move a binary32 carry, or at a rate that is not positive, it is refused" {
-  assert_true(@float_voice.Smoothing::of_seconds(-0.01, RATE) is None)
-  assert_true(
-    @float_voice.Smoothing::of_seconds(@double.not_a_number, RATE) is None,
-  )
-  assert_true(
-    @float_voice.Smoothing::of_seconds(@double.infinity, RATE) is None,
-  )
-  assert_true(@float_voice.Smoothing::of_seconds(1.0e300, RATE) is None)
-  assert_true(@float_voice.Smoothing::of_seconds(1.0e41, RATE) is None)
+test "a smoothing time is checked once: negative, not finite, too slow to move a binary32 carry, or at a rate that is not one, it is refused, saying which" {
+  let smoothing = (seconds : Double, rate : Double) => {
+    refusal(() => ignore(@float_voice.Smoothing::of_seconds(seconds, rate)))
+  }
+  assert_eq(smoothing(-0.01, RATE), Some(Negative))
+  assert_eq(smoothing(@double.not_a_number, RATE), Some(NotFinite))
+  assert_eq(smoothing(@double.infinity, RATE), Some(NotFinite))
+  assert_eq(smoothing(1.0e300, RATE), Some(TooSlow))
+  assert_eq(smoothing(1.0e41, RATE), Some(TooSlow))
   // Below a share of 2⁻²⁴ (349.5 s at 48 kHz) a carry in [1/2, 1) no longer
   // moves by a whole binary32 step a tick; it stalls from 2⁻²⁵ (about 699 s).
-  assert_true(@float_voice.Smoothing::of_seconds(349.0, RATE) is Some(_))
-  assert_true(@float_voice.Smoothing::of_seconds(350.0, RATE) is None)
-  assert_true(@float_voice.Smoothing::of_seconds(0.01, 0.0) is None)
-  assert_true(@float_voice.Smoothing::of_seconds(0.01, -48000.0) is None)
-  assert_true(@float_voice.Smoothing::of_seconds(0.0, @double.infinity) is None)
-  assert_eq(
-    @float_voice.Smoothing::of_seconds(0.0, RATE).map(s => s.share()),
-    Some(1.0),
-  )
+  assert_eq(smoothing(349.0, RATE), None)
+  assert_eq(smoothing(350.0, RATE), Some(TooSlow))
+  assert_eq(smoothing(0.01, 0.0), Some(NotARate))
+  assert_eq(smoothing(0.01, -48000.0), Some(NotARate))
+  assert_eq(smoothing(0.0, @double.infinity), Some(NotARate))
+  assert_eq(@float_voice.Smoothing::of_seconds(0.0, RATE).share(), 1.0)
 }
 
 ///|
 /// A glide of `seconds` from `from` Hz to `to` Hz at 48 kHz beside
 /// `ParamSmoother[PhaseStep]`: whether it ends on its target, moves
 /// monotonically, and stays within 0.1 cent or 0.02 Hz of the Double glide.
-fn glide_matches(from : Double, to : Double, seconds : Double) -> Bool {
+fn glide_matches(
+  from : Double,
+  to : Double,
+  seconds : Double,
+) -> Bool raise @float_voice.InvalidSetting {
   let production = @dsp.ParamSmoother(
     @dsp.PhaseStep::from_valid(from, rate48()),
     smoothing=@dsp.SmoothingTime::from_valid(seconds, rate48()),
   )
   let glide = @float_voice.StepSmoother(
     @float_voice.StepQ32::from_turns(from / RATE),
-    smoothing=@float_voice.Smoothing::of_seconds(seconds, RATE).unwrap(),
+    smoothing=@float_voice.Smoothing::of_seconds(seconds, RATE),
   )
   let target = @float_voice.StepQ32::from_turns(to / RATE)
   production.set_target(@dsp.PhaseStep::from_valid(to, rate48()))
@@ -71,7 +71,9 @@ fn glide_matches(from : Double, to : Double, seconds : Double) -> Bool {
 ///|
 test "a Q0.32 glide ends on its target, moves monotonically, and stays within 0.1 cent of the Double glide" {
   @qc.quick_check_fn((input : (UInt32, UInt32)) => {
-    glide_matches(step_hz(input.0), step_hz(input.1), 0.02)
+    glide_matches(step_hz(input.0), step_hz(input.1), 0.02) catch {
+      _ => false
+    }
   })
   assert_true(glide_matches(220.0, 440.0, 0.02))
   assert_true(glide_matches(20.0, 18000.0, 0.1))
@@ -80,7 +82,7 @@ test "a Q0.32 glide ends on its target, moves monotonically, and stays within 0.
 
 ///|
 test "with a time near zero a glide lands on its target on the first tick, across any two steps" {
-  let smoothing = @float_voice.Smoothing::of_seconds(1.0e-9, RATE).unwrap()
+  let smoothing = @float_voice.Smoothing::of_seconds(1.0e-9, RATE)
   for
     pair in [
       (0, 2147483647),
@@ -105,7 +107,7 @@ test "with a time near zero a glide lands on its target on the first tick, acros
 test "the slowest smoothing accepted still lands a glide of one unit" {
   let glide = @float_voice.StepSmoother(
     @float_voice.StepQ32::of_units(0),
-    smoothing=@float_voice.Smoothing::of_seconds(349.0, RATE).unwrap(),
+    smoothing=@float_voice.Smoothing::of_seconds(349.0, RATE),
   )
   let target = @float_voice.StepQ32::of_units(1)
   glide.set_target(target)
@@ -122,10 +124,12 @@ test "the slowest smoothing accepted still lands a glide of one unit" {
 /// A glide of `seconds` from 220 to 440 Hz: the ticks until 1/e of the
 /// distance remains, over the ideal `seconds · rate`, and its last jump in
 /// Q0.32 units.
-fn slow_glide(seconds : Double) -> (Double, Int32) {
+fn slow_glide(
+  seconds : Double,
+) -> (Double, Int32) raise @float_voice.InvalidSetting {
   let glide = @float_voice.StepSmoother(
     @float_voice.StepQ32::from_turns(220.0 / RATE),
-    smoothing=@float_voice.Smoothing::of_seconds(seconds, RATE).unwrap(),
+    smoothing=@float_voice.Smoothing::of_seconds(seconds, RATE),
   )
   let target = @float_voice.StepQ32::from_turns(440.0 / RATE)
   glide.set_target(target)

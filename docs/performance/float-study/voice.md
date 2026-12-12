@@ -170,7 +170,7 @@ Four voices through `render` on wasm-gc have moved with changes that kept the pe
 
 ### wasm-gc: rendering through `render` (2026-12-12)
 
-[`voice-render-gap.py`](voice-render-gap.py) builds [`voice-render-gap.mbt.txt`](voice-render-gap.mbt.txt), four voices exported as wasm-gc functions, and times them under Node (V8, as in Chrome) with and without V8 flags, six rounds in one process. Steady state (rounds 2–6), µs per block of four voices or of one, before and after the envelope rebuild, and with the one-shot envelope:
+[`voice-render-gap.py`](voice-render-gap.py) builds [`voice-render-gap.mbt.txt`](voice-render-gap.mbt.txt), four voices exported as wasm-gc functions, and times them under Node (V8, as in Chrome) with and without V8 flags, six rounds in one process. Steady state (rounds 2–6), µs per block of four voices or of one, before and after the envelope rebuild, with the one-shot envelope, and with the split sine read:
 
 | V8 | one voice: `render` / ticked in the caller | four, one tuning: `render` / ticked in the caller |
 |---|---:|---:|
@@ -181,13 +181,16 @@ Four voices through `render` on wasm-gc have moved with changes that kept the pe
 | default, one-shot envelope | 10.1–10.2 / 9.6–9.7 | 38.7–39.0 / 31.5–32.4 |
 | `--no-wasm-inlining`, one-shot | 14.9–15.6 / 15.2–15.7 | 58.5–60.1 / 60.9–64.9 |
 | `--wasm-inlining-min-budget=2000`, one-shot | 6.8–7.0 / 6.4–6.6 | 26.7–27.1 / 22.8–23.2 |
+| default, split sine read | 11.4–11.9 / 10.3–10.9 | 44.5–45.9 / 33.1–33.7 |
+| `--no-wasm-inlining`, split sine read | 15.6–17.2 / 16.0–17.0 | 59.9–68.2 / 62.1–66.9 |
+| `--wasm-inlining-min-budget=2000`, split sine read | 5.9–6.0 / 5.5–6.1 | 23.0–24.0 / 22.2–22.9 |
 
 In the first round `render` is as fast as the caller's own loop or faster. It slows down once its caller is recompiled, and `--trace-wasm-inlining` (traced before the rebuild) shows why:
 
 - Compiled on its own, `render` has too small a budget to inline `tick`, so it calls a `tick` compiled with all thirteen of its calls inlined.
 - When the caller tiers up, it inlines `render` and then `tick` into itself and runs out of budget inside `tick`. `Envelope::tick` ×3, `OscQ32::tick_sine` ×2, `StepQ32::from_turns_float` ×2 and some `Segment::tick`s stay calls.
 
-With more budget every caller inlines the whole voice and the variants converged before the one-shot envelope; with it, `render` stays 6–17 % slower than the caller's own loop even then, which was not traced; without inlining each takes about 1.5 to 2.9 times as long. The `moon bench` rows above run through closures that V8 recompiles under the same budget; they were not traced, and why alternating tunings change the four-voice figures was not traced either. So the wasm-gc host figures for these prototypes depend on where V8 runs out of inlining budget in the calling code: four voices through `render` measured 1.5×, 2.4×, 1.4× and 1.5× against the Double mirror across changes that kept their arithmetic, and the Double mirror was not examined under these flags. Stage C should time the browser's own call path after tier-up rather than read the ratio off `moon bench`. Other engines (Firefox, Safari) were not measured.
+With more budget every caller inlines the whole voice and the variants converged before the one-shot envelope; with it, `render` stayed 6–17 % slower than the caller's own loop even then, and with the split sine read 1–8 %, which was not traced; without inlining each takes about 1.5 to 2.9 times as long. The `moon bench` rows above run through closures that V8 recompiles under the same budget; they were not traced, and why alternating tunings change the four-voice figures was not traced either. So the wasm-gc host figures for these prototypes depend on where V8 runs out of inlining budget in the calling code: four voices through `render` measured 1.5×, 2.4×, 1.4× and 1.5× against the Double mirror across changes that kept their arithmetic, and the Double mirror was not examined under these flags. Stage C should time the browser's own call path after tier-up rather than read the ratio off `moon bench`. Other engines (Firefox, Safari) were not measured.
 
 ## Board estimate
 
@@ -266,6 +269,10 @@ The voice's samples are unchanged: every recorded window and test value is the s
 | never struck | 154.3–155.3 | 161.3–162.3 | **134.3–135.3** |
 
 Split alone, the never-struck voice converted a zero offset every sample; dispatched on the envelope it does not, and costs 13 % less than before, while the worst struck block costs one instruction more for the branch.
+
+### Refusals are typed (2026-12-12)
+
+Preparing a setting now has one way to fail: it raises `InvalidSetting`, which says why (`NotFinite`, `Negative`, `NotARate`, `TooLong`, `TooSlow`, `OutOfRange`). Before, `Ticks`, `SustainLevel` and `StepQ32::from_turns` aborted, `Smoothing::of_seconds` returned `None`, and `HitTuning` aborted with a message. The tests check each refusal's variant on every backend; the `panic` tests they replace were not enforced on native. Nothing on the render path raises or changed: the instruction counts and samples are those of the split sine read. `StepQ32::from_turns_float` stays total, because it is the audio-path conversion, where a non-finite step is defined to hold the phase. The study's comparison variants keep aborting, as `dsp`'s `from_valid` constructors they mirror do.
 
 ### MoonBit representation, checked in generated code (moonc `v1.0.0-rc1`)
 

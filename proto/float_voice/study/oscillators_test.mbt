@@ -83,7 +83,7 @@ test "measured: a binary32 phase's worst frequency error across 20 Hz to 18 kHz,
 /// `Oscillator`, the Double phase read through the Double polynomial, the
 /// Double phase narrowed once for the Float polynomial, a binary32 phase,
 /// and the Q0.32 candidate.
-fn distortions(hz : Double) -> Array[Double] {
+fn distortions(hz : Double) -> Array[Double] raise @float_voice.InvalidSetting {
   let turns = hz / RATE
   let production = @dsp.Oscillator()
   let production_step = @dsp.PhaseStep::from_valid(hz, rate48())

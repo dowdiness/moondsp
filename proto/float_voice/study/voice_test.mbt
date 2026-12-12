@@ -28,7 +28,7 @@ fn after_strike(
   mirror : DoubleHitVoice,
   hit : Hit,
   count : Int32,
-) -> Double {
+) -> Double raise @float_voice.InvalidSetting {
   voice.strike(hit.tuning(mirror.timing))
   mirror.strike(hit.double_tuning())
   let mut worst = 0.0
@@ -41,7 +41,9 @@ fn after_strike(
 ///|
 /// The largest after-strike differences in dBFS from silence, then while
 /// ringing with another tuning, then while ringing with the first again.
-fn strike_differences(timing : Timing) -> Array[Double] {
+fn strike_differences(
+  timing : Timing,
+) -> Array[Double] raise @float_voice.InvalidSetting {
   let voice = float_voice(kick(timing), timing)
   let mirror = DoubleHitVoice(kick(timing), timing)
   let from_silence = after_strike(voice, mirror, kick(timing), 480)
@@ -105,18 +107,31 @@ test "rendering in blocks of 1, 64 or 256 samples gives the same samples" {
 }
 
 ///|
-test "panic: a hit setting that overflows Float is refused when it is prepared" {
-  ignore(
-    @study.HitTuning(
-      step_turns=0.001,
-      ratio=1.0,
-      peak_turns=0.5,
-      decay_s=0.01,
-      depth_decay_share=0.3,
-      pitch_drop_ratio=1.0,
-      pitch_drop_decay_s=0.001,
-      drive=1.0e39,
-      sample_rate=RATE,
-    ),
-  )
+/// The refusal of a hit tuned with this drive and pitch drop ratio.
+fn tuning_refusal(
+  drive : Double,
+  pitch_drop_ratio : Double,
+) -> @float_voice.InvalidSetting? {
+  refusal(() => {
+    ignore(
+      @study.HitTuning(
+        step_turns=0.001,
+        ratio=1.0,
+        peak_turns=0.5,
+        decay_s=0.01,
+        depth_decay_share=0.3,
+        pitch_drop_ratio~,
+        pitch_drop_decay_s=0.001,
+        drive~,
+        sample_rate=RATE,
+      ),
+    )
+  })
+}
+
+///|
+test "a hit setting that overflows Float, or a pitch drop ratio below 1, is refused when it is prepared" {
+  assert_eq(tuning_refusal(1.0e39, 1.0), Some(NotFinite))
+  assert_eq(tuning_refusal(1.0, 0.5), Some(OutOfRange))
+  assert_eq(tuning_refusal(1.0, 1.0), None)
 }

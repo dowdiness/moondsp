@@ -33,8 +33,8 @@ priv enum PitchDrop {
 /// `step_turns` is the carrier's frequency over the sample rate, `ratio`
 /// the modulator's over the carrier's, `peak_turns` the peak phase
 /// modulation in turns, `pitch_drop_ratio` how far above the carrier a hit
-/// starts: 1 for no drop. Aborts when a value does not stay finite in
-/// `Float`, or the drop ratio is below 1.
+/// starts: 1 for no drop. Refused when a value does not stay finite in
+/// `Float`, a duration is not one, or the drop ratio is below 1.
 pub fn HitTuning::HitTuning(
   step_turns~ : Double,
   ratio~ : Double,
@@ -45,12 +45,13 @@ pub fn HitTuning::HitTuning(
   pitch_drop_decay_s~ : Double,
   drive~ : Double,
   sample_rate~ : Double,
-) -> HitTuning {
+) -> HitTuning raise @float_voice.InvalidSetting {
   let modulator = step_turns * ratio
   let ticks = (seconds : Double) => {
     @float_voice.Ticks::of_seconds(seconds, sample_rate)
   }
-  guard pitch_drop_ratio >= 1.0 else { abort("not a pitch drop ratio") }
+  guard !pitch_drop_ratio.is_nan() else { raise NotFinite }
+  guard pitch_drop_ratio >= 1.0 else { raise OutOfRange }
   {
     step: narrow(step_turns),
     modulator_step: narrow(modulator),
@@ -90,9 +91,9 @@ fn HitTuning::drop_modulator_step(self : HitTuning) -> Float {
 
 ///|
 /// `value` as `Float`, refusing one that is not finite or does not stay so.
-fn narrow(value : Double) -> Float {
+fn narrow(value : Double) -> Float raise @float_voice.InvalidSetting {
   let narrowed = Float::from_double(value)
-  guard narrowed.is_finite() else { abort("not a finite Float setting") }
+  guard narrowed.is_finite() else { raise NotFinite }
   narrowed
 }
 
@@ -120,7 +121,7 @@ pub fn HitVoice::HitVoice(
   attack_s~ : Double,
   sample_rate~ : Double,
   tuning~ : HitTuning,
-) -> HitVoice {
+) -> HitVoice raise @float_voice.InvalidSetting {
   let attack = @float_voice.Ticks::of_seconds(attack_s, sample_rate)
   let ramp = (value : Float) => @float_voice.Ramp(value, length=attack)
   {

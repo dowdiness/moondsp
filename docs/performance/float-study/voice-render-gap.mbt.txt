@@ -15,7 +15,9 @@ fn tuning(hz : Double, drop : Double) -> @study.HitTuning {
     pitch_drop_decay_s=0.035,
     drive=1.5,
     sample_rate=48000.0,
-  )
+  ) catch {
+    _ => abort("a probe setting was refused")
+  }
 }
 
 ///|
@@ -23,7 +25,9 @@ let tunings : FixedArray[@study.HitTuning] = [tuning(89.35, 2.0), tuning(252.7, 
 
 ///|
 let four : FixedArray[@study.HitVoice] = FixedArray::makei(4, i => {
-  @study.HitVoice(attack_s=0.003, sample_rate=48000.0, tuning=tunings[i % 2])
+  @study.HitVoice(attack_s=0.003, sample_rate=48000.0, tuning=tunings[i % 2]) catch {
+    _ => abort("a probe setting was refused")
+  }
 })
 
 ///|

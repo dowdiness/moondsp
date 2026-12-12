@@ -12,11 +12,9 @@ pub struct StepQ32 {
 
 ///|
 /// The step of `turns` per sample, prepared outside the render path in
-/// `Double`. `turns` must be finite, as `PhaseStep` requires of Hz.
-pub fn StepQ32::from_turns(turns : Double) -> StepQ32 {
-  guard !turns.is_nan() && !turns.is_inf() else {
-    abort("not a finite phase step")
-  }
+/// `Double`; refused unless `turns` is finite, as `PhaseStep` requires of Hz.
+pub fn StepQ32::from_turns(turns : Double) -> StepQ32 raise InvalidSetting {
+  guard !turns.is_nan() && !turns.is_inf() else { raise NotFinite }
   let q = if turns.abs() < 0.5 {
     (turns * TWO_POW_32).to_int()
   } else {

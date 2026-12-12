@@ -79,20 +79,22 @@ pub enum Ticks {
 }
 
 ///|
-/// `⌈seconds · sample_rate⌉` ticks. Aborts unless `seconds` is finite and not
-/// negative, `sample_rate` is positive, and the count fits 2³¹ − 1 ticks.
-pub fn Ticks::of_seconds(seconds : Double, sample_rate : Double) -> Ticks {
-  let count = @math.ceil(seconds * sample_rate)
-  guard seconds >= 0.0 && sample_rate > 0.0 && count <= 2147483647.0 else {
-    abort("not a duration")
-  }
+/// `⌈seconds · sample_rate⌉` ticks, refused unless `seconds` is finite and
+/// not negative, `sample_rate` is positive and finite, and the count fits
+/// 2³¹ − 1 ticks.
+pub fn Ticks::of_seconds(
+  seconds : Double,
+  sample_rate : Double,
+) -> Ticks raise InvalidSetting {
+  let count = @math.ceil(checked_seconds(seconds) * checked_rate(sample_rate))
+  guard count <= 2147483647.0 else { raise TooLong }
   Ticks::of_count(count.to_int())
 }
 
 ///|
-/// `count` ticks; aborts when `count` is negative.
-pub fn Ticks::of_count(count : Int32) -> Ticks {
-  guard count >= 0 else { abort("not a duration") }
+/// `count` ticks, refused when `count` is negative.
+pub fn Ticks::of_count(count : Int32) -> Ticks raise InvalidSetting {
+  guard count >= 0 else { raise Negative }
   if count == 0 {
     Instant
   } else {
