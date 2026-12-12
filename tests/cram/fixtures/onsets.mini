@@ -1,0 +1,9 @@
+let kick = s("bd ~").gain(0);
+let keys = chord("{60,64,67}").s("pluck");
+song(
+  bpm(480),
+  section("a", 1, stack(kick, keys, note("60").s("pluck"))),
+  section("b", 1, note("~ 60.5").s("piano_c4")),
+  part("first", "a"),
+  part("answer", "b")
+).repeat()

@@ -106,6 +106,53 @@ the destination. The report's stats and layer warnings remain pre-normalization;
 the export result is reported separately. Without `--normalize`, WAV output
 retains the default headroom, and silent renders can still be exported.
 
+## Sync visuals to a render
+
+```sh
+moondsp render examples/kalimba-garden.mini --out song.wav --events events.jsonl
+```
+
+`--events` writes one UTF-8 JSON object per tracked main-mix dispatch, each
+terminated by LF. It works without `--out` and leaves the stdout report
+(`--format text` or `json`) unchanged. With no dispatches the file is empty.
+For example, `echo 's("bd")' | moondsp render - --cycles 1 --tail 0 --events beat.jsonl`
+writes this single line:
+
+```json
+{"schema":1,"type":"onset","seq":0,"sample":0,"sample_rate":48000,"kind":"hit","sound":"bd","pitch":null}
+```
+
+In schema 1, `sample` counts stereo frames from zero at the start of the WAV.
+Divide by `sample_rate` for seconds. Rows follow dispatch order with
+nondecreasing `sample`. Use the zero-based `seq` to distinguish simultaneous
+notes, even unisons or tones from one chord. `sound` is the canonical drum
+(`hit`), instrument (`note`) or sample (`play`) name. `pitch` is null for
+drums and the dispatched MIDI pitch, including fractions, otherwise.
+
+Muted and zero-gain dispatches count. Rests do not. An onset says nothing
+about loudness, audibility, voice lifetime or release. The line count equals
+`stats.onsets`. `--cycles` and `--tail` select the same interval as the WAV,
+excluding its end. Extending a loop's tail can include new triggers without
+moving earlier ones. `--layers` adds no solo triggers. `--normalize` requires
+`--out` and changes only the WAV samples.
+
+The CLI drains events after each 128-frame block. Mini admits at most 256
+events per query. The scheduler first dispatches any events that rounded up
+to this block's first frame from the previous query. It clears those before
+running the current query, so capture reserves 512 slots for both sources.
+Overflow fails the render rather than dropping events. There is no separate
+whole-song event buffer. The renderer still holds the whole stereo PCM in
+memory, even with `--events` alone.
+
+Use distinct regular file paths for the outputs. Neither can replace the
+score or any FLAC loaded from the external sample bank. The CLI checks
+resolved paths, including existing symlinks. It stages each output in a new
+file in the destination directory. A refused score exits 2. Overflow, render,
+normalization and I/O errors exit 1. Neither destination changes until the
+event stream has flushed and any requested WAV is ready. The CLI renames the
+WAV first, then the JSONL. If that last rename fails, the new WAV remains
+and the previous event file stays intact.
+
 ## Support matrix
 
 | Capability | js | wasm-gc | native | Notes |
