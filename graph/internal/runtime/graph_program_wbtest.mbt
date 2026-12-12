@@ -93,11 +93,11 @@ test "a feedback edge out of the output names the input slot it closes" {
   }
   assert_true(
     refusal([DspNode::gain(1, 0.5), DspNode::output(0)])
-    is Some(InvalidFeedbackEdge(1, 0, Input0)),
+    is Some(InvalidFeedbackEdge(from=1, to=0, slot=Input0)),
   )
   assert_true(
     refusal([DspNode::noise(42U), DspNode::mix(0, 2), DspNode::output(1)])
-    is Some(InvalidFeedbackEdge(2, 1, Input1)),
+    is Some(InvalidFeedbackEdge(from=2, to=1, slot=Input1)),
   )
 }
 

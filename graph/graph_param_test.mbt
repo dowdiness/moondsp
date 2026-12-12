@@ -193,13 +193,45 @@ fn param_stereo(case : ParamCase, place : ParamPlace) -> Bool {
 }
 
 ///|
-fn[K] find_param_bind(
+fn[K] find_setting(
+  p : @graph.PatchBuilder[K],
   targets : Array[(K, @graph.NodeParam, @graph.ControlUnit, Double)],
   param : @graph.NodeParam,
-) -> @graph.ParamBind[K]? {
+  default : Double,
+) -> &@graph.SettingInput {
   for target in targets {
     if target.1 == param {
-      return Some(@graph.ParamBind(target.0, unit=target.2, scale=target.3))
+      return p.bind(target.0, default~, unit=target.2, scale=target.3)
+        as &@graph.SettingInput
+    }
+  }
+  default
+}
+
+///|
+fn[K] find_optional_setting(
+  p : @graph.PatchBuilder[K],
+  targets : Array[(K, @graph.NodeParam, @graph.ControlUnit, Double)],
+  param : @graph.NodeParam,
+) -> &@graph.SettingInput? {
+  for target in targets {
+    if target.1 == param {
+      return Some(
+        p.bind(target.0, unit=target.2, scale=target.3) as &@graph.SettingInput,
+      )
+    }
+  }
+  None
+}
+
+///|
+fn[K] find_target(
+  targets : Array[(K, @graph.NodeParam, @graph.ControlUnit, Double)],
+  param : @graph.NodeParam,
+) -> (K, @graph.ControlUnit, Double)? {
+  for target in targets {
+    if target.1 == param {
+      return Some((target.0, target.2, target.3))
     }
   }
   None
@@ -215,67 +247,45 @@ fn[K] build_mono_param_node(
   gate : @graph.GateSignal[K]?,
   targets : Array[(K, @graph.NodeParam, @graph.ControlUnit, Double)],
 ) -> @graph.Signal[K] {
-  let b = param => find_param_bind(targets, param)
+  let s = param => find_setting(p, targets, param, value(param))
   match case.shape {
     PConstant =>
-      match b(Value) {
-        Some(bind) =>
-          p.param(
-            bind.key,
-            default=value(Value),
-            unit=bind.unit,
-            scale=bind.scale,
-          )
+      match find_target(targets, Value) {
+        Some((key, unit, scale)) =>
+          p.param(key, default=value(Value), unit~, scale~)
         None => p.constant(value(Value))
       }
     POscillatorFrom => p.oscillator(src, waveform=Sine)
     PNoise => p.noise(seed=3U)
-    PEnvelopeGain => src.apply_envelope(src, level=value(Gain), bind?=b(Gain))
+    PEnvelopeGain => src.shaped_by(src, level=s(Gain))
     PAdsr =>
       p.adsr(
         gate?,
-        attack=value(Attack),
-        decay=value(Decay),
-        sustain=value(Sustain),
-        release=value(Release),
-        attack_bind?=b(Attack),
-        decay_bind?=b(Decay),
-        sustain_bind?=b(Sustain),
-        release_bind?=b(Release),
+        attack=s(Attack),
+        decay=s(Decay),
+        sustain=s(Sustain),
+        release=s(Release),
       )
     PSamplePlayer =>
       p.sample_player(
-        number=value(Sample),
-        pitch=value(Pitch),
-        speed=value(Speed),
-        begin=value(Begin),
-        end=value(End),
-        number_bind?=b(Sample),
-        pitch_bind?=b(Pitch),
-        speed_bind?=b(Speed),
-        begin_bind?=b(Begin),
-        end_bind?=b(End),
-        loop_samples_bind?=b(LoopSamples),
+        number=s(Sample),
+        pitch=s(Pitch),
+        speed=s(Speed),
+        begin=s(Begin),
+        end=s(End),
+        loop_samples?=find_optional_setting(p, targets, LoopSamples),
       )
     PMix => src + src
     PMul => src * src
     PStereoMixDown => wide.mixdown()
-    PMonoGain => src.gain(value(Gain), bind?=b(Gain))
-    PMonoClip => src.clip(value(Threshold), bind?=b(Threshold))
-    PMonoBiquad =>
-      src.lowpass(
-        cutoff_hz=value(Cutoff),
-        q=value(Q),
-        cutoff_bind?=b(Cutoff),
-        q_bind?=b(Q),
-      )
+    PMonoGain => src.gain(s(Gain))
+    PMonoClip => src.clip(s(Threshold))
+    PMonoBiquad => src.lowpass(cutoff_hz=s(Cutoff), q=s(Q))
     PMonoDelay(max_delay) =>
       src.delay(
-        max_delay~,
-        delay=value(DelayTime),
-        feedback=value(Feedback),
-        delay_bind?=b(DelayTime),
-        feedback_bind?=b(Feedback),
+        max_delay_s=max_delay,
+        delay_s=s(DelayTime),
+        feedback=s(Feedback),
       )
     _ => abort("expected mono ParamCase")
   }
@@ -283,31 +293,24 @@ fn[K] build_mono_param_node(
 
 ///|
 fn[K] build_stereo_param_node(
+  p : @graph.PatchBuilder[K],
   case : ParamCase,
   src : @graph.Signal[K],
   wide : @graph.StereoSignal[K],
   value : (@graph.NodeParam) -> Double,
   targets : Array[(K, @graph.NodeParam, @graph.ControlUnit, Double)],
 ) -> @graph.StereoSignal[K] {
-  let b = param => find_param_bind(targets, param)
+  let s = param => find_setting(p, targets, param, value(param))
   match case.shape {
-    PPan => src.pan(value(Position), bind?=b(Position))
-    PStereoGain => wide.gain(value(Gain), bind?=b(Gain))
-    PStereoClip => wide.clip(value(Threshold), bind?=b(Threshold))
-    PStereoBiquad =>
-      wide.lowpass(
-        cutoff_hz=value(Cutoff),
-        q=value(Q),
-        cutoff_bind?=b(Cutoff),
-        q_bind?=b(Q),
-      )
+    PPan => src.pan(s(Position))
+    PStereoGain => wide.gain(s(Gain))
+    PStereoClip => wide.clip(s(Threshold))
+    PStereoBiquad => wide.lowpass(cutoff_hz=s(Cutoff), q=s(Q))
     PStereoDelay(max_delay) =>
       wide.delay(
-        max_delay~,
-        delay=value(DelayTime),
-        feedback=value(Feedback),
-        delay_bind?=b(DelayTime),
-        feedback_bind?=b(Feedback),
+        max_delay_s=max_delay,
+        delay_s=s(DelayTime),
+        feedback=s(Feedback),
       )
     _ => abort("expected stereo ParamCase")
   }
@@ -341,7 +344,7 @@ fn[K : Eq] param_patch(
       if case.stereo {
         let src = build_src(p)
         let wide = src.pan(0.3)
-        build_stereo_param_node(case, src, wide, value, targets)
+        build_stereo_param_node(p, case, src, wide, value, targets)
       } else if place.looped {
         let osc = build_src(p)
         let node_out = p.feedback(fb => {
@@ -371,7 +374,7 @@ fn[K : Eq] param_patch(
       if case.stereo {
         let src = build_src(p)
         let wide = src.pan(0.3)
-        build_stereo_param_node(case, src, wide, value, targets).mixdown()
+        build_stereo_param_node(p, case, src, wide, value, targets).mixdown()
       } else if place.looped {
         let osc = build_src(p)
         p.feedback(fb => {

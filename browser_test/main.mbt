@@ -234,7 +234,7 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
     )
     b.feedback(prev => {
       (constant + prev)
-      .gain(BROWSER_TEST_FEEDBACK_DEFAULT_GAIN, bind=@moondsp.ParamBind("gain"))
+      .gain(b.bind("gain", default=BROWSER_TEST_FEEDBACK_DEFAULT_GAIN))
       .clip(BROWSER_TEST_FEEDBACK_CLIP_THRESHOLD)
     })
   })

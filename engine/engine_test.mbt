@@ -10,7 +10,7 @@ fn gain_patch(frequency : Double) -> @graph.Patch[String] raise {
   @graph.Patch::build(p => {
     p
     .oscillator(p.constant(frequency), waveform=Sine)
-    .gain(0.1, bind=@graph.ParamBind("gain"))
+    .gain(p.bind("gain", default=0.1))
   })
 }
 
@@ -208,7 +208,9 @@ test "stereo graphs are rejected at mount without consuming capacity" {
   }
   guard rejected
     is Some(
-      @engine.PatchMixerError::InvalidPatch(WrongChannels(_, Mono, Stereo)),
+      @engine.PatchMixerError::InvalidPatch(
+        WrongChannels(expected=Mono, actual=Stereo, ..),
+      ),
     ) else {
     fail("expected stereo rejection")
   }
@@ -235,7 +237,7 @@ test "mounted control batches are atomic and lifecycle-aware" {
   guard rejected is @graph.ControlStatus::InvalidParamValue &&
     sound.last_rejection()
     is Some(
-      @graph.PatchRejection::InvalidParamValue("gain", _, _, _, entry=Some(1)),
+      @graph.PatchRejection::InvalidParamValue(key="gain", entry=Some(1), ..),
     ) else {
     fail("expected atomic control rejection")
   }
@@ -360,7 +362,7 @@ test "public controls reject orphan targets atomically without changing defaults
       (osc2 * env).gain(0.1)
     })
   } catch {
-    OrphanBinding(0, _) => ()
+    OrphanBinding(binding=0, ..) => ()
     _ => fail("expected optimized-away target rejection")
   } noraise {
     _ => fail("expected optimized-away target rejection")
@@ -374,7 +376,7 @@ test "public controls reject orphan targets atomically without changing defaults
       release=0.0,
       gate=p.gate("gate"),
     )
-    (osc2 * env).gain(0.1, bind=@graph.ParamBind("gain"))
+    (osc2 * env).gain(p.bind("gain", default=0.1))
   })
   let sound = engine.mount(template)
   let rejected = sound.apply(
@@ -383,7 +385,7 @@ test "public controls reject orphan targets atomically without changing defaults
   guard rejected is @graph.ControlStatus::InvalidParamValue &&
     sound.last_rejection()
     is Some(
-      @graph.PatchRejection::InvalidParamValue("gain", _, _, _, entry=Some(2)),
+      @graph.PatchRejection::InvalidParamValue(key="gain", entry=Some(2), ..),
     ) else {
     fail("expected atomic param rejection")
   }

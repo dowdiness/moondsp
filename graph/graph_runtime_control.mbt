@@ -40,11 +40,17 @@ pub fn ControlStatus::is_applied(self : ControlStatus) -> Bool {
 /// case for each non-`Applied` `ControlStatus`.
 #derive(Debug, Eq)
 pub(all) enum PatchRejection[K] {
-  UnknownKey(K, entry~ : Int32?)
+  UnknownKey(key~ : K, entry~ : Int32?)
   UnknownHandle(entry~ : Int32?)
   /// The key, the node and parameter of its target, and the converted value
   /// outside the parameter's domain.
-  InvalidParamValue(K, Int32, NodeParam, Double, entry~ : Int32?)
+  InvalidParamValue(
+    key~ : K,
+    node~ : Int32,
+    param~ : NodeParam,
+    value~ : Double,
+    entry~ : Int32?,
+  )
   CapacityExceeded
 }
 
@@ -177,8 +183,8 @@ fn[K] Rejection::details(self : Rejection[K]) -> PatchRejection[K]? {
   let details : PatchRejection[K] = match (self.status, self.slot) {
     (Applied, _) => abort("unreachable")
     (CapacityExceeded, _) => CapacityExceeded
-    (UnknownKey, None) => UnknownKey(self.unbound[0], entry~)
-    (UnknownKey, Some(slot)) => UnknownKey(keys[slot], entry~)
+    (UnknownKey, None) => UnknownKey(key=self.unbound[0], entry~)
+    (UnknownKey, Some(slot)) => UnknownKey(key=keys[slot], entry~)
     (UnknownHandle, _) => UnknownHandle(entry~)
     (InvalidParamValue, slot) => {
       let slot = slot.unwrap()
@@ -186,10 +192,10 @@ fn[K] Rejection::details(self : Rejection[K]) -> PatchRejection[K]? {
         Some(Numeric(targets)) => {
           let binding = targets[self.target.unwrap()]
           InvalidParamValue(
-            keys[slot],
-            binding.target.node(),
-            binding.target.param(),
-            binding.unit.convert(value) * binding.scale,
+            key=keys[slot],
+            node=binding.target.node(),
+            param=binding.target.param(),
+            value=binding.unit.convert(value) * binding.scale,
             entry~,
           )
         }

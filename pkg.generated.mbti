@@ -44,6 +44,8 @@ pub using @dsp {type Biquad}
 
 pub using @dsp {type BiquadMode}
 
+pub using @graph {type BoundParam}
+
 pub using @graph {type BoundTarget}
 
 pub using @dsp {type Bpm}
@@ -111,8 +113,6 @@ pub using @voice {type NoteOnResult}
 pub using @dsp {type Oscillator}
 
 pub using @dsp {type PanPosition}
-
-pub using @graph {type ParamBind}
 
 pub using @graph {type ParamHandle}
 
@@ -217,6 +217,10 @@ pub using @dsp {trait DelaySym}
 pub using @dsp {trait DspSym}
 
 pub using @dsp {trait FilterSym}
+
+pub using @graph {trait FreqInput}
+
+pub using @graph {trait SettingInput}
 
 pub using @dsp {trait Smoothable}
 

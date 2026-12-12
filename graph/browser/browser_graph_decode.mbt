@@ -106,8 +106,14 @@ fn graph_json_param(
 }
 
 ///|
-fn param_bind(p : ParsedParam) -> @graph.ParamBind[Int32]? {
-  p.key.map(k => @graph.ParamBind(k))
+fn setting_of(
+  b : @graph.PatchBuilder[Int32],
+  p : ParsedParam,
+) -> &@graph.SettingInput {
+  match p.key {
+    Some(k) => b.bind(k, default=p.value) as &@graph.SettingInput
+    None => p.value
+  }
 }
 
 ///|
@@ -329,25 +335,18 @@ fn decode_browser_graph(
             Adsr(attack~, decay~, sustain~, release~, gate_key~) =>
               b.adsr(
                 gate?=gate_key.map(k => b.gate(k)),
-                attack=attack.value,
-                decay=decay.value,
-                sustain=sustain.value,
-                release=release.value,
-                attack_bind?=param_bind(attack),
-                decay_bind?=param_bind(decay),
-                sustain_bind?=param_bind(sustain),
-                release_bind?=param_bind(release),
+                attack=setting_of(b, attack),
+                decay=setting_of(b, decay),
+                sustain=setting_of(b, sustain),
+                release=setting_of(b, release),
               )
             Biquad(input~, mode~, cutoff~, q~) =>
               emit(input).biquad(
                 mode~,
-                cutoff_hz=cutoff.value,
-                q=q.value,
-                cutoff_bind?=param_bind(cutoff),
-                q_bind?=param_bind(q),
+                cutoff_hz=setting_of(b, cutoff),
+                q=setting_of(b, q),
               )
-            Gain(input~, gain~) =>
-              emit(input).gain(gain.value, bind?=param_bind(gain))
+            Gain(input~, gain~) => emit(input).gain(setting_of(b, gain))
             Mul(input0~, input1~) => {
               let a = emit(input0)
               let c = emit(input1)
@@ -365,7 +364,7 @@ fn decode_browser_graph(
     }
     emit(out_in)
   }) catch {
-    InvalidParamValue(node_idx, param, value) =>
+    InvalidParamValue(node=node_idx, param~, value~) =>
       raise InvalidDescription(
         "Parameter \{param} value \{value} is outside its valid range",
         if node_idx >= 0 && node_idx < builder_to_source.length() {

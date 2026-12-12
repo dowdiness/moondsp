@@ -5,14 +5,14 @@ test "build: a binding on a node optimize_graph eliminated returns the first one
       let osc = p.oscillator(p.constant(440.0), waveform=Sine)
       let _ = p
         .oscillator(p.constant(880.0), waveform=Sine)
-        .gain(0.5, bind=@moondsp.ParamBind("orphan_a"))
-        .gain(0.5, bind=@moondsp.ParamBind("orphan_b"))
+        .gain(p.bind("orphan_a", default=0.5))
+        .gain(p.bind("orphan_b", default=0.5))
       osc.gain(0.3)
     }),
   ) catch {
     e => Err(e)
   }
-  assert_true(result is Err(@moondsp.PatchError::OrphanBinding(0, _)))
+  assert_true(result is Err(@moondsp.PatchError::OrphanBinding(binding=0, ..)))
 }
 
 ///|
@@ -21,19 +21,19 @@ test "build: invalid scale takes precedence over OrphanBinding" {
     @moondsp.Patch::build(p => {
       let _ = p
         .oscillator(p.constant(880.0), waveform=Sine)
-        .gain(0.5, bind=@moondsp.ParamBind("k", scale=0.0))
+        .gain(p.bind("k", default=0.5, scale=0.0))
       p.oscillator(p.param("k", default=440.0), waveform=Sine).gain(0.3)
     }),
   ) catch {
     e => Err(e)
   }
-  assert_true(bad_scale is Err(@moondsp.PatchError::InvalidScale(0)))
+  assert_true(bad_scale is Err(@moondsp.PatchError::InvalidScale(binding=0)))
 }
 
 ///|
 test "build: constant-fed source and Gain bindings remain valid" {
   let patch : @moondsp.Patch[String] = @moondsp.Patch::build(p => {
-    p.param("base", default=1.0).gain(0.3, bind=@moondsp.ParamBind("gain"))
+    p.param("base", default=1.0).gain(p.bind("gain", default=0.3))
   })
   @debug.assert_eq(patch.bindings().length(), 2)
 }
@@ -72,13 +72,12 @@ test "bindings convert score units and report defaults" {
         waveform=Sine,
       )
       let env = p.adsr(
-        attack=0.005,
+        attack=p.bind("attack", default=0.005),
         decay=0.01,
         sustain=1.0,
         release=0.05,
-        attack_bind=@moondsp.ParamBind("attack"),
       )
-      osc.apply_envelope(env, level=1.0)
+      osc.shaped_by(env)
     }) : @moondsp.Patch[String]).bindings()
   // A graph target converts score units: 440 × 2^((60 − 69) / 12).
   guard map.bindings("note").unwrap()[0] is Param(_, unit~, scale~) else {
@@ -135,7 +134,7 @@ test "a scale must be finite and non-zero, and divides the default" {
   for scale in [0.0, 0.0 / 0.0, 1.0 / 0.0] {
     @debug.assert_eq(
       with_scale(scale),
-      Err(@moondsp.PatchError::InvalidScale(0)),
+      Err(@moondsp.PatchError::InvalidScale(binding=0)),
     )
   }
   // 440 Hz at scale 4 is 110 in score units; a negative scale is allowed.

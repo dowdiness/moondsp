@@ -118,7 +118,9 @@ test "voice pools refuse stereo templates and keep their own" {
   assert_true(
     refused
     is Err(
-      @voice.VoicePoolError::CompileRejected(WrongChannels(_, Mono, Stereo)),
+      @voice.VoicePoolError::CompileRejected(
+        WrongChannels(expected=Mono, actual=Stereo, ..),
+      ),
     ),
   )
   let mono : Patch[@control.Control] = Patch::build(p => p.constant(0.25))
@@ -131,7 +133,9 @@ test "voice pools refuse stereo templates and keep their own" {
   assert_true(
     replaced
     is Err(
-      @voice.VoicePoolError::CompileRejected(WrongChannels(_, Mono, Stereo)),
+      @voice.VoicePoolError::CompileRejected(
+        WrongChannels(expected=Mono, actual=Stereo, ..),
+      ),
     ),
   )
   assert_true(start(pool, fixed([])) is Some(_))
@@ -154,7 +158,7 @@ test "is_voice_finished returns false when delay tail is audible" {
       release=0.0,
       gate=p.gate(Gate),
     )
-    (osc * env).delay(max_delay=0.1, delay=16.0 / 48000.0, feedback=0.9)
+    (osc * env).delay(max_delay_s=0.1, delay_s=16.0 / 48000.0, feedback=0.9)
   })
   let compiled = PatchRuntime(patch, ctx)
   ignore(compiled.set_gate(Gate, true))
@@ -179,7 +183,7 @@ test "drum template sd: noise envelope decays to silence via envelope_gain" {
       release=0.05,
       gate=p.gate(Gate),
     )
-    filter.apply_envelope(env, level=1.0)
+    filter.shaped_by(env, level=1.0)
   })
   let pool = @voice.VoicePool(patch, ctx, max_voices=4, gate_key=Gate)
   let handle = start(pool, fixed([])).unwrap()
@@ -217,7 +221,7 @@ test "followed values reach a releasing voice and end with the voice's slot" {
       release=1.0,
       gate=p.gate(Gate),
     )
-    level.apply_envelope(env, level=1.0)
+    level.shaped_by(env, level=1.0)
   })
   let pool = @voice.VoicePool(
     patch,
@@ -330,12 +334,7 @@ fn sample_voice_restart(
     samples=store,
   )
   let patch : Patch[@control.Control] = Patch::build(p => {
-    p.sample_player(
-      number=0.0,
-      pitch=60.0,
-      speed=1.0,
-      number_bind=@graph.ParamBind(SampleNumber),
-    )
+    p.sample_player(number=p.bind(SampleNumber), pitch=60.0, speed=1.0)
   })
   let pool = @voice.VoicePool(
     patch,
@@ -407,12 +406,7 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
     samples=store,
   )
   let patch : Patch[@control.Control] = Patch::build(p => {
-    let sp = p.sample_player(
-      number=0.0,
-      pitch=60.0,
-      speed=1.0,
-      number_bind=@graph.ParamBind(SampleNumber),
-    )
+    let sp = p.sample_player(number=p.bind(SampleNumber), pitch=60.0, speed=1.0)
     let env = p.adsr(
       attack=0.0,
       decay=0.0,
@@ -420,7 +414,7 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
       release=0.001,
       gate=p.gate(Gate),
     )
-    sp.apply_envelope(env, level=1.0)
+    sp.shaped_by(env, level=1.0)
   })
   let pool = @voice.VoicePool(patch, ctx, max_voices=2, gate_key=Gate)
   let output = @dsp.StereoBuffer::filled(4)
@@ -461,9 +455,9 @@ test "one follower sets every target its key binds, each at its scale" {
       gate=p.gate(Gate),
     )
     level
-    .apply_envelope(env, level=1.0)
-    .gain(1.0, bind=@graph.ParamBind(LowpassCutoff))
-    .gain(1.0, bind=@graph.ParamBind(LowpassCutoff, scale=2.0))
+    .shaped_by(env, level=1.0)
+    .gain(p.bind(LowpassCutoff, default=1.0))
+    .gain(p.bind(LowpassCutoff, default=1.0, scale=2.0))
   })
   let pool = @voice.VoicePool(
     patch,
@@ -681,7 +675,7 @@ test "zero-length block does not reclaim active non-ADSR or delay-tail voices" {
       release=0.0,
       gate=p.gate(Gate),
     )
-    (osc * env).delay(max_delay=0.1, delay=16.0 / 48000.0, feedback=0.9)
+    (osc * env).delay(max_delay_s=0.1, delay_s=16.0 / 48000.0, feedback=0.9)
   })
   let delay_pool = @voice.VoicePool(
     delay_patch,
@@ -966,13 +960,13 @@ test "VoicePool[K] works with a custom key enum, both gated and ungated" {
   let h = start(gated_pool, Map([(Pitch, 880.0), (Amp, 0.5)])).unwrap()
   assert_true(gated_pool.set(h, Trig, 0.0) is PatchRejected)
   assert_true(
-    gated_pool.last_rejection() is Some(Patch(UnknownKey(Trig, entry=None))),
+    gated_pool.last_rejection() is Some(Patch(UnknownKey(key=Trig, entry=None))),
   )
   assert_true(gated_pool.note_off(h) is Applied)
   assert_true(gated_pool.voice_state(h) is Releasing)
   // Ungated pool (no ADSR, gate_key omitted)
   let ungated_patch : Patch[CustomVoiceKey] = Patch::build(p => {
-    p.constant(1.0).gain(1.0, bind=@graph.ParamBind(Amp))
+    p.constant(1.0).gain(p.bind(Amp, default=1.0))
   })
   let ungated_pool = @voice.VoicePool(ungated_patch, ctx, max_voices=1)
   let uh = start(ungated_pool, Map([(Amp, 0.25)])).unwrap()

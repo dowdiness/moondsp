@@ -47,7 +47,7 @@ fn make_test_pool() -> (
       release=0.0003,
       gate=p.gate(Gate),
     )
-    osc.apply_envelope(env, level=1.0)
+    osc.shaped_by(env, level=1.0)
   })
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),
@@ -178,7 +178,7 @@ fn loud_pool(
       release=0.01,
       gate=p.gate(Gate),
     )
-    p.constant(3.0e38).apply_envelope(env, level=1.0)
+    p.constant(3.0e38).shaped_by(env, level=1.0)
   })
   @moondsp.VoicePool(
     template,
@@ -497,7 +497,7 @@ test "Retune preflights later voices before mutating the first voice" {
           gate=b.gate(Gate),
         )
         let osc = b.oscillator(b.param(Note, default=440.0), waveform=Sine)
-        osc.apply_envelope(env, level=1.0, bind=@moondsp.ParamBind(Gain))
+        osc.shaped_by(env, level=b.bind(Gain, default=1.0))
       }),
     )
     // A distinct entry starts while the retiring original voice is still held.
@@ -993,7 +993,7 @@ test "render_block: stolen voice gate-off is harmless" {
       release=0.0003,
       gate=p.gate(Gate),
     )
-    osc.apply_envelope(env, level=1.0)
+    osc.shaped_by(env, level=1.0)
   })
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),

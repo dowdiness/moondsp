@@ -6,10 +6,8 @@ fn restart_template() -> @graph.Patch[Int32] raise {
     let freq = p.param(0, default=220.0, unit=MidiToHz)
     let osc = p.saw(freq)
     let filter = osc.lowpass(
-      cutoff_hz=2000.0,
-      q=0.7,
-      cutoff_bind=@graph.ParamBind(1),
-      q_bind=@graph.ParamBind(4),
+      cutoff_hz=p.bind(1, default=2000.0),
+      q=p.bind(4, default=0.7),
     )
     let gate = p.gate(2)
     let env = p.adsr(
@@ -19,7 +17,7 @@ fn restart_template() -> @graph.Patch[Int32] raise {
       sustain=0.5,
       release=0.004,
     )
-    filter.apply_envelope(env, level=1.0, bind=@graph.ParamBind(3))
+    filter.shaped_by(env, level=p.bind(3))
   })
 }
 

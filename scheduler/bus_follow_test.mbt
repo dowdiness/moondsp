@@ -47,9 +47,8 @@ fn bus_pool(
       .oscillator(p.constant(110.0), waveform=Saw)
       .biquad(
         mode=@moondsp.BiquadMode::LowPass,
-        cutoff_hz=8000.0,
+        cutoff_hz=p.bind(LowpassCutoff, default=8000.0),
         q=0.707,
-        cutoff_bind=@moondsp.ParamBind(LowpassCutoff),
       )
     let env = p.adsr(
       attack=0.005,
@@ -58,7 +57,7 @@ fn bus_pool(
       release=0.05,
       gate=p.gate(Gate),
     )
-    lpf.apply_envelope(env, level=1.0)
+    lpf.shaped_by(env, level=1.0)
   })
   @moondsp.VoicePool(patch, ctx, max_voices=4, gate_key=Gate)
 }

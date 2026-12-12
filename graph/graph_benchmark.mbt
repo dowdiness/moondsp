@@ -57,7 +57,7 @@ fn build_bench_full_voice() -> Patch[Unit] raise {
     ((osc + noise) * env)
     .lowpass(cutoff_hz=1200.0, q=0.707)
     .gain(0.7)
-    .delay(max_delay=0.1, delay=0.05, feedback=0.3)
+    .delay(max_delay_s=0.1, delay_s=0.05, feedback=0.3)
     .clip(0.9)
   })
 }
@@ -69,7 +69,7 @@ fn build_bench_feedback_voice() -> Patch[Unit] raise {
     let osc = p.oscillator(p.constant(440.0), waveform=Saw)
     let filter = osc.lowpass(cutoff_hz=1000.0, q=0.707)
     p.feedback(fb => {
-      (filter + fb).delay(max_delay=0.1, delay=0.05, feedback=0.0).gain(0.5)
+      (filter + fb).delay(max_delay_s=0.1, delay_s=0.05, feedback=0.0).gain(0.5)
     })
   })
 }
@@ -87,7 +87,7 @@ fn build_bench_stereo_chain() -> Patch[Unit] raise {
     .gain(0.7)
     .pan(0.0)
     .lowpass(cutoff_hz=2000.0, q=0.707)
-    .delay(max_delay=0.1, delay=0.05, feedback=0.3)
+    .delay(max_delay_s=0.1, delay_s=0.05, feedback=0.3)
     .gain(0.8)
     .clip(0.9)
   })

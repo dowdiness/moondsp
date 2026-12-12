@@ -14,9 +14,8 @@ fn delay_counts_seconds(seed : Int32) -> Bool raise {
     p
     .param(Ctl::Param("one", Value), default=level)
     .delay(
-      max_delay~,
-      delay~,
-      delay_bind=@graph.ParamBind(Ctl::Param("late", DelayTime)),
+      max_delay_s=max_delay,
+      delay_s=p.bind(Ctl::Param("late", DelayTime), default=delay),
     )
   })
   let rig = dsp_rig(@graph.PatchRuntime(patch, ctx), ctx)
