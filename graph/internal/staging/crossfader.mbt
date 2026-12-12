@@ -77,18 +77,6 @@ pub fn Crossfader::last_sanitized_count(self : Crossfader) -> Int32 {
 }
 
 ///|
-/// Channel 0 of the last crossfaded block.
-pub fn Crossfader::left(self : Crossfader) -> AudioBuffer {
-  self.left
-}
-
-///|
-/// Channel 1 of the last crossfaded block (aliased to `left` for mono).
-pub fn Crossfader::right(self : Crossfader) -> AudioBuffer {
-  self.right
-}
-
-///|
 /// Read-only stereo view of the last crossfaded block (zero allocations).
 pub fn Crossfader::output(self : Crossfader) -> @dsp.StereoView {
   self.output_view
