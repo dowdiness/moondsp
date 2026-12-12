@@ -14,6 +14,7 @@ pub struct Player {
   priv delay_send : @moondsp.StereoBuffer
   priv delay_wet : @moondsp.StereoBuffer
   priv output : @moondsp.StereoBuffer
+  priv output_view : @moondsp.StereoView
   priv mut gain : Float
   priv mut session : Session
   priv mut last_sanitized_count : Int32
@@ -30,6 +31,8 @@ pub fn Player::Player(
 ) -> Player raise SetupError {
   let (scheduler, sampler_pool) = scheduler_with_sounds(ctx, sounds)
   let size = ctx.block_size()
+  let output = @moondsp.StereoBuffer::filled(size)
+  let output_view = output.as_view(end=size)
   {
     scheduler,
     sampler_pool,
@@ -48,7 +51,8 @@ pub fn Player::Player(
     reverb_wet: @moondsp.StereoBuffer::filled(size),
     delay_send: @moondsp.StereoBuffer::filled(size),
     delay_wet: @moondsp.StereoBuffer::filled(size),
-    output: @moondsp.StereoBuffer::filled(size),
+    output,
+    output_view,
     gain: 0.5,
     session: Empty,
     last_sanitized_count: 0,
@@ -321,16 +325,6 @@ pub fn Performance::output(self : Performance) -> @moondsp.StereoView {
 }
 
 ///|
-pub fn Performance::left_sample(self : Performance, index : Int32) -> Float {
-  self.player.left_sample(index)
-}
-
-///|
-pub fn Performance::right_sample(self : Performance, index : Int32) -> Float {
-  self.player.right_sample(index)
-}
-
-///|
 fn Player::begin(self : Player, accepted : AcceptedScore) -> Unit {
   accepted.playback.start()
   self.enter_playing(accepted)
@@ -498,9 +492,9 @@ pub fn Player::process(self : Player) -> FaultReason? {
     Playing(_) | Ended(_, _, _) => ()
   }
   if self.scheduler.process(
-      output=self.output,
-      reverb_send=self.reverb_send,
-      delay_send=self.delay_send,
+      output=self.output.mut_view(end=size),
+      reverb_send=self.reverb_send.mut_view(end=size),
+      delay_send=self.delay_send.mut_view(end=size),
     )
     is Exhausted {
     self.session = Fault(TransportExhausted)
@@ -557,17 +551,7 @@ pub fn Player::last_sanitized_count(self : Player) -> Int32 {
 ///|
 /// Read-only view of the most recently processed stereo block.
 pub fn Player::output(self : Player) -> @moondsp.StereoView {
-  self.output.as_view(end=self.context.block_size())
-}
-
-///|
-pub fn Player::left_sample(self : Player, index : Int32) -> Float {
-  self.output.left().get(index)
-}
-
-///|
-pub fn Player::right_sample(self : Player, index : Int32) -> Float {
-  self.output.right().get(index)
+  self.output_view
 }
 
 ///|

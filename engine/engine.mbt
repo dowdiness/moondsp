@@ -51,7 +51,7 @@ pub fn[K] PatchMixer::PatchMixer(
     block_size=context.block_size(),
     (patch : @graph.PatchRuntime[K]) => {
       patch.process()
-      patch.left()
+      patch.output().left()
     },
     capacity~,
   ) catch {

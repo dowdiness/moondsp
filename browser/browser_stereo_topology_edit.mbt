@@ -126,7 +126,7 @@ pub fn process_compiled_stereo_topology_edit_block(
 #export_name("compiled_stereo_topology_edit_left_sample")
 pub fn compiled_stereo_topology_edit_left_sample(index : Int32) -> Double {
   match compiled_stereo_topology_edit.graph() {
-    Some(proof) => @slot.checked_sample(index, proof.topology.left())
+    Some(proof) => @slot.checked_sample(index, proof.topology.output().left())
     None => 0.0
   }
 }
@@ -136,7 +136,7 @@ pub fn compiled_stereo_topology_edit_left_sample(index : Int32) -> Double {
 #export_name("compiled_stereo_topology_edit_right_sample")
 pub fn compiled_stereo_topology_edit_right_sample(index : Int32) -> Double {
   match compiled_stereo_topology_edit.graph() {
-    Some(proof) => @slot.checked_sample(index, proof.topology.right())
+    Some(proof) => @slot.checked_sample(index, proof.topology.output().right())
     None => 0.0
   }
 }

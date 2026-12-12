@@ -211,8 +211,8 @@ pub fn render_player(blocks : Int32) -> Double {
     guard player.process() is None else { abort("fault") }
     guard player.state() == state else { abort("state changed") }
     for i in 0..<player.block_size() {
-      total += player.left_sample(i).abs().to_double() +
-        player.right_sample(i).abs().to_double()
+      total += player.output().left()[i].abs().to_double() +
+        player.output().right()[i].abs().to_double()
     }
   }
   total + player.sample_position()

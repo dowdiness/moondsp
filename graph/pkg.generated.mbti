@@ -231,7 +231,6 @@ pub fn[K] PatchRuntime::has_finished(Self[K]) -> Bool
 pub fn[K] PatchRuntime::is_switching(Self[K]) -> Bool
 pub fn[K] PatchRuntime::last_rejection(Self[K]) -> PatchRejection[K]?
 pub fn[K] PatchRuntime::last_sanitized_count(Self[K]) -> Int32
-pub fn[K] PatchRuntime::left(Self[K]) -> ArrayView[Float]
 pub fn[K] PatchRuntime::mark_samples(Self[K]) -> Unit
 pub fn[K] PatchRuntime::output(Self[K]) -> @dsp.StereoView
 pub fn[K] PatchRuntime::process(Self[K]) -> Unit
@@ -240,7 +239,6 @@ pub fn[K : Eq] PatchRuntime::rebind(Self[K], Patch[K]) -> Self[K]
 pub fn[K] PatchRuntime::refused_entry(Self[K]) -> Int32?
 pub fn[K] PatchRuntime::reset(Self[K]) -> Unit
 pub fn[K] PatchRuntime::restart(Self[K], ControlUpdate[K]) -> ControlStatus
-pub fn[K] PatchRuntime::right(Self[K]) -> ArrayView[Float]
 pub fn[K : Eq] PatchRuntime::set(Self[K], K, Double) -> ControlStatus
 pub fn[K : Eq] PatchRuntime::set_gate(Self[K], K, Bool) -> ControlStatus
 pub fn[K] PatchRuntime::set_gate_handle(Self[K], GateHandle[K], Bool) -> ControlStatus

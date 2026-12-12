@@ -80,7 +80,7 @@ pub fn process_compiled_stereo_hot_swap_block(
 #export_name("compiled_stereo_hot_swap_left_sample")
 pub fn compiled_stereo_hot_swap_left_sample(index : Int32) -> Double {
   match compiled_stereo_hot_swap.graph() {
-    Some(hot_swap) => @slot.checked_sample(index, hot_swap.left())
+    Some(hot_swap) => @slot.checked_sample(index, hot_swap.output().left())
     None => 0.0
   }
 }
@@ -90,7 +90,7 @@ pub fn compiled_stereo_hot_swap_left_sample(index : Int32) -> Double {
 #export_name("compiled_stereo_hot_swap_right_sample")
 pub fn compiled_stereo_hot_swap_right_sample(index : Int32) -> Double {
   match compiled_stereo_hot_swap.graph() {
-    Some(hot_swap) => @slot.checked_sample(index, hot_swap.right())
+    Some(hot_swap) => @slot.checked_sample(index, hot_swap.output().right())
     None => 0.0
   }
 }

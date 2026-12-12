@@ -70,7 +70,9 @@ test "compile and process a mono graph" {
 
   compiled.process()
 
-  assert_true(compiled.left().all(sample => (sample - 0.2).abs() < 0.000001))
+  assert_true(
+    compiled.output().left().all(sample => (sample - 0.2).abs() < 0.000001),
+  )
 }
 ```
 
@@ -123,7 +125,7 @@ test "retune a compiled graph" {
   })
   let compiled = @graph.PatchRuntime(patch, context)
   let level = patch.control("level").unwrap()
-  let output = compiled.left()
+  let output = compiled.output().left()
 
   compiled.process()
   assert_true(output.all(sample => sample == 0.25))
@@ -163,8 +165,8 @@ test "compile a stereo graph" {
 
   compiled.process()
 
-  assert_true(compiled.left().all(sample => sample > 0.99))
-  assert_true(compiled.right().all(sample => sample.abs() < 0.000001))
+  assert_true(compiled.output().left().all(sample => sample > 0.99))
+  assert_true(compiled.output().right().all(sample => sample.abs() < 0.000001))
 
   try @graph.PatchRuntime(patch, context, channels=Mono) catch {
     WrongChannels(_, needed, got) =>
@@ -201,7 +203,7 @@ test "modulate a carrier's phase" {
   for i in 0..<64 {
     let offset = modulator.tick_sine(step=step(440.0)) * 0.5
     assert_eq(
-      compiled.left()[i],
+      compiled.output().left()[i],
       carrier.tick_sine(step=step(220.0), phase_offset_turns=offset),
     )
   }
@@ -236,7 +238,7 @@ test "replace a graph at a block boundary" {
   )
   hot_swap.process()
 
-  assert_true(hot_swap.left().all(sample => sample == 0.75))
+  assert_true(hot_swap.output().left().all(sample => sample == 0.75))
 }
 ```
 

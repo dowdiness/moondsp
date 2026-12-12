@@ -49,7 +49,7 @@ pub fn reset_scheduler_graph() -> Unit {
 pub fn scheduler_left_sample(index : Int32) -> Double {
   match host.val {
     Playing(player~, ..) if index >= 0 && index < player.block_size() =>
-      player.left_sample(index).to_double()
+      player.output().left()[index].to_double()
     _ => 0.0
   }
 }
@@ -58,7 +58,7 @@ pub fn scheduler_left_sample(index : Int32) -> Double {
 pub fn scheduler_right_sample(index : Int32) -> Double {
   match host.val {
     Playing(player~, ..) if index >= 0 && index < player.block_size() =>
-      player.right_sample(index).to_double()
+      player.output().right()[index].to_double()
     _ => 0.0
   }
 }

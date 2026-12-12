@@ -168,7 +168,7 @@ pub fn process_compiled_topology_edit_block(
 #export_name("compiled_topology_edit_output_sample")
 pub fn compiled_topology_edit_output_sample(index : Int32) -> Double {
   match compiled_topology_edit.graph() {
-    Some(proof) => @slot.checked_sample(index, proof.topology.left())
+    Some(proof) => @slot.checked_sample(index, proof.topology.output().left())
     None => 0.0
   }
 }

@@ -401,7 +401,11 @@ pub fn crackle_probe_stream_process() -> Bool {
             }
             StreamCompiled(waveform, step, graph, reference_osc) => {
               graph.process()
-              crackle_probe_copy_buffer(graph.left(), output, block_size)
+              crackle_probe_copy_buffer(
+                graph.output().left(),
+                output,
+                block_size,
+              )
               reference_osc.process_waveform(
                 output=reference.mut_view(),
                 waveform~,
@@ -692,7 +696,7 @@ fn crackle_probe_run_compiled(
       let mut previous_reference = 0.0
       for block in 0..<block_count {
         graph.process()
-        crackle_probe_copy_buffer(graph.left(), output, block_size)
+        crackle_probe_copy_buffer(graph.output().left(), output, block_size)
         reference_osc.process_waveform(
           output=reference.mut_view(),
           waveform=stream_waveform,

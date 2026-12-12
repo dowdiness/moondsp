@@ -163,7 +163,7 @@ pub fn sample_player_probe_process(
   reset_every : Int32,
 ) -> Double {
   guard sample_player_probe_graph.val is Some(graph) else { return 0.0 }
-  let output = graph.left()
+  let output = graph.output().left()
   let mut sum = 0.0
   for block in 0..<blocks {
     if reset_every > 0 && block % reset_every == 0 {

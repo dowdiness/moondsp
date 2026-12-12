@@ -29,7 +29,7 @@ fn[K] pm_play(
     ignore(dsp.process_frames(size))
     guard dsp.last_sanitized_count() == 0 else { return None }
     for i in 0..<size {
-      samples.push(dsp.left()[i].to_double())
+      samples.push(dsp.output().left()[i].to_double())
     }
   }
   Some(samples)

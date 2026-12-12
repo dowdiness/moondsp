@@ -43,7 +43,7 @@ test "external DSL lowering contract: generated graph compiles with bindings" {
     is Applied,
   )
   compiled.process()
-  assert_true(compiled.left().all(fn(sample) { sample.is_finite() }))
+  assert_true(compiled.output().left().all(fn(sample) { sample.is_finite() }))
 }
 
 ///|
@@ -79,5 +79,5 @@ test "external DSL lowering contract: compile errors preserve last good runtime"
     _ => fail("expected invalid generated graph to report InvalidParamValue")
   }
   last_good.process()
-  @debug.assert_eq(last_good.left()[0], 0.25)
+  @debug.assert_eq(last_good.output().left()[0], 0.25)
 }

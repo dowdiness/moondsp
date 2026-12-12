@@ -242,8 +242,8 @@ test "skipping leading silence preserves a fractional onset carried across a blo
   for block = start.to_int(); block < 2048; block = block + BLOCK {
     assert_true(playback.process() is None)
     for i in 0..<BLOCK {
-      assert_eq(playback.left_sample(i), baseline[2 * (block + i)])
-      assert_eq(playback.right_sample(i), baseline[2 * (block + i) + 1])
+      assert_eq(playback.output().left()[i], baseline[2 * (block + i)])
+      assert_eq(playback.output().right()[i], baseline[2 * (block + i) + 1])
     }
   }
 }

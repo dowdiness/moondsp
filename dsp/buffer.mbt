@@ -302,9 +302,16 @@ pub fn MutStereoView::mut_view(
 }
 
 ///|
-/// Return a read-only stereo view over the same frames.
-pub fn MutStereoView::as_view(self : MutStereoView) -> StereoView {
-  { left: self.left[:], right: self.right[:], }
+/// Return a read-only stereo view over `[start, end)`.
+pub fn MutStereoView::as_view(
+  self : MutStereoView,
+  start~ : Int32 = 0,
+  end? : Int32,
+) -> StereoView {
+  match end {
+    Some(e) => { left: self.left[start:e], right: self.right[start:e], }
+    None => { left: self.left[start:], right: self.right[start:], }
+  }
 }
 
 ///|

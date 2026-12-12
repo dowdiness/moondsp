@@ -329,7 +329,7 @@ fn run_mono(
   compiled : @graph.PatchRuntime[Ctl],
   num_blocks : Int32,
 ) -> Array[Double] {
-  let output = compiled.left()
+  let output = compiled.output().left()
   let samples : Array[Double] = Array(capacity=num_blocks * PROP_BLOCK_SIZE)
   for _block = 0; _block < num_blocks; _block = _block + 1 {
     compiled.process()
@@ -345,8 +345,8 @@ fn run_stereo(
   compiled : @graph.PatchRuntime[Ctl],
   num_blocks : Int32,
 ) -> (Array[Double], Array[Double]) {
-  let left = compiled.left()
-  let right = compiled.right()
+  let left = compiled.output().left()
+  let right = compiled.output().right()
   let left_samples : Array[Double] = Array(
     capacity=num_blocks * PROP_BLOCK_SIZE,
   )
@@ -401,8 +401,8 @@ test "prop: mono ADSR graph — compile twice, process identically" {
         compiled_b.set_gate(Ctl::Gate("env"), true) != Applied {
         return false
       }
-      let out_a = compiled_a.left()
-      let out_b = compiled_b.left()
+      let out_a = compiled_a.output().left()
+      let out_b = compiled_b.output().left()
       let attack_identical = for _block in 0..<PROP_NUM_BLOCKS; same = true {
         compiled_a.process()
         compiled_b.process()
@@ -471,8 +471,8 @@ test "prop: mono feedback cycle — runtime retune is deterministic" {
       let compiled_a = try! @graph.PatchRuntime(patch, context)
       let compiled_b = try! @graph.PatchRuntime(patch, context)
       let new_gain = 0.05 + (s / 13 % 18).to_double() * 0.05
-      let out_a = compiled_a.left()
-      let out_b = compiled_b.left()
+      let out_a = compiled_a.output().left()
+      let out_b = compiled_b.output().left()
       compiled_a.process()
       compiled_b.process()
       if !buffers_identical(out_a, out_b, PROP_BLOCK_SIZE) {
@@ -529,7 +529,11 @@ test "prop: runtime param update is deterministic across compilations" {
       }
       compiled_a.process()
       compiled_b.process()
-      buffers_identical(compiled_a.left(), compiled_b.left(), PROP_BLOCK_SIZE)
+      buffers_identical(
+        compiled_a.output().left(),
+        compiled_b.output().left(),
+        PROP_BLOCK_SIZE,
+      )
     },
     max_success=200,
   )
@@ -572,7 +576,11 @@ test "prop: runtime control variants are deterministic" {
           }
           ca.process()
           cb.process()
-          buffers_identical(ca.left(), cb.left(), PROP_BLOCK_SIZE)
+          buffers_identical(
+            ca.output().left(),
+            cb.output().left(),
+            PROP_BLOCK_SIZE,
+          )
         }
         1 => {
           let max_samples = 8 + s % 56
@@ -606,7 +614,11 @@ test "prop: runtime control variants are deterministic" {
           }
           ca.process()
           cb.process()
-          buffers_identical(ca.left(), cb.left(), PROP_BLOCK_SIZE)
+          buffers_identical(
+            ca.output().left(),
+            cb.output().left(),
+            PROP_BLOCK_SIZE,
+          )
         }
         _ => {
           let attack = 0.001 + (s % 5).to_double() * 0.001
@@ -626,7 +638,11 @@ test "prop: runtime control variants are deterministic" {
           }
           ca.process()
           cb.process()
-          if !buffers_identical(ca.left(), cb.left(), PROP_BLOCK_SIZE) {
+          if !buffers_identical(
+              ca.output().left(),
+              cb.output().left(),
+              PROP_BLOCK_SIZE,
+            ) {
             return false
           }
           if !(ca.set_gate(Ctl::Gate("env"), false) is Applied) ||
@@ -635,7 +651,11 @@ test "prop: runtime control variants are deterministic" {
           }
           ca.process()
           cb.process()
-          buffers_identical(ca.left(), cb.left(), PROP_BLOCK_SIZE)
+          buffers_identical(
+            ca.output().left(),
+            cb.output().left(),
+            PROP_BLOCK_SIZE,
+          )
         }
       }
     },
@@ -649,7 +669,7 @@ test "prop: mono graphs produce finite output" {
     fn(seed : Int32) {
       let patch = gen_mono_graph(seed)
       let compiled = compile_mono(patch)
-      let output = compiled.left()
+      let output = compiled.output().left()
       compiled.process()
       let all_finite = for s in 0..<PROP_BLOCK_SIZE {
         if !output[s].is_finite() {
@@ -670,8 +690,8 @@ test "prop: stereo graphs produce finite output" {
     fn(seed : Int32) {
       let patch = gen_stereo_graph(seed)
       let compiled = compile_stereo(patch)
-      let left = compiled.left()
-      let right = compiled.right()
+      let left = compiled.output().left()
+      let right = compiled.output().right()
       compiled.process()
       let all_finite = for s in 0..<PROP_BLOCK_SIZE {
         if !left[s].is_finite() || !right[s].is_finite() {
@@ -692,7 +712,7 @@ test "prop: mono feedback graphs produce finite output" {
     fn(seed : Int32) {
       let patch = gen_mono_feedback_graph(seed)
       let compiled = compile_mono(patch)
-      let output = compiled.left()
+      let output = compiled.output().left()
       let all_finite = for _block in 0..<PROP_NUM_BLOCKS; finite = true {
         compiled.process()
         let block_finite = for s in 0..<PROP_BLOCK_SIZE {
@@ -721,8 +741,8 @@ test "prop: stereo feedback graphs produce finite output" {
     fn(seed : Int32) {
       let patch = gen_stereo_feedback_graph(seed)
       let compiled = compile_stereo(patch)
-      let left = compiled.left()
-      let right = compiled.right()
+      let left = compiled.output().left()
+      let right = compiled.output().right()
       let all_finite = for _block in 0..<PROP_NUM_BLOCKS; finite = true {
         compiled.process()
         let block_finite = for s in 0..<PROP_BLOCK_SIZE {

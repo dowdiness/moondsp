@@ -1369,7 +1369,7 @@ pub fn VoicePool::process(
     let graph = slot.playing.graph
     ignore(graph.process_frames(sample_count))
     sanitized += graph.last_sanitized_count()
-    let mono_buffer = graph.left()
+    let mono_buffer = graph.output().left()
     let slot_samples = if mono_buffer.length() < sample_count {
       mono_buffer.length()
     } else {

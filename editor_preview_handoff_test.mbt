@@ -27,7 +27,7 @@ test "editor preview handoff: stages topology replacement and parameter update" 
   assert_true(preview.set(Param("gain", Gain), 0.2) is Applied)
 
   preview.process()
-  assert_true(preview.left().all(fn(sample) { sample.is_finite() }))
+  assert_true(preview.output().left().all(fn(sample) { sample.is_finite() }))
 }
 
 ///|
@@ -57,5 +57,5 @@ test "editor preview handoff: failed candidate preserves last good runtime" {
 
   // The failed candidate must not replace the previous preview runtime.
   last_good.process()
-  @debug.assert_eq(last_good.left()[0], 0.25)
+  @debug.assert_eq(last_good.output().left()[0], 0.25)
 }

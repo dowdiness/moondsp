@@ -160,7 +160,7 @@ pub fn process_compiled_block(
 pub fn compiled_output_sample(index : Int32) -> Double {
   match compiled_graph.val {
     Some(feedback) => {
-      let output = feedback.graph.left()
+      let output = feedback.graph.output().left()
       if index >= 0 && index < output.length() {
         output[index].to_double()
       } else {
@@ -291,7 +291,7 @@ pub fn mul_adsr_peak(sample_rate : Double, block_size : Int32) -> Double {
   }
   guard graph.set_gate("env", true) is Applied else { return -1.0 }
   graph.process()
-  let buf = graph.left()
+  let buf = graph.output().left()
   for i in 0..<block_size; best = (0.0 : Float) {
     let s = buf[i].abs()
     if s > best {

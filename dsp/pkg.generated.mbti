@@ -303,7 +303,7 @@ pub struct MutStereoView {
   // private fields
 }
 pub fn MutStereoView::MutStereoView(left~ : MutArrayView[Float], right~ : MutArrayView[Float]) -> Self raise DspValueError
-pub fn MutStereoView::as_view(Self) -> StereoView
+pub fn MutStereoView::as_view(Self, start? : Int32, end? : Int32) -> StereoView
 pub fn MutStereoView::empty() -> Self
 pub fn MutStereoView::fill(Self, Float) -> Unit
 pub fn MutStereoView::left(Self) -> MutArrayView[Float]

@@ -113,10 +113,10 @@ fn channel_keeping_holds(seed : Int32) -> Bool raise {
     })
   }
   let dsp = @graph.PatchRuntime(panned, ctx)
-  let left = dsp.left()
-  let right = dsp.right()
-  let left_ref = left_mono.left()
-  let right_ref = right_mono.left()
+  let left = dsp.output().left()
+  let right = dsp.output().right()
+  let left_ref = left_mono.output().left()
+  let right_ref = right_mono.output().left()
   for _ in 0..<12 {
     left_mono.process()
     right_mono.process()

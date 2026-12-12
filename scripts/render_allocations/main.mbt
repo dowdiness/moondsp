@@ -85,10 +85,10 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
   }
   let mixdown_dsp = compile(mixdown_patch, context)
   guard mono_dsp.set_gate((), true) is Applied else { abort("gate") }
-  let out = mono_dsp.left()
-  let left = stereo_dsp.left()
-  let right = stereo_dsp.right()
-  let mixed = mixdown_dsp.left()
+  let out = mono_dsp.output().left()
+  let left = stereo_dsp.output().left()
+  let right = stereo_dsp.output().right()
+  let mixed = mixdown_dsp.output().left()
   let mut sum = 0.0
   for _ in 0..<blocks {
     mono_dsp.process()
@@ -116,7 +116,7 @@ pub fn render_feedback(blocks : Int32) -> Double {
   }
   let dsp = compile(patch, context)
   guard dsp.has_feedback_edges() else { abort("no feedback edge") }
-  let out = dsp.left()
+  let out = dsp.output().left()
   let mut sum = 0.0
   for _ in 0..<blocks {
     dsp.process()
@@ -161,9 +161,9 @@ pub fn render_hot_swap(blocks : Int32) -> Double {
   stereo_swap.swap(panned_saw, crossfade_samples=blocks * 128) catch {
     _ => abort("stereo swap")
   }
-  let out = swap.left()
-  let left = stereo_swap.left()
-  let right = stereo_swap.right()
+  let out = swap.output().left()
+  let left = stereo_swap.output().left()
+  let right = stereo_swap.output().right()
   let mut sum = 0.0
   for _ in 0..<blocks {
     swap.process()
@@ -206,8 +206,8 @@ pub fn read_outputs(blocks : Int32) -> Double {
   let context = context()
   let outputs = outputs(context)
   let readers : Array[(@graph.PatchRuntime[Unit]) -> ArrayView[Float]] = [
-    dsp => dsp.left(),
-    dsp => dsp.right(),
+    dsp => dsp.output().left(),
+    dsp => dsp.output().right(),
   ]
   let mut sum = 0.0
   for i in 0..<blocks {
@@ -215,8 +215,8 @@ pub fn read_outputs(blocks : Int32) -> Double {
     outputs.swap.process()
     outputs.controller.process()
     let read = readers[i % 2]
-    let swap = outputs.swap.left()
-    let controller = outputs.controller.right()
+    let swap = outputs.swap.output().left()
+    let controller = outputs.controller.output().right()
     sum = sum +
       read(outputs.dsp)[i % 128].to_double() +
       read(outputs.dsp).length().to_double() +
@@ -299,7 +299,7 @@ pub fn keyed_set(blocks : Int32) -> Double {
   let context = context()
   let dsp = keyed(context)
   let gain = slot(dsp, 0)
-  let out = dsp.left()
+  let out = dsp.output().left()
   let mut sum = 0.0
   for i in 0..<blocks {
     guard dsp.set_handle(gain, 0.25 + (i % 4).to_double() * 0.125) is Applied else {
@@ -334,7 +334,7 @@ pub fn keyed_set_rejected(blocks : Int32) -> Double {
   let context = context()
   let dsp = filtered(context)
   let cutoff = slot(dsp, 0)
-  let out = dsp.left()
+  let out = dsp.output().left()
   let mut sum = 0.0
   for i in 0..<blocks {
     if i % 2 == 0 {
@@ -363,7 +363,7 @@ pub fn keyed_set_all(blocks : Int32) -> Double {
   let batch = batch(2)
   ignore(batch.set(slot(dsp, 0), 0.75))
   ignore(batch.set(slot(dsp, 1), 330.0))
-  let out = dsp.left()
+  let out = dsp.output().left()
   let mut sum = 0.0
   for _ in 0..<blocks {
     guard dsp.apply(batch) is Applied else { abort("set_all") }
@@ -382,7 +382,7 @@ pub fn keyed_batch_changing(blocks : Int32) -> Double {
   let gain = slot(dsp, 0)
   let frequency = slot(dsp, 1)
   let batch = batch(2)
-  let out = dsp.left()
+  let out = dsp.output().left()
   let mut sum = 0.0
   for i in 0..<blocks {
     batch.clear()

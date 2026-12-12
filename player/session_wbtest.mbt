@@ -489,16 +489,17 @@ test "a player renders blocks of its context's size" {
       assert_eq(player.process(), None)
       assert_eq(player.sample_position(), size.to_double())
       assert_eq(player.process(), None)
-      assert_true(player.left_sample(size - 1).abs() > 0.0)
+      assert_true(player.output().left()[size - 1].abs() > 0.0)
       assert_true(
-        player.left_sample(size - 1).abs() > player.right_sample(size - 1).abs(),
+        player.output().left()[size - 1].abs() >
+        player.output().right()[size - 1].abs(),
       )
       player.pause()
       assert_eq(player.process(), None)
       assert_eq(player.sample_position(), (size * 2).to_double())
       for i in 0..<size {
-        assert_eq(player.left_sample(i), 0.0)
-        assert_eq(player.right_sample(i), 0.0)
+        assert_eq(player.output().left()[i], 0.0)
+        assert_eq(player.output().right()[i], 0.0)
       }
       true
     },
@@ -645,8 +646,8 @@ test "each operation reports a sticky fault in its own error type and silences o
   assert_eq(player.process(), Some(reason))
   assert_eq(player.process(), Some(reason))
   for i in 0..<player.block_size() {
-    assert_eq(player.left_sample(i), 0.0)
-    assert_eq(player.right_sample(i), 0.0)
+    assert_eq(player.output().left()[i], 0.0)
+    assert_eq(player.output().right()[i], 0.0)
   }
   assert_true(
     raised(() => player.play()) is Some(PlayError::Faulted(r)) && r == reason,

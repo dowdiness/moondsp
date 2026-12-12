@@ -1013,14 +1013,15 @@ fn gain_steps_hold(gains : Array[Double]) -> Bool raise {
     }
     for i in 0..<player.block_size() {
       let gain = Float::from_double(kept)
-      let left = unity.left_sample(i) * gain
-      let right = unity.right_sample(i) * gain
-      if player.left_sample(i).reinterpret_as_int() != left.reinterpret_as_int() ||
-        player.right_sample(i).reinterpret_as_int() !=
+      let left = unity.output().left()[i] * gain
+      let right = unity.output().right()[i] * gain
+      if player.output().left()[i].reinterpret_as_int() !=
+        left.reinterpret_as_int() ||
+        player.output().right()[i].reinterpret_as_int() !=
         right.reinterpret_as_int() {
         return false
       }
-      energy += unity.left_sample(i).abs()
+      energy += unity.output().left()[i].abs()
     }
   }
   energy > 0.0
@@ -1366,14 +1367,17 @@ test "master() default is bit-identical to transparent and live edits reconfigur
     let n = dry_player.block_size()
     for i in 0..<n {
       // Omitted master() and master(0, 0) are bit-identical.
-      assert_eq(dry_player.left_sample(i), explicit_zero.left_sample(i))
-      assert_eq(dry_player.right_sample(i), explicit_zero.right_sample(i))
+      assert_eq(dry_player.output().left()[i], explicit_zero.output().left()[i])
+      assert_eq(
+        dry_player.output().right()[i],
+        explicit_zero.output().right()[i],
+      )
       // Active master(0.5, 0.6) stays finite and bounded under 1.0.
-      let pl = processed_player.left_sample(i)
-      let pr = processed_player.right_sample(i)
+      let pl = processed_player.output().left()[i]
+      let pr = processed_player.output().right()[i]
       assert_true(!pl.is_nan() && !pl.is_inf() && pl.abs() < 1.0)
       assert_true(!pr.is_nan() && !pr.is_inf() && pr.abs() < 1.0)
-      let dl = (pl - dry_player.left_sample(i)).to_double()
+      let dl = (pl - dry_player.output().left()[i]).to_double()
       diff_energy += dl * dl
     }
   }
@@ -1412,15 +1416,15 @@ test ".duck() attenuates voices on kick onset, recovers smoothly, and leaves und
     for sample_index in 0..<block_size {
       // Omitted .duck() and .duck(0) are bit-identical.
       assert_eq(
-        unducked.left_sample(sample_index),
-        zero_duck.left_sample(sample_index),
+        unducked.output().left()[sample_index],
+        zero_duck.output().left()[sample_index],
       )
       assert_eq(
-        unducked.right_sample(sample_index),
-        zero_duck.right_sample(sample_index),
+        unducked.output().right()[sample_index],
+        zero_duck.output().right()[sample_index],
       )
-      let ul = unducked.left_sample(sample_index).to_double()
-      let dl = ducked.left_sample(sample_index).to_double()
+      let ul = unducked.output().left()[sample_index].to_double()
+      let dl = ducked.output().left()[sample_index].to_double()
       assert_true(!dl.is_nan() && !dl.is_inf())
       unducked_block_energy += ul * ul
       ducked_block_energy += dl * dl
@@ -1473,12 +1477,12 @@ test ".duck() applied to a stack does not self-duck the kick trigger" {
     let block_size = stack_ducked.block_size()
     for sample_index in 0..<block_size {
       assert_eq(
-        stack_ducked.left_sample(sample_index),
-        pad_only_ducked.left_sample(sample_index),
+        stack_ducked.output().left()[sample_index],
+        pad_only_ducked.output().left()[sample_index],
       )
       assert_eq(
-        stack_ducked.right_sample(sample_index),
-        pad_only_ducked.right_sample(sample_index),
+        stack_ducked.output().right()[sample_index],
+        pad_only_ducked.output().right()[sample_index],
       )
     }
   }

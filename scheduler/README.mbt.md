@@ -50,7 +50,7 @@ sample-accurate audio voice triggers across block boundaries:
 | **Voice Scopes & Reconciliation** | `PatternVoiceScope`, `SongVoiceScope`, `ActiveVoiceEffect` | `PatternVoiceScope::node`, `SongVoiceScope::section`, `SongVoiceScope::occurrence`, `PatternScheduler::apply_pattern_voice_effect`, `PatternScheduler::apply_song_voice_effect`, `PatternScheduler::queue_pattern_snapshot_effect`, `PatternScheduler::queue_song_snapshot_effect`, `ActiveVoiceEffectOutcome` |
 | **Controls & Notes** | `ControlUpdate` | `PatternScheduler::active_note_count`, `PatternScheduler::rejected_note_count` |
 
-`process(output~, reverb_send?~, delay_send?~)` renders dry stereo from
+`process(output=output.mut_view(), reverb_send?~, delay_send?~)` renders dry stereo from
 the current snapshot into `output` and optionally writes post-pan,
 pre-master-gain `reverb_send` and `delay_send` stereo buses in the same pass.
 It accepts any queued replacement at block start and advances one block on
@@ -307,7 +307,8 @@ test "edit orchestration stages a replacement and reconciles active voices" {
     @scheduler.PlaybackSnapshot::pattern(active_snapshot.looping().unwrap()),
   )
   assert_true(
-    sched.process(output=@moondsp.StereoBuffer(left~, right~)) is Completed,
+    sched.process(output=@moondsp.StereoBuffer(left~, right~).mut_view())
+    is Completed,
   )
   let outcome = @scheduler.ActiveVoiceEffectOutcome()
   let refused = sched.queue_pattern_snapshot_effect(

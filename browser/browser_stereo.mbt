@@ -121,7 +121,7 @@ pub fn process_compiled_stereo_block(
 #export_name("compiled_stereo_left_sample")
 pub fn compiled_stereo_left_sample(index : Int32) -> Double {
   match compiled_stereo.graph() {
-    Some(proof) => @slot.checked_sample(index, proof.graph.left())
+    Some(proof) => @slot.checked_sample(index, proof.graph.output().left())
     None => 0.0
   }
 }
@@ -131,7 +131,7 @@ pub fn compiled_stereo_left_sample(index : Int32) -> Double {
 #export_name("compiled_stereo_right_sample")
 pub fn compiled_stereo_right_sample(index : Int32) -> Double {
   match compiled_stereo.graph() {
-    Some(proof) => @slot.checked_sample(index, proof.graph.right())
+    Some(proof) => @slot.checked_sample(index, proof.graph.output().right())
     None => 0.0
   }
 }
