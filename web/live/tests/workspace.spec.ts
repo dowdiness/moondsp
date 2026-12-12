@@ -615,7 +615,7 @@ test("a long statement breaks by syntax on a narrow screen without changing its 
 
   // A knob that starts an argument row is indented with that row.
   await replaceCode(page, '$: note("C4").lpf(1800, 0.7)');
-  await page.setViewportSize({ width: 220, height: 700 });
+  await page.setViewportSize({ width: 205, height: 700 });
   await expect.poll(async () => (await place([])).knob).toEqual({ column: 4, row: 2 });
   // The row above ends before that knob, not after it.
   await click("lpf");

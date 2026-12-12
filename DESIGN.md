@@ -13,14 +13,14 @@ A source-bound note grid sits directly beneath its editable phrase: labelled pit
 - **Text editing is the musical source of truth.** CodeMirror holds the draft. Text, GUI controls, starting sounds, and file imports change that document through transactions. The engine separately retains the last accepted score and sounding material.
 - **One editor, multiple ways to edit.** Starting sounds play directly. The focused phrase opens a grid of up to 1080 px below its source. Pitch rows are 20 px high and fit the phrase's range, with at least one octave. Wide ranges scroll vertically inside a 304 px desktop / 264 px mobile viewport; the 24 px cycle ruler stays outside that scrolling area. Notes contain pitch names when space permits; narrow notes retain pitch-row context and accessible names. Source labels remain editor-sized, and touch toolbar actions retain 44 px targets.
 - **No alternative GUI truth.** There is no separate sequencer state, project file, or hidden model that can disagree with the source. What you see in the pads is what the source says at your cursor.
-- **The editor fills the viewport, with as few words as possible.** No outer card, centered width cap, or page gutters. One icon toolbar (accessible names and tooltips, no visible labels) and the horizon sit above an independently scrolling code surface at a performance-friendly `clamp(15px, min(1.3vw, 2.6vh), 22px)`. A single 30 px status line at the bottom shows change status on the left and save state and cursor position on the right; messages, errors, and saved drafts add rows only when present. Starting sounds and Playback details (audio output, versions) live in Help.
+- **The editor fills the viewport, with as few words as possible.** No outer card, centered width cap, or page gutters. One icon toolbar (accessible names and tooltips, no visible labels) and the horizon sit above an independently scrolling code surface at a dense `clamp(13px, 1vw, 15px)`, so a laptop screen shows a whole score; browser zoom enlarges it for projection. A single 30 px status line at the bottom shows change status on the left and save state and cursor position on the right; messages, errors, and saved drafts add rows only when present. Starting sounds and Playback details (audio output, versions) live in Help.
 
 ## Typography
 
 - **Brand:** the original waveform mark and Manrope bold "moondsp." (16 px, -0.035 em, cobalt dot), hidden at ≤1100 px.
 - **Body:** Manrope (regular 400, bold 700), self-hosted from `/fonts/` under the SIL Open Font License.
 - **Code and notation:** JetBrains Mono (regular 400), self-hosted under the SIL Open Font License.
-- **Scale:** body 14 px / 1.55 on desktop; score content `clamp(15px, min(1.3vw, 2.6vh), 22px)` / 1.95 (14 px at ≤760 px), with line numbers at 62% of it. Wordmark 16 px, transport status 13 px, status line 11 px. Help headings are Manrope bold 18 px (title) and 16 px (sections); section labels use 10.5 px uppercase with 0.14 em tracking.
+- **Scale:** body 14 px / 1.55 on desktop; score content `clamp(13px, 1vw, 15px)` / 1.6 (13 px at ≤760 px), with line numbers at 78% of it. Wordmark 16 px, transport status 13 px, status line 11 px. Help headings are Manrope bold 18 px (title) and 16 px (sections); section labels use 10.5 px uppercase with 0.14 em tracking.
 - **Measurements:** tabular numerals in transport and positions.
 
 ## Color
@@ -76,7 +76,7 @@ All explanatory prose — first-sound story, syntax reference, what controls can
 ## Responsive layout
 
 - **Viewport:** `100dvh` shell, no maximum width or outside padding. The editor fills the remaining height between toolbar and footer; CodeMirror owns long-document scrolling. Error messages and expanded saved drafts can use up to 40% of viewport height before the status line scrolls.
-- **Desktop (>1100 px):** one row with the wordmark, transport, and right-aligned icons (Undo, Redo, Controls │ Import, Download, Share, Help), above a `clamp(56px, 8.5vh, 92px)` horizon. Optional Help occupies a 372 px right column with its own scrolling.
+- **Desktop (>1100 px):** one row with the wordmark, transport, and right-aligned icons (Undo, Redo, Controls │ Import, Download, Share, Help), above a `clamp(36px, 5vh, 56px)` horizon. Optional Help occupies a 372 px right column with its own scrolling.
 - **Narrow (≤1100 px):** optional Help narrows to 300 px.
 - **Mobile (≤760 px):** grid and phrase tools look like their desktop pills but keep 44 px touch targets; the wordmark is hidden; transport occupies the first row, the seven icons share the second, and a 44 px horizon the third. The tempo shows BPM only. Help becomes a native modal up to `min(380px, 100%)`, contains focus, closes on Escape, and restores the trigger.
 - **Compact (≤380 px):** the toolbar icons share the row width (about 34–41 px wide, 44 px high); 320, 360, and 390 px widths have no horizontal page overflow.
