@@ -145,7 +145,7 @@ def main():
         (main_dir / "moon.pkg").write_text(
             'import {\n  "local/fvprobe/float_voice",\n  "local/fvprobe/float_voice/study",\n'
             '  "local/fvprobe/strike_voice",\n  "local/fvprobe/dsp",\n  "moonbitlang/core/math",\n}\n\n'
-            'options("is-main": true)\n'
+            'pkgtype(kind: "executable")\n'
         )
         (main_dir / "bench.mbt").write_text(BENCH)
         shutil.copy(HERE / "voice-sapling-parts.mbt.txt", main_dir / "parts.mbt")
