@@ -422,8 +422,11 @@ pub(all) enum ParamDomain {
   FiniteSignal
   /// Pan position, from -1.0 to 1.0.
   PanPosition
-  /// Envelope stage times in seconds.
+  /// A sample player's loop length in samples.
   NonNegative
+  /// Envelope stage times in seconds, of at most 2,147,483,647 samples at
+  /// the sample rate.
+  StageTime
   /// Envelope sustain.
   UnitInterval
   /// Clip threshold.
@@ -534,7 +537,8 @@ pub fn[I] param_domain(node : DspNode[I], param : NodeParam) -> ParamDomain? {
       Sample => ParamDomain::SampleNumber
       Begin | End => ParamDomain::SliceFraction
       Position => PanPosition
-      Attack | Decay | Release | LoopSamples => NonNegative
+      Attack | Decay | Release => ParamDomain::StageTime
+      LoopSamples => NonNegative
       Sustain => UnitInterval
       Threshold => Positive
       Q => ParamDomain::QFactor
@@ -574,7 +578,9 @@ pub fn ParamDomain::contains_at_some_rate(
     Finite => @dsp.is_finite(value)
     FiniteSignal => @dsp.is_finite(Float::from_double(value).to_double())
     PanPosition => @dsp.is_pan_position(value)
-    NonNegative => @dsp.is_stage_time(value)
+    NonNegative => @dsp.is_finite(value) && value >= 0.0
+    // The longest stage at the lowest sample rate, 1 Hz.
+    StageTime => @dsp.is_finite(value) && value >= 0.0 && value <= 2147483647.0
     UnitInterval => @dsp.is_sustain_level(value)
     Positive => @dsp.is_finite_positive(Float::from_double(value).to_double())
     Cutoff => @dsp.is_finite_positive(value)
@@ -597,6 +603,7 @@ pub fn ParamDomain::admits_at(
 ) -> Bool {
   match self {
     Cutoff => @dsp.is_cutoff_frequency(value, sample_rate)
+    StageTime => @dsp.is_stage_time(value, sample_rate)
     DelayTime(max) => (max * sample_rate.hz()).round() <= MAX_DELAY_SAMPLES
     _ => true
   }

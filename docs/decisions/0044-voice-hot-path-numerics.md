@@ -1,6 +1,6 @@
 # ADR-0044: The voice hot path runs in Float and Q0.32, with Double only where a value is prepared
 
-- **Status:** Accepted 2026-12-12. The #458 stage A–B prototypes in `proto/float_voice` meet it; no production code follows it yet, and stage C implements it in `dsp`.
+- **Status:** Accepted 2026-12-12. The #458 stage A–B prototypes in `proto/float_voice` meet it, and stage C implements it in `dsp`. Stage C1 (2026-12-12): `dsp`'s `Adsr` and `StageTime` follow decision 4, refusing a bad setting with `dsp`'s `DspValueError`; phase, glides and ramps still follow it in the prototypes only.
 - **Date:** 2026-12-11
 - **Source:** [Issue #458](https://github.com/dowdiness/moondsp/issues/458) stages A and B; [prototypes, criteria and measurements](../performance/float-study/voice.md); [inventory of Double and Float uses](../performance/float-study/inventory.md)
 - **Refines:** [ADR-0042](0042-float-dsp-signals.md) decision 2, for oscillator phase, `PhaseStep`, `ParamRamp`, `ParamSmoother` and `Adsr`
@@ -22,6 +22,7 @@ The candidates in `proto/float_voice` meet the criteria fixed before comparison 
 
 4. **Ramps and envelope stages are one primitive, a counted segment.** A segment returns `end − left·step` and counts `left` down: nothing accumulates, the last tick is the end exactly, and no value passes it, so no clamp is needed.
    - A ramp is one segment whose `step` is divided when the target changes.
+   - A segment longer than 2²² ticks shortens its step by 1 − 2⁻²¹ when it starts. Up to 2²² ticks the three roundings of the span, the quotient and the product keep `(ticks − 1)·step` within the span, since `(ticks − 1)/ticks · (1 + 2⁻²⁴)³ ≤ 1` up to about 5,592,405 ticks; longer segments add up to three (both tick counts above 2²⁴ and the shortening itself), and `(1 + 2⁻²⁴)⁶ · (1 − 2⁻²¹) < 1`. So the first tick stays between the ends at any length, and with it every tick, which also keeps a span near binary32's limit from overflowing. The line then sits up to 8 binary32 steps of the span from the exact one; shorter segments are unchanged. The bound takes a normal step: a span under about 2⁻⁹⁵ over a long segment has a subnormal step, which rounds by up to 2⁻¹⁵⁰ a tick, and its first tick can pass its start by that.
    - An envelope stage is one segment from the present level to the stage's end. Stage lengths are whole ticks (`⌈seconds · rate⌉`, as `RampTime`), so a whole stage takes exactly its length. A stage that restarts partway starts from the present level and takes `⌈share · length⌉` ticks for the share left to cover; examples are a retrigger from a ringing level and a release copied or reconfigured partway (`gate_off` itself releases over the whole length from any level, as `Adsr` does). A stage with nothing to cover takes no tick, whether a gate, a parameter change or the end of the stage before reaches it. Sustain and idle are segments at rest. The envelope's level is its segment's present value, the start of its next tick: what a gate or a copy starts from. After an attack with a zero-length decay it is already the sustain level, where `Adsr` reports 1 for one more tick; a release then starts from sustain, and with sustain 0 the sound stops after the attack's last 1.
    - A struck voice uses an attack–decay envelope with no gate: it rises to 1, falls to 0 and is idle, its only silent state. For a new strike, silence is a level of 0, as in STRIKE: idle, or struck but not yet played.
    - The sample rate, durations and the sustain level are types checked when made, refusing a bad value with a typed `InvalidSetting` rather than aborting; a duration takes a checked sample rate, not a rate to check again. So `configure`, `gate_on` and `gate_off` check nothing and use no `Double`; a stage start costs two `Float` divisions, a `ceil` and a checked `Float::to_int`.
@@ -34,9 +35,9 @@ The candidates in `proto/float_voice` meet the criteria fixed before comparison 
 ## Invariants
 
 - Render allocates nothing; a tick's result does not depend on block partition.
-- A stage, ramp or glide ends on its exact end value; levels within a stage and steps within a glide are monotone.
+- A stage, ramp or glide ends on its exact end value; levels within a stage and steps within a glide are monotone, and a stage's or ramp's values stay between its start and end at any length (for a normal step; decision 4).
 - PM offsets never accumulate into the phase; reset and `copy_state_from` keep their meaning. Copying an envelope's state goes on from the copied level at the destination's own rate.
-- Per-sample code on Cortex-M33 calls no `__aeabi_d*` routine, uses no double-precision instruction and converts nothing to `Double`. `docs/performance/float-study/voice-codegen.py` checks this for the prototypes by following calls from their per-sample roots; stage C retargets it at the production symbols. `scripts/check-native-render-allocations.py` checks the allocations.
+- Per-sample code on Cortex-M33 calls no `__aeabi_d*` routine, uses no double-precision instruction and converts nothing to `Double`. `docs/performance/float-study/voice-codegen.py` checks this for the prototypes by following calls from their per-sample roots, and for `dsp`'s `Adsr` tick and gates since stage C1; stage C adds each production part as it moves. `scripts/check-native-render-allocations.py` checks the allocations.
 
 ## Consequences
 
@@ -60,7 +61,7 @@ The candidates in `proto/float_voice` meet the criteria fixed before comparison 
 
 1. Generic `ParamRamp[T]`: count ticks through `Smoothable` with a weight `left·(1/N)` from one multiply, which then needs a law that `toward` is monotone in its weight, or restrict ramps to types with a difference.
 2. Core's checked `Float::to_int` is avoided where the range is proven: the prototype converts through the unchecked intrinsic, 4.5 fewer instructions per sample in the voice's worst block (225.5 → 221.0), about 2.08 µs at the board's cycles per instruction, not measured on the board. Whether stage C should rely on the intrinsic, or core should expose a range-checked-once conversion, is open.
-3. A segment's line stays between its ends while `1/length` exceeds about three binary32 rounding steps, about 2²² ticks (87 s at 48 kHz). Longer stages were not tested.
+3. Resolved in stage C1: a segment's line stayed between its ends only while `1/length` exceeded about three binary32 rounding steps, about 2²² ticks (87 s at 48 kHz). In binary32 runs of the first tick, stages of 2²³ to 2²⁴ ticks passed their start in 1 % of random level pairs and longer ones in 7 % to 10 %, by up to 2⁻²³. Production shortens the step of a segment longer than 2²² ticks (decision 4) instead of refusing long stages: a property test over lengths up to 2³¹ − 1 and spans up to half binary32's largest value finds none past its ends, and without the shortening it fails.
 
 ## Verification
 

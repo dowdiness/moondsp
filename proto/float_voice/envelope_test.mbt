@@ -1,27 +1,23 @@
 // Envelope criteria: a stage ends on its exact end level (1, sustain, 0); a
-// whole stage takes its length in ticks, and `Adsr` takes the same within
-// one tick; levels within a stage are monotone and stay within one stage
-// step (plus 1e-6) of `Adsr`'s; zero-length stages pass in the same tick; a
-// stage restarted partway starts from the interrupted level; and a
-// normalized level stays within 1e-6 of the ideal line (migration.md).
+// whole stage takes its length in ticks, and the pinned pre-C1 `AdsrDouble`
+// takes the same within one tick; levels within a stage are monotone and stay
+// within one stage step (plus 1e-6) of `AdsrDouble`'s; zero-length stages pass
+// in the same tick; a stage restarted partway starts from the interrupted
+// level; and a normalized level stays within 1e-6 of the ideal line
+// (migration.md).
 
 ///|
-fn stage_time(ticks : Int32) -> @dsp.StageTime {
-  @dsp.StageTime::from_valid(ticks.to_double() / RATE, rate48())
-}
-
-///|
-fn production_adsr(
+fn adsr_double_reference(
   attack : Int32,
   decay : Int32,
   sustain : Double,
   release : Int32,
-) -> @dsp.Adsr {
-  @dsp.Adsr(
-    attack=stage_time(attack),
-    decay=stage_time(decay),
-    sustain=@dsp.SustainLevel::from_valid(sustain),
-    release=stage_time(release),
+) -> @study.AdsrDouble {
+  @study.AdsrDouble(
+    attack=attack.to_double() / RATE * RATE,
+    decay=decay.to_double() / RATE * RATE,
+    sustain~,
+    release=release.to_double() / RATE * RATE,
   )
 }
 
@@ -66,7 +62,7 @@ fn monotone(levels : Array[Float], rising : Bool) -> Bool {
 }
 
 ///|
-test "each whole stage takes its length and ends on its exact level, within one tick and one step of Adsr" {
+test "each whole stage takes its length and ends on its exact level, within one tick and one step of AdsrDouble" {
   @qc.quick_check_fn_error((input : (UInt32, UInt32, UInt32, UInt32, UInt32)) => {
     let (a, d, s, r, h) = input
     let attack = (a % 4800 + 1).reinterpret_as_int()
@@ -76,7 +72,7 @@ test "each whole stage takes its length and ends on its exact level, within one 
     let hold = 2 + (h % 100).reinterpret_as_int()
     let level = Float::from_double(sustain)
     let env = envelope(attack, decay, sustain, release)
-    let production = production_adsr(attack, decay, sustain, release)
+    let production = adsr_double_reference(attack, decay, sustain, release)
     let stages = []
     let levels = []
     let production_stages = []
@@ -101,7 +97,7 @@ test "each whole stage takes its length and ends on its exact level, within one 
     let attack_levels = in_stage(stages, levels, Attack)
     let decay_levels = in_stage(stages, levels, Decay)
     let release_levels = in_stage(stages, levels, Release)
-    let production_ticks = (stage : (@dsp.EnvStage) -> Bool) => {
+    let production_ticks = (stage : (@float_voice.Stage) -> Bool) => {
       production_stages.filter(stage).length()
     }
     let largest_step = (1.0 / attack.to_double())
@@ -124,9 +120,9 @@ test "each whole stage takes its length and ends on its exact level, within one 
 }
 
 ///|
-test "with lengths Adsr reaches exactly, every level is within 1e-6 of Adsr's" {
+test "with lengths AdsrDouble reaches exactly, every level is within 1e-6 of AdsrDouble's" {
   let env = envelope(128, 1024, 0.25, 512)
-  let production = production_adsr(128, 1024, 0.25, 512)
+  let production = adsr_double_reference(128, 1024, 0.25, 512)
   env.gate_on()
   production.gate_on()
   let mut worst = 0.0
@@ -143,9 +139,9 @@ test "with lengths Adsr reaches exactly, every level is within 1e-6 of Adsr's" {
 }
 
 ///|
-test "after an attack, a zero-length decay passes in the same tick, as on a gate; Adsr waits one tick" {
+test "after an attack, a zero-length decay passes in the same tick, as on a gate; AdsrDouble waits one tick" {
   let env = envelope(4, 0, 0.5, 4)
-  let production = production_adsr(4, 0, 0.5, 4)
+  let production = adsr_double_reference(4, 0, 0.5, 4)
   env.gate_on()
   production.gate_on()
   for _ in 0..<4 {
@@ -155,17 +151,17 @@ test "after an attack, a zero-length decay passes in the same tick, as on a gate
   // sustain level: that is what it reports, releases from and copies.
   assert_eq(env.stage(), Sustain)
   assert_eq(env.level(), 0.5)
-  // `Adsr` still reports 1 in its decay for one more tick, and releases from
-  // it.
+  // `AdsrDouble` still reports 1 in its decay for one more tick, and releases
+  // from it.
   assert_true(production.stage() is Decay)
   env.gate_off()
   assert_eq(Array::makei(5, _ => env.tick()), [0.375, 0.25, 0.125, 0.0, 0.0])
 }
 
 ///|
-test "a retrigger starts from the interrupted level, takes the attack's share of its length, within one step of Adsr, and ends on 1" {
+test "a retrigger starts from the interrupted level, takes the attack's share of its length, within one step of AdsrDouble, and ends on 1" {
   let env = envelope(4, 0, 0.5, 4)
-  let production = production_adsr(4, 0, 0.5, 4)
+  let production = adsr_double_reference(4, 0, 0.5, 4)
   env.gate_on()
   production.gate_on()
   assert_eq(env.tick(), production.tick())
@@ -178,7 +174,7 @@ test "a retrigger starts from the interrupted level, takes the attack's share of
   env.gate_on()
   production.gate_on()
   // From 0.125, 7/8 of the attack is left: ⌈3.5⌉ = 4 ticks of 0.875 / 4.
-  // Adsr adds 1/4 from 0.125 instead: 0.375, 0.625, 0.875, then 1.
+  // AdsrDouble adds 1/4 from 0.125 instead: 0.375, 0.625, 0.875, then 1.
   let levels = Array::makei(5, _ => env.tick())
   let production_levels = Array::makei(5, _ => production.tick())
   assert_eq(levels, [0.34375, 0.5625, 0.78125, 1.0, 0.5])
@@ -523,8 +519,8 @@ test "reconfigured with the settings it has, or copied into an envelope with the
 }
 
 ///|
-/// Lengths of 1 to 5000 ticks, for comparing with `Adsr`, which spends a
-/// tick at 1 where an instant decay takes none.
+/// Lengths of 1 to 5000 ticks, for comparing with `AdsrDouble`, which spends
+/// a tick at 1 where an instant decay takes none.
 fn timed_length(bits : UInt32) -> Int32 {
   match short_length(bits) {
     0 => 1
@@ -533,30 +529,18 @@ fn timed_length(bits : UInt32) -> Int32 {
 }
 
 ///|
-fn Settings::configure_adsr(self : Settings, adsr : @dsp.Adsr) -> Unit {
+fn Settings::configure_adsr(self : Settings, adsr : @study.AdsrDouble) -> Unit {
   adsr.configure(
-    attack=stage_time(self.attack),
-    decay=stage_time(self.decay),
-    sustain=@dsp.SustainLevel::from_valid(self.sustain),
-    release=stage_time(self.release),
+    attack=self.attack.to_double() / RATE * RATE,
+    decay=self.decay.to_double() / RATE * RATE,
+    sustain=self.sustain,
+    release=self.release.to_double() / RATE * RATE,
   )
 }
 
 ///|
-/// `Adsr`'s stage as the envelope's.
-fn same_stage(stage : @dsp.EnvStage) -> @float_voice.Stage {
-  match stage {
-    Idle => Idle
-    Attack => Attack
-    Decay => Decay
-    Sustain => Sustain
-    Release => Release
-  }
-}
-
-///|
-test "a stage reconfigured or copied partway reaches its end in Adsr's count of ticks at the new length, within two and the gap they already had: it keeps Adsr's rate" {
-  // `Adsr` goes on at its new length's rate from wherever it is, so the
+test "a stage reconfigured or copied partway reaches its end in AdsrDouble's count of ticks at the new length, within two and the gap they already had: it keeps AdsrDouble's rate" {
+  // `AdsrDouble` goes on at its new length's rate from wherever it is, so the
   // ticks each takes to the end compare rates. The envelope takes whole
   // ticks (one), the two may differ by a step of the old length before the
   // change (one), and that gap costs as many ticks as it takes at the new
@@ -567,7 +551,7 @@ test "a stage reconfigured or copied partway reaches its end in Adsr's count of 
       let first = settings_of(input.0, timed_length)
       let second = settings_of(input.1, timed_length)
       let env = first.make()
-      let adsr = production_adsr(
+      let adsr = adsr_double_reference(
         first.attack,
         first.decay,
         first.sustain,
@@ -599,7 +583,7 @@ test "a stage reconfigured or copied partway reaches its end in Adsr's count of 
         (env, adsr)
       } else {
         let copy = second.make()
-        let reference = production_adsr(
+        let reference = adsr_double_reference(
           second.attack,
           second.decay,
           second.sustain,
@@ -611,7 +595,7 @@ test "a stage reconfigured or copied partway reaches its end in Adsr's count of 
       }
       let stage = changed.stage()
       // Only where both are in the same moving stage after the change.
-      guard moving(stage) && same_stage(reference.stage()) == stage else {
+      guard moving(stage) && reference.stage() == stage else {
         true |> @qc.classify(true, "not compared: not in one moving stage")
       }
       let mut ticks = 0
@@ -624,7 +608,7 @@ test "a stage reconfigured or copied partway reaches its end in Adsr's count of 
       ignore(reference.tick())
       let rate = (reference.level() - start).abs()
       let mut reference_ticks = 1
-      while same_stage(reference.stage()) == stage && reference_ticks < 20000 {
+      while reference.stage() == stage && reference_ticks < 20000 {
         ignore(reference.tick())
         reference_ticks += 1
       }

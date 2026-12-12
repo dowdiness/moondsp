@@ -35,12 +35,20 @@ M33_FLAGS = [
     "-mfpu=fpv5-sp-d16",
     "-O3",
     "-fno-inline",
+    # Identical functions in two packages (`dsp`'s and the prototypes'
+    # `next_stage`) would fold into one symbol, which the call graph below
+    # cannot attribute to either package.
+    "-fno-ipa-icf",
     "-fwrapv",
     "-fno-strict-aliasing",
     "-ffp-contract=off",
     "-ffunction-sections",
 ]
 PROTO = "5proto12float__voice"
+# `dsp` parts that follow ADR-0044, checked as the prototypes are: since
+# stage C1, the envelope's tick and gates.
+DSP = "P39dowdiness7moondsp3dsp"
+DSP_ROOTS = ("4Adsr4tick", "4Adsr8gate__on", "4Adsr9gate__off")
 ROOTS = (
     "8HitVoice4tick",
     "8HitVoice6render",
@@ -152,6 +160,9 @@ def m33(tmp):
             print(f"| `{short(name)}` | {n} | {f32} | {f64} | {listed} |")
 
     roots, failures = resolve_roots(functions, PROTO)
+    dsp_roots, missing = resolve_roots(functions, DSP, DSP_ROOTS)
+    roots |= dsp_roots
+    failures += missing
     reachable = follow_calls(roots, functions, summary)
     candidates = [n for n in functions if n in reachable]
     baseline = [name for name in functions if "P39dowdiness7moondsp" in name and any(s in name for s in BASELINE)]

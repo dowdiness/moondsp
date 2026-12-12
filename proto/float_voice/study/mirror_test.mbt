@@ -1,7 +1,7 @@
 // A Double mirror of `HitVoice` built from the unchanged production parts
-// (`Oscillator`, `ParamRamp`, `Adsr`, `PhaseStep`): the reference for the
-// short after-strike comparison and the host timing baseline. On a board the
-// baseline is STRIKE's own voice.
+// (`Oscillator`, `ParamRamp`, `PhaseStep`) and pinned pre-C1 `AdsrDouble`:
+// the reference for the short after-strike comparison and the host timing
+// baseline. On a board it is STRIKE's own voice.
 
 ///|
 /// One hit in authoring units: Hz, ratios, turns, seconds.
@@ -29,9 +29,9 @@ fn strike_timing() -> Timing {
 }
 
 ///|
-/// Power-of-two lengths in samples, whose increments the Double `Adsr`
-/// accumulates without rounding, so it ends each stage on the exact tick:
-/// the comparison then sees precision, not stage timing.
+/// Power-of-two lengths in samples, whose increments the pinned Double
+/// `AdsrDouble` accumulates without rounding, so it ends each stage on the
+/// exact tick: the comparison then sees precision, not stage timing.
 fn exact_timing() -> Timing {
   { attack_s: 128.0 / RATE, drop_s: 2048.0 / RATE, }
 }
@@ -132,8 +132,8 @@ priv struct DoubleTuning {
   drive : Double
   peak_turns : Double
   has_drop : Bool
-  amplitude_decay : @dsp.StageTime
-  depth_decay : @dsp.StageTime
+  amplitude_decay : Double
+  depth_decay : Double
 }
 
 ///|
@@ -156,13 +156,12 @@ fn Hit::double_tuning(self : Hit) -> DoubleTuning {
 priv struct DoubleHitVoice {
   timing : Timing
   rate : @dsp.SampleRate
-  instant : @dsp.StageTime
-  attack : @dsp.StageTime
-  drop_decay : @dsp.StageTime
-  silent : @dsp.SustainLevel
-  amplitude : @dsp.Adsr
-  depth : @dsp.Adsr
-  pitch_drop : @dsp.Adsr
+  instant : Double
+  attack : Double
+  drop_decay : Double
+  amplitude : @study.AdsrDouble
+  depth : @study.AdsrDouble
+  pitch_drop : @study.AdsrDouble
   pitch : @dsp.ParamRamp[Turns]
   modulator_pitch : @dsp.ParamRamp[Turns]
   drop_pitch : @dsp.ParamRamp[Turns]
@@ -174,17 +173,21 @@ priv struct DoubleHitVoice {
 }
 
 ///|
-fn seconds(s : Double) -> @dsp.StageTime {
-  @dsp.StageTime::from_valid(s, rate48())
+fn seconds(s : Double) -> Double {
+  s * RATE
 }
 
 ///|
 fn DoubleHitVoice::DoubleHitVoice(hit : Hit, timing : Timing) -> DoubleHitVoice {
-  let silent = @dsp.SustainLevel::from_valid(0.0)
   let instant = seconds(0.0)
   let attack = seconds(timing.attack_s)
   let envelope = (decay : Double) => {
-    @dsp.Adsr(attack~, decay=seconds(decay), sustain=silent, release=instant)
+    @study.AdsrDouble(
+      attack~,
+      decay=seconds(decay),
+      sustain=0.0,
+      release=instant,
+    )
   }
   let glide = @dsp.RampTime::from_valid(timing.attack_s, rate48())
   let ramp = (value : Double) => @dsp.ParamRamp(Turns(value), duration=glide)
@@ -195,7 +198,6 @@ fn DoubleHitVoice::DoubleHitVoice(hit : Hit, timing : Timing) -> DoubleHitVoice 
     instant,
     attack,
     drop_decay: seconds(timing.drop_s),
-    silent,
     amplitude: envelope(hit.decay_s),
     depth: envelope(hit.depth_decay_share * hit.decay_s),
     pitch_drop: envelope(timing.drop_s),
@@ -237,7 +239,7 @@ fn DoubleHitVoice::strike(self : DoubleHitVoice, hit : DoubleTuning) -> Unit {
     self.pitch_drop.configure(
       attack=if from_silence { self.instant } else { self.attack },
       decay=self.drop_decay,
-      sustain=self.silent,
+      sustain=0.0,
       release=self.instant,
     )
     self.pitch_drop.gate_on()
@@ -247,14 +249,14 @@ fn DoubleHitVoice::strike(self : DoubleHitVoice, hit : DoubleTuning) -> Unit {
   self.amplitude.configure(
     attack=self.attack,
     decay=hit.amplitude_decay,
-    sustain=self.silent,
+    sustain=0.0,
     release=self.instant,
   )
   self.amplitude.gate_on()
   self.depth.configure(
     attack=self.attack,
     decay=hit.depth_decay,
-    sustain=self.silent,
+    sustain=0.0,
     release=self.instant,
   )
   self.depth.gate_on()

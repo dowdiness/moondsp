@@ -9,7 +9,11 @@ fn in_domain(
 ) -> Bool {
   let finite = @dsp.is_finite(value)
   match param {
-    Attack | Decay | Release => finite && value >= 0.0
+    // At most 2³¹ − 1 samples at the test rate, 48 kHz, or at 1 Hz, the
+    // lowest rate.
+    Attack | Decay | Release =>
+      value >= 0.0 &&
+      value * (if rate_free { 1.0 } else { 48000.0 }) <= 2147483647.0
     Sustain => value >= 0.0 && value <= 1.0
     Gain => value.abs() < 340282356779733661637539395458142568448.0
     Threshold =>
@@ -59,6 +63,8 @@ fn domain_values(
     1.0e-308,
     2147483647.0,
     2147483648.0,
+    2147483647.0 / 48000.0,
+    2147483648.0 / 48000.0,
     low,
     high,
     low - (low.abs() * 0.000001 + 1.0e-9),
