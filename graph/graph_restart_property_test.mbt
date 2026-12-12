@@ -57,14 +57,14 @@ fn restart_is_reset_then_apply(seed : Int32) -> Bool raise {
     restarted.process()
     model.process()
   }
-  let batch = @graph.ControlUpdate(capacity=4)
+  let batch = @graph.ControlBatch(capacity=4)
   for _ in 0..<(1 + gen.next(4)) {
     let key = gen.next(5)
     let value = restart_value(gen, key)
     if key == 2 {
-      ignore(batch.set_gate(template.gate_control(key).unwrap(), value == 1.0))
+      batch.set_gate(template.gate_control(key).unwrap(), value == 1.0)
     } else {
-      ignore(batch.set(template.control(key).unwrap(), value))
+      batch.set(template.control(key).unwrap(), value)
     }
   }
   let refused = model.check(batch)

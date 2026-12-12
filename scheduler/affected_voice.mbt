@@ -56,7 +56,7 @@ pub fn SongVoiceScope::layer(
 /// retuning with it allocate nothing.
 pub struct VoiceControlBatch {
   priv pool : PoolId
-  priv controls : @moondsp.VoiceControlUpdate[@moondsp.Control]
+  priv controls : @moondsp.VoiceControlBatch[@moondsp.Control]
   priv selection : @moondsp.VoiceSelection[@control.Control]
 }
 
@@ -65,10 +65,10 @@ pub struct VoiceControlBatch {
 pub fn VoiceControlBatch::VoiceControlBatch(
   pool~ : PoolId,
   capacity~ : Int32,
-) -> VoiceControlBatch raise @moondsp.ControlUpdateError {
+) -> VoiceControlBatch raise @moondsp.ControlBatchError {
   {
     pool,
-    controls: @moondsp.VoiceControlUpdate(capacity~),
+    controls: @moondsp.VoiceControlBatch(capacity~),
     selection: @moondsp.VoiceSelection(pool.owner.pools[pool.index]),
   }
 }
@@ -80,15 +80,39 @@ pub fn VoiceControlBatch::clear(self : VoiceControlBatch) -> Unit {
 }
 
 ///|
-/// Stage `value` for `slot`. A push past the capacity poisons the batch
-/// until `clear`: each voice a retune with it selects then refuses it
-/// (`CapacityExceeded`).
-pub fn VoiceControlBatch::push(
+/// Stage `value` for `slot`. Writing past capacity poisons the batch until
+/// `clear` (`is_overflowed() == true`): each voice a retune with it selects
+/// then refuses it (`CapacityExceeded`).
+pub fn VoiceControlBatch::set(
   self : VoiceControlBatch,
   slot : @moondsp.VoiceControlHandle[@control.Control],
   value : Double,
-) -> Bool {
+) -> Unit {
   self.controls.set(slot, value)
+}
+
+///|
+/// Number of staged entries.
+pub fn VoiceControlBatch::length(self : VoiceControlBatch) -> Int32 {
+  self.controls.length()
+}
+
+///|
+/// Maximum number of entries this batch can hold.
+pub fn VoiceControlBatch::capacity(self : VoiceControlBatch) -> Int32 {
+  self.controls.capacity()
+}
+
+///|
+/// Whether this batch has reached its capacity.
+pub fn VoiceControlBatch::is_full(self : VoiceControlBatch) -> Bool {
+  self.controls.is_full()
+}
+
+///|
+/// Whether a write exceeded this batch's capacity since its last `clear`.
+pub fn VoiceControlBatch::is_overflowed(self : VoiceControlBatch) -> Bool {
+  self.controls.is_overflowed()
 }
 
 ///|

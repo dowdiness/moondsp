@@ -91,7 +91,7 @@ Rebind whenever the patch changes; bindings are proven against the patch they
 were validated on.
 The `AudioPatch` compiled from it resolves each key once to a slot
 (`control(key)`) and writes handles: `set_handle(handle, value)` and `apply(update)`
-with a staged `ControlUpdate`; `set(key, value)` resolves and writes in one
+with a staged `ControlBatch`; `set(key, value)` resolves and writes in one
 call.
 
 ## Public example

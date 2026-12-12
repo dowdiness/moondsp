@@ -28,6 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **Rename `ControlUpdate` / `VoiceControlUpdate` to `ControlBatch` / `VoiceControlBatch` and enable `..` cascades (Phase 2; #588):**
+  - Renamed `@graph.ControlUpdate[K]` → `@graph.ControlBatch[K]`, `@graph.ControlUpdateError` → `@graph.ControlBatchError`, and `@voice.VoiceControlUpdate[K]` → `@voice.VoiceControlBatch[K]` (along with root `@moondsp` re-exports).
+  - Changed staging methods (`set`, `set_gate`, `gate_on`, `gate_off` on `ControlBatch[K]`, `set` on `VoiceControlBatch[K]`, and `scheduler::VoiceControlBatch::push` → `set`) to return `Unit` so callers can cascade writes with MoonBit's `..` operator (`batch..clear()..set(cutoff, 1200.0)..gate_on(gate)`) without `ignore(...)` boilerplate.
+  - Added symmetric inspection methods across `graph::ControlBatch[K]`, `voice::VoiceControlBatch[K]`, and `scheduler::VoiceControlBatch` (`is_overflowed()`, `is_full()`, `length()`, `capacity()`).
+
 - **Unify `graph` parameter bindings, direct oscillator frequencies, natural signal methods, and labelled diagnostics (Phase 1; #588):**
   - Replaced `ParamBind[K]` and all `*_bind?` arguments across `PatchBuilder`, `Signal`, and `StereoSignal` with `PatchBuilder::bind(key, default?, unit~ = Linear, scale~ = 1.0) -> BoundParam` and the sealed `SettingInput` trait (implemented for `Double` and `BoundParam`). Omitting `default?` inherits each parameter's neutral default (or raises `PatchError::MissingDefault` for parameters without a neutral default such as `cutoff_hz` and oscillator frequency), unattached `BoundParam` values raise `PatchError::UnusedBinding`, and cross-builder `BoundParam` values raise `PatchError::CrossBuilderSignal`.
   - Updated `PatchBuilder::oscillator`, `sine`, `saw`, `square`, and `triangle` to accept `freq : &FreqInput` (sealed for `Double`, `BoundParam`, and `Signal[K]`), unifying fixed frequencies, bound parameters, and dynamic modulation.

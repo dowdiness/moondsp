@@ -5,8 +5,8 @@ using @dsp {type DspContext, type MutStereoView}
 using @graph {
   type BoundTarget,
   type Patch,
-  type ControlUpdate,
-  type ControlUpdateError,
+  type ControlBatch,
+  type ControlBatchError,
   type ParamHandle,
   type GateHandle,
   type PatchRuntime,
@@ -266,11 +266,11 @@ priv enum Refused {
   GateKey
   /// A write of an unbound key by key.
   UnboundKey
-  /// An out-of-range handle in a staged `VoiceControlUpdate`.
+  /// An out-of-range handle in a staged `VoiceControlBatch`.
   UnknownHandle
   /// A voice mixer-strip parameter rejected an out-of-range or non-finite value.
   InvalidMix
-  /// A staged `VoiceControlUpdate` overflowed its capacity.
+  /// A staged `VoiceControlBatch` overflowed its capacity.
   Overflow
 }
 
@@ -369,7 +369,7 @@ fn[K] Refusal::invalid_mix(
 }
 
 ///|
-/// Record that a staged `VoiceControlUpdate` overflowed its capacity.
+/// Record that a staged `VoiceControlBatch` overflowed its capacity.
 fn[K] Refusal::overflow(self : Refusal[K]) -> VoiceStatus {
   self.entry = None
   self.refused = Some(Overflow)
@@ -420,8 +420,11 @@ pub extend VoiceControlHandle with Eq::{not_equal, equal}
 /// then applied in order by `VoicePool::apply` or `VoiceSelection::apply`.
 /// Its capacity is fixed at construction off the audio thread; `clear` and
 /// `set` allocate nothing.
+///
+/// Staging methods return `Unit` so calls cascade with `..`:
+/// `pool.apply(voice, batch..clear()..set(cutoff, 1200.0)..set(pan, -0.25))`.
 #warnings("-unused_type_variable")
-pub struct VoiceControlUpdate[K] {
+pub struct VoiceControlBatch[K] {
   priv indices : FixedArray[Int32]
   priv values : FixedArray[Double]
   priv mut len : Int32
@@ -429,10 +432,10 @@ pub struct VoiceControlUpdate[K] {
 }
 
 ///|
-/// An empty staged update with fixed `capacity`.
-pub fn[K] VoiceControlUpdate::VoiceControlUpdate(
+/// An empty staged batch with fixed `capacity`.
+pub fn[K] VoiceControlBatch::VoiceControlBatch(
   capacity~ : Int32,
-) -> VoiceControlUpdate[K] raise ControlUpdateError {
+) -> VoiceControlBatch[K] raise ControlBatchError {
   if capacity < 0 {
     raise NegativeCapacity(capacity)
   }
@@ -445,40 +448,52 @@ pub fn[K] VoiceControlUpdate::VoiceControlUpdate(
 }
 
 ///|
-/// Empty the update and clear any overflow poison. Allocates nothing.
-pub fn[K] VoiceControlUpdate::clear(self : VoiceControlUpdate[K]) -> Unit {
+/// Empty the batch and clear any overflow poison. Allocates nothing.
+pub fn[K] VoiceControlBatch::clear(self : VoiceControlBatch[K]) -> Unit {
   self.len = 0
   self.overflowed = false
 }
 
 ///|
-/// Stage `value` for `handle`. Returns `false` and poisons the update until
-/// `clear` if full. Allocates nothing.
-pub fn[K] VoiceControlUpdate::set(
-  self : VoiceControlUpdate[K],
+/// Stage `value` for `handle`. Writing past capacity poisons the batch until
+/// `clear` (`is_overflowed() == true`), causing `apply` to report
+/// `CapacityExceeded`. Allocates nothing.
+pub fn[K] VoiceControlBatch::set(
+  self : VoiceControlBatch[K],
   handle : VoiceControlHandle[K],
   value : Double,
-) -> Bool {
+) -> Unit {
   if self.len >= self.indices.length() {
     self.overflowed = true
-    return false
+    return
   }
   self.indices[self.len] = handle.index
   self.values[self.len] = value
   self.len += 1
-  true
 }
 
 ///|
 /// Number of staged entries.
-pub fn[K] VoiceControlUpdate::length(self : VoiceControlUpdate[K]) -> Int32 {
+pub fn[K] VoiceControlBatch::length(self : VoiceControlBatch[K]) -> Int32 {
   self.len
 }
 
 ///|
-/// Maximum number of entries this update can hold.
-pub fn[K] VoiceControlUpdate::capacity(self : VoiceControlUpdate[K]) -> Int32 {
+/// Maximum number of entries this batch can hold.
+pub fn[K] VoiceControlBatch::capacity(self : VoiceControlBatch[K]) -> Int32 {
   self.indices.length()
+}
+
+///|
+/// Whether this batch has reached its capacity.
+pub fn[K] VoiceControlBatch::is_full(self : VoiceControlBatch[K]) -> Bool {
+  self.len >= self.indices.length()
+}
+
+///|
+/// Whether a write exceeded this batch's capacity since its last `clear`.
+pub fn[K] VoiceControlBatch::is_overflowed(self : VoiceControlBatch[K]) -> Bool {
+  self.overflowed
 }
 
 ///|
@@ -755,7 +770,7 @@ pub struct VoicePool[K] {
   priv mut pool_slots : FixedArray[ParamHandle[K]?]
   priv mut pool_mix_masks : FixedArray[UInt32]
   /// A note's onset values for the graph, staged by the slots of `patch`.
-  priv mut onset : ControlUpdate[K]
+  priv mut onset : ControlBatch[K]
   /// A note's onset values for the mixer strip (Gain, Pan, ReverbSend, DelaySend, Duck).
   priv onset_mix_values : FixedArray[Double]
   priv onset_mix_present : FixedArray[Bool]
@@ -810,8 +825,8 @@ fn[K : Eq] prepare_voicings(
 
 ///|
 /// A batch taking one write for each key `patch` binds.
-fn[K] onset_batch(patch : Patch[K]) -> ControlUpdate[K] {
-  ControlUpdate(capacity=patch.bindings().keys().length()) catch {
+fn[K] onset_batch(patch : Patch[K]) -> ControlBatch[K] {
+  ControlBatch(capacity=patch.bindings().keys().length()) catch {
     NegativeCapacity(_) => abort("a key count is not negative")
   }
 }
@@ -1061,7 +1076,7 @@ fn[K : Eq, S] VoicePool::stage_note_on(
       let raw = value.unwrap_or(0.0)
       let mask = voicing.mix_masks[index]
       if voicing.slots[index] is Some(handle) {
-        ignore(onset.set(handle, raw))
+        onset.set(handle, raw)
       }
       if mask != 0U {
         if first_rejected_mix_param(mask, raw) is Some(param) {
@@ -1079,7 +1094,7 @@ fn[K : Eq, S] VoicePool::stage_note_on(
     }
   }
   if voicing.gate is Some(gate) {
-    ignore(onset.gate_on(gate))
+    onset.gate_on(gate)
   }
   if !(voicing.graph.check(onset) is Applied) {
     ignore(self.refusal.refused_by(voicing.graph))
@@ -1301,7 +1316,7 @@ pub fn[K] VoiceSelection::length(self : VoiceSelection[K]) -> Int32 {
 fn[K] VoicePool::check_voice_update(
   self : VoicePool[K],
   slot : VoiceSlot[K],
-  batch : VoiceControlUpdate[K],
+  batch : VoiceControlBatch[K],
 ) -> VoiceStatus {
   if batch.overflowed {
     return self.refusal.overflow()
@@ -1342,7 +1357,7 @@ fn[K] VoicePool::check_voice_update(
 fn[K] VoicePool::apply_validated_update(
   self : VoicePool[K],
   slot : VoiceSlot[K],
-  batch : VoiceControlUpdate[K],
+  batch : VoiceControlBatch[K],
 ) -> Unit {
   for entry in 0..<batch.len {
     let idx = batch.indices[entry]
@@ -1366,7 +1381,7 @@ fn[K] VoicePool::apply_validated_update(
 /// patch takes each handle's key as its own patch binds it. Allocates nothing.
 pub fn[K] VoiceSelection::apply(
   self : VoiceSelection[K],
-  batch : VoiceControlUpdate[K],
+  batch : VoiceControlBatch[K],
 ) -> VoiceStatus {
   let pool = self.pool
   for index, chosen in self.chosen {
@@ -1436,7 +1451,7 @@ pub fn[K : Eq] VoicePool::set(
 pub fn[K] VoicePool::apply(
   self : VoicePool[K],
   handle : VoiceHandle,
-  batch : VoiceControlUpdate[K],
+  batch : VoiceControlBatch[K],
 ) -> VoiceStatus {
   guard self.sounding_slot(handle) is Some(slot) else {
     return self.refusal.stale(handle)
