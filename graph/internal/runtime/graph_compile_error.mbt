@@ -66,7 +66,7 @@ fn build_graph_program(
   )
   for index in 0..<nodes.length() {
     if marks[index] == 0 {
-      raise PatchCompileError::UnreachableNode(node_id(index))
+      raise PatchCompileError::UnreachableNode(node=node_id(index))
     }
   }
   let topo_map = FixedArray::make(nodes.length(), 0)
@@ -154,10 +154,10 @@ fn invalid_params(
     guard !domain.admits_at(value, sample_rate) else { continue }
     return Some(
       PatchCompileError::InvalidParamValue(
-        node_id(index),
-        node.kind(),
-        param,
-        value,
+        node=node_id(index),
+        kind=node.kind(),
+        param~,
+        value~,
       ),
     )
   }

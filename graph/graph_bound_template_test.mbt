@@ -30,7 +30,7 @@ test "prop: a gain default exists exactly when its authored inverse replays the 
       _ => (Linear, sign * gen.between(0.1, 2.0), 3.5)
     }
     let template : @graph.Patch[Int32] = @graph.Patch::build(p => {
-      p.constant(1.0).gain(amount, bind=@graph.ParamBind(0, scale~, unit~))
+      p.constant(1.0).gain(p.bind(0, default=amount, scale~, unit~))
     }) catch {
       _ => return false
     }
@@ -74,7 +74,7 @@ test "prop: constant and clip defaults replay an accepted value with the same si
         if param is Value {
           p.param(0, default=value, scale~, unit~).clip(2.0)
         } else {
-          p.constant(3.0).clip(value, bind=@graph.ParamBind(0, scale~, unit~))
+          p.constant(3.0).clip(p.bind(0, default=value, scale~, unit~))
         }
       })
       let dsp = @graph.PatchRuntime(template, ctx)
@@ -110,13 +110,13 @@ test "prop: a shared key takes only its primary default, but writes must satisfy
           if gain_first {
             p
             .constant(1.0)
-            .gain(amount, bind=@graph.ParamBind(0, scale~))
-            .pan(initial_pan, bind=@graph.ParamBind(0))
+            .gain(p.bind(0, default=amount, scale~))
+            .pan(p.bind(0, default=initial_pan))
           } else {
             p
             .constant(1.0)
-            .pan(initial_pan, bind=@graph.ParamBind(0))
-            .gain(amount, bind=@graph.ParamBind(0, scale~))
+            .pan(p.bind(0, default=initial_pan))
+            .gain(p.bind(0, default=amount, scale~))
           }
         }) catch {
           _ => return false
@@ -191,7 +191,7 @@ test "a gate opens its envelope when eliminated nodes are positioned before it" 
       sustain=0.5,
       release=0.004,
     )
-    level.apply_envelope(env, level=1.0)
+    level.shaped_by(env, level=1.0)
   })
   // Folding `0.5 * 0.5` eliminates intermediate constants before `env`.
   let folded_patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
@@ -204,7 +204,7 @@ test "a gate opens its envelope when eliminated nodes are positioned before it" 
       sustain=0.5,
       release=0.004,
     )
-    level.apply_envelope(env, level=1.0)
+    level.shaped_by(env, level=1.0)
   })
   let reference = dsp_rig(@graph.PatchRuntime(ref_patch, ctx), ctx)
   let folded = dsp_rig(@graph.PatchRuntime(folded_patch, ctx), ctx)

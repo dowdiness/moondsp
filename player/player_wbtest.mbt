@@ -228,7 +228,7 @@ test "a player counts the non-finite samples its voices' graphs replaced" {
     try! VoicePatch::build(voices=1, b => {
       let loud = b
         .constant(1.0e308)
-        .gain(1.0, bind=@moondsp.ParamBind(Note, unit=MidiToHz))
+        .gain(b.bind(Note, default=1.0, unit=MidiToHz))
       let env = b.adsr(
         attack=0.01,
         decay=0.1,
@@ -447,7 +447,7 @@ test "a custom note template plays through the player with Note on its oscillato
         release=0.02,
         gate=b.gate(Gate),
       )
-      (osc + noise).apply_envelope(env, level=1.0).clip(0.5)
+      (osc + noise).shaped_by(env, level=1.0).clip(0.5)
     })
   }
   let low = rendered_with(() => layered(7), "note(\"60\")")
@@ -480,31 +480,23 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
         waveform=Saw,
       )
       let env = b.adsr(
-        attack=0.01,
-        decay=0.1,
-        sustain=0.7,
-        release=0.3,
+        attack=b.bind(Attack, default=0.01),
+        decay=b.bind(Decay, default=0.1),
+        sustain=b.bind(Sustain, default=0.7),
+        release=b.bind(Release, default=0.3),
         gate=b.gate(Gate),
-        attack_bind=@moondsp.ParamBind(Attack),
-        decay_bind=@moondsp.ParamBind(Decay),
-        sustain_bind=@moondsp.ParamBind(Sustain),
-        release_bind=@moondsp.ParamBind(Release),
       )
       let lpf = osc.biquad(
         mode=@moondsp.BiquadMode::LowPass,
-        cutoff_hz=8000.0,
-        q=2.0,
-        cutoff_bind=@moondsp.ParamBind(LowpassCutoff),
-        q_bind=@moondsp.ParamBind(LowpassResonance),
+        cutoff_hz=b.bind(LowpassCutoff, default=8000.0),
+        q=b.bind(LowpassResonance, default=2.0),
       )
       let hpf = lpf.biquad(
         mode=@moondsp.BiquadMode::HighPass,
-        cutoff_hz=20.0,
-        q=0.707,
-        cutoff_bind=@moondsp.ParamBind(HighpassCutoff),
-        q_bind=@moondsp.ParamBind(HighpassResonance),
+        cutoff_hz=b.bind(HighpassCutoff, default=20.0),
+        q=b.bind(HighpassResonance, default=0.707),
       )
-      hpf.apply_envelope(env, level=1.0).gain(1.0)
+      hpf.shaped_by(env, level=1.0).gain(1.0)
     })
   }
   // Mini's envelope, filter and voice-frame controls all move.
@@ -555,7 +547,7 @@ test "a player names the instrument whose template makes no pool, apart from the
   // No note would open or close the envelope.
   let ungated = try! @moondsp.Patch::build(b => {
     let env = b.adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3)
-    b.sine(b.constant(440.0)).apply_envelope(env)
+    b.sine(b.constant(440.0)).shaped_by(env)
   })
   let ungated_sounds = Sounds::new(
     drum=test_drum,
@@ -594,7 +586,7 @@ test "Sounds::new parses voice parameters and rejects invalid fields or non-posi
     param : @moondsp.NodeParam,
     value : Double,
   ) => {
-    error is InvalidPatch(InvalidParamValue(_, p, v)) &&
+    error is InvalidPatch(InvalidParamValue(param=p, value=v, ..)) &&
     p == param &&
     v == value
   }
@@ -723,7 +715,7 @@ fn enveloped_voice(
       release=0.02,
       gate=b.gate(Gate),
     )
-    source.apply_envelope(env, level=0.4)
+    source.shaped_by(env, level=0.4)
   })
 }
 
@@ -847,8 +839,7 @@ test "FM: Note sets the carrier, the modulator and the depth at their ratios" {
           modulator.gain(0.0)
         } else {
           modulator.gain(
-            0.0,
-            bind=@moondsp.ParamBind(Note, unit=MidiToHz, scale=2.0 * index),
+            b.bind(Note, default=0.0, unit=MidiToHz, scale=2.0 * index),
           )
         }
         b.oscillator(carrier + depth, waveform=Sine)
@@ -912,7 +903,7 @@ fn player_output_is_finite(seed : Int32) -> Bool raise {
         release=0.02,
         gate=b.gate(Gate),
       )
-      tone.apply_envelope(env, level=1.0)
+      tone.shaped_by(env, level=1.0)
     })
   }
   let samples = rendered_with(

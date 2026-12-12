@@ -3,13 +3,13 @@
 #derive(Debug, Eq)
 pub(all) suberror PatchError {
   /// The node's parameter value lies outside its domain at every sample rate.
-  InvalidParamValue(Int32, NodeParam, Double)
+  InvalidParamValue(node~ : Int32, param~ : NodeParam, value~ : Double)
   /// The binding's scale on a graph parameter is zero or not finite.
-  InvalidScale(Int32)
+  InvalidScale(binding~ : Int32)
   /// The binding targets a node that optimization eliminated.
-  OrphanBinding(Int32, Int32)
+  OrphanBinding(binding~ : Int32, node~ : Int32)
   /// A key was bound to both a gate and a numeric parameter/value target.
-  MixedGateAndParamBinding(Int32)
+  MixedGateAndParamBinding(binding~ : Int32)
   CrossBuilderSignal
   InvalidRemapRange
 }
@@ -77,8 +77,89 @@ pub fn[K1, K2] Patch::same_topology(
 }
 
 // ---------------------------------------------------------------------------
-// PatchBuilder & Signal — variable-wired authoring with operator overloading
+// PatchBuilder, Signal, SettingInput & FreqInput
 // ---------------------------------------------------------------------------
+
+///|
+/// Unique heap-allocated identity token per `PatchBuilder` instance, used to
+/// verify builder ownership across sealed trait objects without global state.
+priv struct BuilderToken {
+  mut _nonce : Int32
+}
+
+///|
+priv struct StagedBind[K] {
+  key : K
+  default : Double?
+  unit : ControlUnit
+  scale : Double
+}
+
+///|
+priv enum SettingKind {
+  Fixed(Double)
+  Bound(token~ : BuilderToken, slot~ : Int32)
+}
+
+///|
+/// Opaque resolved setting payload returned by sealed `SettingInput` impls.
+pub struct SettingSpec {
+  priv kind : SettingKind
+}
+
+///|
+/// Sealed trait for patch node parameter inputs: accepts either a literal
+/// `Double` (fixed parameter) or a `BoundParam` created by `PatchBuilder::bind`.
+pub trait SettingInput {
+  fn to_setting_spec(Self) -> SettingSpec
+}
+
+///|
+pub impl SettingInput for Double with fn to_setting_spec(self) {
+  { kind: Fixed(self), }
+}
+
+///|
+/// Opaque parameter binding handle created by `PatchBuilder::bind`. Pass to
+/// any node parameter accepting `&SettingInput`. Unused bindings are ignored.
+pub struct BoundParam {
+  priv token : BuilderToken
+  priv slot : Int32
+}
+
+///|
+pub impl SettingInput for BoundParam with fn to_setting_spec(self) {
+  { kind: Bound(token=self.token, slot=self.slot), }
+}
+
+///|
+priv enum FreqKind {
+  Hz(Double)
+  SignalRef(token~ : BuilderToken, id~ : Int32?)
+}
+
+///|
+/// Opaque resolved frequency payload returned by sealed `FreqInput` impls.
+pub struct FreqSpec {
+  priv kind : FreqKind
+}
+
+///|
+/// Sealed trait for oscillator frequency inputs: accepts either a fixed
+/// frequency in Hz (`Double`) or a dynamic `Signal[K]`.
+pub trait FreqInput {
+  fn to_freq_spec(Self) -> FreqSpec
+}
+
+///|
+pub impl FreqInput for Double with fn to_freq_spec(self) {
+  { kind: Hz(self), }
+}
+
+///|
+pub impl[K] FreqInput for Signal[K] with fn to_freq_spec(self) {
+  { kind: SignalRef(token=self.builder.token, id=self.id), }
+}
 
 ///|
 priv enum BuilderNodeSpec {
@@ -88,7 +169,7 @@ priv enum BuilderNodeSpec {
   Oscillator(Int32, Waveform, Int32?)
   Noise(UInt32)
   Adsr(Double, Double, Double, Double)
-  SamplePlayer(Double, Double, Double, Double?, Double?)
+  SamplePlayer(Double, Double, Double, Double?, Double?, Double?)
   Mix(Int32, Int32)
   Mul(Int32, Int32)
   Gain(Int32, Double)
@@ -109,11 +190,13 @@ priv enum PendingBinding[K] {
 ///|
 /// Synchronous builder passed to `Patch::build` / `Patch::build_stereo`. Nodes
 /// are wired by `Signal[K]` variable reference; control-rate parameters are
-/// introduced via `b.param(...)`, typed gate sources via `b.gate(...)`, and
-/// node parameter bindings via `.bind(...)`.
+/// introduced via `p.param(...)`, typed gate sources via `p.gate(...)`, and
+/// node parameter bindings via `p.bind(...)`.
 pub struct PatchBuilder[K] {
+  priv token : BuilderToken
   priv nodes : Array[BuilderNodeSpec]
   priv mut materialized_count : Int32
+  priv staged_binds : Array[StagedBind[K]]
   priv bindings : Array[PendingBinding[K]]
   priv mut error : PatchError?
 }
@@ -121,8 +204,8 @@ pub struct PatchBuilder[K] {
 ///|
 /// A mono (1-channel) signal reference inside `Patch::build` or
 /// `Patch::build_stereo`. Supports `+` (mix), `*` (multiply),
-/// `-` (invert / subtract), fluent mono processing methods, `pan` into a
-/// `StereoSignal[K]`, and inline control bindings.
+/// `-` (invert / subtract), fluent mono processing methods, and `pan` into a
+/// `StereoSignal[K]`.
 pub struct Signal[K] {
   priv builder : PatchBuilder[K]
   priv id : Int32?
@@ -147,44 +230,69 @@ pub struct GateSignal[K] {
 }
 
 ///|
-/// Typed parameter binding passed directly to node constructors (e.g.
-/// `gain(0.5, bind=ParamBind(Gain))` or
-/// `lowpass(cutoff_hz=800.0, q=1.0, cutoff_bind=ParamBind(Lpf))`).
-/// Because each node constructor only accepts bindings for parameters it owns,
-/// invalid parameter-for-node and duplicate parameter bindings are
-/// unrepresentable at compile time.
-#derive(Debug, Eq)
-pub struct ParamBind[K] {
-  key : K
-  unit : ControlUnit
-  scale : Double
-}
-
-///|
-pub extend ParamBind with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend ParamBind with Eq::{not_equal, equal}
-
-///|
-/// Construct a typed parameter binding for `key` with optional unit conversion
-/// and scale factor.
-pub fn[K] ParamBind::ParamBind(
+/// Declare a node parameter binding for `key`. Pass the returned `BoundParam`
+/// to any node parameter accepting `&SettingInput`. When `default` is omitted,
+/// the target node uses its documented per-parameter default.
+pub fn[K] PatchBuilder::bind(
+  self : PatchBuilder[K],
   key : K,
+  default? : Double,
   unit~ : ControlUnit = Linear,
   scale~ : Double = 1.0,
-) -> ParamBind[K] {
-  { key, unit, scale, }
+) -> BoundParam {
+  let slot = self.staged_binds.length()
+  self.staged_binds.push({ key, default, unit, scale, })
+  { token: self.token, slot, }
 }
 
 ///|
-fn[K] PatchBuilder::push_bind(
+fn[K] PatchBuilder::resolve_setting(
+  self : PatchBuilder[K],
+  input : &SettingInput,
+  fallback_default : Double,
+) -> (Double, StagedBind[K]?) {
+  match input.to_setting_spec().kind {
+    Fixed(value) => (value, None)
+    Bound(token~, slot~) => {
+      guard physical_equal(self.token, token) &&
+        slot >= 0 &&
+        slot < self.staged_binds.length() else {
+        self.record_error(CrossBuilderSignal)
+        return (fallback_default, None)
+      }
+      let staged = self.staged_binds[slot]
+      let value = match staged.default {
+        Some(v) => v
+        None => fallback_default
+      }
+      (value, Some(staged))
+    }
+  }
+}
+
+///|
+fn[K] PatchBuilder::resolve_optional_setting(
+  self : PatchBuilder[K],
+  input : &SettingInput?,
+  fallback_default : Double,
+) -> (Double?, StagedBind[K]?) {
+  match input {
+    None => (None, None)
+    Some(setting) => {
+      let (value, staged) = self.resolve_setting(setting, fallback_default)
+      (Some(value), staged)
+    }
+  }
+}
+
+///|
+fn[K] PatchBuilder::attach_bind(
   self : PatchBuilder[K],
   id : Int32?,
   param : NodeParam,
-  bind : ParamBind[K]?,
+  staged : StagedBind[K]?,
 ) -> Unit {
-  if id is Some(node_id) && bind is Some(b) {
+  if id is Some(node_id) && staged is Some(b) {
     self.bindings.push(NodeParam(b.key, node_id, param, b.unit, b.scale))
   }
 }
@@ -283,8 +391,15 @@ fn materialize_indexed_node(
     Noise(seed) => @model.DspNode::noise(seed)
     Adsr(attack, decay, sustain, release) =>
       @model.DspNode::adsr(attack~, decay~, sustain~, release~)
-    SamplePlayer(number, pitch, speed, begin, end) =>
-      @model.DspNode::sample_player(number~, pitch~, speed~, begin?, end?)
+    SamplePlayer(number, pitch, speed, begin, end, loop_samples) =>
+      @model.DspNode::sample_player(
+        number~,
+        pitch~,
+        speed~,
+        begin?,
+        end?,
+        loop_samples?,
+      )
     Mix(a, b) => @model.DspNode::mix(dense[a], dense[b])
     Mul(a, b) => @model.DspNode::mul(dense[a], dense[b])
     Gain(input, level) => @model.DspNode::gain(dense[input], level)
@@ -340,7 +455,7 @@ fn[K : Eq] finalize_builder_patch(
     }
     let ir_node = materialize_indexed_node(builder.nodes[i], dense)
     if @model.invalid_param(ir_node) is Some((param, value)) {
-      raise InvalidParamValue(dense[i], param, value)
+      raise InvalidParamValue(node=dense[i], param~, value~)
     }
     ir_nodes.push(ir_node)
   }
@@ -376,8 +491,10 @@ pub fn[K : Eq] Patch::build(
   f : (PatchBuilder[K]) -> Signal[K],
 ) -> Patch[K] raise PatchError {
   let builder : PatchBuilder[K] = {
+    token: { _nonce: 0, },
     nodes: [],
     materialized_count: 0,
+    staged_binds: [],
     bindings: [],
     error: None,
   }
@@ -393,8 +510,10 @@ pub fn[K : Eq] Patch::build_stereo(
   f : (PatchBuilder[K]) -> StereoSignal[K],
 ) -> Patch[K] raise PatchError {
   let builder : PatchBuilder[K] = {
+    token: { _nonce: 0, },
     nodes: [],
     materialized_count: 0,
+    staged_binds: [],
     bindings: [],
     error: None,
   }
@@ -455,16 +574,26 @@ pub fn[K] PatchBuilder::feedback(
 }
 
 ///|
-/// Oscillator driven by frequency `Signal[K]` (constant, control-rate, or
-/// audio-rate) and optional phase modulation `Signal[K]`.
+/// Oscillator driven by frequency `&FreqInput` (fixed Hz `Double` or dynamic
+/// `Signal[K]`) and optional phase modulation `Signal[K]`.
 pub fn[K] PatchBuilder::oscillator(
   self : PatchBuilder[K],
-  freq : Signal[K],
+  freq : &FreqInput,
   waveform~ : Waveform,
   phase? : Signal[K],
 ) -> Signal[K] {
-  guard physical_equal(self, freq.builder) && freq.id is Some(freq_id) else {
-    return self.fail_signal(CrossBuilderSignal)
+  let freq_id = match freq.to_freq_spec().kind {
+    Hz(hz) =>
+      match self.constant(hz).id {
+        Some(id) => id
+        None => return self.fail_signal(CrossBuilderSignal)
+      }
+    SignalRef(token~, id~) => {
+      guard physical_equal(self.token, token) && id is Some(fid) else {
+        return self.fail_signal(CrossBuilderSignal)
+      }
+      fid
+    }
   }
   let phase_id : Int32? = match phase {
     None => None
@@ -478,40 +607,40 @@ pub fn[K] PatchBuilder::oscillator(
 }
 
 ///|
-/// Sine oscillator driven by frequency `Signal[K]` (and optional phase modulation).
+/// Sine oscillator driven by frequency `&FreqInput` (fixed Hz or `Signal[K]`).
 pub fn[K] PatchBuilder::sine(
   self : PatchBuilder[K],
-  freq : Signal[K],
+  freq : &FreqInput,
   phase? : Signal[K],
 ) -> Signal[K] {
   self.oscillator(freq, waveform=Sine, phase?)
 }
 
 ///|
-/// Sawtooth oscillator driven by frequency `Signal[K]` (and optional phase modulation).
+/// Sawtooth oscillator driven by frequency `&FreqInput` (fixed Hz or `Signal[K]`).
 pub fn[K] PatchBuilder::saw(
   self : PatchBuilder[K],
-  freq : Signal[K],
+  freq : &FreqInput,
   phase? : Signal[K],
 ) -> Signal[K] {
   self.oscillator(freq, waveform=Saw, phase?)
 }
 
 ///|
-/// Square oscillator driven by frequency `Signal[K]` (and optional phase modulation).
+/// Square oscillator driven by frequency `&FreqInput` (fixed Hz or `Signal[K]`).
 pub fn[K] PatchBuilder::square(
   self : PatchBuilder[K],
-  freq : Signal[K],
+  freq : &FreqInput,
   phase? : Signal[K],
 ) -> Signal[K] {
   self.oscillator(freq, waveform=Square, phase?)
 }
 
 ///|
-/// Triangle oscillator driven by frequency `Signal[K]` (and optional phase modulation).
+/// Triangle oscillator driven by frequency `&FreqInput` (fixed Hz or `Signal[K]`).
 pub fn[K] PatchBuilder::triangle(
   self : PatchBuilder[K],
-  freq : Signal[K],
+  freq : &FreqInput,
   phase? : Signal[K],
 ) -> Signal[K] {
   self.oscillator(freq, waveform=Triangle, phase?)
@@ -529,19 +658,21 @@ pub fn[K] PatchBuilder::noise(
 ///|
 /// ADSR envelope generator; times are in seconds and sustain is in `0.0..1.0`.
 /// Pass `gate` from `PatchBuilder::gate(key)` to bind its gate directly.
+/// Omitted or unbound defaults: `attack=0.0`, `decay=0.0`, `sustain=1.0`,
+/// `release=0.0`.
 pub fn[K] PatchBuilder::adsr(
   self : PatchBuilder[K],
   gate? : GateSignal[K],
-  attack~ : Double,
-  decay~ : Double,
-  sustain~ : Double,
-  release~ : Double,
-  attack_bind? : ParamBind[K],
-  decay_bind? : ParamBind[K],
-  sustain_bind? : ParamBind[K],
-  release_bind? : ParamBind[K],
+  attack~ : &SettingInput = 0.0,
+  decay~ : &SettingInput = 0.0,
+  sustain~ : &SettingInput = 1.0,
+  release~ : &SettingInput = 0.0,
 ) -> Signal[K] {
-  let signal = self.add_node(Adsr(attack, decay, sustain, release))
+  let (attack_v, attack_b) = self.resolve_setting(attack, 0.0)
+  let (decay_v, decay_b) = self.resolve_setting(decay, 0.0)
+  let (sustain_v, sustain_b) = self.resolve_setting(sustain, 1.0)
+  let (release_v, release_b) = self.resolve_setting(release, 0.0)
+  let signal = self.add_node(Adsr(attack_v, decay_v, sustain_v, release_v))
   if gate is Some(g) {
     if !physical_equal(self, g.builder) {
       self.record_error(CrossBuilderSignal)
@@ -549,36 +680,41 @@ pub fn[K] PatchBuilder::adsr(
       self.bindings.push(NodeGate(g.key, id))
     }
   }
-  self.push_bind(signal.id, Attack, attack_bind)
-  self.push_bind(signal.id, Decay, decay_bind)
-  self.push_bind(signal.id, Sustain, sustain_bind)
-  self.push_bind(signal.id, Release, release_bind)
+  self.attach_bind(signal.id, Attack, attack_b)
+  self.attach_bind(signal.id, Decay, decay_b)
+  self.attach_bind(signal.id, Sustain, sustain_b)
+  self.attach_bind(signal.id, Release, release_b)
   signal
 }
 
 ///|
 /// Sample player reading from the compile context's `SampleStore`.
+/// Omitted or unbound defaults: `number=0.0`, `pitch=60.0`, `speed=1.0`,
+/// `begin=0.0`, `end=1.0`, `loop_samples=0.0`.
 pub fn[K] PatchBuilder::sample_player(
   self : PatchBuilder[K],
-  number~ : Double,
-  pitch~ : Double,
-  speed~ : Double,
-  begin? : Double,
-  end? : Double,
-  number_bind? : ParamBind[K],
-  pitch_bind? : ParamBind[K],
-  speed_bind? : ParamBind[K],
-  begin_bind? : ParamBind[K],
-  end_bind? : ParamBind[K],
-  loop_samples_bind? : ParamBind[K],
+  number~ : &SettingInput = 0.0,
+  pitch~ : &SettingInput = 60.0,
+  speed~ : &SettingInput = 1.0,
+  begin? : &SettingInput,
+  end? : &SettingInput,
+  loop_samples? : &SettingInput,
 ) -> Signal[K] {
-  let signal = self.add_node(SamplePlayer(number, pitch, speed, begin, end))
-  self.push_bind(signal.id, Sample, number_bind)
-  self.push_bind(signal.id, Pitch, pitch_bind)
-  self.push_bind(signal.id, Speed, speed_bind)
-  self.push_bind(signal.id, Begin, begin_bind)
-  self.push_bind(signal.id, End, end_bind)
-  self.push_bind(signal.id, LoopSamples, loop_samples_bind)
+  let (number_v, number_b) = self.resolve_setting(number, 0.0)
+  let (pitch_v, pitch_b) = self.resolve_setting(pitch, 60.0)
+  let (speed_v, speed_b) = self.resolve_setting(speed, 1.0)
+  let (begin_v, begin_b) = self.resolve_optional_setting(begin, 0.0)
+  let (end_v, end_b) = self.resolve_optional_setting(end, 1.0)
+  let (loop_v, loop_b) = self.resolve_optional_setting(loop_samples, 0.0)
+  let signal = self.add_node(
+    SamplePlayer(number_v, pitch_v, speed_v, begin_v, end_v, loop_v),
+  )
+  self.attach_bind(signal.id, Sample, number_b)
+  self.attach_bind(signal.id, Pitch, pitch_b)
+  self.attach_bind(signal.id, Speed, speed_b)
+  self.attach_bind(signal.id, Begin, begin_b)
+  self.attach_bind(signal.id, End, end_b)
+  self.attach_bind(signal.id, LoopSamples, loop_b)
   signal
 }
 
@@ -617,131 +753,131 @@ pub impl[K] Sub for Signal[K] with fn sub(self, other) {
 }
 
 ///|
-/// Scale signal amplitude by `level`.
-pub fn[K] Signal::gain(
-  self : Signal[K],
-  level : Double,
-  bind? : ParamBind[K],
-) -> Signal[K] {
+/// Scale signal amplitude by `level` (default `1.0` when bound without default).
+pub fn[K] Signal::gain(self : Signal[K], level : &SettingInput) -> Signal[K] {
   guard self.id is Some(id) else { return self }
-  let out = self.builder.add_node(Gain(id, level))
-  self.builder.push_bind(out.id, Gain, bind)
+  let (level_v, level_b) = self.builder.resolve_setting(level, 1.0)
+  let out = self.builder.add_node(Gain(id, level_v))
+  self.builder.attach_bind(out.id, Gain, level_b)
   out
 }
 
 ///|
-/// Shape this signal's amplitude with `envelope` at peak `level` (defaults to `1.0`).
-pub fn[K] Signal::apply_envelope(
+/// Shape this signal's amplitude with `envelope` at peak `level` (defaults to
+/// `1.0`).
+pub fn[K] Signal::shaped_by(
   self : Signal[K],
   envelope : Signal[K],
-  level~ : Double = 1.0,
-  bind? : ParamBind[K],
+  level~ : &SettingInput = 1.0,
 ) -> Signal[K] {
   guard physical_equal(self.builder, envelope.builder) &&
     self.id is Some(a) &&
     envelope.id is Some(e) else {
     return self.builder.fail_signal(CrossBuilderSignal)
   }
-  let out = self.builder.add_node(EnvelopeGain(a, e, level))
-  self.builder.push_bind(out.id, Gain, bind)
+  let (level_v, level_b) = self.builder.resolve_setting(level, 1.0)
+  let out = self.builder.add_node(EnvelopeGain(a, e, level_v))
+  self.builder.attach_bind(out.id, Gain, level_b)
   out
 }
 
 ///|
 /// Filter the signal through a biquad filter.
+/// Unbound/omitted defaults: `cutoff_hz=1000.0`, `q=0.707`.
 pub fn[K] Signal::biquad(
   self : Signal[K],
   mode~ : BiquadMode,
-  cutoff_hz~ : Double,
-  q~ : Double,
-  cutoff_bind? : ParamBind[K],
-  q_bind? : ParamBind[K],
+  cutoff_hz~ : &SettingInput,
+  q~ : &SettingInput = 0.707,
 ) -> Signal[K] {
   guard self.id is Some(id) else { return self }
-  let out = self.builder.add_node(Biquad(id, mode, cutoff_hz, q))
-  self.builder.push_bind(out.id, Cutoff, cutoff_bind)
-  self.builder.push_bind(out.id, Q, q_bind)
+  let (cutoff_v, cutoff_b) = self.builder.resolve_setting(cutoff_hz, 1000.0)
+  let (q_v, q_b) = self.builder.resolve_setting(q, 0.707)
+  let out = self.builder.add_node(Biquad(id, mode, cutoff_v, q_v))
+  self.builder.attach_bind(out.id, Cutoff, cutoff_b)
+  self.builder.attach_bind(out.id, Q, q_b)
   out
 }
 
 ///|
-/// Low-pass biquad filter.
+/// Low-pass biquad filter (`cutoff_hz` defaults to `1000.0`, `q` to `0.707`).
 pub fn[K] Signal::lowpass(
   self : Signal[K],
-  cutoff_hz~ : Double,
-  q~ : Double,
-  cutoff_bind? : ParamBind[K],
-  q_bind? : ParamBind[K],
+  cutoff_hz~ : &SettingInput,
+  q~ : &SettingInput = 0.707,
 ) -> Signal[K] {
-  self.biquad(mode=LowPass, cutoff_hz~, q~, cutoff_bind?, q_bind?)
+  self.biquad(mode=LowPass, cutoff_hz~, q~)
 }
 
 ///|
-/// High-pass biquad filter.
+/// High-pass biquad filter (`cutoff_hz` defaults to `1000.0`, `q` to `0.707`).
 pub fn[K] Signal::highpass(
   self : Signal[K],
-  cutoff_hz~ : Double,
-  q~ : Double,
-  cutoff_bind? : ParamBind[K],
-  q_bind? : ParamBind[K],
+  cutoff_hz~ : &SettingInput,
+  q~ : &SettingInput = 0.707,
 ) -> Signal[K] {
-  self.biquad(mode=HighPass, cutoff_hz~, q~, cutoff_bind?, q_bind?)
+  self.biquad(mode=HighPass, cutoff_hz~, q~)
 }
 
 ///|
-/// Band-pass biquad filter.
+/// Band-pass biquad filter (`cutoff_hz` defaults to `1000.0`, `q` to `0.707`).
 pub fn[K] Signal::bandpass(
   self : Signal[K],
-  cutoff_hz~ : Double,
-  q~ : Double,
-  cutoff_bind? : ParamBind[K],
-  q_bind? : ParamBind[K],
+  cutoff_hz~ : &SettingInput,
+  q~ : &SettingInput = 0.707,
 ) -> Signal[K] {
-  self.biquad(mode=BandPass, cutoff_hz~, q~, cutoff_bind?, q_bind?)
+  self.biquad(mode=BandPass, cutoff_hz~, q~)
 }
 
 ///|
 /// Fixed delay line; times are in seconds.
+/// Unbound defaults: `delay_s=max_delay_s`, `feedback=0.0`.
 pub fn[K] Signal::delay(
   self : Signal[K],
-  max_delay~ : Double,
-  delay? : Double,
-  feedback? : Double,
-  delay_bind? : ParamBind[K],
-  feedback_bind? : ParamBind[K],
+  max_delay_s~ : Double,
+  delay_s? : &SettingInput,
+  feedback? : &SettingInput,
 ) -> Signal[K] {
   guard self.id is Some(id) else { return self }
-  let out = self.builder.add_node(Delay(id, max_delay, delay, feedback))
-  self.builder.push_bind(out.id, Feedback, feedback_bind)
-  self.builder.push_bind(out.id, DelayTime, delay_bind)
+  let (delay_v, delay_b) = self.builder.resolve_optional_setting(
+    delay_s, max_delay_s,
+  )
+  let (feedback_v, feedback_b) = self.builder.resolve_optional_setting(
+    feedback, 0.0,
+  )
+  let out = self.builder.add_node(Delay(id, max_delay_s, delay_v, feedback_v))
+  self.builder.attach_bind(out.id, Feedback, feedback_b)
+  self.builder.attach_bind(out.id, DelayTime, delay_b)
   out
 }
 
 ///|
-/// Hard-clip the signal symmetrically at `±threshold`.
+/// Hard-clip the signal symmetrically at `±threshold` (default `1.0` when bound
+/// without default).
 pub fn[K] Signal::clip(
   self : Signal[K],
-  threshold : Double,
-  bind? : ParamBind[K],
+  threshold : &SettingInput,
 ) -> Signal[K] {
   guard self.id is Some(id) else { return self }
-  let out = self.builder.add_node(Clip(id, threshold))
-  self.builder.push_bind(out.id, Threshold, bind)
+  let (threshold_v, threshold_b) = self.builder.resolve_setting(threshold, 1.0)
+  let out = self.builder.add_node(Clip(id, threshold_v))
+  self.builder.attach_bind(out.id, Threshold, threshold_b)
   out
 }
 
 ///|
-/// Pan a mono signal to stereo (`-1.0` left, `0.0` center, `1.0` right).
+/// Pan a mono signal to stereo (`-1.0` left, `0.0` center, `1.0` right;
+/// defaults to `0.0` when bound without default).
 pub fn[K] Signal::pan(
   self : Signal[K],
-  position : Double,
-  bind? : ParamBind[K],
+  position : &SettingInput,
 ) -> StereoSignal[K] {
   guard self.id is Some(id) else {
     return self.builder.fail_stereo_signal(CrossBuilderSignal)
   }
-  let out = self.builder.add_stereo_node(Pan(id, position))
-  self.builder.push_bind(out.id, Position, bind)
+  let (position_v, position_b) = self.builder.resolve_setting(position, 0.0)
+  let out = self.builder.add_stereo_node(Pan(id, position_v))
+  self.builder.attach_bind(out.id, Position, position_b)
   out
 }
 
@@ -807,97 +943,104 @@ pub impl[K] Neg for StereoSignal[K] with fn neg(self) {
 }
 
 ///|
-/// Scale both stereo channels by `level`.
+/// Scale both stereo channels by `level` (default `1.0` when bound without
+/// default).
 pub fn[K] StereoSignal::gain(
   self : StereoSignal[K],
-  level : Double,
-  bind? : ParamBind[K],
+  level : &SettingInput,
 ) -> StereoSignal[K] {
   guard self.id is Some(id) else { return self }
-  let out = self.builder.add_stereo_node(Gain(id, level))
-  self.builder.push_bind(out.id, Gain, bind)
+  let (level_v, level_b) = self.builder.resolve_setting(level, 1.0)
+  let out = self.builder.add_stereo_node(Gain(id, level_v))
+  self.builder.attach_bind(out.id, Gain, level_b)
   out
 }
 
 ///|
 /// Filter both stereo channels through a matched biquad filter pair.
+/// Unbound/omitted defaults: `cutoff_hz=1000.0`, `q=0.707`.
 pub fn[K] StereoSignal::biquad(
   self : StereoSignal[K],
   mode~ : BiquadMode,
-  cutoff_hz~ : Double,
-  q~ : Double,
-  cutoff_bind? : ParamBind[K],
-  q_bind? : ParamBind[K],
+  cutoff_hz~ : &SettingInput,
+  q~ : &SettingInput = 0.707,
 ) -> StereoSignal[K] {
   guard self.id is Some(id) else { return self }
-  let out = self.builder.add_stereo_node(Biquad(id, mode, cutoff_hz, q))
-  self.builder.push_bind(out.id, Cutoff, cutoff_bind)
-  self.builder.push_bind(out.id, Q, q_bind)
+  let (cutoff_v, cutoff_b) = self.builder.resolve_setting(cutoff_hz, 1000.0)
+  let (q_v, q_b) = self.builder.resolve_setting(q, 0.707)
+  let out = self.builder.add_stereo_node(Biquad(id, mode, cutoff_v, q_v))
+  self.builder.attach_bind(out.id, Cutoff, cutoff_b)
+  self.builder.attach_bind(out.id, Q, q_b)
   out
 }
 
 ///|
-/// Stereo low-pass biquad filter.
+/// Stereo low-pass biquad filter (`cutoff_hz` defaults to `1000.0`, `q` to
+/// `0.707`).
 pub fn[K] StereoSignal::lowpass(
   self : StereoSignal[K],
-  cutoff_hz~ : Double,
-  q~ : Double,
-  cutoff_bind? : ParamBind[K],
-  q_bind? : ParamBind[K],
+  cutoff_hz~ : &SettingInput,
+  q~ : &SettingInput = 0.707,
 ) -> StereoSignal[K] {
-  self.biquad(mode=LowPass, cutoff_hz~, q~, cutoff_bind?, q_bind?)
+  self.biquad(mode=LowPass, cutoff_hz~, q~)
 }
 
 ///|
-/// Stereo high-pass biquad filter.
+/// Stereo high-pass biquad filter (`cutoff_hz` defaults to `1000.0`, `q` to
+/// `0.707`).
 pub fn[K] StereoSignal::highpass(
   self : StereoSignal[K],
-  cutoff_hz~ : Double,
-  q~ : Double,
-  cutoff_bind? : ParamBind[K],
-  q_bind? : ParamBind[K],
+  cutoff_hz~ : &SettingInput,
+  q~ : &SettingInput = 0.707,
 ) -> StereoSignal[K] {
-  self.biquad(mode=HighPass, cutoff_hz~, q~, cutoff_bind?, q_bind?)
+  self.biquad(mode=HighPass, cutoff_hz~, q~)
 }
 
 ///|
-/// Stereo band-pass biquad filter.
+/// Stereo band-pass biquad filter (`cutoff_hz` defaults to `1000.0`, `q` to
+/// `0.707`).
 pub fn[K] StereoSignal::bandpass(
   self : StereoSignal[K],
-  cutoff_hz~ : Double,
-  q~ : Double,
-  cutoff_bind? : ParamBind[K],
-  q_bind? : ParamBind[K],
+  cutoff_hz~ : &SettingInput,
+  q~ : &SettingInput = 0.707,
 ) -> StereoSignal[K] {
-  self.biquad(mode=BandPass, cutoff_hz~, q~, cutoff_bind?, q_bind?)
+  self.biquad(mode=BandPass, cutoff_hz~, q~)
 }
 
 ///|
 /// Stereo fixed delay line; times are in seconds.
+/// Unbound defaults: `delay_s=max_delay_s`, `feedback=0.0`.
 pub fn[K] StereoSignal::delay(
   self : StereoSignal[K],
-  max_delay~ : Double,
-  delay? : Double,
-  feedback? : Double,
-  delay_bind? : ParamBind[K],
-  feedback_bind? : ParamBind[K],
+  max_delay_s~ : Double,
+  delay_s? : &SettingInput,
+  feedback? : &SettingInput,
 ) -> StereoSignal[K] {
   guard self.id is Some(id) else { return self }
-  let out = self.builder.add_stereo_node(Delay(id, max_delay, delay, feedback))
-  self.builder.push_bind(out.id, Feedback, feedback_bind)
-  self.builder.push_bind(out.id, DelayTime, delay_bind)
+  let (delay_v, delay_b) = self.builder.resolve_optional_setting(
+    delay_s, max_delay_s,
+  )
+  let (feedback_v, feedback_b) = self.builder.resolve_optional_setting(
+    feedback, 0.0,
+  )
+  let out = self.builder.add_stereo_node(
+    Delay(id, max_delay_s, delay_v, feedback_v),
+  )
+  self.builder.attach_bind(out.id, Feedback, feedback_b)
+  self.builder.attach_bind(out.id, DelayTime, delay_b)
   out
 }
 
 ///|
-/// Hard-clip both stereo channels symmetrically at `±threshold`.
+/// Hard-clip both stereo channels symmetrically at `±threshold` (default `1.0`
+/// when bound without default).
 pub fn[K] StereoSignal::clip(
   self : StereoSignal[K],
-  threshold : Double,
-  bind? : ParamBind[K],
+  threshold : &SettingInput,
 ) -> StereoSignal[K] {
   guard self.id is Some(id) else { return self }
-  let out = self.builder.add_stereo_node(Clip(id, threshold))
-  self.builder.push_bind(out.id, Threshold, bind)
+  let (threshold_v, threshold_b) = self.builder.resolve_setting(threshold, 1.0)
+  let out = self.builder.add_stereo_node(Clip(id, threshold_v))
+  self.builder.attach_bind(out.id, Threshold, threshold_b)
   out
 }

@@ -249,7 +249,8 @@ fn refused_channel_swap_holds(seed : Int32) -> Bool raise {
   let queued = Ok(swap.swap(other, crossfade_samples=gen.next(301))) catch {
     error => Err(error)
   }
-  guard queued is Err(RecompileRejected(WrongChannels(_, active, next))) &&
+  guard queued
+    is Err(RecompileRejected(WrongChannels(expected=active, actual=next, ..))) &&
     active == rig_channels(stereo) &&
     next == rig_channels(!stereo) &&
     swap.channels() == rig_channels(stereo) else {

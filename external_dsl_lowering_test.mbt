@@ -9,7 +9,7 @@ fn valid_external_lowering_patch() -> @moondsp.Patch[String] raise @moondsp.Patc
   @moondsp.Patch::build(p => {
     p
     .oscillator(p.param("freq", default=440.0), waveform=Sine)
-    .gain(0.3, bind=@moondsp.ParamBind("gain"))
+    .gain(p.bind("gain", default=0.3))
   })
 }
 
@@ -71,7 +71,9 @@ test "external DSL lowering contract: compile errors preserve last good runtime"
     .biquad(mode=LowPass, cutoff_hz=30000.0, q=0.707)
   })
   match (Ok(@moondsp.PatchRuntime(template, context)) catch { e => Err(e) }) {
-    Err(@moondsp.PatchCompileError::InvalidParamValue(_, kind, param, value)) => {
+    Err(
+      @moondsp.PatchCompileError::InvalidParamValue(kind~, param~, value~, ..),
+    ) => {
       @debug.assert_eq(kind, @moondsp.NodeKind::Biquad)
       @debug.assert_eq(param, @moondsp.NodeParam::Cutoff)
       @debug.assert_eq(value, 30000.0)

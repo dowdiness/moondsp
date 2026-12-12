@@ -77,7 +77,7 @@ fn keyed_staged(
             Some(
               (
                 UnknownKey,
-                Some(UnknownKey(control.0, entry=Some(batch.length()))),
+                Some(UnknownKey(key=control.0, entry=Some(batch.length()))),
               ),
             )
           error => Some((error, last_rejection()))
@@ -95,9 +95,9 @@ fn rejection_code(
   rejection : @graph.PatchRejection[Int32],
 ) -> @graph.ControlStatus {
   match rejection {
-    UnknownKey(_) => UnknownKey
+    UnknownKey(..) => UnknownKey
     UnknownHandle(_) => UnknownHandle
-    InvalidParamValue(_, _, _, _, ..) => InvalidParamValue
+    InvalidParamValue(..) => InvalidParamValue
     CapacityExceeded => CapacityExceeded
   }
 }
@@ -177,14 +177,20 @@ fn keyed_controls_match_authoring(seed : Int32) -> Bool raise {
       let (key, value) = control
       let of_key = targets.filter(target => target.key == key)
       if of_key.length() == 0 {
-        expected = Some(UnknownKey(key, entry~))
+        expected = Some(UnknownKey(key~, entry~))
         break
       }
       for target in of_key {
         let converted = target.unit.convert(value) * target.scale
         if !in_domain(target.param, converted, false, case_max_delay(case)) {
           expected = Some(
-            InvalidParamValue(key, 0, target.param, converted, entry~),
+            InvalidParamValue(
+              key~,
+              node=0,
+              param=target.param,
+              value=converted,
+              entry~,
+            ),
           )
           break
         }
@@ -205,8 +211,8 @@ fn keyed_controls_match_authoring(seed : Int32) -> Bool raise {
         }
         match (rejection, wanted) {
           (
-            InvalidParamValue(k1, _, p1, v1, entry=e1),
-            InvalidParamValue(k2, _, p2, v2, entry=e2),
+            InvalidParamValue(key=k1, param=p1, value=v1, entry=e1, ..),
+            InvalidParamValue(key=k2, param=p2, value=v2, entry=e2, ..),
           ) =>
             if k1 != k2 || p1 != p2 || !same_value(v1, v2) || e1 != e2 {
               return false

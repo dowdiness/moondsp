@@ -7,14 +7,14 @@ test "editor preview handoff: stages topology replacement and parameter update" 
   let initial : @moondsp.Patch[TestKey] = @moondsp.Patch::build(p => {
     p
     .oscillator(p.constant(440.0), waveform=Sine)
-    .gain(0.3, bind=@moondsp.ParamBind(Param("gain", @moondsp.NodeParam::Gain)))
+    .gain(p.bind(Param("gain", @moondsp.NodeParam::Gain), default=0.3))
   })
   let preview = @moondsp.PatchRuntime(initial, ctx)
 
   let replacement : @moondsp.Patch[TestKey] = @moondsp.Patch::build(p => {
     p
     .oscillator(p.constant(440.0), waveform=Sine)
-    .gain(0.3, bind=@moondsp.ParamBind(Param("gain", @moondsp.NodeParam::Gain)))
+    .gain(p.bind(Param("gain", @moondsp.NodeParam::Gain), default=0.3))
     .clip(0.75)
   })
   @debug.assert_eq(replacement.bindings().length(), 1)
@@ -47,7 +47,9 @@ test "editor preview handoff: failed candidate preserves last good runtime" {
   })
 
   match (Ok(@moondsp.PatchRuntime(candidate, ctx)) catch { e => Err(e) }) {
-    Err(@moondsp.PatchCompileError::InvalidParamValue(_, kind, param, value)) => {
+    Err(
+      @moondsp.PatchCompileError::InvalidParamValue(kind~, param~, value~, ..),
+    ) => {
       @debug.assert_eq(kind, @moondsp.NodeKind::Biquad)
       @debug.assert_eq(param, @moondsp.NodeParam::Cutoff)
       @debug.assert_eq(value, 30000.0)

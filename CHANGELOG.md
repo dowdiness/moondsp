@@ -28,6 +28,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **Unify `graph` parameter bindings, direct oscillator frequencies, natural signal methods, and labelled diagnostics (Phase 1; #588):**
+  - Replaced `ParamBind[K]` and all `*_bind?` arguments across `PatchBuilder`, `Signal`, and `StereoSignal` with `PatchBuilder::bind(key, default?, unit~ = Linear, scale~ = 1.0) -> BoundParam` and the sealed `SettingInput` trait (implemented for `Double` and `BoundParam`). Omitting `default?` inherits each target parameter's natural default, unused `BoundParam` values register no binding, and cross-builder `BoundParam` values raise `PatchError::CrossBuilderSignal`.
+  - Updated `PatchBuilder::oscillator`, `sine`, `saw`, `square`, and `triangle` to accept `freq : &FreqInput` (sealed for `Double` and `Signal[K]`), removing `p.constant(...)` boilerplate for fixed-frequency oscillators.
+  - Renamed `Signal::apply_envelope` to `Signal::shaped_by(env, level~ = 1.0)` and `Signal::delay` / `StereoSignal::delay` parameters to `(max_delay_s~, delay_s?, feedback?)`; defaulted `q~ = 0.707` on `biquad`/`lowpass`/`highpass`/`bandpass`.
+  - Converted positional payloads on `PatchError`, `PatchCompileError`, and `PatchRejection` to labelled arguments (`node~`, `kind~`, `param~`, `value~`, `binding~`, `from~`, `to~`, `slot~`, `expected~`, `actual~`, `key~`).
+
 - **Remove `graph::ValueRef` side-channel and `voice::VoiceParam`; move voice mixer strip into `VoicePool` (#555):**
   - Removed `ValueRef`, `BoundTarget::Value`, `Patch::value`, `PatchBuilder::value`, `PatchRuntime::value`, `PatchError::{DuplicateValueBinding, InvalidValueRange}`, `ControlStatus::InvalidValue`, and `PatchRejection::InvalidValue` so `graph/` is pure DSP without string-keyed host value cells.
   - Replaced `voice::VoiceParam` (`bind_to`) and `VoicePoolError::InvalidVoiceValueRange(String)` with `VoicePool`-owned mixer strip configuration (`gain_key?`, `pan_key?`, `reverb_send_key?`, `delay_send_key?`, `duck_key?`), `VoiceMixParam`, `VoicePoolError::GateKeyMixConflict`, `VoiceRejection::InvalidMixValue`, and `#valtype VoiceControlHandle[K]` / `VoiceControlUpdate[K]` (which prevent gate writes in staged voice retune batches at compile time).

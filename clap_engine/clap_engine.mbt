@@ -296,12 +296,11 @@ fn ActiveNoteTable::store_handle(
 /// are literals, so building it cannot fail.
 pub fn default_patch() -> @moondsp.Patch[Unit] {
   @moondsp.Patch::build(b => {
-    let note = b.constant(440.0)
     let env = b.adsr(attack=0.002, decay=0.08, sustain=0.7, release=0.12)
     b
-    .saw(note)
+    .saw(440.0)
     .lowpass(cutoff_hz=DEFAULT_CUTOFF_HZ, q=DEFAULT_RESONANCE)
-    .apply_envelope(env, level=1.0)
+    .shaped_by(env)
   }) catch {
     error => abort("the default synth template is valid: \{error}")
   }
@@ -325,12 +324,10 @@ fn synth_template() -> @moondsp.Patch[ClapControl] {
     b
     .saw(freq)
     .lowpass(
-      cutoff_hz=DEFAULT_CUTOFF_HZ,
-      q=DEFAULT_RESONANCE,
-      cutoff_bind=@moondsp.ParamBind(ClapControl::Cutoff),
-      q_bind=@moondsp.ParamBind(ClapControl::Resonance),
+      cutoff_hz=b.bind(ClapControl::Cutoff, default=DEFAULT_CUTOFF_HZ),
+      q=b.bind(ClapControl::Resonance, default=DEFAULT_RESONANCE),
     )
-    .apply_envelope(env, level=1.0, bind=@moondsp.ParamBind(ClapControl::Gain))
+    .shaped_by(env, level=b.bind(ClapControl::Gain))
   }) catch {
     error => abort("the default synth template is valid: \{error}")
   }

@@ -12,7 +12,7 @@ let compiled : GraphSlot[CompiledProof] = GraphSlot(compile=fn(ctx) raise {
   let patch = try! @moondsp.Patch::build(b => {
     b
     .triangle(b.param("osc", default=BROWSER_COMPILED_DEFAULT_FREQ))
-    .gain(BROWSER_COMPILED_DEFAULT_GAIN, bind=@moondsp.ParamBind("gain"))
+    .gain(b.bind("gain", default=BROWSER_COMPILED_DEFAULT_GAIN))
     .clip(BROWSER_COMPILED_CLIP_THRESHOLD)
   })
   let graph = @moondsp.PatchRuntime(patch, ctx, channels=Mono)

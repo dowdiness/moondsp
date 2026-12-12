@@ -22,17 +22,15 @@ fn prepared_bd_graph_template(
     .oscillator(p.constant(110.0), waveform=Sine)
     .biquad(
       mode=@moondsp.BiquadMode::LowPass,
-      cutoff_hz=800.0,
+      cutoff_hz=p.bind(LowpassCutoff, default=800.0),
       q=0.707,
-      cutoff_bind=@moondsp.ParamBind(LowpassCutoff),
     )
     .biquad(
       mode=@moondsp.BiquadMode::HighPass,
-      cutoff_hz=20.0,
+      cutoff_hz=p.bind(HighpassCutoff, default=20.0),
       q=0.707,
-      cutoff_bind=@moondsp.ParamBind(HighpassCutoff),
     )
-    .gain(0.2, bind=@moondsp.ParamBind(Gain))
+    .gain(p.bind(Gain, default=0.2))
   })
   let runtime = @moondsp.PatchRuntime(template, ctx)
   { name: "bd", template, runtime, }

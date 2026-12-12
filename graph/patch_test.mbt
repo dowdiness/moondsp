@@ -30,8 +30,8 @@ test "Patch::build supports param, gate, and ControlStatus" {
     let osc = p.saw(freq)
     let env = p.adsr(gate~, attack=0.001, decay=0.05, sustain=0.8, release=0.05)
     (osc * env)
-    .lowpass(cutoff_hz=1200.0, q=1.0, cutoff_bind=@graph.ParamBind("cutoff"))
-    .gain(0.25, bind=@graph.ParamBind("level"))
+    .lowpass(cutoff_hz=p.bind("cutoff", default=1200.0), q=1.0)
+    .gain(p.bind("level", default=0.25))
   })
 
   let audio = @graph.PatchRuntime(synth, context)
@@ -55,7 +55,7 @@ test "Patch::build supports param, gate, and ControlStatus" {
   assert_true(audio.apply(batch) is InvalidParamValue)
   assert_true(
     audio.last_rejection()
-    is Some(InvalidParamValue("cutoff", _, Cutoff, _, entry=Some(0))),
+    is Some(InvalidParamValue(key="cutoff", param=Cutoff, entry=Some(0), ..)),
   )
 }
 
@@ -166,7 +166,7 @@ test "ControlStatus covers gate, param, and capacity errors" {
     let env = p.adsr(gate~, attack=0.001, decay=0.05, sustain=0.5, release=0.05)
     p
     .saw(p.constant(220.0))
-    .lowpass(cutoff_hz=1000.0, q=0.707, cutoff_bind=@graph.ParamBind("cutoff")) *
+    .lowpass(cutoff_hz=p.bind("cutoff", default=1000.0), q=0.707) *
     env
   })
   let audio = @graph.PatchRuntime(patch, context)
@@ -245,7 +245,7 @@ test "PatchRuntime crossfade swap preserves control handles across Patch::build 
 }
 
 ///|
-test "Signal::map_unit, remap, apply_envelope, and sine compose self-explanatorily" {
+test "Signal::map_unit, remap, shaped_by, and sine compose self-explanatorily" {
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=8,
@@ -289,7 +289,7 @@ test "Signal::map_unit, remap, apply_envelope, and sine compose self-explanatori
       release=0.05,
     )
     let pitch_hz = pitch_env.map_unit(min=60.0, max=240.0)
-    patch.sine(pitch_hz).apply_envelope(amp_env, level=0.8)
+    patch.sine(pitch_hz).shaped_by(amp_env, level=0.8)
   })
   let kick_audio = @graph.PatchRuntime(kick, context)
   let gate = kick.gate_control("gate").unwrap()
@@ -346,7 +346,7 @@ test "Patch rejects mixing gate and param bindings on the same key" {
   ) catch {
     e => Err(e)
   }
-  assert_true(result is Err(MixedGateAndParamBinding(1)))
+  assert_true(result is Err(MixedGateAndParamBinding(binding=1)))
 }
 
 ///|
@@ -359,9 +359,9 @@ test "Patch::build_stereo wires StereoSignal processors and compiles as Stereo" 
     let freq = b.param("freq", default=440.0)
     b
     .sine(freq)
-    .pan(0.8, bind=@graph.ParamBind("pan"))
-    .lowpass(cutoff_hz=4000.0, q=0.707, cutoff_bind=@graph.ParamBind("cutoff"))
-    .delay(max_delay=0.05, delay=0.0, feedback=0.0)
+    .pan(b.bind("pan", default=0.8))
+    .lowpass(cutoff_hz=b.bind("cutoff", default=4000.0))
+    .delay(max_delay_s=0.05, delay_s=0.0, feedback=0.0)
     .gain(0.9)
     .clip(0.95)
   })
@@ -501,4 +501,104 @@ test "Patch::build rejects foreign Signal across operators and feedback" {
     e => Err(e)
   }
   @debug.assert_eq(fb_err, Err(@graph.PatchError::CrossBuilderSignal))
+}
+
+///|
+test "PatchBuilder::bind omits default to inherit each slot's natural default" {
+  let patch : @graph.Patch[String] = @graph.Patch::build_stereo(b => {
+    let env = b.adsr(
+      attack=b.bind("attack"),
+      decay=b.bind("decay"),
+      sustain=b.bind("sustain"),
+      release=b.bind("release"),
+    )
+    b
+    .sample_player(
+      number=b.bind("sample"),
+      pitch=b.bind("pitch"),
+      speed=b.bind("speed"),
+      begin=b.bind("begin"),
+      end=b.bind("end"),
+      loop_samples=b.bind("loop"),
+    )
+    .shaped_by(env, level=b.bind("level"))
+    .lowpass(cutoff_hz=b.bind("cutoff"), q=b.bind("q"))
+    .gain(b.bind("gain"))
+    .clip(b.bind("clip"))
+    .delay(
+      max_delay_s=0.25,
+      delay_s=b.bind("delay_s"),
+      feedback=b.bind("feedback"),
+    )
+    .pan(b.bind("pan"))
+  })
+  let bindings = patch.bindings()
+  @debug.assert_eq(bindings.default_value("attack"), Some(0.0))
+  @debug.assert_eq(bindings.default_value("decay"), Some(0.0))
+  @debug.assert_eq(bindings.default_value("sustain"), Some(1.0))
+  @debug.assert_eq(bindings.default_value("release"), Some(0.0))
+  @debug.assert_eq(bindings.default_value("sample"), Some(0.0))
+  @debug.assert_eq(bindings.default_value("pitch"), Some(60.0))
+  @debug.assert_eq(bindings.default_value("speed"), Some(1.0))
+  @debug.assert_eq(bindings.default_value("begin"), Some(0.0))
+  @debug.assert_eq(bindings.default_value("end"), Some(1.0))
+  @debug.assert_eq(bindings.default_value("loop"), Some(0.0))
+  @debug.assert_eq(bindings.default_value("level"), Some(1.0))
+  @debug.assert_eq(bindings.default_value("cutoff"), Some(1000.0))
+  @debug.assert_eq(bindings.default_value("q"), Some(0.707))
+  @debug.assert_eq(bindings.default_value("gain"), Some(1.0))
+  @debug.assert_eq(bindings.default_value("clip"), Some(1.0))
+  @debug.assert_eq(bindings.default_value("delay_s"), Some(0.25))
+  @debug.assert_eq(bindings.default_value("feedback"), Some(0.0))
+  @debug.assert_eq(bindings.default_value("pan"), Some(0.0))
+}
+
+///|
+test "unused PatchBuilder::bind registers no binding and does not fail" {
+  let patch : @graph.Patch[String] = @graph.Patch::build(b => {
+    let _unused = b.bind("never_attached", default=0.5)
+    b.sine(440.0).gain(b.bind("level", default=0.25))
+  })
+  @debug.assert_eq(patch.bindings().length(), 1)
+  assert_true(patch.control("never_attached") is None)
+  assert_true(patch.control("level") is Some(_))
+}
+
+///|
+test "Patch::build rejects foreign BoundParam from another builder" {
+  let mut leaked : @graph.BoundParam? = None
+  let _ : @graph.Patch[String] = @graph.Patch::build(b => {
+    let param = b.bind("foreign", default=0.5)
+    leaked = Some(param)
+    b.sine(440.0).gain(param)
+  })
+  let foreign = leaked.unwrap()
+  let err : Result[Unit, @graph.PatchError] = try {
+    let _ : @graph.Patch[String] = @graph.Patch::build(b => {
+      b.sine(440.0).gain(foreign)
+    })
+    Ok(())
+  } catch {
+    e => Err(e)
+  }
+  @debug.assert_eq(err, Err(@graph.PatchError::CrossBuilderSignal))
+}
+
+///|
+test "oscillator accepts Double directly with identical output to constant signal" {
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=32,
+  )
+  let literal_patch : @graph.Patch[Unit] = @graph.Patch::build(b => {
+    b.sine(440.0).lowpass(cutoff_hz=1200.0)
+  })
+  let signal_patch : @graph.Patch[Unit] = @graph.Patch::build(b => {
+    b.sine(b.constant(440.0)).lowpass(cutoff_hz=1200.0, q=0.707)
+  })
+  let literal_rt = @graph.PatchRuntime(literal_patch, context)
+  let signal_rt = @graph.PatchRuntime(signal_patch, context)
+  literal_rt.process()
+  signal_rt.process()
+  @debug.assert_eq(literal_rt.output().left(), signal_rt.output().left())
 }

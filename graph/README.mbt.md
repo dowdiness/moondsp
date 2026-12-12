@@ -35,7 +35,7 @@ and low-level sample processing:
 
 | Category | Types | Key operations |
 |---|---|---|
-| **Authoring** | `Patch`, `PatchBuilder`, `Signal`, `StereoSignal`, `GateSignal`, `NodeKind` | `Patch::build`, `Patch::build_stereo`, `PatchBuilder::param/gate/oscillator/sine/saw/square/triangle/adsr/noise/constant/sample_player/feedback`, `Signal::lowpass/highpass/bandpass/gain/delay/pan/clip/apply_envelope`, `StereoSignal::mixdown` |
+| **Authoring** | `Patch`, `PatchBuilder`, `Signal`, `StereoSignal`, `GateSignal`, `NodeKind` | `Patch::build`, `Patch::build_stereo`, `PatchBuilder::param/bind/gate/oscillator/sine/saw/square/triangle/adsr/noise/constant/sample_player/feedback`, `Signal::lowpass/highpass/bandpass/gain/delay/pan/clip/shaped_by`, `StereoSignal::mixdown` |
 | **Audio Runtime & Hot-Swap** | `PatchRuntime`, `Channels` | `PatchRuntime(patch, context, channels?)`, `channels`, `process`, `process_frames`, `output`, `swap`, `is_switching`, `reset`, `has_finished`, `rebind` |
 | **Runtime Control** | `NodeParam`, `BindingMap`, `ParamHandle`, `GateHandle`, `ControlUpdate`, `ControlStatus` | `Patch::control`, `Patch::gate_control`, `set`, `set_handle`, `set_gate`, `apply`, `check`, `restart`, `last_rejection` |
 | **Diagnostics & Errors** | `PatchError`, `PatchCompileError`, `PatchSwapError`, `PatchRejection` | Structured rejection reporting using `Int32` authoring node indices; rejected audio-thread controls return a flat `ControlStatus` and `last_rejection()` names the offending key, node index, parameter, and value |
@@ -96,7 +96,7 @@ test "compile reports a cutoff above Nyquist" {
   })
 
   try @graph.PatchRuntime(patch, context) catch {
-    InvalidParamValue(_, _, _, value) => assert_eq(value, 30000.0)
+    InvalidParamValue(value~, ..) => assert_eq(value, 30000.0)
     _ => assert_true(false)
   } noraise {
     _ => assert_true(false)
@@ -107,7 +107,7 @@ test "compile reports a cutoff above Nyquist" {
 ## Runtime controls
 
 Controls are addressed by key using `PatchBuilder::param`, `PatchBuilder::gate`,
-`PatchBuilder::value`, and typed `ParamBind[K]` arguments on node constructors.
+`PatchBuilder::bind`, which returns a `BoundParam` accepted directly by node parameter slots.
 Each bound key
 has a typed handle: resolve it once with `Patch::control` or
 `Patch::gate_control` (or the runtime's `control` / `gate_control`) and write
@@ -121,7 +121,7 @@ test "retune a compiled graph" {
     block_size=4,
   )
   let patch : @graph.Patch[String] = @graph.Patch::build(p => {
-    p.constant(1.0).gain(0.25, bind=@graph.ParamBind("level"))
+    p.constant(1.0).gain(p.bind("level", default=0.25))
   })
   let compiled = @graph.PatchRuntime(patch, context)
   let level = patch.control("level").unwrap()
@@ -169,7 +169,7 @@ test "compile a stereo graph" {
   assert_true(compiled.output().right().all(sample => sample.abs() < 0.000001))
 
   try @graph.PatchRuntime(patch, context, channels=Mono) catch {
-    WrongChannels(_, needed, got) =>
+    WrongChannels(expected=needed, actual=got, ..) =>
       assert_true(needed is Mono && got is Stereo)
     _ => assert_true(false)
   } noraise {
@@ -189,7 +189,7 @@ test "modulate a carrier's phase" {
   )
   let patch : @graph.Patch[String] = @graph.Patch::build(p => {
     let mod_osc = p.sine(p.constant(440.0))
-    let index = mod_osc.gain(0.25, bind=@graph.ParamBind("index"))
+    let index = mod_osc.gain(p.bind("index", default=0.25))
     p.oscillator(p.constant(220.0), waveform=Sine, phase=index)
   })
   let compiled = @graph.PatchRuntime(patch, context)

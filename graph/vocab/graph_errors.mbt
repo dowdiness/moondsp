@@ -4,12 +4,16 @@
 pub(all) suberror PatchCompileError {
   MissingOutput
   MultipleOutputs
-  InvalidParamValue(Int32, NodeKind, NodeParam, Double)
-  UnreachableNode(Int32)
-  /// A feedback edge from the first node into input slot
-  /// `InputSlot` of the second.
-  InvalidFeedbackEdge(Int32, Int32, InputSlot)
-  WrongChannels(Int32, Channels, Channels)
+  InvalidParamValue(
+    node~ : Int32,
+    kind~ : NodeKind,
+    param~ : NodeParam,
+    value~ : Double,
+  )
+  UnreachableNode(node~ : Int32)
+  /// A feedback edge from `from` into input slot `slot` of `to`.
+  InvalidFeedbackEdge(from~ : Int32, to~ : Int32, slot~ : InputSlot)
+  WrongChannels(node~ : Int32, expected~ : Channels, actual~ : Channels)
 }
 
 ///|

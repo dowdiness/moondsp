@@ -32,9 +32,8 @@ fn pool_templates() -> Array[@graph.Patch[@control.Control]] raise {
       )
       let filter = osc.biquad(
         mode=LowPass,
-        cutoff_hz=3000.0,
+        cutoff_hz=p.bind(LowpassCutoff, default=3000.0),
         q=0.9,
-        cutoff_bind=@graph.ParamBind(LowpassCutoff),
       )
       let env = p.adsr(
         attack=0.0005,
@@ -67,20 +66,15 @@ fn pool_templates() -> Array[@graph.Patch[@control.Control]] raise {
       )
       let filter = osc.biquad(
         mode=LowPass,
-        cutoff_hz=3000.0,
+        cutoff_hz=p.bind(LowpassCutoff, default=3000.0, scale=0.5),
         q=0.9,
-        cutoff_bind=@graph.ParamBind(LowpassCutoff, scale=0.5),
       )
       let env = p.adsr(
-        attack=0.0005,
-        decay=0.001,
-        sustain=0.6,
-        release=0.003,
+        attack=p.bind(Attack, default=0.0005),
+        decay=p.bind(Decay, default=0.001),
+        sustain=p.bind(Sustain, default=0.6),
+        release=p.bind(Release, default=0.003),
         gate=p.gate(Gate),
-        attack_bind=@graph.ParamBind(Attack),
-        decay_bind=@graph.ParamBind(Decay),
-        sustain_bind=@graph.ParamBind(Sustain),
-        release_bind=@graph.ParamBind(Release),
       )
       filter * env
     }),
@@ -354,7 +348,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
         let refusal = if !sounding(handle) {
           stale(handle)
         } else if key is Gate {
-          Some(Patch(UnknownKey(Gate, entry=None)))
+          Some(Patch(UnknownKey(key=Gate, entry=None)))
         } else {
           let graph = graphs[handle.slot()].unwrap()
           if !(graph.set(key, value) is Applied) {
@@ -514,8 +508,8 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
       gate=p.gate(Gate),
     )
     (filter * env)
-    .gain(1.0, bind=@graph.ParamBind(Speed))
-    .gain(1.0, bind=@graph.ParamBind(Speed))
+    .gain(p.bind(Speed, default=1.0))
+    .gain(p.bind(Speed, default=1.0))
   })
   let voices = 1 + gen.next(4)
   let pool = @voice.VoicePool(

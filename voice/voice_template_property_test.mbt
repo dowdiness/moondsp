@@ -84,7 +84,7 @@ fn gate_case(
       }
       if on {
         last = if use_env_gain[index] {
-          last.apply_envelope(env, level=1.0)
+          last.shaped_by(env, level=1.0)
         } else {
           last * env
         }
@@ -139,7 +139,7 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
   let gen = PoolGen(seed)
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=16)
   let (template, reachable, drawn, compiles) = gate_case(gen) catch {
-    @graph.PatchError::MixedGateAndParamBinding(_) => return true
+    @graph.PatchError::MixedGateAndParamBinding(..) => return true
     other => raise other
   }
   let pool = if gen.next(2) == 0 {
@@ -197,7 +197,7 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
     return false
   }
   pool.set(handle, Gate, gen.next(2).to_double()) is PatchRejected &&
-  pool.last_rejection() is Some(Patch(UnknownKey(Gate, entry=None))) &&
+  pool.last_rejection() is Some(Patch(UnknownKey(key=Gate, entry=None))) &&
   pool.voice_state(handle) is Active
 }
 
@@ -301,7 +301,7 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
           }
         } else if !bound[index] {
           guard result is PatchRejected &&
-            pool.last_rejection() == Some(Patch(UnknownKey(key, entry=None))) else {
+            pool.last_rejection() == Some(Patch(UnknownKey(key~, entry=None))) else {
             return false
           }
         } else if !(value >= least && value <= greatest) {

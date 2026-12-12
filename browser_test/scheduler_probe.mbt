@@ -58,7 +58,7 @@ fn scheduler_probe_synth_template(
       sustain=0.08,
       release=0.02,
     )
-    osc.apply_envelope(env, level=0.5).lowpass(cutoff_hz=8000.0, q=0.707)
+    osc.shaped_by(env, level=0.5).lowpass(cutoff_hz=8000.0, q=0.707)
   })
 }
 

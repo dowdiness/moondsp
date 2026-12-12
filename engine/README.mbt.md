@@ -139,7 +139,7 @@ test "set a mounted gain by key" {
   )
   let engine = @engine.PatchMixer::PatchMixer(context)
   let template : @graph.Patch[String] = @graph.Patch::build(p => {
-    p.constant(1.0).gain(0.5, bind=@graph.ParamBind("level"))
+    p.constant(1.0).gain(p.bind("level", default=0.5))
   })
   let sound = engine.mount(template)
   let level = template.control("level").unwrap()
@@ -155,7 +155,7 @@ test "set a mounted gain by key" {
   assert_true(
     sound.last_rejection()
     is Some(
-      @graph.PatchRejection::InvalidParamValue("level", _, _, _, entry=Some(1)),
+      @graph.PatchRejection::InvalidParamValue(key="level", entry=Some(1), ..),
     ),
   )
   sound.play()

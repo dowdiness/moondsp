@@ -378,7 +378,7 @@ fn level_pool(
       release=0.01,
       gate=p.gate(Gate),
     )
-    tone.apply_envelope(env, level=1.0)
+    tone.shaped_by(env, level=1.0)
   })
   @moondsp.VoicePool(
     patch,

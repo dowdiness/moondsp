@@ -61,7 +61,7 @@ fn finished_patch(
       sustain=sustains[0],
       release=gates[0].release,
     )
-    let shaped0 = one.apply_envelope(env0, level=levels[0])
+    let shaped0 = one.shaped_by(env0, level=levels[0])
     let g1 = p.gate(Ctl::Gate("env1"))
     let env1 = p.adsr(
       gate=g1,
@@ -70,7 +70,7 @@ fn finished_patch(
       sustain=sustains[1],
       release=gates[1].release,
     )
-    let shaped1 = one.apply_envelope(env1, level=levels[1])
+    let shaped1 = one.shaped_by(env1, level=levels[1])
     level + (shaped0 + shaped1)
   })
 }

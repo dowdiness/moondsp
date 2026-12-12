@@ -77,7 +77,7 @@ fn bench_full_voice_patch() -> @graph.Patch[BenchGateKey] raise @graph.PatchErro
     (mix * env)
     .biquad(mode=LowPass, cutoff_hz=1200.0, q=0.707)
     .gain(0.7)
-    .delay(max_delay=0.1, delay=0.05, feedback=0.3)
+    .delay(max_delay_s=0.1, delay_s=0.05, feedback=0.3)
   })
 }
 

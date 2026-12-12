@@ -45,7 +45,8 @@ fn apply_mono_stage(
         cutoff_hz=gen.between(100.0, 8000.0),
         q=gen.between(0.5, 2.0),
       )
-    2 => sig.delay(max_delay=0.01, delay=gen.next(481).to_double() / 48000.0)
+    2 =>
+      sig.delay(max_delay_s=0.01, delay_s=gen.next(481).to_double() / 48000.0)
     _ => sig.clip(gen.between(0.05, 1.0))
   }
 }
@@ -67,7 +68,8 @@ fn apply_stereo_stage(
         cutoff_hz=gen.between(100.0, 8000.0),
         q=gen.between(0.5, 2.0),
       )
-    2 => sig.delay(max_delay=0.01, delay=gen.next(481).to_double() / 48000.0)
+    2 =>
+      sig.delay(max_delay_s=0.01, delay_s=gen.next(481).to_double() / 48000.0)
     _ => sig.clip(gen.between(0.05, 1.0))
   }
 }
@@ -158,12 +160,16 @@ test "PatchRuntime rejects explicit channel count mismatch with WrongChannels" {
   } catch {
     err => Err(err)
   }
-  assert_true(mono_as_stereo is Err(WrongChannels(_, Stereo, Mono)))
+  assert_true(
+    mono_as_stereo is Err(WrongChannels(expected=Stereo, actual=Mono, ..)),
+  )
   let stereo_as_mono : Result[Unit, @graph.PatchCompileError] = try {
     ignore(@graph.PatchRuntime(stereo, ctx, channels=Mono))
     Ok(())
   } catch {
     err => Err(err)
   }
-  assert_true(stereo_as_mono is Err(WrongChannels(_, Mono, Stereo)))
+  assert_true(
+    stereo_as_mono is Err(WrongChannels(expected=Mono, actual=Stereo, ..)),
+  )
 }

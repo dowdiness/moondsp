@@ -12,10 +12,10 @@ import {
 pub(all) suberror PatchCompileError {
   MissingOutput
   MultipleOutputs
-  InvalidParamValue(Int32, NodeKind, NodeParam, Double)
-  UnreachableNode(Int32)
-  InvalidFeedbackEdge(Int32, Int32, InputSlot)
-  WrongChannels(Int32, Channels, Channels)
+  InvalidParamValue(node~ : Int32, kind~ : NodeKind, param~ : NodeParam, value~ : Double)
+  UnreachableNode(node~ : Int32)
+  InvalidFeedbackEdge(from~ : Int32, to~ : Int32, slot~ : InputSlot)
+  WrongChannels(node~ : Int32, expected~ : Channels, actual~ : Channels)
 }
 pub fn PatchCompileError::equal(Self, Self) -> Bool
 pub fn PatchCompileError::not_equal(Self, Self) -> Bool
