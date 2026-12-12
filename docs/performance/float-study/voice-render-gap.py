@@ -2,10 +2,9 @@
 """Time the #458 study voice on wasm-gc under Node, with and without V8 flags.
 
 Builds scripts/float_study/render_gap, then runs each exported variant for
-six rounds in one Node process per flag set, in the order of VARIANTS: V8's
-inlining depends on it, so the recorded figures do too. Prints microseconds
-per call: one call is one 256-sample block of four voices (`*_4`) or one
-voice (`*_1`).
+six rounds in one Node process per flag set, in the order of VARIANTS, the
+order of the runs voice.md records. Prints microseconds per call: one call is
+one 256-sample block of four voices (`*_4`) or one voice (`*_1`).
 """
 
 import os
