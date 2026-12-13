@@ -69,11 +69,11 @@ pub struct Adsr {
 pub fn Adsr::Adsr(attack~ : StageTime, decay~ : StageTime, sustain~ : SustainLevel, release~ : StageTime) -> Self
 pub fn Adsr::configure(Self, attack~ : StageTime, decay~ : StageTime, sustain~ : SustainLevel, release~ : StageTime) -> Unit
 pub fn Adsr::copy_state_from(Self, Self) -> Unit
+pub fn Adsr::fill(Self, MutArrayView[Float]) -> Unit
 pub fn Adsr::gate_off(Self) -> Unit
 pub fn Adsr::gate_on(Self) -> Unit
 pub fn Adsr::gate_on_with(Self, attack~ : StageTime, decay~ : StageTime, sustain~ : SustainLevel, release~ : StageTime) -> Unit
 pub fn Adsr::level(Self) -> Float
-pub fn Adsr::process(Self, MutArrayView[Float]) -> Unit
 pub fn Adsr::reset(Self) -> Unit
 pub fn Adsr::stage(Self) -> EnvStage
 pub fn Adsr::tick(Self) -> Float
@@ -81,11 +81,9 @@ pub fn Adsr::tick(Self) -> Float
 pub struct AudioBuffer {
   // private fields
 }
-pub fn AudioBuffer::AudioBuffer(FixedArray[Float]) -> Self
-pub fn AudioBuffer::adopt(FixedArray[Float]) -> Self
 pub fn AudioBuffer::all(Self, (Float) -> Bool raise?) -> Bool raise?
 pub fn AudioBuffer::any(Self, (Float) -> Bool raise?) -> Bool raise?
-pub fn AudioBuffer::as_view(Self, start? : Int32, end? : Int32) -> ArrayView[Float]
+pub fn AudioBuffer::copy_of(FixedArray[Float]) -> Self
 pub fn AudioBuffer::fill(Self, Float) -> Unit
 pub fn AudioBuffer::filled(Int32, init? : Float) -> Self
 #alias("_[_]")
@@ -95,14 +93,16 @@ pub fn AudioBuffer::mix_from(Self, ArrayView[Float]) -> Unit
 pub fn AudioBuffer::mut_view(Self, start? : Int32, end? : Int32) -> MutArrayView[Float]
 #alias("_[_]=_")
 pub fn AudioBuffer::set(Self, Int32, Float) -> Unit
+pub fn AudioBuffer::view(Self, start? : Int32, end? : Int32) -> ArrayView[Float]
+pub fn AudioBuffer::wrap(FixedArray[Float]) -> Self
 
 pub struct BandLimitedOscillator {
   // private fields
 }
 pub fn BandLimitedOscillator::BandLimitedOscillator() -> Self
 pub fn BandLimitedOscillator::copy_state_from(Self, Self) -> Unit
+pub fn BandLimitedOscillator::fill_waveform(Self, output~ : MutArrayView[Float], waveform~ : BandLimitedWaveform, step~ : PhaseStep, pulse_width? : PulseWidth) -> Unit
 pub fn BandLimitedOscillator::phase(Self) -> Double
-pub fn BandLimitedOscillator::process_waveform(Self, output~ : MutArrayView[Float], waveform~ : BandLimitedWaveform, step~ : PhaseStep, pulse_width? : PulseWidth) -> Unit
 pub fn BandLimitedOscillator::reset(Self) -> Unit
 pub fn BandLimitedOscillator::tick_waveform(Self, waveform~ : BandLimitedWaveform, step~ : PhaseStep, pulse_width? : PulseWidth) -> Float
 pub fn BandLimitedOscillator::tick_waveform_offset(Self, waveform~ : BandLimitedWaveform, step~ : PhaseStep, pulse_width? : PulseWidth, phase_offset_turns~ : Float) -> Float
@@ -122,7 +122,7 @@ pub struct Biquad {
 pub fn Biquad::Biquad() -> Self
 pub fn Biquad::configure(Self, BiquadMode, CutoffFrequency, QFactor) -> Unit
 pub fn Biquad::copy_state_from(Self, Self) -> Unit
-pub fn Biquad::process(Self, MutArrayView[Float]) -> Unit
+pub fn Biquad::process_in_place(Self, MutArrayView[Float]) -> Unit
 pub fn Biquad::reset(Self) -> Unit
 pub fn Biquad::tick(Self, Float) -> Float
 
@@ -140,14 +140,14 @@ pub struct Bpm {
   // private fields
 }
 pub fn Bpm::Bpm(Double) -> Self raise DspValueError
+pub fn Bpm::assume_valid(Double) -> Self
 pub fn Bpm::default() -> Self
-pub fn Bpm::from_valid(Double) -> Self
 pub fn Bpm::value(Self) -> Double
 
 pub struct CutoffFrequency {
   // private fields
 }
-pub fn CutoffFrequency::from_valid(Double, SampleRate) -> Self
+pub fn CutoffFrequency::assume_valid(Double, SampleRate) -> Self
 pub fn CutoffFrequency::hz(Double, SampleRate) -> Self raise DspValueError
 pub fn CutoffFrequency::is_valid(Double, SampleRate) -> Bool
 
@@ -159,7 +159,7 @@ pub fn DelayLine::copy_state_from(Self, Self) -> Bool
 pub fn DelayLine::delay_samples(Self) -> Int32
 pub fn DelayLine::feedback(Self) -> Double
 pub fn DelayLine::max_delay_samples(Self) -> Int32
-pub fn DelayLine::process(Self, MutArrayView[Float]) -> Unit
+pub fn DelayLine::process_in_place(Self, MutArrayView[Float]) -> Unit
 pub fn DelayLine::reset(Self) -> Unit
 pub fn DelayLine::set_delay_samples(Self, DelaySamples) -> Unit
 pub fn DelayLine::set_feedback(Self, FeedbackAmount) -> Unit
@@ -170,7 +170,7 @@ pub struct DelaySamples {
   capacity : Int32
 }
 pub fn DelaySamples::DelaySamples(samples~ : Int32, capacity~ : Int32) -> Self raise DspValueError
-pub fn DelaySamples::from_valid(samples~ : Int32, capacity~ : Int32) -> Self
+pub fn DelaySamples::assume_valid(samples~ : Int32, capacity~ : Int32) -> Self
 
 pub struct DspContext {
   // private fields
@@ -187,7 +187,7 @@ pub struct DuckEnvelope {
 }
 pub fn DuckEnvelope::DuckEnvelope(SampleRate, release_seconds? : Double) -> Self raise DspValueError
 pub fn DuckEnvelope::default(SampleRate) -> Self
-pub fn DuckEnvelope::fill_block(Self, MutArrayView[Float]) -> Unit
+pub fn DuckEnvelope::fill(Self, MutArrayView[Float]) -> Unit
 pub fn DuckEnvelope::is_active(Self) -> Bool
 pub fn DuckEnvelope::level(Self) -> Float
 pub fn DuckEnvelope::reset(Self) -> Unit
@@ -208,7 +208,7 @@ pub struct FeedbackAmount {
   // private fields
 }
 pub fn FeedbackAmount::FeedbackAmount(Double) -> Self raise DspValueError
-pub fn FeedbackAmount::from_valid(Double) -> Self
+pub fn FeedbackAmount::assume_valid(Double) -> Self
 pub fn FeedbackAmount::is_valid(Double) -> Bool
 pub fn FeedbackAmount::max() -> Double
 
@@ -220,8 +220,8 @@ pub fn FractionalDelayLine::copy_state_from(Self, Self) -> Bool
 pub fn FractionalDelayLine::delay_samples(Self) -> Double
 pub fn FractionalDelayLine::feedback(Self) -> Double
 pub fn FractionalDelayLine::max_delay_samples(Self) -> Int32
-pub fn FractionalDelayLine::process(Self, MutArrayView[Float]) -> Unit
-pub fn FractionalDelayLine::process_modulated(Self, MutArrayView[Float], ArrayView[Float]) -> Unit
+pub fn FractionalDelayLine::process_in_place(Self, MutArrayView[Float]) -> Unit
+pub fn FractionalDelayLine::process_modulated_in_place(Self, MutArrayView[Float], ArrayView[Float]) -> Unit
 pub fn FractionalDelayLine::read(Self, Double) -> Float
 pub fn FractionalDelayLine::reset(Self) -> Unit
 pub fn FractionalDelayLine::set_delay_samples(Self, FractionalDelaySamples) -> Unit
@@ -235,14 +235,14 @@ pub struct FractionalDelaySamples {
   capacity : Int32
 }
 pub fn FractionalDelaySamples::FractionalDelaySamples(samples~ : Double, capacity~ : Int32) -> Self raise DspValueError
-pub fn FractionalDelaySamples::from_valid(samples~ : Double, capacity~ : Int32) -> Self
+pub fn FractionalDelaySamples::assume_valid(samples~ : Double, capacity~ : Int32) -> Self
 
 #derive(Compare, Eq, @debug.Debug)
 pub struct FrequencyRatio {
   // private fields
 }
 pub fn FrequencyRatio::FrequencyRatio(Double) -> Self raise DspValueError
-pub fn FrequencyRatio::from_valid(Double) -> Self
+pub fn FrequencyRatio::assume_valid(Double) -> Self
 
 pub struct MasterDynamics {
   // private fields
@@ -250,7 +250,7 @@ pub struct MasterDynamics {
 pub fn MasterDynamics::MasterDynamics(SampleRate, config? : MasterDynamicsConfig) -> Self
 pub fn MasterDynamics::config(Self) -> MasterDynamicsConfig
 pub fn MasterDynamics::configure(Self, MasterDynamicsConfig) -> Unit
-pub fn MasterDynamics::process(Self, MutStereoView) -> Unit
+pub fn MasterDynamics::process_in_place(Self, MutStereoView) -> Unit
 pub fn MasterDynamics::reset(Self) -> Unit
 
 #derive(Eq, @debug.Debug)
@@ -271,20 +271,20 @@ pub struct MutStereoView {
   // private fields
 }
 pub fn MutStereoView::MutStereoView(left~ : MutArrayView[Float], right~ : MutArrayView[Float]) -> Self raise DspValueError
-pub fn MutStereoView::as_view(Self, start? : Int32, end? : Int32) -> StereoView
 pub fn MutStereoView::empty() -> Self
 pub fn MutStereoView::fill(Self, Float) -> Unit
 pub fn MutStereoView::left(Self) -> MutArrayView[Float]
 pub fn MutStereoView::length(Self) -> Int32
 pub fn MutStereoView::mut_view(Self, start? : Int32, end? : Int32) -> Self
 pub fn MutStereoView::right(Self) -> MutArrayView[Float]
+pub fn MutStereoView::view(Self, start? : Int32, end? : Int32) -> StereoView
 
 pub struct Noise {
   // private fields
 }
 pub fn Noise::Noise(UInt32) -> Self
 pub fn Noise::copy_state_from(Self, Self) -> Unit
-pub fn Noise::process(Self, MutArrayView[Float]) -> Unit
+pub fn Noise::fill(Self, MutArrayView[Float]) -> Unit
 pub fn Noise::reset(Self, UInt32) -> Unit
 pub fn Noise::seed(Self) -> UInt32
 pub fn Noise::tick(Self) -> Float
@@ -294,9 +294,9 @@ pub struct Oscillator {
 }
 pub fn Oscillator::Oscillator() -> Self
 pub fn Oscillator::copy_state_from(Self, Self) -> Unit
+pub fn Oscillator::fill_sine(Self, output~ : MutArrayView[Float], step~ : PhaseStep) -> Unit
+pub fn Oscillator::fill_waveform(Self, output~ : MutArrayView[Float], waveform~ : Waveform, step~ : PhaseStep) -> Unit
 pub fn Oscillator::phase(Self) -> Double
-pub fn Oscillator::process_sine(Self, output~ : MutArrayView[Float], step~ : PhaseStep) -> Unit
-pub fn Oscillator::process_waveform(Self, output~ : MutArrayView[Float], waveform~ : Waveform, step~ : PhaseStep) -> Unit
 pub fn Oscillator::reset(Self) -> Unit
 pub fn Oscillator::tick_sine(Self, step~ : PhaseStep) -> Float
 pub fn Oscillator::tick_sine_offset(Self, step~ : PhaseStep, phase_offset_turns~ : Float) -> Float
@@ -307,7 +307,7 @@ pub struct PanPosition {
   // private fields
 }
 pub fn PanPosition::PanPosition(Double) -> Self raise DspValueError
-pub fn PanPosition::from_valid(Double) -> Self
+pub fn PanPosition::assume_valid(Double) -> Self
 pub fn PanPosition::gains(Self) -> StereoGains
 pub fn PanPosition::is_valid(Double) -> Bool
 
@@ -315,11 +315,11 @@ pub fn PanPosition::is_valid(Double) -> Bool
 pub struct PhaseStep {
   // private fields
 }
+pub fn PhaseStep::assume_valid(Double, SampleRate) -> Self
 pub fn PhaseStep::freq_hz(Self, SampleRate) -> Double
 pub fn PhaseStep::from_float_turns(Float) -> Self
 pub fn PhaseStep::from_hz(Double, SampleRate) -> Self raise DspValueError
 pub fn PhaseStep::from_midi(@pitch.MidiNote, SampleRate) -> Self
-pub fn PhaseStep::from_valid(Double, SampleRate) -> Self
 pub fn PhaseStep::scale(Self, FrequencyRatio) -> Self
 pub fn PhaseStep::turns(Self) -> Double
 
@@ -328,9 +328,9 @@ pub struct PulseWidth {
   // private fields
 }
 pub fn PulseWidth::PulseWidth(Double) -> Self raise DspValueError
+pub fn PulseWidth::assume_valid(Double) -> Self
 pub fn PulseWidth::center() -> Self
 pub fn PulseWidth::clamped(Double) -> Self
-pub fn PulseWidth::from_valid(Double) -> Self
 pub fn PulseWidth::max() -> Double
 pub fn PulseWidth::min() -> Double
 pub fn PulseWidth::value(Self) -> Double
@@ -339,7 +339,7 @@ pub struct QFactor {
   // private fields
 }
 pub fn QFactor::QFactor(Double) -> Self raise DspValueError
-pub fn QFactor::from_valid(Double) -> Self
+pub fn QFactor::assume_valid(Double) -> Self
 pub fn QFactor::is_valid(Double) -> Bool
 
 pub struct Ramp {
@@ -355,7 +355,7 @@ pub fn Ramp::tick(Self) -> Float
 pub struct RampTime {
   // private fields
 }
-pub fn RampTime::from_valid(Double, SampleRate) -> Self
+pub fn RampTime::assume_valid(Double, SampleRate) -> Self
 pub fn RampTime::seconds(Double, SampleRate) -> Self raise DspValueError
 
 #derive(Eq, @debug.Debug)
@@ -372,7 +372,7 @@ pub struct SampleNumber {
   // private fields
 }
 pub fn SampleNumber::SampleNumber(Double) -> Self raise DspValueError
-pub fn SampleNumber::from_valid(Double) -> Self
+pub fn SampleNumber::assume_valid(Double) -> Self
 pub fn SampleNumber::is_valid(Double) -> Bool
 
 pub struct SamplePlayer {
@@ -380,8 +380,8 @@ pub struct SamplePlayer {
 }
 pub fn SamplePlayer::SamplePlayer(SampleStore) -> Self
 pub fn SamplePlayer::copy_state_from(Self, Self) -> Unit
+pub fn SamplePlayer::fill(Self, MutArrayView[Float], number~ : SampleNumber, pitch~ : Double, speed~ : Double, begin? : SliceFraction, end? : SliceFraction, loop_samples? : Double) -> Unit
 pub fn SamplePlayer::mark_samples(Self) -> Unit
-pub fn SamplePlayer::process(Self, MutArrayView[Float], number~ : SampleNumber, pitch~ : Double, speed~ : Double, begin? : SliceFraction, end? : SliceFraction, loop_samples? : Double) -> Unit
 pub fn SamplePlayer::reset(Self) -> Unit
 pub fn SamplePlayer::tick(Self, number~ : SampleNumber, pitch~ : Double, speed~ : Double, begin? : SliceFraction, end? : SliceFraction, loop_samples? : Double) -> Float
 
@@ -429,20 +429,20 @@ pub struct SliceFraction {
   // private fields
 }
 pub fn SliceFraction::SliceFraction(Double) -> Self raise DspValueError
-pub fn SliceFraction::from_valid(Double) -> Self
+pub fn SliceFraction::assume_valid(Double) -> Self
 pub fn SliceFraction::is_valid(Double) -> Bool
 
 pub struct SmoothingTime {
   // private fields
 }
-pub fn SmoothingTime::from_valid(Double, SampleRate) -> Self
+pub fn SmoothingTime::assume_valid(Double, SampleRate) -> Self
 pub fn SmoothingTime::seconds(Double, SampleRate) -> Self raise DspValueError
 pub fn SmoothingTime::share(Self) -> Float
 
 pub struct StageTime {
   // private fields
 }
-pub fn StageTime::from_valid(Double, SampleRate) -> Self
+pub fn StageTime::assume_valid(Double, SampleRate) -> Self
 pub fn StageTime::is_valid(Double, SampleRate) -> Bool
 pub fn StageTime::is_valid_at_some_rate(Double) -> Bool
 pub fn StageTime::seconds(Double, SampleRate) -> Self raise DspValueError
@@ -461,13 +461,13 @@ pub struct StereoBuffer {
   // private fields
 }
 pub fn StereoBuffer::StereoBuffer(left~ : AudioBuffer, right~ : AudioBuffer) -> Self raise DspValueError
-pub fn StereoBuffer::as_view(Self, start? : Int32, end? : Int32) -> StereoView
 pub fn StereoBuffer::fill(Self, Float) -> Unit
 pub fn StereoBuffer::filled(Int32, init? : Float) -> Self
 pub fn StereoBuffer::left(Self) -> AudioBuffer
 pub fn StereoBuffer::length(Self) -> Int32
 pub fn StereoBuffer::mut_view(Self, start? : Int32, end? : Int32) -> MutStereoView
 pub fn StereoBuffer::right(Self) -> AudioBuffer
+pub fn StereoBuffer::view(Self, start? : Int32, end? : Int32) -> StereoView
 
 pub struct StereoDelay {
   // private fields
@@ -513,17 +513,17 @@ pub struct StereoView {
   // private fields
 }
 pub fn StereoView::StereoView(left~ : ArrayView[Float], right~ : ArrayView[Float]) -> Self raise DspValueError
-pub fn StereoView::as_view(Self, start? : Int32, end? : Int32) -> Self
 pub fn StereoView::empty() -> Self
 pub fn StereoView::left(Self) -> ArrayView[Float]
 pub fn StereoView::length(Self) -> Int32
 pub fn StereoView::right(Self) -> ArrayView[Float]
+pub fn StereoView::view(Self, start? : Int32, end? : Int32) -> Self
 
 pub struct SustainLevel {
   // private fields
 }
 pub fn SustainLevel::SustainLevel(Double) -> Self raise DspValueError
-pub fn SustainLevel::from_valid(Double) -> Self
+pub fn SustainLevel::assume_valid(Double) -> Self
 pub fn SustainLevel::is_valid(Double) -> Bool
 
 #derive(Eq)

@@ -50,13 +50,13 @@ TYPES = (
     ("3dsp", "4Adsr", ("4Adsr4Adsr",)),
     ("3dsp", "7Segment", ("7Segment7resting",)),
     # The Q0.32 oscillator since #458 stage C2. `PhaseStep::from_hz(freq_hz, rate)`
-    # raises on a frequency that is not finite, and `from_valid` aborts with
+    # raises on a frequency that is not finite, and `assume_valid` aborts with
     # a message.
     ("3dsp", "10Oscillator", ("10Oscillator10Oscillator",)),
     # The glide and the ramp since #458 stage C3.
     ("3dsp", "12StepSmoother", ("12StepSmoother12StepSmoother",)),
     ("3dsp", "4Ramp", ("4Ramp4Ramp",)),
-    ("3dsp", "9PhaseStep", ("9PhaseStep8from__hz", "9PhaseStep11from__valid")),
+    ("3dsp", "9PhaseStep", ("9PhaseStep8from__hz", "9PhaseStep13assume__valid")),
     # The voice the #458 measurements time; its constructor allocates.
     ("10hit__voice", "8HitVoice", ("8HitVoice8HitVoice",)),
 
@@ -80,7 +80,7 @@ METHODS = (
     "publish",
     "tick__waveform",
     "tick__waveform__offset",
-    "process__waveform",
+    "fill__waveform",
     "phase",
     "set__phase",
     "copy__state__from",
@@ -88,8 +88,8 @@ METHODS = (
     "write",
     "tick",
     "tick__with__delay",
-    "process",
-    "process__modulated",
+    "process__in__place",
+    "process__modulated__in__place",
     "set__feedback",
     "delay__samples",
     "feedback",
@@ -105,8 +105,8 @@ REQUIRED = (
     "set",
     "read",
     "tick__with__delay",
-    "process",
-    "process__modulated",
+    "process__in__place",
+    "process__modulated__in__place",
     "tick__sine",
     "strike",
     "render",
@@ -117,7 +117,7 @@ REQUIRED_BY_TYPE = (
     (
         "3dsp",
         "21BandLimitedOscillator",
-        ("tick__waveform", "tick__waveform__offset", "process__waveform"),
+        ("tick__waveform", "tick__waveform__offset", "fill__waveform"),
     ),
     ("3dsp", "10Oscillator", ("tick__waveform", "tick__waveform__offset")),
     ("3dsp", "4Adsr", ("tick", "gate__on", "gate__off", "configure", "gate__on__with")),

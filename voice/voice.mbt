@@ -517,7 +517,7 @@ fn VoiceFrame::default() -> VoiceFrame {
     reverb_send: 0.0,
     delay_send: 0.0,
     duck: 0.0,
-    pan_gains: @dsp.PanPosition::from_valid(0.0).gains(),
+    pan_gains: @dsp.PanPosition::assume_valid(0.0).gains(),
   }
 }
 
@@ -526,7 +526,7 @@ fn VoiceFrame::reset(self : VoiceFrame) -> Unit {
   self.gain = 1.0
   if self.pan != 0.0 {
     self.pan = 0.0
-    self.pan_gains = @dsp.PanPosition::from_valid(0.0).gains()
+    self.pan_gains = @dsp.PanPosition::assume_valid(0.0).gains()
   }
   self.reverb_send = 0.0
   self.delay_send = 0.0
@@ -547,7 +547,7 @@ fn VoiceFrame::apply_mask(
   if (mask & MIX_PAN) != 0U {
     if value != self.pan {
       self.pan = value
-      self.pan_gains = @dsp.PanPosition::from_valid(value).gains()
+      self.pan_gains = @dsp.PanPosition::assume_valid(value).gains()
     }
   }
   if (mask & MIX_REVERB) != 0U {

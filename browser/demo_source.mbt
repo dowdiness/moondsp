@@ -55,6 +55,6 @@ fn DemoSource::tick_source(
   guard !freq_hz.is_nan() && !freq_hz.is_inf() else { return 0.0 }
   self.oscillator.tick_waveform(
     waveform~,
-    step=@moondsp.PhaseStep::from_valid(freq_hz, self.sample_rate),
+    step=@moondsp.PhaseStep::assume_valid(freq_hz, self.sample_rate),
   )
 }

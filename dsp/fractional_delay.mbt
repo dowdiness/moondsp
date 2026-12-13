@@ -7,7 +7,7 @@
 /// - **Read/write ordering**: `read` inspects history written prior to the
 ///   current sample without advancing the write cursor, so callers may issue
 ///   multiple independent tap reads before calling `write`. `tick`,
-///   `tick_with_delay`, `process`, and `process_modulated` read before writing,
+///   `tick_with_delay`, `process_in_place`, and `process_modulated_in_place` read before writing,
 ///   matching `DelayLine`.
 /// - **Causal minimum and maximum delay**:
 ///   - `read(delay_samples)` has a causal minimum delay of `1.0` sample (the
@@ -37,7 +37,7 @@
 ///   would only be needed where bright high-frequency waveguide tuning is
 ///   critical.
 /// - **Modulation discontinuities and feedback**: Continuous per-sample delay
-///   modulation (`tick_with_delay`, `process_modulated`) avoids integer-step
+///   modulation (`tick_with_delay`, `process_modulated_in_place`) avoids integer-step
 ///   zipper noise, producing smooth Doppler pitch shift. Abrupt jumps in delay
 ///   time or hitting the `[0, capacity]` / `[1, capacity]` clamps still cause
 ///   discontinuities, so control-rate changes should be smoothed with a
@@ -80,7 +80,7 @@ pub fn FractionalDelaySamples::FractionalDelaySamples(
 ///|
 /// `FractionalDelaySamples(samples~, capacity~)` for values known to fit,
 /// without raising; aborts otherwise.
-pub fn FractionalDelaySamples::from_valid(
+pub fn FractionalDelaySamples::assume_valid(
   samples~ : Double,
   capacity~ : Int32,
 ) -> FractionalDelaySamples {
@@ -265,7 +265,7 @@ pub fn FractionalDelayLine::tick_with_delay(
 
 ///|
 /// Process one block of samples in place at the configured delay and feedback.
-pub fn FractionalDelayLine::process(
+pub fn FractionalDelayLine::process_in_place(
   self : FractionalDelayLine,
   buffer : MutArrayView[Float],
 ) -> Unit {
@@ -277,7 +277,7 @@ pub fn FractionalDelayLine::process(
 ///|
 /// Process one block of samples in place using per-sample fractional delay
 /// offsets (in samples) read from `delay_samples`.
-pub fn FractionalDelayLine::process_modulated(
+pub fn FractionalDelayLine::process_modulated_in_place(
   self : FractionalDelayLine,
   buffer : MutArrayView[Float],
   delay_samples : ArrayView[Float],

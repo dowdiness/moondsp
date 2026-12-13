@@ -66,7 +66,7 @@ fn feedback_loop_interprets(seed : Int32) -> Bool raise {
       0.0
     }
   }
-  let pan = @dsp.PanPosition::from_valid(pan_pos)
+  let pan = @dsp.PanPosition::assume_valid(pan_pos)
   let pan_gains = pan.gains()
   let pan_l = pan_gains.left.to_double()
   let pan_r = pan_gains.right.to_double()

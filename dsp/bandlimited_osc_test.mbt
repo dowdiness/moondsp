@@ -73,10 +73,10 @@ test "PulseWidth validates bounds and rejects out-of-range or non-finite values"
 }
 
 ///|
-test "PulseWidth::clamped and PulseWidth::from_valid handle edge inputs" {
+test "PulseWidth::clamped and PulseWidth::assume_valid handle edge inputs" {
   let lowest = @dsp.PulseWidth(@dsp.PulseWidth::min())
   let highest = @dsp.PulseWidth(@dsp.PulseWidth::max())
-  assert_eq(@dsp.PulseWidth::from_valid(0.25).value(), 0.25)
+  assert_eq(@dsp.PulseWidth::assume_valid(0.25).value(), 0.25)
   assert_eq(@dsp.PulseWidth::clamped(0.5).value(), 0.5)
   assert_eq(@dsp.PulseWidth::clamped(0.0), lowest)
   assert_eq(@dsp.PulseWidth::clamped(-5.0), lowest)
@@ -88,8 +88,8 @@ test "PulseWidth::clamped and PulseWidth::from_valid handle edge inputs" {
 }
 
 ///|
-test "panic PulseWidth::from_valid aborts on out-of-range value" {
-  ignore(@dsp.PulseWidth::from_valid(0.0))
+test "panic PulseWidth::assume_valid aborts on out-of-range value" {
+  ignore(@dsp.PulseWidth::assume_valid(0.0))
 }
 
 ///|
@@ -176,7 +176,7 @@ test "process methods match tick methods and leave tail beyond slice untouched" 
     let osc_proc = @dsp.BandLimitedOscillator()
     let osc_tick = @dsp.BandLimitedOscillator()
     let buf = @dsp.AudioBuffer::filled(24, init=99.0)
-    osc_proc.process_waveform(
+    osc_proc.fill_waveform(
       output=buf.mut_view(end=16),
       waveform~,
       step~,
@@ -577,7 +577,7 @@ test "prop: a pulse width's value makes the same width, in [0.01, 0.99]" {
         1UL => @dsp.PulseWidth::max()
         _ => 0.01 + (bits >> 2).to_double() * 0x1.0p-64 * 0.98
       }
-      let pw = @dsp.PulseWidth::from_valid(width)
+      let pw = @dsp.PulseWidth::assume_valid(width)
       @dsp.PulseWidth(pw.value()) == pw
     } catch {
       _ => false

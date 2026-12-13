@@ -44,7 +44,7 @@ pub fn PulseWidth::PulseWidth(width : Double) -> PulseWidth raise DspValueError 
 ///|
 /// `PulseWidth(width)` for `width` known to be in [0.01, 0.99], without
 /// raising; aborts otherwise.
-pub fn PulseWidth::from_valid(width : Double) -> PulseWidth {
+pub fn PulseWidth::assume_valid(width : Double) -> PulseWidth {
   guard is_pulse_width(width) else { abort("not a pulse width") }
   width_of_turns(width)
 }
@@ -220,7 +220,7 @@ pub fn BandLimitedOscillator::tick_waveform_offset(
 
 ///|
 /// Fill `output` with samples for the selected `BandLimitedWaveform`.
-pub fn BandLimitedOscillator::process_waveform(
+pub fn BandLimitedOscillator::fill_waveform(
   self : BandLimitedOscillator,
   output~ : MutArrayView[Float],
   waveform~ : BandLimitedWaveform,

@@ -65,7 +65,7 @@ pub fn CutoffFrequency::hz(
 ///|
 /// `CutoffFrequency::hz(hz, sample_rate)` for `hz` known to be in range,
 /// without raising; aborts otherwise.
-pub fn CutoffFrequency::from_valid(
+pub fn CutoffFrequency::assume_valid(
   hz : Double,
   sample_rate : SampleRate,
 ) -> CutoffFrequency {
@@ -98,7 +98,7 @@ pub fn QFactor::QFactor(q : Double) -> QFactor raise DspValueError {
 ///|
 /// `QFactor(q)` for `q` known to be accepted, without raising; aborts
 /// otherwise.
-pub fn QFactor::from_valid(q : Double) -> QFactor {
+pub fn QFactor::assume_valid(q : Double) -> QFactor {
   guard QFactor::is_valid(q) else { abort("not a Q factor") }
   { q, }
 }
@@ -166,7 +166,10 @@ pub fn Biquad::tick(self : Biquad, sample : Float) -> Float {
 
 ///|
 /// Filter one block of samples in place.
-pub fn Biquad::process(self : Biquad, buffer : MutArrayView[Float]) -> Unit {
+pub fn Biquad::process_in_place(
+  self : Biquad,
+  buffer : MutArrayView[Float],
+) -> Unit {
   for index in 0..<buffer.length() {
     buffer[index] = self.tick(buffer[index])
   }

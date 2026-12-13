@@ -13,7 +13,7 @@ test "low-pass filter smooths a step input" {
     @dsp.QFactor(0.707),
   )
 
-  biquad.process(buffer.mut_view())
+  biquad.process_in_place(buffer.mut_view())
 
   assert_true(buffer.get(0) > 0.0)
   assert_true(buffer.get(0) < 1.0)
@@ -38,8 +38,8 @@ test "high-pass filter attenuates dc across successive blocks" {
     @dsp.QFactor(0.707),
   )
 
-  biquad.process(first.mut_view())
-  biquad.process(second.mut_view())
+  biquad.process_in_place(first.mut_view())
+  biquad.process_in_place(second.mut_view())
 
   assert_true(second.get(63).abs() < 0.001)
 }
@@ -60,8 +60,8 @@ test "band-pass filter rejects dc input" {
     @dsp.QFactor(0.707),
   )
 
-  biquad.process(first.mut_view())
-  biquad.process(second.mut_view())
+  biquad.process_in_place(first.mut_view())
+  biquad.process_in_place(second.mut_view())
 
   assert_true(second.get(63).abs() < 0.001)
 }
@@ -78,7 +78,7 @@ test "biquad respects slice length and leaves tail untouched" {
     @dsp.QFactor(0.707),
   )
 
-  biquad.process(buffer.mut_view(end=2))
+  biquad.process_in_place(buffer.mut_view(end=2))
 
   assert_true(buffer.get(0) > 0.0)
   assert_true(buffer.get(1) > buffer.get(0))
@@ -247,7 +247,7 @@ test "prop: biquad block partitions match scalar samples and continuation" {
         buffer.set(i, sample)
         scalar.tick(sample)
       })
-      blocked.process(buffer.mut_view(end=count))
+      blocked.process_in_place(buffer.mut_view(end=count))
       for i in 0..<count {
         assert_eq(buffer.get(i), expected[i])
       }

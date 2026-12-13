@@ -35,7 +35,7 @@ fn read(
   Array::makei(count, _ => {
     reader
     .tick(
-      number=@moondsp.SampleNumber::from_valid(sample.number().to_double()),
+      number=@moondsp.SampleNumber::assume_valid(sample.number().to_double()),
       pitch=sample.root_pitch(),
       speed=1.0,
     )

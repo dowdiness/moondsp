@@ -34,7 +34,7 @@ pub fn Player::Player(
   let (scheduler, sampler_pool) = scheduler_with_sounds(ctx, sounds)
   let size = ctx.block_size()
   let output = @moondsp.StereoBuffer::filled(size)
-  let output_view = output.as_view(end=size)
+  let output_view = output.view(end=size)
   {
     catalog,
     scheduler,
@@ -45,7 +45,7 @@ pub fn Player::Player(
     },
     delay: @moondsp.StereoDelay::StereoDelay(
       ctx.sample_rate(),
-      bpm=@moondsp.Bpm::from_valid(@mini.DEFAULT_BPM),
+      bpm=@moondsp.Bpm::assume_valid(@mini.DEFAULT_BPM),
     ) catch {
       _ => abort("the default stereo delay is valid")
     },
@@ -360,7 +360,7 @@ fn Player::apply_delay_config(
 
 ///|
 fn Player::apply_delay_bpm(self : Player, bpm : Double) -> Unit {
-  self.delay.set_bpm(@moondsp.Bpm::from_valid(bpm))
+  self.delay.set_bpm(@moondsp.Bpm::assume_valid(bpm))
 }
 
 ///|
@@ -516,12 +516,12 @@ pub fn Player::process(self : Player) -> FaultReason? {
     return Some(TransportExhausted)
   }
   self.reverb.process(
-    input=self.reverb_send.as_view(end=size),
+    input=self.reverb_send.view(end=size),
     output=self.reverb_wet.mut_view(end=size),
   )
   self.apply_delay_bpm(self.bpm())
   self.delay.process(
-    input=self.delay_send.as_view(end=size),
+    input=self.delay_send.view(end=size),
     output=self.delay_wet.mut_view(end=size),
   )
   let gain = self.gain
@@ -538,7 +538,7 @@ pub fn Player::process(self : Player) -> FaultReason? {
   }
   let pre_sanitized = @moondsp.sanitize_buffer(left.mut_view(end=size)) +
     @moondsp.sanitize_buffer(right.mut_view(end=size))
-  self.dynamics.process(self.output.mut_view(end=size))
+  self.dynamics.process_in_place(self.output.mut_view(end=size))
   self.last_sanitized_count = self.scheduler.last_sanitized_count() +
     pre_sanitized +
     @moondsp.sanitize_buffer(left.mut_view(end=size)) +

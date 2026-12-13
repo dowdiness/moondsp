@@ -41,7 +41,7 @@ pub fn Noise::tick(self : Noise) -> Float {
 
 ///|
 /// Fill an output buffer with white-noise samples.
-pub fn Noise::process(self : Noise, output : MutArrayView[Float]) -> Unit {
+pub fn Noise::fill(self : Noise, output : MutArrayView[Float]) -> Unit {
   for index in 0..<output.length() {
     output[index] = self.tick()
   }

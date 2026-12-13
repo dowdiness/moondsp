@@ -19,7 +19,7 @@ fn release_decay_coefficient(
 ///|
 /// Allocation-free trigger-driven exponential decay envelope for sidechain
 /// ducking. Calling `trigger()` snaps the envelope to `1.0` at the onset sample
-/// boundary, then `fill_block()` writes a smooth exponential release curve into
+/// boundary, then `fill()` writes a smooth exponential release curve into
 /// a preallocated `AudioBuffer`.
 pub struct DuckEnvelope {
   priv release_decay : Float
@@ -79,7 +79,7 @@ pub fn DuckEnvelope::level(self : DuckEnvelope) -> Float {
 
 ///|
 /// Write decaying ducking envelope samples into `output` without allocating.
-pub fn DuckEnvelope::fill_block(
+pub fn DuckEnvelope::fill(
   self : DuckEnvelope,
   output : MutArrayView[Float],
 ) -> Unit {

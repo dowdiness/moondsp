@@ -38,7 +38,7 @@ fn sample_test_play(
   let block = @dsp.AudioBuffer::filled(4)
   let played = []
   while played.length() < count {
-    player.process(
+    player.fill(
       block.mut_view(),
       number=@dsp.SampleNumber(number),
       pitch~,

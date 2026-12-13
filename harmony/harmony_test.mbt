@@ -163,7 +163,7 @@ fn pitches(
 
 ///|
 fn n(number : Int32) -> @pitch.MidiNote {
-  @pitch.MidiNote::from_valid(number)
+  @pitch.MidiNote::assume_valid(number)
 }
 
 ///|

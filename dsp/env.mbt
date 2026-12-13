@@ -61,7 +61,7 @@ pub fn StageTime::seconds(
 ///|
 /// `StageTime::seconds(seconds, sample_rate)` for `seconds` known to be a stage
 /// time at `sample_rate`, without raising; aborts otherwise.
-pub fn StageTime::from_valid(
+pub fn StageTime::assume_valid(
   seconds : Double,
   sample_rate : SampleRate,
 ) -> StageTime {
@@ -113,7 +113,7 @@ pub fn SustainLevel::SustainLevel(
 ///|
 /// `SustainLevel(level)` for `level` known to be a sustain level, without
 /// raising; aborts otherwise.
-pub fn SustainLevel::from_valid(level : Double) -> SustainLevel {
+pub fn SustainLevel::assume_valid(level : Double) -> SustainLevel {
   guard SustainLevel::is_valid(level) else { abort("not a sustain level") }
   { level: Float::from_double(level), }
 }
@@ -288,7 +288,7 @@ pub fn Adsr::tick(self : Adsr) -> Float {
 
 ///|
 /// Fill a buffer with successive envelope values.
-pub fn Adsr::process(self : Adsr, output : MutArrayView[Float]) -> Unit {
+pub fn Adsr::fill(self : Adsr, output : MutArrayView[Float]) -> Unit {
   for index in 0..<output.length() {
     output[index] = self.tick()
   }

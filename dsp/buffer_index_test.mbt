@@ -10,7 +10,7 @@ test "AudioBuffer and its views support indexing operators" {
   assert_eq(buf[2], (0.75 : Float))
   assert_eq(buf[3], (1.0 : Float))
 
-  let view = buf.as_view()
+  let view = buf.view()
   assert_eq(view[0], (0.25 : Float))
   assert_eq(view[1], (-0.5 : Float))
   assert_eq(view[2], (0.75 : Float))

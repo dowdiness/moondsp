@@ -37,7 +37,7 @@ pub fn DelaySamples::DelaySamples(
 ///|
 /// `DelaySamples(samples~, capacity~)` for values known to fit, without
 /// raising; aborts otherwise.
-pub fn DelaySamples::from_valid(
+pub fn DelaySamples::assume_valid(
   samples~ : Int32,
   capacity~ : Int32,
 ) -> DelaySamples {
@@ -73,7 +73,7 @@ pub fn FeedbackAmount::FeedbackAmount(
 ///|
 /// `FeedbackAmount(amount)` for `amount` known to be in range, without
 /// raising; aborts otherwise.
-pub fn FeedbackAmount::from_valid(amount : Double) -> FeedbackAmount {
+pub fn FeedbackAmount::assume_valid(amount : Double) -> FeedbackAmount {
   guard FeedbackAmount::is_valid(amount) else { abort("not a feedback amount") }
   { amount, }
 }
@@ -210,7 +210,7 @@ pub fn DelayLine::tick(self : DelayLine, input : Float) -> Float {
 
 ///|
 /// Process one block of samples in place.
-pub fn DelayLine::process(
+pub fn DelayLine::process_in_place(
   self : DelayLine,
   buffer : MutArrayView[Float],
 ) -> Unit {

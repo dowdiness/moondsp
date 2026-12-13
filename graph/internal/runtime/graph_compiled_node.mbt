@@ -110,26 +110,26 @@ fn compile_node(
       }
     Oscillator(waveform~, frequency~) =>
       Oscillator(
-        step=@dsp.PhaseStep::from_valid(frequency, sample_rate),
+        step=@dsp.PhaseStep::assume_valid(frequency, sample_rate),
         waveform~,
         osc=Oscillator(),
       )
     Noise(seed~) => Noise(noise=Noise(seed), seed~)
     SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~) =>
       SamplePlayer(
-        number=@dsp.SampleNumber::from_valid(number),
+        number=@dsp.SampleNumber::assume_valid(number),
         pitch~,
         speed~,
-        begin=@dsp.SliceFraction::from_valid(begin),
-        end=@dsp.SliceFraction::from_valid(end),
+        begin=@dsp.SliceFraction::assume_valid(begin),
+        end=@dsp.SliceFraction::assume_valid(end),
         loop_samples~,
         player=@dsp.SamplePlayer(samples),
       )
     Adsr(attack~, decay~, sustain~, release~) => {
-      let attack = @dsp.StageTime::from_valid(attack, sample_rate)
-      let decay = @dsp.StageTime::from_valid(decay, sample_rate)
-      let sustain = @dsp.SustainLevel::from_valid(sustain)
-      let release = @dsp.StageTime::from_valid(release, sample_rate)
+      let attack = @dsp.StageTime::assume_valid(attack, sample_rate)
+      let decay = @dsp.StageTime::assume_valid(decay, sample_rate)
+      let sustain = @dsp.SustainLevel::assume_valid(sustain)
+      let release = @dsp.StageTime::assume_valid(release, sample_rate)
       Adsr(
         attack~,
         decay~,
@@ -143,8 +143,8 @@ fn compile_node(
         input=lanes[0],
         channels~,
         mode~,
-        cutoff=@dsp.CutoffFrequency::from_valid(cutoff, sample_rate),
-        q=@dsp.QFactor::from_valid(q),
+        cutoff=@dsp.CutoffFrequency::assume_valid(cutoff, sample_rate),
+        q=@dsp.QFactor::assume_valid(q),
         filters=FixedArray::makei(width, _ => Biquad()),
       )
     Delay(max_delay~, delay_time~, feedback~, ..) =>
@@ -169,7 +169,10 @@ fn compile_node(
       Clip(input=lanes[0], channels~, threshold=Float::from_double(threshold))
     Output(_) => Output(input=lanes[0], channels~)
     Pan(position~, ..) =>
-      Pan(input=lanes[0], gains=@dsp.PanPosition::from_valid(position).gains())
+      Pan(
+        input=lanes[0],
+        gains=@dsp.PanPosition::assume_valid(position).gains(),
+      )
     StereoMixDown(_) => StereoMixDown(input=lanes[0])
   }
 }
@@ -187,7 +190,7 @@ fn delay_samples(
   seconds : Double,
   sample_rate : @dsp.SampleRate,
 ) -> @dsp.DelaySamples {
-  @dsp.DelaySamples::from_valid(
+  @dsp.DelaySamples::assume_valid(
     samples=seconds_to_samples(seconds, sample_rate),
     capacity=line.max_delay_samples(),
   )
@@ -204,11 +207,11 @@ fn delay_line(
 ) -> DelayLine {
   let capacity = seconds_to_samples(max_delay, sample_rate).max(1)
   DelayLine(
-    @dsp.DelaySamples::from_valid(
+    @dsp.DelaySamples::assume_valid(
       samples=seconds_to_samples(delay_time, sample_rate),
       capacity~,
     ),
-    feedback=@dsp.FeedbackAmount::from_valid(feedback),
+    feedback=@dsp.FeedbackAmount::assume_valid(feedback),
   )
 }
 
@@ -225,22 +228,22 @@ fn CompiledNode::assign(
     (Constant(_) as node, Value) => node.value = Float::from_double(value)
     (Param(_) as node, Value) => node.value = value
     (Oscillator(_) as node, Frequency) =>
-      node.step = @dsp.PhaseStep::from_valid(value, sample_rate)
+      node.step = @dsp.PhaseStep::assume_valid(value, sample_rate)
     (SamplePlayer(_) as node, Sample) =>
-      node.number = @dsp.SampleNumber::from_valid(value)
+      node.number = @dsp.SampleNumber::assume_valid(value)
     (SamplePlayer(_) as node, Pitch) => node.pitch = value
     (SamplePlayer(_) as node, Speed) => node.speed = value
     (SamplePlayer(_) as node, Begin) =>
-      node.begin = @dsp.SliceFraction::from_valid(value)
+      node.begin = @dsp.SliceFraction::assume_valid(value)
     (SamplePlayer(_) as node, End) =>
-      node.end = @dsp.SliceFraction::from_valid(value)
+      node.end = @dsp.SliceFraction::assume_valid(value)
     (SamplePlayer(_) as node, LoopSamples) => node.loop_samples = value
     (Adsr(env~, ..) as node, Attack | Decay | Sustain | Release) => {
       match param {
-        Attack => node.attack = @dsp.StageTime::from_valid(value, sample_rate)
-        Decay => node.decay = @dsp.StageTime::from_valid(value, sample_rate)
-        Sustain => node.sustain = @dsp.SustainLevel::from_valid(value)
-        _ => node.release = @dsp.StageTime::from_valid(value, sample_rate)
+        Attack => node.attack = @dsp.StageTime::assume_valid(value, sample_rate)
+        Decay => node.decay = @dsp.StageTime::assume_valid(value, sample_rate)
+        Sustain => node.sustain = @dsp.SustainLevel::assume_valid(value)
+        _ => node.release = @dsp.StageTime::assume_valid(value, sample_rate)
       }
       env.configure(
         attack=node.attack,
@@ -250,10 +253,10 @@ fn CompiledNode::assign(
       )
     }
     (Biquad(_) as node, Cutoff) =>
-      node.cutoff = @dsp.CutoffFrequency::from_valid(value, sample_rate)
-    (Biquad(_) as node, Q) => node.q = @dsp.QFactor::from_valid(value)
+      node.cutoff = @dsp.CutoffFrequency::assume_valid(value, sample_rate)
+    (Biquad(_) as node, Q) => node.q = @dsp.QFactor::assume_valid(value)
     (Delay(channels~, lines~, ..), Feedback) => {
-      let feedback = @dsp.FeedbackAmount::from_valid(value)
+      let feedback = @dsp.FeedbackAmount::assume_valid(value)
       lines[0].set_feedback(feedback)
       if channels is Stereo {
         lines[1].set_feedback(feedback)
@@ -270,7 +273,7 @@ fn CompiledNode::assign(
     (EnvelopeGain(_) as node, Gain) => node.amount = Float::from_double(value)
     (Clip(_) as node, Threshold) => node.threshold = Float::from_double(value)
     (Pan(_) as node, Position) =>
-      node.gains = @dsp.PanPosition::from_valid(value).gains()
+      node.gains = @dsp.PanPosition::assume_valid(value).gains()
     _ => abort("a parameter its node does not have")
   }
 }

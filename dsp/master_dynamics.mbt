@@ -305,7 +305,7 @@ pub fn MasterDynamics::reset(self : MasterDynamics) -> Unit {
 ///|
 /// Process `buffer` in place for one audio block. When configured transparently,
 /// returns immediately without modifying any sample.
-pub fn MasterDynamics::process(
+pub fn MasterDynamics::process_in_place(
   self : MasterDynamics,
   buffer : MutStereoView,
 ) -> Unit {

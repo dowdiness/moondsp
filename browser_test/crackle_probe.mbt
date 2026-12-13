@@ -172,7 +172,7 @@ pub fn crackle_probe_reset() -> Unit {
 
 ///|
 /// Run a Phase-1 crackle probe. Route ids:
-/// 0 = direct tick_waveform loop; 1 = direct process_waveform;
+/// 0 = direct tick_waveform loop; 1 = direct fill_waveform;
 /// 2 = Dsp oscillator(waveform, freq);
 /// 3 = Dsp oscillator(waveform, placeholder) + Frequency control;
 /// 4 = Dsp oscillator_from(constant(freq), waveform);
@@ -389,13 +389,13 @@ pub fn crackle_probe_stream_process() -> Bool {
                   output.set(i, output_osc.tick_waveform(waveform~, step~))
                 }
               } else {
-                output_osc.process_waveform(
+                output_osc.fill_waveform(
                   output=output.mut_view(),
                   waveform~,
                   step~,
                 )
               }
-              reference_osc.process_waveform(
+              reference_osc.fill_waveform(
                 output=reference.mut_view(),
                 waveform~,
                 step~,
@@ -409,7 +409,7 @@ pub fn crackle_probe_stream_process() -> Bool {
                 output,
                 block_size,
               )
-              reference_osc.process_waveform(
+              reference_osc.fill_waveform(
                 output=reference.mut_view(),
                 waveform~,
                 step~,
@@ -432,7 +432,7 @@ pub fn crackle_probe_stream_process() -> Bool {
                   right=right.mut_view(),
                 ),
               )
-              reference_osc.process_waveform(
+              reference_osc.fill_waveform(
                 output=reference.mut_view(),
                 waveform~,
                 step~,
@@ -449,7 +449,7 @@ pub fn crackle_probe_stream_process() -> Bool {
                   right=right.mut_view(),
                 ),
               )
-              crackle_probe_copy_buffer(output.as_view(), reference, block_size)
+              crackle_probe_copy_buffer(output.view(), reference, block_size)
               pool.last_sanitized_count()
             }
           }
@@ -657,13 +657,9 @@ fn crackle_probe_run_direct(
         output.set(i, output_osc.tick_waveform(waveform~, step~))
       }
     } else {
-      output_osc.process_waveform(output=output.mut_view(), waveform~, step~)
+      output_osc.fill_waveform(output=output.mut_view(), waveform~, step~)
     }
-    reference_osc.process_waveform(
-      output=reference.mut_view(),
-      waveform~,
-      step~,
-    )
+    reference_osc.fill_waveform(output=reference.mut_view(), waveform~, step~)
     crackle_probe_write_metrics(
       metrics, block, output, reference, residual, block_size, 0, has_previous, previous_output,
       previous_reference,
@@ -700,7 +696,7 @@ fn crackle_probe_run_compiled(
       for block in 0..<block_count {
         graph.process()
         crackle_probe_copy_buffer(graph.output().left(), output, block_size)
-        reference_osc.process_waveform(
+        reference_osc.fill_waveform(
           output=reference.mut_view(),
           waveform=stream_waveform,
           step=stream_step,
@@ -766,7 +762,7 @@ fn crackle_probe_run_voice_pool(
             right=right.mut_view(),
           ),
         )
-        reference_osc.process_waveform(
+        reference_osc.fill_waveform(
           output=reference.mut_view(),
           waveform=stream_waveform,
           step=stream_step,
@@ -823,7 +819,7 @@ fn crackle_probe_run_browser_synth_shape(
             right=right.mut_view(),
           ),
         )
-        crackle_probe_copy_buffer(output.as_view(), reference, block_size)
+        crackle_probe_copy_buffer(output.view(), reference, block_size)
         crackle_probe_write_metrics(
           metrics,
           block,
@@ -924,7 +920,7 @@ fn crackle_probe_stream_voice_pool_state(
           pool,
           @moondsp.AudioBuffer::filled(block_size),
           @moondsp.Oscillator(),
-          @moondsp.PanPosition::from_valid(0.0).gains().left,
+          @moondsp.PanPosition::assume_valid(0.0).gains().left,
         ),
       )
     }

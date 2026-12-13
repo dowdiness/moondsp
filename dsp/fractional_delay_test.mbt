@@ -285,7 +285,7 @@ test "fractional delay continuous modulation is smooth without integer-step glit
     let mod_delay = 120.0 + 40.0 * lfo.tick_sine(step=lfo_step).to_double()
     let y_frac = frac.tick_with_delay(x, mod_delay)
     int_line.set_delay_samples(
-      @dsp.DelaySamples::from_valid(
+      @dsp.DelaySamples::assume_valid(
         samples=mod_delay.floor().to_int(),
         capacity=512,
       ),
@@ -340,7 +340,7 @@ test "fractional delay bounded feedback remains finite and decays" {
 test "fractional delay process and process_modulated respect slice length" {
   let buf = @dsp.AudioBuffer::filled(6, init=1.0)
   let delay = fractional_delay_line(8, 1.5)
-  delay.process(buf.mut_view(end=4))
+  delay.process_in_place(buf.mut_view(end=4))
   // First 4 samples processed: input=[1,1,1,1] at d=1.5 -> [0.0, 0.5, 1.0, 1.0]
   assert_eq(buf.get(0), 0.0)
   assert_true((buf.get(1) - 0.5).abs() < 1.0e-12)
@@ -352,9 +352,9 @@ test "fractional delay process and process_modulated respect slice length" {
 
   // process_modulated with shorter delay buffer uses min length and zeroes tail.
   let mod_delay = fractional_delay_line(8, 1.0)
-  let sig = @dsp.AudioBuffer::adopt([1.0, 2.0, 3.0, 4.0, 5.0])
-  let delays = @dsp.AudioBuffer::adopt([0.0, 1.0, 1.5])
-  mod_delay.process_modulated(sig.mut_view(), delays.as_view())
+  let sig = @dsp.AudioBuffer::wrap([1.0, 2.0, 3.0, 4.0, 5.0])
+  let delays = @dsp.AudioBuffer::wrap([0.0, 1.0, 1.5])
+  mod_delay.process_modulated_in_place(sig.mut_view(), delays.view())
   // i=0: d=0.0 -> 1.0 (writes 1.0)
   // i=1: d=1.0 -> 1.0 (writes 2.0)
   // i=2: d=1.5 -> 0.5*2.0 + 0.5*1.0 = 1.5 (writes 3.0)
@@ -479,13 +479,13 @@ test "property: integer offsets match DelayLine across feedback and reset for au
     let delay_len = (raw_delay % (capacity.reinterpret_as_uint() + 1U)).reinterpret_as_int()
     let fb_step = (raw_fb % 199U).reinterpret_as_int() - 99
     let feedback = fb_step.to_double() / 100.0
-    let fb = @dsp.FeedbackAmount::from_valid(feedback)
+    let fb = @dsp.FeedbackAmount::assume_valid(feedback)
     let int_line = @dsp.DelayLine(
-      @dsp.DelaySamples::from_valid(samples=delay_len, capacity~),
+      @dsp.DelaySamples::assume_valid(samples=delay_len, capacity~),
       feedback=fb,
     )
     let frac_line = @dsp.FractionalDelayLine(
-      @dsp.FractionalDelaySamples::from_valid(
+      @dsp.FractionalDelaySamples::assume_valid(
         samples=delay_len.to_double(),
         capacity~,
       ),
@@ -521,9 +521,9 @@ test "property: fractional delay matches unbounded physical reference across wra
     let capacity = (raw_cap % 12U).reinterpret_as_int() + 1
     let fb_step = (raw_fb % 199U).reinterpret_as_int() - 99
     let feedback = fb_step.to_double() / 100.0
-    let fb = @dsp.FeedbackAmount::from_valid(feedback)
+    let fb = @dsp.FeedbackAmount::assume_valid(feedback)
     let actual = @dsp.FractionalDelayLine(
-      @dsp.FractionalDelaySamples::from_valid(samples=0.0, capacity~),
+      @dsp.FractionalDelaySamples::assume_valid(samples=0.0, capacity~),
       feedback=fb,
     )
     let reference = new_physical_fractional_reference(capacity, feedback)
@@ -563,8 +563,8 @@ test "property: arbitrary delay modulation and NaN/Inf always yield finite outpu
     let (raw_cap, pairs) = input
     let capacity = (raw_cap % 16U).reinterpret_as_int() + 1
     let line = @dsp.FractionalDelayLine(
-      @dsp.FractionalDelaySamples::from_valid(samples=0.5, capacity~),
-      feedback=@dsp.FeedbackAmount::from_valid(0.5),
+      @dsp.FractionalDelaySamples::assume_valid(samples=0.5, capacity~),
+      feedback=@dsp.FeedbackAmount::assume_valid(0.5),
     )
     let limit = if pairs.length() > 48 { 48 } else { pairs.length() }
     for i in 0..<limit {

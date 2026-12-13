@@ -833,7 +833,7 @@ test "VoicePool::process scales voice output and sends by sidechain duck_envelop
   ducked_pool.process(
     output=ducked_out.mut_view(),
     reverb_send=ducked_send.mut_view(),
-    duck_envelope=envelope.as_view(),
+    duck_envelope=envelope.view(),
   )
 
   let zero_out = ctx.make_stereo_buffer()
@@ -841,7 +841,7 @@ test "VoicePool::process scales voice output and sends by sidechain duck_envelop
   zero_duck_pool.process(
     output=zero_out.mut_view(),
     reverb_send=zero_send.mut_view(),
-    duck_envelope=envelope.as_view(),
+    duck_envelope=envelope.view(),
   )
 
   // Expected gain = 1.0 - 0.75 * 0.8 = 0.4
@@ -911,7 +911,7 @@ test "VoicePool::process clamps out-of-range duck_envelope samples to [0, 1]" {
   dry_pool.process(output=dry_out.mut_view())
   ducked_pool.process(
     output=ducked_out.mut_view(),
-    duck_envelope=envelope.as_view(),
+    duck_envelope=envelope.view(),
   )
 
   for sample_index in 0..<8 {

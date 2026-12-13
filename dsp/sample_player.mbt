@@ -19,7 +19,7 @@ pub fn SampleNumber::SampleNumber(
 ///|
 /// `SampleNumber(number)` for `number` known to be accepted, without
 /// raising; aborts otherwise.
-pub fn SampleNumber::from_valid(number : Double) -> SampleNumber {
+pub fn SampleNumber::assume_valid(number : Double) -> SampleNumber {
   guard SampleNumber::is_valid(number) else { abort("not a sample number") }
   { entry: number.to_int(), }
 }
@@ -51,7 +51,7 @@ pub fn SliceFraction::SliceFraction(
 ///|
 /// `SliceFraction(fraction)` for `fraction` known to be accepted, without
 /// raising; aborts otherwise.
-pub fn SliceFraction::from_valid(fraction : Double) -> SliceFraction {
+pub fn SliceFraction::assume_valid(fraction : Double) -> SliceFraction {
   guard SliceFraction::is_valid(fraction) else { abort("not a slice fraction") }
   { fraction, }
 }
@@ -315,7 +315,7 @@ pub fn SamplePlayer::tick(
 
 ///|
 /// Fill `output` with the next samples, as `tick` makes them.
-pub fn SamplePlayer::process(
+pub fn SamplePlayer::fill(
   self : SamplePlayer,
   output : MutArrayView[Float],
   number~ : SampleNumber,
