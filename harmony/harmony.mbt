@@ -468,35 +468,32 @@ pub fn Key::Key(tonic : PitchClass, mode : Mode) -> Key {
 let major_scale : ReadOnlyArray[Int32] = [0, 2, 4, 5, 7, 9, 11]
 
 ///|
-let half_dim_slots : ChordSlots = ChordSlots(Minor3, fifth=Flat5, seventh=10)
-
-///|
-let major_triads : ReadOnlyArray[(ChordQuality, ChordSlots?)] = [
-  (Major, None),
-  (Minor, None),
-  (Minor, None),
-  (Major, None),
-  (Major, None),
-  (Minor, None),
-  (Diminished, None),
+let major_triads : ReadOnlyArray[(ChordQuality, ReadOnlyArray[ChordModifier])] = [
+  (Major, []),
+  (Minor, []),
+  (Minor, []),
+  (Major, []),
+  (Major, []),
+  (Minor, []),
+  (Diminished, []),
 ]
 
 ///|
-let major_sevenths : ReadOnlyArray[(ChordQuality, ChordSlots?)] = [
-  (Major7, None),
-  (Minor7, None),
-  (Minor7, None),
-  (Major7, None),
-  (Dominant7, None),
-  (Minor7, None),
-  (Minor7, Some(half_dim_slots)),
+let major_sevenths : ReadOnlyArray[(ChordQuality, ReadOnlyArray[ChordModifier])] = [
+  (Major7, []),
+  (Minor7, []),
+  (Minor7, []),
+  (Major7, []),
+  (Dominant7, []),
+  (Minor7, []),
+  (Minor7, [Alter(Flat5)]),
 ]
 
 ///|
 fn Key::diatonic(
   self : Key,
   degree : Int32,
-  specs : ReadOnlyArray[(ChordQuality, ChordSlots?)],
+  specs : ReadOnlyArray[(ChordQuality, ReadOnlyArray[ChordModifier])],
 ) -> Chord? {
   guard degree >= 1 && degree <= 7 else { return None }
   let (major_tonic, rotation) = match self.mode {
@@ -505,19 +502,8 @@ fn Key::diatonic(
   }
   let step = (degree - 1 + rotation) % 7
   let root = major_tonic.transpose(major_scale[step])
-  let (quality, custom_slots) = specs[step]
-  match custom_slots {
-    None =>
-      Some({
-        root,
-        quality,
-        modifiers: [],
-        slots: ChordSlots::from_quality(quality),
-        bass: None,
-      })
-    Some(slots) =>
-      Some({ root, quality, modifiers: [Alter(Flat5)], slots, bass: None, })
-  }
+  let (quality, modifiers) = specs[step]
+  Some(try! Chord(root, quality, modifiers~))
 }
 
 ///|

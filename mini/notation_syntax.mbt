@@ -708,7 +708,10 @@ fn NotationCursor::read_pitch(
       }
       match @pattern.note_name_to_midi(name) {
         Some(midi) => { text: name, midi, }
-        None => raise self.mistake(start, "unknown note name '\{name}'")
+        None => {
+          self.reject_pitch_signal(start)
+          raise self.mistake(start, "unknown note name '\{name}'")
+        }
       }
     }
   } noraise {
@@ -901,7 +904,7 @@ fn NotationCursor::read_note_name_text(self : NotationCursor) -> String {
   // Read optional accidental(s)
   while !self.at_end() {
     let c = self.input[self.pos]
-    if c == '#' || c == 's' || c == 'b' || c == 'f' {
+    if c == '#' || c == 'b' {
       self.pos += 1
     } else {
       break

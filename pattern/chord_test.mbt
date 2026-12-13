@@ -194,6 +194,7 @@ test "extended chords, alterations, additions, omissions and slash chords" {
     // Lydian
     ("Abmaj7#11", [68, 72, 75, 79, 86]),
     // Additions and omissions
+    ("C6add9", [60, 64, 67, 69, 74]),
     ("Cm6add9", [60, 63, 67, 69, 74]),
     ("Cadd9add11", [60, 64, 67, 74, 77]),
     ("Cmaj7no5", [60, 64, 71]),
@@ -390,4 +391,5 @@ test "parse_chord_atom surfaces typed ChordParseError diagnostics" {
   assert_true(try_parse("Cm7#9") is Err(InvalidHarmony(DuplicatePitchClass(3))))
   assert_true(try_parse("{64,60}") is Err(InvalidVoicing))
   assert_true(try_parse("{C,E,G}") is Err(InvalidSyntax(_)))
+  assert_true(try_parse("C6/9") is Err(InvalidSyntax(_)))
 }

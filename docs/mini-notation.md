@@ -262,8 +262,10 @@ Named chords use compact, unparenthesized, colon-free syntax:
   consumed as a sharp.
 - **Deliberately unsupported**: parenthesized modifiers (`Abmaj7(#11)`,
   `G7(b9,#5)` — parentheses belong to Euclidean rhythms), colon modifiers
-  (`Abmaj7:#11`), bass octaves (`Cm9/G2`), and arbitrary jazz dialects (`6/9`,
-  `alt`, polychords) are rejected as parse errors.
+  (`Abmaj7:#11`), bass octaves (`Cm9/G2`), and arbitrary jazz dialects (`alt`,
+  polychords) are rejected as parse errors. Note that `C6/9` is parsed in Mini
+  as `C6` slowed by `/9` (step slowdown), not as a 6/9 chord — write `C6add9`
+  or `Cm6add9` instead.
 
 ## Random drops
 

@@ -255,3 +255,31 @@ test "mini chord diagnostics surface specific harmony conflict reasons" {
     assert_true(msg.contains(expected_fragment))
   }
 }
+
+///|
+test "C6/9 in Mini is C6 slowed by /9 whereas C6add9 is the 6/9 chord" {
+  let c6_slow9_events = query_one_cycle(@mini.parse("chord(\"C6/9\")"))
+  let explicit_slow9_events = query_one_cycle(
+    @mini.parse("chord(\"C6\").slow(9)"),
+  )
+  @debug.assert_eq(unique_sorted_pitches(c6_slow9_events), [60, 64, 67, 69])
+  @debug.assert_eq(
+    c6_slow9_events.map(e => (e.whole, e.part)),
+    explicit_slow9_events.map(e => (e.whole, e.part)),
+  )
+  let c6add9_events = query_one_cycle(@mini.parse("chord(\"C6add9\")"))
+  @debug.assert_eq(unique_sorted_pitches(c6add9_events), [60, 64, 67, 69, 74])
+}
+
+///|
+test "note signal-inside-quotes diagnostic works for csaw without s accidental" {
+  let result : Result[_, _] = try
+    @mini.parse("note(\"csaw.range(0,1)\")")
+  catch {
+    err => Err(err.to_string())
+  } noraise {
+    ok => Ok(ok)
+  }
+  guard result is Err(msg) else { fail("expected error for csaw.range") }
+  assert_true(msg.contains("The saw signal is inside the pattern quotes"))
+}
