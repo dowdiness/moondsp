@@ -96,10 +96,7 @@ test "bench/float_voice/pm_pair" (b : @bench.T) {
 
 ///|
 test "bench/float_voice/ramp_moving" (b : @bench.T) {
-  let production = @dsp.ParamRamp(
-    Level(0.0),
-    duration=@dsp.RampTime::from_valid(1.0, rate48()),
-  )
+  let production = @study.ParamRampPreC3(Level(0.0), length=48000)
   let wide = @study.RampDouble(0.0, length=48000)
   let ramp = @float_voice.Ramp(0.0, length=@float_voice.Ticks::of_count(48000))
   b.bench(name="ramp_production", () => {
@@ -195,13 +192,13 @@ test "bench/float_voice/adsr_decaying" (b : @bench.T) {
 }
 
 ///|
-/// The pre-C2 `PhaseStep` in turns, with its `Smoothable` impl as it was, so
-/// `dsp`'s `ParamSmoother` over it runs the pre-C2 production glide.
+/// The pre-C2 `PhaseStep` in turns, with its pinned smoother operation, so
+/// the pre-C2 `Double` production glide remains the benchmark reference.
 #derive(Eq, Compare)
 priv struct PreC2Step(Double)
 
 ///|
-impl @dsp.Smoothable for PreC2Step with fn toward(current, target, keep) {
+impl @study.PinnedSmoothable for PreC2Step with fn toward(current, target, keep) {
   if !@dsp.is_finite(keep) || keep <= 0.0 {
     return target
   }
@@ -228,9 +225,10 @@ impl @dsp.Smoothable for PreC2Step with fn toward(current, target, keep) {
 test "bench/float_voice/smoother_gliding" (b : @bench.T) {
   let low = @study.step_turns(220.0, RATE)
   let high = @study.step_turns(440.0, RATE)
-  let production = @dsp.ParamSmoother(
+  let production = @study.ParamSmootherPreC3(
     PreC2Step(low),
-    smoothing=@dsp.SmoothingTime::from_valid(0.02, rate48()),
+    seconds=0.02,
+    sample_rate=RATE,
   )
   let wide = @study.StepSmootherDouble(low, seconds=0.02, sample_rate=RATE)
 

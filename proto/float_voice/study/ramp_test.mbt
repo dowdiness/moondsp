@@ -5,7 +5,7 @@
 priv struct Level(Double)
 
 ///|
-impl @dsp.Smoothable for Level with fn toward(current, target, keep) {
+impl @study.PinnedSmoothable for Level with fn toward(current, target, keep) {
   Level(keep * current.0 + (1.0 - keep) * target.0)
 }
 
@@ -22,9 +22,9 @@ test "a Double countdown ramp follows the production ramp through retargets and 
     let ticks = (a % 4801).reinterpret_as_int()
     let start = ramp_value(b)
     let seconds = ticks.to_double() / RATE
-    let production = @dsp.ParamRamp(
+    let production = @study.ParamRampPreC3(
       Level(start),
-      duration=@dsp.RampTime::from_valid(seconds, rate48()),
+      length=@math.ceil(seconds * RATE).to_int(),
     )
     let variant = @study.RampDouble(
       start,

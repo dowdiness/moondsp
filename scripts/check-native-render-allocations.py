@@ -2,7 +2,7 @@
 """Fail when a call reachable from audited render-path types (`Sequencer`,
 `StepCursor`, `Steps`, `Clock`, `BandLimitedOscillator`,
 `FractionalDelayLine`, `dsp`'s `Adsr` and its `Segment`, `dsp`'s
-`Oscillator` and `PhaseStep`, and the #458 voice
+`Oscillator`, `PhaseStep`, `StepSmoother` and `Ramp`, and the #458 voice
 prototypes in proto/float_voice and proto/float_voice/study)
 other than their constructors can allocate, in the generated native C of
 scripts/native_render_allocations.
@@ -53,6 +53,9 @@ TYPES = (
     # raises on a frequency that is not finite, and `from_valid` aborts with
     # a message.
     ("3dsp", "10Oscillator", ("10Oscillator10Oscillator",)),
+    # The glide and the ramp since #458 stage C3.
+    ("3dsp", "12StepSmoother", ("12StepSmoother12StepSmoother",)),
+    ("3dsp", "4Ramp", ("4Ramp4Ramp",)),
     ("3dsp", "9PhaseStep", ("9PhaseStep9PhaseStep", "9PhaseStep11from__valid")),
     # #458 stage B candidates and comparison variants. Their constructors
     # allocate; `StepQ32::from_turns` prepares a step and raises on NaN.
@@ -113,10 +116,13 @@ METHODS = (
     "enter",
     "move__to",
 )
-# Public, non-constructor methods of each audited #458 prototype type. Keeping
-# this inventory type-scoped prevents a same-named method on another type from
-# masking a missing probe call. Factories and constructors are intentionally
-# excluded; expected inlining exceptions must name a pair and explain why.
+# Public, non-constructor methods of each audited #458 prototype type, in the
+# prototype packages only (`dsp` has a `Ramp`, `StepSmoother` and `Segment`
+# of its own). Keeping this inventory type-scoped prevents a same-named
+# method on another type from masking a missing probe call. Factories and
+# constructors are intentionally excluded; expected inlining exceptions must
+# name a pair and explain why.
+PROTOTYPE_PACKAGES = ("12float__voice", "5study")
 PROTOTYPE_METHODS = {
     "7StepQ32": ("turns", "units", "of__units", "from__turns__float"),
     "6OscQ32": ("reset", "phase__units", "phase", "set__phase__units", "copy__state__from", "tick__sine", "tick__sine__offset"),
@@ -179,10 +185,14 @@ REQUIRED = (
 # method of the same name that would otherwise stand in for it.
 REQUIRED_BY_TYPE = (
     (
+        "3dsp",
         "21BandLimitedOscillator",
         ("tick__waveform", "tick__waveform__offset", "process__waveform"),
     ),
-    ("10Oscillator", ("tick__waveform", "tick__waveform__offset")),
+    ("3dsp", "10Oscillator", ("tick__waveform", "tick__waveform__offset")),
+    # `set_target` only stores, and is inlined into the probe.
+    ("3dsp", "12StepSmoother", ("tick",)),
+    ("3dsp", "4Ramp", ("tick", "set__target")),
 )
 
 NON_ALLOCATING = {
@@ -245,7 +255,8 @@ def main():
             match = re.search(rf"{pkg}{owner}\d+(\w+?)(?:_2einner)?(?:G|$)", name)
             if match and not any(skip in name for skip in excluded):
                 method_name = match.group(1)
-                return (owner, method_name) if owner in PROTOTYPE_METHODS else method_name
+                prototype = pkg in PROTOTYPE_PACKAGES and owner in PROTOTYPE_METHODS
+                return (owner, method_name) if prototype else method_name
         return None
 
     roots = [name for name in functions if method(name) is not None]
@@ -274,11 +285,12 @@ def main():
     }
     missing = [m for m in REQUIRED if m not in found_names]
     missing += [
-        f"{owner}::{name}"
-        for owner, names in REQUIRED_BY_TYPE
+        f"{pkg}::{owner}::{name}"
+        for pkg, owner, names in REQUIRED_BY_TYPE
         for name in names
         if not any(
-            re.search(rf"{owner}\d+{name}(?:_2einner)?(?:G|$)", root) for root in roots
+            re.search(rf"{pkg}{owner}\d+{name}(?:_2einner)?(?:G|$)", root)
+            for root in roots
         )
     ]
     if missing:
@@ -307,8 +319,8 @@ def main():
         print(f"  {call}")
     print(
         f"{len(roots)} Sequencer, StepCursor, Steps, Clock, "
-        f"BandLimitedOscillator, FractionalDelayLine, Adsr, Oscillator, PhaseStep "
-        f"and proto/float_voice functions: "
+        f"BandLimitedOscillator, FractionalDelayLine, Adsr, Oscillator, PhaseStep, "
+        f"StepSmoother, Ramp and proto/float_voice functions: "
         f"{'may allocate' if offending else 'ok'}"
     )
     sys.exit(1 if offending else 0)

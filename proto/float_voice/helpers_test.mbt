@@ -5,13 +5,6 @@
 const RATE : Double = 48000.0
 
 ///|
-fn rate48() -> @dsp.SampleRate {
-  @dsp.SampleRate(RATE) catch {
-    _ => panic()
-  }
-}
-
-///|
 /// `sin(2π·turns)` in `Double`: the reference for every sine.
 fn exact_sine(turns : Double) -> Double {
   @math.sin(2.0 * @math.PI * (turns - @math.floor(turns)))

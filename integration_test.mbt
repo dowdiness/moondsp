@@ -250,9 +250,9 @@ test "mixed oscillator and noise buses remain finite and bounded" {
   )
   let osc = @moondsp.Oscillator()
   let noise = @moondsp.Noise(123U)
-  let smoother = @moondsp.ParamSmoother(
-    IntegrationGain(0.0),
-    smoothing=@moondsp.SmoothingTime(0.001, context.sample_rate()),
+  let gain = @moondsp.Ramp(
+    0.0,
+    duration=@moondsp.RampTime(0.001, context.sample_rate()),
   )
   let filter = @moondsp.Biquad()
   let tone = @moondsp.AudioBuffer::filled(16)
@@ -273,8 +273,8 @@ test "mixed oscillator and noise buses remain finite and bounded" {
   noise.process(noise_bus.mut_view())
   filter.process(noise_bus.mut_view())
 
-  smoother.set_target(IntegrationGain(0.5))
-  integration_apply_smoothed_gain(noise_bus, smoother)
+  gain.set_target(0.5)
+  integration_apply_ramped_gain(noise_bus, gain)
 
   assert_true(integration_buffer_is_finite_and_bounded(noise_bus, 1.0))
   assert_true(integration_any_non_zero(noise_bus))
@@ -285,8 +285,8 @@ test "mixed oscillator and noise buses remain finite and bounded" {
     integration_buffer_differs_from_fixed_array(tone, tone_before_mix),
   )
   assert_true(integration_any_non_zero(tone))
-  assert_true(smoother.current().0 > 0.0)
-  assert_true(smoother.current().0 < 0.5)
+  assert_true(gain.current() > 0.0)
+  assert_true(gain.current() < 0.5)
 }
 
 ///|
@@ -1657,20 +1657,6 @@ fn integration_apply_modulation(
 }
 
 ///|
-/// A gain for the smoother: tests build it only from finite values.
-#derive(Eq, Compare)
-struct IntegrationGain(Double)
-
-///|
-impl @moondsp.Smoothable for IntegrationGain with fn toward(
-  current,
-  target,
-  keep,
-) {
-  IntegrationGain(keep * current.0 + (1.0 - keep) * target.0)
-}
-
-///|
 fn integration_scale(signal : @moondsp.AudioBuffer, amount : Double) -> Unit {
   for index in 0..<signal.length() {
     signal.set(index, signal.get(index) * Float::from_double(amount))
@@ -1678,12 +1664,12 @@ fn integration_scale(signal : @moondsp.AudioBuffer, amount : Double) -> Unit {
 }
 
 ///|
-fn integration_apply_smoothed_gain(
+fn integration_apply_ramped_gain(
   signal : @moondsp.AudioBuffer,
-  smoother : @moondsp.ParamSmoother[IntegrationGain],
+  gain : @moondsp.Ramp,
 ) -> Unit {
   for index = 0; index < signal.length(); index = index + 1 {
-    signal.set(index, signal.get(index) * Float::from_double(smoother.tick().0))
+    signal.set(index, signal.get(index) * gain.tick())
   }
 }
 

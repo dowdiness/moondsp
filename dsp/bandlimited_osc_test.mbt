@@ -98,25 +98,6 @@ test "panic PulseWidth::from_valid aborts on out-of-range value" {
 }
 
 ///|
-test "PulseWidth works with ParamSmoother" {
-  let sr = @dsp.SampleRate(48000.0)
-  let smoothing = @dsp.SmoothingTime(0.001, sr)
-  let smoother = @dsp.ParamSmoother(@dsp.PulseWidth(0.1), smoothing~)
-  smoother.set_target(@dsp.PulseWidth(0.9))
-  let mut prev = smoother.current().value()
-  for _ in 0..<2000 {
-    let cur = smoother.tick().value()
-    assert_true(cur >= prev)
-    // Each tick moves 1 - exp(-1 / 48) of the remaining 0.8 at most, 0.0165:
-    // no jump to the target.
-    assert_true(cur - prev < 0.02)
-    assert_true(@dsp.is_pulse_width(cur))
-    prev = cur
-  }
-  assert_eq(smoother.current(), @dsp.PulseWidth(0.9))
-}
-
-///|
 test "50% pulse is bit-for-bit identical to square across frequencies" {
   let freqs : Array[Double] = [
     0.0, 55.0, 440.0, 3000.0, 12000.0, 23500.0, 24000.0, -440.0, -12000.0,

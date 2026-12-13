@@ -35,7 +35,7 @@ signal processing leaf layer:
 |---|---|---|
 | **Context & Buffers** | `DspContext`, `SampleRate`, `AudioBuffer`, `StereoBuffer`, `StereoView`, `MutStereoView` | `SampleRate(hz)`, `DspContext::make_buffer`, `AudioBuffer::filled`, `AudioBuffer::adopt`, `AudioBuffer::fill`, `AudioBuffer::set`, `AudioBuffer::get`, `AudioBuffer::all`, `AudioBuffer::any`, `AudioBuffer::as_view`, `AudioBuffer::mut_view`, `StereoBuffer::as_view`, `StereoBuffer::mut_view`, `sanitize_buffer` |
 | **Generators** | `Oscillator`, `PhaseStep`, `Noise`, `Waveform` | `PhaseStep(freq_hz, sample_rate)`, `Oscillator::process_waveform`, `Oscillator::process_sine`, `Oscillator::tick_sine`, `Noise::process`, `Noise::tick`, `Noise::reset` |
-| **Envelopes & Modulation** | `Adsr`, `StageTime`, `SustainLevel`, `ParamSmoother`, `SmoothingTime`, `ParamRamp`, `RampTime`, `Smoothable`, `EnvStage` | `StageTime(seconds, sample_rate)`, `SustainLevel(level)`, `SmoothingTime(seconds, sample_rate)`, `RampTime(seconds, sample_rate)`, `Adsr::gate_on`, `Adsr::gate_off`, `Adsr::process`, `Adsr::tick`, `Adsr::configure`, `ParamSmoother::set_target`, `ParamSmoother::tick`, `ParamSmoother::current`, `ParamRamp::set_target`, `ParamRamp::tick`, `ParamRamp::reset` |
+| **Envelopes & Modulation** | `Adsr`, `StageTime`, `SustainLevel`, `StepSmoother`, `SmoothingTime`, `Ramp`, `RampTime`, `EnvStage` | `StageTime(seconds, sample_rate)`, `SustainLevel(level)`, `SmoothingTime(seconds, sample_rate)`, `RampTime(seconds, sample_rate)`, `Adsr::gate_on`, `Adsr::gate_off`, `Adsr::process`, `Adsr::tick`, `Adsr::configure`, `StepSmoother::set_target`, `StepSmoother::tick`, `StepSmoother::current`, `Ramp::set_target`, `Ramp::tick`, `Ramp::reset` |
 | **Filters & Space** | `Biquad`, `BiquadMode`, `CutoffFrequency`, `QFactor`, `PanPosition`, `StereoReverb` | `CutoffFrequency(hz, sample_rate)`, `QFactor(q)`, `Biquad::configure`, `Biquad::process`, `Biquad::tick`, `PanPosition(position)`, `pan_left_gain`, `pan_right_gain`, `StereoReverb(sample_rate, decay_seconds~, damping~)`, `StereoReverb::process` |
 | **Dynamics & Routing** | `Mix`, `DelayLine`, `DelaySamples`, `FractionalDelayLine`, `FractionalDelaySamples`, `FeedbackAmount` | `DelaySamples(samples, capacity~)`, `FractionalDelaySamples(samples, capacity~)`, `FeedbackAmount(amount)`, `Mix::process`, `DelayLine::process`, `DelayLine::tick`, `DelayLine::set_feedback`, `FractionalDelayLine::read`, `FractionalDelayLine::write`, `FractionalDelayLine::tick`, `FractionalDelayLine::tick_with_delay`, `FractionalDelayLine::process_modulated`, `max_feedback_amount` |
 | **Algebraic Patching** | `ArithSym`, `DspSym`, `FilterSym`, `DelaySym`, `StereoSym` | Finally-tagless traits: `constant`, `oscillator`, `adsr`, `biquad`, `delay`, `pan`, `output` |
@@ -116,8 +116,8 @@ smaller of the context block size and the buffer length.
 | `FractionalDelayLine` | Fractional-sample linearly interpolated delay with multi-tap reads and modulation |
 | `Mix` | Add one buffer into another |
 | `PanPosition` | Equal-power pan gains (`pan_left_gain`, `pan_right_gain`) |
-| `ParamSmoother` | Smooth control changes across samples |
-| `ParamRamp` | Move a control in a straight line to a target over a fixed length, then rest |
+| `StepSmoother` | Glide a `PhaseStep` one-pole toward a target, exactly in whole Q0.32 units |
+| `Ramp` | Move a `Float` control in a straight line to a target over a fixed length, then rest |
 | `StereoReverb` | Shared stereo reverb processing |
 
 Stateful processors provide `reset()` when their history must be cleared.
@@ -200,8 +200,8 @@ buffer with constant-time `reset()`:
   or more times before `write(sample)` to read multiple taps without advancing
   the write cursor (causal minimum `1.0`, maximum `capacity`). For per-sample
   modulation, `tick_with_delay` and `process_modulated` sweep smoothly without
-  integer-step zipper noise; smooth abrupt control-rate jumps with
-  `ParamSmoother` or `ParamRamp` and stay inside `[1.0, capacity]` (or
+  integer-step zipper noise; smooth abrupt control-rate jumps with a `Ramp`
+  and stay inside `[1.0, capacity]` (or
   `[0.0, capacity]` for `tick_with_delay`) to avoid clamp discontinuities.
 - **Feedback behavior**: Feedback is bounded to `±0.99` via `FeedbackAmount`.
   At `0.0`, `tick` is a passthrough with no feedback; in `(0.0, 1.0)`, feedback

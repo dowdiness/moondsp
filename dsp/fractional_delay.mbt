@@ -40,8 +40,8 @@
 ///   modulation (`tick_with_delay`, `process_modulated`) avoids integer-step
 ///   zipper noise, producing smooth Doppler pitch shift. Abrupt jumps in delay
 ///   time or hitting the `[0, capacity]` / `[1, capacity]` clamps still cause
-///   discontinuities, so control-rate changes should be smoothed with
-///   `ParamSmoother` or `ParamRamp`. Feedback is bounded to
+///   discontinuities, so control-rate changes should be smoothed with a
+///   `Ramp`. Feedback is bounded to
 ///   `[-max_feedback_amount(), max_feedback_amount()]` (`±0.99`) via
 ///   `FeedbackAmount`, keeping the feedback loop BIBO-stable for finite inputs.
 /// - **Precision**: Signals and history are binary32. Delay positions,
