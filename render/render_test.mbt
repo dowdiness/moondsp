@@ -174,7 +174,7 @@ test "cueing a score compiled for shorter blocks refuses it and leaves the playe
         false
       } catch {
         CompiledForShorterBlocks => true
-        TooManyMaterials | Unfit(_) => false
+        IncompatibleCatalog | TooManyMaterials | Unfit(_) => false
       }
       assert_true(refused)
       assert_true(rendering.state() is Empty)

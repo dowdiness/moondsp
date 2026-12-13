@@ -1,4 +1,55 @@
 ///|
+test "cue rejects a forked sample layout but accepts a prefix after additions" {
+  let buffer = @sound.CatalogBuffer()
+  let owner = test_player(catalog=buffer)
+  fn append(
+    base : @sound.Catalog,
+    name : String,
+    midi : Double,
+  ) -> @sound.Catalog {
+    base
+    .add(
+      name=@sound.SampleName::parse(name).unwrap(),
+      root=@sound.RootPitch::from_midi(midi).unwrap(),
+    )
+    .unwrap()
+  }
+  let base = owner.catalog()
+  let catalog = append(base, "air", 69)
+  let input = @mini.PlaybackInput::text("s(\"air\")", catalog~)
+  let score = Score::from_mini(input.playable_within(owner.query_window()))
+  for other in [base, append(base, "wind", 69), append(base, "air", 69.5)] {
+    let player = test_player(catalog=other)
+    try {
+      ignore(player.cue(score))
+      fail("accepted a slot with missing or different metadata")
+    } catch {
+      IncompatibleCatalog => ()
+      e => raise e
+    }
+    assert_eq(player.state(), Empty)
+  }
+  fn stage(i : Int32, name : String) -> @sound.LayoutStatus {
+    buffer.stage(i, Array::makei(name.length(), j => name[j].to_int()), 69)
+  }
+  assert_true(stage(0, "air") is Accepted)
+  assert_true(owner.catalog().resolve("air") is None)
+  assert_true(buffer.commit(1) is Accepted)
+  let first = owner.catalog()
+  let cue = owner.cue(score)
+  assert_true(stage(0, "wind") is PrefixMismatch)
+  assert_true(buffer.commit(1) is BatchRejected)
+  assert_true(physical_equal(owner.catalog(), first))
+  assert_true(stage(0, "air") is Accepted)
+  assert_true(stage(1, "wind") is Accepted)
+  assert_true(buffer.commit(2) is Accepted)
+  assert_true(owner.catalog().resolve("wind") is Some(_))
+  assert_true(first.resolve("wind") is None)
+  ignore(cue.start())
+  ignore(owner.cue(score))
+}
+
+///|
 fn test_drum(drum : @sound.Drum) -> VoicePatch raise VoicePatchError {
   let freq = match drum {
     Bd => 60.0
@@ -49,6 +100,7 @@ fn test_voice(_ : @sound.Instrument) -> NoteVoice {
 fn test_player(
   sample_rate~ : Double = 48000.0,
   block_size~ : Int32 = 128,
+  catalog~ : &@sound.CatalogReader = @sound.Catalog::standard(),
 ) -> Player raise {
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(sample_rate),
@@ -59,7 +111,7 @@ fn test_player(
     instrument=i => test_voice(i).to_patch(),
     sampler=() => default_test_sampler.to_patch(),
   )
-  Player(ctx, sounds)
+  Player(ctx, sounds, catalog~)
 }
 
 ///|

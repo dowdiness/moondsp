@@ -17,7 +17,7 @@ pub struct Score {
 priv enum ScoreWork {
   /// `from_mini` built it from Mini material whose work fits blocks spanning
   /// at most this window.
-  Admitted(@pattern.QueryWindow)
+  Admitted(@pattern.QueryWindow, @sound.Catalog)
   /// `pattern` or `song` built it from content that has no source text,
   /// whose work nothing bounds: the caller answers for it, as it does when it
   /// hands the scheduler a snapshot.
@@ -38,7 +38,7 @@ pub fn Score::from_mini(
     delay: playable.delay(),
     master: playable.master(),
     snapshot,
-    work: Admitted(playable.window()),
+    work: Admitted(playable.window(), playable.catalog),
   }
 }
 
