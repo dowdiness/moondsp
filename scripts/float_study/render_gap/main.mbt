@@ -1,11 +1,11 @@
 // Main package for docs/performance/float-study/voice-render-gap.py: four
 // STRIKE-shaped voices rendered through `HitVoice::render`, or ticked in the
 // caller's own loop, exported so Node can time them under V8 flags. See
-// voice.md, "wasm-gc: rendering through `render`".
+// voice-dsp.md, "wasm-gc".
 
 ///|
-fn tuning(hz : Double, drop : Double) -> @study.HitTuning {
-  @study.HitTuning(
+fn tuning(hz : Double, drop : Double) -> @hit_voice.HitTuning {
+  @hit_voice.HitTuning(
     step_turns=hz / 48000.0,
     ratio=1.5,
     peak_turns=0.5,
@@ -14,23 +14,23 @@ fn tuning(hz : Double, drop : Double) -> @study.HitTuning {
     pitch_drop_ratio=drop,
     pitch_drop_decay_s=0.035,
     drive=1.5,
-    sample_rate=@float_voice.SampleRate(48000.0),
+    sample_rate=@dsp.SampleRate(48000.0),
   ) catch {
     _ => abort("a probe setting was refused")
   }
 }
 
 ///|
-let tunings : FixedArray[@study.HitTuning] = [
+let tunings : FixedArray[@hit_voice.HitTuning] = [
   tuning(89.35, 2.0),
   tuning(252.7, 1.0),
 ]
 
 ///|
-let four : FixedArray[@study.HitVoice] = FixedArray::makei(4, i => {
-  @study.HitVoice(
+let four : FixedArray[@hit_voice.HitVoice] = FixedArray::makei(4, i => {
+  @hit_voice.HitVoice(
     attack_s=0.003,
-    sample_rate=@float_voice.SampleRate(48000.0),
+    sample_rate=@dsp.SampleRate(48000.0),
     tuning=tunings[i % 2],
   ) catch {
     _ => abort("a probe setting was refused")

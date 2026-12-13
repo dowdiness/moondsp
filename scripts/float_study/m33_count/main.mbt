@@ -1,7 +1,7 @@
 // Main package for docs/performance/float-study/voice-m33-count.py. It runs
 // Sapling's own calibration parts (float_mul_add, float_sin_poly,
-// osc_q32_f_poly, timed in the same firmware image as the prototypes) and
-// the prototype HitVoice, with a marker call between runs so an emulator can
+// osc_q32_f_poly, timed in the same firmware image as the voice) and the
+// HitVoice built from `dsp`'s parts, with a marker call between runs so an emulator can
 // count the Cortex-M33 instructions each executes. Blocks 0-5 strike every
 // block, alternating STRIKE's Kick and Snare as the board's
 // `fv_strike_voice_struck` does; blocks 6-7 render a voice never struck.
@@ -87,10 +87,10 @@ fn main {
       keep = keep + run_calls(calls, part)
     }
     marker(104)
-    // The candidate voice at 32 kHz with STRIKE's Kick and Snare
+    // The voice at 32 kHz with STRIKE's Kick and Snare
     // (`strike_patch().voice_spec`, Sapling 38ac873), converted as the
     // board's `float_tuning` converts them.
-    let rate = @float_voice.SampleRate(32000.0)
+    let rate = @dsp.SampleRate(32000.0)
     let tuning = (
       hz : Double,
       ratio : Double,
@@ -98,7 +98,7 @@ fn main {
       decay_s : Double,
       drop_semitones : Double,
     ) => {
-      @study.HitTuning(
+      @hit_voice.HitTuning(
         step_turns=hz / 32000.0,
         ratio~,
         peak_turns=index_rad / (2.0 * @math.PI),
@@ -116,14 +116,22 @@ fn main {
     let snare = tuning(
       252.7136380993477, 2.0, 4.0, 0.28250750892455095, 7.199999999999999,
     )
-    let voice = @study.HitVoice(attack_s=0.003, sample_rate=rate, tuning=kick)
-    let render_voice = @study.HitVoice(
+    let voice = @hit_voice.HitVoice(
       attack_s=0.003,
       sample_rate=rate,
       tuning=kick,
     )
-    let idle = @study.HitVoice(attack_s=0.003, sample_rate=rate, tuning=kick)
-    let idle_render = @study.HitVoice(
+    let render_voice = @hit_voice.HitVoice(
+      attack_s=0.003,
+      sample_rate=rate,
+      tuning=kick,
+    )
+    let idle = @hit_voice.HitVoice(
+      attack_s=0.003,
+      sample_rate=rate,
+      tuning=kick,
+    )
+    let idle_render = @hit_voice.HitVoice(
       attack_s=0.003,
       sample_rate=rate,
       tuning=kick,

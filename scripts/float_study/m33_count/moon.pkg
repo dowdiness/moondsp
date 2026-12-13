@@ -2,8 +2,8 @@
 // which links its own `fv_marker`; marker.c is the host's, so the package
 // also builds and runs here.
 import {
-  "dowdiness/moondsp/proto/float_voice",
-  "dowdiness/moondsp/proto/float_voice/study",
+  "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/scripts/float_study/hit_voice",
   "moonbitlang/core/math",
 }
 

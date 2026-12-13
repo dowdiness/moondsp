@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Generated-code check of the #458 stage B prototypes (proto/float_voice).
+"""Generated-code check of the #458 voice hot path: `dsp`'s voice parts and
+the STRIKE-shaped voice built from them (scripts/float_study/hit_voice).
 
 1. Cortex-M33 (RP2350): builds scripts/native_render_allocations, compiles its
    generated C with arm-none-eabi-gcc using MoonBit's firmware flags plus
@@ -8,7 +9,8 @@
    must be a reachable MoonBit function or an explicitly allowlisted float32 or
    runtime helper.
 2. wasm-gc and JS: builds scripts/float_study/probe and follows calls from
-   the same roots. wasm-gc checks f32/f64 operations and allocations; JS
+   the same roots, after checking that native, wasm-gc and JS print the same
+   sum. wasm-gc checks f32/f64 operations and allocations; JS
    checks `Math.fround` counts and conservative allocation patterns only (not
    numeric precision).
 
@@ -35,22 +37,14 @@ M33_FLAGS = [
     "-mfpu=fpv5-sp-d16",
     "-O3",
     "-fno-inline",
-    # Identical functions in two packages (`dsp`'s and the prototypes'
-    # `next_stage`) would fold into one symbol, which the call graph below
-    # cannot attribute to either package.
-    "-fno-ipa-icf",
     "-fwrapv",
     "-fno-strict-aliasing",
     "-ffp-contract=off",
     "-ffunction-sections",
 ]
-PROTO = "5proto12float__voice"
-# `dsp` parts that follow ADR-0044, checked on Cortex-M33 as the prototypes
-# are (the wasm-gc and JS probe imports only the prototypes): since stage C1,
-# the envelope's tick, gates and parameter changes; since stage C2, the
-# oscillator's reads with and without an offset and the Float step; since
-# stage C2b, the PolyBLEP oscillator's; since stage C3, the glide and the
-# ramp, which leave no Double part of the voice in dsp.
+# `dsp`'s parts that follow ADR-0044: the envelope's tick, gates and
+# parameter changes; the oscillator's reads with and without an offset and
+# the Float step; the PolyBLEP oscillator's reads; the glide and the ramp.
 DSP = "P39dowdiness7moondsp3dsp"
 DSP_ROOTS = (
     "4Adsr4tick",
@@ -72,24 +66,12 @@ DSP_ROOTS = (
     "4Ramp4tick",
     "4Ramp11set__target",
 )
-ROOTS = (
+# The voice the board and the emulator time, built from those parts.
+VOICE = "10hit__voice"
+VOICE_ROOTS = (
     "8HitVoice4tick",
     "8HitVoice6render",
     "8HitVoice6strike",
-    "6OscQ3210tick__sine",
-    "6OscQ3218tick__sine__offset",
-    "12StepSmoother4tick",
-    "12StepSmoother11set__target",
-    "4Ramp4tick",
-    "4Ramp11set__target",
-    "8Envelope4tick",
-    "8Envelope8gate__on",
-    "8Envelope9gate__off",
-    "7OneShot4tick",
-    "7OneShot6strike",
-    "7StepQ3218from__turns__float",
-    "8OscFloat18tick__sine",
-    "9AdsrFloat4tick",
 )
 # Runtime references are permitted only for refcount/GC bookkeeping, and
 # explicitly enumerated float32 arithmetic/conversion helpers.
@@ -158,9 +140,10 @@ def m33(tmp):
         return len(insns), f32, f64, calls
 
     def short(name):
-        if PROTO in name:
-            name = name[name.index(PROTO):]
-        return name.replace(PROTO, "")
+        for namespace in (VOICE, DSP):
+            if namespace in name:
+                return name[name.index(namespace) + len(namespace):]
+        return name
 
     def table(title, names):
         print(f"\n{title}")
@@ -171,10 +154,7 @@ def m33(tmp):
             listed = ", ".join(f"{short(k)}×{v}" for k, v in sorted(calls.items())) or "none"
             print(f"| `{short(name)}` | {n} | {f32} | {f64} | {listed} |")
 
-    roots, failures = resolve_roots(functions, PROTO)
-    dsp_roots, missing = resolve_roots(functions, DSP, DSP_ROOTS)
-    roots |= dsp_roots
-    failures += missing
+    roots, failures = all_roots(functions)
     reachable = follow_calls(roots, functions, summary)
     candidates = [n for n in functions if n in reachable]
     table("Cortex-M33, reachable per-sample functions (-O3 -fno-inline)", candidates)
@@ -195,14 +175,15 @@ def m33(tmp):
     print(f"\nAllowlisted Cortex-M33 helpers seen: {', '.join(sorted(allowed_seen)) or 'none'}")
     return failures
 
-def resolve_roots(functions, namespace, suffixes=ROOTS):
+def all_roots(functions):
     roots, failures = set(), []
-    for suffix in suffixes:
-        matches = [name for name in functions if namespace in name and suffix in name]
-        if matches:
-            roots.update(matches)
-        else:
-            failures.append(f"root not in program: {suffix}")
+    for namespace, suffixes in ((VOICE, VOICE_ROOTS), (DSP, DSP_ROOTS)):
+        for suffix in suffixes:
+            matches = [name for name in functions if namespace + suffix in name]
+            if matches:
+                roots.update(matches)
+            else:
+                failures.append(f"root not in program: {suffix}")
     return roots, failures
 
 
@@ -260,7 +241,7 @@ def bodies(text, start):
 
 
 def web_short(name):
-    return re.sub(rf"^_M0\w*?{PROTO}(?:5study)?", "", name)
+    return re.sub(rf"^\$?_M0\w*?(?:{VOICE}|{DSP})", "", name)
 
 
 def web():
@@ -275,7 +256,7 @@ def web():
     # Parse each WAT function as a balanced form; instruction indentation varies
     # by compiler version and shallow instructions can resemble top-level forms.
     funcs, balanced = bodies(wat, r"^\s*\(func \$(\S+)")
-    web_roots, missing = resolve_roots(funcs, PROTO)
+    web_roots, missing = all_roots(funcs)
     failures.extend(f"wasm-gc: {item}" for item in missing)
     reachable = follow_calls(web_roots, funcs, lambda n: (0, 0, 0, set(CALL_RE.findall(funcs[n]))))
     for name in reachable:
@@ -310,7 +291,7 @@ def web():
     for i, match in enumerate(js_matches):
         end = js_matches[i + 1].start() if i + 1 < len(js_matches) else len(js)
         funcs[match.group(1)] = js[match.start():end]
-    js_roots, missing = resolve_roots(funcs, PROTO)
+    js_roots, missing = all_roots(funcs)
     failures.extend(f"js: {item}" for item in missing)
     js_call = lambda n: (0, 0, 0, set(JS_CALL_RE.findall(funcs[n])))
     reachable = follow_calls(js_roots, funcs, js_call)

@@ -175,29 +175,21 @@ check_manifest "scripts/render_allocations/moon.pkg" '^(dowdiness/moondsp/(contr
 # The graph-free step-hits demo: a transport sequencer driving one DSP voice.
 check_manifest "examples/step_hits/moon.pkg" '^(dowdiness/moondsp/(dsp|transport))$'
 # The native probe of the transport and DSP hot-path operations, and of the
-# #458 voice prototypes beside the Double parts they are compared with.
-check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|proto/float_voice(/study)?|transport))$'
-# The #458 study's probes (docs/performance/float-study): the prototypes and
-# no other moondsp package, so each builds what an embedded copy would. The
-# Sapling bench parts take the rest from stand-ins for Sapling's packages.
-check_manifest "scripts/float_study/probe/moon.pkg" '^(dowdiness/moondsp/proto/float_voice(/study)?)$'
-check_manifest "scripts/float_study/render_gap/moon.pkg" '^(dowdiness/moondsp/proto/float_voice(/study)?)$'
-check_manifest "scripts/float_study/m33_count/moon.pkg" '^(dowdiness/moondsp/proto/float_voice(/study)?)$'
+# #458 voice measured from `dsp`'s parts.
+check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|scripts/float_study/hit_voice|transport))$'
+# The #458 measurements' voice (docs/performance/float-study): `dsp` and no
+# other moondsp package, so a board bench can copy it beside a copy of `dsp`.
+check_manifest "scripts/float_study/hit_voice/moon.pkg" '^(dowdiness/moondsp/dsp)$'
+# Its probes. The Sapling bench parts take the rest from stand-ins for
+# Sapling's packages.
+check_manifest "scripts/float_study/probe/moon.pkg" '^(dowdiness/moondsp/(dsp|scripts/float_study/hit_voice))$'
+check_manifest "scripts/float_study/render_gap/moon.pkg" '^(dowdiness/moondsp/(dsp|scripts/float_study/hit_voice))$'
+check_manifest "scripts/float_study/m33_count/moon.pkg" '^(dowdiness/moondsp/(dsp|scripts/float_study/hit_voice))$'
 check_manifest \
   "scripts/float_study/sapling_parts/moon.pkg" \
-  '^(dowdiness/moondsp/(proto/float_voice(/study)?|scripts/float_study/sapling_stub/(dsp|strike_voice)))$'
+  '^(dowdiness/moondsp/(dsp|scripts/float_study/(hit_voice|sapling_stub/(dsp|strike_voice))))$'
 check_manifest "scripts/float_study/sapling_stub/dsp/moon.pkg" '^$'
 check_manifest "scripts/float_study/sapling_stub/strike_voice/moon.pkg" '^$'
-# #458 stage B prototypes: a leaf that an embedded benchmark can copy next to
-# any moondsp revision; its tests compare it with the `dsp` parts from before
-# stage C, pinned in its study package.
-check_manifest "proto/float_voice/moon.pkg" '^$' '^(dowdiness/moondsp/proto/float_voice/study)$'
-# Its comparison variants and workload, beside the candidates; the pinned
-# pre-C2 Double oscillator uses `trig`'s sine kernel, as `dsp`'s did.
-check_manifest \
-  "proto/float_voice/study/moon.pkg" \
-  '^(dowdiness/moondsp/(proto/float_voice|trig))$' \
-  '^(dowdiness/moondsp/(dsp|proto/float_voice))$'
 check_manifest "scripts/player_allocations/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|mini|pattern|player|score|sounds))$'
 check_manifest "cmd/main/moon.pkg" '^(dowdiness/moondsp/cli)$'
 check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/cli/(bank|check|render|render/limits))$'
@@ -245,14 +237,14 @@ while IFS= read -r manifest; do
   fi
 done < <(find . \( -path './.*' -o -path ./graph -o -name _build -o -name .mooncakes -o -name node_modules \) -prune -o -name moon.pkg -print)
 
-# Prototypes are evidence, not production: only the probes under scripts/ may
-# import them (docs/decisions/0044-voice-hot-path-numerics.md).
+# Probes and measurement harnesses are evidence, not production: no production
+# import outside scripts/ may reach them; tests may.
 while IFS= read -r manifest; do
   case "$manifest" in
-    ./proto/* | ./scripts/*) continue ;;
+    ./scripts/*) continue ;;
   esac
-  if manifest_imports "$manifest" | grep -E '^prod dowdiness/moondsp/proto/' >/dev/null; then
-    violations+=("$manifest imports a prototype under proto/; prototypes are not production code")
+  if manifest_imports "$manifest" | grep -E '^prod dowdiness/moondsp/scripts/' >/dev/null; then
+    violations+=("$manifest imports a package under scripts/; probes and harnesses are not production code")
   fi
 done < <(find . \( -path './.*' -o -name _build -o -name .mooncakes -o -name node_modules \) -prune -o -name moon.pkg -print)
 
