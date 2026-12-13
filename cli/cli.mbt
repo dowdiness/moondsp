@@ -20,6 +20,16 @@ fn format_option() -> @argparse.OptionArg {
 }
 
 ///|
+fn sample_bank_option() -> @argparse.OptionArg {
+  @argparse.OptionArg(
+    "sample-bank",
+    long="sample-bank",
+    action=Append,
+    about="Add a JSON sample manifest (repeatable); files are relative to the manifest.",
+  )
+}
+
+///|
 fn file_argument() -> @argparse.PositionArg {
   @argparse.PositionArg(
     "file",
@@ -54,6 +64,7 @@ fn root_command() -> @argparse.Command {
             default_values=["128"],
             about="Frames the player renders per block.",
           ),
+          sample_bank_option(),
         ],
         positionals=[file_argument()],
       ),
@@ -96,6 +107,7 @@ fn root_command() -> @argparse.Command {
             env="MOONDSP_SAMPLES",
             about="Directory of <name>.flac recordings to use instead of the built-in bank.",
           ),
+          sample_bank_option(),
         ],
         flags=[
           @argparse.FlagArg(
@@ -199,7 +211,12 @@ async fn run_check(matches : @argparse.Matches) -> Exit {
   let format = format(matches)
   let sample_rate = integer(matches, "sample-rate")
   let block_size = integer(matches, "block-size")
-  let player = @check.player(sample_rate~, block_size~) catch {
+  let manifest = read_manifests(matches, Set([]))
+  let player = @check.player(
+    sample_rate~,
+    block_size~,
+    catalog=manifest.catalog,
+  ) catch {
     error => return failure(error.message())
   }
   let path = value(matches, "file")
@@ -226,6 +243,12 @@ fn parse_normalization(
 }
 
 ///|
+priv enum RecordingSource {
+  Embedded(Bytes)
+  File(String)
+}
+
+///|
 async fn run_render(matches : @argparse.Matches) -> Exit {
   let format = format(matches)
   let cycles = match matches.values.get("cycles") {
@@ -242,9 +265,28 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
   })
   let target_peak = parse_normalization(matches)
   let inputs : Set[String] = Set([])
-  let bank = match matches.values.get("samples") {
-    Some(_) => read_bank(value(matches, "samples"), inputs)
-    None => @bank.files()
+  let manifest = read_manifests(matches, inputs)
+  let sources : Map[String, RecordingSource] = Map([])
+  match matches.values.get("samples") {
+    Some(_) => {
+      let dir = value(matches, "samples")
+      for sample in @sounds.recorded() {
+        manifest.files[sample.name()] = "\{dir}/\{sample.name()}.flac"
+      }
+    }
+    None =>
+      for name, bytes in @bank.files() {
+        sources[name] = Embedded(bytes)
+      }
+  }
+  for name, file in manifest.files {
+    let resolved = @fs.realpath(file) catch {
+      @os_error.OsError(NotFound, ..) =>
+        return failure("missing sample '\{name}'")
+      error => return failure("cannot read sample '\{name}': \{error}")
+    }
+    inputs.insert(resolved)
+    sources[name] = File(file)
   }
   let score_path = value(matches, "file")
   let source = read_score(score_path)
@@ -259,7 +301,15 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
   async fn mix(on_onset_json : (async (String) -> Unit)?) -> @render.Rendering {
     @render.render(
       source,
-      name => bank.get(name),
+      name => {
+        match sources.get(name) {
+          Some(Embedded(bytes)) => Some(bytes)
+          Some(File(path)) =>
+            Some(read_bank_file(path, "sample '\{name}'", limit_mib=32))
+          None => None
+        }
+      },
+      catalog=manifest.catalog,
       cycles?,
       tail~,
       layers=matches.flags.get("layers").unwrap_or(false),
@@ -312,19 +362,6 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
       Json => rendering.to_json(path=score_path, wav~).stringify()
     },
   )
-}
-
-///|
-async fn read_bank(dir : String, inputs : Set[String]) -> Map[String, Bytes] {
-  let bank = Map([])
-  for file in @fs.readdir(dir) {
-    if file.strip_suffix(".flac") is Some(name) {
-      let path = @fs.realpath("\{dir}/\{file}")
-      inputs.insert(path)
-      bank[name.to_owned()] = @fs.read_binary(path)
-    }
-  }
-  bank
 }
 
 ///|

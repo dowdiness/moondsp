@@ -40,6 +40,7 @@ Options:
   --format <format>            Report format: text or json. [default: text]
   --sample-rate <sample-rate>  Sample rate of the player, in Hz. [default: 48000]
   --block-size <block-size>    Frames the player renders per block. [default: 128]
+  --sample-bank <sample-bank>  Add a JSON sample manifest (repeatable); files are relative to the manifest.
 ```
 
 ```mooncram
@@ -367,6 +368,119 @@ error: missing sample 'piano_c2'
 ```mooncram
 $ cp -r web/live/public/samples/vcsl "$TMPDIR/bank" && moondsp render --samples "$TMPDIR/bank" --cycles 1 tests/cram/fixtures/two-layers.mini | head -n 1
 tests/cram/fixtures/two-layers.mini: song, 120 bpm, 4.00 s
+```
+
+## Local sample manifests
+
+Checking validates metadata, without requiring the recordings. Names are
+additive, including when multiple manifests are given.
+
+```mooncram
+$ localbank="$TMPDIR/local.json"; extra="$TMPDIR/extra.json"
+```
+
+```mooncram
+$ echo '{"samples":[{"name":"breath","file":"voice.flac","root":"A4"},{"name":"air","file":"bank/piano_c2.flac","root":"C2"}]}' > "$localbank"
+```
+
+```mooncram
+$ echo '{"samples":[{"name":"pluck2","file":"bank/piano_c6.flac","root":"C6"}]}' > "$extra"
+```
+
+```mooncram
+$ echo 's("piano_c4 breath air pluck2")' | moondsp check --sample-bank "$localbank" --sample-bank "$extra" -
+-: ok (pattern, 120 bpm)
+```
+
+```mooncram
+$ moondsp check --sample-bank "$localbank" --sample-bank "$localbank" tests/cram/fixtures/two-layers.mini 2>&1 | sed "s|$localbank|local.json|"
+error: local.json: duplicate or reserved sample name 'breath'
+```
+
+```mooncram
+$ sed 's/A4/not-a-note/' "$localbank" > "$extra" && moondsp check --sample-bank "$extra" tests/cram/fixtures/two-layers.mini 2>&1 | sed "s|$extra|extra.json|"
+error: extra.json: sample 'breath' needs a root note such as A4
+```
+
+```mooncram
+$ printf '{"samples":[{"name":"rain","file":"x\377.wav","root":"A4"}]}' > "$extra" && moondsp check --sample-bank "$extra" tests/cram/fixtures/two-layers.mini 2>&1 | sed "s|$extra|extra.json|"
+error: extra.json: sample manifest must be UTF-8
+```
+
+```mooncram
+$ echo '{"samples":[{"name":"rain","file":"x.wav","root":"\u00a0A4"}]}' > "$extra" && moondsp check --sample-bank "$extra" tests/cram/fixtures/two-layers.mini 2>&1 | sed "s|$extra|extra.json|"
+error: extra.json: sample 'rain' needs a root note such as A4
+```
+
+```mooncram
+$ python3 -c 'import sys; open(sys.argv[1], "w").write("{\"samples\":[]}".ljust(1048577))' "$extra"
+```
+
+```mooncram
+$ moondsp check --sample-bank "$extra" tests/cram/fixtures/two-layers.mini 2>&1 | sed "s|$extra|extra.json|"
+error: sample manifest extra.json exceeds the 1 MiB file limit
+```
+
+```mooncram
+$ moondsp render --sample-bank "$TMPDIR/bank" tests/cram/fixtures/two-layers.mini 2>&1 | sed "s|$TMPDIR/bank|bank|g"
+error: sample manifest bank needs a regular file
+```
+
+```mooncram
+$ echo 's("breath")' | moondsp render --sample-bank "$localbank" --cycles 1 - 2>&1
+error: missing sample 'breath'
+[1]
+```
+
+```mooncram
+$ echo 'not a recording' > "$TMPDIR/voice.flac"
+```
+
+```mooncram
+$ echo 's("breath")' | moondsp render --sample-bank "$localbank" --cycles 1 - 2>&1
+error: cannot use sample 'breath': expected WAV or FLAC
+[1]
+```
+
+```mooncram
+$ python3 -c 'import sys; open(sys.argv[1], "wb").truncate(32*1024*1024+1)' "$TMPDIR/voice.flac"
+```
+
+```mooncram
+$ echo 's("breath")' | moondsp render --sample-bank "$localbank" --cycles 1 - 2>&1
+error: sample 'breath' exceeds the 32 MiB file limit
+[1]
+```
+
+```mooncram
+$ cp "$TMPDIR/bank/piano_c4.flac" "$TMPDIR/voice.flac"
+```
+
+```mooncram
+$ echo 's("breath")' | moondsp render --sample-bank "$localbank" --cycles 1 --tail 0 --events "$TMPDIR/local.jsonl" --out "$TMPDIR/local.wav" --normalize -6 - > /dev/null
+```
+
+```mooncram
+$ cat "$TMPDIR/local.jsonl"
+{"schema":1,"type":"onset","seq":0,"sample":0,"sample_rate":48000,"kind":"play","sound":"breath","pitch":69}
+```
+
+```mooncram
+$ echo 's("breath")' | MOONDSP_SAMPLES="$TMPDIR" moondsp render --sample-bank "$localbank" --cycles 1 - 2>&1
+error: missing sample 'piano_c2'
+[1]
+```
+
+```mooncram
+$ echo 's("breath")' | moondsp render --sample-bank "$localbank" --cycles 1 --out "$TMPDIR/voice.flac" - 2>&1
+error: --out must differ from the input file
+[1]
+```
+
+```mooncram
+$ echo 's("breath")' | moondsp render --sample-bank "$localbank" --cycles 1 --events "$localbank" - 2>&1
+error: --events must differ from the input file
+[1]
 ```
 
 ## Playback onsets
