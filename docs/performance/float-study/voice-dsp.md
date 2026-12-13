@@ -80,7 +80,7 @@ Every `dsp_` part and renderer made 0 allocations.
 | `--no-wasm-inlining` | 16.5–17.4 / 16.7–17.0 | 65.0–67.5 / 65.9–68.4 | 62.4–64.0 / 64.3–65.9 |
 | `--wasm-inlining-min-budget=2000` | 5.4–5.6 / 5.6–5.8 | 22.6–23.6 / 21.1–22.0 | 21.1–21.8 / 20.6–21.2 |
 
-Two runs on this commit overlapped other load on the host (load average 1.6–2.3): four voices through `render` with default flags ranged from 41 to 97 µs within one run, so they are not tabled. As with the prototype voice, the default figures depend on V8's inlining budget at the call site more than on the arithmetic ([prototype record](voice.md#wasm-gc-rendering-through-render-2026-12-12)); four voices took at most 1.3 % of a 5,333 µs block in every variant of the quiet run.
+Two runs on this commit overlapped other load on the host (load average 1.6–2.3), so they are not tabled: in one, four voices through `render` with `--wasm-inlining-min-budget=2000` went from 28 to 87 µs within the run; in the other, with default flags, they took 55–77 µs in rounds 2–6. As with the prototype voice, the default figures depend on V8's inlining budget at the call site more than on the arithmetic ([prototype record](voice.md#wasm-gc-rendering-through-render-2026-12-12)); four voices took at most 1.3 % of a 5,333 µs block in every variant of the tabled run.
 
 ## Not covered
 

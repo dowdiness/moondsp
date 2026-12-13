@@ -119,6 +119,7 @@ REQUIRED_BY_TYPE = (
         ("tick__waveform", "tick__waveform__offset", "process__waveform"),
     ),
     ("3dsp", "10Oscillator", ("tick__waveform", "tick__waveform__offset")),
+    ("3dsp", "4Adsr", ("tick", "gate__on", "gate__off", "configure")),
     # `set_target` only stores, and is inlined into the probe.
     ("3dsp", "12StepSmoother", ("tick",)),
     ("3dsp", "4Ramp", ("tick", "set__target")),
