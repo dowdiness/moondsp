@@ -1,0 +1,94 @@
+///|
+const CHANNELS : Int32 = 1
+
+///|
+// 256 warm-up + 1024 timed blocks at up to 1.5x need 245760 frames.
+fn make_context() -> @dsp.DspContext raise {
+  let size = 262144 * CHANNELS
+  let store = @dsp.SampleStore(
+    max_entries=1,
+    max_frames=FrameCount(262144),
+    capacity=ScalarCount(size),
+  )
+  let pcm = FixedArray::makei(size, i => {
+    let period = if i % CHANNELS == 0 { 97 } else { 73 }
+    Float::from_double((i / CHANNELS % period).to_double() / 128.0 - 0.3)
+  })
+  guard store.register(id=0, pcm, root_pitch=60.0) is None else {
+    abort("registration failed")
+  }
+  @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=128,
+    samples=store,
+  )
+}
+
+///|
+let context : @dsp.DspContext = try! make_context()
+
+///|
+let bus : @dsp.StereoBuffer = @dsp.StereoBuffer::filled(128)
+
+///|
+let current : Ref[@voice.VoicePool[@control.Control]?] = Ref(None)
+
+///|
+fn value(speed : Double, key : @control.Control) -> @control.ControlValue {
+  match key {
+    Note => @control.ControlValue::of(60.0)
+    SampleNumber => @control.ControlValue::of(0.0)
+    Speed => @control.ControlValue::of(speed)
+    _ => @control.ControlValue::absent()
+  }
+}
+
+///|
+#export_name("prepare")
+pub fn prepare(voices : Int32, speed : Double) -> Unit {
+  let sampler : @player.SamplerVoice = {
+    voices,
+    attack: 0.001,
+    decay: 0.01,
+    sustain: 1.0,
+    release: 0.1,
+    lowpass_cutoff_hz: 18000.0,
+    lowpass_q: 0.707,
+    level: 0.05,
+  }
+  let patch = try! sampler.to_patch()
+  let pool = try! @voice.VoicePool(
+    patch.patch(),
+    context,
+    max_voices=voices,
+    gate_key=Gate,
+  )
+  for _ in 0..<voices {
+    ignore(pool.note_on(speed, value~))
+  }
+  guard pool.active_voice_count() == voices else { abort("note onset") }
+  current.val = Some(pool)
+}
+
+///|
+#export_name("clear_pool")
+pub fn clear_pool() -> Unit {
+  current.val = None
+}
+
+///|
+#export_name("render")
+pub fn render(blocks : Int32) -> Double {
+  guard current.val is Some(pool) else { abort("missing pool") }
+  let output = bus.mut_view()
+  let mut sum = 0.0
+  for _ in 0..<blocks {
+    bus.fill(0.0)
+    pool.process(output~)
+    let l = bus.left()[37].to_double()
+    let r = bus.right()[53].to_double()
+    sum += l * l + r * r
+  }
+  guard pool.active_voice_count() == pool.max_voices() else { abort("voice ended") }
+  sum
+}

@@ -1,0 +1,8 @@
+import {
+  "dowdiness/moondsp/control",
+  "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/player",
+  "dowdiness/moondsp/voice",
+}
+
+pkgtype(kind: "foreign_library")
