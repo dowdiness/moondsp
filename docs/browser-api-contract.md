@@ -805,6 +805,8 @@ exit-deliverable graph:
 
 scheduler pattern/song playback:
   init_sample_store, init_scheduler_graph, process_scheduler_block,
+  sample_bank_capacity, sample_bank_count, sample_bank_name_length, sample_bank_name_char,
+  sample_layout_stage, sample_layout_commit, sample_reserve, sample_load_begin, sample_load_write, sample_load_commit,
   scheduler_left_sample, scheduler_right_sample, scheduler_sample_position, scheduler_cycle_position,
   clear_playback_input,
   push_playback_char, player_update_input, player_restart_input,
@@ -838,6 +840,46 @@ Group meanings:
   runtime-control error routed through the browser error store.
 
 ## Worklet lifecycle and threading
+
+`sample_bank_capacity()` includes all slots. `sample_bank_count()` and the
+name accessors enumerate only factory slots. After store initialization send
+one `{type: "sample-layout", entries}` before any dependent load or score.
+Entries are the complete ordered local list of `{name, root, missing}`. Root
+is a MIDI pitch. Missing requests a reconnect notice for a new declaration.
+The playback wire carries names in text, never paths, slots or audio.
+
+Between blocks, clear the playback input, push one name's UTF-16 units and
+call `sample_layout_stage(index, root)` for each zero-based local index.
+Each call consumes the input. Index zero starts a batch. Do not interleave
+score writes. `sample_layout_commit(count)` publishes the whole staged list.
+Both calls return a boolean. A false result rejects the batch. Published
+names and roots must match in order; only appends or exact replays succeed.
+On layout failure retire the graph. Replay the full list before transferring
+PCM to a fresh store. Restarting the same player retains its layout.
+
+Before sending PCM, post `{type: "sample-pending", slot, frames}` once per
+factory recording on the same port. `frames` is its duration at the context
+rate rounded up. `sample_reserve(slot, frames)` reserves a contiguous block
+without publishing audio. Like `sample_load_begin`, it returns 0 for success,
+1 for an unavailable slot, 2 for length, 3 for memory or 4 for no store.
+A refused reservation excludes the late download. A failed download keeps
+the reservation for a retry via `sample-load` on this graph. Generated sounds
+are already installed and require no reservation.
+
+`sample-pending`, `sample-failed` and `sample-load` address an absolute
+`slot` in the published store, including generated factory sounds. Never
+persist it. An unpublished slot is a protocol error. Mini reports unknown
+names before playback. `sample-load` transfers mono Float32 PCM at the
+context rate. The loader copies up to 16,384 frames per quantum using
+begin/write/commit. A new load supersedes queued work for that slot. Only
+commit changes the sound of future triggers. `sample-status` reports
+loading, failed and overLimit by name. Factory loads omit `id`.
+Local loads supply a positive request `id` and get one
+`{type: "sample-receipt", name, id, refusal}`. Only a null refusal means
+the store committed. A nonempty reason leaves the previous recording in
+place. Live shows Prepared for page PCM before startup and Loaded after a
+matching commit. Closing a graph retires its receipts. See
+[ADR-0045](decisions/0045-project-samples.md).
 
 Each browser graph variant owns mutable global slot state. The supported call
 sequence is:
@@ -1230,7 +1272,7 @@ knobs as overridden from this table only; `web/live/scripts/sync-assets.mjs`
 reads it at build time into `src/generated/control-nesting.js`, so the editor
 does not load the authoring module at startup.
 
-The main-thread `browser_authoring.project_notation(kind, content)` export
+The main-thread `browser_authoring.project_notation(catalog, kind, content)` export
 returns a JSON string for the quoted notation, independently of playback:
 
 - `error` is `null` on success or a diagnostic string on failure.

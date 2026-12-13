@@ -4,6 +4,8 @@ Keep decision-bearing results here, not a file per benchmark run. These summarie
 
 | Summary | Use it for |
 |---|---|
+| [Worklet sample layout](2026-12-13-sample-layout.md) | Registration, replay and PCM exchange costs at the Wasm boundary (#539). |
+| [Project samples](2026-12-12-project-samples.md) | Mixed recording playback, allocation counts and CLI memory observations (#539). |
 | [CLI onset export](2026-12-12-cli-onsets.md) | Capture capacity, observer allocation audit and peak RSS with and without JSONL (#589). |
 | [CLI silence planning for repeating songs](2026-12-09-cli-silence-planning.md) | Plan creation and the first silence check before and after switching from an eager candidate array to lazy iteration (#517). |
 | [Player, scheduler, and pattern render-path allocations](2026-12-08-player-scheduler-allocations.md) | Post-#489/#491 wasm-gc allocation audit across player, scheduler, playback, and pattern layers (#428, #371), restoring zero-allocation `BusSignal::eval`, removing hot-path closures, adding `prepare_signal_tail` and active-playback observation/ceiling probes to CI, and attributing remaining immutable `Event`/`TimeSpan`/`Rational` constructions. |
