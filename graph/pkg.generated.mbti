@@ -274,7 +274,9 @@ pub fn[K] StereoSignal::gain(Self[K], &SettingInput) -> Self[K]
 pub fn[K] StereoSignal::highpass(Self[K], cutoff_hz~ : &SettingInput, q? : &SettingInput) -> Self[K]
 pub fn[K] StereoSignal::lowpass(Self[K], cutoff_hz~ : &SettingInput, q? : &SettingInput) -> Self[K]
 pub fn[K] StereoSignal::mixdown(Self[K]) -> Signal[K]
+pub impl[K] Add for StereoSignal[K]
 pub impl[K] Neg for StereoSignal[K]
+pub impl[K] Sub for StereoSignal[K]
 
 // Type aliases
 pub using @vocab {type Channels}

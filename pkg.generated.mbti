@@ -196,6 +196,8 @@ pub using @voice {type VoiceControlHandle}
 
 pub using @voice {type VoiceHandle}
 
+pub using @voice {type VoiceMixKeys}
+
 pub using @voice {type VoiceMixParam}
 
 pub using @voice {type VoicePool}

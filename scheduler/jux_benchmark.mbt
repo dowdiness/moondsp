@@ -35,7 +35,13 @@ fn bench_pool(
   template : @moondsp.Patch[@moondsp.Control],
   ctx : @moondsp.DspContext,
 ) -> @moondsp.VoicePool[@control.Control] raise {
-  @moondsp.VoicePool(template, ctx, max_voices=16, gate_key=Gate, pan_key=Pan)
+  @moondsp.VoicePool(
+    template,
+    ctx,
+    max_voices=16,
+    gate_key=Gate,
+    mix=@moondsp.VoiceMixKeys(pan=Pan),
+  )
 }
 
 ///|

@@ -976,8 +976,8 @@ Current semantics:
 - a note's start and `note_off` move its gates through the ordinary graph
   write path under the pool's configured `gate_key`.
 - the voice mixer strip (`Gain`, `Pan`, `ReverbSend`, `DelaySend`, `Duck`) is
-  owned directly by `VoicePool` via optional key arguments (`gain_key?`,
-  `pan_key?`, `reverb_send_key?`, `delay_send_key?`, `duck_key?`).
+  owned directly by `VoicePool` via `mix~ : VoiceMixKeys[K]` (`gain?`, `pan?`,
+  `reverb_send?`, `delay_send?`, `duck?`).
 - `VoicePool::note_on(source, value~, reader?=no_reader) -> NoteOnResult` uses
   zero-allocation pull-based callbacks (`(S, K) -> ControlValue` and optional
   `(S, K) -> ((Int64, Int64) -> ControlValue)?`) and returns `#valtype`

@@ -58,7 +58,7 @@ priv enum CompiledNode {
   Gain(input~ : Int32, channels~ : Channels, mut amount~ : Float)
   EnvelopeGain(input~ : Int32, envelope~ : Int32, mut amount~ : Float)
   Mul(left~ : Int32, right~ : Int32)
-  Mix(left~ : Int32, right~ : Int32)
+  Mix(left~ : Int32, right~ : Int32, channels~ : Channels)
   Clip(input~ : Int32, channels~ : Channels, mut threshold~ : Float)
   Output(input~ : Int32, channels~ : Channels)
   Pan(input~ : Int32, mut gains~ : @dsp.StereoGains)
@@ -154,7 +154,7 @@ fn compile_node(
     Gain(envelope=None, amount~, ..) =>
       Gain(input=lanes[0], channels~, amount=Float::from_double(amount))
     Mul(_) => Mul(left=lanes[0], right=lanes[1])
-    Mix(_) => Mix(left=lanes[0], right=lanes[1])
+    Mix(_) => Mix(left=lanes[0], right=lanes[1], channels~)
     Clip(threshold~, ..) =>
       Clip(input=lanes[0], channels~, threshold=Float::from_double(threshold))
     Output(_) => Output(input=lanes[0], channels~)

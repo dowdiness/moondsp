@@ -247,9 +247,9 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
   let patch : @graph.Patch[@control.Control] = @graph.Patch::build(p => {
     p.constant(level)
   })
-  let gain_key : @control.Control? = if bound[0] { Some(Gain) } else { None }
-  let pan_key : @control.Control? = if bound[1] { Some(Pan) } else { None }
-  let reverb_send_key : @control.Control? = if bound[2] {
+  let gain : @control.Control? = if bound[0] { Some(Gain) } else { None }
+  let pan : @control.Control? = if bound[1] { Some(Pan) } else { None }
+  let reverb_send : @control.Control? = if bound[2] {
     Some(ReverbSend)
   } else {
     None
@@ -259,9 +259,7 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
     ctx,
     max_voices=1,
     gate_key=Gate,
-    gain_key?,
-    pan_key?,
-    reverb_send_key?,
+    mix=@voice.VoiceMixKeys(gain?, pan?, reverb_send?),
   )
   let ref_patch : @graph.Patch[Int32] = @graph.Patch::build(p => {
     p.constant(level)

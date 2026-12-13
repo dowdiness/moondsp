@@ -210,8 +210,8 @@ keep their last value.
 
 `VoicePool` directly owns each voice's 5-parameter mixer strip (`Gain`, `Pan`,
 `ReverbSend`, `DelaySend`, `Duck`), configured via optional key arguments on
-`VoicePool(...)` (`gain_key?`, `pan_key?`, `reverb_send_key?`,
-`delay_send_key?`, `duck_key?`). A note's onset value or a live keyed write
+`VoicePool(..., mix=VoiceMixKeys(gain?, pan?, reverb_send?, delay_send?,
+duck?))`. A note's onset value or a live keyed write
 updates them alongside patch parameters without polluting `graph/` with host
 value cells. The pool caches the equal-power gains of each voice's pan and
 recomputes them only when the pan moves. Passing optional `reverb_send~` and/or
