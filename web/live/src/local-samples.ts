@@ -200,13 +200,16 @@ export function fitsSelection(
 /** One worker per selection: cancellation also releases the decoder's scratch memory. */
 async function prepareLocal(file: File, rate: number, signal: AbortSignal): Promise<AudioBuffer> {
   if (file.size > 32 * 1024 * 1024) throw new Error("Recording exceeds 32 MiB");
+  // WebKit can reject a cached worker script under COEP. Load its code once
+  // on demand and start each decoder from a fresh, page-owned blob URL.
+  const { default: RecordingWorker } = await import("./recording-worker.ts?worker&inline");
   signal.throwIfAborted();
-  const worker = new Worker(new URL("./recording-worker.ts", import.meta.url), { type: "module" });
+  const worker = new RecordingWorker();
   const lifetime = new AbortController();
   try {
     const pcm = await new Promise<Float32Array<ArrayBuffer>>((resolve, reject) => {
       signal.addEventListener("abort", () => reject(signal.reason), { signal: lifetime.signal });
-      worker.onerror = event => reject(new Error(event.message));
+      worker.onerror = event => reject(new Error(event.message || "Recording decoder failed to start"));
       worker.onmessage = ({ data }: MessageEvent<Float32Array<ArrayBuffer> | string>) => {
         if (typeof data === "string") reject(new Error(data));
         else resolve(data);
