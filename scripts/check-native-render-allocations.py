@@ -48,6 +48,7 @@ TYPES = (
     # The envelope since #458 stage C1; its setters run during render when a
     # graph sets a parameter.
     ("3dsp", "4Adsr", ("4Adsr4Adsr",)),
+    ("3dsp", "6Biquad", ("6Biquad6Biquad",)),
     ("3dsp", "7Segment", ("7Segment7resting",)),
     # The Q0.32 oscillator since #458 stage C2. `PhaseStep::from_hz(freq_hz, rate)`
     # raises on a frequency that is not finite, and `assume_valid` aborts with
@@ -128,6 +129,11 @@ REQUIRED_BY_TYPE = (
             "set__attack", "set__decay", "set__sustain", "set__release",
         ),
     ),
+    (
+        "3dsp",
+        "6Biquad",
+        ("tick", "set__mode", "set__cutoff", "set__q", "configure"),
+    ),
     # `set_target` only stores, and is inlined into the probe.
     ("3dsp", "12StepSmoother", ("tick",)),
     ("3dsp", "4Ramp", ("tick", "set__target")),
@@ -146,6 +152,8 @@ NON_ALLOCATING = {
     "moonbit_decref_cycle_free",
     "fabs",
     "fabsf",
+    "sin",
+    "cos",
 }
 
 C_KEYWORDS = {"if", "while", "for", "switch", "return", "sizeof"}
@@ -234,7 +242,7 @@ def main():
         print(f"  {call}")
     print(
         f"{len(roots)} Sequencer, StepCursor, Steps, Clock, "
-        f"BandLimitedOscillator, FractionalDelayLine, Adsr, Oscillator, PhaseStep, "
+        f"BandLimitedOscillator, FractionalDelayLine, Adsr, Biquad, Oscillator, PhaseStep, "
         f"StepSmoother, Ramp and HitVoice functions: "
         f"{'may allocate' if offending else 'ok'}"
     )

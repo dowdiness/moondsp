@@ -191,16 +191,14 @@ test "voice chain stays bounded across note on and release" {
     sustain=@moondsp.SustainLevel(0.5),
     release=@moondsp.StageTime::seconds(0.005, context.sample_rate()),
   )
-  let filter = @moondsp.Biquad()
+  let filter = @moondsp.Biquad(
+    mode=@moondsp.BiquadMode::LowPass,
+    cutoff=@moondsp.CutoffFrequency::hz(1200.0, context.sample_rate()),
+    q=@moondsp.QFactor(0.707),
+  )
   let delay = @moondsp.DelayLine(@moondsp.DelaySamples(samples=2, capacity=4))
   let signal = @moondsp.AudioBuffer::filled(16)
   let envelope = @moondsp.AudioBuffer::filled(16)
-
-  filter.configure(
-    @moondsp.BiquadMode::LowPass,
-    @moondsp.CutoffFrequency::hz(1200.0, context.sample_rate()),
-    @moondsp.QFactor(0.707),
-  )
 
   env.gate_on()
   osc.fill_waveform(
@@ -254,15 +252,13 @@ test "mixed oscillator and noise buses remain finite and bounded" {
     0.0,
     duration=@moondsp.RampTime::seconds(0.001, context.sample_rate()),
   )
-  let filter = @moondsp.Biquad()
+  let filter = @moondsp.Biquad(
+    mode=@moondsp.BiquadMode::HighPass,
+    cutoff=@moondsp.CutoffFrequency::hz(800.0, context.sample_rate()),
+    q=@moondsp.QFactor(0.707),
+  )
   let tone = @moondsp.AudioBuffer::filled(16)
   let noise_bus = @moondsp.AudioBuffer::filled(16)
-
-  filter.configure(
-    @moondsp.BiquadMode::HighPass,
-    @moondsp.CutoffFrequency::hz(800.0, context.sample_rate()),
-    @moondsp.QFactor(0.707),
-  )
 
   osc.fill_waveform(
     tone.mut_view(),
@@ -302,18 +298,16 @@ test "stereo voice path with pan stays balanced and bounded" {
     sustain=@moondsp.SustainLevel(0.6),
     release=@moondsp.StageTime::seconds(0.01, context.sample_rate()),
   )
-  let filter = @moondsp.Biquad()
+  let filter = @moondsp.Biquad(
+    mode=@moondsp.BiquadMode::BandPass,
+    cutoff=@moondsp.CutoffFrequency::hz(900.0, context.sample_rate()),
+    q=@moondsp.QFactor(0.9),
+  )
   let centre = @moondsp.PanPosition(0.0)
   let mono = @moondsp.AudioBuffer::filled(16)
   let envelope = @moondsp.AudioBuffer::filled(16)
   let left = @moondsp.AudioBuffer::filled(16)
   let right = @moondsp.AudioBuffer::filled(16)
-
-  filter.configure(
-    @moondsp.BiquadMode::BandPass,
-    @moondsp.CutoffFrequency::hz(900.0, context.sample_rate()),
-    @moondsp.QFactor(0.9),
-  )
 
   env.gate_on()
   osc.fill_waveform(

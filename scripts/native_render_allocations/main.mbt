@@ -404,6 +404,17 @@ fn probe_voice_parts() -> Double {
   let sustain = @dsp.SustainLevel::assume_valid(0.5)
   let release = @dsp.StageTime::assume_valid_seconds(0.1, rate)
   let env = @dsp.Adsr(attack~, decay=decays[0], sustain~, release~)
+  let cutoffs = [
+    @dsp.CutoffFrequency::assume_valid_hz(1200.0, rate),
+    @dsp.CutoffFrequency::assume_valid_hz(2400.0, rate),
+  ]
+  let qs = [@dsp.QFactor::assume_valid(0.707), @dsp.QFactor::assume_valid(2.0)]
+  let biquad_modes = [
+    @dsp.BiquadMode::LowPass,
+    @dsp.BiquadMode::HighPass,
+    @dsp.BiquadMode::BandPass,
+  ]
+  let filter = @dsp.Biquad(mode=biquad_modes[0], cutoff=cutoffs[0], q=qs[0])
   let mut sum = 0.0
   for b in 0..<200 {
     ramp.set_target(if b % 2 == 0 { high_turns } else { low_turns })
@@ -421,6 +432,15 @@ fn probe_voice_parts() -> Double {
       env.set_sustain(sustain)
       env.set_attack(attack)
       env.set_release(release)
+      filter.set_cutoff(cutoffs[b % 2])
+      filter.set_q(qs[b % 2])
+      filter.set_mode(biquad_modes[b % 3])
+    } else if b % 20 == 12 {
+      filter.configure(
+        mode=biquad_modes[b % 3],
+        cutoff=cutoffs[b % 2],
+        q=qs[b % 2],
+      )
     } else if b % 20 == 15 {
       // A restrike with a new shape from the level the envelope is at.
       env.gate_on_with(
@@ -448,7 +468,7 @@ fn probe_voice_parts() -> Double {
           phase_offset_turns=modulation,
         )
         .to_double() +
-        env.tick().to_double()
+        filter.tick(env.tick()).to_double()
     }
   }
   sum

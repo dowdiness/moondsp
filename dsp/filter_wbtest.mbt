@@ -1,12 +1,10 @@
 ///|
 test "low-pass coefficients are normalized and symmetric" {
-  let biquad = Biquad()
   let context = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
-
-  biquad.configure(
-    BiquadMode::LowPass,
-    CutoffFrequency::hz(1000.0, context.sample_rate()),
-    QFactor(0.707),
+  let biquad = Biquad(
+    mode=BiquadMode::LowPass,
+    cutoff=CutoffFrequency::hz(1000.0, context.sample_rate()),
+    q=QFactor(0.707),
   )
 
   assert_approx_eq(biquad.b0, biquad.b2, 0.000000000001)
@@ -18,13 +16,11 @@ test "low-pass coefficients are normalized and symmetric" {
 
 ///|
 test "high-pass coefficients are normalized and symmetric" {
-  let biquad = Biquad()
   let context = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
-
-  biquad.configure(
-    BiquadMode::HighPass,
-    CutoffFrequency::hz(1000.0, context.sample_rate()),
-    QFactor(0.707),
+  let biquad = Biquad(
+    mode=BiquadMode::HighPass,
+    cutoff=CutoffFrequency::hz(1000.0, context.sample_rate()),
+    q=QFactor(0.707),
   )
 
   assert_approx_eq(biquad.b0, biquad.b2, 0.000000000001)
@@ -36,13 +32,11 @@ test "high-pass coefficients are normalized and symmetric" {
 
 ///|
 test "band-pass coefficients keep zero center tap" {
-  let biquad = Biquad()
   let context = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
-
-  biquad.configure(
-    BiquadMode::BandPass,
-    CutoffFrequency::hz(1000.0, context.sample_rate()),
-    QFactor(0.707),
+  let biquad = Biquad(
+    mode=BiquadMode::BandPass,
+    cutoff=CutoffFrequency::hz(1000.0, context.sample_rate()),
+    q=QFactor(0.707),
   )
 
   assert_approx_eq(biquad.b1, 0.0, 0.000000000001)
@@ -93,8 +87,7 @@ fn coefficients_are_finite(bits : Array[UInt64]) -> Bool {
   ])
   let q = QFactor(q_value) catch { _ => return true }
   for mode in [LowPass, HighPass, BandPass] {
-    let biquad = Biquad()
-    biquad.configure(mode, cutoff, q)
+    let biquad = Biquad(mode~, cutoff~, q~)
     guard is_finite(biquad.b0) &&
       is_finite(biquad.b1) &&
       is_finite(biquad.b2) &&
