@@ -1015,8 +1015,7 @@ fn[K : Eq + Hash] map_value(
 ///|
 test "VoiceMixKeys defaults, field access, and equality" {
   let empty : @voice.VoiceMixKeys[@control.Control] = @voice.VoiceMixKeys()
-  let defaulted : @voice.VoiceMixKeys[@control.Control] = Default::default()
-  @debug.assert_eq(empty, defaulted)
+  @debug.assert_eq(empty, @voice.VoiceMixKeys())
   @debug.assert_eq(empty.gain, None)
   @debug.assert_eq(empty.pan, None)
   @debug.assert_eq(empty.reverb_send, None)

@@ -812,6 +812,11 @@ pub impl[K] Neg for Signal[K] with fn neg(self) {
 ///|
 /// Subtract two signals (`a - b`).
 pub impl[K] Sub for Signal[K] with fn sub(self, other) {
+  guard physical_equal(self.builder, other.builder) &&
+    self.id is Some(_) &&
+    other.id is Some(_) else {
+    return self.builder.fail_signal(CrossBuilderSignal)
+  }
   self + -other
 }
 
@@ -1023,6 +1028,11 @@ pub impl[K] Neg for StereoSignal[K] with fn neg(self) {
 ///|
 /// Subtract two stereo signals channel-wise (`a - b`).
 pub impl[K] Sub for StereoSignal[K] with fn sub(self, other) {
+  guard physical_equal(self.builder, other.builder) &&
+    self.id is Some(_) &&
+    other.id is Some(_) else {
+    return self.builder.fail_stereo_signal(CrossBuilderSignal)
+  }
   self + -other
 }
 

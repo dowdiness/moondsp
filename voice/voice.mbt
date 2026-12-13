@@ -587,11 +587,6 @@ pub fn[K] VoiceMixKeys::VoiceMixKeys(
 }
 
 ///|
-pub impl[K] Default for VoiceMixKeys[K] with fn default() {
-  VoiceMixKeys()
-}
-
-///|
 fn[K : Eq] VoiceMixKeys::mask_of(self : VoiceMixKeys[K], key : K) -> UInt32 {
   let mut mask = 0U
   if self.gain is Some(k) && k == key {
@@ -867,15 +862,14 @@ pub fn[K : Eq] VoicePool::VoicePool(
   if max_voices <= 0 {
     raise VoicePoolError::InvalidMaxVoices
   }
-  let mix_keys = mix
   let (voicings, pool_keys, pool_slots, pool_mix_masks) = prepare_voicings(
-    patch, context, max_voices, gate_key, mix_keys,
+    patch, context, max_voices, gate_key, mix,
   )
   {
     slots: FixedArray::makei(max_voices, i => VoiceSlot(i, voicings[i])),
     patch,
     gate_key,
-    mix_keys,
+    mix_keys: mix,
     pool_keys,
     pool_slots,
     pool_mix_masks,

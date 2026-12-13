@@ -75,7 +75,6 @@ pub struct VoiceMixKeys[K] {
   duck : K?
 }
 pub fn[K] VoiceMixKeys::VoiceMixKeys(gain? : K, pan? : K, reverb_send? : K, delay_send? : K, duck? : K) -> Self[K]
-pub impl[K] Default for VoiceMixKeys[K]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum VoiceMixParam {

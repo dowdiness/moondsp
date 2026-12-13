@@ -46,7 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Breaking
 
 - **Group `VoicePool` mixer-strip key bindings into `VoiceMixKeys[K]` (#588):**
-  - Promoted `voice::VoiceMixKeys[K]` to a readonly `pub struct` (`gain`, `pan`, `reverb_send`, `delay_send`, `duck` fields) with `VoiceMixKeys(...)` constructor and `Default` impl, re-exported from root `@moondsp`.
+  - Promoted `voice::VoiceMixKeys[K]` to a readonly `pub struct` (`gain`, `pan`, `reverb_send`, `delay_send`, `duck` fields) with `VoiceMixKeys(...)` constructor, re-exported from root `@moondsp`.
   - Replaced the five optional `gain_key?`, `pan_key?`, `reverb_send_key?`, `delay_send_key?`, and `duck_key?` parameters on `VoicePool::VoicePool` with a single `mix~ : VoiceMixKeys[K] = VoiceMixKeys()` parameter so reusable mixer-strip configurations can be shared across pools.
 
 - **Disambiguate `dsp` block verbs, clarify `AudioBuffer` ownership & view symmetry, and rename `from_valid` → `assume_valid` (Phase 4; #588):**

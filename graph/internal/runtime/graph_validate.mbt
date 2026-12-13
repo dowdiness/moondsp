@@ -18,11 +18,13 @@ fn passed_input(node : DspNode[Int32]) -> Int32? {
 fn needed_channels(
   node : DspNode[Int32],
   slot : Int32,
+  self_channels : Channels,
   output : Channels?,
 ) -> Channels? {
   match node {
     Output(_) => output
     StereoMixDown(_) => Some(Stereo)
+    Mix(_) if slot == 1 => Some(self_channels)
     _ if slot == 0 && passed_input(node) is Some(_) => None
     _ => Some(Mono)
   }
@@ -70,14 +72,10 @@ fn infer_channels(
   let mut error : (Channels, Channels)? = None
   let mut error_position = nodes.length()
   for index, node in nodes {
-    ignore(node_channels(nodes, channels, marks, index))
+    let self_channels = node_channels(nodes, channels, marks, index)
     for slot, input in node.inputs() {
       let got = node_channels(nodes, channels, marks, input)
-      let needed = match (node, slot) {
-        (Mix(left~, ..), 1) => Some(node_channels(nodes, channels, marks, left))
-        _ => needed_channels(node, slot, output)
-      }
-      match needed {
+      match needed_channels(node, slot, self_channels, output) {
         Some(needed) if needed != got && order[index] < error_position => {
           error_position = order[index]
           error = Some((needed, got))
