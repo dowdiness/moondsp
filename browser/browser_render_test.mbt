@@ -9,7 +9,7 @@ fn browser_plays_offline_render(
     max_samples_per_entry=72000,
     total_sample_capacity=86400,
   )
-  @sounds.load_bank(store, rate, [])
+  @sounds.load_generated(store, rate)
   let player = @player.Player(
     @moondsp.DspContext(sample_rate=rate, block_size=128, samples=store),
     @sounds.standard(),

@@ -14,7 +14,7 @@ fn rate_of(raw : Int32) -> Double {
 
 ///|
 test "prop: with no store, init_sample_store makes one at a valid rate, with what loading put in it" {
-  let ping = @sound.Sample::parse("ping").unwrap().number()
+  let ping = @sound.Catalog::standard().resolve("ping").unwrap().number()
   @qc.quick_check_fn(
     (input : (Int32, Bool)) => {
       let (raw, load_fails) = input
@@ -86,7 +86,7 @@ test "prop: once there is a store, init_sample_store is refused, says so, and ke
 ///|
 test "the sampler is silent until its sample commits" {
   fresh_store_for_test()
-  let ping = @sound.Sample::parse("ping").unwrap().number()
+  let ping = @sound.Catalog::standard().resolve("ping").unwrap().number()
   assert_true(!sample_loaded(ping))
   assert_eq(sample_score_energy("s(\"ping\").slow(40)"), 0.0)
   // A noise burst.
@@ -115,7 +115,7 @@ test "sample loads report the limit they exceed" {
   fresh_store_for_test()
   // The store has room past the bank, but only bank samples load.
   assert_eq(sample_load_begin(sample_bank_count(), 4), 1)
-  assert_eq(sample_load_begin(1, SAMPLE_MAX_LENGTH + 1), 2)
+  assert_eq(sample_load_begin(1, @sample_bank.MAX_FRAMES + 1), 2)
   assert_eq(sample_bank_name(0), "ping")
   assert_eq(sample_bank_name(sample_bank_count()), "")
 }
@@ -125,7 +125,7 @@ test "sample writes report what refused them" {
   host.val = NoStore
   assert_eq(sample_load_write(0, Float::from_double(0.5)), 4)
   fresh_store_for_test()
-  let ping = @sound.Sample::parse("ping").unwrap().number()
+  let ping = @sound.Catalog::standard().resolve("ping").unwrap().number()
   assert_eq(sample_load_write(0, Float::from_double(0.5)), 1)
   assert_eq(sample_load_begin(ping, 4), 0)
   assert_eq(sample_load_write(4, Float::from_double(0.5)), 2)
@@ -166,9 +166,15 @@ fn sample_score_energy(text : String) -> Double raise {
 test "scores play bank samples through s and .s, shaped by lpf and gain" {
   fresh_store_for_test()
   // Nothing has loaded `burst` yet: its notes start and play silence.
-  assert_true(!sample_loaded(@sound.Sample::parse("burst").unwrap().number()))
+  assert_true(
+    !sample_loaded(
+      @sound.Catalog::standard().resolve("burst").unwrap().number(),
+    ),
+  )
   assert_eq(sample_score_energy("s(\"burst\").slow(40)"), 0.0)
-  load_sine_for_test(@sound.Sample::parse("ping").unwrap().number())
+  load_sine_for_test(
+    @sound.Catalog::standard().resolve("ping").unwrap().number(),
+  )
   let one_shot = sample_score_energy("s(\"ping\").slow(40)")
   let pitched = sample_score_energy("note(\"69\").slow(40).s(\"ping\")")
   let quieter = sample_score_energy("s(\"ping\").slow(40).gain(0.25)")
@@ -188,7 +194,9 @@ test "scores play bank samples through s and .s, shaped by lpf and gain" {
 ///|
 test "begin, end and speed slice and pace a sample from the score" {
   fresh_store_for_test()
-  load_sine_for_test(@sound.Sample::parse("ping").unwrap().number())
+  load_sine_for_test(
+    @sound.Catalog::standard().resolve("ping").unwrap().number(),
+  )
   // The window is 48 blocks, 6,144 samples, of the one-second sine.
   let whole = sample_score_energy("s(\"ping\").slow(40)")
   // `end(0.05)` stops after 2,400 samples; `begin(0.98)` plays the last 960.
@@ -219,11 +227,92 @@ test "begin, end and speed slice and pace a sample from the score" {
 }
 
 ///|
+test "ready and playing share one published layout across graph resets" {
+  fresh_store_for_test()
+  let slot = sample_bank_count()
+  push_playback_char('a'.to_int())
+  assert_true(sample_layout_stage(0, 69))
+  push_playback_char('b'.to_int())
+  push_playback_char(0x10000)
+  assert_false(sample_layout_stage(1, 69))
+  assert_false(sample_layout_commit(1))
+  assert_eq(sample_load_begin(slot, 1), 1)
+  push_playback_char('a'.to_int())
+  assert_true(sample_layout_stage(0, 69))
+  assert_true(sample_layout_commit(1))
+  assert_true(init_scheduler_graph_for_test())
+  assert_eq(submit_for_test("s(\"a\")"), 0)
+  push_playback_char('a'.to_int())
+  assert_true(sample_layout_stage(0, 69))
+  push_playback_char('b'.to_int())
+  assert_true(sample_layout_stage(1, 60))
+  assert_true(sample_layout_commit(2))
+  assert_eq(submit_for_test("s(\"b\")"), 0)
+  reset_scheduler_graph()
+  assert_eq(sample_load_begin(slot + 1, 1), 0)
+  assert_true(init_scheduler_graph_for_test())
+  assert_eq(submit_for_test("s(\"a b\")"), 0)
+  fresh_store_for_test()
+}
+
+///|
+test "local samples are scoped to the store, and release keeps its own PCM" {
+  fresh_store_for_test(capacity=96000)
+  assert_true(init_scheduler_graph_for_test())
+  let stage = (index : Int32, name : String) => {
+    clear_playback_input()
+    for i in 0..<name.length() {
+      push_playback_char(name[i].to_int())
+    }
+    sample_layout_stage(index, 69.0)
+  }
+  let slot = sample_bank_count()
+  assert_true(stage(0, "breath"))
+  assert_false(stage(1, "bd"))
+  assert_false(sample_layout_commit(1))
+  assert_eq(sample_load_begin(slot, 10), 1)
+  assert_eq(submit_for_test("s(\"breath\")"), 1)
+  assert_true(stage(0, "breath"))
+  assert_true(sample_layout_commit(1))
+  assert_true(stage(0, "breath"))
+  assert_false(stage(1, "breath"))
+  assert_false(stage(0, "air"))
+  assert_eq(submit_for_test("s(\"breath\")"), 0)
+  render_for_test(4)
+  assert_eq(output_energy(), 0.0)
+  load_sine_for_test(slot)
+  assert_eq(submit_for_test("s(\"breath\").gate(0.01).release(0.2)"), 0)
+  render_for_test(12)
+  assert_true(output_energy() > 0.0)
+  assert_true(stage(0, "breath"))
+  assert_true(stage(1, "air"))
+  assert_true(sample_layout_commit(2))
+  assert_eq(sample_load_begin(slot, 48000), 0)
+  for i in 0..<48000 {
+    ignore(sample_load_write(i, 0.0))
+  }
+  assert_true(sample_load_commit())
+  render_for_test(4)
+  assert_true(output_energy() > 0.0)
+  assert_eq(sample_load_begin(slot, 48000), 3)
+  render_for_test(400)
+  assert_eq(sample_score_energy("s(\"breath\")"), 0.0)
+  // Silence is still a real waveform held by the newly started voice.
+  render_for_test(400)
+  for _ in 0..<10 {
+    load_sine_for_test(slot)
+  }
+  fresh_store_for_test()
+  assert_true(init_scheduler_graph_for_test())
+  assert_eq(submit_for_test("s(\"breath\")"), 1)
+}
+
+///|
 test "loading scans the sampler pool for the waveform a sounding voice plays" {
   // A store with room for two one-second waveforms, so a third load needs a
   // replaced waveform's memory.
   fresh_store_for_test(capacity=96000)
-  let ping = @sound.Sample::parse("ping").unwrap().number()
+  let ping = @sound.Catalog::standard().resolve("ping").unwrap().number()
   let load = () => {
     let result = sample_load_begin(ping, 48000)
     if result == 0 {
@@ -250,7 +339,9 @@ test "loading scans the sampler pool for the waveform a sounding voice plays" {
 ///|
 test "loopAt scales sample playback to cycle duration and slice retriggers slices" {
   fresh_store_for_test()
-  load_sine_for_test(@sound.Sample::parse("ping").unwrap().number())
+  load_sine_for_test(
+    @sound.Catalog::standard().resolve("ping").unwrap().number(),
+  )
   // Default tempo is 120 BPM (1 cycle = 2.0 s = 96,000 samples).
   // `ping` is a 1.0 s (48,000-sample) sine.
   // `loopAt(0.25)` targets 0.25 cycles = 0.5 s = 24,000 samples -> 2x playback rate.

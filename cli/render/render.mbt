@@ -64,6 +64,7 @@ pub(all) suberror RenderFailure {
   MissingSample(@sound.Sample)
   UndecodableSample(@sound.Sample, @flac.FlacError)
   UnusableSample(@sound.Sample, @sounds.SampleRefused)
+  InvalidRecording(@sound.Sample, String)
   UnloadableBank(@sounds.SampleRefused)
   Unplayable(@player.FaultReason)
   UncuedSolo(String, @player.AdmissionError)
@@ -84,6 +85,8 @@ pub impl Show for RenderFailure with fn to_string(self) {
     MissingSample(sample) => "missing sample '\{sample.name()}'"
     UndecodableSample(sample, error) =>
       "cannot decode sample '\{sample.name()}': \{@debug.to_string(error)}"
+    InvalidRecording(sample, reason) =>
+      "cannot use sample '\{sample.name()}': \{reason}"
     UnusableSample(sample, error) =>
       "cannot use sample '\{sample.name()}': \{error}"
     UnloadableBank(error) => "cannot load the samples: \{error}"
@@ -118,13 +121,19 @@ priv struct OfflineRender {
 /// Discard staged output if rendering, layer analysis or writing fails.
 pub async fn render(
   text : String,
-  bank : Map[String, Bytes],
+  read_sample : async (String) -> Bytes?,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
   cycles? : Cycles,
   tail~ : Tail,
   layers~ : Bool = false,
   on_onset_json? : async (String) -> Unit,
 ) -> Rendering {
-  let job = prepare(text, bank, cycles?, tail~, layers~)
+  let store = generated_store(catalog)
+  for sample in catalog.samples() {
+    guard sample.source() is Recorded else { continue }
+    load(store, sample, read_sample(sample.name()))
+  }
+  let job = prepare(text, store, catalog~, cycles?, tail~, layers~)
   let (samples, counts) = match on_onset_json {
     None => job.play(job.cue)
     Some(emit) => {
@@ -148,13 +157,13 @@ pub async fn render(
 ///|
 fn prepare(
   text : String,
-  bank : Map[String, Bytes],
+  store : @moondsp.SampleStore,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
   cycles? : Cycles,
   tail~ : Tail,
   layers~ : Bool = false,
 ) -> OfflineRender raise RenderFailure {
-  let store = sample_store(bank)
-  let player = player_with(store)
+  let player = player_with(store, catalog~)
   let verdict = @check.check(text, player) catch {
     error => raise Unreadable(error)
   }
@@ -209,45 +218,49 @@ fn OfflineRender::finish(
 }
 
 ///|
-fn sample_store(
-  bank : Map[String, Bytes],
+fn generated_store(
+  catalog : @sound.Catalog,
 ) -> @moondsp.SampleStore raise RenderFailure {
-  let recorded = @sounds.recorded()
-  for sample in recorded {
-    guard bank.contains(sample.name()) else { raise MissingSample(sample) }
-  }
-  let recordings = recorded.map(sample => {
-    guard bank.get(sample.name()) is Some(bytes) else {
-      raise MissingSample(sample)
-    }
-    let flac = @flac.decode(bytes) catch {
-      error => raise UndecodableSample(sample, error)
-    }
-    let recording = @sounds.Recording(
-      flac.samples()[:],
-      sample_rate=flac.sample_rate(),
-      channels=flac.channels(),
-    ) catch {
-      error => raise UnusableSample(sample, error)
-    }
-    (sample, recording)
-  })
   let store = @moondsp.SampleStore(
-    max_entries=@sound.Sample::all().length(),
-    max_samples_per_entry=30 * RATE,
-    total_sample_capacity=8388608,
+    max_entries=catalog.samples().length(),
+    max_samples_per_entry=@sample_bank.MAX_FRAMES,
+    total_sample_capacity=@sample_bank.STORE_FRAMES,
   )
-  let rate = @moondsp.SampleRate(RATE.to_double()) catch {
-    error => abort("\{RATE} Hz: \{error}")
-  }
-  @sounds.load_bank(store, rate, recordings) catch {
+  @sounds.load_generated(store, offline_rate(), catalog~) catch {
     error => raise UnloadableBank(error)
   }
   store
 }
 
 ///|
-fn player_with(store : @moondsp.SampleStore) -> @player.Player {
+fn offline_rate() -> @moondsp.SampleRate {
+  @moondsp.SampleRate(RATE.to_double()) catch {
+    error => abort("\{RATE} Hz: \{error}")
+  }
+}
+
+///|
+fn load(
+  store : @moondsp.SampleStore,
+  sample : @sound.Sample,
+  source : Bytes?,
+) -> Unit raise RenderFailure {
+  guard source is Some(bytes) else { raise MissingSample(sample) }
+  let rate = offline_rate()
+  let recording = @sample_assets.prepare_recording(bytes, rate) catch {
+    InvalidFlac(error) => raise UndecodableSample(sample, error)
+    InvalidRecording(reason) => raise InvalidRecording(sample, reason)
+  }
+  recording.register(store, sample, rate) catch {
+    error => raise UnusableSample(sample, error)
+  }
+}
+
+///|
+fn player_with(
+  store : @moondsp.SampleStore,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+) -> @player.Player {
   let player = try {
     let rate = @moondsp.SampleRate(RATE.to_double())
     let context = @moondsp.DspContext(
@@ -255,7 +268,7 @@ fn player_with(store : @moondsp.SampleStore) -> @player.Player {
       block_size=BLOCK,
       samples=store,
     )
-    @player.Player(context, @sounds.standard())
+    @player.Player(context, @sounds.standard(), catalog~)
   } catch {
     error => abort("\{RATE} Hz in \{BLOCK}-frame blocks: \{error}")
   }

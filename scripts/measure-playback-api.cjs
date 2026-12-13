@@ -181,7 +181,7 @@ async function measureExactWorklet(page, order, onsetObservation = false) {
     '../_build/js/release/build/browser_authoring/browser_authoring.js'), 'utf8');
   const authoring = await import(`data:text/javascript;base64,${Buffer.from(generated).toString('base64')}`);
   const source = 'let motif = note("60 62 64 67"); let phrase = stack(motif, motif.slow(2)); stack(phrase, phrase.slow(3))';
-  const draft = await new Promise((resolve, reject) => authoring.create_draft(source, resolve, reject));
+  const draft = await new Promise((resolve, reject) => authoring.create_draft(source, authoring.factory_catalog(), resolve, reject));
   const wires = { text: [], tracked: [] };
   const versions = [];
   for (let i = 0; i <= 40; i++) {

@@ -126,8 +126,9 @@ pub fn MiniDocBuilder::sound_atom(
   self : MiniDocBuilder,
   id : @identity.PatternNodeId,
   name : String,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> Result[ScoreDoc, String] {
-  match SoundName::parse(name) {
+  match SoundName::parse(name, catalog) {
     Some(sound) => Ok(self.sound_doc(id, sound.sound()))
     None => Err("unknown drum or sample name '\{name}'")
   }
@@ -771,9 +772,10 @@ fn[A] MiniDocBuilder::control_value_doc(
 ///|
 fn parse_doc_with_layers(
   input : String,
+  catalog : @sound.Catalog,
 ) -> (ScoreDoc, LayerIndex) raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
-  let p = Parser(input)
+  let p = Parser(input, catalog~)
   let builder = MiniDocBuilder()
   let doc = parse_doc_body(p, builder)
   (doc, builder.layers)
@@ -826,16 +828,20 @@ fn Parser::parse_doc_layers(
 ///
 /// IDs are deterministic from the parsed structure and ignore whitespace-only
 /// edits.
-pub fn parse_doc(input : String) -> ScoreDoc raise SourceProblem {
-  parse_doc_with_layers(input).0
+pub fn parse_doc(
+  input : String,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+) -> ScoreDoc raise SourceProblem {
+  parse_doc_with_layers(input, catalog).0
 }
 
 ///|
 /// Parse a mini-notation string into a lowered pattern snapshot.
 pub fn parse_snapshot(
   input : String,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> @pattern.UntrackedPatternSnapshot[@score.ScoreEvent] raise SourceProblem {
-  let (doc, layers) = parse_doc_with_layers(input)
+  let (doc, layers) = parse_doc_with_layers(input, catalog)
   if query_excess(doc.query_cost(0.0)) is Some(detail) {
     let layer = culprit_layer(doc, layers, detail.metric, 0.0)
     raise OverLimit(PatternExpansion({ ..detail, layer, }))
@@ -850,11 +856,7 @@ fn Parser::parse_doc_expr(
   self : Parser,
   builder : MiniDocBuilder,
 ) -> ScoreDoc raise SourceProblem {
-  let resolved = resolve_mini_expr(
-    self.parse_syntax_expr(),
-    self.bindings,
-    self.warnings,
-  )
+  let resolved = self.resolve_mini_expr(self.parse_syntax_expr())
   self.record_layer_references(resolved)
   compile_score(resolved, builder).doc()
 }

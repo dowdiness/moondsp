@@ -1,0 +1,19 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/internal/sample_bank"
+
+// Values
+pub const BURST_SECONDS : Double = 0.3
+
+pub const MAX_FRAMES : Int32 = 1_440_000
+
+pub const PING_SECONDS : Double = 1.5
+
+pub const STORE_FRAMES : Int32 = 8_388_608
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

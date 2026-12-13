@@ -231,7 +231,7 @@ test "begin and end play a slice forwards and backwards; an empty slice is silen
 test "a slice fraction is from 0 to 1, and a sample number a whole number from 0" {
   let fraction = (value : Double) => {
     (Ok(@dsp.SliceFraction(value)) catch { e => Err(e) }) is Ok(_) &&
-    @dsp.is_slice_fraction(value)
+    @dsp.SliceFraction::is_valid(value)
   }
   for value in [0.0, -0.0, 0.25, 1.0] {
     assert_true(fraction(value))
@@ -240,12 +240,12 @@ test "a slice fraction is from 0 to 1, and a sample number a whole number from 0
     assert_true(
       (Ok(@dsp.SliceFraction(value)) catch { e => Err(e) })
       is Err(InvalidSliceFraction(_)) &&
-      !@dsp.is_slice_fraction(value),
+      !@dsp.SliceFraction::is_valid(value),
     )
   }
   let number = (value : Double) => {
     (Ok(@dsp.SampleNumber(value)) catch { e => Err(e) }) is Ok(_) &&
-    @dsp.is_sample_number(value)
+    @dsp.SampleNumber::is_valid(value)
   }
   for value in [0.0, -0.0, 3.0, 2147483647.0] {
     assert_true(number(value))
@@ -254,7 +254,7 @@ test "a slice fraction is from 0 to 1, and a sample number a whole number from 0
     assert_true(
       (Ok(@dsp.SampleNumber(value)) catch { e => Err(e) })
       is Err(InvalidSampleNumber(_)) &&
-      !@dsp.is_sample_number(value),
+      !@dsp.SampleNumber::is_valid(value),
     )
   }
 }
@@ -472,6 +472,43 @@ test "prop: a write is refused without a registration, outside the waveform, or 
     },
     max_success=500,
   )
+}
+
+///|
+test "a reservation survives abandoned writes and protects a delayed first load from replacement" {
+  let store = @dsp.SampleStore(
+    max_entries=3,
+    max_samples_per_entry=10,
+    total_sample_capacity=10,
+  )
+  assert_eq(store.reserve(id=0, length=4), None)
+  assert_false(store.has(id=0))
+  assert_eq(store.reserve(id=0, length=4), Some(Entries))
+  assert_eq(store.begin(id=0, length=5, root_pitch=60.0), Some(Length))
+  assert_eq(store.begin(id=0, length=4, root_pitch=60.0), None)
+  assert_eq(store.write(offset=0, sample=0.5), None)
+  let wave = sample_test_waveform(3, _ => 0.25)
+  for id in [1, 2] {
+    assert_eq(store.register(id~, wave, root_pitch=60.0), None)
+  }
+  assert_false(store.has(id=0))
+  assert_eq(store.register(id=1, wave, root_pitch=60.0), Some(Limit(Memory)))
+  assert_eq(
+    store.register(
+      id=0,
+      sample_test_waveform(4, _ => @double.not_a_number),
+      root_pitch=60.0,
+    ),
+    Some(NotFinite),
+  )
+  assert_false(store.has(id=0))
+  assert_eq(store.register(id=0, wave, root_pitch=60.0), None)
+  assert_true(store.has(id=0))
+  assert_eq(sample_test_play(@dsp.SamplePlayer(store), 4), [
+    0.25, 0.25, 0.25, 0.0,
+  ])
+  store.scan(() => ())
+  assert_eq(store.begin(id=0, length=3, root_pitch=60.0), Some(Memory))
 }
 
 ///|

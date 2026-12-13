@@ -3,8 +3,9 @@
 /// them, and renders blocks of stereo audio. It knows no platform; the
 /// browser's AudioWorklet and an offline renderer drive it the same way.
 pub struct Player {
+  priv catalog : &@sound.CatalogReader
   priv scheduler : @scheduler.PatternScheduler
-  priv sampler_pool : @moondsp.VoicePool[@moondsp.Control]
+  priv mark_samples : () -> Unit
   priv context : @moondsp.DspContext
   priv reverb : @moondsp.StereoReverb
   priv delay : @moondsp.StereoDelay
@@ -28,14 +29,16 @@ pub struct Player {
 pub fn Player::Player(
   ctx : @moondsp.DspContext,
   sounds : Sounds,
+  catalog~ : &@sound.CatalogReader = @sound.Catalog::standard(),
 ) -> Player raise SetupError {
   let (scheduler, sampler_pool) = scheduler_with_sounds(ctx, sounds)
   let size = ctx.block_size()
   let output = @moondsp.StereoBuffer::filled(size)
   let output_view = output.as_view(end=size)
   {
+    catalog,
     scheduler,
-    sampler_pool,
+    mark_samples: () => sampler_pool.mark_samples(),
     context: ctx,
     reverb: @moondsp.StereoReverb::StereoReverb(ctx.sample_rate()) catch {
       _ => abort("the default reverb, decay 2.4 s and damping 0.35, is valid")
@@ -57,6 +60,11 @@ pub fn Player::Player(
     session: Empty,
     last_sanitized_count: 0,
   }
+}
+
+///|
+pub fn Player::catalog(self : Player) -> @sound.Catalog {
+  self.catalog.snapshot()
 }
 
 ///|
@@ -84,7 +92,7 @@ pub fn Player::sample_at(
 /// nothing; the pool stays private to the player.
 pub fn Player::reclaim_samples(self : Player) -> Unit {
   let store = self.context.samples()
-  store.scan(() => self.sampler_pool.mark_samples())
+  store.scan(self.mark_samples)
 }
 
 ///|
@@ -185,6 +193,7 @@ pub suberror AdmissionError {
   TooManyMaterials
   /// The score was compiled for a player with shorter blocks.
   CompiledForShorterBlocks
+  IncompatibleCatalog
 }
 
 ///|
@@ -192,6 +201,8 @@ pub fn AdmissionError::message(self : AdmissionError) -> String {
   match self {
     Unfit(error) => error.message()
     TooManyMaterials => "playback source exceeds 256 material entries"
+    IncompatibleCatalog =>
+      "score was compiled for a different sample catalog; compile it for this player"
     CompiledForShorterBlocks =>
       "score was compiled for a player with shorter blocks; compile it for this player"
   }
@@ -394,10 +405,14 @@ fn Player::admit(
   score : Score,
 ) -> AcceptedScore raise AdmissionError {
   match score.work {
-    Admitted(window) =>
+    Admitted(window, catalog) => {
+      guard self.catalog().extends_layout(catalog) else {
+        raise IncompatibleCatalog
+      }
       if window.span() < self.scheduler.max_query_window().span() {
         raise CompiledForShorterBlocks
       }
+    }
     CallerAnswers => ()
   }
   let playback = @scheduler.Playback(

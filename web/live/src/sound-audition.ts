@@ -44,6 +44,7 @@ export class SoundAuditioner {
   constructor(
     private readonly wasmUrl: string,
     private readonly createDraft: (text: string) => Draft,
+    private readonly local: (name: string) => AudioBuffer,
   ) {}
 
   private ensureReady(): ReadyState | null {
@@ -117,6 +118,7 @@ export class SoundAuditioner {
   }
 
   private async loadBuffer(ctx: AudioContext, plan: AuditionPlan): Promise<AudioBuffer | null> {
+    if (plan.kind === "local") return this.local(plan.name);
     const key = `${plan.cacheKey}@${ctx.sampleRate}`;
     const cached = this.cache.get(key);
     if (cached) return cached;

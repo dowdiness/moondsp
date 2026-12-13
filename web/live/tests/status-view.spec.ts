@@ -134,7 +134,7 @@ test("accepted code is up to date only once every part has switched", () => {
 });
 
 test("the sample notice names what loads and what failed, and is gone when both are empty", () => {
-  const none = { loading: [], failed: [], overLimit: [], unknown: [] };
+  const none = { loading: [], failed: [], overLimit: [] };
   expect(sampleNotice(none)).toBeNull();
   expect(sampleNotice({ ...none, loading: ["piano_c2", "piano_c4"] }))
     .toEqual({ text: "Loading samples: piano_c2, piano_c4", tone: "neutral" });

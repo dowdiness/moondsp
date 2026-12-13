@@ -172,10 +172,10 @@ fn probe_bandlimited_osc() -> Double {
   let output = ctx.make_buffer()
   let osc = @dsp.BandLimitedOscillator()
   let backup = @dsp.BandLimitedOscillator()
-  let step_fwd = @dsp.PhaseStep(440.0, sample_rate) catch {
+  let step_fwd = @dsp.PhaseStep::from_hz(440.0, sample_rate) catch {
     _ => abort("step_fwd")
   }
-  let step_rev = @dsp.PhaseStep(-220.0, sample_rate) catch {
+  let step_rev = @dsp.PhaseStep::from_hz(-220.0, sample_rate) catch {
     _ => abort("step_rev")
   }
   let waveforms : Array[@dsp.BandLimitedWaveform] = [Saw, Square, Pulse]
@@ -223,10 +223,10 @@ fn probe_fractional_delay() -> Double {
   }
   let buffer = ctx.make_buffer()
   let mod_delays = ctx.make_buffer()
-  let init_delay = @dsp.FractionalDelaySamples(4.5, capacity=64) catch {
+  let init_delay = @dsp.FractionalDelaySamples(samples=4.5, capacity=64) catch {
     _ => abort("delay")
   }
-  let alt_delay = @dsp.FractionalDelaySamples(12.25, capacity=64) catch {
+  let alt_delay = @dsp.FractionalDelaySamples(samples=12.25, capacity=64) catch {
     _ => abort("alt_delay")
   }
   let fb_a = @dsp.FeedbackAmount::from_valid(0.35)
@@ -430,9 +430,9 @@ fn probe_voice_parts() -> Double {
     let waveform = waveforms[b % 4]
     for _ in 0..<128 {
       let modulation = modulator.tick_sine(
-        step=@dsp.PhaseStep::of_float_turns(ramp.tick()),
+        step=@dsp.PhaseStep::from_float_turns(ramp.tick()),
       )
-      let lfo_step = @dsp.PhaseStep::of_float_turns(modulation * 0.01)
+      let lfo_step = @dsp.PhaseStep::from_float_turns(modulation * 0.01)
       sum = sum +
         osc
         .tick_sine_offset(step=smoother.tick(), phase_offset_turns=modulation)

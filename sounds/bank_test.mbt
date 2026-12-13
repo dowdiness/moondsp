@@ -1,7 +1,7 @@
 ///|
 fn bank_store(capacity~ : Int32 = 400000) -> @moondsp.SampleStore {
   @moondsp.SampleStore(
-    max_entries=@sound.Sample::all().length(),
+    max_entries=@sound.Catalog::standard().samples().length(),
     max_samples_per_entry=150000,
     total_sample_capacity=capacity,
   )
@@ -14,12 +14,15 @@ fn rate_of(raw : Int32) -> Double {
 
 ///|
 fn sample(name : String) -> @sound.Sample {
-  @sound.Sample::parse(name).unwrap()
+  @sound.Catalog::standard().resolve(name).unwrap()
 }
 
 ///|
 fn generated() -> Array[@sound.Sample] {
-  @sound.Sample::all().filter(s => !@sounds.recorded().contains(s))
+  [
+    for s in @sound.Catalog::standard().samples() if s.source() is Generated =>
+      s
+  ]
 }
 
 ///|
@@ -43,7 +46,7 @@ fn read(
 ///|
 fn generated_store(hz : Double) -> @moondsp.SampleStore raise {
   let store = bank_store()
-  @sounds.load_bank(store, @moondsp.SampleRate(hz), [])
+  @sounds.load_generated(store, @moondsp.SampleRate(hz))
   store
 }
 
@@ -128,44 +131,26 @@ test "prop: burst is 0.3 s of the same uniform white noise, decaying at 14 per s
 }
 
 ///|
-test "prop: a recording is refused unless it has one channel" {
-  @qc.quick_check_fn(
-    (raw : Int32) => {
-      let channels = raw % 4
-      let refused = raised(() => {
-        ignore(@sounds.Recording([0.5][:], sample_rate=48000, channels~))
-      })
-      match refused {
-        None => channels == 1
-        Some(@sounds.SampleRefused::NotMono(n) as error) =>
-          n == channels && n != 1 && "\{error}".contains("\{n}")
-        Some(_) => false
-      }
-    },
-    max_success=200,
-  )
-}
-
-///|
 test "prop: a load refuses a recording at a rate other than the store's" {
   @qc.quick_check_fn(
     (pair : (Int32, Int32)) => {
       let hz = rate_of(pair.0)
       let recorded_at = hz.to_int() + pair.1 % 3
       let refused = raised(() => {
-        let recording = @sounds.Recording(
-          [0.5][:],
-          sample_rate=recorded_at,
-          channels=1,
+        let recording = @sounds.Recording::from_mono(
+          [0.5],
+          @moondsp.SampleRate(recorded_at.to_double()),
         )
-        @sounds.load_bank(bank_store(), @moondsp.SampleRate(hz), [
-          (sample("piano_c4"), recording),
-        ])
+        recording.register(
+          bank_store(),
+          sample("piano_c4"),
+          @moondsp.SampleRate(hz),
+        )
       })
       match refused {
         None => recorded_at.to_double() == hz
         Some(@sounds.SampleRefused::OtherRate(r) as error) =>
-          r == recorded_at && r.to_double() != hz && "\{error}".contains("\{r}")
+          r == recorded_at.to_double() && r != hz && "\{error}".contains("\{r}")
         Some(_) => false
       }
     },
@@ -178,12 +163,12 @@ test "a load refuses a recording with a sample a float cannot hold" {
   for bad in [0.0 / 0.0, 1.0 / 0.0, 1.0e300] {
     let store = bank_store()
     let refused = raised(() => {
-      @sounds.load_bank(store, @moondsp.SampleRate(48000.0), [
-        (
-          sample("piano_c4"),
-          @sounds.Recording([0.5, bad][:], sample_rate=48000, channels=1),
-        ),
-      ])
+      let rate = @moondsp.SampleRate(48000.0)
+      @sounds.Recording::from_mono([0.5, Float::from_double(bad)], rate).register(
+        store,
+        sample("piano_c4"),
+        rate,
+      )
     })
     match refused {
       Some(@sounds.SampleRefused::NotFinite(refused) as error) => {
@@ -210,19 +195,17 @@ test "prop: a store holds the generated samples and each recording, as given" {
           given.push((s, waveform))
         }
       }
-      let recordings = []
+      let store = generated_store(hz)
+      let rate = @moondsp.SampleRate(hz)
       for entry in given {
         let (s, waveform) = entry
-        recordings.push(
-          (
-            s,
-            @sounds.Recording(waveform[:], sample_rate=hz.to_int(), channels=1),
-          ),
-        )
+        let pcm = FixedArray::makei(waveform.length(), i => {
+          Float::from_double(waveform[i])
+        })
+        @sounds.Recording::from_mono(pcm, rate).register(store, s, rate)
       }
-      let store = bank_store()
-      @sounds.load_bank(store, @moondsp.SampleRate(hz), recordings)
-      let held = @sound.Sample::all()
+      let held = @sound.Catalog::standard()
+        .samples()
         .iter()
         .all(s => {
           store.has(id=s.number()) ==
@@ -246,8 +229,9 @@ test "prop: a store holds the generated samples and each recording, as given" {
 test "a load the store has no room for keeps the samples before it" {
   let store = bank_store(capacity=80000)
   assert_true(
-    raised(() => @sounds.load_bank(store, @moondsp.SampleRate(48000.0), []))
-    is Some(@sounds.SampleRefused::Limit(Burst, Memory)),
+    raised(() => @sounds.load_generated(store, @moondsp.SampleRate(48000.0)))
+    is Some(@sounds.SampleRefused::Limit(s, Memory)) &&
+    s == sample("burst"),
   )
   assert_true(store.has(id=sample("ping").number()))
   assert_true(!store.has(id=sample("burst").number()))

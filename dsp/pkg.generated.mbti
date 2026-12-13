@@ -13,49 +13,17 @@ pub fn envelope_gain_sample(Float, Float, Float) -> Float
 
 pub fn hz_to_midi(Double) -> Double
 
-pub fn is_cutoff_frequency(Double, SampleRate) -> Bool
-
-pub fn is_feedback_amount(Double) -> Bool
-
 pub fn is_finite(Double) -> Bool
 
 pub fn is_finite_positive(Double) -> Bool
-
-pub fn is_fractional_delay_samples(Double, Int32) -> Bool
-
-pub fn is_pan_position(Double) -> Bool
-
-pub fn is_pulse_width(Double) -> Bool
-
-pub fn is_q_factor(Double) -> Bool
-
-pub fn is_sample_number(Double) -> Bool
-
-pub fn is_slice_fraction(Double) -> Bool
-
-pub fn is_stage_time(Double, SampleRate) -> Bool
-
-pub fn is_stage_time_at_some_rate(Double) -> Bool
-
-pub fn is_sustain_level(Double) -> Bool
 
 pub fn[T : ArithSym] map_bipolar(T, min~ : Double, max~ : Double) -> T
 
 pub fn[T : ArithSym] map_unit(T, min~ : Double, max~ : Double) -> T
 
-pub fn max_feedback_amount() -> Double
-
-pub fn max_pulse_width() -> Double
-
 pub fn midi_to_hz(Double) -> Double
 
-pub fn min_pulse_width() -> Double
-
 pub fn mixdown_sample(Float, Float) -> Float
-
-pub fn pan_left_gain(PanPosition) -> Float
-
-pub fn pan_right_gain(PanPosition) -> Float
 
 pub fn[T : ArithSym] remap(T, from_min~ : Double, from_max~ : Double, to_min~ : Double, to_max~ : Double) -> T
 
@@ -182,8 +150,9 @@ pub fn Bpm::value(Self) -> Double
 pub struct CutoffFrequency {
   // private fields
 }
-pub fn CutoffFrequency::CutoffFrequency(Double, SampleRate) -> Self raise DspValueError
 pub fn CutoffFrequency::from_valid(Double, SampleRate) -> Self
+pub fn CutoffFrequency::hz(Double, SampleRate) -> Self raise DspValueError
+pub fn CutoffFrequency::is_valid(Double, SampleRate) -> Bool
 
 pub struct DelayLine {
   // private fields
@@ -200,10 +169,11 @@ pub fn DelayLine::set_feedback(Self, FeedbackAmount) -> Unit
 pub fn DelayLine::tick(Self, Float) -> Float
 
 pub struct DelaySamples {
-  // private fields
+  samples : Int32
+  capacity : Int32
 }
-pub fn DelaySamples::DelaySamples(Int32, capacity~ : Int32) -> Self raise DspValueError
-pub fn DelaySamples::from_valid(Int32, capacity~ : Int32) -> Self
+pub fn DelaySamples::DelaySamples(samples~ : Int32, capacity~ : Int32) -> Self raise DspValueError
+pub fn DelaySamples::from_valid(samples~ : Int32, capacity~ : Int32) -> Self
 
 pub struct DspContext {
   // private fields
@@ -242,6 +212,8 @@ pub struct FeedbackAmount {
 }
 pub fn FeedbackAmount::FeedbackAmount(Double) -> Self raise DspValueError
 pub fn FeedbackAmount::from_valid(Double) -> Self
+pub fn FeedbackAmount::is_valid(Double) -> Bool
+pub fn FeedbackAmount::max() -> Double
 
 pub struct FractionalDelayLine {
   // private fields
@@ -262,12 +234,11 @@ pub fn FractionalDelayLine::tick_with_delay(Self, Float, Double) -> Float
 pub fn FractionalDelayLine::write(Self, Float) -> Unit
 
 pub struct FractionalDelaySamples {
-  // private fields
+  samples : Double
+  capacity : Int32
 }
-pub fn FractionalDelaySamples::FractionalDelaySamples(Double, capacity~ : Int32) -> Self raise DspValueError
-pub fn FractionalDelaySamples::capacity(Self) -> Int32
-pub fn FractionalDelaySamples::from_valid(Double, capacity~ : Int32) -> Self
-pub fn FractionalDelaySamples::samples(Self) -> Double
+pub fn FractionalDelaySamples::FractionalDelaySamples(samples~ : Double, capacity~ : Int32) -> Self raise DspValueError
+pub fn FractionalDelaySamples::from_valid(samples~ : Double, capacity~ : Int32) -> Self
 
 #derive(Compare, Eq, @debug.Debug)
 pub struct FrequencyRatio {
@@ -287,18 +258,17 @@ pub fn MasterDynamics::reset(Self) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub struct MasterDynamicsConfig {
-  // private fields
+  drive : Double
+  threshold_db : Double
+  ratio : Double
+  attack : Double
+  release : Double
+  makeup_gain_db : Double
 }
 pub fn MasterDynamicsConfig::MasterDynamicsConfig(drive? : Double, threshold_db? : Double, ratio? : Double, attack? : Double, release? : Double, makeup_gain_db? : Double) -> Self raise DspValueError
-pub fn MasterDynamicsConfig::attack(Self) -> Double
 pub fn MasterDynamicsConfig::default() -> Self
-pub fn MasterDynamicsConfig::drive(Self) -> Double
 pub fn MasterDynamicsConfig::glue(drive? : Double, compression? : Double) -> Self raise DspValueError
 pub fn MasterDynamicsConfig::is_transparent(Self) -> Bool
-pub fn MasterDynamicsConfig::makeup_gain_db(Self) -> Double
-pub fn MasterDynamicsConfig::ratio(Self) -> Double
-pub fn MasterDynamicsConfig::release(Self) -> Double
-pub fn MasterDynamicsConfig::threshold_db(Self) -> Double
 
 pub struct MutStereoView {
   // private fields
@@ -341,16 +311,18 @@ pub struct PanPosition {
 }
 pub fn PanPosition::PanPosition(Double) -> Self raise DspValueError
 pub fn PanPosition::from_valid(Double) -> Self
+pub fn PanPosition::gains(Self) -> StereoGains
+pub fn PanPosition::is_valid(Double) -> Bool
 
 #derive(Compare, Eq, @debug.Debug)
 pub struct PhaseStep {
   // private fields
 }
-pub fn PhaseStep::PhaseStep(Double, SampleRate) -> Self raise DspValueError
 pub fn PhaseStep::freq_hz(Self, SampleRate) -> Double
+pub fn PhaseStep::from_float_turns(Float) -> Self
+pub fn PhaseStep::from_hz(Double, SampleRate) -> Self raise DspValueError
+pub fn PhaseStep::from_midi(@pitch.MidiNote, SampleRate) -> Self
 pub fn PhaseStep::from_valid(Double, SampleRate) -> Self
-pub fn PhaseStep::of_float_turns(Float) -> Self
-pub fn PhaseStep::of_midi(@pitch.MidiNote, SampleRate) -> Self
 pub fn PhaseStep::scale(Self, FrequencyRatio) -> Self
 pub fn PhaseStep::turns(Self) -> Double
 
@@ -362,6 +334,8 @@ pub fn PulseWidth::PulseWidth(Double) -> Self raise DspValueError
 pub fn PulseWidth::center() -> Self
 pub fn PulseWidth::clamped(Double) -> Self
 pub fn PulseWidth::from_valid(Double) -> Self
+pub fn PulseWidth::max() -> Double
+pub fn PulseWidth::min() -> Double
 pub fn PulseWidth::value(Self) -> Double
 
 pub struct QFactor {
@@ -369,6 +343,7 @@ pub struct QFactor {
 }
 pub fn QFactor::QFactor(Double) -> Self raise DspValueError
 pub fn QFactor::from_valid(Double) -> Self
+pub fn QFactor::is_valid(Double) -> Bool
 
 pub struct Ramp {
   // private fields
@@ -383,8 +358,8 @@ pub fn Ramp::tick(Self) -> Float
 pub struct RampTime {
   // private fields
 }
-pub fn RampTime::RampTime(Double, SampleRate) -> Self raise DspValueError
 pub fn RampTime::from_valid(Double, SampleRate) -> Self
+pub fn RampTime::seconds(Double, SampleRate) -> Self raise DspValueError
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SampleLimit {
@@ -401,6 +376,7 @@ pub struct SampleNumber {
 }
 pub fn SampleNumber::SampleNumber(Double) -> Self raise DspValueError
 pub fn SampleNumber::from_valid(Double) -> Self
+pub fn SampleNumber::is_valid(Double) -> Bool
 
 pub struct SamplePlayer {
   // private fields
@@ -438,6 +414,7 @@ pub fn SampleStore::commit(Self) -> Bool
 pub fn SampleStore::entries(Self) -> Int32
 pub fn SampleStore::has(Self, id~ : Int32) -> Bool
 pub fn SampleStore::register(Self, id~ : Int32, FixedArray[Float], root_pitch~ : Double) -> SampleRegistrationError?
+pub fn SampleStore::reserve(Self, id~ : Int32, length~ : Int32) -> SampleLimit?
 pub fn SampleStore::scan(Self, () -> Unit) -> Unit
 pub fn SampleStore::write(Self, offset~ : Int32, sample~ : Float) -> SampleWriteError?
 
@@ -456,19 +433,22 @@ pub struct SliceFraction {
 }
 pub fn SliceFraction::SliceFraction(Double) -> Self raise DspValueError
 pub fn SliceFraction::from_valid(Double) -> Self
+pub fn SliceFraction::is_valid(Double) -> Bool
 
 pub struct SmoothingTime {
   // private fields
 }
-pub fn SmoothingTime::SmoothingTime(Double, SampleRate) -> Self raise DspValueError
 pub fn SmoothingTime::from_valid(Double, SampleRate) -> Self
+pub fn SmoothingTime::seconds(Double, SampleRate) -> Self raise DspValueError
 pub fn SmoothingTime::share(Self) -> Float
 
 pub struct StageTime {
   // private fields
 }
-pub fn StageTime::StageTime(Double, SampleRate) -> Self raise DspValueError
 pub fn StageTime::from_valid(Double, SampleRate) -> Self
+pub fn StageTime::is_valid(Double, SampleRate) -> Bool
+pub fn StageTime::is_valid_at_some_rate(Double) -> Bool
+pub fn StageTime::seconds(Double, SampleRate) -> Self raise DspValueError
 
 pub struct StepSmoother {
   // private fields
@@ -511,14 +491,19 @@ pub fn StereoDelay::set_bpm(Self, Bpm) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub struct StereoDelayConfig {
-  // private fields
+  left_beats : Double
+  right_beats : Double
+  feedback : Double
+  damping : Double
 }
 pub fn StereoDelayConfig::StereoDelayConfig(left_beats? : Double, right_beats? : Double, feedback? : Double, damping? : Double) -> Self raise DspValueError
-pub fn StereoDelayConfig::damping(Self) -> Double
 pub fn StereoDelayConfig::default() -> Self
-pub fn StereoDelayConfig::feedback(Self) -> Double
-pub fn StereoDelayConfig::left_beats(Self) -> Double
-pub fn StereoDelayConfig::right_beats(Self) -> Double
+
+#derive(Eq, @debug.Debug)
+pub struct StereoGains {
+  left : Float
+  right : Float
+}
 
 pub struct StereoReverb {
   // private fields
@@ -542,6 +527,7 @@ pub struct SustainLevel {
 }
 pub fn SustainLevel::SustainLevel(Double) -> Self raise DspValueError
 pub fn SustainLevel::from_valid(Double) -> Self
+pub fn SustainLevel::is_valid(Double) -> Bool
 
 #derive(Eq)
 pub(all) enum Waveform {

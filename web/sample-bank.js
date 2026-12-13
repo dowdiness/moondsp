@@ -12,24 +12,25 @@ export async function decodeRecordedSample(ctx, name, signal) {
 }
 
 /** One recording, fetched and decoded in `ctx`, as a `sample-load` message. */
-async function recording(ctx, name, signal) {
+async function recording(ctx, { name, slot }, signal) {
   const decoded = await decodeRecordedSample(ctx, name, signal);
   const data = new Float32Array(decoded.length);
   decoded.copyFromChannel(data, 0);
-  return { type: "sample-load", name, data };
+  return { type: "sample-load", slot, data };
 }
 
 /**
- * Sends the given recorded sample `names` to the scheduler worklet's `port`.
+ * Sends the recorded factory samples to the scheduler worklet's `port`.
  * Each is first announced as `sample-pending`, so the status channel shows it
  * loading while it downloads and decodes, then sent as `sample-load`, or as
  * `sample-failed` with the reason. Resolves once every recording is sent or
  * has failed. Aborting `signal` stops the downloads.
  */
-export function sendSampleBank(ctx, port, names, signal) {
+export function sendSampleBank(ctx, port, samples, signal) {
   const post = load => port.postMessage(load, [load.data.buffer]);
-  for (const name of names) port.postMessage({ type: "sample-pending", name });
-  return Promise.all(names.map(name => recording(ctx, name, signal).then(post, error => {
-    port.postMessage({ type: "sample-failed", name, reason: error instanceof Error ? error.message : String(error) });
+  // FIFO: reserve the whole bank before any download or local transfer starts.
+  for (const { slot, frames } of samples) port.postMessage({ type: "sample-pending", slot, frames });
+  return Promise.all(samples.map(sample => recording(ctx, sample, signal).then(post, error => {
+    port.postMessage({ type: "sample-failed", slot: sample.slot, reason: error instanceof Error ? error.message : String(error) });
   })));
 }

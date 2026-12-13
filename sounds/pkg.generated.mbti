@@ -9,7 +9,7 @@ import {
 }
 
 // Values
-pub fn load_bank(@dsp.SampleStore, @dsp.SampleRate, Array[(@sound.Sample, Recording)]) -> Unit raise SampleRefused
+pub fn load_generated(@dsp.SampleStore, @dsp.SampleRate, catalog? : @sound.Catalog) -> Unit raise SampleRefused
 
 pub fn recorded() -> Array[@sound.Sample]
 
@@ -18,8 +18,7 @@ pub fn standard() -> @player.Sounds
 // Errors
 #derive(@debug.Debug)
 pub(all) suberror SampleRefused {
-  NotMono(Int32)
-  OtherRate(Int32)
+  OtherRate(Double)
   Limit(@sound.Sample, @dsp.SampleLimit)
   NotFinite(@sound.Sample)
 }
@@ -30,7 +29,9 @@ pub impl Show for SampleRefused
 pub struct Recording {
   // private fields
 }
-pub fn Recording::Recording(ArrayView[Double], sample_rate~ : Int32, channels~ : Int32) -> Self raise SampleRefused
+pub fn Recording::from_mono(FixedArray[Float], @dsp.SampleRate) -> Self
+pub fn Recording::register(Self, @dsp.SampleStore, @sound.Sample, @dsp.SampleRate) -> Unit raise SampleRefused
+pub fn Recording::samples(Self) -> ArrayView[Float]
 
 // Type aliases
 

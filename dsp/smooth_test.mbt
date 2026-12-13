@@ -35,7 +35,9 @@ test "prop: a smoothing time is refused when negative or not finite, and otherwi
     (input : (UInt64, UInt64)) => {
       let rate = @dsp.SampleRate(any_double(input.1)) catch { _ => return true }
       let seconds = any_double(input.0)
-      let made = Ok(@dsp.SmoothingTime(seconds, rate)) catch { e => Err(e) }
+      let made = Ok(@dsp.SmoothingTime::seconds(seconds, rate)) catch {
+        e => Err(e)
+      }
       guard seconds >= 0.0 && seconds < 1.0 / 0.0 else {
         return made is Err(@dsp.InvalidSmoothingTime(_))
       }
@@ -65,8 +67,8 @@ test "prop: a smoothing time is refused when negative or not finite, and otherwi
 ///|
 test "the longest smoothing time accepted at 48 kHz is about 349.5 s" {
   let rate = rate48()
-  ignore(@dsp.SmoothingTime(349.0, rate))
-  let past = Ok(@dsp.SmoothingTime(350.0, rate)) catch { e => Err(e) }
+  ignore(@dsp.SmoothingTime::seconds(349.0, rate))
+  let past = Ok(@dsp.SmoothingTime::seconds(350.0, rate)) catch { e => Err(e) }
   assert_true(past is Err(@dsp.InvalidSmoothingTime(_)))
 }
 
@@ -76,7 +78,9 @@ test "prop: SmoothingTime::from_valid builds what SmoothingTime builds" {
     (input : (UInt64, UInt64)) => {
       let rate = @dsp.SampleRate(any_double(input.1)) catch { _ => return true }
       let seconds = any_double(input.0)
-      let time = @dsp.SmoothingTime(seconds, rate) catch { _ => return true }
+      let time = @dsp.SmoothingTime::seconds(seconds, rate) catch {
+        _ => return true
+      }
       @dsp.SmoothingTime::from_valid(seconds, rate).share() == time.share()
     },
     max_success=1000,

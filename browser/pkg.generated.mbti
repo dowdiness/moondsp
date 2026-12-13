@@ -158,11 +158,17 @@ pub fn queue_compiled_topology_edit() -> Bool
 
 pub fn reset_phase() -> Unit
 
+pub fn sample_bank_capacity() -> Int32
+
 pub fn sample_bank_count() -> Int32
 
 pub fn sample_bank_name_char(Int32, Int32) -> Int32
 
 pub fn sample_bank_name_length(Int32) -> Int32
+
+pub fn sample_layout_commit(Int32) -> Bool
+
+pub fn sample_layout_stage(Int32, Double) -> Bool
 
 pub fn sample_load_begin(Int32, Int32) -> Int32
 
@@ -171,6 +177,8 @@ pub fn sample_load_commit() -> Bool
 pub fn sample_load_write(Int32, Float) -> Int32
 
 pub fn sample_loaded(Int32) -> Bool
+
+pub fn sample_reserve(Int32, Int32) -> Int32
 
 pub fn scheduler_bpm() -> Double
 

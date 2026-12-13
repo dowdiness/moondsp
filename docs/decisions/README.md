@@ -62,3 +62,4 @@ shipped plan or spec.
 - [ADR-0042 — DSP signals use Float; processor state keeps the precision it needs](0042-float-dsp-signals.md) (Accepted)
 - [ADR-0043 — Patch-centered, human-readable public API](0043-patch-centered-human-api.md) (Accepted)
 - [ADR-0044 — The voice hot path runs in Float and Q0.32, with Double only where a value is prepared](0044-voice-hot-path-numerics.md) (Accepted)
+- [ADR-0045 — Resolve samples in a project catalog](0045-project-samples.md)

@@ -5,8 +5,9 @@ import type { PlaybackInput } from "./authoring";
 import type { PlayerReceipt, PlayerSnapshot, RequestId, SampleStatus } from "./playback-protocol";
 import { ONSET_BYTES, OnsetRing, SIGNAL_BYTES, SignalRing, type OnsetStatistics } from "../../playback-observations.js";
 import { sendSampleBank } from "../../sample-bank.js";
-import { RECORDED_SAMPLES } from "./generated/recorded-samples.js";
+import { recordedBank } from "./generated/recorded-samples.js";
 import { loadWasmModule } from "./wasm-module";
+import type { ProjectSamples } from "./local-samples";
 
 function abortError(): DOMException {
   return new DOMException("Audio initialization cancelled", "AbortError");
@@ -201,6 +202,7 @@ export class AudioEngine {
   readonly plannedFormat: AudioFormat | undefined;
 
   constructor(
+    readonly samples: ProjectSamples,
     private readonly wasmUrl = "/moonbit_dsp.wasm",
     private readonly options: AudioEngineOptions = {},
   ) {
@@ -247,24 +249,30 @@ export class AudioEngine {
       if ((previous.kind === "suspended" || previous.kind === "closing") && previous.graph.ctx.state !== "closed") {
         return await this.resume(previous.graph, run, deliver, attempt);
       }
+      if (previous.kind === "suspended" || previous.kind === "closing") void this.dispose(previous.graph);
       const opening: EngineState = { kind: "opening", run, attempt };
       this.state = opening;
-      let graph: Graph;
+      let graph: Graph | undefined;
       try {
-        if (previous.kind === "suspended") void this.dispose(previous.graph);
         graph = await this.createGraph(attempt.signal);
-        // These handlers follow the graph's lifetime, not a playback run.
-        graph.node.port.onmessage = event => { this.dispatch(event.data, graph); };
-        graph.node.onprocessorerror = () => {
-          this.dispatch({ type: "error", message: "AudioWorklet processor failed" }, graph);
-        };
+        this.samples.connect(graph.node.port, graph.ctx.sampleRate, message => {
+          const state = this.state;
+          if ("graph" in state && state.graph === graph) this.fail(state, message);
+        });
       } catch (error) {
+        if (graph) void this.dispose(graph);
         // A later start may already have replaced this one.
         if (this.state === opening) this.state = isAbort(error) ? { kind: "idle" } : { kind: "failed", message: errorMessage(error) };
         if (isAbort(error)) throw error;
         return { kind: "failed", message: errorMessage(error) };
       }
-      return this.activate(graph, run, deliver);
+      // These handlers follow the graph's lifetime, not a playback run.
+      const ready = graph;
+      ready.node.port.onmessage = event => { this.dispatch(event.data, ready); };
+      ready.node.onprocessorerror = () => {
+        this.dispatch({ type: "error", message: "AudioWorklet processor failed" }, ready);
+      };
+      return this.activate(ready, run, deliver);
     } finally {
       window.clearTimeout(timer);
       signal?.removeEventListener("abort", cancel);
@@ -285,8 +293,9 @@ export class AudioEngine {
       return this.activate(graph, run, deliver);
     } catch (error) {
       // Leave the engine to a later start at once; the graph closes behind it.
+      const closing = this.dispose(graph);
       if (this.state === resuming) this.state = isAbort(error) ? { kind: "idle" } : { kind: "failed", message: errorMessage(error) };
-      await this.dispose(graph);
+      await closing;
       if (isAbort(error)) throw error;
       deliver({ kind: "failed", message: errorMessage(error) });
       return { kind: "failed", message: errorMessage(error) };
@@ -343,7 +352,7 @@ export class AudioEngine {
       // The worklet copies the bank into its store a block's share at a time.
       // Recordings download and decode meanwhile; the status channel shows them loading.
       // A start that fails or is cancelled stops downloading them.
-      void sendSampleBank(ctx, node.port, RECORDED_SAMPLES, signal);
+      void sendSampleBank(ctx, node.port, recordedBank(ctx.sampleRate), signal);
       await abortable(() => running, signal);
       return { ctx, node, gain, analyser, onsets, signals, format };
     } catch (error) {
@@ -369,7 +378,7 @@ export class AudioEngine {
           case "ready": signal.removeEventListener("abort", onAbort); resolve(message.format); break;
           case "runtime-error": case "protocol-error": fail(new Error(message.message)); break;
           case "status": case "samples": break;
-          case "receipt": fail(new Error("Playback receipt arrived before worklet readiness")); break;
+          case "sample-receipt": case "receipt": fail(new Error("Playback receipt arrived before worklet readiness")); break;
         }
       };
     });
@@ -381,6 +390,8 @@ export class AudioEngine {
     if (!("graph" in state) || state.graph !== graph) return "obsolete-session";
     const message = decodeWorkletMessage(raw);
     switch (message.kind) {
+      case "sample-receipt":
+        return this.samples.receive(message) ? "delivered" : "obsolete-session";
       case "receipt":
         if (state.kind !== "active") return "obsolete-session";
         state.deliver(message);
@@ -455,6 +466,7 @@ export class AudioEngine {
     return { kind: "closed" };
   }
   private dispose(graph: Graph): Promise<void> {
+    this.samples.disconnect(graph.node.port);
     return release(graph.ctx, graph.node, graph.analyser, graph.gain);
   }
 }

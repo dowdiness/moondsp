@@ -1,4 +1,5 @@
 import type { InstrumentTerm, SampleTerm, Term, Vocabulary } from "./authoring";
+import { RECORDED_SAMPLES } from "./generated/recorded-samples.js";
 
 export type SoundCategory = "instrument" | "sample" | "drum";
 
@@ -8,6 +9,7 @@ export type SoundCategory = "instrument" | "sample" | "drum";
  * categories or sample-bank lookup rules.
  */
 export type AuditionPlan =
+  | Readonly<{ kind: "local"; name: string }>
   | Readonly<{ kind: "recorded"; cacheKey: string; name: string }>
   | Readonly<{ kind: "synthesized"; cacheKey: string; score: string }>;
 
@@ -47,9 +49,11 @@ function parseInstrument(term: InstrumentTerm): CatalogSound {
 }
 
 function parseSample(term: SampleTerm): CatalogSound {
-  const audition: AuditionPlan = term.source === "recorded"
-    ? { kind: "recorded", cacheKey: `recorded:${term.name}`, name: term.name }
-    : { kind: "synthesized", cacheKey: `sample:${term.name}`, score: `bpm(120); s("${term.name}")` };
+  const audition: AuditionPlan = term.source === "generated"
+    ? { kind: "synthesized", cacheKey: `sample:${term.name}`, score: `bpm(120); s("${term.name}")` }
+    : RECORDED_SAMPLES.some(sample => sample.name === term.name)
+      ? { kind: "recorded", cacheKey: `recorded:${term.name}`, name: term.name }
+      : { kind: "local", name: term.name };
   return {
     kind: "applicable",
     category: "sample",

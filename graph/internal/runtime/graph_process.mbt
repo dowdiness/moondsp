@@ -13,7 +13,7 @@ fn tick_frequency_signal(
   guard freq_hz.is_finite() else { return 0.0 }
   osc.tick_waveform(
     waveform~,
-    step=@dsp.PhaseStep::of_float_turns(freq_hz * period),
+    step=@dsp.PhaseStep::from_float_turns(freq_hz * period),
   )
 }
 
@@ -30,7 +30,7 @@ fn tick_phase_signal(
   guard freq_hz.is_finite() else { return 0.0 }
   let sample = osc.tick_waveform_offset(
     waveform~,
-    step=@dsp.PhaseStep::of_float_turns(freq_hz * period),
+    step=@dsp.PhaseStep::from_float_turns(freq_hz * period),
     phase_offset_turns~,
   )
   if phase_offset_turns.is_finite() {
@@ -191,9 +191,9 @@ fn CompiledNode::run(
         copy_run(lanes[input + 1], lanes[out + 1], from, until)
       }
     }
-    Pan(input~, left_gain~, right_gain~) => {
-      gain_run(lanes[input], lanes[out], from, until, left_gain)
-      gain_run(lanes[input], lanes[out + 1], from, until, right_gain)
+    Pan(input~, gains~) => {
+      gain_run(lanes[input], lanes[out], from, until, gains.left)
+      gain_run(lanes[input], lanes[out + 1], from, until, gains.right)
     }
     StereoMixDown(input~) =>
       mixdown_run(lanes[input], lanes[input + 1], lanes[out], from, until)

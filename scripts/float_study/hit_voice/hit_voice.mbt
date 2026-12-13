@@ -51,7 +51,9 @@ pub fn HitTuning::HitTuning(
     abort("a drive is finite and at least 1")
   }
   let modulator = step_turns * ratio
-  let stage = (seconds : Double) => @dsp.StageTime(seconds, sample_rate)
+  let stage = (seconds : Double) => {
+    @dsp.StageTime::seconds(seconds, sample_rate)
+  }
   let drop_decay = stage(pitch_drop_decay_s)
   {
     step: narrow(step_turns),
@@ -131,10 +133,10 @@ pub fn HitVoice::HitVoice(
   sample_rate~ : @dsp.SampleRate,
   tuning~ : HitTuning,
 ) -> HitVoice raise @dsp.DspValueError {
-  let attack = @dsp.StageTime(attack_s, sample_rate)
-  let instant = @dsp.StageTime(0.0, sample_rate)
+  let attack = @dsp.StageTime::seconds(attack_s, sample_rate)
+  let instant = @dsp.StageTime::seconds(0.0, sample_rate)
   let silent = @dsp.SustainLevel(0.0)
-  let glide = @dsp.RampTime(attack_s, sample_rate)
+  let glide = @dsp.RampTime::seconds(attack_s, sample_rate)
   let envelope = () => {
     @dsp.Adsr(attack~, decay=instant, sustain=silent, release=instant)
   }
@@ -229,7 +231,7 @@ pub fn HitVoice::tick(self : HitVoice) -> Float {
   let modulator_turns = curve * self.drop_modulator_pitch.tick() +
     rest * base_modulator
   let modulation = self.modulator.tick_sine(
-    step=@dsp.PhaseStep::of_float_turns(modulator_turns),
+    step=@dsp.PhaseStep::from_float_turns(modulator_turns),
   )
   // A voice never struck reads no modulation, so it takes the sine read
   // without an offset; once struck, its depth envelope rests in Sustain at
@@ -237,7 +239,7 @@ pub fn HitVoice::tick(self : HitVoice) -> Float {
   let modulated = !(self.depth.stage() is Idle)
   let depth = self.depth.tick()
   let peak = self.peak.tick()
-  let carrier_step = @dsp.PhaseStep::of_float_turns(carrier_turns)
+  let carrier_step = @dsp.PhaseStep::from_float_turns(carrier_turns)
   let carrier = if modulated {
     self.carrier.tick_sine_offset(
       step=carrier_step,

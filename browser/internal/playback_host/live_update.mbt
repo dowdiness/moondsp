@@ -16,42 +16,36 @@ fn player_command(
 }
 
 ///|
-fn take_playback_input() -> Result[@mini.PlaybackInput, String] {
-  let result = if playback_input_overflow.val {
-    Err("playback input exceeds 2097152 UTF-16 code units")
-  } else {
-    match input_chars_to_string(playback_input_chars) {
-      Err(message) => Err(message)
-      Ok(wire) => @mini.PlaybackInput::decode_wire(wire)
-    }
-  }
-  playback_input_chars.clear()
-  playback_input_overflow.val = false
-  result
-}
-
-///|
 pub fn player_update_input() -> Int32 {
-  match take_playback_input() {
-    Err(message) => set_scheduler_parse_error(message)
-    Ok(input) => player_accept(input, restart=false)
-  }
+  player_accept(restart=false)
 }
 
 ///|
 pub fn player_restart_input() -> Int32 {
-  match take_playback_input() {
-    Err(message) => set_scheduler_parse_error(message)
-    Ok(input) => player_accept(input, restart=true)
-  }
+  player_accept(restart=true)
 }
 
 ///|
 /// Compile `input` for the player, cue it, then replace or restart with it. A
 /// score the player cannot compile changes nothing and returns 1.
-fn player_accept(input : @mini.PlaybackInput, restart~ : Bool) -> Int32 {
+fn player_accept(restart~ : Bool) -> Int32 {
+  defer clear_playback_input()
   guard host.val is Playing(player=owner, ..) else {
     return set_scheduler_parse_error("Player is not initialized")
+  }
+  if playback_input_overflow.val {
+    return set_scheduler_parse_error(
+      "playback input exceeds 2097152 UTF-16 code units",
+    )
+  }
+  let wire = match input_chars_to_string(playback_input_chars) {
+    Err(message) => return set_scheduler_parse_error(message)
+    Ok(wire) => wire
+  }
+  let input = match
+    @mini.PlaybackInput::decode_wire(wire, catalog=owner.catalog()) {
+    Err(message) => return set_scheduler_parse_error(message)
+    Ok(input) => input
   }
   let playable = input.playable_within(owner.query_window()) catch {
     problem => return set_scheduler_parse_error(problem.to_string())

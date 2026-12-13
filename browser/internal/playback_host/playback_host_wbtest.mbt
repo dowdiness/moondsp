@@ -58,13 +58,14 @@ let test_sounds : @player.Sounds = try! @player.Sounds::new(
 
 ///|
 fn fresh_store_for_test(
-  capacity~ : Int32 = 2 * SAMPLE_MAX_LENGTH,
+  capacity~ : Int32 = 2 * @sample_bank.MAX_FRAMES,
   hz~ : Double = 48000.0,
 ) -> Unit {
   host.val = Ready(
+    layout=@sound.CatalogBuffer(),
     samples=@moondsp.SampleStore(
       max_entries=SAMPLE_ENTRIES,
-      max_samples_per_entry=SAMPLE_MAX_LENGTH,
+      max_samples_per_entry=@sample_bank.MAX_FRAMES,
       total_sample_capacity=capacity,
     ),
     rate=@moondsp.SampleRate(hz) catch { _ => panic() },
@@ -285,9 +286,9 @@ fn host_holds(
 ) -> Bool {
   match (host.val, store, player) {
     (NoStore, None, None) => true
-    (Ready(samples~, rate~), Some((store, hz)), None) =>
+    (Ready(samples~, rate~, ..), Some((store, hz)), None) =>
       physical_equal(samples, store) && rate.hz() == hz
-    (Playing(samples~, rate~, player=p), Some((store, hz)), Some(q)) =>
+    (Playing(samples~, rate~, player=p, ..), Some((store, hz)), Some(q)) =>
       physical_equal(samples, store) &&
       rate.hz() == hz &&
       physical_equal(p, q) &&
@@ -321,7 +322,7 @@ fn plays_at(player : @player.Player, hz : Double) -> Bool {
 ///|
 fn host_matches_model(ops : Array[Int32]) -> Bool {
   host.val = NoStore
-  let ping = @sound.Sample::parse("ping").unwrap().number()
+  let ping = @sound.Catalog::standard().resolve("ping").unwrap().number()
   let mut store : (@moondsp.SampleStore, Double)? = None
   let mut player : @player.Player? = None
   for op in ops[:ops.length().min(16)] {

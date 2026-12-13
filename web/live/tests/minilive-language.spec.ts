@@ -4,7 +4,7 @@ import { buildParser } from "@lezer/generator";
 import { CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { ensureSyntaxTree, LRLanguage } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
-import { Draft, methodsAfter, vocabulary } from "../src/authoring";
+import { Draft } from "../src/authoring";
 import { scoreCompletion, type ScoreLanguage } from "../src/lang/minilive-completion";
 import { platformKeys, replaceCode, readCode } from "./editor-helpers";
 
@@ -241,7 +241,8 @@ function offered(source: string, language: ScoreLanguage | null): string[] | nul
 }
 
 test("completion offers each position's names from the vocabulary", () => {
-  const language = { vocabulary: vocabulary(), methodsAfter };
+  const draft = new Draft("");
+  const language = { vocabulary: draft.vocabulary(), methodsAfter: draft.methodsAfter.bind(draft) };
   const patterns = ["s", "note", "chord", "silence", "stack"];
   const transforms = ["fast", "slow", "fadeIn", "fadeOut", "gate", "rev", "degradeBy", "lpf", "hpf", "attack", "hold", "release", "gain", "pan", "room", "delay", "duck", "begin", "end", "speed", "slice", "loopAt", "every", "jux"];
   for (const [source, expected] of [
@@ -268,7 +269,8 @@ test("completion offers each position's names from the vocabulary", () => {
 });
 
 test("completion inside a sound string continues across underscores and digits", () => {
-  const language = { vocabulary: vocabulary(), methodsAfter };
+  const draft = new Draft("");
+  const language = { vocabulary: draft.vocabulary(), methodsAfter: draft.methodsAfter.bind(draft) };
   for (const source of ['s("piano_c|', 's("bd mbira_fs|', 'note("C4").s("kalimba_cs5|']) {
     const pos = source.indexOf("|");
     const state = EditorState.create({ doc: source.replace("|", ""), extensions: [miniliveLanguage] });

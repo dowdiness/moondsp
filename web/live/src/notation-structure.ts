@@ -1,5 +1,5 @@
 import { transposePitch } from "./pitch";
-import { project_notation as projectNotationWire } from "./generated/authoring.js";
+import { factory_catalog, project_notation, type CatalogHandle } from "./generated/authoring.js";
 
 export type NotationModifier = Readonly<{
   kind: "repeat" | "slow" | "weight" | "degrade" | "euclid";
@@ -160,16 +160,19 @@ export function relocateNode(
 
 
 const PROJECTION_CACHE_LIMIT = 16;
-const projectionCache = new Map<string, NotationProjection>();
+const factory = factory_catalog();
+const projections = new WeakMap<CatalogHandle, Map<string, NotationProjection>>();
 
 /** Cache the bounded compiler projection, including a rest probe when needed. */
-export function projectNotation(kind: "note" | "drum" | "chord", content: string): NotationProjection {
+export function projectNotation(kind: "note" | "drum" | "chord", content: string, catalog = factory): NotationProjection {
+  let projectionCache = projections.get(catalog);
+  if (!projectionCache) projections.set(catalog, projectionCache = new Map());
   const key = `${kind}\u0000${content}`;
   const cached = projectionCache.get(key);
   if (cached) return cached;
   let projection: NotationProjection;
   try {
-    const parsed: unknown = JSON.parse(projectNotationWire(kind, content));
+    const parsed: unknown = JSON.parse(project_notation(catalog, kind, content));
     projection = decodeProjection(parsed);
   } catch (error) {
     projection = invalidProjection(error instanceof Error ? error.message : "Unable to project notation");

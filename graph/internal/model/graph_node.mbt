@@ -577,16 +577,16 @@ pub fn ParamDomain::contains_at_some_rate(
   match self {
     Finite => @dsp.is_finite(value)
     FiniteSignal => @dsp.is_finite(Float::from_double(value).to_double())
-    PanPosition => @dsp.is_pan_position(value)
+    PanPosition => @dsp.PanPosition::is_valid(value)
     NonNegative => @dsp.is_finite(value) && value >= 0.0
-    StageTime => @dsp.is_stage_time_at_some_rate(value)
-    UnitInterval => @dsp.is_sustain_level(value)
+    StageTime => @dsp.StageTime::is_valid_at_some_rate(value)
+    UnitInterval => @dsp.SustainLevel::is_valid(value)
     Positive => @dsp.is_finite_positive(Float::from_double(value).to_double())
     Cutoff => @dsp.is_finite_positive(value)
-    QFactor => @dsp.is_q_factor(value)
-    SampleNumber => @dsp.is_sample_number(value)
-    SliceFraction => @dsp.is_slice_fraction(value)
-    Feedback => @dsp.is_feedback_amount(value)
+    QFactor => @dsp.QFactor::is_valid(value)
+    SampleNumber => @dsp.SampleNumber::is_valid(value)
+    SliceFraction => @dsp.SliceFraction::is_valid(value)
+    Feedback => @dsp.FeedbackAmount::is_valid(value)
     DelayTime(max) =>
       @dsp.is_finite_positive(max) && value >= 0.0 && value <= max
   }
@@ -601,8 +601,8 @@ pub fn ParamDomain::admits_at(
   sample_rate : @dsp.SampleRate,
 ) -> Bool {
   match self {
-    Cutoff => @dsp.is_cutoff_frequency(value, sample_rate)
-    StageTime => @dsp.is_stage_time(value, sample_rate)
+    Cutoff => @dsp.CutoffFrequency::is_valid(value, sample_rate)
+    StageTime => @dsp.StageTime::is_valid(value, sample_rate)
     DelayTime(max) => (max * sample_rate.hz()).round() <= MAX_DELAY_SAMPLES
     _ => true
   }

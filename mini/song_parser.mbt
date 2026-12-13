@@ -63,9 +63,10 @@ pub fn[C] ParsedSong::bpm(self : ParsedSong[C]) -> Double? {
 /// untracked patterns, without source origins.
 pub fn parse_song(
   input : String,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> ParsedSong[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]] raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
-  let p = Parser(input)
+  let p = Parser(input, catalog~)
   let builder = MiniDocBuilder()
   p.parse_bindings(builder)
   p.skip_whitespace()
@@ -279,11 +280,7 @@ fn Parser::parse_song_section(
   self.expect_comma()
   // A section plays only within its occurrences, which `arrangement` bounds,
   // so it is not overlaid with the other sections.
-  let syntax = resolve_mini_expr(
-    self.parse_syntax_expr(),
-    self.bindings,
-    self.warnings,
-  )
+  let syntax = self.resolve_mini_expr(self.parse_syntax_expr())
   let doc = compile_score(syntax, builder).doc()
   self.skip_whitespace()
   self.expect_close_paren(open_at)

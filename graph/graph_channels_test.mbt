@@ -95,8 +95,9 @@ fn channel_keeping_holds(seed : Int32) -> Bool raise {
     @graph.PatchRuntime(patch, ctx)
   }
   let pan = @dsp.PanPosition(position)
-  let left_mono = mono_channel(@dsp.pan_left_gain(pan).to_double())
-  let right_mono = mono_channel(@dsp.pan_right_gain(pan).to_double())
+  let pan_gains = pan.gains()
+  let left_mono = mono_channel(pan_gains.left.to_double())
+  let right_mono = mono_channel(pan_gains.right.to_double())
   let panned : @graph.Patch[Unit] = if mixed_down {
     @graph.Patch::build(p => {
       let mut sig = p.oscillator(p.constant(220.0), waveform=Saw).pan(position)

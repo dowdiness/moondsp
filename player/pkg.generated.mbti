@@ -27,6 +27,7 @@ pub suberror AdmissionError {
   Unfit(@scheduler.FitError)
   TooManyMaterials
   CompiledForShorterBlocks
+  IncompatibleCatalog
 }
 pub fn AdmissionError::message(Self) -> String
 
@@ -129,9 +130,10 @@ pub fn PlayState::to_repr(Self) -> @debug.Repr
 pub struct Player {
   // private fields
 }
-pub fn Player::Player(@dsp.DspContext, Sounds) -> Self raise SetupError
+pub fn Player::Player(@dsp.DspContext, Sounds, catalog? : &@sound.CatalogReader) -> Self raise SetupError
 pub fn Player::block_size(Self) -> Int32
 pub fn Player::bpm(Self) -> Double
+pub fn Player::catalog(Self) -> @sound.Catalog
 pub fn Player::cue(Self, Score) -> Cue raise AdmissionError
 pub fn Player::cycle_position(Self) -> Double
 pub fn Player::last_sanitized_count(Self) -> Int32

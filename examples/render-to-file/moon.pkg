@@ -1,6 +1,6 @@
 import {
   "dowdiness/moondsp",
-  "dowdiness/moondsp/codec/flac",
+  "dowdiness/moondsp/internal/sample_assets",
   "dowdiness/moondsp/codec/wav",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",

@@ -58,8 +58,14 @@ pub fn FlacFile::frame_count(self : FlacFile) -> Int32 {
 fn decode_frame(
   frame : BytesView,
   info : StreamInfo,
+  remaining : Int64,
 ) -> (FrameHeader, Array[Array[Int64]], BytesView) raise FlacError {
   let (h, subframes) = parse_frame_header(frame, info)
+  // Charge the whole block before allocating any subframe, even when
+  // STREAMINFO asks us to discard part of this final block.
+  guard h.block_size.to_int64() <= remaining else {
+    raise InvalidStream("decoded sample count exceeds limit")
+  }
   let br = BitReader(subframes)
   let n = h.block_size
   let bps = info.bits_per_sample
@@ -163,11 +169,20 @@ pub fn decode(data : Bytes) -> FlacFile raise FlacError {
 }
 
 ///|
-fn decode_with_limit(
+/// Like `decode`, with a tighter budget for interleaved samples and channels.
+/// The budget includes any padding samples in the final block.
+pub fn decode_with_limit(
   data : Bytes,
   max_samples : Int64,
+  max_channels~ : Int32 = 8,
 ) -> FlacFile raise FlacError {
   let (info, frames) = parse_stream_head(data[:])
+  guard info.channels <= max_channels else {
+    raise InvalidStream(
+      "\{info.channels} channels exceed limit of \{max_channels}",
+    )
+  }
+  let max_samples = max_samples.min(MAX_DECODED_SAMPLES)
   let channels = info.channels.to_int64()
   let max_frames = max_samples / channels
   if info.total_samples is Some(total) && total > max_frames {
@@ -186,7 +201,7 @@ fn decode_with_limit(
           Some(total) => decoded < total
           None => rest.length() > 0
         }) {
-    let (h, chans, next) = decode_frame(rest, info)
+    let (h, chans, next) = decode_frame(rest, info, max_frames - decoded)
     rest = next
     // CRCs cover single frames; the coded numbers show that the frames are
     // the stream's own, in order, with none repeated or missing
@@ -207,18 +222,12 @@ fn decode_with_limit(
         (total - decoded).to_int()
       _ => h.block_size
     }
-    let next_decoded = decoded + take.to_int64()
-    guard next_decoded <= max_frames else {
-      raise InvalidStream(
-        "decoded sample count exceeds maximum of \{max_samples}",
-      )
-    }
     for i in 0..<take {
       for xs in chans {
         out.push(xs[i].to_double() * scale)
       }
     }
-    decoded = next_decoded
+    decoded += take.to_int64()
   }
   {
     sample_rate: info.sample_rate,

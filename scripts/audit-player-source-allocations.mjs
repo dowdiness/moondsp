@@ -14,7 +14,7 @@ const [countedPath, referencePath, authoringPath] = process.argv.slice(2);
 const authoring = await import(pathToFileURL(authoringPath).href);
 function prepare(text) {
   let handle;
-  authoring.create_draft(text, c => { handle = c; }, m => { throw new Error(m); });
+  authoring.create_draft(text, authoring.factory_catalog(), c => { handle = c; }, m => { throw new Error(m); });
   const r = JSON.parse(authoring.prepare_playback(handle));
   assert.ok(r.input, JSON.stringify(r));
   return r.input;

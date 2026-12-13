@@ -53,13 +53,13 @@ test("status requires semantic mode/state strings and finite nonnegative musical
 
 test("sample status names what is loading, which loads failed, and which a limit refused", () => {
   const status = { type: "sample-status", loading: ["ping"], failed: [{ name: "piano_c4", reason: "fetch: 404" }],
-    overLimit: [{ name: "burst", limit: "memory" }], unknown: [] };
+    overLimit: [{ name: "burst", limit: "memory" }] };
   expect(decodeWorkletMessage(status)).toEqual({
     kind: "samples", loading: ["ping"], failed: [{ name: "piano_c4", reason: "fetch: 404" }],
-    overLimit: [{ name: "burst", limit: "memory" }], unknown: [],
+    overLimit: [{ name: "burst", limit: "memory" }],
   });
   for (const broken of [{ loading: "ping" }, { loading: [1] }, { failed: undefined }, { failed: [{ name: "piano_c4" }] },
-    { overLimit: [{ name: "burst" }] }, { unknown: undefined }]) {
+    { overLimit: [{ name: "burst" }] }, { overLimit: undefined }]) {
     expect(decodeWorkletMessage({ ...status, ...broken }).kind).toBe("protocol-error");
   }
 });

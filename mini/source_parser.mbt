@@ -104,6 +104,7 @@ pub fn MasterConfig::is_transparent(self : MasterConfig) -> Bool {
 
 ///|
 priv struct PlaySource {
+  catalog : @sound.Catalog
   body : PlayBody
   bpm : Double
   delay : DelayConfig
@@ -286,6 +287,7 @@ fn Parser::parse_master_statement(
 fn parse_source(
   input : String,
   origins? : SourceMap,
+  catalog~ : @sound.Catalog,
 ) -> PlaySource raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
   guard input.length() <= DRAFT_SOURCE_LIMIT else { raise OverLimit(Length) }
@@ -298,7 +300,7 @@ fn parse_source(
       })
     _ => None
   }
-  let parser = Parser(input, solo_sources?)
+  let parser = Parser(input, solo_sources?, catalog~)
   let builder = MiniDocBuilder(origins~)
   // Top-level `bpm(...)`, `delay(...)`, and `master(...)` declarations.
   let mut authored_bpm : (Int32, Double)? = None
@@ -352,6 +354,7 @@ fn parse_source(
       .map(declared => declared.1)
       .unwrap_or(MasterConfig::default()),
       outline: parsed.outline,
+      catalog,
       solo_sources,
       warnings: parser.warnings,
       layers: builder.layers,
@@ -369,6 +372,7 @@ fn parse_source(
       .map(declared => declared.1)
       .unwrap_or(MasterConfig::default()),
       outline: [],
+      catalog,
       solo_sources,
       warnings: parser.warnings,
       layers: builder.layers,

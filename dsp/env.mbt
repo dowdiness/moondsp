@@ -50,8 +50,8 @@ pub struct StageTime {
 }
 
 ///|
-/// Refused unless `is_stage_time(seconds, sample_rate)`.
-pub fn StageTime::StageTime(
+/// Refused unless `StageTime::is_valid(seconds, sample_rate)`.
+pub fn StageTime::seconds(
   seconds : Double,
   sample_rate : SampleRate,
 ) -> StageTime raise DspValueError {
@@ -62,7 +62,7 @@ pub fn StageTime::StageTime(
 }
 
 ///|
-/// `StageTime(seconds, sample_rate)` for `seconds` known to be a stage
+/// `StageTime::seconds(seconds, sample_rate)` for `seconds` known to be a stage
 /// time at `sample_rate`, without raising; aborts otherwise.
 pub fn StageTime::from_valid(
   seconds : Double,
@@ -75,16 +75,16 @@ pub fn StageTime::from_valid(
 }
 
 ///|
-/// Whether `StageTime(seconds, sample_rate)` accepts `seconds`: finite, not
-/// negative, and at most 2,147,483,647 samples at `sample_rate`.
-pub fn is_stage_time(seconds : Double, sample_rate : SampleRate) -> Bool {
+/// Whether `StageTime::seconds(seconds, sample_rate)` accepts `seconds`:
+/// finite, not negative, and at most 2,147,483,647 samples at `sample_rate`.
+pub fn StageTime::is_valid(seconds : Double, sample_rate : SampleRate) -> Bool {
   whole_samples(seconds, sample_rate.hz()) is Some(_)
 }
 
 ///|
 /// Whether `seconds` is a stage time at some sample rate: at the lowest,
 /// where it takes the fewest samples.
-pub fn is_stage_time_at_some_rate(seconds : Double) -> Bool {
+pub fn StageTime::is_valid_at_some_rate(seconds : Double) -> Bool {
   whole_samples(seconds, LOWEST_SAMPLE_RATE_HZ) is Some(_)
 }
 
@@ -109,7 +109,7 @@ pub struct SustainLevel {
 pub fn SustainLevel::SustainLevel(
   level : Double,
 ) -> SustainLevel raise DspValueError {
-  guard is_sustain_level(level) else { raise InvalidSustainLevel(level) }
+  guard SustainLevel::is_valid(level) else { raise InvalidSustainLevel(level) }
   { level: Float::from_double(level), }
 }
 
@@ -117,13 +117,13 @@ pub fn SustainLevel::SustainLevel(
 /// `SustainLevel(level)` for `level` known to be a sustain level, without
 /// raising; aborts otherwise.
 pub fn SustainLevel::from_valid(level : Double) -> SustainLevel {
-  guard is_sustain_level(level) else { abort("not a sustain level") }
+  guard SustainLevel::is_valid(level) else { abort("not a sustain level") }
   { level: Float::from_double(level), }
 }
 
 ///|
 /// Whether `SustainLevel(level)` accepts `level`.
-pub fn is_sustain_level(level : Double) -> Bool {
+pub fn SustainLevel::is_valid(level : Double) -> Bool {
   level >= 0.0 && level <= 1.0
 }
 

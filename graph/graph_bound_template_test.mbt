@@ -141,7 +141,7 @@ test "prop: a shared key takes only its primary default, but writes must satisfy
         dsp.process()
         let pos = @dsp.PanPosition::from_valid(writable)
         let expected_left = Float::from_double(writable * scale) *
-          @dsp.pan_left_gain(pos)
+          pos.gains().left
         guard (dsp.output().left()[0] - expected_left).abs() < (1.0e-5 : Float) else {
           return false
         }

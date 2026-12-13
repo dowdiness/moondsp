@@ -97,6 +97,7 @@
         <details class="help-basics">
           <summary>Files &amp; recovery</summary>
           <p>Import opens a plain-text score; Download saves a <code>.mini</code> file you can edit, share, or use with your own AI tools. Nothing is sent to an AI service.</p>
+          <p>In Sounds → Local samples, choose a WAV or FLAC, give it a name and root note, then Add. Try <code>note("A4 A5").s("breath")</code> with a recording named <code>breath</code> rooted at A4. Export the sample list and keep the original files alongside your score. Links and saved drafts contain no audio. After reloading, import the list and Reconnect each missing file.</p>
           <p>Share copies a link that opens this score. The score travels inside the link itself; nothing is uploaded. Opening a link replaces your text once, and Undo restores it.</p>
           <p>Each edited session saves a separate recovery copy before updating the shared saved score. Saved drafts contains recovery copies from other sessions. Restore supports Undo. If tabs save at the same time, both drafts remain available after reopening, even if one replaces the shared score. You can permanently delete a saved draft after confirmation. Copies stay in this browser until you delete them; Download keeps a separate file. If browser storage is full or unavailable, download your open score before leaving.</p>
         </details>
@@ -136,6 +137,23 @@
           <h2 id="sound-browser-title">Sounds</h2>
           <button type="button" id="close-sounds" class="icon-button" aria-label="Close sounds"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
         </div>
+        <details id="local-picker">
+          <summary>Local samples <span>WAV / FLAC</span></summary>
+          <input id="local-file" type="file" accept=".wav,.flac" aria-label="Choose WAV or FLAC" />
+          <div class="local-fields">
+            <label>Name<input id="local-name" type="text" autocomplete="off" spellcheck="false" placeholder="my_kick" /></label>
+            <label>Root<input id="local-root" type="text" autocomplete="off" spellcheck="false" value="A4" /></label>
+            <button id="local-load" type="button" disabled>Add</button>
+          </div>
+          <p id="local-status" role="status"></p>
+          <ul id="local-list" aria-label="Local sample files"></ul>
+          <p>Reload clears local samples. Export a JSON manifest to save names, filenames and roots only. Import it to reconnect your files.</p>
+          <div class="local-manifest">
+            <button id="local-import" type="button">Import manifest</button>
+            <input id="local-manifest" type="file" accept=".json,application/json" hidden />
+            <button id="local-export" type="button" disabled>Export manifest</button>
+          </div>
+        </details>
         <div id="sound-tabs" class="sound-tabs" role="tablist" aria-label="Sound categories"></div>
         <p id="sound-browser-error" class="sound-browser-error" role="alert" hidden></p>
         <ul id="sound-list" class="sound-list" aria-label="Instruments, samples, and drums"></ul>

@@ -1,21 +1,58 @@
 ///|
 #cfg(target="native")
+async test "render reads every recording once, skipping generators even for an unused project sample" {
+  let name = @sound.SampleName::parse("breath").unwrap()
+  let root = @sound.RootPitch::from_midi(69.0).unwrap()
+  let catalog = @sound.Catalog::standard().add(name~, root~).unwrap()
+  let bank = @bank.files()
+  let reads = []
+  try
+    render(
+      "s(\"ping\")",
+      key => {
+        reads.push(key)
+        bank.get(key)
+      },
+      catalog~,
+      cycles=Cycles(1),
+      tail=Tail(0.0),
+    )
+  catch {
+    MissingSample(sample) => assert_eq(sample.name(), "breath")
+    error => raise error
+  } noraise {
+    _ => fail("missing project recording was ignored")
+  }
+  assert_eq(
+    reads,
+    [
+      for s in catalog.samples() if s.source() is Recorded => s.name()
+    ],
+  )
+}
+
+///|
+#cfg(target="native")
 async test "stream only frames copied from the last block" {
   // A cycle is 24000 frames. Its last block extends to 24064, so both
   // the next downbeat and the following hit at 24047 are processed.
   let source = "bpm(480); s(\"bd*256\").fast(2)"
   let bank = @bank.files()
   let rows = []
-  let mix = render(source, bank, cycles=Cycles(1), tail=Tail(0.0), on_onset_json=line => {
-    rows.push(line)
-  })
+  let mix = render(
+    source,
+    name => bank.get(name),
+    cycles=Cycles(1),
+    tail=Tail(0.0),
+    on_onset_json=line => rows.push(line),
+  )
   assert_eq(mix.stats.onsets, 512)
   assert_eq(rows.length(), 512)
   // One more frame admits the downbeat, but not the following hit.
   let more = []
   let extended = render(
     source,
-    bank,
+    name => bank.get(name),
     cycles=Cycles(1),
     tail=Tail(1.0 / 48000.0),
     on_onset_json=line => more.push(line),
@@ -30,9 +67,10 @@ async test "stream only frames copied from the last block" {
 #cfg(target="native")
 async test "a writer error stops emission and propagates unchanged" {
   let source = "bpm(480); s(\"bd*4\")"
+  let bank = @bank.files()
   let mut writes = 0
   try
-    render(source, @bank.files(), cycles=Cycles(1), tail=Tail(0.0), on_onset_json=_ => {
+    render(source, name => bank.get(name), cycles=Cycles(1), tail=Tail(0.0), on_onset_json=_ => {
       writes += 1
       raise Failure::Failure("stop")
     })
@@ -52,14 +90,18 @@ async test "a nested render owns a separate player and observer" {
   let bank = @bank.files()
   let cycles = Cycles(1)
   let tail = Tail(0.0)
-  let expected = render(source, bank, cycles~, tail~)
+  let expected = render(source, name => bank.get(name), cycles~, tail~)
   let mut lines = 0
-  let actual = render(source, bank, cycles~, tail~, on_onset_json=_ => {
+  let actual = render(source, name => bank.get(name), cycles~, tail~, on_onset_json=_ => {
     if lines == 0 {
       let inner = []
-      let nested = render("bpm(480); s(\"hh*2\")", bank, cycles~, tail~, on_onset_json=line => {
-        inner.push(line)
-      })
+      let nested = render(
+        "bpm(480); s(\"hh*2\")",
+        name => bank.get(name),
+        cycles~,
+        tail~,
+        on_onset_json=line => inner.push(line),
+      )
       assert_eq(nested.stats.onsets, 2)
       assert_eq(inner.length(), 2)
       assert_true(inner[0].contains("\"sound\":\"hh\""))
@@ -77,14 +119,21 @@ async test "carried and fresh onsets share the next block without gaps" {
   // 24000 / 16384 frames per step. Step 87 (127.44140625) is carried
   // to frame 128, step 88 (128.90625) is queried in the second block.
   let source = "bpm(480); s(\"bd*256\").fast(64).gain(0)"
+  let bank = @bank.files()
   let mut lines = 0
-  let mix = render(source, @bank.files(), cycles=Cycles(1), tail=Tail(0.0), on_onset_json=line => {
-    if lines == 87 || lines == 88 {
-      let sample = if lines == 87 { 128 } else { 129 }
-      assert_true(line.contains("\"seq\":\{lines},\"sample\":\{sample},"))
-    }
-    lines += 1
-  })
+  let mix = render(
+    source,
+    name => bank.get(name),
+    cycles=Cycles(1),
+    tail=Tail(0.0),
+    on_onset_json=line => {
+      if lines == 87 || lines == 88 {
+        let sample = if lines == 87 { 128 } else { 129 }
+        assert_true(line.contains("\"seq\":\{lines},\"sample\":\{sample},"))
+      }
+      lines += 1
+    },
+  )
   assert_eq(lines, 16384)
   assert_eq(mix.stats.onsets, lines)
 }

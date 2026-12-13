@@ -1,6 +1,6 @@
 ///|
 fn ping_length(rate : Double) -> Int32 {
-  (rate * 1.5).round().to_int()
+  (rate * @sample_bank.PING_SECONDS).round().to_int()
 }
 
 ///|
@@ -14,7 +14,7 @@ fn ping_at(i : Int32, rate : Double) -> Float {
 
 ///|
 fn burst_length(rate : Double) -> Int32 {
-  (rate * 0.3).round().to_int()
+  (rate * @sample_bank.BURST_SECONDS).round().to_int()
 }
 
 ///|
@@ -34,8 +34,7 @@ fn burst_at(i : Int32, state : UInt32, rate : Double) -> Float {
 ///|
 #derive(Debug)
 pub(all) suberror SampleRefused {
-  NotMono(Int32)
-  OtherRate(Int32)
+  OtherRate(Double)
   Limit(@sound.Sample, @moondsp.SampleLimit)
   /// A sample of the waveform is NaN or infinite.
   NotFinite(@sound.Sample)
@@ -47,8 +46,6 @@ pub extend SampleRefused with Debug::{to_repr}
 ///|
 pub impl Show for SampleRefused with fn output(self, logger) {
   match self {
-    NotMono(channels) =>
-      logger.write_string("a recording has \{channels} channels, not 1")
     OtherRate(hz) =>
       logger.write_string("a recording at \{hz} Hz is not at the store's rate")
     Limit(sample, limit) => {
@@ -66,28 +63,30 @@ pub impl Show for SampleRefused with fn output(self, logger) {
 
 ///|
 pub struct Recording {
-  priv rate : Int32
+  priv rate : Double
   priv waveform : FixedArray[Float]
 }
 
 ///|
-pub fn Recording::Recording(
-  samples : ArrayView[Double],
-  sample_rate~ : Int32,
-  channels~ : Int32,
-) -> Recording raise SampleRefused {
-  guard channels == 1 else { raise NotMono(channels) }
-  {
-    rate: sample_rate,
-    waveform: FixedArray::makei(samples.length(), i => {
-      Float::from_double(samples[i])
-    }),
-  }
+/// Adopt mono PCM without copying. The caller relinquishes the mutable array.
+pub fn Recording::from_mono(
+  waveform : FixedArray[Float],
+  rate : @moondsp.SampleRate,
+) -> Recording {
+  { rate: rate.hz(), waveform, }
+}
+
+///|
+pub fn Recording::samples(self : Recording) -> ArrayView[Float] {
+  self.waveform[:]
 }
 
 ///|
 pub fn recorded() -> Array[@sound.Sample] {
-  @sound.Sample::all().filter(sample => sample.source() is Recorded)
+  [
+    for sample in @sound.Catalog::standard().samples() if sample.source()
+    is Recorded => sample
+  ]
 }
 
 ///|
@@ -150,33 +149,36 @@ fn load_burst(
 }
 
 ///|
-pub fn load_bank(
+pub fn load_generated(
   store : @moondsp.SampleStore,
   rate : @moondsp.SampleRate,
-  recordings : Array[(@sound.Sample, Recording)],
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> Unit raise SampleRefused {
   let hz = rate.hz()
-  for sample in @sound.Sample::all() {
-    match sample {
-      Ping => load_ping(store, sample, hz)
-      Burst => load_burst(store, sample, hz)
-      _ => ()
-    }
+  if catalog.resolve("ping") is Some(ping) && ping.source() is Generated {
+    load_ping(store, ping, hz)
   }
-  for entry in recordings {
-    let (sample, recording) = entry
-    guard recording.rate.to_double() == hz else {
-      raise OtherRate(recording.rate)
-    }
-    match
-      store.register(
-        id=sample.number(),
-        recording.waveform,
-        root_pitch=sample.root_pitch(),
-      ) {
-      None => ()
-      Some(Limit(limit)) => raise Limit(sample, limit)
-      Some(NotFinite) => raise NotFinite(sample)
-    }
+  if catalog.resolve("burst") is Some(burst) && burst.source() is Generated {
+    load_burst(store, burst, hz)
+  }
+}
+
+///|
+pub fn Recording::register(
+  self : Recording,
+  store : @moondsp.SampleStore,
+  sample : @sound.Sample,
+  rate : @moondsp.SampleRate,
+) -> Unit raise SampleRefused {
+  guard self.rate == rate.hz() else { raise OtherRate(self.rate) }
+  match
+    store.register(
+      id=sample.number(),
+      self.waveform,
+      root_pitch=sample.root_pitch(),
+    ) {
+    None => ()
+    Some(Limit(limit)) => raise Limit(sample, limit)
+    Some(NotFinite) => raise NotFinite(sample)
   }
 }

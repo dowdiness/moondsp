@@ -199,7 +199,7 @@ test "modulate a carrier's phase" {
   // The same operators, ticked directly.
   let modulator = @dsp.Oscillator()
   let carrier = @dsp.Oscillator()
-  let step = (hz : Double) => @dsp.PhaseStep(hz, context.sample_rate())
+  let step = (hz : Double) => @dsp.PhaseStep::from_hz(hz, context.sample_rate())
   for i in 0..<64 {
     let offset = modulator.tick_sine(step=step(440.0)) * 0.5
     assert_eq(

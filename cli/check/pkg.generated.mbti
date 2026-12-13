@@ -4,6 +4,7 @@ package "dowdiness/moondsp/cli/check"
 import {
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
+  "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/transport",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
@@ -12,7 +13,7 @@ import {
 // Values
 pub fn check(String, @player.Player) -> Verdict raise UnreadableSource
 
-pub fn player(sample_rate~ : Int32, block_size~ : Int32) -> @player.Player raise UnsupportedFormat
+pub fn player(sample_rate~ : Int32, block_size~ : Int32, catalog? : @sound.Catalog) -> @player.Player raise UnsupportedFormat
 
 // Errors
 #derive(Eq, @debug.Debug)

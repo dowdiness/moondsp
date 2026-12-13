@@ -1,4 +1,48 @@
 ///|
+test "staged sample layouts publish only complete immutable prefixes" {
+  let buffer = @sound.CatalogBuffer()
+  let initial = buffer.snapshot()
+  fn stage(i : Int32, name : String, root : Double) -> @sound.LayoutStatus {
+    buffer.stage(i, Array::makei(name.length(), j => name[j].to_int()), root)
+  }
+  for name in ["bd", "triangle"] {
+    assert_true(stage(0, name, 60) is ReservedName)
+  }
+  assert_true(stage(0, "piano_c4", 60) is DuplicateName)
+  assert_true(stage(0, "9bad", 60) is InvalidName)
+  assert_true(stage(0, "", 60) is InvalidName)
+  assert_true(stage(0, "air", 128) is InvalidPitch)
+  assert_true(stage(-1, "air", 60) is UnexpectedIndex)
+  assert_true(stage(0, "air", 60.5) is Accepted)
+  assert_true(stage(1, "air", 69) is DuplicateName)
+  assert_true(buffer.commit(1) is BatchRejected)
+  assert_true(stage(0, "air", 60.5) is Accepted)
+  assert_true(buffer.commit(2) is CountMismatch)
+  assert_true(buffer.snapshot().resolve("air") is None)
+  assert_true(stage(0, "air", 60.5) is Accepted)
+  assert_true(buffer.commit(1) is Accepted)
+  let first = buffer.snapshot()
+  assert_true(buffer.commit(0) is PrefixMismatch)
+  assert_true(stage(0, "air", 60) is PrefixMismatch)
+  assert_true(stage(0, "wind", 60.5) is PrefixMismatch)
+  assert_true(stage(1, "wind", 69) is UnexpectedIndex)
+  let count = @sound.SAMPLE_ENTRIES - initial.samples().length()
+  for _ in 0..<2 {
+    assert_true(stage(0, "air", 60.5) is Accepted)
+    for i in 1..<count {
+      assert_true(stage(i, "wind\{i}", 69) is Accepted)
+    }
+    assert_true(buffer.commit(count) is Accepted)
+  }
+  assert_true(stage(count, "extra", 69) is UnexpectedIndex)
+  assert_true(initial.resolve("air") is None)
+  assert_true(first.resolve("wind1") is None)
+  assert_eq(first.resolve("air").unwrap().root_pitch(), 60.5)
+  assert_true(buffer.snapshot().extends_layout(first))
+  assert_eq(buffer.snapshot().samples().length(), @sound.SAMPLE_ENTRIES)
+}
+
+///|
 test "drums can be constructed directly and all lists every drum once" {
   let expected : Array[@sound.Drum] = [
     @sound.Bd,
@@ -47,37 +91,53 @@ test "instruments can be constructed directly and all lists every instrument onc
 }
 
 ///|
-test "samples can be constructed directly and all follows sample-number order" {
-  let expected : Array[@sound.Sample] = [
-    @sound.Ping,
-    @sound.Burst,
-    @sound.PianoC2,
-    @sound.PianoC4,
-    @sound.PianoC6,
-    @sound.UprightA4,
-    @sound.MbiraE3,
-    @sound.MbiraB4,
-    @sound.MbiraFs5,
-    @sound.KalimbaCs5,
-    @sound.KalimbaG5,
+test "catalog slots never move; invalid entries consume no capacity" {
+  assert_true(@sound.Catalog::empty().samples().is_empty())
+  let standard = @sound.Catalog::standard()
+  let buffer = @sound.CatalogBuffer()
+  let names = [
+    "ping", "burst", "piano_c2", "piano_c4", "piano_c6", "upright_a4", "mbira_e3",
+    "mbira_b4", "mbira_fs5", "kalimba_cs5", "kalimba_g5",
   ]
-  assert_eq(@sound.Sample::all(), expected)
-  for i, sample in expected {
-    let index = match sample {
-      Ping => 0
-      Burst => 1
-      PianoC2 => 2
-      PianoC4 => 3
-      PianoC6 => 4
-      UprightA4 => 5
-      MbiraE3 => 6
-      MbiraB4 => 7
-      MbiraFs5 => 8
-      KalimbaCs5 => 9
-      KalimbaG5 => 10
-    }
-    assert_eq(index, i)
-    assert_eq(sample.number(), i)
-    assert_eq(@sound.Sample::parse(sample.name()), Some(sample))
+  assert_eq(standard.samples().length(), names.length())
+  let root = @sound.RootPitch::from_midi(60.5).unwrap()
+  for i, name in names {
+    assert_eq(standard.resolve(name).unwrap().number(), i)
+    let reserved = @sound.SampleName::parse(name).unwrap()
+    assert_true(standard.add(name=reserved, root~) is Err(_))
+    assert_true(@sound.Catalog::empty().add(name=reserved, root~) is Err(_))
   }
+  for name in ["bd", "bass", "", "2kick", "air.wav", "a b"] {
+    assert_true(@sound.SampleName::parse(name) is Err(_))
+  }
+  let mut current = standard
+  for i in names.length()..<@sound.SAMPLE_ENTRIES {
+    let name = @sound.SampleName::parse("voice_\{i}").unwrap()
+    let codes = Array::makei(name.0.length(), j => name.0[j].to_int())
+    assert_true(buffer.stage(i - names.length(), codes, root.0) is Accepted)
+    codes.clear()
+    guard current.add(name~, root~) is Ok(next) else {
+      fail("refused valid slot")
+    }
+    assert_true(next.extends_layout(current))
+    assert_false(current.extends_layout(next))
+    current = next
+    assert_eq(current.resolve(name.0).unwrap().number(), i)
+    assert_true(current.add(name~, root~) is Err(_))
+    assert_true(standard.resolve(name.0) is None)
+  }
+  let count = @sound.SAMPLE_ENTRIES - names.length()
+  assert_true(buffer.commit(count) is Accepted)
+  assert_eq(buffer.snapshot().samples(), current.samples())
+  for i in 0..<count {
+    let name = "voice_\{i + names.length()}"
+    let codes = Array::makei(name.length(), j => name[j].to_int())
+    assert_true(buffer.stage(i, codes, root.0) is Accepted)
+  }
+  assert_true(buffer.stage(count, [97], root.0) is BankFull)
+  assert_true(buffer.commit(count) is BatchRejected)
+  assert_true(
+    current.add(name=@sound.SampleName::parse("overflow").unwrap(), root~)
+    is Err(_),
+  )
 }

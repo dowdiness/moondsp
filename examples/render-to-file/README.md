@@ -27,9 +27,9 @@ plays forever, so it needs a length. The first command prints
 
 - `@render.render` plays the score on a `Player` with `@sounds.standard()`
   and `@wav.encode` writes the samples.
-- `@sounds.load_bank` loads the bank into the sample store: the generated
-  `ping` and `burst`, and the recordings in `web/live/public/samples/vcsl/`,
-  decoded with `@flac.decode`.
+- `@sounds.load_generated` installs `ping` and `burst`. The example prepares
+  and registers each recording in `web/live/public/samples/vcsl/` separately
+  with the same offline decoder as the CLI.
 - `io.c`, built as a native stub, reads and writes the files. It takes the
   path as UTF-8, which Windows' `fopen` does not read, so non-ASCII paths
   fail there.

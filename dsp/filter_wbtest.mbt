@@ -5,7 +5,7 @@ test "low-pass coefficients are normalized and symmetric" {
 
   biquad.configure(
     BiquadMode::LowPass,
-    CutoffFrequency(1000.0, context.sample_rate()),
+    CutoffFrequency::hz(1000.0, context.sample_rate()),
     QFactor(0.707),
   )
 
@@ -23,7 +23,7 @@ test "high-pass coefficients are normalized and symmetric" {
 
   biquad.configure(
     BiquadMode::HighPass,
-    CutoffFrequency(1000.0, context.sample_rate()),
+    CutoffFrequency::hz(1000.0, context.sample_rate()),
     QFactor(0.707),
   )
 
@@ -41,7 +41,7 @@ test "band-pass coefficients keep zero center tap" {
 
   biquad.configure(
     BiquadMode::BandPass,
-    CutoffFrequency(1000.0, context.sample_rate()),
+    CutoffFrequency::hz(1000.0, context.sample_rate()),
     QFactor(0.707),
   )
 
@@ -86,7 +86,7 @@ fn coefficients_are_finite(bits : Array[UInt64]) -> Bool {
     5.0e-324,
     hz * 0.25,
   ])
-  let cutoff = CutoffFrequency(cutoff_hz, rate) catch { _ => return true }
+  let cutoff = CutoffFrequency::hz(cutoff_hz, rate) catch { _ => return true }
   let q_value = biquad_case_value(at(2), pick >> 8, [
     5.0e-324, 5.562684646268003e-309, 5.562684646268004e-309, 1.0e-308, 2.2250738585072014e-308,
     1.7976931348623157e308,

@@ -5,7 +5,7 @@ fn delay_line(
   feedback~ : Double = 0.0,
 ) -> @dsp.DelayLine raise {
   @dsp.DelayLine(
-    @dsp.DelaySamples(delay_samples, capacity~),
+    @dsp.DelaySamples(samples=delay_samples, capacity~),
     feedback=@dsp.FeedbackAmount(feedback),
   )
 }
@@ -43,7 +43,7 @@ test "delay with zero delay_samples is passthrough" {
   let delay = delay_line(8, 0)
   assert_true(delay.tick(0.5) == 0.5)
   assert_true(delay.tick(0.7) == 0.7)
-  delay.set_delay_samples(@dsp.DelaySamples(1, capacity=8))
+  delay.set_delay_samples(@dsp.DelaySamples(samples=1, capacity=8))
   assert_eq(delay.tick(0.0), 0.7)
 }
 
@@ -87,7 +87,7 @@ test "delay set_delay_samples changes delay mid-stream" {
   ignore(delay.tick(1.0))
   ignore(delay.tick(0.0))
   assert_true(delay.tick(0.0) == 1.0)
-  delay.set_delay_samples(@dsp.DelaySamples(1, capacity=8))
+  delay.set_delay_samples(@dsp.DelaySamples(samples=1, capacity=8))
   ignore(delay.tick(0.5))
   assert_true(delay.tick(0.0) == 0.5)
 }
@@ -137,7 +137,7 @@ test "delay reset then length change still reads silence until written" {
   ignore(delay.tick(1.0))
   ignore(delay.tick(1.0))
   delay.reset()
-  delay.set_delay_samples(@dsp.DelaySamples(4, capacity=8))
+  delay.set_delay_samples(@dsp.DelaySamples(samples=4, capacity=8))
   assert_true(delay.tick(0.5) == 0.0)
   assert_true(delay.tick(0.0) == 0.0)
   assert_true(delay.tick(0.0) == 0.0)
@@ -226,7 +226,10 @@ fn assert_delay_operations(
       }
       SetDelay(delay_samples) => {
         actual.set_delay_samples(
-          @dsp.DelaySamples(delay_samples, capacity=actual.max_delay_samples()),
+          @dsp.DelaySamples(
+            samples=delay_samples,
+            capacity=actual.max_delay_samples(),
+          ),
         )
         reference.delay_samples = delay_samples
       }

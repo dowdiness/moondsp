@@ -1,4 +1,9 @@
 import {
+  "dowdiness/moondsp",
+  "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/internal/sample_assets",
+  "dowdiness/moondsp/internal/sample_bank",
+  "dowdiness/moondsp/codec/flac",
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",

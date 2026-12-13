@@ -216,8 +216,27 @@ pub fn player_onset_dropped() -> Double {
 #export_name("init_sample_store")
 pub fn init_sample_store(sample_rate : Double) -> Bool {
   @playback_host.init_sample_store(sample_rate, (store, rate) => {
-    @sounds.load_bank(store, rate, [])
+    @sounds.load_generated(store, rate)
   })
+}
+
+///|
+/// Stage one name from the input buffer. Index zero starts a local layout.
+#export_name("sample_layout_stage")
+pub fn sample_layout_stage(index : Int32, root : Double) -> Bool {
+  @playback_host.sample_layout_stage(index, root)
+}
+
+///|
+#export_name("sample_layout_commit")
+pub fn sample_layout_commit(count : Int32) -> Bool {
+  @playback_host.sample_layout_commit(count)
+}
+
+///|
+#export_name("sample_bank_capacity")
+pub fn sample_bank_capacity() -> Int32 {
+  @playback_host.SAMPLE_ENTRIES
 }
 
 ///|
@@ -244,6 +263,13 @@ pub fn sample_bank_name_char(entry : Int32, index : Int32) -> Int32 {
   } else {
     0
   }
+}
+
+///|
+/// Reserve a factory recording's first load. Same codes as sample_load_begin.
+#export_name("sample_reserve")
+pub fn sample_reserve(entry : Int32, length : Int32) -> Int32 {
+  @playback_host.sample_reserve(entry, length)
 }
 
 ///|

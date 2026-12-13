@@ -3,6 +3,7 @@ import { historyKeymap } from "@codemirror/commands";
 import { Decoration, EditorView, WidgetType, keymap, runScopeHandlers, type DecorationSet } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import { miniliveLanguage } from "./lang/minilive";
+import type { CatalogHandle } from "./generated/authoring.js";
 import { midiValue, transposePitch } from "./pitch";
 import { mountMovingScore } from "./moving-score";
 import { mountChordControls } from "./chord-controls";
@@ -39,6 +40,8 @@ function parentNamed(node: SyntaxNode, name: string): SyntaxNode | null {
   return null;
 }
 
+const sampleCatalog = Facet.define<CatalogHandle>();
+
 export function sourcePatterns(state: EditorState): Pattern[] {
   const source = state.doc.toString();
   const tree = miniliveLanguage.parser.parse(source);
@@ -66,7 +69,7 @@ export function sourcePatterns(state: EditorState): Pattern[] {
     const content = literal.slice(1, -1);
     const notationKind = callName === "s" ? "drum" : callName as "note" | "chord";
     const kind: Kind = notationKind === "drum" ? "drum" : "note";
-    const structure = projectNotation(notationKind, content);
+    const structure = projectNotation(notationKind, content, state.facet(sampleCatalog)[0]);
     const contentFrom = string.from + 1, contentTo = string.to - 1;
     const reason = structure.error ?? "";
     const steps: Step[] | null = structure.error ? null : leafNodes(structure).map(node => {
@@ -712,8 +715,9 @@ function patternState(state: EditorState, sources: SourceElements, previous?: Pa
 }
 
 /** The phrase controls, which publish the pads they draw to `sources`. */
-export function patternControls(sources: SourceElements): Extension {
+export function patternControls(sources: SourceElements, catalog: CatalogHandle): Extension {
   return [
+    sampleCatalog.of(catalog),
     keymap.of(historyKeymap.map(binding => ({ ...binding, scope: "pattern-control" }))),
     StateField.define<PatternState>({
       create: state => patternState(state, sources),

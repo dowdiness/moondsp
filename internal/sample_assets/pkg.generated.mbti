@@ -1,0 +1,46 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/internal/sample_assets"
+
+import {
+  "dowdiness/moondsp/codec/flac",
+  "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/sounds",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub const MAX_MANIFEST_BYTES : Int32 = 1048576
+
+pub const MAX_MANIFEST_MIB : Int32 = 1
+
+pub fn declare_sample(@sound.Catalog, String, String) -> Result[@sound.Catalog, String]
+
+pub fn encode_manifest(Array[(String, String, String)]) -> Result[Bytes, String]
+
+pub fn parse_manifest(Bytes) -> Result[Array[Entry], String]
+
+pub fn prepare_recording(Bytes, @dsp.SampleRate) -> @sounds.Recording raise RecordingError
+
+// Errors
+#derive(@debug.Debug)
+pub suberror RecordingError {
+  InvalidFlac(@flac.FlacError)
+  InvalidRecording(String)
+}
+pub impl Show for RecordingError
+
+// Types and methods
+#derive(@json.FromJson, @json.ToJson)
+pub struct Entry {
+  name : String
+  file : FileName
+  root : String
+}
+
+pub struct FileName(String)
+
+// Type aliases
+
+// Traits

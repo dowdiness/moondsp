@@ -36,23 +36,19 @@ fn run(args : Array[String]) -> Unit raise {
   }
   let output = if args.length() > 2 { args[2] } else { "out.wav" }
   let rate = @moondsp.SampleRate(RATE.to_double())
-  let recordings = []
-  for sample in @sounds.recorded() {
-    let flac = @flac.decode(read_file(BANK + sample.name() + ".flac"))
-    let recording = @sounds.Recording(
-      flac.samples().exact_view(),
-      sample_rate=flac.sample_rate(),
-      channels=flac.channels(),
-    )
-    recordings.push((sample, recording))
-  }
   // The browser's store: waveforms up to 30 s, 32 MiB in all.
   let samples = @moondsp.SampleStore(
-    max_entries=@sound.Sample::all().length(),
+    max_entries=@sound.Catalog::standard().samples().length(),
     max_samples_per_entry=30 * RATE,
     total_sample_capacity=8388608,
   )
-  @sounds.load_bank(samples, rate, recordings)
+  @sounds.load_generated(samples, rate)
+  for sample in @sounds.recorded() {
+    let bytes = read_file(BANK + sample.name() + ".flac")
+    @sample_assets.prepare_recording(bytes, rate).register(
+      samples, sample, rate,
+    )
+  }
   let player = @player.Player(
     @moondsp.DspContext(sample_rate=rate, block_size=128, samples~),
     @sounds.standard(),

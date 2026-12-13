@@ -16,6 +16,7 @@ import { loadScore, mountScoreSession } from "./score-session";
 import { CM6Adapter } from "./canopy";
 import type { Diagnostic } from "./canopy";
 import { AudioEngine } from "./audio";
+import { ProjectSamples } from "./local-samples";
 import { mountRecording } from "./recording";
 import type { Draft } from "./authoring";
 import type { DraftDiagnostic, Player, PlaybackView } from "./playback";
@@ -176,7 +177,8 @@ refreshEditorChrome();
 // ── Engine ──────────────────────────────────────────────────
 
 const options = engineOptions(new URLSearchParams(dom.page.location.search));
-const engine = new AudioEngine("/moonbit_dsp.wasm", options);
+const samples = new ProjectSamples(options.sampleRate);
+const engine = new AudioEngine(samples, "/moonbit_dsp.wasm", options);
 const recording = mountRecording(dom.record, engine, notice);
 if (recording) scope.own(recording);
 
@@ -322,10 +324,11 @@ scope.own({ dispose: () => clearTimeout(readinessNoticeTimer) });
 async function loadScoreTools(): Promise<void> {
   const toolsScope = createScope();
   try {
-    const [authoring, player, controls] = await Promise.all([
+    const [authoring, player, controls, { mountLocalPicker }] = await Promise.all([
       import("./authoring"),
       import("./playback"),
       import("./pattern-controls"),
+      import("./local-picker"),
     ]);
     if (disposed) return;
     // No await between reading the document and installing its edit listener.
@@ -334,13 +337,25 @@ async function loadScoreTools(): Promise<void> {
     const observation = toolsScope.own(mountPlaybackObservation(view, draft, engine, dom.page.document, error => {
       setLog(`Playback highlighting: ${error instanceof Error ? error.message : String(error)}`, "error");
     }));
-    const vocab = authoring.vocabulary();
+    const catalogEffects = (vocabulary: ReturnType<typeof draft.vocabulary>) => [
+      patternCompartment.reconfigure(controls.patternControls(sources, draft.sampleCatalog)),
+      completionCompartment.reconfigure(completion({ vocabulary, methodsAfter: receiver => draft.methodsAfter(receiver) })),
+      ...signalGraphEffects(draft),
+    ];
+    const vocab = draft.vocabulary();
     const soundBrowser = toolsScope.own(mountSoundBrowser(
       dom.sounds.browser,
       view,
       parseSoundCatalog(vocab),
-      new SoundAuditioner("/moonbit_dsp.wasm", text => new authoring.Draft(text)),
+      new SoundAuditioner("/moonbit_dsp.wasm", text => new authoring.Draft(text), name => samples.buffer(name)),
     ));
+    toolsScope.own(mountLocalPicker(samples, draft, () => {
+      const vocabulary = draft.vocabulary();
+      soundBrowser.setCatalog(parseSoundCatalog(vocabulary));
+      observation.edited();
+      playback.editDraft();
+      view.dispatch({ effects: catalogEffects(vocabulary) });
+    }));
     const soundsDrawer = toolsScope.own(drawers.mount(dom.sounds.drawer, "sounds-collapsed", {
       onOpen: () => soundBrowser.refresh(),
       onClose: () => soundBrowser.stopAudition(),
@@ -349,9 +364,7 @@ async function loadScoreTools(): Promise<void> {
       // Adding notation must not move the user's selection to a startup phrase.
       effects: [
         view.scrollSnapshot(),
-        patternCompartment.reconfigure(controls.patternControls(sources)),
-        completionCompartment.reconfigure(completion({ vocabulary: vocab, methodsAfter: authoring.methodsAfter })),
-        ...signalGraphEffects(draft),
+        ...catalogEffects(vocab),
         controlsCompartment.reconfigure(controls.patternControlsVisible.of(dom.transport.sourceToggle.getAttribute("aria-pressed") === "true")),
       ],
     });

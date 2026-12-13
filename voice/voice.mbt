@@ -141,7 +141,7 @@ const MIX_DUCK : UInt32 = 16U
 fn VoiceMixParam::accepts(self : VoiceMixParam, value : Double) -> Bool {
   match self {
     Gain => value >= 0.0 && value <= MAX_FINITE_FLOAT_INPUT
-    Pan => @dsp.is_pan_position(value)
+    Pan => @dsp.PanPosition::is_valid(value)
     ReverbSend | DelaySend | Duck => value >= 0.0 && value <= 1.0
   }
 }
@@ -506,21 +506,18 @@ priv struct VoiceFrame {
   mut duck : Double
   /// WHY the gain pair cached: a voice mixes every block, and a pan changes
   /// at control rate, so the trig runs once per change.
-  mut pan_left_gain : Float
-  mut pan_right_gain : Float
+  mut pan_gains : @dsp.StereoGains
 }
 
 ///|
 fn VoiceFrame::default() -> VoiceFrame {
-  let center = @dsp.PanPosition::from_valid(0.0)
   {
     gain: 1.0,
     pan: 0.0,
     reverb_send: 0.0,
     delay_send: 0.0,
     duck: 0.0,
-    pan_left_gain: @dsp.pan_left_gain(center),
-    pan_right_gain: @dsp.pan_right_gain(center),
+    pan_gains: @dsp.PanPosition::from_valid(0.0).gains(),
   }
 }
 
@@ -529,9 +526,7 @@ fn VoiceFrame::reset(self : VoiceFrame) -> Unit {
   self.gain = 1.0
   if self.pan != 0.0 {
     self.pan = 0.0
-    let center = @dsp.PanPosition::from_valid(0.0)
-    self.pan_left_gain = @dsp.pan_left_gain(center)
-    self.pan_right_gain = @dsp.pan_right_gain(center)
+    self.pan_gains = @dsp.PanPosition::from_valid(0.0).gains()
   }
   self.reverb_send = 0.0
   self.delay_send = 0.0
@@ -552,9 +547,7 @@ fn VoiceFrame::apply_mask(
   if (mask & MIX_PAN) != 0U {
     if value != self.pan {
       self.pan = value
-      let position = @dsp.PanPosition::from_valid(value)
-      self.pan_left_gain = @dsp.pan_left_gain(position)
-      self.pan_right_gain = @dsp.pan_right_gain(position)
+      self.pan_gains = @dsp.PanPosition::from_valid(value).gains()
     }
   }
   if (mask & MIX_REVERB) != 0U {
@@ -1741,8 +1734,8 @@ pub fn[K] VoicePool::process(
     }
     let frame = slot.playing.frame
     let gain = Float::from_double(frame.gain)
-    let left_gain = gain * frame.pan_left_gain
-    let right_gain = gain * frame.pan_right_gain
+    let left_gain = gain * frame.pan_gains.left
+    let right_gain = gain * frame.pan_gains.right
     let duck_depth = Float::from_double(frame.duck)
     mix_voice_into_dry_bus(
       mono_buffer, slot_samples, output, left_gain, right_gain, duck_envelope, duck_depth,

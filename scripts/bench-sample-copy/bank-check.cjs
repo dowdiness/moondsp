@@ -84,7 +84,7 @@ const server = http.createServer((req, res) => {
 });
 
 // Runs in the page: Safari's driver sends it as source, so it holds every helper.
-async function run({ subclass, bank, scores }) {
+async function run({ subclass, bank, scores, recordings }) {
   const SKIP = 2400, LENGTH = 16384, SIZE = 1 << 17, RATE = 48000;
   const LOW = 40, CENTS = 1200 * Math.log2(8000 / LOW), MAX_SHIFT = 1400;
   function fft(re, im) {
@@ -168,14 +168,14 @@ async function run({ subclass, bank, scores }) {
   let announced = false;
   const loaded = wait(d => d.type === 'sample-status' &&
     (announced ||= bank.every(([name]) => d.loading.includes(name))) && d.loading.length === 0);
-  await sendSampleBank(ctx, node.port);
+  await sendSampleBank(ctx, node.port, recordings);
   await loaded;
   const loadMs = Math.round(performance.now() - started);
   let id = 0;
   async function play(text) {
     node.port.postMessage({ type: 'capture' });
     const captured = wait(d => d.type === 'captured');
-    node.port.postMessage({ type: 'player-restart', id: ++id, input: JSON.stringify({ schema: 1, kind: 'text', text }) });
+    node.port.postMessage({ type: 'player-restart', id: ++id, input: JSON.stringify({ schema: 2, text }) });
     const receipt = await wait(d => d.type === 'player-receipt' && d.id === id);
     if (receipt.outcome !== 'accepted') throw new Error(`${text}: ${receipt.message}`);
     const result = await captured;
@@ -213,9 +213,11 @@ server.listen(0, '127.0.0.1', async () => {
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     const names = BANK.map(([name]) => name);
 
-    const pitch = await page.evaluate(run, { subclass: SUBCLASS, bank: BANK, scores: true });
+    const { recordedBank } = await import('../../web/live/src/generated/recorded-samples.js');
+    const recordings = recordedBank(48000);
+    const pitch = await page.evaluate(run, { subclass: SUBCLASS, bank: BANK, scores: true, recordings });
     const pitchChecks = {
-      allLoaded: ['failed', 'overLimit', 'unknown'].every(field => pitch.statuses.at(-1)[field].length === 0),
+      allLoaded: ['failed', 'overLimit'].every(field => pitch.statuses.at(-1)[field].length === 0),
       reportedAllLoading: pitch.statuses.some(status => names.every(name => status.loading.includes(name))),
     };
     for (const row of pitch.rows) {
@@ -226,7 +228,7 @@ server.listen(0, '127.0.0.1', async () => {
     }
 
     failing = FAILING;
-    const broken = await page.evaluate(run, { subclass: SUBCLASS, bank: BANK, scores: false });
+    const broken = await page.evaluate(run, { subclass: SUBCLASS, bank: BANK, scores: false, recordings });
     const last = broken.statuses.at(-1);
     const failure = last.failed.find(entry => entry.name === FAILING);
     const failureChecks = {

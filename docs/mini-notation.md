@@ -46,6 +46,7 @@ below, skipping inline fragments in explanatory text.
 <p class="cheat-note">Chords: <code>C</code> major, <code>Cm</code> minor; also <code>7</code>, <code>maj7</code>, <code>m7</code>, <code>dim</code>, <code>aug</code>, <code>sus2</code>, <code>sus4</code>, <code>6</code>, <code>add9</code>, <code>maj9</code>, <code>m9</code>. Write an exact pitch set as <code>{60,63,68}</code>: braces contain one or more unique MIDI integers from 0 through 127 in strictly ascending order, with no spaces. In <code>chord("C+7")</code>, the quoted <code>+</code> is part of the chord name, not an overlay.</p>
 
 <h2 id="samples">Samples</h2>
+<p class="cheat-note">In Live, open Sounds → Local samples, choose a WAV or FLAC, enter <code>breath</code> and root <code>A4</code>, then Add. Prepared means you can preview it. Press Play to load it into the engine. Loaded confirms installation. A refused replacement keeps the previous sound. Try <code>s("bd breath hh breath")</code> or <code>note("A4 A5").s("breath") + s("piano_c4")</code>. Export the manifest separately from the score. After reloading, import the manifest and reconnect each local file. The CLI reads the same JSON with <code>--sample-bank samples.json</code> on both check and render.</p>
 <dl>
   <dt>s("piano_c4")</dt><dd>a recorded sample at the pitch it was recorded at</dd>
   <dt>note("C4 E4").s("piano_c4")</dt><dd>a sample at each note's pitch, transposed by playing it faster or slower</dd>
@@ -55,7 +56,7 @@ below, skipping inline fragments in explanatory text.
   <dt>kalimba_cs5 kalimba_g5</dt><dd>kalimba</dd>
   <dt>ping burst</dt><dd>a decaying sine ping (A4) and a short noise burst</dd>
 </dl>
-<p class="cheat-note">Each name ends in the note the sample plays as recorded; <code>s</code> is a sharp, so <code>mbira_fs5</code> is F#5. A note far from that root sounds less like the instrument, so pick the sample nearest your notes. Both <code>s("…")</code> and <code>.s("…")</code> take sample names. The recordings come from the Versilian Community Sample Library (CC0). A sample plays silence until it has loaded; the status line below the editor names samples still loading and any that failed.</p>
+<p class="cheat-note">Each factory recording's name ends in its root note; <code>s</code> is a sharp, so <code>mbira_fs5</code> is F#5. A note far from that root sounds less like the instrument, so pick the sample nearest your notes. Both <code>s("…")</code> and <code>.s("…")</code> take sample names. The factory recordings come from the Versilian Community Sample Library (CC0). A sample plays silence until it has loaded; the status line below the editor names samples still loading and any that failed.</p>
 <dl>
   <dt>.begin(n)</dt><dd>lower boundary of the playback slice, as a fraction of the sample from 0 to 1 (default 0)</dd>
   <dt>.end(n)</dt><dd>upper boundary of the playback slice, as a fraction of the sample from 0 to 1 (default 1)</dd>

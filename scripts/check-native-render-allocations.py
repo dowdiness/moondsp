@@ -49,16 +49,17 @@ TYPES = (
     # graph sets a parameter.
     ("3dsp", "4Adsr", ("4Adsr4Adsr",)),
     ("3dsp", "7Segment", ("7Segment7resting",)),
-    # The Q0.32 oscillator since #458 stage C2. `PhaseStep(freq_hz, rate)`
+    # The Q0.32 oscillator since #458 stage C2. `PhaseStep::from_hz(freq_hz, rate)`
     # raises on a frequency that is not finite, and `from_valid` aborts with
     # a message.
     ("3dsp", "10Oscillator", ("10Oscillator10Oscillator",)),
     # The glide and the ramp since #458 stage C3.
     ("3dsp", "12StepSmoother", ("12StepSmoother12StepSmoother",)),
     ("3dsp", "4Ramp", ("4Ramp4Ramp",)),
-    ("3dsp", "9PhaseStep", ("9PhaseStep9PhaseStep", "9PhaseStep11from__valid")),
+    ("3dsp", "9PhaseStep", ("9PhaseStep8from__hz", "9PhaseStep11from__valid")),
     # The voice the #458 measurements time; its constructor allocates.
     ("10hit__voice", "8HitVoice", ("8HitVoice8HitVoice",)),
+
 )
 METHODS = (
     "begin__block",

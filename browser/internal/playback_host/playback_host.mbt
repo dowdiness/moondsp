@@ -1,11 +1,16 @@
 ///|
 priv enum HostState {
   NoStore
-  Ready(samples~ : @moondsp.SampleStore, rate~ : @moondsp.SampleRate)
+  Ready(
+    samples~ : @moondsp.SampleStore,
+    rate~ : @moondsp.SampleRate,
+    layout~ : @sound.CatalogBuffer,
+  )
   Playing(
     samples~ : @moondsp.SampleStore,
     rate~ : @moondsp.SampleRate,
     player~ : @player.Player,
+    layout~ : @sound.CatalogBuffer,
   )
 }
 
@@ -19,25 +24,27 @@ pub fn init_scheduler_graph_with_sounds(
   block_size : Int32,
   sounds : @player.Sounds,
 ) -> Bool {
-  let (samples, rate) = match host.val {
+  let (samples, rate, layout) = match host.val {
     NoStore => return false
-    Ready(samples~, rate~) | Playing(samples~, rate~, ..) => (samples, rate)
+    Ready(samples~, rate~, layout~) | Playing(samples~, rate~, layout~, ..) =>
+      (samples, rate, layout)
   }
   reset_scheduler_graph()
   let player = @player.Player(
     @moondsp.DspContext(sample_rate=rate, block_size~, samples~),
     sounds,
+    catalog=layout,
   ) catch {
     _ => return false
   }
-  host.val = Playing(samples~, rate~, player~)
+  host.val = Playing(samples~, rate~, player~, layout~)
   true
 }
 
 ///|
 pub fn reset_scheduler_graph() -> Unit {
-  if host.val is Playing(samples~, rate~, ..) {
-    host.val = Ready(samples~, rate~)
+  if host.val is Playing(samples~, rate~, layout~, ..) {
+    host.val = Ready(samples~, rate~, layout~)
   }
   clear_playback_input()
   sched_last_error.val = ""
@@ -103,7 +110,7 @@ fn set_scheduler_parse_error(message : String) -> Int32 {
 const MAX_PLAYBACK_INPUT_CODE_UNITS : Int32 = 2097152
 
 ///|
-let playback_input_chars : Array[Int32] = []
+let playback_input_chars : Array[Int32] = Array(capacity=64)
 
 ///|
 let playback_input_overflow : @ref.Ref[Bool] = Ref(false)

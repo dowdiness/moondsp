@@ -24,6 +24,7 @@
 ///   `.jux(fast(k)|slow(k)|rev)` — split stereo, apply f to right channel
 pub fn parse(
   input : String,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> @pattern.Pat[@score.ScoreEvent] raise SourceProblem {
-  parse_snapshot(input).pat()
+  parse_snapshot(input, catalog~).pat()
 }

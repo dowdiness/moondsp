@@ -100,6 +100,17 @@ fn decode_sample_at(
 /// Parses a RIFF or RIFX WAV file. Raises `WavError` for any defect, and returns
 /// only files `encode` could write; see `wav_spec_test.mbt`.
 pub fn decode(bytes : Bytes) -> WaveFile raise WavError {
+  decode_with_limit(bytes, 2147483647L)
+}
+
+///|
+/// Like `decode`, checking interleaved sample and channel limits before
+/// allocating the waveform.
+pub fn decode_with_limit(
+  bytes : Bytes,
+  max_samples : Int64,
+  max_channels~ : Int32 = 65535,
+) -> WaveFile raise WavError {
   let total = bytes.length()
   guard total >= 12 else { raise Truncated("RIFF header") }
   let big = match bytes[0:4] {
@@ -198,6 +209,12 @@ pub fn decode(bytes : Bytes) -> WaveFile raise WavError {
     )
   }
   let n = data_len / bps
+  guard n_channels <= max_channels else {
+    raise InvalidFormat(
+      "\{n_channels} channels exceed limit of \{max_channels}",
+    )
+  }
+  guard n.to_int64() <= max_samples else { raise DataTooLarge }
   let samples = ReadOnlyArray::makei(n, i => {
     let x = decode_sample_at(bytes, data_off + i * bps, format, big)
     guard !x.is_nan() && !x.is_inf() else { raise NonFiniteSample(index=i) }

@@ -50,6 +50,7 @@ const TABS: readonly Readonly<{ id: FilterTab; label: string }>[] = [
 ];
 
 export type SoundBrowserController = Readonly<{
+  setCatalog(next: SoundCatalog): void;
   refresh(): void;
   stopAudition(): void;
   dispose(): void;
@@ -130,7 +131,7 @@ export function mountSoundBrowser(
     return { kind: "preview-only", sound, row, previewBtn };
   }
 
-  const rows: readonly SoundRowDom[] = catalog.sounds.map(buildRowDom);
+  let rows: readonly SoundRowDom[] = catalog.sounds.map(buildRowDom);
   host.list.replaceChildren(...rows.map(dom => dom.row));
 
   const tabs = TABS.map(tab => {
@@ -188,6 +189,14 @@ export function mountSoundBrowser(
   render();
 
   return {
+    setCatalog(next) {
+      auditioner.stop();
+      catalog = next;
+      model = selectFilter(createBrowserModel(next, model.target), model.filter);
+      rows = next.sounds.map(buildRowDom);
+      host.list.replaceChildren(...rows.map(dom => dom.row));
+      render();
+    },
     refresh() {
       model = setTarget(model, findSoundTarget(view.state, syntaxTree(view.state)));
       render();
