@@ -103,46 +103,25 @@ test "is_voice_finished returns true for graph with no ADSR when output is silen
 }
 
 ///|
-test "voice pools refuse stereo templates and keep their own" {
+test "voice balance works on stereo signals from any source" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let stereo : Patch[@control.Control] = Patch::build_stereo(p => {
-    p.constant(0.25).pan(0.0)
+    p.constant(0.25).pan(1.0)
   })
-  let refused : Result[
-    @voice.VoicePool[@control.Control],
-    @voice.VoicePoolError,
-  ] = Ok(@voice.VoicePool(stereo, ctx, max_voices=1, gate_key=Gate)) catch {
-    error => Err(error)
-  }
-  assert_true(
-    refused
-    is Err(
-      @voice.VoicePoolError::CompileRejected(
-        WrongChannels(expected=Mono, actual=Stereo, ..),
-      ),
-    ),
-  )
   let mono : Patch[@control.Control] = Patch::build(p => p.constant(0.25))
-  let pool = @voice.VoicePool(mono, ctx, max_voices=1, gate_key=Gate)
-  let replaced : Result[Unit, @voice.VoicePoolError] = Ok(
-    pool.set_patch(stereo),
-  ) catch {
-    error => Err(error)
-  }
-  assert_true(
-    replaced
-    is Err(
-      @voice.VoicePoolError::CompileRejected(
-        WrongChannels(expected=Mono, actual=Stereo, ..),
-      ),
-    ),
+  let pool = @voice.VoicePool(
+    mono,
+    ctx,
+    max_voices=1,
+    gate_key=Gate,
+    mix=VoiceMixKeys(pan=Pan),
   )
-  assert_true(start(pool, fixed([])) is Some(_))
+  pool.set_patch(stereo)
+  assert_true(start(pool, fixed([(Pan, -0.5)])) is Some(_))
   let output = @dsp.StereoBuffer::filled(4)
-  let left = output.left()
   pool.process(output=output.mut_view())
-  let centre = @dsp.PanPosition(0.0).gains().left * 0.25
-  assert_true(left.all(x => (x - centre).abs() < 0.000001))
+  assert_true(output.left().all(x => x == 0))
+  assert_true(output.right().all(x => x == 0.125))
 }
 
 ///|

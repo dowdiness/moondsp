@@ -1,5 +1,5 @@
 ///|
-/// Equal-power stereo gains produced from a `PanPosition`.
+/// Left and right gains produced from a `PanPosition`.
 #valtype
 #derive(Eq, Debug)
 pub struct StereoGains {
@@ -40,7 +40,7 @@ pub fn PanPosition::is_valid(position : Double) -> Bool {
 }
 
 ///|
-/// Equal-power left and right channel gains: `(1.0, 0.0)` hard left,
+/// Equal-power gains for a mono input: `(1.0, 0.0)` hard left,
 /// about `(0.707, 0.707)` at centre, `(0.0, 1.0)` hard right.
 pub fn PanPosition::gains(self : PanPosition) -> StereoGains {
   let position = self.position
@@ -54,5 +54,15 @@ pub fn PanPosition::gains(self : PanPosition) -> StereoGains {
       left: Float::from_double(@trig.cos(angle)),
       right: Float::from_double(@trig.sin(angle)),
     }
+  }
+}
+
+///|
+/// Linear balance for a stereo input. Leave both channels at unity in
+/// the centre and attenuate only the opposite channel, without crossfeed.
+pub fn PanPosition::balance(self : PanPosition) -> StereoGains {
+  {
+    left: Float::from_double(1.0 - self.position.max(0.0)),
+    right: Float::from_double(1.0 + self.position.min(0.0)),
   }
 }

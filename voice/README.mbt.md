@@ -1,6 +1,6 @@
 # Polyphonic voice pools
 
-`voice` turns a compiled mono graph template into a fixed-capacity polyphonic
+`voice` turns a compiled graph template into a fixed-capacity polyphonic
 instrument. Each slot owns its DSP runtime state. The pool starts notes, opens
 and closes their gates through the key `Gate`, steals voices under load, pans
 and mixes active voices to stereo, and reclaims finished releases.
@@ -44,7 +44,7 @@ compiled DSP graph execution:
 
 ## Create a voice pool
 
-A voice template may contain any valid mono graph, with its envelopes' gates
+A voice template may contain a mono or stereo graph, with its envelopes' gates
 bound under the key `Gate`; `voice_template_property_test.mbt` states which
 templates a pool takes.
 
@@ -150,7 +150,7 @@ test "a stolen handle cannot control its replacement" {
 
 ## Bind pattern controls once
 
-`VoicePool` plays a `Patch[@control.Control]`: a validated mono patch and its
+`VoicePool` plays a `Patch[@control.Control]`: a validated patch and its
 control bindings. Notes and live voice controls address the patch by key, so
 the pattern layer never knows internal node indices.
 
@@ -213,8 +213,9 @@ keep their last value.
 `VoicePool(..., mix=VoiceMixKeys(gain?, pan?, reverb_send?, delay_send?,
 duck?))`. A note's onset value or a live keyed write
 updates them alongside patch parameters without polluting `graph/` with host
-value cells. The pool caches the equal-power gains of each voice's pan and
-recomputes them only when the pan moves. Passing optional `reverb_send~` and/or
+value cells. Mono output uses equal-power gains. Stereo output uses
+linear balance with unity center and no crossfeed, even when left and right
+happen to match. Passing optional `reverb_send~` and/or
 `delay_send~` to `process` also accumulates post-pan stereo effect sends in the
 same pass.
 
@@ -232,7 +233,7 @@ that the voice is finished.
 
 ## Real-time behavior
 
-`VoicePool(...)` and `set_patch` allocate every slot, mono scratch
+`VoicePool(...)` and `set_patch` allocate every slot, scratch
 buffer, and compiled `PatchRuntime` before playback. A note resets and reuses its
 slot's prepared patch, so `note_on` allocates nothing when its `value`/`reader`
 callbacks read without allocating; a host may start notes on the audio callback

@@ -72,6 +72,22 @@ test "prop: pan gains are equal-power, exactly 1 and 0 at the ends" {
 }
 
 ///|
+test "stereo balance attenuates only the opposite channel linearly" {
+  for
+    (position, left, right) in [
+      (-1.0, 1.0F, 0.0F),
+      (-0.25, 1.0F, 0.75F),
+      (0.0, 1.0F, 1.0F),
+      (0.75, 0.25F, 1.0F),
+      (1.0, 0.0F, 1.0F),
+    ] {
+    let gains = @dsp.PanPosition(position).balance()
+    assert_eq(gains.left, left)
+    assert_eq(gains.right, right)
+  }
+}
+
+///|
 test "panic PanPosition::assume_valid aborts past hard right" {
   ignore(@dsp.PanPosition::assume_valid(1.0000000000000002))
 }

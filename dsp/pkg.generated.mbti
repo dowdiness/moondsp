@@ -314,6 +314,7 @@ pub struct PanPosition {
 }
 pub fn PanPosition::PanPosition(Double) -> Self raise DspValueError
 pub fn PanPosition::assume_valid(Double) -> Self
+pub fn PanPosition::balance(Self) -> StereoGains
 pub fn PanPosition::gains(Self) -> StereoGains
 pub fn PanPosition::is_valid(Double) -> Bool
 

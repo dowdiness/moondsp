@@ -504,30 +504,40 @@ priv struct VoiceFrame {
   mut reverb_send : Double
   mut delay_send : Double
   mut duck : Double
-  /// WHY the gain pair cached: a voice mixes every block, and a pan changes
-  /// at control rate, so the trig runs once per change.
+  /// A voice can change width between pan changes. Cache both laws so
+  /// the mixer only selects a pair and never recomputes the trig.
   mut pan_gains : @dsp.StereoGains
+  mut balance_gains : @dsp.StereoGains
 }
 
 ///|
 fn VoiceFrame::default() -> VoiceFrame {
+  let centre = @dsp.PanPosition::assume_valid(0.0)
   {
     gain: 1.0,
     pan: 0.0,
     reverb_send: 0.0,
     delay_send: 0.0,
     duck: 0.0,
-    pan_gains: @dsp.PanPosition::assume_valid(0.0).gains(),
+    pan_gains: centre.gains(),
+    balance_gains: centre.balance(),
+  }
+}
+
+///|
+fn VoiceFrame::set_pan(self : VoiceFrame, value : Double) -> Unit {
+  if self.pan != value {
+    let pan = @dsp.PanPosition::assume_valid(value)
+    self.pan = value
+    self.pan_gains = pan.gains()
+    self.balance_gains = pan.balance()
   }
 }
 
 ///|
 fn VoiceFrame::reset(self : VoiceFrame) -> Unit {
   self.gain = 1.0
-  if self.pan != 0.0 {
-    self.pan = 0.0
-    self.pan_gains = @dsp.PanPosition::assume_valid(0.0).gains()
-  }
+  self.set_pan(0.0)
   self.reverb_send = 0.0
   self.delay_send = 0.0
   self.duck = 0.0
@@ -545,10 +555,7 @@ fn VoiceFrame::apply_mask(
     self.gain = value
   }
   if (mask & MIX_PAN) != 0U {
-    if value != self.pan {
-      self.pan = value
-      self.pan_gains = @dsp.PanPosition::assume_valid(value).gains()
-    }
+    self.set_pan(value)
   }
   if (mask & MIX_REVERB) != 0U {
     self.reverb_send = value
@@ -708,7 +715,7 @@ fn[K : Eq] Voicing::Voicing(
   gate : GateHandle[K]?,
   context : DspContext,
 ) -> Voicing[K] raise VoicePoolError {
-  let graph = PatchRuntime(patch, context, channels=Mono) catch {
+  let graph = PatchRuntime(patch, context) catch {
     error => raise CompileRejected(error)
   }
   {
@@ -1558,132 +1565,33 @@ fn sample_duck_gain(
 }
 
 ///|
-/// Accumulate a mono voice buffer into the dry stereo output bus.
-fn accumulate_dry_stereo_bus(
-  mono_buffer : ArrayView[Float],
-  sample_count : Int32,
-  bus : MutStereoView,
-  left_gain : Float,
-  right_gain : Float,
-) -> Unit {
-  let bus_left = bus.left()
-  let bus_right = bus.right()
-  for sample_index in 0..<sample_count {
-    let mono = mono_buffer[sample_index]
-    bus_left[sample_index] = bus_left[sample_index] + mono * left_gain
-    bus_right[sample_index] = bus_right[sample_index] + mono * right_gain
-  }
-}
-
-///|
-/// Accumulate a sidechain-ducked mono voice buffer into the dry stereo bus.
-fn accumulate_ducked_dry_stereo_bus(
-  mono_buffer : ArrayView[Float],
-  duck_envelope : ArrayView[Float],
-  duck_depth : Float,
-  sample_count : Int32,
-  bus : MutStereoView,
-  left_gain : Float,
-  right_gain : Float,
-) -> Unit {
-  let bus_left = bus.left()
-  let bus_right = bus.right()
-  for sample_index in 0..<sample_count {
-    let mono = mono_buffer[sample_index] *
-      sample_duck_gain(duck_envelope, sample_index, duck_depth)
-    bus_left[sample_index] = bus_left[sample_index] + mono * left_gain
-    bus_right[sample_index] = bus_right[sample_index] + mono * right_gain
-  }
-}
-
-///|
-/// Accumulate a post-pan send (`(mono * pan_gain) * send_gain`) into `bus`.
-fn accumulate_send_stereo_bus(
-  mono_buffer : ArrayView[Float],
+/// Mono graphs alias both inputs. Keep duck → pan → send multiplication
+/// order identical on the dry bus (send_gain = 1) and both effects buses.
+fn mix_voice_into_bus(
+  input : @dsp.StereoView,
   sample_count : Int32,
   bus : MutStereoView,
   left_gain : Float,
   right_gain : Float,
   send_gain : Float,
-) -> Unit {
-  let bus_left = bus.left()
-  let bus_right = bus.right()
-  for sample_index in 0..<sample_count {
-    let mono = mono_buffer[sample_index]
-    let left = mono * left_gain
-    let right = mono * right_gain
-    bus_left[sample_index] = bus_left[sample_index] + left * send_gain
-    bus_right[sample_index] = bus_right[sample_index] + right * send_gain
-  }
-}
-
-///|
-/// Accumulate a sidechain-ducked post-pan send into `bus`.
-fn accumulate_ducked_send_stereo_bus(
-  mono_buffer : ArrayView[Float],
-  duck_envelope : ArrayView[Float],
-  duck_depth : Float,
-  sample_count : Int32,
-  bus : MutStereoView,
-  left_gain : Float,
-  right_gain : Float,
-  send_gain : Float,
-) -> Unit {
-  let bus_left = bus.left()
-  let bus_right = bus.right()
-  for sample_index in 0..<sample_count {
-    let mono = mono_buffer[sample_index] *
-      sample_duck_gain(duck_envelope, sample_index, duck_depth)
-    let left = mono * left_gain
-    let right = mono * right_gain
-    bus_left[sample_index] = bus_left[sample_index] + left * send_gain
-    bus_right[sample_index] = bus_right[sample_index] + right * send_gain
-  }
-}
-
-///|
-/// Mix one voice into the dry output bus, hoisting ducking out of the loop.
-fn mix_voice_into_dry_bus(
-  mono_buffer : ArrayView[Float],
-  sample_count : Int32,
-  bus : MutStereoView,
-  left_gain : Float,
-  right_gain : Float,
   duck_envelope : ArrayView[Float],
   duck_depth : Float,
 ) -> Unit {
+  let left = input.left()
+  let right = input.right()
+  let out_l = bus.left()
+  let out_r = bus.right()
   if duck_envelope.length() > 0 && duck_depth > (0.0 : Float) {
-    accumulate_ducked_dry_stereo_bus(
-      mono_buffer, duck_envelope, duck_depth, sample_count, bus, left_gain, right_gain,
-    )
+    for i in 0..<sample_count {
+      let duck = sample_duck_gain(duck_envelope, i, duck_depth)
+      out_l[i] += left[i] * duck * left_gain * send_gain
+      out_r[i] += right[i] * duck * right_gain * send_gain
+    }
   } else {
-    accumulate_dry_stereo_bus(
-      mono_buffer, sample_count, bus, left_gain, right_gain,
-    )
-  }
-}
-
-///|
-/// Mix one voice into a post-pan send bus, hoisting ducking out of the loop.
-fn mix_voice_into_send_bus(
-  mono_buffer : ArrayView[Float],
-  sample_count : Int32,
-  bus : MutStereoView,
-  left_gain : Float,
-  right_gain : Float,
-  send_gain : Float,
-  duck_envelope : ArrayView[Float],
-  duck_depth : Float,
-) -> Unit {
-  if duck_envelope.length() > 0 && duck_depth > (0.0 : Float) {
-    accumulate_ducked_send_stereo_bus(
-      mono_buffer, duck_envelope, duck_depth, sample_count, bus, left_gain, right_gain,
-      send_gain,
-    )
-  } else {
-    accumulate_send_stereo_bus(
-      mono_buffer, sample_count, bus, left_gain, right_gain, send_gain,
-    )
+    for i in 0..<sample_count {
+      out_l[i] += left[i] * left_gain * send_gain
+      out_r[i] += right[i] * right_gain * send_gain
+    }
   }
 }
 
@@ -1728,24 +1636,23 @@ pub fn[K] VoicePool::process(
     let graph = slot.playing.graph
     ignore(graph.process_frames(sample_count))
     sanitized += graph.last_sanitized_count()
-    let mono_buffer = graph.output().left()
-    let slot_samples = if mono_buffer.length() < sample_count {
-      mono_buffer.length()
-    } else {
-      sample_count
-    }
+    let input = graph.output()
     let frame = slot.playing.frame
     let gain = Float::from_double(frame.gain)
-    let left_gain = gain * frame.pan_gains.left
-    let right_gain = gain * frame.pan_gains.right
+    let gains = match graph.rendered_channels() {
+      Mono => frame.pan_gains
+      Stereo => frame.balance_gains
+    }
+    let left_gain = gain * gains.left
+    let right_gain = gain * gains.right
     let duck_depth = Float::from_double(frame.duck)
-    mix_voice_into_dry_bus(
-      mono_buffer, slot_samples, output, left_gain, right_gain, duck_envelope, duck_depth,
+    mix_voice_into_bus(
+      input, sample_count, output, left_gain, right_gain, 1.0, duck_envelope, duck_depth,
     )
     if has_reverb {
-      mix_voice_into_send_bus(
-        mono_buffer,
-        slot_samples,
+      mix_voice_into_bus(
+        input,
+        sample_count,
         reverb_send,
         left_gain,
         right_gain,
@@ -1755,9 +1662,9 @@ pub fn[K] VoicePool::process(
       )
     }
     if has_delay {
-      mix_voice_into_send_bus(
-        mono_buffer,
-        slot_samples,
+      mix_voice_into_bus(
+        input,
+        sample_count,
         delay_send,
         left_gain,
         right_gain,
