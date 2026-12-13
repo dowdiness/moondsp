@@ -9,12 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`Adsr::set_attack`, `set_decay`, `set_sustain` and `set_release` (#615):**
+  change one setting, keeping the others: a stage whose length or end level
+  changes goes on from the present level for its share left, and one that
+  does not goes on untouched. The graph's envelope node calls the one a
+  parameter names and no longer keeps its own copy of the four settings.
+
 - **`Adsr::gate_on_with` (#612):** takes new stage lengths and a sustain level and
   starts the attack from the present level in one call, as a struck sound
-  restrikes with a new shape. `configure` followed by `gate_on` reshapes the
-  present stage first, so a ringing envelope given a decay of no samples fell
-  to the sustain level (0 for a struck sound) before its attack, and gating
-  first used the previous attack.
+  restrikes with a new shape. Changing the decay and then calling `gate_on`
+  reshapes the present stage first, so a ringing envelope given a decay of no
+  samples fell to the sustain level (0 for a struck sound) before its attack,
+  and gating first used the previous attack.
   `examples/step_hits` and the #458 measurement voice use it.
 
 - **Synchronize package READMEs, technical reference, and browser API contract with the greenfield API (Phase 5; #555):**
@@ -43,6 +49,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - Out-of-place stereo transforms (`StereoDelay::process(input~, output~)` and `StereoReverb::process(input~, output~)`) remain `process`.
   - Clarified `AudioBuffer` ownership and view naming symmetry: `AudioBuffer::AudioBuffer(FixedArray[Float])` → `AudioBuffer::copy_of(FixedArray[Float])`, `AudioBuffer::adopt(FixedArray[Float])` → `AudioBuffer::wrap(FixedArray[Float])`, and `as_view` → `view` with `#alias("_[_:_]")` slice syntax (`buf[:]`, `buf[start:end]`) across `AudioBuffer`, `StereoBuffer`, `StereoView`, and `MutStereoView` (pairing symmetrically with `mut_view`).
   - Renamed `from_valid` → `assume_valid` (with unit-explicit `PhaseStep::assume_valid_hz`, `CutoffFrequency::assume_valid_hz`, `StageTime::assume_valid_seconds`, `RampTime::assume_valid_seconds`, `SmoothingTime::assume_valid_seconds`) across active `dsp` value types and `pitch::MidiNote`, and removed the unused `PulseWidth::assume_valid` and `FrequencyRatio::assume_valid` constructors.
+
+- **`Adsr::configure` is no longer public (#615):** nothing outside `dsp`
+  changed all four settings at once. Change one setting with `set_attack`,
+  `set_decay`, `set_sustain` or `set_release`; settings changed one after
+  another apply in order, so a stage that one change ends is not revived by
+  the next. A restrike with a new shape is `gate_on_with`.
 
 - **Unit-explicit `dsp` factories, readonly `pub struct` configs, `PanPosition::gains()`, and type-scoped bounds/validators (Phase 3; #588):**
   - Replaced unlabeled unit/conversion constructors with unit-explicit factories: `PhaseStep::from_hz(freq_hz, sample_rate)` (and unified `PhaseStep::of_midi` / `of_float_turns` → `from_midi` / `from_float_turns`), `CutoffFrequency::hz(hz, sample_rate)`, `StageTime::seconds(seconds, sample_rate)`, `RampTime::seconds(seconds, sample_rate)`, `SmoothingTime::seconds(seconds, sample_rate)`, and labelled `DelaySamples(samples~, capacity~)` / `FractionalDelaySamples(samples~, capacity~)` (along with `from_valid(samples~, capacity~)`).

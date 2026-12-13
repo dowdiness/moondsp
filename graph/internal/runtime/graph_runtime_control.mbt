@@ -29,7 +29,7 @@ pub fn CompiledGraph::gate(
   live : Int32,
   open : Bool,
 ) -> Unit {
-  if self.nodes[self.compiled_of[live]] is Adsr(env~, ..) {
+  if self.nodes[self.compiled_of[live]] is Adsr(env~) {
     if open {
       env.gate_on()
     } else {
@@ -47,7 +47,7 @@ pub fn CompiledGraph::is_voice_finished(self : CompiledGraph) -> Bool {
     return false
   }
   for node in self.nodes {
-    if node is Adsr(env~, ..) && !(env.stage() is EnvStage::Idle) {
+    if node is Adsr(env~) && !(env.stage() is EnvStage::Idle) {
       return false
     }
   }

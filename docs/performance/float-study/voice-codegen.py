@@ -50,13 +50,16 @@ DSP_ROOTS = (
     "4Adsr4tick",
     "4Adsr8gate__on",
     "4Adsr9gate__off",
-    "4Adsr9configure",
     "4Adsr14gate__on__with",
+    "4Adsr11set__attack",
+    "4Adsr10set__decay",
+    "4Adsr12set__sustain",
+    "4Adsr12set__release",
     "10Oscillator10tick__sine",
     "10Oscillator18tick__sine__offset",
     "10Oscillator14tick__waveform",
     "10Oscillator22tick__waveform__offset",
-    # `PhaseStep::of_float_turns` is this and a match, inlined into callers.
+    # `PhaseStep::from_float_turns` is this and a match, inlined into callers.
     "16units__of__turns",
     # A method with a default argument compiles to `<name>.inner`, so the
     # length prefix counts `_2einner`.

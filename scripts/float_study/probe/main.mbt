@@ -63,7 +63,12 @@ fn main {
       } else if b % 20 == 10 {
         env.gate_off()
       } else if b % 20 == 5 {
-        env.configure(attack~, decay=decays[b / 20 % 2], sustain~, release~)
+        env.set_decay(decays[b / 20 % 2])
+      } else if b % 20 == 7 {
+        env.set_decay(decays[(b / 20 + 1) % 2])
+        env.set_sustain(sustain)
+        env.set_attack(attack)
+        env.set_release(release)
       } else if b % 20 == 15 {
         env.gate_on_with(
           attack~,

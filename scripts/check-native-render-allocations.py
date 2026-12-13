@@ -45,7 +45,7 @@ TYPES = (
             "19FractionalDelayLine19set__delay__samples",
         ),
     ),
-    # The envelope since #458 stage C1; `configure` runs during render when a
+    # The envelope since #458 stage C1; its setters run during render when a
     # graph sets a parameter.
     ("3dsp", "4Adsr", ("4Adsr4Adsr",)),
     ("3dsp", "7Segment", ("7Segment7resting",)),
@@ -120,7 +120,14 @@ REQUIRED_BY_TYPE = (
         ("tick__waveform", "tick__waveform__offset", "fill__waveform"),
     ),
     ("3dsp", "10Oscillator", ("tick__waveform", "tick__waveform__offset")),
-    ("3dsp", "4Adsr", ("tick", "gate__on", "gate__off", "configure", "gate__on__with")),
+    (
+        "3dsp",
+        "4Adsr",
+        (
+            "tick", "gate__on", "gate__off", "gate__on__with",
+            "set__attack", "set__decay", "set__sustain", "set__release",
+        ),
+    ),
     # `set_target` only stores, and is inlined into the probe.
     ("3dsp", "12StepSmoother", ("tick",)),
     ("3dsp", "4Ramp", ("tick", "set__target")),
