@@ -1,4 +1,11 @@
 ///|
+fn parse_chord_pitches(name : String) -> Array[Int32]? {
+  let atom = @pattern.parse_chord_atom(name) catch { _ => return None }
+  let voicing = atom.voicing() catch { _ => return None }
+  Some(voicing.pitches().map(pitch => pitch.number()))
+}
+
+///|
 test "the root letter, accidentals and octave set the root pitch" {
   let cases : Array[(String, Array[Int32])] = [
     ("C", [60, 64, 67]),
@@ -8,7 +15,6 @@ test "the root letter, accidentals and octave set the root pitch" {
     ("Gbmaj7", [66, 70, 73, 77]),
     ("A+7", [69, 73, 77, 79]),
     ("Bb", [70, 74, 77]),
-    ("Ef", [63, 67, 70]),
     ("C##", [62, 66, 69]),
     ("Dbb", [60, 64, 67]),
     ("C2", [36, 40, 43]),
@@ -20,7 +26,7 @@ test "the root letter, accidentals and octave set the root pitch" {
     ("B#4", [72, 76, 79]),
   ]
   for case in cases {
-    @debug.assert_eq(@pattern.parse_chord(case.0), Some(case.1))
+    @debug.assert_eq(parse_chord_pitches(case.0), Some(case.1))
   }
   @debug.assert_eq(@pattern.chord_notes("Dm", octave=2), Some([38.0, 41, 45]))
 }
@@ -29,50 +35,49 @@ test "the root letter, accidentals and octave set the root pitch" {
 test "malformed chord names are rejected" {
   for
     name in [
-      "", "X", "Cfoo", "Cm15", "C713", "C#b", "Cb#", "C#b4", "C###", "C-1",
+      "", "X", "Cfoo", "Cm15", "C713", "C#b", "Cb#", "C#b4", "C###", "C-1", "Ef",
+      "Css", "Cs4",
     ] {
-    @debug.assert_eq(@pattern.parse_chord(name), None)
+    @debug.assert_eq(parse_chord_pitches(name), None)
   }
 }
 
 ///|
 test "chord accidentals leave suspended quality intact" {
-  @debug.assert_eq(@pattern.parse_chord("C#sus4"), Some([61, 66, 68]))
-  @debug.assert_eq(@pattern.parse_chord("Dbsus2"), Some([61, 63, 68]))
-  @debug.assert_eq(@pattern.parse_chord("Csssus4"), Some([62, 67, 69]))
-  @debug.assert_eq(@pattern.parse_chord("Dfsus43"), Some([49, 54, 56]))
-  @debug.assert_eq(@pattern.parse_chord("C#bsus4"), None)
+  @debug.assert_eq(parse_chord_pitches("C#sus4"), Some([61, 66, 68]))
+  @debug.assert_eq(parse_chord_pitches("Dbsus2"), Some([61, 63, 68]))
+  @debug.assert_eq(parse_chord_pitches("C#bsus4"), None)
 }
 
 ///|
 test "chord zero-prefixed register distinguishes major from numeric quality" {
-  @debug.assert_eq(@pattern.parse_chord("C06"), Some([84, 88, 91]))
-  @debug.assert_eq(@pattern.parse_chord("C07"), Some([96, 100, 103]))
-  @debug.assert_eq(@pattern.parse_chord("C09"), Some([120, 124, 127]))
-  @debug.assert_eq(@pattern.parse_chord("Db07"), Some([97, 101, 104]))
-  @debug.assert_eq(@pattern.parse_chord("C7"), Some([60, 64, 67, 70]))
-  @debug.assert_eq(@pattern.parse_chord("C007"), None)
-  @debug.assert_eq(@pattern.parse_chord("C10"), None)
+  @debug.assert_eq(parse_chord_pitches("C06"), Some([84, 88, 91]))
+  @debug.assert_eq(parse_chord_pitches("C07"), Some([96, 100, 103]))
+  @debug.assert_eq(parse_chord_pitches("C09"), Some([120, 124, 127]))
+  @debug.assert_eq(parse_chord_pitches("Db07"), Some([97, 101, 104]))
+  @debug.assert_eq(parse_chord_pitches("C7"), Some([60, 64, 67, 70]))
+  @debug.assert_eq(parse_chord_pitches("C007"), None)
+  @debug.assert_eq(parse_chord_pitches("C10"), None)
 }
 
 ///|
 test "explicit chord atoms are strictly ascending MIDI pitches 0 to 127" {
-  @debug.assert_eq(@pattern.parse_chord("{0,60,127}"), Some([0, 60, 127]))
-  @debug.assert_eq(@pattern.parse_chord("{012,13}"), Some([12, 13]))
+  @debug.assert_eq(parse_chord_pitches("{0,60,127}"), Some([0, 60, 127]))
+  @debug.assert_eq(parse_chord_pitches("{012,13}"), Some([12, 13]))
   for
     source in [
       "{}", "{,60}", "{60,}", "{60,,63}", "{60, 63}", "{60,63 }", "{60", "{60}x",
       "{128}", "{-1}", "{60,60}", "{63,60}", "{999999999999999999999}",
     ] {
-    @debug.assert_eq(@pattern.parse_chord(source), None)
+    @debug.assert_eq(parse_chord_pitches(source), None)
   }
 }
 
 ///|
 test "chord names whose pitches leave MIDI 0 to 127 are rejected" {
-  @debug.assert_eq(@pattern.parse_chord("G09"), None)
-  @debug.assert_eq(@pattern.parse_chord("Cm7b59"), None)
-  @debug.assert_eq(@pattern.parse_chord("Cb0"), Some([11, 15, 18]))
+  @debug.assert_eq(parse_chord_pitches("G09"), None)
+  @debug.assert_eq(parse_chord_pitches("Cm7b59"), None)
+  @debug.assert_eq(parse_chord_pitches("Cb0"), Some([11, 15, 18]))
   @debug.assert_eq(@pattern.chord_notes("G", octave=9), None)
   @debug.assert_eq(@pattern.chord_notes("G", octave=-2), None)
 }
@@ -89,8 +94,6 @@ test "note names give MIDI pitches with octave 4 by default" {
     ("C#", 61),
     ("C##", 62),
     ("Dbb", 60),
-    ("Css", 62),
-    ("Dff", 60),
     ("Cb4", 59),
     ("B#4", 72),
     ("C-1", 0),
@@ -104,7 +107,10 @@ test "note names give MIDI pitches with octave 4 by default" {
     @debug.assert_eq(@pattern.note_name_to_midi(case.0), Some(case.1))
   }
   for
-    name in ["", "X", "Cfoo", "C#b", "Cb#", "C#b4", "C###", "C-", "C-0", "C007"] {
+    name in [
+      "", "X", "Cfoo", "C#b", "Cb#", "C#b4", "C###", "C-", "C-0", "C007", "Css",
+      "Dff", "Ef4",
+    ] {
     @debug.assert_eq(@pattern.note_name_to_midi(name), None)
   }
 }
@@ -129,14 +135,8 @@ test "every quality name parses to its quality" {
     ("min7", Minor7),
     ("mMaj7", MinorMajor7),
     ("mM7", MinorMajor7),
-    ("m7b5", HalfDiminished7),
-    ("ø7", HalfDiminished7),
-    ("ø", HalfDiminished7),
     ("dim7", Diminished7),
-    ("aug7", Augmented7),
-    ("+7", Augmented7),
     ("7sus4", Dominant7Sus4),
-    ("add9", Add9),
     ("9", Dominant9),
     ("maj9", Major9),
     ("M9", Major9),
@@ -146,7 +146,7 @@ test "every quality name parses to its quality" {
   for entry in names {
     let (name, quality) = entry
     @debug.assert_eq(
-      @pattern.parse_chord("C" + name),
+      parse_chord_pitches("C" + name),
       Some(
         quality
         .voice(@pitch.MidiNote(60))
@@ -210,7 +210,7 @@ test "extended chords, alterations, additions, omissions and slash chords" {
     ("Cm9/C", [60, 63, 67, 70, 74]),
   ]
   for case in cases {
-    @debug.assert_eq(@pattern.parse_chord(case.0), Some(case.1))
+    @debug.assert_eq(parse_chord_pitches(case.0), Some(case.1))
   }
 }
 
@@ -237,32 +237,32 @@ test "octave spellings and root accidentals remain deterministic and unambiguous
     ("Bb13", [70, 74, 77, 80, 84, 91]),
   ]
   for case in cases {
-    @debug.assert_eq(@pattern.parse_chord(case.0), Some(case.1))
+    @debug.assert_eq(parse_chord_pitches(case.0), Some(case.1))
   }
 }
 
 ///|
 test "named-pitch explicit voicings match numeric MIDI sets and enforce invariants" {
   @debug.assert_eq(
-    @pattern.parse_chord("{C3,Eb3,G3,Bb3,D4}"),
-    @pattern.parse_chord("{48,51,55,58,62}"),
+    parse_chord_pitches("{C3,Eb3,G3,Bb3,D4}"),
+    parse_chord_pitches("{48,51,55,58,62}"),
   )
   @debug.assert_eq(
-    @pattern.parse_chord("{C3,Eb3,G3,Bb3,D4}"),
+    parse_chord_pitches("{C3,Eb3,G3,Bb3,D4}"),
     Some([48, 51, 55, 58, 62]),
   )
   @debug.assert_eq(
-    @pattern.parse_chord("{B2,Eb3,F#3,Bb3,C#4}"),
-    @pattern.parse_chord("{47,51,54,58,61}"),
+    parse_chord_pitches("{B2,Eb3,F#3,Bb3,C#4}"),
+    parse_chord_pitches("{47,51,54,58,61}"),
   )
-  @debug.assert_eq(@pattern.parse_chord("{C-1,C4,G9}"), Some([0, 60, 127]))
+  @debug.assert_eq(parse_chord_pitches("{C-1,C4,G9}"), Some([0, 60, 127]))
   // Reject missing octaves, mixed sets, spaces, duplicates, descending, out-of-range
   for
     bad in [
       "{C,E,G}", "{C3,E,G3}", "{48,Eb3}", "{C3,51}", "{C3, Eb3}", "{C3,C3}", "{C#3,Db3}",
       "{G3,C3}", "{C-2,C4}", "{C4,G#9}", "{H3}", "{C3,}", "{,C3}", "{}",
     ] {
-    @debug.assert_eq(@pattern.parse_chord(bad), None)
+    @debug.assert_eq(parse_chord_pitches(bad), None)
   }
 }
 
@@ -278,24 +278,24 @@ test "contradictory modifiers, unsupported syntax, and invalid slashes are rejec
       // Invalid slash bass
        "Cm9/", "Cm9/X", "Cm9/2", "Cm9/G2", "Cm9/G/A", "Cm9/G#b", "/G",
     ] {
-    @debug.assert_eq(@pattern.parse_chord(bad), None)
+    @debug.assert_eq(parse_chord_pitches(bad), None)
   }
 }
 
 ///|
 test "parse_chord_atom distinguishes named harmonic identity from explicit voicings" {
-  guard @pattern.parse_chord_atom("Dbmaj7/C") is Some(Named(chord~, ..)) else {
+  guard @pattern.parse_chord_atom("Dbmaj7/C") is Named(chord~, ..) else {
     fail("expected Named chord atom for Dbmaj7/C")
   }
   @debug.assert_eq(chord.root, @harmony.PitchClass(1))
   @debug.assert_eq(chord.bass, Some(@harmony.PitchClass(0)))
 
   guard @pattern.parse_chord_atom("{C3,Eb3,G3,Bb3,D4}")
-    is Some(Explicit(named_voicing)) else {
+    is Explicit(named_voicing) else {
     fail("expected Explicit voicing for named brace set")
   }
   guard @pattern.parse_chord_atom("{48,51,55,58,62}")
-    is Some(Explicit(numeric_voicing)) else {
+    is Explicit(numeric_voicing) else {
     fail("expected Explicit voicing for numeric brace set")
   }
   @debug.assert_eq(named_voicing, numeric_voicing)
@@ -333,8 +333,8 @@ test "prop: named-pitch and numeric explicit voicings produce identical pitches"
         })
         .join(",") +
         "}"
-      @pattern.parse_chord(named_str) == Some(unique) &&
-      @pattern.parse_chord(named_str) == @pattern.parse_chord(numeric_str)
+      parse_chord_pitches(named_str) == Some(unique) &&
+      parse_chord_pitches(named_str) == parse_chord_pitches(numeric_str)
     },
     max_success=500,
   )
@@ -358,10 +358,36 @@ test "parse_chord_atom normalizes equivalent compound chord spellings" {
     @pattern.parse_chord_atom("G7#5b9"),
     @pattern.parse_chord_atom("G+7b9"),
   )
-  guard @pattern.parse_chord_atom("Cadd9") is Some(Named(chord~, ..)) else {
+  guard @pattern.parse_chord_atom("Cadd9") is Named(chord~, ..) else {
     fail("expected Named chord")
   }
-  @debug.assert_eq(chord, @harmony.Chord(@harmony.PitchClass(0), Add9))
+  @debug.assert_eq(
+    chord,
+    @harmony.Chord::new(@harmony.PitchClass(0), Major, modifiers=[Add(Add9)]),
+  )
   @debug.assert_eq(chord.quality, @harmony.ChordQuality::Major)
   @debug.assert_eq(chord.modifiers(), [Add(Add9)])
+}
+
+///|
+test "parse_chord_atom surfaces typed ChordParseError diagnostics" {
+  let try_parse = fn(
+    name : String,
+  ) -> Result[@pattern.ChordAtom, @pattern.ChordParseError] {
+    try @pattern.parse_chord_atom(name) catch {
+      err => Err(err)
+    } noraise {
+      atom => Ok(atom)
+    }
+  }
+  assert_true(try_parse("G7b9b9") is Err(InvalidHarmony(DuplicateModifier(_))))
+  assert_true(
+    try_parse("G7b5#5") is Err(InvalidHarmony(ConflictingModifier(_))),
+  )
+  assert_true(
+    try_parse("Csus4no3") is Err(InvalidHarmony(MissingOmittedTone(No3))),
+  )
+  assert_true(try_parse("Cm7#9") is Err(InvalidHarmony(DuplicatePitchClass(3))))
+  assert_true(try_parse("{64,60}") is Err(InvalidVoicing))
+  assert_true(try_parse("{C,E,G}") is Err(InvalidSyntax(_)))
 }

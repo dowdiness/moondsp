@@ -40,17 +40,14 @@ export type ChordParts = { root: string; quality: string; octave: string };
 
 export function chordParts(value: string): ChordParts | null {
   if (value.startsWith("{")) return null;
-  // Quality precedes accidentals in the engine's grammar: Csus4 is C + sus4,
-  // not Cs + us4. Likewise C7 is dominant seventh, whereas C74 has octave 4.
-  for (let length = 1; length <= 3; length++) {
-    const root = value.slice(0, length);
-    if (!/^[A-Ga-g][#sbf]{0,2}$/.test(root)) continue;
-    const suffix = value.slice(length);
-    for (const quality of QUALITY_SPELLINGS) {
-      if (!suffix.startsWith(quality)) continue;
-      const octave = suffix.slice(quality.length);
-      if (/^\d*$/.test(octave)) return { root, quality, octave };
-    }
+  const rootMatch = /^([A-Ga-g](?:#{1,2}|b{1,2})?)/.exec(value);
+  if (!rootMatch) return null;
+  const root = rootMatch[1];
+  const suffix = value.slice(root.length);
+  for (const quality of QUALITY_SPELLINGS) {
+    if (!suffix.startsWith(quality)) continue;
+    const octave = suffix.slice(quality.length);
+    if (/^\d*$/.test(octave)) return { root, quality, octave };
   }
   return null;
 }
@@ -84,7 +81,7 @@ export function spellChord(pitches: readonly number[], original: string): string
   const originalPitches = chordPitches(original);
   if (originalPitches && samePitches(sorted, originalPitches)) return original;
 
-  const flatPreference = /[bf]/i.test(chordParts(original)?.root.slice(1) ?? "");
+  const flatPreference = /b/.test(chordParts(original)?.root.slice(1) ?? "");
   // Preserve an authored quality alias during a pure whole-chord transposition.
   const parts = chordParts(original);
   if (parts && originalPitches && originalPitches.length === sorted.length) {
@@ -136,12 +133,12 @@ function templateMatches(quality: string, rootPitch: number, pitches: readonly n
 
 function chordRootPitch(parts: ChordParts): number | null {
   if (parts.octave !== "" && !/^0?[0-9]$/.test(parts.octave)) return null;
-  const match = /^([A-Ga-g])([#sbf]{0,2})$/.exec(parts.root);
+  const match = /^([A-Ga-g])(#{1,2}|b{1,2}|)$/.exec(parts.root);
   if (!match) return null;
   const naturalPitchClasses: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   const root = match[1].toUpperCase();
   const alteration = [...match[2].toLowerCase()].reduce(
-    (sum, accidental) => sum + (accidental === "#" || accidental === "s" ? 1 : -1), 0,
+    (sum, accidental) => sum + (accidental === "#" ? 1 : -1), 0,
   );
   const octave = parts.octave === "" ? 4 : Number(parts.octave);
   const pitch = (octave + 1) * 12 + naturalPitchClasses[root] + alteration;
@@ -158,7 +155,7 @@ function rootSpellings(pitchClass: number, flatPreference: boolean): string[] {
 }
 
 function spellRoot(originalRoot: string, pitch: number, flatPreference: boolean): string {
-  const originalFlat = /[bf]/i.test(originalRoot.slice(1));
+  const originalFlat = /b/.test(originalRoot.slice(1));
   return rootSpellings(pitch % 12, originalFlat || flatPreference)[0];
 }
 

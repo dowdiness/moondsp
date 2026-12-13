@@ -24,11 +24,8 @@ let quality_cases : Array[(@harmony.ChordQuality, Array[Int32])] = [
   (Major7, [0, 4, 7, 11]),
   (Minor7, [0, 3, 7, 10]),
   (MinorMajor7, [0, 3, 7, 11]),
-  (HalfDiminished7, [0, 3, 6, 10]),
   (Diminished7, [0, 3, 6, 9]),
-  (Augmented7, [0, 4, 8, 10]),
   (Dominant7Sus4, [0, 5, 7, 10]),
-  (Add9, [0, 4, 7, 14]),
   (Dominant9, [0, 4, 7, 10, 14]),
   (Major9, [0, 4, 7, 11, 14]),
   (Minor9, [0, 3, 7, 10, 14]),
@@ -69,6 +66,13 @@ fn chord(root : Int32, quality : @harmony.ChordQuality) -> @harmony.Chord {
 }
 
 ///|
+fn half_dim(root : Int32) -> @harmony.Chord raise @harmony.InvalidChord {
+  @harmony.Chord::new(@harmony.PitchClass(root), Minor7, modifiers=[
+    Alter(Flat5),
+  ])
+}
+
+///|
 fn degrees(
   key : @harmony.Key,
   build : (@harmony.Key, Int32) -> @harmony.Chord?,
@@ -95,7 +99,7 @@ test "C major builds I to vii° and their sevenths" {
     Some(chord(5, Major7)),
     Some(chord(7, Dominant7)),
     Some(chord(9, Minor7)),
-    Some(chord(11, HalfDiminished7)),
+    Some(half_dim(11)),
   ])
 }
 
@@ -114,7 +118,7 @@ test "keys with accidentals wrap their degrees around the octave" {
   ])
   // F-sharp major's leading tone is E#, the pitch class of F.
   let f_sharp = @harmony.Key(@harmony.PitchClass(6), Major)
-  @debug.assert_eq(f_sharp.seventh(7), Some(chord(5, HalfDiminished7)))
+  @debug.assert_eq(f_sharp.seventh(7), Some(half_dim(5)))
   @debug.assert_eq(f_sharp.seventh(5), Some(chord(1, Dominant7)))
 }
 
@@ -133,7 +137,7 @@ test "natural minor keys use the minor scale" {
   ])
   @debug.assert_eq(degrees(e_minor, @harmony.Key::seventh), [
     Some(chord(4, Minor7)),
-    Some(chord(6, HalfDiminished7)),
+    Some(half_dim(6)),
     Some(chord(7, Major7)),
     Some(chord(9, Minor7)),
     Some(chord(11, Minor7)),
@@ -186,7 +190,7 @@ fn stacked(root : Int32, intervals : Array[Int32]) -> Array[Int32]? {
 test "prop: a quality voices its intervals upward from a root note" {
   @qc.quick_check_fn(
     (input : (Int32, Int32)) => {
-      let (quality, intervals) = quality_cases[(input.0 % 20).abs()]
+      let (quality, intervals) = quality_cases[(input.0 % quality_cases.length()).abs()]
       let root = (input.1 % 128).abs()
       pitches(() => quality.voice(n(root))) == stacked(root, intervals)
     },
@@ -198,7 +202,7 @@ test "prop: a quality voices its intervals upward from a root note" {
 test "prop: root position voices from the root in its octave, C4 at 60" {
   @qc.quick_check_fn(
     (input : (Int32, Int32, Int32)) => {
-      let (quality, intervals) = quality_cases[(input.0 % 20).abs()]
+      let (quality, intervals) = quality_cases[(input.0 % quality_cases.length()).abs()]
       let root = (input.1 % 12).abs()
       let octave = (input.2 % 14).abs() - 3
       pitches(() => chord(root, quality).root_position(octave)) ==
@@ -368,7 +372,8 @@ test "contradictory or duplicate chord modifiers are rejected" {
     is Err(DuplicatePitchClass(8)),
   )
   assert_true(
-    try_build(HalfDiminished7, [Alter(Sharp11)]) is Err(DuplicatePitchClass(6)),
+    try_build(Minor7, [Alter(Flat5), Alter(Sharp11)])
+    is Err(DuplicatePitchClass(6)),
   )
 }
 
@@ -418,30 +423,4 @@ test "slash chords place bass below root, preserve harmonic root, and transpose 
   for v in voicings {
     @debug.assert_eq(@harmony.PitchClass(v.pitches()[0].number()), c)
   }
-}
-
-///|
-test "Chord normalizes compound quality aliases to canonical form" {
-  let c = @harmony.PitchClass(0)
-  let g = @harmony.PitchClass(7)
-  // Add9 == Major + add9
-  let c_add9_alias = @harmony.Chord(c, Add9)
-  let c_add9_comp = @harmony.Chord::new(c, Major, modifiers=[Add(Add9)])
-  @debug.assert_eq(c_add9_alias, c_add9_comp)
-  @debug.assert_eq(c_add9_alias.quality, Major)
-  @debug.assert_eq(c_add9_alias.modifiers(), [Add(Add9)])
-  // HalfDiminished7 == Minor7 + b5
-  let c_hdim_alias = @harmony.Chord(c, HalfDiminished7)
-  let c_hdim_comp = @harmony.Chord::new(c, Minor7, modifiers=[Alter(Flat5)])
-  @debug.assert_eq(c_hdim_alias, c_hdim_comp)
-  @debug.assert_eq(c_hdim_alias.quality, Minor7)
-  @debug.assert_eq(c_hdim_alias.modifiers(), [Alter(Flat5)])
-  // Augmented7 == Dominant7 + #5 (and with additional modifiers)
-  let g_aug7_b9 = @harmony.Chord::new(g, Augmented7, modifiers=[Alter(Flat9)])
-  let g_7_b9_s5 = @harmony.Chord::new(g, Dominant7, modifiers=[
-    Alter(Flat9),
-    Alter(Sharp5),
-  ])
-  @debug.assert_eq(g_aug7_b9, g_7_b9_s5)
-  @debug.assert_eq(g_aug7_b9.quality, Dominant7)
 }

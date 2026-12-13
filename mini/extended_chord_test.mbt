@@ -234,3 +234,24 @@ test "prop: time modifiers preserve the chord's constituent pitch set" {
     max_success=100,
   )
 }
+
+///|
+test "mini chord diagnostics surface specific harmony conflict reasons" {
+  let cases : Array[(String, String)] = [
+    ("chord(\"G7b9b9\")", "duplicate chord modifier"),
+    ("chord(\"G7b5#5\")", "conflicting chord modifier"),
+    ("chord(\"Csus4no3\")", "cannot omit 3rd"),
+    ("chord(\"Cm7#9\")", "same pitch class"),
+    ("chord(\"{64,60}\")", "strictly ascending"),
+  ]
+  for entry in cases {
+    let (source, expected_fragment) = entry
+    let result : Result[_, _] = try @mini.parse(source) catch {
+      err => Err(err.to_string())
+    } noraise {
+      ok => Ok(ok)
+    }
+    guard result is Err(msg) else { fail("expected error for " + source) }
+    assert_true(msg.contains(expected_fragment))
+  }
+}

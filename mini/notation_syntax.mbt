@@ -742,10 +742,14 @@ fn NotationCursor::read_chord_name(
   guard !name.is_empty() else {
     raise self.mistake(start, "expected chord name")
   }
-  match @pattern.parse_chord(name) {
-    Some(notes) => { name, notes, }
-    None => raise self.mistake(start, "unknown chord '\{name}'")
+  let atom = @pattern.parse_chord_atom(name) catch {
+    err => raise self.mistake(start, "invalid chord '\{name}': \{err}")
   }
+  let voicing = atom.voicing() catch {
+    _ => raise self.mistake(start, "invalid chord '\{name}': out of MIDI range")
+  }
+  let notes = voicing.pitches().map(pitch => pitch.number())
+  { name, notes, }
 }
 
 ///|

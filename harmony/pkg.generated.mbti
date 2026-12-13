@@ -89,11 +89,8 @@ pub(all) enum ChordQuality {
   Major7
   Minor7
   MinorMajor7
-  HalfDiminished7
   Diminished7
-  Augmented7
   Dominant7Sus4
-  Add9
   Dominant9
   Major9
   Minor9

@@ -24,9 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Compact extended chord symbols, slash chords, and named-pitch explicit voicings (#621):**
-  - Extended `harmony` compositionally with `MinorMajor9`, `Dominant11`/`Major11`/`Minor11`, `Dominant13`/`Major13`/`Minor13` qualities, validated `ChordModifier` (`Alter`, `Add`, `Omit`) with canonical ordering and pitch-class uniqueness checks (`InvalidChord`), and optional `bass : PitchClass?` supporting both chord-tone and non-chord-tone slash basses on `Chord`.
-  - Extended `pattern` (`ChordAtom`, `parse_chord_atom`, `parse_chord`) and `mini` chord lexing to support compact unparenthesized/colon-free symbols (`Cm9`, `Abmaj7#11`, `G7b9#5`, `Cm6add9`, `Cmaj7no5`, `CmMaj9`, `Cm11`, `F13`, `Cmaj13`, `Fmaj7/C`, `Dbmaj7/C`, `Cm9/G/2`) alongside explicit note-name voicings (`{C3,Eb3,G3,Bb3,D4}`) and existing numeric MIDI sets (`{48,51,55,58,62}`) in the same pattern.
-  - Updated `web/live` chord model (`QUALITIES` + safe read-only fallback for modified/slash/named-pitch atoms), `docs/mini-notation.md`, and added `examples/extended-harmony-study.mini`.
+  - Extended `harmony` with a degree-slot internal model (`MinorMajor9`, `Dominant11`/`Major11`/`Minor11`, `Dominant13`/`Major13`/`Minor13`, validated `ChordModifier` with `InvalidChord`, and optional `bass : PitchClass?` for chord-tone and non-chord-tone slash basses). **Breaking:** removed redundant compound `ChordQuality` variants `Add9`, `HalfDiminished7`, and `Augmented7` in favor of canonical compositional modifiers (`Major + [Add(Add9)]`, `Minor7 + [Alter(Flat5)]`, `Dominant7 + [Alter(Sharp5)]`).
+  - Replaced `pattern::parse_chord` with single-pass, zero-backtracking `pattern::parse_chord_atom(...) -> ChordAtom raise ChordParseError`, propagating typed harmony/voicing diagnostics directly into Mini. **Breaking:** pitch and chord accidentals now use `#` and `b` exclusively (removed `s`/`f` accidental aliases).
+  - Updated `mini` chord lexing (`Cm9`, `Abmaj7#11`, `G7b9#5`, `Cm6add9`, `Cmaj7no5`, `CmMaj9`, `Cm11`, `F13`, `Cmaj13`, `Fmaj7/C`, `Dbmaj7/C`, `Cm9/G/2`, `{C3,Eb3,G3,Bb3,D4}`, `{48,51,55,58,62}`), `web/live` chord model, `docs/mini-notation.md`, and added `examples/extended-harmony-study.mini`.
 
 - **`StereoSignal[K]` `Add` and `Sub` operators (#588):**
   - Implemented `Add` (`a + b`) and `Sub` (`a - b`) for `graph::StereoSignal[K]`, matching `Signal[K]` with channel-wise stereo mixing in the compiled runtime and `ForeignSignal` validation across builders.

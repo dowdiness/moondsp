@@ -42,11 +42,8 @@ pub(all) enum ChordQuality {
   Major7
   Minor7
   MinorMajor7
-  HalfDiminished7
   Diminished7
-  Augmented7
   Dominant7Sus4
-  Add9
   Dominant9
   Major9
   Minor9
@@ -212,11 +209,8 @@ fn ChordSlots::from_quality(quality : ChordQuality) -> ChordSlots {
     Major7 => ChordSlots::new(Major3, seventh=11)
     Minor7 => ChordSlots::new(Minor3, seventh=10)
     MinorMajor7 => ChordSlots::new(Minor3, seventh=11)
-    HalfDiminished7 => ChordSlots::new(Minor3, fifth=Flat5, seventh=10)
     Diminished7 => ChordSlots::new(Minor3, fifth=Flat5, seventh=9)
-    Augmented7 => ChordSlots::new(Major3, fifth=Sharp5, seventh=10)
     Dominant7Sus4 => ChordSlots::new(Sus4, seventh=10)
-    Add9 => ChordSlots::new(Major3, ninth=ExplicitNatural)
     Dominant9 => ChordSlots::new(Major3, seventh=10, ninth=ExplicitNatural)
     Major9 => ChordSlots::new(Major3, seventh=11, ninth=ExplicitNatural)
     Minor9 => ChordSlots::new(Minor3, seventh=10, ninth=ExplicitNatural)
@@ -412,34 +406,6 @@ fn ChordSlots::resolve(
 }
 
 ///|
-/// Normalize compound legacy quality aliases (`Add9`, `HalfDiminished7`,
-/// `Augmented7`) into a single canonical `(base_quality, sorted_modifiers)`
-/// representation so equivalent chords compare equal.
-fn canonicalize_chord_spec(
-  quality : ChordQuality,
-  modifiers : Array[ChordModifier],
-) -> (ChordQuality, Array[ChordModifier]) {
-  let normalized = modifiers.copy()
-  let base_quality = match quality {
-    Add9 => {
-      normalized.push(Add(Add9))
-      ChordQuality::Major
-    }
-    HalfDiminished7 => {
-      normalized.push(Alter(Flat5))
-      Minor7
-    }
-    Augmented7 => {
-      normalized.push(Alter(Sharp5))
-      Dominant7
-    }
-    other => other
-  }
-  normalized.sort()
-  (base_quality, normalized)
-}
-
-///|
 /// Semitones above the root, ascending; ninths, elevenths and thirteenths sit
 /// above the octave. Thirteenth qualities omit the natural eleventh by default.
 pub fn ChordQuality::intervals(self : ChordQuality) -> Array[Int32] {
@@ -447,7 +413,7 @@ pub fn ChordQuality::intervals(self : ChordQuality) -> Array[Int32] {
 }
 
 ///|
-/// A chord's harmonic identity: its root, canonical base quality, compositional
+/// A chord's harmonic identity: its root, base quality, compositional
 /// modifiers, and optional slash bass pitch class (which need not be a chord
 /// tone). It has no octave.
 #derive(Eq, Debug)
@@ -461,25 +427,19 @@ pub struct Chord {
 
 ///|
 pub fn Chord::Chord(root : PitchClass, quality : ChordQuality) -> Chord {
-  let slots = ChordSlots::from_quality(quality)
-  let (canonical_quality, canonical_modifiers) = canonicalize_chord_spec(
-    quality,
-    [],
-  )
   {
     root,
-    quality: canonical_quality,
-    modifiers: canonical_modifiers,
-    slots,
+    quality,
+    modifiers: [],
+    slots: ChordSlots::from_quality(quality),
     bass: None,
   }
 }
 
 ///|
 /// Construct a chord with validated modifiers and an optional slash bass.
-/// Compound aliases (`Add9`, `HalfDiminished7`, `Augmented7`) and modifier
-/// orderings are normalized so equivalent harmonic identities compare equal
-/// (e.g. `G7b9#5 == G7#5b9 == Gaug7b9`, `Cm7b5 == Cø7`).
+/// Modifiers are stored in canonical order so `G7b9#5` and `G7#5b9` denote the
+/// same harmonic identity.
 pub fn Chord::new(
   root : PitchClass,
   quality : ChordQuality,
@@ -487,16 +447,9 @@ pub fn Chord::new(
   bass? : PitchClass,
 ) -> Chord raise InvalidChord {
   let slots = ChordSlots::resolve(quality, modifiers)
-  let (canonical_quality, canonical_modifiers) = canonicalize_chord_spec(
-    quality, modifiers,
-  )
-  {
-    root,
-    quality: canonical_quality,
-    modifiers: canonical_modifiers,
-    slots,
-    bass,
-  }
+  let sorted = modifiers.copy()
+  sorted.sort()
+  { root, quality, modifiers: sorted, slots, bass, }
 }
 
 ///|
@@ -555,32 +508,32 @@ pub fn Key::Key(tonic : PitchClass, mode : Mode) -> Key {
 let major_scale : Array[Int32] = [0, 2, 4, 5, 7, 9, 11]
 
 ///|
-let major_triads : Array[ChordQuality] = [
-  Major,
-  Minor,
-  Minor,
-  Major,
-  Major,
-  Minor,
-  Diminished,
+let major_triads : Array[(ChordQuality, Array[ChordModifier])] = [
+  (Major, []),
+  (Minor, []),
+  (Minor, []),
+  (Major, []),
+  (Major, []),
+  (Minor, []),
+  (Diminished, []),
 ]
 
 ///|
-let major_sevenths : Array[ChordQuality] = [
-  Major7,
-  Minor7,
-  Minor7,
-  Major7,
-  Dominant7,
-  Minor7,
-  HalfDiminished7,
+let major_sevenths : Array[(ChordQuality, Array[ChordModifier])] = [
+  (Major7, []),
+  (Minor7, []),
+  (Minor7, []),
+  (Major7, []),
+  (Dominant7, []),
+  (Minor7, []),
+  (Minor7, [Alter(Flat5)]),
 ]
 
 ///|
 fn Key::diatonic(
   self : Key,
   degree : Int32,
-  qualities : Array[ChordQuality],
+  specs : Array[(ChordQuality, Array[ChordModifier])],
 ) -> Chord? {
   guard degree >= 1 && degree <= 7 else { return None }
   let (major_tonic, rotation) = match self.mode {
@@ -588,7 +541,12 @@ fn Key::diatonic(
     Minor => (self.tonic.transpose(3), 5)
   }
   let step = (degree - 1 + rotation) % 7
-  Some(Chord(major_tonic.transpose(major_scale[step]), qualities[step]))
+  let (quality, modifiers) = specs[step]
+  let root = major_tonic.transpose(major_scale[step])
+  let chord = Chord::new(root, quality, modifiers~) catch {
+    _ => Chord(root, quality)
+  }
+  Some(chord)
 }
 
 ///|
