@@ -1,0 +1,85 @@
+#local-picker {
+  margin-bottom: 12px;
+  padding-block: 8px;
+  border-block: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+#local-picker summary {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#local-picker summary span {
+  float: right;
+  font: 11px/20px var(--font-mono);
+  color: var(--ink-muted);
+}
+
+#local-file {
+  width: 100%;
+  margin-block: 10px 6px;
+}
+
+#local-picker button,
+#local-file::file-selector-button {
+  min-height: 30px;
+  padding: 4px 9px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+#local-picker button:disabled { cursor: default; }
+#local-picker button:enabled:hover,
+#local-file:hover::file-selector-button { background: var(--surface); }
+#local-picker #local-load { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+
+.local-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5em auto;
+  align-items: end;
+  gap: 6px;
+}
+
+.local-fields input {
+  display: block;
+  width: 100%;
+  height: 30px;
+  padding-inline: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--ink);
+  background: var(--panel);
+  font-family: var(--font-mono);
+}
+
+#local-picker p { margin: 8px 0; }
+#local-status { color: var(--ok-fg); }
+#local-status.is-error { color: var(--err-fg); }
+#local-list { padding: 0; margin: 0; }
+#local-list li, .local-manifest {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#local-list li {
+  justify-content: space-between;
+  border-top: 1px solid var(--border);
+  padding-block: 5px;
+}
+#local-list strong { display: block; font: 12px var(--font-mono); color: var(--ink); }
+#local-list button { flex-shrink: 0; }
+.local-manifest { flex-wrap: wrap; }
+
+@media (pointer: coarse) {
+  #local-picker button, #local-file::file-selector-button, .local-fields input { min-height: 40px; }
+}

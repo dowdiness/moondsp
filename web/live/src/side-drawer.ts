@@ -63,7 +63,10 @@ export function createSideDrawerGroup() {
 
     const onToggleClick = () => (host.dialog.open ? close() : open());
     const onCloseClick = () => close();
-    const onCancel = (event: Event) => { event.preventDefault(); close(); };
+    const onCancel = (event: Event) => {
+      // Cancelling a nested file chooser also bubbles a cancel event.
+      if (event.target === host.dialog) { event.preventDefault(); close(); }
+    };
     const onKeydown = (event: KeyboardEvent) => {
       if (event.key === "Escape") { event.preventDefault(); close(); }
     };

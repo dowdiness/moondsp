@@ -324,10 +324,11 @@ scope.own({ dispose: () => clearTimeout(readinessNoticeTimer) });
 async function loadScoreTools(): Promise<void> {
   const toolsScope = createScope();
   try {
-    const [authoring, player, controls] = await Promise.all([
+    const [authoring, player, controls, { mountLocalPicker }] = await Promise.all([
       import("./authoring"),
       import("./playback"),
       import("./pattern-controls"),
+      import("./local-picker"),
     ]);
     if (disposed) return;
     // No await between reading the document and installing its edit listener.
@@ -346,8 +347,15 @@ async function loadScoreTools(): Promise<void> {
       dom.sounds.browser,
       view,
       parseSoundCatalog(vocab),
-      new SoundAuditioner("/moonbit_dsp.wasm", text => new authoring.Draft(text)),
+      new SoundAuditioner("/moonbit_dsp.wasm", text => new authoring.Draft(text), name => samples.buffer(name)),
     ));
+    toolsScope.own(mountLocalPicker(samples, draft, () => {
+      const vocabulary = draft.vocabulary();
+      soundBrowser.setCatalog(parseSoundCatalog(vocabulary));
+      observation.edited();
+      playback.editDraft();
+      view.dispatch({ effects: catalogEffects(vocabulary) });
+    }));
     const soundsDrawer = toolsScope.own(drawers.mount(dom.sounds.drawer, "sounds-collapsed", {
       onOpen: () => soundBrowser.refresh(),
       onClose: () => soundBrowser.stopAudition(),

@@ -82,10 +82,14 @@ test("findSoundTarget returns null on drum phrases or blank lines", () => {
 });
 
 test("parseSoundCatalog resolves audition plans and applicability from vocabulary", () => {
-  const catalog = parseSoundCatalog(TEST_VOCAB);
+  const catalog = parseSoundCatalog({
+    ...TEST_VOCAB,
+    samples: [...TEST_VOCAB.samples, { name: "breath", source: "recorded", description: "local" }],
+  });
 
   expect(catalog.defaultInstrument).toBe("triangle");
   const byName = new Map(catalog.sounds.map(s => [s.name, s]));
+  expect(byName.get("breath")?.audition).toEqual({ kind: "local", name: "breath" });
   expect(byName.get("triangle")).toMatchObject({
     kind: "applicable",
     audition: { kind: "synthesized", score: 'bpm(120); note("C4").s("triangle").gate(0.45)' },
