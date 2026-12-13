@@ -44,6 +44,7 @@ jobs:
           fi
           NEW_MOON_MOD=0 moon build --target native --release cmd/main
           scripts/check-local-samples.py _build/native/release/build/cmd/main/main.exe
+          python3 scripts/check-stereo-samples.py _build/native/release/build/cmd/main/main.exe "$RUNNER_TEMP/stereo"
       - name: Check a score with the wasm command line
         if: matrix.target == 'native'
         run: moon run cmd/main --target wasm -- check examples/kalimba-garden.mini
