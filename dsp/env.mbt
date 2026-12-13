@@ -298,7 +298,7 @@ pub fn Adsr::process(self : Adsr, output : MutArrayView[Float]) -> Unit {
 /// Change the parameters without restarting. When the present stage's
 /// length or end level changes, it goes on from the present level at its
 /// new length, for the share of it left; otherwise it goes on untouched, so
-/// settings given again (a graph sets all four when one changes) cost no
+/// settings given again (a setter gives the other three again) cost no
 /// rounding.
 pub fn Adsr::configure(
   self : Adsr,

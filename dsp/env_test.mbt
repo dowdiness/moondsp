@@ -612,10 +612,23 @@ test "a setter changes its one setting as configure given the others unchanged d
         }
       }
       changed.apply(by_configure)
+      // Then a whole note, so every stored setting plays, not only the one
+      // that shapes the present stage.
+      let note = (env : @dsp.Adsr) => {
+        let played = Array::makei(700, _ => env.tick())
+        env.gate_on()
+        for _ in 0..<(changed.attack + changed.decay + 1) {
+          played.push(env.tick())
+        }
+        env.gate_off()
+        for _ in 0..<(changed.release + 1) {
+          played.push(env.tick())
+        }
+        played
+      }
       (by_setter.stage() == by_configure.stage() &&
       by_setter.level() == by_configure.level() &&
-      Array::makei(700, _ => by_setter.tick()) ==
-      Array::makei(700, _ => by_configure.tick()))
+      note(by_setter) == note(by_configure))
       |> @qc.classify(moving(stage), "while moving")
     },
     max_success=300,

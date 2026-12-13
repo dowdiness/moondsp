@@ -84,7 +84,7 @@ Two runs on `c79ef48c` overlapped other load on the host (load average 1.6–2.3
 
 ## Since the board run
 
-#612 (2026-12-13) added `Adsr::gate_on_with`, which takes a strike's stage lengths and starts the attack from the present level in one call; `HitVoice` restrikes with it. The emulator counts 217.8 instructions per sample in the worst struck block, against 219.2 for the code the board ran, and 135.3 never struck, unchanged. The probe also restrikes its envelope now, so it prints 22926.465. Not measured on the board.
+#612 (2026-12-13) added `Adsr::gate_on_with`, which takes a strike's stage lengths and starts the attack from the present level in one call; `HitVoice` restrikes with it. The emulator counts 217.8 instructions per sample in the worst struck block, against 219.2 for the code the board ran, and 135.3 never struck, unchanged. The probe also restrikes its envelope now, and since #615 changes its settings one at a time, so it prints 22926.666. Not measured on the board.
 
 ## Not covered
 
