@@ -86,7 +86,7 @@ test("a newer selection wins and its exported manifest reopens without audio", a
   await page.locator("#local-export").click();
   const download = await downloading;
   await page.reload();
-  await expect(page.locator("#sounds-toggle")).toBeEnabled();
+  await expect(page.locator("body")).toHaveAttribute("data-authoring", "ready");
   await page.locator("#local-manifest").setInputFiles(await download.path());
   await expect(page.locator("#local-list li")).toHaveCount(1);
   await expect(page.locator("#local-list")).toContainText("new · A4Missing · new.wav");
