@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   starts the attack from the present level in one call, as a struck sound
   restrikes with a new shape. `configure` followed by `gate_on` reshapes the
   present stage first, so a ringing envelope given a decay of no samples fell
-  to 0 before its attack, and gating first used the previous attack.
+  to the sustain level (0 for a struck sound) before its attack, and gating
+  first used the previous attack.
   `examples/step_hits` and the #458 measurement voice use it.
 
 - **Synchronize package READMEs, technical reference, and browser API contract with the greenfield API (Phase 5; #555):**

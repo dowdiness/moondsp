@@ -347,7 +347,8 @@ tick:
   `⌈share · attack⌉` samples for the share of the attack left to cover.
 - `gate_on_with` takes new stage lengths and a sustain level, then starts
   the attack as `gate_on` does, without reshaping the present stage first:
-  a restrike starts from the present level whatever the new decay.
+  a restrike starts from the present level whatever the new decay or
+  sustain level.
 - `note_off` (`gate_off`) releases from the present level over the whole
   release length, whatever that level is.
 - A parameter change (`configure`) or a state copy keeps the level and goes
