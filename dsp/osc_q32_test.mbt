@@ -64,7 +64,7 @@ test "the phase advances by exactly its steps' units, modulo a turn" {
 ///|
 test "a Float step truncates as a Double one on both sides of half a turn" {
   let units = (turns : Float) => {
-    (@dsp.PhaseStep::of_float_turns(turns).turns() * 0x1.0p32).to_int()
+    (@dsp.PhaseStep::from_float_turns(turns).turns() * 0x1.0p32).to_int()
   }
   assert_eq(units(0.5), -2147483648)
   assert_eq(units(-0.5), -2147483648)
@@ -96,7 +96,7 @@ test "a Float step is the Double step at every finite exponent, both signs" {
           sign | (exponent << 23) | mantissa,
         )
         assert_eq(
-          @dsp.PhaseStep::of_float_turns(turns),
+          @dsp.PhaseStep::from_float_turns(turns),
           double_step(turns.to_double()),
         )
       }
@@ -109,14 +109,14 @@ test "prop: a Float step is the Double step for every finite binary32" {
   @qc.quick_check_fn((bits : UInt32) => {
     let turns = Float::reinterpret_from_uint(bits)
     guard turns.is_finite() else { true }
-    @dsp.PhaseStep::of_float_turns(turns) == double_step(turns.to_double())
+    @dsp.PhaseStep::from_float_turns(turns) == double_step(turns.to_double())
   })
 }
 
 ///|
 test "a Float step that is not finite is a zero step: the phase holds" {
   for turns in [@float.not_a_number, @float.infinity, @float.neg_infinity] {
-    assert_eq(@dsp.PhaseStep::of_float_turns(turns), units_step(0))
+    assert_eq(@dsp.PhaseStep::from_float_turns(turns), units_step(0))
   }
 }
 

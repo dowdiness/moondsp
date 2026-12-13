@@ -59,7 +59,7 @@ pub fn Bpm::value(self : Bpm) -> Double {
 /// Validated tempo-synced stereo delay bus configuration.
 ///
 /// `left_beats` and `right_beats` must be finite and positive; `feedback` must
-/// lie in `0` to `max_feedback_amount()`, and `damping` in `0` to `0.95`.
+/// lie in `0` to `FeedbackAmount::max()`, and `damping` in `0` to `0.95`.
 #valtype
 #derive(Eq, Debug)
 pub struct StereoDelayConfig {
@@ -78,7 +78,7 @@ pub fn StereoDelayConfig::StereoDelayConfig(
 ) -> StereoDelayConfig raise DspValueError {
   guard is_finite_positive(left_beats) else { raise InvalidRatio(left_beats) }
   guard is_finite_positive(right_beats) else { raise InvalidRatio(right_beats) }
-  guard feedback >= 0.0 && feedback <= max_feedback_amount() else {
+  guard feedback >= 0.0 && feedback <= FeedbackAmount::max() else {
     raise InvalidFeedbackAmount(feedback)
   }
   guard damping >= 0.0 && damping <= 0.95 else { raise InvalidDamping(damping) }

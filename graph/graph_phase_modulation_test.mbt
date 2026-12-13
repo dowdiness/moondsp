@@ -119,7 +119,7 @@ fn pm_network_holds(seed : Int32) -> Bool raise {
 /// An oscillator whose frequency is an audio-rate signal, a swept LFO,
 /// with or without a constant phase offset: every sample, its step is the
 /// `Float` frequency times the `Float` sample period, converted by
-/// `PhaseStep::of_float_turns`.
+/// `PhaseStep::from_float_turns`.
 fn audio_rate_frequency_holds(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let lfo_hz = gen.between(-200.0, 200.0)
@@ -142,7 +142,7 @@ fn audio_rate_frequency_holds(seed : Int32) -> Bool raise {
   let wanted = Array::makei(total, _ => {
     let freq = lfo.tick_sine(step=pm_step(lfo_hz)) * Float::from_double(span) +
       Float::from_double(centre)
-    let step = @dsp.PhaseStep::of_float_turns(freq * period)
+    let step = @dsp.PhaseStep::from_float_turns(freq * period)
     let sample = match turns {
       None => osc.tick_waveform(waveform~, step~)
       Some(turns) =>

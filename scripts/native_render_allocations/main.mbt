@@ -668,9 +668,9 @@ fn probe_double_voice_parts() -> Double {
     let waveform = waveforms[b % 4]
     for _ in 0..<128 {
       let modulation = modulator.tick_sine(
-        step=@dsp.PhaseStep::of_float_turns(ramp.tick()),
+        step=@dsp.PhaseStep::from_float_turns(ramp.tick()),
       )
-      let lfo_step = @dsp.PhaseStep::of_float_turns(modulation * 0.01)
+      let lfo_step = @dsp.PhaseStep::from_float_turns(modulation * 0.01)
       sum = sum +
         osc
         .tick_sine_offset(step=smoother.tick(), phase_offset_turns=modulation)

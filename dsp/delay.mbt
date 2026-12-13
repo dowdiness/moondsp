@@ -54,7 +54,7 @@ fn is_delay_samples(samples : Int32, capacity : Int32) -> Bool {
 
 ///|
 /// A delay line's feedback amount, within the stable range of
-/// `max_feedback_amount()` either side of 0.
+/// `FeedbackAmount::max()` either side of 0.
 #valtype
 pub struct FeedbackAmount {
   priv amount : Double
@@ -81,7 +81,7 @@ pub fn FeedbackAmount::from_valid(amount : Double) -> FeedbackAmount {
 ///|
 /// Whether `FeedbackAmount(amount)` accepts `amount`.
 pub fn FeedbackAmount::is_valid(amount : Double) -> Bool {
-  amount >= -max_feedback_amount() && amount <= max_feedback_amount()
+  amount >= -FeedbackAmount::max() && amount <= FeedbackAmount::max()
 }
 
 ///|
@@ -243,6 +243,9 @@ fn delayed_read_pos(
 }
 
 ///|
-pub fn max_feedback_amount() -> Double {
+
+///|
+/// Maximum stable feedback magnitude (`0.99`).
+pub fn FeedbackAmount::max() -> Double {
   0.99
 }

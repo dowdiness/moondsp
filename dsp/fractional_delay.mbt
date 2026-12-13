@@ -42,7 +42,7 @@
 ///   time or hitting the `[0, capacity]` / `[1, capacity]` clamps still cause
 ///   discontinuities, so control-rate changes should be smoothed with a
 ///   `Ramp`. Feedback is bounded to
-///   `[-max_feedback_amount(), max_feedback_amount()]` (`±0.99`) via
+///   `[-FeedbackAmount::max(), FeedbackAmount::max()]` (`±0.99`) via
 ///   `FeedbackAmount`, keeping the feedback loop BIBO-stable for finite inputs.
 /// - **Precision**: Signals and history are binary32. Delay positions,
 ///   interpolation and feedback sums use `Double`; the returned tap and the
@@ -71,7 +71,7 @@ pub fn FractionalDelaySamples::FractionalDelaySamples(
   samples~ : Double,
   capacity~ : Int32,
 ) -> FractionalDelaySamples raise DspValueError {
-  guard FractionalDelaySamples::is_valid(samples~, capacity~) else {
+  guard is_fractional_delay_samples(samples, capacity) else {
     raise InvalidFractionalDelaySamples(samples, capacity)
   }
   { samples, capacity, }
@@ -84,19 +84,14 @@ pub fn FractionalDelaySamples::from_valid(
   samples~ : Double,
   capacity~ : Int32,
 ) -> FractionalDelaySamples {
-  guard FractionalDelaySamples::is_valid(samples~, capacity~) else {
+  guard is_fractional_delay_samples(samples, capacity) else {
     abort("fractional delay samples do not fit the capacity")
   }
   { samples, capacity, }
 }
 
 ///|
-/// Whether `FractionalDelaySamples(samples~, capacity~)` accepts `samples` and
-/// `capacity`.
-pub fn FractionalDelaySamples::is_valid(
-  samples~ : Double,
-  capacity~ : Int32,
-) -> Bool {
+fn is_fractional_delay_samples(samples : Double, capacity : Int32) -> Bool {
   capacity >= 1 &&
   is_finite(samples) &&
   samples >= 0.0 &&

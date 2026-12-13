@@ -49,8 +49,8 @@ fn harmonic_and_alias_energy(
 
 ///|
 test "PulseWidth validates bounds and rejects out-of-range or non-finite values" {
-  assert_eq(@dsp.min_pulse_width(), 0.01)
-  assert_eq(@dsp.max_pulse_width(), 0.99)
+  assert_eq(@dsp.PulseWidth::min(), 0.01)
+  assert_eq(@dsp.PulseWidth::max(), 0.99)
   assert_eq(@dsp.PulseWidth::center().value(), 0.5)
   assert_eq(@dsp.PulseWidth(0.5).value(), 0.5)
   // A width is truncated to whole units of 2⁻³² turn, but kept at least
@@ -60,11 +60,6 @@ test "PulseWidth validates bounds and rejects out-of-range or non-finite values"
     let value = @dsp.PulseWidth(width).value()
     assert_true(value <= width && value > width - 0x1.0p-32)
   }
-  assert_true(@dsp.PulseWidth::is_valid(0.5))
-  assert_false(@dsp.PulseWidth::is_valid(0.0))
-  assert_false(@dsp.PulseWidth::is_valid(1.0))
-  assert_false(@dsp.PulseWidth::is_valid(@double.not_a_number))
-
   for
     bad in [
       0.0, 0.0099, 0.9901, 1.0, -0.5, 2.0, @double.not_a_number, @double.infinity,
@@ -79,8 +74,8 @@ test "PulseWidth validates bounds and rejects out-of-range or non-finite values"
 
 ///|
 test "PulseWidth::clamped and PulseWidth::from_valid handle edge inputs" {
-  let lowest = @dsp.PulseWidth(@dsp.min_pulse_width())
-  let highest = @dsp.PulseWidth(@dsp.max_pulse_width())
+  let lowest = @dsp.PulseWidth(@dsp.PulseWidth::min())
+  let highest = @dsp.PulseWidth(@dsp.PulseWidth::max())
   assert_eq(@dsp.PulseWidth::from_valid(0.25).value(), 0.25)
   assert_eq(@dsp.PulseWidth::clamped(0.5).value(), 0.5)
   assert_eq(@dsp.PulseWidth::clamped(0.0), lowest)
@@ -578,12 +573,12 @@ test "prop: a pulse width's value makes the same width, in [0.01, 0.99]" {
   @qc.quick_check_fn((bits : UInt64) => {
     try {
       let width = match bits % 4UL {
-        0UL => @dsp.min_pulse_width()
-        1UL => @dsp.max_pulse_width()
+        0UL => @dsp.PulseWidth::min()
+        1UL => @dsp.PulseWidth::max()
         _ => 0.01 + (bits >> 2).to_double() * 0x1.0p-64 * 0.98
       }
       let pw = @dsp.PulseWidth::from_valid(width)
-      @dsp.PulseWidth::is_valid(pw.value()) && @dsp.PulseWidth(pw.value()) == pw
+      @dsp.PulseWidth(pw.value()) == pw
     } catch {
       _ => false
     }
@@ -628,9 +623,9 @@ test "prop: a phase offset reads every waveform, the pulse at its own width, as 
 ///|
 test "every band-limited waveform reads its edges within its bound at the extreme steps" {
   let widths = [
-    @dsp.PulseWidth(@dsp.min_pulse_width()),
+    @dsp.PulseWidth(@dsp.PulseWidth::min()),
     @dsp.PulseWidth::center(),
-    @dsp.PulseWidth(@dsp.max_pulse_width()),
+    @dsp.PulseWidth(@dsp.PulseWidth::max()),
   ]
   for step in [0, 1, -1, 2147483647, -2147483648, 4800000, -4800000] {
     for pw in widths {

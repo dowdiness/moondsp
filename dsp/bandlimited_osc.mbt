@@ -3,13 +3,13 @@
 ///
 /// Keeping duty cycles away from 0.0 and 1.0 prevents the pulse wave from
 /// collapsing to pure DC under modulation.
-pub fn min_pulse_width() -> Double {
+pub fn PulseWidth::min() -> Double {
   0.01
 }
 
 ///|
 /// Maximum supported pulse width (99% duty cycle).
-pub fn max_pulse_width() -> Double {
+pub fn PulseWidth::max() -> Double {
   0.99
 }
 
@@ -30,15 +30,14 @@ pub struct PulseWidth {
 }
 
 ///|
-/// Whether `PulseWidth(width)` accepts `width`.
-pub fn PulseWidth::is_valid(width : Double) -> Bool {
-  width >= min_pulse_width() && width <= max_pulse_width()
+fn is_pulse_width(width : Double) -> Bool {
+  width >= PulseWidth::min() && width <= PulseWidth::max()
 }
 
 ///|
 /// Construct a validated `PulseWidth` in [0.01, 0.99].
 pub fn PulseWidth::PulseWidth(width : Double) -> PulseWidth raise DspValueError {
-  guard PulseWidth::is_valid(width) else { raise InvalidPulseWidth(width) }
+  guard is_pulse_width(width) else { raise InvalidPulseWidth(width) }
   width_of_turns(width)
 }
 
@@ -46,7 +45,7 @@ pub fn PulseWidth::PulseWidth(width : Double) -> PulseWidth raise DspValueError 
 /// `PulseWidth(width)` for `width` known to be in [0.01, 0.99], without
 /// raising; aborts otherwise.
 pub fn PulseWidth::from_valid(width : Double) -> PulseWidth {
-  guard PulseWidth::is_valid(width) else { abort("not a pulse width") }
+  guard is_pulse_width(width) else { abort("not a pulse width") }
   width_of_turns(width)
 }
 
@@ -59,7 +58,7 @@ pub fn PulseWidth::clamped(width : Double) -> PulseWidth {
   if width.is_nan() {
     PulseWidth::center()
   } else {
-    width_of_turns(width.max(min_pulse_width()).min(max_pulse_width()))
+    width_of_turns(width.max(PulseWidth::min()).min(PulseWidth::max()))
   }
 }
 

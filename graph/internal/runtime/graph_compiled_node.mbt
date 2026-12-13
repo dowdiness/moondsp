@@ -67,7 +67,7 @@ priv enum CompiledNode {
   Mix(left~ : Int32, right~ : Int32)
   Clip(input~ : Int32, channels~ : Channels, mut threshold~ : Float)
   Output(input~ : Int32, channels~ : Channels)
-  Pan(input~ : Int32, mut left_gain~ : Float, mut right_gain~ : Float)
+  Pan(input~ : Int32, mut gains~ : @dsp.StereoGains)
   StereoMixDown(input~ : Int32)
 }
 
@@ -102,7 +102,7 @@ fn compile_node(
           input=lanes[0],
           freq_node=input,
           phase=phase.map(_ => lanes[1]),
-          step=@dsp.PhaseStep::of_float_turns(0.0),
+          step=@dsp.PhaseStep::from_float_turns(0.0),
           sounding=false,
           waveform~,
           osc=Oscillator(),
@@ -168,10 +168,8 @@ fn compile_node(
     Clip(threshold~, ..) =>
       Clip(input=lanes[0], channels~, threshold=Float::from_double(threshold))
     Output(_) => Output(input=lanes[0], channels~)
-    Pan(position~, ..) => {
-      let gains = @dsp.PanPosition::from_valid(position).gains()
-      Pan(input=lanes[0], left_gain=gains.left, right_gain=gains.right)
-    }
+    Pan(position~, ..) =>
+      Pan(input=lanes[0], gains=@dsp.PanPosition::from_valid(position).gains())
     StereoMixDown(_) => StereoMixDown(input=lanes[0])
   }
 }
@@ -271,11 +269,8 @@ fn CompiledNode::assign(
     (Gain(_) as node, Gain) => node.amount = Float::from_double(value)
     (EnvelopeGain(_) as node, Gain) => node.amount = Float::from_double(value)
     (Clip(_) as node, Threshold) => node.threshold = Float::from_double(value)
-    (Pan(_) as node, Position) => {
-      let gains = @dsp.PanPosition::from_valid(value).gains()
-      node.left_gain = gains.left
-      node.right_gain = gains.right
-    }
+    (Pan(_) as node, Position) =>
+      node.gains = @dsp.PanPosition::from_valid(value).gains()
     _ => abort("a parameter its node does not have")
   }
 }

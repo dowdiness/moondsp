@@ -212,24 +212,10 @@ test "fractional delay validation rejects NaN, Inf, negative, and out-of-range v
   let pos_inf = 1.0 / 0.0
   let neg_inf = -1.0 / 0.0
 
-  assert_false(@dsp.FractionalDelaySamples::is_valid(samples=nan, capacity=8))
-  assert_false(
-    @dsp.FractionalDelaySamples::is_valid(samples=pos_inf, capacity=8),
-  )
-  assert_false(
-    @dsp.FractionalDelaySamples::is_valid(samples=neg_inf, capacity=8),
-  )
-  assert_false(
-    @dsp.FractionalDelaySamples::is_valid(samples=-0.001, capacity=8),
-  )
-  assert_false(@dsp.FractionalDelaySamples::is_valid(samples=8.001, capacity=8))
-  assert_false(@dsp.FractionalDelaySamples::is_valid(samples=0.0, capacity=0))
-  assert_false(@dsp.FractionalDelaySamples::is_valid(samples=0.0, capacity=-4))
-
-  assert_true(@dsp.FractionalDelaySamples::is_valid(samples=0.0, capacity=1))
-  assert_true(@dsp.FractionalDelaySamples::is_valid(samples=1.0, capacity=1))
-  assert_true(@dsp.FractionalDelaySamples::is_valid(samples=3.75, capacity=8))
-  assert_true(@dsp.FractionalDelaySamples::is_valid(samples=8.0, capacity=8))
+  ignore(@dsp.FractionalDelaySamples(samples=0.0, capacity=1))
+  ignore(@dsp.FractionalDelaySamples(samples=1.0, capacity=1))
+  ignore(@dsp.FractionalDelaySamples(samples=3.75, capacity=8))
+  ignore(@dsp.FractionalDelaySamples(samples=8.0, capacity=8))
 
   assert_invalid_fractional_delay(nan, 8)
   assert_invalid_fractional_delay(pos_inf, 8)

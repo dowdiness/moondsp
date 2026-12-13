@@ -90,7 +90,7 @@ pub fn PhaseStep::from_valid(
 /// The step of `turns` per sample computed on the audio path in `Float`
 /// (a frequency that is a signal), by the same rule. NaN or an infinity is
 /// a zero step, so the phase holds.
-pub fn PhaseStep::of_float_turns(turns : Float) -> PhaseStep {
+pub fn PhaseStep::from_float_turns(turns : Float) -> PhaseStep {
   match units_of_turns(turns) {
     Some(units) => { units: units.reinterpret_as_int(), }
     None => { units: 0, }

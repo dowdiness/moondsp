@@ -21,13 +21,7 @@ pub fn[T : ArithSym] map_bipolar(T, min~ : Double, max~ : Double) -> T
 
 pub fn[T : ArithSym] map_unit(T, min~ : Double, max~ : Double) -> T
 
-pub fn max_feedback_amount() -> Double
-
-pub fn max_pulse_width() -> Double
-
 pub fn midi_to_hz(Double) -> Double
-
-pub fn min_pulse_width() -> Double
 
 pub fn mixdown_sample(Float, Float) -> Float
 
@@ -215,6 +209,7 @@ pub struct FeedbackAmount {
 pub fn FeedbackAmount::FeedbackAmount(Double) -> Self raise DspValueError
 pub fn FeedbackAmount::from_valid(Double) -> Self
 pub fn FeedbackAmount::is_valid(Double) -> Bool
+pub fn FeedbackAmount::max() -> Double
 
 pub struct FractionalDelayLine {
   // private fields
@@ -240,7 +235,6 @@ pub struct FractionalDelaySamples {
 }
 pub fn FractionalDelaySamples::FractionalDelaySamples(samples~ : Double, capacity~ : Int32) -> Self raise DspValueError
 pub fn FractionalDelaySamples::from_valid(samples~ : Double, capacity~ : Int32) -> Self
-pub fn FractionalDelaySamples::is_valid(samples~ : Double, capacity~ : Int32) -> Bool
 
 #derive(Compare, Eq, @debug.Debug)
 pub struct FrequencyRatio {
@@ -321,10 +315,10 @@ pub struct PhaseStep {
   // private fields
 }
 pub fn PhaseStep::freq_hz(Self, SampleRate) -> Double
+pub fn PhaseStep::from_float_turns(Float) -> Self
 pub fn PhaseStep::from_hz(Double, SampleRate) -> Self raise DspValueError
+pub fn PhaseStep::from_midi(@pitch.MidiNote, SampleRate) -> Self
 pub fn PhaseStep::from_valid(Double, SampleRate) -> Self
-pub fn PhaseStep::of_float_turns(Float) -> Self
-pub fn PhaseStep::of_midi(@pitch.MidiNote, SampleRate) -> Self
 pub fn PhaseStep::scale(Self, FrequencyRatio) -> Self
 pub fn PhaseStep::turns(Self) -> Double
 
@@ -336,7 +330,8 @@ pub fn PulseWidth::PulseWidth(Double) -> Self raise DspValueError
 pub fn PulseWidth::center() -> Self
 pub fn PulseWidth::clamped(Double) -> Self
 pub fn PulseWidth::from_valid(Double) -> Self
-pub fn PulseWidth::is_valid(Double) -> Bool
+pub fn PulseWidth::max() -> Double
+pub fn PulseWidth::min() -> Double
 pub fn PulseWidth::value(Self) -> Double
 
 pub struct QFactor {
