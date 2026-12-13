@@ -269,6 +269,7 @@ fn PlaySource::admit(
   {
     source: self,
     playable: {
+      catalog: self.catalog,
       material,
       bpm: self.bpm(),
       delay: self.delay(),

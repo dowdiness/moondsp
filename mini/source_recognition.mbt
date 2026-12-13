@@ -118,7 +118,8 @@ fn Parser::record_literal_facts(
   notation : QuotedNotation,
 ) -> Unit {
   let (literal_kind, atom_kind, complete_words) = match kind {
-    Sound => ("drum", "sound", notation.complete_words(sound_names()))
+    Sound =>
+      ("drum", "sound", notation.complete_words(sound_names(self.catalog)))
     Note => ("note", "note", notation.complete_words(pitches()))
     Chord => ("chord", "chord", notation.complete_words(chord_names()))
   }
@@ -412,8 +413,11 @@ fn Parser::recognize_song_sections(
 }
 
 ///|
-fn recognize_mini_source(input : String) -> SourceRecognition {
-  let parser = Parser(input)
+fn recognize_mini_source(
+  input : String,
+  catalog~ : @sound.Catalog,
+) -> SourceRecognition {
+  let parser = Parser(input, catalog~)
   parser.recognition = true
   let definitions : Array[RecognizedDefinition] = []
   let references : Array[RecognizedReference] = []

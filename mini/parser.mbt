@@ -24,6 +24,7 @@
 ///|
 priv struct Parser {
   input : String
+  catalog : @sound.Catalog
   mut pos : Int32
   bindings : Map[String, MiniDefinition]
   warnings : Array[SourceWarning]
@@ -38,9 +39,14 @@ priv struct Parser {
 }
 
 ///|
-fn Parser::Parser(input : String, solo_sources? : SoloSources) -> Parser {
+fn Parser::Parser(
+  input : String,
+  solo_sources? : SoloSources,
+  catalog~ : @sound.Catalog,
+) -> Parser {
   {
     input,
+    catalog,
     pos: 0,
     bindings: Map([]),
     warnings: [],
@@ -550,7 +556,7 @@ fn Parser::parse_bindings(
     // Resolve before checking the terminator to preserve diagnostic precedence.
     // Compile unused declarations too; publish a name only after success.
     let expr = self.parse_syntax_expr()
-    let syntax = resolve_mini_expr(expr, self.bindings, self.warnings)
+    let syntax = self.resolve_mini_expr(expr)
     let name_span = self.last_binding_span
     self.skip_whitespace()
     self.expect_char(';')

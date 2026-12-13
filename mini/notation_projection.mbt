@@ -178,11 +178,16 @@ fn projection_node_json(node : NotationProjectionNode) -> Json {
 pub fn project_notation_nodes(
   kind : String,
   content : String,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> Json raise SourceProblem {
   guard content.length() <= 8192 else { raise OverLimit(Length) }
   match kind {
     "drum" =>
-      project_notation(content, sound_names(), MiniDocBuilder::sound_name_doc)
+      project_notation(
+        content,
+        sound_names(catalog),
+        MiniDocBuilder::sound_name_doc,
+      )
     "note" => project_notation(content, pitches(), MiniDocBuilder::pitch_doc)
     "chord" =>
       project_notation(content, chord_names(), MiniDocBuilder::chord_name_doc)

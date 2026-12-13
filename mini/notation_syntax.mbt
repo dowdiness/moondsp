@@ -60,10 +60,10 @@ fn SoundName::sound(self : SoundName) -> @sound.Sound {
 }
 
 ///|
-fn SoundName::parse(name : String) -> SoundName? {
+fn SoundName::parse(name : String, catalog : @sound.Catalog) -> SoundName? {
   match @sound.Drum::parse(name) {
     Some(drum) => Some(Drum(drum))
-    None => @sound.Catalog::standard().resolve(name).map(sample => Sample(sample))
+    None => catalog.resolve(name).map(sample => Sample(sample))
   }
 }
 
@@ -83,13 +83,19 @@ fn VoiceName::name(self : VoiceName) -> String {
 }
 
 ///|
-fn sound_names() -> NotationVocabulary[SoundName] {
-  { read_word: NotationCursor::read_sound_name, random_drop: Allowed, }
+fn sound_names(catalog : @sound.Catalog) -> NotationVocabulary[SoundName] {
+  {
+    read_word: cursor => cursor.read_sound_name(catalog),
+    random_drop: Allowed,
+  }
 }
 
 ///|
-fn voice_names() -> NotationVocabulary[VoiceName] {
-  { read_word: NotationCursor::read_voice_name, random_drop: Allowed, }
+fn voice_names(catalog : @sound.Catalog) -> NotationVocabulary[VoiceName] {
+  {
+    read_word: cursor => cursor.read_voice_name(catalog),
+    random_drop: Allowed,
+  }
 }
 
 ///|
@@ -639,13 +645,14 @@ fn NotationCursor::read_euclid_arguments(
 ///|
 fn NotationCursor::read_sound_name(
   self : NotationCursor,
+  catalog : @sound.Catalog,
 ) -> SoundName raise SourceProblem {
   let start = self.pos
   let name = self.read_ident()
   guard !name.is_empty() else {
     raise self.mistake(start, "expected sound name")
   }
-  match SoundName::parse(name) {
+  match SoundName::parse(name, catalog) {
     Some(sound) => sound
     None => raise self.mistake(start, "unknown drum or sample name '\{name}'")
   }
@@ -654,6 +661,7 @@ fn NotationCursor::read_sound_name(
 ///|
 fn NotationCursor::read_voice_name(
   self : NotationCursor,
+  catalog : @sound.Catalog,
 ) -> VoiceName raise SourceProblem {
   let start = self.pos
   let name = self.read_ident()
@@ -663,7 +671,7 @@ fn NotationCursor::read_voice_name(
   match @sound.Instrument::parse(name) {
     Some(instrument) => Instrument(instrument)
     None =>
-      match @sound.Catalog::standard().resolve(name) {
+      match catalog.resolve(name) {
         Some(sample) => Sample(sample)
         None =>
           raise self.mistake(
@@ -672,6 +680,17 @@ fn NotationCursor::read_voice_name(
           )
       }
   }
+}
+
+///|
+/// Read one unmodified note atom as a sample's recorded MIDI pitch.
+pub fn sample_root(text : String) -> @sound.RootPitch? {
+  let cursor = NotationCursor::{ input: text, offset: 0, pos: 0, }
+  cursor.skip_spaces()
+  let pitch = cursor.read_pitch() catch { _ => return None }
+  cursor.skip_spaces()
+  guard cursor.at_end() else { return None }
+  @sound.RootPitch::from_midi(pitch.midi)
 }
 
 ///|

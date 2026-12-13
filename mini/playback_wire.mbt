@@ -147,6 +147,7 @@ fn wire_span(
 fn decode_source_map(
   value : Json,
   input : String,
+  catalog : @sound.Catalog,
 ) -> SourceMap raise PlaybackWireError {
   guard value is Object(fields) &&
     fields.length() == 5 &&
@@ -168,7 +169,7 @@ fn decode_source_map(
     reference_rows.length() <= input.length() else {
     raise InvalidWire("source map exceeds source bounds")
   }
-  let facts = recognize_mini_source(input)
+  let facts = recognize_mini_source(input, catalog~)
   guard facts.mode is Some(_) &&
     atom_rows.length() == facts.atoms.length() &&
     literal_rows.length() == facts.literals.length() &&
@@ -282,7 +283,10 @@ fn decode_source_map(
 }
 
 ///|
-fn decode_playback_wire(wire : String) -> PlaybackInput raise PlaybackWireError {
+fn decode_playback_wire(
+  wire : String,
+  catalog : @sound.Catalog,
+) -> PlaybackInput raise PlaybackWireError {
   guard wire.length() <= PLAYBACK_WIRE_LIMIT else {
     raise InvalidWire("playback input exceeds wire limit")
   }
@@ -304,7 +308,7 @@ fn decode_playback_wire(wire : String) -> PlaybackInput raise PlaybackWireError 
       guard fields.length() == 2 else {
         raise InvalidWire("unexpected playback input field")
       }
-      PlaybackInput::text(input) catch {
+      PlaybackInput::text(input, catalog~) catch {
         _ => raise InvalidWire("no source identity left for text input")
       }
     }
@@ -318,7 +322,8 @@ fn decode_playback_wire(wire : String) -> PlaybackInput raise PlaybackWireError 
       PlaybackInput(
         input,
         decode_draft_version(version),
-        decode_source_map(sources, input),
+        decode_source_map(sources, input, catalog),
+        catalog,
       )
     }
     Some(_) => raise InvalidWire("invalid playback draft")
@@ -327,11 +332,13 @@ fn decode_playback_wire(wire : String) -> PlaybackInput raise PlaybackWireError 
 
 ///|
 /// Restore a transported capability without minting or inferring source identities.
+/// The receiver supplies the matching project catalog; it is not on the wire.
 /// Compilation still performs strict grammar and runtime admission checks.
 pub fn PlaybackInput::decode_wire(
   wire : String,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> Result[PlaybackInput, String] {
-  try decode_playback_wire(wire) catch {
+  try decode_playback_wire(wire, catalog) catch {
     InvalidWire(message) => Err(message)
   } noraise {
     input => Ok(input)

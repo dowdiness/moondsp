@@ -541,7 +541,7 @@ pub impl ToJson for Instruments with fn to_json(self) {
 }
 
 ///|
-/// A built-in sample name and whether its waveform is generated or recorded.
+/// A sample name and its waveform source.
 pub struct SampleTerm {
   name : String
   description : String
@@ -562,7 +562,7 @@ pub impl ToJson for SampleTerm with fn to_json(self) {
 pub struct Vocabulary {
   drums : Array[Term]
   instruments : Instruments
-  /// Built-in samples, which both `s("…")` and `.s("…")` accept (ADR-0026).
+  /// Built-in and project samples accepted by both `s("…")` and `.s("…")`.
   samples : Array[SampleTerm]
   signals : Array[Term]
   calls : Array[Call]
@@ -580,7 +580,9 @@ pub impl ToJson for Vocabulary with fn to_json(self) {
 }
 
 ///|
-pub fn vocabulary() -> Vocabulary {
+pub fn vocabulary(
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+) -> Vocabulary {
   let default = @sound.Instrument::default()
   let instrument = (instrument : @sound.Instrument) => {
     name: instrument.name(),
@@ -598,7 +600,9 @@ pub fn vocabulary() -> Vocabulary {
       .filter(other => other != default)
       .map(instrument),
     },
-    samples: @sound.Catalog::standard().samples().to_owned().map(sample => {
+    samples: catalog
+    .samples()
+    .map(sample => {
       name: sample.name(),
       description: sample.description(),
       source: sample.source(),

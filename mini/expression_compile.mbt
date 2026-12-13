@@ -139,7 +139,7 @@ fn QuotedNotation::unquoted_signal_span(
   self : QuotedNotation,
   key : @control.Control,
 ) -> MiniSpan? {
-  let parser = Parser(self.text)
+  let parser = Parser(self.text, catalog=@sound.Catalog::empty())
   let value = parser.read_control_value() catch { _ => return None }
   guard value is Signal(signal) &&
     self.text[parser.pos:].trim(chars=" \t\r\n").is_empty() &&
@@ -245,30 +245,27 @@ fn[W] QuotedNotation::parse(
 ///|
 /// Reads the expression's notation and control values and binds its names,
 /// in source order.
-fn resolve_mini_expr(
+fn Parser::resolve_mini_expr(
+  self : Parser,
   expr : MiniExpr,
-  definitions : Map[String, MiniDefinition],
-  warnings : Array[SourceWarning],
 ) -> ResolvedMiniExpr raise SourceProblem {
   let node : ResolvedMiniExprNode = match expr.node {
-    Literal(Sound, quoted) => Sounds(quoted.parse(sound_names()))
+    Literal(Sound, quoted) => Sounds(quoted.parse(sound_names(self.catalog)))
     Literal(Note, quoted) => Notes(quoted.parse(pitches()))
     Literal(Chord, quoted) => Chords(quoted.parse(chord_names()))
     Silence => Silence
     Stack(children) =>
-      Stack(
-        children.map(child => resolve_mini_expr(child, definitions, warnings)),
-      )
+      Stack(children.map(child => self.resolve_mini_expr(child)))
     Apply(child, transform) => {
-      let child = resolve_mini_expr(child, definitions, warnings)
-      Apply(child, read_transform_controls(transform, warnings))
+      let child = self.resolve_mini_expr(child)
+      Apply(child, read_transform_controls(transform, self.warnings))
     }
     Instruments(child, quoted) => {
-      let child = resolve_mini_expr(child, definitions, warnings)
-      Instruments(child, quoted.parse(voice_names()), quoted.at)
+      let child = self.resolve_mini_expr(child)
+      Instruments(child, quoted.parse(voice_names(self.catalog)), quoted.at)
     }
     Reference(name) =>
-      match unique_definition(definitions.get(name).iter(), false) {
+      match unique_definition(self.bindings.get(name).iter(), false) {
         Ok(definition) => Reference(name, definition)
         Err(_) =>
           raise Mistake(

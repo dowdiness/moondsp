@@ -118,8 +118,11 @@ fn played_on(event : @score.ScoreEvent, voice : VoiceName) -> @score.ScoreEvent 
 /// The methods that may follow `receiver`, a pattern or `song(…)` after the
 /// `let` bindings it uses. Code that does not compile takes none. A signal's
 /// methods do not depend on the signal, so they are its position's calls.
-pub fn methods_after(receiver : String) -> Array[Call] {
-  let parser = Parser(receiver)
+pub fn methods_after(
+  receiver : String,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+) -> Array[Call] {
+  let parser = Parser(receiver, catalog~)
   let builder = MiniDocBuilder()
   (fn() raise SourceProblem {
     parser.parse_bindings(builder)
@@ -136,11 +139,7 @@ pub fn methods_after(receiver : String) -> Array[Call] {
       }
       None => {
         let score = compile_score(
-          resolve_mini_expr(
-            parser.parse_syntax_expr(),
-            parser.bindings,
-            parser.warnings,
-          ),
+          parser.resolve_mini_expr(parser.parse_syntax_expr()),
           builder,
         )
         parser.expect_end()

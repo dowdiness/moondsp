@@ -32,8 +32,9 @@ pub extend CaptureError with Debug::{to_repr}
 pub fn capture_pattern(
   input : String,
   window : @pattern.QueryWindow,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> PatternSlice raise CaptureError {
-  let source = parse_source(input) catch {
+  let source = parse_source(input, catalog~) catch {
     problem => raise InvalidSource(problem)
   }
   guard source.body() is Pattern(doc) else { raise UnsupportedSong }

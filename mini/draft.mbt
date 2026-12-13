@@ -591,11 +591,12 @@ fn SourceMap::resolve_reference(
 }
 
 ///|
-/// Frozen authoring input: text, its Draft version, and the source map its
+/// Frozen authoring input: text, its catalog, Draft version, and the source map its
 /// events take their origins from. It contains no runtime closure or
 /// serialized AST.
 pub struct PlaybackInput {
   priv input : String
+  priv catalog : @sound.Catalog
   priv at : DraftVersion
   priv sources : SourceMap
 }
@@ -605,8 +606,9 @@ fn PlaybackInput::PlaybackInput(
   input : String,
   at : DraftVersion,
   sources : SourceMap,
+  catalog : @sound.Catalog,
 ) -> PlaybackInput {
-  { input, at, sources, }
+  { input, at, sources, catalog, }
 }
 
 ///|
@@ -616,9 +618,10 @@ fn PlaybackInput::PlaybackInput(
 /// `compile`.
 pub fn PlaybackInput::text(
   input : String,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> PlaybackInput raise DraftEditError {
-  let (at, _, sources) = fresh_sources(input, next_text_epoch())
-  PlaybackInput(input, at, sources)
+  let (at, _, sources) = fresh_sources(input, next_text_epoch(), catalog)
+  PlaybackInput(input, at, sources, catalog)
 }
 
 ///|
@@ -637,7 +640,9 @@ pub fn PlaybackInput::playable_within(
   self : PlaybackInput,
   window : @pattern.QueryWindow,
 ) -> Playable raise SourceProblem {
-  parse_source(self.input, origins=self.sources).admit(window).playable
+  parse_source(self.input, origins=self.sources, catalog=self.catalog).admit(
+    window,
+  ).playable
 }
 
 ///|
@@ -652,6 +657,7 @@ pub enum AdmittedMaterial {
 /// Material a player querying at most `window` per block can afford, the
 /// tempo its source declares, and the outline of its song parts.
 pub struct Playable {
+  catalog : @sound.Catalog
   priv material : AdmittedMaterial
   priv bpm : Double
   priv delay : DelayConfig
@@ -706,7 +712,7 @@ pub fn Playable::warnings(self : Playable) -> Array[SourceWarning] {
 pub fn PlaybackInput::lower(
   self : PlaybackInput,
 ) -> CompiledMaterial raise SourceProblem {
-  parse_source(self.input, origins=self.sources).lower()
+  parse_source(self.input, origins=self.sources, catalog=self.catalog).lower()
 }
 
 ///|
@@ -750,6 +756,7 @@ fn lowering(error : @pattern.PatternDocError) -> SourceProblem {
 /// Playback acceptance and run eligibility belong to the caller, not this owner.
 pub struct Draft {
   priv mut input : String
+  priv mut catalog : @sound.Catalog
   priv mut at : DraftVersion
   priv mut mode : MiniSourceMode?
   priv mut sources : SourceMap
@@ -814,11 +821,14 @@ fn DraftAnalysis::parse(self : DraftAnalysis) -> DraftParse {
 }
 
 ///|
-fn draft_recognize(input : String) -> SourceRecognition? {
+fn draft_recognize(
+  input : String,
+  catalog : @sound.Catalog,
+) -> SourceRecognition? {
   if input.length() > DRAFT_SOURCE_LIMIT {
     None
   } else {
-    Some(recognize_mini_source(input))
+    Some(recognize_mini_source(input, catalog~))
   }
 }
 
@@ -844,9 +854,10 @@ fn draft_parse(
   input : String,
   at : DraftVersion,
   sources : SourceMap,
+  catalog : @sound.Catalog,
 ) -> DraftParse {
   // Text too long to track is too long to parse, which refuses it.
-  try parse_source(input, origins=sources) catch {
+  try parse_source(input, origins=sources, catalog~) catch {
     problem => Unparsable(DraftDiagnostic(at, problem))
   } noraise {
     source => Parsed(source)
@@ -890,8 +901,11 @@ fn draft_verdict(
 ///|
 /// Draft checks syntax; `check_playback_within` adds the
 /// player's limits once the player is known.
-pub fn Draft::Draft(input : String) -> Draft raise DraftEditError {
-  Draft::starting_with(input, None)
+pub fn Draft::Draft(
+  input : String,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+) -> Draft raise DraftEditError {
+  Draft::starting_with(input, None, catalog)
 }
 
 ///|
@@ -899,8 +913,9 @@ pub fn Draft::Draft(input : String) -> Draft raise DraftEditError {
 fn fresh_sources(
   input : String,
   epoch : @identity.SourceEpoch,
+  catalog : @sound.Catalog,
 ) -> (DraftVersion, MiniSourceMode?, SourceMap) raise DraftEditError {
-  let facts = draft_recognize(input)
+  let facts = draft_recognize(input, catalog)
   let mode = draft_tracking(facts, Some(Pattern))
   let empty = SourceMap::empty(epoch)
   let sources = match facts {
@@ -914,14 +929,15 @@ fn fresh_sources(
 fn Draft::starting_with(
   input : String,
   query_window : @pattern.QueryWindow?,
+  catalog : @sound.Catalog,
 ) -> Draft raise DraftEditError {
-  let (at, mode, sources) = fresh_sources(input, next_draft_epoch())
+  let (at, mode, sources) = fresh_sources(input, next_draft_epoch(), catalog)
   let analysis = draft_analysis(
-    draft_parse(input, at, sources),
+    draft_parse(input, at, sources, catalog),
     at,
     query_window,
   )
-  { input, at, mode, sources, analysis, }
+  { input, at, mode, sources, analysis, catalog, }
 }
 
 ///|
@@ -1011,16 +1027,14 @@ fn draft_apply_edits(text : String, edits : Array[TextEdit]) -> String {
 }
 
 ///|
-fn Draft::edit_checked(
+fn Draft::advance(
   self : Draft,
-  tx : EditTransaction,
+  input : String,
+  edits : Array[TextEdit],
+  catalog : @sound.Catalog,
 ) -> DraftState raise DraftEditError {
-  guard tx.base == self.at else { raise WrongBase }
-  let edits = draft_validate_edits(self.input, tx.edits)
-  guard !edits.is_empty() else { return self.state() }
   guard self.at.revision < DRAFT_IDENTITY_MAX else { raise IdentityExhausted }
-  let input = draft_apply_edits(self.input, edits)
-  let facts = draft_recognize(input)
+  let facts = draft_recognize(input, catalog)
   let mode = draft_tracking(facts, self.mode)
   let baseline = if mode == self.mode {
     self.sources
@@ -1033,12 +1047,13 @@ fn Draft::edit_checked(
   }
   let at = DraftVersion(self.at.epoch, self.at.revision + 1L)
   let analysis = draft_analysis(
-    draft_parse(input, at, sources),
+    draft_parse(input, at, sources, catalog),
     at,
     self.analysis.query_window(),
   )
   // Commit only after all validation and checked identity allocation succeeded.
   self.input = input
+  self.catalog = catalog
   self.at = at
   self.mode = mode
   self.sources = sources
@@ -1051,10 +1066,36 @@ pub fn Draft::edit(
   self : Draft,
   transaction : EditTransaction,
 ) -> Result[DraftState, DraftEditError] {
-  try self.edit_checked(transaction) catch {
+  guard transaction.base == self.at else { return Err(WrongBase) }
+  try {
+    let edits = draft_validate_edits(self.input, transaction.edits)
+    guard !edits.is_empty() else { return Ok(self.state()) }
+    Ok(self.advance(draft_apply_edits(self.input, edits), edits, self.catalog))
+  } catch {
     error => Err(error)
-  } noraise {
-    state => Ok(state)
+  }
+}
+
+///|
+pub fn Draft::catalog(self : Draft) -> @sound.Catalog {
+  self.catalog
+}
+
+///|
+/// New names can reveal atoms in a damaged literal. Recognize the unchanged
+/// text again, preserving the identities of already represented origins.
+pub fn Draft::extend_catalog(
+  self : Draft,
+  next : @sound.Catalog,
+) -> Result[DraftState, DraftEditError] {
+  guard next.extends_layout(self.catalog) else {
+    return Err(InvalidEdit("sample catalog must extend the current layout"))
+  }
+  if next.samples().length() == self.catalog.samples().length() {
+    return Ok(self.state())
+  }
+  Ok(self.advance(self.input, [], next)) catch {
+    error => Err(error)
   }
 }
 
@@ -1064,7 +1105,9 @@ pub fn Draft::reset(
   self : Draft,
   input : String,
 ) -> Result[DraftState, DraftEditError] {
-  try Draft::starting_with(input, self.analysis.query_window()) catch {
+  try
+    Draft::starting_with(input, self.analysis.query_window(), self.catalog)
+  catch {
     error => Err(error)
   } noraise {
     fresh => {
@@ -1084,7 +1127,7 @@ pub fn Draft::prepare_playback(
 ) -> Result[PlaybackInput, DraftDiagnostic] {
   match self.analysis.diagnostic() {
     Some(diagnostic) => Err(diagnostic)
-    None => Ok(PlaybackInput(self.input, self.at, self.sources))
+    None => Ok(PlaybackInput(self.input, self.at, self.sources, self.catalog))
   }
 }
 
