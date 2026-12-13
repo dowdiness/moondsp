@@ -354,7 +354,7 @@ test "fractional delay process and process_modulated respect slice length" {
   let mod_delay = fractional_delay_line(8, 1.0)
   let sig = @dsp.AudioBuffer::wrap([1.0, 2.0, 3.0, 4.0, 5.0])
   let delays = @dsp.AudioBuffer::wrap([0.0, 1.0, 1.5])
-  mod_delay.process_modulated_in_place(sig.mut_view(), delays.view())
+  mod_delay.process_modulated_in_place(sig.mut_view(), delays=delays.view())
   // i=0: d=0.0 -> 1.0 (writes 1.0)
   // i=1: d=1.0 -> 1.0 (writes 2.0)
   // i=2: d=1.5 -> 0.5*2.0 + 0.5*1.0 = 1.5 (writes 3.0)

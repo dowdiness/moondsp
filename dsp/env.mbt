@@ -61,7 +61,7 @@ pub fn StageTime::seconds(
 ///|
 /// `StageTime::seconds(seconds, sample_rate)` for `seconds` known to be a stage
 /// time at `sample_rate`, without raising; aborts otherwise.
-pub fn StageTime::assume_valid(
+pub fn StageTime::assume_valid_seconds(
   seconds : Double,
   sample_rate : SampleRate,
 ) -> StageTime {

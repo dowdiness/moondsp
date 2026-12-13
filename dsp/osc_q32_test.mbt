@@ -81,7 +81,7 @@ test "a Float step truncates as a Double one on both sides of half a turn" {
 ///|
 /// The step of `turns` per sample, converted in `Double`.
 fn double_step(turns : Double) -> @dsp.PhaseStep {
-  @dsp.PhaseStep::assume_valid(turns, one_hz())
+  @dsp.PhaseStep::assume_valid_hz(turns, one_hz())
 }
 
 ///|

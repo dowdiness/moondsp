@@ -78,7 +78,7 @@ pub fn PhaseStep::from_hz(
 ///|
 /// `PhaseStep::from_hz(freq_hz, sample_rate)` for `freq_hz` known to be finite,
 /// without raising; aborts otherwise.
-pub fn PhaseStep::assume_valid(
+pub fn PhaseStep::assume_valid_hz(
   freq_hz : Double,
   sample_rate : SampleRate,
 ) -> PhaseStep {
@@ -201,14 +201,6 @@ pub fn FrequencyRatio::FrequencyRatio(
 }
 
 ///|
-/// `FrequencyRatio(value)` for `value` known to be finite, without raising;
-/// aborts otherwise.
-pub fn FrequencyRatio::assume_valid(value : Double) -> FrequencyRatio {
-  guard is_finite(value) else { abort("not a frequency ratio") }
-  { value, }
-}
-
-///|
 /// Generate one sample for the selected waveform at the oscillator's phase
 /// and advance the phase by `step`.
 pub fn Oscillator::tick_waveform(
@@ -265,23 +257,13 @@ pub fn Oscillator::tick_sine_offset(
 /// by `step` each sample.
 pub fn Oscillator::fill_waveform(
   self : Oscillator,
-  output~ : MutArrayView[Float],
+  output : MutArrayView[Float],
   waveform~ : Waveform,
   step~ : PhaseStep,
 ) -> Unit {
   for index in 0..<output.length() {
     output[index] = self.tick_waveform(waveform~, step~)
   }
-}
-
-///|
-/// Fill an output buffer with sine samples.
-pub fn Oscillator::fill_sine(
-  self : Oscillator,
-  output~ : MutArrayView[Float],
-  step~ : PhaseStep,
-) -> Unit {
-  self.fill_waveform(output~, waveform=Waveform::Sine, step~)
 }
 
 ///|

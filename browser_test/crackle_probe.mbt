@@ -389,14 +389,10 @@ pub fn crackle_probe_stream_process() -> Bool {
                   output.set(i, output_osc.tick_waveform(waveform~, step~))
                 }
               } else {
-                output_osc.fill_waveform(
-                  output=output.mut_view(),
-                  waveform~,
-                  step~,
-                )
+                output_osc.fill_waveform(output.mut_view(), waveform~, step~)
               }
               reference_osc.fill_waveform(
-                output=reference.mut_view(),
+                reference.mut_view(),
                 waveform~,
                 step~,
               )
@@ -410,7 +406,7 @@ pub fn crackle_probe_stream_process() -> Bool {
                 block_size,
               )
               reference_osc.fill_waveform(
-                output=reference.mut_view(),
+                reference.mut_view(),
                 waveform~,
                 step~,
               )
@@ -433,7 +429,7 @@ pub fn crackle_probe_stream_process() -> Bool {
                 ),
               )
               reference_osc.fill_waveform(
-                output=reference.mut_view(),
+                reference.mut_view(),
                 waveform~,
                 step~,
               )
@@ -657,9 +653,9 @@ fn crackle_probe_run_direct(
         output.set(i, output_osc.tick_waveform(waveform~, step~))
       }
     } else {
-      output_osc.fill_waveform(output=output.mut_view(), waveform~, step~)
+      output_osc.fill_waveform(output.mut_view(), waveform~, step~)
     }
-    reference_osc.fill_waveform(output=reference.mut_view(), waveform~, step~)
+    reference_osc.fill_waveform(reference.mut_view(), waveform~, step~)
     crackle_probe_write_metrics(
       metrics, block, output, reference, residual, block_size, 0, has_previous, previous_output,
       previous_reference,
@@ -697,7 +693,7 @@ fn crackle_probe_run_compiled(
         graph.process()
         crackle_probe_copy_buffer(graph.output().left(), output, block_size)
         reference_osc.fill_waveform(
-          output=reference.mut_view(),
+          reference.mut_view(),
           waveform=stream_waveform,
           step=stream_step,
         )
@@ -763,7 +759,7 @@ fn crackle_probe_run_voice_pool(
           ),
         )
         reference_osc.fill_waveform(
-          output=reference.mut_view(),
+          reference.mut_view(),
           waveform=stream_waveform,
           step=stream_step,
         )

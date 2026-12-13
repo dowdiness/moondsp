@@ -398,12 +398,12 @@ monotone, never stalls and ends on its target. Its time constant is a parsed
 ```moonbit
 let rate = context.sample_rate()
 let pitch = StepSmoother(
-  PhaseStep::assume_valid(440.0, rate),
-  smoothing=SmoothingTime::assume_valid(0.02, rate), // seconds; typically 5-20 ms
+  PhaseStep::assume_valid_hz(440.0, rate),
+  smoothing=SmoothingTime::assume_valid_seconds(0.02, rate), // seconds; typically 5-20 ms
 )
 
 // Main thread (via postMessage handler)
-pitch.set_target(PhaseStep::assume_valid(880.0, rate))
+pitch.set_target(PhaseStep::assume_valid_hz(880.0, rate))
 
 // Audio loop, once per sample
 let step = pitch.tick()

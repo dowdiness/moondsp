@@ -56,7 +56,7 @@ TYPES = (
     # The glide and the ramp since #458 stage C3.
     ("3dsp", "12StepSmoother", ("12StepSmoother12StepSmoother",)),
     ("3dsp", "4Ramp", ("4Ramp4Ramp",)),
-    ("3dsp", "9PhaseStep", ("9PhaseStep8from__hz", "9PhaseStep13assume__valid")),
+    ("3dsp", "9PhaseStep", ("9PhaseStep8from__hz", "9PhaseStep17assume__valid__hz")),
     # The voice the #458 measurements time; its constructor allocates.
     ("10hit__voice", "8HitVoice", ("8HitVoice8HitVoice",)),
 

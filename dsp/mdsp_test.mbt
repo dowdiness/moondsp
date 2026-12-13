@@ -18,8 +18,9 @@ test "process fills a block with bounded samples" {
   let osc = @dsp.Oscillator()
   let buffer = @dsp.AudioBuffer::filled(128)
 
-  osc.fill_sine(
-    output=buffer.mut_view(),
+  osc.fill_waveform(
+    buffer.mut_view(),
+    waveform=@dsp.Waveform::Sine,
     step=@dsp.PhaseStep::from_hz(440.0, @dsp.SampleRate(48000.0)),
   )
 
@@ -57,7 +58,7 @@ test "square waveform toggles only between bipolar levels" {
   let buffer = @dsp.AudioBuffer::filled(8)
 
   osc.fill_waveform(
-    output=buffer.mut_view(),
+    buffer.mut_view(),
     waveform=@dsp.Waveform::Square,
     step=@dsp.PhaseStep::from_hz(440.0, @dsp.SampleRate(48000.0)),
   )
@@ -71,7 +72,7 @@ test "triangle waveform stays bounded and changes smoothly" {
   let buffer = @dsp.AudioBuffer::filled(8)
 
   osc.fill_waveform(
-    output=buffer.mut_view(),
+    buffer.mut_view(),
     waveform=@dsp.Waveform::Triangle,
     step=@dsp.PhaseStep::from_hz(440.0, @dsp.SampleRate(48000.0)),
   )

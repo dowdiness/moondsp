@@ -101,7 +101,7 @@ pub struct BandLimitedOscillator {
 }
 pub fn BandLimitedOscillator::BandLimitedOscillator() -> Self
 pub fn BandLimitedOscillator::copy_state_from(Self, Self) -> Unit
-pub fn BandLimitedOscillator::fill_waveform(Self, output~ : MutArrayView[Float], waveform~ : BandLimitedWaveform, step~ : PhaseStep, pulse_width? : PulseWidth) -> Unit
+pub fn BandLimitedOscillator::fill_waveform(Self, MutArrayView[Float], waveform~ : BandLimitedWaveform, step~ : PhaseStep, pulse_width? : PulseWidth) -> Unit
 pub fn BandLimitedOscillator::phase(Self) -> Double
 pub fn BandLimitedOscillator::reset(Self) -> Unit
 pub fn BandLimitedOscillator::tick_waveform(Self, waveform~ : BandLimitedWaveform, step~ : PhaseStep, pulse_width? : PulseWidth) -> Float
@@ -147,7 +147,7 @@ pub fn Bpm::value(Self) -> Double
 pub struct CutoffFrequency {
   // private fields
 }
-pub fn CutoffFrequency::assume_valid(Double, SampleRate) -> Self
+pub fn CutoffFrequency::assume_valid_hz(Double, SampleRate) -> Self
 pub fn CutoffFrequency::hz(Double, SampleRate) -> Self raise DspValueError
 pub fn CutoffFrequency::is_valid(Double, SampleRate) -> Bool
 
@@ -221,7 +221,7 @@ pub fn FractionalDelayLine::delay_samples(Self) -> Double
 pub fn FractionalDelayLine::feedback(Self) -> Double
 pub fn FractionalDelayLine::max_delay_samples(Self) -> Int32
 pub fn FractionalDelayLine::process_in_place(Self, MutArrayView[Float]) -> Unit
-pub fn FractionalDelayLine::process_modulated_in_place(Self, MutArrayView[Float], ArrayView[Float]) -> Unit
+pub fn FractionalDelayLine::process_modulated_in_place(Self, MutArrayView[Float], delays~ : ArrayView[Float]) -> Unit
 pub fn FractionalDelayLine::read(Self, Double) -> Float
 pub fn FractionalDelayLine::reset(Self) -> Unit
 pub fn FractionalDelayLine::set_delay_samples(Self, FractionalDelaySamples) -> Unit
@@ -242,7 +242,6 @@ pub struct FrequencyRatio {
   // private fields
 }
 pub fn FrequencyRatio::FrequencyRatio(Double) -> Self raise DspValueError
-pub fn FrequencyRatio::assume_valid(Double) -> Self
 
 pub struct MasterDynamics {
   // private fields
@@ -294,8 +293,7 @@ pub struct Oscillator {
 }
 pub fn Oscillator::Oscillator() -> Self
 pub fn Oscillator::copy_state_from(Self, Self) -> Unit
-pub fn Oscillator::fill_sine(Self, output~ : MutArrayView[Float], step~ : PhaseStep) -> Unit
-pub fn Oscillator::fill_waveform(Self, output~ : MutArrayView[Float], waveform~ : Waveform, step~ : PhaseStep) -> Unit
+pub fn Oscillator::fill_waveform(Self, MutArrayView[Float], waveform~ : Waveform, step~ : PhaseStep) -> Unit
 pub fn Oscillator::phase(Self) -> Double
 pub fn Oscillator::reset(Self) -> Unit
 pub fn Oscillator::tick_sine(Self, step~ : PhaseStep) -> Float
@@ -315,7 +313,7 @@ pub fn PanPosition::is_valid(Double) -> Bool
 pub struct PhaseStep {
   // private fields
 }
-pub fn PhaseStep::assume_valid(Double, SampleRate) -> Self
+pub fn PhaseStep::assume_valid_hz(Double, SampleRate) -> Self
 pub fn PhaseStep::freq_hz(Self, SampleRate) -> Double
 pub fn PhaseStep::from_float_turns(Float) -> Self
 pub fn PhaseStep::from_hz(Double, SampleRate) -> Self raise DspValueError
@@ -328,7 +326,6 @@ pub struct PulseWidth {
   // private fields
 }
 pub fn PulseWidth::PulseWidth(Double) -> Self raise DspValueError
-pub fn PulseWidth::assume_valid(Double) -> Self
 pub fn PulseWidth::center() -> Self
 pub fn PulseWidth::clamped(Double) -> Self
 pub fn PulseWidth::max() -> Double
@@ -355,7 +352,7 @@ pub fn Ramp::tick(Self) -> Float
 pub struct RampTime {
   // private fields
 }
-pub fn RampTime::assume_valid(Double, SampleRate) -> Self
+pub fn RampTime::assume_valid_seconds(Double, SampleRate) -> Self
 pub fn RampTime::seconds(Double, SampleRate) -> Self raise DspValueError
 
 #derive(Eq, @debug.Debug)
@@ -435,14 +432,14 @@ pub fn SliceFraction::is_valid(Double) -> Bool
 pub struct SmoothingTime {
   // private fields
 }
-pub fn SmoothingTime::assume_valid(Double, SampleRate) -> Self
+pub fn SmoothingTime::assume_valid_seconds(Double, SampleRate) -> Self
 pub fn SmoothingTime::seconds(Double, SampleRate) -> Self raise DspValueError
 pub fn SmoothingTime::share(Self) -> Float
 
 pub struct StageTime {
   // private fields
 }
-pub fn StageTime::assume_valid(Double, SampleRate) -> Self
+pub fn StageTime::assume_valid_seconds(Double, SampleRate) -> Self
 pub fn StageTime::is_valid(Double, SampleRate) -> Bool
 pub fn StageTime::is_valid_at_some_rate(Double) -> Bool
 pub fn StageTime::seconds(Double, SampleRate) -> Self raise DspValueError

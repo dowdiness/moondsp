@@ -197,7 +197,7 @@ fn probe_bandlimited_osc() -> Double {
       )
     sum = sum + samples.to_double()
     osc.fill_waveform(
-      output=output.mut_view(),
+      output.mut_view(),
       waveform=waveforms[block % 3],
       step~,
       pulse_width=pw,
@@ -250,7 +250,10 @@ fn probe_fractional_delay() -> Double {
     if block % 2 == 0 {
       delay.process_in_place(buffer.mut_view())
     } else {
-      delay.process_modulated_in_place(buffer.mut_view(), mod_delays.view())
+      delay.process_modulated_in_place(
+        buffer.mut_view(),
+        delays=mod_delays.view(),
+      )
     }
     for i in 0..<buffer.length() {
       sum = sum + buffer.get(i).to_double()
@@ -376,8 +379,8 @@ fn probe_hit_voice() -> Double raise @dsp.DspValueError {
 /// on the audio path, the glide and the ramp.
 fn probe_voice_parts() -> Double {
   let rate = @dsp.SampleRate(48000.0) catch { _ => abort("rate") }
-  let low = @dsp.PhaseStep::assume_valid(220.0, rate)
-  let high = @dsp.PhaseStep::assume_valid(440.0, rate)
+  let low = @dsp.PhaseStep::assume_valid_hz(220.0, rate)
+  let high = @dsp.PhaseStep::assume_valid_hz(440.0, rate)
   let osc = @dsp.Oscillator()
   let modulator = @dsp.Oscillator()
   let lfo = @dsp.Oscillator()
@@ -387,19 +390,19 @@ fn probe_voice_parts() -> Double {
   let high_turns = Float::from_double(high.turns())
   let ramp = @dsp.Ramp(
     low_turns,
-    duration=@dsp.RampTime::assume_valid(0.003, rate),
+    duration=@dsp.RampTime::assume_valid_seconds(0.003, rate),
   )
   let smoother = @dsp.StepSmoother(
     low,
-    smoothing=@dsp.SmoothingTime::assume_valid(0.02, rate),
+    smoothing=@dsp.SmoothingTime::assume_valid_seconds(0.02, rate),
   )
-  let attack = @dsp.StageTime::assume_valid(0.003, rate)
+  let attack = @dsp.StageTime::assume_valid_seconds(0.003, rate)
   let decays = [
-    @dsp.StageTime::assume_valid(0.3, rate),
-    @dsp.StageTime::assume_valid(0.2, rate),
+    @dsp.StageTime::assume_valid_seconds(0.3, rate),
+    @dsp.StageTime::assume_valid_seconds(0.2, rate),
   ]
   let sustain = @dsp.SustainLevel::assume_valid(0.5)
-  let release = @dsp.StageTime::assume_valid(0.1, rate)
+  let release = @dsp.StageTime::assume_valid_seconds(0.1, rate)
   let env = @dsp.Adsr(attack~, decay=decays[0], sustain~, release~)
   let mut sum = 0.0
   for b in 0..<200 {

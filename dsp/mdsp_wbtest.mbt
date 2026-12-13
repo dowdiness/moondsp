@@ -22,7 +22,7 @@ test "process_waveform respects slice length and leaves tail untouched" {
   let buffer = AudioBuffer::filled(4, init=1.0)
 
   osc.fill_waveform(
-    output=buffer.mut_view(end=2),
+    buffer.mut_view(end=2),
     waveform=Waveform::Saw,
     step=PhaseStep::from_hz(440.0, rate),
   )
@@ -57,13 +57,14 @@ test "waveform selection preserves shared phase progression" {
 }
 
 ///|
-test "process_sine respects slice length and leaves tail untouched" {
+test "fill_waveform(Sine) respects slice length and leaves tail untouched" {
   let osc = Oscillator()
   let rate = SampleRate(48000.0)
   let buffer = AudioBuffer::filled(4, init=1.0)
 
-  osc.fill_sine(
-    output=buffer.mut_view(end=2),
+  osc.fill_waveform(
+    buffer.mut_view(end=2),
+    waveform=Waveform::Sine,
     step=PhaseStep::from_hz(440.0, rate),
   )
 

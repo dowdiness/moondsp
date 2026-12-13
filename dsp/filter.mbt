@@ -65,7 +65,7 @@ pub fn CutoffFrequency::hz(
 ///|
 /// `CutoffFrequency::hz(hz, sample_rate)` for `hz` known to be in range,
 /// without raising; aborts otherwise.
-pub fn CutoffFrequency::assume_valid(
+pub fn CutoffFrequency::assume_valid_hz(
   hz : Double,
   sample_rate : SampleRate,
 ) -> CutoffFrequency {

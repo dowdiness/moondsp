@@ -110,7 +110,7 @@ fn compile_node(
       }
     Oscillator(waveform~, frequency~) =>
       Oscillator(
-        step=@dsp.PhaseStep::assume_valid(frequency, sample_rate),
+        step=@dsp.PhaseStep::assume_valid_hz(frequency, sample_rate),
         waveform~,
         osc=Oscillator(),
       )
@@ -126,10 +126,10 @@ fn compile_node(
         player=@dsp.SamplePlayer(samples),
       )
     Adsr(attack~, decay~, sustain~, release~) => {
-      let attack = @dsp.StageTime::assume_valid(attack, sample_rate)
-      let decay = @dsp.StageTime::assume_valid(decay, sample_rate)
+      let attack = @dsp.StageTime::assume_valid_seconds(attack, sample_rate)
+      let decay = @dsp.StageTime::assume_valid_seconds(decay, sample_rate)
       let sustain = @dsp.SustainLevel::assume_valid(sustain)
-      let release = @dsp.StageTime::assume_valid(release, sample_rate)
+      let release = @dsp.StageTime::assume_valid_seconds(release, sample_rate)
       Adsr(
         attack~,
         decay~,
@@ -143,7 +143,7 @@ fn compile_node(
         input=lanes[0],
         channels~,
         mode~,
-        cutoff=@dsp.CutoffFrequency::assume_valid(cutoff, sample_rate),
+        cutoff=@dsp.CutoffFrequency::assume_valid_hz(cutoff, sample_rate),
         q=@dsp.QFactor::assume_valid(q),
         filters=FixedArray::makei(width, _ => Biquad()),
       )
@@ -228,7 +228,7 @@ fn CompiledNode::assign(
     (Constant(_) as node, Value) => node.value = Float::from_double(value)
     (Param(_) as node, Value) => node.value = value
     (Oscillator(_) as node, Frequency) =>
-      node.step = @dsp.PhaseStep::assume_valid(value, sample_rate)
+      node.step = @dsp.PhaseStep::assume_valid_hz(value, sample_rate)
     (SamplePlayer(_) as node, Sample) =>
       node.number = @dsp.SampleNumber::assume_valid(value)
     (SamplePlayer(_) as node, Pitch) => node.pitch = value
@@ -240,10 +240,15 @@ fn CompiledNode::assign(
     (SamplePlayer(_) as node, LoopSamples) => node.loop_samples = value
     (Adsr(env~, ..) as node, Attack | Decay | Sustain | Release) => {
       match param {
-        Attack => node.attack = @dsp.StageTime::assume_valid(value, sample_rate)
-        Decay => node.decay = @dsp.StageTime::assume_valid(value, sample_rate)
+        Attack =>
+          node.attack = @dsp.StageTime::assume_valid_seconds(value, sample_rate)
+        Decay =>
+          node.decay = @dsp.StageTime::assume_valid_seconds(value, sample_rate)
         Sustain => node.sustain = @dsp.SustainLevel::assume_valid(value)
-        _ => node.release = @dsp.StageTime::assume_valid(value, sample_rate)
+        _ =>
+          node.release = @dsp.StageTime::assume_valid_seconds(
+            value, sample_rate,
+          )
       }
       env.configure(
         attack=node.attack,
@@ -253,7 +258,7 @@ fn CompiledNode::assign(
       )
     }
     (Biquad(_) as node, Cutoff) =>
-      node.cutoff = @dsp.CutoffFrequency::assume_valid(value, sample_rate)
+      node.cutoff = @dsp.CutoffFrequency::assume_valid_hz(value, sample_rate)
     (Biquad(_) as node, Q) => node.q = @dsp.QFactor::assume_valid(value)
     (Delay(channels~, lines~, ..), Feedback) => {
       let feedback = @dsp.FeedbackAmount::assume_valid(value)

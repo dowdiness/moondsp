@@ -18,7 +18,7 @@ pub fn RampTime::seconds(
 }
 
 ///|
-pub fn RampTime::assume_valid(
+pub fn RampTime::assume_valid_seconds(
   seconds : Double,
   sample_rate : SampleRate,
 ) -> RampTime {

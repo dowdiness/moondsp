@@ -204,7 +204,7 @@ test "voice chain stays bounded across note on and release" {
 
   env.gate_on()
   osc.fill_waveform(
-    output=signal.mut_view(),
+    signal.mut_view(),
     waveform=@moondsp.Waveform::Saw,
     step=@moondsp.PhaseStep::from_hz(220.0, context.sample_rate()),
   )
@@ -224,7 +224,7 @@ test "voice chain stays bounded across note on and release" {
 
   env.gate_off()
   osc.fill_waveform(
-    output=signal.mut_view(),
+    signal.mut_view(),
     waveform=@moondsp.Waveform::Saw,
     step=@moondsp.PhaseStep::from_hz(220.0, context.sample_rate()),
   )
@@ -265,7 +265,7 @@ test "mixed oscillator and noise buses remain finite and bounded" {
   )
 
   osc.fill_waveform(
-    output=tone.mut_view(),
+    tone.mut_view(),
     waveform=@moondsp.Waveform::Triangle,
     step=@moondsp.PhaseStep::from_hz(110.0, context.sample_rate()),
   )
@@ -317,7 +317,7 @@ test "stereo voice path with pan stays balanced and bounded" {
 
   env.gate_on()
   osc.fill_waveform(
-    output=mono.mut_view(),
+    mono.mut_view(),
     waveform=@moondsp.Waveform::Triangle,
     step=@moondsp.PhaseStep::from_hz(330.0, context.sample_rate()),
   )

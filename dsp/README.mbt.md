@@ -34,7 +34,7 @@ signal processing leaf layer:
 | Category | Types / Primitives | Key operations |
 |---|---|---|
 | **Context & Buffers** | `DspContext`, `SampleRate`, `AudioBuffer`, `StereoBuffer`, `StereoView`, `MutStereoView` | `SampleRate(hz)`, `DspContext::make_buffer`, `AudioBuffer::filled`, `AudioBuffer::wrap`, `AudioBuffer::fill`, `AudioBuffer::set`, `AudioBuffer::get`, `AudioBuffer::all`, `AudioBuffer::any`, `AudioBuffer::view`, `AudioBuffer::mut_view`, `StereoBuffer::view`, `StereoBuffer::mut_view`, `sanitize_buffer` |
-| **Generators** | `Oscillator`, `PhaseStep`, `Noise`, `Waveform` | `PhaseStep::from_hz(freq_hz, sample_rate)`, `Oscillator::fill_waveform`, `Oscillator::fill_sine`, `Oscillator::tick_sine`, `Noise::fill`, `Noise::tick`, `Noise::reset` |
+| **Generators** | `Oscillator`, `PhaseStep`, `Noise`, `Waveform` | `PhaseStep::from_hz(freq_hz, sample_rate)`, `Oscillator::fill_waveform`, `Oscillator::tick_sine`, `Noise::fill`, `Noise::tick`, `Noise::reset` |
 | **Envelopes & Modulation** | `Adsr`, `StageTime`, `SustainLevel`, `StepSmoother`, `SmoothingTime`, `Ramp`, `RampTime`, `EnvStage` | `StageTime::seconds(seconds, sample_rate)`, `SustainLevel(level)`, `SmoothingTime::seconds(seconds, sample_rate)`, `RampTime::seconds(seconds, sample_rate)`, `Adsr::gate_on`, `Adsr::gate_on_with`, `Adsr::gate_off`, `Adsr::fill`, `Adsr::tick`, `Adsr::configure`, `StepSmoother::set_target`, `StepSmoother::tick`, `StepSmoother::current`, `Ramp::set_target`, `Ramp::tick`, `Ramp::reset` |
 | **Filters & Space** | `Biquad`, `BiquadMode`, `CutoffFrequency`, `QFactor`, `PanPosition`, `StereoReverb` | `CutoffFrequency::hz(hz, sample_rate)`, `QFactor(q)`, `Biquad::configure`, `Biquad::process_in_place`, `Biquad::tick`, `PanPosition(position)`, `PanPosition::gains`, `StereoReverb(sample_rate, decay_seconds~, damping~)`, `StereoReverb::process` |
 | **Dynamics & Routing** | `Mix`, `DelayLine`, `DelaySamples`, `FractionalDelayLine`, `FractionalDelaySamples`, `FeedbackAmount` | `DelaySamples(samples~, capacity~)`, `FractionalDelaySamples(samples~, capacity~)`, `FeedbackAmount(amount)`, `Mix::process`, `DelayLine::process_in_place`, `DelayLine::tick`, `DelayLine::set_feedback`, `FractionalDelayLine::read`, `FractionalDelayLine::write`, `FractionalDelayLine::tick`, `FractionalDelayLine::tick_with_delay`, `FractionalDelayLine::process_modulated_in_place`, `FeedbackAmount::max` |
@@ -67,7 +67,7 @@ test "render one oscillator block" {
   let oscillator = @dsp.Oscillator()
 
   oscillator.fill_waveform(
-    output=output.mut_view(),
+    output.mut_view(),
     waveform=@dsp.Waveform::Sine,
     step=@dsp.PhaseStep::from_hz(440.0, context.sample_rate()),
   )
@@ -142,7 +142,7 @@ test "process a mono source into stereo" {
   let position = @dsp.PanPosition(-0.5)
 
   oscillator.fill_waveform(
-    output=mono.mut_view(),
+    mono.mut_view(),
     waveform=@dsp.Waveform::Saw,
     step=@dsp.PhaseStep::from_hz(220.0, context.sample_rate()),
   )

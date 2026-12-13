@@ -276,21 +276,21 @@ pub fn FractionalDelayLine::process_in_place(
 
 ///|
 /// Process one block of samples in place using per-sample fractional delay
-/// offsets (in samples) read from `delay_samples`.
+/// offsets (in samples) read from `delays`.
 pub fn FractionalDelayLine::process_modulated_in_place(
   self : FractionalDelayLine,
   buffer : MutArrayView[Float],
-  delay_samples : ArrayView[Float],
+  delays~ : ArrayView[Float],
 ) -> Unit {
-  let sample_count = if delay_samples.length() < buffer.length() {
-    delay_samples.length()
+  let sample_count = if delays.length() < buffer.length() {
+    delays.length()
   } else {
     buffer.length()
   }
   for index in 0..<sample_count {
     buffer[index] = self.tick_with_delay(
       buffer[index],
-      delay_samples[index].to_double(),
+      delays[index].to_double(),
     )
   }
   for index in sample_count..<buffer.length() {
