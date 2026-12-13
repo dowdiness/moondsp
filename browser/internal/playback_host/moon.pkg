@@ -1,6 +1,7 @@
 import {
   "dowdiness/moondsp",
   "dowdiness/moondsp/identity",
+  "dowdiness/moondsp/internal/sample_bank",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/player",
