@@ -50,7 +50,6 @@ DSP_ROOTS = (
     "4Adsr4tick",
     "4Adsr8gate__on",
     "4Adsr9gate__off",
-    "4Adsr9configure",
     "4Adsr14gate__on__with",
     "4Adsr11set__attack",
     "4Adsr10set__decay",

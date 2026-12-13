@@ -371,7 +371,7 @@ fn probe_hit_voice() -> Double raise @dsp.DspValueError {
 
 ///|
 /// `dsp`'s voice parts after #458 stage C, audited here and in the
-/// generated-code check: the `Adsr`'s tick, gates and `configure`, the Q0.32
+/// generated-code check: the `Adsr`'s tick, gates and setters, the Q0.32
 /// oscillator's every waveform with and without an offset, a step computed
 /// on the audio path, the glide and the ramp.
 fn probe_voice_parts() -> Double {
@@ -411,7 +411,7 @@ fn probe_voice_parts() -> Double {
       env.gate_off()
     } else if b % 20 == 5 {
       // A decay length changed partway restarts the decay.
-      env.configure(attack~, decay=decays[b / 20 % 2], sustain~, release~)
+      env.set_decay(decays[b / 20 % 2])
     } else if b % 20 == 7 {
       // One setting at a time, as a graph parameter change sets it.
       env.set_decay(decays[(b / 20 + 1) % 2])

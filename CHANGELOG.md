@@ -10,9 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **`Adsr::set_attack`, `set_decay`, `set_sustain` and `set_release` (#615):**
-  change one setting by `configure`'s rule, keeping the others. The graph's
-  envelope node calls the one a parameter names and no longer keeps its own
-  copy of the four settings.
+  change one setting, keeping the others: a stage whose length or end level
+  changes goes on from the present level for its share left, and one that
+  does not goes on untouched. The graph's envelope node calls the one a
+  parameter names and no longer keeps its own copy of the four settings.
 
 - **`Adsr::gate_on_with` (#612):** takes new stage lengths and a sustain level and
   starts the attack from the present level in one call, as a struck sound
@@ -40,6 +41,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `Patch::build` / `Patch::build_stereo`.
 
 ### Breaking
+
+- **`Adsr::configure` is no longer public (#615):** nothing outside `dsp`
+  changed all four settings at once. Change one setting with `set_attack`,
+  `set_decay`, `set_sustain` or `set_release`; settings changed one after
+  another apply in order, so a stage that one change ends is not revived by
+  the next. A restrike with a new shape is `gate_on_with`.
 
 - **Rename `ControlUpdate` / `VoiceControlUpdate` to `ControlBatch` / `VoiceControlBatch` / `RetuneBatch` and enable `..` cascades (Phase 2; #588):**
   - Renamed `@graph.ControlUpdate[K]` → `@graph.ControlBatch[K]`, `@graph.ControlUpdateError` → `@graph.ControlBatchError`, `@voice.VoiceControlUpdate[K]` → `@voice.VoiceControlBatch[K]` (along with root `@moondsp` re-exports), and `@scheduler.VoiceControlBatch` → `@scheduler.RetuneBatch` (eliminating the name collision with `@voice.VoiceControlBatch[K]`).

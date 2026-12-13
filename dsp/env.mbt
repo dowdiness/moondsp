@@ -17,7 +17,8 @@ pub extend EnvStage with Eq::{not_equal, equal}
 /// (ADR-0044 decision 4). A whole stage takes its `StageTime` and ends on
 /// its level exactly: 1 after the attack, the sustain level after the decay
 /// and 0 after the release. A stage that starts partway (a gate-on from a
-/// ringing level, or a stage reconfigured or copied partway) starts from the
+/// ringing level, or a stage whose setting changes or that is copied
+/// partway) starts from the
 /// present level and takes `⌈share · length⌉` samples for the share of the
 /// stage left to cover; a gate-off releases over the whole release from any
 /// level above 0. A stage with nothing to cover takes no sample, whether a
@@ -26,9 +27,11 @@ pub extend EnvStage with Eq::{not_equal, equal}
 /// and where its next tick starts. Within a stage the levels are monotone
 /// and stay between the stage's start and end; the first samples of a stage
 /// longer than 5,592,405 samples can pass its start by less than 2⁻²⁰ of its
-/// span (for a step of at least 2⁻¹²⁶ a sample; see `Segment`). `tick` uses
-/// no `Double`, and neither do the gates and `configure`, which check
-/// nothing.
+/// span (for a step of at least 2⁻¹²⁶ a sample; see `Segment`). Settings
+/// change one at a time (`set_attack`, `set_decay`, `set_sustain`,
+/// `set_release`), in the order given: a stage that one change ends is not
+/// revived by the next. `tick` uses no `Double`, and neither do the gates
+/// and the setters, which check nothing.
 pub struct Adsr {
   priv mut attack : StageTime
   priv mut decay : StageTime
@@ -172,7 +175,7 @@ pub fn Adsr::gate_on(self : Adsr) -> Unit {
 ///|
 /// Take these stage lengths and sustain level and start an attack from the
 /// present level, as a struck sound restrikes with a new shape. The present
-/// stage is not reshaped first, as `configure` would: the attack starts from
+/// stage is not reshaped first, as setters would: the attack starts from
 /// the level the envelope is at, whatever the new decay or sustain level,
 /// and takes the new attack's share of its length.
 pub fn Adsr::gate_on_with(
@@ -295,12 +298,11 @@ pub fn Adsr::process(self : Adsr, output : MutArrayView[Float]) -> Unit {
 }
 
 ///|
-/// Change the parameters without restarting. When the present stage's
-/// length or end level changes, it goes on from the present level at its
-/// new length, for the share of it left; otherwise it goes on untouched, so
-/// settings given again (a setter gives the other three again) cost no
-/// rounding.
-pub fn Adsr::configure(
+/// Take these settings without restarting. When the present stage's length
+/// or end level changes, it goes on from the present level at its new
+/// length, for the share of it left; otherwise it goes on untouched, so a
+/// setting given again costs no rounding.
+fn Adsr::reshape(
   self : Adsr,
   attack~ : StageTime,
   decay~ : StageTime,
@@ -319,9 +321,11 @@ pub fn Adsr::configure(
 }
 
 ///|
-/// Change the attack as `configure` does, keeping the other settings.
+/// Change the attack, keeping the other settings. If that changes the
+/// present stage's length, the stage goes on from the present level at its
+/// new length, for the share of it left; otherwise it goes on untouched.
 pub fn Adsr::set_attack(self : Adsr, attack : StageTime) -> Unit {
-  self.configure(
+  self.reshape(
     attack~,
     decay=self.decay,
     sustain=self.sustain,
@@ -330,9 +334,10 @@ pub fn Adsr::set_attack(self : Adsr, attack : StageTime) -> Unit {
 }
 
 ///|
-/// Change the decay as `configure` does, keeping the other settings.
+/// Change the decay, keeping the other settings, as `set_attack` changes
+/// the attack.
 pub fn Adsr::set_decay(self : Adsr, decay : StageTime) -> Unit {
-  self.configure(
+  self.reshape(
     attack=self.attack,
     decay~,
     sustain=self.sustain,
@@ -341,10 +346,11 @@ pub fn Adsr::set_decay(self : Adsr, decay : StageTime) -> Unit {
 }
 
 ///|
-/// Change the sustain level as `configure` does, keeping the other
-/// settings.
+/// Change the sustain level, keeping the other settings. A decay goes on
+/// from the present level toward the new level for the share left, or ends
+/// at once when the level is already past it; a sustain moves to it at once.
 pub fn Adsr::set_sustain(self : Adsr, sustain : SustainLevel) -> Unit {
-  self.configure(
+  self.reshape(
     attack=self.attack,
     decay=self.decay,
     sustain~,
@@ -353,9 +359,10 @@ pub fn Adsr::set_sustain(self : Adsr, sustain : SustainLevel) -> Unit {
 }
 
 ///|
-/// Change the release as `configure` does, keeping the other settings.
+/// Change the release, keeping the other settings, as `set_attack` changes
+/// the attack.
 pub fn Adsr::set_release(self : Adsr, release : StageTime) -> Unit {
-  self.configure(
+  self.reshape(
     attack=self.attack,
     decay=self.decay,
     sustain=self.sustain,

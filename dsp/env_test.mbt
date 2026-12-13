@@ -247,12 +247,12 @@ test "a stage changed partway, by a new length or a copy, takes the share left o
     }
     let (a, d, s, r) = lengths(length)
     let changed = if input.2 / 3 % 2 == 0 {
-      env.configure(
-        attack=samples(a),
-        decay=samples(d),
-        sustain=@dsp.SustainLevel(s),
-        release=samples(r),
-      )
+      // Only the stage's own length differs.
+      match kind {
+        0 => env.set_attack(samples(length))
+        1 => env.set_decay(samples(length))
+        _ => env.set_release(samples(length))
+      }
       env
     } else {
       let copy = envelope(a, d, s, r)
@@ -296,13 +296,12 @@ fn Settings::make(self : Settings) -> @dsp.Adsr raise {
 }
 
 ///|
+/// Give `env` these settings, one setter after another.
 fn Settings::apply(self : Settings, env : @dsp.Adsr) -> Unit raise {
-  env.configure(
-    attack=samples(self.attack),
-    decay=samples(self.decay),
-    sustain=@dsp.SustainLevel(self.sustain),
-    release=samples(self.release),
-  )
+  env.set_attack(samples(self.attack))
+  env.set_decay(samples(self.decay))
+  env.set_sustain(@dsp.SustainLevel(self.sustain))
+  env.set_release(samples(self.release))
 }
 
 ///|
@@ -469,7 +468,7 @@ test "through any gates, parameter changes, copies, resets and ticks, an envelop
 }
 
 ///|
-test "reconfigured with the settings it has, or copied into an envelope with them, an envelope keeps its level and its stage, unless that stage has nothing left to cover, also on lines of 2^22 to 2^30 samples" {
+test "given the settings it has again, or copied into an envelope with them, an envelope keeps its level and its stage, unless that stage has nothing left to cover, also on lines of 2^22 to 2^30 samples" {
   @qc.quick_check_fn_error(
     (input : (UInt32, Array[(UInt32, UInt32)])) => {
       let settings = settings_of(input.0, any_length)
@@ -512,7 +511,7 @@ test "reconfigured with the settings it has, or copied into an envelope with the
 }
 
 ///|
-test "an attack given the same settings every 256 samples, as a graph does when another parameter changes, takes exactly its length" {
+test "an attack given its length again, or another stage's setting changed, every 256 samples takes exactly its length" {
   // A restart from the level for the share left would round each time, by
   // tenths of a percent over a 120 s attack set every 64 samples.
   let length = 5000000
@@ -523,12 +522,9 @@ test "an attack given the same settings every 256 samples, as a graph does when 
     ignore(env.tick())
     ticks += 1
     if ticks % 256 == 0 {
-      env.configure(
-        attack=samples(length),
-        decay=samples(1),
-        sustain=@dsp.SustainLevel(0.5),
-        release=samples(1),
-      )
+      env.set_attack(samples(length))
+      env.set_release(samples(ticks / 256 % 7 + 1))
+      env.set_sustain(@dsp.SustainLevel(0.5))
     }
   }
   assert_eq(ticks, length)
@@ -545,12 +541,7 @@ test "a sustain level changed partway through a decay goes on from the present l
   assert_true((level - 0.75).abs() < 1.0e-6)
   // Toward 0.25 from 0.75: (0.25 − 0.75)/(0.25 − 1) = 2/3 of 100 samples,
   // rounded up to 67.
-  env.configure(
-    attack=samples(0),
-    decay=samples(100),
-    sustain=@dsp.SustainLevel(0.25),
-    release=samples(1),
-  )
+  env.set_sustain(@dsp.SustainLevel(0.25))
   assert_eq(env.level(), level)
   assert_eq(ticks_left(env), 67)
   assert_eq(env.level(), 0.25)
@@ -561,78 +552,9 @@ test "a sustain level changed partway through a decay goes on from the present l
   for _ in 0..<50 {
     ignore(rising.tick())
   }
-  rising.configure(
-    attack=samples(0),
-    decay=samples(100),
-    sustain=@dsp.SustainLevel(0.875),
-    release=samples(1),
-  )
+  rising.set_sustain(@dsp.SustainLevel(0.875))
   assert_true(rising.stage() is Sustain)
   assert_eq(rising.level(), 0.875)
-}
-
-///|
-test "a setter changes its one setting as configure given the others unchanged does, from any stage" {
-  @qc.quick_check_fn_error(
-    (input : (UInt32, UInt32, Array[(UInt32, UInt32)])) => {
-      let settings = settings_of(input.0, short_length)
-      let by_setter = settings.make()
-      let by_configure = settings.make()
-      for op in input.2 {
-        let (kind, bits) = op
-        for env in [by_setter, by_configure] {
-          match kind % 3 {
-            0 => env.gate_on()
-            1 => env.gate_off()
-            _ =>
-              for _ in 0U..<(bits % 400) {
-                ignore(env.tick())
-              }
-          }
-        }
-      }
-      let stage = by_setter.stage()
-      let next = settings_of(input.1, short_length)
-      let changed = match input.1 % 4 {
-        0 => {
-          by_setter.set_attack(samples(next.attack))
-          { ..settings, attack: next.attack, }
-        }
-        1 => {
-          by_setter.set_decay(samples(next.decay))
-          { ..settings, decay: next.decay, }
-        }
-        2 => {
-          by_setter.set_sustain(@dsp.SustainLevel(next.sustain))
-          { ..settings, sustain: next.sustain, }
-        }
-        _ => {
-          by_setter.set_release(samples(next.release))
-          { ..settings, release: next.release, }
-        }
-      }
-      changed.apply(by_configure)
-      // Then a whole note, so every stored setting plays, not only the one
-      // that shapes the present stage.
-      let note = (env : @dsp.Adsr) => {
-        let played = Array::makei(700, _ => env.tick())
-        env.gate_on()
-        for _ in 0..<(changed.attack + changed.decay + 1) {
-          played.push(env.tick())
-        }
-        env.gate_off()
-        for _ in 0..<(changed.release + 1) {
-          played.push(env.tick())
-        }
-        played
-      }
-      (by_setter.stage() == by_configure.stage() &&
-      by_setter.level() == by_configure.level() &&
-      note(by_setter) == note(by_configure))
-      |> @qc.classify(moving(stage), "while moving")
-    },
-    max_success=300,
-  )
 }
 
 ///|

@@ -351,14 +351,15 @@ tick:
   sustain level.
 - `note_off` (`gate_off`) releases from the present level over the whole
   release length, whatever that level is.
-- A parameter change (`configure`) or a state copy keeps the level and goes
-  on at the new lengths for the share of the stage left, rounded up. A stage
-  whose new end level leaves nothing to cover ends at once: a sustain level
-  changed in sustain, or raised above the level during a decay, is taken
-  at once. A parameter change that leaves the present stage's length and end
-  level as they are leaves the stage untouched. `set_attack`, `set_decay`,
-  `set_sustain` and `set_release` change one setting by the same rule; a
-  graph parameter change calls the one it names.
+- A setting change (`set_attack`, `set_decay`, `set_sustain`,
+  `set_release`; a graph parameter change calls the one it names) or a state
+  copy keeps the level and goes on at the new lengths for the share of the
+  stage left, rounded up. A stage whose new end level leaves nothing to
+  cover ends at once: a sustain level changed in sustain, or raised above
+  the level during a decay, is taken at once. A change that leaves the
+  present stage's length and end level as they are leaves the stage
+  untouched. Settings changed one after another apply in order: a stage
+  that one change ends is not revived by the next.
 
 **Enhancement**: Exponential curves sound more natural than linear:
 ```
