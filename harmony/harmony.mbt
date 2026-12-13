@@ -174,7 +174,7 @@ priv struct ChordSlots {
 }
 
 ///|
-fn ChordSlots::new(
+fn ChordSlots::ChordSlots(
   third : ThirdSlot,
   fifth~ : FifthSlot = Perfect5,
   seventh? : Int32,
@@ -197,66 +197,36 @@ fn ChordSlots::new(
 ///|
 fn ChordSlots::from_quality(quality : ChordQuality) -> ChordSlots {
   match quality {
-    Major => ChordSlots::new(Major3)
-    Minor => ChordSlots::new(Minor3)
-    Diminished => ChordSlots::new(Minor3, fifth=Flat5)
-    Augmented => ChordSlots::new(Major3, fifth=Sharp5)
-    Sus2 => ChordSlots::new(Sus2)
-    Sus4 => ChordSlots::new(Sus4)
-    Major6 => ChordSlots::new(Major3, seventh=9)
-    Minor6 => ChordSlots::new(Minor3, seventh=9)
-    Dominant7 => ChordSlots::new(Major3, seventh=10)
-    Major7 => ChordSlots::new(Major3, seventh=11)
-    Minor7 => ChordSlots::new(Minor3, seventh=10)
-    MinorMajor7 => ChordSlots::new(Minor3, seventh=11)
-    Diminished7 => ChordSlots::new(Minor3, fifth=Flat5, seventh=9)
-    Dominant7Sus4 => ChordSlots::new(Sus4, seventh=10)
-    Dominant9 => ChordSlots::new(Major3, seventh=10, ninth=ExplicitNatural)
-    Major9 => ChordSlots::new(Major3, seventh=11, ninth=ExplicitNatural)
-    Minor9 => ChordSlots::new(Minor3, seventh=10, ninth=ExplicitNatural)
-    MinorMajor9 => ChordSlots::new(Minor3, seventh=11, ninth=ExplicitNatural)
+    Major => ChordSlots(Major3)
+    Minor => ChordSlots(Minor3)
+    Diminished => ChordSlots(Minor3, fifth=Flat5)
+    Augmented => ChordSlots(Major3, fifth=Sharp5)
+    Sus2 => ChordSlots(Sus2)
+    Sus4 => ChordSlots(Sus4)
+    Major6 => ChordSlots(Major3, seventh=9)
+    Minor6 => ChordSlots(Minor3, seventh=9)
+    Dominant7 => ChordSlots(Major3, seventh=10)
+    Major7 => ChordSlots(Major3, seventh=11)
+    Minor7 => ChordSlots(Minor3, seventh=10)
+    MinorMajor7 => ChordSlots(Minor3, seventh=11)
+    Diminished7 => ChordSlots(Minor3, fifth=Flat5, seventh=9)
+    Dominant7Sus4 => ChordSlots(Sus4, seventh=10)
+    Dominant9 => ChordSlots(Major3, seventh=10, ninth=ExplicitNatural)
+    Major9 => ChordSlots(Major3, seventh=11, ninth=ExplicitNatural)
+    Minor9 => ChordSlots(Minor3, seventh=10, ninth=ExplicitNatural)
+    MinorMajor9 => ChordSlots(Minor3, seventh=11, ninth=ExplicitNatural)
     Dominant11 =>
-      ChordSlots::new(
-        Major3,
-        seventh=10,
-        ninth=ImplicitNatural,
-        eleventh=Natural,
-      )
+      ChordSlots(Major3, seventh=10, ninth=ImplicitNatural, eleventh=Natural)
     Major11 =>
-      ChordSlots::new(
-        Major3,
-        seventh=11,
-        ninth=ImplicitNatural,
-        eleventh=Natural,
-      )
+      ChordSlots(Major3, seventh=11, ninth=ImplicitNatural, eleventh=Natural)
     Minor11 =>
-      ChordSlots::new(
-        Minor3,
-        seventh=10,
-        ninth=ImplicitNatural,
-        eleventh=Natural,
-      )
+      ChordSlots(Minor3, seventh=10, ninth=ImplicitNatural, eleventh=Natural)
     Dominant13 =>
-      ChordSlots::new(
-        Major3,
-        seventh=10,
-        ninth=ImplicitNatural,
-        thirteenth=Natural,
-      )
+      ChordSlots(Major3, seventh=10, ninth=ImplicitNatural, thirteenth=Natural)
     Major13 =>
-      ChordSlots::new(
-        Major3,
-        seventh=11,
-        ninth=ImplicitNatural,
-        thirteenth=Natural,
-      )
+      ChordSlots(Major3, seventh=11, ninth=ImplicitNatural, thirteenth=Natural)
     Minor13 =>
-      ChordSlots::new(
-        Minor3,
-        seventh=10,
-        ninth=ImplicitNatural,
-        thirteenth=Natural,
-      )
+      ChordSlots(Minor3, seventh=10, ninth=ImplicitNatural, thirteenth=Natural)
   }
 }
 
@@ -427,21 +397,10 @@ pub struct Chord {
 }
 
 ///|
-pub fn Chord::Chord(root : PitchClass, quality : ChordQuality) -> Chord {
-  {
-    root,
-    quality,
-    modifiers: [],
-    slots: ChordSlots::from_quality(quality),
-    bass: None,
-  }
-}
-
-///|
 /// Construct a chord with validated modifiers and an optional slash bass.
 /// Modifiers are stored in canonical order so `G7b9#5` and `G7#5b9` denote the
 /// same harmonic identity.
-pub fn Chord::new(
+pub fn Chord::Chord(
   root : PitchClass,
   quality : ChordQuality,
   modifiers~ : ArrayView[ChordModifier] = [],
@@ -509,11 +468,7 @@ pub fn Key::Key(tonic : PitchClass, mode : Mode) -> Key {
 let major_scale : ReadOnlyArray[Int32] = [0, 2, 4, 5, 7, 9, 11]
 
 ///|
-let half_dim_slots : ChordSlots = ChordSlots::new(
-  Minor3,
-  fifth=Flat5,
-  seventh=10,
-)
+let half_dim_slots : ChordSlots = ChordSlots(Minor3, fifth=Flat5, seventh=10)
 
 ///|
 let major_triads : ReadOnlyArray[(ChordQuality, ChordSlots?)] = [
@@ -552,7 +507,14 @@ fn Key::diatonic(
   let root = major_tonic.transpose(major_scale[step])
   let (quality, custom_slots) = specs[step]
   match custom_slots {
-    None => Some(Chord(root, quality))
+    None =>
+      Some({
+        root,
+        quality,
+        modifiers: [],
+        slots: ChordSlots::from_quality(quality),
+        bass: None,
+      })
     Some(slots) =>
       Some({ root, quality, modifiers: [Alter(Flat5)], slots, bass: None, })
   }

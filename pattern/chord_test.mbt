@@ -363,7 +363,7 @@ test "parse_chord_atom normalizes equivalent compound chord spellings" {
   }
   @debug.assert_eq(
     chord,
-    @harmony.Chord::new(@harmony.PitchClass(0), Major, modifiers=[Add(Add9)]),
+    @harmony.Chord(@harmony.PitchClass(0), Major, modifiers=[Add(Add9)]),
   )
   @debug.assert_eq(chord.quality, @harmony.ChordQuality::Major)
   @debug.assert_eq(chord.modifiers(), [Add(Add9)])

@@ -58,10 +58,9 @@ pub struct Chord {
   bass : PitchClass?
   // private fields
 }
-pub fn Chord::Chord(PitchClass, ChordQuality) -> Self
+pub fn Chord::Chord(PitchClass, ChordQuality, modifiers? : ArrayView[ChordModifier], bass? : PitchClass) -> Self raise InvalidChord
 pub fn Chord::intervals(Self) -> Array[Int32]
 pub fn Chord::modifiers(Self) -> Array[ChordModifier]
-pub fn Chord::new(PitchClass, ChordQuality, modifiers? : ArrayView[ChordModifier], bass? : PitchClass) -> Self raise InvalidChord
 pub fn Chord::pitch_classes(Self) -> Array[PitchClass]
 pub fn Chord::root_position(Self, Int32) -> Voicing raise InvalidVoicing
 pub fn Chord::transpose(Self, Int32) -> Self

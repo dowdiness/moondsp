@@ -273,15 +273,8 @@ fn parse_named_chord(
     _ => raise InvalidVoicing
   }
   let root_pc = PitchClass(root.number())
-  let chord = match bass {
-    Some(bass_pc) =>
-      Chord::new(root_pc, quality, modifiers~, bass=bass_pc) catch {
-        err => raise InvalidHarmony(err)
-      }
-    None =>
-      Chord::new(root_pc, quality, modifiers~) catch {
-        err => raise InvalidHarmony(err)
-      }
+  let chord = Chord(root_pc, quality, modifiers~, bass?) catch {
+    err => raise InvalidHarmony(err)
   }
   (chord, root)
 }
