@@ -1,113 +1,101 @@
-// moondsp #458 stage B parts for Sapling's bench: instruments/bench/main.mbt
+// moondsp #458 stage C parts for Sapling's bench: instruments/bench/main.mbt
 // at Sapling 38ac873 (examples/knob_synth/dsp_bench_pico2h_backend/main.mbt
 // before the reorganization, at 1d61b1d).
 // Setup and the list of measurements: docs/performance/float-study/voice.md,
-// "Board measurements". It imports the copied candidates as @float_voice and
-// the comparison package as @study. In `round()`, add
+// "Board measurements". Sapling's own `@dsp` is the moondsp it pins, whose
+// Double parts are the baseline; these parts import a copy of this
+// revision's `dsp` as @voice_dsp and the voice built from it as @hit_voice.
+// In `round()`, add
 //
-//   ..measure(BLOCKS, BLOCK_FRAMES, float_voice_parts(), keep=keep_float),
-//   ..measure(BLOCKS, BLOCK_FRAMES, float_voice_double_parts(), keep~),
-//   ..measure(BLOCKS, BLOCK_FRAMES, float_voice_strike_parts(), keep=keep_float),
+//   ..measure(BLOCKS, BLOCK_FRAMES, dsp_voice_parts(), keep=keep_float),
+//   ..measure(BLOCKS, BLOCK_FRAMES, dsp_strike_parts(), keep=keep_float),
 //
 // to `part_costs`, and make `render_costs`
 //
 //   [
 //     ..measure(BLOCKS, 1, renderers(), keep~),
-//     ..measure(BLOCKS, 1, float_voice_renderers(), keep=keep_float),
+//     ..measure(BLOCKS, 1, dsp_voice_renderers(), keep=keep_float),
 //   ]
 //
-// so `main()` prints them with the others (in `main_wbtest.mbt`: 41 parts,
-// 11 renderers). Every part is one call per sample; `us_max_block` is the
-// slowest block of 256 calls.
+// so `main()` prints them with the others. Every part is one call per
+// sample; `us_max_block` is the slowest block of 256 calls.
 
 ///|
-/// One sine per sample at 48 kHz and 261.63 Hz, as `oscillator_parts`, through
-/// each phase representation; then a PM pair converting its modulator step on
-/// the audio path as `osc_pm_pair` scales it, the step conversion alone,
-/// ramps, envelopes at 32 kHz as `adsr_decaying`, and PhaseStep glides: each
-/// candidate beside the comparison variant that changes one thing. The
-/// `Double` variants that return `Double` are in `float_voice_double_parts`,
-/// so no narrowing is timed with them.
-fn float_voice_parts() -> Array[(String, () -> Float)] {
+/// `rate` as this revision's sample rate.
+fn voice_rate(rate : @dsp.SampleRate) -> @voice_dsp.SampleRate {
+  @voice_dsp.SampleRate(rate.hz()) catch {
+    _ => abort("a bench sample rate was refused")
+  }
+}
+
+///|
+/// `dsp`'s voice parts after #458 stage C, each beside the Sapling part it
+/// replaces: one sine per sample at 48 kHz and 261.63 Hz, as
+/// `oscillator_parts`; a PM pair converting its modulator step on the audio
+/// path, as `osc_pm_pair` scales it; the step conversion alone; a moving
+/// ramp; envelopes at 32 kHz, as `adsr_decaying` and `adsr_sustain`; and a
+/// glide, as `smoother_gliding`.
+fn dsp_voice_parts() -> Array[(String, () -> Float)] {
   try {
-    let turns = 261.63 / rate().hz()
-    let poly = @study.OscDoublePoly()
-    let narrow = @study.OscDoubleNarrow()
-    let float = @study.OscFloat()
-    let float_step = Float::from_double(turns)
+    let rate = voice_rate(rate())
+    let strike_rate = voice_rate(strike_rate())
+    let step = @voice_dsp.PhaseStep(261.63, rate)
+    let float_step = Float::from_double(step.turns())
     let modulator_turns = float_step * 2.0
-    let q32 = @float_voice.OscQ32()
-    let step = @float_voice.StepQ32::from_turns(turns)
-    let carrier = @float_voice.OscQ32()
-    let modulator = @float_voice.OscQ32()
+    let sine = @voice_dsp.Oscillator()
+    let carrier = @voice_dsp.Oscillator()
+    let modulator = @voice_dsp.Oscillator()
     let mut bent = float_step
-    let ticks = @float_voice.Ticks::of_count
-    let ramp = @float_voice.Ramp(0.0, length=ticks(48000))
+    let ramp = @voice_dsp.Ramp(0.0, duration=@voice_dsp.RampTime(1.0, rate))
     let mut ramp_calls = 0
-    let decay = 0.3 * strike_rate().hz()
-    let adsr_double = @study.AdsrDouble(
-      attack=0.0,
-      decay~,
-      sustain=0.0,
-      release=0.0,
+    let instant = @voice_dsp.StageTime(0.0, strike_rate)
+    let decaying = @voice_dsp.Adsr(
+      attack=instant,
+      decay=@voice_dsp.StageTime(0.3, strike_rate),
+      sustain=@voice_dsp.SustainLevel(0.0),
+      release=instant,
     )
-    let adsr_float = @study.AdsrFloat(
-      attack=0.0,
-      decay~,
-      sustain=0.0,
-      release=0.0,
-    )
-    let silent = @float_voice.SustainLevel(0.0)
-    let envelope = @float_voice.Envelope(
-      attack=ticks(0),
-      decay=@float_voice.Ticks::of_seconds(
-        0.3,
-        @float_voice.SampleRate(strike_rate().hz()),
-      ),
-      sustain=silent,
-      release=ticks(0),
-    )
-    let sustaining = @float_voice.Envelope(
-      attack=ticks(0),
-      decay=ticks(0),
-      sustain=@float_voice.SustainLevel(1.0),
-      release=ticks(14400),
+    let mut adsr_calls = 0
+    let sustaining = @voice_dsp.Adsr(
+      attack=instant,
+      decay=instant,
+      sustain=@voice_dsp.SustainLevel(1.0),
+      release=@voice_dsp.StageTime(0.3, strike_rate),
     )
     sustaining.gate_on()
-    let mut adsr_calls = 0
-    let low = @float_voice.StepQ32::from_turns(turns)
-    let high = @float_voice.StepQ32::from_turns(2.0 * turns)
-    let glide = @float_voice.StepSmoother(
+    let low = step
+    let high = @voice_dsp.PhaseStep(2.0 * 261.63, rate)
+    let glide = @voice_dsp.StepSmoother(
       low,
-      smoothing=@float_voice.Smoothing::of_seconds(
-        0.02,
-        @float_voice.SampleRate(rate().hz()),
-      ),
+      smoothing=@voice_dsp.SmoothingTime(0.02, rate),
     )
     let mut toggle = false
+    // The steps are kept by comparing them, an integer test: their `turns()`
+    // is a `Double` and would time a software conversion.
     [
-      ("fv_osc_double_poly", () => poly.tick_sine(step=turns)),
-      ("fv_osc_double_narrow", () => narrow.tick_sine(step=turns)),
-      ("fv_osc_float", () => float.tick_sine(step=float_step)),
-      ("fv_osc_q32", () => q32.tick_sine(step~)),
+      ("dsp_osc_sine", () => sine.tick_sine(step~)),
       (
-        "fv_pm_pair_q32",
+        "dsp_pm_pair",
         () => {
           let modulation = modulator.tick_sine(
-            step=@float_voice.StepQ32::from_turns_float(modulator_turns),
+            step=@voice_dsp.PhaseStep::of_float_turns(modulator_turns),
           )
           carrier.tick_sine_offset(step~, phase_offset_turns=0.95 * modulation)
         },
       ),
       (
-        "fv_step_from_float",
+        "dsp_step_from_float",
         () => {
           bent = if bent > 0.4 { float_step } else { bent * 1.001 }
-          Float::from_int(@float_voice.StepQ32::from_turns_float(bent).units())
+          if @voice_dsp.PhaseStep::of_float_turns(bent) == step {
+            1.0
+          } else {
+            0.0
+          }
         },
       ),
       (
-        "fv_ramp_moving",
+        "dsp_ramp_moving",
         () => {
           if ramp_calls % BLOCK_FRAMES == 0 {
             ramp.reset(0.0)
@@ -118,42 +106,26 @@ fn float_voice_parts() -> Array[(String, () -> Float)] {
         },
       ),
       (
-        "fv_adsr_double_decaying",
+        "dsp_adsr_decaying",
         () => {
           if adsr_calls % BLOCK_FRAMES == 0 {
-            adsr_double.gate_on()
+            decaying.gate_on()
           }
           adsr_calls += 1
-          adsr_double.tick()
+          decaying.tick()
         },
       ),
+      ("dsp_adsr_sustain", () => sustaining.tick()),
       (
-        "fv_adsr_float_decaying",
-        () => {
-          if adsr_calls % BLOCK_FRAMES == 0 {
-            adsr_float.gate_on()
-          }
-          adsr_calls += 1
-          adsr_float.tick()
-        },
-      ),
-      (
-        "fv_envelope_decaying",
-        () => {
-          if adsr_calls % BLOCK_FRAMES == 0 {
-            envelope.gate_on()
-          }
-          adsr_calls += 1
-          envelope.tick()
-        },
-      ),
-      ("fv_envelope_sustain", () => sustaining.tick()),
-      (
-        "fv_glide_q32",
+        "dsp_glide",
         () => {
           toggle = !toggle
           glide.set_target(if toggle { high } else { low })
-          Float::from_int(glide.tick().units())
+          if glide.tick() == high {
+            1.0
+          } else {
+            0.0
+          }
         },
       ),
     ]
@@ -163,50 +135,13 @@ fn float_voice_parts() -> Array[(String, () -> Float)] {
 }
 
 ///|
-/// The `Double` ramp and glide variants, returning `Double` as `parts()`
-/// does: their only change from the candidates is the representation.
-fn float_voice_double_parts() -> Array[(String, () -> Double)] {
-  let turns = 261.63 / rate().hz()
-  let high_turns = 2.0 * turns
-  let ramp_double = @study.RampDouble(0.0, length=48000)
-  let mut ramp_calls = 0
-  let glide_double = @study.StepSmootherDouble(
-    turns,
-    seconds=0.02,
-    sample_rate=rate().hz(),
-  )
-  let mut toggle = false
-  [
-    (
-      "fv_ramp_double_moving",
-      () => {
-        if ramp_calls % BLOCK_FRAMES == 0 {
-          ramp_double.reset(0.0)
-          ramp_double.set_target(1.0)
-        }
-        ramp_calls += 1
-        ramp_double.tick()
-      },
-    ),
-    (
-      "fv_glide_double",
-      () => {
-        toggle = !toggle
-        glide_double.set_target(if toggle { high_turns } else { turns })
-        glide_double.tick()
-      },
-    ),
-  ]
-}
-
-///|
-/// STRIKE's settings for `spec` at `sample_rate`, in the prototype voice's
-/// units, as `@strike_voice.Tuning` derives them.
-fn float_tuning(
+/// STRIKE's settings for `spec` at `sample_rate`, in the voice's units, as
+/// `@strike_voice.Tuning` derives them.
+fn voice_tuning(
   spec : @strike_voice.VoiceSpec,
   sample_rate : @dsp.SampleRate,
-) -> @study.HitTuning raise @float_voice.InvalidSetting {
-  @study.HitTuning(
+) -> @hit_voice.HitTuning raise @voice_dsp.DspValueError {
+  @hit_voice.HitTuning(
     step_turns=spec.frequency_hz / sample_rate.hz(),
     ratio=spec.ratio,
     peak_turns=spec.index_rad / (2.0 * @math.PI),
@@ -215,30 +150,30 @@ fn float_tuning(
     pitch_drop_ratio=@math.pow(2.0, spec.pitch_drop_semitones / 12.0),
     pitch_drop_decay_s=0.035,
     drive=spec.drive,
-    sample_rate=@float_voice.SampleRate(sample_rate.hz()),
+    sample_rate=voice_rate(sample_rate),
   )
 }
 
 ///|
-/// A prototype voice at `sample_rate` with STRIKE's 3 ms attack and glide.
-fn float_hit_voice(
+/// A voice at `sample_rate` with STRIKE's 3 ms attack and glide.
+fn hit_voice(
   sample_rate : @dsp.SampleRate,
-  tuning : @study.HitTuning,
-) -> @study.HitVoice raise @float_voice.InvalidSetting {
-  @study.HitVoice(
+  tuning : @hit_voice.HitTuning,
+) -> @hit_voice.HitVoice raise @voice_dsp.DspValueError {
+  @hit_voice.HitVoice(
     attack_s=0.003,
-    sample_rate=@float_voice.SampleRate(sample_rate.hz()),
+    sample_rate=voice_rate(sample_rate),
     tuning~,
   )
 }
 
 ///|
-/// `strike_parts()`'s four STRIKE voices, built from the prototypes at 32 kHz:
+/// `strike_parts()`'s four STRIKE voices, built from `dsp`'s parts at 32 kHz:
 /// never struck; struck once and ringing (Kick, 60 s decay, no pitch drop);
 /// restruck every block with one tuning (pitch drop kept); and struck every
 /// block alternating Kick and Snare. The last one's slowest block over 256
 /// is the gate's figure.
-fn float_voice_strike_parts() -> Array[(String, () -> Float)] {
+fn dsp_strike_parts() -> Array[(String, () -> Float)] {
   try {
     let patch = strike_patch()
     let kick_spec = patch.voice_spec(Kick)
@@ -253,25 +188,25 @@ fn float_voice_strike_parts() -> Array[(String, () -> Float)] {
         drive=kick_spec.drive,
       )
     }
-    let kick = float_tuning(kick_spec, strike_rate())
-    let snare = float_tuning(patch.voice_spec(Snare), strike_rate())
-    let idle = float_hit_voice(strike_rate(), kick)
-    let held = float_tuning(ringing_spec(0.0), strike_rate())
-    let ringing = float_hit_voice(strike_rate(), held)
+    let kick = voice_tuning(kick_spec, strike_rate())
+    let snare = voice_tuning(patch.voice_spec(Snare), strike_rate())
+    let idle = hit_voice(strike_rate(), kick)
+    let held = voice_tuning(ringing_spec(0.0), strike_rate())
+    let ringing = hit_voice(strike_rate(), held)
     ringing.strike(held)
-    let dropping = float_tuning(
+    let dropping = voice_tuning(
       ringing_spec(kick_spec.pitch_drop_semitones),
       strike_rate(),
     )
-    let restruck = float_hit_voice(strike_rate(), dropping)
+    let restruck = hit_voice(strike_rate(), dropping)
     let mut restruck_calls = 0
-    let struck = float_hit_voice(strike_rate(), kick)
+    let struck = hit_voice(strike_rate(), kick)
     let mut struck_calls = 0
     [
-      ("fv_strike_voice_idle", () => idle.tick()),
-      ("fv_strike_voice_ringing", () => ringing.tick()),
+      ("dsp_strike_voice_idle", () => idle.tick()),
+      ("dsp_strike_voice_ringing", () => ringing.tick()),
       (
-        "fv_strike_voice_restruck",
+        "dsp_strike_voice_restruck",
         () => {
           if restruck_calls % BLOCK_FRAMES == 0 {
             restruck.strike(dropping)
@@ -281,7 +216,7 @@ fn float_voice_strike_parts() -> Array[(String, () -> Float)] {
         },
       ),
       (
-        "fv_strike_voice_struck",
+        "dsp_strike_voice_struck",
         () => {
           if struck_calls % BLOCK_FRAMES == 0 {
             struck.strike(
@@ -303,20 +238,18 @@ fn float_voice_strike_parts() -> Array[(String, () -> Float)] {
 }
 
 ///|
-/// Four prototype voices filling a 256-frame block at 48 kHz, each struck
-/// every block with alternating tunings, mixed: #327's four-voice target
-/// shape with this voice. Then the same at 32 kHz.
-fn float_voice_renderers() -> Array[(String, () -> Float)] {
+/// Four voices filling a 256-frame block at 48 kHz, each struck every block
+/// with alternating tunings, mixed: #327's four-voice target shape with this
+/// voice. Then the same at 32 kHz.
+fn dsp_voice_renderers() -> Array[(String, () -> Float)] {
   try {
     let patch = strike_patch()
     let renderer = (sample_rate : @dsp.SampleRate) => {
       let tunings = [
-        float_tuning(patch.voice_spec(Kick), sample_rate),
-        float_tuning(patch.voice_spec(Snare), sample_rate),
+        voice_tuning(patch.voice_spec(Kick), sample_rate),
+        voice_tuning(patch.voice_spec(Snare), sample_rate),
       ]
-      let voices = Array::makei(4, i => {
-        float_hit_voice(sample_rate, tunings[i % 2])
-      })
+      let voices = Array::makei(4, i => hit_voice(sample_rate, tunings[i % 2]))
       let block = FixedArray::make(BLOCK_FRAMES, (0.0 : Float))
       let mix = FixedArray::make(BLOCK_FRAMES, (0.0 : Float))
       let mut blocks = 0
@@ -334,8 +267,8 @@ fn float_voice_renderers() -> Array[(String, () -> Float)] {
       }
     }
     [
-      ("fv_hit_voices=4 rate=48000", renderer(rate())),
-      ("fv_hit_voices=4 rate=32000", renderer(strike_rate())),
+      ("dsp_hit_voices=4 rate=48000", renderer(rate())),
+      ("dsp_hit_voices=4 rate=32000", renderer(strike_rate())),
     ]
   } catch {
     _ => abort("a bench setting was refused")

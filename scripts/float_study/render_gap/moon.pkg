@@ -1,8 +1,8 @@
 // Run by docs/performance/float-study/voice-render-gap.py, which times every
 // exported `run_*` function under Node.
 import {
-  "dowdiness/moondsp/proto/float_voice",
-  "dowdiness/moondsp/proto/float_voice/study",
+  "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/scripts/float_study/hit_voice",
 }
 
 supported_targets = "-all+wasm-gc"

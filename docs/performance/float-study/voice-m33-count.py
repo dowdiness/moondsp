@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Count the Cortex-M33 instructions of the #458 prototype voice per sample.
+"""Count the Cortex-M33 instructions of the #458 voice per sample.
 
-Builds scripts/float_study/m33_count (proto/float_voice and no other moondsp
-package), compiles the generated C for the RP2350 as Sapling's Pico 2 H
+Builds scripts/float_study/m33_count (the STRIKE-shaped voice built from
+`dsp`'s parts), compiles the generated C for the RP2350 as Sapling's Pico 2 H
 firmware does (arm-none-eabi-gcc, -mcpu=cortex-m33 -mfloat-abi=softfp -O3, the
 MoonBit flags), links it bare-metal with stub runtime calls, and runs it in
 Unicorn (a QEMU-based CPU emulator), counting executed instructions between the
 probe's markers. This is an instruction count, not a cycle count: the estimate
 in voice.md multiplies it by cycles per instruction calibrated against the same
 harness's parts that Sapling timed on the board, in the same firmware image
-as the prototype parts (a serial log under board/, the SRAM one by default).
+as the voice (a serial log under board/, the SRAM one by default).
 
   uv run --with 'unicorn==2.1.4' --with 'pyelftools==0.33' \\
     docs/performance/float-study/voice-m33-count.py [board-log]
@@ -62,7 +62,7 @@ void _start(void) { extern int main(int, char **); main(0, 0); for (;;) {} }
 # Sapling's parts behind markers 101-103, timed on the board (µs per call, less
 # an empty closure call) in the image whose log is read.
 CALIBRATION = {101: "float_mul_add", 102: "float_sin_poly", 103: "osc_q32_f_poly"}
-BOARD_LOG = ROOT / "docs/performance/float-study/board/2026-12-12-voice-sram-81a2ee8d.txt"
+BOARD_LOG = ROOT / "docs/performance/float-study/board/2026-12-13-voice-dsp-sram-7042a8a6.txt"
 MHZ = 150.0
 # Calls per calibration run; scripts/float_study/m33_count's `calls` must match.
 CALLS = 1024
@@ -157,7 +157,7 @@ def main():
     render_idle = [spans[20 + b] / 256 for b in (6, 7)]
     worst_net, worst_block = max(closure_struck)
     worst_render = max(render_struck)
-    print("\nPrototype voice (instructions per sample; closure path subtracts the measured empty closure):")
+    print("\nVoice (instructions per sample; closure path subtracts the measured empty closure):")
     for block, (net, _) in enumerate(closure_struck):
         print(f"  struck block {block}: closure gross {spans[block] / 256:.1f}, net {net:.1f}; render() {render_struck[block]:.1f}")
     for i, block in enumerate((6, 7)):
