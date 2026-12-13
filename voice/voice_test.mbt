@@ -309,7 +309,7 @@ fn sample_voice_restart(
     block_size=4,
     samples=store,
   )
-  let patch : Patch[@control.Control] = Patch::build(p => {
+  let patch : Patch[@control.Control] = Patch::build_stereo(p => {
     p.sample_player(number=p.bind(SampleNumber), pitch=60.0, speed=1.0)
   })
   let pool = @voice.VoicePool(
@@ -379,7 +379,7 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
     block_size=4,
     samples=store,
   )
-  let patch : Patch[@control.Control] = Patch::build(p => {
+  let patch : Patch[@control.Control] = Patch::build_stereo(p => {
     let sp = p.sample_player(number=p.bind(SampleNumber), pitch=60.0, speed=1.0)
     let env = p.adsr(
       attack=0.0,

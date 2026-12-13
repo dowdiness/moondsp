@@ -143,6 +143,11 @@ fn RenderGen::source(self : RenderGen) -> DspNode[Int32] {
 fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
   let nodes : Array[DspNode[Int32]] = [self.source()]
   let stereo = [false]
+  if nodes[0] is SamplePlayer(_) {
+    stereo[0] = true
+    nodes.push(DspNode::stereo_mixdown(0))
+    stereo.push(false)
+  }
   for _ in 0..<self.next(12) {
     let monos = Array::makei(nodes.length(), i => i).filter(i => !stereo[i])
     let stereos = Array::makei(nodes.length(), i => i).filter(i => stereo[i])
@@ -222,7 +227,10 @@ fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
       10 => (DspNode::pan(mono(), self.pan_position()), true)
       11 if !stereos.is_empty() =>
         (DspNode::stereo_mixdown(stereos[self.next(stereos.length())]), false)
-      _ => (self.source(), false)
+      _ => {
+        let source = self.source()
+        (source, source is SamplePlayer(_))
+      }
     }
     nodes.push(node)
     stereo.push(is_stereo)

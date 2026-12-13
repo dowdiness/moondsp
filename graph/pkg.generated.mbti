@@ -189,7 +189,7 @@ pub fn[K] PatchBuilder::node_count(Self[K]) -> Int32
 pub fn[K] PatchBuilder::noise(Self[K], seed? : UInt32) -> Signal[K]
 pub fn[K] PatchBuilder::oscillator(Self[K], &FreqInput, waveform~ : @dsp.Waveform, phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::param(Self[K], K, default~ : Double, unit? : ControlUnit, scale? : Double) -> Signal[K]
-pub fn[K] PatchBuilder::sample_player(Self[K], number? : &SettingInput, pitch? : &SettingInput, speed? : &SettingInput, begin? : &SettingInput, end? : &SettingInput, loop_samples? : &SettingInput) -> Signal[K]
+pub fn[K] PatchBuilder::sample_player(Self[K], number? : &SettingInput, pitch? : &SettingInput, speed? : &SettingInput, begin? : &SettingInput, end? : &SettingInput, loop_samples? : &SettingInput) -> StereoSignal[K]
 pub fn[K] PatchBuilder::saw(Self[K], &FreqInput, phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::sine(Self[K], &FreqInput, phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::square(Self[K], &FreqInput, phase? : Signal[K]) -> Signal[K]

@@ -1,6 +1,6 @@
 ///|
-/// Shared filter + envelope channel strip for every voice (`NoteVoice`,
-/// `SamplerVoice`, and drum patches): binds the envelope (`Gate`, `Attack`,
+/// Shared filter + envelope channel strip for mono voices (`NoteVoice`
+/// and drum patches): binds the envelope (`Gate`, `Attack`,
 /// `Decay`, `Sustain`, `Release`) and filters (`LowpassCutoff`,
 /// `LowpassResonance`, `HighpassCutoff`, `HighpassResonance`).
 pub fn shape_voice_chain(
@@ -16,14 +16,7 @@ pub fn shape_voice_chain(
   highpass_q~ : Double = 0.707,
   level~ : Double = 1.0,
 ) -> @moondsp.Signal[@moondsp.Control] {
-  let gate = patch.gate(Gate)
-  let env = patch.adsr(
-    gate~,
-    attack=patch.bind(Attack, default=attack),
-    decay=patch.bind(Decay, default=decay),
-    sustain=patch.bind(Sustain, default=sustain),
-    release=patch.bind(Release, default=release),
-  )
+  let env = voice_envelope(patch, attack, decay, sustain, release)
   source
   .lowpass(
     cutoff_hz=patch.bind(LowpassCutoff, default=lowpass_cutoff_hz),
@@ -34,6 +27,23 @@ pub fn shape_voice_chain(
     q=patch.bind(HighpassResonance, default=highpass_q),
   )
   .shaped_by(env, level~)
+}
+
+///|
+fn voice_envelope(
+  patch : @moondsp.PatchBuilder[@moondsp.Control],
+  attack : Double,
+  decay : Double,
+  sustain : Double,
+  release : Double,
+) -> @moondsp.Signal[@moondsp.Control] {
+  patch.adsr(
+    gate=patch.gate(Gate),
+    attack=patch.bind(Attack, default=attack),
+    decay=patch.bind(Decay, default=decay),
+    sustain=patch.bind(Sustain, default=sustain),
+    release=patch.bind(Release, default=release),
+  )
 }
 
 ///|
@@ -158,7 +168,7 @@ pub(all) struct SamplerVoice {
 pub fn SamplerVoice::to_patch(
   self : SamplerVoice,
 ) -> VoicePatch raise VoicePatchError {
-  VoicePatch::build(voices=self.voices, b => {
+  let patch : @moondsp.Patch[@moondsp.Control] = @moondsp.Patch::build_stereo(b => {
     let sample = b.sample_player(
       number=b.bind(SampleNumber),
       pitch=b.bind(Note),
@@ -167,18 +177,27 @@ pub fn SamplerVoice::to_patch(
       end=b.bind(End),
       loop_samples=b.bind(LoopCycles),
     )
-    shape_voice_chain(
+    let env = voice_envelope(
       b,
-      sample,
-      attack=self.attack,
-      decay=self.decay,
-      sustain=self.sustain,
-      release=self.release,
-      lowpass_cutoff_hz=self.lowpass_cutoff_hz,
-      lowpass_q=self.lowpass_q,
-      level=self.level,
+      self.attack,
+      self.decay,
+      self.sustain,
+      self.release,
     )
-  })
+    sample
+    .lowpass(
+      cutoff_hz=b.bind(LowpassCutoff, default=self.lowpass_cutoff_hz),
+      q=b.bind(LowpassResonance, default=self.lowpass_q),
+    )
+    .highpass(
+      cutoff_hz=b.bind(HighpassCutoff, default=20.0),
+      q=b.bind(HighpassResonance, default=0.707),
+    )
+    .shaped_by(env, level=self.level)
+  }) catch {
+    error => raise InvalidPatch(error)
+  }
+  VoicePatch::new(patch, voices=self.voices)
 }
 
 ///|

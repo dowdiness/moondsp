@@ -49,7 +49,11 @@ fn node_channels(
   let node = nodes[index]
   let found = match passed_input(node) {
     Some(input) => node_channels(nodes, channels, marks, input)
-    None => if node is Pan(_) { Stereo } else { Mono }
+    None =>
+      match node {
+        Pan(_) | SamplePlayer(_) => Stereo
+        _ => Mono
+      }
   }
   channels[index] = found
   marks[index] = 2

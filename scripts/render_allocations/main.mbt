@@ -59,7 +59,7 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
     let pitch = b.constant(330.0)
     let tri = b.triangle(pitch)
     let voiced = tri.shaped_by(env, level=0.5)
-    let sample = b.sample_player(number=0.0, pitch=60.0, speed=1.0)
+    let sample = b.sample_player(number=0.0, pitch=60.0, speed=1.0).mixdown()
     let pm = b.sine(pitch, phase=tri)
     (limit + voiced + sample + pm).lowpass(cutoff_hz=1200.0, q=0.7)
   }) catch {

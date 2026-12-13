@@ -751,7 +751,7 @@ pub fn[K] PatchBuilder::adsr(
 }
 
 ///|
-/// Sample player reading from the compile context's `SampleStore`.
+/// Preserve both lanes with one cursor. Use `mixdown()` for a mono signal.
 /// Omitted or unbound defaults: `number=0.0`, `pitch=60.0`, `speed=1.0`,
 /// `begin=0.0`, `end=1.0`, `loop_samples=0.0`.
 pub fn[K] PatchBuilder::sample_player(
@@ -762,14 +762,14 @@ pub fn[K] PatchBuilder::sample_player(
   begin? : &SettingInput,
   end? : &SettingInput,
   loop_samples? : &SettingInput,
-) -> Signal[K] {
+) -> StereoSignal[K] {
   let (number_v, number_b) = self.resolve_setting(number, 0.0)
   let (pitch_v, pitch_b) = self.resolve_setting(pitch, 60.0)
   let (speed_v, speed_b) = self.resolve_setting(speed, 1.0)
   let (begin_v, begin_b) = self.resolve_optional_setting(begin, 0.0)
   let (end_v, end_b) = self.resolve_optional_setting(end, 1.0)
   let (loop_v, loop_b) = self.resolve_optional_setting(loop_samples, 0.0)
-  let signal = self.add_node(
+  let signal = self.add_stereo_node(
     SamplePlayer(number_v, pitch_v, speed_v, begin_v, end_v, loop_v),
   )
   self.attach_bind(signal.id, Sample, number_b)

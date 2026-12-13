@@ -518,6 +518,7 @@ test "PatchBuilder::bind omits default to inherit each slot's natural default" {
       end=b.bind("end"),
       loop_samples=b.bind("loop"),
     )
+    .mixdown()
     .shaped_by(env, level=b.bind("level"))
     .lowpass(cutoff_hz=b.bind("cutoff", default=1200.0), q=b.bind("q"))
     .gain(b.bind("gain"))

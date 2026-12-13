@@ -138,7 +138,7 @@ fn param_cases() -> Array[ParamCase] {
     },
     {
       kind: SamplePlayer,
-      stereo: false,
+      stereo: true,
       gated: false,
       params: [
         (Sample, 0.0, 1.0),
@@ -266,15 +266,6 @@ fn[K] build_mono_param_node(
         sustain=s(Sustain),
         release=s(Release),
       )
-    PSamplePlayer =>
-      p.sample_player(
-        number=s(Sample),
-        pitch=s(Pitch),
-        speed=s(Speed),
-        begin=s(Begin),
-        end=s(End),
-        loop_samples?=find_optional_setting(p, targets, LoopSamples),
-      )
     PMix => src + src
     PMul => src * src
     PStereoMixDown => wide.mixdown()
@@ -303,6 +294,15 @@ fn[K] build_stereo_param_node(
   let s = param => find_setting(p, targets, param, value(param))
   match case.shape {
     PPan => src.pan(s(Position))
+    PSamplePlayer =>
+      p.sample_player(
+        number=s(Sample),
+        pitch=s(Pitch),
+        speed=s(Speed),
+        begin=s(Begin),
+        end=s(End),
+        loop_samples?=find_optional_setting(p, targets, LoopSamples),
+      )
     PStereoGain => wide.gain(s(Gain))
     PStereoClip => wide.clip(s(Threshold))
     PStereoBiquad => wide.lowpass(cutoff_hz=s(Cutoff), q=s(Q))

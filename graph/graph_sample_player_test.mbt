@@ -44,13 +44,13 @@ test "a compiled sample player reads the waveform from its context's store" {
     block_size=4,
     samples=store,
   )
-  let player : @graph.Patch[Unit] = @graph.Patch::build(p => {
+  let player : @graph.Patch[Unit] = @graph.Patch::build_stereo(p => {
     p.sample_player(number=0.0, pitch=60.0, speed=1.0)
   })
   assert_eq(sample_graph_render(player, context, 2), [
     0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.0, 0.0,
   ])
-  let unregistered : @graph.Patch[Unit] = @graph.Patch::build(p => {
+  let unregistered : @graph.Patch[Unit] = @graph.Patch::build_stereo(p => {
     p.sample_player(number=1.0, pitch=60.0, speed=1.0)
   })
   assert_eq(sample_graph_render(unregistered, context, 1), [0.0, 0.0, 0.0, 0.0])
@@ -66,10 +66,10 @@ test "a live swap keeps the context's sample store" {
     block_size=4,
     samples=store,
   )
-  let patch_a : @graph.Patch[Unit] = @graph.Patch::build(p => {
+  let patch_a : @graph.Patch[Unit] = @graph.Patch::build_stereo(p => {
     p.sample_player(number=0.0, pitch=60.0, speed=1.0).gain(1.0)
   })
-  let patch_b : @graph.Patch[Unit] = @graph.Patch::build(p => {
+  let patch_b : @graph.Patch[Unit] = @graph.Patch::build_stereo(p => {
     p.sample_player(number=0.0, pitch=60.0, speed=1.0).gain(2.0)
   })
   let live = @graph.PatchRuntime(patch_a, context)

@@ -122,10 +122,10 @@ pub fn sample_player_probe_init(
   ) catch {
     _ => return 0
   }
-  let patch : @moondsp.Patch[Unit] = try! @moondsp.Patch::build(b => {
+  let patch : @moondsp.Patch[Unit] = try! @moondsp.Patch::build_stereo(b => {
     b.sample_player(number=0.0, pitch~, speed~, begin~, end~)
   })
-  let graph = @moondsp.PatchRuntime(patch, context, channels=Mono) catch {
+  let graph = @moondsp.PatchRuntime(patch, context, channels=Stereo) catch {
     _ => {
       sample_player_probe_graph.val = None
       return 0
