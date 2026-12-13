@@ -60,41 +60,6 @@ pub(all) enum ChordQuality {
 }
 
 ///|
-/// Semitones above the root, ascending; ninths, elevenths and thirteenths sit
-/// above the octave. Thirteenth qualities omit the natural eleventh by default.
-pub fn ChordQuality::intervals(self : ChordQuality) -> Array[Int32] {
-  match self {
-    Major => [0, 4, 7]
-    Minor => [0, 3, 7]
-    Diminished => [0, 3, 6]
-    Augmented => [0, 4, 8]
-    Sus2 => [0, 2, 7]
-    Sus4 => [0, 5, 7]
-    Major6 => [0, 4, 7, 9]
-    Minor6 => [0, 3, 7, 9]
-    Dominant7 => [0, 4, 7, 10]
-    Major7 => [0, 4, 7, 11]
-    Minor7 => [0, 3, 7, 10]
-    MinorMajor7 => [0, 3, 7, 11]
-    HalfDiminished7 => [0, 3, 6, 10]
-    Diminished7 => [0, 3, 6, 9]
-    Augmented7 => [0, 4, 8, 10]
-    Dominant7Sus4 => [0, 5, 7, 10]
-    Add9 => [0, 4, 7, 14]
-    Dominant9 => [0, 4, 7, 10, 14]
-    Major9 => [0, 4, 7, 11, 14]
-    Minor9 => [0, 3, 7, 10, 14]
-    MinorMajor9 => [0, 3, 7, 11, 14]
-    Dominant11 => [0, 4, 7, 10, 14, 17]
-    Major11 => [0, 4, 7, 11, 14, 17]
-    Minor11 => [0, 3, 7, 10, 14, 17]
-    Dominant13 => [0, 4, 7, 10, 14, 21]
-    Major13 => [0, 4, 7, 11, 14, 21]
-    Minor13 => [0, 3, 7, 10, 14, 21]
-  }
-}
-
-///|
 /// A chromatic alteration applied to a chord degree.
 #derive(Eq, Compare, Debug)
 pub(all) enum Alteration {
@@ -150,165 +115,339 @@ pub(all) suberror InvalidChord {
 }
 
 ///|
-fn remove_first(values : Array[Int32], target : Int32) -> Bool {
-  for i in 0..<values.length() {
-    if values[i] == target {
-      ignore(values.remove(i))
-      return true
-    }
-  }
-  false
+#derive(Eq, Debug)
+priv enum ThirdSlot {
+  Major3
+  Minor3
+  Sus2
+  Sus4
+  Omitted
 }
 
 ///|
-fn resolve_intervals(
+#derive(Eq, Debug)
+priv enum FifthSlot {
+  Perfect5
+  Flat5
+  Sharp5
+  Omitted
+}
+
+///|
+#derive(Eq, Debug)
+priv enum NinthSlot {
+  Absent
+  ImplicitNatural
+  ExplicitNatural
+  Flat
+  Sharp
+  FlatAndSharp
+}
+
+///|
+#derive(Eq, Debug)
+priv enum EleventhSlot {
+  Absent
+  Natural
+  Sharp
+}
+
+///|
+#derive(Eq, Debug)
+priv enum ThirteenthSlot {
+  Absent
+  Natural
+  Flat
+}
+
+///|
+/// Degree-slot representation of a chord's upper structure above its root (`0`).
+/// Single source of truth for base qualities, modifier transitions, and
+/// interval realization.
+#derive(Eq, Debug)
+priv struct ChordSlots {
+  add2 : Bool
+  third : ThirdSlot
+  add4 : Bool
+  fifth : FifthSlot
+  seventh : Int32?
+  ninth : NinthSlot
+  eleventh : EleventhSlot
+  thirteenth : ThirteenthSlot
+}
+
+///|
+fn ChordSlots::new(
+  third : ThirdSlot,
+  fifth~ : FifthSlot = Perfect5,
+  seventh? : Int32,
+  ninth~ : NinthSlot = Absent,
+  eleventh~ : EleventhSlot = Absent,
+  thirteenth~ : ThirteenthSlot = Absent,
+) -> ChordSlots {
+  {
+    add2: false,
+    third,
+    add4: false,
+    fifth,
+    seventh,
+    ninth,
+    eleventh,
+    thirteenth,
+  }
+}
+
+///|
+fn ChordSlots::from_quality(quality : ChordQuality) -> ChordSlots {
+  match quality {
+    Major => ChordSlots::new(Major3)
+    Minor => ChordSlots::new(Minor3)
+    Diminished => ChordSlots::new(Minor3, fifth=Flat5)
+    Augmented => ChordSlots::new(Major3, fifth=Sharp5)
+    Sus2 => ChordSlots::new(Sus2)
+    Sus4 => ChordSlots::new(Sus4)
+    Major6 => ChordSlots::new(Major3, seventh=9)
+    Minor6 => ChordSlots::new(Minor3, seventh=9)
+    Dominant7 => ChordSlots::new(Major3, seventh=10)
+    Major7 => ChordSlots::new(Major3, seventh=11)
+    Minor7 => ChordSlots::new(Minor3, seventh=10)
+    MinorMajor7 => ChordSlots::new(Minor3, seventh=11)
+    HalfDiminished7 => ChordSlots::new(Minor3, fifth=Flat5, seventh=10)
+    Diminished7 => ChordSlots::new(Minor3, fifth=Flat5, seventh=9)
+    Augmented7 => ChordSlots::new(Major3, fifth=Sharp5, seventh=10)
+    Dominant7Sus4 => ChordSlots::new(Sus4, seventh=10)
+    Add9 => ChordSlots::new(Major3, ninth=ExplicitNatural)
+    Dominant9 => ChordSlots::new(Major3, seventh=10, ninth=ExplicitNatural)
+    Major9 => ChordSlots::new(Major3, seventh=11, ninth=ExplicitNatural)
+    Minor9 => ChordSlots::new(Minor3, seventh=10, ninth=ExplicitNatural)
+    MinorMajor9 => ChordSlots::new(Minor3, seventh=11, ninth=ExplicitNatural)
+    Dominant11 =>
+      ChordSlots::new(
+        Major3,
+        seventh=10,
+        ninth=ImplicitNatural,
+        eleventh=Natural,
+      )
+    Major11 =>
+      ChordSlots::new(
+        Major3,
+        seventh=11,
+        ninth=ImplicitNatural,
+        eleventh=Natural,
+      )
+    Minor11 =>
+      ChordSlots::new(
+        Minor3,
+        seventh=10,
+        ninth=ImplicitNatural,
+        eleventh=Natural,
+      )
+    Dominant13 =>
+      ChordSlots::new(
+        Major3,
+        seventh=10,
+        ninth=ImplicitNatural,
+        thirteenth=Natural,
+      )
+    Major13 =>
+      ChordSlots::new(
+        Major3,
+        seventh=11,
+        ninth=ImplicitNatural,
+        thirteenth=Natural,
+      )
+    Minor13 =>
+      ChordSlots::new(
+        Minor3,
+        seventh=10,
+        ninth=ImplicitNatural,
+        thirteenth=Natural,
+      )
+  }
+}
+
+///|
+fn ChordSlots::apply(
+  self : ChordSlots,
+  modifier : ChordModifier,
+) -> ChordSlots raise InvalidChord {
+  match modifier {
+    Alter(Flat5) =>
+      match self.fifth {
+        Perfect5 => { ..self, fifth: Flat5, }
+        Flat5 | Sharp5 | Omitted => raise ConflictingModifier(modifier)
+      }
+    Alter(Sharp5) =>
+      match self.fifth {
+        Perfect5 => { ..self, fifth: Sharp5, }
+        Flat5 | Sharp5 | Omitted => raise ConflictingModifier(modifier)
+      }
+    Alter(Flat9) =>
+      match self.ninth {
+        Absent | ImplicitNatural => { ..self, ninth: Flat, }
+        Sharp => { ..self, ninth: FlatAndSharp, }
+        ExplicitNatural | Flat | FlatAndSharp =>
+          raise ConflictingModifier(modifier)
+      }
+    Alter(Sharp9) =>
+      match self.ninth {
+        Absent | ImplicitNatural => { ..self, ninth: Sharp, }
+        Flat => { ..self, ninth: FlatAndSharp, }
+        ExplicitNatural | Sharp | FlatAndSharp =>
+          raise ConflictingModifier(modifier)
+      }
+    Alter(Sharp11) =>
+      match self.eleventh {
+        Absent => { ..self, eleventh: Sharp, }
+        Natural | Sharp => raise ConflictingModifier(modifier)
+      }
+    Alter(Flat13) =>
+      match self.thirteenth {
+        Absent => { ..self, thirteenth: Flat, }
+        Natural | Flat => raise ConflictingModifier(modifier)
+      }
+    Add(Add2) => { ..self, add2: true, }
+    Add(Add4) => { ..self, add4: true, }
+    Add(Add9) =>
+      match self.ninth {
+        Absent => { ..self, ninth: ExplicitNatural, }
+        ImplicitNatural | ExplicitNatural | Flat | Sharp | FlatAndSharp =>
+          raise ConflictingModifier(modifier)
+      }
+    Add(Add11) =>
+      match self.eleventh {
+        Absent => { ..self, eleventh: Natural, }
+        Natural | Sharp => raise ConflictingModifier(modifier)
+      }
+    Add(Add13) =>
+      match self.thirteenth {
+        Absent => { ..self, thirteenth: Natural, }
+        Natural | Flat => raise ConflictingModifier(modifier)
+      }
+    Omit(No3) =>
+      match self.third {
+        Major3 | Minor3 => { ..self, third: Omitted, }
+        Sus2 | Sus4 | Omitted => raise MissingOmittedTone(No3)
+      }
+    Omit(No5) =>
+      match self.fifth {
+        Perfect5 => { ..self, fifth: Omitted, }
+        Flat5 | Sharp5 => raise ConflictingModifier(modifier)
+        Omitted => raise MissingOmittedTone(No5)
+      }
+  }
+}
+
+///|
+fn ChordSlots::intervals(self : ChordSlots) -> Array[Int32] {
+  let intervals : Array[Int32] = [0]
+  if self.add2 {
+    intervals.push(2)
+  }
+  match self.third {
+    Sus2 => intervals.push(2)
+    Minor3 => intervals.push(3)
+    Major3 => intervals.push(4)
+    Sus4 => intervals.push(5)
+    Omitted => ()
+  }
+  if self.add4 {
+    intervals.push(5)
+  }
+  match self.fifth {
+    Flat5 => intervals.push(6)
+    Perfect5 => intervals.push(7)
+    Sharp5 => intervals.push(8)
+    Omitted => ()
+  }
+  if self.seventh is Some(s) {
+    intervals.push(s)
+  }
+  match self.ninth {
+    Absent => ()
+    ImplicitNatural | ExplicitNatural => intervals.push(14)
+    Flat => intervals.push(13)
+    Sharp => intervals.push(15)
+    FlatAndSharp => {
+      intervals.push(13)
+      intervals.push(15)
+    }
+  }
+  match self.eleventh {
+    Absent => ()
+    Natural => intervals.push(17)
+    Sharp => intervals.push(18)
+  }
+  match self.thirteenth {
+    Absent => ()
+    Flat => intervals.push(20)
+    Natural => intervals.push(21)
+  }
+  intervals
+}
+
+///|
+fn ChordSlots::resolve(
   quality : ChordQuality,
   modifiers : Array[ChordModifier],
-) -> Array[Int32] raise InvalidChord {
-  let intervals = quality.intervals()
-  let has_explicit_5th_alt = match quality {
-    Diminished | Augmented | HalfDiminished7 | Diminished7 | Augmented7 => true
-    _ => false
-  }
-  let has_explicit_9th = match quality {
-    Add9 | Dominant9 | Major9 | Minor9 | MinorMajor9 => true
-    _ => false
-  }
-  let has_implicit_9th = match quality {
-    Dominant11 | Major11 | Minor11 | Dominant13 | Major13 | Minor13 => true
-    _ => false
-  }
-  let has_explicit_11th = match quality {
-    Dominant11 | Major11 | Minor11 => true
-    _ => false
-  }
-  let has_explicit_13th = match quality {
-    Dominant13 | Major13 | Minor13 => true
-    _ => false
-  }
-  let mut altered_5th = false
-  let mut omitted_5th = false
-  let mut added_9 = false
-  let mut altered_9 = false
-  let mut added_11 = false
-  let mut altered_11 = false
-  let mut added_13 = false
-  let mut altered_13 = false
+) -> ChordSlots raise InvalidChord {
   let seen : Array[ChordModifier] = []
+  let mut slots = ChordSlots::from_quality(quality)
   for modifier in modifiers {
     if seen.contains(modifier) {
       raise DuplicateModifier(modifier)
     }
     seen.push(modifier)
-    match modifier {
-      Alter(Flat5) => {
-        if has_explicit_5th_alt || altered_5th || omitted_5th {
-          raise ConflictingModifier(modifier)
-        }
-        guard remove_first(intervals, 7) else {
-          raise ConflictingModifier(modifier)
-        }
-        intervals.push(6)
-        altered_5th = true
-      }
-      Alter(Sharp5) => {
-        if has_explicit_5th_alt || altered_5th || omitted_5th {
-          raise ConflictingModifier(modifier)
-        }
-        guard remove_first(intervals, 7) else {
-          raise ConflictingModifier(modifier)
-        }
-        intervals.push(8)
-        altered_5th = true
-      }
-      Alter(Flat9) => {
-        if has_explicit_9th || added_9 {
-          raise ConflictingModifier(modifier)
-        }
-        if has_implicit_9th {
-          ignore(remove_first(intervals, 14))
-        }
-        intervals.push(13)
-        altered_9 = true
-      }
-      Alter(Sharp9) => {
-        if has_explicit_9th || added_9 {
-          raise ConflictingModifier(modifier)
-        }
-        if has_implicit_9th {
-          ignore(remove_first(intervals, 14))
-        }
-        intervals.push(15)
-        altered_9 = true
-      }
-      Alter(Sharp11) => {
-        if has_explicit_11th || added_11 {
-          raise ConflictingModifier(modifier)
-        }
-        intervals.push(18)
-        altered_11 = true
-      }
-      Alter(Flat13) => {
-        if has_explicit_13th || added_13 {
-          raise ConflictingModifier(modifier)
-        }
-        intervals.push(20)
-        altered_13 = true
-      }
-      Add(Add2) => intervals.push(2)
-      Add(Add4) => intervals.push(5)
-      Add(Add9) => {
-        if has_explicit_9th || has_implicit_9th || altered_9 {
-          raise ConflictingModifier(modifier)
-        }
-        intervals.push(14)
-        added_9 = true
-      }
-      Add(Add11) => {
-        if has_explicit_11th || altered_11 {
-          raise ConflictingModifier(modifier)
-        }
-        intervals.push(17)
-        added_11 = true
-      }
-      Add(Add13) => {
-        if has_explicit_13th || altered_13 {
-          raise ConflictingModifier(modifier)
-        }
-        intervals.push(21)
-        added_13 = true
-      }
-      Omit(No3) => {
-        let removed = remove_first(intervals, 3) || remove_first(intervals, 4)
-        if !removed {
-          raise MissingOmittedTone(No3)
-        }
-      }
-      Omit(No5) => {
-        if has_explicit_5th_alt || altered_5th {
-          raise ConflictingModifier(modifier)
-        }
-        if !remove_first(intervals, 7) {
-          raise MissingOmittedTone(No5)
-        }
-        omitted_5th = true
-      }
-    }
+    slots = slots.apply(modifier)
   }
-  intervals.sort()
   let seen_pcs = Array::make(12, false)
-  for interval in intervals {
+  for interval in slots.intervals() {
     let pc = (interval % 12 + 12) % 12
     if seen_pcs[pc] {
       raise DuplicatePitchClass(pc)
     }
     seen_pcs[pc] = true
   }
-  intervals
+  slots
 }
 
 ///|
-/// A chord's harmonic identity: its root, base quality, compositional
+/// Normalize compound legacy quality aliases (`Add9`, `HalfDiminished7`,
+/// `Augmented7`) into a single canonical `(base_quality, sorted_modifiers)`
+/// representation so equivalent chords compare equal.
+fn canonicalize_chord_spec(
+  quality : ChordQuality,
+  modifiers : Array[ChordModifier],
+) -> (ChordQuality, Array[ChordModifier]) {
+  let normalized = modifiers.copy()
+  let base_quality = match quality {
+    Add9 => {
+      normalized.push(Add(Add9))
+      ChordQuality::Major
+    }
+    HalfDiminished7 => {
+      normalized.push(Alter(Flat5))
+      Minor7
+    }
+    Augmented7 => {
+      normalized.push(Alter(Sharp5))
+      Dominant7
+    }
+    other => other
+  }
+  normalized.sort()
+  (base_quality, normalized)
+}
+
+///|
+/// Semitones above the root, ascending; ninths, elevenths and thirteenths sit
+/// above the octave. Thirteenth qualities omit the natural eleventh by default.
+pub fn ChordQuality::intervals(self : ChordQuality) -> Array[Int32] {
+  ChordSlots::from_quality(self).intervals()
+}
+
+///|
+/// A chord's harmonic identity: its root, canonical base quality, compositional
 /// modifiers, and optional slash bass pitch class (which need not be a chord
 /// tone). It has no octave.
 #derive(Eq, Debug)
@@ -316,28 +455,48 @@ pub struct Chord {
   root : PitchClass
   quality : ChordQuality
   priv modifiers : Array[ChordModifier]
+  priv slots : ChordSlots
   bass : PitchClass?
 }
 
 ///|
 pub fn Chord::Chord(root : PitchClass, quality : ChordQuality) -> Chord {
-  { root, quality, modifiers: [], bass: None, }
+  let slots = ChordSlots::from_quality(quality)
+  let (canonical_quality, canonical_modifiers) = canonicalize_chord_spec(
+    quality,
+    [],
+  )
+  {
+    root,
+    quality: canonical_quality,
+    modifiers: canonical_modifiers,
+    slots,
+    bass: None,
+  }
 }
 
 ///|
 /// Construct a chord with validated modifiers and an optional slash bass.
-/// Modifiers are stored in canonical order so `G7b9#5` and `G7#5b9` denote the
-/// same harmonic identity.
+/// Compound aliases (`Add9`, `HalfDiminished7`, `Augmented7`) and modifier
+/// orderings are normalized so equivalent harmonic identities compare equal
+/// (e.g. `G7b9#5 == G7#5b9 == Gaug7b9`, `Cm7b5 == Cø7`).
 pub fn Chord::new(
   root : PitchClass,
   quality : ChordQuality,
   modifiers~ : Array[ChordModifier] = [],
   bass? : PitchClass,
 ) -> Chord raise InvalidChord {
-  ignore(resolve_intervals(quality, modifiers))
-  let normalized = modifiers.copy()
-  normalized.sort()
-  { root, quality, modifiers: normalized, bass, }
+  let slots = ChordSlots::resolve(quality, modifiers)
+  let (canonical_quality, canonical_modifiers) = canonicalize_chord_spec(
+    quality, modifiers,
+  )
+  {
+    root,
+    quality: canonical_quality,
+    modifiers: canonical_modifiers,
+    slots,
+    bass,
+  }
 }
 
 ///|
@@ -349,10 +508,7 @@ pub fn Chord::modifiers(self : Chord) -> Array[ChordModifier] {
 /// Semitones above the root for the chord's upper structure (excluding any
 /// slash bass placed below the root), ascending.
 pub fn Chord::intervals(self : Chord) -> Array[Int32] {
-  resolve_intervals(self.quality, self.modifiers) catch {
-    // Validated at construction time.
-    _ => self.quality.intervals()
-  }
+  self.slots.intervals()
 }
 
 ///|

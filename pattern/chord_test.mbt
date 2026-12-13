@@ -339,3 +339,29 @@ test "prop: named-pitch and numeric explicit voicings produce identical pitches"
     max_success=500,
   )
 }
+
+///|
+test "parse_chord_atom normalizes equivalent compound chord spellings" {
+  @debug.assert_eq(
+    @pattern.parse_chord_atom("Cm7b5"),
+    @pattern.parse_chord_atom("Cø7"),
+  )
+  @debug.assert_eq(
+    @pattern.parse_chord_atom("Cmin7b5"),
+    @pattern.parse_chord_atom("Cø"),
+  )
+  @debug.assert_eq(
+    @pattern.parse_chord_atom("G7b9#5"),
+    @pattern.parse_chord_atom("Gaug7b9"),
+  )
+  @debug.assert_eq(
+    @pattern.parse_chord_atom("G7#5b9"),
+    @pattern.parse_chord_atom("G+7b9"),
+  )
+  guard @pattern.parse_chord_atom("Cadd9") is Some(Named(chord~, ..)) else {
+    fail("expected Named chord")
+  }
+  @debug.assert_eq(chord, @harmony.Chord(@harmony.PitchClass(0), Add9))
+  @debug.assert_eq(chord.quality, @harmony.ChordQuality::Major)
+  @debug.assert_eq(chord.modifiers(), [Add(Add9)])
+}

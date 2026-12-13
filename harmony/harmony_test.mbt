@@ -419,3 +419,29 @@ test "slash chords place bass below root, preserve harmonic root, and transpose 
     @debug.assert_eq(@harmony.PitchClass(v.pitches()[0].number()), c)
   }
 }
+
+///|
+test "Chord normalizes compound quality aliases to canonical form" {
+  let c = @harmony.PitchClass(0)
+  let g = @harmony.PitchClass(7)
+  // Add9 == Major + add9
+  let c_add9_alias = @harmony.Chord(c, Add9)
+  let c_add9_comp = @harmony.Chord::new(c, Major, modifiers=[Add(Add9)])
+  @debug.assert_eq(c_add9_alias, c_add9_comp)
+  @debug.assert_eq(c_add9_alias.quality, Major)
+  @debug.assert_eq(c_add9_alias.modifiers(), [Add(Add9)])
+  // HalfDiminished7 == Minor7 + b5
+  let c_hdim_alias = @harmony.Chord(c, HalfDiminished7)
+  let c_hdim_comp = @harmony.Chord::new(c, Minor7, modifiers=[Alter(Flat5)])
+  @debug.assert_eq(c_hdim_alias, c_hdim_comp)
+  @debug.assert_eq(c_hdim_alias.quality, Minor7)
+  @debug.assert_eq(c_hdim_alias.modifiers(), [Alter(Flat5)])
+  // Augmented7 == Dominant7 + #5 (and with additional modifiers)
+  let g_aug7_b9 = @harmony.Chord::new(g, Augmented7, modifiers=[Alter(Flat9)])
+  let g_7_b9_s5 = @harmony.Chord::new(g, Dominant7, modifiers=[
+    Alter(Flat9),
+    Alter(Sharp5),
+  ])
+  @debug.assert_eq(g_aug7_b9, g_7_b9_s5)
+  @debug.assert_eq(g_aug7_b9.quality, Dominant7)
+}
