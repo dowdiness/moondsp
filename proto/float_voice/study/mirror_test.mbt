@@ -1,5 +1,5 @@
 // A Double mirror of `HitVoice` built from the pinned pre-C2 Double
-// oscillator, `ParamRamp`, and the pinned pre-C1 `AdsrDouble`:
+// oscillator, `ParamRampPreC3`, and the pinned pre-C1 `AdsrDouble`:
 // the reference for the short after-strike comparison and the host timing
 // baseline. On a board it is STRIKE's own voice.
 
@@ -117,7 +117,7 @@ fn float_voice(
 priv struct Turns(Double)
 
 ///|
-impl @dsp.Smoothable for Turns with fn toward(current, target, keep) {
+impl @study.PinnedSmoothable for Turns with fn toward(current, target, keep) {
   Turns(keep * current.0 + (1.0 - keep) * target.0)
 }
 
@@ -161,12 +161,12 @@ priv struct DoubleHitVoice {
   amplitude : @study.AdsrDouble
   depth : @study.AdsrDouble
   pitch_drop : @study.AdsrDouble
-  pitch : @dsp.ParamRamp[Turns]
-  modulator_pitch : @dsp.ParamRamp[Turns]
-  drop_pitch : @dsp.ParamRamp[Turns]
-  drop_modulator_pitch : @dsp.ParamRamp[Turns]
-  drive : @dsp.ParamRamp[Turns]
-  peak : @dsp.ParamRamp[Turns]
+  pitch : @study.ParamRampPreC3[Turns]
+  modulator_pitch : @study.ParamRampPreC3[Turns]
+  drop_pitch : @study.ParamRampPreC3[Turns]
+  drop_modulator_pitch : @study.ParamRampPreC3[Turns]
+  drive : @study.ParamRampPreC3[Turns]
+  peak : @study.ParamRampPreC3[Turns]
   carrier : @study.OscDouble
   modulator : @study.OscDouble
 }
@@ -188,8 +188,8 @@ fn DoubleHitVoice::DoubleHitVoice(hit : Hit, timing : Timing) -> DoubleHitVoice 
       release=instant,
     )
   }
-  let glide = @dsp.RampTime::from_valid(timing.attack_s, rate48())
-  let ramp = (value : Double) => @dsp.ParamRamp(Turns(value), duration=glide)
+  let length = @math.ceil(timing.attack_s * RATE).to_int()
+  let ramp = (value : Double) => @study.ParamRampPreC3(Turns(value), length~)
   let step = hit.hz / RATE
   {
     timing,
@@ -213,7 +213,7 @@ fn DoubleHitVoice::DoubleHitVoice(hit : Hit, timing : Timing) -> DoubleHitVoice 
 ///|
 /// Jump to `value` from silence, else glide to it.
 fn retune(
-  ramp : @dsp.ParamRamp[Turns],
+  ramp : @study.ParamRampPreC3[Turns],
   value : Double,
   from_silence : Bool,
 ) -> Unit {

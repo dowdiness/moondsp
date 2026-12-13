@@ -184,28 +184,24 @@ fn probe_bandlimited_osc() -> Double {
     let step = if block % 3 == 0 { step_rev } else { step_fwd }
     let pw = @dsp.PulseWidth::clamped(0.1 + (block % 8).to_double() * 0.1)
     let offset : Float = if block % 4 == 0 { 0.0 } else { 0.125 }
-    let samples = osc.tick_saw(step~, phase_offset_turns=offset) +
-      osc.tick_square(step~, phase_offset_turns=offset) +
-      osc.tick_pulse(step~, pulse_width=pw, phase_offset_turns=offset) +
-      osc.tick_waveform(
+    let samples = osc.tick_waveform(
+        waveform=waveforms[(block + 1) % 3],
+        step~,
+        pulse_width=pw,
+      ) +
+      osc.tick_waveform_offset(
         waveform=waveforms[block % 3],
         step~,
         pulse_width=pw,
         phase_offset_turns=offset,
       )
     sum = sum + samples.to_double()
-    match block % 4 {
-      0 => osc.process_saw(output=output.mut_view(), step~)
-      1 => osc.process_square(output=output.mut_view(), step~)
-      2 => osc.process_pulse(output=output.mut_view(), step~, pulse_width=pw)
-      _ =>
-        osc.process_waveform(
-          output=output.mut_view(),
-          waveform=waveforms[block % 3],
-          step~,
-          pulse_width=pw,
-        )
-    }
+    osc.process_waveform(
+      output=output.mut_view(),
+      waveform=waveforms[block % 3],
+      step~,
+      pulse_width=pw,
+    )
     for i in 0..<output.length() {
       sum = sum + output.get(i).to_double()
     }
@@ -638,11 +634,14 @@ fn probe_double_voice_parts() -> Double {
   let modulator = @dsp.Oscillator()
   let lfo = @dsp.Oscillator()
   let waveforms : FixedArray[@dsp.Waveform] = [Sine, Saw, Square, Triangle]
-  let ramp = @dsp.ParamRamp(
-    low,
+  // A pitch ramp in `Float` turns, converted to a step every sample.
+  let low_turns = Float::from_double(low.turns())
+  let high_turns = Float::from_double(high.turns())
+  let ramp = @dsp.Ramp(
+    low_turns,
     duration=@dsp.RampTime::from_valid(0.003, rate),
   )
-  let smoother = @dsp.ParamSmoother(
+  let smoother = @dsp.StepSmoother(
     low,
     smoothing=@dsp.SmoothingTime::from_valid(0.02, rate),
   )
@@ -656,7 +655,7 @@ fn probe_double_voice_parts() -> Double {
   let env = @dsp.Adsr(attack~, decay=decays[0], sustain~, release~)
   let mut sum = 0.0
   for b in 0..<200 {
-    ramp.set_target(if b % 2 == 0 { high } else { low })
+    ramp.set_target(if b % 2 == 0 { high_turns } else { low_turns })
     smoother.set_target(if b % 2 == 0 { low } else { high })
     if b % 20 == 0 {
       env.gate_on()
@@ -668,7 +667,9 @@ fn probe_double_voice_parts() -> Double {
     }
     let waveform = waveforms[b % 4]
     for _ in 0..<128 {
-      let modulation = modulator.tick_sine(step=ramp.tick())
+      let modulation = modulator.tick_sine(
+        step=@dsp.PhaseStep::of_float_turns(ramp.tick()),
+      )
       let lfo_step = @dsp.PhaseStep::of_float_turns(modulation * 0.01)
       sum = sum +
         osc

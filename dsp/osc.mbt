@@ -153,6 +153,17 @@ const TWO_POW_32_F : Float = 4294967296.0
 const TWO_POW_24_F : Float = 16777216.0
 
 ///|
+/// `|step|` in units, in [0, 2³¹].
+fn PhaseStep::magnitude(self : PhaseStep) -> UInt32 {
+  let units = self.units.reinterpret_as_uint()
+  if self.units < 0 {
+    0U - units
+  } else {
+    units
+  }
+}
+
+///|
 /// The step in turns per sample, in [-1/2, 1/2), exactly.
 pub fn PhaseStep::turns(self : PhaseStep) -> Double {
   self.units.to_double() * TWO_POW_MINUS_32

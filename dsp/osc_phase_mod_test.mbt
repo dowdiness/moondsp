@@ -37,14 +37,14 @@ test "prop: whole-turn modulation preserves a nonzero carrier phase" {
     let advance = at_48k(hz)
     let step = at_48k(0.0)
     ignore(osc.tick_sine(step=advance))
-    ignore(blep.tick_saw(step=advance))
+    ignore(blep.tick_waveform(waveform=Saw, step=advance))
     assert_eq(
       osc.tick_waveform_offset(waveform=Saw, step~, phase_offset_turns=offset),
       osc.tick_waveform(waveform=Saw, step~),
     )
     assert_eq(
-      blep.tick_saw(step~, phase_offset_turns=offset),
-      blep.tick_saw(step~),
+      blep.tick_waveform_offset(waveform=Saw, step~, phase_offset_turns=offset),
+      blep.tick_waveform(waveform=Saw, step~),
     )
   })
 }
@@ -63,7 +63,7 @@ test "prop: subtracting whole turns preserves which side of a square edge is rea
       let blep = @dsp.BandLimitedOscillator()
       for _ in 0..<2 {
         ignore(osc.tick_sine(step=advance))
-        ignore(blep.tick_square(step=advance))
+        ignore(blep.tick_waveform(waveform=Square, step=advance))
       }
       let expected : Float = if delta < 0.0 { 1.0 } else { -1.0 }
       for offset in [-fraction, -turns - fraction] {
@@ -72,7 +72,10 @@ test "prop: subtracting whole turns preserves which side of a square edge is rea
           osc.tick_waveform_offset(waveform=Square, step~, phase_offset_turns~),
           expected,
         )
-        assert_eq(blep.tick_square(step~, phase_offset_turns~), expected)
+        assert_eq(
+          blep.tick_waveform_offset(waveform=Square, step~, phase_offset_turns~),
+          expected,
+        )
       }
     }
   })

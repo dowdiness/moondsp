@@ -85,6 +85,26 @@ pub fn OscFloat::phase(Self) -> Float
 pub fn OscFloat::set_phase(Self, Float) -> Unit
 pub fn OscFloat::tick_sine(Self, step~ : Float, phase_offset_turns? : Float) -> Float
 
+pub struct ParamRampPreC3[T] {
+  // private fields
+}
+pub fn[T] ParamRampPreC3::ParamRampPreC3(T, length~ : Int32) -> Self[T]
+pub fn[T] ParamRampPreC3::current(Self[T]) -> T
+pub fn[T] ParamRampPreC3::reset(Self[T], T) -> Unit
+pub fn[T : Eq] ParamRampPreC3::set_target(Self[T], T) -> Unit
+pub fn[T] ParamRampPreC3::target(Self[T]) -> T
+pub fn[T : PinnedSmoothable] ParamRampPreC3::tick(Self[T]) -> T
+
+pub struct ParamSmootherPreC3[T] {
+  // private fields
+}
+pub fn[T] ParamSmootherPreC3::ParamSmootherPreC3(T, seconds~ : Double, sample_rate~ : Double) -> Self[T]
+pub fn[T] ParamSmootherPreC3::current(Self[T]) -> T
+pub fn[T] ParamSmootherPreC3::reset(Self[T], T) -> Unit
+pub fn[T] ParamSmootherPreC3::set_target(Self[T], T) -> Unit
+pub fn[T] ParamSmootherPreC3::target(Self[T]) -> T
+pub fn[T : PinnedSmoothable + Compare] ParamSmootherPreC3::tick(Self[T]) -> T
+
 pub struct RampDouble {
   // private fields
 }
@@ -106,3 +126,6 @@ pub fn StepSmootherDouble::tick(Self) -> Double
 // Type aliases
 
 // Traits
+pub(open) trait PinnedSmoothable {
+  fn toward(Self, Self, Double) -> Self
+}

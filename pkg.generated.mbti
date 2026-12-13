@@ -116,8 +116,6 @@ pub using @dsp {type PanPosition}
 
 pub using @graph {type ParamHandle}
 
-pub using @dsp {type ParamSmoother}
-
 pub using @graph {type ParamTarget}
 
 pub using @graph {type Patch}
@@ -146,6 +144,10 @@ pub using @dsp {type PulseWidth}
 
 pub using @dsp {type QFactor}
 
+pub using @dsp {type Ramp}
+
+pub using @dsp {type RampTime}
+
 pub using @identity {type Revision}
 
 pub using @dsp {type SampleLimit}
@@ -173,6 +175,8 @@ pub using @dsp {type SmoothingTime}
 pub using @identity {type StableIdError}
 
 pub using @dsp {type StageTime}
+
+pub using @dsp {type StepSmoother}
 
 pub using @dsp {type StereoBuffer}
 
@@ -221,8 +225,6 @@ pub using @dsp {trait FilterSym}
 pub using @graph {trait FreqInput}
 
 pub using @graph {trait SettingInput}
-
-pub using @dsp {trait Smoothable}
 
 pub using @dsp {trait StereoSym}
 

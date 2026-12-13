@@ -133,15 +133,10 @@ pub struct BandLimitedOscillator {
 pub fn BandLimitedOscillator::BandLimitedOscillator() -> Self
 pub fn BandLimitedOscillator::copy_state_from(Self, Self) -> Unit
 pub fn BandLimitedOscillator::phase(Self) -> Double
-pub fn BandLimitedOscillator::process_pulse(Self, output~ : MutArrayView[Float], step~ : PhaseStep, pulse_width? : PulseWidth) -> Unit
-pub fn BandLimitedOscillator::process_saw(Self, output~ : MutArrayView[Float], step~ : PhaseStep) -> Unit
-pub fn BandLimitedOscillator::process_square(Self, output~ : MutArrayView[Float], step~ : PhaseStep) -> Unit
 pub fn BandLimitedOscillator::process_waveform(Self, output~ : MutArrayView[Float], waveform~ : BandLimitedWaveform, step~ : PhaseStep, pulse_width? : PulseWidth) -> Unit
 pub fn BandLimitedOscillator::reset(Self) -> Unit
-pub fn BandLimitedOscillator::tick_pulse(Self, step~ : PhaseStep, pulse_width? : PulseWidth, phase_offset_turns? : Float) -> Float
-pub fn BandLimitedOscillator::tick_saw(Self, step~ : PhaseStep, phase_offset_turns? : Float) -> Float
-pub fn BandLimitedOscillator::tick_square(Self, step~ : PhaseStep, phase_offset_turns? : Float) -> Float
-pub fn BandLimitedOscillator::tick_waveform(Self, waveform~ : BandLimitedWaveform, step~ : PhaseStep, pulse_width? : PulseWidth, phase_offset_turns? : Float) -> Float
+pub fn BandLimitedOscillator::tick_waveform(Self, waveform~ : BandLimitedWaveform, step~ : PhaseStep, pulse_width? : PulseWidth) -> Float
+pub fn BandLimitedOscillator::tick_waveform_offset(Self, waveform~ : BandLimitedWaveform, step~ : PhaseStep, pulse_width? : PulseWidth, phase_offset_turns~ : Float) -> Float
 
 #derive(Eq, @debug.Debug)
 pub(all) enum BandLimitedWaveform {
@@ -343,26 +338,6 @@ pub struct PanPosition {
 pub fn PanPosition::PanPosition(Double) -> Self raise DspValueError
 pub fn PanPosition::from_valid(Double) -> Self
 
-pub struct ParamRamp[T] {
-  // private fields
-}
-pub fn[T] ParamRamp::ParamRamp(T, duration~ : RampTime) -> Self[T]
-pub fn[T] ParamRamp::current(Self[T]) -> T
-pub fn[T] ParamRamp::reset(Self[T], T) -> Unit
-pub fn[T : Eq] ParamRamp::set_target(Self[T], T) -> Unit
-pub fn[T] ParamRamp::target(Self[T]) -> T
-pub fn[T : Smoothable] ParamRamp::tick(Self[T]) -> T
-
-pub struct ParamSmoother[T] {
-  // private fields
-}
-pub fn[T] ParamSmoother::ParamSmoother(T, smoothing~ : SmoothingTime) -> Self[T]
-pub fn[T] ParamSmoother::current(Self[T]) -> T
-pub fn[T] ParamSmoother::reset(Self[T], T) -> Unit
-pub fn[T] ParamSmoother::set_target(Self[T], T) -> Unit
-pub fn[T] ParamSmoother::target(Self[T]) -> T
-pub fn[T : Smoothable + Compare] ParamSmoother::tick(Self[T]) -> T
-
 #derive(Compare, Eq, @debug.Debug)
 pub struct PhaseStep {
   // private fields
@@ -374,7 +349,6 @@ pub fn PhaseStep::of_float_turns(Float) -> Self
 pub fn PhaseStep::of_midi(@pitch.MidiNote, SampleRate) -> Self
 pub fn PhaseStep::scale(Self, FrequencyRatio) -> Self
 pub fn PhaseStep::turns(Self) -> Double
-pub impl Smoothable for PhaseStep
 
 #derive(Compare, Eq, @debug.Debug)
 pub struct PulseWidth {
@@ -385,13 +359,22 @@ pub fn PulseWidth::center() -> Self
 pub fn PulseWidth::clamped(Double) -> Self
 pub fn PulseWidth::from_valid(Double) -> Self
 pub fn PulseWidth::value(Self) -> Double
-pub impl Smoothable for PulseWidth
 
 pub struct QFactor {
   // private fields
 }
 pub fn QFactor::QFactor(Double) -> Self raise DspValueError
 pub fn QFactor::from_valid(Double) -> Self
+
+pub struct Ramp {
+  // private fields
+}
+pub fn Ramp::Ramp(Float, duration~ : RampTime) -> Self
+pub fn Ramp::current(Self) -> Float
+pub fn Ramp::reset(Self, Float) -> Unit
+pub fn Ramp::set_target(Self, Float) -> Unit
+pub fn Ramp::target(Self) -> Float
+pub fn Ramp::tick(Self) -> Float
 
 pub struct RampTime {
   // private fields
@@ -475,12 +458,23 @@ pub struct SmoothingTime {
 }
 pub fn SmoothingTime::SmoothingTime(Double, SampleRate) -> Self raise DspValueError
 pub fn SmoothingTime::from_valid(Double, SampleRate) -> Self
+pub fn SmoothingTime::share(Self) -> Float
 
 pub struct StageTime {
   // private fields
 }
 pub fn StageTime::StageTime(Double, SampleRate) -> Self raise DspValueError
 pub fn StageTime::from_valid(Double, SampleRate) -> Self
+
+pub struct StepSmoother {
+  // private fields
+}
+pub fn StepSmoother::StepSmoother(PhaseStep, smoothing~ : SmoothingTime) -> Self
+pub fn StepSmoother::current(Self) -> PhaseStep
+pub fn StepSmoother::reset(Self, PhaseStep) -> Unit
+pub fn StepSmoother::set_target(Self, PhaseStep) -> Unit
+pub fn StepSmoother::target(Self) -> PhaseStep
+pub fn StepSmoother::tick(Self) -> PhaseStep
 
 pub struct StereoBuffer {
   // private fields
@@ -579,10 +573,6 @@ pub(open) trait DspSym : ArithSym {
 
 pub(open) trait FilterSym : DspSym {
   fn biquad(Self, BiquadMode, Double, Double) -> Self
-}
-
-pub(open) trait Smoothable {
-  fn toward(Self, Self, Double) -> Self
 }
 
 pub(open) trait StereoSym : DspSym {

@@ -28,7 +28,10 @@ In the live app, open **Show help** and select an example; it plays at once:
 This is the canonical syntax reference. The live app embeds the HTML block below
 at build time; edit it here rather than maintaining a second copy in the app.
 The HTML also renders directly in Markdown viewers without a Markdown parser
-in the browser bundle.
+in the browser bundle. Keep each runnable example in a standalone
+`<p><code>…</code></p>` on one source line. Use `<br>` for line breaks.
+The documentation check parses these scores and the fenced Mini examples
+below, skipping inline fragments in explanatory text.
 
 <!-- LIVE_SYNTAX_REFERENCE_START -->
 <h2 id="top-level-forms">Sounds</h2>
@@ -59,8 +62,20 @@ in the browser bundle.
   <dt>.speed(n)</dt><dd>playback rate; 2 is twice as fast and an octave up, and a negative rate plays backwards (default 1)</dd>
 </dl>
 <p><code>s("piano_c4*4").begin("0 0.25 0.5 0.75").end(0.5)<br>s("kalimba_g5(3,8)").speed(-1).end(0.22)<br>note("C4").s("mbira_b4").speed(sine.range(0.5, 2))</code></p>
-<p class="cheat-note">Each takes a number, a pattern, or a signal. <code>begin</code> and <code>end</code> are fixed when a sample starts; <code>speed</code> follows its value while the sample sounds. When <code>begin</code> is not below <code>end</code>, the sample plays nothing. Forward playback starts at <code>begin</code>; backward playback starts at the <code>end</code> side of the slice. <code>speed</code> multiplies the note's transposition.</p>
+<p class="cheat-note">These three controls take a number, a pattern, or a signal. <code>begin</code> and <code>end</code> are fixed when a sample starts; <code>speed</code> follows its value while the sample sounds. When <code>begin</code> is not below <code>end</code>, the sample plays nothing. Forward playback starts at <code>begin</code>; backward playback starts at the <code>end</code> side of the slice. <code>speed</code> multiplies the note's transposition.</p>
 <p class="cheat-note">A short reversed note can finish while it is still playing the quiet tail of the recording. Moving <code>.end()</code> earlier skips that tail. In the kalimba example, <code>.end(0.22)</code> keeps the first 22% of the recording. Choose the boundary for your sample and phrase, or leave <code>.end()</code> unset to reverse from the recording's end.</p>
+
+<dl>
+  <dt>.slice(n, "indices")</dt><dd>divide the recording into n equal parts numbered 0 through n−1</dd>
+  <dt>.loopAt(n)</dt><dd>adjust the playback rate to fit the full recording into n cycles (n &gt; 0) and multiply the pattern’s duration by n</dd>
+</dl>
+<p><code>s("ping").slice(4, "0 ~ [1 2] 3")</code></p>
+<p class="cheat-note">The index pattern sets the rhythm. Play the first quarter, rest for one beat, play slices 1 and 2 on the third beat, then play slice 3. Append <code>.rev()</code> to reverse the order of events in the cycle, or <code>.speed(-1)</code> to play each slice backwards.</p>
+<p><code>s("ping").loopAt(2)</code></p>
+<p class="cheat-note">At 120 BPM two cycles last four seconds. The ping plays more slowly and sounds lower. Adding <code>.speed(2)</code> doubles the fitted rate, so the recording ends after two seconds and the next trigger still comes at four seconds.</p>
+<p><code>s("ping").slice(4, "0 1 2 3").loopAt(2)</code></p>
+<p><code>s("ping").loopAt(2).slice(4, "0 1 2 3")</code></p>
+<p class="cheat-note">Try these lines separately. In the first, <code>.loopAt(2)</code> stretches the four triggers across two cycles, one per second at 120 BPM. In the second, the final <code>.slice()</code> supplies four triggers per cycle, one every half second. Both use the same fitted playback rate.</p>
 
 <h2 id="method-chains">Sound shape</h2>
 <p class="cheat-note">Shape any sound—notes, chords, samples, and drums—with filters and envelopes: LPF softens high frequencies, HPF clears low frequencies, and the optional second argument emphasizes the cutoff frequency.</p>
@@ -89,7 +104,7 @@ in the browser bundle.
 <p class="cheat-note"><code>.gain(n)</code>, <code>.pan(n)</code>, <code>.room(n)</code>, <code>.delay(n)</code>, <code>.duck(n)</code>, <code>.lpf(hz, resonance?)</code>, <code>.hpf(hz, resonance?)</code>, and envelope modifiers apply to every sound, including drums (except that the <code>bd</code> kick trigger never self-ducks).</p>
 
 <h2 id="changing-values">Values that change over time</h2>
-<p class="cheat-note">Every control above takes a number, a quoted pattern of numbers, or a signal. A sounding note follows the change, including its release.</p>
+<p class="cheat-note">Controls such as <code>.gain(n)</code> and <code>.pan(n)</code> take a number, a quoted pattern of numbers, or a signal. A sounding note follows these changes, including its release.</p>
 <dl>
   <dt>.gain("0.3 0.8")</dt><dd>step through values; quoted notation works as in <code>note("...")</code>, except <code>?</code></dd>
   <dt>sine cosine saw isaw tri square</dt><dd>continuous signals from 0 to 1, one period per cycle</dd>
@@ -111,9 +126,12 @@ in the browser bundle.
   <dt>.slow(n)</dt><dd>n× slower; explicit envelope seconds stay unchanged</dd>
   <dt>.rev()</dt><dd>reverse events within each cycle</dd>
   <dt>.degradeBy(p)</dt><dd>drop events with probability p (0–1)</dd>
-  <dt>.every(n, f)</dt><dd>apply f every nth cycle</dd>
+  <dt>.every(n, f)</dt><dd>apply f on the first cycle and every n cycles after that</dd>
 </dl>
-<p class="cheat-note">Direct <code>.fast(n)</code> and <code>.slow(n)</code> accept positive integers or representable decimal factors: <code>.fast(1.5)</code> is 1.5× faster and <code>.slow(0.5)</code> halves the duration. Decimals retain their exact rational value rather than truncating to integers. <code>every</code> and callback factors still require positive integers. Callback <code>f</code> is <code>fast(n)</code>, <code>slow(n)</code>, or <code>rev</code> without parentheses.</p>
+<p class="cheat-note"><code>.fast(n)</code> and <code>.slow(n)</code> take positive integers or representable decimal factors. For example, <code>.fast(1.5)</code> is 1.5× faster and <code>.slow(0.5)</code> halves the duration. These factors also work inside callbacks. The cycle interval in <code>.every(n, f)</code> must be a positive integer.</p>
+<p><code>s("bd hh sd hh").every(4, rev())</code></p>
+<p><code>s("bd hh sd hh").every(4, fast(2).gain(0.5))</code></p>
+<p class="cheat-note">For <code>every</code> and <code>jux</code>, write the first transform without a leading dot and include its parentheses, even for <code>rev()</code>. Chain more transforms with dots. The second example plays twice as fast at half gain on cycles 1, 5, 9 and so on.</p>
 <h2 id="inside-quoted-notation">Inside quoted notation</h2>
 <dl>
   <dt>a b c</dt><dd>sequence in one cycle; newlines also separate items</dd>
@@ -141,6 +159,8 @@ in the browser bundle.
   <dt>$: a<br>$: b</dt><dd>explicit Strudel-style top-level layers; <code>$:</code> is optional and can be mixed with bare lines</dd>
   <dt>.jux(f)</dt><dd>original left, transformed copy right</dd>
 </dl>
+<p><code>note("C4 E4 G4").jux(rev())</code></p>
+<p class="cheat-note">The left channel plays C, E, G while the right plays G, E, C.</p>
 <p><code>s("bd") + s("hh").fast(2)</code></p>
 <p><code>(s("bd") + s("hh")).fast(2)</code></p>
 <p class="cheat-note">Hear the difference in the <strong>Grouping A/B</strong> example. Grouping also works with slow, rev, and other method chains.</p>
@@ -163,7 +183,7 @@ in the browser bundle.
 
 ## Additional notation examples
 
-```text
+```mini
 s("bd(3,8), hh*16?, sd(2,8,2)")
 s("[bd sd]*2 hh")
 note("60(3,8) 64(2,8,2) 67(3,8)").slow(4)

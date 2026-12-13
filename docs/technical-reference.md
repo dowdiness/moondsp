@@ -178,7 +178,7 @@ phase += freq / sample_rate
 if phase >= 1.0: phase -= 1.0
 ```
 
-`dsp`'s `Oscillator` holds its phase as Q0.32, a `UInt` fraction of a turn that wraps by overflow, and `PhaseStep` as a two's-complement `Int` in [−½, ½) turn (ADR-0044). A step is `freq / sample_rate` truncated toward zero to whole units of 2⁻³² turn, then folded: within one unit, `sample_rate / 2³²` Hz (11.2 µHz at 48 kHz), of the turns asked for, up to one unit slow below half a turn, and zero under one unit. `PhaseStep(freq_hz, sample_rate)` prepares it in `Double`; `PhaseStep::of_float_turns` converts a `Float` on the audio path, where NaN or an infinity is a zero step. The sine is `trig`'s `sine_of_q32`, a binary32 polynomial within 2.1e-7 of `sin`; Saw and Triangle round once to `Float`, within 2⁻²⁵, and Square is exact. A phase offset (`tick_waveform_offset`) converts to Q0.32 as a step does and is read, never stored; a non-finite offset makes that sample NaN. `BandLimitedOscillator` keeps a `Double` phase in [0, 1) and steps it by `PhaseStep::turns()`.
+`dsp`'s `Oscillator` holds its phase as Q0.32, a `UInt` fraction of a turn that wraps by overflow, and `PhaseStep` as a two's-complement `Int` in [−½, ½) turn (ADR-0044). A step is `freq / sample_rate` truncated toward zero to whole units of 2⁻³² turn, then folded: within one unit, `sample_rate / 2³²` Hz (11.2 µHz at 48 kHz), of the turns asked for, up to one unit slow below half a turn, and zero under one unit. `PhaseStep(freq_hz, sample_rate)` prepares it in `Double`; `PhaseStep::of_float_turns` converts a `Float` on the audio path, where NaN or an infinity is a zero step. The sine is `trig`'s `sine_of_q32`, a binary32 polynomial within 2.1e-7 of `sin`; Saw and Triangle round once to `Float`, within 2⁻²⁵, and Square is exact. A phase offset (`tick_waveform_offset`) converts to Q0.32 as a step does and is read, never stored; a non-finite offset makes that sample NaN. `BandLimitedOscillator` has the same phase, step and offset reads.
 
 The waveform is a function of `phase ∈ [0, 1)`:
 
@@ -194,9 +194,9 @@ The waveform is a function of `phase ∈ [0, 1)`:
 - Use **PolyBLEP** (polynomial bandlimited step) for saw/square — adds a small correction near discontinuities
 - Or use **wavetable** synthesis — pre-compute one cycle at multiple sample rates
 
-PolyBLEP anti-aliasing is implemented in `dsp/` (`BandLimitedOscillator`) for saw, square, and pulse waveforms.
+PolyBLEP anti-aliasing is implemented in `dsp/` (`BandLimitedOscillator`) for saw, square, and pulse waveforms. Its phase is Q0.32, as `Oscillator`'s is, and so is `PulseWidth` (truncated to whole units, and kept at least 0.01). The distance from the phase to each discontinuity is an exact integer modulo 2³², so the side of an edge is never misread; only the residual's ratio `t / dt` and polynomial run in `Float`.
 
-#### PolyBLEP Correction (Optional Enhancement)
+#### PolyBLEP Correction
 
 ```
 fn poly_blep(t : Double, dt : Double) -> Double {
@@ -220,10 +220,10 @@ fn wrap01(x : Double) -> Double {
   x - @math.floor(x)
 }
 
-// Square with PolyBLEP:
+// Square with PolyBLEP (a rising edge at 0, a falling one at 0.5):
 // output = (if phase < 0.5 then 1 else -1)
-//        - poly_blep(phase, phase_inc)
-//        + poly_blep(wrap01(phase + 0.5), phase_inc)
+//        + poly_blep(phase, phase_inc)
+//        - poly_blep(wrap01(phase - 0.5), phase_inc)
 ```
 
 ### 2.2 Biquad Filter (Robert Bristow-Johnson's Audio EQ Cookbook)
@@ -381,15 +381,19 @@ that have not been written yet return silence. Physical buffer contents may
 remain until overwritten. `StereoReverb` keeps its own hard zero-fill reset
 because its comb/allpass read model is different.
 
-### 2.5 Parameter Smoothing (One-Pole Filter)
+### 2.5 Parameter Smoothing and Ramps
 
-Prevents clicks/pops when parameters change abruptly. `ParamSmoother[T]`
-glides any `Smoothable` value, such as a `PhaseStep`. Its time constant is a
-parsed `SmoothingTime`, so building a smoother cannot fail:
+Prevent clicks/pops when parameters change abruptly (ADR-0044 decisions 4
+and 5). `StepSmoother` glides a `PhaseStep` one-pole toward its target. Its
+step is an exact Q0.32 integer; each sample moves it by the share of the
+distance plus a carried fraction, truncated to whole units, so it is
+monotone, never stalls and ends on its target. Its time constant is a parsed
+`SmoothingTime`, whose share `1 − exp(−1 / (seconds · rate))` must be at least
+2⁻²⁴ (up to about 349.5 s at 48 kHz), so building a smoother cannot fail:
 
 ```moonbit
 let rate = context.sample_rate()
-let pitch = ParamSmoother(
+let pitch = StepSmoother(
   PhaseStep::from_valid(440.0, rate),
   smoothing=SmoothingTime::from_valid(0.02, rate), // seconds; typically 5-20 ms
 )
@@ -400,6 +404,13 @@ pitch.set_target(PhaseStep::from_valid(880.0, rate))
 // Audio loop, once per sample
 let step = pitch.tick()
 ```
+
+`Ramp` moves a `Float` control in a straight line to each new target over a
+parsed `RampTime` of whole samples, as one counted segment, `end − left·step`:
+the last sample is the target exactly, the values are monotone, and nothing
+accumulates. Up to 5,592,405 samples (about 116 s at 48 kHz) the values stay
+between the line's ends; a longer line can pass its start by less than 2⁻²⁰
+of its span in its first samples.
 
 ### 2.6 Noise
 
