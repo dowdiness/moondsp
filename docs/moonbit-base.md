@@ -14,14 +14,14 @@ Use this reference when writing or reviewing MoonBit. Verification scope and com
 | Option/Result inspection   | `match` or `x is Some(v)`           | `is_some()`/`is_none()` + unwrap |
 | Filter/map a collection (cold path) | `Iter` chain or `[ for x in xs if cond => f(x) ]` | `let mut out = []` + push loop |
 | First/last/shape of array  | view patterns `[head, ..tail]`      | `.length()` checks + indexing |
-| String prefix/suffix/shape | `s.view()` + pattern match          | converting to `Array[Char]`   |
+| String prefix/suffix/shape | `s[:]` + pattern match              | converting to `Array[Char]`   |
 | Simple boolean             | `if/else`                           |                               |
-| Struct construction        | custom `fn Type::Type(...)` constructor | bare `{ field: value }`       |
+| Constrained values         | checked constructor, restricted construction | repeated checks at use sites |
 | Empty callback body        | `() => ()`                          | `() => {}` (map literal!)     |
 | Tuple field access         | `.0`                                | `._` (deprecated)             |
-| Fallible return type       | `T!Error` with `!` propagation      | `try?` (deprecated v0.10.0)    |
+| Fallible return type       | `T raise SpecificError`             | `try?` (removed)              |
 | Iteration                  | `for .. in`                         | `loop` (deprecated)           |
-| Visibility default         | `pub`                               | `pub(all)` unless needed      |
+| Type visibility            | expose only the operations callers need | `pub(all)` for convenience |
 | Re-export from dependency    | `pub using @pkg { type T }`       | manual wrapper functions      |
 | Foreign trait + foreign type | newtype wrapper                   | direct impl (orphan rule)     |
 | Unimplemented placeholder  | `...`                               | leaving in committed code     |
@@ -34,10 +34,10 @@ Use this reference when writing or reviewing MoonBit. Verification scope and com
 Prefer `moon ide` over grep/glob for MoonBit-specific code search. These commands use compiler semantics instead of text matching.
 
 ```bash
-NEW_MOON_MOD=0 moon ide peek-def SyncEditor              # Go-to-definition with context
-NEW_MOON_MOD=0 moon ide peek-def -loc editor/foo.mbt:5   # Definition at cursor position
-NEW_MOON_MOD=0 moon ide find-references SyncEditor       # All usages across codebase
-NEW_MOON_MOD=0 moon ide outline editor/                  # Package structure overview
+NEW_MOON_MOD=0 moon ide peek-def SampleStore::commit     # Go-to-definition with context
+NEW_MOON_MOD=0 moon ide peek-def --loc dsp/sample_player.mbt:5:12  # File:line:column
+NEW_MOON_MOD=0 moon ide find-references SampleStore::commit   # All usages across codebase
+NEW_MOON_MOD=0 moon ide outline player/                  # Package structure overview
 NEW_MOON_MOD=0 moon ide doc "String::*rev*"              # API discovery with wildcards
 ```
 
@@ -84,7 +84,16 @@ grep -rn '() => {}' <pkg>/*.mbt                      # Empty callback anti-patte
     //! const LOCAL = 10      // ILLEGAL — const cannot appear inside functions
   }
   ```
-- **Visibility:** `pub` exposes a symbol to direct dependents only. `pub(all)` exposes it transitively to all downstream packages. `pub(open)` on enums allows downstream packages to add variants. Use `pub` by default; only use `pub(all)` for types/functions that downstream-of-downstream consumers need, and `pub(open)` only for intentionally extensible enums.
+- **Visibility:** Functions and top-level bindings are package-local unless marked `pub`. For types, visibility controls what callers can do with a value. Re-exporting a name is a separate decision.
+
+  | Struct or enum declaration | What another package can do |
+  |---|---|
+  | `priv struct T` | Cannot name `T`. Use for implementation details. |
+  | `struct T` | Name and pass `T`, using only its exported operations. The representation is abstract. |
+  | `pub struct T` | Also read visible fields or match variants. Cannot construct or update the representation directly. |
+  | `pub(all) struct T` | Also construct and update accessible fields where permitted. Use when callers may choose the representation's values. |
+
+  `priv` hides individual fields. A public constructor can still return a read-only or abstract value. For traits, `pub trait` lets consumers call methods but keeps implementations in the defining package; `pub(open) trait` lets other packages implement it. See [MoonBit access control](https://docs.moonbitlang.com/en/stable/language/packages.html#access-control).
 - **Constructor aliases:** `using @pkg { type T }` imports a constructor alias so `T(args)` works instead of `@pkg.T(args)`. `#alias(Name)` on a type definition creates a local alias. Both work with tuple structs, structs with custom constructors, and single-constructor errors.
   ```moonbit
   using @ref { type Ref }
@@ -114,6 +123,15 @@ grep -rn '() => {}' <pkg>/*.mbt                      # Empty callback anti-patte
 
   This is standard MoonBit, not a `pub using` limitation. The `.mbti` interface shows re-exported types with their canonical origin (e.g., `@dsp.AudioBuffer`), but consumer code using the facade path still compiles.
 - **Naming:** `snake_case` for functions, methods, variables, and modules. `PascalCase` for types, enums, and constructors. `SCREAMING_SNAKE_CASE` for `const` constants.
+
+## Types and package boundaries
+
+Start with the invalid operation you want to rule out. Keep the rule in the smallest existing package that has the facts to enforce it. A new file can separate code; a new package should change who can construct a value, which dependencies are allowed, or which callers can reuse the code. Check `moon.pkg`, the generated `.mbti`, and [the architecture checks](../scripts/check-architecture-boundaries.sh). An `internal/` package restricts imports to its parent subtree.
+
+- **Distinguish units only where confusion matters.** `type T = Int32` is an alias. `pub struct T(Int32)` is a distinct, read-only tuple struct. The single-field tuple wrapper is unboxed; adding `#valtype` to it is an error (4173). The wrapped value may itself allocate. For a small immutable record, see [SampleNumber](../dsp/sample_player.mbt). Verify actual render-path allocations on the target.
+- **Separate choices from data.** Use a closed enum when each case needs different behavior. Use records for entries that differ only in data. Match the cases explicitly when adding a case should force a review of every handler.
+- **Keep mutable storage private.** A read-only field of type `FixedArray[Float]` still exposes a writable array. An abstract owner can expose `ArrayView[Float]` for reads. A view does not freeze other aliases or make a snapshot. Specify when the owner may overwrite the buffer; copy only where a longer lifetime requires it, outside rendering. FFI `#borrow` and `#owned` describe reference counting, not exclusive access in MoonBit.
+- **Bind operations to their owner.** A phantom parameter distinguishes `Slot[A]` from `Slot[B]`, but two stores of type `Store[A]` still accept the same slot type. When an operation belongs to one instance, capture that instance as [Cue does for Player](../player/player.mbt). If independent inputs must meet, check compatibility at admission, before rendering.
 
 ## Control Flow
 
@@ -175,49 +193,38 @@ grep -rn '() => {}' <pkg>/*.mbt                      # Empty callback anti-patte
   // v0.9.2 — method receiver on the LHS of <|
   buf.write_section("body") <| render(children)
   ```
-- **StringView/ArrayView patterns:** Use `.view()` for prefix/suffix matching with `match`:
+- **StringView/ArrayView patterns:** Use a whole view for prefix/suffix matching. `String::view` is deprecated. Use `exact_view` for checked bounds when slicing a string.
   ```moonbit
-  match s.view() {
+  match s[:] {
     [.."let", ..rest] => ...  // prefix match
     [a, ..rest, b] => ...     // first and last
-    [] => ...                 // empty
+    _ => ...                  // fewer than two characters
   }
   ```
 
 ## Functions & Types
 
 - **Arrow functions:** `() => expr` (zero params, single expression), `() => { stmts }` (multi-statement), `x => expr` (one param), `(x, y) => expr` (multiple params). Empty body: `() => ()` — not `() => {}` which MoonBit parses as a map literal. Named functions (`pub fn`, `fn name(...)`) are unaffected.
-- **Custom constructors for structs:** Define a constructor method whose name matches the struct type: `fn Type::Type(...) -> Type`. This enables `Type(args)` construction syntax with labelled/optional parameters, validation, defaults, and `raise` when construction is fallible. Applies regardless of visibility — `pub`, `pub(all)`, and `priv` structs all benefit from consistent call syntax and future-proof validation hooks. Prefer this over bare struct literals `{ field: value }`.
+- **Custom constructors:** Use `Type::Type` when construction enforces a rule or supplies defaults. A constructor alone cannot protect an invariant if callers can bypass it with a literal. For plain internal records, a literal suffices.
   ```moonbit
-  struct MyStruct {
-    x : Int
-    y : Int
-  } derive(Debug)
-
-  fn MyStruct::MyStruct(x~ : Int, y? : Int = x) -> MyStruct {
-    { x, y }
+  pub struct Limit {
+    value : Int32
   }
 
-  let s = MyStruct(x=1)  // usage — like enum constructors
-  ```
-  **Generic structs** put type params on the constructor method.
-  ```moonbit
-  pub(all) struct Ref[T] {
-    mut val : T
+  pub suberror InvalidLimit {
+    NonPositive(Int32)
   }
 
-  fn[T] Ref::Ref(value : T) -> Ref[T] { { val: value } }
-
-  let r : Ref[Int] = Ref(42)
+  pub fn Limit::Limit(value : Int32) -> Limit raise InvalidLimit {
+    guard value > 0 else { raise NonPositive(value) }
+    { value, }
+  }
   ```
-  **Cross-package / blackbox caveat:** the bare `Type(args)` sugar resolves only within the defining package. From another package (notably blackbox `*_test.mbt`, which is a separate package), it is unbound `[4021]` — qualify as `Type::Type(args)` (or `@pkg.Type::Type(args)`). Same constraint the enum-constructor bullet notes.
+  Another package, including a black-box test, can call `@pkg.Limit(5)` and read `.value`, but cannot construct `{ value: -1 }` as a `Limit`. Generic constructors put type parameters on the method, e.g. `fn[T] Box::Box(value : T) -> Box[T]`.
 - **Trait impl:** `pub impl Trait for Type with method(self) { ... }` — one method per impl block
 - **Orphan rule** (error 4061): can't impl foreign trait for foreign type — use a private newtype wrapper
-- **Error handling:** use `Unit!Error` or `T!Error` for fallible return types. Normal calls auto-propagate errors (zero syntax cost). `try?` converts to `Result[T, E]` but is **deprecated as of v0.10.0** (warning [0020]) — see the migration bullet below. `abort` is NOT catchable — prefer `fail("msg")` for defect detection (catchable + source location). See `moonbit-error-handling` skill for full conventions (abort vs fail vs raise, boundary rules, error type design).
-- **`try?` → `try/catch` migration (v0.10.0):** `try?` is deprecated; do NOT mechanically swap to `try expr |> Ok catch { e => Err(e) }` (the compiler discourages it). Handle the raising expression directly:
-  - **Success-test guard** — a raise *is* the failure, so just call it: `guard (try? f(x)) is Ok(v)` → `let v = f(x)` (errors auto-propagate, or wrap the whole function body in one `try/catch`).
-  - **Error-test guard** — capture as an `Option` to keep the **concrete** error type: `let captured = try { let _ = f(x); None } catch { e => Some(e) }` then `guard captured is Some(MyError(..))`. Putting `fail()`/another raising call *inside* the same `try` widens the catch binder to the supertype `Error`, costing you variant matching and `.message()` (error [4015] "Type Error has no method message").
-  - moonfmt canonicalizes a single-expression `try { x } catch { ... }` to the postfix form `x catch { ... }`.
+- **Error handling:** Use `T raise E` for a fallible operation with a concrete `suberror E`. Calls propagate errors automatically. Catch only the operation you can handle: catching several error types together widens the binder to `Error`. Use `T?` for ordinary absence and `Result[T, E]` when the outcome itself is data. `try?` was removed; write `try Ok(f(x)) catch { e => Err(e) }` when you need that value. Keep typed causes until the reporting boundary. `abort` cannot be caught.
+- **JSON boundaries:** `#derive(FromJson)` checks structure. A string field alone does not establish a valid name or path. Parse constrained values with their existing constructors. In a custom `@json.FromJson` implementation, `raise ctx.error(message)` preserves the field path (e.g. `/samples/1/file`). Use `@json.parse(text, reject_duplicate_keys=true)` when repeated object keys are invalid. Duplicate names across array entries are a separate collection rule. Keep JSON dependencies in the adapter.
 - **TODO syntax:** `...` is a placeholder for unimplemented code. It type-checks as any type but aborts at runtime. Do not leave `...` in committed code.
 - **Newtype wrappers (v0.9.2):** Use `struct T(Underlying)` for single-field wrappers. The old `type T Underlying` newtype declaration was removed in v0.9.2.
 - **Local mutual recursion (v0.9.2):** Local `fn name(...)` bindings no longer form a mutually recursive group implicitly (top-level `fn` declarations are unaffected). Use `letrec name = fn(...) { ... } and name2 = fn(...) { ... }`:
@@ -252,10 +259,8 @@ grep -rn '() => {}' <pkg>/*.mbt                      # Empty callback anti-patte
 - `@hashmap.HashMap::new()` is `#deprecated` — use `@hashmap.HashMap([])` (the `HashMap::HashMap(ArrayView)` constructor with an empty array)
 - `() => {}` is a map literal rather than an empty function body; use `() => ()`
 - `loop` keyword is deprecated — use `for .. in`
-- `try?` does not catch `abort` (and `try?` itself is deprecated as of v0.10.0 — [0020]; migrate to `try/catch`, see Error handling)
 - For cross-target builds, use per-file conditional compilation rather than `supported-targets` in moon.pkg.json
 - `derive(Show)` on containers (tuple/array/map/set/Option/Result) is deprecated in v0.9.2 — use `derive(Debug)` for diagnostics and `@debug.assert_eq(...)` for test assertions. `Show::output` is now consistent with `Show::to_string` (both unquoted) for `String`/`Char`
-- Old `type T Underlying` newtype no longer compiles — use `struct T(Underlying)`
 - Local mutually recursive `fn` no longer works — use `letrec`
 
 ## Code Changes & Review
