@@ -25,9 +25,7 @@ test "voice gain is validated as Double and multiplied with pan as Float" {
     ctx,
     max_voices=1,
     gate_key=Gate,
-    gain_key=Gain,
-    pan_key=Pan,
-    reverb_send_key=ReverbSend,
+    mix=@voice.VoiceMixKeys(gain=Gain, pan=Pan, reverb_send=ReverbSend),
   )
   let handle = start(pool, fixed([(Gain, 0.1)])).unwrap()
   let output = @dsp.StereoBuffer::filled(1)
@@ -229,9 +227,7 @@ test "followed values reach a releasing voice and end with the voice's slot" {
     ctx,
     max_voices=1,
     gate_key=Gate,
-    gain_key=Gain,
-    pan_key=Pan,
-    reverb_send_key=ReverbSend,
+    mix=@voice.VoiceMixKeys(gain=Gain, pan=Pan, reverb_send=ReverbSend),
   )
   let output = @dsp.StereoBuffer::filled(4)
   let left = output.left()
@@ -342,9 +338,7 @@ fn sample_voice_restart(
     ctx,
     max_voices=1,
     gate_key=Gate,
-    gain_key=Gain,
-    pan_key=Pan,
-    reverb_send_key=ReverbSend,
+    mix=@voice.VoiceMixKeys(gain=Gain, pan=Pan, reverb_send=ReverbSend),
   )
   let play = fixed([(SampleNumber, 0.0)])
   let output = @dsp.StereoBuffer::filled(4)
@@ -465,9 +459,7 @@ test "one follower sets every target its key binds, each at its scale" {
     ctx,
     max_voices=1,
     gate_key=Gate,
-    gain_key=Gain,
-    pan_key=Pan,
-    reverb_send_key=ReverbSend,
+    mix=@voice.VoiceMixKeys(gain=Gain, pan=Pan, reverb_send=ReverbSend),
   )
   assert_eq(pool.bindings(LowpassCutoff).map(b => b.length()), Some(2))
   let output = @dsp.StereoBuffer::filled(4)
@@ -722,10 +714,12 @@ test "VoicePool::process scales reverb_send and delay_send independently" {
     ctx,
     max_voices=2,
     gate_key=Gate,
-    gain_key=Gain,
-    pan_key=Pan,
-    reverb_send_key=ReverbSend,
-    delay_send_key=DelaySend,
+    mix=@voice.VoiceMixKeys(
+      gain=Gain,
+      pan=Pan,
+      reverb_send=ReverbSend,
+      delay_send=DelaySend,
+    ),
   )
   ignore(start(pool, fixed([(ReverbSend, 0.25), (DelaySend, 0.6)])).unwrap())
   let output = @dsp.StereoBuffer::filled(16)
@@ -762,9 +756,7 @@ test "VoicePool::process writes delay_send even when reverb_send is omitted" {
     ctx,
     max_voices=2,
     gate_key=Gate,
-    gain_key=Gain,
-    pan_key=Pan,
-    delay_send_key=DelaySend,
+    mix=@voice.VoiceMixKeys(gain=Gain, pan=Pan, delay_send=DelaySend),
   )
   ignore(start(pool, fixed([(DelaySend, 0.6)])).unwrap())
   let output = ctx.make_stereo_buffer()
@@ -790,30 +782,36 @@ test "VoicePool::process scales voice output and sends by sidechain duck_envelop
     ctx,
     max_voices=2,
     gate_key=Gate,
-    gain_key=Gain,
-    pan_key=Pan,
-    reverb_send_key=ReverbSend,
-    duck_key=Duck,
+    mix=@voice.VoiceMixKeys(
+      gain=Gain,
+      pan=Pan,
+      reverb_send=ReverbSend,
+      duck=Duck,
+    ),
   )
   let ducked_pool = @voice.VoicePool(
     template,
     ctx,
     max_voices=2,
     gate_key=Gate,
-    gain_key=Gain,
-    pan_key=Pan,
-    reverb_send_key=ReverbSend,
-    duck_key=Duck,
+    mix=@voice.VoiceMixKeys(
+      gain=Gain,
+      pan=Pan,
+      reverb_send=ReverbSend,
+      duck=Duck,
+    ),
   )
   let zero_duck_pool = @voice.VoicePool(
     template,
     ctx,
     max_voices=2,
     gate_key=Gate,
-    gain_key=Gain,
-    pan_key=Pan,
-    reverb_send_key=ReverbSend,
-    duck_key=Duck,
+    mix=@voice.VoiceMixKeys(
+      gain=Gain,
+      pan=Pan,
+      reverb_send=ReverbSend,
+      duck=Duck,
+    ),
   )
   ignore(start(dry_pool, fixed([(ReverbSend, 0.5)])).unwrap())
   ignore(start(ducked_pool, fixed([(ReverbSend, 0.5), (Duck, 0.75)])).unwrap())
@@ -883,18 +881,14 @@ test "VoicePool::process clamps out-of-range duck_envelope samples to [0, 1]" {
     ctx,
     max_voices=2,
     gate_key=Gate,
-    gain_key=Gain,
-    pan_key=Pan,
-    duck_key=Duck,
+    mix=@voice.VoiceMixKeys(gain=Gain, pan=Pan, duck=Duck),
   )
   let ducked_pool = @voice.VoicePool(
     template,
     ctx,
     max_voices=2,
     gate_key=Gate,
-    gain_key=Gain,
-    pan_key=Pan,
-    duck_key=Duck,
+    mix=@voice.VoiceMixKeys(gain=Gain, pan=Pan, duck=Duck),
   )
   ignore(start(dry_pool, fixed([])).unwrap())
   ignore(start(ducked_pool, fixed([(Duck, 0.8)])).unwrap())
@@ -959,7 +953,7 @@ test "VoicePool[K] works with a custom key enum, both gated and ungated" {
     ctx,
     max_voices=2,
     gate_key=Trig,
-    gain_key=Amp,
+    mix=@voice.VoiceMixKeys(gain=Amp),
   )
   assert_true(gated_pool.control(Trig) is None)
   let h = start(gated_pool, Map([(Pitch, 880.0), (Amp, 0.5)])).unwrap()
@@ -1016,4 +1010,27 @@ fn[K : Eq + Hash] map_value(
     Some(v) => @control.ControlValue::of(v)
     None => @control.ControlValue::absent()
   }
+}
+
+///|
+test "VoiceMixKeys defaults, field access, and equality" {
+  let empty : @voice.VoiceMixKeys[@control.Control] = @voice.VoiceMixKeys()
+  let defaulted : @voice.VoiceMixKeys[@control.Control] = Default::default()
+  @debug.assert_eq(empty, defaulted)
+  @debug.assert_eq(empty.gain, None)
+  @debug.assert_eq(empty.pan, None)
+  @debug.assert_eq(empty.reverb_send, None)
+  @debug.assert_eq(empty.delay_send, None)
+  @debug.assert_eq(empty.duck, None)
+
+  let mix = @voice.VoiceMixKeys(
+    gain=@control.Control::Gain,
+    pan=@control.Control::Pan,
+    duck=@control.Control::Duck,
+  )
+  @debug.assert_eq(mix.gain, Some(@control.Control::Gain))
+  @debug.assert_eq(mix.pan, Some(@control.Control::Pan))
+  @debug.assert_eq(mix.reverb_send, None)
+  @debug.assert_eq(mix.delay_send, None)
+  @debug.assert_eq(mix.duck, Some(@control.Control::Duck))
 }

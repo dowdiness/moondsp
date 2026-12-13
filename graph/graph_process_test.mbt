@@ -336,3 +336,52 @@ test "compiled dsp: FM oscillator with modulated frequency" {
 
   assert_true(output.any(sample => sample != ZERO_SAMPLE))
 }
+
+///|
+test "compiled dsp: StereoSignal Add and Sub operate channel-wise" {
+  let context = DspContext(
+    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
+    block_size=SMALL_BLOCK_SIZE,
+  )
+  // Hard-left (-1.0) puts full level on left and 0 on right; hard-right (1.0) puts 0 on left and full level on right.
+  let sum_patch : @graph.Patch[Unit] = @graph.Patch::build_stereo(p => {
+    let left_only = p.constant(0.25).pan(-1.0)
+    let right_only = p.constant(0.5).pan(1.0)
+    left_only + right_only
+  })
+  let sum_rt = @graph.PatchRuntime(sum_patch, context)
+  sum_rt.process()
+  for i in 0..<SMALL_BLOCK_SIZE {
+    assert_true((sum_rt.output().left()[i] - (0.25 : Float)).abs() < 1.0e-5)
+    assert_true((sum_rt.output().right()[i] - (0.5 : Float)).abs() < 1.0e-5)
+  }
+
+  let diff_patch : @graph.Patch[Unit] = @graph.Patch::build_stereo(p => {
+    let a = p.constant(0.5).pan(-1.0) + p.constant(0.25).pan(1.0)
+    let b = p.constant(0.25).pan(-1.0) + p.constant(0.75).pan(1.0)
+    a - b
+  })
+  let diff_rt = @graph.PatchRuntime(diff_patch, context)
+  diff_rt.process()
+  for i in 0..<SMALL_BLOCK_SIZE {
+    assert_true((diff_rt.output().left()[i] - (0.25 : Float)).abs() < 1.0e-5)
+    assert_true((diff_rt.output().right()[i] - (-0.5 : Float)).abs() < 1.0e-5)
+  }
+}
+
+///|
+test "compiled dsp: StereoSignal Add rejects cross-builder operands" {
+  let mut leaked : @graph.StereoSignal[Unit]? = None
+  let _ : @graph.Patch[Unit] = @graph.Patch::build_stereo(p => {
+    let s = p.constant(1.0).pan(0.0)
+    leaked = Some(s)
+    s
+  })
+  let foreign = leaked.unwrap()
+  let result : Result[@graph.Patch[Unit], @graph.PatchError] = Ok(
+    @graph.Patch::build_stereo(p => p.constant(0.5).pan(0.0) + foreign),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(result is Err(CrossBuilderSignal))
+}

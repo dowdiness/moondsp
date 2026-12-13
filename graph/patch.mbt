@@ -1004,9 +1004,26 @@ pub fn[K] StereoSignal::mixdown(self : StereoSignal[K]) -> Signal[K] {
 }
 
 ///|
+/// Mix two stereo signals channel-wise (`a + b`).
+pub impl[K] Add for StereoSignal[K] with fn add(self, other) {
+  guard physical_equal(self.builder, other.builder) &&
+    self.id is Some(a) &&
+    other.id is Some(b) else {
+    return self.builder.fail_stereo_signal(CrossBuilderSignal)
+  }
+  self.builder.add_stereo_node(Mix(a, b))
+}
+
+///|
 /// Invert stereo signal polarity (`-stereo`).
 pub impl[K] Neg for StereoSignal[K] with fn neg(self) {
   self.gain(-1.0)
+}
+
+///|
+/// Subtract two stereo signals channel-wise (`a - b`).
+pub impl[K] Sub for StereoSignal[K] with fn sub(self, other) {
+  self + -other
 }
 
 ///|

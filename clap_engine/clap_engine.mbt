@@ -358,8 +358,7 @@ pub fn ClapSynth::ClapSynth(
     ctx,
     max_voices~,
     gate_key=ClapControl::Gate,
-    gain_key=ClapControl::Velocity,
-    pan_key=ClapControl::Pan,
+    mix=@moondsp.VoiceMixKeys(gain=ClapControl::Velocity, pan=ClapControl::Pan),
   ) catch {
     error => raise ClapSynthError::PoolInitFailed(error)
   }

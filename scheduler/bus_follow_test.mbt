@@ -148,7 +148,7 @@ fn bus_first_block_rms(
     ctx,
     max_voices=4,
     gate_key=Gate,
-    gain_key=Gain,
+    mix=@moondsp.VoiceMixKeys(gain=Gain),
   )
   let scheduler = scheduler_on(pool, ctx)
   scheduler.queue_playback_snapshot(

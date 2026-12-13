@@ -518,9 +518,7 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
     ctx,
     max_voices=voices,
     gate_key=Gate,
-    gain_key=Gain,
-    pan_key=Pan,
-    reverb_send_key=ReverbSend,
+    mix=@voice.VoiceMixKeys(gain=Gain, pan=Pan, reverb_send=ReverbSend),
   )
   let lones : Array[@graph.PatchRuntime[@control.Control]] = []
   let handles : Array[@voice.VoiceHandle] = []

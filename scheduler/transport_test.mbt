@@ -27,7 +27,7 @@ fn transport_fixture(
     ctx,
     max_voices=4,
     gate_key=Gate,
-    pan_key=Pan,
+    mix=@moondsp.VoiceMixKeys(pan=Pan),
   )
   (scheduler_on(pool, ctx), pool, ctx.make_stereo_buffer())
 }

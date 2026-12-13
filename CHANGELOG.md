@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`StereoSignal[K]` `Add` and `Sub` operators (#588):**
+  - Implemented `Add` (`a + b`) and `Sub` (`a - b`) for `graph::StereoSignal[K]`, matching `Signal[K]` with channel-wise stereo mixing in the compiled runtime and `ForeignSignal` validation across builders.
+
 - **`Adsr::set_attack`, `set_decay`, `set_sustain` and `set_release` (#615):**
   change one setting, keeping the others: a stage whose length or end level
   changes goes on from the present level for its share left, and one that
@@ -41,6 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `Patch::build` / `Patch::build_stereo`.
 
 ### Breaking
+
+- **Group `VoicePool` mixer-strip key bindings into `VoiceMixKeys[K]` (#588):**
+  - Promoted `voice::VoiceMixKeys[K]` to a readonly `pub struct` (`gain`, `pan`, `reverb_send`, `delay_send`, `duck` fields) with `VoiceMixKeys(...)` constructor and `Default` impl, re-exported from root `@moondsp`.
+  - Replaced the five optional `gain_key?`, `pan_key?`, `reverb_send_key?`, `delay_send_key?`, and `duck_key?` parameters on `VoicePool::VoicePool` with a single `mix~ : VoiceMixKeys[K] = VoiceMixKeys()` parameter so reusable mixer-strip configurations can be shared across pools.
 
 - **Disambiguate `dsp` block verbs, clarify `AudioBuffer` ownership & view symmetry, and rename `from_valid` → `assume_valid` (Phase 4; #588):**
   - Split overloaded `process` methods across `dsp` by data-flow semantics and unified the target buffer as the first positional argument across single-buffer primitives:

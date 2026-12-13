@@ -385,9 +385,7 @@ fn level_pool(
     ctx,
     max_voices=1,
     gate_key=Gate,
-    gain_key=Gain,
-    pan_key=Pan,
-    reverb_send_key=ReverbSend,
+    mix=@moondsp.VoiceMixKeys(gain=Gain, pan=Pan, reverb_send=ReverbSend),
   )
 }
 

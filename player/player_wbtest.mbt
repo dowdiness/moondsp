@@ -366,11 +366,13 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
     ctx,
     max_voices=sampler.voices,
     gate_key=@moondsp.Control::Gate,
-    gain_key=@moondsp.Control::Gain,
-    pan_key=@moondsp.Control::Pan,
-    reverb_send_key=@moondsp.Control::ReverbSend,
-    delay_send_key=@moondsp.Control::DelaySend,
-    duck_key=@moondsp.Control::Duck,
+    mix=@moondsp.VoiceMixKeys(
+      gain=@moondsp.Control::Gain,
+      pan=@moondsp.Control::Pan,
+      reverb_send=@moondsp.Control::ReverbSend,
+      delay_send=@moondsp.Control::DelaySend,
+      duck=@moondsp.Control::Duck,
+    ),
   )
   assert_eq(pool.bindings(LowpassCutoff).map(b => b.length()), Some(1))
   // The sample's pitch; the envelope's gate is under `Gate`.

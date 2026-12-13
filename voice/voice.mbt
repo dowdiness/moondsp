@@ -562,9 +562,10 @@ fn VoiceFrame::apply_mask(
 }
 
 ///|
-/// Optional control keys bound to the pool's five built-in mixer-strip
-/// parameters.
-priv struct MixKeys[K] {
+/// Optional control keys bound to a voice pool's five built-in mixer-strip
+/// parameters (`gain`, `pan`, `reverb_send`, `delay_send`, and `duck`).
+#derive(Eq, Debug)
+pub struct VoiceMixKeys[K] {
   gain : K?
   pan : K?
   reverb_send : K?
@@ -573,7 +574,25 @@ priv struct MixKeys[K] {
 }
 
 ///|
-fn[K : Eq] MixKeys::mask_of(self : MixKeys[K], key : K) -> UInt32 {
+/// Creates a `VoiceMixKeys` binding any subset of the five built-in
+/// mixer-strip parameters (`gain`, `pan`, `reverb_send`, `delay_send`, `duck`).
+pub fn[K] VoiceMixKeys::VoiceMixKeys(
+  gain? : K,
+  pan? : K,
+  reverb_send? : K,
+  delay_send? : K,
+  duck? : K,
+) -> VoiceMixKeys[K] {
+  { gain, pan, reverb_send, delay_send, duck, }
+}
+
+///|
+pub impl[K] Default for VoiceMixKeys[K] with fn default() {
+  VoiceMixKeys()
+}
+
+///|
+fn[K : Eq] VoiceMixKeys::mask_of(self : VoiceMixKeys[K], key : K) -> UInt32 {
   let mut mask = 0U
   if self.gain is Some(k) && k == key {
     mask = mask | MIX_GAIN
@@ -594,8 +613,8 @@ fn[K : Eq] MixKeys::mask_of(self : MixKeys[K], key : K) -> UInt32 {
 }
 
 ///|
-fn[K : Eq] MixKeys::check_gate_conflict(
-  self : MixKeys[K],
+fn[K : Eq] VoiceMixKeys::check_gate_conflict(
+  self : VoiceMixKeys[K],
   gate_key : K?,
 ) -> Unit raise VoicePoolError {
   guard gate_key is Some(gk) else { return }
@@ -617,8 +636,8 @@ fn[K : Eq] MixKeys::check_gate_conflict(
 }
 
 ///|
-fn[K : Eq] MixKeys::append_missing_keys(
-  self : MixKeys[K],
+fn[K : Eq] VoiceMixKeys::append_missing_keys(
+  self : VoiceMixKeys[K],
   keys : Array[K],
 ) -> Unit {
   if self.gain is Some(k) && !keys.contains(k) {
@@ -641,7 +660,7 @@ fn[K : Eq] MixKeys::append_missing_keys(
 ///|
 fn[K : Eq] build_pool_key_table(
   patch : Patch[K],
-  mix_keys : MixKeys[K],
+  mix_keys : VoiceMixKeys[K],
 ) -> (ReadOnlyArray[K], FixedArray[ParamHandle[K]?], FixedArray[UInt32]) {
   let keys : Array[K] = []
   for k in patch.bindings().keys() {
@@ -757,7 +776,7 @@ pub struct VoicePool[K] {
   /// The control key reserved for opening/closing voice gates, if any.
   priv gate_key : K?
   /// Optional control keys bound to the pool's mixer-strip parameters.
-  priv mix_keys : MixKeys[K]
+  priv mix_keys : VoiceMixKeys[K]
   /// Unified key table for the pool's current patch + mixer keys.
   priv mut pool_keys : ReadOnlyArray[K]
   priv mut pool_slots : FixedArray[ParamHandle[K]?]
@@ -781,7 +800,7 @@ fn[K : Eq] prepare_voicings(
   context : DspContext,
   count : Int32,
   gate_key : K?,
-  mix_keys : MixKeys[K],
+  mix_keys : VoiceMixKeys[K],
 ) -> (
   Array[Voicing[K]],
   ReadOnlyArray[K],
@@ -836,30 +855,19 @@ fn[K : Eq] VoicePool::is_gate_key(self : VoicePool[K], key : K) -> Bool {
 /// A pool of `max_voices` voices of `patch`, each with its graph compiled, so
 /// starting a note never compiles. When `patch` contains ADSR envelopes, pass
 /// `gate_key` naming the key bound to their gates; the pool owns that key and
-/// refuses external writes to it. Optional `gain_key`, `pan_key`,
-/// `reverb_send_key`, `delay_send_key`, and `duck_key` bind control keys to
-/// the voice's built-in mixer strip.
+/// refuses external writes to it. Pass `mix` (`VoiceMixKeys`) to bind control
+/// keys to the voice's built-in mixer strip.
 pub fn[K : Eq] VoicePool::VoicePool(
   patch : Patch[K],
   context : DspContext,
   max_voices~ : Int32 = 32,
   gate_key? : K,
-  gain_key? : K,
-  pan_key? : K,
-  reverb_send_key? : K,
-  delay_send_key? : K,
-  duck_key? : K,
+  mix~ : VoiceMixKeys[K] = VoiceMixKeys(),
 ) -> VoicePool[K] raise VoicePoolError {
   if max_voices <= 0 {
     raise VoicePoolError::InvalidMaxVoices
   }
-  let mix_keys : MixKeys[K] = {
-    gain: gain_key,
-    pan: pan_key,
-    reverb_send: reverb_send_key,
-    delay_send: delay_send_key,
-    duck: duck_key,
-  }
+  let mix_keys = mix
   let (voicings, pool_keys, pool_slots, pool_mix_masks) = prepare_voicings(
     patch, context, max_voices, gate_key, mix_keys,
   )

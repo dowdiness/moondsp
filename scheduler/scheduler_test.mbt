@@ -59,9 +59,7 @@ fn make_test_pool() -> (
       ctx,
       max_voices=4,
       gate_key=Gate,
-      gain_key=Gain,
-      pan_key=Pan,
-      reverb_send_key=ReverbSend,
+      mix=@moondsp.VoiceMixKeys(gain=Gain, pan=Pan, reverb_send=ReverbSend),
     ),
   ) catch {
     e => Err(e)
@@ -185,9 +183,7 @@ fn loud_pool(
     ctx,
     max_voices=1,
     gate_key=Gate,
-    gain_key=Gain,
-    pan_key=Pan,
-    reverb_send_key=ReverbSend,
+    mix=@moondsp.VoiceMixKeys(gain=Gain, pan=Pan, reverb_send=ReverbSend),
   )
 }
 
@@ -1272,10 +1268,12 @@ test "PatternScheduler::process_with_sends renders room and delay sends" {
       ctx,
       max_voices=4,
       gate_key=Gate,
-      gain_key=Gain,
-      pan_key=Pan,
-      reverb_send_key=ReverbSend,
-      delay_send_key=DelaySend,
+      mix=@moondsp.VoiceMixKeys(
+        gain=Gain,
+        pan=Pan,
+        reverb_send=ReverbSend,
+        delay_send=DelaySend,
+      ),
     ),
   )
   let sched = @scheduler.PatternScheduler(
@@ -1331,9 +1329,7 @@ test "PatternScheduler::process writes delay_send when reverb_send is omitted" {
     ctx,
     max_voices=4,
     gate_key=Gate,
-    gain_key=Gain,
-    pan_key=Pan,
-    delay_send_key=DelaySend,
+    mix=@moondsp.VoiceMixKeys(gain=Gain, pan=Pan, delay_send=DelaySend),
   )
   let pools = @scheduler.VoicePools()
   let pool_id = pools.add(pool)

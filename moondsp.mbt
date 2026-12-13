@@ -128,6 +128,7 @@ pub using @graph {
 // Re-export voice/ package — polyphonic voice pool with priority stealing.
 pub using @voice {
   type VoicePool,
+  type VoiceMixKeys,
   type NoteOnResult,
   type VoiceMixParam,
   type VoiceControlHandle,

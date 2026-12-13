@@ -666,7 +666,7 @@ pub fn voice_controls_rejected(blocks : Int32) -> Double {
     context,
     max_voices=4,
     gate_key=Gate,
-    pan_key=Pan,
+    mix=@voice.VoiceMixKeys(pan=Pan),
   ) catch {
     _ => abort("pool")
   }

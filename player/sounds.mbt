@@ -303,17 +303,20 @@ fn scheduler_with_sounds(
   sounds : Sounds,
 ) -> (@scheduler.PatternScheduler, @moondsp.VoicePool[@moondsp.Control]) raise SetupError {
   let pools = @scheduler.VoicePools::VoicePools()
+  let mix = @moondsp.VoiceMixKeys(
+    gain=@moondsp.Control::Gain,
+    pan=@moondsp.Control::Pan,
+    reverb_send=@moondsp.Control::ReverbSend,
+    delay_send=@moondsp.Control::DelaySend,
+    duck=@moondsp.Control::Duck,
+  )
   let sampler_vp = sounds.sampler()
   let sampler = @moondsp.VoicePool(
     sampler_vp.patch,
     ctx,
     max_voices=sampler_vp.voices,
     gate_key=@moondsp.Control::Gate,
-    gain_key=@moondsp.Control::Gain,
-    pan_key=@moondsp.Control::Pan,
-    reverb_send_key=@moondsp.Control::ReverbSend,
-    delay_send_key=@moondsp.Control::DelaySend,
-    duck_key=@moondsp.Control::Duck,
+    mix~,
   ) catch {
     error => raise InvalidSampler(error)
   }
@@ -333,11 +336,7 @@ fn scheduler_with_sounds(
         ctx,
         max_voices=vp.voices,
         gate_key=@moondsp.Control::Gate,
-        gain_key=@moondsp.Control::Gain,
-        pan_key=@moondsp.Control::Pan,
-        reverb_send_key=@moondsp.Control::ReverbSend,
-        delay_send_key=@moondsp.Control::DelaySend,
-        duck_key=@moondsp.Control::Duck,
+        mix~,
       ) catch {
         error => raise InvalidDrum(d, error)
       },
@@ -365,11 +364,7 @@ fn scheduler_with_sounds(
         ctx,
         max_voices=vp.voices,
         gate_key=@moondsp.Control::Gate,
-        gain_key=@moondsp.Control::Gain,
-        pan_key=@moondsp.Control::Pan,
-        reverb_send_key=@moondsp.Control::ReverbSend,
-        delay_send_key=@moondsp.Control::DelaySend,
-        duck_key=@moondsp.Control::Duck,
+        mix~,
       ) catch {
         error => raise InvalidInstrument(i, error)
       },

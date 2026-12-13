@@ -177,8 +177,12 @@ fn CompiledNode::run(
       )
     Mul(left~, right~) =>
       mul_run(lanes[left], lanes[right], lanes[out], from, until)
-    Mix(left~, right~) =>
+    Mix(left~, right~, channels~) => {
       mix_run(lanes[left], lanes[right], lanes[out], from, until)
+      if channels is Stereo {
+        mix_run(lanes[left + 1], lanes[right + 1], lanes[out + 1], from, until)
+      }
+    }
     Clip(input~, channels~, threshold~) => {
       clip_run(lanes[input], lanes[out], from, until, threshold)
       if channels is Stereo {

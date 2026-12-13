@@ -67,6 +67,17 @@ pub fn VoiceHandle::to_string(Self) -> String
 pub impl Show for VoiceHandle
 
 #derive(Eq, @debug.Debug)
+pub struct VoiceMixKeys[K] {
+  gain : K?
+  pan : K?
+  reverb_send : K?
+  delay_send : K?
+  duck : K?
+}
+pub fn[K] VoiceMixKeys::VoiceMixKeys(gain? : K, pan? : K, reverb_send? : K, delay_send? : K, duck? : K) -> Self[K]
+pub impl[K] Default for VoiceMixKeys[K]
+
+#derive(Eq, @debug.Debug)
 pub(all) enum VoiceMixParam {
   Gain
   Pan
@@ -84,7 +95,7 @@ pub impl Show for VoiceMixParam
 pub struct VoicePool[K] {
   // private fields
 }
-pub fn[K : Eq] VoicePool::VoicePool(@graph.Patch[K], @dsp.DspContext, max_voices? : Int32, gate_key? : K, gain_key? : K, pan_key? : K, reverb_send_key? : K, delay_send_key? : K, duck_key? : K) -> Self[K] raise VoicePoolError
+pub fn[K : Eq] VoicePool::VoicePool(@graph.Patch[K], @dsp.DspContext, max_voices? : Int32, gate_key? : K, mix? : VoiceMixKeys[K]) -> Self[K] raise VoicePoolError
 pub fn[K] VoicePool::active_voice_count(Self[K]) -> Int32
 pub fn[K] VoicePool::apply(Self[K], VoiceHandle, VoiceControlBatch[K]) -> VoiceStatus
 pub fn[K : Eq] VoicePool::bindings(Self[K], K) -> ReadOnlyArray[@graph.BoundTarget]?
