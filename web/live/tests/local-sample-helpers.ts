@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 // For stereo fixtures only the left channel carries the tone.
 export function tone(hz: number, frames = 48000, channels: 1 | 2 = 1) {
@@ -29,4 +29,12 @@ export async function frequency(page: Page) {
     for (let i = 1; i < samples.length; i++) if (samples[i - 1] < 0 && samples[i] >= 0) rises.push(i);
     return rate * (rises.length - 1) / (rises.at(-1)! - rises[0]);
   });
+}
+
+export async function expectFrequency(page: Page, hz: number) {
+  // Playwright backs off to 1 s, which can repeatedly miss a 0.5 s transposed note.
+  await expect.poll(async () => Math.abs(await frequency(page) - hz), {
+    intervals: [100],
+    message: `Expected playback within 2 Hz of ${hz} Hz`,
+  }).toBeLessThan(2);
 }

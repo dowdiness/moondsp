@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { replaceCode } from "./editor-helpers";
-import { frequency, tone } from "./local-sample-helpers";
+import { expectFrequency, frequency, tone } from "./local-sample-helpers";
 import { SAMPLE_MAX_FRAMES } from "../src/generated/recorded-samples.js";
 
 test("a replacement cannot take the last piano's space while its download is delayed", async ({ page }) => {
@@ -123,7 +123,7 @@ test("a failed layout send retains the whole import and retires the incomplete g
   await page.getByRole("button", { name: "Reconnect wind" }).click();
   await page.locator("#local-file").setInputFiles(tone(330));
   await page.locator("#local-load").click();
-  await expect.poll(async () => Math.abs(await frequency(page) - 330)).toBeLessThan(2);
+  await expectFrequency(page, 330);
 });
 
 test("a prepared file survives failed registration and failed replay on a new graph", async ({ page }) => {
@@ -140,7 +140,7 @@ test("a prepared file survives failed registration and failed replay on a new gr
   await expect.poll(() => graphs.evaluate(g => g.nodes[1]?.context.state)).toBe("closed");
   await start.click();
   await expect(list).toContainText("Loaded · wind.wav");
-  await expect.poll(async () => Math.abs(await frequency(page) - 330)).toBeLessThan(2);
+  await expectFrequency(page, 330);
 });
 
 test("a fresh worklet replays only the last acknowledged local recording", async ({ page }) => {
@@ -151,7 +151,7 @@ test("a fresh worklet replays only the last acknowledged local recording", async
   // A4 plays the A3 recording at double speed, not the default root's 330 Hz.
   await replaceCode(page, 'note("A4 A4 A4 A4").s("breath")');
   await page.locator("#restart").click();
-  const expectB = () => expect.poll(async () => Math.abs(await frequency(page) - 660)).toBeLessThan(2);
+  const expectB = () => expectFrequency(page, 660);
   await expectB();
 
   // Live's transport pauses the player without closing its audio session.
@@ -224,7 +224,7 @@ test("a fresh worklet replays only the last acknowledged local recording", async
   await replacement.evaluate(p => p.release());
   expect(await b.evaluate(old => window.__moondspEngine!.samples.recording("breath") === old)).toBe(false);
   await expectPublished("d.wav");
-  await expect.poll(async () => Math.abs(await frequency(page) - 500)).toBeLessThan(2);
+  await expectFrequency(page, 500);
 });
 
 test("a failed queued send publishes the previous commit and leaves the slot reusable", async ({ page }) => {

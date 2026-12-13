@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { replaceCode } from "./editor-helpers";
-import { frequency, tone } from "./local-sample-helpers";
+import { expectFrequency, frequency, tone } from "./local-sample-helpers";
 
 test("a local recording repairs the draft, completes, plays, and survives a bad replacement", async ({ page }) => {
   test.setTimeout(30_000);
@@ -26,7 +26,8 @@ test("a local recording repairs the draft, completes, plays, and survives a bad 
   await page.keyboard.press("Escape");
   await replaceCode(page, 'note("A4 A5").s("breath")');
   await page.locator("#start").click();
-  for (const hz of [440, 880]) await expect.poll(async () => Math.abs(await frequency(page) - hz)).toBeLessThan(2);
+  await expectFrequency(page, 440);
+  await expectFrequency(page, 880);
   await page.locator("#sounds-toggle").click();
   await expect(page.locator("#local-list")).toContainText("Loaded · voice.wav");
   await file.setInputFiles({ ...tone(220), buffer: Buffer.from("invalid") });
@@ -34,7 +35,7 @@ test("a local recording repairs the draft, completes, plays, and survives a bad 
   await expect(add).toHaveText("Replace");
   await add.click();
   await expect(page.locator("#local-status")).toContainText("breath: truncated WAV: RIFF header");
-  await expect.poll(async () => Math.abs(await frequency(page) - 440)).toBeLessThan(2);
+  await expectFrequency(page, 440);
   // Bypass only the page-side length check: the real store must refuse this
   // validly decoded replacement and leave preview, export and playback alone.
   const previous = await page.evaluateHandle(() => window.__moondspEngine!.samples.recording("breath"));
@@ -57,13 +58,13 @@ test("a local recording repairs the draft, completes, plays, and survives a bad 
   await page.locator("#local-export").click();
   const path = await (await downloading).path();
   expect(JSON.parse(await readFile(path, "utf8")).samples).toEqual([{ name: "breath", root: "A4", file: "voice.wav", channels: "preserve" }]);
-  await expect.poll(async () => Math.abs(await frequency(page) - 440)).toBeLessThan(2);
+  await expectFrequency(page, 440);
   await file.setInputFiles({ ...tone(330), name: "accepted.wav" });
   await page.locator("#local-name").fill("breath");
   await add.click();
   await expect(page.locator("#local-list")).toContainText("Loaded · accepted.wav");
   expect(await page.evaluate(old => window.__moondspEngine!.samples.recording("breath") === old, previous)).toBe(false);
-  await expect.poll(async () => Math.abs(await frequency(page) - 330)).toBeLessThan(2);
+  await expectFrequency(page, 330);
 });
 
 test("a newer selection wins and its exported manifest reopens without audio", async ({ page }) => {
