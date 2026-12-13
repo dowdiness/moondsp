@@ -136,20 +136,16 @@ fn Biquad::recompute_coefficients(self : Biquad) -> Unit {
   let alpha = @trig.sin(w0) / (2.0 * self.q.q)
   let a0 = 1.0 + alpha
 
-  let b0 = match self.mode {
-    LowPass => (1.0 - cos_w0) * 0.5
-    HighPass => (1.0 + cos_w0) * 0.5
-    BandPass => alpha
-  }
-  let b1 = match self.mode {
-    LowPass => 1.0 - cos_w0
-    HighPass => -(1.0 + cos_w0)
-    BandPass => 0.0
-  }
-  let b2 = match self.mode {
-    LowPass => (1.0 - cos_w0) * 0.5
-    HighPass => (1.0 + cos_w0) * 0.5
-    BandPass => -alpha
+  let (b0, b1, b2) = match self.mode {
+    LowPass => {
+      let half = (1.0 - cos_w0) * 0.5
+      (half, 1.0 - cos_w0, half)
+    }
+    HighPass => {
+      let half = (1.0 + cos_w0) * 0.5
+      (half, -(1.0 + cos_w0), half)
+    }
+    BandPass => (alpha, 0.0, -alpha)
   }
   let a1 = -2.0 * cos_w0
   let a2 = 1.0 - alpha
