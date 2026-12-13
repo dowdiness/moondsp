@@ -1,0 +1,28 @@
+bpm(120);
+
+let tape = s("tines").gain(0.85).pan(0);
+let line = tape.slice(8, "0 1 ~ 3 4 ~ 6 7 0 ~ 2 3 5 4 [6 5] 1").slow(2);
+let lift = tape.slice(8, "7 6 ~ 3 2 1 [4 4] 0").speed(-1);
+let tide = tape.slice(8, "2 4 5 7 3 1 6 0").slow(2).speed(0.5);
+let low = note("E2@3 B1 ~ E2 [~ G2] B1 C2@3 G1 D2@2 A1 ~").slow(2)
+  .s("bass").gain(0.28).gate(0.76).duck(0.55);
+let pulse = s("bd ~ [~ bd] ~ bd ~ bd ~").gain(0.38) + s("~ cp ~ cp").gain(0.14);
+let ticks = s("~ hh ~ [hh hh] [~ hh] hh ~ [hh hh]").gain(0.065);
+let keys = note("~ B4 ~ [~ G4] ~ D5 E5 ~").s("mbira_b4").gain(0.18);
+
+song(
+  section("spark", 2, line),
+  section("motor", 2, line + pulse + low),
+  section("rising", 2, lift + pulse + low + ticks),
+  section("undertow", 2, tide + keys),
+  section("crossing", 2, tide + line + low + pulse + ticks),
+  section("crest", 2, line + keys + pulse + low + ticks),
+  section("shore", 2, tide.fadeOut(2)),
+  part("a", "spark"),
+  part("b", "motor"),
+  part("c", "rising"),
+  part("d", "undertow"),
+  part("e", "crossing"),
+  part("f", "crest"),
+  part("g", "shore")
+)
