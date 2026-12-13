@@ -334,7 +334,12 @@ async function loadScoreTools(): Promise<void> {
     const observation = toolsScope.own(mountPlaybackObservation(view, draft, engine, dom.page.document, error => {
       setLog(`Playback highlighting: ${error instanceof Error ? error.message : String(error)}`, "error");
     }));
-    const vocab = authoring.vocabulary();
+    const catalogEffects = (vocabulary: ReturnType<typeof draft.vocabulary>) => [
+      patternCompartment.reconfigure(controls.patternControls(sources, draft.sampleCatalog)),
+      completionCompartment.reconfigure(completion({ vocabulary, methodsAfter: receiver => draft.methodsAfter(receiver) })),
+      ...signalGraphEffects(draft),
+    ];
+    const vocab = draft.vocabulary();
     const soundBrowser = toolsScope.own(mountSoundBrowser(
       dom.sounds.browser,
       view,
@@ -349,9 +354,7 @@ async function loadScoreTools(): Promise<void> {
       // Adding notation must not move the user's selection to a startup phrase.
       effects: [
         view.scrollSnapshot(),
-        patternCompartment.reconfigure(controls.patternControls(sources)),
-        completionCompartment.reconfigure(completion({ vocabulary: vocab, methodsAfter: authoring.methodsAfter })),
-        ...signalGraphEffects(draft),
+        ...catalogEffects(vocab),
         controlsCompartment.reconfigure(controls.patternControlsVisible.of(dom.transport.sourceToggle.getAttribute("aria-pressed") === "true")),
       ],
     });

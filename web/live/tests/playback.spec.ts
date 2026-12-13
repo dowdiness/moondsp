@@ -95,6 +95,9 @@ test("the draft reports what the player would refuse as soon as the player's for
   const configured = harness(false, false, false, { plannedFormat: PLAYER_FORMAT, text: layered(96) });
   expect(configured.player.view().diagnostic).toEqual({ kind: "over-limit", message: limit });
   expect(configured.player.view().draftStatus).toBe("over-limit");
+  configured.draft.declare([{ name: "rain", root: "A4" }]);
+  configured.player.editDraft();
+  expect(configured.player.view().diagnostic).toEqual({ kind: "over-limit", message: limit });
   const fitting = harness(false, false, false, { plannedFormat: PLAYER_FORMAT, text: layered(32) });
   expect(fitting.player.view().diagnostic).toBeNull();
   // A native rate is known once audio opens, and Play then sends nothing the player would refuse.
@@ -156,6 +159,30 @@ test("a late source error cannot annotate a newer editor version", async () => {
   expect(h.player.view().diagnostic).toBeNull();
   expect(h.player.view().feedback).toBeNull();
   expect(h.player.view().currentSource).toBe('note("60")');
+  await h.player.close();
+});
+
+test("a catalog revision preserves the document and supersedes an outstanding refusal", async () => {
+  const h = harness(); await h.start();
+  const pending = h.player.update(h.draft.prepare());
+  const old = await h.command(1);
+  const [epoch, revision] = h.draft.state().version;
+  const before = h.draft.vocabulary().samples;
+  const rain = { name: "rain", root: "A4" };
+  expect(() => h.draft.declare([rain, { name: "wind", root: "\u00a0C4" }])).toThrow(/needs a root note/);
+  expect(h.draft.state().version).toEqual([epoch, revision]);
+  expect(h.draft.vocabulary().samples).toEqual(before);
+  expect(h.draft.declare([rain, { name: "wind", root: "C4" }])).toEqual([
+    { name: "rain", root: "A4", midi: 69, slot: before.length },
+    { name: "wind", root: "C4", midi: 60, slot: before.length + 1 },
+  ]);
+  expect(h.draft.vocabulary().samples.slice(-2).map(sample => sample.name)).toEqual(["rain", "wind"]);
+  h.player.editDraft();
+  h.reply(old, "rejected"); await pending;
+  expect(h.player.view().diagnostic).toBeNull();
+  expect(h.draft.state().version).toEqual([epoch, revision + 1]);
+  h.draft.declare([]);
+  expect(h.draft.state().version).toEqual([epoch, revision + 1]);
   await h.player.close();
 });
 

@@ -4,14 +4,19 @@ package "dowdiness/moondsp/browser_authoring"
 import {
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/score/sound",
 }
 
 // Values
+pub fn add_recording(@sound.Catalog, String, String, (@sound.Catalog, Double, Int32) -> Unit, (String) -> Unit) -> Unit
+
 pub fn check_draft_within(@mini.Draft, @pattern.QueryWindow) -> String
 
 pub fn control_nesting() -> String
 
-pub fn create_draft(String, (@mini.Draft) -> Unit, (String) -> Unit) -> Unit
+pub fn create_draft(String, @sound.Catalog, (@mini.Draft) -> Unit, (String) -> Unit) -> Unit
+
+pub fn draft_catalog(@mini.Draft) -> @sound.Catalog
 
 pub fn draft_signals(@mini.Draft) -> String
 
@@ -19,19 +24,37 @@ pub fn draft_state(@mini.Draft) -> String
 
 pub fn edit_draft(@mini.Draft, String) -> String
 
+pub fn encode_manifest(((String, String, String) -> Unit) -> Unit, (Bytes) -> Unit, (String) -> Unit) -> Unit
+
+pub fn extend_draft_catalog(@mini.Draft, @sound.Catalog, (String) -> Unit) -> Unit
+
+pub fn factory_catalog() -> @sound.Catalog
+
+pub fn factory_recording_seconds(Bytes) -> Double
+
 pub fn locate_onsets(@mini.Draft, String) -> String
 
 pub fn locate_signals(@mini.Draft, String) -> String
 
-pub fn methods_after(String) -> String
+pub fn manifest_byte_limit() -> Int32
+
+pub fn methods_after(@sound.Catalog, String) -> String
+
+pub fn parse_manifest(Bytes, (String, String, String) -> Unit, (String) -> Unit) -> Unit
 
 pub fn player_query_window(Double, Int32, (@pattern.QueryWindow) -> Unit, (String) -> Unit) -> Unit
 
 pub fn prepare_playback(@mini.Draft) -> String
 
-pub fn project_notation(String, String) -> String
+pub fn prepare_recording(Bytes, Double, (FixedArray[Float]) -> Unit, (String) -> Unit) -> Unit
 
-pub fn vocabulary() -> String
+pub fn project_notation(@sound.Catalog, String, String) -> String
+
+pub fn sample_budget() -> String
+
+pub fn sample_root_matches(String, Double) -> Bool
+
+pub fn vocabulary(@sound.Catalog) -> String
 
 // Errors
 

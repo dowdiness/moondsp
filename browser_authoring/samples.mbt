@@ -1,0 +1,134 @@
+///|
+#export_name("factory_catalog")
+pub fn factory_catalog() -> @sound.Catalog {
+  @sound.Catalog::standard()
+}
+
+///|
+/// Build-time inputs for Live's page-side admission estimate.
+#export_name("sample_budget")
+pub fn sample_budget() -> String {
+  let budget : Json = {
+    "store": @sample_bank.STORE_FRAMES,
+    "limit": @sample_bank.MAX_FRAMES,
+    "generated": {
+      "ping": @sample_bank.PING_SECONDS,
+      "burst": @sample_bank.BURST_SECONDS,
+    },
+  }
+  budget.stringify()
+}
+
+///|
+#export_name("factory_recording_seconds")
+pub fn factory_recording_seconds(bytes : Bytes) -> Double {
+  let file = @flac.decode(bytes) catch { error => abort("\{Repr(error)}") }
+  file.frame_count().to_double() / file.sample_rate().to_double()
+}
+
+///|
+#export_name("draft_catalog")
+pub fn draft_catalog(draft : @mini.Draft) -> @sound.Catalog {
+  draft.catalog()
+}
+
+///|
+#export_name("extend_draft_catalog")
+pub fn extend_draft_catalog(
+  draft : @mini.Draft,
+  catalog : @sound.Catalog,
+  refused : (String) -> Unit,
+) -> Unit {
+  if draft.extend_catalog(catalog) is Err(error) {
+    refused("\{Repr(error)}")
+  }
+}
+
+///|
+#export_name("sample_root_matches")
+pub fn sample_root_matches(pitch : String, midi : Double) -> Bool {
+  @mini.sample_root(pitch) is Some(root) && root.0 == midi
+}
+
+///|
+#export_name("add_recording")
+pub fn add_recording(
+  catalog : @sound.Catalog,
+  name : String,
+  pitch : String,
+  added : (@sound.Catalog, Double, Int32) -> Unit,
+  refused : (String) -> Unit,
+) -> Unit {
+  match @sample_assets.declare_sample(catalog, name, pitch) {
+    Ok(next) => {
+      let sample = next.samples()[catalog.samples().length()]
+      added(next, sample.root_pitch(), sample.number())
+    }
+    Err(reason) => refused(reason)
+  }
+}
+
+///|
+#export_name("manifest_byte_limit")
+pub fn manifest_byte_limit() -> Int32 {
+  @sample_assets.MAX_MANIFEST_BYTES
+}
+
+///|
+#export_name("encode_manifest")
+pub fn encode_manifest(
+  visit : ((String, String, String) -> Unit) -> Unit,
+  ready : (Bytes) -> Unit,
+  refused : (String) -> Unit,
+) -> Unit {
+  let entries = []
+  visit((name, file, root) => entries.push((name, file, root)))
+  match @sample_assets.encode_manifest(entries) {
+    Ok(bytes) => ready(bytes)
+    Err(reason) => refused(reason)
+  }
+}
+
+///|
+#export_name("parse_manifest")
+pub fn parse_manifest(
+  bytes : Bytes,
+  emit : (String, String, String) -> Unit,
+  refused : (String) -> Unit,
+) -> Unit {
+  match @sample_assets.parse_manifest(bytes) {
+    Err(reason) => refused(reason)
+    Ok(entries) =>
+      for entry in entries {
+        emit(entry.name, entry.file.0, entry.root)
+      }
+  }
+}
+
+///|
+#export_name("vocabulary")
+pub fn vocabulary(catalog : @sound.Catalog) -> String {
+  ToJson::to_json(@mini.vocabulary(catalog~)).stringify()
+}
+
+///|
+#export_name("methods_after")
+pub fn methods_after(catalog : @sound.Catalog, receiver : String) -> String {
+  ToJson::to_json(@mini.methods_after(receiver, catalog~)).stringify()
+}
+
+///|
+/// Called in a dedicated worker, never in the AudioWorklet.
+#export_name("prepare_recording")
+pub fn prepare_recording(
+  bytes : Bytes,
+  hz : Double,
+  ready : (FixedArray[Float]) -> Unit,
+  refused : (String) -> Unit,
+) -> Unit {
+  let rate = @moondsp.SampleRate(hz) catch { e => return refused("\{e}") }
+  let pcm = @sample_assets.prepare_recording(bytes, rate) catch {
+    e => return refused("\{e}")
+  }
+  ready(FixedArray::from_array(pcm.samples()))
+}

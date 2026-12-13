@@ -43,7 +43,7 @@ copy(authoringSource, authoringModule);
 // lazily, so they are read from the engine here, validated, and written as modules.
 const {
   control_nesting: controlNesting,
-  vocabulary: vocabularyWire,
+  vocabulary: vocabularyWire, factory_catalog,
 } = await import(pathToFileURL(authoringModule).href);
 
 const nesting = JSON.parse(controlNesting());
@@ -62,7 +62,7 @@ writeFileSync(
 );
 console.log("[sync-assets] control-nesting.js");
 
-const vocab = JSON.parse(vocabularyWire());
+const vocab = JSON.parse(vocabularyWire(factory_catalog()));
 if (!Array.isArray(vocab?.samples)) {
   throw new Error("[sync-assets] vocabulary().samples did not return an array");
 }

@@ -83,7 +83,7 @@ async function playbackWires(texts) {
   const wires = {};
   for (const text of texts) {
     let draft;
-    authoring.create_draft(text, created => { draft = created; }, error => { throw new Error(`${text}: ${error}`); });
+    authoring.create_draft(text, authoring.factory_catalog(), created => { draft = created; }, error => { throw new Error(`${text}: ${error}`); });
     const prepared = JSON.parse(authoring.prepare_playback(draft));
     if (!prepared.ok) throw new Error(`${text}: ${prepared.message}`);
     wires[text] = prepared.input;

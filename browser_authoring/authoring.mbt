@@ -8,10 +8,11 @@ priv suberror EditWireError {
 #export_name("create_draft")
 pub fn create_draft(
   text : String,
+  catalog : @sound.Catalog,
   on_created : (@mini.Draft) -> Unit,
   on_error : (String) -> Unit,
 ) -> Unit {
-  let draft = @mini.Draft(text) catch {
+  let draft = @mini.Draft(text, catalog~) catch {
     error => {
       on_error("\{Repr(error)}")
       return
@@ -366,8 +367,9 @@ fn notation_projection_compile_events(
 ///|
 fn notation_projection_temp_draft(
   source : String,
+  catalog : @sound.Catalog,
 ) -> @mini.Draft raise EditWireError {
-  @mini.Draft(source) catch {
+  @mini.Draft(source, catalog~) catch {
     error => raise InvalidEdit("\{Repr(error)}")
   }
 }
@@ -376,6 +378,7 @@ fn notation_projection_temp_draft(
 fn notation_projection_json(
   kind : String,
   content : String,
+  catalog : @sound.Catalog,
 ) -> Json raise EditWireError {
   let source_prefix = if kind == "note" {
     "note(\""
@@ -386,7 +389,7 @@ fn notation_projection_json(
   }
   let content_start = source_prefix.length()
   let source = source_prefix + content + "\")"
-  let source_projection = @mini.project_notation_nodes(kind, content) catch {
+  let source_projection = @mini.project_notation_nodes(kind, content, catalog~) catch {
     problem => raise InvalidEdit(problem.to_string())
   }
   guard source_projection is Object(projection_fields) &&
@@ -399,9 +402,7 @@ fn notation_projection_json(
     raise InvalidEdit("notation entry period exceeds 16 cycles")
   }
   let span = span_value.to_int()
-  let draft = @mini.Draft(source) catch {
-    error => raise InvalidEdit("\{Repr(error)}")
-  }
+  let draft = notation_projection_temp_draft(source, catalog)
   let events = notation_projection_compile_events(
     draft,
     span,
@@ -422,11 +423,11 @@ fn notation_projection_json(
   let rests = if kind == "note" && has_rests {
     let rest_content = notation_projection_rest_source(content, nodes)
     // Sounding a rest changes what the query costs.
-    let _ = @mini.project_notation_nodes("note", rest_content) catch {
+    let _ = @mini.project_notation_nodes("note", rest_content, catalog~) catch {
       problem => raise InvalidEdit(problem.to_string())
     }
     let rest_source = source_prefix + rest_content + "\")"
-    let rest_draft = notation_projection_temp_draft(rest_source)
+    let rest_draft = notation_projection_temp_draft(rest_source, catalog)
     let rest_result = notation_projection_compile_events(
       rest_draft,
       span,
@@ -455,8 +456,12 @@ fn notation_projection_json(
 ///|
 /// Return a parser-backed source tree and events from exact compiled origins.
 #export_name("project_notation")
-pub fn project_notation(kind : String, content : String) -> String {
-  let result : Json = notation_projection_json(kind, content) catch {
+pub fn project_notation(
+  catalog : @sound.Catalog,
+  kind : String,
+  content : String,
+) -> String {
+  let result : Json = notation_projection_json(kind, content, catalog) catch {
     InvalidEdit(message) =>
       {
         "error": Json(message),
@@ -582,20 +587,6 @@ pub fn locate_onsets(draft : @mini.Draft, wire : String) -> String {
     }
   }
   Json::array(resolved).stringify()
-}
-
-///|
-/// `@mini.vocabulary()` as JSON, for completion.
-#export_name("vocabulary")
-pub fn vocabulary() -> String {
-  ToJson::to_json(@mini.vocabulary()).stringify()
-}
-
-///|
-/// `@mini.methods_after(receiver)` as a JSON array of calls.
-#export_name("methods_after")
-pub fn methods_after(receiver : String) -> String {
-  ToJson::to_json(@mini.methods_after(receiver)).stringify()
 }
 
 ///|

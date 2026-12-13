@@ -13,7 +13,7 @@ const authoring = await import(pathToFileURL(authoringPath).href);
 
 function prepare(text) {
   let handle;
-  authoring.create_draft(text, created => { handle = created; }, message => { throw new Error(message); });
+  authoring.create_draft(text, authoring.factory_catalog(), created => { handle = created; }, message => { throw new Error(message); });
   const result = JSON.parse(authoring.prepare_playback(handle));
   assert.ok(result.input, `draft must prepare: ${JSON.stringify(result)}`);
   return result.input;

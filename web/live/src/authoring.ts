@@ -1,5 +1,11 @@
 import {
   create_draft as createDraft,
+  factory_catalog,
+  draft_catalog,
+  extend_draft_catalog,
+  add_recording,
+  parse_manifest,
+  type CatalogHandle,
   player_query_window as playerQueryWindow,
   check_draft_within as checkDraftWithin,
   type QueryWindowHandle,
@@ -16,6 +22,16 @@ import {
 
 import type { AudioFormat } from "./playback-protocol";
 import { decodeDraftVersion, type DraftVersion } from "./draft-version";
+
+export { manifest_byte_limit as manifestByteLimit, sample_root_matches as sampleRootMatches } from "./generated/authoring.js";
+
+
+export function parseManifest(bytes: Uint8Array) {
+  const entries: { name: string; file: string; root: string }[] = [];
+  parse_manifest(bytes, (name, file, root) => entries.push({ name, file, root }),
+    reason => { throw new Error(reason); });
+  return entries;
+}
 
 /** Why the draft cannot play, as the parser decided it. */
 export type SourceProblem =
@@ -130,9 +146,8 @@ function decodeCall(value: unknown): Call {
   });
 }
 
-/** The score's vocabulary, read once when the score tools load. */
-export function vocabulary(): Vocabulary {
-  const wire = record(JSON.parse(vocabularyWire()));
+function vocabulary(catalog: CatalogHandle): Vocabulary {
+  const wire = record(JSON.parse(vocabularyWire(catalog)));
   const instruments = record(wire.instruments);
   return Object.freeze({
     drums: list(wire.drums, decodeTerm),
@@ -141,11 +156,6 @@ export function vocabulary(): Vocabulary {
     signals: list(wire.signals, decodeTerm),
     calls: list(wire.calls, decodeCall),
   });
-}
-
-/** The methods that may follow `receiver`, its `let` bindings and one expression. */
-export function methodsAfter(receiver: string): readonly Call[] {
-  return list(JSON.parse(methodsAfterWire(receiver)), decodeCall);
 }
 
 /** One use of a signal, sampled into equal buckets; `null` where it has no value. Times are in cycles. */
@@ -226,11 +236,29 @@ export class PlaybackInput {
 /** Main-thread ownership, independent of AudioContext and playback-run lifetime. */
 export class Draft {
   private readonly handle: DraftHandle;
-  constructor(text: string) {
+  constructor(text: string, catalog = factory_catalog()) {
     let handle: DraftHandle | undefined;
-    createDraft(text, created => { handle = created; }, message => { throw new Error(message); });
+    createDraft(text, catalog, created => { handle = created; }, message => { throw new Error(message); });
     if (!handle) throw new Error("authoring constructor did not return a Draft");
     this.handle = handle;
+  }
+  /** Publish the entire batch as one revision, preserving the document's history. */
+  declare<T extends { name: string; root: string }>(entries: readonly T[]) {
+    let catalog = this.sampleCatalog;
+    const additions: (T & { midi: number; slot: number })[] = [];
+    for (const entry of entries) {
+      add_recording(catalog, entry.name, entry.root, (next, midi, slot) => {
+        catalog = next;
+        additions.push({ ...entry, midi, slot });
+      }, reason => { throw new Error(reason); });
+    }
+    extend_draft_catalog(this.handle, catalog, reason => { throw new Error(reason); });
+    return additions;
+  }
+  get sampleCatalog(): CatalogHandle { return draft_catalog(this.handle); }
+  vocabulary(): Vocabulary { return vocabulary(this.sampleCatalog); }
+  methodsAfter(receiver: string): readonly Call[] {
+    return list(JSON.parse(methodsAfterWire(this.sampleCatalog, receiver)), decodeCall);
   }
   state(): DraftState {
     return decodeState(JSON.parse(draftState(this.handle)));

@@ -1,6 +1,8 @@
 ///|
 test "notation projection ties repeated events to exact source atoms" {
-  let output = @json.parse(project_notation("note", "[60 64]*2"))
+  let output = @json.parse(
+    project_notation(factory_catalog(), "note", "[60 64]*2"),
+  )
   guard output is Object(fields) &&
     fields.get("error") == Some(Json::null()) &&
     fields.get("nodes") is Some(Array(nodes)) &&
@@ -34,7 +36,9 @@ test "notation projection ties repeated events to exact source atoms" {
 
 ///|
 test "invalid notation projections return errors without fabricated events" {
-  let output = @json.parse(project_notation("note", "60 ! 64"))
+  let output = @json.parse(
+    project_notation(factory_catalog(), "note", "60 ! 64"),
+  )
   guard output is Object(fields) &&
     fields.get("error") is Some(String(_)) &&
     fields.get("roots") is Some(Array(roots)) &&
@@ -53,7 +57,9 @@ test "invalid notation projections return errors without fabricated events" {
 
 ///|
 test "weighted and nested repeated rests retain source identity and compiled time" {
-  let weighted = @json.parse(project_notation("note", "60@2 ~@2 64"))
+  let weighted = @json.parse(
+    project_notation(factory_catalog(), "note", "60@2 ~@2 64"),
+  )
   guard weighted is Object(fields) &&
     fields.get("events") is Some(Array(events)) &&
     fields.get("rests") is Some(Array(rests)) &&
@@ -76,7 +82,9 @@ test "weighted and nested repeated rests retain source identity and compiled tim
     rest_node.get("value") == Some(Json("~")) else {
     fail("rest occurrence must reference the original rest source atom")
   }
-  let nested = @json.parse(project_notation("note", "[~@2 60]*2"))
+  let nested = @json.parse(
+    project_notation(factory_catalog(), "note", "[~@2 60]*2"),
+  )
   guard nested is Object(nested_fields) &&
     nested_fields.get("events") is Some(Array(nested_events)) &&
     nested_fields.get("rests") is Some(Array(nested_rests)) else {
@@ -102,7 +110,7 @@ test "weighted and nested repeated rests retain source identity and compiled tim
 
 ///|
 test "all-rest phrase projects usable timed occurrences" {
-  let output = @json.parse(project_notation("note", "~@2 ~"))
+  let output = @json.parse(project_notation(factory_catalog(), "note", "~@2 ~"))
   guard output is Object(fields) &&
     fields.get("events") is Some(Array(events)) &&
     fields.get("rests") is Some(Array(rests)) &&
@@ -139,7 +147,7 @@ test "all-rest phrase projects usable timed occurrences" {
 
 ///|
 test "notation projection compiles drum and chord origins" {
-  let drums = @json.parse(project_notation("drum", "bd*2 ~"))
+  let drums = @json.parse(project_notation(factory_catalog(), "drum", "bd*2 ~"))
   guard drums is Object(drum_fields) &&
     drum_fields.get("events") is Some(Array(drum_events)) &&
     drum_fields.get("rests") is Some(Array(drum_rests)) else {
@@ -151,7 +159,7 @@ test "notation projection compiles drum and chord origins" {
     first_drum.get("pitch") == Some(Json::null()) else {
     fail("drum projection should not invent MIDI pitch")
   }
-  let chords = @json.parse(project_notation("chord", "C*2"))
+  let chords = @json.parse(project_notation(factory_catalog(), "chord", "C*2"))
   guard chords is Object(chord_fields) &&
     chord_fields.get("events") is Some(Array(chord_events)) &&
     chord_fields.get("rests") is Some(Array(chord_rests)) else {
@@ -170,7 +178,9 @@ test "notation projection compiles drum and chord origins" {
 
 ///|
 test "explicit chord projection keeps all pitches on one complete source atom" {
-  let output = @json.parse(project_notation("chord", "{60,63,68}@2*2"))
+  let output = @json.parse(
+    project_notation(factory_catalog(), "chord", "{60,63,68}@2*2"),
+  )
   guard output is Object(fields) &&
     fields.get("events") is Some(Array(events)) &&
     fields.get("nodes") is Some(Array(nodes)) else {
@@ -196,7 +206,9 @@ test "explicit chord projection keeps all pitches on one complete source atom" {
 
 ///|
 test "rest probes share the projection event and expansion bounds" {
-  let boundary = @json.parse(project_notation("note", "[~ 60]*128"))
+  let boundary = @json.parse(
+    project_notation(factory_catalog(), "note", "[~ 60]*128"),
+  )
   guard boundary is Object(fields) &&
     fields.get("error") == Some(Json::null()) &&
     fields.get("events") is Some(Array(events)) &&
@@ -206,7 +218,9 @@ test "rest probes share the projection event and expansion bounds" {
   assert_eq(events.length(), 128)
   assert_eq(rests.length(), 128)
   for content in ["[~ 60]*129", "[~*256 ~*256]*16"] {
-    let rejected = @json.parse(project_notation("note", content))
+    let rejected = @json.parse(
+      project_notation(factory_catalog(), "note", content),
+    )
     guard rejected is Object(fields) &&
       fields.get("error") is Some(String(_)) &&
       fields.get("events") is Some(Array([])) &&
