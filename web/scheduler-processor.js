@@ -4,7 +4,7 @@ import { OnsetRing, SignalRing } from "./playback-observations.js";
 import { SampleLoader } from "./sample-loader.js";
 
 /** Messages about bank samples, which the sample loader takes. */
-const SAMPLE_MESSAGES = new Set(["sample-pending", "sample-load", "sample-failed", "sample-report"]);
+const SAMPLE_MESSAGES = new Set(["sample-layout", "sample-pending", "sample-load", "sample-failed", "sample-report"]);
 
 class MoonDspSchedulerProcessor extends AudioWorkletProcessor {
   constructor(options) {
@@ -87,9 +87,9 @@ class MoonDspSchedulerProcessor extends AudioWorkletProcessor {
         "scheduler_sample_position", "get_playback_error_length", "get_playback_error_char",
         "player_onset_enable", "player_onset_count", "player_onset_field",
         "player_onset_clear", "player_onset_dropped",
-        "init_sample_store", "sample_bank_count", "sample_bank_name_length",
-        "sample_bank_name_char", "sample_load_begin", "sample_load_write",
-        "sample_load_commit", "sample_loaded",
+        "init_sample_store", "sample_bank_capacity", "sample_bank_count", "sample_bank_name_length",
+        "sample_bank_name_char", "sample_layout_stage", "sample_layout_commit", "sample_load_begin", "sample_load_write",
+        "sample_load_commit", "sample_loaded", "sample_reserve",
         "player_signal_enable", "player_signal_count", "player_signal_field",
         "player_signal_clear", "player_signal_dropped",
       ]);

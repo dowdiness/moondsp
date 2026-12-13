@@ -192,7 +192,6 @@ export function sampleNotice(samples: SampleStatus): Readonly<{ text: string; to
   const problems = [
     ...samples.failed.map(({ name, reason }) => `${name} (${reason})`),
     ...samples.overLimit.map(({ name, limit }) => `${name} (over the ${limit} limit)`),
-    ...samples.unknown.map(name => `${name} (not in the bank)`),
   ];
   const parts = [
     ...(samples.loading.length ? [`Loading samples: ${samples.loading.join(", ")}`] : []),

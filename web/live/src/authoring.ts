@@ -4,6 +4,7 @@ import {
   draft_catalog,
   extend_draft_catalog,
   add_recording,
+  encode_manifest,
   parse_manifest,
   type CatalogHandle,
   player_query_window as playerQueryWindow,
@@ -21,13 +22,21 @@ import {
 } from "./generated/authoring.js";
 
 import type { AudioFormat } from "./playback-protocol";
+import type { LocalEntry } from "./local-samples";
 import { decodeDraftVersion, type DraftVersion } from "./draft-version";
 
 export { manifest_byte_limit as manifestByteLimit, sample_root_matches as sampleRootMatches } from "./generated/authoring.js";
 
+export function encodeManifest(entries: readonly LocalEntry[]) {
+  let result!: Uint8Array<ArrayBuffer> | string;
+  encode_manifest(emit => {
+    for (const { name, file, root } of entries) emit(name, file, root);
+  }, bytes => { result = bytes; }, reason => { result = reason; });
+  return result;
+}
 
 export function parseManifest(bytes: Uint8Array) {
-  const entries: { name: string; file: string; root: string }[] = [];
+  const entries: LocalEntry[] = [];
   parse_manifest(bytes, (name, file, root) => entries.push({ name, file, root }),
     reason => { throw new Error(reason); });
   return entries;

@@ -100,7 +100,8 @@ server.listen(0, '127.0.0.1', async () => {
   try {
     const page = await browser.newPage();
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
-    const result = await page.evaluate(async ({ subclass, scores, wires }) => {
+    const { recordedBank } = await import('../../web/live/src/generated/recorded-samples.js');
+    const result = await page.evaluate(async ({ subclass, scores, wires, recordings }) => {
       const base = location.origin;
       const source = (await (await fetch('/scheduler-processor.js')).text())
         .replace(/from "\.\/([a-z-]+\.js)"/g, (_, file) => `from "${base}/${file}"`);
@@ -132,7 +133,7 @@ server.listen(0, '127.0.0.1', async () => {
       await ctx.resume();
       await ready;
       const loaded = wait(d => d.type === 'sample-status' && d.loading.length === 0);
-      await sendSampleBank(ctx, node.port);
+      await sendSampleBank(ctx, node.port, recordings);
       await loaded;
       const energies = {};
       const heads = {};
@@ -156,7 +157,7 @@ server.listen(0, '127.0.0.1', async () => {
       }
       await ctx.close();
       return { energies, heads, statuses, ua: navigator.userAgent };
-    }, { subclass: SUBCLASS, scores: SCORES, wires });
+    }, { subclass: SUBCLASS, scores: SCORES, wires, recordings: recordedBank(48000) });
     const e = result.energies;
     const h = result.heads;
     const checks = {
@@ -181,7 +182,7 @@ server.listen(0, '127.0.0.1', async () => {
       emptySliceSilent: e['s("ping").begin(0.5).end(0.25)'] === 0,
     };
     console.log(JSON.stringify({ browser: browserName, ua: result.ua, energies: e, heads: result.heads, checks,
-      statuses: result.statuses.map(s => ({ loading: s.loading, failed: s.failed, overLimit: s.overLimit, unknown: s.unknown })) }));
+      statuses: result.statuses.map(s => ({ loading: s.loading, failed: s.failed, overLimit: s.overLimit })) }));
     if (!Object.values(checks).every(Boolean)) process.exitCode = 1;
   } finally {
     await browser.close();

@@ -277,11 +277,11 @@ test("a worklet fault rejects outstanding commands and retires late receipts", a
 
 test("a fault forgets the session's sample status; the next session reports its own", async () => {
   const h = harness(); await h.start();
-  const loading = { loading: ["piano_c2"], failed: [], overLimit: [], unknown: [] };
+  const loading = { loading: ["piano_c2"], failed: [], overLimit: [] };
   h.deliver({ kind: "samples", ...loading });
   expect(h.player.view().samples).toEqual(loading);
   h.fail();
-  expect(h.player.view().samples).toEqual({ loading: [], failed: [], overLimit: [], unknown: [] });
+  expect(h.player.view().samples).toEqual({ loading: [], failed: [], overLimit: [] });
 });
 
 test("automatic updates retain only the latest unsent draft", async () => {

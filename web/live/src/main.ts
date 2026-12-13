@@ -16,6 +16,7 @@ import { loadScore, mountScoreSession } from "./score-session";
 import { CM6Adapter } from "./canopy";
 import type { Diagnostic } from "./canopy";
 import { AudioEngine } from "./audio";
+import { ProjectSamples } from "./local-samples";
 import { mountRecording } from "./recording";
 import type { Draft } from "./authoring";
 import type { DraftDiagnostic, Player, PlaybackView } from "./playback";
@@ -176,7 +177,8 @@ refreshEditorChrome();
 // ── Engine ──────────────────────────────────────────────────
 
 const options = engineOptions(new URLSearchParams(dom.page.location.search));
-const engine = new AudioEngine("/moonbit_dsp.wasm", options);
+const samples = new ProjectSamples(options.sampleRate);
+const engine = new AudioEngine(samples, "/moonbit_dsp.wasm", options);
 const recording = mountRecording(dom.record, engine, notice);
 if (recording) scope.own(recording);
 

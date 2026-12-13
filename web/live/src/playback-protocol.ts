@@ -44,12 +44,12 @@ export type SampleStatus = Readonly<{
   /** Samples the page could not fetch or decode, and why. */
   failed: readonly Readonly<{ name: string; reason: string }>[];
   overLimit: readonly Readonly<{ name: string; limit: string }>[];
-  unknown: readonly string[];
 }>;
 
 export type WorkletMessage =
   | { kind: "ready"; format: AudioFormat }
   | ({ kind: "samples" } & SampleStatus)
+  | { kind: "sample-receipt"; id: number; name: string; refusal: string | null }
   | { kind: "receipt"; receipt: PlayerReceipt }
   | ({ kind: "status" } & PlayerSnapshot)
   | { kind: "runtime-error"; message: string }
@@ -77,8 +77,8 @@ function names(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(name => typeof name === "string");
 }
 function sampleStatus(value: Record<string, unknown>): SampleStatus | null {
-  const { loading, failed, overLimit, unknown } = value;
-  if (!names(loading) || !names(unknown) || !Array.isArray(failed) || !Array.isArray(overLimit)) return null;
+  const { loading, failed, overLimit } = value;
+  if (!names(loading) || !Array.isArray(failed) || !Array.isArray(overLimit)) return null;
   const broken: { name: string; reason: string }[] = [];
   for (const entry of failed) {
     if (!record(entry) || typeof entry.name !== "string" || typeof entry.reason !== "string") return null;
@@ -89,7 +89,7 @@ function sampleStatus(value: Record<string, unknown>): SampleStatus | null {
     if (!record(entry) || typeof entry.name !== "string" || typeof entry.limit !== "string") return null;
     refused.push({ name: entry.name, limit: entry.limit });
   }
-  return { loading: [...loading], failed: broken, overLimit: refused, unknown: [...unknown] };
+  return { loading: [...loading], failed: broken, overLimit: refused };
 }
 function snapshot(value: Record<string, unknown>): PlayerSnapshot | null {
   if (!playState(value.state) || !mode(value.mode) || !cyclePosition(value.cyclePosition) || !count(value.samplePosition) ||
@@ -115,6 +115,12 @@ export function decodeWorkletMessage(value: unknown): WorkletMessage {
   if (value.type === "sample-status") {
     const status = sampleStatus(value);
     return status ? { kind: "samples", ...status } : { kind: "protocol-error", message: "invalid sample status" };
+  }
+  if (value.type === "sample-receipt") {
+    const { id, name, refusal } = value;
+    return count(id) && id > 0 && typeof name === "string" && (refusal === null || (typeof refusal === "string" && refusal.length > 0))
+      ? { kind: "sample-receipt", id, name, refusal }
+      : { kind: "protocol-error", message: "invalid sample receipt" };
   }
   if (value.type === "player-receipt") {
     const id = RequestId.decode(value.id);

@@ -39,7 +39,7 @@ class CheckedProcessor extends MoonDspSchedulerProcessor {
   }
   process(inputs, outputs, parameters) {
     const started = Date.now();
-    const loading = this.samples && this.samples.queue.length > 0;
+    const loading = this.samples && this.samples.queued > 0;
     const before = this.graphInitialized ? this.wasm.scheduler_sample_position() : -1;
     const result = super.process(inputs, outputs, parameters);
     const took = Date.now() - started;
@@ -79,9 +79,7 @@ async function run(page, load) {
   return page.evaluate(async ({ subclass, text, load, seconds }) => {
     const base = location.origin;
     const source = (await (await fetch('/scheduler-processor.js')).text())
-      .replace('from "./playback-controller.js"', `from "${base}/playback-controller.js"`)
-      .replace('from "./playback-observations.js"', `from "${base}/playback-observations.js"`)
-      .replace('from "./sample-loader.js"', `from "${base}/sample-loader.js"`);
+      .replace(/from "\.\/([a-z-]+\.js)"/g, (_, file) => `from "${base}/${file}"`);
     if (source.includes('from "./')) throw new Error('unresolved processor import');
     const url = URL.createObjectURL(new Blob([source + subclass], { type: 'text/javascript' }));
     const wasmModule = await WebAssembly.compile(await (await fetch('/moonbit_dsp.wasm')).arrayBuffer());
@@ -106,7 +104,7 @@ async function run(page, load) {
     node.connect(ctx.destination);
     await ctx.resume();
     await isReady;
-    const wire = JSON.stringify({ schema: 1, kind: 'text', text });
+    const wire = JSON.stringify({ schema: 2, text });
     node.port.postMessage({ type: 'player-restart', id: 1, input: wire });
     node.port.postMessage({ type: 'player-play', id: 2 });
     const wallStart = performance.now();
@@ -115,11 +113,11 @@ async function run(page, load) {
       await new Promise(r => setTimeout(r, 2000));
       const data = new Float32Array(480000);
       for (let i = 0; i < data.length; i++) data[i] = 0.5 * Math.sin(i * 0.0576) * Math.exp(-i / 96000);
-      node.port.postMessage({ type: 'sample-load', name: 'ping', data }, [data.buffer]);
+      node.port.postMessage({ type: 'sample-load', slot: 0, data }, [data.buffer]);
       // One sample longer than a waveform may be (ADR-0026 Decision 6).
       await new Promise(r => setTimeout(r, 1000));
       const tooLong = new Float32Array(1440001);
-      node.port.postMessage({ type: 'sample-load', name: 'burst', data: tooLong }, [tooLong.buffer]);
+      node.port.postMessage({ type: 'sample-load', slot: 1, data: tooLong }, [tooLong.buffer]);
     }
     const result = await report;
     const wall = (performance.now() - wallStart) / 1000;
