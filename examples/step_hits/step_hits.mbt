@@ -28,14 +28,13 @@ priv struct HitVoice {
 ///|
 fn HitVoice::strike(self : HitVoice, hit : Hit) -> Unit {
   self.step = hit.step
-  self.envelope.configure(
+  self.oscillator.reset()
+  self.envelope.gate_on_with(
     attack=self.zero,
     decay=hit.decay,
     sustain=self.silent,
     release=self.zero,
   )
-  self.oscillator.reset()
-  self.envelope.gate_on()
 }
 
 ///|

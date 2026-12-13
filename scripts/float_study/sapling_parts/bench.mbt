@@ -30,8 +30,7 @@ fn strike_patch() -> @strike_voice.Patch {
 
 ///|
 fn main {
-  ignore(float_voice_parts())
-  ignore(float_voice_double_parts())
-  ignore(float_voice_strike_parts())
-  ignore(float_voice_renderers())
+  ignore(dsp_voice_parts())
+  ignore(dsp_strike_parts())
+  ignore(dsp_voice_renderers())
 }

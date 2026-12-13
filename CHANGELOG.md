@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`Adsr::gate_on_with` (#612):** takes new stage lengths and a sustain level and
+  starts the attack from the present level in one call, as a struck sound
+  restrikes with a new shape. `configure` followed by `gate_on` reshapes the
+  present stage first, so a ringing envelope given a decay of no samples fell
+  to the sustain level (0 for a struck sound) before its attack, and gating
+  first used the previous attack.
+  `examples/step_hits` and the #458 measurement voice use it.
+
 - **Synchronize package READMEs, technical reference, and browser API contract with the greenfield API (Phase 5; #555):**
   - Updated `dsp/README.mbt.md`, `graph/README.mbt.md`, `voice/README.mbt.md`, and `pattern/README.mbt.md` to reflect `Biquad::configure` / `Adsr::configure`, `from_valid`, `MutStereoView`, `PatchRuntime::output() -> StereoView`, generic `VoicePool[K]` pull-based `note_on`, and direct `Controls::value` / `Controls::reader`.
   - Updated `packages/browser/README.md` and `docs/browser-api-contract.md` for intent-first `PatchBuilder` operations (`sine`/`saw`/`square`/`triangle`, `lowpass`/`highpass`/`bandpass`, `multiply`, `applyEnvelope`), `FilterOptions` / `AdsrOptions`, and opaque `WeakMap`-branded `ParamRef<Name>`.

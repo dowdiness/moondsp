@@ -3,7 +3,7 @@
 `StepCursor`, `Steps`, `Clock`, `BandLimitedOscillator`,
 `FractionalDelayLine`, `dsp`'s `Adsr` and its `Segment`, `dsp`'s
 `Oscillator`, `PhaseStep`, `StepSmoother` and `Ramp`, and the #458 voice
-prototypes in proto/float_voice and proto/float_voice/study)
+built from them in scripts/float_study/hit_voice)
 other than their constructors can allocate, in the generated native C of
 scripts/native_render_allocations.
 
@@ -57,27 +57,9 @@ TYPES = (
     ("3dsp", "12StepSmoother", ("12StepSmoother12StepSmoother",)),
     ("3dsp", "4Ramp", ("4Ramp4Ramp",)),
     ("3dsp", "9PhaseStep", ("9PhaseStep8from__hz", "9PhaseStep11from__valid")),
-    # #458 stage B candidates and comparison variants. Their constructors
-    # allocate; `StepQ32::from_turns` prepares a step and raises on NaN.
-    ("12float__voice", "7StepQ32", ("7StepQ3211from__turns",)),
-    ("12float__voice", "6OscQ32", ("6OscQ326OscQ32",)),
-    ("12float__voice", "7Segment", ("7Segment7resting",)),
-    ("12float__voice", "4Ramp", ("4Ramp4Ramp",)),
-    ("12float__voice", "8Envelope", ("8Envelope8Envelope",)),
-    ("12float__voice", "7OneShot", ("7OneShot7OneShot",)),
-    ("12float__voice", "12StepSmoother", ("12StepSmoother12StepSmoother",)),
-    ("5study", "8HitVoice", ("8HitVoice8HitVoice",)),
-    ("5study", "8OscFloat", ("8OscFloat8OscFloat",)),
-    ("5study", "15OscDoubleNarrow", ("15OscDoubleNarrow15OscDoubleNarrow",)),
-    ("5study", "13OscDoublePoly", ("13OscDoublePoly13OscDoublePoly",)),
-    ("5study", "10RampDouble", ("10RampDouble10RampDouble",)),
-    ("5study", "10AdsrDouble", ("10AdsrDouble10AdsrDouble",)),
-    ("5study", "9AdsrFloat", ("9AdsrFloat9AdsrFloat",)),
-    (
-        "5study",
-        "18StepSmootherDouble",
-        ("18StepSmootherDouble18StepSmootherDouble",),
-    ),
+    # The voice the #458 measurements time; its constructor allocates.
+    ("10hit__voice", "8HitVoice", ("8HitVoice8HitVoice",)),
+
 )
 METHODS = (
     "begin__block",
@@ -116,57 +98,6 @@ METHODS = (
     "enter",
     "move__to",
 )
-# Public, non-constructor methods of each audited #458 prototype type, in the
-# prototype packages only (`dsp` has a `Ramp`, `StepSmoother` and `Segment`
-# of its own). Keeping this inventory type-scoped prevents a same-named
-# method on another type from masking a missing probe call. Factories and
-# constructors are intentionally excluded; expected inlining exceptions must
-# name a pair and explain why.
-PROTOTYPE_PACKAGES = ("12float__voice", "5study")
-PROTOTYPE_METHODS = {
-    "7StepQ32": ("turns", "units", "of__units", "from__turns__float"),
-    "6OscQ32": ("reset", "phase__units", "phase", "set__phase__units", "copy__state__from", "tick__sine", "tick__sine__offset"),
-    "7Segment": (),
-    "4Ramp": ("current", "reset", "set__target", "target", "tick"),
-    "8Envelope": ("configure", "stage", "level", "gate__on", "gate__off", "reset", "copy__state__from", "tick"),
-    "7OneShot": ("stage", "level", "strike", "strike__at__peak", "reset", "tick"),
-    "12StepSmoother": ("current", "target", "reset", "set__target", "tick"),
-    "8HitVoice": ("strike", "tick", "render"),
-    "8OscFloat": ("phase", "set__phase", "tick__sine"),
-    "15OscDoubleNarrow": ("phase", "set__phase", "tick__sine"),
-    "13OscDoublePoly": ("phase", "set__phase", "tick__sine"),
-    "10RampDouble": ("current", "target", "reset", "set__target", "tick"),
-    "10AdsrDouble": ("configure", "stage", "level", "gate__on", "gate__off", "reset", "copy__state__from", "tick"),
-    "9AdsrFloat": ("configure", "stage", "level", "gate__on", "gate__off", "tick"),
-    "18StepSmootherDouble": ("set__target", "current", "tick"),
-}
-# Pairs moonc inlines leave no function: the script sees only that they are
-# absent, not that the helper still calls them. Dropping such a call from
-# `probe_float_voice_accessors` goes unnoticed (their bodies read fields or do
-# a few arithmetic operations and cannot allocate); a pair found as a function
-# fails as a stale waiver.
-EXPECTED_INLINED = {
-    (owner, method_name): "inlined into probe_float_voice_accessors; audited from the helper body"
-    for owner, method_names in {
-        "10AdsrDouble": ("copy__state__from", "gate__on", "level", "reset", "stage"),
-        "10RampDouble": ("current", "reset", "target"),
-        "12StepSmoother": (),
-        "13OscDoublePoly": ("phase", "set__phase"),
-        "15OscDoubleNarrow": ("phase", "set__phase"),
-        "18StepSmootherDouble": ("current", "set__target"),
-        "4Ramp": ("target",),
-        "6OscQ32": ("copy__state__from", "phase", "phase__units", "reset", "set__phase__units"),
-        "7StepQ32": ("turns", "units"),
-        "8Envelope": ("stage",),
-        "7OneShot": ("stage",),
-        "8OscFloat": ("phase", "set__phase"),
-        "9AdsrFloat": ("gate__on", "level", "stage"),
-    }.items()
-    for method_name in method_names
-}
-EXPECTED_INLINED.update({
-    ("7StepQ32", "of__units"): "inlined into StepSmoother::tick; audited from the caller",
-})
 REQUIRED = (
     "begin__block",
     "next__onset",
@@ -179,7 +110,6 @@ REQUIRED = (
     "tick__sine",
     "strike",
     "render",
-    "from__turns__float",
 )
 # Methods a type must contribute itself, where another audited type has a
 # method of the same name that would otherwise stand in for it.
@@ -190,9 +120,11 @@ REQUIRED_BY_TYPE = (
         ("tick__waveform", "tick__waveform__offset", "process__waveform"),
     ),
     ("3dsp", "10Oscillator", ("tick__waveform", "tick__waveform__offset")),
+    ("3dsp", "4Adsr", ("tick", "gate__on", "gate__off", "configure", "gate__on__with")),
     # `set_target` only stores, and is inlined into the probe.
     ("3dsp", "12StepSmoother", ("tick",)),
     ("3dsp", "4Ramp", ("tick", "set__target")),
+    ("10hit__voice", "8HitVoice", ("strike", "tick", "render")),
 )
 
 NON_ALLOCATING = {
@@ -254,35 +186,11 @@ def main():
         for pkg, owner, excluded in TYPES:
             match = re.search(rf"{pkg}{owner}\d+(\w+?)(?:_2einner)?(?:G|$)", name)
             if match and not any(skip in name for skip in excluded):
-                method_name = match.group(1)
-                prototype = pkg in PROTOTYPE_PACKAGES and owner in PROTOTYPE_METHODS
-                return (owner, method_name) if prototype else method_name
+                return match.group(1)
         return None
 
     roots = [name for name in functions if method(name) is not None]
-    roots.extend(name for name in functions if "probe__float__voice__accessors" in name)
-    found = {method(name) for name in roots if method(name) is not None}
-    prototype_found = {pair for pair in found if isinstance(pair, tuple)}
-    expected_pairs = {
-        (owner, method_name)
-        for owner, methods in PROTOTYPE_METHODS.items()
-        for method_name in methods
-    }
-    missing_pairs = sorted(expected_pairs - prototype_found - set(EXPECTED_INLINED))
-    if missing_pairs:
-        formatted = ", ".join(f"{owner}::{name}" for owner, name in missing_pairs)
-        sys.exit(f"{PACKAGE}: prototype methods missing from probe: {formatted}")
-    inlined_pairs = sorted(set(EXPECTED_INLINED) - prototype_found)
-    stale_waivers = sorted(set(EXPECTED_INLINED) & prototype_found)
-    if stale_waivers:
-        formatted = ", ".join(f"{owner}::{name}" for owner, name in stale_waivers)
-        sys.exit(f"{PACKAGE}: stale inlining waiver; function is present: {formatted}")
-    for owner, name in inlined_pairs:
-        print(f"inlined into audited caller, not checked separately: {owner}::{name} ({EXPECTED_INLINED[(owner, name)]})")
-    found_names = {
-        item[1] if isinstance(item, tuple) else item
-        for item in found
-    }
+    found_names = {method(name) for name in roots}
     missing = [m for m in REQUIRED if m not in found_names]
     missing += [
         f"{pkg}::{owner}::{name}"
@@ -320,7 +228,7 @@ def main():
     print(
         f"{len(roots)} Sequencer, StepCursor, Steps, Clock, "
         f"BandLimitedOscillator, FractionalDelayLine, Adsr, Oscillator, PhaseStep, "
-        f"StepSmoother, Ramp and proto/float_voice functions: "
+        f"StepSmoother, Ramp and HitVoice functions: "
         f"{'may allocate' if offending else 'ok'}"
     )
     sys.exit(1 if offending else 0)
