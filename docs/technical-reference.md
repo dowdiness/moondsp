@@ -356,7 +356,9 @@ tick:
   whose new end level leaves nothing to cover ends at once: a sustain level
   changed in sustain, or raised above the level during a decay, is taken
   at once. A parameter change that leaves the present stage's length and end
-  level as they are leaves the stage untouched.
+  level as they are leaves the stage untouched. `set_attack`, `set_decay`,
+  `set_sustain` and `set_release` change one setting by the same rule; a
+  graph parameter change calls the one it names.
 
 **Enhancement**: Exponential curves sound more natural than linear:
 ```

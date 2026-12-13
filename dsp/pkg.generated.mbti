@@ -107,6 +107,10 @@ pub fn Adsr::gate_on_with(Self, attack~ : StageTime, decay~ : StageTime, sustain
 pub fn Adsr::level(Self) -> Float
 pub fn Adsr::process(Self, MutArrayView[Float]) -> Unit
 pub fn Adsr::reset(Self) -> Unit
+pub fn Adsr::set_attack(Self, StageTime) -> Unit
+pub fn Adsr::set_decay(Self, StageTime) -> Unit
+pub fn Adsr::set_release(Self, StageTime) -> Unit
+pub fn Adsr::set_sustain(Self, SustainLevel) -> Unit
 pub fn Adsr::stage(Self) -> EnvStage
 pub fn Adsr::tick(Self) -> Float
 

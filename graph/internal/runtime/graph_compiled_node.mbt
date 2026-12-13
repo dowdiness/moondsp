@@ -43,13 +43,7 @@ priv enum CompiledNode {
     mut loop_samples~ : Double,
     player~ : @dsp.SamplePlayer,
   )
-  Adsr(
-    mut attack~ : @dsp.StageTime,
-    mut decay~ : @dsp.StageTime,
-    mut sustain~ : @dsp.SustainLevel,
-    mut release~ : @dsp.StageTime,
-    env~ : Adsr,
-  )
+  Adsr(env~ : Adsr)
   /// One filter per channel.
   Biquad(
     input~ : Int32,
@@ -125,19 +119,15 @@ fn compile_node(
         loop_samples~,
         player=@dsp.SamplePlayer(samples),
       )
-    Adsr(attack~, decay~, sustain~, release~) => {
-      let attack = @dsp.StageTime::from_valid(attack, sample_rate)
-      let decay = @dsp.StageTime::from_valid(decay, sample_rate)
-      let sustain = @dsp.SustainLevel::from_valid(sustain)
-      let release = @dsp.StageTime::from_valid(release, sample_rate)
+    Adsr(attack~, decay~, sustain~, release~) =>
       Adsr(
-        attack~,
-        decay~,
-        sustain~,
-        release~,
-        env=@dsp.Adsr::Adsr(attack~, decay~, sustain~, release~),
+        env=@dsp.Adsr::Adsr(
+          attack=@dsp.StageTime::from_valid(attack, sample_rate),
+          decay=@dsp.StageTime::from_valid(decay, sample_rate),
+          sustain=@dsp.SustainLevel::from_valid(sustain),
+          release=@dsp.StageTime::from_valid(release, sample_rate),
+        ),
       )
-    }
     Biquad(mode~, cutoff~, q~, ..) =>
       Biquad(
         input=lanes[0],
@@ -241,20 +231,14 @@ fn CompiledNode::assign(
     (SamplePlayer(_) as node, End) =>
       node.end = @dsp.SliceFraction::from_valid(value)
     (SamplePlayer(_) as node, LoopSamples) => node.loop_samples = value
-    (Adsr(env~, ..) as node, Attack | Decay | Sustain | Release) => {
-      match param {
-        Attack => node.attack = @dsp.StageTime::from_valid(value, sample_rate)
-        Decay => node.decay = @dsp.StageTime::from_valid(value, sample_rate)
-        Sustain => node.sustain = @dsp.SustainLevel::from_valid(value)
-        _ => node.release = @dsp.StageTime::from_valid(value, sample_rate)
-      }
-      env.configure(
-        attack=node.attack,
-        decay=node.decay,
-        sustain=node.sustain,
-        release=node.release,
-      )
-    }
+    (Adsr(env~), Attack) =>
+      env.set_attack(@dsp.StageTime::from_valid(value, sample_rate))
+    (Adsr(env~), Decay) =>
+      env.set_decay(@dsp.StageTime::from_valid(value, sample_rate))
+    (Adsr(env~), Sustain) =>
+      env.set_sustain(@dsp.SustainLevel::from_valid(value))
+    (Adsr(env~), Release) =>
+      env.set_release(@dsp.StageTime::from_valid(value, sample_rate))
     (Biquad(_) as node, Cutoff) =>
       node.cutoff = @dsp.CutoffFrequency::from_valid(value, sample_rate)
     (Biquad(_) as node, Q) => node.q = @dsp.QFactor::from_valid(value)
@@ -336,7 +320,7 @@ fn CompiledNode::reset(
     | SignalFrequencyOscillator(osc~, ..) => osc.reset()
     Noise(noise~, seed~) => noise.reset(seed)
     SamplePlayer(player~, ..) => player.reset()
-    Adsr(env~, ..) => env.reset()
+    Adsr(env~) => env.reset()
     Biquad(channels~, filters~, ..) => {
       filters[0].reset()
       if channels is Stereo {

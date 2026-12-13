@@ -412,6 +412,12 @@ fn probe_voice_parts() -> Double {
     } else if b % 20 == 5 {
       // A decay length changed partway restarts the decay.
       env.configure(attack~, decay=decays[b / 20 % 2], sustain~, release~)
+    } else if b % 20 == 7 {
+      // One setting at a time, as a graph parameter change sets it.
+      env.set_decay(decays[(b / 20 + 1) % 2])
+      env.set_sustain(sustain)
+      env.set_attack(attack)
+      env.set_release(release)
     } else if b % 20 == 15 {
       // A restrike with a new shape from the level the envelope is at.
       env.gate_on_with(

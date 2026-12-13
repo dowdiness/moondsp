@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`Adsr::set_attack`, `set_decay`, `set_sustain` and `set_release` (#615):**
+  change one setting by `configure`'s rule, keeping the others. The graph's
+  envelope node calls the one a parameter names and no longer keeps its own
+  copy of the four settings.
+
 - **`Adsr::gate_on_with` (#612):** takes new stage lengths and a sustain level and
   starts the attack from the present level in one call, as a struck sound
   restrikes with a new shape. `configure` followed by `gate_on` reshapes the

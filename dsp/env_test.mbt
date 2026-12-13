@@ -572,6 +572,57 @@ test "a sustain level changed partway through a decay goes on from the present l
 }
 
 ///|
+test "a setter changes its one setting as configure given the others unchanged does, from any stage" {
+  @qc.quick_check_fn_error(
+    (input : (UInt32, UInt32, Array[(UInt32, UInt32)])) => {
+      let settings = settings_of(input.0, short_length)
+      let by_setter = settings.make()
+      let by_configure = settings.make()
+      for op in input.2 {
+        let (kind, bits) = op
+        for env in [by_setter, by_configure] {
+          match kind % 3 {
+            0 => env.gate_on()
+            1 => env.gate_off()
+            _ =>
+              for _ in 0U..<(bits % 400) {
+                ignore(env.tick())
+              }
+          }
+        }
+      }
+      let stage = by_setter.stage()
+      let next = settings_of(input.1, short_length)
+      let changed = match input.1 % 4 {
+        0 => {
+          by_setter.set_attack(samples(next.attack))
+          { ..settings, attack: next.attack, }
+        }
+        1 => {
+          by_setter.set_decay(samples(next.decay))
+          { ..settings, decay: next.decay, }
+        }
+        2 => {
+          by_setter.set_sustain(@dsp.SustainLevel(next.sustain))
+          { ..settings, sustain: next.sustain, }
+        }
+        _ => {
+          by_setter.set_release(samples(next.release))
+          { ..settings, release: next.release, }
+        }
+      }
+      changed.apply(by_configure)
+      (by_setter.stage() == by_configure.stage() &&
+      by_setter.level() == by_configure.level() &&
+      Array::makei(700, _ => by_setter.tick()) ==
+      Array::makei(700, _ => by_configure.tick()))
+      |> @qc.classify(moving(stage), "while moving")
+    },
+    max_success=300,
+  )
+}
+
+///|
 test "a gate off releases over the whole release length from any level above 0, at once from 0, and ends on 0" {
   @qc.quick_check_fn_error((input : (UInt32, Array[UInt32])) => {
     let settings = settings_of(input.0, short_length)

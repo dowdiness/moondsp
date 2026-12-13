@@ -319,6 +319,51 @@ pub fn Adsr::configure(
 }
 
 ///|
+/// Change the attack as `configure` does, keeping the other settings.
+pub fn Adsr::set_attack(self : Adsr, attack : StageTime) -> Unit {
+  self.configure(
+    attack~,
+    decay=self.decay,
+    sustain=self.sustain,
+    release=self.release,
+  )
+}
+
+///|
+/// Change the decay as `configure` does, keeping the other settings.
+pub fn Adsr::set_decay(self : Adsr, decay : StageTime) -> Unit {
+  self.configure(
+    attack=self.attack,
+    decay~,
+    sustain=self.sustain,
+    release=self.release,
+  )
+}
+
+///|
+/// Change the sustain level as `configure` does, keeping the other
+/// settings.
+pub fn Adsr::set_sustain(self : Adsr, sustain : SustainLevel) -> Unit {
+  self.configure(
+    attack=self.attack,
+    decay=self.decay,
+    sustain~,
+    release=self.release,
+  )
+}
+
+///|
+/// Change the release as `configure` does, keeping the other settings.
+pub fn Adsr::set_release(self : Adsr, release : StageTime) -> Unit {
+  self.configure(
+    attack=self.attack,
+    decay=self.decay,
+    sustain=self.sustain,
+    release~,
+  )
+}
+
+///|
 /// The present stage's length in samples; 0 at rest.
 fn Adsr::stage_length(self : Adsr) -> Int32 {
   match self.stage {
