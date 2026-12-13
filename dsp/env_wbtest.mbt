@@ -30,6 +30,83 @@ fn env_sustain(bits : UInt32) -> SustainLevel {
 }
 
 ///|
+test "a setter changes its one setting as reshape given the others unchanged does, and every stored setting then plays, from any stage" {
+  @qc.quick_check_fn_error(
+    (input : (UInt32, UInt32, Array[(UInt32, UInt32)])) => {
+      let make = () => {
+        Adsr(
+          attack=env_length(env_mix(input.0, 1)),
+          decay=env_length(env_mix(input.0, 2)),
+          sustain=env_sustain(env_mix(input.0, 3)),
+          release=env_length(env_mix(input.0, 4)),
+        )
+      }
+      let by_setter = make()
+      let by_reshape = make()
+      for op in input.2 {
+        let (kind, bits) = op
+        for env in [by_setter, by_reshape] {
+          match kind % 3 {
+            0 => env.gate_on()
+            1 => env.gate_off()
+            _ =>
+              for _ in 0U..<(bits % 400) {
+                ignore(env.tick())
+              }
+          }
+        }
+      }
+      let stage = by_setter.stage()
+      let (attack, decay, sustain, release) = (
+        by_reshape.attack,
+        by_reshape.decay,
+        by_reshape.sustain,
+        by_reshape.release,
+      )
+      let time = env_length(env_mix(input.1, 1))
+      let level = env_sustain(env_mix(input.1, 2))
+      match input.1 % 4 {
+        0 => {
+          by_setter.set_attack(time)
+          by_reshape.reshape(attack=time, decay~, sustain~, release~)
+        }
+        1 => {
+          by_setter.set_decay(time)
+          by_reshape.reshape(attack~, decay=time, sustain~, release~)
+        }
+        2 => {
+          by_setter.set_sustain(level)
+          by_reshape.reshape(attack~, decay~, sustain=level, release~)
+        }
+        _ => {
+          by_setter.set_release(time)
+          by_reshape.reshape(attack~, decay~, sustain~, release=time)
+        }
+      }
+      // The next 700 samples, then a whole note, so every stored setting
+      // plays, not only the one that shapes the present stage.
+      let note = (env : Adsr) => {
+        let played = Array::makei(700, _ => env.tick())
+        env.gate_on()
+        for _ in 0..<(env.attack.samples + env.decay.samples + 1) {
+          played.push(env.tick())
+        }
+        env.gate_off()
+        for _ in 0..<(env.release.samples + 1) {
+          played.push(env.tick())
+        }
+        played
+      }
+      (by_setter.stage() == by_reshape.stage() &&
+      by_setter.level() == by_reshape.level() &&
+      note(by_setter) == note(by_reshape))
+      |> @qc.classify(stage is (Attack | Decay | Release), "while moving")
+    },
+    max_success=300,
+  )
+}
+
+///|
 test "gate_on_with plays what a fresh envelope with the new settings plays once gated from the same level, from any stage the envelope is in" {
   @qc.quick_check_fn_error(
     (input : (UInt32, UInt32, Array[(UInt32, UInt32)])) => {
@@ -49,7 +126,7 @@ test "gate_on_with plays what a fresh envelope with the new settings plays once 
           0 => env.gate_on()
           1 => env.gate_off()
           2 =>
-            env.configure(
+            env.reshape(
               attack=env_length(env_mix(bits, 1)),
               decay=env_length(env_mix(bits, 2)),
               sustain=env_sustain(env_mix(bits, 3)),

@@ -67,7 +67,6 @@ pub struct Adsr {
   // private fields
 }
 pub fn Adsr::Adsr(attack~ : StageTime, decay~ : StageTime, sustain~ : SustainLevel, release~ : StageTime) -> Self
-pub fn Adsr::configure(Self, attack~ : StageTime, decay~ : StageTime, sustain~ : SustainLevel, release~ : StageTime) -> Unit
 pub fn Adsr::copy_state_from(Self, Self) -> Unit
 pub fn Adsr::gate_off(Self) -> Unit
 pub fn Adsr::gate_on(Self) -> Unit
@@ -75,6 +74,10 @@ pub fn Adsr::gate_on_with(Self, attack~ : StageTime, decay~ : StageTime, sustain
 pub fn Adsr::level(Self) -> Float
 pub fn Adsr::process(Self, MutArrayView[Float]) -> Unit
 pub fn Adsr::reset(Self) -> Unit
+pub fn Adsr::set_attack(Self, StageTime) -> Unit
+pub fn Adsr::set_decay(Self, StageTime) -> Unit
+pub fn Adsr::set_release(Self, StageTime) -> Unit
+pub fn Adsr::set_sustain(Self, SustainLevel) -> Unit
 pub fn Adsr::stage(Self) -> EnvStage
 pub fn Adsr::tick(Self) -> Float
 

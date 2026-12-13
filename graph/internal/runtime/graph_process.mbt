@@ -147,7 +147,7 @@ fn CompiledNode::run(
         end,
         loop_samples,
       )
-    Adsr(env~, ..) => adsr_run(env, lanes[out], from, until)
+    Adsr(env~) => adsr_run(env, lanes[out], from, until)
     Biquad(input~, channels~, filters~, ..) => {
       biquad_run(filters[0], lanes[input], lanes[out], from, until)
       if channels is Stereo {

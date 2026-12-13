@@ -319,15 +319,20 @@ upgrade before relying on it.
 |---|---|---|
 | Plain labelled argument (`decay~ : StageTime`) | by value | by value |
 | Optional argument (`x? : T` or `x~ : T = default`, the default computed in the callee, for example from `self`) whose `T` is a one-field `#valtype` over `Int` (other field types untested) | `i64` with a sentinel for `None` | `i64` with a sentinel |
-| The same whose `T` wraps a `Float` (`SustainLevel`) | `moonbit_malloc` for `Some` at each call that passes it | `struct.new` for `Some` at each call that passes it |
+| The same whose `T` wraps a `Float` (`SustainLevel`) | `moonbit_malloc` for `Some` at each call that passes it, unless the wrapper is inlined (below) | `struct.new` for `Some` likewise |
 | A `#valtype` struct with several fields, built per call (`{ ..shape, sustain: s }`) | by value | `struct.new` at each construction |
 
-So a render-path API takes plain labelled arguments. `Adsr::gate_on_with`
-takes all four stage settings rather than optional ones defaulting to the
-present settings, which would box a new sustain level on every call. The
-allocation audits follow calls from the callee, so they miss an `Option` boxed
-at the call site: check the caller's generated code when adding an optional
-argument on the render path.
+The boxing is decided by the optimizer: when the wrapper that resolves the
+optional arguments is inlined into a call site, the `Some` disappears. In a
+probe for #615 it disappeared on native and wasm-gc for a small function with
+one call site, and in the #612 probe it stayed for one with two, so neither
+outcome can be relied on. So a render-path API takes plain labelled
+arguments, or one method per setting (`Adsr::set_decay`, #615).
+`Adsr::gate_on_with` takes all four stage settings rather than optional ones
+defaulting to the present settings, which could box a new sustain level on
+every call. The allocation audits follow calls from the callee, so they miss
+an `Option` boxed at the call site: check the caller's generated code when
+adding an optional argument on the render path.
 
 ## Git & PR Workflow
 
