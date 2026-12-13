@@ -58,6 +58,13 @@ fn main {
         env.gate_off()
       } else if b % 20 == 5 {
         env.configure(attack~, decay=decays[b / 20 % 2], sustain~, release~)
+      } else if b % 20 == 15 {
+        env.gate_on_with(
+          attack~,
+          decay=decays[(b / 20 + 1) % 2],
+          sustain~,
+          release~,
+        )
       }
       let waveform = waveforms[b % 4]
       let bandlimited_waveform = bandlimited_waveforms[b % 3]
