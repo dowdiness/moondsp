@@ -237,8 +237,8 @@ while IFS= read -r manifest; do
   fi
 done < <(find . \( -path './.*' -o -path ./graph -o -name _build -o -name .mooncakes -o -name node_modules \) -prune -o -name moon.pkg -print)
 
-# Probes and measurement harnesses are evidence, not production: only other
-# packages under scripts/ may import them (docs/decisions/0044-voice-hot-path-numerics.md).
+# Probes and measurement harnesses are evidence, not production: no production
+# import outside scripts/ may reach them; tests may.
 while IFS= read -r manifest; do
   case "$manifest" in
     ./scripts/*) continue ;;
