@@ -435,6 +435,7 @@ pub fn SampleStore::commit(Self) -> Bool
 pub fn SampleStore::entries(Self) -> Int32
 pub fn SampleStore::has(Self, id~ : Int32) -> Bool
 pub fn SampleStore::register(Self, id~ : Int32, FixedArray[Float], root_pitch~ : Double) -> SampleRegistrationError?
+pub fn SampleStore::reserve(Self, id~ : Int32, length~ : Int32) -> SampleLimit?
 pub fn SampleStore::scan(Self, () -> Unit) -> Unit
 pub fn SampleStore::write(Self, offset~ : Int32, sample~ : Float) -> SampleWriteError?
 

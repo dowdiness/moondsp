@@ -2,7 +2,7 @@
 /// The limit a registration exceeded (ADR-0026 Decision 6).
 #derive(Eq, Debug)
 pub(all) enum SampleLimit {
-  /// The sample number is outside the store's entries.
+  /// The sample number is outside the store or unavailable for reservation.
   Entries
   /// The waveform is longer than one waveform may be.
   Length
@@ -56,6 +56,8 @@ priv enum SampleBlock {
   /// The slot describes no block.
   Unused
   Free
+  /// Owned by an entry until its first successful commit, even across retries.
+  Reserved
   /// The waveform of an entry, or one being registered.
   Live
   /// A waveform its entry replaced, kept while players read it.
@@ -90,7 +92,7 @@ pub struct SampleStore {
   /// The waveform length of each entry, `None` when it has no waveform.
   priv lengths : FixedArray[Int32?]
   priv roots : FixedArray[Double]
-  /// The block of each entry's waveform, `None` for an empty one or none.
+  /// The block of each entry's waveform or initial reservation.
   priv blocks : FixedArray[Int32?]
   priv block_kind : FixedArray[SampleBlock]
   priv block_start : FixedArray[Int32]
@@ -253,10 +255,10 @@ fn SampleStore::free_block(self : SampleStore, block : Int32) -> Unit {
 }
 
 ///|
-/// Abandon the pending registration, if any, and free its memory.
+/// Only a dynamic load owns its pending memory. Reservations survive retries.
 fn SampleStore::abandon(self : SampleStore) -> Unit {
   if self.pending_entry is Some(_) {
-    if self.pending_block is Some(block) {
+    if self.pending_block is Some(block) && self.block_kind[block] is Live {
       self.free_block(block)
     }
     self.pending_entry = None
@@ -265,11 +267,64 @@ fn SampleStore::abandon(self : SampleStore) -> Unit {
 }
 
 ///|
-/// Start registering a waveform of `length` samples for `entry`, whose
-/// recorded pitch is the MIDI note `root_pitch`. A registration still pending
-/// is abandoned and its memory reused. Returns the limit it exceeds, leaving
-/// the registered waveforms unchanged, or `None`. A waveform that needs
-/// memory a replaced waveform still holds fails with `Memory`.
+fn SampleStore::allocate_block(
+  self : SampleStore,
+  length : Int32,
+  kind : SampleBlock,
+) -> Int32? {
+  let mut found = None
+  for block in 0..<self.block_kind.length() {
+    if self.block_kind[block] is Free && self.block_length[block] >= length {
+      found = Some(block)
+      break
+    }
+  }
+  guard found is Some(found) else { return None }
+  let rest = self.block_length[found] - length
+  if rest > 0 {
+    let mut spare = None
+    for slot in 0..<self.block_kind.length() {
+      if self.block_kind[slot] is Unused {
+        spare = Some(slot)
+        break
+      }
+    }
+    guard spare is Some(spare) else { return None }
+    self.block_kind[spare] = Free
+    self.block_start[spare] = self.block_start[found] + length
+    self.block_length[spare] = rest
+    self.block_length[found] = length
+  }
+  self.block_kind[found] = kind
+  Some(found)
+}
+
+///|
+/// Protect contiguous space for an entry's first load without publishing PCM.
+/// The initial waveform may be shorter (e.g. resampling rounds down).
+pub fn SampleStore::reserve(
+  self : SampleStore,
+  id~ : Int32,
+  length~ : Int32,
+) -> SampleLimit? {
+  guard id >= 0 &&
+    id < self.entries() &&
+    self.blocks[id] is None &&
+    self.lengths[id] is None &&
+    self.pending_entry != Some(id) else {
+    return Some(Entries)
+  }
+  guard length > 0 && length <= self.max_length else { return Some(Length) }
+  guard self.allocate_block(length, Reserved) is Some(block) else {
+    return Some(Memory)
+  }
+  self.blocks[id] = Some(block)
+  None
+}
+
+///|
+/// Start a load, abandoning any unfinished write. A replacement always
+/// needs its own block so voices may keep reading the previous waveform.
 pub fn SampleStore::begin(
   self : SampleStore,
   id~ : Int32,
@@ -284,31 +339,20 @@ pub fn SampleStore::begin(
     return Some(Length)
   }
   self.abandon()
-  let mut found = None
-  if length > 0 {
-    for block in 0..<self.block_kind.length() {
-      if self.block_kind[block] is Free && self.block_length[block] >= length {
-        found = Some(block)
-        break
+  let found = match self.blocks[entry] {
+    Some(block) if self.block_kind[block] is Reserved => {
+      guard length > 0 && length <= self.block_length[block] else {
+        return Some(Length)
       }
+      Some(block)
     }
-    guard found is Some(found) else { return Some(Memory) }
-    let rest = self.block_length[found] - length
-    if rest > 0 {
-      let mut spare = None
-      for slot in 0..<self.block_kind.length() {
-        if self.block_kind[slot] is Unused {
-          spare = Some(slot)
-          break
-        }
+    _ if length == 0 => None
+    _ => {
+      guard self.allocate_block(length, Live) is Some(block) else {
+        return Some(Memory)
       }
-      guard spare is Some(spare) else { return Some(Memory) }
-      self.block_kind[spare] = Free
-      self.block_start[spare] = self.block_start[found] + length
-      self.block_length[spare] = rest
-      self.block_length[found] = length
+      Some(block)
     }
-    self.block_kind[found] = Live
   }
   self.pending_entry = Some(entry)
   self.pending_block = found
@@ -344,7 +388,11 @@ pub fn SampleStore::write(
 pub fn SampleStore::commit(self : SampleStore) -> Bool {
   guard self.pending_entry is Some(entry) else { return false }
   if self.blocks[entry] is Some(replaced) {
-    self.block_kind[replaced] = Retired
+    self.block_kind[replaced] = if self.block_kind[replaced] is Reserved {
+      Live
+    } else {
+      Retired
+    }
   }
   self.blocks[entry] = self.pending_block
   self.starts[entry] = self.pending_start
