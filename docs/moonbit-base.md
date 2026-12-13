@@ -304,6 +304,26 @@ the source of behavior. The cookbook parser's identity, pattern, and song
 dependencies use this form so its `--deny-warn` check stays strict.
 Black-box tests must qualify package calls, for example `@mini.parse_song`.
 
+### Arguments on the render path
+
+How an argument is passed decides whether a call allocates. Checked in the
+generated C and WAT with moonc `v1.0.0-rc1` (#612); recheck after a toolchain
+upgrade before relying on it.
+
+| Argument | native | wasm-gc |
+|---|---|---|
+| Plain labelled argument (`decay~ : StageTime`) | by value | by value |
+| Optional argument (`x? : T` or `x~ : T = default`, the default computed in the callee, for example from `self`) whose `T` is a one-field `#valtype` over `Int` (other field types untested) | `i64` with a sentinel for `None` | `i64` with a sentinel |
+| The same whose `T` wraps a `Float` (`SustainLevel`) | `moonbit_malloc` for `Some` at each call that passes it | `struct.new` for `Some` at each call that passes it |
+| A `#valtype` struct with several fields, built per call (`{ ..shape, sustain: s }`) | by value | `struct.new` at each construction |
+
+So a render-path API takes plain labelled arguments. `Adsr::gate_on_with`
+takes all four stage settings rather than optional ones defaulting to the
+present settings, which would box a new sustain level on every call. The
+allocation audits follow calls from the callee, so they miss an `Option` boxed
+at the call site: check the caller's generated code when adding an optional
+argument on the render path.
+
 ## Git & PR Workflow
 
 - Always check if git is initialized before running git commands
