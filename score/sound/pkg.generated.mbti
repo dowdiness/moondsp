@@ -6,10 +6,28 @@ import {
 }
 
 // Values
+pub const SAMPLE_ENTRIES : Int32 = 64
 
 // Errors
 
 // Types and methods
+type Catalog
+pub fn Catalog::add(Self, name~ : SampleName, root~ : RootPitch) -> Result[Self, String]
+pub fn Catalog::at(Self, Int32) -> Sample?
+pub fn Catalog::empty() -> Self
+pub fn Catalog::extends_layout(Self, Self) -> Bool
+pub fn Catalog::resolve(Self, String) -> Sample?
+pub fn Catalog::samples(Self) -> ArrayView[Sample]
+pub fn Catalog::standard() -> Self
+pub impl CatalogReader for Catalog
+
+type CatalogBuffer
+pub fn CatalogBuffer::CatalogBuffer() -> Self
+pub fn CatalogBuffer::commit(Self, Int32) -> LayoutStatus
+pub fn CatalogBuffer::snapshot(Self) -> Catalog
+pub fn CatalogBuffer::stage(Self, Int32, Array[Int32], Double, truncated? : Bool) -> LayoutStatus
+pub impl CatalogReader for CatalogBuffer
+
 #derive(Eq, @debug.Debug)
 pub(all) enum Drum {
   Bd
@@ -43,30 +61,37 @@ pub fn Instrument::not_equal(Self, Self) -> Bool
 pub fn Instrument::parse(String) -> Self?
 pub fn Instrument::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug)
-pub(all) enum Sample {
-  Ping
-  Burst
-  PianoC2
-  PianoC4
-  PianoC6
-  UprightA4
-  MbiraE3
-  MbiraB4
-  MbiraFs5
-  KalimbaCs5
-  KalimbaG5
+pub enum LayoutStatus {
+  Accepted
+  UnexpectedIndex
+  InvalidName
+  ReservedName
+  InvalidPitch
+  DuplicateName
+  BankFull
+  PrefixMismatch
+  BatchRejected
+  CountMismatch
 }
-pub fn Sample::all() -> Array[Self]
+
+#derive(Eq, @debug.Debug)
+pub struct RootPitch(Double)
+pub fn RootPitch::from_midi(Double) -> Self?
+
+#derive(Eq, @debug.Debug)
+type Sample
 pub fn Sample::description(Self) -> String
 pub fn Sample::equal(Self, Self) -> Bool
 pub fn Sample::name(Self) -> String
 pub fn Sample::not_equal(Self, Self) -> Bool
 pub fn Sample::number(Self) -> Int32
-pub fn Sample::parse(String) -> Self?
 pub fn Sample::root_pitch(Self) -> Double
 pub fn Sample::source(Self) -> SampleSource
 pub fn Sample::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct SampleName(String)
+pub fn SampleName::parse(String) -> Result[Self, String]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SampleSource {
@@ -92,3 +117,6 @@ pub fn Sound::to_repr(Self) -> @debug.Repr
 // Type aliases
 
 // Traits
+pub trait CatalogReader {
+  fn snapshot(Self) -> Catalog
+}

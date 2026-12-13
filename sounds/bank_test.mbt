@@ -1,7 +1,7 @@
 ///|
 fn bank_store(capacity~ : Int32 = 400000) -> @moondsp.SampleStore {
   @moondsp.SampleStore(
-    max_entries=@sound.Sample::all().length(),
+    max_entries=@sound.Catalog::standard().samples().to_owned().length(),
     max_samples_per_entry=150000,
     total_sample_capacity=capacity,
   )
@@ -14,12 +14,12 @@ fn rate_of(raw : Int32) -> Double {
 
 ///|
 fn sample(name : String) -> @sound.Sample {
-  @sound.Sample::parse(name).unwrap()
+  @sound.Catalog::standard().resolve(name).unwrap()
 }
 
 ///|
 fn generated() -> Array[@sound.Sample] {
-  @sound.Sample::all().filter(s => !@sounds.recorded().contains(s))
+  @sound.Catalog::standard().samples().to_owned().filter(s => !@sounds.recorded().contains(s))
 }
 
 ///|
@@ -222,7 +222,7 @@ test "prop: a store holds the generated samples and each recording, as given" {
       }
       let store = bank_store()
       @sounds.load_bank(store, @moondsp.SampleRate(hz), recordings)
-      let held = @sound.Sample::all()
+      let held = @sound.Catalog::standard().samples().to_owned()
         .iter()
         .all(s => {
           store.has(id=s.number()) ==
@@ -247,7 +247,7 @@ test "a load the store has no room for keeps the samples before it" {
   let store = bank_store(capacity=80000)
   assert_true(
     raised(() => @sounds.load_bank(store, @moondsp.SampleRate(48000.0), []))
-    is Some(@sounds.SampleRefused::Limit(Burst, Memory)),
+    is Some(@sounds.SampleRefused::Limit(s, Memory)) && s == sample("burst"),
   )
   assert_true(store.has(id=sample("ping").number()))
   assert_true(!store.has(id=sample("burst").number()))

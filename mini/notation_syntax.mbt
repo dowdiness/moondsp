@@ -63,7 +63,7 @@ fn SoundName::sound(self : SoundName) -> @sound.Sound {
 fn SoundName::parse(name : String) -> SoundName? {
   match @sound.Drum::parse(name) {
     Some(drum) => Some(Drum(drum))
-    None => @sound.Sample::parse(name).map(sample => Sample(sample))
+    None => @sound.Catalog::standard().resolve(name).map(sample => Sample(sample))
   }
 }
 
@@ -663,7 +663,7 @@ fn NotationCursor::read_voice_name(
   match @sound.Instrument::parse(name) {
     Some(instrument) => Instrument(instrument)
     None =>
-      match @sound.Sample::parse(name) {
+      match @sound.Catalog::standard().resolve(name) {
         Some(sample) => Sample(sample)
         None =>
           raise self.mistake(

@@ -598,7 +598,7 @@ pub fn vocabulary() -> Vocabulary {
       .filter(other => other != default)
       .map(instrument),
     },
-    samples: @sound.Sample::all().map(sample => {
+    samples: @sound.Catalog::standard().samples().to_owned().map(sample => {
       name: sample.name(),
       description: sample.description(),
       source: sample.source(),

@@ -87,7 +87,7 @@ pub fn Recording::Recording(
 
 ///|
 pub fn recorded() -> Array[@sound.Sample] {
-  @sound.Sample::all().filter(sample => sample.source() is Recorded)
+  @sound.Catalog::standard().samples().to_owned().filter(sample => sample.source() is Recorded)
 }
 
 ///|
@@ -156,10 +156,10 @@ pub fn load_bank(
   recordings : Array[(@sound.Sample, Recording)],
 ) -> Unit raise SampleRefused {
   let hz = rate.hz()
-  for sample in @sound.Sample::all() {
-    match sample {
-      Ping => load_ping(store, sample, hz)
-      Burst => load_burst(store, sample, hz)
+  for sample in @sound.Catalog::standard().samples().to_owned() {
+    match sample.name() {
+      "ping" => load_ping(store, sample, hz)
+      "burst" => load_burst(store, sample, hz)
       _ => ()
     }
   }

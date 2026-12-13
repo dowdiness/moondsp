@@ -45,11 +45,11 @@ pub fn init_sample_store(
 ///|
 /// The built-in bank by sample number, built once so loading on the audio
 /// thread reads it without allocating.
-let bank : Array[@sound.Sample] = @sound.Sample::all()
+let bank : Array[@sound.Sample] = @sound.Catalog::standard().samples().to_owned()
 
 ///|
 /// The number of samples in the built-in bank; sample number `n` is
-/// `@sound.Sample::all()[n]`.
+/// `@sound.Catalog::standard().samples().to_owned()[n]`.
 pub fn sample_bank_count() -> Int32 {
   bank.length()
 }

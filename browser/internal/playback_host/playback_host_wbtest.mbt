@@ -321,7 +321,7 @@ fn plays_at(player : @player.Player, hz : Double) -> Bool {
 ///|
 fn host_matches_model(ops : Array[Int32]) -> Bool {
   host.val = NoStore
-  let ping = @sound.Sample::parse("ping").unwrap().number()
+  let ping = @sound.Catalog::standard().resolve("ping").unwrap().number()
   let mut store : (@moondsp.SampleStore, Double)? = None
   let mut player : @player.Player? = None
   for op in ops[:ops.length().min(16)] {

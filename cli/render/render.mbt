@@ -233,7 +233,7 @@ fn sample_store(
     (sample, recording)
   })
   let store = @moondsp.SampleStore(
-    max_entries=@sound.Sample::all().length(),
+    max_entries=@sound.Catalog::standard().samples().to_owned().length(),
     max_samples_per_entry=30 * RATE,
     total_sample_capacity=8388608,
   )
