@@ -88,17 +88,13 @@ pub struct ControlBatch[K] {
 pub fn[K] ControlBatch::ControlBatch(capacity~ : Int32) -> Self[K] raise ControlBatchError
 pub fn[K] ControlBatch::capacity(Self[K]) -> Int32
 pub fn[K] ControlBatch::clear(Self[K]) -> Unit
-pub fn[K] ControlBatch::contains_gate(Self[K], GateHandle[K]) -> Bool
 pub fn[K] ControlBatch::gate_off(Self[K], GateHandle[K]) -> Unit
 pub fn[K] ControlBatch::gate_on(Self[K], GateHandle[K]) -> Unit
 pub fn[K] ControlBatch::is_full(Self[K]) -> Bool
-pub fn[K] ControlBatch::is_gate(Self[K], Int32) -> Bool
 pub fn[K] ControlBatch::is_overflowed(Self[K]) -> Bool
 pub fn[K] ControlBatch::length(Self[K]) -> Int32
-pub fn[K] ControlBatch::matches_gate(Self[K], Int32, GateHandle[K]) -> Bool
 pub fn[K] ControlBatch::set(Self[K], ParamHandle[K], Double) -> Unit
 pub fn[K] ControlBatch::set_gate(Self[K], GateHandle[K], Bool) -> Unit
-pub fn[K] ControlBatch::value(Self[K], Int32) -> Double
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ControlStatus {

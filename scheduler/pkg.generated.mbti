@@ -70,7 +70,7 @@ pub fn UnsupportedFormat::to_repr(Self) -> @debug.Repr
 pub(all) enum ActiveVoiceEffect {
   Release
   Silence
-  Retune(VoiceControlBatch)
+  Retune(RetuneBatch)
 }
 
 #derive(Eq, @debug.Debug)
@@ -148,6 +148,17 @@ pub struct PoolId {
   // private fields
 }
 
+pub struct RetuneBatch {
+  // private fields
+}
+pub fn RetuneBatch::RetuneBatch(pool~ : PoolId, capacity~ : Int32) -> Self raise @graph.ControlBatchError
+pub fn RetuneBatch::capacity(Self) -> Int32
+pub fn RetuneBatch::clear(Self) -> Unit
+pub fn RetuneBatch::is_full(Self) -> Bool
+pub fn RetuneBatch::is_overflowed(Self) -> Bool
+pub fn RetuneBatch::length(Self) -> Int32
+pub fn RetuneBatch::set(Self, @voice.VoiceControlHandle[@control.Control], Double) -> Unit
+
 pub(all) enum SongEnd {
   Ahead
   Reached(Int64, @time.Rational)
@@ -163,17 +174,6 @@ pub fn SongVoiceScope::not_equal(Self, Self) -> Bool
 pub fn SongVoiceScope::occurrence(@identity.OccurrenceId) -> Self
 pub fn SongVoiceScope::section(@identity.SectionId) -> Self
 pub fn SongVoiceScope::to_repr(Self) -> @debug.Repr
-
-pub struct VoiceControlBatch {
-  // private fields
-}
-pub fn VoiceControlBatch::VoiceControlBatch(pool~ : PoolId, capacity~ : Int32) -> Self raise @graph.ControlBatchError
-pub fn VoiceControlBatch::capacity(Self) -> Int32
-pub fn VoiceControlBatch::clear(Self) -> Unit
-pub fn VoiceControlBatch::is_full(Self) -> Bool
-pub fn VoiceControlBatch::is_overflowed(Self) -> Bool
-pub fn VoiceControlBatch::length(Self) -> Int32
-pub fn VoiceControlBatch::set(Self, @voice.VoiceControlHandle[@control.Control], Double) -> Unit
 
 pub struct VoicePools {
   // private fields

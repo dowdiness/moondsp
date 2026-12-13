@@ -54,18 +54,18 @@ pub fn SongVoiceScope::layer(
 /// pool (`VoicePool::slot`), with room to choose every voice of the pool. Its
 /// capacity is fixed when it is made, off the audio thread; restaging it and
 /// retuning with it allocate nothing.
-pub struct VoiceControlBatch {
+pub struct RetuneBatch {
   priv pool : PoolId
   priv controls : @moondsp.VoiceControlBatch[@moondsp.Control]
   priv selection : @moondsp.VoiceSelection[@control.Control]
 }
 
 ///|
-/// An empty batch for the voices of `pool`, taking up to `capacity` writes.
-pub fn VoiceControlBatch::VoiceControlBatch(
+/// An empty retune batch for the voices of `pool`, taking up to `capacity` writes.
+pub fn RetuneBatch::RetuneBatch(
   pool~ : PoolId,
   capacity~ : Int32,
-) -> VoiceControlBatch raise @moondsp.ControlBatchError {
+) -> RetuneBatch raise @moondsp.ControlBatchError {
   {
     pool,
     controls: @moondsp.VoiceControlBatch(capacity~),
@@ -75,7 +75,7 @@ pub fn VoiceControlBatch::VoiceControlBatch(
 
 ///|
 /// Empty the batch, and lift the poison of an overflow.
-pub fn VoiceControlBatch::clear(self : VoiceControlBatch) -> Unit {
+pub fn RetuneBatch::clear(self : RetuneBatch) -> Unit {
   self.controls.clear()
 }
 
@@ -83,8 +83,8 @@ pub fn VoiceControlBatch::clear(self : VoiceControlBatch) -> Unit {
 /// Stage `value` for `slot`. Writing past capacity poisons the batch until
 /// `clear` (`is_overflowed() == true`): each voice a retune with it selects
 /// then refuses it (`CapacityExceeded`).
-pub fn VoiceControlBatch::set(
-  self : VoiceControlBatch,
+pub fn RetuneBatch::set(
+  self : RetuneBatch,
   slot : @moondsp.VoiceControlHandle[@control.Control],
   value : Double,
 ) -> Unit {
@@ -93,25 +93,25 @@ pub fn VoiceControlBatch::set(
 
 ///|
 /// Number of staged entries.
-pub fn VoiceControlBatch::length(self : VoiceControlBatch) -> Int32 {
+pub fn RetuneBatch::length(self : RetuneBatch) -> Int32 {
   self.controls.length()
 }
 
 ///|
 /// Maximum number of entries this batch can hold.
-pub fn VoiceControlBatch::capacity(self : VoiceControlBatch) -> Int32 {
+pub fn RetuneBatch::capacity(self : RetuneBatch) -> Int32 {
   self.controls.capacity()
 }
 
 ///|
 /// Whether this batch has reached its capacity.
-pub fn VoiceControlBatch::is_full(self : VoiceControlBatch) -> Bool {
+pub fn RetuneBatch::is_full(self : RetuneBatch) -> Bool {
   self.controls.is_full()
 }
 
 ///|
 /// Whether a write exceeded this batch's capacity since its last `clear`.
-pub fn VoiceControlBatch::is_overflowed(self : VoiceControlBatch) -> Bool {
+pub fn RetuneBatch::is_overflowed(self : RetuneBatch) -> Bool {
   self.controls.is_overflowed()
 }
 
@@ -119,7 +119,7 @@ pub fn VoiceControlBatch::is_overflowed(self : VoiceControlBatch) -> Bool {
 pub(all) enum ActiveVoiceEffect {
   Release
   Silence
-  Retune(VoiceControlBatch)
+  Retune(RetuneBatch)
 }
 
 ///|

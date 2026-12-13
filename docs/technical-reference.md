@@ -1064,7 +1064,7 @@ Current semantics:
   section-bounded layer.
 - `ActiveVoiceEffect` makes active-note mutation explicit: `Release` gates off
   and detaches matching notes, `Kill` stops and detaches them immediately, and
-  `Retune(VoiceControlBatch)` applies a control batch staged by the
+  `Retune(RetuneBatch)` applies a retune batch staged by the
   instrument pool's slots.
   Retune selects matching handles, then asks the bound pool to prepare all
   target updates before changing any voice.

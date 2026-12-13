@@ -1313,7 +1313,7 @@ pub fn[K] VoiceSelection::length(self : VoiceSelection[K]) -> Int32 {
 ///|
 /// Validate every entry of `batch` against `slot` without mutating state.
 /// Allocates nothing.
-fn[K] VoicePool::check_voice_update(
+fn[K] VoicePool::check_voice_batch(
   self : VoicePool[K],
   slot : VoiceSlot[K],
   batch : VoiceControlBatch[K],
@@ -1354,7 +1354,7 @@ fn[K] VoicePool::check_voice_update(
 
 ///|
 /// Apply a pre-validated `batch` to `slot`. Allocates nothing.
-fn[K] VoicePool::apply_validated_update(
+fn[K] VoicePool::apply_validated_batch(
   self : VoicePool[K],
   slot : VoiceSlot[K],
   batch : VoiceControlBatch[K],
@@ -1394,13 +1394,13 @@ pub fn[K] VoiceSelection::apply(
   }
   for index, chosen in self.chosen {
     if chosen {
-      let status = pool.check_voice_update(pool.slots[index], batch)
+      let status = pool.check_voice_batch(pool.slots[index], batch)
       guard status is Applied else { return status }
     }
   }
   for index, chosen in self.chosen {
     if chosen {
-      pool.apply_validated_update(pool.slots[index], batch)
+      pool.apply_validated_batch(pool.slots[index], batch)
     }
   }
   Applied
@@ -1456,9 +1456,9 @@ pub fn[K] VoicePool::apply(
   guard self.sounding_slot(handle) is Some(slot) else {
     return self.refusal.stale(handle)
   }
-  let status = self.check_voice_update(slot, batch)
+  let status = self.check_voice_batch(slot, batch)
   guard status is Applied else { return status }
-  self.apply_validated_update(slot, batch)
+  self.apply_validated_batch(slot, batch)
   Applied
 }
 

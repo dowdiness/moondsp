@@ -228,6 +228,13 @@ pub impl Show for ControlBatchError with fn output(self, logger) {
 pub extend ControlBatchError with Show::{to_string, output}
 
 ///|
+priv enum BatchEntryKind {
+  Numeric
+  GateOff
+  GateOn
+}
+
+///|
 /// Staged typed control writes, checked whole and then applied in order by a
 /// patch owner's `apply`. Its capacity is fixed when it is made, off the
 /// audio thread; staging into it allocates nothing.
@@ -236,7 +243,11 @@ pub extend ControlBatchError with Show::{to_string, output}
 /// `runtime.apply(batch..clear()..set(cutoff, 1200.0)..gate_on(gate))`.
 #warnings("-unused_type_variable")
 pub struct ControlBatch[K] {
-  priv raw : @runtime.ControlBatch
+  priv slots : FixedArray[Int32]
+  priv values : FixedArray[Double]
+  priv kinds : FixedArray[BatchEntryKind]
+  priv mut len : Int32
+  priv mut overflowed : Bool
 }
 
 ///|
@@ -244,16 +255,23 @@ pub struct ControlBatch[K] {
 pub fn[K] ControlBatch::ControlBatch(
   capacity~ : Int32,
 ) -> ControlBatch[K] raise ControlBatchError {
-  guard @runtime.ControlBatch::with_capacity(capacity) is Some(raw) else {
+  if capacity < 0 {
     raise NegativeCapacity(capacity)
   }
-  { raw, }
+  {
+    slots: FixedArray::make(capacity, 0),
+    values: FixedArray::make(capacity, 0.0),
+    kinds: FixedArray::make(capacity, Numeric),
+    len: 0,
+    overflowed: false,
+  }
 }
 
 ///|
 /// Empty the batch, and lift the poison of an overflow.
 pub fn[K] ControlBatch::clear(self : ControlBatch[K]) -> Unit {
-  self.raw.clear()
+  self.len = 0
+  self.overflowed = false
 }
 
 ///|
@@ -265,7 +283,14 @@ pub fn[K] ControlBatch::set(
   handle : ParamHandle[K],
   value : Double,
 ) -> Unit {
-  ignore(self.raw.push(handle.index, value))
+  if self.len >= self.slots.length() {
+    self.overflowed = true
+    return
+  }
+  self.slots[self.len] = handle.index
+  self.values[self.len] = value
+  self.kinds[self.len] = Numeric
+  self.len += 1
 }
 
 ///|
@@ -276,7 +301,14 @@ pub fn[K] ControlBatch::set_gate(
   handle : GateHandle[K],
   open : Bool,
 ) -> Unit {
-  ignore(self.raw.push_gate(handle.index, open))
+  if self.len >= self.slots.length() {
+    self.overflowed = true
+    return
+  }
+  self.slots[self.len] = handle.index
+  self.values[self.len] = 0.0
+  self.kinds[self.len] = if open { GateOn } else { GateOff }
+  self.len += 1
 }
 
 ///|
@@ -286,7 +318,7 @@ pub fn[K] ControlBatch::gate_on(
   self : ControlBatch[K],
   handle : GateHandle[K],
 ) -> Unit {
-  ignore(self.raw.push_gate(handle.index, true))
+  self.set_gate(handle, true)
 }
 
 ///|
@@ -296,67 +328,31 @@ pub fn[K] ControlBatch::gate_off(
   self : ControlBatch[K],
   handle : GateHandle[K],
 ) -> Unit {
-  ignore(self.raw.push_gate(handle.index, false))
+  self.set_gate(handle, false)
 }
 
 ///|
 /// Number of staged writes.
 pub fn[K] ControlBatch::length(self : ControlBatch[K]) -> Int32 {
-  self.raw.length()
+  self.len
 }
 
 ///|
 /// Maximum number of writes this batch can hold.
 pub fn[K] ControlBatch::capacity(self : ControlBatch[K]) -> Int32 {
-  self.raw.capacity()
+  self.slots.length()
 }
 
 ///|
 /// Whether this batch has reached its capacity.
 pub fn[K] ControlBatch::is_full(self : ControlBatch[K]) -> Bool {
-  self.raw.length() >= self.raw.capacity()
+  self.len >= self.slots.length()
 }
 
 ///|
 /// Whether a write exceeded this batch's capacity since its last `clear`.
 pub fn[K] ControlBatch::is_overflowed(self : ControlBatch[K]) -> Bool {
-  self.raw.overflowed()
-}
-
-///|
-/// Whether the `index`-th staged write is a gate write.
-pub fn[K] ControlBatch::is_gate(self : ControlBatch[K], index : Int32) -> Bool {
-  self.raw.is_gate(index)
-}
-
-///|
-/// Whether the `index`-th staged write targets gate `handle`. Allocates nothing.
-pub fn[K] ControlBatch::matches_gate(
-  self : ControlBatch[K],
-  index : Int32,
-  handle : GateHandle[K],
-) -> Bool {
-  self.raw.is_gate(index) && self.raw.slot(index) == handle.index
-}
-
-///|
-/// Whether this batch contains any write targeting `handle`. Allocates nothing.
-pub fn[K] ControlBatch::contains_gate(
-  self : ControlBatch[K],
-  handle : GateHandle[K],
-) -> Bool {
-  for index in 0..<self.raw.length() {
-    if self.raw.is_gate(index) && self.raw.slot(index) == handle.index {
-      return true
-    }
-  }
-  false
-}
-
-///|
-/// The numeric value of the `index`-th staged write, which is below `length()`.
-pub fn[K] ControlBatch::value(self : ControlBatch[K], index : Int32) -> Double {
-  self.raw.value(index)
+  self.overflowed
 }
 
 ///|
@@ -461,21 +457,21 @@ fn[K] SlotTable::write_gate(
 }
 
 ///|
-/// Why `graph` refuses `update`, recorded in `rejection` with the index of
+/// Why `graph` refuses `batch`, recorded in `rejection` with the index of
 /// the refused write, or `Applied`.
-fn[K] SlotTable::check_update(
+fn[K] SlotTable::check_batch(
   self : SlotTable[K],
   graph : @runtime.CompiledGraph,
   batch : ControlBatch[K],
   rejection : Rejection[K],
 ) -> ControlStatus {
-  guard !batch.raw.overflowed() else { return rejection.overflow(self) }
-  for index in 0..<batch.raw.length() {
-    let slot = batch.raw.slot(index)
-    let status = if batch.raw.is_gate(index) {
-      self.check_gate(slot, batch.raw.gate_value(index), rejection)
-    } else {
-      self.check_param(graph, slot, batch.raw.value(index), rejection)
+  guard !batch.overflowed else { return rejection.overflow(self) }
+  for index in 0..<batch.len {
+    let slot = batch.slots[index]
+    let status = match batch.kinds[index] {
+      Numeric => self.check_param(graph, slot, batch.values[index], rejection)
+      GateOn => self.check_gate(slot, true, rejection)
+      GateOff => self.check_gate(slot, false, rejection)
     }
     if !(status is Applied) {
       rejection.entry = Some(index)
@@ -486,35 +482,35 @@ fn[K] SlotTable::check_update(
 }
 
 ///|
-/// Set `update` in order, which `check_update` took.
-fn[K] SlotTable::apply_update(
+/// Set `batch` in order, which `check_batch` took.
+fn[K] SlotTable::apply_batch(
   self : SlotTable[K],
   graph : @runtime.CompiledGraph,
   batch : ControlBatch[K],
 ) -> Unit {
-  for index in 0..<batch.raw.length() {
-    let slot = batch.raw.slot(index)
-    if batch.raw.is_gate(index) {
-      self.apply_gate(graph, slot, batch.raw.gate_value(index))
-    } else {
-      self.apply_param(graph, slot, batch.raw.value(index))
+  for index in 0..<batch.len {
+    let slot = batch.slots[index]
+    match batch.kinds[index] {
+      Numeric => self.apply_param(graph, slot, batch.values[index])
+      GateOn => self.apply_gate(graph, slot, true)
+      GateOff => self.apply_gate(graph, slot, false)
     }
   }
 }
 
 ///|
 /// Check the whole batch, then set it in order.
-fn[K] SlotTable::update(
+fn[K] SlotTable::write_batch(
   self : SlotTable[K],
   graph : @runtime.CompiledGraph,
   batch : ControlBatch[K],
   rejection : Rejection[K],
 ) -> ControlStatus {
-  let status = self.check_update(graph, batch, rejection)
+  let status = self.check_batch(graph, batch, rejection)
   if !(status is Applied) {
     return status
   }
-  self.apply_update(graph, batch)
+  self.apply_batch(graph, batch)
   Applied
 }
 
@@ -695,16 +691,16 @@ pub fn[K] PatchRuntime::apply(
 ) -> ControlStatus {
   let rejection = self.rejection
   match self.swap_state {
-    None => self.active.slots.update(self.active.raw, batch, rejection)
+    None => self.active.slots.write_batch(self.active.raw, batch, rejection)
     Some(Crossfade(crossfader~, pending~)) if !crossfader.is_active() =>
-      pending.slots.update(pending.raw, batch, rejection)
+      pending.slots.write_batch(pending.raw, batch, rejection)
     Some(Cut(pending)) | Some(Crossfade(pending~, ..)) => {
       let active = self.active
-      let status = active.slots.check_update(active.raw, batch, rejection)
+      let status = active.slots.check_batch(active.raw, batch, rejection)
       if !(status is Applied) {
         return status
       }
-      let pending_status = pending.slots.check_update(
+      let pending_status = pending.slots.check_batch(
         pending.raw,
         batch,
         rejection,
@@ -712,8 +708,8 @@ pub fn[K] PatchRuntime::apply(
       if !(pending_status is Applied) {
         return pending_status
       }
-      active.slots.apply_update(active.raw, batch)
-      pending.slots.apply_update(pending.raw, batch)
+      active.slots.apply_batch(active.raw, batch)
+      pending.slots.apply_batch(pending.raw, batch)
       Applied
     }
   }
@@ -728,11 +724,11 @@ pub fn[K] PatchRuntime::check(
 ) -> ControlStatus {
   let rejection = self.rejection
   match self.swap_state {
-    None => self.active.slots.check_update(self.active.raw, batch, rejection)
+    None => self.active.slots.check_batch(self.active.raw, batch, rejection)
     Some(Crossfade(crossfader~, pending~)) if !crossfader.is_active() =>
-      pending.slots.check_update(pending.raw, batch, rejection)
+      pending.slots.check_batch(pending.raw, batch, rejection)
     Some(Cut(pending)) | Some(Crossfade(pending~, ..)) => {
-      let status = self.active.slots.check_update(
+      let status = self.active.slots.check_batch(
         self.active.raw,
         batch,
         rejection,
@@ -740,7 +736,7 @@ pub fn[K] PatchRuntime::check(
       if !(status is Applied) {
         return status
       }
-      pending.slots.check_update(pending.raw, batch, rejection)
+      pending.slots.check_batch(pending.raw, batch, rejection)
     }
   }
 }
@@ -756,12 +752,12 @@ pub fn[K] PatchRuntime::restart(
     Some(Cut(pending)) | Some(Crossfade(pending~, ..)) => pending
     None => self.active
   }
-  let status = target.slots.check_update(target.raw, batch, self.rejection)
+  let status = target.slots.check_batch(target.raw, batch, self.rejection)
   if !(status is Applied) {
     return status
   }
   self.reset()
-  self.active.slots.apply_update(self.active.raw, batch)
+  self.active.slots.apply_batch(self.active.raw, batch)
   Applied
 }
 
