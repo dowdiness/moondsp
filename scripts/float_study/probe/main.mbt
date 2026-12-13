@@ -27,15 +27,21 @@ fn main {
       sample_rate=rate,
       tuning=kick,
     )
-    let low = @dsp.PhaseStep(220.0, rate)
-    let high = @dsp.PhaseStep(440.0, rate)
+    let low = @dsp.PhaseStep::from_hz(220.0, rate)
+    let high = @dsp.PhaseStep::from_hz(440.0, rate)
     let oscillator = @dsp.Oscillator()
-    let glide = @dsp.StepSmoother(low, smoothing=@dsp.SmoothingTime(0.02, rate))
-    let ramp = @dsp.Ramp(0.0, duration=@dsp.RampTime(0.003, rate))
-    let attack = @dsp.StageTime(0.003, rate)
-    let decays = [@dsp.StageTime(0.1, rate), @dsp.StageTime(0.2, rate)]
+    let glide = @dsp.StepSmoother(
+      low,
+      smoothing=@dsp.SmoothingTime::seconds(0.02, rate),
+    )
+    let ramp = @dsp.Ramp(0.0, duration=@dsp.RampTime::seconds(0.003, rate))
+    let attack = @dsp.StageTime::seconds(0.003, rate)
+    let decays = [
+      @dsp.StageTime::seconds(0.1, rate),
+      @dsp.StageTime::seconds(0.2, rate),
+    ]
     let sustain = @dsp.SustainLevel(0.5)
-    let release = @dsp.StageTime(0.02, rate)
+    let release = @dsp.StageTime::seconds(0.02, rate)
     let env = @dsp.Adsr(attack~, decay=decays[0], sustain~, release~)
     let lfo = @dsp.Oscillator()
     let waveforms : FixedArray[@dsp.Waveform] = [Sine, Saw, Square, Triangle]
@@ -70,7 +76,7 @@ fn main {
       let bandlimited_waveform = bandlimited_waveforms[b % 3]
       for i in 0..<128 {
         let modulation = block[i]
-        let lfo_step = @dsp.PhaseStep::of_float_turns(modulation * 0.01)
+        let lfo_step = @dsp.PhaseStep::from_float_turns(modulation * 0.01)
         sum = sum +
           oscillator.tick_sine_offset(
             step=glide.tick(),

@@ -42,7 +42,7 @@
 ///   time or hitting the `[0, capacity]` / `[1, capacity]` clamps still cause
 ///   discontinuities, so control-rate changes should be smoothed with a
 ///   `Ramp`. Feedback is bounded to
-///   `[-max_feedback_amount(), max_feedback_amount()]` (`±0.99`) via
+///   `[-FeedbackAmount::max(), FeedbackAmount::max()]` (`±0.99`) via
 ///   `FeedbackAmount`, keeping the feedback loop BIBO-stable for finite inputs.
 /// - **Precision**: Signals and history are binary32. Delay positions,
 ///   interpolation and feedback sums use `Double`; the returned tap and the
@@ -62,13 +62,13 @@ pub struct FractionalDelayLine {
 /// finite, from `0.0` to `capacity.to_double()`, where `capacity >= 1`.
 #valtype
 pub struct FractionalDelaySamples {
-  priv samples : Double
-  priv capacity : Int32
+  samples : Double
+  capacity : Int32
 }
 
 ///|
 pub fn FractionalDelaySamples::FractionalDelaySamples(
-  samples : Double,
+  samples~ : Double,
   capacity~ : Int32,
 ) -> FractionalDelaySamples raise DspValueError {
   guard is_fractional_delay_samples(samples, capacity) else {
@@ -78,10 +78,10 @@ pub fn FractionalDelaySamples::FractionalDelaySamples(
 }
 
 ///|
-/// `FractionalDelaySamples(samples, capacity~)` for values known to fit,
+/// `FractionalDelaySamples(samples~, capacity~)` for values known to fit,
 /// without raising; aborts otherwise.
 pub fn FractionalDelaySamples::from_valid(
-  samples : Double,
+  samples~ : Double,
   capacity~ : Int32,
 ) -> FractionalDelaySamples {
   guard is_fractional_delay_samples(samples, capacity) else {
@@ -91,25 +91,11 @@ pub fn FractionalDelaySamples::from_valid(
 }
 
 ///|
-/// Whether `FractionalDelaySamples(samples, capacity~)` accepts `samples` and
-/// `capacity`.
-pub fn is_fractional_delay_samples(samples : Double, capacity : Int32) -> Bool {
+fn is_fractional_delay_samples(samples : Double, capacity : Int32) -> Bool {
   capacity >= 1 &&
   is_finite(samples) &&
   samples >= 0.0 &&
   samples <= capacity.to_double()
-}
-
-///|
-/// Return the delay length in fractional samples.
-pub fn FractionalDelaySamples::samples(self : FractionalDelaySamples) -> Double {
-  self.samples
-}
-
-///|
-/// Return the capacity in samples this delay value was validated against.
-pub fn FractionalDelaySamples::capacity(self : FractionalDelaySamples) -> Int32 {
-  self.capacity
 }
 
 ///|

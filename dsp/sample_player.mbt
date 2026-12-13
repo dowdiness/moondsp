@@ -10,7 +10,9 @@ pub struct SampleNumber {
 pub fn SampleNumber::SampleNumber(
   number : Double,
 ) -> SampleNumber raise DspValueError {
-  guard is_sample_number(number) else { raise InvalidSampleNumber(number) }
+  guard SampleNumber::is_valid(number) else {
+    raise InvalidSampleNumber(number)
+  }
   { entry: number.to_int(), }
 }
 
@@ -18,13 +20,13 @@ pub fn SampleNumber::SampleNumber(
 /// `SampleNumber(number)` for `number` known to be accepted, without
 /// raising; aborts otherwise.
 pub fn SampleNumber::from_valid(number : Double) -> SampleNumber {
-  guard is_sample_number(number) else { abort("not a sample number") }
+  guard SampleNumber::is_valid(number) else { abort("not a sample number") }
   { entry: number.to_int(), }
 }
 
 ///|
 /// Whether `SampleNumber(number)` accepts `number`.
-pub fn is_sample_number(number : Double) -> Bool {
+pub fn SampleNumber::is_valid(number : Double) -> Bool {
   number >= 0.0 && number <= 2147483647.0 && number == number.floor()
 }
 
@@ -40,7 +42,7 @@ pub struct SliceFraction {
 pub fn SliceFraction::SliceFraction(
   fraction : Double,
 ) -> SliceFraction raise DspValueError {
-  guard is_slice_fraction(fraction) else {
+  guard SliceFraction::is_valid(fraction) else {
     raise InvalidSliceFraction(fraction)
   }
   { fraction, }
@@ -50,13 +52,13 @@ pub fn SliceFraction::SliceFraction(
 /// `SliceFraction(fraction)` for `fraction` known to be accepted, without
 /// raising; aborts otherwise.
 pub fn SliceFraction::from_valid(fraction : Double) -> SliceFraction {
-  guard is_slice_fraction(fraction) else { abort("not a slice fraction") }
+  guard SliceFraction::is_valid(fraction) else { abort("not a slice fraction") }
   { fraction, }
 }
 
 ///|
 /// Whether `SliceFraction(fraction)` accepts `fraction`.
-pub fn is_slice_fraction(fraction : Double) -> Bool {
+pub fn SliceFraction::is_valid(fraction : Double) -> Bool {
   fraction >= 0.0 && fraction <= 1.0
 }
 

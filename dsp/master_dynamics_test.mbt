@@ -2,10 +2,10 @@
 test "MasterDynamicsConfig defaults are transparent and validates with specific errors" {
   let transparent = @dsp.MasterDynamicsConfig::default()
   assert_true(transparent.is_transparent())
-  assert_eq(transparent.drive(), 0.0)
-  assert_eq(transparent.threshold_db(), 0.0)
-  assert_eq(transparent.ratio(), 1.0)
-  assert_eq(transparent.makeup_gain_db(), 0.0)
+  assert_eq(transparent.drive, 0.0)
+  assert_eq(transparent.threshold_db, 0.0)
+  assert_eq(transparent.ratio, 1.0)
+  assert_eq(transparent.makeup_gain_db, 0.0)
 
   let nan = 0.0 / 0.0
   let inf = 1.0 / 0.0
@@ -61,8 +61,8 @@ test "MasterDynamicsConfig defaults are transparent and validates with specific 
   )
   let glued = @dsp.MasterDynamicsConfig::glue(drive=0.4, compression=0.5)
   assert_true(!glued.is_transparent())
-  assert_eq(glued.drive(), 0.4)
-  assert_true(glued.ratio() > 1.0 && glued.threshold_db() < 0.0)
+  assert_eq(glued.drive, 0.4)
+  assert_true(glued.ratio > 1.0 && glued.threshold_db < 0.0)
 }
 
 ///|

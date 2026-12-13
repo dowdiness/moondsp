@@ -1,6 +1,6 @@
 ///|
 fn bl_at_48k(freq_hz : Double) -> @dsp.PhaseStep raise {
-  @dsp.PhaseStep(freq_hz, @dsp.SampleRate(48000.0))
+  @dsp.PhaseStep::from_hz(freq_hz, @dsp.SampleRate(48000.0))
 }
 
 ///|
@@ -49,8 +49,8 @@ fn harmonic_and_alias_energy(
 
 ///|
 test "PulseWidth validates bounds and rejects out-of-range or non-finite values" {
-  assert_eq(@dsp.min_pulse_width(), 0.01)
-  assert_eq(@dsp.max_pulse_width(), 0.99)
+  assert_eq(@dsp.PulseWidth::min(), 0.01)
+  assert_eq(@dsp.PulseWidth::max(), 0.99)
   assert_eq(@dsp.PulseWidth::center().value(), 0.5)
   assert_eq(@dsp.PulseWidth(0.5).value(), 0.5)
   // A width is truncated to whole units of 2⁻³² turn, but kept at least
@@ -60,11 +60,6 @@ test "PulseWidth validates bounds and rejects out-of-range or non-finite values"
     let value = @dsp.PulseWidth(width).value()
     assert_true(value <= width && value > width - 0x1.0p-32)
   }
-  assert_true(@dsp.is_pulse_width(0.5))
-  assert_false(@dsp.is_pulse_width(0.0))
-  assert_false(@dsp.is_pulse_width(1.0))
-  assert_false(@dsp.is_pulse_width(@double.not_a_number))
-
   for
     bad in [
       0.0, 0.0099, 0.9901, 1.0, -0.5, 2.0, @double.not_a_number, @double.infinity,
@@ -79,8 +74,8 @@ test "PulseWidth validates bounds and rejects out-of-range or non-finite values"
 
 ///|
 test "PulseWidth::clamped and PulseWidth::from_valid handle edge inputs" {
-  let lowest = @dsp.PulseWidth(@dsp.min_pulse_width())
-  let highest = @dsp.PulseWidth(@dsp.max_pulse_width())
+  let lowest = @dsp.PulseWidth(@dsp.PulseWidth::min())
+  let highest = @dsp.PulseWidth(@dsp.PulseWidth::max())
   assert_eq(@dsp.PulseWidth::from_valid(0.25).value(), 0.25)
   assert_eq(@dsp.PulseWidth::clamped(0.5).value(), 0.5)
   assert_eq(@dsp.PulseWidth::clamped(0.0), lowest)
@@ -169,7 +164,7 @@ test "reset is deterministic and copy_state_from isolates runtime objects" {
 ///|
 test "process methods match tick methods and leave tail beyond slice untouched" {
   let sr = @dsp.SampleRate(48000.0)
-  let step = @dsp.PhaseStep(1234.5, sr)
+  let step = @dsp.PhaseStep::from_hz(1234.5, sr)
   let pw = @dsp.PulseWidth(0.25)
 
   let waveforms : Array[@dsp.BandLimitedWaveform] = [
@@ -213,7 +208,7 @@ test "frequency sweep from 20 Hz to Nyquist and through-zero stays finite and in
     for i in 0..<2048 {
       let t = i.to_double() / 2047.0
       let freq = 20.0 + t * (24000.0 - 20.0)
-      let step = @dsp.PhaseStep(freq, sr)
+      let step = @dsp.PhaseStep::from_hz(freq, sr)
       let out = osc.tick_waveform(waveform~, step~, pulse_width=pw)
       assert_true(out.is_finite())
       assert_true(out >= -1.0 && out <= 1.0)
@@ -224,7 +219,7 @@ test "frequency sweep from 20 Hz to Nyquist and through-zero stays finite and in
     for i in 0..<1024 {
       let t = i.to_double() / 1023.0
       let freq = -6000.0 + t * 12000.0
-      let step = @dsp.PhaseStep(freq, sr)
+      let step = @dsp.PhaseStep::from_hz(freq, sr)
       let out = osc.tick_waveform(waveform~, step~, pulse_width=pw)
       assert_true(out.is_finite())
       assert_true(out >= -1.0 && out <= 1.0)
@@ -315,7 +310,7 @@ test "spectral: PolyBLEP saw substantially reduces aliasing compared to naive sa
   // Test two coprime bins: k0 = 19 (~1781.25 Hz) and k0 = 47 (~4406.25 Hz).
   for k0 in [19, 47] {
     let freq = k0.to_double() * sr.hz() / n.to_double()
-    let step = @dsp.PhaseStep(freq, sr)
+    let step = @dsp.PhaseStep::from_hz(freq, sr)
     let naive_osc = @dsp.Oscillator()
     let blep_osc = @dsp.BandLimitedOscillator()
     let naive_buf : FixedArray[Float] = FixedArray::make(n, 0.0)
@@ -340,7 +335,7 @@ test "spectral: PolyBLEP square substantially reduces aliasing compared to naive
   let n = 512
   for k0 in [19, 47] {
     let freq = k0.to_double() * sr.hz() / n.to_double()
-    let step = @dsp.PhaseStep(freq, sr)
+    let step = @dsp.PhaseStep::from_hz(freq, sr)
     let naive_osc = @dsp.Oscillator()
     let blep_osc = @dsp.BandLimitedOscillator()
     let naive_buf : FixedArray[Float] = FixedArray::make(n, 0.0)
@@ -367,7 +362,7 @@ test "spectral: PolyBLEP 25% pulse reduces aliasing and preserves expected DC of
   let n = 512
   let k0 = 37
   let freq = k0.to_double() * sr.hz() / n.to_double()
-  let step = @dsp.PhaseStep(freq, sr)
+  let step = @dsp.PhaseStep::from_hz(freq, sr)
   let width = 0.25
   let pw = @dsp.PulseWidth(width)
 
@@ -404,7 +399,7 @@ test "prop: BandLimitedOscillator outputs are finite and in [-1, 1] for all fini
   @qc.quick_check_fn(
     fn(pair : (Double, Double)) {
       let (freq_hz, raw_pw) = pair
-      let step = @dsp.PhaseStep(freq_hz, sr) catch { _ => return true }
+      let step = @dsp.PhaseStep::from_hz(freq_hz, sr) catch { _ => return true }
       let pw = @dsp.PulseWidth::clamped(raw_pw)
       let waveforms : FixedArray[@dsp.BandLimitedWaveform] = [
         @dsp.BandLimitedWaveform::Saw,
@@ -432,7 +427,7 @@ test "spectral: negative PhaseStep achieves equivalent PolyBLEP alias suppressio
   let n = 512
   let k0 = 47
   let freq = -k0.to_double() * sr.hz() / n.to_double()
-  let step = @dsp.PhaseStep(freq, sr)
+  let step = @dsp.PhaseStep::from_hz(freq, sr)
   let naive_saw = @dsp.Oscillator()
   let blep_saw = @dsp.BandLimitedOscillator()
   let naive_sq = @dsp.Oscillator()
@@ -578,12 +573,12 @@ test "prop: a pulse width's value makes the same width, in [0.01, 0.99]" {
   @qc.quick_check_fn((bits : UInt64) => {
     try {
       let width = match bits % 4UL {
-        0UL => @dsp.min_pulse_width()
-        1UL => @dsp.max_pulse_width()
+        0UL => @dsp.PulseWidth::min()
+        1UL => @dsp.PulseWidth::max()
         _ => 0.01 + (bits >> 2).to_double() * 0x1.0p-64 * 0.98
       }
       let pw = @dsp.PulseWidth::from_valid(width)
-      @dsp.is_pulse_width(pw.value()) && @dsp.PulseWidth(pw.value()) == pw
+      @dsp.PulseWidth(pw.value()) == pw
     } catch {
       _ => false
     }
@@ -628,9 +623,9 @@ test "prop: a phase offset reads every waveform, the pulse at its own width, as 
 ///|
 test "every band-limited waveform reads its edges within its bound at the extreme steps" {
   let widths = [
-    @dsp.PulseWidth(@dsp.min_pulse_width()),
+    @dsp.PulseWidth(@dsp.PulseWidth::min()),
     @dsp.PulseWidth::center(),
-    @dsp.PulseWidth(@dsp.max_pulse_width()),
+    @dsp.PulseWidth(@dsp.PulseWidth::max()),
   ]
   for step in [0, 1, -1, 2147483647, -2147483648, 4800000, -4800000] {
     for pw in widths {

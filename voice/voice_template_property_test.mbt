@@ -177,8 +177,9 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
         let right = output.right()
         pool.process(output=output.mut_view())
         let centre = @dsp.PanPosition(0.0)
-        return left.get(0) == 0.5 * @dsp.pan_left_gain(centre) &&
-          right.get(0) == 0.5 * @dsp.pan_right_gain(centre)
+        let centre_gains = centre.gains()
+        return left.get(0) == 0.5 * centre_gains.left &&
+          right.get(0) == 0.5 * centre_gains.right
       }
     }
     pool
@@ -333,8 +334,9 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
         }
         let pan = @dsp.PanPosition(values[1])
         let gain = Float::from_double(values[0])
-        let left_gain = gain * @dsp.pan_left_gain(pan)
-        let right_gain = gain * @dsp.pan_right_gain(pan)
+        let pan_gains = pan.gains()
+        let left_gain = gain * pan_gains.left
+        let right_gain = gain * pan_gains.right
         let clean = (sample : Float) => {
           if @dsp.is_finite(sample.to_double()) {
             sample

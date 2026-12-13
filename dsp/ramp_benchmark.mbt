@@ -1,7 +1,7 @@
 ///|
 test "bench/dsp/resting_ramp_vs_smoother" (b : @bench.T) {
   let rate = SampleRate::SampleRate(48000.0)
-  let step = PhaseStep::PhaseStep(440.0, rate)
+  let step = PhaseStep::from_hz(440.0, rate)
   let ramp = Ramp(0.5, duration=RampTime::from_valid(0.003, rate))
   let smoother = StepSmoother(
     step,
@@ -22,8 +22,8 @@ test "bench/dsp/resting_ramp_vs_smoother" (b : @bench.T) {
 ///|
 test "bench/dsp/moving_ramp_vs_smoother" (b : @bench.T) {
   let rate = SampleRate::SampleRate(48000.0)
-  let low = PhaseStep::PhaseStep(110.0, rate)
-  let high = PhaseStep::PhaseStep(880.0, rate)
+  let low = PhaseStep::from_hz(110.0, rate)
+  let high = PhaseStep::from_hz(880.0, rate)
   let ramp = Ramp(0.0, duration=RampTime::from_valid(1.0, rate))
   let smoother = StepSmoother(
     low,

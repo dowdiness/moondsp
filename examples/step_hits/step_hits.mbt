@@ -11,8 +11,8 @@ pub fn Hit::Hit(
   sample_rate~ : @dsp.SampleRate,
 ) -> Hit raise @dsp.DspValueError {
   {
-    step: @dsp.PhaseStep(pitch_hz, sample_rate),
-    decay: @dsp.StageTime(decay_seconds, sample_rate),
+    step: @dsp.PhaseStep::from_hz(pitch_hz, sample_rate),
+    decay: @dsp.StageTime::seconds(decay_seconds, sample_rate),
   }
 }
 
@@ -67,7 +67,7 @@ pub fn StepHits::StepHits(
   context~ : @dsp.DspContext,
 ) -> StepHits raise {
   let sample_rate = context.sample_rate()
-  let zero = @dsp.StageTime(0.0, sample_rate)
+  let zero = @dsp.StageTime::seconds(0.0, sample_rate)
   let silent = @dsp.SustainLevel(0.0)
   {
     sequencer: @transport.Sequencer(
@@ -78,7 +78,7 @@ pub fn StepHits::StepHits(
     voice: {
       oscillator: @dsp.Oscillator(),
       envelope: @dsp.Adsr(attack=zero, decay=zero, sustain=silent, release=zero),
-      step: @dsp.PhaseStep(0.0, sample_rate),
+      step: @dsp.PhaseStep::from_hz(0.0, sample_rate),
       zero,
       silent,
     },

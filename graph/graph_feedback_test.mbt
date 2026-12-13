@@ -67,8 +67,9 @@ fn feedback_loop_interprets(seed : Int32) -> Bool raise {
     }
   }
   let pan = @dsp.PanPosition::from_valid(pan_pos)
-  let pan_l = @dsp.pan_left_gain(pan).to_double()
-  let pan_r = @dsp.pan_right_gain(pan).to_double()
+  let pan_gains = pan.gains()
+  let pan_l = pan_gains.left.to_double()
+  let pan_r = pan_gains.right.to_double()
   let mut prev_sample = 0.0
   let src_f = Float::from_double(input_level).to_double()
   for _ in 0..<4 {

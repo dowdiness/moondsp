@@ -2,14 +2,17 @@
 test "reset rewinds phase to zero" {
   let osc = Oscillator()
 
-  ignore(osc.tick_sine(step=PhaseStep(440.0, SampleRate(48000.0))))
-  ignore(osc.tick_sine(step=PhaseStep(440.0, SampleRate(48000.0))))
+  ignore(osc.tick_sine(step=PhaseStep::from_hz(440.0, SampleRate(48000.0))))
+  ignore(osc.tick_sine(step=PhaseStep::from_hz(440.0, SampleRate(48000.0))))
   assert_true(osc.phase() > 0.0)
 
   osc.reset()
 
   assert_eq(osc.phase(), 0.0)
-  assert_eq(osc.tick_sine(step=PhaseStep(440.0, SampleRate(48000.0))), 0.0)
+  assert_eq(
+    osc.tick_sine(step=PhaseStep::from_hz(440.0, SampleRate(48000.0))),
+    0.0,
+  )
 }
 
 ///|
@@ -21,7 +24,7 @@ test "process_waveform respects slice length and leaves tail untouched" {
   osc.process_waveform(
     output=buffer.mut_view(end=2),
     waveform=Waveform::Saw,
-    step=PhaseStep(440.0, rate),
+    step=PhaseStep::from_hz(440.0, rate),
   )
 
   assert_true(buffer.get(0) != 1.0)
@@ -37,14 +40,14 @@ test "waveform selection preserves shared phase progression" {
   ignore(
     osc.tick_waveform(
       waveform=Waveform::Saw,
-      step=PhaseStep(440.0, SampleRate(48000.0)),
+      step=PhaseStep::from_hz(440.0, SampleRate(48000.0)),
     ),
   )
   let phase_after_saw = osc.phase()
   ignore(
     osc.tick_waveform(
       waveform=Waveform::Triangle,
-      step=PhaseStep(440.0, SampleRate(48000.0)),
+      step=PhaseStep::from_hz(440.0, SampleRate(48000.0)),
     ),
   )
 
@@ -59,7 +62,10 @@ test "process_sine respects slice length and leaves tail untouched" {
   let rate = SampleRate(48000.0)
   let buffer = AudioBuffer::filled(4, init=1.0)
 
-  osc.process_sine(output=buffer.mut_view(end=2), step=PhaseStep(440.0, rate))
+  osc.process_sine(
+    output=buffer.mut_view(end=2),
+    step=PhaseStep::from_hz(440.0, rate),
+  )
 
   assert_eq(buffer.get(0), 0.0)
   assert_true(buffer.get(1) != 0.0)
@@ -145,10 +151,10 @@ test "noise respects slice length and leaves tail untouched" {
 ///|
 test "adsr zero times transition immediately" {
   let env = Adsr(
-    attack=StageTime(0.0, SampleRate(1.0)),
-    decay=StageTime(0.0, SampleRate(1.0)),
+    attack=StageTime::seconds(0.0, SampleRate(1.0)),
+    decay=StageTime::seconds(0.0, SampleRate(1.0)),
     sustain=SustainLevel(0.25),
-    release=StageTime(0.0, SampleRate(1.0)),
+    release=StageTime::seconds(0.0, SampleRate(1.0)),
   )
   env.gate_on()
   assert_eq(env.tick(), 0.25)
@@ -162,10 +168,10 @@ test "adsr zero times transition immediately" {
 ///|
 test "adsr process respects slice length" {
   let env = Adsr(
-    attack=StageTime(0.0, SampleRate(1.0)),
-    decay=StageTime(0.0, SampleRate(1.0)),
+    attack=StageTime::seconds(0.0, SampleRate(1.0)),
+    decay=StageTime::seconds(0.0, SampleRate(1.0)),
     sustain=SustainLevel(0.5),
-    release=StageTime(10.0, SampleRate(1.0)),
+    release=StageTime::seconds(10.0, SampleRate(1.0)),
   )
   let buffer = AudioBuffer::filled(4, init=1.0)
 
@@ -181,10 +187,10 @@ test "adsr process respects slice length" {
 ///|
 test "adsr zero-sample process preserves state" {
   let env = Adsr(
-    attack=StageTime(10.0, SampleRate(1.0)),
-    decay=StageTime(10.0, SampleRate(1.0)),
+    attack=StageTime::seconds(10.0, SampleRate(1.0)),
+    decay=StageTime::seconds(10.0, SampleRate(1.0)),
     sustain=SustainLevel(0.5),
-    release=StageTime(10.0, SampleRate(1.0)),
+    release=StageTime::seconds(10.0, SampleRate(1.0)),
   )
   let buffer = AudioBuffer::filled(4, init=1.0)
 
@@ -204,7 +210,7 @@ test "adsr zero-sample process preserves state" {
 
 ///|
 test "delay line process respects slice length" {
-  let delay = DelayLine(DelaySamples(1, capacity=4))
+  let delay = DelayLine(DelaySamples(samples=1, capacity=4))
   let buffer = AudioBuffer(make_delay_process_samples())
 
   delay.process(buffer.mut_view(end=2))
@@ -217,7 +223,7 @@ test "delay line process respects slice length" {
 
 ///|
 test "delay line zero-sample process leaves buffer unchanged" {
-  let delay = DelayLine(DelaySamples(1, capacity=4))
+  let delay = DelayLine(DelaySamples(samples=1, capacity=4))
   let buffer = AudioBuffer(make_delay_process_samples())
 
   delay.process(buffer.mut_view(end=0))

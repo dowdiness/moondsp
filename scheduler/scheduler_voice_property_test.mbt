@@ -316,10 +316,10 @@ fn pan_and_room_reach_the_voice(seed : Int32) -> Bool raise {
   let send_right = reverb_send.right()
   let position = @moondsp.PanPosition::PanPosition(pan)
   let centre = @moondsp.PanPosition::PanPosition(0.0)
-  let left_scale = @moondsp.pan_left_gain(position) /
-    @moondsp.pan_left_gain(centre)
-  let right_scale = @moondsp.pan_right_gain(position) /
-    @moondsp.pan_right_gain(centre)
+  let pos_gains = position.gains()
+  let centre_gains = centre.gains()
+  let left_scale = pos_gains.left / centre_gains.left
+  let right_scale = pos_gains.right / centre_gains.right
   // The centred reference already rounded once at a different pan gain.
   let close = (got : Float, wanted : Float) => {
     (got - wanted).abs() <= 2.4e-7 * wanted.abs()

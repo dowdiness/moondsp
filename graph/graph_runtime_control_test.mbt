@@ -184,7 +184,7 @@ test "prop: an oscillator plays its last finite frequency through every write" {
         }
         compiled.process()
         let step_opt : @dsp.PhaseStep? = try
-          @dsp.PhaseStep(freq_hz, context.sample_rate())
+          @dsp.PhaseStep::from_hz(freq_hz, context.sample_rate())
         catch {
           _ => None
         } noraise {
@@ -402,10 +402,10 @@ test "prop: a graph envelope plays as a dsp envelope given the same gates" {
         _ => return false
       }
       let model = @dsp.Adsr(
-        attack=@dsp.StageTime(attack, rate),
-        decay=@dsp.StageTime(decay, rate),
+        attack=@dsp.StageTime::seconds(attack, rate),
+        decay=@dsp.StageTime::seconds(decay, rate),
         sustain=@dsp.SustainLevel(sustain),
-        release=@dsp.StageTime(release, rate),
+        release=@dsp.StageTime::seconds(release, rate),
       ) catch {
         _ => return false
       }

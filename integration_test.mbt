@@ -186,19 +186,19 @@ test "voice chain stays bounded across note on and release" {
   )
   let osc = @moondsp.Oscillator()
   let env = @moondsp.Adsr(
-    attack=@moondsp.StageTime(0.0, context.sample_rate()),
-    decay=@moondsp.StageTime(0.0, context.sample_rate()),
+    attack=@moondsp.StageTime::seconds(0.0, context.sample_rate()),
+    decay=@moondsp.StageTime::seconds(0.0, context.sample_rate()),
     sustain=@moondsp.SustainLevel(0.5),
-    release=@moondsp.StageTime(0.005, context.sample_rate()),
+    release=@moondsp.StageTime::seconds(0.005, context.sample_rate()),
   )
   let filter = @moondsp.Biquad()
-  let delay = @moondsp.DelayLine(@moondsp.DelaySamples(2, capacity=4))
+  let delay = @moondsp.DelayLine(@moondsp.DelaySamples(samples=2, capacity=4))
   let signal = @moondsp.AudioBuffer::filled(16)
   let envelope = @moondsp.AudioBuffer::filled(16)
 
   filter.configure(
     @moondsp.BiquadMode::LowPass,
-    @moondsp.CutoffFrequency(1200.0, context.sample_rate()),
+    @moondsp.CutoffFrequency::hz(1200.0, context.sample_rate()),
     @moondsp.QFactor(0.707),
   )
 
@@ -206,7 +206,7 @@ test "voice chain stays bounded across note on and release" {
   osc.process_waveform(
     output=signal.mut_view(),
     waveform=@moondsp.Waveform::Saw,
-    step=@moondsp.PhaseStep(220.0, context.sample_rate()),
+    step=@moondsp.PhaseStep::from_hz(220.0, context.sample_rate()),
   )
   env.process(envelope.mut_view())
   integration_apply_modulation(signal, envelope)
@@ -226,7 +226,7 @@ test "voice chain stays bounded across note on and release" {
   osc.process_waveform(
     output=signal.mut_view(),
     waveform=@moondsp.Waveform::Saw,
-    step=@moondsp.PhaseStep(220.0, context.sample_rate()),
+    step=@moondsp.PhaseStep::from_hz(220.0, context.sample_rate()),
   )
   env.process(envelope.mut_view())
   integration_apply_modulation(signal, envelope)
@@ -252,7 +252,7 @@ test "mixed oscillator and noise buses remain finite and bounded" {
   let noise = @moondsp.Noise(123U)
   let gain = @moondsp.Ramp(
     0.0,
-    duration=@moondsp.RampTime(0.001, context.sample_rate()),
+    duration=@moondsp.RampTime::seconds(0.001, context.sample_rate()),
   )
   let filter = @moondsp.Biquad()
   let tone = @moondsp.AudioBuffer::filled(16)
@@ -260,14 +260,14 @@ test "mixed oscillator and noise buses remain finite and bounded" {
 
   filter.configure(
     @moondsp.BiquadMode::HighPass,
-    @moondsp.CutoffFrequency(800.0, context.sample_rate()),
+    @moondsp.CutoffFrequency::hz(800.0, context.sample_rate()),
     @moondsp.QFactor(0.707),
   )
 
   osc.process_waveform(
     output=tone.mut_view(),
     waveform=@moondsp.Waveform::Triangle,
-    step=@moondsp.PhaseStep(110.0, context.sample_rate()),
+    step=@moondsp.PhaseStep::from_hz(110.0, context.sample_rate()),
   )
   let tone_before_mix = integration_copy_samples(tone)
   noise.process(noise_bus.mut_view())
@@ -297,10 +297,10 @@ test "stereo voice path with pan stays balanced and bounded" {
   )
   let osc = @moondsp.Oscillator()
   let env = @moondsp.Adsr(
-    attack=@moondsp.StageTime(0.0, context.sample_rate()),
-    decay=@moondsp.StageTime(0.0, context.sample_rate()),
+    attack=@moondsp.StageTime::seconds(0.0, context.sample_rate()),
+    decay=@moondsp.StageTime::seconds(0.0, context.sample_rate()),
     sustain=@moondsp.SustainLevel(0.6),
-    release=@moondsp.StageTime(0.01, context.sample_rate()),
+    release=@moondsp.StageTime::seconds(0.01, context.sample_rate()),
   )
   let filter = @moondsp.Biquad()
   let centre = @moondsp.PanPosition(0.0)
@@ -311,7 +311,7 @@ test "stereo voice path with pan stays balanced and bounded" {
 
   filter.configure(
     @moondsp.BiquadMode::BandPass,
-    @moondsp.CutoffFrequency(900.0, context.sample_rate()),
+    @moondsp.CutoffFrequency::hz(900.0, context.sample_rate()),
     @moondsp.QFactor(0.9),
   )
 
@@ -319,7 +319,7 @@ test "stereo voice path with pan stays balanced and bounded" {
   osc.process_waveform(
     output=mono.mut_view(),
     waveform=@moondsp.Waveform::Triangle,
-    step=@moondsp.PhaseStep(330.0, context.sample_rate()),
+    step=@moondsp.PhaseStep::from_hz(330.0, context.sample_rate()),
   )
   env.process(envelope.mut_view())
   integration_apply_modulation(mono, envelope)
@@ -329,8 +329,9 @@ test "stereo voice path with pan stays balanced and bounded" {
   assert_true(integration_buffer_is_finite_and_bounded(mono, 1.0))
   assert_true(integration_any_non_zero(mono))
 
-  let left_gain = @moondsp.pan_left_gain(centre)
-  let right_gain = @moondsp.pan_right_gain(centre)
+  let gains = centre.gains()
+  let left_gain = gains.left
+  let right_gain = gains.right
   for index in 0..<mono.length() {
     left.set(index, mono.get(index) * left_gain)
     right.set(index, mono.get(index) * right_gain)

@@ -35,7 +35,7 @@ test "a 1 mHz phase moves every sample and advances 0.01 ± 1e-4 turn in 10 s at
   let rate = @dsp.SampleRate(Q32_RATE)
   for freq in [0.001, -0.001] {
     let osc = at_phase(2147483648)
-    let step = @dsp.PhaseStep(freq, rate)
+    let step = @dsp.PhaseStep::from_hz(freq, rate)
     let start = osc.phase()
     let mut stalled = false
     for _ in 0..<480000 {
@@ -64,7 +64,7 @@ test "the phase advances by exactly its steps' units, modulo a turn" {
 ///|
 test "a Float step truncates as a Double one on both sides of half a turn" {
   let units = (turns : Float) => {
-    (@dsp.PhaseStep::of_float_turns(turns).turns() * 0x1.0p32).to_int()
+    (@dsp.PhaseStep::from_float_turns(turns).turns() * 0x1.0p32).to_int()
   }
   assert_eq(units(0.5), -2147483648)
   assert_eq(units(-0.5), -2147483648)
@@ -96,7 +96,7 @@ test "a Float step is the Double step at every finite exponent, both signs" {
           sign | (exponent << 23) | mantissa,
         )
         assert_eq(
-          @dsp.PhaseStep::of_float_turns(turns),
+          @dsp.PhaseStep::from_float_turns(turns),
           double_step(turns.to_double()),
         )
       }
@@ -109,14 +109,14 @@ test "prop: a Float step is the Double step for every finite binary32" {
   @qc.quick_check_fn((bits : UInt32) => {
     let turns = Float::reinterpret_from_uint(bits)
     guard turns.is_finite() else { true }
-    @dsp.PhaseStep::of_float_turns(turns) == double_step(turns.to_double())
+    @dsp.PhaseStep::from_float_turns(turns) == double_step(turns.to_double())
   })
 }
 
 ///|
 test "a Float step that is not finite is a zero step: the phase holds" {
   for turns in [@float.not_a_number, @float.infinity, @float.neg_infinity] {
-    assert_eq(@dsp.PhaseStep::of_float_turns(turns), units_step(0))
+    assert_eq(@dsp.PhaseStep::from_float_turns(turns), units_step(0))
   }
 }
 
@@ -207,7 +207,7 @@ test "an oscillator plays every audio frequency within 0.001 cent" {
   let rate = @dsp.SampleRate(Q32_RATE)
   for hz in audio_frequencies() {
     let osc = @dsp.Oscillator()
-    let step = @dsp.PhaseStep(hz, rate)
+    let step = @dsp.PhaseStep::from_hz(hz, rate)
     // Over 48,000 samples, counting whole turns at each wrap.
     let mut turns = 0.0
     let mut previous = 0.0
@@ -231,7 +231,7 @@ test "the sine's waveform error is at or below -140 dBc over 0.1 s" {
   let rate = @dsp.SampleRate(Q32_RATE)
   for hz in [20.0, 997.0, 18000.0] {
     let osc = @dsp.Oscillator()
-    let step = @dsp.PhaseStep(hz, rate)
+    let step = @dsp.PhaseStep::from_hz(hz, rate)
     let mut error = 0.0
     let mut power = 0.0
     for _ in 0..<4800 {
@@ -255,7 +255,7 @@ test "phase modulation reads the sine at phase + offset, modulo one turn, within
   ]
   for hz in [261.63, -3000.0] {
     let osc = @dsp.Oscillator()
-    let step = @dsp.PhaseStep(hz, rate)
+    let step = @dsp.PhaseStep::from_hz(hz, rate)
     for _ in 0..<40 {
       for offset in offsets {
         let o = offset.to_double()

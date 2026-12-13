@@ -2,10 +2,10 @@
 test "tick advances phase continuously" {
   let osc = @dsp.Oscillator()
   let first = osc.tick_sine(
-    step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0)),
+    step=@dsp.PhaseStep::from_hz(440.0, @dsp.SampleRate(48000.0)),
   )
   let second = osc.tick_sine(
-    step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0)),
+    step=@dsp.PhaseStep::from_hz(440.0, @dsp.SampleRate(48000.0)),
   )
 
   @debug.assert_eq(first, 0.0)
@@ -20,7 +20,7 @@ test "process fills a block with bounded samples" {
 
   osc.process_sine(
     output=buffer.mut_view(),
-    step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0)),
+    step=@dsp.PhaseStep::from_hz(440.0, @dsp.SampleRate(48000.0)),
   )
 
   @debug.assert_eq(buffer.length(), 128)
@@ -35,15 +35,15 @@ test "saw waveform ramps upward from negative values" {
 
   let first = osc.tick_waveform(
     waveform=@dsp.Waveform::Saw,
-    step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0)),
+    step=@dsp.PhaseStep::from_hz(440.0, @dsp.SampleRate(48000.0)),
   )
   let second = osc.tick_waveform(
     waveform=@dsp.Waveform::Saw,
-    step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0)),
+    step=@dsp.PhaseStep::from_hz(440.0, @dsp.SampleRate(48000.0)),
   )
   let third = osc.tick_waveform(
     waveform=@dsp.Waveform::Saw,
-    step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0)),
+    step=@dsp.PhaseStep::from_hz(440.0, @dsp.SampleRate(48000.0)),
   )
 
   assert_true(first < second)
@@ -59,7 +59,7 @@ test "square waveform toggles only between bipolar levels" {
   osc.process_waveform(
     output=buffer.mut_view(),
     waveform=@dsp.Waveform::Square,
-    step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0)),
+    step=@dsp.PhaseStep::from_hz(440.0, @dsp.SampleRate(48000.0)),
   )
 
   assert_true(buffer.all(sample => sample == 1.0 || sample == -1.0))
@@ -73,7 +73,7 @@ test "triangle waveform stays bounded and changes smoothly" {
   osc.process_waveform(
     output=buffer.mut_view(),
     waveform=@dsp.Waveform::Triangle,
-    step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0)),
+    step=@dsp.PhaseStep::from_hz(440.0, @dsp.SampleRate(48000.0)),
   )
 
   assert_true(buffer.all(sample => sample >= -1.0 && sample <= 1.0))

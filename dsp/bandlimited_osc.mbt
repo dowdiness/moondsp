@@ -3,20 +3,14 @@
 ///
 /// Keeping duty cycles away from 0.0 and 1.0 prevents the pulse wave from
 /// collapsing to pure DC under modulation.
-pub fn min_pulse_width() -> Double {
+pub fn PulseWidth::min() -> Double {
   0.01
 }
 
 ///|
 /// Maximum supported pulse width (99% duty cycle).
-pub fn max_pulse_width() -> Double {
+pub fn PulseWidth::max() -> Double {
   0.99
-}
-
-///|
-/// Whether `PulseWidth(width)` accepts `width`.
-pub fn is_pulse_width(width : Double) -> Bool {
-  width >= min_pulse_width() && width <= max_pulse_width()
 }
 
 ///|
@@ -33,6 +27,11 @@ pub fn is_pulse_width(width : Double) -> Bool {
 #derive(Eq, Compare, Debug)
 pub struct PulseWidth {
   priv units : UInt32
+}
+
+///|
+fn is_pulse_width(width : Double) -> Bool {
+  width >= PulseWidth::min() && width <= PulseWidth::max()
 }
 
 ///|
@@ -59,7 +58,7 @@ pub fn PulseWidth::clamped(width : Double) -> PulseWidth {
   if width.is_nan() {
     PulseWidth::center()
   } else {
-    width_of_turns(width.max(min_pulse_width()).min(max_pulse_width()))
+    width_of_turns(width.max(PulseWidth::min()).min(PulseWidth::max()))
   }
 }
 

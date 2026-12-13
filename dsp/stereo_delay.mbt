@@ -59,14 +59,14 @@ pub fn Bpm::value(self : Bpm) -> Double {
 /// Validated tempo-synced stereo delay bus configuration.
 ///
 /// `left_beats` and `right_beats` must be finite and positive; `feedback` must
-/// lie in `0` to `max_feedback_amount()`, and `damping` in `0` to `0.95`.
+/// lie in `0` to `FeedbackAmount::max()`, and `damping` in `0` to `0.95`.
 #valtype
 #derive(Eq, Debug)
 pub struct StereoDelayConfig {
-  priv left_beats : Double
-  priv right_beats : Double
-  priv feedback : Double
-  priv damping : Double
+  left_beats : Double
+  right_beats : Double
+  feedback : Double
+  damping : Double
 }
 
 ///|
@@ -78,7 +78,7 @@ pub fn StereoDelayConfig::StereoDelayConfig(
 ) -> StereoDelayConfig raise DspValueError {
   guard is_finite_positive(left_beats) else { raise InvalidRatio(left_beats) }
   guard is_finite_positive(right_beats) else { raise InvalidRatio(right_beats) }
-  guard feedback >= 0.0 && feedback <= max_feedback_amount() else {
+  guard feedback >= 0.0 && feedback <= FeedbackAmount::max() else {
     raise InvalidFeedbackAmount(feedback)
   }
   guard damping >= 0.0 && damping <= 0.95 else { raise InvalidDamping(damping) }
@@ -95,30 +95,6 @@ pub fn StereoDelayConfig::default() -> StereoDelayConfig {
     feedback: STEREO_DELAY_DEFAULT_FEEDBACK,
     damping: STEREO_DELAY_DEFAULT_DAMPING,
   }
-}
-
-///|
-/// Return the left-channel delay time in beats.
-pub fn StereoDelayConfig::left_beats(self : StereoDelayConfig) -> Double {
-  self.left_beats
-}
-
-///|
-/// Return the right-channel delay time in beats.
-pub fn StereoDelayConfig::right_beats(self : StereoDelayConfig) -> Double {
-  self.right_beats
-}
-
-///|
-/// Return the cross-feedback amount.
-pub fn StereoDelayConfig::feedback(self : StereoDelayConfig) -> Double {
-  self.feedback
-}
-
-///|
-/// Return the high-frequency damping amount.
-pub fn StereoDelayConfig::damping(self : StereoDelayConfig) -> Double {
-  self.damping
 }
 
 ///|
@@ -220,11 +196,11 @@ pub fn StereoDelay::StereoDelay(
   let taps = compute_delay_tap_samples(config, bpm, rate, capacity.to_double())
   let zero_feedback = FeedbackAmount::from_valid(0.0)
   let left_line = FractionalDelayLine(
-    FractionalDelaySamples::from_valid(taps.left, capacity~),
+    FractionalDelaySamples::from_valid(samples=taps.left, capacity~),
     feedback=zero_feedback,
   )
   let right_line = FractionalDelayLine(
-    FractionalDelaySamples::from_valid(taps.right, capacity~),
+    FractionalDelaySamples::from_valid(samples=taps.right, capacity~),
     feedback=zero_feedback,
   )
   {

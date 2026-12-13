@@ -67,7 +67,7 @@ pub struct PhaseStep {
 ///|
 /// The step of `freq_hz` at `sample_rate`: `freq_hz / sample_rate` turns,
 /// prepared in `Double`.
-pub fn PhaseStep::PhaseStep(
+pub fn PhaseStep::from_hz(
   freq_hz : Double,
   sample_rate : SampleRate,
 ) -> PhaseStep raise DspValueError {
@@ -76,7 +76,7 @@ pub fn PhaseStep::PhaseStep(
 }
 
 ///|
-/// `PhaseStep(freq_hz, sample_rate)` for `freq_hz` known to be finite,
+/// `PhaseStep::from_hz(freq_hz, sample_rate)` for `freq_hz` known to be finite,
 /// without raising; aborts otherwise.
 pub fn PhaseStep::from_valid(
   freq_hz : Double,
@@ -90,7 +90,7 @@ pub fn PhaseStep::from_valid(
 /// The step of `turns` per sample computed on the audio path in `Float`
 /// (a frequency that is a signal), by the same rule. NaN or an infinity is
 /// a zero step, so the phase holds.
-pub fn PhaseStep::of_float_turns(turns : Float) -> PhaseStep {
+pub fn PhaseStep::from_float_turns(turns : Float) -> PhaseStep {
   match units_of_turns(turns) {
     Some(units) => { units: units.reinterpret_as_int(), }
     None => { units: 0, }

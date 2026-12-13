@@ -17,10 +17,6 @@ pub fn[T : @dsp.ArithSym] map_bipolar(T, min~ : Double, max~ : Double) -> T
 
 pub fn[T : @dsp.ArithSym] map_unit(T, min~ : Double, max~ : Double) -> T
 
-pub fn pan_left_gain(@dsp.PanPosition) -> Float
-
-pub fn pan_right_gain(@dsp.PanPosition) -> Float
-
 pub fn[T : @dsp.ArithSym] remap(T, from_min~ : Double, from_max~ : Double, to_min~ : Double, to_max~ : Double) -> T
 
 pub fn sanitize_buffer(MutArrayView[Float]) -> Int32
@@ -183,6 +179,8 @@ pub using @dsp {type StereoBuffer}
 pub using @dsp {type StereoDelay}
 
 pub using @dsp {type StereoDelayConfig}
+
+pub using @dsp {type StereoGains}
 
 pub using @dsp {type StereoReverb}
 

@@ -9,7 +9,9 @@ fn parse_then_tick(
   if source_id == 4 {
     return noise.tick_source(source_id=4, freq_hz=440.0)
   }
-  let step = @moondsp.PhaseStep(freq_hz, sample_rate) catch { _ => return 0.0 }
+  let step = @moondsp.PhaseStep::from_hz(freq_hz, sample_rate) catch {
+    _ => return 0.0
+  }
   let waveforms : FixedArray[@moondsp.Waveform] = [Sine, Saw, Square, Triangle]
   osc.tick_waveform(waveform=waveforms[source_id], step~)
 }

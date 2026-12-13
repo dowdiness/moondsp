@@ -1,6 +1,6 @@
 ///|
 fn at_48k(freq_hz : Double) -> @dsp.PhaseStep raise {
-  @dsp.PhaseStep(freq_hz, @dsp.SampleRate(48000.0))
+  @dsp.PhaseStep::from_hz(freq_hz, @dsp.SampleRate(48000.0))
 }
 
 ///|
@@ -52,13 +52,13 @@ test "prop: whole-turn modulation preserves a nonzero carrier phase" {
 ///|
 test "prop: subtracting whole turns preserves which side of a square edge is read" {
   let rate = @dsp.SampleRate(65536.0)
-  let step = @dsp.PhaseStep(0.0, rate)
+  let step = @dsp.PhaseStep::from_hz(0.0, rate)
   @qc.quick_check_fn_error(fn(bits : UInt32) raise {
     let fraction = (1U + bits % 127U).to_double() / 256.0
     let turns = (1U + bits % 4096U).to_double()
     for delta in [-0x1.0p-53, 0.0, 0x1.0p-53] {
       let phase = 0.5 + fraction + delta
-      let advance = @dsp.PhaseStep(phase * 32768.0, rate)
+      let advance = @dsp.PhaseStep::from_hz(phase * 32768.0, rate)
       let osc = @dsp.Oscillator()
       let blep = @dsp.BandLimitedOscillator()
       for _ in 0..<2 {
@@ -183,7 +183,7 @@ test "prop: PhaseStep::from_valid is PhaseStep for every finite frequency" {
       let freq_hz = any_double(bits.0)
       guard @dsp.is_finite(freq_hz) else { return true }
       (@dsp.PhaseStep::from_valid(freq_hz, sample_rate) ==
-      @dsp.PhaseStep(freq_hz, sample_rate)) catch {
+      @dsp.PhaseStep::from_hz(freq_hz, sample_rate)) catch {
         _ => false
       }
     },

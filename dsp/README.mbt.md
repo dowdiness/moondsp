@@ -34,10 +34,10 @@ signal processing leaf layer:
 | Category | Types / Primitives | Key operations |
 |---|---|---|
 | **Context & Buffers** | `DspContext`, `SampleRate`, `AudioBuffer`, `StereoBuffer`, `StereoView`, `MutStereoView` | `SampleRate(hz)`, `DspContext::make_buffer`, `AudioBuffer::filled`, `AudioBuffer::adopt`, `AudioBuffer::fill`, `AudioBuffer::set`, `AudioBuffer::get`, `AudioBuffer::all`, `AudioBuffer::any`, `AudioBuffer::as_view`, `AudioBuffer::mut_view`, `StereoBuffer::as_view`, `StereoBuffer::mut_view`, `sanitize_buffer` |
-| **Generators** | `Oscillator`, `PhaseStep`, `Noise`, `Waveform` | `PhaseStep(freq_hz, sample_rate)`, `Oscillator::process_waveform`, `Oscillator::process_sine`, `Oscillator::tick_sine`, `Noise::process`, `Noise::tick`, `Noise::reset` |
-| **Envelopes & Modulation** | `Adsr`, `StageTime`, `SustainLevel`, `StepSmoother`, `SmoothingTime`, `Ramp`, `RampTime`, `EnvStage` | `StageTime(seconds, sample_rate)`, `SustainLevel(level)`, `SmoothingTime(seconds, sample_rate)`, `RampTime(seconds, sample_rate)`, `Adsr::gate_on`, `Adsr::gate_on_with`, `Adsr::gate_off`, `Adsr::process`, `Adsr::tick`, `Adsr::configure`, `StepSmoother::set_target`, `StepSmoother::tick`, `StepSmoother::current`, `Ramp::set_target`, `Ramp::tick`, `Ramp::reset` |
-| **Filters & Space** | `Biquad`, `BiquadMode`, `CutoffFrequency`, `QFactor`, `PanPosition`, `StereoReverb` | `CutoffFrequency(hz, sample_rate)`, `QFactor(q)`, `Biquad::configure`, `Biquad::process`, `Biquad::tick`, `PanPosition(position)`, `pan_left_gain`, `pan_right_gain`, `StereoReverb(sample_rate, decay_seconds~, damping~)`, `StereoReverb::process` |
-| **Dynamics & Routing** | `Mix`, `DelayLine`, `DelaySamples`, `FractionalDelayLine`, `FractionalDelaySamples`, `FeedbackAmount` | `DelaySamples(samples, capacity~)`, `FractionalDelaySamples(samples, capacity~)`, `FeedbackAmount(amount)`, `Mix::process`, `DelayLine::process`, `DelayLine::tick`, `DelayLine::set_feedback`, `FractionalDelayLine::read`, `FractionalDelayLine::write`, `FractionalDelayLine::tick`, `FractionalDelayLine::tick_with_delay`, `FractionalDelayLine::process_modulated`, `max_feedback_amount` |
+| **Generators** | `Oscillator`, `PhaseStep`, `Noise`, `Waveform` | `PhaseStep::from_hz(freq_hz, sample_rate)`, `Oscillator::process_waveform`, `Oscillator::process_sine`, `Oscillator::tick_sine`, `Noise::process`, `Noise::tick`, `Noise::reset` |
+| **Envelopes & Modulation** | `Adsr`, `StageTime`, `SustainLevel`, `StepSmoother`, `SmoothingTime`, `Ramp`, `RampTime`, `EnvStage` | `StageTime::seconds(seconds, sample_rate)`, `SustainLevel(level)`, `SmoothingTime::seconds(seconds, sample_rate)`, `RampTime::seconds(seconds, sample_rate)`, `Adsr::gate_on`, `Adsr::gate_on_with`, `Adsr::gate_off`, `Adsr::process`, `Adsr::tick`, `Adsr::configure`, `StepSmoother::set_target`, `StepSmoother::tick`, `StepSmoother::current`, `Ramp::set_target`, `Ramp::tick`, `Ramp::reset` |
+| **Filters & Space** | `Biquad`, `BiquadMode`, `CutoffFrequency`, `QFactor`, `PanPosition`, `StereoReverb` | `CutoffFrequency::hz(hz, sample_rate)`, `QFactor(q)`, `Biquad::configure`, `Biquad::process`, `Biquad::tick`, `PanPosition(position)`, `PanPosition::gains`, `StereoReverb(sample_rate, decay_seconds~, damping~)`, `StereoReverb::process` |
+| **Dynamics & Routing** | `Mix`, `DelayLine`, `DelaySamples`, `FractionalDelayLine`, `FractionalDelaySamples`, `FeedbackAmount` | `DelaySamples(samples~, capacity~)`, `FractionalDelaySamples(samples~, capacity~)`, `FeedbackAmount(amount)`, `Mix::process`, `DelayLine::process`, `DelayLine::tick`, `DelayLine::set_feedback`, `FractionalDelayLine::read`, `FractionalDelayLine::write`, `FractionalDelayLine::tick`, `FractionalDelayLine::tick_with_delay`, `FractionalDelayLine::process_modulated`, `FeedbackAmount::max` |
 | **Algebraic Patching** | `ArithSym`, `DspSym`, `FilterSym`, `DelaySym`, `StereoSym` | Finally-tagless traits: `constant`, `oscillator`, `adsr`, `biquad`, `delay`, `pan`, `output` |
 
 ## Process one block
@@ -46,7 +46,7 @@ signal processing leaf layer:
 `FixedArray[Float]` used for one block of samples.
 
 Values are parsed once, where they enter, into types that cannot hold a bad
-value: `SampleRate(hz)` is finite and at least 1 Hz, and `PhaseStep(freq_hz,
+value: `SampleRate(hz)` is finite and at least 1 Hz, and `PhaseStep::from_hz(freq_hz,
 sample_rate)` is a finite phase step. Envelope, filter, delay and pan parameters
 are parsed the same way (`StageTime`, `SustainLevel`, `CutoffFrequency`,
 `QFactor`, `DelaySamples`, `FractionalDelaySamples`, `FeedbackAmount`,
@@ -69,7 +69,7 @@ test "render one oscillator block" {
   oscillator.process_waveform(
     output=output.mut_view(),
     waveform=@dsp.Waveform::Sine,
-    step=@dsp.PhaseStep(440.0, context.sample_rate()),
+    step=@dsp.PhaseStep::from_hz(440.0, context.sample_rate()),
   )
 
   assert_eq(output.length(), 128)
@@ -115,7 +115,7 @@ smaller of the context block size and the buffer length.
 | `DelayLine` | Integer-sample delay with feedback |
 | `FractionalDelayLine` | Fractional-sample linearly interpolated delay with multi-tap reads and modulation |
 | `Mix` | Add one buffer into another |
-| `PanPosition` | Equal-power pan gains (`pan_left_gain`, `pan_right_gain`) |
+| `PanPosition` | Equal-power pan gains (`PanPosition::gains` -> `StereoGains`) |
 | `StepSmoother` | Glide a `PhaseStep` one-pole toward a target, exactly in whole Q0.32 units |
 | `Ramp` | Move a `Float` control in a straight line to a target over a fixed length, then rest |
 | `StereoReverb` | Shared stereo reverb processing |
@@ -144,16 +144,17 @@ test "process a mono source into stereo" {
   oscillator.process_waveform(
     output=mono.mut_view(),
     waveform=@dsp.Waveform::Saw,
-    step=@dsp.PhaseStep(220.0, context.sample_rate()),
+    step=@dsp.PhaseStep::from_hz(220.0, context.sample_rate()),
   )
   filter.configure(
     @dsp.BiquadMode::LowPass,
-    @dsp.CutoffFrequency(1200.0, context.sample_rate()),
+    @dsp.CutoffFrequency::hz(1200.0, context.sample_rate()),
     @dsp.QFactor(0.707),
   )
   filter.process(mono.mut_view())
-  let left_gain = @dsp.pan_left_gain(position)
-  let right_gain = @dsp.pan_right_gain(position)
+  let gains = position.gains()
+  let left_gain = gains.left
+  let right_gain = gains.right
   for index in 0..<context.block_size() {
     left.set(index, mono.get(index) * left_gain)
     right.set(index, mono.get(index) * right_gain)
@@ -177,7 +178,7 @@ construction. Processing and parameter updates reuse that storage.
 ```mbt check
 ///|
 test "delay returns an impulse after its delay" {
-  let delay = @dsp.DelayLine(@dsp.DelaySamples(2, capacity=8))
+  let delay = @dsp.DelayLine(@dsp.DelaySamples(samples=2, capacity=8))
 
   assert_true(delay.tick(1.0) == 0.0)
   assert_true(delay.tick(0.0) == 0.0)
@@ -214,10 +215,10 @@ test "modulated fractional delay sweeps smoothly" {
   let sample_rate = @dsp.SampleRate(48000.0)
   let source = @dsp.Oscillator()
   let lfo = @dsp.Oscillator()
-  let tone_step = @dsp.PhaseStep(220.0, sample_rate)
-  let lfo_step = @dsp.PhaseStep(1.2, sample_rate)
+  let tone_step = @dsp.PhaseStep::from_hz(220.0, sample_rate)
+  let lfo_step = @dsp.PhaseStep::from_hz(1.2, sample_rate)
   let delay = @dsp.FractionalDelayLine(
-    @dsp.FractionalDelaySamples(240.0, capacity=512),
+    @dsp.FractionalDelaySamples(samples=240.0, capacity=512),
     feedback=@dsp.FeedbackAmount(0.25),
   )
 

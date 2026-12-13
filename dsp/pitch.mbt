@@ -9,7 +9,7 @@ pub fn hz_to_midi(hz : Double) -> Double {
 }
 
 ///|
-pub fn PhaseStep::of_midi(
+pub fn PhaseStep::from_midi(
   note : @pitch.MidiNote,
   sample_rate : SampleRate,
 ) -> PhaseStep {

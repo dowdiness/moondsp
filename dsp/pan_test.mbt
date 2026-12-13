@@ -30,7 +30,7 @@ test "prop: PanPosition accepts exactly the finite positions from -1 to 1" {
           given.reinterpret_as_uint64() == position.reinterpret_as_uint64()
         Err(_) => false
       }
-      parsed && @dsp.is_pan_position(position) == valid
+      parsed && @dsp.PanPosition::is_valid(position) == valid
     },
     max_success=2000,
   )
@@ -42,8 +42,9 @@ test "prop: pan gains are equal-power, exactly 1 and 0 at the ends" {
     (bits : UInt64) => {
       let raw = pan_candidate(bits)
       let position = @dsp.PanPosition(raw) catch { _ => return true }
-      let left = @dsp.pan_left_gain(position)
-      let right = @dsp.pan_right_gain(position)
+      let gains = position.gains()
+      let left = gains.left
+      let right = gains.right
       let same = @dsp.PanPosition::from_valid(raw)
       let ends = if raw == -1.0 {
         left == 1.0 && right == 0.0
@@ -64,8 +65,7 @@ test "prop: pan gains are equal-power, exactly 1 and 0 at the ends" {
       ) &&
       right == Float::from_double(@math.sin((raw + 1.0) * @math.PI * 0.25)) &&
       ends &&
-      @dsp.pan_left_gain(same) == left &&
-      @dsp.pan_right_gain(same) == right
+      same.gains() == gains
     },
     max_success=2000,
   )

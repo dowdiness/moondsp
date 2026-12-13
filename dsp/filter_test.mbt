@@ -9,7 +9,7 @@ test "low-pass filter smooths a step input" {
 
   biquad.configure(
     @dsp.BiquadMode::LowPass,
-    @dsp.CutoffFrequency(1000.0, context.sample_rate()),
+    @dsp.CutoffFrequency::hz(1000.0, context.sample_rate()),
     @dsp.QFactor(0.707),
   )
 
@@ -34,7 +34,7 @@ test "high-pass filter attenuates dc across successive blocks" {
 
   biquad.configure(
     @dsp.BiquadMode::HighPass,
-    @dsp.CutoffFrequency(4000.0, context.sample_rate()),
+    @dsp.CutoffFrequency::hz(4000.0, context.sample_rate()),
     @dsp.QFactor(0.707),
   )
 
@@ -56,7 +56,7 @@ test "band-pass filter rejects dc input" {
 
   biquad.configure(
     @dsp.BiquadMode::BandPass,
-    @dsp.CutoffFrequency(4000.0, context.sample_rate()),
+    @dsp.CutoffFrequency::hz(4000.0, context.sample_rate()),
     @dsp.QFactor(0.707),
   )
 
@@ -74,7 +74,7 @@ test "biquad respects slice length and leaves tail untouched" {
 
   biquad.configure(
     @dsp.BiquadMode::LowPass,
-    @dsp.CutoffFrequency(1000.0, rate),
+    @dsp.CutoffFrequency::hz(1000.0, rate),
     @dsp.QFactor(0.707),
   )
 
@@ -119,7 +119,7 @@ test "biquad impulse preserves core trigonometric rounding across cutoff range" 
       filter.reset()
       filter.configure(
         mode,
-        @dsp.CutoffFrequency(cutoff, context.sample_rate()),
+        @dsp.CutoffFrequency::hz(cutoff, context.sample_rate()),
         @dsp.QFactor(0.73),
       )
       assert_eq(filter.tick(1.0), Float::from_double(numerator * inverse))
@@ -129,7 +129,7 @@ test "biquad impulse preserves core trigonometric rounding across cutoff range" 
   // 2π · cutoff from overflowing at a huge one.
   filter.configure(
     @dsp.LowPass,
-    @dsp.CutoffFrequency(4.0e307, @dsp.SampleRate(1.0e308)),
+    @dsp.CutoffFrequency::hz(4.0e307, @dsp.SampleRate(1.0e308)),
     @dsp.QFactor(0.73),
   )
   assert_true(@dsp.is_finite(filter.tick(1.0).to_double()))
@@ -147,8 +147,8 @@ test "QFactor refuses a q whose reciprocal is not finite" {
   assert_true(refused(0.0))
   assert_true(refused(0.0 / 0.0))
   assert_true(refused(1.0 / 0.0))
-  assert_true(@dsp.is_q_factor(1.0e-308))
-  assert_true(!@dsp.is_q_factor(5.0e-324))
+  assert_true(@dsp.QFactor::is_valid(1.0e-308))
+  assert_true(!@dsp.QFactor::is_valid(5.0e-324))
   ignore(@dsp.QFactor(1.0e-308))
   ignore(@dsp.QFactor(1.7976931348623157e308))
 }
@@ -171,7 +171,7 @@ fn biquad_passes_non_finite(
   let poisons = [@double.not_a_number, @double.infinity, @double.neg_infinity]
   let case = case.reinterpret_as_int()
   let mode = modes[(case & 0xff) % 3]
-  let cutoff = @dsp.CutoffFrequency(cutoffs[((case >> 8) & 0xff) % 6], rate)
+  let cutoff = @dsp.CutoffFrequency::hz(cutoffs[((case >> 8) & 0xff) % 6], rate)
   let q = @dsp.QFactor(qs[((case >> 16) & 0xff) % 4])
   let poison = poisons[((case >> 24) & 0x7f) % 3]
   let filter = @dsp.Biquad()
@@ -202,7 +202,7 @@ test "prop: a non-finite input comes out non-finite and the filter goes on from 
 ///|
 test "prop: finite samples that overflow binary32 return signed infinity and clear the filter" {
   @qc.quick_check_fn_error(fn(seed : UInt32) raise {
-    let cutoff = @dsp.CutoffFrequency(12000.0, @dsp.SampleRate(48000.0))
+    let cutoff = @dsp.CutoffFrequency::hz(12000.0, @dsp.SampleRate(48000.0))
     let q = @dsp.QFactor(10.0)
     let filter = @dsp.Biquad()
     let fresh = @dsp.Biquad()
@@ -231,7 +231,7 @@ test "prop: biquad block partitions match scalar samples and continuation" {
     for f in [scalar, blocked] {
       f.configure(
         mode,
-        @dsp.CutoffFrequency(440.0 + (seed % 7000).to_double(), rate),
+        @dsp.CutoffFrequency::hz(440.0 + (seed % 7000).to_double(), rate),
         @dsp.QFactor(2.0),
       )
     }
@@ -282,7 +282,7 @@ test "prop: low-cutoff high-Q impulse follows the conjugate pole response" {
       let f = @dsp.Biquad()
       f.configure(
         @dsp.LowPass,
-        @dsp.CutoffFrequency(hz, @dsp.SampleRate(48000.0)),
+        @dsp.CutoffFrequency::hz(hz, @dsp.SampleRate(48000.0)),
         @dsp.QFactor(q),
       )
       ignore(f.tick(1.0))

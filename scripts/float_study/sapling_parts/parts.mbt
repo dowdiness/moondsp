@@ -40,19 +40,22 @@ fn dsp_voice_parts() -> Array[(String, () -> Float)] {
   try {
     let rate = voice_rate(rate())
     let strike_rate = voice_rate(strike_rate())
-    let step = @voice_dsp.PhaseStep(261.63, rate)
+    let step = @voice_dsp.PhaseStep::from_hz(261.63, rate)
     let float_step = Float::from_double(step.turns())
     let modulator_turns = float_step * 2.0
     let sine = @voice_dsp.Oscillator()
     let carrier = @voice_dsp.Oscillator()
     let modulator = @voice_dsp.Oscillator()
     let mut bent = float_step
-    let ramp = @voice_dsp.Ramp(0.0, duration=@voice_dsp.RampTime(1.0, rate))
+    let ramp = @voice_dsp.Ramp(
+      0.0,
+      duration=@voice_dsp.RampTime::seconds(1.0, rate),
+    )
     let mut ramp_calls = 0
-    let instant = @voice_dsp.StageTime(0.0, strike_rate)
+    let instant = @voice_dsp.StageTime::seconds(0.0, strike_rate)
     let decaying = @voice_dsp.Adsr(
       attack=instant,
-      decay=@voice_dsp.StageTime(0.3, strike_rate),
+      decay=@voice_dsp.StageTime::seconds(0.3, strike_rate),
       sustain=@voice_dsp.SustainLevel(0.0),
       release=instant,
     )
@@ -61,14 +64,14 @@ fn dsp_voice_parts() -> Array[(String, () -> Float)] {
       attack=instant,
       decay=instant,
       sustain=@voice_dsp.SustainLevel(1.0),
-      release=@voice_dsp.StageTime(0.3, strike_rate),
+      release=@voice_dsp.StageTime::seconds(0.3, strike_rate),
     )
     sustaining.gate_on()
     let low = step
-    let high = @voice_dsp.PhaseStep(2.0 * 261.63, rate)
+    let high = @voice_dsp.PhaseStep::from_hz(2.0 * 261.63, rate)
     let glide = @voice_dsp.StepSmoother(
       low,
-      smoothing=@voice_dsp.SmoothingTime(0.02, rate),
+      smoothing=@voice_dsp.SmoothingTime::seconds(0.02, rate),
     )
     let mut toggle = false
     // The steps are kept by comparing them, an integer test: their `turns()`
@@ -79,7 +82,7 @@ fn dsp_voice_parts() -> Array[(String, () -> Float)] {
         "dsp_pm_pair",
         () => {
           let modulation = modulator.tick_sine(
-            step=@voice_dsp.PhaseStep::of_float_turns(modulator_turns),
+            step=@voice_dsp.PhaseStep::from_float_turns(modulator_turns),
           )
           carrier.tick_sine_offset(step~, phase_offset_turns=0.95 * modulation)
         },
@@ -88,7 +91,7 @@ fn dsp_voice_parts() -> Array[(String, () -> Float)] {
         "dsp_step_from_float",
         () => {
           bent = if bent > 0.4 { float_step } else { bent * 1.001 }
-          if @voice_dsp.PhaseStep::of_float_turns(bent) == step {
+          if @voice_dsp.PhaseStep::from_float_turns(bent) == step {
             1.0
           } else {
             0.0
