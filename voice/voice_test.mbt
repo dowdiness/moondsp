@@ -103,6 +103,96 @@ test "is_voice_finished returns true for graph with no ADSR when output is silen
 }
 
 ///|
+test "one stereo voice balances dry, room and delay through release and reuse" {
+  let store = try! @dsp.SampleStore(
+    max_entries=1,
+    max_frames=FrameCount(64),
+    capacity=ScalarCount(192),
+  )
+  let pcm = FixedArray::makei(128, i => if i % 2 == 0 { 0.5F } else { -0.25F })
+  assert_eq(store.register(layout=Stereo, id=0, pcm, root_pitch=60), None)
+  let ctx = DspContext(
+    sample_rate=SampleRate(48000),
+    block_size=4,
+    samples=store,
+  )
+  let patch : Patch[@control.Control] = Patch::build_stereo(p => {
+    let env = p.adsr(
+      gate=p.gate(Gate),
+      attack=0.0,
+      decay=0.0,
+      sustain=1.0,
+      release=0.001,
+    )
+    p.sample_player().shaped_by(env)
+  })
+  let pool = @voice.VoicePool(
+    patch,
+    ctx,
+    max_voices=1,
+    gate_key=Gate,
+    mix=VoiceMixKeys(
+      pan=Pan,
+      reverb_send=ReverbSend,
+      delay_send=DelaySend,
+      duck=Duck,
+    ),
+  )
+  let h = start(
+    pool,
+    fixed([(ReverbSend, 0.5), (DelaySend, 0.25), (Duck, 0.5)]),
+  ).unwrap()
+  let dry = ctx.make_stereo_buffer()
+  let room = ctx.make_stereo_buffer()
+  let delay = ctx.make_stereo_buffer()
+  let duck : FixedArray[Float] = [0, 1, 1, 0]
+  for
+    (pan, l, r) in [
+      (0.0, 0.5F, -0.25F),
+      (-1.0, 0.5F, 0.0F),
+      (1.0, 0.0F, -0.25F),
+      (0.5, 0.25F, -0.25F),
+    ] {
+    assert_eq(pool.set(h, Pan, pan), Applied)
+    dry.fill(0)
+    room.fill(0)
+    delay.fill(0)
+    pool.process(
+      output=dry.mut_view(),
+      reverb_send=room.mut_view(),
+      delay_send=delay.mut_view(),
+      duck_envelope=duck[:],
+    )
+    assert_eq(dry.left()[0], l)
+    assert_eq(dry.right()[0], r)
+    assert_eq(room.left()[1], l * 0.25)
+    assert_eq(room.right()[1], r * 0.25)
+    assert_eq(delay.left()[2], l * 0.125)
+    assert_eq(delay.right()[2], r * 0.125)
+  }
+  assert_true(pool.note_off(h) is Applied)
+  assert_eq(
+    store.register(layout=Mono, id=0, FixedArray::make(64, 0.5), root_pitch=60),
+    None,
+  )
+  store.scan(() => pool.mark_samples())
+  assert_eq(
+    store.register(layout=Stereo, id=0, pcm, root_pitch=60),
+    Some(Limit(Memory)),
+  )
+  dry.fill(0)
+  pool.process(output=dry.mut_view())
+  assert_true(dry.left()[0] > 0 && dry.left()[0] == -dry.right()[0])
+  ignore(start(pool, fixed([])).unwrap())
+  dry.fill(0)
+  pool.process(output=dry.mut_view())
+  assert_eq(dry.left()[0], @dsp.PanPosition(0).gains().left * 0.5)
+  assert_eq(dry.left()[0], dry.right()[0])
+  store.scan(() => pool.mark_samples())
+  assert_eq(store.register(layout=Stereo, id=0, pcm, root_pitch=60), None)
+}
+
+///|
 test "voice balance works on stereo signals from any source" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let stereo : Patch[@control.Control] = Patch::build_stereo(p => {
