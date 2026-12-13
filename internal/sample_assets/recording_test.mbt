@@ -36,7 +36,7 @@ test "recordings preserve gain and stereo polarity, and load at the catalog pitc
     channels=2,
   )
   @sample_assets.prepare_recording(wav, rate).register(store, breath, rate)
-  let number = @moondsp.SampleNumber::from_valid(breath.number().to_double())
+  let number = @moondsp.SampleNumber::assume_valid(breath.number().to_double())
   fn read(pitch : Double, count : Int32) -> Array[Double] {
     let player = @moondsp.SamplePlayer(store)
     Array::makei(count, _ => player.tick(number~, pitch~, speed=1.0).to_double())

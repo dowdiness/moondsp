@@ -3,8 +3,8 @@ test "sine oscillator accumulates phase correctly" {
   let osc = @dsp.Oscillator()
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=4)
   let buf = @dsp.AudioBuffer::filled(4)
-  osc.process_waveform(
-    output=buf.mut_view(),
+  osc.fill_waveform(
+    buf.mut_view(),
     waveform=@dsp.Waveform::Sine,
     step=@dsp.PhaseStep::from_hz(12000.0, ctx.sample_rate()),
   )
@@ -52,13 +52,13 @@ test "saw oscillator produces distinct output from sine" {
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=4)
   let buf_sine = @dsp.AudioBuffer::filled(4)
   let buf_saw = @dsp.AudioBuffer::filled(4)
-  osc_sine.process_waveform(
-    output=buf_sine.mut_view(),
+  osc_sine.fill_waveform(
+    buf_sine.mut_view(),
     waveform=@dsp.Waveform::Sine,
     step=@dsp.PhaseStep::from_hz(440.0, ctx.sample_rate()),
   )
-  osc_saw.process_waveform(
-    output=buf_saw.mut_view(),
+  osc_saw.fill_waveform(
+    buf_saw.mut_view(),
     waveform=@dsp.Waveform::Saw,
     step=@dsp.PhaseStep::from_hz(440.0, ctx.sample_rate()),
   )
@@ -71,8 +71,8 @@ test "oscillator tick matches process output" {
   let osc2 = @dsp.Oscillator()
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=4)
   let buf = @dsp.AudioBuffer::filled(4)
-  osc1.process_waveform(
-    output=buf.mut_view(),
+  osc1.fill_waveform(
+    buf.mut_view(),
     waveform=@dsp.Waveform::Sine,
     step=@dsp.PhaseStep::from_hz(440.0, ctx.sample_rate()),
   )
@@ -104,8 +104,8 @@ test "oscillator with zero frequency produces zero (sine)" {
   let osc = @dsp.Oscillator()
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=4)
   let buf = @dsp.AudioBuffer::filled(4)
-  osc.process_waveform(
-    output=buf.mut_view(),
+  osc.fill_waveform(
+    buf.mut_view(),
     waveform=@dsp.Waveform::Sine,
     step=@dsp.PhaseStep::from_hz(0.0, ctx.sample_rate()),
   )
@@ -139,11 +139,7 @@ test "prop: all waveforms output in [-1, 1]" {
       for w = 0; w < waveforms.length(); w = w + 1 {
         osc.reset()
         let buf = @dsp.AudioBuffer::filled(128)
-        osc.process_waveform(
-          output=buf.mut_view(),
-          waveform=waveforms[w],
-          step~,
-        )
+        osc.fill_waveform(buf.mut_view(), waveform=waveforms[w], step~)
         for i = 0; i < 128; i = i + 1 {
           if buf.get(i) < -1.0 || buf.get(i) > 1.0 {
             return false
@@ -298,37 +294,10 @@ test "a ratio that is not finite is rejected" {
 }
 
 ///|
-test "prop: FrequencyRatio::from_valid scales as FrequencyRatio for every finite value" {
-  @qc.quick_check_fn(
-    (input : (UInt64, UInt64)) => {
-      let value = any_double(input.0)
-      let step = @dsp.PhaseStep::from_hz(
-        any_double(input.1),
-        @dsp.SampleRate(48000.0),
-      ) catch {
-        _ => return true
-      }
-      match (Ok(@dsp.FrequencyRatio(value)) catch { e => Err(e) }) {
-        Ok(ratio) =>
-          step.scale(@dsp.FrequencyRatio::from_valid(value)) ==
-          step.scale(ratio)
-        Err(_) => !@dsp.is_finite(value)
-      }
-    },
-    max_success=1000,
-  )
-}
-
-///|
-test "panic FrequencyRatio::from_valid aborts on a non-finite value" {
-  ignore(@dsp.FrequencyRatio::from_valid(1.0 / 0.0))
-}
-
-///|
 test "FrequencyRatio derives Eq, Compare, and Debug" {
-  let half = @dsp.FrequencyRatio::from_valid(0.5)
-  let two = @dsp.FrequencyRatio::from_valid(2.0)
-  let two_again = @dsp.FrequencyRatio::from_valid(2.0)
+  let half = @dsp.FrequencyRatio(0.5)
+  let two = @dsp.FrequencyRatio(2.0)
+  let two_again = @dsp.FrequencyRatio(2.0)
   assert_true(two == two_again)
   assert_true(half != two)
   @debug.assert_eq(two, two_again)

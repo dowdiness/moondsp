@@ -203,40 +203,40 @@ test "voice chain stays bounded across note on and release" {
   )
 
   env.gate_on()
-  osc.process_waveform(
-    output=signal.mut_view(),
+  osc.fill_waveform(
+    signal.mut_view(),
     waveform=@moondsp.Waveform::Saw,
     step=@moondsp.PhaseStep::from_hz(220.0, context.sample_rate()),
   )
-  env.process(envelope.mut_view())
+  env.fill(envelope.mut_view())
   integration_apply_modulation(signal, envelope)
-  filter.process(signal.mut_view())
+  filter.process_in_place(signal.mut_view())
   integration_scale(signal, 0.8)
 
   assert_true(integration_buffer_is_finite_and_bounded(signal, 1.0))
   assert_true(integration_any_non_zero(signal))
 
-  delay.process(signal.mut_view())
+  delay.process_in_place(signal.mut_view())
 
   assert_true(integration_buffer_is_finite_and_bounded(signal, 1.0))
   assert_true(integration_any_non_zero(signal))
   assert_true(env.stage() is @moondsp.EnvStage::Sustain)
 
   env.gate_off()
-  osc.process_waveform(
-    output=signal.mut_view(),
+  osc.fill_waveform(
+    signal.mut_view(),
     waveform=@moondsp.Waveform::Saw,
     step=@moondsp.PhaseStep::from_hz(220.0, context.sample_rate()),
   )
-  env.process(envelope.mut_view())
+  env.fill(envelope.mut_view())
   integration_apply_modulation(signal, envelope)
-  filter.process(signal.mut_view())
+  filter.process_in_place(signal.mut_view())
   integration_scale(signal, 0.8)
 
   assert_true(integration_buffer_is_finite_and_bounded(signal, 1.0))
   assert_true(integration_any_non_zero(signal))
 
-  delay.process(signal.mut_view())
+  delay.process_in_place(signal.mut_view())
 
   assert_true(integration_buffer_is_finite_and_bounded(signal, 1.0))
   assert_true(env.stage() is @moondsp.EnvStage::Release)
@@ -264,14 +264,14 @@ test "mixed oscillator and noise buses remain finite and bounded" {
     @moondsp.QFactor(0.707),
   )
 
-  osc.process_waveform(
-    output=tone.mut_view(),
+  osc.fill_waveform(
+    tone.mut_view(),
     waveform=@moondsp.Waveform::Triangle,
     step=@moondsp.PhaseStep::from_hz(110.0, context.sample_rate()),
   )
   let tone_before_mix = integration_copy_samples(tone)
-  noise.process(noise_bus.mut_view())
-  filter.process(noise_bus.mut_view())
+  noise.fill(noise_bus.mut_view())
+  filter.process_in_place(noise_bus.mut_view())
 
   gain.set_target(0.5)
   integration_apply_ramped_gain(noise_bus, gain)
@@ -279,7 +279,7 @@ test "mixed oscillator and noise buses remain finite and bounded" {
   assert_true(integration_buffer_is_finite_and_bounded(noise_bus, 1.0))
   assert_true(integration_any_non_zero(noise_bus))
 
-  tone.mix_from(noise_bus.as_view())
+  tone.mix_from(noise_bus.view())
   assert_true(integration_buffer_is_finite_and_bounded(tone, 2.0))
   assert_true(
     integration_buffer_differs_from_fixed_array(tone, tone_before_mix),
@@ -316,14 +316,14 @@ test "stereo voice path with pan stays balanced and bounded" {
   )
 
   env.gate_on()
-  osc.process_waveform(
-    output=mono.mut_view(),
+  osc.fill_waveform(
+    mono.mut_view(),
     waveform=@moondsp.Waveform::Triangle,
     step=@moondsp.PhaseStep::from_hz(330.0, context.sample_rate()),
   )
-  env.process(envelope.mut_view())
+  env.fill(envelope.mut_view())
   integration_apply_modulation(mono, envelope)
-  filter.process(mono.mut_view())
+  filter.process_in_place(mono.mut_view())
   integration_scale(mono, 0.8)
 
   assert_true(integration_buffer_is_finite_and_bounded(mono, 1.0))

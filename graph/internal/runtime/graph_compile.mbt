@@ -127,7 +127,7 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
   let output = lane_of[node_count - 1]
   let left = lanes[output]
   let right = lanes[output + self.channels[node_count - 1].width() - 1]
-  let output_view = @dsp.StereoView(left=left.as_view(), right=right.as_view()) catch {
+  let output_view = @dsp.StereoView(left=left.view(), right=right.view()) catch {
     _ => abort("CompiledGraph: output lanes share block_size")
   }
   {

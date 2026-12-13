@@ -139,7 +139,7 @@ test "prop: a shared key takes only its primary default, but writes must satisfy
           guard dsp.set(0, amount) is InvalidParamValue else { return false }
         }
         dsp.process()
-        let pos = @dsp.PanPosition::from_valid(writable)
+        let pos = @dsp.PanPosition::assume_valid(writable)
         let expected_left = Float::from_double(writable * scale) *
           pos.gains().left
         guard (dsp.output().left()[0] - expected_left).abs() < (1.0e-5 : Float) else {

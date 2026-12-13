@@ -241,29 +241,31 @@ pub fn tick_demo(calls : Int32) -> Double {
       1 =>
         osc.tick_waveform(
           waveform=@dsp.Waveform::Saw,
-          step=@dsp.PhaseStep::from_valid(freq_hz, rate),
+          step=@dsp.PhaseStep::assume_valid_hz(freq_hz, rate),
         )
       2 =>
         osc.tick_waveform(
           waveform=@dsp.Waveform::Square,
-          step=@dsp.PhaseStep::from_valid(freq_hz, rate),
+          step=@dsp.PhaseStep::assume_valid_hz(freq_hz, rate),
         )
       3 =>
         osc.tick_waveform(
           waveform=@dsp.Waveform::Triangle,
-          step=@dsp.PhaseStep::from_valid(freq_hz, rate),
+          step=@dsp.PhaseStep::assume_valid_hz(freq_hz, rate),
         )
       _ =>
         osc.tick_waveform(
           waveform=@dsp.Waveform::Sine,
-          step=@dsp.PhaseStep::from_valid(freq_hz, rate),
+          step=@dsp.PhaseStep::assume_valid_hz(freq_hz, rate),
         )
     }
     sum = sum + sample.to_double()
   }
   let nan_freq = 0.0 / 0.0
   let fallback = if !nan_freq.is_nan() && !nan_freq.is_inf() {
-    osc.tick_sine(step=@dsp.PhaseStep::from_valid(nan_freq, rate)).to_double()
+    osc
+    .tick_sine(step=@dsp.PhaseStep::assume_valid_hz(nan_freq, rate))
+    .to_double()
   } else {
     0.0
   }

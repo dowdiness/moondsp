@@ -21,8 +21,8 @@ test "process_waveform respects slice length and leaves tail untouched" {
   let rate = SampleRate(48000.0)
   let buffer = AudioBuffer::filled(4, init=1.0)
 
-  osc.process_waveform(
-    output=buffer.mut_view(end=2),
+  osc.fill_waveform(
+    buffer.mut_view(end=2),
     waveform=Waveform::Saw,
     step=PhaseStep::from_hz(440.0, rate),
   )
@@ -57,13 +57,14 @@ test "waveform selection preserves shared phase progression" {
 }
 
 ///|
-test "process_sine respects slice length and leaves tail untouched" {
+test "fill_waveform(Sine) respects slice length and leaves tail untouched" {
   let osc = Oscillator()
   let rate = SampleRate(48000.0)
   let buffer = AudioBuffer::filled(4, init=1.0)
 
-  osc.process_sine(
-    output=buffer.mut_view(end=2),
+  osc.fill_waveform(
+    buffer.mut_view(end=2),
+    waveform=Waveform::Sine,
     step=PhaseStep::from_hz(440.0, rate),
   )
 
@@ -75,10 +76,10 @@ test "process_sine respects slice length and leaves tail untouched" {
 
 ///|
 test "mix respects input slice length" {
-  let output = AudioBuffer(make_mix_output_samples_wb())
-  let input = AudioBuffer(make_mix_input_samples_wb())
+  let output = AudioBuffer::copy_of(make_mix_output_samples_wb())
+  let input = AudioBuffer::copy_of(make_mix_input_samples_wb())
 
-  output.mix_from(input.as_view(end=2))
+  output.mix_from(input.view(end=2))
 
   assert_eq(output.get(0), 0.35)
   assert_eq(output.get(1), -0.3)
@@ -88,10 +89,10 @@ test "mix respects input slice length" {
 
 ///|
 test "mix stops at the shorter input length" {
-  let output = AudioBuffer(make_mix_output_samples_wb())
-  let input = AudioBuffer(make_short_mix_input_samples_wb())
+  let output = AudioBuffer::copy_of(make_mix_output_samples_wb())
+  let input = AudioBuffer::copy_of(make_short_mix_input_samples_wb())
 
-  output.mix_from(input.as_view())
+  output.mix_from(input.view())
 
   assert_eq(output.get(0), 0.35)
   assert_eq(output.get(1), -0.3)
@@ -140,7 +141,7 @@ test "noise respects slice length and leaves tail untouched" {
   let noise = Noise(17U)
   let buffer = AudioBuffer::filled(4, init=1.0)
 
-  noise.process(buffer.mut_view(end=2))
+  noise.fill(buffer.mut_view(end=2))
 
   assert_true(buffer.get(0) != 0.0)
   assert_true(buffer.get(1) != 0.0)
@@ -176,7 +177,7 @@ test "adsr process respects slice length" {
   let buffer = AudioBuffer::filled(4, init=1.0)
 
   env.gate_on()
-  env.process(buffer.mut_view(end=2))
+  env.fill(buffer.mut_view(end=2))
 
   assert_eq(buffer.get(0), 0.5)
   assert_eq(buffer.get(1), 0.5)
@@ -198,7 +199,7 @@ test "adsr zero-sample process preserves state" {
   ignore(env.tick())
   let level_before = env.level()
 
-  env.process(buffer.mut_view(end=0))
+  env.fill(buffer.mut_view(end=0))
 
   assert_true(env.stage() is EnvStage::Attack)
   assert_eq(env.level(), level_before)
@@ -211,9 +212,9 @@ test "adsr zero-sample process preserves state" {
 ///|
 test "delay line process respects slice length" {
   let delay = DelayLine(DelaySamples(samples=1, capacity=4))
-  let buffer = AudioBuffer(make_delay_process_samples())
+  let buffer = AudioBuffer::copy_of(make_delay_process_samples())
 
-  delay.process(buffer.mut_view(end=2))
+  delay.process_in_place(buffer.mut_view(end=2))
 
   assert_eq(buffer.get(0), 0.0)
   assert_eq(buffer.get(1), 1.0)
@@ -224,9 +225,9 @@ test "delay line process respects slice length" {
 ///|
 test "delay line zero-sample process leaves buffer unchanged" {
   let delay = DelayLine(DelaySamples(samples=1, capacity=4))
-  let buffer = AudioBuffer(make_delay_process_samples())
+  let buffer = AudioBuffer::copy_of(make_delay_process_samples())
 
-  delay.process(buffer.mut_view(end=0))
+  delay.process_in_place(buffer.mut_view(end=0))
 
   assert_eq(buffer.get(0), 1.0)
   assert_eq(buffer.get(1), 2.0)

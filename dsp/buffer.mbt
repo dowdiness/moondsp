@@ -5,16 +5,14 @@ pub struct AudioBuffer {
 }
 
 ///|
-/// Wrap a `FixedArray[Float]` by copying its contents.
+/// Construct an `AudioBuffer` by copying the contents of `data`.
 ///
 /// The buffer's underlying storage is distinct from the source array;
-/// neither side observes mutations made through the other. Mutating
-/// the source has no effect on the buffer, and writes through the
-/// buffer (via `set` / `fill`) do not propagate back to the source.
-/// Use this when ingesting external data of unclear lifetime. For
-/// explicit zero-copy adoption, see `AudioBuffer::adopt`.
-pub fn AudioBuffer::AudioBuffer(data : FixedArray[Float]) -> AudioBuffer {
-  AudioBuffer::adopt(data.copy())
+/// neither side observes mutations made through the other. Use this when
+/// ingesting external data of unclear lifetime. For explicit zero-copy
+/// wrapping, see `AudioBuffer::wrap`.
+pub fn AudioBuffer::copy_of(data : FixedArray[Float]) -> AudioBuffer {
+  AudioBuffer::wrap(data.copy())
 }
 
 ///|
@@ -26,8 +24,8 @@ pub fn AudioBuffer::AudioBuffer(data : FixedArray[Float]) -> AudioBuffer {
 /// Use this only for FFI-bridged buffers (e.g., `TypedArray` or
 /// `SharedArrayBuffer` wrappers) where the copy cost is genuinely
 /// prohibitive and the caller can reason about the source lifetime.
-/// Otherwise use `AudioBuffer`.
-pub fn AudioBuffer::adopt(data : FixedArray[Float]) -> AudioBuffer {
+/// Otherwise use `AudioBuffer::copy_of`.
+pub fn AudioBuffer::wrap(data : FixedArray[Float]) -> AudioBuffer {
   { data, }
 }
 
@@ -35,11 +33,9 @@ pub fn AudioBuffer::adopt(data : FixedArray[Float]) -> AudioBuffer {
 /// Construct an audio buffer pre-filled with `init` (default 0.0).
 ///
 /// The buffer's storage is freshly allocated and not shared with any
-/// caller-visible array. Routed through `adopt` to avoid the
-/// unnecessary copy `AudioBuffer` would perform on the
-/// freshly-allocated `FixedArray`.
+/// caller-visible array.
 pub fn AudioBuffer::filled(size : Int32, init~ : Float = 0.0) -> AudioBuffer {
-  AudioBuffer::adopt(FixedArray::make(size, init))
+  AudioBuffer::wrap(FixedArray::make(size, init))
 }
 
 ///|
@@ -105,7 +101,8 @@ pub fn AudioBuffer::mut_view(
 
 ///|
 /// Return a read-only slice view of this buffer over `[start, end)`.
-pub fn AudioBuffer::as_view(
+#alias("_[_:_]")
+pub fn AudioBuffer::view(
   self : AudioBuffer,
   start~ : Int32 = 0,
   end? : Int32,
@@ -211,7 +208,8 @@ pub fn StereoView::length(self : StereoView) -> Int32 {
 
 ///|
 /// Return a read-only sub-view over `[start, end)`.
-pub fn StereoView::as_view(
+#alias("_[_:_]")
+pub fn StereoView::view(
   self : StereoView,
   start~ : Int32 = 0,
   end? : Int32,
@@ -224,15 +222,13 @@ pub fn StereoView::as_view(
 
 ///|
 /// Return a read-only stereo view of this buffer over `[start, end)`.
-pub fn StereoBuffer::as_view(
+#alias("_[_:_]")
+pub fn StereoBuffer::view(
   self : StereoBuffer,
   start~ : Int32 = 0,
   end? : Int32,
 ) -> StereoView {
-  {
-    left: self.left.as_view(start~, end?),
-    right: self.right.as_view(start~, end?),
-  }
+  { left: self.left.view(start~, end?), right: self.right.view(start~, end?), }
 }
 
 ///|
@@ -303,7 +299,8 @@ pub fn MutStereoView::mut_view(
 
 ///|
 /// Return a read-only stereo view over `[start, end)`.
-pub fn MutStereoView::as_view(
+#alias("_[_:_]")
+pub fn MutStereoView::view(
   self : MutStereoView,
   start~ : Int32 = 0,
   end? : Int32,

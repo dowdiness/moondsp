@@ -85,7 +85,7 @@ fn CompiledNode::run(
         }
         node.sounding = @dsp.is_finite(freq)
         if node.sounding {
-          node.step = @dsp.PhaseStep::from_valid(freq, rate)
+          node.step = @dsp.PhaseStep::assume_valid_hz(freq, rate)
         }
       }
       let output = lanes[out]

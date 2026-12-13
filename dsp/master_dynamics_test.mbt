@@ -75,7 +75,7 @@ test "MasterDynamics transparent default leaves stereo buffer bit-identical" {
     stereo_buffer.left().set(sample_index, signal)
     stereo_buffer.right().set(sample_index, -signal * 0.75)
   }
-  dynamics.process(stereo_buffer.mut_view())
+  dynamics.process_in_place(stereo_buffer.mut_view())
   for sample_index in 0..<8 {
     let signal = Float::from_double((sample_index - 3).to_double() * 0.4)
     assert_eq(stereo_buffer.left().get(sample_index), signal)
@@ -95,7 +95,7 @@ test "MasterDynamics soft clipper preserves unity gain below knee and bounds pea
   // Hot peak above knee is smoothly clipped strictly under 1.0
   stereo_buffer.left().set(1, 2.5)
   stereo_buffer.right().set(1, -2.5)
-  dynamics.process(stereo_buffer.mut_view())
+  dynamics.process_in_place(stereo_buffer.mut_view())
   assert_eq(stereo_buffer.left().get(0), (0.25 : Float))
   assert_eq(stereo_buffer.right().get(0), (-0.25 : Float))
   assert_true(
@@ -122,7 +122,7 @@ test "MasterDynamics stereo-linked compressor reduces gain identically on L and 
     stereo_buffer.left().set(sample_index, 0.8)
     stereo_buffer.right().set(sample_index, 0.4)
   }
-  dynamics.process(stereo_buffer.mut_view())
+  dynamics.process_in_place(stereo_buffer.mut_view())
   let final_left = stereo_buffer.left().get(255)
   let final_right = stereo_buffer.right().get(255)
   assert_true(final_left < 0.6)
@@ -146,7 +146,7 @@ test "MasterDynamics sanitizes non-finite input without poisoning envelope state
   stereo_buffer.right().set(0, inf)
   stereo_buffer.left().set(1, 0.25)
   stereo_buffer.right().set(1, 0.25)
-  dynamics.process(stereo_buffer.mut_view())
+  dynamics.process_in_place(stereo_buffer.mut_view())
   assert_eq(stereo_buffer.left().get(0), (0.0 : Float))
   assert_eq(stereo_buffer.right().get(0), (0.0 : Float))
   assert_true(

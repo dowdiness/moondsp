@@ -38,7 +38,7 @@ pub fn Bpm::Bpm(bpm : Double) -> Bpm raise DspValueError {
 ///|
 /// `Bpm(bpm)` for a value known to be finite and positive, without raising;
 /// aborts otherwise.
-pub fn Bpm::from_valid(bpm : Double) -> Bpm {
+pub fn Bpm::assume_valid(bpm : Double) -> Bpm {
   guard is_finite_positive(bpm) else { abort("not a valid BPM") }
   { bpm, }
 }
@@ -194,13 +194,13 @@ pub fn StereoDelay::StereoDelay(
   }
   let capacity = capacity_f.to_int()
   let taps = compute_delay_tap_samples(config, bpm, rate, capacity.to_double())
-  let zero_feedback = FeedbackAmount::from_valid(0.0)
+  let zero_feedback = FeedbackAmount::assume_valid(0.0)
   let left_line = FractionalDelayLine(
-    FractionalDelaySamples::from_valid(samples=taps.left, capacity~),
+    FractionalDelaySamples::assume_valid(samples=taps.left, capacity~),
     feedback=zero_feedback,
   )
   let right_line = FractionalDelayLine(
-    FractionalDelaySamples::from_valid(samples=taps.right, capacity~),
+    FractionalDelaySamples::assume_valid(samples=taps.right, capacity~),
     feedback=zero_feedback,
   )
   {

@@ -38,7 +38,7 @@ pub fn Crossfader::new(
   } else {
     left
   }
-  let output_view = @dsp.StereoView(left=left.as_view(), right=right.as_view()) catch {
+  let output_view = @dsp.StereoView(left=left.view(), right=right.view()) catch {
     _ => abort("Crossfader: mix buffers share capacity")
   }
   {

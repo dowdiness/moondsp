@@ -28,7 +28,7 @@ pub fn PanPosition::PanPosition(
 ///|
 /// `PanPosition(position)` for `position` known to be in range, without
 /// raising; aborts otherwise.
-pub fn PanPosition::from_valid(position : Double) -> PanPosition {
+pub fn PanPosition::assume_valid(position : Double) -> PanPosition {
   guard PanPosition::is_valid(position) else { abort("not a pan position") }
   { position, }
 }

@@ -18,14 +18,14 @@ fn rate48() -> @dsp.SampleRate {
 ///|
 /// The step of `freq_hz` at 48 kHz; 48000 Hz is one turn per sample.
 fn step(freq_hz : Double) -> @dsp.PhaseStep {
-  @dsp.PhaseStep::from_valid(freq_hz, rate48())
+  @dsp.PhaseStep::assume_valid_hz(freq_hz, rate48())
 }
 
 ///|
 fn smoother(seconds : Double) -> @dsp.StepSmoother {
   @dsp.StepSmoother(
     step(0.0),
-    smoothing=@dsp.SmoothingTime::from_valid(seconds, rate48()),
+    smoothing=@dsp.SmoothingTime::assume_valid_seconds(seconds, rate48()),
   )
 }
 
@@ -73,7 +73,7 @@ test "the longest smoothing time accepted at 48 kHz is about 349.5 s" {
 }
 
 ///|
-test "prop: SmoothingTime::from_valid builds what SmoothingTime builds" {
+test "prop: SmoothingTime::assume_valid_seconds builds what SmoothingTime builds" {
   @qc.quick_check_fn(
     (input : (UInt64, UInt64)) => {
       let rate = @dsp.SampleRate(any_double(input.1)) catch { _ => return true }
@@ -81,25 +81,26 @@ test "prop: SmoothingTime::from_valid builds what SmoothingTime builds" {
       let time = @dsp.SmoothingTime::seconds(seconds, rate) catch {
         _ => return true
       }
-      @dsp.SmoothingTime::from_valid(seconds, rate).share() == time.share()
+      @dsp.SmoothingTime::assume_valid_seconds(seconds, rate).share() ==
+      time.share()
     },
     max_success=1000,
   )
 }
 
 ///|
-test "panic SmoothingTime::from_valid aborts on a negative time" {
-  ignore(@dsp.SmoothingTime::from_valid(-1.0, rate48()))
+test "panic SmoothingTime::assume_valid_seconds aborts on a negative time" {
+  ignore(@dsp.SmoothingTime::assume_valid_seconds(-1.0, rate48()))
 }
 
 ///|
-test "panic SmoothingTime::from_valid aborts on a non-finite time" {
-  ignore(@dsp.SmoothingTime::from_valid(0.0 / 0.0, rate48()))
+test "panic SmoothingTime::assume_valid_seconds aborts on a non-finite time" {
+  ignore(@dsp.SmoothingTime::assume_valid_seconds(0.0 / 0.0, rate48()))
 }
 
 ///|
-test "panic SmoothingTime::from_valid aborts on a time whose share is below 2^-24" {
-  ignore(@dsp.SmoothingTime::from_valid(1.0e300, rate48()))
+test "panic SmoothingTime::assume_valid_seconds aborts on a time whose share is below 2^-24" {
+  ignore(@dsp.SmoothingTime::assume_valid_seconds(1.0e300, rate48()))
 }
 
 ///|
@@ -109,7 +110,7 @@ test "prop: a smoothing time of 0 or -0 reaches any target on the first tick" {
     let to = units_step(input.2)
     let glide = @dsp.StepSmoother(
       units_step(input.1),
-      smoothing=@dsp.SmoothingTime::from_valid(zero, rate48()),
+      smoothing=@dsp.SmoothingTime::assume_valid_seconds(zero, rate48()),
     )
     glide.set_target(to)
     glide.tick() == to
@@ -118,7 +119,7 @@ test "prop: a smoothing time of 0 or -0 reaches any target on the first tick" {
 
 ///|
 test "with a time near zero a glide lands on its target on the first tick, across any two steps" {
-  let smoothing = @dsp.SmoothingTime::from_valid(1.0e-9, rate48())
+  let smoothing = @dsp.SmoothingTime::assume_valid_seconds(1.0e-9, rate48())
   for
     pair in [
       (0, 2147483647),
@@ -142,7 +143,7 @@ test "prop: between any two steps a glide moves monotonically, stays between the
     let (from, to, time_bits) = input
     // 1 µs to 0.2 ms: every glide ends within the ticks below.
     let seconds = (time_bits % 200U + 1U).to_double() / 1000000.0
-    let smoothing = @dsp.SmoothingTime::from_valid(seconds, rate48())
+    let smoothing = @dsp.SmoothingTime::assume_valid_seconds(seconds, rate48())
     let glide = @dsp.StepSmoother(units_step(from), smoothing~)
     let target = units_step(to)
     glide.set_target(target)
@@ -180,7 +181,7 @@ test "prop: between any two steps a glide moves monotonically, stays between the
 /// whether it ends on its target, moves monotonically, and stays within 0.1
 /// cent or 0.02 Hz of the curve.
 fn glide_matches(from : Double, to : Double, seconds : Double) -> Bool {
-  let smoothing = @dsp.SmoothingTime::from_valid(seconds, rate48())
+  let smoothing = @dsp.SmoothingTime::assume_valid_seconds(seconds, rate48())
   let glide = @dsp.StepSmoother(step(from), smoothing~)
   let target = step(to)
   glide.set_target(target)
@@ -226,7 +227,7 @@ test "with shares from 1 - 2^-17 to 1 - 2^-24 a glide across the extremes lands 
   for k in 17..<=24 {
     // A share of 1 − exp(−1 / (seconds · rate)) = 1 − 2⁻ᵏ.
     let seconds = 1.0 / (RATE_HZ * k.to_double() * @math.ln(2.0))
-    let smoothing = @dsp.SmoothingTime::from_valid(seconds, rate48())
+    let smoothing = @dsp.SmoothingTime::assume_valid_seconds(seconds, rate48())
     for pair in [(-2147483648, 2147483647), (2147483647, -2147483648)] {
       let (from, to) = pair
       let glide = @dsp.StepSmoother(units_step(from), smoothing~)
@@ -255,7 +256,7 @@ test "a glide given its target again every block still lands" {
   // fraction brings them, so a repeated target must keep it.
   let glide = @dsp.StepSmoother(
     step(220.0),
-    smoothing=@dsp.SmoothingTime::from_valid(1.0, rate48()),
+    smoothing=@dsp.SmoothingTime::assume_valid_seconds(1.0, rate48()),
   )
   let target = step(440.0)
   let mut ticks = 0
@@ -273,7 +274,7 @@ test "a glide given its target again every block still lands" {
 test "the slowest smoothing accepted still lands a glide of one unit" {
   let glide = @dsp.StepSmoother(
     units_step(0),
-    smoothing=@dsp.SmoothingTime::from_valid(349.0, rate48()),
+    smoothing=@dsp.SmoothingTime::assume_valid_seconds(349.0, rate48()),
   )
   let target = units_step(1)
   glide.set_target(target)
@@ -293,7 +294,7 @@ test "the slowest smoothing accepted still lands a glide of one unit" {
 fn slow_glide(seconds : Double) -> (Double, Double)? {
   let glide = @dsp.StepSmoother(
     step(220.0),
-    smoothing=@dsp.SmoothingTime::from_valid(seconds, rate48()),
+    smoothing=@dsp.SmoothingTime::assume_valid_seconds(seconds, rate48()),
   )
   let target = step(440.0)
   glide.set_target(target)
@@ -359,7 +360,7 @@ test "a new target starts from the present step and drops the carried fraction" 
   let present = glide.current()
   let fresh = @dsp.StepSmoother(
     present,
-    smoothing=@dsp.SmoothingTime::from_valid(0.01, rate48()),
+    smoothing=@dsp.SmoothingTime::assume_valid_seconds(0.01, rate48()),
   )
   glide.set_target(step(110.0))
   fresh.set_target(step(110.0))

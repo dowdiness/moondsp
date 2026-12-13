@@ -414,8 +414,8 @@ fn PatternScheduler::render_pools_slice(
     @moondsp.MutStereoView::empty()
   }
   let active_duck_envelope = if self.duck_envelope.is_active() {
-    self.duck_envelope.fill_block(self.scratch_duck.mut_view(end=count))
-    self.scratch_duck.as_view(end=count)
+    self.duck_envelope.fill(self.scratch_duck.mut_view(end=count))
+    self.scratch_duck.view(end=count)
   } else {
     empty_duck_array[:]
   }

@@ -42,6 +42,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **Disambiguate `dsp` block verbs, clarify `AudioBuffer` ownership & view symmetry, and rename `from_valid` → `assume_valid` (Phase 4; #588):**
+  - Split overloaded `process` methods across `dsp` by data-flow semantics and unified the target buffer as the first positional argument across single-buffer primitives:
+    - Overwrite generators: `Adsr::process` → `Adsr::fill`, `DuckEnvelope::fill_block` → `DuckEnvelope::fill`, `Noise::process` → `Noise::fill`, `Oscillator::process_waveform` → `Oscillator::fill_waveform` (with positional `output`), `BandLimitedOscillator::process_waveform` → `BandLimitedOscillator::fill_waveform` (with positional `output`), and `SamplePlayer::process` → `SamplePlayer::fill`. Removed the redundant 1-line `Oscillator::process_sine` wrapper.
+    - In-place transforms: `Biquad::process` → `Biquad::process_in_place`, `DelayLine::process` → `DelayLine::process_in_place`, `FractionalDelayLine::process` → `FractionalDelayLine::process_in_place`, `FractionalDelayLine::process_modulated` → `FractionalDelayLine::process_modulated_in_place(buffer, delays~)`, and `MasterDynamics::process` → `MasterDynamics::process_in_place`.
+    - Out-of-place stereo transforms (`StereoDelay::process(input~, output~)` and `StereoReverb::process(input~, output~)`) remain `process`.
+  - Clarified `AudioBuffer` ownership and view naming symmetry: `AudioBuffer::AudioBuffer(FixedArray[Float])` → `AudioBuffer::copy_of(FixedArray[Float])`, `AudioBuffer::adopt(FixedArray[Float])` → `AudioBuffer::wrap(FixedArray[Float])`, and `as_view` → `view` with `#alias("_[_:_]")` slice syntax (`buf[:]`, `buf[start:end]`) across `AudioBuffer`, `StereoBuffer`, `StereoView`, and `MutStereoView` (pairing symmetrically with `mut_view`).
+  - Renamed `from_valid` → `assume_valid` (with unit-explicit `PhaseStep::assume_valid_hz`, `CutoffFrequency::assume_valid_hz`, `StageTime::assume_valid_seconds`, `RampTime::assume_valid_seconds`, `SmoothingTime::assume_valid_seconds`) across active `dsp` value types and `pitch::MidiNote`, and removed the unused `PulseWidth::assume_valid` and `FrequencyRatio::assume_valid` constructors.
+
 - **`Adsr::configure` is no longer public (#615):** nothing outside `dsp`
   changed all four settings at once. Change one setting with `set_attack`,
   `set_decay`, `set_sustain` or `set_release`; settings changed one after

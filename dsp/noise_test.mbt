@@ -4,8 +4,8 @@ test "noise is deterministic given same seed" {
   let noise2 = @dsp.Noise(42U)
   let buf1 = @dsp.AudioBuffer::filled(8)
   let buf2 = @dsp.AudioBuffer::filled(8)
-  noise1.process(buf1.mut_view())
-  noise2.process(buf2.mut_view())
+  noise1.fill(buf1.mut_view())
+  noise2.fill(buf2.mut_view())
   for i = 0; i < 8; i = i + 1 {
     assert_true(buf1.get(i) == buf2.get(i))
   }

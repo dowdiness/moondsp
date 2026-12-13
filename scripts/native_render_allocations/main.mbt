@@ -196,8 +196,8 @@ fn probe_bandlimited_osc() -> Double {
         phase_offset_turns=offset,
       )
     sum = sum + samples.to_double()
-    osc.process_waveform(
-      output=output.mut_view(),
+    osc.fill_waveform(
+      output.mut_view(),
       waveform=waveforms[block % 3],
       step~,
       pulse_width=pw,
@@ -229,8 +229,8 @@ fn probe_fractional_delay() -> Double {
   let alt_delay = @dsp.FractionalDelaySamples(samples=12.25, capacity=64) catch {
     _ => abort("alt_delay")
   }
-  let fb_a = @dsp.FeedbackAmount::from_valid(0.35)
-  let fb_b = @dsp.FeedbackAmount::from_valid(-0.2)
+  let fb_a = @dsp.FeedbackAmount::assume_valid(0.35)
+  let fb_b = @dsp.FeedbackAmount::assume_valid(-0.2)
   let delay = @dsp.FractionalDelayLine(init_delay, feedback=fb_a)
   let backup = @dsp.FractionalDelayLine(alt_delay, feedback=fb_b)
   let mut sum = 0.0
@@ -248,9 +248,12 @@ fn probe_fractional_delay() -> Double {
       delay.tick_with_delay(0.5, 8.75)
     sum = sum + samples.to_double()
     if block % 2 == 0 {
-      delay.process(buffer.mut_view())
+      delay.process_in_place(buffer.mut_view())
     } else {
-      delay.process_modulated(buffer.mut_view(), mod_delays.as_view())
+      delay.process_modulated_in_place(
+        buffer.mut_view(),
+        delays=mod_delays.view(),
+      )
     }
     for i in 0..<buffer.length() {
       sum = sum + buffer.get(i).to_double()
@@ -376,8 +379,8 @@ fn probe_hit_voice() -> Double raise @dsp.DspValueError {
 /// on the audio path, the glide and the ramp.
 fn probe_voice_parts() -> Double {
   let rate = @dsp.SampleRate(48000.0) catch { _ => abort("rate") }
-  let low = @dsp.PhaseStep::from_valid(220.0, rate)
-  let high = @dsp.PhaseStep::from_valid(440.0, rate)
+  let low = @dsp.PhaseStep::assume_valid_hz(220.0, rate)
+  let high = @dsp.PhaseStep::assume_valid_hz(440.0, rate)
   let osc = @dsp.Oscillator()
   let modulator = @dsp.Oscillator()
   let lfo = @dsp.Oscillator()
@@ -387,19 +390,19 @@ fn probe_voice_parts() -> Double {
   let high_turns = Float::from_double(high.turns())
   let ramp = @dsp.Ramp(
     low_turns,
-    duration=@dsp.RampTime::from_valid(0.003, rate),
+    duration=@dsp.RampTime::assume_valid_seconds(0.003, rate),
   )
   let smoother = @dsp.StepSmoother(
     low,
-    smoothing=@dsp.SmoothingTime::from_valid(0.02, rate),
+    smoothing=@dsp.SmoothingTime::assume_valid_seconds(0.02, rate),
   )
-  let attack = @dsp.StageTime::from_valid(0.003, rate)
+  let attack = @dsp.StageTime::assume_valid_seconds(0.003, rate)
   let decays = [
-    @dsp.StageTime::from_valid(0.3, rate),
-    @dsp.StageTime::from_valid(0.2, rate),
+    @dsp.StageTime::assume_valid_seconds(0.3, rate),
+    @dsp.StageTime::assume_valid_seconds(0.2, rate),
   ]
-  let sustain = @dsp.SustainLevel::from_valid(0.5)
-  let release = @dsp.StageTime::from_valid(0.1, rate)
+  let sustain = @dsp.SustainLevel::assume_valid(0.5)
+  let release = @dsp.StageTime::assume_valid_seconds(0.1, rate)
   let env = @dsp.Adsr(attack~, decay=decays[0], sustain~, release~)
   let mut sum = 0.0
   for b in 0..<200 {

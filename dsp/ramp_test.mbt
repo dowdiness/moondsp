@@ -32,7 +32,7 @@ fn ramp_seconds(bits : UInt64) -> (Double, @dsp.SampleRate) raise {
 ///|
 /// A ramp of exactly `samples` samples.
 fn samples_long(samples : Int32) -> @dsp.RampTime {
-  @dsp.RampTime::from_valid(samples.to_double(), one_hz())
+  @dsp.RampTime::assume_valid_seconds(samples.to_double(), one_hz())
 }
 
 ///|
@@ -233,14 +233,14 @@ test "prop: a ramp time is accepted exactly when at least 0 and at most 21474836
 }
 
 ///|
-test "prop: a ramp time takes its seconds rounded up to whole samples, and from_valid builds the same" {
+test "prop: a ramp time takes its seconds rounded up to whole samples, and assume_valid builds the same" {
   @qc.quick_check_fn_error((bits : UInt64) => {
     let (length, ticks) = ramp_length(bits)
     let (seconds, rate) = ramp_seconds(bits)
     let built = @dsp.Ramp(0.0, duration=length)
     let aborting = @dsp.Ramp(
       0.0,
-      duration=@dsp.RampTime::from_valid(seconds, rate),
+      duration=@dsp.RampTime::assume_valid_seconds(seconds, rate),
     )
     built.set_target(1000.0)
     aborting.set_target(1000.0)
@@ -269,11 +269,11 @@ test "a ramp time of 0 or -0 jumps, and 2147483647 samples is the longest" {
 }
 
 ///|
-test "panic RampTime::from_valid aborts on a negative time" {
-  ignore(@dsp.RampTime::from_valid(-1.0e-300, rate48()))
+test "panic RampTime::assume_valid_seconds aborts on a negative time" {
+  ignore(@dsp.RampTime::assume_valid_seconds(-1.0e-300, rate48()))
 }
 
 ///|
-test "panic RampTime::from_valid aborts on a time past 2147483647 samples" {
-  ignore(@dsp.RampTime::from_valid(2147483648.0 / RATE_HZ, rate48()))
+test "panic RampTime::assume_valid_seconds aborts on a time past 2147483647 samples" {
+  ignore(@dsp.RampTime::assume_valid_seconds(2147483648.0 / RATE_HZ, rate48()))
 }

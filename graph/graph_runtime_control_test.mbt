@@ -192,8 +192,8 @@ test "prop: an oscillator plays its last finite frequency through every write" {
         }
         match step_opt {
           Some(step) => {
-            reference.process_waveform(
-              output=expected.mut_view(),
+            reference.fill_waveform(
+              expected.mut_view(),
               waveform=@dsp.Waveform::Saw,
               step~,
             )

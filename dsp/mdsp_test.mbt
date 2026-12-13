@@ -18,8 +18,9 @@ test "process fills a block with bounded samples" {
   let osc = @dsp.Oscillator()
   let buffer = @dsp.AudioBuffer::filled(128)
 
-  osc.process_sine(
-    output=buffer.mut_view(),
+  osc.fill_waveform(
+    buffer.mut_view(),
+    waveform=@dsp.Waveform::Sine,
     step=@dsp.PhaseStep::from_hz(440.0, @dsp.SampleRate(48000.0)),
   )
 
@@ -56,8 +57,8 @@ test "square waveform toggles only between bipolar levels" {
   let osc = @dsp.Oscillator()
   let buffer = @dsp.AudioBuffer::filled(8)
 
-  osc.process_waveform(
-    output=buffer.mut_view(),
+  osc.fill_waveform(
+    buffer.mut_view(),
     waveform=@dsp.Waveform::Square,
     step=@dsp.PhaseStep::from_hz(440.0, @dsp.SampleRate(48000.0)),
   )
@@ -70,8 +71,8 @@ test "triangle waveform stays bounded and changes smoothly" {
   let osc = @dsp.Oscillator()
   let buffer = @dsp.AudioBuffer::filled(8)
 
-  osc.process_waveform(
-    output=buffer.mut_view(),
+  osc.fill_waveform(
+    buffer.mut_view(),
     waveform=@dsp.Waveform::Triangle,
     step=@dsp.PhaseStep::from_hz(440.0, @dsp.SampleRate(48000.0)),
   )
@@ -100,7 +101,7 @@ test "audio buffer initializes and mutates samples" {
 ///|
 test "audio buffer adopt shares storage with source array" {
   let samples : FixedArray[Float] = FixedArray::make(4, 0.0)
-  let buffer = @dsp.AudioBuffer::adopt(samples)
+  let buffer = @dsp.AudioBuffer::wrap(samples)
 
   // buffer-to-source: writes via buf.set propagate to the source array
   buffer.set(2, 0.5)
@@ -114,7 +115,7 @@ test "audio buffer adopt shares storage with source array" {
 ///|
 test "audio buffer new does not share storage with source array" {
   let samples : FixedArray[Float] = FixedArray::make(4, 0.0)
-  let buffer = @dsp.AudioBuffer(samples)
+  let buffer = @dsp.AudioBuffer::copy_of(samples)
 
   // source-to-buffer: mutating the source must NOT affect the buffer
   samples[0] = 0.75
@@ -127,10 +128,10 @@ test "audio buffer new does not share storage with source array" {
 
 ///|
 test "mix sums two buffers in place" {
-  let output = @dsp.AudioBuffer(make_mix_output_samples())
-  let input = @dsp.AudioBuffer(make_mix_input_samples())
+  let output = @dsp.AudioBuffer::copy_of(make_mix_output_samples())
+  let input = @dsp.AudioBuffer::copy_of(make_mix_input_samples())
 
-  output.mix_from(input.as_view())
+  output.mix_from(input.view())
 
   @debug.assert_eq(output.get(0), 0.35)
   @debug.assert_eq(output.get(1), -0.3)
@@ -140,10 +141,10 @@ test "mix sums two buffers in place" {
 
 ///|
 test "mix does not implicitly clip summed output" {
-  let output = @dsp.AudioBuffer(make_mix_hot_output_samples())
-  let input = @dsp.AudioBuffer(make_mix_hot_input_samples())
+  let output = @dsp.AudioBuffer::copy_of(make_mix_hot_output_samples())
+  let input = @dsp.AudioBuffer::copy_of(make_mix_hot_input_samples())
 
-  output.mix_from(input.as_view())
+  output.mix_from(input.view())
 
   @debug.assert_eq(output.get(0), 1.25)
   @debug.assert_eq(output.get(1), -1.3)
@@ -212,7 +213,7 @@ test "noise process fills a block with bounded samples" {
   let noise = @dsp.Noise(7U)
   let buffer = @dsp.AudioBuffer::filled(128)
 
-  noise.process(buffer.mut_view())
+  noise.fill(buffer.mut_view())
 
   @debug.assert_eq(buffer.length(), 128)
   assert_true(buffer.any(sample => sample != 0.0))
@@ -260,7 +261,7 @@ test "adsr process fills a block of envelope values" {
   let buffer = @dsp.AudioBuffer::filled(4)
 
   env.gate_on()
-  env.process(buffer.mut_view())
+  env.fill(buffer.mut_view())
 
   @debug.assert_eq(buffer.get(0), 0.75)
   @debug.assert_eq(buffer.get(1), 0.75)

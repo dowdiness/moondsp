@@ -42,14 +42,6 @@ pub fn PulseWidth::PulseWidth(width : Double) -> PulseWidth raise DspValueError 
 }
 
 ///|
-/// `PulseWidth(width)` for `width` known to be in [0.01, 0.99], without
-/// raising; aborts otherwise.
-pub fn PulseWidth::from_valid(width : Double) -> PulseWidth {
-  guard is_pulse_width(width) else { abort("not a pulse width") }
-  width_of_turns(width)
-}
-
-///|
 /// Clamp `width` into [0.01, 0.99] for safe real-time pulse-width modulation.
 ///
 /// Non-finite `NaN` maps to `0.5` (symmetric square); `-Inf` and values below
@@ -220,9 +212,9 @@ pub fn BandLimitedOscillator::tick_waveform_offset(
 
 ///|
 /// Fill `output` with samples for the selected `BandLimitedWaveform`.
-pub fn BandLimitedOscillator::process_waveform(
+pub fn BandLimitedOscillator::fill_waveform(
   self : BandLimitedOscillator,
-  output~ : MutArrayView[Float],
+  output : MutArrayView[Float],
   waveform~ : BandLimitedWaveform,
   step~ : PhaseStep,
   pulse_width~ : PulseWidth = PulseWidth::center(),

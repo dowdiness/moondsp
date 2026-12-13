@@ -88,10 +88,10 @@ test "property: static, folded and live two-stage Mix round each sum to binary32
         init=Float::from_double(authored),
       )
       signal.mix_from(
-        @dsp.AudioBuffer::filled(1, init=Float::from_double(small)).as_view(),
+        @dsp.AudioBuffer::filled(1, init=Float::from_double(small)).view(),
       )
       signal.mix_from(
-        @dsp.AudioBuffer::filled(1, init=Float::from_double(last)).as_view(),
+        @dsp.AudioBuffer::filled(1, init=Float::from_double(last)).view(),
       )
       let render = (live : Bool) => {
         let patch : @graph.Patch[Unit] = try! @graph.Patch::build(p => {
@@ -257,8 +257,8 @@ test "prop: a Float filter overflow clears history at both signal boundaries" {
     let filter = @dsp.Biquad()
     filter.configure(
       LowPass,
-      @dsp.CutoffFrequency::from_valid(12000.0, rate),
-      @dsp.QFactor::from_valid(q),
+      @dsp.CutoffFrequency::assume_valid_hz(12000.0, rate),
+      @dsp.QFactor::assume_valid(q),
     )
     let buffer = @dsp.AudioBuffer::filled(1)
     let patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
@@ -272,7 +272,7 @@ test "prop: a Float filter overflow clears history at both signal boundaries" {
     let mut first : Float = 0.0
     for i, x in [loud, loud, 0.0, loud] {
       buffer.set(0, x)
-      filter.process(buffer.mut_view())
+      filter.process_in_place(buffer.mut_view())
       guard dsp.set(Ctl::Param("x", Value), x.to_double()) is Applied else {
         return false
       }

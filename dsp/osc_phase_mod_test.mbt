@@ -174,7 +174,7 @@ fn any_double(bits : UInt64) -> Double {
 }
 
 ///|
-test "prop: PhaseStep::from_valid is PhaseStep for every finite frequency" {
+test "prop: PhaseStep::assume_valid_hz is PhaseStep for every finite frequency" {
   @qc.quick_check_fn(
     fn(bits : (UInt64, UInt64)) {
       let sample_rate = @dsp.SampleRate(any_double(bits.1)) catch {
@@ -182,7 +182,7 @@ test "prop: PhaseStep::from_valid is PhaseStep for every finite frequency" {
       }
       let freq_hz = any_double(bits.0)
       guard @dsp.is_finite(freq_hz) else { return true }
-      (@dsp.PhaseStep::from_valid(freq_hz, sample_rate) ==
+      (@dsp.PhaseStep::assume_valid_hz(freq_hz, sample_rate) ==
       @dsp.PhaseStep::from_hz(freq_hz, sample_rate)) catch {
         _ => false
       }
@@ -192,8 +192,8 @@ test "prop: PhaseStep::from_valid is PhaseStep for every finite frequency" {
 }
 
 ///|
-test "panic PhaseStep::from_valid aborts on a frequency that is not finite" {
-  ignore(@dsp.PhaseStep::from_valid(0.0 / 0.0, @dsp.SampleRate(48000.0)))
+test "panic PhaseStep::assume_valid_hz aborts on a frequency that is not finite" {
+  ignore(@dsp.PhaseStep::assume_valid_hz(0.0 / 0.0, @dsp.SampleRate(48000.0)))
 }
 
 ///|
