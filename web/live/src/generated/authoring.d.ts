@@ -1,7 +1,7 @@
 export type DraftHandle = object;
 export type CatalogHandle = object;
 export function factory_catalog(): CatalogHandle;
-export function factory_recording_seconds(bytes: Uint8Array): number;
+export function factory_recording_info(bytes: Uint8Array): string;
 export function sample_budget(): string;
 export function draft_catalog(draft: DraftHandle): CatalogHandle;
 export function extend_draft_catalog(draft: DraftHandle, catalog: CatalogHandle, refused: (reason: string) => void): void;

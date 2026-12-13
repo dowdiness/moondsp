@@ -1,4 +1,4 @@
-import { factoryFrames, SAMPLE_MAX_FRAMES, SAMPLE_STORE_FRAMES } from "./generated/recorded-samples.js";
+import { factoryScalars, SAMPLE_MAX_FRAMES, SAMPLE_STORE_SCALARS } from "./generated/recorded-samples.js";
 import type { Draft } from "./authoring";
 import type { WorkletMessage } from "./playback-protocol";
 
@@ -184,7 +184,7 @@ export function fitsSelection(
   name: string, buffer: AudioBuffer,
 ): boolean {
   const rate = buffer.sampleRate;
-  let frames = factoryFrames(rate) + buffer.length;
+  let frames = factoryScalars(rate) + buffer.length;
   let retained = buffer.length;
   for (const [key, sample] of samples) {
     if (key === name) continue;
@@ -194,7 +194,7 @@ export function fitsSelection(
     retained += Math.max(current?.length ?? 0, queued);
     frames += Math.max(current?.sampleRate === rate ? current.length : 0, queued);
   }
-  return Math.max(frames, retained) <= SAMPLE_STORE_FRAMES;
+  return Math.max(frames, retained) <= SAMPLE_STORE_SCALARS;
 }
 
 /** One worker per selection: cancellation also releases the decoder's scratch memory. */

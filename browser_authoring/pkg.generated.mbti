@@ -30,7 +30,7 @@ pub fn extend_draft_catalog(@mini.Draft, @sound.Catalog, (String) -> Unit) -> Un
 
 pub fn factory_catalog() -> @sound.Catalog
 
-pub fn factory_recording_seconds(Bytes) -> Double
+pub fn factory_recording_info(Bytes) -> String
 
 pub fn locate_onsets(@mini.Draft, String) -> String
 

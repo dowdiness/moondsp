@@ -20,10 +20,14 @@ pub fn sample_budget() -> String {
 }
 
 ///|
-#export_name("factory_recording_seconds")
-pub fn factory_recording_seconds(bytes : Bytes) -> Double {
+#export_name("factory_recording_info")
+pub fn factory_recording_info(bytes : Bytes) -> String {
   let file = @flac.decode(bytes) catch { error => abort("\{Repr(error)}") }
-  file.frame_count().to_double() / file.sample_rate().to_double()
+  let info : Json = {
+    "seconds": file.frame_count().to_double() / file.sample_rate().to_double(),
+    "channels": file.channels(),
+  }
+  info.stringify()
 }
 
 ///|

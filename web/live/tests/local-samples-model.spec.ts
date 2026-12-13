@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { prepare_recording } from "../src/generated/authoring.js";
-import { factoryFrames, recordedBank, RECORDED_SAMPLES, SAMPLE_MAX_FRAMES, SAMPLE_STORE_FRAMES } from "../src/generated/recorded-samples.js";
+import { factoryScalars, recordedBank, RECORDED_SAMPLES, SAMPLE_MAX_FRAMES, SAMPLE_STORE_SCALARS } from "../src/generated/recorded-samples.js";
 import { Draft } from "../src/authoring";
 import { fitsSelection, ProjectSamples, settleTransfer, type LocalSample } from "../src/local-samples";
 
@@ -60,7 +60,7 @@ test("selection reserves the largest possible winner per name, excluding the rep
     samples.set(name, { name, root: "A4", midi: 69, slot: 11 + samples.size, state: "Loaded", ...recording(name, 1_400_000) });
   }
   const transfers = new Map([["d", { id: 2, recording: recording("e", 500), next: recording("f", 1_440_000) }]]);
-  const free = SAMPLE_STORE_FRAMES - factoryFrames(48000) - 3 * 1_400_000 - 1_440_000;
+  const free = SAMPLE_STORE_SCALARS - factoryScalars(48000) - 3 * 1_400_000 - 1_440_000;
   expect(fitsSelection(samples, transfers, "new", recording("g", free).buffer)).toBe(true);
   expect(fitsSelection(samples, transfers, "new", recording("g", free + 1).buffer)).toBe(false);
   expect(fitsSelection(samples, transfers, "d", recording("g", free + 1).buffer)).toBe(true);
@@ -76,15 +76,16 @@ test("the reserve covers Web Audio resampling, including fractional frame length
       for (const { name } of names) {
         const response = await fetch(`/samples/vcsl/${name}.flac`);
         const audio = await ctx.decodeAudioData(await response.arrayBuffer());
-        lengths.push(audio.length);
+        lengths.push({ frames: audio.length, channels: audio.numberOfChannels });
       }
       return lengths;
     }, { rate, names: bank });
-    for (const [i, { name, frames }] of bank.entries()) {
-      expect(decoded[i], `${name} at ${rate} Hz`).toBeLessThanOrEqual(frames);
+    for (const [i, { name, frames, channels }] of bank.entries()) {
+      expect(decoded[i].frames, `${name} at ${rate} Hz`).toBeLessThanOrEqual(frames);
+      expect(decoded[i].channels).toBe(channels);
     }
     const generated = Math.round(1.5 * rate) + Math.round(0.3 * rate);
-    expect(bank.reduce((sum, entry) => sum + entry.frames, generated)).toBe(factoryFrames(rate));
+    expect(bank.reduce((sum, entry) => sum + entry.frames * entry.channels, generated)).toBe(factoryScalars(rate));
   }
 });
 
@@ -98,7 +99,7 @@ test("factory reserve matches decoded recordings plus ping and burst", () => {
         frames += pcm.length;
       }, reason => { throw new Error(`${name}: ${reason}`); });
     }
-    expect(factoryFrames(rate)).toBe(frames);
-    expect(frames).toBeLessThan(SAMPLE_STORE_FRAMES);
+    expect(factoryScalars(rate)).toBe(frames);
+    expect(frames).toBeLessThan(SAMPLE_STORE_SCALARS);
   }
 });

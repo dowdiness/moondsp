@@ -2,6 +2,6 @@ export function decodeRecordedSample(ctx: BaseAudioContext, name: string, signal
 export function sendSampleBank(
   ctx: BaseAudioContext,
   port: MessagePort,
-  samples: readonly { name: string; slot: number; frames: number }[],
+  samples: readonly { name: string; slot: number; frames: number; channels: 1 | 2 }[],
   signal?: AbortSignal,
 ): Promise<void[]>;

@@ -1,4 +1,4 @@
-// The built-in sample bank's recordings (ADR-0026), served as 48 kHz mono
+// The built-in sample bank's recordings (ADR-0026), served as 48 kHz
 // FLAC files under /samples/vcsl/ (see SOURCE.md there), which
 // `decodeAudioData` decodes and resamples to the context's rate. Which samples
 // are recorded vs generated is defined once in MoonBit (`@score.Sample::source`).
@@ -12,11 +12,21 @@ export async function decodeRecordedSample(ctx, name, signal) {
 }
 
 /** One recording, fetched and decoded in `ctx`, as a `sample-load` message. */
-async function recording(ctx, { name, slot }, signal) {
+async function recording(ctx, { name, slot, channels }, signal) {
   const decoded = await decodeRecordedSample(ctx, name, signal);
-  const data = new Float32Array(decoded.length);
-  decoded.copyFromChannel(data, 0);
-  return { type: "sample-load", channels: 1, slot, data };
+  if (decoded.numberOfChannels !== channels) throw new Error(`Expected ${channels} channels for ${name}, decoded ${decoded.numberOfChannels}`);
+  const data = new Float32Array(decoded.length * channels);
+  if (channels === 1) {
+    decoded.copyFromChannel(data, 0);
+  } else {
+    const left = decoded.getChannelData(0);
+    const right = decoded.getChannelData(1);
+    for (let i = 0; i < decoded.length; i++) {
+      data[2 * i] = left[i];
+      data[2 * i + 1] = right[i];
+    }
+  }
+  return { type: "sample-load", slot, channels, data };
 }
 
 /**
@@ -29,7 +39,7 @@ async function recording(ctx, { name, slot }, signal) {
 export function sendSampleBank(ctx, port, samples, signal) {
   const post = load => port.postMessage(load, [load.data.buffer]);
   // FIFO: reserve the whole bank before any download or local transfer starts.
-  for (const { slot, frames } of samples) port.postMessage({ type: "sample-pending", channels: 1, slot, frames });
+  for (const { slot, frames, channels } of samples) port.postMessage({ type: "sample-pending", slot, frames, channels });
   return Promise.all(samples.map(sample => recording(ctx, sample, signal).then(post, error => {
     port.postMessage({ type: "sample-failed", slot: sample.slot, reason: error instanceof Error ? error.message : String(error) });
   })));
