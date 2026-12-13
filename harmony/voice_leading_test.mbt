@@ -34,11 +34,13 @@ fn is_range(low : Int32, high : Int32) -> Bool {
 }
 
 ///|
-let c_major : @harmony.Chord = @harmony.Chord(@harmony.PitchClass(0), Major)
+fn c_major() -> @harmony.Chord raise @harmony.InvalidChord {
+  @harmony.Chord(@harmony.PitchClass(0), Major)
+}
 
 ///|
 test "C to F keeps C and moves 3 semitones, not 15 for root position" {
-  let c4 = c_major.root_position(4)
+  let c4 = c_major().root_position(4)
   let f_major = @harmony.Chord(@harmony.PitchClass(5), Major)
   let parallel = c4.transition_to(f_major.root_position(4))
   @debug.assert_eq(parallel.displacement, 15)
@@ -66,16 +68,16 @@ test "prop: a pitch range is exactly two notes that do not run backwards" {
 
 ///|
 test "voicings choose inversions by range and bass" {
-  @debug.assert_eq(all_pitches(c_major.voicings(range(60, 72))), [
+  @debug.assert_eq(all_pitches(c_major().voicings(range(60, 72))), [
     [60, 64, 67],
     [64, 67, 72],
   ])
   @debug.assert_eq(
-    all_pitches(c_major.voicings(range(60, 72), bass=@harmony.PitchClass(0))),
+    all_pitches(c_major().voicings(range(60, 72), bass=@harmony.PitchClass(0))),
     [[60, 64, 67]],
   )
   @debug.assert_eq(
-    all_pitches(c_major.voicings(range(48, 72), bass=@harmony.PitchClass(7))),
+    all_pitches(c_major().voicings(range(48, 72), bass=@harmony.PitchClass(7))),
     [[55, 60, 64]],
   )
 }
@@ -86,20 +88,20 @@ test "a bass or omission outside the chord is an error, not an empty result" {
   let g = @harmony.PitchClass(7)
   let midi = range(0, 127)
   @debug.assert_eq(
-    request_error(() => c_major.voicings(midi, bass=d)),
+    request_error(() => (try! c_major()).voicings(midi, bass=d)),
     Some(@harmony.VoicingRequestError::BassNotAChordTone(d)),
   )
   @debug.assert_eq(
-    request_error(() => c_major.voicings(midi, omit=d)),
+    request_error(() => (try! c_major()).voicings(midi, omit=d)),
     Some(@harmony.VoicingRequestError::OmitNotAChordTone(d)),
   )
   @debug.assert_eq(
-    request_error(() => c_major.voicings(midi, bass=g, omit=g)),
+    request_error(() => (try! c_major()).voicings(midi, bass=g, omit=g)),
     Some(@harmony.VoicingRequestError::BassOmitted(g)),
   )
   @debug.assert_eq(
     request_error(() => {
-      c_major.voicings(midi, bass=g, omit=@harmony.PitchClass(4))
+      (try! c_major()).voicings(midi, bass=g, omit=@harmony.PitchClass(4))
     }),
     None,
   )
@@ -108,7 +110,7 @@ test "a bass or omission outside the chord is an error, not an empty result" {
 ///|
 test "drop-2 lowers the second-highest close tone an octave" {
   @debug.assert_eq(
-    all_pitches(c_major.voicings(range(48, 72), spacing=Drop2)),
+    all_pitches(c_major().voicings(range(48, 72), spacing=Drop2)),
     [[48, 55, 64], [52, 60, 67], [55, 64, 72]],
   )
   let g7 = @harmony.Chord(@harmony.PitchClass(7), Dominant7)
@@ -127,11 +129,11 @@ test "drop-2 needs three sounding tones" {
   let midi = range(0, 127)
   // C and E alone have no second-highest tone above the bass to drop.
   @debug.assert_eq(
-    request_error(() => c_major.voicings(midi, omit=g, spacing=Drop2)),
+    request_error(() => (try! c_major()).voicings(midi, omit=g, spacing=Drop2)),
     Some(@harmony.VoicingRequestError::TooFewTonesForDrop2),
   )
   // Close spacing still voices them.
-  @debug.assert_eq(all_pitches(c_major.voicings(range(60, 67), omit=g)), [
+  @debug.assert_eq(all_pitches(c_major().voicings(range(60, 67), omit=g)), [
     [60, 64],
   ])
   // A seventh chord without its fifth keeps three tones to drop from.
@@ -147,13 +149,13 @@ test "drop-2 needs three sounding tones" {
 ///|
 test "a range too narrow for the chord leaves no voicing" {
   // A triad spans at least a fifth.
-  @debug.assert_eq(c_major.voicings(range(60, 66)), [])
-  @debug.assert_eq(c_major.voicings(range(60, 60)), [])
+  @debug.assert_eq(c_major().voicings(range(60, 66)), [])
+  @debug.assert_eq(c_major().voicings(range(60, 60)), [])
   // At the top of MIDI only 120 124 127 fits.
-  @debug.assert_eq(all_pitches(c_major.voicings(range(118, 127))), [
+  @debug.assert_eq(all_pitches(c_major().voicings(range(118, 127))), [
     [120, 124, 127],
   ])
-  @debug.assert_eq(c_major.voicings(range(121, 127)), [])
+  @debug.assert_eq(c_major().voicings(range(121, 127)), [])
 }
 
 ///|

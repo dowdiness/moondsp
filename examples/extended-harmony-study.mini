@@ -1,0 +1,27 @@
+// Extended chord symbols, slash chords, and named-pitch explicit voicings (#621).
+// Compares named-pitch and numeric MIDI explicit voicings side by side alongside
+// the extended harmonic progressions that motivated compact chord notation.
+// Note: named chords and hand-voiced explicit sets represent the same harmony
+// with different voicings/registers; only the numeric and named-pitch explicit
+// sections emit identical MIDI pitches and event spans.
+
+let named_voicing = chord("{C3,Eb3,G3,Bb3,D4} {B2,Eb3,F#3,Bb3,C#4}").slow(2).s("pad");
+let numeric_voicing = chord("{48,51,55,58,62} {47,51,54,58,61}").slow(2).s("pad");
+
+song(
+  bpm(72),
+  section("lydian-cadence", 4, chord("Cm9 Abmaj7#11 Ebmaj7 Fm6").slow(4).s("pad").room(0.5)),
+  section("explicit-named", 2, named_voicing),
+  section("explicit-numeric", 2, numeric_voicing),
+  section("chromatic-mediants", 4, chord("Cm9 Bmaj9 Em9 Abmaj7#11").slow(4).s("piano_c4").room(0.5)),
+  section("line-cliche", 4, chord("Cm9 CmMaj9 Cm6add9 Abmaj7#11").slow(4).s("pad")),
+  section("wide-cycle", 10, chord("Cm9 Abmaj9 Emaj9 Fm9 G7b13").slow(10).s("pad")),
+  section("pedal-slash", 4, chord("Cm9 Fmaj7/C Dbmaj7/C Abmaj7/C").slow(4).s("pad")),
+  part("p1", "lydian-cadence"),
+  part("p2", "explicit-named"),
+  part("p3", "explicit-numeric"),
+  part("p4", "chromatic-mediants"),
+  part("p5", "line-cliche"),
+  part("p6", "wide-cycle"),
+  part("p7", "pedal-slash")
+)

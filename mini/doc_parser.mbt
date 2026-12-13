@@ -193,15 +193,17 @@ pub fn MiniDocBuilder::chord_atom(
   id : @identity.PatternNodeId,
   name : String,
 ) -> Result[ScoreDoc, String] {
-  match @pattern.parse_chord(name) {
-    Some(notes) => {
-      let doc = self.chord_doc_from_notes(id, notes) catch {
-        problem => return Err(problem.to_string())
-      }
-      Ok(doc)
-    }
-    None => Err("unknown chord name '\{name}'")
+  let atom = @pattern.parse_chord_atom(name) catch {
+    err => return Err("invalid chord '\{name}': \{err}")
   }
+  let voicing = atom.voicing() catch {
+    _ => return Err("invalid chord '\{name}': out of MIDI range")
+  }
+  let notes = voicing.pitches().map(pitch => pitch.number())
+  let doc = self.chord_doc_from_notes(id, notes) catch {
+    problem => return Err(problem.to_string())
+  }
+  Ok(doc)
 }
 
 ///|

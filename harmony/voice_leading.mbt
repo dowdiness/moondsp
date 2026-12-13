@@ -57,13 +57,17 @@ pub fn Chord::voicings(
   spacing~ : Spacing = Close,
 ) -> Array[Voicing] raise VoicingRequestError {
   let chord_tones = self.pitch_classes()
-  if bass is Some(tone) && !chord_tones.contains(tone) {
+  let effective_bass = match bass {
+    Some(_) => bass
+    None => self.bass
+  }
+  if effective_bass is Some(tone) && !chord_tones.contains(tone) {
     raise BassNotAChordTone(tone)
   }
   if omit is Some(tone) && !chord_tones.contains(tone) {
     raise OmitNotAChordTone(tone)
   }
-  if bass is Some(tone) && omit == bass {
+  if effective_bass is Some(tone) && omit == effective_bass {
     raise BassOmitted(tone)
   }
   let tones = chord_tones.filter(tone => Some(tone) != omit)
@@ -86,7 +90,8 @@ pub fn Chord::voicings(
         pitches[pitches.length() - 1] <= range.high.number() else {
         continue
       }
-      guard bass is None || bass == Some(PitchClass(pitches[0])) else {
+      guard effective_bass is None ||
+        effective_bass == Some(PitchClass(pitches[0])) else {
         continue
       }
       found.push({ pitches: pitches.map(@pitch.MidiNote::assume_valid), })
