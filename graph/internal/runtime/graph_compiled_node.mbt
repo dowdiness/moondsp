@@ -1,4 +1,12 @@
 ///|
+/// A processor starts with identical histories. Once stereo input can
+/// make them diverge, even a mono input can produce stereo until reset.
+priv enum ChannelHistory {
+  Shared
+  Independent
+}
+
+///|
 /// A node's runtime state. Its parameters are fields of its own, which
 /// `assign` writes and `reset` restores from the values it was compiled with.
 /// Each input is the input's first lane; a node of `channels` reads and
@@ -45,14 +53,24 @@ priv enum CompiledNode {
   )
   Adsr(env~ : Adsr)
   /// One filter per channel.
-  Biquad(input~ : Int32, channels~ : Channels, filters~ : FixedArray[Biquad])
+  Biquad(
+    input~ : Int32,
+    channels~ : Channels,
+    mut history~ : ChannelHistory,
+    filters~ : FixedArray[Biquad],
+  )
   /// One line per channel.
-  Delay(input~ : Int32, channels~ : Channels, lines~ : FixedArray[DelayLine])
-  Gain(input~ : Int32, channels~ : Channels, mut amount~ : Float)
+  Delay(
+    input~ : Int32,
+    channels~ : Channels,
+    mut history~ : ChannelHistory,
+    lines~ : FixedArray[DelayLine],
+  )
+  Gain(input~ : Int32, mut amount~ : Float)
   EnvelopeGain(input~ : Int32, envelope~ : Int32, mut amount~ : Float)
   Mul(left~ : Int32, right~ : Int32)
   Mix(left~ : Int32, right~ : Int32, channels~ : Channels)
-  Clip(input~ : Int32, channels~ : Channels, mut threshold~ : Float)
+  Clip(input~ : Int32, mut threshold~ : Float)
   Output(input~ : Int32, channels~ : Channels)
   Pan(input~ : Int32, mut gains~ : @dsp.StereoGains)
   StereoMixDown(input~ : Int32)
@@ -127,6 +145,7 @@ fn compile_node(
       Biquad(
         input=lanes[0],
         channels~,
+        history=Shared,
         filters=FixedArray::makei(width, _ => Biquad(mode~, cutoff~, q~)),
       )
     }
@@ -134,6 +153,7 @@ fn compile_node(
       Delay(
         input=lanes[0],
         channels~,
+        history=Shared,
         lines=FixedArray::makei(width, _ => {
           delay_line(max_delay, delay_time, feedback, sample_rate)
         }),
@@ -145,11 +165,11 @@ fn compile_node(
         amount=Float::from_double(amount),
       )
     Gain(envelope=None, amount~, ..) =>
-      Gain(input=lanes[0], channels~, amount=Float::from_double(amount))
+      Gain(input=lanes[0], amount=Float::from_double(amount))
     Mul(_) => Mul(left=lanes[0], right=lanes[1])
     Mix(_) => Mix(left=lanes[0], right=lanes[1], channels~)
     Clip(threshold~, ..) =>
-      Clip(input=lanes[0], channels~, threshold=Float::from_double(threshold))
+      Clip(input=lanes[0], threshold=Float::from_double(threshold))
     Output(_) => Output(input=lanes[0], channels~)
     Pan(position~, ..) =>
       Pan(
@@ -319,13 +339,15 @@ fn CompiledNode::reset(
     Noise(noise~, seed~) => noise.reset(seed)
     SamplePlayer(player~, ..) => player.reset()
     Adsr(env~) => env.reset()
-    Biquad(channels~, filters~, ..) => {
+    Biquad(channels~, filters~, ..) as node => {
+      node.history = Shared
       filters[0].reset()
       if channels is Stereo {
         filters[1].reset()
       }
     }
-    Delay(channels~, lines~, ..) => {
+    Delay(channels~, lines~, ..) as node => {
+      node.history = Shared
       lines[0].reset()
       if channels is Stereo {
         lines[1].reset()

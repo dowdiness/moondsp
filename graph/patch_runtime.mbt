@@ -255,6 +255,16 @@ pub fn[K] PatchRuntime::channels(self : PatchRuntime[K]) -> Channels {
 }
 
 ///|
+/// Layout of the last rendered signal, as distinct from the compiled capacity.
+pub fn[K] PatchRuntime::rendered_channels(self : PatchRuntime[K]) -> Channels {
+  match self.swap_state {
+    Some(Crossfade(crossfader~, pending~)) if crossfader.has_output() &&
+      pending.raw.rendered_channels() is Stereo => Stereo
+    _ => self.active.raw.rendered_channels()
+  }
+}
+
+///|
 /// Returns true when a voice using this compiled patch can be safely reclaimed.
 ///
 /// Two-stage check:

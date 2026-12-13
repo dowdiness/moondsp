@@ -230,6 +230,7 @@ pub fn[K] PatchRuntime::process(Self[K]) -> Unit
 pub fn[K] PatchRuntime::process_frames(Self[K], Int32) -> Bool
 pub fn[K : Eq] PatchRuntime::rebind(Self[K], Patch[K]) -> Self[K]
 pub fn[K] PatchRuntime::refused_entry(Self[K]) -> Int32?
+pub fn[K] PatchRuntime::rendered_channels(Self[K]) -> @vocab.Channels
 pub fn[K] PatchRuntime::reset(Self[K]) -> Unit
 pub fn[K] PatchRuntime::restart(Self[K], ControlBatch[K]) -> ControlStatus
 pub fn[K : Eq] PatchRuntime::set(Self[K], K, Double) -> ControlStatus
@@ -274,6 +275,7 @@ pub fn[K] StereoSignal::gain(Self[K], &SettingInput) -> Self[K]
 pub fn[K] StereoSignal::highpass(Self[K], cutoff_hz~ : &SettingInput, q? : &SettingInput) -> Self[K]
 pub fn[K] StereoSignal::lowpass(Self[K], cutoff_hz~ : &SettingInput, q? : &SettingInput) -> Self[K]
 pub fn[K] StereoSignal::mixdown(Self[K]) -> Signal[K]
+pub fn[K] StereoSignal::shaped_by(Self[K], Signal[K], level? : &SettingInput) -> Self[K]
 pub impl[K] Add for StereoSignal[K]
 pub impl[K] Neg for StereoSignal[K]
 pub impl[K] Sub for StereoSignal[K]

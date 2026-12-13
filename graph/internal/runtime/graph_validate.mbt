@@ -7,7 +7,7 @@ fn passed_input(node : DspNode[Int32]) -> Int32? {
     | Clip(input~, ..)
     | Output(input~)
     | Mix(left=input, ..)
-    | Gain(input~, envelope=None, ..) => Some(input)
+    | Gain(input~, ..) => Some(input)
     _ => None
   }
 }

@@ -41,6 +41,24 @@ fn tick_phase_signal(
 }
 
 ///|
+fn ChannelHistory::width(self : ChannelHistory) -> Channels {
+  match self {
+    Shared => Mono
+    Independent => Stereo
+  }
+}
+
+///|
+/// Only the first lane of a mono signal is live, even on a two-lane bus.
+fn right_lane(active : FixedArray[Channels], input : Int32) -> Int32 {
+  if active[input] is Stereo {
+    input + 1
+  } else {
+    input
+  }
+}
+
+///|
 /// Write samples `[from, until)` of the node's lanes, from lane `out`, from
 /// its inputs' lanes over the same samples. Each channel runs through the
 /// mono helper, the left before the right.
@@ -48,6 +66,7 @@ fn CompiledNode::run(
   self : CompiledNode,
   nodes : FixedArray[CompiledNode],
   lanes : FixedArray[AudioBuffer],
+  active : FixedArray[Channels],
   out : Int32,
   from : Int32,
   until : Int32,
@@ -133,59 +152,106 @@ fn CompiledNode::run(
         loop_samples,
       )
     Adsr(env~) => adsr_run(env, lanes[out], from, until)
-    Biquad(input~, channels~, filters~) => {
+    Biquad(input~, filters~, ..) as node => {
+      if node.history is Shared && active[input] is Stereo {
+        filters[1].copy_state_from(filters[0])
+        node.history = Independent
+      }
+      active[out] = node.history.width()
       biquad_run(filters[0], lanes[input], lanes[out], from, until)
-      if channels is Stereo {
-        biquad_run(filters[1], lanes[input + 1], lanes[out + 1], from, until)
+      if node.history is Independent {
+        biquad_run(
+          filters[1],
+          lanes[right_lane(active, input)],
+          lanes[out + 1],
+          from,
+          until,
+        )
       }
     }
-    Delay(input~, channels~, lines~) => {
+    Delay(input~, channels~, lines~, ..) as node => {
       delay_run(lines[0], lanes[input], lanes[out], from, until)
       if channels is Stereo {
-        delay_run(lines[1], lanes[input + 1], lanes[out + 1], from, until)
+        // Keep both delay histories warm: a layout change must never copy a delay line.
+        if active[input] is Stereo {
+          node.history = Independent
+        }
+        active[out] = node.history.width()
+        delay_run(
+          lines[1],
+          lanes[right_lane(active, input)],
+          lanes[out + 1],
+          from,
+          until,
+        )
       }
     }
-    Gain(input~, channels~, amount~) => {
-      gain_run(lanes[input], lanes[out], from, until, amount)
-      if channels is Stereo {
-        gain_run(lanes[input + 1], lanes[out + 1], from, until, amount)
+    Gain(input~, amount~) => {
+      active[out] = active[input]
+      for c in 0..<active[out].width() {
+        gain_run(lanes[input + c], lanes[out + c], from, until, amount)
       }
     }
-    EnvelopeGain(input~, envelope~, amount~) =>
-      envelope_gain_run(
-        lanes[input],
-        lanes[envelope],
-        lanes[out],
-        from,
-        until,
-        amount,
-      )
+    EnvelopeGain(input~, envelope~, amount~) => {
+      active[out] = active[input]
+      for c in 0..<active[out].width() {
+        envelope_gain_run(
+          lanes[input + c],
+          lanes[envelope],
+          lanes[out + c],
+          from,
+          until,
+          amount,
+        )
+      }
+    }
     Mul(left~, right~) =>
       mul_run(lanes[left], lanes[right], lanes[out], from, until)
     Mix(left~, right~, channels~) => {
       mix_run(lanes[left], lanes[right], lanes[out], from, until)
       if channels is Stereo {
-        mix_run(lanes[left + 1], lanes[right + 1], lanes[out + 1], from, until)
+        active[out] = if active[left] is Stereo || active[right] is Stereo {
+          Stereo
+        } else {
+          Mono
+        }
+        if active[out] is Stereo {
+          mix_run(
+            lanes[right_lane(active, left)],
+            lanes[right_lane(active, right)],
+            lanes[out + 1],
+            from,
+            until,
+          )
+        }
       }
     }
-    Clip(input~, channels~, threshold~) => {
-      clip_run(lanes[input], lanes[out], from, until, threshold)
-      if channels is Stereo {
-        clip_run(lanes[input + 1], lanes[out + 1], from, until, threshold)
+    Clip(input~, threshold~) => {
+      active[out] = active[input]
+      for c in 0..<active[out].width() {
+        clip_run(lanes[input + c], lanes[out + c], from, until, threshold)
       }
     }
     Output(input~, channels~) => {
+      active[out] = active[input]
       copy_run(lanes[input], lanes[out], from, until)
       if channels is Stereo {
-        copy_run(lanes[input + 1], lanes[out + 1], from, until)
+        copy_run(lanes[right_lane(active, input)], lanes[out + 1], from, until)
       }
     }
     Pan(input~, gains~) => {
+      active[out] = Stereo
       gain_run(lanes[input], lanes[out], from, until, gains.left)
       gain_run(lanes[input], lanes[out + 1], from, until, gains.right)
     }
     StereoMixDown(input~) =>
-      mixdown_run(lanes[input], lanes[input + 1], lanes[out], from, until)
+      mixdown_run(
+        lanes[input],
+        lanes[right_lane(active, input)],
+        lanes[out],
+        from,
+        until,
+      )
   }
 }
 
@@ -460,10 +526,11 @@ fn CompiledGraph::render(
   let rate = self.compile_sample_rate
   let nodes = self.nodes
   let lanes = self.lanes
+  let active = self.active
   let lane_of = self.lane_of
   let count = nodes.length()
   for k in 0..<per_sample_from {
-    nodes[k].run(nodes, lanes, lane_of[k], 0, n, rate)
+    nodes[k].run(nodes, lanes, active, lane_of[k], 0, n, rate)
   }
   let held = self.held
   let first_tap_lane = lane_of[count]
@@ -479,18 +546,19 @@ fn CompiledGraph::render(
       for t in 0..<taps.length() {
         let source = taps[t]
         while k <= source {
-          nodes[k].run(nodes, lanes, lane_of[k], i, i + 1, rate)
+          nodes[k].run(nodes, lanes, active, lane_of[k], i, i + 1, rate)
           k += 1
         }
         let from = lane_of[source]
         let tap = lane_of[count + t]
         lanes[tap].set(i + 1, lanes[from].get(i))
         if channels[source] is Stereo {
-          lanes[tap + 1].set(i + 1, lanes[from + 1].get(i))
+          active[tap] = Stereo
+          lanes[tap + 1].set(i + 1, lanes[right_lane(active, from)].get(i))
         }
       }
       while k < per_sample_until {
-        nodes[k].run(nodes, lanes, lane_of[k], i, i + 1, rate)
+        nodes[k].run(nodes, lanes, active, lane_of[k], i, i + 1, rate)
         k += 1
       }
     }
@@ -499,7 +567,7 @@ fn CompiledGraph::render(
     held[c] = lanes[first_tap_lane + c].get(n)
   }
   for k in per_sample_until..<count {
-    nodes[k].run(nodes, lanes, lane_of[k], 0, n, rate)
+    nodes[k].run(nodes, lanes, active, lane_of[k], 0, n, rate)
   }
 }
 
@@ -562,7 +630,14 @@ fn CompiledGraph::render_output(
 /// the rest; the count replaced.
 /// Precondition: `0 < n <= lane.length()` (enforced at `render_output`).
 fn sanitize_output(lane : AudioBuffer, n : Int32) -> Int32 {
-  let sanitized = @dsp.sanitize_buffer(lane.mut_view(end=n))
+  // A sliced mutable view here creates a Wasm GC object per output lane.
+  let mut sanitized = 0
+  for i in 0..<n {
+    if !lane.get(i).is_finite() {
+      lane.set(i, 0.0)
+      sanitized += 1
+    }
+  }
   for i in n..<lane.length() {
     lane.set(i, 0.0)
   }

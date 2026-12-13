@@ -838,15 +838,38 @@ pub fn[K] Signal::shaped_by(
   envelope : Signal[K],
   level~ : &SettingInput = 1.0,
 ) -> Signal[K] {
-  guard physical_equal(self.builder, envelope.builder) &&
-    self.id is Some(a) &&
+  let id = self.builder.envelope_gain(self.id, envelope, level)
+  { builder: self.builder, id, }
+}
+
+///|
+fn[K] PatchBuilder::envelope_gain(
+  self : PatchBuilder[K],
+  input : Int32?,
+  envelope : Signal[K],
+  level : &SettingInput,
+) -> Int32? {
+  guard physical_equal(self, envelope.builder) &&
+    input is Some(a) &&
     envelope.id is Some(e) else {
-    return self.builder.fail_signal(CrossBuilderSignal)
+    self.record_error(CrossBuilderSignal)
+    return None
   }
-  let (level_v, level_b) = self.builder.resolve_setting(level, 1.0)
-  let out = self.builder.add_node(EnvelopeGain(a, e, level_v))
-  self.builder.attach_bind(out.id, Gain, level_b)
-  out
+  let (level_v, level_b) = self.resolve_setting(level, 1.0)
+  let out = self.add_node(EnvelopeGain(a, e, level_v))
+  self.attach_bind(out.id, Gain, level_b)
+  out.id
+}
+
+///|
+/// Shape both channels with one envelope.
+pub fn[K] StereoSignal::shaped_by(
+  self : StereoSignal[K],
+  envelope : Signal[K],
+  level~ : &SettingInput = 1.0,
+) -> StereoSignal[K] {
+  let id = self.builder.envelope_gain(self.id, envelope, level)
+  { builder: self.builder, id, }
 }
 
 ///|

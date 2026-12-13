@@ -28,6 +28,10 @@ pub struct CompiledGraph {
   priv right : AudioBuffer
   /// Prebuilt read-only stereo view over `left` and `right` (0-alloc reads).
   priv output_view : @dsp.StereoView
+  /// Current signal layout at each first lane, not processor history.
+  /// Statically mono lanes stay Mono; two-lane buses publish their layout
+  /// on each run, even when only the first lane is live.
+  priv active : FixedArray[Channels]
   /// The samples the last block rendered; 0 after a clear.
   priv mut rendered : Int32
   priv mut last_sanitized_count : Int32
@@ -42,6 +46,11 @@ pub fn CompiledGraph::compile_sample_rate(self : CompiledGraph) -> Double {
 /// The output's channel count.
 pub fn CompiledGraph::channels(self : CompiledGraph) -> Channels {
   self.channels[self.nodes.length() - 1]
+}
+
+///|
+pub fn CompiledGraph::rendered_channels(self : CompiledGraph) -> Channels {
+  self.active[self.lane_of[self.nodes.length() - 1]]
 }
 
 ///|
@@ -145,6 +154,7 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
     left,
     right,
     output_view,
+    active: FixedArray::make(lane_count, Channels::Mono),
     rendered: 0,
     last_sanitized_count: 0,
   }
