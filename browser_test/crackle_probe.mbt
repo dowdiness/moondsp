@@ -590,7 +590,7 @@ fn crackle_probe_validate_inputs(
       return None
     }
   }
-  let step = @moondsp.PhaseStep(freq_hz, sample_rate) catch {
+  let step = @moondsp.PhaseStep::from_hz(freq_hz, sample_rate) catch {
     _ => {
       crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_INVALID_FREQ
       return None
@@ -924,7 +924,7 @@ fn crackle_probe_stream_voice_pool_state(
           pool,
           @moondsp.AudioBuffer::filled(block_size),
           @moondsp.Oscillator(),
-          @moondsp.pan_left_gain(@moondsp.PanPosition::from_valid(0.0)),
+          @moondsp.PanPosition::from_valid(0.0).gains().left,
         ),
       )
     }

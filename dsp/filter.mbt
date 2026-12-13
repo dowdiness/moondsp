@@ -52,32 +52,32 @@ pub struct CutoffFrequency {
 }
 
 ///|
-pub fn CutoffFrequency::CutoffFrequency(
+pub fn CutoffFrequency::hz(
   hz : Double,
   sample_rate : SampleRate,
 ) -> CutoffFrequency raise DspValueError {
-  guard is_cutoff_frequency(hz, sample_rate) else {
+  guard CutoffFrequency::is_valid(hz, sample_rate) else {
     raise InvalidCutoffFrequency(hz)
   }
   { turns: hz / sample_rate.hz(), }
 }
 
 ///|
-/// `CutoffFrequency(hz, sample_rate)` for `hz` known to be in range, without
-/// raising; aborts otherwise.
+/// `CutoffFrequency::hz(hz, sample_rate)` for `hz` known to be in range,
+/// without raising; aborts otherwise.
 pub fn CutoffFrequency::from_valid(
   hz : Double,
   sample_rate : SampleRate,
 ) -> CutoffFrequency {
-  guard is_cutoff_frequency(hz, sample_rate) else {
+  guard CutoffFrequency::is_valid(hz, sample_rate) else {
     abort("not a cutoff frequency")
   }
   { turns: hz / sample_rate.hz(), }
 }
 
 ///|
-/// Whether `CutoffFrequency(hz, sample_rate)` accepts `hz`.
-pub fn is_cutoff_frequency(hz : Double, sample_rate : SampleRate) -> Bool {
+/// Whether `CutoffFrequency::hz(hz, sample_rate)` accepts `hz`.
+pub fn CutoffFrequency::is_valid(hz : Double, sample_rate : SampleRate) -> Bool {
   hz > 0.0 && hz < sample_rate.hz() * 0.5
 }
 
@@ -91,7 +91,7 @@ pub struct QFactor {
 
 ///|
 pub fn QFactor::QFactor(q : Double) -> QFactor raise DspValueError {
-  guard is_q_factor(q) else { raise InvalidQFactor(q) }
+  guard QFactor::is_valid(q) else { raise InvalidQFactor(q) }
   { q, }
 }
 
@@ -99,13 +99,13 @@ pub fn QFactor::QFactor(q : Double) -> QFactor raise DspValueError {
 /// `QFactor(q)` for `q` known to be accepted, without raising; aborts
 /// otherwise.
 pub fn QFactor::from_valid(q : Double) -> QFactor {
-  guard is_q_factor(q) else { abort("not a Q factor") }
+  guard QFactor::is_valid(q) else { abort("not a Q factor") }
   { q, }
 }
 
 ///|
 /// Whether `QFactor(q)` accepts `q`.
-pub fn is_q_factor(q : Double) -> Bool {
+pub fn QFactor::is_valid(q : Double) -> Bool {
   is_finite_positive(q) && is_finite(1.0 / q)
 }
 

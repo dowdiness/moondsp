@@ -7,7 +7,7 @@ pub struct RampTime {
 }
 
 ///|
-pub fn RampTime::RampTime(
+pub fn RampTime::seconds(
   seconds : Double,
   sample_rate : SampleRate,
 ) -> RampTime raise DspValueError {

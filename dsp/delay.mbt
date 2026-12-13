@@ -19,13 +19,13 @@ pub struct DelayLine {
 /// to the capacity, which is at least 1.
 #valtype
 pub struct DelaySamples {
-  priv samples : Int32
-  priv capacity : Int32
+  samples : Int32
+  capacity : Int32
 }
 
 ///|
 pub fn DelaySamples::DelaySamples(
-  samples : Int32,
+  samples~ : Int32,
   capacity~ : Int32,
 ) -> DelaySamples raise DspValueError {
   guard is_delay_samples(samples, capacity) else {
@@ -35,10 +35,10 @@ pub fn DelaySamples::DelaySamples(
 }
 
 ///|
-/// `DelaySamples(samples, capacity~)` for values known to fit, without
+/// `DelaySamples(samples~, capacity~)` for values known to fit, without
 /// raising; aborts otherwise.
 pub fn DelaySamples::from_valid(
-  samples : Int32,
+  samples~ : Int32,
   capacity~ : Int32,
 ) -> DelaySamples {
   guard is_delay_samples(samples, capacity) else {
@@ -64,7 +64,9 @@ pub struct FeedbackAmount {
 pub fn FeedbackAmount::FeedbackAmount(
   amount : Double,
 ) -> FeedbackAmount raise DspValueError {
-  guard is_feedback_amount(amount) else { raise InvalidFeedbackAmount(amount) }
+  guard FeedbackAmount::is_valid(amount) else {
+    raise InvalidFeedbackAmount(amount)
+  }
   { amount, }
 }
 
@@ -72,13 +74,13 @@ pub fn FeedbackAmount::FeedbackAmount(
 /// `FeedbackAmount(amount)` for `amount` known to be in range, without
 /// raising; aborts otherwise.
 pub fn FeedbackAmount::from_valid(amount : Double) -> FeedbackAmount {
-  guard is_feedback_amount(amount) else { abort("not a feedback amount") }
+  guard FeedbackAmount::is_valid(amount) else { abort("not a feedback amount") }
   { amount, }
 }
 
 ///|
 /// Whether `FeedbackAmount(amount)` accepts `amount`.
-pub fn is_feedback_amount(amount : Double) -> Bool {
+pub fn FeedbackAmount::is_valid(amount : Double) -> Bool {
   amount >= -max_feedback_amount() && amount <= max_feedback_amount()
 }
 

@@ -91,7 +91,7 @@ struct Oscillator {
 // This function allocates NOTHING — only reads/writes mut fields and
 // AudioBuffer slots. Labels name all call-site values whose position would
 // otherwise be easy to swap.
-// The phase step is parsed once (`PhaseStep(freq_hz, sample_rate)` raises
+// The phase step is parsed once (`PhaseStep::from_hz(freq_hz, sample_rate)` raises
 // outside its domain), so the loop never checks it.
 pub fn Oscillator::process(
   self : Oscillator,
@@ -178,7 +178,7 @@ phase += freq / sample_rate
 if phase >= 1.0: phase -= 1.0
 ```
 
-`dsp`'s `Oscillator` holds its phase as Q0.32, a `UInt` fraction of a turn that wraps by overflow, and `PhaseStep` as a two's-complement `Int` in [−½, ½) turn (ADR-0044). A step is `freq / sample_rate` truncated toward zero to whole units of 2⁻³² turn, then folded: within one unit, `sample_rate / 2³²` Hz (11.2 µHz at 48 kHz), of the turns asked for, up to one unit slow below half a turn, and zero under one unit. `PhaseStep(freq_hz, sample_rate)` prepares it in `Double`; `PhaseStep::of_float_turns` converts a `Float` on the audio path, where NaN or an infinity is a zero step. The sine is `trig`'s `sine_of_q32`, a binary32 polynomial within 2.1e-7 of `sin`; Saw and Triangle round once to `Float`, within 2⁻²⁵, and Square is exact. A phase offset (`tick_waveform_offset`) converts to Q0.32 as a step does and is read, never stored; a non-finite offset makes that sample NaN. `BandLimitedOscillator` has the same phase, step and offset reads.
+`dsp`'s `Oscillator` holds its phase as Q0.32, a `UInt` fraction of a turn that wraps by overflow, and `PhaseStep` as a two's-complement `Int` in [−½, ½) turn (ADR-0044). A step is `freq / sample_rate` truncated toward zero to whole units of 2⁻³² turn, then folded: within one unit, `sample_rate / 2³²` Hz (11.2 µHz at 48 kHz), of the turns asked for, up to one unit slow below half a turn, and zero under one unit. `PhaseStep::from_hz(freq_hz, sample_rate)` prepares it in `Double`; `PhaseStep::of_float_turns` converts a `Float` on the audio path, where NaN or an infinity is a zero step. The sine is `trig`'s `sine_of_q32`, a binary32 polynomial within 2.1e-7 of `sin`; Saw and Triangle round once to `Float`, within 2⁻²⁵, and Square is exact. A phase offset (`tick_waveform_offset`) converts to Q0.32 as a step does and is read, never stored; a non-finite offset makes that sample NaN. `BandLimitedOscillator` has the same phase, step and offset reads.
 
 The waveform is a function of `phase ∈ [0, 1)`:
 

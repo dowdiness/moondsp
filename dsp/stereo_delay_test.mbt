@@ -139,10 +139,10 @@ test "StereoDelayConfig validates all fields and StereoDelay validates buffer ca
   let nan = 0.0 / 0.0
   let inf = 1.0 / 0.0
   let def = @dsp.StereoDelayConfig::default()
-  assert_eq(def.left_beats(), 0.75)
-  assert_eq(def.right_beats(), 1.0)
-  assert_eq(def.feedback(), 0.42)
-  assert_eq(def.damping(), 0.35)
+  assert_eq(def.left_beats, 0.75)
+  assert_eq(def.right_beats, 1.0)
+  assert_eq(def.feedback, 0.42)
+  assert_eq(def.damping, 0.35)
 
   assert_true(
     (Some(@dsp.StereoDelayConfig(left_beats=0.0)) catch { _ => None }) is None,

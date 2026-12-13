@@ -55,6 +55,7 @@ pub using @dsp {
 
   // DSP primitives — stateless
   type PanPosition,
+  type StereoGains,
 
   // Enums
   type Waveform,
@@ -71,8 +72,6 @@ pub using @dsp {
 
   // Utility functions
   sanitize_buffer,
-  pan_left_gain,
-  pan_right_gain,
 
   // Tagless compositions
   map_bipolar,

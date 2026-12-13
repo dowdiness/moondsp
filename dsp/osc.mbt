@@ -67,7 +67,7 @@ pub struct PhaseStep {
 ///|
 /// The step of `freq_hz` at `sample_rate`: `freq_hz / sample_rate` turns,
 /// prepared in `Double`.
-pub fn PhaseStep::PhaseStep(
+pub fn PhaseStep::from_hz(
   freq_hz : Double,
   sample_rate : SampleRate,
 ) -> PhaseStep raise DspValueError {
@@ -76,7 +76,7 @@ pub fn PhaseStep::PhaseStep(
 }
 
 ///|
-/// `PhaseStep(freq_hz, sample_rate)` for `freq_hz` known to be finite,
+/// `PhaseStep::from_hz(freq_hz, sample_rate)` for `freq_hz` known to be finite,
 /// without raising; aborts otherwise.
 pub fn PhaseStep::from_valid(
   freq_hz : Double,

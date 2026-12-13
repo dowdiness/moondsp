@@ -16,7 +16,7 @@ pub struct SmoothingTime {
 const MIN_SHARE : Float = 5.9604644775390625e-8
 
 ///|
-pub fn SmoothingTime::SmoothingTime(
+pub fn SmoothingTime::seconds(
   seconds : Double,
   sample_rate : SampleRate,
 ) -> SmoothingTime raise DspValueError {
@@ -27,7 +27,7 @@ pub fn SmoothingTime::SmoothingTime(
 }
 
 ///|
-/// `SmoothingTime(seconds, sample_rate)` for `seconds` known to be a
+/// `SmoothingTime::seconds(seconds, sample_rate)` for `seconds` known to be a
 /// smoothing time, without raising; aborts otherwise.
 pub fn SmoothingTime::from_valid(
   seconds : Double,

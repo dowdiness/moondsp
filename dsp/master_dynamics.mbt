@@ -32,12 +32,12 @@ const CLIP_KNEE_SPAN : Double = 0.65
 #valtype
 #derive(Eq, Debug)
 pub struct MasterDynamicsConfig {
-  priv drive : Double
-  priv threshold_db : Double
-  priv ratio : Double
-  priv attack : Double
-  priv release : Double
-  priv makeup_gain_db : Double
+  drive : Double
+  threshold_db : Double
+  ratio : Double
+  attack : Double
+  release : Double
+  makeup_gain_db : Double
 }
 
 ///|
@@ -124,40 +124,6 @@ pub fn MasterDynamicsConfig::default() -> MasterDynamicsConfig {
     release: DEFAULT_RELEASE_SECONDS,
     makeup_gain_db: 0.0,
   }
-}
-
-///|
-pub fn MasterDynamicsConfig::drive(self : MasterDynamicsConfig) -> Double {
-  self.drive
-}
-
-///|
-pub fn MasterDynamicsConfig::threshold_db(
-  self : MasterDynamicsConfig,
-) -> Double {
-  self.threshold_db
-}
-
-///|
-pub fn MasterDynamicsConfig::ratio(self : MasterDynamicsConfig) -> Double {
-  self.ratio
-}
-
-///|
-pub fn MasterDynamicsConfig::attack(self : MasterDynamicsConfig) -> Double {
-  self.attack
-}
-
-///|
-pub fn MasterDynamicsConfig::release(self : MasterDynamicsConfig) -> Double {
-  self.release
-}
-
-///|
-pub fn MasterDynamicsConfig::makeup_gain_db(
-  self : MasterDynamicsConfig,
-) -> Double {
-  self.makeup_gain_db
 }
 
 ///|

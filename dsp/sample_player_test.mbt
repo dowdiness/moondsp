@@ -231,7 +231,7 @@ test "begin and end play a slice forwards and backwards; an empty slice is silen
 test "a slice fraction is from 0 to 1, and a sample number a whole number from 0" {
   let fraction = (value : Double) => {
     (Ok(@dsp.SliceFraction(value)) catch { e => Err(e) }) is Ok(_) &&
-    @dsp.is_slice_fraction(value)
+    @dsp.SliceFraction::is_valid(value)
   }
   for value in [0.0, -0.0, 0.25, 1.0] {
     assert_true(fraction(value))
@@ -240,12 +240,12 @@ test "a slice fraction is from 0 to 1, and a sample number a whole number from 0
     assert_true(
       (Ok(@dsp.SliceFraction(value)) catch { e => Err(e) })
       is Err(InvalidSliceFraction(_)) &&
-      !@dsp.is_slice_fraction(value),
+      !@dsp.SliceFraction::is_valid(value),
     )
   }
   let number = (value : Double) => {
     (Ok(@dsp.SampleNumber(value)) catch { e => Err(e) }) is Ok(_) &&
-    @dsp.is_sample_number(value)
+    @dsp.SampleNumber::is_valid(value)
   }
   for value in [0.0, -0.0, 3.0, 2147483647.0] {
     assert_true(number(value))
@@ -254,7 +254,7 @@ test "a slice fraction is from 0 to 1, and a sample number a whole number from 0
     assert_true(
       (Ok(@dsp.SampleNumber(value)) catch { e => Err(e) })
       is Err(InvalidSampleNumber(_)) &&
-      !@dsp.is_sample_number(value),
+      !@dsp.SampleNumber::is_valid(value),
     )
   }
 }

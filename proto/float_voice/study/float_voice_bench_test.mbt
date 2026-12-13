@@ -134,10 +134,10 @@ test "bench/float_voice/adsr_decaying" (b : @bench.T) {
   // `dsp`'s envelope since #458 stage C1, the candidate below in production.
   let samples = @dsp.SampleRate(1.0)
   let production = @dsp.Adsr(
-    attack=@dsp.StageTime(0.0, samples),
-    decay=@dsp.StageTime(decay, samples),
+    attack=@dsp.StageTime::seconds(0.0, samples),
+    decay=@dsp.StageTime::seconds(decay, samples),
     sustain=@dsp.SustainLevel(0.0),
-    release=@dsp.StageTime(0.0, samples),
+    release=@dsp.StageTime::seconds(0.0, samples),
   )
   let precomputed = @study.AdsrDouble(
     attack=0.0,

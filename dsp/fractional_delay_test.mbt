@@ -5,7 +5,7 @@ fn fractional_delay_line(
   feedback~ : Double = 0.0,
 ) -> @dsp.FractionalDelayLine raise {
   @dsp.FractionalDelayLine(
-    @dsp.FractionalDelaySamples(delay_samples, capacity~),
+    @dsp.FractionalDelaySamples(samples=delay_samples, capacity~),
     feedback=@dsp.FeedbackAmount(feedback),
   )
 }
@@ -16,7 +16,7 @@ fn assert_invalid_fractional_delay(
   capacity : Int32,
 ) -> Unit raise {
   let rejected = try {
-    ignore(@dsp.FractionalDelaySamples(samples, capacity~))
+    ignore(@dsp.FractionalDelaySamples(samples~, capacity~))
     false
   } catch {
     @dsp.DspValueError::InvalidFractionalDelaySamples(_, cap) => cap == capacity
@@ -212,18 +212,24 @@ test "fractional delay validation rejects NaN, Inf, negative, and out-of-range v
   let pos_inf = 1.0 / 0.0
   let neg_inf = -1.0 / 0.0
 
-  assert_false(@dsp.is_fractional_delay_samples(nan, 8))
-  assert_false(@dsp.is_fractional_delay_samples(pos_inf, 8))
-  assert_false(@dsp.is_fractional_delay_samples(neg_inf, 8))
-  assert_false(@dsp.is_fractional_delay_samples(-0.001, 8))
-  assert_false(@dsp.is_fractional_delay_samples(8.001, 8))
-  assert_false(@dsp.is_fractional_delay_samples(0.0, 0))
-  assert_false(@dsp.is_fractional_delay_samples(0.0, -4))
+  assert_false(@dsp.FractionalDelaySamples::is_valid(samples=nan, capacity=8))
+  assert_false(
+    @dsp.FractionalDelaySamples::is_valid(samples=pos_inf, capacity=8),
+  )
+  assert_false(
+    @dsp.FractionalDelaySamples::is_valid(samples=neg_inf, capacity=8),
+  )
+  assert_false(
+    @dsp.FractionalDelaySamples::is_valid(samples=-0.001, capacity=8),
+  )
+  assert_false(@dsp.FractionalDelaySamples::is_valid(samples=8.001, capacity=8))
+  assert_false(@dsp.FractionalDelaySamples::is_valid(samples=0.0, capacity=0))
+  assert_false(@dsp.FractionalDelaySamples::is_valid(samples=0.0, capacity=-4))
 
-  assert_true(@dsp.is_fractional_delay_samples(0.0, 1))
-  assert_true(@dsp.is_fractional_delay_samples(1.0, 1))
-  assert_true(@dsp.is_fractional_delay_samples(3.75, 8))
-  assert_true(@dsp.is_fractional_delay_samples(8.0, 8))
+  assert_true(@dsp.FractionalDelaySamples::is_valid(samples=0.0, capacity=1))
+  assert_true(@dsp.FractionalDelaySamples::is_valid(samples=1.0, capacity=1))
+  assert_true(@dsp.FractionalDelaySamples::is_valid(samples=3.75, capacity=8))
+  assert_true(@dsp.FractionalDelaySamples::is_valid(samples=8.0, capacity=8))
 
   assert_invalid_fractional_delay(nan, 8)
   assert_invalid_fractional_delay(pos_inf, 8)
@@ -277,8 +283,8 @@ test "fractional delay continuous modulation is smooth without integer-step glit
   let sample_rate = @dsp.SampleRate(48000.0)
   let osc = @dsp.Oscillator()
   let lfo = @dsp.Oscillator()
-  let tone_step = @dsp.PhaseStep(220.0, sample_rate)
-  let lfo_step = @dsp.PhaseStep(1.5, sample_rate)
+  let tone_step = @dsp.PhaseStep::from_hz(220.0, sample_rate)
+  let lfo_step = @dsp.PhaseStep::from_hz(1.5, sample_rate)
   let frac = fractional_delay_line(512, 120.0)
   let int_line = delay_line(512, 120)
 
@@ -293,7 +299,10 @@ test "fractional delay continuous modulation is smooth without integer-step glit
     let mod_delay = 120.0 + 40.0 * lfo.tick_sine(step=lfo_step).to_double()
     let y_frac = frac.tick_with_delay(x, mod_delay)
     int_line.set_delay_samples(
-      @dsp.DelaySamples::from_valid(mod_delay.floor().to_int(), capacity=512),
+      @dsp.DelaySamples::from_valid(
+        samples=mod_delay.floor().to_int(),
+        capacity=512,
+      ),
     )
     let y_int = int_line.tick(x)
     if i >= 256 {
@@ -486,11 +495,14 @@ test "property: integer offsets match DelayLine across feedback and reset for au
     let feedback = fb_step.to_double() / 100.0
     let fb = @dsp.FeedbackAmount::from_valid(feedback)
     let int_line = @dsp.DelayLine(
-      @dsp.DelaySamples::from_valid(delay_len, capacity~),
+      @dsp.DelaySamples::from_valid(samples=delay_len, capacity~),
       feedback=fb,
     )
     let frac_line = @dsp.FractionalDelayLine(
-      @dsp.FractionalDelaySamples::from_valid(delay_len.to_double(), capacity~),
+      @dsp.FractionalDelaySamples::from_valid(
+        samples=delay_len.to_double(),
+        capacity~,
+      ),
       feedback=fb,
     )
     let int_ref = new_physical_delay_reference(delay_len, feedback)
@@ -525,7 +537,7 @@ test "property: fractional delay matches unbounded physical reference across wra
     let feedback = fb_step.to_double() / 100.0
     let fb = @dsp.FeedbackAmount::from_valid(feedback)
     let actual = @dsp.FractionalDelayLine(
-      @dsp.FractionalDelaySamples::from_valid(0.0, capacity~),
+      @dsp.FractionalDelaySamples::from_valid(samples=0.0, capacity~),
       feedback=fb,
     )
     let reference = new_physical_fractional_reference(capacity, feedback)
@@ -565,7 +577,7 @@ test "property: arbitrary delay modulation and NaN/Inf always yield finite outpu
     let (raw_cap, pairs) = input
     let capacity = (raw_cap % 16U).reinterpret_as_int() + 1
     let line = @dsp.FractionalDelayLine(
-      @dsp.FractionalDelaySamples::from_valid(0.5, capacity~),
+      @dsp.FractionalDelaySamples::from_valid(samples=0.5, capacity~),
       feedback=@dsp.FeedbackAmount::from_valid(0.5),
     )
     let limit = if pairs.length() > 48 { 48 } else { pairs.length() }

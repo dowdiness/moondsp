@@ -8,7 +8,7 @@ fn pm_rate() -> @dsp.SampleRate raise {
 
 ///|
 fn pm_step(freq_hz : Double) -> @dsp.PhaseStep raise {
-  @dsp.PhaseStep(Float::from_double(freq_hz).to_double(), pm_rate())
+  @dsp.PhaseStep::from_hz(Float::from_double(freq_hz).to_double(), pm_rate())
 }
 
 ///|

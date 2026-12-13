@@ -141,7 +141,7 @@ const MIX_DUCK : UInt32 = 16U
 fn VoiceMixParam::accepts(self : VoiceMixParam, value : Double) -> Bool {
   match self {
     Gain => value >= 0.0 && value <= MAX_FINITE_FLOAT_INPUT
-    Pan => @dsp.is_pan_position(value)
+    Pan => @dsp.PanPosition::is_valid(value)
     ReverbSend | DelaySend | Duck => value >= 0.0 && value <= 1.0
   }
 }
@@ -512,15 +512,15 @@ priv struct VoiceFrame {
 
 ///|
 fn VoiceFrame::default() -> VoiceFrame {
-  let center = @dsp.PanPosition::from_valid(0.0)
+  let gains = @dsp.PanPosition::from_valid(0.0).gains()
   {
     gain: 1.0,
     pan: 0.0,
     reverb_send: 0.0,
     delay_send: 0.0,
     duck: 0.0,
-    pan_left_gain: @dsp.pan_left_gain(center),
-    pan_right_gain: @dsp.pan_right_gain(center),
+    pan_left_gain: gains.left,
+    pan_right_gain: gains.right,
   }
 }
 
@@ -529,9 +529,9 @@ fn VoiceFrame::reset(self : VoiceFrame) -> Unit {
   self.gain = 1.0
   if self.pan != 0.0 {
     self.pan = 0.0
-    let center = @dsp.PanPosition::from_valid(0.0)
-    self.pan_left_gain = @dsp.pan_left_gain(center)
-    self.pan_right_gain = @dsp.pan_right_gain(center)
+    let gains = @dsp.PanPosition::from_valid(0.0).gains()
+    self.pan_left_gain = gains.left
+    self.pan_right_gain = gains.right
   }
   self.reverb_send = 0.0
   self.delay_send = 0.0
@@ -552,9 +552,9 @@ fn VoiceFrame::apply_mask(
   if (mask & MIX_PAN) != 0U {
     if value != self.pan {
       self.pan = value
-      let position = @dsp.PanPosition::from_valid(value)
-      self.pan_left_gain = @dsp.pan_left_gain(position)
-      self.pan_right_gain = @dsp.pan_right_gain(position)
+      let gains = @dsp.PanPosition::from_valid(value).gains()
+      self.pan_left_gain = gains.left
+      self.pan_right_gain = gains.right
     }
   }
   if (mask & MIX_REVERB) != 0U {

@@ -7,7 +7,7 @@
 ///|
 /// `count` samples: at 1 Hz a second is one sample.
 fn samples(count : Int32) -> @dsp.StageTime raise {
-  @dsp.StageTime(count.to_double(), @dsp.SampleRate(1.0))
+  @dsp.StageTime::seconds(count.to_double(), @dsp.SampleRate(1.0))
 }
 
 ///|
@@ -167,7 +167,7 @@ test "a 60 s decay at 32 kHz ends after exactly 1,920,000 samples on 0, within 1
   let ticks_in_decay = 1920000
   let env = @dsp.Adsr(
     attack=samples(0),
-    decay=@dsp.StageTime(60.0, @dsp.SampleRate(32000.0)),
+    decay=@dsp.StageTime::seconds(60.0, @dsp.SampleRate(32000.0)),
     sustain=@dsp.SustainLevel(0.0),
     release=samples(0),
   )
@@ -627,8 +627,8 @@ test "prop: a stage time is accepted exactly when finite, at least 0 and at most
       // round up to it, and one at or below cannot round past it.
       let product = seconds * rate.hz()
       let fits = seconds >= 0.0 && product <= 2147483647.0
-      let accepted = @dsp.is_stage_time(seconds, rate)
-      match (Ok(@dsp.StageTime(seconds, rate)) catch { e => Err(e) }) {
+      let accepted = @dsp.StageTime::is_valid(seconds, rate)
+      match (Ok(@dsp.StageTime::seconds(seconds, rate)) catch { e => Err(e) }) {
         Ok(_) => fits && accepted
         Err(@dsp.InvalidStageTime(rejected)) =>
           !fits && !accepted && rejected.to_string() == seconds.to_string()

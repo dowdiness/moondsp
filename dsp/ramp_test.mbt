@@ -11,7 +11,10 @@ let ramp_rates : Array[Double] = [1.0, 44100.0, 48000.0, 96000.0]
 /// at one of `ramp_rates`, and the samples a ramp of it takes.
 fn ramp_length(bits : UInt64) -> (@dsp.RampTime, Int32) raise {
   let (seconds, rate) = ramp_seconds(bits)
-  (@dsp.RampTime(seconds, rate), @math.ceil(seconds * rate.hz()).to_int())
+  (
+    @dsp.RampTime::seconds(seconds, rate),
+    @math.ceil(seconds * rate.hz()).to_int(),
+  )
 }
 
 ///|
@@ -218,7 +221,7 @@ test "prop: a ramp time is accepted exactly when at least 0 and at most 21474836
       let seconds = any_double(input.0)
       let accepted = seconds >= 0.0 &&
         @math.ceil(seconds * rate.hz()) <= 2147483647.0
-      match (Ok(@dsp.RampTime(seconds, rate)) catch { e => Err(e) }) {
+      match (Ok(@dsp.RampTime::seconds(seconds, rate)) catch { e => Err(e) }) {
         Ok(_) => accepted
         Err(@dsp.InvalidRampTime(rejected)) =>
           !accepted && rejected.to_string() == seconds.to_string()
@@ -254,12 +257,14 @@ test "prop: a ramp time takes its seconds rounded up to whole samples, and from_
 test "a ramp time of 0 or -0 jumps, and 2147483647 samples is the longest" {
   let rate = @dsp.SampleRate(1.0)
   for zero in [0.0, -0.0] {
-    let ramp = @dsp.Ramp(0.0, duration=@dsp.RampTime(zero, rate))
+    let ramp = @dsp.Ramp(0.0, duration=@dsp.RampTime::seconds(zero, rate))
     ramp.set_target(5.0)
     assert_eq(ramp.current(), 5.0)
   }
-  ignore(@dsp.RampTime(2147483647.0, rate))
-  let past = Ok(@dsp.RampTime(2147483648.0, rate)) catch { e => Err(e) }
+  ignore(@dsp.RampTime::seconds(2147483647.0, rate))
+  let past = Ok(@dsp.RampTime::seconds(2147483648.0, rate)) catch {
+    e => Err(e)
+  }
   assert_true(past is Err(@dsp.InvalidRampTime(_)))
 }
 

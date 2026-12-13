@@ -35,8 +35,9 @@ test "voice gain is validated as Double and multiplied with pan as Float" {
   let right = output.right()
   pool.process(output=output.mut_view())
   let centre = @dsp.PanPosition(0.0)
-  assert_eq(left.get(0), Float::from_double(0.1) * @dsp.pan_left_gain(centre))
-  assert_eq(right.get(0), Float::from_double(0.1) * @dsp.pan_right_gain(centre))
+  let centre_gains = centre.gains()
+  assert_eq(left.get(0), Float::from_double(0.1) * centre_gains.left)
+  assert_eq(right.get(0), Float::from_double(0.1) * centre_gains.right)
   // The two adjacent Double controls straddle Float's overflow midpoint.
   let last_finite = 0x1.fffffefffffffp127
   assert_eq(pool.set(handle, Gain, last_finite), Applied)
@@ -142,7 +143,7 @@ test "voice pools refuse stereo templates and keep their own" {
   let output = @dsp.StereoBuffer::filled(4)
   let left = output.left()
   pool.process(output=output.mut_view())
-  let centre = @dsp.pan_left_gain(@dsp.PanPosition(0.0)) * 0.25
+  let centre = @dsp.PanPosition(0.0).gains().left * 0.25
   assert_true(left.all(x => (x - centre).abs() < 0.000001))
 }
 
@@ -585,7 +586,7 @@ test "a chosen voice that stops sounding before its selection applies is refused
   let output = @dsp.StereoBuffer::filled(8)
   let left = output.left()
   pool.process(output=output.mut_view())
-  let centre = @dsp.pan_left_gain(@dsp.PanPosition(0.0))
+  let centre = @dsp.PanPosition(0.0).gains().left
   assert_true(left.all(x => (x - centre).abs() < 0.000001))
   selection.clear()
   @debug.assert_eq(selection.length(), 0)
@@ -641,7 +642,7 @@ test "VoicePool::process guards oversized block sizes with and without sends" {
   let normal_output = @dsp.StereoBuffer::filled(8)
   let normal_left = normal_output.left()
   pool.process(output=normal_output.mut_view())
-  let expected = @dsp.pan_left_gain(@dsp.PanPosition(0.0)) * 0.5
+  let expected = @dsp.PanPosition(0.0).gains().left * 0.5
   assert_true(normal_left.all(x => (x - expected).abs() < 0.000001))
   assert_true(pool.voice_state(handle) is @voice.VoiceState::Active)
 }

@@ -14,12 +14,6 @@ pub fn max_pulse_width() -> Double {
 }
 
 ///|
-/// Whether `PulseWidth(width)` accepts `width`.
-pub fn is_pulse_width(width : Double) -> Bool {
-  width >= min_pulse_width() && width <= max_pulse_width()
-}
-
-///|
 /// Duty cycle for a band-limited pulse oscillator: the share of a turn,
 /// from [0.01, 0.99], where the pulse falls. Held as a Q0.32 fraction of a
 /// turn, as the oscillator's phase is, truncated to whole units (2⁻³²) and
@@ -36,9 +30,15 @@ pub struct PulseWidth {
 }
 
 ///|
+/// Whether `PulseWidth(width)` accepts `width`.
+pub fn PulseWidth::is_valid(width : Double) -> Bool {
+  width >= min_pulse_width() && width <= max_pulse_width()
+}
+
+///|
 /// Construct a validated `PulseWidth` in [0.01, 0.99].
 pub fn PulseWidth::PulseWidth(width : Double) -> PulseWidth raise DspValueError {
-  guard is_pulse_width(width) else { raise InvalidPulseWidth(width) }
+  guard PulseWidth::is_valid(width) else { raise InvalidPulseWidth(width) }
   width_of_turns(width)
 }
 
@@ -46,7 +46,7 @@ pub fn PulseWidth::PulseWidth(width : Double) -> PulseWidth raise DspValueError 
 /// `PulseWidth(width)` for `width` known to be in [0.01, 0.99], without
 /// raising; aborts otherwise.
 pub fn PulseWidth::from_valid(width : Double) -> PulseWidth {
-  guard is_pulse_width(width) else { abort("not a pulse width") }
+  guard PulseWidth::is_valid(width) else { abort("not a pulse width") }
   width_of_turns(width)
 }
 

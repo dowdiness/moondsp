@@ -169,12 +169,8 @@ fn compile_node(
       Clip(input=lanes[0], channels~, threshold=Float::from_double(threshold))
     Output(_) => Output(input=lanes[0], channels~)
     Pan(position~, ..) => {
-      let pan = @dsp.PanPosition::from_valid(position)
-      Pan(
-        input=lanes[0],
-        left_gain=@dsp.pan_left_gain(pan),
-        right_gain=@dsp.pan_right_gain(pan),
-      )
+      let gains = @dsp.PanPosition::from_valid(position).gains()
+      Pan(input=lanes[0], left_gain=gains.left, right_gain=gains.right)
     }
     StereoMixDown(_) => StereoMixDown(input=lanes[0])
   }
@@ -194,7 +190,7 @@ fn delay_samples(
   sample_rate : @dsp.SampleRate,
 ) -> @dsp.DelaySamples {
   @dsp.DelaySamples::from_valid(
-    seconds_to_samples(seconds, sample_rate),
+    samples=seconds_to_samples(seconds, sample_rate),
     capacity=line.max_delay_samples(),
   )
 }
@@ -211,7 +207,7 @@ fn delay_line(
   let capacity = seconds_to_samples(max_delay, sample_rate).max(1)
   DelayLine(
     @dsp.DelaySamples::from_valid(
-      seconds_to_samples(delay_time, sample_rate),
+      samples=seconds_to_samples(delay_time, sample_rate),
       capacity~,
     ),
     feedback=@dsp.FeedbackAmount::from_valid(feedback),
@@ -276,9 +272,9 @@ fn CompiledNode::assign(
     (EnvelopeGain(_) as node, Gain) => node.amount = Float::from_double(value)
     (Clip(_) as node, Threshold) => node.threshold = Float::from_double(value)
     (Pan(_) as node, Position) => {
-      let pan = @dsp.PanPosition::from_valid(value)
-      node.left_gain = @dsp.pan_left_gain(pan)
-      node.right_gain = @dsp.pan_right_gain(pan)
+      let gains = @dsp.PanPosition::from_valid(value).gains()
+      node.left_gain = gains.left
+      node.right_gain = gains.right
     }
     _ => abort("a parameter its node does not have")
   }
