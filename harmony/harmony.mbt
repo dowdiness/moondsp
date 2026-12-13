@@ -383,7 +383,7 @@ fn ChordSlots::intervals(self : ChordSlots) -> Array[Int32] {
 ///|
 fn ChordSlots::resolve(
   quality : ChordQuality,
-  modifiers : Array[ChordModifier],
+  modifiers : ArrayView[ChordModifier],
 ) -> ChordSlots raise InvalidChord {
   let seen : Array[ChordModifier] = []
   let mut slots = ChordSlots::from_quality(quality)
@@ -394,13 +394,14 @@ fn ChordSlots::resolve(
     seen.push(modifier)
     slots = slots.apply(modifier)
   }
-  let seen_pcs = Array::make(12, false)
+  let mut seen_pcs = 0U
   for interval in slots.intervals() {
     let pc = (interval % 12 + 12) % 12
-    if seen_pcs[pc] {
+    let bit = 1U << pc
+    if (seen_pcs & bit) != 0U {
       raise DuplicatePitchClass(pc)
     }
-    seen_pcs[pc] = true
+    seen_pcs = seen_pcs | bit
   }
   slots
 }
@@ -443,11 +444,11 @@ pub fn Chord::Chord(root : PitchClass, quality : ChordQuality) -> Chord {
 pub fn Chord::new(
   root : PitchClass,
   quality : ChordQuality,
-  modifiers~ : Array[ChordModifier] = [],
+  modifiers~ : ArrayView[ChordModifier] = [],
   bass? : PitchClass,
 ) -> Chord raise InvalidChord {
   let slots = ChordSlots::resolve(quality, modifiers)
-  let sorted = modifiers.copy()
+  let sorted = modifiers.to_owned()
   sorted.sort()
   { root, quality, modifiers: sorted, slots, bass, }
 }
@@ -505,35 +506,42 @@ pub fn Key::Key(tonic : PitchClass, mode : Mode) -> Key {
 }
 
 ///|
-let major_scale : Array[Int32] = [0, 2, 4, 5, 7, 9, 11]
+let major_scale : ReadOnlyArray[Int32] = [0, 2, 4, 5, 7, 9, 11]
 
 ///|
-let major_triads : Array[(ChordQuality, Array[ChordModifier])] = [
-  (Major, []),
-  (Minor, []),
-  (Minor, []),
-  (Major, []),
-  (Major, []),
-  (Minor, []),
-  (Diminished, []),
+let half_dim_slots : ChordSlots = ChordSlots::new(
+  Minor3,
+  fifth=Flat5,
+  seventh=10,
+)
+
+///|
+let major_triads : ReadOnlyArray[(ChordQuality, ChordSlots?)] = [
+  (Major, None),
+  (Minor, None),
+  (Minor, None),
+  (Major, None),
+  (Major, None),
+  (Minor, None),
+  (Diminished, None),
 ]
 
 ///|
-let major_sevenths : Array[(ChordQuality, Array[ChordModifier])] = [
-  (Major7, []),
-  (Minor7, []),
-  (Minor7, []),
-  (Major7, []),
-  (Dominant7, []),
-  (Minor7, []),
-  (Minor7, [Alter(Flat5)]),
+let major_sevenths : ReadOnlyArray[(ChordQuality, ChordSlots?)] = [
+  (Major7, None),
+  (Minor7, None),
+  (Minor7, None),
+  (Major7, None),
+  (Dominant7, None),
+  (Minor7, None),
+  (Minor7, Some(half_dim_slots)),
 ]
 
 ///|
 fn Key::diatonic(
   self : Key,
   degree : Int32,
-  specs : Array[(ChordQuality, Array[ChordModifier])],
+  specs : ReadOnlyArray[(ChordQuality, ChordSlots?)],
 ) -> Chord? {
   guard degree >= 1 && degree <= 7 else { return None }
   let (major_tonic, rotation) = match self.mode {
@@ -541,12 +549,13 @@ fn Key::diatonic(
     Minor => (self.tonic.transpose(3), 5)
   }
   let step = (degree - 1 + rotation) % 7
-  let (quality, modifiers) = specs[step]
   let root = major_tonic.transpose(major_scale[step])
-  let chord = Chord::new(root, quality, modifiers~) catch {
-    _ => Chord(root, quality)
+  let (quality, custom_slots) = specs[step]
+  match custom_slots {
+    None => Some(Chord(root, quality))
+    Some(slots) =>
+      Some({ root, quality, modifiers: [Alter(Flat5)], slots, bass: None, })
   }
-  Some(chord)
 }
 
 ///|
