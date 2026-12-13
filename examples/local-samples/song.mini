@@ -1,0 +1,27 @@
+bpm(112);
+delay(0.75, 1, 0.32, 0.46);
+
+let hook = note("A4@2 ~ [E4 G4] B4 C5@2 ~ D5@2 C5 [~ A4] G4 E4@2 ~").slow(2);
+let lead = hook.s("breath").gain(0.56).room(0.18).delay(0.14);
+let cuts = lead.begin("0 0.25 0.5 0.125").end("0.25 0.5 0.75 0.375");
+let back = lead.begin(0.02).end(0.4).speed(-1);
+
+let bells = note("~ C4 E4 ~ ~ B3 ~ G3 ~ G3 B3 ~ D4 ~ ~ B3").slow(2)
+  .s("mbira_b4").gain(0.26).pan(-0.34).room(0.35);
+let low = note("A1@3 E2 ~ A2 ~ E2 G1@3 D2 ~ G2 ~ B1").slow(2)
+  .s("bass").gain(0.38).gate(0.8).duck(0.5);
+let pulse = s("bd ~ ~ bd ~ ~ bd ~").gain(0.48) + s("~ cp ~ cp").gain(0.2);
+let ticks = s("~ hh ~ [hh hh] ~ hh [~ hh] hh").gain(0.09).pan(0.32);
+
+song(
+  section("mist", 2, lead + bells),
+  section("steps", 2, lead + bells + pulse + low),
+  section("glass", 2, cuts + low + pulse + ticks),
+  section("inhale", 2, back + bells + low),
+  section("return", 2, lead + bells + low + pulse + ticks),
+  part("a", "mist"),
+  part("b", "steps"),
+  part("c", "glass"),
+  part("d", "inhale"),
+  part("e", "return")
+)
