@@ -90,10 +90,21 @@ async function sampleLayout(path) {
     String.fromCharCode(...Array.from({length: h.sample_bank_name_length(i)}, (_, j) => h.sample_bank_name_char(i, j))) === "piano_c2");
   assert.notEqual(piano, undefined);
   for (const [, counter] of counters(h)) counter.value = 0n;
-  assert.equal(h.sample_reserve(piano, 2), 0);
-  assert.equal(h.sample_load_begin(piano, 3), 2);
-  assert.equal(h.sample_load_begin(piano, 1), 0);
-  assert.equal(h.sample_load_write(0, 0.5), 0);
+  assert.equal(h.sample_reserve(piano, 2, 3), 2);
+  assert.equal(h.sample_reserve(piano, 2, 2), 0);
+  assert.equal(h.sample_load_begin(piano, 3, 2), 2);
+  assert.equal(h.sample_load_begin(piano, 1, 2), 0);
+  assert.equal(h.sample_load_append(NaN), 3);
+  assert(!h.sample_load_commit());
+  assert.equal(h.sample_load_begin(piano, 1, 1), 0);
+  assert.equal(h.sample_load_append(0.5), 0);
+  assert.equal(h.sample_load_append(0.25), 2);
+  assert(!h.sample_load_commit());
+  assert.equal(h.sample_load_append(0.5), 1);
+  assert.equal(h.sample_load_begin(piano, 1, 2), 0);
+  assert.equal(h.sample_load_append(0.5), 0);
+  assert(!h.sample_load_commit());
+  assert.equal(h.sample_load_append(-0.5), 0);
   assert(h.sample_load_commit());
   for (const size of [1, count, count]) {
     for (let i = 0; i < size; i++) {
@@ -101,11 +112,16 @@ async function sampleLayout(path) {
       assert(h.sample_layout_stage(i, 69));
     }
     assert(h.sample_layout_commit(size));
-    assert.equal(h.sample_load_begin(slot, 1), 0);
-    assert.equal(h.sample_load_write(0, 0.25), 0);
+    assert.equal(h.sample_load_begin(slot, 1, 1), 0);
+    assert.equal(h.sample_load_append(0.25), 0);
     assert(h.sample_load_commit());
   }
-  assert.equal(h.sample_load_begin(slot, 1440001), 2);
+  assert.equal(h.sample_load_begin(slot, 1, 2), 0);
+  assert.equal(h.sample_load_append(0.5), 0);
+  assert.equal(h.sample_load_append(-0.5), 0);
+  assert.equal(h.sample_load_begin(slot, 1, 0), 2);
+  assert(!h.sample_load_commit());
+  assert.equal(h.sample_load_begin(slot, 1440001, 2), 2);
   assert.equal(constructed(h), 0, "worklet sample layout and transfer");
   return counters(h).length;
 }

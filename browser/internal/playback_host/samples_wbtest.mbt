@@ -34,6 +34,7 @@ test "prop: with no store, init_sample_store makes one at a valid rate, with wha
         guard !load_fails else { fail("load refused") }
         ignore(
           store.register(
+            layout=Mono,
             id=ping,
             FixedArray::make(4, Float::from_double(0.5)),
             root_pitch=69.0,
@@ -92,12 +93,11 @@ test "the sampler is silent until its sample commits" {
   // A noise burst.
   let length = 4800
   let mut state = 12345
-  assert_eq(sample_load_begin(ping, length), 0)
-  for offset in 0..<length {
+  assert_eq(sample_load_begin(ping, length, 1), 0)
+  for _ in 0..<length {
     state = (state * 1103515245 + 12345) & 0x7fffffff
     assert_eq(
-      sample_load_write(
-        offset,
+      sample_load_append(
         Float::from_double(state.to_double() / 1073741824.0 - 1.0),
       ),
       0,
@@ -114,25 +114,60 @@ test "the sampler is silent until its sample commits" {
 test "sample loads report the limit they exceed" {
   fresh_store_for_test()
   // The store has room past the bank, but only bank samples load.
-  assert_eq(sample_load_begin(sample_bank_count(), 4), 1)
-  assert_eq(sample_load_begin(1, @sample_bank.MAX_FRAMES + 1), 2)
+  assert_eq(sample_load_begin(sample_bank_count(), 4, 1), 1)
+  assert_eq(sample_load_begin(1, @sample_bank.MAX_FRAMES + 1, 1), 2)
   assert_eq(sample_bank_name(0), "ping")
   assert_eq(sample_bank_name(sample_bank_count()), "")
 }
 
 ///|
-test "sample writes report what refused them" {
+test "stereo reservation and atomic transfer count frames but append scalars" {
+  fresh_store_for_test(capacity=4)
+  let slot = @sound.Catalog::standard().resolve("piano_c2").unwrap().number()
+  assert_eq(sample_reserve(slot, 2, 0), 2)
+  assert_eq(sample_reserve(slot, 3, 2), 3)
+  assert_eq(sample_reserve(slot, 2, 2), 0)
+  for width in [0, 3, -1] {
+    assert_eq(sample_load_begin(slot, 1, 2), 0)
+    assert_eq(sample_load_append(1), 0)
+    assert_eq(sample_load_append(-1), 0)
+    assert_eq(sample_load_begin(slot, 1, width), 2)
+    assert_false(sample_load_commit())
+  }
+  assert_eq(sample_load_begin(slot, 1, 1), 0)
+  assert_eq(sample_load_append(1), 0)
+  assert_eq(sample_load_begin(-1, 1, 1), 1)
+  assert_false(sample_load_commit())
+  assert_eq(sample_load_begin(slot, 2, 2), 0)
+  assert_eq(sample_load_append(1), 0)
+  assert_eq(sample_load_append(-1), 0)
+  assert_eq(sample_load_append(0.5), 0)
+  assert_false(sample_load_commit())
+  assert_false(sample_loaded(slot))
+  assert_eq(sample_load_append(-0.5), 0)
+  assert_true(sample_load_commit())
+  assert_true(sample_loaded(slot))
+  fresh_store_for_test()
+}
+
+///|
+test "refused appends report the reason and cancel the load" {
   host.val = NoStore
-  assert_eq(sample_load_write(0, Float::from_double(0.5)), 4)
+  assert_eq(sample_load_append(0.5), 4)
   fresh_store_for_test()
   let ping = @sound.Catalog::standard().resolve("ping").unwrap().number()
-  assert_eq(sample_load_write(0, Float::from_double(0.5)), 1)
-  assert_eq(sample_load_begin(ping, 4), 0)
-  assert_eq(sample_load_write(4, Float::from_double(0.5)), 2)
-  assert_eq(sample_load_write(-1, Float::from_double(0.5)), 2)
-  assert_eq(sample_load_write(0, Float::from_double(@double.not_a_number)), 3)
-  assert_eq(sample_load_write(0, Float::from_double(@double.infinity)), 3)
-  assert_eq(sample_load_write(0, Float::from_double(0.5)), 0)
+  assert_eq(sample_load_append(0.5), 1)
+  assert_eq(sample_load_begin(ping, 1, 1), 0)
+  assert_eq(sample_load_append(0.5), 0)
+  assert_eq(sample_load_append(0.5), 2)
+  assert_false(sample_load_commit())
+  for invalid in [@double.not_a_number, @double.infinity] {
+    assert_eq(sample_load_begin(ping, 1, 1), 0)
+    assert_eq(sample_load_append(Float::from_double(invalid)), 3)
+    assert_eq(sample_load_append(0.5), 1)
+    assert_false(sample_load_commit())
+  }
+  assert_false(sample_loaded(ping))
   fresh_store_for_test()
 }
 
@@ -140,11 +175,10 @@ test "sample writes report what refused them" {
 /// Load a one-second 440 Hz sine, the bank's `ping` at its root of A4, into
 /// sample number `entry`.
 fn load_sine_for_test(entry : Int32) -> Unit raise {
-  assert_eq(sample_load_begin(entry, 48000), 0)
+  assert_eq(sample_load_begin(entry, 48000, 1), 0)
   for i in 0..<48000 {
     assert_eq(
-      sample_load_write(
-        i,
+      sample_load_append(
         Float::from_double(
           @math.sin(2.0 * @math.PI * 440.0 * i.to_double() / 48000.0),
         ),
@@ -236,7 +270,7 @@ test "ready and playing share one published layout across graph resets" {
   push_playback_char(0x10000)
   assert_false(sample_layout_stage(1, 69))
   assert_false(sample_layout_commit(1))
-  assert_eq(sample_load_begin(slot, 1), 1)
+  assert_eq(sample_load_begin(slot, 1, 1), 1)
   push_playback_char('a'.to_int())
   assert_true(sample_layout_stage(0, 69))
   assert_true(sample_layout_commit(1))
@@ -249,7 +283,7 @@ test "ready and playing share one published layout across graph resets" {
   assert_true(sample_layout_commit(2))
   assert_eq(submit_for_test("s(\"b\")"), 0)
   reset_scheduler_graph()
-  assert_eq(sample_load_begin(slot + 1, 1), 0)
+  assert_eq(sample_load_begin(slot + 1, 1, 1), 0)
   assert_true(init_scheduler_graph_for_test())
   assert_eq(submit_for_test("s(\"a b\")"), 0)
   fresh_store_for_test()
@@ -270,7 +304,7 @@ test "local samples are scoped to the store, and release keeps its own PCM" {
   assert_true(stage(0, "breath"))
   assert_false(stage(1, "bd"))
   assert_false(sample_layout_commit(1))
-  assert_eq(sample_load_begin(slot, 10), 1)
+  assert_eq(sample_load_begin(slot, 10, 1), 1)
   assert_eq(submit_for_test("s(\"breath\")"), 1)
   assert_true(stage(0, "breath"))
   assert_true(sample_layout_commit(1))
@@ -287,14 +321,14 @@ test "local samples are scoped to the store, and release keeps its own PCM" {
   assert_true(stage(0, "breath"))
   assert_true(stage(1, "air"))
   assert_true(sample_layout_commit(2))
-  assert_eq(sample_load_begin(slot, 48000), 0)
-  for i in 0..<48000 {
-    ignore(sample_load_write(i, 0.0))
+  assert_eq(sample_load_begin(slot, 48000, 1), 0)
+  for _ in 0..<48000 {
+    ignore(sample_load_append(0.0))
   }
   assert_true(sample_load_commit())
   render_for_test(4)
   assert_true(output_energy() > 0.0)
-  assert_eq(sample_load_begin(slot, 48000), 3)
+  assert_eq(sample_load_begin(slot, 48000, 1), 3)
   render_for_test(400)
   assert_eq(sample_score_energy("s(\"breath\")"), 0.0)
   // Silence is still a real waveform held by the newly started voice.
@@ -314,10 +348,10 @@ test "loading scans the sampler pool for the waveform a sounding voice plays" {
   fresh_store_for_test(capacity=96000)
   let ping = @sound.Catalog::standard().resolve("ping").unwrap().number()
   let load = () => {
-    let result = sample_load_begin(ping, 48000)
+    let result = sample_load_begin(ping, 48000, 1)
     if result == 0 {
-      for i in 0..<48000 {
-        ignore(sample_load_write(i, Float::from_double(0.5)))
+      for _ in 0..<48000 {
+        ignore(sample_load_append(0.5))
       }
       ignore(sample_load_commit())
     }

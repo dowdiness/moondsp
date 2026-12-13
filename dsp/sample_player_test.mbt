@@ -1,9 +1,32 @@
 ///|
+priv struct TestFrame {
+  left : Float
+  right : Float
+}
+
+///|
+fn sample_frame(
+  player : @dsp.SamplePlayer,
+  number~ : @dsp.SampleNumber,
+  pitch~ : Double,
+  speed~ : Double,
+  begin~ : @dsp.SliceFraction = @dsp.SliceFraction::assume_valid(0),
+  end~ : @dsp.SliceFraction = @dsp.SliceFraction::assume_valid(1),
+  loop_samples~ : Double = 0,
+) -> TestFrame {
+  let block = @dsp.StereoBuffer::filled(1)
+  ignore(
+    player.fill(block, number~, pitch~, speed~, begin~, end~, loop_samples~),
+  )
+  { left: block.left().get(0), right: block.right().get(0), }
+}
+
+///|
 fn sample_test_store() -> @dsp.SampleStore {
-  @dsp.SampleStore(
+  try! @dsp.SampleStore(
     max_entries=4,
-    max_samples_per_entry=16,
-    total_sample_capacity=64,
+    max_frames=FrameCount(16),
+    capacity=ScalarCount(64),
   )
 }
 
@@ -35,19 +58,21 @@ fn sample_test_play(
   begin~ : Double = 0.0,
   end~ : Double = 1.0,
 ) -> Array[Double] raise {
-  let block = @dsp.AudioBuffer::filled(4)
+  let block = @dsp.StereoBuffer::filled(4)
   let played = []
   while played.length() < count {
-    player.fill(
-      block.mut_view(),
+    let layout = player.fill(
+      block,
       number=@dsp.SampleNumber(number),
       pitch~,
       speed~,
       begin=@dsp.SliceFraction(begin),
       end=@dsp.SliceFraction(end),
     )
+    assert_true(layout is Mono)
     for index in 0..<4 {
-      played.push(block.get(index).to_double())
+      assert_eq(block.left().get(index), block.right().get(index))
+      played.push(block.left().get(index).to_double())
     }
   }
   played[:count].to_owned()
@@ -60,7 +85,7 @@ test "a waveform plays unchanged at its root pitch and speed 1, then silence" {
   let waveform = sample_test_waveform(10, index => {
     (index + 1).to_double() / 16.0
   })
-  assert_eq(store.register(id=2, waveform, root_pitch=60.0), None)
+  assert_eq(store.register(layout=Mono, id=2, waveform, root_pitch=60.0), None)
   let played = sample_test_play(@dsp.SamplePlayer(store), 12, number=2.0)
   for index in 0..<10 {
     assert_eq(played[index], waveform[index].to_double())
@@ -72,7 +97,7 @@ test "a waveform plays unchanged at its root pitch and speed 1, then silence" {
 test "speed 2 and a pitch an octave above the root both read every second sample" {
   let store = sample_test_store()
   let waveform = sample_test_waveform(12, index => index.to_double() / 8.0 - 0.5)
-  assert_eq(store.register(id=0, waveform, root_pitch=48.0), None)
+  assert_eq(store.register(layout=Mono, id=0, waveform, root_pitch=48.0), None)
   let expected = [
     waveform[0].to_double(),
     waveform[2].to_double(),
@@ -98,7 +123,7 @@ test "speed 2 and a pitch an octave above the root both read every second sample
 test "half speed interpolates between samples, and a negative speed plays backwards" {
   let store = sample_test_store()
   let waveform = sample_test_waveform(4, index => [1.0, 0.5, -0.5, 0.25][index])
-  assert_eq(store.register(id=1, waveform, root_pitch=60.0), None)
+  assert_eq(store.register(layout=Mono, id=1, waveform, root_pitch=60.0), None)
   let slow = sample_test_play(
     @dsp.SamplePlayer(store),
     8,
@@ -125,18 +150,21 @@ test "property: interpolation chooses the nearest stored neighbor across a binar
     let a = if negative { -low } else { low }
     let b = if negative { -high } else { high }
     let store = sample_test_store()
-    assert_eq(store.register(id=0, [a, b], root_pitch=60.0), None)
+    assert_eq(store.register(layout=Mono, id=0, [a, b], root_pitch=60.0), None)
     let number = @dsp.SampleNumber(0.0)
     for side in [-1, 0, 1] {
       let player = @dsp.SamplePlayer(store)
       let speed = 0.5 + side.to_double() / 268435456.0
-      assert_eq(player.tick(number~, pitch=60.0, speed~), a)
+      assert_eq(sample_frame(player, number~, pitch=60.0, speed~).left, a)
       let expected = if side > 0 || (side == 0 && bits % 2 == 1) {
         b
       } else {
         a
       }
-      assert_eq(player.tick(number~, pitch=60.0, speed~), expected)
+      assert_eq(
+        sample_frame(player, number~, pitch=60.0, speed~).left,
+        expected,
+      )
     }
   })
 }
@@ -148,35 +176,43 @@ test "property: opposite finite peaks interpolate to zero even when their span e
       0x7F000000U | (mantissa & 0x007FFFFFU),
     )
     let store = sample_test_store()
-    assert_eq(store.register(id=0, [-peak, peak], root_pitch=60.0), None)
+    assert_eq(
+      store.register(layout=Mono, id=0, [-peak, peak], root_pitch=60.0),
+      None,
+    )
     let number = @dsp.SampleNumber(0.0)
     let player = @dsp.SamplePlayer(store)
-    assert_eq(player.tick(number~, pitch=60.0, speed=0.5), -peak)
-    assert_eq(player.tick(number~, pitch=60.0, speed=0.5), 0.0)
-    assert_eq(player.tick(number~, pitch=60.0, speed=0.5), peak)
+    assert_eq(sample_frame(player, number~, pitch=60.0, speed=0.5).left, -peak)
+    assert_eq(sample_frame(player, number~, pitch=60.0, speed=0.5).left, 0.0)
+    assert_eq(sample_frame(player, number~, pitch=60.0, speed=0.5).left, peak)
   })
 }
 
 ///|
 test "property: fractional playback retains position across long index boundaries" {
   let length = (1 << 24) + 32
-  let store = @dsp.SampleStore(
+  let store = try! @dsp.SampleStore(
     max_entries=1,
-    max_samples_per_entry=length,
-    total_sample_capacity=length,
+    max_frames=FrameCount(length),
+    capacity=ScalarCount(length),
   )
-  assert_eq(store.begin(id=0, length~, root_pitch=60.0), None)
+  assert_eq(
+    store.begin(layout=Mono, id=0, frames=FrameCount(length), root_pitch=60.0),
+    None,
+  )
   // One shared fixture. Only the two short ramps are read after the seek.
+  let mut next = 0
   for center in [1 << 23, 1 << 24] {
-    for i in 0..<33 {
-      assert_eq(
-        store.write(
-          offset=center - 16 + i,
-          sample=Float::from_double(i.to_double() / 32.0),
-        ),
-        None,
-      )
+    for _ in next..<(center - 16) {
+      ignore(store.append(0))
     }
+    for i in 0..<33 {
+      assert_eq(store.append(Float::from_double(i.to_double() / 32.0)), None)
+    }
+    next = center + 17
+  }
+  for _ in next..<length {
+    ignore(store.append(0))
   }
   assert_true(store.commit())
   let number = @dsp.SampleNumber(0.0)
@@ -186,18 +222,24 @@ test "property: fractional playback retains position across long index boundarie
     let offset = (b % 17).reinterpret_as_int() - 8
     let player = @dsp.SamplePlayer(store)
     ignore(
-      player.tick(number~, pitch=60.0, speed=(center + offset).to_double()),
+      sample_frame(
+        player,
+        number~,
+        pitch=60.0,
+        speed=(center + offset).to_double(),
+      ),
     )
     let quarters = [1, -1, 2, -2][(c % 4).reinterpret_as_int()]
     for frame in 0..<9 {
-      let sample = player.tick(
+      let sample = sample_frame(
+        player,
         number~,
         pitch=60.0,
         speed=quarters.to_double() / 4.0,
       )
       // Count quarter frames in integers; the ramp is exactly representable.
       assert_eq(
-        sample.to_double(),
+        sample.left.to_double(),
         ((16 + offset) * 4 + frame * quarters).to_double() / 128.0,
       )
     }
@@ -209,7 +251,7 @@ test "begin and end play a slice forwards and backwards; an empty slice is silen
   let store = sample_test_store()
   // Values 1 to 8, so each played value names its waveform sample.
   let waveform = sample_test_waveform(8, index => (index + 1).to_double())
-  assert_eq(store.register(id=0, waveform, root_pitch=60.0), None)
+  assert_eq(store.register(layout=Mono, id=0, waveform, root_pitch=60.0), None)
   let play = (begin, end, speed) => {
     sample_test_play(@dsp.SamplePlayer(store), 6, speed~, begin~, end~)
   }
@@ -261,13 +303,13 @@ test "a slice fraction is from 0 to 1, and a sample number a whole number from 0
 
 ///|
 test "a slice bound a rounding error off a whole sample lands on it" {
-  let store = @dsp.SampleStore(
+  let store = try! @dsp.SampleStore(
     max_entries=1,
-    max_samples_per_entry=100,
-    total_sample_capacity=100,
+    max_frames=FrameCount(100),
+    capacity=ScalarCount(100),
   )
   let waveform = sample_test_waveform(100, index => (index + 1).to_double())
-  assert_eq(store.register(id=0, waveform, root_pitch=60.0), None)
+  assert_eq(store.register(layout=Mono, id=0, waveform, root_pitch=60.0), None)
   // 0.07 × 100 is 7.000000000000001 and 0.29 × 100 is 28.999999999999996
   // in doubles; the slice is samples 7 to 28.
   let played = sample_test_play(
@@ -285,7 +327,7 @@ test "a slice bound a rounding error off a whole sample lands on it" {
 test "the slice follows begin and end; a finished player stays silent" {
   let store = sample_test_store()
   let waveform = sample_test_waveform(8, index => (index + 1).to_double())
-  assert_eq(store.register(id=0, waveform, root_pitch=60.0), None)
+  assert_eq(store.register(layout=Mono, id=0, waveform, root_pitch=60.0), None)
   let player = @dsp.SamplePlayer(store)
   let head = sample_test_play(player, 4, end=0.5)
   // A later end moves the slice, not the read position.
@@ -303,7 +345,12 @@ test "the slice follows begin and end; a finished player stays silent" {
 test "a sample number with no waveform plays silence" {
   let store = sample_test_store()
   assert_eq(
-    store.register(id=0, sample_test_waveform(4, _ => 1.0), root_pitch=60.0),
+    store.register(
+      layout=Mono,
+      id=0,
+      sample_test_waveform(4, _ => 1.0),
+      root_pitch=60.0,
+    ),
     None,
   )
   // Unregistered, past the entries, and a context's default store: each
@@ -326,10 +373,10 @@ test "a sounding player keeps its waveform when the store replaces it" {
   let store = sample_test_store()
   let first = sample_test_waveform(8, index => (index + 1).to_double() / 8.0)
   let second = sample_test_waveform(8, index => -(index + 1).to_double() / 8.0)
-  assert_eq(store.register(id=0, first, root_pitch=60.0), None)
+  assert_eq(store.register(layout=Mono, id=0, first, root_pitch=60.0), None)
   let sounding = @dsp.SamplePlayer(store)
   let head = sample_test_play(sounding, 4)
-  assert_eq(store.register(id=0, second, root_pitch=60.0), None)
+  assert_eq(store.register(layout=Mono, id=0, second, root_pitch=60.0), None)
   let tail = sample_test_play(sounding, 4)
   assert_eq([..head, ..tail], sample_test_doubles(first, 8))
   let fresh = sample_test_play(@dsp.SamplePlayer(store), 4)
@@ -341,10 +388,10 @@ test "reset forgets the waveform and the read position" {
   let store = sample_test_store()
   let first = sample_test_waveform(8, index => (index + 1).to_double() / 8.0)
   let second = sample_test_waveform(8, index => -(index + 1).to_double() / 8.0)
-  assert_eq(store.register(id=0, first, root_pitch=60.0), None)
+  assert_eq(store.register(layout=Mono, id=0, first, root_pitch=60.0), None)
   let player = @dsp.SamplePlayer(store)
   ignore(sample_test_play(player, 4))
-  assert_eq(store.register(id=0, second, root_pitch=60.0), None)
+  assert_eq(store.register(layout=Mono, id=0, second, root_pitch=60.0), None)
   player.reset()
   let played = sample_test_play(player, 4)
   assert_eq(played, sample_test_doubles(second, 4))
@@ -352,35 +399,45 @@ test "reset forgets the waveform and the read position" {
 
 ///|
 test "a registration over a limit fails and leaves the store unchanged" {
-  let store = @dsp.SampleStore(
+  let store = try! @dsp.SampleStore(
     max_entries=2,
-    max_samples_per_entry=4,
-    total_sample_capacity=6,
+    max_frames=FrameCount(4),
+    capacity=ScalarCount(6),
   )
   let four = sample_test_waveform(4, _ => 0.5)
   assert_eq(
-    store.register(id=2, four, root_pitch=60.0),
+    store.register(layout=Mono, id=2, four, root_pitch=60.0),
     Some(@dsp.SampleRegistrationError::Limit(Entries)),
   )
   assert_eq(
-    store.register(id=-1, four, root_pitch=60.0),
+    store.register(layout=Mono, id=-1, four, root_pitch=60.0),
     Some(@dsp.SampleRegistrationError::Limit(Entries)),
   )
   assert_eq(
-    store.register(id=0, sample_test_waveform(5, _ => 0.5), root_pitch=60.0),
+    store.register(
+      layout=Mono,
+      id=0,
+      sample_test_waveform(5, _ => 0.5),
+      root_pitch=60.0,
+    ),
     Some(@dsp.SampleRegistrationError::Limit(Length)),
   )
-  assert_eq(store.register(id=0, four, root_pitch=60.0), None)
+  assert_eq(store.register(layout=Mono, id=0, four, root_pitch=60.0), None)
   // Four of six samples are used, so a second waveform of four does not fit.
   assert_eq(
-    store.register(id=1, four, root_pitch=60.0),
+    store.register(layout=Mono, id=1, four, root_pitch=60.0),
     Some(@dsp.SampleRegistrationError::Limit(Memory)),
   )
   assert_true(store.has(id=0))
   assert_true(!store.has(id=1))
   assert_eq(sample_test_play(@dsp.SamplePlayer(store), 4), [0.5, 0.5, 0.5, 0.5])
   assert_eq(
-    store.register(id=1, sample_test_waveform(2, _ => 0.25), root_pitch=60.0),
+    store.register(
+      layout=Mono,
+      id=1,
+      sample_test_waveform(2, _ => 0.25),
+      root_pitch=60.0,
+    ),
     None,
   )
   assert_eq(sample_test_play(@dsp.SamplePlayer(store), 2, number=1.0), [
@@ -390,19 +447,25 @@ test "a registration over a limit fails and leaves the store unchanged" {
 
 ///|
 test "a chunked registration is invisible until commit, and a new begin reuses its memory" {
-  let store = @dsp.SampleStore(
+  let store = try! @dsp.SampleStore(
     max_entries=2,
-    max_samples_per_entry=4,
-    total_sample_capacity=4,
+    max_frames=FrameCount(4),
+    capacity=ScalarCount(4),
   )
-  assert_eq(store.begin(id=0, length=4, root_pitch=60.0), None)
-  assert_eq(store.write(offset=0, sample=1.0), None)
+  assert_eq(
+    store.begin(layout=Mono, id=0, frames=FrameCount(4), root_pitch=60.0),
+    None,
+  )
+  assert_eq(store.append(1.0), None)
   assert_true(!store.has(id=0))
   assert_eq(sample_test_play(@dsp.SamplePlayer(store), 2), [0.0, 0.0])
   // Abandoning the pending waveform frees its four samples.
-  assert_eq(store.begin(id=1, length=4, root_pitch=60.0), None)
-  for offset in 0..<4 {
-    assert_eq(store.write(offset~, sample=0.5), None)
+  assert_eq(
+    store.begin(layout=Mono, id=1, frames=FrameCount(4), root_pitch=60.0),
+    None,
+  )
+  for _ in 0..<4 {
+    assert_eq(store.append(0.5), None)
   }
   assert_true(store.commit())
   assert_true(!store.commit())
@@ -413,48 +476,58 @@ test "a chunked registration is invisible until commit, and a new begin reuses i
 }
 
 ///|
-/// A write of `kind`'s value at `raw_offset` into a waveform of 0.25s, with
-/// its registration pending or committed, is refused exactly without a
-/// pending registration, outside the waveform, or for a non-finite value,
-/// and a refused write changes no sample.
-fn sample_write_refusal(input : (Bool, Int32, Int32, Int32)) -> Bool raise {
-  let (pending, raw_length, raw_offset, kind) = input
+fn sample_append_refusal(input : (Bool, Int32, Int32, Int32)) -> Bool raise {
+  let (pending, raw_length, prefix, kind) = input
   let length = (raw_length & 7) + 1
-  let offset = raw_offset % 12
   let values = [
     0.75, @double.not_a_number, @double.infinity, @double.neg_infinity,
   ]
   let value = Float::from_double(values[kind & 3])
-  let store = @dsp.SampleStore(
+  let store = try! @dsp.SampleStore(
     max_entries=1,
-    max_samples_per_entry=8,
-    total_sample_capacity=8,
+    max_frames=FrameCount(8),
+    capacity=ScalarCount(8),
   )
-  guard store.begin(id=0, length~, root_pitch=60.0) is None else {
+  guard store.begin(
+      layout=Mono,
+      id=0,
+      frames=FrameCount(length),
+      root_pitch=60.0,
+    )
+    is None else {
     return false
   }
-  for index in 0..<length {
-    guard store.write(offset=index, sample=0.25) is None else { return false }
+  let next = if pending { (prefix & 15) % (length + 1) } else { length }
+  for _ in 0..<next {
+    guard store.append(0.25) is None else { return false }
   }
   if !pending {
     guard store.commit() else { return false }
   }
-  let expected : @dsp.SampleWriteError? = if !pending {
+  let expected : @dsp.SampleAppendError? = if !pending {
     Some(NoRegistration)
-  } else if offset < 0 || offset >= length {
-    Some(Offset)
+  } else if next == length {
+    Some(Full)
   } else if (kind & 3) != 0 {
     Some(NotFinite)
   } else {
     None
   }
-  guard store.write(offset~, sample=value) == expected else { return false }
+  guard store.append(value) == expected else { return false }
   if pending {
+    if expected is Some(_) {
+      return store.append(0.25) == Some(NoRegistration) &&
+        !store.commit() &&
+        !store.has(id=0)
+    }
+    for _ in (next + 1)..<length {
+      guard store.append(0.25) is None else { return false }
+    }
     guard store.commit() else { return false }
   }
   let played = sample_test_play(@dsp.SamplePlayer(store), length)
   for index in 0..<length {
-    let written = expected is None && index == offset
+    let written = expected is None && index == next
     guard played[index] == (if written { 0.75 } else { 0.25 }) else {
       return false
     }
@@ -463,10 +536,10 @@ fn sample_write_refusal(input : (Bool, Int32, Int32, Int32)) -> Bool raise {
 }
 
 ///|
-test "prop: a write is refused without a registration, outside the waveform, or for a non-finite value, and changes nothing then" {
+test "prop: a refused append leaves the store idle without changing published samples" {
   @qc.quick_check_fn(
     (input : (Bool, Int32, Int32, Int32)) => {
-      sample_write_refusal(input) catch {
+      sample_append_refusal(input) catch {
         _ => false
       }
     },
@@ -476,25 +549,35 @@ test "prop: a write is refused without a registration, outside the waveform, or 
 
 ///|
 test "a reservation survives abandoned writes and protects a delayed first load from replacement" {
-  let store = @dsp.SampleStore(
+  let store = try! @dsp.SampleStore(
     max_entries=3,
-    max_samples_per_entry=10,
-    total_sample_capacity=10,
+    max_frames=FrameCount(10),
+    capacity=ScalarCount(10),
   )
-  assert_eq(store.reserve(id=0, length=4), None)
+  assert_eq(store.reserve(layout=Mono, id=0, frames=4), None)
   assert_false(store.has(id=0))
-  assert_eq(store.reserve(id=0, length=4), Some(Entries))
-  assert_eq(store.begin(id=0, length=5, root_pitch=60.0), Some(Length))
-  assert_eq(store.begin(id=0, length=4, root_pitch=60.0), None)
-  assert_eq(store.write(offset=0, sample=0.5), None)
+  assert_eq(store.reserve(layout=Mono, id=0, frames=4), Some(Entries))
+  assert_eq(
+    store.begin(layout=Mono, id=0, frames=FrameCount(5), root_pitch=60.0),
+    Some(Length),
+  )
+  assert_eq(
+    store.begin(layout=Mono, id=0, frames=FrameCount(4), root_pitch=60.0),
+    None,
+  )
+  assert_eq(store.append(0.5), None)
   let wave = sample_test_waveform(3, _ => 0.25)
   for id in [1, 2] {
-    assert_eq(store.register(id~, wave, root_pitch=60.0), None)
+    assert_eq(store.register(layout=Mono, id~, wave, root_pitch=60.0), None)
   }
   assert_false(store.has(id=0))
-  assert_eq(store.register(id=1, wave, root_pitch=60.0), Some(Limit(Memory)))
+  assert_eq(
+    store.register(layout=Mono, id=1, wave, root_pitch=60.0),
+    Some(Limit(Memory)),
+  )
   assert_eq(
     store.register(
+      layout=Mono,
       id=0,
       sample_test_waveform(4, _ => @double.not_a_number),
       root_pitch=60.0,
@@ -502,21 +585,24 @@ test "a reservation survives abandoned writes and protects a delayed first load 
     Some(NotFinite),
   )
   assert_false(store.has(id=0))
-  assert_eq(store.register(id=0, wave, root_pitch=60.0), None)
+  assert_eq(store.register(layout=Mono, id=0, wave, root_pitch=60.0), None)
   assert_true(store.has(id=0))
   assert_eq(sample_test_play(@dsp.SamplePlayer(store), 4), [
     0.25, 0.25, 0.25, 0.0,
   ])
   store.scan(() => ())
-  assert_eq(store.begin(id=0, length=3, root_pitch=60.0), Some(Memory))
+  assert_eq(
+    store.begin(layout=Mono, id=0, frames=FrameCount(3), root_pitch=60.0),
+    Some(Memory),
+  )
 }
 
 ///|
 test "a registration with a non-finite sample is refused and leaves nothing pending" {
-  let store = @dsp.SampleStore(
+  let store = try! @dsp.SampleStore(
     max_entries=1,
-    max_samples_per_entry=4,
-    total_sample_capacity=4,
+    max_frames=FrameCount(4),
+    capacity=ScalarCount(4),
   )
   for poison in [@double.not_a_number, @double.infinity, @double.neg_infinity] {
     let data = sample_test_waveform(4, index => {
@@ -527,14 +613,19 @@ test "a registration with a non-finite sample is refused and leaves nothing pend
       }
     })
     assert_eq(
-      store.register(id=0, data, root_pitch=60.0),
+      store.register(layout=Mono, id=0, data, root_pitch=60.0),
       Some(@dsp.SampleRegistrationError::NotFinite),
     )
     assert_true(!store.has(id=0))
     assert_true(!store.commit())
   }
   assert_eq(
-    store.register(id=0, sample_test_waveform(4, _ => 0.5), root_pitch=60.0),
+    store.register(
+      layout=Mono,
+      id=0,
+      sample_test_waveform(4, _ => 0.5),
+      root_pitch=60.0,
+    ),
     None,
   )
   assert_eq(sample_test_play(@dsp.SamplePlayer(store), 4), [0.5, 0.5, 0.5, 0.5])
@@ -557,29 +648,29 @@ fn sample_test_scan(
 test "a replaced waveform's memory is free after a scan finds no player on it" {
   // Room for two waveforms of six: a replacement is written while the
   // waveform it replaces still plays.
-  let store = @dsp.SampleStore(
+  let store = try! @dsp.SampleStore(
     max_entries=1,
-    max_samples_per_entry=6,
-    total_sample_capacity=12,
+    max_frames=FrameCount(6),
+    capacity=ScalarCount(12),
   )
   let first = sample_test_waveform(6, index => (index + 1).to_double())
   let second = sample_test_waveform(6, index => -(index + 1).to_double())
   let third = sample_test_waveform(6, index => (index + 1).to_double() / 8.0)
-  assert_eq(store.register(id=0, first, root_pitch=60.0), None)
+  assert_eq(store.register(layout=Mono, id=0, first, root_pitch=60.0), None)
   let sounding = @dsp.SamplePlayer(store)
   let head = sample_test_play(sounding, 4)
-  assert_eq(store.register(id=0, second, root_pitch=60.0), None)
+  assert_eq(store.register(layout=Mono, id=0, second, root_pitch=60.0), None)
   // The scan finds `first` still playing, so a third waveform has no room.
   sample_test_scan(store, [sounding])
   assert_eq(
-    store.register(id=0, third, root_pitch=60.0),
+    store.register(layout=Mono, id=0, third, root_pitch=60.0),
     Some(@dsp.SampleRegistrationError::Limit(Memory)),
   )
   // The sounding player plays `first` to its end.
   let tail = sample_test_play(sounding, 4)
   assert_eq([..head, ..tail], [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 0.0, 0.0])
   sample_test_scan(store, [sounding])
-  assert_eq(store.register(id=0, third, root_pitch=60.0), None)
+  assert_eq(store.register(layout=Mono, id=0, third, root_pitch=60.0), None)
   assert_eq(
     sample_test_play(@dsp.SamplePlayer(store), 6),
     sample_test_doubles(third, 6),
@@ -591,54 +682,78 @@ test "a replaced waveform's memory is free after a scan finds no player on it" {
 
 ///|
 test "a scan marks copied players, and not reset ones" {
-  let store = @dsp.SampleStore(
+  let store = try! @dsp.SampleStore(
     max_entries=1,
-    max_samples_per_entry=6,
-    total_sample_capacity=12,
+    max_frames=FrameCount(6),
+    capacity=ScalarCount(12),
   )
   let waveform = (sign : Double) => {
     sample_test_waveform(6, index => sign * (index + 1).to_double())
   }
-  assert_eq(store.register(id=0, waveform(1.0), root_pitch=60.0), None)
+  assert_eq(
+    store.register(layout=Mono, id=0, waveform(1.0), root_pitch=60.0),
+    None,
+  )
   let player = @dsp.SamplePlayer(store)
   ignore(sample_test_play(player, 2))
   let copy = @dsp.SamplePlayer(store)
   copy.copy_state_from(player)
-  assert_eq(store.register(id=0, waveform(-1.0), root_pitch=60.0), None)
+  assert_eq(
+    store.register(layout=Mono, id=0, waveform(-1.0), root_pitch=60.0),
+    None,
+  )
   player.reset()
   // The copy still plays the first waveform.
   sample_test_scan(store, [player, copy])
   assert_eq(
-    store.register(id=0, waveform(2.0), root_pitch=60.0),
+    store.register(layout=Mono, id=0, waveform(2.0), root_pitch=60.0),
     Some(@dsp.SampleRegistrationError::Limit(Memory)),
   )
   // The helper plays blocks of 4, so the original stopped after sample 4.
   assert_eq(sample_test_play(copy, 2), [5.0, 6.0])
   copy.reset()
   sample_test_scan(store, [player, copy])
-  assert_eq(store.register(id=0, waveform(2.0), root_pitch=60.0), None)
+  assert_eq(
+    store.register(layout=Mono, id=0, waveform(2.0), root_pitch=60.0),
+    None,
+  )
 }
 
 ///|
 test "freed memory merges with its free neighbours" {
-  let store = @dsp.SampleStore(
+  let store = try! @dsp.SampleStore(
     max_entries=3,
-    max_samples_per_entry=8,
-    total_sample_capacity=8,
+    max_frames=FrameCount(8),
+    capacity=ScalarCount(8),
   )
   let fill = (value : Double, length : Int32) => {
     sample_test_waveform(length, _ => value)
   }
   // Entry 0 at 0–2, entry 1 at 3–5, and 6–7 free.
-  assert_eq(store.register(id=0, fill(1.0, 3), root_pitch=60.0), None)
-  assert_eq(store.register(id=1, fill(2.0, 3), root_pitch=60.0), None)
+  assert_eq(
+    store.register(layout=Mono, id=0, fill(1.0, 3), root_pitch=60.0),
+    None,
+  )
+  assert_eq(
+    store.register(layout=Mono, id=1, fill(2.0, 3), root_pitch=60.0),
+    None,
+  )
   // Entry 0 moves to 6–7, and a scan frees 0–2. Entry 1 moves to 0–1, and a
   // scan frees 3–5, which merges with the free 2 into 2–5.
-  assert_eq(store.register(id=0, fill(3.0, 2), root_pitch=60.0), None)
+  assert_eq(
+    store.register(layout=Mono, id=0, fill(3.0, 2), root_pitch=60.0),
+    None,
+  )
   sample_test_scan(store, [])
-  assert_eq(store.register(id=1, fill(4.0, 2), root_pitch=60.0), None)
+  assert_eq(
+    store.register(layout=Mono, id=1, fill(4.0, 2), root_pitch=60.0),
+    None,
+  )
   sample_test_scan(store, [])
-  assert_eq(store.register(id=2, fill(5.0, 4), root_pitch=60.0), None)
+  assert_eq(
+    store.register(layout=Mono, id=2, fill(5.0, 4), root_pitch=60.0),
+    None,
+  )
   for case in [(0.0, 3.0, 2), (1.0, 4.0, 2), (2.0, 5.0, 4)] {
     let (number, value, length) = case
     let played = sample_test_play(@dsp.SamplePlayer(store), length, number~)
@@ -649,20 +764,25 @@ test "freed memory merges with its free neighbours" {
 ///|
 test "replaced waveforms still playing beyond the block table fail as Memory" {
   // One entry: its waveform and one replaced waveform are guaranteed.
-  let store = @dsp.SampleStore(
+  let store = try! @dsp.SampleStore(
     max_entries=1,
-    max_samples_per_entry=4,
-    total_sample_capacity=400,
+    max_frames=FrameCount(4),
+    capacity=ScalarCount(400),
   )
   let waveform = sample_test_waveform(4, _ => 0.5)
   let players = []
   let mut refused = None
   for _ in 0..<20 {
-    match store.register(id=0, waveform, root_pitch=60.0) {
+    match store.register(layout=Mono, id=0, waveform, root_pitch=60.0) {
       None => {
         let player = @dsp.SamplePlayer(store)
         ignore(
-          player.tick(number=@dsp.SampleNumber(0.0), pitch=60.0, speed=1.0),
+          sample_frame(
+            player,
+            number=@dsp.SampleNumber(0.0),
+            pitch=60.0,
+            speed=1.0,
+          ),
         )
         players.push(player)
       }
@@ -679,25 +799,25 @@ test "replaced waveforms still playing beyond the block table fail as Memory" {
     player.reset()
   }
   sample_test_scan(store, players)
-  assert_eq(store.register(id=0, waveform, root_pitch=60.0), None)
+  assert_eq(store.register(layout=Mono, id=0, waveform, root_pitch=60.0), None)
 }
 
 ///|
 test "a player on a number with no waveform holds no memory and stays silent until its note restarts" {
-  let store = @dsp.SampleStore(
+  let store = try! @dsp.SampleStore(
     max_entries=2,
-    max_samples_per_entry=4,
-    total_sample_capacity=8,
+    max_frames=FrameCount(4),
+    capacity=ScalarCount(8),
   )
   let waveform = sample_test_waveform(4, index => (index + 1).to_double())
-  assert_eq(store.register(id=0, waveform, root_pitch=60.0), None)
+  assert_eq(store.register(layout=Mono, id=0, waveform, root_pitch=60.0), None)
   let waiting = @dsp.SamplePlayer(store)
   assert_eq(sample_test_play(waiting, 4, number=1.0), [0.0, 0.0, 0.0, 0.0])
   // The replaced waveform is free after a scan of the waiting player, so
   // entry 1 fits in its memory.
-  assert_eq(store.register(id=0, waveform, root_pitch=60.0), None)
+  assert_eq(store.register(layout=Mono, id=0, waveform, root_pitch=60.0), None)
   sample_test_scan(store, [waiting])
-  assert_eq(store.register(id=1, waveform, root_pitch=60.0), None)
+  assert_eq(store.register(layout=Mono, id=1, waveform, root_pitch=60.0), None)
   // The player took no waveform at its onset, so it stays silent.
   assert_eq(sample_test_play(waiting, 4, number=1.0), [0.0, 0.0, 0.0, 0.0])
   waiting.reset()
@@ -706,28 +826,39 @@ test "a player on a number with no waveform holds no memory and stays silent unt
 
 ///|
 test "an empty waveform is a committed waveform that plays silence and holds no memory" {
-  let store = @dsp.SampleStore(
+  let store = try! @dsp.SampleStore(
     max_entries=2,
-    max_samples_per_entry=4,
-    total_sample_capacity=4,
+    max_frames=FrameCount(4),
+    capacity=ScalarCount(4),
   )
   let full = sample_test_waveform(4, _ => 0.5)
-  assert_eq(store.register(id=1, full, root_pitch=60.0), None)
-  assert_eq(store.begin(id=0, length=0, root_pitch=60.0), None)
+  assert_eq(store.register(layout=Mono, id=1, full, root_pitch=60.0), None)
+  assert_eq(
+    store.begin(layout=Mono, id=0, frames=FrameCount(0), root_pitch=60.0),
+    None,
+  )
   assert_true(!store.has(id=0))
   // Abandoning a pending empty waveform frees no memory, entry 1's included.
-  assert_eq(store.begin(id=0, length=0, root_pitch=60.0), None)
+  assert_eq(
+    store.begin(layout=Mono, id=0, frames=FrameCount(0), root_pitch=60.0),
+    None,
+  )
   assert_true(store.commit())
   assert_true(store.has(id=0))
   assert_eq(sample_test_play(@dsp.SamplePlayer(store), 2), [0.0, 0.0])
   // Replacing it retires no memory: entry 1 still holds all of it.
   assert_eq(
-    store.register(id=0, sample_test_waveform(0, _ => 0.0), root_pitch=60.0),
+    store.register(
+      layout=Mono,
+      id=0,
+      sample_test_waveform(0, _ => 0.0),
+      root_pitch=60.0,
+    ),
     None,
   )
   sample_test_scan(store, [])
   assert_eq(
-    store.register(id=0, full, root_pitch=60.0),
+    store.register(layout=Mono, id=0, full, root_pitch=60.0),
     Some(@dsp.SampleRegistrationError::Limit(Memory)),
   )
   assert_eq(sample_test_play(@dsp.SamplePlayer(store), 4, number=1.0), [
@@ -769,7 +900,7 @@ test "prop: once pitch and speed give a rate that is not finite, the player is s
   @qc.quick_check_fn(
     (ticks : Array[UInt64]) => {
       let store = sample_test_store()
-      guard store.register(id=0, waveform, root_pitch=60.0) is None else {
+      guard store.register(layout=Mono, id=0, waveform, root_pitch=60.0) is None else {
         return false
       }
       let player = @dsp.SamplePlayer(store)
@@ -778,8 +909,8 @@ test "prop: once pitch and speed give a rate that is not finite, the player is s
         let (pitch, speed) = rate_candidate(bits)
         let rate = @math.pow(2.0, (pitch - 60.0) / 12.0) * speed
         silent = silent || !@dsp.is_finite(rate)
-        let sample = player.tick(number=zero, pitch~, speed~)
-        if silent && sample != 0.0 {
+        let sample = sample_frame(player, number=zero, pitch~, speed~)
+        if silent && (sample.left != 0.0 || sample.right != 0.0) {
           return false
         }
       }
@@ -791,76 +922,111 @@ test "prop: once pitch and speed give a rate that is not finite, the player is s
 
 ///|
 test "a registration refused at its beginning leaves nothing pending either" {
-  let store = @dsp.SampleStore(
+  let store = try! @dsp.SampleStore(
     max_entries=1,
-    max_samples_per_entry=4,
-    total_sample_capacity=8,
+    max_frames=FrameCount(4),
+    capacity=ScalarCount(8),
   )
-  assert_eq(store.begin(id=0, length=4, root_pitch=60.0), None)
   assert_eq(
-    store.register(id=1, sample_test_waveform(4, _ => 0.5), root_pitch=60.0),
+    store.begin(layout=Mono, id=0, frames=FrameCount(4), root_pitch=60.0),
+    None,
+  )
+  assert_eq(
+    store.register(
+      layout=Mono,
+      id=1,
+      sample_test_waveform(4, _ => 0.5),
+      root_pitch=60.0,
+    ),
     Some(@dsp.SampleRegistrationError::Limit(Entries)),
   )
-  assert_eq(
-    store.write(offset=0, sample=0.5),
-    Some(@dsp.SampleWriteError::NoRegistration),
-  )
+  assert_eq(store.append(0.5), Some(@dsp.SampleAppendError::NoRegistration))
   assert_true(!store.commit())
 }
 
 ///|
-test "SampleStore clamps extreme entry counts without Int32 overflow" {
+test "SampleStore rejects invalid budgets before allocating its arena" {
   let exact = @dsp.SampleStore(
     max_entries=65536,
-    max_samples_per_entry=4,
-    total_sample_capacity=4,
+    max_frames=FrameCount(4),
+    capacity=ScalarCount(4),
   )
   assert_eq(exact.entries(), 65536)
-  let over = @dsp.SampleStore(
-    max_entries=65537,
-    max_samples_per_entry=4,
-    total_sample_capacity=4,
-  )
-  assert_eq(over.entries(), 65536)
-  for entries in [536870911, 1073741824, 2147483647] {
-    let store = @dsp.SampleStore(
-      max_entries=entries,
-      max_samples_per_entry=4,
-      total_sample_capacity=4,
+  assert_eq(exact.scalar_capacity().0, 4)
+  for entries in [-1, 65537, 536870911, 1073741824, 2147483647] {
+    try
+      @dsp.SampleStore(
+        max_entries=entries,
+        max_frames=FrameCount(4),
+        capacity=ScalarCount(4),
+      )
+    catch {
+      InvalidEntryCount(n) => assert_eq(n, entries)
+      e => raise e
+    } noraise {
+      _ => fail("invalid entry count accepted")
+    }
+  }
+  try
+    @dsp.SampleStore(
+      max_entries=1,
+      max_frames=FrameCount(-1),
+      capacity=ScalarCount(4),
     )
-    assert_eq(store.entries(), 65536)
-    assert_eq(
-      store.register(id=0, sample_test_waveform(2, _ => 0.5), root_pitch=60.0),
-      None,
+  catch {
+    InvalidFrameLimit(-1) => ()
+    e => raise e
+  } noraise {
+    _ => fail("negative frame limit accepted")
+  }
+  try
+    @dsp.SampleStore(
+      max_entries=1,
+      max_frames=FrameCount(4),
+      capacity=ScalarCount(-1),
     )
-    assert_true(store.has(id=0))
+  catch {
+    InvalidScalarCapacity(-1) => ()
+    e => raise e
+  } noraise {
+    _ => fail("negative capacity accepted")
   }
 }
 
 ///|
 test "SamplePlayer::copy_state_from resets when copying from a different SampleStore" {
-  let large = @dsp.SampleStore(
+  let large = try! @dsp.SampleStore(
     max_entries=4,
-    max_samples_per_entry=16,
-    total_sample_capacity=64,
+    max_frames=FrameCount(16),
+    capacity=ScalarCount(64),
   )
-  let small = @dsp.SampleStore(
+  let small = try! @dsp.SampleStore(
     max_entries=1,
-    max_samples_per_entry=2,
-    total_sample_capacity=4,
+    max_frames=FrameCount(2),
+    capacity=ScalarCount(4),
   )
   assert_eq(
-    large.register(id=0, sample_test_waveform(16, _ => 0.25), root_pitch=60.0),
+    large.register(
+      layout=Mono,
+      id=0,
+      sample_test_waveform(16, _ => 0.25),
+      root_pitch=60.0,
+    ),
     None,
   )
   assert_eq(
-    large.register(id=1, sample_test_waveform(16, _ => 0.75), root_pitch=60.0),
+    large.register(
+      layout=Mono,
+      id=1,
+      sample_test_waveform(16, _ => 0.75),
+      root_pitch=60.0,
+    ),
     None,
   )
   let source = @dsp.SamplePlayer(large)
   // Bind source to entry 1 (start offset 16, length 16, block > 0), well outside `small`.
   assert_eq(
-    source.tick(number=@dsp.SampleNumber(1.0), pitch=60.0, speed=1.0),
+    sample_frame(source, number=@dsp.SampleNumber(1.0), pitch=60.0, speed=1.0).left,
     0.75,
   )
   let dest = @dsp.SamplePlayer(small)
@@ -868,13 +1034,14 @@ test "SamplePlayer::copy_state_from resets when copying from a different SampleS
   // Must not panic on out-of-bounds memory or block access.
   sample_test_scan(small, [dest])
   assert_eq(
-    dest.tick(number=@dsp.SampleNumber(0.0), pitch=60.0, speed=1.0),
+    sample_frame(dest, number=@dsp.SampleNumber(0.0), pitch=60.0, speed=1.0).left,
     0.0,
   )
   // Copying from a different store resets `dest` so stale playback state and
   // retired block pins are cleared.
   assert_eq(
     small.register(
+      layout=Mono,
       id=0,
       sample_test_waveform(2, i => (i + 1).to_double()),
       root_pitch=60.0,
@@ -883,11 +1050,12 @@ test "SamplePlayer::copy_state_from resets when copying from a different SampleS
   )
   dest.reset()
   assert_eq(
-    dest.tick(number=@dsp.SampleNumber(0.0), pitch=60.0, speed=1.0),
+    sample_frame(dest, number=@dsp.SampleNumber(0.0), pitch=60.0, speed=1.0).left,
     1.0,
   )
   assert_eq(
     small.register(
+      layout=Mono,
       id=0,
       sample_test_waveform(2, i => -(i + 1).to_double()),
       root_pitch=60.0,
@@ -899,6 +1067,7 @@ test "SamplePlayer::copy_state_from resets when copying from a different SampleS
   sample_test_scan(small, [dest])
   assert_eq(
     small.register(
+      layout=Mono,
       id=0,
       sample_test_waveform(2, i => (i + 3).to_double()),
       root_pitch=60.0,
@@ -907,7 +1076,7 @@ test "SamplePlayer::copy_state_from resets when copying from a different SampleS
   )
   // Next tick binds fresh to the latest waveform rather than resuming the old one.
   assert_eq(
-    dest.tick(number=@dsp.SampleNumber(0.0), pitch=60.0, speed=1.0),
+    sample_frame(dest, number=@dsp.SampleNumber(0.0), pitch=60.0, speed=1.0).left,
     3.0,
   )
 }
@@ -917,7 +1086,7 @@ test "loop_samples stretches and compresses playback rate and composes with spee
   let store = sample_test_store()
   // 8-sample ramp 1..8
   let waveform = sample_test_waveform(8, index => (index + 1).to_double())
-  assert_eq(store.register(id=0, waveform, root_pitch=60.0), None)
+  assert_eq(store.register(layout=Mono, id=0, waveform, root_pitch=60.0), None)
   let number = @dsp.SampleNumber(0.0)
   let play = (
     frames : Int32,
@@ -926,11 +1095,9 @@ test "loop_samples stretches and compresses playback rate and composes with spee
     pitch : Double,
   ) => {
     let player = @dsp.SamplePlayer(store)
-    let out = []
-    for _ in 0..<frames {
-      out.push(player.tick(number~, pitch~, speed~, loop_samples~).to_double())
-    }
-    out
+    let block = @dsp.StereoBuffer::filled(frames)
+    ignore(player.fill(block, number~, pitch~, speed~, loop_samples~))
+    Array::makei(frames, i => block.left().get(i).to_double())
   }
   // 8-sample waveform stretched to 16 samples -> rate = 0.5
   let stretched = play(6, 16.0, 1.0, 60.0)

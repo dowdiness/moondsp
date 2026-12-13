@@ -1,6 +1,6 @@
 ///|
-/// Default host budget in mono frames, independent of the DSP's configurable store.
-pub const STORE_FRAMES : Int32 = 8_388_608
+/// Arena capacity in Float values, including pending and retired blocks.
+pub const STORE_SCALARS : Int32 = 8_388_608
 
 ///|
 pub const MAX_FRAMES : Int32 = 1_440_000

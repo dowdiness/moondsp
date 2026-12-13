@@ -79,13 +79,8 @@ pub fn SliceFraction::is_valid(fraction : Double) -> Bool {
 /// replaced waveform's memory while the player reads it.
 pub struct SamplePlayer {
   priv store : SampleStore
-  priv mut bound : Bool
+  priv mut binding : SampleBinding
   priv mut number : Int32
-  priv mut start : Int32
-  /// The store block of its waveform, `None` when it holds no memory.
-  priv mut block : Int32?
-  /// 0 when it has no waveform.
-  priv mut length : Int32
   /// The `begin` and `end` fractions the slice was computed from.
   priv mut begin : Double
   priv mut end : Double
@@ -93,55 +88,37 @@ pub struct SamplePlayer {
   /// Empty when `last < first`.
   priv mut first : Int32
   priv mut last : Int32
-  priv mut root : Double
   priv mut position : Double
-  /// Whether `rate` was computed from `pitch`, `speed`, `loop_samples` and root.
-  priv mut rate_known : Bool
-  priv mut pitch : Double
-  priv mut speed : Double
-  priv mut loop_samples : Double
-  /// Waveform samples advanced per output sample.
-  priv mut rate : Double
+  priv cache : PlaybackRate
+}
+
+///|
+priv struct PlaybackRate {
+  mut pitch : Double
+  mut speed : Double
+  mut loop_samples : Double
+  mut rate : Double
 }
 
 ///|
 pub fn SamplePlayer::SamplePlayer(store : SampleStore) -> SamplePlayer {
   {
     store,
-    bound: false,
+    binding: Unbound,
     number: 0,
-    start: 0,
-    block: None,
-    length: 0,
     begin: 0.0,
     end: 1.0,
     first: 0,
     last: -1,
-    root: 0.0,
     position: 0.0,
-    rate_known: false,
-    pitch: 0.0,
-    speed: 0.0,
-    loop_samples: 0.0,
-    rate: 0.0,
+    cache: { pitch: 0.0, speed: 0.0, loop_samples: 0.0, rate: 0.0, },
   }
 }
 
 ///|
 /// Forget the waveform and the read position.
 pub fn SamplePlayer::reset(self : SamplePlayer) -> Unit {
-  self.bound = false
-  self.block = None
-  self.number = 0
-  self.start = 0
-  self.length = 0
-  self.first = 0
-  self.last = -1
-  self.root = 0.0
-  self.position = 0.0
-  self.rate_known = false
-  self.loop_samples = 0.0
-  self.rate = 0.0
+  self.binding = Unbound
 }
 
 ///|
@@ -158,87 +135,25 @@ pub fn SamplePlayer::copy_state_from(
     self.reset()
     return
   }
-  self.bound = source.bound
+  self.binding = source.binding
   self.number = source.number
-  self.block = source.block
-  self.start = source.start
-  self.length = source.length
   self.begin = source.begin
   self.end = source.end
   self.first = source.first
   self.last = source.last
-  self.root = source.root
   self.position = source.position
-  self.rate_known = source.rate_known
-  self.pitch = source.pitch
-  self.speed = source.speed
-  self.loop_samples = source.loop_samples
-  self.rate = source.rate
-}
-
-///|
-fn SamplePlayer::bind(
-  self : SamplePlayer,
-  number : Int32,
-  speed : Double,
-  begin : Double,
-  end : Double,
-) -> Unit {
-  let store = self.store
-  self.bound = true
-  self.number = number
-  if number < store.lengths.length() && store.lengths[number] is Some(length) {
-    self.block = store.blocks[number]
-    self.start = store.starts[number]
-    self.length = length
-    self.root = store.roots[number]
-  } else {
-    self.block = None
-    self.start = 0
-    self.length = 0
-    self.root = 0.0
-  }
-  self.slice(begin, end)
-  self.position = if speed < 0.0 {
-    self.last.to_double()
-  } else {
-    self.first.to_double()
-  }
-
-  // The root may differ, so the next tick recomputes the rate.
-  self.rate_known = false
-}
-
-///|
-/// Play waveform samples from `begin × length` up to, not including,
-/// `end × length`, each rounded to the nearest sample.
-fn SamplePlayer::slice(
-  self : SamplePlayer,
-  begin : Double,
-  end : Double,
-) -> Unit {
-  self.begin = begin
-  self.end = end
-  self.first = slice_bound(begin, self.length)
-  self.last = slice_bound(end, self.length) - 1
-}
-
-///|
-/// End playback by letting go of the waveform: once no scan marks it, its
-/// memory may hold another one.
-fn SamplePlayer::finish(self : SamplePlayer) -> Unit {
-  self.block = None
-  self.length = 0
-  self.first = 0
-  self.last = -1
+  self.cache.pitch = source.cache.pitch
+  self.cache.speed = source.cache.speed
+  self.cache.loop_samples = source.cache.loop_samples
+  self.cache.rate = source.cache.rate
 }
 
 ///|
 /// Mark the waveform this player holds in a scan of its store
-/// (`SampleStore::begin_scan`).
+/// (`SampleStore::scan`).
 pub fn SamplePlayer::mark_samples(self : SamplePlayer) -> Unit {
-  if self.block is Some(block) {
-    self.store.mark(block)
+  if self.binding is Bound(id) {
+    self.store.blocks[id.0].marked = true
   }
 }
 
@@ -249,90 +164,155 @@ fn slice_bound(fraction : Double, length : Int32) -> Int32 {
 }
 
 ///|
-/// The next sample of sample `number` at MIDI pitch `pitch`, times `speed`,
-/// read from the read position with linear interpolation. A waveform plays at
-/// its recorded rate at its root pitch and speed 1; a negative speed plays
-/// backwards. Only the slice from `begin` to `end` plays. Outside the slice,
-/// or for a number the store has no waveform for yet (ADR-0026 Decision 5),
-/// it is 0, and once the read position leaves the slice, or `pitch` and
-/// `speed` give a rate that is not finite, it stays 0.
-pub fn SamplePlayer::tick(
-  self : SamplePlayer,
-  number~ : SampleNumber,
-  pitch~ : Double,
-  speed~ : Double,
-  begin~ : SliceFraction = { fraction: 0.0, },
-  end~ : SliceFraction = { fraction: 1.0, },
-  loop_samples~ : Double = 0.0,
-) -> Float {
-  let begin = begin.fraction
-  let end = end.fraction
-  if !self.bound || self.number != number.entry {
-    self.bind(number.entry, speed, begin, end)
-  } else if begin != self.begin || end != self.end {
-    self.slice(begin, end)
-  }
-  if !self.rate_known ||
+fn PlaybackRate::resolve(
+  self : PlaybackRate,
+  block : SampleBlock,
+  changed : Bool,
+  pitch : Double,
+  speed : Double,
+  loop_samples : Double,
+) -> Double {
+  if changed ||
     pitch != self.pitch ||
     speed != self.speed ||
     loop_samples != self.loop_samples {
-    self.rate_known = true
     let loop_scale = if loop_samples > 0.0 && is_finite(loop_samples) {
-      self.length.to_double() / loop_samples
+      block.frames.0.to_double() / loop_samples
     } else {
       1.0
     }
-    let rate = loop_scale * @math.pow(2.0, (pitch - self.root) / 12.0) * speed
+    self.rate = loop_scale * @math.pow(2.0, (pitch - block.root) / 12.0) * speed
     self.pitch = pitch
     self.speed = speed
     self.loop_samples = loop_samples
-    if is_finite(rate) {
-      self.rate = rate
-    } else {
-      self.finish()
-    }
   }
-  let position = self.position
-  guard position >= self.first.to_double() && position <= self.last.to_double() else {
-    self.finish()
-    return 0.0
-  }
-  let memory = self.store.memory
-  let whole = position.to_int()
-  let fraction = position - whole.to_double()
-  let current = memory[self.start + whole]
-  self.position = position + self.rate
+  self.rate
+}
+
+///|
+fn interpolate_sample(
+  memory : FixedArray[Float],
+  index : Int32,
+  stride : Int32,
+  fraction : Double,
+) -> Float {
+  let current = memory[index]
   if fraction == 0.0 {
     current
   } else {
     // A fractional position at most `last` lies before the slice's last
     // sample, which lies in the waveform.
-    let next = memory[self.start + whole + 1].to_double()
+    let next = memory[index + stride].to_double()
     let start = current.to_double()
     Float::from_double(start + (next - start) * fraction)
   }
 }
 
 ///|
-/// Fill `output` with the next samples, as `tick` makes them.
+/// Write both sides of `[start, end_frame)` and return the recording layout.
+/// Mono feeds both sides. The layout survives silence after the final frame.
 pub fn SamplePlayer::fill(
   self : SamplePlayer,
-  output : MutArrayView[Float],
+  output : StereoBuffer,
+  start~ : Int32 = 0,
+  end_frame~ : Int32 = output.length(),
   number~ : SampleNumber,
   pitch~ : Double,
   speed~ : Double,
   begin~ : SliceFraction = { fraction: 0.0, },
   end~ : SliceFraction = { fraction: 1.0, },
   loop_samples~ : Double = 0.0,
-) -> Unit {
-  for index in 0..<output.length() {
-    output[index] = self.tick(
-      number~,
-      pitch~,
-      speed~,
-      begin~,
-      end~,
-      loop_samples~,
-    )
+) -> PcmLayout {
+  guard start >= 0 && start <= end_frame && end_frame <= output.length() else {
+    abort("invalid sample output range")
   }
+  let changed = self.binding is Unbound || self.number != number.entry
+  if changed && start < end_frame {
+    self.number = number.entry
+    self.binding = match self.store.published(self.number) {
+      Unbound => silent_mono
+      binding => binding
+    }
+  }
+  let left = output.left()
+  let right = output.right()
+  let block = match self.binding {
+    Unbound => return Mono
+    Silent(layout) => {
+      for j in start..<end_frame {
+        left.set(j, 0)
+        right.set(j, 0)
+      }
+      return layout
+    }
+    Bound(id) => self.store.blocks[id.0]
+  }
+  if start == end_frame {
+    return block.layout
+  }
+  if changed || begin.fraction != self.begin || end.fraction != self.end {
+    self.begin = begin.fraction
+    self.end = end.fraction
+    self.first = slice_bound(self.begin, block.frames.0)
+    self.last = slice_bound(self.end, block.frames.0) - 1
+  }
+  if changed {
+    self.position = if speed < 0.0 {
+      self.last.to_double()
+    } else {
+      self.first.to_double()
+    }
+  }
+  let rate = self.cache.resolve(block, changed, pitch, speed, loop_samples)
+  let written = self.render(block, output, start, end_frame, rate)
+  // A slice can widen next block, but no slice can extend past the recording.
+  if written < end_frame ||
+    self.position < 0 ||
+    self.position > (block.frames.0 - 1).to_double() {
+    self.binding = silent_binding(block.layout)
+    for j in written..<end_frame {
+      left.set(j, 0)
+      right.set(j, 0)
+    }
+  }
+  block.layout
+}
+
+///|
+/// Return the first unwritten frame. Both channels advance together.
+fn SamplePlayer::render(
+  self : SamplePlayer,
+  block : SampleBlock,
+  output : StereoBuffer,
+  start : Int32,
+  end_frame : Int32,
+  rate : Double,
+) -> Int32 {
+  guard is_finite(rate) else { return start }
+  let memory = self.store.memory
+  let stride = block.layout.width()
+  let left = output.left()
+  let right = output.right()
+  let mut i = start
+  while i < end_frame {
+    let position = self.position
+    guard position >= self.first.to_double() &&
+      position <= self.last.to_double() else {
+      break
+    }
+    let whole = position.to_int()
+    let fraction = position - whole.to_double()
+    let index = block.start + whole * stride
+    let l = interpolate_sample(memory, index, stride, fraction)
+    let r = if block.layout is Stereo {
+      interpolate_sample(memory, index + 1, stride, fraction)
+    } else {
+      l
+    }
+    left.set(i, l)
+    right.set(i, r)
+    self.position = position + rate
+    i += 1
+  }
+  i
 }

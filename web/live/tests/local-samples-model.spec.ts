@@ -27,7 +27,7 @@ test("registration rejects a whole bad batch and schedules layout and PCM before
   expect(() => project.register(draft, [{ ...rain, buffer }])).toThrow("view failed");
   expect(sent).toEqual([
     { type: "sample-layout", entries: [{ name: "rain", root: 69, missing: false }] },
-    { type: "sample-load", slot: project.entries.get("rain")!.slot, id: 1, data: pcm },
+    { type: "sample-load", channels: 1, slot: project.entries.get("rain")!.slot, id: 1, data: pcm },
   ]);
   view.abort();
   expect(project.receive({ kind: "sample-receipt", name: "rain", id: 1, refusal: null })).toBe(true);

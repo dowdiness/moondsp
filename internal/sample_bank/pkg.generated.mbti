@@ -8,7 +8,7 @@ pub const MAX_FRAMES : Int32 = 1_440_000
 
 pub const PING_SECONDS : Double = 1.5
 
-pub const STORE_FRAMES : Int32 = 8_388_608
+pub const STORE_SCALARS : Int32 = 8_388_608
 
 // Errors
 

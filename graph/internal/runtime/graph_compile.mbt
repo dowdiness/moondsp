@@ -128,6 +128,8 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
       self.channels[index],
       self.rates,
       self.input_lanes(index),
+      lanes,
+      lane_of[index],
       self.samples,
       compile_sample_rate,
     )

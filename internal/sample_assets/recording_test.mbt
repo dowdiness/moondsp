@@ -25,10 +25,10 @@ test "recordings preserve gain and stereo polarity, and load at the catalog pitc
     fail("could not add breath")
   }
   let breath = bank.resolve("breath").unwrap()
-  let store = @moondsp.SampleStore(
+  let store = try! @moondsp.SampleStore(
     max_entries=64,
-    max_samples_per_entry=4,
-    total_sample_capacity=8,
+    max_frames=FrameCount(4),
+    capacity=ScalarCount(8),
   )
   let rate = @moondsp.SampleRate(48000.0)
   let wav = wav_bytes(
@@ -39,7 +39,9 @@ test "recordings preserve gain and stereo polarity, and load at the catalog pitc
   let number = @moondsp.SampleNumber::assume_valid(breath.number().to_double())
   fn read(pitch : Double, count : Int32) -> Array[Double] {
     let player = @moondsp.SamplePlayer(store)
-    Array::makei(count, _ => player.tick(number~, pitch~, speed=1.0).to_double())
+    let block = @moondsp.StereoBuffer::filled(count)
+    ignore(player.fill(block, number~, pitch~, speed=1.0))
+    Array::makei(count, i => block.left()[i].to_double())
   }
   assert_eq(read(69.0, 5), [0.125, 0.0, 1.25, -0.5, 0.0])
   assert_eq(read(81.0, 3), [0.125, 1.25, 0.0])

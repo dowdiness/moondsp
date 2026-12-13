@@ -9,7 +9,7 @@ pub fn factory_catalog() -> @sound.Catalog {
 #export_name("sample_budget")
 pub fn sample_budget() -> String {
   let budget : Json = {
-    "store": @sample_bank.STORE_FRAMES,
+    "store": @sample_bank.STORE_SCALARS,
     "limit": @sample_bank.MAX_FRAMES,
     "generated": {
       "ping": @sample_bank.PING_SECONDS,

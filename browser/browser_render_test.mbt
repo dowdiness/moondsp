@@ -4,10 +4,10 @@ fn browser_plays_offline_render(
   blocks : Int32,
 ) -> Double raise {
   let rate = @moondsp.SampleRate(48000.0)
-  let store = @moondsp.SampleStore(
+  let store = try! @moondsp.SampleStore(
     max_entries=16,
-    max_samples_per_entry=72000,
-    total_sample_capacity=86400,
+    max_frames=FrameCount(72000),
+    capacity=ScalarCount(86400),
   )
   @sounds.load_generated(store, rate)
   let player = @player.Player(

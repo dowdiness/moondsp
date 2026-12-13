@@ -29,15 +29,15 @@ fn[K] compile(
 ///|
 #export_name("render_every_node_kind")
 pub fn render_every_node_kind(blocks : Int32) -> Double {
-  let store = @dsp.SampleStore(
+  let store = try! @dsp.SampleStore(
     max_entries=1,
-    max_samples_per_entry=4096,
-    total_sample_capacity=4096,
+    max_frames=FrameCount(2048),
+    capacity=ScalarCount(4096),
   )
   let waveform = FixedArray::makei(4096, i => {
     Float::from_double((i % 64).to_double() / 64.0)
   })
-  guard store.register(id=0, waveform, root_pitch=60.0) is None else {
+  guard store.register(layout=Stereo, id=0, waveform, root_pitch=60.0) is None else {
     abort("register")
   }
   let context = context(samples=store)

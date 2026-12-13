@@ -63,10 +63,10 @@ fn fresh_store_for_test(
 ) -> Unit {
   host.val = Ready(
     layout=@sound.CatalogBuffer(),
-    samples=@moondsp.SampleStore(
+    samples=try! @moondsp.SampleStore(
       max_entries=SAMPLE_ENTRIES,
-      max_samples_per_entry=@sample_bank.MAX_FRAMES,
-      total_sample_capacity=capacity,
+      max_frames=FrameCount(@sample_bank.MAX_FRAMES),
+      capacity=ScalarCount(capacity),
     ),
     rate=@moondsp.SampleRate(hz) catch { _ => panic() },
   )
@@ -356,13 +356,11 @@ fn host_matches_model(ops : Array[Int32]) -> Bool {
         true
       }
       5 => {
-        let begun = sample_load_begin(ping, 4)
+        let begun = sample_load_begin(ping, 4, 1)
         let expected = if store is Some(_) { 0 } else { 4 }
         let mut written = true
-        for offset in 0..<4 {
-          written = sample_load_write(offset, Float::from_double(0.5)) ==
-            expected &&
-            written
+        for _ in 0..<4 {
+          written = sample_load_append(0.5) == expected && written
         }
         let committed = sample_load_commit()
         begun == expected &&

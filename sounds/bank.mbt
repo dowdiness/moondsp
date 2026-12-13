@@ -53,6 +53,10 @@ pub impl Show for SampleRefused with fn output(self, logger) {
         Entries => "sample numbers"
         Length => "waveform length"
         Memory => "memory"
+        InvalidRootPitch =>
+          return logger.write_string(
+            "\{sample.name()} has a non-finite root pitch",
+          )
       }
       logger.write_string("\{sample.name()} exceeds the store's \{what}")
     }
@@ -65,18 +69,45 @@ pub impl Show for SampleRefused with fn output(self, logger) {
 pub struct Recording {
   priv rate : Double
   priv waveform : FixedArray[Float]
+  priv layout : @moondsp.PcmLayout
 }
 
 ///|
-/// Adopt mono PCM without copying. The caller relinquishes the mutable array.
+/// Snapshot mono PCM. The caller can reuse its mutable array.
 pub fn Recording::from_mono(
   waveform : FixedArray[Float],
   rate : @moondsp.SampleRate,
 ) -> Recording {
-  { rate: rate.hz(), waveform, }
+  { rate: rate.hz(), waveform: waveform.copy(), layout: Mono, }
 }
 
 ///|
+/// Snapshot interleaved left/right PCM. Reject an incomplete final frame.
+pub fn Recording::from_stereo(
+  waveform : FixedArray[Float],
+  rate : @moondsp.SampleRate,
+) -> Recording? {
+  guard waveform.length() % 2 == 0 else { return None }
+  Some({ rate: rate.hz(), waveform: waveform.copy(), layout: Stereo, })
+}
+
+///|
+pub fn Recording::layout(self : Recording) -> @moondsp.PcmLayout {
+  self.layout
+}
+
+///|
+pub fn Recording::frames(self : Recording) -> @moondsp.FrameCount {
+  @moondsp.FrameCount(self.waveform.length() / self.layout.width())
+}
+
+///|
+pub fn Recording::scalar_count(self : Recording) -> @moondsp.ScalarCount {
+  @moondsp.ScalarCount(self.waveform.length())
+}
+
+///|
+/// Interleaved scalar values at the prepared rate.
 pub fn Recording::samples(self : Recording) -> ArrayView[Float] {
   self.waveform[:]
 }
@@ -95,26 +126,28 @@ fn begin(
   sample : @sound.Sample,
   length : Int32,
 ) -> Unit raise SampleRefused {
-  if store.begin(id=sample.number(), length~, root_pitch=sample.root_pitch())
+  if store.begin(
+      id=sample.number(),
+      layout=Mono,
+      frames=@moondsp.FrameCount(length),
+      root_pitch=sample.root_pitch(),
+    )
     is Some(limit) {
     raise Limit(sample, limit)
   }
 }
 
 ///|
-/// Write sample `offset`, below the length `begin` took, of `sample`'s
-/// pending waveform.
-fn write(
+fn append(
   store : @moondsp.SampleStore,
   sample : @sound.Sample,
-  offset : Int32,
   value : Float,
 ) -> Unit raise SampleRefused {
-  match store.write(offset~, sample=value) {
+  match store.append(value) {
     None => ()
     Some(NotFinite) => raise NotFinite(sample)
-    Some(NoRegistration | Offset) =>
-      abort("a begun waveform takes every offset below its length")
+    Some(NoRegistration | Full) =>
+      abort("a begun waveform takes its declared number of samples")
   }
 }
 
@@ -127,7 +160,7 @@ fn load_ping(
   let length = ping_length(hz)
   begin(store, ping, length)
   for i in 0..<length {
-    write(store, ping, i, ping_at(i, hz))
+    append(store, ping, ping_at(i, hz))
   }
   ignore(store.commit())
 }
@@ -143,7 +176,7 @@ fn load_burst(
   let mut state = BURST_SEED
   for i in 0..<length {
     state = burst_next(state)
-    write(store, burst, i, burst_at(i, state, hz))
+    append(store, burst, burst_at(i, state, hz))
   }
   ignore(store.commit())
 }
@@ -171,12 +204,21 @@ pub fn Recording::register(
   rate : @moondsp.SampleRate,
 ) -> Unit raise SampleRefused {
   guard self.rate == rate.hz() else { raise OtherRate(self.rate) }
-  match
-    store.register(
-      id=sample.number(),
-      self.waveform,
-      root_pitch=sample.root_pitch(),
-    ) {
+  register_pcm(store, sample, self.waveform, layout=self.layout)
+}
+
+///|
+/// Register interleaved PCM already at the store rate. Only the store keeps
+/// a copy; use Recording instead when retaining PCM for later registration.
+pub fn register_pcm(
+  store : @moondsp.SampleStore,
+  sample : @sound.Sample,
+  pcm : FixedArray[Float],
+  layout~ : @moondsp.PcmLayout,
+) -> Unit raise SampleRefused {
+  let id = sample.number()
+  let root_pitch = sample.root_pitch()
+  match store.register(id~, pcm, layout~, root_pitch~) {
     None => ()
     Some(Limit(limit)) => raise Limit(sample, limit)
     Some(NotFinite) => raise NotFinite(sample)

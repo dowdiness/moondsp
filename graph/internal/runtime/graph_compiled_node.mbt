@@ -43,6 +43,7 @@ priv enum CompiledNode {
   )
   Noise(noise~ : Noise, seed~ : UInt32)
   SamplePlayer(
+    output~ : @dsp.StereoBuffer,
     mut number~ : @dsp.SampleNumber,
     mut pitch~ : Double,
     mut speed~ : Double,
@@ -86,6 +87,8 @@ fn compile_node(
   channels : Channels,
   rates : FixedArray[SignalRate],
   lanes : Array[Int32],
+  buffers : FixedArray[AudioBuffer],
+  out : Int32,
   samples : @dsp.SampleStore,
   sample_rate : @dsp.SampleRate,
 ) -> CompiledNode {
@@ -122,6 +125,7 @@ fn compile_node(
     Noise(seed~) => Noise(noise=Noise(seed), seed~)
     SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~) =>
       SamplePlayer(
+        output=try! @dsp.StereoBuffer(left=buffers[out], right=buffers[out + 1]),
         number=@dsp.SampleNumber::assume_valid(number),
         pitch~,
         speed~,

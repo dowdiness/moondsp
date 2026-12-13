@@ -17,7 +17,7 @@ function setup(factoryCount: number, locals: string[], overrides = {}) {
     sample_layout_commit: () => true,
     sample_reserve: () => 0,
     sample_load_begin: () => 0,
-    sample_load_write: () => 0,
+    sample_load_append: () => 0,
     sample_load_commit: () => true,
     ...overrides,
   }, (message: { type: string }) => replies.push(structuredClone(message)));
@@ -25,10 +25,36 @@ function setup(factoryCount: number, locals: string[], overrides = {}) {
     type: "sample-layout",
     entries: locals.map(name => ({ name, root: 60, missing: false })),
   });
-  const send = (slot: number, id: number) => loader.receive({ type: "sample-load", slot, id, data: new Float32Array(2) });
+  const send = (slot: number, id: number) => loader.receive({ type: "sample-load", channels: 1, slot, id, data: new Float32Array(2) });
   const receipts = () => replies.filter(message => message.type === "sample-receipt");
   return { loader, replies, send, receipts };
 }
+
+test("stereo charges each scalar and only publishes after the last right sample", () => {
+  const writes: number[] = [];
+  const { loader, receipts, replies } = setup(0, ["wide"], {
+    sample_load_begin(slot: number, frames: number, channels: number) {
+      expect([slot, frames, channels]).toEqual([0, 8193, 2]);
+      return 0;
+    },
+    sample_load_append(value: number) { writes.push(value); return 0; },
+  });
+  const data = new Float32Array(16386);
+  data.set([1, -1], 16384);
+  const load = { type: "sample-load", slot: 0, id: 1, channels: 2, data };
+  loader.receive(load);
+  loader.step();
+  expect(writes).toHaveLength(16384);
+  for (const invalid of [{ channels: undefined }, { channels: 3 }, { data: data.subarray(1) }]) {
+    loader.receive({ ...load, ...invalid });
+    expect(replies.pop()?.type).toBe("error");
+  }
+  loader.step(1);
+  expect(receipts()).toEqual([]);
+  loader.step(1);
+  expect(writes.slice(-2)).toEqual([1, -1]);
+  expect(receipts()).toEqual([{ type: "sample-receipt", name: "wide", id: 1, refusal: null }]);
+});
 
 test("a full queue wraps without reordering or confusing a later failure with a commit", () => {
   const { loader, send, receipts } = setup(0, ["a", "b"]);
@@ -38,6 +64,7 @@ test("a full queue wraps without reordering or confusing a later failure with a 
   send(1, 3);
   send(0, 4);
   loader.receive({ type: "sample-failed", slot: 0, reason: "decode failed" });
+  expect(loader.status()).toEqual({ type: "sample-status", loading: ["a", "b"], failed: [], overLimit: [] });
   loader.step(4);
   expect(receipts()).toEqual([
     { type: "sample-receipt", name: "b", id: 1, refusal: null },
@@ -45,8 +72,27 @@ test("a full queue wraps without reordering or confusing a later failure with a 
     { type: "sample-receipt", name: "a", id: 4, refusal: null },
     { type: "sample-receipt", name: "b", id: 3, refusal: null },
   ]);
-  expect(loader.status().failed).toEqual([{ name: "a", reason: "decode failed" }]);
-  expect(loader.status().loading).toEqual([]);
+  expect(loader.status()).toEqual({ type: "sample-status", loading: [], failed: [], overLimit: [] });
+});
+
+test("a failed append spends the last write and a retry clears the previous failure", () => {
+  let writes = 0;
+  const { loader, send, receipts } = setup(0, ["a", "b"], {
+    sample_load_append: () => ++writes === 2 ? 3 : 0,
+  });
+  send(0, 1);
+  send(1, 2);
+  loader.step(2);
+  expect(writes).toBe(2);
+  expect(loader.status().failed).toEqual([{ name: "a", reason: "non-finite sample" }]);
+  send(0, 3);
+  expect(loader.status().failed).toEqual([]);
+  loader.step(4);
+  expect(receipts()).toEqual([
+    { type: "sample-receipt", name: "a", id: 1, refusal: "non-finite sample" },
+    { type: "sample-receipt", name: "b", id: 2, refusal: null },
+    { type: "sample-receipt", name: "a", id: 3, refusal: null },
+  ]);
 });
 
 test("absolute slots address the factory prefix and committed local suffix", () => {
@@ -54,15 +100,16 @@ test("absolute slots address the factory prefix and committed local suffix", () 
   const { loader, send, receipts } = setup(1, ["rain"], {
     sample_load_begin: (slot: number) => { begun.push(slot); return 0; },
   });
-  loader.receive({ type: "sample-pending", slot: 0, frames: 1 });
+  loader.receive({ type: "sample-pending", channels: 1, slot: 0, frames: 1 });
   expect(loader.status()).toEqual({ type: "sample-status", loading: ["f"], failed: [], overLimit: [] });
   loader.receive({ type: "sample-failed", slot: 0, reason: "offline" });
   expect(loader.status().failed).toEqual([{ name: "f", reason: "offline" }]);
   send(1, 7);
-  loader.receive({ type: "sample-load", slot: 0, data: new Float32Array(1) });
+  loader.receive({ type: "sample-load", channels: 1, slot: 0, data: new Float32Array(1) });
   loader.step();
   expect(begun).toEqual([1, 0]);
   expect(receipts()).toEqual([{ type: "sample-receipt", name: "rain", id: 7, refusal: null }]);
+  loader.receive({ type: "sample-failed", slot: 0, reason: "offline" });
   expect(loader.status()).toEqual({ type: "sample-status", loading: [], failed: [], overLimit: [] });
 });
 
@@ -72,11 +119,11 @@ test("a refused reservation cannot fall back to dynamic memory when the download
     sample_load_begin: () => { throw new Error("unexpected dynamic allocation"); },
   });
   for (const frames of [undefined, 0, -1, 1.1, 2 ** 32 + 1]) {
-    loader.receive({ type: "sample-pending", slot: 0, frames });
+    loader.receive({ type: "sample-pending", channels: 1, slot: 0, frames });
     expect(replies.pop()?.type).toBe("error");
   }
-  loader.receive({ type: "sample-pending", slot: 0, frames: 400 });
-  loader.receive({ type: "sample-load", slot: 0, data: new Float32Array(400) });
+  loader.receive({ type: "sample-pending", channels: 1, slot: 0, frames: 400 });
+  loader.receive({ type: "sample-load", channels: 1, slot: 0, data: new Float32Array(400) });
   loader.step();
   expect(loader.status().overLimit).toEqual([{ name: "f", limit: "memory" }]);
   expect(loader.status().loading).toEqual([]);
@@ -91,19 +138,19 @@ test("invalid slots and load IDs are protocol errors, not sample statuses", () =
       expect(replies.pop()?.type).toBe("error");
     }
   }
-  loader.receive({ type: "sample-load", slot: 0, id: 1, data });
+  loader.receive({ type: "sample-load", channels: 1, slot: 0, id: 1, data });
   expect(replies.pop()?.type).toBe("error");
   loader.receive({ type: "sample-layout", entries: [{ name: "rain", root: 60, missing: false }] });
   for (const id of [undefined, 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
-    loader.receive({ type: "sample-load", slot: 1, id, data });
+    loader.receive({ type: "sample-load", channels: 1, slot: 1, id, data });
     expect(replies.pop()?.type).toBe("error");
   }
   expect(replies).toEqual([]);
   expect(loader.status()).toEqual({ type: "sample-status", loading: [], failed: [], overLimit: [] });
 });
 
-test("unknown begin or write codes report protocol errors without a receipt or commit", () => {
-  for (const operation of ["sample_load_begin", "sample_load_write"]) {
+test("unknown begin or append codes report protocol errors without a receipt or commit", () => {
+  for (const operation of ["sample_load_begin", "sample_load_append"]) {
     const { loader, send, replies, receipts } = setup(1, ["rain"], {
       [operation]: () => 99,
       sample_load_commit: () => { throw new Error("unexpected commit"); },
@@ -118,10 +165,10 @@ test("unknown begin or write codes report protocol errors without a receipt or c
 });
 
 test("a load gets exactly one correlated receipt, and only a successful commit means installed", () => {
-  let begin = 0, write = 0, commit = 0, commits = 0;
+  let begin = 0, append = 0, commit = 0, commits = 0;
   const { loader, send, receipts } = setup(1, ["a"], {
     sample_load_begin: () => begin,
-    sample_load_write: () => write,
+    sample_load_append: () => append,
     sample_load_commit: () => { commits++; return commit; },
   });
   send(1, 1);
@@ -132,12 +179,13 @@ test("a load gets exactly one correlated receipt, and only a successful commit m
   loader.step();
   expect(loader.status().overLimit).toEqual([{ name: "a", limit: "memory" }]);
   send(1, 3);
+  expect(loader.status().overLimit).toEqual([]);
   begin = 0;
-  write = 3;
+  append = 3;
   loader.step();
   expect(commits).toBe(0);
   send(1, 4);
-  write = 0;
+  append = 0;
   loader.step();
   expect(loader.status().failed).toEqual([{ name: "a", reason: "commit refused" }]);
   send(1, 5);

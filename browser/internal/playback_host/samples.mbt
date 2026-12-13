@@ -20,10 +20,10 @@ pub fn init_sample_store(
       return false
     }
   }
-  let store = @moondsp.SampleStore(
+  let store = try! @moondsp.SampleStore(
     max_entries=SAMPLE_ENTRIES,
-    max_samples_per_entry=@sample_bank.MAX_FRAMES,
-    total_sample_capacity=@sample_bank.STORE_FRAMES,
+    max_frames=FrameCount(@sample_bank.MAX_FRAMES),
+    capacity=ScalarCount(@sample_bank.STORE_SCALARS),
   )
   load(store, rate) catch {
     error => {
@@ -90,27 +90,45 @@ fn sample_limit_code(limit : @moondsp.SampleLimit?) -> Int32 {
     Some(Entries) => 1
     Some(Length) => 2
     Some(Memory) => 3
+    Some(InvalidRootPitch) =>
+      abort("the catalog only admits finite root pitches")
   }
 }
 
 ///|
-pub fn sample_reserve(entry : Int32, length : Int32) -> Int32 {
+fn pcm_layout(channels : Int32) -> @moondsp.PcmLayout? {
+  match channels {
+    1 => Some(Mono)
+    2 => Some(Stereo)
+    _ => None
+  }
+}
+
+///|
+pub fn sample_reserve(entry : Int32, frames : Int32, channels : Int32) -> Int32 {
+  guard pcm_layout(channels) is Some(layout) else { return 2 }
   guard entry >= 0 && entry < bank.length() && bank[entry].source() is Recorded else {
     return 1
   }
   match host.val {
     NoStore => 4
     Ready(samples~, ..) | Playing(samples~, ..) =>
-      sample_limit_code(samples.reserve(id=entry, length~))
+      sample_limit_code(
+        samples.reserve(id=entry, layout~, frames=FrameCount(frames)),
+      )
   }
 }
 
 ///|
-/// Begin loading a waveform of `length` samples into bank sample number
+/// Begin loading `frames` mono or stereo frames into sample number
 /// `entry`, whose root is its `@sound.Sample::root_pitch`, which `s("…")`
-/// plays it at. Returns 0, or what refused it: 1 the sample number, 2 the length, 3 the
+/// plays it at. Returns 0, or what refused it: 1 the sample number, 2 the length or width, 3 the
 /// store's memory (ADR-0026 Decision 6), 4 no store yet.
-pub fn sample_load_begin(entry : Int32, length : Int32) -> Int32 {
+pub fn sample_load_begin(
+  entry : Int32,
+  frames : Int32,
+  channels : Int32,
+) -> Int32 {
   let (store, catalog) = match host.val {
     NoStore => return 4
     Ready(samples=store, layout~, ..) => {
@@ -122,24 +140,36 @@ pub fn sample_load_begin(entry : Int32, length : Int32) -> Int32 {
       (store, player.catalog())
     }
   }
-  guard catalog.at(entry) is Some(sample) else { return 1 }
+  guard pcm_layout(channels) is Some(layout) else {
+    store.abandon()
+    return 2
+  }
+  guard catalog.at(entry) is Some(sample) else {
+    store.abandon()
+    return 1
+  }
   sample_limit_code(
-    store.begin(id=entry, length~, root_pitch=sample.root_pitch()),
+    store.begin(
+      id=entry,
+      layout~,
+      frames=FrameCount(frames),
+      root_pitch=sample.root_pitch(),
+    ),
   )
 }
 
 ///|
-/// Write sample `offset` of the waveform being loaded. Returns 0, or what
-/// refused it: 1 nothing being loaded, 2 an offset outside the waveform, 3
+/// Append one scalar (interleaved L/R for stereo). Returns 0, or what
+/// refused it: 1 nothing being loaded, 2 waveform already full, 3
 /// a non-finite value, 4 no store yet. Allocates nothing.
-pub fn sample_load_write(offset : Int32, value : Float) -> Int32 {
+pub fn sample_load_append(value : Float) -> Int32 {
   match host.val {
     NoStore => 4
     Ready(samples=store, ..) | Playing(samples=store, ..) =>
-      match store.write(offset~, sample=value) {
+      match store.append(value) {
         None => 0
         Some(NoRegistration) => 1
-        Some(Offset) => 2
+        Some(Full) => 2
         Some(NotFinite) => 3
       }
   }
@@ -147,7 +177,7 @@ pub fn sample_load_write(offset : Int32, value : Float) -> Int32 {
 
 ///|
 /// Finish loading, so new notes on the sample number play the waveform.
-/// Returns false when nothing was being loaded.
+/// Returns false when the load is absent or incomplete.
 pub fn sample_load_commit() -> Bool {
   match host.val {
     NoStore => false

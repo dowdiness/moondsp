@@ -138,7 +138,7 @@ export class ProjectSamples {
     }
     const data = recording.buffer.getChannelData(0).slice();
     const id = ++this.nextTransfer;
-    link.port.postMessage({ type: "sample-load", slot, id, data }, [data.buffer]);
+    link.port.postMessage({ type: "sample-load", channels: 1, slot, id, data }, [data.buffer]);
     link.transfers.set(name, { id, recording });
   }
 

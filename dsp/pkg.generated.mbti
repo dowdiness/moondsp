@@ -62,6 +62,13 @@ pub suberror DspValueError {
 }
 pub impl Show for DspValueError
 
+#derive(@debug.Debug)
+pub(all) suberror StoreConfigError {
+  InvalidEntryCount(Int32)
+  InvalidFrameLimit(Int32)
+  InvalidScalarCapacity(Int32)
+}
+
 // Types and methods
 pub struct Adsr {
   // private fields
@@ -244,6 +251,8 @@ pub struct FractionalDelaySamples {
 pub fn FractionalDelaySamples::FractionalDelaySamples(samples~ : Double, capacity~ : Int32) -> Self raise DspValueError
 pub fn FractionalDelaySamples::assume_valid(samples~ : Double, capacity~ : Int32) -> Self
 
+pub(all) struct FrameCount(Int32)
+
 #derive(Compare, Eq, @debug.Debug)
 pub struct FrequencyRatio {
   // private fields
@@ -318,6 +327,13 @@ pub fn PanPosition::balance(Self) -> StereoGains
 pub fn PanPosition::gains(Self) -> StereoGains
 pub fn PanPosition::is_valid(Double) -> Bool
 
+#derive(Eq, @debug.Debug)
+pub(all) enum PcmLayout {
+  Mono
+  Stereo
+}
+pub fn PcmLayout::width(Self) -> Int32
+
 #derive(Compare, Eq, @debug.Debug)
 pub struct PhaseStep {
   // private fields
@@ -365,10 +381,21 @@ pub fn RampTime::assume_valid_seconds(Double, SampleRate) -> Self
 pub fn RampTime::seconds(Double, SampleRate) -> Self raise DspValueError
 
 #derive(Eq, @debug.Debug)
+pub(all) enum SampleAppendError {
+  NoRegistration
+  Full
+  NotFinite
+}
+pub fn SampleAppendError::equal(Self, Self) -> Bool
+pub fn SampleAppendError::not_equal(Self, Self) -> Bool
+pub fn SampleAppendError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum SampleLimit {
   Entries
   Length
   Memory
+  InvalidRootPitch
 }
 pub fn SampleLimit::equal(Self, Self) -> Bool
 pub fn SampleLimit::not_equal(Self, Self) -> Bool
@@ -386,10 +413,9 @@ pub struct SamplePlayer {
 }
 pub fn SamplePlayer::SamplePlayer(SampleStore) -> Self
 pub fn SamplePlayer::copy_state_from(Self, Self) -> Unit
-pub fn SamplePlayer::fill(Self, MutArrayView[Float], number~ : SampleNumber, pitch~ : Double, speed~ : Double, begin? : SliceFraction, end? : SliceFraction, loop_samples? : Double) -> Unit
+pub fn SamplePlayer::fill(Self, StereoBuffer, start? : Int32, end_frame? : Int32, number~ : SampleNumber, pitch~ : Double, speed~ : Double, begin? : SliceFraction, end? : SliceFraction, loop_samples? : Double) -> PcmLayout
 pub fn SamplePlayer::mark_samples(Self) -> Unit
 pub fn SamplePlayer::reset(Self) -> Unit
-pub fn SamplePlayer::tick(Self, number~ : SampleNumber, pitch~ : Double, speed~ : Double, begin? : SliceFraction, end? : SliceFraction, loop_samples? : Double) -> Float
 
 #derive(Eq, @debug.Debug)
 pub struct SampleRate {
@@ -410,26 +436,19 @@ pub fn SampleRegistrationError::to_repr(Self) -> @debug.Repr
 pub struct SampleStore {
   // private fields
 }
-pub fn SampleStore::SampleStore(max_entries~ : Int32, max_samples_per_entry~ : Int32, total_sample_capacity~ : Int32) -> Self
-pub fn SampleStore::begin(Self, id~ : Int32, length~ : Int32, root_pitch~ : Double) -> SampleLimit?
-pub fn SampleStore::capacity(Self) -> Int32
+pub fn SampleStore::SampleStore(max_entries~ : Int32, max_frames~ : FrameCount, capacity~ : ScalarCount) -> Self raise StoreConfigError
+pub fn SampleStore::abandon(Self) -> Unit
+pub fn SampleStore::append(Self, Float) -> SampleAppendError?
+pub fn SampleStore::begin(Self, layout~ : PcmLayout, frames~ : FrameCount, id~ : Int32, root_pitch~ : Double) -> SampleLimit?
 pub fn SampleStore::commit(Self) -> Bool
 pub fn SampleStore::entries(Self) -> Int32
 pub fn SampleStore::has(Self, id~ : Int32) -> Bool
-pub fn SampleStore::register(Self, id~ : Int32, FixedArray[Float], root_pitch~ : Double) -> SampleRegistrationError?
-pub fn SampleStore::reserve(Self, id~ : Int32, length~ : Int32) -> SampleLimit?
+pub fn SampleStore::register(Self, id~ : Int32, FixedArray[Float], layout~ : PcmLayout, root_pitch~ : Double) -> SampleRegistrationError?
+pub fn SampleStore::reserve(Self, layout~ : PcmLayout, frames~ : FrameCount, id~ : Int32) -> SampleLimit?
+pub fn SampleStore::scalar_capacity(Self) -> ScalarCount
 pub fn SampleStore::scan(Self, () -> Unit) -> Unit
-pub fn SampleStore::write(Self, offset~ : Int32, sample~ : Float) -> SampleWriteError?
 
-#derive(Eq, @debug.Debug)
-pub(all) enum SampleWriteError {
-  NoRegistration
-  Offset
-  NotFinite
-}
-pub fn SampleWriteError::equal(Self, Self) -> Bool
-pub fn SampleWriteError::not_equal(Self, Self) -> Bool
-pub fn SampleWriteError::to_repr(Self) -> @debug.Repr
+pub(all) struct ScalarCount(Int32)
 
 pub struct SliceFraction {
   // private fields

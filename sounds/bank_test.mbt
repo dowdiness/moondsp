@@ -1,9 +1,9 @@
 ///|
 fn bank_store(capacity~ : Int32 = 400000) -> @moondsp.SampleStore {
-  @moondsp.SampleStore(
+  try! @moondsp.SampleStore(
     max_entries=@sound.Catalog::standard().samples().length(),
-    max_samples_per_entry=150000,
-    total_sample_capacity=capacity,
+    max_frames=FrameCount(150000),
+    capacity=ScalarCount(capacity),
   )
 }
 
@@ -32,15 +32,16 @@ fn read(
   count : Int32,
 ) -> Array[Double] {
   let reader = @moondsp.SamplePlayer(store)
-  Array::makei(count, _ => {
-    reader
-    .tick(
+  let block = @moondsp.StereoBuffer::filled(count)
+  ignore(
+    reader.fill(
+      block,
       number=@moondsp.SampleNumber::assume_valid(sample.number().to_double()),
       pitch=sample.root_pitch(),
       speed=1.0,
-    )
-    .to_double()
-  })
+    ),
+  )
+  Array::makei(count, i => block.left()[i].to_double())
 }
 
 ///|
@@ -223,6 +224,26 @@ test "prop: a store holds the generated samples and each recording, as given" {
     },
     max_success=50,
   )
+}
+
+///|
+test "recordings snapshot mutable PCM and count frames by layout" {
+  let rate = @moondsp.SampleRate(48000.0)
+  let pcm : FixedArray[Float] = [0.25, -0.5]
+  let mono = @sounds.Recording::from_mono(pcm, rate)
+  let stereo = @sounds.Recording::from_stereo(pcm, rate).unwrap()
+  pcm[0] = 1.0
+  pcm[1] = 0.0
+  assert_true(mono.layout() is Mono)
+  assert_true(stereo.layout() is Stereo)
+  assert_eq(mono.frames().0, 2)
+  assert_eq(stereo.frames().0, 1)
+  for recording in [mono, stereo] {
+    assert_eq(recording.scalar_count().0, 2)
+    assert_eq(recording.samples()[0], 0.25F)
+    assert_eq(recording.samples()[1], -0.5F)
+  }
+  assert_true(@sounds.Recording::from_stereo([1.0], rate) is None)
 }
 
 ///|

@@ -289,15 +289,15 @@ fn same_lanes(x : CompiledGraph, y : CompiledGraph, n : Int32) -> Bool {
 ///|
 /// A store whose sample 0 is 40 samples long and sample 1 has no waveform.
 fn render_store(gen : RenderGen) -> @dsp.SampleStore {
-  let store = @dsp.SampleStore(
+  let store = try! @dsp.SampleStore(
     max_entries=2,
-    max_samples_per_entry=64,
-    total_sample_capacity=64,
+    max_frames=FrameCount(64),
+    capacity=ScalarCount(64),
   )
   let waveform = FixedArray::makei(40, _ => {
     Float::from_double(gen.between(-1.0, 1.0))
   })
-  guard store.register(id=0, waveform, root_pitch=60.0) is None else {
+  guard store.register(layout=Mono, id=0, waveform, root_pitch=60.0) is None else {
     abort("the render store rejected its waveform")
   }
   store

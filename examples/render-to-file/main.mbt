@@ -37,10 +37,11 @@ fn run(args : Array[String]) -> Unit raise {
   let output = if args.length() > 2 { args[2] } else { "out.wav" }
   let rate = @moondsp.SampleRate(RATE.to_double())
   // The browser's store: waveforms up to 30 s, 32 MiB in all.
+  let max_frames = @moondsp.FrameCount(30 * RATE)
   let samples = @moondsp.SampleStore(
     max_entries=@sound.Catalog::standard().samples().length(),
-    max_samples_per_entry=30 * RATE,
-    total_sample_capacity=8388608,
+    max_frames~,
+    capacity=ScalarCount(8388608),
   )
   @sounds.load_generated(samples, rate)
   for sample in @sounds.recorded() {

@@ -268,30 +268,34 @@ pub fn sample_bank_name_char(entry : Int32, index : Int32) -> Int32 {
 ///|
 /// Reserve a factory recording's first load. Same codes as sample_load_begin.
 #export_name("sample_reserve")
-pub fn sample_reserve(entry : Int32, length : Int32) -> Int32 {
-  @playback_host.sample_reserve(entry, length)
+pub fn sample_reserve(slot : Int32, frames : Int32, channels : Int32) -> Int32 {
+  @playback_host.sample_reserve(slot, frames, channels)
 }
 
 ///|
-/// Begin loading `length` samples into bank sample number `entry`. Returns 0,
-/// or what refused it: 1 the sample number, 2 the length, 3 the store's
+/// Begin loading `frames` mono (1) or stereo (2) frames into `slot`. Returns 0,
+/// or what refused it: 1 the sample number, 2 the length or width, 3 the store's
 /// memory, 4 no store.
 #export_name("sample_load_begin")
-pub fn sample_load_begin(entry : Int32, length : Int32) -> Int32 {
-  @playback_host.sample_load_begin(entry, length)
+pub fn sample_load_begin(
+  slot : Int32,
+  frames : Int32,
+  channels : Int32,
+) -> Int32 {
+  @playback_host.sample_load_begin(slot, frames, channels)
 }
 
 ///|
-/// Write sample `offset` of the waveform being loaded. Returns 0, or what
-/// refused it: 1 nothing being loaded, 2 an offset outside the waveform, 3
-/// a non-finite value, 4 no store.
-#export_name("sample_load_write")
-pub fn sample_load_write(offset : Int32, value : Float) -> Int32 {
-  @playback_host.sample_load_write(offset, value)
+/// Append one scalar (interleaved L/R for stereo). Returns 0, or what
+/// refused it: 1 nothing being loaded, 2 waveform already full, 3
+/// a non-finite value, 4 no store. A refusal cancels the load.
+#export_name("sample_load_append")
+pub fn sample_load_append(value : Float) -> Int32 {
+  @playback_host.sample_load_append(value)
 }
 
 ///|
-/// Finish loading the waveform. Returns false when none was being loaded.
+/// Finish loading the waveform. Returns false if absent or incomplete.
 #export_name("sample_load_commit")
 pub fn sample_load_commit() -> Bool {
   @playback_host.sample_load_commit()

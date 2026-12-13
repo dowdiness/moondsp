@@ -806,7 +806,7 @@ exit-deliverable graph:
 scheduler pattern/song playback:
   init_sample_store, init_scheduler_graph, process_scheduler_block,
   sample_bank_capacity, sample_bank_count, sample_bank_name_length, sample_bank_name_char,
-  sample_layout_stage, sample_layout_commit, sample_reserve, sample_load_begin, sample_load_write, sample_load_commit,
+  sample_layout_stage, sample_layout_commit, sample_reserve, sample_load_begin, sample_load_append, sample_load_commit,
   scheduler_left_sample, scheduler_right_sample, scheduler_sample_position, scheduler_cycle_position,
   clear_playback_input,
   push_playback_char, player_update_input, player_restart_input,
@@ -857,11 +857,11 @@ names and roots must match in order; only appends or exact replays succeed.
 On layout failure retire the graph. Replay the full list before transferring
 PCM to a fresh store. Restarting the same player retains its layout.
 
-Before sending PCM, post `{type: "sample-pending", slot, frames}` once per
+Before sending PCM, post `{type: "sample-pending", slot, frames, channels}` once per
 factory recording on the same port. `frames` is its duration at the context
-rate rounded up. `sample_reserve(slot, frames)` reserves a contiguous block
+rate rounded up. `sample_reserve(slot, frames, channels)` reserves a contiguous block
 without publishing audio. Like `sample_load_begin`, it returns 0 for success,
-1 for an unavailable slot, 2 for length, 3 for memory or 4 for no store.
+1 for an unavailable slot, 2 for invalid frame count or channel count, 3 for memory or 4 for no store.
 A refused reservation excludes the late download. A failed download keeps
 the reservation for a retry via `sample-load` on this graph. Generated sounds
 are already installed and require no reservation.
@@ -869,9 +869,19 @@ are already installed and require no reservation.
 `sample-pending`, `sample-failed` and `sample-load` address an absolute
 `slot` in the published store, including generated factory sounds. Never
 persist it. An unpublished slot is a protocol error. Mini reports unknown
-names before playback. `sample-load` transfers mono Float32 PCM at the
-context rate. The loader copies up to 16,384 frames per quantum using
-begin/write/commit. A new load supersedes queued work for that slot. Only
+names before playback. `sample-load` carries `channels` (1 or 2) and `data`
+(a Float32Array of complete frames at the context rate, interleaved L/R for
+stereo). These counts describe the prepared PCM. Manifest `channels` describes
+import policy: Live and the CLI preserve by default and average only for
+`"mono"`. Live exports the policy even for missing files and applies it again
+when reconnecting or replacing a recording.
+
+`sample_load_begin(slot, frames, channels)` starts a new transaction and
+discards any unfinished one. `sample_load_append(value)` writes the next
+scalar in frame order. The store owns the write cursor. The worklet spends at most
+16,384 writes per quantum across all loads, or 8,192 full stereo frames.
+`sample_load_commit()` refuses incomplete transfers, including a missing
+final right sample. A new load supersedes queued work for that slot. Only
 commit changes the sound of future triggers. `sample-status` reports
 loading, failed and overLimit by name. Factory loads omit `id`.
 Local loads supply a positive request `id` and get one

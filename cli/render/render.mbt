@@ -221,10 +221,10 @@ fn OfflineRender::finish(
 fn generated_store(
   catalog : @sound.Catalog,
 ) -> @moondsp.SampleStore raise RenderFailure {
-  let store = @moondsp.SampleStore(
+  let store = try! @moondsp.SampleStore(
     max_entries=catalog.samples().length(),
-    max_samples_per_entry=@sample_bank.MAX_FRAMES,
-    total_sample_capacity=@sample_bank.STORE_FRAMES,
+    max_frames=FrameCount(@sample_bank.MAX_FRAMES),
+    capacity=ScalarCount(@sample_bank.STORE_SCALARS),
   )
   @sounds.load_generated(store, offline_rate(), catalog~) catch {
     error => raise UnloadableBank(error)

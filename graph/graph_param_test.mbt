@@ -401,16 +401,16 @@ fn[K : Eq] param_patch(
 
 ///|
 fn param_context() -> DspContext raise {
-  let store = @dsp.SampleStore(
+  let store = try! @dsp.SampleStore(
     max_entries=2,
-    max_samples_per_entry=512,
-    total_sample_capacity=1024,
+    max_frames=FrameCount(512),
+    capacity=ScalarCount(1024),
   )
   for entry in 0..<2 {
     let data = FixedArray::makei(512, i => {
       Float::from_double((i * (entry + 3) % 64).to_double() / 64.0 - 0.5)
     })
-    guard store.register(id=entry, data, root_pitch=60.0) is None else {
+    guard store.register(layout=Mono, id=entry, data, root_pitch=60.0) is None else {
       abort("register")
     }
   }

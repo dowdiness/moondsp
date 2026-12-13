@@ -13,6 +13,8 @@ pub fn load_generated(@dsp.SampleStore, @dsp.SampleRate, catalog? : @sound.Catal
 
 pub fn recorded() -> Array[@sound.Sample]
 
+pub fn register_pcm(@dsp.SampleStore, @sound.Sample, FixedArray[Float], layout~ : @dsp.PcmLayout) -> Unit raise SampleRefused
+
 pub fn standard() -> @player.Sounds
 
 // Errors
@@ -29,9 +31,13 @@ pub impl Show for SampleRefused
 pub struct Recording {
   // private fields
 }
+pub fn Recording::frames(Self) -> @dsp.FrameCount
 pub fn Recording::from_mono(FixedArray[Float], @dsp.SampleRate) -> Self
+pub fn Recording::from_stereo(FixedArray[Float], @dsp.SampleRate) -> Self?
+pub fn Recording::layout(Self) -> @dsp.PcmLayout
 pub fn Recording::register(Self, @dsp.SampleStore, @sound.Sample, @dsp.SampleRate) -> Unit raise SampleRefused
 pub fn Recording::samples(Self) -> ArrayView[Float]
+pub fn Recording::scalar_count(Self) -> @dsp.ScalarCount
 
 // Type aliases
 

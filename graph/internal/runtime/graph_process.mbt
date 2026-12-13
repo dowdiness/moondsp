@@ -138,19 +138,32 @@ fn CompiledNode::run(
         period,
       )
     Noise(noise~, ..) => noise_run(noise, lanes[out], from, until)
-    SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~, player~) =>
-      sample_player_run(
-        player,
-        lanes[out],
-        from,
-        until,
-        number,
-        pitch,
-        speed,
-        begin,
-        end,
-        loop_samples,
+    SamplePlayer(
+      output~,
+      number~,
+      pitch~,
+      speed~,
+      begin~,
+      end~,
+      loop_samples~,
+      player~,
+    ) => {
+      let layout = player.fill(
+        output,
+        start=from,
+        end_frame=until,
+        number~,
+        pitch~,
+        speed~,
+        begin~,
+        end~,
+        loop_samples~,
       )
+      active[out] = match layout {
+        Mono => Mono
+        Stereo => Stereo
+      }
+    }
     Adsr(env~) => adsr_run(env, lanes[out], from, until)
     Biquad(input~, filters~, ..) as node => {
       if node.history is Shared && active[input] is Stereo {
@@ -353,27 +366,6 @@ fn noise_run(
 ) -> Unit {
   for i in from..<until {
     output.set(i, noise.tick())
-  }
-}
-
-///|
-fn sample_player_run(
-  player : @dsp.SamplePlayer,
-  output : AudioBuffer,
-  from : Int32,
-  until : Int32,
-  number : @dsp.SampleNumber,
-  pitch : Double,
-  speed : Double,
-  begin : @dsp.SliceFraction,
-  end : @dsp.SliceFraction,
-  loop_samples : Double,
-) -> Unit {
-  for i in from..<until {
-    output.set(
-      i,
-      player.tick(number~, pitch~, speed~, begin~, end~, loop_samples~),
-    )
   }
 }
 

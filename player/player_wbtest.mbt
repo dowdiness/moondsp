@@ -340,10 +340,10 @@ fn sampler_energy(
 
 ///|
 test "the sampler pool is silent until its sample loads, then lpf and gain shape it" {
-  let samples = @moondsp.SampleStore(
+  let samples = try! @moondsp.SampleStore(
     max_entries=4,
-    max_samples_per_entry=48000,
-    total_sample_capacity=48000,
+    max_frames=FrameCount(48000),
+    capacity=ScalarCount(48000),
   )
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),
@@ -383,14 +383,14 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
   // A noise burst, so the low-pass has highs to remove.
   let length = 4800
   let mut state = 12345
-  assert_true(samples.begin(id=0, length~, root_pitch=60.0) is None)
-  for offset in 0..<length {
+  assert_true(
+    samples.begin(layout=Mono, id=0, frames=FrameCount(length), root_pitch=60.0)
+    is None,
+  )
+  for _ in 0..<length {
     state = (state * 1103515245 + 12345) & 0x7fffffff
     assert_eq(
-      samples.write(
-        offset~,
-        sample=Float::from_double(state.to_double() / 1073741824.0 - 1.0),
-      ),
+      samples.append(Float::from_double(state.to_double() / 1073741824.0 - 1.0)),
       None,
     )
   }

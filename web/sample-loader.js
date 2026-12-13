@@ -9,10 +9,10 @@ export const SAMPLE_CHUNK = 16384;
 // `sample_load_begin`'s refusals, as the status channel names them.
 const REFUSALS = { 1: "entries", 2: "length", 3: "memory", 4: "no-store" };
 
-// `sample_load_write`'s refusals, as a failed load's reason.
-const WRITE_REFUSALS = {
+// `sample_load_append`'s refusals, as a failed load's reason.
+const APPEND_REFUSALS = {
   1: "no load in progress",
-  2: "sample offset outside the waveform",
+  2: "waveform already full",
   3: "non-finite sample",
   4: "no sample store",
 };
@@ -33,7 +33,7 @@ export class SampleLoader {
     // One pending waveform per slot. MessagePort copies replies synchronously,
     // so the next notification can reuse the same records.
     this.slots = Array.from({ length: capacity }, () => ({
-      data: null, offset: -1, id: undefined, download: null,
+      phase: "idle", data: null, channels: 0, offset: 0, id: undefined,
       failure: { name: "", reason: null }, excess: { name: "", limit: null },
     }));
     this.queue = new Int32Array(capacity);
@@ -51,7 +51,7 @@ export class SampleLoader {
    * when it changes, so a page that missed them asks again.
    */
   receive(message) {
-    const { type, slot: entry } = message;
+    const { type, slot: entry, channels } = message;
     if (type === "sample-report") {
       this.report();
       return;
@@ -65,7 +65,12 @@ export class SampleLoader {
       this.post({ type: "error", message: `invalid ${type} message` });
       return;
     }
+    if ((type === "sample-load" || type === "sample-pending") && channels !== 1 && channels !== 2) {
+      this.post({ type: "error", message: `invalid ${type} channels` });
+      return;
+    }
     if (type === "sample-load" && (!(message.data instanceof Float32Array) ||
+        message.data.length % channels !== 0 || message.data.length > 0x7fffffff ||
         (entry < this.factoryCount ? "id" in message : !Number.isSafeInteger(message.id) || message.id <= 0))) {
       this.post({ type: "error", message: "invalid sample-load message" });
       return;
@@ -77,29 +82,41 @@ export class SampleLoader {
         this.post({ type: "error", message: "invalid sample-pending message" });
         return;
       }
-      const code = this.wasm.sample_reserve(entry, frames);
+      // Only the initial factory download needs a reservation. A retry reuses it.
+      if (slot.phase !== "idle") return;
+      const code = this.wasm.sample_reserve(entry, frames, channels);
       if (code !== 0 && !REFUSALS[code]) return this.post(this.abiError);
-      slot.download = code === 0 ? "pending" : "refused";
+      slot.phase = code === 0 ? "pending" : "refused";
       slot.excess.limit = REFUSALS[code] ?? null;
       this.report();
       return;
     }
     // The download can still finish after a refusal. Never spend local space on it.
-    if (slot.download === "refused") return;
-    slot.download = null;
-    slot.failure.reason = type === "sample-failed" ? message.reason : null;
-    if (type === "sample-load") {
-      // A replacement retains its queue position. The next begin discards
-      // any uncommitted PCM belonging to a partially copied predecessor.
-      if (slot.data === null) {
-        this.queue[(this.head + this.queued) % this.queue.length] = entry;
-        this.queued++;
-      } else this.reply(this.names[entry], slot.id, "superseded");
-      slot.data = message.data;
-      slot.id = message.id;
-      slot.offset = -1;
+    if (slot.phase === "refused") return;
+    if (type === "sample-failed") {
+      // A download diagnostic cannot override a waveform or its copy result.
+      if (slot.phase !== "pending" && slot.phase !== "idle") return;
+      slot.phase = "failed";
+      slot.failure.reason = message.reason;
+    } else if (type === "sample-load") {
+      this.enqueue(entry, message);
     }
     this.report();
+  }
+
+  enqueue(entry, message) {
+    const slot = this.slots[entry];
+    // A replacement retains its queue position. The next begin discards
+    // any uncommitted PCM belonging to a partially copied predecessor.
+    if (slot.data === null) {
+      this.queue[(this.head + this.queued) % this.queue.length] = entry;
+      this.queued++;
+    } else this.reply(this.names[entry], slot.id, "superseded");
+    slot.phase = "queued";
+    slot.data = message.data;
+    slot.channels = message.channels;
+    slot.id = message.id;
+    slot.offset = 0;
   }
 
   // Publish names only after Wasm has accepted the complete prefix and suffix.
@@ -119,7 +136,9 @@ export class SampleLoader {
       const entry = entries[i];
       this.names[this.count++] = entry.name;
       if (entry.missing) {
-        this.slots[this.factoryCount + i].failure.reason = "Reconnect in Local samples";
+        const slot = this.slots[this.factoryCount + i];
+        slot.phase = "failed";
+        slot.failure.reason = "Reconnect in Local samples";
         changed = true;
       }
     }
@@ -135,17 +154,29 @@ export class SampleLoader {
     this.post(this.receipt);
   }
 
-  finish(entry, refusal) {
+  finish(entry, refusal, limit = false) {
     const slot = this.slots[entry];
     slot.data = null;
     this.head = (this.head + 1) % this.queue.length;
     this.queued--;
-    if (refusal === undefined) this.post(this.abiError);
-    else this.reply(this.names[entry], slot.id, refusal);
+    if (refusal === undefined) {
+      slot.phase = "idle";
+      this.post(this.abiError);
+      return;
+    }
+    if (refusal === null) slot.phase = "ready";
+    else if (limit) {
+      slot.phase = "overLimit";
+      slot.excess.limit = refusal;
+    } else {
+      slot.phase = "failed";
+      slot.failure.reason = refusal;
+    }
+    this.reply(this.names[entry], slot.id, refusal);
   }
 
   /**
-   * Copy at most `budget` samples, finishing waveforms in order. Call once
+   * Copy at most `budget` Float values, finishing waveforms in order. Call once
    * per render quantum, before rendering, so a finished waveform plays from
    * this block on. Allocates nothing while copying.
    */
@@ -154,36 +185,29 @@ export class SampleLoader {
     while (budget > 0 && this.queued > 0) {
       const entry = this.queue[this.head];
       const load = this.slots[entry];
-      if (load.offset < 0) {
-        const refusal = this.wasm.sample_load_begin(entry, load.data.length);
+      if (load.phase === "queued") {
+        const refusal = this.wasm.sample_load_begin(entry, load.data.length / load.channels, load.channels);
         if (refusal !== 0) {
-          const limit = REFUSALS[refusal];
-          load.excess.limit = limit ?? null;
-          this.finish(entry, limit);
+          this.finish(entry, REFUSALS[refusal], true);
           continue;
         }
-        load.excess.limit = null;
-        load.offset = 0;
+        load.phase = "copying";
       }
       const { data } = load;
       const end = Math.min(data.length, load.offset + budget);
       let refusal = 0;
       let i = load.offset;
       for (; i < end; i++) {
-        refusal = this.wasm.sample_load_write(i, data[i]);
+        refusal = this.wasm.sample_load_append(data[i]);
         if (refusal !== 0) break;
       }
       budget -= i - load.offset;
       load.offset = i;
       if (refusal !== 0) {
-        // The pending waveform is never committed; the next begin reuses it.
-        const reason = WRITE_REFUSALS[refusal];
-        load.failure.reason = reason ?? null;
-        this.finish(entry, reason);
+        budget--; // The failed append also consumed one Wasm call.
+        this.finish(entry, APPEND_REFUSALS[refusal]);
       } else if (end === data.length) {
-        const reason = this.wasm.sample_load_commit() ? null : "commit refused";
-        if (reason) load.failure.reason = reason;
-        this.finish(entry, reason);
+        this.finish(entry, this.wasm.sample_load_commit() ? null : "commit refused");
       }
     }
     if (this.queued !== initial) this.report();
@@ -198,12 +222,13 @@ export class SampleLoader {
     let active = 0, errors = 0, limits = 0;
     for (let i = 0; i < this.count; i++) {
       const slot = this.slots[i];
-      if (slot.download === "pending" || slot.data !== null) loading[active++] = this.names[i];
-      if (slot.failure.reason !== null) {
+      const phase = slot.phase;
+      if (phase === "pending" || phase === "queued" || phase === "copying") {
+        loading[active++] = this.names[i];
+      } else if (phase === "failed") {
         slot.failure.name = this.names[i];
         failed[errors++] = slot.failure;
-      }
-      if (slot.excess.limit !== null) {
+      } else if (phase === "refused" || phase === "overLimit") {
         slot.excess.name = this.names[i];
         overLimit[limits++] = slot.excess;
       }

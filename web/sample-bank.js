@@ -16,7 +16,7 @@ async function recording(ctx, { name, slot }, signal) {
   const decoded = await decodeRecordedSample(ctx, name, signal);
   const data = new Float32Array(decoded.length);
   decoded.copyFromChannel(data, 0);
-  return { type: "sample-load", slot, data };
+  return { type: "sample-load", channels: 1, slot, data };
 }
 
 /**
@@ -29,7 +29,7 @@ async function recording(ctx, { name, slot }, signal) {
 export function sendSampleBank(ctx, port, samples, signal) {
   const post = load => port.postMessage(load, [load.data.buffer]);
   // FIFO: reserve the whole bank before any download or local transfer starts.
-  for (const { slot, frames } of samples) port.postMessage({ type: "sample-pending", slot, frames });
+  for (const { slot, frames } of samples) port.postMessage({ type: "sample-pending", channels: 1, slot, frames });
   return Promise.all(samples.map(sample => recording(ctx, sample, signal).then(post, error => {
     port.postMessage({ type: "sample-failed", slot: sample.slot, reason: error instanceof Error ? error.message : String(error) });
   })));
