@@ -17,10 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`Adsr::gate_on_with` (#612):** takes new stage lengths and a sustain level and
   starts the attack from the present level in one call, as a struck sound
-  restrikes with a new shape. `configure` followed by `gate_on` reshapes the
-  present stage first, so a ringing envelope given a decay of no samples fell
-  to the sustain level (0 for a struck sound) before its attack, and gating
-  first used the previous attack.
+  restrikes with a new shape. Changing the decay and then calling `gate_on`
+  reshapes the present stage first, so a ringing envelope given a decay of no
+  samples fell to the sustain level (0 for a struck sound) before its attack,
+  and gating first used the previous attack.
   `examples/step_hits` and the #458 measurement voice use it.
 
 - **Synchronize package READMEs, technical reference, and browser API contract with the greenfield API (Phase 5; #555):**
@@ -52,7 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Replaced unlabeled unit/conversion constructors with unit-explicit factories: `PhaseStep::from_hz(freq_hz, sample_rate)` (and unified `PhaseStep::of_midi` / `of_float_turns` → `from_midi` / `from_float_turns`), `CutoffFrequency::hz(hz, sample_rate)`, `StageTime::seconds(seconds, sample_rate)`, `RampTime::seconds(seconds, sample_rate)`, `SmoothingTime::seconds(seconds, sample_rate)`, and labelled `DelaySamples(samples~, capacity~)` / `FractionalDelaySamples(samples~, capacity~)` (along with `from_valid(samples~, capacity~)`).
   - Converted `MasterDynamicsConfig`, `StereoDelayConfig`, `FractionalDelaySamples`, and `DelaySamples` to readonly `pub struct` so callers can read fields and pattern-match directly while construction remains guarded by smart constructors; removed the 12 boilerplate getter methods (`MasterDynamicsConfig::{drive,threshold_db,ratio,attack,release,makeup_gain_db}`, `StereoDelayConfig::{left_beats,right_beats,feedback,damping}`, `FractionalDelaySamples::{samples,capacity}`).
   - Replaced free functions `pan_left_gain` / `pan_right_gain` (from both `@dsp` and root `@moondsp`) with `#valtype` readonly `pub struct StereoGains { left : Float; right : Float }` and `PanPosition::gains(self) -> StereoGains`.
-  - Moved top-level type-specific bounds (`max_feedback_amount` → `FeedbackAmount::max`, `min_pulse_width` → `PulseWidth::min`, `max_pulse_width` → `PulseWidth::max`) and externally used `is_*` validators onto their respective types (`CutoffFrequency`, `FeedbackAmount`, `PanPosition`, `QFactor`, `SampleNumber`, `SliceFraction`, `StageTime::{is_valid,is_valid_at_some_rate}`, `SustainLevel`),   and made the unused `is_fractional_delay_samples` / `is_pulse_width` validators private.
+  - Moved top-level type-specific bounds (`max_feedback_amount` → `FeedbackAmount::max`, `min_pulse_width` → `PulseWidth::min`, `max_pulse_width` → `PulseWidth::max`) and externally used `is_*` validators onto their respective types (`CutoffFrequency`, `FeedbackAmount`, `PanPosition`, `QFactor`, `SampleNumber`, `SliceFraction`, `StageTime::{is_valid,is_valid_at_some_rate}`, `SustainLevel`), and made the unused `is_fractional_delay_samples` / `is_pulse_width` validators private.
 
 - **Rename `ControlUpdate` / `VoiceControlUpdate` to `ControlBatch` / `VoiceControlBatch` / `RetuneBatch` and enable `..` cascades (Phase 2; #588):**
   - Renamed `@graph.ControlUpdate[K]` → `@graph.ControlBatch[K]`, `@graph.ControlUpdateError` → `@graph.ControlBatchError`, `@voice.VoiceControlUpdate[K]` → `@voice.VoiceControlBatch[K]` (along with root `@moondsp` re-exports), and `@scheduler.VoiceControlBatch` → `@scheduler.RetuneBatch` (eliminating the name collision with `@voice.VoiceControlBatch[K]`).
