@@ -60,17 +60,17 @@ fn keyed_set_all(
 ///|
 fn keyed_staged(
   slot : (Int32) -> @graph.ParamHandle[Int32]?,
-  check_all : (@graph.ControlUpdate[Int32]) -> @graph.ControlStatus,
-  set_all : (@graph.ControlUpdate[Int32]) -> @graph.ControlStatus,
+  check_all : (@graph.ControlBatch[Int32]) -> @graph.ControlStatus,
+  set_all : (@graph.ControlBatch[Int32]) -> @graph.ControlStatus,
   last_rejection : () -> @graph.PatchRejection[Int32]?,
   controls : Array[(Int32, Double)],
 ) -> (@graph.ControlStatus, @graph.PatchRejection[Int32]?)? {
-  let batch = @graph.ControlUpdate(capacity=controls.length()) catch {
+  let batch = @graph.ControlBatch(capacity=controls.length()) catch {
     NegativeCapacity(_) => abort("a length is not negative")
   }
   for control in controls {
     match slot(control.0) {
-      Some(slot) => ignore(batch.set(slot, control.1))
+      Some(slot) => batch.set(slot, control.1)
       None =>
         return match check_all(batch) {
           Applied =>

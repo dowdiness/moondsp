@@ -19,19 +19,17 @@ fn gain_patch(frequency : Double) -> @graph.Patch[String] raise {
 fn staged(
   template : @graph.Patch[String],
   controls : Array[(String, Double)],
-) -> @graph.ControlUpdate[String] {
-  let batch = @graph.ControlUpdate(capacity=controls.length()) catch {
+) -> @graph.ControlBatch[String] {
+  let batch = @graph.ControlBatch(capacity=controls.length()) catch {
     NegativeCapacity(_) => abort("a length is not negative")
   }
   for control in controls {
     match template.control(control.0) {
-      Some(handle) => ignore(batch.set(handle, control.1))
+      Some(handle) => batch.set(handle, control.1)
       None =>
-        ignore(
-          batch.set_gate(
-            template.gate_control(control.0).unwrap(),
-            control.1 == 1.0,
-          ),
+        batch.set_gate(
+          template.gate_control(control.0).unwrap(),
+          control.1 == 1.0,
         )
     }
   }

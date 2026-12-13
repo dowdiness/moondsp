@@ -39,10 +39,9 @@ test "Patch::build supports param, gate, and ControlStatus" {
   let gate = synth.gate_control("gate").unwrap()
   let level = synth.control("level").unwrap()
 
-  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=4)
-  assert_true(batch.set(cutoff, 3500.0))
-  assert_true(batch.set(level, 0.4))
-  assert_true(batch.gate_on(gate))
+  let batch : @graph.ControlBatch[String] = @graph.ControlBatch(capacity=4)
+  batch..set(cutoff, 3500.0)..set(level, 0.4).gate_on(gate)
+  assert_false(batch.is_overflowed())
   assert_true(audio.apply(batch) is Applied)
   assert_true(audio.apply(batch).is_applied())
 
@@ -50,8 +49,7 @@ test "Patch::build supports param, gate, and ControlStatus" {
   assert_true(audio.output().left().any(sample => sample != 0.0))
 
   // Invalid value returns flat ControlStatus::InvalidParamValue
-  batch.clear()
-  assert_true(batch.set(cutoff, 0.0 / 0.0))
+  batch..clear().set(cutoff, 0.0 / 0.0)
   assert_true(audio.apply(batch) is InvalidParamValue)
   assert_true(
     audio.last_rejection()
@@ -73,8 +71,8 @@ test "Patch::build supports multi-target scaled bindings (ADR-0038)" {
   })
   let audio = @graph.PatchRuntime(patch, context)
   let note = patch.control("note").unwrap()
-  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=2)
-  assert_true(batch.set(note, 60.0))
+  let batch : @graph.ControlBatch[String] = @graph.ControlBatch(capacity=2)
+  batch.set(note, 60.0)
   assert_true(audio.apply(batch) is Applied)
   audio.process()
   assert_true(audio.output().left().any(sample => sample != 0.0))
@@ -178,19 +176,18 @@ test "ControlStatus covers gate, param, and capacity errors" {
   assert_true(patch.gate_control("cutoff") is None)
 
   // InvalidParamValue (cutoff above Nyquist)
-  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=1)
-  assert_true(batch.set(cutoff, 30000.0))
+  let batch : @graph.ControlBatch[String] = @graph.ControlBatch(capacity=1)
+  batch.set(cutoff, 30000.0)
   assert_true(audio.apply(batch) is InvalidParamValue)
 
-  // CapacityExceeded (batch capacity is 1, pushing 2 entries returns false)
-  batch.clear()
-  assert_true(batch.gate_on(gate))
-  assert_false(batch.set(cutoff, 1200.0))
+  // CapacityExceeded (batch capacity is 1, staging 2 entries poisons the batch)
+  batch..clear()..gate_on(gate).set(cutoff, 1200.0)
+  assert_true(batch.is_overflowed())
   assert_true(audio.apply(batch) is CapacityExceeded)
 
-  // gate_off applies cleanly
-  batch.clear()
-  assert_true(batch.gate_off(gate))
+  // gate_off applies cleanly after clear lifts the poison
+  batch..clear().gate_off(gate)
+  assert_false(batch.is_overflowed())
   assert_true(audio.apply(batch) is Applied)
 }
 
@@ -293,8 +290,8 @@ test "Signal::map_unit, remap, shaped_by, and sine compose self-explanatorily" {
   })
   let kick_audio = @graph.PatchRuntime(kick, context)
   let gate = kick.gate_control("gate").unwrap()
-  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=1)
-  assert_true(batch.gate_on(gate))
+  let batch : @graph.ControlBatch[String] = @graph.ControlBatch(capacity=1)
+  batch.gate_on(gate)
   assert_true(kick_audio.apply(batch) is Applied)
   kick_audio.process()
   assert_true(kick_audio.output().left().any(sample => sample != 0.0))

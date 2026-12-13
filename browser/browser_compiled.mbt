@@ -2,7 +2,7 @@
 /// The proof graph and the batch each block stages, its slots resolved once.
 priv struct CompiledProof {
   graph : @moondsp.PatchRuntime[String]
-  batch : @moondsp.ControlUpdate[String]
+  batch : @moondsp.ControlBatch[String]
   freq : @moondsp.ParamHandle[String]
   gain : @moondsp.ParamHandle[String]
 }
@@ -18,7 +18,7 @@ let compiled : GraphSlot[CompiledProof] = GraphSlot(compile=fn(ctx) raise {
   let graph = @moondsp.PatchRuntime(patch, ctx, channels=Mono)
   let freq = graph.control("osc").unwrap()
   let gain = graph.control("gain").unwrap()
-  { graph, batch: @moondsp.ControlUpdate(capacity=2), freq, gain, }
+  { graph, batch: @moondsp.ControlBatch(capacity=2), freq, gain, }
 })
 
 ///|
@@ -45,9 +45,7 @@ pub fn process_compiled_block(
   guard compiled.ensure(sample_rate, block_size) is Some(proof) else {
     return set_browser_init_error("compiled.process", compiled.failure())
   }
-  proof.batch.clear()
-  ignore(proof.batch.set(proof.freq, freq))
-  ignore(proof.batch.set(proof.gain, gain))
+  proof.batch..clear()..set(proof.freq, freq).set(proof.gain, gain)
   if !(proof.graph.apply(proof.batch) is Applied) {
     return set_browser_control_error(
       "compiled.process",

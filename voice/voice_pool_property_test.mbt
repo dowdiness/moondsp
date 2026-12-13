@@ -196,13 +196,13 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
       .keys()
       .filter(key => !(key is Gate))
     let count = 1 + gen.next(3)
-    let voice_batch = @voice.VoiceControlUpdate(capacity=count)
-    let graph_batch = @graph.ControlUpdate(capacity=count)
+    let voice_batch = @voice.VoiceControlBatch(capacity=count)
+    let graph_batch = @graph.ControlBatch(capacity=count)
     for _ in 0..<count {
       let key = keys[gen.next(keys.length())]
       let value = drawn_value(gen, key)
-      ignore(voice_batch.set(pool.control(key).unwrap(), value))
-      ignore(graph_batch.set(templates[current].control(key).unwrap(), value))
+      voice_batch.set(pool.control(key).unwrap(), value)
+      graph_batch.set(templates[current].control(key).unwrap(), value)
     }
     (voice_batch, graph_batch)
   }
@@ -262,16 +262,16 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
         }
         let template = templates[current]
         let keys = template.bindings().keys()
-        let onset = @graph.ControlUpdate(capacity=keys.length())
+        let onset = @graph.ControlBatch(capacity=keys.length())
         for key in keys {
           if !(key is Gate) &&
             controls.get(key) is Some(value) &&
             !value.is_nan() {
-            ignore(onset.set(template.control(key).unwrap(), value))
+            onset.set(template.control(key).unwrap(), value)
           }
         }
         if template.gate_control(Gate) is Some(gate) {
-          ignore(onset.gate_on(gate))
+          onset.gate_on(gate)
         }
         let lone = @graph.PatchRuntime(template, ctx)
         let checked = pool.check_note_on(controls, value=map_value)
@@ -538,10 +538,11 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
       is Started(handle) else {
       return false
     }
-    let onset = @graph.ControlUpdate(capacity=3)
-    ignore(onset.set(template.control(Note).unwrap(), values[0].1))
-    ignore(onset.set(template.control(Speed).unwrap(), values[4].1))
-    ignore(onset.gate_on(template.gate_control(Gate).unwrap()))
+    let onset = @graph.ControlBatch(capacity=3)
+    onset
+    ..set(template.control(Note).unwrap(), values[0].1)
+    ..set(template.control(Speed).unwrap(), values[4].1)
+    .gate_on(template.gate_control(Gate).unwrap())
     let lone = @graph.PatchRuntime(template, ctx)
     guard lone.restart(onset) is Applied else { return false }
     lones.push(lone)

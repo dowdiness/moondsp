@@ -66,7 +66,7 @@ let graph_host_pending : PendingUpdate = {
 
 ///|
 /// The pending writes, staged by the slots of the mount they update.
-let graph_host_batch : @graph.ControlUpdate[Int32] = @graph.ControlUpdate(
+let graph_host_batch : @graph.ControlBatch[Int32] = @graph.ControlBatch(
   capacity=GRAPH_HOST_UPDATE_CAPACITY,
 ) catch {
   NegativeCapacity(_) => abort("the update capacity is not negative")
@@ -395,12 +395,12 @@ fn apply_pending(graph : HostGraph) -> Bool {
     }
     let value = pending.values[index]
     match graph.slots[target] {
-      Param(handle) => ignore(batch.set(handle, value))
+      Param(handle) => batch.set(handle, value)
       Gate(handle) =>
         if value == 1.0 {
-          ignore(batch.gate_on(handle))
+          batch.gate_on(handle)
         } else if value == 0.0 {
-          ignore(batch.gate_off(handle))
+          batch.gate_off(handle)
         } else {
           let status = graph.graph.check(batch)
           if !(status is Applied) {

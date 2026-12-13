@@ -38,7 +38,7 @@ compiled DSP graph execution:
 |---|---|---|
 | **Voice Pools** | `VoicePool` | `VoicePool(...)`, `VoicePool::set_patch`, `VoicePool::process` |
 | **Note Lifecycle** | `VoiceHandle`, `VoiceState`, `NoteOnResult` | `VoicePool::note_on`, `VoicePool::note_off`, `VoicePool::silence_voice`, `VoicePool::silence_all` |
-| **Voice Control & Mixer** | `VoicePool`, `VoiceMixParam`, `VoiceControlHandle`, `VoiceControlUpdate` | `VoicePool::control`, `VoicePool::set`, `VoicePool::apply`, `VoiceSelection::apply` |
+| **Voice Control & Mixer** | `VoicePool`, `VoiceMixParam`, `VoiceControlHandle`, `VoiceControlBatch` | `VoicePool::control`, `VoicePool::set`, `VoicePool::apply`, `VoiceSelection::apply` |
 | **Inspection & Safety** | `VoicePool` | `VoicePool::active_voice_count`, `VoicePool::voice_state`, `VoicePool::last_sanitized_count` |
 | **Errors & Status** | `VoicePoolError`, `VoiceStatus` | Rejection reporting for invalid max voices, ungated envelopes, a `Gate` key bound to anything but gates, compile failures, out-of-range values, or stale `VoiceHandle` values |
 
@@ -189,10 +189,10 @@ voice's `PatchRuntime` for the new patch, so starting a note never compiles; if
 validation or compilation fails, the previous patch and bindings remain
 active. Notes already sounding keep their compiled `PatchRuntime` and its bindings.
 
-`VoicePool::apply` and `VoiceSelection::apply` apply a `ControlUpdate`
+`VoicePool::apply` and `VoiceSelection::apply` apply a `VoiceControlBatch`
 staged by the pool's slots (`VoicePool::control`) on sounding voices: each
 voice's patch checks the whole update first, so a rejected update changes no
-voice. `VoiceControlUpdate[K]` only accepts `VoiceControlHandle[K]` handles
+voice. `VoiceControlBatch[K]` only accepts `VoiceControlHandle[K]` handles
 resolved via `VoicePool::control(key)` (which returns `None` for the pool's
 `gate_key`), so staged batches cannot target gates by construction: notes open
 and close gates. A voice still playing an earlier template reads the handles

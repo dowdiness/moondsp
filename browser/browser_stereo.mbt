@@ -3,7 +3,7 @@
 /// resolved once.
 priv struct CompiledStereoProof {
   graph : @moondsp.PatchRuntime[String]
-  batch : @moondsp.ControlUpdate[String]
+  batch : @moondsp.ControlBatch[String]
   freq : @moondsp.ParamHandle[String]
   gain : @moondsp.ParamHandle[String]
   pan : @moondsp.ParamHandle[String]
@@ -46,7 +46,7 @@ let compiled_stereo : GraphSlot[CompiledStereoProof] = GraphSlot(compile=fn(
   let cutoff = graph.control("filter").unwrap()
   {
     graph,
-    batch: @moondsp.ControlUpdate(capacity=5),
+    batch: @moondsp.ControlBatch(capacity=5),
     freq,
     gain,
     pan,
@@ -96,12 +96,13 @@ pub fn process_compiled_stereo_block(
     )
   }
   let batch = proof.batch
-  batch.clear()
-  ignore(batch.set(proof.freq, freq))
-  ignore(batch.set(proof.gain, gain))
-  ignore(batch.set(proof.pan, pan))
-  ignore(batch.set(proof.delay, delay_samples / sample_rate))
-  ignore(batch.set(proof.cutoff, cutoff))
+  batch
+  ..clear()
+  ..set(proof.freq, freq)
+  ..set(proof.gain, gain)
+  ..set(proof.pan, pan)
+  ..set(proof.delay, delay_samples / sample_rate)
+  .set(proof.cutoff, cutoff)
   if !(proof.graph.apply(batch) is Applied) {
     return set_browser_control_error(
       "compiled_stereo.process",

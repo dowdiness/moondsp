@@ -19,15 +19,14 @@ fn[K] staged(
   slot : (K) -> @moondsp.ParamHandle[K]?,
   gate_slot : (K) -> @moondsp.GateHandle[K]?,
   controls : Array[(K, Double)],
-) -> @moondsp.ControlUpdate[K] {
-  let batch = @moondsp.ControlUpdate(capacity=controls.length()) catch {
+) -> @moondsp.ControlBatch[K] {
+  let batch = @moondsp.ControlBatch(capacity=controls.length()) catch {
     NegativeCapacity(_) => abort("a length is not negative")
   }
   for control in controls {
     match slot(control.0) {
-      Some(handle) => ignore(batch.set(handle, control.1))
-      None =>
-        ignore(batch.set_gate(gate_slot(control.0).unwrap(), control.1 == 1.0))
+      Some(handle) => batch.set(handle, control.1)
+      None => batch.set_gate(gate_slot(control.0).unwrap(), control.1 == 1.0)
     }
   }
   batch

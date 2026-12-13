@@ -122,7 +122,7 @@ test "mix playing mounts" {
 
 ## Set controls by slot
 
-`MountedPatch::apply` writes a staged `ControlUpdate` to the mounted patch;
+`MountedPatch::apply` writes a staged `ControlBatch` to the mounted patch;
 its slots come from the mounted patch (`Patch::control`). The patch
 checks the whole update first and returns `ControlStatus::Applied` when it
 succeeds; a rejected update returns the first failing write's `ControlStatus`
@@ -144,13 +144,11 @@ test "set a mounted gain by key" {
   let sound = engine.mount(template)
   let level = template.control("level").unwrap()
   let output = context.make_buffer()
-  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=2)
+  let batch : @graph.ControlBatch[String] = @graph.ControlBatch(capacity=2)
 
-  ignore(batch.set(level, 0.25))
+  batch.set(level, 0.25)
   assert_true(sound.apply(batch) is Applied)
-  batch.clear()
-  ignore(batch.set(level, 1.0))
-  ignore(batch.set(level, 0.0 / 0.0))
+  batch..clear()..set(level, 1.0).set(level, 0.0 / 0.0)
   assert_true(sound.apply(batch) is @graph.ControlStatus::InvalidParamValue)
   assert_true(
     sound.last_rejection()

@@ -35,6 +35,17 @@ pub(all) enum NoteOnResult {
 }
 pub fn NoteOnResult::is_started(Self) -> Bool
 
+pub struct VoiceControlBatch[K] {
+  // private fields
+}
+pub fn[K] VoiceControlBatch::VoiceControlBatch(capacity~ : Int32) -> Self[K] raise @graph.ControlBatchError
+pub fn[K] VoiceControlBatch::capacity(Self[K]) -> Int32
+pub fn[K] VoiceControlBatch::clear(Self[K]) -> Unit
+pub fn[K] VoiceControlBatch::is_full(Self[K]) -> Bool
+pub fn[K] VoiceControlBatch::is_overflowed(Self[K]) -> Bool
+pub fn[K] VoiceControlBatch::length(Self[K]) -> Int32
+pub fn[K] VoiceControlBatch::set(Self[K], VoiceControlHandle[K], Double) -> Unit
+
 #derive(Eq, @debug.Debug)
 pub struct VoiceControlHandle[K] {
   // private fields
@@ -42,15 +53,6 @@ pub struct VoiceControlHandle[K] {
 pub fn[K : Eq] VoiceControlHandle::equal(Self[K], Self[K]) -> Bool
 pub fn[K : Eq] VoiceControlHandle::not_equal(Self[K], Self[K]) -> Bool
 pub fn[K : @debug.Debug] VoiceControlHandle::to_repr(Self[K]) -> @debug.Repr
-
-pub struct VoiceControlUpdate[K] {
-  // private fields
-}
-pub fn[K] VoiceControlUpdate::VoiceControlUpdate(capacity~ : Int32) -> Self[K] raise @graph.ControlUpdateError
-pub fn[K] VoiceControlUpdate::capacity(Self[K]) -> Int32
-pub fn[K] VoiceControlUpdate::clear(Self[K]) -> Unit
-pub fn[K] VoiceControlUpdate::length(Self[K]) -> Int32
-pub fn[K] VoiceControlUpdate::set(Self[K], VoiceControlHandle[K], Double) -> Bool
 
 #derive(Eq, @debug.Debug)
 type VoiceHandle
@@ -84,7 +86,7 @@ pub struct VoicePool[K] {
 }
 pub fn[K : Eq] VoicePool::VoicePool(@graph.Patch[K], @dsp.DspContext, max_voices? : Int32, gate_key? : K, gain_key? : K, pan_key? : K, reverb_send_key? : K, delay_send_key? : K, duck_key? : K) -> Self[K] raise VoicePoolError
 pub fn[K] VoicePool::active_voice_count(Self[K]) -> Int32
-pub fn[K] VoicePool::apply(Self[K], VoiceHandle, VoiceControlUpdate[K]) -> VoiceStatus
+pub fn[K] VoicePool::apply(Self[K], VoiceHandle, VoiceControlBatch[K]) -> VoiceStatus
 pub fn[K : Eq] VoicePool::bindings(Self[K], K) -> ReadOnlyArray[@graph.BoundTarget]?
 pub fn[K : Eq, S] VoicePool::check_note_on(Self[K], S, value~ : (S, K) -> @value.ControlValue) -> Bool
 pub fn[K : Eq] VoicePool::control(Self[K], K) -> VoiceControlHandle[K]?
@@ -119,7 +121,7 @@ pub struct VoiceSelection[K] {
   // private fields
 }
 pub fn[K] VoiceSelection::VoiceSelection(VoicePool[K]) -> Self[K]
-pub fn[K] VoiceSelection::apply(Self[K], VoiceControlUpdate[K]) -> VoiceStatus
+pub fn[K] VoiceSelection::apply(Self[K], VoiceControlBatch[K]) -> VoiceStatus
 pub fn[K] VoiceSelection::clear(Self[K]) -> Unit
 pub fn[K] VoiceSelection::length(Self[K]) -> Int32
 pub fn[K] VoiceSelection::push(Self[K], VoiceHandle) -> VoiceStatus

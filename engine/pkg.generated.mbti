@@ -27,7 +27,7 @@ pub fn PatchMixerError::to_repr(Self) -> @debug.Repr
 pub struct MountedPatch[K] {
   // private fields
 }
-pub fn[K] MountedPatch::apply(Self[K], @graph.ControlUpdate[K]) -> @graph.ControlStatus raise PatchMixerError
+pub fn[K] MountedPatch::apply(Self[K], @graph.ControlBatch[K]) -> @graph.ControlStatus raise PatchMixerError
 pub fn[K] MountedPatch::last_rejection(Self[K]) -> @graph.PatchRejection[K]? raise PatchMixerError
 pub fn[K] MountedPatch::pause(Self[K]) -> Unit raise PatchMixerError
 pub fn[K] MountedPatch::play(Self[K]) -> Unit raise PatchMixerError

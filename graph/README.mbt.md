@@ -37,7 +37,7 @@ and low-level sample processing:
 |---|---|---|
 | **Authoring** | `Patch`, `PatchBuilder`, `Signal`, `StereoSignal`, `GateSignal`, `NodeKind` | `Patch::build`, `Patch::build_stereo`, `PatchBuilder::param/bind/gate/oscillator/sine/saw/square/triangle/adsr/noise/constant/sample_player/feedback`, `Signal::lowpass/highpass/bandpass/gain/delay/pan/clip/shaped_by`, `StereoSignal::mixdown` |
 | **Audio Runtime & Hot-Swap** | `PatchRuntime`, `Channels` | `PatchRuntime(patch, context, channels?)`, `channels`, `process`, `process_frames`, `output`, `swap`, `is_switching`, `reset`, `has_finished`, `rebind` |
-| **Runtime Control** | `NodeParam`, `BindingMap`, `ParamHandle`, `GateHandle`, `ControlUpdate`, `ControlStatus` | `Patch::control`, `Patch::gate_control`, `set`, `set_handle`, `set_gate`, `apply`, `check`, `restart`, `last_rejection` |
+| **Runtime Control** | `NodeParam`, `BindingMap`, `ParamHandle`, `GateHandle`, `ControlBatch`, `ControlStatus` | `Patch::control`, `Patch::gate_control`, `set`, `set_handle`, `set_gate`, `apply`, `check`, `restart`, `last_rejection` |
 | **Diagnostics & Errors** | `PatchError`, `PatchCompileError`, `PatchSwapError`, `PatchRejection` | Structured rejection reporting using `Int32` authoring node indices; rejected audio-thread controls return a flat `ControlStatus` and `last_rejection()` names the offending key, node index, parameter, and value |
 
 ## Author, compile, process
@@ -111,7 +111,7 @@ Controls are addressed by key using `PatchBuilder::param`, `PatchBuilder::gate`,
 Each bound key
 has a typed handle: resolve it once with `Patch::control` or
 `Patch::gate_control` (or the runtime's `control` / `gate_control`) and write
-via `set_handle` or a preallocated `ControlUpdate` batch with `apply`.
+via `set_handle` or a preallocated `ControlBatch` with `apply`.
 
 ```mbt check
 ///|
@@ -134,8 +134,8 @@ test "retune a compiled graph" {
   compiled.process()
   assert_true(output.all(sample => sample == 0.75))
 
-  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(capacity=1)
-  ignore(batch.set(level, 0.5))
+  let batch : @graph.ControlBatch[String] = @graph.ControlBatch(capacity=1)
+  batch.set(level, 0.5)
   assert_true(compiled.apply(batch) is Applied)
   compiled.process()
   assert_true(output.all(sample => sample == 0.5))

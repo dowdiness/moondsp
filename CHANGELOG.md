@@ -28,6 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **Rename `ControlUpdate` / `VoiceControlUpdate` to `ControlBatch` / `VoiceControlBatch` / `RetuneBatch` and enable `..` cascades (Phase 2; #588):**
+  - Renamed `@graph.ControlUpdate[K]` → `@graph.ControlBatch[K]`, `@graph.ControlUpdateError` → `@graph.ControlBatchError`, `@voice.VoiceControlUpdate[K]` → `@voice.VoiceControlBatch[K]` (along with root `@moondsp` re-exports), and `@scheduler.VoiceControlBatch` → `@scheduler.RetuneBatch` (eliminating the name collision with `@voice.VoiceControlBatch[K]`).
+  - Changed staging methods (`set`, `set_gate`, `gate_on`, `gate_off` on `ControlBatch[K]`, `set` on `VoiceControlBatch[K]`, and `RetuneBatch::push` → `set`) to return `Unit` so callers can cascade writes with MoonBit's `..` operator (`runtime.apply(batch..clear()..set(cutoff, 1200.0)..gate_on(gate))`) without `ignore(...)` boilerplate.
+  - Added symmetric inspection methods across `graph::ControlBatch[K]`, `voice::VoiceControlBatch[K]`, and `scheduler::RetuneBatch` (`is_overflowed()`, `is_full()`, `length()`, `capacity()`), removed unused entry-inspection methods (`is_gate`, `matches_gate`, `contains_gate`, `value`) from `ControlBatch[K]`, and inlined `ControlBatch[K]` storage directly (removing the redundant `graph/internal/runtime/graph_control_batch.mbt` wrapper).
+
 - **Glides and ramps are `StepSmoother` and `Ramp` (#458 stage C3, ADR-0044 decisions 4 and 5):**
   - `ParamSmoother[T]`, `ParamRamp[T]` and the `Smoothable` trait are removed, with `Smoothable` for `PhaseStep` and `PulseWidth`.
   - `StepSmoother` glides a `PhaseStep` one-pole: an exact Q0.32 step moved by the share of its distance plus a carried fraction, truncated to whole units, so it is monotone, never stalls and ends on its target, with no `Double` per sample.

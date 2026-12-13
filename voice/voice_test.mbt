@@ -574,8 +574,12 @@ test "a chosen voice that stops sounding before its selection applies is refused
   assert_true(selection.push(kept) is Applied)
   @debug.assert_eq(selection.length(), 2)
   assert_true(pool.silence_voice(killed) is Applied)
-  let batch = @voice.VoiceControlUpdate(capacity=1)
-  ignore(batch.set(pool.control(Gain).unwrap(), 0.5))
+  let batch = @voice.VoiceControlBatch(capacity=1)
+  assert_false(batch.is_full())
+  assert_false(batch.is_overflowed())
+  batch.set(pool.control(Gain).unwrap(), 0.5)
+  assert_true(batch.is_full())
+  assert_false(batch.is_overflowed())
   assert_true(selection.apply(batch) is InvalidVoiceHandle)
   @debug.assert_eq(pool.last_rejection(), Some(InvalidVoiceHandle(killed)))
   let output = @dsp.StereoBuffer::filled(8)
@@ -974,6 +978,32 @@ test "VoicePool[K] works with a custom key enum, both gated and ungated" {
   ungated_pool.process(output=out.mut_view())
   assert_true(out.left().get(0) > (0.0 : Float))
   assert_true(ungated_pool.silence_voice(uh) is Applied)
+}
+
+///|
+test "VoiceControlBatch cascade, overflow poisoning, and clear recovery" {
+  let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=8)
+  let pool = held_level_pool(ctx).0
+  let handle = start(pool, Map::from_array([(@control.Control::Gain, 1.0)])).unwrap()
+  let gain = pool.control(Gain).unwrap()
+  let batch = @voice.VoiceControlBatch(capacity=1)
+  @debug.assert_eq(batch.capacity(), 1)
+  @debug.assert_eq(batch.length(), 0)
+  assert_false(batch.is_full())
+  assert_false(batch.is_overflowed())
+
+  // Staging past capacity poisons the batch until clear
+  batch..set(gain, 0.5).set(gain, 0.25)
+  @debug.assert_eq(batch.length(), 1)
+  assert_true(batch.is_full())
+  assert_true(batch.is_overflowed())
+  assert_true(pool.apply(handle, batch) is PatchRejected)
+  @debug.assert_eq(pool.last_rejection(), Some(CapacityExceeded))
+
+  // Clear lifts the poison and allows a clean cascade apply
+  assert_true(pool.apply(handle, batch..clear()..set(gain, 0.5)) is Applied)
+  assert_false(batch.is_overflowed())
+  assert_true(batch.is_full())
 }
 
 ///|

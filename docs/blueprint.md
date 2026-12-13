@@ -56,7 +56,7 @@ The unifying design principle is the **Incremental Hylomorphism Pipeline**: ever
 │   │  graph)      │    │ + flatten  │    │  128 samples)   │  │
 │   └──────────────┘    └────────────┘    └────────┬────────┘  │
 │                                                  │           │
-│   event_to_dsp: ControlMap → ControlUpdate writes│           │
+│   event_to_dsp: ControlMap → ControlBatch writes │           │
 │                                                  ▼           │
 │                                         Audio Samples        │
 └─────────────────────────────────────────┬────────────────────┘

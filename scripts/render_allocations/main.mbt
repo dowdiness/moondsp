@@ -10,8 +10,8 @@ fn context(samples? : @dsp.SampleStore) -> @dsp.DspContext {
 }
 
 ///|
-fn[K] batch(capacity : Int32) -> @graph.ControlUpdate[K] {
-  @graph.ControlUpdate(capacity~) catch {
+fn[K] batch(capacity : Int32) -> @graph.ControlBatch[K] {
+  @graph.ControlBatch(capacity~) catch {
     _ => abort("batch")
   }
 }
@@ -359,8 +359,7 @@ pub fn keyed_set_all(blocks : Int32) -> Double {
   let context = context()
   let dsp = keyed(context)
   let batch = batch(2)
-  ignore(batch.set(slot(dsp, 0), 0.75))
-  ignore(batch.set(slot(dsp, 1), 330.0))
+  batch..set(slot(dsp, 0), 0.75).set(slot(dsp, 1), 330.0)
   let out = dsp.output().left()
   let mut sum = 0.0
   for _ in 0..<blocks {
@@ -383,9 +382,10 @@ pub fn keyed_batch_changing(blocks : Int32) -> Double {
   let out = dsp.output().left()
   let mut sum = 0.0
   for i in 0..<blocks {
-    batch.clear()
-    ignore(batch.set(gain, 0.25 + (i % 4).to_double() * 0.125))
-    ignore(batch.set(frequency, 220.0 + (i % 7).to_double() * 10.0))
+    batch
+    ..clear()
+    ..set(gain, 0.25 + (i % 4).to_double() * 0.125)
+    .set(frequency, 220.0 + (i % 7).to_double() * 10.0)
     guard dsp.apply(batch) is Applied else { abort("set_all") }
     dsp.process()
     sum = sum + out[17].to_double()
@@ -621,7 +621,7 @@ pub fn voice_controls(blocks : Int32) -> Double {
   })
   let note = pool.control(Note).unwrap()
   let cutoff = pool.control(LowpassCutoff).unwrap()
-  let batch : @voice.VoiceControlUpdate[@control.Control] = @voice.VoiceControlUpdate(
+  let batch : @voice.VoiceControlBatch[@control.Control] = @voice.VoiceControlBatch(
     capacity=2,
   ) catch {
     _ => abort("voice batch")
@@ -632,9 +632,10 @@ pub fn voice_controls(blocks : Int32) -> Double {
   let right = output.right()
   let mut sum = 0.0
   for i in 0..<blocks {
-    batch.clear()
-    ignore(batch.set(note, 50.0 + (i % 12).to_double()))
-    ignore(batch.set(cutoff, 600.0 + (i % 9).to_double() * 100.0))
+    batch
+    ..clear()
+    ..set(note, 50.0 + (i % 12).to_double())
+    .set(cutoff, 600.0 + (i % 9).to_double() * 100.0)
     guard pool.apply(handles[i % 3], batch) is Applied else {
       abort("apply_voice_controls")
     }
@@ -674,7 +675,7 @@ pub fn voice_controls_rejected(blocks : Int32) -> Double {
   let cutoff = pool.control(LowpassCutoff).unwrap()
   let pan = pool.control(Pan).unwrap()
   let unstarted = @voice.VoiceHandle::from_parts(slot=-1, generation=-1)
-  let batch : @voice.VoiceControlUpdate[@control.Control] = @voice.VoiceControlUpdate(
+  let batch : @voice.VoiceControlBatch[@control.Control] = @voice.VoiceControlBatch(
     capacity=2,
   ) catch {
     _ => abort("voice batch")
@@ -685,12 +686,11 @@ pub fn voice_controls_rejected(blocks : Int32) -> Double {
   let right = output.right()
   let mut sum = 0.0
   for i in 0..<blocks {
-    batch.clear()
-    ignore(batch.set(note, 50.0 + (i % 12).to_double()))
+    batch..clear().set(note, 50.0 + (i % 12).to_double())
     if i % 2 == 0 {
-      ignore(batch.set(pan, 2.0))
+      batch.set(pan, 2.0)
     } else {
-      ignore(batch.set(cutoff, 30000.0))
+      batch.set(cutoff, 30000.0)
     }
     guard pool.apply(handles[i % 3], batch) is PatchRejected else {
       abort("rejected apply_voice_controls")

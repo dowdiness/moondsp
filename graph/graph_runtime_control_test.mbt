@@ -81,14 +81,13 @@ test "compiled dsp apply_controls is transactional" {
   let foreign = foreign_patch.control(
     Ctl::Param("more", @graph.NodeParam::Gain),
   )
-  let batch = @graph.ControlUpdate(capacity=2)
-  ignore(
-    batch.set(
-      compiled.control(Ctl::Param("gain", @graph.NodeParam::Gain)).unwrap(),
-      HALF_GAIN,
-    ),
+  let batch = @graph.ControlBatch(capacity=2)
+  batch
+  ..set(
+    compiled.control(Ctl::Param("gain", @graph.NodeParam::Gain)).unwrap(),
+    HALF_GAIN,
   )
-  ignore(batch.set(foreign.unwrap(), DELAY_TIME))
+  .set(foreign.unwrap(), DELAY_TIME)
 
   match compiled.apply(batch) {
     UnknownHandle => ()
@@ -454,34 +453,42 @@ test "refused_entry is the refused write's batch index, and None for a single wr
   })
   let dsp = @graph.PatchRuntime(patch, context)
   let nan = 0.0 / 0.0
-  let batch = @graph.ControlUpdate(capacity=2)
-  ignore(batch.set(dsp.control(value).unwrap(), HALF_GAIN))
-  ignore(batch.set(dsp.control(amount).unwrap(), nan))
+  let batch = @graph.ControlBatch(capacity=2)
+  batch
+  ..set(dsp.control(value).unwrap(), HALF_GAIN)
+  .set(dsp.control(amount).unwrap(), nan)
   assert_true(dsp.apply(batch) is InvalidParamValue)
   @debug.assert_eq(dsp.refused_entry(), Some(1))
   assert_true(dsp.set(amount, nan) is InvalidParamValue)
   @debug.assert_eq(dsp.refused_entry(), None)
   assert_true(dsp.check(batch) is InvalidParamValue)
   @debug.assert_eq(dsp.refused_entry(), Some(1))
-  let overflowed = @graph.ControlUpdate(capacity=1)
-  ignore(overflowed.set(dsp.control(value).unwrap(), HALF_GAIN))
-  ignore(overflowed.set(dsp.control(value).unwrap(), HALF_GAIN))
+  let overflowed = @graph.ControlBatch(capacity=1)
+  assert_false(overflowed.is_full())
+  assert_false(overflowed.is_overflowed())
+  overflowed.set(dsp.control(value).unwrap(), HALF_GAIN)
+  assert_true(overflowed.is_full())
+  assert_false(overflowed.is_overflowed())
+  overflowed.set(dsp.control(value).unwrap(), HALF_GAIN)
+  assert_true(overflowed.is_overflowed())
   assert_true(dsp.restart(overflowed) is CapacityExceeded)
   @debug.assert_eq(dsp.refused_entry(), None)
+  overflowed.clear()
+  assert_false(overflowed.is_overflowed())
 }
 
 ///|
 test "a control batch of negative capacity is refused" {
-  let refused = try @graph.ControlUpdate::ControlUpdate(capacity=-1) catch {
+  let refused = try @graph.ControlBatch::ControlBatch(capacity=-1) catch {
     error => Some(error)
   } noraise {
-    (_ : @graph.ControlUpdate[Ctl]) => None
+    (_ : @graph.ControlBatch[Ctl]) => None
   }
   @debug.assert_eq(
     refused,
-    Some(@graph.ControlUpdateError::NegativeCapacity(-1)),
+    Some(@graph.ControlBatchError::NegativeCapacity(-1)),
   )
-  let empty : @graph.ControlUpdate[Ctl] = @graph.ControlUpdate::ControlUpdate(
+  let empty : @graph.ControlBatch[Ctl] = @graph.ControlBatch::ControlBatch(
     capacity=0,
   )
   @debug.assert_eq(empty.length(), 0)

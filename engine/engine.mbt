@@ -110,16 +110,16 @@ pub fn[K : Eq] MountedPatch::set(
 }
 
 ///|
-/// Atomically check and apply `update`, addressed by the slots of the mounted
+/// Atomically check and apply `batch`, addressed by the slots of the mounted
 /// patch, or change nothing when a write is rejected. Returns `Applied` on
 /// success, with details of rejections in `last_rejection()`. Raises only when
 /// the mount or its mixer is gone.
 pub fn[K] MountedPatch::apply(
   self : MountedPatch[K],
-  update : @graph.ControlUpdate[K],
+  batch : @graph.ControlBatch[K],
 ) -> @graph.ControlStatus raise PatchMixerError {
   let patch = self.raw.graph() catch { error => raise lifecycle_error(error) }
-  patch.apply(update)
+  patch.apply(batch)
 }
 
 ///|
