@@ -15,6 +15,81 @@ fn wb_draft_origin(draft : Draft) -> @pattern.EventOrigin raise {
 }
 
 ///|
+test "catalog revisions retain accepted origins, reference paths, frames and signals while invalid" {
+  let text = "let beat = s(\"bd\"); beat.gain(sine.range(0.1,0.5))"
+  let draft = Draft(text)
+  let origin = wb_draft_origin(draft)
+  let frozen = draft.prepare_playback().unwrap()
+  let original = frozen.encode_wire()
+  let frame = draft.sources.literals[0].id
+  let signal = draft.sources.atoms[1].id
+  let end = text.length()
+  let tx = EditTransaction(base=draft.at, edits=[
+    TextEdit(from=end, to=end, inserted=" + s(\"rain hh\")"),
+  ])
+  assert_true(draft.edit(tx).unwrap().diagnostic() is Some(_))
+  let before = draft.at
+  for name in ["wind", "rain"] {
+    let next = draft
+      .catalog()
+      .add(
+        name=@sound.SampleName::parse(name).unwrap(),
+        root=@sound.RootPitch::from_midi(69.0).unwrap(),
+      )
+      .unwrap()
+    let state = draft.extend_catalog(next).unwrap()
+    assert_eq(state.diagnostic() is Some(_), name == "wind")
+    assert_eq(draft.at.epoch, before.epoch)
+    assert_true(draft.locate_origin(origin) is Located(_, [_]))
+    let lookup = draft.wire_lookup()
+    assert_true(
+      lookup.locate_frame(frame.epoch().serial(), frame.serial()) is Some(_),
+    )
+    assert_true(
+      lookup.locate_signal(signal.epoch().serial(), signal.serial()) is Some(_),
+    )
+  }
+  assert_eq(draft.at.revision, before.revision + 2L)
+  assert_eq(frozen.encode_wire(), original)
+  assert_true(frozen.catalog.resolve("rain") is None)
+  let wire = draft.prepare_playback().unwrap().encode_wire()
+  assert_true(
+    PlaybackInput::decode_wire(wire, catalog=draft.catalog()) is Ok(_),
+  )
+  assert_true(
+    draft.edit(EditTransaction(base=before, edits=[])) is Err(WrongBase),
+  )
+  assert_true(draft.reset(text) is Ok(_))
+  assert_true(draft.locate_origin(origin) is Unavailable(SourceReset))
+}
+
+///|
+test "catalog extension allocates new identities atomically" {
+  let draft = Draft("s(\"bd rain\")")
+  let before = draft.state()
+  let old = draft.sources
+  draft.sources = SourceMap(
+    old.epoch,
+    DRAFT_IDENTITY_MAX,
+    old.atoms,
+    old.literals,
+    old.definitions,
+    old.references,
+  )
+  let next = draft
+    .catalog()
+    .add(
+      name=@sound.SampleName::parse("rain").unwrap(),
+      root=@sound.RootPitch::from_midi(69.0).unwrap(),
+    )
+    .unwrap()
+  assert_true(draft.extend_catalog(next) is Err(IdentityExhausted))
+  assert_eq(draft.at, before.version())
+  assert_true(draft.catalog().resolve("rain") is None)
+  assert_true(draft.state().diagnostic() is Some(_))
+}
+
+///|
 test "identity exhaustion rejects the whole transaction and reset recovers" {
   let draft = Draft("note(\"60 62\")")
   let old_origin = wb_draft_origin(draft)
