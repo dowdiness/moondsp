@@ -170,6 +170,26 @@ pub fn Adsr::gate_on(self : Adsr) -> Unit {
 }
 
 ///|
+/// Take these stage lengths and sustain level and start an attack from the
+/// present level, as a struck sound restrikes with a new shape. The present
+/// stage is not reshaped first, as `configure` would: the attack starts from
+/// the level the envelope is at, whatever the new decay, and takes the new
+/// attack's share of its length.
+pub fn Adsr::gate_on_with(
+  self : Adsr,
+  attack~ : StageTime,
+  decay~ : StageTime,
+  sustain~ : SustainLevel,
+  release~ : StageTime,
+) -> Unit {
+  self.attack = attack
+  self.decay = decay
+  self.sustain = sustain
+  self.release = release
+  self.enter(Attack)
+}
+
+///|
 /// Release from the present level over the whole release length; from 0,
 /// at once.
 pub fn Adsr::gate_off(self : Adsr) -> Unit {

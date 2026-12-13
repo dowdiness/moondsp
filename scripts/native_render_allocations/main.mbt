@@ -412,6 +412,14 @@ fn probe_voice_parts() -> Double {
     } else if b % 20 == 5 {
       // A decay length changed partway restarts the decay.
       env.configure(attack~, decay=decays[b / 20 % 2], sustain~, release~)
+    } else if b % 20 == 15 {
+      // A restrike with a new shape from the level the envelope is at.
+      env.gate_on_with(
+        attack~,
+        decay=decays[(b / 20 + 1) % 2],
+        sustain~,
+        release~,
+      )
     }
     let waveform = waveforms[b % 4]
     for _ in 0..<128 {

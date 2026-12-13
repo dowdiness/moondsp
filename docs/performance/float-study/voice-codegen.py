@@ -51,6 +51,7 @@ DSP_ROOTS = (
     "4Adsr8gate__on",
     "4Adsr9gate__off",
     "4Adsr9configure",
+    "4Adsr14gate__on__with",
     "10Oscillator10tick__sine",
     "10Oscillator18tick__sine__offset",
     "10Oscillator14tick__waveform",

@@ -109,7 +109,6 @@ fn narrow(value : Double) -> Float {
 pub struct HitVoice {
   priv attack : @dsp.StageTime
   priv instant : @dsp.StageTime
-  priv one_sample : @dsp.StageTime
   priv silent : @dsp.SustainLevel
   priv amplitude : @dsp.Adsr
   priv depth : @dsp.Adsr
@@ -134,8 +133,6 @@ pub fn HitVoice::HitVoice(
 ) -> HitVoice raise @dsp.DspValueError {
   let attack = @dsp.StageTime(attack_s, sample_rate)
   let instant = @dsp.StageTime(0.0, sample_rate)
-  // Half a sample, rounded up to one.
-  let one_sample = @dsp.StageTime(0.5 / sample_rate.hz(), sample_rate)
   let silent = @dsp.SustainLevel(0.0)
   let glide = @dsp.RampTime(attack_s, sample_rate)
   let envelope = () => {
@@ -145,7 +142,6 @@ pub fn HitVoice::HitVoice(
   {
     attack,
     instant,
-    one_sample,
     silent,
     amplitude: envelope(),
     depth: envelope(),
@@ -204,22 +200,20 @@ pub fn HitVoice::strike(self : HitVoice, tuning : HitTuning) -> Unit {
 }
 
 ///|
-/// Reshape `envelope` to rise over `attack` and fall to 0 over `decay`, and
-/// start it from its level. Reshaping a ringing envelope restarts its
-/// present stage from where it is, and a decay of no samples would end it
-/// at 0 before the gate: a decay of one sample keeps its level until the
-/// attack starts, with the new attack, and the decay is set after.
+/// Start `envelope` from its level, rising over `attack` and falling to 0
+/// over `decay`.
 fn HitVoice::restrike(
   self : HitVoice,
   envelope : @dsp.Adsr,
   attack~ : @dsp.StageTime,
   decay~ : @dsp.StageTime,
 ) -> Unit {
-  let sustain = self.silent
-  let release = self.instant
-  envelope.configure(attack~, decay=self.one_sample, sustain~, release~)
-  envelope.gate_on()
-  envelope.configure(attack~, decay~, sustain~, release~)
+  envelope.gate_on_with(
+    attack~,
+    decay~,
+    sustain=self.silent,
+    release=self.instant,
+  )
 }
 
 ///|
