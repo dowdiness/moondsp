@@ -13,6 +13,9 @@ pub extend BiquadMode with Eq::{not_equal, equal}
 ///|
 /// Stateful biquad filter using Direct Form II Transposed processing.
 pub struct Biquad {
+  priv mut mode : BiquadMode
+  priv mut cutoff : CutoffFrequency
+  priv mut q : QFactor
   priv mut b0 : Double
   priv mut b1 : Double
   priv mut b2 : Double
@@ -23,10 +26,26 @@ pub struct Biquad {
 }
 
 ///|
-/// Create a new biquad filter with zeroed state and coefficients, which
-/// pass nothing until `configure`.
-pub fn Biquad::Biquad() -> Biquad {
-  { b0: 0.0, b1: 0.0, b2: 0.0, a1: 0.0, a2: 0.0, z1: 0.0, z2: 0.0, }
+/// Create a configured biquad filter with zeroed delay state.
+pub fn Biquad::Biquad(
+  mode~ : BiquadMode,
+  cutoff~ : CutoffFrequency,
+  q~ : QFactor,
+) -> Biquad {
+  let filter = {
+    mode,
+    cutoff,
+    q,
+    b0: 0.0,
+    b1: 0.0,
+    b2: 0.0,
+    a1: 0.0,
+    a2: 0.0,
+    z1: 0.0,
+    z2: 0.0,
+  }
+  filter.recompute_coefficients()
+  filter
 }
 
 ///|
@@ -110,30 +129,24 @@ pub fn QFactor::is_valid(q : Double) -> Bool {
 }
 
 ///|
-/// Recalculate filter coefficients for the given mode, cutoff, and resonance.
-pub fn Biquad::configure(
-  self : Biquad,
-  mode : BiquadMode,
-  cutoff : CutoffFrequency,
-  q : QFactor,
-) -> Unit {
+fn Biquad::recompute_coefficients(self : Biquad) -> Unit {
   // The cutoff is below Nyquist, so w0 < π.
-  let w0 = 2.0 * @math.PI * cutoff.turns
+  let w0 = 2.0 * @math.PI * self.cutoff.turns
   let cos_w0 = @trig.cos(w0)
-  let alpha = @trig.sin(w0) / (2.0 * q.q)
+  let alpha = @trig.sin(w0) / (2.0 * self.q.q)
   let a0 = 1.0 + alpha
 
-  let b0 = match mode {
+  let b0 = match self.mode {
     LowPass => (1.0 - cos_w0) * 0.5
     HighPass => (1.0 + cos_w0) * 0.5
     BandPass => alpha
   }
-  let b1 = match mode {
+  let b1 = match self.mode {
     LowPass => 1.0 - cos_w0
     HighPass => -(1.0 + cos_w0)
     BandPass => 0.0
   }
-  let b2 = match mode {
+  let b2 = match self.mode {
     LowPass => (1.0 - cos_w0) * 0.5
     HighPass => (1.0 + cos_w0) * 0.5
     BandPass => -alpha
@@ -147,6 +160,56 @@ pub fn Biquad::configure(
   self.b2 = b2 * inv_a0
   self.a1 = a1 * inv_a0
   self.a2 = a2 * inv_a0
+}
+
+///|
+/// Update response mode, cutoff, and resonance together, recomputing
+/// coefficients once.
+pub fn Biquad::configure(
+  self : Biquad,
+  mode~ : BiquadMode,
+  cutoff~ : CutoffFrequency,
+  q~ : QFactor,
+) -> Unit {
+  if self.mode == mode && self.cutoff.turns == cutoff.turns && self.q.q == q.q {
+    return
+  }
+  self.mode = mode
+  self.cutoff = cutoff
+  self.q = q
+  self.recompute_coefficients()
+}
+
+///|
+/// Update the filter response mode, preserving cutoff, resonance, and delay
+/// state.
+pub fn Biquad::set_mode(self : Biquad, mode : BiquadMode) -> Unit {
+  if self.mode == mode {
+    return
+  }
+  self.mode = mode
+  self.recompute_coefficients()
+}
+
+///|
+/// Update the filter cutoff frequency, preserving mode, resonance, and delay
+/// state.
+pub fn Biquad::set_cutoff(self : Biquad, cutoff : CutoffFrequency) -> Unit {
+  if self.cutoff.turns == cutoff.turns {
+    return
+  }
+  self.cutoff = cutoff
+  self.recompute_coefficients()
+}
+
+///|
+/// Update the filter resonance, preserving mode, cutoff, and delay state.
+pub fn Biquad::set_q(self : Biquad, q : QFactor) -> Unit {
+  if self.q.q == q.q {
+    return
+  }
+  self.q = q
+  self.recompute_coefficients()
 }
 
 ///|

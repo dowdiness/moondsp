@@ -123,11 +123,14 @@ pub fn BandLimitedWaveform::not_equal(Self, Self) -> Bool
 pub struct Biquad {
   // private fields
 }
-pub fn Biquad::Biquad() -> Self
-pub fn Biquad::configure(Self, BiquadMode, CutoffFrequency, QFactor) -> Unit
+pub fn Biquad::Biquad(mode~ : BiquadMode, cutoff~ : CutoffFrequency, q~ : QFactor) -> Self
+pub fn Biquad::configure(Self, mode~ : BiquadMode, cutoff~ : CutoffFrequency, q~ : QFactor) -> Unit
 pub fn Biquad::copy_state_from(Self, Self) -> Unit
 pub fn Biquad::process_in_place(Self, MutArrayView[Float]) -> Unit
 pub fn Biquad::reset(Self) -> Unit
+pub fn Biquad::set_cutoff(Self, CutoffFrequency) -> Unit
+pub fn Biquad::set_mode(Self, BiquadMode) -> Unit
+pub fn Biquad::set_q(Self, QFactor) -> Unit
 pub fn Biquad::tick(Self, Float) -> Float
 
 #derive(Eq)

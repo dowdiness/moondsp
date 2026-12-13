@@ -45,14 +45,7 @@ priv enum CompiledNode {
   )
   Adsr(env~ : Adsr)
   /// One filter per channel.
-  Biquad(
-    input~ : Int32,
-    channels~ : Channels,
-    mode~ : BiquadMode,
-    mut cutoff~ : @dsp.CutoffFrequency,
-    mut q~ : @dsp.QFactor,
-    filters~ : FixedArray[Biquad],
-  )
+  Biquad(input~ : Int32, channels~ : Channels, filters~ : FixedArray[Biquad])
   /// One line per channel.
   Delay(input~ : Int32, channels~ : Channels, lines~ : FixedArray[DelayLine])
   Gain(input~ : Int32, channels~ : Channels, mut amount~ : Float)
@@ -128,15 +121,15 @@ fn compile_node(
           release=@dsp.StageTime::assume_valid_seconds(release, sample_rate),
         ),
       )
-    Biquad(mode~, cutoff~, q~, ..) =>
+    Biquad(mode~, cutoff~, q~, ..) => {
+      let cutoff = @dsp.CutoffFrequency::assume_valid_hz(cutoff, sample_rate)
+      let q = @dsp.QFactor::assume_valid(q)
       Biquad(
         input=lanes[0],
         channels~,
-        mode~,
-        cutoff=@dsp.CutoffFrequency::assume_valid_hz(cutoff, sample_rate),
-        q=@dsp.QFactor::assume_valid(q),
-        filters=FixedArray::makei(width, _ => Biquad()),
+        filters=FixedArray::makei(width, _ => Biquad(mode~, cutoff~, q~)),
       )
+    }
     Delay(max_delay~, delay_time~, feedback~, ..) =>
       Delay(
         input=lanes[0],
@@ -236,9 +229,20 @@ fn CompiledNode::assign(
       env.set_sustain(@dsp.SustainLevel::assume_valid(value))
     (Adsr(env~), Release) =>
       env.set_release(@dsp.StageTime::assume_valid_seconds(value, sample_rate))
-    (Biquad(_) as node, Cutoff) =>
-      node.cutoff = @dsp.CutoffFrequency::assume_valid_hz(value, sample_rate)
-    (Biquad(_) as node, Q) => node.q = @dsp.QFactor::assume_valid(value)
+    (Biquad(channels~, filters~, ..), Cutoff) => {
+      let cutoff = @dsp.CutoffFrequency::assume_valid_hz(value, sample_rate)
+      filters[0].set_cutoff(cutoff)
+      if channels is Stereo {
+        filters[1].set_cutoff(cutoff)
+      }
+    }
+    (Biquad(channels~, filters~, ..), Q) => {
+      let q = @dsp.QFactor::assume_valid(value)
+      filters[0].set_q(q)
+      if channels is Stereo {
+        filters[1].set_q(q)
+      }
+    }
     (Delay(channels~, lines~, ..), Feedback) => {
       let feedback = @dsp.FeedbackAmount::assume_valid(value)
       lines[0].set_feedback(feedback)

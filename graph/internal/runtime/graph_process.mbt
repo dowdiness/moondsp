@@ -41,21 +41,6 @@ fn tick_phase_signal(
 }
 
 ///|
-/// Refresh filter coefficients once per block, so a filter silenced by a
-/// non-finite sample stays silent until the next block.
-fn CompiledNode::prepare_block(self : CompiledNode) -> Unit {
-  match self {
-    Biquad(channels~, mode~, cutoff~, q~, filters~, ..) => {
-      filters[0].configure(mode, cutoff, q)
-      if channels is Stereo {
-        filters[1].configure(mode, cutoff, q)
-      }
-    }
-    _ => ()
-  }
-}
-
-///|
 /// Write samples `[from, until)` of the node's lanes, from lane `out`, from
 /// its inputs' lanes over the same samples. Each channel runs through the
 /// mono helper, the left before the right.
@@ -148,7 +133,7 @@ fn CompiledNode::run(
         loop_samples,
       )
     Adsr(env~) => adsr_run(env, lanes[out], from, until)
-    Biquad(input~, channels~, filters~, ..) => {
+    Biquad(input~, channels~, filters~) => {
       biquad_run(filters[0], lanes[input], lanes[out], from, until)
       if channels is Stereo {
         biquad_run(filters[1], lanes[input + 1], lanes[out + 1], from, until)
@@ -477,9 +462,6 @@ fn CompiledGraph::render(
   let lanes = self.lanes
   let lane_of = self.lane_of
   let count = nodes.length()
-  for k in 0..<count {
-    nodes[k].prepare_block()
-  }
   for k in 0..<per_sample_from {
     nodes[k].run(nodes, lanes, lane_of[k], 0, n, rate)
   }

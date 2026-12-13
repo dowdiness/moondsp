@@ -254,11 +254,10 @@ test "prop: a Float filter overflow clears history at both signal boundaries" {
     let sign = if gen.next(2) == 0 { -1.0 } else { 1.0 }
     let loud = Float::from_double(sign * gen.between(2.9e38, 3.3e38))
     let q = gen.between(8.0, 16.0)
-    let filter = @dsp.Biquad()
-    filter.configure(
-      LowPass,
-      @dsp.CutoffFrequency::assume_valid_hz(12000.0, rate),
-      @dsp.QFactor::assume_valid(q),
+    let filter = @dsp.Biquad(
+      mode=LowPass,
+      cutoff=@dsp.CutoffFrequency::assume_valid_hz(12000.0, rate),
+      q=@dsp.QFactor::assume_valid(q),
     )
     let buffer = @dsp.AudioBuffer::filled(1)
     let patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {

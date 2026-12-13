@@ -45,6 +45,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **`Biquad` owns its parameters (`mode`, `cutoff`, `q`) and eliminates per-block coefficient recomputation in `graph` (#618):**
+  - Changed `dsp::Biquad::Biquad(mode~, cutoff~, q~)` to require initial filter settings (removing the unconfigured silent state) and labelled `Biquad::configure(mode~, cutoff~, q~)`.
+  - Added zero-allocation `Biquad::set_mode`, `Biquad::set_cutoff`, and `Biquad::set_q` setters that recompute coefficients only when a parameter changes.
+  - Removed `CompiledNode::Biquad`'s duplicate `mode`/`cutoff`/`q` fields and removed `CompiledNode::prepare_block` (which previously recomputed `Double` trig coefficients on every filter on every block despite `Biquad::tick` already recovering from non-finite samples via `reset()`).
+
 - **Group `VoicePool` mixer-strip key bindings into `VoiceMixKeys[K]` (#588):**
   - Promoted `voice::VoiceMixKeys[K]` to a readonly `pub struct` (`gain`, `pan`, `reverb_send`, `delay_send`, `duck` fields) with `VoiceMixKeys(...)` constructor, re-exported from root `@moondsp`.
   - Replaced the five optional `gain_key?`, `pan_key?`, `reverb_send_key?`, `delay_send_key?`, and `duck_key?` parameters on `VoicePool::VoicePool` with a single `mix~ : VoiceMixKeys[K] = VoiceMixKeys()` parameter so reusable mixer-strip configurations can be shared across pools.
