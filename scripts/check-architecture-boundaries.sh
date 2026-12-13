@@ -237,14 +237,14 @@ while IFS= read -r manifest; do
   fi
 done < <(find . \( -path './.*' -o -path ./graph -o -name _build -o -name .mooncakes -o -name node_modules \) -prune -o -name moon.pkg -print)
 
-# Prototypes are evidence, not production: only the probes under scripts/ may
-# import them (docs/decisions/0044-voice-hot-path-numerics.md).
+# Probes and measurement harnesses are evidence, not production: only other
+# packages under scripts/ may import them (docs/decisions/0044-voice-hot-path-numerics.md).
 while IFS= read -r manifest; do
   case "$manifest" in
-    ./proto/* | ./scripts/*) continue ;;
+    ./scripts/*) continue ;;
   esac
-  if manifest_imports "$manifest" | grep -E '^prod dowdiness/moondsp/proto/' >/dev/null; then
-    violations+=("$manifest imports a prototype under proto/; prototypes are not production code")
+  if manifest_imports "$manifest" | grep -E '^prod dowdiness/moondsp/scripts/' >/dev/null; then
+    violations+=("$manifest imports a package under scripts/; probes and harnesses are not production code")
   fi
 done < <(find . \( -path './.*' -o -name _build -o -name .mooncakes -o -name node_modules \) -prune -o -name moon.pkg -print)
 

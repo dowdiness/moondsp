@@ -1,8 +1,8 @@
 // moondsp #458 stage C parts for Sapling's bench: instruments/bench/main.mbt
 // at Sapling 38ac873 (examples/knob_synth/dsp_bench_pico2h_backend/main.mbt
 // before the reorganization, at 1d61b1d).
-// Setup and the list of measurements: docs/performance/float-study/voice.md,
-// "Board measurements". Sapling's own `@dsp` is the moondsp it pins, whose
+// Setup and the list of measurements: docs/performance/float-study/voice-dsp.md,
+// "Reproduction" and "Board measurements". Sapling's own `@dsp` is the moondsp it pins, whose
 // Double parts are the baseline; these parts import a copy of this
 // revision's `dsp` as @voice_dsp and the voice built from it as @hit_voice.
 // In `round()`, add
@@ -33,7 +33,8 @@ fn voice_rate(rate : @dsp.SampleRate) -> @voice_dsp.SampleRate {
 /// replaces: one sine per sample at 48 kHz and 261.63 Hz, as
 /// `oscillator_parts`; a PM pair converting its modulator step on the audio
 /// path, as `osc_pm_pair` scales it; the step conversion alone; a moving
-/// ramp; envelopes at 32 kHz, as `adsr_decaying` and `adsr_sustain`; and a
+/// ramp; a decaying envelope at 32 kHz, as `adsr_decaying`; a sustaining
+/// one, as `adsr_sustain` (whose tick does not depend on the rate); and a
 /// glide, as `smoother_gliding`.
 fn dsp_voice_parts() -> Array[(String, () -> Float)] {
   try {

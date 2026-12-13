@@ -7,7 +7,7 @@ firmware does (arm-none-eabi-gcc, -mcpu=cortex-m33 -mfloat-abi=softfp -O3, the
 MoonBit flags), links it bare-metal with stub runtime calls, and runs it in
 Unicorn (a QEMU-based CPU emulator), counting executed instructions between the
 probe's markers. This is an instruction count, not a cycle count: the estimate
-in voice.md multiplies it by cycles per instruction calibrated against the same
+in voice-dsp.md multiplies it by cycles per instruction calibrated against the same
 harness's parts that Sapling timed on the board, in the same firmware image
 as the voice (a serial log under board/, the SRAM one by default).
 
@@ -62,7 +62,7 @@ void _start(void) { extern int main(int, char **); main(0, 0); for (;;) {} }
 # Sapling's parts behind markers 101-103, timed on the board (µs per call, less
 # an empty closure call) in the image whose log is read.
 CALIBRATION = {101: "float_mul_add", 102: "float_sin_poly", 103: "osc_q32_f_poly"}
-BOARD_LOG = ROOT / "docs/performance/float-study/board/2026-12-13-voice-dsp-sram-7042a8a6.txt"
+BOARD_LOG = ROOT / "docs/performance/float-study/board/2026-12-13-voice-dsp-sram-7b6adb4a.txt"
 MHZ = 150.0
 # Calls per calibration run; scripts/float_study/m33_count's `calls` must match.
 CALLS = 1024

@@ -1,7 +1,7 @@
 // A STRIKE-shaped voice from `dsp`'s parts, the one the #458 measurements
 // time: scripts/float_study/{m33_count,probe,render_gap,sapling_parts} and
 // scripts/native_render_allocations. Copied into Sapling's bench for the board
-// (docs/performance/float-study/voice.md, "Board measurements"), so it imports
+// (docs/performance/float-study/voice-dsp.md, "Reproduction"), so it imports
 // `dsp` and nothing else of moondsp.
 import {
   "dowdiness/moondsp/dsp",
@@ -10,3 +10,7 @@ import {
 import {
   "moonbitlang/quickcheck" @qc,
 } for "test"
+
+import {
+  "moonbitlang/quickcheck" @qc,
+} for "wbtest"

@@ -1,4 +1,4 @@
-// Run by docs/performance/float-study/voice-codegen.py on wasm-gc and JS.
+// Run by docs/performance/float-study/voice-codegen.py on native, wasm-gc and JS.
 import {
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/scripts/float_study/hit_voice",

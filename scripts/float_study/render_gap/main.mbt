@@ -1,7 +1,7 @@
 // Main package for docs/performance/float-study/voice-render-gap.py: four
 // STRIKE-shaped voices rendered through `HitVoice::render`, or ticked in the
 // caller's own loop, exported so Node can time them under V8 flags. See
-// voice.md, "wasm-gc: rendering through `render`".
+// voice-dsp.md, "wasm-gc".
 
 ///|
 fn tuning(hz : Double, drop : Double) -> @hit_voice.HitTuning {
