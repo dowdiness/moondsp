@@ -10,6 +10,14 @@ import {
 
 // Errors
 #derive(Eq, @debug.Debug)
+pub(all) suberror InvalidChord {
+  DuplicateModifier(ChordModifier)
+  ConflictingModifier(ChordModifier)
+  MissingOmittedTone(Omission)
+  DuplicatePitchClass(Int32)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror InvalidPitchRange
 
 #derive(@debug.Debug)
@@ -24,16 +32,48 @@ pub(all) suberror VoicingRequestError {
 }
 
 // Types and methods
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum Addition {
+  Add2
+  Add4
+  Add9
+  Add11
+  Add13
+}
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum Alteration {
+  Flat5
+  Sharp5
+  Flat9
+  Sharp9
+  Sharp11
+  Flat13
+}
+
 #derive(Eq, @debug.Debug)
 pub struct Chord {
   root : PitchClass
   quality : ChordQuality
+  bass : PitchClass?
+  // private fields
 }
 pub fn Chord::Chord(PitchClass, ChordQuality) -> Self
+pub fn Chord::intervals(Self) -> Array[Int32]
+pub fn Chord::modifiers(Self) -> Array[ChordModifier]
+pub fn Chord::new(PitchClass, ChordQuality, modifiers? : Array[ChordModifier], bass? : PitchClass) -> Self raise InvalidChord
 pub fn Chord::pitch_classes(Self) -> Array[PitchClass]
 pub fn Chord::root_position(Self, Int32) -> Voicing raise InvalidVoicing
 pub fn Chord::transpose(Self, Int32) -> Self
+pub fn Chord::voice(Self, @pitch.MidiNote) -> Voicing raise InvalidVoicing
 pub fn Chord::voicings(Self, PitchRange, bass? : PitchClass, omit? : PitchClass, spacing? : Spacing) -> Array[Voicing] raise VoicingRequestError
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum ChordModifier {
+  Alter(Alteration)
+  Add(Addition)
+  Omit(Omission)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ChordQuality {
@@ -57,6 +97,13 @@ pub(all) enum ChordQuality {
   Dominant9
   Major9
   Minor9
+  MinorMajor9
+  Dominant11
+  Major11
+  Minor11
+  Dominant13
+  Major13
+  Minor13
 }
 pub fn ChordQuality::intervals(Self) -> Array[Int32]
 pub fn ChordQuality::voice(Self, @pitch.MidiNote) -> Voicing raise InvalidVoicing
@@ -74,6 +121,12 @@ pub fn Key::triad(Self, Int32) -> Chord?
 pub(all) enum Mode {
   Major
   Minor
+}
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum Omission {
+  No3
+  No5
 }
 
 #derive(Eq, @debug.Debug)

@@ -5,7 +5,9 @@ import {
   "dowdiness/incr/types",
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/control/value",
+  "dowdiness/moondsp/harmony",
   "dowdiness/moondsp/identity",
+  "dowdiness/moondsp/pitch",
   "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
 }
@@ -39,6 +41,8 @@ pub fn pan(Double) -> Pat[ControlMap]
 
 pub fn parse_chord(String) -> Array[Int32]?
 
+pub fn parse_chord_atom(String, default_octave? : Int32) -> ChordAtom?
+
 pub fn[A] sequence(Array[Pat[A]]) -> Pat[A]
 
 pub fn[A] sequence_weighted(WeightedSlots[Pat[A]]) -> Pat[A]
@@ -60,6 +64,13 @@ pub fn PatternDocError::not_equal(Self, Self) -> Bool
 pub fn PatternDocError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum ChordAtom {
+  Named(chord~ : @harmony.Chord, root~ : @pitch.MidiNote)
+  Explicit(@harmony.Voicing)
+}
+pub fn ChordAtom::voicing(Self) -> @harmony.Voicing raise @harmony.InvalidVoicing
+
 #derive(Eq, @debug.Debug)
 pub struct ControlMap {
   // private fields

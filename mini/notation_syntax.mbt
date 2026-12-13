@@ -919,7 +919,8 @@ fn NotationCursor::read_note_name_text(self : NotationCursor) -> String {
 }
 
 ///|
-/// Read a named chord or a complete brace-delimited MIDI pitch set.
+/// Read a named chord (including alterations, additions, omissions, optional
+/// octave, and slash bass) or a complete brace-delimited explicit voicing.
 fn NotationCursor::read_chord_name_text(self : NotationCursor) -> String {
   if !self.at_end() && self.input[self.pos] == '{' {
     return self.read_explicit_chord_text()
@@ -943,17 +944,39 @@ fn NotationCursor::read_chord_name_text(self : NotationCursor) -> String {
       break
     }
   }
-  // Read quality suffix and octave
+  // Read quality suffix, modifiers (including `#` alterations), and octave
   while !self.at_end() {
     let c = self.input[self.pos]
     if (c >= 'a' && c <= 'z') ||
       (c >= 'A' && c <= 'Z') ||
       (c >= '0' && c <= '9') ||
       c == '+' ||
+      c == '#' ||
       c == 'ø' {
       self.pos += 1
     } else {
       break
+    }
+  }
+  // A slash followed by a letter begins a slash-chord bass (`/G`, `/C#`,
+  // `/Bb`); a slash followed by digits stays outside the atom as `/n` slow.
+  if !self.at_end() &&
+    self.input[self.pos] == '/' &&
+    self.pos + 1 < self.input.length() {
+    let next = self.input[self.pos + 1]
+    if (next >= 'a' && next <= 'z') || (next >= 'A' && next <= 'Z') {
+      self.pos += 1
+      while !self.at_end() {
+        let c = self.input[self.pos]
+        if (c >= 'a' && c <= 'z') ||
+          (c >= 'A' && c <= 'Z') ||
+          (c >= '0' && c <= '9') ||
+          c == '#' {
+          self.pos += 1
+        } else {
+          break
+        }
+      }
     }
   }
   self.input[start:self.pos].to_owned()

@@ -61,3 +61,30 @@ test("the default chord's tones are the tones it compiles to, and a new tone sta
   expect(freePitchNear(64, [60, 64, 65])).toBe(63);
   expect(freePitchNear(64, [64])).toBe(65);
 });
+
+test("extended, modified, slash, and named-pitch chords project exact pitches and preserve source on no-op", () => {
+  expect(chordPitches("Abmaj7#11")).toEqual([68, 72, 75, 79, 86]);
+  expect(chordPitches("G7b9#5")).toEqual([67, 71, 75, 77, 80]);
+  expect(chordPitches("CmMaj9")).toEqual([60, 63, 67, 71, 74]);
+  expect(chordPitches("Cm6add9")).toEqual([60, 63, 67, 69, 74]);
+  expect(chordPitches("Cmaj7no5")).toEqual([60, 64, 71]);
+  expect(chordPitches("Fmaj7/C")).toEqual([60, 65, 69, 72, 76]);
+  expect(chordPitches("Dbmaj7/C")).toEqual([60, 61, 65, 68, 72]);
+  expect(chordPitches("{C3,Eb3,G3,Bb3,D4}")).toEqual([48, 51, 55, 58, 62]);
+  expect(chordPitches("{C3,Eb3,G3,Bb3,D4}")).toEqual(chordPitches("{48,51,55,58,62}"));
+
+  // Modified, slash, and named-pitch atoms disable the simple Root/Type selects
+  // rather than coercing them into a basic triad/seventh spelling.
+  for (const atom of ["Abmaj7#11", "G7b9#5", "Cm6add9", "Cmaj7no5", "Fmaj7/C", "{C3,Eb3,G3,Bb3,D4}"]) {
+    expect(chordParts(atom), atom).toBeNull();
+    const pitches = chordPitches(atom);
+    expect(pitches, atom).not.toBeNull();
+    expect(spellChord(pitches!, atom), atom).toBe(atom);
+  }
+
+  // New base extended qualities expose Root/Type parts cleanly.
+  expect(chordParts("CmMaj9")).toEqual({ root: "C", quality: "mMaj9", octave: "" });
+  expect(chordParts("Cm11")).toEqual({ root: "C", quality: "m11", octave: "" });
+  expect(chordParts("F13")).toEqual({ root: "F", quality: "13", octave: "" });
+  expect(chordParts("Cmaj13")).toEqual({ root: "C", quality: "maj13", octave: "" });
+});

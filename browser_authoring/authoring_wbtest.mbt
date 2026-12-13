@@ -419,3 +419,30 @@ test "draft_state reports positioned warnings without setting problem" {
     fail("expected pan warning in draft_state: \{draft_state(warned)}")
   }
 }
+
+///|
+test "extended, slash, and named-pitch chord projection preserves full spans and pitches" {
+  let parsed = @json.parse(
+    project_notation(
+      factory_catalog(),
+      "chord",
+      "Abmaj7#11 Cm9/G {C3,Eb3,G3,Bb3,D4}",
+    ),
+  )
+  guard parsed is Object(fields) &&
+    fields.get("nodes") is Some(Array(nodes)) &&
+    fields.get("events") is Some(Array(events)) else {
+    fail("expected extended chord projection")
+  }
+  // 5 (Abmaj7#11) + 6 (Cm9/G) + 5 ({C3,Eb3,G3,Bb3,D4}) = 16 events
+  assert_eq(events.length(), 16)
+  let atom_values : Array[String] = []
+  for node in nodes {
+    if node is Object(n) &&
+      n.get("kind") is Some(String("atom")) &&
+      n.get("value") is Some(String(v)) {
+      atom_values.push(v)
+    }
+  }
+  assert_eq(atom_values, ["Abmaj7#11", "Cm9/G", "{C3,Eb3,G3,Bb3,D4}"])
+}

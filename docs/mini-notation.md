@@ -43,7 +43,7 @@ below, skipping inline fragments in explanatory text.
 </dl>
 <p class="cheat-note">Each note takes the instrument at its onset and keeps it while it sounds. Drums have no instrument, so <code>s("bd").s("bass")</code> is a mistake; put <code>.s</code> on the notes inside a <code>stack</code>.</p>
 <p class="cheat-note">Notes: <code>C4</code> = MIDI 60 (<code>C-1</code> = 0 through <code>G9</code> = 127). Use <code>#</code> or <code>b</code> for accidentals; octave defaults to 4.</p>
-<p class="cheat-note">Chords: <code>C</code> major, <code>Cm</code> minor; also <code>7</code>, <code>maj7</code>, <code>m7</code>, <code>dim</code>, <code>aug</code>, <code>sus2</code>, <code>sus4</code>, <code>6</code>, <code>add9</code>, <code>maj9</code>, <code>m9</code>. Write an exact pitch set as <code>{60,63,68}</code>: braces contain one or more unique MIDI integers from 0 through 127 in strictly ascending order, with no spaces. In <code>chord("C+7")</code>, the quoted <code>+</code> is part of the chord name, not an overlay.</p>
+<p class="cheat-note">Chords: <code>C</code> major, <code>Cm</code> minor; also <code>7</code>, <code>maj7</code>, <code>m7</code>, <code>dim</code>, <code>aug</code>, <code>sus2</code>, <code>sus4</code>, <code>6</code>, <code>m6</code>, <code>add9</code>, <code>9</code>, <code>maj9</code>, <code>m9</code>, <code>mMaj9</code>, <code>11</code>, <code>m11</code>, <code>13</code>, <code>maj13</code>, <code>m13</code>. Append compact modifiers (<code>b5</code>, <code>#5</code>, <code>b9</code>, <code>#9</code>, <code>#11</code>, <code>b13</code>, <code>add9</code>, <code>add11</code>, <code>add13</code>, <code>no3</code>, <code>no5</code>) and slash bass (<code>Fmaj7/C</code>, <code>Cm9/G/2</code>) without parentheses or colons. Write exact voicings as note names with octaves (<code>{C3,Eb3,G3,Bb3,D4}</code>) or MIDI integers (<code>{48,51,55,58,62}</code>), strictly ascending with no spaces, and mix all three freely in one pattern. In <code>chord("C+7")</code>, the quoted <code>+</code> is part of the chord name, not an overlay.</p>
 
 <h2 id="samples">Samples</h2>
 <p class="cheat-note">Live and the CLI keep mono and stereo WAV or FLAC recordings in their original layout by default. Omitting <code>channels</code> means <code>"channels":"preserve"</code>. To average stereo channels, import a manifest such as <code>{"samples":[{"name":"forest","file":"forest.wav","root":"C4","channels":"mono"}]}</code>. Live keeps this choice when you reconnect or replace the file. Stereo <code>.pan(0)</code> keeps both channels at unity. Moving left or right fades only the opposite channel. Mono keeps equal-power pan.</p>
@@ -141,7 +141,7 @@ below, skipping inline fragments in explanatory text.
   <dt>[a b]</dt><dd>subdivide a step</dd>
   <dt>a@2</dt><dd>relative duration weight; omitted weights are 1</dd>
   <dt>a, b</dt><dd>play together</dd>
-  <dt>{60,63,68}</dt><dd>one explicit chord atom with absolute MIDI pitches, ascending and comma-separated without spaces</dd>
+  <dt>{C3,Eb3,G3} / {48,51,55}</dt><dd>one explicit chord atom with absolute pitches (note names with explicit octaves, or MIDI integers 0–127), strictly ascending and comma-separated without spaces</dd>
   <dt>a/2</dt><dd>stretch 2× slower; in a sequence, the step plays its next part each cycle</dd>
   <dt>a?</dt><dd>50% chance to drop</dd>
   <dt>a(3,8)</dt><dd>3 hits across 8 steps; a(3,8,1) adds rotation</dd>
@@ -201,35 +201,69 @@ note("C2").slow(4).lpf(saw.range(200, 4000).slow(4)).pan(sine.slow(2))
 `note(...)` accepts names such as `C4`, `F#3`, `Bb`, and `C-1` (MIDI 0 through
 `G9` = MIDI 127; octaves are `-1` or one digit `0`–`9`, optionally
 zero-prefixed, defaulting to `4`). Note names whose MIDI pitch leaves 0–127,
-such as `C10`, `C-2`, or `B#9`, are parse errors. `chord(...)` accepts common
-chord names such as `C`, `Dm`,
-`G7`, `F#m7`, `Bb`, `Cmaj7`, `C+`, `Cø7`, and `Esus4`. It also accepts explicit
-pitch-set atoms such as `{60,63,68}`, where the braces contain one or more
-unique integer MIDI pitches from 0 through 127, strictly ascending with no
-spaces. Empty, duplicate, descending, malformed, and out-of-range sets are
-parse errors; the parser never sorts or repairs them. An explicit set is one
-chord atom, so weights, repeats, and grouping apply to all its voices together.
-Each chord atom lowers to a stack of note events at the same time position;
-space-separated chord atoms are sequenced like other quoted mini atoms.
+such as `C10`, `C-2`, or `B#9`, are parse errors. `chord(...)` supports three first-class chord representations that can be mixed
+freely in the same pattern:
 
-Chord quality compatibility is intentionally conservative. The stable spellings
-are the plain triad (`C`), `m`, `7`, `maj7`, `m7`, `dim`, `dim7`, `aug`, `sus2`,
-`sus4`, `7sus4`, `6`, `m6`, `9`, `maj9`, `m9`, `add9`, and `m7b5`. Convenience
-aliases such as `min`, `min7`, `min9`, `M7`, `M9`, `+`, `+7`, `ø`, `ø7`,
-`mMaj7`, and `mM7` are supported for authoring ergonomics but should be treated
-as aliases rather than separate semantic forms. Unsupported qualities are parse
-errors instead of guessed chord names.
+1. **Named chord symbols** express harmonic intent (`Cm9`, `Abmaj7#11`,
+   `G7b9#5`, `Cm6add9`, `Cmaj7no5`, `Fmaj7/C`).
+2. **Explicit note-name voicings** express exact absolute pitches in readable
+   spelling (`{C3,Eb3,G3,Bb3,D4}`), with an explicit octave required on every
+   pitch (`C-1` through `G9`).
+3. **Explicit MIDI-number voicings** express exact absolute pitches as integers
+   (`{48,51,55,58,62}`), ideal for algorithmic generation, hardware interchange,
+   and exact regression scores.
 
+Named-pitch and numeric brace atoms representing the same pitches emit identical
+MIDI notes and exact rational event spans, without inferring a harmonic root.
+Braces must contain one or more unique pitches from MIDI 0 through 127 in
+strictly ascending order with no spaces, and entries within a single brace atom
+must be all note names or all integers (mixing `{48,Eb3}` or omitting octaves
+like `{C,E,G}` is a parse error; the parser never sorts or repairs sets). An
+explicit set is one chord atom, so weights, repeats, Euclidean rhythms, `/n`
+stretches, and grouping apply to all its voices together.
 
+Named chords use compact, unparenthesized, colon-free syntax:
+`<root><accidental?><quality?><modifier*><octave?></bass?>`.
 
-A chord's optional octave follows its quality: `Cm3` and `Cmaj73` use a C3
-root. For a bare major chord, a zero-prefixed octave avoids confusion with a
-numeric quality: `C07` is C major rooted at C7, while `C7` remains a dominant
-seventh rooted at C4. Octaves are one digit (`0`–`9`), optionally prefixed by
-one zero. A chord whose pitches leave MIDI 0–127, such as `G09`, is a parse
-error, as is an explicit pitch set outside that range. Accidentals precede
-the quality: `C#sus4` and `Dbsus4` are supported, including double accidentals.
-The `s` in `sus2`/`sus4` is not consumed as another sharp.
+- **Base qualities**: plain triad (`C`), `m` (`min`), `dim`, `aug` (`+`),
+  `sus2`, `sus4`, `6`, `m6`, `7`, `maj7` (`M7`), `m7` (`min7`), `mMaj7`
+  (`mM7`), `m7b5` (`ø`, `ø7`), `dim7`, `aug7` (`+7`), `7sus4`, `add9`, `9`,
+  `maj9` (`M9`), `m9` (`min9`), `mMaj9` (`mM9`), `11`, `maj11` (`M11`), `m11`
+  (`min11`), `13`, `maj13` (`M13`), and `m13` (`min13`). Eleventh qualities stack
+  up through the 11th (`1 3/b3 5 7/b7 9 11`); thirteenth qualities omit the
+  natural 11th by default (`1 3/b3 5 7/b7 9 13`).
+- **Alterations** (`b5`, `#5`, `b9`, `#9`, `#11`, `b13`): `b5` and `#5` replace
+  the perfect 5th; `b9` and `#9` add to triads/6ths/7ths or replace the implicit
+  9th on 11th/13th chords; `#11` adds an augmented 11th without implying a 9th
+  (`Abmaj7#11` = Ab C Eb G D); `b13` adds a minor 13th while keeping the 5th.
+  Alterations require a non-empty quality so root accidentals like `F#5`,
+  `Bb5`, `Eb9`, and `C#11` remain unambiguous.
+- **Additions** (`add2`, `add4`, `add9`, `add11`, `add13`): add the named
+  degree without implying lower extensions (`add9` adds a 9th without a 7th,
+  unlike `9`; `Cm6add9` = C Eb G A D; `Cadd9add11` = C E G D F).
+- **Omissions** (`no3`, `no5`): remove the 3rd or perfect 5th (`Cmaj7no5` =
+  C E B). Modifiers may be written in any non-conflicting order (`G7b9#5` and
+  `G7#5b9` normalize to the same chord). Duplicate, contradictory, or
+  pitch-class-colliding modifiers (`G7#5no5`, `G7b9b9`, `C9b9`, `Cm7#9`,
+  `C7#5b13`, `Csus4no3`) are parse errors.
+- **Slash bass** (`/<pitch-class>`): supports both chord-tone (`Fmaj7/C`,
+  `Cm9/G`) and non-chord-tone (`G/C`, `Cm9/F`) basses without changing the
+  harmonic root. In default voicing, a slash bass different from the root is
+  placed at the highest pitch of that pitch class strictly below the root. A
+  slash followed by a pitch letter is parsed as a slash bass; a slash followed
+  by digits remains the `/n` step slowdown, so `Cm9/2` slows `Cm9` and
+  `Cm9/G/2` slows `Cm9/G`.
+- **Octave specification**: follows the quality and modifiers (`Cm3`, `Cmaj73`,
+  `Cm93`, `G7b93`, `Cm93/G`). For a bare major chord, a zero-prefixed octave
+  distinguishes register from numeric qualities (`C07` is C major at C7; `C7`
+  is C dominant 7 at C4; `C13` is C dominant 13 at C4). Octaves are one digit
+  (`0`–`9`), optionally zero-prefixed. Accidentals precede the quality
+  (`C#sus4`, `Dbsus4`, double accidentals); the `s` in `sus2`/`sus4` is not
+  consumed as a sharp.
+- **Deliberately unsupported**: parenthesized modifiers (`Abmaj7(#11)`,
+  `G7(b9,#5)` — parentheses belong to Euclidean rhythms), colon modifiers
+  (`Abmaj7:#11`), bass octaves (`Cm9/G2`), and arbitrary jazz dialects (`6/9`,
+  `alt`, polychords) are rejected as parse errors.
 
 ## Random drops
 

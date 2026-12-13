@@ -1,42 +1,87 @@
 ///|
-/// Chord quality definitions and MIDI note mapping for chord names.
+/// Chord notation parsing and MIDI note mapping for named chords and explicit
+/// voicings.
 ///
-/// Supports standard chord notation:
-///   C, Dm, G7, F#m7, Bb, Cmaj7, Am, Esus4, Cdim, Caug, Dm7b5, etc.
+/// Supports three first-class chord representations:
+///   - Named chords: `C`, `Dm`, `Cm9`, `Abmaj7#11`, `G7b9#5`, `Cm6add9`,
+///     `Cmaj7no5`, `Fmaj7/C`, `Cm93/G`, etc.
+///   - Explicit note-name voicings: `{C3,Eb3,G3,Bb3,D4}` (strictly ascending,
+///     explicit octave required on every pitch).
+///   - Explicit MIDI-number voicings: `{48,51,55,58,62}` (strictly ascending
+///     MIDI integers 0–127).
 ///
-/// Each chord name is parsed into a root MIDI note + quality intervals,
-/// producing an array of MIDI note numbers for note events. Qualities and
-/// explicit voicings come from `@harmony`; this file owns only their notation.
+/// Harmonic identity, interval semantics, and voicing invariants live in
+/// `@harmony`; this file owns only their textual notation.
 
 ///|
-using @harmony {type ChordQuality}
+using @harmony {
+  type Chord,
+  type ChordModifier,
+  type ChordQuality,
+  type PitchClass,
+  type Voicing,
+}
 
 ///|
-/// Notation names for each quality, longest first for longest-prefix matching.
+/// A parsed chord atom preserving the distinction between a named chord's
+/// harmonic identity and an explicit authored voicing (which has no inferred
+/// harmonic root).
+#derive(Eq, Debug)
+pub(all) enum ChordAtom {
+  Named(chord~ : Chord, root~ : @pitch.MidiNote)
+  Explicit(Voicing)
+}
+
+///|
+/// Realize this chord atom as a concrete ascending MIDI voicing.
+pub fn ChordAtom::voicing(
+  self : ChordAtom,
+) -> Voicing raise @harmony.InvalidVoicing {
+  match self {
+    Named(chord~, root~) => chord.voice(root)
+    Explicit(voicing) => voicing
+  }
+}
+
+///|
+/// Notation names for each base quality, longest first for deterministic
+/// longest-prefix matching.
 let quality_names : Array[(String, ChordQuality)] = [
-  ("m7b5", HalfDiminished7),
+  ("mMaj9", MinorMajor9),
   ("mMaj7", MinorMajor7),
-  ("mM7", MinorMajor7),
   ("7sus4", Dominant7Sus4),
+  ("maj13", Major13),
+  ("maj11", Major11),
+  ("min13", Minor13),
+  ("min11", Minor11),
+  ("m7b5", HalfDiminished7),
+  ("maj9", Major9),
   ("maj7", Major7),
+  ("min9", Minor9),
   ("min7", Minor7),
   ("dim7", Diminished7),
   ("aug7", Augmented7),
   ("sus4", Sus4),
   ("sus2", Sus2),
   ("add9", Add9),
-  ("maj9", Major9),
-  ("min9", Minor9),
-  ("M9", Major9),
-  ("M7", Major7),
-  ("m7", Minor7),
-  ("m9", Minor9),
-  ("m6", Minor6),
+  ("mM9", MinorMajor9),
+  ("mM7", MinorMajor7),
+  ("M13", Major13),
+  ("M11", Major11),
+  ("m13", Minor13),
+  ("m11", Minor11),
   ("dim", Diminished),
   ("aug", Augmented),
   ("min", Minor),
+  ("M9", Major9),
+  ("M7", Major7),
+  ("m9", Minor9),
+  ("m7", Minor7),
+  ("m6", Minor6),
   ("+7", Augmented7),
   ("ø7", HalfDiminished7),
+  ("13", Dominant13),
+  ("11", Dominant11),
   ("m", Minor),
   ("7", Dominant7),
   ("9", Dominant9),
@@ -44,6 +89,24 @@ let quality_names : Array[(String, ChordQuality)] = [
   ("+", Augmented),
   ("ø", HalfDiminished7),
   ("", Major),
+]
+
+///|
+/// Compositional chord modifiers, longest first for deterministic matching.
+let modifier_names : Array[(String, ChordModifier)] = [
+  ("add13", Add(Add13)),
+  ("add11", Add(Add11)),
+  ("add9", Add(Add9)),
+  ("add4", Add(Add4)),
+  ("add2", Add(Add2)),
+  ("#11", Alter(Sharp11)),
+  ("b13", Alter(Flat13)),
+  ("no5", Omit(No5)),
+  ("no3", Omit(No3)),
+  ("b5", Alter(Flat5)),
+  ("#5", Alter(Sharp5)),
+  ("b9", Alter(Flat9)),
+  ("#9", Alter(Sharp9)),
 ]
 
 ///|
@@ -68,6 +131,26 @@ fn accidental_delta(c : UInt16) -> Int32? {
     'b' | 'f' => Some(-1)
     _ => None
   }
+}
+
+///|
+/// Parse a pitch class spelling (`<root><accidental?>`) with no octave, used
+/// for slash chord basses such as `/G`, `/C#`, or `/Bb`.
+fn parse_pitch_class(s : String) -> PitchClass? {
+  guard s.length() >= 1 &&
+    s.length() <= 3 &&
+    parse_root_note(s[0]) is Some(root) else {
+    return None
+  }
+  let mut accidental = 0
+  for i in 1..<s.length() {
+    guard accidental_delta(s[i]) is Some(delta) &&
+      (i == 1 || delta == accidental) else {
+      return None
+    }
+    accidental += delta
+  }
+  Some(PitchClass(root + accidental))
 }
 
 ///|
@@ -126,74 +209,215 @@ fn[T] parse_spelled_pitch(
 }
 
 ///|
-/// What follows the root and its accidentals: a quality name, possibly the
-/// empty name of a major chord, then an octave.
-fn parse_quality_and_octave(
+/// Parse zero or more compositional modifiers followed by an optional octave.
+/// Alterations (`b5`, `#5`, `b9`, `#9`, `#11`, `b13`) are disallowed directly
+/// on the bare empty quality `""` so spellings like `F#5`, `Bb5`, `Eb9`, and
+/// `C#11` remain unambiguous root accidentals.
+fn parse_modifiers_and_octave(
   s : String,
   default_octave : Int32,
-) -> (ChordQuality, Int32)? {
+  allow_alterations~ : Bool,
+) -> (Array[ChordModifier], Int32)? {
+  let modifiers : Array[ChordModifier] = []
+  let mut rest = s
+  while !rest.is_empty() {
+    let mut matched : (Int32, ChordModifier)? = None
+    for entry in modifier_names {
+      let (key, modifier) = entry
+      if rest.has_prefix(key) {
+        if !allow_alterations && modifier is Alter(_) {
+          return None
+        }
+        matched = Some((key.length(), modifier))
+        break
+      }
+    }
+    match matched {
+      Some((consumed, modifier)) => {
+        modifiers.push(modifier)
+        rest = rest[consumed:].to_owned()
+      }
+      None => break
+    }
+  }
+  match parse_octave(rest, default_octave) {
+    Some(octave) => Some((modifiers, octave))
+    None => None
+  }
+}
+
+///|
+/// What follows the root and its accidentals: a quality name (possibly the
+/// empty name of a major chord), zero or more modifiers, then an octave.
+fn parse_quality_modifiers_and_octave(
+  s : String,
+  default_octave : Int32,
+) -> ((ChordQuality, Array[ChordModifier]), Int32)? {
   for entry in quality_names {
     let (key, quality) = entry
     if s.has_prefix(key) &&
-      parse_octave(s[key.length():].to_owned(), default_octave) is Some(octave) {
-      return Some((quality, octave))
+      parse_modifiers_and_octave(
+        s[key.length():].to_owned(),
+        default_octave,
+        allow_alterations=!key.is_empty(),
+      )
+      is Some((modifiers, octave)) {
+      return Some(((quality, modifiers), octave))
     }
   }
   None
 }
 
 ///|
-/// A named chord's root MIDI pitch and quality.
+/// Split a named chord into its chord body and optional slash bass (`/<bass>`).
+/// Returns `None` if more than one `/` appears or if the bass part is invalid.
+fn split_slash_bass(name : String) -> (String, PitchClass?)? {
+  let mut slash_pos : Int32 = -1
+  for i in 0..<name.length() {
+    if name[i] == '/' {
+      if slash_pos >= 0 {
+        return None
+      }
+      slash_pos = i
+    }
+  }
+  if slash_pos < 0 {
+    return Some((name, None))
+  }
+  let body = name[:slash_pos].to_owned()
+  let bass_str = name[slash_pos + 1:].to_owned()
+  match parse_pitch_class(bass_str) {
+    Some(bass) => Some((body, Some(bass)))
+    None => None
+  }
+}
+
+///|
+/// A named chord's validated harmonic identity and root MIDI pitch.
 fn parse_named_chord(
   name : String,
   default_octave : Int32,
-) -> (@pitch.MidiNote, ChordQuality)? {
-  parse_spelled_pitch(name, tail => {
-    parse_quality_and_octave(tail, default_octave)
-  })
+) -> (Chord, @pitch.MidiNote)? {
+  guard split_slash_bass(name) is Some((body, bass)) else { return None }
+  guard parse_spelled_pitch(body, tail => {
+      parse_quality_modifiers_and_octave(tail, default_octave)
+    })
+    is Some((root, (quality, modifiers))) else {
+    return None
+  }
+  let root_pc = PitchClass(root.number())
+  let chord = match bass {
+    Some(bass_pc) =>
+      Chord::new(root_pc, quality, modifiers~, bass=bass_pc) catch {
+        _ => return None
+      }
+    None => Chord::new(root_pc, quality, modifiers~) catch { _ => return None }
+  }
+  Some((chord, root))
 }
 
 ///|
-/// Parse a brace-delimited set of absolute MIDI pitches without normalizing it.
-fn parse_explicit_pitches(name : String) -> Array[Int32]? {
+/// Parse an unsigned MIDI pitch integer inside a numeric explicit pitch set.
+fn parse_explicit_midi_entry(entry : String) -> @pitch.MidiNote? {
+  guard !entry.is_empty() else { return None }
+  let mut pitch = 0
+  for i in 0..<entry.length() {
+    let c = entry[i]
+    guard c >= '0' && c <= '9' else { return None }
+    // Stop before overflow; MidiNote owns the MIDI 0–127 range.
+    guard pitch < 1000 else { return None }
+    pitch = pitch * 10 + (c.to_int() - '0'.to_int())
+  }
+  try @pitch.MidiNote(pitch) catch {
+    _ => None
+  } noraise {
+    note => Some(note)
+  }
+}
+
+///|
+/// Parse a spelled note name with a mandatory explicit octave (e.g. `C3`,
+/// `Eb3`, `F#3`, `C-1`, `G9`) inside a named-pitch explicit voicing.
+fn parse_explicit_note_entry(entry : String) -> @pitch.MidiNote? {
+  match
+    parse_spelled_pitch(entry, tail => {
+      guard !tail.is_empty() else { return None }
+      parse_octave(tail, 4, allow_negative=true).map(octave => ((), octave))
+    }) {
+    Some((note, _)) => Some(note)
+    None => None
+  }
+}
+
+///|
+/// Parse a brace-delimited set of either all MIDI integers (`{48,51,55,58,62}`)
+/// or all note names with explicit octaves (`{C3,Eb3,G3,Bb3,D4}`), without
+/// sorting or deduplicating.
+fn parse_explicit_voicing(name : String) -> Voicing? {
   let len = name.length()
   guard len >= 3 && name[0] == '{' && name[len - 1] == '}' else { return None }
-  let notes : Array[Int32] = []
-  let mut pos = 1
+  let entries : Array[String] = []
+  let mut start = 1
   let end = len - 1
-  while pos < end {
-    let mut pitch = 0
-    let digits_start = pos
-    while pos < end && name[pos] >= '0' && name[pos] <= '9' {
-      let digit = name[pos].to_int() - '0'.to_int()
-      // Stop before overflow; Voicing owns the MIDI range.
-      guard pitch < 1000 else { return None }
-      pitch = pitch * 10 + digit
-      pos += 1
-    }
-    guard pos > digits_start else { return None }
-    notes.push(pitch)
-    if pos < end {
-      guard name[pos] == ',' else { return None }
-      pos += 1
-      guard pos < end else { return None }
+  for i in 1..<end {
+    if name[i] == ',' {
+      entries.push(name[start:i].to_owned())
+      start = i + 1
     }
   }
-  Some(notes)
+  entries.push(name[start:end].to_owned())
+  guard entries is [first, ..] && !first.is_empty() else { return None }
+  let first_char = first[0]
+  let notes : Array[@pitch.MidiNote] = []
+  if first_char >= '0' && first_char <= '9' {
+    for entry in entries {
+      guard parse_explicit_midi_entry(entry) is Some(note) else { return None }
+      notes.push(note)
+    }
+  } else if (first_char >= 'a' && first_char <= 'g') ||
+    (first_char >= 'A' && first_char <= 'G') {
+    for entry in entries {
+      guard parse_explicit_note_entry(entry) is Some(note) else { return None }
+      notes.push(note)
+    }
+  } else {
+    return None
+  }
+  try Voicing(notes) catch {
+    _ => None
+  } noraise {
+    voicing => Some(voicing)
+  }
 }
 
 ///|
-/// Parse a named chord or a brace-delimited explicit MIDI pitch set.
+/// Parse a chord atom into either a named chord (preserving harmonic identity)
+/// or an explicit voicing (preserving exact authored pitches without inferring
+/// a root). Validates that the realized voicing stays within MIDI 0–127.
+pub fn parse_chord_atom(
+  name : String,
+  default_octave~ : Int32 = 4,
+) -> ChordAtom? {
+  if !name.is_empty() && name[0] == '{' {
+    return parse_explicit_voicing(name).map(voicing => Explicit(voicing))
+  }
+  guard parse_named_chord(name, default_octave) is Some((chord, root)) else {
+    return None
+  }
+  let atom = Named(chord~, root~)
+  ignore(atom.voicing() catch { _ => return None })
+  Some(atom)
+}
+
+///|
+/// Parse a named chord or a brace-delimited explicit pitch set (numeric MIDI
+/// or note names with explicit octaves).
 ///
-/// Named chord format: `<root><accidental?><quality?><octave?>`.
-/// Explicit format: `{n,n,...}` with strictly ascending MIDI pitches 0–127.
+/// Named chord format: `<root><accidental?><quality?><modifier*><octave?></bass?>`.
+/// Explicit format: `{n,n,...}` or `{C3,Eb3,...}` with strictly ascending MIDI
+/// pitches 0–127.
 /// Returns `None` if either form is malformed or unsupported, or if a named
 /// chord's pitches leave MIDI 0 to 127.
-///
-/// Quality is matched with longest-prefix semantics on the suffix
-/// AFTER any accidental. Quality-only names like "Esus4" are matched
-/// directly without accidental parsing (the 's' starts "sus4", not a sharp).
-///
 pub fn parse_chord(name : String) -> Array[Int32]? {
   parse_chord_with_default_octave(name, 4)
 }
@@ -203,19 +427,10 @@ fn parse_chord_with_default_octave(
   name : String,
   default_octave : Int32,
 ) -> Array[Int32]? {
-  let voicing = try {
-    if !name.is_empty() && name[0] == '{' {
-      guard parse_explicit_pitches(name) is Some(pitches) else { return None }
-      @harmony.Voicing(pitches.map(pitch => @pitch.MidiNote(pitch)))
-    } else {
-      guard parse_named_chord(name, default_octave) is Some((root, quality)) else {
-        return None
-      }
-      quality.voice(root)
-    }
-  } catch {
-    _ => return None
+  guard parse_chord_atom(name, default_octave~) is Some(atom) else {
+    return None
   }
+  let voicing = atom.voicing() catch { _ => return None }
   Some(voicing.pitches().map(pitch => pitch.number()))
 }
 

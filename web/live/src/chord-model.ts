@@ -25,6 +25,13 @@ export const QUALITIES: ChordQuality[] = [
   { label: "Dominant 9 · 9", value: "9", aliases: [] },
   { label: "Major 9 · maj9", value: "maj9", aliases: ["M9"] },
   { label: "Minor 9 · m9", value: "m9", aliases: ["min9"] },
+  { label: "Minor major 9 · mMaj9", value: "mMaj9", aliases: ["mM9"] },
+  { label: "Dominant 11 · 11", value: "11", aliases: [] },
+  { label: "Major 11 · maj11", value: "maj11", aliases: ["M11"] },
+  { label: "Minor 11 · m11", value: "m11", aliases: ["min11"] },
+  { label: "Dominant 13 · 13", value: "13", aliases: [] },
+  { label: "Major 13 · maj13", value: "maj13", aliases: ["M13"] },
+  { label: "Minor 13 · m13", value: "m13", aliases: ["min13"] },
 ];
 const QUALITY_SPELLINGS = QUALITIES.flatMap(quality => [quality.value, ...quality.aliases])
   .sort((a, b) => b.length - a.length);
