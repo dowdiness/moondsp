@@ -3,11 +3,10 @@ import { readFileSync } from "node:fs";
 import { prepare_recording } from "../src/generated/authoring.js";
 import { factoryScalars, recordedBank, RECORDED_SAMPLES, SAMPLE_MAX_FRAMES, SAMPLE_STORE_SCALARS } from "../src/generated/recorded-samples.js";
 import { Draft } from "../src/authoring";
-import { fitsSelection, ProjectSamples, settleTransfer, type LocalSample } from "../src/local-samples";
+import { ProjectSamples } from "../src/local-samples";
 
-// These decisions consume buffer identity, rate and length without reading PCM.
-function recording(file: string, length: number, sampleRate = 48000) {
-  return { file, buffer: { length, sampleRate } as AudioBuffer };
+function recording(file: string, frames: number, channels: 1 | 2 = 1) {
+  return { file, audio: { pcm: new Float32Array(frames * channels), sampleRate: 48000, channels } };
 }
 
 test("registration rejects a whole bad batch and schedules layout and PCM before notifying views", () => {
@@ -18,52 +17,69 @@ test("registration rejects a whole bad batch and schedules layout and PCM before
   project.connect(port, 48000, reason => { throw new Error(reason); });
   const view = new AbortController();
   project.observe(() => { throw new Error("view failed"); }, view.signal);
-  const rain = { name: "rain", root: "A4", file: "rain.wav" };
+  const rain = { name: "rain", policy: "preserve", root: "A4", file: "rain.wav" } as const;
   expect(() => project.register(draft, [rain, { ...rain, name: "bd" }])).toThrow();
   expect(project.entries.size).toBe(0);
   expect(sent).toEqual([]);
   const pcm = new Float32Array([0.25, -0.5]);
-  const buffer = { sampleRate: 48000, getChannelData: () => pcm } as AudioBuffer;
-  expect(() => project.register(draft, [{ ...rain, buffer }])).toThrow("view failed");
+  const audio = { pcm, channels: 1, sampleRate: 48000 } as const;
+  expect(() => project.register(draft, [{ ...rain, audio }])).toThrow("view failed");
   expect(sent).toEqual([
     { type: "sample-layout", entries: [{ name: "rain", root: 69, missing: false }] },
     { type: "sample-load", channels: 1, slot: project.entries.get("rain")!.slot, id: 1, data: pcm },
   ]);
   view.abort();
+  const rainEntry = project.entries.get("rain")!;
+  expect(project.state(rainEntry)).toBe("Prepared");
   expect(project.receive({ kind: "sample-receipt", name: "rain", id: 1, refusal: null })).toBe(true);
-  expect(project.entries.get("rain")?.state).toBe("Loaded");
+  expect(project.state(rainEntry)).toBe("Loaded");
+  project.disconnect(port);
+  expect(project.entries.get("rain")).toBe(rainEntry);
+  expect(project.state(rainEntry)).toBe("Prepared");
+  expect(project.recording("rain")).toBe(audio);
 });
 
 test("a matching receipt advances the queue, but only success publishes its file and PCM together", () => {
-  const current: LocalSample = {
-    name: "rain", root: "A4", midi: 69, slot: 11, state: "Loaded", ...recording("a.wav", 400),
-  };
-  const samples = new Map([[current.name, current]]);
-  const pending = recording("b.wav", 600);
-  const next = recording("c.wav", 800);
-  const transfers = new Map([[current.name, { id: 5, recording: pending, next }]]);
-  const receipt = { kind: "sample-receipt", name: "rain", id: 5, refusal: null } as const;
-  expect(settleTransfer(samples, transfers, { ...receipt, id: 4 })).toBeNull();
-  expect(settleTransfer(samples, transfers, { ...receipt, name: "wind" })).toBeNull();
-  const rejected = settleTransfer(samples, transfers, { ...receipt, refusal: "memory" });
-  expect(rejected?.sample).toBe(current);
-  expect(rejected?.next).toBe(next);
-  const accepted = settleTransfer(samples, transfers, receipt);
-  expect(accepted?.sample).toEqual({ ...current, ...pending });
-  expect(accepted?.next).toBe(next);
-  expect(current.file).toBe("a.wav");
+  const project = new ProjectSamples();
+  const draft = new Draft('s("rain")');
+  const rain = { name: "rain", root: "A4" };
+  const first = recording("a.wav", 400);
+  const latest = recording("d.wav", 800, 2);
+  project.select(draft, rain, first);
+  const port = { postMessage() {} } as MessagePort;
+  project.connect(port, 48000, reason => { throw new Error(reason); });
+  const receipt = { kind: "sample-receipt", name: "rain", id: 1, refusal: null } as const;
+  expect(project.receive(receipt)).toBe(true);
+  project.select(draft, rain, recording("b.wav", 600));
+  project.select(draft, rain, recording("c.wav", 700));
+  project.select(draft, rain, latest);
+  expect(project.receive(receipt)).toBe(false);
+  expect(project.receive({ ...receipt, id: 2, name: "wind" })).toBe(false);
+  expect(project.receive({ ...receipt, id: 2, refusal: "memory" })).toBe(true);
+  const current = project.entries.get("rain")!;
+  expect(project.state(current)).toBe("Loaded");
+  expect(current.file).toBe(first.file);
+  expect(project.recording("rain")).toBe(first.audio);
+  expect(project.receive({ ...receipt, id: 3 })).toBe(true);
+  expect(project.entries.get("rain")?.file).toBe(latest.file);
+  expect(project.recording("rain")).toBe(latest.audio);
+  expect(project.state(project.entries.get("rain")!)).toBe("Loaded");
 });
 
 test("selection reserves the largest possible winner per name, excluding the replaced slot", () => {
-  const samples = new Map<string, LocalSample>();
+  const project = new ProjectSamples();
+  const draft = new Draft('s("a")');
+  const select = (name: string, frames: number, channels: 1 | 2 = 1) =>
+    project.select(draft, { name, root: "A4" }, recording(name, frames, channels));
   for (const name of ["a", "b", "c", "d"]) {
-    samples.set(name, { name, root: "A4", midi: 69, slot: 11 + samples.size, state: "Loaded", ...recording(name, 1_400_000) });
+    select(name, 1_400_000);
   }
-  const transfers = new Map([["d", { id: 2, recording: recording("e", 500), next: recording("f", 1_440_000) }]]);
+  project.connect({ postMessage() {} } as MessagePort, 48000, reason => { throw new Error(reason); });
+  select("d", 720_000, 2);
   const free = SAMPLE_STORE_SCALARS - factoryScalars(48000) - 3 * 1_400_000 - 1_440_000;
-  expect(fitsSelection(samples, transfers, "new", recording("g", free).buffer)).toBe(true);
-  expect(fitsSelection(samples, transfers, "new", recording("g", free + 1).buffer)).toBe(false);
-  expect(fitsSelection(samples, transfers, "d", recording("g", free + 1).buffer)).toBe(true);
+  expect(() => select("new", free + 1)).toThrow("Sample memory limit");
+  expect(select("new", free)).toBe("Queued");
+  expect(select("d", 1_440_000)).toBe("Queued");
 });
 
 test("the reserve covers Web Audio resampling, including fractional frame lengths", async ({ page }) => {
@@ -91,15 +107,16 @@ test("the reserve covers Web Audio resampling, including fractional frame length
 
 test("factory reserve matches decoded recordings plus ping and burst", () => {
   for (const rate of [44100, 48000]) {
-    let frames = Math.round(1.5 * rate) + Math.round(0.3 * rate);
-    for (const { name } of RECORDED_SAMPLES) {
+    let scalars = Math.round(1.5 * rate) + Math.round(0.3 * rate);
+    for (const { name, channels } of RECORDED_SAMPLES) {
       const file = new URL(`../public/samples/vcsl/${name}.flac`, import.meta.url);
-      prepare_recording(readFileSync(file), rate, pcm => {
-        expect(pcm.length).toBeLessThanOrEqual(SAMPLE_MAX_FRAMES);
-        frames += pcm.length;
+      prepare_recording(readFileSync(file), rate, "preserve", (pcm, width) => {
+        expect(width).toBe(channels);
+        expect(pcm.length / width).toBeLessThanOrEqual(SAMPLE_MAX_FRAMES);
+        scalars += pcm.length;
       }, reason => { throw new Error(`${name}: ${reason}`); });
     }
-    expect(factoryScalars(rate)).toBe(frames);
-    expect(frames).toBeLessThan(SAMPLE_STORE_SCALARS);
+    expect(factoryScalars(rate)).toBe(scalars);
+    expect(scalars).toBeLessThan(SAMPLE_STORE_SCALARS);
   }
 });

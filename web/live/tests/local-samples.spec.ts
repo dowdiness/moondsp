@@ -37,7 +37,7 @@ test("a local recording repairs the draft, completes, plays, and survives a bad 
   await expect.poll(async () => Math.abs(await frequency(page) - 440)).toBeLessThan(2);
   // Bypass only the page-side length check: the real store must refuse this
   // validly decoded replacement and leave preview, export and playback alone.
-  const previous = await page.evaluateHandle(() => window.__moondspEngine!.samples.buffer("breath"));
+  const previous = await page.evaluateHandle(() => window.__moondspEngine!.samples.recording("breath"));
   await page.evaluate(() => {
     const post = MessagePort.prototype.postMessage;
     MessagePort.prototype.postMessage = function(message, transfer) {
@@ -52,17 +52,17 @@ test("a local recording repairs the draft, completes, plays, and survives a bad 
   await add.click();
   await expect(page.locator("#local-status")).toContainText("breath: length");
   await expect(page.locator("#local-list")).toContainText("Loaded · voice.wav");
-  expect(await page.evaluate(old => window.__moondspEngine!.samples.buffer("breath") === old, previous)).toBe(true);
+  expect(await page.evaluate(old => window.__moondspEngine!.samples.recording("breath") === old, previous)).toBe(true);
   const downloading = page.waitForEvent("download");
   await page.locator("#local-export").click();
   const path = await (await downloading).path();
-  expect(JSON.parse(await readFile(path, "utf8")).samples).toEqual([{ name: "breath", root: "A4", file: "voice.wav" }]);
+  expect(JSON.parse(await readFile(path, "utf8")).samples).toEqual([{ name: "breath", root: "A4", file: "voice.wav", channels: "preserve" }]);
   await expect.poll(async () => Math.abs(await frequency(page) - 440)).toBeLessThan(2);
   await file.setInputFiles({ ...tone(330), name: "accepted.wav" });
   await page.locator("#local-name").fill("breath");
   await add.click();
   await expect(page.locator("#local-list")).toContainText("Loaded · accepted.wav");
-  expect(await page.evaluate(old => window.__moondspEngine!.samples.buffer("breath") === old, previous)).toBe(false);
+  expect(await page.evaluate(old => window.__moondspEngine!.samples.recording("breath") === old, previous)).toBe(false);
   await expect.poll(async () => Math.abs(await frequency(page) - 330)).toBeLessThan(2);
 });
 
@@ -96,11 +96,11 @@ test("a newer selection wins and its exported manifest reopens without audio", a
   });
   await expect(page.locator("#local-status")).toContainText("invalid sample bank JSON");
   await expect(page.locator("#local-list li")).toHaveCount(1);
-  const fresh = { name: "fresh", file: "fresh.wav", root: "A4" };
+  const fresh = { name: "fresh", file: "fresh.wav", root: "A4", channels: "mono" };
   const upload = (samples: typeof fresh[]) => page.locator("#local-manifest").setInputFiles({
     name: "more.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ samples })),
   });
-  await upload([fresh, { name: "new", file: "other.wav", root: "A4" }]);
+  await upload([fresh, { ...fresh, name: "new", file: "other.wav" }]);
   await expect(page.locator("#local-status")).toHaveClass(/is-error/);
   await expect(page.locator("#local-list li")).toHaveCount(1);
   await upload([fresh]);
@@ -116,7 +116,7 @@ test("a full UTF-8 manifest reopens but combining imports can exceed the export 
   const rows = page.locator("#local-list li");
   const bank = (name: string, file: string) => ({
     name: "bank.json", mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify({ samples: [{ name, file, root: "A4" }] })),
+    buffer: Buffer.from(JSON.stringify({ samples: [{ name, file, root: "A4", channels: "mono" }] })),
   });
   const limit = 1024 * 1024;
   const remaining = limit - bank("voice", ".wav").buffer.length;
@@ -145,6 +145,81 @@ test("a full UTF-8 manifest reopens but combining imports can exceed the export 
   await expect(rows.first()).toContainText("…");
   await expect(rows).toHaveCount(2);
   expect(downloads).toEqual([]);
+});
+
+test("preview and real scheduler keep isolated channels across a live replacement", async ({ page }) => {
+  await page.goto("/");
+  const levels = await page.evaluateHandle(() => {
+    const meters: AnalyserNode[] = [];
+    window.AudioWorkletNode = class extends AudioWorkletNode {
+      constructor(...args: ConstructorParameters<typeof AudioWorkletNode>) {
+        super(...args);
+        if (args[1] !== "moondsp-scheduler") return;
+        const split = this.context.createChannelSplitter(2);
+        this.connect(split);
+        for (let c = 0; c < 2; c++) {
+          const meter = this.context.createAnalyser();
+          split.connect(meter, c);
+          meters.push(meter);
+        }
+      }
+    };
+    return () => meters.map(meter => {
+      const data = new Float32Array(meter.fftSize);
+      meter.getFloatTimeDomainData(data);
+      return Math.max(...data.map(Math.abs));
+    });
+  });
+  await replaceCode(page, 's("voice*8")');
+  await page.locator("#sounds-toggle").click();
+  await page.locator("#local-picker summary").click();
+  await page.locator("#local-file").setInputFiles(tone(440, 24000, 2));
+  await page.locator("#local-load").click();
+  await expect(page.locator("#local-list")).toContainText("Prepared · voice.wav");
+  const audio = await page.evaluate(() => {
+    const { pcm, channels, sampleRate } = window.__moondspEngine!.samples.recording("voice");
+    return { duration: pcm.length / channels / sampleRate, peak: Math.max(...pcm.filter((_, i) => i % 2 === 0)), right: Math.max(...pcm.filter((_, i) => i % 2 === 1).map(Math.abs)) };
+  });
+  expect(audio.duration).toBeCloseTo(0.5, 4);
+  expect(audio.peak).toBeCloseTo(18000 / 32768, 3);
+  expect(audio.right).toBe(0);
+  await page.locator("#sounds-toggle").click();
+  await page.locator("#start").click();
+  const sounding = () => levels.evaluate(read => read().map(peak => peak > 0.005));
+  await expect.poll(sounding).toEqual([true, false]);
+  const right = tone(660, 24000, 2);
+  for (let i = 44; i < right.buffer.length; i += 4) {
+    right.buffer.writeInt16LE(right.buffer.readInt16LE(i), i + 2);
+    right.buffer.writeInt16LE(0, i);
+  }
+  await page.locator("#sounds-toggle").click();
+  await page.locator("#local-file").setInputFiles(right);
+  await page.locator("#local-load").click();
+  await expect.poll(sounding).toEqual([false, true]);
+});
+
+test("reconnecting a manifest applies only explicit downmix and round-trips the policy", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#sounds-toggle").click();
+  await page.locator("#local-picker summary").click();
+  const samples = ["mono", "preserve", undefined].map((channels, i) => ({ name: `rain${i}`, file: `rain${i}.wav`, root: "A4", channels }));
+  await page.locator("#local-manifest").setInputFiles({ name: "bank.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ samples })) });
+  await expect(page.locator("#local-list li")).toHaveCount(3);
+  for (const { name, file, channels } of samples) {
+    await page.locator("#local-file").setInputFiles({ ...tone(440, 4800, 2), name: file });
+    await page.locator("#local-load").click();
+    await expect(page.locator("#local-list")).toContainText(`Prepared · ${file}`);
+    const result = await page.evaluate(key => {
+      const { channels, pcm } = window.__moondspEngine!.samples.recording(key);
+      return { width: channels, peak: Math.max(...pcm) };
+    }, name);
+    expect(result.width).toBe(channels === "mono" ? 1 : 2);
+    expect(result.peak).toBeCloseTo((channels === "mono" ? 9000 : 18000) / 32768, 3);
+  }
+  const downloading = page.waitForEvent("download");
+  await page.locator("#local-export").click();
+  const path = await (await downloading).path();
+  expect(JSON.parse(await readFile(path, "utf8")).samples).toEqual(samples.map(s => ({ ...s, channels: s.channels ?? "preserve" })));
 });
 
 test("manual roots follow Mini whitespace rules on add and replacement", async ({ page }) => {
@@ -177,21 +252,26 @@ test("manual roots follow Mini whitespace rules on add and replacement", async (
   const download = page.waitForEvent("download");
   await page.locator("#local-export").click();
   const path = await (await download).path();
-  expect(JSON.parse(await readFile(path, "utf8")).samples).toEqual([{ name: "voice", root: "A4", file: "voice.wav" }]);
+  expect(JSON.parse(await readFile(path, "utf8")).samples).toEqual([{ name: "voice", root: "A4", file: "voice.wav", channels: "preserve" }]);
 });
 
-test("manifest imports reject malformed UTF-8 and non-Mini whitespace atomically", async ({ page }) => {
+test("manifest imports reject malformed UTF-8, invalid roots and unknown channel policies atomically", async ({ page }) => {
   await page.goto("/");
   await page.locator("#sounds-toggle").click();
   await page.locator("#local-picker summary").click();
   const upload = (buffer: Buffer) => page.locator("#local-manifest").setInputFiles({
     name: "bank.json", mimeType: "application/json", buffer,
   });
-  const entry = { name: "first", file: "first.wav", root: "A4" };
+  const entry = { name: "first", file: "first.wav", root: "A4", channels: "mono" };
   await upload(Buffer.from(JSON.stringify({ samples: [entry] })));
   await expect(page.locator("#local-list")).toContainText("first.wav");
   const next = { ...entry, name: "next", file: "next.wav" };
-  const bank = (root: string) => JSON.stringify({ samples: [next, { name: "last", file: "x.wav", root }] });
+  for (const [name, channels] of [["wide", "surround"], ["invalid", null]]) {
+    await upload(Buffer.from(JSON.stringify({ samples: [next, { ...next, name, channels }] })));
+    await expect(page.locator("#local-status")).toContainText("invalid sample bank JSON");
+    await expect(page.locator("#local-list li")).toHaveCount(1);
+  }
+  const bank = (root: string) => JSON.stringify({ samples: [next, { ...entry, name: "last", file: "x.wav", root }] });
   await upload(Buffer.from(bank("A4").replace("x.wav", "x\xff.wav"), "latin1"));
   await expect(page.locator("#local-status")).toContainText("UTF-8");
   await upload(Buffer.from(bank("\u00a0A4")));
@@ -210,7 +290,7 @@ test("import declares missing names without fetching local files; reconnect load
   await page.locator("#sounds-toggle").click();
   await page.locator("#local-picker summary").click();
   await page.locator("#local-manifest").setInputFiles({ name: "samples.json", mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify({ samples: [{ name: "breath", root: " Bb ", file: "voice.flac" }] })) });
+    buffer: Buffer.from(JSON.stringify({ samples: [{ name: "breath", root: " Bb ", file: "voice.flac", channels: "mono" }] })) });
   await expect(page.locator("#local-list")).toContainText("Missing");
   await expect(page.getByRole("button", { name: "Clear Hi-hat at source step 3", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Preview breath" }).click();
@@ -236,7 +316,7 @@ test("import during playback reports missing audio until reconnection", async ({
   await page.locator("#sounds-toggle").click();
   await page.locator("#local-picker summary").click();
   await page.locator("#local-manifest").setInputFiles({ name: "samples.json", mimeType: "application/json",
-    buffer: Buffer.from('{"samples":[{"name":"breath","root":"A4","file":"voice.wav"}]}') });
+    buffer: Buffer.from('{"samples":[{"name":"breath","root":"A4","file":"voice.wav","channels":"mono"}]}') });
   await expect(page.locator("#sample-status")).toContainText("breath (Reconnect in Local samples)");
   await page.getByRole("button", { name: "Reconnect breath" }).click();
   await page.locator("#local-file").setInputFiles(tone(440));

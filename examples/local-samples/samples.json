@@ -1,1 +1,1 @@
-{"samples":[{"name":"breath","file":"voice.flac","root":"A4"}]}
+{"samples":[{"name":"breath","file":"voice.flac","root":"A4","channels":"mono"}]}

@@ -4,9 +4,50 @@ fn sample_store(
 ) -> @moondsp.SampleStore raise RenderFailure {
   let store = generated_store(@sound.Catalog::standard())
   for sample in @sounds.recorded() {
-    load(store, sample, bank.get(sample.name()))
+    load(store, sample, bank.get(sample.name()).map(bytes => (bytes, Preserve)))
   }
   store
+}
+
+///|
+test "a preserved file that only fits in mono is refused without fallback" {
+  let sample = @sounds.recorded()[0]
+  let store = try! @moondsp.SampleStore(
+    max_entries=64,
+    max_frames=FrameCount(2),
+    capacity=ScalarCount(2),
+  )
+  let bytes = @wav.encode(format=IeeeF64, sample_rate=RATE, channels=2, samples=[
+    0.5, -0.5, 0.0, 0.0,
+  ])
+  try load(store, sample, Some((bytes, Preserve))) catch {
+    UnusableSample(_, @sounds.SampleRefused::Limit(_, Memory)) => ()
+    error => raise error
+  } noraise {
+    _ => fail("stereo needs four scalars")
+  }
+  load(store, sample, Some((bytes, Mono)))
+}
+
+///|
+test "converted length refusal retains the sample and the store diagnostic" {
+  let sample = @sounds.recorded()[0]
+  let store = generated_store(@sound.Catalog::standard())
+  // At 1 Hz, 31 frames exceed the host's 30 seconds at 48 kHz. Conversion
+  // would fail on the first value if admission happened after making PCM.
+  let bytes = @wav.encode(
+    format=IeeeF64,
+    sample_rate=1,
+    channels=1,
+    samples=Array::make(31, 1.0e300),
+  )
+  try load(store, sample, Some((bytes, Preserve))) catch {
+    UnusableSample(s, @sounds.SampleRefused::Limit(refused, Length)) =>
+      assert_true(s == sample && refused == sample)
+    error => raise error
+  } noraise {
+    _ => fail("expected a waveform length refusal")
+  }
 }
 
 ///|

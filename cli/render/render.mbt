@@ -121,7 +121,7 @@ priv struct OfflineRender {
 /// Discard staged output if rendering, layer analysis or writing fails.
 pub async fn render(
   text : String,
-  read_sample : async (String) -> Bytes?,
+  read_sample : async (String) -> (Bytes, @sample_assets.ChannelPolicy)?,
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
   cycles? : Cycles,
   tail~ : Tail,
@@ -243,15 +243,21 @@ fn offline_rate() -> @moondsp.SampleRate {
 fn load(
   store : @moondsp.SampleStore,
   sample : @sound.Sample,
-  source : Bytes?,
+  source : (Bytes, @sample_assets.ChannelPolicy)?,
 ) -> Unit raise RenderFailure {
-  guard source is Some(bytes) else { raise MissingSample(sample) }
+  guard source is Some((bytes, channels)) else { raise MissingSample(sample) }
   let rate = offline_rate()
-  let recording = @sample_assets.prepare_recording(bytes, rate) catch {
+  let (pcm, layout) = @sample_assets.prepare_pcm(
+    bytes,
+    rate,
+    channels~,
+    max_frames=FrameCount(@sample_bank.MAX_FRAMES),
+  ) catch {
     InvalidFlac(error) => raise UndecodableSample(sample, error)
     InvalidRecording(reason) => raise InvalidRecording(sample, reason)
+    TooManyFrames(_) => raise UnusableSample(sample, Limit(sample, Length))
   }
-  recording.register(store, sample, rate) catch {
+  @sounds.register_pcm(store, sample, pcm, layout~) catch {
     error => raise UnusableSample(sample, error)
   }
 }

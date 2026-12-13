@@ -24,7 +24,7 @@ pub fn draft_state(@mini.Draft) -> String
 
 pub fn edit_draft(@mini.Draft, String) -> String
 
-pub fn encode_manifest(((String, String, String) -> Unit) -> Unit, (Bytes) -> Unit, (String) -> Unit) -> Unit
+pub fn encode_manifest(((String, String, String, String) -> Unit) -> Unit, (Bytes) -> Unit, (String) -> Unit) -> Unit
 
 pub fn extend_draft_catalog(@mini.Draft, @sound.Catalog, (String) -> Unit) -> Unit
 
@@ -40,13 +40,13 @@ pub fn manifest_byte_limit() -> Int32
 
 pub fn methods_after(@sound.Catalog, String) -> String
 
-pub fn parse_manifest(Bytes, (String, String, String) -> Unit, (String) -> Unit) -> Unit
+pub fn parse_manifest(Bytes, (String, String, String, String) -> Unit, (String) -> Unit) -> Unit
 
 pub fn player_query_window(Double, Int32, (@pattern.QueryWindow) -> Unit, (String) -> Unit) -> Unit
 
 pub fn prepare_playback(@mini.Draft) -> String
 
-pub fn prepare_recording(Bytes, Double, (FixedArray[Float]) -> Unit, (String) -> Unit) -> Unit
+pub fn prepare_recording(Bytes, Double, String, (FixedArray[Float], Int32) -> Unit, (String) -> Unit) -> Unit
 
 pub fn project_notation(@sound.Catalog, String, String) -> String
 

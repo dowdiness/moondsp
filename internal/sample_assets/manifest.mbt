@@ -13,25 +13,74 @@ impl ToJson for FileName with fn to_json(self) {
 }
 
 ///|
-fn recording_path(file : String) -> FileName? {
+pub fn FileName::parse(file : String) -> FileName? {
   guard !file.trim().is_empty() && !file.contains("\u0000") else { return None }
   Some(FileName(file))
 }
 
 ///|
 impl @json.FromJson for FileName with fn from_json(json, ctx) {
-  guard json is String(file) && recording_path(file) is Some(path) else {
+  guard json is String(file) && FileName::parse(file) is Some(path) else {
     raise ctx.error("expected a recording path")
   }
   path
 }
 
 ///|
-#derive(FromJson, ToJson)
-pub struct Entry {
+pub(all) enum ChannelPolicy {
+  Mono
+  Preserve
+}
+
+///|
+pub fn ChannelPolicy::parse(value : String) -> ChannelPolicy? {
+  match value {
+    "preserve" => Some(Preserve)
+    "mono" => Some(Mono)
+    _ => None
+  }
+}
+
+///|
+pub fn ChannelPolicy::name(self : ChannelPolicy) -> String {
+  match self {
+    Preserve => "preserve"
+    Mono => "mono"
+  }
+}
+
+///|
+impl ToJson for ChannelPolicy with fn to_json(self) {
+  Json::string(self.name())
+}
+
+///|
+#derive(ToJson)
+pub(all) struct Entry {
   name : String
   file : FileName
   root : String
+  channels : ChannelPolicy
+}
+
+///|
+impl @json.FromJson for Entry with fn from_json(json, ctx) {
+  guard json is { "name": name, "file": file, "root": root, .. } else {
+    raise ctx.error("expected a sample with name, file and root")
+  }
+  let channels = match json {
+    { "channels": String(value), .. } if ChannelPolicy::parse(value)
+      is Some(policy) => policy
+    { "channels": _, .. } =>
+      raise ctx.add_key("channels").error("expected 'mono' or 'preserve'")
+    _ => Preserve
+  }
+  {
+    name: @json.from_json(name, path=ctx.add_key("name")),
+    file: @json.from_json(file, path=ctx.add_key("file")),
+    root: @json.from_json(root, path=ctx.add_key("root")),
+    channels,
+  }
 }
 
 ///|
@@ -41,20 +90,7 @@ priv struct Manifest {
 }
 
 ///|
-/// Names and roots are already declared. A replacement can change the file.
-pub fn encode_manifest(
-  entries : Array[(String, String, String)],
-) -> Result[Bytes, String] {
-  let samples : Array[Entry] = []
-  for entry in entries {
-    let (name, file, root) = entry
-    guard recording_path(file) is Some(path) else {
-      return Err(
-        "Invalid recording path for '\{name}'. Rename and reconnect the file before exporting.",
-      )
-    }
-    samples.push({ name, file: path, root, })
-  }
+pub fn encode_manifest(samples : Array[Entry]) -> Result[Bytes, String] {
   let manifest : Manifest = { samples, }
   let bytes = @utf8.encode(ToJson::to_json(manifest).stringify())
   guard bytes.length() <= MAX_MANIFEST_BYTES else {

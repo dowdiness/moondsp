@@ -7,6 +7,7 @@ import {
   "dowdiness/moondsp/codec/flac",
   "dowdiness/moondsp/codec/wav",
   "dowdiness/moondsp/identity",
+  "dowdiness/moondsp/internal/sample_assets",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/sounds",
@@ -22,7 +23,7 @@ pub const RATE : Int32 = 48000
 
 pub fn dbfs(Double) -> Double?
 
-pub async fn render(String, async (String) -> Bytes?, catalog? : @sound.Catalog, cycles? : @limits.Cycles, tail~ : @limits.Tail, layers? : Bool, on_onset_json? : async (String) -> Unit) -> Rendering
+pub async fn render(String, async (String) -> (Bytes, @sample_assets.ChannelPolicy)?, catalog? : @sound.Catalog, cycles? : @limits.Cycles, tail~ : @limits.Tail, layers? : Bool, on_onset_json? : async (String) -> Unit) -> Rendering
 
 // Errors
 #derive(@debug.Debug)

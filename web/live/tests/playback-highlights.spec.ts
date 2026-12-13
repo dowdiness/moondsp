@@ -16,7 +16,7 @@ test("catalog changes preserve accepted highlights through an error and repair i
   await page.locator("#local-picker summary").click();
   const declare = (name: string) => page.locator("#local-manifest").setInputFiles({
     name: "samples.json", mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify({ samples: [{ name, file: `${name}.wav`, root: "A4" }] })),
+    buffer: Buffer.from(JSON.stringify({ samples: [{ name, file: `${name}.wav`, root: "A4", channels: "mono" }] })),
   });
   await declare("rain");
   await expect(page.locator("#sample-status")).toContainText("rain");

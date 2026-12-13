@@ -46,9 +46,8 @@ fn run(args : Array[String]) -> Unit raise {
   @sounds.load_generated(samples, rate)
   for sample in @sounds.recorded() {
     let bytes = read_file(BANK + sample.name() + ".flac")
-    @sample_assets.prepare_recording(bytes, rate).register(
-      samples, sample, rate,
-    )
+    let (pcm, layout) = @sample_assets.prepare_pcm(bytes, rate, max_frames~)
+    @sounds.register_pcm(samples, sample, pcm, layout~)
   }
   let player = @player.Player(
     @moondsp.DspContext(sample_rate=rate, block_size=128, samples~),

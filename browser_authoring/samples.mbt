@@ -81,12 +81,28 @@ pub fn manifest_byte_limit() -> Int32 {
 ///|
 #export_name("encode_manifest")
 pub fn encode_manifest(
-  visit : ((String, String, String) -> Unit) -> Unit,
+  visit : ((String, String, String, String) -> Unit) -> Unit,
   ready : (Bytes) -> Unit,
   refused : (String) -> Unit,
 ) -> Unit {
-  let entries = []
-  visit((name, file, root) => entries.push((name, file, root)))
+  let entries : Array[@sample_assets.Entry] = []
+  let mut invalid = None
+  visit((name, file, root, policy) => {
+    guard @sample_assets.ChannelPolicy::parse(policy) is Some(channels) else {
+      invalid = Some("Invalid channel policy for '\{name}'.")
+      return
+    }
+    guard @sample_assets.FileName::parse(file) is Some(path) else {
+      invalid = Some(
+        "Invalid recording path for '\{name}'. Rename and reconnect the file before exporting.",
+      )
+      return
+    }
+    entries.push({ name, file: path, root, channels, })
+  })
+  if invalid is Some(reason) {
+    return refused(reason)
+  }
   match @sample_assets.encode_manifest(entries) {
     Ok(bytes) => ready(bytes)
     Err(reason) => refused(reason)
@@ -97,14 +113,14 @@ pub fn encode_manifest(
 #export_name("parse_manifest")
 pub fn parse_manifest(
   bytes : Bytes,
-  emit : (String, String, String) -> Unit,
+  emit : (String, String, String, String) -> Unit,
   refused : (String) -> Unit,
 ) -> Unit {
   match @sample_assets.parse_manifest(bytes) {
     Err(reason) => refused(reason)
     Ok(entries) =>
       for entry in entries {
-        emit(entry.name, entry.file.0, entry.root)
+        emit(entry.name, entry.file.0, entry.root, entry.channels.name())
       }
   }
 }
@@ -122,17 +138,34 @@ pub fn methods_after(catalog : @sound.Catalog, receiver : String) -> String {
 }
 
 ///|
+extern "js" fn format_frames(frames : Int32) -> String =
+  #| frames => frames.toLocaleString("en-US")
+
+///|
 /// Called in a dedicated worker, never in the AudioWorklet.
 #export_name("prepare_recording")
 pub fn prepare_recording(
   bytes : Bytes,
   hz : Double,
-  ready : (FixedArray[Float]) -> Unit,
+  policy : String,
+  ready : (FixedArray[Float], Int32) -> Unit,
   refused : (String) -> Unit,
 ) -> Unit {
   let rate = @moondsp.SampleRate(hz) catch { e => return refused("\{e}") }
-  let pcm = @sample_assets.prepare_recording(bytes, rate) catch {
+  guard @sample_assets.ChannelPolicy::parse(policy) is Some(channels) else {
+    return refused("Invalid channel policy: \{policy}")
+  }
+  let (pcm, layout) = @sample_assets.prepare_pcm(
+    bytes,
+    rate,
+    channels~,
+    max_frames=FrameCount(@sample_bank.MAX_FRAMES),
+  ) catch {
+    TooManyFrames(limit) =>
+      return refused(
+        "Recording exceeds \{format_frames(limit)} frames after conversion",
+      )
     e => return refused("\{e}")
   }
-  ready(FixedArray::from_array(pcm.samples()))
+  ready(pcm, layout.width())
 }

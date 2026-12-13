@@ -25,7 +25,7 @@ test("a replacement cannot take the last piano's space while its download is del
     await page.locator("#local-load").click();
   };
   const list = page.locator("#local-list");
-  // 6,000,000 local + 2,342,400 factory frames leave 46,208 for exchanges.
+  // 6,000,000 local + 2,342,400 factory scalars leave 46,208 for exchanges.
   try {
     for (const name of ["rain", "air", "wind", "light", "bell"]) {
       await load(name, 220, name === "rain" ? 300000 : 1425000);
@@ -93,8 +93,8 @@ async function openSampler(page: Page) {
   await page.locator("#sounds-toggle").click();
   await page.locator("#local-picker summary").click();
   const list = page.locator("#local-list");
-  const load = async (name: string, hz: number) => {
-    await page.locator("#local-file").setInputFiles({ ...tone(hz), name });
+  const load = async (name: string, hz: number, channels: 1 | 2 = 1) => {
+    await page.locator("#local-file").setInputFiles({ ...tone(hz, 48000, channels), name });
     await page.locator("#local-name").fill("breath");
     await page.locator("#local-root").fill("A3");
     await page.locator("#local-load").click();
@@ -108,7 +108,7 @@ test("a failed layout send retains the whole import and retires the incomplete g
   test.setTimeout(30_000);
   const { graphs, start, list } = await openSampler(page);
   await graphs.evaluate(g => g.failLayouts(1));
-  const samples = ["air", "rain", "wind"].map(name => ({ name, file: `${name}.wav`, root: "A4" }));
+  const samples = ["air", "rain", "wind"].map(name => ({ name, file: `${name}.wav`, root: "A4", channels: "mono" }));
   await page.locator("#local-manifest").setInputFiles({ name: "samples.json", mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify({ samples })) });
   await expect(page.locator("#local-status")).toContainText("layout unavailable");
@@ -146,7 +146,7 @@ test("a prepared file survives failed registration and failed replay on a new gr
 test("a fresh worklet replays only the last acknowledged local recording", async ({ page }) => {
   test.setTimeout(30_000);
   const { graphs, start, list, load, status } = await openSampler(page);
-  await load("b.wav", 330);
+  await load("b.wav", 330, 2);
   await expect(list).toContainText("Loaded · b.wav");
   // A4 plays the A3 recording at double speed, not the default root's 330 Hz.
   await replaceCode(page, 'note("A4 A4 A4 A4").s("breath")');
@@ -168,7 +168,7 @@ test("a fresh worklet replays only the last acknowledged local recording", async
   const first = ["sample-layout", "sample-load", "sample-load"];
   expect(await graphs.evaluate(g => g.messages)).toEqual([first]);
 
-  const b = await page.evaluateHandle(() => window.__moondspEngine!.samples.buffer("breath"));
+  const b = await page.evaluateHandle(() => window.__moondspEngine!.samples.recording("breath"));
   const pending = await graphs.evaluateHandle(g => g.hold(0));
   await load("c.wav", 440);
   await expect.poll(() => pending.evaluate(p => p.receipt())).toMatchObject({ refusal: null });
@@ -205,16 +205,24 @@ test("a fresh worklet replays only the last acknowledged local recording", async
   const expectPublished = async (file: string) => {
     await expect(list).toContainText(`Loaded · ${file}`);
     await page.getByRole("button", { name: "Preview breath" }).click();
-    await expect.poll(() => preview.evaluate(played => played() === window.__moondspEngine!.samples.buffer("breath"))).toBe(true);
+    await expect.poll(() => preview.evaluate(played => {
+      const buffer = played();
+      const { channels, pcm, sampleRate } = window.__moondspEngine!.samples.recording("breath");
+      if (!buffer || buffer.numberOfChannels !== channels || buffer.sampleRate !== sampleRate || buffer.length * channels !== pcm.length) return false;
+      for (let c = 0; c < channels; c++) {
+        if (!buffer.getChannelData(c).every((v, i) => v === pcm[i * channels + c])) return false;
+      }
+      return true;
+    })).toBe(true);
     const downloading = page.waitForEvent("download");
     await page.locator("#local-export").click();
     const path = await (await downloading).path();
-    expect(JSON.parse(await readFile(path, "utf8")).samples).toEqual([{ name: "breath", root: "A3", file }]);
+    expect(JSON.parse(await readFile(path, "utf8")).samples).toEqual([{ name: "breath", root: "A3", file, channels: "preserve" }]);
   };
-  expect(await b.evaluate(old => window.__moondspEngine!.samples.buffer("breath") === old)).toBe(true);
+  expect(await b.evaluate(old => window.__moondspEngine!.samples.recording("breath") === old)).toBe(true);
   await expectPublished("b.wav");
   await replacement.evaluate(p => p.release());
-  expect(await b.evaluate(old => window.__moondspEngine!.samples.buffer("breath") === old)).toBe(false);
+  expect(await b.evaluate(old => window.__moondspEngine!.samples.recording("breath") === old)).toBe(false);
   await expectPublished("d.wav");
   await expect.poll(async () => Math.abs(await frequency(page) - 500)).toBeLessThan(2);
 });

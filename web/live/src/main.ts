@@ -347,7 +347,7 @@ async function loadScoreTools(): Promise<void> {
       dom.sounds.browser,
       view,
       parseSoundCatalog(vocab),
-      new SoundAuditioner("/moonbit_dsp.wasm", text => new authoring.Draft(text), name => samples.buffer(name)),
+      new SoundAuditioner("/moonbit_dsp.wasm", text => new authoring.Draft(text), name => samples.recording(name)),
     ));
     toolsScope.own(mountLocalPicker(samples, draft, () => {
       const vocabulary = draft.vocabulary();

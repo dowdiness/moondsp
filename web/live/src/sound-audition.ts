@@ -2,6 +2,7 @@ import type { Draft } from "./authoring";
 import { decodeRecordedSample } from "../../sample-bank.js";
 import type { AuditionRenderRequest, AuditionRenderResponse } from "./audition-worker";
 import type { AuditionPlan } from "./sound-catalog";
+import type { PreparedRecording } from "./recording-worker";
 import { loadWasmModule } from "./wasm-module";
 
 type ActivePlayback = Readonly<{
@@ -44,7 +45,7 @@ export class SoundAuditioner {
   constructor(
     private readonly wasmUrl: string,
     private readonly createDraft: (text: string) => Draft,
-    private readonly local: (name: string) => AudioBuffer,
+    private readonly local: (name: string) => PreparedRecording,
   ) {}
 
   private ensureReady(): ReadyState | null {
@@ -118,7 +119,15 @@ export class SoundAuditioner {
   }
 
   private async loadBuffer(ctx: AudioContext, plan: AuditionPlan): Promise<AudioBuffer | null> {
-    if (plan.kind === "local") return this.local(plan.name);
+    if (plan.kind === "local") {
+      const { pcm, channels, sampleRate } = this.local(plan.name);
+      const buffer = ctx.createBuffer(channels, pcm.length / channels, sampleRate);
+      for (let c = 0; c < channels; c++) {
+        const lane = buffer.getChannelData(c);
+        for (let i = 0; i < lane.length; i++) lane[i] = pcm[i * channels + c];
+      }
+      return buffer;
+    }
     const key = `${plan.cacheKey}@${ctx.sampleRate}`;
     const cached = this.cache.get(key);
     if (cached) return cached;

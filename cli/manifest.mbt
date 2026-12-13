@@ -1,7 +1,7 @@
 ///|
 priv struct Manifest {
   catalog : @sound.Catalog
-  files : Map[String, String]
+  files : Map[String, (String, @sample_assets.ChannelPolicy)]
 }
 
 ///|
@@ -25,17 +25,18 @@ async fn read_manifests(
       Err(message) => raise UsageError("\{path}: \{message}")
     }
     for entry in entries {
-      let { name, file, root, } = entry
+      let { name, file, root, channels, } = entry
       catalog = match @sample_assets.declare_sample(catalog, name, root) {
         Ok(next) => next
         Err(message) => raise UsageError("\{path}: \{message}")
       }
       let recording = @path.Path(file.0)
-      files[name] = if recording.is_absolute() {
+      let resolved = if recording.is_absolute() {
         file.0
       } else {
         dir.join(recording).to_string()
       }
+      files[name] = (resolved, channels)
     }
   }
   { catalog, files, }

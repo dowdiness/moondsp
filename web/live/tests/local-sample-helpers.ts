@@ -1,20 +1,22 @@
 import type { Page } from "@playwright/test";
 
-export function tone(hz: number, frames = 48000) {
-  const buffer = Buffer.alloc(44 + 2 * frames);
+// For stereo fixtures only the left channel carries the tone.
+export function tone(hz: number, frames = 48000, channels: 1 | 2 = 1) {
+  const stride = 2 * channels;
+  const buffer = Buffer.alloc(44 + stride * frames);
   buffer.write("RIFF");
   buffer.writeUInt32LE(buffer.length - 8, 4);
   buffer.write("WAVEfmt ", 8);
   buffer.writeUInt32LE(16, 16);
   buffer.writeUInt16LE(1, 20);
-  buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt16LE(channels, 22);
   buffer.writeUInt32LE(48000, 24);
-  buffer.writeUInt32LE(96000, 28);
-  buffer.writeUInt16LE(2, 32);
+  buffer.writeUInt32LE(48000 * stride, 28);
+  buffer.writeUInt16LE(stride, 32);
   buffer.writeUInt16LE(16, 34);
   buffer.write("data", 36);
-  buffer.writeUInt32LE(2 * frames, 40);
-  for (let i = 0; i < frames; i++) buffer.writeInt16LE(18000 * Math.sin(2 * Math.PI * hz * i / 48000), 44 + 2 * i);
+  buffer.writeUInt32LE(stride * frames, 40);
+  for (let i = 0; i < frames; i++) buffer.writeInt16LE(18000 * Math.sin(2 * Math.PI * hz * i / 48000), 44 + stride * i);
   return { name: "voice.wav", mimeType: "audio/wav", buffer };
 }
 

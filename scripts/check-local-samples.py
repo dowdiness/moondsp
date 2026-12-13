@@ -137,7 +137,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=scratch) as tmp:
         folder = Path(tmp)
         (folder / "samples.json").write_text(
-            '{"samples":[{"name":"breath","file":"voice.flac","root":"A4"}]}'
+            '{"samples":[{"name":"breath","file":"voice.flac","root":"A4","channels":"mono"}]}'
         )
         encode(folder, [round(8000 * math.sin(math.tau * 440 * i / RATE)) for i in range(FRAMES)])
         check_pitch(render(cli, folder, 'note("A3 A4 A5").s("breath")'))

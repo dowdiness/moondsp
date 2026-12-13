@@ -30,14 +30,14 @@ export { manifest_byte_limit as manifestByteLimit, sample_root_matches as sample
 export function encodeManifest(entries: readonly LocalEntry[]) {
   let result!: Uint8Array<ArrayBuffer> | string;
   encode_manifest(emit => {
-    for (const { name, file, root } of entries) emit(name, file, root);
+    for (const { name, file, root, policy } of entries) emit(name, file, root, policy);
   }, bytes => { result = bytes; }, reason => { result = reason; });
   return result;
 }
 
 export function parseManifest(bytes: Uint8Array) {
   const entries: LocalEntry[] = [];
-  parse_manifest(bytes, (name, file, root) => entries.push({ name, file, root }),
+  parse_manifest(bytes, (name, file, root, policy) => entries.push({ name, file, root, policy }),
     reason => { throw new Error(reason); });
   return entries;
 }

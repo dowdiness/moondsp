@@ -3,6 +3,7 @@
 pub suberror RecordingError {
   InvalidFlac(@flac.FlacError)
   InvalidRecording(String)
+  TooManyFrames(Int32)
 }
 
 ///|
@@ -10,6 +11,8 @@ pub impl Show for RecordingError with fn output(self, logger) {
   match self {
     InvalidFlac(error) => logger.write_string("invalid FLAC: \{Repr(error)}")
     InvalidRecording(reason) => logger.write_string(reason)
+    TooManyFrames(limit) =>
+      logger.write_string("recording exceeds \{limit} frames after conversion")
   }
 }
 
@@ -20,18 +23,20 @@ const MAX_RECORDING_BYTES = 33_554_432
 const MAX_RECORDING_SAMPLES = 8_388_608
 
 ///|
-/// Offline only. Decode mono or stereo WAV/FLAC, average stereo, and convert
-/// to `rate` without changing the gain. Limits: 32 MiB encoded, 8 Mi samples
-/// interleaved on input and 8 Mi frames of mono output.
-pub fn prepare_recording(
+/// Offline only. Fresh, interleaved PCM for registration or worker transfer.
+/// Safety ceilings: 32 MiB encoded, 8 Mi scalars each decoded and converted.
+/// The host's frame limit applies to the rounded destination timeline only.
+pub fn prepare_pcm(
   bytes : Bytes,
   rate : @moondsp.SampleRate,
-) -> @sounds.Recording raise RecordingError {
+  channels~ : ChannelPolicy = Preserve,
+  max_frames? : @moondsp.FrameCount,
+) -> (FixedArray[Float], @moondsp.PcmLayout) raise RecordingError {
   guard bytes.length() <= MAX_RECORDING_BYTES else {
     raise InvalidRecording("recording exceeds 32 MiB")
   }
   let budget = MAX_RECORDING_SAMPLES.to_int64()
-  let (samples, channels, hz) = match bytes[:] {
+  let (samples, source_channels, hz) = match bytes[:] {
     [.. b"fLaC", ..] => {
       let file = @flac.decode_with_limit(bytes, budget, max_channels=2) catch {
         error => raise InvalidFlac(error)
@@ -54,17 +59,25 @@ pub fn prepare_recording(
       (file.samples(), file.channels(), file.sample_rate())
     }
   }
-  let frames = samples.length() / channels
+  let frames = samples.length() / source_channels
   guard frames > 0 else { raise InvalidRecording("empty recording") }
+  let layout : @moondsp.PcmLayout = match channels {
+    Preserve if source_channels == 2 => Stereo
+    _ => Mono
+  }
+  let width = layout.width()
   let ratio = rate.hz() / hz.to_double()
   let size = (frames.to_double() * ratio).round().max(1.0)
-  guard size <= MAX_RECORDING_SAMPLES.to_double() else {
+  guard size <= (MAX_RECORDING_SAMPLES / width).to_double() else {
     raise InvalidRecording(
-      "resampled recording exceeds \{MAX_RECORDING_SAMPLES} frames",
+      "resampled recording exceeds \{MAX_RECORDING_SAMPLES} channel values",
     )
   }
-  let mono = FixedArray::makei(frames, i => {
-    let value = if channels == 1 {
+  if max_frames is Some(limit) && size > limit.0.to_double() {
+    raise TooManyFrames(limit.0)
+  }
+  let input = FixedArray::makei(frames * width, i => {
+    let value = if source_channels == width {
       samples[i]
     } else {
       samples[2 * i] * 0.5 + samples[2 * i + 1] * 0.5
@@ -72,11 +85,11 @@ pub fn prepare_recording(
     finite_float(value)
   })
   let pcm = if ratio == 1.0 {
-    mono
+    input
   } else {
-    resample(mono, ratio, size.to_int())
+    resample(input, width, ratio, size.to_int())
   }
-  @sounds.Recording::from_mono(pcm, rate)
+  (pcm, layout)
 }
 
 ///|
@@ -99,7 +112,8 @@ const PHASES = 256
 /// frequency. Stretch the support in source frames when decimating. Tabulate
 /// one symmetric half with linear interpolation, independent of rate ratio.
 fn resample(
-  mono : FixedArray[Float],
+  input : FixedArray[Float],
+  width : Int32,
   ratio : Double,
   length : Int32,
 ) -> FixedArray[Float] raise RecordingError {
@@ -116,22 +130,32 @@ fn resample(
   let scale = ratio.min(1.0)
   let radius = RADIUS.to_double() / scale
   let step = scale * PHASES.to_double()
-  FixedArray::makei(length, i => {
+  let frames = (input.length() / width).to_double()
+  let output = FixedArray::make(length * width, 0.0F)
+  for i in 0..<length {
     let center = i.to_double() / ratio
     let first = (center - radius).max(0.0).ceil().to_int()
-    let end = (center + radius).min(mono.length().to_double()).ceil().to_int()
-    let mut sum = 0.0
+    let end = (center + radius).min(frames).ceil().to_int()
+    let mut left = 0.0
+    let mut right = 0.0
     let mut gain = 0.0
     for j in first..<end {
       let x = (j.to_double() - center).abs() * step
       let k = x.to_int()
       if k < RADIUS * PHASES {
         let weight = table[k] + (x - k.to_double()) * (table[k + 1] - table[k])
-        sum += mono[j].to_double() * weight
+        left += input[j * width].to_double() * weight
+        if width == 2 {
+          right += input[j * width + 1].to_double() * weight
+        }
         gain += weight
       }
     }
     // Preserve DC even where the filter overlaps an edge of the recording.
-    finite_float(sum / gain)
-  })
+    output[i * width] = finite_float(left / gain)
+    if width == 2 {
+      output[i * width + 1] = finite_float(right / gain)
+    }
+  }
+  output
 }

@@ -5,7 +5,7 @@ import type { ProjectSamples, LocalSample } from "./local-samples";
 function loadChoice(source: LocalSample | undefined, root: string) {
   if (!source) return { label: "Add", error: "" };
   return {
-    label: source.state === "Missing" ? "Reconnect" : "Replace",
+    label: source.audio ? "Replace" : "Reconnect",
     error: sampleRootMatches(root, source.midi) ? "" : `Keep the root at ${source.root} or use a new name.`,
   };
 }
@@ -51,11 +51,11 @@ export function mountLocalPicker(
       title.textContent = `${entry.name} · ${entry.root}`;
       // A manifest path alone can be nearly 1 MiB. Keep the filename visible.
       const path = entry.file.length > 96 ? `${entry.file.slice(0, 24)}…${entry.file.slice(-64)}` : entry.file;
-      label.append(title, `${entry.state} · ${path}`);
+      label.append(title, `${samples.state(entry)} · ${path}`);
       const button = document.createElement("button");
       button.type = "button";
       button.value = entry.name;
-      const action = entry.state === "Missing" ? "Reconnect" : "Replace";
+      const action = entry.audio ? "Replace" : "Reconnect";
       button.textContent = `${action}…`;
       button.setAttribute("aria-label", `${action} ${entry.name}`);
       row.append(label, button);
@@ -75,7 +75,7 @@ export function mountLocalPicker(
       // A fresh graph can replay the old recording, not this failed selection.
       noticeFor = undefined;
       show(`${sample.name}: ${refusal}`, true);
-    } else show(`${sample.state} ${sample.name} · ${sample.root}`);
+    } else show(`${samples.state(sample)} ${sample.name} · ${sample.root}`);
   }, signal);
 
   const refresh = () => {

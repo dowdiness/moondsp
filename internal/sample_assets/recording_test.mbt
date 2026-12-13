@@ -35,7 +35,8 @@ test "recordings preserve gain and stereo polarity, and load at the catalog pitc
     [0.5, -0.25, -0.25, 0.25, 1.5, 1.0, -0.5, -0.5],
     channels=2,
   )
-  @sample_assets.prepare_recording(wav, rate).register(store, breath, rate)
+  let (pcm, layout) = @sample_assets.prepare_pcm(wav, rate, channels=Mono)
+  @sounds.register_pcm(store, breath, pcm, layout~)
   let number = @moondsp.SampleNumber::assume_valid(breath.number().to_double())
   fn read(pitch : Double, count : Int32) -> Array[Double] {
     let player = @moondsp.SamplePlayer(store)
@@ -49,9 +50,8 @@ test "recordings preserve gain and stereo polarity, and load at the catalog pitc
   let longer = wav_bytes([0.25, 0.5, 0.25], hz=24000)
   assert_true(
     raised(() => {
-      @sample_assets.prepare_recording(longer, rate).register(
-        store, breath, rate,
-      )
+      let (pcm, layout) = @sample_assets.prepare_pcm(longer, rate)
+      @sounds.register_pcm(store, breath, pcm, layout~)
     })
     is Some(@sounds.SampleRefused::Limit(_, Length)),
   )
@@ -65,13 +65,106 @@ test "stereo FLAC averages at original gain, including the resampled edges" {
   let bytes = b"fLaC\x80\x00\x00\x22\x00\x10\x00\x10\x00\x00\x00\x00\x00\x00\x0b\xb8\x02\xf0" +
     Bytes::make(20, 0) +
     b"\xff\xf8j\x18\x00\x0f\xa8\x01\x00\x05\x01\x00\x0f\x96P"
-  let mono = @sample_assets.prepare_recording(
+  let (mono, _) = @sample_assets.prepare_pcm(
     bytes,
     @moondsp.SampleRate(44100.0),
-  ).samples()
+    channels=Mono,
+  )
   assert_eq(mono.length(), 15)
   for x in mono {
     assert_eq(x.to_double(), 0.125)
+  }
+}
+
+///|
+test "preserve resamples both WAV lanes on the mono timeline without crossfeed" {
+  let left = Array::make(441, 0.0)
+  let right = Array::make(441, 0.0)
+  left[147] = 0.5
+  right[294] = -0.25
+  let pairs = Array::makei(882, i => {
+    if i % 2 == 0 {
+      left[i / 2]
+    } else {
+      right[i / 2]
+    }
+  })
+  let wav = wav_bytes(pairs, hz=44100, channels=2)
+  for hz in [44100, 48000] {
+    let rate = @moondsp.SampleRate(hz.to_double())
+    let (pcm, layout) = @sample_assets.prepare_pcm(wav, rate)
+    assert_true(layout is Stereo)
+    assert_eq(pcm.length(), hz / 100 * 2)
+    for lane, values in [left, right] {
+      let (mono, layout) = @sample_assets.prepare_pcm(
+        wav_bytes(values, hz=44100),
+        rate,
+        channels=Preserve,
+      )
+      assert_true(layout is Mono)
+      for i, value in mono {
+        assert_eq(pcm[i * 2 + lane], value)
+      }
+    }
+  }
+}
+
+///|
+test "preserve stereo FLAC converts 44100 to 48000 in complete frames" {
+  // ffmpeg CONSTANT frame, as above, encoded at 44100 Hz.
+  let bytes = b"fLaC\x80\x00\x00\x22\x00\x10\x00\x10\x00\x00\x00\x00\x00\x00\x0a\xc4\x42\xf0" +
+    Bytes::make(20, 0) +
+    b"\xff\xf8\x69\x18\x00\x0f\x92\x01\x00\x05\x01\x00\x0f\x90\x30"
+  let (pcm, layout) = @sample_assets.prepare_pcm(
+    bytes,
+    @moondsp.SampleRate(48000.0),
+    channels=Preserve,
+  )
+  assert_true(layout is Stereo)
+  assert_eq(pcm.length(), 34)
+  for i in 0..<17 {
+    assert_eq(pcm[i * 2], 0.5F)
+    assert_eq(pcm[i * 2 + 1], -0.25F)
+  }
+}
+
+///|
+test "host limit checks rounded destination frames before Float conversion" {
+  let rate = @moondsp.SampleRate(48000.0)
+  // Five decoded frames round to three stereo frames, not six frames.
+  let wav = wav_bytes(Array::make(10, 0.25), channels=2, hz=96000)
+  let max_frames = @moondsp.FrameCount(3)
+  let (stereo, _) = @sample_assets.prepare_pcm(wav, rate, max_frames~)
+  assert_eq(stereo.length(), 6)
+  // The finite Double would overflow a Float. Refuse the four-frame result
+  // before materializing even the two input frames, for either policy.
+  let large = wav_bytes([1.0e300, 0.0, 0.0, 0.0], channels=2, hz=24000)
+  for channels in [@sample_assets.Preserve, Mono] {
+    assert_true(
+      raised(() => {
+        ignore(@sample_assets.prepare_pcm(large, rate, channels~, max_frames~))
+      })
+      is Some(@sample_assets.RecordingError::TooManyFrames(3)),
+    )
+  }
+}
+
+///|
+test "preserve refuses unsupported layouts and counts converted scalars, not frames" {
+  let rate = @moondsp.SampleRate(48000.0)
+  for
+    bytes in [
+      wav_bytes([0.0, 0.0, 0.0], channels=3),
+      wav_bytes([0.0, 1.0e300], channels=2),
+      // 4,800,000 frames fit the mono budget, but not stereo.
+      wav_bytes(Array::make(200, 0.0), hz=1, channels=2),
+    ] {
+    assert_true(
+      raised(() => {
+        ignore(@sample_assets.prepare_pcm(bytes, rate, channels=Preserve))
+      })
+      is Some(@sample_assets.RecordingError::InvalidRecording(_)),
+    )
   }
 }
 
@@ -88,10 +181,10 @@ test "fractional upsampling retains pitch and downsampling rejects aliases" {
         @math.sin(2.0 * @math.PI * frequency * i.to_double() / rate.to_double())
       }
       let values = Array::makei(source / 10, i => tone(i, source))
-      let mono = @sample_assets.prepare_recording(
+      let (mono, _) = @sample_assets.prepare_pcm(
         wav_bytes(values, hz=source),
         @moondsp.SampleRate(target.to_double()),
-      ).samples()
+      )
       assert_eq(mono.length(), target / 10)
       // Compare the steady state, away from the truncated kernels at the ends.
       let mut peak_error = 0.0
@@ -129,9 +222,7 @@ test "reject bad bytes, empty audio, channel, size and numeric overflow" {
       wav_bytes(Array::make(200, 0.0), hz=1),
       Bytes::make(33_554_433, 0),
     ] {
-    let refused = raised(() => {
-      ignore(@sample_assets.prepare_recording(bytes, rate))
-    })
+    let refused = raised(() => ignore(@sample_assets.prepare_pcm(bytes, rate)))
     guard refused
       is Some(@sample_assets.RecordingError::InvalidRecording(_) as error) else {
       fail("accepted bad recording")
@@ -139,7 +230,7 @@ test "reject bad bytes, empty audio, channel, size and numeric overflow" {
     assert_true("\{error}".length() > 0)
   }
   assert_true(
-    raised(() => ignore(@sample_assets.prepare_recording(b"fLaC", rate)))
+    raised(() => ignore(@sample_assets.prepare_pcm(b"fLaC", rate)))
     is Some(@sample_assets.RecordingError::InvalidFlac(Truncated(_))),
   )
 }

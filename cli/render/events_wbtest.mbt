@@ -1,10 +1,16 @@
 ///|
 #cfg(target="native")
+fn factory_sources() -> Map[String, (Bytes, @sample_assets.ChannelPolicy)] {
+  Map([ for name, bytes in @bank.files() => (name, (bytes, Mono)) ])
+}
+
+///|
+#cfg(target="native")
 async test "render reads every recording once, skipping generators even for an unused project sample" {
   let name = @sound.SampleName::parse("breath").unwrap()
   let root = @sound.RootPitch::from_midi(69.0).unwrap()
   let catalog = @sound.Catalog::standard().add(name~, root~).unwrap()
-  let bank = @bank.files()
+  let bank = factory_sources()
   let reads = []
   try
     render(
@@ -37,7 +43,7 @@ async test "stream only frames copied from the last block" {
   // A cycle is 24000 frames. Its last block extends to 24064, so both
   // the next downbeat and the following hit at 24047 are processed.
   let source = "bpm(480); s(\"bd*256\").fast(2)"
-  let bank = @bank.files()
+  let bank = factory_sources()
   let rows = []
   let mix = render(
     source,
@@ -67,7 +73,7 @@ async test "stream only frames copied from the last block" {
 #cfg(target="native")
 async test "a writer error stops emission and propagates unchanged" {
   let source = "bpm(480); s(\"bd*4\")"
-  let bank = @bank.files()
+  let bank = factory_sources()
   let mut writes = 0
   try
     render(source, name => bank.get(name), cycles=Cycles(1), tail=Tail(0.0), on_onset_json=_ => {
@@ -87,7 +93,7 @@ async test "a writer error stops emission and propagates unchanged" {
 #cfg(target="native")
 async test "a nested render owns a separate player and observer" {
   let source = "bpm(480); s(\"bd*4\")"
-  let bank = @bank.files()
+  let bank = factory_sources()
   let cycles = Cycles(1)
   let tail = Tail(0.0)
   let expected = render(source, name => bank.get(name), cycles~, tail~)
@@ -119,7 +125,7 @@ async test "carried and fresh onsets share the next block without gaps" {
   // 24000 / 16384 frames per step. Step 87 (127.44140625) is carried
   // to frame 128, step 88 (128.90625) is queried in the second block.
   let source = "bpm(480); s(\"bd*256\").fast(64).gain(0)"
-  let bank = @bank.files()
+  let bank = factory_sources()
   let mut lines = 0
   let mix = render(
     source,

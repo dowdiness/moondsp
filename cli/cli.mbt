@@ -243,12 +243,6 @@ fn parse_normalization(
 }
 
 ///|
-priv enum RecordingSource {
-  Embedded(Bytes)
-  File(String)
-}
-
-///|
 async fn run_render(matches : @argparse.Matches) -> Exit {
   let format = format(matches)
   let cycles = match matches.values.get("cycles") {
@@ -266,27 +260,27 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
   let target_peak = parse_normalization(matches)
   let inputs : Set[String] = Set([])
   let manifest = read_manifests(matches, inputs)
-  let sources : Map[String, RecordingSource] = Map([])
-  match matches.values.get("samples") {
+  let embedded = match matches.values.get("samples") {
     Some(_) => {
       let dir = value(matches, "samples")
       for sample in @sounds.recorded() {
-        manifest.files[sample.name()] = "\{dir}/\{sample.name()}.flac"
+        manifest.files[sample.name()] = (
+          "\{dir}/\{sample.name()}.flac",
+          Preserve,
+        )
       }
+      Map([])
     }
-    None =>
-      for name, bytes in @bank.files() {
-        sources[name] = Embedded(bytes)
-      }
+    None => @bank.files()
   }
-  for name, file in manifest.files {
+  for name, source in manifest.files {
+    let (file, _) = source
     let resolved = @fs.realpath(file) catch {
       @os_error.OsError(NotFound, ..) =>
         return failure("missing sample '\{name}'")
       error => return failure("cannot read sample '\{name}': \{error}")
     }
     inputs.insert(resolved)
-    sources[name] = File(file)
   }
   let score_path = value(matches, "file")
   let source = read_score(score_path)
@@ -302,11 +296,12 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
     @render.render(
       source,
       name => {
-        match sources.get(name) {
-          Some(Embedded(bytes)) => Some(bytes)
-          Some(File(path)) =>
-            Some(read_bank_file(path, "sample '\{name}'", limit_mib=32))
-          None => None
+        match manifest.files.get(name) {
+          Some((path, channels)) =>
+            Some(
+              (read_bank_file(path, "sample '\{name}'", limit_mib=32), channels),
+            )
+          None => embedded.get(name).map(bytes => (bytes, Preserve))
         }
       },
       catalog=manifest.catalog,

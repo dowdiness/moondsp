@@ -5,7 +5,6 @@ import {
   "dowdiness/moondsp/codec/flac",
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/score/sound",
-  "dowdiness/moondsp/sounds",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
@@ -17,29 +16,39 @@ pub const MAX_MANIFEST_MIB : Int32 = 1
 
 pub fn declare_sample(@sound.Catalog, String, String) -> Result[@sound.Catalog, String]
 
-pub fn encode_manifest(Array[(String, String, String)]) -> Result[Bytes, String]
+pub fn encode_manifest(Array[Entry]) -> Result[Bytes, String]
 
 pub fn parse_manifest(Bytes) -> Result[Array[Entry], String]
 
-pub fn prepare_recording(Bytes, @dsp.SampleRate) -> @sounds.Recording raise RecordingError
+pub fn prepare_pcm(Bytes, @dsp.SampleRate, channels? : ChannelPolicy, max_frames? : @dsp.FrameCount) -> (FixedArray[Float], @dsp.PcmLayout) raise RecordingError
 
 // Errors
 #derive(@debug.Debug)
 pub suberror RecordingError {
   InvalidFlac(@flac.FlacError)
   InvalidRecording(String)
+  TooManyFrames(Int32)
 }
 pub impl Show for RecordingError
 
 // Types and methods
-#derive(@json.FromJson, @json.ToJson)
-pub struct Entry {
+pub(all) enum ChannelPolicy {
+  Mono
+  Preserve
+}
+pub fn ChannelPolicy::name(Self) -> String
+pub fn ChannelPolicy::parse(String) -> Self?
+
+#derive(@json.ToJson)
+pub(all) struct Entry {
   name : String
   file : FileName
   root : String
+  channels : ChannelPolicy
 }
 
 pub struct FileName(String)
+pub fn FileName::parse(String) -> Self?
 
 // Type aliases
 
