@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes for recorded samples
+
+- Live and the CLI preserve stereo by default, including factory replacements.
+  Set `"channels":"mono"` in a sample manifest to average the channels.
+- `sample_player` returns a `StereoSignal`. Use `.mixdown()` for a mono graph.
+  `SamplePlayer::fill` writes to a stereo buffer and replaces scalar `tick`.
+- Supply layout and frame count when reserving or starting a load. Append
+  interleaved scalars with `SampleStore::append` or `sample_load_append`.
+  Rebuild the browser adapter and worklet together with the Wasm module.
+- Construct `SampleStore` with `max_frames=FrameCount(...)` and
+  `capacity=ScalarCount(...)`. Invalid limits raise `StoreConfigError`.
+  `Recording` snapshots its input; use `register_pcm` to send fresh PCM
+  directly to the store without retaining a second recording.
+
 ### Added
 
 - **`StereoSignal[K]` `Add` and `Sub` operators (#588):**

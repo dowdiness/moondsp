@@ -103,9 +103,10 @@ The CLI resolves one file or embedded source per recording before rendering.
 It uses the player's catalog for checking. The Live worker uses the same
 conversion. The worklet imports `sounds` without importing any codecs.
 Replace `load_bank` with `load_generated` followed by `Recording.register`
-for each prepared asset. Embedded hosts can pass owned mono PCM directly
-to `Recording::from_mono`. Stereo uses
-the channel mean, including cancellation; no trimming or gain normalization.
+for each prepared asset. Embedded hosts can pass owned PCM directly to
+`Recording::from_mono` or `Recording::from_stereo`. As amended by
+[ADR-0046](0046-stereo-samples.md), only an explicit `"channels":"mono"`
+uses the channel mean. There is no trimming or gain normalization.
 Equal rates bypass resampling. A 32-radius Blackman-windowed sinc widens on
 decimation to attenuate aliases without a platform-specific dependency.
 
@@ -115,13 +116,13 @@ Names match `[A-Za-z_][A-Za-z_0-9]*` (64 characters maximum), excluding
 drums, instruments, factory names and duplicates. Use one Mini root pitch
 in MIDI range 0–127. The 64 entries include 11 factory sounds. Each file is
 at most 32 MiB, with at most 8,388,608 decoded channel values and as many
-converted mono frames before store admission. The store allows 1,440,000
+converted channel values before store admission. The store allows 1,440,000
 frames per waveform and 8,388,608 floats total (32 MiB), including pending
 and retired PCM. A replacement needs contiguous space beside the old wave.
 `internal/sample_bank` supplies the default store limits to both hosts without
 adding a codec dependency to playback. Live's build decodes the factory FLACs
-and combines their durations with the generated waveform definitions. The
-page budgets those frames at the output rate (2,342,400 at 48 kHz) and the
+and combines their durations and widths with the generated waveform definitions. The
+page budgets those scalars at the output rate (2,342,400 at 48 kHz) and the
 largest candidate for each local name. The store makes the final decision.
 
 A total alone cannot prevent fragmentation. Before local transfers, Live
@@ -134,7 +135,7 @@ only the actual frames; a longer waveform than reserved fails with `Length`.
 Subsequent exchanges use normal free blocks and may still fail with `Memory`.
 
 After an output-rate change, old previews
-count against the page's 8,388,608-frame selection limit, not against the
+count against the page's 8,388,608-scalar selection limit, not against the
 new store. Reconnect these files to convert them again. Worker scratch, page buffers and queued
 transfers are outside that arena. Per name, the page keeps the current
 recording, one in-flight transfer and only the newest waiting replacement.

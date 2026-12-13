@@ -669,8 +669,8 @@ The current repository already implements:
 - `PatchRuntime(Patch[K], DspContext, channels? : Channels) -> PatchRuntime[K]
   raise PatchCompileError` is the compile entry point; the error identifies the
   offending authoring node index (`Int32`). Given `channels`, compile raises
-  `WrongChannels` when the output has another count; a mono owner such as a voice
-  states it this way once, when it prepares the patch. A `Patch[K]` pairs the typed
+  `WrongChannels` when the output has another count; a mono host can require
+  this once, when it prepares the patch. A `Patch[K]` pairs the typed
   authoring graph with its validated control bindings and internal `AnalyzedGraph`
   IR; an uncontrolled patch has type `Patch[Unit]` and compiles directly. See
   ADR-0010, ADR-0014, and ADR-0043 for the boundary and diagnostic contracts.
@@ -697,7 +697,7 @@ The current repository already implements:
   renders no samples
 - `PatchRuntime::reset()` restores compile-time node
   parameters, clears compiled buffers, and resets stateful DSP primitives so a
-  preallocated mono voice runtime can be reused for a fresh voice without
+  preallocated voice runtime can be reused for a fresh voice without
   recompilation
 
 Current graph node support:
@@ -960,7 +960,7 @@ bindings on the control side.
 
 Current semantics:
 
-- `VoicePool[K]` is the generic polyphonic mono-voice allocator and mixer, with
+- `VoicePool[K]` is the polyphonic voice allocator and mixer, with
   priority stealing, per-slot patch snapshots, and per-voice pan gains; it is
   parameterized over key type `K` (with optional `gate_key? : K`), decoupled from
   the `.mini` `Control` enum, and holds a `Patch[K]` whose bindings are proven
@@ -1023,8 +1023,15 @@ Current semantics:
   every non-idle voice, including release tails. The browser host binds `room` to the voice
   send as a normalized `0..1` value; it is not a graph control and does not
   add reverb nodes to each voice.
-- Every voice template (instruments, sampler, and drums) is routed through
-  the shared `shape_voice_chain` channel strip, binding Mini `lpf` and `hpf`
+- `PatchBuilder::sample_player` returns a `StereoSignal` with one cursor.
+  Use `Patch::build_stereo` or explicitly call `.mixdown()` for mono.
+  The sampler shares one envelope across both channels. The source layout is
+  fixed at binding, even through release or replacement. Stereo graph outputs
+  use balance: at center both gains are 1; moving toward either side attenuates
+  only the opposite side linearly to zero. Mono recordings keep equal-power
+  pan (about 0.707 per side at center) through mono-preserving stages.
+  See [ADR-0046](decisions/0046-stereo-samples.md).
+- The mono `shape_voice_chain` and stereo sampler strip bind Mini `lpf` and `hpf`
   controls to each biquad's `Cutoff` and optional second arguments
   (`lpf_resonance`, `hpf_resonance`) to `Q` (default `0.707`), alongside the
   voice frame and envelope controls (`attack`, `decay`, `sustain`, `release`,
