@@ -101,6 +101,7 @@ pub fn AudioBuffer::mut_view(
 
 ///|
 /// Return a read-only slice view of this buffer over `[start, end)`.
+#alias("_[_:_]")
 pub fn AudioBuffer::view(
   self : AudioBuffer,
   start~ : Int32 = 0,
@@ -207,6 +208,7 @@ pub fn StereoView::length(self : StereoView) -> Int32 {
 
 ///|
 /// Return a read-only sub-view over `[start, end)`.
+#alias("_[_:_]")
 pub fn StereoView::view(
   self : StereoView,
   start~ : Int32 = 0,
@@ -220,6 +222,7 @@ pub fn StereoView::view(
 
 ///|
 /// Return a read-only stereo view of this buffer over `[start, end)`.
+#alias("_[_:_]")
 pub fn StereoBuffer::view(
   self : StereoBuffer,
   start~ : Int32 = 0,
@@ -296,6 +299,7 @@ pub fn MutStereoView::mut_view(
 
 ///|
 /// Return a read-only stereo view over `[start, end)`.
+#alias("_[_:_]")
 pub fn MutStereoView::view(
   self : MutStereoView,
   start~ : Int32 = 0,

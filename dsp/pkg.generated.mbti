@@ -93,6 +93,7 @@ pub fn AudioBuffer::mix_from(Self, ArrayView[Float]) -> Unit
 pub fn AudioBuffer::mut_view(Self, start? : Int32, end? : Int32) -> MutArrayView[Float]
 #alias("_[_]=_")
 pub fn AudioBuffer::set(Self, Int32, Float) -> Unit
+#alias("_[_:_]")
 pub fn AudioBuffer::view(Self, start? : Int32, end? : Int32) -> ArrayView[Float]
 pub fn AudioBuffer::wrap(FixedArray[Float]) -> Self
 
@@ -276,6 +277,7 @@ pub fn MutStereoView::left(Self) -> MutArrayView[Float]
 pub fn MutStereoView::length(Self) -> Int32
 pub fn MutStereoView::mut_view(Self, start? : Int32, end? : Int32) -> Self
 pub fn MutStereoView::right(Self) -> MutArrayView[Float]
+#alias("_[_:_]")
 pub fn MutStereoView::view(Self, start? : Int32, end? : Int32) -> StereoView
 
 pub struct Noise {
@@ -464,6 +466,7 @@ pub fn StereoBuffer::left(Self) -> AudioBuffer
 pub fn StereoBuffer::length(Self) -> Int32
 pub fn StereoBuffer::mut_view(Self, start? : Int32, end? : Int32) -> MutStereoView
 pub fn StereoBuffer::right(Self) -> AudioBuffer
+#alias("_[_:_]")
 pub fn StereoBuffer::view(Self, start? : Int32, end? : Int32) -> StereoView
 
 pub struct StereoDelay {
@@ -514,6 +517,7 @@ pub fn StereoView::empty() -> Self
 pub fn StereoView::left(Self) -> ArrayView[Float]
 pub fn StereoView::length(Self) -> Int32
 pub fn StereoView::right(Self) -> ArrayView[Float]
+#alias("_[_:_]")
 pub fn StereoView::view(Self, start? : Int32, end? : Int32) -> Self
 
 pub struct SustainLevel {

@@ -85,8 +85,9 @@ the audio callback, then reuse them for every block.
 
 Use `AudioBuffer::filled(size)` or `DspContext::make_buffer()` to allocate a new
 buffer. `AudioBuffer::copy_of(samples)` copies a `FixedArray`; `AudioBuffer::wrap`
-wraps it without copying. `AudioBuffer::view()` gives a read-only
-`ArrayView[Float]` of the same samples; graphs hand out their output this way.
+wraps it without copying. `AudioBuffer::view()` (and slice syntax `buf[:]` / `buf[start:end]`) gives a
+read-only `ArrayView[Float]` of the same samples; graphs hand out their output
+this way.
 
 ```mbt check
 ///|
