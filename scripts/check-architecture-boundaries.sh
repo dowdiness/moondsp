@@ -158,7 +158,10 @@ check_manifest "scheduler/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(cont
 # the browser host and offline renderers. It knows no browser or CLAP detail.
 # `identity` names the source atom of each signal value it reports.
 check_manifest "player/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|mini|pattern|scheduler|score(/sound)?|song|time|transport))$'
-check_manifest "sounds/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(score/sound|player))$'
+# ADR-0045: sounds installs PCM. Only the offline asset adapter decodes recordings.
+check_manifest "internal/sample_bank/moon.pkg" '^$'
+check_manifest "sounds/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(internal/sample_bank|score/sound|player))$'
+check_manifest "internal/sample_assets/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(codec/(flac|wav)|mini|score/sound|sounds))$'
 check_manifest \
   "render/moon.pkg" \
   '^(dowdiness/moondsp|dowdiness/moondsp/player)$' \
@@ -192,15 +195,15 @@ check_manifest "scripts/float_study/sapling_stub/dsp/moon.pkg" '^$'
 check_manifest "scripts/float_study/sapling_stub/strike_voice/moon.pkg" '^$'
 check_manifest "scripts/player_allocations/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|mini|pattern|player|score|sounds))$'
 check_manifest "cmd/main/moon.pkg" '^(dowdiness/moondsp/cli)$'
-check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/cli/(bank|check|render|render/limits))$'
+check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/(cli/(bank|check|render|render/limits)|internal/sample_assets|score/sound|sounds))$'
 check_manifest "cli/bank/moon.pkg" '^$'
 check_manifest \
   "cli/render/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(check|render/(internal/plan|limits))|codec/(flac|wav)|identity|mini|player|render|score/sound|sounds|time|transport))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(bank|check|render/(internal/plan|limits))|codec/(flac|wav)|identity|mini|player|render|score/sound|sounds|time|transport))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(check|render/(internal/plan|limits))|codec/(flac|wav)|identity|internal/sample_(assets|bank)|mini|player|render|score/sound|sounds|time|transport))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(bank|check|render/(internal/plan|limits))|codec/(flac|wav)|identity|internal/sample_(assets|bank)|mini|player|render|score/sound|sounds|time|transport))$'
 check_manifest "cli/render/limits/moon.pkg" '^(dowdiness/moondsp/transport)$'
 check_manifest "cli/render/internal/plan/moon.pkg" '^(dowdiness/moondsp/(cli/render/limits|mini|pattern|render|score|song|time|transport))$'
-check_manifest "cli/check/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(mini|player|scheduler|sounds|transport))$'
+check_manifest "cli/check/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(mini|player|scheduler|score/sound|sounds|transport))$'
 
 # Future graph internals. Absent manifests are skipped. These rules are the
 # migration guardrails: runtime internals must not import graph authoring,
@@ -226,8 +229,8 @@ check_manifest "browser/internal/slot/moon.pkg" '^(dowdiness/moondsp)$'
 # origins and `identity`'s source atoms (ADR-0037).
 check_manifest \
   "browser/internal/playback_host/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(identity|mini|pattern|player|score(/sound)?|transport))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(identity|mini|pattern|player|score(/sound)?|time|transport))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(identity|internal/sample_bank|mini|pattern|player|score(/sound)?|transport))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(identity|internal/sample_bank|mini|pattern|player|score(/sound)?|time|transport))$'
 
 # Outside graph/, the vocabulary is reached only through the graph facade,
 # which re-exports it, so no package outside graph/ may import graph/vocab.
@@ -248,18 +251,18 @@ while IFS= read -r manifest; do
   fi
 done < <(find . \( -path './.*' -o -name _build -o -name .mooncakes -o -name node_modules \) -prune -o -name moon.pkg -print)
 
-# ADR-0036, ADR-0041: the codecs, and the renderer, allocate and are
+# ADR-0036, ADR-0041, ADR-0045: codecs, sample preparation and rendering are
 # offline only. No audio-path package may import them in production code, even
 # if one of the allowlists above is later widened; their tests may.
 while IFS= read -r manifest; do
-  for codec in codec/wav codec/flac render; do
+  for codec in codec/wav codec/flac internal/sample_assets render; do
     # grep without -q reads all its input; with -q and pipefail, the SIGPIPE it
     # sends manifest_imports would hide a match that is not the last import.
     if manifest_imports "$manifest" | grep -x "prod dowdiness/moondsp/$codec" >/dev/null; then
       violations+=("$manifest imports dowdiness/moondsp/$codec, which is offline only")
     fi
   done
-done < <(find dsp graph voice scheduler transport engine browser clap_engine clap_host clap_plugin -name moon.pkg)
+done < <(find dsp graph voice scheduler transport engine player sounds browser clap_engine clap_host clap_plugin -name moon.pkg)
 
 # Graph is not a secondary DSP facade. It may expose graph APIs whose signatures
 # mention @dsp types, but it must not publicly re-export DSP package types,

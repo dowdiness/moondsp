@@ -1,4 +1,15 @@
 ///|
+fn sample_store(
+  bank : Map[String, Bytes],
+) -> @moondsp.SampleStore raise RenderFailure {
+  let store = generated_store(@sound.Catalog::standard())
+  for sample in @sounds.recorded() {
+    load(store, sample, bank.get(sample.name()))
+  }
+  store
+}
+
+///|
 fn rendered(
   text : String,
   bank : Map[String, Bytes],
@@ -7,7 +18,13 @@ fn rendered(
   layers~ : Bool = false,
 ) -> Rendering raise {
   let cycles = cycles.map(n => Cycles(n))
-  let job = prepare(text, bank, cycles?, tail=Tail(tail_seconds), layers~)
+  let job = prepare(
+    text,
+    sample_store(bank),
+    cycles?,
+    tail=Tail(tail_seconds),
+    layers~,
+  )
   let (samples, counts) = job.play(job.cue)
   job.finish(samples, counts)
 }
@@ -179,7 +196,9 @@ test "a refused score is not rendered, and carries check's refusal" {
     guard @check.check(text, player) is Refused(checked) else {
       fail("expected check to refuse \{text}")
     }
-    try prepare(text, bank, cycles=Cycles(1), tail=Tail(0.0)) catch {
+    try
+      prepare(text, sample_store(bank), cycles=Cycles(1), tail=Tail(0.0))
+    catch {
       Refused(refused) => assert_eq(refused, checked)
       error => raise error
     } noraise {
@@ -227,7 +246,7 @@ test "prop: a render stops at a missing sample or an endless score, and names it
       }
       let tail = Tail(0.0) catch { _ => return false }
       let failure = try {
-        prepare(pattern, bank, tail~) |> ignore
+        prepare(pattern, sample_store(bank), tail~) |> ignore
         return false
       } catch {
         failure => failure

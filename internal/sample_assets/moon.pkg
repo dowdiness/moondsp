@@ -1,0 +1,11 @@
+import {
+  "dowdiness/moondsp",
+  "dowdiness/moondsp/codec/flac",
+  "dowdiness/moondsp/codec/wav",
+  "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/sounds",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+  "moonbitlang/core/math",
+}

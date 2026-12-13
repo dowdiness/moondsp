@@ -259,7 +259,7 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
   async fn mix(on_onset_json : (async (String) -> Unit)?) -> @render.Rendering {
     @render.render(
       source,
-      bank,
+      name => bank.get(name),
       cycles?,
       tail~,
       layers=matches.flags.get("layers").unwrap_or(false),

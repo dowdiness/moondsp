@@ -216,7 +216,7 @@ pub fn player_onset_dropped() -> Double {
 #export_name("init_sample_store")
 pub fn init_sample_store(sample_rate : Double) -> Bool {
   @playback_host.init_sample_store(sample_rate, (store, rate) => {
-    @sounds.load_bank(store, rate, [])
+    @sounds.load_generated(store, rate)
   })
 }
 

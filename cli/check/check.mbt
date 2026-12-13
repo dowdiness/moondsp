@@ -101,13 +101,14 @@ pub fn UnreadableSource::message(self : UnreadableSource) -> String {
 pub fn player(
   sample_rate~ : Int32,
   block_size~ : Int32,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> @player.Player raise UnsupportedFormat {
   try {
     let context = @moondsp.DspContext(
       sample_rate=@moondsp.SampleRate(sample_rate.to_double()),
       block_size~,
     )
-    @player.Player(context, @sounds.standard())
+    @player.Player(context, @sounds.standard(), catalog~)
   } catch {
     _ => raise UnsupportedFormat(sample_rate~, block_size~)
   }
@@ -118,7 +119,9 @@ pub fn check(
   text : String,
   player : @player.Player,
 ) -> Verdict raise UnreadableSource {
-  let draft = @mini.Draft(text) catch { error => raise UnreadableSource(error) }
+  let draft = @mini.Draft(text, catalog=player.catalog()) catch {
+    error => raise UnreadableSource(error)
+  }
   let playable = match draft.check_playback_within(player.query_window()) {
     Ok(playable) => playable
     Err(diagnostic) =>

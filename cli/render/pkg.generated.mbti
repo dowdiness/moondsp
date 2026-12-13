@@ -22,7 +22,7 @@ pub const RATE : Int32 = 48000
 
 pub fn dbfs(Double) -> Double?
 
-pub async fn render(String, Map[String, Bytes], cycles? : @limits.Cycles, tail~ : @limits.Tail, layers? : Bool, on_onset_json? : async (String) -> Unit) -> Rendering
+pub async fn render(String, async (String) -> Bytes?, catalog? : @sound.Catalog, cycles? : @limits.Cycles, tail~ : @limits.Tail, layers? : Bool, on_onset_json? : async (String) -> Unit) -> Rendering
 
 // Errors
 #derive(@debug.Debug)
@@ -34,6 +34,7 @@ pub(all) suberror RenderFailure {
   MissingSample(@sound.Sample)
   UndecodableSample(@sound.Sample, @flac.FlacError)
   UnusableSample(@sound.Sample, @sounds.SampleRefused)
+  InvalidRecording(@sound.Sample, String)
   UnloadableBank(@sounds.SampleRefused)
   Unplayable(@player.FaultReason)
   UncuedSolo(String, @player.AdmissionError)
