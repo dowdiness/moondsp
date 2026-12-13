@@ -19,8 +19,9 @@ set -euo pipefail
 NEW_MOON_MOD=0 moon build --target wasm-gc --release --quiet >/dev/null
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-for probe in render_allocations player_allocations; do
+for probe in render_allocations player_allocations browser; do
   wasm=_build/wasm-gc/release/build/scripts/$probe/$probe.wasm
+  if [[ $probe == browser ]]; then wasm=_build/wasm-gc/release/build/browser/browser.wasm; fi
   cp "$wasm" "$work/$probe.wasm"
   moon-wasm-opt --all-features -S "$wasm" -o "$work/$probe.wat" 2>/dev/null
   python3 scripts/instrument-wasm-allocations.py "$work/$probe.wat" "$work/$probe.counted.wat" >/dev/null
@@ -68,6 +69,49 @@ async function runPlayer(path, prepare, n, ...args) {
     .map(([name, counter]) => `${name.slice(6)} ${counter.value}`);
   return { result, setup, observed, total: constructed(exports), sites };
 }
+
+// Include the real host boundary: testing SampleStore alone misses catalog
+// publication and closures created while scanning playing voices.
+async function sampleLayout(path) {
+  const h = await instantiate(path);
+  assert(h.init_sample_store(48000));
+  assert(h.init_scheduler_graph(128));
+  function push(text) {
+    h.clear_playback_input();
+    for (const c of text) h.push_playback_char(c.charCodeAt(0));
+  }
+  push(JSON.stringify({schema: 2, text: 's("bd")'}));
+  assert.equal(h.player_restart_input(), 0);
+  assert.equal(h.player_play(), 0);
+  assert(h.process_scheduler_block());
+  const slot = h.sample_bank_count();
+  const count = h.sample_bank_capacity() - slot;
+  const piano = Array.from({length: slot}, (_, i) => i).find(i =>
+    String.fromCharCode(...Array.from({length: h.sample_bank_name_length(i)}, (_, j) => h.sample_bank_name_char(i, j))) === "piano_c2");
+  assert.notEqual(piano, undefined);
+  for (const [, counter] of counters(h)) counter.value = 0n;
+  assert.equal(h.sample_reserve(piano, 2), 0);
+  assert.equal(h.sample_load_begin(piano, 3), 2);
+  assert.equal(h.sample_load_begin(piano, 1), 0);
+  assert.equal(h.sample_load_write(0, 0.5), 0);
+  assert(h.sample_load_commit());
+  for (const size of [1, count, count]) {
+    for (let i = 0; i < size; i++) {
+      push(`local${i}`);
+      assert(h.sample_layout_stage(i, 69));
+    }
+    assert(h.sample_layout_commit(size));
+    assert.equal(h.sample_load_begin(slot, 1), 0);
+    assert.equal(h.sample_load_write(0, 0.25), 0);
+    assert(h.sample_load_commit());
+  }
+  assert.equal(h.sample_load_begin(slot, 1440001), 2);
+  assert.equal(constructed(h), 0, "worklet sample layout and transfer");
+  return counters(h).length;
+}
+assert.equal(await sampleLayout(`${work}/browser.wasm`), 0);
+assert.ok(await sampleLayout(`${work}/browser.counted.wasm`) > 0);
+console.log("ok worklet sample layout, replay and PCM exchange: 0 constructions");
 
 let failed = false;
 // [probe, iterations, maxConstructionsPerIteration]
