@@ -8,6 +8,8 @@ import {
 // Values
 pub fn decode(Bytes) -> FlacFile raise FlacError
 
+pub fn decode_with_limit(Bytes, Int64, max_channels? : Int32) -> FlacFile raise FlacError
+
 // Errors
 #derive(@debug.Debug)
 pub suberror FlacError {

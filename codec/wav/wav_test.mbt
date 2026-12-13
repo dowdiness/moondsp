@@ -2,6 +2,20 @@
 // so they and the code under test check each other; properties and examples share the builders.
 
 ///|
+test "WAV decode budget counts interleaved samples" {
+  let bytes = @wav.encode(format=PcmU8, sample_rate=48000, channels=2, samples=[
+    0.0, 0.5,
+  ])
+  assert_eq(@wav.decode_with_limit(bytes, 2L).frame_count(), 1)
+  let err : Result[@wav.WaveFile, @wav.WavError] = Ok(
+    @wav.decode_with_limit(bytes, 1L),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(err is Err(DataTooLarge))
+}
+
+///|
 fn b(v : Int32) -> Byte {
   v.to_byte()
 }

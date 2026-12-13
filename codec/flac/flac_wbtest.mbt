@@ -141,3 +141,17 @@ test "decode rejects CONSTANT-subframe decompression bomb without OOM" {
   let err : Result[FlacFile, FlacError] = Ok(decode(bomb)) catch { e => Err(e) }
   assert_true(err is Err(InvalidStream(_)))
 }
+
+///|
+test "a tiny declared total cannot hide an oversized CONSTANT block" {
+  let padded = build_constant_flac(
+    channels=2,
+    block_size=65535,
+    frame_count=1,
+    total_samples=1L,
+  )
+  let err : Result[FlacFile, FlacError] = Ok(decode_with_limit(padded, 2L)) catch {
+    e => Err(e)
+  }
+  assert_true(err is Err(InvalidStream(_)))
+}
