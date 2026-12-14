@@ -206,7 +206,7 @@ test "a provider that is itself a merge sets the key wherever its left has an ev
 test "held voice follows a stretched sweep through its bus" {
   let doc = bus_with_ramp("note(\"60\")", "held").slow(
     id=bus_id("slow"),
-    factor=@pattern.TimeScale(bus_r(2L, 1L)),
+    factor=TimeScale(bus_r(2L, 1L)),
   )
   let snapshot = doc.lower()
   let step = bus_r(1L, 4L)
@@ -305,7 +305,7 @@ test "cached subtree buses follow their new position after an edit" {
       (pitch_of(event.event().value), value)
     })
   }
-  let cache : @pattern.PatternLoweringCache[@score.ScoreEvent] = @pattern.PatternLoweringCache()
+  let cache : @pattern.PatternLoweringCache[@score.ScoreEvent] = PatternLoweringCache()
   let original = doc.lower_with_cache(cache)
   @debug.assert_eq(gain_buses(original), [(Some(60.0), 0.4), (Some(64.0), 0.8)])
   let edited = doc.replace_with_silence(id=bus_id("a"))

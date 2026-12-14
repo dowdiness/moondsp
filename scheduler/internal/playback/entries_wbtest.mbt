@@ -686,7 +686,7 @@ test "a layer added while playing starts its fade where it enters" {
 ///|
 /// The positive whole time scale `n`.
 fn scale(n : Int32) -> @pattern.TimeScale {
-  try! @pattern.TimeScale(@time.Rational::from_int(n))
+  try! TimeScale(@time.Rational::from_int(n))
 }
 
 ///|

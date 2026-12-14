@@ -229,7 +229,7 @@ test "a section lasts, plays at a positive rate, and has distinct layers" {
     Some(SectionBuildError::DuplicateLayer("lead")),
   )
   @debug.assert_eq(
-    build(rat(1L, 2L), @pattern.TimeScale(rat(1L, 3L)), ["lead", "pad"]),
+    build(rat(1L, 2L), TimeScale(rat(1L, 3L)), ["lead", "pad"]),
     None,
   )
 }
@@ -322,7 +322,7 @@ test "exact entry origins survive a placed, rated section" {
   let fast = Section(
     id=sid("section:exact"),
     length_cycles=cycles(1),
-    rate=@pattern.TimeScale(cycles(2)),
+    rate=TimeScale(cycles(2)),
     layers=[SectionLayer(id=lid("layer:exact"), content=exact)],
   )
   let entries = song([at("occurrence:exact", cycles(3), fast)]).entries()
@@ -369,7 +369,7 @@ test "song events read their buses on the song clock" {
   let fast = Section(
     id=sid("section:bus"),
     length_cycles=cycles(1),
-    rate=@pattern.TimeScale(cycles(2)),
+    rate=TimeScale(cycles(2)),
     layers=[SectionLayer(id=lid("layer:bus"), content=pattern)],
   )
   let events = query(

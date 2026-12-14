@@ -136,7 +136,7 @@ priv struct ClapNote {
 ///|
 fn ClapNote::ClapNote(params : FixedArray[Double]) -> ClapNote {
   let bus = (id : Int32) => {
-    Some((_ : Int64, _ : Int64) => @moondsp.ControlValue::of(params[id]))
+    Some((_ : Int64, _ : Int64) => @moondsp.ControlValue(params[id]))
   }
   {
     key: 0.0,
@@ -152,12 +152,12 @@ fn ClapNote::ClapNote(params : FixedArray[Double]) -> ClapNote {
 ///|
 fn ClapNote::value(self : ClapNote, key : ClapControl) -> @moondsp.ControlValue {
   match key {
-    Note => @moondsp.ControlValue::of(self.key)
-    Velocity => @moondsp.ControlValue::of(self.velocity)
-    Gain => @moondsp.ControlValue::of(self.params[PARAM_VOICE_GAIN])
-    Cutoff => @moondsp.ControlValue::of(self.params[PARAM_CUTOFF_HZ])
-    Resonance => @moondsp.ControlValue::of(self.params[PARAM_RESONANCE])
-    Pan => @moondsp.ControlValue::of(self.params[PARAM_PAN])
+    Note => @moondsp.ControlValue(self.key)
+    Velocity => @moondsp.ControlValue(self.velocity)
+    Gain => @moondsp.ControlValue(self.params[PARAM_VOICE_GAIN])
+    Cutoff => @moondsp.ControlValue(self.params[PARAM_CUTOFF_HZ])
+    Resonance => @moondsp.ControlValue(self.params[PARAM_RESONANCE])
+    Pan => @moondsp.ControlValue(self.params[PARAM_PAN])
     Gate => @moondsp.ControlValue::absent()
   }
 }

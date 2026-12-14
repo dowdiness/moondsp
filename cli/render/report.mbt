@@ -4,7 +4,7 @@ fn measure_window(
   samples : ArrayView[Float],
   onsets : Int32,
 ) -> Stats {
-  Stats::of(samples[window.start * 2:window.end * 2], onsets~)
+  Stats(samples[window.start * 2:window.end * 2], onsets~)
 }
 
 ///|
@@ -28,7 +28,7 @@ fn rendering_from(
     kind,
     bpm: spec.tempo.bpm(),
     samples,
-    stats: Stats::of(samples, onsets=onsets.total),
+    stats: Stats(samples, onsets=onsets.total),
     sections,
     layers,
     repeats: spec.repeats,

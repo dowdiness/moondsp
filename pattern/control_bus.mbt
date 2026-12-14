@@ -77,7 +77,7 @@ fn BusBinding::eval(
   let outer = bus.eval(num, den, false)
   match own.get(self.key) {
     Some(value) =>
-      nested_value(self.key.nesting(), @control.ControlValue::of(value), outer)
+      nested_value(self.key.nesting(), @control.ControlValue(value), outer)
     None => outer
   }
 }
@@ -414,7 +414,7 @@ pub fn Controls::value(
   key : @control.Control,
 ) -> @control.ControlValue {
   match self.values.get(key) {
-    Some(value) => @control.ControlValue::of(value)
+    Some(value) => @control.ControlValue(value)
     None => @control.ControlValue::absent()
   }
 }
@@ -604,11 +604,11 @@ fn BusSignal::eval(
   }
   match self {
     Absent => @control.ControlValue::absent()
-    Const(value) => @control.ControlValue::of(value)
+    Const(value) => @control.ControlValue(value)
     Continuous(f, _) =>
-      @control.ControlValue::of(f(num.to_double() / den.to_double(), left))
+      @control.ControlValue(f(num.to_double() / den.to_double(), left))
     Once(f, delay, _) =>
-      @control.ControlValue::of(
+      @control.ControlValue(
         f(num.to_double() / den.to_double() - delay.to_double(), left),
       )
     Mapped(map, children) => {
@@ -1019,7 +1019,7 @@ fn BusSignal::delayed(self : BusSignal, delay : @time.Rational) -> BusSignal {
 
 ///|
 fn BusSignal::of_value(value : Double) -> BusSignal {
-  if @control.ControlValue::of(value).is_absent() {
+  if @control.ControlValue(value).is_absent() {
     Absent
   } else {
     Const(value)

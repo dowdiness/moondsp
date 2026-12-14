@@ -598,7 +598,7 @@ fn Parser::read_positive_factor(
     value_end,
     method_start,
   )
-  @pattern.TimeScale(factor) catch {
+  TimeScale(factor) catch {
     _ =>
       raise Mistake(
         method_start,

@@ -69,7 +69,7 @@ test "start, render, and release a voice" {
   let pool = @voice.VoicePool(template, context, max_voices=4, gate_key=Gate)
   let read = (m : Map[@control.Control, Double], k) => {
     match m.get(k) {
-      Some(v) => @control.ControlValue::of(v)
+      Some(v) => @control.ControlValue(v)
       None => @control.ControlValue::absent()
     }
   }
@@ -125,7 +125,7 @@ test "a stolen handle cannot control its replacement" {
   let pool = @voice.VoicePool(template, context, max_voices=1, gate_key=Gate)
   let read = (m : Map[@control.Control, Double], k) => {
     match m.get(k) {
-      Some(v) => @control.ControlValue::of(v)
+      Some(v) => @control.ControlValue(v)
       None => @control.ControlValue::absent()
     }
   }
@@ -167,7 +167,7 @@ test "resolve a named control at note-on" {
   let pool = @voice.VoicePool(template, context, max_voices=4, gate_key=Gate)
   let read = (m : Map[@control.Control, Double], k) => {
     match m.get(k) {
-      Some(v) => @control.ControlValue::of(v)
+      Some(v) => @control.ControlValue(v)
       None => @control.ControlValue::absent()
     }
   }

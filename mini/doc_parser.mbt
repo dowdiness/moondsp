@@ -1060,4 +1060,4 @@ type ScoreDoc = @pattern.PatternDoc[@score.ScoreEvent]
 
 ///|
 /// The chance a notation `?` drops each event.
-let notation_drop : @pattern.Probability = try! @pattern.Probability(0.5)
+let notation_drop : @pattern.Probability = try! Probability(0.5)

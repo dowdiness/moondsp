@@ -1,11 +1,14 @@
 ///|
 /// A control's value at one time, or its absence there (ADR-0020 Decision 3).
-/// A single-field type, so it costs no allocation on any backend; its methods
-/// are the only code that knows how absence is represented.
-struct ControlValue(Double)
+/// A single-field value type, so it costs no allocation on any backend; its
+/// methods are the only code that knows how absence is represented.
+#valtype
+pub struct ControlValue {
+  priv value : Double
+}
 
 ///|
-let absent : ControlValue = ControlValue(@double.not_a_number)
+let absent : ControlValue = { value: @double.not_a_number, }
 
 ///|
 /// No value.
@@ -15,13 +18,13 @@ pub fn ControlValue::absent() -> ControlValue {
 
 ///|
 /// `value`, or no value where `value` is `NaN`: `NaN` is never a control value.
-pub fn ControlValue::of(value : Double) -> ControlValue {
-  ControlValue(value)
+pub fn ControlValue::ControlValue(value : Double) -> ControlValue {
+  { value, }
 }
 
 ///|
 pub fn ControlValue::is_absent(self : ControlValue) -> Bool {
-  self.0.is_nan()
+  self.value.is_nan()
 }
 
 ///|
@@ -30,7 +33,7 @@ pub fn ControlValue::get(self : ControlValue) -> Double? {
   if self.is_absent() {
     None
   } else {
-    Some(self.0)
+    Some(self.value)
   }
 }
 
@@ -44,7 +47,7 @@ pub fn ControlValue::unwrap_or(
   if self.is_absent() {
     fallback
   } else {
-    self.0
+    self.value
   }
 }
 
@@ -72,7 +75,7 @@ pub fn ControlValue::times(
   } else if other.is_absent() {
     self
   } else {
-    ControlValue(self.0 * other.0)
+    { value: self.value * other.value, }
   }
 }
 
@@ -82,7 +85,7 @@ pub impl Eq for ControlValue with fn equal(self, other) {
   if self.is_absent() {
     other.is_absent()
   } else {
-    self.0 == other.0
+    self.value == other.value
   }
 }
 

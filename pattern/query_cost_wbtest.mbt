@@ -107,9 +107,7 @@ fn CostDocBuilder::apply(self : CostDocBuilder, raw : Int32) -> Unit raise {
           rotation=op / 35,
         ),
       ) catch {
-        InvalidEuclidRhythm::NonPositivePulses(_)
-        | InvalidEuclidRhythm::NonPositiveSteps(_) =>
-          PatternDoc::silence(id=self.id())
+        InvalidEuclidRhythm::_ => PatternDoc::silence(id=self.id())
         err => raise err
       }
     }

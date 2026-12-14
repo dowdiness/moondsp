@@ -461,9 +461,9 @@ test "MiniDocBuilder transforms documents it did not build" {
   let parsed = @mini.parse_doc("note(\"60 62\")")
   let own = builder.note_atom(pid("mini:note:64:0"), "64").unwrap()
   let fast = builder
-    .fast(parsed, @pattern.TimeScale(@time.Rational::from_int(2)))
+    .fast(parsed, TimeScale(@time.Rational::from_int(2)))
     .unwrap()
-  let dropped = builder.degrade(fast, @pattern.Probability(0.5)).unwrap()
+  let dropped = builder.degrade(fast, Probability(0.5)).unwrap()
   let doc = builder.sequence([dropped, own]).unwrap()
   assert_true(doc.lower().pat().entries().length() > 0)
 }

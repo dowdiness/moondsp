@@ -355,7 +355,7 @@ fn GainRamp::value(
   key : @control.Control,
 ) -> @control.ControlValue {
   match key {
-    Gain => @control.ControlValue::of(self.onset)
+    Gain => @control.ControlValue(self.onset)
     _ => @control.ControlValue::absent()
   }
 }
@@ -368,7 +368,7 @@ fn GainRamp::reader(
   match key {
     Gain =>
       Some((num, den) => {
-        @control.ControlValue::of(num.to_double() / den.to_double())
+        @control.ControlValue(num.to_double() / den.to_double())
       })
     _ => None
   }
@@ -580,7 +580,7 @@ fn LpfBus::reader(
   key : @control.Control,
 ) -> ((Int64, Int64) -> @control.ControlValue)? {
   match key {
-    LowpassCutoff => Some((_, _) => @control.ControlValue::of(0.25))
+    LowpassCutoff => Some((_, _) => @control.ControlValue(0.25))
     _ => None
   }
 }
@@ -1076,7 +1076,7 @@ fn[K : Eq + Hash] map_value(
   key : K,
 ) -> @control.ControlValue {
   match controls.get(key) {
-    Some(v) => @control.ControlValue::of(v)
+    Some(v) => @control.ControlValue(v)
     None => @control.ControlValue::absent()
   }
 }

@@ -193,7 +193,7 @@ fn[K : Eq + Hash] bench_map_value(
   key : K,
 ) -> ControlValue {
   match controls.get(key) {
-    Some(v) => ControlValue::of(v)
+    Some(v) => ControlValue(v)
     None => ControlValue::absent()
   }
 }

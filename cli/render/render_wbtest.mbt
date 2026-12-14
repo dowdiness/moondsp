@@ -21,7 +21,7 @@ test "prop: stats are the peak, RMS, clipped samples and silent frames of the sa
     @qc.forall(gen_stereo(), samples => {
       let pcm = samples.map(Float::from_double)
       let samples = pcm.map(Float::to_double)
-      let stats = Stats::of(pcm[:], onsets=0)
+      let stats = Stats(pcm[:], onsets=0)
       let frames = samples.length() / 2
       let loud = (i : Int32) => {
         samples[i * 2].abs() > SILENCE || samples[i * 2 + 1].abs() > SILENCE
@@ -90,8 +90,8 @@ test "prop: a sine's brightness is its frequency, whatever its level" {
       let (hz, (windows, percent)) = t
       let frames = windows * WINDOW
       let pcm = sine(hz.to_double(), frames, percent.to_double() / 100.0)
-      let loud = Stats::of(pcm[:], onsets=0)
-      let quiet = Stats::of(pcm.map(x => x * 0.125)[:], onsets=0)
+      let loud = Stats(pcm[:], onsets=0)
+      let quiet = Stats(pcm.map(x => x * 0.125)[:], onsets=0)
       match (loud.brightness, quiet.brightness) {
         (Some(a), Some(b)) =>
           (a / hz.to_double() - 1.0).abs() < 0.02 && (a - b).abs() < 1.0e-6 * a
@@ -111,9 +111,9 @@ test "prop: silence has no brightness, and a higher sine is brighter" {
     @qc.forall(gen, t => {
       let (hz, frames) = t
       let silent : Array[Float] = Array::make(frames * 2 * WINDOW, 0.0)
-      let low = Stats::of(sine(hz.to_double(), WINDOW, 0.5)[:], onsets=0)
-      let high = Stats::of(sine(hz.to_double() * 1.5, WINDOW, 0.5)[:], onsets=0)
-      Stats::of(silent[:], onsets=0).brightness is None &&
+      let low = Stats(sine(hz.to_double(), WINDOW, 0.5)[:], onsets=0)
+      let high = Stats(sine(hz.to_double() * 1.5, WINDOW, 0.5)[:], onsets=0)
+      Stats(silent[:], onsets=0).brightness is None &&
       (match (low.brightness, high.brightness) {
         (Some(l), Some(h)) => h > l
         _ => false
@@ -140,7 +140,7 @@ test "prop: two tones' brightness is their frequencies weighted by their levels"
       let y = sine(high.to_double(), frames, 0.5 * b)
       let mixed = x.mapi((i, v) => v + y[i])
       let expected = (a * low.to_double() + b * high.to_double()) / (a + b)
-      match Stats::of(mixed[:], onsets=0).brightness {
+      match Stats(mixed[:], onsets=0).brightness {
         Some(hz) => (hz / expected - 1.0).abs() < 0.03
         None => false
       }

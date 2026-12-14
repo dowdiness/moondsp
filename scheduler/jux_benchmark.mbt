@@ -147,11 +147,11 @@ test "bench/entries/prepared_playback" (b : @bench.T) {
     docs=[
       bench_jux_doc("bench:entries:3").slow(
         id=@identity.PatternNodeId::from_string("bench:entries:3:slow"),
-        factor=try! @pattern.TimeScale(@time.Rational::from_int(3)),
+        factor=try! TimeScale(@time.Rational::from_int(3)),
       ),
       bench_jux_doc("bench:entries:4").slow(
         id=@identity.PatternNodeId::from_string("bench:entries:4:slow"),
-        factor=try! @pattern.TimeScale(@time.Rational::from_int(4)),
+        factor=try! TimeScale(@time.Rational::from_int(4)),
       ),
     ],
   ).lower()

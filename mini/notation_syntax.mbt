@@ -574,7 +574,7 @@ fn[W] NotationParser::parse_step(
           raise OverLimit(EuclideanSteps)
         }
         let rhythm : @pattern.EuclidRhythm? = Some(
-          @pattern.EuclidRhythm(
+          EuclidRhythm(
             pulses=written.pulses,
             steps=written.steps,
             rotation=written.rotation,
@@ -854,7 +854,7 @@ fn NotationCursor::read_relative_duration(
       at_pos, "Write the relative duration after '@'. Use @2 for twice the length of an unweighted step.",
     )
   }
-  @pattern.SlotWeight(weight) catch {
+  SlotWeight(weight) catch {
     _ =>
       raise self.mistake(
         at_pos,

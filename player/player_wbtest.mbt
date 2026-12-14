@@ -1543,7 +1543,7 @@ fn map_control_value(
   key : @moondsp.Control,
 ) -> @moondsp.ControlValue {
   match controls.get(key) {
-    Some(v) => @moondsp.ControlValue::of(v)
+    Some(v) => @moondsp.ControlValue(v)
     None => @moondsp.ControlValue::absent()
   }
 }

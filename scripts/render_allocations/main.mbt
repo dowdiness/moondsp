@@ -404,8 +404,8 @@ priv struct Onset {
 ///|
 fn Onset::value(self : Onset, key : @control.Control) -> @control.ControlValue {
   match key {
-    Note => @control.ControlValue::of(self.values[0])
-    LowpassCutoff => @control.ControlValue::of(self.values[1])
+    Note => @control.ControlValue(self.values[0])
+    LowpassCutoff => @control.ControlValue(self.values[1])
     _ => @control.ControlValue::absent()
   }
 }
@@ -527,10 +527,10 @@ fn HeldOnset::value(
   key : @control.Control,
 ) -> @control.ControlValue {
   match key {
-    Note => @control.ControlValue::of(self.values[0])
-    Attack => @control.ControlValue::of(self.values[1])
-    Decay => @control.ControlValue::of(0.0)
-    Sustain => @control.ControlValue::of(1.0)
+    Note => @control.ControlValue(self.values[0])
+    Attack => @control.ControlValue(self.values[1])
+    Decay => @control.ControlValue(0.0)
+    Sustain => @control.ControlValue(1.0)
     _ => @control.ControlValue::absent()
   }
 }

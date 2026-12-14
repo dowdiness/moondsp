@@ -76,7 +76,7 @@ fn compile_test_steps_to_array(
 
 ///|
 fn compile_test_scale(num : Int64, den : Int64) -> @pattern.TimeScale {
-  try! @pattern.TimeScale(@time.Rational(num, den))
+  try! TimeScale(@time.Rational(num, den))
 }
 
 ///|
@@ -171,7 +171,7 @@ test "compile_steps handles euclid with rotation, fast, rev, weighted, and non-c
 
   // Weighted sequence: [1, 2, 1] -> onsets at 0, 1/4, 3/4.
   let weighted = @pattern.sequence_weighted(
-    @pattern.WeightedSlots([
+    WeightedSlots([
       (@pattern.Pat::pure(10), 1),
       (@pattern.Pat::pure(20), 2),
       (@pattern.Pat::pure(30), 1),
@@ -239,12 +239,12 @@ test "compile_steps handles euclid with rotation, fast, rev, weighted, and non-c
     compile_test_steps_to_array(@scheduler.compile_steps(every1, steps=2)),
     [Some(2), Some(1)],
   )
-  let keep_all = @pattern.Pat::pure(9).degrade_by(@pattern.Probability(0.0))
+  let keep_all = @pattern.Pat::pure(9).degrade_by(Probability(0.0))
   assert_eq(
     compile_test_steps_to_array(@scheduler.compile_steps(keep_all, steps=1)),
     [Some(9)],
   )
-  let drop_all = @pattern.Pat::pure(9).degrade_by(@pattern.Probability(1.0))
+  let drop_all = @pattern.Pat::pure(9).degrade_by(Probability(1.0))
   assert_eq(
     compile_test_steps_to_array(@scheduler.compile_steps(drop_all, steps=1)),
     [None],
@@ -355,7 +355,7 @@ test "compile_steps refuses invalid step counts, off-grid, simultaneous, continu
     Some(@scheduler.StepCompileError::NotOneCycle),
   )
   assert_eq(
-    compile_steps_err(seq3.degrade_by(@pattern.Probability(0.5)), steps=3),
+    compile_steps_err(seq3.degrade_by(Probability(0.5)), steps=3),
     Some(@scheduler.StepCompileError::NotOneCycle),
   )
   assert_eq(
@@ -604,7 +604,7 @@ test "prop: non-1-cycle and simultaneous patterns are always refused" {
     // degrade_by(p) for 0 < p < 1
     let p = ((prob_raw % 99U).reinterpret_as_int() + 1).to_double() / 100.0
     assert_eq(
-      compile_steps_auto_err(base.degrade_by(@pattern.Probability(p))),
+      compile_steps_auto_err(base.degrade_by(Probability(p))),
       Some(@scheduler.StepCompileError::NotOneCycle),
     )
 
@@ -623,10 +623,10 @@ test "prop: non-1-cycle and simultaneous patterns are always refused" {
 ///|
 test "compiled Steps play in lockstep on shared Clock via StepCursor" {
   let kick_pat = @pattern.Pat::pure(1).euclid(
-    @pattern.EuclidRhythm(pulses=3, steps=8, rotation=0),
+    EuclidRhythm(pulses=3, steps=8, rotation=0),
   )
   let hat_pat = @pattern.Pat::pure(2).euclid(
-    @pattern.EuclidRhythm(pulses=5, steps=8, rotation=1),
+    EuclidRhythm(pulses=5, steps=8, rotation=1),
   )
   let kick_steps = @scheduler.compile_steps(kick_pat, steps=8)
   let hat_steps = @scheduler.compile_steps(hat_pat, steps=8)

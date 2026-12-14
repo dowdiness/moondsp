@@ -221,7 +221,7 @@ test "prop: a song's sections are its parts in order, tiling the song up to the 
       r.sections.fold(init=0, (n, s) => n + s.stats.onsets) == r.stats.onsets &&
       r.sections.all(s => {
         s.stats ==
-        Stats::of(r.samples[s.start * 2:s.end * 2], onsets=s.stats.onsets)
+        Stats(r.samples[s.start * 2:s.end * 2], onsets=s.stats.onsets)
       })
     }),
     max_success=5,

@@ -303,7 +303,7 @@ fn projection_boundary_assert_control_method_cache_reused_after_edit(
 ) -> Unit {
   let projection = LoomMiniAtomProjection(input)
   let initial_doc = projection_boundary_doc(projection.parse_doc())
-  let cache : @pattern.PatternLoweringCache = @pattern.PatternLoweringCache()
+  let cache : @pattern.PatternLoweringCache = PatternLoweringCache()
   ignore(projection_boundary_snapshot(try? initial_doc.lower_with_cache(cache)))
   cache.reset_stats()
   projection.apply_edit(edit, edited)

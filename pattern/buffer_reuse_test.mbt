@@ -323,8 +323,8 @@ test "Pat::query_into and PlaybackPattern::query_for_entry_into match query acro
     atom("n3", 3L, @control.Control::Note, 67.0),
   ])
   let degraded = seq
-    .euclid(id=pid("euc"), rhythm=@pattern.EuclidRhythm(pulses=3, steps=4))
-    .degrade_by(id=pid("deg"), p=@pattern.Probability(0.25), seed=11)
+    .euclid(id=pid("euc"), rhythm=EuclidRhythm(pulses=3, steps=4))
+    .degrade_by(id=pid("deg"), p=Probability(0.25), seed=11)
   let euclid = degraded.every(
     id=pid("ev"),
     n=@time.CycleCount(2),
@@ -371,7 +371,7 @@ test "Pat::query_into and PlaybackPattern::query_for_entry_into match query acro
     id=pid("mv"),
     left=atom("base", 22L, @control.Control::Note, 48.0).slow(
       id=pid("slow2"),
-      factor=@pattern.TimeScale(@time.Rational(2L, 1L)),
+      factor=TimeScale(@time.Rational(2L, 1L)),
     ),
     right=vel_provider,
     apply=(a, b) => a.merge(b),

@@ -195,7 +195,7 @@ fn instrument_voice(instrument : @sound.Instrument) -> @player.NoteVoice {
 
 ///|
 pub fn standard() -> @player.Sounds {
-  try! @player.Sounds(
+  try! Sounds(
     drum=drum_patch,
     instrument=instrument => instrument_voice(instrument).to_patch(),
     sampler=() => sampler_voice().to_patch(),
