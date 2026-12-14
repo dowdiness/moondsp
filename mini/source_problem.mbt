@@ -169,7 +169,7 @@ pub fn SourceProblem::message(self : SourceProblem) -> String {
 /// One line of text for callers that only display the problem.
 pub impl Show for SourceProblem with fn output(self, logger) {
   match self {
-    Mistake(at, message) => logger.write_string("position \{at}: \{message}")
+    Mistake(at, message) => logger <+ "position \{at}: \{message}"
     _ => logger.write_string(self.message())
   }
 }
@@ -209,7 +209,7 @@ pub extend SourceWarning with Debug::{to_repr}
 
 ///|
 pub impl Show for SourceWarning with fn output(self, logger) {
-  logger.write_string("position \{self.at}: \{self.detail}")
+  logger <+ "position \{self.at}: \{self.detail}"
 }
 
 ///|

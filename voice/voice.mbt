@@ -61,9 +61,7 @@ pub extend VoiceHandle with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 pub impl Show for VoiceHandle with fn output(self, logger) {
-  logger.write_string(
-    "VoiceHandle(slot=\{self.slot()}, generation=\{self.generation()})",
-  )
+  logger <+ "VoiceHandle(slot=\{self.slot()}, generation=\{self.generation()})"
 }
 
 ///|

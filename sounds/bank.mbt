@@ -47,21 +47,18 @@ pub extend SampleRefused with Debug::{to_repr}
 pub impl Show for SampleRefused with fn output(self, logger) {
   match self {
     OtherRate(hz) =>
-      logger.write_string("a recording at \{hz} Hz is not at the store's rate")
+      logger <+ "a recording at \{hz} Hz is not at the store's rate"
     Limit(sample, limit) => {
       let what = match limit {
         Entries => "sample numbers"
         Length => "waveform length"
         Memory => "memory"
         InvalidRootPitch =>
-          return logger.write_string(
-            "\{sample.name()} has a non-finite root pitch",
-          )
+          return logger <+ "\{sample.name()} has a non-finite root pitch"
       }
-      logger.write_string("\{sample.name()} exceeds the store's \{what}")
+      logger <+ "\{sample.name()} exceeds the store's \{what}"
     }
-    NotFinite(sample) =>
-      logger.write_string("\{sample.name()} has a non-finite sample")
+    NotFinite(sample) => logger <+ "\{sample.name()} has a non-finite sample"
   }
 }
 
