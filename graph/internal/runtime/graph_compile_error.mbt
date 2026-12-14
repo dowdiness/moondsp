@@ -127,14 +127,13 @@ fn authoring_graph_compile_error(
 
 ///|
 fn count_outputs(nodes : Array[DspNode[Int32]]) -> Int32 {
-  for node in nodes; count = 0 {
+  let mut count = 0
+  for node in nodes {
     if node.kind() is Output {
-      continue count + 1
+      count += 1
     }
-    continue count
-  } nobreak {
-    count
   }
+  count
 }
 
 ///|
@@ -172,8 +171,8 @@ fn feedback_taps(
   node_count : Int32,
 ) -> FixedArray[Int32] {
   let tapped = FixedArray::make(node_count, false)
-  for edge in feedback_edges {
-    tapped[edge.0] = true
+  for (from, _, _) in feedback_edges {
+    tapped[from] = true
   }
   let taps = []
   for index in 0..<node_count {

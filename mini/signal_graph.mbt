@@ -261,16 +261,15 @@ fn signal_curve(
       continue
     }
     let mut value = absent
-    for segment in segments {
-      if segment.0.begin <= time && time < segment.0.end_ {
-        value = segment.1.value_at(time)
+    for (span, trace) in segments {
+      if span.begin <= time && time < span.end_ {
+        value = trace.value_at(time)
       }
     }
     add(i / SIGNAL_GRAPH_SUBSAMPLES, value)
   }
   // The grid can miss a segment's exact ends; they are its extremes for a saw.
-  for segment in segments {
-    let (span, trace) = segment
+  for (span, trace) in segments {
     add(bucket_of(span.begin, false), trace.value_at(span.begin))
     add(bucket_of(span.end_, true), trace.value_before(span.end_))
   }

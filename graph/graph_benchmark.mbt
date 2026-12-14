@@ -486,8 +486,7 @@ test "bench/process/phase_modulation" (b : @bench.T) {
     ("two_operators_modulated", build_bench_two_operator(true)),
     ("self_modulated", build_bench_self_modulated()),
   ]
-  for shape in shapes {
-    let (name, patch) = shape
+  for (name, patch) in shapes {
     for block_size in bench_block_sizes {
       let ctx = DspContext(
         sample_rate=SampleRate(BENCH_SAMPLE_RATE),

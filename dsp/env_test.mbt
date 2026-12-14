@@ -383,8 +383,7 @@ test "through any gates, parameter changes, copies, resets and ticks, an envelop
       let mut to_full_sustain = false
       let mut copied = false
       let mut ended = false
-      for op in input.2 {
-        let (kind, bits) = op
+      for (kind, bits) in input.2 {
         let i = (bits % 2).reinterpret_as_int()
         let env = envs[i]
         let before = env.level()
@@ -477,8 +476,7 @@ test "given the settings it has again, or copied into an envelope with them, an 
       let mut ok = true
       let mut long_line = false
       let mut finished_early = false
-      for op in input.1 {
-        let (kind, bits) = op
+      for (kind, bits) in input.1 {
         match kind % 4 {
           0 => env.gate_on()
           1 => env.gate_off()

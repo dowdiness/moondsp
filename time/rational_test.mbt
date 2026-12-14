@@ -501,8 +501,7 @@ test "Rational::compare_fraction matches Rational::compare across signs and unre
     (@time.Rational(123456789L, 48000L), 123456790L, 48000L),
     (@time.Rational(123456789L, 48000L), 123456788L, 48000L),
   ]
-  for item in cases {
-    let (r, num, den) = item
+  for (r, num, den) in cases {
     assert_eq(r.compare_fraction(num, den), r.compare(@time.Rational(num, den)))
   }
 }

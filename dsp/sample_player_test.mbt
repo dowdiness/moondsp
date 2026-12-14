@@ -754,8 +754,7 @@ test "freed memory merges with its free neighbours" {
     store.register(layout=Mono, id=2, fill(5.0, 4), root_pitch=60.0),
     None,
   )
-  for case in [(0.0, 3.0, 2), (1.0, 4.0, 2), (2.0, 5.0, 4)] {
-    let (number, value, length) = case
+  for (number, value, length) in [(0.0, 3.0, 2), (1.0, 4.0, 2), (2.0, 5.0, 4)] {
     let played = sample_test_play(@dsp.SamplePlayer(store), length, number~)
     assert_eq(played, Array::make(length, value))
   }

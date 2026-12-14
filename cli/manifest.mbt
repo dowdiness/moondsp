@@ -24,8 +24,7 @@ async fn read_manifests(
       Ok(entries) => entries
       Err(message) => raise UsageError("\{path}: \{message}")
     }
-    for entry in entries {
-      let { name, file, root, channels, } = entry
+    for { name, file, root, channels, } in entries {
       catalog = match @sample_assets.declare_sample(catalog, name, root) {
         Ok(next) => next
         Err(message) => raise UsageError("\{path}: \{message}")

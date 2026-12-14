@@ -116,8 +116,7 @@ test "prop: a retarget starts from the present value, or jumps where there is no
     let twin = @dsp.Ramp(start, duration=samples_long(length))
     let mut ok = true
     let mut since = length
-    for op in input.2 {
-      let (kind, bits) = op
+    for (kind, bits) in input.2 {
       match kind % 3UL {
         0UL => ramp.set_target(ramp.target())
         1UL => {

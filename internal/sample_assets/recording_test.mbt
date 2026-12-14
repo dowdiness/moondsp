@@ -170,8 +170,7 @@ test "preserve refuses unsupported layouts and counts converted scalars, not fra
 
 ///|
 test "fractional upsampling retains pitch and downsampling rejects aliases" {
-  for pair in [(44100, 48000), (96000, 44100)] {
-    let (source, target) = pair
+  for (source, target) in [(44100, 48000), (96000, 44100)] {
     for frequency in [1000.0, 18000.0, 30000.0] {
       if frequency >= source.to_double() / 2.0 {
         continue

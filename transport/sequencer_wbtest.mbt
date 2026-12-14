@@ -68,8 +68,7 @@ test "prop: after a block is read to its end, the next step is less than one sam
       sample_rate=SampleRate::SampleRate(48000.0),
     )
     sequencer.start()
-    for block in blocks {
-      let (frames, milli) = block
+    for (frames, milli) in blocks {
       let behind = sequencer.cursor.sample_distance
       assert_true(
         sequencer.begin_block(

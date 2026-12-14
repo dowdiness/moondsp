@@ -64,8 +64,7 @@ test "a clock advanced in place reaches the closed-form position across tempo ed
     let head = at_start(@transport.Tempo(120.0), 48000.0)
     let mut sample = 0L
     let mut ticks = BigInt::from_int(0)
-    for step in steps {
-      let (count, milli) = step
+    for (count, milli) in steps {
       let count = count % 10000000U
       let milli = (milli % 1000000U).reinterpret_as_int() + 1
       head.set_tempo(millibeats(milli))
@@ -529,8 +528,7 @@ test "prop: every block partition finds the same onsets, at the first sample of 
     let whole = trace([6400U])
     assert_eq(trace(partition), whole)
     let scale = rate * 240000L
-    for entry in whole {
-      let (step, at) = entry
+    for (step, at) in whole {
       let early = ceil_div(step * scale, steps * first)
       let expected = if early <= 6400L {
         early

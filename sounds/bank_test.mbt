@@ -198,8 +198,7 @@ test "prop: a store holds the generated samples and each recording, as given" {
       }
       let store = generated_store(hz)
       let rate = @moondsp.SampleRate(hz)
-      for entry in given {
-        let (s, waveform) = entry
+      for (s, waveform) in given {
         let pcm = FixedArray::makei(waveform.length(), i => {
           Float::from_double(waveform[i])
         })

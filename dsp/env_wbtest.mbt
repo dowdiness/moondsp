@@ -43,8 +43,7 @@ test "a setter changes its one setting as reshape given the others unchanged doe
       }
       let by_setter = make()
       let by_reshape = make()
-      for op in input.2 {
-        let (kind, bits) = op
+      for (kind, bits) in input.2 {
         for env in [by_setter, by_reshape] {
           match kind % 3 {
             0 => env.gate_on()
@@ -120,8 +119,7 @@ test "gate_on_with plays what a fresh envelope with the new settings plays once 
       }
       let env = make(input.0)
       // Any history: gates, parameter changes, resets and ticks.
-      for op in input.2 {
-        let (kind, bits) = op
+      for (kind, bits) in input.2 {
         match kind % 6 {
           0 => env.gate_on()
           1 => env.gate_off()

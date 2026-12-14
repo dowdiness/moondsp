@@ -315,8 +315,7 @@ test "unclosed parenthesis is reported where it opens" {
     ("s(\"bd(3,8\")", 5),
     ("$: note(\"c4\").lpf(400\n$: s(\"bd\")", 17),
   ]
-  for entry in cases {
-    let (source, expected_at) = entry
+  for (source, expected_at) in cases {
     assert_eq(source[expected_at], '('.to_int().to_uint16())
     guard parse_play_source(source) is Err(Mistake(at, "unclosed '('")) else {
       fail("expected unclosed '(' for: \{source}")

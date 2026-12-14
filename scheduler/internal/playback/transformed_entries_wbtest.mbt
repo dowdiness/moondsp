@@ -29,8 +29,7 @@ test "public transformations of identified material reach playback" {
       [60, 72, 72, 60],
     ),
   ]
-  for case in cases {
-    let (changed, expected) = case
+  for (changed, expected) in cases {
     let state = PlaybackState(grid=test_grid())
     accept(state, [source], 0)
     accept(state, [changed], 1)

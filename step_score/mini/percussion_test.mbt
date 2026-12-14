@@ -205,8 +205,7 @@ test "grid admission distinguishes invalid cycles, subdivisions, and capacity" {
     (16, 5, SlotLimitExceeded(80L, 64)),
     (16, 2147483647, SlotLimitExceeded(34359738352L, 64)),
   ]
-  for case in cases {
-    let (steps_per_cycle, cycles, expected) = case
+  for (steps_per_cycle, cycles, expected) in cases {
     try @step_score.GridShape(steps_per_cycle~, cycles~) catch {
       actual => assert_eq(actual, expected)
     } noraise {
@@ -382,8 +381,7 @@ test "unsupported score material is refused" {
       ),
     ),
   ]
-  for case in refusals {
-    let (source, expected) = case
+  for (source, expected) in refusals {
     try @mini.lower_drums(source, shape~) catch {
       refused => assert_eq(refused, expected)
     } noraise {

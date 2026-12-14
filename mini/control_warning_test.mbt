@@ -42,8 +42,7 @@ test "out-of-range scalar gain and pan produce positioned warnings and stay acce
       "note(\"C4\").pan(-1.5)", 11, "pan -1.5 is past the left edge (-1); voices reject pan outside -1 to 1",
     ),
   ]
-  for entry in cases {
-    let (source, expected_at, expected_msg) = entry
+  for (source, expected_at, expected_msg) in cases {
     let draft = @mini.Draft(source)
     assert_eq(draft.state().diagnostic(), None, msg=source)
     let warnings = draft.warnings()
@@ -111,8 +110,7 @@ test "out-of-range signal ranges warn regardless of endpoint order" {
       "s(\"bd\").gain(saw.range(2, -1))", 8, "gain signal range -1 to 2 exceeds 0 to 1; voices reject negative gain and values above unity may clip",
     ),
   ]
-  for entry in cases {
-    let (source, expected_at, expected_msg) = entry
+  for (source, expected_at, expected_msg) in cases {
     let draft = @mini.Draft(source)
     assert_eq(draft.state().diagnostic(), None, msg=source)
     let warnings = draft.warnings()
