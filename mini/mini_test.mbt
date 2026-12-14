@@ -2324,7 +2324,7 @@ fn written_in_position(call : @mini.Call, arguments : Array[String]) -> String {
     Pattern => written
     SongItem => "song(\{song}, \{written})"
     AfterSong => "song(\{song}).\{written}"
-    AfterPattern => "note(\"C4\").\{written}"
+    AfterPattern => "chord(\"Cm9 Abmaj7#11\").\{written}"
     Callback => "note(\"C4\").jux(\{written})"
     AfterSignal => "note(\"C4\").gain(sine.\{written})"
   }
@@ -2364,6 +2364,11 @@ fn sample(argument : @mini.Argument) -> String raise {
         "prefix" => "\"f\""
         "id" => "\"occ_0123456789abcdef0123456789abcdef\""
         "pattern" => "\"0 1\""
+        "bounds" => "\"C3 D5\""
+        "spacing" => "\"drop2\""
+        "pitch" => "\"D4\""
+        "bass" => "\"root\""
+        "mode" => "\"nearest\""
         name => fail("no sample for text '\{name}'")
       }
   }

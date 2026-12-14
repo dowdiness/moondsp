@@ -9,6 +9,13 @@ priv struct Pitch {
 /// A chord name or brace pitch set as written, as in `chord("C G7")`.
 priv struct ChordName {
   name : String
+  atom : @pattern.ChordAtom
+}
+
+///|
+/// A chord whose voicing has been resolved to concrete ascending MIDI notes.
+priv struct VoicedChord {
+  name : String
   notes : Array[Int32]
 }
 
@@ -748,11 +755,7 @@ fn NotationCursor::read_chord_name(
   let atom = @pattern.parse_chord_atom(name) catch {
     err => raise self.mistake(start, "invalid chord '\{name}': \{err}")
   }
-  let voicing = atom.voicing() catch {
-    _ => raise self.mistake(start, "invalid chord '\{name}': out of MIDI range")
-  }
-  let notes = voicing.pitches().map(pitch => pitch.number())
-  { name, notes, }
+  { name, atom, }
 }
 
 ///|
