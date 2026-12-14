@@ -586,7 +586,7 @@ fn identity_text(name : String) -> String {
     if plain {
       encoded.write_char(name[index].unsafe_to_char())
     } else {
-      encoded.write_string(".\{code.to_string(radix=16)}.")
+      encoded <+ ".\{code.to_string(radix=16)}."
     }
   }
   encoded.to_string()

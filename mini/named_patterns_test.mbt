@@ -234,9 +234,9 @@ fn exponential_let_dag_bindings(
   base : String,
 ) -> (String, String) {
   let sb = StringBuilder()
-  sb.write_string("let d0 = \{base}; ")
+  sb <+ "let d0 = \{base}; "
   for i in 1..<=steps {
-    sb.write_string("let d\{i} = d\{i - 1} + d\{i - 1}; ")
+    sb <+ "let d\{i} = d\{i - 1} + d\{i - 1}; "
   }
   (sb.to_string(), "d\{steps}")
 }

@@ -62,84 +62,66 @@ pub suberror DspValueError {
 pub impl Show for DspValueError with fn output(self, logger) {
   match self {
     InvalidSampleRate(hz) =>
-      logger.write_string(
-        "sample rate \{hz} Hz is not finite, below 1 Hz, or out of range",
-      )
-    InvalidBlockSize(frames) =>
-      logger.write_string("block size \{frames} is negative")
-    InvalidFrequency(hz) =>
-      logger.write_string("frequency \{hz} Hz is not finite")
+      logger <+
+        "sample rate \{hz} Hz is not finite, below 1 Hz, or out of range"
+    InvalidBlockSize(frames) => logger <+ "block size \{frames} is negative"
+    InvalidFrequency(hz) => logger <+ "frequency \{hz} Hz is not finite"
     InvalidSmoothingTime(seconds) =>
-      logger.write_string(
-        "smoothing time \{seconds} s is not finite, negative, or too long for the sample rate",
-      )
-    InvalidRatio(ratio) => logger.write_string("ratio \{ratio} is not finite")
+      logger <+
+        "smoothing time \{seconds} s is not finite, negative, or too long for the sample rate"
+    InvalidRatio(ratio) => logger <+ "ratio \{ratio} is not finite"
     InvalidStageTime(seconds) =>
-      logger.write_string(
-        "stage time \{seconds} s is not finite, negative, or longer than 2147483647 samples",
-      )
+      logger <+
+        "stage time \{seconds} s is not finite, negative, or longer than 2147483647 samples"
     InvalidRampTime(seconds) =>
-      logger.write_string(
-        "ramp time \{seconds} s is negative or longer than 2147483647 samples",
-      )
+      logger <+
+        "ramp time \{seconds} s is negative or longer than 2147483647 samples"
     InvalidSustainLevel(level) =>
-      logger.write_string("sustain level \{level} is outside 0 to 1")
+      logger <+ "sustain level \{level} is outside 0 to 1"
     InvalidFeedbackAmount(amount) =>
-      logger.write_string(
-        "feedback amount \{amount} is outside the stable feedback range",
-      )
+      logger <+ "feedback amount \{amount} is outside the stable feedback range"
     InvalidDelaySamples(samples, capacity) =>
-      logger.write_string(
-        "delay \{samples} samples does not fit a capacity of \{capacity} samples of at least 1",
-      )
+      logger <+
+        "delay \{samples} samples does not fit a capacity of \{capacity} samples of at least 1"
     InvalidFractionalDelaySamples(samples, capacity) =>
-      logger.write_string(
-        "fractional delay \{samples} samples is not finite or does not fit a capacity of \{capacity} samples of at least 1",
-      )
+      logger <+
+        "fractional delay \{samples} samples is not finite or does not fit a capacity of \{capacity} samples of at least 1"
     InvalidCutoffFrequency(hz) =>
-      logger.write_string(
-        "cutoff frequency \{hz} Hz is not above 0 and below Nyquist",
-      )
+      logger <+ "cutoff frequency \{hz} Hz is not above 0 and below Nyquist"
     InvalidQFactor(q) =>
-      logger.write_string(
-        "Q factor \{q} is not finite, not above 0, or has a reciprocal that is not finite",
-      )
+      logger <+
+        "Q factor \{q} is not finite, not above 0, or has a reciprocal that is not finite"
     InvalidPanPosition(position) =>
-      logger.write_string("pan position \{position} is outside -1 to 1")
+      logger <+ "pan position \{position} is outside -1 to 1"
     InvalidDecayTime(seconds) =>
-      logger.write_string("decay time \{seconds} s is outside 0.2 to 20 s")
+      logger <+ "decay time \{seconds} s is outside 0.2 to 20 s"
     InvalidDamping(damping) =>
-      logger.write_string("damping \{damping} is outside 0 to 0.95")
+      logger <+ "damping \{damping} is outside 0 to 0.95"
     InvalidSliceFraction(fraction) =>
-      logger.write_string("slice fraction \{fraction} is outside 0 to 1")
+      logger <+ "slice fraction \{fraction} is outside 0 to 1"
     InvalidSampleNumber(number) =>
-      logger.write_string(
-        "sample number \{number} is not a whole number from 0 to 2147483647",
-      )
+      logger <+
+        "sample number \{number} is not a whole number from 0 to 2147483647"
     InvalidPulseWidth(width) =>
-      logger.write_string("pulse width \{width} is outside 0.01 to 0.99")
+      logger <+ "pulse width \{width} is outside 0.01 to 0.99"
     ChannelLengthMismatch(left, right) =>
-      logger.write_string(
-        "stereo channel length mismatch: left has \{left} samples, right has \{right} samples",
-      )
+      logger <+
+        "stereo channel length mismatch: left has \{left} samples, right has \{right} samples"
     InvalidDelayTime(seconds) =>
-      logger.write_string(
-        "delay time \{seconds} s is not finite, not positive, or exceeds capacity",
-      )
-    InvalidDrive(drive) =>
-      logger.write_string("drive \{drive} is outside 0 to 1")
+      logger <+
+        "delay time \{seconds} s is not finite, not positive, or exceeds capacity"
+    InvalidDrive(drive) => logger <+ "drive \{drive} is outside 0 to 1"
     InvalidCompression(compression) =>
-      logger.write_string("compression \{compression} is outside 0 to 1")
+      logger <+ "compression \{compression} is outside 0 to 1"
     InvalidThresholdDb(db) =>
-      logger.write_string("threshold \{db} dB is outside -36 to 0 dB")
+      logger <+ "threshold \{db} dB is outside -36 to 0 dB"
     InvalidCompressorRatio(ratio) =>
-      logger.write_string("compressor ratio \{ratio} is outside 1 to 20")
+      logger <+ "compressor ratio \{ratio} is outside 1 to 20"
     InvalidMakeupGainDb(db) =>
-      logger.write_string("makeup gain \{db} dB is outside 0 to 12 dB")
+      logger <+ "makeup gain \{db} dB is outside 0 to 12 dB"
     InvalidDynamicsTime(seconds) =>
-      logger.write_string(
-        "dynamics time \{seconds} s is not finite, not positive, or exceeds range",
-      )
+      logger <+
+        "dynamics time \{seconds} s is not finite, not positive, or exceeds range"
   }
 }
 

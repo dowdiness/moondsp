@@ -9,9 +9,8 @@ fn tag_at(b : Bytes, off : Int32) -> String {
     if v >= 0x20 && v < 0x7F {
       buf.write_char(v.to_char().unwrap())
     } else {
-      buf.write_string("\\x")
-      buf.write_char(hex.get_char((v >> 4) & 0xF).unwrap())
-      buf.write_char(hex.get_char(v & 0xF).unwrap())
+      buf <+
+        "\\x\{hex.get_char((v >> 4) & 0xF).unwrap()}\{hex.get_char(v & 0xF).unwrap()}"
     }
   }
   buf.to_string()

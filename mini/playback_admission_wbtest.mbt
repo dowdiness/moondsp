@@ -48,11 +48,11 @@ test "notation modifier chains and exact time factor growth reject before loweri
 ///|
 test "a chain of definitions too deep to query is refused without exhausting the stack" {
   let chain = StringBuilder()
-  chain.write_string("let a0=note(\"60\");")
+  chain <+ "let a0=note(\"60\");"
   for i in 1..<420 {
-    chain.write_string("let a\{i}=a\{i - 1}.rev();")
+    chain <+ "let a\{i}=a\{i - 1}.rev();"
   }
-  chain.write_string("a419")
+  chain <+ "a419"
   assert_true(
     parse_play_source(chain.to_string(), query_window=calibrated_window())
     is Err(OverLimit(PatternExpansion(_))),
@@ -278,11 +278,11 @@ test "a repeating song of nested arpeggios plays and an alias DAG does not" {
   assert_true(parse_play_source(song, query_window=window) is Ok(_))
   // Each definition doubles the one before: 2^40 events per cycle.
   let dag = StringBuilder()
-  dag.write_string("let a0=note(\"60\");")
+  dag <+ "let a0=note(\"60\");"
   for i in 1..<40 {
-    dag.write_string("let a\{i}=stack(a\{i - 1},a\{i - 1}.fast(2));")
+    dag <+ "let a\{i}=stack(a\{i - 1},a\{i - 1}.fast(2));"
   }
-  dag.write_string("a39")
+  dag <+ "a39"
   assert_true(
     parse_play_source(dag.to_string(), query_window=window)
     is Err(OverLimit(PatternExpansion(_))),
@@ -479,11 +479,11 @@ test "single-pattern expansion refusals report metric, measured value, and limit
 
   // Deep let chain exceeding query depth budget.
   let chain = StringBuilder()
-  chain.write_string("let a0=note(\"60\");")
+  chain <+ "let a0=note(\"60\");"
   for i in 1..<80 {
-    chain.write_string("let a\{i}=a\{i - 1}.rev();")
+    chain <+ "let a\{i}=a\{i - 1}.rev();"
   }
-  chain.write_string("a79")
+  chain <+ "a79"
   guard parse_play_source(chain.to_string(), query_window=window)
     is Err(OverLimit(PatternExpansion(depth_detail)) as depth_problem) else {
     fail("expected PatternExpansion for deep chain")

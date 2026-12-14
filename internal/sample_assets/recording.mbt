@@ -9,10 +9,10 @@ pub suberror RecordingError {
 ///|
 pub impl Show for RecordingError with fn output(self, logger) {
   match self {
-    InvalidFlac(error) => logger.write_string("invalid FLAC: \{Repr(error)}")
+    InvalidFlac(error) => logger <+ "invalid FLAC: \{Repr(error)}"
     InvalidRecording(reason) => logger.write_string(reason)
     TooManyFrames(limit) =>
-      logger.write_string("recording exceeds \{limit} frames after conversion")
+      logger <+ "recording exceeds \{limit} frames after conversion"
   }
 }
 
