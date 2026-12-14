@@ -641,15 +641,7 @@ fn BusSignal::eval(
           }
           twice + 1L
         }
-        RotateCycles(n) => {
-          let n64 = n.to_int64()
-          let r = cycle % n64
-          if r < 0L {
-            r + n64
-          } else {
-            r
-          }
-        }
+        RotateCycles(n) => rotate_offset_num(cycle, n)
         Slots(bounds) => {
           let total = bounds[bounds.length() - 1]
           let width = bounds[slot + 1] - bounds[slot]
@@ -1167,10 +1159,9 @@ fn[A : WithControls] compile_signal(
       sub(child).through(TimeTransform::Slow(factor).time_map())
     Rev(child) => sub(child).through(MirrorCycles)
     Iter(child, cycles) =>
-      if cycles.count() == 1 {
-        sub(child)
-      } else {
-        sub(child).through(RotateCycles(cycles.count()))
+      match TimeMap::rotate(cycles) {
+        Some(map) => sub(child).through(map)
+        None => sub(child)
       }
     Ply(child, _) => sub(child)
     Euclid(child, rhythm) => euclid_slots(rhythm, sub(child))

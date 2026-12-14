@@ -1391,12 +1391,12 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       .transform(pat => prepend(pat.rev()))
       .map_buses(signal => signal.through(MirrorCycles))
     Iter(child, cycles) =>
-      if cycles.count() == 1 {
-        lower(child)
-      } else {
-        lower(child)
-        .transform(pat => prepend(pat.iter(cycles)))
-        .map_buses(signal => signal.through(RotateCycles(cycles.count())))
+      match TimeMap::rotate(cycles) {
+        Some(map) =>
+          lower(child)
+          .transform(pat => prepend(pat.iter(cycles)))
+          .map_buses(signal => signal.through(map))
+        None => lower(child)
       }
     Ply(child, count) => lower(child).transform(pat => prepend(pat.ply(count)))
     // The map sees the child's controls with their bus values, on the
@@ -1758,10 +1758,9 @@ fn[A] pattern_node_cost(
       TimeMap::scaled(scale.inverse()).cost([child(c)]).layers(2)
     Rev(c) => MirrorCycles.cost([child(c)]).layers(2)
     Iter(c, cycles) =>
-      if cycles.count() == 1 {
-        child(c)
-      } else {
-        TimeMap::RotateCycles(cycles.count()).cost([child(c)]).layers(2)
+      match TimeMap::rotate(cycles) {
+        Some(map) => map.cost([child(c)]).layers(2)
+        None => child(c)
       }
     Ply(c, count) => child(c).plied(count).layers(1)
     FilterMap(c, _, _) | DegradeBy(c, _, _) => child(c).layers(2)
@@ -2075,10 +2074,9 @@ fn[A] pattern_signal_cost(
     Slow(c, scale) => child(c).mapped(TimeTransform::Slow(scale).time_map())
     Rev(c) => child(c).mapped(MirrorCycles)
     Iter(c, cycles) =>
-      if cycles.count() == 1 {
-        child(c)
-      } else {
-        child(c).mapped(TimeMap::RotateCycles(cycles.count()))
+      match TimeMap::rotate(cycles) {
+        Some(map) => child(c).mapped(map)
+        None => child(c)
       }
     Ply(c, _) => child(c)
     Euclid(c, rhythm) => child(c).mapped(TimeMap::sequence(rhythm.steps))
