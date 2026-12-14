@@ -54,7 +54,7 @@ let cost_factors : Array[TimeScale] = [
   @time.Rational(2L, 3L),
   @time.Rational(5L, 4L),
   @time.Rational(4L, 1L),
-].map(factor => TimeScale::new(factor).unwrap())
+].map(factor => try! TimeScale(factor))
 
 ///|
 fn cost_transform(op : Int32) -> TimeTransform {
@@ -81,10 +81,10 @@ fn CostDocBuilder::apply(self : CostDocBuilder, raw : Int32) -> Unit raise {
       let members = [self.pop(op), self.pop(op)]
       PatternDoc::sequence_weighted(
         id=self.id(),
-        slots=WeightedSlots::new([
+        slots=WeightedSlots([
           (members[0], op % 4 + 1),
           (members[1], op / 4 % 3 + 1),
-        ]).unwrap(),
+        ]),
       )
     }
     5 => PatternDoc::stack(id=self.id(), docs=[self.pop(op), self.pop(op)])
@@ -100,19 +100,22 @@ fn CostDocBuilder::apply(self : CostDocBuilder, raw : Int32) -> Unit raise {
     9 => self.pop(op).ply(id=self.id(), count=PlyCount(op % 4 + 1))
     10 => {
       let pulse = self.pop(op)
-      match
-        EuclidRhythm::new(pulses=op % 5, steps=op / 5 % 7 + 1, rotation=op / 35) {
-        Some(rhythm) => pulse.euclid(id=self.id(), rhythm~)
-        None => PatternDoc::silence(id=self.id())
+      pulse.euclid(
+        id=self.id(),
+        rhythm=EuclidRhythm(
+          pulses=op % 5,
+          steps=op / 5 % 7 + 1,
+          rotation=op / 35,
+        ),
+      ) catch {
+        InvalidEuclidRhythm::_ => PatternDoc::silence(id=self.id())
+        err => raise err
       }
     }
     11 =>
       self
       .pop(op)
-      .degrade_by(
-        id=self.id(),
-        p=Probability::new((op % 3).to_double() / 2.0).unwrap(),
-      )
+      .degrade_by(id=self.id(), p=Probability((op % 3).to_double() / 2.0))
     12 => {
       let base = self.pop(op)
       let transformed = match cost_transform(op / 3) {
@@ -298,7 +301,7 @@ test "query cost carries call depth and exact-time growth" {
   let note = b.note(0)
   // The projection, the atom's map, and `pure`.
   assert_eq(note.query_cost(1.0).depth, 3)
-  let billion = TimeScale::new(@time.Rational(1000000000L, 1L)).unwrap()
+  let billion = TimeScale(@time.Rational(1000000000L, 1L))
   let slowed = note
     .slow(id=b.id(), factor=billion)
     .slow(id=b.id(), factor=billion)
@@ -308,7 +311,7 @@ test "query cost carries call depth and exact-time growth" {
     b.note(1),
     b.note(2),
     b.note(3),
-  ]).fast(id=b.id(), factor=TimeScale::new(@time.Rational(3L, 2L)).unwrap())
+  ]).fast(id=b.id(), factor=TimeScale(@time.Rational(3L, 2L)))
   assert_eq(steps.query_cost(1.0).magnitude, 9.0)
 }
 
@@ -319,7 +322,7 @@ test "a definition shared at every level is costed once" {
   for _ in 0..<40 {
     let fast = PatternDoc::reference(id=b.id(), definition=doc).fast(
       id=b.id(),
-      factor=TimeScale::new(@time.Rational(2L, 1L)).unwrap(),
+      factor=TimeScale(@time.Rational(2L, 1L)),
     )
     doc = PatternDoc::stack(id=b.id(), docs=[
       PatternDoc::reference(id=b.id(), definition=doc),
@@ -340,8 +343,8 @@ test "MergeControl query_cost accounts for provider depth, magnitude, and point 
     PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
     PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
   ])
-  let big_scale = TimeScale::new(@time.Rational(1073741824L, 1L)).unwrap()
-  let scale16 = TimeScale::new(@time.Rational(16L, 1L)).unwrap()
+  let big_scale = TimeScale(@time.Rational(1073741824L, 1L))
+  let scale16 = TimeScale(@time.Rational(16L, 1L))
   let slowed_provider = g_seq
     .slow(id=b.id(), factor=big_scale)
     .slow(id=b.id(), factor=big_scale)
@@ -462,8 +465,8 @@ test "BusSignal::eval guards Int64 overflow and cancels before multiplying" {
     PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
     PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
   ])
-  let big_scale = TimeScale::new(@time.Rational(1073741824L, 1L)).unwrap()
-  let scale16 = TimeScale::new(@time.Rational(16L, 1L)).unwrap()
+  let big_scale = TimeScale(@time.Rational(1073741824L, 1L))
+  let scale16 = TimeScale(@time.Rational(16L, 1L))
   let provider = g_seq
     .slow(id=b.id(), factor=big_scale)
     .slow(id=b.id(), factor=big_scale)
@@ -498,10 +501,7 @@ test "constant-provider MergeValues lowers in one layer and preserves semantics"
     b.note(7),
     b.note(11),
     b.note(14),
-  ]).slow(
-    id=b.id(),
-    factor=TimeScale::new(@time.Rational::from_int(8)).unwrap(),
-  )
+  ]).slow(id=b.id(), factor=TimeScale(@time.Rational::from_int(8)))
   let const_provider = PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5)
   // A 2-slot constant sequence forces the general merge_at_onset_kernel path
   // for semantic equivalence comparison.
@@ -563,7 +563,7 @@ test "PatternDoc::cost_culprit identifies dominant Reference or StackBranch" {
   )
   let heavy = heavy_inner.slow(
     id=@identity.PatternNodeId::from_string("heavy_slow"),
-    factor=TimeScale::new(@time.Rational(100000000L, 1L)).unwrap(),
+    factor=TimeScale(@time.Rational(100000000L, 1L)),
   )
   let light_ref = PatternDoc::reference(
     id=@identity.PatternNodeId::from_string("ref_light"),

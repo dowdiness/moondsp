@@ -104,17 +104,8 @@ fn mini_doc_id_fragment(value : String) -> String {
 }
 
 ///|
-fn MiniDocBuilder::MiniDocBuilder(
-  origins~ : SourceMap? = None,
-) -> MiniDocBuilder {
-  {
-    counters: Map([]),
-    origins,
-    source_atom_by_graph_id: Map([]),
-    contents: Map([]),
-    layers: LayerIndex::empty(),
-    planner: { plans: 0, evaluations: 0, },
-  }
+fn MiniDocBuilder::with_origins(origins : SourceMap) -> MiniDocBuilder {
+  { ..MiniDocBuilder(), origins: Some(origins), }
 }
 
 ///|
@@ -131,8 +122,15 @@ fn MiniDocBuilder::source_frame_at(
 
 ///|
 /// Create a mini `PatternDoc` semantic builder for external frontends.
-pub fn MiniDocBuilder::new() -> MiniDocBuilder {
-  MiniDocBuilder()
+pub fn MiniDocBuilder::MiniDocBuilder() -> MiniDocBuilder {
+  {
+    counters: Map([]),
+    origins: None,
+    source_atom_by_graph_id: Map([]),
+    contents: Map([]),
+    layers: LayerIndex::empty(),
+    planner: { plans: 0, evaluations: 0, },
+  }
 }
 
 ///|
@@ -1087,4 +1085,4 @@ type ScoreDoc = @pattern.PatternDoc[@score.ScoreEvent]
 
 ///|
 /// The chance a notation `?` drops each event.
-let notation_drop : @pattern.Probability = @pattern.Probability::new(0.5).unwrap()
+let notation_drop : @pattern.Probability = try! Probability(0.5)

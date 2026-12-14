@@ -598,13 +598,13 @@ fn Parser::read_positive_factor(
     value_end,
     method_start,
   )
-  guard @pattern.TimeScale::new(factor) is Some(scale) else {
-    raise Mistake(
-      method_start,
-      "\{name}() requires a representable positive factor",
-    )
+  TimeScale(factor) catch {
+    _ =>
+      raise Mistake(
+        method_start,
+        "\{name}() requires a representable positive factor",
+      )
   }
-  scale
 }
 
 ///|

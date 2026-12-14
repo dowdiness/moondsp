@@ -1,4 +1,10 @@
 ///|
+#derive(Eq, Debug)
+pub(all) suberror InvalidTimeScale {
+  InvalidTimeScale(@time.Rational)
+}
+
+///|
 /// A positive factor by which a pattern's time runs faster or slower.
 #derive(Eq, Debug)
 pub struct TimeScale {
@@ -6,10 +12,12 @@ pub struct TimeScale {
 }
 
 ///|
-/// `factor` as a scale; `None` unless it is positive.
-pub fn TimeScale::new(factor : @time.Rational) -> TimeScale? {
-  guard factor.num > 0L else { return None }
-  Some({ factor, })
+/// `factor` as a scale; raises `InvalidTimeScale` unless it is positive.
+pub fn TimeScale::TimeScale(
+  factor : @time.Rational,
+) -> TimeScale raise InvalidTimeScale {
+  guard factor.num > 0L else { raise InvalidTimeScale(factor) }
+  { factor, }
 }
 
 ///|
@@ -51,6 +59,13 @@ pub fn TimeScale::inverse(self : TimeScale) -> TimeScale {
 }
 
 ///|
+#derive(Eq, Debug)
+pub(all) suberror InvalidEuclidRhythm {
+  NonPositivePulses(Int32)
+  NonPositiveSteps(Int32)
+}
+
+///|
 /// A Euclidean rhythm that sounds: `pulses` of `steps` play, spread by
 /// Bjorklund's algorithm and rotated left by `rotation`, with
 /// 1 ≤ pulses ≤ steps and 0 ≤ rotation < steps.
@@ -63,17 +78,19 @@ pub struct EuclidRhythm {
 
 ///|
 /// The rhythm `(pulses, steps, rotation)` writes. More pulses than steps
-/// play every step, and any rotation wraps around the steps. `None` when no
-/// pulse or no step is written, so nothing would sound.
-pub fn EuclidRhythm::new(
+/// play every step, and any rotation wraps around the steps. Raises
+/// `InvalidEuclidRhythm` when no pulse or no step is written, so nothing would
+/// sound.
+pub fn EuclidRhythm::EuclidRhythm(
   pulses~ : Int32,
   steps~ : Int32,
   rotation~ : Int32 = 0,
-) -> EuclidRhythm? {
-  guard pulses > 0 && steps > 0 else { return None }
+) -> EuclidRhythm raise InvalidEuclidRhythm {
+  guard pulses > 0 else { raise NonPositivePulses(pulses) }
+  guard steps > 0 else { raise NonPositiveSteps(steps) }
   let r = rotation % steps
   let norm = if r < 0 { r + steps } else { r }
-  Some({ pulses: pulses.min(steps), steps, rotation: norm, })
+  { pulses: pulses.min(steps), steps, rotation: norm, }
 }
 
 ///|
@@ -106,6 +123,12 @@ fn EuclidRhythm::onsets(self : EuclidRhythm) -> Array[Bool] {
 }
 
 ///|
+#derive(Eq, Debug)
+pub(all) suberror InvalidProbability {
+  InvalidProbability(Double)
+}
+
+///|
 /// A probability, from 0 to 1.
 #derive(Eq, Debug)
 pub struct Probability {
@@ -113,10 +136,12 @@ pub struct Probability {
 }
 
 ///|
-/// `value` as a probability; `None` outside 0 to 1.
-pub fn Probability::new(value : Double) -> Probability? {
-  guard value >= 0.0 && value <= 1.0 else { return None }
-  Some({ value, })
+/// `value` as a probability; raises `InvalidProbability` outside 0 to 1.
+pub fn Probability::Probability(
+  value : Double,
+) -> Probability raise InvalidProbability {
+  guard value >= 0.0 && value <= 1.0 else { raise InvalidProbability(value) }
+  { value, }
 }
 
 ///|
@@ -163,6 +188,12 @@ pub fn PlyCount::value(self : PlyCount) -> Int32 {
 pub const SLOT_WEIGHT_LIMIT : Int32 = 16
 
 ///|
+#derive(Eq, Debug)
+pub(all) suberror InvalidSlotWeight {
+  InvalidSlotWeight(Int32)
+}
+
+///|
 /// One slot's share of a weighted sequence's cycle, from 1 to
 /// `SLOT_WEIGHT_LIMIT`.
 #derive(Eq, Debug)
@@ -171,10 +202,15 @@ pub struct SlotWeight {
 }
 
 ///|
-/// `value` as a slot weight; `None` outside 1 to `SLOT_WEIGHT_LIMIT`.
-pub fn SlotWeight::new(value : Int32) -> SlotWeight? {
-  guard value > 0 && value <= SLOT_WEIGHT_LIMIT else { return None }
-  Some({ value, })
+/// `value` as a slot weight; raises `InvalidSlotWeight` outside 1 to
+/// `SLOT_WEIGHT_LIMIT`.
+pub fn SlotWeight::SlotWeight(
+  value : Int32,
+) -> SlotWeight raise InvalidSlotWeight {
+  guard value > 0 && value <= SLOT_WEIGHT_LIMIT else {
+    raise InvalidSlotWeight(value)
+  }
+  { value, }
 }
 
 ///|
@@ -193,6 +229,14 @@ pub fn SlotWeight::value(self : SlotWeight) -> Int32 {
 pub const WEIGHTED_SLOTS_TOTAL_LIMIT : Int32 = 256
 
 ///|
+#derive(Eq, Debug)
+pub(all) suberror InvalidWeightedSlots {
+  EmptySlots
+  InvalidWeight(InvalidSlotWeight)
+  TotalWeightExceeded(Int32)
+}
+
+///|
 /// The slots of a weighted sequence, each with its share of the cycle: at
 /// least one slot, and weights adding up to at most
 /// `WEIGHTED_SLOTS_TOTAL_LIMIT`.
@@ -209,39 +253,45 @@ pub fn[A] WeightedSlots::of(slot : A, weight : SlotWeight) -> WeightedSlots[A] {
 }
 
 ///|
-/// These slots and then `slot`; `None` when the weights would add up to
-/// more than `WEIGHTED_SLOTS_TOTAL_LIMIT`.
+/// These slots and then `slot`; raises `InvalidWeightedSlots` when the weights
+/// would add up to more than `WEIGHTED_SLOTS_TOTAL_LIMIT`.
 pub fn[A] WeightedSlots::then(
   self : WeightedSlots[A],
   slot : A,
   weight : SlotWeight,
-) -> WeightedSlots[A]? {
+) -> WeightedSlots[A] raise InvalidWeightedSlots {
   let total = self.total + weight.value
-  guard total <= WEIGHTED_SLOTS_TOTAL_LIMIT else { return None }
+  guard total <= WEIGHTED_SLOTS_TOTAL_LIMIT else {
+    raise TotalWeightExceeded(total)
+  }
   let members = self.members.copy()
   members.push(slot)
   let weights = self.weights.copy()
   weights.push(weight.value)
-  Some({ members, weights, total, })
+  { members, weights, total, }
 }
 
 ///|
-/// `slots` as weighted slots; `None` when there is none or their weights
-/// break the bounds above.
-pub fn[A] WeightedSlots::new(slots : Array[(A, Int32)]) -> WeightedSlots[A]? {
-  guard slots is [(first, first_weight), .. rest] &&
-    SlotWeight::new(first_weight) is Some(weight) else {
-    return None
-  }
-  let mut result = WeightedSlots::of(first, weight)
-  for slot in rest {
-    guard SlotWeight::new(slot.1) is Some(weight) &&
-      result.then(slot.0, weight) is Some(next) else {
-      return None
+/// `slots` as weighted slots; raises `InvalidWeightedSlots` when there is none
+/// or their weights break the bounds above.
+pub fn[A] WeightedSlots::WeightedSlots(
+  slots : Array[(A, Int32)],
+) -> WeightedSlots[A] raise InvalidWeightedSlots {
+  guard !slots.is_empty() else { raise EmptySlots }
+  let members : Array[A] = Array(capacity=slots.length())
+  let weights : Array[Int32] = Array(capacity=slots.length())
+  let mut total = 0
+  for slot in slots {
+    let weight = SlotWeight(slot.1) catch { err => raise InvalidWeight(err) }
+    let next_total = total + weight.value
+    guard next_total <= WEIGHTED_SLOTS_TOTAL_LIMIT else {
+      raise TotalWeightExceeded(next_total)
     }
-    result = next
+    members.push(slot.0)
+    weights.push(weight.value)
+    total = next_total
   }
-  Some(result)
+  { members, weights, total, }
 }
 
 ///|

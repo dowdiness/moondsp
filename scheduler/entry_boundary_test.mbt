@@ -11,14 +11,14 @@ test "a prepared entry switch is audible at its rounded sample inside the block"
   let old = note
     .slow(
       id=@identity.PatternNodeId::from_string("entry:slow"),
-      factor=@pattern.TimeScale::new(period).unwrap(),
+      factor=try! TimeScale(period),
     )
     .filter_map(id=@identity.PatternNodeId::from_string("entry"), f=_ => None)
     .lower()
   let next = note
     .slow(
       id=@identity.PatternNodeId::from_string("entry"),
-      factor=@pattern.TimeScale::new(period).unwrap(),
+      factor=try! TimeScale(period),
     )
     .lower()
   sched.queue_playback_snapshot(

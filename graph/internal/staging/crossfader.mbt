@@ -25,7 +25,7 @@ struct Crossfader {
 /// Create an equal-power crossfader between `old` and `next` over `length`
 /// samples. Precondition: `length > 0`, and `old` and `next` share the same
 /// channel count and compiled buffer capacity (guaranteed by `PatchRuntime`).
-pub fn Crossfader::new(
+pub fn Crossfader::Crossfader(
   old : @runtime.CompiledGraph,
   next : @runtime.CompiledGraph,
   length~ : Int32,

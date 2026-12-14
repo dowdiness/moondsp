@@ -201,9 +201,7 @@ Parse each parameter where the value enters, before using it in a pattern.
 
 ```mbt nocheck
 ///|
-let twice = pat.fast(
-  @pattern.TimeScale::new(@time.Rational::from_int(2)).unwrap(),
-)
+let twice = pat.fast(@pattern.TimeScale(@time.Rational::from_int(2)))
 ```
 
 `filter_map` changes or removes event values without defining new timing.

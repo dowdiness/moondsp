@@ -8,10 +8,7 @@ test "public transformations of identified material reach playback" {
   let cases = [
     (source.filter_map(id=changed, f=_ => None), []),
     (source.rev(id=changed), [72, 60]),
-    (
-      source.degrade_by(id=changed, p=@pattern.Probability::new(1.0).unwrap()),
-      [],
-    ),
+    (source.degrade_by(id=changed, p=Probability(1.0)), []),
     (
       source.every(
         id=changed,
@@ -51,10 +48,7 @@ test "authored Euclid preserves stacked notes timing and child provenance" {
       note_doc("left", 60.0),
       note_doc("right", 67.0),
     ])
-    .euclid(
-      id=euclid,
-      rhythm=@pattern.EuclidRhythm::new(pulses=1, steps=2).unwrap(),
-    )
+    .euclid(id=euclid, rhythm=EuclidRhythm(pulses=1, steps=2))
     .lower()
   let state = PlaybackState(grid=test_grid())
   state.queue(PlaybackSnapshot::pattern(snapshot.looping().unwrap()))

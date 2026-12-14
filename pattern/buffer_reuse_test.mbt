@@ -221,16 +221,16 @@ fn assert_events_eq(
 
 ///|
 test "Pat::query_into matches Pat::query across complex nested combinators and buffer reuse" {
-  let fast2 = @pattern.TimeScale::new(@time.Rational(2L, 1L)).unwrap()
-  let slow3 = @pattern.TimeScale::new(@time.Rational(3L, 1L)).unwrap()
-  let euclid38 = @pattern.EuclidRhythm::new(pulses=3, steps=8, rotation=1).unwrap()
-  let deg35 = @pattern.Probability::new(0.35).unwrap()
+  let fast2 = @pattern.TimeScale(@time.Rational(2L, 1L))
+  let slow3 = @pattern.TimeScale(@time.Rational(3L, 1L))
+  let euclid38 = @pattern.EuclidRhythm(pulses=3, steps=8, rotation=1)
+  let deg35 = @pattern.Probability(0.35)
   let every2 = @time.CycleCount(2)
-  let weighted_slots = @pattern.WeightedSlots::new([
+  let weighted_slots = @pattern.WeightedSlots([
     (@pattern.control(@control.Control::Note, 60.0), 1),
     (@pattern.control(@control.Control::Note, 64.0), 2),
     (@pattern.control(@control.Control::Note, 67.0), 1),
-  ]).unwrap()
+  ])
 
   let melody = @pattern.sequence_weighted(weighted_slots).jux(p => p.rev())
   let pulse = @pattern.control(@control.Control::Note, 36.0)
@@ -323,15 +323,8 @@ test "Pat::query_into and PlaybackPattern::query_for_entry_into match query acro
     atom("n3", 3L, @control.Control::Note, 67.0),
   ])
   let degraded = seq
-    .euclid(
-      id=pid("euc"),
-      rhythm=@pattern.EuclidRhythm::new(pulses=3, steps=4).unwrap(),
-    )
-    .degrade_by(
-      id=pid("deg"),
-      p=@pattern.Probability::new(0.25).unwrap(),
-      seed=11,
-    )
+    .euclid(id=pid("euc"), rhythm=EuclidRhythm(pulses=3, steps=4))
+    .degrade_by(id=pid("deg"), p=Probability(0.25), seed=11)
   let euclid = degraded.every(
     id=pid("ev"),
     n=@time.CycleCount(2),
@@ -378,7 +371,7 @@ test "Pat::query_into and PlaybackPattern::query_for_entry_into match query acro
     id=pid("mv"),
     left=atom("base", 22L, @control.Control::Note, 48.0).slow(
       id=pid("slow2"),
-      factor=@pattern.TimeScale::new(@time.Rational(2L, 1L)).unwrap(),
+      factor=TimeScale(@time.Rational(2L, 1L)),
     ),
     right=vel_provider,
     apply=(a, b) => a.merge(b),
@@ -415,7 +408,7 @@ test "Pat::query_into and PlaybackPattern::query_for_entry_into match query acro
 ///|
 test "Shared DAG nodes and re-entrant queries preserve per-node scratch frames" {
   // 1. Shared DAG reuse across stack, fast, every, and jux (merge_control_kernel).
-  let fast2 = @pattern.TimeScale::new(@time.Rational(2L, 1L)).unwrap()
+  let fast2 = @pattern.TimeScale(@time.Rational(2L, 1L))
   let every2 = @time.CycleCount(2)
   let shared = @pattern.sequence([
     @pattern.control(@control.Control::Note, 60.0),

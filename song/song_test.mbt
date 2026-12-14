@@ -216,7 +216,10 @@ test "a section lasts, plays at a positive rate, and has distinct layers" {
     Some(SectionBuildError::NonPositiveLength),
   )
   // A non-positive rate cannot be written as a section's rate at all.
-  @debug.assert_eq(@pattern.TimeScale::new(rat(-1L, 2L)), None)
+  assert_true(
+    (Ok(@pattern.TimeScale(rat(-1L, 2L))) catch { e => Err(e) })
+    is Err(InvalidTimeScale(_)),
+  )
   @debug.assert_eq(
     build(cycles(1), @pattern.TimeScale::unit(), []),
     Some(SectionBuildError::EmptyLayers),
@@ -226,9 +229,7 @@ test "a section lasts, plays at a positive rate, and has distinct layers" {
     Some(SectionBuildError::DuplicateLayer("lead")),
   )
   @debug.assert_eq(
-    build(rat(1L, 2L), @pattern.TimeScale::new(rat(1L, 3L)).unwrap(), [
-      "lead", "pad",
-    ]),
+    build(rat(1L, 2L), TimeScale(rat(1L, 3L)), ["lead", "pad"]),
     None,
   )
 }
@@ -321,7 +322,7 @@ test "exact entry origins survive a placed, rated section" {
   let fast = Section(
     id=sid("section:exact"),
     length_cycles=cycles(1),
-    rate=@pattern.TimeScale::new(cycles(2)).unwrap(),
+    rate=TimeScale(cycles(2)),
     layers=[SectionLayer(id=lid("layer:exact"), content=exact)],
   )
   let entries = song([at("occurrence:exact", cycles(3), fast)]).entries()
@@ -368,7 +369,7 @@ test "song events read their buses on the song clock" {
   let fast = Section(
     id=sid("section:bus"),
     length_cycles=cycles(1),
-    rate=@pattern.TimeScale::new(cycles(2)).unwrap(),
+    rate=TimeScale(cycles(2)),
     layers=[SectionLayer(id=lid("layer:bus"), content=pattern)],
   )
   let events = query(

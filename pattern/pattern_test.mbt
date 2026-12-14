@@ -233,9 +233,15 @@ test "rev and sequences repeat after a whole number of cycles" {
 }
 
 ///|
-test "TimeScale::new rejects zero and negative factors" {
-  assert_eq(@pattern.TimeScale::new(r(0, 1)), None)
-  assert_eq(@pattern.TimeScale::new(r(-2, 1)), None)
+test "TimeScale rejects zero and negative factors" {
+  assert_true(
+    (Ok(@pattern.TimeScale(r(0, 1))) catch { e => Err(e) })
+    is Err(InvalidTimeScale(_)),
+  )
+  assert_true(
+    (Ok(@pattern.TimeScale(r(-2, 1))) catch { e => Err(e) })
+    is Err(InvalidTimeScale(_)),
+  )
 }
 
 ///|
@@ -313,14 +319,28 @@ test "empty sequence produces 0 events" {
 }
 
 ///|
-test "WeightedSlots::new rejects empty, out-of-range, and oversized weights" {
+test "WeightedSlots rejects empty, out-of-range, and oversized weights" {
   let p = @pattern.Pat::pure(1)
   assert_true(
-    @pattern.WeightedSlots::new(([] : Array[(@pattern.Pat[Int32], Int32)]))
-    is None,
+    (Ok(@pattern.WeightedSlots(([] : Array[(@pattern.Pat[Int32], Int32)]))) catch {
+      e => Err(e)
+    })
+    is Err(EmptySlots),
   )
-  assert_true(@pattern.WeightedSlots::new([(p, 0)]) is None)
-  assert_true(@pattern.WeightedSlots::new([(p, 17)]) is None)
-  assert_true(@pattern.WeightedSlots::new(Array::make(17, (p, 16))) is None)
-  assert_true(@pattern.WeightedSlots::new(Array::make(16, (p, 16))) is Some(_))
+  assert_true(
+    (Ok(@pattern.WeightedSlots([(p, 0)])) catch { e => Err(e) })
+    is Err(InvalidWeight(InvalidSlotWeight(0))),
+  )
+  assert_true(
+    (Ok(@pattern.WeightedSlots([(p, 17)])) catch { e => Err(e) })
+    is Err(InvalidWeight(InvalidSlotWeight(17))),
+  )
+  assert_true(
+    (Ok(@pattern.WeightedSlots(Array::make(17, (p, 16)))) catch { e => Err(e) })
+    is Err(TotalWeightExceeded(_)),
+  )
+  assert_true(
+    (Ok(@pattern.WeightedSlots(Array::make(16, (p, 16)))) catch { e => Err(e) })
+    is Ok(_),
+  )
 }

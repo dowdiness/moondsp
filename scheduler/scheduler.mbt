@@ -18,20 +18,18 @@ fn NoteOnControls::value(
   key : @control.Control,
 ) -> @control.ControlValue {
   match (key, self.sound) {
-    (Decay, _) if self.held => @control.ControlValue::of(0.0)
-    (Sustain, _) if self.held => @control.ControlValue::of(1.0)
+    (Decay, _) if self.held => @control.ControlValue(0.0)
+    (Sustain, _) if self.held => @control.ControlValue(1.0)
     (Note, Some(Note(_, pitch~) | Play(_, pitch~))) =>
-      @control.ControlValue::of(pitch)
+      @control.ControlValue(pitch)
     (SampleNumber, Some(Play(sample, ..))) =>
-      @control.ControlValue::of(sample.number().to_double())
+      @control.ControlValue(sample.number().to_double())
     (LoopCycles, _) => {
       let cycles = self.controls.value(LoopCycles)
       if cycles.is_absent() {
         cycles
       } else {
-        @control.ControlValue::of(
-          cycles.unwrap_or(0.0) * self.samples_per_cycle,
-        )
+        @control.ControlValue(cycles.unwrap_or(0.0) * self.samples_per_cycle)
       }
     }
     _ => self.controls.value(key)

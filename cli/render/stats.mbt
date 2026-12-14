@@ -32,7 +32,7 @@ pub(all) struct Stats {
 }
 
 ///|
-pub fn Stats::of(stereo : ArrayView[Float], onsets~ : Int32) -> Stats {
+pub fn Stats::analyze(stereo : ArrayView[Float], onsets~ : Int32) -> Stats {
   let mut peak = 0.0
   let mut squares = 0.0
   let mut clipped = 0

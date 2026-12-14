@@ -497,10 +497,11 @@ fn Parser::parse_transform_body(
       let p = self.read_number()
       self.skip_whitespace()
       self.expect_close_paren(open_at)
-      guard @pattern.Probability::new(p) is Some(p) else {
-        raise Mistake(
-          method_start, "degradeBy() expects a probability between 0 and 1",
-        )
+      let p = @pattern.Probability(p) catch {
+        _ =>
+          raise Mistake(
+            method_start, "degradeBy() expects a probability between 0 and 1",
+          )
       }
       Degrade(p)
     }

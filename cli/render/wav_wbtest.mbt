@@ -5,7 +5,7 @@ fn encode_normalized_wav(
 ) -> EncodedWav raise {
   encode_stereo_wav(
     samples,
-    Stats::of(samples, onsets=0).peak,
+    Stats::analyze(samples, onsets=0).peak,
     Some(PeakTarget(target_dbfs)),
   )
 }

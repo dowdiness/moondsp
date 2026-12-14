@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Recording` snapshots its input; use `register_pcm` to send fresh PCM
   directly to the store without retaining a second recording.
 
+### Changed
+
+- **Replace remaining `::new` constructors with MoonBit custom `Type::Type` constructors:**
+  - **Breaking (`pattern`):** Converted `TimeScale`, `EuclidRhythm`, `Probability`, `SlotWeight`, `WeightedSlots`, and `Period` from `Option`-returning `::new` methods to raising custom constructors (`TimeScale::TimeScale`, `EuclidRhythm::EuclidRhythm`, `Probability::Probability`, `SlotWeight::SlotWeight`, `WeightedSlots::WeightedSlots`, `Period::Period`) with typed `suberror` diagnostics (`InvalidTimeScale`, `InvalidEuclidRhythm`, `InvalidProbability`, `InvalidSlotWeight`, `InvalidWeightedSlots`, `InvalidPeriod`). Converted `PatternLoweringCache::new` and internal `CompiledCache::new` to `PatternLoweringCache::PatternLoweringCache` and `CompiledCache::CompiledCache`.
+  - **Breaking (`player`, `mini`, `graph/internal/staging`, `control/value`, `cli/render`):** Converted `VoicePatch::new`, `Sounds::new`, `MiniDocBuilder::new` (with internal `MiniDocBuilder::with_origins`), `Crossfader::new`, and `ControlValue::of` (as `#valtype` struct) to custom constructors (`VoicePatch`, `Sounds`, `MiniDocBuilder`, `Crossfader`, `ControlValue`), renamed `Stats::of` to `Stats::analyze`, unified `WeightedSlots::then` to raise `InvalidWeightedSlots`, and simplified call sites via target-directed qualification omission and `SubError::_` matching.
+  - Replaced internal `NativeDeferred::new` (`packages/browser/host/audio_power`) with direct `make_native_deferred()` and converted `LoomMiniAtomProjection::new` / `LoomMiniProjectedCursor::new` (`specs/loom-mini-cst`) to custom constructors.
+
 ### Added
 
 - **Compact extended chord symbols, slash chords, and named-pitch explicit voicings (#621):**

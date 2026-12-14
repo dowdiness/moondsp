@@ -325,7 +325,7 @@ test "a control signal repeats on whole cycles within MAX_PERIOD" {
         key=Pan,
         f=(_, _) => 0.0,
         signature="zero",
-        period=@pattern.Period::new(@time.Rational(num, den)),
+        period=Some(Period(@time.Rational(num, den))),
         source=Some(source),
       )
       let mut model = Some(

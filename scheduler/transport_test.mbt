@@ -44,7 +44,7 @@ fn transport_content(
   )
   .slow(
     id=@identity.PatternNodeId::from_string("transport:\{name}"),
-    factor=@pattern.TimeScale::new(duration).unwrap(),
+    factor=try! TimeScale(duration),
   )
   .lower()
 }
@@ -378,7 +378,7 @@ fn rated_song(
   let section = @song.Section(
     id=@identity.SectionId::from_string("rated"),
     length_cycles=@time.Rational(length, 1L),
-    rate=@pattern.TimeScale::new(@time.Rational(rate, 1L)).unwrap(),
+    rate=try! TimeScale(@time.Rational(rate, 1L)),
     layers=[
       @song.SectionLayer(
         id=@identity.SectionLayerId::from_string("main"),
