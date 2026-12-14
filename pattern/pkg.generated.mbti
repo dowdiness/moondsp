@@ -61,6 +61,39 @@ pub(all) suberror ChordParseError {
 pub impl Show for ChordParseError
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror InvalidEuclidRhythm {
+  NonPositivePulses(Int32)
+  NonPositiveSteps(Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror InvalidPeriod {
+  NonPositive(@time.Rational)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror InvalidProbability {
+  OutOfRange(Double)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror InvalidSlotWeight {
+  OutOfRange(Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror InvalidTimeScale {
+  NonPositive(@time.Rational)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror InvalidWeightedSlots {
+  EmptySlots
+  InvalidWeight(InvalidSlotWeight)
+  TotalWeightExceeded(Int32)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror PatternDocError {
   MissingNode(String)
   DuplicateNodeId(String)
@@ -135,7 +168,7 @@ pub fn CostCulprit::to_repr(Self) -> @debug.Repr
 pub struct EuclidRhythm {
   // private fields
 }
-pub fn EuclidRhythm::new(pulses~ : Int32, steps~ : Int32, rotation? : Int32) -> Self?
+pub fn EuclidRhythm::EuclidRhythm(pulses~ : Int32, steps~ : Int32, rotation? : Int32) -> Self raise InvalidEuclidRhythm
 pub fn EuclidRhythm::pulses(Self) -> Int32
 pub fn EuclidRhythm::rotation(Self) -> Int32
 pub fn EuclidRhythm::steps(Self) -> Int32
@@ -262,11 +295,11 @@ pub impl[A] @types.HasChangedAt for PatternDoc[A]
 pub struct PatternLoweringCache[A] {
   // private fields
 }
+pub fn[A] PatternLoweringCache::PatternLoweringCache() -> Self[A]
 pub fn[A] PatternLoweringCache::clear(Self[A]) -> Unit
 pub fn[A] PatternLoweringCache::entry_count(Self[A]) -> Int32
 pub fn[A] PatternLoweringCache::hit_count(Self[A]) -> Int32
 pub fn[A] PatternLoweringCache::miss_count(Self[A]) -> Int32
-pub fn[A] PatternLoweringCache::new() -> Self[A]
 pub fn[A] PatternLoweringCache::reset_stats(Self[A]) -> Unit
 
 #derive(Eq, @debug.Debug)
@@ -291,8 +324,8 @@ pub fn[A] PatternSnapshotEvent::pattern_nodes(Self[A]) -> Array[@identity.Patter
 pub struct Period {
   // private fields
 }
+pub fn Period::Period(@time.Rational) -> Self raise InvalidPeriod
 pub fn Period::cycles(Self) -> @time.Rational
-pub fn Period::new(@time.Rational) -> Self?
 pub fn Period::one() -> Self
 pub fn Period::scale(Self) -> TimeScale
 pub fn Period::whole(@time.CycleCount) -> Self
@@ -318,7 +351,7 @@ pub fn[A : WithControls, B] PlaybackPattern::query_tracked_for_entry_into(Self[A
 pub struct Probability {
   // private fields
 }
-pub fn Probability::new(Double) -> Self?
+pub fn Probability::Probability(Double) -> Self raise InvalidProbability
 pub fn Probability::value(Self) -> Double
 
 #derive(@debug.Debug)
@@ -367,7 +400,7 @@ pub fn[A] ResolvedReference::ResolvedReference(definition~ : PatternDoc[A], defi
 pub struct SlotWeight {
   // private fields
 }
-pub fn SlotWeight::new(Int32) -> Self?
+pub fn SlotWeight::SlotWeight(Int32) -> Self raise InvalidSlotWeight
 pub fn SlotWeight::one() -> Self
 pub fn SlotWeight::value(Self) -> Int32
 
@@ -375,10 +408,10 @@ pub fn SlotWeight::value(Self) -> Int32
 pub struct TimeScale {
   // private fields
 }
+pub fn TimeScale::TimeScale(@time.Rational) -> Self raise InvalidTimeScale
 pub fn TimeScale::checked_times(Self, Self) -> Self?
 pub fn TimeScale::factor(Self) -> @time.Rational
 pub fn TimeScale::inverse(Self) -> Self
-pub fn TimeScale::new(@time.Rational) -> Self?
 pub fn TimeScale::times(Self, Self) -> Self
 pub fn TimeScale::unit() -> Self
 pub fn TimeScale::whole(@time.CycleCount) -> Self
@@ -439,9 +472,9 @@ pub fn[A] UntrackedPatternSnapshot::root(Self[A]) -> @identity.PatternNodeId
 pub struct WeightedSlots[A] {
   // private fields
 }
+pub fn[A] WeightedSlots::WeightedSlots(Array[(A, Int32)]) -> Self[A] raise InvalidWeightedSlots
 pub fn[A, B] WeightedSlots::map(Self[A], (A) -> B raise?) -> Self[B] raise?
 pub fn[A] WeightedSlots::members(Self[A]) -> Array[A]
-pub fn[A] WeightedSlots::new(Array[(A, Int32)]) -> Self[A]?
 pub fn[A] WeightedSlots::of(A, SlotWeight) -> Self[A]
 pub fn[A] WeightedSlots::then(Self[A], A, SlotWeight) -> Self[A]?
 pub fn[A] WeightedSlots::weights(Self[A]) -> Array[Int32]

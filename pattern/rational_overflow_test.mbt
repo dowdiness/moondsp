@@ -10,7 +10,7 @@ test "TimeMap queries do not wrap or panic near Int64::max_value" {
     @time.Rational(max_val - 2L, 1L),
     @time.Rational(max_val, 1L),
   )
-  let big_scale = @pattern.TimeScale::new(@time.Rational(1000000L, 1L)).unwrap()
+  let big_scale = @pattern.TimeScale(@time.Rational(1000000L, 1L))
   let fast_pat = @pattern.Pat::pure(1).fast(big_scale)
   assert_eq(fast_pat.query(near_max).length(), 0)
 

@@ -133,7 +133,7 @@ pub struct LoomMiniAtomProjection {
 /// channel. `new_parser` raises only when it cannot produce the initial parser
 /// snapshot; no projection state exists to recover in that case, so this
 /// spec-only non-raising facade deliberately asserts success with `try!`.
-pub fn LoomMiniAtomProjection::new(input : String) -> LoomMiniAtomProjection {
+pub fn LoomMiniAtomProjection::LoomMiniAtomProjection(input : String) -> LoomMiniAtomProjection {
   let parser = try! @loom.new_parser(
     loom_mini_source_id("atom-projection"),
     input,
@@ -1083,7 +1083,7 @@ fn loom_mini_atom_kind_label(kind : LoomMiniAtomKind) -> String {
 }
 
 ///|
-fn LoomMiniProjectedCursor::new(
+fn LoomMiniProjectedCursor::LoomMiniProjectedCursor(
   atoms : Array[LoomMiniProjectedAtom],
 ) -> LoomMiniProjectedCursor {
   { atoms, offset: 0, degrade_steps: 0, }
@@ -1095,7 +1095,7 @@ fn loom_mini_build_projected_doc(
   expr : LoomMiniExpr,
   atoms : Array[LoomMiniProjectedAtom],
 ) -> Result[@pattern.PatternDoc, String] {
-  let cursor = LoomMiniProjectedCursor::new(atoms)
+  let cursor = LoomMiniProjectedCursor(atoms)
   let doc = match loom_mini_lower_expr(builder, expr, cursor) {
     Ok(doc) => doc
     Err(msg) => return Err(msg)

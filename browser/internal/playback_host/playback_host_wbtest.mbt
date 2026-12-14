@@ -50,7 +50,7 @@ let test_sampler : @player.SamplerVoice = {
 }
 
 ///|
-let test_sounds : @player.Sounds = try! @player.Sounds::new(
+let test_sounds : @player.Sounds = try! @player.Sounds(
   drum=test_drum,
   instrument=i => test_voice(i).to_patch(),
   sampler=() => test_sampler.to_patch(),
@@ -252,7 +252,7 @@ test ".s plays each note on its instrument's pool" {
   fn energy(text : String) -> Double raise {
     assert_true(
       init_scheduler_graph_for_test(
-        sounds=@player.Sounds::new(
+        sounds=@player.Sounds(
           drum=test_drum,
           instrument=i => {
             let index = @sound.Instrument::all().search(i).unwrap()

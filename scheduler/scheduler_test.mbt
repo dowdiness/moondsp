@@ -1217,7 +1217,7 @@ test "deferred song replacement preserves selected layer provenance" {
 ///|
 /// The positive whole time scale `n`.
 fn scale(n : Int32) -> @pattern.TimeScale {
-  @pattern.TimeScale::new(@time.Rational::from_int(n)).unwrap()
+  try! @pattern.TimeScale(@time.Rational::from_int(n))
 }
 
 ///|

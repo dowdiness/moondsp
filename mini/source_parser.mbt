@@ -301,7 +301,7 @@ fn parse_source(
     _ => None
   }
   let parser = Parser(input, solo_sources?, catalog~)
-  let builder = MiniDocBuilder(origins~)
+  let builder = MiniDocBuilder::with_origins(origins)
   // Top-level `bpm(...)`, `delay(...)`, and `master(...)` declarations.
   let mut authored_bpm : (Int32, Double)? = None
   let mut authored_delay : (Int32, DelayConfig)? = None

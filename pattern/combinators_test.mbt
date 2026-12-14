@@ -288,10 +288,19 @@ test "euclid: k>=n produces n pulses (every slot)" {
 }
 
 ///|
-test "EuclidRhythm::new rejects rhythms without pulses or steps" {
-  assert_eq(@pattern.EuclidRhythm::new(pulses=0, steps=8), None)
-  assert_eq(@pattern.EuclidRhythm::new(pulses=-3, steps=8), None)
-  assert_eq(@pattern.EuclidRhythm::new(pulses=3, steps=0), None)
+test "EuclidRhythm rejects rhythms without pulses or steps" {
+  assert_true(
+    (Ok(@pattern.EuclidRhythm(pulses=0, steps=8)) catch { e => Err(e) })
+    is Err(NonPositivePulses(0)),
+  )
+  assert_true(
+    (Ok(@pattern.EuclidRhythm(pulses=-3, steps=8)) catch { e => Err(e) })
+    is Err(NonPositivePulses(-3)),
+  )
+  assert_true(
+    (Ok(@pattern.EuclidRhythm(pulses=3, steps=0)) catch { e => Err(e) })
+    is Err(NonPositiveSteps(0)),
+  )
 }
 
 ///|
@@ -424,9 +433,13 @@ test "every(2, rev) on sequence — cycle 0 timing reversed, cycle 1 not" {
 }
 
 ///|
-test "Probability::new rejects values outside [0,1]" {
-  assert_eq(@pattern.Probability::new(-0.5), None)
-  assert_eq(@pattern.Probability::new(2.0), None)
+test "Probability rejects values outside [0,1]" {
+  assert_true(
+    (Ok(@pattern.Probability(-0.5)) catch { e => Err(e) }) is Err(OutOfRange(_)),
+  )
+  assert_true(
+    (Ok(@pattern.Probability(2.0)) catch { e => Err(e) }) is Err(OutOfRange(_)),
+  )
 }
 
 ///|
@@ -453,30 +466,19 @@ test "filter_map: preserves event timing (whole and part spans unchanged)" {
 }
 
 ///|
-test "EuclidRhythm::new normalizes rotation without Int32 overflow" {
+test "EuclidRhythm normalizes rotation without Int32 overflow" {
   let max_steps = 2147483647
   let min_rot = -2147483648
-  match @pattern.EuclidRhythm::new(pulses=1, steps=max_steps, rotation=1) {
-    Some(r) => {
-      assert_eq(r.pulses(), 1)
-      assert_eq(r.steps(), max_steps)
-      assert_eq(r.rotation(), 1)
-    }
-    None => fail("expected Some for max_steps with rotation=1")
-  }
-  match @pattern.EuclidRhythm::new(pulses=1, steps=max_steps, rotation=-1) {
-    Some(r) => assert_eq(r.rotation(), max_steps - 1)
-    None => fail("expected Some for max_steps with rotation=-1")
-  }
-  match
-    @pattern.EuclidRhythm::new(pulses=1, steps=max_steps, rotation=min_rot) {
-    Some(r) => assert_eq(r.rotation(), max_steps - 1)
-    None => fail("expected Some for max_steps with rotation=Int32::min_value")
-  }
-  match @pattern.EuclidRhythm::new(pulses=1, steps=1, rotation=min_rot) {
-    Some(r) => assert_eq(r.rotation(), 0)
-    None => fail("expected Some for steps=1 with rotation=Int32::min_value")
-  }
+  let r1 = @pattern.EuclidRhythm(pulses=1, steps=max_steps, rotation=1)
+  assert_eq(r1.pulses(), 1)
+  assert_eq(r1.steps(), max_steps)
+  assert_eq(r1.rotation(), 1)
+  let r2 = @pattern.EuclidRhythm(pulses=1, steps=max_steps, rotation=-1)
+  assert_eq(r2.rotation(), max_steps - 1)
+  let r3 = @pattern.EuclidRhythm(pulses=1, steps=max_steps, rotation=min_rot)
+  assert_eq(r3.rotation(), max_steps - 1)
+  let r4 = @pattern.EuclidRhythm(pulses=1, steps=1, rotation=min_rot)
+  assert_eq(r4.rotation(), 0)
   // Negative rotation wraps identically to positive equivalent in onsets()
   let pa = @pattern.Pat::pure(1).euclid(rhythm(3, 8, rotation=-1))
   let pb = @pattern.Pat::pure(1).euclid(rhythm(3, 8, rotation=7))

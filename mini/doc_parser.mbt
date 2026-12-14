@@ -104,9 +104,7 @@ fn mini_doc_id_fragment(value : String) -> String {
 }
 
 ///|
-fn MiniDocBuilder::MiniDocBuilder(
-  origins~ : SourceMap? = None,
-) -> MiniDocBuilder {
+fn MiniDocBuilder::with_origins(origins : SourceMap?) -> MiniDocBuilder {
   {
     counters: Map([]),
     origins,
@@ -131,8 +129,8 @@ fn MiniDocBuilder::source_frame_at(
 
 ///|
 /// Create a mini `PatternDoc` semantic builder for external frontends.
-pub fn MiniDocBuilder::new() -> MiniDocBuilder {
-  MiniDocBuilder()
+pub fn MiniDocBuilder::MiniDocBuilder() -> MiniDocBuilder {
+  MiniDocBuilder::with_origins(None)
 }
 
 ///|
@@ -1062,4 +1060,4 @@ type ScoreDoc = @pattern.PatternDoc[@score.ScoreEvent]
 
 ///|
 /// The chance a notation `?` drops each event.
-let notation_drop : @pattern.Probability = @pattern.Probability::new(0.5).unwrap()
+let notation_drop : @pattern.Probability = try! @pattern.Probability(0.5)

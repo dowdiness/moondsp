@@ -7,7 +7,7 @@ fn pid(value : String) -> @identity.PatternNodeId {
 
 ///|
 fn scale(num : Int64, den : Int64) -> @pattern.TimeScale {
-  @pattern.TimeScale::new(@time.Rational(num, den)).unwrap()
+  try! @pattern.TimeScale(@time.Rational(num, den))
 }
 
 ///|
@@ -26,17 +26,17 @@ fn rhythm(
   steps : Int32,
   rotation~ : Int32 = 0,
 ) -> @pattern.EuclidRhythm {
-  @pattern.EuclidRhythm::new(pulses~, steps~, rotation~).unwrap()
+  try! @pattern.EuclidRhythm(pulses~, steps~, rotation~)
 }
 
 ///|
 fn chance(value : Double) -> @pattern.Probability {
-  @pattern.Probability::new(value).unwrap()
+  try! @pattern.Probability(value)
 }
 
 ///|
 fn[A] weighted(slots : Array[(A, Int32)]) -> @pattern.WeightedSlots[A] {
-  @pattern.WeightedSlots::new(slots).unwrap()
+  try! @pattern.WeightedSlots(slots)
 }
 
 ///|
@@ -344,7 +344,7 @@ test "PatternLoweringCache reuses unchanged child after pattern edit" {
   let base = unwrap_doc(() => {
     @pattern.PatternDoc::sequence(id=pid("seq"), docs=[left, right])
   })
-  let cache : @pattern.PatternLoweringCache[@pattern.ControlMap] = @pattern.PatternLoweringCache::new()
+  let cache : @pattern.PatternLoweringCache[@pattern.ControlMap] = @pattern.PatternLoweringCache()
   ignore(unwrap_snapshot(() => base.lower_with_cache(cache)))
   inspect(cache.hit_count(), content="0")
   inspect(cache.miss_count(), content="3")
@@ -374,7 +374,7 @@ test "PatternLoweringCache reuses unchanged child after pattern edit" {
 test "PatternLoweringCache does not reuse fresh doc with same id and revision" {
   let first = @pattern.PatternDoc::pure(id=pid("leaf"), value=n(1))
   let second = @pattern.PatternDoc::pure(id=pid("leaf"), value=n(2))
-  let cache : @pattern.PatternLoweringCache[@pattern.ControlMap] = @pattern.PatternLoweringCache::new()
+  let cache : @pattern.PatternLoweringCache[@pattern.ControlMap] = @pattern.PatternLoweringCache()
   let first_snapshot = unwrap_snapshot(() => first.lower_with_cache(cache))
   @debug.assert_eq(first_snapshot.query(doc_span(0, 1, 1, 1))[0].value, n(1))
   cache.reset_stats()
@@ -398,7 +398,7 @@ test "PatternLoweringCache does not reuse divergent replacements" {
   let second = unwrap_doc(() => {
     base.replace_with_pure(id=pid("left"), value=n(4))
   })
-  let cache : @pattern.PatternLoweringCache[@pattern.ControlMap] = @pattern.PatternLoweringCache::new()
+  let cache : @pattern.PatternLoweringCache[@pattern.ControlMap] = @pattern.PatternLoweringCache()
   let first_snapshot = unwrap_snapshot(() => first.lower_with_cache(cache))
   let first_events = first_snapshot.query(doc_span(0, 1, 1, 1))
   @debug.assert_eq(first_events[0].value, n(3))
@@ -938,7 +938,7 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
     with_ctrl(
       once(Some(@time.Rational::from_int(1))).slow(
         id=id("slow4"),
-        factor=@pattern.TimeScale::new(@time.Rational::from_int(4)).unwrap(),
+        factor=@pattern.TimeScale(@time.Rational::from_int(4)),
       ),
     ),
   )
@@ -949,7 +949,7 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
     with_ctrl(
       once(Some(@time.Rational::from_int(1))).fast(
         id=id("fast2"),
-        factor=@pattern.TimeScale::new(@time.Rational::from_int(2)).unwrap(),
+        factor=@pattern.TimeScale(@time.Rational::from_int(2)),
       ),
     ),
   )
@@ -969,7 +969,7 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
     with_ctrl(
       once(Some(@time.Rational::from_int(1))).fast(
         id=id("fast2"),
-        factor=@pattern.TimeScale::new(@time.Rational::from_int(2)).unwrap(),
+        factor=@pattern.TimeScale(@time.Rational::from_int(2)),
       ),
     ).rev(id=id("rev")),
   )
@@ -1006,7 +1006,7 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
   let delayed_snap = (try! with_ctrl(
     once(Some(@time.Rational::from_int(1))).slow(
       id=id("slow4"),
-      factor=@pattern.TimeScale::new(@time.Rational::from_int(4)).unwrap(),
+      factor=@pattern.TimeScale(@time.Rational::from_int(4)),
     ),
   ).lower_tracked()).entered(@time.Rational::from_int(2))
   @debug.assert_eq(
@@ -1020,7 +1020,7 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
     key=Gain,
     f=(t, _) => t - t.floor(),
     signature="saw",
-    period=@pattern.Period::new(@time.Rational::from_int(2)),
+    period=Some(@pattern.Period(@time.Rational::from_int(2))),
   )
   let mixed_doc = try! @pattern.PatternDoc::merge_control(
     id=id("outer"),
@@ -1031,7 +1031,7 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
     ),
     right=once(Some(@time.Rational::from_int(1))).slow(
       id=id("slow4"),
-      factor=@pattern.TimeScale::new(@time.Rational::from_int(4)).unwrap(),
+      factor=@pattern.TimeScale(@time.Rational::from_int(4)),
     ),
   )
   let mixed_traces = (try! mixed_doc.lower_tracked()).control_traces(atom)
@@ -1041,7 +1041,7 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
   @debug.assert_eq(mixed.change_end(), Some(@time.Rational::from_int(4)))
   @debug.assert_eq(
     mixed.tail_period(),
-    @pattern.Period::new(@time.Rational::from_int(2)),
+    Some(@pattern.Period(@time.Rational::from_int(2))),
   )
 
   // Purely periodic signal has no change_end.
@@ -1052,19 +1052,19 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
         key=Gain,
         f=(t, _) => t - t.floor(),
         signature="saw",
-        period=@pattern.Period::new(@time.Rational::from_int(4)),
+        period=Some(@pattern.Period(@time.Rational::from_int(4))),
         source=Some(atom),
       ),
     ),
   )
   @debug.assert_eq(
     pure_periodic.period(),
-    @pattern.Period::new(@time.Rational::from_int(4)),
+    Some(@pattern.Period(@time.Rational::from_int(4))),
   )
   @debug.assert_eq(pure_periodic.change_end(), None)
   @debug.assert_eq(
     pure_periodic.tail_period(),
-    @pattern.Period::new(@time.Rational::from_int(4)),
+    Some(@pattern.Period(@time.Rational::from_int(4))),
   )
   // Negative ends through rev and sequence stay exact under outer late shifts.
   let rev_early_late = (try! with_ctrl(once(Some(@time.Rational::from_int(1))))
@@ -1117,7 +1117,7 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
       n=@time.CycleCount(2000),
       transformed=huge_base.fast(
         id=id("huge_every_fast"),
-        factor=@pattern.TimeScale::new(@time.Rational::from_int(2)).unwrap(),
+        factor=@pattern.TimeScale(@time.Rational::from_int(2)),
       ),
     ),
   )

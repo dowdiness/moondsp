@@ -46,11 +46,7 @@ test "the probe records the deepest nesting and the largest queried time" {
   ignore(take_query_reach())
   ignore(stack([Pat::pure(1), Pat::pure(2)]).query(whole))
   assert_eq(take_query_reach(), (2, 3L))
-  ignore(
-    Pat::pure(1)
-    .fast(TimeScale::new(@time.Rational(5L, 1L)).unwrap())
-    .query(whole),
-  )
+  ignore(Pat::pure(1).fast(TimeScale(@time.Rational(5L, 1L))).query(whole))
   // `[0, 1/3)` five times faster is `[0, 5/3)`.
   assert_eq(take_query_reach().1, 5L)
 }

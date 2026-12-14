@@ -573,14 +573,16 @@ fn[W] NotationParser::parse_step(
         guard written.steps <= EUCLIDEAN_STEP_LIMIT else {
           raise OverLimit(EuclideanSteps)
         }
-        Euclid(
-          @pattern.EuclidRhythm::new(
+        let rhythm : @pattern.EuclidRhythm? = Some(
+          @pattern.EuclidRhythm(
             pulses=written.pulses,
             steps=written.steps,
             rotation=written.rotation,
           ),
-          written~,
-        )
+        ) catch {
+          _ => None
+        }
+        Euclid(rhythm, written~)
       }
       '*' => Repeat(cursor.read_positive_count())
       '/' => Slow(cursor.read_positive_count())
@@ -852,13 +854,13 @@ fn NotationCursor::read_relative_duration(
       at_pos, "Write the relative duration after '@'. Use @2 for twice the length of an unweighted step.",
     )
   }
-  guard @pattern.SlotWeight::new(weight) is Some(weight) else {
-    raise self.mistake(
-      at_pos,
-      "'@' requires a positive integer from 1 to \{@pattern.SLOT_WEIGHT_LIMIT}",
-    )
+  @pattern.SlotWeight(weight) catch {
+    _ =>
+      raise self.mistake(
+        at_pos,
+        "'@' requires a positive integer from 1 to \{@pattern.SLOT_WEIGHT_LIMIT}",
+      )
   }
-  weight
 }
 
 ///|

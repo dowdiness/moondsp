@@ -19,7 +19,7 @@ fn last_good_accepted_revision(
 
 ///|
 test "loom mini last-good: accepted_doc retains last good across a parse error" {
-  let projection = LoomMiniAtomProjection::new("s(\"bd sd\")")
+  let projection = LoomMiniAtomProjection("s(\"bd sd\")")
   // A successful first parse is accepted; the accepted revision tracks current.
   let first_rev = projection_boundary_doc(projection.parse_doc()).revision()
   if last_good_accepted_revision(projection) != Some(first_rev) {
@@ -64,7 +64,7 @@ test "loom mini last-good: accepted_doc is None before any successful parse" {
   // A projection whose very first parse fails has accepted nothing yet: the
   // accepted channel reports None — not the last-good of some earlier success
   // (there is none), and not an abort.
-  let projection = LoomMiniAtomProjection::new("s(\"bd sd")
+  let projection = LoomMiniAtomProjection("s(\"bd sd")
   guard projection.parse_doc() is Err(_) else {
     abort("expected malformed initial source to fail the first parse")
   }

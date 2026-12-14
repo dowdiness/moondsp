@@ -1502,8 +1502,8 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       let right : CompiledPattern[ControlMap, Unit] = lower_pattern_node_cached(
         provider.nodes,
         provider.root,
-        CompiledCache::new(),
-        CompiledCache::new(),
+        CompiledCache(),
+        CompiledCache(),
         Map([]),
         End,
       )
@@ -1569,8 +1569,8 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       let right : CompiledPattern[ControlMap, Unit] = lower_pattern_node_cached(
         provider.nodes,
         provider.root,
-        CompiledCache::new(),
-        CompiledCache::new(),
+        CompiledCache(),
+        CompiledCache(),
         Map([]),
         End,
       )
@@ -2171,7 +2171,7 @@ priv struct CompiledCache[A, O] {
 }
 
 ///|
-fn[A, O] CompiledCache::new() -> CompiledCache[A, O] {
+fn[A, O] CompiledCache::CompiledCache() -> CompiledCache[A, O] {
   { entries: {}, hits: 0, misses: 0, }
 }
 
@@ -2284,8 +2284,10 @@ pub struct PatternLoweringCache[A] {
 }
 
 ///|
-pub fn[A] PatternLoweringCache::new() -> PatternLoweringCache[A] {
-  { untracked: CompiledCache::new(), tracked: CompiledCache::new(), }
+pub fn[A] PatternLoweringCache::PatternLoweringCache() -> PatternLoweringCache[
+  A,
+] {
+  { untracked: CompiledCache(), tracked: CompiledCache(), }
 }
 
 ///|
@@ -2537,7 +2539,7 @@ pub fn[A] TrackedPatternSnapshot::as_snapshot(
 ///|
 pub fn[A : WithControls] PatternDoc::lower_tracked(
   self : PatternDoc[A],
-  cache~ : PatternLoweringCache[A] = PatternLoweringCache::new(),
+  cache~ : PatternLoweringCache[A] = PatternLoweringCache(),
 ) -> TrackedPatternSnapshot[A] raise PatternDocError {
   let compiled = lower_pattern_node_cached(
     self.nodes,
@@ -2838,7 +2840,7 @@ pub fn[A] PatternDoc::node_revision(
 pub fn[A : WithControls] PatternDoc::lower(
   self : PatternDoc[A],
 ) -> UntrackedPatternSnapshot[A] raise PatternDocError {
-  self.lower_with_cache(PatternLoweringCache::new())
+  self.lower_with_cache(PatternLoweringCache())
 }
 
 ///|
@@ -2848,8 +2850,8 @@ fn[A] PatternDoc::values(self : PatternDoc[A]) -> Pat[A] raise PatternDocError {
   let compiled : CompiledPattern[A, Unit] = lower_pattern_node_cached(
     self.nodes,
     self.root,
-    CompiledCache::new(),
-    CompiledCache::new(),
+    CompiledCache(),
+    CompiledCache(),
     {},
     End,
   )

@@ -202,7 +202,7 @@ Parse each parameter where the value enters, before using it in a pattern.
 ```mbt nocheck
 ///|
 let twice = pat.fast(
-  @pattern.TimeScale::new(@time.Rational::from_int(2)).unwrap(),
+  @pattern.TimeScale(@time.Rational::from_int(2)),
 )
 ```
 

@@ -440,7 +440,7 @@ test "parse pan method is overridden by jux outer pan" {
 
 ///|
 test "MiniDocBuilder::note_atom rejects invalid note text" {
-  let builder = @mini.MiniDocBuilder::new()
+  let builder = @mini.MiniDocBuilder()
   assert_builder_result_error(
     builder.note_atom(pid("mini:note:bad:0"), ""),
     "invalid note: '' is not a number or note name",
@@ -457,15 +457,13 @@ test "MiniDocBuilder::note_atom rejects invalid note text" {
 
 ///|
 test "MiniDocBuilder transforms documents it did not build" {
-  let builder = @mini.MiniDocBuilder::new()
+  let builder = @mini.MiniDocBuilder()
   let parsed = @mini.parse_doc("note(\"60 62\")")
   let own = builder.note_atom(pid("mini:note:64:0"), "64").unwrap()
   let fast = builder
-    .fast(parsed, @pattern.TimeScale::new(@time.Rational::from_int(2)).unwrap())
+    .fast(parsed, @pattern.TimeScale(@time.Rational::from_int(2)))
     .unwrap()
-  let dropped = builder
-    .degrade(fast, @pattern.Probability::new(0.5).unwrap())
-    .unwrap()
+  let dropped = builder.degrade(fast, @pattern.Probability(0.5)).unwrap()
   let doc = builder.sequence([dropped, own]).unwrap()
   assert_true(doc.lower().pat().entries().length() > 0)
 }

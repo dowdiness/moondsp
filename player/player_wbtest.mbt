@@ -106,7 +106,7 @@ fn test_player(
     sample_rate=@moondsp.SampleRate(sample_rate),
     block_size~,
   )
-  let sounds = Sounds::new(
+  let sounds = Sounds(
     drum=test_drum,
     instrument=i => test_voice(i).to_patch(),
     sampler=() => default_test_sampler.to_patch(),
@@ -295,7 +295,7 @@ test "a player counts the non-finite samples its voices' graphs replaced" {
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  let sounds = Sounds::new(drum=test_drum, instrument=_ => instrument(), sampler=() => {
+  let sounds = Sounds(drum=test_drum, instrument=_ => instrument(), sampler=() => {
     default_test_sampler.to_patch()
   })
   let player = Player(ctx, sounds)
@@ -467,7 +467,7 @@ fn rendered_with(
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  let sounds = Sounds::new(drum=test_drum, instrument=_ => instrument(), sampler=() => {
+  let sounds = Sounds(drum=test_drum, instrument=_ => instrument(), sampler=() => {
     default_test_sampler.to_patch()
   })
   let player = Player(ctx, sounds)
@@ -576,13 +576,13 @@ fn setup_error(
 }
 
 ///|
-/// What `Sounds::new` raised, if it raised, with the test drums, `sampler` and `instrument`.
+/// What `Sounds` raised, if it raised, with the test drums, `sampler` and `instrument`.
 fn sounds_error(
   instrument : (@sound.Instrument) -> VoicePatch raise VoicePatchError,
   sampler~ : SamplerVoice = default_test_sampler,
 ) -> SoundsError? {
   ignore(
-    Sounds::new(drum=test_drum, instrument~, sampler=() => sampler.to_patch()) catch {
+    Sounds(drum=test_drum, instrument~, sampler=() => sampler.to_patch()) catch {
       error => return Some(error)
     },
   )
@@ -592,7 +592,7 @@ fn sounds_error(
 ///|
 test "a player names the instrument whose template makes no pool, apart from the format" {
   let bass = @sound.Instrument::all()[1]
-  let valid_sounds = Sounds::new(
+  let valid_sounds = Sounds(
     drum=test_drum,
     instrument=i => test_voice(i).to_patch(),
     sampler=() => default_test_sampler.to_patch(),
@@ -603,12 +603,12 @@ test "a player names the instrument whose template makes no pool, apart from the
     let env = b.adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3)
     b.sine(b.constant(440.0)).shaped_by(env)
   })
-  let ungated_sounds = Sounds::new(
+  let ungated_sounds = Sounds(
     drum=test_drum,
     instrument=i => {
       let template = test_voice(i).to_patch()
       if i == bass {
-        VoicePatch::new(ungated, voices=template.voices())
+        VoicePatch(ungated, voices=template.voices())
       } else {
         template
       }
@@ -627,7 +627,7 @@ test "a player names the instrument whose template makes no pool, apart from the
 }
 
 ///|
-test "Sounds::new parses voice parameters and rejects invalid fields or non-positive polyphony up front" {
+test "Sounds parses voice parameters and rejects invalid fields or non-positive polyphony up front" {
   let bass = @sound.Instrument::all()[1]
   let only_bass = (change : (NoteVoice) -> NoteVoice) => {
     (i : @sound.Instrument) => {

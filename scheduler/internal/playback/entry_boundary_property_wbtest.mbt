@@ -44,7 +44,7 @@ test "an edit replaces an entry at its start or its first period boundary from n
         @time.Rational::from_int(1),
         @time.Rational(3L, 2L),
         @time.Rational::from_int(4),
-      ].map(p => @pattern.Period::new(p).unwrap())
+      ].map(p => try! @pattern.Period(p))
       let period = periods[(a & 0x7fffffff) % periods.length()]
       let start = quarter(b, 17)
       let origin = start - quarter(c, 9)

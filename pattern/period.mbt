@@ -1,5 +1,11 @@
 ///|
 #derive(Eq, Debug)
+pub(all) suberror InvalidPeriod {
+  NonPositive(@time.Rational)
+}
+
+///|
+#derive(Eq, Debug)
 pub struct Period {
   priv cycles : @time.Rational
 }
@@ -8,9 +14,9 @@ pub struct Period {
 pub const MAX_PERIOD : Int64 = 1024L
 
 ///|
-pub fn Period::new(cycles : @time.Rational) -> Period? {
-  guard cycles.num > 0L else { return None }
-  Some({ cycles, })
+pub fn Period::Period(cycles : @time.Rational) -> Period raise InvalidPeriod {
+  guard cycles.num > 0L else { raise NonPositive(cycles) }
+  { cycles, }
 }
 
 ///|

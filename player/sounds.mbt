@@ -74,7 +74,7 @@ pub struct VoicePatch {
 
 ///|
 /// Parse a validated `patch` and polyphony `voices` (>= 1) into a `VoicePatch`.
-pub fn VoicePatch::new(
+pub fn VoicePatch::VoicePatch(
   patch : @moondsp.Patch[@moondsp.Control],
   voices~ : Int32,
 ) -> VoicePatch raise VoicePatchError {
@@ -95,7 +95,7 @@ pub fn VoicePatch::build(
   let patch = @moondsp.Patch::build(build) catch {
     error => raise InvalidPatch(error)
   }
-  VoicePatch::new(patch, voices~)
+  VoicePatch(patch, voices~)
 }
 
 ///|
@@ -197,11 +197,11 @@ pub fn SamplerVoice::to_patch(
   }) catch {
     error => raise InvalidPatch(error)
   }
-  VoicePatch::new(patch, voices=self.voices)
+  VoicePatch(patch, voices=self.voices)
 }
 
 ///|
-/// Why `Sounds::new` refused a sound bank definition.
+/// Why `Sounds` refused a sound bank definition.
 #derive(Eq, Debug)
 pub suberror SoundsError {
   /// A drum's voice patch failed to build.
@@ -259,7 +259,7 @@ pub struct Sounds {
 ///|
 /// Parse all drums, instruments, and the sampler once into a total `Sounds`
 /// bank. Raises `SoundsError` naming the exact sound that failed.
-pub fn Sounds::new(
+pub fn Sounds::Sounds(
   drum~ : (@sound.Drum) -> VoicePatch raise VoicePatchError,
   instrument~ : (@sound.Instrument) -> VoicePatch raise VoicePatchError,
   sampler~ : () -> VoicePatch raise VoicePatchError,

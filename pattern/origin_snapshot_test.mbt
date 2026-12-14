@@ -262,7 +262,7 @@ test "nested reference bindings are immutable outer to inner and distinct per us
 
 ///|
 test "same music refreshes origins through reused cache without changing entry identity" {
-  let cache : @pattern.PatternLoweringCache[@pattern.ControlMap] = @pattern.PatternLoweringCache::new()
+  let cache : @pattern.PatternLoweringCache[@pattern.ControlMap] = @pattern.PatternLoweringCache()
   let before_doc = resolved_use("use", origin_note("atom", 1L, 60.0), 3L, 4L)
   let after_doc = resolved_use("use", origin_note("atom", 2L, 60.0), 3L, 5L)
   // Populate the untracked specialization first; tracked compilation must not reuse it.
@@ -309,7 +309,7 @@ test "same music refreshes origins through reused cache without changing entry i
 
 ///|
 test "exact lowering rejects missing attribution before returning a snapshot" {
-  let cache : @pattern.PatternLoweringCache[@pattern.ControlMap] = @pattern.PatternLoweringCache::new()
+  let cache : @pattern.PatternLoweringCache[@pattern.ControlMap] = @pattern.PatternLoweringCache()
   let runtime = @pattern.PatternDoc::pure(id=pid("runtime"), value=n(1))
   ignore(runtime.lower_with_cache(cache))
   let missing_atom = try {
@@ -369,7 +369,7 @@ test "exact lowering rejects missing attribution before returning a snapshot" {
 
 ///|
 test "prepared reference contexts outlive cache clearing before their first query" {
-  let cache : @pattern.PatternLoweringCache[@pattern.ControlMap] = @pattern.PatternLoweringCache::new()
+  let cache : @pattern.PatternLoweringCache[@pattern.ControlMap] = @pattern.PatternLoweringCache()
   let definition = resolved_use("inner", origin_note("atom", 1L, 60.0), 3L, 4L)
   let standalone = definition.lower_tracked(cache~)
   let left = resolved_use("left", definition, 5L, 6L)
@@ -402,7 +402,7 @@ test "prepared reference contexts outlive cache clearing before their first quer
 
 ///|
 test "origin cache retains full witnesses when binding serials coincide" {
-  let cache : @pattern.PatternLoweringCache[@pattern.ControlMap] = @pattern.PatternLoweringCache::new()
+  let cache : @pattern.PatternLoweringCache[@pattern.ControlMap] = @pattern.PatternLoweringCache()
   let definition = origin_note("atom", 1L, 60.0)
   let uses = [
     resolved_use("first", definition, 10L, 7L),

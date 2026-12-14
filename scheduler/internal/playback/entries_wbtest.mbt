@@ -686,7 +686,7 @@ test "a layer added while playing starts its fade where it enters" {
 ///|
 /// The positive whole time scale `n`.
 fn scale(n : Int32) -> @pattern.TimeScale {
-  @pattern.TimeScale::new(@time.Rational::from_int(n)).unwrap()
+  try! @pattern.TimeScale(@time.Rational::from_int(n))
 }
 
 ///|
@@ -758,9 +758,9 @@ fn delays_stay_whole_periods(
   let mut now = @time.Rational::from_int(0)
   for edit in edits {
     let (cycles, steps, wait) = edit
-    let period = @pattern.TimeScale::new(
+    let period = @pattern.TimeScale(
       @time.Rational(cycles.to_int64(), steps.to_int64()),
-    ).unwrap()
+    )
     state.queue(
       score([
         material("a", 60 + cycles, 1).slow(
@@ -888,12 +888,12 @@ test "prop: an occurrence moved after any earlier edit plays from its new start 
 ///|
 test "next_boundary returns None instead of wrapping when Rational arithmetic overflows" {
   let max_val = 9223372036854775807L
-  let period = @pattern.Period::new(@time.Rational(1000L, 1L)).unwrap()
+  let period = @pattern.Period(@time.Rational(1000L, 1L))
   let origin = @time.Rational(max_val - 10L, 1L)
   let now = @time.Rational(max_val - 5L, 1L)
   assert_eq(next_boundary(zero, origin, period, now), None)
   // Overflow when computing relative = (now - origin) / period with coprime large denominators
-  let frac_period = @pattern.Period::new(@time.Rational(1L, 4294967291L)).unwrap()
+  let frac_period = @pattern.Period(@time.Rational(1L, 4294967291L))
   let frac_now = @time.Rational(4294967279L, 1L)
   assert_eq(next_boundary(zero, zero, frac_period, frac_now), None)
 }

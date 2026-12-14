@@ -170,7 +170,7 @@ pub fn[K : Eq] PatchRuntime::swap(
   if crossfade_samples == 0 {
     self.swap_state = Some(Cut(pending))
   } else {
-    let crossfader = @staging.Crossfader::new(
+    let crossfader = @staging.Crossfader(
       active.raw,
       pending.raw,
       length=crossfade_samples,

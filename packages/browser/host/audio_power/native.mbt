@@ -169,8 +169,13 @@ extern "js" fn call_setup(
   #| }
 
 ///|
-extern "js" fn NativeDeferred::new() -> NativeDeferred =
+extern "js" fn make_native_deferred() -> NativeDeferred =
   #| () => { let resolve, reject; const promise = new Promise((a,b) => { resolve=a; reject=b; }); return { promise, resolve, reject }; }
+
+///|
+fn NativeDeferred::NativeDeferred() -> NativeDeferred {
+  make_native_deferred()
+}
 
 ///|
 extern "js" fn NativeDeferred::promise(

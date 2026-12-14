@@ -137,7 +137,7 @@ fn projection_boundary_assert_ids_equal(
 
 ///|
 fn projection_boundary_assert_matches_mini_doc(input : String) -> Unit {
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   let loom_doc = projection_boundary_doc(projection.parse_doc())
   let mini_doc = projection_boundary_doc(@mini.parse_doc(input))
   if loom_doc.root().value() != mini_doc.root().value() {
@@ -235,7 +235,7 @@ fn projection_boundary_assert_control_method_matches_mini(
   expected_root : String,
   expected_controls : Array[(String, Double)],
 ) -> Unit {
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   let loom_doc = projection_boundary_doc(projection.parse_doc())
   let mini_doc = projection_boundary_doc(@mini.parse_doc(input))
   if loom_doc.root().value() != mini_doc.root().value() {
@@ -301,9 +301,9 @@ fn projection_boundary_assert_control_method_cache_reused_after_edit(
   edited : String,
   edit : @core.Edit,
 ) -> Unit {
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   let initial_doc = projection_boundary_doc(projection.parse_doc())
-  let cache : @pattern.PatternLoweringCache = @pattern.PatternLoweringCache::new()
+  let cache : @pattern.PatternLoweringCache = @pattern.PatternLoweringCache()
   ignore(projection_boundary_snapshot(try? initial_doc.lower_with_cache(cache)))
   cache.reset_stats()
   projection.apply_edit(edit, edited)
@@ -330,7 +330,7 @@ fn projection_boundary_ids_after_edit(
   old_end~ : Int,
   new_end~ : Int,
 ) -> Array[String] {
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   ignore(projection_boundary_doc(projection.parse_doc()))
   projection.apply_edit(edit, edited)
   let loom_doc = projection_boundary_doc(projection.parse_doc())
@@ -352,7 +352,7 @@ fn projection_boundary_ids_after_edit(
 
 ///|
 test "loom set_source uses source-diff fallback for atom identity" {
-  let projection = LoomMiniAtomProjection::new("s(\"bd sd bd\")")
+  let projection = LoomMiniAtomProjection("s(\"bd sd bd\")")
   ignore(projection_boundary_doc(projection.parse_doc()))
   projection.set_source("s(\"bd sd bd bd\")")
   let ids = projection_boundary_leaf_ids_from_doc(
@@ -447,7 +447,7 @@ fn projection_boundary_assert_provenance_matrix_row(
     edited_diagnostics.length(),
     row.edited_diagnostics,
   )
-  let projection = LoomMiniAtomProjection::new(row.initial)
+  let projection = LoomMiniAtomProjection(row.initial)
   ignore(projection_boundary_doc(projection.parse_doc()))
   projection.apply_edit(row.edit, row.edited)
   let loom_doc = projection_boundary_doc(projection.parse_doc())
@@ -526,7 +526,7 @@ fn projection_boundary_assert_recovery_matrix_row(
     recovered_diagnostics.length(),
     0,
   )
-  let projection = LoomMiniAtomProjection::new(row.initial)
+  let projection = LoomMiniAtomProjection(row.initial)
   ignore(projection_boundary_doc(projection.parse_doc()))
   projection.apply_edit(row.malformed_edit, row.malformed)
   match projection.parse_doc() {
@@ -625,7 +625,7 @@ fn projection_boundary_assert_semantic_recovery_matrix_row(
     recovered_diagnostics.length(),
     0,
   )
-  let projection = LoomMiniAtomProjection::new(row.initial)
+  let projection = LoomMiniAtomProjection(row.initial)
   ignore(projection_boundary_doc(projection.parse_doc()))
   projection.apply_edit(row.malformed_edit, row.malformed)
   match projection.parse_doc() {
@@ -1129,7 +1129,7 @@ test "loom semantic recovery matrix row covers projection-only failure" {
 ///|
 test "loom atom projection matches mini PatternDoc for duplicate sound atoms" {
   let input = "s(\"bd sd bd\")"
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   let loom_doc = projection_boundary_doc(projection.parse_doc())
   let mini_doc = projection_boundary_doc(@mini.parse_doc(input))
   @debug.assert_eq(loom_doc.root().value(), mini_doc.root().value())
@@ -1157,7 +1157,7 @@ test "loom atom projection matches mini PatternDoc for duplicate sound atoms" {
 ///|
 test "loom atom projection matches mini PatternDoc for plain stack" {
   let input = "stack(s(\"bd\"), note(\"60\"))"
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   let loom_doc = projection_boundary_doc(projection.parse_doc())
   let mini_doc = projection_boundary_doc(@mini.parse_doc(input))
   @debug.assert_eq(loom_doc.root().value(), mini_doc.root().value())
@@ -1177,7 +1177,7 @@ test "loom atom projection matches mini PatternDoc for plain stack" {
 // parity guards that fix.
 test "loom atom projection matches mini PatternDoc and events for method-chained stack args" {
   let input = "stack(s(\"bd\").fast(2), note(\"60\").rev())"
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   let loom_doc = projection_boundary_doc(projection.parse_doc())
   let mini_doc = projection_boundary_doc(@mini.parse_doc(input))
   @debug.assert_eq(loom_doc.root().value(), mini_doc.root().value())
@@ -1205,7 +1205,7 @@ test "loom atom projection matches mini for three-argument stack" {
 // timing, so value-event parity (not just ids) guards the attachment.
 test "loom atom projection matches mini for method-chained stack arg with slow" {
   let input = "stack(s(\"bd\").slow(4), note(\"60\"))"
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   let loom_doc = projection_boundary_doc(projection.parse_doc())
   let mini_doc = projection_boundary_doc(@mini.parse_doc(input))
   @debug.assert_eq(loom_doc.root().value(), mini_doc.root().value())
@@ -1235,7 +1235,7 @@ test "loom rejects trailing-comma stack at the diagnostics gate, not the collect
   let input = "stack(s(\"bd\"),)"
   let (_cst, diagnostics) = try! parse_cst(input)
   inspect(diagnostics.length() > 0, content="true")
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   match projection.parse_doc() {
     Err(msg) => inspect(msg, content="loom mini syntax has diagnostics")
     Ok(_) => abort("expected trailing-comma stack loom projection to fail")
@@ -1256,7 +1256,7 @@ test "known edge case: empty notation is CST-only recovery, projection rejects l
   let input = "s(\"\")"
   let (_cst, diagnostics) = try! parse_cst(input)
   inspect(diagnostics.length(), content="0")
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   match projection.parse_doc() {
     Err(msg) =>
       inspect(msg, content="loom atom projection expected at least one atom")
@@ -1277,7 +1277,7 @@ test "known edge case: trailing comma is CST-only recovery, projection rejects l
   let input = "s(\"bd,\")"
   let (_cst, diagnostics) = try! parse_cst(input)
   inspect(diagnostics.length(), content="0")
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   match projection.parse_doc() {
     Err(msg) =>
       inspect(msg, content="loom atom projection expected at least one atom")
@@ -1301,7 +1301,7 @@ test "known edge case: unterminated bracket has bounded CST recovery and rejects
   let (_cst, diagnostics) = try! parse_cst(input)
   inspect(diagnostics.length() > 0, content="true")
   inspect(diagnostics.length() <= 64, content="true")
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   match projection.parse_doc() {
     Err(msg) => inspect(msg, content="loom mini syntax has diagnostics")
     Ok(_) => abort("expected unterminated-bracket loom projection to fail")
@@ -1322,7 +1322,7 @@ test "known edge case: digit-start sound atom projection rejects like production
   let input = "s(\"2bd\")"
   let (_cst, diagnostics) = try! parse_cst(input)
   inspect(diagnostics.length(), content="0")
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   match projection.parse_doc() {
     Err(msg) => inspect(msg, content="loom atom projection expected sound name")
     Ok(_) => abort("expected digit-start loom projection to fail")
@@ -1339,7 +1339,7 @@ test "loom atom projection rejects numeric sound atom instead of dropping it" {
   let input = "s(\"2 bd\")"
   let (_cst, diagnostics) = try! parse_cst(input)
   inspect(diagnostics.length(), content="0")
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   match projection.parse_doc() {
     Err(msg) => inspect(msg, content="loom atom projection expected sound name")
     Ok(_) => abort("expected numeric sound atom projection to fail")
@@ -1356,7 +1356,7 @@ test "loom atom projection rejects identifier note atom instead of dropping it" 
   let input = "note(\"bd 60\")"
   let (_cst, diagnostics) = try! parse_cst(input)
   inspect(diagnostics.length(), content="0")
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   match projection.parse_doc() {
     Err(msg) =>
       inspect(msg, content="loom atom projection expected note number")
@@ -1393,7 +1393,7 @@ test "loom atom projection matches mini PatternDoc for dollar stack callback var
 ///|
 test "loom atom projection rejects same-line dollar stack marker like mini" {
   let input = "$: s(\"bd\") $: note(\"60\")"
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   match projection.parse_doc() {
     Ok(_) => abort("expected loom projection to reject same-line $: marker")
     Err(_) => ()
@@ -1425,7 +1425,7 @@ test "loom atom projection matches mini PatternDoc after dollar stack line inser
 ///|
 test "loom atom projection matches mini PatternDoc for fast method" {
   let input = "s(\"bd sd\").fast(2)"
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   let loom_doc = projection_boundary_doc(projection.parse_doc())
   let mini_doc = projection_boundary_doc(@mini.parse_doc(input))
   @debug.assert_eq(loom_doc.root().value(), mini_doc.root().value())
@@ -1438,7 +1438,7 @@ test "loom atom projection matches mini PatternDoc for fast method" {
 ///|
 test "loom atom projection matches mini PatternDoc for slow method" {
   let input = "s(\"bd sd\").slow(2)"
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   let loom_doc = projection_boundary_doc(projection.parse_doc())
   let mini_doc = projection_boundary_doc(@mini.parse_doc(input))
   @debug.assert_eq(loom_doc.root().value(), mini_doc.root().value())
@@ -1451,7 +1451,7 @@ test "loom atom projection matches mini PatternDoc for slow method" {
 ///|
 test "loom atom projection matches mini PatternDoc for rev method" {
   let input = "s(\"bd sd hh\").rev()"
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   let loom_doc = projection_boundary_doc(projection.parse_doc())
   let mini_doc = projection_boundary_doc(@mini.parse_doc(input))
   @debug.assert_eq(loom_doc.root().value(), mini_doc.root().value())
@@ -1527,7 +1527,7 @@ test "loom atom projection matches mini PatternDoc for every slow callback metho
 ///|
 test "loom atom projection matches mini PatternDoc for chained root methods" {
   let input = "s(\"bd sd\").fast(2).rev().slow(3)"
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   let loom_doc = projection_boundary_doc(projection.parse_doc())
   let mini_doc = projection_boundary_doc(@mini.parse_doc(input))
   @debug.assert_eq(loom_doc.root().value(), mini_doc.root().value())
@@ -1540,7 +1540,7 @@ test "loom atom projection matches mini PatternDoc for chained root methods" {
 ///|
 test "loom atom projection matches mini PatternDoc for star postfix" {
   let input = "s(\"bd*2 sd\")"
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   let loom_doc = projection_boundary_doc(projection.parse_doc())
   let mini_doc = projection_boundary_doc(@mini.parse_doc(input))
   @debug.assert_eq(loom_doc.root().value(), mini_doc.root().value())
@@ -1553,7 +1553,7 @@ test "loom atom projection matches mini PatternDoc for star postfix" {
 ///|
 test "loom atom projection matches mini PatternDoc for slow postfix" {
   let input = "s(\"bd/2 sd\")"
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   let loom_doc = projection_boundary_doc(projection.parse_doc())
   let mini_doc = projection_boundary_doc(@mini.parse_doc(input))
   @debug.assert_eq(loom_doc.root().value(), mini_doc.root().value())
@@ -1566,7 +1566,7 @@ test "loom atom projection matches mini PatternDoc for slow postfix" {
 ///|
 test "loom atom projection matches mini PatternDoc for degrade postfix" {
   let input = "s(\"bd? sd\")"
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   let loom_doc = projection_boundary_doc(projection.parse_doc())
   let mini_doc = projection_boundary_doc(@mini.parse_doc(input))
   @debug.assert_eq(loom_doc.root().value(), mini_doc.root().value())
@@ -1579,7 +1579,7 @@ test "loom atom projection matches mini PatternDoc for degrade postfix" {
 ///|
 test "loom atom projection matches mini PatternDoc for euclid postfix" {
   let input = "s(\"bd(3,8) sd\")"
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   let loom_doc = projection_boundary_doc(projection.parse_doc())
   let mini_doc = projection_boundary_doc(@mini.parse_doc(input))
   @debug.assert_eq(loom_doc.root().value(), mini_doc.root().value())
@@ -1592,7 +1592,7 @@ test "loom atom projection matches mini PatternDoc for euclid postfix" {
 ///|
 test "loom atom projection matches mini PatternDoc for euclid rotation postfix" {
   let input = "s(\"bd(3,8,1) sd\")"
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   let loom_doc = projection_boundary_doc(projection.parse_doc())
   let mini_doc = projection_boundary_doc(@mini.parse_doc(input))
   @debug.assert_eq(loom_doc.root().value(), mini_doc.root().value())
@@ -1605,7 +1605,7 @@ test "loom atom projection matches mini PatternDoc for euclid rotation postfix" 
 ///|
 test "loom atom projection matches mini PatternDoc for negative euclid rotation postfix" {
   let input = "s(\"bd(3,8,-1) sd\")"
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   let loom_doc = projection_boundary_doc(projection.parse_doc())
   let mini_doc = projection_boundary_doc(@mini.parse_doc(input))
   @debug.assert_eq(loom_doc.root().value(), mini_doc.root().value())
@@ -1618,7 +1618,7 @@ test "loom atom projection matches mini PatternDoc for negative euclid rotation 
 ///|
 test "loom atom projection matches mini PatternDoc for star then slow postfixes" {
   let input = "s(\"bd*2/3 sd\")"
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   let loom_doc = projection_boundary_doc(projection.parse_doc())
   let mini_doc = projection_boundary_doc(@mini.parse_doc(input))
   @debug.assert_eq(loom_doc.root().value(), mini_doc.root().value())
@@ -1631,7 +1631,7 @@ test "loom atom projection matches mini PatternDoc for star then slow postfixes"
 ///|
 test "loom atom projection matches mini PatternDoc for slow then star postfixes" {
   let input = "s(\"bd/2*3 sd\")"
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   let loom_doc = projection_boundary_doc(projection.parse_doc())
   let mini_doc = projection_boundary_doc(@mini.parse_doc(input))
   @debug.assert_eq(loom_doc.root().value(), mini_doc.root().value())
@@ -1658,7 +1658,7 @@ test "loom atom projection matches mini PatternDoc for sub-notation degrade post
 
 ///|
 test "loom atom projection rejects rev method with callback argument" {
-  let projection = LoomMiniAtomProjection::new("s(\"bd\").rev(foo)")
+  let projection = LoomMiniAtomProjection("s(\"bd\").rev(foo)")
   match projection.parse_doc() {
     Err(msg) =>
       inspect(
@@ -1672,7 +1672,7 @@ test "loom atom projection rejects rev method with callback argument" {
 
 ///|
 test "loom atom projection rejects fast method with callback argument" {
-  let projection = LoomMiniAtomProjection::new("s(\"bd\").fast(slow(2))")
+  let projection = LoomMiniAtomProjection("s(\"bd\").fast(slow(2))")
   match projection.parse_doc() {
     Err(msg) =>
       inspect(
@@ -1686,7 +1686,7 @@ test "loom atom projection rejects fast method with callback argument" {
 
 ///|
 test "loom atom projection rejects every method without comma" {
-  let projection = LoomMiniAtomProjection::new("s(\"bd\").every(2)")
+  let projection = LoomMiniAtomProjection("s(\"bd\").every(2)")
   match projection.parse_doc() {
     Err(msg) =>
       inspect(msg, content="loom atom projection expected every(n, callback)")
@@ -1697,7 +1697,7 @@ test "loom atom projection rejects every method without comma" {
 
 ///|
 test "loom atom projection rejects every method with swapped arguments" {
-  let projection = LoomMiniAtomProjection::new("s(\"bd\").every(rev, 2)")
+  let projection = LoomMiniAtomProjection("s(\"bd\").every(rev, 2)")
   match projection.parse_doc() {
     Err(msg) =>
       inspect(msg, content="loom atom projection expected every(n, callback)")
@@ -1708,7 +1708,7 @@ test "loom atom projection rejects every method with swapped arguments" {
 
 ///|
 test "loom atom projection rejects every method with extra argument" {
-  let projection = LoomMiniAtomProjection::new("s(\"bd\").every(2, rev, 3)")
+  let projection = LoomMiniAtomProjection("s(\"bd\").every(2, rev, 3)")
   match projection.parse_doc() {
     Err(msg) =>
       inspect(msg, content="loom atom projection expected every(n, callback)")
@@ -1719,7 +1719,7 @@ test "loom atom projection rejects every method with extra argument" {
 
 ///|
 test "loom atom projection rejects nested stack instead of dropping it" {
-  let projection = LoomMiniAtomProjection::new(
+  let projection = LoomMiniAtomProjection(
     "stack(stack(s(\"bd\"), note(\"60\")), s(\"sd\"))",
   )
   match projection.parse_doc() {
@@ -1775,7 +1775,7 @@ test "loom atom projection preserves duplicate sound provenance across deletion"
 ///|
 test "loom atom projection matches mini PatternDoc for duplicate note atoms" {
   let input = "note(\"60 62 60\")"
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   let loom_doc = projection_boundary_doc(projection.parse_doc())
   let mini_doc = projection_boundary_doc(@mini.parse_doc(input))
   @debug.assert_eq(loom_doc.root().value(), mini_doc.root().value())
@@ -1899,7 +1899,7 @@ fn projection_boundary_assert_draft_edit_parity(
   old_end~ : Int,
   new_end~ : Int,
 ) -> Unit {
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   ignore(projection_boundary_doc(projection.parse_doc()))
   projection.apply_edit(edit, edited)
   let loom_doc = projection_boundary_doc(projection.parse_doc())
@@ -2049,7 +2049,7 @@ fn projection_boundary_doc_corpus() -> Array[String] {
 /// and aborts. Returns 1 when a both-`Err` message text divergence was
 /// characterized (Phase 3 error-adapter input), else 0.
 fn projection_boundary_assert_value_matches_mini(input : String) -> Int {
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   let loom_result = projection.parse_doc()
   let mini_result = @mini.parse_doc(input)
   let divergence = match (loom_result, mini_result) {
@@ -2122,7 +2122,7 @@ test "panic phase2 piece1 value parity catches control-only divergence" {
 // so the sanctioned exception fails loudly if either parser changes.
 test "known divergence: oracle silently drops trailing junk after stray ']', loom rejects" {
   for input in ["s(\"bd]\")", "s(\"bd] sd\")"] {
-    let projection = LoomMiniAtomProjection::new(input)
+    let projection = LoomMiniAtomProjection(input)
     match projection.parse_doc() {
       Ok(_) => abort("input '\{input}': expected loom to reject stray ']'")
       Err(msg) => inspect(msg, content="loom mini syntax has diagnostics")
@@ -2171,7 +2171,7 @@ test "phase2 piece1 doc value-parity corpus" {
 /// (nothing was ever good). One-sided results abort as parity holes.
 /// Returns "ok" or "err" for the matrix tally.
 fn projection_boundary_provenance_matrix_record(input : String) -> String {
-  let projection = LoomMiniAtomProjection::new(input)
+  let projection = LoomMiniAtomProjection(input)
   let status = match (projection.parse_doc(), @mini.parse_doc(input)) {
     (Ok(loom_doc), Ok(mini_doc)) => {
       guard loom_doc.root().value() == mini_doc.root().value() else {
