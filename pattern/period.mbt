@@ -1,7 +1,7 @@
 ///|
 #derive(Eq, Debug)
 pub(all) suberror InvalidPeriod {
-  NonPositive(@time.Rational)
+  InvalidPeriod(@time.Rational)
 }
 
 ///|
@@ -15,7 +15,7 @@ pub const MAX_PERIOD : Int64 = 1024L
 
 ///|
 pub fn Period::Period(cycles : @time.Rational) -> Period raise InvalidPeriod {
-  guard cycles.num > 0L else { raise NonPositive(cycles) }
+  guard cycles.num > 0L else { raise InvalidPeriod(cycles) }
   { cycles, }
 }
 

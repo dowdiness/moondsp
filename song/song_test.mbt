@@ -218,7 +218,7 @@ test "a section lasts, plays at a positive rate, and has distinct layers" {
   // A non-positive rate cannot be written as a section's rate at all.
   assert_true(
     (Ok(@pattern.TimeScale(rat(-1L, 2L))) catch { e => Err(e) })
-    is Err(NonPositive(_)),
+    is Err(InvalidTimeScale(_)),
   )
   @debug.assert_eq(
     build(cycles(1), @pattern.TimeScale::unit(), []),

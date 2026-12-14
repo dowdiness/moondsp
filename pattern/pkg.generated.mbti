@@ -68,22 +68,22 @@ pub(all) suberror InvalidEuclidRhythm {
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror InvalidPeriod {
-  NonPositive(@time.Rational)
+  InvalidPeriod(@time.Rational)
 }
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror InvalidProbability {
-  OutOfRange(Double)
+  InvalidProbability(Double)
 }
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror InvalidSlotWeight {
-  OutOfRange(Int32)
+  InvalidSlotWeight(Int32)
 }
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror InvalidTimeScale {
-  NonPositive(@time.Rational)
+  InvalidTimeScale(@time.Rational)
 }
 
 #derive(Eq, @debug.Debug)
@@ -476,7 +476,7 @@ pub fn[A] WeightedSlots::WeightedSlots(Array[(A, Int32)]) -> Self[A] raise Inval
 pub fn[A, B] WeightedSlots::map(Self[A], (A) -> B raise?) -> Self[B] raise?
 pub fn[A] WeightedSlots::members(Self[A]) -> Array[A]
 pub fn[A] WeightedSlots::of(A, SlotWeight) -> Self[A]
-pub fn[A] WeightedSlots::then(Self[A], A, SlotWeight) -> Self[A]?
+pub fn[A] WeightedSlots::then(Self[A], A, SlotWeight) -> Self[A] raise InvalidWeightedSlots
 pub fn[A] WeightedSlots::weights(Self[A]) -> Array[Int32]
 
 // Type aliases

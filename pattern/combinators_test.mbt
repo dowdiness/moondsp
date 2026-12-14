@@ -435,10 +435,12 @@ test "every(2, rev) on sequence — cycle 0 timing reversed, cycle 1 not" {
 ///|
 test "Probability rejects values outside [0,1]" {
   assert_true(
-    (Ok(@pattern.Probability(-0.5)) catch { e => Err(e) }) is Err(OutOfRange(_)),
+    (Ok(@pattern.Probability(-0.5)) catch { e => Err(e) })
+    is Err(InvalidProbability(_)),
   )
   assert_true(
-    (Ok(@pattern.Probability(2.0)) catch { e => Err(e) }) is Err(OutOfRange(_)),
+    (Ok(@pattern.Probability(2.0)) catch { e => Err(e) })
+    is Err(InvalidProbability(_)),
   )
 }
 

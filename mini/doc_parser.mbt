@@ -104,15 +104,8 @@ fn mini_doc_id_fragment(value : String) -> String {
 }
 
 ///|
-fn MiniDocBuilder::with_origins(origins : SourceMap?) -> MiniDocBuilder {
-  {
-    counters: Map([]),
-    origins,
-    source_atom_by_graph_id: Map([]),
-    contents: Map([]),
-    layers: LayerIndex::empty(),
-    planner: { plans: 0, evaluations: 0, },
-  }
+fn MiniDocBuilder::with_origins(origins : SourceMap) -> MiniDocBuilder {
+  { ..MiniDocBuilder(), origins: Some(origins), }
 }
 
 ///|
@@ -130,7 +123,14 @@ fn MiniDocBuilder::source_frame_at(
 ///|
 /// Create a mini `PatternDoc` semantic builder for external frontends.
 pub fn MiniDocBuilder::MiniDocBuilder() -> MiniDocBuilder {
-  MiniDocBuilder::with_origins(None)
+  {
+    counters: Map([]),
+    origins: None,
+    source_atom_by_graph_id: Map([]),
+    contents: Map([]),
+    layers: LayerIndex::empty(),
+    planner: { plans: 0, evaluations: 0, },
+  }
 }
 
 ///|

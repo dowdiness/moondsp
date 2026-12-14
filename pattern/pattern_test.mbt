@@ -236,11 +236,11 @@ test "rev and sequences repeat after a whole number of cycles" {
 test "TimeScale rejects zero and negative factors" {
   assert_true(
     (Ok(@pattern.TimeScale(r(0, 1))) catch { e => Err(e) })
-    is Err(NonPositive(_)),
+    is Err(InvalidTimeScale(_)),
   )
   assert_true(
     (Ok(@pattern.TimeScale(r(-2, 1))) catch { e => Err(e) })
-    is Err(NonPositive(_)),
+    is Err(InvalidTimeScale(_)),
   )
 }
 
@@ -329,11 +329,11 @@ test "WeightedSlots rejects empty, out-of-range, and oversized weights" {
   )
   assert_true(
     (Ok(@pattern.WeightedSlots([(p, 0)])) catch { e => Err(e) })
-    is Err(InvalidWeight(OutOfRange(0))),
+    is Err(InvalidWeight(InvalidSlotWeight(0))),
   )
   assert_true(
     (Ok(@pattern.WeightedSlots([(p, 17)])) catch { e => Err(e) })
-    is Err(InvalidWeight(OutOfRange(17))),
+    is Err(InvalidWeight(InvalidSlotWeight(17))),
   )
   assert_true(
     (Ok(@pattern.WeightedSlots(Array::make(17, (p, 16)))) catch { e => Err(e) })

@@ -46,7 +46,7 @@ fn Generation::resume_audio(
       match self.context.state() {
         Playing => native_resolved()
         TemporarilyUnavailable => {
-          let pending = NativeDeferred()
+          let pending = make_native_deferred()
           self.state = Restoring(engine, pending)
           let operation = self.context.resume_audio()
           ignore(

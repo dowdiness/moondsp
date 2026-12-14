@@ -191,7 +191,7 @@ fn test_start(owner : Owner, setup : NativeValue) -> Generation raise {
 ///|
 async test "repeated turn-off closes resources once and retains terminal identity" {
   let context = test_context()
-  let close = NativeDeferred()
+  let close = make_native_deferred()
   let engine = test_engine(close)
   let owner = test_owner([context], [engine])
   let generation = test_start(owner, test_setup(native_unit()))
@@ -211,7 +211,7 @@ async test "repeated turn-off closes resources once and retains terminal identit
 ///|
 async test "duplicate admission rejects before allocating another context" {
   let context = test_context()
-  let close = NativeDeferred()
+  let close = make_native_deferred()
   let engine = test_engine(close)
   let mut allocations = 0
   let owner = Owner(native_unit(), test_factory(() => engine), create_context=_ => {
@@ -234,8 +234,8 @@ async test "reentrant turn-on waits for the retiring generation's cleanup" {
   let first_context = test_context()
   let suspended : Completion[Unit] = Completion()
   let second_context = test_context(suspended=() => suspended.complete(()))
-  let first_close = NativeDeferred()
-  let second_close = NativeDeferred()
+  let first_close = make_native_deferred()
+  let second_close = make_native_deferred()
   let owner = test_owner([first_context, second_context], [
     test_engine(first_close),
     test_engine(second_close),
@@ -281,8 +281,8 @@ async test "rapid replacements retain every predecessor cleanup" {
     test_context(),
     test_context(suspended=() => suspended.complete(())),
   ]
-  let first_close = NativeDeferred()
-  let last_close = NativeDeferred()
+  let first_close = make_native_deferred()
+  let last_close = make_native_deferred()
   let owner = test_owner(contexts, [
     test_engine(first_close),
     test_engine(last_close),
@@ -312,7 +312,7 @@ async test "turn-off while waiting for predecessors does not wait for them" {
   let first_context = test_context()
   let suspended : Completion[Unit] = Completion()
   let second_context = test_context(suspended=() => suspended.complete(()))
-  let first_close = NativeDeferred()
+  let first_close = make_native_deferred()
   test_delay_close(first_context, first_close)
   let owner = test_owner([first_context, second_context], [])
   let first = test_start(owner, test_setup(native_unit()))
@@ -332,7 +332,7 @@ async test "turn-off while waiting for predecessors does not wait for them" {
 ///|
 async test "primary failure survives cleanup failure and cleanup still closes context" {
   let context = test_context()
-  let close = NativeDeferred()
+  let close = make_native_deferred()
   let owner = test_owner([context], [test_engine(close)])
   let primary = test_error()
   let cleanup = test_error()
@@ -351,12 +351,12 @@ async test "primary failure survives cleanup failure and cleanup still closes co
 ///|
 async test "cleanup-only failure retains the first error after all cleanup steps" {
   let context = test_context()
-  let engine_close = NativeDeferred()
+  let engine_close = make_native_deferred()
   let engine_closing : Completion[Unit] = Completion()
   let engine = test_engine(engine_close, closing=() => {
     engine_closing.complete(())
   })
-  let context_close = NativeDeferred()
+  let context_close = make_native_deferred()
   let context_closing : Completion[Unit] = Completion()
   test_delay_close(context, context_close, closing=() => {
     context_closing.complete(())
@@ -392,7 +392,7 @@ async test "cleanup-only failure retains the first error after all cleanup steps
 ///|
 async test "late acquired engine is closed once before its context without running setup" {
   let context = test_context()
-  let acquisition = NativeDeferred()
+  let acquisition = make_native_deferred()
   let entered : Completion[Unit] = Completion()
   let owner = Owner(
     native_unit(),
@@ -400,7 +400,7 @@ async test "late acquired engine is closed once before its context without runni
     create_context=_ => test_context_result(context),
   )
   let mut setup_called = false
-  let close = NativeDeferred()
+  let close = make_native_deferred()
   let closing : Completion[Unit] = Completion()
   let engine = test_engine(close, closing=() => closing.complete(()))
   let generation = test_start(
@@ -429,7 +429,7 @@ async test "late acquired engine is closed once before its context without runni
 ///|
 async test "closed context after admission aborts setup without another browser event" {
   let context = test_context()
-  let admission = NativeDeferred()
+  let admission = make_native_deferred()
   test_delay_resume(context, admission, () => ())
   let owner = test_owner([context], [])
   let mut setup_called = false
@@ -454,9 +454,9 @@ async test "closed context after admission aborts setup without another browser 
 ///|
 async test "ready waits for final resume and concurrent resume retains one promise" {
   let context = test_context()
-  let close = NativeDeferred()
+  let close = make_native_deferred()
   let owner = test_owner([context], [test_engine(close)])
-  let final_resume = NativeDeferred()
+  let final_resume = make_native_deferred()
   let entered : Completion[Unit] = Completion()
   let setup_value = test_value()
   let generation = test_start(
@@ -473,7 +473,7 @@ async test "ready waits for final resume and concurrent resume retains one promi
   final_resume.resolve(native_unit())
   assert_true(test_same_value(generation.ready().wait(), setup_value))
   ignore(context.suspend().wait())
-  let restore = NativeDeferred()
+  let restore = make_native_deferred()
   test_delay_resume(context, restore, () => ())
   let first = generation.resume_audio()
   let second = generation.resume_audio()

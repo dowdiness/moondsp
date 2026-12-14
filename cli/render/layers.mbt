@@ -102,7 +102,7 @@ fn OfflineRender::solo_layers(
     let sections = layer_sections(self.spec, solo, samples, onsets)
     {
       definition: solo.name,
-      stats: Stats(samples, onsets=onsets.total),
+      stats: Stats::analyze(samples, onsets=onsets.total),
       sections: sections[:],
       silent_parts: self.silent_parts(solo),
     }

@@ -448,20 +448,19 @@ fn[W] NotationParser::parse_layers(
 }
 
 ///|
-/// `before`, each taking one slot, then `step`; `None` when their weights
-/// add up to more than a weighted sequence allows.
+/// `before`, each taking one slot, then `step`; raises `InvalidWeightedSlots`
+/// when their weights add up to more than a weighted sequence allows.
 fn[W] weighted_slots(
   before : Array[NotationStep[W]],
   step : NotationStep[W],
-) -> @pattern.WeightedSlots[NotationStep[W]]? {
+) -> @pattern.WeightedSlots[NotationStep[W]] raise @pattern.InvalidWeightedSlots {
   let steps = before.copy()
   steps.push(step)
   let mut slots = @pattern.WeightedSlots::of(steps[0], steps[0].slots())
   for next in steps[1:] {
-    guard slots.then(next, next.slots()) is Some(more) else { return None }
-    slots = more
+    slots = slots.then(next, next.slots())
   }
-  Some(slots)
+  slots
 }
 
 ///|
@@ -485,23 +484,25 @@ fn[W] NotationParser::parse_layer(
   while !cursor.at_end() && !cursor.next_is(',') && !cursor.next_is(']') {
     let step_start = cursor.pos
     let step = self.parse_step()
-    let next = match weighted {
-      None if step.slots() == @pattern.SlotWeight::one() => {
-        equal.push(step)
-        continue_layer(cursor)
-        continue
+    if weighted is None && step.slots() == @pattern.SlotWeight::one() {
+      equal.push(step)
+      continue_layer(cursor)
+      continue
+    }
+    let next = try {
+      match weighted {
+        // The steps before it each take one slot.
+        None => weighted_slots(equal, step)
+        Some(slots) => slots.then(step, step.slots())
       }
-      // The steps before it each take one slot.
-      None => weighted_slots(equal, step)
-      Some(slots) => slots.then(step, step.slots())
+    } catch {
+      _ =>
+        raise cursor.mistake(
+          step_start,
+          "relative durations in one layer must add up to at most \{@pattern.WEIGHTED_SLOTS_TOTAL_LIMIT}",
+        )
     }
-    guard next is Some(_) else {
-      raise cursor.mistake(
-        step_start,
-        "relative durations in one layer must add up to at most \{@pattern.WEIGHTED_SLOTS_TOTAL_LIMIT}",
-      )
-    }
-    weighted = next
+    weighted = Some(next)
     continue_layer(cursor)
   }
   let steps = match weighted {

@@ -1,7 +1,7 @@
 ///|
 #derive(Eq, Debug)
 pub(all) suberror InvalidTimeScale {
-  NonPositive(@time.Rational)
+  InvalidTimeScale(@time.Rational)
 }
 
 ///|
@@ -16,7 +16,7 @@ pub struct TimeScale {
 pub fn TimeScale::TimeScale(
   factor : @time.Rational,
 ) -> TimeScale raise InvalidTimeScale {
-  guard factor.num > 0L else { raise NonPositive(factor) }
+  guard factor.num > 0L else { raise InvalidTimeScale(factor) }
   { factor, }
 }
 
@@ -125,7 +125,7 @@ fn EuclidRhythm::onsets(self : EuclidRhythm) -> Array[Bool] {
 ///|
 #derive(Eq, Debug)
 pub(all) suberror InvalidProbability {
-  OutOfRange(Double)
+  InvalidProbability(Double)
 }
 
 ///|
@@ -140,7 +140,7 @@ pub struct Probability {
 pub fn Probability::Probability(
   value : Double,
 ) -> Probability raise InvalidProbability {
-  guard value >= 0.0 && value <= 1.0 else { raise OutOfRange(value) }
+  guard value >= 0.0 && value <= 1.0 else { raise InvalidProbability(value) }
   { value, }
 }
 
@@ -156,7 +156,7 @@ pub const SLOT_WEIGHT_LIMIT : Int32 = 16
 ///|
 #derive(Eq, Debug)
 pub(all) suberror InvalidSlotWeight {
-  OutOfRange(Int32)
+  InvalidSlotWeight(Int32)
 }
 
 ///|
@@ -173,7 +173,9 @@ pub struct SlotWeight {
 pub fn SlotWeight::SlotWeight(
   value : Int32,
 ) -> SlotWeight raise InvalidSlotWeight {
-  guard value > 0 && value <= SLOT_WEIGHT_LIMIT else { raise OutOfRange(value) }
+  guard value > 0 && value <= SLOT_WEIGHT_LIMIT else {
+    raise InvalidSlotWeight(value)
+  }
   { value, }
 }
 
@@ -217,20 +219,22 @@ pub fn[A] WeightedSlots::of(slot : A, weight : SlotWeight) -> WeightedSlots[A] {
 }
 
 ///|
-/// These slots and then `slot`; `None` when the weights would add up to
-/// more than `WEIGHTED_SLOTS_TOTAL_LIMIT`.
+/// These slots and then `slot`; raises `InvalidWeightedSlots` when the weights
+/// would add up to more than `WEIGHTED_SLOTS_TOTAL_LIMIT`.
 pub fn[A] WeightedSlots::then(
   self : WeightedSlots[A],
   slot : A,
   weight : SlotWeight,
-) -> WeightedSlots[A]? {
+) -> WeightedSlots[A] raise InvalidWeightedSlots {
   let total = self.total + weight.value
-  guard total <= WEIGHTED_SLOTS_TOTAL_LIMIT else { return None }
+  guard total <= WEIGHTED_SLOTS_TOTAL_LIMIT else {
+    raise TotalWeightExceeded(total)
+  }
   let members = self.members.copy()
   members.push(slot)
   let weights = self.weights.copy()
   weights.push(weight.value)
-  Some({ members, weights, total, })
+  { members, weights, total, }
 }
 
 ///|
@@ -239,19 +243,21 @@ pub fn[A] WeightedSlots::then(
 pub fn[A] WeightedSlots::WeightedSlots(
   slots : Array[(A, Int32)],
 ) -> WeightedSlots[A] raise InvalidWeightedSlots {
-  guard slots is [(first, first_weight), .. rest] else { raise EmptySlots }
-  let weight = SlotWeight(first_weight) catch {
-    err => raise InvalidWeight(err)
-  }
-  let mut result = WeightedSlots::of(first, weight)
-  for slot in rest {
+  guard !slots.is_empty() else { raise EmptySlots }
+  let members : Array[A] = Array(capacity=slots.length())
+  let weights : Array[Int32] = Array(capacity=slots.length())
+  let mut total = 0
+  for slot in slots {
     let weight = SlotWeight(slot.1) catch { err => raise InvalidWeight(err) }
-    guard result.then(slot.0, weight) is Some(next) else {
-      raise TotalWeightExceeded(result.total + weight.value)
+    let next_total = total + weight.value
+    guard next_total <= WEIGHTED_SLOTS_TOTAL_LIMIT else {
+      raise TotalWeightExceeded(next_total)
     }
-    result = next
+    members.push(slot.0)
+    weights.push(weight.value)
+    total = next_total
   }
-  result
+  { members, weights, total, }
 }
 
 ///|

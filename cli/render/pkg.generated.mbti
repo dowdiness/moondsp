@@ -102,7 +102,7 @@ pub(all) struct Stats {
   brightness : Double?
   onsets : Int32
 }
-pub fn Stats::Stats(ArrayView[Float], onsets~ : Int32) -> Self
+pub fn Stats::analyze(ArrayView[Float], onsets~ : Int32) -> Self
 pub fn Stats::notes_per_second(Self, Int32) -> Double
 
 pub struct WavExportReport {
