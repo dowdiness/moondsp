@@ -25,8 +25,7 @@ test "a note starts from its key, velocity and each parameter bus, and reads no 
     (Pan, Some(params[PARAM_PAN])),
     (Gate, None),
   ]
-  for pair in cases {
-    let (key, expected) = pair
+  for (key, expected) in cases {
     let value = note.value(key)
     match expected {
       Some(read) => assert_eq(value.get(), Some(read))

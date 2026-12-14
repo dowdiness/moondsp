@@ -41,8 +41,7 @@ pub fn lower_drums(
   let rows = Array::make(shape.slot_count(), None)
   let subdivisions = shape.steps_per_cycle().to_int64()
   let control_keys = @control.Control::all()
-  for item in pattern.onsets {
-    let (onset, sound, controls) = item
+  for (onset, sound, controls) in pattern.onsets {
     guard sound is Hit(drum) else { raise UnsupportedSound(sound, onset) }
     let values = controls.values()
     for key in control_keys {

@@ -108,13 +108,13 @@ fn output_feedback_error(
   feedback_edges : FixedArray[(Int32, Int32, InputSlot)],
   node_id : (Int32) -> Int32,
 ) -> PatchCompileError? {
-  for edge in feedback_edges {
-    if nodes[edge.0].kind() is Output || nodes[edge.1].kind() is Output {
+  for (from, to, slot) in feedback_edges {
+    if nodes[from].kind() is Output || nodes[to].kind() is Output {
       return Some(
         InvalidFeedbackEdge(
-          from=node_id(order[edge.0]),
-          to=node_id(order[edge.1]),
-          slot=edge.2,
+          from=node_id(order[from]),
+          to=node_id(order[to]),
+          slot~,
         ),
       )
     }

@@ -129,8 +129,7 @@ fn[T] played(
   let mut i = 0
   while sample < until {
     let mut limit = until
-    for change in changes {
-      let (at, change) = change
+    for (at, change) in changes {
       if at == sample {
         match change {
           Edit(index, step) => {

@@ -135,8 +135,7 @@ test "prop: an oscillator plays its last finite frequency through every write" {
       let mut freq_hz = initial
       let output = compiled.output().left()
       let expected = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-      for write in writes {
-        let (kind, a, b) = write
+      for (kind, a, b) in writes {
         let (first, second) = (any_double(a), any_double(b))
         let (accepted, valid, next) = match kind % 4U {
           0U =>
@@ -353,8 +352,7 @@ test "prop: a reset filter graph plays as a fresh compile after any writes" {
       let (stereo, writes) = input
       let fresh = filtered_unit(stereo) catch { _ => return false }
       let played = filtered_unit(stereo) catch { _ => return false }
-      for write in writes {
-        let (kind, bits) = write
+      for (kind, bits) in writes {
         let value = any_double(bits)
         match kind % 3U {
           0U =>

@@ -473,8 +473,7 @@ test "Retune preflights later voices before mutating the first voice" {
   let expected_left = expected_output.left()
   let expected_right = expected_output.right()
   let root = pid("mixed-templates")
-  for pair in [(pool, sched), (reference_pool, reference)] {
-    let (p, s) = pair
+  for (p, s) in [(pool, sched), (reference_pool, reference)] {
     s.queue_playback_snapshot(
       @scheduler.PlaybackSnapshot::pattern(
         note_snapshot(root.value(), 60.0).looping().unwrap(),

@@ -143,8 +143,7 @@ test "every quality name parses to its quality" {
     ("m9", Minor9),
     ("min9", Minor9),
   ]
-  for entry in names {
-    let (name, quality) = entry
+  for (name, quality) in names {
     @debug.assert_eq(
       parse_chord_pitches("C" + name),
       Some(

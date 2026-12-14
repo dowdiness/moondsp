@@ -60,8 +60,7 @@ fn changes(
   by_sample(wheres)
   let changes = []
   let mut tempo = false
-  for entry in wheres {
-    let (at, (i, what)) = entry
+  for (at, (i, what)) in wheres {
     let change = match what % 3UL {
       0UL => {
         let index = (what / 3UL % count.to_uint64()).to_int()
@@ -335,8 +334,7 @@ test "prop: steps read back every edit at once, and an array given to them stays
     let steps = @transport.Steps(given[:], cycles=1)
     let expected = given.copy()
     given.fill(Some(-1))
-    for edit in edits {
-      let (index, rest) = edit
+    for (index, rest) in edits {
       let index = (index % count.reinterpret_as_uint()).reinterpret_as_int()
       let step = if rest { None } else { Some(100 + index) }
       steps[index] = step

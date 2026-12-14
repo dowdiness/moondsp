@@ -228,8 +228,7 @@ test "with shares from 1 - 2^-17 to 1 - 2^-24 a glide across the extremes lands 
     // A share of 1 − exp(−1 / (seconds · rate)) = 1 − 2⁻ᵏ.
     let seconds = 1.0 / (RATE_HZ * k.to_double() * @math.ln(2.0))
     let smoothing = @dsp.SmoothingTime::assume_valid_seconds(seconds, rate48())
-    for pair in [(-2147483648, 2147483647), (2147483647, -2147483648)] {
-      let (from, to) = pair
+    for (from, to) in [(-2147483648, 2147483647), (2147483647, -2147483648)] {
       let glide = @dsp.StepSmoother(units_step(from), smoothing~)
       let target = units_step(to)
       glide.set_target(target)

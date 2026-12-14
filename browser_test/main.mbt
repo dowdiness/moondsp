@@ -288,12 +288,11 @@ pub fn mul_adsr_peak(sample_rate : Double, block_size : Int32) -> Double {
   guard graph.set_gate("env", true) is Applied else { return -1.0 }
   graph.process()
   let buf = graph.output().left()
-  for i in 0..<block_size; best = (0.0 : Float) {
+  for i in 0..<block_size; best = (0.0 : Float); best = best {
     let s = buf[i].abs()
     if s > best {
       continue s
     }
-    continue best
   } nobreak {
     best.to_double()
   }

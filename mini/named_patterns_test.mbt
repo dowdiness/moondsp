@@ -42,8 +42,7 @@ test "binding diagnostics reject duplicates unresolved names and recursive defin
     ("let bpm = note(\"60\"); bpm", "reserved pattern name 'bpm'"),
     ("let a = note(\"60\") a", "expected ';'"),
   ]
-  for item in cases {
-    let (source, message) = item
+  for (source, message) in cases {
     for
       result in [
         Ok(ignore(@mini.parse(source))) catch {

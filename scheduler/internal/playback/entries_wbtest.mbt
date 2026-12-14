@@ -756,8 +756,7 @@ fn delays_stay_whole_periods(
 ) -> Bool raise {
   let state = PlaybackState(grid~)
   let mut now = @time.Rational::from_int(0)
-  for edit in edits {
-    let (cycles, steps, wait) = edit
+  for (cycles, steps, wait) in edits {
     let period = @pattern.TimeScale(
       @time.Rational(cycles.to_int64(), steps.to_int64()),
     )

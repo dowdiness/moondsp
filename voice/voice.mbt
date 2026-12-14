@@ -1514,11 +1514,10 @@ pub fn[K] VoicePool::voice_state(
 
 ///|
 pub fn[K] VoicePool::active_voice_count(self : VoicePool[K]) -> Int32 {
-  let count = for i in 0..<self.slots.length(); total = 0 {
+  let count = for i in 0..<self.slots.length(); total = 0; total = total {
     if !(self.slots[i].state is VoiceState::Idle) {
       continue total + 1
     }
-    continue total
   } nobreak {
     total
   }

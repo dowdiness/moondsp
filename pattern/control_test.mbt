@@ -29,11 +29,14 @@ test "jux(rev): event count and pan keys" {
   let result = pat.jux(fn(p) { p.rev() })
   let events = result.query(span(0, 1, 1, 1))
   @debug.assert_eq(events.length(), 4)
-  let (pan_neg1, pan_pos1) = for ev in events; neg = 0, pos = 0 {
+  let (pan_neg1, pan_pos1) = for
+    ev in events
+    neg = 0, pos = 0
+    neg = neg, pos = pos {
     match ev.value.get(Pan) {
       Some(-1.0) => continue neg + 1, pos
       Some(1.0) => continue neg, pos + 1
-      _ => continue neg, pos
+      _ => ()
     }
   } nobreak {
     (neg, pos)

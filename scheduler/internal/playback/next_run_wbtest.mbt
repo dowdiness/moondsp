@@ -207,8 +207,7 @@ test "prop: next_run is pure and deterministic without mutating running" {
       try {
         let mut running : PlaybackRun? = None
         let mut now_q = 0
-        for step in steps {
-          let (kind, note_a, period_a, include_b, dt, has_snap) = step
+        for (kind, note_a, period_a, include_b, dt, has_snap) in steps {
           now_q += dt
           let now = @time.Rational(now_q.to_int64(), 2L)
           let pending : PlaybackSnapshot? = if has_snap {
@@ -292,8 +291,7 @@ test "prop: folding next_run matches PlaybackState::commit_pending and sounding_
         let state = PlaybackState(grid~)
         let mut pure_run : PlaybackRun? = None
         let mut now_q = 0
-        for step in steps {
-          let (kind, note_a, period_a, include_b, dt, has_snap) = step
+        for (kind, note_a, period_a, include_b, dt, has_snap) in steps {
           now_q += dt
           let now = @time.Rational(now_q.to_int64(), 2L)
           let pending : PlaybackSnapshot? = if has_snap {

@@ -49,8 +49,7 @@ test "compiled transforms keep stable identities and distinguish their parameter
     (".degradeBy(0.2)", ".degradeBy(0.3)"),
     (".fast(2)", ".fast(3)"),
   ]
-  for pair in pairs {
-    let (first, second) = pair
+  for (first, second) in pairs {
     let text = "stack(note(\"60\"), note(\"72\"))"
     let a = @mini.parse(text + first)
     let same = @mini.parse(text + first)

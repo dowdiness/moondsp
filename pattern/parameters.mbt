@@ -281,13 +281,15 @@ pub fn[A] WeightedSlots::WeightedSlots(
   let members : Array[A] = Array(capacity=slots.length())
   let weights : Array[Int32] = Array(capacity=slots.length())
   let mut total = 0
-  for slot in slots {
-    let weight = SlotWeight(slot.1) catch { err => raise InvalidWeight(err) }
+  for (slot, raw_weight) in slots {
+    let weight = SlotWeight(raw_weight) catch {
+      err => raise InvalidWeight(err)
+    }
     let next_total = total + weight.value
     guard next_total <= WEIGHTED_SLOTS_TOTAL_LIMIT else {
       raise TotalWeightExceeded(next_total)
     }
-    members.push(slot.0)
+    members.push(slot)
     weights.push(weight.value)
     total = next_total
   }

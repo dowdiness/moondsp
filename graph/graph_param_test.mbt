@@ -523,8 +523,7 @@ fn setting_matches_authoring(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let ctx = param_context()
   for case in param_cases() {
-    for entry in case.params {
-      let (param, low, high) = entry
+    for (param, low, high) in case.params {
       let value = gen.param_between(param, low, high)
       let place = ParamPlace::random(gen)
       let defaults = p => param_default(case, p)

@@ -244,8 +244,7 @@ test "mini chord diagnostics surface specific harmony conflict reasons" {
     ("chord(\"Cm7#9\")", "same pitch class"),
     ("chord(\"{64,60}\")", "strictly ascending"),
   ]
-  for entry in cases {
-    let (source, expected_fragment) = entry
+  for (source, expected_fragment) in cases {
     let result : Result[_, _] = try @mini.parse(source) catch {
       err => Err(err.to_string())
     } noraise {

@@ -60,8 +60,7 @@ fn build_wav(
 ) -> Bytes {
   let u32 = if le { le32 } else { be32 }
   let body = ascii4("WAVE")
-  for pair in [("fmt ", fmt), ..extras, ("data", data)] {
-    let (id, payload) = pair
+  for (id, payload) in [("fmt ", fmt), ..extras, ("data", data)] {
     body.append(ascii4(id))
     body.append(u32(payload.length()))
     body.append(payload)
@@ -134,8 +133,7 @@ test "decode reads PCM edge values from hand-built bytes" {
     // 0x04000000 / 2^31
     (1, 32, le32(0x04000000), [0.03125]),
   ]
-  for case in cases {
-    let (tag, bits, data, expected) = case
+  for (tag, bits, data, expected) in cases {
     let f = @wav.decode(build_wav(fmt=fmt_tag(tag, 1, 8000, bits), data~))
     assert_eq(f.samples(), ReadOnlyArray::from_array(expected))
   }
@@ -230,8 +228,7 @@ test "decode raises a structured error for each kind of malformed file" {
       e => e is InvalidFormat(_),
     ),
   ]
-  for case in cases {
-    let (name, wav, expected) = case
+  for (name, wav, expected) in cases {
     let error = try {
       let _ = @wav.decode(wav)
       None

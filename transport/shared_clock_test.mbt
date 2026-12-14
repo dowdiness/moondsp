@@ -62,8 +62,7 @@ test "prop: N cursors on one clock match N independent sequencers across tempo, 
     let until = 20000L
 
     let ops : Array[(Int64, TransportOp)] = []
-    for entry in raw_ops {
-      let (at_raw, kind_raw, tempo_raw) = entry
+    for (at_raw, kind_raw, tempo_raw) in raw_ops {
       let at = (at_raw.to_uint64() % until.reinterpret_as_uint64()).reinterpret_as_int64()
       let op = match kind_raw % 3U {
         0U =>
@@ -108,8 +107,7 @@ test "prop: N cursors on one clock match N independent sequencers across tempo, 
     let mut i = 0
     while sample < until {
       let mut limit = until
-      for entry in ops {
-        let (at, op) = entry
+      for (at, op) in ops {
         if at == sample {
           match op {
             ChangeTempo(tempo) => {

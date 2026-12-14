@@ -172,10 +172,10 @@ fn GraphProgram::input_lanes(
   let lanes = []
   self.nodes[index].each_input((slot, input) => {
     let mut source = input
-    for edge in self.feedback_edges {
-      if edge.1 == index && edge.2 == slot {
+    for (from, to, edge_slot) in self.feedback_edges {
+      if to == index && edge_slot == slot {
         for t in 0..<self.taps.length() {
-          if self.taps[t] == edge.0 {
+          if self.taps[t] == from {
             source = self.nodes.length() + t
           }
         }

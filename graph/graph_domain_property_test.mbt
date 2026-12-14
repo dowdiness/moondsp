@@ -122,8 +122,7 @@ fn authoring_parses_domains(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let ctx = param_context()
   for case in domain_cases(gen, true) {
-    for pair in domain_pairs(gen, case) {
-      let (param, value) = pair
+    for (param, value) in domain_pairs(gen, case) {
       let authored = authored_with(case, param, value)
       let place = ParamPlace::random(gen)
       let patch : @graph.Patch[Unit] = param_patch(case, place, authored, []) catch {
@@ -183,8 +182,7 @@ fn setting_parses_domains(seed : Int32) -> Bool raise {
   for case in domain_cases(gen, false) {
     let max_delay = case_max_delay(case)
     let defaults = p => param_default(case, p)
-    for pair in domain_pairs(gen, case) {
-      let (param, value) = pair
+    for (param, value) in domain_pairs(gen, case) {
       let place = ParamPlace::random(gen)
       let through_control = gen.next(2) == 0
       let untouched = param_rig(case, place, defaults, false, false, ctx)

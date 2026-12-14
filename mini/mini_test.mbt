@@ -425,11 +425,14 @@ test "parse pan method is overridden by jux outer pan" {
   let pat = @mini.parse("s(\"bd\").pan(0.5).jux(rev())")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="2")
-  let (pan_neg1, pan_pos1) = for event in events; neg = 0, pos = 0 {
+  let (pan_neg1, pan_pos1) = for
+    event in events
+    neg = 0, pos = 0
+    neg = neg, pos = pos {
     match event.value.controls.get(Pan) {
       Some(-1.0) => continue neg + 1, pos
       Some(1.0) => continue neg, pos + 1
-      _ => continue neg, pos
+      _ => ()
     }
   } nobreak {
     (neg, pos)
@@ -2865,8 +2868,7 @@ test "delay() declaration rejects duplicates, out-of-range values, and extra arg
     ),
     ("delay(0.5, 0.5, 0.5, 0.5, 0.5); note(\"C4\")", "expected ')'"),
   ]
-  for pair in cases {
-    let (source, expected) = pair
+  for (source, expected) in cases {
     let res : Result[@mini.Playable, String] = Ok(
       @mini.PlaybackInput::text(source).playable_within(window),
     ) catch {
@@ -2928,8 +2930,7 @@ test "master() declaration rejects duplicates, out-of-range values, and extra ar
     ("master(0.2); master(0.4); note(\"C4\")", "duplicate master(...)"),
     ("master(0.2, 0.3, 0.4); note(\"C4\")", "expected ')'"),
   ]
-  for pair in cases {
-    let (source, expected) = pair
+  for (source, expected) in cases {
     let res : Result[@mini.Playable, String] = Ok(
       @mini.PlaybackInput::text(source).playable_within(window),
     ) catch {
