@@ -220,6 +220,78 @@ fn bjorklund(k : Int32, n : Int32) -> Array[Bool] {
 }
 
 ///|
+/// Repeat each discrete event `count` times inside its original whole time
+/// span, dividing that span into `count` equal rational subspans while
+/// preserving rests, simultaneous voices, event payloads, and continuous
+/// events (`whole == None`).
+pub fn[A] Pat::ply(self : Pat[A], count : PlyCount) -> Pat[A] {
+  let n = count.value
+  guard n > 1 && !(self.body is Silence) else { return self }
+  let inner = self
+  let n_rat = @time.Rational::from_int(n)
+  let children = self.transform_children(p => p.ply(count))
+  let scratch : Array[Event[A]] = []
+  make_pat(
+    fn(arc, out) {
+      let base = scratch.length()
+      defer scratch.truncate(base)
+      inner.query_into(arc, scratch)
+      for ev in scratch[base:] {
+        guard ev.whole is Some(whole) else {
+          out.push(ev)
+          continue
+        }
+        guard whole.end_.checked_sub(whole.begin) is Some(duration) &&
+          duration.checked_div(n_rat) is Some(step) else {
+          continue
+        }
+        let (k_start, first_begin) = if ev.part.begin > whole.begin {
+          guard ev.part.begin.checked_sub(whole.begin) is Some(offset) &&
+            offset.checked_div(step) is Some(ratio) else {
+            continue
+          }
+          let k0 = ratio.floor()
+          if k0 >= n.to_int64() {
+            continue
+          }
+          let k_idx = k0.to_int().max(0)
+          guard step.checked_mul(@time.Rational::from_int(k_idx)) is Some(shift) &&
+            whole.begin.checked_add(shift) is Some(sb) else {
+            continue
+          }
+          (k_idx, sb)
+        } else {
+          (0, whole.begin)
+        }
+        for k = k_start, sub_begin = first_begin; k < n &&
+           sub_begin < ev.part.end_; {
+          let sub_end = if k == n - 1 {
+            whole.end_
+          } else {
+            guard sub_begin.checked_add(step) is Some(next) else { break }
+            next
+          }
+          let sub_whole = TimeSpan(sub_begin, sub_end)
+          if sub_whole.intersect(ev.part) is Some(sub_part) {
+            out.push({
+              whole: Some(sub_whole),
+              part: sub_part,
+              value: ev.value,
+            })
+          }
+          continue k + 1, sub_end
+        }
+      }
+    },
+    self.metadata.period,
+    Opaque(children),
+    self.metadata.scope,
+    transformed_signature(self.entry_signature(), "ply:\{n}"),
+    repeat_period=self.metadata.repeat_period,
+  )
+}
+
+///|
 /// Play `self` on the steps of `rhythm` that sound; the others are silent.
 /// Each step occupies `1/steps` of the cycle.
 pub fn[A] Pat::euclid(self : Pat[A], rhythm : EuclidRhythm) -> Pat[A] {

@@ -138,12 +138,14 @@ below, skipping inline fragments in explanatory text.
   <dt>.fast(n)</dt><dd>n× faster</dd>
   <dt>.slow(n)</dt><dd>n× slower; explicit envelope seconds stay unchanged</dd>
   <dt>.rev()</dt><dd>reverse events within each cycle</dd>
+  <dt>.ply(n)</dt><dd>repeat each event n times inside its original time span, preserving rests</dd>
   <dt>.degradeBy(p)</dt><dd>drop events with probability p (0–1)</dd>
   <dt>.every(n, f)</dt><dd>apply f on the first cycle and every n cycles after that</dd>
 </dl>
 <p class="cheat-note"><code>.fast(n)</code> and <code>.slow(n)</code> take positive integers or representable decimal factors. For example, <code>.fast(1.5)</code> is 1.5× faster and <code>.slow(0.5)</code> halves the duration. These factors also work inside callbacks. The cycle interval in <code>.every(n, f)</code> must be a positive integer.</p>
 <p><code>s("bd hh sd hh").every(4, rev())</code></p>
 <p><code>s("bd hh sd hh").every(4, fast(2).gain(0.5))</code></p>
+<p><code>s("bd ~ sd [hh hh]").every(4, ply(2))</code></p>
 <p class="cheat-note">For <code>every</code> and <code>jux</code>, write the first transform without a leading dot and include its parentheses, even for <code>rev()</code>. Chain more transforms with dots. The second example plays twice as fast at half gain on cycles 1, 5, 9 and so on.</p>
 <h2 id="inside-quoted-notation">Inside quoted notation</h2>
 <dl>

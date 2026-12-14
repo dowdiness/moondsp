@@ -67,9 +67,9 @@ fn cost_transform(op : Int32) -> TimeTransform {
 
 ///|
 fn CostDocBuilder::apply(self : CostDocBuilder, raw : Int32) -> Unit raise {
-  let op = raw.abs() / 19
+  let op = raw.abs() / 20
   let docs = self.docs
-  let doc = match raw.abs() % 19 {
+  let doc = match raw.abs() % 20 {
     0 | 1 => self.note(op)
     2 => PatternDoc::silence(id=self.id())
     3 => {
@@ -96,7 +96,8 @@ fn CostDocBuilder::apply(self : CostDocBuilder, raw : Int32) -> Unit raise {
       self
       .pop(op)
       .slow(id=self.id(), factor=cost_factors[op % cost_factors.length()])
-    8 | 9 => self.pop(op).rev(id=self.id())
+    8 => self.pop(op).rev(id=self.id())
+    9 => self.pop(op).ply(id=self.id(), count=PlyCount(op % 4 + 1))
     10 => {
       let pulse = self.pop(op)
       match

@@ -336,6 +336,7 @@ fn read_transform_controls(
     Fast(n) => Fast(n)
     Slow(n) => Slow(n)
     Rev => Rev
+    Ply(count) => Ply(count)
     Degrade(p) => Degrade(p)
     Control(key, argument) => Control(key, argument.read(key, warnings))
     Filter(kind, frequency_hz, resonance) => {
@@ -701,6 +702,7 @@ fn apply_doc_transform(
     Fast(n) => builder.fast_doc(doc, n)
     Slow(n) => builder.slow_doc(doc, n)
     Rev => builder.rev_doc(doc)
+    Ply(count) => builder.ply_doc(doc, count)
     Degrade(p) => builder.degrade_doc(doc, p)
     Control(key, value) => builder.control_value_doc(doc, key, value)
     Filter(kind, frequency_hz, resonance) => {

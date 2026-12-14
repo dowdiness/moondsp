@@ -487,3 +487,58 @@ test "EuclidRhythm::new normalizes rotation without Int32 overflow" {
     assert_eq(ea[i].part, eb[i].part)
   }
 }
+
+///|
+test "Pat::ply validates PlyCount, preserves rests and continuous events" {
+  fn ply_err(n : Int32) -> @pattern.PlyCountError? {
+    try {
+      let _ = @pattern.PlyCount(n)
+      None
+    } catch {
+      err => Some(err)
+    }
+  }
+  assert_eq(ply_err(0), Some(@pattern.NonPositive(0)))
+  assert_eq(
+    ply_err(@pattern.PLY_COUNT_LIMIT + 1),
+    Some(@pattern.ExceedsLimit(@pattern.PLY_COUNT_LIMIT + 1)),
+  )
+
+  let arc = @pattern.TimeSpan(
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
+  )
+  let seq = @pattern.sequence([
+    @pattern.Pat::pure("a"),
+    @pattern.Pat::silence(),
+    @pattern.Pat::pure("b"),
+  ])
+  assert_eq(
+    seq
+    .ply(@pattern.PlyCount(1))
+    .query(arc)
+    .map(ev => (ev.whole, ev.part, ev.value)),
+    seq.query(arc).map(ev => (ev.whole, ev.part, ev.value)),
+  )
+
+  let three = @pattern.PlyCount(3)
+  assert_eq(seq.ply(three).query(arc).map(ev => ev.whole.unwrap()), [
+    @pattern.TimeSpan(@time.Rational(0L, 1L), @time.Rational(1L, 9L)),
+    @pattern.TimeSpan(@time.Rational(1L, 9L), @time.Rational(2L, 9L)),
+    @pattern.TimeSpan(@time.Rational(2L, 9L), @time.Rational(1L, 3L)),
+    @pattern.TimeSpan(@time.Rational(2L, 3L), @time.Rational(7L, 9L)),
+    @pattern.TimeSpan(@time.Rational(7L, 9L), @time.Rational(8L, 9L)),
+    @pattern.TimeSpan(@time.Rational(8L, 9L), @time.Rational(1L, 1L)),
+  ])
+
+  // Continuous event (whole == None) passes through unchanged
+  let cont_doc = @pattern.PatternDoc::continuous(
+    id=@identity.PatternNodeId::from_string("cont"),
+    key=Gain,
+    f=(_, _) => 0.5,
+    signature="const05",
+  ).ply(id=@identity.PatternNodeId::from_string("cont_ply"), count=three)
+  let cont_plied = cont_doc.lower().query(arc)
+  assert_eq(cont_plied.length(), 1)
+  assert_eq(cont_plied[0].whole, None)
+}

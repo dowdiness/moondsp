@@ -16,7 +16,7 @@
 ///   stacks with euclid in left-to-right order: `bd*2(3,8)?` is legal
 /// - Top-level stack lines: newline-separated lines (with optional `$:` prefix) stack top-level layers
 /// - Method chains:
-///   `.fast(n)`, `.slow(n)`, `.rev()`,
+///   `.fast(n)`, `.slow(n)`, `.rev()`, `.ply(n)`,
 ///   `.degradeBy(p)` (drop with probability p),
 ///   `.lpf(hz, resonance?)`, `.hpf(hz, resonance?)`, `.gain(g)`, `.pan(p)`,
 ///   `.room(send)`, `.delay(send)` (merge per-event controls),

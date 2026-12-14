@@ -118,7 +118,8 @@ fn[A] signal_source(
   match entry.node {
     Continuous(_, _, _, source) => source
     Reference(definition, _) => signal_source(definition.nodes, definition.root)
-    Fast(child, _) | Slow(child, _) | Rev(child) => signal_source(nodes, child)
+    Fast(child, _) | Slow(child, _) | Rev(child) | Ply(child, _) =>
+      signal_source(nodes, child)
     _ => None
   }
 }
@@ -1074,6 +1075,7 @@ fn[A : WithControls] control_keys(
     Fast(child, _)
     | Slow(child, _)
     | Rev(child)
+    | Ply(child, _)
     | Euclid(child, _)
     | DegradeBy(child, _, _)
     | FilterMap(child, _, _) => control_keys(nodes, child, keys)
@@ -1133,6 +1135,7 @@ fn[A : WithControls] compile_signal(
     Slow(child, factor) =>
       sub(child).through(TimeTransform::Slow(factor).time_map())
     Rev(child) => sub(child).through(MirrorCycles)
+    Ply(child, _) => sub(child)
     Euclid(child, rhythm) => euclid_slots(rhythm, sub(child))
     Every(plain, n, transformed) => Every(n, sub(plain), sub(transformed))
     Sequence(children) =>

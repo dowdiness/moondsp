@@ -25,6 +25,7 @@ priv enum PatternDocNode[A] {
   Fast(@identity.PatternNodeId, TimeScale)
   Slow(@identity.PatternNodeId, TimeScale)
   Rev(@identity.PatternNodeId)
+  Ply(@identity.PatternNodeId, PlyCount)
   /// The map sees each event's controls, read and written through the
   /// access its constructor captured.
   FilterMap(@identity.PatternNodeId, (A) -> A?, ControlAccess[A])
@@ -95,6 +96,7 @@ fn[A] PatternDocNode::snapshot(self : PatternDocNode[A]) -> PatternDocNode[A] {
     Fast(child, factor) => Fast(child, factor)
     Slow(child, factor) => Slow(child, factor)
     Rev(child) => Rev(child)
+    Ply(child, count) => Ply(child, count)
     FilterMap(child, f, access) => FilterMap(child, f, access)
     Euclid(child, rhythm) => Euclid(child, rhythm)
     DegradeBy(child, p, seed) => DegradeBy(child, p, seed)
@@ -274,6 +276,7 @@ fn[A] pattern_node_cache_token_memoized(
             Fast(child, _)
             | Slow(child, _)
             | Rev(child)
+            | Ply(child, _)
             | FilterMap(child, _, _)
             | Euclid(child, _)
             | DegradeBy(child, _, _) =>
@@ -367,6 +370,7 @@ fn[A] copy_reachable_pattern_nodes(
         Fast(child, _)
         | Slow(child, _)
         | Rev(child)
+        | Ply(child, _)
         | FilterMap(child, _, _)
         | Euclid(child, _)
         | DegradeBy(child, _, _) =>
@@ -409,6 +413,7 @@ fn[A] pattern_node_revision_memoized(
             Fast(child, _)
             | Slow(child, _)
             | Rev(child)
+            | Ply(child, _)
             | FilterMap(child, _, _)
             | Euclid(child, _)
             | DegradeBy(child, _, _) =>
@@ -1112,6 +1117,7 @@ fn[A] append_reachable_pattern_source_ids(
         Fast(child, _)
         | Slow(child, _)
         | Rev(child)
+        | Ply(child, _)
         | FilterMap(child, _, _)
         | Euclid(child, _)
         | DegradeBy(child, _, _) =>
@@ -1378,6 +1384,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       lower(child)
       .transform(pat => prepend(pat.rev()))
       .map_buses(signal => signal.through(MirrorCycles))
+    Ply(child, count) => lower(child).transform(pat => prepend(pat.ply(count)))
     // The map sees the child's controls with their bus values, on the
     // child's clock. Returning them unchanged keeps the own values and their
     // buses; a replaced value becomes the event's own values and follows no
@@ -1736,6 +1743,7 @@ fn[A] pattern_node_cost(
     Slow(c, scale) =>
       TimeMap::scaled(scale.inverse()).cost([child(c)]).layers(2)
     Rev(c) => MirrorCycles.cost([child(c)]).layers(2)
+    Ply(c, count) => child(c).plied(count).layers(1)
     FilterMap(c, _, _) | DegradeBy(c, _, _) => child(c).layers(2)
     Euclid(c, rhythm) => {
       let pulse = child(c)
@@ -1975,6 +1983,7 @@ fn[A] walk_cost_culprit(
     Fast(c, _)
     | Slow(c, _)
     | Rev(c)
+    | Ply(c, _)
     | FilterMap(c, _, _)
     | Euclid(c, _)
     | DegradeBy(c, _, _)
@@ -2044,6 +2053,7 @@ fn[A] pattern_signal_cost(
     Fast(c, scale) => child(c).mapped(TimeTransform::Fast(scale).time_map())
     Slow(c, scale) => child(c).mapped(TimeTransform::Slow(scale).time_map())
     Rev(c) => child(c).mapped(MirrorCycles)
+    Ply(c, _) => child(c)
     Euclid(c, rhythm) => child(c).mapped(TimeMap::sequence(rhythm.steps))
     Every(plain_id, _, transformed_id) => {
       let plain = child(plain_id)
@@ -2976,6 +2986,22 @@ pub fn[A] PatternDoc::rev(
 ) -> PatternDoc[A] raise PatternDocError {
   let nodes = copy_pattern_nodes(self.nodes)
   insert_pattern_node(nodes, id, Rev(self.root), revision=self.revision.next())
+  PatternDoc(root=id, revision=self.revision.next(), nodes~)
+}
+
+///|
+pub fn[A] PatternDoc::ply(
+  self : PatternDoc[A],
+  id~ : @identity.PatternNodeId,
+  count~ : PlyCount,
+) -> PatternDoc[A] raise PatternDocError {
+  let nodes = copy_pattern_nodes(self.nodes)
+  insert_pattern_node(
+    nodes,
+    id,
+    Ply(self.root, count),
+    revision=self.revision.next(),
+  )
   PatternDoc(root=id, revision=self.revision.next(), nodes~)
 }
 
