@@ -1,9 +1,6 @@
 ///|
 fn[A] event_has_onset(ev : @pattern.Event[A]) -> Bool {
-  match ev.whole {
-    Some(whole) => whole.begin == ev.part.begin
-    None => false
-  }
+  ev.whole is Some(whole) && whole.begin == ev.part.begin
 }
 
 ///|
@@ -236,15 +233,15 @@ test "PatternDoc::iter shifts continuous control buses consistently with events"
   let snap = rotated.lower()
   // On cycle c, the first onset at t = c maps to child time c + (c mod 4)/4,
   // so the continuous ramp bus shifts in lockstep with the rotated events.
-  for pair in [(0, 0.0), (1, 0.25), (2, 0.5), (3, 0.75), (4, 0.0)] {
+  for (cycle, expected) in [(0, 0.0), (1, 0.25), (2, 0.5), (3, 0.75), (4, 0.0)] {
     let evs = snap.query(
       @pattern.TimeSpan(
-        @time.Rational::from_int(pair.0),
-        @time.Rational::from_int(pair.0 + 1),
+        @time.Rational::from_int(cycle),
+        @time.Rational::from_int(cycle + 1),
       ),
     )
     assert_eq(evs.length(), 4)
     let gain = evs[0].value.get(Gain).unwrap()
-    assert_true((gain - pair.1).abs() < 1.0e-12)
+    assert_true((gain - expected).abs() < 1.0e-12)
   }
 }

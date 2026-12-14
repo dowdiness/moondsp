@@ -11,7 +11,7 @@ priv enum TimeMap {
   /// One piece per cycle c: child time = `2c + 1 − t` (`rev`).
   MirrorCycles
   /// One piece per cycle c: child time = `t + (c mod n) / n` (`iter(n)`).
-  RotateCycles(Int32)
+  RotateCycles(@time.CycleCount)
   /// One piece per slot k of each cycle c, for child k. `bounds` holds the
   /// n + 1 cumulative slot weights; slot k of cycle c shows its child's
   /// cycle c, `[c, c + 1)`.
@@ -27,18 +27,17 @@ fn TimeMap::scaled(scale : TimeScale) -> TimeMap {
 ///|
 /// `iter(cycles)`, or `None` when `cycles == 1` (identity).
 fn TimeMap::rotate(cycles : @time.CycleCount) -> TimeMap? {
-  let n = cycles.count()
-  if n == 1 {
+  if cycles.count() == 1 {
     None
   } else {
-    Some(RotateCycles(n))
+    Some(RotateCycles(cycles))
   }
 }
 
 ///|
 /// Non-negative Euclidean cycle offset numerator `(cycle mod n)` in `[0, n)`.
-fn rotate_offset_num(cycle : Int64, n : Int32) -> Int64 {
-  let n64 = n.to_int64()
+fn rotate_offset_num(cycle : Int64, cycles : @time.CycleCount) -> Int64 {
+  let n64 = cycles.count().to_int64()
   let r = cycle % n64
   if r < 0L {
     r + n64
@@ -228,7 +227,7 @@ fn TimeMap::scale_den(self : TimeMap, slot : Int32) -> Int64 {
 fn TimeMap::offset_den(self : TimeMap, slot : Int32) -> Int64 {
   match self {
     Affine(_, offset) => offset.den
-    RotateCycles(n) => n.to_int64()
+    RotateCycles(cycles) => cycles.count().to_int64()
     MirrorCycles | Slots(_) => self.scale_den(slot)
   }
 }
@@ -254,11 +253,14 @@ fn TimeMap::checked_coefficients(
       }
       Some((@time.Rational(-1L, 1L), @time.Rational(twice + 1L, 1L)))
     }
-    RotateCycles(n) =>
+    RotateCycles(cycles) =>
       Some(
         (
           @time.Rational(1L, 1L),
-          @time.Rational(rotate_offset_num(cycle, n), n.to_int64()),
+          @time.Rational(
+            rotate_offset_num(cycle, cycles),
+            cycles.count().to_int64(),
+          ),
         ),
       )
     Slots(bounds) => {
@@ -288,8 +290,7 @@ fn TimeMap::period(self : TimeMap, children : Period?) -> Period? {
       Affine(scale, _) =>
         children.cycles.checked_div(scale).map(cycles => Period::{ cycles, })
       MirrorCycles | Slots(_) => children.lcm(Period::one())
-      RotateCycles(n) =>
-        children.lcm(Period::{ cycles: @time.Rational::from_int(n), })
+      RotateCycles(cycles) => children.lcm(Period::whole(cycles))
     }
   })
 }
@@ -521,7 +522,8 @@ fn TimeMap::cost(self : TimeMap, children : Array[NodeCost]) -> NodeCost {
       }
     }
     MirrorCycles => pieces([(children[0], 1.0)], true, true, 1.0)
-    RotateCycles(n) => {
+    RotateCycles(cycles) => {
+      let n = cycles.count()
       let unit = @time.Rational::from_int(1)
       let shift = @time.Rational(1L, n.to_int64())
       let child = children[0]
@@ -554,7 +556,7 @@ fn TimeMap::signal_magnitude_growth(self : TimeMap) -> Double {
     Affine(scale, offset) =>
       scale.num.max(scale.den).max(offset.den).to_double()
     MirrorCycles => 1.0
-    RotateCycles(n) => n.to_double()
+    RotateCycles(cycles) => cycles.count().to_double()
     Slots(bounds) => bounds[bounds.length() - 1].to_double()
   }
 }

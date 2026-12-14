@@ -906,35 +906,22 @@ fn BusSignal::signal_span(self : BusSignal) -> SignalSpan {
               }
           }
         }
-        MirrorCycles =>
-          match children[0].signal_span() {
-            Constant => Constant
-            Unbounded => Unbounded
-            Periodic(p) =>
-              match p.lcm(Period::one()).bind(bounded_period) {
-                Some(p) => Periodic(p)
-                None => Unbounded
-              }
-            Finite(end) => Finite(ceil_cycle(end))
-            Mixed(end, p) =>
-              match p.lcm(Period::one()).bind(bounded_period) {
-                Some(p) => Mixed(ceil_cycle(end), p)
-                None => Unbounded
-              }
+        MirrorCycles | RotateCycles(_) => {
+          let base_period = match map {
+            RotateCycles(cycles) => Period::whole(cycles)
+            _ => Period::one()
           }
-        RotateCycles(n) => {
-          let iter_period = Period::{ cycles: @time.Rational::from_int(n), }
           match children[0].signal_span() {
             Constant => Constant
             Unbounded => Unbounded
             Periodic(p) =>
-              match p.lcm(iter_period).bind(bounded_period) {
+              match p.lcm(base_period).bind(bounded_period) {
                 Some(p) => Periodic(p)
                 None => Unbounded
               }
             Finite(end) => Finite(ceil_cycle(end))
             Mixed(end, p) =>
-              match p.lcm(iter_period).bind(bounded_period) {
+              match p.lcm(base_period).bind(bounded_period) {
                 Some(p) => Mixed(ceil_cycle(end), p)
                 None => Unbounded
               }

@@ -25,10 +25,7 @@ fn iter_sixteenths(
   snap
   .query(iter_cycle_span(cycle))
   .filter(ev => {
-    match ev.event().whole {
-      Some(whole) => whole.begin == ev.event().part.begin
-      None => false
-    }
+    ev.event().whole is Some(whole) && whole.begin == ev.event().part.begin
   })
   .map(ev => {
     let onset = (ev.event().whole.unwrap().begin - c) * sixteen
@@ -127,15 +124,15 @@ test ".iter(1) is identity, odd divisor .iter(3) rotates by 1/3, and invalid arg
   assert_eq(odd_names(3), ["bd", "sd", "hh"])
 
   for
-    pair in [
+    (source, expected) in [
       ("s(\"bd\").iter(0)", "positive"),
       ("s(\"bd\").iter(-2)", "positive"),
       ("s(\"bd\").iter(1.5)", "integer"),
       ("s(\"bd\").every(4, iter(0))", "positive"),
     ] {
-    match compile_text(pair.0) {
-      Ok(_) => fail("expected error for \{pair.0}")
-      Err(err) => assert_true(err.to_string().contains(pair.1), msg=pair.0)
+    match compile_text(source) {
+      Ok(_) => fail("expected error for \{source}")
+      Err(err) => assert_true(err.to_string().contains(expected), msg=source)
     }
   }
 }
@@ -170,11 +167,11 @@ test ".rev().iter(4) on a sliced recording keeps fixed kick unchanged and retain
         },
         buf,
       )
-      for item in buf {
-        if item.0 == "bd" {
-          kicks.push(item.1)
-        } else if item.0 == "piano_c4" {
-          slices.push((item.1, item.2.unwrap(), item.3.unwrap(), item.4))
+      for (sound, onset, begin, end_, origin) in buf {
+        if sound == "bd" {
+          kicks.push(onset)
+        } else if sound == "piano_c4" {
+          slices.push((onset, begin.unwrap(), end_.unwrap(), origin))
         }
       }
     }
@@ -211,9 +208,9 @@ test ".rev().iter(4) on a sliced recording keeps fixed kick unchanged and retain
     sigs.sort_by((a, b) => a.0.compare(b.0))
     sigs
   }
-  for item in s0 {
-    assert_true(item.3 is Located(_, _))
-    assert_true((item.2 - item.1 - 1.0 / 16.0).abs() < 1.0e-12)
+  for (_, begin, end_, origin) in s0 {
+    assert_true(origin is Located(_, _))
+    assert_true((end_ - begin - 1.0 / 16.0).abs() < 1.0e-12)
   }
   assert_eq(slice_signature(s1), slice_signature(s0))
   assert_eq(slice_signature(s2), slice_signature(s0))

@@ -479,7 +479,7 @@ fn Parser::parse_transform_body(
       self.expect_close_paren(open_at)
       let n = require_integer(n_dbl, method_start, "iter()")
       let cycles = @time.CycleCount(n) catch {
-        _ =>
+        NonPositiveCycleCount =>
           raise Mistake(
             method_start,
             "iter() requires a positive integer, got \{n}",
