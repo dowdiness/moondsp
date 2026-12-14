@@ -175,6 +175,16 @@ priv struct MiniExpr {
 }
 
 ///|
+/// A voicing constraint or voice-leading policy attached to a chord progression.
+priv enum MiniChordOp {
+  Range(@harmony.PitchRange)
+  Spacing(@harmony.Spacing)
+  Top(@harmony.TopConstraint)
+  Bass(@harmony.BassConstraint)
+  VoiceLead(@harmony.VoiceLeadingMode)
+}
+
+///|
 priv enum MiniExprNode {
   /// A quoted pattern literal such as `note("c4 e4")`. Its notation is a
   /// language of its own, read when the expression is resolved, so a mistake
@@ -185,6 +195,8 @@ priv enum MiniExprNode {
   Stack(Array[MiniExpr])
   Reference(String)
   Apply(MiniExpr, MiniTransform[ControlArgument, QuotedNotation])
+  /// A chord voicing constraint or voice-leading method and its method offset.
+  ChordOp(MiniExpr, MiniChordOp, Int32)
   /// `.s("bass pad")`: the instrument each note plays.
   Instruments(MiniExpr, QuotedNotation)
 }
@@ -359,6 +371,12 @@ fn Parser::parse_method(
       self.expect_close_paren(open_at)
       Instruments(receiver, { text, at, })
     }
+    Chord(chord_method) =>
+      ChordOp(
+        receiver,
+        self.parse_chord_op_body(chord_method, method_start),
+        method_start,
+      )
     Transform(transform) =>
       Apply(
         receiver,
@@ -553,3 +571,103 @@ fn Parser::read_filter(
 /// How deeply calls, brackets and method chains may nest, so that recursive
 /// descent cannot exhaust the stack.
 const SYNTAX_NESTING_LIMIT : Int32 = 32
+
+///|
+fn Parser::parse_chord_op_body(
+  self : Parser,
+  called : ChordMethod,
+  method_start : Int32,
+) -> MiniChordOp raise SourceProblem {
+  let open_at = self.expect_open_paren()
+  self.skip_whitespace()
+  fn read_arg() -> (String, StringView, Int32) raise SourceProblem {
+    let (text, at) = self.read_quoted_string_with_start()
+    self.skip_whitespace()
+    self.expect_close_paren(open_at)
+    (text, text.trim(chars=" \t\r\n"), at)
+  }
+
+  match called {
+    VoiceLead => {
+      if !self.at_end() && self.input[self.pos] == ')' {
+        self.pos += 1
+        return VoiceLead(Nearest)
+      }
+      let (text, trimmed, at) = read_arg()
+      match trimmed {
+        "nearest" => VoiceLead(Nearest)
+        "common" => VoiceLead(CommonTone)
+        _ =>
+          raise Mistake(
+            at,
+            "voiceLead() expects \"nearest\" or \"common\" (or no argument), got '\{text}'",
+          )
+      }
+    }
+    Range => {
+      let (_, trimmed, at) = read_arg()
+      let parts = trimmed.split(" ").filter(part => !part.is_empty()).collect()
+      guard parts is [low_str, high_str] else {
+        raise Mistake(
+          at, "range() expects two pitches separated by a space (e.g. \"C3 D5\")",
+        )
+      }
+      guard @pattern.parse_midi_pitch(low_str) is Some(low) else {
+        raise Mistake(at, "invalid lower pitch '\{low_str}' in range()")
+      }
+      guard @pattern.parse_midi_pitch(high_str) is Some(high) else {
+        raise Mistake(at, "invalid upper pitch '\{high_str}' in range()")
+      }
+      let range = @harmony.PitchRange(low, high) catch {
+        _ =>
+          raise Mistake(
+            method_start, "range() lower pitch must not exceed upper pitch",
+          )
+      }
+      Range(range)
+    }
+    Spacing => {
+      let (text, trimmed, at) = read_arg()
+      match trimmed {
+        "close" => Spacing(Close)
+        "drop2" => Spacing(Drop2)
+        _ =>
+          raise Mistake(
+            at,
+            "spacing() expects \"close\" or \"drop2\", got '\{text}'",
+          )
+      }
+    }
+    Top => {
+      let (text, trimmed, at) = read_arg()
+      match
+        (
+          @pattern.parse_midi_pitch(trimmed),
+          @pattern.parse_pitch_class(trimmed),
+        ) {
+        (Some(note), _) => Top(Pitch(note))
+        (None, Some(pc)) => Top(Class(pc))
+        (None, None) =>
+          raise Mistake(
+            at,
+            "top() expects a pitch or pitch class (e.g. \"D4\" or \"D\"), got '\{text}'",
+          )
+      }
+    }
+    Bass => {
+      let (text, trimmed, at) = read_arg()
+      match trimmed {
+        "root" => Bass(Root)
+        _ =>
+          match @pattern.parse_pitch_class(trimmed) {
+            Some(pc) => Bass(Class(pc))
+            None =>
+              raise Mistake(
+                at,
+                "bass() expects \"root\" or a pitch class (e.g. \"G\"), got '\{text}'",
+              )
+          }
+      }
+    }
+  }
+}

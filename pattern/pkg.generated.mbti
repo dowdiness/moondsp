@@ -39,7 +39,11 @@ pub fn note_name_to_midi(String) -> Double?
 
 pub fn pan(Double) -> Pat[ControlMap]
 
-pub fn parse_chord_atom(String, default_octave? : Int32) -> ChordAtom raise ChordParseError
+pub fn parse_chord_atom(String) -> ChordAtom raise ChordParseError
+
+pub fn parse_midi_pitch(StringView) -> @pitch.MidiNote?
+
+pub fn parse_pitch_class(StringView) -> @harmony.PitchClass?
 
 pub fn[A] sequence(Array[Pat[A]]) -> Pat[A]
 
@@ -72,10 +76,10 @@ pub fn PatternDocError::to_repr(Self) -> @debug.Repr
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub(all) enum ChordAtom {
-  Named(chord~ : @harmony.Chord, root~ : @pitch.MidiNote)
+  Named(chord~ : @harmony.Chord, root~ : @pitch.MidiNote?)
   Explicit(@harmony.Voicing)
 }
-pub fn ChordAtom::voicing(Self) -> @harmony.Voicing raise @harmony.InvalidVoicing
+pub fn ChordAtom::voicing(Self, default_octave? : Int32) -> @harmony.Voicing raise @harmony.InvalidVoicing
 
 #derive(Eq, @debug.Debug)
 pub struct ControlMap {

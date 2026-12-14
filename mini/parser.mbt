@@ -522,7 +522,7 @@ fn collect_references(
       }
       inline_sound
     }
-    Apply(child, _) | Instruments(child, _, _) =>
+    Apply(child, _) | ChordOp(child, _, _) | Instruments(child, _, _) =>
       collect_references(child, references)
   }
 }
@@ -560,7 +560,10 @@ fn Parser::parse_bindings(
     let name_span = self.last_binding_span
     self.skip_whitespace()
     self.expect_char(';')
-    self.bindings[name] = { body: compile_score(syntax, builder), name_span, }
+    self.bindings[name] = {
+      body: compile_authoring_value(syntax, builder),
+      name_span,
+    }
     if self.solo_sources is Some(sources) {
       let references = []
       ignore(collect_references(syntax, references))

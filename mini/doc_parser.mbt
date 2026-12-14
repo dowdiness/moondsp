@@ -13,6 +13,19 @@ fn LayerIndex::empty() -> LayerIndex {
 }
 
 ///|
+/// Per-score voicing planning budgets.
+const MAX_SCORE_PLANS : Int32 = 32
+
+///|
+const MAX_SCORE_EVALUATIONS : Int32 = 16384
+
+///|
+priv struct ScorePlanner {
+  mut plans : Int32
+  mut evaluations : Int32
+}
+
+///|
 pub struct MiniDocBuilder {
   priv counters : Map[String, Int32]
   priv origins : SourceMap?
@@ -21,6 +34,7 @@ pub struct MiniDocBuilder {
   /// names, so equal expressions get equal content wherever they are written.
   priv contents : Map[String, Content]
   priv layers : LayerIndex
+  priv planner : ScorePlanner
 }
 
 ///|
@@ -99,6 +113,7 @@ fn MiniDocBuilder::MiniDocBuilder(
     source_atom_by_graph_id: Map([]),
     contents: Map([]),
     layers: LayerIndex::empty(),
+    planner: { plans: 0, evaluations: 0, },
   }
 }
 
@@ -991,9 +1006,9 @@ fn MiniDocBuilder::pitch_doc(
 }
 
 ///|
-fn MiniDocBuilder::chord_name_doc(
+fn MiniDocBuilder::voiced_chord_doc(
   self : MiniDocBuilder,
-  chord : ChordName,
+  chord : VoicedChord,
   span : MiniSpan,
 ) -> ScoreDoc raise SourceProblem {
   let id = self.atom_id_at("chord", chord.name, span.start, span.end)

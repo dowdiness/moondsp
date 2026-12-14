@@ -138,13 +138,13 @@ pub fn methods_after(
         }
       }
       None => {
-        let score = compile_score(
+        let value = compile_authoring_value(
           parser.resolve_mini_expr(parser.parse_syntax_expr()),
           builder,
         )
         parser.expect_end()
         Method::all()
-        .filter(candidate => candidate.follows(score))
+        .filter(candidate => candidate.follows(value))
         .map(Method::call)
       }
     }
@@ -154,10 +154,19 @@ pub fn methods_after(
 }
 
 ///|
-/// Whether the method may follow `score`, by the rules the compiler applies.
-fn Method::follows(self : Method, score : Score) -> Bool {
+/// Whether the method may follow `value`, by the rules the compiler applies.
+fn Method::follows(self : Method, value : AuthoringValue) -> Bool {
   match self {
-    Instrument => score.notes() is Some(_)
+    Instrument =>
+      match value {
+        Harmony(_) => true
+        Compiled(score) => score.notes() is Some(_)
+      }
+    Chord(chord_method) =>
+      match value {
+        Harmony(prog) => !prog.config.has(chord_method)
+        Compiled(_) => false
+      }
     Transform(_) => true
   }
 }

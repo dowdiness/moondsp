@@ -31,7 +31,7 @@ using @harmony {
 /// harmonic root).
 #derive(Eq, Debug)
 pub(all) enum ChordAtom {
-  Named(chord~ : Chord, root~ : @pitch.MidiNote)
+  Named(chord~ : Chord, root~ : @pitch.MidiNote?)
   Explicit(Voicing)
 }
 
@@ -69,9 +69,18 @@ pub impl Show for ChordParseError with fn output(self, logger) {
 /// Realize this chord atom as a concrete ascending MIDI voicing.
 pub fn ChordAtom::voicing(
   self : ChordAtom,
+  default_octave~ : Int32 = 4,
 ) -> Voicing raise @harmony.InvalidVoicing {
   match self {
-    Named(chord~, root~) => chord.voice(root)
+    Named(chord~, root=Some(root)) => chord.voice(root)
+    Named(chord~, root=None) => {
+      let root = @pitch.MidiNote(
+        (default_octave + 1) * 12 + chord.root.semitone(),
+      ) catch {
+        _ => raise @harmony.InvalidVoicing
+      }
+      chord.voice(root)
+    }
     Explicit(voicing) => voicing
   }
 }
@@ -106,7 +115,7 @@ fn parse_root_prefix(s : StringView) -> (Int32, StringView)? {
 ///|
 /// Parse a pitch class spelling (`<root><accidental?>`) with no octave, used
 /// for slash chord basses such as `/G`, `/C#`, or `/Bb`.
-fn parse_pitch_class(s : StringView) -> PitchClass? {
+pub fn parse_pitch_class(s : StringView) -> PitchClass? {
   match parse_root_prefix(s) {
     Some((semitone, "")) => Some(PitchClass(semitone))
     _ => None
@@ -114,16 +123,14 @@ fn parse_pitch_class(s : StringView) -> PitchClass? {
 }
 
 ///|
-/// An omitted octave is the default; otherwise `-1` (when negative octaves are
-/// allowed, since MIDI 0 is `C-1`) or one digit (`0`–`9`), optionally
-/// zero-prefixed (`00`–`09`) to distinguish `C07` from `C7`.
-fn parse_octave(
+/// Parse an explicit octave: `-1` (when negative octaves are allowed, since
+/// MIDI 0 is `C-1`) or one digit (`0`–`9`), optionally zero-prefixed (`00`–`09`)
+/// to distinguish `C07` from `C7`.
+fn parse_explicit_octave(
   s : StringView,
-  default_octave : Int32,
   allow_negative~ : Bool = false,
 ) -> Int32? {
   match s {
-    "" => Some(default_octave)
     "-1" if allow_negative => Some(-1)
     ['0'..<='9' as c] | ['0', '0'..<='9' as c] =>
       Some(c.to_int() - '0'.to_int())
@@ -172,8 +179,7 @@ fn match_quality_prefix(
 fn parse_modifiers_and_octave(
   s : StringView,
   initial_modifiers : Array[ChordModifier],
-  default_octave : Int32,
-) -> (Array[ChordModifier], Int32) raise ChordParseError {
+) -> (Array[ChordModifier], Int32?) raise ChordParseError {
   let modifiers = initial_modifiers
   let mut rest = s
   while !rest.is_empty() {
@@ -233,9 +239,13 @@ fn parse_modifiers_and_octave(
       _ => break
     }
   }
-  match parse_octave(rest, default_octave) {
-    Some(octave) => (modifiers, octave)
-    None => raise InvalidSyntax("unrecognized chord suffix '\{rest}'")
+  if rest.is_empty() {
+    (modifiers, None)
+  } else {
+    match parse_explicit_octave(rest) {
+      Some(octave) => (modifiers, Some(octave))
+      None => raise InvalidSyntax("unrecognized chord suffix '\{rest}'")
+    }
   }
 }
 
@@ -259,20 +269,25 @@ fn split_slash_bass(
 /// A named chord's validated harmonic identity and root MIDI pitch.
 fn parse_named_chord(
   name : StringView,
-  default_octave : Int32,
-) -> (Chord, @pitch.MidiNote) raise ChordParseError {
+) -> (Chord, @pitch.MidiNote?) raise ChordParseError {
   let (body, bass) = split_slash_bass(name)
   guard parse_root_prefix(body) is Some((root_semitone, tail)) else {
     raise InvalidSyntax("invalid chord root in '\{name}'")
   }
   let (quality, implied_modifiers, mod_tail) = match_quality_prefix(tail)
   let (modifiers, octave) = parse_modifiers_and_octave(
-    mod_tail, implied_modifiers, default_octave,
+    mod_tail, implied_modifiers,
   )
-  let root = @pitch.MidiNote((octave + 1) * 12 + root_semitone) catch {
-    _ => raise InvalidVoicing
+  let root : @pitch.MidiNote? = match octave {
+    None => None
+    Some(oct) =>
+      Some(
+        @pitch.MidiNote((oct + 1) * 12 + root_semitone) catch {
+          _ => raise InvalidVoicing
+        },
+      )
   }
-  let root_pc = PitchClass(root.number())
+  let root_pc = PitchClass(root_semitone)
   let chord = Chord(root_pc, quality, modifiers~, bass?) catch {
     err => raise InvalidHarmony(err)
   }
@@ -300,11 +315,19 @@ fn parse_explicit_midi_entry(entry : StringView) -> @pitch.MidiNote? {
 ///|
 /// Parse a spelled note name with a mandatory explicit octave (e.g. `C3`,
 /// `Eb3`, `F#3`, `C-1`, `G9`) inside a named-pitch explicit voicing.
+
+///|
+/// Parse a spelled MIDI pitch with an explicit octave (e.g. `C3`, `Eb4`, `C-1`).
+pub fn parse_midi_pitch(entry : StringView) -> @pitch.MidiNote? {
+  parse_explicit_note_entry(entry)
+}
+
+///|
 fn parse_explicit_note_entry(entry : StringView) -> @pitch.MidiNote? {
   guard parse_root_prefix(entry) is Some((semitone, tail)) && !tail.is_empty() else {
     return None
   }
-  guard parse_octave(tail, 4, allow_negative=true) is Some(octave) else {
+  guard parse_explicit_octave(tail, allow_negative=true) is Some(octave) else {
     return None
   }
   try @pitch.MidiNote((octave + 1) * 12 + semitone) catch {
@@ -353,15 +376,12 @@ fn parse_explicit_voicing(name : StringView) -> Voicing raise ChordParseError {
 /// Parse a chord atom into either a named chord (preserving harmonic identity)
 /// or an explicit voicing (preserving exact authored pitches without inferring
 /// a root). Validates that the realized voicing stays within MIDI 0–127.
-pub fn parse_chord_atom(
-  name : String,
-  default_octave~ : Int32 = 4,
-) -> ChordAtom raise ChordParseError {
+pub fn parse_chord_atom(name : String) -> ChordAtom raise ChordParseError {
   let view : StringView = name
   if view is ['{', ..] {
     return Explicit(parse_explicit_voicing(view))
   }
-  let (chord, root) = parse_named_chord(view, default_octave)
+  let (chord, root) = parse_named_chord(view)
   let atom = Named(chord~, root~)
   ignore(atom.voicing() catch { _ => raise InvalidVoicing })
   atom
@@ -373,8 +393,13 @@ pub fn parse_chord_atom(
 /// Returns `None` if the name cannot be parsed or leaves MIDI 0–127.
 pub fn note_name_to_midi(name : String) -> Double? {
   guard parse_root_prefix(name) is Some((semitone, tail)) else { return None }
-  guard parse_octave(tail, 4, allow_negative=true) is Some(octave) else {
-    return None
+  let octave = if tail.is_empty() {
+    4
+  } else {
+    guard parse_explicit_octave(tail, allow_negative=true) is Some(oct) else {
+      return None
+    }
+    oct
   }
   let note = @pitch.MidiNote((octave + 1) * 12 + semitone) catch {
     _ => return None
@@ -388,9 +413,7 @@ pub fn note_name_to_midi(name : String) -> Double? {
 ///
 /// Returns `None` if the chord name is unrecognized or invalid.
 pub fn chord_notes(name : String, octave~ : Int32 = 4) -> Array[Double]? {
-  let atom = parse_chord_atom(name, default_octave=octave) catch {
-    _ => return None
-  }
-  let voicing = atom.voicing() catch { _ => return None }
+  let atom = parse_chord_atom(name) catch { _ => return None }
+  let voicing = atom.voicing(default_octave=octave) catch { _ => return None }
   Some(voicing.pitches().map(pitch => pitch.number().to_double()))
 }

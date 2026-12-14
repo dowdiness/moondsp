@@ -7,6 +7,7 @@ import {
 }
 
 // Values
+pub fn plan_progression(ArrayView[HarmonicStep], VoicingConstraints, VoiceLeadingMode, budget? : PlanBudget) -> (Array[Voicing], PlanStats) raise ProgressionPlanError
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -24,12 +25,20 @@ pub(all) suberror InvalidPitchRange
 pub(all) suberror InvalidVoicing
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror ProgressionPlanError {
+  ProgressionPlanError(step~ : Int32, kind~ : PlanErrorKind)
+}
+pub fn ProgressionPlanError::step(Self) -> Int32
+pub impl Show for ProgressionPlanError
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror VoicingRequestError {
   BassNotAChordTone(PitchClass)
   OmitNotAChordTone(PitchClass)
   BassOmitted(PitchClass)
   TooFewTonesForDrop2
 }
+pub impl Show for VoicingRequestError
 
 // Types and methods
 #derive(Compare, Eq, @debug.Debug)
@@ -49,6 +58,12 @@ pub(all) enum Alteration {
   Sharp9
   Sharp11
   Flat13
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BassConstraint {
+  Root
+  Class(PitchClass)
 }
 
 #derive(Eq, @debug.Debug)
@@ -105,6 +120,12 @@ pub fn ChordQuality::intervals(Self) -> Array[Int32]
 pub fn ChordQuality::voice(Self, @pitch.MidiNote) -> Voicing raise InvalidVoicing
 
 #derive(Eq, @debug.Debug)
+pub(all) enum HarmonicStep {
+  Named(Chord)
+  Explicit(Voicing)
+}
+
+#derive(Eq, @debug.Debug)
 pub struct Key {
   tonic : PitchClass
   mode : Mode
@@ -139,6 +160,34 @@ pub struct PitchRange {
   high : @pitch.MidiNote
 }
 pub fn PitchRange::PitchRange(@pitch.MidiNote, @pitch.MidiNote) -> Self raise InvalidPitchRange
+pub fn PitchRange::default_voicing() -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct PlanBudget {
+  max_steps : Int32
+  max_candidates_per_step : Int32
+  max_total_evaluations : Int32
+}
+pub fn PlanBudget::PlanBudget(max_steps? : Int32, max_candidates_per_step? : Int32, max_total_evaluations? : Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PlanErrorKind {
+  VoicingRequest(VoicingRequestError)
+  NoVoicingInRange(Chord)
+  ConflictingBass(chord_bass~ : PitchClass, requested~ : PitchClass)
+  ExplicitOutOfRange
+  ExplicitTopMismatch
+  ExplicitBassMismatch
+  ExplicitHasNoRoot
+  BudgetExceeded(String)
+}
+pub impl Show for PlanErrorKind
+
+#derive(Eq, @debug.Debug)
+pub struct PlanStats {
+  steps : Int32
+  evaluations : Int32
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Spacing {
@@ -147,10 +196,23 @@ pub(all) enum Spacing {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum TopConstraint {
+  Pitch(@pitch.MidiNote)
+  Class(PitchClass)
+}
+
+#derive(Eq, @debug.Debug)
 pub struct Transition {
   target : Voicing
   moves : Array[VoiceMove]
   displacement : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VoiceLeadingMode {
+  Independent
+  Nearest
+  CommonTone
 }
 
 #derive(Eq, @debug.Debug)
@@ -169,6 +231,15 @@ pub fn Voicing::Voicing(Array[@pitch.MidiNote]) -> Self raise InvalidVoicing
 pub fn Voicing::lead_to(Self, Array[Self], cost? : (Transition) -> Int32) -> Transition?
 pub fn Voicing::pitches(Self) -> Array[@pitch.MidiNote]
 pub fn Voicing::transition_to(Self, Self) -> Transition
+
+#derive(Eq, @debug.Debug)
+pub struct VoicingConstraints {
+  range : PitchRange
+  spacing : Spacing
+  bass : BassConstraint?
+  top : TopConstraint?
+}
+pub fn VoicingConstraints::VoicingConstraints(range? : PitchRange, spacing? : Spacing, bass? : BassConstraint, top? : TopConstraint) -> Self
 
 // Type aliases
 

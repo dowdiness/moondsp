@@ -246,22 +246,54 @@ fn TransformMethod::parse(name : String) -> TransformMethod? {
 }
 
 ///|
-/// A method after a pattern: either a pattern transform or `.s("…")`.
+/// A voicing constraint or voice-leading method on a chord progression.
+priv enum ChordMethod {
+  Range
+  Spacing
+  Top
+  Bass
+  VoiceLead
+}
+
+///|
+fn ChordMethod::all() -> Array[ChordMethod] {
+  [Range, Spacing, Top, Bass, VoiceLead]
+}
+
+///|
+fn ChordMethod::name(self : ChordMethod) -> String {
+  match self {
+    Range => "range"
+    Spacing => "spacing"
+    Top => "top"
+    Bass => "bass"
+    VoiceLead => "voiceLead"
+  }
+}
+
+///|
+/// A method after a pattern: a pattern transform, a chord voicing method, or `.s("…")`.
 priv enum Method {
   Transform(TransformMethod)
+  Chord(ChordMethod)
   /// `.s("…")`, which chooses the instrument of notes.
   Instrument
 }
 
 ///|
 fn Method::all() -> Array[Method] {
-  [..TransformMethod::all().map(m => Method::Transform(m)), Instrument]
+  [
+    ..TransformMethod::all().map(m => Method::Transform(m)),
+    ..ChordMethod::all().map(m => Method::Chord(m)),
+    Instrument,
+  ]
 }
 
 ///|
 fn Method::name(self : Method) -> String {
   match self {
     Transform(transform) => transform.name()
+    Chord(chord) => chord.name()
     Instrument => "s"
   }
 }
@@ -860,9 +892,37 @@ fn TransformMethod::signature(self : TransformMethod) -> Signature {
 }
 
 ///|
+fn ChordMethod::signature(self : ChordMethod) -> Signature {
+  match self {
+    Range =>
+      signature("constrain chord voicings to a pitch range (e.g. \"C3 D5\")", required=[
+        argument("bounds", Text),
+      ])
+    Spacing =>
+      signature("choose chord spacing (\"close\" or \"drop2\")", required=[
+        argument("spacing", Text),
+      ])
+    Top =>
+      signature("constrain the highest chord tone (e.g. \"D4\" or \"D\")", required=[
+        argument("pitch", Text),
+      ])
+    Bass =>
+      signature("constrain the lowest chord tone (\"root\" or pitch class)", required=[
+        argument("bass", Text),
+      ])
+    VoiceLead =>
+      signature(
+        "voice-lead consecutive chords (\"nearest\" or \"common\"; default \"nearest\")",
+        optional=[argument("mode", Text)],
+      )
+  }
+}
+
+///|
 fn Method::signature(self : Method) -> Signature {
   match self {
     Transform(transform) => transform.signature()
+    Chord(chord) => chord.signature()
     Instrument =>
       signature("play notes on an instrument or sample", required=[
         argument("instruments", Instruments),

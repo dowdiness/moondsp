@@ -134,7 +134,7 @@ check_manifest \
   "song/moon.pkg" \
   '^(dowdiness/moondsp/(identity|pattern|score|time))$' \
   '^(dowdiness/moondsp/(identity|pattern|score(/sound)?|time))$'
-check_manifest "mini/moon.pkg" '^(dowdiness/moondsp/(control|identity|pattern|score(/sound)?|song|time|trig))$'
+check_manifest "mini/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity|pattern|score(/sound)?|song|time|trig))$'
 check_manifest "graph/moon.pkg" '^(dowdiness/moondsp/(dsp|identity|graph/vocab|graph/internal/(model|template|runtime|staging)))$'
 # The graph vocabulary types, defined once and re-exported by the graph facade.
 check_manifest "graph/vocab/moon.pkg" '^$'
