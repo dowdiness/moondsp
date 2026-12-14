@@ -157,6 +157,7 @@ priv enum TransformMethod {
   FadeOut
   Gate
   Rev
+  Iter
   Ply
   DegradeBy
   Lpf
@@ -188,6 +189,7 @@ fn TransformMethod::all() -> Array[TransformMethod] {
     FadeOut,
     Gate,
     Rev,
+    Iter,
     Ply,
     DegradeBy,
     Lpf,
@@ -219,6 +221,7 @@ fn TransformMethod::name(self : TransformMethod) -> String {
     FadeOut => "fadeOut"
     Gate => "gate"
     Rev => "rev"
+    Iter => "iter"
     Ply => "ply"
     DegradeBy => "degradeBy"
     Lpf => "lpf"
@@ -856,6 +859,10 @@ fn TransformMethod::signature(self : TransformMethod) -> Signature {
         argument("fraction", Number),
       ])
     Rev => signature("reverse")
+    Iter =>
+      signature("rotate pattern left by 1/n cycle each cycle", required=[
+        argument("n", Number),
+      ])
     Ply =>
       signature("repeat each event n times inside its original span", required=[
         argument("n", Number),

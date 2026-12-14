@@ -151,6 +151,7 @@ priv enum MiniTransform[A, S] {
   Fast(@pattern.TimeScale)
   Slow(@pattern.TimeScale)
   Rev
+  Iter(@time.CycleCount)
   Ply(@pattern.PlyCount)
   Degrade(@pattern.Probability)
   Control(@control.Control, A)
@@ -469,6 +470,22 @@ fn Parser::parse_transform_body(
       let open_at = self.expect_open_paren()
       self.expect_close_paren(open_at)
       Rev
+    }
+    Iter => {
+      let open_at = self.expect_open_paren()
+      self.skip_whitespace()
+      let n_dbl = self.read_number()
+      self.skip_whitespace()
+      self.expect_close_paren(open_at)
+      let n = require_integer(n_dbl, method_start, "iter()")
+      let cycles = @time.CycleCount(n) catch {
+        NonPositiveCycleCount =>
+          raise Mistake(
+            method_start,
+            "iter() requires a positive integer, got \{n}",
+          )
+      }
+      Iter(cycles)
     }
     Ply => {
       let open_at = self.expect_open_paren()

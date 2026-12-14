@@ -67,9 +67,9 @@ fn cost_transform(op : Int32) -> TimeTransform {
 
 ///|
 fn CostDocBuilder::apply(self : CostDocBuilder, raw : Int32) -> Unit raise {
-  let op = raw.abs() / 20
+  let op = raw.abs() / 21
   let docs = self.docs
-  let doc = match raw.abs() % 20 {
+  let doc = match raw.abs() % 21 {
     0 | 1 => self.note(op)
     2 => PatternDoc::silence(id=self.id())
     3 => {
@@ -98,6 +98,7 @@ fn CostDocBuilder::apply(self : CostDocBuilder, raw : Int32) -> Unit raise {
       .slow(id=self.id(), factor=cost_factors[op % cost_factors.length()])
     8 => self.pop(op).rev(id=self.id())
     9 => self.pop(op).ply(id=self.id(), count=PlyCount(op % 4 + 1))
+    18 => self.pop(op).iter(id=self.id(), cycles=@time.CycleCount(op % 5 + 1))
     10 => {
       let pulse = self.pop(op)
       pulse.euclid(
@@ -597,4 +598,23 @@ test "PatternDoc::cost_culprit identifies dominant Reference or StackBranch" {
     ),
   )
   assert_eq(heavy.cost_culprit(Magnitude, 0.0), None)
+}
+
+///|
+test "PatternDoc::iter accounts for split-cycle queries and denominator magnitude" {
+  let b : CostDocBuilder = { docs: [], serial: 0L, }
+  let seq = PatternDoc::sequence(id=b.id(), docs=[
+    b.note(0),
+    b.note(2),
+    b.note(4),
+    b.note(7),
+  ])
+  let rotated = seq.iter(id=b.id(), cycles=@time.CycleCount(4))
+  assert_true(query_cost_holds(rotated))
+  let base_cost = seq.query_cost(1.0)
+  let rot_cost = rotated.query_cost(1.0)
+  // Rotating by 1/4 grows denominator magnitude and accounts for straddling
+  // child cycle boundaries when queried over a window.
+  assert_true(rot_cost.magnitude >= base_cost.magnitude * 4.0)
+  assert_true(rot_cost.work >= base_cost.work)
 }

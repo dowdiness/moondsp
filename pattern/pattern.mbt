@@ -275,3 +275,24 @@ pub fn[A] Pat::rev(self : Pat[A]) -> Pat[A] {
     repeat_period=map.period(self.metadata.repeat_period),
   )
 }
+
+///|
+/// Rotate `self` left by `(cycle mod n) / n` on each cycle `cycle`, cycling
+/// through all `n` shifts over `n` cycles. On each cycle `c`, outer time
+/// `t ∈ [c, c + 1)` queries inner time `t + (c mod n) / n`.
+pub fn[A] Pat::iter(self : Pat[A], cycles : @time.CycleCount) -> Pat[A] {
+  guard TimeMap::rotate(cycles) is Some(map) && !(self.body is Silence) else {
+    return self
+  }
+  let n = cycles.count()
+  let inner = [self]
+  let children = self.transform_children(p => p.iter(cycles))
+  make_pat(
+    (arc, out) => map.query_into(inner, arc, out),
+    map.period(self.metadata.period),
+    Opaque(children),
+    self.metadata.scope,
+    transformed_signature(self.entry_signature(), "iter:\{n}"),
+    repeat_period=map.period(self.metadata.repeat_period),
+  )
+}

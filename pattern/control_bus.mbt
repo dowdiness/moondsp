@@ -118,8 +118,11 @@ fn[A] signal_source(
   match entry.node {
     Continuous(_, _, _, source) => source
     Reference(definition, _) => signal_source(definition.nodes, definition.root)
-    Fast(child, _) | Slow(child, _) | Rev(child) | Ply(child, _) =>
-      signal_source(nodes, child)
+    Fast(child, _)
+    | Slow(child, _)
+    | Rev(child)
+    | Iter(child, _)
+    | Ply(child, _) => signal_source(nodes, child)
     _ => None
   }
 }
@@ -615,7 +618,7 @@ fn BusSignal::eval(
     Mapped(map, children) => {
       let cycle = match map {
         Affine(_, _) => 0L
-        MirrorCycles | Slots(_) => {
+        MirrorCycles | RotateCycles(_) | Slots(_) => {
           if time_floor_underflows(num, den, left) {
             return @control.ControlValue::absent()
           }
@@ -638,6 +641,7 @@ fn BusSignal::eval(
           }
           twice + 1L
         }
+        RotateCycles(n) => rotate_offset_num(cycle, n)
         Slots(bounds) => {
           let total = bounds[bounds.length() - 1]
           let width = bounds[slot + 1] - bounds[slot]
@@ -902,22 +906,27 @@ fn BusSignal::signal_span(self : BusSignal) -> SignalSpan {
               }
           }
         }
-        MirrorCycles =>
+        MirrorCycles | RotateCycles(_) => {
+          let base_period = match map {
+            RotateCycles(cycles) => Period::whole(cycles)
+            _ => Period::one()
+          }
           match children[0].signal_span() {
             Constant => Constant
             Unbounded => Unbounded
             Periodic(p) =>
-              match p.lcm(Period::one()).bind(bounded_period) {
+              match p.lcm(base_period).bind(bounded_period) {
                 Some(p) => Periodic(p)
                 None => Unbounded
               }
             Finite(end) => Finite(ceil_cycle(end))
             Mixed(end, p) =>
-              match p.lcm(Period::one()).bind(bounded_period) {
+              match p.lcm(base_period).bind(bounded_period) {
                 Some(p) => Mixed(ceil_cycle(end), p)
                 None => Unbounded
               }
           }
+        }
         Slots(_) => {
           if children.is_empty() {
             return Constant
@@ -1005,7 +1014,7 @@ fn BusSignal::delayed(self : BusSignal, delay : @time.Rational) -> BusSignal {
             Some(scaled) => scaled
             None => return if self.has_once() { Absent } else { self }
           }
-        MirrorCycles | Slots(_) => delay
+        MirrorCycles | RotateCycles(_) | Slots(_) => delay
       }
       Mapped(map, children.map(child => child.delayed(inner)))
     }
@@ -1075,6 +1084,7 @@ fn[A : WithControls] control_keys(
     Fast(child, _)
     | Slow(child, _)
     | Rev(child)
+    | Iter(child, _)
     | Ply(child, _)
     | Euclid(child, _)
     | DegradeBy(child, _, _)
@@ -1135,6 +1145,11 @@ fn[A : WithControls] compile_signal(
     Slow(child, factor) =>
       sub(child).through(TimeTransform::Slow(factor).time_map())
     Rev(child) => sub(child).through(MirrorCycles)
+    Iter(child, cycles) =>
+      match TimeMap::rotate(cycles) {
+        Some(map) => sub(child).through(map)
+        None => sub(child)
+      }
     Ply(child, _) => sub(child)
     Euclid(child, rhythm) => euclid_slots(rhythm, sub(child))
     Every(plain, n, transformed) => Every(n, sub(plain), sub(transformed))

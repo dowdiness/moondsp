@@ -25,6 +25,7 @@ priv enum PatternDocNode[A] {
   Fast(@identity.PatternNodeId, TimeScale)
   Slow(@identity.PatternNodeId, TimeScale)
   Rev(@identity.PatternNodeId)
+  Iter(@identity.PatternNodeId, @time.CycleCount)
   Ply(@identity.PatternNodeId, PlyCount)
   /// The map sees each event's controls, read and written through the
   /// access its constructor captured.
@@ -96,6 +97,7 @@ fn[A] PatternDocNode::snapshot(self : PatternDocNode[A]) -> PatternDocNode[A] {
     Fast(child, factor) => Fast(child, factor)
     Slow(child, factor) => Slow(child, factor)
     Rev(child) => Rev(child)
+    Iter(child, cycles) => Iter(child, cycles)
     Ply(child, count) => Ply(child, count)
     FilterMap(child, f, access) => FilterMap(child, f, access)
     Euclid(child, rhythm) => Euclid(child, rhythm)
@@ -276,6 +278,7 @@ fn[A] pattern_node_cache_token_memoized(
             Fast(child, _)
             | Slow(child, _)
             | Rev(child)
+            | Iter(child, _)
             | Ply(child, _)
             | FilterMap(child, _, _)
             | Euclid(child, _)
@@ -370,6 +373,7 @@ fn[A] copy_reachable_pattern_nodes(
         Fast(child, _)
         | Slow(child, _)
         | Rev(child)
+        | Iter(child, _)
         | Ply(child, _)
         | FilterMap(child, _, _)
         | Euclid(child, _)
@@ -413,6 +417,7 @@ fn[A] pattern_node_revision_memoized(
             Fast(child, _)
             | Slow(child, _)
             | Rev(child)
+            | Iter(child, _)
             | Ply(child, _)
             | FilterMap(child, _, _)
             | Euclid(child, _)
@@ -1117,6 +1122,7 @@ fn[A] append_reachable_pattern_source_ids(
         Fast(child, _)
         | Slow(child, _)
         | Rev(child)
+        | Iter(child, _)
         | Ply(child, _)
         | FilterMap(child, _, _)
         | Euclid(child, _)
@@ -1384,6 +1390,14 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       lower(child)
       .transform(pat => prepend(pat.rev()))
       .map_buses(signal => signal.through(MirrorCycles))
+    Iter(child, cycles) =>
+      match TimeMap::rotate(cycles) {
+        Some(map) =>
+          lower(child)
+          .transform(pat => prepend(pat.iter(cycles)))
+          .map_buses(signal => signal.through(map))
+        None => lower(child)
+      }
     Ply(child, count) => lower(child).transform(pat => prepend(pat.ply(count)))
     // The map sees the child's controls with their bus values, on the
     // child's clock. Returning them unchanged keeps the own values and their
@@ -1743,6 +1757,11 @@ fn[A] pattern_node_cost(
     Slow(c, scale) =>
       TimeMap::scaled(scale.inverse()).cost([child(c)]).layers(2)
     Rev(c) => MirrorCycles.cost([child(c)]).layers(2)
+    Iter(c, cycles) =>
+      match TimeMap::rotate(cycles) {
+        Some(map) => map.cost([child(c)]).layers(2)
+        None => child(c)
+      }
     Ply(c, count) => child(c).plied(count).layers(1)
     FilterMap(c, _, _) | DegradeBy(c, _, _) => child(c).layers(2)
     Euclid(c, rhythm) => {
@@ -1983,6 +2002,7 @@ fn[A] walk_cost_culprit(
     Fast(c, _)
     | Slow(c, _)
     | Rev(c)
+    | Iter(c, _)
     | Ply(c, _)
     | FilterMap(c, _, _)
     | Euclid(c, _)
@@ -2053,6 +2073,11 @@ fn[A] pattern_signal_cost(
     Fast(c, scale) => child(c).mapped(TimeTransform::Fast(scale).time_map())
     Slow(c, scale) => child(c).mapped(TimeTransform::Slow(scale).time_map())
     Rev(c) => child(c).mapped(MirrorCycles)
+    Iter(c, cycles) =>
+      match TimeMap::rotate(cycles) {
+        Some(map) => child(c).mapped(map)
+        None => child(c)
+      }
     Ply(c, _) => child(c)
     Euclid(c, rhythm) => child(c).mapped(TimeMap::sequence(rhythm.steps))
     Every(plain_id, _, transformed_id) => {
@@ -2988,6 +3013,22 @@ pub fn[A] PatternDoc::rev(
 ) -> PatternDoc[A] raise PatternDocError {
   let nodes = copy_pattern_nodes(self.nodes)
   insert_pattern_node(nodes, id, Rev(self.root), revision=self.revision.next())
+  PatternDoc(root=id, revision=self.revision.next(), nodes~)
+}
+
+///|
+pub fn[A] PatternDoc::iter(
+  self : PatternDoc[A],
+  id~ : @identity.PatternNodeId,
+  cycles~ : @time.CycleCount,
+) -> PatternDoc[A] raise PatternDocError {
+  let nodes = copy_pattern_nodes(self.nodes)
+  insert_pattern_node(
+    nodes,
+    id,
+    Iter(self.root, cycles),
+    revision=self.revision.next(),
+  )
   PatternDoc(root=id, revision=self.revision.next(), nodes~)
 }
 
