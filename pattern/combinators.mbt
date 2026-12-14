@@ -245,8 +245,27 @@ pub fn[A] Pat::ply(self : Pat[A], count : PlyCount) -> Pat[A] {
               duration.checked_div(n_rat) is Some(step) else {
               continue
             }
-            let mut sub_begin = whole.begin
-            for k in 0..<n {
+            let (k_start, first_begin) = if ev.part.begin > whole.begin {
+              guard ev.part.begin.checked_sub(whole.begin) is Some(offset) &&
+                offset.checked_div(step) is Some(ratio) else {
+                continue
+              }
+              let k0 = ratio.floor()
+              if k0 >= n.to_int64() {
+                continue
+              }
+              let k_idx = k0.to_int().max(0)
+              guard step.checked_mul(@time.Rational::from_int(k_idx))
+                is Some(shift) &&
+                whole.begin.checked_add(shift) is Some(sb) else {
+                continue
+              }
+              (k_idx, sb)
+            } else {
+              (0, whole.begin)
+            }
+            let mut sub_begin = first_begin
+            for k in k_start..<n {
               if sub_begin >= ev.part.end_ {
                 break
               }
@@ -258,15 +277,13 @@ pub fn[A] Pat::ply(self : Pat[A], count : PlyCount) -> Pat[A] {
                   None => break
                 }
               }
-              if sub_end > ev.part.begin {
-                let sub_whole = TimeSpan(sub_begin, sub_end)
-                if sub_whole.intersect(ev.part) is Some(sub_part) {
-                  out.push({
-                    whole: Some(sub_whole),
-                    part: sub_part,
-                    value: ev.value,
-                  })
-                }
+              let sub_whole = TimeSpan(sub_begin, sub_end)
+              if sub_whole.intersect(ev.part) is Some(sub_part) {
+                out.push({
+                  whole: Some(sub_whole),
+                  part: sub_part,
+                  value: ev.value,
+                })
               }
               sub_begin = sub_end
             }

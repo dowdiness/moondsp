@@ -495,7 +495,7 @@ test "Pat::ply subdivides whole spans, preserves continuous events, and validate
   assert_eq(@pattern.PlyCount::new(@pattern.PLY_COUNT_LIMIT + 1), None)
   let one = @pattern.PlyCount::new(1).unwrap()
   let three = @pattern.PlyCount::new(3).unwrap()
-  assert_eq(one, @pattern.PlyCount::one())
+  assert_eq(one.value(), 1)
   assert_eq(three.value(), 3)
 
   // Discrete sequence with rest

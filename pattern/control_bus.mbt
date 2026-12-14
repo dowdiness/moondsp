@@ -118,7 +118,8 @@ fn[A] signal_source(
   match entry.node {
     Continuous(_, _, _, source) => source
     Reference(definition, _) => signal_source(definition.nodes, definition.root)
-    Fast(child, _) | Slow(child, _) | Rev(child) => signal_source(nodes, child)
+    Fast(child, _) | Slow(child, _) | Rev(child) | Ply(child, _) =>
+      signal_source(nodes, child)
     _ => None
   }
 }

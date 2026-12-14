@@ -144,12 +144,6 @@ pub fn PlyCount::new(value : Int32) -> PlyCount? {
 }
 
 ///|
-/// The identity ply count of 1.
-pub fn PlyCount::one() -> PlyCount {
-  { value: 1, }
-}
-
-///|
 pub fn PlyCount::value(self : PlyCount) -> Int32 {
   self.value
 }

@@ -323,7 +323,6 @@ pub struct PlyCount {
   // private fields
 }
 pub fn PlyCount::new(Int32) -> Self?
-pub fn PlyCount::one() -> Self
 pub fn PlyCount::value(Self) -> Int32
 
 #derive(Eq, @debug.Debug)

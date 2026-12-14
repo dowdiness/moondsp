@@ -1743,12 +1743,7 @@ fn[A] pattern_node_cost(
     Slow(c, scale) =>
       TimeMap::scaled(scale.inverse()).cost([child(c)]).layers(2)
     Rev(c) => MirrorCycles.cost([child(c)]).layers(2)
-    Ply(c, count) =>
-      if count.value == 1 {
-        child(c).layers(1)
-      } else {
-        child(c).plied(count).layers(1)
-      }
+    Ply(c, count) => child(c).plied(count).layers(1)
     FilterMap(c, _, _) | DegradeBy(c, _, _) => child(c).layers(2)
     Euclid(c, rhythm) => {
       let pulse = child(c)
