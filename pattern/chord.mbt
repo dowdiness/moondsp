@@ -123,16 +123,14 @@ pub fn parse_pitch_class(s : StringView) -> PitchClass? {
 }
 
 ///|
-/// An omitted octave is the default; otherwise `-1` (when negative octaves are
-/// allowed, since MIDI 0 is `C-1`) or one digit (`0`–`9`), optionally
-/// zero-prefixed (`00`–`09`) to distinguish `C07` from `C7`.
-fn parse_octave(
+/// Parse an explicit octave: `-1` (when negative octaves are allowed, since
+/// MIDI 0 is `C-1`) or one digit (`0`–`9`), optionally zero-prefixed (`00`–`09`)
+/// to distinguish `C07` from `C7`.
+fn parse_explicit_octave(
   s : StringView,
-  default_octave : Int32,
   allow_negative~ : Bool = false,
 ) -> Int32? {
   match s {
-    "" => Some(default_octave)
     "-1" if allow_negative => Some(-1)
     ['0'..<='9' as c] | ['0', '0'..<='9' as c] =>
       Some(c.to_int() - '0'.to_int())
@@ -244,7 +242,7 @@ fn parse_modifiers_and_octave(
   if rest.is_empty() {
     (modifiers, None)
   } else {
-    match parse_octave(rest, 4) {
+    match parse_explicit_octave(rest) {
       Some(octave) => (modifiers, Some(octave))
       None => raise InvalidSyntax("unrecognized chord suffix '\{rest}'")
     }
@@ -329,7 +327,7 @@ fn parse_explicit_note_entry(entry : StringView) -> @pitch.MidiNote? {
   guard parse_root_prefix(entry) is Some((semitone, tail)) && !tail.is_empty() else {
     return None
   }
-  guard parse_octave(tail, 4, allow_negative=true) is Some(octave) else {
+  guard parse_explicit_octave(tail, allow_negative=true) is Some(octave) else {
     return None
   }
   try @pitch.MidiNote((octave + 1) * 12 + semitone) catch {
@@ -395,8 +393,13 @@ pub fn parse_chord_atom(name : String) -> ChordAtom raise ChordParseError {
 /// Returns `None` if the name cannot be parsed or leaves MIDI 0–127.
 pub fn note_name_to_midi(name : String) -> Double? {
   guard parse_root_prefix(name) is Some((semitone, tail)) else { return None }
-  guard parse_octave(tail, 4, allow_negative=true) is Some(octave) else {
-    return None
+  let octave = if tail.is_empty() {
+    4
+  } else {
+    guard parse_explicit_octave(tail, allow_negative=true) is Some(oct) else {
+      return None
+    }
+    oct
   }
   let note = @pitch.MidiNote((octave + 1) * 12 + semitone) catch {
     _ => return None

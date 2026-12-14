@@ -50,7 +50,7 @@ pub struct VoicingConstraints {
 /// Construct voicing constraints with sensible defaults (`Close` spacing,
 /// unconstrained bass and top note).
 pub fn VoicingConstraints::VoicingConstraints(
-  range~ : PitchRange,
+  range~ : PitchRange = PitchRange::default_voicing(),
   spacing~ : Spacing = Close,
   bass? : BassConstraint,
   top? : TopConstraint,
@@ -110,21 +110,24 @@ pub struct PlanStats {
 }
 
 ///|
-/// Why a progression could not be planned.
+/// Cause of a progression planning failure at a specific step.
+#derive(Eq, Debug)
+pub(all) enum PlanErrorKind {
+  VoicingRequest(VoicingRequestError)
+  NoVoicingInRange(Chord)
+  ConflictingBass(chord_bass~ : PitchClass, requested~ : PitchClass)
+  ExplicitOutOfRange
+  ExplicitTopMismatch
+  ExplicitBassMismatch
+  ExplicitHasNoRoot
+  BudgetExceeded(String)
+}
+
+///|
+/// Why a progression could not be planned, paired with its zero-based step index.
 #derive(Eq, Debug)
 pub(all) suberror ProgressionPlanError {
-  VoicingRequest(step~ : Int32, VoicingRequestError)
-  NoVoicingInRange(step~ : Int32, Chord)
-  ConflictingBass(
-    step~ : Int32,
-    chord_bass~ : PitchClass,
-    requested~ : PitchClass,
-  )
-  ExplicitOutOfRange(step~ : Int32)
-  ExplicitTopMismatch(step~ : Int32)
-  ExplicitBassMismatch(step~ : Int32)
-  ExplicitHasNoRoot(step~ : Int32)
-  BudgetExceeded(step~ : Int32, String)
+  ProgressionPlanError(step~ : Int32, kind~ : PlanErrorKind)
 }
 
 ///|
@@ -140,53 +143,48 @@ pub impl Show for VoicingRequestError with fn output(self, logger) {
 }
 
 ///|
-pub impl Show for ProgressionPlanError with fn output(self, logger) {
+pub impl Show for PlanErrorKind with fn output(self, logger) {
   match self {
-    VoicingRequest(detail, step=_) => Show::output(detail, logger)
-    NoVoicingInRange(_, ..) =>
+    VoicingRequest(detail) => Show::output(detail, logger)
+    NoVoicingInRange(_) =>
       logger.write_string(
         "no voicing fits the requested range, bass, and top constraints",
       )
     ConflictingBass(..) =>
       logger.write_string("slash-chord bass conflicts with .bass() constraint")
-    ExplicitOutOfRange(..) =>
+    ExplicitOutOfRange =>
       logger.write_string("explicit voicing lies outside .range() constraint")
-    ExplicitTopMismatch(..) =>
+    ExplicitTopMismatch =>
       logger.write_string("explicit voicing does not match .top() constraint")
-    ExplicitBassMismatch(..) =>
+    ExplicitBassMismatch =>
       logger.write_string("explicit voicing does not match .bass() constraint")
-    ExplicitHasNoRoot(..) =>
+    ExplicitHasNoRoot =>
       logger.write_string(
         ".bass(\"root\") cannot infer a harmonic root for an explicit {...} voicing",
       )
-    BudgetExceeded(detail, step=_) => logger.write_string(detail)
+    BudgetExceeded(detail) => logger.write_string(detail)
   }
+}
+
+///|
+pub impl Show for ProgressionPlanError with fn output(self, logger) {
+  let ProgressionPlanError(kind~, ..) = self
+  Show::output(kind, logger)
 }
 
 ///|
 /// Zero-based step index where planning failed.
 pub fn ProgressionPlanError::step(self : ProgressionPlanError) -> Int32 {
-  match self {
-    VoicingRequest(_, step~)
-    | NoVoicingInRange(_, step~)
-    | ConflictingBass(step~, ..)
-    | ExplicitOutOfRange(step~)
-    | ExplicitTopMismatch(step~)
-    | ExplicitBassMismatch(step~)
-    | ExplicitHasNoRoot(step~)
-    | BudgetExceeded(_, step~) => step
-  }
+  let ProgressionPlanError(step~, ..) = self
+  step
 }
 
 ///|
 fn matches_top(voicing : Voicing, top : TopConstraint) -> Bool {
-  match voicing.pitches() {
-    [.., highest] =>
-      match top {
-        Pitch(note) => highest == note
-        Class(pc) => PitchClass(highest.number()) == pc
-      }
-    [] => false
+  guard voicing.pitches() is [.., highest] else { return false }
+  match top {
+    Pitch(note) => highest == note
+    Class(pc) => PitchClass(highest.number()) == pc
   }
 }
 
@@ -199,21 +197,22 @@ fn validate_explicit(
   let (lowest, highest) = match voicing.pitches() {
     [only] => (only, only)
     [low, .., high] => (low, high)
-    [] => raise ExplicitOutOfRange(step=step_idx)
+    [] => raise ProgressionPlanError(step=step_idx, kind=ExplicitOutOfRange)
   }
   if lowest.number() < constraints.range.low.number() ||
     highest.number() > constraints.range.high.number() {
-    raise ExplicitOutOfRange(step=step_idx)
+    raise ProgressionPlanError(step=step_idx, kind=ExplicitOutOfRange)
   }
   if constraints.top is Some(top) && !matches_top(voicing, top) {
-    raise ExplicitTopMismatch(step=step_idx)
+    raise ProgressionPlanError(step=step_idx, kind=ExplicitTopMismatch)
   }
   match constraints.bass {
     None => ()
-    Some(Root) => raise ExplicitHasNoRoot(step=step_idx)
+    Some(Root) =>
+      raise ProgressionPlanError(step=step_idx, kind=ExplicitHasNoRoot)
     Some(Class(pc)) =>
       if PitchClass(lowest.number()) != pc {
-        raise ExplicitBassMismatch(step=step_idx)
+        raise ProgressionPlanError(step=step_idx, kind=ExplicitBassMismatch)
       }
   }
 }
@@ -264,9 +263,11 @@ pub fn plan_progression(
   budget~ : PlanBudget = PlanBudget(),
 ) -> (Array[Voicing], PlanStats) raise ProgressionPlanError {
   if steps.length() > budget.max_steps {
-    raise BudgetExceeded(
+    raise ProgressionPlanError(
       step=budget.max_steps,
-      "chord progression exceeds step limit (\{budget.max_steps})",
+      kind=BudgetExceeded(
+        "chord progression exceeds step limit (\{budget.max_steps})",
+      ),
     )
   }
   let realized : Array[Voicing] = Array(capacity=steps.length())
@@ -282,13 +283,15 @@ pub fn plan_progression(
       Named(chord) => {
         let bass_pc : PitchClass? = match (chord.bass, constraints.bass) {
           (Some(cb), Some(Root)) if cb != chord.root =>
-            raise ConflictingBass(
+            raise ProgressionPlanError(
               step=step_idx,
-              chord_bass=cb,
-              requested=chord.root,
+              kind=ConflictingBass(chord_bass=cb, requested=chord.root),
             )
           (Some(cb), Some(Class(rb))) if cb != rb =>
-            raise ConflictingBass(step=step_idx, chord_bass=cb, requested=rb)
+            raise ProgressionPlanError(
+              step=step_idx,
+              kind=ConflictingBass(chord_bass=cb, requested=rb),
+            )
           (Some(cb), _) => Some(cb)
           (None, Some(Root)) => Some(chord.root)
           (None, Some(Class(rb))) => Some(rb)
@@ -299,26 +302,34 @@ pub fn plan_progression(
           bass?=bass_pc,
           spacing=constraints.spacing,
         ) catch {
-          err => raise VoicingRequest(step=step_idx, err)
+          err =>
+            raise ProgressionPlanError(step=step_idx, kind=VoicingRequest(err))
         }
         let candidates = match constraints.top {
           None => raw_candidates
           Some(top) => raw_candidates.filter(v => matches_top(v, top))
         }
         if candidates.is_empty() {
-          raise NoVoicingInRange(step=step_idx, chord)
+          raise ProgressionPlanError(
+            step=step_idx,
+            kind=NoVoicingInRange(chord),
+          )
         }
         if candidates.length() > budget.max_candidates_per_step {
-          raise BudgetExceeded(
+          raise ProgressionPlanError(
             step=step_idx,
-            "chord voicing candidates exceed per-step limit (\{budget.max_candidates_per_step})",
+            kind=BudgetExceeded(
+              "chord voicing candidates exceed per-step limit (\{budget.max_candidates_per_step})",
+            ),
           )
         }
         evaluations += candidates.length()
         if evaluations > budget.max_total_evaluations {
-          raise BudgetExceeded(
+          raise ProgressionPlanError(
             step=step_idx,
-            "chord voicing planning exceeded evaluation budget (\{budget.max_total_evaluations})",
+            kind=BudgetExceeded(
+              "chord voicing planning exceeded evaluation budget (\{budget.max_total_evaluations})",
+            ),
           )
         }
         let chosen = match (mode, prev) {

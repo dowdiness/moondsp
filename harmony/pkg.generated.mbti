@@ -26,14 +26,7 @@ pub(all) suberror InvalidVoicing
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror ProgressionPlanError {
-  VoicingRequest(step~ : Int32, VoicingRequestError)
-  NoVoicingInRange(step~ : Int32, Chord)
-  ConflictingBass(step~ : Int32, chord_bass~ : PitchClass, requested~ : PitchClass)
-  ExplicitOutOfRange(step~ : Int32)
-  ExplicitTopMismatch(step~ : Int32)
-  ExplicitBassMismatch(step~ : Int32)
-  ExplicitHasNoRoot(step~ : Int32)
-  BudgetExceeded(step~ : Int32, String)
+  ProgressionPlanError(step~ : Int32, kind~ : PlanErrorKind)
 }
 pub fn ProgressionPlanError::step(Self) -> Int32
 pub impl Show for ProgressionPlanError
@@ -178,6 +171,19 @@ pub struct PlanBudget {
 pub fn PlanBudget::PlanBudget(max_steps? : Int32, max_candidates_per_step? : Int32, max_total_evaluations? : Int32) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) enum PlanErrorKind {
+  VoicingRequest(VoicingRequestError)
+  NoVoicingInRange(Chord)
+  ConflictingBass(chord_bass~ : PitchClass, requested~ : PitchClass)
+  ExplicitOutOfRange
+  ExplicitTopMismatch
+  ExplicitBassMismatch
+  ExplicitHasNoRoot
+  BudgetExceeded(String)
+}
+pub impl Show for PlanErrorKind
+
+#derive(Eq, @debug.Debug)
 pub struct PlanStats {
   steps : Int32
   evaluations : Int32
@@ -233,7 +239,7 @@ pub struct VoicingConstraints {
   bass : BassConstraint?
   top : TopConstraint?
 }
-pub fn VoicingConstraints::VoicingConstraints(range~ : PitchRange, spacing? : Spacing, bass? : BassConstraint, top? : TopConstraint) -> Self
+pub fn VoicingConstraints::VoicingConstraints(range? : PitchRange, spacing? : Spacing, bass? : BassConstraint, top? : TopConstraint) -> Self
 
 // Type aliases
 

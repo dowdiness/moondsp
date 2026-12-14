@@ -116,7 +116,7 @@ test "plan_progression: Explicit voicing validation and non-revoicing" {
       @harmony.VoicingConstraints(range=p_range(48, 74)),
       Nearest,
     )
-    is Some(ExplicitOutOfRange(step=0)),
+    is Some(ProgressionPlanError(step=0, kind=ExplicitOutOfRange)),
   )
   assert_true(
     plan_error(
@@ -124,7 +124,7 @@ test "plan_progression: Explicit voicing validation and non-revoicing" {
       @harmony.VoicingConstraints(range=p_range(48, 74), bass=Root),
       Nearest,
     )
-    is Some(ExplicitHasNoRoot(step=0)),
+    is Some(ProgressionPlanError(step=0, kind=ExplicitHasNoRoot)),
   )
 }
 
@@ -137,7 +137,7 @@ test "plan_progression: slash bass conflict and budget errors" {
       @harmony.VoicingConstraints(range=p_range(36, 84), bass=Root),
       Nearest,
     )
-    is Some(ConflictingBass(step=0, ..)),
+    is Some(ProgressionPlanError(step=0, kind=ConflictingBass(..))),
   )
 
   let matched = @harmony.plan_progression(
@@ -154,7 +154,7 @@ test "plan_progression: slash bass conflict and budget errors" {
       @harmony.VoicingConstraints(range=p_range(60, 62)),
       Nearest,
     )
-    is Some(NoVoicingInRange(step=0, _)),
+    is Some(ProgressionPlanError(step=0, kind=NoVoicingInRange(_))),
   )
 
   let v = @harmony.Voicing([48, 52, 55].map(p_note))
@@ -165,6 +165,6 @@ test "plan_progression: slash bass conflict and budget errors" {
       Nearest,
       budget=@harmony.PlanBudget(max_steps=2),
     )
-    is Some(BudgetExceeded(_)),
+    is Some(ProgressionPlanError(kind=BudgetExceeded(_), ..)),
   )
 }

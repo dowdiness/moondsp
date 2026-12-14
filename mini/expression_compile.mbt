@@ -92,13 +92,20 @@ fn VoicingPlanConfig::with_op(
 }
 
 ///|
+priv struct BindingRef {
+  name : String
+  ref_span : MiniSpan
+  def_span : MiniSpan
+}
+
+///|
 /// A chord progression whose harmonic identity is preserved before voicing
 /// selection and lowering to `ScoreDoc`.
 priv struct HarmonicProgression {
   notation : NotationSyntax[ChordName]
   config : VoicingPlanConfig
   /// Accumulated `let` references from innermost to outermost.
-  binding_refs : Array[(String, MiniSpan, MiniSpan)]
+  binding_refs : Array[BindingRef]
   /// Memoized realized notation shared across references with identical config.
   realized : Ref[NotationSyntax[VoicedChord]?]
 }
@@ -453,30 +460,33 @@ fn collect_chord_steps(
 fn map_chord_layer(
   layer : NotationLayer[ChordName],
   realized : Array[@harmony.Voicing],
-  cursor : Ref[Int32],
 ) -> NotationLayer[VoicedChord] {
-  fn map_step(step : NotationStep[ChordName]) -> NotationStep[VoicedChord] {
-    let body : NotationBody[VoicedChord] = match step.body {
-      Rest(span) => Rest(span)
-      Word(chord, span) => {
-        let voicing = realized[cursor.val]
-        cursor.val += 1
-        Word(
-          { name: chord.name, notes: voicing.pitches().map(p => p.number()), },
-          span,
-        )
+  let mut cursor = 0
+  fn map_layer(sub : NotationLayer[ChordName]) -> NotationLayer[VoicedChord] {
+    fn map_step(step : NotationStep[ChordName]) -> NotationStep[VoicedChord] {
+      let body : NotationBody[VoicedChord] = match step.body {
+        Rest(span) => Rest(span)
+        Word(chord, span) => {
+          let voicing = realized[cursor]
+          cursor += 1
+          Word(
+            { name: chord.name, notes: voicing.pitches().map(p => p.number()), },
+            span,
+          )
+        }
+        Group(inner, span) => Group(inner.map(map_layer), span)
       }
-      Group(inner, span) =>
-        Group(inner.map(sub => map_chord_layer(sub, realized, cursor)), span)
+      { body, modifiers: step.modifiers, weight: step.weight, }
     }
-    { body, modifiers: step.modifiers, weight: step.weight, }
+
+    let steps : LayerSteps[VoicedChord] = match sub.steps {
+      EqualSlots(items) => EqualSlots(items.map(map_step))
+      RelativeDurations(weighted) => RelativeDurations(weighted.map(map_step))
+    }
+    { steps, span: sub.span, }
   }
 
-  let steps : LayerSteps[VoicedChord] = match layer.steps {
-    EqualSlots(items) => EqualSlots(items.map(map_step))
-    RelativeDurations(weighted) => RelativeDurations(weighted.map(map_step))
-  }
-  { steps, span: layer.span, }
+  map_layer(layer)
 }
 
 ///|
@@ -494,16 +504,15 @@ fn HarmonicProgression::plan_notation(
     )
   }
   builder.planner.plans += 1
-  let range = self.config.range.unwrap_or_else(
-    @harmony.PitchRange::default_voicing,
-  )
-  let spacing = self.config.spacing.unwrap_or(Close)
-  let bass = self.config.bass
-  let top = self.config.top
   let mode : @harmony.VoiceLeadingMode = self.config.voice_lead.unwrap_or(
     Independent,
   )
-  let constraints = @harmony.VoicingConstraints(range~, spacing~, bass?, top?)
+  let constraints = @harmony.VoicingConstraints(
+    range?=self.config.range,
+    spacing?=self.config.spacing,
+    bass?=self.config.bass,
+    top?=self.config.top,
+  )
   let realized_layers : Array[NotationLayer[VoicedChord]] = []
   for layer in self.notation.layers {
     let steps : Array[@harmony.HarmonicStep] = []
@@ -511,12 +520,9 @@ fn HarmonicProgression::plan_notation(
     collect_chord_steps([layer], steps, spans)
     let (realized, stats) = @harmony.plan_progression(steps, constraints, mode) catch {
       err => {
-        let step_idx = err.step()
-        let at = if step_idx >= 0 && step_idx < spans.length() {
-          spans[step_idx].start
-        } else {
-          self.notation.content.start
-        }
+        let at = spans
+          .get(err.step())
+          .map_or(self.notation.content.start, s => s.start)
         raise Mistake(at, "\{err}")
       }
     }
@@ -527,8 +533,7 @@ fn HarmonicProgression::plan_notation(
         "chord voicing planning exceeded score evaluation budget (\{MAX_SCORE_EVALUATIONS})",
       )
     }
-    let cursor : Ref[Int32] = { val: 0, }
-    realized_layers.push(map_chord_layer(layer, realized, cursor))
+    realized_layers.push(map_chord_layer(layer, realized))
   }
   let voiced : NotationSyntax[VoicedChord] = {
     content: self.notation.content,
@@ -552,15 +557,19 @@ fn HarmonicProgression::realize(
     builder.literal_doc(voiced, MiniDocBuilder::voiced_chord_doc)
   }
   // Wrap accumulated `let` references from innermost to outermost.
-  for item in self.binding_refs {
-    let (name, ref_span, def_span) = item
-    let id = builder.atom_id_at("binding", name, ref_span.start, ref_span.end)
+  for binding in self.binding_refs {
+    let id = builder.atom_id_at(
+      "binding",
+      binding.name,
+      binding.ref_span.start,
+      binding.ref_span.end,
+    )
     doc = builder.reference_doc(
       id,
-      name,
-      ref_span.start,
-      ref_span.end,
-      def_span,
+      binding.name,
+      binding.ref_span.start,
+      binding.ref_span.end,
+      binding.def_span,
       doc,
     )
   }
@@ -584,7 +593,11 @@ fn compile_authoring_value(
       match definition.body {
         Harmony(prog) => {
           let refs = prog.binding_refs.copy()
-          refs.push((name, expr.span, definition.name_span))
+          refs.push({
+            name,
+            ref_span: expr.span,
+            def_span: definition.name_span,
+          })
           Harmony({ ..prog, binding_refs: refs, })
         }
         Compiled(score) => {
