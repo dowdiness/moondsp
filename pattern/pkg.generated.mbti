@@ -241,6 +241,7 @@ pub fn[A] Pat::euclid(Self[A], EuclidRhythm) -> Self[A]
 pub fn[A] Pat::fast(Self[A], TimeScale) -> Self[A]
 pub fn[A] Pat::filter_map(Self[A], (A) -> A?) -> Self[A]
 pub fn[A] Pat::from_query((TimeSpan) -> Array[Event[A]]) -> Self[A]
+pub fn[A] Pat::iter(Self[A], @time.CycleCount) -> Self[A]
 pub fn[A : WithControls] Pat::jux(Self[A], (Self[A]) -> Self[A]) -> Self[A]
 pub fn[A] Pat::material(Self[A]) -> Self[A]
 pub fn[A] Pat::ply(Self[A], PlyCount) -> Self[A]
@@ -270,6 +271,7 @@ pub fn[A] PatternDoc::euclid(Self[A], id~ : @identity.PatternNodeId, rhythm~ : E
 pub fn[A] PatternDoc::every(Self[A], id~ : @identity.PatternNodeId, n~ : @time.CycleCount, transformed~ : Self[A]) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::fast(Self[A], id~ : @identity.PatternNodeId, factor~ : TimeScale) -> Self[A] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::filter_map(Self[A], id~ : @identity.PatternNodeId, f~ : (A) -> A?) -> Self[A] raise PatternDocError
+pub fn[A] PatternDoc::iter(Self[A], id~ : @identity.PatternNodeId, cycles~ : @time.CycleCount) -> Self[A] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::jux(Self[A], id~ : @identity.PatternNodeId, transformed~ : Self[A]) -> Self[A] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::lower(Self[A]) -> UntrackedPatternSnapshot[A] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::lower_tracked(Self[A], cache? : PatternLoweringCache[A]) -> TrackedPatternSnapshot[A] raise PatternDocError

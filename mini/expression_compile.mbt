@@ -336,6 +336,7 @@ fn read_transform_controls(
     Fast(n) => Fast(n)
     Slow(n) => Slow(n)
     Rev => Rev
+    Iter(cycles) => Iter(cycles)
     Ply(count) => Ply(count)
     Degrade(p) => Degrade(p)
     Control(key, argument) => Control(key, argument.read(key, warnings))
@@ -702,6 +703,7 @@ fn apply_doc_transform(
     Fast(n) => builder.fast_doc(doc, n)
     Slow(n) => builder.slow_doc(doc, n)
     Rev => builder.rev_doc(doc)
+    Iter(cycles) => builder.iter_doc(doc, cycles)
     Ply(count) => builder.ply_doc(doc, count)
     Degrade(p) => builder.degrade_doc(doc, p)
     Control(key, value) => builder.control_value_doc(doc, key, value)

@@ -287,6 +287,19 @@ pub fn[A] MiniDocBuilder::rev(
 }
 
 ///|
+/// Build a mini iter transform using production root-ID rules.
+pub fn[A] MiniDocBuilder::iter(
+  self : MiniDocBuilder,
+  doc : @pattern.PatternDoc[A],
+  cycles : @time.CycleCount,
+) -> Result[@pattern.PatternDoc[A], String] {
+  let doc = self.iter_doc(doc, cycles) catch {
+    problem => return Err(problem.to_string())
+  }
+  Ok(doc)
+}
+
+///|
 /// Build a mini ply transform using production root-ID rules.
 pub fn[A] MiniDocBuilder::ply(
   self : MiniDocBuilder,
@@ -638,6 +651,18 @@ fn[A] MiniDocBuilder::rev_doc(
 ) -> @pattern.PatternDoc[A] raise SourceProblem {
   let id = self.node_id("rev", [doc.root()], "")
   doc.rev(id~) catch {
+    _ => raise Internal("internal mini PatternDoc construction failed")
+  }
+}
+
+///|
+fn[A] MiniDocBuilder::iter_doc(
+  self : MiniDocBuilder,
+  doc : @pattern.PatternDoc[A],
+  cycles : @time.CycleCount,
+) -> @pattern.PatternDoc[A] raise SourceProblem {
+  let id = self.node_id("iter", [doc.root()], "\{cycles.count()}")
+  doc.iter(id~, cycles~) catch {
     _ => raise Internal("internal mini PatternDoc construction failed")
   }
 }

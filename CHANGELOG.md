@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Recording` snapshots its input; use `register_pcm` to send fresh PCM
   directly to the store without retaining a second recording.
 
+### Added
+
+- **Cyclic time rotation (`iter(n)`) for patterns and Mini notation (#606):**
+  - Added `Pat::iter(@time.CycleCount)` and `PatternDoc::iter(id~, cycles~)` backed by `TimeMap::RotateCycles(Int32)`, rotating cycle `k` left by `(k mod n) / n` in exact rational time with zero audio-thread expansion, full control-bus alignment, and split-query / denominator-magnitude accounting in playback admission.
+  - Added `.iter(n)` (and callback form `iter(n)`) to Mini notation, `MiniDocBuilder::iter`, vocabulary completions, and documentation.
+
 ### Changed
 
 - **Replace remaining `::new` constructors with MoonBit custom `Type::Type` constructors:**
