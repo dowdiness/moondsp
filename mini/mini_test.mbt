@@ -2276,8 +2276,8 @@ test ".s keeps exact origins; default instruments keep chord tone paths" {
 ///|
 test "methods_after names the methods the compiler accepts after a receiver" {
   let pattern = [
-    "fast", "slow", "fadeIn", "fadeOut", "gate", "rev", "degradeBy", "lpf", "hpf",
-    "attack", "hold", "release", "gain", "pan", "room", "delay", "duck", "begin",
+    "fast", "slow", "fadeIn", "fadeOut", "gate", "rev", "ply", "degradeBy", "lpf",
+    "hpf", "attack", "hold", "release", "gain", "pan", "room", "delay", "duck", "begin",
     "end", "speed", "slice", "loopAt", "every", "jux",
   ]
   let notes = [..pattern, "s"]

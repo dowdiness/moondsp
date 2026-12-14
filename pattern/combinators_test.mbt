@@ -487,3 +487,68 @@ test "EuclidRhythm::new normalizes rotation without Int32 overflow" {
     assert_eq(ea[i].part, eb[i].part)
   }
 }
+
+///|
+test "Pat::ply subdivides whole spans, preserves continuous events, and validates PlyCount" {
+  assert_eq(@pattern.PlyCount::new(0), None)
+  assert_eq(@pattern.PlyCount::new(-3), None)
+  assert_eq(@pattern.PlyCount::new(@pattern.PLY_COUNT_LIMIT + 1), None)
+  let one = @pattern.PlyCount::new(1).unwrap()
+  let three = @pattern.PlyCount::new(3).unwrap()
+  assert_eq(one, @pattern.PlyCount::one())
+  assert_eq(three.value(), 3)
+
+  // Discrete sequence with rest
+  let seq = @pattern.sequence([
+    @pattern.Pat::pure("a"),
+    @pattern.Pat::silence(),
+    @pattern.Pat::pure("b"),
+  ])
+  let arc = @pattern.TimeSpan(
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
+  )
+  assert_eq(
+    seq.ply(one).query(arc).map(ev => (ev.whole, ev.part, ev.value)),
+    seq.query(arc).map(ev => (ev.whole, ev.part, ev.value)),
+  )
+
+  let plied = seq.ply(three).query(arc)
+  assert_eq(plied.length(), 6)
+  // First step [0, 1/3) divided into [0, 1/9), [1/9, 2/9), [2/9, 1/3)
+  assert_eq(
+    plied[0].whole,
+    Some(@pattern.TimeSpan(@time.Rational(0L, 1L), @time.Rational(1L, 9L))),
+  )
+  assert_eq(
+    plied[1].whole,
+    Some(@pattern.TimeSpan(@time.Rational(1L, 9L), @time.Rational(2L, 9L))),
+  )
+  assert_eq(
+    plied[2].whole,
+    Some(@pattern.TimeSpan(@time.Rational(2L, 9L), @time.Rational(1L, 3L))),
+  )
+  // Third step [2/3, 1) divided into [2/3, 7/9), [7/9, 8/9), [8/9, 1)
+  assert_eq(
+    plied[3].whole,
+    Some(@pattern.TimeSpan(@time.Rational(2L, 3L), @time.Rational(7L, 9L))),
+  )
+  assert_eq(
+    plied[5].whole,
+    Some(@pattern.TimeSpan(@time.Rational(8L, 9L), @time.Rational(1L, 1L))),
+  )
+
+  // Continuous event (whole == None) passes through unchanged
+  let cont_id = @identity.PatternNodeId::from_string("cont")
+  let ply_id = @identity.PatternNodeId::from_string("cont_ply")
+  let cont_doc = @pattern.PatternDoc::continuous(
+    id=cont_id,
+    key=Gain,
+    f=(_, _) => 0.5,
+    signature="const05",
+  ).ply(id=ply_id, count=three)
+  let cont_plied = cont_doc.lower().query(arc)
+  assert_eq(cont_plied.length(), 1)
+  assert_eq(cont_plied[0].whole, None)
+  assert_eq(cont_plied[0].part, arc)
+}

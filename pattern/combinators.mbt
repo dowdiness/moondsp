@@ -220,6 +220,70 @@ fn bjorklund(k : Int32, n : Int32) -> Array[Bool] {
 }
 
 ///|
+/// Repeat each discrete event `count` times inside its original whole time
+/// span, dividing that span into `count` equal rational subspans while
+/// preserving rests, simultaneous voices, event payloads, and continuous
+/// events (`whole == None`).
+pub fn[A] Pat::ply(self : Pat[A], count : PlyCount) -> Pat[A] {
+  let n = count.value
+  guard n > 1 && !(self.body is Silence) else { return self }
+  let inner = self
+  let n_rat = @time.Rational::from_int(n)
+  let children = self.transform_children(p => p.ply(count))
+  let scratch : Array[Event[A]] = []
+  make_pat(
+    fn(arc, out) {
+      let base = scratch.length()
+      inner.query_into(arc, scratch)
+      let end = scratch.length()
+      for i in base..<end {
+        let ev = scratch[i]
+        match ev.whole {
+          None => out.push(ev)
+          Some(whole) => {
+            guard whole.end_.checked_sub(whole.begin) is Some(duration) &&
+              duration.checked_div(n_rat) is Some(step) else {
+              continue
+            }
+            let mut sub_begin = whole.begin
+            for k in 0..<n {
+              if sub_begin >= ev.part.end_ {
+                break
+              }
+              let sub_end = if k == n - 1 {
+                whole.end_
+              } else {
+                match sub_begin.checked_add(step) {
+                  Some(next) => next
+                  None => break
+                }
+              }
+              if sub_end > ev.part.begin {
+                let sub_whole = TimeSpan(sub_begin, sub_end)
+                if sub_whole.intersect(ev.part) is Some(sub_part) {
+                  out.push({
+                    whole: Some(sub_whole),
+                    part: sub_part,
+                    value: ev.value,
+                  })
+                }
+              }
+              sub_begin = sub_end
+            }
+          }
+        }
+      }
+      scratch.truncate(base)
+    },
+    self.metadata.period,
+    Opaque(children),
+    self.metadata.scope,
+    transformed_signature(self.entry_signature(), "ply:\{n}"),
+    repeat_period=self.metadata.repeat_period,
+  )
+}
+
+///|
 /// Play `self` on the steps of `rhythm` that sound; the others are silent.
 /// Each step occupies `1/steps` of the cycle.
 pub fn[A] Pat::euclid(self : Pat[A], rhythm : EuclidRhythm) -> Pat[A] {

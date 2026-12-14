@@ -8,7 +8,7 @@
 ///   chain    = primary ( "." method )*
 ///   primary  = "s(" string ")" | "note(" string ")"
 ///            | "stack(" expr ( "," expr )* ")" | "(" expr ")" | identifier
-///   method   = "fast(" number ")" | "slow(" number ")" | "rev()"
+///   method   = "fast(" number ")" | "slow(" number ")" | "rev()" | "ply(" int ")"
 ///            | "degradeBy(" number ")"
 ///            | "every(" int "," callback ")"
 ///            | "jux(" callback ")"

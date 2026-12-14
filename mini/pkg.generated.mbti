@@ -230,6 +230,7 @@ pub fn[A] MiniDocBuilder::fast(Self, @pattern.PatternDoc[A], @pattern.TimeScale)
 pub fn[A : @pattern.WithControls] MiniDocBuilder::jux(Self, @pattern.PatternDoc[A], @pattern.PatternDoc[A]) -> Result[@pattern.PatternDoc[A], String]
 pub fn MiniDocBuilder::new() -> Self
 pub fn MiniDocBuilder::note_atom(Self, @identity.PatternNodeId, String) -> Result[@pattern.PatternDoc[@score.ScoreEvent], String]
+pub fn[A] MiniDocBuilder::ply(Self, @pattern.PatternDoc[A], @pattern.PlyCount) -> Result[@pattern.PatternDoc[A], String]
 pub fn[A] MiniDocBuilder::rev(Self, @pattern.PatternDoc[A]) -> Result[@pattern.PatternDoc[A], String]
 pub fn[A] MiniDocBuilder::sequence(Self, Array[@pattern.PatternDoc[A]]) -> Result[@pattern.PatternDoc[A], String]
 pub fn[A] MiniDocBuilder::slow(Self, @pattern.PatternDoc[A], @pattern.TimeScale) -> Result[@pattern.PatternDoc[A], String]

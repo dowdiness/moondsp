@@ -239,6 +239,22 @@ fn NodeCost::pure() -> NodeCost {
 }
 
 ///|
+/// One `Pat::ply(count)` layer: subdivides each returned event into up to
+/// `count` equal rational subspans, multiplying events and exact-time
+/// denominators by `count`.
+fn NodeCost::plied(self : NodeCost, count : PlyCount) -> NodeCost {
+  let n = count.value.to_double()
+  let events = self.events.times(n)
+  {
+    events,
+    work: self.work.plus(events).plus(WidthBound::constant(1.0)),
+    depth: self.depth + 1,
+    magnitude: self.magnitude * n,
+    has_buses: self.has_buses,
+  }
+}
+
+///|
 /// `count` more query layers, each returning every event it receives.
 fn NodeCost::layers(self : NodeCost, count : Int32) -> NodeCost {
   let n = count.to_double()

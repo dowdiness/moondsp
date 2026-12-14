@@ -125,6 +125,36 @@ pub fn Probability::value(self : Probability) -> Double {
 }
 
 ///|
+/// The largest repeat count one `ply` transform may apply to each event.
+pub const PLY_COUNT_LIMIT : Int32 = 64
+
+///|
+/// How many equal subspans `ply` divides each event into, from 1 to
+/// `PLY_COUNT_LIMIT`.
+#derive(Eq, Debug)
+pub struct PlyCount {
+  priv value : Int32
+}
+
+///|
+/// `value` as a ply count; `None` outside 1 to `PLY_COUNT_LIMIT`.
+pub fn PlyCount::new(value : Int32) -> PlyCount? {
+  guard value > 0 && value <= PLY_COUNT_LIMIT else { return None }
+  Some({ value, })
+}
+
+///|
+/// The identity ply count of 1.
+pub fn PlyCount::one() -> PlyCount {
+  { value: 1, }
+}
+
+///|
+pub fn PlyCount::value(self : PlyCount) -> Int32 {
+  self.value
+}
+
+///|
 /// The largest share one slot of a weighted sequence may take.
 pub const SLOT_WEIGHT_LIMIT : Int32 = 16
 

@@ -151,6 +151,7 @@ priv enum MiniTransform[A, S] {
   Fast(@pattern.TimeScale)
   Slow(@pattern.TimeScale)
   Rev
+  Ply(@pattern.PlyCount)
   Degrade(@pattern.Probability)
   Control(@control.Control, A)
   Filter(MiniFilterKind, A, A?)
@@ -468,6 +469,25 @@ fn Parser::parse_transform_body(
       let open_at = self.expect_open_paren()
       self.expect_close_paren(open_at)
       Rev
+    }
+    Ply => {
+      let open_at = self.expect_open_paren()
+      self.skip_whitespace()
+      let n_dbl = self.read_number()
+      self.skip_whitespace()
+      self.expect_close_paren(open_at)
+      let n = require_integer(n_dbl, method_start, "ply()")
+      guard @pattern.PlyCount::new(n) is Some(count) else {
+        raise Mistake(
+          method_start,
+          if n <= 0 {
+            "ply() requires a positive integer, got \{n}"
+          } else {
+            "ply() count must be at most \{@pattern.PLY_COUNT_LIMIT}, got \{n}"
+          },
+        )
+      }
+      Ply(count)
     }
     DegradeBy => {
       let open_at = self.expect_open_paren()
