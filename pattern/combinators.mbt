@@ -234,63 +234,54 @@ pub fn[A] Pat::ply(self : Pat[A], count : PlyCount) -> Pat[A] {
   make_pat(
     fn(arc, out) {
       let base = scratch.length()
+      defer scratch.truncate(base)
       inner.query_into(arc, scratch)
-      let end = scratch.length()
-      for i in base..<end {
-        let ev = scratch[i]
-        match ev.whole {
-          None => out.push(ev)
-          Some(whole) => {
-            guard whole.end_.checked_sub(whole.begin) is Some(duration) &&
-              duration.checked_div(n_rat) is Some(step) else {
-              continue
-            }
-            let (k_start, first_begin) = if ev.part.begin > whole.begin {
-              guard ev.part.begin.checked_sub(whole.begin) is Some(offset) &&
-                offset.checked_div(step) is Some(ratio) else {
-                continue
-              }
-              let k0 = ratio.floor()
-              if k0 >= n.to_int64() {
-                continue
-              }
-              let k_idx = k0.to_int().max(0)
-              guard step.checked_mul(@time.Rational::from_int(k_idx))
-                is Some(shift) &&
-                whole.begin.checked_add(shift) is Some(sb) else {
-                continue
-              }
-              (k_idx, sb)
-            } else {
-              (0, whole.begin)
-            }
-            let mut sub_begin = first_begin
-            for k in k_start..<n {
-              if sub_begin >= ev.part.end_ {
-                break
-              }
-              let sub_end = if k == n - 1 {
-                whole.end_
-              } else {
-                match sub_begin.checked_add(step) {
-                  Some(next) => next
-                  None => break
-                }
-              }
-              let sub_whole = TimeSpan(sub_begin, sub_end)
-              if sub_whole.intersect(ev.part) is Some(sub_part) {
-                out.push({
-                  whole: Some(sub_whole),
-                  part: sub_part,
-                  value: ev.value,
-                })
-              }
-              sub_begin = sub_end
-            }
+      for ev in scratch[base:] {
+        guard ev.whole is Some(whole) else {
+          out.push(ev)
+          continue
+        }
+        guard whole.end_.checked_sub(whole.begin) is Some(duration) &&
+          duration.checked_div(n_rat) is Some(step) else {
+          continue
+        }
+        let (k_start, first_begin) = if ev.part.begin > whole.begin {
+          guard ev.part.begin.checked_sub(whole.begin) is Some(offset) &&
+            offset.checked_div(step) is Some(ratio) else {
+            continue
           }
+          let k0 = ratio.floor()
+          if k0 >= n.to_int64() {
+            continue
+          }
+          let k_idx = k0.to_int().max(0)
+          guard step.checked_mul(@time.Rational::from_int(k_idx)) is Some(shift) &&
+            whole.begin.checked_add(shift) is Some(sb) else {
+            continue
+          }
+          (k_idx, sb)
+        } else {
+          (0, whole.begin)
+        }
+        for k = k_start, sub_begin = first_begin; k < n &&
+           sub_begin < ev.part.end_; {
+          let sub_end = if k == n - 1 {
+            whole.end_
+          } else {
+            guard sub_begin.checked_add(step) is Some(next) else { break }
+            next
+          }
+          let sub_whole = TimeSpan(sub_begin, sub_end)
+          if sub_whole.intersect(ev.part) is Some(sub_part) {
+            out.push({
+              whole: Some(sub_whole),
+              part: sub_part,
+              value: ev.value,
+            })
+          }
+          continue k + 1, sub_end
         }
       }
-      scratch.truncate(base)
     },
     self.metadata.period,
     Opaque(children),

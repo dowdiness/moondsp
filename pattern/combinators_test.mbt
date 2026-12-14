@@ -490,11 +490,29 @@ test "EuclidRhythm::new normalizes rotation without Int32 overflow" {
 
 ///|
 test "Pat::ply subdivides whole spans, preserves continuous events, and validates PlyCount" {
-  assert_eq(@pattern.PlyCount::new(0), None)
-  assert_eq(@pattern.PlyCount::new(-3), None)
-  assert_eq(@pattern.PlyCount::new(@pattern.PLY_COUNT_LIMIT + 1), None)
-  let one = @pattern.PlyCount::new(1).unwrap()
-  let three = @pattern.PlyCount::new(3).unwrap()
+  let zero_err = try {
+    let _ = @pattern.PlyCount(0)
+    None
+  } catch {
+    err => Some(err)
+  }
+  assert_eq(zero_err, Some(@pattern.NonPositive(0)))
+  let neg_err = try {
+    let _ = @pattern.PlyCount(-3)
+    None
+  } catch {
+    err => Some(err)
+  }
+  assert_eq(neg_err, Some(@pattern.NonPositive(-3)))
+  let over_err = try {
+    let _ = @pattern.PlyCount(@pattern.PLY_COUNT_LIMIT + 1)
+    None
+  } catch {
+    err => Some(err)
+  }
+  assert_eq(over_err, Some(@pattern.ExceedsLimit(@pattern.PLY_COUNT_LIMIT + 1)))
+  let one = @pattern.PlyCount(1)
+  let three = @pattern.PlyCount(3)
   assert_eq(one.value(), 1)
   assert_eq(three.value(), 3)
 

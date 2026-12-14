@@ -97,8 +97,7 @@ fn CostDocBuilder::apply(self : CostDocBuilder, raw : Int32) -> Unit raise {
       .pop(op)
       .slow(id=self.id(), factor=cost_factors[op % cost_factors.length()])
     8 => self.pop(op).rev(id=self.id())
-    9 =>
-      self.pop(op).ply(id=self.id(), count=PlyCount::new(op % 4 + 1).unwrap())
+    9 => self.pop(op).ply(id=self.id(), count=PlyCount(op % 4 + 1))
     10 => {
       let pulse = self.pop(op)
       match

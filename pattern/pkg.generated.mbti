@@ -75,6 +75,12 @@ pub fn PatternDocError::equal(Self, Self) -> Bool
 pub fn PatternDocError::not_equal(Self, Self) -> Bool
 pub fn PatternDocError::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror PlyCountError {
+  NonPositive(Int32)
+  ExceedsLimit(Int32)
+}
+
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub(all) enum ChordAtom {
@@ -322,7 +328,7 @@ pub fn[A : WithControls, B] PlaybackPattern::query_tracked_for_entry_into(Self[A
 pub struct PlyCount {
   // private fields
 }
-pub fn PlyCount::new(Int32) -> Self?
+pub fn PlyCount::PlyCount(Int32) -> Self raise PlyCountError
 pub fn PlyCount::value(Self) -> Int32
 
 #derive(Eq, @debug.Debug)

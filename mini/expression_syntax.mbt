@@ -477,15 +477,17 @@ fn Parser::parse_transform_body(
       self.skip_whitespace()
       self.expect_close_paren(open_at)
       let n = require_integer(n_dbl, method_start, "ply()")
-      guard @pattern.PlyCount::new(n) is Some(count) else {
-        raise Mistake(
-          method_start,
-          if n <= 0 {
-            "ply() requires a positive integer, got \{n}"
-          } else {
-            "ply() count must be at most \{@pattern.PLY_COUNT_LIMIT}, got \{n}"
-          },
-        )
+      let count = @pattern.PlyCount(n) catch {
+        @pattern.NonPositive(v) =>
+          raise Mistake(
+            method_start,
+            "ply() requires a positive integer, got \{v}",
+          )
+        @pattern.ExceedsLimit(v) =>
+          raise Mistake(
+            method_start,
+            "ply() count must be at most \{@pattern.PLY_COUNT_LIMIT}, got \{v}",
+          )
       }
       Ply(count)
     }

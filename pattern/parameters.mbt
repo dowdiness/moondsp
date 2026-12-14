@@ -129,18 +129,28 @@ pub fn Probability::value(self : Probability) -> Double {
 pub const PLY_COUNT_LIMIT : Int32 = 64
 
 ///|
+/// Why a repeat count cannot construct a `PlyCount`.
+#derive(Eq, Debug)
+pub(all) suberror PlyCountError {
+  NonPositive(Int32)
+  ExceedsLimit(Int32)
+}
+
+///|
 /// How many equal subspans `ply` divides each event into, from 1 to
 /// `PLY_COUNT_LIMIT`.
+#valtype
 #derive(Eq, Debug)
 pub struct PlyCount {
   priv value : Int32
 }
 
 ///|
-/// `value` as a ply count; `None` outside 1 to `PLY_COUNT_LIMIT`.
-pub fn PlyCount::new(value : Int32) -> PlyCount? {
-  guard value > 0 && value <= PLY_COUNT_LIMIT else { return None }
-  Some({ value, })
+/// Construct a validated `PlyCount` in `1..=PLY_COUNT_LIMIT`.
+pub fn PlyCount::PlyCount(value : Int32) -> PlyCount raise PlyCountError {
+  guard value > 0 else { raise NonPositive(value) }
+  guard value <= PLY_COUNT_LIMIT else { raise ExceedsLimit(value) }
+  { value, }
 }
 
 ///|
