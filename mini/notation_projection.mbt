@@ -190,7 +190,9 @@ pub fn project_notation_nodes(
       )
     "note" => project_notation(content, pitches(), MiniDocBuilder::pitch_doc)
     "chord" =>
-      project_notation(content, chord_names(), MiniDocBuilder::chord_name_doc)
+      project_notation(content, chord_names(), (b, chord, span) => {
+        b.voiced_chord_doc(chord.default_voiced(span), span)
+      })
     _ => raise Mistake(0, "kind must be note, drum, or chord")
   }
 }

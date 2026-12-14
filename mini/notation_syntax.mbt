@@ -20,6 +20,21 @@ priv struct VoicedChord {
 }
 
 ///|
+fn ChordName::default_voiced(
+  self : ChordName,
+  span : MiniSpan,
+) -> VoicedChord raise SourceProblem {
+  let voicing = self.atom.voicing() catch {
+    _ =>
+      raise Mistake(
+        span.start,
+        "invalid chord '\{self.name}': out of MIDI range",
+      )
+  }
+  { name: self.name, notes: voicing.pitches().map(pitch => pitch.number()), }
+}
+
+///|
 /// A number of a control pattern as written, as in `.gain("0.5 1")`.
 priv struct ControlNumber {
   text : String

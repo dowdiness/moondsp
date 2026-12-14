@@ -415,15 +415,12 @@ fn collect_chord_steps(
         Rest(_) => ()
         Word(chord, span) => {
           match chord.atom {
-            Named(chord=h_chord, explicit_octave~, ..) => {
-              if explicit_octave {
-                raise Mistake(
-                  span.start,
-                  "explicit octave on '\{chord.name}' cannot be combined with chord voicing constraints; omit the octave or use {...}",
-                )
-              }
-              steps.push(Named(h_chord))
-            }
+            Named(chord=h_chord, root=None) => steps.push(Named(h_chord))
+            Named(root=Some(_), ..) =>
+              raise Mistake(
+                span.start,
+                "explicit octave on '\{chord.name}' cannot be combined with chord voicing constraints; omit the octave or use {...}",
+              )
             Explicit(voicing) => steps.push(Explicit(voicing))
           }
           spans.push(span)
@@ -547,7 +544,9 @@ fn HarmonicProgression::realize(
   builder : MiniDocBuilder,
 ) -> Score raise SourceProblem {
   let mut doc = if self.config.is_empty() {
-    builder.literal_doc(self.notation, MiniDocBuilder::chord_name_doc)
+    builder.literal_doc(self.notation, (b, chord, span) => {
+      b.voiced_chord_doc(chord.default_voiced(span), span)
+    })
   } else {
     let voiced = self.plan_notation(builder)
     builder.literal_doc(voiced, MiniDocBuilder::voiced_chord_doc)

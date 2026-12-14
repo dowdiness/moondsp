@@ -324,16 +324,16 @@ pub fn plan_progression(
         let chosen = match (mode, prev) {
           (Independent, _) | (_, None) =>
             pick_center_voicing(candidates, constraints.range)
-          (Nearest, Some(previous)) =>
-            match previous.lead_to(candidates) {
-              Some(transition) => transition.target
-              None => pick_center_voicing(candidates, constraints.range)
+          (Nearest | CommonTone, Some(previous)) => {
+            let transition = match mode {
+              CommonTone => previous.lead_to(candidates, cost=common_tone_cost)
+              _ => previous.lead_to(candidates)
             }
-          (CommonTone, Some(previous)) =>
-            match previous.lead_to(candidates, cost=common_tone_cost) {
-              Some(transition) => transition.target
-              None => pick_center_voicing(candidates, constraints.range)
+            match transition {
+              Some(t) => t.target
+              None => abort("unreachable: candidates is non-empty")
             }
+          }
         }
         realized.push(chosen)
         prev = Some(chosen)

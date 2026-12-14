@@ -1006,24 +1006,6 @@ fn MiniDocBuilder::pitch_doc(
 }
 
 ///|
-fn MiniDocBuilder::chord_name_doc(
-  self : MiniDocBuilder,
-  chord : ChordName,
-  span : MiniSpan,
-) -> ScoreDoc raise SourceProblem {
-  let id = self.atom_id_at("chord", chord.name, span.start, span.end)
-  let voicing = chord.atom.voicing() catch {
-    _ =>
-      raise Mistake(
-        span.start,
-        "invalid chord '\{chord.name}': out of MIDI range",
-      )
-  }
-  let notes = voicing.pitches().map(pitch => pitch.number())
-  self.chord_doc_from_notes(id, notes)
-}
-
-///|
 fn MiniDocBuilder::voiced_chord_doc(
   self : MiniDocBuilder,
   chord : VoicedChord,
