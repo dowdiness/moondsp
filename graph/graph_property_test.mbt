@@ -385,35 +385,29 @@ test "prop: mono ADSR graph — compile twice, process identically" {
       }
       let out_a = compiled_a.output().left()
       let out_b = compiled_b.output().left()
-      let attack_identical = for
-        _block in 0..<PROP_NUM_BLOCKS
-        same = true
-        same = same {
+      let attack_identical = for _block in 0..<PROP_NUM_BLOCKS {
         compiled_a.process()
         compiled_b.process()
         if !buffers_identical(out_a, out_b, PROP_BLOCK_SIZE) {
-          continue false
+          break false
         }
       } nobreak {
-        same
+        true
       }
-      if !(compiled_a.set_gate(Ctl::Gate("env"), false) is Applied) ||
+      if !attack_identical ||
+        !(compiled_a.set_gate(Ctl::Gate("env"), false) is Applied) ||
         compiled_b.set_gate(Ctl::Gate("env"), false) != Applied {
         return false
       }
-      let release_identical = for
-        _block in 0..<PROP_NUM_BLOCKS
-        same = attack_identical
-        same = same {
+      for _block in 0..<PROP_NUM_BLOCKS {
         compiled_a.process()
         compiled_b.process()
         if !buffers_identical(out_a, out_b, PROP_BLOCK_SIZE) {
-          continue false
+          break false
         }
       } nobreak {
-        same
+        true
       }
-      release_identical
     },
     max_success=100,
   )
@@ -697,10 +691,7 @@ test "prop: mono feedback graphs produce finite output" {
       let patch = gen_mono_feedback_graph(seed)
       let compiled = compile_mono(patch)
       let output = compiled.output().left()
-      let all_finite = for
-        _block in 0..<PROP_NUM_BLOCKS
-        finite = true
-        finite = finite {
+      let all_finite = for _block in 0..<PROP_NUM_BLOCKS {
         compiled.process()
         let block_finite = for s in 0..<PROP_BLOCK_SIZE {
           if !output[s].is_finite() {
@@ -710,10 +701,10 @@ test "prop: mono feedback graphs produce finite output" {
           true
         }
         if !block_finite || compiled.last_sanitized_count() != 0 {
-          continue false
+          break false
         }
       } nobreak {
-        finite
+        true
       }
       all_finite
     },
@@ -729,10 +720,7 @@ test "prop: stereo feedback graphs produce finite output" {
       let compiled = compile_stereo(patch)
       let left = compiled.output().left()
       let right = compiled.output().right()
-      let all_finite = for
-        _block in 0..<PROP_NUM_BLOCKS
-        finite = true
-        finite = finite {
+      let all_finite = for _block in 0..<PROP_NUM_BLOCKS {
         compiled.process()
         let block_finite = for s in 0..<PROP_BLOCK_SIZE {
           if !left[s].is_finite() || !right[s].is_finite() {
@@ -742,10 +730,10 @@ test "prop: stereo feedback graphs produce finite output" {
           true
         }
         if !block_finite || compiled.last_sanitized_count() != 0 {
-          continue false
+          break false
         }
       } nobreak {
-        finite
+        true
       }
       all_finite
     },

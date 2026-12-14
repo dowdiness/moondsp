@@ -127,13 +127,13 @@ fn authoring_graph_compile_error(
 
 ///|
 fn count_outputs(nodes : Array[DspNode[Int32]]) -> Int32 {
-  for node in nodes; count = 0; count = count {
+  let mut count = 0
+  for node in nodes {
     if node.kind() is Output {
-      continue count + 1
+      count += 1
     }
-  } nobreak {
-    count
   }
+  count
 }
 
 ///|
