@@ -26,7 +26,7 @@ type SessionSlot = {
   /** Active transfer state; `pending` cannot exist without `inFlight`. */
   active?: ActiveTransfer;
 };
-type LoadCommand = Readonly<{ slot: number; id: number; recording: Recording }>;
+type LoadCommand = Readonly<{ name: string; slot: number; id: number; recording: Recording }>;
 type SettleOutcome = Readonly<{
   acknowledged?: Recording;
   refusal: string | null;
@@ -47,11 +47,16 @@ function postLayout(port: MessagePort, samples: ReadonlyMap<string, LocalSample>
   port.postMessage({ type: "sample-layout", entries });
 }
 
-function postLoad(port: MessagePort, { slot, id, recording }: LoadCommand) {
+function sendLoad({ port, transfers }: Connection, { name, slot, id, recording }: LoadCommand) {
   // Only detach the port's copy. The project keeps the original for preview and replay.
   const { channels, pcm } = recording.audio;
   const data = pcm.slice();
-  port.postMessage({ type: "sample-load", slot, id, channels, data }, [data.buffer]);
+  try {
+    port.postMessage({ type: "sample-load", slot, id, channels, data }, [data.buffer]);
+  } catch (error) {
+    transfers.abort(name, id);
+    throw error;
+  }
 }
 
 /**
@@ -100,7 +105,12 @@ class TransferSession {
     }
     const id = this.nextId();
     state.active = { inFlight: { id, recording } };
-    return { slot, id, recording };
+    return { name, slot, id, recording };
+  }
+
+  abort(name: string, id: number): void {
+    const state = this.slots.get(name);
+    if (state?.active?.inFlight.id === id) state.active = undefined;
   }
 
   // A refusal retires the transfer without disturbing an earlier installation.
@@ -119,7 +129,7 @@ class TransferSession {
       return {
         acknowledged,
         refusal,
-        next: { slot, id: nextId, recording: pending },
+        next: { name, slot, id: nextId, recording: pending },
         queued: true,
       };
     }
@@ -183,11 +193,12 @@ export class ProjectSamples {
       try {
         postLayout(connection.port, this.assets);
       } catch (error) {
+        for (const command of commands) connection.transfers.abort(command.name, command.id);
         const message = `Samples registered. Press Play to reconnect: ${error instanceof Error ? error.message : error}`;
         connection.fail(message);
         throw new Error(message);
       }
-      for (const command of commands) postLoad(connection.port, command);
+      for (const command of commands) sendLoad(connection, command);
     } finally {
       // Views follow the committed revision, even when the graph was retired.
       this.observer?.({ kind: "catalog" });
@@ -220,7 +231,7 @@ export class ProjectSamples {
       this.register(draft, [{ name, root, policy: "preserve", ...recording }]);
     } else if (connection) {
       const command = connection.transfers.enqueue(current, recording);
-      if (command) postLoad(connection.port, command);
+      if (command) sendLoad(connection, command);
     } else {
       this.assets.set(name, { ...current, ...recording });
     }
@@ -230,6 +241,7 @@ export class ProjectSamples {
   connect(port: MessagePort, rate: number, fail: (message: string) => void): void {
     // IDs must not repeat when a graph is replaced.
     const transfers = new TransferSession(rate, () => ++this.nextTransfer);
+    const connection: Connection = { port, fail, transfers };
     const commands: LoadCommand[] = [];
     const failures: { slot: number; name: string; reason: string }[] = [];
     for (const sample of this.assets.values()) {
@@ -241,9 +253,16 @@ export class ProjectSamples {
       const command = transfers.enqueue(sample, { file: sample.file, audio: sample.audio });
       if (command) commands.push(command);
     }
-    this.connection = { port, fail, transfers };
+    this.connection = connection;
     postLayout(port, this.assets);
-    for (const command of commands) postLoad(port, command);
+    for (const command of commands) {
+      try {
+        sendLoad(connection, command);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        failures.push({ slot: command.slot, name: command.name, reason });
+      }
+    }
     for (const { slot, name, reason } of failures) {
       port.postMessage({ type: "sample-failed", slot, reason });
       this.observer?.({ kind: "transfer", name, refusal: reason, queued: false });
@@ -270,8 +289,17 @@ export class ProjectSamples {
         this.assets.set(message.name, { ...current, audio, file });
       }
     }
-    if (outcome.next) postLoad(connection.port, outcome.next);
-    this.observer?.({ kind: "transfer", name: message.name, refusal: outcome.refusal, queued: outcome.queued });
+    let refusal = outcome.refusal;
+    let queued = outcome.queued;
+    if (outcome.next) {
+      try {
+        sendLoad(connection, outcome.next);
+      } catch (error) {
+        refusal = error instanceof Error ? error.message : String(error);
+        queued = false;
+      }
+    }
+    this.observer?.({ kind: "transfer", name: message.name, refusal, queued });
     return true;
   }
 }
