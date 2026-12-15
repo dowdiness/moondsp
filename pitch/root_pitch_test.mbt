@@ -9,6 +9,20 @@ test "RootPitch accepts endpoints and fractional MIDI values" {
 }
 
 ///|
+test "RootPitch canonicalizes negative zero to positive zero" {
+  let from_ctor = @pitch.RootPitch(-0.0)
+  let from_assume = @pitch.RootPitch::assume_valid(-0.0)
+  assert_eq(
+    from_ctor.midi().reinterpret_as_uint64(),
+    (0.0 : Double).reinterpret_as_uint64(),
+  )
+  assert_eq(
+    from_assume.midi().reinterpret_as_uint64(),
+    (0.0 : Double).reinterpret_as_uint64(),
+  )
+}
+
+///|
 test "RootPitch rejects out-of-range values, NaN, and infinities" {
   let invalid = [
     -128.0,

@@ -715,8 +715,9 @@ pub fn sample_root(text : String) -> @pitch.RootPitch? {
   let pitch = cursor.read_pitch() catch { _ => return None }
   cursor.skip_spaces()
   guard cursor.at_end() else { return None }
-  guard @pitch.RootPitch::is_valid(pitch.midi) else { return None }
-  Some(@pitch.RootPitch::assume_valid(pitch.midi))
+  Some(@pitch.RootPitch(pitch.midi)) catch {
+    _ => None
+  }
 }
 
 ///|
