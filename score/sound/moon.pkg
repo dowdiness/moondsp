@@ -1,1 +1,7 @@
+import {
+  "dowdiness/moondsp/pitch",
+}
 
+import {
+  "moonbitlang/core/double",
+} for "test"

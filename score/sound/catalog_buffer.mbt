@@ -36,7 +36,11 @@ pub fn CatalogBuffer::CatalogBuffer() -> CatalogBuffer {
   let base = entries.length()
   for slot in base..<SAMPLE_ENTRIES {
     entries.push(
-      Sample::recording(slot, Array(capacity=NAME_LIMIT), RootPitch(0.0)),
+      Sample::recording(
+        slot,
+        Array(capacity=NAME_LIMIT),
+        @pitch.RootPitch::assume_valid(0.0),
+      ),
     )
   }
   let prefixes = FixedArray::makei(SAMPLE_ENTRIES - base + 1, n => Catalog::{
@@ -77,11 +81,11 @@ pub fn CatalogBuffer::stage(
   let slot = prefix.entries.length()
   if index < self.published {
     let sample = self.prefixes[self.published].entries[slot]
-    guard sample.root.0 == midi && sample.codes == codes else {
+    guard sample.root.midi() == midi && sample.codes == codes else {
       return PrefixMismatch
     }
   } else {
-    guard valid_pitch(midi) else { return InvalidPitch }
+    guard @pitch.RootPitch::is_valid(midi) else { return InvalidPitch }
     match check_name(codes) {
       Invalid => return InvalidName
       Reserved => return ReservedName
@@ -97,7 +101,7 @@ pub fn CatalogBuffer::stage(
     for i in 0..<codes.length() {
       sample.codes.push(codes[i])
     }
-    sample.root = RootPitch(midi)
+    sample.root = @pitch.RootPitch::assume_valid(midi)
   }
   self.batch = self.progress[index]
   Accepted

@@ -90,8 +90,6 @@ fn sample_limit_code(limit : @moondsp.SampleLimit?) -> Int32 {
     Some(Entries) => 1
     Some(Length) => 2
     Some(Memory) => 3
-    Some(InvalidRootPitch) =>
-      abort("the catalog only admits finite root pitches")
   }
 }
 

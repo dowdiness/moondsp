@@ -37,7 +37,13 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
   let waveform = FixedArray::makei(4096, i => {
     Float::from_double((i % 64).to_double() / 64.0)
   })
-  guard store.register(layout=Stereo, id=0, waveform, root_pitch=60.0) is None else {
+  guard store.register(
+      layout=Stereo,
+      id=0,
+      waveform,
+      root_pitch=@pitch.RootPitch::assume_valid(60.0),
+    )
+    is None else {
     abort("register")
   }
   let context = context(samples=store)

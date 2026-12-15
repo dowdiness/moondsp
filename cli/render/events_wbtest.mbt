@@ -8,7 +8,7 @@ fn factory_sources() -> Map[String, (Bytes, @sample_assets.ChannelPolicy)] {
 #cfg(target="native")
 async test "render reads every recording once, skipping generators even for an unused project sample" {
   let name = @sound.SampleName::parse("breath").unwrap()
-  let root = @sound.RootPitch::from_midi(69.0).unwrap()
+  let root = @moondsp.RootPitch(69.0)
   let catalog = @sound.Catalog::standard().add(name~, root~).unwrap()
   let bank = factory_sources()
   let reads = []

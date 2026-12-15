@@ -34,7 +34,7 @@ test "catalog revisions retain accepted origins, reference paths, frames and sig
       .catalog()
       .add(
         name=@sound.SampleName::parse(name).unwrap(),
-        root=@sound.RootPitch::from_midi(69.0).unwrap(),
+        root=@pitch.RootPitch(69.0),
       )
       .unwrap()
     let state = draft.extend_catalog(next).unwrap()
@@ -80,7 +80,7 @@ test "catalog extension allocates new identities atomically" {
     .catalog()
     .add(
       name=@sound.SampleName::parse("rain").unwrap(),
-      root=@sound.RootPitch::from_midi(69.0).unwrap(),
+      root=@pitch.RootPitch(69.0),
     )
     .unwrap()
   assert_true(draft.extend_catalog(next) is Err(IdentityExhausted))

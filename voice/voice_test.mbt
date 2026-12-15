@@ -110,7 +110,15 @@ test "one stereo voice balances dry, room and delay through release and reuse" {
     capacity=ScalarCount(192),
   )
   let pcm = FixedArray::makei(128, i => if i % 2 == 0 { 0.5F } else { -0.25F })
-  assert_eq(store.register(layout=Stereo, id=0, pcm, root_pitch=60), None)
+  assert_eq(
+    store.register(
+      layout=Stereo,
+      id=0,
+      pcm,
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
+    None,
+  )
   let ctx = DspContext(
     sample_rate=SampleRate(48000),
     block_size=4,
@@ -172,12 +180,22 @@ test "one stereo voice balances dry, room and delay through release and reuse" {
   }
   assert_true(pool.note_off(h) is Applied)
   assert_eq(
-    store.register(layout=Mono, id=0, FixedArray::make(64, 0.5), root_pitch=60),
+    store.register(
+      layout=Mono,
+      id=0,
+      FixedArray::make(64, 0.5),
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
     None,
   )
   store.scan(() => pool.mark_samples())
   assert_eq(
-    store.register(layout=Stereo, id=0, pcm, root_pitch=60),
+    store.register(
+      layout=Stereo,
+      id=0,
+      pcm,
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
     Some(Limit(Memory)),
   )
   dry.fill(0)
@@ -189,7 +207,15 @@ test "one stereo voice balances dry, room and delay through release and reuse" {
   assert_eq(dry.left()[0], @dsp.PanPosition(0).gains().left * 0.5)
   assert_eq(dry.left()[0], dry.right()[0])
   store.scan(() => pool.mark_samples())
-  assert_eq(store.register(layout=Stereo, id=0, pcm, root_pitch=60), None)
+  assert_eq(
+    store.register(
+      layout=Stereo,
+      id=0,
+      pcm,
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
+    None,
+  )
 }
 
 ///|
@@ -393,7 +419,15 @@ fn sample_voice_restart(
     max_frames=FrameCount(16),
     capacity=ScalarCount(32),
   )
-  assert_eq(store.register(layout=Mono, id=0, first, root_pitch=60.0), None)
+  assert_eq(
+    store.register(
+      layout=Mono,
+      id=0,
+      first,
+      root_pitch=@pitch.RootPitch::assume_valid(60.0),
+    ),
+    None,
+  )
   let ctx = DspContext(
     sample_rate=SampleRate(48000.0),
     block_size=4,
@@ -424,7 +458,15 @@ fn sample_voice_restart(
   // The pan law's gain on the left channel, from the first sample, 1.0.
   let gain = left.get(0)
   render()
-  assert_eq(store.register(layout=Mono, id=0, second, root_pitch=60.0), None)
+  assert_eq(
+    store.register(
+      layout=Mono,
+      id=0,
+      second,
+      root_pitch=@pitch.RootPitch::assume_valid(60.0),
+    ),
+    None,
+  )
   if !steal {
     assert_true(pool.silence_voice(earlier) is Applied)
   }
@@ -435,7 +477,12 @@ fn sample_voice_restart(
   // No sounding voice plays `first` now, so a scan frees its memory for a
   // third waveform.
   store.scan(() => pool.mark_samples())
-  let third = store.register(layout=Mono, id=0, first, root_pitch=60.0)
+  let third = store.register(
+    layout=Mono,
+    id=0,
+    first,
+    root_pitch=@pitch.RootPitch::assume_valid(60.0),
+  )
   (
     Array::makei(4, index => (left.get(index) - expected[index]).to_double()),
     gain.to_double(),
@@ -463,7 +510,15 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
     max_frames=FrameCount(4800),
     capacity=ScalarCount(9600),
   )
-  assert_eq(store.register(layout=Mono, id=0, waveform, root_pitch=60.0), None)
+  assert_eq(
+    store.register(
+      layout=Mono,
+      id=0,
+      waveform,
+      root_pitch=@pitch.RootPitch::assume_valid(60.0),
+    ),
+    None,
+  )
   let ctx = DspContext(
     sample_rate=SampleRate(48000.0),
     block_size=4,
@@ -484,7 +539,15 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
   let output = @dsp.StereoBuffer::filled(4)
   let voice = start(pool, fixed([(SampleNumber, 0.0)])).unwrap()
   pool.process(output=output.mut_view())
-  assert_eq(store.register(layout=Mono, id=0, waveform, root_pitch=60.0), None)
+  assert_eq(
+    store.register(
+      layout=Mono,
+      id=0,
+      waveform,
+      root_pitch=@pitch.RootPitch::assume_valid(60.0),
+    ),
+    None,
+  )
   let scan = () => store.scan(() => pool.mark_samples())
   // The sounding voice plays the first waveform, 4,796 samples from its end,
   // and keeps it through its release.
@@ -493,7 +556,12 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
   assert_true(pool.voice_state(voice) is @voice.VoiceState::Releasing)
   scan()
   assert_eq(
-    store.register(layout=Mono, id=0, waveform, root_pitch=60.0),
+    store.register(
+      layout=Mono,
+      id=0,
+      waveform,
+      root_pitch=@pitch.RootPitch::assume_valid(60.0),
+    ),
     Some(@dsp.SampleRegistrationError::Limit(Memory)),
   )
   for _ in 0..<100 {
@@ -502,7 +570,15 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
   // Idle, with a free slot beside it, the voice plays nothing.
   assert_true(pool.voice_state(voice) is @voice.VoiceState::Idle)
   scan()
-  assert_eq(store.register(layout=Mono, id=0, waveform, root_pitch=60.0), None)
+  assert_eq(
+    store.register(
+      layout=Mono,
+      id=0,
+      waveform,
+      root_pitch=@pitch.RootPitch::assume_valid(60.0),
+    ),
+    None,
+  )
 }
 
 ///|

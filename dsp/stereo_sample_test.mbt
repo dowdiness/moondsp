@@ -10,7 +10,12 @@ test "the last frame releases the waveform even at a block boundary" {
     let number = @dsp.SampleNumber(0)
     let out = @dsp.StereoBuffer::filled(if speed.abs() == 1 { 2 } else { 3 })
     assert_eq(
-      store.register(id=0, layout=Stereo, [1, -1, 2, -2], root_pitch=60),
+      store.register(
+        id=0,
+        layout=Stereo,
+        [1, -1, 2, -2],
+        root_pitch=@pitch.RootPitch::assume_valid(60),
+      ),
       None,
     )
     ignore(player.fill(out, number~, pitch=60, speed~))
@@ -23,12 +28,22 @@ test "the last frame releases the waveform even at a block boundary" {
       },
     )
     assert_eq(
-      store.register(id=0, layout=Stereo, [3, -3, 4, -4], root_pitch=60),
+      store.register(
+        id=0,
+        layout=Stereo,
+        [3, -3, 4, -4],
+        root_pitch=@pitch.RootPitch::assume_valid(60),
+      ),
       None,
     )
     store.scan(() => player.mark_samples())
     assert_eq(
-      store.register(id=0, layout=Stereo, [5, -5, 6, -6], root_pitch=60),
+      store.register(
+        id=0,
+        layout=Stereo,
+        [5, -5, 6, -6],
+        root_pitch=@pitch.RootPitch::assume_valid(60),
+      ),
       None,
     )
     assert_true(player.fill(out, number~, pitch=60, speed=-speed) is Stereo)
@@ -44,19 +59,50 @@ test "a reservation shrinks only on commit and the gap can be reused" {
     capacity=ScalarCount(9),
   )
   assert_eq(store.reserve(id=0, layout=Stereo, frames=FrameCount(4)), None)
-  assert_eq(store.register(id=1, layout=Mono, [9], root_pitch=60), None)
   assert_eq(
-    store.begin(id=0, layout=Stereo, frames=FrameCount(1), root_pitch=60),
+    store.register(
+      id=1,
+      layout=Mono,
+      [9],
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
+    None,
+  )
+  assert_eq(
+    store.begin(
+      id=0,
+      layout=Stereo,
+      frames=FrameCount(1),
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
     None,
   )
   store.abandon()
   assert_eq(
-    store.register(id=2, layout=Mono, [3], root_pitch=60),
+    store.register(
+      id=2,
+      layout=Mono,
+      [3],
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
     Some(Limit(Memory)),
   )
-  assert_eq(store.register(id=0, layout=Stereo, [1, -1], root_pitch=60), None)
   assert_eq(
-    store.register(id=2, layout=Stereo, [2, -2, 3, -3, 4, -4], root_pitch=60),
+    store.register(
+      id=0,
+      layout=Stereo,
+      [1, -1],
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
+    None,
+  )
+  assert_eq(
+    store.register(
+      id=2,
+      layout=Stereo,
+      [2, -2, 3, -3, 4, -4],
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
     None,
   )
   let player = @dsp.SamplePlayer(store)
@@ -67,36 +113,72 @@ test "a reservation shrinks only on commit and the gap can be reused" {
 }
 
 ///|
-test "non-finite roots cannot replace committed PCM or leave a pending write" {
+test "fractional and endpoint roots preserve tuning while invalid roots are rejected before store access" {
   let store = @dsp.SampleStore(
-    max_entries=1,
-    max_frames=FrameCount(1),
-    capacity=ScalarCount(4),
+    max_entries=3,
+    max_frames=FrameCount(2),
+    capacity=ScalarCount(12),
   )
   assert_eq(
-    store.register(id=0, layout=Stereo, [1, -1], root_pitch=60.25),
+    store.register(
+      id=0,
+      layout=Stereo,
+      [1, -1],
+      root_pitch=@pitch.RootPitch(60.25),
+    ),
     None,
   )
-  for root in [@double.not_a_number, @double.infinity, -@double.infinity] {
-    assert_eq(
-      store.begin(id=0, layout=Mono, frames=FrameCount(1), root_pitch=60),
-      None,
-    )
-    assert_eq(store.append(2), None)
-    assert_eq(
-      store.begin(id=0, layout=Mono, frames=FrameCount(1), root_pitch=root),
-      Some(InvalidRootPitch),
-    )
+  assert_eq(
+    store.register(
+      id=1,
+      layout=Mono,
+      [0.5, 0.25],
+      root_pitch=@pitch.RootPitch(0.0),
+    ),
+    None,
+  )
+  assert_eq(
+    store.register(
+      id=2,
+      layout=Mono,
+      [0.75, 0.5],
+      root_pitch=@pitch.RootPitch(127.0),
+    ),
+    None,
+  )
+  for
+    bad in [
+      -1.0,
+      -0.001,
+      127.001,
+      128.0,
+      @double.not_a_number,
+      @double.infinity,
+      -@double.infinity,
+    ] {
+    let refused = try {
+      ignore(
+        store.register(id=0, layout=Mono, [3], root_pitch=@pitch.RootPitch(bad)),
+      )
+      false
+    } catch {
+      InvalidRootPitch(_) => true
+    }
+    assert_true(refused)
     assert_false(store.commit())
-    assert_eq(
-      store.register(id=0, layout=Mono, [3], root_pitch=root),
-      Some(Limit(InvalidRootPitch)),
-    )
   }
   let player = @dsp.SamplePlayer(store)
   assert_eq(
     sample_frame(player, number=@dsp.SampleNumber(0), pitch=60.25, speed=1).right,
     -1,
+  )
+  assert_eq(
+    sample_frame(player, number=@dsp.SampleNumber(1), pitch=0.0, speed=1).left,
+    0.5,
+  )
+  assert_eq(
+    sample_frame(player, number=@dsp.SampleNumber(2), pitch=127.0, speed=1).left,
+    0.75,
   )
 }
 
@@ -112,7 +194,12 @@ test "a reserved block is inaudible until the next trigger after publication" {
   let out = @dsp.StereoBuffer::filled(1)
   assert_eq(store.reserve(id=0, layout=Stereo, frames=FrameCount(1)), None)
   assert_eq(
-    store.begin(id=0, layout=Stereo, frames=FrameCount(1), root_pitch=60),
+    store.begin(
+      id=0,
+      layout=Stereo,
+      frames=FrameCount(1),
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
     None,
   )
   assert_eq(store.append(1), None)
@@ -128,9 +215,25 @@ test "a reserved block is inaudible until the next trigger after publication" {
   assert_eq(out.right().get(0), -1)
   assert_true(player.fill(out, number~, pitch=60, speed=1) is Stereo)
   assert_eq(out.right().get(0), 0)
-  assert_eq(store.register(id=0, layout=Mono, [], root_pitch=60), None)
+  assert_eq(
+    store.register(
+      id=0,
+      layout=Mono,
+      [],
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
+    None,
+  )
   store.scan(() => player.mark_samples())
-  assert_eq(store.register(id=0, layout=Mono, [2], root_pitch=60), None)
+  assert_eq(
+    store.register(
+      id=0,
+      layout=Mono,
+      [2],
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
+    None,
+  )
   assert_true(player.fill(out, number~, pitch=60, speed=1) is Stereo)
   assert_eq(out.left().get(0), 0)
 }
@@ -142,9 +245,22 @@ test "chunked stereo replacement publishes only complete, contiguous frames" {
     max_frames=FrameCount(2),
     capacity=ScalarCount(6),
   )
-  assert_eq(store.register(layout=Mono, id=0, [4, 5], root_pitch=60), None)
   assert_eq(
-    store.begin(layout=Stereo, frames=FrameCount(2), id=0, root_pitch=60),
+    store.register(
+      layout=Mono,
+      id=0,
+      [4, 5],
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
+    None,
+  )
+  assert_eq(
+    store.begin(
+      layout=Stereo,
+      frames=FrameCount(2),
+      id=0,
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
     None,
   )
   assert_eq(store.append(1), None)
@@ -155,7 +271,12 @@ test "chunked stereo replacement publishes only complete, contiguous frames" {
   assert_eq(store.append(-2), Some(NoRegistration))
   assert_false(store.commit())
   assert_eq(
-    store.begin(layout=Stereo, frames=FrameCount(2), id=0, root_pitch=60),
+    store.begin(
+      layout=Stereo,
+      frames=FrameCount(2),
+      id=0,
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
     None,
   )
   for _ in 0..<4 {
@@ -167,7 +288,12 @@ test "chunked stereo replacement publishes only complete, contiguous frames" {
   let old = @dsp.SamplePlayer(store)
   assert_eq(sample_frame(old, number~, pitch=60, speed=1).right, 4)
   assert_eq(
-    store.begin(layout=Stereo, frames=FrameCount(2), id=0, root_pitch=60),
+    store.begin(
+      layout=Stereo,
+      frames=FrameCount(2),
+      id=0,
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
     None,
   )
   for value in [1.0F, -1.0F, 2.0F, -2.0F] {
@@ -196,13 +322,23 @@ test "stereo frame overflow refuses reservations and cancels the previous begin"
       Some(Length),
     )
     assert_eq(
-      store.begin(layout=Stereo, frames=FrameCount(1), id=0, root_pitch=60),
+      store.begin(
+        layout=Stereo,
+        frames=FrameCount(1),
+        id=0,
+        root_pitch=@pitch.RootPitch::assume_valid(60),
+      ),
       None,
     )
     assert_eq(store.append(1), None)
     assert_eq(store.append(-1), None)
     assert_eq(
-      store.begin(layout=Stereo, frames=FrameCount(frames), id=0, root_pitch=60),
+      store.begin(
+        layout=Stereo,
+        frames=FrameCount(frames),
+        id=0,
+        root_pitch=@pitch.RootPitch::assume_valid(60),
+      ),
       Some(Length),
     )
     assert_false(store.commit())
@@ -224,7 +360,15 @@ test "prepared stereo impulses reproduce frame 240 at unity and exact capacity" 
   pcm[481] = -0.5
   pcm[723] = 0.25
   pcm[1024] = -0.125
-  assert_eq(store.register(layout=Stereo, id=0, pcm, root_pitch=60), None)
+  assert_eq(
+    store.register(
+      layout=Stereo,
+      id=0,
+      pcm,
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
+    None,
+  )
   let block = @dsp.StereoBuffer::filled(4801)
   assert_true(player.fill(block, number~, pitch=60, speed=1) is Stereo)
   for i in 0..<4800 {
@@ -247,7 +391,7 @@ test "interleaved playback interpolates within each slice with one clock" {
       layout=Stereo,
       id=0,
       [9, 8, 1, -3, 3, 5, 7, -9],
-      root_pitch=60,
+      root_pitch=@pitch.RootPitch::assume_valid(60),
     ),
     None,
   )
@@ -293,7 +437,12 @@ test "scalar capacity, incomplete writes and cross-layout retirement" {
     capacity=ScalarCount(3),
   )
   assert_eq(
-    small.register(layout=Stereo, id=0, pcm, root_pitch=60),
+    small.register(
+      layout=Stereo,
+      id=0,
+      pcm,
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
     Some(Limit(Memory)),
   )
   let store = try! @dsp.SampleStore(
@@ -302,15 +451,33 @@ test "scalar capacity, incomplete writes and cross-layout retirement" {
     capacity=ScalarCount(6),
   )
   assert_eq(
-    store.register(layout=Stereo, id=0, [1, 2, 3, 4, 5, 6], root_pitch=60),
+    store.register(
+      layout=Stereo,
+      id=0,
+      [1, 2, 3, 4, 5, 6],
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
     Some(Limit(Length)),
   )
-  assert_eq(store.register(layout=Mono, id=0, [4, 5], root_pitch=60), None)
+  assert_eq(
+    store.register(
+      layout=Mono,
+      id=0,
+      [4, 5],
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
+    None,
+  )
   let number = @dsp.SampleNumber(0)
   let p = @dsp.SamplePlayer(store)
   for _ in 0..<10 {
     assert_eq(
-      store.register(layout=Stereo, id=0, [1, 2, 3], root_pitch=60),
+      store.register(
+        layout=Stereo,
+        id=0,
+        [1, 2, 3],
+        root_pitch=@pitch.RootPitch::assume_valid(60),
+      ),
       Some(Limit(Length)),
     )
     assert_eq(
@@ -318,13 +485,21 @@ test "scalar capacity, incomplete writes and cross-layout retirement" {
         layout=Stereo,
         id=0,
         [1, 2, 3, Float::from_double(@double.infinity)],
-        root_pitch=60,
+        root_pitch=@pitch.RootPitch::assume_valid(60),
       ),
       Some(NotFinite),
     )
     assert_false(store.commit())
     assert_eq(sample_frame(p, number~, pitch=60, speed=1).left, 4)
-    assert_eq(store.register(layout=Stereo, id=0, pcm, root_pitch=60), None)
+    assert_eq(
+      store.register(
+        layout=Stereo,
+        id=0,
+        pcm,
+        root_pitch=@pitch.RootPitch::assume_valid(60),
+      ),
+      None,
+    )
     let mono = sample_frame(p, number~, pitch=60, speed=1)
     assert_eq(mono.left, 5)
     assert_eq(mono.right, 5)
@@ -334,10 +509,23 @@ test "scalar capacity, incomplete writes and cross-layout retirement" {
     let copy = @dsp.SamplePlayer(store)
     copy.copy_state_from(p)
     p.reset()
-    assert_eq(store.register(layout=Mono, id=0, [4, 5], root_pitch=60), None)
+    assert_eq(
+      store.register(
+        layout=Mono,
+        id=0,
+        [4, 5],
+        root_pitch=@pitch.RootPitch::assume_valid(60),
+      ),
+      None,
+    )
     store.scan(() => copy.mark_samples())
     assert_eq(
-      store.register(layout=Stereo, id=0, pcm, root_pitch=60),
+      store.register(
+        layout=Stereo,
+        id=0,
+        pcm,
+        root_pitch=@pitch.RootPitch::assume_valid(60),
+      ),
       Some(Limit(Memory)),
     )
     let stereo = sample_frame(copy, number~, pitch=60, speed=1)

@@ -51,7 +51,7 @@ pub fn extend_draft_catalog(
 ///|
 #export_name("sample_root_matches")
 pub fn sample_root_matches(pitch : String, midi : Double) -> Bool {
-  @mini.sample_root(pitch) is Some(root) && root.0 == midi
+  @mini.sample_root(pitch) is Some(root) && root.midi() == midi
 }
 
 ///|
@@ -66,7 +66,7 @@ pub fn add_recording(
   match @sample_assets.declare_sample(catalog, name, pitch) {
     Ok(next) => {
       let sample = next.samples()[catalog.samples().length()]
-      added(next, sample.root_pitch(), sample.number())
+      added(next, sample.root_pitch().midi(), sample.number())
     }
     Err(reason) => refused(reason)
   }

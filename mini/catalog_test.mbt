@@ -1,11 +1,7 @@
 ///|
 fn rain_catalog(root~ : Double = 53.0) -> @sound.Catalog raise {
   let name = @sound.SampleName::parse("rain_1").unwrap()
-  match
-    @sound.Catalog::standard().add(
-      name~,
-      root=@sound.RootPitch::from_midi(root).unwrap(),
-    ) {
+  match @sound.Catalog::standard().add(name~, root=@pitch.RootPitch(root)) {
     Ok(catalog) => catalog
     Err(message) => fail(message)
   }
@@ -135,15 +131,18 @@ test "song origins survive catalog extension but a different tuning cannot repla
     draft.extend_catalog(@sound.Catalog::standard()) is Err(InvalidEdit(_)),
   )
   assert_eq(draft.state().version(), state.version())
-  assert_eq(draft.catalog().resolve("rain_1").unwrap().root_pitch(), 53.0)
+  assert_eq(
+    draft.catalog().resolve("rain_1").unwrap().root_pitch().midi(),
+    53.0,
+  )
 }
 
 ///|
 test "sample root accepts exactly one MIDI pitch in range" {
-  assert_eq(@mini.sample_root("C-1").unwrap().0, 0.0)
-  assert_eq(@mini.sample_root("G9").unwrap().0, 127.0)
-  assert_eq(@mini.sample_root(" Bb ").unwrap().0, 70.0)
-  assert_eq(@mini.sample_root("60.5").unwrap().0, 60.5)
+  assert_eq(@mini.sample_root("C-1").unwrap().midi(), 0.0)
+  assert_eq(@mini.sample_root("G9").unwrap().midi(), 127.0)
+  assert_eq(@mini.sample_root(" Bb ").unwrap().midi(), 70.0)
+  assert_eq(@mini.sample_root("60.5").unwrap().midi(), 60.5)
   for
     text in [
       "", "~", "C10", "-1", "127.1", "C4 D4", "C4*2", "[60]", "60x", "NaN",

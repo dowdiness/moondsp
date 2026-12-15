@@ -9,6 +9,7 @@ import {
   "dowdiness/moondsp/graph",
   "dowdiness/moondsp/graph/vocab",
   "dowdiness/moondsp/identity",
+  "dowdiness/moondsp/pitch",
   "dowdiness/moondsp/voice",
 }
 
@@ -92,6 +93,8 @@ pub using @graph {type GateTarget}
 
 pub using @vocab {type InputSlot}
 
+pub using @pitch {type InvalidRootPitch}
+
 pub using @dsp {type MasterDynamics}
 
 pub using @dsp {type MasterDynamicsConfig}
@@ -149,6 +152,8 @@ pub using @dsp {type Ramp}
 pub using @dsp {type RampTime}
 
 pub using @identity {type Revision}
+
+pub using @pitch {type RootPitch}
 
 pub using @dsp {type SampleAppendError}
 

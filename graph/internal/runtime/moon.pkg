@@ -6,5 +6,6 @@ import {
 }
 
 import {
+  "dowdiness/moondsp/pitch",
   "moonbitlang/quickcheck" @qc,
 } for "wbtest"

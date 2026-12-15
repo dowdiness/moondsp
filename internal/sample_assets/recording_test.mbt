@@ -20,7 +20,7 @@ fn wav_bytes(
 ///|
 test "recordings preserve gain and stereo polarity, and load at the catalog pitch" {
   let name = @sound.SampleName::parse("breath").unwrap()
-  let root = @sound.RootPitch::from_midi(69.0).unwrap()
+  let root = @moondsp.RootPitch(69.0)
   guard @sound.Catalog::standard().add(name~, root~) is Ok(bank) else {
     fail("could not add breath")
   }

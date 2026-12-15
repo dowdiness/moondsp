@@ -410,7 +410,13 @@ fn param_context() -> DspContext raise {
     let data = FixedArray::makei(512, i => {
       Float::from_double((i * (entry + 3) % 64).to_double() / 64.0 - 0.5)
     })
-    guard store.register(layout=Mono, id=entry, data, root_pitch=60.0) is None else {
+    guard store.register(
+        layout=Mono,
+        id=entry,
+        data,
+        root_pitch=@pitch.RootPitch::assume_valid(60.0),
+      )
+      is None else {
       abort("register")
     }
   }

@@ -2,6 +2,7 @@
 package "dowdiness/moondsp/score/sound"
 
 import {
+  "dowdiness/moondsp/pitch",
   "moonbitlang/core/debug",
 }
 
@@ -12,7 +13,7 @@ pub const SAMPLE_ENTRIES : Int32 = 64
 
 // Types and methods
 type Catalog
-pub fn Catalog::add(Self, name~ : SampleName, root~ : RootPitch) -> Result[Self, String]
+pub fn Catalog::add(Self, name~ : SampleName, root~ : @pitch.RootPitch) -> Result[Self, String]
 pub fn Catalog::at(Self, Int32) -> Sample?
 pub fn Catalog::empty() -> Self
 pub fn Catalog::extends_layout(Self, Self) -> Bool
@@ -75,17 +76,13 @@ pub enum LayoutStatus {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct RootPitch(Double)
-pub fn RootPitch::from_midi(Double) -> Self?
-
-#derive(Eq, @debug.Debug)
 type Sample
 pub fn Sample::description(Self) -> String
 pub fn Sample::equal(Self, Self) -> Bool
 pub fn Sample::name(Self) -> String
 pub fn Sample::not_equal(Self, Self) -> Bool
 pub fn Sample::number(Self) -> Int32
-pub fn Sample::root_pitch(Self) -> Double
+pub fn Sample::root_pitch(Self) -> @pitch.RootPitch
 pub fn Sample::source(Self) -> SampleSource
 pub fn Sample::to_repr(Self) -> @debug.Repr
 

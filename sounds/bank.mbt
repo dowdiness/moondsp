@@ -53,8 +53,6 @@ pub impl Show for SampleRefused with fn output(self, logger) {
         Entries => "sample numbers"
         Length => "waveform length"
         Memory => "memory"
-        InvalidRootPitch =>
-          return logger <+ "\{sample.name()} has a non-finite root pitch"
       }
       logger <+ "\{sample.name()} exceeds the store's \{what}"
     }
