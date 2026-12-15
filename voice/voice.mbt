@@ -1729,36 +1729,36 @@ fn[K] VoicePool::sounding_slot(
 /// unavoidable at full polyphony. Within each tier, oldest-first ensures
 /// the most recently played notes survive longest.
 fn[K] VoicePool::find_slot(self : VoicePool[K]) -> Int32 {
-  let max_voices = self.slots.length()
-  // Priority 1: any idle slot (free)
-  for i = 0; i < max_voices; i = i + 1 {
-    if self.slots[i].state is VoiceState::Idle {
-      return i
+  for i = 0, best_releasing = -1, best_active = 0; i < self.slots.length(); {
+    let slot = self.slots[i]
+    match slot.state {
+      VoiceState::Idle => break i
+      VoiceState::Releasing => {
+        let next_releasing = if best_releasing < 0 ||
+          slot.allocation_order < self.slots[best_releasing].allocation_order {
+          i
+        } else {
+          best_releasing
+        }
+        continue i + 1, next_releasing, best_active
+      }
+      VoiceState::Active => {
+        let next_active = if slot.allocation_order <
+          self.slots[best_active].allocation_order {
+          i
+        } else {
+          best_active
+        }
+        continue i + 1, best_releasing, next_active
+      }
+    }
+  } nobreak {
+    if best_releasing >= 0 {
+      best_releasing
+    } else {
+      best_active
     }
   }
-  // Priority 2: oldest releasing voice (least audible pop)
-  let mut best_releasing : Int32? = None
-  let mut best_releasing_order = @int.MAX_VALUE
-  for i = 0; i < max_voices; i = i + 1 {
-    if self.slots[i].state is VoiceState::Releasing &&
-      self.slots[i].allocation_order < best_releasing_order {
-      best_releasing = Some(i)
-      best_releasing_order = self.slots[i].allocation_order
-    }
-  }
-  if best_releasing is Some(slot) {
-    return slot
-  }
-  // Priority 3: oldest active voice (audible cut, last resort)
-  let mut best_active = 0
-  let mut best_active_order = @int.MAX_VALUE
-  for i = 0; i < max_voices; i = i + 1 {
-    if self.slots[i].allocation_order < best_active_order {
-      best_active = i
-      best_active_order = self.slots[i].allocation_order
-    }
-  }
-  best_active
 }
 
 ///|

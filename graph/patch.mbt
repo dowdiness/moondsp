@@ -258,6 +258,23 @@ pub fn[K] PatchBuilder::bind(
 }
 
 ///|
+fn[K] PatchBuilder::resolve_bound_param(
+  self : PatchBuilder[K],
+  token : BuilderToken,
+  slot : Int32,
+) -> StagedBind[K]? {
+  guard physical_equal(self.token, token) &&
+    slot >= 0 &&
+    slot < self.staged_binds.length() else {
+    self.record_error(CrossBuilderSignal)
+    return None
+  }
+  let staged = self.staged_binds[slot]
+  staged.attached = true
+  Some(staged)
+}
+
+///|
 fn[K] PatchBuilder::resolve_setting(
   self : PatchBuilder[K],
   input : &SettingInput,
@@ -265,21 +282,12 @@ fn[K] PatchBuilder::resolve_setting(
 ) -> (Double, StagedBind[K]?) {
   match input.to_setting_spec().kind {
     Fixed(value) => (value, None)
-    Bound(token~, slot~) => {
-      guard physical_equal(self.token, token) &&
-        slot >= 0 &&
-        slot < self.staged_binds.length() else {
-        self.record_error(CrossBuilderSignal)
-        return (fallback_default, None)
+    Bound(token~, slot~) =>
+      match self.resolve_bound_param(token, slot) {
+        None => (fallback_default, None)
+        Some(staged) =>
+          (staged.default.unwrap_or(fallback_default), Some(staged))
       }
-      let staged = self.staged_binds[slot]
-      staged.attached = true
-      let value = match staged.default {
-        Some(v) => v
-        None => fallback_default
-      }
-      (value, Some(staged))
-    }
   }
 }
 
@@ -291,23 +299,18 @@ fn[K] PatchBuilder::resolve_required_setting(
 ) -> (Double, StagedBind[K]?) {
   match input.to_setting_spec().kind {
     Fixed(value) => (value, None)
-    Bound(token~, slot~) => {
-      guard physical_equal(self.token, token) &&
-        slot >= 0 &&
-        slot < self.staged_binds.length() else {
-        self.record_error(CrossBuilderSignal)
-        return (0.0, None)
+    Bound(token~, slot~) =>
+      match self.resolve_bound_param(token, slot) {
+        None => (0.0, None)
+        Some(staged) =>
+          match staged.default {
+            Some(v) => (v, Some(staged))
+            None => {
+              self.record_error(MissingDefault(param~))
+              (0.0, None)
+            }
+          }
       }
-      let staged = self.staged_binds[slot]
-      staged.attached = true
-      match staged.default {
-        Some(v) => (v, Some(staged))
-        None => {
-          self.record_error(MissingDefault(param~))
-          (0.0, None)
-        }
-      }
-    }
   }
 }
 
