@@ -21,6 +21,8 @@ pub struct CompiledGraph {
   /// source, which run sample by sample; empty without cycles.
   priv cycle_from : Int32
   priv cycle_until : Int32
+  /// Each tap's stateful channel history, matching `Biquad` and `Delay`.
+  priv tap_history : FixedArray[ChannelHistory]
   /// Each tap lane's last sample of the previous block.
   priv held : FixedArray[Float]
   /// The output's first and last channel lanes, one lane for a mono output.
@@ -28,9 +30,17 @@ pub struct CompiledGraph {
   priv right : AudioBuffer
   /// Prebuilt read-only stereo view over `left` and `right` (0-alloc reads).
   priv output_view : @dsp.StereoView
-  /// Current signal layout at each first lane, not processor history.
-  /// Statically mono lanes stay Mono; two-lane buses publish their layout
-  /// on each run, even when only the first lane is live.
+  /// Current signal width published at each first lane (indexed by lane to
+  /// match `lanes`), distinct from compiled capacity (`channels`) and stateful
+  /// history (`ChannelHistory` on `Biquad`, `Delay`, and `tap_history`):
+  /// - Capacity (`channels`) allocates one or two lanes at compile time.
+  /// - Active width (`active`) is volatile per-run signal width; while Mono,
+  ///   stateless stereo-capable nodes and feedback taps skip right-lane writes
+  ///   (`Output` still mirrors mono into the right output lane to uphold
+  ///   `CompiledGraph::output()`).
+  /// - Stateful history (`ChannelHistory::observe`) latches from `Shared` to
+  ///   `Independent` on the first Stereo input so stereo tails survive later
+  ///   Mono inputs until `reset_runtime_state()` restores `Shared` / `Mono`.
   priv active : FixedArray[Channels]
   /// The samples the last block rendered; 0 after a clear.
   priv mut rendered : Int32
@@ -152,6 +162,7 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
     taps: self.taps,
     cycle_from,
     cycle_until,
+    tap_history: FixedArray::make(self.taps.length(), ChannelHistory::Shared),
     held: FixedArray::make(lane_count - tap_lanes, 0.0),
     left,
     right,

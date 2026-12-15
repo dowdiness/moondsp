@@ -14,6 +14,7 @@ pub fn CompiledGraph::mark_samples(self : CompiledGraph) -> Unit {
 pub fn CompiledGraph::reset_runtime_state(self : CompiledGraph) -> Unit {
   clear_compiled_buffers(self.lanes)
   self.active.fill(Mono)
+  self.tap_history.fill(Shared)
   for index in 0..<self.nodes.length() {
     self.nodes[index].reset(self.initial, index, self.compile_sample_rate)
   }
