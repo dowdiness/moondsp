@@ -273,11 +273,11 @@ pub fn SamplePlayer::fill(
   let changed = self.phase is Idle || self.number != number.entry
   if changed && start < end_frame {
     self.number = number.entry
-    let slot = self.store.slot(self.number)
-    if slot.kind is Published {
-      let block = self.store.blocks[slot.block.0]
+    if self.store.has(id=self.number) {
+      let id = self.store.slot_block[self.number]
+      let block = self.store.blocks[id.0]
       self.phase = Playing
-      self.block_id = slot.block
+      self.block_id = id
       self.block_generation = block.generation
       self.layout = block.layout
     } else {

@@ -67,16 +67,6 @@ priv enum SlotKind {
 }
 
 ///|
-#valtype
-priv struct Slot {
-  kind : SlotKind
-  block : BlockId
-}
-
-///|
-let empty_slot : Slot = { kind: Empty, block: BlockId(0), }
-
-///|
 /// Start and capacity count scalars. The waveform fields stay fixed from
 /// publication until the block is reclaimed in `scan`, when `generation`
 /// increments so any missed stale handle fails safe to silence instead of
@@ -143,7 +133,8 @@ priv struct SampleTransaction {
 pub struct SampleStore {
   priv memory : FixedArray[Float]
   priv max_frames : FrameCount
-  priv slots : FixedArray[Slot]
+  priv slot_kind : FixedArray[SlotKind]
+  priv slot_block : FixedArray[BlockId]
   priv blocks : FixedArray[SampleBlock]
   /// A permutation of all IDs: occupied blocks sorted by start, then spare IDs.
   priv order : FixedArray[BlockId]
@@ -211,7 +202,8 @@ pub fn SampleStore::SampleStore(
   {
     memory: FixedArray::make(capacity, 0.0),
     max_frames,
-    slots: FixedArray::make(entries, empty_slot),
+    slot_kind: FixedArray::make(entries, SlotKind::Empty),
+    slot_block: FixedArray::make(entries, BlockId(0)),
     blocks,
     order: FixedArray::makei(blocks.length(), i => BlockId(i)),
     used: 0,
@@ -231,7 +223,7 @@ let empty_sample_store : SampleStore = try! SampleStore(
 ///|
 /// The number of sample numbers.
 pub fn SampleStore::entries(self : SampleStore) -> Int32 {
-  self.slots.length()
+  self.slot_kind.length()
 }
 
 ///|
@@ -240,16 +232,10 @@ pub fn SampleStore::scalar_capacity(self : SampleStore) -> ScalarCount {
 }
 
 ///|
-fn SampleStore::slot(self : SampleStore, id : Int32) -> Slot {
-  guard id >= 0 && id < self.entries() else { return empty_slot }
-  self.slots[id]
-}
-
-///|
 /// Whether `entry` has a committed waveform, so a host can report the samples
 /// a score plays that are still loading (ADR-0026 Decision 5).
 pub fn SampleStore::has(self : SampleStore, id~ : Int32) -> Bool {
-  self.slot(id).kind is Published
+  id >= 0 && id < self.entries() && self.slot_kind[id] is Published
 }
 
 ///|
@@ -261,7 +247,7 @@ pub fn SampleStore::clear(self : SampleStore, id~ : Int32) -> Unit {
   if !(self.transaction.kind is Idle) && self.transaction.entry == id {
     self.abandon()
   }
-  self.slots[id] = empty_slot
+  self.slot_kind[id] = Empty
 }
 
 ///|
@@ -274,9 +260,9 @@ pub fn SampleStore::scan(self : SampleStore, body : () -> Unit) -> Unit {
   for i in 0..<self.used {
     self.blocks[self.order[i].0].marked = false
   }
-  for slot in self.slots {
-    if slot.kind is (Reserved | Published) {
-      self.blocks[slot.block.0].marked = true
+  for i in 0..<self.slot_kind.length() {
+    if self.slot_kind[i] is (Reserved | Published) {
+      self.blocks[self.slot_block[i].0].marked = true
     }
   }
   if self.transaction.kind is (WritingNew | WritingReserved) {
@@ -378,7 +364,7 @@ pub fn SampleStore::reserve(
   let tx = self.transaction
   guard id >= 0 &&
     id < self.entries() &&
-    self.slots[id].kind is Empty &&
+    self.slot_kind[id] is Empty &&
     (tx.kind is Idle || tx.entry != id) else {
     return Some(Entries)
   }
@@ -386,7 +372,8 @@ pub fn SampleStore::reserve(
   guard length > 0 else { return Some(Length) }
   let index = self.allocate_block(length)
   guard index >= 0 else { return Some(Memory) }
-  self.slots[id] = { kind: Reserved, block: BlockId(index), }
+  self.slot_kind[id] = Reserved
+  self.slot_block[id] = BlockId(index)
   None
 }
 
@@ -404,9 +391,8 @@ pub fn SampleStore::begin(
   guard id >= 0 && id < self.entries() else { return Some(Entries) }
   let length = self.scalar_length(layout, frames)
   guard length > 0 else { return Some(Length) }
-  let slot = self.slots[id]
-  let (kind, block_index) = if slot.kind is Reserved {
-    let index = slot.block.0
+  let (kind, block_index) = if self.slot_kind[id] is Reserved {
+    let index = self.slot_block[id].0
     guard length <= self.blocks[index].capacity else { return Some(Length) }
     (TransactionKind::WritingReserved, index)
   } else {
@@ -458,7 +444,8 @@ pub fn SampleStore::commit(self : SampleStore) -> Bool {
   // Keep the full reservation across retries, returning its excess only now.
   let block = self.blocks[tx.block.0]
   block.capacity = tx.until - block.start
-  self.slots[tx.entry] = { kind: Published, block: tx.block, }
+  self.slot_kind[tx.entry] = Published
+  self.slot_block[tx.entry] = tx.block
   tx.kind = Idle
   true
 }

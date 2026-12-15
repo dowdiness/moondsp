@@ -29,9 +29,9 @@ fn assert_store_invariants(store : SampleStore) -> Unit raise {
     occupied[id] = true
   }
   // Every Reserved/Published slot must reference an occupied block.
-  for slot in store.slots {
-    if slot.kind is (Reserved | Published) {
-      assert_true(occupied[slot.block.0])
+  for i in 0..<store.slot_kind.length() {
+    if store.slot_kind[i] is (Reserved | Published) {
+      assert_true(occupied[store.slot_block[i].0])
     }
   }
   // Active write transaction block must be occupied.
