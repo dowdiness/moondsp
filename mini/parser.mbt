@@ -77,24 +77,10 @@ fn Parser::at_dollar_prefix(self : Parser) -> Bool {
 /// Return the end of a complete comment. An unterminated block is left at its
 /// opening delimiter so normal parsing rejects it instead of accepting a prefix.
 fn mini_comment_end(input : String, start : Int32) -> Int32? {
-  guard start + 1 < input.length() && input[start] == '/' else { return None }
-  let mut end_ = start + 2
-  match input[start + 1] {
-    '/' => {
-      while end_ < input.length() && input[end_] != '\n' {
-        end_ += 1
-      }
-      Some(end_)
-    }
-    '*' => {
-      while end_ + 1 < input.length() {
-        if input[end_] == '*' && input[end_ + 1] == '/' {
-          return Some(end_ + 2)
-        }
-        end_ += 1
-      }
-      None
-    }
+  guard start < input.length() else { return None }
+  lexmatch input[start:] {
+    (re"^//[^\n]*" as tok, after=_) => Some(start + tok.length())
+    (re"^/\*([^*]|\*+[^*/])*\*+/" as tok, after=_) => Some(start + tok.length())
     _ => None
   }
 }
@@ -104,23 +90,13 @@ fn mini_comment_end(input : String, start : Int32) -> Int32? {
 /// them: a quote runs to the next quote, and an unterminated quote or block
 /// comment to the end of the input.
 fn mini_opaque_end(input : String, start : Int32) -> Int32? {
-  if input[start] == '"' {
-    let mut end_ = start + 1
-    while end_ < input.length() && input[end_] != '"' {
-      end_ += 1
-    }
-    return Some(if end_ < input.length() { end_ + 1 } else { end_ })
-  }
-  match mini_comment_end(input, start) {
-    Some(end_) => Some(end_)
-    None =>
-      if start + 1 < input.length() &&
-        input[start] == '/' &&
-        input[start + 1] == '*' {
-        Some(input.length())
-      } else {
-        None
-      }
+  guard start < input.length() else { return None }
+  lexmatch input[start:] with longest {
+    (re"^\"[^\"]*\"?" as tok, after=_) => Some(start + tok.length())
+    (re"^//[^\n]*" as tok, after=_) => Some(start + tok.length())
+    (re"^/\*([^*]|\*+[^*/])*\*+/" as tok, after=_) => Some(start + tok.length())
+    (re"^/\*", after=_) => Some(input.length())
+    _ => None
   }
 }
 
@@ -128,27 +104,19 @@ fn mini_opaque_end(input : String, start : Int32) -> Int32? {
 /// Skip spaces and complete comments, returning whether at least one newline
 /// was crossed in whitespace or comments.
 fn Parser::skip_whitespace_saw_newline(self : Parser) -> Bool {
-  let mut saw_newline = false
-  while true {
-    while !self.at_end() && mini_is_space(self.input[self.pos]) {
-      if self.input[self.pos] == '\n' {
-        saw_newline = true
+  for rest = self.input[self.pos:self.limit], saw_newline = false {
+    lexmatch rest {
+      (re"^[ \t\r]+", after=next) => continue next, saw_newline
+      (re"^\n+", after=next) => continue next, true
+      (re"^//[^\n]*", after=next) => continue next, saw_newline
+      (re"^/\*([^*]|\*+[^*/])*\*+/" as block, after=next) =>
+        continue next, saw_newline || block.contains("\n")
+      _ => {
+        self.pos = self.limit - rest.length()
+        break saw_newline
       }
-      self.pos += 1
-    }
-    match mini_comment_end(self.input, self.pos) {
-      Some(end_) if end_ <= self.limit => {
-        for i in self.pos..<end_ {
-          if self.input[i] == '\n' {
-            saw_newline = true
-          }
-        }
-        self.pos = end_
-      }
-      _ => break
     }
   }
-  saw_newline
 }
 
 ///|
