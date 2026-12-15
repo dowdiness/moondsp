@@ -27,7 +27,7 @@ pub fn MidiNote::MidiNote(Int32) -> Self raise InvalidMidiNote
 pub fn MidiNote::assume_valid(Int32) -> Self
 pub fn MidiNote::number(Self) -> Int32
 
-#derive(Compare, Eq, @debug.Debug)
+#derive(Compare, Eq, Hash, @debug.Debug)
 pub struct RootPitch {
   // private fields
 }

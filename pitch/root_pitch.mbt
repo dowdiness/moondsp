@@ -1,7 +1,7 @@
 ///|
 /// A validated fractional MIDI root pitch in `[0.0, 127.0]`.
 #valtype
-#derive(Eq, Compare, Debug)
+#derive(Eq, Compare, Hash, Debug)
 pub struct RootPitch {
   priv midi : Double
 }
