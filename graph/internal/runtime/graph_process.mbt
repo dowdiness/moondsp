@@ -545,8 +545,12 @@ fn CompiledGraph::render(
         let tap = lane_of[count + t]
         lanes[tap].set(i + 1, lanes[from].get(i))
         if channels[source] is Stereo {
-          active[tap] = Stereo
-          lanes[tap + 1].set(i + 1, lanes[right_lane(active, from)].get(i))
+          if active[from] is Stereo {
+            active[tap] = Stereo
+          }
+          if active[tap] is Stereo {
+            lanes[tap + 1].set(i + 1, lanes[right_lane(active, from)].get(i))
+          }
         }
       }
       while k < per_sample_until {

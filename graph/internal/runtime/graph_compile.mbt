@@ -28,9 +28,17 @@ pub struct CompiledGraph {
   priv right : AudioBuffer
   /// Prebuilt read-only stereo view over `left` and `right` (0-alloc reads).
   priv output_view : @dsp.StereoView
-  /// Current signal layout at each first lane, not processor history.
-  /// Statically mono lanes stay Mono; two-lane buses publish their layout
-  /// on each run, even when only the first lane is live.
+  /// Current active signal width at each first lane (node and feedback tap),
+  /// distinct from compiled capacity (`channels`) and processor history:
+  /// - Capacity (`channels`) allocates one or two lanes at compile time.
+  /// - Active width (`active`) starts Mono everywhere and stays Mono while
+  ///   only mono signals flow, so stateless stereo-capable nodes and feedback
+  ///   taps skip redundant right-lane writes (`Output` still mirrors mono into
+  ///   the right output lane to uphold `CompiledGraph::output()`).
+  /// - Stateful stereo-capable elements (`Biquad`, `Delay`, feedback taps)
+  ///   latch to Stereo on their first Stereo input and stay Stereo across
+  ///   later Mono inputs so independent stereo tails survive until
+  ///   `reset_runtime_state()` restores `Shared` / `Mono`.
   priv active : FixedArray[Channels]
   /// The samples the last block rendered; 0 after a clear.
   priv mut rendered : Int32
