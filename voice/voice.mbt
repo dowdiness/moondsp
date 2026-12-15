@@ -1729,27 +1729,35 @@ fn[K] VoicePool::sounding_slot(
 /// unavoidable at full polyphony. Within each tier, oldest-first ensures
 /// the most recently played notes survive longest.
 fn[K] VoicePool::find_slot(self : VoicePool[K]) -> Int32 {
-  let mut best_releasing = -1
-  let mut best_active = 0
-  for i in 0..<self.slots.length() {
+  for i = 0, best_releasing = -1, best_active = 0; i < self.slots.length(); {
     let slot = self.slots[i]
     match slot.state {
-      VoiceState::Idle => return i
-      VoiceState::Releasing =>
-        if best_releasing < 0 ||
+      VoiceState::Idle => break i
+      VoiceState::Releasing => {
+        let next_releasing = if best_releasing < 0 ||
           slot.allocation_order < self.slots[best_releasing].allocation_order {
-          best_releasing = i
+          i
+        } else {
+          best_releasing
         }
-      VoiceState::Active =>
-        if slot.allocation_order < self.slots[best_active].allocation_order {
-          best_active = i
+        continue i + 1, next_releasing, best_active
+      }
+      VoiceState::Active => {
+        let next_active = if slot.allocation_order <
+          self.slots[best_active].allocation_order {
+          i
+        } else {
+          best_active
         }
+        continue i + 1, best_releasing, next_active
+      }
     }
-  }
-  if best_releasing >= 0 {
-    best_releasing
-  } else {
-    best_active
+  } nobreak {
+    if best_releasing >= 0 {
+      best_releasing
+    } else {
+      best_active
+    }
   }
 }
 

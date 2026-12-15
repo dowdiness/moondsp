@@ -102,8 +102,8 @@ fn[A] PatternDocNode::snapshot(self : PatternDocNode[A]) -> PatternDocNode[A] {
 /// document table, in canonical traversal order.
 fn[A] PatternDocNode::for_each_local_child(
   self : PatternDocNode[A],
-  visit : (@identity.PatternNodeId) -> Unit raise PatternDocError,
-) -> Unit raise PatternDocError {
+  visit : (@identity.PatternNodeId) -> Unit raise?,
+) -> Unit raise? {
   match self {
     Continuous(_, _, _, _)
     | Reference(_, _)
