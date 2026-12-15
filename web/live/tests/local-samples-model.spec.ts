@@ -21,9 +21,17 @@ test("registration rejects a whole bad batch and schedules layout and PCM before
   expect(() => project.register(draft, [rain, { ...rain, name: "bd" }])).toThrow();
   expect(project.entries.size).toBe(0);
   expect(sent).toEqual([]);
-  const pcm = new Float32Array([0.25, -0.5]);
-  const audio = { pcm, channels: 1, sampleRate: 48000 } as const;
-  expect(() => project.register(draft, [{ ...rain, audio }])).toThrow("view failed");
+  // A sample-rate mismatch in a multi-entry batch must also reject atomically.
+  const wrongRate = { pcm: new Float32Array([0.1]), channels: 1, sampleRate: 44100 } as const;
+  const goodAudio = { pcm: new Float32Array([0.25, -0.5]), channels: 1, sampleRate: 48000 } as const;
+  expect(() => project.register(draft, [
+    { ...rain, audio: goodAudio },
+    { ...rain, name: "wind", audio: wrongRate },
+  ])).toThrow("Output rate changed");
+  expect(project.entries.size).toBe(0);
+  expect(sent).toEqual([]);
+  const pcm = goodAudio.pcm;
+  expect(() => project.register(draft, [{ ...rain, audio: goodAudio }])).toThrow("view failed");
   expect(sent).toEqual([
     { type: "sample-layout", entries: [{ name: "rain", root: 69, missing: false }] },
     { type: "sample-load", channels: 1, slot: project.entries.get("rain")!.slot, id: 1, data: pcm },
@@ -36,7 +44,7 @@ test("registration rejects a whole bad batch and schedules layout and PCM before
   project.disconnect(port);
   expect(project.entries.get("rain")).toBe(rainEntry);
   expect(project.state(rainEntry)).toBe("Prepared");
-  expect(project.recording("rain")).toBe(audio);
+  expect(project.recording("rain")).toBe(goodAudio);
 });
 
 test("a matching receipt advances the queue, but only success publishes its file and PCM together", () => {

@@ -23,6 +23,10 @@ function isQueued(phase) {
   return phase === "queued" || phase === "copying";
 }
 
+function isValidChannels(channels) {
+  return channels === 1 || channels === 2;
+}
+
 export class SampleLoader {
   constructor(wasm, post) {
     this.wasm = wasm;
@@ -50,6 +54,10 @@ export class SampleLoader {
     this.abiError = { type: "error", message: "unknown sample load refusal code" };
   }
 
+  isValidSlot(entry) {
+    return Number.isSafeInteger(entry) && entry >= 0 && entry < this.count;
+  }
+
   /**
    * Take a message about bank samples: `sample-pending` and `sample-failed`
    * from the page, which fetches and decodes, a `sample-load`, or
@@ -58,50 +66,65 @@ export class SampleLoader {
    */
   receive(message) {
     const { type, slot: entry, channels } = message;
-    if (type === "sample-report") {
-      this.report();
-      return;
-    }
-    if (type === "sample-layout") {
-      const result = this.installLayout(message.entries);
-      if (result === "error") this.post({ type: "error", message: "refused sample layout" });
-      else if (result === "changed") this.report();
-      return;
-    }
-    if (!Number.isSafeInteger(entry) || entry < 0 || entry >= this.count ||
-        (type === "sample-failed" && typeof message.reason !== "string")) {
-      this.post({ type: "error", message: `invalid ${type} message` });
-      return;
-    }
-    if ((type === "sample-load" || type === "sample-pending") && channels !== 1 && channels !== 2) {
-      this.post({ type: "error", message: `invalid ${type} channels` });
-      return;
-    }
-    if (type === "sample-load" && (!(message.data instanceof Float32Array) ||
-        message.data.length % channels !== 0 || message.data.length > 0x7fffffff ||
-        (entry < this.factoryCount ? "id" in message : !Number.isSafeInteger(message.id) || message.id <= 0))) {
-      this.post({ type: "error", message: "invalid sample-load message" });
-      return;
-    }
-    if (type === "sample-pending") {
-      const { frames } = message;
-      if (entry >= this.factoryCount || !Number.isInteger(frames) || frames <= 0 || frames > 0x7fffffff) {
-        this.post({ type: "error", message: "invalid sample-pending message" });
+    switch (type) {
+      case "sample-report":
+        this.report();
+        return;
+
+      case "sample-layout": {
+        const result = this.installLayout(message.entries);
+        if (result === "error") this.post({ type: "error", message: "refused sample layout" });
+        else if (result === "changed") this.report();
         return;
       }
-      const outcome = this.transitionPending(entry, frames, channels);
-      if (outcome === "abi-error") this.post(this.abiError);
-      else if (outcome === "changed") this.report();
-      return;
-    }
-    // The download can still finish after a refusal. Never spend local space on it.
-    if (this.slots[entry].phase === "refused") return;
-    if (type === "sample-failed") {
-      if (this.transitionFailed(entry, message.reason)) this.report();
-    } else if (type === "sample-load") {
-      const supersededId = this.transitionEnqueue(entry, message);
-      if (supersededId !== undefined) this.reply(this.names[entry], supersededId, "superseded");
-      this.report();
+
+      case "sample-pending": {
+        const { frames } = message;
+        if (!this.isValidSlot(entry) || entry >= this.factoryCount ||
+            !Number.isInteger(frames) || frames <= 0 || frames > 0x7fffffff) {
+          this.post({ type: "error", message: "invalid sample-pending message" });
+          return;
+        }
+        if (!isValidChannels(channels)) {
+          this.post({ type: "error", message: "invalid sample-pending channels" });
+          return;
+        }
+        const outcome = this.transitionPending(entry, frames, channels);
+        if (outcome === "abi-error") this.post(this.abiError);
+        else if (outcome === "changed") this.report();
+        return;
+      }
+
+      case "sample-failed": {
+        if (!this.isValidSlot(entry) || typeof message.reason !== "string") {
+          this.post({ type: "error", message: "invalid sample-failed message" });
+          return;
+        }
+        if (this.transitionFailed(entry, message.reason)) this.report();
+        return;
+      }
+
+      case "sample-load": {
+        if (!this.isValidSlot(entry)) {
+          this.post({ type: "error", message: "invalid sample-load message" });
+          return;
+        }
+        if (!isValidChannels(channels)) {
+          this.post({ type: "error", message: "invalid sample-load channels" });
+          return;
+        }
+        if (!(message.data instanceof Float32Array) ||
+            message.data.length % channels !== 0 || message.data.length > 0x7fffffff ||
+            (entry < this.factoryCount ? "id" in message : !Number.isSafeInteger(message.id) || message.id <= 0)) {
+          this.post({ type: "error", message: "invalid sample-load message" });
+          return;
+        }
+        const superseded = this.transitionEnqueue(entry, message);
+        if (superseded === null) return;
+        if (superseded !== undefined) this.reply(this.names[entry], superseded, "superseded");
+        this.report();
+        return;
+      }
     }
   }
 
@@ -118,15 +141,22 @@ export class SampleLoader {
 
   transitionFailed(entry, reason) {
     const slot = this.slots[entry];
-    // A download diagnostic cannot override a waveform or its copy result.
+    // A download diagnostic cannot override a refused, queued, copying, ready,
+    // overLimit, or already-failed slot.
     if (slot.phase !== "pending" && slot.phase !== "idle") return false;
     slot.phase = "failed";
     slot.failure.reason = reason;
     return true;
   }
 
+  /**
+   * Returns `null` when ignored (`refused` reservation), `undefined` when
+   * enqueued without superseding a local transfer ID, or the superseded ID.
+   */
   transitionEnqueue(entry, message) {
     const slot = this.slots[entry];
+    // The download can still finish after a refusal. Never spend local space on it.
+    if (slot.phase === "refused") return null;
     let supersededId = undefined;
     // Queue membership is owned solely by `slot.phase`. A replacement retains
     // its queue position; the next begin discards uncommitted PCM.
