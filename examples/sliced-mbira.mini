@@ -4,7 +4,7 @@ bpm(100);
 delay(0.75, 1, 0.35, 0.45);
 
 let mbira = s("mbira_b4").loopAt(2).slice(4, "0 ~ [1 2] 3").every(4, ply(2)).gain(0.42).room(0.3).delay(0.25);
-let kalimba = s("kalimba_g5").slice(4, "0 2 ~ 1").iter(4).speed(-1).end(0.3).gain(0.3).pan(0.35).room(0.35);
+let kalimba = s("kalimba_g5").slice(8, "0 1 ~ 2").iter(4).speed(-1).gain(0.3).pan(0.35).room(0.35);
 let pulse = s("bd ~ ~ bd sd ~ [hh hh] ~").gain(0.55);
 let bass = note("B1@3 ~ D2@2 E2 F#2 ~").slow(2).s("bass").gain(0.28).lpf(800);
 

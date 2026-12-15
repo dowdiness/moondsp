@@ -6,7 +6,7 @@ delay(0.75, 0.5, 0.35, 0.45);
 master(0.25, 0.35);
 
 $: s("bd ~ [~ bd] ~ sd ~ bd ~").gain(0.75)
-$: s("hh ~ [cp hh] hh").iter(4).every(4, ply(2)).gain(0.45)
+$: s("hh ~ [cp hh] hh").every(4, ply(2)).gain(0.45)
 $: note("C2@3 Eb2 G2@2 Bb2 ~").s("bass").gain(0.32).lpf(900)
-$: note("C4 Eb4 G4 Bb4").iter(4).every(4, ply(2)).s("pluck").gain(0.24).lpf(2600).delay(0.35).pan(sine.range(-0.4, 0.4).slow(4))
+$: note("C4 Eb4 G4 Bb4").iter(4).s("pluck").gain(0.24).lpf(2600).delay(0.35).pan(sine.range(-0.4, 0.4).slow(4))
 $: chord("Cm9 Abmaj7#11 Fm9 G7b13").range("C3 D5").voiceLead().slow(4).s("pad").gain(0.16).lpf(1400).room(0.4)

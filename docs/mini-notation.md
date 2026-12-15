@@ -10,23 +10,23 @@ path under `specs/loom-mini-cst/`.
 
 ## Browser live examples
 
-In the live app, open **Show help** and select an example; it plays at once:
+In the live app, open **Help** and select an example; it plays at once:
 
+- [Rotating ratchets](../examples/iter-and-ply.mini) pairs `.iter(4)` cyclic
+  rotation on the pluck with `.every(4, ply(2))` percussion ratchets, `@n`
+  duration weights, and voiced extended chords.
+- [Sliced mbira](../examples/sliced-mbira.mini) combines `.loopAt(2)` and
+  `.slice()` on factory samples with `.iter(4)`, `.ply(2)`, and reversed
+  kalimba.
+- [Sidechain pulse](../examples/sidechain-pulse.mini) pairs kick-triggered
+  `.duck(...)` on bass, pad, and pluck with top-level `master(0.35, 0.45);` bus
+  saturation and glue.
 - [Extended harmony](../examples/extended-harmony-study.mini) showcases extended
   chord symbols (`Cm9`, `Abmaj7#11`, `G7b13`), slash bass (`Fmaj7/C`), and
   explicit note-name (`{C3,Eb3,G3,Bb3,D4}`) vs. MIDI voicings.
 - [Voice leading A/B](../examples/voice-leading-ab.mini) compares parallel
   triads with `.range()`, `.spacing("drop2")`, `.top()`, and deterministic
   `.voiceLead()` / `.voiceLead("common")`.
-- [Rotating ratchets](../examples/iter-and-ply.mini) pairs `.iter(4)` cyclic
-  rotation with `.every(4, ply(2))` ratchets, `@n` duration weights, and voiced
-  extended chords.
-- [Sliced mbira](../examples/sliced-mbira.mini) combines `.loopAt(2)` and
-  `.slice(4, "…")` on factory samples with `.iter(4)`, `.ply(2)`, and reversed
-  kalimba.
-- [Sidechain pulse](../examples/sidechain-pulse.mini) pairs kick-triggered
-  `.duck(...)` on bass, pad, and pluck with top-level `master(0.35, 0.45);` bus
-  saturation and glue.
 - [Overlay groove](../examples/overlay-groove.mini) layers drums, bass, and
   stereo melodies with `+`; a parenthesized `.slow(2)` affects both melodies.
 - [Grouping A/B](../examples/overlay-grouping.mini) plays `kick + hats.fast(2)`
