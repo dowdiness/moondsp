@@ -201,3 +201,78 @@ test("a load gets exactly one correlated receipt, and only a successful commit m
     { type: "sample-receipt", id: 5, name: "a", refusal: null },
   ]);
 });
+
+test("late download failure cannot override queued, copying, ready, overLimit, or refused phases", () => {
+  let beginCode = 0;
+  const { loader, send, replies } = setup(1, ["a"], {
+    sample_reserve: () => 3,
+    sample_load_begin: () => beginCode,
+  });
+
+  // refused (factory slot 0)
+  loader.receive({ type: "sample-pending", channels: 1, slot: 0, frames: 10 });
+  const beforeRefusedFail = replies.length;
+  loader.receive({ type: "sample-failed", slot: 0, reason: "late network error" });
+  expect(replies).toHaveLength(beforeRefusedFail);
+  expect(loader.status().overLimit).toEqual([{ name: "f", limit: "memory" }]);
+  expect(loader.status().failed).toEqual([]);
+
+  // queued (local slot 1)
+  send(1, 1);
+  const beforeQueuedFail = replies.length;
+  loader.receive({ type: "sample-failed", slot: 1, reason: "late download error" });
+  expect(replies).toHaveLength(beforeQueuedFail);
+  expect(loader.status().loading).toEqual(["a"]);
+  expect(loader.status().failed).toEqual([]);
+
+  // copying (local slot 1, partially copied)
+  loader.step(1);
+  const beforeCopyingFail = replies.length;
+  loader.receive({ type: "sample-failed", slot: 1, reason: "late download error" });
+  expect(replies).toHaveLength(beforeCopyingFail);
+  expect(loader.status().loading).toEqual(["a"]);
+  expect(loader.status().failed).toEqual([]);
+
+  // ready (local slot 1, finished)
+  loader.step(1);
+  const beforeReadyFail = replies.length;
+  loader.receive({ type: "sample-failed", slot: 1, reason: "late download error" });
+  expect(replies).toHaveLength(beforeReadyFail);
+  expect(loader.status().failed).toEqual([]);
+
+  // overLimit (local slot 1)
+  beginCode = 3;
+  send(1, 2);
+  loader.step();
+  const beforeOverLimitFail = replies.length;
+  loader.receive({ type: "sample-failed", slot: 1, reason: "late download error" });
+  expect(replies).toHaveLength(beforeOverLimitFail);
+  expect(loader.status().overLimit).toEqual([
+    { name: "f", limit: "memory" },
+    { name: "a", limit: "memory" },
+  ]);
+  expect(loader.status().failed).toEqual([]);
+});
+
+test("repeated superseding loads keep queue bounded and preserve FIFO order", () => {
+  const { loader, send, receipts } = setup(0, ["a", "b"]);
+  // Queue both slots at full capacity (2), then supersede both while queued and copying.
+  send(0, 1);
+  send(1, 2);
+  send(0, 3);
+  send(1, 4);
+  loader.step(1); // starts copying slot 0 (id 3)
+  send(0, 5);     // supersedes copying slot 0 without duplicating its queue entry
+  send(1, 6);     // supersedes queued slot 1 without duplicating its queue entry
+  expect(loader.queued).toBe(2);
+  loader.step(10);
+  expect(loader.queued).toBe(0);
+  expect(receipts()).toEqual([
+    { type: "sample-receipt", name: "a", id: 1, refusal: "superseded" },
+    { type: "sample-receipt", name: "b", id: 2, refusal: "superseded" },
+    { type: "sample-receipt", name: "a", id: 3, refusal: "superseded" },
+    { type: "sample-receipt", name: "b", id: 4, refusal: "superseded" },
+    { type: "sample-receipt", name: "a", id: 5, refusal: null },
+    { type: "sample-receipt", name: "b", id: 6, refusal: null },
+  ]);
+});

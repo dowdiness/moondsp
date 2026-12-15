@@ -17,6 +17,16 @@ const APPEND_REFUSALS = {
   4: "no sample store",
 };
 
+// Single source of truth for queue membership: a slot is in `this.queue`
+// if and only if its phase is `"queued"` or `"copying"`.
+function isQueued(phase) {
+  return phase === "queued" || phase === "copying";
+}
+
+function isValidChannels(channels) {
+  return channels === 1 || channels === 2;
+}
+
 export class SampleLoader {
   constructor(wasm, post) {
     this.wasm = wasm;
@@ -44,6 +54,10 @@ export class SampleLoader {
     this.abiError = { type: "error", message: "unknown sample load refusal code" };
   }
 
+  isValidSlot(entry) {
+    return Number.isSafeInteger(entry) && entry >= 0 && entry < this.count;
+  }
+
   /**
    * Take a message about bank samples: `sample-pending` and `sample-failed`
    * from the page, which fetches and decodes, a `sample-load`, or
@@ -52,85 +66,126 @@ export class SampleLoader {
    */
   receive(message) {
     const { type, slot: entry, channels } = message;
-    if (type === "sample-report") {
-      this.report();
-      return;
-    }
-    if (type === "sample-layout") {
-      if (!this.installLayout(message.entries)) this.post({ type: "error", message: "refused sample layout" });
-      return;
-    }
-    if (!Number.isSafeInteger(entry) || entry < 0 || entry >= this.count ||
-        (type === "sample-failed" && typeof message.reason !== "string")) {
-      this.post({ type: "error", message: `invalid ${type} message` });
-      return;
-    }
-    if ((type === "sample-load" || type === "sample-pending") && channels !== 1 && channels !== 2) {
-      this.post({ type: "error", message: `invalid ${type} channels` });
-      return;
-    }
-    if (type === "sample-load" && (!(message.data instanceof Float32Array) ||
-        message.data.length % channels !== 0 || message.data.length > 0x7fffffff ||
-        (entry < this.factoryCount ? "id" in message : !Number.isSafeInteger(message.id) || message.id <= 0))) {
-      this.post({ type: "error", message: "invalid sample-load message" });
-      return;
-    }
-    const slot = this.slots[entry];
-    if (type === "sample-pending") {
-      const { frames } = message;
-      if (entry >= this.factoryCount || !Number.isInteger(frames) || frames <= 0 || frames > 0x7fffffff) {
-        this.post({ type: "error", message: "invalid sample-pending message" });
+    switch (type) {
+      case "sample-report":
+        this.report();
+        return;
+
+      case "sample-layout": {
+        const result = this.installLayout(message.entries);
+        if (result === "error") this.post({ type: "error", message: "refused sample layout" });
+        else if (result === "changed") this.report();
         return;
       }
-      // Only the initial factory download needs a reservation. A retry reuses it.
-      if (slot.phase !== "idle") return;
-      const code = this.wasm.sample_reserve(entry, frames, channels);
-      if (code !== 0 && !REFUSALS[code]) return this.post(this.abiError);
-      slot.phase = code === 0 ? "pending" : "refused";
-      slot.excess.limit = REFUSALS[code] ?? null;
-      this.report();
-      return;
+
+      case "sample-pending": {
+        const { frames } = message;
+        if (!this.isValidSlot(entry) || entry >= this.factoryCount ||
+            !Number.isInteger(frames) || frames <= 0 || frames > 0x7fffffff) {
+          this.post({ type: "error", message: "invalid sample-pending message" });
+          return;
+        }
+        if (!isValidChannels(channels)) {
+          this.post({ type: "error", message: "invalid sample-pending channels" });
+          return;
+        }
+        const outcome = this.transitionPending(entry, frames, channels);
+        if (outcome === "abi-error") this.post(this.abiError);
+        else if (outcome === "changed") this.report();
+        return;
+      }
+
+      case "sample-failed": {
+        if (!this.isValidSlot(entry) || typeof message.reason !== "string") {
+          this.post({ type: "error", message: "invalid sample-failed message" });
+          return;
+        }
+        if (this.transitionFailed(entry, message.reason)) this.report();
+        return;
+      }
+
+      case "sample-load": {
+        if (!this.isValidSlot(entry)) {
+          this.post({ type: "error", message: "invalid sample-load message" });
+          return;
+        }
+        if (!isValidChannels(channels)) {
+          this.post({ type: "error", message: "invalid sample-load channels" });
+          return;
+        }
+        if (!(message.data instanceof Float32Array) ||
+            message.data.length % channels !== 0 || message.data.length > 0x7fffffff ||
+            (entry < this.factoryCount ? "id" in message : !Number.isSafeInteger(message.id) || message.id <= 0)) {
+          this.post({ type: "error", message: "invalid sample-load message" });
+          return;
+        }
+        const superseded = this.transitionEnqueue(entry, message);
+        if (superseded === null) return;
+        if (superseded !== undefined) this.reply(this.names[entry], superseded, "superseded");
+        this.report();
+        return;
+      }
     }
-    // The download can still finish after a refusal. Never spend local space on it.
-    if (slot.phase === "refused") return;
-    if (type === "sample-failed") {
-      // A download diagnostic cannot override a waveform or its copy result.
-      if (slot.phase !== "pending" && slot.phase !== "idle") return;
-      slot.phase = "failed";
-      slot.failure.reason = message.reason;
-    } else if (type === "sample-load") {
-      this.enqueue(entry, message);
-    }
-    this.report();
   }
 
-  enqueue(entry, message) {
+  transitionPending(entry, frames, channels) {
     const slot = this.slots[entry];
-    // A replacement retains its queue position. The next begin discards
-    // any uncommitted PCM belonging to a partially copied predecessor.
-    if (slot.data === null) {
+    // Only the initial factory download needs a reservation. A retry reuses it.
+    if (slot.phase !== "idle") return "noop";
+    const code = this.wasm.sample_reserve(entry, frames, channels);
+    if (code !== 0 && !REFUSALS[code]) return "abi-error";
+    slot.phase = code === 0 ? "pending" : "refused";
+    slot.excess.limit = REFUSALS[code] ?? null;
+    return "changed";
+  }
+
+  transitionFailed(entry, reason) {
+    const slot = this.slots[entry];
+    // A download diagnostic cannot override a refused, queued, copying, ready,
+    // overLimit, or already-failed slot.
+    if (slot.phase !== "pending" && slot.phase !== "idle") return false;
+    slot.phase = "failed";
+    slot.failure.reason = reason;
+    return true;
+  }
+
+  /**
+   * Returns `null` when ignored (`refused` reservation), `undefined` when
+   * enqueued without superseding a local transfer ID, or the superseded ID.
+   */
+  transitionEnqueue(entry, message) {
+    const slot = this.slots[entry];
+    // The download can still finish after a refusal. Never spend local space on it.
+    if (slot.phase === "refused") return null;
+    let supersededId = undefined;
+    // Queue membership is owned solely by `slot.phase`. A replacement retains
+    // its queue position; the next begin discards uncommitted PCM.
+    if (isQueued(slot.phase)) {
+      supersededId = slot.id;
+    } else {
       this.queue[(this.head + this.queued) % this.queue.length] = entry;
       this.queued++;
-    } else this.reply(this.names[entry], slot.id, "superseded");
+    }
     slot.phase = "queued";
     slot.data = message.data;
     slot.channels = message.channels;
     slot.id = message.id;
     slot.offset = 0;
+    return supersededId;
   }
 
   // Publish names only after Wasm has accepted the complete prefix and suffix.
   installLayout(entries) {
-    if (!Array.isArray(entries) || entries.length > this.slots.length - this.factoryCount) return false;
+    if (!Array.isArray(entries) || entries.length > this.slots.length - this.factoryCount) return "error";
     for (let index = 0; index < entries.length; index++) {
       const entry = entries[index];
       if (typeof entry?.name !== "string" || entry.name.length > 64 ||
-          !Number.isFinite(entry.root) || typeof entry.missing !== "boolean") return false;
+          !Number.isFinite(entry.root) || typeof entry.missing !== "boolean") return "error";
       this.wasm.clear_playback_input();
       for (let i = 0; i < entry.name.length; i++) this.wasm.push_playback_char(entry.name.charCodeAt(i));
-      if (!this.wasm.sample_layout_stage(index, entry.root)) return false;
+      if (!this.wasm.sample_layout_stage(index, entry.root)) return "error";
     }
-    if (!this.wasm.sample_layout_commit(entries.length)) return false;
+    if (!this.wasm.sample_layout_commit(entries.length)) return "error";
     let changed = false;
     for (let i = this.count - this.factoryCount; i < entries.length; i++) {
       const entry = entries[i];
@@ -142,8 +197,7 @@ export class SampleLoader {
         changed = true;
       }
     }
-    if (changed) this.report();
-    return true;
+    return changed ? "changed" : "ok";
   }
 
   reply(name, id, reason) {
@@ -154,15 +208,15 @@ export class SampleLoader {
     this.post(this.receipt);
   }
 
-  finish(entry, refusal, limit = false) {
+  transitionFinish(entry, refusal, limit = false) {
     const slot = this.slots[entry];
     slot.data = null;
+    slot.id = undefined;
     this.head = (this.head + 1) % this.queue.length;
     this.queued--;
     if (refusal === undefined) {
       slot.phase = "idle";
-      this.post(this.abiError);
-      return;
+      return "abi-error";
     }
     if (refusal === null) slot.phase = "ready";
     else if (limit) {
@@ -172,7 +226,14 @@ export class SampleLoader {
       slot.phase = "failed";
       slot.failure.reason = refusal;
     }
-    this.reply(this.names[entry], slot.id, refusal);
+    return "reply";
+  }
+
+  finish(entry, refusal, limit = false) {
+    const id = this.slots[entry].id;
+    const outcome = this.transitionFinish(entry, refusal, limit);
+    if (outcome === "abi-error") this.post(this.abiError);
+    else this.reply(this.names[entry], id, refusal);
   }
 
   /**
@@ -223,7 +284,7 @@ export class SampleLoader {
     for (let i = 0; i < this.count; i++) {
       const slot = this.slots[i];
       const phase = slot.phase;
-      if (phase === "pending" || phase === "queued" || phase === "copying") {
+      if (phase === "pending" || isQueued(phase)) {
         loading[active++] = this.names[i];
       } else if (phase === "failed") {
         slot.failure.name = this.names[i];

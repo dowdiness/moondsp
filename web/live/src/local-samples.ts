@@ -7,58 +7,141 @@ import type { WorkletMessage } from "./playback-protocol";
 export type LocalEntry = Readonly<{ name: string; root: string; file: string; policy: ChannelPolicy }>;
 type Recording = Readonly<{ file: string; audio: PreparedRecording }>;
 export type LocalSample = LocalEntry & Readonly<{ midi: number; slot: number; audio?: PreparedRecording }>;
-type Transfer = { id: number; recording: Recording; next?: Recording };
 type Receipt = Extract<WorkletMessage, { kind: "sample-receipt" }>;
 type SampleChange =
   | { kind: "catalog" }
   | { kind: "closed"; interrupted: ReadonlySet<string> }
   | { kind: "transfer"; name: string; refusal: string | null; queued: boolean };
 
+type InFlight = Readonly<{ id: number; recording: Recording }>;
+type ActiveTransfer = {
+  /** The single transfer currently in flight to the worklet. */
+  inFlight: InFlight;
+  /** At most one latest superseding replacement waiting behind `inFlight`. */
+  pending?: Recording;
+};
+type SessionSlot = {
+  /** Last PCM buffer acknowledged by a successful receipt in this session. */
+  acknowledged?: PreparedRecording;
+  /** Active transfer state; `pending` cannot exist without `inFlight`. */
+  active?: ActiveTransfer;
+};
+type LoadCommand = Readonly<{ name: string; slot: number; id: number; recording: Recording }>;
+type SettleOutcome = Readonly<{
+  acknowledged?: Recording;
+  refusal: string | null;
+  next?: LoadCommand;
+  queued: boolean;
+}>;
+type Connection = Readonly<{
+  port: MessagePort;
+  fail: (message: string) => void;
+  transfers: TransferSession;
+}>;
+
 const rateChanged = "Output rate changed. Reconnect this recording.";
 
-class SampleSession {
-  readonly installed = new Map<string, PreparedRecording>();
-  readonly transfers = new Map<string, Transfer>();
+function postLayout(port: MessagePort, samples: ReadonlyMap<string, LocalSample>) {
+  if (!samples.size) return;
+  const entries = Array.from(samples.values(), ({ name, midi, audio }) => ({ name, root: midi, missing: !audio }));
+  port.postMessage({ type: "sample-layout", entries });
+}
+
+function sendLoad({ port, transfers }: Connection, { name, slot, id, recording }: LoadCommand) {
+  // Only detach the port's copy. The project keeps the original for preview and replay.
+  const { channels, pcm } = recording.audio;
+  const data = pcm.slice();
+  try {
+    port.postMessage({ type: "sample-load", slot, id, channels, data }, [data.buffer]);
+  } catch (error) {
+    transfers.abort(name, id);
+    throw error;
+  }
+}
+
+/**
+ * Pure per-session transfer and installation state machine on the page side.
+ * Owns `{ acknowledged, active: { inFlight, pending? } }` per sample name and
+ * returns port commands without holding `MessagePort` or notifying views.
+ */
+class TransferSession {
+  private readonly slots = new Map<string, SessionSlot>();
 
   constructor(
-    readonly port: MessagePort, readonly rate: number, readonly fail: (message: string) => void,
+    readonly rate: number,
     private readonly nextId: () => number,
   ) {}
 
-  sendLayout(samples: ReadonlyMap<string, LocalSample>) {
-    if (!samples.size) return;
-    const entries = Array.from(samples.values(), ({ name, midi, audio }) => ({ name, root: midi, missing: !audio }));
-    this.port.postMessage({ type: "sample-layout", entries });
+  isInstalled(name: string, audio: PreparedRecording): boolean {
+    return this.slots.get(name)?.acknowledged === audio;
   }
 
-  send({ name, slot }: LocalSample, recording: Recording) {
-    if (recording.audio.sampleRate !== this.rate) throw new Error(rateChanged);
-    const pending = this.transfers.get(name);
-    if (pending) {
-      pending.next = recording;
-      return;
+  interruptedNames(): Set<string> {
+    const names = new Set<string>();
+    for (const [name, state] of this.slots) {
+      if (state.active) names.add(name);
     }
-    // Only detach the port's copy. The project keeps the original for preview and replay.
-    const { channels, pcm } = recording.audio;
-    const data = pcm.slice();
+    return names;
+  }
+
+  maxQueuedScalars(name: string): number {
+    const active = this.slots.get(name)?.active;
+    if (!active) return 0;
+    return Math.max(
+      active.inFlight.recording.audio.pcm.length,
+      active.pending?.audio.pcm.length ?? 0,
+    );
+  }
+
+  enqueue({ name, slot }: LocalSample, recording: Recording): LoadCommand | null {
+    let state = this.slots.get(name);
+    if (!state) {
+      state = {};
+      this.slots.set(name, state);
+    }
+    if (state.active) {
+      state.active.pending = recording;
+      return null;
+    }
     const id = this.nextId();
-    this.port.postMessage({ type: "sample-load", slot, id, channels, data }, [data.buffer]);
-    this.transfers.set(name, { id, recording });
+    state.active = { inFlight: { id, recording } };
+    return { name, slot, id, recording };
+  }
+
+  abort(name: string, id: number): void {
+    const state = this.slots.get(name);
+    if (state?.active?.inFlight.id === id) state.active = undefined;
   }
 
   // A refusal retires the transfer without disturbing an earlier installation.
-  settle({ name, id, refusal }: Receipt) {
-    const transfer = this.transfers.get(name);
-    if (transfer?.id !== id) return;
-    this.transfers.delete(name);
-    if (refusal === null) this.installed.set(name, transfer.recording.audio);
-    return transfer;
+  settle({ name, id, refusal }: Receipt, slot: number): SettleOutcome | null {
+    const state = this.slots.get(name);
+    const active = state?.active;
+    if (!state || active?.inFlight.id !== id) return null;
+    const completed = active.inFlight.recording;
+    const acknowledged = refusal === null ? completed : undefined;
+    if (acknowledged) state.acknowledged = acknowledged.audio;
+
+    if (active.pending) {
+      const pending = active.pending;
+      const nextId = this.nextId();
+      state.active = { inFlight: { id: nextId, recording: pending } };
+      return {
+        acknowledged,
+        refusal,
+        next: { name, slot, id: nextId, recording: pending },
+        queued: true,
+      };
+    }
+    state.active = undefined;
+    return { acknowledged, refusal, queued: false };
   }
 }
 
 export class ProjectSamples {
+  /** Recordings selected/acknowledged by the project (distinct from session installation). */
   private readonly assets = new Map<string, LocalSample>();
-  private session?: SampleSession;
+  private connection?: Connection;
   private nextTransfer = 0;
   private observer?: (change: SampleChange) => void;
 
@@ -68,7 +151,7 @@ export class ProjectSamples {
 
   state({ name, audio }: LocalSample) {
     if (!audio) return "Missing";
-    return this.session?.installed.get(name) === audio ? "Loaded" : "Prepared";
+    return this.connection?.transfers.isInstalled(name, audio) ? "Loaded" : "Prepared";
   }
 
   observe(observer: (change: SampleChange) => void, signal: AbortSignal): void {
@@ -86,23 +169,36 @@ export class ProjectSamples {
 
   register(draft: Draft, entries: readonly (LocalEntry & { audio?: PreparedRecording })[]): void {
     if (!entries.length) return;
+    const connection = this.connection;
+    if (connection) {
+      for (const entry of entries) {
+        if (entry.audio && entry.audio.sampleRate !== connection.transfers.rate) {
+          throw new Error(rateChanged);
+        }
+      }
+    }
     const additions = draft.declare(entries);
     for (const entry of additions) {
       this.assets.set(entry.name, { ...entry, root: entry.root.trim() });
     }
-    const session = this.session;
     try {
-      if (!session) return;
+      if (!connection) return;
+      const commands: LoadCommand[] = [];
+      for (const entry of additions) {
+        if (entry.audio) {
+          const command = connection.transfers.enqueue(entry, { file: entry.file, audio: entry.audio });
+          if (command) commands.push(command);
+        }
+      }
       try {
-        session.sendLayout(this.assets);
+        postLayout(connection.port, this.assets);
       } catch (error) {
+        for (const command of commands) connection.transfers.abort(command.name, command.id);
         const message = `Samples registered. Press Play to reconnect: ${error instanceof Error ? error.message : error}`;
-        session.fail(message);
+        connection.fail(message);
         throw new Error(message);
       }
-      for (const entry of additions) {
-        if (entry.audio) session.send(entry, { file: entry.file, audio: entry.audio });
-      }
+      for (const command of commands) sendLoad(connection, command);
     } finally {
       // Views follow the committed revision, even when the graph was retired.
       this.observer?.({ kind: "catalog" });
@@ -110,7 +206,7 @@ export class ProjectSamples {
   }
 
   async load(draft: Draft, entry: Pick<LocalEntry, "name" | "root">, file: File, signal: AbortSignal): Promise<"Prepared" | "Queued"> {
-    let rate = this.session?.rate ?? this.plannedRate;
+    let rate = this.connection?.transfers.rate ?? this.plannedRate;
     if (rate === undefined) {
       const probe = new AudioContext();
       rate = probe.sampleRate;
@@ -124,60 +220,86 @@ export class ProjectSamples {
   }
 
   select(draft: Draft, { name, root }: Pick<LocalEntry, "name" | "root">, recording: Recording) {
-    const session = this.session;
+    const connection = this.connection;
     const { audio } = recording;
-    if (session && session.rate !== audio.sampleRate) throw new Error(rateChanged);
-    if (!fitsSelection(this.assets, session?.transfers, name, audio)) throw new Error(`Sample memory limit exceeded by ${name}`);
+    if (connection && connection.transfers.rate !== audio.sampleRate) throw new Error(rateChanged);
+    if (!fitsSelection(this.assets, connection?.transfers, name, audio)) {
+      throw new Error(`Sample memory limit exceeded by ${name}`);
+    }
     const current = this.assets.get(name);
-    if (!current) this.register(draft, [{ name, root, policy: "preserve", ...recording }]);
-    else if (session) session.send(current, recording);
-    else this.assets.set(name, { ...current, ...recording });
-    return session ? "Queued" : "Prepared";
+    if (!current) {
+      this.register(draft, [{ name, root, policy: "preserve", ...recording }]);
+    } else if (connection) {
+      const command = connection.transfers.enqueue(current, recording);
+      if (command) sendLoad(connection, command);
+    } else {
+      this.assets.set(name, { ...current, ...recording });
+    }
+    return connection ? "Queued" : "Prepared";
   }
 
   connect(port: MessagePort, rate: number, fail: (message: string) => void): void {
     // IDs must not repeat when a graph is replaced.
-    const session = new SampleSession(port, rate, fail, () => ++this.nextTransfer);
-    session.sendLayout(this.assets);
+    const transfers = new TransferSession(rate, () => ++this.nextTransfer);
+    const connection: Connection = { port, fail, transfers };
+    const commands: LoadCommand[] = [];
+    const failures: { slot: number; name: string; reason: string }[] = [];
     for (const sample of this.assets.values()) {
       if (!sample.audio) continue;
+      if (sample.audio.sampleRate !== rate) {
+        failures.push({ slot: sample.slot, name: sample.name, reason: rateChanged });
+        continue;
+      }
+      const command = transfers.enqueue(sample, { file: sample.file, audio: sample.audio });
+      if (command) commands.push(command);
+    }
+    this.connection = connection;
+    postLayout(port, this.assets);
+    for (const command of commands) {
       try {
-        session.send(sample, { file: sample.file, audio: sample.audio });
+        sendLoad(connection, command);
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
-        port.postMessage({ type: "sample-failed", slot: sample.slot, reason });
-        this.observer?.({ kind: "transfer", name: sample.name, refusal: reason, queued: false });
+        failures.push({ slot: command.slot, name: command.name, reason });
       }
     }
-    this.session = session;
+    for (const { slot, name, reason } of failures) {
+      port.postMessage({ type: "sample-failed", slot, reason });
+      this.observer?.({ kind: "transfer", name, refusal: reason, queued: false });
+    }
   }
 
   disconnect(port: MessagePort): void {
-    const session = this.session;
-    if (session?.port !== port) return;
-    this.session = undefined;
-    this.observer?.({ kind: "closed", interrupted: new Set(session.transfers.keys()) });
+    const connection = this.connection;
+    if (connection?.port !== port) return;
+    this.connection = undefined;
+    this.observer?.({ kind: "closed", interrupted: connection.transfers.interruptedNames() });
   }
 
   receive(message: Receipt): boolean {
-    const session = this.session;
-    const transfer = session?.settle(message);
-    if (!session || !transfer) return false;
-    const { name } = message;
-    const current = this.assets.get(name)!;
-    const { audio, file } = transfer.recording;
-    if (message.refusal === null && (current.audio !== audio || current.file !== file)) {
-      this.assets.set(name, { ...current, audio, file });
-    }
-    let refusal = message.refusal;
-    if (transfer.next) {
-      try {
-        session.send(current, transfer.next);
-      } catch (error) {
-        refusal = error instanceof Error ? error.message : String(error);
+    const connection = this.connection;
+    if (!connection) return false;
+    const current = this.assets.get(message.name);
+    if (!current) return false;
+    const outcome = connection.transfers.settle(message, current.slot);
+    if (!outcome) return false;
+    if (outcome.acknowledged) {
+      const { audio, file } = outcome.acknowledged;
+      if (current.audio !== audio || current.file !== file) {
+        this.assets.set(message.name, { ...current, audio, file });
       }
     }
-    this.observer?.({ kind: "transfer", name, refusal, queued: session.transfers.has(name) });
+    let refusal = outcome.refusal;
+    let queued = outcome.queued;
+    if (outcome.next) {
+      try {
+        sendLoad(connection, outcome.next);
+      } catch (error) {
+        refusal = error instanceof Error ? error.message : String(error);
+        queued = false;
+      }
+    }
+    this.observer?.({ kind: "transfer", name: message.name, refusal, queued });
     return true;
   }
 }
@@ -185,17 +307,18 @@ export class ProjectSamples {
 // The page budgets one selection per name, including any possible winner of
 // an outstanding transfer. Only rate-compatible PCM can enter the new store.
 function fitsSelection(
-  samples: ReadonlyMap<string, LocalSample>, transfers: ReadonlyMap<string, Transfer> | undefined,
-  name: string, audio: PreparedRecording,
+  samples: ReadonlyMap<string, LocalSample>,
+  transfers: TransferSession | undefined,
+  name: string,
+  audio: PreparedRecording,
 ): boolean {
   const rate = audio.sampleRate;
   let retained = audio.pcm.length;
   let store = factoryScalars(rate) + retained;
   for (const [key, sample] of samples) {
     if (key === name) continue;
-    const transfer = transfers?.get(key);
     const current = sample.audio;
-    const queued = Math.max(transfer?.recording.audio.pcm.length ?? 0, transfer?.next?.audio.pcm.length ?? 0);
+    const queued = transfers?.maxQueuedScalars(key) ?? 0;
     retained += Math.max(current?.pcm.length ?? 0, queued);
     store += Math.max(current?.sampleRate === rate ? current.pcm.length : 0, queued);
   }
