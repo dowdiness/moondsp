@@ -125,6 +125,7 @@ test "mono source through stereo-capable feedback stays Mono, skips tap right-la
   }
   // Redundant right-lane tap writes are skipped while active width is Mono.
   let tap = full.lane_of[full.nodes.length()]
+  assert_true(full.tap_history[0] is Shared)
   assert_true(full.active[tap] is Mono)
   for i in 0..<=4 {
     assert_eq(full.lanes[tap + 1].get(i), 0.0F)
@@ -182,8 +183,11 @@ test "feedback tap preserves stereo isolation, mono-after-stereo tails, and rese
   assert_true(g.rendered_channels() is Stereo)
   assert_true(g.left().get(0) != g.right().get(0))
 
-  // Reset restores Mono active width and clears feedback tail.
+  assert_true(g.tap_history[0] is Independent)
+
+  // Reset restores Shared history / Mono active width and clears feedback tail.
   g.reset_runtime_state()
+  assert_true(g.tap_history[0] is Shared)
   g.process()
   assert_true(g.rendered_channels() is Mono)
   assert_eq(g.left().get(0), 1.0F)

@@ -41,6 +41,22 @@ fn tick_phase_signal(
 }
 
 ///|
+
+///|
+/// Advance stateful channel history with `input`: stay `Shared` while only
+/// `Mono` enters, and latch to `Independent` on the first `Stereo` input
+/// until `reset_runtime_state()`.
+fn ChannelHistory::observe(
+  self : ChannelHistory,
+  input : Channels,
+) -> ChannelHistory {
+  match (self, input) {
+    (Shared, Mono) => Shared
+    _ => Independent
+  }
+}
+
+///|
 fn ChannelHistory::width(self : ChannelHistory) -> Channels {
   match self {
     Shared => Mono
@@ -166,13 +182,14 @@ fn CompiledNode::run(
     }
     Adsr(env~) => adsr_run(env, lanes[out], from, until)
     Biquad(input~, filters~, ..) as node => {
-      if node.history is Shared && active[input] is Stereo {
+      let next = node.history.observe(active[input])
+      if node.history is Shared && next is Independent {
         filters[1].copy_state_from(filters[0])
-        node.history = Independent
       }
-      active[out] = node.history.width()
+      node.history = next
+      active[out] = next.width()
       biquad_run(filters[0], lanes[input], lanes[out], from, until)
-      if node.history is Independent {
+      if next is Independent {
         biquad_run(
           filters[1],
           lanes[right_lane(active, input)],
@@ -186,10 +203,9 @@ fn CompiledNode::run(
       delay_run(lines[0], lanes[input], lanes[out], from, until)
       if channels is Stereo {
         // Keep both delay histories warm: a layout change must never copy a delay line.
-        if active[input] is Stereo {
-          node.history = Independent
-        }
-        active[out] = node.history.width()
+        let next = node.history.observe(active[input])
+        node.history = next
+        active[out] = next.width()
         delay_run(
           lines[1],
           lanes[right_lane(active, input)],
@@ -531,6 +547,7 @@ fn CompiledGraph::render(
   }
   if per_sample_from < per_sample_until {
     let taps = self.taps
+    let tap_history = self.tap_history
     let channels = self.channels
     for i in 0..<n {
       // Taps are in source order, as nodes run; each source is in the span.
@@ -545,10 +562,10 @@ fn CompiledGraph::render(
         let tap = lane_of[count + t]
         lanes[tap].set(i + 1, lanes[from].get(i))
         if channels[source] is Stereo {
-          if active[from] is Stereo {
-            active[tap] = Stereo
-          }
-          if active[tap] is Stereo {
+          let next = tap_history[t].observe(active[from])
+          tap_history[t] = next
+          active[tap] = next.width()
+          if next is Independent {
             lanes[tap + 1].set(i + 1, lanes[right_lane(active, from)].get(i))
           }
         }
