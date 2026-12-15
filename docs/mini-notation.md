@@ -10,8 +10,23 @@ path under `specs/loom-mini-cst/`.
 
 ## Browser live examples
 
-In the live app, open **Show help** and select an example; it plays at once:
+In the live app, open **Help** and select an example; it plays at once:
 
+- [Rotating ratchets](../examples/iter-and-ply.mini) pairs `.iter(4)` cyclic
+  rotation on the pluck with `.every(4, ply(2))` percussion ratchets, `@n`
+  duration weights, and voiced extended chords.
+- [Sliced mbira](../examples/sliced-mbira.mini) combines `.loopAt(2)` and
+  `.slice()` on factory samples with `.iter(4)`, `.ply(2)`, and reversed
+  kalimba.
+- [Sidechain pulse](../examples/sidechain-pulse.mini) pairs kick-triggered
+  `.duck(...)` on bass, pad, and pluck with top-level `master(0.35, 0.45);` bus
+  saturation and glue.
+- [Extended harmony](../examples/extended-harmony-study.mini) showcases extended
+  chord symbols (`Cm9`, `Abmaj7#11`, `G7b13`), slash bass (`Fmaj7/C`), and
+  explicit note-name (`{C3,Eb3,G3,Bb3,D4}`) vs. MIDI voicings.
+- [Voice leading A/B](../examples/voice-leading-ab.mini) compares parallel
+  triads with `.range()`, `.spacing("drop2")`, `.top()`, and deterministic
+  `.voiceLead()` / `.voiceLead("common")`.
 - [Overlay groove](../examples/overlay-groove.mini) layers drums, bass, and
   stereo melodies with `+`; a parenthesized `.slow(2)` affects both melodies.
 - [Grouping A/B](../examples/overlay-grouping.mini) plays `kick + hats.fast(2)`
@@ -19,9 +34,6 @@ In the live app, open **Show help** and select an example; it plays at once:
   layers. The two sections last 20 seconds in total at BPM 96.
 - [Space in the groove](../examples/rests-and-gates.mini) combines `~` rests
   with two gate lengths so the pulse stays fixed while notes leave audible room.
-- [Sidechain pulse](../examples/sidechain-pulse.mini) pairs kick-triggered
-  `.duck(...)` on bass, pad, and pluck with top-level `master(0.35, 0.45);` bus
-  saturation and glue.
 
 ## Syntax reference
 
@@ -138,7 +150,7 @@ below, skipping inline fragments in explanatory text.
   <dt>.fast(n)</dt><dd>n× faster</dd>
   <dt>.slow(n)</dt><dd>n× slower; explicit envelope seconds stay unchanged</dd>
   <dt>.rev()</dt><dd>reverse events within each cycle</dd>
-  <dt>.iter(n)</dt><dd>rotate pattern time left by <code>(k mod n)/n</code> on cycle <code>k</code> (positive integer <code>n</code>, returning to the start every <code>n</code> cycles); cycle origin resets per song section occurrence and follows transport cycle 0 across Live edits, while notes spanning the wrap point, long events, and varying successive cycles keep their full event spans without duplicate starts</dd>
+  <dt>.iter(n)</dt><dd>rotate the cycle left by 1/n each cycle, returning after n cycles</dd>
   <dt>.ply(n)</dt><dd>repeat each event n times inside its original time span, preserving rests</dd>
   <dt>.degradeBy(p)</dt><dd>drop events with probability p (0–1)</dd>
   <dt>.every(n, f)</dt><dd>apply f on the first cycle and every n cycles after that</dd>
@@ -148,6 +160,7 @@ below, skipping inline fragments in explanatory text.
 <p><code>s("bd hh sd hh").every(4, fast(2).gain(0.5))</code></p>
 <p><code>s("bd ~ [cp hh] sd").iter(4)</code></p>
 <p><code>s("bd ~ sd [hh hh]").every(4, ply(2))</code></p>
+<p class="cheat-note"><code>.iter(n)</code> and <code>.ply(n)</code> take a positive integer <code>n</code> and also work inside <code>.every()</code> and <code>.jux()</code>. In songs, <code>.iter(n)</code> resets its cycle origin on each section occurrence and keeps notes that cross the wrap point intact without duplicate attacks.</p>
 <p class="cheat-note">For <code>every</code> and <code>jux</code>, write the first transform without a leading dot and include its parentheses, even for <code>rev()</code>. Chain more transforms with dots. The second example plays twice as fast at half gain on cycles 1, 5, 9 and so on.</p>
 <h2 id="inside-quoted-notation">Inside quoted notation</h2>
 <dl>
@@ -157,6 +170,7 @@ below, skipping inline fragments in explanatory text.
   <dt>a@2</dt><dd>relative duration weight; omitted weights are 1</dd>
   <dt>a, b</dt><dd>play together</dd>
   <dt>{C3,Eb3,G3} / {48,51,55}</dt><dd>one explicit chord atom with absolute pitches (note names with explicit octaves, or MIDI integers 0–127), strictly ascending and comma-separated without spaces</dd>
+  <dt>a*2</dt><dd>repeat 2× faster within the step</dd>
   <dt>a/2</dt><dd>stretch 2× slower; in a sequence, the step plays its next part each cycle</dd>
   <dt>a?</dt><dd>50% chance to drop</dd>
   <dt>a(3,8)</dt><dd>3 hits across 8 steps; a(3,8,1) adds rotation</dd>
