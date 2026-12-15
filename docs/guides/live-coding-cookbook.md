@@ -301,6 +301,16 @@ for Update, Play, Pause, and Restart behavior.
 
 ## More examples
 
+- [`extended-harmony-study.mini`](../../examples/extended-harmony-study.mini) —
+  extended chords, slash bass, and explicit note-name vs. MIDI voicings.
+- [`voice-leading-ab.mini`](../../examples/voice-leading-ab.mini) — `.range()`,
+  `.spacing("drop2")`, `.top()`, and deterministic `.voiceLead()`.
+- [`iter-and-ply.mini`](../../examples/iter-and-ply.mini) — cyclic rotation
+  (`.iter`), event ratchets (`.ply`), `@n` duration weights, and voiced chords.
+- [`sliced-mbira.mini`](../../examples/sliced-mbira.mini) — `.slice()` and
+  `.loopAt()` on factory samples with `.iter()` and `.ply()`.
+- [`sidechain-pulse.mini`](../../examples/sidechain-pulse.mini) — kick-triggered
+  `.duck()` sidechain and top-level `master()` bus glue.
 - [`overlay-groove.mini`](../../examples/overlay-groove.mini) — drums, bass,
   melody, pan, and envelopes.
 - [`room-of-light.mini`](../../examples/room-of-light.mini) — a short song.
