@@ -1729,36 +1729,28 @@ fn[K] VoicePool::sounding_slot(
 /// unavoidable at full polyphony. Within each tier, oldest-first ensures
 /// the most recently played notes survive longest.
 fn[K] VoicePool::find_slot(self : VoicePool[K]) -> Int32 {
-  let max_voices = self.slots.length()
-  // Priority 1: any idle slot (free)
-  for i = 0; i < max_voices; i = i + 1 {
-    if self.slots[i].state is VoiceState::Idle {
-      return i
-    }
-  }
-  // Priority 2: oldest releasing voice (least audible pop)
-  let mut best_releasing : Int32? = None
-  let mut best_releasing_order = @int.MAX_VALUE
-  for i = 0; i < max_voices; i = i + 1 {
-    if self.slots[i].state is VoiceState::Releasing &&
-      self.slots[i].allocation_order < best_releasing_order {
-      best_releasing = Some(i)
-      best_releasing_order = self.slots[i].allocation_order
-    }
-  }
-  if best_releasing is Some(slot) {
-    return slot
-  }
-  // Priority 3: oldest active voice (audible cut, last resort)
+  let mut best_releasing = -1
   let mut best_active = 0
-  let mut best_active_order = @int.MAX_VALUE
-  for i = 0; i < max_voices; i = i + 1 {
-    if self.slots[i].allocation_order < best_active_order {
-      best_active = i
-      best_active_order = self.slots[i].allocation_order
+  for i in 0..<self.slots.length() {
+    let slot = self.slots[i]
+    match slot.state {
+      VoiceState::Idle => return i
+      VoiceState::Releasing =>
+        if best_releasing < 0 ||
+          slot.allocation_order < self.slots[best_releasing].allocation_order {
+          best_releasing = i
+        }
+      VoiceState::Active =>
+        if slot.allocation_order < self.slots[best_active].allocation_order {
+          best_active = i
+        }
     }
   }
-  best_active
+  if best_releasing >= 0 {
+    best_releasing
+  } else {
+    best_active
+  }
 }
 
 ///|

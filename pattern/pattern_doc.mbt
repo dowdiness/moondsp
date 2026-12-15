@@ -89,29 +89,46 @@ fn next_pattern_node_generation() -> Int64 {
 ///|
 fn[A] PatternDocNode::snapshot(self : PatternDocNode[A]) -> PatternDocNode[A] {
   match self {
-    Continuous(pat, key, signal, source) => Continuous(pat, key, signal, source)
-    Reference(definition, binding) => Reference(definition, binding)
-    Silence => Silence
-    Pure(value) => Pure(value)
-    Atom(pat, value, atom) => Atom(pat, value, atom)
-    Fast(child, factor) => Fast(child, factor)
-    Slow(child, factor) => Slow(child, factor)
-    Rev(child) => Rev(child)
-    Iter(child, cycles) => Iter(child, cycles)
-    Ply(child, count) => Ply(child, count)
-    FilterMap(child, f, access) => FilterMap(child, f, access)
-    Euclid(child, rhythm) => Euclid(child, rhythm)
-    DegradeBy(child, p, seed) => DegradeBy(child, p, seed)
-    Every(plain, n, transformed) => Every(plain, n, transformed)
-    Jux(plain, transformed, access) => Jux(plain, transformed, access)
-    MergeControl(left, right) => MergeControl(left, right)
-    RetriggerControl(left, right, access) =>
-      RetriggerControl(left, right, access)
-    MergeValues(left, provided) => MergeValues(left, provided)
     Sequence(children) => Sequence(children.copy())
     WeightedSequence(children, weights) =>
       WeightedSequence(children.copy(), weights.copy())
     Stack(children) => Stack(children.copy())
+    _ => self
+  }
+}
+
+///|
+/// Visit every `@identity.PatternNodeId` child stored in this node's own
+/// document table, in canonical traversal order.
+fn[A] PatternDocNode::for_each_local_child(
+  self : PatternDocNode[A],
+  visit : (@identity.PatternNodeId) -> Unit raise PatternDocError,
+) -> Unit raise PatternDocError {
+  match self {
+    Continuous(_, _, _, _)
+    | Reference(_, _)
+    | Silence
+    | Pure(_)
+    | Atom(_, _, _) => ()
+    Fast(child, _)
+    | Slow(child, _)
+    | Rev(child)
+    | Iter(child, _)
+    | Ply(child, _)
+    | FilterMap(child, _, _)
+    | Euclid(child, _)
+    | DegradeBy(child, _, _)
+    | MergeControl(child, _)
+    | RetriggerControl(child, _, _)
+    | MergeValues(child, _) => visit(child)
+    Every(plain, _, transformed) | Jux(plain, transformed, _) => {
+      visit(plain)
+      visit(transformed)
+    }
+    Sequence(children) | Stack(children) | WeightedSequence(children, _) =>
+      for child in children {
+        visit(child)
+      }
   }
 }
 
@@ -257,91 +274,39 @@ fn[A] pattern_node_cache_token_memoized(
   memo : Map[String, Array[Int64]],
 ) -> Array[Int64] raise PatternDocError {
   let key = id.value()
-  match memo.get(key) {
-    Some(token) => token
-    None =>
-      match nodes.get(key) {
-        None => raise MissingNode(id.value())
-        Some(entry) => {
-          let token : Array[Int64] = [entry.generation]
-          match entry.node {
-            Reference(definition, _) =>
-              append_pattern_cache_token(
-                token,
-                pattern_node_cache_token_memoized(
-                  definition.nodes,
-                  definition.root,
-                  {},
-                ),
-              )
-            Continuous(_, _, _, _) | Silence | Pure(_) | Atom(_, _, _) => ()
-            Fast(child, _)
-            | Slow(child, _)
-            | Rev(child)
-            | Iter(child, _)
-            | Ply(child, _)
-            | FilterMap(child, _, _)
-            | Euclid(child, _)
-            | DegradeBy(child, _, _) =>
-              append_pattern_cache_token(
-                token,
-                pattern_node_cache_token_memoized(nodes, child, memo),
-              )
-            Every(plain, _, transformed) | Jux(plain, transformed, _) => {
-              append_pattern_cache_token(
-                token,
-                pattern_node_cache_token_memoized(nodes, plain, memo),
-              )
-              append_pattern_cache_token(
-                token,
-                pattern_node_cache_token_memoized(nodes, transformed, memo),
-              )
-            }
-            MergeControl(left, right) | RetriggerControl(left, right, _) => {
-              append_pattern_cache_token(
-                token,
-                pattern_node_cache_token_memoized(nodes, left, memo),
-              )
-              append_pattern_cache_token(
-                token,
-                pattern_node_cache_token_memoized(
-                  right.nodes,
-                  right.root,
-                  Map([]),
-                ),
-              )
-            }
-            MergeValues(left, provided) => {
-              append_pattern_cache_token(
-                token,
-                pattern_node_cache_token_memoized(nodes, left, memo),
-              )
-              append_pattern_cache_token(token, provided.cache_token)
-            }
-            Sequence(children) | Stack(children) =>
-              for child in children {
-                append_pattern_cache_token(
-                  token,
-                  pattern_node_cache_token_memoized(nodes, child, memo),
-                )
-              }
-            WeightedSequence(children, weights) => {
-              for weight in weights {
-                token.push(weight.to_int64())
-              }
-              for child in children {
-                append_pattern_cache_token(
-                  token,
-                  pattern_node_cache_token_memoized(nodes, child, memo),
-                )
-              }
-            }
-          }
-          memo[key] = token
-          token
-        }
-      }
+  if memo.get(key) is Some(token) {
+    return token
   }
+  guard nodes.get(key) is Some(entry) else { raise MissingNode(key) }
+  let token : Array[Int64] = [entry.generation]
+  if entry.node is WeightedSequence(_, weights) {
+    for weight in weights {
+      token.push(weight.to_int64())
+    }
+  }
+  entry.node.for_each_local_child(child => {
+    append_pattern_cache_token(
+      token,
+      pattern_node_cache_token_memoized(nodes, child, memo),
+    )
+  })
+  match entry.node {
+    Reference(definition, _) =>
+      append_pattern_cache_token(
+        token,
+        pattern_node_cache_token_memoized(definition.nodes, definition.root, {}),
+      )
+    MergeControl(_, right) | RetriggerControl(_, right, _) =>
+      append_pattern_cache_token(
+        token,
+        pattern_node_cache_token_memoized(right.nodes, right.root, Map([])),
+      )
+    MergeValues(_, provided) =>
+      append_pattern_cache_token(token, provided.cache_token)
+    _ => ()
+  }
+  memo[key] = token
+  token
 }
 
 ///|
@@ -363,37 +328,11 @@ fn[A] copy_reachable_pattern_nodes(
   if target.contains(key) {
     return
   }
-  match source.get(key) {
-    None => raise MissingNode(key)
-    Some(entry) => {
-      target[key] = entry.snapshot()
-      match entry.node {
-        Reference(_, _) => ()
-        Continuous(_, _, _, _) | Silence | Pure(_) | Atom(_, _, _) => ()
-        Fast(child, _)
-        | Slow(child, _)
-        | Rev(child)
-        | Iter(child, _)
-        | Ply(child, _)
-        | FilterMap(child, _, _)
-        | Euclid(child, _)
-        | DegradeBy(child, _, _) =>
-          copy_reachable_pattern_nodes(source, child, target)
-        Every(plain, _, transformed) | Jux(plain, transformed, _) => {
-          copy_reachable_pattern_nodes(source, plain, target)
-          copy_reachable_pattern_nodes(source, transformed, target)
-        }
-        MergeControl(left, _)
-        | RetriggerControl(left, _, _)
-        | MergeValues(left, _) =>
-          copy_reachable_pattern_nodes(source, left, target)
-        Sequence(children) | Stack(children) | WeightedSequence(children, _) =>
-          for child in children {
-            copy_reachable_pattern_nodes(source, child, target)
-          }
-      }
-    }
-  }
+  guard source.get(key) is Some(entry) else { raise MissingNode(key) }
+  target[key] = entry.snapshot()
+  entry.node.for_each_local_child(child => {
+    copy_reachable_pattern_nodes(source, child, target)
+  })
 }
 
 ///|
@@ -403,62 +342,25 @@ fn[A] pattern_node_revision_memoized(
   memo : Map[String, @identity.Revision],
 ) -> @identity.Revision raise PatternDocError {
   let key = id.value()
-  match memo.get(key) {
-    Some(revision) => revision
-    None =>
-      match nodes.get(key) {
-        None => raise MissingNode(id.value())
-        Some(entry) => {
-          let mut revision = entry.revision
-          match entry.node {
-            Reference(definition, _) =>
-              revision = revision.combine(definition.revision)
-            Continuous(_, _, _, _) | Silence | Pure(_) | Atom(_, _, _) => ()
-            Fast(child, _)
-            | Slow(child, _)
-            | Rev(child)
-            | Iter(child, _)
-            | Ply(child, _)
-            | FilterMap(child, _, _)
-            | Euclid(child, _)
-            | DegradeBy(child, _, _) =>
-              revision = revision.combine(
-                pattern_node_revision_memoized(nodes, child, memo),
-              )
-            Every(plain, _, transformed) | Jux(plain, transformed, _) => {
-              revision = revision.combine(
-                pattern_node_revision_memoized(nodes, plain, memo),
-              )
-              revision = revision.combine(
-                pattern_node_revision_memoized(nodes, transformed, memo),
-              )
-            }
-            MergeControl(left, right) | RetriggerControl(left, right, _) => {
-              revision = revision.combine(
-                pattern_node_revision_memoized(nodes, left, memo),
-              )
-              revision = revision.combine(right.revision)
-            }
-            MergeValues(left, provided) => {
-              revision = revision.combine(
-                pattern_node_revision_memoized(nodes, left, memo),
-              )
-              revision = revision.combine(provided.revision)
-            }
-            Sequence(children)
-            | Stack(children)
-            | WeightedSequence(children, _) =>
-              for child in children {
-                revision = revision.combine(
-                  pattern_node_revision_memoized(nodes, child, memo),
-                )
-              }
-          }
-          memo[key] = revision
-          revision
-        }
-      }
+  if memo.get(key) is Some(revision) {
+    return revision
   }
+  guard nodes.get(key) is Some(entry) else { raise MissingNode(key) }
+  let mut revision = entry.revision
+  entry.node.for_each_local_child(child => {
+    revision = revision.combine(
+      pattern_node_revision_memoized(nodes, child, memo),
+    )
+  })
+  match entry.node {
+    Reference(definition, _) => revision = revision.combine(definition.revision)
+    MergeControl(_, right) | RetriggerControl(_, right, _) =>
+      revision = revision.combine(right.revision)
+    MergeValues(_, provided) => revision = revision.combine(provided.revision)
+    _ => ()
+  }
+  memo[key] = revision
+  revision
 }
 
 ///|
@@ -1105,57 +1007,30 @@ fn[A] append_reachable_pattern_source_ids(
   if seen.contains(key) {
     return
   }
-  match nodes.get(key) {
-    None => raise MissingNode(key)
-    Some(entry) => {
-      seen[key] = true
-      result.push(id)
-      match entry.node {
-        Reference(definition, _) =>
-          append_reachable_pattern_source_ids(
-            definition.nodes,
-            definition.root,
-            result,
-            {},
-          )
-        Continuous(_, _, _, _) | Silence | Pure(_) | Atom(_, _, _) => ()
-        Fast(child, _)
-        | Slow(child, _)
-        | Rev(child)
-        | Iter(child, _)
-        | Ply(child, _)
-        | FilterMap(child, _, _)
-        | Euclid(child, _)
-        | DegradeBy(child, _, _) =>
-          append_reachable_pattern_source_ids(nodes, child, result, seen)
-        Every(plain, _, transformed) | Jux(plain, transformed, _) => {
-          append_reachable_pattern_source_ids(nodes, plain, result, seen)
-          append_reachable_pattern_source_ids(nodes, transformed, result, seen)
+  guard nodes.get(key) is Some(entry) else { raise MissingNode(key) }
+  seen[key] = true
+  result.push(id)
+  entry.node.for_each_local_child(child => {
+    append_reachable_pattern_source_ids(nodes, child, result, seen)
+  })
+  match entry.node {
+    Reference(definition, _) =>
+      append_reachable_pattern_source_ids(
+        definition.nodes,
+        definition.root,
+        result,
+        {},
+      )
+    MergeControl(_, right) | RetriggerControl(_, right, _) =>
+      append_reachable_pattern_source_ids(right.nodes, right.root, result, seen)
+    MergeValues(_, provided) =>
+      for provider_node in provided.nodes {
+        if !seen.contains(provider_node.value()) {
+          seen[provider_node.value()] = true
+          result.push(provider_node)
         }
-        MergeControl(left, right) | RetriggerControl(left, right, _) => {
-          append_reachable_pattern_source_ids(nodes, left, result, seen)
-          append_reachable_pattern_source_ids(
-            right.nodes,
-            right.root,
-            result,
-            seen,
-          )
-        }
-        MergeValues(left, provided) => {
-          append_reachable_pattern_source_ids(nodes, left, result, seen)
-          for provider_node in provided.nodes {
-            if !seen.contains(provider_node.value()) {
-              seen[provider_node.value()] = true
-              result.push(provider_node)
-            }
-          }
-        }
-        Sequence(children) | Stack(children) | WeightedSequence(children, _) =>
-          for child in children {
-            append_reachable_pattern_source_ids(nodes, child, result, seen)
-          }
       }
-    }
+    _ => ()
   }
 }
 
