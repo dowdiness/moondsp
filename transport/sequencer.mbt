@@ -50,6 +50,7 @@ pub extend StepLayoutError with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 /// The validated shape of a table of evenly spaced slots across whole cycles.
+#valtype
 pub struct StepLayout {
   cycles : @time.CycleCount
   steps_per_cycle : Int32

@@ -64,6 +64,7 @@ pub fn TempoOutOfRange::message(_ : TempoOutOfRange) -> String {
 }
 
 ///|
+#valtype
 #derive(Eq, Debug)
 pub struct Tempo {
   priv milli : Int64
@@ -113,6 +114,7 @@ pub struct Clock {
 }
 
 ///|
+#valtype
 pub struct SampleRate {
   priv hz : Int64
 }
@@ -331,6 +333,7 @@ fn Clock::ticks_of(self : Clock, position : Reachable) -> Int64 {
 }
 
 ///|
+#valtype
 pub struct TickGrid {
   priv scale : Int64
 }
@@ -369,6 +372,7 @@ pub fn Clock::has_reached_position(
 }
 
 ///|
+#valtype
 pub struct BlockFrames {
   priv count : Int32
 }

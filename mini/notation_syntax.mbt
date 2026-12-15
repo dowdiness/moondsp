@@ -142,6 +142,7 @@ fn slice_indices(count : Int32) -> NotationVocabulary[Int32] {
 
 ///|
 /// The numbers of `(pulses,steps[,rotation])` as written.
+#valtype
 priv struct EuclidArguments {
   pulses : Int32
   steps : Int32

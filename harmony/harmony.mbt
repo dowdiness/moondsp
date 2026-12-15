@@ -1,6 +1,7 @@
 ///|
 /// A pitch class: a semitone above C within one octave, 0 to 11.
 /// Spelling is the notation's concern, so C# and Db are the same pitch class.
+#valtype
 #derive(Eq, Debug)
 pub struct PitchClass {
   priv semitone : Int32
@@ -453,6 +454,7 @@ pub(all) enum Mode {
 }
 
 ///|
+#valtype
 #derive(Eq, Debug)
 pub struct Key {
   tonic : PitchClass

@@ -6,6 +6,7 @@
 /// prevents double-counting events at cycle boundaries.
 ///
 /// WHY `end_` not `end`: avoids potential keyword collision in MoonBit.
+#valtype
 #derive(Eq, Debug)
 pub struct TimeSpan {
   begin : @time.Rational
@@ -42,6 +43,7 @@ pub fn TimeSpan::shift(self : TimeSpan, offset : @time.Rational) -> TimeSpan {
 /// Where a local clock sits on an outer clock: local time `t` is outer time
 /// `t / rate + origin` (`rate > 0`). Events and the buses they follow are
 /// placed with the same value, so they stay on one clock.
+#valtype
 pub struct Placement {
   priv origin : @time.Rational
   priv rate : @time.Rational

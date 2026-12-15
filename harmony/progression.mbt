@@ -83,6 +83,7 @@ pub(all) enum HarmonicStep {
 
 ///|
 /// Hard bounds on progression planning work.
+#valtype
 #derive(Eq, Debug)
 pub struct PlanBudget {
   max_steps : Int32
@@ -103,6 +104,7 @@ pub fn PlanBudget::PlanBudget(
 
 ///|
 /// Planning statistics for budget accounting and diagnostics.
+#valtype
 #derive(Eq, Debug)
 pub struct PlanStats {
   steps : Int32

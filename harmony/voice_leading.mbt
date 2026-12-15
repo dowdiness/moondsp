@@ -1,4 +1,5 @@
 ///|
+#valtype
 #derive(Eq, Debug)
 pub struct PitchRange {
   low : @pitch.MidiNote

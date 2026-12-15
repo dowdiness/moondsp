@@ -6,6 +6,7 @@ pub(all) suberror InvalidTimeScale {
 
 ///|
 /// A positive factor by which a pattern's time runs faster or slower.
+#valtype
 #derive(Eq, Debug)
 pub struct TimeScale {
   priv factor : @time.Rational
@@ -69,6 +70,7 @@ pub(all) suberror InvalidEuclidRhythm {
 /// A Euclidean rhythm that sounds: `pulses` of `steps` play, spread by
 /// Bjorklund's algorithm and rotated left by `rotation`, with
 /// 1 ≤ pulses ≤ steps and 0 ≤ rotation < steps.
+#valtype
 #derive(Eq, Debug)
 pub struct EuclidRhythm {
   priv pulses : Int32
@@ -130,6 +132,7 @@ pub(all) suberror InvalidProbability {
 
 ///|
 /// A probability, from 0 to 1.
+#valtype
 #derive(Eq, Debug)
 pub struct Probability {
   priv value : Double
@@ -196,6 +199,7 @@ pub(all) suberror InvalidSlotWeight {
 ///|
 /// One slot's share of a weighted sequence's cycle, from 1 to
 /// `SLOT_WEIGHT_LIMIT`.
+#valtype
 #derive(Eq, Debug)
 pub struct SlotWeight {
   priv value : Int32
