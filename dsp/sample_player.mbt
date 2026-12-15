@@ -64,14 +64,14 @@ pub fn SliceFraction::is_valid(fraction : Double) -> Bool {
 
 ///|
 /// Playback lifecycle of a `SamplePlayer`, kept distinct from a store slot's
-/// publication state (`SlotState`). Fieldless so state transitions allocate
+/// publication state (`SlotKind`). Fieldless so state transitions allocate
 /// nothing on the audio thread.
 priv enum PlaybackPhase {
   /// No waveform selected yet (initial or after `reset`).
   Idle
   /// Reading `block_id` at `block_generation`.
   Playing
-  /// Finished playback (or triggered on an empty/silent slot); retains
+  /// Finished playback (or triggered on an empty/reserved slot); retains
   /// `layout` without pinning any block.
   Finished
 }
@@ -193,6 +193,19 @@ fn slice_bound(fraction : Double, length : Int32) -> Int32 {
 }
 
 ///|
+fn clear_stereo(
+  left : AudioBuffer,
+  right : AudioBuffer,
+  from : Int32,
+  until : Int32,
+) -> Unit {
+  for j in from..<until {
+    left.set(j, 0)
+    right.set(j, 0)
+  }
+}
+
+///|
 fn PlaybackRate::resolve(
   self : PlaybackRate,
   block : SampleBlock,
@@ -260,22 +273,16 @@ pub fn SamplePlayer::fill(
   let changed = self.phase is Idle || self.number != number.entry
   if changed && start < end_frame {
     self.number = number.entry
-    match self.store.slot(self.number) {
-      Empty | Reserved(_) => {
-        self.phase = Finished
-        self.layout = Mono
-      }
-      Silent(layout) => {
-        self.phase = Finished
-        self.layout = layout
-      }
-      Published(id) => {
-        let block = self.store.blocks[id.0]
-        self.phase = Playing
-        self.block_id = id
-        self.block_generation = block.generation
-        self.layout = block.layout
-      }
+    let slot = self.store.slot(self.number)
+    if slot.kind is Published {
+      let block = self.store.blocks[slot.block.0]
+      self.phase = Playing
+      self.block_id = slot.block
+      self.block_generation = block.generation
+      self.layout = block.layout
+    } else {
+      self.phase = Finished
+      self.layout = Mono
     }
   }
   let left = output.left()
@@ -283,10 +290,7 @@ pub fn SamplePlayer::fill(
   let block = match self.phase {
     Idle => return Mono
     Finished => {
-      for j in start..<end_frame {
-        left.set(j, 0)
-        right.set(j, 0)
-      }
+      clear_stereo(left, right, start, end_frame)
       return self.layout
     }
     Playing => {
@@ -295,10 +299,7 @@ pub fn SamplePlayer::fill(
         // Stale handle from an incomplete scan: fail safe to silence rather
         // than reading another recording's PCM.
         self.phase = Finished
-        for j in start..<end_frame {
-          left.set(j, 0)
-          right.set(j, 0)
-        }
+        clear_stereo(left, right, start, end_frame)
         return self.layout
       }
       candidate
@@ -327,10 +328,7 @@ pub fn SamplePlayer::fill(
     self.position < 0 ||
     self.position > (block.frames.0 - 1).to_double() {
     self.phase = Finished
-    for j in written..<end_frame {
-      left.set(j, 0)
-      right.set(j, 0)
-    }
+    clear_stereo(left, right, written, end_frame)
   }
   block.layout
 }

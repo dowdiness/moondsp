@@ -1108,7 +1108,7 @@ test "a player on a number with no waveform holds no memory and stays silent unt
 }
 
 ///|
-test "an empty waveform is a committed waveform that plays silence and holds no memory" {
+test "zero-length recordings are rejected and clear unpublishes an entry without allocating memory" {
   let store = try! @dsp.SampleStore(
     max_entries=2,
     max_frames=FrameCount(4),
@@ -1131,23 +1131,8 @@ test "an empty waveform is a committed waveform that plays silence and holds no 
       frames=FrameCount(0),
       root_pitch=@pitch.RootPitch::assume_valid(60.0),
     ),
-    None,
+    Some(@dsp.SampleLimit::Length),
   )
-  assert_true(!store.has(id=0))
-  // Abandoning a pending empty waveform frees no memory, entry 1's included.
-  assert_eq(
-    store.begin(
-      layout=Mono,
-      id=0,
-      frames=FrameCount(0),
-      root_pitch=@pitch.RootPitch::assume_valid(60.0),
-    ),
-    None,
-  )
-  assert_true(store.commit())
-  assert_true(store.has(id=0))
-  assert_eq(sample_test_play(@dsp.SamplePlayer(store), 2), [0.0, 0.0])
-  // Replacing it retires no memory: entry 1 still holds all of it.
   assert_eq(
     store.register(
       layout=Mono,
@@ -1155,8 +1140,13 @@ test "an empty waveform is a committed waveform that plays silence and holds no 
       sample_test_waveform(0, _ => 0.0),
       root_pitch=@pitch.RootPitch::assume_valid(60.0),
     ),
-    None,
+    Some(@dsp.SampleRegistrationError::Limit(Length)),
   )
+  assert_true(!store.has(id=0))
+  assert_eq(sample_test_play(@dsp.SamplePlayer(store), 2), [0.0, 0.0])
+  // Clearing entry 1 unpublishes it and lets scan reclaim its full arena.
+  store.clear(id=1)
+  assert_true(!store.has(id=1))
   sample_test_scan(store, [])
   assert_eq(
     store.register(
@@ -1165,9 +1155,9 @@ test "an empty waveform is a committed waveform that plays silence and holds no 
       full,
       root_pitch=@pitch.RootPitch::assume_valid(60.0),
     ),
-    Some(@dsp.SampleRegistrationError::Limit(Memory)),
+    None,
   )
-  assert_eq(sample_test_play(@dsp.SamplePlayer(store), 4, number=1.0), [
+  assert_eq(sample_test_play(@dsp.SamplePlayer(store), 4, number=0.0), [
     0.5, 0.5, 0.5, 0.5,
   ])
 }

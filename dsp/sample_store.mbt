@@ -4,7 +4,7 @@
 pub(all) enum SampleLimit {
   /// The sample number is outside the store or unavailable for reservation.
   Entries
-  /// The waveform is longer than one waveform may be.
+  /// The waveform is empty or longer than one waveform may be.
   Length
   /// The store has no free memory left for the waveform.
   Memory
@@ -56,40 +56,32 @@ priv struct BlockId(Int32)
 ///|
 /// Publication state of one entry slot in `SampleStore`, kept distinct from a
 /// `SamplePlayer`'s playback state so a reservation can never be read as
-/// published PCM.
-///
-/// Committed zero-length recordings are part of the DSP contract as
-/// `Silent(PcmLayout)`: they allocate no PCM block, report `has(id) == true`,
-/// and play silence while preserving their declared layout (useful for clearing
-/// an entry without freeing its ID). `reserve` still rejects zero frames
-/// because reserving zero bytes is meaningless.
-priv enum SlotState {
+/// published PCM. Recordings always contain at least one frame; use
+/// `SampleStore::clear` to unpublish an entry without allocating memory.
+priv enum SlotKind {
   Empty
   /// Contiguous arena space held for an entry's first load until commit.
-  Reserved(BlockId)
+  Reserved
   /// Committed PCM block readable by players.
-  Published(BlockId)
-  /// Committed zero-length recording occupying no arena memory.
-  Silent(PcmLayout)
+  Published
 }
 
 ///|
-let slot_silent_mono : SlotState = Silent(Mono)
+#valtype
+priv struct Slot {
+  kind : SlotKind
+  block : BlockId
+}
 
 ///|
-let slot_silent_stereo : SlotState = Silent(Stereo)
+let empty_slot : Slot = { kind: Empty, block: BlockId(0), }
 
 ///|
 /// Start and capacity count scalars. The waveform fields stay fixed from
 /// publication until the block is reclaimed in `scan`, when `generation`
 /// increments so any missed stale handle fails safe to silence instead of
 /// reading a newer tenant's PCM.
-///
-/// `reserved` and `published` are prebuilt once per descriptor so `reserve`
-/// and `commit` allocate nothing.
 priv struct SampleBlock {
-  reserved : SlotState
-  published : SlotState
   mut generation : Int32
   mut start : Int32
   mut capacity : Int32
@@ -107,10 +99,6 @@ priv enum TransactionKind {
   WritingNew
   /// Writing into an entry's first-load reservation (kept on `abandon`).
   WritingReserved
-  /// Writing a zero-length mono recording (no block allocated).
-  WritingSilentMono
-  /// Writing a zero-length stereo recording (no block allocated).
-  WritingSilentStereo
 }
 
 ///|
@@ -129,10 +117,11 @@ priv struct SampleTransaction {
 /// registering copies into that memory and allocates nothing, and the
 /// renderer only reads it.
 ///
-/// `register` accepts complete mono or stereo recordings. For chunked loads
-/// use `begin`, `append` for each scalar, then `commit`. A voice that started
-/// on an entry keeps reading the waveform it started on after the entry is
-/// replaced, because a replacement is written to free memory.
+/// `register` accepts complete non-empty mono or stereo recordings. For chunked
+/// loads use `begin`, `append` for each scalar, then `commit`. Use `clear` to
+/// unpublish an entry. A voice that started on an entry keeps reading the
+/// waveform it started on after the entry is replaced or cleared, because a
+/// replacement is written to free memory.
 ///
 /// Liveness is derived directly during `scan` from three root sets:
 /// 1. Every `Reserved` and `Published` slot in `self.slots`.
@@ -154,7 +143,7 @@ priv struct SampleTransaction {
 pub struct SampleStore {
   priv memory : FixedArray[Float]
   priv max_frames : FrameCount
-  priv slots : FixedArray[SlotState]
+  priv slots : FixedArray[Slot]
   priv blocks : FixedArray[SampleBlock]
   /// A permutation of all IDs: occupied blocks sorted by start, then spare IDs.
   priv order : FixedArray[BlockId]
@@ -210,24 +199,19 @@ pub fn SampleStore::SampleStore(
   let capacity = capacity.0
   guard capacity >= 0 else { raise InvalidScalarCapacity(capacity) }
   // Allow several sounding generations per entry plus pending transfers.
-  let blocks : FixedArray[SampleBlock] = FixedArray::makei(4 * entries + 4, i => {
-    let id = BlockId(i)
-    {
-      reserved: Reserved(id),
-      published: Published(id),
-      generation: 0,
-      start: 0,
-      capacity: 0,
-      frames: FrameCount(0),
-      layout: Mono,
-      root: @pitch.RootPitch::assume_valid(0.0),
-      marked: false,
-    }
+  let blocks : FixedArray[SampleBlock] = FixedArray::makei(4 * entries + 4, _ => {
+    generation: 0,
+    start: 0,
+    capacity: 0,
+    frames: FrameCount(0),
+    layout: Mono,
+    root: @pitch.RootPitch::assume_valid(0.0),
+    marked: false,
   })
   {
     memory: FixedArray::make(capacity, 0.0),
     max_frames,
-    slots: FixedArray::make(entries, SlotState::Empty),
+    slots: FixedArray::make(entries, empty_slot),
     blocks,
     order: FixedArray::makei(blocks.length(), i => BlockId(i)),
     used: 0,
@@ -256,8 +240,8 @@ pub fn SampleStore::scalar_capacity(self : SampleStore) -> ScalarCount {
 }
 
 ///|
-fn SampleStore::slot(self : SampleStore, id : Int32) -> SlotState {
-  guard id >= 0 && id < self.entries() else { return Empty }
+fn SampleStore::slot(self : SampleStore, id : Int32) -> Slot {
+  guard id >= 0 && id < self.entries() else { return empty_slot }
   self.slots[id]
 }
 
@@ -265,10 +249,19 @@ fn SampleStore::slot(self : SampleStore, id : Int32) -> SlotState {
 /// Whether `entry` has a committed waveform, so a host can report the samples
 /// a score plays that are still loading (ADR-0026 Decision 5).
 pub fn SampleStore::has(self : SampleStore, id~ : Int32) -> Bool {
-  match self.slot(id) {
-    Published(_) | Silent(_) => true
-    Empty | Reserved(_) => false
+  self.slot(id).kind is Published
+}
+
+///|
+/// Unpublish `id` (or release its reservation), abandoning any pending write
+/// targeting `id`. Any sounding player reading the previous waveform keeps it
+/// until a `scan` finds no reader holding it. Allocates nothing.
+pub fn SampleStore::clear(self : SampleStore, id~ : Int32) -> Unit {
+  guard id >= 0 && id < self.entries() else { return }
+  if !(self.transaction.kind is Idle) && self.transaction.entry == id {
+    self.abandon()
   }
+  self.slots[id] = empty_slot
 }
 
 ///|
@@ -282,9 +275,8 @@ pub fn SampleStore::scan(self : SampleStore, body : () -> Unit) -> Unit {
     self.blocks[self.order[i].0].marked = false
   }
   for slot in self.slots {
-    match slot {
-      Reserved(id) | Published(id) => self.blocks[id.0].marked = true
-      Empty | Silent(_) => ()
+    if slot.kind is (Reserved | Published) {
+      self.blocks[slot.block.0].marked = true
     }
   }
   if self.transaction.kind is (WritingNew | WritingReserved) {
@@ -329,11 +321,10 @@ pub fn SampleStore::abandon(self : SampleStore) -> Unit {
 }
 
 ///|
-fn SampleStore::allocate_block(
-  self : SampleStore,
-  length : Int32,
-) -> (BlockId, SampleBlock)? {
-  guard self.used < self.order.length() else { return None }
+/// Allocate a descriptor and contiguous arena span of `length` scalars,
+/// returning its block index or `-1` when exhausted. Allocates nothing.
+fn SampleStore::allocate_block(self : SampleStore, length : Int32) -> Int32 {
+  guard self.used < self.order.length() else { return -1 }
   let mut at = 0
   let mut start = 0
   while at < self.used {
@@ -344,7 +335,7 @@ fn SampleStore::allocate_block(
     start = b.start + b.capacity
     at += 1
   }
-  guard self.memory.length() - start >= length else { return None }
+  guard self.memory.length() - start >= length else { return -1 }
   let id = self.order[self.used]
   let mut i = self.used
   while i > at {
@@ -356,22 +347,23 @@ fn SampleStore::allocate_block(
   let found = self.blocks[id.0]
   found.start = start
   found.capacity = length
-  Some((id, found))
+  id.0
 }
 
 ///|
+/// Non-empty scalar count for `(layout, frames)`, or `-1` if out of bounds.
 fn SampleStore::scalar_length(
   self : SampleStore,
   layout : PcmLayout,
   frames : FrameCount,
-) -> ScalarCount? {
+) -> Int32 {
   let width = layout.width()
-  guard frames.0 >= 0 &&
+  guard frames.0 > 0 &&
     frames.0 <= self.max_frames.0 &&
     frames.0 <= 2147483647 / width else {
-    return None
+    return -1
   }
-  Some(ScalarCount(frames.0 * width))
+  frames.0 * width
 }
 
 ///|
@@ -386,18 +378,15 @@ pub fn SampleStore::reserve(
   let tx = self.transaction
   guard id >= 0 &&
     id < self.entries() &&
-    self.slots[id] is Empty &&
+    self.slots[id].kind is Empty &&
     (tx.kind is Idle || tx.entry != id) else {
     return Some(Entries)
   }
-  guard self.scalar_length(layout, frames) is Some(ScalarCount(length)) &&
-    length > 0 else {
-    return Some(Length)
-  }
-  guard self.allocate_block(length) is Some((_, block)) else {
-    return Some(Memory)
-  }
-  self.slots[id] = block.reserved
+  let length = self.scalar_length(layout, frames)
+  guard length > 0 else { return Some(Length) }
+  let index = self.allocate_block(length)
+  guard index >= 0 else { return Some(Memory) }
+  self.slots[id] = { kind: Reserved, block: BlockId(index), }
   None
 }
 
@@ -413,39 +402,26 @@ pub fn SampleStore::begin(
 ) -> SampleLimit? {
   self.abandon()
   guard id >= 0 && id < self.entries() else { return Some(Entries) }
-  guard self.scalar_length(layout, frames) is Some(ScalarCount(length)) else {
-    return Some(Length)
+  let length = self.scalar_length(layout, frames)
+  guard length > 0 else { return Some(Length) }
+  let slot = self.slots[id]
+  let (kind, block_index) = if slot.kind is Reserved {
+    let index = slot.block.0
+    guard length <= self.blocks[index].capacity else { return Some(Length) }
+    (TransactionKind::WritingReserved, index)
+  } else {
+    let index = self.allocate_block(length)
+    guard index >= 0 else { return Some(Memory) }
+    (TransactionKind::WritingNew, index)
   }
-  let tx = self.transaction
-  let (kind, block_id, block) = match self.slots[id] {
-    Reserved(index) => {
-      let block = self.blocks[index.0]
-      guard length > 0 && length <= block.capacity else { return Some(Length) }
-      (TransactionKind::WritingReserved, index, block)
-    }
-    _ if length == 0 => {
-      tx.kind = match layout {
-        Mono => WritingSilentMono
-        Stereo => WritingSilentStereo
-      }
-      tx.entry = id
-      tx.next = 0
-      tx.until = 0
-      return None
-    }
-    _ => {
-      guard self.allocate_block(length) is Some((index, block)) else {
-        return Some(Memory)
-      }
-      (TransactionKind::WritingNew, index, block)
-    }
-  }
+  let block = self.blocks[block_index]
   block.frames = frames
   block.layout = layout
   block.root = root_pitch
+  let tx = self.transaction
   tx.kind = kind
   tx.entry = id
-  tx.block = block_id
+  tx.block = BlockId(block_index)
   tx.next = block.start
   tx.until = block.start + length
   None
@@ -479,25 +455,18 @@ pub fn SampleStore::append(
 pub fn SampleStore::commit(self : SampleStore) -> Bool {
   let tx = self.transaction
   guard !(tx.kind is Idle) && tx.next == tx.until else { return false }
-  let next_slot = match tx.kind {
-    Idle => return false
-    WritingNew | WritingReserved => {
-      // Keep the full reservation across retries, returning its excess only now.
-      let block = self.blocks[tx.block.0]
-      block.capacity = tx.until - block.start
-      block.published
-    }
-    WritingSilentMono => slot_silent_mono
-    WritingSilentStereo => slot_silent_stereo
-  }
-  self.slots[tx.entry] = next_slot
+  // Keep the full reservation across retries, returning its excess only now.
+  let block = self.blocks[tx.block.0]
+  block.capacity = tx.until - block.start
+  self.slots[tx.entry] = { kind: Published, block: tx.block, }
   tx.kind = Idle
   true
 }
 
 ///|
-/// Copy one waveform atomically. Stereo data must contain complete L/R pairs.
-/// A refused registration leaves the registered waveforms unchanged and nothing pending.
+/// Copy one non-empty waveform atomically. Stereo data must contain complete
+/// L/R pairs. A refused registration leaves the registered waveforms unchanged
+/// and nothing pending.
 pub fn SampleStore::register(
   self : SampleStore,
   id~ : Int32,
@@ -506,7 +475,7 @@ pub fn SampleStore::register(
   root_pitch~ : @pitch.RootPitch,
 ) -> SampleRegistrationError? {
   let width = layout.width()
-  guard data.length() % width == 0 else {
+  guard data.length() > 0 && data.length() % width == 0 else {
     self.abandon()
     return Some(Limit(Length))
   }

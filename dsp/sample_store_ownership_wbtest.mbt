@@ -30,9 +30,8 @@ fn assert_store_invariants(store : SampleStore) -> Unit raise {
   }
   // Every Reserved/Published slot must reference an occupied block.
   for slot in store.slots {
-    match slot {
-      Reserved(id) | Published(id) => assert_true(occupied[id.0])
-      Empty | Silent(_) => ()
+    if slot.kind is (Reserved | Published) {
+      assert_true(occupied[slot.block.0])
     }
   }
   // Active write transaction block must be occupied.
@@ -188,17 +187,9 @@ test "stale handle after incomplete scan never reads a newer recording and does 
     ),
     None,
   )
-  // Replace recording 5 with empty silence so recording 5's block has NO live
-  // owner except potentially a buggy stale mark.
-  assert_eq(
-    store.register(
-      id=0,
-      [],
-      layout=Mono,
-      root_pitch=@pitch.RootPitch::assume_valid(60),
-    ),
-    None,
-  )
+  // Clear slot 0 so recording 5's block has NO live owner except potentially
+  // a buggy stale mark.
+  store.clear(id=0)
   // Scan calls `stale_marker.mark_samples()`: generation mismatch must prevent
   // pinning recording 5's block, so `used` drops to 0.
   store.scan(() => stale_marker.mark_samples())
@@ -301,17 +292,9 @@ test "descriptor exhaustion and arena fragmentation recover cleanly after scan" 
   // Pin middle block B.
   ignore(p_b.fill(out, number=SampleNumber::assume_valid(1), pitch=60, speed=1))
   assert_eq(out.left().get(0), 2.0F)
-  // Clear slots 0, 1, 2 to zero-length silence and scan while B is still pinned.
+  // Clear slots 0, 1, 2 and scan while B is still pinned.
   for id in 0..<3 {
-    assert_eq(
-      frag.register(
-        id~,
-        [],
-        layout=Mono,
-        root_pitch=@pitch.RootPitch::assume_valid(60),
-      ),
-      None,
-    )
+    frag.clear(id~)
   }
   frag.scan(() => p_b.mark_samples())
   assert_eq(frag.used, 1)
@@ -486,25 +469,28 @@ test "randomized reserve, begin, append, abandon, commit, replace, reset, copy, 
             }
             assert_true(store.commit())
             let slot = m_slots[pending_entry]
-            if pending_frames == 0 {
-              slot.kind = 3
-              slot.layout = pending_layout
-              slot.frames = 0
-            } else {
-              slot.kind = 2
-              slot.rec_id = pending_rec
-              slot.layout = pending_layout
-              slot.frames = pending_frames
-            }
+            assert_true(pending_frames > 0)
+            slot.kind = 2
+            slot.rec_id = pending_rec
+            slot.layout = pending_layout
+            slot.frames = pending_frames
             pending_entry = -1
           } else {
             assert_true(!store.commit())
           }
-        3 => {
-          // Abandon
-          store.abandon()
-          pending_entry = -1
-        }
+        3 =>
+          // Abandon or Clear a slot
+          if lcg_next(rng) % 2 == 0 {
+            store.abandon()
+            pending_entry = -1
+          } else {
+            let id = lcg_next(rng) % entries
+            store.clear(id~)
+            if pending_entry == id {
+              pending_entry = -1
+            }
+            m_slots[id].kind = 0
+          }
         4 => {
           // Atomic register (replace)
           let id = lcg_next(rng) % entries
@@ -530,16 +516,11 @@ test "randomized reserve, begin, append, abandon, commit, replace, reset, copy, 
             is None {
             next_rec += 1
             let slot = m_slots[id]
-            if frames == 0 {
-              slot.kind = 3
-              slot.layout = layout
-              slot.frames = 0
-            } else {
-              slot.kind = 2
-              slot.rec_id = rec_id
-              slot.layout = layout
-              slot.frames = frames
-            }
+            assert_true(frames > 0)
+            slot.kind = 2
+            slot.rec_id = rec_id
+            slot.layout = layout
+            slot.frames = frames
           }
         }
         5 | 6 => {
@@ -670,7 +651,7 @@ test "randomized reserve, begin, append, abandon, commit, replace, reset, copy, 
       }
       // Verify `has(id)` matches reference model and all store invariants hold.
       for id in 0..<entries {
-        let expected_has = m_slots[id].kind == 2 || m_slots[id].kind == 3
+        let expected_has = m_slots[id].kind == 2
         assert_eq(store.has(id~), expected_has)
       }
       assert_store_invariants(store)
