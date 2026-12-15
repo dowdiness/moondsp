@@ -37,7 +37,7 @@ test "prop: with no store, init_sample_store makes one at a valid rate, with wha
             layout=Mono,
             id=ping,
             FixedArray::make(4, Float::from_double(0.5)),
-            root_pitch=69.0,
+            root_pitch=@moondsp.RootPitch::assume_valid(69.0),
           ),
         )
       })
@@ -389,4 +389,38 @@ test "loopAt scales sample playback to cycle duration and slice retriggers slice
   // `.slice(4, "0 2")` renders audible audio
   let sliced = sample_score_energy("s(\"ping\").slice(4, \"0 2\")")
   assert_true(sliced > 10.0)
+}
+
+///|
+test "worklet staging preserves fractional/endpoint roots and rejects invalid roots without mutating previous recordings" {
+  fresh_store_for_test()
+  let slot = sample_bank_count()
+  let stage_row = (index : Int32, name : String, root : Double) => {
+    clear_playback_input()
+    for i in 0..<name.length() {
+      push_playback_char(name[i].to_int())
+    }
+    sample_layout_stage(index, root)
+  }
+  assert_true(stage_row(0, "low_end", 0.0))
+  assert_true(stage_row(1, "tuned", 60.25))
+  assert_true(stage_row(2, "high_end", 127.0))
+  assert_true(sample_layout_commit(3))
+  assert_eq(sample_load_begin(slot + 1, 2, 1), 0)
+  assert_eq(sample_load_append(0.5), 0)
+  assert_eq(sample_load_append(0.25), 0)
+  assert_true(sample_load_commit())
+
+  for bad in [-0.01, 127.01, 0.0 / 0.0, 1.0 / 0.0, -1.0 / 0.0] {
+    assert_true(stage_row(0, "low_end", 0.0))
+    assert_true(stage_row(1, "tuned", 60.25))
+    assert_true(stage_row(2, "high_end", 127.0))
+    assert_false(stage_row(3, "bad_root", bad))
+    assert_false(sample_layout_commit(4))
+    assert_false(sample_layout_commit(3))
+  }
+  // Previously committed recording and its slot remain loaded and playable.
+  assert_true(sample_loaded(slot + 1))
+  assert_eq(sample_load_begin(slot + 3, 1, 1), 1)
+  fresh_store_for_test()
 }

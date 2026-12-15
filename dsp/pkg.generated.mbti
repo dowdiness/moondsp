@@ -395,7 +395,6 @@ pub(all) enum SampleLimit {
   Entries
   Length
   Memory
-  InvalidRootPitch
 }
 pub fn SampleLimit::equal(Self, Self) -> Bool
 pub fn SampleLimit::not_equal(Self, Self) -> Bool
@@ -439,11 +438,11 @@ pub struct SampleStore {
 pub fn SampleStore::SampleStore(max_entries~ : Int32, max_frames~ : FrameCount, capacity~ : ScalarCount) -> Self raise StoreConfigError
 pub fn SampleStore::abandon(Self) -> Unit
 pub fn SampleStore::append(Self, Float) -> SampleAppendError?
-pub fn SampleStore::begin(Self, layout~ : PcmLayout, frames~ : FrameCount, id~ : Int32, root_pitch~ : Double) -> SampleLimit?
+pub fn SampleStore::begin(Self, layout~ : PcmLayout, frames~ : FrameCount, id~ : Int32, root_pitch~ : @pitch.RootPitch) -> SampleLimit?
 pub fn SampleStore::commit(Self) -> Bool
 pub fn SampleStore::entries(Self) -> Int32
 pub fn SampleStore::has(Self, id~ : Int32) -> Bool
-pub fn SampleStore::register(Self, id~ : Int32, FixedArray[Float], layout~ : PcmLayout, root_pitch~ : Double) -> SampleRegistrationError?
+pub fn SampleStore::register(Self, id~ : Int32, FixedArray[Float], layout~ : PcmLayout, root_pitch~ : @pitch.RootPitch) -> SampleRegistrationError?
 pub fn SampleStore::reserve(Self, layout~ : PcmLayout, frames~ : FrameCount, id~ : Int32) -> SampleLimit?
 pub fn SampleStore::scalar_capacity(Self) -> ScalarCount
 pub fn SampleStore::scan(Self, () -> Unit) -> Unit

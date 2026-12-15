@@ -6,6 +6,7 @@ import {
   "dowdiness/moondsp/control/value",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/pitch",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/song",
@@ -45,7 +46,7 @@ pub fn parse_song(String, catalog? : @sound.Catalog) -> ParsedSong[@pattern.Untr
 
 pub fn project_notation_nodes(String, String, catalog? : @sound.Catalog) -> @json.Json raise SourceProblem
 
-pub fn sample_root(String) -> @sound.RootPitch?
+pub fn sample_root(String) -> @pitch.RootPitch?
 
 pub fn vocabulary(catalog? : @sound.Catalog) -> Vocabulary
 

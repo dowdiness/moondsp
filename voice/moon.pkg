@@ -9,5 +9,6 @@ import {
 
 import {
   "dowdiness/moondsp/control",
+  "dowdiness/moondsp/pitch",
   "moonbitlang/quickcheck" @qc,
 } for "test"

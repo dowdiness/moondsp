@@ -10,7 +10,7 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
     base
     .add(
       name=@sound.SampleName::parse(name).unwrap(),
-      root=@sound.RootPitch::from_midi(midi).unwrap(),
+      root=try! @moondsp.RootPitch(midi),
     )
     .unwrap()
   }
@@ -384,7 +384,12 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
   let length = 4800
   let mut state = 12345
   assert_true(
-    samples.begin(layout=Mono, id=0, frames=FrameCount(length), root_pitch=60.0)
+    samples.begin(
+      layout=Mono,
+      id=0,
+      frames=FrameCount(length),
+      root_pitch=@moondsp.RootPitch::assume_valid(60.0),
+    )
     is None,
   )
   for _ in 0..<length {

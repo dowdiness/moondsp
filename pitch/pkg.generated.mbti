@@ -13,6 +13,11 @@ pub(all) suberror InvalidMidiNote {
   InvalidMidiNote(Int32)
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror InvalidRootPitch {
+  InvalidRootPitch(Double)
+}
+
 // Types and methods
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct MidiNote {
@@ -21,6 +26,15 @@ pub struct MidiNote {
 pub fn MidiNote::MidiNote(Int32) -> Self raise InvalidMidiNote
 pub fn MidiNote::assume_valid(Int32) -> Self
 pub fn MidiNote::number(Self) -> Int32
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct RootPitch {
+  // private fields
+}
+pub fn RootPitch::RootPitch(Double) -> Self raise InvalidRootPitch
+pub fn RootPitch::assume_valid(Double) -> Self
+pub fn RootPitch::is_valid(Double) -> Bool
+pub fn RootPitch::midi(Self) -> Double
 
 // Type aliases
 

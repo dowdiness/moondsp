@@ -3,6 +3,7 @@ import {
   "dowdiness/moondsp/harmony",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/pitch",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/song",

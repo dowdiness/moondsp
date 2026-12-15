@@ -12,7 +12,13 @@ fn sample_graph_store(
   let waveform = FixedArray::makei(length, index => {
     Float::from_double(at(index))
   })
-  guard store.register(layout=Mono, id=0, waveform, root_pitch=60.0) is None else {
+  guard store.register(
+      layout=Mono,
+      id=0,
+      waveform,
+      root_pitch=@pitch.RootPitch::assume_valid(60.0),
+    )
+    is None else {
     abort("sample graph store rejected its waveform")
   }
   store
@@ -56,9 +62,33 @@ test "stereo sampler matches two reference waveforms across partitions" {
       right[i / 2]
     }
   })
-  assert_eq(store.register(layout=Stereo, id=0, pairs, root_pitch=60), None)
-  assert_eq(store.register(layout=Mono, id=1, left, root_pitch=60), None)
-  assert_eq(store.register(layout=Mono, id=2, right, root_pitch=60), None)
+  assert_eq(
+    store.register(
+      layout=Stereo,
+      id=0,
+      pairs,
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
+    None,
+  )
+  assert_eq(
+    store.register(
+      layout=Mono,
+      id=1,
+      left,
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
+    None,
+  )
+  assert_eq(
+    store.register(
+      layout=Mono,
+      id=2,
+      right,
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
+    None,
+  )
   let context = DspContext(
     sample_rate=SampleRate(48000),
     block_size=256,
@@ -100,11 +130,21 @@ fn switching_sample_context() -> DspContext raise {
     capacity=ScalarCount(12),
   )
   assert_eq(
-    store.register(id=0, layout=Mono, [1, 0, 0, 0], root_pitch=60),
+    store.register(
+      id=0,
+      layout=Mono,
+      [1, 0, 0, 0],
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
     None,
   )
   assert_eq(
-    store.register(id=1, layout=Stereo, [0, 0, 0, 1, 0, 0, 0, 0], root_pitch=60),
+    store.register(
+      id=1,
+      layout=Stereo,
+      [0, 0, 0, 1, 0, 0, 0, 0],
+      root_pitch=@pitch.RootPitch::assume_valid(60),
+    ),
     None,
   )
   DspContext(sample_rate=SampleRate(48000), block_size=4, samples=store)

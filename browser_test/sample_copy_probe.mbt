@@ -115,7 +115,13 @@ pub fn sample_player_probe_init(
       @math.sin(2.0 * @math.PI * 440.0 * index.to_double() / 48000.0),
     )
   })
-  guard store.register(layout=Mono, id=0, sine, root_pitch=69.0) is None else {
+  guard store.register(
+      layout=Mono,
+      id=0,
+      sine,
+      root_pitch=@moondsp.RootPitch::assume_valid(69.0),
+    )
+    is None else {
     return 0
   }
   sample_player_probe_store.val = Some((store, sine))
@@ -150,7 +156,13 @@ pub fn sample_player_probe_reload() -> Int32 {
     return 0
   }
   store.scan(() => graph.mark_samples())
-  if store.register(layout=Mono, id=0, sine, root_pitch=69.0) is None {
+  if store.register(
+      layout=Mono,
+      id=0,
+      sine,
+      root_pitch=@moondsp.RootPitch::assume_valid(69.0),
+    )
+    is None {
     1
   } else {
     0

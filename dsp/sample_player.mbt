@@ -181,7 +181,9 @@ fn PlaybackRate::resolve(
     } else {
       1.0
     }
-    self.rate = loop_scale * @math.pow(2.0, (pitch - block.root) / 12.0) * speed
+    self.rate = loop_scale *
+      @math.pow(2.0, (pitch - block.root.midi()) / 12.0) *
+      speed
     self.pitch = pitch
     self.speed = speed
     self.loop_samples = loop_samples

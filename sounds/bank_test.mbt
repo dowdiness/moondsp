@@ -37,7 +37,7 @@ fn read(
     reader.fill(
       block,
       number=@moondsp.SampleNumber::assume_valid(sample.number().to_double()),
-      pitch=sample.root_pitch(),
+      pitch=sample.root_pitch().midi(),
       speed=1.0,
     ),
   )

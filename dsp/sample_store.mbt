@@ -8,8 +8,6 @@ pub(all) enum SampleLimit {
   Length
   /// The store has no free memory left for the waveform.
   Memory
-  /// The root pitch must be finite, including for an empty recording.
-  InvalidRootPitch
 }
 
 ///|
@@ -99,7 +97,7 @@ priv struct SampleBlock {
   mut capacity : Int32
   mut frames : FrameCount
   mut layout : PcmLayout
-  mut root : Double
+  mut root : @pitch.RootPitch
   mut marked : Bool
 }
 
@@ -198,7 +196,7 @@ pub fn SampleStore::SampleStore(
     capacity: 0,
     frames: FrameCount(0),
     layout: Mono,
-    root: 0.0,
+    root: @pitch.RootPitch::assume_valid(0.0),
     marked: false,
   })
   {
@@ -374,11 +372,10 @@ pub fn SampleStore::begin(
   layout~ : PcmLayout,
   frames~ : FrameCount,
   id~ : Int32,
-  root_pitch~ : Double,
+  root_pitch~ : @pitch.RootPitch,
 ) -> SampleLimit? {
   self.abandon()
   guard id >= 0 && id < self.entries() else { return Some(Entries) }
-  guard is_finite(root_pitch) else { return Some(InvalidRootPitch) }
   guard self.scalar_length(layout, frames) is Some(ScalarCount(length)) else {
     return Some(Length)
   }
@@ -463,7 +460,7 @@ pub fn SampleStore::register(
   id~ : Int32,
   data : FixedArray[Float],
   layout~ : PcmLayout,
-  root_pitch~ : Double,
+  root_pitch~ : @pitch.RootPitch,
 ) -> SampleRegistrationError? {
   let width = layout.width()
   guard data.length() % width == 0 else {

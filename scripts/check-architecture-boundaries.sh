@@ -108,7 +108,7 @@ check_manifest() {
 # below pattern, so chord notation and structural callers share it.
 check_manifest \
   "moon.pkg" \
-  '^(dowdiness/moondsp/(control|dsp|graph|identity|voice|engine))$' \
+  '^(dowdiness/moondsp/(control|dsp|graph|identity|pitch|voice|engine))$' \
   '^(dowdiness/moondsp/(mini|pattern|score|time))$'
 check_manifest "trig/moon.pkg" '^$'
 check_manifest "pitch/moon.pkg" '^$'
@@ -128,20 +128,25 @@ check_manifest "control/moon.pkg" '^(dowdiness/moondsp/control/value)$'
 # `transport` so `transport` does not depend on `pattern`.
 check_manifest "time/moon.pkg" '^$'
 check_manifest "pattern/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity|pitch|time))$'
-check_manifest "score/sound/moon.pkg" '^$'
+# `score/sound` shares validated `RootPitch` from the leaf `pitch` package
+# without importing `dsp` or `pattern` (#627).
+check_manifest "score/sound/moon.pkg" '^(dowdiness/moondsp/pitch)$'
 check_manifest "score/moon.pkg" '^(dowdiness/moondsp/(pattern|score/sound))$'
 check_manifest \
   "song/moon.pkg" \
   '^(dowdiness/moondsp/(identity|pattern|score|time))$' \
   '^(dowdiness/moondsp/(identity|pattern|score(/sound)?|time))$'
-check_manifest "mini/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity|pattern|score(/sound)?|song|time|trig))$'
-check_manifest "graph/moon.pkg" '^(dowdiness/moondsp/(dsp|identity|graph/vocab|graph/internal/(model|template|runtime|staging)))$'
+check_manifest "mini/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity|pattern|pitch|score(/sound)?|song|time|trig))$'
+check_manifest \
+  "graph/moon.pkg" \
+  '^(dowdiness/moondsp/(dsp|identity|graph/vocab|graph/internal/(model|template|runtime|staging)))$' \
+  '^(dowdiness/moondsp/(dsp|identity|pitch|graph/vocab|graph/internal/(model|template|runtime|staging)))$'
 # The graph vocabulary types, defined once and re-exported by the graph facade.
 check_manifest "graph/vocab/moon.pkg" '^$'
 check_manifest \
   "voice/moon.pkg" \
   '^(dowdiness/moondsp/(control/value|dsp|graph))$' \
-  '^(dowdiness/moondsp/(control|control/value|dsp|graph))$'
+  '^(dowdiness/moondsp/(control|control/value|dsp|graph|pitch))$'
 # Shared lifecycle and primitive browser adapter; see docs/engine-architecture.md.
 check_manifest "engine/moon.pkg" '^(dowdiness/moondsp/(dsp|graph|engine/lifecycle))$'
 check_manifest "engine/lifecycle/moon.pkg" '^(dowdiness/moondsp/dsp)$'
@@ -174,7 +179,7 @@ check_manifest "browser_test/moon.pkg" '^(dowdiness/moondsp)$'
 # The allocation probes render graphs and start notes on a voice pool from a
 # control source (`voice_onsets`), so they reach control and voice as well,
 # and sequence the graph-free step-hits demo on the transport.
-check_manifest "scripts/render_allocations/moon.pkg" '^(dowdiness/moondsp/(control|dsp|examples/step_hits|graph|transport|voice))$'
+check_manifest "scripts/render_allocations/moon.pkg" '^(dowdiness/moondsp/(control|dsp|examples/step_hits|graph|pitch|transport|voice))$'
 # The graph-free step-hits demo: a transport sequencer driving one DSP voice.
 check_manifest "examples/step_hits/moon.pkg" '^(dowdiness/moondsp/(dsp|transport))$'
 # The native probe of the transport and DSP hot-path operations, and of the
@@ -210,7 +215,10 @@ check_manifest "cli/check/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(mini
 # scheduler, browser, mini, song, pattern, identity, or the root facade.
 check_manifest "graph/internal/model/moon.pkg" '^(dowdiness/moondsp/(dsp|graph/vocab))$'
 check_manifest "graph/internal/template/moon.pkg" '^(dowdiness/moondsp/(dsp|graph/vocab|graph/internal/model))$'
-check_manifest "graph/internal/runtime/moon.pkg" '^(dowdiness/moondsp/(dsp|graph/vocab|graph/internal/(model|template)))$'
+check_manifest \
+  "graph/internal/runtime/moon.pkg" \
+  '^(dowdiness/moondsp/(dsp|graph/vocab|graph/internal/(model|template)))$' \
+  '^(dowdiness/moondsp/(dsp|pitch|graph/vocab|graph/internal/(model|template)))$'
 # The hot-swap crossfade computes its equal-power gains per sample with trig (ADR-0027).
 check_manifest "graph/internal/staging/moon.pkg" '^(dowdiness/moondsp/(dsp|trig|graph/vocab|graph/internal/(model|template|runtime)))$'
 

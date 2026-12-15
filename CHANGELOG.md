@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Carry validated fractional `RootPitch` from the catalog to DSP (#627):**
+  - Moved `RootPitch` (now `#valtype` wrapping fractional MIDI in `[0.0, 127.0]` with `InvalidRootPitch`, `RootPitch::is_valid`, `RootPitch::assume_valid`, and `RootPitch::midi`) to `pitch/` as the single shared owner and re-exported it from the root `dowdiness/moondsp` facade.
+  - **Breaking (`score/sound`, `dsp`):** `Sample::root_pitch()` now returns `@pitch.RootPitch` instead of `Double`; `SampleStore::begin` and `SampleStore::register` accept `root_pitch~ : @pitch.RootPitch` directly, removing `SampleLimit::InvalidRootPitch` and dead downstream error branches while keeping worklet `CatalogBuffer::stage` allocation-free.
+
 - **Replace remaining `::new` constructors with MoonBit custom `Type::Type` constructors:**
   - **Breaking (`pattern`):** Converted `TimeScale`, `EuclidRhythm`, `Probability`, `SlotWeight`, `WeightedSlots`, and `Period` from `Option`-returning `::new` methods to raising custom constructors (`TimeScale::TimeScale`, `EuclidRhythm::EuclidRhythm`, `Probability::Probability`, `SlotWeight::SlotWeight`, `WeightedSlots::WeightedSlots`, `Period::Period`) with typed `suberror` diagnostics (`InvalidTimeScale`, `InvalidEuclidRhythm`, `InvalidProbability`, `InvalidSlotWeight`, `InvalidWeightedSlots`, `InvalidPeriod`). Converted `PatternLoweringCache::new` and internal `CompiledCache::new` to `PatternLoweringCache::PatternLoweringCache` and `CompiledCache::CompiledCache`.
   - **Breaking (`player`, `mini`, `graph/internal/staging`, `control/value`, `cli/render`):** Converted `VoicePatch::new`, `Sounds::new`, `MiniDocBuilder::new` (with internal `MiniDocBuilder::with_origins`), `Crossfader::new`, and `ControlValue::of` (as `#valtype` struct) to custom constructors (`VoicePatch`, `Sounds`, `MiniDocBuilder`, `Crossfader`, `ControlValue`), renamed `Stats::of` to `Stats::analyze`, unified `WeightedSlots::then` to raise `InvalidWeightedSlots`, and simplified call sites via target-directed qualification omission and `SubError::_` matching.

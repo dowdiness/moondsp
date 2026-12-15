@@ -74,29 +74,11 @@ pub fn SampleName::parse(name : String) -> Result[SampleName, String] {
 }
 
 ///|
-#derive(Eq, Debug)
-pub struct RootPitch(Double)
-
-///|
-fn valid_pitch(midi : Double) -> Bool {
-  midi >= 0.0 && midi <= 127.0
-}
-
-///|
-pub fn RootPitch::from_midi(midi : Double) -> RootPitch? {
-  if valid_pitch(midi) {
-    Some(RootPitch(midi))
-  } else {
-    None
-  }
-}
-
-///|
 /// Only a catalog issues a resolved sample. Its slot belongs to that layout.
 #derive(Eq, Debug)
 struct Sample {
   codes : Array[Int32]
-  mut root : RootPitch
+  mut root : @pitch.RootPitch
   slot : Int32
   description : String?
   source : SampleSource
@@ -106,7 +88,7 @@ struct Sample {
 fn Sample::recording(
   slot : Int32,
   codes : Array[Int32],
-  root : RootPitch,
+  root : @pitch.RootPitch,
 ) -> Sample {
   { codes, root, slot, source: Recorded, description: None, }
 }
@@ -127,8 +109,8 @@ pub fn Sample::name(self : Sample) -> String {
 }
 
 ///|
-pub fn Sample::root_pitch(self : Sample) -> Double {
-  self.root.0
+pub fn Sample::root_pitch(self : Sample) -> @pitch.RootPitch {
+  self.root
 }
 
 ///|
@@ -139,7 +121,7 @@ pub fn Sample::number(self : Sample) -> Int32 {
 ///|
 pub fn Sample::description(self : Sample) -> String {
   match self.description {
-    None => "local recording, MIDI \{self.root.0}"
+    None => "local recording, MIDI \{self.root.midi()}"
     Some(text) => text
   }
 }
@@ -182,7 +164,7 @@ let standard_catalog : Catalog = {
   ) -> Unit {
     entries.push({
       codes: name_codes(SampleName::parse(name).unwrap().0),
-      root: RootPitch::from_midi(midi).unwrap(),
+      root: @pitch.RootPitch::assume_valid(midi),
       slot: entries.length(),
       description: Some(description),
       source,
@@ -258,7 +240,7 @@ fn Catalog::check_append(self : Catalog, codes : Array[Int32]) -> AppendStatus {
 pub fn Catalog::add(
   self : Catalog,
   name~ : SampleName,
-  root~ : RootPitch,
+  root~ : @pitch.RootPitch,
 ) -> Result[Catalog, String] {
   let codes = name_codes(name.0)
   match self.check_append(codes) {

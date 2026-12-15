@@ -4,6 +4,7 @@ import {
   "dowdiness/moondsp/graph",
   "dowdiness/moondsp/engine",
   "dowdiness/moondsp/identity",
+  "dowdiness/moondsp/pitch",
   "dowdiness/moondsp/voice",
 }
 

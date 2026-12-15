@@ -77,7 +77,7 @@ fn SoundName::name(self : SoundName) -> String {
 fn SoundName::sound(self : SoundName) -> @sound.Sound {
   match self {
     Drum(drum) => Hit(drum)
-    Sample(sample) => Play(sample, pitch=sample.root_pitch())
+    Sample(sample) => Play(sample, pitch=sample.root_pitch().midi())
   }
 }
 
@@ -710,13 +710,15 @@ fn NotationCursor::read_voice_name(
 
 ///|
 /// Read one unmodified note atom as a sample's recorded MIDI pitch.
-pub fn sample_root(text : String) -> @sound.RootPitch? {
+pub fn sample_root(text : String) -> @pitch.RootPitch? {
   let cursor = NotationCursor::{ input: text, offset: 0, pos: 0, }
   cursor.skip_spaces()
   let pitch = cursor.read_pitch() catch { _ => return None }
   cursor.skip_spaces()
   guard cursor.at_end() else { return None }
-  @sound.RootPitch::from_midi(pitch.midi)
+  Some(@pitch.RootPitch(pitch.midi)) catch {
+    _ => None
+  }
 }
 
 ///|

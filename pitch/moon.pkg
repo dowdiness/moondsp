@@ -1,3 +1,4 @@
 import {
+  "moonbitlang/core/double",
   "moonbitlang/quickcheck" @qc,
 } for "test"

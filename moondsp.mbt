@@ -89,6 +89,10 @@ pub using @dsp {
 pub using @identity {type PatchNodeId, type Revision, type StableIdError}
 
 ///|
+// Re-export pitch/ package — validated sample root pitch.
+pub using @pitch {type RootPitch, type InvalidRootPitch}
+
+///|
 // Re-export control/ package — the closed set of controls voice pools bind,
 // the value a voice reads, and the note controls a voice starts from.
 pub using @control {type Control, type ControlValue}

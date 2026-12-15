@@ -37,7 +37,7 @@ test "staged sample layouts publish only complete immutable prefixes" {
   assert_true(stage(count, "extra", 69) is UnexpectedIndex)
   assert_true(initial.resolve("air") is None)
   assert_true(first.resolve("wind1") is None)
-  assert_eq(first.resolve("air").unwrap().root_pitch(), 60.5)
+  assert_eq(first.resolve("air").unwrap().root_pitch().midi(), 60.5)
   assert_true(buffer.snapshot().extends_layout(first))
   assert_eq(buffer.snapshot().samples().length(), @sound.SAMPLE_ENTRIES)
 }
@@ -100,7 +100,7 @@ test "catalog slots never move; invalid entries consume no capacity" {
     "mbira_b4", "mbira_fs5", "kalimba_cs5", "kalimba_g5",
   ]
   assert_eq(standard.samples().length(), names.length())
-  let root = @sound.RootPitch::from_midi(60.5).unwrap()
+  let root = @pitch.RootPitch(60.5)
   for i, name in names {
     assert_eq(standard.resolve(name).unwrap().number(), i)
     let reserved = @sound.SampleName::parse(name).unwrap()
@@ -114,7 +114,9 @@ test "catalog slots never move; invalid entries consume no capacity" {
   for i in names.length()..<@sound.SAMPLE_ENTRIES {
     let name = @sound.SampleName::parse("voice_\{i}").unwrap()
     let codes = Array::makei(name.0.length(), j => name.0[j].to_int())
-    assert_true(buffer.stage(i - names.length(), codes, root.0) is Accepted)
+    assert_true(
+      buffer.stage(i - names.length(), codes, root.midi()) is Accepted,
+    )
     codes.clear()
     guard current.add(name~, root~) is Ok(next) else {
       fail("refused valid slot")
@@ -132,12 +134,51 @@ test "catalog slots never move; invalid entries consume no capacity" {
   for i in 0..<count {
     let name = "voice_\{i + names.length()}"
     let codes = Array::makei(name.length(), j => name[j].to_int())
-    assert_true(buffer.stage(i, codes, root.0) is Accepted)
+    assert_true(buffer.stage(i, codes, root.midi()) is Accepted)
   }
-  assert_true(buffer.stage(count, [97], root.0) is BankFull)
+  assert_true(buffer.stage(count, [97], root.midi()) is BankFull)
   assert_true(buffer.commit(count) is BatchRejected)
   assert_true(
     current.add(name=@sound.SampleName::parse("overflow").unwrap(), root~)
     is Err(_),
   )
+}
+
+///|
+test "CatalogBuffer::stage preserves fractional and endpoint roots and rejects invalid roots without mutating published catalog" {
+  let buffer = @sound.CatalogBuffer()
+  let codes = (name : String) => {
+    Array::makei(name.length(), i => name[i].to_int())
+  }
+  assert_true(buffer.stage(0, codes("low"), 0.0) is Accepted)
+  assert_true(buffer.stage(1, codes("frac"), 60.25) is Accepted)
+  assert_true(buffer.stage(2, codes("high"), 127.0) is Accepted)
+  assert_true(buffer.commit(3) is Accepted)
+
+  let snap = buffer.snapshot()
+  assert_eq(snap.resolve("low").unwrap().root_pitch().midi(), 0.0)
+  assert_eq(snap.resolve("frac").unwrap().root_pitch().midi(), 60.25)
+  assert_eq(snap.resolve("high").unwrap().root_pitch().midi(), 127.0)
+
+  for
+    bad in [
+      -0.001,
+      -1.0,
+      127.001,
+      128.0,
+      @double.not_a_number,
+      @double.infinity,
+      -@double.infinity,
+    ] {
+    assert_true(buffer.stage(0, codes("low"), 0.0) is Accepted)
+    assert_true(buffer.stage(1, codes("frac"), 60.25) is Accepted)
+    assert_true(buffer.stage(2, codes("high"), 127.0) is Accepted)
+    assert_true(buffer.stage(3, codes("bad"), bad) is InvalidPitch)
+    assert_true(buffer.commit(4) is BatchRejected)
+    assert_true(buffer.commit(3) is CountMismatch)
+  }
+  // Previously published entries remain intact.
+  let after = buffer.snapshot()
+  assert_eq(after.resolve("bad"), None)
+  assert_eq(after.resolve("frac").unwrap().root_pitch().midi(), 60.25)
 }

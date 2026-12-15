@@ -297,7 +297,13 @@ fn render_store(gen : RenderGen) -> @dsp.SampleStore {
   let waveform = FixedArray::makei(40, _ => {
     Float::from_double(gen.between(-1.0, 1.0))
   })
-  guard store.register(layout=Mono, id=0, waveform, root_pitch=60.0) is None else {
+  guard store.register(
+      layout=Mono,
+      id=0,
+      waveform,
+      root_pitch=@pitch.RootPitch::assume_valid(60.0),
+    )
+    is None else {
     abort("the render store rejected its waveform")
   }
   store
