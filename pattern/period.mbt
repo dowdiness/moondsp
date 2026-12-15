@@ -5,6 +5,7 @@ pub(all) suberror InvalidPeriod {
 }
 
 ///|
+#valtype
 #derive(Eq, Debug)
 pub struct Period {
   priv cycles : @time.Rational

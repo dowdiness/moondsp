@@ -33,6 +33,7 @@ fn ControlUnit::invert(self : ControlUnit, value : Double) -> Double {
 
 ///|
 /// The gate of a live envelope, resolved once against an analyzed template.
+#valtype
 #derive(Debug, Eq)
 pub struct GateTarget {
   priv live : Int32
@@ -150,6 +151,7 @@ fn[K] SlotTable::row(self : SlotTable[K], slot : Int32) -> SlotRow? {
 ///|
 /// Where a binding's target lives in its map's table: target `target` of
 /// slot `slot`'s row.
+#valtype
 #derive(Debug, Eq)
 priv struct BindingRef {
   slot : Int32

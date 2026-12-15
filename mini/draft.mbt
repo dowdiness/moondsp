@@ -38,6 +38,7 @@ pub extend DraftVersion with Debug::{to_repr}
 
 ///|
 /// Half-open UTF-16 source coordinates.
+#valtype
 #derive(Eq, Debug)
 pub struct SourceRange {
   priv first : Int32
