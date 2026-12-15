@@ -215,15 +215,7 @@ test "a reserved block is inaudible until the next trigger after publication" {
   assert_eq(out.right().get(0), -1)
   assert_true(player.fill(out, number~, pitch=60, speed=1) is Stereo)
   assert_eq(out.right().get(0), 0)
-  assert_eq(
-    store.register(
-      id=0,
-      layout=Mono,
-      [],
-      root_pitch=@pitch.RootPitch::assume_valid(60),
-    ),
-    None,
-  )
+  store.clear(id=0)
   store.scan(() => player.mark_samples())
   assert_eq(
     store.register(

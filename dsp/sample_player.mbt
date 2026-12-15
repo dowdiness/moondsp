@@ -63,6 +63,20 @@ pub fn SliceFraction::is_valid(fraction : Double) -> Bool {
 }
 
 ///|
+/// Playback lifecycle of a `SamplePlayer`, kept distinct from a store slot's
+/// publication state (`SlotKind`). Fieldless so state transitions allocate
+/// nothing on the audio thread.
+priv enum PlaybackPhase {
+  /// No waveform selected yet (initial or after `reset`).
+  Idle
+  /// Reading `block_id` at `block_generation`.
+  Playing
+  /// Finished playback (or triggered on an empty/reserved slot); retains
+  /// `layout` without pinning any block.
+  Finished
+}
+
+///|
 /// Plays one waveform of a `SampleStore` (ADR-0026).
 ///
 /// The player takes its waveform from the store the first time it renders
@@ -79,7 +93,10 @@ pub fn SliceFraction::is_valid(fraction : Double) -> Bool {
 /// replaced waveform's memory while the player reads it.
 pub struct SamplePlayer {
   priv store : SampleStore
-  priv mut binding : SampleBinding
+  priv mut phase : PlaybackPhase
+  priv mut block_id : BlockId
+  priv mut block_generation : Int32
+  priv mut layout : PcmLayout
   priv mut number : Int32
   /// The `begin` and `end` fractions the slice was computed from.
   priv mut begin : Double
@@ -104,7 +121,10 @@ priv struct PlaybackRate {
 pub fn SamplePlayer::SamplePlayer(store : SampleStore) -> SamplePlayer {
   {
     store,
-    binding: Unbound,
+    phase: Idle,
+    block_id: BlockId(0),
+    block_generation: 0,
+    layout: Mono,
     number: 0,
     begin: 0.0,
     end: 1.0,
@@ -118,7 +138,7 @@ pub fn SamplePlayer::SamplePlayer(store : SampleStore) -> SamplePlayer {
 ///|
 /// Forget the waveform and the read position.
 pub fn SamplePlayer::reset(self : SamplePlayer) -> Unit {
-  self.binding = Unbound
+  self.phase = Idle
 }
 
 ///|
@@ -135,7 +155,10 @@ pub fn SamplePlayer::copy_state_from(
     self.reset()
     return
   }
-  self.binding = source.binding
+  self.phase = source.phase
+  self.block_id = source.block_id
+  self.block_generation = source.block_generation
+  self.layout = source.layout
   self.number = source.number
   self.begin = source.begin
   self.end = source.end
@@ -150,10 +173,16 @@ pub fn SamplePlayer::copy_state_from(
 
 ///|
 /// Mark the waveform this player holds in a scan of its store
-/// (`SampleStore::scan`).
+/// (`SampleStore::scan`). Checks the block generation before marking so a
+/// stale handle from an earlier incomplete scan never pins a newer tenant.
 pub fn SamplePlayer::mark_samples(self : SamplePlayer) -> Unit {
-  if self.binding is Bound(id) {
-    self.store.blocks[id.0].marked = true
+  if self.phase is Playing {
+    let block = self.store.blocks[self.block_id.0]
+    if block.generation == self.block_generation {
+      block.marked = true
+    } else {
+      self.phase = Finished
+    }
   }
 }
 
@@ -161,6 +190,19 @@ pub fn SamplePlayer::mark_samples(self : SamplePlayer) -> Unit {
 /// The waveform sample nearest `fraction`, from 0 to 1, of `length` samples.
 fn slice_bound(fraction : Double, length : Int32) -> Int32 {
   (fraction * length.to_double()).round().to_int()
+}
+
+///|
+fn clear_stereo(
+  left : AudioBuffer,
+  right : AudioBuffer,
+  from : Int32,
+  until : Int32,
+) -> Unit {
+  for j in from..<until {
+    left.set(j, 0)
+    right.set(j, 0)
+  }
 }
 
 ///|
@@ -228,26 +270,40 @@ pub fn SamplePlayer::fill(
   guard start >= 0 && start <= end_frame && end_frame <= output.length() else {
     abort("invalid sample output range")
   }
-  let changed = self.binding is Unbound || self.number != number.entry
+  let changed = self.phase is Idle || self.number != number.entry
   if changed && start < end_frame {
     self.number = number.entry
-    self.binding = match self.store.published(self.number) {
-      Unbound => silent_mono
-      binding => binding
+    if self.store.has(id=self.number) {
+      let id = self.store.slot_block[self.number]
+      let block = self.store.blocks[id.0]
+      self.phase = Playing
+      self.block_id = id
+      self.block_generation = block.generation
+      self.layout = block.layout
+    } else {
+      self.phase = Finished
+      self.layout = Mono
     }
   }
   let left = output.left()
   let right = output.right()
-  let block = match self.binding {
-    Unbound => return Mono
-    Silent(layout) => {
-      for j in start..<end_frame {
-        left.set(j, 0)
-        right.set(j, 0)
-      }
-      return layout
+  let block = match self.phase {
+    Idle => return Mono
+    Finished => {
+      clear_stereo(left, right, start, end_frame)
+      return self.layout
     }
-    Bound(id) => self.store.blocks[id.0]
+    Playing => {
+      let candidate = self.store.blocks[self.block_id.0]
+      if candidate.generation != self.block_generation {
+        // Stale handle from an incomplete scan: fail safe to silence rather
+        // than reading another recording's PCM.
+        self.phase = Finished
+        clear_stereo(left, right, start, end_frame)
+        return self.layout
+      }
+      candidate
+    }
   }
   if start == end_frame {
     return block.layout
@@ -271,11 +327,8 @@ pub fn SamplePlayer::fill(
   if written < end_frame ||
     self.position < 0 ||
     self.position > (block.frames.0 - 1).to_double() {
-    self.binding = silent_binding(block.layout)
-    for j in written..<end_frame {
-      left.set(j, 0)
-      right.set(j, 0)
-    }
+    self.phase = Finished
+    clear_stereo(left, right, written, end_frame)
   }
   block.layout
 }
