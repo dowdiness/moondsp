@@ -91,10 +91,11 @@ fn mini_comment_end(input : String, start : Int32) -> Int32? {
 /// comment to the end of the input.
 fn mini_opaque_end(input : String, start : Int32) -> Int32? {
   guard start < input.length() else { return None }
+  if mini_comment_end(input, start) is Some(end_) {
+    return Some(end_)
+  }
   lexmatch input[start:] with longest {
     (re"^\"[^\"]*\"?" as tok, after=_) => Some(start + tok.length())
-    (re"^//[^\n]*" as tok, after=_) => Some(start + tok.length())
-    (re"^/\*([^*]|\*+[^*/])*\*+/" as tok, after=_) => Some(start + tok.length())
     (re"^/\*", after=_) => Some(input.length())
     _ => None
   }
@@ -104,6 +105,7 @@ fn mini_opaque_end(input : String, start : Int32) -> Int32? {
 /// Skip spaces and complete comments, returning whether at least one newline
 /// was crossed in whitespace or comments.
 fn Parser::skip_whitespace_saw_newline(self : Parser) -> Bool {
+  guard !self.at_end() else { return false }
   for rest = self.input[self.pos:self.limit], saw_newline = false {
     lexmatch rest {
       (re"^[ \t\r]+", after=next) => continue next, saw_newline
