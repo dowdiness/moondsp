@@ -239,7 +239,12 @@ fn soft_clip_above_knee(
 /// unity-gain soft-knee `tanh` clipper.
 pub struct MasterDynamics {
   priv sample_rate : Double
-  priv mut config : MasterDynamicsConfig
+  priv mut drive : Double
+  priv mut threshold_db : Double
+  priv mut ratio : Double
+  priv mut attack : Double
+  priv mut release : Double
+  priv mut makeup_gain_db : Double
   priv mut threshold_linear : Float
   priv mut reduction_exponent : Float
   priv mut attack_coeff : Float
@@ -257,7 +262,12 @@ pub fn MasterDynamics::MasterDynamics(
 ) -> MasterDynamics {
   let processor : MasterDynamics = {
     sample_rate: sample_rate.hz(),
-    config,
+    drive: config.drive,
+    threshold_db: config.threshold_db,
+    ratio: config.ratio,
+    attack: config.attack,
+    release: config.release,
+    makeup_gain_db: config.makeup_gain_db,
     threshold_linear: (1.0 : Float),
     reduction_exponent: (0.0 : Float),
     attack_coeff: (1.0 : Float),
@@ -273,7 +283,14 @@ pub fn MasterDynamics::MasterDynamics(
 
 ///|
 pub fn MasterDynamics::config(self : MasterDynamics) -> MasterDynamicsConfig {
-  self.config
+  {
+    drive: self.drive,
+    threshold_db: self.threshold_db,
+    ratio: self.ratio,
+    attack: self.attack,
+    release: self.release,
+    makeup_gain_db: self.makeup_gain_db,
+  }
 }
 
 ///|
@@ -282,16 +299,61 @@ pub fn MasterDynamics::configure(
   self : MasterDynamics,
   config : MasterDynamicsConfig,
 ) -> Unit {
-  self.config = config
-  self.threshold_linear = decibels_to_linear_gain(config.threshold_db)
-  self.reduction_exponent = Float::from_double(1.0 - 1.0 / config.ratio)
-  self.attack_coeff = one_pole_smoothing_coeff(config.attack, self.sample_rate)
-  self.release_coeff = one_pole_smoothing_coeff(
+  self.set_parameters(
+    config.drive,
+    config.threshold_db,
+    config.ratio,
+    config.attack,
     config.release,
-    self.sample_rate,
+    config.makeup_gain_db,
   )
-  self.makeup_gain = decibels_to_linear_gain(config.makeup_gain_db)
-  let headroom = config.drive * CLIP_KNEE_SPAN
+}
+
+///|
+pub fn MasterDynamics::set_glue(
+  self : MasterDynamics,
+  drive : Double,
+  compression : Double,
+) -> Unit {
+  guard drive >= 0.0 && drive <= 1.0 && compression >= 0.0 && compression <= 1.0 else {
+    abort("invalid master settings")
+  }
+  self.set_parameters(
+    drive,
+    if compression == 0.0 {
+      0.0
+    } else {
+      -6.0 - 14.0 * compression
+    },
+    1.0 + 3.0 * compression,
+    DEFAULT_ATTACK_SECONDS,
+    DEFAULT_RELEASE_SECONDS,
+    3.5 * compression,
+  )
+}
+
+///|
+fn MasterDynamics::set_parameters(
+  self : MasterDynamics,
+  drive : Double,
+  threshold_db : Double,
+  ratio : Double,
+  attack : Double,
+  release : Double,
+  makeup_gain_db : Double,
+) -> Unit {
+  self.drive = drive
+  self.threshold_db = threshold_db
+  self.ratio = ratio
+  self.attack = attack
+  self.release = release
+  self.makeup_gain_db = makeup_gain_db
+  self.threshold_linear = decibels_to_linear_gain(threshold_db)
+  self.reduction_exponent = Float::from_double(1.0 - 1.0 / ratio)
+  self.attack_coeff = one_pole_smoothing_coeff(attack, self.sample_rate)
+  self.release_coeff = one_pole_smoothing_coeff(release, self.sample_rate)
+  self.makeup_gain = decibels_to_linear_gain(makeup_gain_db)
+  let headroom = drive * CLIP_KNEE_SPAN
   self.clip_knee = Float::from_double(1.0 - headroom)
   self.clip_headroom = Float::from_double(headroom)
 }
@@ -310,7 +372,8 @@ pub fn MasterDynamics::process_in_place(
   buffer : MutStereoView,
 ) -> Unit {
   let sample_count = buffer.length()
-  if sample_count <= 0 || self.config.is_transparent() {
+  if sample_count <= 0 ||
+    (self.drive == 0.0 && self.ratio == 1.0 && self.makeup_gain_db == 0.0) {
     return
   }
   let left = buffer.left()

@@ -216,7 +216,10 @@ test "StereoDelay::configure updates validated config atomically" {
   assert_true((delay.damping() - 0.6).abs() < 1.0e-9)
 
   // Restoring defaults via StereoDelayConfig::default().
-  delay.configure(@dsp.StereoDelayConfig::default())
+  delay.configure(@dsp.StereoDelayConfig::default(), bpm=@dsp.Bpm(180.0))
+  assert_eq(delay.bpm(), 180.0)
+  assert_eq(delay.left_delay_samples(), 12000.0)
+  assert_eq(delay.right_delay_samples(), 16000.0)
   assert_eq(delay.config(), @dsp.StereoDelayConfig::default())
   assert_true((delay.left_beats() - 0.75).abs() < 1.0e-9)
   assert_true((delay.right_beats() - 1.0).abs() < 1.0e-9)

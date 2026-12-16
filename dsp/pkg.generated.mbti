@@ -267,6 +267,7 @@ pub fn MasterDynamics::config(Self) -> MasterDynamicsConfig
 pub fn MasterDynamics::configure(Self, MasterDynamicsConfig) -> Unit
 pub fn MasterDynamics::process_in_place(Self, MutStereoView) -> Unit
 pub fn MasterDynamics::reset(Self) -> Unit
+pub fn MasterDynamics::set_glue(Self, Double, Double) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub struct MasterDynamicsConfig {
@@ -501,7 +502,7 @@ pub struct StereoDelay {
 pub fn StereoDelay::StereoDelay(SampleRate, bpm? : Bpm, config? : StereoDelayConfig, max_delay_seconds? : Double) -> Self raise DspValueError
 pub fn StereoDelay::bpm(Self) -> Double
 pub fn StereoDelay::config(Self) -> StereoDelayConfig
-pub fn StereoDelay::configure(Self, StereoDelayConfig) -> Unit
+pub fn StereoDelay::configure(Self, StereoDelayConfig, bpm? : Bpm) -> Unit
 pub fn StereoDelay::damping(Self) -> Double
 pub fn StereoDelay::feedback(Self) -> Double
 pub fn StereoDelay::left_beats(Self) -> Double
@@ -511,6 +512,7 @@ pub fn StereoDelay::reset(Self) -> Unit
 pub fn StereoDelay::right_beats(Self) -> Double
 pub fn StereoDelay::right_delay_samples(Self) -> Double
 pub fn StereoDelay::set_bpm(Self, Bpm) -> Unit
+pub fn StereoDelay::set_taps(Self, Bpm, Double, Double, Double, Double) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub struct StereoDelayConfig {

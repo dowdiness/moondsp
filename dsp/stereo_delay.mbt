@@ -161,7 +161,10 @@ pub struct StereoDelay {
   priv sample_rate : Double
   priv left_line : FractionalDelayLine
   priv right_line : FractionalDelayLine
-  priv mut config : StereoDelayConfig
+  priv mut left_beats : Double
+  priv mut right_beats : Double
+  priv mut feedback : Double
+  priv mut damping : Double
   priv mut bpm : Bpm
   priv mut left_delay_samples : Double
   priv mut right_delay_samples : Double
@@ -207,7 +210,10 @@ pub fn StereoDelay::StereoDelay(
     sample_rate: rate,
     left_line,
     right_line,
-    config,
+    left_beats: config.left_beats,
+    right_beats: config.right_beats,
+    feedback: config.feedback,
+    damping: config.damping,
     bpm,
     left_delay_samples: taps.left,
     right_delay_samples: taps.right,
@@ -225,7 +231,12 @@ pub fn StereoDelay::bpm(self : StereoDelay) -> Double {
 ///|
 /// Return the active delay bus configuration.
 pub fn StereoDelay::config(self : StereoDelay) -> StereoDelayConfig {
-  self.config
+  {
+    left_beats: self.left_beats,
+    right_beats: self.right_beats,
+    feedback: self.feedback,
+    damping: self.damping,
+  }
 }
 
 ///|
@@ -243,37 +254,38 @@ pub fn StereoDelay::right_delay_samples(self : StereoDelay) -> Double {
 ///|
 /// Return the active left-channel delay time in beats.
 pub fn StereoDelay::left_beats(self : StereoDelay) -> Double {
-  self.config.left_beats
+  self.left_beats
 }
 
 ///|
 /// Return the active right-channel delay time in beats.
 pub fn StereoDelay::right_beats(self : StereoDelay) -> Double {
-  self.config.right_beats
+  self.right_beats
 }
 
 ///|
 /// Return the active cross-feedback amount.
 pub fn StereoDelay::feedback(self : StereoDelay) -> Double {
-  self.config.feedback
+  self.feedback
 }
 
 ///|
 /// Return the active high-frequency damping amount.
 pub fn StereoDelay::damping(self : StereoDelay) -> Double {
-  self.config.damping
+  self.damping
 }
 
 ///|
 fn StereoDelay::update_delay_samples(self : StereoDelay) -> Unit {
-  let taps = compute_delay_tap_samples(
-    self.config,
-    self.bpm,
-    self.sample_rate,
-    self.left_line.max_delay_samples().to_double(),
+  let max_delay = self.left_line.max_delay_samples().to_double()
+  self.left_delay_samples = clamp_stereo_delay_samples(
+    self.left_beats * 60.0 / self.bpm.bpm * self.sample_rate,
+    max_delay,
   )
-  self.left_delay_samples = taps.left
-  self.right_delay_samples = taps.right
+  self.right_delay_samples = clamp_stereo_delay_samples(
+    self.right_beats * 60.0 / self.bpm.bpm * self.sample_rate,
+    max_delay,
+  )
 }
 
 ///|
@@ -293,10 +305,42 @@ pub fn StereoDelay::set_bpm(self : StereoDelay, bpm : Bpm) -> Unit {
 pub fn StereoDelay::configure(
   self : StereoDelay,
   config : StereoDelayConfig,
+  bpm~ : Bpm = self.bpm,
 ) -> Unit {
-  let times_changed = config.left_beats != self.config.left_beats ||
-    config.right_beats != self.config.right_beats
-  self.config = config
+  self.set_taps(
+    bpm,
+    config.left_beats,
+    config.right_beats,
+    config.feedback,
+    config.damping,
+  )
+}
+
+///|
+pub fn StereoDelay::set_taps(
+  self : StereoDelay,
+  bpm : Bpm,
+  left_beats : Double,
+  right_beats : Double,
+  feedback : Double,
+  damping : Double,
+) -> Unit {
+  guard is_finite_positive(left_beats) &&
+    is_finite_positive(right_beats) &&
+    feedback >= 0.0 &&
+    feedback <= FeedbackAmount::max() &&
+    damping >= 0.0 &&
+    damping <= 0.95 else {
+    abort("invalid delay taps")
+  }
+  let times_changed = bpm != self.bpm ||
+    left_beats != self.left_beats ||
+    right_beats != self.right_beats
+  self.bpm = bpm
+  self.left_beats = left_beats
+  self.right_beats = right_beats
+  self.feedback = feedback
+  self.damping = damping
   if times_changed {
     self.update_delay_samples()
   }
@@ -331,8 +375,8 @@ pub fn StereoDelay::process(
   } else {
     output.length()
   }
-  let damping = self.config.damping
-  let feedback = self.config.feedback
+  let damping = self.damping
+  let feedback = self.feedback
   let one_minus_damping = 1.0 - damping
   for i in 0..<count {
     let raw_l = left_input[i]
