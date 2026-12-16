@@ -236,6 +236,23 @@ fn mini_next_line_start(input : String, from : Int32, limit : Int32) -> Int32 {
 }
 
 ///|
+/// Compact elements in `items[from:]` in place, keeping only those satisfying
+/// `keep` while preserving their order.
+fn[T] retain_tail(items : Array[T], from : Int32, keep : (T) -> Bool) -> Unit {
+  let mut write = from
+  for read in from..<items.length() {
+    let item = items[read]
+    if keep(item) {
+      if write != read {
+        items[write] = item
+      }
+      write += 1
+    }
+  }
+  items.truncate(write)
+}
+
+///|
 /// Keep only newly recorded facts that end at or before `cutoff` so line-level
 /// recovery on a failed layer neither leaks cross-line artifacts nor duplicates
 /// facts that the next line will parse cleanly.
@@ -246,42 +263,13 @@ fn retain_recognized_before(
   refs_before : Int32,
   cutoff : Int32,
 ) -> Unit {
-  let kept_atoms : Array[RecognizedAtom] = []
-  for atom in parser.recognized_atoms[atoms_before:] {
-    if atom.span.end <= cutoff {
-      kept_atoms.push(atom)
-    }
-  }
-  while parser.recognized_atoms.length() > atoms_before {
-    ignore(parser.recognized_atoms.pop())
-  }
-  for atom in kept_atoms {
-    parser.recognized_atoms.push(atom)
-  }
-  let kept_literals : Array[RecognizedLiteral] = []
-  for literal in parser.recognized_literals[literals_before:] {
-    if literal.span.end <= cutoff {
-      kept_literals.push(literal)
-    }
-  }
-  while parser.recognized_literals.length() > literals_before {
-    ignore(parser.recognized_literals.pop())
-  }
-  for literal in kept_literals {
-    parser.recognized_literals.push(literal)
-  }
-  let kept_refs : Array[RecognizedReference] = []
-  for reference in parser.recognized_references[refs_before:] {
-    if reference.span.end <= cutoff {
-      kept_refs.push(reference)
-    }
-  }
-  while parser.recognized_references.length() > refs_before {
-    ignore(parser.recognized_references.pop())
-  }
-  for reference in kept_refs {
-    parser.recognized_references.push(reference)
-  }
+  retain_tail(parser.recognized_atoms, atoms_before, a => a.span.end <= cutoff)
+  retain_tail(parser.recognized_literals, literals_before, l => {
+    l.span.end <= cutoff
+  })
+  retain_tail(parser.recognized_references, refs_before, r => {
+    r.span.end <= cutoff
+  })
 }
 
 ///|
