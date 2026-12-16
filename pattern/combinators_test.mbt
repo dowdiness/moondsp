@@ -361,8 +361,8 @@ test "degrade_by keeps the exact draw and drops at the next Double" {
 
 ///|
 test "degrade_by is monotone and keeps the whole onset across a split" {
-  @qc.quick_check_fn(
-    fn(input : (Int32, Int32, Byte, Byte)) {
+  @qc.quick_check_fn_error(
+    fn(input : (Int32, Int32, Byte, Byte)) raise {
       let (seed, cycle, a, b) = input
       let start = cycle % 10000
       let end = start + 1
@@ -581,10 +581,10 @@ test "Pat::ply validates PlyCount, preserves rests and continuous events" {
   let cont_doc = @pattern.PatternDoc::continuous(
     id=@identity.PatternNodeId::from_string("cont"),
     key=Gain,
-    f=(_, _) => 0.5,
+    f=_ => 0.5,
     signature="const05",
   ).ply(id=@identity.PatternNodeId::from_string("cont_ply"), count=three)
-  let cont_plied = cont_doc.lower().query(arc)
+  let cont_plied = cont_doc.lower().pat().query(arc)
   assert_eq(cont_plied.length(), 1)
   assert_eq(cont_plied[0].whole, None)
 }

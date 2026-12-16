@@ -37,7 +37,7 @@ fn transport_content(
   name : String,
   control : @pattern.ControlMap,
   duration : @time.Rational,
-) -> @pattern.UntrackedPatternSnapshot[@score.ScoreEvent] raise {
+) -> @pattern.PatternSnapshot[@score.ScoreEvent, Unit] raise {
   @pattern.PatternDoc::pure(
     id=@identity.PatternNodeId::from_string("transport:\{name}:value"),
     value=played(control),
@@ -57,6 +57,7 @@ fn single_span(
   end_ : @time.Rational,
   control~ : @pattern.ControlMap = @pattern.ControlMap::empty(),
   physical? : @pattern.ControlMap,
+  section_length? : @time.Rational,
 ) -> @scheduler.PlaybackSnapshot raise {
   let duration = end_ - begin
   let layers = [
@@ -75,7 +76,7 @@ fn single_span(
   }
   let section = @song.Section(
     id=@identity.SectionId::from_string("transport:section"),
-    length_cycles=duration,
+    length_cycles=section_length.unwrap_or(duration),
     layers~,
   )
   let song = @song.Song(parts=[
@@ -96,7 +97,7 @@ test "audio starts and releases at exact samples within a block" {
     @time.Rational(17L, 96000L),
     @time.Rational(73L, 96000L),
   )
-  sched.accept_playback_snapshot(pat)
+  sched.replace(pat)
   assert_true(sched.render(output=output.mut_view()) is Completed)
   for i in 0..<128 {
     assert_eq(left.get(i) > 0.0, i >= 17 && i < 73)
@@ -126,9 +127,7 @@ test "a note sounds once, from the first sample at or after its onset, across bl
     let (sched, _, output) = transport_fixture()
     let left = output.left()
     let onset = @time.Rational(num, den)
-    sched.accept_playback_snapshot(
-      single_span(onset, onset + @time.Rational::from_int(1)),
-    )
+    sched.replace(single_span(onset, onset + @time.Rational::from_int(1)))
     let mut sounded = None
     for block in 0..<10 {
       assert_true(sched.render(output=output.mut_view()) is Completed)
@@ -158,7 +157,7 @@ test "tempo follows remaining musical duration and preserves physical deadlines"
     @time.Rational::from_int(6),
     physical=@pattern.ControlMap::empty().set(Hold, 12.0),
   )
-  sched.accept_playback_snapshot(pat)
+  sched.replace(pat)
   for _ in 0..<10 {
     assert_true(sched.render(output=output.mut_view()) is Completed)
   }
@@ -202,7 +201,7 @@ test "physical envelope lasts thirteen seconds across a tempo change" {
   let levels = [
     0.5, 1.0, 1.0, 1.0, 1.0, 0.875, 0.75, 0.625, 0.5, 0.375, 0.25, 0.125, 0.0, 0.0,
   ]
-  sched.accept_playback_snapshot(song)
+  sched.replace(song)
   for second in 0..<14 {
     if second == 3 {
       sched.set_tempo(@transport.Tempo(240.0))
@@ -217,7 +216,7 @@ test "physical envelope lasts thirteen seconds across a tempo change" {
 test "zero hold finishes immediately and a negative hold rejects the note" {
   let (sched, _, output) = transport_fixture(sample_rate=128.0)
   let left = output.left()
-  sched.accept_playback_snapshot(
+  sched.replace(
     single_span(
       @time.Rational::from_int(0),
       @time.Rational::from_int(1),
@@ -229,7 +228,7 @@ test "zero hold finishes immediately and a negative hold rejects the note" {
   assert_eq(sched.active_note_count(), 0)
   let (sched, _, output) = transport_fixture(sample_rate=128.0)
   let left = output.left()
-  sched.accept_playback_snapshot(
+  sched.replace(
     single_span(
       @time.Rational::from_int(0),
       @time.Rational::from_int(1),
@@ -253,7 +252,7 @@ test "without hold the event end releases an unfinished attack" {
   )
   // A quarter cycle at 120 BPM: the gate closes after half a second, during
   // the attack.
-  sched.accept_playback_snapshot(song)
+  sched.replace(song)
   assert_true(sched.render(output=output.mut_view()) is Completed)
   assert_true(left.get(63) > 0.0)
   assert_true(left.get(127) < left.get(63))
@@ -326,16 +325,13 @@ test "a refused offline restart preserves tempo, transport and active notes" {
               @time.Rational::from_int(1),
             ),
           )[0].value,
-      )
-      .lower_tracked()
-      .looping()
-      .unwrap(),
+      ).lower_tracked(),
     )
   }
   let (second, _, output) = transport_fixture(sample_rate=128.0)
   let left = output.left()
   let observer = RecordingObserver::attached(second)
-  second.accept_playback_snapshot(snapshot("old", 60.0))
+  second.replace(snapshot("old", 60.0))
   assert_true(second.render(output=output.mut_view()) is Completed)
   @debug.assert_eq(observer.onsets.map(onset => onset.1), [Some(60.0)])
   let before = second.cycle_position()
@@ -432,7 +428,7 @@ test "the scheduler reports reaching the accepted song's finite end" {
   let (sched, _, output) = transport_fixture(sample_rate=128.0)
   // Half a cycle at 120 BPM is one second, one block at 128 Hz.
   let song = single_span(@time.Rational::from_int(0), @time.Rational(1L, 2L))
-  sched.accept_playback_snapshot(song)
+  sched.replace(song)
   assert_true(sched.song_end() is Ahead)
   assert_true(sched.render(output=output.mut_view()) is Completed)
   guard sched.song_end() is Reached(sample, position) else {
@@ -444,15 +440,12 @@ test "the scheduler reports reaching the accepted song's finite end" {
   assert_true(sched.render(output=output.mut_view()) is Completed)
   assert_true(sched.song_end() is Ahead)
   // A pattern has no finite end.
-  sched.accept_playback_snapshot(
+  sched.replace(
     @scheduler.PlaybackSnapshot::pattern(
       @pattern.PatternDoc::pure(
         id=@identity.PatternNodeId::from_string("end:pattern"),
         value=played(@pattern.ControlMap::empty()),
-      )
-      .lower()
-      .looping()
-      .unwrap(),
+      ).lower(),
     ),
   )
   assert_true(sched.song_end() is Ahead)
@@ -488,7 +481,7 @@ test "fit is checked from the snapshot: repetition and finite end" {
     (Ok(sched.check_fits(repeating, fast)) catch { e => Err(e) })
     is Err(RepeatShorterThanBlock),
   )
-  sched.accept_playback_snapshot(repeating)
+  sched.replace(repeating)
   assert_true(
     (Ok(sched.set_tempo(fast)) catch { e => Err(e) })
     is Err(RepeatShorterThanBlock),
@@ -507,8 +500,13 @@ test "a block that fails to render is silent and leaves no note sounding" {
     let send_left = reverb_send.left()
     let send_right = reverb_send.right()
     let end_ = (cycles % 2000000000U).to_uint64().reinterpret_as_int64() + 1L
-    sched.accept_playback_snapshot(
-      single_span(@time.Rational::from_int(0), @time.Rational(end_, 1L)),
+    sched.replace(
+      // The arrangement fits, but this voice may sustain beyond the clock.
+      single_span(
+        @time.Rational::from_int(0),
+        @time.Rational(end_, 1L),
+        section_length=@time.Rational::from_int(1),
+      ),
     )
     match
       sched.render(output=output.mut_view(), reverb_send=reverb_send.mut_view()) {
@@ -545,9 +543,7 @@ test "a song reaches its end at the sample its end converts to, across tempo cha
       (num % 64U).to_uint64().reinterpret_as_int64() + 1L,
       (den % 4U).to_uint64().reinterpret_as_int64() + 1L,
     )
-    sched.accept_playback_snapshot(
-      single_span(@time.Rational::from_int(0), end_),
-    )
+    sched.replace(single_span(@time.Rational::from_int(0), end_))
     let mut reached = false
     for step = 0; !reached; step = step + 1 {
       let bpm = if tempos.is_empty() {
@@ -569,4 +565,62 @@ test "a song reaches its end at the sample its end converts to, across tempo cha
     }
     true
   })
+}
+
+///|
+test "offline query failure never publishes a prefix of the block" {
+  let (renderer, _, output) = transport_fixture()
+  let epoch = @identity.SourceEpoch(1L)
+  fn note(
+    name : String,
+    serial : Int64,
+  ) -> @pattern.PatternDoc[@score.ScoreEvent] raise {
+    @pattern.PatternDoc::atom(
+      id=bus_id(name),
+      value=played(@pattern.ControlMap::single(Note, 60.0)),
+      source_atom=@identity.SourceAtomId(epoch, serial),
+    )
+  }
+  // The loop period fits. Mapping the first block end (1/750) does not.
+  let large = @pattern.TimeScale(
+    @time.Rational(9223372036854775806L, 9223372036854775807L),
+  )
+  let first = note("first", 1L)
+  let doc = @pattern.PatternDoc::stack(id=bus_id("layers"), docs=[
+    first,
+    note("late", 2L).fast(id=bus_id("rate"), factor=large),
+  ])
+  let mut hits = 0
+  renderer.observe_onsets(Some((_, _) => hits += 1))
+  renderer.replace(@scheduler.PlaybackSnapshot::pattern(doc.lower_tracked()))
+  let result = Ok(renderer.render(output=output.mut_view())) catch {
+    e => Err(e)
+  }
+  assert_true(result is Err(TimeOverflow))
+  assert_eq(renderer.sample_counter(), 0L)
+  assert_eq(hits, 0)
+  assert_eq(renderer.active_note_count(), 0)
+  assert_eq(renderer.rejected_note_count(), 0)
+  for i in 0..<128 {
+    assert_eq(output.left().get(i), 0.0)
+    assert_eq(output.right().get(i), 0.0)
+  }
+  renderer.replace(@scheduler.PlaybackSnapshot::pattern(first.lower_tracked()))
+  assert_true(renderer.render(output=output.mut_view()) is Completed)
+  assert_eq(renderer.sample_counter(), 128L)
+  assert_eq(hits, 1)
+}
+
+///|
+test "refusing an unreachable end preserves the previously queued block" {
+  let (renderer, _, output) = transport_fixture(sample_rate=128.0)
+  let zero = @time.Rational::from_int(0)
+  let stop = @time.Rational(1L, 4L)
+  renderer.queue_playback_snapshot(single_span(zero, stop))
+  let far = single_span(zero, @time.Rational::from_int(2000000000))
+  let result = Ok(renderer.queue_playback_snapshot(far)) catch { e => Err(e) }
+  assert_true(result is Err(SongEndOutOfRange))
+  assert_true(renderer.render(output=output.mut_view()) is Completed)
+  assert_true(output.left().get(0) > 0.0)
+  assert_true(renderer.song_end() is Reached(64L, end_) && end_ == stop)
 }

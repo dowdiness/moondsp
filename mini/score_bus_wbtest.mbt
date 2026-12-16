@@ -24,40 +24,6 @@ fn sample_bus(
 }
 
 ///|
-/// Document signals convert absolute time to Double before taking the phase.
-/// Bound only that rounding difference, in units of the signal's range.
-fn same_sample(
-  w : FixedArray[Int32],
-  route : Int32,
-  key : @control.Control,
-  time : @time.Rational,
-  actual : Double?,
-  expected : Double?,
-) -> Bool {
-  if actual == expected {
-    return true
-  }
-  guard actual is Some(a) && expected is Some(b) else { return false }
-  for cursor = -route; cursor != 0; cursor = w[cursor] {
-    let op = w[cursor + 1]
-    if w[op] != 25 || score_controls[w[op + 6]] != key {
-      continue
-    }
-    let p = w[op + 5]
-    if w[p] == 9 && w[p + 5] != @build.SQUARE {
-      let span = (score_i64(w, p + 8).reinterpret_as_double() -
-      score_i64(w, p + 6).reinterpret_as_double()).abs()
-      return (a - b).abs() <=
-        16.0 *
-        2.220446049250313e-16 *
-        (1.0 + time.floor().abs().to_double()) *
-        span
-    }
-  }
-  false
-}
-
-///|
 test "packed control samples agree with document buses across slots, mirrors and signed cycles" {
   let reader = @build.bus_reader()
   let zero = @time.Rational(0L, 1L)
@@ -74,14 +40,11 @@ test "packed control samples agree with document buses across slots, mirrors and
       fail("expected loop")
     }
     let event = snapshot.query(@pattern.TimeSpan(zero, one_cycle))[0]
-    let read = event.controls().reader(Gain).unwrap()
+    let read = event.controls().trace(Gain).unwrap()
     for i in -240..<=240 {
       let t = @time.Rational(i.to_int64(), 120L)
       let actual = sample_bus(reader, w, route, Gain, i.to_int64(), 120L, zero)
-      assert_true(
-        same_sample(w, route, Gain, t, actual.get(), read(t.num, t.den).get()),
-        msg="\{text} at \{t}",
-      )
+      assert_true(actual.get() == read.value_at(t).get(), msg="\{text} at \{t}")
     }
   }
 }
@@ -154,5 +117,34 @@ test "opaque material cannot hide an over-deep control clock" {
       )
       assert_eq(value.get(), Some(if depth == 64 { 0.25 } else { 0.75 }))
     }
+  }
+}
+
+///|
+test "a document and its executable agree at late saw and sub-ulp square boundaries" {
+  let zero = @time.Rational::from_int(0)
+  let reader = @build.bus_reader()
+  for
+    (shape, t, expected) in [
+      (
+        "saw",
+        @time.Rational(100000000L * 720000000L - 1L, 720000000L),
+        719999999.0 / 720000000.0,
+      ),
+      ("square", @time.Rational((1L << 60) - 1L, 1L << 61), 0.0),
+      ("square", @time.Rational(1L, 2L), 1.0),
+      ("square", @time.Rational((1L << 60) + 1L, 1L << 61), 1.0),
+    ] {
+    let text = "note(\"60\").gain(\{shape})"
+    let w = rank_score(text).words
+    let route = @build.route_root(w, w[15])
+    let actual = sample_bus(reader, w, route, Gain, t.num, t.den, zero)
+    assert_eq(actual.get(), Some(expected))
+    guard PlaybackInput::text(text).lower() is Pattern(snapshot) else {
+      fail("expected a pattern")
+    }
+    let event = snapshot.query(@pattern.TimeSpan(zero, one_cycle))[0]
+    let trace = event.controls().trace(Gain).unwrap()
+    assert_eq(trace.value_at(t).get(), Some(expected))
   }
 }

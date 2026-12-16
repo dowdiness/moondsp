@@ -266,15 +266,24 @@ view.dispatch({
   ]),
 });
 
-/**
- * The Draft's signal graphs for the editor's text. While the text does not
- * parse, or a later edit has not reached the Draft yet, there are none, and
- * the editor keeps the graphs it shows.
- */
+let previewProblem: string | undefined;
+
+// Preserve decorations through a syntactically incomplete edit. A valid
+// revision whose curves cannot be sampled must clear the previous preview.
 function signalGraphEffects(draft: EditorDraft): StateEffect<unknown>[] {
   const state = draft.state();
-  if (state.problem !== null || state.text !== view.state.doc.toString()) return [];
-  return [setSignalGraphs.of(draft.signalGraphs())];
+  if (state.text !== view.state.doc.toString()) return [];
+  if (previewProblem) notice.retract(previewProblem);
+  previewProblem = undefined;
+  if (state.problem?.kind === "mistake") return [];
+  if (state.problem !== null) return [setSignalGraphs.of([])];
+  const preview = draft.signalGraphs();
+  if (!preview.ok) {
+    previewProblem = preview.message;
+    notice.say(previewProblem);
+    return [setSignalGraphs.of([])];
+  }
+  return [setSignalGraphs.of(preview.graphs)];
 }
 
 /** Play the editor's score from the beginning. */

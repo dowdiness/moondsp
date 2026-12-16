@@ -209,17 +209,7 @@ fn ScoreWriter::emit(
     }
     Signal(key, signal, _, name) => {
       control(key)
-      word(
-        match signal.shape {
-          Ramp => @build.RAMP
-          Sine => @build.SINE
-          Cosine => @build.COSINE
-          Saw => @build.SAW
-          Isaw => @build.ISAW
-          Tri => @build.TRI
-          Square => @build.SQUARE
-        },
-      )
+      word(signal.shape.code())
       number(signal.low)
       number(signal.high)
       scale(signal.rate)

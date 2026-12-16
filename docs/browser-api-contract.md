@@ -1102,6 +1102,16 @@ block for at most 250 ms; Pause, run changes, and visibility changes clear them.
 Observation adds no Wasm GC construction on the render path; see the
 [allocation audit](performance/2026-11-19-signal-observation-allocations.md).
 
+### Draft signal previews
+
+`browser_authoring.draft_signals(draft)` samples 48 buckets per curve and returns JSON.
+`{ "ok": true, "graphs": [...] }` carries the sampled graphs. An empty
+array means there are no curves to draw. `{ "ok": false, "message": "..." }`
+reports a source error or unrepresentable sampling time.
+The editor clears the previous curves and displays the diagnostic for that
+draft. This authoring operation is independent of audio playback and the
+signal observation ring.
+
 ## Live editor playback ownership
 
 The live editor routes draft edits and Play/Pause/Restart through `Player` in

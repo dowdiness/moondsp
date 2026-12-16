@@ -11,7 +11,6 @@ import {
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/song",
   "dowdiness/moondsp/time",
-  "dowdiness/moondsp/trig",
   "moonbitlang/core/bench",
   "moonbitlang/core/json",
   "moonbitlang/core/list",

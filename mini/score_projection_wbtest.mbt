@@ -79,10 +79,7 @@ fn check_material_clocks(text : String) -> Unit raise {
       }
       result.unwrap()
       read(words[15])
-      snapshot
-      .playback()
-      .entries()
-      .map(p => p.entry_period().map(t => t.cycles()))
+      snapshot.pat().entries().map(p => p.entry_period().map(t => t.cycles()))
     }
     Song(song, _) => {
       result.unwrap()

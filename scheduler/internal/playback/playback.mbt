@@ -1,15 +1,26 @@
 ///|
 /// A playback event paired with the material version that produced it.
-/// `source` is the lowered event with its authored origin, which only tracked
-/// material has; it is `None` for untracked material. Read only its origin,
-/// source frame, source start and sound from it: those do not depend on where
-/// the event is placed. Its `event()` and `controls()` are not placed; use this
-/// type's own `event()` and `controls()` for times and controls.
+/// Tracked events retain their source identity and source-frame position.
+/// The event and controls share one placement on the playback clock.
 pub struct PlaybackSourcedEvent {
-  priv event : @pattern.Event[@score.ScoreEvent]
+  priv item : PlaybackItem
   priv origin : @model.VoiceOrigin
-  priv source : @pattern.EventWithOrigin[@score.ScoreEvent]?
-  priv controls : @pattern.Controls
+  priv material_start : @time.Rational
+}
+
+///|
+priv enum PlaybackItem {
+  Untracked(@pattern.SnapshotEvent[@score.ScoreEvent, Unit])
+  Tracked(@pattern.SnapshotEvent[@score.ScoreEvent, @pattern.EventOrigin])
+}
+
+///|
+/// Start of this repetition on the playback clock. A song's signal graph
+/// uses song time even when the section has its own origin and rate.
+pub fn PlaybackSourcedEvent::material_start(
+  self : PlaybackSourcedEvent,
+) -> @time.Rational {
+  self.material_start
 }
 
 ///|
@@ -17,7 +28,10 @@ pub struct PlaybackSourcedEvent {
 pub fn PlaybackSourcedEvent::controls(
   self : PlaybackSourcedEvent,
 ) -> @pattern.Controls {
-  self.controls
+  match self.item {
+    Untracked(item) => item.controls()
+    Tracked(item) => item.controls()
+  }
 }
 
 ///|
@@ -25,15 +39,21 @@ pub fn PlaybackSourcedEvent::controls(
 /// untracked material.
 pub fn PlaybackSourcedEvent::source(
   self : PlaybackSourcedEvent,
-) -> @pattern.EventWithOrigin[@score.ScoreEvent]? {
-  self.source
+) -> @pattern.SnapshotEvent[@score.ScoreEvent, @pattern.EventOrigin]? {
+  match self.item {
+    Untracked(_) => None
+    Tracked(item) => Some(item)
+  }
 }
 
 ///|
 pub fn PlaybackSourcedEvent::event(
   self : PlaybackSourcedEvent,
 ) -> @pattern.Event[@score.ScoreEvent] {
-  self.event
+  match self.item {
+    Untracked(item) => item.event()
+    Tracked(item) => item.event()
+  }
 }
 
 ///|
@@ -46,8 +66,7 @@ pub fn PlaybackSourcedEvent::origin(
 ///|
 /// Playback material built once from a pattern or a lowered song: its
 /// arrangement, its repetition period, and one entry per canonical material.
-/// Whether events carry event origins is the material's own business
-/// (`@pattern.PlaybackPattern`); nothing here branches on it.
+/// Material can carry exact event origins.
 pub struct PlaybackSnapshot {
   priv arrangement : Arrangement
 }
@@ -80,34 +99,18 @@ priv struct OccurrenceSpan {
 }
 
 ///|
-/// Origin kind a `LoopingPattern` carries into `PlaybackSnapshot::pattern`.
-pub trait PlaybackOrigin {
-  fn pattern_snapshot(@pattern.LoopingPattern[@score.ScoreEvent, Self]) -> PlaybackSnapshot
+pub fn[O] PlaybackSnapshot::pattern(
+  pattern : @pattern.LoopingPattern[@score.ScoreEvent, O],
+) -> PlaybackSnapshot {
+  { arrangement: Loops(loop_entries(pattern)), }
 }
 
 ///|
-pub impl PlaybackOrigin for Unit with fn pattern_snapshot(pattern) {
-  { arrangement: Loops(loop_entries_untracked(pattern)), }
-}
-
-///|
-pub impl PlaybackOrigin for @pattern.EventOrigin with fn pattern_snapshot(
-  pattern,
-) {
-  { arrangement: Loops(loop_entries_tracked(pattern)), }
-}
-
-///|
-/// Section content a `Song` carries into `PlaybackSnapshot::song`.
-pub trait PlaybackSongContent: @song.SongContent {
-  fn song_snapshot(@song.Song[Self], repeat~ : Bool) -> PlaybackSnapshot
-}
-
-///|
-fn[C] build_song_snapshot(
-  song : @song.Song[C],
-  entries : Array[OccurrenceEntry],
-  repeat : Bool,
+/// A song that ends after its last occurrence, or repeats without resetting
+/// the transport when `repeat` is true.
+pub fn[O] PlaybackSnapshot::song(
+  song : @song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]],
+  repeat~ : Bool = false,
 ) -> PlaybackSnapshot {
   {
     arrangement: Song({
@@ -123,40 +126,9 @@ fn[C] build_song_snapshot(
       } else {
         Ends(song.duration())
       },
-      entries,
+      entries: occurrence_entries(song),
     }),
   }
-}
-
-///|
-pub impl PlaybackSongContent for @pattern.UntrackedPatternSnapshot[
-  @score.ScoreEvent,
-] with fn song_snapshot(song, repeat~) {
-  build_song_snapshot(song, occurrence_entries_untracked(song), repeat)
-}
-
-///|
-pub impl PlaybackSongContent for @pattern.TrackedPatternSnapshot[
-  @score.ScoreEvent,
-] with fn song_snapshot(song, repeat~) {
-  build_song_snapshot(song, occurrence_entries_tracked(song), repeat)
-}
-
-///|
-pub fn[O : PlaybackOrigin] PlaybackSnapshot::pattern(
-  pattern : @pattern.LoopingPattern[@score.ScoreEvent, O],
-) -> PlaybackSnapshot {
-  O::pattern_snapshot(pattern)
-}
-
-///|
-/// A song that ends after its last occurrence, or repeats without resetting
-/// the transport when `repeat` is true.
-pub fn[C : PlaybackSongContent] PlaybackSnapshot::song(
-  song : @song.Song[C],
-  repeat~ : Bool = false,
-) -> PlaybackSnapshot {
-  C::song_snapshot(song, repeat~)
 }
 
 ///|
@@ -270,7 +242,7 @@ let zero : @time.Rational = @time.Rational::from_int(0)
 ///|
 pub struct PlaybackRun {
   priv score : PlaybackSnapshot
-  priv mut finished : Bool
+  priv finished : Bool
 }
 
 ///|
@@ -321,7 +293,7 @@ fn PlaybackRun::continued(
 }
 
 ///|
-fn PlaybackRun::ended(self : PlaybackRun) -> Bool {
+pub fn PlaybackRun::ended(self : PlaybackRun) -> Bool {
   self.finished
 }
 
@@ -365,56 +337,29 @@ fn next_run(
 }
 
 ///|
-/// Commit what is queued at musical position `num / den`, and settle what sounds.
-pub fn PlaybackState::commit_pending(
+/// Decide what plays from this point, without consuming a queued edit.
+pub fn PlaybackState::preview(
   self : PlaybackState,
-  num : Int64,
-  den : Int64,
-) -> Unit {
-  match self.pending {
-    None =>
-      if self.running is Some(run) && !run.ended() {
-        run.finished = run.score.done_at(num, den)
-      }
-    Some(_) => {
-      let now = @time.Rational(num, den)
-      self.running = next_run(self.running, self.pending, now)
-      self.pending = None
-    }
-  }
-}
-
-///|
-/// The run that sounds from musical position `num / den` on, after committing
-/// what is queued.
-pub fn PlaybackState::sounding_at(
-  self : PlaybackState,
-  num : Int64,
-  den : Int64,
+  now : @time.Rational,
 ) -> PlaybackRun? {
-  self.commit_pending(num, den)
-  match self.running {
-    Some(run) if !run.ended() => self.running
-    _ => None
-  }
+  next_run(self.running, self.pending, now)
 }
 
 ///|
-/// A complete decision for the next unrendered onset.
-pub struct AcceptedRun {
-  priv run : PlaybackRun
+/// Publish the decision only after the complete block query succeeded.
+pub fn PlaybackState::commit(self : PlaybackState, run : PlaybackRun?) -> Unit {
+  self.running = run
+  self.pending = None
 }
 
 ///|
-/// Build a bounded owner update that continues the current progress, without
-/// changing the live state.
-pub fn PlaybackState::prepare_acceptance(
+/// Accept a snapshot immediately at the next unrendered position.
+pub fn PlaybackState::accept(
   self : PlaybackState,
   snapshot : PlaybackSnapshot,
   now : @time.Rational,
-) -> AcceptedRun {
-  let run = next_run(self.running, Some(snapshot), now).unwrap()
-  { run, }
+) -> Unit {
+  self.commit(next_run(self.running, Some(snapshot), now))
 }
 
 ///|
@@ -455,16 +400,6 @@ pub fn PlaybackState::latest(self : PlaybackState) -> PlaybackSnapshot? {
 }
 
 ///|
-/// Install an already-checked run in the same serialized owner operation.
-pub fn PlaybackState::install_acceptance(
-  self : PlaybackState,
-  proposed : AcceptedRun,
-) -> Unit {
-  self.running = Some(proposed.run)
-  self.pending = None
-}
-
-///|
 pub fn PlaybackState::reset(self : PlaybackState) -> Unit {
   self.running = None
   self.pending = None
@@ -498,129 +433,56 @@ pub fn PlaybackState::has_pending(self : PlaybackState) -> Bool {
 pub fn PlaybackRun::query(
   self : PlaybackRun,
   arc : @pattern.TimeSpan,
-) -> Array[PlaybackSourcedEvent] {
+) -> Array[PlaybackSourcedEvent] raise @pattern.QueryError {
   let result : Array[PlaybackSourcedEvent] = []
   self.query_into(arc, result)
   result
 }
 
 ///|
-/// Append queried events for `arc` directly into `out`.
+/// Append only onsets when rendering. Never expose a prefix on failure.
 pub fn PlaybackRun::query_into(
   self : PlaybackRun,
   arc : @pattern.TimeSpan,
+  onsets_only~ : Bool = false,
   out : Array[PlaybackSourcedEvent],
-) -> Unit {
-  self.query_into_impl(arc, false, out)
-}
-
-///|
-/// Append onset events whose `whole.begin` lies in `[num/den, end_num/end_den)`
-/// directly into `out`, skipping `TimeSpan` construction when no entry overlaps
-/// the block and skipping event/control construction for sustaining fragments.
-pub fn PlaybackRun::query_onsets_into(
-  self : PlaybackRun,
-  num : Int64,
-  den : Int64,
-  end_num : Int64,
-  end_den : Int64,
-  out : Array[PlaybackSourcedEvent],
-) -> Unit {
+) -> Unit raise @pattern.QueryError {
+  let before = out.length()
+  errdefer out.truncate(before)
   match self.score.arrangement {
     Loops(entries) => {
-      guard has_overlapping_entry(entries, num, den, end_num, end_den) else {
-        return
+      let clipped = if arc.begin < zero {
+        @pattern.TimeSpan(zero, arc.end_)
+      } else {
+        arc
       }
-      let arc = @pattern.TimeSpan(
-        @time.Rational(num, den),
-        @time.Rational(end_num, end_den),
-      )
-      query_sourced_entries_into(entries, arc, true, out)
-    }
-    Song({ ending: Ends(_), entries, .. }) => {
-      guard has_overlapping_entry(entries, num, den, end_num, end_den) else {
-        return
+      guard clipped.begin < clipped.end_ else { return }
+      for entry in entries {
+        entry.pattern.query_into(clipped, onsets_only, out)
       }
-      let arc = @pattern.TimeSpan(
-        @time.Rational(num, den),
-        @time.Rational(end_num, end_den),
-      )
-      query_sourced_entries_into(entries, arc, true, out)
     }
-    Song({ ending: Repeats(duration), entries, .. }) => {
-      if num >= 0L && duration.compare_fraction(end_num, end_den) >= 0 {
-        guard has_overlapping_entry(entries, num, den, end_num, end_den) else {
-          return
-        }
-        let arc = @pattern.TimeSpan(
-          @time.Rational(num, den),
-          @time.Rational(end_num, end_den),
-        )
-        query_sourced_entries_into(entries, arc, true, out)
-        return
-      }
-      let arc = @pattern.TimeSpan(
-        @time.Rational(num, den),
-        @time.Rational(end_num, end_den),
-      )
-      self.query_into_impl(arc, true, out)
-    }
-  }
-}
-
-///|
-fn PlaybackRun::query_into_impl(
-  self : PlaybackRun,
-  arc : @pattern.TimeSpan,
-  onsets_only : Bool,
-  out : Array[PlaybackSourcedEvent],
-) -> Unit {
-  match self.score.arrangement {
-    Loops(entries) => query_sourced_entries_into(entries, arc, onsets_only, out)
     Song({ ending: Ends(_), entries, .. }) =>
-      query_sourced_entries_into(entries, arc, onsets_only, out)
+      query_occurrences(entries, arc, zero, onsets_only, out)
     Song({ ending: Repeats(duration), entries, .. } as song) => {
       let mut cursor = arc.begin
       while cursor < arc.end_ {
         guard song.checked_cycle_at(cursor) is Some(repetition) &&
           song.offset_at(repetition) is Some(offset) else {
-          break
+          raise @pattern.TimeOverflow
         }
         let end_ = match offset.checked_add(duration) {
           Some(rep_end) if rep_end < arc.end_ => rep_end
-          _ => arc.end_
+          Some(_) => arc.end_
+          None => raise @pattern.TimeOverflow
         }
-        guard end_ > cursor else { break }
-        let local_arc = if offset.num == 0L {
-          @pattern.TimeSpan(cursor, end_)
-        } else {
-          guard cursor.checked_sub(offset) is Some(local_begin) &&
-            end_.checked_sub(offset) is Some(local_end) else {
-            break
-          }
-          @pattern.TimeSpan(local_begin, local_end)
-        }
-        let base = out.length()
-        query_sourced_entries_into(entries, local_arc, onsets_only, out)
-        if offset.num != 0L {
-          let placement = @pattern.Placement(origin=offset)
-          let mut write = base
-          for i in base..<out.length() {
-            let event = out[i]
-            guard event.event.checked_placed(placement) is Some(placed_event) &&
-              event.controls.checked_placed(placement) is Some(placed_controls) else {
-              continue
-            }
-            out[write] = {
-              event: placed_event,
-              origin: event.origin,
-              source: event.source,
-              controls: placed_controls,
-            }
-            write += 1
-          }
-          out.truncate(write)
-        }
+        guard end_ > cursor else { raise @pattern.TimeOverflow }
+        query_occurrences(
+          entries,
+          @pattern.TimeSpan(cursor, end_),
+          offset,
+          onsets_only,
+          out,
+        )
         cursor = end_
       }
     }
@@ -631,6 +493,6 @@ fn PlaybackRun::query_into_impl(
 pub fn PlaybackSnapshot::query_events(
   self : PlaybackSnapshot,
   arc : @pattern.TimeSpan,
-) -> Array[@pattern.Event[@score.ScoreEvent]] {
-  self.started(arc.begin).query(arc).map(event => event.event)
+) -> Array[@pattern.Event[@score.ScoreEvent]] raise @pattern.QueryError {
+  self.started(arc.begin).query(arc).map(event => event.event())
 }

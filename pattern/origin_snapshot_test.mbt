@@ -98,19 +98,19 @@ test "exact compiler shares musical kernels without changing material metadata" 
   for index in 0..<docs.length() {
     let exact = docs[index].lower_tracked()
     let general = docs[index].lower()
-    let projected = exact.as_snapshot()
+    let projected = exact.without_origins()
     let events = exact.query(arc)
     @debug.assert_eq(
       musical_rows(events.map(event => event.event())),
       musical_rows(runtime[index].query(arc)),
     )
     @debug.assert_eq(
-      musical_rows(projected.query(arc)),
-      musical_rows(general.query(arc)),
+      musical_rows(projected.pat().query(arc)),
+      musical_rows(general.pat().query(arc)),
     )
     @debug.assert_eq(
       events.map(event => event.pattern_node_path()),
-      general.query_sourced_events(arc).map(event => event.pattern_node_path()),
+      general.query(arc).map(event => event.pattern_node_path()),
     )
     for event in events {
       let expected = if event.event().value.get(Note) == Some(60.0) {
@@ -139,12 +139,10 @@ test "exact compiler shares musical kernels without changing material metadata" 
       )
       @debug.assert_eq(
         musical_rows(
-          exact.query_for_entry(slot, arc).map(event => event.event()),
+          exact.entry(slot).unwrap().query(arc).map(event => event.event()),
         ),
         musical_rows(
-          general
-          .query_sourced_events_for_entry(slot, arc)
-          .map(event => event.event()),
+          general.entry(slot).unwrap().query(arc).map(event => event.event()),
         ),
       )
     }
@@ -202,17 +200,11 @@ test "filtering changes values but retains source" {
   ])
   @debug.assert_eq(event.event().value.get(Note), Some(72.0))
   @debug.assert_eq(
-    snapshot.query_for_entry(1, doc_span(0, 1, 1, 1)).length(),
+    snapshot.entry(1).unwrap().query(doc_span(0, 1, 1, 1)).length(),
     0,
   )
-  @debug.assert_eq(
-    snapshot.query_for_entry(-1, doc_span(0, 1, 1, 1)).length(),
-    0,
-  )
-  @debug.assert_eq(
-    snapshot.query_for_entry(3, doc_span(0, 1, 1, 1)).length(),
-    0,
-  )
+  assert_true(snapshot.entry(-1) is None)
+  assert_true(snapshot.entry(3) is None)
   @debug.assert_eq(
     snapshot.pat().entries()[0].entry_key(),
     doc.lower().pat().entries()[0].entry_key(),
@@ -257,7 +249,10 @@ test "nested reference bindings are immutable outer to inner and distinct per us
     .map(binding => binding.id().serial()),
     [6L, 4L],
   )
-  @debug.assert_eq(snapshot.query_for_entry(1, arc)[0].origin(), b.origin())
+  @debug.assert_eq(
+    snapshot.entry(1).unwrap().query(arc)[0].origin(),
+    b.origin(),
+  )
 }
 
 ///|
@@ -362,7 +357,7 @@ test "exact lowering rejects missing attribution before returning a snapshot" {
     0,
   )
   @debug.assert_eq(
-    runtime.lower().query(doc_span(0, 1, 1, 1)).map(event => event.value),
+    runtime.lower().pat().query(doc_span(0, 1, 1, 1)).map(event => event.value),
     [n(1)],
   )
 }
@@ -394,7 +389,7 @@ test "prepared reference contexts outlive cache clearing before their first quer
     rebound.query(arc)[0].origin().bindings().map(b => b.id().serial()),
     [9L, 4L],
   )
-  let held = retained.query_for_entry(0, arc)[0].origin()
+  let held = retained.entry(0).unwrap().query(arc)[0].origin()
   ignore(rebound.query(arc))
   ignore(standalone.query(arc))
   @debug.assert_eq(held.bindings().map(b => b.id().serial()), [6L, 4L])

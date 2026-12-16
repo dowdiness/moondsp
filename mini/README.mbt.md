@@ -43,19 +43,19 @@ surface:
 
 | Category | Types / Functions | Key operations |
 |---|---|---|
-| **Text Parsing** | `parse`, `parse_song` | Parse string into `Pat[ScoreEvent]` or `ParsedSong[UntrackedPatternSnapshot[ScoreEvent]]` |
+| **Text Parsing** | `parse`, `parse_song` | Parse string into `Pat[ScoreEvent]` or `ParsedSong[PatternSnapshot[ScoreEvent, Unit]]` |
 | **Documents** | `parse_doc`, `parse_snapshot` | Parse deterministic graph documents or general snapshots without cross-draft source continuity |
 | **Live Authoring** | `Draft`, `DraftVersion`, `EditTransaction`, `TextEdit` | `Draft(...)`, `state`, `edit`, `reset`, `prepare_playback`, `check_playback_within`, `locate_origin` |
-| **Frozen Playback Input** | `PlaybackInput`, `Playable`, `CompiledMaterial`, `AdmittedMaterial` | `PlaybackInput::text`, `lower`, `encode_wire`, `decode_wire`; a tracked pattern or song |
+| **Frozen Playback Input** | `PlaybackInput`, `ScoreInfo`, `CompiledMaterial` | `PlaybackInput::text`, `lower`, `encode_wire`, `decode_wire`; a tracked pattern or song |
 | **Programmatic Doc Building** | `MiniDocBuilder` | `MiniDocBuilder`, `sound_atom`, `note_atom`, `sequence`, `fast`, `degrade`, `control`, `every`, `jux` |
 | **Song & Utilities** | `ParsedSong[C]` | `ParsedSong::song`, `ParsedSong::bpm` |
 
 ## Choose an entry point
 
-Every entry point compiles through the same `PatternDoc` lowering, so a
-source plays the same events whichever one parses it. `parse` and
-`parse_song` are `parse_snapshot` and the song parser without exact source
-origins; `Draft` adds them.
+The parsers share the source language and document representation.
+`parse` and `parse_song` lower material for MoonBit queries. `Draft`
+adds stable source identities. When playing the music, pass the frozen
+input to the destination player for compilation.
 
 | Function | Use it when you need |
 |---|---|
@@ -134,16 +134,21 @@ undefined names, opaque preceding scope, and deletion retire the binding; undo
 does not revive it.
 
 `prepare_playback()` returns a frozen `PlaybackInput` or a version-tagged
-`DraftDiagnostic`. Preparing input is **not playback acceptance**. The input owns
-its captured text/version/source witnesses; subsequent edits or disposal do not
-change it. `Player::compile(input)` builds the sealed score for its own sample rate, block window and voice bindings. `Draft::check_playback_within(window)`
-returns a `Playable` for authoring: the material a document query of at most `window` can
-afford, its `bpm()`, its `window()`, its song parts' `outline()`, and its
-`material()`, a `CompiledMaterial` that is a tracked pattern snapshot or a
-`Song` of them. A song
-contains the identities its source declares: each part's id (or its name) and
-its section's name, encoded into the identity alphabet (ADR-0032); the song
-parser builds a `Song` directly. `Player::compile` raises a `SourceProblem`.
+`DraftDiagnostic`. The input owns the captured text, version and source
+witnesses. Later edits leave that input intact.
+
+`Draft::check_playback_within(window)` returns `Result[ScoreInfo, DraftDiagnostic]`.
+The successful result describes the tempo, loop or song layout, part outline,
+warnings, solo targets and effects. A song's identities follow its declared
+part IDs and section names (ADR-0032). `PlaybackInput::lower()` produces
+`CompiledMaterial` for inspecting a tracked pattern or song.
+
+[`Player::compile(input)`](../player/README.mbt.md) binds the score to the player's sample rate, block
+window, catalog and voice patches. It returns a `Cue` or raises
+`@player.CompileError` with a source problem or admission refusal.
+`Draft::signal_graphs(buckets~)` raises `SignalGraphError` on an invalid
+bucket count, source failure or failed time query.
+
 `PlaybackInput::text(text)` is the input a Draft with no history would
 prepare, for a caller that keeps no Draft: its events carry origins local to
 that text, which no other Draft can locate (ADR-0040). A wire without a
@@ -177,17 +182,13 @@ select a new mode. Current indices and the internal last-valid document are
 bounded; no per-spelling allocation history is retained. Checked serials and
 revisions never wrap. `Draft(...)` raises `DraftEditError` on epoch exhaustion;
 `edit` and `reset` return explicit errors without partially changing the draft.
-A Draft checks every problem the author can cause while the text is edited:
-syntax and, after `check_playback_within(window)`, the player's admission
-limits over that `@pattern.QueryWindow`. `prepare_playback` never finds a new
-problem. Exact lowering runs only when a source is admitted for a window
-(`check_playback_within`),
-and in `PlaybackInput::lower`, which
-does not and is for inspecting material; the parser rejects every source it
-cannot lower, so a failure there is a compiler bug.
+The Draft checks syntax and source limits as the text changes.
+`check_playback_within(window)` checks document work and placement bounds
+for the requested window. The compiler also checks transforms against the
+destination's tick grid and reserves the work to execute the score.
 
 The live editor uses the JS-target `browser_authoring` adapter to keep this Draft
-on the main thread, independent of AudioContext lifetime. Once the page knows
+in the document worker, independent of AudioContext lifetime. Once the page knows
 the player's audio format, `player_query_window` parses it into the
 scheduler's window and `check_draft_within` gives that window to the Draft, so
 the editor reports oversized sources before Play.

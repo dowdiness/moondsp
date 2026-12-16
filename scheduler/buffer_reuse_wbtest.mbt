@@ -44,13 +44,13 @@ test "ActiveNotes and scheduler scratch buffers reset cleanly and handle voice e
       ),
     ],
   )
-  let snap = PlaybackSnapshot::pattern(doc.lower().looping().unwrap())
+  let snap = PlaybackSnapshot::pattern(doc.lower())
   let output = @moondsp.StereoBuffer::filled(128)
   let left = output.left()
   let right = output.right()
 
   // First run: two simultaneous onsets occupy both voices.
-  sched.accept_playback_snapshot(snap)
+  sched.replace(snap)
   assert_true(sched.render(output=output.mut_view()) is Completed)
   assert_eq(sched.active_note_count(), 2)
 
@@ -88,7 +88,7 @@ test "ActiveNotes and scheduler scratch buffers reset cleanly and handle voice e
   assert_eq(sched.carried_sourced.length(), 0)
   assert_eq(sched.query_events.length(), 0)
 
-  sched.accept_playback_snapshot(snap)
+  sched.replace(snap)
   let replay_output = @moondsp.StereoBuffer::filled(128)
   let replay_left = replay_output.left()
   let replay_right = replay_output.right()

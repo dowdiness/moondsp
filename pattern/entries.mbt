@@ -10,7 +10,7 @@ pub fn[A] Pat::material(self : Pat[A]) -> Pat[A] {
 ///|
 fn[A] Pat::with_scope(self : Pat[A], scope : EntryScope) -> Pat[A] {
   make_pat(
-    self.query_into,
+    self.append,
     self.metadata.period,
     self.body,
     scope,
@@ -172,7 +172,7 @@ fn[A] Pat::address_entries(self : Pat[A], keys : Array[String]) -> Pat[A] {
           Opaque([]) => take()
           Overlay(children) =>
             make_pat(
-              pat.query_into,
+              pat.append,
               pat.metadata.period,
               Overlay(children.map(address)),
               Anonymous,
@@ -181,7 +181,7 @@ fn[A] Pat::address_entries(self : Pat[A], keys : Array[String]) -> Pat[A] {
             )
           Opaque(children) =>
             make_pat(
-              pat.query_into,
+              pat.append,
               pat.metadata.period,
               Opaque(children.map(address)),
               Anonymous,

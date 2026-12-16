@@ -446,3 +446,22 @@ test "extended, slash, and named-pitch chord projection preserves full spans and
   }
   assert_eq(atom_values, ["Abmaj7#11", "Cm9/G", "{C3,Eb3,G3,Bb3,D4}"])
 }
+
+///|
+test "draft signals distinguish an unrepresentable preview from no curves" {
+  let source =
+    #|song(section("a", 1/999983, note("60").gain(saw.fast(0.9999997))),
+    #|     part("p", "a", 1/999979))
+  let draft = @mini.Draft(source)
+  let checked = Ok(draft.signal_graphs(buckets=48)) catch { e => Err(e) }
+  assert_true(checked is Err(Query(TimeOverflow)))
+  let failed = @json.parse(draft_signals(draft))
+  guard failed is Object(fields) else { fail("expected a preview result") }
+  assert_true(fields.get("ok") is Some(False))
+  assert_true(fields.get("message") is Some(String(_)))
+  assert_true(fields.get("graphs") is None)
+  let empty = @json.parse(draft_signals(@mini.Draft("silence()")))
+  guard empty is Object(fields) else { fail("expected a preview result") }
+  assert_true(fields.get("ok") is Some(True))
+  assert_true(fields.get("graphs") is Some(Array([])))
+}

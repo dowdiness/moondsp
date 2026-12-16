@@ -71,21 +71,20 @@ pub struct Song[C] {
 }
 pub fn[C] Song::Song(parts~ : Array[SongPart[C]]) -> Self[C] raise SongBuildError
 pub fn[C] Song::duration(Self[C]) -> @time.Rational
-pub fn[C : SongContent] Song::entries(Self[C]) -> Array[SongEntry[C]]
+pub fn[O] Song::entries(Self[@pattern.PatternSnapshot[@score.ScoreEvent, O]]) -> Array[SongEntry[O]]
 pub fn[C] Song::gap_spans(Self[C]) -> Array[@pattern.TimeSpan]
 pub fn[C, D] Song::map(Self[C], (C) -> D raise?) -> Self[D] raise?
 pub fn[C] Song::occurrences(Self[C]) -> ArrayView[SectionOccurrence[C]]
 
-pub struct SongEntry[C] {
+pub struct SongEntry[O] {
   // private fields
 }
-pub fn[C] SongEntry::body(Self[C]) -> @pattern.Pat[@score.ScoreEvent]
-pub fn[C] SongEntry::content(Self[C]) -> C
-pub fn[C] SongEntry::content_entry(Self[C]) -> Int32
-pub fn[C] SongEntry::end_(Self[C]) -> @time.Rational
-pub fn[C] SongEntry::origin(Self[C]) -> SongEventOrigin
-pub fn[C] SongEntry::placement(Self[C]) -> @pattern.Placement
-pub fn[C] SongEntry::start(Self[C]) -> @time.Rational
+pub fn[O] SongEntry::body(Self[O]) -> @pattern.Pat[@score.ScoreEvent]
+pub fn[O] SongEntry::content(Self[O]) -> @pattern.PlaybackEntry[@score.ScoreEvent, O]
+pub fn[O] SongEntry::end_(Self[O]) -> @time.Rational
+pub fn[O] SongEntry::origin(Self[O]) -> SongEventOrigin
+pub fn[O] SongEntry::placement(Self[O]) -> @pattern.Placement
+pub fn[O] SongEntry::start(Self[O]) -> @time.Rational
 
 #derive(Eq, @debug.Debug)
 pub struct SongEventOrigin {
@@ -107,8 +106,3 @@ pub fn[C] SongPart::at(id~ : @identity.OccurrenceId, start~ : @time.Rational, se
 // Type aliases
 
 // Traits
-pub trait SongContent {
-  fn pat(Self) -> @pattern.Pat[@score.ScoreEvent]
-}
-pub impl SongContent for @pattern.TrackedPatternSnapshot[@score.ScoreEvent]
-pub impl SongContent for @pattern.UntrackedPatternSnapshot[@score.ScoreEvent]

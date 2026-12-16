@@ -38,6 +38,9 @@ fn OfflineRenderer::retime(
 }
 
 ///|
+/// Whether `snapshot` can play at `tempo` from the start: a repeating song's
+/// repetition lasts at least one block, and a finite song's end lies within
+/// the transport. Changes nothing.
 pub fn OfflineRenderer::check_fits(
   self : OfflineRenderer,
   snapshot : PlaybackSnapshot,
@@ -59,12 +62,13 @@ pub fn OfflineRenderer::set_tempo(
   tempo : @transport.Tempo,
 ) -> Unit raise FitError {
   if self.playback_state.latest() is Some(raw) {
-    self.check_fits(PlaybackSnapshot::{ raw, }, tempo)
+    self.check_fits({ raw, }, tempo)
   }
   self.retime(tempo)
 }
 
 ///|
+/// Rewind to the beginning after validating the full proposal.
 pub fn OfflineRenderer::play(
   self : OfflineRenderer,
   snapshot : PlaybackSnapshot,
@@ -74,7 +78,7 @@ pub fn OfflineRenderer::play(
   self.check_fits(snapshot, tempo)
   self.reset_transport()
   self.clock.set_tempo(tempo)
-  self.accept_playback_snapshot(snapshot)
+  self.playback_state.accept(snapshot.raw, self.clock.position())
 }
 
 ///|
@@ -98,7 +102,7 @@ pub fn OfflineRenderer::replace(
   guard self.playback_state.continues_as(snapshot.raw) else {
     raise OfflineEditError::ArrangementChanged
   }
-  self.accept_playback_snapshot(snapshot)
+  self.playback_state.accept(snapshot.raw, self.clock.position())
   self.retime(tempo)
 }
 

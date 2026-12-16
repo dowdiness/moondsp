@@ -921,7 +921,7 @@ pub fn parse_doc(
 pub fn parse_snapshot(
   input : String,
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
-) -> @pattern.UntrackedPatternSnapshot[@score.ScoreEvent] raise SourceProblem {
+) -> @pattern.PatternSnapshot[@score.ScoreEvent, Unit] raise SourceProblem {
   let (doc, layers, construction) = parse_doc_with_layers(input, catalog)
   check_doc_lowerable(doc, layers)
   construction.require_lowerable()

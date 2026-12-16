@@ -23,8 +23,8 @@ between pattern queries and the scheduler:
 ```
 
 - **Upstream consumers**: [`mini/`](../mini/) builds a `Song` from song
-  notation (`parse_song`, `Draft::check_playback_within`); the scheduler and player
-  play it.
+  notation (`parse_song`) and lowers frozen input for inspection.
+  The offline renderer queries the resulting entries.
 - **Downstream dependencies**: [`time/`](../time/) provides `Rational`; [`pattern/`](../pattern/) provides `Pat`,
   `TimeSpan`, and `Placement`; [`identity/`](../identity/)
   provides the ids. `song` has no dependency on DSP buffers, synthesis graphs,
@@ -36,16 +36,15 @@ between pattern queries and the scheduler:
 |---|---|---|
 | **Sections** | `Section[C]`, `SectionLayer[C]` | `Section(id~, length_cycles~, rate?, layers~)`, `SectionLayer(id~, content~)`, `layers`, `rate` |
 | **Songs** | `Song[C]`, `SongPart[C]`, `SectionOccurrence[C]` | `Song(parts~)`, `SongPart(id~, section~)`, `SongPart::at(id~, start~, section~)`, `occurrences`, `duration`, `gap_spans` |
-| **Playback entries** | `SongEntry[C]`, `SongEventOrigin`, `SongContent` | `Song::entries`, `SongEntry::content`, `content_entry`, `placement`, `origin` |
+| **Playback entries** | `SongEntry[O]`, `SongEventOrigin` | `Song::entries`, `SongEntry::content`, `placement`, `origin` |
 | **Errors** | `SectionBuildError`, `SongBuildError`, `NegativeStart` | `NonPositiveLength`, `NonPositiveRate`, `EmptyLayers`, `DuplicateLayer`, `EmptySong`, `DuplicateOccurrence` |
 
 ## Sections
 
 A `Section[C]` is one or more layers of content that play together for
-`length_cycles`. Structure never looks inside `C`; reading a song's playback
-entries requires `C : SongContent`, which untracked snapshots
-(`UntrackedPatternSnapshot[ScoreEvent]`) and tracked snapshots
-(`TrackedPatternSnapshot[ScoreEvent]`) implement (ADR-0021).
+`length_cycles`. Structure is generic over `C`. A song of
+`PatternSnapshot[ScoreEvent, O]` layers can also list its playback entries.
+`O` selects `Unit` for untracked events or `EventOrigin` for tracked ones.
 
 `rate` is content cycles per section cycle and defaults to 1: at `2` the
 layers play twice as fast inside the same length. A section must last, its
@@ -81,17 +80,15 @@ test "lay out parts, with a gap and an overlap" {
 
 ## Playback entries
 
-`entries()` lists the canonical playback entries: every content entry of every
-layer of every occurrence, in song order. Each `SongEntry` has its content, the
-content entry it plays (`content_entry`), the placement of content time on the
-song clock (`placement`: the occurrence start and section rate), its occurrence
-span, and its `SongEventOrigin` — the occurrence, section and layer ids the
-scheduler keys voices and live updates by.
+`entries()` lists every canonical member of each layer in song order.
+`SongEntry::content()` supplies its `PlaybackEntry[ScoreEvent, O]` directly.
+The other accessors describe the occurrence span, the placement from section
+time to song time, and the `SongEventOrigin` identifying the occurrence,
+section and layer.
 
-Tracked content is a type: a `Song[TrackedPatternSnapshot]` holds a tracked
-snapshot in every layer, so querying an entry's content yields events with
-their source origin. Section rate, clipping, placement, and repeating playback
-change event spans without reinterpreting those source-local coordinates.
+A tracked entry preserves its source frame and origin. Section rate,
+clipping, placement and repetition change the event and control clocks
+while preserving source-local coordinates.
 
 ## Package boundary
 

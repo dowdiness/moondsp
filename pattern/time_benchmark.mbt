@@ -119,7 +119,7 @@ test "bench/pattern-time/shift-intersection-identities" (b : @bench.T) {
   b.bench(name="timespan_shift_zero", fn() {
     let mut checksum = 0L
     for span in spans {
-      let shifted = span.shift(zero)
+      let shifted = try! span.shift(zero)
       checksum += shifted.begin.num + shifted.end_.num
     }
     b.keep(checksum)
@@ -127,7 +127,7 @@ test "bench/pattern-time/shift-intersection-identities" (b : @bench.T) {
   b.bench(name="timespan_shift_nonzero", fn() {
     let mut checksum = 0L
     for span in spans {
-      let shifted = span.shift(offset)
+      let shifted = try! span.shift(offset)
       checksum += shifted.begin.num + shifted.end_.num
     }
     b.keep(checksum)
@@ -135,7 +135,7 @@ test "bench/pattern-time/shift-intersection-identities" (b : @bench.T) {
   b.bench(name="event_shift_zero", fn() {
     let mut checksum = 0L
     for event in events {
-      let shifted = event.shift(zero)
+      let shifted = try! event.shift(zero)
       checksum += shifted.part.begin.num
       match shifted.whole {
         Some(whole) => checksum += whole.end_.num
@@ -147,7 +147,7 @@ test "bench/pattern-time/shift-intersection-identities" (b : @bench.T) {
   b.bench(name="event_shift_nonzero", fn() {
     let mut checksum = 0L
     for event in events {
-      let shifted = event.shift(offset)
+      let shifted = try! event.shift(offset)
       checksum += shifted.part.begin.num
       match shifted.whole {
         Some(whole) => checksum += whole.end_.num

@@ -43,9 +43,9 @@ pub fn parse(String, catalog? : @sound.Catalog) -> @pattern.Pat[@score.ScoreEven
 
 pub fn parse_doc(String, catalog? : @sound.Catalog) -> @pattern.PatternDoc[@score.ScoreEvent] raise SourceProblem
 
-pub fn parse_snapshot(String, catalog? : @sound.Catalog) -> @pattern.UntrackedPatternSnapshot[@score.ScoreEvent] raise SourceProblem
+pub fn parse_snapshot(String, catalog? : @sound.Catalog) -> @pattern.PatternSnapshot[@score.ScoreEvent, Unit] raise SourceProblem
 
-pub fn parse_song(String, catalog? : @sound.Catalog) -> ParsedSong[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]] raise SourceProblem
+pub fn parse_song(String, catalog? : @sound.Catalog) -> ParsedSong[@pattern.PatternSnapshot[@score.ScoreEvent, Unit]] raise SourceProblem
 
 pub fn project_notation_nodes(String, String, catalog? : @sound.Catalog) -> @json.Json raise SourceProblem
 
@@ -58,6 +58,7 @@ pub fn vocabulary(catalog? : @sound.Catalog) -> Vocabulary
 pub(all) suberror CaptureError {
   InvalidSource(SourceProblem)
   UnsupportedSong
+  QueryFailed(@pattern.QueryError)
 }
 pub fn CaptureError::to_repr(Self) -> @debug.Repr
 
@@ -70,6 +71,13 @@ pub(all) suberror DraftEditError {
 pub fn DraftEditError::equal(Self, Self) -> Bool
 pub fn DraftEditError::not_equal(Self, Self) -> Bool
 pub fn DraftEditError::to_repr(Self) -> @debug.Repr
+
+pub(all) suberror SignalGraphError {
+  InvalidBucketCount
+  Source(SourceProblem)
+  Query(@pattern.QueryError)
+}
+pub fn SignalGraphError::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror SourceProblem {
@@ -114,8 +122,8 @@ pub struct Call {
 pub impl @json.ToJson for Call
 
 pub(all) enum CompiledMaterial {
-  Pattern(@pattern.TrackedPatternSnapshot[@score.ScoreEvent])
-  Song(@song.Song[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]], Bool)
+  Pattern(@pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin])
+  Song(@song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin]], Bool)
 }
 
 #derive(Eq, @debug.Debug)
@@ -139,7 +147,7 @@ pub fn Draft::extend_catalog(Self, @sound.Catalog) -> Result[DraftState, DraftEd
 pub fn Draft::locate_origin(Self, @pattern.EventOrigin) -> OriginLocation
 pub fn Draft::prepare_playback(Self) -> Result[PlaybackInput, DraftDiagnostic]
 pub fn Draft::reset(Self, String) -> Result[DraftState, DraftEditError]
-pub fn Draft::signal_graphs(Self, buckets~ : Int32) -> Array[SignalGraph]
+pub fn Draft::signal_graphs(Self, buckets~ : Int32) -> Array[SignalGraph] raise SignalGraphError
 pub fn Draft::state(Self) -> DraftState
 pub fn Draft::warnings(Self) -> Array[SourceWarning]
 pub fn Draft::wire_lookup(Self) -> WireLookup
@@ -276,7 +284,7 @@ pub struct PatternSlice {
   bpm : Double
   delay : DelayConfig
   master : MasterConfig
-  onsets : Array[(@time.Rational, @sound.Sound, @pattern.Controls)]
+  onsets : ArrayView[(@time.Rational, @sound.Sound, @pattern.Controls)]
 }
 
 pub struct PlaybackInput {
@@ -327,15 +335,15 @@ pub struct SignalCurve {
   // private fields
 }
 pub fn SignalCurve::first(Self) -> @value.ControlValue
-pub fn SignalCurve::highs(Self) -> Array[@value.ControlValue]
+pub fn SignalCurve::highs(Self) -> ArrayView[@value.ControlValue]
 pub fn SignalCurve::last(Self) -> @value.ControlValue
-pub fn SignalCurve::lows(Self) -> Array[@value.ControlValue]
-pub fn SignalCurve::spans(Self) -> Array[@pattern.TimeSpan]
+pub fn SignalCurve::lows(Self) -> ArrayView[@value.ControlValue]
+pub fn SignalCurve::spans(Self) -> ArrayView[@pattern.TimeSpan]
 
 pub struct SignalGraph {
   // private fields
 }
-pub fn SignalGraph::curves(Self) -> Array[SignalCurve]
+pub fn SignalGraph::curves(Self) -> ArrayView[SignalCurve]
 pub fn SignalGraph::is_song(Self) -> Bool
 pub fn SignalGraph::range(Self) -> SourceRange
 pub fn SignalGraph::window(Self) -> @time.Rational

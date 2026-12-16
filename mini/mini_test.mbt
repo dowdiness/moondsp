@@ -110,9 +110,14 @@ test "parse_snapshot preserves rest timing and source identity" {
     snapshot.pat().entry_period().map(p => p.cycles()) ==
     Some(@time.Rational::from_int(1)),
   )
-  let events = snapshot.query(
-    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
-  )
+  let events = snapshot
+    .pat()
+    .query(
+      @pattern.TimeSpan(
+        @time.Rational::from_int(0),
+        @time.Rational::from_int(1),
+      ),
+    )
   assert_eq(events.length(), 2)
   assert_eq(events[1].whole.unwrap().begin, @time.Rational(1L, 2L))
 }
@@ -176,7 +181,7 @@ test "gate rejects fractions outside zero through one" {
 /// Query a pattern over one cycle [0, 1) and return events.
 fn query_one_cycle(
   pat : @pattern.Pat[@score.ScoreEvent],
-) -> Array[@pattern.Event[@score.ScoreEvent]] {
+) -> Array[@pattern.Event[@score.ScoreEvent]] raise {
   let arc = @pattern.TimeSpan(
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
@@ -336,9 +341,14 @@ test "parse_snapshot lowers mini output through PatternDoc" {
     snapshot.root().value(),
     content="mini:seq:mini:sound:bd:0:mini:sound:sd:0",
   )
-  let events = snapshot.query(
-    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
-  )
+  let events = snapshot
+    .pat()
+    .query(
+      @pattern.TimeSpan(
+        @time.Rational::from_int(0),
+        @time.Rational::from_int(1),
+      ),
+    )
   inspect(events.length(), content="2")
 }
 
@@ -349,9 +359,14 @@ test "parse_snapshot lowers filter resonance through PatternDoc" {
     snapshot.root().value(),
     content="mini:merge_control:mini:merge_control:mini:merge_control:mini:merge_control:mini:sound:bd:0:lpf:200:lpf_resonance:2:hpf:40:hpf_resonance:0.5",
   )
-  let events = snapshot.query(
-    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
-  )
+  let events = snapshot
+    .pat()
+    .query(
+      @pattern.TimeSpan(
+        @time.Rational::from_int(0),
+        @time.Rational::from_int(1),
+      ),
+    )
   inspect(events.length(), content="1")
   assert_eq(drum_of(events[0].value), Some("bd"))
   assert_eq(
@@ -372,9 +387,14 @@ test "parse_snapshot lowers gain and pan methods through PatternDoc" {
     snapshot.root().value(),
     content="mini:merge_control:mini:merge_control:mini:sound:bd:0:gain:0.5:pan:-0.25",
   )
-  let events = snapshot.query(
-    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
-  )
+  let events = snapshot
+    .pat()
+    .query(
+      @pattern.TimeSpan(
+        @time.Rational::from_int(0),
+        @time.Rational::from_int(1),
+      ),
+    )
   inspect(events.length(), content="1")
   assert_true(drum_of(events[0].value) == Some("bd"))
   assert_true(events[0].value.controls.get(Gain) == Some(0.5))
@@ -386,9 +406,14 @@ test "parse_snapshot supports repeated lpf values in PatternDoc" {
   let snapshot = @mini.parse_snapshot(
     "stack(s(\"bd\").lpf(200), s(\"sd\").lpf(200))",
   )
-  let events = snapshot.query(
-    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
-  )
+  let events = snapshot
+    .pat()
+    .query(
+      @pattern.TimeSpan(
+        @time.Rational::from_int(0),
+        @time.Rational::from_int(1),
+      ),
+    )
   inspect(events.length(), content="2")
   assert_true(events[0].value.controls.get(LowpassCutoff) == Some(200.0))
   assert_true(events[1].value.controls.get(LowpassCutoff) == Some(200.0))
@@ -397,9 +422,14 @@ test "parse_snapshot supports repeated lpf values in PatternDoc" {
 ///|
 test "parse_snapshot supports repeated hpf chain in PatternDoc" {
   let snapshot = @mini.parse_snapshot("s(\"bd\").hpf(200).hpf(200)")
-  let events = snapshot.query(
-    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
-  )
+  let events = snapshot
+    .pat()
+    .query(
+      @pattern.TimeSpan(
+        @time.Rational::from_int(0),
+        @time.Rational::from_int(1),
+      ),
+    )
   inspect(events.length(), content="1")
   assert_true(drum_of(events[0].value) == Some("bd"))
   assert_true(events[0].value.controls.get(HighpassCutoff) == Some(200.0))
@@ -410,9 +440,14 @@ test "parse_snapshot supports repeated gain and pan values in PatternDoc" {
   let snapshot = @mini.parse_snapshot(
     "stack(s(\"bd\").gain(0.5).pan(-0.25), s(\"sd\").gain(0.5).pan(-0.25))",
   )
-  let events = snapshot.query(
-    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
-  )
+  let events = snapshot
+    .pat()
+    .query(
+      @pattern.TimeSpan(
+        @time.Rational::from_int(0),
+        @time.Rational::from_int(1),
+      ),
+    )
   inspect(events.length(), content="2")
   for event in events {
     assert_true(event.value.controls.get(Gain) == Some(0.5))
@@ -488,9 +523,14 @@ test "reparsing lpf edit preserves sound atom id" {
     !edited.contains_node(pid("mini:merge_control:mini:sound:bd:0:lpf:200")),
   )
   let snapshot = edited.lower()
-  let events = snapshot.query(
-    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
-  )
+  let events = snapshot
+    .pat()
+    .query(
+      @pattern.TimeSpan(
+        @time.Rational::from_int(0),
+        @time.Rational::from_int(1),
+      ),
+    )
   inspect(events.length(), content="1")
   assert_true(drum_of(events[0].value) == Some("bd"))
   assert_true(events[0].value.controls.get(LowpassCutoff) == Some(300.0))
@@ -508,6 +548,7 @@ test "reparsing gain edit preserves sound atom id" {
   )
   let events = edited
     .lower()
+    .pat()
     .query(
       @pattern.TimeSpan(
         @time.Rational::from_int(0),
@@ -531,6 +572,7 @@ test "reparsing pan edit preserves sound atom id" {
   )
   let events = edited
     .lower()
+    .pat()
     .query(
       @pattern.TimeSpan(
         @time.Rational::from_int(0),
@@ -550,9 +592,14 @@ test "reparsing token replacement preserves unaffected token ids" {
   assert_true(edited.contains_node(pid("mini:sound:cp:0")))
   assert_true(edited.contains_node(pid("mini:sound:hh:0")))
   let snapshot = edited.lower()
-  let events = snapshot.query(
-    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
-  )
+  let events = snapshot
+    .pat()
+    .query(
+      @pattern.TimeSpan(
+        @time.Rational::from_int(0),
+        @time.Rational::from_int(1),
+      ),
+    )
   let saw_cp = for event in events {
     if drum_of(event.value) == Some("cp") {
       break true
@@ -578,7 +625,7 @@ test "reparsing insertion and removal keep surviving token ids" {
 ///|
 fn draft_snapshot(
   draft : @mini.Draft,
-) -> @pattern.TrackedPatternSnapshot[@score.ScoreEvent] raise {
+) -> @pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin] raise {
   let input = match draft.prepare_playback() {
     Ok(input) => input
     Err(diagnostic) => fail(diagnostic.problem().to_string())
@@ -1794,9 +1841,14 @@ test "parse_doc lowers Strudel-style dollar stack lines" {
     #|$: s("bd")
     #|$: note("60")
   let snapshot = @mini.parse_snapshot(input)
-  let events = snapshot.query(
-    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
-  )
+  let events = snapshot
+    .pat()
+    .query(
+      @pattern.TimeSpan(
+        @time.Rational::from_int(0),
+        @time.Rational::from_int(1),
+      ),
+    )
   inspect(
     snapshot.root().value(),
     content="mini:stack:mini:sound:bd:0:mini:note:60:0",
@@ -2449,7 +2501,7 @@ test "unknown names are errors that list their position's names" {
 fn signal_curve_at(
   source : String,
   needle : String,
-) -> (@mini.SignalGraph, @mini.SignalCurve) {
+) -> (@mini.SignalGraph, @mini.SignalCurve) raise {
   let graphs = (try! @mini.Draft(source)).signal_graphs(buckets=16)
   let start = source.find(needle).unwrap()
   guard graphs.search_by(graph => graph.range().start() == start) is Some(index) else {
@@ -2622,11 +2674,16 @@ test "signal graphs place song sections on the song timeline" {
 }
 
 ///|
-test "a draft that does not parse has no signal graphs" {
-  let graphs = (try! @mini.Draft("note(\"C2\").lpf(saw.range(1, 0)")).signal_graphs(
-    buckets=16,
-  )
-  assert_eq(graphs.length(), 0)
+test "signal previews distinguish a valid empty graph from invalid input" {
+  let draft = @mini.Draft("note(\"C2\")")
+  assert_eq(draft.signal_graphs(buckets=16).length(), 0)
+  for buckets in [0, -1, 2147483647] {
+    let result = Ok(draft.signal_graphs(buckets~)) catch { e => Err(e) }
+    assert_true(result is Err(InvalidBucketCount))
+  }
+  let invalid = @mini.Draft("note(\"C2\").lpf(saw.range(1, 0)")
+  let result = Ok(invalid.signal_graphs(buckets=16)) catch { e => Err(e) }
+  assert_true(result is Err(Source(Mistake(_, _))))
 }
 
 ///|
@@ -3051,7 +3108,7 @@ test ".slice() computes exact slice bounds, preserves rests and LFO buses, and r
   )
   let lfo_events = draft_snapshot(lfo_sliced).query(draft_arc())
   assert_eq(lfo_events.length(), 4)
-  assert_true(lfo_events[0].controls().reader(LowpassCutoff) is Some(_))
+  assert_true(lfo_events[0].controls().trace(LowpassCutoff) is Some(_))
 
   // Invalid slice arguments
   for

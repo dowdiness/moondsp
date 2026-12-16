@@ -215,7 +215,7 @@ test "prop: time modifiers preserve the chord's constituent pitch set" {
     "Cm9", "Abmaj7#11", "G7b9#5", "CmMaj9", "Cm6add9", "Cmaj7no5", "Fmaj7/C", "Dbmaj7/C",
     "G/C", "{C3,Eb3,G3,Bb3,D4}", "{48,51,55,58,62}",
   ]
-  @qc.quick_check_fn(
+  @qc.quick_check_fn_error(
     (input : (Int32, Int32, Int32)) => {
       let chord = chords[(input.0 % chords.length()).abs()]
       let repeat = (input.1 % 4).abs() + 1

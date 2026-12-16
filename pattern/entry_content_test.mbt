@@ -87,7 +87,8 @@ test "known time operations track their operation and parameters" {
 
 ///|
 test "grouping and known transforms cannot identify arbitrary code" {
-  let unknown = @pattern.Pat::from_query(@pattern.control(Note, 60.0).query)
+  let source = @pattern.control(Note, 60.0)
+  let unknown = @pattern.Pat::from_query(arc => source.query(arc))
   assert_false(unknown.same_content(unknown))
   let grouped = unknown.material().slow(times(3))
   assert_false(grouped.same_content(grouped))

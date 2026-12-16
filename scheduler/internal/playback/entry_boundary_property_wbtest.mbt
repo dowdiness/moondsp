@@ -37,11 +37,12 @@ test "accepted cuts partition the onset stream regardless of render boundaries" 
           for t = start; t < stop; t = t + size {
             if state.sounding_at(t.to_int64(), 4L) is Some(run) {
               let rows = []
-              run.query_onsets_into(
-                t.to_int64(),
-                4L,
-                (t + size).min(stop).to_int64(),
-                4L,
+              run.query_into(
+                @pattern.TimeSpan(
+                  @time.Rational(t.to_int64(), 4L),
+                  @time.Rational((t + size).min(stop).to_int64(), 4L),
+                ),
+                onsets_only=true,
                 rows,
               )
               for row in rows {

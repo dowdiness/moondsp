@@ -4,7 +4,7 @@ fn loop_keys(text : String) -> (FixedArray[Int32], Array[String]) raise {
   let writer : ScoreWriter = { words: FixedArray::make(4096, -1), used: 0, }
   writer.write_layout(input.resolve())
   guard input.lower() is Pattern(snapshot) else { fail("expected pattern") }
-  let keys = snapshot.playback().entries().map(p => p.entry_key())
+  let keys = snapshot.pat().entries().map(p => p.entry_key())
   assert_eq(writer.words[writer.words[15] + 1], keys.length())
   (writer.words, keys)
 }

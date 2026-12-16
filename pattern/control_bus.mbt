@@ -66,15 +66,14 @@ fn BusBinding::signal(
 }
 
 ///|
-/// `signal` at exact time `num / den`, without building it.
+/// Evaluate the signal at an exact time without building it.
 fn BusBinding::eval(
   self : BusBinding,
   own : ControlMap,
   bus : BusSignal,
-  num : Int64,
-  den : Int64,
-) -> @control.ControlValue {
-  let outer = bus.eval(num, den, false)
+  time : @time.Rational,
+) -> @control.ControlValue raise QueryError {
+  let outer = bus.eval(time, false)
   match own.get(self.key) {
     Some(value) =>
       nested_value(self.key.nesting(), @control.ControlValue(value), outer)
@@ -193,11 +192,11 @@ fn project_controls(
   bindings : FixedArray[BusBinding],
   buses : Array[ControlBus],
   time : @time.Rational,
-) -> ControlMap {
+) -> ControlMap raise QueryError {
   guard bindings.length() > 0 else { return value }
   let values : Map[@control.Control, Double] = Map([])
   for binding in bindings {
-    let v = binding.eval(value, buses[binding.bus].signal, time.num, time.den)
+    let v = binding.eval(value, buses[binding.bus].signal, time)
     if v.get() is Some(bound_value) {
       values[binding.key] = bound_value
     }
@@ -239,9 +238,6 @@ pub struct Controls {
   priv table : Array[ControlBus]
   priv bindings : FixedArray[BusBinding]
   priv placement : Placement
-  /// The material's own clock onto this event's clock: set where playback
-  /// dispatches it (`Controls::on_playback_clock`), then moved with it.
-  priv material : Placement
 }
 
 ///|
@@ -254,7 +250,6 @@ let empty_controls : Controls = {
   table: no_control_buses,
   bindings: no_bus_bindings,
   placement: identity_placement,
-  material: identity_placement,
 }
 
 ///|
@@ -269,7 +264,6 @@ pub fn Controls::fixed(values : ControlMap) -> Controls {
     table: no_control_buses,
     bindings: no_bus_bindings,
     placement: identity_placement,
-    material: identity_placement,
   }
 }
 
@@ -281,7 +275,7 @@ fn Controls::lowered(
   bindings : FixedArray[BusBinding],
   buses : Array[ControlBus],
   onset : @time.Rational,
-) -> Controls {
+) -> Controls raise QueryError {
   if bindings.is_empty() {
     return Controls::fixed(own)
   }
@@ -291,7 +285,6 @@ fn Controls::lowered(
     table: buses,
     bindings,
     placement: identity_placement,
-    material: identity_placement,
   }
 }
 
@@ -302,83 +295,15 @@ pub fn Controls::values(self : Controls) -> ControlMap {
 }
 
 ///|
-/// Checked `Controls::placed`, returning `None` if composing placements
-/// overflows `Int64`.
-pub fn Controls::checked_placed(
+/// Follow the event when a placement moves it.
+pub fn Controls::placed(
   self : Controls,
   placement : Placement,
-) -> Controls? {
+) -> Controls raise QueryError {
   if self.bindings.is_empty() || placement.is_identity() {
-    return Some(self)
-  }
-  guard self.placement.checked_then(placement) is Some(next_placement) &&
-    self.material.checked_then(placement) is Some(next_material) else {
-    return None
-  }
-  Some({ ..self, placement: next_placement, material: next_material, })
-}
-
-///|
-/// Follow the event when `placement` moves it, as `Event::placed` does.
-pub fn Controls::placed(self : Controls, placement : Placement) -> Controls {
-  if self.bindings.is_empty() {
     return self
   }
-  {
-    ..self,
-    placement: self.placement.then(placement),
-    material: self.material.then(placement),
-  }
-}
-
-///|
-/// Checked `Controls::on_playback_clock`, returning `None` on `Int64` overflow.
-fn Controls::checked_on_playback_clock(
-  self : Controls,
-  origin : @time.Rational,
-) -> Controls? {
-  if self.bindings.is_empty() {
-    return Some(self)
-  }
-  if origin.num == 0L && self.material.is_identity() {
-    return Some(self)
-  }
-  let material = Placement(origin~)
-  match self.placement.checked_then(material) {
-    Some(placement) => Some({ ..self, placement, material, })
-    None => None
-  }
-}
-
-///|
-/// Move the controls onto the playback clock of a material whose own clock
-/// starts at `origin`, as playback moves the material's events.
-pub fn Controls::on_playback_clock(
-  self : Controls,
-  origin : @time.Rational,
-) -> Controls {
-  if self.bindings.is_empty() {
-    return self
-  }
-  if origin.num == 0L && self.material.is_identity() {
-    return self
-  }
-  let material = Placement(origin~)
-  { ..self, placement: self.placement.then(material), material, }
-}
-
-///|
-/// Where the clock of the material that dispatched this event starts on the
-/// event's clock: time `t` is material time `(t - material_origin) ×
-/// material_rate`, for a song, song time.
-pub fn Controls::material_origin(self : Controls) -> @time.Rational {
-  self.material.origin
-}
-
-///|
-/// Material cycles per cycle of this event's clock; see `material_origin`.
-pub fn Controls::material_rate(self : Controls) -> @time.Rational {
-  self.material.rate
+  { ..self, placement: self.placement.then(placement), }
 }
 
 ///|
@@ -394,21 +319,11 @@ pub fn Controls::signal_source(
 }
 
 ///|
-/// `signal` on this event's clock.
-fn Controls::place(self : Controls, signal : BusSignal) -> BusSignal {
-  place_signal(signal, self.placement)
-}
-
-///|
-/// `signal` moved as `placement` moves events, as `Event::placed` does.
 fn place_signal(signal : BusSignal, placement : Placement) -> BusSignal {
   if placement.is_identity() {
     signal
   } else {
-    match placement.checked_time_map() {
-      Some(map) => Mapped(map, [signal])
-      None => Absent
-    }
+    Mapped(Affine(placement), [signal])
   }
 }
 
@@ -424,20 +339,19 @@ pub fn Controls::value(
 }
 
 ///|
-/// The bus `key` follows, read at exact time `num / den` (`den > 0`) on this
-/// event's clock. Reading allocates nothing. `None` when `key` follows no bus
-/// or a constant one: the onset value already holds.
-pub fn Controls::reader(
+/// The varying signal for a key on the event clock. A fixed key is fully
+/// described by its onset value. A trace can have real gaps or raise a
+/// query error when its time cannot be represented.
+pub fn Controls::trace(
   self : Controls,
   key : @control.Control,
-) -> ((Int64, Int64) -> @control.ControlValue)? {
+) -> ControlTrace? {
   guard bus_binding_for(self.bindings, key) is Some(binding) else {
     return None
   }
   let signal = binding.signal(self.own, self.table[binding.bus].signal)
   guard !signal.is_constant() else { return None }
-  let placed = self.place(signal)
-  Some((num, den) => placed.eval(num, den, false))
+  Some(ControlTrace(place_signal(signal, self.placement)))
 }
 
 ///|
@@ -447,11 +361,11 @@ priv enum BusSignal {
   Absent
   /// The same value everywhere; never `NaN` (see `BusSignal::of_value`).
   Const(Double)
-  /// A time function `(cycles, before)`, as `PatternDoc::continuous` takes
+  /// A function of `SignalTime`, as `PatternDoc::continuous` takes
   /// it, and the cycles after which it repeats, when it does. A `NaN` result
   /// counts as absent.
-  Continuous((Double, Bool) -> Double, Period?)
-  Once((Double, Bool) -> Double, @time.Rational?)
+  Continuous((SignalTime) -> Double, Period?)
+  Once((SignalTime) -> Double, @time.Rational?)
   /// Subtract entry before the route scales age. Position is unchanged.
   Entered(BusSignal, @time.Rational)
   /// Each piece of the map reads its child (one per slot) at the mapped
@@ -471,261 +385,102 @@ priv enum BusSignal {
 }
 
 ///|
-const I64_MAX : Int64 = 9223372036854775807L
-
-///|
-const I64_MIN : Int64 = -9223372036854775808L
-
-///|
-fn add_i64_overflows(a : Int64, b : Int64) -> Bool {
-  (b > 0L && a > I64_MAX - b) || (b < 0L && a < I64_MIN - b)
-}
-
-///|
-fn sub_i64_overflows(a : Int64, b : Int64) -> Bool {
-  (b > 0L && a < I64_MIN + b) || (b < 0L && a > I64_MAX + b)
-}
-
-///|
-fn mul_i64_overflows(a : Int64, b : Int64) -> Bool {
-  if a == 0L || b == 0L {
-    return false
-  }
-  if (a == -1L && b == I64_MIN) || (b == -1L && a == I64_MIN) {
-    return true
-  }
-  if a > 0L {
-    if b > 0L {
-      a > I64_MAX / b
-    } else {
-      b < I64_MIN / a
-    }
-  } else if b > 0L {
-    a < I64_MIN / b
-  } else {
-    a < I64_MAX / b
-  }
-}
-
-///|
-/// Allocation-free scalar equivalent of `map_signal_time` + `child.eval`:
-/// avoids boxing `Int64?` and `(Int64, Int64)?` on wasm-gc so bus reads stay
-/// allocation-free on every audio block.
-fn eval_mapped_signal(
-  child : BusSignal,
-  num : Int64,
-  den : Int64,
-  an : Int64,
-  ad : Int64,
-  bn : Int64,
-  bd : Int64,
-  child_left : Bool,
-  age : Double,
-  age_left : Bool,
-) -> @control.ControlValue {
-  if den <= 0L || ad <= 0L || bd <= 0L {
-    return @control.ControlValue::absent()
-  }
-  if num == I64_MIN || an == I64_MIN || bn == I64_MIN {
-    return @control.ControlValue::absent()
-  }
-  let mut an = an
-  let mut ad = ad
-  if an != 1L && an != -1L && ad != 1L {
-    let g = gcd(an, ad)
-    an = an / g
-    ad = ad / g
-  }
-  let g1 = gcd(num, ad)
-  let g2 = gcd(an, den)
-  let a1 = num / g1
-  let a2 = an / g2
-  let d1 = den / g2
-  let d2 = ad / g1
-  if mul_i64_overflows(a1, a2) || mul_i64_overflows(d1, d2) {
-    return @control.ControlValue::absent()
-  }
-  let p_num = a1 * a2
-  let p_den = d1 * d2
-  if p_den <= 0L {
-    return @control.ControlValue::absent()
-  }
-  if bn == 0L {
-    if p_num == I64_MIN {
-      return @control.ControlValue::absent()
-    }
-    let g = if p_den == den { 1L } else { gcd(p_num, p_den) }
-    return child.eval_at(p_num / g, p_den / g, child_left, age, age_left)
-  }
-  let mut bn = bn
-  let mut bd = bd
-  if bd != 1L {
-    let g = gcd(bn, bd)
-    bn = bn / g
-    bd = bd / g
-  }
-  let common = gcd(p_den, bd)
-  let p_den_red = p_den / common
-  let bd_red = bd / common
-  if mul_i64_overflows(p_num, bd_red) || mul_i64_overflows(bn, p_den_red) {
-    return @control.ControlValue::absent()
-  }
-  let lhs = p_num * bd_red
-  let rhs = bn * p_den_red
-  if add_i64_overflows(lhs, rhs) {
-    return @control.ControlValue::absent()
-  }
-  let n = lhs + rhs
-  if n == 0L {
-    return child.eval_at(0L, 1L, child_left, age, age_left)
-  }
-  if n == I64_MIN {
-    return @control.ControlValue::absent()
-  }
-  let cancel = gcd(n, common)
-  let n_red = n / cancel
-  let bd_div = bd / cancel
-  if mul_i64_overflows(p_den_red, bd_div) {
-    return @control.ControlValue::absent()
-  }
-  let d_red = p_den_red * bd_div
-  if d_red <= 0L {
-    return @control.ControlValue::absent()
-  }
-  let g = gcd(n_red, d_red)
-  child.eval_at(n_red / g, d_red / g, child_left, age, age_left)
-}
-
-///|
 fn BusSignal::eval(
   self : BusSignal,
-  num : Int64,
-  den : Int64,
-  left : Bool,
-) -> @control.ControlValue {
-  if den <= 0L {
-    return @control.ControlValue::absent()
-  }
-  self.eval_at(num, den, left, num.to_double() / den.to_double(), left)
+  time : @time.Rational,
+  before : Bool,
+) -> @control.ControlValue raise QueryError {
+  let t = position(time)
+  self.eval_at(t, before, t, before)
 }
 
 ///|
-/// The position selects a branch and its side. A one-shot follows elapsed
-/// time along that branch, so reflecting the position does not rewind it.
+/// Reflection changes which side of the position is sampled. It does not
+/// reverse the age of a one-shot. A branch owns only its transformed clocks.
 fn BusSignal::eval_at(
   self : BusSignal,
-  num : Int64,
-  den : Int64,
-  left : Bool,
-  age : Double,
-  age_left : Bool,
-) -> @control.ControlValue {
+  t : @clock_grid.Position,
+  before : Bool,
+  age : @clock_grid.Position,
+  age_before : Bool,
+) -> @control.ControlValue raise QueryError {
   match self {
     Absent => @control.ControlValue::absent()
     Const(value) => @control.ControlValue(value)
-    Continuous(f, _) =>
-      @control.ControlValue(f(num.to_double() / den.to_double(), left))
-    Once(f, _) => @control.ControlValue(f(age, age_left))
+    Continuous(f, _) => @control.ControlValue(f(signal_time(t, before)))
+    Once(f, _) => @control.ControlValue(f(signal_time(age, age_before)))
     Entered(child, entry) => {
-      let elapsed = elapsed_cycles(num, den, entry)
-      child.eval_at(num, den, left, elapsed, age_left)
+      let elapsed = t.copy()
+      guard elapsed.try_shift(entry.num, entry.den, subtract=true) else {
+        raise TimeOverflow
+      }
+      child.eval_at(t, before, elapsed, age_before)
     }
     Mapped(map, children) => {
-      let cycle = match map {
-        Affine(_, _) => 0L
-        MirrorCycles | RotateCycles(_) | Slots(_) => {
-          if time_floor_underflows(num, den, left) {
-            return @control.ControlValue::absent()
-          }
-          time_floor_unchecked(num, den, left)
-        }
+      let cycle = if map is Affine(_) { 0L } else { cycle_at(t, before) }
+      let slot = map.slot_at(t, before)
+      let segment = map.segment_at(cycle, slot)
+      let child = t.copy()
+      segment.convert_position(child, to=Local)
+      let elapsed = if map is Affine(_) {
+        let next = age.copy()
+        segment.convert_position(next, to=Local)
+        next
+      } else {
+        age
       }
-      let slot = map.slot_at(num, den, left, cycle)
-      // child = (an / ad)·(num / den) + bn / bd, reduced before multiplying.
-      let an = map.scale_num()
-      let ad = map.scale_den(slot)
-      let bn = match map {
-        Affine(_, offset) => offset.num
-        MirrorCycles => {
-          if mul_i64_overflows(2L, cycle) {
-            return @control.ControlValue::absent()
-          }
-          let twice = 2L * cycle
-          if add_i64_overflows(twice, 1L) {
-            return @control.ControlValue::absent()
-          }
-          twice + 1L
-        }
-        RotateCycles(n) => rotate_offset_num(cycle, n)
-        Slots(bounds) => {
-          let total = bounds[bounds.length() - 1]
-          let width = bounds[slot + 1] - bounds[slot]
-          let delta = width - total
-          if mul_i64_overflows(cycle, delta) {
-            return @control.ControlValue::absent()
-          }
-          let v = cycle * delta
-          let bound = bounds[slot]
-          if sub_i64_overflows(v, bound) {
-            return @control.ControlValue::absent()
-          }
-          v - bound
-        }
-      }
-      let bd = map.offset_den(slot)
-      // A decreasing map turns a limit from below into one from above.
-      eval_mapped_signal(
-        children[slot],
-        num,
-        den,
-        an,
-        ad,
-        bn,
-        bd,
-        if an < 0L {
-          !left
+      children[slot].eval_at(
+        child,
+        if segment is Reflected(..) {
+          !before
         } else {
-          left
+          before
         },
-        match map {
-          Affine(scale, offset) => age * scale.to_double() + offset.to_double()
-          MirrorCycles | RotateCycles(_) | Slots(_) => age
-        },
-        age_left,
+        elapsed,
+        age_before,
       )
     }
     Every(n, plain, transformed) => {
-      let n = n.count().to_int64()
-      if time_floor_underflows(num, den, left) {
-        return @control.ControlValue::absent()
-      }
-      let cycle = time_floor_unchecked(num, den, left)
-      if (cycle % n + n) % n == 0L {
-        transformed.eval_at(num, den, left, age, age_left)
+      let child = if cycle_at(t, before) % n.count().to_int64() == 0L {
+        transformed
       } else {
-        plain.eval_at(num, den, left, age, age_left)
+        plain
       }
+      child.eval_at(t, before, age, age_before)
     }
     Stack(children) => {
-      let mut value = @control.ControlValue::absent()
-      for child in children {
-        value = child.eval_at(num, den, left, age, age_left).or_else(value)
+      for i = children.length() - 1; i >= 0; i = i - 1 {
+        let value = children[i].eval_at(t, before, age, age_before)
+        if !value.is_absent() {
+          return value
+        }
       }
-      value
+      @control.ControlValue::absent()
     }
     Product(inner, outer) =>
       inner
-      .eval_at(num, den, left, age, age_left)
-      .times(outer.eval_at(num, den, left, age, age_left))
+      .eval_at(t, before, age, age_before)
+      .times(outer.eval_at(t, before, age, age_before))
     Merge(presence, left_signal, right_signal) => {
-      if presence.eval_at(num, den, left, age, age_left).is_absent() {
+      if presence.eval_at(t, before, age, age_before).is_absent() {
         return @control.ControlValue::absent()
       }
-      right_signal
-      .eval_at(num, den, left, age, age_left)
-      .or_else(left_signal.eval_at(num, den, left, age, age_left))
+      let right = right_signal.eval_at(t, before, age, age_before)
+      if right.is_absent() {
+        left_signal.eval_at(t, before, age, age_before)
+      } else {
+        right
+      }
     }
   }
+}
+
+///|
+fn cycle_at(t : @clock_grid.Position, before : Bool) -> Int64 raise QueryError {
+  if before && t.c == -9223372036854775808L && t.num == 0L {
+    raise TimeOverflow
+  }
+  t.cycle(before)
 }
 
 ///|
@@ -782,8 +537,8 @@ pub fn ControlTrace::placed(
 pub fn ControlTrace::value_at(
   self : ControlTrace,
   time : @time.Rational,
-) -> @control.ControlValue {
-  self.signal.eval(time.num, time.den, false)
+) -> @control.ControlValue raise QueryError {
+  self.signal.eval(time, false)
 }
 
 ///|
@@ -791,8 +546,8 @@ pub fn ControlTrace::value_at(
 pub fn ControlTrace::value_before(
   self : ControlTrace,
   time : @time.Rational,
-) -> @control.ControlValue {
-  self.signal.eval(time.num, time.den, true)
+) -> @control.ControlValue raise QueryError {
+  self.signal.eval(time, true)
 }
 
 ///|
@@ -903,10 +658,10 @@ fn BusSignal::signal_span(self : BusSignal) -> SignalSpan {
       }
     Mapped(map, children) =>
       match map {
-        Affine(scale, offset) => {
-          guard scale.num > 0L else { return Unbounded }
+        Affine(at) => {
+          let scale = at.rate.factor
           fn map_end(end : @time.Rational) -> @time.Rational? {
-            end.checked_sub(offset).bind(diff => diff.checked_div(scale))
+            end.checked_div(scale).bind(diff => diff.checked_add(at.origin))
           }
           fn map_period(p : Period) -> Period? {
             p.cycles
@@ -1022,28 +777,20 @@ fn BusSignal::has_once(self : BusSignal) -> Bool {
 }
 
 ///|
-/// A tick near the transport horizon can be smaller than one Double ulp.
-/// Cancel whole cycles and subtract phases before converting the difference.
-fn elapsed_cycles(num : Int64, den : Int64, entry : @time.Rational) -> Double {
-  let h = den / gcd(den, entry.den)
-  if num >= 0L && entry.num >= 0L && h <= I64_MAX / entry.den {
-    let grid = h * entry.den
-    let diff = num % den * (grid / den) - entry.num % entry.den * h
-    let whole = num / den - entry.num / entry.den
-    if whole > 0L && diff < 0L {
-      return (whole - 1L).to_double() +
-        (grid + diff).to_double() / grid.to_double()
-    }
-    return whole.to_double() + diff.to_double() / grid.to_double()
-  }
-  num.to_double() / den.to_double() - entry.to_double()
-}
-
-///|
 fn BusSignal::delayed(self : BusSignal, delay : @time.Rational) -> BusSignal {
   match self {
-    Entered(child, old) => Entered(child, old + delay)
-    _ => if self.has_once() { Entered(self, delay) } else { self }
+    Entered(child, _) =>
+      if delay.num == 0L {
+        child
+      } else {
+        Entered(child, delay)
+      }
+    _ =>
+      if delay.num != 0L && self.has_once() {
+        Entered(self, delay)
+      } else {
+        self
+      }
   }
 }
 
@@ -1057,7 +804,7 @@ fn BusSignal::of_value(value : Double) -> BusSignal {
 }
 
 ///|
-/// This signal through `map`; `None` silences it.
+/// This signal through a time map.
 fn BusSignal::through(self : BusSignal, map : TimeMap) -> BusSignal {
   Mapped(map, [self])
 }
@@ -1200,34 +947,4 @@ fn[A : WithControls] compile_signal(
     | RetriggerControl(_, _, _)
     | MergeValues(_, _) => raise UnsupportedControl(id)
   }
-}
-
-///|
-fn abs_u64(v : Int64) -> UInt64 {
-  if v < 0L {
-    0UL - v.reinterpret_as_uint64()
-  } else {
-    v.reinterpret_as_uint64()
-  }
-}
-
-///|
-fn gcd_u64(a : UInt64, b : UInt64) -> UInt64 {
-  let mut x = a
-  let mut y = b
-  while y != 0UL {
-    let t = y
-    y = x % y
-    x = t
-  }
-  x
-}
-
-///|
-fn gcd(a : Int64, b : Int64) -> Int64 {
-  let g = gcd_u64(abs_u64(a), abs_u64(b))
-  if g > 9223372036854775807UL {
-    abort("Rational: Int64 overflow")
-  }
-  g.reinterpret_as_int64()
 }

@@ -17,51 +17,25 @@ pub struct Event[A] {
 }
 
 ///|
-pub fn[A] Event::shift(self : Event[A], offset : @time.Rational) -> Event[A] {
-  if offset.num == 0L {
-    return self
-  }
-  {
-    whole: match self.whole {
-      Some(whole) => Some(whole.shift(offset))
-      None => None
-    },
-    part: self.part.shift(offset),
-    value: self.value,
-  }
+pub fn[A] Event::shift(
+  self : Event[A],
+  offset : @time.Rational,
+) -> Event[A] raise QueryError {
+  self.placed(Placement(origin=offset))
 }
 
 ///|
-/// Checked `Event::placed`, returning `None` if placing `whole` or `part`
-/// overflows `Int64`.
-pub fn[A] Event::checked_placed(
+/// Move the whole event and its visible fragment together.
+pub fn[A] Event::placed(
   self : Event[A],
   placement : Placement,
-) -> Event[A]? {
-  if placement.is_identity() {
-    return Some(self)
-  }
-  guard placement.checked_span(self.part) is Some(part) else { return None }
-  let whole = match self.whole {
-    Some(whole) =>
-      match placement.checked_span(whole) {
-        Some(placed) => Some(placed)
-        None => return None
-      }
-    None => None
-  }
-  Some({ whole, part, value: self.value, })
-}
-
-///|
-/// This event from a local clock on the outer clock of `placement`.
-pub fn[A] Event::placed(self : Event[A], placement : Placement) -> Event[A] {
+) -> Event[A] raise QueryError {
   if placement.is_identity() {
     return self
   }
   {
-    whole: self.whole.map(whole => placement.span(whole)),
-    part: placement.span(self.part),
+    whole: self.whole.map(whole => placement.to_parent_time(whole)),
+    part: placement.to_parent_time(self.part),
     value: self.value,
   }
 }

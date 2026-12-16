@@ -46,10 +46,11 @@ pub fn OfflineRenderer::queue_pattern_snapshot_effect(
   scope : PatternVoiceScope,
   effect : ActiveVoiceEffect,
   outcome : ActiveVoiceEffectOutcome,
-) -> @moondsp.VoiceStatus {
+) -> @moondsp.VoiceStatus raise FitError {
+  self.check_fits(snapshot, self.tempo())
   let status = self.apply_pattern_voice_effect(scope, effect, outcome)
   guard status is Applied else { return status }
-  self.queue_playback_snapshot(snapshot)
+  self.playback_state.queue(snapshot.raw)
   Applied
 }
 
@@ -62,9 +63,10 @@ pub fn OfflineRenderer::queue_song_snapshot_effect(
   scope : SongVoiceScope,
   effect : ActiveVoiceEffect,
   outcome : ActiveVoiceEffectOutcome,
-) -> @moondsp.VoiceStatus {
+) -> @moondsp.VoiceStatus raise FitError {
+  self.check_fits(snapshot, self.tempo())
   let status = self.apply_song_voice_effect(scope, effect, outcome)
   guard status is Applied else { return status }
-  self.queue_playback_snapshot(snapshot)
+  self.playback_state.queue(snapshot.raw)
   Applied
 }

@@ -4,6 +4,7 @@ pub(all) suberror LoweringError {
   InvalidScore(@notation.SourceProblem)
   InvalidTempo(Double)
   UnsupportedSong
+  QueryFailed(@pattern.QueryError)
   UnsupportedDelay
   UnsupportedSound(@sound.Sound, @time.Rational)
   UnsupportedControl(@control.Control, @time.Rational)
@@ -31,6 +32,7 @@ pub fn lower_drums(
   let pattern = @notation.capture_pattern(source, window) catch {
     InvalidSource(problem) => raise InvalidScore(problem)
     UnsupportedSong => raise UnsupportedSong
+    QueryFailed(error) => raise QueryFailed(error)
   }
   guard pattern.delay == @notation.DelayConfig::default() else {
     raise UnsupportedDelay
@@ -45,7 +47,7 @@ pub fn lower_drums(
     guard sound is Hit(drum) else { raise UnsupportedSound(sound, onset) }
     let values = controls.values()
     for key in control_keys {
-      if values.get(key) is Some(_) || controls.reader(key) is Some(_) {
+      if values.get(key) is Some(_) || controls.trace(key) is Some(_) {
         raise UnsupportedControl(key, onset)
       }
     }

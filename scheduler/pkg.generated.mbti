@@ -50,6 +50,9 @@ pub fn FitError::message(Self) -> String
 pub fn FitError::not_equal(Self, Self) -> Bool
 pub fn FitError::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror InvalidLoopPeriod
+
 pub(all) suberror OfflineEditError {
   Unfit(FitError)
   ArrangementChanged
@@ -63,6 +66,7 @@ pub(all) suberror ReplaceError {
 #derive(Eq, @debug.Debug)
 pub(all) suberror StepCompileError {
   InvalidStepCount
+  QueryFailed(@pattern.QueryError)
   NotOneCycle
   ContinuousEvent
   OffGridOnset(@time.Rational)
@@ -118,7 +122,6 @@ pub struct OfflineRenderer {
   // private fields
 }
 pub fn OfflineRenderer::OfflineRenderer(tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : VoicePools, route~ : (@sound.Sound) -> PoolId, duck_trigger? : PoolId) -> Self raise UnsupportedFormat
-pub fn OfflineRenderer::accept_playback_snapshot(Self, PlaybackSnapshot) -> Unit
 pub fn OfflineRenderer::active_note_count(Self) -> Int32
 pub fn OfflineRenderer::apply_pattern_voice_effect(Self, PatternVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus
 pub fn OfflineRenderer::apply_song_voice_effect(Self, SongVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus
@@ -126,14 +129,14 @@ pub fn OfflineRenderer::bpm(Self) -> Double
 pub fn OfflineRenderer::check_fits(Self, PlaybackSnapshot, @transport.Tempo) -> Unit raise FitError
 pub fn OfflineRenderer::cycle_position(Self) -> Double
 pub fn OfflineRenderer::last_sanitized_count(Self) -> Int32
-pub fn OfflineRenderer::observe_onsets(Self, ((Int64, @pattern.EventWithOrigin[@score.ScoreEvent]) -> Unit)?) -> Unit
+pub fn OfflineRenderer::observe_onsets(Self, ((Int64, @pattern.SnapshotEvent[@score.ScoreEvent, @pattern.EventOrigin]) -> Unit)?) -> Unit
 pub fn OfflineRenderer::observe_signals(Self, ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?) -> Unit
 pub fn OfflineRenderer::play(Self, PlaybackSnapshot, tempo? : @transport.Tempo) -> Unit raise FitError
-pub fn OfflineRenderer::queue_pattern_snapshot_effect(Self, PlaybackSnapshot, PatternVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus
-pub fn OfflineRenderer::queue_playback_snapshot(Self, PlaybackSnapshot) -> Unit
-pub fn OfflineRenderer::queue_song_snapshot_effect(Self, PlaybackSnapshot, SongVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus
+pub fn OfflineRenderer::queue_pattern_snapshot_effect(Self, PlaybackSnapshot, PatternVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus raise FitError
+pub fn OfflineRenderer::queue_playback_snapshot(Self, PlaybackSnapshot) -> Unit raise FitError
+pub fn OfflineRenderer::queue_song_snapshot_effect(Self, PlaybackSnapshot, SongVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus raise FitError
 pub fn OfflineRenderer::rejected_note_count(Self) -> Int32
-pub fn OfflineRenderer::render(Self, output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView) -> @transport.ClockStatus
+pub fn OfflineRenderer::render(Self, output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView) -> @transport.ClockStatus raise @pattern.QueryError
 pub fn OfflineRenderer::replace(Self, PlaybackSnapshot, tempo? : @transport.Tempo) -> Unit raise OfflineEditError
 pub fn OfflineRenderer::reset_transport(Self) -> Unit
 pub fn OfflineRenderer::sample_at(Self, @time.Rational) -> Int64 raise @transport.ClockExhausted
@@ -189,9 +192,9 @@ pub struct PlaybackSnapshot {
 pub fn PlaybackSnapshot::finite_end(Self) -> @time.Rational?
 pub fn PlaybackSnapshot::is_song(Self) -> Bool
 pub fn PlaybackSnapshot::material_count(Self) -> Int32
-pub fn[O : PlaybackOrigin] PlaybackSnapshot::pattern(@pattern.LoopingPattern[@score.ScoreEvent, O]) -> Self
-pub fn PlaybackSnapshot::query(Self, @pattern.TimeSpan) -> Array[@pattern.Event[@score.ScoreEvent]]
-pub fn[C : PlaybackSongContent] PlaybackSnapshot::song(@song.Song[C], repeat? : Bool) -> Self
+pub fn[O] PlaybackSnapshot::pattern(@pattern.PatternSnapshot[@score.ScoreEvent, O]) -> Self raise InvalidLoopPeriod
+pub fn PlaybackSnapshot::query(Self, @pattern.TimeSpan) -> Array[@pattern.Event[@score.ScoreEvent]] raise @pattern.QueryError
+pub fn[O] PlaybackSnapshot::song(@song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]], repeat? : Bool) -> Self
 
 pub struct PoolId {
   // private fields
@@ -249,14 +252,3 @@ pub fn VoicePools::add(Self, @voice.VoicePool[@control.Control]) -> PoolId
 // Type aliases
 
 // Traits
-pub trait PlaybackOrigin {
-  fn pattern_snapshot(@pattern.LoopingPattern[@score.ScoreEvent, Self]) -> PlaybackSnapshot
-}
-pub impl PlaybackOrigin for Unit
-pub impl PlaybackOrigin for @pattern.EventOrigin
-
-pub trait PlaybackSongContent : @song.SongContent {
-  fn song_snapshot(@song.Song[Self], repeat~ : Bool) -> PlaybackSnapshot
-}
-pub impl PlaybackSongContent for @pattern.TrackedPatternSnapshot[@score.ScoreEvent]
-pub impl PlaybackSongContent for @pattern.UntrackedPatternSnapshot[@score.ScoreEvent]

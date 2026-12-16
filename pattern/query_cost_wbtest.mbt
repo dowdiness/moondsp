@@ -151,7 +151,7 @@ fn CostDocBuilder::apply(self : CostDocBuilder, raw : Int32) -> Unit raise {
         PatternDoc::continuous(
           id=self.id(),
           key=Gain,
-          f=(t, _) => t,
+          f=t => t.to_double(),
           signature="ramp",
         )
       } else {
@@ -219,16 +219,14 @@ fn cost_doc(ops : Array[Int32]) -> PatternDoc[ControlMap] raise {
 fn query_cost_holds(doc : PatternDoc[ControlMap]) -> Bool raise {
   let untracked = doc.lower()
   let tracked = doc.lower_tracked()
-  let paths : Array[(TimeSpan) -> Int32] = [
-    arc => untracked.query(arc).length(),
+  let paths : Array[(TimeSpan) -> Int32 raise QueryError] = [
+    arc => untracked.pat().query(arc).length(),
   ]
-  for index in 0..<untracked.entry_sourced.length() {
-    paths.push(arc => {
-      untracked.query_sourced_events_for_entry(index, arc).length()
-    })
+  for entry in untracked.entries() {
+    paths.push(arc => entry.query(arc).length())
   }
-  for index in 0..<tracked.entry_sourced.length() {
-    paths.push(arc => tracked.query_for_entry(index, arc).length())
+  for entry in tracked.entries() {
+    paths.push(arc => entry.query(arc).length())
   }
   for
     width in [
@@ -254,7 +252,7 @@ fn query_cost_holds(doc : PatternDoc[ControlMap]) -> Bool raise {
         // The query's times over their common denominator, as every time
         // derived from both ends is, reaching to the end of their cycle.
         let common = arc.begin.den /
-          gcd(arc.begin.den, arc.end_.den) *
+          @clock_grid.gcd(arc.begin.den, arc.end_.den) *
           arc.end_.den
         let own = ((arc.begin.num.abs() * (common / arc.begin.den)).max(
           arc.end_.num.abs() * (common / arc.end_.den),
@@ -397,7 +395,7 @@ test "chained MergeControl keeps bus count linear and preserves semantics" {
     )
   }
   let snapshot = doc.lower()
-  assert_true(snapshot.buses.length() <= 30)
+  assert_true(snapshot.compiled.buses.length() <= 30)
   let events = snapshot
     .pat()
     .query(TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)))
@@ -421,7 +419,7 @@ test "chained MergeControl keeps bus count linear and preserves semantics" {
     )
   }
   let pan_snap = pan_doc.lower()
-  assert_true(pan_snap.buses.length() <= 30)
+  assert_true(pan_snap.compiled.buses.length() <= 30)
   let pan_events = pan_snap
     .pat()
     .query(TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)))
@@ -473,24 +471,16 @@ test "BusSignal::eval guards Int64 overflow and cancels before multiplying" {
     .slow(id=b.id(), factor=big_scale)
     .slow(id=b.id(), factor=scale16)
   let doc = PatternDoc::merge_control(id=b.id(), left~, right=provider)
-  let events = doc
-    .lower()
-    .pat()
-    .query(TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)))
-  assert_eq(events.length(), 1)
-  // Overflow falls back safely to absent (no Gain override, no panic).
-  assert_eq(events[0].value.get(Gain), None)
-  // Pre-multiplication cancellation keeps exact arithmetic when factors cancel.
-  let identity_sig = BusSignal::Continuous((t, _) => t, None)
+  let arc = TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1))
+  let pattern = doc.lower().pat()
+  let result = Ok(pattern.query(arc)) catch { e => Err(e) }
+  assert_true(result is Err(TimeOverflow))
+  let identity_sig = BusSignal::Continuous(t => t.to_double(), None)
+  let scaled = identity_sig.through(TimeMap::scaled(big_scale.inverse()))
   assert_eq(
-    eval_mapped_signal(
-      identity_sig, 1073741824L, 1L, 1L, 1073741824L, 0L, 1L, false, 1.0, false,
-    ).get(),
+    scaled.eval(@time.Rational(1073741824L, 1L), false).get(),
     Some(1.0),
   )
-  // Direct den == 0L guard never divides by zero.
-  let sig = Mapped(TimeMap::sequence(2), [Const(0.5), Const(0.25)])
-  assert_true(sig.eval(1L, 0L, false).is_absent())
 }
 
 ///|

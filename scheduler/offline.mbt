@@ -31,15 +31,6 @@ fn NoteOnControls::value(
 }
 
 ///|
-fn NoteOnControls::reader(
-  self : NoteOnControls,
-  key : @control.Control,
-) -> ((Int64, Int64) -> @control.ControlValue)? {
-  guard key.follows() else { return None }
-  self.controls.reader(key)
-}
-
-///|
 /// Evaluate arbitrary documents and edit policies offline. Only the
 /// compiled scheduler is reachable from Player.
 pub struct OfflineRenderer {
@@ -59,7 +50,7 @@ pub struct OfflineRenderer {
   priv playback_state : @playback.PlaybackState
   priv mut onset_observer : ((
     Int64,
-    @pattern.EventWithOrigin[@score.ScoreEvent],
+    @pattern.SnapshotEvent[@score.ScoreEvent, @pattern.EventOrigin],
   ) -> Unit)?
   priv following : FollowingVoices
 }
@@ -298,11 +289,14 @@ fn OfflineRenderer::start_note(
     return Exhausted
   }
   controls.held = hold is Held(_)
-  guard pool.note_on(
-      controls,
-      value=NoteOnControls::value,
-      reader=NoteOnControls::reader,
-    )
+  let signals = OfflineSignals(
+    controls.controls,
+    sourced.material_start(),
+    self.signal_observer is Some(_),
+  )
+  guard pool.note_following(controls, value=NoteOnControls::value, signals=_ => {
+      signals.source()
+    })
     is Started(handle) else {
     self.rejected_notes += 1
     return Completed
@@ -312,7 +306,7 @@ fn OfflineRenderer::start_note(
     self.mix.duck_envelope.trigger()
   }
   self.active_notes.push_note(instrument~, handle~, origin~, release~)
-  self.follow_voice(instrument, handle, controls.controls)
+  self.following.attach(instrument, handle, signals)
   if self.onset_observer is Some(report) && sourced.source() is Some(source) {
     report(sample, source)
   }
@@ -346,22 +340,21 @@ fn OfflineRenderer::render_until(
 ///|
 fn OfflineRenderer::process_block(
   self : OfflineRenderer,
-  sample_begin : Int64,
-  num : Int64,
-  den : Int64,
+  arc : @pattern.TimeSpan,
   output : @moondsp.MutStereoView,
   reverb_send : @moondsp.MutStereoView,
   delay_send : @moondsp.MutStereoView,
-) -> @transport.ClockStatus {
-  let sounding = self.playback_state.sounding_at(num, den)
-  self.active_notes.expire_at_sample(self.mix.pools, sample_begin)
-  let sample_end = self.clock.sample()
-  // Voices started earlier follow their buses from this block's start; a
-  // voice starting inside the block begins from its own onset value.
-  for pool in self.mix.pools {
-    pool.update_follows(num, den)
+) -> @transport.ClockStatus raise @pattern.QueryError {
+  let sample_begin = self.clock.sample()
+  let sample_end = sample_begin + self.ctx.block_size().to_int64()
+  let next = self.playback_state.preview(arc.begin)
+  self.query_events.clear()
+  if next is Some(run) && !run.ended() {
+    run.query_into(arc, onsets_only=true, self.query_events)
   }
-  self.observe_followed(num, den, sample_begin)
+  self.active_notes.expire_at_sample(self.mix.pools, sample_begin)
+  self.sample_followers(arc.begin, sample_begin)
+  self.playback_state.commit(next)
   for sourced in self.carried_sourced {
     if self.start_note(sourced, sourced.event().whole.unwrap(), sample_begin)
       is Exhausted {
@@ -370,21 +363,12 @@ fn OfflineRenderer::process_block(
   }
   self.carried_sourced.clear()
   let mut cursor = sample_begin
-  if sounding is Some(run) {
-    let end_pos = self.clock.position()
-    let end_num = end_pos.num
-    let end_den = end_pos.den
-    self.query_events.clear()
-    run.query_onsets_into(num, den, end_num, end_den, self.query_events)
+  if !self.query_events.is_empty() {
     if self.query_events.length() > 1 {
       sort_events_by_onset(self.query_events)
     }
     for sourced in self.query_events {
-      guard sourced.event().whole is Some(whole) &&
-        whole.begin.compare_fraction(num, den) >= 0 &&
-        whole.begin.compare_fraction(end_num, end_den) < 0 else {
-        continue
-      }
+      let whole = sourced.event().whole.unwrap()
       guard @transport.reachable(whole.begin) is Some(begin) else {
         return Exhausted
       }
@@ -407,20 +391,19 @@ fn OfflineRenderer::process_block(
       cursor, sample_end, sample_begin, output, reverb_send, delay_send,
     ),
   )
-  Completed
+  self.clock.advance(self.ctx.block_size().reinterpret_as_uint())
 }
 
 ///|
-/// Render one stereo block from the current playback snapshot into `output`,
-/// optionally writing post-pan, pre-master-gain `reverb_send` and `delay_send`
-/// buses in the same pass. All provided buffers must have at least the block
-/// size with non-overlapping storage.
+/// Evaluate one block, including custom callbacks. A failed query cannot
+/// publish a partial block, consume an edit or advance the clock. Voices
+/// are silenced on failure.
 pub fn OfflineRenderer::render(
   self : OfflineRenderer,
   output~ : @moondsp.MutStereoView,
   reverb_send~ : @moondsp.MutStereoView = @moondsp.MutStereoView::empty(),
   delay_send~ : @moondsp.MutStereoView = @moondsp.MutStereoView::empty(),
-) -> @transport.ClockStatus {
+) -> @transport.ClockStatus raise @pattern.QueryError {
   let mix = self.mix
   let size = self.ctx.block_size()
   mix.clear(output, reverb_send, delay_send)
@@ -430,14 +413,13 @@ pub fn OfflineRenderer::render(
     !mix.pools.any(pool => pool.has_followers()) {
     mix.render_pools_slice(0, size, output, reverb_send, delay_send)
   } else {
-    let sample_begin = self.clock.sample()
-    let pos = self.clock.position()
-    if self.clock.advance(self.ctx.block_size().reinterpret_as_uint())
-      is Exhausted ||
-      self.process_block(
-        sample_begin,
-        pos.num,
-        pos.den,
+    guard self.clock.block_end(self.block_frames) is Some(end_) else {
+      self.clear_voices()
+      return Exhausted
+    }
+    errdefer self.clear_voices()
+    if self.process_block(
+        @pattern.TimeSpan(self.clock.position(), end_),
         output,
         reverb_send,
         delay_send,

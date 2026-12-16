@@ -64,7 +64,7 @@ pub fn[C] ParsedSong::bpm(self : ParsedSong[C]) -> Double? {
 pub fn parse_song(
   input : String,
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
-) -> ParsedSong[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]] raise SourceProblem {
+) -> ParsedSong[@pattern.PatternSnapshot[@score.ScoreEvent, Unit]] raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
   let p = Parser(input, catalog~)
   p.parse_bindings()

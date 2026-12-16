@@ -17,7 +17,7 @@ fn iter_sound_name(value : @score.ScoreEvent) -> String {
 
 ///|
 fn iter_sixteenths(
-  snap : @pattern.TrackedPatternSnapshot[@score.ScoreEvent],
+  snap : @pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin],
   cycle : Int32,
 ) -> Array[(String, Int32)] raise {
   let sixteen = @time.Rational::from_int(16)
@@ -141,22 +141,22 @@ test ".iter(1) is identity, odd divisor .iter(3) rotates by 1/3, and invalid arg
 test ".rev().iter(4) on a sliced recording keeps fixed kick unchanged and retains slices and origins" {
   let source = "s(\"bd ~ bd ~\").gain(0.9) + s(\"piano_c4\").slice(16, \"0 ~ 3 ~ 6 ~ 11 15\").rev().iter(4)"
   let draft = @mini.Draft(source)
-  let pb = draft_snapshot(draft).playback()
-  let placement = @pattern.Placement()
+  let pb = draft_snapshot(draft)
 
   let query_layer_cycle = cycle => {
     let kicks : Array[@time.Rational] = []
     let slices : Array[(@time.Rational, Double, Double, @mini.OriginLocation)] = []
-    for entry_i in 0..<pb.entries().length() {
+    for entry in pb.entries() {
       let buf : Array[
         (String, @time.Rational, Double?, Double?, @mini.OriginLocation),
       ] = []
-      pb.query_tracked_for_entry_into(
-        entry_i,
-        iter_cycle_span(cycle),
-        at=placement,
-        onsets_only=true,
-        (ev, _, controls, tracked) => {
+      let arc = iter_cycle_span(cycle)
+      entry.query_into(
+        arc,
+        onsets=arc,
+        tracked => {
+          let ev = tracked.event()
+          let controls = tracked.controls()
           (
             iter_sound_name(ev.value),
             ev.whole.unwrap().begin - @time.Rational::from_int(cycle),
@@ -236,13 +236,13 @@ test ".iter(n) cycle origin follows song sections, repeats, and Live edits" {
         clipped.begin - entry.start(),
         clipped.end_ - entry.start(),
       )
-      let pb = entry.content().playback()
-      pb.query_for_entry_into(
-        entry.content_entry(),
+      entry
+      .content()
+      .query_into(
         local_arc,
         at=entry.placement(),
-        onsets_only=true,
-        (ev, _, _, _) => iter_sound_name(ev.value),
+        onsets=local_arc,
+        item => iter_sound_name(item.event().value),
         out,
       )
     }
@@ -271,18 +271,16 @@ test ".iter(n) cycle origin follows song sections, repeats, and Live edits" {
 test ".iter(n) whole vs partitioned playback queries preserve order without duplicate wrap starts" {
   // Note spanning wrap point (bd@3 sd) queried over 4 cycles as whole vs 1/7-cycle chunks.
   let draft = @mini.Draft("s(\"bd@3 sd\").iter(4)")
-  let pb = draft_snapshot(draft).playback()
-  let placement = @pattern.Placement()
+  let pb = draft_snapshot(draft)
 
   let collect = arc => {
     let out : Array[(String, @time.Rational, @time.Rational)] = []
-    for entry_i in 0..<pb.entries().length() {
-      pb.query_tracked_for_entry_into(
-        entry_i,
+    for entry in pb.entries() {
+      entry.query_into(
         arc,
-        at=placement,
-        onsets_only=true,
-        (ev, _, _, _) => {
+        onsets=arc,
+        item => {
+          let ev = item.event()
           let w = ev.whole.unwrap()
           (iter_sound_name(ev.value), w.begin, w.end_)
         },

@@ -91,22 +91,15 @@ fn MiniShape::description(self : MiniShape) -> String {
 }
 
 ///|
-/// The shape at cycle position `t`, or with `before`, its limit from below:
-/// a saw approaches its top as each period ends, and a square is still low
-/// just before its midpoint. Allocates nothing.
-fn MiniShape::at(self : MiniShape, t : Double, before : Bool) -> Double {
-  let phase = t - t.floor()
-  let phase = if before && phase == 0.0 { 1.0 } else { phase }
+fn MiniShape::code(self : MiniShape) -> Int32 {
   match self {
-    // `t` counts from the material's entry, so a ramp's end value lasts
-    // through the material's remaining cycles and its notes' release.
-    Ramp => if t <= 0.0 { 0.0 } else if t >= 1.0 { 1.0 } else { t }
-    Sine => 0.5 + 0.5 * @trig.sine_of_turns(phase)
-    Cosine => 0.5 + 0.5 * @trig.cosine_of_turns(phase)
-    Saw => phase
-    Isaw => 1.0 - phase
-    Tri => if phase < 0.5 { 2.0 * phase } else { 2.0 - 2.0 * phase }
-    Square => if phase < 0.5 || (before && phase == 0.5) { 0.0 } else { 1.0 }
+    Ramp => @build.RAMP
+    Sine => @build.SINE
+    Cosine => @build.COSINE
+    Saw => @build.SAW
+    Isaw => @build.ISAW
+    Tri => @build.TRI
+    Square => @build.SQUARE
   }
 }
 
@@ -130,11 +123,24 @@ fn MiniSignal::signature(self : MiniSignal) -> String {
 
 ///|
 /// The signal before its rate, as `PatternDoc::continuous` takes it.
-fn MiniSignal::function(self : MiniSignal) -> (Double, Bool) -> Double {
-  let shape = self.shape
+fn MiniSignal::function(self : MiniSignal) -> (@pattern.SignalTime) -> Double {
+  let shape = self.shape.code()
   let low = self.low
   let span = self.high - self.low
-  (t, before) => low + span * shape.at(t, before)
+  time => {
+    let value = if shape == @build.RAMP {
+      if time.cycle < 0L {
+        0.0
+      } else if time.cycle > 0L {
+        1.0
+      } else {
+        time.phase.to_double()
+      }
+    } else {
+      @build.periodic_value(shape, time.phase.num, time.phase.den, time.before)
+    }
+    low + span * value
+  }
 }
 
 ///|

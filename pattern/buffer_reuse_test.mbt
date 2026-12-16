@@ -1,24 +1,20 @@
 ///|
 fn[O] assert_playback_onsets_filter(
-  pb : @pattern.PlaybackPattern[@pattern.ControlMap, O],
+  pb : @pattern.PatternSnapshot[@pattern.ControlMap, O],
   at : @pattern.Placement,
   sustaining_arc : @pattern.TimeSpan,
   onset_arc : @pattern.TimeSpan,
 ) -> Unit raise {
   let all_sustaining : Array[@pattern.Event[@pattern.ControlMap]] = []
-  pb.query_for_entry_into(
-    0,
-    sustaining_arc,
-    at~,
-    (ev, _, _, _) => ev,
-    all_sustaining,
-  )
-  let expected_sustaining = pb.query_for_entry(0, sustaining_arc, at~, (
-    ev,
-    _,
-    _,
-    _,
-  ) => ev)
+  pb
+  .entry(0)
+  .unwrap()
+  .query_into(sustaining_arc, at~, item => item.event(), all_sustaining)
+  let expected_sustaining = pb
+    .entry(0)
+    .unwrap()
+    .query(sustaining_arc, at~)
+    .map(item => item.event())
   assert_eq(all_sustaining.length(), 1)
   assert_eq(expected_sustaining.length(), 1)
   assert_eq(all_sustaining[0].whole, expected_sustaining[0].whole)
@@ -26,12 +22,14 @@ fn[O] assert_playback_onsets_filter(
   assert_eq(all_sustaining[0].value, expected_sustaining[0].value)
 
   let onsets_sustaining : Array[@pattern.Event[@pattern.ControlMap]] = []
-  pb.query_for_entry_into(
-    0,
+  pb
+  .entry(0)
+  .unwrap()
+  .query_into(
     sustaining_arc,
     at~,
-    onsets_only=true,
-    (ev, _, _, _) => ev,
+    onsets=sustaining_arc,
+    item => item.event(),
     onsets_sustaining,
   )
   assert_eq(onsets_sustaining.length(), 0)
@@ -42,13 +40,14 @@ fn[O] assert_playback_onsets_filter(
     @time.Rational::from_int(0),
     sustaining_arc.end_,
   )
-  pb.query_for_entry_into(
-    0,
+  pb
+  .entry(0)
+  .unwrap()
+  .query_into(
     sustaining_arc,
     at~,
-    onsets_only=true,
-    onset_arc=original_block,
-    (ev, _, _, _) => ev,
+    onsets=original_block,
+    item => item.event(),
     onsets_sustaining,
   )
   assert_eq(onsets_sustaining.map(ev => ev.whole.unwrap().begin), [
@@ -56,12 +55,14 @@ fn[O] assert_playback_onsets_filter(
   ])
 
   let onsets_crossing : Array[@pattern.Event[@pattern.ControlMap]] = []
-  pb.query_for_entry_into(
-    0,
+  pb
+  .entry(0)
+  .unwrap()
+  .query_into(
     onset_arc,
     at~,
-    onsets_only=true,
-    (ev, _, _, _) => ev,
+    onsets=onset_arc,
+    item => item.event(),
     onsets_crossing,
   )
   assert_eq(onsets_crossing.length(), 1)
@@ -73,7 +74,7 @@ fn[O] assert_playback_onsets_filter(
 
 ///|
 fn[O] assert_doc_playback_matches(
-  pb : @pattern.PlaybackPattern[@pattern.ControlMap, O],
+  pb : @pattern.PatternSnapshot[@pattern.ControlMap, O],
   arcs : Array[@pattern.TimeSpan],
   at : @pattern.Placement,
 ) -> Unit raise {
@@ -83,8 +84,12 @@ fn[O] assert_doc_playback_matches(
   for arc in arcs {
     for idx in 0..<entry_count {
       out.clear()
-      pb.query_for_entry_into(idx, arc, at~, (ev, _, _, _) => ev, out)
-      let expected = pb.query_for_entry(idx, arc, at~, (ev, _, _, _) => ev)
+      pb.entry(idx).unwrap().query_into(arc, at~, item => item.event(), out)
+      let expected = pb
+        .entry(idx)
+        .unwrap()
+        .query(arc, at~)
+        .map(item => item.event())
       assert_events_eq(out, expected)
     }
   }
@@ -92,35 +97,46 @@ fn[O] assert_doc_playback_matches(
 
 ///|
 fn[O] assert_reentrant_playback(
-  pb : @pattern.PlaybackPattern[@pattern.ControlMap, O],
+  pb : @pattern.PatternSnapshot[@pattern.ControlMap, O],
   arc : @pattern.TimeSpan,
   at : @pattern.Placement,
 ) -> Unit raise {
-  let expected_outer = pb.query_for_entry(0, arc, at~, (ev, _, _, _) => ev)
-  let expected_inner = pb.query_for_entry(1, arc, at~, (ev, _, _, _) => ev)
+  let outer = pb.entry(0).unwrap()
+  let expected_outer = outer.query(arc, at~).map(item => item.event())
+  let expected_inner = pb
+    .entry(1)
+    .unwrap()
+    .query(arc, at~)
+    .map(item => item.event())
   assert_eq(expected_outer.length(), 3)
   assert_eq(expected_inner.length(), 2)
   let outer_out : Array[@pattern.Event[@pattern.ControlMap]] = []
   let inner_counts : Array[Int32] = []
   let inner_buf : Array[@pattern.Event[@pattern.ControlMap]] = []
-  pb.query_for_entry_into(
-    0,
+  outer.query_into(
     arc,
     at~,
-    (ev, _, _, _) => {
+    item => {
+      let ev = item.event()
       inner_buf.clear()
-      pb.query_for_entry_into(1, arc, at~, (iev, _, _, _) => iev, inner_buf)
+      try! outer.query_into(arc, at~, inner => inner.event(), inner_buf)
+      inner_counts.push(inner_buf.length())
+      inner_buf.clear()
+      try! pb
+      .entry(1)
+      .unwrap()
+      .query_into(arc, at~, item => item.event(), inner_buf)
       inner_counts.push(inner_buf.length())
       ev
     },
     outer_out,
   )
   assert_events_eq(outer_out, expected_outer)
-  assert_eq(inner_counts, [2, 2, 2])
+  assert_eq(inner_counts, [3, 2, 3, 2, 3, 2])
 }
 
 ///|
-test "PlaybackPattern::query_for_entry_into matches query_for_entry and filters onsets_only" {
+test "PlaybackEntry::query_into matches query and filters onsets" {
   let epoch = @identity.SourceEpoch::SourceEpoch(1L)
   let a = @pattern.PatternDoc::control_atom(
     id=@identity.PatternNodeId::from_string("a"),
@@ -139,7 +155,7 @@ test "PlaybackPattern::query_for_entry_into matches query_for_entry and filters 
     docs=[a, b],
   )
   let tracked = seq.lower_tracked()
-  let untracked = tracked.as_snapshot()
+  let untracked = tracked.without_origins()
   let at = @pattern.Placement()
   // Mid-event arc [1/8, 1/4): event `a` is sustaining (whole = [0, 1/2)), no onset.
   let sustaining_arc = @pattern.TimeSpan(
@@ -151,24 +167,16 @@ test "PlaybackPattern::query_for_entry_into matches query_for_entry and filters 
     @time.Rational(3L, 8L),
     @time.Rational(5L, 8L),
   )
-  let tracked_pb = tracked.playback()
-  assert_playback_onsets_filter(tracked_pb, at, sustaining_arc, onset_arc)
-  assert_playback_onsets_filter(
-    untracked.playback(),
-    at,
-    sustaining_arc,
-    onset_arc,
-  )
-  // Tracked query_tracked_for_entry_into delivers EventWithOrigin directly (no Option).
-  let tracked_onsets : Array[@pattern.EventWithOrigin[@pattern.ControlMap]] = []
-  tracked_pb.query_tracked_for_entry_into(
-    0,
-    onset_arc,
-    at~,
-    onsets_only=true,
-    (_, _, _, src) => src,
-    tracked_onsets,
-  )
+  assert_playback_onsets_filter(tracked, at, sustaining_arc, onset_arc)
+  assert_playback_onsets_filter(untracked, at, sustaining_arc, onset_arc)
+  // A tracked entry always delivers an exact origin.
+  let tracked_onsets : Array[
+    @pattern.SnapshotEvent[@pattern.ControlMap, @pattern.EventOrigin],
+  ] = []
+  tracked
+  .entry(0)
+  .unwrap()
+  .query_into(onset_arc, at~, onsets=onset_arc, item => item, tracked_onsets)
   assert_eq(tracked_onsets.length(), 1)
   assert_eq(
     tracked_onsets[0].origin().atom(),
@@ -259,7 +267,7 @@ test "Pat::query_into matches Pat::query across complex nested combinators and b
     @pattern.control(@control.Control::Gain, 0.9),
   ]).select_control(@control.Control::Note, value=48.0)
   let cont = @pattern.continuous(@control.Control::LowpassCutoff, t => {
-    200.0 + t * 100.0
+    200.0 + t.to_double() * 100.0
   })
 
   let complex = @pattern.stack([
@@ -305,7 +313,7 @@ test "Pat::query_into matches Pat::query across complex nested combinators and b
 }
 
 ///|
-test "Pat::query_into and PlaybackPattern::query_for_entry_into match query across PatternDoc with buses and merges" {
+test "Pat::query_into and PlaybackEntry::query_into match query across PatternDoc with buses and merges" {
   let epoch = @identity.SourceEpoch::SourceEpoch(3L)
   let pid = s => @identity.PatternNodeId::from_string(s)
   let atom = (s : String, serial : Int64, key : @control.Control, val : Double) => {
@@ -335,7 +343,7 @@ test "Pat::query_into and PlaybackPattern::query_for_entry_into match query acro
   let lpf_bus = @pattern.PatternDoc::continuous(
     id=pid("lpf"),
     key=@control.Control::LowpassCutoff,
-    f=(t, _before) => 400.0 + (t - t.floor()) * 2000.0,
+    f=t => 400.0 + t.phase.to_double() * 2000.0,
     signature="ramp_lpf",
     period=Some(@pattern.Period::one()),
     source=Some(@identity.SourceAtomId::SourceAtomId(epoch, 10L)),
@@ -343,7 +351,7 @@ test "Pat::query_into and PlaybackPattern::query_for_entry_into match query acro
   let gain_bus = @pattern.PatternDoc::once(
     id=pid("gain_once"),
     key=@control.Control::Gain,
-    f=(t, _before) => if t < 1.0 { 0.2 + 0.6 * t } else { 0.8 },
+    f=t => if t.cycle < 1L { 0.2 + 0.6 * t.to_double() } else { 0.8 },
     signature="fade_in",
     source=Some(@identity.SourceAtomId::SourceAtomId(epoch, 11L)),
   )
@@ -401,8 +409,8 @@ test "Pat::query_into and PlaybackPattern::query_for_entry_into match query acro
   }
 
   let at = @pattern.Placement()
-  assert_doc_playback_matches(tracked.playback(), arcs, at)
-  assert_doc_playback_matches(untracked.playback(), arcs, at)
+  assert_doc_playback_matches(tracked, arcs, at)
+  assert_doc_playback_matches(untracked, arcs, at)
 }
 
 ///|
@@ -432,8 +440,8 @@ test "Shared DAG nodes and re-entrant queries preserve per-node scratch frames" 
     assert_events_eq(buf, dag.query(arc))
   }
 
-  // 2. True re-entrancy into PlaybackPattern::query_for_entry_into (Untracked & Tracked):
-  // `each` queries another entry on the SAME PlaybackPattern while iterating `scratch`.
+  // 2. True re-entrancy into PlaybackEntry::query_into (Untracked & Tracked):
+  // `each` queries another entry on the SAME snapshot while iterating `scratch`.
   let epoch = @identity.SourceEpoch::SourceEpoch(9L)
   let pid = s => @identity.PatternNodeId::from_string(s)
   let atom = (s : String, serial : Int64, key : @control.Control, val : Double) => {
@@ -458,8 +466,8 @@ test "Shared DAG nodes and re-entrant queries preserve per-node scratch frames" 
   ])
   let arc = @pattern.TimeSpan(@time.Rational(0L, 1L), @time.Rational(1L, 1L))
   let at = @pattern.Placement()
-  assert_reentrant_playback(root.lower().playback(), arc, at)
-  assert_reentrant_playback(root.lower_tracked().playback(), arc, at)
+  assert_reentrant_playback(root.lower(), arc, at)
+  assert_reentrant_playback(root.lower_tracked(), arc, at)
 
   // 3. True re-entrancy into merge_control_kernel (via Pat::from_query).
   let outer_ref : Ref[@pattern.Pat[@pattern.ControlMap]?] = { val: None, }

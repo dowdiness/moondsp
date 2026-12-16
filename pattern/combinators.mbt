@@ -82,7 +82,7 @@ pub fn[A] stack(pats : Array[Pat[A]]) -> Pat[A] {
     return normalized[0]
   }
   make_pat(
-    fn(arc, out) {
+    (arc, out) => {
       for pat in normalized {
         pat.query_into(arc, out)
       }
@@ -123,7 +123,7 @@ fn[A] Pat::filter_map_known(
   let children = self.transform_children(p => p.filter_map_known(f, signature))
   let change = if signature == "" { "" } else { "filter:" + signature }
   make_pat(
-    fn(arc, out) {
+    (arc, out) => {
       let base = out.length()
       inner.query_into(arc, out)
       let mut write = base
@@ -165,7 +165,7 @@ fn[A, B] Pat::filter_map_payload(
   let change = if signature == "" { "" } else { "filter:" + signature }
   let scratch : Array[Event[A]] = []
   make_pat(
-    fn(arc, out) {
+    (arc, out) => {
       let base = scratch.length()
       inner.query_into(arc, scratch)
       let end = scratch.length()
@@ -232,7 +232,7 @@ pub fn[A] Pat::ply(self : Pat[A], count : PlyCount) -> Pat[A] {
   let children = self.transform_children(p => p.ply(count))
   let scratch : Array[Event[A]] = []
   make_pat(
-    fn(arc, out) {
+    (arc, out) => {
       let base = scratch.length()
       defer scratch.truncate(base)
       inner.query_into(arc, scratch)
@@ -243,12 +243,12 @@ pub fn[A] Pat::ply(self : Pat[A], count : PlyCount) -> Pat[A] {
         }
         guard whole.end_.checked_sub(whole.begin) is Some(duration) &&
           duration.checked_div(n_rat) is Some(step) else {
-          continue
+          raise TimeOverflow
         }
         let (k_start, first_begin) = if ev.part.begin > whole.begin {
           guard ev.part.begin.checked_sub(whole.begin) is Some(offset) &&
             offset.checked_div(step) is Some(ratio) else {
-            continue
+            raise TimeOverflow
           }
           let k0 = ratio.floor()
           if k0 >= n.to_int64() {
@@ -257,7 +257,7 @@ pub fn[A] Pat::ply(self : Pat[A], count : PlyCount) -> Pat[A] {
           let k_idx = k0.to_int().max(0)
           guard step.checked_mul(@time.Rational::from_int(k_idx)) is Some(shift) &&
             whole.begin.checked_add(shift) is Some(sb) else {
-            continue
+            raise TimeOverflow
           }
           (k_idx, sb)
         } else {
@@ -268,7 +268,9 @@ pub fn[A] Pat::ply(self : Pat[A], count : PlyCount) -> Pat[A] {
           let sub_end = if k == n - 1 {
             whole.end_
           } else {
-            guard sub_begin.checked_add(step) is Some(next) else { break }
+            guard sub_begin.checked_add(step) is Some(next) else {
+              raise TimeOverflow
+            }
             next
           }
           let sub_whole = TimeSpan(sub_begin, sub_end)
@@ -320,7 +322,7 @@ pub fn[A] Pat::degrade_by(
     pattern_member.degrade_by(p, seed~)
   })
   make_pat(
-    fn(arc, out) {
+    (arc, out) => {
       let base = out.length()
       inner.query_into(arc, out)
       let mut write = base
@@ -373,12 +375,9 @@ fn[A] every_branch(
   }
   let n64 = n.count().to_int64()
   make_pat(
-    fn(arc, out) {
+    (arc, out) => {
       let mut cycle = arc.begin.floor()
       while arc.end_.compare_fraction(cycle, 1L) > 0 {
-        if add_i64_overflows(cycle, 1L) {
-          break
-        }
         let next_cycle = cycle + 1L
         let cycle_arc = TimeSpan(
           @time.Rational(cycle, 1L),

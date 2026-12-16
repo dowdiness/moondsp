@@ -221,7 +221,7 @@ test "PatternDoc::iter shifts continuous control buses consistently with events"
   let ramp = @pattern.PatternDoc::continuous(
     id=id("ramp"),
     key=Gain,
-    f=(t, _) => t - t.floor(),
+    f=t => t.phase.to_double(),
     signature="ramp",
   )
   let merged = @pattern.PatternDoc::merge_control(
@@ -234,12 +234,14 @@ test "PatternDoc::iter shifts continuous control buses consistently with events"
   // On cycle c, the first onset at t = c maps to child time c + (c mod 4)/4,
   // so the continuous ramp bus shifts in lockstep with the rotated events.
   for (cycle, expected) in [(0, 0.0), (1, 0.25), (2, 0.5), (3, 0.75), (4, 0.0)] {
-    let evs = snap.query(
-      @pattern.TimeSpan(
-        @time.Rational::from_int(cycle),
-        @time.Rational::from_int(cycle + 1),
-      ),
-    )
+    let evs = snap
+      .pat()
+      .query(
+        @pattern.TimeSpan(
+          @time.Rational::from_int(cycle),
+          @time.Rational::from_int(cycle + 1),
+        ),
+      )
     assert_eq(evs.length(), 4)
     let gain = evs[0].value.get(Gain).unwrap()
     assert_true((gain - expected).abs() < 1.0e-12)

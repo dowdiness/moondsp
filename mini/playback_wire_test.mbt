@@ -10,7 +10,7 @@ fn wire_test_input(text : String) -> @mini.PlaybackInput raise {
 ///|
 fn wire_test_snapshot(
   input : @mini.PlaybackInput,
-) -> @pattern.TrackedPatternSnapshot[@score.ScoreEvent] raise {
+) -> @pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin] raise {
   guard input.lower() is Pattern(snapshot) else {
     fail("expected tracked pattern")
   }

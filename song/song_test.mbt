@@ -47,7 +47,7 @@ fn lid(value : String) -> @identity.SectionLayerId {
 fn untracked(
   name : String,
   midi : Double,
-) -> @pattern.UntrackedPatternSnapshot[@score.ScoreEvent] {
+) -> @pattern.PatternSnapshot[@score.ScoreEvent, Unit] {
   let sound = @sound.Sound::Note(@sound.Instrument::default(), pitch=midi)
   @pattern.PatternDoc::atom(
     id=@identity.PatternNodeId::from_string(name),
@@ -62,7 +62,7 @@ fn untracked(
 fn tracked(
   name : String,
   midi : Double,
-) -> @pattern.TrackedPatternSnapshot[@score.ScoreEvent] {
+) -> @pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin] {
   @pattern.PatternDoc::atom(
     id=@identity.PatternNodeId::from_string(name),
     source_atom=@identity.SourceAtomId(@identity.SourceEpoch(7000L), 1L),
@@ -152,9 +152,7 @@ test "an explicit start leaves a gap, and the song lasts to its latest end" {
 ///|
 test "a song needs a part, and its parts distinct ids" {
   let one = section("one", cycles(1), untracked("one", 60.0))
-  let none : Array[
-    SongPart[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]],
-  ] = []
+  let none : Array[SongPart[@pattern.PatternSnapshot[@score.ScoreEvent, Unit]]] = []
   let empty = try Song(parts=none) catch {
     error => Some(error)
   } noraise {
@@ -246,21 +244,16 @@ priv struct SongTestEvent {
 
 ///|
 fn query(
-  entries : ArrayView[
-    @song.SongEntry[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]],
-  ],
+  entries : ArrayView[@song.SongEntry[@pattern.EventOrigin]],
   arc : @pattern.TimeSpan,
-) -> Array[SongTestEvent] {
+) -> Array[SongTestEvent] raise @pattern.QueryError {
   let result : Array[SongTestEvent] = []
   for entry in entries {
     guard span(entry.start(), entry.end_()).intersect(arc) is Some(arc) else {
       continue
     }
     let placement = entry.placement()
-    for
-      event in entry
-      .content()
-      .query_for_entry(entry.content_entry(), placement.local_span(arc)) {
+    for event in entry.content().query(placement.to_local_time(arc)) {
       result.push({
         origin: entry.origin(),
         source: event.origin(),
@@ -361,7 +354,7 @@ test "song events read their buses on the song clock" {
     right=@pattern.PatternDoc::continuous(
       id=id("ramp"),
       key=LowpassCutoff,
-      f=(t, _) => 100.0 * t,
+      f=t => 100.0 * t.to_double(),
       signature="100t",
     ),
   ).lower_tracked()
@@ -377,13 +370,19 @@ test "song events read their buses on the song clock" {
     span(rat(13L, 4L), rat(7L, 2L)),
   )
   @debug.assert_eq(events.length(), 1)
-  let reader = events[0].controls.reader(LowpassCutoff).unwrap()
+  let reader = events[0].controls.trace(LowpassCutoff).unwrap()
   // (3.25 - 3) × 2 = 0.5 and (3.4 - 3) × 2 = 0.8.
-  @debug.assert_eq("\{reader(13L, 4L)} \{reader(17L, 5L)}", "50 80")
+  @debug.assert_eq(
+    "\{reader.value_at(@time.Rational(13L, 4L))} \{reader.value_at(@time.Rational(17L, 5L))}",
+    "50 80",
+  )
   // An entry that starts the song at playback time 1 adds 1, after the rate.
   let entry = @pattern.Placement(origin=cycles(1))
-  let placed = events[0].controls.placed(entry).reader(LowpassCutoff).unwrap()
-  @debug.assert_eq("\{placed(17L, 4L)} \{placed(22L, 5L)}", "50 80")
+  let placed = events[0].controls.placed(entry).trace(LowpassCutoff).unwrap()
+  @debug.assert_eq(
+    "\{placed.value_at(@time.Rational(17L, 4L))} \{placed.value_at(@time.Rational(22L, 5L))}",
+    "50 80",
+  )
   @debug.assert_eq(
     events[0].event.placed(entry).part,
     span(rat(17L, 4L), rat(9L, 2L)),

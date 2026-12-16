@@ -132,7 +132,7 @@ test "named document events retain distinct references and their shared definiti
     "let phrase = note(\"60\").slow(3); stack(phrase,phrase)",
   )
   let snapshot = doc.lower()
-  let events = snapshot.query_sourced_events(song_span(0L, 1L, 3L, 1L))
+  let events = snapshot.query(song_span(0L, 1L, 3L, 1L))
   @debug.assert_eq(events.length(), 2)
   let first = events[0].pattern_nodes()
   let second = events[1].pattern_nodes()
@@ -296,18 +296,22 @@ test "exponential let DAG is rejected before lowering in parse, parse_snapshot, 
 ///|
 test "Draft::signal_graphs rejects exponential let DAGs without lowering" {
   // 25-step DAGs with and without signals (for both patterns and songs) must
-  // return empty graphs immediately instead of bypassing doc_lowerable and
-  // exploding during lower_tracked().
+  // never expand beyond the lowering budget. A source without signals
+  // can bypass lowering entirely.
   for base in ["note(\"C2\").lpf(sine.range(200, 1200))", "s(\"bd\")"] {
     let (defs, root) = exponential_let_dag_bindings(25, base)
     let pattern_source = "\{defs}\{root}"
     let song_source = "\{defs}song(section(\"sec\", 1, \{root}), part(\"p\", \"sec\"))"
 
-    let pattern_draft = @mini.Draft(pattern_source)
-    assert_eq(pattern_draft.signal_graphs(buckets=16).length(), 0)
-
-    let song_draft = @mini.Draft(song_source)
-    assert_eq(song_draft.signal_graphs(buckets=16).length(), 0)
+    for source in [pattern_source, song_source] {
+      let draft = @mini.Draft(source)
+      let result = Ok(draft.signal_graphs(buckets=16)) catch { e => Err(e) }
+      if base.contains("sine") {
+        assert_true(result is Err(Source(OverLimit(_))))
+      } else {
+        assert_true(result is Ok([]))
+      }
+    }
   }
 
   // A small legitimate let DAG with a signal still produces its signal graph.

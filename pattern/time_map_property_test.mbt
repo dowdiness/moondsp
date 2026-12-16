@@ -27,7 +27,7 @@ let tm_rate : @time.Rational = @time.Rational(5L, 7L)
 
 ///|
 fn tm_placement() -> @pattern.Placement {
-  @pattern.Placement(origin=tm_origin, rate=tm_rate)
+  @pattern.Placement(origin=tm_origin, rate=try! @pattern.TimeScale(tm_rate))
 }
 
 ///|
@@ -200,24 +200,20 @@ fn tm_apply(pat : @pattern.Pat[Int32], op : TimeOp) -> @pattern.Pat[Int32] {
 /// The events over `[begin, 4)`, queried as two arcs split at `split`, so
 /// both queries start mid-cycle; with `placed`, through the placement.
 fn[A] tm_query(
-  query : (@pattern.TimeSpan) -> Array[@pattern.Event[A]],
+  query : (@pattern.TimeSpan) -> Array[@pattern.Event[A]] raise @pattern.QueryError,
   begin : @time.Rational,
   split : @time.Rational,
   placed : Bool,
-) -> Array[@pattern.Event[A]] {
+) -> Array[@pattern.Event[A]] raise @pattern.QueryError {
   let end_ = tm_r(4L, 1L)
-  [@pattern.TimeSpan(begin, split), @pattern.TimeSpan(split, end_)]
-  .iter()
-  .flat_map(arc => {
-    if placed {
-      query(tm_placement().local_span(arc))
-      .map(event => event.placed(tm_placement()))
-      .iter()
-    } else {
-      query(arc).iter()
+  let result = []
+  for arc in [@pattern.TimeSpan(begin, split), @pattern.TimeSpan(split, end_)] {
+    let child_arc = if placed { tm_placement().to_local_time(arc) } else { arc }
+    for event in query(child_arc) {
+      result.push(if placed { event.placed(tm_placement()) } else { event })
     }
-  })
-  .collect()
+  }
+  result
 }
 
 ///|
@@ -279,8 +275,8 @@ test "time transforms place events where the reference map does" {
 
 ///|
 /// A signal that reads its own time.
-fn tm_time(t : Double, _before : Bool) -> Double {
-  t
+fn tm_time(t : @pattern.SignalTime) -> Double {
+  t.to_double()
 }
 
 ///|
@@ -365,15 +361,15 @@ test "time transforms move bus signals where the reference map does" {
     let snapshot = doc.lower()
     let (begin, split) = random.bounds()
     let events = tm_query(
-      arc => snapshot.query_sourced_events(arc).map(e => e.event()),
+      arc => snapshot.query(arc).map(e => e.event()),
       begin,
       split,
       placed,
     )
     let onset = snapshot
-      .query_sourced_events(
+      .query(
         if placed {
-          tm_placement().local_span(@pattern.TimeSpan(begin, tm_r(4L, 1L)))
+          tm_placement().to_local_time(@pattern.TimeSpan(begin, tm_r(4L, 1L)))
         } else {
           @pattern.TimeSpan(begin, tm_r(4L, 1L))
         },
@@ -404,12 +400,12 @@ test "time transforms move bus signals where the reference map does" {
         (ops, placed, event.part, expected(event.part.begin)),
       )
     }
-    guard controls.reader(Gain) is Some(read) else {
+    guard controls.trace(Gain) is Some(read) else {
       fail("no gain bus for \{@debug.to_string(ops)}")
     }
     for t in times {
       @debug.assert_eq(
-        (ops, wrap_provider, placed, t, read(t.num, t.den).get()),
+        (ops, wrap_provider, placed, t, read.value_at(t).get()),
         (ops, wrap_provider, placed, t, expected(t)),
       )
     }

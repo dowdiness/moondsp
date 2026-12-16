@@ -1,39 +1,9 @@
 ///|
-priv trait Entry {
-  fn overlaps_fraction(Self, Int64, Int64, Int64, Int64) -> Bool
-  fn clip(Self, @pattern.TimeSpan) -> @pattern.TimeSpan
-  fn query_sourced_into(
-    Self,
-    @pattern.TimeSpan,
-    Bool,
-    Array[PlaybackSourcedEvent],
-  ) -> Unit
-}
-
-///|
-priv enum PlaybackSource {
-  Untracked(@pattern.PlaybackPattern[@score.ScoreEvent, Unit])
-  Tracked(@pattern.PlaybackPattern[@score.ScoreEvent, @pattern.EventOrigin])
-}
-
-///|
-fn PlaybackSource::entered(
-  self : PlaybackSource,
-  delay : @time.Rational,
-) -> PlaybackSource {
-  match self {
-    Untracked(pattern) => Untracked(pattern.entered(delay))
-    Tracked(pattern) => Tracked(pattern.entered(delay))
-  }
-}
-
-///|
 priv struct LoopEntry {
   key : String
   body : @pattern.Pat[@score.ScoreEvent]
   period : @pattern.Period
-  pattern : PlaybackSource
-  index : Int32
+  pattern : @pattern.PlaybackSource[@score.ScoreEvent]
   delay : @time.Rational
 }
 
@@ -47,282 +17,113 @@ fn LoopEntry::entered(self : LoopEntry, delay : @time.Rational) -> LoopEntry {
 }
 
 ///|
-/// Named functions, not lambdas, so a query constructs no closure.
-fn untracked_pattern_event(
-  event : @pattern.Event[@score.ScoreEvent],
-  path : @pattern.PatternNodePath,
-  controls : @pattern.Controls,
-  _origin : Unit,
-) -> PlaybackSourcedEvent {
-  { event, origin: @model.VoiceOrigin::Pattern(path), source: None, controls, }
-}
-
-///|
-fn tracked_pattern_event(
-  event : @pattern.Event[@score.ScoreEvent],
-  path : @pattern.PatternNodePath,
-  controls : @pattern.Controls,
-  source : @pattern.EventWithOrigin[@score.ScoreEvent],
-) -> PlaybackSourcedEvent {
-  {
-    event,
-    origin: @model.VoiceOrigin::Pattern(path),
-    source: Some(source),
-    controls,
+/// Keep the event and its authored source together through placement.
+fn @pattern.PlaybackSource::query_into(
+  self : @pattern.PlaybackSource[@score.ScoreEvent],
+  arc : @pattern.TimeSpan,
+  onsets_only : Bool,
+  at~ : @pattern.Placement = @pattern.Placement(),
+  song? : @song.SongEventOrigin,
+  material_start~ : @time.Rational = zero,
+  out : Array[PlaybackSourcedEvent],
+) -> Unit raise @pattern.QueryError {
+  let onsets = if onsets_only { Some(arc) } else { None }
+  fn origin(path : @pattern.PatternNodePath) -> @model.VoiceOrigin {
+    match song {
+      Some(value) => Song(value)
+      None => Pattern(path)
+    }
   }
-}
-
-///|
-impl Entry for LoopEntry with fn overlaps_fraction(_, _, _, end_num, _) {
-  end_num > 0L
-}
-
-///|
-impl Entry for LoopEntry with fn clip(_, arc) {
-  if arc.begin < zero {
-    @pattern.TimeSpan(zero, arc.end_)
-  } else {
-    arc
-  }
-}
-
-///|
-impl Entry for LoopEntry with fn query_sourced_into(self, arc, onsets_only, out) {
-  match self.pattern {
-    Untracked(pattern) =>
-      pattern.query_for_entry_into(
-        self.index,
+  match self {
+    Untracked(entry) =>
+      entry.query_into(
         arc,
-        at=@pattern.Placement(origin=zero),
-        onsets_only~,
-        untracked_pattern_event,
+        at~,
+        onsets?,
+        item => {
+          item: Untracked(item),
+          material_start,
+          origin: origin(item.pattern_node_path()),
+        },
         out,
       )
-    Tracked(pattern) =>
-      pattern.query_tracked_for_entry_into(
-        self.index,
+    Tracked(entry) =>
+      entry.query_into(
         arc,
-        at=@pattern.Placement(origin=zero),
-        onsets_only~,
-        tracked_pattern_event,
+        at~,
+        onsets?,
+        item => {
+          item: Tracked(item),
+          material_start,
+          origin: origin(item.pattern_node_path()),
+        },
         out,
       )
   }
-}
-
-///|
-priv enum OccurrenceSource {
-  Untracked(
-    @pattern.PlaybackPattern[@score.ScoreEvent, Unit],
-    (
-      @pattern.Event[@score.ScoreEvent],
-      @pattern.PatternNodePath,
-      @pattern.Controls,
-      Unit,
-    ) -> PlaybackSourcedEvent,
-  )
-  Tracked(
-    @pattern.PlaybackPattern[@score.ScoreEvent, @pattern.EventOrigin],
-    (
-      @pattern.Event[@score.ScoreEvent],
-      @pattern.PatternNodePath,
-      @pattern.Controls,
-      @pattern.EventWithOrigin[@score.ScoreEvent],
-    ) -> PlaybackSourcedEvent,
-  )
 }
 
 ///|
 priv struct OccurrenceEntry {
-  start : @time.Rational
-  end_ : @time.Rational
-  content : OccurrenceSource
-  index : Int32
+  span : @pattern.TimeSpan
+  content : @pattern.PlaybackSource[@score.ScoreEvent]
+  origin : @song.SongEventOrigin
   section : @pattern.Placement
 }
 
 ///|
-impl Entry for OccurrenceEntry with fn overlaps_fraction(
-  self,
-  num,
-  den,
-  end_num,
-  end_den,
-) {
-  self.start.compare_fraction(end_num, end_den) < 0 &&
-  self.end_.compare_fraction(num, den) > 0
-}
-
-///|
-impl Entry for OccurrenceEntry with fn clip(self, arc) {
-  let end_ = self.end_
-  @pattern.TimeSpan(
-    if arc.begin < self.start {
-      self.start
-    } else {
-      arc.begin
-    },
-    if end_ < arc.end_ {
-      end_
-    } else {
-      arc.end_
-    },
-  )
-}
-
-///|
-/// Entry segments already clip `arc` to the occurrence.
-impl Entry for OccurrenceEntry with fn query_sourced_into(
-  self,
-  arc,
-  onsets_only,
-  out,
-) {
-  guard self.section.checked_local_span(arc) is Some(content_arc) else {
-    return
-  }
-  match self.content {
-    Untracked(pattern, each) =>
-      pattern.query_for_entry_into(
-        self.index,
-        content_arc,
-        at=@pattern.Placement(origin=zero),
-        within=self.section,
-        onsets_only~,
-        each,
-        out,
-      )
-    Tracked(pattern, each) =>
-      pattern.query_tracked_for_entry_into(
-        self.index,
-        content_arc,
-        at=@pattern.Placement(origin=zero),
-        within=self.section,
-        onsets_only~,
-        each,
-        out,
-      )
+/// Clip the query in song time. Apply the composed placement once to the
+/// snapshot event so that its controls and observed source never drift apart.
+fn query_occurrences(
+  entries : Array[OccurrenceEntry],
+  arc : @pattern.TimeSpan,
+  offset : @time.Rational,
+  onsets_only : Bool,
+  out : Array[PlaybackSourcedEvent],
+) -> Unit raise @pattern.QueryError {
+  let lap = @pattern.Placement(origin=offset)
+  let song_arc = lap.to_local_time(arc)
+  for entry in entries {
+    guard entry.span.intersect(song_arc) is Some(clipped) else { continue }
+    entry.content.query_into(
+      entry.section.to_local_time(clipped),
+      onsets_only,
+      at=entry.section.then(lap),
+      song=entry.origin,
+      material_start=offset,
+      out,
+    )
   }
 }
 
 ///|
-/// One spec per canonical entry of a pattern, in `Pat::entries` order.
-fn loop_entries_with_source(
-  entries : Array[(@pattern.Pat[@score.ScoreEvent], @pattern.Period)],
-  playback : PlaybackSource,
+fn[O] loop_entries(
+  pattern : @pattern.LoopingPattern[@score.ScoreEvent, O],
 ) -> Array[LoopEntry] {
-  entries.mapi((index, entry) => {
-    let (body, period) = entry
+  pattern
+  .entries()
+  .map(pair => {
+    let (handle, period) = pair
+    let body = handle.pat()
     {
       key: body.entry_key(),
       body,
       period,
-      pattern: playback,
-      index,
+      pattern: handle.for_renderer(),
       delay: zero,
     }
   })
 }
 
 ///|
-fn loop_entries_untracked(
-  pattern : @pattern.LoopingPattern[@score.ScoreEvent, Unit],
-) -> Array[LoopEntry] {
-  loop_entries_with_source(pattern.entries(), Untracked(pattern.playback()))
-}
-
-///|
-fn loop_entries_tracked(
-  pattern : @pattern.LoopingPattern[@score.ScoreEvent, @pattern.EventOrigin],
-) -> Array[LoopEntry] {
-  loop_entries_with_source(pattern.entries(), Tracked(pattern.playback()))
-}
-
-///|
-/// One spec per canonical song entry, in the song's entry order. Each
-/// section content becomes a playback pattern once, not per query.
-fn[C : @song.SongContent] occurrence_entries_with_source(
-  song : @song.Song[C],
-  make_source : (C, @model.VoiceOrigin) -> OccurrenceSource,
+fn[O] occurrence_entries(
+  song : @song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]],
 ) -> Array[OccurrenceEntry] {
   song
   .entries()
   .map(entry => {
-    let origin = @model.VoiceOrigin::Song(entry.origin())
-    {
-      start: entry.start(),
-      end_: entry.end_(),
-      content: make_source(entry.content(), origin),
-      index: entry.content_entry(),
-      section: entry.placement(),
-    }
+    span: @pattern.TimeSpan(entry.start(), entry.end_()),
+    content: entry.content().for_renderer(),
+    origin: entry.origin(),
+    section: entry.placement(),
   })
-}
-
-///|
-fn occurrence_entries_untracked(
-  song : @song.Song[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]],
-) -> Array[OccurrenceEntry] {
-  occurrence_entries_with_source(song, (content, origin) => {
-    Untracked(content.playback(), (event, _, controls, _) => PlaybackSourcedEvent::{
-      event,
-      origin,
-      source: None,
-      controls,
-    })
-  })
-}
-
-///|
-fn occurrence_entries_tracked(
-  song : @song.Song[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]],
-) -> Array[OccurrenceEntry] {
-  occurrence_entries_with_source(song, (content, origin) => {
-    Tracked(content.playback(), (event, _, controls, source) => PlaybackSourcedEvent::{
-      event,
-      origin,
-      source: Some(source),
-      controls,
-    })
-  })
-}
-
-///|
-fn[S : Entry] append_entry_into(
-  result : Array[PlaybackSourcedEvent],
-  spec : S,
-  arc : @pattern.TimeSpan,
-  onsets_only : Bool,
-) -> Unit {
-  let clipped = spec.clip(arc)
-  guard clipped.begin < clipped.end_ else { return }
-  spec.query_sourced_into(clipped, onsets_only, result)
-}
-
-///|
-fn[S : Entry] has_overlapping_entry(
-  entries : Array[S],
-  num : Int64,
-  den : Int64,
-  end_num : Int64,
-  end_den : Int64,
-) -> Bool {
-  for entry in entries {
-    if entry.overlaps_fraction(num, den, end_num, end_den) {
-      return true
-    }
-  }
-  false
-}
-
-///|
-fn[S : Entry] query_sourced_entries_into(
-  entries : Array[S],
-  arc : @pattern.TimeSpan,
-  onsets_only : Bool,
-  result : Array[PlaybackSourcedEvent],
-) -> Unit {
-  for entry in entries {
-    append_entry_into(result, entry, arc, onsets_only)
-  }
 }

@@ -1,128 +1,100 @@
 # Scheduler
 
-The scheduler bridges identity-bearing pattern/song snapshots to a set of
-instruments, each a bound voice pool. One scheduler owns the clock, the
-accepted score, and the active notes for every instrument; it routes each event
-to the pool its `@sound.Sound` names and mixes all instruments into the caller's buffers. Edit orchestration helpers let UI or authoring code stage a replacement
-snapshot, choose how already-sounding voices should be reconciled, and
-optionally apply live graph-control changes to matching active voices before the
-replacement is accepted at the next block boundary. The browser Player instead
-selects a sealed program. It owns future onsets immediately. Old voices and
-carried starts retain their clocks and attribution. Explicit voice-control
-helpers below are separate operations.
+The scheduler places musical onsets and releases on the sample clock,
+routes them to voice pools and mixes the resulting blocks. Choose the entry
+point according to how the music is represented.
 
-## Architecture context
+| Input | Entry point | Work during a block |
+|---|---|---|
+| Frozen Mini text or Draft | [`Player::compile(input)`](../player/README.mbt.md), then `cue.start()` and `player.process()` | The player's `PatternScheduler` executes the admitted program in preallocated storage. |
+| MoonBit documents or songs | `OfflineRenderer::play(snapshot)`, then `renderer.render(output~)` | Queries the authoring model, including callbacks. This path may allocate and raise `@pattern.QueryError`. |
 
-In moondsp's layered design, `scheduler` translates musical events into
-sample-accurate audio voice triggers across block boundaries:
+Both paths use the same sample clock, placement arithmetic, voice pools and
+mixer. The [clock contract](../docs/decisions/0047-exact-playback-clocks.md)
+describes what the compiler proves and where a query can fail.
 
-```text
-[ mini ] (text notation)
-   ↓
-[ pattern / song ] (musical time & event streams)
-   ↓
-[ scheduler ] ← (event-to-voice scheduling & block quantization)
-   ↓
-[ voice ] (polyphonic voice allocation & mixing)
-   ↓
-[ graph ] (topology validation & compilation)
-   ↓
-[ dsp ] (primitive state & buffer processing)
+## Offline rendering
+
+Build an `OfflineRenderer(tempo~, ctx~, pools~, route~)` with a `VoicePools`.
+Use the `PoolId` returned by `pools.add(pool)` to route each sound. The
+constructor raises `UnsupportedFormat` if the sample rate or block size is
+outside the transport's range. A route outside that set of pools or an invalid
+onset value increments `rejected_note_count()`.
+
+### Prepare music for the renderer
+
+| What to play | Prepare a snapshot |
+|---|---|
+| A repeating pattern | `@scheduler.PlaybackSnapshot::pattern(doc.lower())` |
+| A song once | `@scheduler.PlaybackSnapshot::song(song)` |
+| A repeating song | `@scheduler.PlaybackSnapshot::song(song, repeat=true)` |
+
+Each member of a pattern keeps its own period. Loop preparation raises
+`InvalidLoopPeriod` if a member has no known period or exceeds
+`@pattern.MAX_PERIOD` cycles. You can inspect the result with
+`snapshot.query(arc)` before passing it to the renderer.
+
+- `play(snapshot, tempo?)` checks the proposal, rewinds and starts at zero.
+- `replace(snapshot, tempo?)` continues at the next unrendered sample. It
+  raises `OfflineEditError::ArrangementChanged` for a different arrangement
+  and `Unfit(FitError)` for an invalid duration. A refusal leaves pending
+  and running snapshots intact.
+- `queue_playback_snapshot(snapshot)` checks the proposal and stages it for
+  the next block. The two `queue_*_snapshot_effect` methods also apply a
+  scoped change to current voices after validation.
+- `set_tempo(tempo)` preserves the current musical position. Only the
+  remaining distance to musical onsets and releases changes.
+- `sample_at(position)` converts against the current clock, including past
+  tempo edits. `sample_counter()` reports its sample position.
+
+`render(output=output.mut_view(), reverb_send?~, delay_send?~)` fills the
+dry stereo output and optional post-pan, pre-master sends. The caller supplies
+non-overlapping buffers with at least one block of capacity. Each call clears
+them before use.
+
+`Completed` and `Exhausted` are the two `@transport.ClockStatus` outcomes.
+Exhaustion means a block or deadline is beyond the clock. A time that a
+document query or control trace cannot represent raises
+`@pattern.QueryError::TimeOverflow`. The renderer queries all layers and
+samples the active followers before accepting the queued block or dispatching
+onsets. A query failure clears voices and output and leaves the sample counter
+and pending edit in place.
+
+### Trace a note or hit back to the score
+
+Use `doc.lower_tracked()` for a document whose atoms have source IDs.
+Each time a tracked event starts, the renderer reports its sample and the
+event that produced it. You can use the atom ID to highlight that part of
+the score.
+
+```mbt check
+///|
+pub fn highlight_notes(
+  renderer : @scheduler.OfflineRenderer,
+  doc : @pattern.PatternDoc[@score.ScoreEvent],
+  highlight : (@identity.SourceAtomId) -> Unit,
+) -> Unit raise {
+  let music = @scheduler.PlaybackSnapshot::pattern(doc.lower_tracked())
+  renderer.observe_onsets(Some((_, event) => highlight(event.origin().atom())))
+  renderer.play(music)
+}
 ```
 
-- **Upstream consumers**: [`player/`](../player/) drives performances through
-  compiled scores for the browser host and offline renderers (ADR-0029).
-  Custom hosts lower `PatternDoc` values or build `Song` values into playback snapshots;
-  queued updates take effect at the next rendered block, while accepted
-  snapshots take effect immediately.
-- **Downstream dependencies**: [`voice/`](../voice/) receives dispatched note
-  events, gates, and controls; [`pattern/`](../pattern/) and [`song/`](../song/)
-  supply time intervals and queryable event streams; [`dsp/`](../dsp/) defines
-  the sample rate and block capacity.
-
-## API quick reference
-
-| Category | Types | Key operations |
-|---|---|---|
-| **Scheduler Engine** | `OfflineRenderer`, `VoicePools`, `PoolId` | `OfflineRenderer(...)`, `VoicePools::add`, `OfflineRenderer::play`, `OfflineRenderer::replace`, `OfflineRenderer::render` |
-| **Playback & Snapshots** | `OfflineRenderer`, `PlaybackSnapshot` | `OfflineRenderer::queue_playback_snapshot`, `OfflineRenderer::accept_playback_snapshot`, `PlaybackSnapshot::pattern`, `PlaybackSnapshot::song`, `PlaybackSnapshot::query` |
-| **Timing & Transport** | `OfflineRenderer` | `OfflineRenderer::set_tempo`, `OfflineRenderer::bpm`, `OfflineRenderer::cycle_position`, `OfflineRenderer::sample_at`, `OfflineRenderer::sample_counter`, `OfflineRenderer::reset_transport` |
-| **Voice Scopes & Reconciliation** | `PatternVoiceScope`, `SongVoiceScope`, `ActiveVoiceEffect` | `PatternVoiceScope::node`, `SongVoiceScope::section`, `SongVoiceScope::occurrence`, `OfflineRenderer::apply_pattern_voice_effect`, `OfflineRenderer::apply_song_voice_effect`, `OfflineRenderer::queue_pattern_snapshot_effect`, `OfflineRenderer::queue_song_snapshot_effect`, `ActiveVoiceEffectOutcome` |
-| **Controls & Notes** | `RetuneBatch` | `OfflineRenderer::active_note_count`, `OfflineRenderer::rejected_note_count` |
-
-`render(output=output.mut_view(), reverb_send?~, delay_send?~)` renders dry stereo from
-the current snapshot into `output` and optionally writes post-pan,
-pre-master-gain `reverb_send` and `delay_send` stereo buses in the same pass.
-It accepts any queued replacement at block start and advances one block on
-success; enabling or disabling sends does not change dry playback.
-
-The caller owns the `StereoBuffer` values. Each must hold at least the
-configured block size, and their backing storage must not overlap. Buffers do
-not need to be pre-cleared. It returns `ClockStatus::Exhausted` when the clock limit silences the
-block, if any.
+Use `doc.lower()` to play the same music without source callbacks. Songs
+preserve the tracking of their layers. Pass `None` to `observe_onsets` to
+stop listening.
 
 ## Transport
 
-The `OfflineRenderer(tempo~, ctx~, pools~, route~)` constructor plays the
-voice pools in `pools`, a `VoicePools`, as they are when it is made. `route`
-returns the `PoolId` that `VoicePools::add` gave the pool that plays a sound;
-an onset routed to a pool the scheduler does not play starts no voice and
-counts in `rejected_note_count()`. At note-on the voice reads the event's
-controls, and a note's pitch as `Note`. It raises `UnsupportedFormat`
-(`UnsupportedSampleRate` or `UnsupportedBlockSize`) for a DSP context the
-transport cannot count. Use `sample_at(position)` for conversion
-against the current clock; an absolute sample count and a BPM alone cannot describe an
-edited transport.
+A cycle lasts four beats. At 120 BPM the clock advances half a cycle per
+second. `@transport.Tempo(bpm)` accepts 0.001–1000 BPM and rounds to the
+nearest 0.001 BPM with ties upward. Sample rates are whole numbers from
+1 through 384000 Hz. Blocks hold 1 through 65536 frames.
 
-A tempo edit takes effect at the next unrendered sample. It preserves the
-musical position already reached. Only the remaining distance to musical
-onsets and note endings uses the new tempo. Tempo edits neither retrigger voices
-nor change their pitch, timbre, or release envelope.
-
-Block rendering splits DSP processing at each onset and gate-off. Boundaries
-round upward to the first sample at or after the musical time. A fractional
-onset just before a block ends is retained for the next block, including when
-a tempo edit occurs there. Scratch buffers and segment contexts are allocated
-at scheduler construction. Pattern queries and voice dispatch still allocate;
-this change does not establish an allocation-free audio callback.
-
-The clock accepts 0.001–1000 BPM and rounds to the nearest 0.001 BPM (ties
-upward); `@transport.Tempo(bpm)` raises `TempoOutOfRange` outside that range. Sample
-rates must be integral, from 1 through 384000 Hz; block sizes must be
-1–65536: `@transport.SampleRate(hz)` raises `InvalidSampleRate` and
-`@transport.BlockFrames(frames)` raises `InvalidBlockSize` otherwise.
-These are numeric implementation bounds, not musical units.
-BPM counts beats, and one source cycle is four beats (a 4/4 bar): 120 BPM
-advances 0.5 cycles per second, so a four-step pattern plays quarter notes.
-
-
-Song tempo edits can continue on the browser's existing playback path.
-`Playback::replace` refuses, with `ArrangementChanged`, a Playing/Paused update arranged
-differently: other occurrence ids, starts or ends, another repetition, or a
-switch between pattern and song (ADR-0033). A Ready/Ended Update may select a
-new arrangement without starting it.
-
-### Migrating tempo and snapshot observation
-
-The Player-owner cutover removes the following APIs without compatibility aliases:
-
-| Removed API | Replacement |
-|---|---|
-| `normalize_bpm(value)` | `@transport.Tempo(value)` raises `TempoOutOfRange` outside 0.001–1000 BPM; read the normalized value with `Tempo::bpm()` |
-| `OfflineRenderer::validate_bpm(value)` | Call `set_tempo(tempo)` with a `@transport.Tempo(value)`; it raises `FitError` and changes nothing on refusal |
-
-
-`@transport.Tempo(bpm)` validates and normalizes a number, not a running clock's
-representability. Do not replace `validate_bpm` with a pure scalar check followed
-by separate mutations. The mutating operations preflight clocks and active
-deadlines before changing anything. `Playable(scheduler, snapshot, tempo,
-material_limit=limit)` checks the incoming snapshot. `start(playable)` plays
-it from zero. `replace(playable)` continues the performance or raises
-`ReplaceError::ArrangementChanged` without changing playback.
-
-Queued snapshots are adopted at the next render-block boundary.
-`rejected_note_count()` counts notes refused at dispatch since the transport
-last reset, because an onset value lies outside its domain.
+DSP processing splits at onsets and gate-offs. Boundaries round up to the
+first sample at or after the musical instant. A fractional onset just before
+a block ends may belong to the next sample block. It retains the original
+score's attribution even across a tempo change or replacement.
 
 ## Note envelopes
 
@@ -206,7 +178,7 @@ Older scores supply no future queries. Only live followers and a single batch
 of carried onsets can still need their signal data. See the
 [Player contract](../docs/technical-reference.md#browser-player-ownership-and-source-updates).
 
-## Explicit voice control
+## Explicit voice control in the offline renderer
 
 ```mbt check
 ///|
@@ -257,7 +229,7 @@ test "edit orchestration stages a replacement and reconciles active voices" {
   let left = @moondsp.AudioBuffer::filled(128)
   let right = @moondsp.AudioBuffer::filled(128)
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(active_snapshot.looping().unwrap()),
+    @scheduler.PlaybackSnapshot::pattern(active_snapshot),
   )
   assert_true(
     sched.render(output=@moondsp.StereoBuffer(left~, right~).mut_view())
@@ -265,7 +237,7 @@ test "edit orchestration stages a replacement and reconciles active voices" {
   )
   let outcome = @scheduler.ActiveVoiceEffectOutcome()
   let refused = sched.queue_pattern_snapshot_effect(
-    @scheduler.PlaybackSnapshot::pattern(replacement.looping().unwrap()),
+    @scheduler.PlaybackSnapshot::pattern(replacement),
     @scheduler.PatternVoiceScope::node(edited),
     @scheduler.ActiveVoiceEffect::Release,
     outcome,

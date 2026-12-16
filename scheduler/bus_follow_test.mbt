@@ -20,7 +20,7 @@ fn bus_id(name : String) -> @identity.PatternNodeId {
 /// over the first cycle before the stretch.
 fn bus_doc(
   cutoff : (Double) -> Double,
-) -> @pattern.UntrackedPatternSnapshot[@score.ScoreEvent] raise {
+) -> @pattern.PatternSnapshot[@score.ScoreEvent, Unit] raise {
   @pattern.PatternDoc::merge_control(
     id=bus_id("merge"),
     left=@pattern.PatternDoc::atom(
@@ -30,7 +30,7 @@ fn bus_doc(
     right=@pattern.PatternDoc::continuous(
       id=bus_id("lpf"),
       key=LowpassCutoff,
-      f=(t, _) => cutoff(t),
+      f=t => cutoff(t.to_double()),
       signature="cutoff",
     ),
   )
@@ -66,7 +66,7 @@ fn bus_pool(
 /// Per-block brightness (RMS of the first difference, which rises with the
 /// lowpass cutoff) of two cycles played through the scheduler.
 fn bus_brightness(
-  snapshot : @pattern.UntrackedPatternSnapshot[@score.ScoreEvent],
+  snapshot : @pattern.PatternSnapshot[@score.ScoreEvent, Unit],
 ) -> Array[Double] raise {
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(BUS_RATE),
@@ -74,7 +74,7 @@ fn bus_brightness(
   )
   let scheduler = scheduler_on(bus_pool(ctx), ctx)
   scheduler.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
+    @scheduler.PlaybackSnapshot::pattern(snapshot),
   )
   let output = @moondsp.StereoBuffer::filled(BUS_BLOCK)
   let left = output.left()
@@ -152,7 +152,7 @@ fn bus_first_block_rms(
   )
   let scheduler = scheduler_on(pool, ctx)
   scheduler.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(doc.lower().looping().unwrap()),
+    @scheduler.PlaybackSnapshot::pattern(doc.lower()),
   )
   let output = @moondsp.StereoBuffer::filled(BUS_BLOCK)
   let left = output.left()
@@ -233,7 +233,7 @@ test "the scheduler reports the value each held voice follows, at every block st
       right=@pattern.PatternDoc::continuous(
         id=bus_id("lpf"),
         key=LowpassCutoff,
-        f=(t, _) => 200.0 + 3800.0 * t,
+        f=t => 200.0 + 3800.0 * t.to_double(),
         signature="sweep",
         source=Some(source),
       ),
@@ -247,7 +247,7 @@ test "the scheduler reports the value each held voice follows, at every block st
   let scheduler = scheduler_on(bus_pool(ctx), ctx, bpm=240.0)
   let observer = RecordingObserver::attached(scheduler)
   scheduler.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
+    @scheduler.PlaybackSnapshot::pattern(snapshot),
   )
   let output = @moondsp.StereoBuffer::filled(BUS_BLOCK)
   // Block 375 starts at sample 48000: one cycle, halfway through the stretched sweep.
@@ -283,7 +283,7 @@ test "the scheduler keeps reporting through a voice's release and stops once it 
     right=@pattern.PatternDoc::continuous(
       id=bus_id("lpf"),
       key=LowpassCutoff,
-      f=(t, _) => 200.0 + 3800.0 * t,
+      f=t => 200.0 + 3800.0 * t.to_double(),
       signature="sweep",
       source=Some(
         @identity.SourceAtomId::SourceAtomId(
@@ -300,7 +300,7 @@ test "the scheduler keeps reporting through a voice's release and stops once it 
   let scheduler = scheduler_on(bus_pool(ctx), ctx, bpm=240.0)
   let observer = RecordingObserver::attached(scheduler)
   scheduler.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
+    @scheduler.PlaybackSnapshot::pattern(snapshot),
   )
   let output = @moondsp.StereoBuffer::filled(BUS_BLOCK)
   // The cycle is 48000 samples: the gate closes at sample 24000, the 50 ms
@@ -329,7 +329,7 @@ test "the scheduler keeps signals of different epochs apart even when their seri
       right=@pattern.PatternDoc::continuous(
         id=bus_id("lpf-\{name}"),
         key=LowpassCutoff,
-        f=(t, _) => 200.0 + 3800.0 * t,
+        f=t => 200.0 + 3800.0 * t.to_double(),
         signature="sweep",
         source=Some(
           @identity.SourceAtomId::SourceAtomId(
@@ -351,7 +351,7 @@ test "the scheduler keeps signals of different epochs apart even when their seri
   let scheduler = scheduler_on(bus_pool(ctx), ctx, bpm=240.0)
   let observer = RecordingObserver::attached(scheduler)
   scheduler.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
+    @scheduler.PlaybackSnapshot::pattern(snapshot),
   )
   let output = @moondsp.StereoBuffer::filled(BUS_BLOCK)
   for _ in 0..<11 {
@@ -396,4 +396,51 @@ fn RecordingObserver::attached(
     }),
   )
   observer
+}
+
+///|
+test "an unrepresentable follow sample fails the offline block and clears voices" {
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(BUS_RATE),
+    block_size=BUS_BLOCK,
+  )
+  let pool = bus_pool(ctx)
+  let renderer = scheduler_on(pool, ctx)
+  let output = ctx.make_stereo_buffer()
+  // At zero the control is well defined. At the next block boundary its
+  // reduced denominator cannot fit. The note's own clock still fits.
+  let signal = @pattern.PatternDoc::continuous(
+    id=bus_id("precise"),
+    key=LowpassCutoff,
+    f=t => 440.0 + t.to_double(),
+    signature="precise",
+  )
+  let doc = @pattern.PatternDoc::merge_control(
+    id=bus_id("merge-precise"),
+    left=@pattern.PatternDoc::atom(
+      id=bus_id("held"),
+      value=played(@pattern.ControlMap::single(Note, 60.0)),
+    ),
+    right=signal.fast(
+      id=bus_id("precise-rate"),
+      factor=@pattern.TimeScale(
+        @time.Rational(9223372036854775806L, 9223372036854775807L),
+      ),
+    ),
+  )
+  renderer.replace(@scheduler.PlaybackSnapshot::pattern(doc.lower()))
+  assert_true(renderer.render(output=output.mut_view()) is Completed)
+  assert_eq(renderer.active_note_count(), 1)
+  assert_true(pool.has_followers())
+  let result = Ok(renderer.render(output=output.mut_view())) catch {
+    e => Err(e)
+  }
+  assert_true(result is Err(TimeOverflow))
+  assert_eq(renderer.sample_counter(), BUS_BLOCK.to_int64())
+  assert_false(pool.has_followers())
+  assert_eq(renderer.active_note_count(), 0)
+  for i in 0..<BUS_BLOCK {
+    assert_eq(output.left().get(i), 0.0)
+    assert_eq(output.right().get(i), 0.0)
+  }
 }

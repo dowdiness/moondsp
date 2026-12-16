@@ -123,13 +123,11 @@ fn effect_acts_on_its_scope(seed : Int32) -> Bool raise {
     instruments,
   )
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(
-      scope_doc(groups, _ => true).lower().looping().unwrap(),
-    ),
+    @scheduler.PlaybackSnapshot::pattern(scope_doc(groups, _ => true).lower()),
   )
   reference.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(
-      scope_doc(groups, i => !selected(i)).lower().looping().unwrap(),
+      scope_doc(groups, i => !selected(i)).lower(),
     ),
   )
   let output = @moondsp.StereoBuffer::filled(128)
@@ -205,12 +203,8 @@ fn foreign_retune_changes_no_voice(seed : Int32) -> Bool raise {
   let { sched, voice_pools, .. } = scope_scheduler(instruments)
   let { sched: reference, .. } = scope_scheduler(instruments)
   let doc = scope_doc(Array::make(count, 0), _ => true).lower()
-  sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(doc.looping().unwrap()),
-  )
-  reference.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(doc.looping().unwrap()),
-  )
+  sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::pattern(doc))
+  reference.queue_playback_snapshot(@scheduler.PlaybackSnapshot::pattern(doc))
   let output = @moondsp.StereoBuffer::filled(128)
   let left = output.left()
   let right = output.right()
@@ -297,18 +291,12 @@ fn pan_and_room_reach_the_voice(seed : Int32) -> Bool raise {
       @pattern.PatternDoc::pure(
         id=pid("panned"),
         value=played(note.set(Pan, pan).set(ReverbSend, room)),
-      )
-      .lower()
-      .looping()
-      .unwrap(),
+      ).lower(),
     ),
   )
   centred.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(
-      @pattern.PatternDoc::pure(id=pid("centred"), value=played(note))
-      .lower()
-      .looping()
-      .unwrap(),
+      @pattern.PatternDoc::pure(id=pid("centred"), value=played(note)).lower(),
     ),
   )
   let reverb_send = @moondsp.StereoBuffer::filled(128)
@@ -421,18 +409,13 @@ fn scheduler_replaces_overflow(seed : Int32) -> Bool raise {
   )
   both.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(
-      @pattern.PatternDoc::stack(id=pid("levels"), docs=[note(60.0), note(61.0)])
-      .lower()
-      .looping()
-      .unwrap(),
+      @pattern.PatternDoc::stack(id=pid("levels"), docs=[note(60.0), note(61.0)]).lower(),
     ),
   )
   let alone = [60.0, 61.0].mapi((index, pitch) => {
     let sched = scheduler_on(level_pool(chosen[index], ctx), ctx)
     sched.queue_playback_snapshot(
-      @scheduler.PlaybackSnapshot::pattern(
-        note(pitch).lower().looping().unwrap(),
-      ),
+      @scheduler.PlaybackSnapshot::pattern(note(pitch).lower()),
     )
     sched
   })

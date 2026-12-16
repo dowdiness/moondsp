@@ -20,7 +20,7 @@ fn material_snapshot(
   name : String,
   note : Int32,
   period : Int32,
-) -> @pattern.UntrackedPatternSnapshot[@score.ScoreEvent] raise {
+) -> @pattern.PatternSnapshot[@score.ScoreEvent, Unit] raise {
   material(name, note, period).lower()
 }
 
@@ -29,8 +29,8 @@ fn playback_section(
   id : String,
   length : Int32,
   layer : String,
-  content : @pattern.UntrackedPatternSnapshot[@score.ScoreEvent],
-) -> @song.Section[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]] raise {
+  content : @pattern.PatternSnapshot[@score.ScoreEvent, Unit],
+) -> @song.Section[@pattern.PatternSnapshot[@score.ScoreEvent, Unit]] raise {
   @song.Section(
     id=@identity.SectionId::from_string(id),
     length_cycles=@time.Rational::from_int(length),
@@ -46,9 +46,9 @@ fn playback_section(
 ///|
 fn playback_song(
   parts : Array[
-    @song.SongPart[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]],
+    @song.SongPart[@pattern.PatternSnapshot[@score.ScoreEvent, Unit]],
   ],
-) -> @song.Song[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]] raise {
+) -> @song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, Unit]] raise {
   @song.Song(parts~)
 }
 
@@ -76,7 +76,11 @@ fn accept(
 }
 
 ///|
-fn notes(state : PlaybackState, begin : Int32, end_ : Int32) -> Array[Int32] {
+fn notes(
+  state : PlaybackState,
+  begin : Int32,
+  end_ : Int32,
+) -> Array[Int32] raise {
   let arc = @pattern.TimeSpan(
     @time.Rational::from_int(begin),
     @time.Rational::from_int(end_),
@@ -248,8 +252,8 @@ fn faded_layer(
     content=sound.content(),
   )
   guard fade else { return atom }
-  fn fall(t : Double, _before : Bool) -> Double {
-    1.0 - t.max(0.0).min(1.0)
+  fn fall(t : @pattern.SignalTime) -> Double {
+    1.0 - t.to_double().max(0.0).min(1.0)
   }
   @pattern.PatternDoc::merge_control(
     id=id("merge"),
@@ -287,7 +291,7 @@ fn accept_layers(
 fn gains(
   state : PlaybackState,
   cycle : Int32,
-) -> Array[(Int32, Double, Double)] {
+) -> Array[(Int32, Double, Double)] raise {
   let arc = @pattern.TimeSpan(
     @time.Rational::from_int(cycle),
     @time.Rational::from_int(cycle + 1),
@@ -299,8 +303,12 @@ fn gains(
   events.map(sourced => {
     let event = sourced.event()
     let onset = event.value.controls.get(Gain).unwrap_or(1.0)
-    let half = match sourced.controls().reader(Gain) {
-      Some(read) => read(cycle.to_int64() * 2L + 1L, 2L).get().unwrap_or(1.0)
+    let half = match sourced.controls().trace(Gain) {
+      Some(read) =>
+        read
+        .value_at(@time.Rational(cycle.to_int64() * 2L + 1L, 2L))
+        .get()
+        .unwrap_or(1.0)
       None => onset
     }
     (pitch_of(event.value).unwrap().to_int(), onset, half)
@@ -321,12 +329,12 @@ test "a live edit starts the replacement's fade at the decision tick" {
   let crossing = state.query_active_sourced_events(
     @pattern.TimeSpan(half, @time.Rational(33L, 4L)),
   )
-  guard crossing is [old, next] && next.controls().reader(Gain) is Some(read) else {
+  guard crossing is [old, next] && next.controls().trace(Gain) is Some(read) else {
     fail("expected a replacement with a gain signal")
   }
   assert_eq(old.event().part.end_, @time.Rational::from_int(8))
   assert_eq(next.event().part.begin, @time.Rational::from_int(8))
-  assert_eq(read(65L, 8L).get(), Some(0.84375))
+  assert_eq(read.value_at(@time.Rational(65L, 8L)).get(), Some(0.84375))
   state.commit_pending(33L, 4L)
   assert_false(state.has_pending())
   assert_eq(gains(state, 8), [(60, 0.875, 0.75)])
@@ -361,7 +369,7 @@ fn scale(n : Int32) -> @pattern.TimeScale {
 fn PlaybackState::query_active_sourced_events(
   self : PlaybackState,
   arc : @pattern.TimeSpan,
-) -> Array[PlaybackSourcedEvent] {
+) -> Array[PlaybackSourcedEvent] raise @pattern.QueryError {
   match self.running {
     Some(run) => run.query(arc)
     None => []
@@ -463,7 +471,79 @@ test "prop: an occurrence moved after any earlier edit plays from its new start 
 }
 
 ///|
-test "PlaybackRun::query terminates without hanging or panicking when repeating song overflows near Int64::max_value" {
+test "tracked events use the playback clock and keep their source frame on every lap" {
+  let epoch = @identity.SourceEpoch(1L)
+  let frame = @identity.SourceFrameId(epoch, 1L)
+  let content = @pattern.PatternDoc::atom(
+      id=@identity.PatternNodeId::from_string("tracked"),
+      source_atom=@identity.SourceAtomId(epoch, 2L),
+      value=@score.ScoreEvent(Note(@sound.Instrument::default(), pitch=60.0)),
+    )
+    .with_source_frame(frame~)
+    .lower_tracked()
+  let section = @song.Section(
+    id=@identity.SectionId::from_string("section"),
+    length_cycles=@time.Rational::from_int(1),
+    rate=scale(2),
+    layers=[
+      @song.SectionLayer(
+        id=@identity.SectionLayerId::from_string("layer"),
+        content~,
+      ),
+    ],
+  )
+  let song = @song.Song(parts=[
+    @song.SongPart::at(
+      id=@identity.OccurrenceId::from_string("part"),
+      start=@time.Rational::from_int(1),
+      section~,
+    ),
+  ])
+  let snapshot = PlaybackSnapshot::song(song, repeat=true)
+  let run = snapshot.started(zero)
+  let lap = @time.Rational::from_int(2)
+  let events = run.query(@pattern.TimeSpan(lap, @time.Rational::from_int(4)))
+  assert_eq(events.length(), 2)
+  for i, item in events {
+    let source = item.source().unwrap()
+    assert_true(item.material_start() == lap)
+    assert_true(
+      item.event().whole.unwrap().begin == @time.Rational(6L + i.to_int64(), 2L),
+    )
+    assert_true(source.event().whole == item.event().whole)
+    assert_true(source.event().part == item.event().part)
+    assert_true(source.source_frame() == Some(frame))
+    // Each atom starts at zero within its own source cycle.
+    assert_eq(source.source_start(), 0.0)
+  }
+}
+
+///|
+test "source-frame phase survives sub-ulp offsets on a late cycle" {
+  let epoch = @identity.SourceEpoch(1L)
+  let content = @pattern.PatternDoc::atom(
+      id=@identity.PatternNodeId::from_string("tracked"),
+      source_atom=@identity.SourceAtomId(epoch, 2L),
+      value=@score.ScoreEvent(Note(@sound.Instrument::default(), pitch=60.0)),
+    )
+    .fast(
+      id=@identity.PatternNodeId::from_string("fast"),
+      factor=scale(1000000000),
+    )
+    .with_source_frame(frame=@identity.SourceFrameId(epoch, 1L))
+    .lower_tracked()
+  let events = content.query(
+    @pattern.TimeSpan(
+      @time.Rational(100000000000000001L, 1000000000L),
+      @time.Rational(100000000000000002L, 1000000000L),
+    ),
+  )
+  assert_eq(events.length(), 1)
+  assert_eq(events[0].source_start(), 0.000000001)
+}
+
+///|
+test "repetition number and repetition end overflow both fail the entire query" {
   let max_val = 9223372036854775807L
   let half_section = @song.Section(
     id=@identity.SectionId::from_string("half"),
@@ -489,7 +569,6 @@ test "PlaybackRun::query terminates without hanging or panicking when repeating 
     @time.Rational(max_val - 1L, 1L),
     @time.Rational(max_val, 1L),
   )
-  assert_eq(repeating_half.query_events(near_max).length(), 0)
 
   let ten_section = playback_section(
     "ten",
@@ -507,5 +586,8 @@ test "PlaybackRun::query terminates without hanging or panicking when repeating 
     ]),
     repeat=true,
   )
-  assert_eq(repeating_ten.query_events(near_max).length(), 0)
+  for snapshot in [repeating_half, repeating_ten] {
+    let result = Ok(snapshot.query_events(near_max)) catch { e => Err(e) }
+    assert_true(result is Err(TimeOverflow))
+  }
 }

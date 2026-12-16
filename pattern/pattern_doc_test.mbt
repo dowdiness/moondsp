@@ -63,8 +63,8 @@ fn unwrap_doc(
 
 ///|
 fn unwrap_snapshot(
-  build : () -> @pattern.UntrackedPatternSnapshot[@pattern.ControlMap] raise @pattern.PatternDocError,
-) -> @pattern.UntrackedPatternSnapshot[@pattern.ControlMap] {
+  build : () -> @pattern.PatternSnapshot[@pattern.ControlMap, Unit] raise @pattern.PatternDocError,
+) -> @pattern.PatternSnapshot[@pattern.ControlMap, Unit] {
   build() catch {
     _ => abort("expected pattern snapshot")
   }
@@ -72,7 +72,7 @@ fn unwrap_snapshot(
 
 ///|
 fn assert_pattern_event_path(
-  event : @pattern.PatternSnapshotEvent[@pattern.ControlMap],
+  event : @pattern.SnapshotEvent[@pattern.ControlMap, Unit],
   expected : Array[String],
 ) -> Unit {
   let nodes = event.pattern_nodes()
@@ -131,7 +131,7 @@ test "PatternDoc::pure lowers to runtime Pat" {
   let snapshot = unwrap_snapshot(() => doc.lower())
   inspect(snapshot.revision().value(), content="0")
   inspect(snapshot.root().value(), content="leaf")
-  let events = snapshot.query(doc_span(0, 1, 1, 1))
+  let events = snapshot.pat().query(doc_span(0, 1, 1, 1))
   inspect(events.length(), content="1")
   @debug.assert_eq(events[0].value, n(7))
 }
@@ -148,7 +148,9 @@ test "PatternDoc::fast adds stable root and bumps revision" {
   inspect(doc.revision().value(), content="1")
   inspect(doc.node_count(), content="2")
   assert_true(doc.contains_node(pid("leaf")))
-  let events = unwrap_snapshot(() => doc.lower()).query(doc_span(0, 1, 1, 1))
+  let events = unwrap_snapshot(() => doc.lower())
+    .pat()
+    .query(doc_span(0, 1, 1, 1))
   inspect(events.length(), content="2")
 }
 
@@ -161,8 +163,8 @@ test "PatternSnapshot::query_sourced_events tags fast ancestor and leaf path" {
     )
   })
   let snapshot = unwrap_snapshot(() => doc.lower())
-  let events = snapshot.query_sourced_events(doc_span(0, 1, 1, 1))
-  let raw_events = snapshot.query(doc_span(0, 1, 1, 1))
+  let events = snapshot.query(doc_span(0, 1, 1, 1))
+  let raw_events = snapshot.pat().query(doc_span(0, 1, 1, 1))
   @debug.assert_eq(events.length(), raw_events.length())
   @debug.assert_eq(events.length(), 2)
   assert_pattern_event_path(events[0], ["fast", "leaf"])
@@ -179,7 +181,7 @@ test "PatternSnapshot::query_sourced_events tags sequence and stack children" {
   let seq = unwrap_doc(() => {
     @pattern.PatternDoc::sequence(id=pid("seq"), docs=[left, right])
   })
-  let seq_events = unwrap_snapshot(() => seq.lower()).query_sourced_events(
+  let seq_events = unwrap_snapshot(() => seq.lower()).query(
     doc_span(0, 1, 1, 1),
   )
   @debug.assert_eq(seq_events.length(), 2)
@@ -193,7 +195,7 @@ test "PatternSnapshot::query_sourced_events tags sequence and stack children" {
       @pattern.PatternDoc::pure(id=pid("stack-right"), value=n(4)),
     ])
   })
-  let stack_events = unwrap_snapshot(() => stack.lower()).query_sourced_events(
+  let stack_events = unwrap_snapshot(() => stack.lower()).query(
     doc_span(0, 1, 1, 1),
   )
   @debug.assert_eq(stack_events.length(), 2)
@@ -217,9 +219,7 @@ test "PatternSnapshot::query_sourced_events covers every callback subtrees" {
       transformed=child.fast(id=pid("every-fast"), factor=times(2)),
     )
   })
-  let events = unwrap_snapshot(() => doc.lower()).query_sourced_events(
-    doc_span(0, 1, 1, 100),
-  )
+  let events = unwrap_snapshot(() => doc.lower()).query(doc_span(0, 1, 1, 100))
   assert_true(events.length() > 0)
   assert_pattern_event_path(events[0], [
     "every", "every-stack", "every-left", "every-right", "every-fast",
@@ -248,9 +248,7 @@ test "PatternSnapshot::query_sourced_events covers jux callback subtrees" {
       transformed=child.fast(id=pid("jux-fast"), factor=times(2)),
     )
   })
-  let events = unwrap_snapshot(() => doc.lower()).query_sourced_events(
-    doc_span(0, 1, 1, 100),
-  )
+  let events = unwrap_snapshot(() => doc.lower()).query(doc_span(0, 1, 1, 100))
   assert_true(events.length() > 0)
   assert_pattern_event_path(events[0], [
     "jux", "jux-stack", "jux-left", "jux-right", "jux-fast",
@@ -272,9 +270,7 @@ test "PatternSnapshot::query_sourced_events covers merge_control inputs" {
   let doc = unwrap_doc(() => {
     @pattern.PatternDoc::merge_control(id=pid("merge"), left~, right~)
   })
-  let events = unwrap_snapshot(() => doc.lower()).query_sourced_events(
-    doc_span(0, 1, 1, 100),
-  )
+  let events = unwrap_snapshot(() => doc.lower()).query(doc_span(0, 1, 1, 100))
   @debug.assert_eq(events.length(), 1)
   assert_pattern_event_path(events[0], ["merge", "merge-left", "merge-right"])
   assert_true(events[0].event().value.get(Note) == Some(60.0))
@@ -295,7 +291,9 @@ test "PatternDoc edit preserves ids and changes lowered future events" {
   inspect(edited.root().value(), content="fast")
   inspect(edited.revision().value(), content="2")
   assert_true(edited.contains_node(pid("leaf")))
-  let events = unwrap_snapshot(() => edited.lower()).query(doc_span(0, 1, 1, 1))
+  let events = unwrap_snapshot(() => edited.lower())
+    .pat()
+    .query(doc_span(0, 1, 1, 1))
   inspect(events.length(), content="2")
   @debug.assert_eq(events[0].value, n(2))
   @debug.assert_eq(events[1].value, n(2))
@@ -308,10 +306,10 @@ test "PatternDoc snapshot remains stable after document edit" {
   let edited = unwrap_doc(() => {
     doc.replace_with_pure(id=pid("leaf"), value=n(2))
   })
-  let old_events = snapshot.query(doc_span(0, 1, 1, 1))
-  let new_events = unwrap_snapshot(() => edited.lower()).query(
-    doc_span(0, 1, 1, 1),
-  )
+  let old_events = snapshot.pat().query(doc_span(0, 1, 1, 1))
+  let new_events = unwrap_snapshot(() => edited.lower())
+    .pat()
+    .query(doc_span(0, 1, 1, 1))
   @debug.assert_eq(old_events[0].value, n(1))
   @debug.assert_eq(new_events[0].value, n(2))
 }
@@ -357,7 +355,7 @@ test "PatternLoweringCache reuses unchanged child after pattern edit" {
   })
   cache.reset_stats()
   let snapshot = unwrap_snapshot(() => edited.lower_with_cache(cache))
-  let events = snapshot.query(doc_span(0, 1, 1, 1))
+  let events = snapshot.pat().query(doc_span(0, 1, 1, 1))
   inspect(events.length(), content="2")
   @debug.assert_eq(events[0].value, n(3))
   @debug.assert_eq(events[1].value, n(2))
@@ -376,10 +374,16 @@ test "PatternLoweringCache does not reuse fresh doc with same id and revision" {
   let second = @pattern.PatternDoc::pure(id=pid("leaf"), value=n(2))
   let cache : @pattern.PatternLoweringCache[@pattern.ControlMap] = PatternLoweringCache()
   let first_snapshot = unwrap_snapshot(() => first.lower_with_cache(cache))
-  @debug.assert_eq(first_snapshot.query(doc_span(0, 1, 1, 1))[0].value, n(1))
+  @debug.assert_eq(
+    first_snapshot.pat().query(doc_span(0, 1, 1, 1))[0].value,
+    n(1),
+  )
   cache.reset_stats()
   let second_snapshot = unwrap_snapshot(() => second.lower_with_cache(cache))
-  @debug.assert_eq(second_snapshot.query(doc_span(0, 1, 1, 1))[0].value, n(2))
+  @debug.assert_eq(
+    second_snapshot.pat().query(doc_span(0, 1, 1, 1))[0].value,
+    n(2),
+  )
   inspect(cache.hit_count(), content="0")
   inspect(cache.miss_count(), content="1")
   inspect(cache.entry_count(), content="2")
@@ -400,12 +404,12 @@ test "PatternLoweringCache does not reuse divergent replacements" {
   })
   let cache : @pattern.PatternLoweringCache[@pattern.ControlMap] = PatternLoweringCache()
   let first_snapshot = unwrap_snapshot(() => first.lower_with_cache(cache))
-  let first_events = first_snapshot.query(doc_span(0, 1, 1, 1))
+  let first_events = first_snapshot.pat().query(doc_span(0, 1, 1, 1))
   @debug.assert_eq(first_events[0].value, n(3))
   @debug.assert_eq(first_events[1].value, n(2))
   cache.reset_stats()
   let second_snapshot = unwrap_snapshot(() => second.lower_with_cache(cache))
-  let second_events = second_snapshot.query(doc_span(0, 1, 1, 1))
+  let second_events = second_snapshot.pat().query(doc_span(0, 1, 1, 1))
   @debug.assert_eq(second_events[0].value, n(4))
   @debug.assert_eq(second_events[1].value, n(2))
   inspect(cache.hit_count(), content="1")
@@ -423,7 +427,9 @@ test "PatternDoc::sequence combines child documents" {
   inspect(doc.node_count(), content="3")
   inspect(doc.root().value(), content="seq")
   inspect(doc.revision().value(), content="1")
-  let events = unwrap_snapshot(() => doc.lower()).query(doc_span(0, 1, 1, 1))
+  let events = unwrap_snapshot(() => doc.lower())
+    .pat()
+    .query(doc_span(0, 1, 1, 1))
   inspect(events.length(), content="2")
   @debug.assert_eq(events[0].value, n(1))
   @debug.assert_eq(events[1].value, n(2))
@@ -437,7 +443,9 @@ test "PatternDoc::stack combines child documents in parallel" {
     @pattern.PatternDoc::stack(id=pid("stack"), docs=[a, b])
   })
   inspect(doc.revision().value(), content="1")
-  let events = unwrap_snapshot(() => doc.lower()).query(doc_span(0, 1, 1, 1))
+  let events = unwrap_snapshot(() => doc.lower())
+    .pat()
+    .query(doc_span(0, 1, 1, 1))
   inspect(events.length(), content="2")
   @debug.assert_eq(events[0].value, n(1))
   @debug.assert_eq(events[1].value, n(2))
@@ -458,7 +466,7 @@ test "PatternDoc aggregate revisions preserve child edits" {
   inspect(base.revision().value(), content="1")
   inspect(edited.revision().value(), content="2")
   @debug.assert_eq(
-    unwrap_snapshot(() => edited.lower()).query(doc_span(0, 1, 1, 1))[0].value,
+    unwrap_snapshot(() => edited.lower()).pat().query(doc_span(0, 1, 1, 1))[0].value,
     n(2),
   )
 }
@@ -526,12 +534,12 @@ test "PatternDoc aggregate revisions distinguish shifted child revisions" {
     @pattern.PatternDoc::sequence(id=pid("seq"), docs=[left_two, right_zero])
   })
   assert_true(first.revision() != second.revision())
-  let first_events = unwrap_snapshot(() => first.lower()).query(
-    doc_span(0, 1, 1, 1),
-  )
-  let second_events = unwrap_snapshot(() => second.lower()).query(
-    doc_span(0, 1, 1, 1),
-  )
+  let first_events = unwrap_snapshot(() => first.lower())
+    .pat()
+    .query(doc_span(0, 1, 1, 1))
+  let second_events = unwrap_snapshot(() => second.lower())
+    .pat()
+    .query(doc_span(0, 1, 1, 1))
   assert_true(first_events[0].value != second_events[0].value)
 }
 
@@ -577,9 +585,9 @@ test "PatternDoc::with_root selects an existing stable node" {
   let rerooted = unwrap_doc(() => doc.with_root(root=pid("leaf")))
   inspect(rerooted.root().value(), content="leaf")
   inspect(rerooted.revision().value(), content="2")
-  let events = unwrap_snapshot(() => rerooted.lower()).query(
-    doc_span(0, 1, 1, 1),
-  )
+  let events = unwrap_snapshot(() => rerooted.lower())
+    .pat()
+    .query(doc_span(0, 1, 1, 1))
   inspect(events.length(), content="1")
 }
 
@@ -594,7 +602,9 @@ test "PatternDoc::slow and rev lower through runtime combinators" {
   let revved = unwrap_doc(() => doc.rev(id=pid("rev")))
   inspect(revved.root().value(), content="rev")
   inspect(revved.revision().value(), content="2")
-  let events = unwrap_snapshot(() => revved.lower()).query(doc_span(0, 1, 1, 1))
+  let events = unwrap_snapshot(() => revved.lower())
+    .pat()
+    .query(doc_span(0, 1, 1, 1))
   inspect(events.length(), content="1")
 }
 
@@ -613,7 +623,9 @@ test "PatternDoc::filter_map lowers through runtime combinator" {
     )
   })
   inspect(doc.revision().value(), content="1")
-  let events = unwrap_snapshot(() => doc.lower()).query(doc_span(0, 1, 1, 1))
+  let events = unwrap_snapshot(() => doc.lower())
+    .pat()
+    .query(doc_span(0, 1, 1, 1))
   inspect(events.length(), content="1")
   @debug.assert_eq(events[0].value, n(20))
 }
@@ -627,7 +639,9 @@ test "PatternDoc::euclid lowers through runtime combinator" {
     )
   })
   inspect(doc.revision().value(), content="1")
-  let events = unwrap_snapshot(() => doc.lower()).query(doc_span(0, 1, 1, 1))
+  let events = unwrap_snapshot(() => doc.lower())
+    .pat()
+    .query(doc_span(0, 1, 1, 1))
   inspect(events.length(), content="3")
   inspect(events[0].part.begin, content="{ num: 0, den: 1 }")
   inspect(events[1].part.begin, content="{ num: 3, den: 8 }")
@@ -644,7 +658,9 @@ test "PatternDoc::degrade_by lowers through runtime combinator" {
     )
   })
   inspect(doc.revision().value(), content="1")
-  let events = unwrap_snapshot(() => doc.lower()).query(doc_span(0, 1, 1, 1))
+  let events = unwrap_snapshot(() => doc.lower())
+    .pat()
+    .query(doc_span(0, 1, 1, 1))
   inspect(events.length(), content="0")
 }
 
@@ -660,7 +676,9 @@ test "PatternDoc::every lowers through runtime combinator" {
     )
   })
   inspect(doc.revision().value(), content="2")
-  let events = unwrap_snapshot(() => doc.lower()).query(doc_span(0, 1, 2, 1))
+  let events = unwrap_snapshot(() => doc.lower())
+    .pat()
+    .query(doc_span(0, 1, 2, 1))
   inspect(events.length(), content="3")
 }
 
@@ -676,7 +694,9 @@ test "PatternDoc::jux lowers through control-map runtime combinator" {
     doc.jux(id=pid("jux"), transformed=doc.rev(id=pid("jux-rev")))
   })
   inspect(juxed.revision().value() > doc.revision().value(), content="true")
-  let events = unwrap_snapshot(() => juxed.lower()).query(doc_span(0, 1, 1, 1))
+  let events = unwrap_snapshot(() => juxed.lower())
+    .pat()
+    .query(doc_span(0, 1, 1, 1))
   inspect(events.length(), content="4")
   let mut pan_neg1 = 0
   let mut pan_pos1 = 0
@@ -711,7 +731,9 @@ test "PatternDoc::merge_control lowers through control-map runtime combinator" {
     )
   })
   inspect(merged.revision().value(), content="1")
-  let events = unwrap_snapshot(() => merged.lower()).query(doc_span(0, 1, 1, 1))
+  let events = unwrap_snapshot(() => merged.lower())
+    .pat()
+    .query(doc_span(0, 1, 1, 1))
   inspect(events.length(), content="1")
   assert_true(events[0].value.get(Note) == Some(60.0))
   assert_true(events[0].value.get(Gain) == Some(0.5))
@@ -767,7 +789,9 @@ test "PatternDoc::merge_control revision changes when lower-revision input chang
     )
   })
   assert_true(base.revision() != edited.revision())
-  let events = unwrap_snapshot(() => edited.lower()).query(doc_span(0, 1, 1, 1))
+  let events = unwrap_snapshot(() => edited.lower())
+    .pat()
+    .query(doc_span(0, 1, 1, 1))
   assert_true(events[0].value.get(Gain) == Some(0.75))
 }
 
@@ -842,13 +866,17 @@ test "merge_values gives a fragment the value at its event's onset" {
     apply=(controls, gain) => controls.set(Gain, gain),
   ).lower()
   // The whole event starts at 0; its second half still reads 0.25.
-  let later = merged.query(
-    @pattern.TimeSpan(@time.Rational(1L, 2L), @time.Rational::from_int(1)),
-  )
+  let later = merged
+    .pat()
+    .query(
+      @pattern.TimeSpan(@time.Rational(1L, 2L), @time.Rational::from_int(1)),
+    )
   @debug.assert_eq(later.map(event => event.value.get(Gain)), [Some(0.25)])
-  let next = merged.query(
-    @pattern.TimeSpan(@time.Rational::from_int(1), @time.Rational(3L, 2L)),
-  )
+  let next = merged
+    .pat()
+    .query(
+      @pattern.TimeSpan(@time.Rational::from_int(1), @time.Rational(3L, 2L)),
+    )
   @debug.assert_eq(next.map(event => event.value.get(Gain)), [Some(0.25)])
 }
 
@@ -881,9 +909,9 @@ test "merge_values reads a late fragment's onset value over no more than the que
   visited.val = 0
   // A block late in the note: its value comes from the note's onset.
   let start = @time.Rational(4000L * 90L + 7L, 90L)
-  let later = merged.query(
-    @pattern.TimeSpan(start, start + @time.Rational(1L, 90L)),
-  )
+  let later = merged
+    .pat()
+    .query(@pattern.TimeSpan(start, start + @time.Rational(1L, 90L)))
   @debug.assert_eq(later.map(event => event.value.get(Gain)), [Some(0.25)])
   // One event from the read over the query and one from the onset read, each
   // no wider than the query.
@@ -894,7 +922,8 @@ test "merge_values reads a late fragment's onset value over no more than the que
 test "ControlTrace::change_end and tail_period track one-shot spans through transforms" {
   let id = pid
   let atom = try! atom_id(1L)
-  let ramp_f = (t : Double, _before : Bool) => {
+  let ramp_f = (time : @pattern.SignalTime) => {
+    let t = time.to_double()
     if t <= 0.0 {
       0.0
     } else if t >= 1.0 {
@@ -1018,7 +1047,7 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
   let periodic_ctrl = @pattern.PatternDoc::continuous(
     id=id("saw"),
     key=Gain,
-    f=(t, _) => t - t.floor(),
+    f=t => t.phase.to_double(),
     signature="saw",
     period=Some(Period(@time.Rational::from_int(2))),
   )
@@ -1050,7 +1079,7 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
       @pattern.PatternDoc::continuous(
         id=id("saw_src"),
         key=Gain,
-        f=(t, _) => t - t.floor(),
+        f=t => t.phase.to_double(),
         signature="saw",
         period=Some(Period(@time.Rational::from_int(4))),
         source=Some(atom),
@@ -1177,7 +1206,10 @@ test "PatternDoc::merge_control_right drives structure from right, keeps rests a
   let lfo = @pattern.PatternDoc::continuous(
     id=pid("mcr-lfo"),
     key=LowpassCutoff,
-    f=(t, _) => 200.0 + 1800.0 * (0.5 + 0.5 * @math.sin(2.0 * @math.PI * t)),
+    f=t => {
+      200.0 +
+      1800.0 * (0.5 + 0.5 * @math.sin(2.0 * @math.PI * t.phase.to_double()))
+    },
     signature="sine(200,2000)",
   )
   let left_with_bus = @pattern.PatternDoc::merge_control(
@@ -1212,7 +1244,7 @@ test "PatternDoc::merge_control_right drives structure from right, keeps rests a
   assert_eq(events[0].event().whole.unwrap().end_, @time.Rational(1L, 4L))
   assert_eq(events[0].controls().value(Begin).get(), Some(0.0))
   assert_eq(events[0].controls().value(End).get(), Some(0.25))
-  assert_true(events[0].controls().reader(LowpassCutoff) is Some(_))
+  assert_true(events[0].controls().trace(LowpassCutoff) is Some(_))
   // Second active slot at [1/2, 3/4) gets Begin=0.5, End=0.75
   assert_eq(events[2].event().whole.unwrap().begin, @time.Rational(1L, 2L))
   assert_eq(events[2].event().whole.unwrap().end_, @time.Rational(3L, 4L))

@@ -30,11 +30,12 @@ test "document control merge preserves material clocks and broad voice scopes" {
   ]
   @debug.assert_eq(
     snapshot
+    .pat()
     .query(arc)
     .map(e => (e.whole, e.part, e.value.get(Note), e.value.get(Gain))),
     expected,
   )
-  let scoped = snapshot.query_sourced_events(arc)
+  let scoped = snapshot.query(arc)
   @debug.assert_eq(
     scoped.map(e => {
       let event = e.event()
@@ -68,9 +69,7 @@ test "document control merge preserves material clocks and broad voice scopes" {
   let raw = @pattern.stack([bass, lead]).entries()
   for i in 0..<entries.length() {
     @debug.assert_eq(
-      snapshot
-      .query_sourced_events_for_entry(i, arc)
-      .map(e => e.event().value.get(Note)),
+      snapshot.entry(i).unwrap().query(arc).map(e => e.event().value.get(Note)),
       raw[i].query(arc).map(e => e.value.get(Note)),
     )
   }
@@ -89,7 +88,7 @@ test "document every preserves negative cycle selection and branch voice scopes"
       transformed=source.fast(id=pid("every-fast"), factor=times(2)),
     )
     .lower()
-  let events = snapshot.query_sourced_events(doc_span(-1, 1, 1, 1))
+  let events = snapshot.query(doc_span(-1, 1, 1, 1))
   @debug.assert_eq(events.map(e => e.event().value), [
     n(1),
     n(2),
@@ -122,7 +121,7 @@ test "document jux preserves atomic material pan precedence and its content" {
   let snapshot = source
     .jux(id=pid("jux"), transformed=source.rev(id=pid("jux-rev")))
     .lower()
-  let events = snapshot.query_sourced_events(doc_span(0, 1, 1, 1))
+  let events = snapshot.query(doc_span(0, 1, 1, 1))
   @debug.assert_eq(
     events.map(e => (e.event().value.get(Note), e.event().value.get(Pan))),
     [

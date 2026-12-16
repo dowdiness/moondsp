@@ -9,6 +9,18 @@ fn span(
 }
 
 ///|
+test "a placement converts spans between a section and the song" {
+  let section = @pattern.Placement(
+    origin=r(4, 1),
+    rate=@pattern.TimeScale(r(2, 1)),
+  )
+  let section_span = span(1, 2, 3, 2)
+  let song_span = span(17, 4, 19, 4)
+  assert_eq(section.to_parent_time(section_span), song_span)
+  assert_eq(section.to_local_time(song_span), section_span)
+}
+
+///|
 test "duration: [0, 1) = 1" {
   let ts = span(0, 1, 1, 1)
   inspect(

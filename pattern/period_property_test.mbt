@@ -222,7 +222,7 @@ test "a pattern loops exactly when every entry repeats within MAX_PERIOD" {
           pattern
           .entries()
           .iter()
-          .all(entry => entry.0.entry_period() == Some(entry.1))
+          .all(entry => entry.0.pat().entry_period() == Some(entry.1))
         None => !loops
       }
     },
@@ -268,7 +268,7 @@ test "an onset's source start is its time within the pattern's period, or its ow
       let span = tree
         .period()
         .bind(p => p.rational())
-        .map(p => p.num.to_double().max(1.0))
+        .map(p => @bigint.BigInt::from_int64(p.num))
       tree
       .doc(Ref(0))
       .with_source_frame(frame~)
@@ -277,11 +277,18 @@ test "an onset's source start is its time within the pattern's period, or its ow
       .iter()
       .all(event => {
         guard event.event().whole is Some(whole) else { return true }
-        let start = whole.begin.to_double()
+        // Use an independent exact remainder, even for a negative start
+        // and for a frame whose tick count exceeds Int64.
+        let start = whole.begin
         event.source_start() ==
         (match span {
-          Some(span) => start - (start / span).floor() * span
-          None => start
+          Some(span) => {
+            let n = @bigint.BigInt::from_int64(start.num)
+            let period = @bigint.BigInt::from_int64(start.den) * span
+            let offset = (n % period + period) % period
+            offset.to_double() / start.den.to_double()
+          }
+          None => start.to_double()
         })
       })
     },
@@ -323,7 +330,7 @@ test "a control signal repeats on whole cycles within MAX_PERIOD" {
       let mut doc = @pattern.PatternDoc::continuous(
         id=pid("signal"),
         key=Pan,
-        f=(_, _) => 0.0,
+        f=_ => 0.0,
         signature="zero",
         period=Some(Period(@time.Rational(num, den))),
         source=Some(source),

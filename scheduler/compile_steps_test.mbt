@@ -359,12 +359,12 @@ test "compile_steps refuses invalid step counts, off-grid, simultaneous, continu
     Some(@scheduler.StepCompileError::NotOneCycle),
   )
   assert_eq(
-    compile_steps_err(@pattern.Pat::from_query(seq3.query), steps=3),
+    compile_steps_err(@pattern.Pat::from_query(arc => seq3.query(arc)), steps=3),
     Some(@scheduler.StepCompileError::NotOneCycle),
   )
 
   // Unbounded continuous(key, f) has unknown periodicity -> NotOneCycle.
-  let cont_unbounded = @pattern.continuous(@control.Gain, t => t)
+  let cont_unbounded = @pattern.continuous(@control.Gain, t => t.to_double())
   assert_false(cont_unbounded.repeats_every_cycle())
   assert_eq(
     compile_steps_err(cont_unbounded, steps=4),
@@ -379,7 +379,7 @@ test "compile_steps refuses invalid step counts, off-grid, simultaneous, continu
   let cont_periodic = @pattern.PatternDoc::continuous(
       id=@identity.PatternNodeId::from_string("cont_periodic"),
       key=@control.Gain,
-      f=(t, _) => t - t.floor(),
+      f=t => t.phase.to_double(),
       signature="saw",
       period=Some(@pattern.Period::one()),
     )
@@ -793,7 +793,7 @@ test "repeats_every_cycle and compile_steps soundness across jux, every, merge_v
       right=@pattern.PatternDoc::continuous(
         id=@identity.PatternNodeId::from_string("mc_ramp"),
         key=@control.Gain,
-        f=(t, _) => t,
+        f=t => t.to_double(),
         signature="ramp",
       ),
     )
@@ -811,7 +811,7 @@ test "repeats_every_cycle and compile_steps soundness across jux, every, merge_v
       right=@pattern.PatternDoc::once(
         id=@identity.PatternNodeId::from_string("mc_once"),
         key=@control.Gain,
-        f=(t, _) => t,
+        f=t => t.to_double(),
         signature="once_ramp",
       ),
     )

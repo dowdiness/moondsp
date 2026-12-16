@@ -3,6 +3,7 @@ package "dowdiness/moondsp/step_score/mini"
 
 import {
   "dowdiness/moondsp/control",
+  "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/step_score",
   "dowdiness/moondsp/time",
@@ -20,6 +21,7 @@ pub(all) suberror LoweringError {
   InvalidScore(@dowdiness/moondsp/mini.SourceProblem)
   InvalidTempo(Double)
   UnsupportedSong
+  QueryFailed(@pattern.QueryError)
   UnsupportedDelay
   UnsupportedSound(@sound.Sound, @time.Rational)
   UnsupportedControl(@control.Control, @time.Rational)

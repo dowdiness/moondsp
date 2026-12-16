@@ -39,18 +39,18 @@ fn bench_origin_check_parity(
   arcs : Array[@pattern.TimeSpan],
   require_bindings : Bool,
 ) -> (
-  @pattern.UntrackedPatternSnapshot[@score.ScoreEvent],
-  @pattern.TrackedPatternSnapshot[@score.ScoreEvent],
+  @pattern.PatternSnapshot[@score.ScoreEvent, Unit],
+  @pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin],
 ) raise {
   let ordinary = try! doc.lower()
   let exact = try! doc.lower_tracked()
   for arc in arcs {
     assert_true(
-      bench_origin_rows(ordinary.query(arc)) ==
+      bench_origin_rows(ordinary.pat().query(arc)) ==
       bench_origin_rows(exact.query(arc).map(event => event.event())),
     )
     assert_true(
-      ordinary.query_sourced_events(arc).map(event => event.pattern_node_path()) ==
+      ordinary.query(arc).map(event => event.pattern_node_path()) ==
       exact.query(arc).map(event => event.pattern_node_path()),
     )
     if require_bindings {
@@ -87,22 +87,22 @@ test "bench/exact_origin/query" (b : @bench.T) {
   let direct_index = Ref(0)
   let nested_index = Ref(0)
   b.bench(name="direct/ordinary_sourced", fn() {
-    let events = direct.0.query_sourced_events(arcs[direct_index.val])
+    let events = try! direct.0.query(arcs[direct_index.val])
     direct_index.val = (direct_index.val + 1) % arcs.length()
     b.keep(events)
   })
   b.bench(name="direct/exact_origin", fn() {
-    let events = direct.1.query(arcs[direct_index.val])
+    let events = try! direct.1.query(arcs[direct_index.val])
     direct_index.val = (direct_index.val + 1) % arcs.length()
     b.keep(events)
   })
   b.bench(name="nested_reused/ordinary_sourced", fn() {
-    let events = nested.0.query_sourced_events(arcs[nested_index.val])
+    let events = try! nested.0.query(arcs[nested_index.val])
     nested_index.val = (nested_index.val + 1) % arcs.length()
     b.keep(events)
   })
   b.bench(name="nested_reused/exact_origin", fn() {
-    let events = nested.1.query(arcs[nested_index.val])
+    let events = try! nested.1.query(arcs[nested_index.val])
     nested_index.val = (nested_index.val + 1) % arcs.length()
     b.keep(events)
   })

@@ -329,10 +329,16 @@ export class Draft {
     }
     return result;
   }
-  /** The signal graphs of the current text; empty while it does not parse. */
-  signalGraphs(): readonly SignalGraph[] {
+  /** A preview failure is independent of playback admission. */
+  signalGraphs(): { ok: true; graphs: readonly SignalGraph[] } | { ok: false; message: string } {
     const result: unknown = JSON.parse(draftSignals(this.handle));
-    if (!Array.isArray(result) || !result.every(isSignalGraph)) throw new Error("Invalid signal graphs");
-    return result;
+    if (result && typeof result === "object" && "ok" in result) {
+      if (result.ok === true && "graphs" in result && Array.isArray(result.graphs)
+          && result.graphs.every(isSignalGraph)) return { ok: true, graphs: result.graphs };
+      if (result.ok === false && "message" in result && typeof result.message === "string") {
+        return { ok: false, message: result.message };
+      }
+    }
+    throw new Error("Invalid signal preview");
   }
 }

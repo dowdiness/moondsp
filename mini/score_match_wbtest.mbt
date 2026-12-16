@@ -9,8 +9,8 @@ fn check_match(before : String, after : String, same : Bool) -> Unit raise {
   match
     (PlaybackInput::text(before).lower(), PlaybackInput::text(after).lower()) {
     (Pattern(old), Pattern(candidate)) => {
-      let entries = old.playback().entries()
-      let next = candidate.playback().entries()
+      let entries = old.pat().entries()
+      let next = candidate.pat().entries()
       let active = FixedArray::makei(entries.length(), i => i.to_int64() + 1L)
       let rows = FixedArray::make(SLOT_MEMBER_LIMIT, -1L)
       assert_eq(

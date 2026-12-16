@@ -5,18 +5,7 @@
 pub fn OfflineRenderer::queue_playback_snapshot(
   self : OfflineRenderer,
   snapshot : PlaybackSnapshot,
-) -> Unit {
+) -> Unit raise FitError {
+  self.check_fits(snapshot, self.tempo())
   self.playback_state.queue(snapshot.raw)
-}
-
-///|
-/// Accept at the next unrendered sample without advancing the clock. Owners
-/// call this between blocks, including while the performance is paused.
-pub fn OfflineRenderer::accept_playback_snapshot(
-  self : OfflineRenderer,
-  snapshot : PlaybackSnapshot,
-) -> Unit {
-  self.queue_playback_snapshot(snapshot)
-  let pos = self.clock.position()
-  self.playback_state.commit_pending(pos.num, pos.den)
 }

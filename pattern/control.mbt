@@ -74,18 +74,51 @@ pub fn ControlMap::merge(self : ControlMap, other : ControlMap) -> ControlMap {
 }
 
 ///|
-/// A continuous control: `key` is `f(t)` at the start of every queried part,
-/// with no onsets. `f` must not allocate when it drives a control bus.
+/// The exact input to a control function. The phase is in [0, 1).
+/// At a discontinuity `before` selects the limit from below, including
+/// the end of the preceding cycle when the phase is zero.
+#valtype
+pub struct SignalTime {
+  cycle : Int64
+  phase : @time.Rational
+  before : Bool
+}
+
+///|
+fn signal_time(t : @clock_grid.Position, before : Bool) -> SignalTime {
+  { cycle: t.c, phase: @time.Rational(t.num, t.den), before, }
+}
+
+///|
+/// Approximate the full position for functions that depend on elapsed
+/// cycles. Use `phase` directly for periodic signals.
+pub fn SignalTime::to_double(self : SignalTime) -> Double {
+  // Convert at the continuous-function boundary, rounding the quotient once.
+  let d = self.phase.den.to_double()
+  let n = if self.cycle < 0L {
+    (self.cycle + 1L).to_double() * d -
+    (self.phase.den - self.phase.num).to_double()
+  } else {
+    self.cycle.to_double() * d + self.phase.num.to_double()
+  }
+  n / d
+}
+
+///|
+/// A continuous control sampled at the start of the queried part.
 pub fn continuous(
   key : @control.Control,
-  f : (Double) -> Double,
+  f : (SignalTime) -> Double,
 ) -> Pat[ControlMap] {
   make_pat(
-    fn(arc, out) {
+    (arc, out) => {
       out.push({
         whole: None,
         part: arc,
-        value: ControlMap::single(key, f(arc.begin.to_double())),
+        value: ControlMap::single(
+          key,
+          f(signal_time(position(arc.begin), false)),
+        ),
       })
     },
     Some(Period::one()),
@@ -171,7 +204,7 @@ fn[A] jux_branch(
   let right = merge_control_kernel(transformed, pan(1.0), merge)
   let combined = stack([left, right])
   make_pat(
-    combined.query_into,
+    combined.append,
     pat.metadata.period,
     Opaque([]),
     pat.metadata.scope,
@@ -201,8 +234,9 @@ fn[A, B] merge_control_kernel(
   let children = a.transform_children(p => merge_control_kernel(p, b, merge))
   let b_scratch : Array[Event[B]] = []
   make_pat(
-    fn(arc, out) {
+    (arc, out) => {
       let b_base = b_scratch.length()
+      defer b_scratch.truncate(b_base)
       b.query_into(arc, b_scratch)
       let b_end = b_scratch.length()
       let base = out.length()
@@ -224,7 +258,6 @@ fn[A, B] merge_control_kernel(
         }
         out[i] = { whole: ae.whole, part: ae.part, value: merged, }
       }
-      b_scratch.truncate(b_base)
     },
     a.metadata.period,
     Opaque(children),
@@ -235,6 +268,22 @@ fn[A, B] merge_control_kernel(
       b.metadata.repeat_period,
     |]),
   )
+}
+
+///|
+/// Query no farther than the current fragment or the distance back to
+/// its onset, whichever is shorter.
+fn onset_window(
+  arc : TimeSpan,
+  onset : @time.Rational,
+) -> TimeSpan raise QueryError {
+  guard arc.begin.checked_sub(onset) is Some(back) &&
+    arc.end_.checked_sub(arc.begin) is Some(duration) else {
+    raise TimeOverflow
+  }
+  let width = if back < duration { back } else { duration }
+  guard onset.checked_add(width) is Some(end_) else { raise TimeOverflow }
+  TimeSpan(onset, end_)
 }
 
 ///|
@@ -253,8 +302,9 @@ fn[A, B] merge_at_onset_kernel(
   let in_arc_scratch : Array[Event[B]] = []
   let onset_scratch : Array[Event[B]] = []
   make_pat(
-    fn(arc, out) {
+    (arc, out) => {
       let in_arc_base = in_arc_scratch.length()
+      defer in_arc_scratch.truncate(in_arc_base)
       b.query_into(arc, in_arc_scratch)
       let in_arc_end = in_arc_scratch.length()
       let base = out.length()
@@ -271,13 +321,7 @@ fn[A, B] merge_at_onset_kernel(
         let mut merged = ae.value
         if onset < arc.begin {
           let onset_base = onset_scratch.length()
-          if arc.begin.checked_sub(onset) is Some(back) &&
-            arc.end_.checked_sub(arc.begin) is Some(dur) {
-            let width = if back < dur { back } else { dur }
-            if onset.checked_add(width) is Some(end_) {
-              b.query_into(TimeSpan(onset, end_), onset_scratch)
-            }
-          }
+          b.query_into(onset_window(arc, onset), onset_scratch)
           let onset_end = onset_scratch.length()
           // Each step of the fold below is work admission bounds (ADR-0039).
           probe_fold_steps((onset_end - onset_base).to_int64())
@@ -300,7 +344,6 @@ fn[A, B] merge_at_onset_kernel(
         }
         out[i] = { whole: ae.whole, part: ae.part, value: merged, }
       }
-      in_arc_scratch.truncate(in_arc_base)
     },
     a.metadata.period,
     Opaque(children),
@@ -338,11 +381,13 @@ fn[A, B] retrigger_with_controls_kernel(
   let onset_scratch : Array[Event[A]] = []
   let provider = structure.entry_signature()
   make_pat(
-    fn(arc, out) {
+    (arc, out) => {
       let struct_base = struct_scratch.length()
+      defer struct_scratch.truncate(struct_base)
       structure.query_into(arc, struct_scratch)
       let struct_end = struct_scratch.length()
       let in_arc_base = in_arc_scratch.length()
+      defer in_arc_scratch.truncate(in_arc_base)
       source.query_into(arc, in_arc_scratch)
       let in_arc_end = in_arc_scratch.length()
       for i in struct_base..<struct_end {
@@ -353,13 +398,7 @@ fn[A, B] retrigger_with_controls_kernel(
         }
         if onset < arc.begin {
           let onset_base = onset_scratch.length()
-          if arc.begin.checked_sub(onset) is Some(back) &&
-            arc.end_.checked_sub(arc.begin) is Some(dur) {
-            let width = if back < dur { back } else { dur }
-            if onset.checked_add(width) is Some(end_) {
-              source.query_into(TimeSpan(onset, end_), onset_scratch)
-            }
-          }
+          source.query_into(onset_window(arc, onset), onset_scratch)
           let onset_end = onset_scratch.length()
           probe_fold_steps((onset_end - onset_base).to_int64())
           for j in onset_base..<onset_end {
@@ -387,8 +426,6 @@ fn[A, B] retrigger_with_controls_kernel(
           }
         }
       }
-      in_arc_scratch.truncate(in_arc_base)
-      struct_scratch.truncate(struct_base)
     },
     structure.metadata.period,
     Opaque([]),
@@ -424,7 +461,7 @@ fn[A] map_at_onset_kernel(
     map_at_onset_kernel(p, provider, apply)
   })
   make_pat(
-    fn(arc, out) {
+    (arc, out) => {
       let base = out.length()
       a.query_into(arc, out)
       for i in base..<out.length() {
@@ -471,7 +508,7 @@ fn[A] bind_control_kernel(
     bind_control_kernel(p, provider, provider_repeat_period, bind)
   })
   make_pat(
-    fn(arc, out) {
+    (arc, out) => {
       let base = out.length()
       a.query_into(arc, out)
       for i in base..<out.length() {
@@ -508,7 +545,7 @@ pub fn controls(values : ControlMap) -> Pat[ControlMap] {
     parts.push("control:\{name.length()}:\{name}:\{value}")
   })
   make_pat(
-    pat.query_into,
+    pat.append,
     pat.metadata.period,
     pat.body,
     pat.metadata.scope,

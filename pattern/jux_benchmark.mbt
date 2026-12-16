@@ -31,11 +31,11 @@ test "bench/jux/query" (b : @bench.T) {
   let rev = bench_jux_rev_pattern()
   let fast = bench_jux_fast_pattern()
   b.bench(name="rev_4step", fn() {
-    let events = rev.query(arc)
+    let events = try! rev.query(arc)
     b.keep(events)
   })
   b.bench(name="fast_4step", fn() {
-    let events = fast.query(arc)
+    let events = try! fast.query(arc)
     b.keep(events)
   })
 }

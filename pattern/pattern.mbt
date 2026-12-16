@@ -32,34 +32,32 @@ priv struct PatMetadata {
 }
 
 ///|
+/// An exact query cannot represent an intermediate time or event boundary.
+/// A successful query may still be silent.
+#derive(Eq, Debug)
+pub(all) suberror QueryError {
+  TimeOverflow
+}
+
+///|
 /// A musical-time query with authored entry metadata. An entry cycle does not
 /// imply that event values repeat: transformations can vary between cycles.
 pub struct Pat[A] {
-  query : (TimeSpan) -> Array[Event[A]]
-  priv query_into : (TimeSpan, Array[Event[A]]) -> Unit
+  priv append : (TimeSpan, Array[Event[A]]) -> Unit raise QueryError
   priv body : PatBody[A]
   priv metadata : PatMetadata
 }
 
 ///|
 fn[A] make_pat(
-  query_into : (TimeSpan, Array[Event[A]]) -> Unit,
+  append : (TimeSpan, Array[Event[A]]) -> Unit raise QueryError,
   period : Period?,
   body : PatBody[A],
   scope : EntryScope,
   content : String,
   repeat_period~ : Period?,
 ) -> Pat[A] {
-  {
-    query: fn(arc) {
-      let out : Array[Event[A]] = []
-      query_into(arc, out)
-      out
-    },
-    query_into,
-    body,
-    metadata: { period, repeat_period, scope, content, },
-  }
+  { append, body, metadata: { period, repeat_period, scope, content, }, }
 }
 
 ///|
@@ -95,7 +93,7 @@ fn[A, B] Pat::map_payload(self : Pat[A], f : (A) -> B) -> Pat[B] {
   }
   let scratch : Array[Event[A]] = []
   make_pat(
-    fn(arc, out) {
+    (arc, out) => {
       let base = scratch.length()
       self.query_into(arc, scratch)
       let end = scratch.length()
@@ -128,7 +126,7 @@ fn[A] Pat::map_payload_in_place(self : Pat[A], f : (A) -> A) -> Pat[A] {
       Overlay(children.map(child => child.map_payload_in_place(f)))
   }
   make_pat(
-    fn(arc, out) {
+    (arc, out) => {
       let base = out.length()
       self.query_into(arc, out)
       for i in base..<out.length() {
@@ -146,10 +144,13 @@ fn[A] Pat::map_payload_in_place(self : Pat[A], f : (A) -> A) -> Pat[A] {
 
 ///|
 /// Construct a custom musical-time source with one-cycle entries. The query
-/// must be deterministic for a given span. Use slow/fast to scale source time.
-pub fn[A] Pat::from_query(query : (TimeSpan) -> Array[Event[A]]) -> Pat[A] {
+/// must be deterministic for a given span. Propagate `TimeOverflow` when
+/// an exact event boundary cannot be represented.
+pub fn[A] Pat::from_query(
+  query : (TimeSpan) -> Array[Event[A]] raise QueryError,
+) -> Pat[A] {
   make_pat(
-    fn(arc, out) {
+    (arc, out) => {
       for ev in query(arc) {
         out.push(ev)
       }
@@ -180,12 +181,9 @@ pub fn[A] Pat::silence() -> Pat[A] {
 /// is unknown, and no other pattern has the same content.
 pub fn[A] Pat::pure(value : A, content~ : String = "") -> Pat[A] {
   make_pat(
-    fn(arc, out) {
+    (arc, out) => {
       let mut cycle_n = arc.begin.floor()
       while arc.end_.compare_fraction(cycle_n, 1L) > 0 {
-        if add_i64_overflows(cycle_n, 1L) {
-          break
-        }
         let next_cycle = cycle_n + 1L
         let whole = TimeSpan(
           @time.Rational(cycle_n, 1L),
@@ -206,20 +204,27 @@ pub fn[A] Pat::pure(value : A, content~ : String = "") -> Pat[A] {
 }
 
 ///|
-/// Append events overlapping `arc` directly into `out`.
+/// Append events overlapping `arc`. On error, `out` retains its original
+/// contents even when earlier layers or pieces have already emitted events.
 pub fn[A] Pat::query_into(
   self : Pat[A],
   arc : TimeSpan,
   out : Array[Event[A]],
-) -> Unit {
+) -> Unit raise QueryError {
   probe_query_opened(arc)
   let before = out.length()
-  (self.query_into)(arc, out)
-  probe_query_closed(out.length() - before)
+  defer probe_query_closed(out.length() - before)
+  errdefer out.truncate(before)
+  (self.append)(arc, out)
 }
 
 ///|
-pub fn[A] Pat::query(self : Pat[A], arc : TimeSpan) -> Array[Event[A]] {
+/// All events overlapping the half-open span, or `TimeOverflow` if exact
+/// evaluation fails. An empty array means the query succeeded.
+pub fn[A] Pat::query(
+  self : Pat[A],
+  arc : TimeSpan,
+) -> Array[Event[A]] raise QueryError {
   let out : Array[Event[A]] = []
   self.query_into(arc, out)
   out
@@ -232,7 +237,7 @@ pub fn[A] Pat::fast(self : Pat[A], scale : TimeScale) -> Pat[A] {
   let map = TimeMap::scaled(scale)
   guard !(self.body is Silence) else {
     return make_pat(
-      self.query_into,
+      self.append,
       map.period(self.metadata.period),
       Silence,
       self.metadata.scope,

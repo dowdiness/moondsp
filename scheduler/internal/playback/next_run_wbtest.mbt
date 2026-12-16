@@ -1,5 +1,9 @@
 ///|
-fn run_notes(run : PlaybackRun?, begin : Int32, end_ : Int32) -> Array[Int32] {
+fn run_notes(
+  run : PlaybackRun?,
+  begin : Int32,
+  end_ : Int32,
+) -> Array[Int32] raise @pattern.QueryError {
   match run {
     None => []
     Some(run) => {
@@ -109,24 +113,43 @@ test "next_run settles finite and repeating songs without mutating input" {
 }
 
 ///|
-test "prepare_acceptance leaves live state untouched and install_acceptance clears queued pending" {
+fn PlaybackState::commit_pending(
+  self : PlaybackState,
+  num : Int64,
+  den : Int64,
+) -> Unit {
+  self.commit(self.preview(@time.Rational(num, den)))
+}
+
+///|
+fn PlaybackState::sounding_at(
+  self : PlaybackState,
+  num : Int64,
+  den : Int64,
+) -> PlaybackRun? {
+  self.commit_pending(num, den)
+  match self.running {
+    Some(run) if !run.ended() => self.running
+    _ => None
+  }
+}
+
+///|
+test "preview preserves the current run and pending edit until commit" {
   let state = PlaybackState()
-  state.queue(score([material("a", 60, 3)]))
-  state.commit_pending(0L, 1L)
-  // Queue a pending snapshot that should not be disturbed by prepare_acceptance.
+  state.accept(score([material("a", 60, 3)]), @time.Rational::from_int(0))
   state.queue(score([material("a", 70, 3)]))
+  let proposal = state.preview(@time.Rational::from_int(1))
   assert_true(state.has_pending())
-  assert_eq(notes(state, 0, 3), [60, 61])
-  // Accepted preparation also leaves live state untouched until installed.
-  let accepted = state.prepare_acceptance(
-    score([material("a", 80, 3)]),
-    @time.Rational::from_int(1),
-  )
   assert_eq(notes(state, 0, 6), [60, 61, 60, 61])
-  // Installing replaces progress and clears the previously queued pending slot.
-  state.install_acceptance(accepted)
+  assert_eq(run_notes(proposal, 1, 5), [71, 70, 71])
+  state.commit(proposal)
+  assert_eq(notes(state, 1, 5), [71, 70, 71])
+  assert_false(state.has_pending())
+  state.queue(score([material("a", 90, 3)]))
+  state.accept(score([material("a", 80, 3)]), @time.Rational::from_int(1))
   assert_eq(notes(state, 1, 5), [81, 80, 81])
-  assert_true(state.pending is None)
+  assert_false(state.has_pending())
 }
 
 ///|
@@ -229,7 +252,7 @@ test "prop: next_run is pure and deterministic without mutating running" {
 }
 
 ///|
-test "prop: folding next_run matches PlaybackState::commit_pending and sounding_at" {
+test "prop: folding next_run matches preview and commit" {
   let gen_step = @cqc.int_range(0, 2, inclusive=false).flat_map(kind => {
     @cqc.int_range(0, 5, inclusive=false).flat_map(note_a => {
       @cqc.int_range(1, 4, inclusive=false).flat_map(period_a => {

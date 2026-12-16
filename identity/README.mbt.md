@@ -18,7 +18,7 @@ providing identity types for structural live editing:
    ↓ uses PatchNodeId, Revision
 [ identity ] ← (stable node identities & revision tokens)
    ↑ uses PatternNodeId, Revision
-[ pattern ] (PatternDoc, UntrackedPatternSnapshot, TrackedPatternSnapshot)
+[ pattern ] (PatternDoc, PatternSnapshot[A, O])
 ```
 
 - **Upstream consumers**: [`graph/`](../graph/) uses `PatchNodeId` and

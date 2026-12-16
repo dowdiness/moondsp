@@ -73,7 +73,7 @@ fn route_doc(count : Int32) -> @scheduler.PlaybackSnapshot raise {
       }),
     )
   }
-  @scheduler.PlaybackSnapshot::pattern(doc.lower().looping().unwrap())
+  @scheduler.PlaybackSnapshot::pattern(doc.lower())
 }
 
 ///|

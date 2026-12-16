@@ -29,20 +29,14 @@ test "live entry shifts ramps only; shared aliases preserve their own clocks" {
       let t = delay + @time.Rational(pair.1.to_int64() % 49L, 8L)
       let live = snapshot.entered(delay)
       for i in 0..<3 {
-        let event = live.query_for_entry(
-            i,
-            @pattern.TimeSpan(delay, delay + one_cycle),
-          )[0]
+        let event = live
+          .entry(i)
+          .unwrap()
+          .query(@pattern.TimeSpan(delay, delay + one_cycle))[0]
         for key in [@control.Control::Gain, Pan] {
-          let read = event.controls().reader(key).unwrap()
-          guard same_sample(
-            w,
-            w[routes + i],
-            key,
-            t,
-            routed_value(w, w[routes + i], key, t, delay).get(),
-            read(t.num, t.den).get(),
-          ) else {
+          let read = event.controls().trace(key).unwrap()
+          guard routed_value(w, w[routes + i], key, t, delay).get() ==
+            read.value_at(t).get() else {
             return false
           }
         }

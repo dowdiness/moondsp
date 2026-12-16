@@ -61,9 +61,8 @@ pub fn draft_state(draft : @mini.Draft) -> String {
 const SIGNAL_GRAPH_BUCKETS : Int32 = 48
 
 ///|
-/// The signal graphs of the draft's current text: `[{ from, to, window, song,
-/// curves: [{ lows, highs, spans: [[begin, end]], first, last }] }]`, times in
-/// cycles and `null` where a curve has no value.
+/// Return either a complete set of signal graphs or one diagnostic.
+/// Times are in cycles. A null bucket means a valid gap in a curve.
 #export_name("draft_signals")
 pub fn draft_signals(draft : @mini.Draft) -> String {
   let value = (value : @control.ControlValue) => {
@@ -72,41 +71,46 @@ pub fn draft_signals(draft : @mini.Draft) -> String {
       None => Json::null()
     }
   }
-  let graphs = draft
-    .signal_graphs(buckets=SIGNAL_GRAPH_BUCKETS)
-    .map(graph => {
-      let json : Json = {
-        "from": Json::number(graph.range().start().to_double()),
-        "to": Json::number(graph.range().end().to_double()),
-        "window": Json::number(graph.window().to_double()),
-        "song": Json::boolean(graph.is_song()),
-        "curves": Json::array(
-          graph
-          .curves()
-          .map(curve => {
-            let json : Json = {
-              "lows": Json::array(curve.lows().map(value)),
-              "highs": Json::array(curve.highs().map(value)),
-              "spans": Json::array(
-                curve
-                .spans()
-                .map(span => {
-                  Json::array([
-                    Json::number(span.begin.to_double()),
-                    Json::number(span.end_.to_double()),
-                  ])
-                }),
-              ),
-              "first": value(curve.first()),
-              "last": value(curve.last()),
-            }
-            json
-          }),
-        ),
-      }
-      json
-    })
-  Json::array(graphs).stringify()
+  let preview = draft.signal_graphs(buckets=SIGNAL_GRAPH_BUCKETS) catch {
+    error => {
+      let failure : Json = { "ok": false, "message": Json(error.message()) }
+      return failure.stringify()
+    }
+  }
+  let graphs = preview.map(graph => {
+    let json : Json = {
+      "from": Json::number(graph.range().start().to_double()),
+      "to": Json::number(graph.range().end().to_double()),
+      "window": Json::number(graph.window().to_double()),
+      "song": Json::boolean(graph.is_song()),
+      "curves": Json::array(
+        graph
+        .curves()
+        .map(curve => {
+          let json : Json = {
+            "lows": Json::array(curve.lows().map(value)),
+            "highs": Json::array(curve.highs().map(value)),
+            "spans": Json::array(
+              curve
+              .spans()
+              .map(span => {
+                Json::array([
+                  Json::number(span.begin.to_double()),
+                  Json::number(span.end_.to_double()),
+                ])
+              }),
+            ),
+            "first": value(curve.first()),
+            "last": value(curve.last()),
+          }
+          json
+        }),
+      ),
+    }
+    json
+  })
+  let result : Json = { "ok": true, "graphs": Json::array(graphs) }
+  result.stringify()
 }
 
 ///|
@@ -289,7 +293,10 @@ fn notation_projection_events(
         @time.Rational::from_int(0),
         @time.Rational::from_int(span),
       )
-      let queried = snapshot.query(arc)
+      let queried = snapshot.query(arc) catch {
+        TimeOverflow =>
+          raise InvalidEdit("notation projection exceeds the exact time range")
+      }
       guard queried.length() <= 256 else {
         raise InvalidEdit("notation projection exceeds 256 emitted events")
       }

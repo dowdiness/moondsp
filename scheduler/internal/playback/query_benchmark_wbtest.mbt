@@ -80,7 +80,7 @@ test "bench/playback/sourced-query" (b : @bench.T) {
     b.bench(name=if dense { "dense_600_arcs" } else { "sparse_600_arcs" }, fn() {
       // Querying does not mutate the owner; no admission or arc creation here.
       for arc in arcs {
-        b.keep(state.query_active_sourced_events(arc))
+        b.keep(try! state.query_active_sourced_events(arc))
       }
     })
   }

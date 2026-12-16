@@ -11,7 +11,7 @@ pub struct PatternSlice {
   bpm : Double
   delay : DelayConfig
   master : MasterConfig
-  onsets : Array[(@time.Rational, @sound.Sound, @pattern.Controls)]
+  onsets : ArrayView[(@time.Rational, @sound.Sound, @pattern.Controls)]
 }
 
 ///|
@@ -19,6 +19,7 @@ pub struct PatternSlice {
 pub(all) suberror CaptureError {
   InvalidSource(SourceProblem)
   UnsupportedSong
+  QueryFailed(@pattern.QueryError)
 }
 
 ///|
@@ -55,21 +56,27 @@ pub fn capture_pattern(
   let snapshot = doc.lower() catch {
     error => raise InvalidSource(lowering(error))
   }
-  let playback = snapshot.playback()
   let arc = @pattern.TimeSpan(@time.Rational::from_int(0), span)
   let onsets = []
-  let at = @pattern.Placement()
-  for i, _ in playback.entries() {
-    playback.query_for_entry_into(
-      i,
+  for entry in snapshot.entries() {
+    entry.query_into(
       arc,
-      at~,
-      onsets_only=true,
-      (event, _, controls, _) => {
-        (event.whole.unwrap().begin, event.value.sound, controls)
+      onsets=arc,
+      item => {
+        let event = item.event()
+        // The onset window is the query itself. A retained attack starts
+        // at its first visible instant, with no left-clipped continuations.
+        (event.part.begin, event.value.sound, item.controls())
       },
       onsets,
-    )
+    ) catch {
+      error => raise QueryFailed(error)
+    }
   }
-  { bpm: source.bpm(), delay: source.delay(), master: source.master(), onsets, }
+  {
+    bpm: source.bpm(),
+    delay: source.delay(),
+    master: source.master(),
+    onsets: onsets[:],
+  }
 }

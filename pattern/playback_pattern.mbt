@@ -1,130 +1,118 @@
 ///|
-/// What a player plays of one pattern snapshot, carrying its origin type `O`
-/// (`Unit` when untracked, `EventOrigin` when tracked).
-pub struct PlaybackPattern[A, O] {
-  priv pat : Pat[A]
-  priv sourced : Pat[ScopedValue[A, O]]
-  priv entry_sourced : Array[CompiledEntry[A, O]]
+/// One canonical member of a lowered document. Its query, address and
+/// control buses come from the same snapshot. Scratch is local to this
+/// handle and nested queries reserve independent ranges.
+pub struct PlaybackEntry[A, O] {
+  priv entry : CompiledEntry[A, O]
+  priv for_renderer : (PlaybackEntry[A, O]) -> PlaybackSource[A]
   priv buses : Array[ControlBus]
   priv scratch : Array[Event[ScopedValue[A, O]]]
 }
 
 ///|
-pub fn[A] UntrackedPatternSnapshot::playback(
-  self : UntrackedPatternSnapshot[A],
-) -> PlaybackPattern[A, Unit] {
+fn[A, O] PatternSnapshot::playback_entry(
+  self : PatternSnapshot[A, O],
+  entry : CompiledEntry[A, O],
+) -> PlaybackEntry[A, O] {
   {
-    pat: self.pat,
-    sourced: self.sourced,
-    entry_sourced: self.entry_sourced,
-    buses: self.buses,
+    entry,
+    for_renderer: self.for_renderer,
+    buses: self.compiled.buses,
     scratch: [],
   }
 }
 
 ///|
-pub fn[A] TrackedPatternSnapshot::playback(
-  self : TrackedPatternSnapshot[A],
-) -> PlaybackPattern[A, EventOrigin] {
-  {
-    pat: self.pat,
-    sourced: self.sourced,
-    entry_sourced: self.entry_sourced,
-    buses: self.buses,
-    scratch: [],
+/// An offline renderer can queue entries with and without source tracking.
+/// Each case preserves the entry's precise event type.
+#internal(offline_rendering)
+pub enum PlaybackSource[A] {
+  Untracked(PlaybackEntry[A, Unit])
+  Tracked(PlaybackEntry[A, EventOrigin])
+}
+
+///|
+/// Preserve source tracking when combining entries in one renderer.
+#internal(offline_rendering, "Use PlaybackEntry::query to inspect events")
+pub fn[A, O] PlaybackEntry::for_renderer(
+  self : PlaybackEntry[A, O],
+) -> PlaybackSource[A] {
+  (self.for_renderer)(self)
+}
+
+///|
+#internal(offline_rendering)
+pub fn[A] PlaybackSource::entered(
+  self : PlaybackSource[A],
+  delay : @time.Rational,
+) -> PlaybackSource[A] {
+  match self {
+    Untracked(entry) => Untracked(entry.entered(delay))
+    Tracked(entry) => Tracked(entry.entered(delay))
   }
 }
 
 ///|
-/// The canonical entries playback keys its materials by, in
-/// `Pat::entries` order.
-pub fn[A, O] PlaybackPattern::entries(
-  self : PlaybackPattern[A, O],
-) -> Array[Pat[A]] {
-  self.pat.entries()
+/// Missing entries are distinguished from members that happen to be silent.
+pub fn[A, O] PatternSnapshot::entry(
+  self : PatternSnapshot[A, O],
+  index : Int32,
+) -> PlaybackEntry[A, O]? {
+  self.compiled.entries.get(index).map(entry => self.playback_entry(entry))
+}
+
+///|
+/// Members in the same order as `pat().entries()`.
+pub fn[A, O] PatternSnapshot::entries(
+  self : PatternSnapshot[A, O],
+) -> Array[PlaybackEntry[A, O]] {
+  self.compiled.entries.map(entry => self.playback_entry(entry))
+}
+
+///|
+pub fn[A : WithControls, O] PlaybackEntry::pat(
+  self : PlaybackEntry[A, O],
+) -> Pat[A] {
+  self.entry.source
+  .project_controls(self.buses)
+  .with_scope(Addressed(self.entry.key))
 }
 
 ///|
 pub struct LoopingPattern[A, O] {
-  priv playback : PlaybackPattern[A, O]
-  priv entries : Array[(Pat[A], Period)]
+  priv entries : Array[(PlaybackEntry[A, O], Period)]
 }
 
 ///|
-fn[A, O] looping(playback : PlaybackPattern[A, O]) -> LoopingPattern[A, O]? {
+/// A loop requires a bounded period for every independent member.
+pub fn[A, O] PatternSnapshot::looping(
+  self : PatternSnapshot[A, O],
+) -> LoopingPattern[A, O]? {
   let entries = []
-  for entry in playback.entries() {
-    guard entry.metadata.period.bind(bounded_period) is Some(period) else {
+  for entry in self.compiled.entries {
+    guard entry.source.entry_period().bind(bounded_period) is Some(period) else {
       return None
     }
-    entries.push((entry, period))
+    entries.push((self.playback_entry(entry), period))
   }
-  Some({ playback, entries, })
-}
-
-///|
-pub fn[A] TrackedPatternSnapshot::looping(
-  self : TrackedPatternSnapshot[A],
-) -> LoopingPattern[A, EventOrigin]? {
-  looping(self.playback())
-}
-
-///|
-pub fn[A] UntrackedPatternSnapshot::looping(
-  self : UntrackedPatternSnapshot[A],
-) -> LoopingPattern[A, Unit]? {
-  looping(self.playback())
-}
-
-///|
-pub fn[A, O] LoopingPattern::playback(
-  self : LoopingPattern[A, O],
-) -> PlaybackPattern[A, O] {
-  self.playback
+  Some({ entries, })
 }
 
 ///|
 pub fn[A, O] LoopingPattern::entries(
   self : LoopingPattern[A, O],
-) -> Array[(Pat[A], Period)] {
-  self.entries.copy()
+) -> ArrayView[(PlaybackEntry[A, O], Period)] {
+  self.entries[:]
 }
 
 ///|
-/// This pattern for material that entered `delay` after its origin: its
-/// one-shot signals start there (ADR-0025).
-pub fn[A : WithControls, O] PlaybackPattern::entered(
-  self : PlaybackPattern[A, O],
+/// A delayed entry restarts its one-shot signals at the entry instant.
+fn[A, O] PlaybackEntry::entered(
+  self : PlaybackEntry[A, O],
   delay : @time.Rational,
-) -> PlaybackPattern[A, O] {
+) -> PlaybackEntry[A, O] {
   guard delayed_buses(self.buses, delay) is Some(buses) else { return self }
-  {
-    ..self,
-    pat: self.sourced
-    .project_controls(buses)
-    .address_entries(self.entry_sourced.map(entry => entry.key)),
-    buses,
-    scratch: [],
-  }
-}
-
-///|
-/// Entry `index`'s events over `arc`, on the playback clock: content time
-/// placed by `within` (a song section's placement, when there is one), then
-/// by `at`, the material's placement on the playback clock. Each event is
-/// handed to `each` with its node path, its controls, and its origin `O`.
-/// Invalid indexes return an empty result.
-pub fn[A : WithControls, O, B] PlaybackPattern::query_for_entry(
-  self : PlaybackPattern[A, O],
-  index : Int32,
-  arc : TimeSpan,
-  at~ : Placement,
-  within? : Placement,
-  each : (Event[A], PatternNodePath, Controls, O) -> B,
-) -> Array[B] {
-  let out : Array[B] = []
-  self.query_for_entry_into(index, arc, at~, within?, each, out)
-  out
+  { ..self, buses, scratch: [], }
 }
 
 ///|
@@ -136,153 +124,49 @@ fn[A] query_contains_onset(
   guard event.whole is Some(whole) && window.contains(whole.begin) else {
     return false
   }
-  // A wider onset window can retain a start clipped at the query's left
+  // A wider window can retain a start clipped at the query's left
   // edge, but a fragment beginning later in the query is a continuation.
   event.part.begin == whole.begin ||
   (event.part.begin == arc.begin && whole.begin < arc.begin)
 }
 
 ///|
-/// Append entry `index`'s events over `arc` directly into `out`.
-/// With `onsets_only`, keep starts in `onset_arc` (or `arc` when omitted),
-/// not sustaining fragments. A wider `onset_arc` can retain a start
-/// clipped at the left edge of `arc`.
-pub fn[A : WithControls, O, B] PlaybackPattern::query_for_entry_into(
-  self : PlaybackPattern[A, O],
-  index : Int32,
+/// Query in local time. `at` places the returned events and controls together.
+pub fn[A : WithControls, O] PlaybackEntry::query(
+  self : PlaybackEntry[A, O],
   arc : TimeSpan,
-  at~ : Placement,
-  within? : Placement,
-  onsets_only~ : Bool = false,
-  onset_arc? : TimeSpan,
-  each : (Event[A], PatternNodePath, Controls, O) -> B,
-  out : Array[B],
-) -> Unit {
-  let window = match onset_arc {
-    Some(window) => window
-    None => arc
-  }
-  if self.entry_sourced.get(index) is Some(entry) {
-    let base = self.scratch.length()
-    entry.source.query_into(arc, self.scratch)
-    let end = self.scratch.length()
-    for i in base..<end {
-      let raw = self.scratch[i]
-      if onsets_only && !query_contains_onset(raw, arc, window) {
-        continue
-      }
-      let value = raw.value
-      let controls = Controls::lowered(
-        value.value.controls(),
-        value.bindings,
-        self.buses,
-        raw.part.begin,
-      )
-      let payload = if value.bindings.is_empty() {
-        value.value
-      } else {
-        value.value.with_controls(controls.values())
-      }
-      let ev : Event[A] = { whole: raw.whole, part: raw.part, value: payload, }
-      guard on_playback_clock(ev, within, at) is Some(placed_event) &&
-        controls_on_playback_clock(controls, within, at)
-        is Some(placed_controls) else {
-        continue
-      }
-      out.push(each(placed_event, value.scope, placed_controls, value.origin))
-    }
-    self.scratch.truncate(base)
-  }
-}
-
-///|
-/// Entry `index`'s tracked events over `arc`, on the playback clock, handing
-/// each event its full `EventWithOrigin[A]` (with no `Option`).
-/// Invalid indexes return an empty result.
-pub fn[A : WithControls, B] PlaybackPattern::query_tracked_for_entry(
-  self : PlaybackPattern[A, EventOrigin],
-  index : Int32,
-  arc : TimeSpan,
-  at~ : Placement,
-  within? : Placement,
-  each : (Event[A], PatternNodePath, Controls, EventWithOrigin[A]) -> B,
-) -> Array[B] {
-  let out : Array[B] = []
-  self.query_tracked_for_entry_into(index, arc, at~, within?, each, out)
+  at~ : Placement = identity_placement,
+  onsets? : TimeSpan,
+) -> Array[SnapshotEvent[A, O]] raise QueryError {
+  let out = []
+  self.query_into(arc, at~, onsets?, event => event, out)
   out
 }
 
 ///|
-/// Append entry `index`'s tracked events over `arc` directly into `out`,
-/// handing each event its full `EventWithOrigin[A]` (with no `Option`).
-/// With `onsets_only`, keep starts in `onset_arc` (or `arc` when omitted),
-/// not sustaining fragments. A wider `onset_arc` can retain a start
-/// clipped at the left edge of `arc`.
-pub fn[A : WithControls, B] PlaybackPattern::query_tracked_for_entry_into(
-  self : PlaybackPattern[A, EventOrigin],
-  index : Int32,
+/// Append projected events. Supplying `onsets` keeps only attacks in that
+/// local window. It can be wider than `arc` when clipping to an occurrence.
+/// A failed query leaves the caller's prefix intact.
+pub fn[A : WithControls, O, B] PlaybackEntry::query_into(
+  self : PlaybackEntry[A, O],
   arc : TimeSpan,
-  at~ : Placement,
-  within? : Placement,
-  onsets_only~ : Bool = false,
-  onset_arc? : TimeSpan,
-  each : (Event[A], PatternNodePath, Controls, EventWithOrigin[A]) -> B,
+  at~ : Placement = identity_placement,
+  onsets? : TimeSpan,
+  each : (SnapshotEvent[A, O]) -> B,
   out : Array[B],
-) -> Unit {
-  let window = match onset_arc {
-    Some(window) => window
-    None => arc
-  }
-  if self.entry_sourced.get(index) is Some(entry) {
-    let base = self.scratch.length()
-    entry.source.query_into(arc, self.scratch)
-    let end = self.scratch.length()
-    for i in base..<end {
-      let raw = self.scratch[i]
-      if onsets_only && !query_contains_onset(raw, arc, window) {
-        continue
-      }
-      let event = EventWithOrigin(raw, self.buses)
-      guard on_playback_clock(event.event, within, at) is Some(placed_event) &&
-        controls_on_playback_clock(event.controls, within, at)
-        is Some(placed_controls) else {
-        continue
-      }
-      out.push(each(placed_event, event.scope, placed_controls, event))
+) -> Unit raise QueryError {
+  let before = out.length()
+  errdefer out.truncate(before)
+  let base = self.scratch.length()
+  defer self.scratch.truncate(base)
+  self.entry.source.query_into(arc, self.scratch)
+  let end = self.scratch.length()
+  for i in base..<end {
+    let raw = self.scratch[i]
+    if onsets is Some(window) && !query_contains_onset(raw, arc, window) {
+      continue
     }
-    self.scratch.truncate(base)
+    let item = SnapshotEvent(raw, self.buses)
+    out.push(each(item.placed(at)))
   }
-}
-
-///|
-fn[A] on_playback_clock(
-  event : Event[A],
-  within : Placement?,
-  at : Placement,
-) -> Event[A]? {
-  match within {
-    Some(within) =>
-      match event.checked_placed(within) {
-        Some(placed) => placed.checked_placed(at)
-        None => None
-      }
-    None => event.checked_placed(at)
-  }
-}
-
-///|
-fn controls_on_playback_clock(
-  controls : Controls,
-  within : Placement?,
-  at : Placement,
-) -> Controls? {
-  let placed = match within {
-    Some(within) =>
-      match controls.checked_placed(within) {
-        Some(p) => p
-        None => return None
-      }
-    None => controls
-  }
-  placed.checked_on_playback_clock(at.origin)
 }

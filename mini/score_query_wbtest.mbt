@@ -69,14 +69,14 @@ fn check_window(
   q : @build.ScoreQuery,
   score : CompiledScore,
   part : Int32,
-  snapshot : @pattern.TrackedPatternSnapshot[@score.ScoreEvent],
+  snapshot : @pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin],
   lo : @time.Rational,
   hi : @time.Rational,
 ) -> Unit raise {
   let w = score.words
   let bus = @build.bus_reader()
   let binding = @read.follower()
-  let entries = snapshot.playback().entries()
+  let entries = snapshot.entries()
   let material = if w[14] == 0 { w[15] } else { w[w[song_row(w, part) + 1]] }
   assert_eq(entries.length(), w[material + 1])
   let mut calls = 0
@@ -84,7 +84,10 @@ fn check_window(
   let mut events = 0
   let mut emitted = 0
   for index in 0..<entries.length() {
-    let expected = snapshot.query_for_entry(index, @pattern.TimeSpan(lo, hi))
+    let expected = snapshot
+      .entry(index)
+      .unwrap()
+      .query(@pattern.TimeSpan(lo, hi))
     query_window(q, score, part, index, lo, hi)
     calls += @build.calls(q)
     passes += @build.passes(q)
@@ -150,14 +153,7 @@ fn check_window(
       for key in score_controls {
         let actual = @build.control(q, i, bus, key).get()
         assert_true(
-          same_sample(
-            w,
-            @build.row_route(e),
-            key,
-            event.part.begin,
-            actual,
-            event.value.controls.get(key),
-          ),
+          actual == event.value.controls.get(key),
           msg="\{key} at \{event.part.begin}",
         )
       }
@@ -180,7 +176,7 @@ fn check_program(text : String) -> CompiledScore raise {
   let w = score.words
   fn check(
     i : Int32,
-    s : @pattern.TrackedPatternSnapshot[@score.ScoreEvent],
+    s : @pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin],
     rate : @time.Rational,
   ) -> Unit raise {
     for

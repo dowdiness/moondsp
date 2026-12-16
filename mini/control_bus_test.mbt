@@ -16,7 +16,7 @@ fn bus_ramp(name : String) -> @pattern.PatternDoc[@pattern.ControlMap] {
   @pattern.PatternDoc::continuous(
     id=bus_id(name),
     key=Gain,
-    f=(t, _) => t,
+    f=t => t.to_double(),
     signature="time",
   )
 }
@@ -74,20 +74,18 @@ fn bus_first_onset(
   key : @control.Control,
   end : @time.Rational,
   times : Array[@time.Rational],
-) -> (Double?, Array[Double]) {
+) -> (Double?, Array[Double]) raise {
   let snapshot = @mini.parse_snapshot(source) catch {
     problem => abort(problem.to_string())
   }
-  let onset = snapshot.query_sourced_events(
-      @pattern.TimeSpan(bus_r(0L, 1L), end),
-    )[0]
-  let read = match onset.controls().reader(key) {
+  let onset = snapshot.query(@pattern.TimeSpan(bus_r(0L, 1L), end))[0]
+  let read = match onset.controls().trace(key) {
     Some(read) => read
     None => abort("no bus for \{key}")
   }
   (
     onset.event().value.controls.get(key),
-    times.map(t => read(t.num, t.den).get().unwrap()),
+    times.map(t => read.value_at(t).get().unwrap()),
   )
 }
 
@@ -186,9 +184,7 @@ test "a provider that is itself a merge sets the key wherever its left has an ev
       right=bus_steps("st", [0.3, 0.6, 0.9]),
     ),
   ).lower()
-  let events = snapshot.query_sourced_events(
-    @pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 1L)),
-  )
+  let events = snapshot.query(@pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 1L)))
   @debug.assert_eq(
     events.map(event => {
       (
@@ -198,8 +194,8 @@ test "a provider that is itself a merge sets the key wherever its left has an ev
     }),
     [(Some(0.3), Some(800.0)), (Some(0.6), Some(800.0))],
   )
-  let read = events[1].controls().reader(Gain).unwrap()
-  @debug.assert_eq(read(3L, 4L).get().unwrap(), 0.9)
+  let read = events[1].controls().trace(Gain).unwrap()
+  @debug.assert_eq(read.value_at(@time.Rational(3L, 4L)).get().unwrap(), 0.9)
 }
 
 ///|
@@ -210,15 +206,13 @@ test "held voice follows a stretched sweep through its bus" {
   )
   let snapshot = doc.lower()
   let step = bus_r(1L, 4L)
-  let onset = snapshot.query_sourced_events(
-      @pattern.TimeSpan(bus_r(0L, 1L), step),
-    )[0]
-  guard onset.controls().reader(Gain) is Some(read) else { fail("no gain bus") }
+  let onset = snapshot.query(@pattern.TimeSpan(bus_r(0L, 1L), step))[0]
+  guard onset.controls().trace(Gain) is Some(read) else { fail("no gain bus") }
   let values = []
   let mut t = bus_r(0L, 1L)
   // The voice holds for [0, 2); after slow(2) the ramp reads t / 2.
   while t < bus_r(2L, 1L) {
-    values.push(read(t.num, t.den).get().unwrap())
+    values.push(read.value_at(t).get().unwrap())
     t = t + step
   }
   @debug.assert_eq(values, [0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875])
@@ -237,24 +231,22 @@ test "continuous bus signal is exact under rev and inside sequence" {
     bus_doc("note(\"67\")"),
   ]).lower()
   let gain_reader = (
-    snapshot : @pattern.UntrackedPatternSnapshot[@score.ScoreEvent],
+    snapshot : @pattern.PatternSnapshot[@score.ScoreEvent, Unit],
   ) => {
-    snapshot.query_sourced_events(
-      @pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 8L)),
-    )[0]
+    snapshot.query(@pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 8L)))[0]
     .controls()
-    .reader(Gain)
+    .trace(Gain)
     .unwrap()
   }
   let times = [bus_r(1L, 8L), bus_r(3L, 8L), bus_r(17L, 16L)]
   // rev mirrors within the cycle: t -> 2c + 1 - t, and the ramp reads it.
   let read = gain_reader(reversed)
-  @debug.assert_eq(times.map(t => read(t.num, t.den).get().unwrap()), [
+  @debug.assert_eq(times.map(t => read.value_at(t).get().unwrap()), [
     0.875, 0.625, 1.9375,
   ])
   // Slot 0 of 2 maps [c, c + 1/2) onto the child's own cycle [c, c + 1).
   let read = gain_reader(in_slot)
-  @debug.assert_eq(times.map(t => read(t.num, t.den).get().unwrap()), [
+  @debug.assert_eq(times.map(t => read.value_at(t).get().unwrap()), [
     0.25, 0.75, 1.125,
   ])
 }
@@ -266,19 +258,15 @@ test "filter_map that rewrites a bound value unbinds it" {
       Some({ ..event, controls: event.controls.set(Gain, 1.0), })
     })
     .lower()
-  let onset = snapshot.query_sourced_events(
-      @pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 8L)),
-    )[0]
+  let onset = snapshot.query(@pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 8L)))[0]
   @debug.assert_eq(onset.event().value.controls.get(Gain), Some(1.0))
-  @debug.assert_eq(onset.controls().reader(Gain) is None, true)
+  @debug.assert_eq(onset.controls().trace(Gain) is None, true)
   // An unchanged value keeps following its bus.
   let kept = bus_with("note(\"60\")", "k", bus_steps("st", [0.5]))
     .filter_map(id=bus_id("f"), f=c => Some(c))
     .lower()
-  let onset = kept.query_sourced_events(
-      @pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 8L)),
-    )[0]
-  @debug.assert_eq(onset.controls().reader(Gain) is Some(_), true)
+  let onset = kept.query(@pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 8L)))[0]
+  @debug.assert_eq(onset.controls().trace(Gain) is Some(_), true)
 }
 
 ///|
@@ -292,14 +280,14 @@ test "cached subtree buses follow their new position after an edit" {
     bus_with("note(\"64\")", "b", bus_steps("sb", [0.6, 0.8])),
   ])
   fn gain_buses(
-    snapshot : @pattern.UntrackedPatternSnapshot[@score.ScoreEvent],
-  ) -> Array[(Double?, Double)] {
+    snapshot : @pattern.PatternSnapshot[@score.ScoreEvent, Unit],
+  ) -> Array[(Double?, Double)] raise {
     let arc = @pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 1L))
     snapshot
-    .query_sourced_events(arc)
+    .query(arc)
     .map(event => {
-      let value = match event.controls().reader(Gain) {
-        Some(read) => read(3L, 4L).get().unwrap()
+      let value = match event.controls().trace(Gain) {
+        Some(read) => read.value_at(@time.Rational(3L, 4L)).get().unwrap()
         None => -1.0
       }
       (pitch_of(event.event().value), value)
@@ -325,13 +313,9 @@ fn mini_control_at(
   at : @time.Rational,
 ) -> (Double?, Double) raise {
   let snapshot = @mini.parse_snapshot(source)
-  let onset = snapshot.query_sourced_events(
-      @pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 64L)),
-    )[0]
-  guard onset.controls().reader(key) is Some(read) else {
-    fail("no \{key} bus")
-  }
-  (onset.event().value.controls.get(key), read(at.num, at.den).get().unwrap())
+  let onset = snapshot.query(@pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 64L)))[0]
+  guard onset.controls().trace(key) is Some(read) else { fail("no \{key} bus") }
+  (onset.event().value.controls.get(key), read.value_at(at).get().unwrap())
 }
 
 ///|
@@ -458,6 +442,7 @@ test "step argument spelling does not change identity or degrade drops" {
     )
     let kept = doc
       .lower()
+      .pat()
       .query(@pattern.TimeSpan(bus_r(0L, 1L), bus_r(8L, 1L)))
       .map(event => event.part.begin)
     (doc.root().value(), kept)
@@ -495,13 +480,14 @@ fn bus_gain_or_rest(
 fn[A : @pattern.WithControls] bus_gain_reads(
   doc : @pattern.PatternDoc[A],
 ) -> (Double?, Array[Double]) raise {
-  let onset = doc
-    .lower()
-    .query_sourced_events(@pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 8L)))[0]
-  let read = onset.controls().reader(Gain).unwrap()
+  let onset = doc.lower().query(@pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 8L)))[0]
+  let read = onset.controls().trace(Gain).unwrap()
   (
     onset.event().value.controls().get(Gain),
-    [read(1L, 4L).get().unwrap(), read(3L, 4L).get().unwrap()],
+    [
+      read.value_at(@time.Rational(1L, 4L)).get().unwrap(),
+      read.value_at(@time.Rational(3L, 4L)).get().unwrap(),
+    ],
   )
 }
 
@@ -558,14 +544,14 @@ test "an overriding key falls back to the note's own value where the outer one r
       right=outer,
     )
     .lower()
-    .query_sourced_events(@pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 8L)))[0]
-  let read = onset.controls().reader(Pan).unwrap()
+    .query(@pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 8L)))[0]
+  let read = onset.controls().trace(Pan).unwrap()
   // The same rule as `gain`: where the outer value rests, the inner applies.
   @debug.assert_eq(
     (
       onset.event().value.get(Pan),
-      read(1L, 4L).get().unwrap(),
-      read(3L, 4L).get().unwrap(),
+      read.value_at(@time.Rational(1L, 4L)).get().unwrap(),
+      read.value_at(@time.Rational(3L, 4L)).get().unwrap(),
     ),
     (Some(-1.0), -1.0, 0.5),
   )
@@ -596,13 +582,13 @@ test "a provider that merges gain into gain multiplies them" {
 ///|
 test "a voice follows only the keys whose bus varies" {
   let snapshot = @mini.parse_snapshot("note(\"60\").lpf(1200).gain(saw)")
-  let onset = snapshot.query_sourced_events(
-      @pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 4L)),
-    )[0]
+  let onset = snapshot.query(@pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 4L)))[0]
   let controls = onset.controls()
   let keys : Array[@control.Control] = [LowpassCutoff, Gain, Pan]
   let followed = keys.filter_map(key => {
-    controls.reader(key).map(read => "\{key} \{read(1L, 2L)}")
+    controls
+    .trace(key)
+    .map(read => "\{key} \{read.value_at(@time.Rational(1L, 2L))}")
   })
   @debug.assert_eq(followed, ["gain 0.5"])
   @debug.assert_eq(keys.map(key => "\{controls.value(key)}"), [

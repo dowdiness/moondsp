@@ -103,3 +103,18 @@ test("while playing, each graph marks where its signal is and shows the value it
   await page.locator("#start").click();
   await expect(graph).not.toHaveClass(/cm-signal-playing/);
 });
+
+test("a time precision refusal clears the preview and recovers on edit", async ({ page }) => {
+  await page.goto("/");
+  const graphs = page.locator(".cm-signal-preview");
+  const message = page.getByText(/exceeds the query expansion limit .*time precision/);
+  const source = 'note("60").gain(saw)';
+  await replaceCode(page, source);
+  await expect(graphs).toHaveCount(1);
+  await replaceCode(page, 'song(section("a", 1/999983, note("60").gain(saw.fast(0.9999997))), part("p", "a", 1/999979))');
+  await expect(message).toBeVisible();
+  await expect(graphs).toHaveCount(0);
+  await replaceCode(page, source);
+  await expect(graphs).toHaveCount(1);
+  await expect(message).toBeHidden();
+});

@@ -48,12 +48,6 @@ pub fn TimeScale::checked_times(
 }
 
 ///|
-/// This scale and then `other`.
-pub fn TimeScale::times(self : TimeScale, other : TimeScale) -> TimeScale {
-  { factor: self.factor * other.factor, }
-}
-
-///|
 /// The scale that undoes this one.
 pub fn TimeScale::inverse(self : TimeScale) -> TimeScale {
   { factor: @time.Rational(self.factor.den, self.factor.num), }

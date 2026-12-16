@@ -21,7 +21,7 @@ test "bench/pattern/sequence-slots" (b : @bench.T) {
   })
   b.bench(name="sequence_600_varied_arcs", fn() {
     for arc in arcs {
-      b.keep(pat.query(arc))
+      b.keep(try! pat.query(arc))
     }
   })
 }

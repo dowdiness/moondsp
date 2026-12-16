@@ -8,8 +8,8 @@ test "overlay regrouping preserves playback keys while retaining source ancestry
   let flat = @pattern.PatternDoc::stack(id=pid("flat"), docs=[a, b, c]).lower()
   let arc = doc_span(0, 1, 2, 1)
   @debug.assert_eq(
-    nested.query(arc).map(e => (e.whole, e.part, e.value)),
-    flat.query(arc).map(e => (e.whole, e.part, e.value)),
+    nested.pat().query(arc).map(e => (e.whole, e.part, e.value)),
+    flat.pat().query(arc).map(e => (e.whole, e.part, e.value)),
   )
   for index in 0..<3 {
     @debug.assert_eq(
@@ -18,13 +18,17 @@ test "overlay regrouping preserves playback keys while retaining source ancestry
     )
     @debug.assert_eq(
       nested
-      .query_sourced_events_for_entry(index, arc)
+      .entry(index)
+      .unwrap()
+      .query(arc)
       .map(e => {
         let raw = e.event()
         (raw.whole, raw.part, raw.value)
       }),
       flat
-      .query_sourced_events_for_entry(index, arc)
+      .entry(index)
+      .unwrap()
+      .query(arc)
       .map(e => {
         let raw = e.event()
         (raw.whole, raw.part, raw.value)
@@ -33,13 +37,17 @@ test "overlay regrouping preserves playback keys while retaining source ancestry
   }
   assert_true(
     nested
-    .query_sourced_events_for_entry(0, arc)
+    .entry(0)
+    .unwrap()
+    .query(arc)
     .iter()
     .all(e => e.pattern_nodes().contains(pid("group"))),
   )
   assert_true(
     flat
-    .query_sourced_events_for_entry(0, arc)
+    .entry(0)
+    .unwrap()
+    .query(arc)
     .iter()
     .all(e => !e.pattern_nodes().contains(pid("group"))),
   )
@@ -57,25 +65,29 @@ test "reference identity belongs to the use site rather than its definition" {
   let arc = doc_span(0, 1, 1, 1)
   @debug.assert_eq(
     snapshot
-    .query_sourced_events_for_entry(0, arc)
+    .entry(0)
+    .unwrap()
+    .query(arc)
     .map(e => {
       let raw = e.event()
       (raw.whole, raw.part, raw.value)
     }),
     snapshot
-    .query_sourced_events_for_entry(1, arc)
+    .entry(1)
+    .unwrap()
+    .query(arc)
     .map(e => {
       let raw = e.event()
       (raw.whole, raw.part, raw.value)
     }),
   )
   assert_true(
-    snapshot.query_sourced_events_for_entry(0, arc)[0]
+    snapshot.entry(0).unwrap().query(arc)[0]
     .pattern_nodes()
     .contains(pid("first-use")),
   )
   assert_true(
-    snapshot.query_sourced_events_for_entry(1, arc)[0]
+    snapshot.entry(1).unwrap().query(arc)[0]
     .pattern_nodes()
     .contains(pid("second-use")),
   )
@@ -87,7 +99,7 @@ test "reference identity belongs to the use site rather than its definition" {
     ),
   ).lower()
   @debug.assert_eq(edited.pat().entries()[0].entry_key(), first_key)
-  @debug.assert_eq(edited.query(arc).map(event => event.value), [n(8)])
+  @debug.assert_eq(edited.pat().query(arc).map(event => event.value), [n(8)])
 }
 
 ///|
@@ -103,12 +115,15 @@ test "silence in an overlay does not shift sourced playback entries" {
   @debug.assert_eq(snapshot.pat().entries().length(), 1)
   @debug.assert_eq(
     snapshot
-    .query_sourced_events_for_entry(0, arc)
+    .entry(0)
+    .unwrap()
+    .query(arc)
     .map(e => {
       let raw = e.event()
       (raw.whole, raw.part, raw.value)
     }),
-    snapshot.query(arc).map(e => (e.whole, e.part, e.value)),
+    snapshot.pat().query(arc).map(e => (e.whole, e.part, e.value)),
   )
-  assert_true(snapshot.query_sourced_events_for_entry(1, arc).is_empty())
+  assert_true(snapshot.entry(1) is None)
+  assert_true(snapshot.entry(-1) is None)
 }

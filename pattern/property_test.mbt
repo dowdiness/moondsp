@@ -47,15 +47,15 @@ fn events_equal(
 // Law 1: fast(a, fast(b, pat)) == fast(a*b, pat)
 // Associativity of time scaling.
 test "prop: fast(a, fast(b, pat)) == fast(a*b, pat)" {
-  @qc.quick_check_fn(
-    fn(pair : (Int32, Int32)) {
+  @qc.quick_check_fn_error(
+    fn(pair : (Int32, Int32)) raise {
       let a_raw = (pair.0 % 7).abs() + 1
       let b_raw = (pair.1 % 7).abs() + 1
       let a = times(a_raw.to_int64())
       let b = times(b_raw.to_int64())
       let pat = @pattern.Pat::pure(42)
       let lhs = pat.fast(a).fast(b)
-      let rhs = pat.fast(a.times(b))
+      let rhs = pat.fast(a.checked_times(b).unwrap())
       let arc = span_prop(0, 1, 1, 1)
       let lhs_events = lhs.query(arc)
       let rhs_events = rhs.query(arc)
@@ -69,8 +69,8 @@ test "prop: fast(a, fast(b, pat)) == fast(a*b, pat)" {
 // Law 2: slow(n, pat) == fast(1/n, pat)
 // Slow is the inverse of fast.
 test "prop: slow(n, pat) == fast(1/n, pat)" {
-  @qc.quick_check_fn(
-    fn(n_raw : Int32) {
+  @qc.quick_check_fn_error(
+    fn(n_raw : Int32) raise {
       let n_val = (n_raw % 7).abs() + 1
       let n = times(n_val.to_int64())
       let inv_n = scale(1L, n_val.to_int64())
@@ -88,8 +88,8 @@ test "prop: slow(n, pat) == fast(1/n, pat)" {
 // Law 3: fast(1, pat) == pat
 // Identity: speed factor 1 changes nothing.
 test "prop: fast(1, pat) == pat" {
-  @qc.quick_check_fn(
-    fn(value : Int32) {
+  @qc.quick_check_fn_error(
+    fn(value : Int32) raise {
       let v = value.abs() % 1000
       let pat = @pattern.Pat::pure(v)
       let lhs = pat.fast(times(1))
@@ -104,8 +104,8 @@ test "prop: fast(1, pat) == pat" {
 // Law 4: rev(rev(pat)) == pat
 // Double reversal is identity.
 test "prop: rev(rev(pat)) == pat" {
-  @qc.quick_check_fn(
-    fn(value : Int32) {
+  @qc.quick_check_fn_error(
+    fn(value : Int32) raise {
       let v = value.abs() % 1000
       let pat = @pattern.Pat::pure(v)
       let double_rev = pat.rev().rev()
@@ -120,8 +120,8 @@ test "prop: rev(rev(pat)) == pat" {
 // Law 5: sequence of one element == fast(1, pat)
 // A single-element sequence should be equivalent to the original pattern.
 test "prop: sequence([pat]) == fast(1, pat)" {
-  @qc.quick_check_fn(
-    fn(value : Int32) {
+  @qc.quick_check_fn_error(
+    fn(value : Int32) raise {
       let v = value.abs() % 1000
       let pat = @pattern.Pat::pure(v)
       let seq1 = @pattern.sequence([pat])
@@ -137,8 +137,8 @@ test "prop: sequence([pat]) == fast(1, pat)" {
 // Law 6: stack([pat]) == pat
 // Stacking one pattern returns the same events.
 test "prop: stack([pat]) == pat" {
-  @qc.quick_check_fn(
-    fn(value : Int32) {
+  @qc.quick_check_fn_error(
+    fn(value : Int32) raise {
       let v = value.abs() % 1000
       let pat = @pattern.Pat::pure(v)
       let stacked = @pattern.stack([pat])
@@ -153,8 +153,8 @@ test "prop: stack([pat]) == pat" {
 // Law 7: silence produces no events for any arc
 // For any begin < end, silence returns empty.
 test "prop: silence produces no events for any arc" {
-  @qc.quick_check_fn(
-    fn(pair : (Int32, Int32)) {
+  @qc.quick_check_fn_error(
+    fn(pair : (Int32, Int32)) raise {
       let b = pair.0.abs() % 10
       let len = pair.1.abs() % 5 + 1
       let e = b + len
@@ -170,8 +170,8 @@ test "prop: silence produces no events for any arc" {
 // Law 8: pure value count matches cycle count
 // For a query spanning N cycles, pure produces exactly N events.
 test "prop: pure produces exactly N events for N-cycle query" {
-  @qc.quick_check_fn(
-    fn(n_raw : Int32) {
+  @qc.quick_check_fn_error(
+    fn(n_raw : Int32) raise {
       let n = n_raw.abs() % 8 + 1
       let pat = @pattern.Pat::pure(42)
       let arc = span_prop(0, 1, n, 1)
@@ -187,8 +187,8 @@ test "prop: pure produces exactly N events for N-cycle query" {
 // Law 9: fast(a, fast(b, sequence)) == fast(a*b, sequence) over multi-cycle
 // Tests fast associativity with a real sequence, not just pure, over 2 cycles.
 test "prop: fast associativity with sequence over multi-cycle" {
-  @qc.quick_check_fn(
-    fn(pair : (Int32, Int32)) {
+  @qc.quick_check_fn_error(
+    fn(pair : (Int32, Int32)) raise {
       let a_raw = (pair.0 % 4).abs() + 1
       let b_raw = (pair.1 % 4).abs() + 1
       let a = times(a_raw.to_int64())
@@ -199,7 +199,7 @@ test "prop: fast associativity with sequence over multi-cycle" {
         @pattern.Pat::pure(3),
       ])
       let lhs = pat.fast(a).fast(b)
-      let rhs = pat.fast(a.times(b))
+      let rhs = pat.fast(a.checked_times(b).unwrap())
       let arc = span_prop(0, 1, 2, 1) // 2 cycles
       events_equal(lhs.query(arc), rhs.query(arc))
     },
@@ -211,8 +211,8 @@ test "prop: fast associativity with sequence over multi-cycle" {
 // Law 10: rev(rev(sequence)) == sequence over multi-cycle
 // Double reversal of a sequence preserves event order across cycles.
 test "prop: rev(rev(sequence)) is identity over multi-cycle" {
-  @qc.quick_check_fn(
-    fn(n_raw : Int32) {
+  @qc.quick_check_fn_error(
+    fn(n_raw : Int32) raise {
       let n = n_raw.abs() % 5 + 2 // 2..6 elements
       let pats : Array[@pattern.Pat[Int32]] = []
       for i = 0; i < n; i = i + 1 {

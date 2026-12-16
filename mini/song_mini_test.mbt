@@ -23,10 +23,10 @@ fn song_occurrence_id(value : String) -> @identity.OccurrenceId {
 ///|
 /// What `song` plays over `arc` on the song clock, as playback places it:
 /// each entry's pattern, clipped to its occurrence.
-fn[C : @song.SongContent] song_events(
-  song : @song.Song[C],
+fn[O] song_events(
+  song : @song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]],
   arc : @pattern.TimeSpan,
-) -> Array[@pattern.Event[@score.ScoreEvent]] {
+) -> Array[@pattern.Event[@score.ScoreEvent]] raise {
   let result = []
   for entry in song.entries() {
     let occurrence = @pattern.TimeSpan(entry.start(), entry.end_())

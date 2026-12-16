@@ -39,8 +39,8 @@ pub fn SignalGraph::is_song(self : SignalGraph) -> Bool {
 /// One curve per bus that follows the signal: one, unless a binding is used
 /// more than once, `jux` copies it, or an inner setting of the same control
 /// combines with it.
-pub fn SignalGraph::curves(self : SignalGraph) -> Array[SignalCurve] {
-  self.curves
+pub fn SignalGraph::curves(self : SignalGraph) -> ArrayView[SignalCurve] {
+  self.curves[:]
 }
 
 ///|
@@ -55,21 +55,25 @@ pub struct SignalCurve {
 
 ///|
 /// The least value in each bucket; absent where the curve has no value.
-pub fn SignalCurve::lows(self : SignalCurve) -> Array[@control.ControlValue] {
-  self.lows
+pub fn SignalCurve::lows(
+  self : SignalCurve,
+) -> ArrayView[@control.ControlValue] {
+  self.lows[:]
 }
 
 ///|
 /// The greatest value in each bucket; absent where the curve has no value.
-pub fn SignalCurve::highs(self : SignalCurve) -> Array[@control.ControlValue] {
-  self.highs
+pub fn SignalCurve::highs(
+  self : SignalCurve,
+) -> ArrayView[@control.ControlValue] {
+  self.highs[:]
 }
 
 ///|
 /// Where the curve has a value: the whole window for a pattern, and each
 /// section occurrence that plays it for a song.
-pub fn SignalCurve::spans(self : SignalCurve) -> Array[@pattern.TimeSpan] {
-  self.spans
+pub fn SignalCurve::spans(self : SignalCurve) -> ArrayView[@pattern.TimeSpan] {
+  self.spans[:]
 }
 
 ///|
@@ -85,68 +89,94 @@ pub fn SignalCurve::last(self : SignalCurve) -> @control.ControlValue {
 }
 
 ///|
-/// The signal graphs of the current text, each curve split into `buckets`
-/// buckets. Empty while the text does not parse.
+pub(all) suberror SignalGraphError {
+  InvalidBucketCount
+  Source(SourceProblem)
+  Query(@pattern.QueryError)
+}
+
+///|
+pub fn SignalGraphError::message(self : SignalGraphError) -> String {
+  match self {
+    InvalidBucketCount => "Invalid number of signal preview buckets."
+    Source(problem) => problem.message()
+    Query(TimeOverflow) => "Signal preview exceeds the exact time range."
+  }
+}
+
+///|
+/// A successful empty result means the draft has no visible signals.
+/// Reject an invalid draft, resolution or sampling clock as a whole.
 pub fn Draft::signal_graphs(
   self : Draft,
   buckets~ : Int32,
-) -> Array[SignalGraph] {
+) -> Array[SignalGraph] raise SignalGraphError {
+  guard buckets > 0 && buckets <= 2147483647 / SIGNAL_GRAPH_SUBSAMPLES else {
+    raise InvalidBucketCount
+  }
   let source = match self.analysis {
-    Unchecked(Parsed(source)) | Checked(_, Affordable(source)) if buckets > 0 =>
-      source
-    _ => return []
+    Unchecked(Parsed(source)) | Checked(_, Affordable(source)) => source
+    Unchecked(Unparsable(error))
+    | Checked(_, Unparsable(error))
+    | Checked(_, TooCostly(_, error)) => raise Source(error.problem())
   }
   let signals = self.sources.atoms.filter(atom => atom.kind == "signal")
   guard !signals.is_empty() else { return [] }
-  let material = source.lower() catch { _ => return [] }
-  match material {
-    Pattern(snapshot) =>
-      signals.filter_map(signal => {
-        let traces = snapshot.control_traces(signal.id)
-        guard !traces.is_empty() else { return None }
-        let window = signal_pattern_window(traces)
-        let span = @pattern.TimeSpan(@time.Rational::from_int(0), window)
-        Some({
-          range: SourceRange(signal.span),
-          window,
-          song: false,
-          curves: traces.map(trace => {
-            signal_curve([(span, trace)], window, buckets)
-          }),
+  let material = source.lower() catch { e => raise Source(e) }
+  try {
+    match material {
+      Pattern(snapshot) =>
+        signals.filter_map(signal => {
+          let traces = snapshot.control_traces(signal.id)
+          guard !traces.is_empty() else { return None }
+          let window = signal_pattern_window(traces)
+          let span = @pattern.TimeSpan(@time.Rational::from_int(0), window)
+          Some({
+            range: SourceRange(signal.span),
+            window,
+            song: false,
+            curves: traces.map(trace => {
+              signal_curve([(span, trace)], window, buckets)
+            }),
+          })
         })
-      })
-    Song(song, _) => {
-      let window = song.duration()
-      signals.filter_map(signal => {
-        // Curve i follows the i-th trace in every occurrence, placed as
-        // playback places that occurrence's events.
-        let curves : Array[Array[(@pattern.TimeSpan, @pattern.ControlTrace)]] = []
-        for occurrence in song.occurrences() {
-          let section = occurrence.section()
-          let placement = @pattern.Placement(
-            origin=occurrence.start(),
-            rate=section.rate().factor(),
-          )
-          let mut index = 0
-          for layer in section.layers() {
-            for trace in layer.content().control_traces(signal.id) {
-              if index == curves.length() {
-                curves.push([])
+      Song(song, _) => {
+        let window = song.duration()
+        signals.filter_map(signal => {
+          // Curve i follows the i-th trace in every occurrence, placed as
+          // playback places that occurrence's events.
+          let curves : Array[Array[(@pattern.TimeSpan, @pattern.ControlTrace)]] = []
+          for occurrence in song.occurrences() {
+            let section = occurrence.section()
+            let placement = @pattern.Placement(
+              origin=occurrence.start(),
+              rate=section.rate(),
+            )
+            let mut index = 0
+            for layer in section.layers() {
+              for trace in layer.content().control_traces(signal.id) {
+                if index == curves.length() {
+                  curves.push([])
+                }
+                curves[index].push((occurrence.span(), trace.placed(placement)))
+                index += 1
               }
-              curves[index].push((occurrence.span(), trace.placed(placement)))
-              index += 1
             }
           }
-        }
-        guard !curves.is_empty() else { return None }
-        Some({
-          range: SourceRange(signal.span),
-          window,
-          song: true,
-          curves: curves.map(segments => signal_curve(segments, window, buckets)),
+          guard !curves.is_empty() else { return None }
+          Some({
+            range: SourceRange(signal.span),
+            window,
+            song: true,
+            curves: curves.map(segments => {
+              signal_curve(segments, window, buckets)
+            }),
+          })
         })
-      })
+      }
     }
+  } catch {
+    e => raise Query(e)
   }
 }
 
@@ -208,7 +238,7 @@ fn signal_curve(
   segments : Array[(@pattern.TimeSpan, @pattern.ControlTrace)],
   window : @time.Rational,
   buckets : Int32,
-) -> SignalCurve {
+) -> SignalCurve raise @pattern.QueryError {
   let absent = @control.ControlValue::absent()
   let lows = Array::make(buckets, absent)
   let highs = Array::make(buckets, absent)
@@ -227,7 +257,10 @@ fn signal_curve(
   }
   // The bucket holding `time`, or with `before`, the one holding the instant
   // just before it.
-  fn bucket_of(time : @time.Rational, before : Bool) -> Int32 {
+  fn bucket_of(
+    time : @time.Rational,
+    before : Bool,
+  ) -> Int32 raise @pattern.QueryError {
     match
       time
       .checked_mul(@time.Rational(buckets.to_int64(), 1L))
@@ -237,18 +270,14 @@ fn signal_curve(
           (if before && position.den == 1L { 1L } else { 0L })
         index.to_int().clamp(min=0, max=buckets - 1)
       }
-      None => {
-        let raw = (time.to_double() * buckets.to_double() / window.to_double()).floor()
-        let index = raw.to_int() - (if before { 1 } else { 0 })
-        index.clamp(min=0, max=buckets - 1)
-      }
+      None => raise @pattern.QueryError::TimeOverflow
     }
   }
   let samples = buckets * SIGNAL_GRAPH_SUBSAMPLES
   for i in 0..<samples {
     guard window.checked_mul(@time.Rational(i.to_int64(), samples.to_int64()))
       is Some(time) else {
-      continue
+      raise @pattern.QueryError::TimeOverflow
     }
     let mut value = absent
     for (span, trace) in segments {

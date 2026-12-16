@@ -90,12 +90,12 @@ test "parentheses preserve document events and source paths" {
   let actual = plus.lower()
   let expected = explicit.lower()
   @debug.assert_eq(
-    overlay_event_signatures(actual.query(arc)),
-    overlay_event_signatures(expected.query(arc)),
+    overlay_event_signatures(actual.pat().query(arc)),
+    overlay_event_signatures(expected.pat().query(arc)),
   )
   @debug.assert_eq(
-    actual.query_sourced_events(arc).map(event => event.pattern_nodes()),
-    expected.query_sourced_events(arc).map(event => event.pattern_nodes()),
+    actual.query(arc).map(event => event.pattern_nodes()),
+    expected.query(arc).map(event => event.pattern_nodes()),
   )
 }
 
@@ -134,7 +134,10 @@ test "editing a binding keeps the playback identity of its use site" {
     after.pat().entries()[0].entry_key(),
   )
   @debug.assert_eq(
-    after.query(song_span(0L, 1L, 1L, 1L)).map(event => pitch_of(event.value)),
+    after
+    .pat()
+    .query(song_span(0L, 1L, 1L, 1L))
+    .map(event => pitch_of(event.value)),
     [Some(72.0)],
   )
 }
@@ -170,12 +173,12 @@ test "implicit newline overlay matches dollar stack, plus, and explicit stack" {
   for doc in [implicit, dollar, plus] {
     let actual = doc.lower()
     @debug.assert_eq(
-      overlay_event_signatures(actual.query(arc)),
-      overlay_event_signatures(expected.query(arc)),
+      overlay_event_signatures(actual.pat().query(arc)),
+      overlay_event_signatures(expected.pat().query(arc)),
     )
     @debug.assert_eq(
-      actual.query_sourced_events(arc).map(event => event.pattern_nodes()),
-      expected.query_sourced_events(arc).map(event => event.pattern_nodes()),
+      actual.query(arc).map(event => event.pattern_nodes()),
+      expected.query(arc).map(event => event.pattern_nodes()),
     )
   }
 }

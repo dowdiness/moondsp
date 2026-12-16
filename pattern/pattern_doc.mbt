@@ -457,50 +457,6 @@ fn PatternNodePath::prepend(
 }
 
 ///|
-pub struct PatternSnapshotEvent[A] {
-  priv event : Event[A]
-  priv path : PatternNodePath
-  priv controls : Controls
-}
-
-///|
-fn[A] PatternSnapshotEvent::PatternSnapshotEvent(
-  event~ : Event[A],
-  path~ : PatternNodePath,
-  controls~ : Controls,
-) -> PatternSnapshotEvent[A] {
-  { event, path, controls, }
-}
-
-///|
-/// This event's controls: its values at the onset and the buses they follow
-/// while it sounds.
-pub fn[A] PatternSnapshotEvent::controls(
-  self : PatternSnapshotEvent[A],
-) -> Controls {
-  self.controls
-}
-
-///|
-pub fn[A] PatternSnapshotEvent::event(
-  self : PatternSnapshotEvent[A],
-) -> Event[A] {
-  self.event
-}
-
-///|
-pub fn[A] PatternSnapshotEvent::pattern_nodes(
-  self : PatternSnapshotEvent[A],
-) -> Array[@identity.PatternNodeId] {
-  self.path.nodes()
-}
-
-///|
-pub fn[A] PatternSnapshotEvent::pattern_node_path(
-  self : PatternSnapshotEvent[A],
-) -> PatternNodePath {
-  self.path
-}
 
 ///|
 /// One resolved name-use edge, distinct from graph/voice identity.
@@ -803,7 +759,10 @@ fn[A : WithControls, O] Pat::project_controls(
 ///|
 /// Map each payload with its fragment's start time, keeping the pattern's
 /// shape and content.
-fn[A, B] Pat::map_events(self : Pat[A], f : (A, @time.Rational) -> B) -> Pat[B] {
+fn[A, B] Pat::map_events(
+  self : Pat[A],
+  f : (A, @time.Rational) -> B raise QueryError,
+) -> Pat[B] {
   if self.body is Silence {
     return make_pat(
       fn(_arc, _out) { () },
@@ -821,8 +780,9 @@ fn[A, B] Pat::map_events(self : Pat[A], f : (A, @time.Rational) -> B) -> Pat[B] 
   }
   let scratch : Array[Event[A]] = []
   make_pat(
-    fn(arc, out) {
+    (arc, out) => {
       let base = scratch.length()
+      defer scratch.truncate(base)
       self.query_into(arc, scratch)
       let end = scratch.length()
       for i in base..<end {
@@ -833,7 +793,6 @@ fn[A, B] Pat::map_events(self : Pat[A], f : (A, @time.Rational) -> B) -> Pat[B] 
           value: f(event.value, event.part.begin),
         })
       }
-      scratch.truncate(base)
     },
     self.metadata.period,
     body,
@@ -861,7 +820,7 @@ fn[A, O] Pat::capture_source_frame(
       Overlay(children.map(child => child.capture_source_frame(frame, span)))
   }
   make_pat(
-    fn(arc, out) {
+    (arc, out) => {
       let base = out.length()
       self.query_into(arc, out)
       for i in base..<out.length() {
@@ -886,33 +845,12 @@ fn[A, O] Pat::capture_source_frame(
 }
 
 ///|
-fn[A : WithControls, O] scoped_event(
-  event : Event[ScopedValue[A, O]],
-  buses : Array[ControlBus],
-) -> PatternSnapshotEvent[A] {
-  let value = event.value
-  let controls = Controls::lowered(
-    value.value.controls(),
-    value.bindings,
-    buses,
-    event.part.begin,
-  )
-  let payload = if value.bindings.is_empty() {
-    value.value
-  } else {
-    value.value.with_controls(controls.values())
-  }
-  PatternSnapshotEvent(
-    event={ whole: event.whole, part: event.part, value: payload, },
-    path=value.scope,
-    controls~,
-  )
-}
-
-///|
-pub struct EventWithOrigin[A] {
+/// An event, its control bindings and its path through the document.
+/// The origin type is Unit for untracked documents and EventOrigin for
+/// documents lowered with exact source identities.
+pub struct SnapshotEvent[A, O] {
   priv event : Event[A]
-  priv origin : EventOrigin
+  priv origin : O
   priv scope : PatternNodePath
   priv source_frame : @identity.SourceFrameId?
   priv source_start : Double
@@ -920,10 +858,10 @@ pub struct EventWithOrigin[A] {
 }
 
 ///|
-fn[A : WithControls] EventWithOrigin::EventWithOrigin(
-  event : Event[ScopedValue[A, EventOrigin]],
+fn[A : WithControls, O] SnapshotEvent::SnapshotEvent(
+  event : Event[ScopedValue[A, O]],
   buses : Array[ControlBus],
-) -> EventWithOrigin[A] {
+) -> SnapshotEvent[A, O] raise QueryError {
   let value = event.value
   let controls = Controls::lowered(
     value.value.controls(),
@@ -949,37 +887,58 @@ fn[A : WithControls] EventWithOrigin::EventWithOrigin(
 ///|
 /// This event's controls: its values at the onset and the buses they follow
 /// while it sounds.
-pub fn[A] EventWithOrigin::controls(self : EventWithOrigin[A]) -> Controls {
+pub fn[A, O] SnapshotEvent::controls(self : SnapshotEvent[A, O]) -> Controls {
   self.controls
 }
 
 ///|
-pub fn[A] EventWithOrigin::event(self : EventWithOrigin[A]) -> Event[A] {
+/// Move both the event and its controls, preserving the authored source frame.
+pub fn[A, O] SnapshotEvent::placed(
+  self : SnapshotEvent[A, O],
+  at : Placement,
+) -> SnapshotEvent[A, O] raise QueryError {
+  if at.is_identity() {
+    return self
+  }
+  { ..self, event: self.event.placed(at), controls: self.controls.placed(at), }
+}
+
+///|
+pub fn[A, O] SnapshotEvent::event(self : SnapshotEvent[A, O]) -> Event[A] {
   self.event
 }
 
 ///|
-pub fn[A] EventWithOrigin::origin(self : EventWithOrigin[A]) -> EventOrigin {
+pub fn[A, O] SnapshotEvent::origin(self : SnapshotEvent[A, O]) -> O {
   self.origin
 }
 
 ///|
-pub fn[A] EventWithOrigin::source_frame(
-  self : EventWithOrigin[A],
+pub fn[A] SnapshotEvent::source_frame(
+  self : SnapshotEvent[A, EventOrigin],
 ) -> @identity.SourceFrameId? {
   self.source_frame
 }
 
 ///|
-pub fn[A] EventWithOrigin::source_start(self : EventWithOrigin[A]) -> Double {
+pub fn[A] SnapshotEvent::source_start(
+  self : SnapshotEvent[A, EventOrigin],
+) -> Double {
   self.source_start
 }
 
 ///|
-pub fn[A] EventWithOrigin::pattern_node_path(
-  self : EventWithOrigin[A],
+pub fn[A, O] SnapshotEvent::pattern_node_path(
+  self : SnapshotEvent[A, O],
 ) -> PatternNodePath {
   self.scope
+}
+
+///|
+pub fn[A, O] SnapshotEvent::pattern_nodes(
+  self : SnapshotEvent[A, O],
+) -> Array[@identity.PatternNodeId] {
+  self.scope.nodes()
 }
 
 ///|
@@ -2232,85 +2191,79 @@ pub fn[A] PatternLoweringCache::clear(self : PatternLoweringCache[A]) -> Unit {
 }
 
 ///|
-/// Lowered pattern snapshot for scheduler/runtime consumers.
-pub struct UntrackedPatternSnapshot[A] {
+/// A lowered document. O records whether lowering retained exact origins.
+pub struct PatternSnapshot[A, O] {
   priv root : @identity.PatternNodeId
   priv revision : @identity.Revision
   priv pat : Pat[A]
-  priv sourced : Pat[ScopedValue[A, Unit]]
-  priv entry_sourced : Array[CompiledEntry[A, Unit]]
-  /// The root's buses, which project payloads as controls leave lowering.
-  priv buses : Array[ControlBus]
+  priv compiled : CompiledPattern[A, O]
+  // Lowering knows whether each entry can trace onsets. Keep that choice
+  // here so callers can prepare any snapshot without an origin constraint.
+  priv for_renderer : (PlaybackEntry[A, O]) -> PlaybackSource[A]
 }
 
 ///|
-pub fn[A] UntrackedPatternSnapshot::root(
-  self : UntrackedPatternSnapshot[A],
+fn[A : WithControls, O] PatternSnapshot::PatternSnapshot(
+  doc : PatternDoc[A],
+  compiled : CompiledPattern[A, O],
+  for_renderer : (PlaybackEntry[A, O]) -> PlaybackSource[A],
+) -> PatternSnapshot[A, O] {
+  {
+    for_renderer,
+    root: doc.root,
+    revision: doc.revision,
+    pat: compiled.pat
+    .project_controls(compiled.buses)
+    .address_entries(compiled.entries.map(entry => entry.key)),
+    compiled,
+  }
+}
+
+///|
+pub fn[A, O] PatternSnapshot::root(
+  self : PatternSnapshot[A, O],
 ) -> @identity.PatternNodeId {
   self.root
 }
 
 ///|
-pub fn[A] UntrackedPatternSnapshot::revision(
-  self : UntrackedPatternSnapshot[A],
+pub fn[A, O] PatternSnapshot::revision(
+  self : PatternSnapshot[A, O],
 ) -> @identity.Revision {
   self.revision
 }
 
 ///|
-pub fn[A] UntrackedPatternSnapshot::pat(
-  self : UntrackedPatternSnapshot[A],
-) -> Pat[A] {
+/// The plain pattern, with controls projected into the payload.
+pub fn[A, O] PatternSnapshot::pat(self : PatternSnapshot[A, O]) -> Pat[A] {
   self.pat
 }
 
 ///|
-pub fn[A] UntrackedPatternSnapshot::query(
-  self : UntrackedPatternSnapshot[A],
+/// The document's events with node paths, controls and origin information.
+pub fn[A : WithControls, O] PatternSnapshot::query(
+  self : PatternSnapshot[A, O],
   arc : TimeSpan,
-) -> Array[Event[A]] {
-  self.pat.query(arc)
+) -> Array[SnapshotEvent[A, O]] raise QueryError {
+  self.compiled.pat
+  .query(arc)
+  .map(event => SnapshotEvent(event, self.compiled.buses))
 }
 
 ///|
-pub fn[A : WithControls] UntrackedPatternSnapshot::query_sourced_events(
-  self : UntrackedPatternSnapshot[A],
-  arc : TimeSpan,
-) -> Array[PatternSnapshotEvent[A]] {
-  self.sourced.query(arc).map(event => scoped_event(event, self.buses))
-}
-
-///|
-/// Query one canonical `Pat::entries()` member with authored provenance.
-/// `source_index` is the member index retained by playback entry state.
-/// Invalid indexes return an empty result.
-pub fn[A : WithControls] UntrackedPatternSnapshot::query_sourced_events_for_entry(
-  self : UntrackedPatternSnapshot[A],
-  source_index : Int32,
-  arc : TimeSpan,
-) -> Array[PatternSnapshotEvent[A]] {
-  match self.entry_sourced.get(source_index) {
-    Some(entry) =>
-      entry.source.query(arc).map(event => scoped_event(event, self.buses))
-    None => []
-  }
-}
-
-///|
-/// This snapshot for material that entered `delay` after its origin: its
-/// one-shot signals start `delay` later (ADR-0025), on the payloads and the
-/// buses alike. Periodic signals retain their original phase.
-pub fn[A : WithControls] UntrackedPatternSnapshot::entered(
-  self : UntrackedPatternSnapshot[A],
+/// Set the one-shot start relative to the material origin. Periodic signals keep their phase.
+pub fn[A : WithControls, O] PatternSnapshot::entered(
+  self : PatternSnapshot[A, O],
   delay : @time.Rational,
-) -> UntrackedPatternSnapshot[A] {
-  guard delayed_buses(self.buses, delay) is Some(buses) else { return self }
+) -> PatternSnapshot[A, O] {
+  let compiled = self.compiled
+  guard delayed_buses(compiled.buses, delay) is Some(buses) else { return self }
   {
     ..self,
-    pat: self.sourced
+    pat: compiled.pat
     .project_controls(buses)
-    .address_entries(self.entry_sourced.map(entry => entry.key)),
-    buses,
+    .address_entries(compiled.entries.map(entry => entry.key)),
+    compiled: { ..compiled, buses, },
   }
 }
 
@@ -2321,47 +2274,29 @@ fn delayed_buses(
   buses : Array[ControlBus],
   delay : @time.Rational,
 ) -> Array[ControlBus]? {
-  guard delay.num != 0L && buses.iter().any(bus => bus.signal.has_once()) else {
+  guard buses
+    .iter()
+    .any(bus => {
+      if delay.num == 0L {
+        bus.signal is Entered(_, _)
+      } else {
+        bus.signal.has_once()
+      }
+    }) else {
     return None
   }
   Some(buses.map(bus => bus.map_signal(signal => signal.delayed(delay))))
 }
 
 ///|
-/// A compiled pattern whose every emitted event carries an exact source origin.
-pub struct TrackedPatternSnapshot[A] {
-  priv root : @identity.PatternNodeId
-  priv revision : @identity.Revision
-  priv pat : Pat[A]
-  priv sourced : Pat[ScopedValue[A, EventOrigin]]
-  priv entry_sourced : Array[CompiledEntry[A, EventOrigin]]
-  /// The root's buses, which project payloads as controls leave lowering.
-  priv buses : Array[ControlBus]
-}
-
-///|
-pub fn[A] TrackedPatternSnapshot::root(
-  self : TrackedPatternSnapshot[A],
-) -> @identity.PatternNodeId {
-  self.root
-}
-
-///|
-pub fn[A] TrackedPatternSnapshot::revision(
-  self : TrackedPatternSnapshot[A],
-) -> @identity.Revision {
-  self.revision
-}
-
-///|
 /// The control signals the authored signal `source` gives this snapshot, one
 /// per bus that follows it: the curves the voices it controls follow, in root
 /// time. A reused binding or `jux` gives several.
-pub fn[A] TrackedPatternSnapshot::control_traces(
-  self : TrackedPatternSnapshot[A],
+pub fn[A] PatternSnapshot::control_traces(
+  self : PatternSnapshot[A, EventOrigin],
   source : @identity.SourceAtomId,
 ) -> Array[ControlTrace] {
-  self.buses.filter_map(bus => {
+  self.compiled.buses.filter_map(bus => {
     if bus.source == Some(source) {
       Some(ControlTrace(bus.signal))
     } else {
@@ -2371,55 +2306,10 @@ pub fn[A] TrackedPatternSnapshot::control_traces(
 }
 
 ///|
-pub fn[A] TrackedPatternSnapshot::pat(
-  self : TrackedPatternSnapshot[A],
-) -> Pat[A] {
-  self.pat
-}
-
-///|
-pub fn[A : WithControls] TrackedPatternSnapshot::query(
-  self : TrackedPatternSnapshot[A],
-  arc : TimeSpan,
-) -> Array[EventWithOrigin[A]] {
-  self.sourced.query(arc).map(event => EventWithOrigin(event, self.buses))
-}
-
-///|
-/// Query a canonical material member; invalid indexes produce no events.
-pub fn[A : WithControls] TrackedPatternSnapshot::query_for_entry(
-  self : TrackedPatternSnapshot[A],
-  index : Int32,
-  arc : TimeSpan,
-) -> Array[EventWithOrigin[A]] {
-  match self.entry_sourced.get(index) {
-    None => []
-    Some(entry) =>
-      entry.source.query(arc).map(event => EventWithOrigin(event, self.buses))
-  }
-}
-
-///|
-/// `PatternSnapshot::entered` with origins.
-pub fn[A : WithControls] TrackedPatternSnapshot::entered(
-  self : TrackedPatternSnapshot[A],
-  delay : @time.Rational,
-) -> TrackedPatternSnapshot[A] {
-  guard delayed_buses(self.buses, delay) is Some(buses) else { return self }
-  {
-    ..self,
-    pat: self.sourced
-    .project_controls(buses)
-    .address_entries(self.entry_sourced.map(entry => entry.key)),
-    buses,
-  }
-}
-
-///|
 /// Erase only origin capability, without compiling or interpreting time again.
-pub fn[A] TrackedPatternSnapshot::as_snapshot(
-  self : TrackedPatternSnapshot[A],
-) -> UntrackedPatternSnapshot[A] {
+pub fn[A] PatternSnapshot::without_origins(
+  self : PatternSnapshot[A, EventOrigin],
+) -> PatternSnapshot[A, Unit] {
   fn erase_origin(value : ScopedValue[A, EventOrigin]) -> ScopedValue[A, Unit] {
     ScopedValue(
       value.value,
@@ -2434,11 +2324,14 @@ pub fn[A] TrackedPatternSnapshot::as_snapshot(
     root: self.root,
     revision: self.revision,
     pat: self.pat,
-    sourced: self.sourced.map_payload(erase_origin),
-    entry_sourced: self.entry_sourced.map(entry => {
-      CompiledEntry(entry.key, entry.source.map_payload(erase_origin))
-    }),
-    buses: self.buses,
+    for_renderer: entry => Untracked(entry),
+    compiled: CompiledPattern(
+      self.compiled.pat.map_payload(erase_origin),
+      self.compiled.entries.map(entry => {
+        CompiledEntry(entry.key, entry.source.map_payload(erase_origin))
+      }),
+      buses=self.compiled.buses,
+    ),
   }
 }
 
@@ -2446,7 +2339,7 @@ pub fn[A] TrackedPatternSnapshot::as_snapshot(
 pub fn[A : WithControls] PatternDoc::lower_tracked(
   self : PatternDoc[A],
   cache~ : PatternLoweringCache[A] = PatternLoweringCache(),
-) -> TrackedPatternSnapshot[A] raise PatternDocError {
+) -> PatternSnapshot[A, EventOrigin] raise PatternDocError {
   let compiled = lower_pattern_node_cached(
     self.nodes,
     self.root,
@@ -2455,16 +2348,7 @@ pub fn[A : WithControls] PatternDoc::lower_tracked(
     {},
     End,
   )
-  {
-    root: self.root,
-    revision: self.revision,
-    pat: compiled.pat
-    .project_controls(compiled.buses)
-    .address_entries(compiled.entries.map(entry => entry.key)),
-    sourced: compiled.pat,
-    entry_sourced: compiled.entries,
-    buses: compiled.buses,
-  }
+  PatternSnapshot(self, compiled, entry => Tracked(entry))
 }
 
 ///|
@@ -2568,13 +2452,13 @@ fn[A] PatternDoc::PatternDoc(
 }
 
 ///|
-/// A continuous control `key = f(cycles, before)`: the value at `cycles`, or
-/// with `before`, its limit from below, which differs only where `f` jumps.
+/// A continuous control `key = f(time)`. The exact cycle, phase and side
+/// of each boundary reach the function together as a `SignalTime`.
 /// Queried as a pattern, it is sampled at each query arc's start; its bus
 /// evaluates `f` at exact time, and `rev` reads limits from below. `period` is
 /// the cycles after which `f` repeats, when it does; `ControlTrace::period`
 /// reads it. `source` is the authored signal it compiles, by which
-/// `TrackedPatternSnapshot::control_traces` finds the buses it provides
+/// `PatternSnapshot::control_traces` finds the buses it provides
 /// and which they report as `Controls::signal_source`.
 /// `signature` names `f`: two signals with the same key and signature must
 /// compute the same function. A live edit keeps a material whose content,
@@ -2582,7 +2466,7 @@ fn[A] PatternDoc::PatternDoc(
 pub fn PatternDoc::continuous(
   id~ : @identity.PatternNodeId,
   key~ : @control.Control,
-  f~ : (Double, Bool) -> Double,
+  f~ : (SignalTime) -> Double,
   signature~ : String,
   period~ : Period? = None,
   source~ : @identity.SourceAtomId? = None,
@@ -2593,7 +2477,7 @@ pub fn PatternDoc::continuous(
     nodes=singleton_pattern_nodes(
       id,
       Continuous(
-        signal_pattern(key, t => f(t, false), "continuous", signature, period),
+        signal_pattern(key, f, "continuous", signature, period),
         key,
         Continuous(f, period),
         source,
@@ -2606,7 +2490,7 @@ pub fn PatternDoc::continuous(
 /// `continuous(key, f)` with content `kind` and `signature`.
 fn signal_pattern(
   key : @control.Control,
-  f : (Double) -> Double,
+  f : (SignalTime) -> Double,
   kind : String,
   signature : String,
   repeat_period : Period?,
@@ -2614,7 +2498,7 @@ fn signal_pattern(
   let pat = continuous(key, f)
   let name = key.name()
   make_pat(
-    pat.query_into,
+    pat.append,
     pat.metadata.period,
     pat.body,
     pat.metadata.scope,
@@ -2627,15 +2511,14 @@ fn signal_pattern(
 /// A one-shot control `key = f(cycles since its material entered)`. A live
 /// edit's replacement and a newly added material start it at their entry
 /// (ADR-0025); a song section starts it at the section's start. Queried as
-/// a pattern, it samples `f` at each query arc's start; `f` takes `before`
-/// as `PatternDoc::continuous`'s does. `duration` is the cycles after entry
+/// a pattern, it samples `f` at each query arc's start. `duration` is the cycles after entry
 /// when `f` finishes changing and holds its end value, when finite (defaulting
 /// to 1 cycle); `ControlTrace::change_end` reads it.
 /// `signature` and `source` are as for `PatternDoc::continuous`.
 pub fn PatternDoc::once(
   id~ : @identity.PatternNodeId,
   key~ : @control.Control,
-  f~ : (Double, Bool) -> Double,
+  f~ : (SignalTime) -> Double,
   signature~ : String,
   duration~ : @time.Rational? = Some(@time.Rational::from_int(1)),
   source~ : @identity.SourceAtomId? = None,
@@ -2646,7 +2529,7 @@ pub fn PatternDoc::once(
     nodes=singleton_pattern_nodes(
       id,
       Continuous(
-        signal_pattern(key, t => f(t, false), "once", signature, None),
+        signal_pattern(key, f, "once", signature, None),
         key,
         Once(f, duration),
         source,
@@ -2745,7 +2628,7 @@ pub fn[A] PatternDoc::node_revision(
 ///|
 pub fn[A : WithControls] PatternDoc::lower(
   self : PatternDoc[A],
-) -> UntrackedPatternSnapshot[A] raise PatternDocError {
+) -> PatternSnapshot[A, Unit] raise PatternDocError {
   self.lower_with_cache(PatternLoweringCache())
 }
 
@@ -2768,7 +2651,7 @@ fn[A] PatternDoc::values(self : PatternDoc[A]) -> Pat[A] raise PatternDocError {
 pub fn[A : WithControls] PatternDoc::lower_with_cache(
   self : PatternDoc[A],
   cache : PatternLoweringCache[A],
-) -> UntrackedPatternSnapshot[A] raise PatternDocError {
+) -> PatternSnapshot[A, Unit] raise PatternDocError {
   let compiled = lower_pattern_node_cached(
     self.nodes,
     self.root,
@@ -2777,16 +2660,7 @@ pub fn[A : WithControls] PatternDoc::lower_with_cache(
     {},
     End,
   )
-  {
-    root: self.root,
-    revision: self.revision,
-    pat: compiled.pat
-    .project_controls(compiled.buses)
-    .address_entries(compiled.entries.map(entry => entry.key)),
-    sourced: compiled.pat,
-    entry_sourced: compiled.entries,
-    buses: compiled.buses,
-  }
+  PatternSnapshot(self, compiled, entry => Untracked(entry))
 }
 
 ///|

@@ -123,11 +123,11 @@ test "a transformed silent layer leaves its stacked sibling playing" {
     )
     let entries = snapshot.pat().entries()
     let per_entry = Array::makei(entries.length(), index => {
-      snapshot.query_sourced_events_for_entry(index, arc).length()
+      snapshot.entry(index).unwrap().query(arc).length()
     })
     @debug.assert_eq(
       (silent, per_entry.fold(init=0, (sum, count) => sum + count)),
-      (silent, snapshot.query(arc).length()),
+      (silent, snapshot.pat().query(arc).length()),
     )
   }
 }

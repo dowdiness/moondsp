@@ -1,10 +1,10 @@
-import type { Draft, DraftEdit, DraftState, PlaybackInput, SignalGraph } from "./authoring";
+import type { Draft, DraftEdit, DraftState, PlaybackInput } from "./authoring";
 import type { DraftVersion } from "./draft-version";
 import type { Command } from "./score-worker";
 import type { AudioFormat } from "./playback-protocol";
 
 export type Reply =
-  | { kind: "draft"; state: DraftState; graphs: SignalGraph[]; input: PlaybackInput | null }
+  | { kind: "draft"; state: DraftState; graphs: ReturnType<Draft["signalGraphs"]>; input: PlaybackInput | null }
   | { kind: "declared"; entries: ReturnType<Draft["declare"]> }
   | { kind: "locations"; id: number; version: DraftVersion;
       onsets: ReturnType<Draft["locateOnsets"]>; signals: ReturnType<Draft["locateSignals"]> }

@@ -269,7 +269,7 @@ test "a player source lowers to the same material tracked and untracked" {
       @time.Rational::from_int(4),
     )
     let exact = tracked.query(span)
-    let general = untracked.query_sourced_events(span)
+    let general = untracked.query(span)
     // The audible event, without the source identities only tracked events carry.
     let audible = (event : @pattern.Event[@score.ScoreEvent]) => {
       (event.whole, event.part, event.value.controls.entries())

@@ -202,8 +202,10 @@ pub fn[C] Song::gap_spans(self : Song[C]) -> Array[@pattern.TimeSpan] {
 ///|
 /// The canonical playback entries: every content entry of every layer of
 /// every occurrence, in song order.
-pub fn[C : SongContent] Song::entries(self : Song[C]) -> Array[SongEntry[C]] {
-  let result : Array[SongEntry[C]] = []
+pub fn[O] Song::entries(
+  self : Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]],
+) -> Array[SongEntry[O]] {
+  let result = []
   for occurrence in self.occurrences {
     let section = occurrence.section
     for layer in section.layers {
@@ -212,9 +214,8 @@ pub fn[C : SongContent] Song::entries(self : Song[C]) -> Array[SongEntry[C]] {
         section=section.id,
         layer=layer.id,
       )
-      let content = layer.content
-      for index, body in content.pat().fast(section.rate).entries() {
-        result.push({ occurrence, origin, content, index, body, })
+      for content in layer.content.entries() {
+        result.push(SongEntry::{ occurrence, origin, content, })
       }
     }
   }
@@ -222,58 +223,52 @@ pub fn[C : SongContent] Song::entries(self : Song[C]) -> Array[SongEntry[C]] {
 }
 
 ///|
-/// One canonical playback entry of a song: one `Pat::entries()` member of
-/// one layer of one occurrence.
-pub struct SongEntry[C] {
-  priv occurrence : SectionOccurrence[C]
+/// One member of a section layer at a specific occurrence.
+pub struct SongEntry[O] {
+  priv occurrence : SectionOccurrence[
+    @pattern.PatternSnapshot[@score.ScoreEvent, O],
+  ]
   priv origin : SongEventOrigin
-  priv content : C
-  priv index : Int32
-  priv body : @pattern.Pat[@score.ScoreEvent]
+  priv content : @pattern.PlaybackEntry[@score.ScoreEvent, O]
 }
 
 ///|
-/// The section content this entry plays.
-pub fn[C] SongEntry::content(self : SongEntry[C]) -> C {
+pub fn[O] SongEntry::content(
+  self : SongEntry[O],
+) -> @pattern.PlaybackEntry[@score.ScoreEvent, O] {
   self.content
-}
-
-///|
-/// Which of the content's canonical entries this entry plays.
-pub fn[C] SongEntry::content_entry(self : SongEntry[C]) -> Int32 {
-  self.index
 }
 
 ///|
 /// Where the content's time sits in song time: the occurrence's start and
 /// its section's rate.
-pub fn[C] SongEntry::placement(self : SongEntry[C]) -> @pattern.Placement {
+pub fn[O] SongEntry::placement(self : SongEntry[O]) -> @pattern.Placement {
   @pattern.Placement(
     origin=self.occurrence.start(),
-    rate=self.occurrence.section.rate.factor(),
+    rate=self.occurrence.section.rate,
   )
 }
 
 ///|
-pub fn[C] SongEntry::origin(self : SongEntry[C]) -> SongEventOrigin {
+pub fn[O] SongEntry::origin(self : SongEntry[O]) -> SongEventOrigin {
   self.origin
 }
 
 ///|
 /// The entry's pattern at its section's rate, in occurrence-local time.
-pub fn[C] SongEntry::body(
-  self : SongEntry[C],
+pub fn[O] SongEntry::body(
+  self : SongEntry[O],
 ) -> @pattern.Pat[@score.ScoreEvent] {
-  self.body
+  self.content.pat().fast(self.occurrence.section.rate)
 }
 
 ///|
-pub fn[C] SongEntry::start(self : SongEntry[C]) -> @time.Rational {
+pub fn[O] SongEntry::start(self : SongEntry[O]) -> @time.Rational {
   self.occurrence.start()
 }
 
 ///|
-pub fn[C] SongEntry::end_(self : SongEntry[C]) -> @time.Rational {
+pub fn[O] SongEntry::end_(self : SongEntry[O]) -> @time.Rational {
   self.occurrence.end_()
 }
 

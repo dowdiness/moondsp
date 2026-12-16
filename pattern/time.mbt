@@ -27,128 +27,97 @@ pub fn TimeSpan::TimeSpan(
 }
 
 ///|
-pub fn TimeSpan::duration(self : TimeSpan) -> @time.Rational {
-  self.end_ - self.begin
-}
-
-///|
-pub fn TimeSpan::shift(self : TimeSpan, offset : @time.Rational) -> TimeSpan {
-  if offset.num == 0L {
-    return self
+pub fn TimeSpan::duration(self : TimeSpan) -> @time.Rational raise QueryError {
+  guard self.end_.checked_sub(self.begin) is Some(duration) else {
+    raise TimeOverflow
   }
-  TimeSpan(self.begin + offset, self.end_ + offset)
+  duration
 }
 
 ///|
-/// Where a local clock sits on an outer clock: local time `t` is outer time
+pub fn TimeSpan::shift(
+  self : TimeSpan,
+  offset : @time.Rational,
+) -> TimeSpan raise QueryError {
+  Placement(origin=offset).to_parent_time(self)
+}
+
+///|
+/// Where a local clock sits on its parent clock. Local time `t` becomes
 /// `t / rate + origin` (`rate > 0`). Events and the buses they follow are
 /// placed with the same value, so they stay on one clock.
 #valtype
 pub struct Placement {
   priv origin : @time.Rational
-  priv rate : @time.Rational
+  priv rate : TimeScale
 }
 
 ///|
 let rational_zero : @time.Rational = @time.Rational::from_int(0)
 
 ///|
-let rational_one : @time.Rational = @time.Rational::from_int(1)
-
-///|
 let identity_placement : Placement = {
   origin: rational_zero,
-  rate: rational_one,
+  rate: TimeScale::unit(),
 }
 
 ///|
 pub fn Placement::Placement(
   origin~ : @time.Rational = rational_zero,
-  rate~ : @time.Rational = rational_one,
+  rate~ : TimeScale = TimeScale::unit(),
 ) -> Placement {
-  if origin.num == 0L && rate.num == 1L && rate.den == 1L {
-    identity_placement
-  } else {
-    { origin, rate, }
-  }
+  { origin, rate, }
 }
 
 ///|
 fn Placement::is_identity(self : Placement) -> Bool {
-  self.origin.num == 0L && self.rate.num == 1L && self.rate.den == 1L
-}
-
-///|
-/// Checked `self` followed by `outer`, returning `None` on `Int64` overflow.
-fn Placement::checked_then(self : Placement, outer : Placement) -> Placement? {
-  if self.is_identity() {
-    return Some(outer)
-  }
-  if outer.is_identity() {
-    return Some(self)
-  }
-  guard self.origin.checked_div(outer.rate) is Some(shifted) &&
-    shifted.checked_add(outer.origin) is Some(origin) &&
-    self.rate.checked_mul(outer.rate) is Some(rate) else {
-    return None
-  }
-  Some({ origin, rate, })
+  self.origin.num == 0L && self.rate.factor.num == self.rate.factor.den
 }
 
 ///|
 /// This placement followed by `outer`.
-fn Placement::then(self : Placement, outer : Placement) -> Placement {
-  match self.checked_then(outer) {
-    Some(placed) => placed
-    None => abort("Rational: Int64 overflow")
-  }
-}
-
-///|
-/// Checked `span` from the local clock on the outer clock, returning `None` on
-/// `Int64` overflow.
-fn Placement::checked_span(self : Placement, span : TimeSpan) -> TimeSpan? {
+pub fn Placement::then(
+  self : Placement,
+  outer : Placement,
+) -> Placement raise QueryError {
   if self.is_identity() {
-    return Some(span)
+    return outer
   }
-  guard self.checked_offset() is Some(offset) &&
-    checked_inverse_affine(self.rate, offset) is Some((a, b)) else {
-    return None
+  if outer.is_identity() {
+    return self
   }
-  checked_map_span(span, a, b)
+  guard self.rate.checked_times(outer.rate) is Some(rate) else {
+    raise TimeOverflow
+  }
+  let origin = position(self.origin)
+  outer.segment().convert_position(origin, to=Parent)
+  { origin: as_rational(origin), rate, }
 }
 
 ///|
-/// `span` from the local clock on the outer clock.
-fn Placement::span(self : Placement, span : TimeSpan) -> TimeSpan {
-  if self.is_identity() {
-    return span
-  }
-  let (a, b) = inverse_affine(self.rate, self.offset())
-  map_span(span, a, b)
-}
-
-///|
-/// Checked `span` from the outer clock on the local clock, returning `None` on
-/// `Int64` overflow.
-pub fn Placement::checked_local_span(
+/// Convert a span from the local clock to the parent clock.
+pub fn Placement::to_parent_time(
   self : Placement,
   span : TimeSpan,
-) -> TimeSpan? {
+) -> TimeSpan raise QueryError {
   if self.is_identity() {
-    return Some(span)
+    span
+  } else {
+    self.segment().convert_span(span, to=Parent)
   }
-  guard self.checked_offset() is Some(offset) else { return None }
-  checked_map_span(span, self.rate, offset)
 }
 
 ///|
-/// `span` from the outer clock on the local clock.
-pub fn Placement::local_span(self : Placement, span : TimeSpan) -> TimeSpan {
+/// Convert a span from the parent clock to the local clock.
+pub fn Placement::to_local_time(
+  self : Placement,
+  span : TimeSpan,
+) -> TimeSpan raise QueryError {
   if self.is_identity() {
-    return span
+    span
+  } else {
+    self.segment().convert_span(span, to=Local)
   }
-  map_span(span, self.rate, self.offset())
 }
 
 ///|
@@ -178,11 +147,11 @@ pub fn TimeSpan::intersect(self : TimeSpan, other : TimeSpan) -> TimeSpan? {
 ///|
 pub fn TimeSpan::whole_cycles(self : TimeSpan) -> Array[TimeSpan] {
   let result : Array[TimeSpan] = []
-  let one = rational_one
   // first cycle: cycle containing begin
   let mut cycle_start = @time.Rational(self.begin.floor(), 1L)
   while cycle_start < self.end_ {
-    guard cycle_start.checked_add(one) is Some(cycle_end) else { break }
+    // The loop bound proves the next integer fits.
+    let cycle_end = @time.Rational(cycle_start.num + 1L, 1L)
     let arc = TimeSpan(cycle_start, cycle_end)
     match arc.intersect(self) {
       Some(intersection) => result.push(intersection)

@@ -150,7 +150,7 @@ test "each event plays on the pool its sound routes to" {
     note_doc(pid("routed-synth"), 60.0),
   ])
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(doc.lower().looping().unwrap()),
+    @scheduler.PlaybackSnapshot::pattern(doc.lower()),
   )
   let output = @moondsp.StereoBuffer::filled(128)
   assert_true(sched.render(output=output.mut_view()) is Completed)
@@ -207,7 +207,7 @@ test "a scheduler counts the samples its mix of pools overflows" {
     note_doc(pid("loud-synth"), 60.0),
   ])
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(doc.lower().looping().unwrap()),
+    @scheduler.PlaybackSnapshot::pattern(doc.lower()),
   )
   let output = @moondsp.StereoBuffer::filled(128)
   let left = output.left()
@@ -236,7 +236,7 @@ fn pid(value : String) -> @identity.PatternNodeId {
 fn note_snapshot(
   id_value : String,
   note_value : Double,
-) -> @pattern.UntrackedPatternSnapshot[@score.ScoreEvent] {
+) -> @pattern.PatternSnapshot[@score.ScoreEvent, Unit] {
   note_doc(pid(id_value), note_value).lower() catch {
     _ => abort("expected pattern snapshot")
   }
@@ -245,7 +245,7 @@ fn note_snapshot(
 ///|
 fn silence_snapshot(
   id_value : String,
-) -> @pattern.UntrackedPatternSnapshot[@score.ScoreEvent] {
+) -> @pattern.PatternSnapshot[@score.ScoreEvent, Unit] {
   let doc : @pattern.PatternDoc[@score.ScoreEvent] = @pattern.PatternDoc::silence(
     id=pid(id_value),
   )
@@ -279,7 +279,7 @@ fn lid(value : String) -> @identity.SectionLayerId {
 fn scheduler_section(
   id_value : String,
   midi : Double,
-) -> @song.Section[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]] {
+) -> @song.Section[@pattern.PatternSnapshot[@score.ScoreEvent, Unit]] {
   @song.Section(id=sid(id_value), length_cycles=@time.Rational::from_int(1), layers=[
     @song.SectionLayer(
       id=lid("\{id_value}:main"),
@@ -293,9 +293,9 @@ fn scheduler_section(
 ///|
 fn scheduler_song(
   parts : Array[
-    @song.SongPart[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]],
+    @song.SongPart[@pattern.PatternSnapshot[@score.ScoreEvent, Unit]],
   ],
-) -> @song.Song[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]] {
+) -> @song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, Unit]] {
   @song.Song(parts~) catch {
     _ => abort("expected song")
   }
@@ -305,9 +305,7 @@ fn scheduler_song(
 test "render_block: pending snapshot commits at block boundary" {
   let (pool, sched, output) = make_test_sched()
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(
-      note_snapshot("snapshot_note", 60.0).looping().unwrap(),
-    ),
+    @scheduler.PlaybackSnapshot::pattern(note_snapshot("snapshot_note", 60.0)),
   )
   assert_nothing_playing(sched)
   @debug.assert_eq(pool.active_voice_count(), 0)
@@ -324,9 +322,7 @@ test "Release detaches the note while its tail finishes sounding" {
   let right = output.right()
   let root = pid("release")
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(
-      note_snapshot(root.value(), 60.0).looping().unwrap(),
-    ),
+    @scheduler.PlaybackSnapshot::pattern(note_snapshot(root.value(), 60.0)),
   )
   assert_true(sched.render(output=output.mut_view()) is Completed)
   let outcome = pattern_effect(
@@ -352,20 +348,16 @@ test "Rejected retune preserves audio and the previously queued snapshot" {
   let expected_right = expected_output.right()
   let root = pid("rejected-retune")
   let playing = note_snapshot(root.value(), 60.0)
-  sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(playing.looping().unwrap()),
-  )
+  sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::pattern(playing))
   reference.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(playing.looping().unwrap()),
+    @scheduler.PlaybackSnapshot::pattern(playing),
   )
   assert_true(sched.render(output=output.mut_view()) is Completed)
   assert_true(reference.render(output=expected_output.mut_view()) is Completed)
   let pending = silence_snapshot("already-queued")
-  sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(pending.looping().unwrap()),
-  )
+  sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::pattern(pending))
   reference.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(pending.looping().unwrap()),
+    @scheduler.PlaybackSnapshot::pattern(pending),
   )
   // A valid mutation followed by an invalid one must not partially apply:
   // no frequency is NaN.
@@ -376,7 +368,7 @@ test "Rejected retune preserves audio and the previously queued snapshot" {
   assert_true(
     sched.queue_pattern_snapshot_effect(
       @scheduler.PlaybackSnapshot::pattern(
-        note_snapshot("rejected-replacement", 72.0).looping().unwrap(),
+        note_snapshot("rejected-replacement", 72.0),
       ),
       @scheduler.PatternVoiceScope::node(root),
       @scheduler.ActiveVoiceEffect::Retune(invalid),
@@ -407,9 +399,7 @@ test "Song layer selection does not cross section boundaries" {
   let expected_left = expected_output.left()
   let expected_right = expected_output.right()
   reference.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(
-      note_snapshot("unrelated", 72.0).looping().unwrap(),
-    ),
+    @scheduler.PlaybackSnapshot::pattern(note_snapshot("unrelated", 72.0)),
   )
   assert_true(reference.render(output=expected_output.mut_view()) is Completed)
   let layer = lid("shared-layer")
@@ -471,9 +461,7 @@ test "Retune preflights later voices before mutating the first voice" {
   let root = pid("mixed-templates")
   for (p, s) in [(pool, sched), (reference_pool, reference)] {
     s.queue_playback_snapshot(
-      @scheduler.PlaybackSnapshot::pattern(
-        note_snapshot(root.value(), 60.0).looping().unwrap(),
-      ),
+      @scheduler.PlaybackSnapshot::pattern(note_snapshot(root.value(), 60.0)),
     )
     assert_true(s.render(output=output.mut_view()) is Completed)
     // Old voices have an ADSR named `env`; new voices name theirs `gate`.
@@ -500,7 +488,7 @@ test "Retune preflights later voices before mutating the first voice" {
       ),
     ])
     s.queue_playback_snapshot(
-      @scheduler.PlaybackSnapshot::pattern(quick.lower().looping().unwrap()),
+      @scheduler.PlaybackSnapshot::pattern(quick.lower()),
     )
     assert_true(s.render(output=output.mut_view()) is Completed)
   }
@@ -557,7 +545,7 @@ test "render_block: queued snapshot does not backfill past onsets" {
   @debug.assert_eq(sched.sample_counter(), 128L)
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(
-      note_snapshot("late_snapshot_note", 60.0).looping().unwrap(),
+      note_snapshot("late_snapshot_note", 60.0),
     ),
   )
   assert_true(sched.render(output=output.mut_view()) is Completed)
@@ -570,17 +558,13 @@ test "render_block: queued snapshot does not backfill past onsets" {
 test "render_block: silent edit lets active note ring" {
   let (pool, sched, output) = make_test_sched()
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(
-      note_snapshot("ring_note", 60.0).looping().unwrap(),
-    ),
+    @scheduler.PlaybackSnapshot::pattern(note_snapshot("ring_note", 60.0)),
   )
   assert_true(sched.render(output=output.mut_view()) is Completed)
   @debug.assert_eq(pool.active_voice_count(), 1)
   @debug.assert_eq(sched.active_note_count(), 1)
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(
-      silence_snapshot("ring_silence").looping().unwrap(),
-    ),
+    @scheduler.PlaybackSnapshot::pattern(silence_snapshot("ring_silence")),
   )
   assert_true(sched.render(output=output.mut_view()) is Completed)
   @debug.assert_eq(pool.active_voice_count(), 1)
@@ -591,14 +575,10 @@ test "render_block: silent edit lets active note ring" {
 test "render_block: multiple pending snapshots keep the latest" {
   let (pool, sched, output) = make_test_sched()
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(
-      note_snapshot("coalesced_note", 60.0).looping().unwrap(),
-    ),
+    @scheduler.PlaybackSnapshot::pattern(note_snapshot("coalesced_note", 60.0)),
   )
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(
-      silence_snapshot("coalesced_silence").looping().unwrap(),
-    ),
+    @scheduler.PlaybackSnapshot::pattern(silence_snapshot("coalesced_silence")),
   )
   assert_true(sched.render(output=output.mut_view()) is Completed)
   @debug.assert_eq(pool.active_voice_count(), 0)
@@ -734,9 +714,7 @@ test "a later queued snapshot replaces an earlier one in the one pending slot" {
       section~,
     ),
   ])
-  sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(pattern.looping().unwrap()),
-  )
+  sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::pattern(pattern))
   sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::song(song))
   assert_eq(sched.active_note_count(), 0)
   assert_true(sched.render(output=output.mut_view()) is Completed)
@@ -744,9 +722,7 @@ test "a later queued snapshot replaces an earlier one in the one pending slot" {
   @debug.assert_eq(sched.active_note_count(), 0)
   assert_eq(buffer_abs_sum(left) + buffer_abs_sum(right), 0.0)
   // The pattern queued next replaces the song at once, and enters at cycle 1.
-  sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(pattern.looping().unwrap()),
-  )
+  sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::pattern(pattern))
   assert_true(sched.render(output=output.mut_view()) is Completed)
   // A cycle is 96,000 samples at 120 BPM, 750 blocks.
   for _ in 1..<751 {
@@ -765,20 +741,15 @@ test "a later queued snapshot replaces an earlier one in the one pending slot" {
 fn play(
   sched : @scheduler.OfflineRenderer,
   doc : @pattern.PatternDoc[@score.ScoreEvent],
-) -> Unit {
-  let snapshot = doc.lower() catch { _ => abort("expected pattern snapshot") }
-  sched.accept_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
-  )
+) -> Unit raise {
+  sched.replace(@scheduler.PlaybackSnapshot::pattern(doc.lower()))
 }
 
 ///|
 /// Replace the playing material with silence at its next entry boundary.
-fn stop(sched : @scheduler.OfflineRenderer) -> Unit {
+fn stop(sched : @scheduler.OfflineRenderer) -> Unit raise {
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(
-      silence_snapshot("played").looping().unwrap(),
-    ),
+    @scheduler.PlaybackSnapshot::pattern(silence_snapshot("played")),
   )
 }
 
@@ -1066,11 +1037,9 @@ test "Switching send output leaves dry playback and transport unchanged" {
     id=pid("send-toggle"),
     value=played(@pattern.ControlMap::single(Note, 60.0).set(ReverbSend, 0.5)),
   ).lower()
-  sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
-  )
+  sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::pattern(snapshot))
   dry_sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
+    @scheduler.PlaybackSnapshot::pattern(snapshot),
   )
   let reverb_send = @moondsp.StereoBuffer::filled(output.length())
   let send_left = reverb_send.left()
@@ -1123,12 +1092,12 @@ test "deferred pattern replacement preserves selected voice provenance" {
     note_doc(sibling, 72.0),
   ])
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(initial.lower().looping().unwrap()),
+    @scheduler.PlaybackSnapshot::pattern(initial.lower()),
   )
   assert_true(sched.render(output=output.mut_view()) is Completed)
   @debug.assert_eq(sched.active_note_count(), 2)
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(replacement.lower().looping().unwrap()),
+    @scheduler.PlaybackSnapshot::pattern(replacement.lower()),
   )
   let old_outcome = pattern_effect(
     sched,
@@ -1282,9 +1251,7 @@ test "OfflineRenderer::process_with_sends renders room and delay sends" {
       .set(DelaySend, 0.5),
     ),
   ).lower()
-  sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
-  )
+  sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::pattern(snapshot))
   let output = ctx.make_stereo_buffer()
   let left = output.left()
   let reverb_send = ctx.make_stereo_buffer()
@@ -1335,9 +1302,7 @@ test "OfflineRenderer::process writes delay_send when reverb_send is omitted" {
     id=pid("delay-only-send"),
     value=played(@pattern.ControlMap::single(Note, 60.0).set(DelaySend, 0.5)),
   ).lower()
-  sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
-  )
+  sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::pattern(snapshot))
   let output = ctx.make_stereo_buffer()
   let delay_send = ctx.make_stereo_buffer()
   assert_true(

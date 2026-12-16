@@ -560,8 +560,13 @@ pub fn PlaybackInput::text(
 /// What a compiled input plays: a tracked pattern, or a song of tracked
 /// sections and whether it repeats.
 pub(all) enum CompiledMaterial {
-  Pattern(@pattern.TrackedPatternSnapshot[@score.ScoreEvent])
-  Song(@song.Song[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]], Bool)
+  Pattern(@pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin])
+  Song(
+    @song.Song[
+      @pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin],
+    ],
+    Bool,
+  )
 }
 
 ///|

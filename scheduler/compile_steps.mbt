@@ -4,6 +4,7 @@
 pub(all) suberror StepCompileError {
   /// The requested or inferred step count is outside `1..=@transport.MAX_STEPS`.
   InvalidStepCount
+  QueryFailed(@pattern.QueryError)
   /// The pattern is not guaranteed to repeat identically every single cycle
   /// (e.g. `slow(2)`, `fast(3/2)`, `every(2, ...)`, `degrade_by`, or an opaque
   /// `Pat::from_query`).
@@ -27,6 +28,7 @@ pub fn StepCompileError::message(self : StepCompileError) -> String {
   match self {
     InvalidStepCount =>
       "step count must be between 1 and \{@transport.MAX_STEPS}"
+    QueryFailed(TimeOverflow) => "pattern time exceeds the exact query range"
     NotOneCycle => "pattern does not repeat every single cycle"
     ContinuousEvent => "continuous (whole-less) events cannot compile to steps"
     OffGridOnset(onset) => "event onset \{onset} is not on the step grid"
@@ -55,7 +57,7 @@ fn[T] query_cycle_onsets(
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
   )
-  let events = pat.query(cycle)
+  let events = pat.query(cycle) catch { error => raise QueryFailed(error) }
   let onsets : Array[(@time.Rational, T)] = []
   for event in events {
     match event.whole {

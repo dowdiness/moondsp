@@ -153,17 +153,15 @@ test ".ply(n) preserves weighted groups, chord voices, envelope seconds, and LFO
 ///|
 test ".ply(n) partial windows match whole-cycle onsets and preserve source atoms" {
   let draft = @mini.Draft("s(\"bd ~ sd [hh cp]\").ply(2)")
-  let pb = draft_snapshot(draft).playback()
-  let placement = @pattern.Placement()
+  let pb = draft_snapshot(draft)
   let collect = arc => {
     let out : Array[(@time.Rational, @mini.OriginLocation)] = []
-    for entry_i in 0..<pb.entries().length() {
-      pb.query_tracked_for_entry_into(
-        entry_i,
+    for entry in pb.entries() {
+      entry.query_into(
         arc,
-        at=placement,
-        onsets_only=true,
-        (ev, _, _, tracked) => {
+        onsets=arc,
+        tracked => {
+          let ev = tracked.event()
           (ev.whole.unwrap().begin, draft.locate_origin(tracked.origin()))
         },
         out,
