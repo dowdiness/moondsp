@@ -15,9 +15,18 @@ priv enum BrowserTarget {
 }
 
 ///|
-priv struct ParsedParam {
-  value : Double
-  key : Int32?
+/// Self-contained result of decoding a browser wire graph JSON.
+priv struct DecodedBrowserGraph {
+  patch : @graph.Patch[Int32]
+  bindings : Map[String, Array[Int32]]
+  gates : Map[String, Int32]
+  targets : Array[BrowserTarget]
+}
+
+///|
+priv enum ParsedParam {
+  Constant(Double)
+  Bound(key~ : Int32, default~ : Double)
 }
 
 ///|
@@ -28,7 +37,6 @@ priv enum ParsedBrowserNode {
     decay~ : ParsedParam,
     sustain~ : ParsedParam,
     release~ : ParsedParam,
-    gate_key~ : Int32?,
   )
   Biquad(
     input~ : Int32,
@@ -115,16 +123,16 @@ fn BrowserDecodeContext::param(
           Some(index),
         )
       }
-      guard self.defaults.get(name) is Some(value) &&
+      guard self.defaults.get(name) is Some(default) &&
         self.bindings.get(name) is Some(ids) else {
         raise InvalidDescription("Unknown parameter \{name}", Some(index))
       }
-      let target_id = self.targets.length()
-      ids.push(target_id)
+      let key = self.targets.length()
+      ids.push(key)
       self.targets.push(BrowserTarget::Param(index))
-      { value, key: Some(target_id), }
+      Bound(key~, default~)
     }
-    _ => { value: graph_json_number(node, key, index), key: None, }
+    _ => Constant(graph_json_number(node, key, index))
   }
 }
 
@@ -133,9 +141,9 @@ fn setting_of(
   b : @graph.PatchBuilder[Int32],
   p : ParsedParam,
 ) -> &@graph.SettingInput {
-  match p.key {
-    Some(k) => b.bind(k, default=p.value) as &@graph.SettingInput
-    None => p.value
+  match p {
+    Bound(key~, default~) => b.bind(key, default~) as &@graph.SettingInput
+    Constant(value) => value
   }
 }
 
@@ -202,7 +210,6 @@ fn parse_nodes(
             decay=ctx.param(node, "decay", index),
             sustain=ctx.param(node, "sustain", index),
             release=ctx.param(node, "release", index),
-            gate_key=None,
           ),
           output_index,
         )
@@ -270,10 +277,11 @@ fn parse_nodes(
 fn parse_gates(
   json : Json,
   parsed : Array[ParsedBrowserNode],
-  gates : Map[String, Int32],
   ctx : BrowserDecodeContext,
-) -> Unit raise GraphDecodeError {
+) -> (Map[String, Int32], FixedArray[Int32?]) raise GraphDecodeError {
   let count = parsed.length()
+  let gates : Map[String, Int32] = Map([])
+  let gate_keys : FixedArray[Int32?] = FixedArray::make(count, None)
   match json {
     { "gates": Object(gate_names), .. } => {
       guard gate_names.length() <= 64 else {
@@ -284,26 +292,20 @@ fn parse_gates(
           parse_node_index(index, count) is Some(idx) else {
           raise InvalidDescription("Invalid gate target for \{name}", None)
         }
-        guard parsed[idx]
-          is Adsr(attack~, decay~, sustain~, release~, gate_key=None) else {
+        guard parsed[idx] is Adsr(..) && gate_keys[idx] is None else {
           raise InvalidDescription("Invalid gate target for \{name}", Some(idx))
         }
         let target_id = ctx.targets.length()
         gates[name] = target_id
         ctx.targets.push(BrowserTarget::Gate(idx))
-        parsed[idx] = Adsr(
-          attack~,
-          decay~,
-          sustain~,
-          release~,
-          gate_key=Some(target_id),
-        )
+        gate_keys[idx] = Some(target_id)
       }
     }
     { "gates": _, .. } =>
       raise InvalidDescription("Expected gate declarations object", None)
     _ => ()
   }
+  (gates, gate_keys)
 }
 
 ///|
@@ -353,6 +355,7 @@ fn verify_acyclic_reachability(
 ///|
 fn emit_browser_patch(
   parsed : Array[ParsedBrowserNode],
+  gate_keys : FixedArray[Int32?],
   out_in : Int32,
 ) -> @graph.Patch[Int32] raise GraphDecodeError {
   let memo : FixedArray[@graph.Signal[Int32]?] = FixedArray::make(
@@ -367,15 +370,15 @@ fn emit_browser_patch(
       }
       let sig = match parsed[idx] {
         Oscillator(waveform~, freq~) => {
-          let freq_sig = match freq.key {
-            Some(k) => b.param(k, default=freq.value)
-            None => b.constant(freq.value)
+          let freq_sig = match freq {
+            Bound(key~, default~) => b.param(key, default~)
+            Constant(value) => b.constant(value)
           }
           b.oscillator(freq_sig, waveform~)
         }
-        Adsr(attack~, decay~, sustain~, release~, gate_key~) =>
+        Adsr(attack~, decay~, sustain~, release~) =>
           b.adsr(
-            gate?=gate_key.map(k => b.gate(k)),
+            gate?=gate_keys[idx].map(k => b.gate(k)),
             attack=setting_of(b, attack),
             decay=setting_of(b, decay),
             sustain=setting_of(b, sustain),
@@ -409,13 +412,11 @@ fn emit_browser_patch(
 }
 
 ///|
-/// Decode the browser wire JSON directly into a bound `@graph.Patch[Int32]`.
+/// Decode the browser wire JSON directly into a bound `@graph.Patch[Int32]`
+/// and its control metadata.
 fn decode_browser_graph(
   text : String,
-  bindings~ : Map[String, Array[Int32]],
-  gates~ : Map[String, Int32],
-  targets~ : Array[BrowserTarget],
-) -> @graph.Patch[Int32] raise GraphDecodeError {
+) -> DecodedBrowserGraph raise GraphDecodeError {
   let json = @json.parse(text) catch {
     _ => raise InvalidDescription("Invalid graph JSON", None)
   }
@@ -424,18 +425,23 @@ fn decode_browser_graph(
     nodes.length() <= 64 else {
     raise InvalidDescription("A graph must contain 1 to 64 nodes", None)
   }
-  let ctx : BrowserDecodeContext = { defaults: Map([]), bindings, targets, }
+  let ctx : BrowserDecodeContext = {
+    defaults: Map([]),
+    bindings: Map([]),
+    targets: [],
+  }
   parse_params(json, ctx)
   let (parsed, output_index) = parse_nodes(nodes, ctx)
-  for name, target_ids in bindings {
+  for name, target_ids in ctx.bindings {
     guard !target_ids.is_empty() else {
       raise InvalidDescription("Unused parameter \{name}", None)
     }
   }
-  parse_gates(json, parsed, gates, ctx)
+  let (gates, gate_keys) = parse_gates(json, parsed, ctx)
   guard output_index is Some(out_idx) && parsed[out_idx] is Output(input=out_in) else {
     raise InvalidDescription("Missing output", None)
   }
-  verify_acyclic_reachability(parsed, out_in, targets)
-  emit_browser_patch(parsed, out_in)
+  verify_acyclic_reachability(parsed, out_in, ctx.targets)
+  let patch = emit_browser_patch(parsed, gate_keys, out_in)
+  { patch, bindings: ctx.bindings, gates, targets: ctx.targets, }
 }

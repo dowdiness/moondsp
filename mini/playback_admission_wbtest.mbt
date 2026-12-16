@@ -720,7 +720,6 @@ test "exact_arrangement_peak handles half-open boundary ties and 128 repeating o
       end_: @time.Rational::from_int(1),
       events: 150.0,
       work: 1000.0,
-      depth: 4,
       magnitude: 1.0,
       heaviest_doc: None,
     },
@@ -730,7 +729,6 @@ test "exact_arrangement_peak handles half-open boundary ties and 128 repeating o
       end_: @time.Rational::from_int(3),
       events: 150.0,
       work: 1000.0,
-      depth: 4,
       magnitude: 1.0,
       heaviest_doc: None,
     },
@@ -749,7 +747,6 @@ test "exact_arrangement_peak handles half-open boundary ties and 128 repeating o
     end_: @time.Rational::from_int(i + 1),
     events: 10.0,
     work: 50.0,
-    depth: 4,
     magnitude: 1.0,
     heaviest_doc: None,
   })

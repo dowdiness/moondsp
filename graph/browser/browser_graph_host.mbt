@@ -287,10 +287,7 @@ pub fn graph_host_mount() -> Int32 {
   }
   let text = graph_host_input.to_string()
   reset_graph_host_input()
-  let bindings : Map[String, Array[Int32]] = Map([])
-  let gates : Map[String, Int32] = Map([])
-  let targets : Array[BrowserTarget] = []
-  let patch = decode_browser_graph(text, bindings~, gates~, targets~) catch {
+  let { patch, bindings, gates, targets, } = decode_browser_graph(text) catch {
     InvalidDescription(message, node_index) => {
       let _ = graph_host_reject(InvalidGraph, message, node_index~)
       return 0

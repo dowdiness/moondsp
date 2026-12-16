@@ -146,8 +146,8 @@ test "targets resolve before registration and are independent of authoring array
     capacity=1,
   )
   let orphan_json = "{\"nodes\":[{\"type\":\"oscillator\",\"waveform\":\"sine\",\"frequency\":{\"param\":\"f\"}},{\"type\":\"oscillator\",\"waveform\":\"sine\",\"frequency\":440},{\"type\":\"output\",\"input\":1}],\"params\":{\"f\":220}}"
-  let orphan : Result[@graph.Patch[Int32], GraphDecodeError] = Ok(
-    decode_browser_graph(orphan_json, bindings=Map([]), gates=Map([]), targets=[]),
+  let orphan : Result[DecodedBrowserGraph, GraphDecodeError] = Ok(
+    decode_browser_graph(orphan_json),
   ) catch {
     error => Err(error)
   }
@@ -171,8 +171,8 @@ test "targets resolve before registration and are independent of authoring array
 test "invalid parameter diagnostic retains JSON authoring index across dead nodes" {
   let json =
     #|{"nodes":[{"type":"oscillator","waveform":"sine","frequency":220},{"type":"adsr","attack":0,"decay":0,"sustain":1.5,"release":0},{"type":"output","input":1}]}
-  let result : Result[@graph.Patch[Int32], GraphDecodeError] = Ok(
-    decode_browser_graph(json, bindings=Map([]), gates=Map([]), targets=[]),
+  let result : Result[DecodedBrowserGraph, GraphDecodeError] = Ok(
+    decode_browser_graph(json),
   ) catch {
     error => Err(error)
   }
