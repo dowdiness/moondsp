@@ -186,14 +186,19 @@ fn parse_nodes(
   let parsed : Array[ParsedBrowserNode] = Array(capacity=count)
   let output_index = for index, node in nodes; output_index = (None : Int32?) {
     let (parsed_node, next_output) = match node {
-      { "type": String("oscillator"), "waveform": String(wave), .. } => {
-        let waveform : @moondsp.Waveform = match wave {
-          "sine" => Sine
-          "saw" => Saw
-          "square" => Square
-          "triangle" => Triangle
-          _ =>
+      { "type": String("oscillator"), .. } => {
+        let waveform : @moondsp.Waveform = match node {
+          { "waveform": String("sine"), .. } => Sine
+          { "waveform": String("saw"), .. } => Saw
+          { "waveform": String("square"), .. } => Square
+          { "waveform": String("triangle"), .. } => Triangle
+          { "waveform": String(_), .. } =>
             raise InvalidDescription("Unknown oscillator waveform", Some(index))
+          _ =>
+            raise InvalidDescription(
+              "Expected oscillator waveform",
+              Some(index),
+            )
         }
         (
           ParsedBrowserNode::Oscillator(
