@@ -228,7 +228,7 @@ test('scheduler probe: AudioWorklet pattern playback telemetry', async ({ page }
         const host = instantiateMoonBitWasm(wasmModule).exports;
         if (!host.sample_store_init(sampleRate) || !host.player_init(blockSize)) throw Error("profile init failed");
         connectScores(memory, reader, host, sampleRate, blockSize);
-        problem = scoreCompiler(memory, compiler).publish(1, 0, true, JSON.stringify({ schema: 2, text: `bpm(${initialBpm}); ${probeCase.patternText}` }));
+        problem = scoreCompiler(memory, compiler).publish(1, 0, true, JSON.stringify({ schema: 2, text: `bpm(120); ${probeCase.patternText}` }));
       }
       const context = new OfflineAudioContext(2, blockSize * probeCase.maxBlocks, sampleRate);
       await context.audioWorklet.addModule('scheduler-probe-processor.js');
