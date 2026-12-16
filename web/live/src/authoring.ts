@@ -217,13 +217,13 @@ function decodeState(raw: { text: unknown; version: unknown; problem: unknown })
 
 
 /** The window a player queries over; only `playerWindow` can create one. */
-export type PlayerWindow = Readonly<{ handle: QueryWindowHandle }>;
+export type PlayerWindow = Readonly<{ handle: QueryWindowHandle; format: AudioFormat }>;
 
 /** The window of a player running in `format`, or why no player can run it. */
 export function playerWindow(format: AudioFormat): { kind: "runs"; window: PlayerWindow } | { kind: "unsupported"; message: string } {
   let outcome: { kind: "runs"; window: PlayerWindow } | { kind: "unsupported"; message: string } | undefined;
   playerQueryWindow(format.sampleRate, format.blockSize,
-    handle => { outcome = { kind: "runs", window: Object.freeze({ handle }) }; },
+    handle => { outcome = { kind: "runs", window: Object.freeze({ handle, format }) }; },
     message => { outcome = { kind: "unsupported", message }; });
   if (!outcome) throw new Error("authoring did not answer for the player format");
   return outcome;
@@ -233,16 +233,36 @@ let inputFromDraft: (wire: string, state: DraftState) => PlaybackInput;
 
 /** Immutable capability; only Draft preparation can create it. */
 export class PlaybackInput {
-  private constructor(private readonly encoded: string, readonly source: string, readonly draftVersion: DraftVersion) {
+  declare private readonly prepared: void;
+  private constructor(readonly wire: string, readonly source: string, readonly draftVersion: DraftVersion) {
     Object.freeze(this);
   }
-  get wire(): string { return this.encoded; }
   static {
     inputFromDraft = (wire, state) => new PlaybackInput(wire, state.text, state.version);
   }
 }
 
-/** Main-thread ownership, independent of AudioContext and playback-run lifetime. */
+export class SampleNames {
+  constructor(public sampleCatalog = factory_catalog()) {}
+  vocabulary(): Vocabulary { return vocabulary(this.sampleCatalog); }
+  methodsAfter(receiver: string): readonly Call[] {
+    return list(JSON.parse(methodsAfterWire(this.sampleCatalog, receiver)), decodeCall);
+  }
+  declare<T extends { name: string; root: string }>(entries: readonly T[]) {
+    let catalog = this.sampleCatalog;
+    const additions: (T & { midi: number; slot: number })[] = [];
+    for (const entry of entries) {
+      add_recording(catalog, entry.name, entry.root, (next, midi, slot) => {
+        catalog = next;
+        additions.push({ ...entry, midi, slot });
+      }, reason => { throw new Error(reason); });
+    }
+    this.sampleCatalog = catalog;
+    return additions;
+  }
+}
+
+/** The document owns its source identities across playback runs. */
 export class Draft {
   private readonly handle: DraftHandle;
   constructor(text: string, catalog = factory_catalog()) {
@@ -253,15 +273,9 @@ export class Draft {
   }
   /** Publish the entire batch as one revision, preserving the document's history. */
   declare<T extends { name: string; root: string }>(entries: readonly T[]) {
-    let catalog = this.sampleCatalog;
-    const additions: (T & { midi: number; slot: number })[] = [];
-    for (const entry of entries) {
-      add_recording(catalog, entry.name, entry.root, (next, midi, slot) => {
-        catalog = next;
-        additions.push({ ...entry, midi, slot });
-      }, reason => { throw new Error(reason); });
-    }
-    extend_draft_catalog(this.handle, catalog, reason => { throw new Error(reason); });
+    const names = new SampleNames(this.sampleCatalog);
+    const additions = names.declare(entries);
+    extend_draft_catalog(this.handle, names.sampleCatalog, reason => { throw new Error(reason); });
     return additions;
   }
   get sampleCatalog(): CatalogHandle { return draft_catalog(this.handle); }

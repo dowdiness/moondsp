@@ -225,6 +225,8 @@ test("sound browser lists voices, samples, and drums, applies .s(), and Undo res
   await expect(secondRow).toHaveClass(/is-selected/);
   await expect(firstRow).not.toHaveClass(/is-selected/);
   await expect(secondPreview).toHaveAttribute("aria-pressed", "true");
+  await expect(secondPreview).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#sound-browser-error")).toBeHidden();
 
   // Opening Help closes the Sounds drawer (mutually exclusive side drawer group).
   await page.locator("#cheat-toggle").click();
@@ -235,4 +237,22 @@ test("sound browser lists voices, samples, and drums, applies .s(), and Undo res
   await page.locator("#start").click();
   await expect(page.locator("#status")).toHaveText("Playing");
   expect(wasmRequests).toBe(1);
+});
+
+test("a synthesized preview finishes without changing the live score or its tempo", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#start")).toBeEnabled();
+  const source = 'bpm(93); note("C4 E4 G4")';
+  await replaceCode(page, source);
+  await page.locator("#start").click();
+  await expect(page.locator("#status")).toHaveText("Playing");
+  await page.locator("#sounds-toggle").click();
+  const preview = page.getByRole("button", { name: "Preview pluck", exact: true });
+  await preview.click();
+  await expect(preview).toHaveAttribute("aria-pressed", "true");
+  await expect(preview).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#sound-browser-error")).toBeHidden();
+  await expect(page.locator("#status")).toHaveText("Playing");
+  await expect(page.getByText("93 BPM", { exact: true })).toBeVisible();
+  expect(await readCode(page)).toBe(source);
 });

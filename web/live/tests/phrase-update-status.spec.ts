@@ -8,14 +8,12 @@ function playback(overrides: Partial<PlaybackView> = {}): PlaybackView {
     status: { kind: "running" }, state: "Playing", currentSource: 'note("60")',
     acceptedVersion: [1, 2], draftVersion: [1, 2], inFlightVersions: [], draftStatus: "accepted",
     tempo: 120, samplePosition: 0, mode: "pattern", cyclePosition: 0,
-    pendingCount: 0, skippedCount: 0, rejectedCount: 0, feedback: null, diagnostic: null,
+    rejectedCount: 0, feedback: null, diagnostic: null,
     ...overrides,
   };
 }
 
-test("phrase feedback distinguishes accepted pending materials from current audible content", () => {
-  const pending = phraseUpdateFeedback(playback({ pendingCount: 1 }));
-  expect(pending).toMatchObject({ scope: "score", tone: "neutral" });
+test("an accepted edit stops showing submission feedback", () => {
   expect(phraseUpdateFeedback(playback())).toBeNull();
 });
 
@@ -28,24 +26,19 @@ test("older acceptance cannot settle a newer draft; rejection scope is score-wid
   expect(restart).toMatchObject({ text: "Song layout changed · Restart to apply", scope: "score", tone: "neutral" });
 });
 
-test("phrase feedback survives closing controls and clears only after pending material activates", async ({ page }) => {
+test("accepted changes settle during a long note without waiting for its next attack", async ({ page }) => {
   await page.goto("/");
   await replaceCode(page, 'note("60").slow(4)');
   await page.locator("#start").click();
   await expect(page.locator("#status")).toHaveText("Playing");
-  // "Playing" arrives before the first rendered block. At cycle 0 an edit
-  // switches at once, so wait until the transport moves to leave it pending.
   await expect.poll(async () => Number(await page.locator("#status").getAttribute("data-sample-position"))).toBeGreaterThan(0);
   await page.locator(".moving-score__note-block").click();
   await page.locator(".moving-score__canvas").press("ArrowUp");
   const update = page.locator(".score-pattern .phrase-update[role=status]");
-  await expect(update).toBeVisible();
-  await expect(update).toHaveAttribute("data-scope", "score");
   await page.locator("#source-toggle").click();
   await replaceCode(page, 'note("62").slow(4)');
   await page.locator("#source-toggle").click();
-  await expect(update).toBeVisible();
-  await expect(update).toHaveAttribute("data-scope", "score");
-  await expect(update).toBeHidden({ timeout: 25000 });
+  await expect(page.locator("#draft-status")).toHaveAttribute("data-state", "accepted");
+  await expect(update).toBeHidden();
   await expect(page.locator("#status")).toHaveText("Playing");
 });

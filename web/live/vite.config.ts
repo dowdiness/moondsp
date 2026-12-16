@@ -32,14 +32,24 @@ const syntaxReference: Plugin = {
   },
 };
 
-// Required for allocation-free AudioWorklet -> UI onset observations.
+// Required for the shared score arena and observation rings.
 const isolationHeaders = {
   "Cross-Origin-Opener-Policy": "same-origin",
   "Cross-Origin-Embedder-Policy": "require-corp",
 };
 
 export default defineConfig({
-  plugins: [lezer(), syntaxReference],
+  plugins: [lezer(), syntaxReference, {
+    name: "isolated-worker-revalidation",
+    configurePreviewServer(server) {
+      // Vite's static server skips preview.headers on 304. WebKit checks
+      // the worker response's COEP again when reopening a graph.
+      server.middlewares.use((_request, response, next) => {
+        for (const [name, value] of Object.entries(isolationHeaders)) response.setHeader(name, value);
+        next();
+      });
+    },
+  }],
   server: {
     port: 5180,
     strictPort: false,
@@ -47,7 +57,6 @@ export default defineConfig({
     allowedHosts: [".onamp.dev"],
     headers: isolationHeaders,
   },
-  preview: { headers: isolationHeaders },
   build: {
     target: "es2022",
     sourcemap: true,

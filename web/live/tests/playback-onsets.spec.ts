@@ -56,6 +56,8 @@ for (const mode of ["pattern", "song"] as const) {
 }
 
 test("mobile source and diagram onsets survive editing, saving and restoration", async ({ page }) => {
+  // Three independent 6.5 s observation windows span two audio sessions.
+  test.setTimeout(30_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   const { mod } = await platformKeys(page);

@@ -1,8 +1,13 @@
 import type { AudioEngine, AudioEvent, AudioSession, AudioStatus } from "./audio";
-import { Draft, PlaybackInput, playerWindow, type DraftState, type PlayerWindow, type SourceProblem } from "./authoring";
+import { PlaybackInput, playerWindow, type DraftState, type PlayerWindow, type SourceProblem } from "./authoring";
+import type { EditorDraft } from "./editor-draft";
 import { sameDraftVersion, type DraftVersion } from "./draft-version";
 import { RequestId } from "./playback-protocol";
 import type { PlayerOperation, PlayerReceipt, PlayerSnapshot, Refusal, SampleStatus } from "./playback-protocol";
+
+type PlayingDraft = Pick<EditorDraft, "state" | "checkWithin" | "prepare" | "whenCurrent">;
+class DraftError extends Error {}
+
 /** Why the current draft cannot play: its own problem, or the player's refusal of it. */
 export type DraftDiagnostic = SourceProblem | Refusal;
 export type DraftStatus = "unsubmitted" | "queued" | "submitting" | "accepted" | Refusal["kind"] | "invalid" | "over-limit" | "internal";
@@ -23,8 +28,6 @@ export type PlaybackView = Readonly<{
   samplePosition: number;
   mode: PlayerSnapshot["mode"];
   cyclePosition: number;
-  pendingCount: number;
-  skippedCount: number;
   rejectedCount: number;
   /** The error the log shows, if any. */
   feedback: string | null;
@@ -39,24 +42,25 @@ type Pending = {
 };
 /** The engine's latest report, or the empty state before it reports a tempo. */
 type HeldSnapshot = Omit<PlayerSnapshot, "tempo"> & Readonly<{ tempo: number | null }>;
-const EMPTY: HeldSnapshot = { state: "Empty", mode: "none", cyclePosition: 0, tempo: null, samplePosition: 0, pendingCount: 0, skippedCount: 0, rejectedCount: 0 };
+const EMPTY: HeldSnapshot = { state: "Empty", mode: "none", cyclePosition: 0, tempo: null, samplePosition: 0, rejectedCount: 0 };
 const NO_SAMPLES: SampleStatus = { loading: [], failed: [], overLimit: [] };
 
 /** The player's newest answer about one draft version, by receipt order. */
-type Verdict = Readonly<{ version: DraftVersion; receipt: number; refusal: Refusal | null }>;
+type Verdict = Readonly<{ version: DraftVersion; refusal: Refusal | null }>;
 
 type Connection =
   | { kind: "closed" }
-  | { kind: "opening"; promise: Promise<AudioSession>; retirement: () => Promise<void>; controller: AbortController }
+  | { kind: "opening"; promise: Promise<void>; retirement: () => Promise<void>; controller: AbortController }
   | { kind: "open"; session: AudioSession };
 export class Player {
   private connection: Connection = { kind: "closed" };
   private snapshot: HeldSnapshot = EMPTY;
   private samples: SampleStatus = NO_SAMPLES;
-  private readonly draft: Draft;
+  private readonly draft: PlayingDraft;
+  private reading = new AbortController();
+  private editing = false;
   private currentSource: string | null = null;
   private acceptedVersion: DraftVersion | null = null;
-  private latestAcceptedSourceId = 0;
   private verdict: Verdict | null = null;
   /** An audio or program error, shown until the draft changes or the player answers for it. */
   private notice: string | null = null;
@@ -65,7 +69,6 @@ export class Player {
   private next = RequestId.first();
   private epoch = 0;
   private intent = 0;
-  private lastReceipt = 0;
   private pending = new Map<number, Pending>();
   private debounce: ReturnType<typeof setTimeout> | undefined;
   private automaticInFlight: symbol | undefined;
@@ -75,7 +78,7 @@ export class Player {
 
   constructor(
     private readonly engine: Pick<AudioEngine, "openSession" | "plannedFormat">,
-    initial: { draft: Draft },
+    initial: { draft: PlayingDraft },
     private readonly present: (view: PlaybackView) => void,
   ) {
     this.draft = initial.draft;
@@ -102,7 +105,7 @@ export class Player {
     const state = this.connection.kind === "opening" ? "Starting" : this.snapshot.state;
     const draftState = this.draftState;
     const refusal = this.refusal();
-    const diagnostic = draftState.problem ?? refusal;
+    const diagnostic = this.editing ? null : draftState.problem ?? refusal;
     // A refusal that needs Restart is no error: the change status tells it, the log does not.
     const feedback = this.notice ?? (diagnostic?.kind === "restart-required" ? null : diagnostic?.message) ?? null;
     const status: AudioStatus = state === "Starting" ? { kind: "starting" }
@@ -113,7 +116,8 @@ export class Player {
       if (pending.input !== undefined) inFlightVersions.push(pending.input.draftVersion);
     }
     let draftStatus: DraftStatus = "unsubmitted";
-    if (draftState.problem !== null) draftStatus = PROBLEM_STATUS[draftState.problem.kind];
+    if (this.editing) draftStatus = "queued";
+    else if (draftState.problem !== null) draftStatus = PROBLEM_STATUS[draftState.problem.kind];
     else if (sameDraftVersion(this.failedVersion, draftState.version)) draftStatus = "internal";
     else if (inFlightVersions.some(version => sameDraftVersion(version, draftState.version))) draftStatus = "submitting";
     else if (sameDraftVersion(this.queuedVersion, draftState.version)) draftStatus = "queued";
@@ -142,8 +146,23 @@ export class Player {
     this.queuedVersion = null;
   }
 
-  /** Every committed edit invalidates unsent work, even equal-text replacements. */
+  editStarted(): void {
+    this.editing = true;
+    this.cancelAutomatic();
+    this.notice = null;
+    queueMicrotask(() => this.render());
+  }
+
   editDraft(): void {
+    this.editing = false;
+    const confirmed = this.draft.state();
+    if (sameDraftVersion(confirmed.version, this.draftState.version)) {
+      if (confirmed.problem?.kind !== this.draftState.problem?.kind || confirmed.problem?.message !== this.draftState.problem?.message) {
+        this.draftState = confirmed;
+      }
+      this.render();
+      return;
+    }
     this.cancelAutomatic();
     this.refreshDraft();
     const state = this.draftState;
@@ -185,21 +204,21 @@ export class Player {
   async restart(): Promise<PlayerReceipt> {
     this.cancelAutomatic();
     const intent = ++this.intent;
-    const session = await this.open();
+    await this.open();
+    if (intent === this.intent) await this.draft.whenCurrent(this.reading.signal);
     if (intent !== this.intent) throw new DOMException("Restart cancelled", "AbortError");
-    const result = await this.send("restart", this.playableDraft());
-    if (result.kind === "accepted" && intent === this.intent) session.fadeIn();
-    return result;
+    this.cancelAutomatic();
+    return this.send("restart", this.playableDraft());
   }
   async play(): Promise<PlayerReceipt> {
     const intent = ++this.intent;
-    const session = await this.open();
+    await this.open();
+    if (intent === this.intent && this.currentSource === null) await this.draft.whenCurrent(this.reading.signal);
     if (intent !== this.intent) throw new DOMException("Play cancelled", "AbortError");
-    const result = this.currentSource === null
-      ? await this.send("restart", this.playableDraft())
-      : await this.send("play");
-    if (result.kind === "accepted" && intent === this.intent) session.fadeIn();
-    return result;
+    if (this.currentSource === null) this.cancelAutomatic();
+    return this.currentSource === null
+      ? this.send("restart", this.playableDraft())
+      : this.send("play");
   }
 
   /** The current draft as player input; a draft with a problem refuses with it. */
@@ -248,6 +267,8 @@ export class Player {
    * connection is closed in the background.
    */
   private endRun(reason: Error): Promise<void> {
+    this.reading.abort(reason);
+    this.reading = new AbortController();
     ++this.epoch;
     ++this.intent;
     this.cancelAutomatic();
@@ -260,7 +281,6 @@ export class Player {
     this.samples = NO_SAMPLES;
     this.currentSource = null;
     this.acceptedVersion = null;
-    this.latestAcceptedSourceId = 0;
     this.verdict = null;
     return this.retire(previous);
   }
@@ -270,8 +290,8 @@ export class Player {
     if (previous.kind === "open") await previous.session.close();
     else if (previous.kind === "opening") await previous.retirement();
   }
-  private open(): Promise<AudioSession> {
-    if (this.connection.kind === "open") return Promise.resolve(this.connection.session);
+  private open(): Promise<void> {
+    if (this.connection.kind === "open") return Promise.resolve();
     if (this.connection.kind === "opening") return this.connection.promise;
     const epoch = ++this.epoch;
     const controller = new AbortController();
@@ -299,7 +319,6 @@ export class Player {
       this.connection = { kind: "open", session: opened.session };
       this.checkDraftWithin(running.window);
       this.render();
-      return opened.session;
     }).catch(error => {
       if (epoch === this.epoch && !(error instanceof DOMException && error.name === "AbortError")) {
         this.fail(error instanceof Error ? error.message : String(error));
@@ -340,12 +359,14 @@ export class Player {
   }
 
   report(error: unknown): void {
+    if (error instanceof DraftError) return;
     if (error instanceof Error && error.name === "AbortError") return;
     this.notice = error instanceof Error ? error.message : String(error);
     this.render();
   }
   /** Editing or preparing the draft failed: a program error, not a problem in the score. */
   reportDraftFailure(error: unknown): void {
+    this.editing = false;
     if (error instanceof Error && error.name === "AbortError") return;
     this.cancelAutomatic();
     this.refreshDraft();
@@ -373,27 +394,39 @@ export class Player {
       this.render();
       return;
     }
+    if (event.kind === "superseded") {
+      this.pending.get(event.id)?.reject(new DOMException("Score superseded", "AbortError"));
+      this.pending.delete(event.id);
+      this.render();
+      return;
+    }
+    if (event.kind === "problem") {
+      const pending = this.pending.get(event.id);
+      if (!pending?.input) return;
+      this.pending.delete(event.id);
+      if (sameDraftVersion(pending.input.draftVersion, this.draftState.version)) {
+        this.draftState = { ...this.draftState, problem: event.problem };
+      }
+      pending.reject(new DraftError(event.problem.message));
+      this.render();
+      return;
+    }
     const receipt = event.receipt;
     const pending = this.pending.get(receipt.id.value);
     if (!pending) return;
     this.pending.delete(receipt.id.value);
-    if (receipt.id.value > this.lastReceipt) {
-      this.lastReceipt = receipt.id.value;
-      this.snapshot = receipt;
-      if (receipt.kind !== "accepted" && pending.input === undefined) {
-        this.notice = receipt.message;
-      }
+    this.snapshot = receipt;
+    if (receipt.kind !== "accepted" && pending.input === undefined) {
+      this.notice = receipt.message;
     }
     if (pending.input !== undefined) {
       const version = pending.input.draftVersion;
-      if (receipt.kind === "accepted" && receipt.id.value > this.latestAcceptedSourceId) {
-        this.latestAcceptedSourceId = receipt.id.value;
+      if (receipt.kind === "accepted") {
         this.currentSource = pending.input.source;
         this.acceptedVersion = version;
       }
-      const answered = this.verdict !== null && sameDraftVersion(this.verdict.version, version) ? this.verdict.receipt : 0;
-      if (sameDraftVersion(version, this.draftState.version) && receipt.id.value > answered) {
-        this.verdict = { version, receipt: receipt.id.value, refusal: receipt.kind === "accepted" ? null : { kind: receipt.kind, message: receipt.message } };
+      if (sameDraftVersion(version, this.draftState.version)) {
+        this.verdict = { version, refusal: receipt.kind === "accepted" ? null : { kind: receipt.kind, message: receipt.message } };
         this.notice = null;
       }
     }

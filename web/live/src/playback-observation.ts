@@ -1,6 +1,7 @@
 import type { EditorView } from "@codemirror/view";
 import type { AudioEngine, OnsetObservation, SignalObservation } from "./audio";
-import type { Draft, LocatedOnset } from "./authoring";
+import type { LocatedOnset } from "./authoring";
+import type { EditorDraft } from "./editor-draft";
 import { setPlaybackHighlights, type PlaybackHighlight } from "./playback-highlights";
 import { setSignalPlayheads, type SignalPlayhead } from "./signal-preview";
 
@@ -8,7 +9,9 @@ import { setSignalPlayheads, type SignalPlayhead } from "./signal-preview";
 const SIGNAL_HOLD_MS = 250;
 
 const MAX_OBSERVATIONS = 256;
-type PendingOnset = OnsetObservation & { location: LocatedOnset | null };
+// Hold the preceding group until the new group has a location answer. A
+// confirmed null retires the highlight; an unanswered lookup does not.
+type PendingOnset = OnsetObservation & { location?: LocatedOnset | null };
 type Timed = Pick<OnsetObservation, "at" | "fields">;
 
 /**
@@ -58,7 +61,7 @@ export function soundingSignals<T extends Pick<SignalObservation, "at" | "epoch"
 /** Presents executed events. Never queries patterns or advances a musical clock. */
 export function mountPlaybackObservation(
   view: EditorView,
-  draft: Draft,
+  draft: EditorDraft,
   engine: AudioEngine,
   /** The document whose visibility pauses observation. */
   visibility: Document,
@@ -70,6 +73,7 @@ export function mountPlaybackObservation(
   let frame = 0;
   let generation = engine.observationGeneration;
   let changed = false;
+  let locating = false;
   let pending: PendingOnset[] = [];
   let latestOnset = -Infinity;
   let signals: SignalObservation[] = [];
@@ -78,6 +82,7 @@ export function mountPlaybackObservation(
   let signalLocations = new Map<string, Readonly<{ from: number; to: number }> | null>();
 
   function clear(): void {
+    changed = false;
     pending = [];
     latestOnset = -Infinity;
     setPlaybackHighlights(view, []);
@@ -91,13 +96,20 @@ export function mountPlaybackObservation(
     const result = soundingSignals([...signals, ...engine.readSignals(now)], now);
     signals = result.pending;
     const sounding = result.sounding;
-    if (!sounding.length && !shownSignals) return;
     const key = (row: SignalObservation) => `${row.epoch}:${row.serial}`;
     const unknown = [...new Map(sounding.filter(row => !signalLocations.has(key(row))).map(row => [key(row), row])).values()];
-    if (unknown.length) {
-      draft.locateSignals(unknown.map(row => [row.epoch, row.serial] as const))
-        .forEach((location, i) => signalLocations.set(key(unknown[i]), location));
+    if (!locating && (unknown.length || (changed && pending.length))) {
+      const cache = signalLocations;
+      const group = changed ? pending : [];
+      changed = false;
+      locating = true;
+      void draft.locate(group.map(onset => onset.fields), unknown.map(row => [row.epoch, row.serial])).then(result => {
+        if (!result || cache !== signalLocations || generation !== engine.observationGeneration) return;
+        result.signals.forEach((location, i) => cache.set(key(unknown[i]), location));
+        result.onsets.forEach((location, i) => { group[i].location = location; });
+      }).catch(report).finally(() => { locating = false; });
     }
+    if (!sounding.length && !shownSignals) return;
     const playheads: SignalPlayhead[] = [];
     for (const row of sounding) {
       const location = signalLocations.get(key(row));
@@ -117,15 +129,13 @@ export function mountPlaybackObservation(
         generation = engine.observationGeneration;
         clear();
       }
-      const incoming = engine.readOnsets(now).map((onset): PendingOnset => ({ ...onset, location: null }));
+      const incoming = engine.readOnsets(now).map((onset): PendingOnset => ({ ...onset }));
       ({ pending, latest: latestOnset } = advanceOnsets(pending, incoming, latestOnset, now));
-      if (pending.length && (changed || incoming.length)) {
-        const locations = draft.locateOnsets(pending.map(onset => onset.fields));
-        for (let i = 0; i < pending.length; i++) pending[i].location = locations[i];
+      if (incoming.length) changed = true;
+      const group = soundingOnsets(pending, latestOnset, now);
+      if (group.every(onset => onset.location !== undefined)) {
+        setPlaybackHighlights(view, group.flatMap((onset): PlaybackHighlight[] => onset.location ? [onset.location] : []));
       }
-      changed = false;
-      setPlaybackHighlights(view, soundingOnsets(pending, latestOnset, now)
-        .flatMap((onset): PlaybackHighlight[] => onset.location ? [onset.location] : []));
       showSignals(now);
       schedule();
     } catch (error) {
@@ -155,7 +165,12 @@ export function mountPlaybackObservation(
         clear();
       } else schedule();
     },
-    edited() { changed = true; signalLocations = new Map(); schedule(); },
+    edited() {
+      for (const onset of pending) onset.location = null;
+      changed = true;
+      signalLocations = new Map();
+      schedule();
+    },
     dispose() {
       if (disposed) return;
       disposed = true;

@@ -19,7 +19,6 @@ export type TransportElements = {
   changeTiming: HTMLElement;
   draftVersion: HTMLElement;
   draftVersions: HTMLElement;
-  materialStatus: HTMLElement;
 };
 
 export function setText(element: HTMLElement, text: string): void {
@@ -48,7 +47,6 @@ export function writeStatus(elements: TransportElements, status: StatusView): vo
   e.changeHelp.hidden = status.helpHidden;
   setText(e.draftVersion, status.draftVersion);
   setText(e.draftVersions, status.versions);
-  setText(e.materialStatus, status.materials);
   setText(e.changeTiming, status.timing);
   e.changeTiming.hidden = status.timingHidden;
   e.start.disabled = false;

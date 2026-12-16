@@ -1,4 +1,3 @@
-import type { Draft } from "./authoring";
 import { decodeRecordedSample } from "../../sample-bank.js";
 import type { AuditionRenderRequest, AuditionRenderResponse } from "./audition-worker";
 import type { AuditionPlan } from "./sound-catalog";
@@ -37,6 +36,7 @@ type PendingRender = Readonly<{
 export class SoundAuditioner {
   private phase: AuditionerPhase = { kind: "idle" };
   private worker: Worker | null = null;
+  private modules?: Promise<[WebAssembly.Module, WebAssembly.Module]>;
   private readonly pendingRenders = new Map<number, PendingRender>();
   private nextRenderId = 0;
   private readonly cache = new Map<string, AudioBuffer>();
@@ -44,7 +44,6 @@ export class SoundAuditioner {
 
   constructor(
     private readonly wasmUrl: string,
-    private readonly createDraft: (text: string) => Draft,
     private readonly local: (name: string) => PreparedRecording,
   ) {}
 
@@ -94,9 +93,13 @@ export class SoundAuditioner {
     ctx: AudioContext,
     plan: Extract<AuditionPlan, { kind: "synthesized" }>,
   ): Promise<AudioBuffer | null> {
-    const wasmModule = await loadWasmModule(this.wasmUrl);
+    this.modules ??= Promise.all([loadWasmModule(this.wasmUrl), loadWasmModule("/score-reader.wasm")])
+      .catch(error => {
+        this.modules = undefined;
+        throw error;
+      });
+    const [wasmModule, reader] = await this.modules;
     if (this.phase.kind === "disposed") return null;
-    const wire = this.createDraft(plan.score).prepare().wire;
     const worker = this.ensureWorker();
     const id = ++this.nextRenderId;
 
@@ -105,8 +108,9 @@ export class SoundAuditioner {
       const request: AuditionRenderRequest = {
         id,
         wasmModule,
+        reader,
         sampleRate: ctx.sampleRate,
-        wire,
+        source: plan.score,
       };
       worker.postMessage(request);
     });

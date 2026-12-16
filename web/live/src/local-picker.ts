@@ -12,7 +12,7 @@ function loadChoice(source: LocalSample | undefined, root: string) {
 
 export function mountLocalPicker(
   samples: ProjectSamples,
-  draft: Draft,
+  draft: Pick<Draft, "declare">,
   catalogChanged: () => void,
 ): { dispose(): void } {
   const audio = document.getElementById("local-file");

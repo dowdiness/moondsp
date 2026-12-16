@@ -17,8 +17,9 @@ import { CM6Adapter } from "./canopy";
 import type { Diagnostic } from "./canopy";
 import { AudioEngine } from "./audio";
 import { ProjectSamples } from "./local-samples";
+import { loadWasmModule } from "./wasm-module";
 import { mountRecording } from "./recording";
-import type { Draft } from "./authoring";
+import type { EditorDraft } from "./editor-draft";
 import type { DraftDiagnostic, Player, PlaybackView } from "./playback";
 import { mountOutputObservation } from "./output-observation";
 import { mountOutputScope } from "./output-scope";
@@ -76,7 +77,7 @@ const completionCompartment = new Compartment();
 const contentAttributesCompartment = new Compartment();
 /** Score tools: the draft, its player, and the score controls, present together once they load. */
 type Tools = Readonly<{
-  draft: Draft;
+  draft: EditorDraft;
   playback: Player;
   observation: ReturnType<typeof mountPlaybackObservation>;
   controls: typeof PatternControls;
@@ -84,6 +85,7 @@ type Tools = Readonly<{
   soundsDrawer: SideDrawer;
 }>;
 let tools: Tools | null = null;
+let editing: EditorDraft | undefined;
 let disposed = false;
 
 // The phrase GUI publishes the elements it draws here; highlights and hints read them.
@@ -179,6 +181,7 @@ refreshEditorChrome();
 const options = engineOptions(new URLSearchParams(dom.page.location.search));
 const samples = new ProjectSamples(options.sampleRate);
 const engine = new AudioEngine(samples, "/moonbit_dsp.wasm", options);
+scope.own({ dispose: () => engine.shutdown() });
 const recording = mountRecording(dom.record, engine, notice);
 if (recording) scope.own(recording);
 
@@ -242,9 +245,9 @@ view.dispatch({
     EditorView.updateListener.of(update => {
       if (update.docChanged) scoreSession.changed();
       if (update.docChanged || update.selectionSet) refreshEditorChrome();
-      if (!update.docChanged || !tools) return;
-      const { draft: activeDraft, playback: activePlayback, observation } = tools;
+      if (!update.docChanged || !editing) return;
       try {
+        tools?.playback.editStarted();
         // Preserve each transaction's causality; composing a replace and undo
         // into one text diff would incorrectly revive retired source identities.
         for (const transaction of update.transactions) {
@@ -253,17 +256,11 @@ view.dispatch({
           transaction.changes.iterChanges((from, to, _newFrom, _newTo, inserted) => {
             edits.push({ from, to, inserted: inserted.toString() });
           }, true);
-          activeDraft.edit({ base: activeDraft.state().version, edits });
+          editing.edit(edits);
         }
-        observation.edited();
-        // Diagnostic decoration dispatch must happen outside CM's update turn.
-        queueMicrotask(() => {
-          activePlayback.editDraft();
-          const effects = signalGraphEffects(activeDraft);
-          if (effects.length) view.dispatch({ effects });
-        });
+        tools?.observation.edited();
       } catch (error) {
-        queueMicrotask(() => activePlayback.reportDraftFailure(error));
+        queueMicrotask(() => tools?.playback.reportDraftFailure(error));
       }
     }),
   ]),
@@ -274,7 +271,7 @@ view.dispatch({
  * parse, or a later edit has not reached the Draft yet, there are none, and
  * the editor keeps the graphs it shows.
  */
-function signalGraphEffects(draft: Draft): StateEffect<unknown>[] {
+function signalGraphEffects(draft: EditorDraft): StateEffect<unknown>[] {
   const state = draft.state();
   if (state.problem !== null || state.text !== view.state.doc.toString()) return [];
   return [setSignalGraphs.of(draft.signalGraphs())];
@@ -324,16 +321,28 @@ scope.own({ dispose: () => clearTimeout(readinessNoticeTimer) });
 async function loadScoreTools(): Promise<void> {
   const toolsScope = createScope();
   try {
-    const [authoring, player, controls, { mountLocalPicker }] = await Promise.all([
-      import("./authoring"),
+    const [{ EditorDraft }, player, controls, { mountLocalPicker }] = await Promise.all([
+      import("./editor-draft"),
       import("./playback"),
       import("./pattern-controls"),
       import("./local-picker"),
     ]);
     if (disposed) return;
     // No await between reading the document and installing its edit listener.
-    const draft = new authoring.Draft(view.state.doc.toString());
+    const draft = toolsScope.own(new EditorDraft(view.state.doc.toString(), () => {
+      if (!tools) return;
+      tools.playback.editDraft();
+      tools.observation.edited();
+      const effects = signalGraphEffects(tools.draft);
+      if (effects.length) view.dispatch({ effects });
+    }, error => tools?.playback.reportDraftFailure(error)));
+    editing = draft;
+    const startup = new AbortController();
+    scope.own({ dispose: () => startup.abort() });
+    await draft.whenCurrent(startup.signal);
+    startup.signal.throwIfAborted();
     const playback = new player.Player(engine, { draft }, renderPlayback);
+    toolsScope.own({ dispose: () => { void playback.close(); } });
     const observation = toolsScope.own(mountPlaybackObservation(view, draft, engine, dom.page.document, error => {
       setLog(`Playback highlighting: ${error instanceof Error ? error.message : String(error)}`, "error");
     }));
@@ -347,13 +356,13 @@ async function loadScoreTools(): Promise<void> {
       dom.sounds.browser,
       view,
       parseSoundCatalog(vocab),
-      new SoundAuditioner("/moonbit_dsp.wasm", text => new authoring.Draft(text), name => samples.recording(name)),
+      new SoundAuditioner("/moonbit_dsp.wasm", name => samples.recording(name)),
     ));
     toolsScope.own(mountLocalPicker(samples, draft, () => {
       const vocabulary = draft.vocabulary();
       soundBrowser.setCatalog(parseSoundCatalog(vocabulary));
       observation.edited();
-      playback.editDraft();
+      playback.editStarted();
       view.dispatch({ effects: catalogEffects(vocabulary) });
     }));
     const soundsDrawer = toolsScope.own(drawers.mount(dom.sounds.drawer, "sounds-collapsed", {
@@ -374,6 +383,7 @@ async function loadScoreTools(): Promise<void> {
     setAuthoring("ready");
     refreshEditorChrome();
   } catch (error) {
+    editing = undefined;
     toolsScope.dispose();
     if (disposed) return;
     tools = null;
@@ -396,9 +406,13 @@ scope.own({ dispose: () => { cancelAnimationFrame(startupFrame); clearTimeout(st
 declare global {
   interface Window {
     __moondspEngine?: AudioEngine;
+    __loadWasmModule?: typeof loadWasmModule;
   }
 }
-if (import.meta.env.MODE === "e2e") window.__moondspEngine = engine;
+if (import.meta.env.MODE === "e2e") {
+  window.__moondspEngine = engine;
+  window.__loadWasmModule = loadWasmModule;
+}
 
 // eslint-disable-next-line no-console
 console.info("[moondsp/live] basic editor ready — loading score tools");

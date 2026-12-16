@@ -12,8 +12,6 @@ const base: StatusInput = {
   samplePosition: 4800,
   mode: "pattern",
   cyclePosition: 1.256,
-  pendingCount: 0,
-  skippedCount: 0,
   rejectedCount: 0,
 };
 
@@ -22,8 +20,6 @@ test("a rejected edit during playback keeps the accepted code and offers restore
     ...base,
     draftStatus: "invalid",
     inFlightVersions: [[3, 3], [3, 4]],
-    pendingCount: 1,
-    skippedCount: 2,
   });
   expect(view).toMatchObject({
     label: "Playing",
@@ -36,9 +32,8 @@ test("a rejected edit during playback keeps the accepted code and offers restore
     helpHidden: false,
     draftVersion: "3:4",
     versions: "Accepted 3:2 · Sending 3:3, 3:4",
-    materials: "1 material awaiting entry · 2 skipped",
-    timing: "1 part is waiting to switch. 2 changes were skipped in this pass.",
-    timingHidden: false,
+    timing: "",
+    timingHidden: true,
     position: "Position: 1.26 cycles",
     tempo: "96 BPM",
   });
@@ -63,7 +58,6 @@ test("an empty player reads as ready with nothing accepted", () => {
     draftStatus: "unsubmitted",
     mode: "none",
     tempo: null,
-    pendingCount: 2,
   });
   expect(view).toMatchObject({
     label: "Ready",
@@ -75,7 +69,6 @@ test("an empty player reads as ready with nothing accepted", () => {
     headline: "Not sent to audio yet",
     helpHidden: true,
     versions: "No accepted draft",
-    materials: "No accepted score",
     timingHidden: true,
     tempoValue: null,
     tempo: "",
@@ -94,29 +87,16 @@ test("an empty player reads as ready with nothing accepted", () => {
   });
 });
 
-test("accepted code is up to date only once every part has switched", () => {
+test("accepted code is up to date for future notes", () => {
   expect(statusView(base)).toMatchObject({ tone: "ok", headline: "Code is up to date", timingHidden: true });
-  expect(statusView({ ...base, pendingCount: 2 })).toMatchObject({
-    tone: "neutral",
-    headline: "Changes accepted",
-    materials: "2 materials awaiting entry",
-    timing: "2 parts are waiting to switch.",
-  });
-  // A skipped change alone also keeps the status from reading as up to date.
-  expect(statusView({ ...base, skippedCount: 1 })).toMatchObject({
-    tone: "neutral",
-    materials: "No pending transitions · 1 skipped",
-    timing: "1 change was skipped in this pass.",
-    timingHidden: false,
-  });
   // Dropped notes are reported, counted singly or in the plural.
   expect(statusView({ ...base, rejectedCount: 1 })).toMatchObject({
     tone: "neutral",
     timing: "1 note was dropped: a value was out of range.",
     timingHidden: false,
   });
-  expect(statusView({ ...base, skippedCount: 1, rejectedCount: 3 })).toMatchObject({
-    timing: "1 change was skipped in this pass. 3 notes were dropped: a value was out of range.",
+  expect(statusView({ ...base, rejectedCount: 3 })).toMatchObject({
+    timing: "3 notes were dropped: a value was out of range.",
   });
   // A fault is an error even when the latest draft was accepted, and restoring is not offered.
   expect(statusView({ ...base, state: "Fault" })).toMatchObject({

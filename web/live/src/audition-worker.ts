@@ -1,59 +1,55 @@
 import { instantiateMoonBitWasm } from "../../moonbit-wasm.js";
+import { connectScores, createArena, scoreCompiler } from "../../score-arena.js";
+import * as compiler from "./generated/authoring.js";
 
 const PREVIEW_BLOCK_SIZE = 128;
 const PREVIEW_DURATION_SECONDS = 0.85;
 const PREVIEW_FADE_OUT_SECONDS = 0.02;
 
-type WasmPreviewExports = {
-  sample_store_init(sampleRate: number): boolean;
-  player_init(blockSize: number): boolean;
-  player_clear_input(): void;
-  player_push_char(code: number): void;
-  player_restart_input(): boolean;
-  player_play(): boolean;
-  player_process(): boolean;
-  player_left_sample(index: number): number;
-  player_right_sample(index: number): number;
+type WasmPreviewExports = WebAssembly.Exports & {
+  init_sample_store(sampleRate: number): boolean;
+  init_scheduler_graph(blockSize: number): boolean;
+  process_scheduler_block(): boolean;
+  scheduler_left_sample(index: number): number;
+  scheduler_right_sample(index: number): number;
 };
 
 export type AuditionRenderRequest = Readonly<{
   id: number;
   wasmModule: WebAssembly.Module;
+  reader: WebAssembly.Module;
   sampleRate: number;
-  wire: string;
+  source: string;
 }>;
 
 export type AuditionRenderResponse =
   | Readonly<{ id: number; ok: true; left: Float32Array; right: Float32Array }>
   | Readonly<{ id: number; ok: false; message: string }>;
 
-let cachedInstance: { exports: WasmPreviewExports; sampleRate: number } | null = null;
+let cachedInstance: { exports: WasmPreviewExports; scores: ReturnType<typeof scoreCompiler>; reader: ReturnType<typeof connectScores>; sampleRate: number } | null = null;
 
-function ensureInstance(module: WebAssembly.Module, sampleRate: number): WasmPreviewExports {
+function ensureInstance(module: WebAssembly.Module, sampleRate: number, helper: WebAssembly.Module) {
   if (cachedInstance && cachedInstance.sampleRate === sampleRate) {
-    return cachedInstance.exports;
+    return cachedInstance;
   }
   const exports = instantiateMoonBitWasm(module).exports as unknown as WasmPreviewExports;
-  if (!exports.sample_store_init(sampleRate)) {
+  if (!exports.init_sample_store(sampleRate)) {
     throw new Error("Preview sample store initialization failed");
   }
-  if (!exports.player_init(PREVIEW_BLOCK_SIZE)) {
+  if (!exports.init_scheduler_graph(PREVIEW_BLOCK_SIZE)) {
     throw new Error("Preview scheduler graph initialization failed");
   }
-  cachedInstance = { exports, sampleRate };
-  return exports;
+  const memory = createArena();
+  const reader = connectScores(memory, helper, exports, sampleRate, PREVIEW_BLOCK_SIZE);
+  cachedInstance = { exports, sampleRate, reader, scores: scoreCompiler(memory, compiler) };
+  return cachedInstance;
 }
 
 function renderPreview(request: AuditionRenderRequest): { left: Float32Array; right: Float32Array } {
-  const wasm = ensureInstance(request.wasmModule, request.sampleRate);
-  wasm.player_clear_input();
-  for (let i = 0; i < request.wire.length; i++) {
-    wasm.player_push_char(request.wire.charCodeAt(i));
-  }
-  if (!wasm.player_restart_input()) {
-    throw new Error("Could not prepare preview");
-  }
-  wasm.player_play();
+  const { exports: wasm, scores, reader } = ensureInstance(request.wasmModule, request.sampleRate, request.reader);
+  const problem = scores.publish(request.id, 0, true, JSON.stringify({ schema: 2, text: request.source }));
+  if (problem) throw Error(problem.message);
+  if (!reader.boundary() || scores.decision() !== "accepted") throw Error("Could not start preview");
 
   const blocks = Math.max(1, Math.ceil((PREVIEW_DURATION_SECONDS * request.sampleRate) / PREVIEW_BLOCK_SIZE));
   const totalFrames = blocks * PREVIEW_BLOCK_SIZE;
@@ -61,11 +57,11 @@ function renderPreview(request: AuditionRenderRequest): { left: Float32Array; ri
   const right = new Float32Array(totalFrames);
 
   for (let b = 0; b < blocks; b++) {
-    wasm.player_process();
+    wasm.process_scheduler_block();
     const base = b * PREVIEW_BLOCK_SIZE;
     for (let i = 0; i < PREVIEW_BLOCK_SIZE; i++) {
-      left[base + i] = wasm.player_left_sample(i);
-      right[base + i] = wasm.player_right_sample(i);
+      left[base + i] = wasm.scheduler_left_sample(i);
+      right[base + i] = wasm.scheduler_right_sample(i);
     }
   }
 

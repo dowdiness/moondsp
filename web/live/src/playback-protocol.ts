@@ -1,15 +1,16 @@
 const PLAY_STATES = ["Empty", "Ready", "Playing", "Paused", "Ended", "Fault"] as const;
 const PLAY_MODES = ["none", "pattern", "song"] as const;
-
+const MAX_REQUEST_ID = 0x7fffffff;
 
 export class RequestId {
   private constructor(readonly value: number) {}
   static first(): RequestId { return new RequestId(1); }
   static decode(value: unknown): RequestId | null {
-    return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? new RequestId(value) : null;
+    return typeof value === "number" && Number.isInteger(value) && value > 0 && value <= MAX_REQUEST_ID
+      ? new RequestId(value) : null;
   }
   next(): RequestId {
-    if (this.value === Number.MAX_SAFE_INTEGER) throw new RangeError("request id exhausted");
+    if (this.value === MAX_REQUEST_ID) throw new RangeError("request id exhausted");
     return new RequestId(this.value + 1);
   }
 }
@@ -23,8 +24,6 @@ export type PlayerSnapshot = Readonly<{
   cyclePosition: number;
   samplePosition: number;
   tempo: number;
-  pendingCount: number;
-  skippedCount: number;
   /** Notes dropped during this Play because a value was out of range. */
   rejectedCount: number;
 }>;
@@ -50,8 +49,8 @@ export type WorkletMessage =
   | { kind: "ready"; format: AudioFormat }
   | ({ kind: "samples" } & SampleStatus)
   | { kind: "sample-receipt"; id: number; name: string; refusal: string | null }
-  | { kind: "receipt"; receipt: PlayerReceipt }
-  | ({ kind: "status" } & PlayerSnapshot)
+  | { kind: "receipt"; run: number; receipt: PlayerReceipt }
+  | ({ kind: "status"; run: number } & PlayerSnapshot)
   | { kind: "runtime-error"; message: string }
   | { kind: "protocol-error"; message: string };
 
@@ -93,9 +92,9 @@ function sampleStatus(value: Record<string, unknown>): SampleStatus | null {
 }
 function snapshot(value: Record<string, unknown>): PlayerSnapshot | null {
   if (!playState(value.state) || !mode(value.mode) || !cyclePosition(value.cyclePosition) || !count(value.samplePosition) ||
-      !tempo(value.tempo) || !count(value.pendingCount) || !count(value.skippedCount) || !count(value.rejectedCount)) return null;
+      !tempo(value.tempo) || !count(value.rejectedCount)) return null;
   return { state: value.state, mode: value.mode, cyclePosition: value.cyclePosition, samplePosition: value.samplePosition,
-    tempo: value.tempo, pendingCount: value.pendingCount, skippedCount: value.skippedCount, rejectedCount: value.rejectedCount };
+    tempo: value.tempo, rejectedCount: value.rejectedCount };
 }
 
 export function decodeWorkletMessage(value: unknown): WorkletMessage {
@@ -110,7 +109,7 @@ export function decodeWorkletMessage(value: unknown): WorkletMessage {
   if (value.type === "error" && typeof value.message === "string") return { kind: "runtime-error", message: value.message };
   if (value.type === "player-status") {
     const view = snapshot(value);
-    return view ? { kind: "status", ...view } : { kind: "protocol-error", message: "invalid player status" };
+    return view && count(value.run) ? { kind: "status", run: value.run, ...view } : { kind: "protocol-error", message: "invalid player status" };
   }
   if (value.type === "sample-status") {
     const status = sampleStatus(value);
@@ -125,11 +124,11 @@ export function decodeWorkletMessage(value: unknown): WorkletMessage {
   if (value.type === "player-receipt") {
     const id = RequestId.decode(value.id);
     const view = snapshot(value);
-    if (id && view) {
-      const { outcome, message } = value;
-      if (outcome === "accepted") return { kind: "receipt", receipt: { ...view, id, kind: "accepted" } };
+    if (id && view && count(value.run)) {
+      const { outcome, message, run } = value;
+      if (outcome === "accepted") return { kind: "receipt", run, receipt: { ...view, id, kind: "accepted" } };
       if ((outcome === "rejected" || outcome === "restart-required") && typeof message === "string") {
-        return { kind: "receipt", receipt: { ...view, id, kind: outcome, message } };
+        return { kind: "receipt", run, receipt: { ...view, id, kind: outcome, message } };
       }
     }
     return { kind: "protocol-error", message: "invalid player receipt" };

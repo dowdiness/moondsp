@@ -45,7 +45,6 @@ export function queryWorkspaceDom(doc: Document) {
     changeTiming: element("change-timing"),
     draftVersion: element("draft-version"),
     draftVersions: element("draft-versions"),
-    materialStatus: element("material-status"),
   };
   const output: OutputObservationHost = { page: view, reducedMotion };
   const horizon: SignalHorizonHost = {

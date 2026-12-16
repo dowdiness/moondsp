@@ -8,7 +8,7 @@ import type { SampleStatus } from "./playback-protocol";
 
 export type StatusInput = Pick<PlaybackView,
   | "state" | "currentSource" | "acceptedVersion" | "draftVersion" | "inFlightVersions" | "draftStatus"
-  | "tempo" | "samplePosition" | "mode" | "cyclePosition" | "pendingCount" | "skippedCount" | "rejectedCount">;
+  | "tempo" | "samplePosition" | "mode" | "cyclePosition" | "rejectedCount">;
 
 export type StatusTone = "error" | "ok" | "neutral";
 
@@ -31,7 +31,6 @@ export type StatusView = Readonly<{
   help: string;
   helpHidden: boolean;
   versions: string;
-  materials: string;
   timing: string;
   timingHidden: boolean;
 }>;
@@ -66,9 +65,7 @@ function changeMessage(state: StatusInput): readonly [string, string] {
       if (state.state === "Ready" || state.state === "Ended") {
         return ["Code accepted", "Press Play to start the accepted code from the beginning."];
       }
-      return state.pendingCount || state.skippedCount
-        ? ["Changes accepted", "Each part updates at its own entry point."]
-        : ["Code is up to date", "No changes waiting to switch."];
+      return ["Code is up to date", "New notes use the accepted code."];
   }
 }
 
@@ -80,7 +77,7 @@ export function statusView(state: StatusInput): StatusView {
   const restartRequired = state.draftStatus === "restart-required";
   const fault = state.state === "Fault";
   const moving = state.state === "Playing" || state.state === "Starting";
-  const nothingToReport = state.pendingCount === 0 && state.skippedCount === 0 && state.rejectedCount === 0;
+  const nothingToReport = state.rejectedCount === 0;
   const [headline, help] = changeMessage(state);
 
   const accepted = state.acceptedVersion !== null
@@ -89,13 +86,6 @@ export function statusView(state: StatusInput): StatusView {
   const sending = state.inFlightVersions.length === 0 ? ""
     : ` · Sending ${state.inFlightVersions.map(versionLabel).join(", ")}`;
 
-  const materials = state.pendingCount === 1 ? "1 material awaiting entry"
-    : `${state.pendingCount} materials awaiting entry`;
-  const skipped = state.skippedCount ? ` · ${state.skippedCount} skipped` : "";
-  const waiting = state.pendingCount === 1 ? "1 part is waiting to switch."
-    : state.pendingCount > 1 ? `${state.pendingCount} parts are waiting to switch.` : "";
-  const skippedChanges = state.skippedCount === 1 ? "1 change was skipped in this pass."
-    : state.skippedCount > 1 ? `${state.skippedCount} changes were skipped in this pass.` : "";
   const droppedNotes = state.rejectedCount === 1 ? "1 note was dropped: a value was out of range."
     : state.rejectedCount > 1 ? `${state.rejectedCount} notes were dropped: a value was out of range.` : "";
 
@@ -116,9 +106,7 @@ export function statusView(state: StatusInput): StatusView {
     help,
     helpHidden: !draftFailed && !fault && !restartRequired,
     versions: accepted + sending,
-    materials: state.currentSource === null ? "No accepted score"
-      : (state.pendingCount ? materials : "No pending transitions") + skipped,
-    timing: [waiting, skippedChanges, droppedNotes].filter(Boolean).join(" "),
+    timing: droppedNotes,
     timingHidden: state.currentSource === null || nothingToReport,
   };
 }

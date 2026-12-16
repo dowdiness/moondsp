@@ -1,6 +1,18 @@
 import { expect, test } from "@playwright/test";
 import { replaceCode } from "./editor-helpers";
 
+test("live edits can rotate and subdivide a playing loop", async ({ page }) => {
+  await page.goto("/");
+  await replaceCode(page, 'bpm(120); note("60 64").iter(2)');
+  await page.locator("#start").click();
+  const status = page.locator("#status");
+  await expect(status).toHaveText("Playing");
+  await replaceCode(page, 'bpm(135); note("60 64").iter(3).ply(2)');
+  await expect(status).toHaveAttribute("data-tempo", "135");
+  await expect(status).toHaveText("Playing");
+  await expect(page.locator("#log")).not.toHaveClass(/error/);
+});
+
 test("invalid Restart preserves a paused song, and Play resumes it without compiling the editor", async ({ page }) => {
   await page.goto("/");
   await replaceCode(page, 'note("60").slow(8).room(0.5)');

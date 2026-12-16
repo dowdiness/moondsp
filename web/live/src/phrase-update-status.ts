@@ -29,9 +29,6 @@ export function phraseUpdateFeedback(state: PlaybackView): PhraseUpdateFeedback 
     case "accepted":
       if (state.acceptedVersion === null || state.acceptedVersion[0] !== state.draftVersion[0] ||
           state.acceptedVersion[1] !== state.draftVersion[1]) return { text: "Accepted earlier version · newer edits remain", scope: "phrase", tone: "neutral" };
-      if (state.pendingCount > 0) return { text: state.state === "Playing"
-        ? "Accepted · score still updating"
-        : "Accepted · score has pending material updates", scope: "score", tone: "neutral" };
       return null;
     case "unsubmitted": return null;
   }

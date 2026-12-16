@@ -167,7 +167,7 @@ export class ProjectSamples {
     return asset.audio;
   }
 
-  register(draft: Draft, entries: readonly (LocalEntry & { audio?: PreparedRecording })[]): void {
+  register(draft: Pick<Draft, "declare">, entries: readonly (LocalEntry & { audio?: PreparedRecording })[]): void {
     if (!entries.length) return;
     const connection = this.connection;
     if (connection) {
@@ -205,7 +205,7 @@ export class ProjectSamples {
     }
   }
 
-  async load(draft: Draft, entry: Pick<LocalEntry, "name" | "root">, file: File, signal: AbortSignal): Promise<"Prepared" | "Queued"> {
+  async load(draft: Pick<Draft, "declare">, entry: Pick<LocalEntry, "name" | "root">, file: File, signal: AbortSignal): Promise<"Prepared" | "Queued"> {
     let rate = this.connection?.transfers.rate ?? this.plannedRate;
     if (rate === undefined) {
       const probe = new AudioContext();
@@ -219,7 +219,7 @@ export class ProjectSamples {
     return this.select(draft, entry, { audio, file: file.name });
   }
 
-  select(draft: Draft, { name, root }: Pick<LocalEntry, "name" | "root">, recording: Recording) {
+  select(draft: Pick<Draft, "declare">, { name, root }: Pick<LocalEntry, "name" | "root">, recording: Recording) {
     const connection = this.connection;
     const { audio } = recording;
     if (connection && connection.transfers.rate !== audio.sampleRate) throw new Error(rateChanged);

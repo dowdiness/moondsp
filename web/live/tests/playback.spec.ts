@@ -27,7 +27,6 @@ function harness(deferred = false, delayedClose = false, cancellable = false,
   const closing = Promise.withResolvers<{ kind: "closed" }>();
   const session: AudioSession = {
     format: sessionFormat,
-    fadeIn: () => "issued",
     close: async () => {
       owner = null;
       closingStarted.resolve();
@@ -60,11 +59,11 @@ function harness(deferred = false, delayedClose = false, cancellable = false,
       });
     });
   } };
-  const draft = new Draft(text);
+  const draft = Object.assign(new Draft(text), { whenCurrent: async () => {} });
   const player = new Player(engine, { draft }, () => {});
   const reply = (command: Command, outcome: PlayerReceipt["kind"] = "accepted", state: PlayState = "Playing") => {
     const snapshot = { id: RequestId.decode(command.id)!, state,
-      mode: "pattern" as const, cyclePosition: 0, samplePosition: 128, tempo: 60, pendingCount: 0, skippedCount: 0, rejectedCount: 0 };
+      mode: "pattern" as const, cyclePosition: 0, samplePosition: 128, tempo: 60, rejectedCount: 0 };
     deliver({ kind: "receipt", receipt: outcome === "accepted" ? { ...snapshot, kind: outcome }
       : { ...snapshot, kind: outcome, message: outcome === "rejected" ? "invalid source" : "song layout changed" } });
   };
@@ -320,8 +319,9 @@ test("manual restart bypasses an automatic request and cancels older unsent work
   const restarting = h.player.restart();
   const manual = await h.command(2);
   expect(manual.operation).toBe("restart");
-  h.reply(manual); await restarting;
   h.reply(automatic);
+  expect(h.player.view().currentSource).toBe('note("62")');
+  h.reply(manual); await restarting;
   await delay(250);
   expect(h.commands).toHaveLength(3);
   expect(h.player.view().currentSource).toBe('note("64")');
@@ -367,30 +367,29 @@ test("an older source receipt still records acceptance after a newer Pause recei
   const source = await h.command(1);
   const pausing = h.player.pause();
   h.reply(await h.command(2), "accepted", "Paused"); await pausing;
-  h.reply(source); await updating;
+  h.reply(source, "accepted", "Paused"); await updating;
   expect(h.player.view().state).toBe("Paused");
   expect(h.player.view().acceptedVersion).toEqual(input.draftVersion);
   expect(h.player.view().draftStatus).toBe("accepted");
   await h.player.close();
 });
 
-test("the newest current-draft outcome survives reordered source receipts", async () => {
+test("the last decision for a version determines its diagnostic, independently of request IDs", async () => {
   const h = harness(); await h.start();
   const input = h.draft.prepare();
   const olderAcceptance = h.player.update(input);
   const newerRejection = h.player.update(input);
   h.reply(await h.command(2), "rejected"); await newerRejection;
-  const diagnostic = h.player.view().diagnostic;
   h.reply(await h.command(1)); await olderAcceptance;
   expect(h.player.view().acceptedVersion).toEqual(input.draftVersion);
-  expect(h.player.view().draftStatus).toBe("rejected");
-  expect(h.player.view().diagnostic).toEqual(diagnostic);
+  expect(h.player.view().draftStatus).toBe("accepted");
+  expect(h.player.view().diagnostic).toBeNull();
   const olderRejection = h.player.update(input);
   const newerAcceptance = h.player.update(input);
   h.reply(await h.command(4)); await newerAcceptance;
   h.reply(await h.command(3), "rejected"); await olderRejection;
-  expect(h.player.view().draftStatus).toBe("accepted");
-  expect(h.player.view().diagnostic).toBeNull();
+  expect(h.player.view().draftStatus).toBe("rejected");
+  expect(h.player.view().diagnostic).toMatchObject({ kind: "rejected" });
   await h.player.close();
 });
 
