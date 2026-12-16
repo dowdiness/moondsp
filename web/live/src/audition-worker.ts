@@ -5,15 +5,15 @@ const PREVIEW_DURATION_SECONDS = 0.85;
 const PREVIEW_FADE_OUT_SECONDS = 0.02;
 
 type WasmPreviewExports = {
-  init_sample_store(sampleRate: number): boolean;
-  init_scheduler_graph(blockSize: number): boolean;
-  clear_playback_input(): void;
-  push_playback_char(code: number): void;
-  player_restart_input(): number;
-  player_play(): number;
-  process_scheduler_block(): boolean;
-  scheduler_left_sample(index: number): number;
-  scheduler_right_sample(index: number): number;
+  sample_store_init(sampleRate: number): boolean;
+  player_init(blockSize: number): boolean;
+  player_clear_input(): void;
+  player_push_char(code: number): void;
+  player_restart_input(): boolean;
+  player_play(): boolean;
+  player_process(): boolean;
+  player_left_sample(index: number): number;
+  player_right_sample(index: number): number;
 };
 
 export type AuditionRenderRequest = Readonly<{
@@ -34,10 +34,10 @@ function ensureInstance(module: WebAssembly.Module, sampleRate: number): WasmPre
     return cachedInstance.exports;
   }
   const exports = instantiateMoonBitWasm(module).exports as unknown as WasmPreviewExports;
-  if (!exports.init_sample_store(sampleRate)) {
+  if (!exports.sample_store_init(sampleRate)) {
     throw new Error("Preview sample store initialization failed");
   }
-  if (!exports.init_scheduler_graph(PREVIEW_BLOCK_SIZE)) {
+  if (!exports.player_init(PREVIEW_BLOCK_SIZE)) {
     throw new Error("Preview scheduler graph initialization failed");
   }
   cachedInstance = { exports, sampleRate };
@@ -46,11 +46,11 @@ function ensureInstance(module: WebAssembly.Module, sampleRate: number): WasmPre
 
 function renderPreview(request: AuditionRenderRequest): { left: Float32Array; right: Float32Array } {
   const wasm = ensureInstance(request.wasmModule, request.sampleRate);
-  wasm.clear_playback_input();
+  wasm.player_clear_input();
   for (let i = 0; i < request.wire.length; i++) {
-    wasm.push_playback_char(request.wire.charCodeAt(i));
+    wasm.player_push_char(request.wire.charCodeAt(i));
   }
-  if (wasm.player_restart_input() !== 0) {
+  if (!wasm.player_restart_input()) {
     throw new Error("Could not prepare preview");
   }
   wasm.player_play();
@@ -61,11 +61,11 @@ function renderPreview(request: AuditionRenderRequest): { left: Float32Array; ri
   const right = new Float32Array(totalFrames);
 
   for (let b = 0; b < blocks; b++) {
-    wasm.process_scheduler_block();
+    wasm.player_process();
     const base = b * PREVIEW_BLOCK_SIZE;
     for (let i = 0; i < PREVIEW_BLOCK_SIZE; i++) {
-      left[base + i] = wasm.scheduler_left_sample(i);
-      right[base + i] = wasm.scheduler_right_sample(i);
+      left[base + i] = wasm.player_left_sample(i);
+      right[base + i] = wasm.player_right_sample(i);
     }
   }
 

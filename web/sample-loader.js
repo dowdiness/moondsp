@@ -181,8 +181,8 @@ export class SampleLoader {
       const entry = entries[index];
       if (typeof entry?.name !== "string" || entry.name.length > 64 ||
           !Number.isFinite(entry.root) || typeof entry.missing !== "boolean") return "error";
-      this.wasm.clear_playback_input();
-      for (let i = 0; i < entry.name.length; i++) this.wasm.push_playback_char(entry.name.charCodeAt(i));
+      this.wasm.player_clear_input();
+      for (let i = 0; i < entry.name.length; i++) this.wasm.player_push_char(entry.name.charCodeAt(i));
       if (!this.wasm.sample_layout_stage(index, entry.root)) return "error";
     }
     if (!this.wasm.sample_layout_commit(entries.length)) return "error";

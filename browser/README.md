@@ -45,9 +45,9 @@ AudioWorklet transport adapter:
 | **Graph Host (Lifecycle)** | `graph_host_init`, `graph_host_mount`, `graph_host_command`, `graph_host_close` | Initialize engine (128-frame quantum), mount JSON graph description, transport play/pause/unmount, close engine |
 | **Graph Host (Input & Controls)** | `graph_host_clear_input`, `graph_host_push_char`, `graph_host_begin_update`, `graph_host_push_update`, `graph_host_update` | Push graph JSON or atomically apply a bounded numeric update batch |
 | **Graph Host (Render & Errors)** | `graph_host_process`, `graph_host_sample`, `graph_host_error_length`, `graph_host_error_char`, `graph_host_error_code`, `graph_host_error_node_index` | Render 128-sample block, retrieve output samples, read primitive error fields |
-| **Scheduler Playback** | `init_scheduler_graph`, `clear_playback_input`, `push_playback_char`, `player_update_input`, `player_restart_input`, `player_play`, `player_pause`, `player_state`, `player_pending_count`, `player_skipped_count`, `player_rejected_count`, `process_scheduler_block`, `scheduler_left_sample`, `scheduler_right_sample` | Owning Player with unified source parsing, immediate acceptance, material-boundary updates, frozen Pause, and stereo rendering |
-| **Scheduler Status** | `player_state`, `player_mode`, `scheduler_bpm`, `scheduler_sample_position`, `scheduler_cycle_position`, `player_pending_count`, `player_skipped_count`, `player_rejected_count` | Read transport state, accepted source mode/tempo, render position, musical-material transitions, and dropped notes without exposing route internals |
-| **Playback Diagnostics** | `get_playback_error`, `get_playback_error_length`, `get_playback_error_char` | Diagnostic messages for playback host inspection |
+| **Scheduler Playback** | `player_init`, `player_clear_input`, `player_push_char`, `player_update_input`, `player_restart_input`, `player_play`, `player_pause`, `player_state`, `player_pending_count`, `player_skipped_count`, `player_rejected_count`, `player_process`, `player_left_sample`, `player_right_sample` | Owning Player with unified source parsing, immediate acceptance, material-boundary updates, frozen Pause, and stereo rendering |
+| **Scheduler Status** | `player_state`, `player_mode`, `player_bpm`, `player_sample_position`, `player_cycle_position`, `player_pending_count`, `player_skipped_count`, `player_rejected_count` | Read transport state, accepted source mode/tempo, render position, musical-material transitions, and dropped notes without exposing route internals |
+| **Playback Diagnostics** | `player_error_length`, `player_error_char` | Diagnostic messages for playback host inspection |
 
 ## Public surfaces
 
@@ -206,15 +206,15 @@ to `PatchEngineError` values.
 The Player accepts immutable `@mini.PlaybackInput` envelopes for Pattern and
 arranged Song source. Raw source strings are no longer accepted by this ABI:
 
-1. Call `init_sample_store(sample_rate)` once, before audio starts, then
-   `init_scheduler_graph(block_size)`, which builds the player over that
+1. Call `sample_store_init(sample_rate)` once, before audio starts, then
+   `player_init(block_size)`, which builds the player over that
    store at its rate and is refused without it.
-2. Call `clear_playback_input`, then send the UTF-16 code units of
-   `PlaybackInput::encode_wire()` with `push_playback_char`.
+2. Call `player_clear_input`, then send the UTF-16 code units of
+   `PlaybackInput::encode_wire()` with `player_push_char`.
 3. Call `player_update_input()` to accept Current song without rewinding, or
    `player_restart_input()` to validate and start the submitted input from zero.
 4. Use `player_play()` to start/resume Current song and `player_pause()` to freeze it.
-5. Call `process_scheduler_block`, then read left and right samples.
+5. Call `player_process`, then read left and right samples.
 
 Owner acceptance is immediate, not tied to a render boundary. Changed materials
 may remain Pending until their next entry. Invalid source leaves accepted music
@@ -253,7 +253,7 @@ for that request.
 | `1` | Invalid source, unavailable song, or unrepresentable request |
 | `2` | Playing/Paused update arranged differently requires Restart (ADR-0033) |
 
-Read errors through `get_playback_error` or its length/character pair. The
+Read errors through `player_error_length` and `player_error_char`. The
 worklet's `player-receipt` names the result as `outcome`: `accepted`,
 `rejected`, or `restart-required`, with the diagnostic `message` on refusals.
 `player_state` reports 0 Empty, 1 Ready, 2 Playing, 3 Paused, 4 Ended, or 5 Fault.
@@ -266,14 +266,14 @@ Author `bpm(90);` in source; omission means 120 BPM, with four beats per
 cycle. Patterns repeat, arrangements are finite unless suffixed with
 `.repeat()`. Repetition preserves release and effect tails. Restart clears
 them only after the new source has been accepted.
-`set_scheduler_bpm` and `set_scheduler_gain` remain lower-level controls outside the Player command API.
+`player_set_gain` remains a lower-level control outside the Player command API.
 
 ## Demo and proof harnesses
 
-Fixed compiled-graph proof harnesses (`init_compiled_*`, `queue_compiled_*`,
-`init_demo`, `tick`, `tick_source`, `reset_phase`, `get_browser_*`) live in
-`browser_test/` (`moonbit_dsp_test.wasm`) so the production `browser/` WASM
-artifact exports only the Graph Host and Scheduler Playback APIs.
+Fixed compiled-graph proof harnesses live in `browser_test/proof_host.mbt`
+(`moonbit_dsp_test.wasm`, 10 unified `proof_*` exports) so the production
+`browser/` WASM artifact exports only the Graph Host and Scheduler Playback
+APIs.
 
 ## Threading and call order
 

@@ -23,26 +23,23 @@ fn browser_plays_offline_render(
     ),
     @render.Frames((blocks * 128).to_int64()),
   )
-  assert_true(@browser.init_scheduler_graph(128))
-  assert_true(@browser.set_scheduler_gain(0.3))
-  @browser.clear_playback_input()
+  assert_true(@browser.player_init(128))
+  assert_true(@browser.player_set_gain(0.3))
+  @browser.player_clear_input()
   let wire = @mini.PlaybackInput::text(source).encode_wire()
   for i in 0..<wire.length() {
-    @browser.push_playback_char(wire[i].to_int())
+    @browser.player_push_char(wire[i].to_int())
   }
-  assert_eq(@browser.player_restart_input(), 0)
+  assert_true(@browser.player_restart_input())
   let mut energy = 0.0
   for block in 0..<blocks {
-    assert_true(@browser.process_scheduler_block())
+    assert_true(@browser.player_process())
     for i in 0..<128 {
       let frame = block * 128 + i
-      assert_eq(
-        samples[frame * 2].to_double(),
-        @browser.scheduler_left_sample(i),
-      )
+      assert_eq(samples[frame * 2].to_double(), @browser.player_left_sample(i))
       assert_eq(
         samples[frame * 2 + 1].to_double(),
-        @browser.scheduler_right_sample(i),
+        @browser.player_right_sample(i),
       )
       energy += samples[frame * 2].abs().to_double()
     }
@@ -52,8 +49,8 @@ fn browser_plays_offline_render(
 
 ///|
 test "offline renders with the standard sounds and bank samples are what the browser plays" {
-  assert_true(@browser.init_sample_store(48000.0))
-  assert_false(@browser.init_sample_store(48000.0))
+  assert_true(@browser.sample_store_init(48000.0))
+  assert_false(@browser.sample_store_init(48000.0))
   assert_true(
     browser_plays_offline_render(
       "stack(s(\"bd sd hh sd\"), note(\"60 [64 67]\").room(0.4))", 40,

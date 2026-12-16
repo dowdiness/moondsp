@@ -766,73 +766,42 @@ The exact function names below are part of the facade/export contract. They are
 grouped by host use case.
 
 ```text
-demo oscillator:
-  init_demo, reset_phase, tick, tick_source
+graph host (production `browser/`, moonbit_dsp.wasm):
+  graph_host_init, graph_host_clear_input, graph_host_push_char,
+  graph_host_mount, graph_host_bindings_length, graph_host_bindings_char,
+  graph_host_begin_update, graph_host_push_update, graph_host_update,
+  graph_host_command, graph_host_close, graph_host_process, graph_host_sample,
+  graph_host_error_length, graph_host_error_char, graph_host_error_code,
+  graph_host_error_node_index
 
-mono compiled graph:
-  init_compiled_graph, process_compiled_block, compiled_output_sample
-
-mono hot-swap graph:
-  init_compiled_hot_swap_graph, queue_compiled_hot_swap,
-  process_compiled_hot_swap_block, compiled_hot_swap_output_sample
-
-mono topology-edit graph:
-  init_compiled_topology_edit_graph, queue_compiled_topology_edit,
-  queue_compiled_topology_delete_edit, set_compiled_topology_edit_gain,
-  process_compiled_topology_edit_block, compiled_topology_edit_output_sample
-
-stereo compiled graph:
-  init_compiled_stereo_graph, process_compiled_stereo_block,
-  compiled_stereo_left_sample, compiled_stereo_right_sample
-
-stereo hot-swap graph:
-  init_compiled_stereo_hot_swap_graph, queue_compiled_stereo_hot_swap,
-  process_compiled_stereo_hot_swap_block, compiled_stereo_hot_swap_left_sample,
-  compiled_stereo_hot_swap_right_sample
-
-stereo topology-edit graph:
-  init_compiled_stereo_topology_edit_graph,
-  queue_compiled_stereo_topology_edit,
-  set_compiled_stereo_topology_edit_level,
-  process_compiled_stereo_topology_edit_block,
-  compiled_stereo_topology_edit_left_sample,
-  compiled_stereo_topology_edit_right_sample
-
-exit-deliverable graph:
-  init_exit_deliverable_graph, process_exit_deliverable_block,
-  exit_deliverable_output_sample, set_exit_deliverable_lfo_rate,
-  set_exit_deliverable_cutoff, set_exit_deliverable_gain
-
-scheduler pattern/song playback:
-  init_sample_store, init_scheduler_graph, process_scheduler_block,
+scheduler pattern/song playback (production `browser/`, moonbit_dsp.wasm):
+  sample_store_init, player_init, player_process,
   sample_bank_capacity, sample_bank_count, sample_bank_name_length, sample_bank_name_char,
   sample_layout_stage, sample_layout_commit, sample_reserve, sample_load_begin, sample_load_append, sample_load_commit,
-  scheduler_left_sample, scheduler_right_sample, scheduler_sample_position, scheduler_cycle_position,
-  clear_playback_input,
-  push_playback_char, player_update_input, player_restart_input,
+  player_left_sample, player_right_sample, player_sample_position, player_cycle_position,
+  player_clear_input,
+  player_push_char, player_update_input, player_restart_input,
   player_play, player_pause, player_state, player_mode, player_pending_count,
   player_skipped_count, player_rejected_count,
-  get_playback_error, get_playback_error_length, get_playback_error_char,
-  set_scheduler_bpm, scheduler_bpm, set_scheduler_gain
+  player_error_length, player_error_char,
+  player_bpm, player_set_gain
 
-browser graph-error transport:
-  get_browser_last_error, get_browser_error_code, get_browser_error_length,
-  get_browser_error_char
+proof-graph harness (test-only `browser_test/`, moonbit_dsp_test.wasm):
+  proof_reset, proof_init, proof_process, proof_action,
+  proof_left_sample, proof_right_sample,
+  proof_error_code, proof_error_length, proof_error_char,
+  set_force_stereo_init_failure
 ```
 
 Group meanings:
 
-- Demo oscillator functions are the Phase-0 demo entry points. Resetting the
-  demo also resets browser graph slots and scheduler state.
-- Mono and stereo compiled graph groups run fixed demo graphs with live runtime
-  controls.
-- Hot-swap groups run fixed demo graphs and queue fixed replacement graphs.
-- Topology-edit groups run fixed controller demos. The mono path inserts or
-  deletes a demo gain node. The stereo path replaces a demo pan node.
-- The exit-deliverable group runs the fixed tagless-composition demo graph with
-  LFO, cutoff, and gain controls.
+- The graph host group compiles and runs user-authored graph JSON in the
+  browser with live parameter updates and node-indexed diagnostics.
 - The scheduler group is the browser live-coding host for Mini pattern and song
-  text. Demo drum/synth pools and event routing stay internal.
+  text. Drum/synth pools and event routing stay internal.
+- The proof-graph harness lives in `browser_test/proof_host.mbt`
+  (`moonbit_dsp_test.wasm`) and drives the six fixed mono/stereo compiled,
+  hot-swap, and topology-edit proof graphs through a single 10-export ABI.
 - Parse-error transport exposes the last scheduler parse or routing error.
   Length/char accessors support JS/wasm hosts that cannot receive MoonBit
   strings directly.
@@ -895,8 +864,8 @@ Each browser graph variant owns mutable global slot state. The supported call
 sequence is:
 
 1. Call the matching `init_*_graph(sample_rate, block_size)` before audio starts.
-   The scheduler instead takes its rate once, in `init_sample_store(sample_rate)`,
-   and then `init_scheduler_graph(block_size)` builds the player at that rate.
+   The scheduler instead takes its rate once, in `sample_store_init(sample_rate)`,
+   and then `player_init(block_size)` builds the player at that rate.
 2. Call `process_*_block(...)` from the AudioWorklet render path.
 3. Read samples with the matching `*_sample(index)` accessor after a successful
    process call and before the next process call.
@@ -944,11 +913,7 @@ arbitrary pattern/event density. Finite endpoints are checked on the proposed
 clock before mutation. Ready/Ended updates check their future zero-anchored
 clock, preserving the old performance and tails on rejection.
 
-`set_scheduler_bpm` returns `0` after changing the tempo, or `1` on rejection
-with a playback diagnostic. Rejection preserves the current transport and tempo.
-Range-valid numbers can still be unrepresentable at the current transport
-position; hosts must consume the result rather than assume success.
-`scheduler_bpm` returns the effective BPM rounded to 0.001, or zero before
+`player_bpm` returns the effective BPM rounded to 0.001, or zero before
 scheduler initialization. Do not compare it to the requested double to infer
 success: rounding is part of an accepted change.
 
@@ -1000,9 +965,9 @@ The browser facade and both JS/wasm-gc export lists provide:
 |---|---|
 | `player_state()` | `0` Empty, `1` Ready, `2` Playing, `3` Paused, `4` Ended, `5` Fault |
 | `player_mode()` | MoonBit: `PlaybackMode::{None, Pattern, Song}` for the latest accepted score. JS/wasm-gc: `0`, `1`, `2`, respectively. Song includes finite and repeating songs; Fault returns None |
-| `scheduler_bpm()` | Accepted tempo, at 0.001-BPM precision |
-| `scheduler_sample_position()` | Next unrendered sample, or retained terminal sample in Ended |
-| `scheduler_cycle_position()` | Zero-based absolute musical cycles from the piecewise transport clock |
+| `player_bpm()` | Accepted tempo, at 0.001-BPM precision |
+| `player_sample_position()` | Next unrendered sample, or retained terminal sample in Ended |
+| `player_cycle_position()` | Zero-based absolute musical cycles from the piecewise transport clock |
 | `player_pending_count()` / `player_skipped_count()` | Pending/skipped musical materials, not routes, voices, or submissions |
 | `player_rejected_count()` | Notes dropped during this Play or Pause because an onset value lies outside its domain or the sound routes to a pool the scheduler does not play; 0 in every other state |
 
@@ -1396,16 +1361,14 @@ documentation names for host code, not additional worklet exports.
 | `MOONDSP_BROWSER_GRAPH_ERROR_RUNTIME_CONTROL` | `4` | runtime control failed |
 | `MOONDSP_BROWSER_GRAPH_ERROR_INIT` | `5` | graph initialization failed |
 
-The graph, queue, process, and runtime-control exports keep their boolean result
-ABI. When a call returns `false` and routes through the browser error helpers,
-`get_browser_error_code()` exposes one of the codes above. The scheduler text
-protocol uses its own error buffer and does not update this graph-error code.
+The proof-graph harness (`browser_test/proof_host.mbt`) keeps a boolean result
+ABI. When a `proof_*` call returns `false`, `proof_error_code()` exposes one of
+the codes above, and `proof_error_length()` with `proof_error_char(i)` transports
+the error message as UTF-16 code units (out-of-range indices return `0`).
 
-For JS and wasm-gc hosts, the supported graph-error message transport is
-`get_browser_error_length()` with `get_browser_error_char(i)`. The accessors
-return the message as UTF-16 code units, and out-of-range indices return `0`.
-`get_browser_last_error()` remains a string-returning facade/worklet export for
-compatibility; direct string crossing is not the canonical JS/wasm-gc transport.
+Production `browser/` exports use their own host-specific error buffers:
+`graph_host_error_*` for the graph host and `player_error_*` for the
+scheduler playback host.
 
 ## Worklet selection and ownership
 
@@ -1437,7 +1400,7 @@ Message responsibilities:
   player for; the page checks drafts against that format. It refreshes Player
   status every 32 rendered quanta.
 - `set-scheduler-gain` is handled by the dedicated scheduler, not the shared controller.
-  It passes `gain` to `set_scheduler_gain`, which returns true and takes it when
+  It passes `gain` to `player_set_gain`, which returns true and takes it when
   it lies in 0..1; any other value, non-finite included, is refused with false
   and the previous gain stays. The Player's gain is 0.5 until one is taken.
 - `processor.js` handles demo controls such as `set-freq`,
@@ -1581,7 +1544,6 @@ target-specific reason to diverge.
 
 The following packages and concepts are outside the public API:
 
-- `dowdiness/moondsp/browser/internal/slot`
 - `dowdiness/moondsp/browser/internal/playback_host`
 - instrument selectors, instrument pools, demo template shapes, temporary
   output buffers, and scheduler-owned transport state

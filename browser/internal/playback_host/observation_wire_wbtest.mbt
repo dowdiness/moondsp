@@ -4,19 +4,19 @@ fn restart_tracked_for_test(text : String) -> Unit raise {
   guard @mini.Draft(text).prepare_playback() is Ok(input) else {
     fail("expected tracked input")
   }
-  clear_playback_input()
+  player_clear_input()
   let wire = input.encode_wire()
   for i in 0..<wire.length() {
-    push_playback_char(wire[i].to_int())
+    player_push_char(wire[i].to_int())
   }
-  assert_eq(player_restart_input(), 0)
+  assert_true(player_restart_input())
 }
 
 ///|
 test "onset rows keep the newest 256 onsets and count the ones they drop" {
   assert_true(init_scheduler_graph_for_test())
   restart_tracked_for_test("bpm(240); stack(note(\"60*32\"), s(\"bd\"))")
-  assert_eq(player_play(), 0)
+  assert_true(player_play())
   // Off at first: block 0's two onsets are not recorded.
   render_for_test(1)
   assert_eq(player_onset_count(), 0)
@@ -70,7 +70,7 @@ test "chord tones that follow one signal give one signal row per block" {
   restart_tracked_for_test(
     "bpm(240); stack(note(\"60\"), note(\"64\")).pan(sine)",
   )
-  assert_eq(player_play(), 0)
+  assert_true(player_play())
   player_signal_enable(1)
   // Block 0 starts both tones; blocks 1 to 39 each give one row for both.
   render_for_test(40)
@@ -131,7 +131,7 @@ test "player_onset_enable and player_signal_enable treat any nonzero Int as enab
   restart_tracked_for_test(
     "bpm(240); stack(note(\"60*32\"), s(\"bd\")).pan(sine)",
   )
-  assert_eq(player_play(), 0)
+  assert_true(player_play())
   // Nonzero values other than 1 (positive and negative) must enable both wires.
   player_onset_enable(2)
   player_signal_enable(-1)

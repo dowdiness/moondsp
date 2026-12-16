@@ -1211,14 +1211,13 @@ Current limits and browser proofs:
 - in-flight control mirroring requires both patches to accept the same handle
   updates during the crossfade window.
 - browser/AudioWorklet hot-swap and topology-transition proofs exist for both
-  mono and stereo channel counts (`browser/browser_hot_swap.mbt`,
-  `browser/browser_stereo_hot_swap.mbt`, `browser/browser_topology_edit.mbt`,
-  `browser/browser_stereo_topology_edit.mbt`), verified by Playwright across both
-  mixed crossfade blocks (including mirrored live controls) and settled
-  replacement blocks.
-- browser queue/control paths retain a last error summary for JavaScript callers
-  via `get_browser_error_code()`, `get_browser_error_length()`, and
-  `get_browser_error_char(i)` while keeping boolean Wasm export return values.
+  mono and stereo channel counts in the unified test-only proof host
+  (`browser_test/proof_host.mbt`, compiled into `moonbit_dsp_test.wasm`),
+  verified by Playwright across both mixed crossfade blocks (including mirrored
+  live controls) and settled replacement blocks.
+- proof-host queue/control paths retain a last error summary for JavaScript
+  callers via `proof_error_code()`, `proof_error_length()`, and
+  `proof_error_char(i)` while keeping boolean Wasm export return values.
 
 ### 3.7 Multichannel Expansion (SuperCollider-Style)
 
@@ -1420,7 +1419,7 @@ voices, output buffers, and the shared room. Clients submit source or transport
 intent; they do not sequence public preparation tokens or mutate route state.
 The resource owner still manages AudioContext creation and shutdown separately.
 
-`clear_playback_input` / `push_playback_char` fill one UTF-16 input buffer.
+`player_clear_input` / `player_push_char` fill one UTF-16 input buffer.
 Both `player_update_input()` and `player_restart_input()` consume it through the
 same parser. A source may contain bindings, comments, an optional `bpm(number);`
 declaration, and either a Pattern or `song(...)`. The source default is 120 BPM.
@@ -1453,7 +1452,7 @@ resuming an already accepted song.
 Operations return `0` for acceptance, `1` for an invalid/unrepresentable request,
 and `2` when a Playing/Paused update is arranged differently and requires
 Restart (ADR-0033). The diagnostic is
-available through `get_playback_error` and its length/character exports. Clients
+available through `player_error_length` and `player_error_char`. Clients
 use the status code, not diagnostic wording, to identify RestartRequired.
 Owner acceptance completes during the command, including while Paused; it does
 not wait for a rendered block.
@@ -1526,10 +1525,7 @@ subsequent Play waits for cleanup. Cleanup awaits the browser's native
 not given a false cleanup acknowledgement. The opening signal has no authority
 over a session after successful activation.
 
-`set_scheduler_bpm` remains a lower-level probe control, returning 0 on
-success and 1 on rejection. It uses the same tempo plan, but is not part of
-the Player command API and has no worklet message.
-`scheduler_bpm()` reports accepted tempo at the runtime's 0.001-BPM precision;
+`player_bpm()` reports accepted tempo at the runtime's 0.001-BPM precision;
 source updates replace a previous direct tempo, including the omission default.
 Snapshots and preparation plans stay inside WASM.
 

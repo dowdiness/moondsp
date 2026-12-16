@@ -1,4 +1,9 @@
 ///|
+fn playback_error() -> String {
+  playback_host.last_error
+}
+
+///|
 /// Each drum's test patch routed through the shared voice channel strip.
 fn test_drum(
   drum : @sound.Drum,
@@ -80,7 +85,7 @@ fn init_scheduler_graph_for_test(
   if playback_host.state is NoStore {
     fresh_store_for_test()
   }
-  init_scheduler_graph_with_sounds(block_size, sounds)
+  player_init_with_sounds(block_size, sounds)
 }
 
 ///|
@@ -102,14 +107,18 @@ test "the player refuses at init a store rate its scheduler cannot run" {
 
 ///|
 fn submit_for_test(text : String, restart~ : Bool = true) -> Int32 {
-  clear_playback_input()
+  player_clear_input()
   let wire : Json = { "schema": 2, "text": Json(text) }
   let wire = wire.stringify()
   for i in 0..<wire.length() {
-    push_playback_char(wire[i].to_int())
+    player_push_char(wire[i].to_int())
   }
   if restart {
-    player_restart_input()
+    if player_restart_input() {
+      0
+    } else {
+      1
+    }
   } else {
     player_update_input()
   }
@@ -118,7 +127,7 @@ fn submit_for_test(text : String, restart~ : Bool = true) -> Int32 {
 ///|
 fn render_for_test(count : Int32) -> Unit raise {
   for _ in 0..<count {
-    assert_true(process_scheduler_block())
+    assert_true(player_process())
   }
 }
 
@@ -126,7 +135,7 @@ fn render_for_test(count : Int32) -> Unit raise {
 fn output_energy() -> Double {
   let mut energy = 0.0
   for i in 0..<128 {
-    energy = energy + scheduler_left_sample(i).abs()
+    energy = energy + player_left_sample(i).abs()
   }
   energy
 }
@@ -163,7 +172,7 @@ test "live synth applies gain, cutoff, and independent filter resonance" {
 
 ///|
 fn assert_position(position : Int32) -> Unit raise {
-  assert_eq(scheduler_sample_position(), position.to_double())
+  assert_eq(player_sample_position(), position.to_double())
 }
 
 ///|
@@ -188,7 +197,7 @@ test "live edits preserve the sounding envelope" {
       }
       render_for_test(1)
       for i in 0..<128 {
-        samples.push(scheduler_left_sample(i))
+        samples.push(player_left_sample(i))
       }
     }
     samples
@@ -217,8 +226,8 @@ test "envelope controls on a mixed stack shape drum voices too" {
     for _ in 0..<80 {
       render_for_test(1)
       for i in 0..<128 {
-        samples.push(scheduler_left_sample(i))
-        samples.push(scheduler_right_sample(i))
+        samples.push(player_left_sample(i))
+        samples.push(player_right_sample(i))
       }
     }
     samples
@@ -330,17 +339,17 @@ fn host_matches_model(ops : Array[Int32]) -> Bool {
       0 => {
         let had_store = store is Some(_)
         let hz = [22050.0, 44100.0, 48000.0, 96000.0][(op / 7).abs() % 4]
-        let made = init_sample_store(hz, (_, _) => ())
+        let made = sample_store_init(hz, (_, _) => ())
         if made && playback_host.state is Ready(samples~, ..) {
           store = Some((samples, hz))
         }
-        made == !had_store && (made || get_playback_error().contains("already"))
+        made == !had_store && (made || playback_error().contains("already"))
       }
       1 =>
-        !init_sample_store(@double.not_a_number, (_, _) => ()) &&
-        get_playback_error() != ""
+        !sample_store_init(@double.not_a_number, (_, _) => ()) &&
+        playback_error() != ""
       2 => {
-        let made = init_scheduler_graph_with_sounds(128, test_sounds)
+        let made = player_init_with_sounds(128, test_sounds)
         if made && playback_host.state is Playing(player=made_player, ..) {
           player = Some(made_player)
         }
@@ -348,10 +357,10 @@ fn host_matches_model(ops : Array[Int32]) -> Bool {
       }
       3 => {
         player = None
-        !init_scheduler_graph_with_sounds(0, test_sounds)
+        !player_init_with_sounds(0, test_sounds)
       }
       4 => {
-        reset_scheduler_graph()
+        reset_player()
         player = None
         true
       }
@@ -368,7 +377,7 @@ fn host_matches_model(ops : Array[Int32]) -> Bool {
         committed == (store is Some(_)) &&
         sample_loaded(ping) == (store is Some(_))
       }
-      _ => process_scheduler_block() == (player is Some(_))
+      _ => player_process() == (player is Some(_))
     }
     guard answered && host_holds(store, player) else { return false }
   }

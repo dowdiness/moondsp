@@ -24,14 +24,14 @@ async function run(path, wire, signals) {
     spectest: { print_char() {} },
     "moonbit:ffi": { make_closure: (fn, closure) => fn.bind(null, closure) },
   });
-  assert.equal(h.init_sample_store(48000), 1);
-  assert.equal(h.init_scheduler_graph(128), 1);
+  assert.equal(h.sample_store_init(48000), 1);
+  assert.equal(h.player_init(128), 1);
   h.player_onset_enable(0);
   h.player_signal_enable(signals ? 1 : 0);
-  h.clear_playback_input();
-  for (let i = 0; i < wire.length; i++) h.push_playback_char(wire.charCodeAt(i));
+  h.player_clear_input();
+  for (let i = 0; i < wire.length; i++) h.player_push_char(wire.charCodeAt(i));
   assert.equal(h.player_update_input(), 0);
-  assert.equal(h.player_play(), 0);
+  assert.equal(h.player_play(), 1);
   let rows = 0;
   const values = [];
   // What the Worklet's SignalRing reads each block.
@@ -41,7 +41,7 @@ async function run(path, wire, signals) {
     rows += count;
     h.player_signal_clear();
   };
-  for (let block = 0; block < 375; block++) { assert.ok(h.process_scheduler_block()); drain(); }
+  for (let block = 0; block < 375; block++) { assert.ok(h.player_process()); drain(); }
   const counters = Object.entries(h).filter(([name]) => name.startsWith("alloc:"));
   if (counters.length) assert.ok(counters.some(([, v]) => v.value > 0n), "setup is an allocation-positive control");
   for (const [, value] of counters) value.value = 0n;
@@ -49,11 +49,11 @@ async function run(path, wire, signals) {
   values.length = 0;
   const pcm = new Float64Array(3000 * 256);
   for (let block = 0; block < 3000; block++) {
-    assert.ok(h.process_scheduler_block());
+    assert.ok(h.player_process());
     drain();
     for (let i = 0; i < 128; i++) {
-      pcm[block * 256 + i * 2] = h.scheduler_left_sample(i);
-      pcm[block * 256 + i * 2 + 1] = h.scheduler_right_sample(i);
+      pcm[block * 256 + i * 2] = h.player_left_sample(i);
+      pcm[block * 256 + i * 2 + 1] = h.player_right_sample(i);
     }
   }
   assert.equal(h.player_signal_dropped(), 0);
