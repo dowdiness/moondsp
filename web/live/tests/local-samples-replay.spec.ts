@@ -173,7 +173,9 @@ test("a fresh worklet replays only the last acknowledged local recording", async
   await load("c.wav", 440);
   await expect.poll(() => pending.evaluate(p => p.receipt())).toMatchObject({ refusal: null });
   await expect(list).toContainText("Loaded · b.wav");
-  await graphs.evaluate(g => g.nodes[0].dispatchEvent(new Event("processorerror")));
+  // Invoke the installed handler. Chromium reports a real processor
+  // exception as "error" and ignores a synthetic "processorerror" here.
+  await graphs.evaluate(g => g.nodes[0].onprocessorerror!(new Event("error")));
   await expect.poll(() => page.evaluate(() => window.__moondspEngine!.getStatus().kind)).toBe("error");
   await expect(status).toHaveText("breath: Audio graph closed");
   await start.click();
