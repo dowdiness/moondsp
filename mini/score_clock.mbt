@@ -24,7 +24,7 @@ fn clock_limit() -> SourceProblem {
 
 ///|
 fn common_grid(a : Int64, b : Int64) -> Int64 raise SourceProblem {
-  let h = a / bus_gcd(a, b)
+  let h = a / @clock_grid.gcd(a, b)
   guard h <= @build.BUS_MAX / b else { raise clock_limit() }
   h * b
 }
@@ -43,7 +43,7 @@ fn ClockPath::scaled(
   if factor == 1L {
     return self
   }
-  let h = self.grid / bus_gcd(self.grid, n)
+  let h = self.grid / @clock_grid.gcd(self.grid, n)
   guard h <= @build.BUS_MAX / (n + d) else { raise clock_limit() }
   { grid: h * d, growth: self.growth * factor, }
 }

@@ -1,6 +1,6 @@
 ///|
 test "the mixed transform is canonical and invertible across the transport horizon" {
-  let t = BusTime()
+  let t = Position()
   @qc.quick_check_fn_error(
     fn(input : (UInt32, UInt64, UInt32, UInt32)) raise {
       let c = input.0.reinterpret_as_int().to_int64() % 100080000L
@@ -16,21 +16,20 @@ test "the mixed transform is canonical and invertible across the transport horiz
           (n, d, 0L, 0L),
           (n, n, rotation(c, n), c),
           (n, d.min(n), d.min(n) - n, c),
-          (-1L, 1L, 0L, c),
         ] {
-        t.map(a, b, z, k)
+        retime(t, rate_num=a, rate_den=b, offset=z, anchor=k)
         assert_true(t.num >= 0L && t.num < t.den)
-        assert_eq(bus_gcd(t.num, t.den), 1L)
-        if a < 0L {
-          t.map(a, b, z, k)
-        } else {
-          t.map(b, a, -z, k)
-        }
+        assert_eq(gcd(t.num, t.den), 1L)
+        retime(t, rate_num=b, rate_den=a, offset=-z, anchor=k)
         guard t.c == c && t.num == phase.num && t.den == phase.den else {
           return false
         }
       }
-      true
+      reflect_time(t, anchor=c)
+      assert_true(t.num >= 0L && t.num < t.den)
+      assert_eq(gcd(t.num, t.den), 1L)
+      reflect_time(t, anchor=c)
+      t.c == c && t.num == phase.num && t.den == phase.den
     },
     max_success=1000,
   )

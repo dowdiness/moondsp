@@ -2,11 +2,17 @@
 package "dowdiness/moondsp/internal/score_program/fixture"
 
 import {
+  "dowdiness/moondsp/internal/clock_grid",
   "dowdiness/moondsp/internal/score_program/internal/core",
+  "dowdiness/moondsp/transport",
 }
 
 // Values
-pub fn query_entry(@core.ScoreQuery, @core.Material, Int32, @core.BusTime, @core.BusTime, Int64) -> Unit
+pub fn performance(@transport.Clock, @transport.BlockFrames) -> @core.Performance
+
+pub fn query_entry(@core.ScoreQuery, @core.Material, Int32, @clock_grid.Position, @clock_grid.Position, Int64) -> Unit
+
+pub fn restart(@core.Performance, @core.Program) -> Unit
 
 // Errors
 

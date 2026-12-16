@@ -49,8 +49,8 @@ fn census(count : Int, words : Int, collision : Bool) -> Unit = "work" "census"`
     query(q.calls, q.passes, q.emitted, q.used, q.deepest)`);
   // Provider search comparisons count as reads. Event slot searches do not.
   hook(core + 'score_time', 'while lo < hi {', 'while lo < hi { comparisons.val += 1');
-  hook(core + 'score_bus', 'let i = t.slot(w, p, self.before)', `comparisons.val = 0
-    let i = t.slot(w, p, self.before)
+  hook(core + 'score_bus', 'let i = enter_slot(t, w, p, self.before)', `comparisons.val = 0
+    let i = enter_slot(t, w, p, self.before)
     self.visits += comparisons.val`);
   hook('internal/score_program/read/read', '  onset_work,', '  onset_work, visits, report_limits,');
   // Compare physical sources, not handles: two pools can have the same

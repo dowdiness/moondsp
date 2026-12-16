@@ -1,24 +1,10 @@
 ///|
 /// Subtract phases on their joint grid, never absolute numerators. For a
 /// placement the compiler includes both the repeat and the part in that grid.
-fn BusTime::subtract(self : BusTime, n : Int64, d : Int64) -> Unit {
-  let h = self.den / bus_gcd(self.den, d)
-  let den = h * d
-  let diff = self.num * (den / self.den) - n % d * h
-  let borrow = diff < 0L
-  let phase = if borrow { diff + den } else { diff }
-  let g = bus_gcd(phase, den)
-  self.mixed(
-    self.c - n / d - (if borrow { 1L } else { 0L }),
-    phase / g,
-    den / g,
-  )
-}
-
-///|
-fn BusTime::from_tick(self : BusTime, tick : Int64, grid : Int64) -> Unit {
-  let g = bus_gcd(tick, grid)
-  self.set(tick / g, grid / g)
+fn subtract(position : Position, n : Int64, d : Int64) -> Unit {
+  guard position.try_shift(n, d, subtract=true) else {
+    abort("score placement proof violated")
+  }
 }
 
 ///|
@@ -37,8 +23,8 @@ fn repetition(
 }
 
 ///|
-fn BusTime::subtract_origin(
-  self : BusTime,
+fn subtract_origin(
+  position : Position,
   w : Image,
   placement : Int32,
   lap : Int64,
@@ -48,9 +34,10 @@ fn BusTime::subtract_origin(
   }
   if lap != 0L {
     let p = w[15]
-    self.subtract(lap * image_score_i64(w, p), image_score_i64(w, p + 2))
+    subtract(position, lap * image_score_i64(w, p), image_score_i64(w, p + 2))
   }
-  self.subtract(
+  subtract(
+    position,
     image_score_i64(w, placement + 2),
     image_score_i64(w, placement + 4),
   )
@@ -61,8 +48,8 @@ fn BusTime::subtract_origin(
 /// order, then occurrences in authored order, then projected members.
 priv struct Cursor {
   view : Material
-  lo : BusTime
-  hi : BusTime
+  lo : Position
+  hi : Position
   mut begin : Int64
   mut end_tick : Int64
   mut lap : Int64
@@ -74,9 +61,9 @@ priv struct Cursor {
 ///|
 fn cursor() -> Cursor {
   {
-    lo: BusTime(),
+    lo: Position(),
     view: blank(),
-    hi: BusTime(),
+    hi: Position(),
     begin: 0L,
     end_tick: 0L,
     lap: 0L,
@@ -128,40 +115,64 @@ fn Cursor::place(self : Cursor, m : Material) -> Bool {
   if self.lap != 0L {
     let n = self.lap * image_score_i64(w, w[15])
     let d = image_score_i64(w, w[15] + 2)
-    a.subtract(n, d)
-    b.subtract(n, d)
+    subtract(a, n, d)
+    subtract(b, n, d)
   }
   let p = m.placement
   let start = image_score_i64(w, p + 2)
   let sd = image_score_i64(w, p + 4)
   let stop = image_score_i64(w, p + 6)
   let ed = image_score_i64(w, p + 8)
-  if a.at_or_after(stop, ed) {
+  if at_or_after(a, stop, ed) {
     return false
   }
-  if b.at_or_after(stop, ed) {
+  if at_or_after(b, stop, ed) {
     b.set(stop, ed)
   }
-  b.subtract(start, sd)
+  subtract(b, start, sd)
   if b.c < 0L || (b.c == 0L && b.num == 0L) {
     return false
   }
-  a.subtract(start, sd)
+  subtract(a, start, sd)
   if a.c < 0L {
     a.mixed(0L, 0L, 1L)
   }
-  a.rate(w, w[p + 1] + 1, false)
-  b.rate(w, w[p + 1] + 1, false)
+  apply_section_rate(a, w, p, to=SectionTime)
+  apply_section_rate(b, w, p, to=SectionTime)
   true
 }
 
 ///|
-fn BusTime::at_or_after(self : BusTime, n : Int64, d : Int64) -> Bool {
-  if self.c != n / d {
-    return self.c > n / d
+priv enum SectionClock {
+  SongTime
+  SectionTime
+}
+
+///|
+/// Convert a distance from the start of a section. The occurrence and
+/// repetition offsets are handled by the caller on the song clock.
+fn apply_section_rate(
+  t : Position,
+  w : Image,
+  placement : Int32,
+  to~ : SectionClock,
+) -> Unit {
+  let section = w[placement + 1]
+  let n = image_score_i64(w, section + 1)
+  let d = image_score_i64(w, section + 3)
+  match to {
+    SectionTime => retime(t, rate_num=n, rate_den=d)
+    SongTime => retime(t, rate_num=d, rate_den=n)
   }
-  let g = bus_gcd(self.den, d)
-  self.num * (d / g) >= n % d * (self.den / g)
+}
+
+///|
+fn at_or_after(position : Position, n : Int64, d : Int64) -> Bool {
+  if position.c != n / d {
+    return position.c > n / d
+  }
+  let g = gcd(position.den, d)
+  position.num * (d / g) >= n % d * (position.den / g)
 }
 
 ///|
@@ -194,7 +205,7 @@ pub fn next_entry(run : Performance) -> Bool {
         q.lap = c.lap
         let origin = q.negative_origin
         origin.mixed(0L, 0L, 1L)
-        origin.subtract_origin(m.image, m.placement, c.lap)
+        subtract_origin(origin, m.image, m.placement, c.lap)
         c.index += 1
         return true
       }

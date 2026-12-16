@@ -2,10 +2,10 @@
 /// Offsets borrow the queried image. A row is live only until the next query.
 /// Voice and slice providers use the same scratch rows as sounding atoms.
 struct ScoreRow {
-  start : BusTime
-  finish : BusTime
-  lo : BusTime
-  hi : BusTime
+  start : Position
+  finish : Position
+  lo : Position
+  hi : Position
   mut atom : Int32
   mut tone : Int32
   mut voice : Int32
@@ -20,13 +20,13 @@ struct ScoreRow {
 
 ///|
 pub fn control(
-  self : ScoreQuery,
+  query : ScoreQuery,
   index : Int32,
   bus : BusReader,
   key : @control.Control,
 ) -> @control.ControlValue {
-  let row = self.rows[index]
-  let w = self.image
+  let row = query.rows[index]
+  let w = query.image
   let value = image_read_mixed(
     bus,
     w,
@@ -35,8 +35,8 @@ pub fn control(
     row.lo.c,
     row.lo.num,
     row.lo.den,
-    self.entry_tick,
-    self.ticks,
+    query.entry_tick,
+    query.ticks,
   )
   if !value.is_absent() {
     return value
@@ -59,8 +59,8 @@ struct ScoreQuery {
   mut placement : Int32
   mut lap : Int64
   rows : FixedArray[ScoreRow]
-  time : BusTime
-  negative_origin : BusTime
+  time : Position
+  negative_origin : Position
   mut entry_tick : Int64
   mut ticks : Int64
   mut used : Int32
@@ -73,10 +73,10 @@ struct ScoreQuery {
 ///|
 pub fn query_buffer() -> ScoreQuery {
   let rows = FixedArray::makei(SCORE_ROWS, _ => ScoreRow::{
-    start: BusTime(),
-    finish: BusTime(),
-    lo: BusTime(),
-    hi: BusTime(),
+    start: Position(),
+    finish: Position(),
+    lo: Position(),
+    hi: Position(),
     atom: 0,
     tone: 0,
     voice: 0,
@@ -93,8 +93,8 @@ pub fn query_buffer() -> ScoreQuery {
     placement: 0,
     lap: 0L,
     rows,
-    time: BusTime(),
-    negative_origin: BusTime(),
+    time: Position(),
+    negative_origin: Position(),
     entry_tick: 0L,
     ticks: 1L,
     used: 0,
@@ -115,29 +115,19 @@ fn ScoreQuery::move_row(self : ScoreQuery, from : Int32, to : Int32) -> Unit {
 }
 
 ///|
-fn remap_pair(
-  a : BusTime,
-  b : BusTime,
-  n : Int64,
-  d : Int64,
-  offset : Int64,
-  anchor : Int64,
-) -> Unit {
-  a.map(n, d, offset, anchor)
-  b.map(n, d, offset, anchor)
-  if n < 0L {
-    let c = a.c
-    let x = a.num
-    let y = a.den
-    a.mixed(b.c, b.num, b.den)
-    b.mixed(c, x, y)
-  }
+fn reflect_pair(a : Position, b : Position, anchor~ : Int64) -> Unit {
+  reflect_time(a, anchor~)
+  reflect_time(b, anchor~)
+  let c = a.c
+  let x = a.num
+  let y = a.den
+  a.mixed(b.c, b.num, b.den)
+  b.mixed(c, x, y)
 }
 
 ///|
-/// Relative to anchor, child time = (n * parent time + offset) / d. The only negative
-/// transform is cycle reflection, which is its own inverse.
-fn ScoreQuery::mapped(
+/// Reflect both endpoints and reverse their order. The side of a point flips.
+fn ScoreQuery::query_reversed(
   self : ScoreQuery,
   w : Image,
   child : Int32,
@@ -148,63 +138,105 @@ fn ScoreQuery::mapped(
   hn : Int64,
   hd : Int64,
   before : Bool,
-  n : Int64,
-  d : Int64,
-  offset : Int64,
-  anchor : Int64,
+  anchor~ : Int64,
   route : Int32,
   choice : Int32,
   depth : Int32,
 ) -> Unit {
   let t = self.time
-  let rev = n < 0L
   t.mixed(lc, ln, ld)
-  t.map(n, d, offset, anchor)
+  reflect_time(t, anchor~)
   let c = t.c
   let x = t.num
   let y = t.den
   t.mixed(hc, hn, hd)
-  t.map(n, d, offset, anchor)
+  reflect_time(t, anchor~)
   let base = self.used
-  if rev {
-    self.visit(
-      w,
-      child,
-      t.c,
-      t.num,
-      t.den,
-      c,
-      x,
-      y,
-      lc == hc && ln == hn && ld == hd && !before,
-      route,
-      choice,
-      depth + 1,
-    )
-  } else {
-    self.visit(
-      w,
-      child,
-      c,
-      x,
-      y,
-      t.c,
-      t.num,
-      t.den,
-      before,
-      route,
-      choice,
-      depth + 1,
-    )
-  }
-  let u = if rev { n } else { d }
-  let v = if rev { d } else { n }
-  let k = if rev { offset } else { -offset }
+  self.visit(
+    w,
+    child,
+    t.c,
+    t.num,
+    t.den,
+    c,
+    x,
+    y,
+    lc == hc && ln == hn && ld == hd && !before,
+    route,
+    choice,
+    depth + 1,
+  )
   for i in base..<self.used {
     self.passes += 1
     let e = self.rows[i]
-    remap_pair(e.start, e.finish, u, v, k, anchor)
-    remap_pair(e.lo, e.hi, u, v, k, anchor)
+    reflect_pair(e.start, e.finish, anchor~)
+    reflect_pair(e.lo, e.hi, anchor~)
+  }
+}
+
+///|
+/// A positive rate preserves endpoint order.
+fn ScoreQuery::query_scaled(
+  self : ScoreQuery,
+  w : Image,
+  child : Int32,
+  lc : Int64,
+  ln : Int64,
+  ld : Int64,
+  hc : Int64,
+  hn : Int64,
+  hd : Int64,
+  before : Bool,
+  rate_num~ : Int64,
+  rate_den~ : Int64,
+  offset~ : Int64,
+  anchor~ : Int64,
+  route : Int32,
+  choice : Int32,
+  depth : Int32,
+) -> Unit {
+  let t = self.time
+  t.mixed(lc, ln, ld)
+  retime(t, rate_num~, rate_den~, offset~, anchor~)
+  let c = t.c
+  let x = t.num
+  let y = t.den
+  t.mixed(hc, hn, hd)
+  retime(t, rate_num~, rate_den~, offset~, anchor~)
+  let base = self.used
+  self.visit(
+    w,
+    child,
+    c,
+    x,
+    y,
+    t.c,
+    t.num,
+    t.den,
+    before,
+    route,
+    choice,
+    depth + 1,
+  )
+  for i in base..<self.used {
+    self.passes += 1
+    let e = self.rows[i]
+    retime(
+      e.start,
+      rate_num=rate_den,
+      rate_den=rate_num,
+      offset=-offset,
+      anchor~,
+    )
+    retime(
+      e.finish,
+      rate_num=rate_den,
+      rate_den=rate_num,
+      offset=-offset,
+      anchor~,
+    )
+    retime(e.lo, rate_num=rate_den, rate_den=rate_num, offset=-offset, anchor~)
+    retime(e.hi, rate_num=rate_den, rate_den=rate_num, offset=-offset, anchor~)
   }
 }
 
@@ -253,7 +285,7 @@ fn ScoreQuery::visit(
       let count = if tag == 18 { w[p + 2] } else { w[p + 1] }
       let ends = p + 4 + w[p + 1]
       let total = (if tag == 14 { w[ends + count - 1] } else { count }).to_int64()
-      let mut first = if slots { t.slot_index(w, p, before) } else { 0 }
+      let mut first = if slots { slot_index(t, w, p, before) } else { 0 }
       t.mixed(hc, hn, hd)
       let last = if point { initial } else { t.cycle(true) }
       while cycle <= last {
@@ -265,16 +297,16 @@ fn ScoreQuery::visit(
         let bd = if cycle == last { hd } else { 1L }
         if slots {
           t.mixed(bc, b, bd)
-          let final_slot = if point { first } else { t.slot_index(w, p, true) }
+          let final_slot = if point { first } else { slot_index(t, w, p, true) }
           for i in first..<=final_slot {
             self.calls += 1
             let start = (if tag == 14 && i > 0 { w[ends + i - 1] } else { i }).to_int64()
             let end = (if tag == 14 { w[ends + i] } else { i + 1 }).to_int64()
             if tag != 18 || w[p + 5 + i] != 0 {
-              let gx = bus_gcd(start, total)
-              let gy = bus_gcd(end, total)
+              let gx = gcd(start, total)
+              let gy = gcd(end, total)
               let width = end - start
-              self.mapped(
+              self.query_scaled(
                 w,
                 if tag == 18 {
                   child
@@ -312,10 +344,10 @@ fn ScoreQuery::visit(
                   total / gy
                 },
                 before,
-                total,
-                width,
-                -start,
-                cycle,
+                rate_num=total,
+                rate_den=width,
+                offset=-start,
+                anchor=cycle,
                 route,
                 0,
                 depth + 1,
@@ -328,7 +360,7 @@ fn ScoreQuery::visit(
           first = 0
         } else if tag == 26 {
           let n = w[p + 5].to_int64()
-          self.mapped(
+          self.query_scaled(
             w,
             child,
             ac,
@@ -338,16 +370,16 @@ fn ScoreQuery::visit(
             b,
             bd,
             before,
-            n,
-            n,
-            rotation(cycle, n),
-            cycle,
+            rate_num=n,
+            rate_den=n,
+            offset=rotation(cycle, n),
+            anchor=cycle,
             route,
             choice,
             depth + 1,
           )
         } else if tag == 17 {
-          self.mapped(
+          self.query_reversed(
             w,
             child,
             ac,
@@ -357,10 +389,7 @@ fn ScoreQuery::visit(
             b,
             bd,
             before,
-            -1L,
-            1L,
-            0L,
-            cycle,
+            anchor=cycle,
             route,
             choice,
             depth + 1,
@@ -439,10 +468,8 @@ fn ScoreQuery::visit(
         }
       }
     }
-    15 | 16 => {
-      let n = image_score_i64(w, p + 5)
-      let d = image_score_i64(w, p + 7)
-      self.mapped(
+    15 | 16 =>
+      self.query_scaled(
         w,
         child,
         lc,
@@ -452,23 +479,14 @@ fn ScoreQuery::visit(
         hn,
         hd,
         before,
-        if tag == 15 {
-          n
-        } else {
-          d
-        },
-        if tag == 15 {
-          d
-        } else {
-          n
-        },
-        0L,
-        0L,
+        rate_num=rate_numerator(w, p),
+        rate_den=rate_denominator(w, p),
+        offset=0L,
+        anchor=0L,
         route,
         choice,
         depth + 1,
       )
-    }
     27 => {
       self.visit(
         w,
@@ -548,13 +566,10 @@ fn ScoreQuery::visit(
         match tag {
           10 => {
             e.frame = p
-            let x = e.start.onset_numerator().to_double() /
-              e.start.den.to_double()
-            if w[p + 3] == 4 {
-              let period = image_score_i64(w, p + 7).to_double()
-              e.source_start = x - (x / period).floor() * period
+            e.source_start = if w[p + 3] == 4 {
+              e.start.within(image_score_i64(w, p + 7))
             } else {
-              e.source_start = x
+              e.start.numerator().to_double() / e.start.den.to_double()
             }
           }
           11 => {
@@ -562,7 +577,7 @@ fn ScoreQuery::visit(
             e.count += 1
           }
           19 =>
-            if @degrade.draw(w[p + 5], e.start.onset_numerator(), e.start.den) <
+            if @degrade.draw(w[p + 5], e.start.numerator(), e.start.den) <
               image_score_i64(w, p + 6).reinterpret_as_uint64() {
               continue
             }
@@ -600,27 +615,27 @@ fn ScoreQuery::visit(
 ///|
 /// Scheduler-facing unit: a member window already on the material clock.
 pub fn query_entry(
-  self : ScoreQuery,
+  query : ScoreQuery,
   m : Material,
   index : Int32,
-  lo : BusTime,
-  hi : BusTime,
+  lo : Position,
+  hi : Position,
   entry_tick : Int64,
 ) -> Unit {
   let w = m.image
   let material = m.root
-  self.image = w
-  self.placement = m.placement
-  self.lap = 0L
+  query.image = w
+  query.placement = m.placement
+  query.lap = 0L
   let choices = image_member_choices(w, w[material + 2 + index])
-  self.used = 0
-  self.emitted = 0
-  self.calls = 0
-  self.passes = 0
-  self.deepest = 0
-  self.entry_tick = if m.placement == 0 { entry_tick } else { 0L }
-  self.ticks = m.ticks
-  self.visit(
+  query.used = 0
+  query.emitted = 0
+  query.calls = 0
+  query.passes = 0
+  query.deepest = 0
+  query.entry_tick = if m.placement == 0 { entry_tick } else { 0L }
+  query.ticks = m.ticks
+  query.visit(
     w,
     w[material],
     lo.c,

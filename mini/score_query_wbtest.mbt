@@ -18,7 +18,7 @@ fn finish_score(
 
 ///|
 fn query_window(
-  self : @build.ScoreQuery,
+  query : @build.ScoreQuery,
   score : CompiledScore,
   part : Int32,
   index : Int32,
@@ -28,7 +28,7 @@ fn query_window(
   let a = @build.position(lo.num, lo.den)
   let b = @build.position(hi.num, hi.den)
   @fixture.query_entry(
-    self,
+    query,
     @build.material(score.program, part),
     index,
     a,

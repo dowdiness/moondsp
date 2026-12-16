@@ -1,8 +1,8 @@
 ///|
 /// One reader per playback thread. No score, event or voice retains it.
 struct BusReader {
-  time : BusTime
-  age : BusTime
+  time : Position
+  age : Position
   mut speed : Int64
   mut span : Int64
   mut before : Bool
@@ -12,8 +12,8 @@ struct BusReader {
 ///|
 pub fn bus_reader() -> BusReader {
   {
-    time: BusTime(),
-    age: BusTime(),
+    time: Position(),
+    age: Position(),
     speed: 1L,
     span: 1L,
     before: false,
@@ -24,15 +24,10 @@ pub fn bus_reader() -> BusReader {
 ///|
 // Loop: both endpoints are ticks, or one is a whole onset and one a tick.
 // Song: the position is already section-local, with zero entry offset.
-fn BusTime::since(
-  self : BusTime,
-  t : BusTime,
-  tick : Int64,
-  ticks : Int64,
-) -> Unit {
-  self.mixed(t.c, t.num, t.den)
+fn since(age : Position, t : Position, tick : Int64, ticks : Int64) -> Unit {
+  age.mixed(t.c, t.num, t.den)
   if tick != 0L {
-    self.subtract(tick, ticks)
+    subtract(age, tick, ticks)
   }
 }
 
@@ -53,30 +48,16 @@ fn BusReader::progress(self : BusReader, n : Int64, d : Int64) -> Double {
     (rest < speed && compare_slot(a.num, speed, a.den, rest) >= 0) {
     return 1.0
   }
-  ((a.c.to_double() + a.num.to_double() / a.den.to_double()) *
-  speed.to_double() /
-  span.to_double()).min(1.0)
+  // The exact comparisons above leave a value strictly inside the ramp.
+  // Convert the ratio once, without rounding the elapsed cycles first.
+  let grid = a.den.to_double()
+  let elapsed = a.c.to_double() * grid + a.num.to_double()
+  (elapsed * speed.to_double() / (grid * span.to_double())).min(1.0)
 }
 
 ///|
 fn image_score_i64(w : Image, pos : Int32) -> Int64 {
   (w[pos + 1].to_int64() << 32) | (w[pos].to_int64() & 0xffffffffL)
-}
-
-///|
-fn BusTime::rate(
-  self : BusTime,
-  w : Image,
-  pos : Int32,
-  inverse : Bool,
-) -> Unit {
-  let n = image_score_i64(w, pos)
-  let d = image_score_i64(w, pos + 2)
-  if inverse {
-    self.map(d, n, 0L, 0L)
-  } else {
-    self.map(n, d, 0L, 0L)
-  }
 }
 
 ///|
@@ -97,41 +78,59 @@ fn BusReader::map_clock(
   let t = self.time
   match w[op] {
     15 | 16 => {
-      t.rate(w, op + 5, w[op] == 16)
+      let rate_num = rate_numerator(w, op)
+      let rate_den = rate_denominator(w, op)
+      retime(t, rate_num~, rate_den~)
       if once {
-        self.speed *= image_score_i64(
-          w,
-          if w[op] == 16 {
-            op + 7
-          } else {
-            op + 5
-          },
-        )
-        self.span *= image_score_i64(
-          w,
-          if w[op] == 16 {
-            op + 5
-          } else {
-            op + 7
-          },
-        )
+        self.speed *= rate_num
+        self.span *= rate_den
       }
       true
     }
     17 => {
       let c = t.cycle(self.before)
-      t.map(-1L, 1L, 0L, c)
+      reflect_time(t, anchor=c)
       self.before = !self.before
       true
     }
     26 => {
       let c = t.cycle(self.before)
       let n = w[op + 5].to_int64()
-      t.map(n, n, rotation(c, n), c)
+      retime(t, rate_num=n, rate_den=n, offset=rotation(c, n), anchor=c)
       true
     }
     20 => (t.cycle(self.before) % w[op + 6].to_int64() == 0L) == (step > 0)
     _ => abort("not a bus clock")
+  }
+}
+
+///|
+/// Sample one periodic shape on the exact phase grid. Resolve jumps
+/// before conversion to Double, including the previous side of a mirror.
+pub fn periodic_value(
+  shape : Int32,
+  num : Int64,
+  den : Int64,
+  before : Bool,
+) -> Double {
+  if shape == SQUARE {
+    if before && num == 0L {
+      return 1.0
+    }
+    return if num < den - num || (before && num == den - num) {
+      0.0
+    } else {
+      1.0
+    }
+  }
+  let phase = num.to_double() / den.to_double()
+  match shape {
+    SAW => if before && num == 0L { 1.0 } else { phase }
+    ISAW => if before && num == 0L { 0.0 } else { 1.0 - phase }
+    SINE => 0.5 + 0.5 * @trig.sine_of_turns(phase)
+    COSINE => 0.5 + 0.5 * @trig.cosine_of_turns(phase)
+    TRI => if phase < 0.5 { 2.0 * phase } else { 2.0 - 2.0 * phase }
+    _ => abort("invalid periodic shape")
   }
 }
 
@@ -154,32 +153,18 @@ fn BusReader::provider(
         )
       9 => {
         let shape = w[p + 5]
-        let phase = if shape == RAMP {
+        let value = if shape == RAMP {
           self.progress(image_score_i64(w, p + 10), image_score_i64(w, p + 12))
         } else {
-          t.rate(w, p + 10, false)
-          t.num.to_double() / t.den.to_double()
+          retime(
+            t,
+            rate_num=image_score_i64(w, p + 10),
+            rate_den=image_score_i64(w, p + 12),
+          )
+          periodic_value(shape, t.num, t.den, self.before)
         }
         let low = image_score_i64(w, p + 6).reinterpret_as_double()
         let high = image_score_i64(w, p + 8).reinterpret_as_double()
-        let value = match shape {
-          SQUARE =>
-            if self.before && t.num == 0L {
-              1.0
-            } else if t.num < t.den - t.num ||
-              (self.before && t.num == t.den - t.num) {
-              0.0
-            } else {
-              1.0
-            }
-          SAW => if self.before && t.num == 0L { 1.0 } else { phase }
-          ISAW => if self.before && t.num == 0L { 0.0 } else { 1.0 - phase }
-          RAMP => phase
-          SINE => 0.5 + 0.5 * @trig.sine_of_turns(phase)
-          COSINE => 0.5 + 0.5 * @trig.cosine_of_turns(phase)
-          TRI => if phase < 0.5 { 2.0 * phase } else { 2.0 - 2.0 * phase }
-          _ => abort("invalid signal instruction")
-        }
         return @control.ControlValue(low + (high - low) * value)
       }
       12 => {
@@ -187,9 +172,7 @@ fn BusReader::provider(
         let num = t.num
         let den = t.den
         for i = w[p + 1] - 1; i >= 0; i = i - 1 {
-          t.c = c
-          t.num = num
-          t.den = den
+          t.mixed(c, num, den)
           let v = self.provider(w, w[p + 4 + i])
           if !v.is_absent() {
             return v
@@ -198,7 +181,7 @@ fn BusReader::provider(
         return @control.ControlValue::absent()
       }
       13 | 14 | 18 => {
-        let i = t.slot(w, p, self.before)
+        let i = enter_slot(t, w, p, self.before)
         if w[p] == 18 {
           guard w[p + 5 + i] != 0 else {
             return @control.ControlValue::absent()
@@ -209,7 +192,11 @@ fn BusReader::provider(
         }
       }
       15 | 16 => {
-        t.rate(w, p + 5, w[p] == 16)
+        retime(
+          t,
+          rate_num=rate_numerator(w, p),
+          rate_den=rate_denominator(w, p),
+        )
         continue w[p + 4]
       }
       _ => abort("not a Mini control provider")
@@ -219,7 +206,7 @@ fn BusReader::provider(
 
 ///|
 fn image_read_mixed(
-  self : BusReader,
+  reader : BusReader,
   w : Image,
   route : Int32,
   key : @control.Control,
@@ -232,7 +219,7 @@ fn image_read_mixed(
   let mut cursor = -route
   let mut value = @control.ControlValue::absent()
   while cursor != 0 {
-    self.visits += 1
+    reader.visits += 1
     let op = w[cursor + 1]
     let link = w[cursor + 2]
     cursor = w[cursor]
@@ -241,20 +228,20 @@ fn image_read_mixed(
     }
     let scalar = w[op] == 24
     let once = !scalar && w[w[op + 5]] == 9 && w[w[op + 5] + 5] == RAMP
-    self.time.mixed(c, num, den)
+    reader.time.mixed(c, num, den)
     if once {
-      self.age.since(self.time, entry_tick, ticks)
-      self.speed = 1L
-      self.span = 1L
+      since(reader.age, reader.time, entry_tick, ticks)
+      reader.speed = 1L
+      reader.span = 1L
     }
-    self.before = false
-    if !self.map_clock(w, link, once) {
+    reader.before = false
+    if !reader.map_clock(w, link, once) {
       continue
     }
     let outer = if scalar {
       @control.ControlValue(image_score_i64(w, op + 6).reinterpret_as_double())
     } else {
-      self.provider(w, w[op + 5])
+      reader.provider(w, w[op + 5])
     }
     value = match key.nesting() {
       Override => outer.or_else(value)

@@ -580,3 +580,10 @@ fn cmp_u128(
     0
   }
 }
+
+///|
+fn position(t : @time.Rational) -> @clock_grid.Position {
+  let result = @clock_grid.Position()
+  result.set(t.num, t.den)
+  result
+}

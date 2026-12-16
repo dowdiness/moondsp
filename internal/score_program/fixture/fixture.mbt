@@ -1,2 +1,2 @@
 ///|
-pub using @core {query_entry}
+pub using @core {performance, query_entry, restart}

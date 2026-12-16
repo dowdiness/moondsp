@@ -34,49 +34,51 @@ pub fn visits(b : BusReader) -> Int32 {
 }
 
 ///|
-pub fn age(b : BusReader) -> BusTime {
+pub fn age(b : BusReader) -> Position {
   b.age
 }
 
 ///|
-pub fn position(n : Int64, d : Int64) -> BusTime {
-  let t = BusTime()
+pub fn position(n : Int64, d : Int64) -> Position {
+  let t = Position()
   t.set(n, d)
   t
 }
 
 ///|
-pub fn mixed(c : Int64, n : Int64, d : Int64) -> BusTime {
-  { c, num: n, den: d, }
+pub fn mixed(c : Int64, n : Int64, d : Int64) -> Position {
+  let t = Position()
+  t.mixed(c, n, d)
+  t
 }
 
 ///|
-pub fn onset_numerator(t : BusTime) -> Int64 {
-  t.onset_numerator()
+pub fn onset_numerator(t : Position) -> Int64 {
+  t.numerator()
 }
 
 ///|
-pub fn components(t : BusTime) -> (Int64, Int64, Int64) {
+pub fn components(t : Position) -> (Int64, Int64, Int64) {
   (t.c, t.num, t.den)
 }
 
 ///|
-pub fn row_start(r : ScoreRow) -> BusTime {
+pub fn row_start(r : ScoreRow) -> Position {
   r.start
 }
 
 ///|
-pub fn row_finish(r : ScoreRow) -> BusTime {
+pub fn row_finish(r : ScoreRow) -> Position {
   r.finish
 }
 
 ///|
-pub fn row_lo(r : ScoreRow) -> BusTime {
+pub fn row_lo(r : ScoreRow) -> Position {
   r.lo
 }
 
 ///|
-pub fn row_hi(r : ScoreRow) -> BusTime {
+pub fn row_hi(r : ScoreRow) -> Position {
   r.hi
 }
 

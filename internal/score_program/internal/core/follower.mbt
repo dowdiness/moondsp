@@ -187,12 +187,12 @@ pub fn sample(
 ///|
 fn Follower::locate(
   f : Follower,
-  t : BusTime,
+  t : Position,
   clock : @transport.Clock,
 ) -> Unit {
   t.from_tick(clock.tick(), f.ticks)
   if f.placement != 0 {
-    t.subtract_origin(f.image, f.placement, f.lap)
-    t.rate(f.image, f.image[f.placement + 1] + 1, false)
+    subtract_origin(t, f.image, f.placement, f.lap)
+    apply_section_rate(t, f.image, f.placement, to=SectionTime)
   }
 }

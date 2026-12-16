@@ -1,6 +1,6 @@
 ///|
 fn sample_bus(
-  self : @build.BusReader,
+  reader : @build.BusReader,
   w : FixedArray[Int32],
   route : Int32,
   key : @control.Control,
@@ -11,7 +11,7 @@ fn sample_bus(
   let t = @time.Rational(num, den)
   let time = @build.position(t.num, t.den)
   @build.read_mixed(
-    self,
+    reader,
     w,
     route,
     key,
@@ -95,7 +95,7 @@ test "weighted comparisons retain bits beyond Double and signed cross-products" 
       let total = (input.2 >> 1).to_int64().max(1L)
       let bound = (input.3 >> 1).to_int64() % total
       let expected = @time.Rational(phase, den).compare_fraction(bound, total)
-      assert_eq(@build.compare_slot(phase, total, den, bound), expected)
+      assert_eq(@clock_grid.compare_slot(phase, total, den, bound), expected)
       true
     },
     max_success=500,

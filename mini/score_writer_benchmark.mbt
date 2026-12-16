@@ -9,7 +9,7 @@ test "bench/score_writer/bus" (b : @bench.T) {
   b.bench(name="120 weighted, mirrored fade reads", fn() {
     let mut sum = 0.0
     for i in 0..<120 {
-      let g = bus_gcd(i.to_int64(), 120L)
+      let g = @clock_grid.gcd(i.to_int64(), 120L)
       sum += @build.read_mixed(
         reader,
         words,

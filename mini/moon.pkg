@@ -1,4 +1,5 @@
 import {
+  "dowdiness/moondsp/internal/clock_grid",
   "dowdiness/moondsp/internal/compiled_score" @compiled,
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/harmony",

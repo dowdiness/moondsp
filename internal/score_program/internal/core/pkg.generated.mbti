@@ -4,6 +4,7 @@ package "dowdiness/moondsp/internal/score_program/internal/core"
 import {
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/control/value",
+  "dowdiness/moondsp/internal/clock_grid",
   "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
 }
@@ -71,7 +72,7 @@ pub const SQUARE : Int32 = 6
 
 pub const TRI : Int32 = 5
 
-pub fn age(BusReader) -> BusTime
+pub fn age(BusReader) -> @clock_grid.Position
 
 pub fn arena((Int32) -> Int32) -> Arena
 
@@ -87,8 +88,6 @@ pub fn bind_follower(Follower, ScoreQuery, Int32, FixedArray[@control.Control]) 
 
 pub fn branch_route(FixedArray[Int32], Int32, Int32) -> Int32
 
-pub fn bus_gcd(Int64, Int64) -> Int64
-
 pub fn bus_reader() -> BusReader
 
 pub fn calls(ScoreQuery) -> Int32
@@ -99,11 +98,9 @@ pub fn compare_music(Array[Int32], Array[Int32]) -> Int32
 
 pub fn compare_scores(Program, Program) -> ScoreMatch
 
-pub fn compare_slot(Int64, Int64, Int64, Int64) -> Int32
-
 pub fn compatible(ScoreMatch) -> Bool
 
-pub fn components(BusTime) -> (Int64, Int64, Int64)
+pub fn components(@clock_grid.Position) -> (Int64, Int64, Int64)
 
 pub fn continue_selected(Arena, Performance) -> Unit
 
@@ -175,7 +172,7 @@ pub fn member_choices(FixedArray[Int32], Int32) -> Int32
 
 pub fn member_count(Material) -> Int32
 
-pub fn mixed(Int64, Int64, Int64) -> BusTime
+pub fn mixed(Int64, Int64, Int64) -> @clock_grid.Position
 
 pub fn next_entry(Performance) -> Bool
 
@@ -183,7 +180,7 @@ pub fn next_grant(Arena) -> Int32
 
 pub fn occurrence_count(Program) -> Int32
 
-pub fn onset_numerator(BusTime) -> Int64
+pub fn onset_numerator(@clock_grid.Position) -> Int64
 
 pub fn onset_work(Program) -> Int32
 
@@ -191,15 +188,17 @@ pub fn passes(ScoreQuery) -> Int32
 
 pub fn performance(@transport.Clock, @transport.BlockFrames) -> Performance
 
+pub fn periodic_value(Int32, Int64, Int64, Bool) -> Double
+
 pub fn pitch(ScoreQuery, Int32) -> Double
 
-pub fn position(Int64, Int64) -> BusTime
+pub fn position(Int64, Int64) -> @clock_grid.Position
 
 pub fn project_span(ScoreQuery, Int32, Span) -> @transport.ClockStatus
 
 pub fn query_buffer() -> ScoreQuery
 
-pub fn query_entry(ScoreQuery, Material, Int32, BusTime, BusTime, Int64) -> Unit
+pub fn query_entry(ScoreQuery, Material, Int32, @clock_grid.Position, @clock_grid.Position, Int64) -> Unit
 
 pub fn rank_cursor(FixedArray[Int32], Int32) -> RankCursor
 
@@ -235,13 +234,13 @@ pub fn row_atom(ScoreRow) -> Int32
 
 pub fn row_count(ScoreQuery) -> Int32
 
-pub fn row_finish(ScoreRow) -> BusTime
+pub fn row_finish(ScoreRow) -> @clock_grid.Position
 
 pub fn row_frame(ScoreRow) -> Int32
 
-pub fn row_hi(ScoreRow) -> BusTime
+pub fn row_hi(ScoreRow) -> @clock_grid.Position
 
-pub fn row_lo(ScoreRow) -> BusTime
+pub fn row_lo(ScoreRow) -> @clock_grid.Position
 
 pub fn row_pan(ScoreRow) -> Int32
 
@@ -255,7 +254,7 @@ pub fn row_slice(ScoreRow) -> Int32
 
 pub fn row_source_start(ScoreRow) -> Double
 
-pub fn row_start(ScoreRow) -> BusTime
+pub fn row_start(ScoreRow) -> @clock_grid.Position
 
 pub fn row_tone(ScoreRow) -> Int32
 
@@ -310,8 +309,6 @@ type Arena
 
 type BusReader
 
-type BusTime
-
 type Follower
 
 type Material
@@ -336,6 +333,8 @@ type Span
 
 // Type aliases
 pub type ArenaWords = FixedArray[Int32]
+
+pub using @clock_grid {type Position}
 
 pub type Region = (Int32) -> Int32
 

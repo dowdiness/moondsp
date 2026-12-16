@@ -1,30 +1,30 @@
 ///|
 /// The boundary is relative to the whole's first cycle. Its grid is bounded
 /// by SCORE_GROWTH; the clipped endpoint can have a full-width tick grid.
-fn BusTime::compare_boundary(
-  self : BusTime,
+fn compare_boundary(
+  position : Position,
   cycle : Int64,
   num : Int64,
   den : Int64,
 ) -> Int32 {
   let c = cycle + num / den
-  if self.c != c {
-    self.c.compare(c)
+  if position.c != c {
+    position.c.compare(c)
   } else {
-    compare_slot(self.num, den, self.den, num % den)
+    compare_slot(position.num, den, position.den, num % den)
   }
 }
 
 ///|
-fn BusTime::set_boundary(
-  self : BusTime,
+fn set_boundary(
+  position : Position,
   cycle : Int64,
   num : Int64,
   den : Int64,
 ) -> Unit {
   let phase = num % den
-  let g = bus_gcd(phase, den)
-  self.mixed(cycle + num / den, phase / g, den / g)
+  let g = gcd(phase, den)
+  position.mixed(cycle + num / den, phase / g, den / g)
 }
 
 ///|
@@ -63,7 +63,7 @@ fn ScoreQuery::ply(
     let cycle = a.c
     // Both endpoints came through the same inverse maps. Their LCM
     // divides the path's grid even when they reduced by different factors.
-    let g = bus_gcd(a.den, b.den)
+    let g = gcd(a.den, b.den)
     let grid = a.den / g * b.den
     let start = a.num * (b.den / g)
     let step = (b.c - cycle) * grid + b.num * (a.den / g) - start
@@ -72,11 +72,11 @@ fn ScoreQuery::ply(
     for right = first + n.to_int64() * step; right > first; right = right - step {
       self.passes += 1
       let left = right - step
-      let hi = src.hi.compare_boundary(cycle, left, den)
+      let hi = compare_boundary(src.hi, cycle, left, den)
       if hi < 0 || (hi == 0 && !(point && !before)) {
         continue
       }
-      let lo = src.lo.compare_boundary(cycle, right, den)
+      let lo = compare_boundary(src.lo, cycle, right, den)
       if lo > 0 || (lo == 0 && !(point && before)) {
         break
       }
@@ -86,14 +86,14 @@ fn ScoreQuery::ply(
       if out != i {
         row.copy_payload(src)
       }
-      row.start.set_boundary(cycle, left, den)
-      row.finish.set_boundary(cycle, right, den)
-      let begin = if src.lo.compare_boundary(cycle, left, den) > 0 {
+      set_boundary(row.start, cycle, left, den)
+      set_boundary(row.finish, cycle, right, den)
+      let begin = if compare_boundary(src.lo, cycle, left, den) > 0 {
         src.lo
       } else {
         row.start
       }
-      let finish = if src.hi.compare_boundary(cycle, right, den) < 0 {
+      let finish = if compare_boundary(src.hi, cycle, right, den) < 0 {
         src.hi
       } else {
         row.finish

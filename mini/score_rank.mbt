@@ -17,13 +17,7 @@ priv struct MusicGraph {
 }
 
 ///|
-using @build {
-  compare_member_keys,
-  compare_music,
-  member_choices,
-  score_i64,
-  bus_gcd,
-}
+using @build {compare_member_keys, compare_music, member_choices, score_i64}
 
 ///|
 const OVERLAY : Int32 = @build.OVERLAY

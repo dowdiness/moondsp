@@ -3,11 +3,11 @@
 /// in their growth bound. The placement phase, in contrast, divides the
 /// joint grid, so its product with the reduced tick scale also fits.
 fn projected_tick(
-  boundary : BusTime,
-  negative_origin : BusTime,
+  boundary : Position,
+  negative_origin : Position,
   ticks : Int64,
 ) -> Int64 {
-  let g = bus_gcd(negative_origin.den, ticks)
+  let g = gcd(negative_origin.den, ticks)
   let offset = negative_origin.num * (ticks / g)
   let d = negative_origin.den / g
   let phase = boundary.num * ticks
@@ -44,11 +44,11 @@ pub fn finish_tick(s : Span) -> Int64 {
 }
 
 ///|
-fn ScoreQuery::project(self : ScoreQuery, t : BusTime) -> Int64 {
+fn ScoreQuery::project(self : ScoreQuery, t : Position) -> Int64 {
   let a = self.time
   a.mixed(t.c, t.num, t.den)
   if self.placement != 0 {
-    a.rate(self.image, self.image[self.placement + 1] + 1, true)
+    apply_section_rate(a, self.image, self.placement, to=SongTime)
   }
   projected_tick(a, self.negative_origin, self.ticks)
 }
