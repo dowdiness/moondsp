@@ -1,0 +1,79 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/internal/score_program/session"
+
+import {
+  "dowdiness/moondsp/control",
+  "dowdiness/moondsp/internal/score_program/internal/core",
+  "dowdiness/moondsp/internal/score_program/session/internal/model",
+  "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/time",
+  "dowdiness/moondsp/transport",
+}
+
+// Values
+pub fn arena((Int32) -> Int32) -> @core.Arena
+
+pub fn arena_base(@core.Arena) -> Int32
+
+pub fn begin_census(@core.Arena) -> Unit
+
+pub fn[T] catalog(@model.BoundScore[T]) -> @sound.Catalog
+
+pub fn continue_selected(@core.Arena, @core.Performance) -> Unit
+
+pub fn create(@transport.Clock, @transport.BlockFrames, FixedArray[FixedArray[@control.Control]]) -> @model.Session
+
+pub fn[T] destination(T, @model.Session) -> @model.Destination[T]
+
+pub fn detach(@model.Session) -> Unit
+
+pub fn end_cycle(@core.Program) -> Double
+
+pub fn[T] ending(@model.BoundScore[T]) -> @time.Rational?
+
+pub fn incoming(@core.Arena, Int32) -> @core.Program
+
+pub fn mark_reader(@core.Arena, @core.Follower) -> Unit
+
+pub fn next_grant(@core.Arena) -> Int32
+
+pub fn[T] owner(@model.BoundScore[T]) -> T
+
+pub fn[T] program(@model.BoundScore[T]) -> @core.Program
+
+pub fn[T] replace(@model.BoundScore[T], @core.ScoreMatch) -> Bool
+
+pub fn[T] restart(@model.BoundScore[T]) -> Unit
+
+pub fn rewind(@core.Arena, @core.Performance) -> Unit
+
+pub fn run(@model.Session) -> @core.Performance
+
+pub fn select_grant(@core.Arena) -> Unit
+
+pub fn selection(@core.Arena) -> @core.Program
+
+pub fn setting(@core.Arena, Int32) -> Double
+
+pub fn[T] song(@model.BoundScore[T]) -> Bool
+
+pub fn stage_entries(@core.Arena, @core.Performance) -> Bool
+
+pub fn stop_tick(@core.Program, @transport.Clock) -> Int64
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+pub using @core {type Arena}
+
+pub using @model {type BoundScore}
+
+pub using @model {type Destination}
+
+pub type Region = (Int32) -> Int32
+
+pub using @model {type Session}
+
+// Traits

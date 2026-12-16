@@ -1,0 +1,94 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/internal/score_program/session/internal/model"
+
+import {
+  "dowdiness/moondsp/control",
+  "dowdiness/moondsp/internal/score_program/internal/core",
+  "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/time",
+  "dowdiness/moondsp/transport",
+}
+
+// Values
+pub fn arena((Int32) -> Int32) -> @core.Arena
+
+pub fn arena_base(@core.Arena) -> Int32
+
+pub fn begin_census(@core.Arena) -> Unit
+
+pub fn[T] bind(Destination[T], @core.Program, @sound.Catalog) -> BoundScore[T]
+
+pub fn[T] catalog(BoundScore[T]) -> @sound.Catalog
+
+pub fn continue_selected(@core.Arena, @core.Performance) -> Unit
+
+pub fn create(@transport.Clock, @transport.BlockFrames, FixedArray[FixedArray[@control.Control]]) -> Session
+
+pub fn[T] destination(T, Session) -> Destination[T]
+
+pub fn detach(Session) -> Unit
+
+pub fn end_cycle(@core.Program) -> Double
+
+pub fn[T] ending(BoundScore[T]) -> @time.Rational?
+
+pub fn incoming(@core.Arena, Int32) -> @core.Program
+
+pub fn mark_reader(@core.Arena, @core.Follower) -> Unit
+
+pub fn next_grant(@core.Arena) -> Int32
+
+pub fn[T] owner(BoundScore[T]) -> T
+
+pub fn[T] profile(Destination[T]) -> Profile
+
+pub fn[T] program(BoundScore[T]) -> @core.Program
+
+pub fn[T] replace(BoundScore[T], @core.ScoreMatch) -> Bool
+
+pub fn[T] restart(BoundScore[T]) -> Unit
+
+pub fn rewind(@core.Arena, @core.Performance) -> Unit
+
+pub fn run(Session) -> @core.Performance
+
+pub fn select_grant(@core.Arena) -> Unit
+
+pub fn selection(@core.Arena) -> @core.Program
+
+pub fn setting(@core.Arena, Int32) -> Double
+
+pub fn[T] song(BoundScore[T]) -> Bool
+
+pub fn stage_entries(@core.Arena, @core.Performance) -> Bool
+
+pub fn stop_tick(@core.Program, @transport.Clock) -> Int64
+
+// Errors
+
+// Types and methods
+pub struct BoundScore[T] {
+  program : @core.Program
+  catalog : @sound.Catalog
+  // private fields
+}
+pub fn[T] BoundScore::finite_end(Self[T]) -> @time.Rational?
+pub fn[T] BoundScore::is_song(Self[T]) -> Bool
+
+type Destination[T]
+
+pub struct Profile {
+  hz : Int32
+  window : @pattern.QueryWindow
+  keys : FixedArray[FixedArray[@control.Control]]
+}
+
+type Session
+
+// Type aliases
+pub using @core {type Arena}
+
+pub type Region = (Int32) -> Int32
+
+// Traits

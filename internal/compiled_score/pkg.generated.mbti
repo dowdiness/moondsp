@@ -1,0 +1,29 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/internal/compiled_score"
+
+import {
+  "dowdiness/moondsp/control",
+  "dowdiness/moondsp/internal/score_program/internal/core",
+  "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/score/sound",
+}
+
+// Values
+pub fn pack(@core.Program, @sound.Catalog) -> Output
+
+pub fn unpack(Output) -> (@core.Program, @sound.Catalog)
+
+// Errors
+
+// Types and methods
+type Output
+
+pub(all) struct Request {
+  window : @pattern.QueryWindow
+  hz : Int32
+  keys : FixedArray[FixedArray[@control.Control]]
+}
+
+// Type aliases
+
+// Traits

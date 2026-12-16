@@ -1,0 +1,8 @@
+import {
+  "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/time",
+  "dowdiness/moondsp/internal/score_program/internal/core",
+  "dowdiness/moondsp/transport",
+  "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/control",
+}
