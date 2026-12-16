@@ -137,6 +137,7 @@ pub using @graph {
 pub using @voice {
   type VoicePool,
   type VoiceMixKeys,
+  type FollowSource,
   type NoteOnResult,
   type VoiceMixParam,
   type VoiceControlHandle,

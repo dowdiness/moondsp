@@ -74,12 +74,13 @@ fn PatternScheduler::follow_voice(
   handle : @moondsp.VoiceHandle,
   controls : @pattern.Controls,
 ) -> Unit {
-  guard self.signal_observer is Some(_) &&
-    self.pools[instrument].followed_key(handle, 0) is Some(_) else {
-    return
-  }
+  guard self.signal_observer is Some(_) else { return }
   let following = self.following
   let index = following.offsets[instrument] + handle.slot()
+  guard self.pools[instrument].followed_key(handle, 0) is Some(_) else {
+    following.controls[index] = None
+    return
+  }
   following.generations[index] = handle.generation()
   following.controls[index] = Some(controls)
 }
@@ -112,11 +113,8 @@ fn PatternScheduler::observe_followed(
       while pool.followed_key(handle, follower_index) is Some(key) {
         let index = follower_index
         follower_index += 1
-        guard controls.signal_source(key) is Some(signal) &&
-          pool.followed_reader(handle, index) is Some(read) else {
-          continue
-        }
-        let value = read(num, den)
+        guard controls.signal_source(key) is Some(signal) else { continue }
+        let value = pool.followed_value(handle, index)
         if !value.is_absent() {
           report(sample, signal, material, value.unwrap_or(0.0))
         }

@@ -629,16 +629,16 @@ test "one follower sets every target its key binds, each at its scale" {
   assert_eq(pool.followed_key(handle, 0), Some(@control.Control::LowpassCutoff))
   assert_true(pool.followed_key(handle, 1) is None)
   assert_true(pool.followed_key(handle, -1) is None)
-  assert_true(pool.followed_reader(handle, 0) is Some(_))
-  assert_true(pool.followed_reader(handle, 1) is None)
-  assert_true(pool.followed_reader(handle, -1) is None)
+  assert_true(pool.followed_value(handle, 1).is_absent())
+  assert_true(pool.followed_value(handle, -1).is_absent())
   pool.update_follows(0L, 1L)
+  assert_false(pool.followed_value(handle, 0).is_absent())
   // 0.25 × 0.5: only the first target would give 0.25, only the second 0.5.
   assert_true((level() / full - 0.125).abs() < 0.000001)
   // A killed voice follows nothing.
   assert_true(pool.silence_voice(handle) is Applied)
   assert_true(pool.followed_key(handle, 0) is None)
-  assert_true(pool.followed_reader(handle, 0) is None)
+  assert_true(pool.followed_value(handle, 0).is_absent())
 }
 
 ///|

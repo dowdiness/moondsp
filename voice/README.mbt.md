@@ -201,10 +201,12 @@ bind (`UnknownKey` in `last_rejection`). A value outside a target's domain,
 including mixer-strip parameters (`InvalidMixValue`), rejects the batch; the
 pool of the voice that refused records why.
 
-Each key whose note value varies keeps following the reader callback passed to
-`note_on(..., reader?=...)` while the voice sounds; `update_follows` applies the
-readers. A read some target of its key refuses is not applied: the targets
-keep their last value.
+`note_on(..., reader?=...)` selects a reader for each varying key. When the
+keys share a source with its own clock, bind it once with `FollowSource::bind`
+at setup and select it from the note with `note_following(..., signals=...)`.
+Keep the source alive through release. `update_follows` samples the selected
+keys in voicing order. A refused value leaves its targets unchanged. Stealing
+or silencing a voice disconnects its readers; a refused onset does not.
 
 ## Voice mixer strip, send, and output
 

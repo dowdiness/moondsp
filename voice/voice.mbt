@@ -509,16 +509,21 @@ priv struct VoiceFrame {
 }
 
 ///|
+let centered_gains : @dsp.StereoGains = @dsp.PanPosition::assume_valid(0.0).gains()
+
+///|
+let centered_balance : @dsp.StereoGains = @dsp.PanPosition::assume_valid(0.0).balance()
+
+///|
 fn VoiceFrame::default() -> VoiceFrame {
-  let centre = @dsp.PanPosition::assume_valid(0.0)
   {
     gain: 1.0,
     pan: 0.0,
     reverb_send: 0.0,
     delay_send: 0.0,
     duck: 0.0,
-    pan_gains: centre.gains(),
-    balance_gains: centre.balance(),
+    pan_gains: centered_gains,
+    balance_gains: centered_balance,
   }
 }
 
@@ -535,7 +540,9 @@ fn VoiceFrame::set_pan(self : VoiceFrame, value : Double) -> Unit {
 ///|
 fn VoiceFrame::reset(self : VoiceFrame) -> Unit {
   self.gain = 1.0
-  self.set_pan(0.0)
+  self.pan = 0.0
+  self.pan_gains = centered_gains
+  self.balance_gains = centered_balance
   self.reverb_send = 0.0
   self.delay_send = 0.0
   self.duck = 0.0
@@ -699,6 +706,9 @@ priv struct Voicing[K] {
   /// a function of exact time `num / den` in the caller's clock (ADR-0019
   /// Decisions 1 and 9).
   readers : FixedArray[((Int64, Int64) -> ControlValue)?]
+  mut source : FollowSource[K]
+  tracked : FixedArray[Int32]
+  mut count : Int32
   /// By index in `keys`: the value last applied from that key's bus, absent
   /// until its note starts.
   lasts : FixedArray[ControlValue]
@@ -726,6 +736,9 @@ fn[K : Eq] Voicing::Voicing(
     gate,
     frame: VoiceFrame::default(),
     readers: FixedArray::make(keys.length(), None),
+    source: PerKey,
+    tracked: FixedArray::make(keys.length(), 0),
+    count: 0,
     lasts: FixedArray::make(keys.length(), ControlValue::absent()),
   }
 }
@@ -961,17 +974,8 @@ fn[K] VoicePool::followed(
   index : Int32,
 ) -> Int32? {
   guard self.sounding_slot(handle) is Some(slot) else { return None }
-  let readers = slot.playing.readers
-  let mut seen = 0
-  for followed in 0..<readers.length() {
-    if readers[followed] is Some(_) {
-      if seen == index {
-        return Some(followed)
-      }
-      seen += 1
-    }
-  }
-  None
+  guard index >= 0 && index < slot.playing.count else { return None }
+  Some(slot.playing.tracked[index])
 }
 
 ///|
@@ -988,15 +992,17 @@ pub fn[K] VoicePool::followed_key(
 }
 
 ///|
-/// The reader of the `index`-th bus the voice behind `handle` follows, as
-/// `followed_key` orders them.
-pub fn[K] VoicePool::followed_reader(
+/// The last sample of the bus named by `followed_key`, including gaps.
+/// Observing it never calls the reader a second time.
+pub fn[K] VoicePool::followed_value(
   self : VoicePool[K],
   handle : VoiceHandle,
   index : Int32,
-) -> ((Int64, Int64) -> ControlValue)? {
-  guard self.followed(handle, index) is Some(followed) else { return None }
-  self.slots[handle.slot()].playing.readers[followed]
+) -> ControlValue {
+  guard self.followed(handle, index) is Some(followed) else {
+    return ControlValue::absent()
+  }
+  self.slots[handle.slot()].playing.lasts[followed]
 }
 
 ///|
@@ -1133,6 +1139,47 @@ pub fn[K : Eq, S] VoicePool::note_on(
   value~ : (S, K) -> ControlValue,
   reader~ : (S, K) -> ((Int64, Int64) -> ControlValue)? = no_reader,
 ) -> NoteOnResult {
+  self.start(source, value, reader, PerKey)
+}
+
+///|
+/// A note's signal provider, shared by all the keys it follows.
+enum FollowSource[K] {
+  PerKey
+  Bound((K) -> Bool, (K) -> ControlValue)
+}
+
+///|
+/// Bind once at setup. `tracks` runs at onset and `sample` reads the same
+/// source with its own clock through the end of release.
+pub fn[K, S] FollowSource::bind(
+  source : S,
+  tracks~ : (S, K) -> Bool,
+  sample~ : (S, K) -> ControlValue,
+) -> FollowSource[K] {
+  Bound(k => tracks(source, k), k => sample(source, k))
+}
+
+///|
+/// Start as in `note_on`, selecting a prebuilt source from the note instead
+/// of individual time-indexed readers. Refusal leaves the old voice intact.
+pub fn[K : Eq, S] VoicePool::note_following(
+  self : VoicePool[K],
+  source : S,
+  value~ : (S, K) -> ControlValue,
+  signals~ : (S) -> FollowSource[K],
+) -> NoteOnResult {
+  self.start(source, value, no_reader, signals(source))
+}
+
+///|
+fn[K : Eq, S] VoicePool::start(
+  self : VoicePool[K],
+  source : S,
+  value : (S, K) -> ControlValue,
+  reader : (S, K) -> ((Int64, Int64) -> ControlValue)?,
+  signals : FollowSource[K],
+) -> NoteOnResult {
   guard self.stage_note_on(source, value) else { return PatchRejected }
   let slot = self.slots[self.find_slot()]
   let voicing = slot.prepared
@@ -1146,10 +1193,21 @@ pub fn[K : Eq, S] VoicePool::note_on(
   for index in 0..<keys.length() {
     let key = keys[index]
     if !self.is_gate_key(key) {
-      voicing.readers[index] = reader(source, key)
+      let follows = match signals {
+        Bound(track, _) => track(key)
+        PerKey => {
+          voicing.readers[index] = reader(source, key)
+          voicing.readers[index] is Some(_)
+        }
+      }
+      if follows {
+        voicing.tracked[voicing.count] = index
+        voicing.count += 1
+      }
       voicing.lasts[index] = value(source, key)
     }
   }
+  voicing.source = if voicing.count == 0 { PerKey } else { signals }
   self.activate(slot)
   Started(VoiceHandle::from_parts(slot=slot.index, generation=slot.generation))
 }
@@ -1167,29 +1225,40 @@ pub fn[K] VoicePool::update_follows(
   for slot in self.slots {
     guard !(slot.state is VoiceState::Idle) else { continue }
     let voicing = slot.playing
-    for index in 0..<voicing.readers.length() {
-      guard voicing.readers[index] is Some(read) else { continue }
-      let value = read(num, den)
-      guard !value.is_absent() && value != voicing.lasts[index] else {
-        continue
+    for j in 0..<voicing.count {
+      let index = voicing.tracked[j]
+      let value = match voicing.source {
+        Bound(_, sample) => sample(voicing.keys[index])
+        PerKey => voicing.readers[index].unwrap()(num, den)
       }
-      voicing.lasts[index] = value
-      let raw = value.unwrap_or(0.0)
-      let mask = voicing.mix_masks[index]
-      if mask != 0U && first_rejected_mix_param(mask, raw) is Some(_) {
-        continue
-      }
-      match voicing.slots[index] {
-        Some(handle) =>
-          if !(voicing.follows.set_handle(handle, raw) is Applied) {
-            continue
-          }
-        None => ()
-      }
-      if mask != 0U {
-        voicing.frame.apply_mask(mask, raw)
-      }
+      voicing.apply(index, value)
     }
+  }
+}
+
+///|
+fn[K] Voicing::apply(
+  voicing : Voicing[K],
+  index : Int32,
+  value : ControlValue,
+) -> Unit {
+  guard value != voicing.lasts[index] else { return }
+  voicing.lasts[index] = value
+  guard !value.is_absent() else { return }
+  let raw = value.unwrap_or(0.0)
+  let mask = voicing.mix_masks[index]
+  if mask != 0U && first_rejected_mix_param(mask, raw) is Some(_) {
+    return
+  }
+  match voicing.slots[index] {
+    Some(handle) =>
+      if !(voicing.follows.set_handle(handle, raw) is Applied) {
+        return
+      }
+    None => ()
+  }
+  if mask != 0U {
+    voicing.frame.apply_mask(mask, raw)
   }
 }
 
@@ -1227,8 +1296,29 @@ pub fn[K] VoicePool::silence_voice(
   }
   slot.playing.graph.reset()
   slot.playing.frame.reset()
-  slot.state = VoiceState::Idle
+  slot.retire()
   Applied
+}
+
+///|
+fn[K] VoiceSlot::retire(self : VoiceSlot[K]) -> Unit {
+  self.playing.source = PerKey
+  self.playing.readers.fill(None)
+  self.playing.count = 0
+  self.state = VoiceState::Idle
+}
+
+///|
+pub fn[K] VoicePool::has_followers(self : VoicePool[K]) -> Bool {
+  for slot in self.slots {
+    if slot.state is VoiceState::Idle {
+      continue
+    }
+    if slot.playing.count > 0 {
+      return true
+    }
+  }
+  false
 }
 
 ///|
@@ -1247,7 +1337,7 @@ pub fn[K] VoicePool::silence_all(self : VoicePool[K]) -> Unit {
     if !(slot.state is VoiceState::Idle) {
       slot.playing.graph.reset()
       slot.playing.frame.reset()
-      slot.state = VoiceState::Idle
+      slot.retire()
     }
   }
 }
@@ -1673,7 +1763,7 @@ pub fn[K] VoicePool::process(
     // or Active (e.g. sustain=0 decay completed). Without this check,
     // silent voices accumulate as zombies and force audible steals.
     if graph.has_finished() {
-      slot.state = VoiceState::Idle
+      slot.retire()
     }
   }
   sanitized += @dsp.sanitize_buffer(output.left().mut_view(end=sample_count)) +
@@ -1795,7 +1885,9 @@ fn[K] VoiceSlot::begin(self : VoiceSlot[K]) -> Unit {
   let voicing = self.prepared
   self.playing = voicing
   self.addressed = voicing.graph
+  voicing.source = PerKey
   voicing.readers.fill(None)
+  voicing.count = 0
   voicing.lasts.fill(ControlValue::absent())
 }
 

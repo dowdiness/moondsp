@@ -77,6 +77,8 @@ pub using @dsp {type EnvStage}
 
 pub using @dsp {type FeedbackAmount}
 
+pub using @voice {type FollowSource}
+
 pub using @dsp {type FractionalDelayLine}
 
 pub using @dsp {type FractionalDelaySamples}

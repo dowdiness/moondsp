@@ -28,6 +28,9 @@ pub fn VoicePoolError::to_string(Self) -> String
 pub impl Show for VoicePoolError
 
 // Types and methods
+type FollowSource[K]
+pub fn[K, S] FollowSource::bind(S, tracks~ : (S, K) -> Bool, sample~ : (S, K) -> @value.ControlValue) -> Self[K]
+
 #derive(Eq, @debug.Debug)
 pub(all) enum NoteOnResult {
   Started(VoiceHandle)
@@ -102,11 +105,13 @@ pub fn[K : Eq, S] VoicePool::check_note_on(Self[K], S, value~ : (S, K) -> @value
 pub fn[K : Eq] VoicePool::control(Self[K], K) -> VoiceControlHandle[K]?
 pub fn[K : Eq] VoicePool::default_value(Self[K], K) -> Double?
 pub fn[K] VoicePool::followed_key(Self[K], VoiceHandle, Int32) -> K?
-pub fn[K] VoicePool::followed_reader(Self[K], VoiceHandle, Int32) -> ((Int64, Int64) -> @value.ControlValue)?
+pub fn[K] VoicePool::followed_value(Self[K], VoiceHandle, Int32) -> @value.ControlValue
+pub fn[K] VoicePool::has_followers(Self[K]) -> Bool
 pub fn[K] VoicePool::last_rejection(Self[K]) -> VoiceRejection[K]?
 pub fn[K] VoicePool::last_sanitized_count(Self[K]) -> Int32
 pub fn[K] VoicePool::mark_samples(Self[K]) -> Unit
 pub fn[K] VoicePool::max_voices(Self[K]) -> Int32
+pub fn[K : Eq, S] VoicePool::note_following(Self[K], S, value~ : (S, K) -> @value.ControlValue, signals~ : (S) -> FollowSource[K]) -> NoteOnResult
 pub fn[K] VoicePool::note_off(Self[K], VoiceHandle) -> VoiceStatus
 pub fn[K] VoicePool::note_off_all(Self[K]) -> Unit
 pub fn[K : Eq, S] VoicePool::note_on(Self[K], S, value~ : (S, K) -> @value.ControlValue, reader? : (S, K) -> ((Int64, Int64) -> @value.ControlValue)?) -> NoteOnResult
