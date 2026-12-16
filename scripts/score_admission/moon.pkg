@@ -1,0 +1,10 @@
+import {
+  "dowdiness/moondsp",
+  "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/player",
+  "dowdiness/moondsp/sounds",
+}
+
+supported_targets = "-all+wasm-gc"
+
+pkgtype(kind: "foreign_library")
