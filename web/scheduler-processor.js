@@ -222,7 +222,7 @@ class MoonDspSchedulerProcessor extends AudioWorkletProcessor {
   }
 
   browserErrorMessage(fallback) {
-    return this.parseErrorMessage("get_browser_error_length", "get_browser_error_char", fallback);
+    return this.parseErrorMessage("get_playback_error_length", "get_playback_error_char", fallback);
   }
 }
 

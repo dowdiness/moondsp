@@ -1,13 +1,12 @@
 import {
-  "dowdiness/moondsp",
   "dowdiness/moondsp/graph/browser" @graph_host,
-  "dowdiness/moondsp/browser/internal/slot",
   "dowdiness/moondsp/sounds",
   "dowdiness/moondsp/browser/internal/playback_host",
   "moonbitlang/core/debug",
 }
 
 import {
+  "dowdiness/moondsp",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/render",

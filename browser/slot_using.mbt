@@ -1,2 +1,0 @@
-///|
-using @slot {type GraphSlot}

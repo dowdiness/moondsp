@@ -173,8 +173,8 @@ check_manifest \
   '^(dowdiness/moondsp|dowdiness/moondsp/(mini|player|sounds))$'
 check_manifest \
   "browser/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(graph/browser|scheduler|sounds|browser/internal/(slot|playback_host)))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(graph/browser|mini|player|render|scheduler|sounds|browser/internal/(slot|playback_host)))$'
+  '^(dowdiness/moondsp/(graph/browser|scheduler|sounds|browser/internal/playback_host))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(graph/browser|mini|player|render|scheduler|sounds|browser/internal/playback_host))$'
 check_manifest "browser_test/moon.pkg" '^(dowdiness/moondsp)$'
 # The allocation probes render graphs and start notes on a voice pool from a
 # control source (`voice_onsets`), so they reach control and voice as well,

@@ -1,11 +1,8 @@
 import {
   "dowdiness/moondsp",
+  "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonbitlang/core/math",
 }
-
-import {
-  "moonbitlang/core/debug",
-} for "wbtest"
 
 pkgtype(kind: "foreign_library")
