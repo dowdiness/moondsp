@@ -142,9 +142,10 @@ const drawers = createSideDrawerGroup();
 const helpDrawer = scope.own(drawers.mount(dom.help.drawer, "cheat-collapsed"));
 // Starting sounds and examples replace the score and play it from the beginning.
 const helpExamples = scope.own(mountHelpExamples(dom.help.examples, source => {
+  if (!tools) return;
   if (dom.help.drawer.narrow.matches) helpDrawer.close();
   replaceScore(source);
-  if (tools) restart(tools);
+  restart(tools);
 }));
 
 function refreshEditorChrome(): void {
@@ -311,6 +312,7 @@ function setAuthoring(phase: AuthoringPhase): void {
   authoringPhase = phase;
   const authoring = authoringView(phase);
   writeAuthoring(dom.transport, authoring);
+  helpExamples.setDisabled(authoring.restart.disabled);
   // The editor names the readiness notice while it is shown.
   view.dispatch({
     effects: contentAttributesCompartment.reconfigure(EditorView.contentAttributes.of({

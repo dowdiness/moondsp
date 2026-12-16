@@ -14,16 +14,19 @@ export type HelpExamplesHost = Readonly<{
 export type HelpExamples = Disposable & {
   /** Marks the starting sound, if any, whose score the editor holds. */
   show(score: string): void;
+  setDisabled(disabled: boolean): void;
 };
 
 /** `choose` receives the chosen score, which plays at once. */
 export function mountHelpExamples(host: HelpExamplesHost, choose: (source: string) => void): HelpExamples {
   const abort = new AbortController();
+  const choices: HTMLButtonElement[] = [];
   const button = (className: string, onClick: () => void): HTMLButtonElement => {
     const element = document.createElement("button");
     element.type = "button";
     element.className = className;
     element.addEventListener("click", onClick, { signal: abort.signal });
+    choices.push(element);
     return element;
   };
 
@@ -52,6 +55,9 @@ export function mountHelpExamples(host: HelpExamplesHost, choose: (source: strin
   }
 
   return {
+    setDisabled(disabled) {
+      for (const choice of choices) choice.disabled = disabled;
+    },
     show(score) {
       for (const { card, source } of cards) card.setAttribute("aria-pressed", String(source === score));
     },

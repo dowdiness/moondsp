@@ -3,15 +3,24 @@ import type { Page } from "@playwright/test";
 import { readCode, replaceCode, insertText } from "./editor-helpers";
 
 const authoringAsset = /\/assets\/authoring-[^/]+\.js$/;
-const gatedControls = ["#start", "#restart", "#source-toggle"];
+const gatedControls = [
+  "#start", "#restart", "#source-toggle",
+  "#starting-sounds button:first-child", "#examples button:first-child", "#more-examples button:first-child",
+];
 
-function gateAuthoringRequest() {
+async function gateAuthoringRequest(page: Page) {
   let release!: () => void;
   let markIntercepted!: () => void;
   const barrier = new Promise<void>(resolve => { release = resolve; });
   const intercepted = new Promise<void>(resolve => { markIntercepted = resolve; });
-  return { barrier, intercepted, markIntercepted, release };
+  await page.route(authoringAsset, async route => {
+    markIntercepted();
+    await barrier;
+    await route.continue();
+  });
+  return { intercepted, release };
 }
+
 async function selectPhrase(page: Page, phrase: string): Promise<void> {
   await page.locator(".cm-content").evaluate((content, text) => {
     const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
@@ -61,12 +70,7 @@ test("short authoring startup never shows a loading notice", async ({ page }) =>
   // The installed clock runs until paused, so pause at a time it has not reached yet.
   await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
   await page.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
-  const gate = gateAuthoringRequest();
-  await page.route(authoringAsset, async route => {
-    gate.markIntercepted();
-    await gate.barrier;
-    await route.continue();
-  });
+  const gate = await gateAuthoringRequest(page);
 
   try {
     await page.goto("/", { waitUntil: "domcontentloaded" });
@@ -81,7 +85,7 @@ test("short authoring startup never shows a loading notice", async ({ page }) =>
     await expect(page.locator("body")).toHaveAttribute("data-authoring", "ready");
     await page.clock.runFor(1000);
     await expect(page.locator("#score-readiness")).toBeHidden();
-    await expect(page.locator("#start")).toBeEnabled();
+    for (const selector of gatedControls) await expect(page.locator(selector)).toBeEnabled();
   } finally {
     gate.release();
     await page.unroute(authoringAsset);
@@ -89,12 +93,7 @@ test("short authoring startup never shows a loading notice", async ({ page }) =>
 });
 
 test("editing and Undo stay live while authoring loads, then the latest note is playable", async ({ page }) => {
-  const gate = gateAuthoringRequest();
-  await page.route(authoringAsset, async route => {
-    gate.markIntercepted();
-    await gate.barrier;
-    await route.continue();
-  });
+  const gate = await gateAuthoringRequest(page);
 
   try {
     await page.goto("/", { waitUntil: "domcontentloaded" });
@@ -137,12 +136,7 @@ test("editing and Undo stay live while authoring loads, then the latest note is 
 for (const viewport of [{ name: "desktop", width: 1280, height: 800 }, { name: "mobile", width: 390, height: 844 }]) {
   test(`late authoring preserves selected phrase, caret, and editor scroll on ${viewport.name}`, async ({ page }) => {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
-    const gate = gateAuthoringRequest();
-    await page.route(authoringAsset, async route => {
-      gate.markIntercepted();
-      await gate.barrier;
-      await route.continue();
-    });
+    const gate = await gateAuthoringRequest(page);
 
     try {
       await page.goto("/", { waitUntil: "domcontentloaded" });

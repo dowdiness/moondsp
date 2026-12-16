@@ -1428,8 +1428,10 @@ a separate task dynamically imports authoring, Player, and pattern controls.
 This is staged startup, not a promise to defer those downloads until Play.
 
 `document.body.dataset.authoring` exposes `loading`, `ready`, or `failed`.
-While loading, score controls, Add melody, and Play/Restart are disabled; text
-editing and Undo/Redo remain available.
+While loading, score controls, Add melody and Play/Restart are disabled.
+Help stays readable. Its scenes and examples become available with Restart
+because each choice replaces the score and starts playback. Text editing
+and Undo/Redo remain available.
 
 Short startup does not change the Play label or show loading text. Only if
 preparation is still pending after 500 ms does a footer message say that code
