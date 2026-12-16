@@ -10,6 +10,12 @@ export class PlaybackController {
   constructor(wasm, post) {
     this.wasm = wasm;
     this.post = post;
+    // MessagePort copies synchronously. Keep the accepted wire free of a
+    // diagnostic even when the previous decision was a refusal.
+    const fields = { run: 0, state: "Empty", mode: "none", cyclePosition: 0, samplePosition: 0, tempo: 0, rejectedCount: 0 };
+    this.status = { type: "player-status", ...fields };
+    this.accepted = { type: "player-receipt", id: 0, outcome: "accepted", ...fields };
+    this.refused = { ...this.accepted, outcome: "rejected", message: "" };
   }
 
   errorMessage() {
@@ -20,23 +26,31 @@ export class PlaybackController {
     return codes.map(code => String.fromCharCode(code)).join("") || "playback request failed";
   }
 
-  snapshot() {
-    return {
-      state: decodeAbiValue(this.wasm.player_state(), PLAYBACK_STATES),
-      mode: decodeAbiValue(this.wasm.player_mode(), PLAYBACK_MODES),
-      cyclePosition: this.wasm.scheduler_cycle_position(),
-      samplePosition: this.wasm.scheduler_sample_position(),
-      tempo: this.wasm.scheduler_bpm(),
-      rejectedCount: this.wasm.player_rejected_count(),
-    };
+  snapshot(target) {
+    target.state = decodeAbiValue(this.wasm.player_state(), PLAYBACK_STATES);
+    target.mode = decodeAbiValue(this.wasm.player_mode(), PLAYBACK_MODES);
+    target.cyclePosition = this.wasm.scheduler_cycle_position();
+    target.samplePosition = this.wasm.scheduler_sample_position();
+    target.tempo = this.wasm.scheduler_bpm();
+    target.rejectedCount = this.wasm.player_rejected_count();
+    return target;
+  }
+
+  reportStatus(run) {
+    this.status.run = run;
+    this.post(this.snapshot(this.status));
   }
 
   // Refusals carry a diagnostic; an unknown status leaves `outcome` undefined,
   // which the page rejects as a protocol error.
   receipt(id, run, status, message) {
     const outcome = decodeAbiValue(status, OUTCOMES);
-    const report = outcome === "accepted" ? {} : { message: message ?? this.errorMessage() };
-    this.post({ type: "player-receipt", id, run, outcome, ...report, ...this.snapshot() });
+    const reply = outcome === "accepted" ? this.accepted : this.refused;
+    reply.id = id;
+    reply.run = run;
+    reply.outcome = outcome;
+    if (reply === this.refused) reply.message = message ?? this.errorMessage();
+    this.post(this.snapshot(reply));
   }
 
 

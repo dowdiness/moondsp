@@ -11,8 +11,11 @@ priv enum PublicationState {
 }
 
 ///|
-extern "js" fn acquire(a : @build.ArenaWords) -> Int32 =
-  #| a => Atomics.load(a, 0)
+const LOCAL_SAMPLES : Int32 = 14
+
+///|
+extern "js" fn acquire(a : @build.ArenaWords, index : Int32) -> Int32 =
+  #| (a, index) => Atomics.load(a, index)
 
 ///|
 extern "js" fn publish(a : @build.ArenaWords, slot : Int32) -> Unit =
@@ -44,13 +47,20 @@ pub fn connect_publisher(
   memory : @build.ArenaWords,
 ) -> (Int32, Int32, Bool, String, @sound.Catalog) -> String {
   let a = @build.view_words(memory)
-  guard acquire(memory) == 1 && a[@build.BASE] == 0 && a[@build.ACK] == 0 else {
+  guard acquire(memory, 0) == 1 && a[@build.BASE] == 0 && a[@build.ACK] == 0 else {
     abort("expected a fresh score session")
   }
   let request = profile(a)
+  let factory_count = factory_catalog().samples().length()
   let mut state : PublicationState = Available(None)
   fn(id, run, restart, wire, catalog) {
-    let slot = acquire(memory)
+    // Both endpoints append the same ordered declarations. A committed
+    // prefix authorizes every older draft, independently of PCM loading.
+    if catalog.samples().length() - factory_count >
+      acquire(memory, LOCAL_SAMPLES) {
+      return "waiting"
+    }
+    let slot = acquire(memory, 0)
     let base = match state {
       Available(base) => base
       Published(base~, next~, id=sent) => {

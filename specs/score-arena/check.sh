@@ -86,7 +86,8 @@ counterexample stall 'Temporal propert.*violated' --step stall --invariant safe 
 model=publisher.qnt
 quint typecheck "$model"
 verify --invariant safe --temporal settles
-for step in lost escape late reject stale; do
+for step in lost escape late reject stale early; do
   counterexample "$step" 'Invariant .* is violated' --step "$step" --invariant safe
 done
 counterexample cold 'Invariant .* is violated' --invariant cold
+counterexample noWait 'Invariant .* is violated' --invariant noWait

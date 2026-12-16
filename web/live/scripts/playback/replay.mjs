@@ -30,15 +30,22 @@ const schedule = new Map([
   [704, ['note("64 ~ 64 ~").attack(0.001).hold(0.005).release(0.002).pan(0.25)', true]],
   [800, ['note("60").slow(4).pan(saw)', true]],
   [920, ['note("64").iter(3).ply(8)', false]],
+  // The static gate outlives the song. Its deadline still closes it after Ended.
+  [950, ['song(section("a",1/100,note("60").hold(0.06).release(0.01)),part("p","a"))', true]],
 ]);
 
 globalThis.AudioWorkletProcessor = class {
   receipts = [];
   statuses = [];
+  records = new Map();
   port = { postMessage: message => {
     if (message.type === 'error') assert.fail(message.message);
-    if (message.type === 'player-receipt') this.receipts.push(message);
-    if (message.type === 'player-status') this.statuses.push(message);
+    if (message.type !== 'player-receipt' && message.type !== 'player-status') return;
+    const key = message.outcome ?? message.type;
+    if (!this.records.has(key)) this.records.set(key, new Set());
+    this.records.get(key).add(message);
+    const history = message.type === 'player-receipt' ? this.receipts : this.statuses;
+    history.push(structuredClone(message));
   } };
 };
 let Processor;
@@ -194,19 +201,63 @@ async function replay(Type, wasmModule, rate, trial) {
         const receipt = processor.receipts.at(-1);
         assert.equal(receipt.id, id);
         assert.equal(receipt.outcome, expected === 'evaluation-limit' ? 'rejected' : expected);
+        assert.equal('message' in receipt, expected !== 'accepted');
       }
     }
   }
   assert(audible);
+  for (const [kind, records] of processor.records) assert.equal(records.size, 1, `reuse ${kind}`);
+  assert.equal(processor.receipts[0].id, 1);
+  assert.equal(processor.statuses.at(-1).state, 'Ended');
+  assert(output[0].every(channel => channel.every(sample => Math.abs(sample) < 1e-6)), 'gate released after Ended');
   if (Type !== Original) {
     processor.port.onmessage({ data: 'finish-capture' });
     assert.deepEqual(blocks(probe).changes.map(d => d.block), [...schedule.keys()]);
     if (Type === Processor) assert.deepEqual([...loads], [1, 1]);
   }
   return { pcm: pcm.digest('hex'), onsets: digest(onsetBuffer), signals: digest(signalBuffer),
-    arena: digest(memory.buffer), receipts: processor.receipts, statuses: processor.statuses, state: processor.playback.snapshot() };
+    arena: digest(memory.buffer), receipts: processor.receipts, statuses: processor.statuses, state: processor.playback.snapshot({}) };
 }
 
+async function delayedLayout() {
+  globalThis.sampleRate = 48000;
+  const memory = new WebAssembly.Memory({ initial: 197, maximum: 197, shared: true });
+  const processor = new Original({ processorOptions: { memory, wasmModule: release, reader } });
+  const output = [[new Float32Array(128), new Float32Array(128)]];
+  const render = () => processor.process([], output);
+  render();
+  const author = await import('../../../../_build/js/release/build/browser_authoring/browser_authoring.js');
+  const header = new Int32Array(memory.buffer);
+  const publish = author.connect_publisher(header);
+  let catalog = author.factory_catalog();
+  const wire = text => JSON.stringify({ schema: 2, text });
+  assert.equal(publish(1, 0, true, wire('note("60")'), catalog), 'published');
+  render();
+  const grant = header[0];
+  for (const name of ['wind', 'rain']) {
+    author.add_recording(catalog, name, 'A4', next => { catalog = next; }, assert.fail);
+  }
+  const attempt = () => publish(2, 0, true, wire('note("A4").s("rain")'), catalog);
+  const layout = names => processor.port.onmessage({ data: {
+    type: 'sample-layout', entries: names.map(name => ({ name, root: 69, missing: true })),
+  } });
+  for (const names of [[], ['wind']]) {
+    if (names.length) layout(names);
+    assert.equal(attempt(), 'waiting', 'the previous prefix cannot authorize a new slot');
+    assert.equal(header[0], grant);
+    const before = processor.wasm.scheduler_sample_position();
+    render();
+    assert.equal(processor.wasm.scheduler_sample_position(), before + 128);
+    assert.equal(processor.receipts.length, 1);
+  }
+  // The worklet can advance beyond the submitted draft before the retry.
+  layout(['wind', 'rain', 'waves']);
+  assert.equal(attempt(), 'published');
+  render();
+  assert.equal(processor.receipts[1].outcome, 'accepted');
+}
+
+await delayedLayout();
 for (const rate of [44100, 48000]) {
   const expected = await replay(Original, release, rate, 'reference');
   instantiateMoonBitWasm(release).exports.warm_up();

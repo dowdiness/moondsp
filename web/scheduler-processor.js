@@ -2,7 +2,7 @@ import { instantiateMoonBitWasm } from "./moonbit-wasm.js";
 import { PlaybackController } from "./playback-controller.js";
 import { OnsetRing, SignalRing } from "./playback-observations.js";
 import { SampleLoader } from "./sample-loader.js";
-import { connectScores } from "./score-arena.js";
+import { connectScores, LOCAL_SAMPLES } from "./score-arena.js";
 
 /** Messages about bank samples, which the sample loader takes. */
 const SAMPLE_MESSAGES = new Set(["sample-layout", "sample-pending", "sample-load", "sample-failed", "sample-report"]);
@@ -105,7 +105,9 @@ class MoonDspSchedulerProcessor extends AudioWorkletProcessor {
 
       this.playback = new PlaybackController(this.wasm, reply => this.port.postMessage(reply));
       if (!this.wasm.init_sample_store(sampleRate)) throw new Error("Sample store initialization failed");
-      this.samples = new SampleLoader(this.wasm, message => this.port.postMessage(message));
+      const header = new Int32Array(this.memory.buffer);
+      this.samples = new SampleLoader(this.wasm, message => this.port.postMessage(message),
+        count => Atomics.store(header, LOCAL_SAMPLES, count));
       this.ready = true;
     } catch (error) {
       this.ready = false;
@@ -188,7 +190,7 @@ class MoonDspSchedulerProcessor extends AudioWorkletProcessor {
     this.statusCountdown -= 1;
     if (this.statusCountdown <= 0) {
       this.statusCountdown = 32;
-      this.port.postMessage({ type: "player-status", run: this.scores.run, ...this.playback.snapshot() });
+      this.playback.reportStatus(this.scores.run);
     }
 
     for (let index = 0; index < left.length; index += 1) {

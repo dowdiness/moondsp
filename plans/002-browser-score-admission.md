@@ -41,9 +41,16 @@ Do not change admission, add a fallback or retune the editor to pass a run.
   continuing a performance, not the local and shared installation machinery.
 
 The seventh model, [publisher ownership](../specs/score-arena/publisher.qnt),
-checked 4,351 distinct states with up to four submissions. Safety and eventual
-completion under weak fairness passed. All five injected faults failed as
-expected, and the delayed acknowledgement after Stop was reachable.
+checked 6,827 distinct states with up to four submissions and two independent
+sample layout commits. Safety and eventual completion under weak fairness
+passed. All six injected faults failed as expected. Both a delayed acknowledgement
+after Stop and a layout wait during ongoing playback were reachable.
+
+The worklet publishes the committed local sample count. The compiler waits
+for that prefix before using a grant. The running score keeps rendering.
+Gates own their deadlines even after the song detaches. The controller reuses
+three notification records, leaving synchronous copying to MessagePort.
+
 Keep the warmup image generator on the authoring side. Check its output
 byte for byte and preserve decisions, PCM and the existing allocation ceilings
 in the arena and replay tests.

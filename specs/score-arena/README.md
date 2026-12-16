@@ -141,6 +141,10 @@ decision and stale delivery. It makes no wall-clock progress guarantee.
 
 [`publisher.qnt`](publisher.qnt) composes the mailbox with the worker's
 comparison base, an in-progress build, a published image and lazy ACK pickup.
+Two sample layout commits can arrive independently of the four requests.
+The publisher waits for the required prefix, even if a slot is free. The
+model checks that every published and playing score fits the committed
+layout and reaches a wait while an older score continues to play.
 It checks that rejection preserves the base, a published image cannot be
 overwritten and every request settles under weak fairness. A witness requires
 a new run with two requests before the old acceptance has been collected.

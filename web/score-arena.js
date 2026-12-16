@@ -3,6 +3,7 @@ const pages = Math.ceil((header + slots * words) * 4 / 65536);
 const GRANT = 0, BASE = 1, REQUEST = 2, RESTART = 3, RUN = 7, ACK = 8, DECISION = 9;
 const RATE = 10, FRAMES = 11, POOLS = 12, MASKS = 16 + 256;
 export const CURRENT_RUN = 13;
+export const LOCAL_SAMPLES = 14;
 const decisions = [null, "accepted", "restart-required", "expired", "repeat-too-short", "end-out-of-range", "evaluation-limit", "fault"];
 
 export function createArena() {

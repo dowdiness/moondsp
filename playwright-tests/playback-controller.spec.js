@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
     const wasm = instance.exports;
     if (!wasm.sample_store_init(48000) || !wasm.player_init(128)) throw new Error('init failed');
     const replies = [];
-    const controller = new PlaybackController(wasm, reply => replies.push(reply));
+    const controller = new PlaybackController(wasm, reply => replies.push(structuredClone(reply)));
     const { createArena, connectScores, scoreCompiler } = await import("/score-arena.js");
     const memory = createArena();
     const reader = await WebAssembly.compileStreaming(fetch("/score-reader.wasm"));
@@ -43,7 +43,7 @@ test.beforeEach(async ({ page }) => {
       },
       receipts() { return replies.splice(0); },
       snapshot() {
-        return controller.snapshot();
+        return controller.snapshot({});
       },
     };
   });

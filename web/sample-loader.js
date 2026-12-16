@@ -28,9 +28,10 @@ function isValidChannels(channels) {
 }
 
 export class SampleLoader {
-  constructor(wasm, post) {
+  constructor(wasm, post, layoutCommitted) {
     this.wasm = wasm;
     this.post = post;
+    this.layoutCommitted = layoutCommitted;
     const capacity = wasm.sample_bank_capacity();
     this.factoryCount = wasm.sample_bank_count();
     this.count = this.factoryCount;
@@ -186,6 +187,7 @@ export class SampleLoader {
       if (!this.wasm.sample_layout_stage(index, entry.root)) return "error";
     }
     if (!this.wasm.sample_layout_commit(entries.length)) return "error";
+    this.layoutCommitted(entries.length);
     let changed = false;
     for (let i = this.count - this.factoryCount; i < entries.length; i++) {
       const entry = entries[i];

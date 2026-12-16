@@ -853,6 +853,10 @@ Each call consumes the name. Index zero starts a batch.
 `sample_layout_commit(count)` publishes the whole staged list.
 Both calls return a boolean. A false result rejects the batch. Published
 names and roots must match in order; only appends or exact replays succeed.
+The worklet stores the committed local count in `LOCAL_SAMPLES` atomically.
+The compiler waits for that prefix before publishing a score. MessagePort
+delivery and arena publication have no common ordering. The prefix covers
+names and roots only; a missing waveform does not delay publication.
 On layout failure retire the graph. Replay the full list before transferring
 PCM to a fresh store. Restarting the same player retains its layout.
 
@@ -962,6 +966,9 @@ Play and Pause still use the command port. Score requests use the compiler.
 A receipt names a positive signed 32-bit request ID and the run. Its sample
 position is the next unrendered sample, not a promise of audible output.
 Use receipt order for state and IDs for correlation. Ignore retired runs.
+The controller reuses its status, acceptance and refusal records. Like
+`MessagePort.postMessage`, a host retaining a notification must copy it
+synchronously. The browser still owns message serialization and delivery.
 The [scheduler guide](../scheduler/README.mbt.md#migrating-tempo-and-snapshot-observation)
 covers the separate MoonBit snapshot interface.
 

@@ -1,12 +1,10 @@
 ///|
 pub fn PatternScheduler::active_note_count(self : PatternScheduler) -> Int32 {
   let mut total = self.active_notes.length()
-  if @read.current(self.compiled.run) is Some(_) || self.compiled.end is Some(_) {
-    for slots in self.compiled.voices {
-      for row in slots {
-        if row.gated {
-          total += 1
-        }
+  for slots in self.compiled.voices {
+    for row in slots {
+      if row.gated {
+        total += 1
       }
     }
   }
