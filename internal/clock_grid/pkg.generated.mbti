@@ -1,0 +1,19 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/internal/clock_grid"
+
+// Values
+pub const MAX_HZ : Int64 = 384000
+
+pub const TICKS_PER_HZ : Int64 = 240000
+
+pub fn last_tick(Int64) -> Int64
+
+pub fn wide_high(Int64, Int64) -> UInt64
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

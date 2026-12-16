@@ -79,6 +79,8 @@ pub fn Clock::advance(Self, UInt32) -> ClockStatus
 pub fn Clock::at_start(Tempo, SampleRate) -> Self
 pub fn Clock::begin_block(Self, BlockFrames) -> ClockStatus
 pub fn Clock::block_span(Self, BlockFrames, tempo? : Tempo) -> @time.Rational
+pub fn Clock::block_ticks(Self, BlockFrames) -> Int64
+pub fn Clock::endpoint_tick(Self, Int64, Int64) -> Int64
 pub fn Clock::grid(Self) -> TickGrid
 pub fn Clock::has_reached(Self, Reachable) -> Bool
 pub fn Clock::has_reached_position(Self, @time.Rational) -> Bool
@@ -91,6 +93,8 @@ pub fn Clock::set_tempo(Self, Tempo) -> Unit
 pub fn Clock::start(Self) -> Unit
 pub fn Clock::stop(Self) -> Unit
 pub fn Clock::tempo(Self) -> Tempo
+pub fn Clock::tick(Self) -> Int64
+pub fn Clock::ticks_per_cycle(Self) -> Int64
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ClockStatus {
@@ -187,6 +191,8 @@ pub struct Tempo {
 pub fn Tempo::Tempo(Double) -> Self raise TempoOutOfRange
 pub fn Tempo::bpm(Self) -> Double
 pub fn Tempo::equal(Self, Self) -> Bool
+pub fn Tempo::from_valid_milli(Int32) -> Self
+pub fn Tempo::milli_bpm(Self) -> Int32
 pub fn Tempo::not_equal(Self, Self) -> Bool
 pub fn Tempo::to_repr(Self) -> @debug.Repr
 

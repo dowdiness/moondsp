@@ -1,4 +1,5 @@
 import {
+  "dowdiness/moondsp/internal/clock_grid",
   "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
 }

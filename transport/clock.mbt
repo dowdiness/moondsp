@@ -94,7 +94,15 @@ pub fn Tempo::bpm(self : Tempo) -> Double {
 }
 
 ///|
-const BEATS_PER_CYCLE : Int64 = 4L
+pub fn Tempo::milli_bpm(self : Tempo) -> Int32 {
+  self.milli.to_int()
+}
+
+///|
+pub fn Tempo::from_valid_milli(milli : Int32) -> Tempo {
+  guard milli >= 1 && milli <= 1000000 else { abort("invalid sealed tempo") }
+  { milli: milli.to_int64(), }
+}
 
 ///|
 pub struct Clock {
@@ -139,13 +147,12 @@ pub fn SampleRate::hz(self : SampleRate) -> Double {
 
 ///|
 pub fn Clock::at_start(tempo : Tempo, sample_rate : SampleRate) -> Clock {
-  let rate = sample_rate.hz
+  let scale = sample_rate.hz * @clock_grid.TICKS_PER_HZ
   {
     sample: 0L,
     ticks: 0L,
-    scale: rate * 60000L * BEATS_PER_CYCLE,
-    last_tick: MAX_TIME / FASTEST_RATE * rate +
-    MAX_TIME % FASTEST_RATE * rate / FASTEST_RATE,
+    scale,
+    last_tick: @clock_grid.last_tick(scale),
     tempo,
     running: false,
     last_sample_ticks: 1L,
@@ -185,6 +192,23 @@ pub fn Clock::tempo(self : Clock) -> Tempo {
 ///|
 pub fn Clock::sample(self : Clock) -> Int64 {
   self.sample
+}
+
+///|
+/// Exact musical position on this clock's fixed tick grid.
+pub fn Clock::tick(self : Clock) -> Int64 {
+  self.ticks
+}
+
+///|
+pub fn Clock::ticks_per_cycle(self : Clock) -> Int64 {
+  self.scale
+}
+
+///|
+/// Width of the next block at the current tempo, without advancing.
+pub fn Clock::block_ticks(self : Clock, frames : BlockFrames) -> Int64 {
+  frames.count.to_int64() * self.tempo.milli
 }
 
 ///|
@@ -271,23 +295,11 @@ pub fn Clock::advance(self : Clock, count : UInt32) -> ClockStatus {
 }
 
 ///|
-fn wide_high(a : Int64, b : Int64) -> UInt64 {
-  let a = a.reinterpret_as_uint64()
-  let b = b.reinterpret_as_uint64()
-  let mask = 0xFFFFFFFFUL
-  let low = (a & mask) * (b & mask)
-  let cross_a = (a >> 32) * (b & mask)
-  let cross_b = (a & mask) * (b >> 32)
-  let carry = ((low >> 32) + (cross_a & mask) + (cross_b & mask)) >> 32
-  (a >> 32) * (b >> 32) + (cross_a >> 32) + (cross_b >> 32) + carry
-}
-
-///|
 fn ceil_ticks(num : Int64, den : Int64, scale : Int64) -> Int64 {
   if !mul_overflows(num, scale) {
     return ceil_div(num * scale, den)
   }
-  let high = wide_high(num, scale)
+  let high = @clock_grid.wide_high(num, scale)
   let low = (num * scale).reinterpret_as_uint64()
   let divisor = den.reinterpret_as_uint64()
   guard high < divisor else { return -1L }
@@ -313,10 +325,20 @@ fn ceil_ticks(num : Int64, den : Int64, scale : Int64) -> Int64 {
 pub struct Reachable(@time.Rational)
 
 ///|
-const FASTEST_RATE : Int64 = 384000L
+const FASTEST_RATE : Int64 = @clock_grid.MAX_HZ
 
 ///|
-const FASTEST_SCALE : Int64 = FASTEST_RATE * 60000L * BEATS_PER_CYCLE
+const FASTEST_SCALE : Int64 = FASTEST_RATE * @clock_grid.TICKS_PER_HZ
+
+///|
+/// Round an exact finite endpoint once on this grid. A negative result is
+/// outside the common transport horizon, even on a slower device.
+pub fn Clock::endpoint_tick(self : Clock, num : Int64, den : Int64) -> Int64 {
+  guard num >= 0L && den > 0L && ceil_ticks(num, den, FASTEST_SCALE) >= 0L else {
+    return -1L
+  }
+  ceil_ticks(num, den, self.scale)
+}
 
 ///|
 pub fn reachable(position : @time.Rational) -> Reachable? {
