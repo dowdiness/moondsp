@@ -122,35 +122,29 @@ const MAX_PLAYBACK_INPUT_CODE_UNITS : Int32 = 2097152
 ///|
 fn input_chars_to_string(chars : Array[Int32]) -> Result[String, String] {
   let buf = StringBuilder()
-  let mut i = 0
-  while i < chars.length() {
-    let code = chars[i]
-    guard code >= 0 && code <= 0xffff else {
-      return Err("invalid UTF-16 code unit")
-    }
-    if code >= 0xd800 && code <= 0xdbff {
-      guard i + 1 < chars.length() else {
-        return Err("invalid UTF-16 surrogate pair")
+  for rest = chars[:] {
+    match rest {
+      [] => break Ok(buf.to_string())
+      [code, ..] if code < 0 || code > 0xffff =>
+        break Err("invalid UTF-16 code unit")
+      [code, next, .. tail] if code is (0xd800..<=0xdbff) &&
+        next is (0xdc00..<=0xdfff) => {
+        let scalar = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00)
+        guard scalar.to_char() is Some(ch) else {
+          break Err("invalid UTF-16 surrogate pair")
+        }
+        buf.write_char(ch)
+        continue tail
       }
-      let next = chars[i + 1]
-      guard next >= 0xdc00 && next <= 0xdfff else {
-        return Err("invalid UTF-16 surrogate pair")
+      [code, .. tail] => {
+        guard code.to_char() is Some(ch) else {
+          break Err("invalid UTF-16 surrogate pair")
+        }
+        buf.write_char(ch)
+        continue tail
       }
-      let scalar = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00)
-      guard scalar.to_char() is Some(ch) else {
-        return Err("invalid UTF-16 surrogate pair")
-      }
-      buf.write_char(ch)
-      i += 2
-    } else {
-      guard code.to_char() is Some(ch) else {
-        return Err("invalid UTF-16 surrogate pair")
-      }
-      buf.write_char(ch)
-      i += 1
     }
   }
-  Ok(buf.to_string())
 }
 
 ///|

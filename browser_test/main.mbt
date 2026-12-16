@@ -75,21 +75,17 @@ priv struct CompiledFeedback {
   batch : @moondsp.ControlBatch[String]
   constant : @moondsp.ParamHandle[String]
   gain : @moondsp.ParamHandle[String]
+  sample_rate : Double
+  block_size : Int32
 }
 
 ///|
 priv struct CompiledProbeState {
   mut graph : CompiledFeedback?
-  mut sample_rate : Double
-  mut block_size : Int32
 }
 
 ///|
-let compiled_probe : CompiledProbeState = {
-  graph: None,
-  sample_rate: 0.0,
-  block_size: 0,
-}
+let compiled_probe : CompiledProbeState = { graph: None, }
 
 ///|
 #export_name("init_demo")
@@ -135,7 +131,7 @@ pub fn tick_source(source_id~ : Int32, freq_hz~ : Double) -> Double {
 ///|
 #export_name("init_compiled_graph")
 pub fn init_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
-  ensure_compiled_graph(sample_rate, block_size)
+  ensure_compiled_graph(sample_rate, block_size) is Some(_)
 }
 
 ///|
@@ -146,10 +142,9 @@ pub fn process_compiled_block(
   sample_rate : Double,
   block_size : Int32,
 ) -> Bool {
-  if !ensure_compiled_graph(sample_rate, block_size) {
+  guard ensure_compiled_graph(sample_rate, block_size) is Some(feedback) else {
     return false
   }
-  let feedback = compiled_probe.graph.unwrap()
   feedback.batch
   ..clear()
   ..set(feedback.constant, freq / BROWSER_TEST_FEEDBACK_FREQ_SCALE)
@@ -165,14 +160,8 @@ pub fn process_compiled_block(
 #export_name("compiled_output_sample")
 pub fn compiled_output_sample(index : Int32) -> Double {
   match compiled_probe.graph {
-    Some(feedback) => {
-      let output = feedback.graph.output().left()
-      if index >= 0 && index < output.length() {
-        output[index].to_double()
-      } else {
-        0.0
-      }
-    }
+    Some(feedback) =>
+      feedback.graph.output().left().get(index).map_or(0.0, Float::to_double)
     None => 0.0
   }
 }
@@ -213,24 +202,26 @@ pub fn compiled_stereo_right_sample(_index : Int32) -> Double {
 }
 
 ///|
-fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
+fn ensure_compiled_graph(
+  sample_rate : Double,
+  block_size : Int32,
+) -> CompiledFeedback? {
   if block_size <= 0 {
     reset_compiled_graph()
-    return false
+    return None
   }
-  if compiled_probe.graph is Some(_) &&
-    compiled_probe.sample_rate == sample_rate &&
-    compiled_probe.block_size == block_size {
-    return true
+  if compiled_probe.graph is Some(feedback) &&
+    feedback.sample_rate == sample_rate &&
+    feedback.block_size == block_size {
+    return Some(feedback)
   }
-
   let context = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(sample_rate),
     block_size~,
   ) catch {
     _ => {
       reset_compiled_graph()
-      return false
+      return None
     }
   }
   let patch = try! @moondsp.Patch::build(b => {
@@ -247,25 +238,24 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
   let graph = @moondsp.PatchRuntime(patch, context, channels=Mono) catch {
     _ => {
       reset_compiled_graph()
-      return false
+      return None
     }
   }
-  compiled_probe.graph = Some({
+  let feedback : CompiledFeedback = {
     graph,
     batch: try! @moondsp.ControlBatch(capacity=2),
     constant: graph.control("constant").unwrap(),
     gain: graph.control("gain").unwrap(),
-  })
-  compiled_probe.sample_rate = sample_rate
-  compiled_probe.block_size = block_size
-  true
+    sample_rate,
+    block_size,
+  }
+  compiled_probe.graph = Some(feedback)
+  Some(feedback)
 }
 
 ///|
 fn reset_compiled_graph() -> Unit {
   compiled_probe.graph = None
-  compiled_probe.sample_rate = 0.0
-  compiled_probe.block_size = 0
 }
 
 ///|
