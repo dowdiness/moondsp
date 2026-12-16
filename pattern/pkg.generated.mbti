@@ -177,6 +177,7 @@ pub struct EuclidRhythm {
   // private fields
 }
 pub fn EuclidRhythm::EuclidRhythm(pulses~ : Int32, steps~ : Int32, rotation? : Int32) -> Self raise InvalidEuclidRhythm
+pub fn EuclidRhythm::onsets(Self) -> Array[Bool]
 pub fn EuclidRhythm::pulses(Self) -> Int32
 pub fn EuclidRhythm::rotation(Self) -> Int32
 pub fn EuclidRhythm::steps(Self) -> Int32

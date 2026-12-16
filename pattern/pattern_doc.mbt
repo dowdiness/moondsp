@@ -2303,7 +2303,7 @@ pub fn[A : WithControls] UntrackedPatternSnapshot::query_sourced_events_for_entr
 ///|
 /// This snapshot for material that entered `delay` after its origin: its
 /// one-shot signals start `delay` later (ADR-0025), on the payloads and the
-/// buses alike. `delay` must be a whole number of the pattern's periods.
+/// buses alike. Periodic signals retain their original phase.
 pub fn[A : WithControls] UntrackedPatternSnapshot::entered(
   self : UntrackedPatternSnapshot[A],
   delay : @time.Rational,
@@ -2652,7 +2652,7 @@ pub fn PatternDoc::once(
       Continuous(
         signal_pattern(key, t => f(t, false), "once", signature, None),
         key,
-        Once(f, @time.Rational::from_int(0), duration),
+        Once(f, duration),
         source,
       ),
     ),

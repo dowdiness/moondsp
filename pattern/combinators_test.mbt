@@ -1,4 +1,13 @@
 ///|
+test "Euclid onsets rotate in step order without sharing mutable results" {
+  let rhythm = @pattern.EuclidRhythm(pulses=2, steps=5, rotation=-1)
+  let steps = rhythm.onsets()
+  assert_eq(steps, [false, true, false, true, false])
+  steps[1] = false
+  assert_true(rhythm.onsets()[1])
+}
+
+///|
 test "sequence: empty array produces silence (0 events)" {
   let p : @pattern.Pat[Int32] = @pattern.sequence([])
   let events = p.query(span(0, 1, 1, 1))
@@ -337,6 +346,39 @@ test "degrade_by(1.0) drops every event (silence)" {
   ])
   let d = p.degrade_by(chance(1.0))
   inspect(d.query(span(0, 1, 1, 1)).length(), content="0")
+}
+
+///|
+test "degrade_by keeps the exact draw and drops at the next Double" {
+  let arc = span(1, 1, 2, 1)
+  let note = @pattern.Pat::pure(1)
+  // For seed 42 at 1/1 the draw is 3059944605848126 / 2^53.
+  let draw = 0.3397220955490139
+  assert_eq(note.degrade_by(chance(draw)).query(arc).length(), 1)
+  let higher = (draw.reinterpret_as_uint64() + 1UL).reinterpret_as_double()
+  assert_eq(note.degrade_by(chance(higher)).query(arc).length(), 0)
+}
+
+///|
+test "degrade_by is monotone and keeps the whole onset across a split" {
+  @qc.quick_check_fn(
+    fn(input : (Int32, Int32, Byte, Byte)) {
+      let (seed, cycle, a, b) = input
+      let start = cycle % 10000
+      let end = start + 1
+      let cut = 3 * start + 1
+      let note = @pattern.Pat::pure(1)
+      let lo = chance(a.to_int().min(b.to_int()).to_double() / 255.0)
+      let hi = chance(a.to_int().max(b.to_int()).to_double() / 255.0)
+      let pattern = note.degrade_by(lo, seed~)
+      let full = span(start, 1, end, 1)
+      let kept = pattern.query(full).length()
+      kept >= note.degrade_by(hi, seed~).query(full).length() &&
+      kept == pattern.query(span(start, 1, cut, 3)).length() &&
+      kept == pattern.query(span(cut, 3, end, 1)).length()
+    },
+    max_success=500,
+  )
 }
 
 ///|

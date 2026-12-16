@@ -111,8 +111,8 @@ pub fn EuclidRhythm::rotation(self : EuclidRhythm) -> Int32 {
 }
 
 ///|
-/// Whether each step plays, in order.
-fn EuclidRhythm::onsets(self : EuclidRhythm) -> Array[Bool] {
+/// Whether each step plays, in order after rotation. Returns a fresh array.
+pub fn EuclidRhythm::onsets(self : EuclidRhythm) -> Array[Bool] {
   let spread = bjorklund(self.pulses, self.steps)
   Array::makei(self.steps, i => {
     let idx = if i >= self.steps - self.rotation {

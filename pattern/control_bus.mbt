@@ -451,11 +451,9 @@ priv enum BusSignal {
   /// it, and the cycles after which it repeats, when it does. A `NaN` result
   /// counts as absent.
   Continuous((Double, Bool) -> Double, Period?)
-  /// `(f, delay, duration)`: a one-shot time function of the time since its
-  /// material entered, `f(t − delay, before)` (ADR-0025). `duration` is the
-  /// active span in local cycles after which `f` holds its end value, when
-  /// finite.
-  Once((Double, Bool) -> Double, @time.Rational, @time.Rational?)
+  Once((Double, Bool) -> Double, @time.Rational?)
+  /// Subtract entry before the route scales age. Position is unchanged.
+  Entered(BusSignal, @time.Rational)
   /// Each piece of the map reads its child (one per slot) at the mapped
   /// time; a silent slot's child is `Absent`.
   Mapped(TimeMap, Array[BusSignal])
@@ -522,6 +520,8 @@ fn eval_mapped_signal(
   bn : Int64,
   bd : Int64,
   child_left : Bool,
+  age : Double,
+  age_left : Bool,
 ) -> @control.ControlValue {
   if den <= 0L || ad <= 0L || bd <= 0L {
     return @control.ControlValue::absent()
@@ -555,7 +555,7 @@ fn eval_mapped_signal(
       return @control.ControlValue::absent()
     }
     let g = if p_den == den { 1L } else { gcd(p_num, p_den) }
-    return child.eval(p_num / g, p_den / g, child_left)
+    return child.eval_at(p_num / g, p_den / g, child_left, age, age_left)
   }
   let mut bn = bn
   let mut bd = bd
@@ -577,7 +577,7 @@ fn eval_mapped_signal(
   }
   let n = lhs + rhs
   if n == 0L {
-    return child.eval(0L, 1L, child_left)
+    return child.eval_at(0L, 1L, child_left, age, age_left)
   }
   if n == I64_MIN {
     return @control.ControlValue::absent()
@@ -593,7 +593,7 @@ fn eval_mapped_signal(
     return @control.ControlValue::absent()
   }
   let g = gcd(n_red, d_red)
-  child.eval(n_red / g, d_red / g, child_left)
+  child.eval_at(n_red / g, d_red / g, child_left, age, age_left)
 }
 
 ///|
@@ -606,15 +606,30 @@ fn BusSignal::eval(
   if den <= 0L {
     return @control.ControlValue::absent()
   }
+  self.eval_at(num, den, left, num.to_double() / den.to_double(), left)
+}
+
+///|
+/// The position selects a branch and its side. A one-shot follows elapsed
+/// time along that branch, so reflecting the position does not rewind it.
+fn BusSignal::eval_at(
+  self : BusSignal,
+  num : Int64,
+  den : Int64,
+  left : Bool,
+  age : Double,
+  age_left : Bool,
+) -> @control.ControlValue {
   match self {
     Absent => @control.ControlValue::absent()
     Const(value) => @control.ControlValue(value)
     Continuous(f, _) =>
       @control.ControlValue(f(num.to_double() / den.to_double(), left))
-    Once(f, delay, _) =>
-      @control.ControlValue(
-        f(num.to_double() / den.to_double() - delay.to_double(), left),
-      )
+    Once(f, _) => @control.ControlValue(f(age, age_left))
+    Entered(child, entry) => {
+      let elapsed = elapsed_cycles(num, den, entry)
+      child.eval_at(num, den, left, elapsed, age_left)
+    }
     Mapped(map, children) => {
       let cycle = match map {
         Affine(_, _) => 0L
@@ -672,6 +687,11 @@ fn BusSignal::eval(
         } else {
           left
         },
+        match map {
+          Affine(scale, offset) => age * scale.to_double() + offset.to_double()
+          MirrorCycles | RotateCycles(_) | Slots(_) => age
+        },
+        age_left,
       )
     }
     Every(n, plain, transformed) => {
@@ -681,27 +701,29 @@ fn BusSignal::eval(
       }
       let cycle = time_floor_unchecked(num, den, left)
       if (cycle % n + n) % n == 0L {
-        transformed.eval(num, den, left)
+        transformed.eval_at(num, den, left, age, age_left)
       } else {
-        plain.eval(num, den, left)
+        plain.eval_at(num, den, left, age, age_left)
       }
     }
     Stack(children) => {
       let mut value = @control.ControlValue::absent()
       for child in children {
-        value = child.eval(num, den, left).or_else(value)
+        value = child.eval_at(num, den, left, age, age_left).or_else(value)
       }
       value
     }
     Product(inner, outer) =>
-      inner.eval(num, den, left).times(outer.eval(num, den, left))
+      inner
+      .eval_at(num, den, left, age, age_left)
+      .times(outer.eval_at(num, den, left, age, age_left))
     Merge(presence, left_signal, right_signal) => {
-      if presence.eval(num, den, left).is_absent() {
+      if presence.eval_at(num, den, left, age, age_left).is_absent() {
         return @control.ControlValue::absent()
       }
       right_signal
-      .eval(num, den, left)
-      .or_else(left_signal.eval(num, den, left))
+      .eval_at(num, den, left, age, age_left)
+      .or_else(left_signal.eval_at(num, den, left, age, age_left))
     }
   }
 }
@@ -719,7 +741,7 @@ fn BusSignal::period(self : BusSignal) -> Period? {
   match self {
     Absent | Const(_) => Some(Period::one())
     Continuous(_, period) => period
-    Once(_, _, _) => None
+    Once(_, _) | Entered(_, _) => None
     Mapped(map, children) =>
       map
       .period(lcm(children.map(child => child.period())))
@@ -863,16 +885,22 @@ fn BusSignal::signal_span(self : BusSignal) -> SignalSpan {
     Absent | Const(_) => Constant
     Continuous(_, Some(period)) => Periodic(period)
     Continuous(_, None) => Unbounded
-    Once(_, delay, Some(duration)) =>
-      if duration.num <= 0L {
-        Finite(delay)
-      } else {
-        match delay.checked_add(duration) {
-          Some(end) => Finite(end)
-          None => Unbounded
-        }
+    Once(_, Some(duration)) => Finite(duration)
+    Once(_, None) => Unbounded
+    Entered(child, entry) =>
+      match child.signal_span() {
+        Finite(end) =>
+          match end.checked_add(entry) {
+            Some(t) => Finite(t)
+            None => Unbounded
+          }
+        Mixed(end, p) =>
+          match end.checked_add(entry) {
+            Some(t) => Mixed(t, p)
+            None => Unbounded
+          }
+        span => span
       }
-    Once(_, _, None) => Unbounded
     Mapped(map, children) =>
       match map {
         Affine(scale, offset) => {
@@ -982,7 +1010,7 @@ fn BusSignal::is_constant(self : BusSignal) -> Bool {
 /// Whether a one-shot signal is inside.
 fn BusSignal::has_once(self : BusSignal) -> Bool {
   match self {
-    Once(_, _, _) => true
+    Once(_, _) | Entered(_, _) => true
     Absent | Const(_) | Continuous(_, _) => false
     Mapped(_, children) | Stack(children) =>
       children.iter().any(c => c.has_once())
@@ -994,36 +1022,28 @@ fn BusSignal::has_once(self : BusSignal) -> Bool {
 }
 
 ///|
-/// This signal for a material that entered `delay` after its origin: its
-/// one-shot signals start `delay` later (ADR-0025). A rate scales the delay
-/// for its children. A cycle map keeps it, because the delay is a whole
-/// number of the material's periods, so a whole number of cycles there, and
-/// shifting a cycle map's input by whole cycles shifts its output the same.
+/// A tick near the transport horizon can be smaller than one Double ulp.
+/// Cancel whole cycles and subtract phases before converting the difference.
+fn elapsed_cycles(num : Int64, den : Int64, entry : @time.Rational) -> Double {
+  let h = den / gcd(den, entry.den)
+  if num >= 0L && entry.num >= 0L && h <= I64_MAX / entry.den {
+    let grid = h * entry.den
+    let diff = num % den * (grid / den) - entry.num % entry.den * h
+    let whole = num / den - entry.num / entry.den
+    if whole > 0L && diff < 0L {
+      return (whole - 1L).to_double() +
+        (grid + diff).to_double() / grid.to_double()
+    }
+    return whole.to_double() + diff.to_double() / grid.to_double()
+  }
+  num.to_double() / den.to_double() - entry.to_double()
+}
+
+///|
 fn BusSignal::delayed(self : BusSignal, delay : @time.Rational) -> BusSignal {
   match self {
-    Once(f, before, duration) =>
-      match before.checked_add(delay) {
-        Some(next) => Once(f, next, duration)
-        None => Absent
-      }
-    Absent | Const(_) | Continuous(_, _) => self
-    Mapped(map, children) => {
-      let inner = match map {
-        Affine(scale, _) =>
-          match delay.checked_mul(scale) {
-            Some(scaled) => scaled
-            None => return if self.has_once() { Absent } else { self }
-          }
-        MirrorCycles | RotateCycles(_) | Slots(_) => delay
-      }
-      Mapped(map, children.map(child => child.delayed(inner)))
-    }
-    Stack(children) => Stack(children.map(child => child.delayed(delay)))
-    Every(n, plain, transformed) =>
-      Every(n, plain.delayed(delay), transformed.delayed(delay))
-    Product(inner, outer) => Product(inner.delayed(delay), outer.delayed(delay))
-    Merge(presence, left, right) =>
-      Merge(presence, left.delayed(delay), right.delayed(delay))
+    Entered(child, old) => Entered(child, old + delay)
+    _ => if self.has_once() { Entered(self, delay) } else { self }
   }
 }
 

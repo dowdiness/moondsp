@@ -1,5 +1,7 @@
 # ADR-0025: One-shot signals start where their material enters
 
+> **Superseded for compiled scores:** [The Player contract](../technical-reference.md#browser-player-ownership-and-source-updates) measures age from the decision tick for changed Loop members and from occurrence start for Song. Old voices retain their original clocks.
+
 - **Status:** Accepted 2026-11-24
 - **Date:** 2026-11-24
 - **Source:** [Amp thread T-01a20b2e](https://ampcode.com/threads/T-01a20b2e-880d-7665-89be-6641f7c6a852)
@@ -77,13 +79,7 @@ entries unchanged.
 
 - A fade added or changed by a live edit starts where the edit enters. A
   material whose text did not change keeps its fade where it is.
-- Accepting an edit recompiles the buses and onset projection of each
-  delayed material once. In the browser this runs in the AudioWorklet, in
-  the same update command that already parses and lowers the edit and so
-  already allocates there (`player_update_input`, `accept_playback`). A
-  snapshot queued through `queue_playback_snapshot` is reconciled, and so
-  recompiled, at the next `render_block`, where reconciliation already
-  allocated. Settling entries at later blocks does not call it, and reading
-  a bus stays allocation-free: `Once` evaluates like `Continuous`.
+- The compiler worker emits signal routes. At the decision the Player selects
+  preallocated entry ticks; it does not recompile signals in the worklet.
 - A ramp under `every(n, …)` with a delay that is not a multiple of `n`
   selects branches by the unchanged cycle count, as the events do.

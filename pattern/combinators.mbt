@@ -299,24 +299,6 @@ pub fn[A] Pat::euclid(self : Pat[A], rhythm : EuclidRhythm) -> Pat[A] {
 }
 
 ///|
-/// Deterministic per-event pseudo-random in `[0, 1)`. Same `(num, den, seed)`
-/// always produces the same value, so `degrade_by` is reproducible across
-/// queries of the same arc — required for live coding (no audible glitch
-/// when the worklet re-queries a cycle that was already partly scheduled).
-fn hash_unit(num : Int64, den : Int64, seed : Int32) -> Double {
-  let n = num.to_double()
-  let d = den.to_double()
-  let s = seed.to_double()
-  let v = @math.sin(n * 12.9898 + d * 78.233 + s * 37.719) * 43758.5453
-  let frac = v - v.floor()
-  if frac < 0.0 {
-    frac + 1.0
-  } else {
-    frac
-  }
-}
-
-///|
 /// Drop each event with probability `p`. The drop decision is deterministic
 /// per `(event.whole.begin, seed)` so multiple queries of the same arc
 /// produce identical event sets.
@@ -332,6 +314,7 @@ pub fn[A] Pat::degrade_by(
 ) -> Pat[A] {
   guard !(self.body is Silence) else { return self }
   let prob = p.value
+  let threshold = (prob * 9007199254740992.0).ceil().to_uint64()
   let inner = self
   let children = self.transform_children(pattern_member => {
     pattern_member.degrade_by(p, seed~)
@@ -347,7 +330,7 @@ pub fn[A] Pat::degrade_by(
           Some(w) => w.begin
           None => ev.part.begin
         }
-        if hash_unit(key.num, key.den, seed) >= prob {
+        if @degrade.draw(seed, key.num, key.den) >= threshold {
           if write != i {
             out[write] = ev
           }

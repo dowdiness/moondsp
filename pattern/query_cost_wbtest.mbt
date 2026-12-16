@@ -484,7 +484,7 @@ test "BusSignal::eval guards Int64 overflow and cancels before multiplying" {
   let identity_sig = BusSignal::Continuous((t, _) => t, None)
   assert_eq(
     eval_mapped_signal(
-      identity_sig, 1073741824L, 1L, 1L, 1073741824L, 0L, 1L, false,
+      identity_sig, 1073741824L, 1L, 1L, 1073741824L, 0L, 1L, false, 1.0, false,
     ).get(),
     Some(1.0),
   )
