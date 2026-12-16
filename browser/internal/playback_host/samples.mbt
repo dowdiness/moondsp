@@ -11,14 +11,10 @@ pub fn sample_store_init(
   load : (@moondsp.SampleStore, @moondsp.SampleRate) -> Unit raise,
 ) -> Bool {
   guard playback_host.state is NoStore else {
-    ignore(fail_playback("Sample store is already initialized"))
-    return false
+    return fail_playback("Sample store is already initialized")
   }
   let rate = @moondsp.SampleRate(sample_rate) catch {
-    error => {
-      ignore(fail_playback("\{error}"))
-      return false
-    }
+    error => return fail_playback("\{error}")
   }
   let store = try! @moondsp.SampleStore(
     max_entries=SAMPLE_ENTRIES,
@@ -26,10 +22,7 @@ pub fn sample_store_init(
     capacity=ScalarCount(@sample_bank.STORE_SCALARS),
   )
   load(store, rate) catch {
-    error => {
-      ignore(fail_playback("\{error}"))
-      return false
-    }
+    error => return fail_playback("\{error}")
   }
   playback_host.state = Ready(
     samples=store,
