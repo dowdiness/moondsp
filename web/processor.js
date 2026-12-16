@@ -1,27 +1,60 @@
+const PROOF_MODE_IDS = {
+  "compiled-dsp": 0,
+  "compiled-stereo-dsp": 1,
+  "compiled-hot-swap-dsp": 2,
+  "compiled-stereo-hot-swap-dsp": 3,
+  "compiled-topology-edit-dsp": 4,
+  "compiled-stereo-topology-edit-dsp": 5,
+};
+
+const ACTION_MESSAGES = {
+  "queue-hot-swap": {
+    mode: "compiled-hot-swap-dsp",
+    actionId: 0,
+    ack: "hot-swap-queued",
+    error: "DspHotSwap queue_swap failed",
+  },
+  "queue-stereo-hot-swap": {
+    mode: "compiled-stereo-hot-swap-dsp",
+    actionId: 0,
+    ack: "stereo-hot-swap-queued",
+    error: "stereo DspHotSwap queue_swap failed",
+  },
+  "queue-topology-edit": {
+    mode: "compiled-topology-edit-dsp",
+    actionId: 0,
+    ack: "topology-edit-queued",
+    error: "DspTopologyController queue_topology_edit failed",
+  },
+  "queue-topology-delete-edit": {
+    mode: "compiled-topology-edit-dsp",
+    actionId: 1,
+    ack: "topology-edit-queued",
+    error: "DspTopologyController queue_topology_delete_edit failed",
+  },
+  "queue-stereo-topology-edit": {
+    mode: "compiled-stereo-topology-edit-dsp",
+    actionId: 0,
+    ack: "stereo-topology-edit-queued",
+    error: "stereo DspTopologyController queue_topology_edit failed",
+  },
+};
+
 class MoonBitDspProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super();
-    // Initial controls arrive with the node so the first rendered block uses
-    // them; port messages may land after Wasm is ready and blocks have run.
-    this.freq = Number(options?.processorOptions?.initialFreq ?? 440.0);
-    this.gain = Number(options?.processorOptions?.initialGain ?? 0.3);
-    this.pan = Number(options?.processorOptions?.initialPan ?? 0.0);
-    this.delaySamples = Number(options?.processorOptions?.initialDelaySamples ?? 24);
-    this.cutoff = Number(options?.processorOptions?.initialCutoff ?? 1800.0);
+    const opts = options?.processorOptions ?? {};
+    this.freq = Number(opts.initialFreq ?? 440.0);
+    this.gain = Number(opts.initialGain ?? 0.3);
+    this.pan = Number(opts.initialPan ?? 0.0);
+    this.delaySamples = Number(opts.initialDelaySamples ?? 24);
+    this.cutoff = Number(opts.initialCutoff ?? 1800.0);
+    this.requestedMode = opts.mode ?? "compiled-stereo-dsp";
+    this.forceStereoInitFailure = Boolean(opts.forceStereoInitFailure);
+    this.activeMode = null;
     this.ready = false;
     this.initError = null;
     this.wasm = null;
-    this.forceStereoInitFailure = Boolean(options?.processorOptions?.forceStereoInitFailure);
-    this.prefersCompiledHotSwap = Boolean(options?.processorOptions?.useCompiledHotSwap);
-    this.prefersCompiledTopologyEdit = Boolean(options?.processorOptions?.useCompiledTopologyEdit);
-    this.prefersCompiledStereoHotSwap = Boolean(options?.processorOptions?.useCompiledStereoHotSwap);
-    this.prefersCompiledStereoTopologyEdit = Boolean(options?.processorOptions?.useCompiledStereoTopologyEdit);
-    this.usesCompiledHotSwap = false;
-    this.usesCompiledTopologyEdit = false;
-    this.usesCompiledStereoHotSwap = false;
-    this.usesCompiledStereoTopologyEdit = false;
-    this.usesCompiledStereoGraph = false;
-    this.usesCompiledGraph = false;
     this.reportedRuntimeError = false;
     this.telemetryCountdown = 0;
     this.telemetryWarmupBlocks = 16;
@@ -46,75 +79,23 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
         this.delaySamples = Number(data.value);
       } else if (data.type === "set-cutoff") {
         this.cutoff = Number(data.value);
-      } else if (data.type === "queue-hot-swap") {
-        if (this.usesCompiledHotSwap && this.wasm && typeof this.wasm.queue_compiled_hot_swap === "function") {
-          const queued = this.wasm.queue_compiled_hot_swap();
-          if (queued) {
+      } else if (data.type in ACTION_MESSAGES) {
+        const spec = ACTION_MESSAGES[data.type];
+        if (this.activeMode === spec.mode && this.wasm) {
+          if (this.wasm.proof_action(spec.actionId)) {
             this.forceTelemetryBlocks = 2;
             this.port.postMessage({
-              type: "hot-swap-queued",
+              type: spec.ack,
               telemetrySequence: this.telemetrySequence,
             });
           } else {
-            this.postBrowserError("DspHotSwap queue_swap failed");
-          }
-        }
-      } else if (data.type === "queue-stereo-hot-swap") {
-        if (this.usesCompiledStereoHotSwap && this.wasm && typeof this.wasm.queue_compiled_stereo_hot_swap === "function") {
-          const queued = this.wasm.queue_compiled_stereo_hot_swap();
-          if (queued) {
-            this.forceTelemetryBlocks = 2;
-            this.port.postMessage({
-              type: "stereo-hot-swap-queued",
-              telemetrySequence: this.telemetrySequence,
-            });
-          } else {
-            this.postBrowserError("stereo DspHotSwap queue_swap failed");
-          }
-        }
-      } else if (data.type === "queue-stereo-topology-edit") {
-        if (this.usesCompiledStereoTopologyEdit && this.wasm && typeof this.wasm.queue_compiled_stereo_topology_edit === "function") {
-          const queued = this.wasm.queue_compiled_stereo_topology_edit();
-          if (queued) {
-            this.forceTelemetryBlocks = 2;
-            this.port.postMessage({
-              type: "stereo-topology-edit-queued",
-              telemetrySequence: this.telemetrySequence,
-            });
-          } else {
-            this.postBrowserError("stereo DspTopologyController queue_topology_edit failed");
-          }
-        }
-      } else if (data.type === "queue-topology-edit") {
-        if (this.usesCompiledTopologyEdit && this.wasm && typeof this.wasm.queue_compiled_topology_edit === "function") {
-          const queued = this.wasm.queue_compiled_topology_edit();
-          if (queued) {
-            this.forceTelemetryBlocks = 2;
-            this.port.postMessage({
-              type: "topology-edit-queued",
-              telemetrySequence: this.telemetrySequence,
-            });
-          } else {
-            this.postBrowserError("DspTopologyController queue_topology_edit failed");
-          }
-        }
-      } else if (data.type === "queue-topology-delete-edit") {
-        if (this.usesCompiledTopologyEdit && this.wasm && typeof this.wasm.queue_compiled_topology_delete_edit === "function") {
-          const queued = this.wasm.queue_compiled_topology_delete_edit();
-          if (queued) {
-            this.forceTelemetryBlocks = 2;
-            this.port.postMessage({
-              type: "topology-edit-queued",
-              telemetrySequence: this.telemetrySequence,
-            });
-          } else {
-            this.postBrowserError("DspTopologyController queue_topology_delete_edit failed");
+            this.postProofError(spec.error);
           }
         }
       }
     };
 
-    const wasmModule = options?.processorOptions?.wasmModule;
+    const wasmModule = opts.wasmModule;
     if (wasmModule) {
       this.initWasm(wasmModule);
     } else {
@@ -138,161 +119,34 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
 
       const instance = await WebAssembly.instantiate(wasmModule, importObject);
       this.wasm = instance.exports;
-
-      if (typeof this.wasm.reset_phase === "function") {
-        this.wasm.reset_phase();
-      }
-      if (this.forceStereoInitFailure && typeof this.wasm.set_force_stereo_init_failure === "function") {
+      this.wasm.proof_reset();
+      if (this.forceStereoInitFailure) {
         this.wasm.set_force_stereo_init_failure(true);
       }
 
-      const supportsCompiledStereoGraph =
-        typeof this.wasm.init_compiled_stereo_graph === "function" &&
-        typeof this.wasm.process_compiled_stereo_block === "function" &&
-        typeof this.wasm.compiled_stereo_left_sample === "function" &&
-        typeof this.wasm.compiled_stereo_right_sample === "function";
-
-      const supportsCompiledStereoHotSwap =
-        typeof this.wasm.init_compiled_stereo_hot_swap_graph === "function" &&
-        typeof this.wasm.queue_compiled_stereo_hot_swap === "function" &&
-        typeof this.wasm.process_compiled_stereo_hot_swap_block === "function" &&
-        typeof this.wasm.compiled_stereo_hot_swap_left_sample === "function" &&
-        typeof this.wasm.compiled_stereo_hot_swap_right_sample === "function";
-
-      const supportsCompiledStereoTopologyEdit =
-        typeof this.wasm.init_compiled_stereo_topology_edit_graph === "function" &&
-        typeof this.wasm.queue_compiled_stereo_topology_edit === "function" &&
-        typeof this.wasm.process_compiled_stereo_topology_edit_block === "function" &&
-        typeof this.wasm.compiled_stereo_topology_edit_left_sample === "function" &&
-        typeof this.wasm.compiled_stereo_topology_edit_right_sample === "function";
-
-      const supportsCompiledHotSwap =
-        typeof this.wasm.init_compiled_hot_swap_graph === "function" &&
-        typeof this.wasm.queue_compiled_hot_swap === "function" &&
-        typeof this.wasm.process_compiled_hot_swap_block === "function" &&
-        typeof this.wasm.compiled_hot_swap_output_sample === "function";
-
-      const supportsCompiledTopologyEdit =
-        typeof this.wasm.init_compiled_topology_edit_graph === "function" &&
-        typeof this.wasm.queue_compiled_topology_edit === "function" &&
-        typeof this.wasm.queue_compiled_topology_delete_edit === "function" &&
-        typeof this.wasm.process_compiled_topology_edit_block === "function" &&
-        typeof this.wasm.compiled_topology_edit_output_sample === "function";
-
-      const supportsCompiledGraph =
-        typeof this.wasm.init_compiled_graph === "function" &&
-        typeof this.wasm.process_compiled_block === "function" &&
-        typeof this.wasm.compiled_output_sample === "function";
-
-      this.usesCompiledHotSwap = false;
-      this.usesCompiledTopologyEdit = false;
-      this.usesCompiledStereoHotSwap = false;
-      this.usesCompiledStereoTopologyEdit = false;
-      this.usesCompiledStereoGraph = false;
-      this.usesCompiledGraph = false;
-
-      if (this.prefersCompiledHotSwap && supportsCompiledHotSwap) {
-        const initialized = this.wasm.init_compiled_hot_swap_graph(sampleRate, 128);
-        if (initialized) {
-          this.usesCompiledHotSwap = true;
-        }
+      const modeId = PROOF_MODE_IDS[this.requestedMode];
+      if (modeId === undefined) {
+        throw new Error(`Unsupported proof mode: ${this.requestedMode}`);
       }
 
-      if (
-        !this.usesCompiledHotSwap &&
-        this.prefersCompiledTopologyEdit &&
-        supportsCompiledTopologyEdit
+      if (this.wasm.proof_init(modeId, sampleRate, 128)) {
+        this.activeMode = this.requestedMode;
+      } else if (
+        this.requestedMode === "compiled-stereo-dsp" &&
+        this.wasm.proof_init(PROOF_MODE_IDS["compiled-dsp"], sampleRate, 128)
       ) {
-        const initialized = this.wasm.init_compiled_topology_edit_graph(sampleRate, 128);
-        if (initialized) {
-          this.usesCompiledTopologyEdit = true;
-        }
-      }
-
-      if (
-        !this.usesCompiledHotSwap &&
-        !this.usesCompiledTopologyEdit &&
-        this.prefersCompiledStereoTopologyEdit &&
-        supportsCompiledStereoTopologyEdit
-      ) {
-        const initialized = this.wasm.init_compiled_stereo_topology_edit_graph(sampleRate, 128);
-        if (initialized) {
-          this.usesCompiledStereoTopologyEdit = true;
-        }
-      }
-
-      if (
-        !this.usesCompiledHotSwap &&
-        !this.usesCompiledTopologyEdit &&
-        !this.usesCompiledStereoTopologyEdit &&
-        this.prefersCompiledStereoHotSwap &&
-        supportsCompiledStereoHotSwap
-      ) {
-        const initialized = this.wasm.init_compiled_stereo_hot_swap_graph(sampleRate, 128);
-        if (initialized) {
-          this.usesCompiledStereoHotSwap = true;
-        }
-      }
-
-      if (!this.usesCompiledHotSwap && !this.usesCompiledTopologyEdit && !this.usesCompiledStereoTopologyEdit && !this.usesCompiledStereoHotSwap && supportsCompiledStereoGraph) {
-        const initialized = this.wasm.init_compiled_stereo_graph(sampleRate, 128);
-        if (initialized) {
-          this.usesCompiledStereoGraph = true;
-        }
-      }
-
-      if (
-        !this.usesCompiledHotSwap &&
-        !this.usesCompiledTopologyEdit &&
-        !this.usesCompiledStereoTopologyEdit &&
-        !this.usesCompiledStereoHotSwap &&
-        !this.usesCompiledStereoGraph &&
-        supportsCompiledGraph
-      ) {
-        const initialized = this.wasm.init_compiled_graph(sampleRate, 128);
-        if (initialized) {
-          this.usesCompiledGraph = true;
-        }
-      }
-
-      if (
-        !this.usesCompiledHotSwap &&
-        !this.usesCompiledTopologyEdit &&
-        !this.usesCompiledStereoTopologyEdit &&
-        !this.usesCompiledStereoHotSwap &&
-        !this.usesCompiledStereoGraph &&
-        !this.usesCompiledGraph
-      ) {
-        if (
-          supportsCompiledHotSwap ||
-          supportsCompiledTopologyEdit ||
-          supportsCompiledStereoTopologyEdit ||
-          supportsCompiledStereoHotSwap ||
-          supportsCompiledStereoGraph ||
-          supportsCompiledGraph
-        ) {
-          throw new Error(
-            this.browserErrorMessage("Compiled browser graph failed to initialize"),
-          );
-        }
-        throw new Error("No supported compiled browser DSP exports found");
+        this.activeMode = "compiled-dsp";
+      } else {
+        throw new Error(
+          this.proofErrorMessage("Compiled browser graph failed to initialize"),
+        );
       }
 
       this.ready = true;
       this.port.postMessage({
         type: "ready",
         exports: Object.keys(this.wasm),
-        mode: this.usesCompiledHotSwap
-          ? "compiled-hot-swap-dsp"
-          : this.usesCompiledTopologyEdit
-            ? "compiled-topology-edit-dsp"
-          : this.usesCompiledStereoTopologyEdit
-            ? "compiled-stereo-topology-edit-dsp"
-          : this.usesCompiledStereoHotSwap
-            ? "compiled-stereo-hot-swap-dsp"
-          : this.usesCompiledStereoGraph
-          ? "compiled-stereo-dsp"
-          : "compiled-dsp",
+        mode: this.activeMode,
       });
     } catch (error) {
       this.initError = error instanceof Error ? error.message : String(error);
@@ -310,173 +164,31 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
     const right = output[1];
 
     if (!this.ready || !this.wasm) {
-      left.fill(0);
+      this.fillSilence(left, right);
+      return true;
+    }
+
+    const processed = this.wasm.proof_process(
+      this.freq,
+      this.gain,
+      this.pan,
+      this.delaySamples,
+      this.cutoff,
+    );
+    if (!processed) {
+      this.fillSilence(left, right);
+      this.reportRuntimeFailure("Browser proof block processing failed");
+      return true;
+    }
+
+    for (let index = 0; index < left.length; index += 1) {
+      left[index] = this.wasm.proof_left_sample(index);
       if (right) {
-        right.fill(0);
+        right[index] = this.wasm.proof_right_sample(index);
       }
-      // Reserve first-block telemetry for the first initialized DSP render.
-      return true;
     }
 
-    if (this.usesCompiledHotSwap) {
-      const processed = this.wasm.process_compiled_hot_swap_block(
-        sampleRate,
-        left.length,
-      );
-      if (!processed) {
-        this.fillSilence(left, right);
-        this.reportRuntimeFailure("DspHotSwap browser block processing failed");
-        return true;
-      }
-
-      for (let index = 0; index < left.length; index += 1) {
-        const sample = this.wasm.compiled_hot_swap_output_sample(index);
-        left[index] = sample;
-        if (right) {
-          right[index] = sample;
-        }
-      }
-
-      this.reportBlockTelemetry(left, right);
-      return true;
-    }
-
-    if (this.usesCompiledTopologyEdit) {
-      if (typeof this.wasm.set_compiled_topology_edit_gain === "function") {
-        const updated = this.wasm.set_compiled_topology_edit_gain(this.gain);
-        if (!updated) {
-          this.fillSilence(left, right);
-          this.reportRuntimeFailure("DspTopologyController browser control update failed");
-          return true;
-        }
-      }
-      const processed = this.wasm.process_compiled_topology_edit_block(
-        sampleRate,
-        left.length,
-      );
-      if (!processed) {
-        this.fillSilence(left, right);
-        this.reportRuntimeFailure("DspTopologyController browser block processing failed");
-        return true;
-      }
-
-      for (let index = 0; index < left.length; index += 1) {
-        const sample = this.wasm.compiled_topology_edit_output_sample(index);
-        left[index] = sample;
-        if (right) {
-          right[index] = sample;
-        }
-      }
-
-      this.reportBlockTelemetry(left, right);
-      return true;
-    }
-
-    if (this.usesCompiledStereoTopologyEdit) {
-      if (typeof this.wasm.set_compiled_stereo_topology_edit_level === "function") {
-        const updated = this.wasm.set_compiled_stereo_topology_edit_level(this.gain);
-        if (!updated) {
-          this.fillSilence(left, right);
-          this.reportRuntimeFailure("stereo DspTopologyController browser control update failed");
-          return true;
-        }
-      }
-      const processed = this.wasm.process_compiled_stereo_topology_edit_block(
-        sampleRate,
-        left.length,
-      );
-      if (!processed) {
-        this.fillSilence(left, right);
-        this.reportRuntimeFailure("stereo DspTopologyController browser block processing failed");
-        return true;
-      }
-
-      for (let index = 0; index < left.length; index += 1) {
-        left[index] = this.wasm.compiled_stereo_topology_edit_left_sample(index);
-        if (right) {
-          right[index] = this.wasm.compiled_stereo_topology_edit_right_sample(index);
-        }
-      }
-
-      this.reportBlockTelemetry(left, right);
-      return true;
-    }
-
-    if (this.usesCompiledStereoHotSwap) {
-      const processed = this.wasm.process_compiled_stereo_hot_swap_block(
-        sampleRate,
-        left.length,
-      );
-      if (!processed) {
-        this.fillSilence(left, right);
-        this.reportRuntimeFailure("stereo DspHotSwap browser block processing failed");
-        return true;
-      }
-
-      for (let index = 0; index < left.length; index += 1) {
-        left[index] = this.wasm.compiled_stereo_hot_swap_left_sample(index);
-        if (right) {
-          right[index] = this.wasm.compiled_stereo_hot_swap_right_sample(index);
-        }
-      }
-
-      this.reportBlockTelemetry(left, right);
-      return true;
-    }
-
-    if (this.usesCompiledStereoGraph) {
-      const processed = this.wasm.process_compiled_stereo_block(
-        this.freq,
-        this.gain,
-        this.pan,
-        this.delaySamples,
-        this.cutoff,
-        sampleRate,
-        left.length,
-      );
-      if (!processed) {
-        this.fillSilence(left, right);
-        this.reportRuntimeFailure("stereo Dsp browser block processing failed");
-        return true;
-      }
-
-      for (let index = 0; index < left.length; index += 1) {
-        left[index] = this.wasm.compiled_stereo_left_sample(index);
-        if (right) {
-          right[index] = this.wasm.compiled_stereo_right_sample(index);
-        }
-      }
-
-      this.reportBlockTelemetry(left, right);
-      return true;
-    }
-
-    if (this.usesCompiledGraph) {
-      const processed = this.wasm.process_compiled_block(
-        this.freq,
-        this.gain,
-        sampleRate,
-        left.length,
-      );
-      if (!processed) {
-        this.fillSilence(left, right);
-        this.reportRuntimeFailure("Dsp browser block processing failed");
-        return true;
-      }
-
-      for (let index = 0; index < left.length; index += 1) {
-        const sample = this.wasm.compiled_output_sample(index);
-        left[index] = sample;
-        if (right) {
-          right[index] = sample;
-        }
-      }
-
-      this.reportBlockTelemetry(left, right);
-      return true;
-    }
-
-    this.fillSilence(left, right);
+    this.reportBlockTelemetry(left, right);
     return true;
   }
 
@@ -487,15 +199,13 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
     }
   }
 
-  parseErrorMessage(lengthExport, charExport, fallback) {
-    if (this.wasm &&
-        typeof this.wasm[lengthExport] === "function" &&
-        typeof this.wasm[charExport] === "function") {
-      const len = this.wasm[lengthExport]();
+  proofErrorMessage(fallback) {
+    if (this.wasm) {
+      const len = this.wasm.proof_error_length();
       if (len > 0) {
         const codes = new Array(len);
-        for (let i = 0; i < len; i++) {
-          codes[i] = this.wasm[charExport](i);
+        for (let i = 0; i < len; i += 1) {
+          codes[i] = this.wasm.proof_error_char(i);
         }
         return String.fromCharCode(...codes);
       }
@@ -503,26 +213,11 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
     return fallback;
   }
 
-  browserErrorCode() {
-    if (this.wasm && typeof this.wasm.get_browser_error_code === "function") {
-      return this.wasm.get_browser_error_code();
-    }
-    return 0;
-  }
-
-  browserErrorMessage(fallback) {
-    return this.parseErrorMessage(
-      "get_browser_error_length",
-      "get_browser_error_char",
-      fallback,
-    );
-  }
-
-  postBrowserError(fallback) {
-    const code = this.browserErrorCode();
+  postProofError(fallback) {
+    const code = this.wasm ? this.wasm.proof_error_code() : 0;
     this.port.postMessage({
       type: "error",
-      message: this.browserErrorMessage(fallback),
+      message: this.proofErrorMessage(fallback),
       code,
     });
   }
@@ -530,7 +225,7 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
   reportRuntimeFailure(fallback) {
     if (!this.reportedRuntimeError) {
       this.reportedRuntimeError = true;
-      this.postBrowserError(fallback);
+      this.postProofError(fallback);
     }
   }
 

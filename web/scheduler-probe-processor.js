@@ -18,8 +18,6 @@ const SCHEDULER_PROBE_REQUIRED_EXPORTS = [
   'player_restart_input',
   'get_playback_error_length',
   'get_playback_error_char',
-  'get_browser_error_length',
-  'get_browser_error_char',
   'set_scheduler_bpm',
   'set_scheduler_gain',
 ];
@@ -385,7 +383,7 @@ class MoonDspSchedulerProbeProcessor extends AudioWorkletProcessor {
   }
 
   browserErrorMessage(fallback) {
-    return this.stringFromCharExports('get_browser_error_length', 'get_browser_error_char', fallback);
+    return this.stringFromCharExports('get_playback_error_length', 'get_playback_error_char', fallback);
   }
 
   stringFromCharExports(lengthExport, charExport, fallback) {

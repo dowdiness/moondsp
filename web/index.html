@@ -803,10 +803,15 @@
             initialPan: Number(panSlider.value) / 100,
             initialDelaySamples: Number(delaySlider.value),
             initialCutoff: Number(cutoffSlider.value),
-            useCompiledHotSwap,
-            useCompiledTopologyEdit,
-            useCompiledStereoHotSwap,
-            useCompiledStereoTopologyEdit,
+            mode: useCompiledHotSwap
+              ? "compiled-hot-swap-dsp"
+              : useCompiledTopologyEdit
+                ? "compiled-topology-edit-dsp"
+                : useCompiledStereoTopologyEdit
+                  ? "compiled-stereo-topology-edit-dsp"
+                  : useCompiledStereoHotSwap
+                    ? "compiled-stereo-hot-swap-dsp"
+                    : "compiled-stereo-dsp",
           },
           numberOfInputs: 0,
           numberOfOutputs: 1,
