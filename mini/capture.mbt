@@ -49,6 +49,9 @@ pub fn capture_pattern(
     let layer = culprit_layer(doc, source.layers, detail.metric, width)
     raise InvalidSource(OverLimit(PatternExpansion({ ..detail, layer, })))
   }
+  source.construction.require_lowerable() catch {
+    problem => raise InvalidSource(problem)
+  }
   let snapshot = doc.lower() catch {
     error => raise InvalidSource(lowering(error))
   }

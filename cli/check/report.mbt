@@ -23,6 +23,8 @@ fn limit_name(limit : @mini.SourceLimit) -> String {
   match limit {
     Length => "length"
     Nesting(_) => "nesting"
+    ConstructionWork(_) => "construction-work"
+    ScoreCapacity(_) => "score-capacity"
     PatternExpansion(_) => "pattern-expansion"
     ArrangementExpansion(_) => "arrangement-expansion"
     EntryPeriod => "entry-period"
@@ -79,6 +81,14 @@ fn Problem::to_json(self : Problem) -> Json {
         "at": Json::number(position.at.to_double()),
         "line": Json::number(position.line.to_double()),
         "column": Json::number(position.column.to_double()),
+        "message": message,
+      }
+    OverLimit(ConstructionWork(at) as limit)
+    | OverLimit(ScoreCapacity(at) as limit) =>
+      {
+        "kind": "over-limit",
+        "limit": Json::string(limit_name(limit)),
+        "at": Json::number(at.to_double()),
         "message": message,
       }
     OverLimit(Nesting(depth) as limit) =>

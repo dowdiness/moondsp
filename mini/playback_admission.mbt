@@ -11,7 +11,7 @@ pub const MAX_EVENTS_PER_QUERY : Int32 = 256
 
 ///|
 /// Query calls nested in one another.
-const PLAYBACK_DEPTH_LIMIT : Int32 = 64
+const PLAYBACK_DEPTH_LIMIT : Int32 = @build.DEPTH_LIMIT
 
 ///|
 /// How far exact times may grow before their 64-bit parts could overflow.
@@ -147,21 +147,6 @@ fn query_excess(
     section,
   )
   worst.map(pair => pair.1)
-}
-
-///|
-/// Whether one query of what `cost` bounds can run within a block: its work,
-/// call depth and exact-time growth fit. How many events it may return is
-/// up to whoever reads them.
-fn query_affordable(cost : @pattern.QueryCost) -> Bool {
-  query_excess(cost) is None
-}
-
-///|
-/// Whether `doc` can be lowered without exponential expansion or excessive
-/// recursion depth.
-fn doc_lowerable(doc : ScoreDoc) -> Bool {
-  query_affordable(doc.query_cost(0.0))
 }
 
 ///|

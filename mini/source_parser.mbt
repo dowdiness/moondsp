@@ -1,11 +1,22 @@
 ///|
-/// The source accepted by the player, after pattern bindings and declarations
-/// have been separated from the playable body. Nothing is lowered yet, so
-/// admission can cost every document first.
-priv enum PlayBody {
-  Pattern(ScoreDoc)
-  /// The song, its sections still documents, and whether it repeats.
-  Arrangement(@song.Song[ScoreDoc], Bool)
+/// The same layout refers to indexed roots during resolution and documents
+/// during query costing.
+priv enum PlayBody[A] {
+  Pattern(A)
+  Arrangement(@song.Song[A], Bool)
+}
+
+///|
+priv struct ResolvedScore {
+  expressions : Array[ResolvedMiniExpr]
+  body : PlayBody[ExprId]
+  construction : Construction
+  bpm : Double
+  delay : DelayConfig
+  master : MasterConfig
+  outline : Array[PartOutline]
+  solo_sources : SoloSources?
+  warnings : Array[SourceWarning]
 }
 
 ///|
@@ -105,7 +116,8 @@ pub fn MasterConfig::is_transparent(self : MasterConfig) -> Bool {
 ///|
 priv struct PlaySource {
   catalog : @sound.Catalog
-  body : PlayBody
+  body : PlayBody[ScoreDoc]
+  construction : Construction
   bpm : Double
   delay : DelayConfig
   master : MasterConfig
@@ -116,7 +128,7 @@ priv struct PlaySource {
 }
 
 ///|
-fn PlaySource::body(self : PlaySource) -> PlayBody {
+fn PlaySource::body(self : PlaySource) -> PlayBody[ScoreDoc] {
   self.body
 }
 
@@ -289,6 +301,36 @@ fn parse_source(
   origins? : SourceMap,
   catalog~ : @sound.Catalog,
 ) -> PlaySource raise SourceProblem {
+  let score = resolve_score(input, origins?, catalog~)
+  let builder = MiniDocBuilder::with_origins(
+    origins.map(map => map.resolve_origins(score.expressions)),
+  )
+  builder.build_expressions(score.expressions, score.body)
+  let body : PlayBody[ScoreDoc] = match score.body {
+    Pattern(root) => Pattern(builder.expression_docs[root.0])
+    Arrangement(song, repeat) =>
+      Arrangement(song.map(id => builder.expression_docs[id.0]), repeat)
+  }
+  {
+    catalog,
+    body,
+    construction: score.construction,
+    bpm: score.bpm,
+    delay: score.delay,
+    master: score.master,
+    outline: score.outline,
+    solo_sources: score.solo_sources,
+    warnings: score.warnings,
+    layers: builder.layers,
+  }
+}
+
+///|
+fn resolve_score(
+  input : String,
+  origins? : SourceMap,
+  catalog~ : @sound.Catalog,
+) -> ResolvedScore raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
   guard input.length() <= DRAFT_SOURCE_LIMIT else { raise OverLimit(Length) }
   let solo_sources = match origins {
@@ -301,17 +343,13 @@ fn parse_source(
     _ => None
   }
   let parser = Parser(input, solo_sources?, catalog~)
-  let builder = match origins {
-    Some(map) => MiniDocBuilder::with_origins(map)
-    None => MiniDocBuilder()
-  }
   // Top-level `bpm(...)`, `delay(...)`, and `master(...)` declarations.
   let mut authored_bpm : (Int32, Double)? = None
   let mut authored_delay : (Int32, DelayConfig)? = None
   let mut authored_master : (Int32, MasterConfig)? = None
   // Where `song(` opens the body, when it does.
   let song_at : Int32? = while true {
-    parser.parse_bindings(builder)
+    parser.parse_bindings()
     parser.skip_whitespace()
     let at = parser.pos
     match parser.read_call(Declaration::parse) {
@@ -343,43 +381,28 @@ fn parse_source(
     None
   }
   let body_at = parser.pos
-  if song_at is Some(song_at) {
-    let (parsed, repeating, bpm) = parser.parse_play_song(
-      song_at, builder, authored_bpm,
-    )
-    {
-      body: Arrangement(parsed.song, repeating),
-      bpm,
-      delay: authored_delay
-      .map(declared => declared.1)
-      .unwrap_or(DelayConfig::default()),
-      master: authored_master
-      .map(declared => declared.1)
-      .unwrap_or(MasterConfig::default()),
-      outline: parsed.outline,
-      catalog,
-      solo_sources,
-      warnings: parser.warnings,
-      layers: builder.layers,
-    }
+  let (body, bpm, outline) = if song_at is Some(song_at) {
+    let (parsed, repeating, bpm) = parser.parse_play_song(song_at, authored_bpm)
+    (PlayBody::Arrangement(parsed.song, repeating), bpm, parsed.outline)
   } else {
     guard !parser.at_end() else { raise Mistake(body_at, "empty input") }
-    let doc = parser.parse_doc_layers(builder)
-    {
-      body: Pattern(doc),
-      bpm: authored_bpm.map(declared => declared.1).unwrap_or(DEFAULT_BPM),
-      delay: authored_delay
-      .map(declared => declared.1)
-      .unwrap_or(DelayConfig::default()),
-      master: authored_master
-      .map(declared => declared.1)
-      .unwrap_or(MasterConfig::default()),
-      outline: [],
-      catalog,
-      solo_sources,
-      warnings: parser.warnings,
-      layers: builder.layers,
-    }
+    let bpm = authored_bpm.map(declared => declared.1).unwrap_or(DEFAULT_BPM)
+    (PlayBody::Pattern(parser.resolve_layers()), bpm, [])
+  }
+  {
+    expressions: parser.expressions,
+    body,
+    bpm,
+    outline,
+    solo_sources,
+    construction: parser.construction,
+    delay: authored_delay
+    .map(declared => declared.1)
+    .unwrap_or(DelayConfig::default()),
+    master: authored_master
+    .map(declared => declared.1)
+    .unwrap_or(MasterConfig::default()),
+    warnings: parser.warnings,
   }
 }
 
@@ -389,10 +412,9 @@ fn parse_source(
 fn Parser::parse_play_song(
   self : Parser,
   song_at : Int32,
-  builder : MiniDocBuilder,
   authored_bpm : (Int32, Double)?,
-) -> (ParsedSong[ScoreDoc], Bool, Double) raise SourceProblem {
-  let parsed = self.parse_song_body(song_at, builder)
+) -> (ParsedSong[ExprId], Bool, Double) raise SourceProblem {
+  let parsed = self.parse_song_body(song_at)
   self.skip_whitespace()
   let repeating = if !self.at_end() && self.input[self.pos] == '.' {
     self.pos += 1

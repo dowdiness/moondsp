@@ -67,7 +67,7 @@ test "edits, playback admission and wire validation resolve the same project ato
   guard @mini.PlaybackInput::decode_wire(wire, catalog~) is Ok(decoded) else {
     fail("project source map should validate")
   }
-  ignore(decoded.playable_within(window))
+  assert_true(draft.check_playback_within(window) is Ok(_))
   let arc = cycle_span(0, 1)
   let hit = wire_test_snapshot(decoded).query(arc)[0]
   assert_true(draft.locate_origin(hit.origin()) is Located(_, _))

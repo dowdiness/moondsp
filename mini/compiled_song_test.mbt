@@ -38,6 +38,22 @@ test "compiled song respects section boundaries differing periods and finite end
   ])
   assert_eq(events[2].part.end_, @time.Rational::from_int(3))
   assert_eq(events[3].part.end_, @time.Rational::from_int(5))
+  let clipped = song_events(song, song_span(5L, 2L, 10L, 3L))
+  assert_eq(clipped.map(e => pitch_of(e.value)), [
+    Some(60.0),
+    Some(74.0),
+    Some(67.0),
+  ])
+  assert_eq(clipped.map(e => e.whole.unwrap()), [
+    cycle_span(0, 3),
+    cycle_span(2, 4),
+    cycle_span(3, 5),
+  ])
+  assert_eq(clipped.map(e => e.part), [
+    song_span(5L, 2L, 3L, 1L),
+    song_span(5L, 2L, 3L, 1L),
+    song_span(3L, 1L, 10L, 3L),
+  ])
   assert_eq(song_events(song, cycle_span(5, 6)).length(), 0)
   assert_eq(song.duration(), @time.Rational::from_int(5))
 }

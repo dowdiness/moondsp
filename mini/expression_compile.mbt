@@ -1,126 +1,13 @@
 ///|
-priv struct VoicingPlanConfig {
-  range : @harmony.PitchRange?
-  spacing : @harmony.Spacing?
-  top : @harmony.TopConstraint?
-  bass : @harmony.BassConstraint?
-  voice_lead : @harmony.VoiceLeadingMode?
-}
+priv struct ExprId(Int32)
 
 ///|
-fn VoicingPlanConfig::empty() -> VoicingPlanConfig {
-  { range: None, spacing: None, top: None, bass: None, voice_lead: None, }
-}
+/// A receiver of `.s` cannot contain a drum, even through an alias or stack.
+priv struct NoteExpr(ExprId)
 
 ///|
-fn VoicingPlanConfig::is_empty(self : VoicingPlanConfig) -> Bool {
-  self.range is None &&
-  self.spacing is None &&
-  self.top is None &&
-  self.bass is None &&
-  self.voice_lead is None
-}
-
-///|
-fn VoicingPlanConfig::has(
-  self : VoicingPlanConfig,
-  chord_method : ChordMethod,
-) -> Bool {
-  match chord_method {
-    Range => self.range is Some(_)
-    Spacing => self.spacing is Some(_)
-    Top => self.top is Some(_)
-    Bass => self.bass is Some(_)
-    VoiceLead => self.voice_lead is Some(_)
-  }
-}
-
-///|
-fn MiniChordOp::chord_method(self : MiniChordOp) -> ChordMethod {
-  match self {
-    Range(_) => Range
-    Spacing(_) => Spacing
-    Top(_) => Top
-    Bass(_) => Bass
-    VoiceLead(_) => VoiceLead
-  }
-}
-
-///|
-fn MiniChordOp::method_name(self : MiniChordOp) -> String {
-  self.chord_method().name()
-}
-
-///|
-fn VoicingPlanConfig::with_op(
-  self : VoicingPlanConfig,
-  op : MiniChordOp,
-  method_at : Int32,
-) -> VoicingPlanConfig raise SourceProblem {
-  match op {
-    Range(range) => {
-      guard self.range is None else {
-        raise Mistake(method_at, "duplicate .range() on chord progression")
-      }
-      { ..self, range: Some(range), }
-    }
-    Spacing(spacing) => {
-      guard self.spacing is None else {
-        raise Mistake(method_at, "duplicate .spacing() on chord progression")
-      }
-      { ..self, spacing: Some(spacing), }
-    }
-    Top(top) => {
-      guard self.top is None else {
-        raise Mistake(method_at, "duplicate .top() on chord progression")
-      }
-      { ..self, top: Some(top), }
-    }
-    Bass(bass) => {
-      guard self.bass is None else {
-        raise Mistake(method_at, "duplicate .bass() on chord progression")
-      }
-      { ..self, bass: Some(bass), }
-    }
-    VoiceLead(mode) => {
-      guard self.voice_lead is None else {
-        raise Mistake(method_at, "duplicate .voiceLead() on chord progression")
-      }
-      { ..self, voice_lead: Some(mode), }
-    }
-  }
-}
-
-///|
-priv struct BindingRef {
-  name : String
-  ref_span : MiniSpan
-  def_span : MiniSpan
-}
-
-///|
-/// A chord progression whose harmonic identity is preserved before voicing
-/// selection and lowering to `ScoreDoc`.
-priv struct HarmonicProgression {
-  notation : NotationSyntax[ChordName]
-  config : VoicingPlanConfig
-  /// Accumulated `let` references from innermost to outermost.
-  binding_refs : Array[BindingRef]
-  /// Memoized realized notation shared across references with identical config.
-  realized : Ref[NotationSyntax[VoicedChord]?]
-}
-
-///|
-/// Compile-time authoring value: either an unrealized harmonic progression
-/// or a compiled `Score`.
-priv enum AuthoringValue {
-  Harmony(HarmonicProgression)
-  Compiled(Score)
-}
-
-///|
-priv struct MiniDefinition {
-  body : AuthoringValue
+priv struct MiniDefinition[A] {
+  body : A
   name_span : MiniSpan
 }
 
@@ -128,20 +15,34 @@ priv struct MiniDefinition {
 priv struct ResolvedMiniExpr {
   span : MiniSpan
   node : ResolvedMiniExprNode
+  visits : Int32
+  has_hits : Bool
 }
 
 ///|
 priv enum ResolvedMiniExprNode {
   Sounds(NotationSyntax[SoundName])
   Notes(NotationSyntax[Pitch])
-  Chords(NotationSyntax[ChordName])
+  Chords(NotationSyntax[VoicedChord])
   Silence
-  Stack(Array[ResolvedMiniExpr])
-  Reference(String, MiniDefinition)
-  Apply(ResolvedMiniExpr, MiniTransform[ControlValue, NotationSyntax[Int32]])
-  ChordOp(ResolvedMiniExpr, MiniChordOp, Int32)
-  /// The instruments of `.s`, and where its argument is written.
-  Instruments(ResolvedMiniExpr, NotationSyntax[VoiceName], Int32)
+  Stack(Array[ExprId])
+  Reference(String, MiniDefinition[ExprId])
+  Apply(ExprId, ResolvedTransform)
+  Instruments(NoteExpr, NotationSyntax[VoiceName])
+}
+
+///|
+priv enum ResolvedTransform {
+  Fast(@pattern.TimeScale)
+  Slow(@pattern.TimeScale)
+  Rev
+  Iter(@time.CycleCount)
+  Ply(@pattern.PlyCount)
+  Degrade(@pattern.Probability)
+  Control(@control.Control, ControlValue)
+  Slice(Int32, NotationSyntax[Int32])
+  Every(@time.CycleCount, ExprId)
+  Jux(ExprId)
 }
 
 ///|
@@ -268,7 +169,7 @@ fn QuotedNotation::unquoted_signal_span(
     key.admits(signal.high) else {
     return None
   }
-  Some(signal.span)
+  signal.span
 }
 
 ///|
@@ -328,33 +229,79 @@ fn ControlArgument::read(
 }
 
 ///|
-fn read_transform_controls(
-  transform : MiniTransform[ControlArgument, QuotedNotation],
-  warnings : Array[SourceWarning],
-) -> MiniTransform[ControlValue, NotationSyntax[Int32]] raise SourceProblem {
-  match transform {
+fn Parser::append_expression(
+  self : Parser,
+  span : MiniSpan,
+  node : ResolvedMiniExprNode,
+) -> ExprId {
+  let visits = self.expanded_visits(node)
+  let has_hits = match node {
+    Sounds(_) => true
+    Notes(_) | Chords(_) | Silence | Instruments(_, _) => false
+    Stack(children) =>
+      children.iter().any(id => self.expressions[id.0].has_hits)
+    Reference(_, definition) => self.expressions[definition.body.0].has_hits
+    Apply(child, _) => self.expressions[child.0].has_hits
+  }
+  let id = ExprId(self.expressions.length())
+  self.expressions.push({ span, node, visits, has_hits, })
+  id
+}
+
+///|
+fn Parser::resolve_transform(
+  self : Parser,
+  span : MiniSpan,
+  child : ExprId,
+  transform : MiniTransform,
+) -> ExprId raise SourceProblem {
+  let step : ResolvedTransform = match transform {
     Fast(n) => Fast(n)
     Slow(n) => Slow(n)
     Rev => Rev
     Iter(cycles) => Iter(cycles)
     Ply(count) => Ply(count)
     Degrade(p) => Degrade(p)
-    Control(key, argument) => Control(key, argument.read(key, warnings))
+    Control(key, argument) => Control(key, argument.read(key, self.warnings))
     Filter(kind, frequency_hz, resonance) => {
-      let frequency_hz = frequency_hz.read(kind.control_key(), warnings)
-      let resonance = match resonance {
-        Some(q) => Some(q.read(kind.resonance_control_key(), warnings))
-        None => None
+      let filtered = self.resolve_transform(
+        span,
+        child,
+        Control(kind.control_key(), frequency_hz),
+      )
+      return match resonance {
+        Some(q) =>
+          self.resolve_transform(
+            span,
+            filtered,
+            Control(kind.resonance_control_key(), q),
+          )
+        None => filtered
       }
-      Filter(kind, frequency_hz, resonance)
     }
     Slice(n, quoted) => Slice(n, quoted.parse(slice_indices(n)))
-    LoopAt(cycles) => LoopAt(cycles)
+    LoopAt(cycles) => {
+      let slowed = self.append_expression(span, Apply(child, Slow(cycles)))
+      return self.append_expression(
+        span,
+        Apply(slowed, Control(LoopCycles, Number(cycles.factor().to_double()))),
+      )
+    }
     Every(n, chain) =>
-      Every(n, chain.map(step => read_transform_controls(step, warnings)))
+      Every(
+        n,
+        chain.fold(init=child, (base, op) => {
+          self.resolve_transform(span, base, op)
+        }),
+      )
     Jux(chain) =>
-      Jux(chain.map(step => read_transform_controls(step, warnings)))
+      Jux(
+        chain.fold(init=child, (base, op) => {
+          self.resolve_transform(span, base, op)
+        }),
+      )
   }
+  self.append_expression(span, Apply(child, step))
 }
 
 ///|
@@ -368,32 +315,98 @@ fn[W] QuotedNotation::parse(
 ///|
 /// Reads the expression's notation and control values and binds its names,
 /// in source order.
-fn Parser::resolve_mini_expr(
+/// Children and earlier declarations precede their users. Each reference has
+/// its own span, even when it points to the same expression as another use.
+fn Parser::resolve(
   self : Parser,
   expr : MiniExpr,
-) -> ResolvedMiniExpr raise SourceProblem {
+) -> ExprId raise SourceProblem {
+  match self.resolve_value(expr) {
+    Compiled(id) => id
+    Harmony(prog) => {
+      let mut id = match prog.realized.val {
+        Some(id) => id
+        None => {
+          let id = self.append_expression(
+            prog.span,
+            Chords(prog.plan_notation(self)),
+          )
+          prog.realized.val = Some(id)
+          id
+        }
+      }
+      for binding in prog.binding_refs.rev() {
+        id = self.append_expression(
+          binding.ref_span,
+          Reference(binding.name, { body: id, name_span: binding.def_span, }),
+        )
+      }
+      id
+    }
+  }
+}
+
+///|
+fn Parser::resolve_value(
+  self : Parser,
+  expr : MiniExpr,
+) -> AuthoringValue raise SourceProblem {
   let node : ResolvedMiniExprNode = match expr.node {
     Literal(Sound, quoted) => Sounds(quoted.parse(sound_names(self.catalog)))
     Literal(Note, quoted) => Notes(quoted.parse(pitches()))
-    Literal(Chord, quoted) => Chords(quoted.parse(chord_names()))
+    Literal(Chord, quoted) =>
+      return Harmony({
+        span: expr.span,
+        notation: quoted.parse(chord_names()),
+        config: VoicingPlanConfig::empty(),
+        binding_refs: @list.List([]),
+        realized: Ref(None),
+      })
+    ChordOp(child, op, at) => {
+      guard self.resolve_value(child) is Harmony(prog) else {
+        raise Mistake(
+          at,
+          ".\{op.method_name()}() can only be applied to a chord progression before time transforms or .s()",
+        )
+      }
+      return Harmony({
+        ..prog,
+        config: prog.config.with_op(op, at),
+        realized: Ref(None),
+      })
+    }
     Silence => Silence
-    Stack(children) =>
-      Stack(children.map(child => self.resolve_mini_expr(child)))
-    Apply(child, transform) => {
-      let child = self.resolve_mini_expr(child)
-      Apply(child, read_transform_controls(transform, self.warnings))
-    }
-    ChordOp(child, op, method_at) => {
-      let child = self.resolve_mini_expr(child)
-      ChordOp(child, op, method_at)
-    }
+    Stack(children) => Stack(children.map(child => self.resolve(child)))
+    Apply(child, transform) =>
+      return Compiled(
+        self.resolve_transform(expr.span, self.resolve(child), transform),
+      )
     Instruments(child, quoted) => {
-      let child = self.resolve_mini_expr(child)
-      Instruments(child, quoted.parse(voice_names(self.catalog)), quoted.at)
+      let child = self.resolve(child)
+      let voices = quoted.parse(voice_names(self.catalog))
+      guard !self.expressions[child.0].has_hits else {
+        raise Mistake(
+          quoted.at,
+          ".s(\"...\") chooses the instrument of notes, and drums have none",
+        )
+      }
+      Instruments(NoteExpr(child), voices)
     }
     Reference(name) =>
       match unique_definition(self.bindings.get(name).iter(), false) {
-        Ok(definition) => Reference(name, definition)
+        Ok({ body: Compiled(body), name_span, }) =>
+          Reference(name, { body, name_span, })
+        Ok({ body: Harmony(prog), name_span, }) => {
+          let binding = BindingRef::{
+            name,
+            ref_span: expr.span,
+            def_span: name_span,
+          }
+          return Harmony({
+            ..prog,
+            binding_refs: @list.cons(binding, prog.binding_refs),
+          })
+        }
         Err(_) =>
           raise Mistake(
             expr.span.start,
@@ -401,302 +414,119 @@ fn Parser::resolve_mini_expr(
           )
       }
   }
-  ResolvedMiniExpr(expr.span, node)
+  Compiled(self.append_expression(expr.span, node))
 }
 
 ///|
-fn ResolvedMiniExpr::ResolvedMiniExpr(
-  span : MiniSpan,
-  node : ResolvedMiniExprNode,
-) -> ResolvedMiniExpr {
-  { span, node, }
-}
-
-///|
-fn collect_chord_steps(
-  layers : Array[NotationLayer[ChordName]],
-  steps : Array[@harmony.HarmonicStep],
-  spans : Array[MiniSpan],
-) -> Unit raise SourceProblem {
-  for layer in layers {
-    for step in layer.steps.all() {
-      match step.body {
-        Rest(_) => ()
-        Word(chord, span) => {
-          match chord.atom {
-            Named(chord=h_chord, root=None) => steps.push(Named(h_chord))
-            Named(root=Some(_), ..) =>
-              raise Mistake(
-                span.start,
-                "explicit octave on '\{chord.name}' cannot be combined with chord voicing constraints; omit the octave or use {...}",
-              )
-            Explicit(voicing) => steps.push(Explicit(voicing))
-          }
-          spans.push(span)
-        }
-        Group(inner, group_span) => {
-          guard inner.length() == 1 else {
-            raise Mistake(
-              group_span.start,
-              "parallel layers inside [...] are not supported with chord voicing constraints",
-            )
-          }
-          for modifier in step.modifiers {
-            match modifier.kind {
-              Repeat(_) | Euclid(_, ..) =>
-                raise Mistake(
-                  modifier.span.start,
-                  "group repetition or Euclidean distribution is not supported with chord voicing constraints",
-                )
-              Slow(_) | Degrade(_) => ()
-            }
-          }
-          collect_chord_steps(inner, steps, spans)
-        }
-      }
-    }
-  }
-}
-
-///|
-fn map_chord_layer(
-  layer : NotationLayer[ChordName],
-  realized : Array[@harmony.Voicing],
-) -> NotationLayer[VoicedChord] {
-  let mut cursor = 0
-  fn map_layer(sub : NotationLayer[ChordName]) -> NotationLayer[VoicedChord] {
-    fn map_step(step : NotationStep[ChordName]) -> NotationStep[VoicedChord] {
-      let body : NotationBody[VoicedChord] = match step.body {
-        Rest(span) => Rest(span)
-        Word(chord, span) => {
-          let voicing = realized[cursor]
-          cursor += 1
-          Word(
-            { name: chord.name, notes: voicing.pitches().map(p => p.number()), },
-            span,
-          )
-        }
-        Group(inner, span) => Group(inner.map(map_layer), span)
-      }
-      { body, modifiers: step.modifiers, weight: step.weight, }
-    }
-
-    let steps : LayerSteps[VoicedChord] = match sub.steps {
-      EqualSlots(items) => EqualSlots(items.map(map_step))
-      RelativeDurations(weighted) => RelativeDurations(weighted.map(map_step))
-    }
-    { steps, span: sub.span, }
-  }
-
-  map_layer(layer)
-}
-
-///|
-fn HarmonicProgression::plan_notation(
-  self : HarmonicProgression,
-  builder : MiniDocBuilder,
-) -> NotationSyntax[VoicedChord] raise SourceProblem {
-  if self.realized.val is Some(cached) {
-    return cached
-  }
-  guard builder.planner.plans < MAX_SCORE_PLANS else {
-    raise Mistake(
-      self.notation.content.start,
-      "too many voiced chord progressions in score (limit \{MAX_SCORE_PLANS})",
-    )
-  }
-  builder.planner.plans += 1
-  let mode : @harmony.VoiceLeadingMode = self.config.voice_lead.unwrap_or(
-    Independent,
-  )
-  let constraints = @harmony.VoicingConstraints(
-    range?=self.config.range,
-    spacing?=self.config.spacing,
-    bass?=self.config.bass,
-    top?=self.config.top,
-  )
-  let realized_layers : Array[NotationLayer[VoicedChord]] = []
-  for layer in self.notation.layers {
-    let steps : Array[@harmony.HarmonicStep] = []
-    let spans : Array[MiniSpan] = []
-    collect_chord_steps([layer], steps, spans)
-    let (realized, stats) = @harmony.plan_progression(steps, constraints, mode) catch {
-      err => {
-        let at = spans
-          .get(err.step())
-          .map_or(self.notation.content.start, s => s.start)
-        raise Mistake(at, "\{err}")
-      }
-    }
-    builder.planner.evaluations += stats.evaluations
-    guard builder.planner.evaluations <= MAX_SCORE_EVALUATIONS else {
-      raise Mistake(
-        self.notation.content.start,
-        "chord voicing planning exceeded score evaluation budget (\{MAX_SCORE_EVALUATIONS})",
-      )
-    }
-    realized_layers.push(map_chord_layer(layer, realized))
-  }
-  let voiced : NotationSyntax[VoicedChord] = {
-    content: self.notation.content,
-    layers: realized_layers,
-  }
-  self.realized.val = Some(voiced)
-  voiced
-}
-
-///|
-fn HarmonicProgression::realize(
-  self : HarmonicProgression,
-  builder : MiniDocBuilder,
-) -> Score raise SourceProblem {
-  let mut doc = if self.config.is_empty() {
-    builder.literal_doc(self.notation, (b, chord, span) => {
-      b.voiced_chord_doc(chord.default_voiced(span), span)
-    })
-  } else {
-    let voiced = self.plan_notation(builder)
-    builder.literal_doc(voiced, MiniDocBuilder::voiced_chord_doc)
-  }
-  // Wrap accumulated `let` references from innermost to outermost.
-  for binding in self.binding_refs {
-    let id = builder.atom_id_at(
-      "binding",
-      binding.name,
-      binding.ref_span.start,
-      binding.ref_span.end,
-    )
-    doc = builder.reference_doc(
-      id,
-      binding.name,
-      binding.ref_span.start,
-      binding.ref_span.end,
-      binding.def_span,
-      doc,
-    )
-  }
-  Notes(NoteDoc(doc))
-}
-
-///|
-fn compile_authoring_value(
-  expr : ResolvedMiniExpr,
-  builder : MiniDocBuilder,
-) -> AuthoringValue raise SourceProblem {
-  match expr.node {
-    Chords(notation) =>
-      Harmony({
-        notation,
-        config: VoicingPlanConfig::empty(),
-        binding_refs: [],
-        realized: Ref(None),
-      })
-    Reference(name, definition) =>
-      match definition.body {
-        Harmony(prog) => {
-          let refs = prog.binding_refs.copy()
-          refs.push({
-            name,
-            ref_span: expr.span,
-            def_span: definition.name_span,
-          })
-          Harmony({ ..prog, binding_refs: refs, })
-        }
-        Compiled(score) => {
-          let id = builder.atom_id_at(
-            "binding",
-            name,
-            expr.span.start,
-            expr.span.end,
-          )
-          Compiled(
-            score.map(body => {
-              builder.reference_doc(
-                id,
-                name,
-                expr.span.start,
-                expr.span.end,
-                definition.name_span,
-                body,
-              )
-            }),
-          )
-        }
-      }
-    ChordOp(child, op, method_at) =>
-      match compile_authoring_value(child, builder) {
-        Harmony(prog) =>
-          Harmony({
-            ..prog,
-            config: prog.config.with_op(op, method_at),
-            realized: Ref(None),
-          })
-        Compiled(_) =>
-          raise Mistake(
-            method_at,
-            ".\{op.method_name()}() can only be applied to a chord progression before time transforms or .s()",
-          )
-      }
-    Sounds(notation) =>
-      Compiled(
-        Hits(builder.literal_doc(notation, MiniDocBuilder::sound_name_doc)),
-      )
-    Notes(notation) =>
-      Compiled(
-        Notes(NoteDoc(builder.literal_doc(notation, MiniDocBuilder::pitch_doc))),
-      )
-    Silence => {
-      let id = builder.atom_id_at(
-        "silence",
-        "~",
-        expr.span.start,
-        expr.span.end,
-      )
-      Compiled(Silent(builder.rest_doc(id)))
-    }
+/// Receiver first, then the transformed branch. Stack order is audible.
+fn ResolvedMiniExprNode::each_child(
+  self : ResolvedMiniExprNode,
+  visit : (ExprId) -> Unit raise?,
+) -> Unit raise? {
+  match self {
+    Sounds(_) | Notes(_) | Chords(_) | Silence => ()
+    Reference(_, definition) => visit(definition.body)
     Stack(children) =>
-      Compiled(
-        Score::stack(
-          builder,
-          children.map(child => compile_score(child, builder)),
-        ),
-      )
-    Instruments(child, notation, at) => {
-      guard compile_score(child, builder).notes() is Some(notes) else {
-        raise Mistake(
-          at, ".s(\"...\") chooses the instrument of notes, and drums have none",
-        )
+      for child in children {
+        visit(child)
       }
+    Instruments(NoteExpr(child), _) => visit(child)
+    Apply(child, transform) => {
+      visit(child)
+      match transform {
+        Every(_, branch) | Jux(branch) => visit(branch)
+        Fast(_)
+        | Slow(_)
+        | Rev
+        | Iter(_)
+        | Ply(_)
+        | Degrade(_)
+        | Control(_, _)
+        | Slice(_, _) => ()
+      }
+    }
+  }
+}
+
+///|
+/// Children precede parents. One reverse pass marks every dependency, even
+/// when two branches use the same definition or the song repeats a section.
+fn reachable_expressions(
+  expressions : Array[ResolvedMiniExpr],
+  body : PlayBody[ExprId],
+) -> FixedArray[Bool] {
+  let live = FixedArray::make(expressions.length(), false)
+  match body {
+    Pattern(root) => live[root.0] = true
+    Arrangement(song, _) =>
+      for occurrence in song.occurrences() {
+        for layer in occurrence.section().layers() {
+          live[layer.content().0] = true
+        }
+      }
+  }
+  for i = expressions.length() - 1; i >= 0; i = i - 1 {
+    if !live[i] {
+      continue
+    }
+    expressions[i].node.each_child(child => live[child.0] = true)
+  }
+  live
+}
+
+///|
+fn MiniDocBuilder::build_expressions(
+  self : MiniDocBuilder,
+  expressions : Array[ResolvedMiniExpr],
+  body : PlayBody[ExprId],
+) -> Unit raise SourceProblem {
+  let live = reachable_expressions(expressions, body)
+  for i, expr in expressions {
+    if live[i] {
+      self.expression_docs[i] = self.lower_node(expr)
+    }
+  }
+}
+
+///|
+fn MiniDocBuilder::lower_node(
+  builder : MiniDocBuilder,
+  expr : ResolvedMiniExpr,
+) -> ScoreDoc raise SourceProblem {
+  match expr.node {
+    Sounds(notation) =>
+      builder.literal_doc(notation, MiniDocBuilder::sound_name_doc)
+    Notes(notation) => builder.literal_doc(notation, MiniDocBuilder::pitch_doc)
+    Chords(notation) =>
+      builder.literal_doc(notation, MiniDocBuilder::voiced_chord_doc)
+    Silence => builder.rest_doc(builder.atom_id("silence", "~"))
+    Stack(children) =>
+      builder.stack_doc(children.map(child => builder.expression_docs[child.0]))
+    Reference(name, definition) => {
+      let id = builder.atom_id("binding", name)
+      builder.reference_doc(
+        id,
+        name,
+        expr.span.start,
+        builder.expression_docs[definition.body.0],
+      )
+    }
+    Instruments(notes, notation) => {
       let instruments = builder.notation_doc(
         notation,
         MiniDocBuilder::instrument_doc,
       )
-      Compiled(Notes(notes.on(builder, instruments)))
+      notes.on(builder, instruments)
     }
     Apply(child, transform) =>
-      Compiled(
-        compile_score(child, builder).map(doc => {
-          apply_doc_transform(doc, transform, builder)
-        }),
-      )
-  }
-}
-
-///|
-fn compile_score(
-  expr : ResolvedMiniExpr,
-  builder : MiniDocBuilder,
-) -> Score raise SourceProblem {
-  match compile_authoring_value(expr, builder) {
-    Compiled(score) => score
-    Harmony(prog) => prog.realize(builder)
+      apply_doc_transform(builder.expression_docs[child.0], transform, builder)
   }
 }
 
 ///|
 fn apply_doc_transform(
   doc : ScoreDoc,
-  transform : MiniTransform[ControlValue, NotationSyntax[Int32]],
+  transform : ResolvedTransform,
   builder : MiniDocBuilder,
 ) -> ScoreDoc raise SourceProblem {
   match transform {
@@ -707,45 +537,15 @@ fn apply_doc_transform(
     Ply(count) => builder.ply_doc(doc, count)
     Degrade(p) => builder.degrade_doc(doc, p)
     Control(key, value) => builder.control_value_doc(doc, key, value)
-    Filter(kind, frequency_hz, resonance) => {
-      let filtered = builder.control_value_doc(
-        doc,
-        kind.control_key(),
-        frequency_hz,
-      )
-      match resonance {
-        None => filtered
-        Some(q) =>
-          builder.control_value_doc(filtered, kind.resonance_control_key(), q)
-      }
-    }
     Slice(n, notation) => {
       let slices = builder.notation_doc(notation, (b, idx, span) => {
         b.slice_index_doc(n, idx, span)
       })
       builder.slice_doc(doc, n, slices)
     }
-    LoopAt(cycles) => {
-      let slowed = builder.slow_doc(doc, cycles)
-      builder.scalar_control_doc(
-        slowed,
-        LoopCycles,
-        cycles.factor().to_double(),
-      )
-    }
-    Every(n, chain) => {
-      let mut transformed = doc
-      for step in chain {
-        transformed = apply_doc_transform(transformed, step, builder)
-      }
-      builder.every_doc(doc, n, transformed)
-    }
-    Jux(chain) => {
-      let mut transformed = doc
-      for step in chain {
-        transformed = apply_doc_transform(transformed, step, builder)
-      }
-      builder.jux_doc(doc, transformed)
-    }
+    Every(n, transformed) =>
+      builder.every_doc(doc, n, builder.expression_docs[transformed.0])
+    Jux(transformed) =>
+      builder.jux_doc(doc, builder.expression_docs[transformed.0])
   }
 }

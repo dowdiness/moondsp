@@ -513,35 +513,6 @@ fn SourceMap::advance(
 }
 
 ///|
-fn SourceMap::atom_at(
-  self : SourceMap,
-  kind : String,
-  start : Int32,
-  end : Int32,
-) -> @identity.SourceAtomId? {
-  for atom in self.atoms {
-    if atom.kind == kind && atom.span.start == start && atom.span.end == end {
-      return Some(atom.id)
-    }
-  }
-  None
-}
-
-///|
-fn SourceMap::frame_at(
-  self : SourceMap,
-  content_from : Int32,
-  content_to : Int32,
-) -> @identity.SourceFrameId? {
-  for literal in self.literals {
-    if literal.span.start == content_from && literal.span.end == content_to {
-      return Some(literal.id)
-    }
-  }
-  None
-}
-
-///|
 fn SourceMap::frame_range(self : SourceMap, serial : Int64) -> SourceRange? {
   for literal in self.literals {
     if literal.id.serial() == serial {
@@ -549,46 +520,6 @@ fn SourceMap::frame_range(self : SourceMap, serial : Int64) -> SourceRange? {
     }
   }
   None
-}
-
-///|
-fn SourceMap::resolve_reference(
-  self : SourceMap,
-  start : Int32,
-  end : Int32,
-  definition_span : MiniSpan,
-  definition : ScoreDoc,
-) -> @pattern.ResolvedReference[@score.ScoreEvent] raise SourceProblem {
-  for reference in self.references {
-    if reference.span.start == start && reference.span.end == end {
-      let (binding, target) = match reference.binding {
-        Bound(binding, target) => (binding, target)
-        Unresolved(reason) => {
-          let message = match reason {
-            UndefinedName => "undefined target"
-            DuplicateName => "duplicate target"
-            OpaqueScope => "opaque preceding scope"
-          }
-          raise Internal("exact reference at \{start}: \{message}")
-        }
-      }
-      for declared in self.definitions {
-        if declared.id == target &&
-          declared.span.start == definition_span.start &&
-          declared.span.end == definition_span.end {
-          return @pattern.ResolvedReference::ResolvedReference(
-            definition~,
-            definition_id=target,
-            reference=reference.id,
-            binding~,
-          ) catch {
-            _ => raise Internal("exact reference epoch mismatch at \{start}")
-          }
-        }
-      }
-    }
-  }
-  raise Internal("missing exact reference witness at \{start}")
 }
 
 ///|
@@ -722,15 +653,13 @@ fn PlaySource::lower(self : PlaySource) -> CompiledMaterial raise SourceProblem 
   match self.body() {
     Pattern(doc) => {
       check_doc_lowerable(doc, self.layers)
+      self.construction.require_lowerable()
       Pattern(doc.lower_tracked() catch { error => raise lowering(error) })
     }
     Arrangement(song, repeat) =>
       Song(
-        song.map(doc => {
-          check_doc_lowerable(doc, self.layers)
-          doc.lower_tracked() catch {
-            error => raise lowering(error)
-          }
+        lower_sections(song, self.layers, self.construction, doc => {
+          doc.lower_tracked()
         }),
         repeat,
       )
@@ -870,7 +799,7 @@ fn draft_parse(
 /// every problem the author can cause, decided while editing so that preparing
 /// playback never finds a new one. Exact lowering is not repeated here: the
 /// parser already rejects every source it cannot lower, so a failure there is
-/// a compiler bug that `playable_within` still reports.
+/// a compiler bug.
 fn draft_analysis(
   parse : DraftParse,
   at : DraftVersion,

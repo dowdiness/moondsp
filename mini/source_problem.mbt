@@ -49,6 +49,10 @@ pub(all) enum SourceLimit {
   Length
   /// Brackets, calls, or transform chains nested deeper than this.
   Nesting(Int32)
+  /// UTF-16 start of the expression that exhausted the construction budget.
+  ConstructionWork(Int32)
+  /// UTF-16 position of the first record that did not fit in the score slot.
+  ScoreCapacity(Int32)
   /// A pattern could make one query expand too far.
   PatternExpansion(ExpansionDetail)
   /// Overlapping song parts could make one player query expand too far.
@@ -151,6 +155,10 @@ pub fn SourceProblem::message(self : SourceProblem) -> String {
       match limit {
         Length => "playback source exceeds 8192 characters"
         Nesting(depth) => "source exceeds nesting depth \{depth}"
+        ConstructionWork(at) =>
+          "position \{at}: score construction exceeds \{CONSTRUCTION_LIMIT} work units"
+        ScoreCapacity(at) =>
+          "position \{at}: compiled score exceeds slot capacity"
         PatternExpansion(detail) =>
           format_expansion_message("playback source", detail)
         ArrangementExpansion(detail) =>

@@ -26,7 +26,10 @@ priv struct Parser {
   input : String
   catalog : @sound.Catalog
   mut pos : Int32
-  bindings : Map[String, MiniDefinition]
+  bindings : Map[String, MiniDefinition[AuthoringValue]]
+  planner : ScorePlanner
+  expressions : Array[ResolvedMiniExpr]
+  construction : Construction
   warnings : Array[SourceWarning]
   solo_sources : SoloSources?
   recognition : RecognitionState?
@@ -46,6 +49,9 @@ fn Parser::Parser(
     catalog,
     pos: 0,
     bindings: Map([]),
+    planner: { plans: 0, evaluations: 0, },
+    expressions: [],
+    construction: { roots: [], },
     warnings: [],
     solo_sources,
     recognition,
@@ -314,7 +320,7 @@ fn Parser::read_control_value(
   if self.recognition is Some(rec) {
     rec.atoms.push({ kind: "signal", span, })
   }
-  Signal({ shape, low, high, rate, span, })
+  Signal({ shape, low, high, rate, span: Some(span), })
 }
 
 ///|
@@ -463,11 +469,12 @@ fn Parser::read_binding_name(self : Parser) -> String? raise SourceProblem {
 }
 
 ///|
-fn collect_references(
-  expr : ResolvedMiniExpr,
+fn Parser::collect_references(
+  self : Parser,
+  expr : ExprId,
   references : Array[String],
 ) -> Bool {
-  match expr.node {
+  match self.expressions[expr.0].node {
     Sounds(_) | Notes(_) | Chords(_) => true
     Silence => false
     Reference(name, _) => {
@@ -479,21 +486,21 @@ fn collect_references(
     Stack(children) => {
       let mut inline_sound = false
       for child in children {
-        if collect_references(child, references) {
+        if self.collect_references(child, references) {
           inline_sound = true
         }
       }
       inline_sound
     }
-    Apply(child, _) | ChordOp(child, _, _) | Instruments(child, _, _) =>
-      collect_references(child, references)
+    Apply(child, _) | Instruments(NoteExpr(child), _) =>
+      self.collect_references(child, references)
   }
 }
 
 ///|
 fn Parser::record_layer_references(
   self : Parser,
-  expr : ResolvedMiniExpr,
+  expr : ExprId,
   section? : String,
 ) -> Unit {
   if self.solo_sources is Some(sources) {
@@ -501,35 +508,34 @@ fn Parser::record_layer_references(
       references: [],
       inline_sound: false,
     })
-    if collect_references(expr, scope.references) {
+    if self.collect_references(expr, scope.references) {
       scope.inline_sound = true
     }
   }
 }
 
 ///|
-fn Parser::parse_bindings(
-  self : Parser,
-  builder : MiniDocBuilder,
-) -> Unit raise SourceProblem {
+fn Parser::parse_bindings(self : Parser) -> Unit raise SourceProblem {
   while true {
     self.skip_whitespace()
     guard self.read_binding_name() is Some(name) else { break }
     self.skip_whitespace()
     // Resolve before checking the terminator to preserve diagnostic precedence.
-    // Compile unused declarations too; publish a name only after success.
     let expr = self.parse_syntax_expr()
-    let syntax = self.resolve_mini_expr(expr)
+    let body = self.resolve_value(expr)
     let name_span = self.last_binding_span
     self.skip_whitespace()
     self.expect_char(';')
-    self.bindings[name] = {
-      body: compile_authoring_value(syntax, builder),
-      name_span,
-    }
+    self.bindings[name] = { body, name_span, }
     if self.solo_sources is Some(sources) {
       let references = []
-      ignore(collect_references(syntax, references))
+      match body {
+        Compiled(id) => ignore(self.collect_references(id, references))
+        Harmony(prog) =>
+          if prog.binding_refs.head() is Some(binding) {
+            references.push(binding.name)
+          }
+      }
       sources.dependencies[name] = references
     }
   }

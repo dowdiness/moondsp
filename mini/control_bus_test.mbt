@@ -401,11 +401,10 @@ test "ramp, fadeIn, and fadeOut run once and then hold their end value" {
   @debug.assert_eq(gain(".fadeIn(4)", bus_r(1L, 1L)), 0.25)
   // fadeOut multiplies an inner gain; a decimal length stays exact.
   @debug.assert_eq(gain(".gain(4).fadeOut(2.5)", bus_r(1L, 2L)), 3.2)
-  // rev mirrors each cycle in place, so the fade keeps going: cycle 2
-  // reads 2.75 at 2.25, and cycle 4 stays silent.
+  // At 2.25 the rhythm sees 2.75, but the fade has elapsed 2.25 cycles.
   @debug.assert_eq(
     [bus_r(9L, 4L), bus_r(9L, 2L)].map(t => gain(".fadeOut(4).rev()", t)),
-    [0.3125, 0.0],
+    [0.4375, 0.0],
   )
   // ramp keeps its top after range and slow.
   @debug.assert_eq(times.map(t => gain(".gain(ramp.range(2, 6).slow(2))", t)), [

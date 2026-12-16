@@ -338,7 +338,11 @@ test "prop: a Draft and the wire input of its text play the same, or refuse with
         let window = windows[w]
         let input = PlaybackInput::text(text) catch { _ => return false }
         let wire : Result[Playable, SourceProblem] = try
-          input.playable_within(window)
+          parse_source(
+            input.input,
+            origins=input.sources,
+            catalog=input.catalog,
+          ).admit(window).playable
         catch {
           problem => Err(problem)
         } noraise {

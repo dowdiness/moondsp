@@ -111,13 +111,21 @@ fn MiniShape::at(self : MiniShape, t : Double, before : Bool) -> Double {
 }
 
 ///|
-/// `low + (high - low) × shape(t × rate)`, written at `span` in its source.
+/// `low + (high - low) × shape(t × rate)`. Only an authored signal has a span.
 priv struct MiniSignal {
   shape : MiniShape
   low : Double
   high : Double
   rate : @pattern.TimeScale
-  span : MiniSpan
+  span : MiniSpan?
+}
+
+///|
+fn MiniSignal::signature(self : MiniSignal) -> String {
+  let rate = self.rate.factor()
+  mini_doc_id_fragment(
+    "\{self.shape.name()}:\{self.low}:\{self.high}:\{rate.num}:\{rate.den}",
+  )
 }
 
 ///|
@@ -147,20 +155,20 @@ priv struct ControlArgument {
 }
 
 ///|
-/// A transform; `A` is its control arguments, as written or as read.
-priv enum MiniTransform[A, S] {
+/// A transform as written, before resolving its arguments and branches.
+priv enum MiniTransform {
   Fast(@pattern.TimeScale)
   Slow(@pattern.TimeScale)
   Rev
   Iter(@time.CycleCount)
   Ply(@pattern.PlyCount)
   Degrade(@pattern.Probability)
-  Control(@control.Control, A)
-  Filter(MiniFilterKind, A, A?)
-  Slice(Int32, S)
+  Control(@control.Control, ControlArgument)
+  Filter(MiniFilterKind, ControlArgument, ControlArgument?)
+  Slice(Int32, QuotedNotation)
   LoopAt(@pattern.TimeScale)
-  Every(@time.CycleCount, Array[MiniTransform[A, S]])
-  Jux(Array[MiniTransform[A, S]])
+  Every(@time.CycleCount, Array[MiniTransform])
+  Jux(Array[MiniTransform])
 }
 
 ///|
@@ -197,8 +205,7 @@ priv enum MiniExprNode {
   Silence
   Stack(Array[MiniExpr])
   Reference(String)
-  Apply(MiniExpr, MiniTransform[ControlArgument, QuotedNotation])
-  /// A chord voicing constraint or voice-leading method and its method offset.
+  Apply(MiniExpr, MiniTransform)
   ChordOp(MiniExpr, MiniChordOp, Int32)
   /// `.s("bass pad")`: the instrument each note plays.
   Instruments(MiniExpr, QuotedNotation)
@@ -390,8 +397,8 @@ fn Parser::parse_transform_chain(
   self : Parser,
   calling_method~ : String,
   depth~ : Int32,
-) -> Array[MiniTransform[ControlArgument, QuotedNotation]] raise SourceProblem {
-  let transforms : Array[MiniTransform[ControlArgument, QuotedNotation]] = []
+) -> Array[MiniTransform] raise SourceProblem {
+  let transforms : Array[MiniTransform] = []
   let mut chain_depth = depth
   while true {
     chain_depth += 1
@@ -428,7 +435,7 @@ fn Parser::parse_transform_body(
   name : String,
   method_start : Int32,
   depth : Int32,
-) -> MiniTransform[ControlArgument, QuotedNotation] raise SourceProblem {
+) -> MiniTransform raise SourceProblem {
   match called {
     Fast => Fast(self.read_positive_factor(method_start, name))
     Slow => Slow(self.read_positive_factor(method_start, name))
@@ -450,8 +457,7 @@ fn Parser::parse_transform_body(
           0.0
         },
         rate: cycles.inverse(),
-        // No signal argument is written, so the fade has no signal identity.
-        span: { start: method_start, end: self.pos, },
+        span: None,
       }
       Control(Gain, { value: Signal(fade), method_at: method_start, })
     }
@@ -589,7 +595,7 @@ fn Parser::read_filter(
   self : Parser,
   kind : MiniFilterKind,
   method_start : Int32,
-) -> MiniTransform[ControlArgument, QuotedNotation] raise SourceProblem {
+) -> MiniTransform raise SourceProblem {
   let open_at = self.expect_open_paren()
   let frequency_hz = self.read_control_argument(method_start)
   self.skip_whitespace()

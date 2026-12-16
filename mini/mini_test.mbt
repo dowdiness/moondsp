@@ -1126,7 +1126,7 @@ test "Draft confirmed song mode and explicit text input remain valid runtime sou
     fail("valid song preparation failed")
   }
   let window = @pattern.QueryWindow::from_span(@time.Rational::from_int(1)).unwrap()
-  assert_eq(input.playable_within(window).bpm(), 72.0)
+  assert_eq(draft.check_playback_within(window).unwrap().bpm(), 72.0)
   guard input.lower() is Song(song, repeating) else {
     fail("expected tracked song")
   }
@@ -2765,13 +2765,22 @@ test "delay send accepts constants, patterns, and signals in range, and rejects 
 }
 
 ///|
+fn check_declaration(
+  text : String,
+  window : @pattern.QueryWindow,
+) -> @mini.Playable raise {
+  match @mini.Draft(text).check_playback_within(window) {
+    Ok(playable) => playable
+    Err(diagnostic) => raise diagnostic.problem()
+  }
+}
+
+///|
 test "top-level delay() declaration configures shared delay bus" {
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
 
   // Default when omitted: (0.75, 1.0, 0.42, 0.35)
-  let default_cfg = @mini.PlaybackInput::text("note(\"C4\").delay(0.4)")
-    .playable_within(window)
-    .delay()
+  let default_cfg = check_declaration("note(\"C4\").delay(0.4)", window).delay()
   assert_eq(default_cfg, @mini.DelayConfig::default())
   assert_eq(default_cfg.left_beats(), 0.75)
   assert_eq(default_cfg.right_beats(), 1.0)
@@ -2779,38 +2788,34 @@ test "top-level delay() declaration configures shared delay bus" {
   assert_eq(default_cfg.damping(), 0.35)
 
   // Single arg: right_beats defaults to left_beats (no hidden 4/3 multiplier)
-  let one_arg = @mini.PlaybackInput::text("delay(0.5); note(\"C4\").delay(0.4)")
-    .playable_within(window)
-    .delay()
+  let one_arg = check_declaration("delay(0.5); note(\"C4\").delay(0.4)", window).delay()
   assert_eq(one_arg.left_beats(), 0.5)
   assert_eq(one_arg.right_beats(), 0.5)
   assert_eq(one_arg.feedback(), 0.42)
   assert_eq(one_arg.damping(), 0.35)
 
   // Two args: explicit left and right beats
-  let two_args = @mini.PlaybackInput::text(
-      "delay(0.75, 1); note(\"C4\").delay(0.4)",
-    )
-    .playable_within(window)
-    .delay()
+  let two_args = check_declaration(
+    "delay(0.75, 1); note(\"C4\").delay(0.4)", window,
+  ).delay()
   assert_true((two_args.left_beats() - 0.75).abs() < 1.0e-9)
   assert_eq(two_args.right_beats(), 1.0)
   assert_eq(two_args.feedback(), 0.42)
   assert_eq(two_args.damping(), 0.35)
 
   // Four args alongside bpm() in either order
-  let four_args = @mini.PlaybackInput::text(
-    "bpm(108); delay(0.75, 1, 0.65, 0.5); note(\"C4\").delay(0.4)",
-  ).playable_within(window)
+  let four_args = check_declaration(
+    "bpm(108); delay(0.75, 1, 0.65, 0.5); note(\"C4\").delay(0.4)", window,
+  )
   assert_eq(four_args.bpm(), 108.0)
   assert_true((four_args.delay().left_beats() - 0.75).abs() < 1.0e-9)
   assert_eq(four_args.delay().right_beats(), 1.0)
   assert_true((four_args.delay().feedback() - 0.65).abs() < 1.0e-9)
   assert_eq(four_args.delay().damping(), 0.5)
 
-  let reversed_order = @mini.PlaybackInput::text(
-    "delay(0.5, 0.75, 0.6); bpm(96); s(\"bd\").delay(0.3)",
-  ).playable_within(window)
+  let reversed_order = check_declaration(
+    "delay(0.5, 0.75, 0.6); bpm(96); s(\"bd\").delay(0.3)", window,
+  )
   assert_eq(reversed_order.bpm(), 96.0)
   assert_eq(reversed_order.delay().left_beats(), 0.5)
   assert_true((reversed_order.delay().right_beats() - 0.75).abs() < 1.0e-9)
@@ -2819,9 +2824,7 @@ test "top-level delay() declaration configures shared delay bus" {
 
   // Top-level delay() before song(...)
   let song_src = "delay(0.75, 1, 0.65, 0.5); song(bpm(108), section(\"a\", 1, s(\"bd\").delay(0.4)), part(\"a1\", \"a\"))"
-  let playable_song = @mini.PlaybackInput::text(song_src).playable_within(
-    window,
-  )
+  let playable_song = check_declaration(song_src, window)
   assert_eq(playable_song.bpm(), 108.0)
   assert_true((playable_song.delay().left_beats() - 0.75).abs() < 1.0e-9)
   assert_eq(playable_song.delay().right_beats(), 1.0)
@@ -2867,7 +2870,7 @@ test "delay() declaration rejects duplicates, out-of-range values, and extra arg
   ]
   for (source, expected) in cases {
     let res : Result[@mini.Playable, String] = Ok(
-      @mini.PlaybackInput::text(source).playable_within(window),
+      check_declaration(source, window),
     ) catch {
       err => Err(err.to_string())
     }
@@ -2881,32 +2884,26 @@ test "delay() declaration rejects duplicates, out-of-range values, and extra arg
 ///|
 test "master() declaration parses drive and optional compression with transparent default" {
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
-  let default_cfg = @mini.PlaybackInput::text("note(\"C4\")")
-    .playable_within(window)
-    .master()
+  let default_cfg = check_declaration("note(\"C4\")", window).master()
   assert_eq(default_cfg, @mini.MasterConfig::default())
   assert_true(default_cfg.is_transparent())
   assert_eq(default_cfg.drive(), 0.0)
   assert_eq(default_cfg.compression(), 0.0)
 
-  let drive_only = @mini.PlaybackInput::text("master(0.35); note(\"C4\")")
-    .playable_within(window)
-    .master()
+  let drive_only = check_declaration("master(0.35); note(\"C4\")", window).master()
   assert_true(!drive_only.is_transparent())
   assert_true((drive_only.drive() - 0.35).abs() < 1.0e-9)
   assert_eq(drive_only.compression(), 0.0)
 
-  let full = @mini.PlaybackInput::text(
-    "bpm(124); delay(0.75, 1); master(0.4, 0.5); note(\"C4\")",
-  ).playable_within(window)
+  let full = check_declaration(
+    "bpm(124); delay(0.75, 1); master(0.4, 0.5); note(\"C4\")", window,
+  )
   assert_eq(full.bpm(), 124.0)
   assert_true((full.master().drive() - 0.4).abs() < 1.0e-9)
   assert_true((full.master().compression() - 0.5).abs() < 1.0e-9)
 
   let song_src = "master(0.25, 0.6); song(bpm(110), section(\"a\", 1, s(\"bd\")), part(\"a1\", \"a\"))"
-  let playable_song = @mini.PlaybackInput::text(song_src).playable_within(
-    window,
-  )
+  let playable_song = check_declaration(song_src, window)
   assert_eq(playable_song.bpm(), 110.0)
   assert_true((playable_song.master().drive() - 0.25).abs() < 1.0e-9)
   assert_true((playable_song.master().compression() - 0.6).abs() < 1.0e-9)
@@ -2929,7 +2926,7 @@ test "master() declaration rejects duplicates, out-of-range values, and extra ar
   ]
   for (source, expected) in cases {
     let res : Result[@mini.Playable, String] = Ok(
-      @mini.PlaybackInput::text(source).playable_within(window),
+      check_declaration(source, window),
     ) catch {
       err => Err(err.to_string())
     }
@@ -2950,15 +2947,11 @@ test ".duck() parses constant depth, modulated signals, and rejects out-of-range
 
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
   // Continuous signal modulation works like other 0..1 controls.
-  ignore(
-    @mini.PlaybackInput::text("note(\"C3\").duck(sine.range(0, 0.8))").playable_within(
-      window,
-    ),
-  )
+  ignore(check_declaration("note(\"C3\").duck(sine.range(0, 0.8))", window))
 
   for invalid in ["note(\"C3\").duck(-0.1)", "note(\"C3\").duck(1.1)"] {
     let result : Result[@mini.Playable, String] = Ok(
-      @mini.PlaybackInput::text(invalid).playable_within(window),
+      check_declaration(invalid, window),
     ) catch {
       err => Err(err.to_string())
     }
@@ -3101,7 +3094,7 @@ test "playback admission still enforces query cost limits on nested general .eve
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
   let excessive = "s(\"bd sd\").every(2, fast(16).every(2, fast(16).every(2, fast(16))))"
   let result : Result[@mini.Playable, String] = Ok(
-    @mini.PlaybackInput::text(excessive).playable_within(window),
+    check_declaration(excessive, window),
   ) catch {
     err => Err(err.to_string())
   }

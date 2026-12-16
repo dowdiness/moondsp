@@ -34,7 +34,7 @@ fn entry_period_score(ops : Array[Int32]) -> (String, Bool) {
 }
 
 ///|
-test "the editor refuses what cannot loop, as compiling it does, and inspecting it does not" {
+test "the editor refuses what cannot loop, while inspection still works" {
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 90L)).unwrap()
   @qc.quick_check_fn_error(
     fn(ops : Array[Int32]) raise {
@@ -44,17 +44,8 @@ test "the editor refuses what cannot loop, as compiling it does, and inspecting 
         Err(diagnostic) => Some(diagnostic.problem())
       }
       let input = @mini.PlaybackInput::text(source)
-      let compiled : @mini.SourceProblem? = try
-        input.playable_within(window)
-      catch {
-        problem => Some(problem)
-      } noraise {
-        _ => None
-      }
       let inspected = Some(input.lower()) catch { _ => None }
-      edited == compiled &&
-      (compiled == Some(OverLimit(EntryPeriod))) == !loops &&
-      inspected is Some(_)
+      (edited == Some(OverLimit(EntryPeriod))) == !loops && inspected is Some(_)
     },
     max_success=300,
   )
@@ -71,7 +62,6 @@ test "prop: a loop solo keeps the full loop's selected onsets across cycles" {
       let start = (seed / 45 % 7).reinterpret_as_int()
       let phrase = "s(\"bd*\{hits} ~ sd\")"
       let source = "let beat = \{phrase}; stack(\{phrase}.slow(3), beat.rev()).degradeBy(0.35).every(\{every}, rev()).slow(\{slow})"
-      let input = @mini.PlaybackInput::text(source)
       let arc = @pattern.TimeSpan(
         @time.Rational::from_int(start),
         @time.Rational::from_int(start + 16),
@@ -98,7 +88,7 @@ test "prop: a loop solo keeps the full loop's selected onsets across cycles" {
         }
         result
       }
-      let playable = input.playable_within(window)
+      let playable = @mini.Draft(source).check_playback_within(window).unwrap()
       guard playable.material() is Loop(original) &&
         playable.solos() is [beat, ..] &&
         beat.name == Some("beat") else {

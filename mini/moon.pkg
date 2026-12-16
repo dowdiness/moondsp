@@ -2,6 +2,7 @@ import {
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/harmony",
   "dowdiness/moondsp/identity",
+  "dowdiness/moondsp/internal/score_program/build",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/pitch",
   "dowdiness/moondsp/score",
@@ -11,6 +12,7 @@ import {
   "dowdiness/moondsp/trig",
   "moonbitlang/core/bench",
   "moonbitlang/core/json",
+  "moonbitlang/core/list",
 }
 
 import {

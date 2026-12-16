@@ -250,9 +250,9 @@ priv struct NotationSyntax[W] {
 /// Calls `visit` with every word and its span, in source order.
 fn[W] NotationSyntax::each_word(
   self : NotationSyntax[W],
-  visit : (W, MiniSpan) -> Unit,
-) -> Unit {
-  fn walk(layers : Array[NotationLayer[W]]) -> Unit {
+  visit : (W, MiniSpan) -> Unit raise?,
+) -> Unit raise? {
+  fn walk(layers : Array[NotationLayer[W]]) -> Unit raise? {
     for layer in layers {
       for step in layer.steps.all() {
         match step.body {

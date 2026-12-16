@@ -46,7 +46,7 @@ surface:
 | **Text Parsing** | `parse`, `parse_song` | Parse string into `Pat[ScoreEvent]` or `ParsedSong[UntrackedPatternSnapshot[ScoreEvent]]` |
 | **Documents** | `parse_doc`, `parse_snapshot` | Parse deterministic graph documents or general snapshots without cross-draft source continuity |
 | **Live Authoring** | `Draft`, `DraftVersion`, `EditTransaction`, `TextEdit` | `Draft(...)`, `state`, `edit`, `reset`, `prepare_playback`, `check_playback_within`, `locate_origin` |
-| **Frozen Playback Input** | `PlaybackInput`, `Playable`, `CompiledMaterial`, `AdmittedMaterial` | `PlaybackInput::text`, `playable_within`, `lower`, `encode_wire`, `decode_wire`; a tracked pattern or song |
+| **Frozen Playback Input** | `PlaybackInput`, `Playable`, `CompiledMaterial`, `AdmittedMaterial` | `PlaybackInput::text`, `lower`, `encode_wire`, `decode_wire`; a tracked pattern or song |
 | **Programmatic Doc Building** | `MiniDocBuilder` | `MiniDocBuilder`, `sound_atom`, `note_atom`, `sequence`, `fast`, `degrade`, `control`, `every`, `jux` |
 | **Song & Utilities** | `ParsedSong[C]` | `ParsedSong::song`, `ParsedSong::bpm` |
 
@@ -136,14 +136,14 @@ does not revive it.
 `prepare_playback()` returns a frozen `PlaybackInput` or a version-tagged
 `DraftDiagnostic`. Preparing input is **not playback acceptance**. The input owns
 its captured text/version/source witnesses; subsequent edits or disposal do not
-change it. `Draft::check_playback_within(window)` and `PlaybackInput::playable_within(window)`
-return a `Playable`: lowered material a player querying at most `window` can
+change it. `Player::compile(input)` builds the sealed score for its own sample rate, block window and voice bindings. `Draft::check_playback_within(window)`
+returns a `Playable` for authoring: the material a document query of at most `window` can
 afford, its `bpm()`, its `window()`, its song parts' `outline()`, and its
 `material()`, a `CompiledMaterial` that is a tracked pattern snapshot or a
 `Song` of them. A song
 contains the identities its source declares: each part's id (or its name) and
 its section's name, encoded into the identity alphabet (ADR-0032); the song
-parser builds a `Song` directly. `PlaybackInput::playable_within` raises a `SourceProblem`.
+parser builds a `Song` directly. `Player::compile` raises a `SourceProblem`.
 `PlaybackInput::text(text)` is the input a Draft with no history would
 prepare, for a caller that keeps no Draft: its events carry origins local to
 that text, which no other Draft can locate (ADR-0040). A wire without a
@@ -155,7 +155,7 @@ that text, which no other Draft can locate (ADR-0040). A wire without a
 safe integer identities, and complete source witnesses without inferring
 identity continuity. The text decides whether the input is a pattern or a
 song; the source map must cover exactly what the text declares. It does not
-replace `playable_within` or host workload admission.
+replace compilation for the target player.
 
 `locate_origin(origin)` returns `Located(atom_range, reference_ranges)` with
 outer-to-inner reference ranges, or `Unavailable(SourceReset | AtomRetired |
@@ -181,7 +181,7 @@ A Draft checks every problem the author can cause while the text is edited:
 syntax and, after `check_playback_within(window)`, the player's admission
 limits over that `@pattern.QueryWindow`. `prepare_playback` never finds a new
 problem. Exact lowering runs only when a source is admitted for a window
-(`check_playback_within`, `PlaybackInput::playable_within`), once on each path,
+(`check_playback_within`),
 and in `PlaybackInput::lower`, which
 does not and is for inspecting material; the parser rejects every source it
 cannot lower, so a failure there is a compiler bug.

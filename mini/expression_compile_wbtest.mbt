@@ -1,0 +1,134 @@
+///|
+test "doubling definitions share bodies but keep each reference span" {
+  @qc.quick_check_fn_error(
+    fn(size : Byte) raise {
+      let depth = 1 + size.to_int() % 24
+      let source = StringBuilder()
+      source.write_string("let a0=note(\"60\");")
+      for i in 0..<depth {
+        source.write_string("let a\{i+1}=a\{i}+a\{i};")
+      }
+      let parser = Parser(
+        source.to_string(),
+        catalog=@sound.Catalog::standard(),
+      )
+      parser.parse_bindings()
+      let nodes = parser.expressions
+      guard nodes.length() == 1 + 3 * depth else { return false }
+      for i in 0..<depth {
+        guard parser.bindings["a\{i}"].body is Compiled(earlier) &&
+          parser.bindings["a\{i+1}"].body is Compiled(later) &&
+          nodes[later.0].node is Stack([a, b]) else {
+          return false
+        }
+        guard nodes[a.0].node is Reference(_, x) &&
+          nodes[b.0].node is Reference(_, y) &&
+          x.body.0 == earlier.0 &&
+          y.body.0 == earlier.0 &&
+          x.body.0 < a.0 &&
+          a.0 < b.0 &&
+          b.0 < later.0 &&
+          nodes[a.0].span.end < nodes[b.0].span.start else {
+          return false
+        }
+      }
+      true
+    },
+    max_success=50,
+  )
+}
+
+///|
+test "every and jux share the base with their transformed branch" {
+  let parser = Parser(
+    "let a=note(\"60\");let b=a; b.every(3, rev()).jux(fast(2))",
+    catalog=@sound.Catalog::standard(),
+  )
+  let builder = MiniDocBuilder()
+  parser.parse_bindings()
+  let root = parser.resolve(parser.parse_syntax_expr())
+  let nodes = parser.expressions
+  assert_eq(nodes.length(), 7)
+  guard nodes[root.0].node is Apply(every, Jux(right)) else { fail("jux") }
+  guard nodes[right.0].node is Apply(base, Fast(_)) else { fail("fast") }
+  assert_eq(base.0, every.0)
+  guard nodes[every.0].node is Apply(receiver, Every(_, changed)) else {
+    fail("every")
+  }
+  guard nodes[changed.0].node is Apply(original, Rev) else { fail("rev") }
+  assert_eq(original.0, receiver.0)
+  guard nodes[receiver.0].node is Reference("b", b) &&
+    nodes[b.body.0].node is Reference("a", a) else {
+    fail("alias")
+  }
+  assert_eq(a.body.0, 0)
+  builder.build_expressions(nodes, Pattern(root))
+  assert_eq(builder.expression_docs.length(), nodes.length())
+}
+
+///|
+test "only dependencies of played roots build documents, once in source order" {
+  @qc.quick_check_fn_error(
+    fn(choices : (Byte, Byte)) raise {
+      let (mask, selected) = choices
+      let source = StringBuilder()
+      source.write_string("let a0=note(\"60\");")
+      let parents = [0]
+      for i in 1..<=8 {
+        let parent = if (mask.to_int() & (1 << (i - 1))) == 0 {
+          i - 1
+        } else {
+          i / 2
+        }
+        parents.push(parent)
+        source.write_string("let a\{i}=a\{parent}.jux(rev());")
+      }
+      let picked = selected.to_int() % 9
+      let defs = source.to_string()
+      // Follow the generated chain independently of the resolved graph.
+      let mut ancestors = 0
+      let mut cursor = picked
+      while cursor > 0 {
+        ancestors += 1
+        cursor = parents[cursor]
+      }
+      let song = "song(section(\"unused\",1,a8),section(\"s\",2,a\{picked}),part(\"one\",\"s\"),part(\"two\",\"s\")).repeat()"
+      for body in ["a\{picked}", song] {
+        let score = resolve_score(
+          defs + body,
+          catalog=@sound.Catalog::standard(),
+        )
+        let builder = MiniDocBuilder()
+        builder.build_expressions(score.expressions, score.body)
+        // One literal, three nodes per step (reference, rev, jux), one use.
+        guard builder.expression_docs.length() == 2 + 3 * ancestors &&
+          score.construction.roots.length() == 1 else {
+          return false
+        }
+      }
+      true
+    },
+    max_success=60,
+  )
+}
+
+///|
+test "unplayed declarations still reject instruments on mixed material" {
+  let prefix = "let d=s(\"bd\");let mix=stack(note(\"60\"),d.rev());let bad=mix.s(\""
+  let text = prefix + "bass\");silence()"
+  let result = Ok(resolve_score(text, catalog=@sound.Catalog::standard())) catch {
+    e => Err(e)
+  }
+  assert_true(result is Err(Mistake(at, _)) && at == prefix.length())
+  assert_true(methods_after(text).is_empty())
+}
+
+///|
+test "unused declarations cannot shift the IDs of played atoms" {
+  let played = "note(\"60\")\n$: note(\"60\").rev()"
+  let extra = "let unused=note(\"60\");"
+  assert_eq(
+    parse_doc(extra + played).root().value(),
+    parse_doc(played).root().value(),
+  )
+}

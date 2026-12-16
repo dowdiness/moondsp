@@ -350,6 +350,8 @@ pub fn Solo::used_in(Self, section? : String) -> Bool
 pub(all) enum SourceLimit {
   Length
   Nesting(Int32)
+  ConstructionWork(Int32)
+  ScoreCapacity(Int32)
   PatternExpansion(ExpansionDetail)
   ArrangementExpansion(ExpansionDetail)
   EntryPeriod

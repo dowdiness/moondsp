@@ -67,14 +67,13 @@ pub fn parse_song(
 ) -> ParsedSong[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]] raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
   let p = Parser(input, catalog~)
-  let builder = MiniDocBuilder()
-  p.parse_bindings(builder)
+  p.parse_bindings()
   p.skip_whitespace()
   let song_at = p.pos
   guard p.read_call(Arrangement::parse) is Some(Song) else {
     raise Mistake(song_at, "expected 'song('")
   }
-  let parsed = p.parse_song_body(song_at, builder)
+  let parsed = p.parse_song_body(song_at)
   p.skip_whitespace()
   guard p.at_end() else {
     raise Mistake(
@@ -82,38 +81,63 @@ pub fn parse_song(
       "unexpected trailing input '\{input[p.pos:].to_owned()}'",
     )
   }
-  let song = parsed.song.map(doc => {
-    check_doc_lowerable(doc, builder.layers)
-    doc.lower() catch {
-      error => raise lowering(error)
-    }
+  let builder = MiniDocBuilder()
+  builder.build_expressions(p.expressions, Arrangement(parsed.song, false))
+  let docs = parsed.song.map(id => builder.expression_docs[id.0])
+  let song = lower_sections(docs, builder.layers, p.construction, doc => {
+    doc.lower()
   })
   { song, bpm: parsed.bpm, outline: parsed.outline, }
 }
 
 ///|
+/// Different fill lengths create distinct sections with the same document.
+/// Only share the very same document, never two similar source locations.
+fn[T] lower_sections(
+  song : @song.Song[ScoreDoc],
+  layers : LayerIndex,
+  construction : Construction,
+  lower : (ScoreDoc) -> T raise @pattern.PatternDocError,
+) -> @song.Song[T] raise SourceProblem {
+  for occurrence in song.occurrences() {
+    for layer in occurrence.section().layers() {
+      check_doc_lowerable(layer.content(), layers)
+    }
+  }
+  construction.require_lowerable()
+  let compiled : Array[(ScoreDoc, T)] = []
+  song.map(doc => {
+    if compiled.search_by(pair => physical_equal(pair.0, doc)) is Some(index) {
+      return compiled[index].1
+    }
+    let content = lower(doc) catch { error => raise lowering(error) }
+    compiled.push((doc, content))
+    content
+  })
+}
+
+///|
 /// The items of the `song(` opened at `song_start`, from after its `(`, each
-/// section's content its compiled document.
+/// section's content its resolved expression root.
 fn Parser::parse_song_body(
   self : Parser,
   song_start : Int32,
-  builder : MiniDocBuilder,
-) -> ParsedSong[ScoreDoc] raise SourceProblem {
+) -> ParsedSong[ExprId] raise SourceProblem {
   let open_at = self.pos - 1
   self.skip_whitespace()
   guard !self.at_end() && self.input[self.pos] != ')' else {
     raise Mistake(song_start, "song() requires at least one item")
   }
-  let sections : Map[String, @song.Section[ScoreDoc]] = Map([])
+  let sections : Map[String, @song.Section[ExprId]] = Map([])
   let part_specs : Array[SongPartSpec] = []
   let fill_specs : Array[SongFillSpec] = []
   let bpm_values : Array[Double] = []
-  self.parse_song_item(sections, part_specs, fill_specs, bpm_values, builder~)
+  self.parse_song_item(sections, part_specs, fill_specs, bpm_values)
   self.skip_whitespace()
   while !self.at_end() && self.input[self.pos] == ',' {
     self.pos += 1
     self.skip_whitespace()
-    self.parse_song_item(sections, part_specs, fill_specs, bpm_values, builder~)
+    self.parse_song_item(sections, part_specs, fill_specs, bpm_values)
     self.skip_whitespace()
   }
   self.expect_close_paren(open_at)
@@ -200,6 +224,7 @@ fn Parser::parse_song_body(
     }
     song = song_of(parts, at=fill.at)
   }
+  let used : Map[Int32, Unit] = Map([])
   let outline = song
     .occurrences()
     .iter()
@@ -208,6 +233,14 @@ fn Parser::parse_song_body(
       guard taken.get(identity) is Some(name) &&
         sections_of.get(identity) is Some(section) else {
         abort("every part of a Mini song is named")
+      }
+      for layer in occurrence.section().layers() {
+        let root = layer.content().0
+        if !used.contains(root) {
+          let expr = self.expressions[root]
+          self.construction.roots.push((expr.span.start, expr.visits))
+          used[root] = ()
+        }
       }
       { id: occurrence.id(), name, section, span: occurrence.span(), }
     })
@@ -218,11 +251,10 @@ fn Parser::parse_song_body(
 ///|
 fn Parser::parse_song_item(
   self : Parser,
-  sections : Map[String, @song.Section[ScoreDoc]],
+  sections : Map[String, @song.Section[ExprId]],
   part_specs : Array[SongPartSpec],
   fill_specs : Array[SongFillSpec],
   bpm_values : Array[Double],
-  builder~ : MiniDocBuilder,
 ) -> Unit raise SourceProblem {
   self.skip_whitespace()
   let item_start = self.pos
@@ -232,7 +264,7 @@ fn Parser::parse_song_item(
   }
   match item {
     Section => {
-      let (name, section) = self.parse_song_section(item_start, builder~)
+      let (name, section) = self.parse_song_section(item_start)
       if sections.contains(name) {
         raise Mistake(item_start, "duplicate section '\{name}'")
       }
@@ -270,8 +302,7 @@ fn Parser::parse_song_bpm(
 fn Parser::parse_song_section(
   self : Parser,
   item_start : Int32,
-  builder~ : MiniDocBuilder,
-) -> (String, @song.Section[ScoreDoc]) raise SourceProblem {
+) -> (String, @song.Section[ExprId]) raise SourceProblem {
   let open_at = self.pos - 1
   self.skip_whitespace()
   let name = self.read_quoted_string()
@@ -280,8 +311,7 @@ fn Parser::parse_song_section(
   self.expect_comma()
   // A section plays only within its occurrences, which `arrangement` bounds,
   // so it is not overlaid with the other sections.
-  let syntax = self.resolve_mini_expr(self.parse_syntax_expr())
-  let doc = compile_score(syntax, builder).doc()
+  let syntax = self.resolve(self.parse_syntax_expr())
   self.skip_whitespace()
   self.expect_close_paren(open_at)
   let compile_error = Internal("could not compile section '\{name}'")
@@ -290,7 +320,7 @@ fn Parser::parse_song_section(
     "section '\{name}' requires a positive length",
   )
   let section = @song.Section(id=song_section_id(name), length_cycles~, layers=[
-    @song.SectionLayer(id=main_layer(), content=doc),
+    @song.SectionLayer(id=main_layer(), content=syntax),
   ]) catch {
     NonPositiveLength => raise length_error
     _ => raise compile_error

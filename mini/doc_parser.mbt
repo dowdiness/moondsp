@@ -28,13 +28,12 @@ priv struct ScorePlanner {
 ///|
 pub struct MiniDocBuilder {
   priv counters : Map[String, Int32]
-  priv origins : SourceMap?
-  priv source_atom_by_graph_id : Map[String, @identity.SourceAtomId]
+  priv expression_docs : Map[Int32, ScoreDoc]
+  priv origins : ScoreOrigins?
   /// Musical content by node ID. Unlike IDs it omits occurrences and binding
   /// names, so equal expressions get equal content wherever they are written.
   priv contents : Map[String, Content]
   priv layers : LayerIndex
-  priv planner : ScorePlanner
 }
 
 ///|
@@ -91,46 +90,33 @@ fn mini_doc_id_fragment_char_allowed(c : UInt16) -> Bool {
 
 ///|
 fn mini_doc_id_fragment(value : String) -> String {
-  let mut result = ""
+  let result = StringBuilder()
   for i in 0..<value.length() {
     let c = value[i]
     if mini_doc_id_fragment_char_allowed(c) {
-      result = "\{result}\{value[i:i + 1].to_owned()}"
+      result.write_view(value[i:i + 1])
     } else {
-      result = "\{result}_x\{c.to_int()}_"
+      result.write_string("_x\{c.to_int()}_")
     }
   }
-  result
+  result.to_string()
 }
 
 ///|
-fn MiniDocBuilder::with_origins(origins : SourceMap) -> MiniDocBuilder {
-  { ..MiniDocBuilder(), origins: Some(origins), }
-}
-
-///|
-fn MiniDocBuilder::source_frame_at(
-  self : MiniDocBuilder,
-  content_from : Int32,
-  content_to : Int32,
-) -> @identity.SourceFrameId? {
-  match self.origins {
-    Some(origins) => origins.frame_at(content_from, content_to)
-    None => None
+fn MiniDocBuilder::with_origins(origins : ScoreOrigins?) -> MiniDocBuilder {
+  {
+    counters: Map([]),
+    expression_docs: Map([]),
+    origins,
+    contents: Map([]),
+    layers: LayerIndex::empty(),
   }
 }
 
 ///|
 /// Create a mini `PatternDoc` semantic builder for external frontends.
 pub fn MiniDocBuilder::MiniDocBuilder() -> MiniDocBuilder {
-  {
-    counters: Map([]),
-    origins: None,
-    source_atom_by_graph_id: Map([]),
-    contents: Map([]),
-    layers: LayerIndex::empty(),
-    planner: { plans: 0, evaluations: 0, },
-  }
+  MiniDocBuilder::with_origins(None)
 }
 
 ///|
@@ -174,6 +160,7 @@ fn MiniDocBuilder::chord_doc_from_notes(
   self : MiniDocBuilder,
   id : @identity.PatternNodeId,
   notes : Array[Int32],
+  source_atom? : @identity.SourceAtomId,
 ) -> ScoreDoc raise SourceProblem {
   self.contents[id.value()] = Content::of(
     "chord:\{notes.map(note => "\{note}").join(":")}",
@@ -181,15 +168,11 @@ fn MiniDocBuilder::chord_doc_from_notes(
   let note_docs : Array[ScoreDoc] = []
   for tone_index, midi in notes {
     let note_id = self.chord_tone_id(id, tone_index, midi)
-    match self.source_atom_by_graph_id.get(id.value()) {
-      Some(source_atom) =>
-        self.source_atom_by_graph_id[note_id.value()] = source_atom
-      None => ()
-    }
     note_docs.push(
       self.sound_doc(
         note_id,
         Note(@sound.Instrument::default(), pitch=midi.to_double()),
+        source_atom?,
       ),
     )
   }
@@ -417,16 +400,15 @@ fn MiniDocBuilder::id(
 }
 
 ///|
-fn MiniDocBuilder::next_occurrence(
-  self : MiniDocBuilder,
-  key : String,
-) -> Int32 {
-  let index = match self.counters.get(key) {
-    Some(value) => value
-    None => 0
-  }
-  self.counters[key] = index + 1
-  index
+fn atom_name(
+  counters : Map[String, Int32],
+  kind : String,
+  value : String,
+) -> String {
+  let key = "\{kind}:\{value}"
+  let occurrence = counters.get(key).unwrap_or(0)
+  counters[key] = occurrence + 1
+  "mini:\{kind}:\{mini_doc_id_fragment(value)}:\{occurrence}"
 }
 
 ///|
@@ -435,28 +417,15 @@ fn MiniDocBuilder::atom_id(
   kind : String,
   value : String,
 ) -> @identity.PatternNodeId raise SourceProblem {
-  let key = "\{kind}:\{value}"
-  let occurrence = self.next_occurrence(key)
-  self.id("mini:\{kind}:\{mini_doc_id_fragment(value)}:\{occurrence}")
+  self.id(atom_name(self.counters, kind, value))
 }
 
 ///|
-fn MiniDocBuilder::atom_id_at(
+fn MiniDocBuilder::source_atom(
   self : MiniDocBuilder,
-  kind : String,
-  value : String,
-  start : Int32,
-  end : Int32,
-) -> @identity.PatternNodeId raise SourceProblem {
-  let id = self.atom_id(kind, value)
-  if self.origins is Some(origins) &&
-    (kind == "sound" || kind == "note" || kind == "chord") {
-    guard origins.atom_at(kind, start, end) is Some(source_atom) else {
-      raise Internal("source atom witness missing for \{kind} at \{start}")
-    }
-    self.source_atom_by_graph_id[id.value()] = source_atom
-  }
-  id
+  span : MiniSpan,
+) -> @identity.SourceAtomId? {
+  self.origins.map(origins => origins.atoms[span.start])
 }
 
 ///|
@@ -467,19 +436,67 @@ fn MiniDocBuilder::node_id(
   params : String,
 ) -> @identity.PatternNodeId raise SourceProblem {
   let parts = inputs.map(input => input.value())
-  let mut content = Content::of("\{kind}(")
-  for input in inputs {
-    let input_content = self.content(input)
-    content = content
-      .then(Content::of("\{input_content.length}:"))
-      .then(input_content)
-  }
   if params != "" {
     parts.push(params)
   }
   let id = self.id("mini:\{kind}:\{parts.join(":")}")
-  self.contents[id.value()] = content.then(Content::of(";\{params})"))
+  self.record_content(id, kind, inputs, params)
   id
+}
+
+///|
+/// A parsed callback wraps its receiver. Identify that receiver by its range
+/// inside the transformed ID, so nesting never copies it twice. The public
+/// builder can also combine two independent documents.
+fn MiniDocBuilder::branch_id(
+  self : MiniDocBuilder,
+  kind : String,
+  base : @identity.PatternNodeId,
+  changed : @identity.PatternNodeId,
+  params : String,
+) -> @identity.PatternNodeId raise SourceProblem {
+  let left = base.value()
+  let right = changed.value()
+  let pair = match right.find(left) {
+    Some(start) => "range:\{start}:\{left.length()}:\{right}"
+    None => "pair:\{left.length()}:\{left}:\{right}"
+  }
+  let id = self.id("mini:\{kind}:\{params}:\{pair}")
+  self.record_content(id, kind, [base, changed], params)
+  id
+}
+
+///|
+fn MiniDocBuilder::record_content(
+  self : MiniDocBuilder,
+  id : @identity.PatternNodeId,
+  kind : String,
+  inputs : Array[@identity.PatternNodeId],
+  params : String,
+) -> Unit {
+  self.contents[id.value()] = Content::compose(
+    kind,
+    inputs,
+    input => self.content(input),
+    params,
+  )
+}
+
+///|
+fn[A] Content::compose(
+  kind : String,
+  inputs : Array[A],
+  content_of : (A) -> Content,
+  params : String,
+) -> Content {
+  let mut content = Content::of("\{kind}(")
+  for input in inputs {
+    let input_content = content_of(input)
+    content = content
+      .then(Content::of("\{input_content.length}:"))
+      .then(input_content)
+  }
+  content.then(Content::of(";\{params})"))
 }
 
 ///|
@@ -512,12 +529,7 @@ fn MiniDocBuilder::control_doc(
   value : Double,
 ) -> @pattern.PatternDoc[@pattern.ControlMap] {
   self.contents[id.value()] = Content::of("control:\{key}:\{value}")
-  @pattern.PatternDoc::control_atom(
-    id~,
-    source_atom?=self.source_atom_by_graph_id.get(id.value()),
-    key~,
-    value~,
-  )
+  @pattern.PatternDoc::control_atom(id~, key~, value~)
 }
 
 ///|
@@ -526,12 +538,13 @@ fn MiniDocBuilder::sound_doc(
   self : MiniDocBuilder,
   id : @identity.PatternNodeId,
   sound : @sound.Sound,
+  source_atom? : @identity.SourceAtomId,
 ) -> ScoreDoc {
   let content = sound.content()
   self.contents[id.value()] = Content::of(content)
   @pattern.PatternDoc::atom(
     id~,
-    source_atom?=self.source_atom_by_graph_id.get(id.value()),
+    source_atom?,
     value=@score.ScoreEvent(sound),
     content~,
   )
@@ -557,8 +570,6 @@ fn MiniDocBuilder::reference_doc(
   id : @identity.PatternNodeId,
   name : String,
   start : Int32,
-  end : Int32,
-  definition_span : MiniSpan,
   definition : ScoreDoc,
 ) -> ScoreDoc raise SourceProblem {
   self.contents[id.value()] = self.content(definition.root())
@@ -566,9 +577,15 @@ fn MiniDocBuilder::reference_doc(
   match self.origins {
     None => @pattern.PatternDoc::reference(id~, definition~)
     Some(origins) => {
-      let resolved_reference = origins.resolve_reference(
-        start, end, definition_span, definition,
-      )
+      let edge = origins.references[start]
+      let resolved_reference = @pattern.ResolvedReference::ResolvedReference(
+        definition~,
+        definition_id=edge.definition,
+        reference=edge.reference,
+        binding=edge.binding,
+      ) catch {
+        _ => raise Internal("exact reference epoch mismatch at \{start}")
+      }
       @pattern.PatternDoc::reference_with_binding(id~, resolved_reference~)
     }
   }
@@ -696,19 +713,24 @@ fn[A] MiniDocBuilder::euclid_doc(
 }
 
 ///|
+fn drop_salt(step : Int32?) -> String {
+  // Seed by content so a named pattern drops the events its inline form does.
+  // Like Strudel, each `?` of a notation string draws its own seed; the seed
+  // never depends on `p`, so a higher probability drops a superset.
+  match step {
+    None => ""
+    Some(step) => ":step:\{step}"
+  }
+}
+
+///|
 fn[A] MiniDocBuilder::degrade_doc(
   self : MiniDocBuilder,
   doc : @pattern.PatternDoc[A],
   p : @pattern.Probability,
   step? : Int32,
 ) -> @pattern.PatternDoc[A] raise SourceProblem {
-  // Seed by content so a named pattern drops the events its inline form does.
-  // Like Strudel, each `?` of a notation string draws its own seed; the seed
-  // never depends on `p`, so a higher probability drops a superset.
-  let salt = match step {
-    None => ""
-    Some(step) => ":step:\{step}"
-  }
+  let salt = drop_salt(step)
   let seed = self.content(doc.root()).then(Content::of(salt)).seed.to_int()
   let id = self.node_id("degrade", [doc.root()], "\{p.value()}\{salt}")
   doc.degrade_by(id~, p~, seed~) catch {
@@ -723,9 +745,10 @@ fn[A] MiniDocBuilder::every_doc(
   n : @time.CycleCount,
   transformed : @pattern.PatternDoc[A],
 ) -> @pattern.PatternDoc[A] raise SourceProblem {
-  let id = self.node_id(
+  let id = self.branch_id(
     "every",
-    [doc.root(), transformed.root()],
+    doc.root(),
+    transformed.root(),
     "\{n.count()}",
   )
   doc.every(id~, n~, transformed~) catch {
@@ -739,7 +762,7 @@ fn[A : @pattern.WithControls] MiniDocBuilder::jux_doc(
   doc : @pattern.PatternDoc[A],
   transformed : @pattern.PatternDoc[A],
 ) -> @pattern.PatternDoc[A] raise SourceProblem {
-  let id = self.node_id("jux", [doc.root(), transformed.root()], "")
+  let id = self.branch_id("jux", doc.root(), transformed.root(), "")
   doc.jux(id~, transformed~) catch {
     _ => raise Internal("internal mini PatternDoc construction failed")
   }
@@ -788,14 +811,10 @@ fn[A] MiniDocBuilder::control_value_doc(
         builder.control_number_doc(key, number, span)
       })
     Signal(signal) => {
-      let signature = mini_doc_id_fragment(
-        "\{signal.shape.name()}:\{signal.low}:\{signal.high}:\{signal.rate.factor().num}:\{signal.rate.factor().den}",
-      )
+      let signature = signal.signature()
       let id = self.atom_id("signal", "\{key}:\{signature}")
       self.contents[id.value()] = Content::of("signal:\{key}:\{signature}")
-      let source = self.origins.bind(origins => {
-        origins.atom_at("signal", signal.span.start, signal.span.end)
-      })
+      let source = signal.span.bind(span => self.source_atom(span))
       let shaped = match signal.shape {
         // A ramp rises once, from when its material enters.
         Ramp =>
@@ -838,31 +857,21 @@ fn[A] MiniDocBuilder::control_value_doc(
 fn parse_doc_with_layers(
   input : String,
   catalog : @sound.Catalog,
-) -> (ScoreDoc, LayerIndex) raise SourceProblem {
+) -> (ScoreDoc, LayerIndex, Construction) raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
   let p = Parser(input, catalog~)
+  p.parse_bindings()
+  let root = p.resolve_layers()
   let builder = MiniDocBuilder()
-  let doc = parse_doc_body(p, builder)
-  (doc, builder.layers)
-}
-
-///|
-fn parse_doc_body(
-  p : Parser,
-  builder : MiniDocBuilder,
-) -> ScoreDoc raise SourceProblem {
-  p.parse_bindings(builder)
-  p.parse_doc_layers(builder)
+  builder.build_expressions(p.expressions, Pattern(root))
+  (builder.expression_docs[root.0], builder.layers, p.construction)
 }
 
 ///|
 /// Parse one or more top-level pattern layers separated by newlines.
 /// Each layer may optionally start with `$:`.
-fn Parser::parse_doc_layers(
-  self : Parser,
-  builder : MiniDocBuilder,
-) -> ScoreDoc raise SourceProblem {
-  let docs : Array[ScoreDoc] = []
+fn Parser::resolve_layers(self : Parser) -> ExprId raise SourceProblem {
+  let roots : Array[ExprId] = []
   while true {
     self.skip_whitespace()
     if self.at_dollar_prefix() {
@@ -873,7 +882,9 @@ fn Parser::parse_doc_layers(
         raise Mistake(dollar_at, "$: requires an expression")
       }
     }
-    docs.push(self.parse_doc_expr(builder))
+    let root = self.resolve_material()
+    self.record_layer_references(root)
+    roots.push(root)
     let saw_newline = self.skip_whitespace_saw_newline()
     if self.at_end() {
       break
@@ -885,7 +896,12 @@ fn Parser::parse_doc_layers(
       )
     }
   }
-  builder.stack_doc(docs)
+  if roots.length() == 1 {
+    roots[0]
+  } else {
+    let start = self.expressions[roots[0].0].span.start
+    self.append_expression({ start, end: self.pos, }, Stack(roots))
+  }
 }
 
 ///|
@@ -906,24 +922,12 @@ pub fn parse_snapshot(
   input : String,
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> @pattern.UntrackedPatternSnapshot[@score.ScoreEvent] raise SourceProblem {
-  let (doc, layers) = parse_doc_with_layers(input, catalog)
-  if query_excess(doc.query_cost(0.0)) is Some(detail) {
-    let layer = culprit_layer(doc, layers, detail.metric, 0.0)
-    raise OverLimit(PatternExpansion({ ..detail, layer, }))
-  }
+  let (doc, layers, construction) = parse_doc_with_layers(input, catalog)
+  check_doc_lowerable(doc, layers)
+  construction.require_lowerable()
   doc.lower() catch {
     error => raise lowering(error)
   }
-}
-
-///|
-fn Parser::parse_doc_expr(
-  self : Parser,
-  builder : MiniDocBuilder,
-) -> ScoreDoc raise SourceProblem {
-  let resolved = self.resolve_mini_expr(self.parse_syntax_expr())
-  self.record_layer_references(resolved)
-  compile_score(resolved, builder).doc()
 }
 
 ///|
@@ -985,23 +989,14 @@ fn[W, A] NotationDocReader::step(
 ) -> @pattern.PatternDoc[A] raise SourceProblem {
   let builder = self.builder
   let mut doc = match step.body {
-    Rest(span) =>
-      builder.rest_doc(builder.atom_id_at("rest", "~", span.start, span.end))
+    Rest(_) => builder.rest_doc(builder.atom_id("rest", "~"))
     Word(word, span) => (self.word_doc)(builder, word, span)
     Group(layers, _) => self.layers(layers)
   }
   for modifier in step.modifiers {
     doc = match modifier.kind {
       Euclid(Some(rhythm), ..) => builder.euclid_doc(doc, rhythm)
-      Euclid(None, ..) =>
-        builder.rest_doc(
-          builder.atom_id_at(
-            "rest",
-            "euclid",
-            modifier.span.start,
-            modifier.span.end,
-          ),
-        )
+      Euclid(None, ..) => builder.rest_doc(builder.atom_id("rest", "euclid"))
       Repeat(n) => builder.fast_doc(doc, @pattern.TimeScale::whole(n))
       Slow(n) => builder.slow_doc(doc, @pattern.TimeScale::whole(n))
       Degrade(draw~) => builder.degrade_doc(doc, notation_drop, step=draw)
@@ -1018,18 +1013,12 @@ fn[W, A] MiniDocBuilder::literal_doc(
   word_doc : (MiniDocBuilder, W, MiniSpan) -> @pattern.PatternDoc[A] raise SourceProblem,
 ) -> @pattern.PatternDoc[A] raise SourceProblem {
   let doc = self.notation_doc(notation, word_doc)
-  let { start, end, } = notation.content
-  match self.source_frame_at(start, end) {
-    Some(frame) =>
-      doc.with_source_frame(frame~) catch {
+  match self.origins {
+    Some(origins) =>
+      doc.with_source_frame(frame=origins.frames[notation.content.start]) catch {
         _ => raise Internal("internal source-frame construction failed")
       }
-    None => {
-      if self.origins is Some(_) {
-        raise Internal("missing source-frame identity at \{start}")
-      }
-      doc
-    }
+    None => doc
   }
 }
 
@@ -1039,8 +1028,8 @@ fn MiniDocBuilder::sound_name_doc(
   sound : SoundName,
   span : MiniSpan,
 ) -> ScoreDoc raise SourceProblem {
-  let id = self.atom_id_at("sound", sound.name(), span.start, span.end)
-  self.sound_doc(id, sound.sound())
+  let id = self.atom_id("sound", sound.name())
+  self.sound_doc(id, sound.sound(), source_atom?=self.source_atom(span))
 }
 
 ///|
@@ -1049,8 +1038,12 @@ fn MiniDocBuilder::pitch_doc(
   pitch : Pitch,
   span : MiniSpan,
 ) -> ScoreDoc raise SourceProblem {
-  let id = self.atom_id_at("note", pitch.text, span.start, span.end)
-  self.sound_doc(id, Note(@sound.Instrument::default(), pitch=pitch.midi))
+  let id = self.atom_id("note", pitch.text)
+  self.sound_doc(
+    id,
+    Note(@sound.Instrument::default(), pitch=pitch.midi),
+    source_atom?=self.source_atom(span),
+  )
 }
 
 ///|
@@ -1059,8 +1052,12 @@ fn MiniDocBuilder::voiced_chord_doc(
   chord : VoicedChord,
   span : MiniSpan,
 ) -> ScoreDoc raise SourceProblem {
-  let id = self.atom_id_at("chord", chord.name, span.start, span.end)
-  self.chord_doc_from_notes(id, chord.notes)
+  let id = self.atom_id("chord", chord.name)
+  self.chord_doc_from_notes(
+    id,
+    chord.notes,
+    source_atom?=self.source_atom(span),
+  )
 }
 
 ///|
@@ -1068,14 +1065,9 @@ fn MiniDocBuilder::control_number_doc(
   self : MiniDocBuilder,
   key : @control.Control,
   number : ControlNumber,
-  span : MiniSpan,
+  _span : MiniSpan,
 ) -> @pattern.PatternDoc[@pattern.ControlMap] raise SourceProblem {
-  let id = self.atom_id_at(
-    "control",
-    "\{key}:\{number.text}",
-    span.start,
-    span.end,
-  )
+  let id = self.atom_id("control", "\{key}:\{number.text}")
   self.control_doc(id, key, number.value)
 }
 
@@ -1084,7 +1076,7 @@ fn MiniDocBuilder::slice_index_doc(
   self : MiniDocBuilder,
   count : Int32,
   index : Int32,
-  span : MiniSpan,
+  _span : MiniSpan,
 ) -> @pattern.PatternDoc[@pattern.ControlMap] raise SourceProblem {
   let begin = index.to_double() / count.to_double()
   let end_ = if index + 1 == count {
@@ -1092,16 +1084,11 @@ fn MiniDocBuilder::slice_index_doc(
   } else {
     (index + 1).to_double() / count.to_double()
   }
-  let id = self.atom_id_at("slice", "\{count}:\{index}", span.start, span.end)
+  let id = self.atom_id("slice", "\{count}:\{index}")
   let controls = @pattern.ControlMap::single(Begin, begin).set(End, end_)
   let content = "slice:\{count}:\{index}"
   self.contents[id.value()] = Content::of(content)
-  @pattern.PatternDoc::atom(
-    id~,
-    source_atom?=self.source_atom_by_graph_id.get(id.value()),
-    value=controls,
-    content~,
-  )
+  @pattern.PatternDoc::atom(id~, value=controls, content~)
 }
 
 ///|
