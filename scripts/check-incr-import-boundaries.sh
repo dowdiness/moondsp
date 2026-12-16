@@ -42,7 +42,7 @@ manifest_imports() {
 
 production_manifests() {
   find . \
-    \( -path './.git' -o -path './.mooncakes' -o -path './_build' -o -path './.worktrees' -o -path './.claude' -o -path './specs' -o -path './node_modules' \) -prune \
+    \( -path './.git' -o -path './.mooncakes' -o -path './_build' -o -path './.worktrees' -o -path './.claude' -o -path './.amp/in/orb-backup' -o -path './specs' -o -path './node_modules' \) -prune \
     -o -name moon.pkg -type f -print \
     | sed 's#^./##' \
     | sort

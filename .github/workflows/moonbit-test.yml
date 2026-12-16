@@ -32,6 +32,8 @@ jobs:
         run: moon check --target all --deny-warn
       - name: Run full test suite
         run: moon test --target ${{ matrix.target }}
+      - name: Compare compiled scores with the shipped Mini examples
+        run: bash scripts/score_admission/check-examples.sh --target ${{ matrix.target }}
       - name: Run the command line's cram tests
         if: matrix.target == 'native'
         run: moon cram test tests/cram
@@ -58,4 +60,8 @@ jobs:
           node-version: '26'
       - name: Check that rendering does not allocate
         if: matrix.target == 'wasm-gc'
-        run: scripts/check-render-allocations.sh
+        run: |
+          scripts/check-render-allocations.sh
+          scripts/score_admission/check-boundary.sh
+          scripts/score_admission/check-kernel.sh
+          scripts/score_admission/check-arena.sh

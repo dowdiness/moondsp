@@ -17,6 +17,7 @@
 set -euo pipefail
 
 NEW_MOON_MOD=0 moon build --target wasm-gc --release --quiet >/dev/null
+NEW_MOON_MOD=0 moon build browser_authoring --target js --release --quiet >/dev/null
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 for probe in render_allocations player_allocations browser; do
@@ -28,9 +29,15 @@ for probe in render_allocations player_allocations browser; do
   moon-wasm-opt --all-features "$work/$probe.counted.wat" -o "$work/$probe.counted.wasm" 2>/dev/null
 done
 
+python3 scripts/score_admission/check-release.py "$work"
+node --test web/live/scripts/playback/*.test.mjs
+node --experimental-wasm-custom-descriptors web/live/scripts/playback/replay.mjs "$work"
+node --experimental-wasm-custom-descriptors scripts/score_admission/check-work.mjs "$work/browser.counted.wasm"
+
 node --experimental-wasm-custom-descriptors --input-type=module - "$work" <<'JS'
 import fs from "node:fs";
 import assert from "node:assert/strict";
+import { host } from './scripts/score_admission/host.mjs';
 
 const [work] = process.argv.slice(2);
 
@@ -74,16 +81,17 @@ async function runPlayer(path, prepare, n, ...args) {
 // publication and closures created while scanning playing voices.
 async function sampleLayout(path) {
   const h = await instantiate(path);
-  assert(h.sample_store_init(48000));
-  assert(h.player_init(128));
+  assert(h.init_sample_store(48000));
+  assert(h.init_scheduler_graph(128));
   function push(text) {
-    h.player_clear_input();
-    for (const c of text) h.player_push_char(c.charCodeAt(0));
+    h.clear_sample_name();
+    for (const c of text) h.push_sample_char(c.charCodeAt(0));
   }
-  push(JSON.stringify({schema: 2, text: 's("bd")'}));
-  assert(h.player_restart_input());
-  assert(h.player_play());
-  assert(h.player_process());
+  const scores = host(h);
+  assert.equal(scores.publish(JSON.stringify({schema: 2, text: 's("bd")'}), true), null);
+  assert.equal(scores.decide(), "accepted");
+  assert.equal(h.player_play(), 0);
+  assert(h.process_scheduler_block());
   const slot = h.sample_bank_count();
   const count = h.sample_bank_capacity() - slot;
   const piano = Array.from({length: slot}, (_, i) => i).find(i =>
