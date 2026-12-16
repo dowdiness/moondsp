@@ -236,7 +236,7 @@ check_manifest "scheduler/internal/voice_runtime/moon.pkg" '^(dowdiness/moondsp/
 # origins and `identity`'s source atoms (ADR-0037).
 check_manifest \
   "browser/internal/playback_host/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(identity|internal/sample_bank|mini|pattern|player|score(/sound)?|transport))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(identity|internal/sample_bank|mini|pattern|player|score(/sound)?))$' \
   '^(dowdiness/moondsp|dowdiness/moondsp/(identity|internal/sample_bank|mini|pattern|player|score(/sound)?|time|transport))$'
 
 # Outside graph/, the vocabulary is reached only through the graph facade,

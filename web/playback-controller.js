@@ -17,8 +17,8 @@ export class PlaybackController {
 
   errorMessage() {
     const codes = [];
-    for (let i = 0; i < this.wasm.get_playback_error_length(); i++) {
-      codes.push(this.wasm.get_playback_error_char(i));
+    for (let i = 0; i < this.wasm.player_error_length(); i++) {
+      codes.push(this.wasm.player_error_char(i));
     }
     return codes.map(code => String.fromCharCode(code)).join("") || "playback request failed";
   }
@@ -27,9 +27,9 @@ export class PlaybackController {
     return {
       state: decodeAbiValue(this.wasm.player_state(), PLAYBACK_STATES),
       mode: decodeAbiValue(this.wasm.player_mode(), PLAYBACK_MODES),
-      cyclePosition: this.wasm.scheduler_cycle_position(),
-      samplePosition: this.wasm.scheduler_sample_position(),
-      tempo: this.wasm.scheduler_bpm(),
+      cyclePosition: this.wasm.player_cycle_position(),
+      samplePosition: this.wasm.player_sample_position(),
+      tempo: this.wasm.player_bpm(),
       pendingCount: this.wasm.player_pending_count(),
       skippedCount: this.wasm.player_skipped_count(),
       rejectedCount: this.wasm.player_rejected_count(),
@@ -50,9 +50,11 @@ export class PlaybackController {
       this.receipt(data.id, 1, "invalid playback input payload");
       return;
     }
-    this.wasm.clear_playback_input();
-    for (let i = 0; i < data.input.length; i++) this.wasm.push_playback_char(data.input.charCodeAt(i));
-    const status = this.wasm[restart ? "player_restart_input" : "player_update_input"]();
+    this.wasm.player_clear_input();
+    for (let i = 0; i < data.input.length; i++) this.wasm.player_push_char(data.input.charCodeAt(i));
+    const status = restart
+      ? (this.wasm.player_restart_input() ? 0 : 1)
+      : this.wasm.player_update_input();
     this.receipt(data.id, status);
   }
 
@@ -68,13 +70,11 @@ export class PlaybackController {
       case "player-update": this.update(data, false); break;
       case "player-restart": this.update(data, true); break;
       case "player-play": {
-        const status = this.wasm.player_play();
-        this.receipt(data.id, status);
+        this.receipt(data.id, this.wasm.player_play() ? 0 : 1);
         break;
       }
       case "player-pause": {
-        const status = this.wasm.player_pause();
-        this.receipt(data.id, status);
+        this.receipt(data.id, this.wasm.player_pause() ? 0 : 1);
         break;
       }
     }

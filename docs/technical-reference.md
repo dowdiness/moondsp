@@ -1419,7 +1419,7 @@ voices, output buffers, and the shared room. Clients submit source or transport
 intent; they do not sequence public preparation tokens or mutate route state.
 The resource owner still manages AudioContext creation and shutdown separately.
 
-`clear_playback_input` / `push_playback_char` fill one UTF-16 input buffer.
+`player_clear_input` / `player_push_char` fill one UTF-16 input buffer.
 Both `player_update_input()` and `player_restart_input()` consume it through the
 same parser. A source may contain bindings, comments, an optional `bpm(number);`
 declaration, and either a Pattern or `song(...)`. The source default is 120 BPM.
@@ -1452,7 +1452,7 @@ resuming an already accepted song.
 Operations return `0` for acceptance, `1` for an invalid/unrepresentable request,
 and `2` when a Playing/Paused update is arranged differently and requires
 Restart (ADR-0033). The diagnostic is
-available through `get_playback_error` and its length/character exports. Clients
+available through `player_error_length` and `player_error_char`. Clients
 use the status code, not diagnostic wording, to identify RestartRequired.
 Owner acceptance completes during the command, including while Paused; it does
 not wait for a rendered block.
@@ -1525,10 +1525,10 @@ subsequent Play waits for cleanup. Cleanup awaits the browser's native
 not given a false cleanup acknowledgement. The opening signal has no authority
 over a session after successful activation.
 
-`set_scheduler_bpm` remains a lower-level probe control, returning 0 on
+`set_player_bpm` remains a lower-level probe control, returning 0 on
 success and 1 on rejection. It uses the same tempo plan, but is not part of
 the Player command API and has no worklet message.
-`scheduler_bpm()` reports accepted tempo at the runtime's 0.001-BPM precision;
+`player_bpm()` reports accepted tempo at the runtime's 0.001-BPM precision;
 source updates replace a previous direct tempo, including the omission default.
 Snapshots and preparation plans stay inside WASM.
 

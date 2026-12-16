@@ -6,14 +6,6 @@ import {
 }
 
 // Values
-pub fn clear_playback_input() -> Unit
-
-pub fn get_playback_error() -> String
-
-pub fn get_playback_error_char(Int32) -> Int32
-
-pub fn get_playback_error_length() -> Int32
-
 pub fn graph_host_begin_update() -> Unit
 
 pub fn graph_host_bindings_char(Int32) -> Int32
@@ -48,9 +40,19 @@ pub fn graph_host_sample(Int32) -> Double
 
 pub fn graph_host_update(Int32) -> Bool
 
-pub fn init_sample_store(Double) -> Bool
+pub fn player_bpm() -> Double
 
-pub fn init_scheduler_graph(Int32) -> Bool
+pub fn player_clear_input() -> Unit
+
+pub fn player_cycle_position() -> Double
+
+pub fn player_error_char(Int32) -> Int32
+
+pub fn player_error_length() -> Int32
+
+pub fn player_init(Int32) -> Bool
+
+pub fn player_left_sample(Int32) -> Double
 
 pub fn player_mode() -> PlaybackMode
 
@@ -64,15 +66,25 @@ pub fn player_onset_enable(Int32) -> Unit
 
 pub fn player_onset_field(Int32, Int32) -> Double
 
-pub fn player_pause() -> Int32
+pub fn player_pause() -> Bool
 
 pub fn player_pending_count() -> Int32
 
-pub fn player_play() -> Int32
+pub fn player_play() -> Bool
+
+pub fn player_process() -> Bool
+
+pub fn player_push_char(Int32) -> Unit
 
 pub fn player_rejected_count() -> Int32
 
-pub fn player_restart_input() -> Int32
+pub fn player_restart_input() -> Bool
+
+pub fn player_right_sample(Int32) -> Double
+
+pub fn player_sample_position() -> Double
+
+pub fn player_set_gain(Double) -> Bool
 
 pub fn player_signal_clear() -> Unit
 
@@ -89,10 +101,6 @@ pub fn player_skipped_count() -> Int32
 pub fn player_state() -> Int32
 
 pub fn player_update_input() -> Int32
-
-pub fn process_scheduler_block() -> Bool
-
-pub fn push_playback_char(Int32) -> Unit
 
 pub fn sample_bank_capacity() -> Int32
 
@@ -116,19 +124,7 @@ pub fn sample_loaded(Int32) -> Bool
 
 pub fn sample_reserve(Int32, Int32, Int32) -> Int32
 
-pub fn scheduler_bpm() -> Double
-
-pub fn scheduler_cycle_position() -> Double
-
-pub fn scheduler_left_sample(Int32) -> Double
-
-pub fn scheduler_right_sample(Int32) -> Double
-
-pub fn scheduler_sample_position() -> Double
-
-pub fn set_scheduler_bpm(Double) -> Int32
-
-pub fn set_scheduler_gain(Double) -> Bool
+pub fn sample_store_init(Double) -> Bool
 
 // Errors
 

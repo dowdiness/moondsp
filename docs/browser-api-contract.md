@@ -775,16 +775,16 @@ graph host (production `browser/`, moonbit_dsp.wasm):
   graph_host_error_node_index
 
 scheduler pattern/song playback (production `browser/`, moonbit_dsp.wasm):
-  init_sample_store, init_scheduler_graph, process_scheduler_block,
+  sample_store_init, player_init, player_process,
   sample_bank_capacity, sample_bank_count, sample_bank_name_length, sample_bank_name_char,
   sample_layout_stage, sample_layout_commit, sample_reserve, sample_load_begin, sample_load_append, sample_load_commit,
-  scheduler_left_sample, scheduler_right_sample, scheduler_sample_position, scheduler_cycle_position,
-  clear_playback_input,
-  push_playback_char, player_update_input, player_restart_input,
+  player_left_sample, player_right_sample, player_sample_position, player_cycle_position,
+  player_clear_input,
+  player_push_char, player_update_input, player_restart_input,
   player_play, player_pause, player_state, player_mode, player_pending_count,
   player_skipped_count, player_rejected_count,
-  get_playback_error, get_playback_error_length, get_playback_error_char,
-  set_scheduler_bpm, scheduler_bpm, set_scheduler_gain
+  player_error_length, player_error_char,
+  player_bpm, player_set_gain
 
 proof-graph harness (test-only `browser_test/`, moonbit_dsp_test.wasm):
   proof_reset, proof_init, proof_process, proof_action,
@@ -864,8 +864,8 @@ Each browser graph variant owns mutable global slot state. The supported call
 sequence is:
 
 1. Call the matching `init_*_graph(sample_rate, block_size)` before audio starts.
-   The scheduler instead takes its rate once, in `init_sample_store(sample_rate)`,
-   and then `init_scheduler_graph(block_size)` builds the player at that rate.
+   The scheduler instead takes its rate once, in `sample_store_init(sample_rate)`,
+   and then `player_init(block_size)` builds the player at that rate.
 2. Call `process_*_block(...)` from the AudioWorklet render path.
 3. Read samples with the matching `*_sample(index)` accessor after a successful
    process call and before the next process call.
@@ -913,11 +913,11 @@ arbitrary pattern/event density. Finite endpoints are checked on the proposed
 clock before mutation. Ready/Ended updates check their future zero-anchored
 clock, preserving the old performance and tails on rejection.
 
-`set_scheduler_bpm` returns `0` after changing the tempo, or `1` on rejection
+`set_player_bpm` returns `0` after changing the tempo, or `1` on rejection
 with a playback diagnostic. Rejection preserves the current transport and tempo.
 Range-valid numbers can still be unrepresentable at the current transport
 position; hosts must consume the result rather than assume success.
-`scheduler_bpm` returns the effective BPM rounded to 0.001, or zero before
+`player_bpm` returns the effective BPM rounded to 0.001, or zero before
 scheduler initialization. Do not compare it to the requested double to infer
 success: rounding is part of an accepted change.
 
@@ -969,9 +969,9 @@ The browser facade and both JS/wasm-gc export lists provide:
 |---|---|
 | `player_state()` | `0` Empty, `1` Ready, `2` Playing, `3` Paused, `4` Ended, `5` Fault |
 | `player_mode()` | MoonBit: `PlaybackMode::{None, Pattern, Song}` for the latest accepted score. JS/wasm-gc: `0`, `1`, `2`, respectively. Song includes finite and repeating songs; Fault returns None |
-| `scheduler_bpm()` | Accepted tempo, at 0.001-BPM precision |
-| `scheduler_sample_position()` | Next unrendered sample, or retained terminal sample in Ended |
-| `scheduler_cycle_position()` | Zero-based absolute musical cycles from the piecewise transport clock |
+| `player_bpm()` | Accepted tempo, at 0.001-BPM precision |
+| `player_sample_position()` | Next unrendered sample, or retained terminal sample in Ended |
+| `player_cycle_position()` | Zero-based absolute musical cycles from the piecewise transport clock |
 | `player_pending_count()` / `player_skipped_count()` | Pending/skipped musical materials, not routes, voices, or submissions |
 | `player_rejected_count()` | Notes dropped during this Play or Pause because an onset value lies outside its domain or the sound routes to a pool the scheduler does not play; 0 in every other state |
 
@@ -1371,7 +1371,7 @@ the codes above, and `proof_error_length()` with `proof_error_char(i)` transport
 the error message as UTF-16 code units (out-of-range indices return `0`).
 
 Production `browser/` exports use their own host-specific error buffers:
-`graph_host_error_*` for the graph host and `get_playback_error_*` for the
+`graph_host_error_*` for the graph host and `player_error_*` for the
 scheduler playback host.
 
 ## Worklet selection and ownership
@@ -1404,7 +1404,7 @@ Message responsibilities:
   player for; the page checks drafts against that format. It refreshes Player
   status every 32 rendered quanta.
 - `set-scheduler-gain` is handled by the dedicated scheduler, not the shared controller.
-  It passes `gain` to `set_scheduler_gain`, which returns true and takes it when
+  It passes `gain` to `player_set_gain`, which returns true and takes it when
   it lies in 0..1; any other value, non-finite included, is refused with false
   and the previous gain stays. The Player's gain is 0.5 until one is taken.
 - `processor.js` handles demo controls such as `set-freq`,

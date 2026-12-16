@@ -1,25 +1,29 @@
 ///|
-/// Run Play or Pause and record its diagnostic: 0 on success, otherwise 1.
+/// Run Play or Pause and record its diagnostic.
 fn player_command(
   command : (@player.Player) -> Unit raise @player.PlayError,
-) -> Int32 {
+) -> Bool {
   guard playback_host.state is Playing(player=owner, ..) else {
-    return set_scheduler_parse_error("Player is not initialized")
+    return fail_playback("Player is not initialized")
   }
   command(owner) catch {
-    error => return set_scheduler_parse_error(error.message())
+    error => return fail_playback(error.message())
   }
-  set_scheduler_parse_success()
+  clear_playback_error()
+  true
 }
 
 ///|
+/// Compile staged input and live-replace the running score.
+/// Returns 0 on accept, 1 on rejection, or 2 when a restart is required.
 pub fn player_update_input() -> Int32 {
   player_accept(restart=false)
 }
 
 ///|
-pub fn player_restart_input() -> Int32 {
-  player_accept(restart=true)
+/// Compile staged input and restart playback with it.
+pub fn player_restart_input() -> Bool {
+  player_accept(restart=true) == 0
 }
 
 ///|
@@ -28,50 +32,47 @@ pub fn player_restart_input() -> Int32 {
 fn player_accept(restart~ : Bool) -> Int32 {
   let wire = playback_host.input.take_string()
   guard playback_host.state is Playing(player=owner, ..) else {
-    return set_scheduler_parse_error("Player is not initialized")
+    return fail_update("Player is not initialized")
   }
   let wire = match wire {
-    Err(message) => return set_scheduler_parse_error(message)
+    Err(message) => return fail_update(message)
     Ok(wire) => wire
   }
   let input = match
     @mini.PlaybackInput::decode_wire(wire, catalog=owner.catalog()) {
-    Err(message) => return set_scheduler_parse_error(message)
+    Err(message) => return fail_update(message)
     Ok(input) => input
   }
   let playable = input.playable_within(owner.query_window()) catch {
-    problem => return set_scheduler_parse_error(problem.to_string())
+    problem => return fail_update(problem.to_string())
   }
   let score = @player.Score::from_mini(playable) catch {
-    error => return set_scheduler_parse_error(error.message())
+    error => return fail_update(error.message())
   }
   let cue = owner.cue(score) catch {
-    error => return set_scheduler_parse_error(error.message())
+    error => return fail_update(error.message())
   }
   if restart {
-    ignore(
-      cue.start() catch {
-        error => return set_scheduler_parse_error(error.message())
-      },
-    )
+    ignore(cue.start() catch { error => return fail_update(error.message()) })
   } else {
     cue.replace() catch {
       error => {
-        ignore(set_scheduler_parse_error(error.message()))
+        playback_host.last_error = error.message()
         return if error is RestartRequired { 2 } else { 1 }
       }
     }
   }
-  set_scheduler_parse_success()
+  clear_playback_error()
+  0
 }
 
 ///|
-pub fn player_play() -> Int32 {
+pub fn player_play() -> Bool {
   player_command(owner => owner.play())
 }
 
 ///|
-pub fn player_pause() -> Int32 {
+pub fn player_pause() -> Bool {
   player_command(owner => owner.pause())
 }
 
@@ -100,7 +101,7 @@ pub fn player_mode() -> @player.ScoreKind? {
 }
 
 ///|
-pub fn scheduler_cycle_position() -> Double {
+pub fn player_cycle_position() -> Double {
   match playback_host.state {
     Playing(player=owner, ..) => owner.cycle_position()
     NoStore | Ready(..) => 0.0
@@ -132,7 +133,7 @@ pub fn player_rejected_count() -> Int32 {
 }
 
 ///|
-pub fn scheduler_bpm() -> Double {
+pub fn player_bpm() -> Double {
   match playback_host.state {
     Playing(player=owner, ..) => owner.bpm()
     NoStore | Ready(..) => 0.0
@@ -140,7 +141,7 @@ pub fn scheduler_bpm() -> Double {
 }
 
 ///|
-pub fn scheduler_sample_position() -> Double {
+pub fn player_sample_position() -> Double {
   match playback_host.state {
     Playing(player=owner, ..) => owner.sample_position()
     NoStore | Ready(..) => 0.0

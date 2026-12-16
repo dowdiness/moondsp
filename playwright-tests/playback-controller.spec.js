@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
         'moonbit:ffi': { make_closure(fn, closure) { return fn.bind(null, closure); } } },
     );
     const wasm = instance.exports;
-    if (!wasm.init_sample_store(48000) || !wasm.init_scheduler_graph(128)) throw new Error('init failed');
+    if (!wasm.sample_store_init(48000) || !wasm.player_init(128)) throw new Error('init failed');
     const replies = [];
     const controller = new PlaybackController(wasm, reply => replies.push(reply));
     function send(data) { controller.handle(data); }
@@ -28,7 +28,7 @@ test.beforeEach(async ({ page }) => {
       pause(id = 1) { send({ type: 'player-pause', id }); },
       render(blocks = 1) {
         for (let i = 0; i < blocks; i++) {
-          if (!wasm.process_scheduler_block()) throw new Error('render failed');
+          if (!wasm.player_process()) throw new Error('render failed');
         }
       },
       receipts() { return replies.splice(0); },

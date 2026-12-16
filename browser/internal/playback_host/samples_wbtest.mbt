@@ -27,9 +27,9 @@ test "prop: with no store, init_sample_store makes one at a valid rate, with wha
       }
       let valid = refusal is None
       playback_host.state = NoStore
-      ignore(set_scheduler_parse_error("stale"))
+      ignore(fail_playback("stale"))
       let rates = []
-      let made = init_sample_store(hz, (store, rate) => {
+      let made = sample_store_init(hz, (store, rate) => {
         rates.push(rate.hz())
         guard !load_fails else { fail("load refused") }
         ignore(
@@ -50,9 +50,9 @@ test "prop: with no store, init_sample_store makes one at a valid rate, with wha
       }) &&
       sample_loaded(ping) == made &&
       (match refusal {
-        Some(message) => get_playback_error() == message
-        None if load_fails => get_playback_error().contains("load refused")
-        None => get_playback_error() == ""
+        Some(message) => playback_error() == message
+        None if load_fails => playback_error().contains("load refused")
+        None => playback_error() == ""
       })
     },
     max_success=40,
@@ -71,7 +71,7 @@ test "prop: once there is a store, init_sample_store is refused, says so, and ke
       }
       let before = playback_host.state
       let mut loaded = false
-      let made = init_sample_store(rate_of(raw), (_, _) => loaded = true)
+      let made = sample_store_init(rate_of(raw), (_, _) => loaded = true)
       let kept = match (before, playback_host.state) {
         (Ready(samples=a, ..), Ready(samples=b, ..)) => physical_equal(a, b)
         (Playing(samples=a, player=p, ..), Playing(samples=b, player=q, ..)) =>
@@ -81,7 +81,7 @@ test "prop: once there is a store, init_sample_store is refused, says so, and ke
       !made &&
       !loaded &&
       kept &&
-      get_playback_error() == "Sample store is already initialized"
+      playback_error() == "Sample store is already initialized"
     },
     max_success=40,
   )
@@ -268,25 +268,25 @@ test "begin, end and speed slice and pace a sample from the score" {
 test "ready and playing share one published layout across graph resets" {
   fresh_store_for_test()
   let slot = sample_bank_count()
-  push_playback_char('a'.to_int())
+  player_push_char('a'.to_int())
   assert_true(sample_layout_stage(0, 69))
-  push_playback_char('b'.to_int())
-  push_playback_char(0x10000)
+  player_push_char('b'.to_int())
+  player_push_char(0x10000)
   assert_false(sample_layout_stage(1, 69))
   assert_false(sample_layout_commit(1))
   assert_eq(sample_load_begin(slot, 1, 1), 1)
-  push_playback_char('a'.to_int())
+  player_push_char('a'.to_int())
   assert_true(sample_layout_stage(0, 69))
   assert_true(sample_layout_commit(1))
   assert_true(init_scheduler_graph_for_test())
   assert_eq(submit_for_test("s(\"a\")"), 0)
-  push_playback_char('a'.to_int())
+  player_push_char('a'.to_int())
   assert_true(sample_layout_stage(0, 69))
-  push_playback_char('b'.to_int())
+  player_push_char('b'.to_int())
   assert_true(sample_layout_stage(1, 60))
   assert_true(sample_layout_commit(2))
   assert_eq(submit_for_test("s(\"b\")"), 0)
-  reset_scheduler_graph()
+  reset_player()
   assert_eq(sample_load_begin(slot + 1, 1, 1), 0)
   assert_true(init_scheduler_graph_for_test())
   assert_eq(submit_for_test("s(\"a b\")"), 0)
@@ -298,9 +298,9 @@ test "local samples are scoped to the store, and release keeps its own PCM" {
   fresh_store_for_test(capacity=96000)
   assert_true(init_scheduler_graph_for_test())
   let stage = (index : Int32, name : String) => {
-    clear_playback_input()
+    player_clear_input()
     for i in 0..<name.length() {
-      push_playback_char(name[i].to_int())
+      player_push_char(name[i].to_int())
     }
     sample_layout_stage(index, 69.0)
   }
@@ -370,7 +370,7 @@ test "loading scans the sampler pool for the waveform a sounding voice plays" {
   assert_eq(load(), 0)
   assert_eq(load(), 3)
   // Without the scheduler graph no voice plays it, and the load fits.
-  reset_scheduler_graph()
+  reset_player()
   assert_eq(load(), 0)
 }
 
@@ -400,9 +400,9 @@ test "worklet staging preserves fractional/endpoint roots and rejects invalid ro
   fresh_store_for_test()
   let slot = sample_bank_count()
   let stage_row = (index : Int32, name : String, root : Double) => {
-    clear_playback_input()
+    player_clear_input()
     for i in 0..<name.length() {
-      push_playback_char(name[i].to_int())
+      player_push_char(name[i].to_int())
     }
     sample_layout_stage(index, root)
   }

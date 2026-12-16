@@ -40,13 +40,13 @@ class CheckedProcessor extends MoonDspSchedulerProcessor {
   process(inputs, outputs, parameters) {
     const started = Date.now();
     const loading = this.samples && this.samples.queued > 0;
-    const before = this.graphInitialized ? this.wasm.scheduler_sample_position() : -1;
+    const before = this.graphInitialized ? this.wasm.player_sample_position() : -1;
     const result = super.process(inputs, outputs, parameters);
     const took = Date.now() - started;
     // The first render builds the scheduler's voice pools; report it apart.
     if (this.calls === 0) this.first = took;
     else if (took > this.longest) this.longest = took;
-    if (before >= 0 && this.wasm.scheduler_sample_position() > before) {
+    if (before >= 0 && this.wasm.player_sample_position() > before) {
       const block = Math.round(before / 128);
       if (block < this.n) {
         this.out.set(outputs[0][0], block * 128);

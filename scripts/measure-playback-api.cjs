@@ -243,11 +243,11 @@ async function measureExactWorklet(page, order, onsetObservation = false) {
         'moonbit:ffi': { make_closure(fn, closure) { return fn.bind(null, closure); } },
       });
       const w = instance.exports;
-      if (!w.init_sample_store(48000) || !w.init_scheduler_graph(128)) throw new Error('graph init failed');
+      if (!w.sample_store_init(48000) || !w.player_init(128)) throw new Error('graph init failed');
       const input = JSON.stringify({ schema: 1, kind: 'text', text });
       function fill() {
-        w.clear_playback_input();
-        for (let i = 0; i < input.length; i++) w.push_playback_char(input.charCodeAt(i));
+        w.player_clear_input();
+        for (let i = 0; i < input.length; i++) w.player_push_char(input.charCodeAt(i));
       }
       function update() {
         fill();
@@ -258,11 +258,11 @@ async function measureExactWorklet(page, order, onsetObservation = false) {
       function restart() {
         fill();
         const start = performance.now();
-        if (w.player_restart_input() !== 0) throw new Error('restart failed');
+        if (!w.player_restart_input()) throw new Error('restart failed');
         return performance.now() - start;
       }
       function render() {
-        if (!w.process_scheduler_block()) throw new Error('render failed');
+        if (!w.player_process()) throw new Error('render failed');
       }
       restart();
       render();

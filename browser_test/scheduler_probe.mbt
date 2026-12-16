@@ -121,8 +121,8 @@ fn init_scheduler_probe_graph_with_waveform(
 ///|
 /// Initialize the test scheduler-compatible wrapper with the same Triangle
 /// synth waveform used by production browser playback.
-#export_name("init_scheduler_graph")
-pub fn init_scheduler_graph(sample_rate : Double, block_size : Int32) -> Bool {
+#export_name("player_init")
+pub fn player_init(sample_rate : Double, block_size : Int32) -> Bool {
   init_scheduler_probe_graph_with_waveform(
     sample_rate,
     block_size,
@@ -134,11 +134,8 @@ pub fn init_scheduler_graph(sample_rate : Double, block_size : Int32) -> Bool {
 /// Initialize the test scheduler-compatible wrapper with a true-Sine synth
 /// waveform while keeping the browser synth shape otherwise identical to
 /// production.
-#export_name("init_scheduler_sine_graph")
-pub fn init_scheduler_sine_graph(
-  sample_rate : Double,
-  block_size : Int32,
-) -> Bool {
+#export_name("player_init_sine")
+pub fn player_init_sine(sample_rate : Double, block_size : Int32) -> Bool {
   init_scheduler_probe_graph_with_waveform(
     sample_rate,
     block_size,
@@ -169,20 +166,20 @@ fn scheduler_probe_pattern_notes(text : String) -> Array[Double]? {
 }
 
 ///|
-#export_name("clear_playback_input")
-pub fn clear_playback_input() -> Unit {
+#export_name("player_clear_input")
+pub fn player_clear_input() -> Unit {
   scheduler_probe.pattern_input_chars.clear()
 }
 
 ///|
-#export_name("push_playback_char")
-pub fn push_playback_char(code : Int32) -> Unit {
+#export_name("player_push_char")
+pub fn player_push_char(code : Int32) -> Unit {
   scheduler_probe.pattern_input_chars.push(code)
 }
 
 ///|
 #export_name("player_restart_input")
-pub fn player_restart_input() -> Int32 {
+pub fn player_restart_input() -> Bool {
   defer scheduler_probe.pattern_input_chars.clear()
   let wire = scheduler_probe_input_chars_to_string(
     scheduler_probe.pattern_input_chars,
@@ -200,11 +197,11 @@ pub fn player_restart_input() -> Int32 {
     Some(notes) => {
       scheduler_probe.pending = Some(notes)
       scheduler_probe.last_error = ""
-      0
+      true
     }
     None => {
       scheduler_probe.last_error = SCHEDULER_PROBE_UNSUPPORTED_PATTERN_ERROR
-      1
+      false
     }
   }
 }
@@ -226,8 +223,8 @@ fn scheduler_probe_start_notes(
 }
 
 ///|
-#export_name("process_scheduler_block")
-pub fn process_scheduler_block() -> Bool {
+#export_name("player_process")
+pub fn player_process() -> Bool {
   guard scheduler_probe.runtime is Some(runtime) else { return false }
   if scheduler_probe.pending is Some(notes) {
     scheduler_probe.pending = None
@@ -265,8 +262,8 @@ fn scheduler_probe_checked_sample(
 }
 
 ///|
-#export_name("scheduler_left_sample")
-pub fn scheduler_left_sample(index : Int32) -> Double {
+#export_name("player_left_sample")
+pub fn player_left_sample(index : Int32) -> Double {
   scheduler_probe_checked_sample(
     index,
     scheduler_probe.runtime.map(r => r.output.left()),
@@ -274,8 +271,8 @@ pub fn scheduler_left_sample(index : Int32) -> Double {
 }
 
 ///|
-#export_name("scheduler_right_sample")
-pub fn scheduler_right_sample(index : Int32) -> Double {
+#export_name("player_right_sample")
+pub fn player_right_sample(index : Int32) -> Double {
   scheduler_probe_checked_sample(
     index,
     scheduler_probe.runtime.map(r => r.output.right()),
@@ -283,26 +280,20 @@ pub fn scheduler_right_sample(index : Int32) -> Double {
 }
 
 ///|
-#export_name("get_playback_error_length")
-pub fn get_playback_error_length() -> Int32 {
+#export_name("player_error_length")
+pub fn player_error_length() -> Int32 {
   scheduler_probe.last_error.length()
 }
 
 ///|
-#export_name("get_playback_error_char")
-pub fn get_playback_error_char(index : Int32) -> Int32 {
+#export_name("player_error_char")
+pub fn player_error_char(index : Int32) -> Int32 {
   scheduler_probe.last_error.get(index).map_or(0, UInt16::to_int)
 }
 
 ///|
-#export_name("set_scheduler_bpm")
-pub fn set_scheduler_bpm(_bpm : Double) -> Unit {
-  ()
-}
-
-///|
-#export_name("set_scheduler_gain")
-pub fn set_scheduler_gain(gain : Double) -> Bool {
+#export_name("player_set_gain")
+pub fn player_set_gain(gain : Double) -> Bool {
   guard gain >= 0.0 && gain <= 1.0 else { return false }
   scheduler_probe.gain = Float::from_double(gain)
   true
