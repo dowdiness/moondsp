@@ -11,6 +11,7 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
     this.ready = false;
     this.initError = null;
     this.wasm = null;
+    this.forceStereoInitFailure = Boolean(options?.processorOptions?.forceStereoInitFailure);
     this.prefersCompiledHotSwap = Boolean(options?.processorOptions?.useCompiledHotSwap);
     this.prefersCompiledTopologyEdit = Boolean(options?.processorOptions?.useCompiledTopologyEdit);
     this.prefersCompiledStereoHotSwap = Boolean(options?.processorOptions?.useCompiledStereoHotSwap);
@@ -140,6 +141,9 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
 
       if (typeof this.wasm.reset_phase === "function") {
         this.wasm.reset_phase();
+      }
+      if (this.forceStereoInitFailure && typeof this.wasm.set_force_stereo_init_failure === "function") {
+        this.wasm.set_force_stereo_init_failure(true);
       }
 
       const supportsCompiledStereoGraph =

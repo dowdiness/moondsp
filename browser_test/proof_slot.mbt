@@ -1,8 +1,6 @@
 ///|
-/// Shared lifecycle scaffolding for browser graph variants. Each variant
+/// Shared lifecycle scaffolding for browser proof graph variants. Each variant
 /// reads its samples from the buffers its graph owns.
-
-///|
 priv enum SlotState[T] {
   Empty
   Failed(String)
@@ -13,13 +11,13 @@ priv enum SlotState[T] {
 /// Generic slot parameterised by graph type `T`.
 /// Encodes empty, failed, and ready states as a single sum type so
 /// graph/rate/block are always consistent by construction.
-pub struct GraphSlot[T] {
-  priv mut state : SlotState[T]
-  priv compile : (@moondsp.DspContext) -> T raise
+priv struct GraphSlot[T] {
+  mut state : SlotState[T]
+  compile : (@moondsp.DspContext) -> T raise
 }
 
 ///|
-pub fn[T] GraphSlot::GraphSlot(
+fn[T] GraphSlot::GraphSlot(
   compile~ : (@moondsp.DspContext) -> T raise,
 ) -> GraphSlot[T] {
   { state: Empty, compile, }
@@ -27,7 +25,7 @@ pub fn[T] GraphSlot::GraphSlot(
 
 ///|
 /// The compiled graph when ready, or `None` when empty or failed.
-pub fn[T] GraphSlot::graph(self : GraphSlot[T]) -> T? {
+fn[T] GraphSlot::graph(self : GraphSlot[T]) -> T? {
   match self.state {
     Ready(graph~, ..) => Some(graph)
     Empty | Failed(_) => None
@@ -36,7 +34,7 @@ pub fn[T] GraphSlot::graph(self : GraphSlot[T]) -> T? {
 
 ///|
 /// Why the last build of this slot failed, until a build succeeds or resets.
-pub fn[T] GraphSlot::failure(self : GraphSlot[T]) -> String? {
+fn[T] GraphSlot::failure(self : GraphSlot[T]) -> String? {
   match self.state {
     Failed(reason) => Some(reason)
     Empty | Ready(..) => None
@@ -47,7 +45,7 @@ pub fn[T] GraphSlot::failure(self : GraphSlot[T]) -> String? {
 /// Ensure the slot is initialized for the given rate/block.
 /// Returns `Some(graph)` when ready to `process`, or `None` on failure
 /// (recording the reason in `Failed(...)`).
-pub fn[T] GraphSlot::ensure(
+fn[T] GraphSlot::ensure(
   self : GraphSlot[T],
   rate : Double,
   block : Int32,
@@ -81,12 +79,12 @@ pub fn[T] GraphSlot::ensure(
 }
 
 ///|
-pub fn[T] GraphSlot::reset(self : GraphSlot[T]) -> Unit {
+fn[T] GraphSlot::reset(self : GraphSlot[T]) -> Unit {
   self.state = Empty
 }
 
 ///|
 /// Bounds-checked sample read. Returns 0.0 for out-of-bounds indices.
-pub fn checked_sample(index : Int32, buffer : ArrayView[Float]) -> Double {
+fn checked_sample(index : Int32, buffer : ArrayView[Float]) -> Double {
   buffer.get(index).map_or(0.0, Float::to_double)
 }

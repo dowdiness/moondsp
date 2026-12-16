@@ -36,11 +36,10 @@ fn DemoSource::tick_source(
     4 => return self.noise.tick()
     _ => @moondsp.Waveform::Sine
   }
-  guard !freq_hz.is_nan() && !freq_hz.is_inf() else { return 0.0 }
-  self.oscillator.tick_waveform(
-    waveform~,
-    step=@moondsp.PhaseStep::assume_valid_hz(freq_hz, self.sample_rate),
-  )
+  let step = @moondsp.PhaseStep::from_hz(freq_hz, self.sample_rate) catch {
+    _ => return 0.0
+  }
+  self.oscillator.tick_waveform(waveform~, step~)
 }
 
 ///|
@@ -50,10 +49,6 @@ priv struct DemoSlot {
 
 ///|
 let demo : DemoSlot = { source: None, }
-
-///|
-/// Browser test wrapper package that proves mono compiled fallback when
-/// stereo initialization fails from the wasm side.
 
 ///|
 const BROWSER_TEST_FEEDBACK_FREQ_SCALE : Double = 440.0
@@ -68,46 +63,60 @@ const BROWSER_TEST_FEEDBACK_DEFAULT_GAIN : Double = 0.3
 const BROWSER_TEST_FEEDBACK_CLIP_THRESHOLD : Double = 1.0
 
 ///|
-/// The feedback graph and the batch each block stages, its slots resolved
-/// once.
+/// The mono feedback proof graph and the batch each block stages, its slots
+/// resolved once.
 priv struct CompiledFeedback {
   graph : @moondsp.PatchRuntime[String]
   batch : @moondsp.ControlBatch[String]
   constant : @moondsp.ParamHandle[String]
   gain : @moondsp.ParamHandle[String]
-  sample_rate : Double
-  block_size : Int32
 }
 
 ///|
-priv struct CompiledProbeState {
-  mut graph : CompiledFeedback?
-}
-
-///|
-let compiled_probe : CompiledProbeState = { graph: None, }
+let compiled : GraphSlot[CompiledFeedback] = GraphSlot(compile=fn(ctx) raise {
+  let patch = try! @moondsp.Patch::build(b => {
+    let constant = b.param(
+      "constant",
+      default=BROWSER_TEST_FEEDBACK_DEFAULT_CONSTANT,
+    )
+    b.feedback(prev => {
+      (constant + prev)
+      .gain(b.bind("gain", default=BROWSER_TEST_FEEDBACK_DEFAULT_GAIN))
+      .clip(BROWSER_TEST_FEEDBACK_CLIP_THRESHOLD)
+    })
+  })
+  let graph = @moondsp.PatchRuntime(patch, ctx, channels=Mono)
+  let constant = graph.control("constant").unwrap()
+  let gain = graph.control("gain").unwrap()
+  { graph, batch: @moondsp.ControlBatch(capacity=2), constant, gain, }
+})
 
 ///|
 #export_name("init_demo")
 pub fn init_demo(sample_rate : Double) -> Bool {
   let rate = @moondsp.SampleRate(sample_rate) catch {
-    _ => {
+    error => {
       demo.source = None
-      return false
+      return set_browser_init_error("demo.init", Some("\{error}"))
     }
   }
   demo.source = Some(DemoSource(rate))
+  clear_browser_error()
   true
 }
 
 ///|
 #export_name("reset_phase")
 pub fn reset_phase() -> Unit {
-  match demo.source {
-    Some(source) => source.reset()
-    None => ()
+  if demo.source is Some(source) {
+    source.reset()
   }
   reset_compiled_graph()
+  reset_compiled_hot_swap_graph()
+  reset_compiled_topology_edit_graph()
+  reset_compiled_stereo_graph()
+  reset_compiled_stereo_hot_swap_graph()
+  reset_compiled_stereo_topology_edit_graph()
 }
 
 ///|
@@ -131,7 +140,7 @@ pub fn tick_source(source_id~ : Int32, freq_hz~ : Double) -> Double {
 ///|
 #export_name("init_compiled_graph")
 pub fn init_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
-  ensure_compiled_graph(sample_rate, block_size) is Some(_)
+  init_graph_slot(compiled, "compiled.init", sample_rate, block_size)
 }
 
 ///|
@@ -142,120 +151,37 @@ pub fn process_compiled_block(
   sample_rate : Double,
   block_size : Int32,
 ) -> Bool {
-  guard ensure_compiled_graph(sample_rate, block_size) is Some(feedback) else {
-    return false
+  guard compiled.ensure(sample_rate, block_size) is Some(feedback) else {
+    return set_browser_init_error("compiled.process", compiled.failure())
   }
   feedback.batch
   ..clear()
   ..set(feedback.constant, freq / BROWSER_TEST_FEEDBACK_FREQ_SCALE)
   .set(feedback.gain, gain)
   if !(feedback.graph.apply(feedback.batch) is Applied) {
-    return false
+    return set_browser_control_error(
+      "compiled.process",
+      feedback.graph.last_rejection(),
+    )
   }
   feedback.graph.process()
+  clear_browser_error()
   true
 }
 
 ///|
 #export_name("compiled_output_sample")
 pub fn compiled_output_sample(index : Int32) -> Double {
-  match compiled_probe.graph {
-    Some(feedback) =>
-      feedback.graph.output().left().get(index).map_or(0.0, Float::to_double)
+  match compiled.graph() {
+    Some(feedback) => checked_sample(index, feedback.graph.output().left())
     None => 0.0
   }
 }
 
 ///|
-#export_name("init_compiled_stereo_graph")
-pub fn init_compiled_stereo_graph(
-  _sample_rate : Double,
-  _block_size : Int32,
-) -> Bool {
-  false
-}
-
-///|
-#export_name("process_compiled_stereo_block")
-pub fn process_compiled_stereo_block(
-  _freq : Double,
-  _gain : Double,
-  _pan : Double,
-  _delay_samples : Double,
-  _cutoff : Double,
-  _sample_rate : Double,
-  _block_size : Int32,
-) -> Bool {
-  false
-}
-
-///|
-#export_name("compiled_stereo_left_sample")
-pub fn compiled_stereo_left_sample(_index : Int32) -> Double {
-  0.0
-}
-
-///|
-#export_name("compiled_stereo_right_sample")
-pub fn compiled_stereo_right_sample(_index : Int32) -> Double {
-  0.0
-}
-
-///|
-fn ensure_compiled_graph(
-  sample_rate : Double,
-  block_size : Int32,
-) -> CompiledFeedback? {
-  if block_size <= 0 {
-    reset_compiled_graph()
-    return None
-  }
-  if compiled_probe.graph is Some(feedback) &&
-    feedback.sample_rate == sample_rate &&
-    feedback.block_size == block_size {
-    return Some(feedback)
-  }
-  let context = @moondsp.DspContext(
-    sample_rate=@moondsp.SampleRate(sample_rate),
-    block_size~,
-  ) catch {
-    _ => {
-      reset_compiled_graph()
-      return None
-    }
-  }
-  let patch = try! @moondsp.Patch::build(b => {
-    let constant = b.param(
-      "constant",
-      default=BROWSER_TEST_FEEDBACK_DEFAULT_CONSTANT,
-    )
-    b.feedback(prev => {
-      (constant + prev)
-      .gain(b.bind("gain", default=BROWSER_TEST_FEEDBACK_DEFAULT_GAIN))
-      .clip(BROWSER_TEST_FEEDBACK_CLIP_THRESHOLD)
-    })
-  })
-  let graph = @moondsp.PatchRuntime(patch, context, channels=Mono) catch {
-    _ => {
-      reset_compiled_graph()
-      return None
-    }
-  }
-  let feedback : CompiledFeedback = {
-    graph,
-    batch: try! @moondsp.ControlBatch(capacity=2),
-    constant: graph.control("constant").unwrap(),
-    gain: graph.control("gain").unwrap(),
-    sample_rate,
-    block_size,
-  }
-  compiled_probe.graph = Some(feedback)
-  Some(feedback)
-}
-
-///|
 fn reset_compiled_graph() -> Unit {
-  compiled_probe.graph = None
+  compiled.reset()
+  clear_browser_error()
 }
 
 ///|

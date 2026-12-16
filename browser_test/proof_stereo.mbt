@@ -1,4 +1,53 @@
 ///|
+const BROWSER_COMPILED_DEFAULT_FREQ : Double = 440.0
+
+///|
+const BROWSER_COMPILED_DEFAULT_GAIN : Double = 0.3
+
+///|
+const BROWSER_COMPILED_CLIP_THRESHOLD : Double = 0.95
+
+///|
+const BROWSER_COMPILED_DEFAULT_PAN : Double = 0.0
+
+///|
+const BROWSER_COMPILED_DEFAULT_CUTOFF : Double = 1800.0
+
+///|
+const BROWSER_COMPILED_FILTER_Q : Double = 0.707
+
+///|
+const BROWSER_COMPILED_DELAY_CAPACITY : Int32 = 128
+
+///|
+const BROWSER_COMPILED_OSC_GAIN : Double = 0.2
+
+///|
+const BROWSER_COMPILED_MAX_FEEDBACK_GAIN : Double = 0.95
+
+///|
+/// Whether the stereo feedback loop stays stable at loop gain `gain`.
+fn is_feedback_gain(gain : Double) -> Bool {
+  gain >= 0.0 && gain <= BROWSER_COMPILED_MAX_FEEDBACK_GAIN
+}
+
+///|
+priv struct StereoProofToggle {
+  mut force_init_failure : Bool
+}
+
+///|
+let stereo_proof_toggle : StereoProofToggle = { force_init_failure: false, }
+
+///|
+/// Force `init_compiled_stereo_graph` to fail so browser tests can verify the
+/// mono fallback path without building a separate wasm module.
+#export_name("set_force_stereo_init_failure")
+pub fn set_force_stereo_init_failure(force : Bool) -> Unit {
+  stereo_proof_toggle.force_init_failure = force
+}
+
+///|
 /// The stereo proof graph and the batch each block stages, its slots
 /// resolved once.
 priv struct CompiledStereoProof {
@@ -62,6 +111,12 @@ pub fn init_compiled_stereo_graph(
   sample_rate : Double,
   block_size : Int32,
 ) -> Bool {
+  if stereo_proof_toggle.force_init_failure {
+    return set_browser_init_error(
+      "compiled_stereo.init",
+      Some("forced stereo initialization failure"),
+    )
+  }
   init_graph_slot(
     compiled_stereo, "compiled_stereo.init", sample_rate, block_size,
   )
@@ -79,6 +134,12 @@ pub fn process_compiled_stereo_block(
   sample_rate : Double,
   block_size : Int32,
 ) -> Bool {
+  if stereo_proof_toggle.force_init_failure {
+    return set_browser_init_error(
+      "compiled_stereo.process",
+      Some("forced stereo initialization failure"),
+    )
+  }
   guard compiled_stereo.ensure(sample_rate, block_size) is Some(proof) else {
     return set_browser_init_error(
       "compiled_stereo.process",
@@ -116,7 +177,7 @@ pub fn process_compiled_stereo_block(
 #export_name("compiled_stereo_left_sample")
 pub fn compiled_stereo_left_sample(index : Int32) -> Double {
   match compiled_stereo.graph() {
-    Some(proof) => @slot.checked_sample(index, proof.graph.output().left())
+    Some(proof) => checked_sample(index, proof.graph.output().left())
     None => 0.0
   }
 }
@@ -126,13 +187,14 @@ pub fn compiled_stereo_left_sample(index : Int32) -> Double {
 #export_name("compiled_stereo_right_sample")
 pub fn compiled_stereo_right_sample(index : Int32) -> Double {
   match compiled_stereo.graph() {
-    Some(proof) => @slot.checked_sample(index, proof.graph.output().right())
+    Some(proof) => checked_sample(index, proof.graph.output().right())
     None => 0.0
   }
 }
 
 ///|
 fn reset_compiled_stereo_graph() -> Unit {
+  stereo_proof_toggle.force_init_failure = false
   compiled_stereo.reset()
   clear_browser_error()
 }

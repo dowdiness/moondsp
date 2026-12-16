@@ -781,10 +781,9 @@
 
         await audioContext.audioWorklet.addModule("processor.js");
         setStatus("Fetching and compiling MoonBit wasm module...");
-        const wasmFile =
-          new URLSearchParams(window.location.search).get("forceStereoInitFailure") === "1"
-            ? "moonbit_dsp_test.wasm"
-            : "moonbit_dsp.wasm";
+        const forceStereoInitFailure =
+          new URLSearchParams(window.location.search).get("forceStereoInitFailure") === "1";
+        const wasmFile = "moonbit_dsp_test.wasm";
         const response = await fetch(wasmFile);
         if (!response.ok) {
           throw new Error(`Failed to fetch ${wasmFile}: ${response.status}`);
@@ -798,6 +797,7 @@
         node = new AudioWorkletNode(audioContext, "moonbit-dsp", {
           processorOptions: {
             wasmModule,
+            forceStereoInitFailure,
             initialFreq: Number(freqSlider.value),
             initialGain: Number(gainSlider.value) / 100,
             initialPan: Number(panSlider.value) / 100,

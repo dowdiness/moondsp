@@ -308,18 +308,6 @@ pub fn get_playback_error_char(index : Int32) -> Int32 {
 }
 
 ///|
-#export_name("get_browser_error_length")
-pub fn get_browser_error_length() -> Int32 {
-  0
-}
-
-///|
-#export_name("get_browser_error_char")
-pub fn get_browser_error_char(_index : Int32) -> Int32 {
-  0
-}
-
-///|
 #export_name("set_scheduler_bpm")
 pub fn set_scheduler_bpm(_bpm : Double) -> Unit {
   ()

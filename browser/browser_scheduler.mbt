@@ -25,11 +25,6 @@ pub fn init_scheduler_graph(block_size : Int32) -> Bool {
 }
 
 ///|
-fn reset_scheduler_graph() -> Unit {
-  @playback_host.reset_scheduler_graph()
-}
-
-///|
 #export_name("scheduler_left_sample")
 pub fn scheduler_left_sample(index : Int32) -> Double {
   @playback_host.scheduler_left_sample(index)
