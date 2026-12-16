@@ -5,5 +5,4 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/core/ref",
   "moonbitlang/core/json",
-  "moonbitlang/core/math",
 }

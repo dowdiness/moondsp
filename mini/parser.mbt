@@ -31,9 +31,7 @@ priv struct Parser {
   solo_sources : SoloSources?
   mut recognition : Bool
   mut recognized_pattern : Bool
-  recognized_atoms : Array[RecognizedAtom]
-  recognized_literals : Array[RecognizedLiteral]
-  recognized_references : Array[RecognizedReference]
+  recognition_log : RecognitionLog
   mut last_binding_span : MiniSpan
   mut limit : Int32
 }
@@ -53,9 +51,7 @@ fn Parser::Parser(
     solo_sources,
     recognition: false,
     recognized_pattern: false,
-    recognized_atoms: [],
-    recognized_literals: [],
-    recognized_references: [],
+    recognition_log: RecognitionLog(),
     last_binding_span: { start: 0, end: 0, },
     limit: input.length(),
   }
@@ -319,7 +315,7 @@ fn Parser::read_control_value(
   // A signal has its own source identity, as an atom does, so playback can
   // report its values against the draft by exact identity.
   if self.recognition {
-    self.recognized_atoms.push(RecognizedAtom("signal", span))
+    self.recognition_log.atoms.push(RecognizedAtom("signal", span))
   }
   Signal({ shape, low, high, rate, span, })
 }

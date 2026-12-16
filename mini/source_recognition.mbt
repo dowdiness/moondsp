@@ -93,6 +93,61 @@ fn SourceRecognition::SourceRecognition(
 }
 
 ///|
+priv struct RecognitionLog {
+  atoms : Array[RecognizedAtom]
+  literals : Array[RecognizedLiteral]
+  references : Array[RecognizedReference]
+}
+
+///|
+fn RecognitionLog::RecognitionLog() -> RecognitionLog {
+  { atoms: [], literals: [], references: [], }
+}
+
+///|
+#valtype
+priv struct RecognitionCheckpoint {
+  atoms : Int32
+  literals : Int32
+  references : Int32
+}
+
+///|
+fn RecognitionLog::checkpoint(self : RecognitionLog) -> RecognitionCheckpoint {
+  {
+    atoms: self.atoms.length(),
+    literals: self.literals.length(),
+    references: self.references.length(),
+  }
+}
+
+///|
+/// Keep only newly recorded facts since `mark` that end at or before `cutoff`
+/// so line-level recovery on a failed layer neither leaks cross-line artifacts
+/// nor duplicates facts that the next line will parse cleanly.
+fn RecognitionLog::retain_before(
+  self : RecognitionLog,
+  mark : RecognitionCheckpoint,
+  cutoff : Int32,
+) -> Unit {
+  retain_tail(self.atoms, mark.atoms, a => a.span.end <= cutoff)
+  retain_tail(self.literals, mark.literals, l => l.span.end <= cutoff)
+  retain_tail(self.references, mark.references, r => r.span.end <= cutoff)
+}
+
+///|
+fn RecognitionLog::push_references_since(
+  self : RecognitionLog,
+  mark : RecognitionCheckpoint,
+  scope_opaque : Bool,
+  out : Array[RecognizedReference],
+) -> Unit {
+  for reference in self.references[mark.references:] {
+    out.push(RecognizedReference(reference.name, reference.span, scope_opaque))
+  }
+}
+
+///|
 fn[A] unique_definition(
   candidates : Iter[A],
   opaque_scope : Bool,
@@ -123,14 +178,14 @@ fn Parser::record_literal_facts(
     Note => ("note", "note", notation.complete_words(pitches()))
     Chord => ("chord", "chord", notation.complete_words(chord_names()))
   }
-  self.recognized_literals.push(
+  self.recognition_log.literals.push(
     RecognizedLiteral(literal_kind, {
       start: notation.at,
       end: notation.at + notation.text.length(),
     }),
   )
   for span in complete_words {
-    self.recognized_atoms.push(RecognizedAtom(atom_kind, span))
+    self.recognition_log.atoms.push(RecognizedAtom(atom_kind, span))
   }
 }
 
@@ -157,7 +212,7 @@ fn Parser::record_reference_fact(
   start : Int32,
   end : Int32,
 ) -> Unit {
-  self.recognized_references.push(
+  self.recognition_log.references.push(
     RecognizedReference(name, { start, end, }, false),
   )
 }
@@ -209,17 +264,13 @@ fn recognize_expression(
   scope_opaque : Bool,
   references : Array[RecognizedReference],
 ) -> Unit {
-  let first_reference = parser.recognized_references.length()
+  let mark = parser.recognition_log.checkpoint()
   try parser.parse_syntax_expr() catch {
     _ => ()
   } noraise {
     _ => ()
   }
-  for reference in parser.recognized_references[first_reference:] {
-    references.push(
-      RecognizedReference(reference.name, reference.span, scope_opaque),
-    )
-  }
+  parser.recognition_log.push_references_since(mark, scope_opaque, references)
 }
 
 ///|
@@ -236,52 +287,26 @@ fn mini_next_line_start(input : String, from : Int32, limit : Int32) -> Int32 {
 }
 
 ///|
-/// Keep only newly recorded facts that end at or before `cutoff` so line-level
-/// recovery on a failed layer neither leaks cross-line artifacts nor duplicates
-/// facts that the next line will parse cleanly.
-fn retain_recognized_before(
-  parser : Parser,
-  atoms_before : Int32,
-  literals_before : Int32,
-  refs_before : Int32,
-  cutoff : Int32,
-) -> Unit {
-  let kept_atoms : Array[RecognizedAtom] = []
-  for atom in parser.recognized_atoms[atoms_before:] {
-    if atom.span.end <= cutoff {
-      kept_atoms.push(atom)
+/// Compact elements in `items[from:]` in place, keeping only those satisfying
+/// `keep` while preserving their order.
+fn[T] retain_tail(
+  items : Array[T],
+  from : Int32,
+  keep : (T) -> Bool raise?,
+) -> Unit raise? {
+  let end = for read in from..<items.length(); write = from {
+    let item = items[read]
+    if keep(item) {
+      if write != read {
+        items[write] = item
+      }
+      continue write + 1
     }
+    continue write
+  } nobreak {
+    write
   }
-  while parser.recognized_atoms.length() > atoms_before {
-    ignore(parser.recognized_atoms.pop())
-  }
-  for atom in kept_atoms {
-    parser.recognized_atoms.push(atom)
-  }
-  let kept_literals : Array[RecognizedLiteral] = []
-  for literal in parser.recognized_literals[literals_before:] {
-    if literal.span.end <= cutoff {
-      kept_literals.push(literal)
-    }
-  }
-  while parser.recognized_literals.length() > literals_before {
-    ignore(parser.recognized_literals.pop())
-  }
-  for literal in kept_literals {
-    parser.recognized_literals.push(literal)
-  }
-  let kept_refs : Array[RecognizedReference] = []
-  for reference in parser.recognized_references[refs_before:] {
-    if reference.span.end <= cutoff {
-      kept_refs.push(reference)
-    }
-  }
-  while parser.recognized_references.length() > refs_before {
-    ignore(parser.recognized_references.pop())
-  }
-  for reference in kept_refs {
-    parser.recognized_references.push(reference)
-  }
+  items.truncate(end)
 }
 
 ///|
@@ -306,9 +331,7 @@ fn recognize_pattern_layers(
       }
     }
     let layer_start = parser.pos
-    let atoms_before = parser.recognized_atoms.length()
-    let literals_before = parser.recognized_literals.length()
-    let refs_before = parser.recognized_references.length()
+    let mark = parser.recognition_log.checkpoint()
     let succeeded = try {
       ignore(parser.parse_syntax_expr())
       true
@@ -321,21 +344,12 @@ fn recognize_pattern_layers(
         layer_start,
         parser.limit,
       )
-      retain_recognized_before(
-        parser, atoms_before, literals_before, refs_before, next_line,
-      )
-      for reference in parser.recognized_references[refs_before:] {
-        references.push(
-          RecognizedReference(reference.name, reference.span, scope_opaque),
-        )
-      }
+      parser.recognition_log.retain_before(mark, next_line)
       parser.pos = next_line
-      continue
     }
-    for reference in parser.recognized_references[refs_before:] {
-      references.push(
-        RecognizedReference(reference.name, reference.span, scope_opaque),
-      )
+    parser.recognition_log.push_references_since(mark, scope_opaque, references)
+    if !succeeded {
+      continue
     }
     let saw_newline = parser.skip_whitespace_saw_newline()
     if parser.at_end() {
@@ -374,7 +388,7 @@ fn Parser::recognize_song_sections(
     } else {
       self.pos = cursor
       if self.read_call(SongItem::parse) is Some(Section) {
-        let first_reference = self.recognized_references.length()
+        let mark = self.recognition_log.checkpoint()
         let body_start = try {
           self.skip_whitespace()
           ignore(self.read_quoted_string())
@@ -396,11 +410,9 @@ fn Parser::recognize_song_sections(
           } noraise {
             _ => ()
           }
-          for reference in self.recognized_references[first_reference:] {
-            references.push(
-              RecognizedReference(reference.name, reference.span, scope_opaque),
-            )
-          }
+          self.recognition_log.push_references_since(
+            mark, scope_opaque, references,
+          )
           cursor = if self.pos > body_start { self.pos } else { body_start + 1 }
         } else {
           cursor += 1
@@ -526,8 +538,8 @@ fn recognize_mini_source(
     }
   }
   SourceRecognition(
-    parser.recognized_atoms,
-    parser.recognized_literals,
+    parser.recognition_log.atoms,
+    parser.recognition_log.literals,
     definitions,
     references,
     mode,
