@@ -56,16 +56,11 @@ priv struct BrowserDecodeContext {
 }
 
 ///|
-fn is_finite(value : Double) -> Bool {
-  !value.is_nan() && !value.is_inf()
-}
-
-///|
 fn parse_node_index(value : Double, count : Int32) -> Int32? {
-  guard is_finite(value) &&
+  guard value.is_finite() &&
     value >= 0.0 &&
     value < count.to_double() &&
-    @math.floor(value) == value else {
+    value.floor() == value else {
     return None
   }
   Some(value.to_int())
@@ -79,7 +74,7 @@ fn graph_json_number(
 ) -> Double raise GraphDecodeError {
   guard node is Object(fields) &&
     fields.get(key) is Some(Number(value, ..)) &&
-    is_finite(value) else {
+    value.is_finite() else {
     raise InvalidDescription("Expected finite numeric \{key}", Some(index))
   }
   value
@@ -114,7 +109,7 @@ fn BrowserDecodeContext::param(
   match fields.get(key) {
     Some(Object(reference)) => {
       guard reference.length() == 1 &&
-        reference.get("param") is Some(String(name)) else {
+        reference is { "param": String(name), .. } else {
         raise InvalidDescription(
           "Expected a parameter reference for \{key}",
           Some(index),
@@ -146,12 +141,11 @@ fn setting_of(
 
 ///|
 fn parse_params(
-  fields : Map[String, Json],
+  json : Json,
   ctx : BrowserDecodeContext,
 ) -> Unit raise GraphDecodeError {
-  match fields.get("params") {
-    None => ()
-    Some(Object(params)) => {
+  match json {
+    { "params": Object(params), .. } => {
       guard params.length() <= 256 else {
         raise InvalidDescription(
           "A graph may declare at most 256 parameters",
@@ -159,7 +153,7 @@ fn parse_params(
         )
       }
       for name, initial in params {
-        guard initial is Number(value, ..) && is_finite(value) else {
+        guard initial is Number(value, ..) && value.is_finite() else {
           raise InvalidDescription(
             "Expected finite initial value for \{name}",
             None,
@@ -169,8 +163,9 @@ fn parse_params(
         ctx.bindings[name] = []
       }
     }
-    Some(_) =>
+    { "params": _, .. } =>
       raise InvalidDescription("Expected parameter declarations object", None)
+    _ => ()
   }
 }
 
@@ -181,64 +176,80 @@ fn parse_nodes(
 ) -> (Array[ParsedBrowserNode], Int32?) raise GraphDecodeError {
   let count = nodes.length()
   let parsed : Array[ParsedBrowserNode] = Array(capacity=count)
-  let mut output_index : Int32? = None
-  for index, node in nodes {
-    let parsed_node = match node {
+  let output_index = for index, node in nodes; output_index = (None : Int32?) {
+    let (parsed_node, next_output) = match node {
       { "type": String("oscillator"), "waveform": String(wave), .. } => {
-        let waveform = match wave {
-          "sine" => @moondsp.Waveform::Sine
-          "saw" => @moondsp.Waveform::Saw
-          "square" => @moondsp.Waveform::Square
-          "triangle" => @moondsp.Waveform::Triangle
+        let waveform : @moondsp.Waveform = match wave {
+          "sine" => Sine
+          "saw" => Saw
+          "square" => Square
+          "triangle" => Triangle
           _ =>
             raise InvalidDescription("Unknown oscillator waveform", Some(index))
         }
-        ParsedBrowserNode::Oscillator(
-          waveform~,
-          freq=ctx.param(node, "frequency", index),
+        (
+          ParsedBrowserNode::Oscillator(
+            waveform~,
+            freq=ctx.param(node, "frequency", index),
+          ),
+          output_index,
         )
       }
       { "type": String("adsr"), .. } =>
-        ParsedBrowserNode::Adsr(
-          attack=ctx.param(node, "attack", index),
-          decay=ctx.param(node, "decay", index),
-          sustain=ctx.param(node, "sustain", index),
-          release=ctx.param(node, "release", index),
-          gate_key=None,
+        (
+          ParsedBrowserNode::Adsr(
+            attack=ctx.param(node, "attack", index),
+            decay=ctx.param(node, "decay", index),
+            sustain=ctx.param(node, "sustain", index),
+            release=ctx.param(node, "release", index),
+            gate_key=None,
+          ),
+          output_index,
         )
       { "type": String("biquad"), .. } => {
-        let mode = match node {
-          { "mode": String("lowpass"), .. } => @moondsp.BiquadMode::LowPass
-          { "mode": String("highpass"), .. } => @moondsp.BiquadMode::HighPass
-          { "mode": String("bandpass"), .. } => @moondsp.BiquadMode::BandPass
+        let mode : @moondsp.BiquadMode = match node {
+          { "mode": String("lowpass"), .. } => LowPass
+          { "mode": String("highpass"), .. } => HighPass
+          { "mode": String("bandpass"), .. } => BandPass
           { "mode": String(_), .. } =>
             raise InvalidDescription("Unknown biquad mode", Some(index))
           _ => raise InvalidDescription("Expected biquad mode", Some(index))
         }
-        ParsedBrowserNode::Biquad(
-          input=graph_json_input_field(node, "input", count, index),
-          mode~,
-          cutoff=ctx.param(node, "cutoff", index),
-          q=ctx.param(node, "q", index),
+        (
+          ParsedBrowserNode::Biquad(
+            input=graph_json_input_field(node, "input", count, index),
+            mode~,
+            cutoff=ctx.param(node, "cutoff", index),
+            q=ctx.param(node, "q", index),
+          ),
+          output_index,
         )
       }
       { "type": String("gain"), .. } =>
-        ParsedBrowserNode::Gain(
-          input=graph_json_input_field(node, "input", count, index),
-          gain=ctx.param(node, "gain", index),
+        (
+          ParsedBrowserNode::Gain(
+            input=graph_json_input_field(node, "input", count, index),
+            gain=ctx.param(node, "gain", index),
+          ),
+          output_index,
         )
       { "type": String("mul"), .. } =>
-        ParsedBrowserNode::Mul(
-          input0=graph_json_input_field(node, "input0", count, index),
-          input1=graph_json_input_field(node, "input1", count, index),
+        (
+          ParsedBrowserNode::Mul(
+            input0=graph_json_input_field(node, "input0", count, index),
+            input1=graph_json_input_field(node, "input1", count, index),
+          ),
+          output_index,
         )
       { "type": String("output"), .. } => {
-        if output_index is Some(_) {
+        guard output_index is None else {
           raise InvalidDescription("Multiple outputs", None)
         }
-        output_index = Some(index)
-        ParsedBrowserNode::Output(
-          input=graph_json_input_field(node, "input", count, index),
+        (
+          ParsedBrowserNode::Output(
+            input=graph_json_input_field(node, "input", count, index),
+          ),
+          Some(index),
         )
       }
       _ =>
@@ -248,21 +259,23 @@ fn parse_nodes(
         )
     }
     parsed.push(parsed_node)
+    continue next_output
+  } nobreak {
+    output_index
   }
   (parsed, output_index)
 }
 
 ///|
 fn parse_gates(
-  fields : Map[String, Json],
+  json : Json,
   parsed : Array[ParsedBrowserNode],
   gates : Map[String, Int32],
   ctx : BrowserDecodeContext,
 ) -> Unit raise GraphDecodeError {
   let count = parsed.length()
-  match fields.get("gates") {
-    None => ()
-    Some(Object(gate_names)) => {
+  match json {
+    { "gates": Object(gate_names), .. } => {
       guard gate_names.length() <= 64 else {
         raise InvalidDescription("A graph may declare at most 64 gates", None)
       }
@@ -287,8 +300,9 @@ fn parse_gates(
         )
       }
     }
-    Some(_) =>
+    { "gates": _, .. } =>
       raise InvalidDescription("Expected gate declarations object", None)
+    _ => ()
   }
 }
 
@@ -330,7 +344,7 @@ fn verify_acyclic_reachability(
   visit(out_in)
   for target in targets {
     let idx = target_node_index(target)
-    if !(state[idx] is Done) {
+    guard state[idx] is Done else {
       raise InvalidDescription("Orphan binding", Some(idx))
     }
   }
@@ -348,53 +362,47 @@ fn emit_browser_patch(
   let builder_to_source : Array[Int32] = []
   @graph.Patch::build(b => {
     fn emit(idx : Int32) -> @graph.Signal[Int32] {
-      match memo[idx] {
-        Some(sig) => sig
-        None => {
-          let sig = match parsed[idx] {
-            Oscillator(waveform~, freq~) => {
-              let freq_sig = match freq.key {
-                Some(k) => b.param(k, default=freq.value)
-                None => b.constant(freq.value)
-              }
-              b.oscillator(freq_sig, waveform~)
-            }
-            Adsr(attack~, decay~, sustain~, release~, gate_key~) =>
-              b.adsr(
-                gate?=gate_key.map(k => b.gate(k)),
-                attack=setting_of(b, attack),
-                decay=setting_of(b, decay),
-                sustain=setting_of(b, sustain),
-                release=setting_of(b, release),
-              )
-            Biquad(input~, mode~, cutoff~, q~) =>
-              emit(input).biquad(
-                mode~,
-                cutoff_hz=setting_of(b, cutoff),
-                q=setting_of(b, q),
-              )
-            Gain(input~, gain~) => emit(input).gain(setting_of(b, gain))
-            Mul(input0~, input1~) => emit(input0) * emit(input1)
-            Output(_) => abort("output already rejected as input")
-          }
-          while builder_to_source.length() < b.node_count() {
-            builder_to_source.push(idx)
-          }
-          memo[idx] = Some(sig)
-          sig
-        }
+      if memo[idx] is Some(sig) {
+        return sig
       }
+      let sig = match parsed[idx] {
+        Oscillator(waveform~, freq~) => {
+          let freq_sig = match freq.key {
+            Some(k) => b.param(k, default=freq.value)
+            None => b.constant(freq.value)
+          }
+          b.oscillator(freq_sig, waveform~)
+        }
+        Adsr(attack~, decay~, sustain~, release~, gate_key~) =>
+          b.adsr(
+            gate?=gate_key.map(k => b.gate(k)),
+            attack=setting_of(b, attack),
+            decay=setting_of(b, decay),
+            sustain=setting_of(b, sustain),
+            release=setting_of(b, release),
+          )
+        Biquad(input~, mode~, cutoff~, q~) =>
+          emit(input).biquad(
+            mode~,
+            cutoff_hz=setting_of(b, cutoff),
+            q=setting_of(b, q),
+          )
+        Gain(input~, gain~) => emit(input).gain(setting_of(b, gain))
+        Mul(input0~, input1~) => emit(input0) * emit(input1)
+        Output(_) => abort("output already rejected as input")
+      }
+      while builder_to_source.length() < b.node_count() {
+        builder_to_source.push(idx)
+      }
+      memo[idx] = Some(sig)
+      sig
     }
     emit(out_in)
   }) catch {
     InvalidParamValue(node=node_idx, param~, value~) =>
       raise InvalidDescription(
         "Parameter \{param} value \{value} is outside its valid range",
-        if node_idx >= 0 && node_idx < builder_to_source.length() {
-          Some(builder_to_source[node_idx])
-        } else {
-          None
-        },
+        builder_to_source.get(node_idx),
       )
     error => raise InvalidDescription(@debug.to_string(error), None)
   }
@@ -411,21 +419,20 @@ fn decode_browser_graph(
   let json = @json.parse(text) catch {
     _ => raise InvalidDescription("Invalid graph JSON", None)
   }
-  guard json is Object(fields) &&
-    fields.get("nodes") is Some(Array(nodes)) &&
+  guard json is { "nodes": Array(nodes), .. } &&
     nodes.length() > 0 &&
     nodes.length() <= 64 else {
     raise InvalidDescription("A graph must contain 1 to 64 nodes", None)
   }
   let ctx : BrowserDecodeContext = { defaults: Map([]), bindings, targets, }
-  parse_params(fields, ctx)
+  parse_params(json, ctx)
   let (parsed, output_index) = parse_nodes(nodes, ctx)
   for name, target_ids in bindings {
     guard !target_ids.is_empty() else {
       raise InvalidDescription("Unused parameter \{name}", None)
     }
   }
-  parse_gates(fields, parsed, gates, ctx)
+  parse_gates(json, parsed, gates, ctx)
   guard output_index is Some(out_idx) && parsed[out_idx] is Output(input=out_in) else {
     raise InvalidDescription("Missing output", None)
   }

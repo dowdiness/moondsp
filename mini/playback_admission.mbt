@@ -565,25 +565,32 @@ fn admit_occurrence(
   let start_den = start.den.to_double()
   let end_den = end_.den.to_double()
   let rate_growth = rate.num.max(rate.den).to_double()
-  let mut position_growth = start_den.max(end_den)
-  if start.den > 1L {
-    position_growth = position_growth
+  let position_growth = {
+    let base = start_den.max(end_den)
+    let with_start = if start.den > 1L {
+      base
       .max(start.num.to_double())
       .max((end_.to_double() + width + 1.0) * start_den)
-  }
-  if end_.den > 1L {
-    position_growth = position_growth.max(end_.num.to_double())
+    } else {
+      base
+    }
+    if end_.den > 1L {
+      with_start.max(end_.num.to_double())
+    } else {
+      with_start
+    }
   }
   let timing_growth = position_growth * rate_growth
   guard timing_growth <= PLAYBACK_MAGNITUDE_LIMIT else {
     raise magnitude_limit_error(measured=timing_growth, section?=section_name)
   }
-  let mut events = 0.0
-  let mut work = 0.0
-  let mut depth = 0
-  let mut magnitude = 1.0
-  let mut heaviest_doc : ScoreDoc? = None
-  for layer in occurrence.section().layers() {
+  let (events, work, depth, magnitude, heaviest_doc) = for
+    layer in occurrence.section().layers()
+    events = 0.0,
+    work = 0.0,
+    depth = 0,
+    magnitude = 1.0,
+    heaviest_doc = (None : ScoreDoc?) {
     let content = layer.content()
     let cost = content.query_cost(width)
     if block_excess(cost, section=section_name) is Some(detail) {
@@ -599,13 +606,19 @@ fn admit_occurrence(
         layer?=culprit,
       )
     }
-    events += cost.events
-    work += cost.work
-    depth = depth.max(cost.depth)
-    if heaviest_doc is None || !(cost.magnitude <= magnitude) {
-      magnitude = magnitude.max(cost.magnitude)
-      heaviest_doc = Some(content)
+    let (next_mag, next_doc) = if heaviest_doc is None ||
+      !(cost.magnitude <= magnitude) {
+      (magnitude.max(cost.magnitude), Some(content))
+    } else {
+      (magnitude, heaviest_doc)
     }
+    continue events + cost.events,
+      work + cost.work,
+      depth.max(cost.depth),
+      next_mag,
+      next_doc
+  } nobreak {
+    (events, work, depth, magnitude, heaviest_doc)
   }
   (
     { section_name, start, end_, events, work, depth, magnitude, heaviest_doc, },
@@ -623,14 +636,14 @@ fn resolve_arrangement_culprit(
 ) -> String? {
   match (detail.layer, detail.section) {
     (Some(_), _) => detail.layer
-    (None, Some(sec)) => {
-      for entry in occ_costs {
-        if entry.section_name == Some(sec) && entry.heaviest_doc is Some(doc) {
-          return culprit_layer(doc, layers, detail.metric, width)
-        }
-      }
-      None
-    }
+    (None, Some(sec)) =>
+      occ_costs
+      .iter()
+      .find_first(entry => {
+        entry.section_name == Some(sec) && entry.heaviest_doc is Some(_)
+      })
+      .bind(entry => entry.heaviest_doc)
+      .bind(doc => culprit_layer(doc, layers, detail.metric, width))
     (None, None) => None
   }
 }
@@ -653,10 +666,9 @@ fn admit_arrangement(
   guard occurrences.length() <= PLAYBACK_OCCURRENCE_LIMIT else {
     raise OverLimit(Occurrences)
   }
-  let section_names : Map[String, String] = Map([])
-  for part in outline {
-    section_names[part.id.value()] = part.section
-  }
+  let section_names = Map::from_iter(
+    outline.iter().map(part => (part.id.value(), part.section)),
+  )
   let duration = song.duration()
   guard duration.num > 0L && duration.den > 0L else {
     raise magnitude_limit_error()
@@ -669,11 +681,12 @@ fn admit_arrangement(
   guard duration_scale <= PLAYBACK_MAGNITUDE_LIMIT else {
     raise magnitude_limit_error(measured=duration_scale)
   }
-  let mut lcm_den = duration.den
-  let occ_costs : Array[OccurrenceCost] = []
-  let mut minimum_length = duration.to_double()
-  let mut maximum_overlap = 0
-  for occurrence in occurrences {
+  let occ_costs : Array[OccurrenceCost] = Array(capacity=occurrences.length())
+  let (lcm_den, minimum_length, maximum_overlap) = for
+    occurrence in occurrences
+    lcm_den = duration.den,
+    minimum_length = duration.to_double(),
+    maximum_overlap = 0 {
     let section_name = Some(
       section_names
       .get(occurrence.id().value())
@@ -682,17 +695,14 @@ fn admit_arrangement(
     let (cost, next_lcm, length) = admit_occurrence(
       occurrence, section_name, lcm_den, width, layers,
     )
-    lcm_den = next_lcm
     occ_costs.push(cost)
-    minimum_length = minimum_length.min(length)
-    let mut overlap = 0
-    for other in occurrences {
-      if other.start() <= occurrence.start() &&
-        occurrence.start() < other.end_() {
-        overlap += 1
-      }
-    }
-    maximum_overlap = maximum_overlap.max(overlap)
+    let start = occurrence.start()
+    let overlap = occurrences.count_if(other => {
+      other.start() <= start && start < other.end_()
+    })
+    continue next_lcm, minimum_length.min(length), maximum_overlap.max(overlap)
+  } nobreak {
+    (lcm_den, minimum_length, maximum_overlap)
   }
   let arrangement_growth = if lcm_den > 1L {
     lcm_den
@@ -704,20 +714,21 @@ fn admit_arrangement(
   guard arrangement_growth <= PLAYBACK_MAGNITUDE_LIMIT else {
     raise magnitude_limit_error(measured=arrangement_growth)
   }
-  let mut worst : (Double, ExpansionDetail)? = None
-  if repeating && window_span >= duration {
+  let peak_worst : (Double, ExpansionDetail)? = if repeating &&
+    window_span >= duration {
     // A block at least as wide as one repetition can touch at most
     // ceil(width / duration) + 1 repetitions of the song.
     let reps = (width / duration.to_double()).ceil() + 1.0
     let all_active = Array::make(occ_costs.length(), 1)
-    let mut total_events = 0.0
-    let mut total_work = 0.0
-    for entry in occ_costs {
-      total_events += entry.events * reps
-      total_work += entry.work * reps
+    let (total_events, total_work) = for
+      entry in occ_costs
+      events = 0.0, work = 0.0 {
+      continue events + entry.events * reps, work + entry.work * reps
+    } nobreak {
+      (events, work)
     }
-    worst = check_events_and_work(
-      worst,
+    check_events_and_work(
+      None,
       events=total_events,
       events_section=peak_section(occ_costs, all_active, e => e.events),
       work=total_work,
@@ -726,8 +737,8 @@ fn admit_arrangement(
   } else {
     match exact_arrangement_peak(occ_costs, duration, repeating, window_span) {
       Some(((events, events_section), (work, work_section))) =>
-        worst = check_events_and_work(
-          worst,
+        check_events_and_work(
+          None,
           events~,
           events_section~,
           work~,
@@ -740,47 +751,52 @@ fn admit_arrangement(
           occurrences.length().to_double(),
         )
         let queries = parts * (if repeating { 2.0 } else { 1.0 })
-        for entry in occ_costs {
-          worst = check_events_and_work(
+        for entry in occ_costs; worst = None {
+          let w = check_events_and_work(
             worst,
             events=entry.events * queries,
             events_section=entry.section_name,
             work=entry.work * queries,
             work_section=entry.section_name,
           )
-          worst = check_bound(
-            worst,
+          let w = check_bound(
+            w,
             Depth,
             entry.depth.to_double(),
             PLAYBACK_DEPTH_LIMIT.to_double(),
             entry.section_name,
           )
-          worst = check_bound(
-            worst,
-            Magnitude,
-            entry.magnitude,
-            PLAYBACK_MAGNITUDE_LIMIT,
-            entry.section_name,
-          )
+          continue check_bound(
+              w,
+              Magnitude,
+              entry.magnitude,
+              PLAYBACK_MAGNITUDE_LIMIT,
+              entry.section_name,
+            )
+        } nobreak {
+          worst
         }
       }
     }
   }
-  for entry in occ_costs {
+  let worst = for entry in occ_costs; worst = peak_worst {
     let measured = entry.magnitude * arrangement_growth
     if !(measured <= PLAYBACK_MAGNITUDE_LIMIT) {
       let culprit = entry.heaviest_doc.bind(doc => {
         culprit_layer(doc, layers, Magnitude, width)
       })
-      worst = check_bound(
-        worst,
-        Magnitude,
-        measured,
-        PLAYBACK_MAGNITUDE_LIMIT,
-        entry.section_name,
-        layer=culprit,
-      )
+      continue check_bound(
+          worst,
+          Magnitude,
+          measured,
+          PLAYBACK_MAGNITUDE_LIMIT,
+          entry.section_name,
+          layer=culprit,
+        )
     }
+    continue worst
+  } nobreak {
+    worst
   }
   if worst is Some((_, detail)) {
     let layer = resolve_arrangement_culprit(detail, occ_costs, layers, width)

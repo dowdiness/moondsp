@@ -238,18 +238,24 @@ fn mini_next_line_start(input : String, from : Int32, limit : Int32) -> Int32 {
 ///|
 /// Compact elements in `items[from:]` in place, keeping only those satisfying
 /// `keep` while preserving their order.
-fn[T] retain_tail(items : Array[T], from : Int32, keep : (T) -> Bool) -> Unit {
-  let mut write = from
-  for read in from..<items.length() {
+fn[T] retain_tail(
+  items : Array[T],
+  from : Int32,
+  keep : (T) -> Bool raise?,
+) -> Unit raise? {
+  let end = for read in from..<items.length(); write = from {
     let item = items[read]
     if keep(item) {
       if write != read {
         items[write] = item
       }
-      write += 1
+      continue write + 1
     }
+    continue write
+  } nobreak {
+    write
   }
-  items.truncate(write)
+  items.truncate(end)
 }
 
 ///|
