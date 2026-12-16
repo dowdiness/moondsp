@@ -11,7 +11,7 @@ The ongoing interaction in which a score can be played, edited while sounding, s
 The text and pattern/song mode currently selected for editing. It may change before a reply to an earlier submission arrives.
 
 **Accepted score**:
-The latest submitted score acknowledged for playback. Acceptance does not mean all of its materials have become audible at once; continuing edits take effect at each material's next entry.
+The latest submitted score acknowledged for playback. Acceptance does not mean all of its materials have become audible at once; it owns future onsets from the decision sample.
 _Avoid_: Applied score when referring only to acceptance
 
 **Current diagnostic**:
@@ -30,15 +30,13 @@ A committed global tempo change submitted for playback. Being numerically valid 
 The tempo accepted by the audio runtime, at its 0.001-BPM precision. It can come from a global tempo request or an accepted song; rejection retains the previous effective tempo.
 
 **Playback material**:
-An independently cycling musical part (such as a pattern or track). When an accepted score adds, replaces, or removes a material, that change takes effect at the material's own entry boundary (e.g., the start of its cycle).
-_Avoid_: Assuming all materials update at the same instant
+An independently cycling musical part. Its position selects musical events. A loop member also has an age measured from its most recent entry.
 
-**Material version**:
-The specific source content active for one playback material. Because each material transitions at its own boundary, different materials can continue playing older versions after a newer score has been accepted.
+**Material entry**:
+A new or changed loop member starts its one-shot signals at the decision tick. Unchanged members retain their ages. Song members measure age from the authored start of their occurrence. A change never retriggers an onset before the cut.
 
-**Pending material transition**:
-An accepted addition, replacement, or removal waiting for its material's entry boundary to take effect. The pending count tracks affected musical materials, not score submissions or audio routes.
-_Avoid_: Counting one material multiple times across separate output routes or subsequent draft edits
+**Retained sound**:
+Already dispatched voices and starts rounded forward from before the cut keep their original program, clocks and attribution. They do not keep an older score scheduling new events.
 
 **Playback onset**:
 The start of a musical event dispatched for playback that can be attributed to a specific source token, even when rendered with zero gain or muted. Rests and events excluded by pattern transformations (such as degradation) do not produce playback onsets.
@@ -84,7 +82,7 @@ _Avoid_: Runtime, anonymous, plain (for this meaning)
 The authored provenance chain connecting a playback material to the source atom responsible for an event, tracing through any intermediate pattern references.
 
 **Represented playback origin**:
-An event origin whose source atom and reference path can be traced with exact identity into the currently visible draft. An origin remains represented across partial material transitions or when unrelated syntax errors exist in the draft.
+An event origin whose source atom and reference path can be traced with exact identity into the currently visible draft. An origin remains represented across a change of accepted score or when unrelated syntax errors exist in the draft.
 
 **Playback highlight**:
 A held indication of the latest dispatched onset group on represented source atoms, with traversed pattern references shown as secondary context. Simultaneous notes stay lit together until the next onset across the score; rests retain the preceding indication. Pause, run changes, and tab visibility changes clear it. It reflects event execution, not adoption of all visible draft edits, event duration, or voice lifetime.

@@ -38,6 +38,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Breaking (`player`, `mini`, `graph/internal/staging`, `control/value`, `cli/render`):** Converted `VoicePatch::new`, `Sounds::new`, `MiniDocBuilder::new` (with internal `MiniDocBuilder::with_origins`), `Crossfader::new`, and `ControlValue::of` (as `#valtype` struct) to custom constructors (`VoicePatch`, `Sounds`, `MiniDocBuilder`, `Crossfader`, `ControlValue`), renamed `Stats::of` to `Stats::analyze`, unified `WeightedSlots::then` to raise `InvalidWeightedSlots`, and simplified call sites via target-directed qualification omission and `SubError::_` matching.
   - Replaced internal `NativeDeferred::new` (`packages/browser/host/audio_power`) with direct `make_native_deferred()` and converted `LoomMiniAtomProjection::new` / `LoomMiniProjectedCursor::new` (`specs/loom-mini-cst`) to custom constructors.
 
+- Browser playback (#570) now requires cross-origin isolation. The editor and
+  compiler run in workers. The worklet accepts sealed scores at block boundaries
+  instead of reading text. Accepted edits own future onsets immediately;
+  sounding voices keep their original controls. Deploy all browser assets together.
+- `PatternScheduler::reset_transport` now silences all voices before releasing
+  their signal sources. Replace `reset_transport_and_silence_voices()` with
+  `reset_transport()`. Use score replacement to keep sounding releases.
+
 ### Added
 
 - **Compact extended chord symbols, slash chords, and named-pitch explicit voicings (#621):**
@@ -67,6 +75,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Updated `packages/browser/README.md` and `docs/browser-api-contract.md` for intent-first `PatchBuilder` operations (`sine`/`saw`/`square`/`triangle`, `lowpass`/`highpass`/`bandpass`, `multiply`, `applyEnvelope`), `FilterOptions` / `AdsrOptions`, and opaque `WeakMap`-branded `ParamRef<Name>`.
   - Updated `docs/technical-reference.md` to replace stale `AudioPatch` / `LivePatch` / `PatchEngine` / `PatchEdit` / `ControlSource` / `StartedNote` / `render_block` / `or_abort` references with `PatchRuntime` (`swap` + `output()`), `PatchMixer`, generic `VoicePool[K]` (`NoteOnResult`), `PatternScheduler::process`, cascade `..` `ControlUpdate`, and `from_valid`.
 
+- `EuclidRhythm::onsets()` returns the rotated rhythm as one Boolean per step.
 - **`PatchBuilder::feedback` and `Patch::build` / `Patch::build_stereo` migrations (Phase 2, part 5; #555):**
   - Added `PatchBuilder::feedback(step : (Signal[K]) -> Signal[K]) -> Signal[K]` backed
     by internal `ForwardRef` resolution so feedback cycles can be authored directly in
@@ -152,6 +161,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Removed `ValueRef`, `BoundTarget::Value`, `Patch::value`, `PatchBuilder::value`, `PatchRuntime::value`, `PatchError::{DuplicateValueBinding, InvalidValueRange}`, `ControlStatus::InvalidValue`, and `PatchRejection::InvalidValue` so `graph/` is pure DSP without string-keyed host value cells.
   - Replaced `voice::VoiceParam` (`bind_to`) and `VoicePoolError::InvalidVoiceValueRange(String)` with `VoicePool`-owned mixer strip configuration (`gain_key?`, `pan_key?`, `reverb_send_key?`, `delay_send_key?`, `duck_key?`), `VoiceMixParam`, `VoicePoolError::GateKeyMixConflict`, `VoiceRejection::InvalidMixValue`, and `#valtype VoiceControlHandle[K]` / `VoiceControlUpdate[K]` (which prevent gate writes in staged voice retune batches at compile time).
   - Removed `player::bind_voice_frame`; `player`, `clap_engine`, and `scheduler` now configure mixer-strip keys directly on `VoicePool` and use `VoiceControlUpdate` / `VoiceControlHandle`.
+- Mini reports `OverLimit(ConstructionWork(at))` when expanding material for
+  lowering exceeds the construction budget (#570). `at` is the
+  UTF-16 offset of the expression. A slow query rate cannot lift this limit.
+  `every` and `jux` document IDs now encode shared receivers once. This changes
+  their textual IDs and those of enclosing nodes, without changing musical seeds.
+  Unused definitions and sections no longer consume document occurrence numbers.
+
+- `degrade_by`, `.degradeBy(p)` and `?` now draw from the integer seed and
+  exact onset fraction on every target (#570). Saved scores can drop different
+  notes than in previous versions. Drop probabilities and seed order are unchanged.
 
 - **Update `@moondsp/browser` TypeScript API to intent-first authoring and remove legacy `exit_deliverable` Wasm exports (Phase 4; #555):**
   - Replaced `PatchBuilder.biquad(input, mode, cutoff, q)` and the `BiquadMode` type with `lowpass(input, { cutoffHz, q })`, `highpass(input, { cutoffHz, q })`, and `bandpass(input, { cutoffHz, q })` (plus exported `FilterOptions<Name>` and `AdsrOptions<Name>`, with uniform `INVALID_PATCH` option validation and opaque `WeakMap`-branded `ParamRef<Name>` tokens).

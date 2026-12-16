@@ -71,18 +71,18 @@ let player = @player.Player(
   @sounds.standard(), // the sounds the browser plays
 )
 guard player.set_gain(0.3) else { abort("0.3 is in 0..1") } // a gain outside 0..1 is refused
-let playable = @mini.PlaybackInput::text("song(section(\"a\",2,note(\"60 [64 67]\")),part(\"a1\",\"a\"))")
-  .playable_within(player.query_window())
-let score = @player.Score::from_mini(playable)
+let input = @mini.PlaybackInput::text("song(section(\"a\",2,note(\"60 [64 67]\")),part(\"a1\",\"a\"))")
+let cue = player.compile(input)
+let score = cue.score()
 // Score::end is None for a pattern or a repeating song, which never end.
 let end_sample = score.end().bind(end_ => player.sample_at(score, end_)).unwrap()
-let samples = @render.render(player.cue(score), @render.Frames(end_sample + 48000L)) // one second of tail
+let samples = @render.render(cue, @render.Frames(end_sample + 48000L)) // one second of tail
 let bytes = @wav.encode_from_float(format=PcmI24, sample_rate=48000, channels=2, samples~)
 ```
 
 `Frames(count)` raises `FramesOutOfRange` unless 0 ≤ count ≤ 1073741823, so rendering itself only
 raises `RenderError`: `Faulted(FaultReason)` if the player has faulted or faults while rendering.
-`Player::cue` raises `AdmissionError` when the player cannot play the score, without touching it. [`examples/render-to-file`](../examples/render-to-file/README.md)
+`Player::compile` raises `CompileError` for a source problem or playback refusal without changing playback. [`examples/render-to-file`](../examples/render-to-file/README.md)
 writes the result to disk on the native target.
 
 `render_with_blocks(cue, frames, after_block)` returns the same read-only PCM

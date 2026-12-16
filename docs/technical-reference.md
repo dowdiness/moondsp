@@ -1007,9 +1007,8 @@ Current semantics:
 - `PatternScheduler` stores tempo, sample position, a `DspContext`, and active
   notes that pair each live `VoiceHandle` with a typed `VoiceOrigin`. Pattern
   origins carry a non-empty `PatternNodePath`; song origins always carry
-  occurrence, section, and layer identity. The scheduler also owns optional active and pending
-  `PlaybackSnapshot` values; it does not duplicate the pool's voice state or
-  control bindings.
+  occurrence, section, and layer identity. The scheduler owns the clock,
+  voice deadlines, carried starts and the two reusable entry tables.
 - `PatternScheduler::process(...)` routes each event to the first
   instrument pool whose selector matches it, expires old notes, queries the accepted snapshot for the current block arc, passes the
   event's `@pattern.Controls` to `note_on(...)`, then renders and sums
@@ -1045,43 +1044,17 @@ Current semantics:
   tempo-following retiming on live BPM edits). An explicit `.hold(s)` remains a
   physical-duration envelope override and does not use the event-derived gate
   endpoint.
-- Incremental authoring layers a snapshot-swap protocol over the same
-  block-processing loop. `queue_playback_snapshot`
-  stages a lowered `PlaybackSnapshot` without changing playback immediately;
-  `process(output~, reverb_send?~, delay_send?~)` takes `@dsp.MutStereoView`
-  buffers, accepts the latest queued snapshot at block start, writes dry stereo
-  into `output`, and optionally writes post-pan, pre-master-gain `reverb_send`
-  and `delay_send` stereo buses in the same pass. It advances the transport once per successful
-  block. Output buffers are overwritten without caller-side clearing and must
-  have at least the configured block size and non-overlapping storage. It
-  returns the `ClockExhausted` that silenced the block, if any.
-  Each changed material finishes its current source cycle before replacement;
-  sounding voices retain deadlines. See [scheduler guide](../scheduler/README.mbt.md)
-  for entry and identity rules. Multiple staged snapshots coalesce so the
-  latest staged state wins.
-- Reconciliation consumes already-lowered snapshots and classifies every
-  material into an exclusive runtime state: current, waiting at a proven entry,
-  changing at a proven entry, finishing current material with a skipped incoming
-  occurrence, or skipped for this Play. Waiting/changing/finishing states always
-  contain a concrete rational exit or entry boundary; absence of a boundary is
-  not a pending transition and is never represented by a nullable due time.
-- A newly added finite occurrence whose start is before the current transport
-  position is skipped for the rest of that Play, even when one of its internal
-  material-grid entries remains ahead. It never joins an occurrence midway.
-  Resetting playback constructs fresh current states from the accepted snapshot.
-- A later edit preserves a reserved boundary only while that boundary remains
-  eligible for the replacement placement. Moving a waiting finite occurrence
-  behind the transport reclassifies it as skipped. When current material must
-  first reach its reserved exit, it finishes at that boundary while the moved
-  incoming occurrence remains explicitly skipped; settlement cannot install it.
-- A queued snapshot is accepted at the next render-block boundary; the
-  scheduler exposes no snapshot accessors, only what it plays.
-  `pending_material_change_count()` counts accepted changes waiting for a
-  reserved entry; `skipped_material_change_count()` counts accepted finite
-  changes that cannot enter during this Play. These facts do not imply transport
-  activity or audio audibility. `rejected_note_count()` counts notes refused at
-  dispatch because an onset value lies outside its domain, since the transport
-  last reset.
+- A custom host can queue a snapshot for the next block. The browser Player
+  instead selects a sealed score at a block boundary. One score owns all
+  future starts. A continuing loop member inherits its entry tick; a new or
+  changed member enters at the cut. Position still follows the run clock.
+  A song member follows its authored occurrence, including when an edit
+  adds it midway. There is no catch-up trigger. An exact earlier onset that
+  rounds onto the cut still belongs to the old score and is delivered once.
+- Voice followers and carry retain their own immutable images until release
+  or dispatch. A final carry can outlive Ended. The next advancing block
+  drains it once unless replay, reset, fault or Restart cleared it first.
+  `rejected_note_count()` counts notes refused at dispatch since reset.
 - Sourced snapshot queries retain native pattern and song provenance through
   voice dispatch without converting records through a second wrapper array.
   Pattern and song selectors are separate types: `PatternVoiceScope` selects a
@@ -1211,13 +1184,14 @@ Current limits and browser proofs:
 - in-flight control mirroring requires both patches to accept the same handle
   updates during the crossfade window.
 - browser/AudioWorklet hot-swap and topology-transition proofs exist for both
-  mono and stereo channel counts in the unified test-only proof host
-  (`browser_test/proof_host.mbt`, compiled into `moonbit_dsp_test.wasm`),
-  verified by Playwright across both mixed crossfade blocks (including mirrored
-  live controls) and settled replacement blocks.
-- proof-host queue/control paths retain a last error summary for JavaScript
-  callers via `proof_error_code()`, `proof_error_length()`, and
-  `proof_error_char(i)` while keeping boolean Wasm export return values.
+  mono and stereo channel counts (`browser/browser_hot_swap.mbt`,
+  `browser/browser_stereo_hot_swap.mbt`, `browser/browser_topology_edit.mbt`,
+  `browser/browser_stereo_topology_edit.mbt`), verified by Playwright across both
+  mixed crossfade blocks (including mirrored live controls) and settled
+  replacement blocks.
+- browser queue/control paths retain a last error summary for JavaScript callers
+  via `get_browser_error_code()`, `get_browser_error_length()`, and
+  `get_browser_error_char(i)` while keeping boolean Wasm export return values.
 
 ### 3.7 Multichannel Expansion (SuperCollider-Style)
 
@@ -1419,9 +1393,9 @@ voices, output buffers, and the shared room. Clients submit source or transport
 intent; they do not sequence public preparation tokens or mutate route state.
 The resource owner still manages AudioContext creation and shutdown separately.
 
-`player_clear_input` / `player_push_char` fill one UTF-16 input buffer.
-Both `player_update_input()` and `player_restart_input()` consume it through the
-same parser. A source may contain bindings, comments, an optional `bpm(number);`
+The editor worker preserves the ordered Draft history. The graph compiler
+receives the immutable source and witnesses and publishes a bounded program.
+A source may contain bindings, comments, an optional `bpm(number);`
 declaration, and either a Pattern or `song(...)`. The source default is 120 BPM.
 BPM counts beats, and one pattern cycle is four beats, so 120 BPM plays
 0.5 cycles per second.
@@ -1437,35 +1411,29 @@ The same admission rule applies to source edits and the demo tempo control.
 
 | Operation | Accepted behavior |
 |---|---|
-| Update | Replace Current song immediately, without rewinding. Changed materials enter at their safe boundaries. |
+| Update | Replace Current song immediately, without rewinding. The candidate owns starts at and after the next unrendered sample. |
 | Restart | Parse the submitted editor source first, then replace Current song, reset transport/voices/room, and start from zero. |
 | Play | Start Ready or Ended Current song from zero; resume Paused from its frozen state; leave Playing unchanged. |
-| Pause | Freeze transport, voices, effects, and material transitions while outputting silence. |
+| Pause | Freeze transport, voices, effects, and carried starts while outputting silence. |
 
 Update before the first Play produces Ready. Ended accepts a newer Current song
 without starting or replacing the old release/effect tails; the next Play uses
 the newer song. Play without a Current song fails. Invalid Update or Restart
-leaves Current song, position, sounding state, and existing material reservations
+leaves Current song, position, sounding state, and carried starts
 unchanged. In particular, invalid editor text does not prevent Play from
 resuming an already accepted song.
 
-Operations return `0` for acceptance, `1` for an invalid/unrepresentable request,
-and `2` when a Playing/Paused update is arranged differently and requires
-Restart (ADR-0033). The diagnostic is
-available through `player_error_length` and `player_error_char`. Clients
-use the status code, not diagnostic wording, to identify RestartRequired.
-Owner acceptance completes during the command, including while Paused; it does
-not wait for a rendered block.
+Compilation failures identify the submitted Draft version. Only a published
+score can receive a Player decision. A Playing or Paused change to arrangement
+requires explicit Restart. The worklet preflights against the clock, the
+remaining readers and the current state, then commits or refuses before
+rendering that block. An expired publication changes nothing.
 
-Material transitions carry the retained source and a proven entry boundary.
-Entering has no fictional current material. Later updates replace waiting
-payloads without moving a still-valid reservation. Removing an unentered
-addition cancels it immediately. Finite additions already underway or over are
-Skipped, not Pending, and cannot join through a later material-grid entry.
-Current song can therefore be newer than some sounding material versions.
-Source identity and event origins remain attached to the actual retained
-version. At a repetition boundary the latest song begins its next local cycle;
-transport, voice releases, and the shared room are not reset.
+The cut compares exact onsets before rounding to output samples. A start
+before the cut that rounds onto it is dispatched once, before new starts.
+Clipped notes do not retrigger. Old voices keep their original signal
+clocks through release. Loop position continues from run start; only changed
+members reset their age. Song position follows each authored occurrence.
 
 Tempo parsing produces a validated `Tempo`. The owner's single scheduler
 calculates the proposed clock and every musical note deadline once, for all
@@ -1477,15 +1445,12 @@ The finite song endpoint is checked on the proposed clock before commit,
 including Restart. Ready/Ended source updates check the future zero-anchored
 clock without touching the old performance or tails.
 
-The dedicated scheduler worklet uses `PlaybackController`. Commands are
-`player-update` and `player-restart` with `{ id, input }`, where `input` is an
-immutable schema-2 playback wire string, or `player-play` and `player-pause`
-with `{ id }`. IDs are
-positive safe integers. An immediate `player-receipt` reports the ID, the
-`outcome` (`accepted`, `rejected`, or `restart-required`, from status codes
-0/1/2), and complete owner projection: `state`, `mode`, `cyclePosition`,
-`samplePosition`,
-`tempo`, `pendingCount`, `skippedCount`, and `rejectedCount`. Refusals also carry the
+The dedicated scheduler worklet receives `player-play` and `player-pause`
+with a run and request ID. It reads scores through the private arena. The
+`player-receipt` identifies the run, ID and `outcome` (`accepted`, `rejected`
+or `restart-required`) and gives the complete owner projection: `state`,
+`mode`, `cyclePosition`, `samplePosition`,
+`tempo`, and `rejectedCount`. Refusals also carry the
 diagnostic `message`; accepted receipts have none. The dedicated scheduler worklet refreshes
 the projection with `player-status` every 32 rendered quanta; the editor does
 not poll it per sample. That worklet reports Ready only after graph initialization.
@@ -1501,15 +1466,12 @@ resources. Play/Pause and Restart are separate controls. Tempo belongs to the
 source, not an independent UI input. Request receipts retain the submitted
 source version so a delayed rejection cannot annotate newer editor text.
 The UI retains current Draft, in-flight, and accepted versions separately;
-queued/submitting is not accepted, and accepted is not fully transitioned.
+queued/submitting is not accepted, and acceptance does not imply an audible attack.
 `mode` identifies the latest accepted pattern or song, not the visible Draft.
 `cyclePosition` reads the runtime clock's zero-based absolute musical position,
 preserving tempo-change continuity and Pause freezes. Ended retains the finished
 run's endpoint across later source updates until Play/Restart; repeating songs
 do not wrap this position. It is a render position, not an audible-time estimate.
-Pending counts follow musical material identities in the one accepted score.
-Additions and removals of different identities remain separate; presentation
-does not infer a replacement from equal text or editor location.
 Pause during initial Starting cancels the pending start locally; no Pause command
 is sent to an Empty Player and no accepted receipt is fabricated. Cancellation
 uses `AbortError`, which the UI does not display as a playback failure.
@@ -1519,15 +1481,18 @@ fetch is cancelled, non-abortable native completions are observed but cannot
 publish a graph, and owned partial resources are disconnected and closed.
 Opening has one five-second deadline covering resume, fetch/body, compilation,
 module loading, and readiness. Cancellation is `AbortError`; deadline expiry is
-a visible initialization failure. Concurrent closes share retirement and a
-subsequent Play waits for cleanup. Cleanup awaits the browser's native
+a visible initialization failure. Concurrent closes share retirement and
+a subsequent Play can reclaim a healthy graph during the fade. Cleanup awaits the browser's native
 `AudioContext.close()` promise; a browser that never settles that promise is
 not given a false cleanup acknowledgement. The opening signal has no authority
 over a session after successful activation.
 
-`player_bpm()` reports accepted tempo at the runtime's 0.001-BPM precision;
+`set_scheduler_bpm` remains a lower-level probe control, returning 0 on
+success and 1 on rejection. It uses the same tempo plan, but is not part of
+the Player command API and has no worklet message.
+`scheduler_bpm()` reports accepted tempo at the runtime's 0.001-BPM precision;
 source updates replace a previous direct tempo, including the omission default.
-Snapshots and preparation plans stay inside WASM.
+The worklet never receives a source envelope.
 
 The browser audio owner also owns exactly one stereo room reverb, outside all
 instrument voice pools. Each voice keeps one normalized send gain; the
@@ -1542,19 +1507,13 @@ replaced or stopped. Restart application clears the room state together with
 transport and voices. Pause instead freezes the room without suspending the
 AudioContext; Play resumes that same tail. Ended schedules no new finite-song
 events while existing releases and room energy continue to render.
-Parsing, lowering, and pattern queries still allocate in the audio owner.
+Parsing, lowering and score construction run in the compiler worker.
 The ownership contract does not promise glitch-free live editing or freedom
 from underruns. Arbitrary seeks are outside this API.
 
-Player admission bounds source construction and query cost before accepting
-a new performance. Every finished pattern document carries an upper bound on
-what one query of its lowering costs (ADR-0039): the events it returns, the
-query calls and returned events it counts plus each control-merge fold step,
-how deep its calls nest, and how far its exact times grow. Admission reads
-that bound for the player's longest block, once for a pattern's root and once
-per song section, before lowering. Arrangement bounds account for overlap,
-minimum section length, and repeat-boundary splitting, not the sum of every
-sequential section as though all played simultaneously.
+The player compiles a bounded program for its maximum query window. A sweep
+over all occurrence edges accounts for overlap, partial repetitions and full
+wraps. Each query uses only the most recently accepted program.
 
 | Admission resource | Limit |
 |---|---|
@@ -1563,9 +1522,10 @@ sequential section as though all played simultaneously.
 | Query call depth | 64 nested calls |
 | Euclidean rhythm | 128 steps |
 | Arrangement | 128 occurrences, including fills |
-| Source and retained material entries | 256 per routed scheduler, including future occurrences and material awaiting replacement/removal |
+| Placed members | 256 per incoming score, including future occurrences |
 | Events | 256 per block query |
-| Query work | 3,500 counted units per block query: one third of a 2.667 ms quantum at 250 ns per unit, measured in a Chromium AudioWorklet (`docs/performance/2026-11-27-playback-admission-sequences.md`) |
+| Query work | 3,500 calls and 3,500 row passes, 512 intermediate rows |
+| Control evaluation | 8,192 units shared by onset reads and reserved follower costs |
 | Exact-time growth | At most 1,000,000,000 times the query's own times |
 
 `PlaybackController` rejects oversized strings before its per-character WASM
@@ -1582,7 +1542,7 @@ block size, using the maximum supported tempo (1000 BPM). Demo tempo changes
 therefore cannot bypass admission. The same canonical conversion checks repeat
 periods without reconstructing millibpm in the browser host. Only the finished
 document is bounded, so a transform that reduces its child's cost is credited.
-`playable_within(window)` always admits for the window it is given; `PlaybackInput::lower()` lowers without admission, for callers that
+`Player::compile(input)` checks the catalog, seals Mini for its own sample rate, window and patch bindings, and reserves onset and follower work. `Player::cue(content)` accepts authored patterns and songs. Both return a cue bound to that player. A continuing replacement also accounts for live voices and carried starts before changing playback. `PlaybackInput::lower()` lowers without admission, for callers that
 inspect material instead of playing it, and the direct Mini parsers do not
 admit either; every parser bounds nesting the same way.
 
@@ -1595,17 +1555,11 @@ its own window once, when it is created, and the player reads it with
 format through `Draft::check_playback_within`. With a configured sample rate
 the page knows that format from the start; with the native rate, it learns it
 when audio opens, from the format the worklet reports in its `ready` message.
-From then on the editor's diagnostic matches the player's verdict before Play.
-
-Source entry counts are checked even while Ready, before publication. For a live
-Update, `Playback::replace` prepares the proposed tempo,
-deadlines, and reconciled material state before installing any of them. The 256-entry cap
-covers the incoming snapshot as well as accumulated retained entries, not merely
-the latest source or pending count. A rejected edit cannot partially retime
-the performance. Capacity returns when retained entries reach their removal
-boundaries; Restart checks the new source against an empty material state.
-`PlaybackSnapshot::material_count` exposes the source count without consulting
-the current play position. Lower-level unbounded scheduler APIs remain available.
+The editor reports document diagnostics. The player also checks compiled
+capacity, the format and the actual voices that survive a replacement.
+For each pool reserve its voice count times the candidate maximum, plus
+the largest positive excesses from existing voices and carry that fit the
+pool. A Restart starts empty. Refusal does not change tempo or deadlines.
 
 Rejection retains the accepted source, voices, tempo, and position. The
 [bounded-player measurements](performance/2026-09-24-playback-and-origin-summary.md#player-bounds) record

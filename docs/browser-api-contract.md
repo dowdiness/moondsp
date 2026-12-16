@@ -766,42 +766,72 @@ The exact function names below are part of the facade/export contract. They are
 grouped by host use case.
 
 ```text
-graph host (production `browser/`, moonbit_dsp.wasm):
-  graph_host_init, graph_host_clear_input, graph_host_push_char,
-  graph_host_mount, graph_host_bindings_length, graph_host_bindings_char,
-  graph_host_begin_update, graph_host_push_update, graph_host_update,
-  graph_host_command, graph_host_close, graph_host_process, graph_host_sample,
-  graph_host_error_length, graph_host_error_char, graph_host_error_code,
-  graph_host_error_node_index
+demo oscillator:
+  init_demo, reset_phase, tick, tick_source
 
-scheduler pattern/song playback (production `browser/`, moonbit_dsp.wasm):
-  sample_store_init, player_init, player_process,
+mono compiled graph:
+  init_compiled_graph, process_compiled_block, compiled_output_sample
+
+mono hot-swap graph:
+  init_compiled_hot_swap_graph, queue_compiled_hot_swap,
+  process_compiled_hot_swap_block, compiled_hot_swap_output_sample
+
+mono topology-edit graph:
+  init_compiled_topology_edit_graph, queue_compiled_topology_edit,
+  queue_compiled_topology_delete_edit, set_compiled_topology_edit_gain,
+  process_compiled_topology_edit_block, compiled_topology_edit_output_sample
+
+stereo compiled graph:
+  init_compiled_stereo_graph, process_compiled_stereo_block,
+  compiled_stereo_left_sample, compiled_stereo_right_sample
+
+stereo hot-swap graph:
+  init_compiled_stereo_hot_swap_graph, queue_compiled_stereo_hot_swap,
+  process_compiled_stereo_hot_swap_block, compiled_stereo_hot_swap_left_sample,
+  compiled_stereo_hot_swap_right_sample
+
+stereo topology-edit graph:
+  init_compiled_stereo_topology_edit_graph,
+  queue_compiled_stereo_topology_edit,
+  set_compiled_stereo_topology_edit_level,
+  process_compiled_stereo_topology_edit_block,
+  compiled_stereo_topology_edit_left_sample,
+  compiled_stereo_topology_edit_right_sample
+
+exit-deliverable graph:
+  init_exit_deliverable_graph, process_exit_deliverable_block,
+  exit_deliverable_output_sample, set_exit_deliverable_lfo_rate,
+  set_exit_deliverable_cutoff, set_exit_deliverable_gain
+
+scheduler pattern/song playback:
+  init_sample_store, init_scheduler_graph, process_scheduler_block,
   sample_bank_capacity, sample_bank_count, sample_bank_name_length, sample_bank_name_char,
   sample_layout_stage, sample_layout_commit, sample_reserve, sample_load_begin, sample_load_append, sample_load_commit,
-  player_left_sample, player_right_sample, player_sample_position, player_cycle_position,
-  player_clear_input,
-  player_push_char, player_update_input, player_restart_input,
-  player_play, player_pause, player_state, player_mode, player_pending_count,
-  player_skipped_count, player_rejected_count,
-  player_error_length, player_error_char,
-  player_bpm, player_set_gain
+  scheduler_left_sample, scheduler_right_sample, scheduler_sample_position, scheduler_cycle_position,
+  clear_sample_name, push_sample_char, connect_scores, pools, key_mask, decide, base, grant,
+  player_play, player_pause, player_state, player_mode,
+  player_rejected_count,
+  get_playback_error, get_playback_error_length, get_playback_error_char,
+  set_scheduler_bpm, scheduler_bpm, set_scheduler_gain
 
-proof-graph harness (test-only `browser_test/`, moonbit_dsp_test.wasm):
-  proof_reset, proof_init, proof_process, proof_action,
-  proof_left_sample, proof_right_sample,
-  proof_error_code, proof_error_length, proof_error_char,
-  set_force_stereo_init_failure
+browser graph-error transport:
+  get_browser_last_error, get_browser_error_code, get_browser_error_length,
+  get_browser_error_char
 ```
 
 Group meanings:
 
-- The graph host group compiles and runs user-authored graph JSON in the
-  browser with live parameter updates and node-indexed diagnostics.
+- Demo oscillator functions are the Phase-0 demo entry points. Resetting the
+  demo also resets browser graph slots and scheduler state.
+- Mono and stereo compiled graph groups run fixed demo graphs with live runtime
+  controls.
+- Hot-swap groups run fixed demo graphs and queue fixed replacement graphs.
+- Topology-edit groups run fixed controller demos. The mono path inserts or
+  deletes a demo gain node. The stereo path replaces a demo pan node.
+- The exit-deliverable group runs the fixed tagless-composition demo graph with
+  LFO, cutoff, and gain controls.
 - The scheduler group is the browser live-coding host for Mini pattern and song
-  text. Drum/synth pools and event routing stay internal.
-- The proof-graph harness lives in `browser_test/proof_host.mbt`
-  (`moonbit_dsp_test.wasm`) and drives the six fixed mono/stereo compiled,
-  hot-swap, and topology-edit proof graphs through a single 10-export ABI.
+  text. Demo drum/synth pools and event routing stay internal.
 - Parse-error transport exposes the last scheduler parse or routing error.
   Length/char accessors support JS/wasm hosts that cannot receive MoonBit
   strings directly.
@@ -817,10 +847,10 @@ Entries are the complete ordered local list of `{name, root, missing}`. Root
 is a MIDI pitch. Missing requests a reconnect notice for a new declaration.
 The playback wire carries names in text, never paths, slots or audio.
 
-Between blocks, clear the playback input, push one name's UTF-16 units and
+Between blocks, clear the sample name with `clear_sample_name`, push one name's UTF-16 units with `push_sample_char` and
 call `sample_layout_stage(index, root)` for each zero-based local index.
-Each call consumes the input. Index zero starts a batch. Do not interleave
-score writes. `sample_layout_commit(count)` publishes the whole staged list.
+Each call consumes the name. Index zero starts a batch.
+`sample_layout_commit(count)` publishes the whole staged list.
 Both calls return a boolean. A false result rejects the batch. Published
 names and roots must match in order; only appends or exact replays succeed.
 On layout failure retire the graph. Replay the full list before transferring
@@ -864,8 +894,8 @@ Each browser graph variant owns mutable global slot state. The supported call
 sequence is:
 
 1. Call the matching `init_*_graph(sample_rate, block_size)` before audio starts.
-   The scheduler instead takes its rate once, in `sample_store_init(sample_rate)`,
-   and then `player_init(block_size)` builds the player at that rate.
+   The scheduler instead takes its rate once, in `init_sample_store(sample_rate)`,
+   and then `init_scheduler_graph(block_size)` builds the player at that rate.
 2. Call `process_*_block(...)` from the AudioWorklet render path.
 3. Read samples with the matching `*_sample(index)` accessor after a successful
    process call and before the next process call.
@@ -886,23 +916,23 @@ The `set_exit_deliverable_*` functions return `false` for invalid input without
 updating that error store. Scheduler status returns also do not guarantee a
 browser-error update.
 
-## Pattern/song parse protocol
+## Pattern/song publication protocol
 
-Fill the shared UTF-16 input buffer, then consume it with `player_update_input`
-or `player_restart_input`. Both accept the same source grammar: optional
-bindings and `bpm(number);`, followed by a Pattern or arrangement. Omitted tempo
-is 120 BPM; one cycle is four beats. Patterns repeat; finite arrangements end unless followed by `.repeat()`.
-There are no public preparation tokens.
+The document worker owns the Draft, source identities and diagnostics. The graph
+compiler receives an immutable schema-2 input with its catalog, compiles for the
+actual worklet format and writes one sealed score and its comparison rows into
+[the private arena](../web/score-arena.js). The worklet receives no source.
+A source problem never publishes a slot. No automatic Restart follows refusal.
 
-Commands return `0` for acceptance, `1` for invalid/unrepresentable input, and
-`2` when a Playing/Paused update is arranged differently and requires
-Restart (ADR-0033). Acceptance is immediate,
-including while Paused; it does not wait for a rendered block. Diagnostics use
-the shared playback-error buffer. Rejection preserves Current song, transport,
-voices, room, and pending material reservations.
+After graph initialization, `connect_scores` binds the shared-memory reader.
+`pools` and `key_mask` describe the voice layout. At a block boundary the reader
+acquires the negative slot number, reads the Stop fence, calls `decide` once,
+records `base` and returns `grant` as a positive slot number. Never reset a grant
+on resume. An expired publication cannot change the base. A failed graph and
+its compiler retire together. See [ownership checks](../specs/score-arena/README.md).
 
-Update replaces Current song without starting or rewinding. Changed material
-enters at safe boundaries. Restart parses and preflights before resetting and
+Update replaces Current song without starting or rewinding. The new score
+owns starts from the next unrendered sample. Restart preflights before resetting and
 starting from zero. Play starts Ready/Ended Current song, resumes Paused, or
 leaves Playing unchanged. Pause freezes musical state and outputs silence
 without suspending the AudioContext. Play without a Current song rejects.
@@ -913,49 +943,35 @@ arbitrary pattern/event density. Finite endpoints are checked on the proposed
 clock before mutation. Ready/Ended updates check their future zero-anchored
 clock, preserving the old performance and tails on rejection.
 
-`player_bpm` returns the effective BPM rounded to 0.001, or zero before
+`set_scheduler_bpm` returns `0` after changing the tempo, or `1` on rejection
+with a playback diagnostic. Rejection preserves the current transport and tempo.
+Range-valid numbers can still be unrepresentable at the current transport
+position; hosts must consume the result rather than assume success.
+`scheduler_bpm` returns the effective BPM rounded to 0.001, or zero before
 scheduler initialization. Do not compare it to the requested double to infer
 success: rounding is part of an accepted change.
 
 See the technical reference's browser Player section for retained-material
 timing and the complete state/receipt contract.
 
-### Migrating prepared-playback clients
+### Migrating scheduler clients
 
-This is a breaking cutover for the scheduler/player facade, not a change to
-`PatchEngine` or `AudioPower`. Remove token storage and split prepare/apply
-transactions; the old symbols and wire aliases are not retained.
+Deploy the worker, shared reader, worklet and engine together. Remove source
+messages and UTF-16 score buffers. The sample name buffer serves only the bank.
+Play and Pause still use the command port. Score requests use the compiler.
+A receipt names a positive signed 32-bit request ID and the run. Its sample
+position is the next unrendered sample, not a promise of audible output.
+Use receipt order for state and IDs for correlation. Ignore retired runs.
+The [scheduler guide](../scheduler/README.mbt.md#migrating-tempo-and-snapshot-observation)
+covers the separate MoonBit snapshot interface.
 
-| Removed API/protocol | Replacement |
-|---|---|
-| `prepare_pattern_input()` / `prepare_song_input()` | Fill the same UTF-16 buffer, then call `player_update_input()` or `player_restart_input()`; the source grammar selects Pattern versus arrangement |
-| `apply_prepared_playback(token, false)` | `player_update_input()` performs preparation and acceptance together |
-| `apply_prepared_playback(token, true)` | `player_restart_input()` preflights, resets, and starts atomically |
-| `discard_prepared_playback(token)` | Delete token bookkeeping. Cancel an unsent editor update locally; an accepted command is not a deferred preparation that can be discarded |
-| `restart_playback()` | Fill the input buffer with the desired source and call `player_restart_input()`. To rewind Current song rather than the draft, retain and resubmit the last accepted text |
-| `apply-score` with `policy: "continue"` / `"restart"` | `player-update` / `player-restart`, each with `{ id, input }`, where `input` is the immutable schema-2 wire string; omit the old `mode`, `policy`, and `revision` fields |
-| `restart-playback` | `player-restart` with `{ id, input }` |
-| `pattern-updated`, `song-updated`, `playback-restarted`, and their old error replies | Correlate immediate `player-receipt` messages by `id`; handle `outcome` (`accepted`, `rejected`, `restart-required`) and the refusal `message` |
-| `playback-superseded` / render-triggered `didRender()` acknowledgement | No replacement notification. Coalesce unsent edits in the host; accepted commands receive their own immediate receipts |
-| `PlaybackController.setTempo(data)` and the `set-scheduler-bpm` worklet message | Author `bpm(...)` in source |
-
-Request IDs are positive safe integers. A receipt's `samplePosition` is the
-owner's next unrendered sample, not the removed `acceptedAtSample` or a promise
-that every material is audible. `pendingCount` and `skippedCount` describe that
-distinction. `player-play` starts Ready/Ended, resumes Paused, and leaves Playing
-unchanged; it is not an unconditional replacement for the old rewind call.
-
-MoonBit scheduler consumers must also migrate the removed tempo validators and
-`active_*` / `has_pending_*` snapshot observations; the
-[scheduler migration table](../scheduler/README.mbt.md#migrating-tempo-and-snapshot-observation)
-lists each replacement.
 
 ## Scheduler status and introspection
 
 The supported consumers are the live editor's transport display, its distinction
 between Draft submission and score acceptance, and real-WASM protocol/debug
-checks. These need state, accepted mode/tempo, musical position, and material
-transition counts. Initialization is already covered by the Worklet `ready`
+checks. These need state, accepted mode and tempo, musical position, and
+rejected notes. Initialization is already covered by the Worklet `ready`
 handshake. Route counts/kinds, drum codes, scheduler handles, and master-gain
 introspection have no current consumer requirement and are not added.
 
@@ -965,10 +981,9 @@ The browser facade and both JS/wasm-gc export lists provide:
 |---|---|
 | `player_state()` | `0` Empty, `1` Ready, `2` Playing, `3` Paused, `4` Ended, `5` Fault |
 | `player_mode()` | MoonBit: `PlaybackMode::{None, Pattern, Song}` for the latest accepted score. JS/wasm-gc: `0`, `1`, `2`, respectively. Song includes finite and repeating songs; Fault returns None |
-| `player_bpm()` | Accepted tempo, at 0.001-BPM precision |
-| `player_sample_position()` | Next unrendered sample, or retained terminal sample in Ended |
-| `player_cycle_position()` | Zero-based absolute musical cycles from the piecewise transport clock |
-| `player_pending_count()` / `player_skipped_count()` | Pending/skipped musical materials, not routes, voices, or submissions |
+| `scheduler_bpm()` | Accepted tempo, at 0.001-BPM precision |
+| `scheduler_sample_position()` | Next unrendered sample, or retained terminal sample in Ended |
+| `scheduler_cycle_position()` | Zero-based absolute musical cycles from the piecewise transport clock |
 | `player_rejected_count()` | Notes dropped during this Play or Pause because an onset value lies outside its domain or the sound routes to a pool the scheduler does not play; 0 in every other state |
 
 `PlaybackMode` is a public value enum defined in `browser`. It carries
@@ -992,12 +1007,8 @@ browser getter, that method has no Player session or finite-song endpoint policy
 
 These are render positions, not measured or estimated speaker positions.
 Acceptance can occur while Paused or Ended and does not imply audible output.
-Pending materials can still be using previous accepted versions. One scheduler
-holds the whole score for every instrument, so a material is counted once
-however many instruments its events reach. New identities
-and retired identities count separately: replacing anonymous materials can
-produce both additions and removals, unlike editing named continuing materials.
-Status reporting preserves those existing scheduler semantics.
+Sounding notes and carried starts retain their original source identities.
+All future queries use the new score.
 
 ## Dispatched-onset observation
 
@@ -1035,8 +1046,10 @@ observation for comparison without changing playback.
 The live deployment requires `Cross-Origin-Opener-Policy: same-origin` and
 `Cross-Origin-Embedder-Policy: require-corp` for shared memory. Vite development
 and preview configure both; `web/live/public/_headers` supplies the static
-Cloudflare deployment rules. Without cross-origin isolation, playback and
-editing remain available but onset highlights are disabled, not approximated.
+Cloudflare deployment rules. Without cross-origin isolation or shared memory,
+the live editor reports why it cannot start playback before opening a context.
+Editing and saving remain available. Disabling onsets does not waive this
+requirement. This prerequisite does not apply to standalone graph hosts.
 
 The main thread maps observations through `getOutputTimestamp()` when valid,
 otherwise current context time plus reported base/output latency. It retains
@@ -1123,7 +1136,7 @@ diagnostics, debounce cancellation, and revealing audio after acceptance.
 
 Tempo and Pattern/arrangement selection belong to source, not separate UI
 fields. Tempo is accepted over 0.001–1000 BPM and rounded to 0.001 BPM.
-`RequestId` admits positive safe integers and never wraps.
+`RequestId` fits a positive signed 32-bit arena word and never wraps.
 
 An accepted source remains Current song even if the draft later becomes invalid.
 Play resumes that accepted song; Restart explicitly submits editor text.
@@ -1142,9 +1155,8 @@ Source acceptance ordering is independent of control-receipt ordering, and a
 late acceptance cannot erase a newer refusal of the same Draft.
 
 The UI leads with tempo/position and an actionable explanation of the current
-edit: ready to play, sending, accepted, or needing correction. Pending parts
-remain a separate sentence, so acceptance never implies immediate adoption.
-Editor/accepted/in-flight versions and raw transition counts are available in
+edit: ready to play, sending, accepted, or needing correction. Editor,
+accepted and in-flight versions are available in
 the keyboard-accessible Technical details disclosure, not the primary display.
 Position refreshes are not live screen-reader announcements.
 
@@ -1163,20 +1175,29 @@ including suspended-context resume and the WASM request; timeout is a failure,
 not cancellation. Non-abortable native completions cannot activate a retired
 graph. Native context-close completion is still required before retirement
 finishes. The signal is detached after opening and cannot cancel an active
-session. An opened session starts muted.
-The adapter owns AudioContext, AudioWorklet, suspension, teardown, and output
-gain; it does not expose nullable-node command methods.
+session. An opened session starts Empty. The scheduler output feeds the
+destination directly, including the first sample of an accepted Restart.
+Delivery of a receipt never changes the audio. The adapter owns AudioContext,
+AudioWorklet, suspension and teardown.
+
+Before constructing a new Live worklet, the engine sends the compiled Wasm
+module to a short-lived worker. Its `warm_up()` export plays one fixed note
+in a private 48 kHz, 128-frame Player. The worker sends only a completion
+signal. It never receives the user's score, sample store or shared arena.
+The engine terminates it before creating the node, including on failure or
+cancellation. Warmup counts toward the same startup deadline. A failure
+requires a new start. Resuming a graph or editing a score never repeats it.
 
 The live UI can call `AudioEngine.readWaveform(target)` with caller-owned
 `Float32Array` storage. It copies up to 1,024 post-master mono-mixed samples from a
-graph-owned `AnalyserNode`, clears excess target elements, and returns `true`
+graph-owned `AnalyserNode`, clears excess target elements, and returns the sample rate
 only while the graph is active and its context is running. In every other state
-it clears the target and returns `false`. `true` means the signal is available,
+it clears the target and returns `null`. A rate means the signal is available,
 not that it is nonzero or that the listener's device is audible. The analyser
-branches from the gain output without changing the audible route and is
+branches from the same scheduler output as recording and the destination and is
 disconnected with its graph. It adds no Worklet message, source-origin claim, or
 render-loop JavaScript allocation. A waveform is not evidence that a particular
-source note or pending material has started.
+source note has started.
 
 The live output scope observes only the main transport. There is no separate
 audition engine or drawing preview. The source-structure and notation drawings
@@ -1232,11 +1253,9 @@ bars. Compiled movement previews include displaced neighbors. Structure controls
 are a disclosure within the same source widget, not another editing state.
 
 Phrase-local update notices consume the existing `PlaybackView`. Queued/sending
-feedback refers to the edited source; accepted pending-material feedback is
-explicitly score-wide. It does not assert phrase-specific audibility. Edited
-source spans follow document changes, including edits made while controls are
-hidden. Current-version acceptance with no pending material clears the notice;
-an older accepted version cannot clear newer edits.
+feedback refers to the edited source. Acceptance of that version clears the
+notice even during a rest. Earlier decisions cannot clear a newer edit.
+Refusals, including a required Restart, apply to the score as a whole.
 
 The main-thread `browser_authoring.control_nesting()` export returns a JSON
 object string mapping every control's text name (`"gain"`, `"lpf"`,
@@ -1276,34 +1295,39 @@ modify the user's draft, or run on the audio thread.
 Player sources are subject to the
 [structural admission limits](technical-reference.md#browser-player-ownership-and-source-updates):
 8,192 code units, bounded nesting and query depth, 128-step Euclidean rhythms,
-128 occurrences, 256 source/retained material entries per score, and the event
-and work bounds each pattern document carries, at 1000 BPM.
+128 occurrences, 256 placed members per candidate and the sealed query bounds
+at the maximum tempo of 1000 BPM.
 Admission bounds every query the score can make, including future callback
 branches, not just a sample of the opening blocks. Rejection preserves Current song.
-Material admission includes accumulated entries waiting for replacement/removal
-and future occurrences, not just the latest source. It checks the proposed clock
-and material state before installing either. Waiting for removal
-boundaries or explicitly restarting can recover retained capacity.
+Before a replacement, admission reserves control work for future voices,
+carried starts and sounding voices, including releases. Restart checks the
+new score alone, then clears all old readers.
 The low-level Mini library does not impose browser limits by default.
 
 | Session method | Meaning | Completion |
 |---|---|---|
-| `update(id, input)` | Accept immutable `PlaybackInput` without rewinding | Immediate Player receipt |
-| `restart(id, input)` | Accept immutable editor input, reset and start | Immediate Player receipt |
+| `update(id, input)` | Accept immutable `PlaybackInput` without rewinding | Compiler problem, supersession or block-boundary decision |
+| `restart(id, input)` | Accept immutable editor input, reset and start | Compiler problem, supersession or block-boundary decision |
 | `play(id)` / `pause(id)` | Submit musical transport intent | Immediate Player receipt |
-| `fadeIn()` | Schedule an 80ms output fade-in | Does not acknowledge a score or confirm audible output |
-| `close()` | Expire the session, then fade out and suspend its graph | Returns `Promise<CloseSessionResult>`; a healthy graph may be reused |
+| `close()` | Expire the session and request suspension immediately | Returns `Promise<CloseSessionResult>`; a healthy graph may be reused |
 
-Only scheduler sessions expose the four musical commands. These commands and
-`fadeIn` return `SessionCommandResult`: `issued` means posted or locally
-scheduled, not that DSP accepted the command or produced audible output.
+The four musical commands return `SessionCommandResult`: `issued` means queued,
+not that DSP accepted the command or produced audible output.
 `session-expired` means nothing was issued. Obtain a new session with
-`openSession` only after retirement completes.
+`openSession` for the next run.
 
 Session commands share one ownership check. Once closing begins, every command
 from that session is rejected as `session-expired`, including after a later run
 reuses the healthy graph. `CloseSessionResult` is `closed` or `session-expired`;
 an expired close cannot stop a new run.
+
+Close advances the Stop fence without waiting for a release block or a
+worklet reply. Suspension can precede the next callback. Before processing
+transport or rendering (even without a publication), the reader observes
+the fence and calls `stop_run` on a change. This retires voices, carry,
+effects and selection, preserving the comparison base, grant, samples and
+any terminal fault. A late publication expires. A first Update selects Ready;
+Play before selection rejects. Pause still preserves the selection and clock.
 
 Graph health and playback-run freshness are distinct. Graph-bound listeners
 continue handling runtime/protocol failures during closing, suspension, and
@@ -1317,8 +1341,8 @@ browser's native resume promise pending.
 `decodeWorkletMessage` is the single live-editor wire decoder. It turns
 `unknown` into complete typed events or an explicit protocol failure, which
 tears down the graph and enables Retry. `player-receipt` includes the request
-ID, `outcome`, and full state projection: `state`, `mode`, `cyclePosition`,
-`samplePosition`, `tempo`, `pendingCount`, `skippedCount`, and `rejectedCount`. It does not
+ID, run, `outcome`, and full state projection: `state`, `mode`, `cyclePosition`,
+`samplePosition`, `tempo`, and `rejectedCount`. It does not
 repeat the command; the page knows what it sent under each ID. `PlaybackController`
 converts the low-level ABI codes before publishing either kind of message:
 `state` is `Empty`/`Ready`/`Playing`/`Paused`/`Ended`/`Fault`, and `mode` is
@@ -1329,8 +1353,7 @@ negative, or non-finite cycle position are protocol errors, not fallback values.
 refusal without a diagnostic `message`, is a protocol error. Clients identify a
 required Restart by `outcome`, not message wording. `player-status` refreshes the state projection between commands.
 
-The compiled JS/wasm-gc mode export remains numeric and the existing export
-names and state codes are unchanged. The MoonBit source return type of
+The compiled mode export remains numeric. The MoonBit source return type of
 `player_mode()` intentionally changes from `Int` to `PlaybackMode`; migrate
 numeric comparisons to enum matching. The Worklet protocol is a coordinated
 cutover: clients require string-valued `state` and `mode`, plus `cyclePosition`.
@@ -1361,14 +1384,16 @@ documentation names for host code, not additional worklet exports.
 | `MOONDSP_BROWSER_GRAPH_ERROR_RUNTIME_CONTROL` | `4` | runtime control failed |
 | `MOONDSP_BROWSER_GRAPH_ERROR_INIT` | `5` | graph initialization failed |
 
-The proof-graph harness (`browser_test/proof_host.mbt`) keeps a boolean result
-ABI. When a `proof_*` call returns `false`, `proof_error_code()` exposes one of
-the codes above, and `proof_error_length()` with `proof_error_char(i)` transports
-the error message as UTF-16 code units (out-of-range indices return `0`).
+The graph, queue, process, and runtime-control exports keep their boolean result
+ABI. When a call returns `false` and routes through the browser error helpers,
+`get_browser_error_code()` exposes one of the codes above. The scheduler text
+protocol uses its own error buffer and does not update this graph-error code.
 
-Production `browser/` exports use their own host-specific error buffers:
-`graph_host_error_*` for the graph host and `player_error_*` for the
-scheduler playback host.
+For JS and wasm-gc hosts, the supported graph-error message transport is
+`get_browser_error_length()` with `get_browser_error_char(i)`. The accessors
+return the message as UTF-16 code units, and out-of-range indices return `0`.
+`get_browser_last_error()` remains a string-returning facade/worklet export for
+compatibility; direct string crossing is not the canonical JS/wasm-gc transport.
 
 ## Worklet selection and ownership
 
@@ -1384,25 +1409,27 @@ scheduler path.
 
 The dedicated probe tests load their own modules into `OfflineAudioContext`;
 they do not select a live-editor mode. These two probe modules are separate
-from the three JS assets copied into the live app (`playback-controller.js`,
-`playback-observations.js`, and `scheduler-processor.js`). Running the live suite does not
+from the playback assets copied into the live app (`playback-controller.js`,
+`playback-observations.js`, `score-arena.js`, `score-reader.wasm` and `scheduler-processor.js`). Running the live suite does not
 run these dedicated probe suites.
 
 Message responsibilities:
 
 - The dedicated scheduler uses `PlaybackController` in `web/playback-controller.js`
-  for `player-update`, `player-restart`, `player-play`, and `player-pause`. It
-  returns immediate owner receipts; it does not retain public tokens or wait
-  for rendering.
+  for `player-play`, `player-pause` and score decisions. The compiler posts
+  no source to this port. Pause can overtake compilation. Even when paused,
+  the worklet writes the decision, returns the grant and then posts the receipt.
+  The recipient can collect the decision as soon as it sees the receipt.
 - Each worklet owns WASM initialization, graph initialization, sample copying,
   readiness and runtime errors. The dedicated scheduler reports `ready` after
   graph initialization, carrying the `sampleRate` and `blockSize` it built the
   player for; the page checks drafts against that format. It refreshes Player
   status every 32 rendered quanta.
 - `set-scheduler-gain` is handled by the dedicated scheduler, not the shared controller.
-  It passes `gain` to `player_set_gain`, which returns true and takes it when
+  It passes `gain` to `set_scheduler_gain`, which returns true and takes it when
   it lies in 0..1; any other value, non-finite included, is refused with false
-  and the previous gain stays. The Player's gain is 0.5 until one is taken.
+  and the previous gain stays. The dedicated worklet sets the live level to
+  0.6 before readiness, so the first block cannot race a gain message.
 - `processor.js` handles demo controls such as `set-freq`,
   `set-gain`, `set-pan`, `set-delay-samples`, `set-cutoff`, and graph queue
   messages. These are not the dedicated live scheduler's protocol.
@@ -1429,12 +1456,14 @@ removes the message and busy attributes. Failures show an immediate notice that
 distinguishes unavailable score tools from the still-editable document.
 
 When imports finish, initialization reads the current editor document rather
-than the startup snapshot. It creates one Draft and installs score controls
+than the startup snapshot. It creates one worker-owned Draft and installs score controls
 without replacing EditorState or clearing history. The initial note/chord cursor
 is found syntactically, without loading the compiler; readiness never relocates
 it. Selection and CodeMirror's scroll snapshot are retained, including a document
 scrolled to its end. Subsequent edits retain their transaction-by-transaction
-Draft identity semantics. Compiler-backed operations remain synchronous once ready.
+Draft identity semantics. A dedicated worker returns the latest confirmed
+revision. Location replies require that revision and the current observation
+generation. A lost edit history requires reloading the document.
 The lightweight draft-version decoder and equality helper do not load the compiler.
 
 An import failure reports reload advice and leaves the editor usable; score tools
@@ -1544,6 +1573,7 @@ target-specific reason to diverge.
 
 The following packages and concepts are outside the public API:
 
+- `dowdiness/moondsp/browser/internal/slot`
 - `dowdiness/moondsp/browser/internal/playback_host`
 - instrument selectors, instrument pools, demo template shapes, temporary
   output buffers, and scheduler-owned transport state
