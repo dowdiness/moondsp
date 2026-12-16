@@ -2,7 +2,6 @@ const { test, expect } = require('@playwright/test');
 
 const PROBE_BLOCK_SIZE = 128;
 const PROBE_SAMPLE_RATE = 48000;
-const PROBE_INITIAL_BPM = 120;
 const PROBE_INITIAL_GAIN = 0.5;
 const PROBE_EPSILON = 1e-12;
 
@@ -123,7 +122,6 @@ test('scheduler probe: AudioWorklet pattern playback telemetry', async ({ page }
     requiredExports,
     blockSize,
     sampleRate,
-    initialBpm,
     initialGain,
     epsilon,
     sineComparisonCases,
@@ -247,7 +245,6 @@ test('scheduler probe: AudioWorklet pattern playback telemetry', async ({ page }
           wasmModule,
           memory, reader, problem,
           maxBlocks: probeCase.maxBlocks,
-          initialBpm,
           initialGain,
           initExportName: probeCase.initExportName || 'player_init',
           initSampleStore,
@@ -304,7 +301,6 @@ test('scheduler probe: AudioWorklet pattern playback telemetry', async ({ page }
     requiredExports: REQUIRED_EXPORTS,
     blockSize: PROBE_BLOCK_SIZE,
     sampleRate: PROBE_SAMPLE_RATE,
-    initialBpm: PROBE_INITIAL_BPM,
     initialGain: PROBE_INITIAL_GAIN,
     epsilon: PROBE_EPSILON,
     sineComparisonCases: SINE_COMPARISON_CASES,

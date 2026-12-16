@@ -6,7 +6,6 @@
 const SCHEDULER_PROBE_MAX_BLOCK_COUNT = 4096;
 const SCHEDULER_PROBE_TOP_DISCONTINUITY_COUNT = 8;
 const SCHEDULER_PROBE_EPSILON = 1e-12;
-const SCHEDULER_PROBE_DEFAULT_BPM = 120;
 // Keep in sync with REQUIRED_EXPORTS in playwright-tests/scheduler-probe.spec.js.
 const SCHEDULER_PROBE_REQUIRED_EXPORTS = [
   'player_init',
@@ -35,7 +34,6 @@ class MoonDspSchedulerProbeProcessor extends AudioWorkletProcessor {
     this.score = processorOptions;
     this.initExportName = String(processorOptions.initExportName ?? 'player_init');
     this.initSampleStore = processorOptions.initSampleStore === true;
-    this.initialBpm = this.numberOption(processorOptions.initialBpm, SCHEDULER_PROBE_DEFAULT_BPM);
     this.initialGain = processorOptions.initialGain;
     this.maxBlocks = Math.min(
       SCHEDULER_PROBE_MAX_BLOCK_COUNT,
@@ -166,7 +164,6 @@ class MoonDspSchedulerProbeProcessor extends AudioWorkletProcessor {
       type: 'initialized',
       sampleRate,
       blockSize,
-      bpm: this.initialBpm,
       gain: this.initialGain,
       initExportName: this.initExportName,
     });
@@ -345,11 +342,6 @@ class MoonDspSchedulerProbeProcessor extends AudioWorkletProcessor {
 
   missingExports(names) {
     return names.filter((name) => typeof this.wasm[name] !== 'function');
-  }
-
-  numberOption(value, fallback) {
-    const number = Number(value);
-    return Number.isFinite(number) ? number : fallback;
   }
 
   integerOption(value, fallback) {
