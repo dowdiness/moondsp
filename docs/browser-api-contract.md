@@ -913,10 +913,6 @@ arbitrary pattern/event density. Finite endpoints are checked on the proposed
 clock before mutation. Ready/Ended updates check their future zero-anchored
 clock, preserving the old performance and tails on rejection.
 
-`set_player_bpm` returns `0` after changing the tempo, or `1` on rejection
-with a playback diagnostic. Rejection preserves the current transport and tempo.
-Range-valid numbers can still be unrepresentable at the current transport
-position; hosts must consume the result rather than assume success.
 `player_bpm` returns the effective BPM rounded to 0.001, or zero before
 scheduler initialization. Do not compare it to the requested double to infer
 success: rounding is part of an accepted change.
