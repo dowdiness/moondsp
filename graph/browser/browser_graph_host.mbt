@@ -78,32 +78,28 @@ fn HostInputBuffer::reset(self : HostInputBuffer) -> Unit {
 ///|
 fn HostInputBuffer::push_char(self : HostInputBuffer, code : Int32) -> Unit {
   guard self.poison_reason is None else { return }
-  guard code >= 0 && code <= 0x10FFFF && !(code >= 0xD800 && code <= 0xDFFF) else {
+  guard code.to_char() is Some(ch) else {
     self.poison_reason = Some(
       "Graph input contains an invalid Unicode scalar value",
     )
     return
   }
-  let code_units : Int32 = if code > 0xFFFF { 2 } else { 1 }
+  let code_units = ch.utf16_len()
   guard MAX_GRAPH_HOST_INPUT_CODE_UNITS - self.length >= code_units else {
     self.poison_reason = Some("Graph input exceeds 2097152 UTF-16 code units")
     return
   }
-  self.buffer.write_char(code.unsafe_to_char())
+  self.buffer.write_char(ch)
   self.length += code_units
 }
 
 ///|
 fn HostInputBuffer::take(self : HostInputBuffer) -> String raise HostError {
-  let result = match self.poison_reason {
-    Some(reason) => Err(reason)
-    None => Ok(self.buffer.to_string())
-  }
-  self.reset()
-  match result {
-    Ok(text) => text
-    Err(reason) =>
+  defer self.reset()
+  match self.poison_reason {
+    Some(reason) =>
       raise HostError(code=InvalidGraph, message=reason, node_index=None)
+    None => self.buffer.to_string()
   }
 }
 
@@ -346,20 +342,9 @@ fn mount_graph() -> Int32 raise HostError {
   let sound = runtime.engine.register(compiled) catch {
     error => raise HostError::from_lifecycle(error)
   }
-  let params_json : Map[String, Json] = Map([])
-  for name, ids in bindings {
-    params_json[name] = Json::array(ids.map(id => Json::number(id.to_double())))
-  }
-  let gates_json : Map[String, Json] = Map([])
-  for name, id in gates {
-    gates_json[name] = Json::number(id.to_double())
-  }
-  graph_host.bindings = Json::object(
-    Map([
-      ("params", Json::object(params_json)),
-      ("gates", Json::object(gates_json)),
-    ]),
-  ).stringify()
+  graph_host.bindings = (
+    { "params": ToJson::to_json(bindings), "gates": ToJson::to_json(gates) } :
+    Json).stringify()
   let handle = runtime.next_handle
   runtime.next_handle += 1
   runtime.handles[handle] = sound
@@ -548,12 +533,11 @@ pub fn graph_host_error_length() -> Int32 {
 
 ///|
 pub fn graph_host_error_char(index : Int32) -> Int32 {
-  guard graph_host.last_error is Some(HostError(message~, ..)) &&
-    index >= 0 &&
-    index < message.length() else {
-    return 0
+  match graph_host.last_error {
+    Some(HostError(message~, ..)) =>
+      message.get(index).map_or(0, UInt16::to_int)
+    None => 0
   }
-  message[index].to_int()
 }
 
 ///|
@@ -582,6 +566,5 @@ pub fn graph_host_bindings_length() -> Int32 {
 
 ///|
 pub fn graph_host_bindings_char(index : Int32) -> Int32 {
-  guard index >= 0 && index < graph_host.bindings.length() else { return 0 }
-  graph_host.bindings[index].to_int()
+  graph_host.bindings.get(index).map_or(0, UInt16::to_int)
 }

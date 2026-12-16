@@ -35,18 +35,19 @@ const MINIMAL_VALID_GRAPH_JSON : String = "{\"nodes\":[{\"type\":\"oscillator\",
 ///|
 test "graph_host_process rejects with InvalidState when engine is uninitialized" {
   reset_graph_host_for_test()
+  defer reset_graph_host_for_test()
   // Seed a stale error to verify uninitialized process overwrites error state.
   let _ = graph_host_reject(InvalidGraph, "stale error", node_index=Some(3))
   assert_false(graph_host_process(GRAPH_HOST_BLOCK_SIZE))
   assert_eq(graph_host_error_code(), 1)
   assert_eq(last_error_message(), "Engine not initialized")
   assert_eq(graph_host_error_node_index(), -1)
-  reset_graph_host_for_test()
 }
 
 ///|
 test "graph_host_push_char poisons input on invalid Unicode scalar values" {
   reset_graph_host_for_test()
+  defer reset_graph_host_for_test()
   assert_true(graph_host_init(48000.0))
   let invalid_scalars : Array[Int32] = [-1, 0xD800, 0xDFFF, 0x110000]
   for bad in invalid_scalars {
@@ -66,12 +67,12 @@ test "graph_host_push_char poisons input on invalid Unicode scalar values" {
   push_ascii(MINIMAL_VALID_GRAPH_JSON)
   let handle = graph_host_mount()
   assert_true(handle > 0)
-  reset_graph_host_for_test()
 }
 
 ///|
 test "graph_host_push_char bounds input length and rejects overflow at mount" {
   reset_graph_host_for_test()
+  defer reset_graph_host_for_test()
   assert_true(graph_host_init(48000.0))
   graph_host_clear_input()
   for _ in 0..<MAX_GRAPH_HOST_INPUT_CODE_UNITS {
@@ -101,12 +102,12 @@ test "graph_host_push_char bounds input length and rejects overflow at mount" {
   assert_eq(graph_host_mount(), 0)
   assert_eq(graph_host_error_code(), 8)
   assert_false(is_input_poisoned())
-  reset_graph_host_for_test()
 }
 
 ///|
 test "graph_host_clear_input and graph_host_close reset poisoned state" {
   reset_graph_host_for_test()
+  defer reset_graph_host_for_test()
   assert_true(graph_host_init(48000.0))
   graph_host_push_char(-1)
   assert_true(is_input_poisoned())
@@ -121,12 +122,12 @@ test "graph_host_clear_input and graph_host_close reset poisoned state" {
   graph_host_close()
   assert_false(is_input_poisoned())
   assert_eq(graph_host.input.length, 0)
-  reset_graph_host_for_test()
 }
 
 ///|
 test "graph_host_mount reports missing and unknown oscillator waveforms distinctly" {
   reset_graph_host_for_test()
+  defer reset_graph_host_for_test()
   assert_true(graph_host_init(48000.0))
   graph_host_clear_input()
   push_ascii(
@@ -144,5 +145,4 @@ test "graph_host_mount reports missing and unknown oscillator waveforms distinct
   assert_eq(graph_host_error_code(), 8)
   assert_eq(last_error_message(), "Unknown oscillator waveform")
   assert_eq(graph_host_error_node_index(), 0)
-  reset_graph_host_for_test()
 }

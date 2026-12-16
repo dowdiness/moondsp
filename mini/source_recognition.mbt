@@ -170,6 +170,9 @@ fn[W] QuotedNotation::complete_words(
 /// comments and identifiers follow the parser's lexical rules.
 fn mini_recognition_boundary(parser : Parser) -> (Int32, Bool) {
   let start = parser.pos
+  defer {
+    parser.pos = start
+  }
   let input = parser.input
   let mut hides_declaration = false
   let mut member_name = false
@@ -200,9 +203,7 @@ fn mini_recognition_boundary(parser : Parser) -> (Int32, Bool) {
       }
     }
   }
-  let boundary = parser.pos
-  parser.pos = start
-  (boundary, hides_declaration)
+  (parser.pos, hides_declaration)
 }
 
 ///|
