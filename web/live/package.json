@@ -13,6 +13,8 @@
     "prebuild": "npm run sync:assets",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "premeasure:playback": "npm run sync:assets",
+    "measure:playback": "node scripts/playback/run.mjs",
     "prebuild:e2e": "npm run sync:assets",
     "build:e2e": "vite build --mode e2e --outDir dist-e2e",
     "postbuild:e2e": "node scripts/arena-probe.mjs",
