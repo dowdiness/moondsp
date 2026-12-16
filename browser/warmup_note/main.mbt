@@ -2,11 +2,13 @@
 fn main {
   let hz = 48000
   let frames = 128
-  guard @host.init_sample_store(hz.to_double(), (_, _) => ()) &&
-    @host.init_scheduler_graph_with_sounds(frames, @sounds.standard()) else {
+  guard @host.sample_store_init(hz.to_double(), (_, _) => ()) &&
+    @host.player_init_with_sounds(frames, @sounds.standard()) else {
     abort("Cannot build standard voice layout")
   }
-  @host.connect_scores(_ => abort("No publication during voice discovery"))
+  @host.player_connect_scores(_ => {
+    abort("No publication during voice discovery")
+  })
   let channel = @host.scores()
   let masks = FixedArray::makei(channel.pools(), i => channel.key_mask(i))
   let (words, prefix) = @author.warmup_note(hz, frames, masks)

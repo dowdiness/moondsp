@@ -214,15 +214,15 @@ function checkRetention(module) {
     assert.equal(words, size);
     images++;
   } });
-  assert(h.init_sample_store(48000) && h.init_scheduler_graph(128));
+  assert(h.sample_store_init(48000) && h.player_init(128));
   const scores = host(h);
   for (let i = 0; i <= 8 * 131; i++) {
     const text = tourScore(i);
     assert.equal(scores.publish(JSON.stringify({ schema: 2, text }), true), null);
     assert.equal(scores.decide(), 'accepted');
     assert.equal(images, i + 1);
-    assert.equal(h.base(), i % 131 + 1);
-    assert(h.process_scheduler_block());
+    assert.equal(h.player_base(), i % 131 + 1);
+    assert(h.player_process());
   }
   console.log(`ok ${images} restarts: one live image of ${size * 4} bytes at each grant`);
 }
@@ -232,10 +232,10 @@ function run(module, counted = false) {
   const counters = Object.entries(h).filter(([name]) => name.startsWith('alloc:'));
   assert.equal(counters.length > 0, counted);
   const pcm = [];
-  transitions({ ...h, process_scheduler_block() {
-    const ok = h.process_scheduler_block();
-    pcm.push(h.scheduler_sample_position(), h.scheduler_bpm(), h.player_state());
-    for (let i = 0; i < 128; i++) pcm.push(h.scheduler_left_sample(i), h.scheduler_right_sample(i));
+  transitions({ ...h, player_process() {
+    const ok = h.player_process();
+    pcm.push(h.player_sample_position(), h.player_bpm(), h.player_state());
+    for (let i = 0; i < 128; i++) pcm.push(h.player_left_sample(i), h.player_right_sample(i));
     return ok;
   } }, (label, action) => {
     candidate = undefined;

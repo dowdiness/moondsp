@@ -19,7 +19,7 @@ class Probe extends AudioWorkletProcessor {
     const decided = scores.boundary();
     if (decided && scores.a[9] === 1) this.expected = scores.a[8] % 2 ? 0.25 : 0.75;
     this.blocks++;
-    if (scores.engine.base()) {
+    if (scores.engine.player_base()) {
       const gain = scores.engine.window(0);
       if (!(Math.abs(gain - this.expected) < 1e-12)) throw Error(`Wrong gain: ${gain}`);
     }

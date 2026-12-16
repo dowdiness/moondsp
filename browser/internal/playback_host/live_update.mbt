@@ -1,17 +1,17 @@
 ///|
-/// Run Play or Pause and record its diagnostic: 0 on success, otherwise 1.
-fn player_command(playing~ : Bool) -> Int32 {
+fn player_command(playing~ : Bool) -> Bool {
   guard playback_host.state is Playing(player=owner, ..) else {
-    return set_scheduler_parse_error("Player is not initialized")
+    return fail_playback("Player is not initialized")
   }
   if owner.transport(playing~) is Some(error) {
-    return set_scheduler_parse_error(error.message())
+    return fail_playback(error.message())
   }
-  set_scheduler_parse_success()
+  clear_playback_error()
+  true
 }
 
 ///|
-pub fn connect_scores(read : @port.Region) -> Unit {
+pub fn player_connect_scores(read : @port.Region) -> Unit {
   guard playback_host.state is (Playing(player~, scores=None, ..) as state) else {
     abort("expected fresh player")
   }
@@ -35,12 +35,12 @@ pub fn decide(slot : Int32, expired : Bool, restart : Bool) -> Publication {
 }
 
 ///|
-pub fn player_play() -> Int32 {
+pub fn player_play() -> Bool {
   player_command(playing=true)
 }
 
 ///|
-pub fn player_pause() -> Int32 {
+pub fn player_pause() -> Bool {
   player_command(playing=false)
 }
 
@@ -69,7 +69,7 @@ pub fn player_mode() -> @player.ScoreKind? {
 }
 
 ///|
-pub fn scheduler_cycle_position() -> Double {
+pub fn player_cycle_position() -> Double {
   match playback_host.state {
     Playing(player=owner, ..) => owner.cycle_position()
     NoStore | Ready(..) => 0.0
@@ -85,7 +85,7 @@ pub fn player_rejected_count() -> Int32 {
 }
 
 ///|
-pub fn scheduler_bpm() -> Double {
+pub fn player_bpm() -> Double {
   match playback_host.state {
     Playing(player=owner, ..) => owner.bpm()
     NoStore | Ready(..) => 0.0
@@ -93,7 +93,7 @@ pub fn scheduler_bpm() -> Double {
 }
 
 ///|
-pub fn scheduler_sample_position() -> Double {
+pub fn player_sample_position() -> Double {
   match playback_host.state {
     Playing(player=owner, ..) => owner.sample_position()
     NoStore | Ready(..) => 0.0

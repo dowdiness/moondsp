@@ -5,7 +5,6 @@ import {
   "dowdiness/moondsp/internal/port",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/score/sound",
-  "dowdiness/moondsp/transport",
 }
 
 import {

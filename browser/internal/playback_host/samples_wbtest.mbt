@@ -13,7 +13,7 @@ fn rate_of(raw : Int32) -> Double {
 }
 
 ///|
-test "prop: with no store, init_sample_store makes one at a valid rate, with what loading put in it" {
+test "prop: with no store, sample_store_init makes one at a valid rate, with what loading put in it" {
   let ping = @sound.Catalog::standard().resolve("ping").unwrap().number()
   @qc.quick_check_fn(
     (input : (Int32, Bool)) => {
@@ -27,9 +27,9 @@ test "prop: with no store, init_sample_store makes one at a valid rate, with wha
       }
       let valid = refusal is None
       playback_host.state = NoStore
-      ignore(set_scheduler_parse_error("stale"))
+      ignore(fail_playback("stale"))
       let rates = []
-      let made = init_sample_store(hz, (store, rate) => {
+      let made = sample_store_init(hz, (store, rate) => {
         rates.push(rate.hz())
         guard !load_fails else { fail("load refused") }
         ignore(
@@ -50,9 +50,9 @@ test "prop: with no store, init_sample_store makes one at a valid rate, with wha
       }) &&
       sample_loaded(ping) == made &&
       (match refusal {
-        Some(message) => get_playback_error() == message
-        None if load_fails => get_playback_error().contains("load refused")
-        None => get_playback_error() == ""
+        Some(message) => playback_host.last_error == message
+        None if load_fails => playback_host.last_error.contains("load refused")
+        None => playback_host.last_error == ""
       })
     },
     max_success=40,
@@ -61,17 +61,17 @@ test "prop: with no store, init_sample_store makes one at a valid rate, with wha
 }
 
 ///|
-test "prop: once there is a store, init_sample_store is refused, says so, and keeps the store and player" {
+test "prop: once there is a store, sample_store_init is refused, says so, and keeps the store and player" {
   @qc.quick_check_fn(
     (input : (Int32, Bool)) => {
       let (raw, playing) = input
       fresh_store_for_test(capacity=16)
-      if playing && !init_scheduler_graph_for_test() {
+      if playing && !player_init_for_test() {
         return false
       }
       let before = playback_host.state
       let mut loaded = false
-      let made = init_sample_store(rate_of(raw), (_, _) => loaded = true)
+      let made = sample_store_init(rate_of(raw), (_, _) => loaded = true)
       let kept = match (before, playback_host.state) {
         (Ready(samples=a, ..), Ready(samples=b, ..)) => physical_equal(a, b)
         (Playing(samples=a, player=p, ..), Playing(samples=b, player=q, ..)) =>
@@ -81,7 +81,7 @@ test "prop: once there is a store, init_sample_store is refused, says so, and ke
       !made &&
       !loaded &&
       kept &&
-      get_playback_error() == "Sample store is already initialized"
+      playback_host.last_error == "Sample store is already initialized"
     },
     max_success=40,
   )
@@ -268,27 +268,27 @@ test "begin, end and speed slice and pace a sample from the score" {
 test "ready and playing share one published layout across graph resets" {
   fresh_store_for_test()
   let slot = sample_bank_count()
-  push_sample_char('a'.to_int())
+  sample_push_char('a'.to_int())
   assert_true(sample_layout_stage(0, 69))
-  push_sample_char('b'.to_int())
-  push_sample_char(0x10000)
+  sample_push_char('b'.to_int())
+  sample_push_char(0x10000)
   assert_false(sample_layout_stage(1, 69))
   assert_false(sample_layout_commit(1))
   assert_eq(sample_load_begin(slot, 1, 1), 1)
-  push_sample_char('a'.to_int())
+  sample_push_char('a'.to_int())
   assert_true(sample_layout_stage(0, 69))
   assert_true(sample_layout_commit(1))
-  assert_true(init_scheduler_graph_for_test())
+  assert_true(player_init_for_test())
   assert_eq(submit_for_test("s(\"a\")"), 0)
-  push_sample_char('a'.to_int())
+  sample_push_char('a'.to_int())
   assert_true(sample_layout_stage(0, 69))
-  push_sample_char('b'.to_int())
+  sample_push_char('b'.to_int())
   assert_true(sample_layout_stage(1, 60))
   assert_true(sample_layout_commit(2))
   assert_eq(submit_for_test("s(\"b\")"), 0)
-  reset_scheduler_graph()
+  player_reset()
   assert_eq(sample_load_begin(slot + 1, 1, 1), 0)
-  assert_true(init_scheduler_graph_for_test())
+  assert_true(player_init_for_test())
   assert_eq(submit_for_test("s(\"a b\")"), 0)
   fresh_store_for_test()
 }
@@ -296,11 +296,11 @@ test "ready and playing share one published layout across graph resets" {
 ///|
 test "local samples are scoped to the store, and release keeps its own PCM" {
   fresh_store_for_test(capacity=96000)
-  assert_true(init_scheduler_graph_for_test())
+  assert_true(player_init_for_test())
   let stage = (index : Int32, name : String) => {
-    clear_sample_name()
+    sample_clear_name()
     for i in 0..<name.length() {
-      push_sample_char(name[i].to_int())
+      sample_push_char(name[i].to_int())
     }
     sample_layout_stage(index, 69.0)
   }
@@ -341,7 +341,7 @@ test "local samples are scoped to the store, and release keeps its own PCM" {
     load_sine_for_test(slot)
   }
   fresh_store_for_test()
-  assert_true(init_scheduler_graph_for_test())
+  assert_true(player_init_for_test())
   assert_eq(submit_for_test("s(\"breath\")"), 1)
 }
 
@@ -361,7 +361,7 @@ test "loading scans the sampler pool for the waveform a sounding voice plays" {
     }
     result
   }
-  assert_true(init_scheduler_graph_for_test())
+  assert_true(player_init_for_test())
   assert_eq(load(), 0)
   assert_eq(submit_for_test("s(\"ping\").slow(40)"), 0)
   render_for_test(4)
@@ -370,7 +370,7 @@ test "loading scans the sampler pool for the waveform a sounding voice plays" {
   assert_eq(load(), 0)
   assert_eq(load(), 3)
   // Without the scheduler graph no voice plays it, and the load fits.
-  reset_scheduler_graph()
+  player_reset()
   assert_eq(load(), 0)
 }
 
@@ -400,9 +400,9 @@ test "worklet staging preserves fractional/endpoint roots and rejects invalid ro
   fresh_store_for_test()
   let slot = sample_bank_count()
   let stage_row = (index : Int32, name : String, root : Double) => {
-    clear_sample_name()
+    sample_clear_name()
     for i in 0..<name.length() {
-      push_sample_char(name[i].to_int())
+      sample_push_char(name[i].to_int())
     }
     sample_layout_stage(index, root)
   }

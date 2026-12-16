@@ -15,7 +15,7 @@ export async function isolated({ sampleRate, inputs }) {
   const trials = [];
   for (const [name, text] of Object.entries(inputs)) {
     const wasm = instantiateMoonBitWasm(engine).exports;
-    if (!wasm.init_sample_store(sampleRate) || !wasm.init_scheduler_graph(128)) throw Error('Graph initialization failed');
+    if (!wasm.sample_store_init(sampleRate) || !wasm.player_init(128)) throw Error('Graph initialization failed');
     const memory = createArena();
     const scores = connectScores(memory, reader, wasm, sampleRate, 128);
     const writer = scoreCompiler(memory, authoring);
@@ -27,7 +27,7 @@ export async function isolated({ sampleRate, inputs }) {
       const start = performance.now();
       const decided = scores.boundary();
       const elapsed = performance.now() - start;
-      if (!decided || writer.decision() !== 'accepted' || !wasm.process_scheduler_block()) throw Error('Isolated update failed');
+      if (!decided || writer.decision() !== 'accepted' || !wasm.player_process()) throw Error('Isolated update failed');
       samples.push(elapsed > 0 ? elapsed * 1000 : null);
     }
     trials.push({ name, restartUs: samples.shift(), updatesUs: samples });

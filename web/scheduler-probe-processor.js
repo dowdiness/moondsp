@@ -9,14 +9,13 @@ const SCHEDULER_PROBE_EPSILON = 1e-12;
 const SCHEDULER_PROBE_DEFAULT_BPM = 120;
 // Keep in sync with REQUIRED_EXPORTS in playwright-tests/scheduler-probe.spec.js.
 const SCHEDULER_PROBE_REQUIRED_EXPORTS = [
-  'init_scheduler_graph',
-  'process_scheduler_block',
-  'scheduler_left_sample',
-  'scheduler_right_sample',
-  'get_playback_error_length',
-  'get_playback_error_char',
-  'set_scheduler_bpm',
-  'set_scheduler_gain',
+  'player_init',
+  'player_process',
+  'player_left_sample',
+  'player_right_sample',
+  'player_error_length',
+  'player_error_char',
+  'player_set_gain',
 ];
 
 class MoonDspSchedulerProbeProcessor extends AudioWorkletProcessor {
@@ -34,7 +33,7 @@ class MoonDspSchedulerProbeProcessor extends AudioWorkletProcessor {
     this.absoluteFrame = 0;
     this.previousSamples = { left: 0, right: 0 };
     this.score = processorOptions;
-    this.initExportName = String(processorOptions.initExportName ?? 'init_scheduler_graph');
+    this.initExportName = String(processorOptions.initExportName ?? 'player_init');
     this.initSampleStore = processorOptions.initSampleStore === true;
     this.initialBpm = this.numberOption(processorOptions.initialBpm, SCHEDULER_PROBE_DEFAULT_BPM);
     this.initialGain = processorOptions.initialGain;
@@ -70,12 +69,12 @@ class MoonDspSchedulerProbeProcessor extends AudioWorkletProcessor {
         ? SCHEDULER_PROBE_REQUIRED_EXPORTS
         : [...SCHEDULER_PROBE_REQUIRED_EXPORTS, this.initExportName];
       const missingExports = this.missingExports(
-        this.initSampleStore ? [...requiredExports, 'init_sample_store'] : requiredExports,
+        this.initSampleStore ? [...requiredExports, 'sample_store_init'] : requiredExports,
       );
       if (missingExports.length > 0) {
         throw new Error(`Scheduler probe exports not found: ${missingExports.join(', ')}`);
       }
-      if (this.initSampleStore && !this.wasm.init_sample_store(sampleRate)) {
+      if (this.initSampleStore && !this.wasm.sample_store_init(sampleRate)) {
         throw new Error('Sample store initialization failed');
       }
       this.ready = true;
@@ -116,18 +115,18 @@ class MoonDspSchedulerProbeProcessor extends AudioWorkletProcessor {
       return true;
     }
 
-    if (!this.wasm.process_scheduler_block()) {
+    if (!this.wasm.player_process()) {
       this.postError(this.browserErrorMessage('Scheduler block processing failed'));
       this.stopWithSilence(left, right);
       return true;
     }
 
     const absoluteFrameStart = this.absoluteFrame;
-    const leftMetrics = this.copyAndMeasureChannel('left', 'scheduler_left_sample', left, absoluteFrameStart);
+    const leftMetrics = this.copyAndMeasureChannel('left', 'player_left_sample', left, absoluteFrameStart);
     // Playwright configures stereo output; keep the guard so a misconfigured
     // probe reports partial telemetry instead of throwing in the worklet.
     const rightMetrics = right
-      ? this.copyAndMeasureChannel('right', 'scheduler_right_sample', right, absoluteFrameStart)
+      ? this.copyAndMeasureChannel('right', 'player_right_sample', right, absoluteFrameStart)
       : null;
 
     this.port.postMessage({
@@ -159,8 +158,7 @@ class MoonDspSchedulerProbeProcessor extends AudioWorkletProcessor {
       return false;
     }
     this.graphInitialized = true;
-    this.wasm.set_scheduler_bpm(this.initialBpm);
-    if (!this.wasm.set_scheduler_gain(Number(this.initialGain))) {
+    if (!this.wasm.player_set_gain(Number(this.initialGain))) {
       this.postError(`Scheduler gain ${this.initialGain} is outside 0..1`);
       return false;
     }
@@ -179,10 +177,9 @@ class MoonDspSchedulerProbeProcessor extends AudioWorkletProcessor {
     const { memory, reader, problem } = this.score;
     if (this.initSampleStore && !problem) {
       const { read } = new WebAssembly.Instance(reader, { arena: { memory } }).exports;
-      this.wasm.connect_scores(read);
+      this.wasm.player_connect_scores(read);
       const slot = -Atomics.load(new Int32Array(memory.buffer), 0);
-      if (this.wasm.decide(slot, false, true) !== 1) throw Error("Probe score refused");
-      this.wasm.set_scheduler_bpm(this.initialBpm);
+      if (this.wasm.player_decide(slot, false, true) !== 1) throw Error("Probe score refused");
     }
     const status = this.parseStatus = problem ? 1 : 0;
     this.parseError = problem?.message ?? "";
@@ -375,7 +372,7 @@ class MoonDspSchedulerProbeProcessor extends AudioWorkletProcessor {
 
 
   browserErrorMessage(fallback) {
-    return this.stringFromCharExports('get_playback_error_length', 'get_playback_error_char', fallback);
+    return this.stringFromCharExports('player_error_length', 'player_error_char', fallback);
   }
 
   stringFromCharExports(lengthExport, charExport, fallback) {

@@ -20,7 +20,7 @@ AudioWorklet transport adapter:
    ↓ MessagePort / Typed JS API
 [ @moondsp/browser / web/graph-engine.js ] (JS lifecycle wrapper)
    ↓ primitive C/WASM export ABI
-[ browser ] ← (flat exports: graph_host_*, scheduler_*, demo families)
+[ browser ] ← (flat exports: graph_host_*, player_*, sample_*)
    ↓ MoonBit memory & engine objects
 [ engine ] / [ scheduler ]
    ↓
@@ -45,9 +45,9 @@ AudioWorklet transport adapter:
 | **Graph Host (Lifecycle)** | `graph_host_init`, `graph_host_mount`, `graph_host_command`, `graph_host_close` | Initialize engine (128-frame quantum), mount JSON graph description, transport play/pause/unmount, close engine |
 | **Graph Host (Input & Controls)** | `graph_host_clear_input`, `graph_host_push_char`, `graph_host_begin_update`, `graph_host_push_update`, `graph_host_update` | Push graph JSON or atomically apply a bounded numeric update batch |
 | **Graph Host (Render & Errors)** | `graph_host_process`, `graph_host_sample`, `graph_host_error_length`, `graph_host_error_char`, `graph_host_error_code`, `graph_host_error_node_index` | Render 128-sample block, retrieve output samples, read primitive error fields |
-| **Scheduler Playback** | `init_scheduler_graph`, `connect_scores`, `pools`, `key_mask`, `decide`, `base`, `grant`, `player_play`, `player_pause`, `player_state`, `player_rejected_count`, `process_scheduler_block`, `scheduler_left_sample`, `scheduler_right_sample` | Shared score publication, block-boundary decisions, frozen Pause and stereo rendering |
-| **Scheduler Status** | `player_state`, `player_mode`, `scheduler_bpm`, `scheduler_sample_position`, `scheduler_cycle_position`, `player_rejected_count` | Read transport state, accepted source mode/tempo, render position, and dropped notes without exposing route internals |
-| **Playback Diagnostics** | `get_playback_error`, `get_playback_error_length`, `get_playback_error_char` | Diagnostic messages for playback host inspection |
+| **Scheduler Playback** | `player_init`, `player_connect_scores`, `player_pools`, `player_key_mask`, `player_decide`, `player_base`, `player_grant`, `player_stop_run`, `player_play`, `player_pause`, `player_process`, `player_left_sample`, `player_right_sample` | Shared score publication, block-boundary decisions, frozen Pause and stereo rendering |
+| **Scheduler Status** | `player_state`, `player_mode`, `player_bpm`, `player_sample_position`, `player_cycle_position`, `player_rejected_count` | Read transport state, accepted source mode/tempo, render position, and dropped notes without exposing route internals |
+| **Playback Diagnostics** | `player_error_length`, `player_error_char` | Diagnostic messages for playback host inspection |
 
 ## Public surfaces
 
@@ -212,7 +212,7 @@ The worklet consumes sealed programs. It has no source or score-text buffer.
    `published` means the worklet will decide; otherwise parse the diagnostic
    JSON. The next submission picks up the decision and retains the previous
    comparison base on refusal. No caller settles the score separately.
-4. In the worklet call `boundary` before `process_scheduler_block`, then read
+4. In the worklet call `boundary` before `player_process`, then read
    stereo samples. Play and Pause remain independent commands.
 
 The editor worker owns the Draft across audio graphs. Its schema-2 wire carries
@@ -243,7 +243,7 @@ Author `bpm(90);` in source; omission means 120 BPM, with four beats per
 cycle. Patterns repeat, arrangements are finite unless suffixed with
 `.repeat()`. Repetition preserves release and effect tails. Restart clears
 them only after the new source has been accepted.
-`set_scheduler_bpm` and `set_scheduler_gain` remain lower-level controls outside the Player command API.
+Submit tempo changes with the score. `player_set_gain` controls output gain independently.
 
 ## Demo and proof harnesses
 

@@ -73,29 +73,29 @@ fn fresh_store_for_test(
 }
 
 ///|
-fn init_scheduler_graph_for_test(
+fn player_init_for_test(
   block_size~ : Int32 = 128,
   sounds~ : @player.Sounds = test_sounds,
 ) -> Bool {
   if playback_host.state is NoStore {
     fresh_store_for_test()
   }
-  init_scheduler_graph_with_sounds(block_size, sounds)
+  player_init_with_sounds(block_size, sounds)
 }
 
 ///|
 test "the player refuses at init any block size its scheduler cannot run" {
   for block_size in [0, -1, 65537] {
-    assert_false(init_scheduler_graph_for_test(block_size~))
+    assert_false(player_init_for_test(block_size~))
   }
-  assert_true(init_scheduler_graph_for_test())
+  assert_true(player_init_for_test())
 }
 
 ///|
 test "the player refuses at init a store rate its scheduler cannot run" {
   for hz in [44100.5, 768000.0] {
     fresh_store_for_test(capacity=16, hz~)
-    assert_false(init_scheduler_graph_for_test())
+    assert_false(player_init_for_test())
   }
   fresh_store_for_test()
 }
@@ -109,7 +109,7 @@ fn submit_for_test(text : String, restart~ : Bool = true) -> Int32 {
 ///|
 fn render_for_test(count : Int32) -> Unit raise {
   for _ in 0..<count {
-    assert_true(process_scheduler_block())
+    assert_true(player_process())
   }
 }
 
@@ -117,14 +117,14 @@ fn render_for_test(count : Int32) -> Unit raise {
 fn output_energy() -> Double {
   let mut energy = 0.0
   for i in 0..<128 {
-    energy = energy + scheduler_left_sample(i).abs()
+    energy = energy + player_left_sample(i).abs()
   }
   energy
 }
 
 ///|
 fn rendered_synth_energy(text : String) -> Double raise {
-  assert_true(init_scheduler_graph_for_test())
+  assert_true(player_init_for_test())
   assert_eq(submit_for_test(text), 0)
   let mut energy = 0.0
   for _ in 0..<48 {
@@ -154,13 +154,13 @@ test "live synth applies gain, cutoff, and independent filter resonance" {
 
 ///|
 fn assert_position(position : Int32) -> Unit raise {
-  assert_eq(scheduler_sample_position(), position.to_double())
+  assert_eq(player_sample_position(), position.to_double())
 }
 
 ///|
 test "live edits preserve the sounding envelope" {
   fn render(edit : Bool) -> Array[Double] raise {
-    assert_true(init_scheduler_graph_for_test())
+    assert_true(player_init_for_test())
     assert_eq(
       submit_for_test("note(\"60\").slow(40).hold(0.1).release(0.2)"),
       0,
@@ -179,7 +179,7 @@ test "live edits preserve the sounding envelope" {
       }
       render_for_test(1)
       for i in 0..<128 {
-        samples.push(scheduler_left_sample(i))
+        samples.push(player_left_sample(i))
       }
     }
     samples
@@ -202,14 +202,14 @@ test "live edits preserve the sounding envelope" {
 ///|
 test "envelope controls on a mixed stack shape drum voices too" {
   fn render(text : String) -> Array[Double] raise {
-    assert_true(init_scheduler_graph_for_test())
+    assert_true(player_init_for_test())
     assert_eq(submit_for_test(text), 0)
     let samples : Array[Double] = []
     for _ in 0..<80 {
       render_for_test(1)
       for i in 0..<128 {
-        samples.push(scheduler_left_sample(i))
-        samples.push(scheduler_right_sample(i))
+        samples.push(player_left_sample(i))
+        samples.push(player_right_sample(i))
       }
     }
     samples
@@ -242,7 +242,7 @@ test ".s plays each note on its instrument's pool" {
   // Each instrument's voice is louder by its position in `all()`.
   fn energy(text : String) -> Double raise {
     assert_true(
-      init_scheduler_graph_for_test(
+      player_init_for_test(
         sounds=Sounds(
           drum=test_drum,
           instrument=i => {
@@ -318,17 +318,18 @@ fn host_matches_model(ops : Array[Int32]) -> Bool {
       0 => {
         let had_store = store is Some(_)
         let hz = [22050.0, 44100.0, 48000.0, 96000.0][(op / 7).abs() % 4]
-        let made = init_sample_store(hz, (_, _) => ())
+        let made = sample_store_init(hz, (_, _) => ())
         if made && playback_host.state is Ready(samples~, ..) {
           store = Some((samples, hz))
         }
-        made == !had_store && (made || get_playback_error().contains("already"))
+        made == !had_store &&
+        (made || playback_host.last_error.contains("already"))
       }
       1 =>
-        !init_sample_store(@double.not_a_number, (_, _) => ()) &&
-        get_playback_error() != ""
+        !sample_store_init(@double.not_a_number, (_, _) => ()) &&
+        playback_host.last_error != ""
       2 => {
-        let made = init_scheduler_graph_with_sounds(128, test_sounds)
+        let made = player_init_with_sounds(128, test_sounds)
         if made && playback_host.state is Playing(player=made_player, ..) {
           player = Some(made_player)
         }
@@ -336,10 +337,10 @@ fn host_matches_model(ops : Array[Int32]) -> Bool {
       }
       3 => {
         player = None
-        !init_scheduler_graph_with_sounds(0, test_sounds)
+        !player_init_with_sounds(0, test_sounds)
       }
       4 => {
-        reset_scheduler_graph()
+        player_reset()
         player = None
         true
       }
@@ -356,7 +357,7 @@ fn host_matches_model(ops : Array[Int32]) -> Bool {
         committed == (store is Some(_)) &&
         sample_loaded(ping) == (store is Some(_))
       }
-      _ => process_scheduler_block() == (player is Some(_))
+      _ => player_process() == (player is Some(_))
     }
     guard answered && host_holds(store, player) else { return false }
   }
@@ -370,31 +371,38 @@ test "prop: the host makes one store, players only over it at its rate, and answ
 }
 
 ///|
+fn fail_submission(message : String) -> Int32 {
+  playback_host.last_error = message
+  1
+}
+
+///|
 fn submit_wire_for_test(wire : String, restart~ : Bool) -> Int32 {
   guard playback_host.state is Playing(player=owner, ..) else {
-    return set_scheduler_parse_error("Player is not initialized")
+    return fail_submission("Player is not initialized")
   }
   let input = match
     @mini.PlaybackInput::decode_wire(wire, catalog=owner.catalog()) {
-    Err(message) => return set_scheduler_parse_error(message)
+    Err(message) => return fail_submission(message)
     Ok(input) => input
   }
   let cue = owner.compile(input) catch {
-    problem => return set_scheduler_parse_error(problem.message())
+    problem => return fail_submission(problem.message())
   }
   if restart {
     ignore(
       cue.start() catch {
-        error => return set_scheduler_parse_error(error.message())
+        error => return fail_submission(error.message())
       },
     )
   } else {
     cue.replace() catch {
       error => {
-        ignore(set_scheduler_parse_error(error.message()))
+        ignore(fail_playback(error.message()))
         return if error is RestartRequired { 2 } else { 1 }
       }
     }
   }
-  set_scheduler_parse_success()
+  clear_playback_error()
+  0
 }

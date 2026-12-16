@@ -201,7 +201,7 @@ async function checkWorklet(outDir) {
   const [chunk] = result.output;
   assert.deepEqual(chunk.imports, []);
   assert.deepEqual(chunk.dynamicImports, []);
-  assert.match(chunk.code, /connect_scores/);
+  assert.match(chunk.code, /player_connect_scores/);
   assert.doesNotMatch(chunk.code, /warm_up|connect_publisher|JSON\.parse|player_(?:update|restart)_input/);
   assert.deepEqual([...new Set(chunk.code.match(/\bplayer-[a-z-]+/g))].sort(),
     ['player-pause', 'player-play', 'player-receipt', 'player-status']);

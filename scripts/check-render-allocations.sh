@@ -81,17 +81,17 @@ async function runPlayer(path, prepare, n, ...args) {
 // publication and closures created while scanning playing voices.
 async function sampleLayout(path) {
   const h = await instantiate(path);
-  assert(h.init_sample_store(48000));
-  assert(h.init_scheduler_graph(128));
+  assert(h.sample_store_init(48000));
+  assert(h.player_init(128));
   function push(text) {
-    h.clear_sample_name();
-    for (const c of text) h.push_sample_char(c.charCodeAt(0));
+    h.sample_clear_name();
+    for (const c of text) h.sample_push_char(c.charCodeAt(0));
   }
   const scores = host(h);
   assert.equal(scores.publish(JSON.stringify({schema: 2, text: 's("bd")'}), true), null);
   assert.equal(scores.decide(), "accepted");
-  assert.equal(h.player_play(), 0);
-  assert(h.process_scheduler_block());
+  assert(h.player_play());
+  assert(h.player_process());
   const slot = h.sample_bank_count();
   const count = h.sample_bank_capacity() - slot;
   const piano = Array.from({length: slot}, (_, i) => i).find(i =>

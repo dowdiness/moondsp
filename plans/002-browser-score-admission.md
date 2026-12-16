@@ -1060,7 +1060,7 @@ No runtime switch, shared timer thread or per-block messages.
 - Pair production and recorded runs, each with and without external tracing
   where supported. Keep instrumented Wasm out of timing trials. Replay the
   same images at the same blocks and compare PCM, observations, decisions
-  and state. Count adoption separately from `scheduler_cycle_position()`
+  and state. Count adoption separately from `player_cycle_position()`
   in receipts and status. Separate graph initialization from first adoption.
 - Missing, duplicate, ambiguous, overflowing or truncated evidence cannot
   qualify a run. Unavailable clocks stay unknown; a coarse zero is not a

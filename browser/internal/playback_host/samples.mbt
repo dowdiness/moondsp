@@ -6,17 +6,17 @@ pub const SAMPLE_ENTRIES : Int32 = @sound.SAMPLE_ENTRIES
 ///|
 /// Make the browser's sample store at `sample_rate`, with what `load` puts in
 /// it. Making it takes 15–20 ms, so the host makes it before the first render.
-pub fn init_sample_store(
+pub fn sample_store_init(
   sample_rate : Double,
   load : (@moondsp.SampleStore, @moondsp.SampleRate) -> Unit raise,
 ) -> Bool {
   guard playback_host.state is NoStore else {
-    ignore(set_scheduler_parse_error("Sample store is already initialized"))
+    ignore(fail_playback("Sample store is already initialized"))
     return false
   }
   let rate = @moondsp.SampleRate(sample_rate) catch {
     error => {
-      ignore(set_scheduler_parse_error("\{error}"))
+      ignore(fail_playback("\{error}"))
       return false
     }
   }
@@ -27,7 +27,7 @@ pub fn init_sample_store(
   )
   load(store, rate) catch {
     error => {
-      ignore(set_scheduler_parse_error("\{error}"))
+      ignore(fail_playback("\{error}"))
       return false
     }
   }
@@ -36,7 +36,7 @@ pub fn init_sample_store(
     rate~,
     layout=@sound.CatalogBuffer(),
   )
-  ignore(set_scheduler_parse_success())
+  clear_playback_error()
   true
 }
 
@@ -47,7 +47,7 @@ let bank : ArrayView[@sound.Sample] = @sound.Catalog::standard().samples()
 
 ///|
 pub fn sample_layout_stage(index : Int32, root : Double) -> Bool {
-  defer clear_sample_name()
+  defer sample_clear_name()
   match playback_host.state {
     NoStore => false
     Ready(layout~, ..) | Playing(layout~, ..) =>

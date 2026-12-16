@@ -134,7 +134,7 @@ test("an edit can overtake an ACK but a lost worker cannot reclaim a publication
       channel.close();
       if (!engine.boundary() || engine.boundary()) throw Error("Expected exactly one decision");
       const fresh = open();
-      return { events, base: engine.engine.base(), gain: engine.engine.window(0), fresh: fresh.engine.base() };
+      return { events, base: engine.engine.player_base(), gain: engine.engine.window(0), fresh: fresh.engine.player_base() };
     } finally { channel.close(); }
   });
   expect(trace.events).toEqual(["draft", "superseded2", "superseded3", "draft", "accepted1", "problem4", "draft"]);
@@ -154,7 +154,7 @@ test("exhausting edit credit requires explicit resynchronization before publicat
     const channel = new DraftChannel(new Worker("/arena/worker.js", { type: "module" }), memory,
       'note("60")', (e: { kind: string }) => events.push(e.kind));
     for (let i = 0; i < 65; i++) channel.edit([{ from: 0, to: 0, inserted: " " }]);
-    return [events, engine.boundary(), engine.engine.base(), Atomics.load(engine.a, 0)];
+    return [events, engine.boundary(), engine.engine.player_base(), Atomics.load(engine.a, 0)];
   });
   expect(trace).toEqual([["resync-required"], false, 0, 1]);
 });

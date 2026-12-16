@@ -13,7 +13,7 @@ export function createArena() {
 
 export function connectScores(memory, reader, engine, rate, frames) {
   const { read } = new WebAssembly.Instance(reader, { arena: { memory } }).exports;
-  engine.connect_scores(read);
+  engine.player_connect_scores(read);
   return new ScoreReader(memory, engine, rate, frames);
 }
 
@@ -44,9 +44,9 @@ export class ScoreReader {
     this.engine = engine;
     this.a[RATE] = rate;
     this.a[FRAMES] = frames;
-    const pools = this.a[POOLS] = engine.pools();
+    const pools = this.a[POOLS] = engine.player_pools();
     if (pools < 1 || MASKS + pools > header) throw Error("Invalid voice layout");
-    for (let i = 0; i < pools; i++) this.a[MASKS + i] = engine.key_mask(i);
+    for (let i = 0; i < pools; i++) this.a[MASKS + i] = engine.player_key_mask(i);
     this.grant = 1;
     this.run = Atomics.load(this.a, CURRENT_RUN);
     Atomics.store(this.a, GRANT, this.grant);
@@ -55,7 +55,7 @@ export class ScoreReader {
   enterRun() {
     const run = Atomics.load(this.a, CURRENT_RUN);
     if (run !== this.run) {
-      this.engine.stop_run();
+      this.engine.player_stop_run();
       this.run = run;
     }
     return run;
@@ -70,11 +70,11 @@ export class ScoreReader {
     if (word !== -this.grant) throw Error("Lost score grant");
     const engine = this.engine;
     const id = a[REQUEST], run = a[RUN];
-    const decision = engine.decide(-word, run !== current, a[RESTART]);
+    const decision = engine.player_decide(-word, run !== current, a[RESTART]);
     a[DECISION] = decision;
     a[ACK] = id;
-    a[BASE] = engine.base();
-    this.grant = engine.grant();
+    a[BASE] = engine.player_base();
+    this.grant = engine.player_grant();
     Atomics.store(a, GRANT, this.grant);
     notify?.(id, decision, run);
     return true;

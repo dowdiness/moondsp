@@ -68,7 +68,7 @@ class MoonDspSchedulerProcessor extends AudioWorkletProcessor {
     if (data.type === "player-play" || data.type === "player-pause") {
       this.playback.handle(data);
     } else if (data.type === "set-scheduler-gain") {
-      if (!this.wasm.set_scheduler_gain(Number(data.gain))) {
+      if (!this.wasm.player_set_gain(Number(data.gain))) {
         this.postError(`Scheduler gain ${data.gain} is outside 0..1`);
       }
     }
@@ -83,17 +83,17 @@ class MoonDspSchedulerProcessor extends AudioWorkletProcessor {
       this.wasm = instance.exports;
 
       const missingExports = this.missingExports([
-        "init_scheduler_graph", "process_scheduler_block",
-        "scheduler_left_sample", "scheduler_right_sample",
-        "set_scheduler_gain", "scheduler_bpm",
-        "clear_sample_name", "push_sample_char", "connect_scores", "pools", "key_mask",
-        "decide", "base", "grant", "stop_run", "player_play", "player_pause",
+        "player_init", "player_process",
+        "player_left_sample", "player_right_sample",
+        "player_set_gain", "player_bpm",
+        "sample_clear_name", "sample_push_char", "player_connect_scores", "player_pools", "player_key_mask",
+        "player_decide", "player_base", "player_grant", "player_stop_run", "player_play", "player_pause",
         "player_state", "player_rejected_count",
-        "player_mode", "scheduler_cycle_position",
-        "scheduler_sample_position", "get_playback_error_length", "get_playback_error_char",
+        "player_mode", "player_cycle_position",
+        "player_sample_position", "player_error_length", "player_error_char",
         "player_onset_enable", "player_onset_count", "player_onset_field",
         "player_onset_clear", "player_onset_dropped",
-        "init_sample_store", "sample_bank_capacity", "sample_bank_count", "sample_bank_name_length",
+        "sample_store_init", "sample_bank_capacity", "sample_bank_count", "sample_bank_name_length",
         "sample_bank_name_char", "sample_layout_stage", "sample_layout_commit", "sample_load_begin", "sample_load_append",
         "sample_load_commit", "sample_loaded", "sample_reserve",
         "player_signal_enable", "player_signal_count", "player_signal_field",
@@ -104,7 +104,7 @@ class MoonDspSchedulerProcessor extends AudioWorkletProcessor {
       }
 
       this.playback = new PlaybackController(this.wasm, reply => this.port.postMessage(reply));
-      if (!this.wasm.init_sample_store(sampleRate)) throw new Error("Sample store initialization failed");
+      if (!this.wasm.sample_store_init(sampleRate)) throw new Error("Sample store initialization failed");
       const header = new Int32Array(this.memory.buffer);
       this.samples = new SampleLoader(this.wasm, message => this.port.postMessage(message),
         count => Atomics.store(header, LOCAL_SAMPLES, count));
@@ -129,12 +129,12 @@ class MoonDspSchedulerProcessor extends AudioWorkletProcessor {
       }
       return false;
     }
-    const ok = this.wasm.init_scheduler_graph(blockSize);
+    const ok = this.wasm.player_init(blockSize);
     this.graphInitialized = ok;
     this.graphBlockSize = ok ? blockSize : 0;
     if (ok) {
       // Set the live level before a worker can publish the first score.
-      this.wasm.set_scheduler_gain(0.6);
+      this.wasm.player_set_gain(0.6);
       this.scores = connectScores(this.memory, this.reader, this.wasm, sampleRate, blockSize);
       this.wasm.player_onset_enable(this.onsets ? 1 : 0);
       this.wasm.player_signal_enable(this.signals ? 1 : 0);
@@ -170,8 +170,8 @@ class MoonDspSchedulerProcessor extends AudioWorkletProcessor {
     // Copy before rendering, so a waveform finished now plays in this block.
     this.samples.step();
     this.scores.boundary(this.reportScore);
-    const engineBlockStart = this.onsets || this.signals ? this.wasm.scheduler_sample_position() : 0;
-    const processed = this.wasm.process_scheduler_block();
+    const engineBlockStart = this.onsets || this.signals ? this.wasm.player_sample_position() : 0;
+    const processed = this.wasm.player_process();
     if (!processed) {
       this.fillSilence(left, right);
       if (!this.reportedRuntimeError) {
@@ -194,9 +194,9 @@ class MoonDspSchedulerProcessor extends AudioWorkletProcessor {
     }
 
     for (let index = 0; index < left.length; index += 1) {
-      left[index] = this.wasm.scheduler_left_sample(index);
+      left[index] = this.wasm.player_left_sample(index);
       if (right) {
-        right[index] = this.wasm.scheduler_right_sample(index);
+        right[index] = this.wasm.player_right_sample(index);
       }
     }
     return true;
@@ -234,7 +234,7 @@ class MoonDspSchedulerProcessor extends AudioWorkletProcessor {
   }
 
   browserErrorMessage(fallback) {
-    return this.parseErrorMessage("get_playback_error_length", "get_playback_error_char", fallback);
+    return this.parseErrorMessage("player_error_length", "player_error_char", fallback);
   }
 }
 

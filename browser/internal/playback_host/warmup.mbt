@@ -16,6 +16,6 @@ fn play_warmup_note(sounds : @player.Sounds) -> @player.Player {
 
 ///|
 #cfg(target="wasm-gc")
-pub fn warm_up(sounds : @player.Sounds) -> Unit {
+pub fn player_warm_up(sounds : @player.Sounds) -> Unit {
   ignore(play_warmup_note(sounds))
 }

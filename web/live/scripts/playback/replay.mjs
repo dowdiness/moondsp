@@ -86,9 +86,9 @@ async function replay(Type, wasmModule, rate, trial) {
     globalThis.currentFrame = 4096 + block * 128;
     globalThis.currentTime = currentFrame / rate;
     const paused = block >= 848 && block < 880;
-    const position = paused ? processor.wasm.scheduler_sample_position() : reference.advance();
+    const position = paused ? processor.wasm.player_sample_position() : reference.advance();
     processor.process([], output);
-    assert.equal(processor.wasm.scheduler_sample_position(), position, `clock at block ${block}`);
+    assert.equal(processor.wasm.player_sample_position(), position, `clock at block ${block}`);
     for (const [side, channel] of output[0].entries()) {
       for (let i = 0; i < channel.length; i++) {
         const sample = paused ? 0 : reference.sample(side, i);
@@ -245,9 +245,9 @@ async function delayedLayout() {
     if (names.length) layout(names);
     assert.equal(attempt(), 'waiting', 'the previous prefix cannot authorize a new slot');
     assert.equal(header[0], grant);
-    const before = processor.wasm.scheduler_sample_position();
+    const before = processor.wasm.player_sample_position();
     render();
-    assert.equal(processor.wasm.scheduler_sample_position(), before + 128);
+    assert.equal(processor.wasm.player_sample_position(), before + 128);
     assert.equal(processor.receipts.length, 1);
   }
   // The worklet can advance beyond the submitted draft before the retry.
@@ -260,10 +260,10 @@ async function delayedLayout() {
 await delayedLayout();
 for (const rate of [44100, 48000]) {
   const expected = await replay(Original, release, rate, 'reference');
-  instantiateMoonBitWasm(release).exports.warm_up();
+  instantiateMoonBitWasm(release).exports.player_warm_up();
   assert.deepEqual(await replay(Recorded, release, rate, 'recorded'), expected);
   assert.deepEqual(await replay(Processor, release, rate, 'stress'), expected);
-  instantiateMoonBitWasm(counted).exports.warm_up();
+  instantiateMoonBitWasm(counted).exports.player_warm_up();
   assert.deepEqual(await replay(Processor, counted, rate, 'counted'), expected);
   console.log(`ok ${rate} Hz: identical playback, zero Wasm constructions before grant return`);
 }

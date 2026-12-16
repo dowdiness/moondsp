@@ -1,13 +1,13 @@
 ///|
 #cfg(target="native")
 fn connect_test_memory(words : FixedArray[Int32]) -> Unit {
-  @playback_host.connect_scores(words)
+  @playback_host.player_connect_scores(words)
 }
 
 ///|
 #cfg(not(target="native"))
 fn connect_test_memory(words : FixedArray[Int32]) -> Unit {
-  @playback_host.connect_scores(i => words[i])
+  @playback_host.player_connect_scores(i => words[i])
 }
 
 ///|
@@ -31,13 +31,13 @@ fn browser_plays_offline_render(
     player.compile(@mini.PlaybackInput::text(source)),
     @render.Frames((blocks * 128).to_int64()),
   )
-  assert_true(@browser.init_scheduler_graph(128))
-  assert_true(@browser.set_scheduler_gain(0.3))
+  assert_true(@browser.player_init(128))
+  assert_true(@browser.player_set_gain(0.3))
   let memory = @build.arena_words(@build.HEADER_WORDS + @build.SLOT_WORDS)
   let words = @build.view_words(memory)
   connect_test_memory(words)
-  let keys = FixedArray::makei(@browser.pools(), i => {
-    let mask = @browser.key_mask(i)
+  let keys = FixedArray::makei(@browser.player_pools(), i => {
+    let mask = @browser.player_key_mask(i)
     let controls = [
       for j, key in @control.Control::all() if (mask & (1U << j)) != 0U => key
     ]
@@ -55,19 +55,16 @@ fn browser_plays_offline_render(
   let (program, _) = @compiled.unpack(compiled)
   words[@build.SIZE] = @build.copy_image(memory, 1, program)
   words[@build.PREFIX] = @read.executable_words(program)
-  assert_true(@browser.decide(1, false, true) is Accepted)
+  assert_true(@browser.player_decide(1, false, true) is Accepted)
   let mut energy = 0.0
   for block in 0..<blocks {
-    assert_true(@browser.process_scheduler_block())
+    assert_true(@browser.player_process())
     for i in 0..<128 {
       let frame = block * 128 + i
-      assert_eq(
-        samples[frame * 2].to_double(),
-        @browser.scheduler_left_sample(i),
-      )
+      assert_eq(samples[frame * 2].to_double(), @browser.player_left_sample(i))
       assert_eq(
         samples[frame * 2 + 1].to_double(),
-        @browser.scheduler_right_sample(i),
+        @browser.player_right_sample(i),
       )
       energy += samples[frame * 2].abs().to_double()
     }
@@ -77,8 +74,8 @@ fn browser_plays_offline_render(
 
 ///|
 test "offline renders with the standard sounds and bank samples are what the browser plays" {
-  assert_true(@browser.init_sample_store(48000.0))
-  assert_false(@browser.init_sample_store(48000.0))
+  assert_true(@browser.sample_store_init(48000.0))
+  assert_false(@browser.sample_store_init(48000.0))
   assert_true(
     browser_plays_offline_render(
       "stack(s(\"bd sd hh sd\"), note(\"60 [64 67]\").room(0.4))", 40,

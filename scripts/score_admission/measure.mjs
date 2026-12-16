@@ -37,7 +37,7 @@ function measureBranchIds() {
 
 function measureCase([name, text, accepted]) {
   const b = new WebAssembly.Instance(browser, imports).exports;
-  assert.ok(b.init_sample_store(48000) && b.init_scheduler_graph(128));
+  assert.ok(b.sample_store_init(48000) && b.player_init(128));
   const scores = host(b);
   for (let trial = 1; trial <= 3; trial++) {
     times.length = 0;
@@ -58,9 +58,9 @@ function measureCase([name, text, accepted]) {
     assert.equal(result, accepted ? 0 : 1);
     let render = null;
     if (accepted) {
-      for (let i = 0; i < 64; i++) assert.ok(b.process_scheduler_block());
+      for (let i = 0; i < 64; i++) assert.ok(b.player_process());
       const start = performance.now();
-      for (let i = 0; i < 375; i++) assert.ok(b.process_scheduler_block());
+      for (let i = 0; i < 375; i++) assert.ok(b.player_process());
       render = (performance.now() - start) / 375;
     }
     const reason = problem?.message ?? "";
@@ -74,7 +74,7 @@ function measureCase([name, text, accepted]) {
 // Saturate the standard bank in one block, then refuse an edit while it rings.
 function measureCapacity() {
   const b = new WebAssembly.Instance(browser, imports).exports;
-  assert.ok(b.init_sample_store(48000) && b.init_scheduler_graph(128));
+  assert.ok(b.sample_store_init(48000) && b.player_init(128));
   const scores = host(b);
   b.player_onset_enable(1);
   b.player_signal_enable(1);
@@ -88,16 +88,16 @@ function measureCapacity() {
     assert.equal(scores.publish(JSON.stringify({schema: 2, text: source}), true), null);
     assert.equal(scores.decide(), "accepted");
     const accepted = performance.now();
-    assert.ok(b.process_scheduler_block());
+    assert.ok(b.player_process());
     const rendered = performance.now();
     assert.equal(b.player_onset_count(), 128);
     b.player_onset_clear();
     const edit = performance.now();
     assert.ok(scores.publish(JSON.stringify({schema: 2, text: 'note("60").fast(100000)'}), false));
     const refused = performance.now();
-    assert.ok(b.process_scheduler_block());
+    assert.ok(b.player_process());
     const done = performance.now();
-    assert.equal(b.scheduler_sample_position(), 256);
+    assert.equal(b.player_sample_position(), 256);
     console.log(JSON.stringify({trial, restart: accepted-start, first: rendered-accepted,
       reject: refused-edit, continued: done-refused}));
   }

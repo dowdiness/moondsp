@@ -20,8 +20,8 @@ export class PlaybackController {
 
   errorMessage() {
     const codes = [];
-    for (let i = 0; i < this.wasm.get_playback_error_length(); i++) {
-      codes.push(this.wasm.get_playback_error_char(i));
+    for (let i = 0; i < this.wasm.player_error_length(); i++) {
+      codes.push(this.wasm.player_error_char(i));
     }
     return codes.map(code => String.fromCharCode(code)).join("") || "playback request failed";
   }
@@ -29,9 +29,9 @@ export class PlaybackController {
   snapshot(target) {
     target.state = decodeAbiValue(this.wasm.player_state(), PLAYBACK_STATES);
     target.mode = decodeAbiValue(this.wasm.player_mode(), PLAYBACK_MODES);
-    target.cyclePosition = this.wasm.scheduler_cycle_position();
-    target.samplePosition = this.wasm.scheduler_sample_position();
-    target.tempo = this.wasm.scheduler_bpm();
+    target.cyclePosition = this.wasm.player_cycle_position();
+    target.samplePosition = this.wasm.player_sample_position();
+    target.tempo = this.wasm.player_bpm();
     target.rejectedCount = this.wasm.player_rejected_count();
     return target;
   }
@@ -75,13 +75,11 @@ export class PlaybackController {
     }
     switch (data.type) {
       case "player-play": {
-        const status = this.wasm.player_play();
-        this.receipt(data.id, data.run, status);
+        this.receipt(data.id, data.run, this.wasm.player_play() ? 0 : 1);
         break;
       }
       case "player-pause": {
-        const status = this.wasm.player_pause();
-        this.receipt(data.id, data.run, status);
+        this.receipt(data.id, data.run, this.wasm.player_pause() ? 0 : 1);
         break;
       }
     }

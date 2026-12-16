@@ -40,14 +40,14 @@ pub fn frames() -> Int32 {
 }
 
 ///|
-#export_name("pools")
-pub fn pools() -> Int32 {
+#export_name("player_pools")
+pub fn player_pools() -> Int32 {
   1 + @sound.Drum::all().length() + @sound.Instrument::all().length()
 }
 
 ///|
-#export_name("key_mask")
-pub fn key_mask(_pool : Int32) -> UInt32 {
+#export_name("player_key_mask")
+pub fn player_key_mask(_pool : Int32) -> UInt32 {
   let mut mask = 0U
   for i, key in @control.Control::all() {
     if keys.contains(key) {
@@ -61,13 +61,13 @@ pub fn key_mask(_pool : Int32) -> UInt32 {
 let span : @read.Span = @read.span()
 
 ///|
-#export_name("decide")
-pub fn decide(slot : Int32, expired : Bool) -> Int32 {
+#export_name("player_decide")
+pub fn player_decide(slot : Int32, expired : Bool) -> Int32 {
   let candidate = @arena.incoming(bank, slot)
   if expired {
     return 3
   }
-  if read_word(3) == 1 || base() == 0 {
+  if read_word(3) == 1 || player_base() == 0 {
     for f in voices {
       @read.retire(f)
     }
@@ -83,14 +83,14 @@ pub fn decide(slot : Int32, expired : Bool) -> Int32 {
 }
 
 ///|
-#export_name("base")
-pub fn base() -> Int32 {
+#export_name("player_base")
+pub fn player_base() -> Int32 {
   @arena.arena_base(bank)
 }
 
 ///|
-#export_name("grant")
-pub fn grant() -> Int32 {
+#export_name("player_grant")
+pub fn player_grant() -> Int32 {
   @arena.begin_census(bank)
   for f in voices {
     @arena.mark_reader(bank, f)
