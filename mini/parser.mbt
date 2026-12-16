@@ -312,7 +312,7 @@ fn Parser::read_control_value(
   // A signal has its own source identity, as an atom does, so playback can
   // report its values against the draft by exact identity.
   if self.recognition is Some(rec) {
-    rec.atoms.push(RecognizedAtom("signal", span))
+    rec.atoms.push({ kind: "signal", span, })
   }
   Signal({ shape, low, high, rate, span, })
 }

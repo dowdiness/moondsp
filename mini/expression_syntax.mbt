@@ -303,9 +303,11 @@ fn Parser::parse_syntax_primary(
       }
       if self.recognition is Some(rec) {
         rec.recognized_pattern = true
-        rec.references.push(
-          RecognizedReference(name, { start, end: self.pos, }, false),
-        )
+        rec.references.push({
+          name,
+          span: { start, end: self.pos, },
+          opaque_scope: rec.scope_opaque,
+        })
       }
       { span: { start, end: self.pos, }, node: Reference(name), }
     }

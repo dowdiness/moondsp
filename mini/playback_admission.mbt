@@ -311,19 +311,14 @@ priv struct SweepPoint {
 }
 
 ///|
-/// Return the section name contributing the largest share of `contrib` among
-/// active `items` (skipping entries for which `contrib` returns `None`).
-fn[T] peak_section(
-  items : Array[T],
-  section_of : (T) -> String?,
-  contrib : (Int32, T) -> Double?,
-) -> String? {
+/// Return the section name with the largest summed weight in `contribs`.
+fn peak_section(contribs : Iter[(String?, Double)]) -> String? {
   let totals : Map[String, Double] = Map([])
   let mut best_name : String? = None
   let mut best_weight = -1.0
-  for i, item in items {
-    guard contrib(i, item) is Some(weight) else { continue }
-    match section_of(item) {
+  for entry in contribs {
+    let (section_name, weight) = entry
+    match section_name {
       Some(name) => {
         let total = totals.get(name).unwrap_or(0.0) + weight
         totals[name] = total
@@ -440,25 +435,29 @@ fn exact_arrangement_peak(
           cur_work += group.work * c
         }
       }
-      if !(cur_events <= peak_events) {
-        peak_events = cur_events
-        peak_events_section = peak_section(groups, g => g.section_name, (i, g) => {
+      let active_contribs = fn(weight : (CostGroup) -> Double) {
+        (0)
+        .until(groups.length())
+        .filter_map(i => {
           if active[i] > 0 {
-            Some(g.events * active[i].to_double())
+            Some(
+              (
+                groups[i].section_name,
+                weight(groups[i]) * active[i].to_double(),
+              ),
+            )
           } else {
             None
           }
         })
       }
+      if !(cur_events <= peak_events) {
+        peak_events = cur_events
+        peak_events_section = peak_section(active_contribs(g => g.events))
+      }
       if !(cur_work <= peak_work) {
         peak_work = cur_work
-        peak_work_section = peak_section(groups, g => g.section_name, (i, g) => {
-          if active[i] > 0 {
-            Some(g.work * active[i].to_double())
-          } else {
-            None
-          }
-        })
+        peak_work_section = peak_section(active_contribs(g => g.work))
       }
     }
   }
@@ -683,13 +682,13 @@ fn admit_arrangement(
     check_events_and_work(
       None,
       events=total_events,
-      events_section=peak_section(occ_costs, e => e.section_name, (_, e) => {
-        Some(e.events)
-      }),
+      events_section=peak_section(
+        occ_costs.iter().map(e => (e.section_name, e.events)),
+      ),
       work=total_work,
-      work_section=peak_section(occ_costs, e => e.section_name, (_, e) => {
-        Some(e.work)
-      }),
+      work_section=peak_section(
+        occ_costs.iter().map(e => (e.section_name, e.work)),
+      ),
     )
   } else {
     guard exact_arrangement_peak(occ_costs, duration, repeating, window_span)

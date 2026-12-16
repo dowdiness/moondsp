@@ -35,9 +35,12 @@ fn HostGraph::process(self : HostGraph) -> ArrayView[Float] {
 }
 
 ///|
+/// Transport state that exists only after `graph_host_init` succeeds.
 priv struct InitializedHost {
   engine : @lifecycle.Engine[HostGraph]
   context : @moondsp.DspContext
+  handles : Map[Int32, @lifecycle.Mount[HostGraph]]
+  mut next_handle : Int32
 }
 
 ///|
@@ -91,13 +94,17 @@ fn HostInputBuffer::push_char(self : HostInputBuffer, code : Int32) -> Unit {
 }
 
 ///|
-fn HostInputBuffer::take(self : HostInputBuffer) -> Result[String, String] {
+fn HostInputBuffer::take(self : HostInputBuffer) -> String raise HostError {
   let result = match self.poison_reason {
     Some(reason) => Err(reason)
     None => Ok(self.buffer.to_string())
   }
   self.reset()
-  result
+  match result {
+    Ok(text) => text
+    Err(reason) =>
+      raise HostError(code=InvalidGraph, message=reason, node_index=None)
+  }
 }
 
 ///|
@@ -127,17 +134,34 @@ fn HostErrorCode::to_int32(self : HostErrorCode) -> Int32 {
 }
 
 ///|
-priv struct HostError {
-  code : HostErrorCode
-  message : String
-  node_index : Int32?
+priv suberror HostError {
+  HostError(code~ : HostErrorCode, message~ : String, node_index~ : Int32?)
+}
+
+///|
+fn HostError::from_lifecycle(error : @lifecycle.LifecycleError) -> HostError {
+  let code = match error {
+    InvalidConfiguration => InvalidState
+    EngineClosed => EngineClosed
+    MountClosed => MountClosed
+    CapacityExceeded => MountRejected
+    InvalidHandle => InvalidHandle
+    BufferSizeMismatch(..) => ProcessorFailed
+  }
+  HostError(code~, message=@debug.to_string(error), node_index=None)
+}
+
+///|
+fn HostError::from_decode(error : GraphDecodeError) -> HostError {
+  match error {
+    InvalidDescription(message, node_index) =>
+      HostError(code=InvalidGraph, message~, node_index~)
+  }
 }
 
 ///|
 priv struct GraphHostState {
   mut runtime : InitializedHost?
-  handles : Map[Int32, @lifecycle.Mount[HostGraph]]
-  mut next_handle : Int32
   mut bindings : String
   input : HostInputBuffer
   pending : PendingUpdate
@@ -149,8 +173,6 @@ priv struct GraphHostState {
 ///|
 let graph_host : GraphHostState = {
   runtime: None,
-  handles: Map([]),
-  next_handle: 1,
   bindings: "",
   input: { buffer: StringBuilder(), length: 0, poison_reason: None, },
   pending: {
@@ -172,7 +194,7 @@ fn graph_host_reject(
   message : String,
   node_index~ : Int32? = None,
 ) -> Bool {
-  graph_host.last_error = Some({ code, message, node_index, })
+  graph_host.last_error = Some(HostError(code~, message~, node_index~))
   false
 }
 
@@ -237,38 +259,49 @@ fn refused_node(graph : HostGraph) -> Int32? {
 }
 
 ///|
-fn graph_host_engine_error(error : @lifecycle.LifecycleError) -> Bool {
-  let code = match error {
-    InvalidConfiguration => InvalidState
-    EngineClosed => EngineClosed
-    MountClosed => MountClosed
-    CapacityExceeded => MountRejected
-    InvalidHandle => InvalidHandle
-    BufferSizeMismatch(..) => ProcessorFailed
-  }
-  graph_host_reject(code, @debug.to_string(error))
-}
-
-///|
-pub fn graph_host_init(sample_rate : Double) -> Bool {
+fn init_host(sample_rate : Double) -> Unit raise HostError {
   guard graph_host.runtime is None else {
-    return graph_host_reject(InvalidState, "Engine already initialized")
+    raise HostError(
+      code=InvalidState,
+      message="Engine already initialized",
+      node_index=None,
+    )
   }
   let context = @moondsp.DspContext::DspContext(
     sample_rate=@moondsp.SampleRate(sample_rate),
     block_size=GRAPH_HOST_BLOCK_SIZE,
   ) catch {
-    error => return graph_host_reject(InvalidState, @debug.to_string(error))
+    error =>
+      raise HostError(
+        code=InvalidState,
+        message=@debug.to_string(error),
+        node_index=None,
+      )
   }
+  let engine = @lifecycle.Engine::Engine(
+    block_size=context.block_size(),
+    HostGraph::process,
+  ) catch {
+    error => raise HostError::from_lifecycle(error)
+  }
+  graph_host.runtime = Some({
+    engine,
+    context,
+    handles: Map([]),
+    next_handle: 1,
+  })
+}
+
+///|
+pub fn graph_host_init(sample_rate : Double) -> Bool {
   try {
-    let engine = @lifecycle.Engine::Engine(
-      block_size=context.block_size(),
-      HostGraph::process,
-    )
-    graph_host.runtime = Some({ engine, context, })
+    init_host(sample_rate)
     true
   } catch {
-    error => graph_host_engine_error(error)
+    error => {
+      graph_host.last_error = Some(error)
+      false
+    }
   }
 }
 
@@ -285,65 +318,59 @@ pub fn graph_host_push_char(code : Int32) -> Unit {
 }
 
 ///|
-pub fn graph_host_mount() -> Int32 {
-  guard graph_host.runtime is Some({ engine, context, }) else {
-    let _ = graph_host_reject(InvalidState, "Engine not initialized")
-    return 0
+fn mount_graph() -> Int32 raise HostError {
+  guard graph_host.runtime is Some(runtime) else {
+    raise HostError(
+      code=InvalidState,
+      message="Engine not initialized",
+      node_index=None,
+    )
   }
-  guard graph_host.next_handle < 2147483647 else {
-    let _ = graph_host_reject(MountRejected, "Transport handle range exhausted")
-    return 0
+  guard runtime.next_handle < 2147483647 else {
+    raise HostError(
+      code=MountRejected,
+      message="Transport handle range exhausted",
+      node_index=None,
+    )
   }
-  let text = match graph_host.input.take() {
-    Ok(text) => text
-    Err(reason) => {
-      let _ = graph_host_reject(InvalidGraph, reason)
-      return 0
-    }
-  }
+  let text = graph_host.input.take()
   let { patch, bindings, gates, targets, } = decode_browser_graph(text) catch {
-    InvalidDescription(message, node_index) => {
-      let _ = graph_host_reject(InvalidGraph, message, node_index~)
-      return 0
-    }
+    error => raise HostError::from_decode(error)
   }
-  engine.check_mount() catch {
+  runtime.engine.check_mount() catch {
+    error => raise HostError::from_lifecycle(error)
+  }
+  let compiled = compile_host_graph(patch, targets, runtime.context) catch {
+    error => raise HostError::from_decode(error)
+  }
+  let sound = runtime.engine.register(compiled) catch {
+    error => raise HostError::from_lifecycle(error)
+  }
+  let params_json : Map[String, Json] = Map([])
+  for name, ids in bindings {
+    params_json[name] = Json::array(ids.map(id => Json::number(id.to_double())))
+  }
+  let gates_json : Map[String, Json] = Map([])
+  for name, id in gates {
+    gates_json[name] = Json::number(id.to_double())
+  }
+  graph_host.bindings = Json::object(
+    Map([
+      ("params", Json::object(params_json)),
+      ("gates", Json::object(gates_json)),
+    ]),
+  ).stringify()
+  let handle = runtime.next_handle
+  runtime.next_handle += 1
+  runtime.handles[handle] = sound
+  handle
+}
+
+///|
+pub fn graph_host_mount() -> Int32 {
+  mount_graph() catch {
     error => {
-      let _ = graph_host_engine_error(error)
-      return 0
-    }
-  }
-  let compiled = compile_host_graph(patch, targets, context) catch {
-    InvalidDescription(message, node_index) => {
-      let _ = graph_host_reject(InvalidGraph, message, node_index~)
-      return 0
-    }
-  }
-  try {
-    let sound = engine.register(compiled)
-    let params_json : Map[String, Json] = Map([])
-    for name, ids in bindings {
-      params_json[name] = Json::array(
-        ids.map(id => Json::number(id.to_double())),
-      )
-    }
-    let gates_json : Map[String, Json] = Map([])
-    for name, id in gates {
-      gates_json[name] = Json::number(id.to_double())
-    }
-    graph_host.bindings = Json::object(
-      Map([
-        ("params", Json::object(params_json)),
-        ("gates", Json::object(gates_json)),
-      ]),
-    ).stringify()
-    let handle = graph_host.next_handle
-    graph_host.next_handle += 1
-    graph_host.handles[handle] = sound
-    handle
-  } catch {
-    error => {
-      let _ = graph_host_engine_error(error)
+      graph_host.last_error = Some(error)
       0
     }
   }
@@ -374,7 +401,8 @@ pub fn graph_host_push_update(target : Int32, value : Double) -> Bool {
 pub fn graph_host_update(handle : Int32) -> Bool {
   // Unmount and close remove registry entries; nullable live projection keeps
   // the successful path free of raising-return Result boxes.
-  guard graph_host.handles.get(handle) is Some(sound) &&
+  guard graph_host.runtime is Some(runtime) &&
+    runtime.handles.get(handle) is Some(sound) &&
     sound.live_graph() is Some(graph) else {
     return graph_host_reject(InvalidHandle, "Invalid graph handle")
   }
@@ -431,33 +459,56 @@ fn apply_pending(graph : HostGraph) -> Bool {
 }
 
 ///|
-/// Primitive transport commands; native MoonBit callers use handle methods.
-pub fn graph_host_command(handle : Int32, command : Int32) -> Bool {
-  guard graph_host.handles.get(handle) is Some(sound) else {
-    return graph_host_reject(InvalidHandle, "Invalid transport handle")
+fn run_command(handle : Int32, command : Int32) -> Unit raise HostError {
+  guard graph_host.runtime is Some(runtime) &&
+    runtime.handles.get(handle) is Some(sound) else {
+    raise HostError(
+      code=InvalidHandle,
+      message="Invalid transport handle",
+      node_index=None,
+    )
+  }
+  guard command >= 0 && command <= 2 else {
+    raise HostError(
+      code=InvalidHandle,
+      message="Unknown transport command",
+      node_index=None,
+    )
   }
   try {
     match command {
       0 => sound.play()
       1 => sound.pause()
-      2 => {
+      _ => {
         sound.unmount()
-        graph_host.handles.remove(handle)
+        runtime.handles.remove(handle)
       }
-      _ => return graph_host_reject(InvalidHandle, "Unknown transport command")
     }
+  } catch {
+    error => raise HostError::from_lifecycle(error)
+  }
+}
+
+///|
+/// Primitive transport commands; native MoonBit callers use handle methods.
+pub fn graph_host_command(handle : Int32, command : Int32) -> Bool {
+  try {
+    run_command(handle, command)
     true
   } catch {
-    error => graph_host_engine_error(error)
+    error => {
+      graph_host.last_error = Some(error)
+      false
+    }
   }
 }
 
 ///|
 pub fn graph_host_close() -> Unit {
-  if graph_host.runtime is Some({ engine, .. }) {
-    engine.close()
+  if graph_host.runtime is Some(runtime) {
+    runtime.engine.close()
+    runtime.handles.clear()
   }
-  graph_host.handles.clear()
   graph_host.input.reset()
   graph_host.pending.clear()
   graph_host.bindings = ""
@@ -475,7 +526,8 @@ pub fn graph_host_process(block_size : Int32) -> Bool {
     )
   }
   if engine.process(graph_host.output) is Some(error) {
-    return graph_host_engine_error(error)
+    graph_host.last_error = Some(HostError::from_lifecycle(error))
+    return false
   }
   true
 }
@@ -489,25 +541,25 @@ pub fn graph_host_sample(index : Int32) -> Double {
 ///|
 pub fn graph_host_error_length() -> Int32 {
   match graph_host.last_error {
-    Some(error) => error.message.length()
+    Some(HostError(message~, ..)) => message.length()
     None => 0
   }
 }
 
 ///|
 pub fn graph_host_error_char(index : Int32) -> Int32 {
-  guard graph_host.last_error is Some(error) &&
+  guard graph_host.last_error is Some(HostError(message~, ..)) &&
     index >= 0 &&
-    index < error.message.length() else {
+    index < message.length() else {
     return 0
   }
-  error.message[index].to_int()
+  message[index].to_int()
 }
 
 ///|
 pub fn graph_host_error_code() -> Int32 {
   match graph_host.last_error {
-    Some(error) => error.code.to_int32()
+    Some(HostError(code~, ..)) => code.to_int32()
     None => 0
   }
 }
@@ -517,7 +569,7 @@ pub fn graph_host_error_code() -> Int32 {
 /// names none.
 pub fn graph_host_error_node_index() -> Int32 {
   match graph_host.last_error {
-    Some({ node_index: Some(index), .. }) => index
+    Some(HostError(node_index=Some(index), ..)) => index
     _ => -1
   }
 }

@@ -4,8 +4,6 @@ fn reset_graph_host_for_test() -> Unit {
     engine.close()
   }
   graph_host.runtime = None
-  graph_host.handles.clear()
-  graph_host.next_handle = 1
   graph_host.pending.clear()
   graph_host.bindings = ""
   graph_host_clear_input()
@@ -26,7 +24,7 @@ fn is_input_poisoned() -> Bool {
 ///|
 fn last_error_message() -> String {
   match graph_host.last_error {
-    Some(error) => error.message
+    Some(HostError(message~, ..)) => message
     None => ""
   }
 }
