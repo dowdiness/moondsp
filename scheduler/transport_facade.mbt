@@ -63,12 +63,26 @@ pub fn PatternScheduler::bpm(self : PatternScheduler) -> Double {
 }
 
 ///|
+pub fn PatternScheduler::tempo(self : PatternScheduler) -> @transport.Tempo {
+  self.clock.tempo()
+}
+
+///|
 fn PatternScheduler::retime(
   self : PatternScheduler,
   tempo : @transport.Tempo,
 ) -> Unit {
   self.clock.set_tempo(tempo)
-  self.active_notes.retime(end_ => self.clock.sample_at(end_))
+  self.active_notes.retime(self.clock)
+  if @read.current(self.compiled.run) is Some(_) || self.compiled.end is Some(_) {
+    for slots in self.compiled.voices {
+      for row in slots {
+        if row.gated && !row.held {
+          row.retime(self.clock)
+        }
+      }
+    }
+  }
 }
 
 ///|
@@ -79,6 +93,7 @@ pub(all) suberror FitError {
   RepeatShorterThanBlock
   /// A finite song's end lies beyond the transport's range.
   SongEndOutOfRange
+  EvaluationLimit
 }
 
 ///|
@@ -92,6 +107,7 @@ pub fn FitError::message(self : FitError) -> String {
   match self {
     RepeatShorterThanBlock => "repeated song must span at least one audio block"
     SongEndOutOfRange => "song end exceeds transport range"
+    EvaluationLimit => "score exceeds the control evaluation budget"
   }
 }
 
@@ -104,14 +120,8 @@ pub fn PatternScheduler::check_fits(
   snapshot : PlaybackSnapshot,
   tempo : @transport.Tempo,
 ) -> Unit raise FitError {
-  if snapshot.raw.period() is Some(period) &&
-    period < self.clock.block_span(self.block_frames, tempo~) {
-    raise RepeatShorterThanBlock
-  }
-  if snapshot.raw.finite_end() is Some(end_) &&
-    @transport.reachable(end_) is None {
-    raise SongEndOutOfRange
-  }
+  self.fit_period(snapshot.raw.period(), tempo)
+  ignore(endpoint(snapshot.raw.finite_end()))
 }
 
 ///|
@@ -119,7 +129,9 @@ pub fn PatternScheduler::set_tempo(
   self : PatternScheduler,
   tempo : @transport.Tempo,
 ) -> Unit raise FitError {
-  if self.playback_state.latest() is Some(raw) {
+  if @read.current(self.compiled.run) is Some(program) {
+    guard @read.fits_tempo(program, tempo) else { raise RepeatShorterThanBlock }
+  } else if self.playback_state.latest() is Some(raw) {
     self.check_fits({ raw, }, tempo)
   }
   self.retime(tempo)
@@ -127,20 +139,128 @@ pub fn PatternScheduler::set_tempo(
 
 ///|
 pub(all) suberror ReplaceError {
-  /// A song arranged differently cannot replace the playing one without a
-  /// restart: its started occurrences would stay silent.
+  /// A different arrangement requires a new run.
   ArrangementChanged
-  MaterialLimit
+  EvaluationLimit
 }
 
 ///|
 /// A snapshot at a tempo that fits the scheduler it is bound to; it starts
 /// from zero or replaces the scheduler's playback, any number of times.
-pub struct Playback {
-  priv owner : PatternScheduler
-  priv snapshot : PlaybackSnapshot
+#valtype
+pub struct Playable {
+  music : Music
   priv tempo : @transport.Tempo
-  priv material_limit : Int32
+}
+
+///|
+pub struct Music {
+  priv owner : PatternScheduler
+  priv source : PlaybackSource
+  priv length : Length
+}
+
+///|
+priv enum Length {
+  Continuous
+  Once(@transport.Reachable)
+  Loop(@time.Rational)
+}
+
+///|
+fn endpoint(end : @time.Rational?) -> Length raise FitError {
+  guard end is Some(end) else { return Continuous }
+  guard @transport.reachable(end) is Some(at) else { raise SongEndOutOfRange }
+  Once(at)
+}
+
+///|
+fn bind(
+  owner : PatternScheduler,
+  source : PlaybackSource,
+  period : @time.Rational?,
+  end : @time.Rational?,
+  tempo : @transport.Tempo,
+) -> Playable raise FitError {
+  owner.fit_period(period, tempo)
+  let length = match period {
+    Some(p) => Loop(p)
+    None => endpoint(end)
+  }
+  { music: { owner, source, length, }, tempo, }
+}
+
+///|
+pub struct EndPosition {
+  priv mut sample : Int64
+  priv mut cycle : Double
+}
+
+///|
+pub fn EndPosition::EndPosition() -> EndPosition {
+  { sample: 0L, cycle: 0.0, }
+}
+
+///|
+pub fn EndPosition::sample(self : EndPosition) -> Int64 {
+  self.sample
+}
+
+///|
+pub fn EndPosition::cycle(self : EndPosition) -> Double {
+  self.cycle
+}
+
+///|
+pub fn Music::capture_end(self : Music, end : EndPosition) -> Bool {
+  guard self.length is Once(at) else { return false }
+  let clock = self.owner.clock
+  guard clock.has_reached(at) else { return false }
+  end.sample = clock.sample_at(at)
+  end.cycle = at.0.to_double()
+  true
+}
+
+///|
+priv enum PlaybackSource {
+  Document(PlaybackSnapshot)
+  Compiled(@session.BoundScore[PatternScheduler])
+}
+
+///|
+fn PatternScheduler::fit_period(
+  self : PatternScheduler,
+  period : @time.Rational?,
+  tempo : @transport.Tempo,
+) -> Unit raise FitError {
+  if period is Some(duration) &&
+    duration < self.clock.block_span(self.block_frames, tempo~) {
+    raise RepeatShorterThanBlock
+  }
+}
+
+///|
+pub fn destination(
+  _key : @port.Key,
+  self : PatternScheduler,
+) -> @port.Destination[PatternScheduler] {
+  @port.Destination(@session.destination(self, self.compiled.session))
+}
+
+///|
+pub fn at(
+  input : @port.Candidate[PatternScheduler],
+  tempo : @transport.Tempo,
+) -> Playable raise FitError {
+  let candidate = input.0
+  let owner = @session.owner(candidate)
+  let program = @session.program(candidate)
+  guard @read.fits_tempo(program, tempo) else { raise RepeatShorterThanBlock }
+  let length = endpoint(@read.finite_end(program))
+  if owner.compiled.reserved(program, false) > @read.READ_LIMIT.to_int64() {
+    raise FitError::EvaluationLimit
+  }
+  { music: { owner, source: Compiled(candidate), length, }, tempo, }
 }
 
 ///|
@@ -150,64 +270,96 @@ pub(all) suberror PlaybackError {
 }
 
 ///|
-pub fn Playback::Playback(
+pub fn Playable::Playable(
   owner : PatternScheduler,
   snapshot : PlaybackSnapshot,
   tempo : @transport.Tempo,
   material_limit~ : Int32,
-) -> Playback raise PlaybackError {
+) -> Playable raise PlaybackError {
   guard snapshot.material_count() <= material_limit else {
     raise PlaybackError::MaterialLimit
   }
-  owner.check_fits(snapshot, tempo) catch {
+  bind(
+    owner,
+    Document(snapshot),
+    snapshot.raw.period(),
+    snapshot.raw.finite_end(),
+    tempo,
+  ) catch {
     error => raise PlaybackError::Unfit(error)
   }
-  { owner, snapshot, tempo, material_limit, }
 }
 
 ///|
-pub fn Playback::with_tempo(
-  self : Playback,
+pub fn Playable::with_tempo(
+  self : Playable,
   tempo : @transport.Tempo,
-) -> Playback raise FitError {
-  self.owner.check_fits(self.snapshot, tempo)
+) -> Playable raise FitError {
+  match self.music.source {
+    Compiled(m) => {
+      guard @read.fits_tempo(@session.program(m), tempo) else {
+        raise RepeatShorterThanBlock
+      }
+    }
+    Document(_) =>
+      if self.music.length is Loop(p) {
+        self.music.owner.fit_period(Some(p), tempo)
+      }
+  }
   { ..self, tempo, }
 }
 
 ///|
-pub fn Playback::bpm(self : Playback) -> Double {
+pub fn Playable::bpm(self : Playable) -> Double {
   self.tempo.bpm()
 }
 
 ///|
-pub fn Playback::retime(self : Playback) -> Unit {
-  self.owner.retime(self.tempo)
+pub fn comparison(
+  _key : @port.Key,
+  next : Playable,
+) -> @port.Pair raise ReplaceError {
+  guard next.music.source is Compiled(m) &&
+    @read.current(next.music.owner.compiled.run) is Some(base) else {
+    raise ArrangementChanged
+  }
+  { base, next: @session.program(m), }
 }
 
 ///|
-fn Playback::rewind(self : Playback) -> PatternScheduler {
-  let owner = self.owner
-  owner.reset_transport_and_silence_voices()
+fn Playable::rewind(self : Playable) -> PatternScheduler {
+  let owner = self.music.owner
+  owner.reset_transport()
   owner.clock.set_tempo(self.tempo)
   owner
 }
 
 ///|
-pub fn Playback::start(self : Playback) -> Unit {
-  let owner = self.rewind()
-  owner.accept_playback_snapshot(self.snapshot)
+pub fn start(self : Playable) -> Unit {
+  self.install(self.rewind())
+}
+
+///|
+fn Playable::install(self : Playable, owner : PatternScheduler) -> Unit {
+  match self.music.source {
+    Document(s) => owner.accept_playback_snapshot(s)
+    Compiled(m) => owner.compiled.start(m)
+  }
 }
 
 ///|
 /// Start before the first song part, skipping only complete, provably silent
 /// blocks. Keep the original sample grid and leave the first onset in a
 /// processed block even when it rounds forward onto a block boundary.
-pub fn Playback::start_skipping_leading_silence(
-  self : Playback,
+pub fn start_skipping_leading_silence(
+  self : Playable,
   max_skip_frames~ : UInt32,
 ) -> Int64 raise @transport.ClockExhausted {
   let owner = self.rewind()
-  let first = self.snapshot.raw.first_part_start().bind(@transport.reachable)
+  let first = (match self.music.source {
+    Document(s) => s.raw.first_part_start()
+    Compiled(m) => @read.first_part(@session.program(m))
+  }).bind(@transport.reachable)
   let skip = match first {
     Some(first) =>
       (owner.clock.sample_at(first) - 1L)
@@ -221,28 +373,47 @@ pub fn Playback::start_skipping_leading_silence(
     owner.clock.advance(skipped.to_int().reinterpret_as_uint()) is Exhausted {
     raise @transport.ClockExhausted
   }
-  owner.accept_playback_snapshot(self.snapshot)
+  self.install(owner)
   skipped
 }
 
 ///|
 /// Replace the scheduler's playback with this snapshot and tempo, without
 /// rewinding. Refusal leaves the clock, accepted snapshot, and note
-/// deadlines intact. The limit covers both retained entries and a future
-/// repetition's entries.
-pub fn Playback::replace(self : Playback) -> Unit raise ReplaceError {
-  let owner = self.owner
-  guard owner.playback_state.continues_as(self.snapshot.raw) else {
+/// deadlines intact. Only the incoming score occupies the material table.
+pub fn switch_score(
+  self : Playable,
+  comparison : @port.Comparison,
+) -> @port.Decision {
+  let edit = comparison.0
+  let owner = self.music.owner
+  guard self.music.source is Compiled(candidate) else {
+    return InvalidComparison
+  }
+  guard @read.compatible(edit) else { return RestartRequired }
+  if owner.compiled.reserved(@session.program(candidate), true) >
+    @read.READ_LIMIT.to_int64() {
+    return EvaluationLimit
+  }
+  guard owner.compiled.replace(edit, candidate) else {
+    return InvalidComparison
+  }
+  owner.retime(self.tempo)
+  Accepted
+}
+
+///|
+pub fn replace(self : Playable) -> Unit raise ReplaceError {
+  let owner = self.music.owner
+  guard self.music.source is Document(snapshot) &&
+    @read.current(owner.compiled.run) is None &&
+    owner.playback_state.continues_as(snapshot.raw) else {
     raise ArrangementChanged
   }
-  guard owner.playback_state.prepare_acceptance(
-      self.snapshot.raw,
-      owner.clock.position(),
-      material_limit=self.material_limit,
-    )
-    is Some(proposed) else {
-    raise MaterialLimit
-  }
+  let proposed = owner.playback_state.prepare_acceptance(
+    snapshot.raw,
+    owner.clock.position(),
+  )
   owner.retime(self.tempo)
   owner.playback_state.install_acceptance(proposed)
 }
@@ -259,11 +430,12 @@ pub fn PatternScheduler::sample_at(
 }
 
 ///|
-/// Reset the transport to the beginning and forget tracked active notes.
+/// Silence the old performance before retiring any of its bindings.
 pub fn PatternScheduler::reset_transport(self : PatternScheduler) -> Unit {
+  self.silence_all_voices()
+  self.compiled.reset()
   self.clock.reset()
   self.carried_sourced.clear()
-  self.carried_whole.clear()
   self.query_events.clear()
   self.duck_envelope.reset()
   self.active_notes.clear()
@@ -279,18 +451,10 @@ pub fn PatternScheduler::reset_transport(self : PatternScheduler) -> Unit {
 /// Restarts need a hard boundary so old releases or templates cannot leak
 /// into the next performance.
 pub fn PatternScheduler::silence_all_voices(self : PatternScheduler) -> Unit {
+  self.following.forget_all()
   for pool in self.pools {
     pool.silence_all()
   }
-}
-
-///|
-/// Reset the transport and immediately silence every instrument's voices.
-pub fn PatternScheduler::reset_transport_and_silence_voices(
-  self : PatternScheduler,
-) -> Unit {
-  self.silence_all_voices()
-  self.reset_transport()
 }
 
 ///|
@@ -306,7 +470,12 @@ pub(all) enum SongEnd {
 /// Whether the transport has reached the latest accepted snapshot's finite
 /// end. Allocates nothing until it is reached.
 pub fn PatternScheduler::song_end(self : PatternScheduler) -> SongEnd {
-  guard self.playback_state.finite_end() is Some(end_) &&
+  let end = if self.compiled.end is Some(_) {
+    self.compiled.end
+  } else {
+    self.playback_state.finite_end()
+  }
+  guard end is Some(end_) &&
     @transport.reachable(end_) is Some(reachable) &&
     self.clock.has_reached(reachable) else {
     return Ahead

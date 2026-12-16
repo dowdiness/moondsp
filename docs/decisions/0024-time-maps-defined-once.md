@@ -1,5 +1,7 @@
 # ADR-0024: Each time transform is defined once, for events and signals
 
+> **Superseded for compiled scores:** [The Player contract](../technical-reference.md#browser-player-ownership-and-source-updates) replaces period-based entry with a single cut. Position selects events and periodic signals; positive rates scale both position and age. Reflection changes position only.
+
 - **Status:** Accepted 2026-11-24. All seven migration steps are implemented;
   see the [performance record](../performance/2026-10-02-pattern-allocation-summary.md#2026-11-24-one-timemap-for-queries-and-bus-signals-adr-0024).
 - **Date:** 2026-11-24

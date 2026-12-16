@@ -308,7 +308,7 @@ test "prop: a scheduler refuses exactly the sample rates and block sizes the tra
 }
 
 ///|
-test "material admission rejects before retiming and restart recovers capacity" {
+test "material admission rejects before retiming and replacement needs only candidate capacity" {
   // Tracked material records each onset's pitch, so the test can tell which
   // material plays. Each plays one onset per cycle.
   fn snapshot(
@@ -342,24 +342,26 @@ test "material admission rejects before retiming and restart recovers capacity" 
   let next = snapshot("new", 80.0)
   let tempo = @transport.Tempo(60.0)
   assert_true(
-    (Ok(@scheduler.Playback(second, next, tempo, material_limit=1).replace()) catch {
+    (Ok(
+      @scheduler.replace(
+        @scheduler.Playable(second, next, tempo, material_limit=0),
+      ),
+    ) catch {
       e => Err(e)
     })
-    is Err(@scheduler.ReplaceError::MaterialLimit),
+    is Err(@scheduler.PlaybackError::MaterialLimit),
   )
   assert_eq(second.bpm(), 120.0)
   assert_true(second.cycle_position() == before)
   assert_eq(second.active_note_count(), 1)
   // The refused material is not staged: nothing waits for a boundary, and
   // the old material keeps playing with no new onset.
-  assert_eq(second.pending_material_change_count(), 0)
   assert_true(second.process(output=output.mut_view()) is Completed)
   assert_true(left.get(0) > 0.0)
   @debug.assert_eq(observer.onsets.length(), 1)
-  @scheduler.Playback(second, next, tempo, material_limit=1).start()
+  @scheduler.start(@scheduler.Playable(second, next, tempo, material_limit=1))
   assert_eq(second.bpm(), 60.0)
   assert_eq(second.sample_counter(), 0L)
-  assert_eq(second.pending_material_change_count(), 0)
   assert_true(second.process(output=output.mut_view()) is Completed)
   @debug.assert_eq(observer.onsets.map(onset => onset.1), [
     Some(60.0),
@@ -403,27 +405,39 @@ fn rated_song(
 test "a section's rate is content, its occurrences are arrangement" {
   let (sched, _, output) = transport_fixture()
   let tempo = @transport.Tempo(120.0)
-  @scheduler.Playback(sched, rated_song("a", 1L), tempo, material_limit=8).replace()
+  @scheduler.replace(
+    @scheduler.Playable(sched, rated_song("a", 1L), tempo, material_limit=8),
+  )
   assert_true(sched.process(output=output.mut_view()) is Completed)
   // Playing the section twice as fast continues.
-  @scheduler.Playback(sched, rated_song("a", 2L), tempo, material_limit=8).replace()
+  @scheduler.replace(
+    @scheduler.Playable(sched, rated_song("a", 2L), tempo, material_limit=8),
+  )
   // Another length, or another occurrence, is another arrangement.
   let longer = rated_song("a", 2L, length=5L)
   assert_true(
-    (Ok(@scheduler.Playback(sched, longer, tempo, material_limit=8).replace()) catch {
+    (Ok(
+      @scheduler.replace(
+        @scheduler.Playable(sched, longer, tempo, material_limit=8),
+      ),
+    ) catch {
       e => Err(e)
     })
     is Err(@scheduler.ReplaceError::ArrangementChanged),
   )
   let other = rated_song("b", 2L)
   assert_true(
-    (Ok(@scheduler.Playback(sched, other, tempo, material_limit=8).replace()) catch {
+    (Ok(
+      @scheduler.replace(
+        @scheduler.Playable(sched, other, tempo, material_limit=8),
+      ),
+    ) catch {
       e => Err(e)
     })
     is Err(@scheduler.ReplaceError::ArrangementChanged),
   )
   ignore(
-    @scheduler.Playback(sched, rated_song("b", 2L), tempo, material_limit=8),
+    @scheduler.Playable(sched, rated_song("b", 2L), tempo, material_limit=8),
   )
 }
 

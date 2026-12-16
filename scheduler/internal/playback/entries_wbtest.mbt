@@ -92,124 +92,6 @@ fn notes(state : PlaybackState, begin : Int32, end_ : Int32) -> Array[Int32] {
 }
 
 ///|
-test "independent entries preserve the rest of each playing phrase" {
-  let state = PlaybackState(grid=test_grid())
-  accept(state, [material("three", 60, 3), material("four", 80, 4)], 0)
-  accept(state, [material("three", 70, 3), material("four", 90, 4)], 1)
-  assert_eq(notes(state, 1, 5), [61, 81, 70, 90, 71])
-  assert_true(state.has_pending())
-  state.commit_pending(5L, 1L)
-  assert_false(state.has_pending())
-}
-
-///|
-test "new content replaces a reservation without postponing its boundary" {
-  let state = PlaybackState(grid=test_grid())
-  accept(state, [material("a", 60, 3)], 0)
-  accept(state, [material("a", 70, 3)], 1)
-  accept(state, [material("a", 80, 3)], 2)
-  assert_eq(notes(state, 2, 4), [80])
-  // An available boundary exactly at admission is eligible.
-  accept(state, [material("a", 90, 3)], 3)
-  assert_eq(notes(state, 3, 4), [90])
-}
-
-///|
-test "period edits start the new cycle at the reserved old entry" {
-  let state = PlaybackState(grid=test_grid())
-  accept(state, [material("a", 60, 3)], 0)
-  accept(state, [material("a", 70, 4)], 1)
-  assert_eq(notes(state, 1, 8), [61, 70, 71, 70])
-  state.commit_pending(4L, 1L)
-  assert_eq(notes(state, 4, 8), [71, 70])
-}
-
-///|
-test "reordering named entries preserves pending targets and deletion finishes the interval" {
-  let state = PlaybackState(grid=test_grid())
-  accept(state, [material("a", 60, 3), material("b", 80, 4)], 0)
-  accept(state, [material("b", 80, 4), material("a", 70, 3)], 1)
-  accept(state, [material("b", 80, 4)], 2)
-  assert_eq(notes(state, 2, 5), [81, 80])
-  state.commit_pending(4L, 1L)
-  assert_eq(notes(state, 4, 5), [80])
-  assert_false(state.has_pending())
-}
-
-///|
-test "finite phrase keeps its current content until a new playback" {
-  fn finite(note : Int32) -> PlaybackSnapshot raise {
-    let section = playback_section(
-      "section",
-      2,
-      "body",
-      material_snapshot("a", note, 3),
-    )
-    PlaybackSnapshot::song(
-      playback_song([
-        @song.SongPart::at(
-          id=@identity.OccurrenceId::from_string("once"),
-          start=@time.Rational::from_int(0),
-          section~,
-        ),
-      ]),
-    )
-  }
-  let state = PlaybackState(grid=test_grid())
-  state.queue(finite(60))
-  state.commit_pending(0L, 1L)
-  state.queue(finite(70))
-  state.commit_pending(1L, 1L)
-  assert_eq(notes(state, 1, 3), [61])
-  state.reset()
-  state.queue(finite(70))
-  state.commit_pending(0L, 1L)
-  assert_eq(notes(state, 0, 2), [70, 71])
-}
-
-///|
-test "settling after an old finite end retains its already entered replacement" {
-  fn finite(note : Int32, length : Int32) -> PlaybackSnapshot raise {
-    let section = playback_section(
-      "section",
-      length,
-      "body",
-      material_snapshot("a", note, 3),
-    )
-    PlaybackSnapshot::song(
-      playback_song([
-        @song.SongPart::at(
-          id=@identity.OccurrenceId::from_string("once"),
-          start=@time.Rational::from_int(0),
-          section~,
-        ),
-      ]),
-    )
-  }
-  let state = PlaybackState(grid=test_grid())
-  state.queue(finite(60, 5))
-  state.commit_pending(0L, 1L)
-  state.queue(finite(70, 10))
-  state.commit_pending(1L, 1L)
-  assert_eq(notes(state, 1, 6), [61, 70, 71])
-  state.commit_pending(6L, 1L)
-  assert_eq(notes(state, 6, 8), [70, 71])
-}
-
-///|
-test "reverting cancels a reservation while a new material waits for its entry" {
-  let state = PlaybackState(grid=test_grid())
-  accept(state, [material("a", 60, 3)], 0)
-  accept(state, [material("a", 70, 3)], 1)
-  accept(state, [material("a", 60, 3), material("b", 80, 4)], 2)
-  assert_eq(state.skipped_entry_count(), 0)
-  assert_true(state.has_pending())
-  assert_eq(notes(state, 2, 5), [60, 80, 61])
-  state.commit_pending(5L, 1L)
-  assert_false(state.has_pending())
-}
-
-///|
 test "content edits preserve the cycle count used by variation" {
   fn varying(note : Int32) -> @pattern.PatternDoc[@score.ScoreEvent] raise {
     let base = material("a", note, 3)
@@ -219,13 +101,13 @@ test "content edits preserve the cycle count used by variation" {
       transformed=base.rev(id=@identity.PatternNodeId::from_string("a:rev")),
     )
   }
-  let state = PlaybackState(grid=test_grid())
+  let state = PlaybackState()
   accept(state, [varying(60)], 0)
   accept(state, [varying(70)], 1)
   // Cycle 3 is odd. Restarting the source clock here would incorrectly select
   // the reversed cycle-zero variation, starting with note 71.
   assert_eq(notes(state, 3, 4), [70])
-  let added = PlaybackState(grid=test_grid())
+  let added = PlaybackState()
   accept(added, [], 0)
   accept(added, [varying(70)], 1)
   assert_eq(notes(added, 3, 4), [70])
@@ -253,46 +135,10 @@ test "combined custom content without signatures is conservatively replaced" {
       Some(event)
     })
   }
-  let state = PlaybackState(grid=test_grid())
+  let state = PlaybackState()
   accept(state, [combined(60)], 0)
   accept(state, [combined(70)], 1)
   assert_eq(notes(state, 1, 2), [70, 71, 70, 71])
-}
-
-///|
-test "pending additions retain valid boundaries and cancel immediately" {
-  let replaced = PlaybackState(grid=test_grid())
-  accept(replaced, [], 0)
-  accept(replaced, [material("a", 60, 3)], 1)
-  accept(replaced, [material("a", 70, 4)], 2)
-  assert_eq(notes(replaced, 2, 8), [70, 71, 70])
-  replaced.commit_pending(3L, 1L)
-  assert_eq(notes(replaced, 3, 8), [70, 71, 70])
-  assert_false(replaced.has_pending())
-  let cancelled = PlaybackState(grid=test_grid())
-  accept(cancelled, [], 0)
-  accept(cancelled, [material("a", 60, 3)], 1)
-  accept(cancelled, [], 2)
-  assert_eq(notes(cancelled, 2, 5), [])
-  assert_false(cancelled.has_pending())
-  cancelled.commit_pending(3L, 1L)
-  assert_eq(notes(cancelled, 3, 5), [])
-  assert_false(cancelled.has_pending())
-}
-
-///|
-test "silence cancels a waiting addition without starting its old material" {
-  let state = PlaybackState(grid=test_grid())
-  accept(state, [], 0)
-  accept(state, [material("a", 60, 3)], 1)
-  let silence : @pattern.PatternDoc[@score.ScoreEvent] = @pattern.PatternDoc::silence(
-    id=@identity.PatternNodeId::from_string("a"),
-  ).slow(id=@identity.PatternNodeId::from_string("a:slow"), factor=scale(3))
-  accept(state, [silence], 2)
-  assert_false(state.has_pending())
-  assert_eq(notes(state, 2, 5), [])
-  accept(state, [material("a", 70, 3)], 2)
-  assert_eq(notes(state, 2, 5), [70, 71])
 }
 
 ///|
@@ -331,159 +177,6 @@ fn finite_occurrence_score(
 }
 
 ///|
-test "finite occurrence added midway is skipped until a new Play" {
-  let state = PlaybackState(grid=test_grid())
-  state.queue(finite_occurrence_score(None))
-  state.commit_pending(0L, 1L)
-  state.queue(finite_occurrence_score(Some(2)))
-  state.commit_pending(3L, 1L)
-
-  assert_eq(state.skipped_entry_count(), 1)
-  assert_false(state.has_pending())
-  assert_false(notes(state, 3, 6).any(note => note == 80 || note == 81))
-  state.commit_pending(5L, 1L)
-  assert_eq(state.skipped_entry_count(), 1)
-  assert_false(notes(state, 5, 6).any(note => note == 80 || note == 81))
-
-  state.reset()
-  state.queue(finite_occurrence_score(Some(2)))
-  state.commit_pending(0L, 1L)
-  assert_eq(state.skipped_entry_count(), 0)
-  assert_true(notes(state, 2, 3).any(note => note == 80 || note == 81))
-}
-
-///|
-test "moving a waiting finite occurrence invalidates its reserved entry" {
-  let state = PlaybackState(grid=test_grid())
-  state.queue(finite_occurrence_score(None))
-  state.commit_pending(0L, 1L)
-  state.queue(finite_occurrence_score(Some(6)))
-  state.commit_pending(3L, 1L)
-  assert_true(state.has_pending())
-
-  state.queue(finite_occurrence_score(Some(2)))
-  state.commit_pending(4L, 1L)
-  assert_false(state.has_pending())
-  assert_eq(state.skipped_entry_count(), 1)
-  assert_false(notes(state, 6, 8).any(note => note == 80 || note == 81))
-}
-
-///|
-fn finite_single_score(
-  start : Int32,
-  note : Int32,
-  repeat~ : Bool = false,
-) -> PlaybackSnapshot raise {
-  let section = playback_section(
-    "moving-section",
-    8 - start,
-    "moving-layer",
-    material_snapshot("moving", note, 3),
-  )
-  PlaybackSnapshot::song(
-    playback_song([
-      @song.SongPart::at(
-        id=@identity.OccurrenceId::from_string("moving-occurrence"),
-        start=@time.Rational::from_int(start),
-        section~,
-      ),
-    ]),
-    repeat~,
-  )
-}
-
-///|
-test "moving current material finishes old content and skips incoming occurrence" {
-  let state = PlaybackState(grid=test_grid())
-  state.queue(finite_single_score(0, 60))
-  state.commit_pending(0L, 1L)
-  state.queue(finite_single_score(2, 80))
-  state.commit_pending(4L, 1L)
-
-  assert_true(state.has_pending())
-  assert_eq(state.skipped_entry_count(), 1)
-  assert_false(notes(state, 4, 6).any(note => note == 80 || note == 81))
-
-  state.commit_pending(6L, 1L)
-  assert_false(state.has_pending())
-  assert_eq(state.skipped_entry_count(), 1)
-  assert_false(notes(state, 6, 8).any(note => note == 80 || note == 81))
-}
-
-///|
-test "repeating updates preserve old phrase and rebuild within a queried block" {
-  let state = PlaybackState(grid=test_grid())
-  state.queue(finite_single_score(0, 60, repeat=true))
-  state.commit_pending(0L, 1L)
-  state.queue(finite_single_score(0, 70, repeat=true))
-  state.commit_pending(1L, 1L)
-  assert_eq(notes(state, 1, 10), [61, 70, 71, 70, 71, 70, 71])
-  state.commit_pending(9L, 1L)
-  assert_eq(notes(state, 9, 12), [71, 70])
-  assert_false(state.has_pending())
-}
-
-///|
-test "skipped occurrence enters next repetition including a boundary-crossing query" {
-  let state = PlaybackState(grid=test_grid())
-  state.queue(finite_occurrence_score(None, repeat=true))
-  state.commit_pending(0L, 1L)
-  state.queue(finite_occurrence_score(Some(2), repeat=true))
-  state.commit_pending(3L, 1L)
-  assert_eq(state.skipped_entry_count(), 1)
-  assert_false(notes(state, 3, 8).any(note => note == 80 || note == 81))
-  assert_true(notes(state, 7, 11).any(note => note == 80))
-  state.commit_pending(9L, 1L)
-  assert_eq(state.skipped_entry_count(), 0)
-  assert_true(notes(state, 10, 11).any(note => note == 80))
-}
-
-///|
-test "another update cannot drop material awaiting removal" {
-  let state = PlaybackState(grid=test_grid())
-  accept(state, [material("a", 60, 4)], 0)
-  accept(state, [], 1)
-  accept(state, [], 2)
-  assert_eq(notes(state, 2, 5), [61])
-  accept(state, [material("a", 60, 4)], 3)
-  assert_false(state.has_pending())
-  assert_eq(notes(state, 4, 5), [60])
-}
-
-///|
-test "retained entry budget preserves music and recovers at removal boundaries" {
-  let state = PlaybackState(grid=test_grid())
-  accept(state, [material("a", 60, 1000), material("b", 80, 1000)], 0)
-  let next = score([material("c", 90, 1000)])
-  assert_true(
-    state.prepare_acceptance(
-      next,
-      @time.Rational::from_int(1),
-      material_limit=2,
-    )
-    is None,
-  )
-  assert_eq(notes(state, 0, 1000), [60, 80, 61, 81])
-  assert_false(state.has_pending())
-  let removing = state
-    .prepare_acceptance(
-      score([]),
-      @time.Rational::from_int(1),
-      material_limit=2,
-    )
-    .unwrap()
-  state.install_acceptance(removing)
-  assert_true(state.has_pending())
-  assert_eq(notes(state, 1, 1000), [61, 81])
-  let recovered = state
-    .prepare_acceptance(next, @time.Rational::from_int(1000), material_limit=2)
-    .unwrap()
-  state.install_acceptance(recovered)
-  assert_eq(notes(state, 1000, 1001), [90])
-  assert_false(state.has_pending())
-}
-
-///|
 test "exact pattern origins survive admission and active queries" {
   let epoch = @identity.SourceEpoch::SourceEpoch(1L)
   let doc = @pattern.PatternDoc::atom(
@@ -494,7 +187,7 @@ test "exact pattern origins survive admission and active queries" {
   let snapshot = PlaybackSnapshot::pattern(
     doc.lower_tracked().looping().unwrap(),
   )
-  let state = PlaybackState(grid=test_grid())
+  let state = PlaybackState()
   state.queue(snapshot)
   state.commit_pending(0L, 1L)
   let events = state.query_active_sourced_events(
@@ -519,7 +212,7 @@ test "origin-only edits update retained material provenance" {
     PlaybackSnapshot::pattern(doc.lower_tracked().looping().unwrap())
   }
   let epoch = @identity.SourceEpoch::SourceEpoch(1L)
-  let state = PlaybackState(grid=test_grid())
+  let state = PlaybackState()
   state.queue(exact(1L))
   state.commit_pending(0L, 1L)
   state.queue(exact(2L))
@@ -532,40 +225,6 @@ test "origin-only edits update retained material provenance" {
   }
   let origin = source.origin()
   assert_true(origin.atom() == @identity.SourceAtomId::SourceAtomId(epoch, 2L))
-}
-
-///|
-test "pending material retains old exact origins until its musical boundary" {
-  let epoch = @identity.SourceEpoch::SourceEpoch(1L)
-  fn exact(serial : Int64, note : Double) -> PlaybackSnapshot raise {
-    let doc = @pattern.PatternDoc::atom(
-      id=@identity.PatternNodeId::from_string("tone"),
-      source_atom=@identity.SourceAtomId::SourceAtomId(epoch, serial),
-      value=@score.ScoreEvent(Note(@sound.Instrument::default(), pitch=note)),
-    ).slow(id=@identity.PatternNodeId::from_string("phrase"), factor=scale(3))
-    PlaybackSnapshot::pattern(doc.lower_tracked().looping().unwrap())
-  }
-  let state = PlaybackState(grid=test_grid())
-  state.queue(exact(1L, 60.0))
-  state.commit_pending(0L, 1L)
-  state.queue(exact(2L, 72.0))
-  state.commit_pending(1L, 1L)
-  assert_true(state.has_pending())
-  let events = state.query_active_sourced_events(
-    @pattern.TimeSpan(@time.Rational::from_int(1), @time.Rational::from_int(4)),
-  )
-  guard events is [old, next] &&
-    old.source() is Some(old_source) &&
-    next.source() is Some(next_source) else {
-    fail("expected old and pending tracked material")
-  }
-  let old_origin = old_source.origin()
-  let next_origin = next_source.origin()
-  assert_eq(pitch_of(old.event().value), Some(60.0))
-  assert_eq(pitch_of(next.event().value), Some(72.0))
-  assert_eq(old_origin.atom(), @identity.SourceAtomId::SourceAtomId(epoch, 1L))
-  assert_eq(next_origin.atom(), @identity.SourceAtomId::SourceAtomId(epoch, 2L))
-  assert_eq(next.event().whole.unwrap().begin, @time.Rational::from_int(3))
 }
 
 ///|
@@ -649,8 +308,8 @@ fn gains(
 }
 
 ///|
-test "a live edit starts the replacement's fade at its boundary" {
-  let state = PlaybackState(grid=test_grid())
+test "a live edit starts the replacement's fade at the decision tick" {
+  let state = PlaybackState()
   let half = @time.Rational(15L, 2L)
   accept_layers(
     state,
@@ -658,16 +317,26 @@ test "a live edit starts the replacement's fade at its boundary" {
     @time.Rational::from_int(0),
   )
   accept_layers(state, [faded_layer("a", 60, true)], half)
-  // The replacement enters at cycle 8; its four-cycle fade starts there,
-  // not at the material's first cycle, while the cycle count continues.
-  assert_eq(gains(state, 8), [(60, 1.0, 0.875)])
-  assert_eq(gains(state, 10), [(60, 0.5, 0.375)])
+  assert_eq(gains(state, 8), [(60, 0.875, 0.75)])
+  let crossing = state.query_active_sourced_events(
+    @pattern.TimeSpan(half, @time.Rational(33L, 4L)),
+  )
+  guard crossing is [old, next] && next.controls().reader(Gain) is Some(read) else {
+    fail("expected a replacement with a gain signal")
+  }
+  assert_eq(old.event().part.end_, @time.Rational::from_int(8))
+  assert_eq(next.event().part.begin, @time.Rational::from_int(8))
+  assert_eq(read(65L, 8L).get(), Some(0.84375))
+  state.commit_pending(33L, 4L)
+  assert_false(state.has_pending())
+  assert_eq(gains(state, 8), [(60, 0.875, 0.75)])
+  assert_eq(gains(state, 10), [(60, 0.375, 0.25)])
   assert_eq(gains(state, 12), [(60, 0.0, 0.0)])
 }
 
 ///|
 test "a layer added while playing starts its fade where it enters" {
-  let state = PlaybackState(grid=test_grid())
+  let state = PlaybackState()
   accept_layers(
     state,
     [faded_layer("a", 60, false)],
@@ -678,9 +347,8 @@ test "a layer added while playing starts its fade where it enters" {
     [faded_layer("a", 60, false), faded_layer("b", 70, true)],
     @time.Rational(11L, 2L),
   )
-  assert_eq(gains(state, 5), [(60, 1.0, 1.0)])
-  assert_eq(gains(state, 6), [(60, 1.0, 1.0), (70, 1.0, 0.875)])
-  assert_eq(gains(state, 8), [(60, 1.0, 1.0), (70, 0.5, 0.375)])
+  assert_eq(gains(state, 6), [(60, 1.0, 1.0), (70, 0.875, 0.75)])
+  assert_eq(gains(state, 8), [(60, 1.0, 1.0), (70, 0.375, 0.25)])
 }
 
 ///|
@@ -694,7 +362,7 @@ fn PlaybackState::query_active_sourced_events(
   self : PlaybackState,
   arc : @pattern.TimeSpan,
 ) -> Array[PlaybackSourcedEvent] {
-  match self.progress.run() {
+  match self.running {
     Some(run) => run.query(arc)
     None => []
   }
@@ -707,7 +375,7 @@ test "playback sounds until a finite song ends, and nothing after" {
     let lead = lead.map(start => start.abs() % 8)
     let edit = (edit % 12U).reinterpret_as_int()
     let now = edit + (later % 12U).reinterpret_as_int()
-    let state = PlaybackState(grid=test_grid())
+    let state = PlaybackState()
     state.queue(finite_occurrence_score(None, repeat~))
     state.commit_pending(0L, 1L)
     state.queue(finite_occurrence_score(lead, repeat~))
@@ -730,100 +398,10 @@ test "playback sounds until a finite song ends, and nothing after" {
     }
     true
   })
-  let empty = PlaybackState(grid=test_grid())
+  let empty = PlaybackState()
   assert_true(empty.sounding_at(0L, 1L) is None)
   accept(empty, [], 0)
   assert_true(empty.sounding_at(0L, 1L) is None)
-}
-
-///|
-fn test_grid() -> @transport.TickGrid {
-  let clock = @transport.Clock::at_start(
-    @transport.Tempo(120.0) catch {
-      _ => abort("120 BPM is a tempo")
-    },
-    @transport.SampleRate(48000.0) catch {
-      _ => abort("48 kHz is a rate")
-    },
-  )
-  clock.grid()
-}
-
-///|
-fn delays_stay_whole_periods(
-  grid : @transport.TickGrid,
-  edits : Array[(Int32, Int32, Int32)],
-) -> Bool raise {
-  let state = PlaybackState(grid~)
-  let mut now = @time.Rational::from_int(0)
-  for (cycles, steps, wait) in edits {
-    let period = @pattern.TimeScale(
-      @time.Rational(cycles.to_int64(), steps.to_int64()),
-    )
-    state.queue(
-      score([
-        material("a", 60 + cycles, 1).slow(
-          id=@identity.PatternNodeId::from_string("a:period"),
-          factor=period,
-        ),
-      ]),
-    )
-    state.commit_pending(now.num, now.den)
-    now = grid
-      .at_or_after(now + @time.Rational(wait.to_int64(), 1000L))
-      .unwrap().0.0
-    guard state.sounding_at(now.num, now.den) is Some(run) else { return false }
-    guard run.playing is Loops(_, entries) else { return false }
-    let whole_periods = (spec : LoopEntry) => {
-      let periods = spec.delay / spec.period.cycles()
-      periods == @time.Rational(periods.floor(), 1L)
-    }
-    guard entries.all(entry => whole_periods(entry.material())) else {
-      return false
-    }
-  }
-  true
-}
-
-///|
-test "prop: live edits that change a material's period keep a loop's entry delay a whole number of periods" {
-  let grid = test_grid()
-  let gen_edit = @cqc.int_range(1, 40, inclusive=false).flat_map(cycles => {
-    @cqc.int_range(1, 40, inclusive=false).flat_map(steps => {
-      @cqc.int_range(0, 3000, inclusive=false).map(wait => (cycles, steps, wait))
-    })
-  })
-  let gen = @cqc.int_range(1, 25, inclusive=false).flat_map(n => {
-    gen_edit.array_with_size(n)
-  })
-  @qc.quick_check(
-    @qc.forall(gen, edits => {
-      delays_stay_whole_periods(grid, edits) catch {
-        _ => false
-      }
-    }),
-    max_success=200,
-  )
-}
-
-///|
-/// At 384 kHz the clock's last tick is cycle 100079991 and a fraction, so a
-/// one-cycle loop edited after it has no boundary any clock reaches: the edit
-/// cannot enter during this Play.
-test "an edit whose boundary no clock reaches is skipped, not pending" {
-  let grid = @transport.Clock::at_start(
-    @transport.Tempo(120.0),
-    @transport.SampleRate(384000.0),
-  ).grid()
-  let now = @time.Rational(200159983L, 2L)
-  assert_true(grid.at_or_after(now) is Some(_))
-  assert_true(grid.at_or_after(@time.Rational(100079992L, 1L)) is None)
-  let state = PlaybackState(grid~)
-  accept(state, [material("a", 60, 1)], 0)
-  state.queue(score([material("a", 70, 2)]))
-  state.commit_pending(now.num, now.den)
-  assert_false(state.has_pending())
-  assert_eq(state.skipped_entry_count(), 1)
 }
 
 ///|
@@ -864,8 +442,8 @@ test "prop: an occurrence moved after any earlier edit plays from its new start 
       let at = (quarters : Int32) => @time.Rational(quarters.to_int64(), 4L)
       let moved_at = at(edit + wait)
       let start = moved_at.floor().to_int() + 5 + later
-      let state = PlaybackState(grid=test_grid())
-      let fresh = PlaybackState(grid=test_grid())
+      let state = PlaybackState()
+      let fresh = PlaybackState()
       try {
         state.queue(moving_song(0, before))
         state.commit_pending(0L, 1L)
@@ -882,19 +460,6 @@ test "prop: an occurrence moved after any earlier edit plays from its new start 
     }),
     max_success=300,
   )
-}
-
-///|
-test "next_boundary returns None instead of wrapping when Rational arithmetic overflows" {
-  let max_val = 9223372036854775807L
-  let period = @pattern.Period(@time.Rational(1000L, 1L))
-  let origin = @time.Rational(max_val - 10L, 1L)
-  let now = @time.Rational(max_val - 5L, 1L)
-  assert_eq(next_boundary(zero, origin, period, now), None)
-  // Overflow when computing relative = (now - origin) / period with coprime large denominators
-  let frac_period = @pattern.Period(@time.Rational(1L, 4294967291L))
-  let frac_now = @time.Rational(4294967279L, 1L)
-  assert_eq(next_boundary(zero, zero, frac_period, frac_now), None)
 }
 
 ///|

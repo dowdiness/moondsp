@@ -381,7 +381,7 @@ pub fn ActiveNotes::next_end_sample(self : ActiveNotes, limit : Int64) -> Int64 
 ///|
 pub fn ActiveNotes::retime(
   self : ActiveNotes,
-  convert : (@transport.Reachable) -> Int64,
+  clock : @transport.Clock,
 ) -> Unit {
   for i in 0..<self.len {
     let note = self.notes[i]
@@ -389,15 +389,15 @@ pub fn ActiveNotes::retime(
       Fixed => ()
       MusicalEnd =>
         if note.release.musical_end is Some(end_) {
-          note.release = NoteRelease::musical(convert(end_), end_)
+          note.release = NoteRelease::musical(clock.sample_at(end_), end_)
         }
       Scaled =>
         if note.release.musical_begin is Some(begin) &&
           note.release.musical_end is Some(end_) {
           note.release = NoteRelease::scaled(
             scaled_gate_end(
-              convert(begin),
-              convert(end_),
+              clock.sample_at(begin),
+              clock.sample_at(end_),
               note.release.gate_ratio,
             ),
             begin,

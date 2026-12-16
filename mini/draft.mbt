@@ -565,19 +565,6 @@ pub(all) enum CompiledMaterial {
 }
 
 ///|
-/// What this frozen input plays for a player querying at most `window` per
-/// block, independently of any subsequent Draft edits: it is refused when
-/// that player cannot afford it.
-pub fn PlaybackInput::playable_within(
-  self : PlaybackInput,
-  window : @pattern.QueryWindow,
-) -> Playable raise SourceProblem {
-  parse_source(self.input, origins=self.sources, catalog=self.catalog).admit(
-    window,
-  ).playable
-}
-
-///|
 /// What an admitted input plays: a pattern looping forever, or a song of
 /// tracked sections and whether it repeats.
 pub enum AdmittedMaterial {

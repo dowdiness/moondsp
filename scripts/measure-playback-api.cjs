@@ -6,7 +6,7 @@ const { chromium } = require('@playwright/test');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const lengths = [12, 12, 24, 48, 24, 23, 1, 24, 24, 24, 12, 12];
-const body = 'stack(note("E4 G4 A4").slow(3),note("D5 A4 G4 E5").slow(4).jux(rev),chord("Cmaj9 Am7 Fmaj9 G6").slow(48),note("C2 A1 F2 G2").slow(48),s("bd"),s("hh(5,8)").slow(4).degradeBy(0.12),s("cp(2,4,1)").slow(4))';
+const body = 'stack(note("E4 G4 A4").slow(3),note("D5 A4 G4 E5").slow(4).jux(rev()),chord("Cmaj9 Am7 Fmaj9 G6").slow(48),note("C2 A1 F2 G2").slow(48),s("bd"),s("hh(5,8)").slow(4).degradeBy(0.12),s("cp(2,4,1)").slow(4))';
 const workload = {
   lengths,
   text: 'song(bpm(120),' + lengths.map((length, i) => `section("s${i}",${length},${body})`).concat(lengths.map((_, i) => `part("p${i}","s${i}")`)).join(',') + ')',
@@ -18,11 +18,7 @@ async function measureWorklet(page, scenario = null) {
   if (!response.ok()) throw new Error(`Cannot load actual processor: ${response.status()}`);
   const instrumentation = await fs.readFile(path.join(__dirname, 'measure-playback-worklet.js'), 'utf8');
   const source = await response.text();
-  const controllerUrl = new URL('./playback-controller.js', sourceUrl).href;
-  const observationUrl = new URL('./playback-observations.js', sourceUrl).href;
-  const imported = source
-    .replace('from "./playback-controller.js"', `from ${JSON.stringify(controllerUrl)}`)
-    .replace('from "./playback-observations.js"', `from ${JSON.stringify(observationUrl)}`);
+  const imported = source.replace(/from "\.\/([a-z-]+\.js)"/g, (_, file) => `from "${new URL(file, sourceUrl)}"`);
   if (imported === source || imported.includes('from "./')) throw new Error('Cannot resolve processor imports');
   return page.evaluate(async ({ text, moduleSource, inputs, observe }) => {
     const context = new AudioContext({ sampleRate: 48000 });
@@ -36,7 +32,6 @@ async function measureWorklet(page, scenario = null) {
     const waiters = new Map();
     let nextId = 0;
     let latestStatus = null;
-    let pendingPeak = 0;
     let failure = null;
     const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
     function waitFor(type, id = '') {
@@ -57,11 +52,19 @@ async function measureWorklet(page, scenario = null) {
       for (const waiter of waiters.values()) waiter.reject(error);
       waiters.clear();
     }
+    const { createArena, scoreCompiler } = await import("/score-arena.js");
+    const memory = createArena();
+    const reader = await WebAssembly.compileStreaming(fetch("/score-reader.wasm"));
+    const compiler = await import("/score-compiler.js");
+    let scores;
     async function command(type, data = {}, replyType = 'player-receipt') {
       if (failure) throw failure;
       const id = ++nextId;
       const reply = waitFor(replyType, id);
-      node.port.postMessage({ type, id, ...data });
+      if (replyType === "player-receipt") {
+        const problem = scores.publish(id, 0, type === "restart", data.input);
+        if (problem) throw Error(problem.message);
+      } else node.port.postMessage({ type, id, ...data });
       const result = await reply;
       if (replyType === 'player-receipt' && result.outcome !== 'accepted') {
         throw new Error(result.message);
@@ -87,13 +90,12 @@ async function measureWorklet(page, scenario = null) {
       moduleUrl = URL.createObjectURL(new Blob([moduleSource], { type: 'application/javascript' }));
       await context.audioWorklet.addModule(moduleUrl);
       node = new AudioWorkletNode(context, 'measured-moondsp-scheduler', {
-        processorOptions: { wasmModule, onsetBuffer: onsets?.buffer }, numberOfInputs: 0, outputChannelCount: [2],
+        processorOptions: { wasmModule, memory, reader, onsetBuffer: onsets?.buffer }, numberOfInputs: 0, outputChannelCount: [2],
       });
       node.port.onmessage = ({ data }) => {
         if (data.type === 'error') { fail(new Error(data.message)); return; }
         if (data.type === 'player-status' || data.type === 'player-receipt') {
           latestStatus = data;
-          pendingPeak = Math.max(pendingPeak, data.pendingCount);
         }
         const key = `${data.type}:${data.id ?? ''}`;
         const waiter = waiters.get(key);
@@ -106,23 +108,23 @@ async function measureWorklet(page, scenario = null) {
       node.connect(muted).connect(context.destination);
       await context.resume();
       await ready;
-      const input = inputs ? inputs[0] : JSON.stringify({ schema: 1, kind: 'text', text });
-      await command('player-restart', { input });
-      for (let i = 0; i < 10; i++) await command('player-update', { input });
+      scores = scoreCompiler(memory, compiler);
+      const input = inputs ? inputs[0] : JSON.stringify({ schema: 2, text });
+      await command('restart', { input });
+      for (let i = 0; i < 10; i++) await command('update', { input });
       await delay(300);
       await command('measurement-start', {}, 'measurement-started');
       await delay(1000);
       const baseline = await command('measurement-report', {}, 'measurement-report');
       await command('measurement-start', {}, 'measurement-started');
-      pendingPeak = 0;
       const startStatus = latestStatus;
       let lastUpdateCycle = 0;
       const roundTrips = [];
       for (let i = 0; i < 40; i++) {
         const started = performance.now();
-        const receipt = await command('player-update', {
+        const receipt = await command('update', {
           input: inputs ? inputs[i + 1] : JSON.stringify({
-            schema: 1, kind: 'text', text: i % 2 ? text : text.replace('bpm(120)', 'bpm(121)'),
+            schema: 2, text: i % 2 ? text : text.replace('bpm(120)', 'bpm(121)'),
           }),
         });
         lastUpdateCycle = receipt.cyclePosition;
@@ -131,12 +133,12 @@ async function measureWorklet(page, scenario = null) {
       }
       // Observe adoption through existing status messages, not extra per-block
       // Worklet getters/allocations. Keep both arms for six cycles after the
-      // last update, even if one drains pending changes much earlier.
+      // last update.
       if (inputs) {
         const deadline = performance.now() + 30000;
-        while (latestStatus.pendingCount !== 0 || latestStatus.cyclePosition < lastUpdateCycle + 6) {
+        while (latestStatus.cyclePosition < lastUpdateCycle + 6) {
           if (failure) throw failure;
-          if (performance.now() >= deadline) throw new Error('Material adoption was not observed within 30s');
+          if (performance.now() >= deadline) throw new Error('Playback did not advance within 30s');
           await delay(50);
         }
       }
@@ -151,7 +153,6 @@ async function measureWorklet(page, scenario = null) {
         baseline: summarize(baseline), edited: summarize(edited),
         receipt_roundtrip: stats(roundTrips),
         ...(inputs ? { adoption: {
-          pending_peak_observed: pendingPeak, pending_final: latestStatus.pendingCount,
           start_cycle: startStatus.cyclePosition, last_update_cycle: lastUpdateCycle,
           final_cycle: latestStatus.cyclePosition, post_update_cycles_minimum: 6,
           tempo: latestStatus.tempo,
@@ -198,13 +199,13 @@ async function measureExactWorklet(page, order, onsetObservation = false) {
     const prepared = JSON.parse(authoring.prepare_playback(draft));
     if (!prepared.ok) throw new Error(prepared.message);
     const envelope = JSON.parse(prepared.input);
-    if (envelope.kind !== 'pattern' || envelope.text !== expected ||
-        !Array.isArray(envelope.version) || envelope.version[1] !== i) {
+    if (envelope.schema !== 2 || envelope.text !== expected ||
+        !Array.isArray(envelope.draft.version) || envelope.draft.version[1] !== i) {
       throw new Error('Tracked input did not preserve the expected causal edit sequence');
     }
     wires.tracked.push(prepared.input);
-    wires.text.push(JSON.stringify({ schema: 1, kind: 'text', text: expected }));
-    versions.push(envelope.version);
+    wires.text.push(JSON.stringify({ schema: 2, text: expected }));
+    versions.push(envelope.draft.version);
   }
   const arms = {};
   for (const kind of order) arms[kind] = await measureWorklet(page, {
@@ -228,6 +229,7 @@ async function measureExactWorklet(page, order, onsetObservation = false) {
     const page = await browser.newPage();
     await page.goto(process.argv.slice(2).find(argument => !argument.startsWith('--')) || 'http://127.0.0.1:5181');
     const exactOrigin = process.argv.includes('--exact-origin');
+    await page.route("**/score-compiler.js", route => route.fulfill({ path: path.resolve(__dirname, "../_build/js/release/build/browser_authoring/browser_authoring.js"), contentType: "text/javascript" }));
     const onsetObservation = process.argv.includes('--onset-observation');
     const orderArgument = process.argv.find(argument => argument.startsWith('--order='));
     const order = (orderArgument ? orderArgument.slice('--order='.length).toUpperCase() : 'AB');
@@ -243,26 +245,26 @@ async function measureExactWorklet(page, order, onsetObservation = false) {
         'moonbit:ffi': { make_closure(fn, closure) { return fn.bind(null, closure); } },
       });
       const w = instance.exports;
-      if (!w.sample_store_init(48000) || !w.player_init(128)) throw new Error('graph init failed');
-      const input = JSON.stringify({ schema: 1, kind: 'text', text });
-      function fill() {
-        w.player_clear_input();
-        for (let i = 0; i < input.length; i++) w.player_push_char(input.charCodeAt(i));
-      }
-      function update() {
-        fill();
+      if (!w.init_sample_store(48000) || !w.init_scheduler_graph(128)) throw new Error('graph init failed');
+      const input = JSON.stringify({ schema: 2, text });
+      const { createArena, connectScores, scoreCompiler } = await import("/score-arena.js");
+      const memory = createArena();
+      const reader = await WebAssembly.compileStreaming(fetch("/score-reader.wasm"));
+      const scores = connectScores(memory, reader, w, 48000, 128);
+      const compiler = scoreCompiler(memory, await import("/score-compiler.js"));
+      let id = 0;
+      function measure(restart) {
+        const problem = compiler.publish(++id, 0, restart, input);
+        if (problem) throw Error(problem.message);
         const start = performance.now();
-        if (w.player_update_input() !== 0) throw new Error('update failed');
-        return performance.now() - start;
+        scores.boundary();
+        const elapsed = performance.now() - start;
+        if (compiler.decision() !== "accepted") throw Error("score refused");
+        return elapsed;
       }
-      function restart() {
-        fill();
-        const start = performance.now();
-        if (!w.player_restart_input()) throw new Error('restart failed');
-        return performance.now() - start;
-      }
+      const update = () => measure(false), restart = () => measure(true);
       function render() {
-        if (!w.player_process()) throw new Error('render failed');
+        if (!w.process_scheduler_block()) throw new Error('render failed');
       }
       restart();
       render();

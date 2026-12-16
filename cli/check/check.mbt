@@ -127,8 +127,19 @@ pub fn check(
     Err(diagnostic) =>
       return Refused(Unready(source_problem(text, diagnostic.problem())))
   }
-  let score = @player.Score::from_mini(playable) catch {
-    error => return Refused(OffTempo(error))
+  ignore(
+    @transport.Tempo(playable.bpm()) catch {
+      error => return Refused(OffTempo(error))
+    },
+  )
+  let input = match draft.prepare_playback() {
+    Ok(input) => input
+    Err(diagnostic) =>
+      return Refused(Unready(source_problem(text, diagnostic.problem())))
+  }
+  let cue = player.compile(input) catch {
+    Source(error) => return Refused(Unready(source_problem(text, error)))
+    Refused(error) => return Refused(Uncued(error))
   }
   let warnings = playable
     .warnings()
@@ -136,7 +147,6 @@ pub fn check(
       position: position(text, warning.at()),
       message: warning.message(),
     })
-  let cue = player.cue(score) catch { error => return Refused(Uncued(error)) }
   Accepted({ player, cue, playable, warnings, })
 }
 

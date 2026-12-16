@@ -56,10 +56,7 @@ fn run(args : Array[String]) -> Unit raise {
   guard player.set_gain(BROWSER_INITIAL_LOOP_GAIN) else {
     abort("the browser's initial loop gain is in 0..1")
   }
-  let playable = @mini.PlaybackInput::text(source).playable_within(
-    player.query_window(),
-  )
-  let score = @player.Score::from_mini(playable)
+  let score = player.compile(@mini.PlaybackInput::text(source))
   let frames = if args.length() > 3 {
     let millis = args[3]
     guard (Some(@string.parse_int(millis)) catch { _ => None })
@@ -70,14 +67,17 @@ fn run(args : Array[String]) -> Unit raise {
     }
     @render.Frames(millis_count.to_int64() * RATE.to_int64() / 1000L)
   } else {
-    guard score.end().bind(end_ => player.sample_at(score, end_))
+    guard score
+      .score()
+      .end()
+      .bind(end_ => player.sample_at(score.score(), end_))
       is Some(end_sample) else {
       println("the score does not end: pass a length in milliseconds")
       return
     }
     @render.Frames(end_sample + RATE.to_int64())
   }
-  let samples = @render.render(player.cue(score), frames)
+  let samples = @render.render(score, frames)
   let bytes = @wav.encode_from_float(
     format=PcmI16,
     sample_rate=RATE,

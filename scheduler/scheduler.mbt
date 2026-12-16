@@ -59,7 +59,6 @@ pub struct PatternScheduler {
   priv duck_envelope : @moondsp.DuckEnvelope
   priv duck_trigger_pool : Int32
   priv carried_sourced : Array[@playback.PlaybackSourcedEvent]
-  priv carried_whole : Array[@pattern.TimeSpan]
   priv query_events : Array[@playback.PlaybackSourcedEvent]
   priv note_on_controls : NoteOnControls
   priv ctx : @moondsp.DspContext
@@ -67,6 +66,7 @@ pub struct PatternScheduler {
   priv pools : Array[@moondsp.VoicePool[@control.Control]]
   priv route : (@sound.Sound) -> PoolId
   priv active_notes : @voice_runtime.ActiveNotes
+  priv compiled : CompiledPlayback
   priv playback_state : @playback.PlaybackState
   priv mut onset_observer : ((
     Int64,
@@ -117,9 +117,8 @@ pub fn PatternScheduler::PatternScheduler(
     scratch_duck: ctx.make_buffer(),
     duck_envelope: @moondsp.DuckEnvelope::default(ctx.sample_rate()),
     duck_trigger_pool,
-    carried_sourced: [],
-    carried_whole: [],
-    query_events: [],
+    carried_sourced: Array(capacity=256),
+    query_events: Array(capacity=256),
     note_on_controls: {
       sound: None,
       controls: @pattern.Controls::fixed(@pattern.ControlMap::empty()),
@@ -131,7 +130,8 @@ pub fn PatternScheduler::PatternScheduler(
     pools,
     route,
     active_notes: @voice_runtime.ActiveNotes(),
-    playback_state: @playback.PlaybackState(grid=clock.grid()),
+    compiled: CompiledPlayback(pools, clock, block_frames),
+    playback_state: @playback.PlaybackState(),
     onset_observer: None,
     signal_observer: None,
     following: FollowingVoices(pools),
@@ -253,6 +253,7 @@ fn resolve_held_note(
 /// sample.
 fn resolve_note_release(
   hold : HoldDuration,
+  start : Int64,
   whole : @pattern.TimeSpan,
   span_gate : SpanGate,
   sample_rate_hz : Double,
@@ -260,10 +261,6 @@ fn resolve_note_release(
 ) -> @voice_runtime.NoteRelease? {
   match hold {
     Held(hold_seconds) => {
-      guard @transport.reachable(whole.begin) is Some(begin) else {
-        return None
-      }
-      let start = clock.sample_at(begin)
       let samples = physical_samples(hold_seconds, sample_rate_hz)
       guard start <= 9223372036854775807L - samples else { return None }
       Some(@voice_runtime.NoteRelease::fixed(start + samples))
@@ -276,11 +273,7 @@ fn resolve_note_release(
           guard @transport.reachable(whole.begin) is Some(begin) else {
             return None
           }
-          let end_sample = @voice_runtime.scaled_gate_end(
-            clock.sample_at(begin),
-            raw_end,
-            ratio,
-          )
+          let end_sample = @voice_runtime.scaled_gate_end(start, raw_end, ratio)
           Some(
             @voice_runtime.NoteRelease::scaled(end_sample, begin, end_, ratio),
           )
@@ -327,6 +320,7 @@ fn PatternScheduler::start_note(
   }
   guard resolve_note_release(
       hold,
+      sample,
       whole,
       span_gate,
       self.ctx.sample_rate().hz(),
@@ -511,18 +505,13 @@ fn PatternScheduler::process_block(
     pool.update_follows(num, den)
   }
   self.observe_followed(num, den, sample_begin)
-  for i in 0..<self.carried_sourced.length() {
-    if self.start_note(
-        self.carried_sourced[i],
-        self.carried_whole[i],
-        sample_begin,
-      )
+  for sourced in self.carried_sourced {
+    if self.start_note(sourced, sourced.event().whole.unwrap(), sample_begin)
       is Exhausted {
       return Exhausted
     }
   }
   self.carried_sourced.clear()
-  self.carried_whole.clear()
   let mut cursor = sample_begin
   if sounding is Some(run) {
     let end_pos = self.clock.position()
@@ -545,7 +534,6 @@ fn PatternScheduler::process_block(
       let start = self.clock.sample_at(begin)
       if start == sample_end {
         self.carried_sourced.push(sourced)
-        self.carried_whole.push(whole)
         continue
       }
       cursor = self.render_until(
@@ -620,25 +608,36 @@ fn PatternScheduler::render_snapshot_outputs(
   delay_send : @moondsp.MutStereoView,
 ) -> @transport.ClockStatus {
   self.last_sanitized_count = 0
-  // Stop advancing the musical clock once a finite song has reached its end
-  // and all active notes have finished gating off; only pool releases remain.
-  if self.active_notes.length() == 0 &&
+  // A releasing voice still samples the original score's clock.
+  let packed = @read.current(self.compiled.run) is Some(_) ||
+    self.compiled.end is Some(_) ||
+    self.compiled.stop >= 0L
+  let finished = if packed {
+    @read.current(self.compiled.run) is None && self.compiled.carried == 0
+  } else {
     self.carried_sourced.is_empty() &&
-    self.playback_state.is_finite_song_finished(self.clock) {
+    self.playback_state.is_finite_song_finished(self.clock)
+  }
+  if finished &&
+    self.active_note_count() == 0 &&
+    !self.pools.any(pool => pool.has_followers()) {
     self.render_pools_only(output, reverb_send, delay_send)
     return Completed
   }
-  let sample_begin = self.clock.sample()
-  let pos = self.clock.position()
-  let num = pos.num
-  let den = pos.den
-  let status = match
-    self.clock.advance(self.ctx.block_size().reinterpret_as_uint()) {
-    Exhausted => @transport.ClockStatus::Exhausted
-    Completed =>
-      self.process_block(
-        sample_begin, num, den, output, reverb_send, delay_send,
-      )
+  let status = if packed {
+    self.render_compiled(output, reverb_send, delay_send)
+  } else {
+    let sample_begin = self.clock.sample()
+    let pos = self.clock.position()
+    let num = pos.num
+    let den = pos.den
+    match self.clock.advance(self.ctx.block_size().reinterpret_as_uint()) {
+      Exhausted => @transport.ClockStatus::Exhausted
+      Completed =>
+        self.process_block(
+          sample_begin, num, den, output, reverb_send, delay_send,
+        )
+    }
   }
   let size = self.ctx.block_size()
   if status is Exhausted {
@@ -650,10 +649,10 @@ fn PatternScheduler::render_snapshot_outputs(
       delay_send.fill(0.0)
     }
     self.silence_all_voices()
+    self.compiled.reset()
     self.duck_envelope.reset()
     self.active_notes.clear()
     self.carried_sourced.clear()
-    self.carried_whole.clear()
     self.query_events.clear()
     self.last_sanitized_count = 0
   } else {

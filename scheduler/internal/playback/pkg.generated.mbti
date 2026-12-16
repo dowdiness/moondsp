@@ -49,7 +49,7 @@ pub fn PlaybackSourcedEvent::source(Self) -> @pattern.EventWithOrigin[@score.Sco
 pub struct PlaybackState {
   // private fields
 }
-pub fn PlaybackState::PlaybackState(grid~ : @transport.TickGrid) -> Self
+pub fn PlaybackState::PlaybackState() -> Self
 pub fn PlaybackState::commit_pending(Self, Int64, Int64) -> Unit
 pub fn PlaybackState::continues_as(Self, PlaybackSnapshot) -> Bool
 pub fn PlaybackState::finite_end(Self) -> @time.Rational?
@@ -57,11 +57,9 @@ pub fn PlaybackState::has_pending(Self) -> Bool
 pub fn PlaybackState::install_acceptance(Self, AcceptedRun) -> Unit
 pub fn PlaybackState::is_finite_song_finished(Self, @transport.Clock) -> Bool
 pub fn PlaybackState::latest(Self) -> PlaybackSnapshot?
-pub fn PlaybackState::pending_entry_count(Self) -> Int32
-pub fn PlaybackState::prepare_acceptance(Self, PlaybackSnapshot, @time.Rational, material_limit~ : Int32) -> AcceptedRun?
+pub fn PlaybackState::prepare_acceptance(Self, PlaybackSnapshot, @time.Rational) -> AcceptedRun
 pub fn PlaybackState::queue(Self, PlaybackSnapshot) -> Unit
 pub fn PlaybackState::reset(Self) -> Unit
-pub fn PlaybackState::skipped_entry_count(Self) -> Int32
 pub fn PlaybackState::sounding_at(Self, Int64, Int64) -> PlaybackRun?
 
 // Type aliases

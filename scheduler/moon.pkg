@@ -1,7 +1,10 @@
 import {
+  "dowdiness/moondsp/internal/port",
+  "dowdiness/moondsp/internal/score_program/session",
   "dowdiness/moondsp",
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/identity",
+  "dowdiness/moondsp/internal/score_program/read",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/score/sound",
@@ -11,6 +14,7 @@ import {
   "dowdiness/moondsp/scheduler/internal/playback",
   "dowdiness/moondsp/transport",
   "dowdiness/moondsp/scheduler/internal/voice_runtime",
+  "moonbitlang/core/double",
   "moonbitlang/core/debug",
   "moonbitlang/core/bench",
 }

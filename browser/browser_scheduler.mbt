@@ -16,65 +16,109 @@ pub extend PlaybackMode with Eq::{not_equal, equal}
 pub extend PlaybackMode with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-#export_name("player_init")
-pub fn player_init(block_size : Int32) -> Bool {
-  @playback_host.player_init_with_sounds(block_size, @sounds.standard())
+#cfg(target="wasm-gc")
+#export_name("warm_up")
+pub fn warm_up() -> Unit {
+  @playback_host.warm_up(@sounds.standard())
 }
 
 ///|
-#export_name("player_left_sample")
-pub fn player_left_sample(index : Int32) -> Double {
-  @playback_host.player_left_sample(index)
+#export_name("init_scheduler_graph")
+pub fn init_scheduler_graph(block_size : Int32) -> Bool {
+  @playback_host.init_scheduler_graph_with_sounds(
+    block_size,
+    @sounds.standard(),
+  )
 }
 
 ///|
-#export_name("player_right_sample")
-pub fn player_right_sample(index : Int32) -> Double {
-  @playback_host.player_right_sample(index)
+#export_name("scheduler_left_sample")
+pub fn scheduler_left_sample(index : Int32) -> Double {
+  @playback_host.scheduler_left_sample(index)
 }
 
 ///|
-#export_name("player_process")
-pub fn player_process() -> Bool {
-  @playback_host.player_process()
+#export_name("scheduler_right_sample")
+pub fn scheduler_right_sample(index : Int32) -> Double {
+  @playback_host.scheduler_right_sample(index)
 }
 
 ///|
-#export_name("player_clear_input")
-pub fn player_clear_input() -> Unit {
-  @playback_host.player_clear_input()
+#export_name("process_scheduler_block")
+pub fn process_scheduler_block() -> Bool {
+  @playback_host.process_scheduler_block()
 }
 
 ///|
-#export_name("player_push_char")
-pub fn player_push_char(code : Int32) -> Unit {
-  @playback_host.player_push_char(code)
+#export_name("clear_sample_name")
+pub fn clear_sample_name() -> Unit {
+  @playback_host.clear_sample_name()
 }
 
 ///|
-/// Compile staged input and live-replace the running score.
-/// Returns 0 on accept, 1 on rejection, or 2 when a restart is required.
-#export_name("player_update_input")
-pub fn player_update_input() -> Int32 {
-  @playback_host.player_update_input()
+#export_name("push_sample_char")
+pub fn push_sample_char(code : Int32) -> Unit {
+  @playback_host.push_sample_char(code)
 }
 
 ///|
-/// Compile staged input and restart playback with it.
-#export_name("player_restart_input")
-pub fn player_restart_input() -> Bool {
-  @playback_host.player_restart_input()
+#cfg(target="wasm-gc")
+#export_name("connect_scores")
+pub fn connect_scores(read : FuncRef[(Int32) -> Int32]) -> Unit {
+  @playback_host.connect_scores(i => read(i))
+}
+
+///|
+#export_name("pools")
+pub fn pools() -> Int32 {
+  @playback_host.scores().pools()
+}
+
+///|
+#export_name("key_mask")
+pub fn key_mask(i : Int32) -> UInt32 {
+  @playback_host.scores().key_mask(i)
+}
+
+///|
+#export_name("decide")
+pub fn decide(
+  slot : Int32,
+  expired : Bool,
+  restart : Bool,
+) -> @playback_host.Publication {
+  @playback_host.decide(slot, expired, restart)
+}
+
+///|
+#export_name("base")
+pub fn base() -> Int32 {
+  @playback_host.scores().base()
+}
+
+///|
+#export_name("grant")
+pub fn grant() -> Int32 {
+  @playback_host.scores().grant()
+}
+
+///|
+#export_name("stop_run")
+pub fn stop_run() -> Unit {
+  @playback_host.scores().stop()
+  @playback_host.player_onset_clear()
+  @playback_host.player_signal_clear()
 }
 
 ///|
 #export_name("player_play")
-pub fn player_play() -> Bool {
+pub fn player_play() -> Int32 {
   @playback_host.player_play()
 }
 
 ///|
 #export_name("player_pause")
-pub fn player_pause() -> Bool {
+pub fn player_pause() -> Int32 {
   @playback_host.player_pause()
 }
 
@@ -105,21 +149,9 @@ pub fn player_mode() -> PlaybackMode {
 /// continuity. Ended retains the completed run's endpoint across source updates.
 /// Returns zero before initialization and in Empty, Ready, or Fault; use
 /// `player_state` to distinguish these from the beginning of a performance.
-#export_name("player_cycle_position")
-pub fn player_cycle_position() -> Double {
-  @playback_host.player_cycle_position()
-}
-
-///|
-#export_name("player_pending_count")
-pub fn player_pending_count() -> Int32 {
-  @playback_host.player_pending_count()
-}
-
-///|
-#export_name("player_skipped_count")
-pub fn player_skipped_count() -> Int32 {
-  @playback_host.player_skipped_count()
+#export_name("scheduler_cycle_position")
+pub fn scheduler_cycle_position() -> Double {
+  @playback_host.scheduler_cycle_position()
 }
 
 ///|
@@ -129,35 +161,48 @@ pub fn player_rejected_count() -> Int32 {
 }
 
 ///|
-#export_name("player_error_length")
-pub fn player_error_length() -> Int32 {
-  @playback_host.player_error_length()
+#export_name("get_playback_error")
+pub fn get_playback_error() -> String {
+  @playback_host.get_playback_error()
 }
 
 ///|
-#export_name("player_error_char")
-pub fn player_error_char(i : Int32) -> Int32 {
-  @playback_host.player_error_char(i)
+#export_name("get_playback_error_length")
+pub fn get_playback_error_length() -> Int32 {
+  @playback_host.get_playback_error_length()
+}
+
+///|
+#export_name("get_playback_error_char")
+pub fn get_playback_error_char(i : Int32) -> Int32 {
+  @playback_host.get_playback_error_char(i)
+}
+
+///|
+/// Return 0 after an accepted tempo change, or 1 with a playback diagnostic.
+#export_name("set_scheduler_bpm")
+pub fn set_scheduler_bpm(bpm : Double) -> Int32 {
+  @playback_host.set_scheduler_bpm(bpm)
 }
 
 ///|
 /// Set the player's output gain and return true when it lies in 0..1 and the
 /// player is initialized; otherwise keep the gain and return false.
-#export_name("player_set_gain")
-pub fn player_set_gain(gain : Double) -> Bool {
-  @playback_host.player_set_gain(gain)
+#export_name("set_scheduler_gain")
+pub fn set_scheduler_gain(gain : Double) -> Bool {
+  @playback_host.set_scheduler_gain(gain)
 }
 
 ///|
-#export_name("player_bpm")
-pub fn player_bpm() -> Double {
-  @playback_host.player_bpm()
+#export_name("scheduler_bpm")
+pub fn scheduler_bpm() -> Double {
+  @playback_host.scheduler_bpm()
 }
 
 ///|
-#export_name("player_sample_position")
-pub fn player_sample_position() -> Double {
-  @playback_host.player_sample_position()
+#export_name("scheduler_sample_position")
+pub fn scheduler_sample_position() -> Double {
+  @playback_host.scheduler_sample_position()
 }
 
 ///|
@@ -195,9 +240,9 @@ pub fn player_onset_dropped() -> Double {
 ///|
 /// Make the sample store, 32 MiB, with the bank's generated samples. Call it
 /// before the first `process()`: it takes 15–20 ms (ADR-0026 Decision 6).
-#export_name("sample_store_init")
-pub fn sample_store_init(sample_rate : Double) -> Bool {
-  @playback_host.sample_store_init(sample_rate, (store, rate) => {
+#export_name("init_sample_store")
+pub fn init_sample_store(sample_rate : Double) -> Bool {
+  @playback_host.init_sample_store(sample_rate, (store, rate) => {
     @sounds.load_generated(store, rate)
   })
 }

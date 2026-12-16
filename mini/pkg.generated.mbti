@@ -308,7 +308,6 @@ pub struct PlaybackInput {
 pub fn PlaybackInput::decode_wire(String, catalog? : @sound.Catalog) -> Result[Self, String]
 pub fn PlaybackInput::encode_wire(Self) -> String
 pub fn PlaybackInput::lower(Self) -> CompiledMaterial raise SourceProblem
-pub fn PlaybackInput::playable_within(Self, @pattern.QueryWindow) -> Playable raise SourceProblem
 pub fn PlaybackInput::text(String, catalog? : @sound.Catalog) -> Self raise DraftEditError
 
 pub enum Position {

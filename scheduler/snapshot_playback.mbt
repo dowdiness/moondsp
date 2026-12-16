@@ -20,19 +20,3 @@ pub fn PatternScheduler::accept_playback_snapshot(
   let pos = self.clock.position()
   self.playback_state.commit_pending(pos.num, pos.den)
 }
-
-///|
-/// Accepted material changes still waiting for a reserved entry boundary.
-pub fn PatternScheduler::pending_material_change_count(
-  self : PatternScheduler,
-) -> Int32 {
-  self.playback_state.pending_entry_count()
-}
-
-///|
-/// Accepted finite material changes that cannot enter during this Play.
-pub fn PatternScheduler::skipped_material_change_count(
-  self : PatternScheduler,
-) -> Int32 {
-  self.playback_state.skipped_entry_count()
-}

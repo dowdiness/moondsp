@@ -92,26 +92,17 @@ fn is_wire_safe(value : Int64) -> Bool {
 ///|
 /// Encode the onset of `source` at `sample`. A missing frame is serial 0
 /// with start -1, and a drum hit has no pitch, which is NaN.
-fn record_onset(
-  sample : Int64,
-  source : @pattern.EventWithOrigin[@score.ScoreEvent],
-) -> Unit {
-  let origin = source.origin()
-  let epoch = origin.atom().epoch()
-  let frame_fits = match source.source_frame() {
-    Some(frame) => frame.epoch() == epoch && is_wire_safe(frame.serial())
-    None => true
-  }
+fn record_onset(sample : Int64, source : @player.Onset) -> Unit {
   let rows = onset_wire.rows
   let base = onset_wire.next_base()
   guard is_wire_safe(sample) &&
-    is_wire_safe(epoch.serial()) &&
-    is_wire_safe(origin.atom().serial()) &&
-    frame_fits else {
+    is_wire_safe(source.epoch()) &&
+    is_wire_safe(source.atom()) &&
+    is_wire_safe(source.frame()) else {
     onset_wire.dropped += 1
     return
   }
-  let bindings = origin.write_binding_serials(
+  let bindings = source.write_binding_serials(
     rows,
     base + 7,
     ONSET_MAX_BINDINGS,
@@ -121,22 +112,15 @@ fn record_onset(
     return
   }
   rows[base] = sample.to_double()
-  rows[base + 1] = epoch.serial().to_double()
-  rows[base + 2] = origin.atom().serial().to_double()
-  match source.source_frame() {
-    Some(frame) => {
-      rows[base + 3] = frame.serial().to_double()
-      rows[base + 4] = source.source_start()
-    }
-    None => {
-      rows[base + 3] = 0.0
-      rows[base + 4] = -1.0
-    }
+  rows[base + 1] = source.epoch().to_double()
+  rows[base + 2] = source.atom().to_double()
+  rows[base + 3] = source.frame().to_double()
+  rows[base + 4] = if source.frame() == 0L {
+    -1.0
+  } else {
+    source.source_start()
   }
-  rows[base + 5] = match source.event().value.sound {
-    Note(_, pitch~) | Play(_, pitch~) => pitch
-    Hit(_) => @double.not_a_number
-  }
+  rows[base + 5] = source.pitch()
   rows[base + 6] = bindings.to_double()
   onset_wire.commit()
 }

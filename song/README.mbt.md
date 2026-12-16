@@ -23,7 +23,7 @@ between pattern queries and the scheduler:
 ```
 
 - **Upstream consumers**: [`mini/`](../mini/) builds a `Song` from song
-  notation (`parse_song`, `playable_within`); the scheduler and player
+  notation (`parse_song`, `Draft::check_playback_within`); the scheduler and player
   play it.
 - **Downstream dependencies**: [`time/`](../time/) provides `Rational`; [`pattern/`](../pattern/) provides `Pat`,
   `TimeSpan`, and `Placement`; [`identity/`](../identity/)

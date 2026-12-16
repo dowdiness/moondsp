@@ -6,6 +6,7 @@ import {
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph",
   "dowdiness/moondsp/identity",
+  "dowdiness/moondsp/internal/port",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/scheduler",
@@ -26,10 +27,15 @@ pub fn shape_voice_chain(@graph.PatchBuilder[@control.Control], @graph.Signal[@c
 pub suberror AdmissionError {
   Unfit(@scheduler.FitError)
   TooManyMaterials
-  CompiledForShorterBlocks
   IncompatibleCatalog
 }
 pub fn AdmissionError::message(Self) -> String
+
+pub(all) suberror CompileError {
+  Source(@mini.SourceProblem)
+  Refused(AdmissionError)
+}
+pub fn CompileError::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub suberror PlayError {
@@ -41,7 +47,7 @@ pub fn PlayError::message(Self) -> String
 #derive(Eq, @debug.Debug)
 pub suberror ReplaceError {
   RestartRequired
-  TooManyRetainedMaterials
+  EvaluationLimit
   Faulted(FaultReason)
 }
 pub fn ReplaceError::message(Self) -> String
@@ -77,13 +83,19 @@ pub suberror VoicePatchError {
 pub fn VoicePatchError::message(Self) -> String
 
 // Types and methods
+pub struct Content {
+  // private fields
+}
+pub fn[O : @scheduler.PlaybackOrigin] Content::pattern(@pattern.LoopingPattern[@score.ScoreEvent, O], tempo~ : @transport.Tempo) -> Self
+pub fn[C : @scheduler.PlaybackSongContent] Content::song(@song.Song[C], tempo~ : @transport.Tempo, repeat? : Bool) -> Self
+
 pub struct Cue {
   // private fields
 }
 pub fn Cue::replace(Self) -> Unit raise ReplaceError
 pub fn Cue::score(Self) -> Score
-pub fn Cue::start(Self) -> Performance raise StartError
-pub fn Cue::start_skipping_leading_silence(Self, max_skip_frames~ : UInt32) -> (Performance, Int64) raise StartError
+pub fn Cue::start(Self) -> Player raise StartError
+pub fn Cue::start_skipping_leading_silence(Self, max_skip_frames~ : UInt32) -> (Player, Int64) raise StartError
 
 #derive(Eq, @debug.Debug)
 pub enum FaultReason {
@@ -107,13 +119,6 @@ pub(all) struct NoteVoice {
 }
 pub fn NoteVoice::to_patch(Self) -> VoicePatch raise VoicePatchError
 
-pub struct Performance {
-  // private fields
-}
-pub fn Performance::block_size(Self) -> Int32
-pub fn Performance::output(Self) -> @dsp.StereoView
-pub fn Performance::process(Self) -> FaultReason?
-
 #derive(Eq, @debug.Debug)
 pub enum PlayState {
   Empty
@@ -134,15 +139,15 @@ pub fn Player::Player(@dsp.DspContext, Sounds, catalog? : &@sound.CatalogReader)
 pub fn Player::block_size(Self) -> Int32
 pub fn Player::bpm(Self) -> Double
 pub fn Player::catalog(Self) -> @sound.Catalog
-pub fn Player::cue(Self, Score) -> Cue raise AdmissionError
+pub fn Player::compile(Self, @mini.PlaybackInput) -> Cue raise CompileError
+pub fn Player::cue(Self, Content) -> Cue raise AdmissionError
 pub fn Player::cycle_position(Self) -> Double
 pub fn Player::last_sanitized_count(Self) -> Int32
 pub fn Player::mode(Self) -> ScoreKind?
-pub fn Player::observe_onsets(Self, ((Int64, @pattern.EventWithOrigin[@score.ScoreEvent]) -> Unit)?) -> Unit
+pub fn Player::observe_onsets(Self, ((Int64, @scheduler.Onset) -> Unit)?) -> Unit
 pub fn Player::observe_signals(Self, ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?) -> Unit
 pub fn Player::output(Self) -> @dsp.StereoView
 pub fn Player::pause(Self) -> Unit raise PlayError
-pub fn Player::pending_materials(Self) -> Int32
 pub fn Player::play(Self) -> Unit raise PlayError
 pub fn Player::process(Self) -> FaultReason?
 pub fn Player::query_window(Self) -> @pattern.QueryWindow
@@ -152,8 +157,8 @@ pub fn Player::sample_at(Self, Score, @time.Rational) -> Int64?
 pub fn Player::sample_position(Self) -> Double
 pub fn Player::set_gain(Self, Double) -> Bool
 pub fn Player::set_tempo(Self, @transport.Tempo) -> Unit raise @scheduler.FitError
-pub fn Player::skipped_materials(Self) -> Int32
 pub fn Player::state(Self) -> PlayState
+pub fn Player::transport(Self, playing~ : Bool) -> PlayError?
 
 pub(all) struct SamplerVoice {
   attack : Double
@@ -173,12 +178,20 @@ pub struct Score {
 pub fn Score::bpm(Self) -> Double
 pub fn Score::delay(Self) -> @mini.DelayConfig
 pub fn Score::end(Self) -> @time.Rational?
-pub fn Score::from_mini(@mini.Playable) -> Self raise @transport.TempoOutOfRange
 pub fn Score::kind(Self) -> ScoreKind
 pub fn Score::master(Self) -> @mini.MasterConfig
-pub fn[O : @scheduler.PlaybackOrigin] Score::pattern(@pattern.LoopingPattern[@score.ScoreEvent, O], tempo~ : @transport.Tempo) -> Self
-pub fn[C : @scheduler.PlaybackSongContent] Score::song(@song.Song[C], tempo~ : @transport.Tempo, repeat? : Bool) -> Self
 pub fn Score::tempo(Self) -> @transport.Tempo
+
+pub struct ScoreChannel {
+  // private fields
+}
+pub fn ScoreChannel::ScoreChannel(@port.Key, Player, (Int32) -> Int32) -> Self
+pub fn ScoreChannel::base(Self) -> Int32
+pub fn ScoreChannel::decide(Self, Int32, Bool, Bool) -> @port.Publication
+pub fn ScoreChannel::grant(Self) -> Int32
+pub fn ScoreChannel::key_mask(Self, Int32) -> UInt32
+pub fn ScoreChannel::pools(Self) -> Int32
+pub fn ScoreChannel::stop(Self) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub enum ScoreKind {
@@ -207,5 +220,7 @@ pub fn VoicePatch::voices(Self) -> Int32
 
 // Type aliases
 pub using @scheduler {type FitError}
+
+pub using @scheduler {type Onset}
 
 // Traits

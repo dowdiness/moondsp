@@ -7,10 +7,25 @@
 package "dowdiness/moondsp/browser"
 
 import {
+  "dowdiness/moondsp/internal/port",
   "moonbitlang/core/debug",
 }
 
 // Values
+pub fn base() -> Int32
+
+pub fn clear_sample_name() -> Unit
+
+pub fn decide(Int32, Bool, Bool) -> @port.Publication
+
+pub fn get_playback_error() -> String
+
+pub fn get_playback_error_char(Int32) -> Int32
+
+pub fn get_playback_error_length() -> Int32
+
+pub fn grant() -> Int32
+
 pub fn graph_host_begin_update() -> Unit
 
 pub fn graph_host_bindings_char(Int32) -> Int32
@@ -45,19 +60,11 @@ pub fn graph_host_sample(Int32) -> Double
 
 pub fn graph_host_update(Int32) -> Bool
 
-pub fn player_bpm() -> Double
+pub fn init_sample_store(Double) -> Bool
 
-pub fn player_clear_input() -> Unit
+pub fn init_scheduler_graph(Int32) -> Bool
 
-pub fn player_cycle_position() -> Double
-
-pub fn player_error_char(Int32) -> Int32
-
-pub fn player_error_length() -> Int32
-
-pub fn player_init(Int32) -> Bool
-
-pub fn player_left_sample(Int32) -> Double
+pub fn key_mask(Int32) -> UInt32
 
 pub fn player_mode() -> PlaybackMode
 
@@ -71,25 +78,11 @@ pub fn player_onset_enable(Int32) -> Unit
 
 pub fn player_onset_field(Int32, Int32) -> Double
 
-pub fn player_pause() -> Bool
+pub fn player_pause() -> Int32
 
-pub fn player_pending_count() -> Int32
-
-pub fn player_play() -> Bool
-
-pub fn player_process() -> Bool
-
-pub fn player_push_char(Int32) -> Unit
+pub fn player_play() -> Int32
 
 pub fn player_rejected_count() -> Int32
-
-pub fn player_restart_input() -> Bool
-
-pub fn player_right_sample(Int32) -> Double
-
-pub fn player_sample_position() -> Double
-
-pub fn player_set_gain(Double) -> Bool
 
 pub fn player_signal_clear() -> Unit
 
@@ -101,11 +94,13 @@ pub fn player_signal_enable(Int32) -> Unit
 
 pub fn player_signal_field(Int32, Int32) -> Double
 
-pub fn player_skipped_count() -> Int32
-
 pub fn player_state() -> Int32
 
-pub fn player_update_input() -> Int32
+pub fn pools() -> Int32
+
+pub fn process_scheduler_block() -> Bool
+
+pub fn push_sample_char(Int32) -> Unit
 
 pub fn sample_bank_capacity() -> Int32
 
@@ -129,7 +124,21 @@ pub fn sample_loaded(Int32) -> Bool
 
 pub fn sample_reserve(Int32, Int32, Int32) -> Int32
 
-pub fn sample_store_init(Double) -> Bool
+pub fn scheduler_bpm() -> Double
+
+pub fn scheduler_cycle_position() -> Double
+
+pub fn scheduler_left_sample(Int32) -> Double
+
+pub fn scheduler_right_sample(Int32) -> Double
+
+pub fn scheduler_sample_position() -> Double
+
+pub fn set_scheduler_bpm(Double) -> Int32
+
+pub fn set_scheduler_gain(Double) -> Bool
+
+pub fn stop_run() -> Unit
 
 // Errors
 
@@ -149,6 +158,14 @@ pub fn PlaybackMode::to_repr(Self) -> @debug.Repr
 // Traits
 
 ## browser #export_name exports
+base
+clear_sample_name
+connect_scores
+decide
+get_playback_error
+get_playback_error_char
+get_playback_error_length
+grant
 graph_host_begin_update
 graph_host_bindings_char
 graph_host_bindings_length
@@ -166,13 +183,9 @@ graph_host_push_char
 graph_host_push_update
 graph_host_sample
 graph_host_update
-player_bpm
-player_clear_input
-player_cycle_position
-player_error_char
-player_error_length
-player_init
-player_left_sample
+init_sample_store
+init_scheduler_graph
+key_mask
 player_mode
 player_onset_clear
 player_onset_count
@@ -180,23 +193,17 @@ player_onset_dropped
 player_onset_enable
 player_onset_field
 player_pause
-player_pending_count
 player_play
-player_process
-player_push_char
 player_rejected_count
-player_restart_input
-player_right_sample
-player_sample_position
-player_set_gain
 player_signal_clear
 player_signal_count
 player_signal_dropped
 player_signal_enable
 player_signal_field
-player_skipped_count
 player_state
-player_update_input
+pools
+process_scheduler_block
+push_sample_char
 sample_bank_capacity
 sample_bank_count
 sample_bank_name_char
@@ -208,4 +215,12 @@ sample_load_begin
 sample_load_commit
 sample_loaded
 sample_reserve
-sample_store_init
+scheduler_bpm
+scheduler_cycle_position
+scheduler_left_sample
+scheduler_right_sample
+scheduler_sample_position
+set_scheduler_bpm
+set_scheduler_gain
+stop_run
+warm_up

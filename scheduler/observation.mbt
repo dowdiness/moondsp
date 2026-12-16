@@ -62,6 +62,11 @@ pub fn PatternScheduler::observe_signals(
   self.signal_observer = observer
   if observer is None {
     self.following.forget_all()
+    for slots in self.compiled.voices {
+      for row in slots {
+        row.observing = false
+      }
+    }
   }
 }
 

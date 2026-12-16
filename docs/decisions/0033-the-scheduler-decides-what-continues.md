@@ -1,5 +1,7 @@
 # ADR-0033: The scheduler decides whether a song can replace the playing one
 
+> **Partly superseded:** [The Player contract](../technical-reference.md#browser-player-ownership-and-source-updates) retains arrangement compatibility. The compiler compares immutable programs; the Player decides at the cut. New material in a continuing occurrence contributes all future starts immediately. There is no skipped-material state.
+
 - **Status:** Accepted
 - **Date:** 2026-11-28
 - **Refines:** [ADR-0030](0030-players-accept-scores.md) (what `update` refuses)

@@ -45,10 +45,11 @@ class EnergyProcessor extends MoonDspSchedulerProcessor {
     super(options);
     this.energy = 0;
     this.blocks = -1;
-    const handle = this.port.onmessage;
-    this.port.onmessage = event => {
-      if (event.data?.type === 'measure') { this.energy = 0; this.blocks = event.data.blocks; this.total = event.data.blocks; this.head = 0; return; }
-      handle(event);
+    const report = this.reportScore;
+    this.reportScore = (id, code, run) => {
+      this.energy = this.head = 0;
+      this.blocks = this.total = Math.round(1.5 * sampleRate / 128);
+      report(id, code, run);
     };
   }
   process(inputs, outputs, parameters) {
@@ -69,6 +70,9 @@ registerProcessor('energy-moondsp-scheduler', EnergyProcessor);
 `;
 
 const server = http.createServer((req, res) => {
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+  res.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
+  if (req.url === "/score-compiler.js") { res.writeHead(200, { "content-type": "text/javascript" }).end(fs.readFileSync(path.join(root, "../src/generated/authoring.js"))); return; }
   const name = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (name === '/') { res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html>'); return; }
   const file = name === '/sample-bank.js' ? path.join(web, 'sample-bank.js') : path.join(root, name);
@@ -107,11 +111,15 @@ server.listen(0, '127.0.0.1', async () => {
         .replace(/from "\.\/([a-z-]+\.js)"/g, (_, file) => `from "${base}/${file}"`);
       const url = URL.createObjectURL(new Blob([source + subclass], { type: 'text/javascript' }));
       const { sendSampleBank } = await import('/sample-bank.js');
+      const { createArena, scoreCompiler } = await import("/score-arena.js");
+      const memory = createArena();
+      const reader = await WebAssembly.compileStreaming(fetch("/score-reader.wasm"));
+      const compiler = await import("/score-compiler.js");
       const wasmModule = await WebAssembly.compile(await (await fetch('/moonbit_dsp.wasm')).arrayBuffer());
       const ctx = new AudioContext({ sampleRate: 48000 });
       await ctx.audioWorklet.addModule(url);
       const node = new AudioWorkletNode(ctx, 'energy-moondsp-scheduler', {
-        numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { wasmModule },
+        numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { memory, reader, wasmModule },
       });
       const waiters = [];
       const statuses = [];
@@ -132,6 +140,7 @@ server.listen(0, '127.0.0.1', async () => {
       node.connect(ctx.destination);
       await ctx.resume();
       await ready;
+      const writer = scoreCompiler(memory, compiler);
       const loaded = wait(d => d.type === 'sample-status' && d.loading.length === 0);
       await sendSampleBank(ctx, node.port, recordings);
       await loaded;
@@ -140,19 +149,16 @@ server.listen(0, '127.0.0.1', async () => {
       let id = 0;
       for (const [label, text] of scores) {
         const wire = wires[text];
-        // A restart starts playing at cycle 0 in the block that handles it.
-        // Arm the window first, in message order on the audio thread, so it
-        // holds the first onset however long the receipt takes to return.
-        node.port.postMessage({ type: 'measure', blocks: Math.round(1.5 * 48000 / 128) });
         const measured = wait(d => d.type === 'energy');
-        node.port.postMessage({ type: 'player-restart', id: ++id, input: wire });
+        const problem = writer.publish(++id, 0, true, wire);
+        if (problem) throw Error(problem.message);
         const receipt = await wait(d => d.type === 'player-receipt' && d.id === id);
         if (receipt.outcome !== 'accepted') throw new Error(`${label}: ${receipt.message}`);
         if (receipt.state !== 'Playing') throw new Error(`${label}: restart left the player ${receipt.state}`);
         const result = await measured;
         energies[label] = result.energy;
         heads[label] = result.head;
-        node.port.postMessage({ type: 'player-pause', id: ++id });
+        node.port.postMessage({ type: "player-pause", run: 0, id: ++id });
         await wait(d => d.type === 'player-receipt' && d.id === id);
       }
       await ctx.close();

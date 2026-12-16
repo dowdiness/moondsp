@@ -38,7 +38,7 @@ pub fn RenderError::message(self : RenderError) -> String {
 
 ///|
 priv struct PcmRender {
-  player : @player.Performance
+  player : @player.Player
   samples : FixedArray[Float]
   mut start : Int32
 }

@@ -45,14 +45,12 @@ fn raised(f : () -> Unit raise) -> Error? {
 /// restart or update.
 fn submit(player : Player, text : String, restart~ : Bool = true) -> Error? {
   raised(() => {
-    let score = Score::from_mini(
-      @mini.PlaybackInput::text(text).playable_within(player.query_window()),
-    )
-    compiled[text] = score
+    let score = player.compile(@mini.PlaybackInput::text(text))
+    compiled[text] = score.score()
     if restart {
-      ignore(player.cue(score).start())
+      ignore(score.start())
     } else {
-      player.cue(score).replace()
+      score.replace()
     }
   })
 }
@@ -65,7 +63,7 @@ let compiled : Map[String, Score] = Map([])
 ///|
 /// The player holds the score `text` compiled to last.
 fn assert_accepted(player : Player, text : String) -> Unit raise {
-  guard player.session.score() is Some(accepted) &&
+  guard player.score() is Some(accepted) &&
     compiled.get(text) is Some(score) &&
     physical_equal(accepted, score) else {
     fail("expected the accepted score to be \{text}")

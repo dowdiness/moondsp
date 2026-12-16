@@ -8,10 +8,7 @@ let expected_state : Ref[@player.PlayState?] = Ref(None)
 let observed : Ref[Int32] = Ref(0)
 
 ///|
-fn count_onset(
-  _sample : Int64,
-  _event : @pattern.EventWithOrigin[@score.ScoreEvent],
-) -> Unit {
+fn count_onset(_sample : Int64, _event : @player.Onset) -> Unit {
   observed.val += 1
 }
 
@@ -71,16 +68,14 @@ fn prepare(
 }
 
 ///|
-fn score(player : @player.Player, source : String) -> @player.Score raise {
-  @player.Score::from_mini(
-    @mini.PlaybackInput::text(source).playable_within(player.query_window()),
-  )
+fn score(player : @player.Player, source : String) -> @player.Cue raise {
+  player.compile(@mini.PlaybackInput::text(source))
 }
 
 ///|
 #export_name("prepare_silent_pattern")
 pub fn prepare_silent_pattern() -> Unit {
-  prepare(player => ignore(player.cue(score(player, "s(\"~\")")).start()), state => {
+  prepare(player => ignore(score(player, "s(\"~\")").start()), state => {
     state is Playing
   })
 }
@@ -91,13 +86,9 @@ pub fn prepare_ended_song() -> Unit {
   prepare(
     player => {
       ignore(
-        player
-        .cue(
-          score(
-            player, "song(bpm(240),section(\"a\",1/4,note(\"60\").release(0.01)),part(\"a1\",\"a\"))",
-          ),
-        )
-        .start(),
+        score(
+          player, "song(bpm(240),section(\"a\",1/4,note(\"60\").release(0.01)),part(\"a1\",\"a\"))",
+        ).start(),
       )
       while player.state() is Playing {
         guard player.process() is None else { abort("song fault") }
@@ -112,20 +103,15 @@ pub fn prepare_ended_song() -> Unit {
 /// A finite song whose single note has a 10-second release tail following a
 /// time-transformed (`Mapped`) LPF bus signal and a triangle pan signal.
 /// After the song reaches `Ended`, no pattern queries run, while every block
-/// still evaluates `BusSignal::eval` in both `update_follows` and
-/// `observe_followed`. Must construct nothing.
+/// samples each live follower once for both DSP and observation.
 #export_name("prepare_signal_tail")
 pub fn prepare_signal_tail() -> Unit {
   prepare(
     player => {
       ignore(
-        player
-        .cue(
-          score(
-            player, "song(bpm(240),section(\"a\",1/4,note(\"60\").lpf(saw.range(200,4000).slow(4)).pan(tri).release(10)),part(\"a1\",\"a\"))",
-          ),
-        )
-        .start(),
+        score(
+          player, "song(bpm(240),section(\"a\",1/4,note(\"60\").lpf(saw.range(200,4000).slow(4)).pan(tri).release(10)),part(\"a1\",\"a\"))",
+        ).start(),
       )
       while player.state() is Playing {
         guard player.process() is None else { abort("song fault") }
@@ -147,7 +133,7 @@ pub fn prepare_empty() -> Unit {
 pub fn prepare_paused() -> Unit {
   prepare(
     player => {
-      ignore(player.cue(score(player, "note(\"60 64\").release(1)")).start())
+      ignore(score(player, "note(\"60 64\").release(1)").start())
       for _ in 0..<100 {
         guard player.process() is None else { abort("pattern fault") }
       }
@@ -164,7 +150,7 @@ pub fn prepare_active_pattern(observe : Int32) -> Unit {
     #|bpm(240); $: note("C2*8 E2 G2*3").s("bass")
     #|$: s("bd*4 sd hh*8")
   prepare(
-    player => ignore(player.cue(score(player, source)).start()),
+    player => ignore(score(player, source).start()),
     state => state is Playing,
     warm_up=375,
     observe=observe != 0,
@@ -179,7 +165,7 @@ pub fn prepare_active_song(observe : Int32) -> Unit {
     #|  section("b", 4, s("bd*4 hh*8")),
     #|  part("p1", "a"), part("p2", "b"))
   prepare(
-    player => ignore(player.cue(score(player, source)).start()),
+    player => ignore(score(player, source).start()),
     state => state is Playing,
     warm_up=375,
     observe=observe != 0,
@@ -193,7 +179,7 @@ pub fn prepare_active_signal_pattern(observe : Int32) -> Unit {
     #|bpm(240); $: note("C2*8").lpf(saw.range(200, 4000).slow(4))
     #|$: note("G3*4").gain(isaw.range(0, 0.8)).pan(tri)
   prepare(
-    player => ignore(player.cue(score(player, source)).start()),
+    player => ignore(score(player, source).start()),
     state => state is Playing,
     warm_up=375,
     observe=observe != 0,

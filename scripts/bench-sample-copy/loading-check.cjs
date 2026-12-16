@@ -69,6 +69,9 @@ registerProcessor('checked-moondsp-scheduler', CheckedProcessor);
 `;
 
 const server = http.createServer((req, res) => {
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+  res.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
+  if (req.url === "/score-compiler.js") { res.writeHead(200, { "content-type": "text/javascript" }).end(fs.readFileSync(path.join(root, "../src/generated/authoring.js"))); return; }
   const file = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
   if (req.url === '/') { res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html>'); return; }
   if (!file.startsWith(root) || !fs.existsSync(file)) { res.writeHead(404).end(); return; }
@@ -82,13 +85,17 @@ async function run(page, load) {
       .replace(/from "\.\/([a-z-]+\.js)"/g, (_, file) => `from "${base}/${file}"`);
     if (source.includes('from "./')) throw new Error('unresolved processor import');
     const url = URL.createObjectURL(new Blob([source + subclass], { type: 'text/javascript' }));
+    const { createArena, scoreCompiler } = await import("/score-arena.js");
+    const memory = createArena();
+    const reader = await WebAssembly.compileStreaming(fetch("/score-reader.wasm"));
+    const compiler = await import("/score-compiler.js");
     const wasmModule = await WebAssembly.compile(await (await fetch('/moonbit_dsp.wasm')).arrayBuffer());
     const ctx = new AudioContext({ sampleRate: 48000 });
     await ctx.audioWorklet.addModule(url);
     const blocks = Math.round(seconds * 48000 / 128);
     const node = new AudioWorkletNode(ctx, 'checked-moondsp-scheduler', {
       numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
-      processorOptions: { wasmModule, blocks },
+      processorOptions: { memory, reader, wasmModule, blocks },
     });
     const statuses = [];
     let ready;
@@ -104,9 +111,10 @@ async function run(page, load) {
     node.connect(ctx.destination);
     await ctx.resume();
     await isReady;
+    const writer = scoreCompiler(memory, compiler);
     const wire = JSON.stringify({ schema: 2, text });
-    node.port.postMessage({ type: 'player-restart', id: 1, input: wire });
-    node.port.postMessage({ type: 'player-play', id: 2 });
+    const problem = writer.publish(1, 0, true, wire);
+    if (problem) throw Error(problem.message);
     const wallStart = performance.now();
     const audioStart = ctx.currentTime;
     if (load) {

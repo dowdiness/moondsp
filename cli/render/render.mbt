@@ -296,7 +296,7 @@ fn OfflineRender::observe(
       // The last process() can dispatch beyond the frames copied to the WAV.
       guard at >= 0L && at < limit else { return }
       if events is Some(buffer) {
-        buffer.record(at.to_int(), event.event().value.sound)
+        buffer.record(at.to_int(), event.sound())
       }
       counts.total += 1
       for i in 0..<n {

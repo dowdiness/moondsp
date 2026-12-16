@@ -1,0 +1,9 @@
+import {
+  "dowdiness/moondsp/browser/internal/playback_host" @host,
+  "dowdiness/moondsp/sounds",
+  "dowdiness/moondsp/browser_authoring" @author,
+}
+
+supported_targets = "-all+js"
+
+pkgtype(kind: "executable")

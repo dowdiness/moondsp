@@ -15,14 +15,24 @@ test.beforeEach(async ({ page }) => {
     if (!wasm.sample_store_init(48000) || !wasm.player_init(128)) throw new Error('init failed');
     const replies = [];
     const controller = new PlaybackController(wasm, reply => replies.push(reply));
-    function send(data) { controller.handle(data); }
+    const { createArena, connectScores, scoreCompiler } = await import("/score-arena.js");
+    const memory = createArena();
+    const reader = await WebAssembly.compileStreaming(fetch("/score-reader.wasm"));
+    const scores = connectScores(memory, reader, wasm, 48000, 128);
+    const compiler = scoreCompiler(memory, await import("/score-compiler.js"));
+    function submit(id, input, restart) {
+      const problem = compiler.publish(id, 0, restart, JSON.stringify({ schema: 2, ...input }));
+      if (problem) return replies.push({ kind: "problem", id, problem });
+      scores.boundary((id, code, run) => controller.decision(id, code, run));
+    }
+    function send(data) { controller.handle({ run: 0, ...data }); }
     window.playback = {
-      send,
+      submit,
       update(id, text) {
-        send({ type: 'player-update', id, input: JSON.stringify({ schema: 2, text }) });
+        submit(id, { text }, false);
       },
       restart(id, text) {
-        send({ type: 'player-restart', id, input: JSON.stringify({ schema: 2, text }) });
+        submit(id, { text }, true);
       },
       play(id = 1) { send({ type: 'player-play', id }); },
       pause(id = 1) { send({ type: 'player-pause', id }); },
@@ -55,7 +65,7 @@ for (const [reason, input] of [
       const p = window.playback;
       p.restart(1, 'note("60").slow(8)'); p.render(8); p.receipts();
       const before = p.snapshot();
-      p.send({ type: 'player-restart', id: 2, input: JSON.stringify({ schema: 2, ...input }) });
+      p.submit(2, input, true);
       const rejected = p.receipts()[0];
       const after = p.snapshot();
       p.render();
@@ -63,12 +73,29 @@ for (const [reason, input] of [
     }, input);
     expect(result.before.state).toBe('Playing');
     expect(result.rejected).toMatchObject({
-      id: 2, outcome: 'rejected',
+      id: 2, kind: "problem", problem: { message: expect.any(String) },
     });
     expect(result.after).toEqual(result.before);
     expect(result.continued.samplePosition).toBe(result.before.samplePosition + 128);
   });
 }
+
+test('transport rejects an ID outside the score arena range before changing state', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const p = window.playback;
+    p.restart(1, 'note("60")');
+    p.receipts();
+    p.pause(0x80000000);
+    const state = p.snapshot().state;
+    p.pause(0x7fffffff);
+    return { state, replies: p.receipts() };
+  });
+  expect(result.state).toBe('Playing');
+  expect(result.replies).toMatchObject([
+    { type: 'error', message: 'invalid Player request id' },
+    { id: 0x7fffffff, outcome: 'accepted', state: 'Paused' },
+  ]);
+});
 
 test('a rearranged song is refused as restart-required, not as an invalid source', async ({ page }) => {
   const rejected = await page.evaluate(() => {
@@ -151,8 +178,8 @@ test('source size boundary preserves playback for rejected Update and Restart', 
   expect(result.accepted).toMatchObject({ outcome: 'accepted', state: 'Playing', tempo: 80 });
   expect(result.accepted).not.toHaveProperty('message');
   expect(result.rejected).toEqual([
-    expect.objectContaining({ id: 2, outcome: 'rejected', state: 'Playing', tempo: 80, samplePosition: 1024 }),
-    expect.objectContaining({ id: 3, outcome: 'rejected', state: 'Playing', tempo: 80, samplePosition: 1024 }),
+    expect.objectContaining({ id: 2, kind: "problem", problem: expect.objectContaining({message: expect.any(String)}) }),
+    expect.objectContaining({ id: 3, kind: "problem", problem: expect.objectContaining({message: expect.any(String)}) }),
   ]);
   expect(result.after).toEqual(expect.objectContaining({ state: 'Playing', tempo: 80, samplePosition: 1152 }));
 });
@@ -178,7 +205,7 @@ test('status position follows the piecewise musical clock across tempo edits', a
   expect(result.after.cyclePosition).toBeCloseTo(1 / 2, 12);
 });
 
-test('pending status counts musical materials through independent entry boundaries', async ({ page }) => {
+test('acceptance reports the cut without predicting future attacks', async ({ page }) => {
   const result = await page.evaluate(() => {
     const p = window.playback;
     p.restart(1, 'bpm(400); let melody = note("60").slow(0.75); let drums = s("bd"); stack(melody, drums)');
@@ -190,7 +217,9 @@ test('pending status counts musical materials through independent entry boundari
     p.render(57);
     return { accepted, firstEntry, secondEntry: p.snapshot() };
   });
-  expect(result.accepted).toMatchObject({ outcome: 'accepted', pendingCount: 2 });
-  expect(result.firstEntry.pendingCount).toBe(1);
-  expect(result.secondEntry.pendingCount).toBe(0);
+  expect(result.accepted).toMatchObject({ outcome: "accepted", samplePosition: 128 });
+  for (const snapshot of Object.values(result)) {
+    expect(snapshot).not.toHaveProperty("pendingCount");
+    expect(snapshot).not.toHaveProperty("skippedCount");
+  }
 });

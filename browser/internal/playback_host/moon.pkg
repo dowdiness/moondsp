@@ -2,16 +2,16 @@ import {
   "dowdiness/moondsp",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/sample_bank",
-  "dowdiness/moondsp/mini",
-  "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/internal/port",
   "dowdiness/moondsp/player",
-  "dowdiness/moondsp/score",
   "dowdiness/moondsp/score/sound",
-  "moonbitlang/core/double",
+  "dowdiness/moondsp/transport",
 }
 
 import {
+  "dowdiness/moondsp/mini",
   "dowdiness/moondsp/time",
+  "moonbitlang/core/double",
   "moonbitlang/core/json",
   "moonbitlang/core/math",
   "moonbitlang/quickcheck" @qc,

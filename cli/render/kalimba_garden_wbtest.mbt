@@ -33,10 +33,11 @@ async test "Kalimba Garden's rewind is audible in the first Euclidean step" {
   let solo = at_start
     .alone()
     .map(content => content.select_origins(rewind.selection))
-  let score = @player.Score::song(solo, tempo=accepted.cue.score().tempo())
+  let score = @player.Content::song(solo, tempo=accepted.cue.score().tempo())
   // At this tempo, measure only [0, 1/8 cycle), before any later step.
-  let step_end = player.sample_at(score, @time.Rational(1, 8)).unwrap()
-  let pcm = @offline.render(player.cue(score), @offline.Frames(step_end))
+  let cue = player.cue(score)
+  let step_end = player.sample_at(cue.score(), @time.Rational(1, 8)).unwrap()
+  let pcm = @offline.render(cue, @offline.Frames(step_end))
   let mut energy = 0.0
   for sample in pcm {
     let amplitude = sample.to_double()

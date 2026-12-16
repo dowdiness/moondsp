@@ -752,18 +752,15 @@ test "a later queued snapshot replaces an earlier one in the one pending slot" {
     @scheduler.PlaybackSnapshot::pattern(pattern.looping().unwrap()),
   )
   assert_true(sched.process(output=output.mut_view()) is Completed)
-  @debug.assert_eq(sched.pending_material_change_count(), 1)
   // A cycle is 96,000 samples at 120 BPM, 750 blocks.
   for _ in 1..<751 {
     assert_true(sched.process(output=output.mut_view()) is Completed)
   }
-  @debug.assert_eq(sched.pending_material_change_count(), 0)
   @debug.assert_eq(sched.active_note_count(), 1)
   for _ in 751..<1501 {
     assert_true(sched.process(output=output.mut_view()) is Completed)
   }
   // Only the pattern's cycle-2 note sounds; the song never started.
-  @debug.assert_eq(sched.pending_material_change_count(), 0)
   @debug.assert_eq(sched.active_note_count(), 1)
 }
 

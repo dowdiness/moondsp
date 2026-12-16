@@ -1,106 +1,109 @@
 ///|
-fn quarter(raw : Int32, limit : Int32) -> @time.Rational {
-  @time.Rational(((raw & 0x7fffffff) % limit).to_int64(), 4L)
-}
-
-///|
-fn first_boundary(
-  origin : @time.Rational,
-  period : @time.Rational,
-  now : @time.Rational,
-) -> @time.Rational? {
-  (-400)
-  .until(400)
-  .map(k => origin + period * @time.Rational::from_int(k))
-  .filter(time => time >= now)
-  .fold(init=None, (first : @time.Rational?, time) => {
-    match first {
-      Some(first) if first <= time => Some(first)
-      _ => Some(time)
-    }
-  })
-}
-
-///|
-fn silent_playback() -> @pattern.PlaybackPattern[@score.ScoreEvent, Unit] {
-  (@pattern.PatternDoc::silence(
-    id=@identity.PatternNodeId::from_string("silent"),
-  )
-  .lower()
-  .looping() catch {
-    _ => abort("silence lowers")
-  })
-  .unwrap()
-  .playback()
-}
-
-///|
-test "an edit replaces an entry at its start or its first period boundary from now, before it ends" {
-  @qc.quick_check_fn(
-    fn(codes : (Int32, Int32, Int32, Int32, Int32)) {
-      let (a, b, c, d, e) = codes
-      let periods = [
-        @time.Rational(1L, 2L),
-        @time.Rational::from_int(1),
-        @time.Rational(3L, 2L),
-        @time.Rational::from_int(4),
-      ].map(p => try! @pattern.Period(p))
-      let period = periods[(a & 0x7fffffff) % periods.length()]
-      let start = quarter(b, 17)
-      let origin = start - quarter(c, 9)
-      let now = quarter(d, 49)
-      let end_ = start + @time.Rational::from_int(1) + quarter(e / 3, 33)
-      let body : @pattern.Pat[@score.ScoreEvent] = @pattern.Pat::silence()
-      let content = silent_playback()
-      let occurrence = (clock : OccurrenceClock) => OccurrenceEntry::{
-        key: "entry",
-        body,
-        start,
-        clock,
-        content: Untracked(content, untracked_pattern_event),
-        index: 0,
-        section: @pattern.Placement(origin=zero),
-      }
-      let before_end = (due : @time.Rational?) => {
-        match due {
-          Some(due) if due >= end_ => None
-          _ => due
+/// Each material plays the base pitch and its successor evenly over a
+/// period. Enumerate whole starts directly, independent of playback queries.
+test "accepted cuts partition the onset stream regardless of render boundaries" {
+  @qc.quick_check_fn_error(
+    fn(input : (Byte, Byte, Byte, Byte, Byte)) raise {
+      let before = 1 + input.0.to_int() % 8
+      let after = 1 + input.1.to_int() % 8
+      let cut = input.2.to_int() % 49
+      let remove = cut + input.3.to_int() % 32
+      let width = 1 + input.4.to_int() % 15
+      let expected = []
+      for
+        (start, stop, pitch, period) in [
+          (0, cut, 60, before),
+          (cut, remove, 80, after),
+        ] {
+        for t in start..<stop {
+          if t % (2 * period) == 0 {
+            expected.push(
+              (@time.Rational(t.to_int64(), 4L), pitch + t / (2 * period) % 2),
+            )
+          }
         }
       }
-      match (e & 0x7fffffff) % 3 {
-        0 => {
-          let spec = LoopEntry::{
-            key: "entry",
-            body,
-            period,
-            pattern: Untracked(content),
-            index: 0,
-            delay: zero,
+      for size in [1, width, 100] {
+        let state = PlaybackState()
+        let actual = []
+        for
+          (start, stop, snapshot) in [
+            (0, cut, score([material("a", 60, before)])),
+            (cut, remove, score([material("a", 80, after)])),
+            (remove, 84, score([])),
+          ] {
+          state.queue(snapshot)
+          state.commit_pending(start.to_int64(), 4L)
+          for t = start; t < stop; t = t + size {
+            if state.sounding_at(t.to_int64(), 4L) is Some(run) {
+              let rows = []
+              run.query_onsets_into(
+                t.to_int64(),
+                4L,
+                (t + size).min(stop).to_int64(),
+                4L,
+                rows,
+              )
+              for row in rows {
+                let event = row.event()
+                actual.push(
+                  (
+                    event.whole.unwrap().begin,
+                    pitch_of(event.value).unwrap().to_int(),
+                  ),
+                )
+              }
+            }
           }
-          let origin = origin - start
-          let expected = if now <= zero {
-            Some(zero)
-          } else {
-            first_boundary(origin, period.cycles(), now)
-          }
-          Entry::next_entry(spec, origin, now) == expected
         }
-        1 => {
-          let expected = if now <= start {
-            Some(start)
-          } else {
-            first_boundary(origin, period.cycles(), now)
-          }
-          Entry::next_entry(occurrence(Repeats(period, end_)), origin, now) ==
-          before_end(expected)
-        }
-        _ => {
-          let expected = if now <= start { Some(start) } else { None }
-          Entry::next_entry(occurrence(Once(end_)), origin, now) ==
-          before_end(expected)
-        }
+        assert_eq(actual, expected)
       }
+      true
     },
-    max_success=1000,
+    max_success=200,
   )
+}
+
+///|
+test "a compatible Song edit keeps section position across the cut and repeat seam" {
+  for repeat in [false, true] {
+    let state = PlaybackState()
+    state.queue(finite_test_song(60, 4, repeat~))
+    state.commit_pending(0L, 1L)
+    let next = finite_test_song(70, 4, repeat~)
+    assert_true(state.continues_as(next))
+    state.queue(next)
+    state.commit_pending(1L, 1L)
+    assert_eq(
+      notes(state, 1, 6),
+      if repeat {
+        [71, 70, 70, 71]
+      } else {
+        [71, 70]
+      },
+    )
+  }
+}
+
+///|
+test "accepted A B A resets age at the frozen tick but an unaccepted B does not" {
+  for accepted in [true, false] {
+    let state = PlaybackState()
+    let a = faded_layer("a", 60, true)
+    let b = faded_layer("a", 70, true)
+    accept_layers(state, [a], zero)
+    state.queue(PlaybackSnapshot::pattern(b.lower().looping().unwrap()))
+    if accepted {
+      state.commit_pending(3L, 2L)
+    }
+    accept_layers(state, [a], @time.Rational(3L, 2L))
+    assert_eq(
+      gains(state, 2),
+      if accepted {
+        [(60, 0.875, 0.75)]
+      } else {
+        [(60, 0.5, 0.375)]
+      },
+    )
+  }
 }

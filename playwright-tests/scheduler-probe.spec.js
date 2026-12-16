@@ -8,16 +8,14 @@ const PROBE_EPSILON = 1e-12;
 
 // Keep in sync with SCHEDULER_PROBE_REQUIRED_EXPORTS in web/scheduler-probe-processor.js.
 const REQUIRED_EXPORTS = [
-  'player_init',
-  'player_process',
-  'player_left_sample',
-  'player_right_sample',
-  'player_clear_input',
-  'player_push_char',
-  'player_restart_input',
-  'player_error_length',
-  'player_error_char',
-  'player_set_gain',
+  'init_scheduler_graph',
+  'process_scheduler_block',
+  'scheduler_left_sample',
+  'scheduler_right_sample',
+  'get_playback_error_length',
+  'get_playback_error_char',
+  'set_scheduler_bpm',
+  'set_scheduler_gain',
 ];
 
 const PROBE_CASES = [
@@ -57,7 +55,7 @@ const SINE_COMPARISON_CASES = [
   {
     name: 'browser-test-triangle-synth',
     synthWaveform: 'triangle',
-    initExportName: 'player_init',
+    initExportName: 'init_scheduler_graph',
     patternText: 'note("60 64 67")',
     maxBlocks: 128,
     expectParseOk: true,
@@ -66,7 +64,7 @@ const SINE_COMPARISON_CASES = [
   {
     name: 'browser-test-sine-synth',
     synthWaveform: 'sine',
-    initExportName: 'player_init_sine',
+    initExportName: 'init_scheduler_sine_graph',
     patternText: 'note("60 64 67")',
     maxBlocks: 128,
     expectParseOk: true,
@@ -119,6 +117,7 @@ function expectParseErrorSummary(summary, label) {
 test('scheduler probe: AudioWorklet pattern playback telemetry', async ({ page }) => {
   test.setTimeout(30_000);
   await page.goto('/');
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
 
   const result = await page.evaluate(async ({
     cases,
@@ -158,7 +157,7 @@ test('scheduler probe: AudioWorklet pattern playback telemetry', async ({ page }
     if (missing.length > 0) {
       return { error: `moonbit_dsp.wasm missing exports: ${missing.join(', ')}`, exportNames: browserWasm.exportNames };
     }
-    const testRequiredExports = [...requiredExports, 'player_init_sine'];
+    const testRequiredExports = [...requiredExports, 'init_scheduler_sine_graph'];
     const testMissing = testRequiredExports.filter(
       (name) => !browserTestWasm.exportNames.includes(name),
     );
@@ -221,7 +220,19 @@ test('scheduler probe: AudioWorklet pattern playback telemetry', async ({ page }
       return summary;
     };
 
+    const { createArena, connectScores, scoreCompiler } = await import("/score-arena.js");
+    const compiler = await import("/score-compiler.js");
+    const { instantiateMoonBitWasm } = await import("/moonbit-wasm.js");
+    const reader = (await fetchWasmModule("score-reader.wasm")).wasmModule;
     const renderCase = async (probeCase, wasmModule, initSampleStore) => {
+      const memory = createArena();
+      let problem = null;
+      if (initSampleStore) {
+        const host = instantiateMoonBitWasm(wasmModule).exports;
+        if (!host.init_sample_store(sampleRate) || !host.init_scheduler_graph(blockSize)) throw Error("profile init failed");
+        connectScores(memory, reader, host, sampleRate, blockSize);
+        problem = scoreCompiler(memory, compiler).publish(1, 0, true, JSON.stringify({ schema: 2, text: probeCase.patternText }));
+      }
       const context = new OfflineAudioContext(2, blockSize * probeCase.maxBlocks, sampleRate);
       await context.audioWorklet.addModule('scheduler-probe-processor.js');
       const messages = [];
@@ -235,11 +246,11 @@ test('scheduler probe: AudioWorklet pattern playback telemetry', async ({ page }
         outputChannelCount: [2],
         processorOptions: {
           wasmModule,
-          playbackInput: JSON.stringify({ schema: 2, text: probeCase.patternText }),
+          memory, reader, problem,
           maxBlocks: probeCase.maxBlocks,
           initialBpm,
           initialGain,
-          initExportName: probeCase.initExportName || 'player_init',
+          initExportName: probeCase.initExportName || 'init_scheduler_graph',
           initSampleStore,
         },
       });

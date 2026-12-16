@@ -13,10 +13,8 @@ fn render_pcm_blocks(player : Player, blocks : Int32) -> Array[Float] raise {
 }
 
 ///|
-fn compile_mini_score(player : Player, source : String) -> Score raise {
-  Score::from_mini(
-    @mini.PlaybackInput::text(source).playable_within(player.query_window()),
-  )
+fn compile_mini_score(player : Player, source : String) -> Cue raise {
+  player.compile(@mini.PlaybackInput::text(source))
 }
 
 ///|
@@ -25,7 +23,7 @@ test "Reused player scratch buffers leak no stale state across restart and repla
     #|bpm(240); $: note("C2*8 E2 G2*3").s("bass").lpf(saw.range(200, 3200).slow(2))
     #|$: s("bd*4 sd hh*8")
   let fresh = test_player()
-  ignore(fresh.cue(compile_mini_score(fresh, source)).start())
+  ignore(compile_mini_score(fresh, source).start())
   let expected_pcm = render_pcm_blocks(fresh, 120)
   assert_true(expected_pcm.iter().any(s => s.abs() > 0.001))
 
@@ -39,7 +37,7 @@ test "Reused player scratch buffers leak no stale state across restart and repla
     #|  part("p1", "a"),
     #|  part("p2", "b")
     #|)
-  ignore(reused.cue(compile_mini_score(reused, warmup_song)).start())
+  ignore(compile_mini_score(reused, warmup_song).start())
   ignore(render_pcm_blocks(reused, 80))
   reused.pause()
   ignore(render_pcm_blocks(reused, 4))
@@ -51,7 +49,7 @@ test "Reused player scratch buffers leak no stale state across restart and repla
   ignore(render_pcm_blocks(reused, 16))
 
   // Now start `source` on the reused player: must match `fresh` sample-for-sample.
-  ignore(reused.cue(compile_mini_score(reused, source)).start())
+  ignore(compile_mini_score(reused, source).start())
   let actual_pcm = render_pcm_blocks(reused, 120)
   assert_eq(actual_pcm.length(), expected_pcm.length())
   for i in 0..<expected_pcm.length() {
@@ -78,14 +76,14 @@ test "Live replace with control-bus modulation and voice stealing stays determin
   a.observe_signals(Some((_, _, _, _) => signals_a += 1))
   b.observe_signals(Some((_, _, _, _) => signals_b += 1))
 
-  ignore(a.cue(compile_mini_score(a, v1)).start())
-  ignore(b.cue(compile_mini_score(b, v1)).start())
+  ignore(compile_mini_score(a, v1).start())
+  ignore(compile_mini_score(b, v1).start())
   let pcm_a1 = render_pcm_blocks(a, 60)
   let pcm_b1 = render_pcm_blocks(b, 60)
   assert_eq(pcm_a1, pcm_b1)
 
-  a.cue(compile_mini_score(a, v2)).replace()
-  b.cue(compile_mini_score(b, v2)).replace()
+  compile_mini_score(a, v2).replace()
+  compile_mini_score(b, v2).replace()
   let pcm_a2 = render_pcm_blocks(a, 120)
   let pcm_b2 = render_pcm_blocks(b, 120)
   assert_eq(pcm_a2, pcm_b2)
@@ -112,7 +110,7 @@ test "Multi-section song with nested combinators and control buses renders ident
   let fresh = test_player()
   let mut fresh_onsets = 0
   fresh.observe_onsets(Some((_, _) => fresh_onsets += 1))
-  ignore(fresh.cue(compile_mini_score(fresh, song_source)).start())
+  ignore(compile_mini_score(fresh, song_source).start())
   let expected_pcm = render_pcm_blocks(fresh, 240)
   assert_true(fresh_onsets > 0)
   assert_true(expected_pcm.iter().any(s => s.abs() > 0.001))
@@ -120,19 +118,15 @@ test "Multi-section song with nested combinators and control buses renders ident
   // Render the same multi-section song twice on one reused player after an unrelated warmup.
   let reused = test_player()
   ignore(
-    reused
-    .cue(
-      compile_mini_score(
-        reused, "bpm(240); $: note(\"A4*8\").lpf(tri.range(500, 2000))",
-      ),
-    )
-    .start(),
+    compile_mini_score(
+      reused, "bpm(240); $: note(\"A4*8\").lpf(tri.range(500, 2000))",
+    ).start(),
   )
   ignore(render_pcm_blocks(reused, 40))
 
   let mut reused_onsets = 0
   reused.observe_onsets(Some((_, _) => reused_onsets += 1))
-  ignore(reused.cue(compile_mini_score(reused, song_source)).start())
+  ignore(compile_mini_score(reused, song_source).start())
   let actual_pcm = render_pcm_blocks(reused, 240)
   assert_eq(reused_onsets, fresh_onsets)
   assert_eq(actual_pcm, expected_pcm)
@@ -143,16 +137,30 @@ test "Ended song with long release still observes time-transformed control signa
   let source = "song(bpm(240),section(\"a\",1/4,note(\"60\").lpf(saw.range(200,4000).slow(4)).pan(tri).release(10)),part(\"a1\",\"a\"))"
   let p = test_player()
   let mut signals = 0
-  p.observe_signals(Some((_, _, _, _) => signals += 1))
-  ignore(p.cue(compile_mini_score(p, source)).start())
+  let mut latest = 0.0
+  p.observe_signals(
+    Some((_, _, t, _) => {
+      signals += 1
+      latest = t
+    }),
+  )
+  ignore(compile_mini_score(p, source).start())
   while p.state() is Playing {
     assert_eq(p.process(), None)
   }
   assert_eq(p.state(), Ended)
   ignore(render_pcm_blocks(p, 10))
+  let before = latest
+  compile_mini_score(p, "bpm(90);note(\"62\")").replace()
+  p.set_tempo(@transport.Tempo(60.0))
   signals = 0
-  let pcm = render_pcm_blocks(p, 200)
+  let pcm = render_pcm_blocks(p, 375)
   assert_eq(p.state(), Ended)
-  assert_true(signals > 0)
+  assert_eq(p.bpm(), 60.0)
+  assert_eq(signals, 750)
+  assert_true((latest - before - 1.0).abs() < 1.0e-12)
   assert_true(pcm.iter().any(s => s.abs() > 0.0001))
+  p.play()
+  assert_eq(p.process(), None)
+  assert_true((p.cycle_position() - 128.0 / 192000.0).abs() < 1.0e-12)
 }

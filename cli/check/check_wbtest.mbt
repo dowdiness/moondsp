@@ -96,6 +96,8 @@ fn gen_report() -> @cqc.Generator[Report] {
       @cqc.elements([
         @mini.SourceLimit::Length,
         Nesting(depth),
+        ConstructionWork(depth),
+        ScoreCapacity(depth),
         PatternExpansion(pat_detail),
         ArrangementExpansion(arr_detail),
         ArrangementExpansion(overflow_detail),
@@ -242,6 +244,13 @@ test "prop: the JSON report states the verdict in a fixed key order and parses b
                   at == position.at.to_double() &&
                   line == position.line.to_double() &&
                   column == position.column.to_double()
+                OverLimit(ConstructionWork(offset) as limit)
+                | OverLimit(ScoreCapacity(offset) as limit) =>
+                  keys(p) == ["kind", "limit", "at", "message"] &&
+                  kind == "over-limit" &&
+                  p is { "limit": String(name), "at": Number(at, ..), .. } &&
+                  name == limit_name(limit) &&
+                  at == offset.to_double()
                 OverLimit(Nesting(depth)) =>
                   keys(p) == ["kind", "limit", "depth", "message"] &&
                   kind == "over-limit" &&
@@ -300,6 +309,8 @@ test "prop: over-limit reports name each limit differently" {
   let limits = [
     @mini.SourceLimit::Length,
     Nesting(1),
+    ConstructionWork(0),
+    ScoreCapacity(0),
     PatternExpansion(detail),
     ArrangementExpansion(detail),
     Occurrences,

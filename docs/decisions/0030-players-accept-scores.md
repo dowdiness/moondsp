@@ -5,6 +5,15 @@
 - **Refines:** [ADR-0029](0029-platform-free-player.md) Decision 1 (the
   `Player` interface)
 
+## The cue owns the destination (2026-12-14)
+
+The [session decision](../../plans/002-browser-score-admission.md#bind-each-cue-to-its-player)
+supersedes the portable score and installation API below. `Player::compile`
+compiles Mini for that player's clock, maximum block and voice layout.
+`Player::cue` accepts authored `Content`. Both return a `Cue` whose `start`
+and `replace` act only on the original player. `Cue::score` describes the
+music; it cannot authorize installation. Recompile for a different player.
+
 ## Context
 
 ADR-0029 moved the player below the browser host with the interface the host

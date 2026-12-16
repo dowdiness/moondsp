@@ -12,6 +12,11 @@ class MeasuredSchedulerProcessor extends MoonDspSchedulerProcessor {
     this.measureUpdateCount = 0;
     this.measurePreviousStart = null;
     this.measureBlockSize = 0;
+    const report = this.reportScore;
+    this.reportScore = (id, code, run) => {
+      if (this.measuring) this.measureUpdates[this.measureUpdateCount++] = Date.now() - this.measurePreviousStart;
+      report(id, code, run);
+    };
   }
 
   dispatchCommand(data) {
@@ -38,13 +43,7 @@ class MeasuredSchedulerProcessor extends MoonDspSchedulerProcessor {
       });
       return;
     }
-    if (this.measuring && data.type === 'player-update') {
-      const started = Date.now();
-      try { super.dispatchCommand(data); }
-      finally { this.measureUpdates[this.measureUpdateCount++] = Date.now() - started; }
-    } else {
-      super.dispatchCommand(data);
-    }
+    super.dispatchCommand(data);
   }
 
   process(inputs, outputs, parameters) {

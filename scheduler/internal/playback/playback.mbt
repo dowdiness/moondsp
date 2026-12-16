@@ -204,9 +204,7 @@ pub fn PlaybackSnapshot::first_part_start(
 
 ///|
 /// Whether `next` can replace `self` while playing: both are patterns, or
-/// both are songs that repeat alike and place the same occurrences at the
-/// same spans. A finite occurrence never joins midway, so a song arranged
-/// differently would leave started occurrences silent until a new Play.
+/// both songs with the same occurrence spans and repetition.
 fn PlaybackSnapshot::continues_as(
   self : PlaybackSnapshot,
   next : PlaybackSnapshot,
@@ -256,11 +254,6 @@ fn SongMaterial::checked_cycle_at(
 }
 
 ///|
-fn SongMaterial::cycle_at(self : SongMaterial, now : @time.Rational) -> Int64 {
-  self.checked_cycle_at(now).unwrap_or(0L)
-}
-
-///|
 fn SongMaterial::offset_at(
   self : SongMaterial,
   cycle : Int64,
@@ -272,33 +265,25 @@ fn SongMaterial::offset_at(
 }
 
 ///|
-fn SongMaterial::local_time(
-  self : SongMaterial,
-  now : @time.Rational,
-  cycle : Int64,
-) -> @time.Rational {
-  match self.offset_at(cycle) {
-    Some(offset) =>
-      match now.checked_sub(offset) {
-        Some(local_now) => local_now
-        None => zero
-      }
-    None => zero
-  }
-}
-
-///|
 let zero : @time.Rational = @time.Rational::from_int(0)
 
 ///|
 pub struct PlaybackRun {
-  priv mut playing : Playing
+  priv score : PlaybackSnapshot
+  priv mut finished : Bool
 }
 
 ///|
-priv enum Playing {
-  Loops(Array[LoopEntry], Array[EntryState[LoopEntry]])
-  Song(SongMaterial, Array[EntryState[OccurrenceEntry]], Int64)
+fn PlaybackSnapshot::done_at(
+  self : PlaybackSnapshot,
+  num : Int64,
+  den : Int64,
+) -> Bool {
+  match self.arrangement {
+    Loops(entries) => entries.is_empty()
+    Song({ ending: Ends(end_), .. }) => end_.compare_fraction(num, den) <= 0
+    Song({ ending: Repeats(_), .. }) => false
+  }
 }
 
 ///|
@@ -306,21 +291,7 @@ fn PlaybackSnapshot::started(
   self : PlaybackSnapshot,
   now : @time.Rational,
 ) -> PlaybackRun {
-  let playing : Playing = match self.arrangement {
-    Loops(specs) => {
-      let entries = start_entries(specs)
-      settle_entries(entries, now)
-      Loops(specs, entries)
-    }
-    Song(song) => {
-      let cycle = song.cycle_at(now)
-      let local_now = song.local_time(now, cycle)
-      let entries = start_entries(song.entries)
-      settle_entries(entries, local_now)
-      Song(song, entries, cycle)
-    }
-  }
-  { playing, }
+  { score: self, finished: self.done_at(now.num, now.den), }
 }
 
 ///|
@@ -328,161 +299,41 @@ fn PlaybackRun::continued(
   self : PlaybackRun,
   snapshot : PlaybackSnapshot,
   now : @time.Rational,
-  grid : @transport.TickGrid,
 ) -> PlaybackRun {
-  let playing : Playing = match (self.settled_at(now), snapshot.arrangement) {
-    (Loops(_, current), Loops(specs)) => {
-      let entries = reconcile_entries(specs, current, now, grid)
-      settle_entries(entries, now)
-      Loops(specs, entries)
-    }
-    (Song(_, current, _), Song(song)) => {
-      let cycle = song.cycle_at(now)
-      let local_now = song.local_time(now, cycle)
-      let entries = reconcile_entries(song.entries, current, local_now, grid)
-      settle_entries(entries, local_now)
-      Song(song, entries, cycle)
-    }
-    (Song(_, _, _), Loops(specs)) => {
-      let entries = reconcile_entries(specs, [], now, grid)
-      settle_entries(entries, now)
-      Loops(specs, entries)
-    }
-    (Loops(_, _), Song(song)) => {
-      let cycle = song.cycle_at(now)
-      let local_now = song.local_time(now, cycle)
-      let entries = reconcile_entries(song.entries, [], local_now, grid)
-      settle_entries(entries, local_now)
-      Song(song, entries, cycle)
+  guard snapshot.arrangement is Loops(next) else {
+    return snapshot.started(now)
+  }
+  let old : Map[String, LoopEntry] = Map([])
+  if self.score.arrangement is Loops(previous) {
+    for entry in previous {
+      old[entry.key] = entry
     }
   }
-  { playing, }
-}
-
-///|
-fn PlaybackRun::snapshot(self : PlaybackRun) -> PlaybackSnapshot {
-  match self.playing {
-    Loops(specs, _) => { arrangement: Loops(specs), }
-    Song(song, _, _) => { arrangement: Song(song), }
-  }
+  let entries = next.map(entry => {
+    let delay = match old.get(entry.key) {
+      Some(prior) if prior.period == entry.period &&
+        prior.body.same_content(entry.body) => prior.delay
+      _ => now
+    }
+    entry.entered(delay)
+  })
+  PlaybackSnapshot::{ arrangement: Loops(entries), }.started(now)
 }
 
 ///|
 fn PlaybackRun::ended(self : PlaybackRun) -> Bool {
-  match self.playing {
-    Loops(_, entries) => entries.all(entry => entry is Skipped(_))
-    Song({ ending: Repeats(_), .. }, _, _) => false
-    Song(_, entries, _) => entries.all(entry => entry is Skipped(_))
-  }
-}
-
-///|
-priv enum Progress {
-  Unstarted
-  Sounding(PlaybackRun)
-  Ended(PlaybackRun)
-}
-
-///|
-fn PlaybackRun::progress(self : PlaybackRun) -> Progress {
-  if self.ended() {
-    Ended(self)
-  } else {
-    Sounding(self)
-  }
-}
-
-///|
-fn Progress::run(self : Progress) -> PlaybackRun? {
-  match self {
-    Unstarted => None
-    Sounding(run) | Ended(run) => Some(run)
-  }
-}
-
-///|
-fn PlaybackRun::settled_at(self : PlaybackRun, now : @time.Rational) -> Playing {
-  match self.playing {
-    Loops(specs, entries) => {
-      let entries = entries.copy()
-      settle_entries(entries, now)
-      Loops(specs, entries)
-    }
-    Song(song, entries, cycle) => {
-      let next = song.cycle_at(now)
-      let local_now = song.local_time(now, next)
-      let entries = if next != cycle {
-        start_entries(song.entries)
-      } else {
-        entries.copy()
-      }
-      settle_entries(entries, local_now)
-      Song(song, entries, next)
-    }
-  }
-}
-
-///|
-fn PlaybackRun::settle_fraction(
-  self : PlaybackRun,
-  num : Int64,
-  den : Int64,
-) -> Unit {
-  match self.playing {
-    Loops(_, entries) => settle_entries_fraction(entries, num, den)
-    Song({ ending: Ends(_), .. }, entries, _) =>
-      settle_entries_fraction(entries, num, den)
-    Song({ ending: Repeats(period), .. } as song, entries, cycle) => {
-      if cycle == 0L && period.compare_fraction(num, den) > 0 && num >= 0L {
-        settle_entries_fraction(entries, num, den)
-        return
-      }
-      let now = @time.Rational(num, den)
-      let next = song.cycle_at(now)
-      let local_now = song.local_time(now, next)
-      if next != cycle {
-        let entries = start_entries(song.entries)
-        settle_entries(entries, local_now)
-        self.playing = Song(song, entries, next)
-      } else {
-        settle_entries(entries, local_now)
-      }
-    }
-  }
-}
-
-///|
-fn PlaybackRun::entry_count(self : PlaybackRun) -> Int32 {
-  match self.playing {
-    Loops(_, entries) => entries.length()
-    Song(_, entries, _) => entries.length()
-  }
-}
-
-///|
-fn PlaybackRun::count(
-  self : PlaybackRun,
-  loops~ : (EntryState[LoopEntry]) -> Bool,
-  occurrences~ : (EntryState[OccurrenceEntry]) -> Bool,
-) -> Int32 {
-  match self.playing {
-    Loops(_, entries) => entries.iter().filter(loops).count()
-    Song(_, entries, _) => entries.iter().filter(occurrences).count()
-  }
+  self.finished
 }
 
 ///|
 pub struct PlaybackState {
-  priv mut progress : Progress
+  priv mut running : PlaybackRun?
   priv mut pending : PlaybackSnapshot?
-  priv grid : @transport.TickGrid
 }
 
 ///|
-pub fn PlaybackState::PlaybackState(
-  grid~ : @transport.TickGrid,
-) -> PlaybackState {
-  { progress: Unstarted, pending: None, grid, }
+pub fn PlaybackState::PlaybackState() -> PlaybackState {
+  { running: None, pending: None, }
 }
 
 ///|
@@ -500,17 +351,16 @@ fn next_run(
   running : PlaybackRun?,
   pending : PlaybackSnapshot?,
   now : @time.Rational,
-  grid : @transport.TickGrid,
 ) -> PlaybackRun? {
   match pending {
     Some(snapshot) =>
       Some(
         match running {
           None => snapshot.started(now)
-          Some(run) => run.continued(snapshot, now, grid)
+          Some(run) => run.continued(snapshot, now)
         },
       )
-    None => running.map(run => { playing: run.settled_at(now), })
+    None => running.map(run => run.score.started(now))
   }
 }
 
@@ -523,22 +373,12 @@ pub fn PlaybackState::commit_pending(
 ) -> Unit {
   match self.pending {
     None =>
-      match self.progress {
-        Sounding(run) => {
-          run.settle_fraction(num, den)
-          if run.ended() {
-            self.progress = Ended(run)
-          }
-        }
-        Unstarted | Ended(_) => ()
+      if self.running is Some(run) && !run.ended() {
+        run.finished = run.score.done_at(num, den)
       }
     Some(_) => {
       let now = @time.Rational(num, den)
-      self.progress = match
-        next_run(self.progress.run(), self.pending, now, self.grid) {
-        Some(run) => run.progress()
-        None => Unstarted
-      }
+      self.running = next_run(self.running, self.pending, now)
       self.pending = None
     }
   }
@@ -553,14 +393,14 @@ pub fn PlaybackState::sounding_at(
   den : Int64,
 ) -> PlaybackRun? {
   self.commit_pending(num, den)
-  match self.progress {
-    Sounding(run) => Some(run)
-    Unstarted | Ended(_) => None
+  match self.running {
+    Some(run) if !run.ended() => self.running
+    _ => None
   }
 }
 
 ///|
-/// A playback run verified against the material limit and ready to install.
+/// A complete decision for the next unrendered onset.
 pub struct AcceptedRun {
   priv run : PlaybackRun
 }
@@ -572,14 +412,9 @@ pub fn PlaybackState::prepare_acceptance(
   self : PlaybackState,
   snapshot : PlaybackSnapshot,
   now : @time.Rational,
-  material_limit~ : Int32,
-) -> AcceptedRun? {
-  guard next_run(self.progress.run(), Some(snapshot), now, self.grid)
-    is Some(run) &&
-    run.entry_count() <= material_limit else {
-    return None
-  }
-  Some({ run, })
+) -> AcceptedRun {
+  let run = next_run(self.running, Some(snapshot), now).unwrap()
+  { run, }
 }
 
 ///|
@@ -603,8 +438,8 @@ pub fn PlaybackState::finite_end(self : PlaybackState) -> @time.Rational? {
   match self.pending {
     Some(pending) => pending.finite_end()
     None =>
-      match self.progress.run() {
-        Some({ playing: Song({ ending: Ends(end_), .. }, _, _), }) => Some(end_)
+      match self.running {
+        Some(run) => run.score.finite_end()
         _ => None
       }
   }
@@ -615,7 +450,7 @@ pub fn PlaybackState::finite_end(self : PlaybackState) -> @time.Rational? {
 pub fn PlaybackState::latest(self : PlaybackState) -> PlaybackSnapshot? {
   match self.pending {
     Some(pending) => Some(pending)
-    None => self.progress.run().map(run => run.snapshot())
+    None => self.running.map(run => run.score)
   }
 }
 
@@ -625,13 +460,13 @@ pub fn PlaybackState::install_acceptance(
   self : PlaybackState,
   proposed : AcceptedRun,
 ) -> Unit {
-  self.progress = proposed.run.progress()
+  self.running = Some(proposed.run)
   self.pending = None
 }
 
 ///|
 pub fn PlaybackState::reset(self : PlaybackState) -> Unit {
-  self.progress = Unstarted
+  self.running = None
   self.pending = None
 }
 
@@ -642,49 +477,18 @@ pub fn PlaybackState::is_finite_song_finished(
   self : PlaybackState,
   clock : @transport.Clock,
 ) -> Bool {
-  guard self.pending is None && self.progress is Ended(run) else {
+  guard self.pending is None && self.running is Some(run) && run.ended() else {
     return false
   }
-  match run.playing {
-    Song({ ending: Ends(end_), .. }, _, _) => clock.has_reached_position(end_)
-    _ => false
-  }
-}
-
-///|
-pub fn PlaybackState::has_pending(self : PlaybackState) -> Bool {
-  guard self.pending is None else { return true }
-  match self.progress.run() {
-    Some(run) =>
-      run.count(loops=entry => entry.has_pending(), occurrences=entry => {
-        entry.has_pending()
-      }) >
-      0
+  match run.score.finite_end() {
+    Some(end_) => clock.has_reached_position(end_)
     None => false
   }
 }
 
 ///|
-pub fn PlaybackState::skipped_entry_count(self : PlaybackState) -> Int32 {
-  match self.progress.run() {
-    None => 0
-    Some(run) =>
-      run.count(loops=entry => entry.is_skipped(), occurrences=entry => {
-        entry.is_skipped()
-      })
-  }
-}
-
-///|
-/// Accepted material changes still waiting for a reserved entry boundary.
-pub fn PlaybackState::pending_entry_count(self : PlaybackState) -> Int32 {
-  match self.progress.run() {
-    None => 0
-    Some(run) =>
-      run.count(loops=entry => entry.has_pending(), occurrences=entry => {
-        entry.has_pending()
-      })
-  }
+pub fn PlaybackState::has_pending(self : PlaybackState) -> Bool {
+  self.pending is Some(_)
 }
 
 ///|
@@ -722,8 +526,8 @@ pub fn PlaybackRun::query_onsets_into(
   end_den : Int64,
   out : Array[PlaybackSourcedEvent],
 ) -> Unit {
-  match self.playing {
-    Loops(_, entries) => {
+  match self.score.arrangement {
+    Loops(entries) => {
       guard has_overlapping_entry(entries, num, den, end_num, end_den) else {
         return
       }
@@ -733,7 +537,7 @@ pub fn PlaybackRun::query_onsets_into(
       )
       query_sourced_entries_into(entries, arc, true, out)
     }
-    Song({ ending: Ends(_), .. }, entries, _) => {
+    Song({ ending: Ends(_), entries, .. }) => {
       guard has_overlapping_entry(entries, num, den, end_num, end_den) else {
         return
       }
@@ -743,10 +547,8 @@ pub fn PlaybackRun::query_onsets_into(
       )
       query_sourced_entries_into(entries, arc, true, out)
     }
-    Song({ ending: Repeats(duration), .. }, entries, cycle) => {
-      if cycle == 0L &&
-        num >= 0L &&
-        duration.compare_fraction(end_num, end_den) >= 0 {
+    Song({ ending: Repeats(duration), entries, .. }) => {
+      if num >= 0L && duration.compare_fraction(end_num, end_den) >= 0 {
         guard has_overlapping_entry(entries, num, den, end_num, end_den) else {
           return
         }
@@ -773,12 +575,11 @@ fn PlaybackRun::query_into_impl(
   onsets_only : Bool,
   out : Array[PlaybackSourcedEvent],
 ) -> Unit {
-  match self.playing {
-    Loops(_, entries) =>
+  match self.score.arrangement {
+    Loops(entries) => query_sourced_entries_into(entries, arc, onsets_only, out)
+    Song({ ending: Ends(_), entries, .. }) =>
       query_sourced_entries_into(entries, arc, onsets_only, out)
-    Song({ ending: Ends(_), .. }, entries, _) =>
-      query_sourced_entries_into(entries, arc, onsets_only, out)
-    Song({ ending: Repeats(duration), .. } as song, entries, cycle) => {
+    Song({ ending: Repeats(duration), entries, .. } as song) => {
       let mut cursor = arc.begin
       while cursor < arc.end_ {
         guard song.checked_cycle_at(cursor) is Some(repetition) &&
@@ -790,11 +591,6 @@ fn PlaybackRun::query_into_impl(
           _ => arc.end_
         }
         guard end_ > cursor else { break }
-        let entries = if repetition == cycle {
-          entries
-        } else {
-          start_entries(song.entries)
-        }
         let local_arc = if offset.num == 0L {
           @pattern.TimeSpan(cursor, end_)
         } else {
@@ -836,10 +632,5 @@ pub fn PlaybackSnapshot::query_events(
   self : PlaybackSnapshot,
   arc : @pattern.TimeSpan,
 ) -> Array[@pattern.Event[@score.ScoreEvent]] {
-  let playing : Playing = match self.arrangement {
-    Loops(specs) => Loops(specs, start_entries(specs))
-    Song(song) =>
-      Song(song, start_entries(song.entries), song.cycle_at(arc.begin))
-  }
-  PlaybackRun::{ playing, }.query(arc).map(event => event.event)
+  self.started(arc.begin).query(arc).map(event => event.event)
 }

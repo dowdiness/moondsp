@@ -1,5 +1,7 @@
 # ADR-0026: Scores play recorded samples
 
+> **Updated for shared score playback:** [The bank protocol](../browser-api-contract.md) stages sample names in a dedicated UTF-16 buffer. Score input never shares that buffer.
+
 - **Status:** Accepted 2026-11-24. Stages 3 to 5 are implemented; the
   built-in bank holds recordings since 2026-11-27.
 - **Date:** 2026-11-24
@@ -49,8 +51,7 @@ The engine at commit 3405321:
   (`voice/voice.mbt:996-1030`).
 - The browser target is wasm-gc. `AudioBuffer` wraps `FixedArray[Double]`
   (`dsp/buffer.mbt`), and JS cannot write a wasm-gc array, so data crosses
-  one value per export call. Score text already crosses that way
-  (`push_playback_char`).
+  one value per export call. Sample names use `push_sample_char`.
 - `SourceProblem` (`mini/source_problem.mbt`) is the parser's verdict on a
   text: `Mistake`, `OverLimit(SourceLimit)`, or `Internal`.
 

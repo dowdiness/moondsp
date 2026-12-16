@@ -1,0 +1,284 @@
+///|
+let one_frame : @transport.BlockFrames = try! @transport.BlockFrames(1)
+
+///|
+fn sample_at_tick(clock : @transport.Clock, tick : Int64) -> Int64 {
+  let delta = tick - clock.tick()
+  let step = clock.block_ticks(one_frame)
+  clock.sample() + delta / step + (if delta % step > 0L { 1L } else { 0L })
+}
+
+///|
+fn NoteRow::retime(self : NoteRow, clock : @transport.Clock) -> Unit {
+  let end = sample_at_tick(clock, @read.finish_tick(self.span))
+  self.deadline = if self.ratio == 1.0 {
+    end
+  } else {
+    let start = sample_at_tick(clock, @read.start_tick(self.span))
+    start + ((end - start).to_double() * self.ratio).round().to_int64()
+  }
+}
+
+///|
+fn CompiledPlayback::collect(
+  self : CompiledPlayback,
+  i : Int32,
+  row : NoteRow,
+) -> Unit {
+  let q = @read.rows(self.run)
+  let onset = row.onset
+  onset.epoch = @read.source_epoch(q)
+  onset.atom = @read.source_atom(q, i)
+  onset.frame = @read.source_frame(q, i)
+  onset.position = @read.source_start(q, i)
+  onset.count = @read.copy_bindings(q, i, onset.bindings)
+  onset.sample = None
+  for j, key in controls {
+    row.values[j] = @read.control(q, i, self.bus, key)
+  }
+  let d = @read.drum(q, i)
+  if d >= 0 {
+    row.pool = d + 1
+    onset.drum = drums[d]
+    onset.pitch = @double.not_a_number
+  } else {
+    let root = @read.root_sample(q, i)
+    let samples = self.catalog.samples()
+    onset.pitch = if root >= 0 {
+      samples[root].root_pitch().midi()
+    } else {
+      @read.pitch(q, i)
+    }
+    row.values[control_index(Note)] = @control.ControlValue(onset.pitch)
+    let v = @read.instrument(q, i, default_instrument)
+    if v < 0 {
+      let sample = samples[@read.sample_number(q, i)]
+      row.pool = 0
+      onset.sample = Some(sample)
+      row.values[control_index(SampleNumber)] = @control.ControlValue(
+        sample.number().to_double(),
+      )
+    } else {
+      row.pool = drums.length() + 1 + v
+      onset.instrument = instruments[v]
+    }
+  }
+  let keys = self.keys[row.pool]
+  @read.bind_follower(row.binding, q, i, keys)
+  for key in keys {
+    if !@read.follows(row.binding, key) {
+      continue
+    }
+    let serial = @read.signal_serial(row.binding, key)
+    row.signals[control_index(key)] = if serial == 0L {
+      None
+    } else {
+      Some(
+        try! @identity.SourceAtomId(@identity.SourceEpoch(onset.epoch), serial),
+      )
+    }
+  }
+}
+
+///|
+fn PatternScheduler::dispatch(
+  self : PatternScheduler,
+  index : Int32,
+  at : Int64,
+) -> Unit {
+  let c = self.compiled
+  let row = c.rows[index]
+  let pool = self.pools[row.pool]
+  let hold = row.value(Hold)
+  row.ratio = row.value(GateRatio).unwrap_or(1.0)
+  if row.ratio == 0.0 {
+    if hold.is_absent() {
+      @read.retire(row.binding)
+      return
+    }
+    row.ratio = 1.0
+  }
+  row.held = !hold.is_absent() &&
+    pool.bindings(Attack) is Some(_) &&
+    pool.bindings(Decay) is Some(_) &&
+    pool.bindings(Sustain) is Some(_) &&
+    pool.bindings(Release) is Some(_)
+  if row.held {
+    let attack = row
+      .value(Attack)
+      .unwrap_or(pool.default_value(Attack).unwrap_or(0.0))
+    row.deadline = at +
+      physical_samples(attack + hold.unwrap_or(0.0), self.sample_rate.hz())
+    row.values[control_index(Decay)] = @control.ControlValue(0.0)
+    row.values[control_index(Sustain)] = @control.ControlValue(1.0)
+  } else {
+    row.retime(self.clock)
+  }
+  let cycles = row.value(LoopCycles)
+  if !cycles.is_absent() {
+    row.values[control_index(LoopCycles)] = @control.ControlValue(
+      cycles.unwrap_or(0.0) * (240.0 / self.bpm() * self.sample_rate.hz()),
+    )
+  }
+  guard pool.note_following(row, value=NoteRow::value, signals=NoteRow::source)
+    is Started(handle) else {
+    @read.retire(row.binding)
+    self.rejected_notes += 1
+    return
+  }
+  let slots = c.voices[row.pool]
+  let previous = slots[handle.slot()]
+  @read.retire(previous.binding)
+  c.rows[index] = previous
+  slots[handle.slot()] = row
+  row.handle = handle
+  row.gated = true
+  row.observing = self.signal_observer is Some(_)
+  if row.pool == self.duck_trigger_pool {
+    self.duck_envelope.trigger()
+  }
+  if c.observer is Some(report) {
+    report(at, row.onset)
+  }
+}
+
+///|
+fn PatternScheduler::refresh_bindings(
+  self : PatternScheduler,
+  report_values : Bool,
+) -> Unit {
+  for i, pool in self.pools {
+    for row in self.compiled.voices[i] {
+      if @read.follower_work(row.binding) == 0 {
+        continue
+      }
+      if pool.followed_key(row.handle, 0) is None {
+        @read.retire(row.binding)
+        continue
+      }
+      guard report_values &&
+        row.observing &&
+        self.signal_observer is Some(report) else {
+        continue
+      }
+      let material = @read.material_time(
+        row.binding,
+        self.compiled.bus,
+        self.clock,
+      )
+      for j = 0; ; j = j + 1 {
+        guard pool.followed_key(row.handle, j) is Some(key) else { break }
+        let value = pool.followed_value(row.handle, j)
+        if !value.is_absent() && row.signals[control_index(key)] is Some(id) {
+          report(self.clock.sample(), id, material, value.unwrap_or(0.0))
+        }
+      }
+    }
+  }
+}
+
+///|
+fn PatternScheduler::next_deadline(
+  self : PatternScheduler,
+  at : Int64,
+  stop : Int64,
+) -> Int64 {
+  let mut next = stop
+  for i, slots in self.compiled.voices {
+    for row in slots {
+      if !row.gated {
+        continue
+      }
+      if row.deadline <= at {
+        ignore(self.pools[i].note_off(row.handle))
+        row.gated = false
+      } else {
+        next = next.min(row.deadline)
+      }
+    }
+  }
+  next
+}
+
+///|
+fn PatternScheduler::render_compiled(
+  self : PatternScheduler,
+  output : @moondsp.MutStereoView,
+  reverb : @moondsp.MutStereoView,
+  delay : @moondsp.MutStereoView,
+) -> @transport.ClockStatus {
+  let c = self.compiled
+  let begin = self.clock.sample()
+  let end = begin + self.ctx.block_size().to_int64()
+  if @read.begin_window(c.run) is Exhausted {
+    return Exhausted
+  }
+  output.fill(0.0)
+  reverb.fill(0.0)
+  delay.fill(0.0)
+  ignore(self.next_deadline(begin, end))
+  for pool in self.pools {
+    pool.update_follows(self.clock.tick(), self.clock.ticks_per_cycle())
+  }
+  self.refresh_bindings(true)
+  for i in 0..<c.carried {
+    self.dispatch(i, begin)
+  }
+  c.carried = 0
+  let mut count = 0
+  while @read.next_entry(c.run) {
+    for i in 0..<@read.row_count(@read.rows(c.run)) {
+      if !@read.is_onset(@read.rows(c.run), i) {
+        continue
+      }
+      let row = c.rows[count]
+      if @read.project_span(@read.rows(c.run), i, row.span) is Exhausted {
+        return Exhausted
+      }
+      c.collect(i, row)
+      let mut j = count
+      while j > 0 &&
+            @read.start_tick(c.rows[j - 1].span) > @read.start_tick(row.span) {
+        c.rows[j] = c.rows[j - 1]
+        j -= 1
+      }
+      c.rows[j] = row
+      count += 1
+    }
+  }
+  let mut cursor = begin
+  for i in 0..<=count {
+    let stop = if i == count {
+      end
+    } else {
+      sample_at_tick(self.clock, @read.start_tick(c.rows[i].span))
+    }
+    while cursor < stop {
+      let next = self.next_deadline(cursor, stop)
+      self.render_pools_slice(
+        (cursor - begin).to_int(),
+        (next - cursor).to_int(),
+        output,
+        reverb,
+        delay,
+      )
+      cursor = next
+    }
+    ignore(self.next_deadline(cursor, stop))
+    if stop == end {
+      for j in i..<count {
+        c.rows.swap(j, j - i)
+      }
+      c.carried = count - i
+      break
+    }
+    self.dispatch(i, stop)
+  }
+  self.refresh_bindings(false)
+  let status = self.clock.advance(self.ctx.block_size().reinterpret_as_uint())
+  if (c.end is Some(t) && self.clock.has_reached_position(t)) ||
+    (c.stop >= 0L && self.clock.tick() >= c.stop) {
+    @session.detach(c.session)
+  }
+  status
+}

@@ -114,8 +114,8 @@ give the tones of `chord("C")` one shared source path.
 
 ### 4. `.s` applies to notes only
 
-Compiling a score expression gives `Silent`, `Hits`, `Notes`, or `Mixed`.
-Only `Notes` holds a `NoteDoc`, and only a `NoteDoc` takes instruments, so
+Resolution records whether an expression can play drums. Silence and pitched
+material qualify as `NoteExpr`. Only a `NoteExpr` takes instruments, so
 `s("bd").s("bass")` and `stack(s("bd"), note("C4")).s("bass")` are errors at
 `.s`'s argument. `s("…")` accepts drum names and `.s("…")` instrument names.
 
@@ -177,7 +177,7 @@ which every node of that payload shares.
 - **Give notes a payload of their own** (`NoteEvent`), so a document that
   `.s` applies to cannot hold a hit. `played_on`, the `apply` of `.s`'s
   `merge_values`, would then have no case for a hit; today it leaves one as
-  it is, a case the compiler never reaches because only a `NoteDoc` takes
+  it is, a case the compiler never reaches because only a `NoteExpr` takes
   instruments, and it cannot abort, because pattern queries run on the
   audio thread. Notes would have to become `ScoreEvent` wherever they join
   drums and at the root of a body or section, through a document node that
@@ -189,7 +189,7 @@ which every node of that payload shares.
   the lowering cache, which is typed by payload, so a score of only notes
   would be lowered from scratch on every edit unless a second cache were
   added. The guarantee belongs to the score language, which already gives
-  it as the type `NoteDoc`; carrying it into the generic document layer
+  it as the type `NoteExpr`; carrying it into the generic document layer
   would cost more than the one unreachable case it removes. Rejected while
   the language lacks existential types.
 - **Remove `Note` from `Control` too.** Then voice bindings need a second key
@@ -215,7 +215,7 @@ which every node of that payload shares.
    are touched; `song` and `scheduler` over `ScoreEvent`; Mini emits
    `ScoreEvent` and parses from the text alone; the host routes by `Sound`.
    Browser output stays identical except the random drops above.
-2. `.s`: `merge_values`, `NoteDoc`, and instrument pools in the host.
+2. `.s`: `merge_values`, `NoteExpr`, and instrument pools in the host.
 
 ## Verification
 

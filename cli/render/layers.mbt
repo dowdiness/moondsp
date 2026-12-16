@@ -8,9 +8,9 @@ fn OfflineRender::play_solo(
   let tempo = self.spec.tempo
   let score = match self.spec.material {
     Loop(pattern) =>
-      @player.Score::pattern(pattern.select_origins(solo.selection), tempo~)
+      @player.Content::pattern(pattern.select_origins(solo.selection), tempo~)
     Song(song, repeat) =>
-      @player.Score::song(
+      @player.Content::song(
         song.map(content => content.select_origins(solo.selection)),
         tempo~,
         repeat~,
@@ -22,7 +22,7 @@ fn OfflineRender::play_solo(
 ///|
 fn OfflineRender::cue_solo(
   self : OfflineRender,
-  score : @player.Score,
+  score : @player.Content,
   solo : @mini.Solo,
 ) -> @player.Cue raise RenderFailure {
   self.player.cue(score) catch {
@@ -85,7 +85,7 @@ fn OfflineRender::silent_parts(
     let song = complete.occurrence
       .alone()
       .map(content => content.select_origins(solo.selection))
-    let cue = self.cue_solo(@player.Score::song(song, tempo~), solo)
+    let cue = self.cue_solo(@player.Content::song(song, tempo~), solo)
     if !has_signal(cue, run.window) {
       silent.push(run)
     }

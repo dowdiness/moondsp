@@ -8,54 +8,70 @@ pub struct Score {
   priv tempo : @transport.Tempo
   priv delay : @mini.DelayConfig
   priv master : @mini.MasterConfig
-  priv snapshot : @scheduler.PlaybackSnapshot
-  priv work : ScoreWork
+  priv source : ScoreSource
 }
 
 ///|
 /// Who answers for a score's query work (ADR-0030).
-priv enum ScoreWork {
-  /// `from_mini` built it from Mini material whose work fits blocks spanning
-  /// at most this window.
-  Admitted(@pattern.QueryWindow, @sound.Catalog)
+priv enum ScoreSource {
+  Admitted(@local.Score)
   /// `pattern` or `song` built it from content that has no source text,
   /// whose work nothing bounds: the caller answers for it, as it does when it
   /// hands the scheduler a snapshot.
-  CallerAnswers
+  CallerAnswers(@scheduler.PlaybackSnapshot)
 }
 
 ///|
-/// What a Mini source plays, at the tempo it declares.
-pub fn Score::from_mini(
-  playable : @mini.Playable,
-) -> Score raise @transport.TempoOutOfRange {
-  let snapshot = match playable.material() {
-    Loop(looping) => @scheduler.PlaybackSnapshot::pattern(looping)
-    Song(song, repeat) => @scheduler.PlaybackSnapshot::song(song, repeat~)
+pub(all) suberror CompileError {
+  Source(@mini.SourceProblem)
+  Refused(AdmissionError)
+}
+
+///|
+pub fn CompileError::message(self : CompileError) -> String {
+  match self {
+    Source(problem) => problem.to_string()
+    Refused(error) => error.message()
   }
-  {
-    tempo: @transport.Tempo(playable.bpm()),
-    delay: playable.delay(),
-    master: playable.master(),
-    snapshot,
-    work: Admitted(playable.window(), playable.catalog),
+}
+
+///|
+pub fn Player::compile(
+  self : Player,
+  input : @mini.PlaybackInput,
+) -> Cue raise CompileError {
+  let (proposal, compiled) = @local.compile(self.scheduler, input) catch {
+    e => raise Source(e)
   }
+  let tempo = @local.tempo(proposal)
+  let m = proposal
+  guard self.catalog().extends_layout(@local.catalog(m)) else {
+    raise Refused(IncompatibleCatalog)
+  }
+  let playback = proposal.at(tempo) catch { e => raise Refused(Unfit(e)) }
+  let score : Score = {
+    tempo,
+    delay: compiled.delay,
+    master: compiled.master,
+    source: Admitted(m),
+  }
+  { player: self, score, playback, }
+}
+
+///|
+pub struct Content {
+  priv snapshot : @scheduler.PlaybackSnapshot
+  priv tempo : @transport.Tempo
 }
 
 ///|
 /// A pattern that plays forever at `tempo`. Its events carry event origins
 /// when it was built from a tracked snapshot.
-pub fn[O : @scheduler.PlaybackOrigin] Score::pattern(
+pub fn[O : @scheduler.PlaybackOrigin] Content::pattern(
   pattern : @pattern.LoopingPattern[@score.ScoreEvent, O],
   tempo~ : @transport.Tempo,
-) -> Score {
-  {
-    work: CallerAnswers,
-    tempo,
-    delay: @mini.DelayConfig::default(),
-    master: @mini.MasterConfig::default(),
-    snapshot: @scheduler.PlaybackSnapshot::pattern(pattern),
-  }
+) -> Content {
+  { tempo, snapshot: @scheduler.PlaybackSnapshot::pattern(pattern), }
 }
 
 ///|
@@ -63,26 +79,19 @@ pub fn[O : @scheduler.PlaybackOrigin] Score::pattern(
 /// `repeat` is true. Its events carry event origins when its sections hold
 /// tracked snapshots. A song always ends after its beginning: it has a part,
 /// every part starts at or after 0, and every section lasts.
-pub fn[C : @scheduler.PlaybackSongContent] Score::song(
+pub fn[C : @scheduler.PlaybackSongContent] Content::song(
   song : @song.Song[C],
   tempo~ : @transport.Tempo,
   repeat~ : Bool = false,
-) -> Score {
-  {
-    work: CallerAnswers,
-    tempo,
-    delay: @mini.DelayConfig::default(),
-    master: @mini.MasterConfig::default(),
-    snapshot: @scheduler.PlaybackSnapshot::song(song, repeat~),
-  }
+) -> Content {
+  { tempo, snapshot: @scheduler.PlaybackSnapshot::song(song, repeat~), }
 }
 
 ///|
 pub fn Score::kind(self : Score) -> ScoreKind {
-  if self.snapshot.is_song() {
-    Song
-  } else {
-    Pattern
+  match self.source {
+    Admitted(m) => if @local.song(m) { Song } else { Pattern }
+    CallerAnswers(s) => if s.is_song() { Song } else { Pattern }
   }
 }
 
@@ -109,5 +118,8 @@ pub fn Score::master(self : Score) -> @mini.MasterConfig {
 
 ///|
 pub fn Score::end(self : Score) -> @time.Rational? {
-  self.snapshot.finite_end()
+  match self.source {
+    Admitted(m) => @local.ending(m)
+    CallerAnswers(s) => s.finite_end()
+  }
 }

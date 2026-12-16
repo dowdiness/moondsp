@@ -221,6 +221,13 @@ def main():
     inlined = [m for m in METHODS if m not in found_names]
     if inlined:
         print(f"not in the program or inlined, not checked: {', '.join(inlined)}")
+    audit(functions, aliases, roots, NON_ALLOCATING,
+          f"{len(roots)} Sequencer, StepCursor, Steps, Clock, "
+          "BandLimitedOscillator, FractionalDelayLine, Adsr, Biquad, Oscillator, PhaseStep, "
+          "StepSmoother, Ramp and HitVoice functions")
+
+
+def audit(functions, aliases, roots, allowed, label):
     seen = set()
     pending = list(roots)
     offending = []
@@ -236,18 +243,29 @@ def main():
             target = aliases.get(callee, callee)
             if callee in functions:
                 pending.append(callee)
-            elif target not in NON_ALLOCATING and callee not in C_KEYWORDS:
+            elif target not in allowed and callee not in C_KEYWORDS:
                 offending.append(f"{name}: {target}")
     for call in sorted(set(offending)):
         print(f"  {call}")
-    print(
-        f"{len(roots)} Sequencer, StepCursor, Steps, Clock, "
-        f"BandLimitedOscillator, FractionalDelayLine, Adsr, Biquad, Oscillator, PhaseStep, "
-        f"StepSmoother, Ramp and HitVoice functions: "
-        f"{'may allocate' if offending else 'ok'}"
-    )
+    print(f"{label} ({len(seen)} reachable): {'may allocate' if offending else 'ok'}")
     sys.exit(1 if offending else 0)
 
 
+def score_kernel(path):
+    with open(path) as generated:
+        source = generated.read()
+    # Only a literal printed immediately before a terminal panic is outside playback.
+    source = re.sub(r"moonbit_eprintln\(\(moonbit_string_t\)moonbit_string_literal_\d+\.data\);\s*(?=moonbit_panic\(\);)", "", source)
+    functions = bodies(source)
+    roots = [name for name in functions if name.endswith("4play8exercise")]
+    if len(roots) != 1:
+        sys.exit("missing or ambiguous native score probe")
+    allowed = NON_ALLOCATING | {"Moonbit_object_header", "Moonbit_rc_count",
+                                "Moonbit_set_rc_count", "moonbit_free", "sin", "cos"}
+    audit(functions, dict(ALIAS.findall(source)), roots, allowed, "score kernel")
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--score-kernel":
+        score_kernel(sys.argv[2])
     main()

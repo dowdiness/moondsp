@@ -3,25 +3,28 @@ package "dowdiness/moondsp/browser/internal/playback_host"
 
 import {
   "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/internal/port",
   "dowdiness/moondsp/player",
 }
 
 // Values
 pub const SAMPLE_ENTRIES : Int32 = 64
 
-pub fn player_bpm() -> Double
+pub fn clear_sample_name() -> Unit
 
-pub fn player_clear_input() -> Unit
+pub fn connect_scores((Int32) -> Int32) -> Unit
 
-pub fn player_cycle_position() -> Double
+pub fn decide(Int32, Bool, Bool) -> @port.Publication
 
-pub fn player_error_char(Int32) -> Int32
+pub fn get_playback_error() -> String
 
-pub fn player_error_length() -> Int32
+pub fn get_playback_error_char(Int32) -> Int32
 
-pub fn player_init_with_sounds(Int32, @player.Sounds) -> Bool
+pub fn get_playback_error_length() -> Int32
 
-pub fn player_left_sample(Int32) -> Double
+pub fn init_sample_store(Double, (@dsp.SampleStore, @dsp.SampleRate) -> Unit raise) -> Bool
+
+pub fn init_scheduler_graph_with_sounds(Int32, @player.Sounds) -> Bool
 
 pub fn player_mode() -> @player.ScoreKind?
 
@@ -35,25 +38,11 @@ pub fn player_onset_enable(Int32) -> Unit
 
 pub fn player_onset_field(Int32, Int32) -> Double
 
-pub fn player_pause() -> Bool
+pub fn player_pause() -> Int32
 
-pub fn player_pending_count() -> Int32
-
-pub fn player_play() -> Bool
-
-pub fn player_process() -> Bool
-
-pub fn player_push_char(Int32) -> Unit
+pub fn player_play() -> Int32
 
 pub fn player_rejected_count() -> Int32
-
-pub fn player_restart_input() -> Bool
-
-pub fn player_right_sample(Int32) -> Double
-
-pub fn player_sample_position() -> Double
-
-pub fn player_set_gain(Double) -> Bool
 
 pub fn player_signal_clear() -> Unit
 
@@ -65,13 +54,13 @@ pub fn player_signal_enable(Int32) -> Unit
 
 pub fn player_signal_field(Int32, Int32) -> Double
 
-pub fn player_skipped_count() -> Int32
-
 pub fn player_state() -> Int32
 
-pub fn player_update_input() -> Int32
+pub fn process_scheduler_block() -> Bool
 
-pub fn reset_player() -> Unit
+pub fn push_sample_char(Int32) -> Unit
+
+pub fn reset_scheduler_graph() -> Unit
 
 pub fn sample_bank_count() -> Int32
 
@@ -91,12 +80,27 @@ pub fn sample_loaded(Int32) -> Bool
 
 pub fn sample_reserve(Int32, Int32, Int32) -> Int32
 
-pub fn sample_store_init(Double, (@dsp.SampleStore, @dsp.SampleRate) -> Unit raise) -> Bool
+pub fn scheduler_bpm() -> Double
+
+pub fn scheduler_cycle_position() -> Double
+
+pub fn scheduler_left_sample(Int32) -> Double
+
+pub fn scheduler_right_sample(Int32) -> Double
+
+pub fn scheduler_sample_position() -> Double
+
+pub fn scores() -> @player.ScoreChannel
+
+pub fn set_scheduler_bpm(Double) -> Int32
+
+pub fn set_scheduler_gain(Double) -> Bool
 
 // Errors
 
 // Types and methods
 
 // Type aliases
+pub using @port {type Publication}
 
 // Traits

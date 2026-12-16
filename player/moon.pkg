@@ -1,4 +1,6 @@
 import {
+  "dowdiness/moondsp/internal/port",
+  "dowdiness/moondsp/internal/score_program/session/local",
   "dowdiness/moondsp",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/mini",

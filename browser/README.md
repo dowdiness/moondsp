@@ -45,9 +45,9 @@ AudioWorklet transport adapter:
 | **Graph Host (Lifecycle)** | `graph_host_init`, `graph_host_mount`, `graph_host_command`, `graph_host_close` | Initialize engine (128-frame quantum), mount JSON graph description, transport play/pause/unmount, close engine |
 | **Graph Host (Input & Controls)** | `graph_host_clear_input`, `graph_host_push_char`, `graph_host_begin_update`, `graph_host_push_update`, `graph_host_update` | Push graph JSON or atomically apply a bounded numeric update batch |
 | **Graph Host (Render & Errors)** | `graph_host_process`, `graph_host_sample`, `graph_host_error_length`, `graph_host_error_char`, `graph_host_error_code`, `graph_host_error_node_index` | Render 128-sample block, retrieve output samples, read primitive error fields |
-| **Scheduler Playback** | `player_init`, `player_clear_input`, `player_push_char`, `player_update_input`, `player_restart_input`, `player_play`, `player_pause`, `player_state`, `player_pending_count`, `player_skipped_count`, `player_rejected_count`, `player_process`, `player_left_sample`, `player_right_sample` | Owning Player with unified source parsing, immediate acceptance, material-boundary updates, frozen Pause, and stereo rendering |
-| **Scheduler Status** | `player_state`, `player_mode`, `player_bpm`, `player_sample_position`, `player_cycle_position`, `player_pending_count`, `player_skipped_count`, `player_rejected_count` | Read transport state, accepted source mode/tempo, render position, musical-material transitions, and dropped notes without exposing route internals |
-| **Playback Diagnostics** | `player_error_length`, `player_error_char` | Diagnostic messages for playback host inspection |
+| **Scheduler Playback** | `init_scheduler_graph`, `connect_scores`, `pools`, `key_mask`, `decide`, `base`, `grant`, `player_play`, `player_pause`, `player_state`, `player_rejected_count`, `process_scheduler_block`, `scheduler_left_sample`, `scheduler_right_sample` | Shared score publication, block-boundary decisions, frozen Pause and stereo rendering |
+| **Scheduler Status** | `player_state`, `player_mode`, `scheduler_bpm`, `scheduler_sample_position`, `scheduler_cycle_position`, `player_rejected_count` | Read transport state, accepted source mode/tempo, render position, and dropped notes without exposing route internals |
+| **Playback Diagnostics** | `get_playback_error`, `get_playback_error_length`, `get_playback_error_char` | Diagnostic messages for playback host inspection |
 
 ## Public surfaces
 
@@ -80,10 +80,8 @@ The Worklet adapter translates these to `none`/`pattern`/`song` and numeric
 transport states to `Empty`/`Ready`/`Playing`/`Paused`/`Ended`/`Fault` before
 publishing status or receipts. UI clients validate strings, not ABI codes.
 
-The editor displays Draft submission separately from acceptance and from
-pending material transitions. One material routed to several outputs is counted
-once. Retiring and newly entering material identities are separate transitions;
-the status layer does not guess continuity from text or visual position.
+The editor distinguishes submission, acceptance and audible dispatch. A rest
+or a note that started before the edit produces no new attack.
 See the [status contract](../docs/browser-api-contract.md#scheduler-status-and-introspection)
 for wire fields and consumer requirements.
 
@@ -203,62 +201,41 @@ to `PatchEngineError` values.
 
 ## Scheduler playback ABI
 
-The Player accepts immutable `@mini.PlaybackInput` envelopes for Pattern and
-arranged Song source. Raw source strings are no longer accepted by this ABI:
+The worklet consumes sealed programs. It has no source or score-text buffer.
 
-1. Call `sample_store_init(sample_rate)` once, before audio starts, then
-   `player_init(block_size)`, which builds the player over that
-   store at its rate and is refused without it.
-2. Call `player_clear_input`, then send the UTF-16 code units of
-   `PlaybackInput::encode_wire()` with `player_push_char`.
-3. Call `player_update_input()` to accept Current song without rewinding, or
-   `player_restart_input()` to validate and start the submitted input from zero.
-4. Use `player_play()` to start/resume Current song and `player_pause()` to freeze it.
-5. Call `player_process`, then read left and right samples.
+1. Initialize the sample store and graph for the actual rate and block size.
+2. Bind the [reader](../web/score-reader.wat) with `connectScores` from
+   [score-arena.js](../web/score-arena.js). Send the initialized memory to one compiler.
+3. In that worker call `connect_publisher(new Int32Array(memory.buffer))`
+   once on the matching authoring build. Submit `(id, run, restart, wire,
+   catalog)` to the returned function. Retry `waiting` only in the same run.
+   `published` means the worklet will decide; otherwise parse the diagnostic
+   JSON. The next submission picks up the decision and retains the previous
+   comparison base on refusal. No caller settles the score separately.
+4. In the worklet call `boundary` before `process_scheduler_block`, then read
+   stereo samples. Play and Pause remain independent commands.
 
-Owner acceptance is immediate, not tied to a render boundary. Changed materials
-may remain Pending until their next entry. Invalid source leaves accepted music
-unchanged. A paused render emits silence without advancing voices, effects, or
-transport; the worklet remains active. Finite songs reach Ended and retain their
-tails. Updating Ended changes the song that the next Play starts.
-
-`web/live` keeps one main-thread `Draft` across AudioContext lifetimes. Every
-CodeMirror transaction is applied in order, including same-text replacement;
-`prepare()` freezes source and exact witnesses together. The scheduler preserves
-those origins through pending material boundaries, but does not yet emit source
-highlighting observations.
-
-At the MessagePort boundary, Update/Restart use `{ type, id, input }`, where
-`input` is the schema-2 JSON string `{ schema: 2, text, draft? }`. A caller
-with a Draft sends its prepared input, whose `draft` carries the version and
-source map. A caller without one sends `{ schema: 2, text }`, and the player
-prepares it as a Draft with no history would, so its events still carry
-origins, local to that text (ADR-0040). Whether the text is a pattern or a
-song is read from the text. Play/Pause contain no input. A receipt names its
-request ID; it does not repeat the input. Malformed witnesses are rejected,
-never retried as plain text. The worklet passes the wire to the Wasm
-unread; all validation happens there.
+The editor worker owns the Draft across audio graphs. Its schema-2 wire carries
+text and exact witnesses, including the version. Only the compiler sees it.
+Text without history gets fresh origins. The compiler never retries malformed
+witnesses as plain text. An accepted update owns future starts immediately;
+sounding voices and carried starts retain their old clocks and origins.
+Ended retains its tails and position until Play or an accepted Restart.
 
 Source is limited to 8192 UTF-16 code units; the complete wire envelope is limited
 to 2097152. The receiver validates integer IDs, UTF-16 ranges, complete atom and
 binding coverage, and resolved targets before the existing workload admission.
-Rejection preserves accepted source, clocks, voices, and pending material.
+Rejection preserves accepted source, clocks, voices, and carried starts.
 Automatic editor updates allow one in-flight request plus the latest unsent
 input. Manual Update/Restart discard older unsent automatic work without waiting
 for that request.
 
-| Result | Meaning |
-|---|---|
-| `0` | Operation accepted |
-| `1` | Invalid source, unavailable song, or unrepresentable request |
-| `2` | Playing/Paused update arranged differently requires Restart (ADR-0033) |
-
-Read errors through `player_error_length` and `player_error_char`. The
+The private decision codes are 1 accepted, 2 restart required, 3 expired,
+4 repeat too short, 5 end out of range, 6 evaluation limit, and 7 fault.
+An expired run has already retired its requests. A fault ends the session. The
 worklet's `player-receipt` names the result as `outcome`: `accepted`,
 `rejected`, or `restart-required`, with the diagnostic `message` on refusals.
 `player_state` reports 0 Empty, 1 Ready, 2 Playing, 3 Paused, 4 Ended, or 5 Fault.
-`player_pending_count` and `player_skipped_count` distinguish waiting material
-changes from finite additions that cannot enter during the current occurrence.
 `player_rejected_count` counts notes dropped during this Play or Pause because
 an onset value lies outside its domain; it is 0 in every other state.
 
@@ -266,14 +243,14 @@ Author `bpm(90);` in source; omission means 120 BPM, with four beats per
 cycle. Patterns repeat, arrangements are finite unless suffixed with
 `.repeat()`. Repetition preserves release and effect tails. Restart clears
 them only after the new source has been accepted.
-`player_set_gain` remains a lower-level control outside the Player command API.
+`set_scheduler_bpm` and `set_scheduler_gain` remain lower-level controls outside the Player command API.
 
 ## Demo and proof harnesses
 
-Fixed compiled-graph proof harnesses live in `browser_test/proof_host.mbt`
-(`moonbit_dsp_test.wasm`, 10 unified `proof_*` exports) so the production
-`browser/` WASM artifact exports only the Graph Host and Scheduler Playback
-APIs.
+Fixed compiled-graph proof harnesses (`init_compiled_*`, `queue_compiled_*`,
+`init_demo`, `tick`, `tick_source`, `reset_phase`, `get_browser_*`) live in
+`browser_test/` (`moonbit_dsp_test.wasm`) so the production `browser/` WASM
+artifact exports only the Graph Host and Scheduler Playback APIs.
 
 ## Threading and call order
 

@@ -13,34 +13,30 @@
 const SCHEDULER_PROBE_DEFAULT_GAIN : Float = 0.5
 
 ///|
-const SCHEDULER_PROBE_SUPPORTED_PATTERN : String = "note(\"60 64 67\")"
-
-///|
-const SCHEDULER_PROBE_UNSUPPORTED_PATTERN_ERROR : String = "browser_test scheduler comparison supports note(\"60 64 67\") only"
+priv enum ActiveNotes {
+  Pending(Array[Double])
+  Playing
+}
 
 ///|
 priv struct SchedulerProbeRuntime {
   pool : @moondsp.VoicePool[@moondsp.Control]
   output : @moondsp.StereoBuffer
-  mut playing : Bool
+  mut active : ActiveNotes
 }
 
 ///|
 priv struct SchedulerProbeState {
   mut runtime : SchedulerProbeRuntime?
   mut gain : Float
-  pattern_input_chars : Array[Int32]
   mut last_error : String
-  mut pending : Array[Double]?
 }
 
 ///|
 let scheduler_probe : SchedulerProbeState = {
   runtime: None,
   gain: SCHEDULER_PROBE_DEFAULT_GAIN,
-  pattern_input_chars: [],
   last_error: "",
-  pending: None,
 }
 
 ///|
@@ -65,10 +61,8 @@ fn scheduler_probe_synth_template(
 
 ///|
 fn reset_scheduler_probe_graph() -> Unit {
-  scheduler_probe.pending = None
   scheduler_probe.runtime = None
   scheduler_probe.gain = SCHEDULER_PROBE_DEFAULT_GAIN
-  scheduler_probe.pattern_input_chars.clear()
   scheduler_probe.last_error = ""
 }
 
@@ -109,7 +103,9 @@ fn init_scheduler_probe_graph_with_waveform(
       scheduler_probe.runtime = Some({
         pool,
         output: @moondsp.StereoBuffer::filled(block_size),
-        playing: false,
+        active: Pending([
+          261.6255653005986, 329.6275569128699, 391.99543598174927,
+        ]),
       })
       scheduler_probe.gain = SCHEDULER_PROBE_DEFAULT_GAIN
       scheduler_probe.last_error = ""
@@ -121,8 +117,8 @@ fn init_scheduler_probe_graph_with_waveform(
 ///|
 /// Initialize the test scheduler-compatible wrapper with the same Triangle
 /// synth waveform used by production browser playback.
-#export_name("player_init")
-pub fn player_init(sample_rate : Double, block_size : Int32) -> Bool {
+#export_name("init_scheduler_graph")
+pub fn init_scheduler_graph(sample_rate : Double, block_size : Int32) -> Bool {
   init_scheduler_probe_graph_with_waveform(
     sample_rate,
     block_size,
@@ -134,76 +130,16 @@ pub fn player_init(sample_rate : Double, block_size : Int32) -> Bool {
 /// Initialize the test scheduler-compatible wrapper with a true-Sine synth
 /// waveform while keeping the browser synth shape otherwise identical to
 /// production.
-#export_name("player_init_sine")
-pub fn player_init_sine(sample_rate : Double, block_size : Int32) -> Bool {
+#export_name("init_scheduler_sine_graph")
+pub fn init_scheduler_sine_graph(
+  sample_rate : Double,
+  block_size : Int32,
+) -> Bool {
   init_scheduler_probe_graph_with_waveform(
     sample_rate,
     block_size,
     @moondsp.Waveform::Sine,
   )
-}
-
-///|
-fn scheduler_probe_input_chars_to_string(chars : Array[Int32]) -> String {
-  let buf = StringBuilder()
-  for c in chars {
-    if c.to_char() is Some(ch) {
-      buf.write_char(ch)
-    }
-  }
-  buf.to_string()
-}
-
-///|
-fn scheduler_probe_pattern_notes(text : String) -> Array[Double]? {
-  if text == SCHEDULER_PROBE_SUPPORTED_PATTERN {
-    // MIDI 60, 64, 67. Use constants to keep this boundary-compatible helper
-    // independent of the pattern/mini packages under test by production wasm.
-    Some([261.6255653005986, 329.6275569128699, 391.99543598174927])
-  } else {
-    None
-  }
-}
-
-///|
-#export_name("player_clear_input")
-pub fn player_clear_input() -> Unit {
-  scheduler_probe.pattern_input_chars.clear()
-}
-
-///|
-#export_name("player_push_char")
-pub fn player_push_char(code : Int32) -> Unit {
-  scheduler_probe.pattern_input_chars.push(code)
-}
-
-///|
-#export_name("player_restart_input")
-pub fn player_restart_input() -> Bool {
-  defer scheduler_probe.pattern_input_chars.clear()
-  let wire = scheduler_probe_input_chars_to_string(
-    scheduler_probe.pattern_input_chars,
-  )
-  let notes = try {
-    match @json.parse(wire) {
-      Object({ "schema": Number(2, ..), "text": String(text), .. } as fields) if fields.length() ==
-        2 => scheduler_probe_pattern_notes(text)
-      _ => None
-    }
-  } catch {
-    _ => None
-  }
-  match notes {
-    Some(notes) => {
-      scheduler_probe.pending = Some(notes)
-      scheduler_probe.last_error = ""
-      true
-    }
-    None => {
-      scheduler_probe.last_error = SCHEDULER_PROBE_UNSUPPORTED_PATTERN_ERROR
-      false
-    }
-  }
 }
 
 ///|
@@ -218,35 +154,35 @@ fn scheduler_probe_start_notes(
       return false
     }
   }
-  runtime.playing = true
+  runtime.active = Playing
   true
 }
 
 ///|
-#export_name("player_process")
-pub fn player_process() -> Bool {
-  guard scheduler_probe.runtime is Some(runtime) else { return false }
-  if scheduler_probe.pending is Some(notes) {
-    scheduler_probe.pending = None
-    runtime.pool.note_off_all()
-    runtime.playing = false
-    if !scheduler_probe_start_notes(runtime, notes) {
-      return false
+#export_name("process_scheduler_block")
+pub fn process_scheduler_block() -> Bool {
+  match scheduler_probe.runtime {
+    Some(runtime) => {
+      match runtime.active {
+        Pending(notes) => {
+          if !scheduler_probe_start_notes(runtime, notes) {
+            return false
+          }
+          runtime.pool.process(output=runtime.output.mut_view())
+        }
+        Playing => runtime.pool.process(output=runtime.output.mut_view())
+      }
+      let gain = scheduler_probe.gain
+      let left = runtime.output.left()
+      let right = runtime.output.right()
+      for i in 0..<runtime.output.length() {
+        left.set(i, left.get(i) * gain)
+        right.set(i, right.get(i) * gain)
+      }
+      true
     }
+    None => false
   }
-  if runtime.playing {
-    runtime.pool.process(output=runtime.output.mut_view())
-  } else {
-    runtime.output.fill(0.0)
-  }
-  let gain = scheduler_probe.gain
-  let left = runtime.output.left()
-  let right = runtime.output.right()
-  for i in 0..<runtime.output.length() {
-    left.set(i, left.get(i) * gain)
-    right.set(i, right.get(i) * gain)
-  }
-  true
 }
 
 ///|
@@ -262,8 +198,8 @@ fn scheduler_probe_checked_sample(
 }
 
 ///|
-#export_name("player_left_sample")
-pub fn player_left_sample(index : Int32) -> Double {
+#export_name("scheduler_left_sample")
+pub fn scheduler_left_sample(index : Int32) -> Double {
   scheduler_probe_checked_sample(
     index,
     scheduler_probe.runtime.map(r => r.output.left()),
@@ -271,8 +207,8 @@ pub fn player_left_sample(index : Int32) -> Double {
 }
 
 ///|
-#export_name("player_right_sample")
-pub fn player_right_sample(index : Int32) -> Double {
+#export_name("scheduler_right_sample")
+pub fn scheduler_right_sample(index : Int32) -> Double {
   scheduler_probe_checked_sample(
     index,
     scheduler_probe.runtime.map(r => r.output.right()),
@@ -280,20 +216,26 @@ pub fn player_right_sample(index : Int32) -> Double {
 }
 
 ///|
-#export_name("player_error_length")
-pub fn player_error_length() -> Int32 {
+#export_name("get_playback_error_length")
+pub fn get_playback_error_length() -> Int32 {
   scheduler_probe.last_error.length()
 }
 
 ///|
-#export_name("player_error_char")
-pub fn player_error_char(index : Int32) -> Int32 {
+#export_name("get_playback_error_char")
+pub fn get_playback_error_char(index : Int32) -> Int32 {
   scheduler_probe.last_error.get(index).map_or(0, UInt16::to_int)
 }
 
 ///|
-#export_name("player_set_gain")
-pub fn player_set_gain(gain : Double) -> Bool {
+#export_name("set_scheduler_bpm")
+pub fn set_scheduler_bpm(_bpm : Double) -> Unit {
+  ()
+}
+
+///|
+#export_name("set_scheduler_gain")
+pub fn set_scheduler_gain(gain : Double) -> Bool {
   guard gain >= 0.0 && gain <= 1.0 else { return false }
   scheduler_probe.gain = Float::from_double(gain)
   true

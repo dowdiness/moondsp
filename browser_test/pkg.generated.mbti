@@ -18,29 +18,17 @@ pub fn crackle_probe_stream_init(Int32, Int32, Double, Double, Int32) -> Bool
 
 pub fn crackle_probe_stream_process() -> Bool
 
+pub fn get_playback_error_char(Int32) -> Int32
+
+pub fn get_playback_error_length() -> Int32
+
+pub fn init_scheduler_graph(Double, Int32) -> Bool
+
+pub fn init_scheduler_sine_graph(Double, Int32) -> Bool
+
 pub fn mul_adsr_peak(Double, Int32) -> Double
 
-pub fn player_clear_input() -> Unit
-
-pub fn player_error_char(Int32) -> Int32
-
-pub fn player_error_length() -> Int32
-
-pub fn player_init(Double, Int32) -> Bool
-
-pub fn player_init_sine(Double, Int32) -> Bool
-
-pub fn player_left_sample(Int32) -> Double
-
-pub fn player_process() -> Bool
-
-pub fn player_push_char(Int32) -> Unit
-
-pub fn player_restart_input() -> Bool
-
-pub fn player_right_sample(Int32) -> Double
-
-pub fn player_set_gain(Double) -> Bool
+pub fn process_scheduler_block() -> Bool
 
 pub fn proof_action(Int32) -> Bool
 
@@ -76,7 +64,15 @@ pub fn sample_player_probe_reload() -> Int32
 
 pub fn sample_store_create(Int32, Int32, Int32) -> Int32
 
+pub fn scheduler_left_sample(Int32) -> Double
+
+pub fn scheduler_right_sample(Int32) -> Double
+
 pub fn set_force_stereo_init_failure(Bool) -> Unit
+
+pub fn set_scheduler_bpm(Double) -> Unit
+
+pub fn set_scheduler_gain(Double) -> Bool
 
 // Errors
 

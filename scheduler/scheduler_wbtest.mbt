@@ -79,7 +79,8 @@ test "resolve_note_release: EventEnd with Full yields MusicalEnd release" {
   // At 120 BPM and 48 kHz, 1 cycle = 2.0 s = 96,000 samples.
   let clock = make_wb_clock()
   let whole = span_of(0L, 1L, 1L, 2L)
-  guard resolve_note_release(NotHeld, whole, Full, 48000.0, clock) is Some(rel) else {
+  guard resolve_note_release(NotHeld, 0L, whole, Full, 48000.0, clock)
+    is Some(rel) else {
     fail("expected MusicalEnd release")
   }
   assert_true(rel.kind() is MusicalEnd)
@@ -94,7 +95,14 @@ test "resolve_note_release: EventEnd with Scaled yields Scaled release" {
   // [1/4, 3/4) -> samples [24_000, 72_000), duration = 48_000; 0.25 -> +12_000 = 36_000.
   let whole = span_of(1L, 4L, 3L, 4L)
   let ratio = @voice_runtime.OpenUnitRatio::from_double(0.25).unwrap()
-  guard resolve_note_release(NotHeld, whole, Scaled(ratio), 48000.0, clock)
+  guard resolve_note_release(
+      NotHeld,
+      24000L,
+      whole,
+      Scaled(ratio),
+      48000.0,
+      clock,
+    )
     is Some(rel) else {
     fail("expected Scaled release")
   }
@@ -112,7 +120,14 @@ test "resolve_note_release: AfterSeconds yields Fixed release and ignores SpanGa
   let whole = span_of(1L, 4L, 3L, 4L)
   let ratio = @voice_runtime.OpenUnitRatio::from_double(0.25).unwrap()
   for span_gate in ([Full, Scaled(ratio)] : Array[SpanGate]) {
-    guard resolve_note_release(Held(0.5), whole, span_gate, 48000.0, clock)
+    guard resolve_note_release(
+        Held(0.5),
+        24000L,
+        whole,
+        span_gate,
+        48000.0,
+        clock,
+      )
       is Some(rel) else {
       fail("expected Fixed release")
     }
@@ -128,7 +143,14 @@ test "resolve_note_release: AfterSeconds rounds fractional hold up to next sampl
   let clock = make_wb_clock()
   let whole = span_of(0L, 1L, 1L, 2L)
   // 1.5 samples at 48 kHz -> ceiling is 2 samples.
-  guard resolve_note_release(Held(1.5 / 48000.0), whole, Full, 48000.0, clock)
+  guard resolve_note_release(
+      Held(1.5 / 48000.0),
+      0L,
+      whole,
+      Full,
+      48000.0,
+      clock,
+    )
     is Some(rel) else {
     fail("expected Fixed release")
   }
@@ -145,31 +167,37 @@ test "resolve_note_release: unreachable EventEnd span yields None" {
   let huge_end = span_of(0L, 1L, 9223372036854775807L, 1L)
   for whole in [neg_end, huge_end] {
     assert_true(
-      resolve_note_release(NotHeld, whole, Full, 48000.0, clock) is None,
+      resolve_note_release(NotHeld, 0L, whole, Full, 48000.0, clock) is None,
     )
     assert_true(
-      resolve_note_release(NotHeld, whole, Scaled(ratio), 48000.0, clock)
+      resolve_note_release(NotHeld, 0L, whole, Scaled(ratio), 48000.0, clock)
       is None,
     )
   }
   // Reachable end_ but unreachable begin on Scaled path.
   let neg_begin = span_of(-1L, 1L, 1L, 2L)
   assert_true(
-    resolve_note_release(NotHeld, neg_begin, Scaled(ratio), 48000.0, clock)
+    resolve_note_release(NotHeld, 0L, neg_begin, Scaled(ratio), 48000.0, clock)
     is None,
   )
 }
 
 ///|
-test "resolve_note_release: unreachable AfterSeconds begin yields None" {
+test "carry: a physical hold starts at dispatch even after a tempo cut" {
   let clock = make_wb_clock()
-  let neg_begin = span_of(-1L, 1L, 1L, 2L)
-  let huge_begin = span_of(9223372036854775807L, 1L, 9223372036854775807L, 1L)
-  for whole in [neg_begin, huge_begin] {
-    assert_true(
-      resolve_note_release(Held(0.1), whole, Full, 48000.0, clock) is None,
-    )
-  }
+  let whole = span_of(255L, 192000L, 1L, 2L)
+  assert_true(clock.advance(128U) is Completed)
+  clock.set_tempo(@transport.Tempo(30.0))
+  assert_eq(clock.sample_at(@transport.reachable(whole.begin).unwrap()), 126L)
+  let release = resolve_note_release(
+    Held(0.5),
+    128L,
+    whole,
+    Full,
+    48000.0,
+    clock,
+  ).unwrap()
+  assert_eq(release.end_sample(), 24128L)
 }
 
 ///|
@@ -181,7 +209,14 @@ test "resolve_note_release: AfterSeconds Int64 end_sample overflow yields None" 
   let whole = span_of(1000L, 1L, 1001L, 1L)
   let near_max_seconds = 9223372036854770000.0 / 48000.0
   assert_true(
-    resolve_note_release(Held(near_max_seconds), whole, Full, 48000.0, clock)
+    resolve_note_release(
+      Held(near_max_seconds),
+      96000000L,
+      whole,
+      Full,
+      48000.0,
+      clock,
+    )
     is None,
   )
 }

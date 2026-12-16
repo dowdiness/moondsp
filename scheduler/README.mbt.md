@@ -6,9 +6,10 @@ accepted score, and the active notes for every instrument; it routes each event
 to the pool its `@sound.Sound` names and mixes all instruments into the caller's buffers. Edit orchestration helpers let UI or authoring code stage a replacement
 snapshot, choose how already-sounding voices should be reconciled, and
 optionally apply live graph-control changes to matching active voices before the
-replacement is accepted at the next block boundary. Normal browser edits keep
-sounding voices and defer changed material until its next entry. The explicit
-voice-control helpers below are separate operations.
+replacement is accepted at the next block boundary. The browser Player instead
+selects a sealed program. It owns future onsets immediately. Old voices and
+carried starts retain their clocks and attribution. Explicit voice-control
+helpers below are separate operations.
 
 ## Architecture context
 
@@ -30,7 +31,7 @@ sample-accurate audio voice triggers across block boundaries:
 ```
 
 - **Upstream consumers**: [`player/`](../player/) drives performances through
-  accepted snapshots for the browser host and offline renderers (ADR-0029).
+  compiled scores for the browser host and offline renderers (ADR-0029).
   Custom hosts lower `PatternDoc` values or build `Song` values into playback snapshots;
   queued updates take effect at the next rendered block, while accepted
   snapshots take effect immediately.
@@ -44,8 +45,7 @@ sample-accurate audio voice triggers across block boundaries:
 | Category | Types | Key operations |
 |---|---|---|
 | **Scheduler Engine** | `PatternScheduler`, `VoicePools`, `PoolId` | `PatternScheduler(...)`, `VoicePools::add`, `PatternScheduler::process` |
-| **Playback & Snapshots** | `PatternScheduler`, `PlaybackSnapshot` | `PatternScheduler::queue_playback_snapshot`, `PatternScheduler::queue_pattern_snapshot`, `PatternScheduler::queue_song_snapshot`, `PatternScheduler::accept_playback_snapshot`, `PlaybackSnapshot::pattern`, `PlaybackSnapshot::song`, `PlaybackSnapshot::query` |
-| **Snapshot Observation** | `PatternScheduler`, `PlaybackSnapshot` | `PatternScheduler::pending_material_change_count`, `PatternScheduler::skipped_material_change_count` |
+| **Playback & Snapshots** | `PatternScheduler`, `PlaybackSnapshot` | `PatternScheduler::queue_playback_snapshot`, `PatternScheduler::accept_playback_snapshot`, `PlaybackSnapshot::pattern`, `PlaybackSnapshot::song`, `PlaybackSnapshot::query` |
 | **Timing & Transport** | `PatternScheduler` | `PatternScheduler::set_tempo`, `PatternScheduler::bpm`, `PatternScheduler::cycle_position`, `PatternScheduler::sample_at`, `PatternScheduler::sample_counter`, `PatternScheduler::reset_transport` |
 | **Voice Scopes & Reconciliation** | `PatternVoiceScope`, `SongVoiceScope`, `ActiveVoiceEffect` | `PatternVoiceScope::node`, `SongVoiceScope::section`, `SongVoiceScope::occurrence`, `PatternScheduler::apply_pattern_voice_effect`, `PatternScheduler::apply_song_voice_effect`, `PatternScheduler::queue_pattern_snapshot_effect`, `PatternScheduler::queue_song_snapshot_effect`, `ActiveVoiceEffectOutcome` |
 | **Controls & Notes** | `RetuneBatch` | `PatternScheduler::active_note_count`, `PatternScheduler::rejected_note_count` |
@@ -115,17 +115,12 @@ The Player-owner cutover removes the following APIs without compatibility aliase
 `@transport.Tempo(bpm)` validates and normalizes a number, not a running clock's
 representability. Do not replace `validate_bpm` with a pure scalar check followed
 by separate mutations. The mutating operations preflight clocks and active
-deadlines before changing anything. `Playback(scheduler, snapshot, tempo,
-material_limit=limit)` checks a snapshot against empty retained state;
-`Playback::start()` plays it from zero and `Playback::replace()` continues
-the current performance with it, counting retained material. `replace`
-raises `ReplaceError::ArrangementChanged` or `MaterialLimit` without
-changing anything.
+deadlines before changing anything. `Playable(scheduler, snapshot, tempo,
+material_limit=limit)` checks the incoming snapshot. `start(playable)` plays
+it from zero. `replace(playable)` continues the performance or raises
+`ReplaceError::ArrangementChanged` without changing playback.
 
-Queued snapshots are adopted at the next render-block boundary. After adoption,
-pending material changes wait for their own entry boundaries. Use
-`pending_material_change_count()` and `skipped_material_change_count()` to
-observe those changes; they do not indicate whether audio is currently audible.
+Queued snapshots are adopted at the next render-block boundary.
 `rejected_note_count()` counts notes refused at dispatch since the transport
 last reset, because an onset value lies outside its domain.
 
@@ -151,30 +146,16 @@ endpoint.
 
 ## Pattern edits
 
-An edit queued through `queue_playback_snapshot` is accepted at the next render block. Each material finishes its current
-source cycle, including notes that have not started yet. The edited material
-starts at its next entry. A 3-cycle melody and a 4-cycle melody switch at their
-own boundaries; neither waits for a common multiple. DSP rendering splits at
-the exact boundary, rounded up to a sample, even inside an audio block.
+The old score owns starts strictly before the cut at the next unrendered
+sample. Only the accepted score owns later starts, including starts exactly
+at the cut. It cannot retrigger a note already underway. A fractional start
+rounded onto the cut dispatches first, even across a paused edit. Voices keep
+their original signal clocks through release. Restart discards both voices
+and carried starts.
 
-Later content edits keep their reserved boundary while it remains eligible for
-the replacement placement. Moving a waiting finite occurrence behind the
-transport invalidates that reservation and classifies the occurrence as skipped.
-If current material still has to reach its reserved exit, it finishes there
-without installing the skipped incoming occurrence. Invalid input leaves the
-last accepted reservation intact. Reverting to active content cancels that
-material's reservation. Deletion stops future events at the reserved entry.
-Already sounding voices retain their deadlines and release tails.
-
-Changing a material's period starts its new cycle at the reserved old entry.
-Content-only edits preserve its origin and cycle count. Tempo changes preserve
-the musical reservation; its physical sample position follows the transport.
-A changed finite occurrence with no later entry keeps its current phrase. A
-newly added finite occurrence whose authored start has already passed is skipped
-for the rest of that Play; an internal material-grid entry must not make it join
-mid-occurrence. The latest accepted score becomes eligible from the beginning
-after Stop then Play. New unbounded Pattern materials still wait for the next
-entry of their own source grid, without backfilling earlier notes.
+A Loop keeps its position from the beginning of the run. Unchanged members
+inherit their entry ticks; changed members restart their fades at the cut.
+A Song uses the authored position of each occurrence in its repetition.
 
 ### Material periods and addresses
 
@@ -218,40 +199,12 @@ comparison, entry addressing, and event generation remain separate concerns.
 
 ### Acceptance and receipts
 
-The browser Player prepares a complete source, its tempo/deadline plan,
-and reconciled material states before changing Current song. Rejection preserves the previous song, transport,
-and material reservations. Accepted plans are installed once; the owner does
-not expose preparation tokens to its clients. See the
+The Player checks arrangement, tempo, format and control work before changing
+playback. Refusal leaves the transport, voices, effects and carry untouched.
+The 256-member limit applies to the candidate, including future occurrences.
+Older scores supply no future queries. Only live followers and a single batch
+of carried onsets can still need their signal data. See the
 [Player contract](../docs/technical-reference.md#browser-player-ownership-and-source-updates).
-
-Queued snapshots are adopted at the next render-block boundary; accepted
-snapshots take effect immediately. A snapshot revision does not imply that all
-changed materials are audible. `pending_material_change_count()` reports
-changes waiting for a reserved entry, and `skipped_material_change_count()`
-reports finite changes that cannot enter during this Play. These queries do
-not describe transport activity or whether audio is audible.
-
-The browser owner limits the score to 256 source and retained material entries.
-`PlaybackSnapshot::material_count()` counts all source entries, including future
-song occurrences, independently of the current play position. The atomic
-`Playback::replace` operation also counts old entries waiting for replacement
-or removal. Capacity returns at their boundaries, or through Restart after the
-new source passes admission. Other scheduler entry points remain unbounded.
-
-Worklet receipts report command acceptance and an owner projection immediately,
-not after a rendered block. The UI shows Play/Pause, a separate Restart command,
-and nonzero Pending/Skipped material counts. Owner acceptance is distinct from
-audible material replacement.
-
-Reconciliation and event selection are deterministic functions. The playback
-owner installs their returned states; the scheduler owns clocks and voice
-lifetimes. Parsing, metadata construction, and event queries still allocate.
-
-Lowering constructs prepared snapshots whose timing, identity, and source
-metadata are already valid. Reconciliation parses each prepared entry and the
-transport position into one exclusive runtime state. Rendering consumes that
-state directly: it does not repeat validation, interpret a missing boundary, or
-turn a rejected combination into a no-op.
 
 ## Explicit voice control
 

@@ -78,13 +78,12 @@ test "update accepts before rendering but does not start Ready" {
 }
 
 ///|
-test "invalid update preserves the last accepted material reservation" {
+test "a mid-note update does not replay the clipped onset" {
   let player = test_player()
   assert_true(submit(player, "note(\"60\").gain(0)") is None)
   render_blocks(player, 1)
   let next = "note(\"60\").gain(1)"
   assert_true(submit(player, next, restart=false) is None)
-  assert_eq(player.pending_materials(), 1)
   assert_accepted(player, next)
   assert_position(player, 128)
   render_blocks(player, 748)
@@ -148,7 +147,10 @@ test "paused Update commits tempo and Current song without advancing" {
   assert_accepted(player, changed)
   assert_tempo(player, 90.0)
   assert_position(player, 1024)
-  assert_true(player.pending_materials() > 0)
+  let song = test_song(length=8, bpm=140)
+  assert_true(submit(player, song, restart=false) is Some(RestartRequired))
+  assert_accepted(player, changed)
+  assert_tempo(player, 90.0)
   render_blocks(player, 10)
   assert_position(player, 1024)
   assert_eq(player.state(), Paused)
@@ -209,14 +211,14 @@ test "finite Play starts from its first onset again" {
 }
 
 ///|
-test "reverting a routed edit cancels pending material changes" {
+test "reverting a routed edit installs the last score" {
   let player = test_player()
   assert_true(submit(player, "note(\"60\").slow(3)") is None)
   render_blocks(player, 1)
   assert_true(submit(player, "note(\"72\").slow(3)", restart=false) is None)
-  assert_true(player.pending_materials() > 0)
+  assert_accepted(player, "note(\"72\").slow(3)")
   assert_true(submit(player, "note(\"60\").slow(3)", restart=false) is None)
-  assert_eq(player.pending_materials(), 0)
+  assert_accepted(player, "note(\"60\").slow(3)")
 }
 
 ///|
@@ -245,13 +247,14 @@ test "unrepresentable finite endpoints reject before publication or restart" {
   let invalid = "bpm(0.001); song(section(\"a\",2000000000,silence()),part(\"p\",\"a\"))"
   assert_true(
     submit(player, invalid, restart=false)
-    is Some(AdmissionError::Unfit(SongEndOutOfRange)),
+    is Some(CompileError::Refused(Unfit(SongEndOutOfRange))),
   )
   assert_eq(player.state(), Empty)
   assert_true(submit(player, HELD_NOTE) is None)
   render_blocks(player, 8)
   assert_true(
-    submit(player, invalid) is Some(AdmissionError::Unfit(SongEndOutOfRange)),
+    submit(player, invalid)
+    is Some(CompileError::Refused(Unfit(SongEndOutOfRange))),
   )
   assert_position(player, 1024)
   assert_tempo(player, 120.0)
@@ -275,7 +278,7 @@ test "repeat admission rejects sub-block cycles without replacing music" {
   let too_short = "bpm(1000); song(section(\"a\",1/100000,silence()),part(\"p\",\"a\")).repeat()"
   assert_true(
     submit(player, too_short)
-    is Some(AdmissionError::Unfit(RepeatShorterThanBlock)),
+    is Some(CompileError::Refused(Unfit(RepeatShorterThanBlock))),
   )
   assert_position(player, 1024)
   assert_tempo(player, 120.0)
@@ -294,7 +297,7 @@ test "one-block repeat is valid but faster source and demo tempos reject" {
   assert_position(player, 512)
   assert_true(
     submit(player, "bpm(120.001); " + body, restart=false)
-    is Some(AdmissionError::Unfit(RepeatShorterThanBlock)),
+    is Some(CompileError::Refused(Unfit(RepeatShorterThanBlock))),
   )
   assert_true(
     set_tempo(player, 120.001) is Some(FitError::RepeatShorterThanBlock),
@@ -438,42 +441,37 @@ test "names and content edits play on without a restart" {
 test "a score ends where its player reaches Ended" {
   let player = test_player()
   let cycle_samples = 48000L * 4L * 60L / 90L
-  let song = Score::from_mini(
+  let song = player.compile(
     @mini.PlaybackInput::text(
       "song(bpm(90),section(\"a\",3/4,note(\"60\")),part(\"a1\",\"a\"))",
-    ).playable_within(player.query_window()),
+    ),
   )
-  guard song.end() is Some(end_) else { fail("expected a finite song") }
-  assert_eq(player.sample_at(song, end_), Some(cycle_samples * 3L / 4L))
+  guard song.score().end() is Some(end_) else { fail("expected a finite song") }
+  assert_eq(player.sample_at(song.score(), end_), Some(cycle_samples * 3L / 4L))
   assert_eq(
-    player.sample_at(song, @time.Rational::from_int(1)),
+    player.sample_at(song.score(), @time.Rational::from_int(1)),
     Some(cycle_samples),
   )
-  assert_eq(player.sample_at(song, @time.Rational(-1L, 4L)), None)
+  assert_eq(player.sample_at(song.score(), @time.Rational(-1L, 4L)), None)
   let slower = test_player(sample_rate=44100.0)
   assert_eq(
-    slower.sample_at(song, @time.Rational::from_int(1)),
+    slower.sample_at(song.score(), @time.Rational::from_int(1)),
     Some(44100L * 4L * 60L / 90L),
   )
-  ignore(player.cue(song).start())
+  ignore(song.start())
   render_blocks(player, 96000 / 128 - 1)
   assert_eq(player.state(), Playing)
   render_blocks(player, 1)
   assert_eq(player.state(), Ended)
   assert_eq(player.sample_position(), (cycle_samples * 3L / 4L).to_double())
-  let repeating = Score::from_mini(
+  let repeating = player.compile(
     @mini.PlaybackInput::text(
       "song(section(\"a\",1,note(\"60\")),part(\"a1\",\"a\")).repeat()",
-    ).playable_within(player.query_window()),
+    ),
   )
-  assert_true(repeating.end() is None)
+  assert_true(repeating.score().end() is None)
   assert_true(
-    Score::from_mini(
-      @mini.PlaybackInput::text(HELD_NOTE).playable_within(
-        player.query_window(),
-      ),
-    ).end()
-    is None,
+    player.compile(@mini.PlaybackInput::text(HELD_NOTE)).score().end() is None,
   )
 }
 
@@ -485,7 +483,7 @@ test "a player renders blocks of its context's size" {
       let player = test_player(block_size=size)
       assert_eq(player.block_size(), size)
       let score = tracked(player, "note(\"60\").pan(-1)")
-      ignore(player.cue(score).start())
+      ignore(score.start())
       assert_eq(player.process(), None)
       assert_eq(player.sample_position(), size.to_double())
       assert_eq(player.process(), None)
@@ -517,16 +515,16 @@ test "Ready and Ended replay the accepted tempo from zero after intervening rend
       let score = tracked(
         player, "song(section(\"a\",1/200,note(\"60\")),part(\"a1\",\"a\"))",
       )
-      player.cue(score).replace()
+      score.replace()
       for _ in 0..<3 {
         assert_eq(player.process(), None)
       }
       for run in 0..<2 {
         let bpm = bpm + run * 31
         player.set_tempo(@transport.Tempo(bpm.to_double()))
-        assert_true(physical_equal(player.session.score().unwrap(), score))
+        assert_true(physical_equal(player.score().unwrap(), score.score()))
         assert_eq(
-          player.sample_at(score, @time.Rational::from_int(1)),
+          player.sample_at(score.score(), @time.Rational::from_int(1)),
           Some(96000L),
         )
         let end_sample = (57600 + bpm - 1) / bpm
@@ -554,7 +552,7 @@ test "Playing and Paused tempo edits preserve position and the authored score" {
     (seed : UInt32) => {
       let player = test_player()
       let score = tracked(player, "bpm(90); note(\"60\").slow(8)")
-      ignore(player.cue(score).start())
+      ignore(score.start())
       assert_eq(player.process(), None)
       for paused in [false, true] {
         if paused {
@@ -568,9 +566,9 @@ test "Playing and Paused tempo edits preserve position and the authored score" {
         assert_eq(player.bpm(), bpm)
         assert_eq(player.sample_position(), sample)
         assert_eq(player.cycle_position(), cycle)
-        assert_true(physical_equal(player.session.score().unwrap(), score))
+        assert_true(physical_equal(player.score().unwrap(), score.score()))
         assert_eq(
-          player.sample_at(score, @time.Rational::from_int(1)),
+          player.sample_at(score.score(), @time.Rational::from_int(1)),
           Some(128000L),
         )
         assert_eq(player.process(), None)
@@ -584,7 +582,7 @@ test "Playing and Paused tempo edits preserve position and the authored score" {
           (player.cycle_position() - expected_cycle).abs() < 0.000000000001,
         )
       }
-      ignore(player.cue(score).start())
+      ignore(score.start())
       assert_eq(player.bpm(), 90.0)
       assert_eq(player.sample_position(), 0.0)
       true
@@ -610,21 +608,25 @@ test "Ended takes a tempo change and plays the next score at it" {
       ),
     ],
   )
-  let old = Score::song(
+  let old = Content::song(
     @song.Song(parts=[
       @song.SongPart(id=@identity.OccurrenceId::from_string("tail"), section~),
     ]),
     tempo=@transport.Tempo(0.001),
   )
-  assert_eq(player.sample_at(old, old.end().unwrap()), Some(1152L))
-  ignore(player.cue(old).start())
+  let old_cue = player.cue(old)
+  assert_eq(
+    player.sample_at(old_cue.score(), old_cue.score().end().unwrap()),
+    Some(1152L),
+  )
+  ignore(old_cue.start())
   for _ in 0..<9 {
     assert_eq(player.process(), None)
   }
   assert_eq(player.state(), Ended)
   let fast = @transport.Tempo::Tempo(999.983)
   let next = tracked(player, "silence()")
-  player.cue(next).replace()
+  next.replace()
   player.set_tempo(fast)
   assert_eq(player.state(), Ended)
   assert_eq(player.bpm(), 999.983)
@@ -640,7 +642,7 @@ test "each operation reports a sticky fault in its own error type and silences o
   let player = test_player()
   let score = tracked(player, HELD_NOTE)
   let reason = TransportExhausted
-  ignore(player.cue(score).start())
+  ignore(score.start())
   assert_eq(player.process(), None)
   player.session = Fault(reason)
   assert_eq(player.process(), Some(reason))
@@ -656,12 +658,11 @@ test "each operation reports a sticky fault in its own error type and silences o
     raised(() => player.pause()) is Some(PlayError::Faulted(r)) && r == reason,
   )
   assert_true(
-    raised(() => ignore(player.cue(score).start()))
-    is Some(StartError::StartFaulted(r)) &&
+    raised(() => ignore(score.start())) is Some(StartError::StartFaulted(r)) &&
     r == reason,
   )
   assert_true(
-    raised(() => player.cue(score).replace()) is Some(ReplaceError::Faulted(r)) &&
+    raised(() => score.replace()) is Some(ReplaceError::Faulted(r)) &&
     r == reason,
   )
   assert_eq(player.state(), Fault)

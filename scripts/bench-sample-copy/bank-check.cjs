@@ -46,11 +46,8 @@ class CaptureProcessor extends MoonDspSchedulerProcessor {
     this.capture = new Float32Array(LENGTH);
     this.seen = -1;
     this.energy = 0;
-    const handle = this.port.onmessage;
-    this.port.onmessage = event => {
-      if (event.data?.type === 'capture') { this.seen = 0; this.energy = 0; return; }
-      handle(event);
-    };
+    const report = this.reportScore;
+    this.reportScore = (id, code, run) => { this.seen = 0; this.energy = 0; report(id, code, run); };
   }
   process(inputs, outputs, parameters) {
     const result = super.process(inputs, outputs, parameters);
@@ -74,6 +71,9 @@ registerProcessor('capture-moondsp-scheduler', CaptureProcessor);
 
 let failing = null;
 const server = http.createServer((req, res) => {
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+  res.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
+  if (req.url === "/score-compiler.js") { res.writeHead(200, { "content-type": "text/javascript" }).end(fs.readFileSync(path.join(root, "../src/generated/authoring.js"))); return; }
   const name = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (name === '/') { res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html>'); return; }
   if (failing !== null && name === `/samples/vcsl/${failing}.flac`) { res.writeHead(404).end(); return; }
@@ -140,11 +140,15 @@ async function run({ subclass, bank, scores, recordings }) {
     .replace(/from "\.\/([a-z-]+\.js)"/g, (_, file) => `from "${base}/${file}"`);
   const url = URL.createObjectURL(new Blob([source + subclass], { type: 'text/javascript' }));
   const { sendSampleBank } = await import('/sample-bank.js');
+  const { createArena, scoreCompiler } = await import("/score-arena.js");
+  const memory = createArena();
+  const reader = await WebAssembly.compileStreaming(fetch("/score-reader.wasm"));
+  const compiler = await import("/score-compiler.js");
   const wasmModule = await WebAssembly.compile(await (await fetch('/moonbit_dsp.wasm')).arrayBuffer());
   const ctx = new AudioContext({ sampleRate: RATE });
   await ctx.audioWorklet.addModule(url);
   const node = new AudioWorkletNode(ctx, 'capture-moondsp-scheduler', {
-    numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { wasmModule },
+    numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { memory, reader, wasmModule },
   });
   const waiters = [];
   const statuses = [];
@@ -161,6 +165,7 @@ async function run({ subclass, bank, scores, recordings }) {
   node.connect(ctx.destination);
   await ctx.resume();
   await ready;
+  const writer = scoreCompiler(memory, compiler);
   const started = performance.now();
   // ping and burst can finish copying before the worklet takes the
   // recordings' sample-pending, so only an empty status after one that lists
@@ -173,13 +178,13 @@ async function run({ subclass, bank, scores, recordings }) {
   const loadMs = Math.round(performance.now() - started);
   let id = 0;
   async function play(text) {
-    node.port.postMessage({ type: 'capture' });
     const captured = wait(d => d.type === 'captured');
-    node.port.postMessage({ type: 'player-restart', id: ++id, input: JSON.stringify({ schema: 2, text }) });
+    const problem = writer.publish(++id, 0, true, JSON.stringify({ schema: 2, text }));
+    if (problem) throw Error(problem.message);
     const receipt = await wait(d => d.type === 'player-receipt' && d.id === id);
     if (receipt.outcome !== 'accepted') throw new Error(`${text}: ${receipt.message}`);
     const result = await captured;
-    node.port.postMessage({ type: 'player-pause', id: ++id });
+    node.port.postMessage({ type: "player-pause", run: 0, id: ++id });
     await wait(d => d.type === 'player-receipt' && d.id === id);
     return result;
   }

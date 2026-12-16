@@ -21,10 +21,8 @@ fn player(
 }
 
 ///|
-fn compile(player : @player.Player, source : String) -> @player.Score raise {
-  @player.Score::from_mini(
-    @mini.PlaybackInput::text(source).playable_within(player.query_window()),
-  )
+fn compile(player : @player.Player, source : String) -> @player.Cue raise {
+  player.compile(@mini.PlaybackInput::text(source))
 }
 
 ///|
@@ -50,7 +48,7 @@ fn energy(samples : ArrayView[Float], from : Int32, to : Int32) -> Double {
 #cfg(target="native")
 async test "a block callback runs after each copy, never for an empty or terminal step" {
   let p = player()
-  let cue = p.cue(compile(p, "s(\"bd\")"))
+  let cue = compile(p, "s(\"bd\")")
   for (length, blocks) in [(0, 0), (1, 1), (BLOCK, 1), (BLOCK + 1, 2)] {
     let frames = @render.Frames(length.to_int64())
     let expected = @render.render(cue, frames)
@@ -68,7 +66,7 @@ async test "a block callback runs after each copy, never for an empty or termina
 #cfg(target="native")
 async test "a host failure stops the player before processing another block" {
   let p = player()
-  let cue = p.cue(compile(p, "s(\"bd\")"))
+  let cue = compile(p, "s(\"bd\")")
   try
     @render.render_with_blocks(cue, @render.Frames(512L), () => fail("stop"))
   catch {
@@ -94,9 +92,9 @@ test "prop: offline PCM retains the player's stereo Float samples through the la
       }
       let rendering = player(block_size=size)
       let direct = player(block_size=size)
-      let cue = direct.cue(compile(direct, source))
+      let cue = compile(direct, source)
       let samples = @render.render(
-        rendering.cue(compile(rendering, source)),
+        compile(rendering, source),
         @render.Frames(length.to_int64()),
       )
       assert_eq(samples.length(), length * 2)
@@ -131,13 +129,13 @@ test "a song's end sample, plus a tail, renders its releases and reverb" {
   let song = "song(bpm(90),section(\"a\",3/4,note(\"60\").release(0.3).room(1)),part(\"a1\",\"a\"))"
   let rendering = player()
   let score = compile(rendering, song)
-  guard score.end() is Some(end_) &&
-    rendering.sample_at(score, end_) is Some(end_sample) else {
+  guard score.score().end() is Some(end_) &&
+    rendering.sample_at(score.score(), end_) is Some(end_sample) else {
     fail("expected a song that ends")
   }
   let tail = RATE / 2
   let samples = @render.render(
-    rendering.cue(score),
+    score,
     @render.Frames(end_sample + tail.to_int64()),
   )
   assert_true(rendering.state() is Ended)
@@ -156,29 +154,22 @@ test "frames are a count that one array of stereo samples holds" {
   }
   let rendering = player()
   let score = compile(rendering, "note(\"60\")")
-  assert_eq(
-    @render.render(rendering.cue(score), @render.Frames(0L)).length(),
-    0,
-  )
+  assert_eq(@render.render(score, @render.Frames(0L)).length(), 0)
 }
 
 ///|
-test "cueing a score compiled for shorter blocks refuses it and leaves the player alone" {
+test "prop: cue renders only on its own player" {
   @qc.quick_check_fn_error(
     (seed : UInt32) => {
       let size = (seed % 128U).reinterpret_as_int() + 1
-      let rendering = player(block_size=size + 1)
-      let score = compile(player(block_size=size), "note(\"60\")")
-      let refused = try {
-        ignore(rendering.cue(score))
-        false
-      } catch {
-        CompiledForShorterBlocks => true
-        IncompatibleCatalog | TooManyMaterials | Unfit(_) => false
-      }
-      assert_true(refused)
-      assert_true(rendering.state() is Empty)
-      assert_eq(rendering.sample_position(), 0.0)
+      let a = player(block_size=size)
+      let b = player(block_size=size + 1)
+      let cue = compile(a, "note(\"60\")")
+      ignore(compile(b, "note(\"64\")"))
+      ignore(@render.render(cue, @render.Frames(1L)))
+      assert_eq(a.sample_position(), size.to_double())
+      assert_true(b.state() is Empty)
+      assert_eq(b.sample_position(), 0.0)
       true
     },
     max_success=40,
@@ -195,12 +186,12 @@ test "prop: a cue leaves its player untouched until started, then plays as resta
       let source = sources[(seed % 3U).reinterpret_as_int()]
       let blocks = (seed / 3U % 6U).reinterpret_as_int() + 1
       let cued = player()
-      let cue = cued.cue(compile(cued, source))
+      let cue = compile(cued, source)
       assert_true(cued.state() is Empty)
       assert_eq(cued.sample_position(), 0.0)
       ignore(cue.start())
       let restarted = player()
-      ignore(restarted.cue(compile(restarted, source)).start())
+      ignore(compile(restarted, source).start())
       for _ in 0..<blocks {
         assert_eq(cued.process(), restarted.process())
         for i in 0..<BLOCK {

@@ -33,4 +33,4 @@ port="$(find_free_port "$port")"
 echo "Serving web demo at http://127.0.0.1:$port"
 
 cd "$web_dir"
-python3 -m http.server "$port" --bind 127.0.0.1
+exec python3 "$root_dir/scripts/serve-web.py" "$port"

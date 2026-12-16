@@ -83,10 +83,9 @@ test "ActiveNotes and scheduler scratch buffers reset cleanly and handle voice e
   assert_eq(outcome.detached_note_count, 0)
 
   // Reset and replay: must produce identical first-block output as a fresh scheduler.
-  sched.reset_transport_and_silence_voices()
+  sched.reset_transport()
   assert_eq(sched.active_note_count(), 0)
   assert_eq(sched.carried_sourced.length(), 0)
-  assert_eq(sched.carried_whole.length(), 0)
   assert_eq(sched.query_events.length(), 0)
 
   sched.accept_playback_snapshot(snap)

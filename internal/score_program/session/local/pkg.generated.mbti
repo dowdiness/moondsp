@@ -1,0 +1,35 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/internal/score_program/session/local"
+
+import {
+  "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/scheduler",
+  "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/time",
+  "dowdiness/moondsp/transport",
+}
+
+// Values
+pub fn catalog(Score) -> @sound.Catalog
+
+pub fn compile(@scheduler.PatternScheduler, @mini.PlaybackInput) -> (Score, @mini.Compilation) raise @mini.SourceProblem
+
+pub fn ending(Score) -> @time.Rational?
+
+pub fn reader_count(Score) -> Int32
+
+pub fn replace(@scheduler.Playable) -> Unit raise @scheduler.ReplaceError
+
+pub fn song(Score) -> Bool
+
+pub fn tempo(Score) -> @transport.Tempo
+
+// Errors
+
+// Types and methods
+type Score
+pub fn Score::at(Self, @transport.Tempo) -> @scheduler.Playable raise @scheduler.FitError
+
+// Type aliases
+
+// Traits
