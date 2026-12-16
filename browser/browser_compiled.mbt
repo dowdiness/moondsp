@@ -25,12 +25,7 @@ let compiled : GraphSlot[CompiledProof] = GraphSlot(compile=fn(ctx) raise {
 /// Initialize the browser proof graph that runs through `Dsp`.
 #export_name("init_compiled_graph")
 pub fn init_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
-  if compiled.ensure(sample_rate, block_size) is Some(_) {
-    clear_browser_error()
-    true
-  } else {
-    set_browser_init_error("compiled.init", compiled.failure())
-  }
+  init_graph_slot(compiled, "compiled.init", sample_rate, block_size)
 }
 
 ///|

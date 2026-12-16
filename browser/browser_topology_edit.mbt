@@ -8,6 +8,38 @@ priv struct TopologyProof {
 }
 
 ///|
+fn queue_topology_swap(
+  topology : @moondsp.PatchRuntime[String],
+  patch : @moondsp.Patch[String],
+  crossfade_samples~ : Int32,
+  context~ : String,
+) -> Bool {
+  try topology.swap(patch, crossfade_samples~) catch {
+    error => set_browser_topology_queue_error(context, error)
+  } noraise {
+    _ => {
+      clear_browser_error()
+      true
+    }
+  }
+}
+
+///|
+fn process_topology_level(
+  topology : @moondsp.PatchRuntime[String],
+  level : @moondsp.ParamHandle[String],
+  value : Double,
+  context~ : String,
+) -> Bool {
+  if !(topology.set_handle(level, value) is Applied) {
+    return set_browser_control_error(context, topology.last_rejection())
+  }
+  topology.process()
+  clear_browser_error()
+  true
+}
+
+///|
 fn topo_edit_baseline_patch(level : Double) -> @moondsp.Patch[String] {
   try! @moondsp.Patch::build(b => b.param("level", default=level))
 }
@@ -40,15 +72,9 @@ pub fn init_compiled_topology_edit_graph(
   sample_rate : Double,
   block_size : Int32,
 ) -> Bool {
-  if compiled_topology_edit.ensure(sample_rate, block_size) is Some(_) {
-    clear_browser_error()
-    true
-  } else {
-    set_browser_init_error(
-      "compiled_topology_edit.init",
-      compiled_topology_edit.failure(),
-    )
-  }
+  init_graph_slot(
+    compiled_topology_edit, "compiled_topology_edit.init", sample_rate, block_size,
+  )
 }
 
 ///|
@@ -56,30 +82,25 @@ pub fn init_compiled_topology_edit_graph(
 /// before the output.
 #export_name("queue_compiled_topology_edit")
 pub fn queue_compiled_topology_edit() -> Bool {
-  let proof = match compiled_topology_edit.graph() {
-    Some(proof) => proof
-    None => return set_browser_not_initialized("compiled_topology_edit.queue")
+  guard compiled_topology_edit.graph() is Some(proof) else {
+    return set_browser_not_initialized("compiled_topology_edit.queue")
   }
   if proof.inserted {
     return set_browser_error(
-      BROWSER_ERROR_TOPOLOGY_QUEUE,
+      TopologyQueue,
       "compiled_topology_edit.queue: insert already queued",
     )
   }
-  try
-    proof.topology.swap(
+  if queue_topology_swap(
+      proof.topology,
       topo_edit_inserted_patch(proof.gain),
       crossfade_samples=BROWSER_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
-    )
-  catch {
-    error =>
-      set_browser_topology_queue_error("compiled_topology_edit.queue", error)
-  } noraise {
-    _ => {
-      proof.inserted = true
-      clear_browser_error()
-      true
-    }
+      context="compiled_topology_edit.queue",
+    ) {
+    proof.inserted = true
+    true
+  } else {
+    false
   }
 }
 
@@ -88,30 +109,25 @@ pub fn queue_compiled_topology_edit() -> Bool {
 /// gain node and returns to the baseline graph.
 #export_name("queue_compiled_topology_delete_edit")
 pub fn queue_compiled_topology_delete_edit() -> Bool {
-  let proof = match compiled_topology_edit.graph() {
-    Some(proof) => proof
-    None => return set_browser_not_initialized("compiled_topology_delete.queue")
+  guard compiled_topology_edit.graph() is Some(proof) else {
+    return set_browser_not_initialized("compiled_topology_delete.queue")
   }
   if !proof.inserted {
     return set_browser_error(
-      BROWSER_ERROR_TOPOLOGY_QUEUE,
+      TopologyQueue,
       "compiled_topology_delete.queue: no inserted node to delete",
     )
   }
-  try
-    proof.topology.swap(
+  if queue_topology_swap(
+      proof.topology,
       topo_edit_baseline_patch(proof.gain),
       crossfade_samples=BROWSER_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
-    )
-  catch {
-    error =>
-      set_browser_topology_queue_error("compiled_topology_delete.queue", error)
-  } noraise {
-    _ => {
-      proof.inserted = false
-      clear_browser_error()
-      true
-    }
+      context="compiled_topology_delete.queue",
+    ) {
+    proof.inserted = false
+    true
+  } else {
+    false
   }
 }
 
@@ -141,16 +157,12 @@ pub fn process_compiled_topology_edit_block(
       compiled_topology_edit.failure(),
     )
   }
-  let topology = proof.topology
-  if !(topology.set_handle(proof.level, proof.gain) is Applied) {
-    return set_browser_control_error(
-      "compiled_topology_edit.process",
-      topology.last_rejection(),
-    )
-  }
-  topology.process()
-  clear_browser_error()
-  true
+  process_topology_level(
+    proof.topology,
+    proof.level,
+    proof.gain,
+    context="compiled_topology_edit.process",
+  )
 }
 
 ///|

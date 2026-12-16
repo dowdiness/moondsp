@@ -120,13 +120,13 @@ test "reset_scheduler_graph clears playback_input_overflow and last error" {
   // Trigger a parse error to populate sched_last_error.
   assert_eq(submit_for_test("note(\"60\""), 1)
   assert_true(get_playback_error() != "")
-  // Trigger playback_input_overflow via an out-of-range code unit.
+  // Poison the input buffer via an out-of-range code unit.
   clear_playback_input()
   push_playback_char(-1)
-  assert_true(playback_host.input_overflow)
-  // Resetting the graph must clear both the overflow flag and the last error.
+  assert_true(playback_host.input.error is Some(InvalidCodeUnit))
+  // Resetting the graph must clear both the input error and the last error.
   reset_scheduler_graph()
-  assert_false(playback_host.input_overflow)
+  assert_true(playback_host.input.error is None)
   assert_eq(get_playback_error(), "")
   // Re-initializing and submitting without calling clear_playback_input works.
   assert_true(init_scheduler_graph_for_test())

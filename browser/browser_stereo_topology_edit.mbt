@@ -37,45 +37,28 @@ pub fn init_compiled_stereo_topology_edit_graph(
   sample_rate : Double,
   block_size : Int32,
 ) -> Bool {
-  if compiled_stereo_topology_edit.ensure(sample_rate, block_size) is Some(_) {
-    clear_browser_error()
-    true
-  } else {
-    set_browser_init_error(
-      "compiled_stereo_topology_edit.init",
-      compiled_stereo_topology_edit.failure(),
-    )
-  }
+  init_graph_slot(
+    compiled_stereo_topology_edit, "compiled_stereo_topology_edit.init", sample_rate,
+    block_size,
+  )
 }
 
 ///|
 /// Queue the fixed browser stereo topology edit that replaces the pan node.
 #export_name("queue_compiled_stereo_topology_edit")
 pub fn queue_compiled_stereo_topology_edit() -> Bool {
-  let proof = match compiled_stereo_topology_edit.graph() {
-    Some(proof) => proof
-    None =>
-      return set_browser_not_initialized("compiled_stereo_topology_edit.queue")
+  guard compiled_stereo_topology_edit.graph() is Some(proof) else {
+    return set_browser_not_initialized("compiled_stereo_topology_edit.queue")
   }
-  try
-    proof.topology.swap(
-      stereo_topo_edit_patch(
-        proof.level_value,
-        BROWSER_STEREO_TOPOLOGY_EDIT_NEW_PAN,
-      ),
-      crossfade_samples=BROWSER_STEREO_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
-    )
-  catch {
-    error =>
-      set_browser_topology_queue_error(
-        "compiled_stereo_topology_edit.queue", error,
-      )
-  } noraise {
-    _ => {
-      clear_browser_error()
-      true
-    }
-  }
+  queue_topology_swap(
+    proof.topology,
+    stereo_topo_edit_patch(
+      proof.level_value,
+      BROWSER_STEREO_TOPOLOGY_EDIT_NEW_PAN,
+    ),
+    crossfade_samples=BROWSER_STEREO_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
+    context="compiled_stereo_topology_edit.queue",
+  )
 }
 
 ///|
@@ -107,16 +90,12 @@ pub fn process_compiled_stereo_topology_edit_block(
       compiled_stereo_topology_edit.failure(),
     )
   }
-  let topology = proof.topology
-  if !(topology.set_handle(proof.level, proof.level_value) is Applied) {
-    return set_browser_control_error(
-      "compiled_stereo_topology_edit.process",
-      topology.last_rejection(),
-    )
-  }
-  topology.process()
-  clear_browser_error()
-  true
+  process_topology_level(
+    proof.topology,
+    proof.level,
+    proof.level_value,
+    context="compiled_stereo_topology_edit.process",
+  )
 }
 
 ///|
