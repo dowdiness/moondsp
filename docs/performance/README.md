@@ -4,9 +4,12 @@ Keep decision-bearing results here, not a file per benchmark run. These summarie
 
 | Summary | Use it for |
 |---|---|
+| [Playback under pressure](2026-12-15-playback-pressure.md) | Editor coalescing, sustained adoption, compiler overload and paired memory diagnostics (#570). |
+| [First use and live changes](2026-12-15-playback-headroom.md) | Cold callbacks, mid-playback decisions and delayed compilation after rests in the browser pilot (#570). |
 | [Worklet sample layout](2026-12-13-sample-layout.md) | Registration, replay and PCM exchange costs at the Wasm boundary (#539). |
 | [Project samples](2026-12-12-project-samples.md) | Mixed recording playback, allocation counts and CLI memory observations (#539). |
 | [CLI onset export](2026-12-12-cli-onsets.md) | Capture capacity, observer allocation audit and peak RSS with and without JSONL (#589). |
+| [Browser score admission](2026-12-12-browser-score-admission.md) | Release Wasm stage timings, source and query limits, and the single-grant browser feasibility check before moving admission to a worker (#570). |
 | [CLI silence planning for repeating songs](2026-12-09-cli-silence-planning.md) | Plan creation and the first silence check before and after switching from an eager candidate array to lazy iteration (#517). |
 | [Player, scheduler, and pattern render-path allocations](2026-12-08-player-scheduler-allocations.md) | Post-#489/#491 wasm-gc allocation audit across player, scheduler, playback, and pattern layers (#428, #371), restoring zero-allocation `BusSignal::eval`, removing hot-path closures, adding `prepare_signal_tail` and active-playback observation/ceiling probes to CI, and attributing remaining immutable `Event`/`TimeSpan`/`Rational` constructions. |
 | [Transport step sequencing](2026-12-05-transport-step-sequencing.md) | Direct stepping against the per-block pattern query for a repeating step pattern (#417), the value-and-error return shapes that box on wasm-gc, the `transport_*` zero-growth render probes, the `pattern` dependency's linked footprint on Cortex-M33, the Player audits before and after the transport became public, editing and switching steps while playing without allocating, and the per-block cost of finding the first step from the clock (#441), and the unmeasured RP2350 run. |

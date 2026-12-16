@@ -7,6 +7,7 @@ These plans are self-contained execution guides for contributors who are new to 
 | Plan | Title | Priority | Effort | Depends on | Status |
 |---|---|---|---|---|---|
 | 001 | Add owned audio power lifecycle | P1 | L | — | DONE |
+| [002](002-browser-score-admission.md) | Move browser score admission off the audio thread | P1 | XL | [Arena model](../specs/score-arena/README.md) | DONE |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with one-line rationale)
 
