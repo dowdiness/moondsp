@@ -1,0 +1,139 @@
+///|
+priv struct Base {
+  slot : Int32
+  program : @read.Program
+}
+
+///|
+priv enum PublicationState {
+  Available(Base?)
+  Published(base~ : Base?, next~ : Base, id~ : Int32)
+}
+
+///|
+extern "js" fn acquire(a : @build.ArenaWords) -> Int32 =
+  #| a => Atomics.load(a, 0)
+
+///|
+extern "js" fn publish(a : @build.ArenaWords, slot : Int32) -> Unit =
+  #| (a, slot) => { Atomics.store(a, 0, -slot); }
+
+///|
+fn profile(a : FixedArray[Int32]) -> @compiled.Request {
+  let hz = a[@build.RATE]
+  let frames = a[@build.FRAMES]
+  let pools = a[@build.POOLS]
+  let window = try! @scheduler.max_query_window_for(
+    sample_rate=@transport.SampleRate(hz.to_double()),
+    frames=@transport.BlockFrames(frames),
+  )
+  let controls = @control.Control::all()
+  let keys = FixedArray::makei(pools, i => {
+    let bits = a[@build.MASKS + i].reinterpret_as_uint()
+    let keys = [
+      for index, key in controls if (bits & (1U << index)) != 0U => key
+    ]
+    FixedArray::from_array(keys[:])
+  })
+  { hz, window, keys, }
+}
+
+///|
+#export_name("connect_publisher")
+pub fn connect_publisher(
+  memory : @build.ArenaWords,
+) -> (Int32, Int32, Bool, String, @sound.Catalog) -> String {
+  let a = @build.view_words(memory)
+  guard acquire(memory) == 1 && a[@build.BASE] == 0 && a[@build.ACK] == 0 else {
+    abort("expected a fresh score session")
+  }
+  let request = profile(a)
+  let mut state : PublicationState = Available(None)
+  fn(id, run, restart, wire, catalog) {
+    let slot = acquire(memory)
+    let base = match state {
+      Available(base) => base
+      Published(base~, next~, id=sent) => {
+        if slot == -next.slot {
+          return "waiting"
+        }
+        guard a[@build.ACK] == sent else {
+          abort("wrong score acknowledgement")
+        }
+        let chosen = match a[@build.DECISION] {
+          1 => Some(next)
+          2..<=6 => base
+          _ => abort("broken score session")
+        }
+        // A failed compilation must not consume this acknowledgement twice.
+        state = Available(chosen)
+        chosen
+      }
+    }
+    let prior = match base {
+      Some(b) => b.slot
+      None => 0
+    }
+    guard slot >= 1 &&
+      slot <= @build.SLOTS &&
+      slot != prior &&
+      a[@build.BASE] == prior else {
+      abort("invalid score grant")
+    }
+    let input = match @mini.PlaybackInput::decode_wire(wire, catalog~) {
+      Err(message) =>
+        return ({ "kind": "internal", "message": Json(message) } : Json).stringify()
+      Ok(input) => input
+    }
+    let (output, _) = @mini.compile_for(input, request) catch {
+      problem => return problem_json(problem).stringify()
+    }
+    let (program, _) = @compiled.unpack(output)
+    let size = @build.copy_image(memory, slot, program)
+    let count = if !restart && base is Some(old) {
+      @build.copy_comparison(
+        memory,
+        @build.compare_scores(old.program, program),
+      )
+    } else {
+      0
+    }
+    a[@build.REQUEST] = id
+    a[@build.RESTART] = if restart { 1 } else { 0 }
+    a[@build.SIZE] = size
+    a[@build.PREFIX] = @read.executable_words(program)
+    a[@build.COUNT] = count
+    a[@build.RUN] = run
+    state = Published(base~, next={ slot, program, }, id~)
+    publish(memory, slot)
+    "published"
+  }
+}
+
+///|
+pub fn warmup_note(
+  hz : Int32,
+  frames : Int32,
+  masks : FixedArray[UInt32],
+) -> (Array[Int32], Int32) {
+  let memory = @build.arena_words(@build.HEADER_WORDS + @build.SLOT_WORDS)
+  let a = @build.view_words(memory)
+  a[0] = 1
+  a[@build.RATE] = hz
+  a[@build.FRAMES] = frames
+  a[@build.POOLS] = masks.length()
+  for i, mask in masks {
+    a[@build.MASKS + i] = mask.reinterpret_as_int()
+  }
+  let submit = connect_publisher(memory)
+  let wire =
+    #|{"schema":2,"text":"note(\"60\")"}
+  let result = submit(1, 0, true, wire, factory_catalog())
+  guard result == "published" else { abort(result) }
+  (
+    [
+      for i in 0..<a[@build.SIZE] => a[@build.HEADER_WORDS + i]
+    ],
+    a[@build.PREFIX],
+  )
+}

@@ -8,6 +8,8 @@ node_modules/
 playwright-report/
 test-results/
 web/moonbit_dsp.wasm
+web/score-reader.wasm
+web/score-compiler.js
 web/moonbit_dsp_test.wasm
 web/audio-power-core.js
 .worktrees/

@@ -1,4 +1,5 @@
 export type DraftHandle = object;
+export function connect_publisher(words: Int32Array): (id: number, run: number, restart: boolean, wire: string, catalog: CatalogHandle) => string;
 export type CatalogHandle = object;
 export function factory_catalog(): CatalogHandle;
 export function factory_recording_info(bytes: Uint8Array): string;
