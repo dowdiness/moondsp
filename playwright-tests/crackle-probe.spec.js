@@ -4,11 +4,9 @@ const ROUTES = [
   { id: 0, name: 'direct_tick' },
   { id: 1, name: 'direct_process' },
   { id: 2, name: 'compiled_static_osc' },
-  { id: 3, name: 'compiled_value0_osc' },
-  { id: 4, name: 'compiled_static_osc_from' },
-  { id: 5, name: 'compiled_value0_osc_from' },
-  { id: 6, name: 'bound_voice_pool_note_binding' },
-  { id: 7, name: 'bound_voice_pool_browser_synth_shape' },
+  { id: 3, name: 'compiled_controlled_osc' },
+  { id: 4, name: 'bound_voice_pool_note_binding' },
+  { id: 5, name: 'bound_voice_pool_browser_synth_shape' },
 ];
 
 const WAVEFORMS = [
@@ -135,7 +133,7 @@ test('crackle probe: browser wasm-gc oscillator route metrics', async ({ page })
   for (const summary of result.summaries) {
     expect(summary.maxPeak, `${summary.route} maxPeak`).toBeGreaterThan(0);
     expect(summary.maxSanitizedCount, `${summary.route} sanitized`).toBe(0);
-    if (summary.routeId <= 6) {
+    if (summary.routeId <= 4) {
       expect(summary.maxResidual, `${summary.route} maxResidual`).toBeLessThan(1e-9);
       expect(summary.maxBoundaryStepDifference, `${summary.route} boundary delta`).toBeLessThan(1e-9);
     }
@@ -152,7 +150,7 @@ const STREAM_CASES = [
     waveform: 'sine',
   })),
   {
-    routeId: 7,
+    routeId: 5,
     route: 'bound_voice_pool_browser_synth_shape',
     waveformId: 3,
     waveform: 'triangle',
@@ -294,7 +292,7 @@ test('crackle probe: AudioWorklet streaming oscillator route metrics', async ({ 
     expect(summary.maxSanitizedCount, label).toBe(0);
     expect(summary.maxStep, label).toBeLessThan(0.25);
     expect(summary.maxBoundaryStep, label).toBeLessThan(0.25);
-    if (summary.routeId <= 6) {
+    if (summary.routeId <= 4) {
       expect(summary.maxResidual, `${label} maxResidual`).toBeLessThan(1e-9);
       expect(summary.maxBoundaryStepDifference, `${label} boundary delta`).toBeLessThan(1e-9);
     }

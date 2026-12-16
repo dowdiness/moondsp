@@ -55,7 +55,7 @@ pub fn sample_layout_stage(index : Int32, root : Double) -> Bool {
         index,
         playback_host.input.chars,
         root,
-        truncated=playback_host.input.overflow,
+        truncated=playback_host.input.error is Some(_),
       )
       is Accepted
   }

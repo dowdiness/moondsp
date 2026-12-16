@@ -1,7 +1,6 @@
 ///|
 /// Numeric error codes exported by `get_browser_error_code`.
-/// Code `0` represents no error (`browser_error.current is None`); code `3` is
-/// reserved/unused for ABI stability.
+/// Code `0` represents no error (`browser_error.current is None`).
 priv enum BrowserErrorCode {
   NotInitialized
   CompileRejected
@@ -15,9 +14,9 @@ fn BrowserErrorCode::to_int32(self : BrowserErrorCode) -> Int32 {
   match self {
     NotInitialized => 1
     CompileRejected => 2
-    TopologyQueue => 4
-    RuntimeControl => 5
-    Init => 6
+    TopologyQueue => 3
+    RuntimeControl => 4
+    Init => 5
   }
 }
 

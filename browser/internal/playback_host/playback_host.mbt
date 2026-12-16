@@ -15,33 +15,38 @@ priv enum HostState {
 }
 
 ///|
+priv enum InputBufferError {
+  InvalidCodeUnit
+  Overflow
+}
 
 ///|
 /// Staging buffer for UTF-16 code units pushed from JS via `push_playback_char`.
-/// Once an out-of-range code unit or capacity overflow occurs, `overflow` stays
-/// set until `clear()` is called.
+/// Once an invalid code unit or capacity overflow occurs, `error` stays set and
+/// further appends are ignored until `clear()` is called.
 priv struct Utf16InputBuffer {
   chars : Array[Int32]
-  mut overflow : Bool
+  mut error : InputBufferError?
 }
 
 ///|
 fn Utf16InputBuffer::new() -> Utf16InputBuffer {
-  { chars: Array(capacity=64), overflow: false, }
+  { chars: Array(capacity=64), error: None, }
 }
 
 ///|
 fn Utf16InputBuffer::clear(self : Utf16InputBuffer) -> Unit {
   self.chars.clear()
-  self.overflow = false
+  self.error = None
 }
 
 ///|
 fn Utf16InputBuffer::push(self : Utf16InputBuffer, code : Int32) -> Unit {
-  if code < 0 ||
-    code > 0xffff ||
-    self.chars.length() >= MAX_PLAYBACK_INPUT_CODE_UNITS {
-    self.overflow = true
+  guard self.error is None else { return }
+  if code < 0 || code > 0xffff {
+    self.error = Some(InvalidCodeUnit)
+  } else if self.chars.length() >= MAX_PLAYBACK_INPUT_CODE_UNITS {
+    self.error = Some(Overflow)
   } else {
     self.chars.push(code)
   }
@@ -52,22 +57,20 @@ fn Utf16InputBuffer::take_string(
   self : Utf16InputBuffer,
 ) -> Result[String, String] {
   defer self.clear()
-  if self.overflow {
-    return Err("playback input exceeds 2097152 UTF-16 code units")
+  match self.error {
+    Some(InvalidCodeUnit) => return Err("invalid UTF-16 code unit")
+    Some(Overflow) =>
+      return Err("playback input exceeds 2097152 UTF-16 code units")
+    None => ()
   }
   let buf = StringBuilder()
   for rest = self.chars[:] {
     match rest {
       [] => break Ok(buf.to_string())
-      [code, ..] if code < 0 || code > 0xffff =>
-        break Err("invalid UTF-16 code unit")
       [code, next, .. tail] if code is (0xd800..<=0xdbff) &&
         next is (0xdc00..<=0xdfff) => {
         let scalar = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00)
-        guard scalar.to_char() is Some(ch) else {
-          break Err("invalid UTF-16 surrogate pair")
-        }
-        buf.write_char(ch)
+        buf.write_char(scalar.to_char().unwrap())
         continue tail
       }
       [code, .. tail] => {

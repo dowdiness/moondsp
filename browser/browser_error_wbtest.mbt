@@ -1,11 +1,11 @@
 ///|
-test "browser graph error code values stay ABI compatible" {
+test "browser graph error code values are dense and contiguous" {
   @debug.assert_eq(get_browser_error_code(), 0)
   @debug.assert_eq(NotInitialized.to_int32(), 1)
   @debug.assert_eq(CompileRejected.to_int32(), 2)
-  @debug.assert_eq(TopologyQueue.to_int32(), 4)
-  @debug.assert_eq(RuntimeControl.to_int32(), 5)
-  @debug.assert_eq(Init.to_int32(), 6)
+  @debug.assert_eq(TopologyQueue.to_int32(), 3)
+  @debug.assert_eq(RuntimeControl.to_int32(), 4)
+  @debug.assert_eq(Init.to_int32(), 5)
 }
 
 ///|

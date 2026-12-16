@@ -1392,10 +1392,9 @@ documentation names for host code, not additional worklet exports.
 | `MOONDSP_BROWSER_GRAPH_ERROR_NONE` | `0` | no browser graph error |
 | `MOONDSP_BROWSER_GRAPH_ERROR_NOT_INITIALIZED` | `1` | graph not initialized |
 | `MOONDSP_BROWSER_GRAPH_ERROR_COMPILE_REJECTED` | `2` | compile or replacement graph rejected |
-| `MOONDSP_BROWSER_GRAPH_ERROR_HOT_SWAP_QUEUE` | `3` | hot-swap queue failed |
-| `MOONDSP_BROWSER_GRAPH_ERROR_TOPOLOGY_QUEUE` | `4` | topology queue failed |
-| `MOONDSP_BROWSER_GRAPH_ERROR_RUNTIME_CONTROL` | `5` | runtime control failed |
-| `MOONDSP_BROWSER_GRAPH_ERROR_INIT` | `6` | graph initialization failed |
+| `MOONDSP_BROWSER_GRAPH_ERROR_TOPOLOGY_QUEUE` | `3` | topology queue failed |
+| `MOONDSP_BROWSER_GRAPH_ERROR_RUNTIME_CONTROL` | `4` | runtime control failed |
+| `MOONDSP_BROWSER_GRAPH_ERROR_INIT` | `5` | graph initialization failed |
 
 The graph, queue, process, and runtime-control exports keep their boolean result
 ABI. When a call returns `false` and routes through the browser error helpers,

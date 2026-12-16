@@ -84,9 +84,19 @@ fn CrackleProbeError::code(self : CrackleProbeError) -> Int32 {
 }
 
 ///|
+priv enum ProbeRouteKind {
+  DirectTick
+  DirectFill
+  CompiledConstant
+  CompiledControlled
+  VoicePool
+  BrowserSynthShape
+}
+
+///|
 priv enum CrackleProbeRoute {
   StreamDirect(
-    Int32,
+    Bool,
     @moondsp.Waveform,
     @moondsp.PhaseStep,
     @moondsp.Oscillator,
@@ -113,10 +123,10 @@ priv enum CrackleProbeRoute {
 }
 
 ///|
-/// The probe's inputs, parsed: the frequency's phase step and the context
-/// are built here, so the routes need no checks.
+/// The probe's inputs, parsed once at the boundary: route, waveform, phase step,
+/// and DSP context are all validated here so the routes need no re-parsing.
 priv struct CrackleProbeValidatedInput {
-  route_id : Int32
+  route : ProbeRouteKind
   waveform : @moondsp.Waveform
   freq_hz : Double
   step : @moondsp.PhaseStep
@@ -155,18 +165,30 @@ priv struct CrackleProbeStream {
 }
 
 ///|
+priv enum CrackleProbeSession {
+  Empty
+  Completed(CrackleProbeResult)
+  Streaming(CrackleProbeStream, CrackleProbeResult)
+}
+
+///|
+fn CrackleProbeSession::result(
+  self : CrackleProbeSession,
+) -> CrackleProbeResult? {
+  match self {
+    Empty => None
+    Completed(result) | Streaming(_, result) => Some(result)
+  }
+}
+
+///|
 priv struct CrackleProbeState {
-  mut result : CrackleProbeResult?
-  mut stream : CrackleProbeStream?
+  mut session : CrackleProbeSession
   mut last_error : CrackleProbeError?
 }
 
 ///|
-let crackle_probe : CrackleProbeState = {
-  result: None,
-  stream: None,
-  last_error: None,
-}
+let crackle_probe : CrackleProbeState = { session: Empty, last_error: None, }
 
 ///|
 fn run_probe_boundary(f : () -> Unit raise CrackleProbeError) -> Bool {
@@ -186,21 +208,19 @@ fn run_probe_boundary(f : () -> Unit raise CrackleProbeError) -> Bool {
 ///|
 #export_name("crackle_probe_reset")
 pub fn crackle_probe_reset() -> Unit {
-  crackle_probe_clear_results()
+  crackle_probe.session = Empty
   crackle_probe.last_error = None
 }
 
 ///|
-/// Run a Phase-1 crackle probe. Route ids:
+/// Run a crackle probe. Route ids:
 /// 0 = direct tick_waveform loop; 1 = direct fill_waveform;
-/// 2 = Dsp oscillator(waveform, freq);
-/// 3 = Dsp oscillator(waveform, placeholder) + Frequency control;
-/// 4 = Dsp oscillator_from(constant(freq), waveform);
-/// 5 = Dsp oscillator_from(controlled constant, waveform);
-/// 6 = VoicePool note_on(Map([(Note, freq)])) binding to Frequency;
-/// 7 = VoicePool browser-synth-shape clone with selectable waveform.
+/// 2 = PatchRuntime oscillator with constant frequency;
+/// 3 = PatchRuntime oscillator with frequency parameter control;
+/// 4 = VoicePool note_on(Map([(Note, freq)])) binding to oscillator frequency;
+/// 5 = VoicePool browser-synth-shape clone with selectable waveform.
 /// Waveform ids: 0=Sine, 1=Saw, 2=Square, 3=Triangle.
-/// Route 7 has no direct oscillator reference; residual metrics are disabled
+/// Route 5 has no direct oscillator reference; residual metrics are disabled
 /// by copying its output into the reference buffer before metric collection.
 #export_name("crackle_probe_run")
 pub fn crackle_probe_run(
@@ -211,7 +231,7 @@ pub fn crackle_probe_run(
   block_size : Int32,
   block_count : Int32,
 ) -> Bool {
-  crackle_probe_clear_results()
+  crackle_probe.session = Empty
   run_probe_boundary(() => {
     let input = crackle_probe_validate_inputs(
       route_id,
@@ -226,7 +246,7 @@ pub fn crackle_probe_run(
     for _ in 0..<block_count {
       stream.process_block(result)
     }
-    crackle_probe.result = Some(result)
+    crackle_probe.session = Completed(result)
   })
 }
 
@@ -242,7 +262,7 @@ pub fn crackle_probe_stream_init(
   sample_rate : Double,
   block_size : Int32,
 ) -> Bool {
-  crackle_probe_clear_results()
+  crackle_probe.session = Empty
   run_probe_boundary(() => {
     let input = crackle_probe_validate_inputs(
       route_id, waveform_id, freq_hz, sample_rate, block_size,
@@ -252,8 +272,7 @@ pub fn crackle_probe_stream_init(
       input.block_size,
       CRACKLE_PROBE_MAX_BLOCK_COUNT,
     )
-    crackle_probe.stream = Some(stream)
-    crackle_probe.result = Some(result)
+    crackle_probe.session = Streaming(stream, result)
   })
 }
 
@@ -263,8 +282,7 @@ pub fn crackle_probe_stream_init(
 #export_name("crackle_probe_stream_process")
 pub fn crackle_probe_stream_process() -> Bool {
   run_probe_boundary(() => {
-    guard crackle_probe.stream is Some(stream) &&
-      crackle_probe.result is Some(result) else {
+    guard crackle_probe.session is Streaming(stream, result) else {
       raise StreamNotInitialized
     }
     if result.blocks < 0 || result.blocks >= CRACKLE_PROBE_MAX_BLOCK_COUNT {
@@ -284,7 +302,7 @@ pub fn crackle_probe_stream_process() -> Bool {
 /// 13 max_residual_index.
 #export_name("crackle_probe_metric")
 pub fn crackle_probe_metric(block_index : Int32, metric_id : Int32) -> Double {
-  guard crackle_probe.result is Some(result) &&
+  guard crackle_probe.session.result() is Some(result) &&
     block_index >= 0 &&
     block_index < result.blocks &&
     metric_id >= 0 &&
@@ -299,7 +317,7 @@ pub fn crackle_probe_metric(block_index : Int32, metric_id : Int32) -> Double {
 /// 2=residual. Per-block metrics remain available through `crackle_probe_metric`.
 #export_name("crackle_probe_sample")
 pub fn crackle_probe_sample(kind_id : Int32, sample_index : Int32) -> Double {
-  guard crackle_probe.result is Some(result) else { return 0.0 }
+  guard crackle_probe.session.result() is Some(result) else { return 0.0 }
   let buffer = match kind_id {
     0 => result.output
     1 => result.reference
@@ -325,16 +343,10 @@ pub fn crackle_probe_last_error() -> Int32 {
 ///|
 #export_name("crackle_probe_block_count")
 pub fn crackle_probe_block_count() -> Int32 {
-  match crackle_probe.result {
+  match crackle_probe.session.result() {
     Some(result) => result.blocks
     None => 0
   }
-}
-
-///|
-fn crackle_probe_clear_results() -> Unit {
-  crackle_probe.result = None
-  crackle_probe.stream = None
 }
 
 ///|
@@ -346,7 +358,15 @@ fn crackle_probe_validate_inputs(
   block_size : Int32,
   block_count? : Int32,
 ) -> CrackleProbeValidatedInput raise CrackleProbeError {
-  guard route_id >= 0 && route_id <= 7 else { raise InvalidRoute }
+  let route : ProbeRouteKind = match route_id {
+    0 => DirectTick
+    1 => DirectFill
+    2 => CompiledConstant
+    3 => CompiledControlled
+    4 => VoicePool
+    5 => BrowserSynthShape
+    _ => raise InvalidRoute
+  }
   let waveform = match waveform_id {
     0 => @moondsp.Waveform::Sine
     1 => @moondsp.Waveform::Saw
@@ -374,26 +394,34 @@ fn crackle_probe_validate_inputs(
   let context = @moondsp.DspContext(sample_rate~, block_size~) catch {
     _ => raise InvalidBlockSize
   }
-  { route_id, waveform, freq_hz, step, context, block_size, }
+  { route, waveform, freq_hz, step, context, block_size, }
 }
 
 ///|
 fn CrackleProbeStream::create(
   input : CrackleProbeValidatedInput,
 ) -> CrackleProbeStream raise CrackleProbeError {
-  let route = match input.route_id {
-    0 | 1 =>
+  let route = match input.route {
+    DirectTick =>
       StreamDirect(
-        input.route_id,
+        true,
         input.waveform,
         input.step,
         @moondsp.Oscillator(),
         @moondsp.Oscillator(),
       )
-    2 | 3 | 4 | 5 => crackle_probe_compiled_route(input)
-    6 => crackle_probe_voice_pool_route(input)
-    7 => crackle_probe_browser_synth_shape_route(input)
-    _ => raise InvalidRoute
+    DirectFill =>
+      StreamDirect(
+        false,
+        input.waveform,
+        input.step,
+        @moondsp.Oscillator(),
+        @moondsp.Oscillator(),
+      )
+    CompiledConstant => crackle_probe_compiled_route(input, controlled=false)
+    CompiledControlled => crackle_probe_compiled_route(input, controlled=true)
+    VoicePool => crackle_probe_voice_pool_route(input)
+    BrowserSynthShape => crackle_probe_browser_synth_shape_route(input)
   }
   { route, block_size: input.block_size, previous: None, }
 }
@@ -401,9 +429,9 @@ fn CrackleProbeStream::create(
 ///|
 fn crackle_probe_compiled_route(
   input : CrackleProbeValidatedInput,
+  controlled~ : Bool,
 ) -> CrackleProbeRoute raise CrackleProbeError {
-  let has_control = input.route_id == 3 || input.route_id == 5
-  let template : @moondsp.Patch[Unit] = if has_control {
+  let template : @moondsp.Patch[Unit] = if controlled {
     try! @moondsp.Patch::build(b => {
       b.oscillator(b.param((), default=0.0), waveform=input.waveform)
     })
@@ -415,7 +443,7 @@ fn crackle_probe_compiled_route(
   let graph = @moondsp.PatchRuntime(template, input.context, channels=Mono) catch {
     _ => raise CompileFailed
   }
-  if has_control && !(graph.set((), input.freq_hz) is Applied) {
+  if controlled && !(graph.set((), input.freq_hz) is Applied) {
     raise ControlFailed
   }
   StreamCompiled(input.waveform, input.step, graph, @moondsp.Oscillator())
@@ -494,8 +522,8 @@ fn CrackleProbeStream::process_block(
   let block_index = result.blocks
   let block_size = self.block_size
   let sanitized_count = match self.route {
-    StreamDirect(route_id, waveform, step, output_osc, reference_osc) => {
-      if route_id == 0 {
+    StreamDirect(tick_each_sample, waveform, step, output_osc, reference_osc) => {
+      if tick_each_sample {
         for i in 0..<block_size {
           output.set(i, output_osc.tick_waveform(waveform~, step~))
         }
