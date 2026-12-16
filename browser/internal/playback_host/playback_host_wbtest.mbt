@@ -61,7 +61,7 @@ fn fresh_store_for_test(
   capacity~ : Int32 = 2 * @sample_bank.MAX_FRAMES,
   hz~ : Double = 48000.0,
 ) -> Unit {
-  host.val = Ready(
+  playback_host.state = Ready(
     layout=@sound.CatalogBuffer(),
     samples=try! @moondsp.SampleStore(
       max_entries=SAMPLE_ENTRIES,
@@ -77,7 +77,7 @@ fn init_scheduler_graph_for_test(
   block_size~ : Int32 = 128,
   sounds~ : @player.Sounds = test_sounds,
 ) -> Bool {
-  if host.val is NoStore {
+  if playback_host.state is NoStore {
     fresh_store_for_test()
   }
   init_scheduler_graph_with_sounds(block_size, sounds)
@@ -284,7 +284,7 @@ fn host_holds(
   store : (@moondsp.SampleStore, Double)?,
   player : @player.Player?,
 ) -> Bool {
-  match (host.val, store, player) {
+  match (playback_host.state, store, player) {
     (NoStore, None, None) => true
     (Ready(samples~, rate~, ..), Some((store, hz)), None) =>
       physical_equal(samples, store) && rate.hz() == hz
@@ -321,7 +321,7 @@ fn plays_at(player : @player.Player, hz : Double) -> Bool {
 
 ///|
 fn host_matches_model(ops : Array[Int32]) -> Bool {
-  host.val = NoStore
+  playback_host.state = NoStore
   let ping = @sound.Catalog::standard().resolve("ping").unwrap().number()
   let mut store : (@moondsp.SampleStore, Double)? = None
   let mut player : @player.Player? = None
@@ -331,7 +331,7 @@ fn host_matches_model(ops : Array[Int32]) -> Bool {
         let had_store = store is Some(_)
         let hz = [22050.0, 44100.0, 48000.0, 96000.0][(op / 7).abs() % 4]
         let made = init_sample_store(hz, (_, _) => ())
-        if made && host.val is Ready(samples~, ..) {
+        if made && playback_host.state is Ready(samples~, ..) {
           store = Some((samples, hz))
         }
         made == !had_store && (made || get_playback_error().contains("already"))
@@ -341,7 +341,7 @@ fn host_matches_model(ops : Array[Int32]) -> Bool {
         get_playback_error() != ""
       2 => {
         let made = init_scheduler_graph_with_sounds(128, test_sounds)
-        if made && host.val is Playing(player=made_player, ..) {
+        if made && playback_host.state is Playing(player=made_player, ..) {
           player = Some(made_player)
         }
         made == (store is Some(_))

@@ -10,7 +10,7 @@ pub fn init_sample_store(
   sample_rate : Double,
   load : (@moondsp.SampleStore, @moondsp.SampleRate) -> Unit raise,
 ) -> Bool {
-  guard host.val is NoStore else {
+  guard playback_host.state is NoStore else {
     ignore(set_scheduler_parse_error("Sample store is already initialized"))
     return false
   }
@@ -31,7 +31,11 @@ pub fn init_sample_store(
       return false
     }
   }
-  host.val = Ready(samples=store, rate~, layout=@sound.CatalogBuffer())
+  playback_host.state = Ready(
+    samples=store,
+    rate~,
+    layout=@sound.CatalogBuffer(),
+  )
   ignore(set_scheduler_parse_success())
   true
 }
@@ -44,14 +48,14 @@ let bank : ArrayView[@sound.Sample] = @sound.Catalog::standard().samples()
 ///|
 pub fn sample_layout_stage(index : Int32, root : Double) -> Bool {
   defer clear_playback_input()
-  match host.val {
+  match playback_host.state {
     NoStore => false
     Ready(layout~, ..) | Playing(layout~, ..) =>
       layout.stage(
         index,
-        playback_input_chars,
+        playback_host.input_chars,
         root,
-        truncated=playback_input_overflow.val,
+        truncated=playback_host.input_overflow,
       )
       is Accepted
   }
@@ -59,7 +63,7 @@ pub fn sample_layout_stage(index : Int32, root : Double) -> Bool {
 
 ///|
 pub fn sample_layout_commit(count : Int32) -> Bool {
-  match host.val {
+  match playback_host.state {
     NoStore => false
     Ready(layout~, ..) | Playing(layout~, ..) =>
       layout.commit(count) is Accepted
@@ -108,7 +112,7 @@ pub fn sample_reserve(entry : Int32, frames : Int32, channels : Int32) -> Int32 
   guard entry >= 0 && entry < bank.length() && bank[entry].source() is Recorded else {
     return 1
   }
-  match host.val {
+  match playback_host.state {
     NoStore => 4
     Ready(samples~, ..) | Playing(samples~, ..) =>
       sample_limit_code(
@@ -127,7 +131,7 @@ pub fn sample_load_begin(
   frames : Int32,
   channels : Int32,
 ) -> Int32 {
-  let (store, catalog) = match host.val {
+  let (store, catalog) = match playback_host.state {
     NoStore => return 4
     Ready(samples=store, layout~, ..) => {
       store.scan(() => ())
@@ -161,7 +165,7 @@ pub fn sample_load_begin(
 /// refused it: 1 nothing being loaded, 2 waveform already full, 3
 /// a non-finite value, 4 no store yet. Allocates nothing.
 pub fn sample_load_append(value : Float) -> Int32 {
-  match host.val {
+  match playback_host.state {
     NoStore => 4
     Ready(samples=store, ..) | Playing(samples=store, ..) =>
       match store.append(value) {
@@ -177,7 +181,7 @@ pub fn sample_load_append(value : Float) -> Int32 {
 /// Finish loading, so new notes on the sample number play the waveform.
 /// Returns false when the load is absent or incomplete.
 pub fn sample_load_commit() -> Bool {
-  match host.val {
+  match playback_host.state {
     NoStore => false
     Ready(samples=store, ..) | Playing(samples=store, ..) => store.commit()
   }
@@ -186,7 +190,7 @@ pub fn sample_load_commit() -> Bool {
 ///|
 /// Whether sample number `entry` has a waveform.
 pub fn sample_loaded(entry : Int32) -> Bool {
-  match host.val {
+  match playback_host.state {
     NoStore => false
     Ready(samples=store, ..) | Playing(samples=store, ..) => store.has(id=entry)
   }

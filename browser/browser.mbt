@@ -1,7 +1,7 @@
 /// # Threading Contract for Browser WASM Exports
 ///
 /// All exported functions assume **single-threaded access** per graph variant.
-/// The `@ref.Ref` globals below carry mutable graph state across JavaScript
+/// The module-level state below carries mutable graph state across JavaScript
 /// calls and provide no synchronization primitives.
 ///
 /// ## Expected call pattern
@@ -21,7 +21,7 @@
 ///
 /// If `init_*` is called while `process_*` is executing, behavior is
 /// undefined (potential use-after-free of graph state). The same applies to
-/// any pair of exported functions that touch the same `@ref.Ref` globals
+/// any pair of exported functions that touch the same module-level state
 /// concurrently.
 ///
 /// ## Re-initialization
@@ -31,7 +31,12 @@
 /// during a `process_*` call.
 
 ///|
-let demo : @ref.Ref[DemoSource?] = Ref(None)
+priv struct DemoSlot {
+  mut source : DemoSource?
+}
+
+///|
+let demo : DemoSlot = { source: None, }
 
 // ---------------------------------------------------------------------------
 // Shared constants
@@ -107,11 +112,11 @@ const BROWSER_STEREO_TOPOLOGY_EDIT_CROSSFADE_SAMPLES : Int32 = 128
 pub fn init_demo(sample_rate : Double) -> Bool {
   let rate = @moondsp.SampleRate(sample_rate) catch {
     error => {
-      demo.val = None
+      demo.source = None
       return set_browser_init_error("demo.init", Some("\{error}"))
     }
   }
-  demo.val = Some(DemoSource(rate))
+  demo.source = Some(DemoSource(rate))
   clear_browser_error()
   true
 }
@@ -120,7 +125,7 @@ pub fn init_demo(sample_rate : Double) -> Bool {
 /// Reset browser demo state.
 #export_name("reset_phase")
 pub fn reset_phase() -> Unit {
-  match demo.val {
+  match demo.source {
     Some(source) => source.reset()
     None => ()
   }
@@ -137,7 +142,7 @@ pub fn reset_phase() -> Unit {
 /// Generate one sine sample for the browser demo.
 #export_name("tick")
 pub fn tick(freq_hz~ : Double) -> Double {
-  match demo.val {
+  match demo.source {
     Some(source) => source.tick_source(source_id=0, freq_hz~).to_double()
     None => 0.0
   }
@@ -147,7 +152,7 @@ pub fn tick(freq_hz~ : Double) -> Double {
 /// Generate one sample from the selected browser demo source.
 #export_name("tick_source")
 pub fn tick_source(source_id~ : Int32, freq_hz~ : Double) -> Double {
-  match demo.val {
+  match demo.source {
     Some(source) => source.tick_source(source_id~, freq_hz~).to_double()
     None => 0.0
   }

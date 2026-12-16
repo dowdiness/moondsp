@@ -577,16 +577,10 @@ fn identity_text(name : String) -> String {
   let encoded = StringBuilder()
   for index in 0..<name.length() {
     let code = name[index].to_int()
-    let plain = (code >= 'a'.to_int() && code <= 'z'.to_int()) ||
-      (code >= 'A'.to_int() && code <= 'Z'.to_int()) ||
-      (code >= '0'.to_int() && code <= '9'.to_int()) ||
-      code == '_'.to_int() ||
-      code == '-'.to_int() ||
-      code == ':'.to_int()
-    if plain {
-      encoded.write_char(name[index].unsafe_to_char())
-    } else {
-      encoded <+ ".\{code.to_string(radix=16)}."
+    match code.to_char() {
+      Some(ch) if ch is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | '_' | '-' | ':') =>
+        encoded.write_char(ch)
+      _ => encoded <+ ".\{code.to_string(radix=16)}."
     }
   }
   encoded.to_string()

@@ -2,7 +2,6 @@ import {
   "dowdiness/moondsp",
   "moonbitlang/core/json",
   "moonbitlang/core/math",
-  "moonbitlang/core/ref",
 }
 
 import {

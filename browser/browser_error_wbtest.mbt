@@ -94,7 +94,7 @@ test "browser init reports why the context could not be built" {
 
 ///|
 test "browser demo parses sample rate once at init_demo" {
-  demo.val = None
+  demo.source = None
   @debug.assert_eq(tick(freq_hz=440.0), 0.0)
   @debug.assert_eq(tick_source(source_id=4, freq_hz=440.0), 0.0)
 

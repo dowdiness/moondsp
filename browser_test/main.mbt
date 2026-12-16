@@ -44,7 +44,12 @@ fn DemoSource::tick_source(
 }
 
 ///|
-let demo : @ref.Ref[DemoSource?] = Ref(None)
+priv struct DemoSlot {
+  mut source : DemoSource?
+}
+
+///|
+let demo : DemoSlot = { source: None, }
 
 ///|
 /// Browser test wrapper package that proves mono compiled fallback when
@@ -73,31 +78,36 @@ priv struct CompiledFeedback {
 }
 
 ///|
-let compiled_graph : @ref.Ref[CompiledFeedback?] = Ref(None)
+priv struct CompiledProbeState {
+  mut graph : CompiledFeedback?
+  mut sample_rate : Double
+  mut block_size : Int32
+}
 
 ///|
-let compiled_sample_rate : @ref.Ref[Double] = Ref(0.0)
-
-///|
-let compiled_block_size : @ref.Ref[Int32] = Ref(0)
+let compiled_probe : CompiledProbeState = {
+  graph: None,
+  sample_rate: 0.0,
+  block_size: 0,
+}
 
 ///|
 #export_name("init_demo")
 pub fn init_demo(sample_rate : Double) -> Bool {
   let rate = @moondsp.SampleRate(sample_rate) catch {
     _ => {
-      demo.val = None
+      demo.source = None
       return false
     }
   }
-  demo.val = Some(DemoSource(rate))
+  demo.source = Some(DemoSource(rate))
   true
 }
 
 ///|
 #export_name("reset_phase")
 pub fn reset_phase() -> Unit {
-  match demo.val {
+  match demo.source {
     Some(source) => source.reset()
     None => ()
   }
@@ -107,7 +117,7 @@ pub fn reset_phase() -> Unit {
 ///|
 #export_name("tick")
 pub fn tick(freq_hz~ : Double) -> Double {
-  match demo.val {
+  match demo.source {
     Some(source) => source.tick_source(source_id=0, freq_hz~).to_double()
     None => 0.0
   }
@@ -116,7 +126,7 @@ pub fn tick(freq_hz~ : Double) -> Double {
 ///|
 #export_name("tick_source")
 pub fn tick_source(source_id~ : Int32, freq_hz~ : Double) -> Double {
-  match demo.val {
+  match demo.source {
     Some(source) => source.tick_source(source_id~, freq_hz~).to_double()
     None => 0.0
   }
@@ -139,7 +149,7 @@ pub fn process_compiled_block(
   if !ensure_compiled_graph(sample_rate, block_size) {
     return false
   }
-  let feedback = compiled_graph.val.unwrap()
+  let feedback = compiled_probe.graph.unwrap()
   feedback.batch
   ..clear()
   ..set(feedback.constant, freq / BROWSER_TEST_FEEDBACK_FREQ_SCALE)
@@ -154,7 +164,7 @@ pub fn process_compiled_block(
 ///|
 #export_name("compiled_output_sample")
 pub fn compiled_output_sample(index : Int32) -> Double {
-  match compiled_graph.val {
+  match compiled_probe.graph {
     Some(feedback) => {
       let output = feedback.graph.output().left()
       if index >= 0 && index < output.length() {
@@ -208,9 +218,9 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
     reset_compiled_graph()
     return false
   }
-  if compiled_graph.val is Some(_) &&
-    compiled_sample_rate.val == sample_rate &&
-    compiled_block_size.val == block_size {
+  if compiled_probe.graph is Some(_) &&
+    compiled_probe.sample_rate == sample_rate &&
+    compiled_probe.block_size == block_size {
     return true
   }
 
@@ -240,22 +250,22 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
       return false
     }
   }
-  compiled_graph.val = Some({
+  compiled_probe.graph = Some({
     graph,
     batch: try! @moondsp.ControlBatch(capacity=2),
     constant: graph.control("constant").unwrap(),
     gain: graph.control("gain").unwrap(),
   })
-  compiled_sample_rate.val = sample_rate
-  compiled_block_size.val = block_size
+  compiled_probe.sample_rate = sample_rate
+  compiled_probe.block_size = block_size
   true
 }
 
 ///|
 fn reset_compiled_graph() -> Unit {
-  compiled_graph.val = None
-  compiled_sample_rate.val = 0.0
-  compiled_block_size.val = 0
+  compiled_probe.graph = None
+  compiled_probe.sample_rate = 0.0
+  compiled_probe.block_size = 0
 }
 
 ///|

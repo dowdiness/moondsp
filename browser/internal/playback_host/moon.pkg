@@ -9,7 +9,6 @@ import {
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/transport",
   "moonbitlang/core/double",
-  "moonbitlang/core/ref",
 }
 
 import {

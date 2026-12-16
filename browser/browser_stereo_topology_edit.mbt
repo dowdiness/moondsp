@@ -1,5 +1,10 @@
 ///|
-let stereo_topo_edit_level : @ref.Ref[Double] = Ref(1.0)
+priv struct StereoTopologyEditState {
+  mut level : Double
+}
+
+///|
+let stereo_topo_edit : StereoTopologyEditState = { level: 1.0, }
 
 ///|
 /// The stereo topology proof controller, its level slot resolved once.
@@ -62,7 +67,7 @@ pub fn queue_compiled_stereo_topology_edit() -> Bool {
   try
     topology.swap(
       stereo_topo_edit_patch(
-        stereo_topo_edit_level.val,
+        stereo_topo_edit.level,
         BROWSER_STEREO_TOPOLOGY_EDIT_NEW_PAN,
       ),
       crossfade_samples=BROWSER_STEREO_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
@@ -89,7 +94,7 @@ pub fn set_compiled_stereo_topology_edit_level(level : Double) -> Bool {
       "compiled_stereo_topology_edit.set_level",
     )
   }
-  stereo_topo_edit_level.val = level
+  stereo_topo_edit.level = level
   clear_browser_error()
   true
 }
@@ -110,7 +115,7 @@ pub fn process_compiled_stereo_topology_edit_block(
     )
   }
   let topology = proof.topology
-  if !(topology.set_handle(proof.level, stereo_topo_edit_level.val) is Applied) {
+  if !(topology.set_handle(proof.level, stereo_topo_edit.level) is Applied) {
     return set_browser_control_error(
       "compiled_stereo_topology_edit.process",
       topology.last_rejection(),
@@ -144,6 +149,6 @@ pub fn compiled_stereo_topology_edit_right_sample(index : Int32) -> Double {
 ///|
 fn reset_compiled_stereo_topology_edit_graph() -> Unit {
   compiled_stereo_topology_edit.reset()
-  stereo_topo_edit_level.val = 1.0
+  stereo_topo_edit.level = 1.0
   clear_browser_error()
 }

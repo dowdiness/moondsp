@@ -1,8 +1,14 @@
 ///|
-let topo_edit_gain : @ref.Ref[Double] = Ref(BROWSER_COMPILED_DEFAULT_GAIN)
+priv struct TopologyEditState {
+  mut gain : Double
+  mut inserted : Bool
+}
 
 ///|
-let topo_edit_inserted : @ref.Ref[Bool] = Ref(false)
+let topo_edit : TopologyEditState = {
+  gain: BROWSER_COMPILED_DEFAULT_GAIN,
+  inserted: false,
+}
 
 ///|
 /// The topology proof controller, its level slot resolved once.
@@ -45,7 +51,7 @@ pub fn init_compiled_topology_edit_graph(
   block_size : Int32,
 ) -> Bool {
   if compiled_topology_edit.ensure(sample_rate, block_size, on_rebuild=() => {
-      topo_edit_inserted.val = false
+      topo_edit.inserted = false
     })
     is Some(_) {
     clear_browser_error()
@@ -67,7 +73,7 @@ pub fn queue_compiled_topology_edit() -> Bool {
     Some(proof) => proof.topology
     None => return set_browser_not_initialized("compiled_topology_edit.queue")
   }
-  if topo_edit_inserted.val {
+  if topo_edit.inserted {
     return set_browser_error(
       BROWSER_ERROR_TOPOLOGY_QUEUE,
       "compiled_topology_edit.queue: insert already queued",
@@ -75,7 +81,7 @@ pub fn queue_compiled_topology_edit() -> Bool {
   }
   try
     topology.swap(
-      topo_edit_inserted_patch(topo_edit_gain.val),
+      topo_edit_inserted_patch(topo_edit.gain),
       crossfade_samples=BROWSER_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
     )
   catch {
@@ -83,7 +89,7 @@ pub fn queue_compiled_topology_edit() -> Bool {
       set_browser_topology_queue_error("compiled_topology_edit.queue", error)
   } noraise {
     _ => {
-      topo_edit_inserted.val = true
+      topo_edit.inserted = true
       clear_browser_error()
       true
     }
@@ -99,7 +105,7 @@ pub fn queue_compiled_topology_delete_edit() -> Bool {
     Some(proof) => proof.topology
     None => return set_browser_not_initialized("compiled_topology_delete.queue")
   }
-  if !topo_edit_inserted.val {
+  if !topo_edit.inserted {
     return set_browser_error(
       BROWSER_ERROR_TOPOLOGY_QUEUE,
       "compiled_topology_delete.queue: no inserted node to delete",
@@ -107,7 +113,7 @@ pub fn queue_compiled_topology_delete_edit() -> Bool {
   }
   try
     topology.swap(
-      topo_edit_baseline_patch(topo_edit_gain.val),
+      topo_edit_baseline_patch(topo_edit.gain),
       crossfade_samples=BROWSER_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
     )
   catch {
@@ -115,7 +121,7 @@ pub fn queue_compiled_topology_delete_edit() -> Bool {
       set_browser_topology_queue_error("compiled_topology_delete.queue", error)
   } noraise {
     _ => {
-      topo_edit_inserted.val = false
+      topo_edit.inserted = false
       clear_browser_error()
       true
     }
@@ -129,7 +135,7 @@ pub fn set_compiled_topology_edit_gain(gain : Double) -> Bool {
   if compiled_topology_edit.graph() is None {
     return set_browser_not_initialized("compiled_topology_edit.set_gain")
   }
-  topo_edit_gain.val = gain
+  topo_edit.gain = gain
   clear_browser_error()
   true
 }
@@ -143,7 +149,7 @@ pub fn process_compiled_topology_edit_block(
   block_size : Int32,
 ) -> Bool {
   guard compiled_topology_edit.ensure(sample_rate, block_size, on_rebuild=() => {
-      topo_edit_inserted.val = false
+      topo_edit.inserted = false
     })
     is Some(proof) else {
     return set_browser_init_error(
@@ -152,7 +158,7 @@ pub fn process_compiled_topology_edit_block(
     )
   }
   let topology = proof.topology
-  if !(topology.set_handle(proof.level, topo_edit_gain.val) is Applied) {
+  if !(topology.set_handle(proof.level, topo_edit.gain) is Applied) {
     return set_browser_control_error(
       "compiled_topology_edit.process",
       topology.last_rejection(),
@@ -176,7 +182,7 @@ pub fn compiled_topology_edit_output_sample(index : Int32) -> Double {
 ///|
 fn reset_compiled_topology_edit_graph() -> Unit {
   compiled_topology_edit.reset()
-  topo_edit_gain.val = BROWSER_COMPILED_DEFAULT_GAIN
-  topo_edit_inserted.val = false
+  topo_edit.gain = BROWSER_COMPILED_DEFAULT_GAIN
+  topo_edit.inserted = false
   clear_browser_error()
 }

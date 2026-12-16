@@ -5,7 +5,6 @@ import {
   "dowdiness/moondsp/sounds",
   "dowdiness/moondsp/browser/internal/playback_host",
   "moonbitlang/core/debug",
-  "moonbitlang/core/ref",
 }
 
 import {
