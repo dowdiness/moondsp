@@ -4,7 +4,7 @@ import { history, historyKeymap, isolateHistory } from "@codemirror/commands";
 import type { SyntaxNode, Tree } from "@lezer/common";
 import { syntaxTree } from "@codemirror/language";
 import { CONTROL_NESTING } from "./generated/control-nesting.js";
-import { layoutWidgets } from "./code-layout";
+import { inlineWidgetSide, layoutWidgets } from "./code-layout";
 
 /**
  * A knob's parameter: whether a later modifier for its control replaces it,
@@ -293,7 +293,7 @@ function decorations(state: EditorState): DecorationSet {
   // After its position: a caret arriving from the left, as after End on the row
   // above, stops before the knob, and a row indent that starts there covers it.
   return Decoration.set(targets.map(target => Decoration.widget({
-    widget: new ControlWidget(target, state.doc), side: 1,
+    widget: new ControlWidget(target, state.doc), side: inlineWidgetSide,
   }).range(target.from)), true);
 }
 

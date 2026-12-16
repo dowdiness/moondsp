@@ -49,6 +49,8 @@ async function settledSelectionState(page: Page) {
     return {
       selected: selection.toString(),
       focused: document.activeElement?.classList.contains("cm-content"),
+      breaksBefore: [...document.querySelectorAll(".cm-row-break")]
+        .filter(br => caret.comparePoint(br, 0) < 0).length,
       caret: (() => {
         const rect = caret.getBoundingClientRect();
         return { x: rect.x, y: rect.y };
@@ -187,6 +189,34 @@ for (const viewport of [{ name: "desktop", width: 1280, height: 800 }, { name: "
     }
   });
 }
+
+test("late authoring keeps End on the same side of a wrapped row", async ({ page }) => {
+  const source = '$: note("C4 ~ Eb4 G4 Bb4 ~ G4 Eb4").slow(4).gain(0.25).lpf(1800)';
+  await page.setViewportSize({ width: 320, height: 700 });
+  const gate = await gateAuthoringRequest(page);
+  try {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await gate.intercepted;
+    await replaceCode(page, source);
+    await selectPhrase(page, "slow");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("End");
+    // The end of .gain and start of .lpf share a character offset.
+    // Record the caret's visual position before the controls arrive.
+    const location = page.locator("footer").getByText(/^Ln \d/);
+    const column = `Ln 1, Col ${source.indexOf(".lpf") + 1}`;
+    await expect(location).toHaveText(column);
+    const row = async () => (await settledSelectionState(page)).breaksBefore;
+    await expect.poll(row).toBe(2);
+    gate.release();
+    await expect(page.locator("body")).toHaveAttribute("data-authoring", "ready");
+    await expect.poll(row).toBe(2);
+    await expect(location).toHaveText(column);
+  } finally {
+    gate.release();
+    await page.unroute(authoringAsset);
+  }
+});
 
 test("an aborted authoring import reports recovery advice without disabling the editor", async ({ page }) => {
   let markIntercepted!: () => void;

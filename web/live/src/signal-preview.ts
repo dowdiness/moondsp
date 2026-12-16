@@ -1,7 +1,7 @@
 import { StateEffect, StateField, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import type { SignalCurve, SignalGraph } from "./authoring";
-import { layoutWidgets } from "./code-layout";
+import { inlineWidgetSide, layoutWidgets } from "./code-layout";
 
 // A small graph before each control signal argument, such as
 // `.lpf(saw.range(200, 4000).slow(4))`, so its direction and values show
@@ -153,7 +153,7 @@ const widgets = new WeakMap<Element, SignalGraph>();
 
 function decorations(graphs: readonly SignalGraph[]): DecorationSet {
   // Before the signal's name, after the position, as inline knobs sit.
-  return Decoration.set(graphs.map(graph => Decoration.widget({ widget: new SignalWidget(graph), side: 1 }).range(graph.from)), true);
+  return Decoration.set(graphs.map(graph => Decoration.widget({ widget: new SignalWidget(graph), side: inlineWidgetSide }).range(graph.from)), true);
 }
 
 export function signalPreview(): Extension {

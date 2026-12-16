@@ -149,6 +149,7 @@ export function layoutStatement(source: string, node: SyntaxNode, columns: Colum
 }
 
 class RowBreak extends WidgetType {
+  override get lineBreaks(): number { return 1; }
   toDOM(): HTMLElement {
     const dom = document.createElement("span");
     dom.className = "cm-row-break";
@@ -158,6 +159,10 @@ class RowBreak extends WidgetType {
   override ignoreEvent(): boolean { return false; }
 }
 const rowBreak = new RowBreak();
+const rowStart = Decoration.widget({ widget: rowBreak, side: -1 });
+const rowEnd = Decoration.widget({ widget: rowBreak, side: 1 });
+// Inline controls at the same offset always follow the break.
+export const inlineWidgetSide = 2;
 
 const setMeasure = StateEffect.define<Columns>();
 
@@ -183,7 +188,7 @@ function decorations(state: EditorState, columns: Columns | null): DecorationSet
     // nothing but text and knobs sits between rows and End and Home reach each
     // row's end and start; the narrow-screen layout test covers both.
     const indents = new Map(breaks.map(({ pos, indent }) => [pos, indent]));
-    for (const { pos } of breaks) ranges.push(Decoration.widget({ widget: rowBreak, side: -2 }).range(pos));
+    for (const { pos } of breaks) ranges.push(rowStart.range(pos));
     for (const { from, to, columns } of boxes) {
       // A phrase box that starts a row takes the indent outside its width.
       const indent = indents.get(from) ?? 0;
@@ -199,6 +204,22 @@ function decorations(state: EditorState, columns: Columns | null): DecorationSet
   return Decoration.set(ranges, true);
 }
 
+// A source position at a break belongs to two visual rows. End associates
+// the cursor with the preceding character, so the break belongs after it.
+// Project just that one decoration. Moving the cursor never reruns layout.
+function placeCaretBreak(base: DecorationSet, state: EditorState): DecorationSet {
+  const caret = state.selection.main;
+  if (!caret.empty || caret.assoc >= 0) return base;
+  const pos = caret.head;
+  let atBreak = false;
+  base.between(pos, pos, (_, __, value) => { if (value === rowStart) atBreak = true; });
+  if (!atBreak) return base;
+  return base.update({
+    filterFrom: pos, filterTo: pos, filter: (_, __, value) => value !== rowStart,
+    add: [rowEnd.range(pos)],
+  });
+}
+
 const layout = StateField.define<{ columns: Columns | null; decorations: DecorationSet }>({
   create: state => ({ columns: null, decorations: decorations(state, null) }),
   update(value, transaction) {
@@ -209,7 +230,8 @@ const layout = StateField.define<{ columns: Columns | null; decorations: Decorat
         transaction.state.facet(layoutWidgets) === transaction.startState.facet(layoutWidgets)) return value;
     return { columns, decorations: decorations(transaction.state, columns) };
   },
-  provide: field => EditorView.decorations.from(field, value => value.decorations),
+  provide: field => EditorView.decorations.compute([field, "selection"],
+    state => placeCaretBreak(state.field(field).decorations, state)),
 });
 
 let glyphCanvas: CanvasRenderingContext2D | undefined;
