@@ -33,12 +33,7 @@ fn player_accept(restart~ : Bool) -> Int32 {
   guard playback_host.state is Playing(player=owner, ..) else {
     return set_scheduler_parse_error("Player is not initialized")
   }
-  if playback_host.input_overflow {
-    return set_scheduler_parse_error(
-      "playback input exceeds 2097152 UTF-16 code units",
-    )
-  }
-  let wire = match input_chars_to_string(playback_host.input_chars) {
+  let wire = match playback_host.input.take_string() {
     Err(message) => return set_scheduler_parse_error(message)
     Ok(wire) => wire
   }

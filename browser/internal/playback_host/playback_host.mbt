@@ -15,19 +15,84 @@ priv enum HostState {
 }
 
 ///|
+
+///|
+/// Staging buffer for UTF-16 code units pushed from JS via `push_playback_char`.
+/// Once an out-of-range code unit or capacity overflow occurs, `overflow` stays
+/// set until `clear()` is called.
+priv struct Utf16InputBuffer {
+  chars : Array[Int32]
+  mut overflow : Bool
+}
+
+///|
+fn Utf16InputBuffer::new() -> Utf16InputBuffer {
+  { chars: Array(capacity=64), overflow: false, }
+}
+
+///|
+fn Utf16InputBuffer::clear(self : Utf16InputBuffer) -> Unit {
+  self.chars.clear()
+  self.overflow = false
+}
+
+///|
+fn Utf16InputBuffer::push(self : Utf16InputBuffer, code : Int32) -> Unit {
+  if code < 0 ||
+    code > 0xffff ||
+    self.chars.length() >= MAX_PLAYBACK_INPUT_CODE_UNITS {
+    self.overflow = true
+  } else {
+    self.chars.push(code)
+  }
+}
+
+///|
+fn Utf16InputBuffer::take_string(
+  self : Utf16InputBuffer,
+) -> Result[String, String] {
+  defer self.clear()
+  if self.overflow {
+    return Err("playback input exceeds 2097152 UTF-16 code units")
+  }
+  let buf = StringBuilder()
+  for rest = self.chars[:] {
+    match rest {
+      [] => break Ok(buf.to_string())
+      [code, ..] if code < 0 || code > 0xffff =>
+        break Err("invalid UTF-16 code unit")
+      [code, next, .. tail] if code is (0xd800..<=0xdbff) &&
+        next is (0xdc00..<=0xdfff) => {
+        let scalar = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00)
+        guard scalar.to_char() is Some(ch) else {
+          break Err("invalid UTF-16 surrogate pair")
+        }
+        buf.write_char(ch)
+        continue tail
+      }
+      [code, .. tail] => {
+        guard code.to_char() is Some(ch) else {
+          break Err("invalid UTF-16 surrogate pair")
+        }
+        buf.write_char(ch)
+        continue tail
+      }
+    }
+  }
+}
+
+///|
 priv struct PlaybackHost {
   mut state : HostState
   mut last_error : String
-  input_chars : Array[Int32]
-  mut input_overflow : Bool
+  input : Utf16InputBuffer
 }
 
 ///|
 let playback_host : PlaybackHost = {
   state: NoStore,
   last_error: "",
-  input_chars: Array(capacity=64),
-  input_overflow: false,
+  input: Utf16InputBuffer::new(),
 }
 
 ///|
@@ -120,48 +185,13 @@ fn set_scheduler_parse_error(message : String) -> Int32 {
 const MAX_PLAYBACK_INPUT_CODE_UNITS : Int32 = 2097152
 
 ///|
-fn input_chars_to_string(chars : Array[Int32]) -> Result[String, String] {
-  let buf = StringBuilder()
-  for rest = chars[:] {
-    match rest {
-      [] => break Ok(buf.to_string())
-      [code, ..] if code < 0 || code > 0xffff =>
-        break Err("invalid UTF-16 code unit")
-      [code, next, .. tail] if code is (0xd800..<=0xdbff) &&
-        next is (0xdc00..<=0xdfff) => {
-        let scalar = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00)
-        guard scalar.to_char() is Some(ch) else {
-          break Err("invalid UTF-16 surrogate pair")
-        }
-        buf.write_char(ch)
-        continue tail
-      }
-      [code, .. tail] => {
-        guard code.to_char() is Some(ch) else {
-          break Err("invalid UTF-16 surrogate pair")
-        }
-        buf.write_char(ch)
-        continue tail
-      }
-    }
-  }
-}
-
-///|
 pub fn clear_playback_input() -> Unit {
-  playback_host.input_chars.clear()
-  playback_host.input_overflow = false
+  playback_host.input.clear()
 }
 
 ///|
 pub fn push_playback_char(code : Int32) -> Unit {
-  if code < 0 ||
-    code > 0xffff ||
-    playback_host.input_chars.length() >= MAX_PLAYBACK_INPUT_CODE_UNITS {
-    playback_host.input_overflow = true
-  } else {
-    playback_host.input_chars.push(code)
-  }
+  playback_host.input.push(code)
 }
 
 ///|

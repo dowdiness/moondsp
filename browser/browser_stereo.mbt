@@ -62,12 +62,9 @@ pub fn init_compiled_stereo_graph(
   sample_rate : Double,
   block_size : Int32,
 ) -> Bool {
-  if compiled_stereo.ensure(sample_rate, block_size) is Some(_) {
-    clear_browser_error()
-    true
-  } else {
-    set_browser_init_error("compiled_stereo.init", compiled_stereo.failure())
-  }
+  init_graph_slot(
+    compiled_stereo, "compiled_stereo.init", sample_rate, block_size,
+  )
 }
 
 ///|
@@ -90,7 +87,7 @@ pub fn process_compiled_stereo_block(
   }
   guard is_feedback_gain(gain) else {
     return set_browser_error_detail(
-      BROWSER_ERROR_RUNTIME_CONTROL,
+      RuntimeControl,
       "compiled_stereo.process",
       "loop gain \{gain} outside 0..\{BROWSER_COMPILED_MAX_FEEDBACK_GAIN}",
     )

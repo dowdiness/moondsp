@@ -15,15 +15,9 @@ pub fn init_compiled_hot_swap_graph(
   sample_rate : Double,
   block_size : Int32,
 ) -> Bool {
-  if compiled_hot_swap.ensure(sample_rate, block_size) is Some(_) {
-    clear_browser_error()
-    true
-  } else {
-    set_browser_init_error(
-      "compiled_hot_swap.init",
-      compiled_hot_swap.failure(),
-    )
-  }
+  init_graph_slot(
+    compiled_hot_swap, "compiled_hot_swap.init", sample_rate, block_size,
+  )
 }
 
 ///|

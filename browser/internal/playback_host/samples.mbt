@@ -53,9 +53,9 @@ pub fn sample_layout_stage(index : Int32, root : Double) -> Bool {
     Ready(layout~, ..) | Playing(layout~, ..) =>
       layout.stage(
         index,
-        playback_host.input_chars,
+        playback_host.input.chars,
         root,
-        truncated=playback_host.input_overflow,
+        truncated=playback_host.input.overflow,
       )
       is Accepted
   }
