@@ -7,10 +7,7 @@ fn player_command(
     return set_scheduler_parse_error("Player is not initialized")
   }
   command(owner) catch {
-    error => {
-      ignore(set_scheduler_parse_error(error.message()))
-      return 1
-    }
+    error => return set_scheduler_parse_error(error.message())
   }
   set_scheduler_parse_success()
 }
@@ -29,11 +26,11 @@ pub fn player_restart_input() -> Int32 {
 /// Compile `input` for the player, cue it, then replace or restart with it. A
 /// score the player cannot compile changes nothing and returns 1.
 fn player_accept(restart~ : Bool) -> Int32 {
-  defer clear_playback_input()
+  let wire = playback_host.input.take_string()
   guard playback_host.state is Playing(player=owner, ..) else {
     return set_scheduler_parse_error("Player is not initialized")
   }
-  let wire = match playback_host.input.take_string() {
+  let wire = match wire {
     Err(message) => return set_scheduler_parse_error(message)
     Ok(wire) => wire
   }

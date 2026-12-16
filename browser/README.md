@@ -270,10 +270,10 @@ them only after the new source has been accepted.
 
 ## Demo and proof harnesses
 
-Fixed compiled-graph proof harnesses (`init_compiled_*`, `queue_compiled_*`,
-`init_demo`, `tick`, `tick_source`, `reset_phase`, `get_browser_*`) live in
-`browser_test/` (`moonbit_dsp_test.wasm`) so the production `browser/` WASM
-artifact exports only the Graph Host and Scheduler Playback APIs.
+Fixed compiled-graph proof harnesses live in `browser_test/proof_host.mbt`
+(`moonbit_dsp_test.wasm`, 10 unified `proof_*` exports) so the production
+`browser/` WASM artifact exports only the Graph Host and Scheduler Playback
+APIs.
 
 ## Threading and call order
 

@@ -1211,14 +1211,13 @@ Current limits and browser proofs:
 - in-flight control mirroring requires both patches to accept the same handle
   updates during the crossfade window.
 - browser/AudioWorklet hot-swap and topology-transition proofs exist for both
-  mono and stereo channel counts (`browser/browser_hot_swap.mbt`,
-  `browser/browser_stereo_hot_swap.mbt`, `browser/browser_topology_edit.mbt`,
-  `browser/browser_stereo_topology_edit.mbt`), verified by Playwright across both
-  mixed crossfade blocks (including mirrored live controls) and settled
-  replacement blocks.
-- browser queue/control paths retain a last error summary for JavaScript callers
-  via `get_browser_error_code()`, `get_browser_error_length()`, and
-  `get_browser_error_char(i)` while keeping boolean Wasm export return values.
+  mono and stereo channel counts in the unified test-only proof host
+  (`browser_test/proof_host.mbt`, compiled into `moonbit_dsp_test.wasm`),
+  verified by Playwright across both mixed crossfade blocks (including mirrored
+  live controls) and settled replacement blocks.
+- proof-host queue/control paths retain a last error summary for JavaScript
+  callers via `proof_error_code()`, `proof_error_length()`, and
+  `proof_error_char(i)` while keeping boolean Wasm export return values.
 
 ### 3.7 Multichannel Expansion (SuperCollider-Style)
 

@@ -231,7 +231,6 @@ check_manifest \
   '^(dowdiness/moondsp/(identity|pattern|score|song|time|transport|scheduler/internal/model))$' \
   '^(dowdiness/moondsp/(identity|pattern|score(/sound)?|song|time|transport|scheduler/internal/model))$'
 check_manifest "scheduler/internal/voice_runtime/moon.pkg" '^(dowdiness/moondsp/(pattern|score|scheduler/internal/model|transport|voice))$'
-check_manifest "browser/internal/slot/moon.pkg" '^(dowdiness/moondsp)$'
 # The browser adapter of the player: globals, wire decoding, diagnostics,
 # samples, and the wire rows of what it observes, read from `pattern`'s event
 # origins and `identity`'s source atoms (ADR-0037).

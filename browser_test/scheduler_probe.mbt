@@ -19,17 +19,10 @@ const SCHEDULER_PROBE_SUPPORTED_PATTERN : String = "note(\"60 64 67\")"
 const SCHEDULER_PROBE_UNSUPPORTED_PATTERN_ERROR : String = "browser_test scheduler comparison supports note(\"60 64 67\") only"
 
 ///|
-priv enum ActiveNotes {
-  Silent
-  Pending(Array[Double])
-  Playing
-}
-
-///|
 priv struct SchedulerProbeRuntime {
   pool : @moondsp.VoicePool[@moondsp.Control]
   output : @moondsp.StereoBuffer
-  mut active : ActiveNotes
+  mut playing : Bool
 }
 
 ///|
@@ -116,7 +109,7 @@ fn init_scheduler_probe_graph_with_waveform(
       scheduler_probe.runtime = Some({
         pool,
         output: @moondsp.StereoBuffer::filled(block_size),
-        active: Silent,
+        playing: false,
       })
       scheduler_probe.gain = SCHEDULER_PROBE_DEFAULT_GAIN
       scheduler_probe.last_error = ""
@@ -228,41 +221,35 @@ fn scheduler_probe_start_notes(
       return false
     }
   }
-  runtime.active = Playing
+  runtime.playing = true
   true
 }
 
 ///|
 #export_name("process_scheduler_block")
 pub fn process_scheduler_block() -> Bool {
-  match scheduler_probe.runtime {
-    Some(runtime) => {
-      if scheduler_probe.pending is Some(notes) {
-        runtime.pool.note_off_all()
-        runtime.active = Pending(notes)
-        scheduler_probe.pending = None
-      }
-      match runtime.active {
-        Silent => runtime.output.fill(0.0)
-        Pending(notes) => {
-          if !scheduler_probe_start_notes(runtime, notes) {
-            return false
-          }
-          runtime.pool.process(output=runtime.output.mut_view())
-        }
-        Playing => runtime.pool.process(output=runtime.output.mut_view())
-      }
-      let gain = scheduler_probe.gain
-      let left = runtime.output.left()
-      let right = runtime.output.right()
-      for i in 0..<runtime.output.length() {
-        left.set(i, left.get(i) * gain)
-        right.set(i, right.get(i) * gain)
-      }
-      true
+  guard scheduler_probe.runtime is Some(runtime) else { return false }
+  if scheduler_probe.pending is Some(notes) {
+    scheduler_probe.pending = None
+    runtime.pool.note_off_all()
+    runtime.playing = false
+    if !scheduler_probe_start_notes(runtime, notes) {
+      return false
     }
-    None => false
   }
+  if runtime.playing {
+    runtime.pool.process(output=runtime.output.mut_view())
+  } else {
+    runtime.output.fill(0.0)
+  }
+  let gain = scheduler_probe.gain
+  let left = runtime.output.left()
+  let right = runtime.output.right()
+  for i in 0..<runtime.output.length() {
+    left.set(i, left.get(i) * gain)
+    right.set(i, right.get(i) * gain)
+  }
+  true
 }
 
 ///|
