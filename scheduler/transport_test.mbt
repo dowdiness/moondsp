@@ -58,7 +58,7 @@ fn single_span(
   control~ : @pattern.ControlMap = @pattern.ControlMap::empty(),
   physical? : @pattern.ControlMap,
   section_length? : @time.Rational,
-) -> @scheduler.PlaybackSnapshot raise {
+) -> @song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, Unit]] raise {
   let duration = end_ - begin
   let layers = [
     @song.SectionLayer(
@@ -79,14 +79,13 @@ fn single_span(
     length_cycles=section_length.unwrap_or(duration),
     layers~,
   )
-  let song = @song.Song(parts=[
+  @song.Song(parts=[
     @song.SongPart::at(
       id=@identity.OccurrenceId::from_string("transport:once"),
       start=begin,
       section~,
     ),
   ])
-  @scheduler.PlaybackSnapshot::song(song)
 }
 
 ///|
@@ -103,6 +102,26 @@ test "audio starts and releases at exact samples within a block" {
     assert_eq(left.get(i) > 0.0, i >= 17 && i < 73)
   }
   assert_eq(sched.active_note_count(), 0)
+}
+
+///|
+test "repeating a song keeps its opening rest on every pass" {
+  // Each cycle lasts 256 frames. A third of a cycle of silence followed
+  // by a half-cycle note puts the third attack exactly on a block boundary.
+  let (renderer, _, output) = transport_fixture(sample_rate=128.0)
+  let song = single_span(@time.Rational(1L, 3L), @time.Rational(5L, 6L))
+  renderer.play(song.repeat())
+  let attacks = [86, 299, 512, 726]
+  for block in 0..<6 {
+    assert_true(renderer.render(output=output.mut_view()) is Completed)
+    for frame in 0..<128 {
+      let sample = block * 128 + frame
+      let sounding = attacks.any(at => at <= sample && sample < at + 128)
+      assert_eq(output.left().get(frame) > 0.0, sounding)
+    }
+  }
+  assert_eq(renderer.sample_counter(), 768L)
+  assert_true(renderer.song_end() is Ahead)
 }
 
 ///|
@@ -315,7 +334,7 @@ test "a refused offline restart preserves tempo, transport and active notes" {
     note : Double,
   ) -> @scheduler.PlaybackSnapshot raise {
     let epoch = @identity.SourceEpoch::SourceEpoch(1L)
-    @scheduler.PlaybackSnapshot::pattern(
+    @scheduler.PlaybackSnapshot(
       @pattern.PatternDoc::atom(
         id=@identity.PatternNodeId::from_string(name),
         source_atom=@identity.SourceAtomId::SourceAtomId(epoch, note.to_int64()),
@@ -376,7 +395,7 @@ fn rated_song(
   id : String,
   rate : Int64,
   length~ : Int64 = 4L,
-) -> @scheduler.PlaybackSnapshot raise {
+) -> @song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, Unit]] raise {
   let section = @song.Section(
     id=@identity.SectionId::from_string("rated"),
     length_cycles=@time.Rational(length, 1L),
@@ -391,14 +410,13 @@ fn rated_song(
       ),
     ],
   )
-  let song = @song.Song(parts=[
+  @song.Song(parts=[
     @song.SongPart::at(
       id=@identity.OccurrenceId::from_string(id),
       start=@time.Rational::from_int(0),
       section~,
     ),
   ])
-  @scheduler.PlaybackSnapshot::song(song)
 }
 
 ///|
@@ -441,12 +459,10 @@ test "the scheduler reports reaching the accepted song's finite end" {
   assert_true(sched.song_end() is Ahead)
   // A pattern has no finite end.
   sched.replace(
-    @scheduler.PlaybackSnapshot::pattern(
-      @pattern.PatternDoc::pure(
-        id=@identity.PatternNodeId::from_string("end:pattern"),
-        value=played(@pattern.ControlMap::empty()),
-      ).lower(),
-    ),
+    @pattern.PatternDoc::pure(
+      id=@identity.PatternNodeId::from_string("end:pattern"),
+      value=played(@pattern.ControlMap::empty()),
+    ).lower(),
   )
   assert_true(sched.song_end() is Ahead)
 }
@@ -470,12 +486,9 @@ test "fit is checked from the snapshot: repetition and finite end" {
       ),
     ],
   )
-  let repeating = @scheduler.PlaybackSnapshot::song(
-    @song.Song(parts=[
-      @song.SongPart(id=@identity.OccurrenceId::from_string("fit"), section~),
-    ]),
-    repeat=true,
-  )
+  let repeating = @song.Song(parts=[
+    @song.SongPart(id=@identity.OccurrenceId::from_string("fit"), section~),
+  ]).repeat()
   sched.check_fits(repeating, tempo)
   assert_true(
     (Ok(sched.check_fits(repeating, fast)) catch { e => Err(e) })
@@ -592,7 +605,7 @@ test "offline query failure never publishes a prefix of the block" {
   ])
   let mut hits = 0
   renderer.observe_onsets(Some((_, _) => hits += 1))
-  renderer.replace(@scheduler.PlaybackSnapshot::pattern(doc.lower_tracked()))
+  renderer.replace(doc.lower_tracked())
   let result = Ok(renderer.render(output=output.mut_view())) catch {
     e => Err(e)
   }
@@ -605,7 +618,7 @@ test "offline query failure never publishes a prefix of the block" {
     assert_eq(output.left().get(i), 0.0)
     assert_eq(output.right().get(i), 0.0)
   }
-  renderer.replace(@scheduler.PlaybackSnapshot::pattern(first.lower_tracked()))
+  renderer.replace(first.lower_tracked())
   assert_true(renderer.render(output=output.mut_view()) is Completed)
   assert_eq(renderer.sample_counter(), 128L)
   assert_eq(hits, 1)
@@ -616,9 +629,9 @@ test "refusing an unreachable end preserves the previously queued block" {
   let (renderer, _, output) = transport_fixture(sample_rate=128.0)
   let zero = @time.Rational::from_int(0)
   let stop = @time.Rational(1L, 4L)
-  renderer.queue_playback_snapshot(single_span(zero, stop))
+  renderer.queue(single_span(zero, stop))
   let far = single_span(zero, @time.Rational::from_int(2000000000))
-  let result = Ok(renderer.queue_playback_snapshot(far)) catch { e => Err(e) }
+  let result = Ok(renderer.queue(far)) catch { e => Err(e) }
   assert_true(result is Err(SongEndOutOfRange))
   assert_true(renderer.render(output=output.mut_view()) is Completed)
   assert_true(output.left().get(0) > 0.0)

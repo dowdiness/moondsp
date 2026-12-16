@@ -61,7 +61,9 @@ fn route_fixture(
 
 ///|
 /// Notes 0 to `count` - 1 together, silence when `count` is 0.
-fn route_doc(count : Int32) -> @scheduler.PlaybackSnapshot raise {
+fn route_doc(
+  count : Int32,
+) -> @pattern.PatternSnapshot[@score.ScoreEvent, Unit] raise {
   let root = pid("route-root")
   let doc = if count == 0 {
     @pattern.PatternDoc::silence(id=root)
@@ -73,7 +75,7 @@ fn route_doc(count : Int32) -> @scheduler.PlaybackSnapshot raise {
       }),
     )
   }
-  @scheduler.PlaybackSnapshot::pattern(doc.lower())
+  doc.lower()
 }
 
 ///|
@@ -92,7 +94,7 @@ fn notes_play_on_their_pools(seed : Int32) -> Bool raise {
   let pool_count = 1 + gen.next(4)
   let routes = Array::makei(1 + gen.next(4), _ => gen.next(pool_count))
   let fixture = route_fixture(pool_count, routes, stray=None)
-  fixture.sched.queue_playback_snapshot(route_doc(routes.length()))
+  fixture.sched.queue(route_doc(routes.length()))
   let output = @moondsp.StereoBuffer::filled(128)
   assert_true(fixture.sched.render(output=output.mut_view()) is Completed)
   for index in 0..<pool_count {
@@ -126,8 +128,8 @@ fn misrouted_note_is_rejected(seed : Int32) -> Bool raise {
   let stray = if gen.next(2) == 0 { None } else { Some(gen.next(pool_count)) }
   let fixture = route_fixture(pool_count, routes, stray~)
   let reference = route_fixture(pool_count, routes, stray=None)
-  fixture.sched.queue_playback_snapshot(route_doc(routes.length() + 1))
-  reference.sched.queue_playback_snapshot(route_doc(routes.length()))
+  fixture.sched.queue(route_doc(routes.length() + 1))
+  reference.sched.queue(route_doc(routes.length()))
   let output = @moondsp.StereoBuffer::filled(128)
   let left = output.left()
   let right = output.right()

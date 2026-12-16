@@ -1,11 +1,10 @@
 ///|
-/// Stage the next prepared playback snapshot. Pattern and song snapshots use
-/// the same pending slot; if several edits arrive before the next audio block,
-/// only the latest successfully prepared snapshot commits.
-pub fn OfflineRenderer::queue_playback_snapshot(
+/// Queue music for the next block, keeping the clock running. If several
+/// edits arrive before then, only the latest accepted edit takes effect.
+pub fn[M : Playable] OfflineRenderer::queue(
   self : OfflineRenderer,
-  snapshot : PlaybackSnapshot,
+  music : M,
 ) -> Unit raise FitError {
-  self.check_fits(snapshot, self.tempo())
+  let snapshot = self.checked_snapshot(music, self.tempo())
   self.playback_state.queue(snapshot.raw)
 }

@@ -1,5 +1,5 @@
 ///|
-test "a prepared entry switch is audible at its rounded sample inside the block" {
+test "a queued entry switch is audible at its rounded sample inside the block" {
   let (sched, _, output) = transport_fixture()
   let left = output.left()
   // One source cycle lasts 128.5 samples. The edit arrives at sample 128.
@@ -21,9 +21,9 @@ test "a prepared entry switch is audible at its rounded sample inside the block"
       factor=try! TimeScale(period),
     )
     .lower()
-  sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::pattern(old))
+  sched.queue(old)
   assert_true(sched.render(output=output.mut_view()) is Completed)
-  sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::pattern(next))
+  sched.queue(next)
   assert_true(sched.render(output=output.mut_view()) is Completed)
   assert_eq(left.get(0), 0.0)
   assert_true(left.get(1) > 0.0)
@@ -31,15 +31,9 @@ test "a prepared entry switch is audible at its rounded sample inside the block"
 }
 
 ///|
-/// The same caller can prepare a pattern or arrange it as a song without
-/// knowing whether it carries source information.
-fn[O] prepare_versions(
+fn[O] one_cycle_song(
   pattern : @pattern.PatternSnapshot[@score.ScoreEvent, O],
-) -> (
-  @scheduler.PlaybackSnapshot,
-  @scheduler.PlaybackSnapshot,
-  @scheduler.PlaybackSnapshot,
-) raise {
+) -> @song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]] raise {
   let section = @song.Section(
     id=@identity.SectionId::from_string("intro"),
     length_cycles=@time.Rational::from_int(1),
@@ -50,18 +44,13 @@ fn[O] prepare_versions(
       ),
     ],
   )
-  let song = @song.Song(parts=[
+  @song.Song(parts=[
     @song.SongPart(id=@identity.OccurrenceId::from_string("first"), section~),
   ])
-  (
-    @scheduler.PlaybackSnapshot::pattern(pattern),
-    @scheduler.PlaybackSnapshot::song(song),
-    @scheduler.PlaybackSnapshot::song(song, repeat=true),
-  )
 }
 
 ///|
-test "preparation preserves audio and reports only tracked onsets" {
+test "playback preserves audio and reports only tracked onsets" {
   // At 128 Hz and 120 BPM a cycle lasts two blocks. The third block
   // distinguishes a loop from a song that ends after one cycle.
   let (renderer, _, output) = transport_fixture(sample_rate=128.0)
@@ -79,58 +68,131 @@ test "preparation preserves audio and reports only tracked onsets" {
     assert_true(renderer.render(output=output.mut_view()) is Completed)
     Array::makei(128, i => output.left().get(i))
   }
-  let tracked = doc.lower_tracked()
   let reference = []
-  for
-    (versions, reports) in [
-      (prepare_versions(tracked), true),
-      (prepare_versions(doc.lower()), false),
-      (prepare_versions(tracked.without_origins()), false),
-    ] {
-    let (pattern, once, repeated) = versions
-    assert_false(pattern.is_song())
-    assert_true(once.is_song() && repeated.is_song())
-    assert_eq(once.finite_end(), Some(@time.Rational::from_int(1)))
-    for (version, loops) in [(pattern, true), (once, false), (repeated, true)] {
-      hits.clear()
-      renderer.play(version)
-      let first = render_block()
-      if reference.is_empty() {
-        assert_true(first.any(value => value > 0.0))
-        reference.append(first)
-      }
-      assert_eq(first, reference)
-      ignore(render_block())
-      let next = render_block()
-      assert_eq(next.any(value => value > 0.0), loops)
-      let expected = if !reports {
-        []
-      } else if loops {
-        [(0L, atom), (256L, atom)]
-      } else {
-        [(0L, atom)]
-      }
-      @debug.assert_eq(hits, expected)
+  fn check(
+    sounding_cycles : Int32,
+    reported_samples : Array[Int64],
+  ) -> Unit raise {
+    assert_eq(renderer.sample_counter(), 0L)
+    let first = render_block()
+    if reference.is_empty() {
+      assert_true(first.any(value => value > 0.0))
+      reference.append(first)
     }
+    assert_eq(first, reference)
+    ignore(render_block())
+    let next = render_block()
+    assert_eq(next.any(value => value > 0.0), sounding_cycles == 2)
+    @debug.assert_eq(hits, reported_samples.map(sample => (sample, atom)))
+    hits.clear()
+  }
+  let pattern = doc.lower_tracked()
+  let song = one_cycle_song(pattern)
+  renderer.play(pattern)
+  check(2, [0L, 256L])
+  renderer.play(song.repeat())
+  check(2, [0L, 256L])
+  renderer.play(song)
+  check(1, [0L])
+  for plain in [doc.lower(), pattern.without_origins()] {
+    let untracked = one_cycle_song(plain)
+    renderer.play(plain)
+    check(2, [])
+    renderer.play(untracked.repeat())
+    check(2, [])
+    renderer.play(untracked)
+    check(1, [])
   }
 }
 
 ///|
-test "loop preparation checks each entry against the period limit" {
+test "inspect the same music that will play without moving the clock" {
+  let (renderer, _, output) = transport_fixture(sample_rate=128.0)
+  let one = @time.Rational::from_int(1)
+  let pattern = transport_content("note", @pattern.ControlMap::empty(), one)
+  let song = one_cycle_song(pattern)
+  renderer.play(pattern)
+  assert_true(renderer.render(output=output.mut_view()) is Completed)
+  let arc = @pattern.TimeSpan(@time.Rational::from_int(0), one + one)
+  let looped = @scheduler.PlaybackSnapshot(pattern)
+  let repeat = @scheduler.PlaybackSnapshot(song.repeat())
+  let once = @scheduler.PlaybackSnapshot(song)
+  assert_false(looped.is_song())
+  assert_true(once.is_song() && repeat.is_song())
+  assert_eq(looped.query(arc).length(), 2)
+  assert_eq(repeat.query(arc).length(), 2)
+  assert_eq(repeat.finite_end(), None)
+  assert_eq(once.query(arc).length(), 1)
+  assert_eq(once.finite_end(), Some(one))
+  assert_eq(renderer.sample_counter(), 128L)
+  renderer.play(once)
+  assert_eq(renderer.sample_counter(), 0L)
+  for _ in 0..<2 {
+    assert_true(renderer.render(output=output.mut_view()) is Completed)
+  }
+  assert_true(renderer.song_end() is Reached(256L, end_) && end_ == one)
+}
+
+///|
+test "playback checks each entry against the period limit" {
   let at_limit = @time.Rational(@pattern.MAX_PERIOD, 1L)
   let accepted = transport_content(
     "at-limit",
     @pattern.ControlMap::empty(),
     at_limit,
   )
-  ignore(@scheduler.PlaybackSnapshot::pattern(accepted))
+  let (renderer, _, _) = transport_fixture()
+  renderer.play(accepted)
   let too_long = transport_content(
     "too-long",
     @pattern.ControlMap::empty(),
     @time.Rational(@pattern.MAX_PERIOD + 1L, 1L),
   )
-  let result = Ok(@scheduler.PlaybackSnapshot::pattern(too_long)) catch {
+  let result = Ok(@scheduler.PlaybackSnapshot(too_long)) catch { e => Err(e) }
+  assert_true(result is Err(InvalidLoopPeriod))
+}
+
+///|
+test "an invalid pattern leaves the current voices, clock and queued song intact" {
+  let (renderer, _, output) = transport_fixture(sample_rate=128.0)
+  let one = @time.Rational::from_int(1)
+  let song = one_cycle_song(
+    transport_content("note", @pattern.ControlMap::empty(), one),
+  )
+  renderer.play(song.repeat())
+  assert_true(renderer.render(output=output.mut_view()) is Completed)
+  assert_eq(renderer.active_note_count(), 1)
+  renderer.queue(song)
+  let invalid = transport_content(
+    "too-long",
+    @pattern.ControlMap::empty(),
+    @time.Rational(@pattern.MAX_PERIOD + 1L, 1L),
+  )
+  let tempo = @transport.Tempo(60.0)
+  let play = Ok(renderer.play(invalid, tempo~)) catch { e => Err(e) }
+  assert_true(play is Err(InvalidLoopPeriod))
+  let change = Ok(renderer.replace(invalid, tempo~)) catch { e => Err(e) }
+  assert_true(change is Err(Unfit(InvalidLoopPeriod)))
+  let queue = Ok(renderer.queue(invalid)) catch { e => Err(e) }
+  assert_true(queue is Err(InvalidLoopPeriod))
+  let intro = @scheduler.SongVoiceScope::section(
+    @identity.SectionId::from_string("intro"),
+  )
+  let edit = Ok(
+    renderer.queue_song_edit(
+      invalid,
+      intro,
+      Silence,
+      @scheduler.ActiveVoiceEffectOutcome(),
+    ),
+  ) catch {
     e => Err(e)
   }
-  assert_true(result is Err(@scheduler.InvalidLoopPeriod))
+  assert_true(edit is Err(InvalidLoopPeriod))
+  assert_eq(renderer.bpm(), 120.0)
+  assert_eq(renderer.sample_counter(), 128L)
+  assert_eq(renderer.active_note_count(), 1)
+  assert_true(renderer.render(output=output.mut_view()) is Completed)
+  assert_true(output.left().get(0) > 0.0)
+  assert_true(renderer.song_end() is Reached(256L, end_) && end_ == one)
 }

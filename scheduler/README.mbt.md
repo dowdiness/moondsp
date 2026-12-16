@@ -7,7 +7,7 @@ point according to how the music is represented.
 | Input | Entry point | Work during a block |
 |---|---|---|
 | Frozen Mini text or Draft | [`Player::compile(input)`](../player/README.mbt.md), then `cue.start()` and `player.process()` | The player's `PatternScheduler` executes the admitted program in preallocated storage. |
-| MoonBit documents or songs | `OfflineRenderer::play(snapshot)`, then `renderer.render(output~)` | Queries the authoring model, including callbacks. This path may allocate and raise `@pattern.QueryError`. |
+| MoonBit patterns or songs | `renderer.play(music)`, then `renderer.render(output~)` | Queries the authoring model, including callbacks. This path may allocate and raise `@pattern.QueryError`. |
 
 Both paths use the same sample clock, placement arithmetic, voice pools and
 mixer. The [clock contract](../docs/decisions/0047-exact-playback-clocks.md)
@@ -21,27 +21,35 @@ constructor raises `UnsupportedFormat` if the sample rate or block size is
 outside the transport's range. A route outside that set of pools or an invalid
 onset value increments `rejected_note_count()`.
 
-### Prepare music for the renderer
+### Play a pattern or song
 
-| What to play | Prepare a snapshot |
+| What to play | Start from the beginning |
 |---|---|
-| A repeating pattern | `@scheduler.PlaybackSnapshot::pattern(doc.lower())` |
-| A song once | `@scheduler.PlaybackSnapshot::song(song)` |
-| A repeating song | `@scheduler.PlaybackSnapshot::song(song, repeat=true)` |
+| A pattern, looping each entry at its own period | `renderer.play(doc.lower())` |
+| A song once | `renderer.play(song)` |
+| A song on repeat | `renderer.play(song.repeat())` |
 
-Each member of a pattern keeps its own period. Loop preparation raises
-`InvalidLoopPeriod` if a member has no known period or exceeds
-`@pattern.MAX_PERIOD` cycles. You can inspect the result with
-`snapshot.query(arc)` before passing it to the renderer.
+`play` rewinds to sample zero. Each call to `render` writes one block of
+audio. `song.repeat()` includes the opening rest on every pass and leaves
+the original song unchanged. For a single pass, `renderer.song_end()`
+reports `Reached(sample, position)` once the clock reaches the end of the
+arrangement. A repeating song stays `Ahead`.
 
-- `play(snapshot, tempo?)` checks the proposal, rewinds and starts at zero.
-- `replace(snapshot, tempo?)` continues at the next unrendered sample. It
+To inspect events first, capture the music with
+`let snapshot = @scheduler.PlaybackSnapshot(song.repeat())`, then call
+`snapshot.query(arc)`. You can pass the same snapshot to `play`, `replace`
+or `queue`.
+
+- `play(music, tempo?)` checks the music before rewinding. A pattern entry
+  with an unknown period or a period greater than `@pattern.MAX_PERIOD`
+  cycles raises `FitError::InvalidLoopPeriod`.
+- `replace(music, tempo?)` continues at the next unrendered sample. It
   raises `OfflineEditError::ArrangementChanged` for a different arrangement
-  and `Unfit(FitError)` for an invalid duration. A refusal leaves pending
-  and running snapshots intact.
-- `queue_playback_snapshot(snapshot)` checks the proposal and stages it for
-  the next block. The two `queue_*_snapshot_effect` methods also apply a
-  scoped change to current voices after validation.
+  and `Unfit(FitError)` when the music cannot play. A refusal leaves pending
+  and running music intact.
+- `queue(music)` stages music for the next block. If several changes arrive
+  before then, the latest accepted change wins. `queue_pattern_edit` and
+  `queue_song_edit` also update selected voices immediately after validation.
 - `set_tempo(tempo)` preserves the current musical position. Only the
   remaining distance to musical onsets and releases changes.
 - `sample_at(position)` converts against the current clock, including past
@@ -74,9 +82,8 @@ pub fn highlight_notes(
   doc : @pattern.PatternDoc[@score.ScoreEvent],
   highlight : (@identity.SourceAtomId) -> Unit,
 ) -> Unit raise {
-  let music = @scheduler.PlaybackSnapshot::pattern(doc.lower_tracked())
   renderer.observe_onsets(Some((_, event) => highlight(event.origin().atom())))
-  renderer.play(music)
+  renderer.play(doc.lower_tracked())
 }
 ```
 
@@ -228,22 +235,20 @@ test "edit orchestration stages a replacement and reconciles active voices" {
   let replacement = try! replacement_doc.lower()
   let left = @moondsp.AudioBuffer::filled(128)
   let right = @moondsp.AudioBuffer::filled(128)
-  sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(active_snapshot),
-  )
+  sched.queue(active_snapshot)
   assert_true(
     sched.render(output=@moondsp.StereoBuffer(left~, right~).mut_view())
     is Completed,
   )
   let outcome = @scheduler.ActiveVoiceEffectOutcome()
-  let refused = sched.queue_pattern_snapshot_effect(
-    @scheduler.PlaybackSnapshot::pattern(replacement),
+  let status = sched.queue_pattern_edit(
+    replacement,
     @scheduler.PatternVoiceScope::node(edited),
     @scheduler.ActiveVoiceEffect::Release,
     outcome,
   )
 
-  assert_true(refused is Applied)
+  assert_true(status is Applied)
 
   assert_eq(outcome.retuned_voice_count, 0)
   assert_eq(outcome.detached_note_count, 1)

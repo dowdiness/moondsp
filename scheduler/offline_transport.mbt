@@ -38,14 +38,22 @@ fn OfflineRenderer::retime(
 }
 
 ///|
-/// Whether `snapshot` can play at `tempo` from the start: a repeating song's
-/// repetition lasts at least one block, and a finite song's end lies within
-/// the transport. Changes nothing.
-pub fn OfflineRenderer::check_fits(
+/// Check whether the music can play at this tempo without changing the renderer.
+pub fn[M : Playable] OfflineRenderer::check_fits(
   self : OfflineRenderer,
-  snapshot : PlaybackSnapshot,
+  music : M,
   tempo : @transport.Tempo,
 ) -> Unit raise FitError {
+  ignore(self.checked_snapshot(music, tempo))
+}
+
+///|
+fn[M : Playable] OfflineRenderer::checked_snapshot(
+  self : OfflineRenderer,
+  music : M,
+  tempo : @transport.Tempo,
+) -> PlaybackSnapshot raise FitError {
+  let snapshot = PlaybackSnapshot(music)
   if snapshot.raw.period() is Some(duration) &&
     duration < self.clock.block_span(self.block_frames, tempo~) {
     raise RepeatShorterThanBlock
@@ -54,6 +62,7 @@ pub fn OfflineRenderer::check_fits(
     @transport.reachable(end_) is None {
     raise SongEndOutOfRange
   }
+  snapshot
 }
 
 ///|
@@ -62,20 +71,22 @@ pub fn OfflineRenderer::set_tempo(
   tempo : @transport.Tempo,
 ) -> Unit raise FitError {
   if self.playback_state.latest() is Some(raw) {
-    self.check_fits({ raw, }, tempo)
+    self.check_fits(PlaybackSnapshot::{ raw, }, tempo)
   }
   self.retime(tempo)
 }
 
 ///|
-/// Rewind to the beginning after validating the full proposal.
-pub fn OfflineRenderer::play(
+/// Play from the beginning. A pattern loops at each entry's own period.
+/// A song plays once unless you pass `song.repeat()`. Call `render` to
+/// produce audio. If the music cannot play, the current run is unchanged.
+pub fn[M : Playable] OfflineRenderer::play(
   self : OfflineRenderer,
-  snapshot : PlaybackSnapshot,
+  music : M,
   tempo? : @transport.Tempo,
 ) -> Unit raise FitError {
   let tempo = tempo.unwrap_or(self.tempo())
-  self.check_fits(snapshot, tempo)
+  let snapshot = self.checked_snapshot(music, tempo)
   self.reset_transport()
   self.clock.set_tempo(tempo)
   self.playback_state.accept(snapshot.raw, self.clock.position())
@@ -90,13 +101,13 @@ pub(all) suberror OfflineEditError {
 ///|
 /// Continue a compatible arrangement at the next unrendered sample.
 /// A failed edit leaves the running and pending snapshots untouched.
-pub fn OfflineRenderer::replace(
+pub fn[M : Playable] OfflineRenderer::replace(
   self : OfflineRenderer,
-  snapshot : PlaybackSnapshot,
+  music : M,
   tempo? : @transport.Tempo,
 ) -> Unit raise OfflineEditError {
   let tempo = tempo.unwrap_or(self.tempo())
-  self.check_fits(snapshot, tempo) catch {
+  let snapshot = self.checked_snapshot(music, tempo) catch {
     e => raise Unfit(e)
   }
   guard self.playback_state.continues_as(snapshot.raw) else {

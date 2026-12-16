@@ -83,9 +83,11 @@ fn PatternScheduler::retime(
 }
 
 ///|
-/// Why a snapshot cannot play at a tempo on this scheduler.
+/// Why music cannot play on this scheduler.
 #derive(Eq, Debug)
 pub(all) suberror FitError {
+  /// A pattern entry has no known period or exceeds `@pattern.MAX_PERIOD` cycles.
+  InvalidLoopPeriod
   /// A repeating song's repetition is shorter than one audio block.
   RepeatShorterThanBlock
   /// A finite song's end lies beyond the transport's range.
@@ -102,6 +104,8 @@ pub extend FitError with @moonbitlang/core/debug.Debug::{to_repr}
 ///|
 pub fn FitError::message(self : FitError) -> String {
   match self {
+    InvalidLoopPeriod =>
+      "each pattern entry needs a known period of at most \{@pattern.MAX_PERIOD} cycles"
     RepeatShorterThanBlock => "repeated song must span at least one audio block"
     SongEndOutOfRange => "song end exceeds transport range"
     EvaluationLimit => "score exceeds the control evaluation budget"
@@ -269,10 +273,10 @@ fn ExecutableScore::install(
 }
 
 ///|
-pub fn start(self : ExecutableScore) -> Unit {
-  let owner = self.rewind()
-  @session.restart(self.source)
-  self.install(owner)
+pub fn start(score : ExecutableScore) -> Unit {
+  let owner = score.rewind()
+  @session.restart(score.source)
+  score.install(owner)
 }
 
 ///|
@@ -280,11 +284,11 @@ pub fn start(self : ExecutableScore) -> Unit {
 /// blocks. Keep the original sample grid and leave the first onset in a
 /// processed block even when it rounds forward onto a block boundary.
 pub fn start_skipping_leading_silence(
-  self : ExecutableScore,
+  score : ExecutableScore,
   max_skip_frames~ : UInt32,
 ) -> Int64 raise @transport.ClockExhausted {
-  let owner = self.rewind()
-  let first = @read.selected_start(@session.program(self.source), self.solo).bind(
+  let owner = score.rewind()
+  let first = @read.selected_start(@session.program(score.source), score.solo).bind(
     @transport.reachable,
   )
   let skip = match first {
@@ -300,8 +304,8 @@ pub fn start_skipping_leading_silence(
     owner.clock.advance(skipped.to_int().reinterpret_as_uint()) is Exhausted {
     raise @transport.ClockExhausted
   }
-  @session.restart(self.source)
-  self.install(owner)
+  @session.restart(score.source)
+  score.install(owner)
   skipped
 }
 
@@ -310,20 +314,20 @@ pub fn start_skipping_leading_silence(
 /// rewinding. Refusal leaves the clock, accepted snapshot, and note
 /// deadlines intact. Only the incoming score occupies the material table.
 pub fn switch_score(
-  self : ExecutableScore,
+  score : ExecutableScore,
   comparison : @port.Comparison,
 ) -> @port.Decision {
   let edit = comparison.0
-  let owner = @session.owner(self.source)
-  let candidate = self.source
+  let owner = @session.owner(score.source)
+  let candidate = score.source
   guard @read.compatible(edit) else { return RestartRequired }
   if owner.compiled.reserved(@session.program(candidate), true) >
     @read.READ_LIMIT.to_int64() {
     return EvaluationLimit
   }
   guard @session.replace(candidate, edit) else { return InvalidComparison }
-  self.install(owner)
-  owner.retime(self.tempo)
+  score.install(owner)
+  owner.retime(score.tempo)
   Accepted
 }
 

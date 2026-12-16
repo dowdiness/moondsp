@@ -73,9 +73,7 @@ fn bus_brightness(
     block_size=BUS_BLOCK,
   )
   let scheduler = scheduler_on(bus_pool(ctx), ctx)
-  scheduler.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(snapshot),
-  )
+  scheduler.queue(snapshot)
   let output = @moondsp.StereoBuffer::filled(BUS_BLOCK)
   let left = output.left()
   let mut previous = 0.0
@@ -151,9 +149,7 @@ fn bus_first_block_rms(
     mix=@moondsp.VoiceMixKeys(gain=Gain),
   )
   let scheduler = scheduler_on(pool, ctx)
-  scheduler.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(doc.lower()),
-  )
+  scheduler.queue(doc.lower())
   let output = @moondsp.StereoBuffer::filled(BUS_BLOCK)
   let left = output.left()
   assert_true(scheduler.render(output=output.mut_view()) is Completed)
@@ -246,9 +242,7 @@ test "the scheduler reports the value each held voice follows, at every block st
   )
   let scheduler = scheduler_on(bus_pool(ctx), ctx, bpm=240.0)
   let observer = RecordingObserver::attached(scheduler)
-  scheduler.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(snapshot),
-  )
+  scheduler.queue(snapshot)
   let output = @moondsp.StereoBuffer::filled(BUS_BLOCK)
   // Block 375 starts at sample 48000: one cycle, halfway through the stretched sweep.
   for _ in 0..<376 {
@@ -299,9 +293,7 @@ test "the scheduler keeps reporting through a voice's release and stops once it 
   )
   let scheduler = scheduler_on(bus_pool(ctx), ctx, bpm=240.0)
   let observer = RecordingObserver::attached(scheduler)
-  scheduler.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(snapshot),
-  )
+  scheduler.queue(snapshot)
   let output = @moondsp.StereoBuffer::filled(BUS_BLOCK)
   // The cycle is 48000 samples: the gate closes at sample 24000, the 50 ms
   // release ends 2400 samples later, and the next note starts at 48000.
@@ -350,9 +342,7 @@ test "the scheduler keeps signals of different epochs apart even when their seri
   )
   let scheduler = scheduler_on(bus_pool(ctx), ctx, bpm=240.0)
   let observer = RecordingObserver::attached(scheduler)
-  scheduler.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(snapshot),
-  )
+  scheduler.queue(snapshot)
   let output = @moondsp.StereoBuffer::filled(BUS_BLOCK)
   for _ in 0..<11 {
     assert_true(scheduler.render(output=output.mut_view()) is Completed)
@@ -428,7 +418,7 @@ test "an unrepresentable follow sample fails the offline block and clears voices
       ),
     ),
   )
-  renderer.replace(@scheduler.PlaybackSnapshot::pattern(doc.lower()))
+  renderer.replace(doc.lower())
   assert_true(renderer.render(output=output.mut_view()) is Completed)
   assert_eq(renderer.active_note_count(), 1)
   assert_true(pool.has_followers())

@@ -44,7 +44,7 @@ test "ActiveNotes and scheduler scratch buffers reset cleanly and handle voice e
       ),
     ],
   )
-  let snap = PlaybackSnapshot::pattern(doc.lower())
+  let snap = PlaybackSnapshot(doc.lower())
   let output = @moondsp.StereoBuffer::filled(128)
   let left = output.left()
   let right = output.right()

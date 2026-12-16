@@ -41,6 +41,7 @@ pub fn switch_score(ExecutableScore, @port.Comparison) -> @port.Decision
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror FitError {
+  InvalidLoopPeriod
   RepeatShorterThanBlock
   SongEndOutOfRange
   EvaluationLimit
@@ -49,9 +50,6 @@ pub fn FitError::equal(Self, Self) -> Bool
 pub fn FitError::message(Self) -> String
 pub fn FitError::not_equal(Self, Self) -> Bool
 pub fn FitError::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) suberror InvalidLoopPeriod
 
 pub(all) suberror OfflineEditError {
   Unfit(FitError)
@@ -126,18 +124,18 @@ pub fn OfflineRenderer::active_note_count(Self) -> Int32
 pub fn OfflineRenderer::apply_pattern_voice_effect(Self, PatternVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus
 pub fn OfflineRenderer::apply_song_voice_effect(Self, SongVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus
 pub fn OfflineRenderer::bpm(Self) -> Double
-pub fn OfflineRenderer::check_fits(Self, PlaybackSnapshot, @transport.Tempo) -> Unit raise FitError
+pub fn[M : Playable] OfflineRenderer::check_fits(Self, M, @transport.Tempo) -> Unit raise FitError
 pub fn OfflineRenderer::cycle_position(Self) -> Double
 pub fn OfflineRenderer::last_sanitized_count(Self) -> Int32
 pub fn OfflineRenderer::observe_onsets(Self, ((Int64, @pattern.SnapshotEvent[@score.ScoreEvent, @pattern.EventOrigin]) -> Unit)?) -> Unit
 pub fn OfflineRenderer::observe_signals(Self, ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?) -> Unit
-pub fn OfflineRenderer::play(Self, PlaybackSnapshot, tempo? : @transport.Tempo) -> Unit raise FitError
-pub fn OfflineRenderer::queue_pattern_snapshot_effect(Self, PlaybackSnapshot, PatternVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus raise FitError
-pub fn OfflineRenderer::queue_playback_snapshot(Self, PlaybackSnapshot) -> Unit raise FitError
-pub fn OfflineRenderer::queue_song_snapshot_effect(Self, PlaybackSnapshot, SongVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus raise FitError
+pub fn[M : Playable] OfflineRenderer::play(Self, M, tempo? : @transport.Tempo) -> Unit raise FitError
+pub fn[M : Playable] OfflineRenderer::queue(Self, M) -> Unit raise FitError
+pub fn[M : Playable] OfflineRenderer::queue_pattern_edit(Self, M, PatternVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus raise FitError
+pub fn[M : Playable] OfflineRenderer::queue_song_edit(Self, M, SongVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus raise FitError
 pub fn OfflineRenderer::rejected_note_count(Self) -> Int32
 pub fn OfflineRenderer::render(Self, output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView) -> @transport.ClockStatus raise @pattern.QueryError
-pub fn OfflineRenderer::replace(Self, PlaybackSnapshot, tempo? : @transport.Tempo) -> Unit raise OfflineEditError
+pub fn[M : Playable] OfflineRenderer::replace(Self, M, tempo? : @transport.Tempo) -> Unit raise OfflineEditError
 pub fn OfflineRenderer::reset_transport(Self) -> Unit
 pub fn OfflineRenderer::sample_at(Self, @time.Rational) -> Int64 raise @transport.ClockExhausted
 pub fn OfflineRenderer::sample_counter(Self) -> Int64
@@ -189,12 +187,12 @@ pub fn PatternVoiceScope::to_repr(Self) -> @debug.Repr
 pub struct PlaybackSnapshot {
   // private fields
 }
+pub fn[M : Playable] PlaybackSnapshot::PlaybackSnapshot(M) -> Self raise FitError
 pub fn PlaybackSnapshot::finite_end(Self) -> @time.Rational?
 pub fn PlaybackSnapshot::is_song(Self) -> Bool
 pub fn PlaybackSnapshot::material_count(Self) -> Int32
-pub fn[O] PlaybackSnapshot::pattern(@pattern.PatternSnapshot[@score.ScoreEvent, O]) -> Self raise InvalidLoopPeriod
 pub fn PlaybackSnapshot::query(Self, @pattern.TimeSpan) -> Array[@pattern.Event[@score.ScoreEvent]] raise @pattern.QueryError
-pub fn[O] PlaybackSnapshot::song(@song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]], repeat? : Bool) -> Self
+pub impl Playable for PlaybackSnapshot
 
 pub struct PoolId {
   // private fields
@@ -252,3 +250,7 @@ pub fn VoicePools::add(Self, @voice.VoicePool[@control.Control]) -> PoolId
 // Type aliases
 
 // Traits
+trait Playable
+pub impl[O] Playable for @pattern.PatternSnapshot[@score.ScoreEvent, O]
+pub impl[O] Playable for @song.RepeatingSong[@pattern.PatternSnapshot[@score.ScoreEvent, O]]
+pub impl[O] Playable for @song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]]

@@ -82,7 +82,7 @@ fn bench_jux_doc(
 ///|
 fn bench_seed_jux_voices(scheduler : OfflineRenderer) -> Unit {
   let snapshot = try! bench_jux_doc("bench:seed").lower()
-  try! scheduler.queue_playback_snapshot(PlaybackSnapshot::pattern(snapshot))
+  try! scheduler.queue(snapshot)
   let output = @moondsp.StereoBuffer::filled(BENCH_BLOCK_SIZE)
   ignore(try! scheduler.render(output=output.mut_view()))
 }
@@ -93,7 +93,7 @@ test "bench/jux/scheduler_render" (b : @bench.T) {
   let pool = bench_pool(bench_template(), ctx)
   let scheduler = bench_scheduler(ctx, pool)
   let snapshot = try! bench_jux_doc("bench:scheduler").lower()
-  scheduler.queue_playback_snapshot(PlaybackSnapshot::pattern(snapshot))
+  scheduler.queue(snapshot)
   let output = @moondsp.StereoBuffer::filled(BENCH_BLOCK_SIZE)
   b.bench(name="render_block_8_jux_events", fn() {
     ignore(try! scheduler.render(output=output.mut_view()))
@@ -123,7 +123,7 @@ test "bench/jux/render_block" (b : @bench.T) {
   let pool = bench_pool(bench_template(), ctx)
   let scheduler = bench_scheduler(ctx, pool)
   let snapshot = try! bench_jux_doc("bench:jux").lower()
-  scheduler.queue_playback_snapshot(PlaybackSnapshot::pattern(snapshot))
+  scheduler.queue(snapshot)
   let output = @moondsp.StereoBuffer::filled(BENCH_BLOCK_SIZE)
   b.bench(name="render_block_jux_rev", fn() {
     ignore(try! scheduler.render(output=output.mut_view()))
@@ -150,14 +150,14 @@ test "bench/entries/prepared_playback" (b : @bench.T) {
     ],
   ).lower()
   let output = @moondsp.StereoBuffer::filled(BENCH_BLOCK_SIZE)
-  scheduler.queue_playback_snapshot(PlaybackSnapshot::pattern(snapshot))
+  scheduler.queue(snapshot)
   ignore(try! scheduler.render(output=output.mut_view()))
   b.bench(name="prepared_two_materials_render", fn() {
     ignore(try! scheduler.render(output=output.mut_view()))
     b.keep(output)
   })
   b.bench(name="prepared_two_materials_accept_and_render", fn() {
-    try! scheduler.queue_playback_snapshot(PlaybackSnapshot::pattern(snapshot))
+    try! scheduler.queue(snapshot)
     ignore(try! scheduler.render(output=output.mut_view()))
     b.keep(output)
   })

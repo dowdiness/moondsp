@@ -122,14 +122,8 @@ fn effect_acts_on_its_scope(seed : Int32) -> Bool raise {
   let { sched: reference, pools: reference_pools, .. } = scope_scheduler(
     instruments,
   )
-  sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(scope_doc(groups, _ => true).lower()),
-  )
-  reference.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(
-      scope_doc(groups, i => !selected(i)).lower(),
-    ),
-  )
+  sched.queue(scope_doc(groups, _ => true).lower())
+  reference.queue(scope_doc(groups, i => !selected(i)).lower())
   let output = @moondsp.StereoBuffer::filled(128)
   let left = output.left()
   let right = output.right()
@@ -203,8 +197,8 @@ fn foreign_retune_changes_no_voice(seed : Int32) -> Bool raise {
   let { sched, voice_pools, .. } = scope_scheduler(instruments)
   let { sched: reference, .. } = scope_scheduler(instruments)
   let doc = scope_doc(Array::make(count, 0), _ => true).lower()
-  sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::pattern(doc))
-  reference.queue_playback_snapshot(@scheduler.PlaybackSnapshot::pattern(doc))
+  sched.queue(doc)
+  reference.queue(doc)
   let output = @moondsp.StereoBuffer::filled(128)
   let left = output.left()
   let right = output.right()
@@ -286,18 +280,14 @@ fn pan_and_room_reach_the_voice(seed : Int32) -> Bool raise {
   let (_, centred, centre_output) = make_test_sched()
   let centre_left = centre_output.left()
   let centre_right = centre_output.right()
-  sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(
-      @pattern.PatternDoc::pure(
-        id=pid("panned"),
-        value=played(note.set(Pan, pan).set(ReverbSend, room)),
-      ).lower(),
-    ),
+  sched.queue(
+    @pattern.PatternDoc::pure(
+      id=pid("panned"),
+      value=played(note.set(Pan, pan).set(ReverbSend, room)),
+    ).lower(),
   )
-  centred.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(
-      @pattern.PatternDoc::pure(id=pid("centred"), value=played(note)).lower(),
-    ),
+  centred.queue(
+    @pattern.PatternDoc::pure(id=pid("centred"), value=played(note)).lower(),
   )
   let reverb_send = @moondsp.StereoBuffer::filled(128)
   let send_left = reverb_send.left()
@@ -407,16 +397,12 @@ fn scheduler_replaces_overflow(seed : Int32) -> Bool raise {
     pools~,
     route=sound => if sound is Note(_, pitch=60.0) { low } else { high },
   )
-  both.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(
-      @pattern.PatternDoc::stack(id=pid("levels"), docs=[note(60.0), note(61.0)]).lower(),
-    ),
+  both.queue(
+    @pattern.PatternDoc::stack(id=pid("levels"), docs=[note(60.0), note(61.0)]).lower(),
   )
   let alone = [60.0, 61.0].mapi((index, pitch) => {
     let sched = scheduler_on(level_pool(chosen[index], ctx), ctx)
-    sched.queue_playback_snapshot(
-      @scheduler.PlaybackSnapshot::pattern(note(pitch).lower()),
-    )
+    sched.queue(note(pitch).lower())
     sched
   })
   let buffers = () => Array::makei(4, _ => @moondsp.AudioBuffer::filled(128))

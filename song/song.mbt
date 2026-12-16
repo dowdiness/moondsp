@@ -176,6 +176,16 @@ pub fn[C] Song::duration(self : Song[C]) -> @time.Rational {
 }
 
 ///|
+/// A song that repeats as a whole, including the gaps between sections.
+pub struct RepeatingSong[C](Song[C])
+
+///|
+/// Repeat this arrangement indefinitely. The original song stays finite.
+pub fn[C] Song::repeat(self : Song[C]) -> RepeatingSong[C] {
+  RepeatingSong(self)
+}
+
+///|
 /// The occurrences in the order their parts were written.
 pub fn[C] Song::occurrences(self : Song[C]) -> ArrayView[SectionOccurrence[C]] {
   self.occurrences[:]

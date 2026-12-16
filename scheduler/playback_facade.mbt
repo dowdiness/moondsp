@@ -1,36 +1,54 @@
 ///|
-/// A pattern or song prepared for an offline renderer. Preparing a snapshot
-/// preserves source tracking and leaves the renderer's clock and voices alone.
+/// Music an offline renderer can play. Patterns loop, songs play once,
+/// and `song.repeat()` repeats the whole arrangement.
+trait Playable {
+  fn snapshot(Self) -> PlaybackSnapshot raise FitError
+}
+
+///|
+/// A reusable view of the events the renderer will play.
 pub struct PlaybackSnapshot {
   priv raw : @playback.PlaybackSnapshot
 }
 
 ///|
-/// An entry has no known period or exceeds `@pattern.MAX_PERIOD` cycles.
-#derive(Eq, Debug)
-pub(all) suberror InvalidLoopPeriod
+/// Capture the music for queries or reuse across renders. To play it
+/// directly, pass the pattern or song to `renderer.play`.
+pub fn[M : Playable] PlaybackSnapshot::PlaybackSnapshot(
+  music : M,
+) -> PlaybackSnapshot raise FitError {
+  M::snapshot(music)
+}
 
 ///|
-/// Prepare a repeating pattern. Each entry keeps its own period.
-pub fn[O] PlaybackSnapshot::pattern(
-  pattern : @pattern.PatternSnapshot[@score.ScoreEvent, O],
-) -> PlaybackSnapshot raise InvalidLoopPeriod {
-  guard pattern.looping() is Some(looping) else { raise InvalidLoopPeriod }
+pub impl[O] Playable for @pattern.PatternSnapshot[@score.ScoreEvent, O] with fn snapshot(
+  self,
+) {
+  guard self.looping() is Some(looping) else { raise InvalidLoopPeriod }
   { raw: @playback.PlaybackSnapshot::pattern(looping), }
 }
 
 ///|
-/// Prepare a song to play once. Set `repeat=true` to repeat the entire
-/// arrangement without resetting the transport or releasing voices.
-pub fn[O] PlaybackSnapshot::song(
-  song : @song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]],
-  repeat~ : Bool = false,
-) -> PlaybackSnapshot {
-  { raw: @playback.PlaybackSnapshot::song(song, repeat~), }
+pub impl[O] Playable for @song.Song[
+  @pattern.PatternSnapshot[@score.ScoreEvent, O],
+] with fn snapshot(self) {
+  { raw: @playback.PlaybackSnapshot::song(self), }
 }
 
 ///|
-/// Whether this is a song rather than a pattern.
+pub impl[O] Playable for @song.RepeatingSong[
+  @pattern.PatternSnapshot[@score.ScoreEvent, O],
+] with fn snapshot(self) {
+  { raw: @playback.PlaybackSnapshot::song(self.0, repeat=true), }
+}
+
+///|
+pub impl Playable for PlaybackSnapshot with fn snapshot(self) {
+  self
+}
+
+///|
+/// Whether the music is a song, including a repeating song.
 pub fn PlaybackSnapshot::is_song(self : PlaybackSnapshot) -> Bool {
   self.raw.is_song()
 }

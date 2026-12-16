@@ -1,7 +1,7 @@
 ///|
 test "externally started note on a retained scheduler pool" {
   let fixture = route_fixture(1, [0], stray=None)
-  fixture.sched.queue_playback_snapshot(route_doc(0))
+  fixture.sched.queue(route_doc(0))
   let out = @moondsp.StereoBuffer::filled(128)
   assert_true(fixture.sched.render(output=out.mut_view()) is Completed)
   let pool = fixture.pools[0]

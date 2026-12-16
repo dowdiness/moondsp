@@ -19,7 +19,7 @@ test "Unrepresentable render frame silences dry and send without accepting queue
     value=@score.ScoreEvent(sound),
     content=sound.content(),
   ).lower()
-  sched.queue_playback_snapshot(PlaybackSnapshot::pattern(snapshot))
+  sched.queue(snapshot)
   // Move directly to the last representable sample at 1000 BPM without
   // rendering billions of blocks. The next 128-sample frame overflows ticks.
   let mut remaining = 1152921504606L
@@ -94,7 +94,7 @@ test "Finite song stops advancing clock after end and active notes finish" {
       section~,
     ),
   ])
-  sched.replace(PlaybackSnapshot::song(song))
+  sched.replace(song)
   let output = @moondsp.StereoBuffer::filled(128, init=0.0)
   let reverb_send = @moondsp.StereoBuffer::filled(128, init=0.0)
   // Render past the finite end and wait for active notes to clear.

@@ -36,6 +36,7 @@ between pattern queries and the scheduler:
 |---|---|---|
 | **Sections** | `Section[C]`, `SectionLayer[C]` | `Section(id~, length_cycles~, rate?, layers~)`, `SectionLayer(id~, content~)`, `layers`, `rate` |
 | **Songs** | `Song[C]`, `SongPart[C]`, `SectionOccurrence[C]` | `Song(parts~)`, `SongPart(id~, section~)`, `SongPart::at(id~, start~, section~)`, `occurrences`, `duration`, `gap_spans` |
+| **Repeating a song** | `RepeatingSong[C]` | `song.repeat()` |
 | **Playback entries** | `SongEntry[O]`, `SongEventOrigin` | `Song::entries`, `SongEntry::content`, `placement`, `origin` |
 | **Errors** | `SectionBuildError`, `SongBuildError`, `NegativeStart` | `NonPositiveLength`, `NonPositiveRate`, `EmptyLayers`, `DuplicateLayer`, `EmptySong`, `DuplicateOccurrence` |
 
@@ -58,6 +59,11 @@ without a start begins where the parts before it end; `SongPart::at` places
 it explicitly, at or after cycle 0 (`NegativeStart` otherwise), and may leave
 a gap or overlap another part. A song needs a part, and its parts need
 distinct occurrence ids. It lasts from cycle 0 to its latest end.
+
+With pattern snapshots in the layers, pass the song to the
+[offline renderer](../scheduler/README.mbt.md#play-a-pattern-or-song).
+`renderer.play(song)` plays it once. `renderer.play(song.repeat())` repeats
+the whole arrangement, including gaps, without changing the original song.
 
 ```mbt check
 ///|

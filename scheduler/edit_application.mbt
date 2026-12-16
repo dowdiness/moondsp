@@ -1,12 +1,11 @@
 ///|
-/// What an active-voice effect did, with or without snapshot queuing: the
-/// effect call writes it in place, so make one off the audio thread and
-/// reuse it.
+/// What an effect did to the current voices. Each call writes the result
+/// in place, so create it off the audio thread and reuse it.
 ///
 /// `retuned_voice_count` counts voices successfully controlled by Retune.
-/// `detached_note_count` counts note records removed from scheduler tracking by
-/// Release or Kill, not voices destroyed in the pool. Release tails may still
-/// sound after detachment. Each effect leaves the other counter at zero.
+/// `detached_note_count` counts note records detached by Release or Silence.
+/// A release tail may still sound after detachment. Each effect leaves
+/// the other counter at zero.
 #derive(Eq, Debug)
 pub struct ActiveVoiceEffectOutcome {
   mut retuned_voice_count : Int32
@@ -38,16 +37,16 @@ fn ActiveVoiceEffectOutcome::record(
 }
 
 ///|
-/// Apply `effect` to the voices `scope` selects, then queue `snapshot`, or
-/// change nothing and queue nothing; see `apply_pattern_voice_effect`.
-pub fn OfflineRenderer::queue_pattern_snapshot_effect(
+/// Apply `effect` to the selected pattern voices now and queue the music
+/// for the next block. A refused edit leaves both unchanged.
+pub fn[M : Playable] OfflineRenderer::queue_pattern_edit(
   self : OfflineRenderer,
-  snapshot : PlaybackSnapshot,
+  music : M,
   scope : PatternVoiceScope,
   effect : ActiveVoiceEffect,
   outcome : ActiveVoiceEffectOutcome,
 ) -> @moondsp.VoiceStatus raise FitError {
-  self.check_fits(snapshot, self.tempo())
+  let snapshot = self.checked_snapshot(music, self.tempo())
   let status = self.apply_pattern_voice_effect(scope, effect, outcome)
   guard status is Applied else { return status }
   self.playback_state.queue(snapshot.raw)
@@ -55,16 +54,16 @@ pub fn OfflineRenderer::queue_pattern_snapshot_effect(
 }
 
 ///|
-/// Apply `effect` to the voices `scope` selects, then queue `snapshot`, or
-/// change nothing and queue nothing; see `apply_song_voice_effect`.
-pub fn OfflineRenderer::queue_song_snapshot_effect(
+/// Apply `effect` to the selected song voices now and queue the music
+/// for the next block. A refused edit leaves both unchanged.
+pub fn[M : Playable] OfflineRenderer::queue_song_edit(
   self : OfflineRenderer,
-  snapshot : PlaybackSnapshot,
+  music : M,
   scope : SongVoiceScope,
   effect : ActiveVoiceEffect,
   outcome : ActiveVoiceEffectOutcome,
 ) -> @moondsp.VoiceStatus raise FitError {
-  self.check_fits(snapshot, self.tempo())
+  let snapshot = self.checked_snapshot(music, self.tempo())
   let status = self.apply_song_voice_effect(scope, effect, outcome)
   guard status is Applied else { return status }
   self.playback_state.queue(snapshot.raw)
