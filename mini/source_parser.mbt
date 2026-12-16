@@ -10,6 +10,7 @@ priv enum PlayBody[A] {
 priv struct ResolvedScore {
   expressions : Array[ResolvedMiniExpr]
   body : PlayBody[ExprId]
+  body_at : Int32
   construction : Construction
   bpm : Double
   delay : DelayConfig
@@ -392,6 +393,7 @@ fn resolve_score(
   {
     expressions: parser.expressions,
     body,
+    body_at: song_at.unwrap_or(body_at),
     bpm,
     outline,
     solo_sources,

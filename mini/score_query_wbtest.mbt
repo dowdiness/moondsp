@@ -1,0 +1,492 @@
+///|
+fn finish_score(
+  input : PlaybackInput,
+  window~ : @pattern.QueryWindow = calibrated_window(),
+  hz~ : Int32 = 48000,
+  keys~ : FixedArray[FixedArray[@control.Control]] = FixedArray::make(
+    pool_count, score_controls,
+  ),
+) -> CompiledScore raise SourceProblem {
+  let job = compile_score(input, window, hz, keys)
+  for result = job.advance() {
+    if result is Some(score) {
+      break score
+    }
+    continue job.advance()
+  }
+}
+
+///|
+fn query_window(
+  self : @build.ScoreQuery,
+  score : CompiledScore,
+  part : Int32,
+  index : Int32,
+  lo : @time.Rational,
+  hi : @time.Rational,
+) -> Unit {
+  let a = @build.position(lo.num, lo.den)
+  let b = @build.position(hi.num, hi.den)
+  @fixture.query_entry(
+    self,
+    @build.material(score.program, part),
+    index,
+    a,
+    b,
+    0L,
+  )
+}
+
+///|
+fn row_sound(e : @build.ScoreRow, w : FixedArray[Int32]) -> @sound.Sound {
+  let p = @build.row_atom(e)
+  if w[p] == 1 {
+    return Hit(score_drums[w[p + 4]])
+  }
+  let samples = @sound.Catalog::standard().samples()
+  let pitch = match w[p] {
+    2 => samples[w[p + 4]].root_pitch().midi()
+    3 => score_i64(w, p + 4).reinterpret_as_double()
+    4 => w[p + 4 + @build.row_tone(e)].to_double()
+    _ => abort("not a sounding row")
+  }
+  if @build.row_voice(e) != 0 {
+    let v = w[@build.row_voice(e) + 4]
+    if w[@build.row_voice(e)] == 5 {
+      Note(score_instruments[v], pitch~)
+    } else {
+      Play(samples[v], pitch~)
+    }
+  } else if w[p] == 2 {
+    Play(samples[w[p + 4]], pitch~)
+  } else {
+    Note(@sound.Instrument::default(), pitch~)
+  }
+}
+
+///|
+fn check_window(
+  q : @build.ScoreQuery,
+  score : CompiledScore,
+  part : Int32,
+  snapshot : @pattern.TrackedPatternSnapshot[@score.ScoreEvent],
+  lo : @time.Rational,
+  hi : @time.Rational,
+) -> Unit raise {
+  let w = score.words
+  let bus = @build.bus_reader()
+  let binding = @read.follower()
+  let entries = snapshot.playback().entries()
+  let material = if w[14] == 0 { w[15] } else { w[w[song_row(w, part) + 1]] }
+  assert_eq(entries.length(), w[material + 1])
+  let mut calls = 0
+  let mut passes = 0
+  let mut events = 0
+  let mut emitted = 0
+  for index in 0..<entries.length() {
+    let expected = snapshot.query_for_entry(index, @pattern.TimeSpan(lo, hi))
+    query_window(q, score, part, index, lo, hi)
+    calls += @build.calls(q)
+    passes += @build.passes(q)
+    emitted += @build.emitted(q)
+    events += @build.row_count(q)
+    assert_true(@build.deepest(q) <= score.cost.depth)
+    assert_eq(
+      @build.row_count(q),
+      expected.length(),
+      msg="part \{part} entry \{index} at \{lo}",
+    )
+    for i, item in expected {
+      let e = @build.row(q, i)
+      let event = item.event()
+      let whole = event.whole.unwrap()
+      for
+        (actual, t) in [
+          (@build.row_start(e), whole.begin),
+          (@build.row_finish(e), whole.end_),
+          (@build.row_lo(e), event.part.begin),
+          (@build.row_hi(e), event.part.end_),
+        ] {
+        assert_eq(
+          @build.components(actual),
+          (
+            t.floor(),
+            t.num % t.den + (if t.num % t.den < 0L { t.den } else { 0L }),
+            t.den,
+          ),
+        )
+      }
+      assert_eq(row_sound(e, w), event.value.sound)
+      let pool = match event.value.sound {
+        Hit(d) => 1 + @sound.Drum::all().search(d).unwrap()
+        Note(v, ..) =>
+          1 +
+          @sound.Drum::all().length() +
+          @sound.Instrument::all().search(v).unwrap()
+        Play(_, ..) => 0
+      }
+      @read.bind_follower(binding, q, i, score_controls)
+      assert_true(
+        @read.follower_work(binding) <=
+        @read.follower_maximum(score.program, pool),
+      )
+      assert_eq(
+        score_i64(w, @build.row_atom(e) + 4 + w[@build.row_atom(e) + 2]),
+        item.origin().atom().serial(),
+      )
+      assert_eq(
+        score_i64(w, @build.row_frame(e) + 5),
+        item.source_frame().unwrap().serial(),
+      )
+      assert_eq(@build.row_source_start(e), item.source_start())
+      let refs = item.origin().bindings()
+      assert_eq(@build.row_ref_count(e), refs.length())
+      for j, r in refs {
+        let pos = @build.row_refs(e)[@build.row_ref_count(e) - j - 1] + 5
+        assert_eq(score_i64(w, pos), r.reference().serial())
+        assert_eq(score_i64(w, pos + 2), r.id().serial())
+        assert_eq(score_i64(w, pos + 4), r.definition().serial())
+      }
+      for key in score_controls {
+        let actual = @build.control(q, i, bus, key).get()
+        assert_true(
+          same_sample(
+            w,
+            @build.row_route(e),
+            key,
+            event.part.begin,
+            actual,
+            event.value.controls.get(key),
+          ),
+          msg="\{key} at \{event.part.begin}",
+        )
+      }
+    }
+  }
+  assert_true(
+    calls <= score.cost.calls &&
+    passes <= score.cost.passes &&
+    events <= score.cost.events &&
+    emitted <= score.cost.emitted,
+  )
+  assert_true(@build.visits(bus) <= score.cost.reads)
+}
+
+///|
+fn check_program(text : String) -> CompiledScore raise {
+  let input = PlaybackInput::text(text)
+  let score = finish_score(input)
+  let q = @build.query_buffer()
+  let w = score.words
+  fn check(
+    i : Int32,
+    s : @pattern.TrackedPatternSnapshot[@score.ScoreEvent],
+    rate : @time.Rational,
+  ) -> Unit raise {
+    for
+      n in [
+        -121L, -1L, 0L, 1L, 19L, 39L, 59L, 83L, 119L, 240L, 359L, 480L, 120000001L,
+      ] {
+      let start = @time.Rational(n, 120L) * rate
+      check_window(q, score, i, s, start, start + score.window.span() * rate)
+    }
+  }
+  match input.lower() {
+    Pattern(s) => check(0, s, one_cycle)
+    Song(song, _) =>
+      for i, occ in song.occurrences() {
+        let section = occ.section()
+        check(i, section.layers()[0].content(), section.rate().factor())
+      }
+  }
+  assert_true(
+    score.comparison <= SCORE_COMPARE_WORDS &&
+    @read.executable_words(score.program) <= SCORE_WORDS,
+  )
+  assert_eq(@read.image_words(score.program), w.length())
+  assert_true(w.length() <= @build.SLOT_WORDS)
+  score
+}
+
+///|
+test "packed queries preserve ordered events, origins, providers and retrigger onsets" {
+  for
+    text in [
+      "let a=note(\"[60 ~ 62]*3 65@2,67\");let b=a.s(\"bass ~ piano_c4\");stack(b,b.slow(2)).rev().gain(sine)",
+      "s(\"bd sd cp hh\").every(2,rev()).iter(4)", "note(\"C4\").ply(3).s(\"bass pad piano_c4\").jux(iter(3))",
+      "s(\"piano_c4\").slice(8,\"0 ~ 3\").every(4,ply(2))", "s(\"piano_c4\").ply(3).rev().slice(8,\"0 2 3\")",
+      "s(\"bd sd\").iter(3).ply(3).degradeBy(0.5)", "song(section(\"a\",3,note(\"C4 E4\").iter(3).ply(2)),part(\"p\",\"a\"),part(\"q\",\"a\")).repeat()",
+      "stack(silence(),chord(\"C G7\").jux(rev()),chord(\"C\"),s(\"bd hh\").pan(-0.5))",
+      "s(\"ping burst,hh\").rev().slice(8,\"0 1 7 2\").gain(0.5)", "note(\"60? 62(3,8,1) ~ 64@3\").degradeBy(0.3).every(3,rev()).fast(3)",
+      "note(\"60 61\").s(\"bass,~ pad\").jux(fast(2)).pan(saw).gain(\"1 ~\")", "song(section(\"a\",1,note(\"60 64\")),part(\"z\",\"a\"),part(\"x\",\"a\")).repeat()",
+      "silence()",
+    ] {
+    ignore(check_program(text))
+  }
+}
+
+///|
+test "rotation and subdivision preserve whole events across arbitrary cuts" {
+  let q = @build.query_buffer()
+  @qc.quick_check_fn_error(
+    fn(v : (Byte, Byte, Byte, Byte)) raise {
+      let n = 2 + v.0.to_int() % 7
+      let m = 2 + v.1.to_int() % 7
+      let lo = @time.Rational(v.2.to_int64() - 100L, 13L)
+      let input = PlaybackInput::text(
+        "let x=note(\"C4@3 D4\");x.slow(2).iter(\{n}).ply(\{m}).rev()",
+      )
+      let s = finish_score(input)
+      guard input.lower() is Pattern(doc) else { return false }
+      let span = s.window.span()
+      let cut = lo + span * @time.Rational(v.3.to_int64() + 1L, 257L)
+      check_window(q, s, 0, doc, lo, lo + span)
+      check_window(q, s, 0, doc, lo, cut)
+      check_window(q, s, 0, doc, cut, lo + span)
+      true
+    },
+    max_success=100,
+  )
+}
+
+///|
+test "backward subdivision preserves simultaneous rows, references and point selections" {
+  let q = @build.query_buffer()
+  let window = @pattern.QueryWindow::for_cycles(@time.CycleCount(1))
+  for
+    text in [
+      "let x=chord(\"Cm7\");let y=x;y.every(2,rev()).ply(8)",
+      "note(\"60\").s(\"bass,pad\")" + Array::make(7, ".ply(2)").join(""),
+      "note(\"60\").ply(3).s(\"bass pad piano_c4\")",
+      "s(\"piano_c4\").ply(3).rev().slice(8,\"0 2 3\")",
+    ] {
+    let input = PlaybackInput::text(text)
+    guard input.lower() is Pattern(doc) else { fail("expected loop") }
+    let score = finish_score(input, window~)
+    for lo in [@time.Rational(0L, 1L), @time.Rational(1L, 7L)] {
+      check_window(q, score, 0, doc, lo, lo + one_cycle)
+    }
+  }
+}
+
+///|
+test "slice replaces inner boundaries and an outer bus can still override them" {
+  ignore(
+    check_program(
+      "s(\"ping\").begin(0.9).end(0.95).slice(4,\"0 2\").begin(\"~ 0.75\")",
+    ),
+  )
+}
+
+///|
+test "partitioned windows at 3x preserve integer draws and 120 exact subdivisions" {
+  let notes = Array::makei(120, i => "\{30+i%60}?").join(" ")
+  let input = PlaybackInput::text("note(\"\{notes}\").fast(3).gain(saw)")
+  let score = finish_score(input)
+  guard input.lower() is Pattern(s) else { fail("loop") }
+  let q = @build.query_buffer()
+  @qc.quick_check_fn_error(
+    fn(data : (UInt32, Byte, Byte)) raise {
+      let cycle = data.0.reinterpret_as_int().to_int64() % 100080000L
+      let start = @time.Rational(cycle * 360L + data.1.to_int64(), 360L)
+      let cut = start + @time.Rational(1L + data.2.to_int64() % 30L, 720L)
+      let end = start + score.window.span()
+      check_window(q, score, 0, s, start, end)
+      check_window(q, score, 0, s, start, cut)
+      check_window(q, score, 0, s, cut, end)
+      true
+    },
+    max_success=60,
+  )
+}
+
+///|
+test "depth is the maximum simultaneous evaluator path, including mapped calls" {
+  for depth in [63, 64, 65] {
+    let n = depth - 3
+    let chain = Array::makei(n, i => "let a\{i+1}=a\{i};").join("")
+    let input = PlaybackInput::text("let a0=note(\"60\");\{chain}a\{n}")
+    let result = Ok(finish_score(input)) catch { e => Err(e) }
+    if depth > 64 {
+      assert_true(result is Err(OverLimit(Nesting(64))))
+    } else {
+      let s = result.unwrap()
+      let q = @build.query_buffer()
+      query_window(q, s, 0, 0, @time.Rational::from_int(0), s.window.span())
+      assert_eq(@build.deepest(q), depth)
+      assert_eq(@build.deepest(q), s.cost.depth)
+    }
+  }
+  let rev = "note(\"60\")" + Array::make(31, ".rev()").join("")
+  let max = finish_score(PlaybackInput::text(rev))
+  assert_eq(max.cost.depth, 64)
+  let failed = Ok(finish_score(PlaybackInput::text(rev + ".rev()"))) catch {
+    e => Err(e)
+  }
+  assert_true(failed is Err(OverLimit(Nesting(_))))
+}
+
+///|
+test "sealing depends only on the input and window, even after a cancelled dirty write" {
+  let text = "song(section(\"a\",1,note(\"60 62\").rev()),part(\"x\",\"a\"),part(\"y\",\"a\")).repeat()"
+  let input = PlaybackInput::text(text)
+  let original = finish_score(input)
+  @qc.quick_check_fn_error(
+    fn(pair : (Byte, Byte)) raise {
+      let batch = 1 + pair.0.to_int() % 5
+      let stop = pair.1.to_int() % 7
+      let old = compile_score(
+        input,
+        calibrated_window(),
+        48000,
+        FixedArray::make(pool_count, score_controls),
+      )
+      for _ in 0..<stop {
+        guard old.advance() is None else { return false }
+      }
+      let job : ScoreJob = {
+        stage: Resolve(input),
+        window: calibrated_window(),
+        ticks: old.ticks,
+        keys: old.keys,
+        buffer: old.buffer,
+      }
+      for round = 0; round < 8; round = round + 1 {
+        for _ in 0..<batch {
+          if job.advance() is Some(score) {
+            job.buffer.fill(-1)
+            return score.words == original.words &&
+              score.comparison == original.comparison &&
+              job.stage is Finished
+          }
+        }
+      }
+      false
+    },
+    max_success=40,
+  )
+}
+
+///|
+test "the final pool word must fit even when reusing a dirty writer" {
+  let score = finish_score(PlaybackInput::text("note(\"60\").gain(ramp)"))
+  let words = FixedArray::make(@build.SLOT_WORDS, -1)
+  let prefix = @read.executable_words(score.program)
+  for i in 0..<prefix {
+    words[i] = score.words[i]
+  }
+  for delta in [0, 1, -1] {
+    let used = @build.SLOT_WORDS - 13 - pool_count + delta
+    words[used - 1] = score.words[prefix - 1]
+    let audit : ScoreAudit = {
+      costing: { words, at: 17, remaining: CONSTRUCTION_LIMIT, },
+      used,
+      parts: [],
+      comparison: 0,
+    }
+    assert_true(audit.measure(score.window, score.ticks))
+    let result = Ok(
+      audit.seal(
+        score.window,
+        score.ticks,
+        FixedArray::make(pool_count, [Gain]),
+      ),
+    ) catch {
+      e => Err(e)
+    }
+    if delta > 0 {
+      assert_true(result is Err(OverLimit(ScoreCapacity(17))))
+    } else {
+      let finished = result.unwrap()
+      assert_eq(@read.image_words(finished.program), @build.SLOT_WORDS + delta)
+      assert_eq(@read.follower_maximum(finished.program, pool_count - 1), 0)
+    }
+  }
+}
+
+///|
+test "separate image, comparison, window and event limits are inclusive" {
+  let input = PlaybackInput::text("note(\"60\").fast(255)")
+  let wide = @pattern.QueryWindow::from_span(one_cycle).unwrap()
+  let score = finish_score(input, window=wide)
+  assert_eq(score.cost.events, 256)
+  for delta in [-1, 0, 1] {
+    let writer : ScoreWriter = {
+      words: FixedArray::make(@read.executable_words(score.program) + delta, -1),
+      used: 0,
+    }
+    let result = Ok(writer.write_layout(input.resolve())) catch { e => Err(e) }
+    assert_eq(result is Ok(_), delta >= 0)
+    let audit : ScoreAudit = {
+      costing: { words: score.words, at: 12, remaining: CONSTRUCTION_LIMIT, },
+      used: @read.executable_words(score.program),
+      parts: [],
+      comparison: SCORE_COMPARE_WORDS - 7,
+    }
+    let fit = Ok(audit.compare_words(7 + delta)) catch { e => Err(e) }
+    assert_eq(fit is Ok(_), delta <= 0)
+    let candidate = PlaybackInput::text("note(\"60\").fast(\{255+delta})")
+    let accepted = Ok(finish_score(candidate, window=wide)) catch {
+      e => Err(e)
+    }
+    assert_eq(accepted is Ok(_), delta <= 0)
+    assert_true(finish_score(candidate).cost.events < 256)
+  }
+}
+
+///|
+test "repeating windows charge the last and first occurrences together" {
+  let body = "song(section(\"a\",1,note(\"60,62\")),section(\"b\",1,silence()),part(\"x\",\"a\"),part(\"y\",\"b\"),part(\"z\",\"a\"))"
+  let once = finish_score(PlaybackInput::text(body))
+  let looping = finish_score(PlaybackInput::text(body + ".repeat()"))
+  assert_eq(once.cost.events, 4)
+  assert_eq(looping.cost.events, 8)
+  let wide = @pattern.QueryWindow::from_span(@time.Rational::from_int(6)).unwrap()
+  let repeated = finish_score(
+    PlaybackInput::text(body + ".repeat()"),
+    window=wide,
+  )
+  // Four full sounding sections and one split section, never two splits.
+  assert_eq(repeated.cost.events, 5 * 2 * 7)
+}
+
+///|
+test "query budgets saturate independently before multiplication can wrap" {
+  let score = finish_score(PlaybackInput::text("note(\"60\")"))
+  for delta in [-1, 0, 1] {
+    for
+      cost in [
+        { ..empty_cost, calls: 3500 + delta, },
+        { ..empty_cost, passes: 3500 + delta, },
+        { ..empty_cost, emitted: 512 + delta, },
+        { ..empty_cost, reads: 8192 + delta, },
+      ] {
+      let audit : ScoreAudit = {
+        costing: { words: score.words, at: 0, remaining: CONSTRUCTION_LIMIT, },
+        parts: [],
+        used: @read.executable_words(score.program),
+        comparison: 0,
+      }
+      assert_true(audit.measure(score.window, score.ticks))
+      audit.parts[0] = cost
+      let accepted = Ok(
+        audit.seal(
+          score.window,
+          score.ticks,
+          FixedArray::make(pool_count, score_controls),
+        ),
+      ) catch {
+        e => Err(e)
+      }
+      assert_eq(accepted is Ok(_), delta <= 0)
+      let cap = CONSTRUCTION_LIMIT + 1
+      let large = cost.times(cap)
+      for c in [large, large.times(cap), large.plus(cost)] {
+        assert_eq(c.calls, if cost.calls > 0 { cap } else { 0 })
+        assert_eq(c.passes, if cost.passes > 0 { cap } else { 0 })
+        assert_eq(c.emitted, if cost.emitted > 0 { cap } else { 0 })
+        assert_eq(c.reads, if cost.reads > 0 { cap } else { 0 })
+      }
+    }
+  }
+}

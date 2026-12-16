@@ -1,0 +1,145 @@
+///|
+test "expansion counts each use independently of unused storage" {
+  @qc.quick_check_fn_error(
+    fn(pair : (Byte, Byte)) raise {
+      let (width, uses) = pair
+      let n = 1 + width.to_int() % 16
+      let k = 2 + uses.to_int() % 12
+      let values = Array::make(n, "0").join(" ")
+      let refs = Array::make(k, "a").join(",")
+      let defs = "let unused=note(\"\{values}\");let a=note(\"\{values}\");"
+      // One literal, notation and sequence plus n notes; one stack and k
+      // references. Expansion visits a separate literal for each reference.
+      let expanded = 1 + k * (1 + n + 3)
+      let parser = Parser(
+        defs + "stack(\{refs})",
+        catalog=@sound.Catalog::standard(),
+      )
+      parser.parse_bindings()
+      ignore(parser.resolve_material())
+      for delta in [-1, 0, 1] {
+        let expected = if delta < 0 {
+          Err(OverLimit(ConstructionWork(defs.length())))
+        } else {
+          Ok(())
+        }
+        let actual = Ok(
+          parser.construction.require_lowerable(limit=expanded + delta),
+        ) catch {
+          problem => Err(problem)
+        }
+        guard actual == expected else { return false }
+      }
+      true
+    },
+    max_success=100,
+  )
+}
+
+///|
+test "construction saturates without expanding unused bindings" {
+  let source = StringBuilder()
+  source.write_string("let a0=silence();")
+  for i in 0..<70 {
+    source.write_string("let a\{i+1}=a\{i}+a\{i};")
+  }
+  let defs = source.to_string()
+  let catalog = @sound.Catalog::standard()
+  let unused = parse_source(defs + "note(\"60\")", catalog~)
+  unused.construction.require_lowerable()
+  let used = parse_source(defs + "a70", catalog~)
+  assert_true(
+    (Ok(used.construction.require_lowerable()) catch { e => Err(e) })
+    is Err(OverLimit(ConstructionWork(at))) &&
+    at == defs.length(),
+  )
+}
+
+///|
+test "shared construction allowance covers layers and sections in source order" {
+  let values = Array::make(300, "0").join(" ")
+  let refs = Array::make(30, "a").join(",")
+  let defs = "/* 🎵 */ let a=note(\"\{values}\");"
+  let body = "stack(\{refs}).slow(1024)"
+  let pattern = defs + body + "\n$: "
+  let song = defs + "song(section(\"s\",1,\{body}),section(\"t\",1,"
+  for
+    (prefix, suffix) in [
+      (pattern, ""),
+      (song, "),part(\"p\",\"s\"),part(\"q\",\"t\"))"),
+    ] {
+    let text = prefix + body + suffix
+    let expected = SourceProblem::OverLimit(ConstructionWork(prefix.length()))
+    let input = PlaybackInput::text(text)
+    let draft = Draft(text)
+    let window = calibrated_window()
+    guard draft.check_playback_within(window) is Err(diagnostic) else {
+      fail("draft accepted")
+    }
+    assert_true(diagnostic.problem() == expected)
+    let result = Ok(finish_score(input, window~)) catch {
+      problem => Err(problem)
+    }
+    assert_true(result is Err(problem) && problem == expected)
+  }
+}
+
+///|
+test "a resized fill reuses only its own section's document" {
+  let source = parse_source(
+    "song(section(\"a\",1,note(\"60\")),section(\"b\",1,note(\"60\")),part(\"p\",\"a\",1),part(\"q\",\"a\",4),fill(\"gap\",\"b\"))",
+    catalog=@sound.Catalog::standard(),
+  )
+  guard source.body is Arrangement(song, _) else { fail("song") }
+  let mut count = 0
+  let mapped = lower_sections(song, source.layers, source.construction, _ => {
+    count += 1
+    count
+  })
+  assert_eq(count, 2)
+  assert_eq(
+    mapped
+    .occurrences()
+    .iter()
+    .map(o => o.section().layers()[0].content())
+    .collect(),
+    [1, 1, 2, 2],
+  )
+}
+
+///|
+test "nested branch IDs contain the binding name just once" {
+  @qc.quick_check_fn_error(
+    fn(size : Byte) raise {
+      let depth = 1 + size.to_int() % 18
+      let name = Array::make(256, "z").join("")
+      let defs = "let \{name}=note(\"0\");"
+      let chain = [
+        for i in 0..<depth => {
+          if i % 2 == 0 {
+            ".jux(rev())"
+          } else {
+            ".every(2,rev())"
+          }
+        }
+      ].join("")
+      let id = parse_doc(defs + name + chain).root().value()
+      guard id.split(name).count() == 2 else { return false }
+      let unused = defs + "let x=\{name}\{chain};silence()"
+      ignore(parse_snapshot(unused))
+      true
+    },
+    max_success=30,
+  )
+}
+
+///|
+test "branch identity distinguishes where the callback begins" {
+  let a = parse_doc("note(\"60\").rev().jux(rev())")
+  let b = parse_doc("note(\"60\").jux(rev().rev())")
+  assert_true(a.root() != b.root())
+  assert_eq(
+    a.root().value(),
+    parse_doc("  note(\"60\").rev().jux(rev())  ").root().value(),
+  )
+}

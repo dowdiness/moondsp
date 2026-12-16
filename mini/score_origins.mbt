@@ -9,6 +9,7 @@ priv struct ReferenceOrigin {
 /// Offsets join the syntax and witnesses of this one frozen input. Only the
 /// identities, never the offsets, carry across edits.
 priv struct ScoreOrigins {
+  epoch : @identity.SourceEpoch
   atoms : Map[Int32, @identity.SourceAtomId]
   frames : Map[Int32, @identity.SourceFrameId]
   references : Map[Int32, ReferenceOrigin]
@@ -28,6 +29,7 @@ fn SourceMap::resolve_origins(
     self.definitions.iter().map(d => (d.span.start, d)),
   )
   let result : ScoreOrigins = {
+    epoch: self.epoch,
     atoms: {},
     frames: {},
     references: {},

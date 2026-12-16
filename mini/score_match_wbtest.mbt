@@ -1,0 +1,119 @@
+///|
+/// Independent quadratic oracle: use the scheduler's document entries, not
+/// the writer's sort order, packed addresses, clocks or ranks.
+fn check_match(before : String, after : String, same : Bool) -> Unit raise {
+  let a = finish_score(PlaybackInput::text(before))
+  let b = finish_score(PlaybackInput::text(after))
+  let result = @build.compare_scores(a.program, b.program)
+  assert_eq(@read.compatible(result), same)
+  match
+    (PlaybackInput::text(before).lower(), PlaybackInput::text(after).lower()) {
+    (Pattern(old), Pattern(candidate)) => {
+      let entries = old.playback().entries()
+      let next = candidate.playback().entries()
+      let active = FixedArray::makei(entries.length(), i => i.to_int64() + 1L)
+      let rows = FixedArray::make(SLOT_MEMBER_LIMIT, -1L)
+      assert_eq(
+        @build.inherit_ticks(
+          @build.loop_predecessors(result).unwrap(),
+          active,
+          rows,
+          0L,
+        ),
+        next.length(),
+      )
+      let used = FixedArray::make(entries.length(), false)
+      for i, y in next {
+        let index = entries
+          .search_by(x => {
+            x.entry_key() == y.entry_key() &&
+            x.entry_period() == y.entry_period() &&
+            x.same_content(y)
+          })
+          .unwrap_or(-1)
+        assert_eq(rows[i].to_int(), index + 1)
+        if index >= 0 {
+          assert_false(used[index])
+          used[index] = true
+        }
+      }
+    }
+    _ => assert_true(@build.loop_predecessors(result) is None)
+  }
+}
+
+///|
+test "member reconciliation separates identity, clock and content in candidate order" {
+  check_match("let a=s(\"bd(2,4)\");a", "let a=s(\"bd ~ bd ~\");a", true)
+  check_match("silence()", "note(\"60\")", true)
+  let motif = "let a=note(\"60 61\");a"
+  check_match(motif, motif + ".iter(1).ply(1)", true)
+  check_match(motif + ".iter(3)", motif + ".iter(4)", true)
+  check_match(motif + ".ply(2)", motif + ".ply(3)", true)
+  check_match(motif + ".iter(2).ply(3)", motif + ".iter(2).ply(3)", true)
+  @qc.quick_check_fn_error(
+    fn(pair : (Byte, Byte)) raise {
+      let n = 1 + pair.0.to_int() % 8
+      let m = 1 + pair.1.to_int() % 8
+      let old = Array::make(n, "a").join(",")
+      let new = Array::make(m, "a").join(",")
+      let x = "let a=note(\"60,64,67\");stack(\{old},s(\"hh\"),s(\"bd\").slow(2))"
+      let y = "let a=note(\"60,65,67\");stack(s(\"bd\"),s(\"hh\"),\{new})"
+      check_match(x, y, true)
+      check_match(y, x, true)
+      true
+    },
+    max_success=25,
+  )
+}
+
+///|
+test "occurrence spans and IDs count even for silent sections; repeats are arrangement only" {
+  fn song(
+    name : String,
+    id : String,
+    duration : Int32,
+    body : String,
+  ) -> String {
+    "song(section(\"\{name}\",\{duration},\{body}),section(\"empty\",1,silence()),part(\"z\",\"\{name}\"),part(\"\{id}\",\"empty\"),part(\"a\",\"\{name}\"))"
+  }
+  let body = "stack(s(\"hh\"),chord(\"C\"))"
+  let a = song("v", "é", 2, body)
+  check_match(a, song("w", "é", 2, body), true)
+  check_match(a, song("v", "é", 2, "stack(s(\"sd\"),chord(\"C\"))"), true)
+  check_match(a, song("v", "🎵", 2, body), false)
+  check_match(a, song("v", "é", 3, body), false)
+  check_match(a, a + ".repeat()", false)
+  check_match(a, body, false)
+  check_match(body, a, false)
+  let shared = "song(section(\"v\",1,s(\"bd\")),part(\"z\",\"v\"),part(\"a\",\"v\"))"
+  let split = "song(section(\"v\",1,s(\"bd\")),section(\"w\",1,s(\"hh\")),part(\"z\",\"w\"),part(\"a\",\"v\"))"
+  check_match(split, shared, true)
+  check_match(shared, split, true)
+}
+
+///|
+test "reordering at the query limit preserves each duplicate's predecessor" {
+  // A window straddling a cycle boundary can return two rows per voice.
+  let count = MAX_EVENTS_PER_QUERY / 2
+  let voices = Array::make(count - 1, "60").join(",")
+  let source = "note(\"\{voices},64\")"
+  let a = finish_score(PlaybackInput::text(source))
+  let b = finish_score(PlaybackInput::text("note(\"64,\{voices}\")"))
+  let result = @build.compare_scores(a.program, b.program)
+  assert_eq(a.cost.events, MAX_EVENTS_PER_QUERY)
+  let active = FixedArray::makei(count, i => i.to_int64() + 1L)
+  let rows = FixedArray::make(count, -1L)
+  assert_eq(
+    @build.inherit_ticks(
+      @build.loop_predecessors(result).unwrap(),
+      active,
+      rows,
+      0L,
+    ),
+    count,
+  )
+  for i in 0..<count {
+    assert_eq(rows[i].to_int(), if i == 0 { count } else { i })
+  }
+}

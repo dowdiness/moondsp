@@ -5,6 +5,7 @@ import {
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/control/value",
   "dowdiness/moondsp/identity",
+  "dowdiness/moondsp/internal/compiled_score",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/pitch",
   "dowdiness/moondsp/score",
@@ -33,6 +34,8 @@ pub const DEFAULT_MASTER_DRIVE : Double = 0.0
 pub const MAX_EVENTS_PER_QUERY : Int32 = 256
 
 pub fn capture_pattern(String, @pattern.QueryWindow, catalog? : @sound.Catalog) -> PatternSlice raise CaptureError
+
+pub fn compile_for(PlaybackInput, @compiled_score.Request) -> (@compiled_score.Output, Compilation) raise SourceProblem
 
 pub fn methods_after(String, catalog? : @sound.Catalog) -> Array[Call]
 
@@ -114,6 +117,11 @@ pub struct Call {
   repeated : Argument?
 }
 pub impl @json.ToJson for Call
+
+pub struct Compilation {
+  delay : DelayConfig
+  master : MasterConfig
+}
 
 pub(all) enum CompiledMaterial {
   Pattern(@pattern.TrackedPatternSnapshot[@score.ScoreEvent])

@@ -1,4 +1,5 @@
 import {
+  "dowdiness/moondsp/internal/compiled_score" @compiled,
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/harmony",
   "dowdiness/moondsp/identity",
@@ -21,6 +22,9 @@ import {
 } for "test"
 
 import {
+  "dowdiness/moondsp/internal/score_program/read",
+  "dowdiness/moondsp/internal/score_program/fixture",
+  "dowdiness/moondsp/transport",
   "moonbitlang/core/debug",
   "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,

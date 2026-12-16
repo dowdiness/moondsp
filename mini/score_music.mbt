@@ -1,0 +1,131 @@
+///|
+fn music_pair(n : Int64) -> Array[Int32] {
+  [n.to_int(), (n >> 32).to_int()]
+}
+
+///|
+fn MusicGraph::tone(self : MusicGraph, midi : Int32) -> Int32 {
+  self.add(3, music_pair(midi.to_double().reinterpret_as_int64()), [])
+}
+
+///|
+fn MusicGraph::scaled(
+  self : MusicGraph,
+  id : Int32,
+  scale : @pattern.TimeScale,
+) -> Int32 {
+  let rate = scale.factor()
+  self.add(15, music_pair(rate.num) + music_pair(rate.den), [id])
+}
+
+///|
+/// Reuse the value range, never the address, edge offsets or origins.
+/// Normalize operations that have different notation but the same playback
+/// signature. In particular the threshold alone loses probability bits.
+fn MusicGraph::operation(
+  self : MusicGraph,
+  words : FixedArray[Int32],
+  node : WrittenNode,
+  children : Array[Int32],
+) -> Int32 {
+  let start = node.offset + 4 + words[node.offset + 1]
+  fn values() -> Array[Int32] {
+    Array::makei(words[node.offset + 2], i => words[start + i])
+  }
+  match node.op {
+    Frame(_, _) | Reference(_, _, _) => children[0]
+    Stack(_) => self.overlay(children)
+    Chord(notes, _, _) => self.overlay(notes.map(n => self.tone(n)))
+    Slow(_, scale) => self.scaled(children[0], scale.inverse())
+    Euclid(_, _) => {
+      let rest = self.add(0, [], [])
+      let steps = Array::makei(words[node.offset + 2], i => {
+        if words[start + i] == 1 {
+          children[0]
+        } else {
+          rest
+        }
+      })
+      self.add(13, [], steps)
+    }
+    Scalar(_, _, _) => {
+      let provider = self.add(7, values(), [])
+      self.add(25, [], [children[0], provider])
+    }
+    Control(_, _, _) => self.add(25, [], children)
+    Degrade(_, p, _) =>
+      self.add(
+        19,
+        [words[start]] + music_pair(p.value().reinterpret_as_int64()),
+        children,
+      )
+    _ => self.add(words[node.offset], values(), children)
+  }
+}
+
+///|
+/// An opaque query consumes its operands whole. Such operands may be deeper
+/// than the projection limit, so use an iterative postorder, once per node.
+fn MusicGraph::complete(
+  self : MusicGraph,
+  words : FixedArray[Int32],
+  root : WrittenNode,
+) -> Int32 {
+  let pending = [(root, false)]
+  while pending.pop() is Some((node, ready)) {
+    if self.whole.contains(node.offset) {
+      continue
+    }
+    if node.summary.shape is Empty {
+      self.whole[node.offset] = self.add(0, [], [])
+      continue
+    }
+    let children = match node.op {
+      Frame(c, _) | Reference(c, _, _) => [c]
+      _ =>
+        match node.address {
+          Atom(_) => []
+          Branch(_, edges) => edges
+        }
+    }
+    if !ready && !children.is_empty() {
+      pending.push((node, true))
+      for child in children {
+        pending.push((child, false))
+      }
+    } else {
+      self.whole[node.offset] = self.operation(
+        words,
+        node,
+        children.map(c => self.whole[c.offset]),
+      )
+    }
+  }
+  self.whole[root.offset]
+}
+
+///|
+/// Project only the left operand of a merge. The provider is shared by
+/// every projected member and retains its own complete timing structure.
+fn MusicGraph::project(
+  self : MusicGraph,
+  words : FixedArray[Int32],
+  leaf : WrittenNode,
+  tone : Int32,
+  path : Array[WrittenNode],
+) -> Int32 {
+  let mut id = match leaf.op {
+    Chord(notes, _, _) => self.tone(notes[tone])
+    _ => self.complete(words, leaf)
+  }
+  for i = path.length() - 1; i >= 0; i = i - 1 {
+    let node = path[i]
+    let children = match node.op {
+      Control(_, provider, _) | Instruments(_, provider) =>
+        [id, self.complete(words, provider)]
+      _ => [id]
+    }
+    id = self.operation(words, node, children)
+  }
+  id
+}
