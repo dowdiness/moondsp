@@ -47,16 +47,10 @@ pub fn[T] GraphSlot::failure(self : GraphSlot[T]) -> String? {
 /// Ensure the slot is initialized for the given rate/block.
 /// Returns `Some(graph)` when ready to `process`, or `None` on failure
 /// (recording the reason in `Failed(...)`).
-///
-/// `on_rebuild` fires when the graph is actually rebuilt (not on cache
-/// hit or failure). Use it to reset variant-owned structural state
-/// (e.g. a `topo_edit_inserted` flag) whose validity is tied to the
-/// specific compiled graph instance.
 pub fn[T] GraphSlot::ensure(
   self : GraphSlot[T],
   rate : Double,
   block : Int32,
-  on_rebuild~ : () -> Unit = fn() {  },
 ) -> T? {
   if block <= 0 {
     self.state = Failed("block size \{block} is not positive")
@@ -83,7 +77,6 @@ pub fn[T] GraphSlot::ensure(
     }
   }
   self.state = Ready(graph~, sample_rate=rate, block_size=block)
-  on_rebuild()
   Some(graph)
 }
 
@@ -95,9 +88,5 @@ pub fn[T] GraphSlot::reset(self : GraphSlot[T]) -> Unit {
 ///|
 /// Bounds-checked sample read. Returns 0.0 for out-of-bounds indices.
 pub fn checked_sample(index : Int32, buffer : ArrayView[Float]) -> Double {
-  if index >= 0 && index < buffer.length() {
-    buffer[index].to_double()
-  } else {
-    0.0
-  }
+  buffer.get(index).map_or(0.0, Float::to_double)
 }

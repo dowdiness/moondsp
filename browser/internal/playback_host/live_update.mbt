@@ -3,7 +3,7 @@
 fn player_command(
   command : (@player.Player) -> Unit raise @player.PlayError,
 ) -> Int32 {
-  guard host.val is Playing(player=owner, ..) else {
+  guard playback_host.state is Playing(player=owner, ..) else {
     return set_scheduler_parse_error("Player is not initialized")
   }
   command(owner) catch {
@@ -30,15 +30,15 @@ pub fn player_restart_input() -> Int32 {
 /// score the player cannot compile changes nothing and returns 1.
 fn player_accept(restart~ : Bool) -> Int32 {
   defer clear_playback_input()
-  guard host.val is Playing(player=owner, ..) else {
+  guard playback_host.state is Playing(player=owner, ..) else {
     return set_scheduler_parse_error("Player is not initialized")
   }
-  if playback_input_overflow.val {
+  if playback_host.input_overflow {
     return set_scheduler_parse_error(
       "playback input exceeds 2097152 UTF-16 code units",
     )
   }
-  let wire = match input_chars_to_string(playback_input_chars) {
+  let wire = match input_chars_to_string(playback_host.input_chars) {
     Err(message) => return set_scheduler_parse_error(message)
     Ok(wire) => wire
   }
@@ -85,7 +85,7 @@ pub fn player_pause() -> Int32 {
 
 ///|
 pub fn player_state() -> Int32 {
-  match host.val {
+  match playback_host.state {
     NoStore | Ready(..) => 0
     Playing(player=owner, ..) =>
       match owner.state() {
@@ -101,7 +101,7 @@ pub fn player_state() -> Int32 {
 
 ///|
 pub fn player_mode() -> @player.ScoreKind? {
-  match host.val {
+  match playback_host.state {
     Playing(player=owner, ..) => owner.mode()
     NoStore | Ready(..) => None
   }
@@ -109,7 +109,7 @@ pub fn player_mode() -> @player.ScoreKind? {
 
 ///|
 pub fn scheduler_cycle_position() -> Double {
-  match host.val {
+  match playback_host.state {
     Playing(player=owner, ..) => owner.cycle_position()
     NoStore | Ready(..) => 0.0
   }
@@ -117,7 +117,7 @@ pub fn scheduler_cycle_position() -> Double {
 
 ///|
 pub fn player_pending_count() -> Int32 {
-  match host.val {
+  match playback_host.state {
     Playing(player=owner, ..) => owner.pending_materials()
     NoStore | Ready(..) => 0
   }
@@ -125,7 +125,7 @@ pub fn player_pending_count() -> Int32 {
 
 ///|
 pub fn player_skipped_count() -> Int32 {
-  match host.val {
+  match playback_host.state {
     Playing(player=owner, ..) => owner.skipped_materials()
     NoStore | Ready(..) => 0
   }
@@ -133,7 +133,7 @@ pub fn player_skipped_count() -> Int32 {
 
 ///|
 pub fn player_rejected_count() -> Int32 {
-  match host.val {
+  match playback_host.state {
     Playing(player=owner, ..) => owner.rejected_notes()
     NoStore | Ready(..) => 0
   }
@@ -141,7 +141,7 @@ pub fn player_rejected_count() -> Int32 {
 
 ///|
 pub fn scheduler_bpm() -> Double {
-  match host.val {
+  match playback_host.state {
     Playing(player=owner, ..) => owner.bpm()
     NoStore | Ready(..) => 0.0
   }
@@ -149,7 +149,7 @@ pub fn scheduler_bpm() -> Double {
 
 ///|
 pub fn scheduler_sample_position() -> Double {
-  match host.val {
+  match playback_host.state {
     Playing(player=owner, ..) => owner.sample_position()
     NoStore | Ready(..) => 0.0
   }
@@ -158,7 +158,7 @@ pub fn scheduler_sample_position() -> Double {
 ///|
 /// Record tracked onsets into the onset rows while `enabled` is nonzero.
 pub fn player_onset_enable(enabled : Int32) -> Unit {
-  if host.val is Playing(player=owner, ..) {
+  if playback_host.state is Playing(player=owner, ..) {
     owner.observe_onsets(if enabled != 0 { Some(record_onset) } else { None })
   }
 }
@@ -189,7 +189,7 @@ pub fn player_onset_dropped() -> Double {
 ///|
 /// Record followed signal values into the signal rows while `enabled` is nonzero.
 pub fn player_signal_enable(enabled : Int32) -> Unit {
-  if host.val is Playing(player=owner, ..) {
+  if playback_host.state is Playing(player=owner, ..) {
     owner.observe_signals(if enabled != 0 { Some(record_signal) } else { None })
   }
 }

@@ -15,7 +15,7 @@ pub struct GraphSlot[T] {
   // private fields
 }
 pub fn[T] GraphSlot::GraphSlot(compile~ : (@dsp.DspContext) -> T raise) -> Self[T]
-pub fn[T] GraphSlot::ensure(Self[T], Double, Int32, on_rebuild? : () -> Unit) -> T?
+pub fn[T] GraphSlot::ensure(Self[T], Double, Int32) -> T?
 pub fn[T] GraphSlot::failure(Self[T]) -> String?
 pub fn[T] GraphSlot::graph(Self[T]) -> T?
 pub fn[T] GraphSlot::reset(Self[T]) -> Unit

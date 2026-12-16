@@ -37,8 +37,7 @@ fn check_name(codes : Array[Int32]) -> NameStatus {
   }
   for i in 0..<codes.length() {
     let code = codes[i]
-    guard code is (0..<=127) else { return Invalid }
-    let c = code.unsafe_to_char()
+    guard code.to_char() is Some(c) else { return Invalid }
     guard c is ('A'..<='Z' | 'a'..<='z' | '_') || (i > 0 && c is ('0'..<='9')) else {
       return Invalid
     }
@@ -103,7 +102,9 @@ pub extend Sample with Debug::{to_repr}
 pub fn Sample::name(self : Sample) -> String {
   let text = StringBuilder()
   for code in self.codes {
-    text.write_char(code.unsafe_to_char())
+    if code.to_char() is Some(ch) {
+      text.write_char(ch)
+    }
   }
   text.to_string()
 }

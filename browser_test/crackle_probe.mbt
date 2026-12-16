@@ -131,43 +131,40 @@ priv struct CrackleProbeValidatedInput {
 }
 
 ///|
-let crackle_probe_metrics : @ref.Ref[FixedArray[Double]?] = Ref(None)
+priv struct CrackleProbeResult {
+  metrics : FixedArray[Double]
+  output : @moondsp.AudioBuffer
+  reference : @moondsp.AudioBuffer
+  residual : @moondsp.AudioBuffer
+  mut blocks : Int32
+}
 
 ///|
-let crackle_probe_output : @ref.Ref[@moondsp.AudioBuffer?] = Ref(None)
+priv struct CrackleProbeStream {
+  state : CrackleProbeStreamState
+  block_size : Int32
+  mut previous : (Double, Double)?
+}
 
 ///|
-let crackle_probe_reference : @ref.Ref[@moondsp.AudioBuffer?] = Ref(None)
+priv struct CrackleProbeState {
+  mut result : CrackleProbeResult?
+  mut stream : CrackleProbeStream?
+  mut last_error_code : Int32
+}
 
 ///|
-let crackle_probe_residual : @ref.Ref[@moondsp.AudioBuffer?] = Ref(None)
-
-///|
-let crackle_probe_blocks : @ref.Ref[Int32] = Ref(0)
-
-///|
-let crackle_probe_last_error_code : @ref.Ref[Int32] = Ref(0)
-
-///|
-let crackle_probe_stream_state : @ref.Ref[CrackleProbeStreamState?] = Ref(None)
-
-///|
-let crackle_probe_stream_block_size : @ref.Ref[Int32] = Ref(0)
-
-///|
-let crackle_probe_stream_has_previous : @ref.Ref[Bool] = Ref(false)
-
-///|
-let crackle_probe_stream_previous_output : @ref.Ref[Double] = Ref(0.0)
-
-///|
-let crackle_probe_stream_previous_reference : @ref.Ref[Double] = Ref(0.0)
+let crackle_probe : CrackleProbeState = {
+  result: None,
+  stream: None,
+  last_error_code: 0,
+}
 
 ///|
 #export_name("crackle_probe_reset")
 pub fn crackle_probe_reset() -> Unit {
   crackle_probe_clear_results()
-  crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_OK
+  crackle_probe.last_error_code = CRACKLE_PROBE_ERROR_OK
 }
 
 ///|
@@ -192,7 +189,7 @@ pub fn crackle_probe_run(
   block_count : Int32,
 ) -> Bool {
   crackle_probe_clear_results()
-  crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_OK
+  crackle_probe.last_error_code = CRACKLE_PROBE_ERROR_OK
   let input = match
     crackle_probe_validate_inputs(
       route_id,
@@ -265,12 +262,14 @@ pub fn crackle_probe_run(
     )
   }
   if ok {
-    crackle_probe_metrics.val = Some(metrics)
-    crackle_probe_output.val = Some(output)
-    crackle_probe_reference.val = Some(reference)
-    crackle_probe_residual.val = Some(residual)
-    crackle_probe_blocks.val = block_count
-    crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_OK
+    crackle_probe.result = Some({
+      metrics,
+      output,
+      reference,
+      residual,
+      blocks: block_count,
+    })
+    crackle_probe.last_error_code = CRACKLE_PROBE_ERROR_OK
   }
   ok
 }
@@ -288,7 +287,7 @@ pub fn crackle_probe_stream_init(
   block_size : Int32,
 ) -> Bool {
   crackle_probe_clear_results()
-  crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_OK
+  crackle_probe.last_error_code = CRACKLE_PROBE_ERROR_OK
   let input = match
     crackle_probe_validate_inputs(
       route_id, waveform_id, freq_hz, sample_rate, block_size,
@@ -336,25 +335,22 @@ pub fn crackle_probe_stream_init(
 
   match state {
     Some(stream_state) => {
-      crackle_probe_stream_state.val = Some(stream_state)
-      crackle_probe_stream_block_size.val = input.block_size
-      crackle_probe_stream_has_previous.val = false
-      crackle_probe_stream_previous_output.val = 0.0
-      crackle_probe_stream_previous_reference.val = 0.0
-      crackle_probe_metrics.val = Some(
-        FixedArray::make(
+      crackle_probe.stream = Some({
+        state: stream_state,
+        block_size: input.block_size,
+        previous: None,
+      })
+      crackle_probe.result = Some({
+        metrics: FixedArray::make(
           CRACKLE_PROBE_MAX_BLOCK_COUNT * CRACKLE_PROBE_METRIC_COUNT,
           0.0,
         ),
-      )
-      crackle_probe_output.val = Some(output)
-      crackle_probe_reference.val = Some(
-        @moondsp.AudioBuffer::filled(input.block_size),
-      )
-      crackle_probe_residual.val = Some(
-        @moondsp.AudioBuffer::filled(input.block_size),
-      )
-      crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_OK
+        output,
+        reference: @moondsp.AudioBuffer::filled(input.block_size),
+        residual: @moondsp.AudioBuffer::filled(input.block_size),
+        blocks: 0,
+      })
+      crackle_probe.last_error_code = CRACKLE_PROBE_ERROR_OK
       true
     }
     None => false
@@ -366,122 +362,79 @@ pub fn crackle_probe_stream_init(
 /// `crackle_probe_stream_init`.
 #export_name("crackle_probe_stream_process")
 pub fn crackle_probe_stream_process() -> Bool {
-  match crackle_probe_stream_state.val {
-    Some(stream_state) =>
-      match
-        (
-          crackle_probe_output.val,
-          crackle_probe_reference.val,
-          crackle_probe_residual.val,
-          crackle_probe_metrics.val,
-        ) {
-        (Some(output), Some(reference), Some(residual), Some(metrics)) => {
-          let block_index = crackle_probe_blocks.val
-          if block_index < 0 || block_index >= CRACKLE_PROBE_MAX_BLOCK_COUNT {
-            crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_INVALID_BLOCK_COUNT
-            return false
-          }
-          let block_size = crackle_probe_stream_block_size.val
-          let sanitized_count = match stream_state {
-            StreamDirect(route_id, waveform, step, output_osc, reference_osc) => {
-              if route_id == 0 {
-                for i in 0..<block_size {
-                  output.set(i, output_osc.tick_waveform(waveform~, step~))
-                }
-              } else {
-                output_osc.fill_waveform(output.mut_view(), waveform~, step~)
-              }
-              reference_osc.fill_waveform(
-                reference.mut_view(),
-                waveform~,
-                step~,
-              )
-              0
-            }
-            StreamCompiled(waveform, step, graph, reference_osc) => {
-              graph.process()
-              crackle_probe_copy_buffer(
-                graph.output().left(),
-                output,
-                block_size,
-              )
-              reference_osc.fill_waveform(
-                reference.mut_view(),
-                waveform~,
-                step~,
-              )
-              graph.last_sanitized_count()
-            }
-            StreamVoicePool(
-              waveform,
-              step,
-              pool,
-              right,
-              reference_osc,
-              left_gain,
-            ) => {
-              output.fill(0.0)
-              right.fill(0.0)
-              pool.process(
-                output=try! @moondsp.MutStereoView(
-                  left=output.mut_view(),
-                  right=right.mut_view(),
-                ),
-              )
-              reference_osc.fill_waveform(
-                reference.mut_view(),
-                waveform~,
-                step~,
-              )
-              crackle_probe_scale_buffer(reference, block_size, left_gain)
-              pool.last_sanitized_count()
-            }
-            StreamBrowserSynthShape(pool, right) => {
-              output.fill(0.0)
-              right.fill(0.0)
-              pool.process(
-                output=try! @moondsp.MutStereoView(
-                  left=output.mut_view(),
-                  right=right.mut_view(),
-                ),
-              )
-              crackle_probe_copy_buffer(output.view(), reference, block_size)
-              pool.last_sanitized_count()
-            }
-          }
-          crackle_probe_write_metrics(
-            metrics,
-            block_index,
-            output,
-            reference,
-            residual,
-            block_size,
-            sanitized_count,
-            crackle_probe_stream_has_previous.val,
-            crackle_probe_stream_previous_output.val,
-            crackle_probe_stream_previous_reference.val,
-          )
-          crackle_probe_stream_previous_output.val = output
-            .get(block_size - 1)
-            .to_double()
-          crackle_probe_stream_previous_reference.val = reference
-            .get(block_size - 1)
-            .to_double()
-          crackle_probe_stream_has_previous.val = true
-          crackle_probe_blocks.val = block_index + 1
-          crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_OK
-          true
+  guard crackle_probe.stream is Some(stream) &&
+    crackle_probe.result is Some(result) else {
+    crackle_probe.last_error_code = CRACKLE_PROBE_ERROR_STREAM_NOT_INITIALIZED
+    return false
+  }
+  let { output, reference, residual, metrics, .. } = result
+  let block_index = result.blocks
+  if block_index < 0 || block_index >= CRACKLE_PROBE_MAX_BLOCK_COUNT {
+    crackle_probe.last_error_code = CRACKLE_PROBE_ERROR_INVALID_BLOCK_COUNT
+    return false
+  }
+  let block_size = stream.block_size
+  let sanitized_count = match stream.state {
+    StreamDirect(route_id, waveform, step, output_osc, reference_osc) => {
+      if route_id == 0 {
+        for i in 0..<block_size {
+          output.set(i, output_osc.tick_waveform(waveform~, step~))
         }
-        _ => {
-          crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_STREAM_NOT_INITIALIZED
-          false
-        }
+      } else {
+        output_osc.fill_waveform(output.mut_view(), waveform~, step~)
       }
-    None => {
-      crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_STREAM_NOT_INITIALIZED
-      false
+      reference_osc.fill_waveform(reference.mut_view(), waveform~, step~)
+      0
+    }
+    StreamCompiled(waveform, step, graph, reference_osc) => {
+      graph.process()
+      crackle_probe_copy_buffer(graph.output().left(), output, block_size)
+      reference_osc.fill_waveform(reference.mut_view(), waveform~, step~)
+      graph.last_sanitized_count()
+    }
+    StreamVoicePool(waveform, step, pool, right, reference_osc, left_gain) => {
+      output.fill(0.0)
+      right.fill(0.0)
+      pool.process(
+        output=try! @moondsp.MutStereoView(
+          left=output.mut_view(),
+          right=right.mut_view(),
+        ),
+      )
+      reference_osc.fill_waveform(reference.mut_view(), waveform~, step~)
+      crackle_probe_scale_buffer(reference, block_size, left_gain)
+      pool.last_sanitized_count()
+    }
+    StreamBrowserSynthShape(pool, right) => {
+      output.fill(0.0)
+      right.fill(0.0)
+      pool.process(
+        output=try! @moondsp.MutStereoView(
+          left=output.mut_view(),
+          right=right.mut_view(),
+        ),
+      )
+      crackle_probe_copy_buffer(output.view(), reference, block_size)
+      pool.last_sanitized_count()
     }
   }
+  let (has_previous, prev_output, prev_reference) = match stream.previous {
+    Some((out, ref_)) => (true, out, ref_)
+    None => (false, 0.0, 0.0)
+  }
+  crackle_probe_write_metrics(
+    metrics, block_index, output, reference, residual, block_size, sanitized_count,
+    has_previous, prev_output, prev_reference,
+  )
+  stream.previous = Some(
+    (
+      output.get(block_size - 1).to_double(),
+      reference.get(block_size - 1).to_double(),
+    ),
+  )
+  result.blocks = block_index + 1
+  crackle_probe.last_error_code = CRACKLE_PROBE_ERROR_OK
+  true
 }
 
 ///|
@@ -494,18 +447,14 @@ pub fn crackle_probe_stream_process() -> Bool {
 /// 13 max_residual_index.
 #export_name("crackle_probe_metric")
 pub fn crackle_probe_metric(block_index : Int32, metric_id : Int32) -> Double {
-  match crackle_probe_metrics.val {
-    Some(metrics) =>
-      if block_index >= 0 &&
-        block_index < crackle_probe_blocks.val &&
-        metric_id >= 0 &&
-        metric_id < CRACKLE_PROBE_METRIC_COUNT {
-        metrics[block_index * CRACKLE_PROBE_METRIC_COUNT + metric_id]
-      } else {
-        0.0
-      }
-    None => 0.0
+  guard crackle_probe.result is Some(result) &&
+    block_index >= 0 &&
+    block_index < result.blocks &&
+    metric_id >= 0 &&
+    metric_id < CRACKLE_PROBE_METRIC_COUNT else {
+    return 0.0
   }
+  result.metrics[block_index * CRACKLE_PROBE_METRIC_COUNT + metric_id]
 }
 
 ///|
@@ -513,47 +462,39 @@ pub fn crackle_probe_metric(block_index : Int32, metric_id : Int32) -> Double {
 /// 2=residual. Per-block metrics remain available through `crackle_probe_metric`.
 #export_name("crackle_probe_sample")
 pub fn crackle_probe_sample(kind_id : Int32, sample_index : Int32) -> Double {
-  let maybe_buffer = match kind_id {
-    0 => crackle_probe_output.val
-    1 => crackle_probe_reference.val
-    2 => crackle_probe_residual.val
-    _ => None
+  guard crackle_probe.result is Some(result) else { return 0.0 }
+  let buffer = match kind_id {
+    0 => result.output
+    1 => result.reference
+    2 => result.residual
+    _ => return 0.0
   }
-  match maybe_buffer {
-    Some(buffer) =>
-      if sample_index >= 0 && sample_index < buffer.length() {
-        buffer.get(sample_index).to_double()
-      } else {
-        0.0
-      }
-    None => 0.0
+  if sample_index >= 0 && sample_index < buffer.length() {
+    buffer.get(sample_index).to_double()
+  } else {
+    0.0
   }
 }
 
 ///|
 #export_name("crackle_probe_last_error")
 pub fn crackle_probe_last_error() -> Int32 {
-  crackle_probe_last_error_code.val
+  crackle_probe.last_error_code
 }
 
 ///|
 #export_name("crackle_probe_block_count")
 pub fn crackle_probe_block_count() -> Int32 {
-  crackle_probe_blocks.val
+  match crackle_probe.result {
+    Some(result) => result.blocks
+    None => 0
+  }
 }
 
 ///|
 fn crackle_probe_clear_results() -> Unit {
-  crackle_probe_metrics.val = None
-  crackle_probe_output.val = None
-  crackle_probe_reference.val = None
-  crackle_probe_residual.val = None
-  crackle_probe_blocks.val = 0
-  crackle_probe_stream_state.val = None
-  crackle_probe_stream_block_size.val = 0
-  crackle_probe_stream_has_previous.val = false
-  crackle_probe_stream_previous_output.val = 0.0
-  crackle_probe_stream_previous_reference.val = 0.0
+  crackle_probe.result = None
+  crackle_probe.stream = None
 }
 
 ///|
@@ -566,44 +507,44 @@ fn crackle_probe_validate_inputs(
   block_count? : Int32,
 ) -> CrackleProbeValidatedInput? {
   if route_id < 0 || route_id > 7 {
-    crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_INVALID_ROUTE
+    crackle_probe.last_error_code = CRACKLE_PROBE_ERROR_INVALID_ROUTE
     return None
   }
   let waveform = match crackle_probe_waveform(waveform_id) {
     Some(value) => value
     None => {
-      crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_INVALID_WAVEFORM
+      crackle_probe.last_error_code = CRACKLE_PROBE_ERROR_INVALID_WAVEFORM
       return None
     }
   }
   guard freq_hz > 0.0 else {
-    crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_INVALID_FREQ
+    crackle_probe.last_error_code = CRACKLE_PROBE_ERROR_INVALID_FREQ
     return None
   }
   let sample_rate = @moondsp.SampleRate(sample_rate) catch {
     _ => {
-      crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_INVALID_SAMPLE_RATE
+      crackle_probe.last_error_code = CRACKLE_PROBE_ERROR_INVALID_SAMPLE_RATE
       return None
     }
   }
   let step = @moondsp.PhaseStep::from_hz(freq_hz, sample_rate) catch {
     _ => {
-      crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_INVALID_FREQ
+      crackle_probe.last_error_code = CRACKLE_PROBE_ERROR_INVALID_FREQ
       return None
     }
   }
   if block_size <= 0 || block_size > CRACKLE_PROBE_MAX_BLOCK_SIZE {
-    crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_INVALID_BLOCK_SIZE
+    crackle_probe.last_error_code = CRACKLE_PROBE_ERROR_INVALID_BLOCK_SIZE
     return None
   }
   match block_count {
     Some(count) => {
       if count <= 0 || count > CRACKLE_PROBE_MAX_BLOCK_COUNT {
-        crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_INVALID_BLOCK_COUNT
+        crackle_probe.last_error_code = CRACKLE_PROBE_ERROR_INVALID_BLOCK_COUNT
         return None
       }
       if count > CRACKLE_PROBE_MAX_TOTAL_SAMPLES / block_size {
-        crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_INVALID_BLOCK_COUNT
+        crackle_probe.last_error_code = CRACKLE_PROBE_ERROR_INVALID_BLOCK_COUNT
         return None
       }
     }
@@ -611,7 +552,7 @@ fn crackle_probe_validate_inputs(
   }
   let context = @moondsp.DspContext(sample_rate~, block_size~) catch {
     _ => {
-      crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_INVALID_BLOCK_SIZE
+      crackle_probe.last_error_code = CRACKLE_PROBE_ERROR_INVALID_BLOCK_SIZE
       return None
     }
   }
@@ -868,12 +809,12 @@ fn crackle_probe_stream_compiled_state(
   }
   let graph = @moondsp.PatchRuntime(template, context, channels=Mono) catch {
     _ => {
-      crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_COMPILE_FAILED
+      crackle_probe.last_error_code = CRACKLE_PROBE_ERROR_COMPILE_FAILED
       return None
     }
   }
   if has_control && !(graph.set((), freq_hz) is Applied) {
-    crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_CONTROL_FAILED
+    crackle_probe.last_error_code = CRACKLE_PROBE_ERROR_CONTROL_FAILED
     return None
   }
   Some(StreamCompiled(waveform, step, graph, @moondsp.Oscillator()))
@@ -899,14 +840,14 @@ fn crackle_probe_stream_voice_pool_state(
     )
   catch {
     _ => {
-      crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_COMPILE_FAILED
+      crackle_probe.last_error_code = CRACKLE_PROBE_ERROR_COMPILE_FAILED
       None
     }
   } noraise {
     pool => {
       let controls : Map[@moondsp.Control, Double] = Map([(Note, freq_hz)])
       if !pool.note_on(controls, value=map_control_value).is_started() {
-        crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_NOTE_ON_FAILED
+        crackle_probe.last_error_code = CRACKLE_PROBE_ERROR_NOTE_ON_FAILED
         return None
       }
       Some(
@@ -953,14 +894,14 @@ fn crackle_probe_stream_browser_synth_shape_state(
     )
   catch {
     _ => {
-      crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_COMPILE_FAILED
+      crackle_probe.last_error_code = CRACKLE_PROBE_ERROR_COMPILE_FAILED
       None
     }
   } noraise {
     pool => {
       let controls : Map[@moondsp.Control, Double] = Map([(Note, freq_hz)])
       if !pool.note_on(controls, value=map_control_value).is_started() {
-        crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_NOTE_ON_FAILED
+        crackle_probe.last_error_code = CRACKLE_PROBE_ERROR_NOTE_ON_FAILED
         return None
       }
       Some(

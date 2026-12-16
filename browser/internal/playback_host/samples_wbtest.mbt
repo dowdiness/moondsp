@@ -26,7 +26,7 @@ test "prop: with no store, init_sample_store makes one at a valid rate, with wha
         error => Some("\{error}")
       }
       let valid = refusal is None
-      host.val = NoStore
+      playback_host.state = NoStore
       ignore(set_scheduler_parse_error("stale"))
       let rates = []
       let made = init_sample_store(hz, (store, rate) => {
@@ -43,7 +43,11 @@ test "prop: with no store, init_sample_store makes one at a valid rate, with wha
       })
       made == (valid && !load_fails) &&
       rates == (if valid { [hz] } else { [] }) &&
-      (if made { host.val is Ready(..) } else { host.val is NoStore }) &&
+      (if made {
+        playback_host.state is Ready(..)
+      } else {
+        playback_host.state is NoStore
+      }) &&
       sample_loaded(ping) == made &&
       (match refusal {
         Some(message) => get_playback_error() == message
@@ -65,10 +69,10 @@ test "prop: once there is a store, init_sample_store is refused, says so, and ke
       if playing && !init_scheduler_graph_for_test() {
         return false
       }
-      let before = host.val
+      let before = playback_host.state
       let mut loaded = false
       let made = init_sample_store(rate_of(raw), (_, _) => loaded = true)
-      let kept = match (before, host.val) {
+      let kept = match (before, playback_host.state) {
         (Ready(samples=a, ..), Ready(samples=b, ..)) => physical_equal(a, b)
         (Playing(samples=a, player=p, ..), Playing(samples=b, player=q, ..)) =>
           physical_equal(a, b) && physical_equal(p, q)
@@ -152,7 +156,7 @@ test "stereo reservation and atomic transfer count frames but append scalars" {
 
 ///|
 test "refused appends report the reason and cancel the load" {
-  host.val = NoStore
+  playback_host.state = NoStore
   assert_eq(sample_load_append(0.5), 4)
   fresh_store_for_test()
   let ping = @sound.Catalog::standard().resolve("ping").unwrap().number()
