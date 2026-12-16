@@ -1,0 +1,72 @@
+///|
+priv struct SweepPoint {
+  time : @time.Rational
+  delta : Int32
+  part : Int32
+}
+
+///|
+/// Visit the occurrence multiplicities at every potential peak of a
+/// half-open query. A window of k periods plus r touches k copies of
+/// each part and one per overlapping interval (start - r, end). This
+/// includes the window straddling a seam when r = 0. Counts saturate
+/// above every admission budget. The view is valid during the call.
+fn arrangement_windows(
+  parts : Array[@pattern.TimeSpan],
+  duration : @time.Rational,
+  repeating : Bool,
+  width : @time.Rational,
+  visit : (ArrayView[Int32]) -> Unit,
+) -> Unit raise SourceProblem {
+  let zero = @time.Rational::from_int(0)
+  let (copies, residual) = if repeating {
+    guard duration.num > 0L && width.checked_div(duration) is Some(ratio) else {
+      raise magnitude_limit_error()
+    }
+    let k = ratio.floor()
+    guard duration.checked_mul(@time.Rational(k, 1L)) is Some(full) &&
+      width.checked_sub(full) is Some(rest) else {
+      raise magnitude_limit_error()
+    }
+    (k.min(CONSTRUCTION_LIMIT.to_int64() + 1L).to_int(), rest)
+  } else {
+    (0, width)
+  }
+  let points : Array[SweepPoint] = []
+  for part, span in parts {
+    for lap in 0..<(if repeating { 2 } else { 1 }) {
+      let shift = if lap == 0 { zero } else { duration }
+      guard span.begin.checked_add(shift) is Some(start) &&
+        span.end_.checked_add(shift) is Some(stop) else {
+        raise magnitude_limit_error()
+      }
+      let open = if start <= residual {
+        zero
+      } else {
+        guard start.checked_sub(residual) is Some(t) else {
+          raise magnitude_limit_error()
+        }
+        t
+      }
+      points.push({ time: open, delta: 1, part, })
+      points.push({ time: stop, delta: -1, part, })
+    }
+  }
+  points.sort_by((a, b) => a.time.compare(b.time))
+  let active = Array::make(parts.length(), copies)
+  let mut i = 0
+  while i < points.length() {
+    let at = points[i].time
+    let mut entered = false
+    // Batch ties. A part leaving at a cut never overlaps one entering there.
+    while i < points.length() && points[i].time == at {
+      let p = points[i]
+      active[p.part] += p.delta
+      entered = entered || p.delta > 0
+      i += 1
+    }
+    if entered {
+      visit(active[:])
+    }
+  }
+}

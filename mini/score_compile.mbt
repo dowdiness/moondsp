@@ -70,13 +70,13 @@ fn ScoreAudit::measure(
   } else {
     let row = song_row(w, i)
     let section = w[row + 1]
-    grid = common_grid(grid, score_i64(w, row + 4))
-    grid = common_grid(grid, score_i64(w, row + 8))
-    if w[14] == 2 {
-      let denominator = score_i64(w, w[15] + 2)
-      guard denominator <= SCORE_GROWTH else { raise clock_limit() }
-      grid = common_grid(grid, denominator)
-    }
+    let period = if w[14] == 2 { score_i64(w, w[15] + 2) } else { 1L }
+    let placement = placement_grid(
+      score_i64(w, row + 4),
+      score_i64(w, row + 8),
+      period,
+    )
+    grid = common_grid(grid, placement)
     self.compare_words(1 + (w[w[row]] + 3) / 4 + 8)
     (w[section], score_fraction(w, section + 1))
   }
@@ -85,7 +85,7 @@ fn ScoreAudit::measure(
       ArrangementExpansion({
         metric: Magnitude,
         measured: None,
-        limit: PLAYBACK_MAGNITUDE_LIMIT,
+        limit: playback_magnitude_limit,
         section: None,
         layer: None,
       }),
@@ -125,78 +125,20 @@ fn ScoreAudit::peak(
   if w[14] == 0 {
     return self.parts[0]
   }
-  let duration = score_fraction(w, w[15])
-  let repeat = w[14] == 2
-  let points : Array[SweepPoint] = []
-  let zero = @time.Rational::from_int(0)
-  let precision = OverLimit(
-    ArrangementExpansion({
-      metric: Magnitude,
-      measured: None,
-      limit: PLAYBACK_MAGNITUDE_LIMIT,
-      section: None,
-      layer: None,
-    }),
-  )
-  // For W = kD + r each occurrence contributes k copies, plus the
-  // copies intersecting (a-r,b) on the periodic start-time axis. Even
-  // at r = 0 an interior cut touches one more copy than a seam cut.
-  let (copies, residual) = if repeat {
-    guard width.checked_div(duration) is Some(ratio) else { raise precision }
-    let k = ratio.floor()
-    guard duration.checked_mul(@time.Rational(k, 1L)) is Some(full) &&
-      width.checked_sub(full) is Some(rest) else {
-      raise precision
-    }
-    (k.min(CONSTRUCTION_LIMIT.to_int64() + 1L).to_int(), rest)
-  } else {
-    (0, width)
-  }
-  let mut base = empty_cost
-  for i, c in self.parts {
-    if copies > 0 {
-      base = base.plus(c.times(copies))
-    }
+  let spans = Array::makei(self.parts.length(), i => {
     let pos = song_row(w, i)
-    let a = score_fraction(w, pos + 2)
-    let b = score_fraction(w, pos + 6)
-    for k in 0..<(if repeat { 2 } else { 1 }) {
-      let shift = if k == 0 { zero } else { duration }
-      guard a.checked_add(shift) is Some(start) &&
-        b.checked_add(shift) is Some(stop) else {
-        raise precision
-      }
-      let open = if start <= residual {
-        zero
-      } else {
-        guard start.checked_sub(residual) is Some(t) else { raise precision }
-        t
-      }
-      points.push({ time: open, delta: 1, group: i, })
-      points.push({ time: stop, delta: -1, group: i, })
-    }
-  }
-  points.sort_by((x, y) => {
-    if x.time == y.time {
-      x.delta.compare(y.delta)
-    } else {
-      x.time.compare(y.time)
-    }
+    @pattern.TimeSpan(score_fraction(w, pos + 2), score_fraction(w, pos + 6))
   })
-  let active = FixedArray::make(self.parts.length(), 0)
-  let mut peak = base
-  for p in points {
-    active[p.group] += p.delta
-    if p.delta > 0 {
-      let mut cost = base
-      for j, item in self.parts {
-        if active[j] > 0 {
-          cost = cost.plus(item.times(active[j]))
-        }
+  let mut peak = empty_cost
+  arrangement_windows(spans, score_fraction(w, w[15]), w[14] == 2, width, counts => {
+    let mut cost = empty_cost
+    for i, count in counts {
+      if count > 0 {
+        cost = cost.plus(self.parts[i].times(count))
       }
-      peak = peak.peak(cost)
     }
-  }
+    peak = peak.peak(cost)
+  })
   peak
 }
 

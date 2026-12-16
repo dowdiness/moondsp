@@ -14,40 +14,10 @@ pub const MAX_EVENTS_PER_QUERY : Int32 = 256
 const PLAYBACK_DEPTH_LIMIT : Int32 = @build.DEPTH_LIMIT
 
 ///|
-/// How far exact times may grow before their 64-bit parts could overflow.
-/// Kept safely below `Int64::max_value / FASTEST_SCALE` (~1.0e8, where
-/// `FASTEST_SCALE = 92,160,000,000` at 384 kHz) so `Rational` operations on
-/// clock-scaled block boundaries (`9.216e10 * 1.0e7 = 9.216e17 < 9.223e18`)
-/// cannot overflow `Int64` into negative denominators.
-const PLAYBACK_MAGNITUDE_LIMIT : Double = 1.0e7
-
-///|
-const INT64_MAX : Int64 = 9223372036854775807L
-
-///|
-fn gcd_i64(a : Int64, b : Int64) -> Int64 {
-  for x = a, y = b; y != 0L; {
-    continue y, x % y
-  } nobreak {
-    x
-  }
-}
-
-///|
-fn checked_mul_i64(a : Int64, b : Int64) -> Int64? {
-  guard a >= 0L && b >= 0L else { return None }
-  if a != 0L && b > INT64_MAX / a {
-    None
-  } else {
-    Some(a * b)
-  }
-}
-
-///|
-fn checked_lcm_i64(a : Int64, b : Int64) -> Int64? {
-  guard a > 0L && b > 0L else { return None }
-  checked_mul_i64(a / gcd_i64(a, b), b)
-}
+/// Use the compiled clock's growth bound for document checks and diagnostics.
+/// Growth alone cannot bound an absolute rational numerator as time advances.
+/// ClockPath also checks the phase grid for each compiled path.
+let playback_magnitude_limit : Double = SCORE_GROWTH.to_double()
 
 ///|
 fn detail_ratio(detail : ExpansionDetail) -> Double {
@@ -143,7 +113,7 @@ fn query_excess(
     worst,
     Magnitude,
     cost.magnitude * time_scale,
-    PLAYBACK_MAGNITUDE_LIMIT,
+    playback_magnitude_limit,
     section,
   )
   worst.map(pair => pair.1)
@@ -167,43 +137,22 @@ fn check_doc_lowerable(
 }
 
 ///|
-/// Return the worst exceeded bound for `queries` queries of `cost` in one
-/// audio block, or `None` when every bound fits.
+/// Include the output bound when the document is queried for playback.
 fn block_excess(
   cost : @pattern.QueryCost,
-  queries~ : Double = 1.0,
   section~ : String? = None,
 ) -> ExpansionDetail? {
-  let mut worst : (Double, ExpansionDetail)? = None
-  worst = check_bound(
-    worst,
+  let worst = check_bound(
+    None,
     Events,
-    cost.events * queries,
+    cost.events,
     MAX_EVENTS_PER_QUERY.to_double(),
     section,
   )
-  worst = check_bound(
-    worst,
-    Work,
-    cost.work * queries,
-    PLAYBACK_WORK_LIMIT,
-    section,
-  )
-  worst = check_bound(
-    worst,
-    Depth,
-    cost.depth.to_double(),
-    PLAYBACK_DEPTH_LIMIT.to_double(),
-    section,
-  )
-  worst = check_bound(
-    worst,
-    Magnitude,
-    cost.magnitude,
-    PLAYBACK_MAGNITUDE_LIMIT,
-    section,
-  )
-  worst.map(pair => pair.1)
+  match query_excess(cost, section~) {
+    Some(detail) => pick_worse(worst, detail).map(pair => pair.1)
+    None => worst.map(pair => pair.1)
+  }
 }
 
 ///|
@@ -268,185 +217,65 @@ fn PlaySource::admit(
 }
 
 ///|
-priv struct OccurrenceCost {
-  section_name : String?
-  start : @time.Rational
-  end_ : @time.Rational
+priv struct SectionCost {
   events : Double
   work : Double
-  magnitude : Double
-  /// The section layer with the highest magnitude (for refusal diagnostics).
+  width : Double
   heaviest_doc : ScoreDoc?
 }
 
 ///|
-priv struct CostGroup {
-  section_name : String?
-  events : Double
-  work : Double
-}
-
-///|
-priv struct SweepPoint {
-  time : @time.Rational
-  /// -1 when an occurrence leaves the active window (ordered first at equal
-  /// times because active windows are open on the right), +1 when it enters.
-  delta : Int32
-  group : Int32
-}
-
-///|
-/// Return the section name with the largest summed weight in `contribs`.
-fn peak_section(contribs : Iter[(String?, Double)]) -> String? {
-  let totals : Map[String, Double] = Map([])
-  let mut best_name : String? = None
-  let mut best_weight = -1.0
-  for entry in contribs {
-    let (section_name, weight) = entry
-    match section_name {
-      Some(name) => {
-        let total = totals.get(name).unwrap_or(0.0) + weight
-        totals[name] = total
-        if !(total <= best_weight) {
-          best_weight = total
-          best_name = Some(name)
-        }
-      }
-      None =>
-        if !(weight <= best_weight) {
-          best_weight = weight
-          best_name = None
-        }
-    }
-  }
-  best_name
-}
-
-///|
-/// Exact worst-case simultaneous `(events, work)` over all block windows
-/// `[t, t + window_span)` (`t >= 0`), returning `None` if checked rational
-/// arithmetic overflows on `window_span`.
+/// Count placements on the same windows as the compiler. All uses of a
+/// Mini section share its rate and layers, including resized fills. Add
+/// their integer multiplicities before multiplying by the cost of one use.
 fn exact_arrangement_peak(
-  entries : Array[OccurrenceCost],
+  parts : Array[PartOutline],
+  costs : Map[String, SectionCost],
   duration : @time.Rational,
   repeating : Bool,
   window_span : @time.Rational,
-) -> ((Double, String?), (Double, String?))? {
-  // Pre-group identical (section_name, events, work) entries once so repeated
-  // occurrences multiply rather than accumulating floating-point drift, and
-  // the sweep stays linear per timestamp batch without inner-loop allocations.
-  let groups : Array[CostGroup] = []
-  let group_of = Array::make(entries.length(), 0)
-  for idx, entry in entries {
-    let mut found = -1
-    for g, group in groups {
-      if group.section_name == entry.section_name &&
-        group.events == entry.events &&
-        group.work == entry.work {
-        found = g
-        break
-      }
-    }
-    if found >= 0 {
-      group_of[idx] = found
-    } else {
-      group_of[idx] = groups.length()
-      groups.push({
-        section_name: entry.section_name,
-        events: entry.events,
-        work: entry.work,
-      })
-    }
-  }
-  let zero = @time.Rational::from_int(0)
-  let sweep : Array[SweepPoint] = []
-  for idx, entry in entries {
-    let group = group_of[idx]
-    let open_start = if entry.start > window_span {
-      match entry.start.checked_sub(window_span) {
-        Some(t) => t
-        None => return None
-      }
-    } else {
-      zero
-    }
-    sweep.push({ time: open_start, delta: 1, group, })
-    sweep.push({ time: entry.end_, delta: -1, group, })
-    if repeating {
-      guard entry.start.checked_add(duration) is Some(shifted_start) &&
-        entry.end_.checked_add(duration) is Some(shifted_end) &&
-        shifted_start >= window_span &&
-        shifted_start.checked_sub(window_span) is Some(shifted_open_start) else {
-        return None
-      }
-      sweep.push({ time: shifted_open_start, delta: 1, group, })
-      sweep.push({ time: shifted_end, delta: -1, group, })
-    }
-  }
-  sweep.sort_by((a, b) => {
-    let cmp = a.time.compare(b.time)
-    if cmp != 0 {
-      cmp
-    } else {
-      a.delta.compare(b.delta)
-    }
-  })
-  let active = Array::make(groups.length(), 0)
-  let mut peak_events = 0.0
-  let mut peak_events_section : String? = None
-  let mut peak_work = 0.0
-  let mut peak_work_section : String? = None
-  let n = sweep.length()
-  let mut pos = 0
-  while pos < n {
-    let t = sweep[pos].time
-    let mut saw_enter = false
-    while pos < n && sweep[pos].time == t {
-      let point = sweep[pos]
-      active[point.group] += point.delta
-      if point.delta > 0 {
-        saw_enter = true
-      }
-      pos += 1
-    }
-    if saw_enter {
-      let mut cur_events = 0.0
-      let mut cur_work = 0.0
-      for g, group in groups {
-        let count = active[g]
+) -> ((Double, String?), (Double, String?)) raise SourceProblem {
+  let mut events = (0.0, (None : String?))
+  let mut work = (0.0, (None : String?))
+  arrangement_windows(
+    parts.map(p => p.span),
+    duration,
+    repeating,
+    window_span,
+    counts => {
+      let copies : Map[String, Int64] = Map([])
+      for i, count in counts {
         if count > 0 {
-          let c = count.to_double()
-          cur_events += group.events * c
-          cur_work += group.work * c
+          let name = parts[i].section
+          copies[name] = copies.get(name).unwrap_or(0L) + count.to_int64()
         }
       }
-      let active_contribs = fn(weight : (CostGroup) -> Double) {
-        (0)
-        .until(groups.length())
-        .filter_map(i => {
-          if active[i] > 0 {
-            Some(
-              (
-                groups[i].section_name,
-                weight(groups[i]) * active[i].to_double(),
-              ),
-            )
-          } else {
-            None
+      fn measure(
+        previous : (Double, String?),
+        weight : (SectionCost) -> Double,
+      ) -> (Double, String?) {
+        let mut total = 0.0
+        let mut largest = 0.0
+        let mut section = None
+        for name, count in copies {
+          let contribution = count.to_double() * weight(costs[name])
+          total += contribution
+          if contribution > largest {
+            largest = contribution
+            section = Some(name)
           }
-        })
+        }
+        if total > previous.0 {
+          (total, section)
+        } else {
+          previous
+        }
       }
-      if !(cur_events <= peak_events) {
-        peak_events = cur_events
-        peak_events_section = peak_section(active_contribs(g => g.events))
-      }
-      if !(cur_work <= peak_work) {
-        peak_work = cur_work
-        peak_work_section = peak_section(active_contribs(g => g.work))
-      }
-    }
-  }
-  Some(((peak_events, peak_events_section), (peak_work, peak_work_section)))
+      events = measure(events, item => item.events)
+      work = measure(work, item => item.work)
+    },
+  )
+  (events, work)
 }
 
 ///|
@@ -459,7 +288,7 @@ fn magnitude_limit_error(
     ArrangementExpansion({
       metric: Magnitude,
       measured,
-      limit: PLAYBACK_MAGNITUDE_LIMIT,
+      limit: playback_magnitude_limit,
       section,
       layer,
     }),
@@ -467,139 +296,47 @@ fn magnitude_limit_error(
 }
 
 ///|
-fn check_events_and_work(
-  current : (Double, ExpansionDetail)?,
-  events~ : Double,
-  events_section~ : String?,
-  work~ : Double,
-  work_section~ : String?,
-) -> (Double, ExpansionDetail)? {
-  let worst = check_bound(
-    current,
-    Events,
-    events,
-    MAX_EVENTS_PER_QUERY.to_double(),
-    events_section,
-  )
-  check_bound(worst, Work, work, PLAYBACK_WORK_LIMIT, work_section)
-}
-
-///|
-fn admit_occurrence(
-  occurrence : @song.SectionOccurrence[ScoreDoc],
-  section_name : String?,
-  lcm_den : Int64,
+fn admit_section(
+  section : @song.Section[ScoreDoc],
+  name : String,
   width : Double,
   layers : LayerIndex,
-) -> (OccurrenceCost, Int64) raise SourceProblem {
-  let start = occurrence.start()
-  let end_ = occurrence.end_()
-  let length = occurrence.section().length_cycles()
-  let rate = occurrence.section().rate().factor()
-  guard start.num >= 0L &&
-    start.den > 0L &&
-    end_.num > 0L &&
-    end_.den > 0L &&
-    length.num > 0L &&
-    length.den > 0L &&
-    rate.num > 0L &&
-    rate.den > 0L else {
-    raise magnitude_limit_error(section?=section_name)
-  }
-  guard checked_lcm_i64(lcm_den, start.den) is Some(next_lcm) &&
-    checked_lcm_i64(next_lcm, end_.den) is Some(next_lcm) &&
-    checked_lcm_i64(next_lcm, length.den) is Some(next_lcm) else {
-    raise magnitude_limit_error(section?=section_name)
-  }
-  guard next_lcm.to_double() <= PLAYBACK_MAGNITUDE_LIMIT else {
-    raise magnitude_limit_error(
-      measured=next_lcm.to_double(),
-      section?=section_name,
-    )
-  }
-  let start_den = start.den.to_double()
-  let end_den = end_.den.to_double()
-  let rate_growth = rate.num.max(rate.den).to_double()
-  let position_growth = {
-    let base = start_den.max(end_den)
-    let with_start = if start.den > 1L {
-      base
-      .max(start.num.to_double())
-      .max((end_.to_double() + width + 1.0) * start_den)
-    } else {
-      base
-    }
-    if end_.den > 1L {
-      with_start.max(end_.num.to_double())
-    } else {
-      with_start
-    }
-  }
-  let timing_growth = position_growth * rate_growth
-  guard timing_growth <= PLAYBACK_MAGNITUDE_LIMIT else {
-    raise magnitude_limit_error(measured=timing_growth, section?=section_name)
-  }
-  let (events, work, magnitude, heaviest_doc) = for
-    layer in occurrence.section().layers()
-    events = 0.0, work = 0.0, magnitude = 1.0, heaviest_doc = (None : ScoreDoc?) {
-    let content = layer.content()
-    let cost = content.query_cost(width)
-    if block_excess(cost, section=section_name) is Some(detail) {
-      let culprit = culprit_layer(content, layers, detail.metric, width)
+) -> SectionCost raise SourceProblem {
+  let rate = section.rate().factor()
+  let growth = rate.num.max(rate.den).to_double()
+  let local_width = width * rate.to_double()
+  let mut events = 0.0
+  let mut work = 0.0
+  let mut heaviest = 0.0
+  let mut heaviest_doc = None
+  for layer in section.layers() {
+    let doc = layer.content()
+    let cost = doc.query_cost(local_width)
+    if block_excess(cost, section=Some(name)) is Some(detail) {
+      let culprit = culprit_layer(doc, layers, detail.metric, local_width)
       raise OverLimit(PatternExpansion({ ..detail, layer: culprit, }))
     }
-    let layer_magnitude = cost.magnitude * rate_growth * position_growth
-    guard layer_magnitude <= PLAYBACK_MAGNITUDE_LIMIT else {
-      let culprit = culprit_layer(content, layers, Magnitude, width)
+    let magnitude = cost.magnitude * growth
+    guard magnitude <= playback_magnitude_limit else {
       raise magnitude_limit_error(
-        measured=layer_magnitude,
-        section?=section_name,
-        layer?=culprit,
+        measured=magnitude,
+        section=name,
+        layer?=culprit_layer(doc, layers, Magnitude, local_width),
       )
     }
-    let (next_mag, next_doc) = if heaviest_doc is None ||
-      !(cost.magnitude <= magnitude) {
-      (magnitude.max(cost.magnitude), Some(content))
-    } else {
-      (magnitude, heaviest_doc)
+    events += cost.events
+    work += cost.work
+    if heaviest_doc is None || cost.work > heaviest {
+      heaviest = cost.work
+      heaviest_doc = Some(doc)
     }
-    continue events + cost.events, work + cost.work, next_mag, next_doc
-  } nobreak {
-    (events, work, magnitude, heaviest_doc)
   }
-  (
-    { section_name, start, end_, events, work, magnitude, heaviest_doc, },
-    next_lcm,
-  )
+  { events, work, heaviest_doc, width: local_width, }
 }
 
 ///|
-fn resolve_arrangement_culprit(
-  detail : ExpansionDetail,
-  occ_costs : Array[OccurrenceCost],
-  layers : LayerIndex,
-  width : Double,
-) -> String? {
-  match (detail.layer, detail.section) {
-    (Some(_), _) => detail.layer
-    (None, Some(sec)) =>
-      occ_costs
-      .iter()
-      .find_first(entry => {
-        entry.section_name == Some(sec) && entry.heaviest_doc is Some(_)
-      })
-      .bind(entry => entry.heaviest_doc)
-      .bind(doc => culprit_layer(doc, layers, detail.metric, width))
-    (None, None) => None
-  }
-}
-
-///|
-/// A block query of a song queries each occurrence it overlaps, so the peak
-/// simultaneous events and work across all occurrences any block `[t, t + span)`
-/// can intersect must fit within one block, and fractional arrangement
-/// positions (starts, ends, duration, and denominator LCM) must keep
-/// exact-time arithmetic within `PLAYBACK_MAGNITUDE_LIMIT`.
+/// Each occurrence has a local precision budget. Only simultaneous
+/// work and events are summed across the arrangement.
 fn admit_arrangement(
   song : @song.Song[ScoreDoc],
   outline : Array[PartOutline],
@@ -612,97 +349,42 @@ fn admit_arrangement(
   guard occurrences.length() <= PLAYBACK_OCCURRENCE_LIMIT else {
     raise OverLimit(Occurrences)
   }
-  let section_names = Map::from_iter(
-    outline.iter().map(part => (part.id.value(), part.section)),
-  )
+  let costs : Map[String, SectionCost] = Map([])
   let duration = song.duration()
-  guard duration.num > 0L && duration.den > 0L else {
-    raise magnitude_limit_error()
-  }
-  let duration_scale = if duration.den == 1L {
-    duration.den.to_double()
-  } else {
-    duration.den.to_double().max(duration.num.to_double())
-  }
-  guard duration_scale <= PLAYBACK_MAGNITUDE_LIMIT else {
-    raise magnitude_limit_error(measured=duration_scale)
-  }
-  let occ_costs : Array[OccurrenceCost] = Array(capacity=occurrences.length())
-  let lcm_den = for occurrence in occurrences; lcm_den = duration.den {
-    let section_name = Some(
-      section_names
-      .get(occurrence.id().value())
-      .unwrap_or(occurrence.section().id().value()),
-    )
-    let (cost, next_lcm) = admit_occurrence(
-      occurrence, section_name, lcm_den, width, layers,
-    )
-    occ_costs.push(cost)
-    continue next_lcm
-  } nobreak {
-    lcm_den
-  }
-  let arrangement_growth = if lcm_den > 1L {
-    lcm_den
-    .to_double()
-    .max((duration.to_double() + width + 1.0) * lcm_den.to_double())
-  } else {
-    1.0
-  }
-  guard arrangement_growth <= PLAYBACK_MAGNITUDE_LIMIT else {
-    raise magnitude_limit_error(measured=arrangement_growth)
-  }
-  let peak_worst : (Double, ExpansionDetail)? = if repeating &&
-    window_span >= duration {
-    // A block at least as wide as one repetition can touch at most
-    // ceil(width / duration) + 1 repetitions of the song.
-    let reps = (width / duration.to_double()).ceil() + 1.0
-    let (total_events, total_work) = for
-      entry in occ_costs
-      events = 0.0, work = 0.0 {
-      continue events + entry.events * reps, work + entry.work * reps
-    } nobreak {
-      (events, work)
-    }
-    check_events_and_work(
-      None,
-      events=total_events,
-      events_section=peak_section(
-        occ_costs.iter().map(e => (e.section_name, e.events)),
-      ),
-      work=total_work,
-      work_section=peak_section(
-        occ_costs.iter().map(e => (e.section_name, e.work)),
+  let repeat_den = if repeating { duration.den } else { 1L }
+  // The parser derives the outline in occurrence order.
+  for i, part in outline {
+    let name = part.section
+    ignore(
+      placement_grid(
+        part.span.begin.den,
+        part.span.end_.den,
+        repeat_den,
+        section=name,
       ),
     )
-  } else {
-    guard exact_arrangement_peak(occ_costs, duration, repeating, window_span)
-      is Some(((events, events_section), (work, work_section))) else {
-      raise magnitude_limit_error()
+    if !costs.contains(name) {
+      costs[name] = admit_section(occurrences[i].section(), name, width, layers)
     }
-    check_events_and_work(None, events~, events_section~, work~, work_section~)
   }
-  let worst = for entry in occ_costs; worst = peak_worst {
-    let measured = entry.magnitude * arrangement_growth
-    if !(measured <= PLAYBACK_MAGNITUDE_LIMIT) {
-      let culprit = entry.heaviest_doc.bind(doc => {
-        culprit_layer(doc, layers, Magnitude, width)
+  let ((events, events_section), (work, work_section)) = exact_arrangement_peak(
+    outline, costs, duration, repeating, window_span,
+  )
+  let worst = check_bound(
+    None,
+    Events,
+    events,
+    MAX_EVENTS_PER_QUERY.to_double(),
+    events_section,
+  )
+  if check_bound(worst, Work, work, PLAYBACK_WORK_LIMIT, work_section)
+    is Some((_, detail)) {
+    let layer = detail.section.bind(name => {
+      let section = costs[name]
+      section.heaviest_doc.bind(doc => {
+        culprit_layer(doc, layers, detail.metric, section.width)
       })
-      continue check_bound(
-          worst,
-          Magnitude,
-          measured,
-          PLAYBACK_MAGNITUDE_LIMIT,
-          entry.section_name,
-          layer=culprit,
-        )
-    }
-    continue worst
-  } nobreak {
-    worst
-  }
-  if worst is Some((_, detail)) {
-    let layer = resolve_arrangement_culprit(detail, occ_costs, layers, width)
+    })
     raise OverLimit(ArrangementExpansion({ ..detail, layer, }))
   }
 }

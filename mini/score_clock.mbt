@@ -15,7 +15,7 @@ fn clock_limit() -> SourceProblem {
     PatternExpansion({
       metric: Magnitude,
       measured: None,
-      limit: PLAYBACK_MAGNITUDE_LIMIT,
+      limit: playback_magnitude_limit,
       section: None,
       layer: None,
     }),
@@ -25,8 +25,24 @@ fn clock_limit() -> SourceProblem {
 ///|
 fn common_grid(a : Int64, b : Int64) -> Int64 raise SourceProblem {
   let h = a / @clock_grid.gcd(a, b)
-  guard h <= @build.BUS_MAX / b else { raise clock_limit() }
+  guard h <= @build.BUS_MAX / b else { raise magnitude_limit_error() }
   h * b
+}
+
+///|
+/// Only one occurrence, and one lap if the song repeats, participate in
+/// converting a tick to local time. Independent parts never share a grid.
+fn placement_grid(
+  start_den : Int64,
+  end_den : Int64,
+  repeat_den : Int64,
+  section? : String,
+) -> Int64 raise SourceProblem {
+  let grid = common_grid(common_grid(start_den, end_den), repeat_den)
+  guard grid <= SCORE_GROWTH else {
+    raise magnitude_limit_error(measured=grid.to_double(), section?)
+  }
+  grid
 }
 
 ///|

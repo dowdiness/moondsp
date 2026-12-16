@@ -159,7 +159,7 @@ fn Parser::parse_song_body(
         ArrangementExpansion({
           metric: Magnitude,
           measured: None,
-          limit: PLAYBACK_MAGNITUDE_LIMIT,
+          limit: playback_magnitude_limit,
           section: Some(spec.section_name),
           layer: None,
         }),
@@ -205,7 +205,7 @@ fn Parser::parse_song_body(
           ArrangementExpansion({
             metric: Magnitude,
             measured: None,
-            limit: PLAYBACK_MAGNITUDE_LIMIT,
+            limit: playback_magnitude_limit,
             section: Some(fill.section_name),
             layer: None,
           }),
@@ -559,7 +559,7 @@ fn[C] song_of(
         ArrangementExpansion({
           metric: Magnitude,
           measured: None,
-          limit: PLAYBACK_MAGNITUDE_LIMIT,
+          limit: playback_magnitude_limit,
           section: None,
           layer: None,
         }),

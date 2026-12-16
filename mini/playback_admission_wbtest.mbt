@@ -253,7 +253,7 @@ test "single-pattern expansion refusals report metric, measured value, and limit
     fail("expected PatternExpansion for magnitude overflow")
   }
   assert_eq(mag_detail.metric, Magnitude)
-  assert_eq(mag_detail.limit, PLAYBACK_MAGNITUDE_LIMIT)
+  assert_eq(mag_detail.limit, playback_magnitude_limit)
   assert_eq(mag_detail.section, None)
   assert_true(
     mag_problem.message().contains("time precision: ") &&
@@ -368,7 +368,7 @@ test "prop: a Draft and the wire input of its text play the same, or refuse with
 ///|
 test "coprime section lengths whose denominator LCM exceeds magnitude limit are rejected" {
   let window = calibrated_window()
-  // 12 coprime sections exceed PLAYBACK_MAGNITUDE_LIMIT on denominator LCM.
+  // 12 coprime sections exceed playback_magnitude_limit on denominator LCM.
   let twelve_primes = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41]
   assert_true(
     parse_play_source(coprime_song_source(twelve_primes), query_window=window)
@@ -514,54 +514,59 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, a
   let w = @time.Rational::from_int(1)
   // [0, 1) and [2, 3) with window_span = 1: open_start(B) = 1 == end_(A).
   // Half-open windows cannot intersect both, so peak is 150, not 300.
-  let separated : Array[OccurrenceCost] = [
+  fn part(i : Int32, section : String) -> PartOutline {
+    let name = "p\{i}"
     {
-      section_name: Some("a"),
-      start: @time.Rational::from_int(0),
-      end_: @time.Rational::from_int(1),
-      events: 150.0,
-      work: 1000.0,
-      magnitude: 1.0,
-      heaviest_doc: None,
-    },
-    {
-      section_name: Some("b"),
-      start: @time.Rational::from_int(2),
-      end_: @time.Rational::from_int(3),
-      events: 150.0,
-      work: 1000.0,
-      magnitude: 1.0,
-      heaviest_doc: None,
-    },
-  ]
-  guard exact_arrangement_peak(separated, @time.Rational::from_int(3), false, w)
-    is Some(((peak_events, _), (peak_work, _))) else {
-    fail("expected exact peak")
+      id: occurrence_id(name),
+      name,
+      section,
+      span: @pattern.TimeSpan(
+        @time.Rational::from_int(i),
+        @time.Rational::from_int(i + 1),
+      ),
+    }
   }
+  fn cost(events : Double, work : Double) -> SectionCost {
+    { events, work, width: 1.0, heaviest_doc: None, }
+  }
+  let separated = [part(0, "a"), part(2, "b")]
+  let ((peak_events, _), (peak_work, _)) = exact_arrangement_peak(
+    separated,
+    Map([("a", cost(150.0, 1000.0)), ("b", cost(150.0, 1000.0))]),
+    @time.Rational::from_int(3),
+    false,
+    w,
+  )
   assert_eq(peak_events, 150.0)
   assert_eq(peak_work, 1000.0)
 
-  // 128 sequential repeating occurrences: at most 2 adjacent overlap any window.
-  let many = Array::makei(128, i => {
-    section_name: Some("s\{i}"),
-    start: @time.Rational::from_int(i),
-    end_: @time.Rational::from_int(i + 1),
-    events: 10.0,
-    work: 50.0,
-    magnitude: 1.0,
-    heaviest_doc: None,
-  })
-  guard exact_arrangement_peak(
-      many,
-      @time.Rational::from_int(128),
-      true,
-      @time.Rational(1L, 90L),
-    )
-    is Some(((many_events, _), (many_work, _))) else {
-    fail("expected exact peak for 128 repeating occurrences")
-  }
+  // 128 sequential repeating occurrences touch at most two adjacent parts.
+  let many = Array::makei(128, i => part(i, "s"))
+  let ((many_events, _), (many_work, _)) = exact_arrangement_peak(
+    many,
+    Map([("s", cost(10.0, 50.0))]),
+    @time.Rational::from_int(128),
+    true,
+    @time.Rational(1L, 90L),
+  )
   assert_eq(many_events, 20.0)
   assert_eq(many_work, 100.0)
+
+  // The useful count is exact even when the estimated cost is fractional.
+  let per_use = 2.0 + 256.0 / 90.0
+  let copies = Array::makei(96, i => {
+    ..part(i, "s"),
+    span: separated[0].span,
+  })
+  let ((sum, section), _) = exact_arrangement_peak(
+    copies,
+    Map([("s", cost(per_use, 1.0))]),
+    w,
+    false,
+    w,
+  )
+  assert_eq(sum, 96.0 * per_use)
+  assert_eq(section, Some("s"))
 
   // Rational arithmetic overflow in exact_arrangement_peak is rejected directly
   // as a Magnitude limit error (no approximate fallback).
@@ -672,4 +677,42 @@ test "time-precision and expansion refusals identify the offending layer" {
     fail("expected PatternExpansion for named chord layer")
   }
   assert_eq(pad_detail.layer, Some("pad"))
+}
+
+///|
+test "a late start does not spend the material's time precision budget" {
+  let source =
+    #|bpm(120.001);
+    #|song(section("s", 1, note("60").fast(0.9999997)), part("late", "s", 20497/2))
+  let draft = Draft(source)
+  let input = draft.prepare_playback().unwrap()
+  let score = finish_score(input, hz=48000)
+  assert_true(draft.check_playback_within(score.window) is Ok(_))
+  let clock = @transport.Clock::at_start(
+    @transport.Tempo(120.001),
+    @transport.SampleRate(48000.0),
+  )
+  let run = @fixture.performance(clock, @transport.BlockFrames(128))
+  @fixture.restart(run, score.program)
+  let start = @time.Rational(20497L, 2L)
+  let expected = clock.sample_at(@transport.reachable(start).unwrap())
+  assert_true(
+    clock.advance(((expected - 1L) / 128L * 128L).to_uint()) is Completed,
+  )
+  assert_true(@read.begin_window(run) is Completed)
+  assert_true(@read.next_entry(run))
+  let rows = @read.rows(run)
+  assert_true(@read.is_onset(rows, 0))
+  let span = @read.span()
+  assert_true(@read.project_span(rows, 0, span) is Completed)
+  assert_eq(@read.start_tick(span), 20497L * score.ticks / 2L)
+}
+
+///|
+test "independent occurrence grids need no global denominator" {
+  let source =
+    #|song(section("a", 1, s("bd")), part("a1", "a", 1/4001), part("a2", "a", 1/4003))
+  let draft = Draft(source)
+  let score = finish_score(draft.prepare_playback().unwrap(), hz=48000)
+  assert_true(draft.check_playback_within(score.window) is Ok(_))
 }
