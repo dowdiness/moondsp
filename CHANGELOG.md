@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Exact playback clocks and breaking API changes
+
+- Fixed [#569](https://github.com/dowdiness/moondsp/issues/569). Fractional
+  tempo and rate changes keep their exact cycle and phase over long runs.
+  The compiler checks the required grid for each placement and transform.
+- Use `Player::compile(PlaybackInput)` for realtime playback.
+  The player accepts only compiled scores. `Cue::solo` selects a definition
+  and optionally a part and lap from the same score.
+- `PatternSnapshot[A, O]` and `SnapshotEvent[A, O]` use `Unit` or
+  `EventOrigin` for `O`. `entry(index)` returns an optional `PlaybackEntry`.
+  Use `.pat().query(arc)` for plain events.
+- Start offline playback with `renderer.play(pattern)`, `renderer.play(song)`
+  or `renderer.play(song.repeat())`. Pass the same inputs to `replace` for a
+  live change or `queue` for the next block. `queue_pattern_edit` and
+  `queue_song_edit` also update selected voices. To inspect the events first,
+  use `@scheduler.PlaybackSnapshot(music)`. A pattern entry without a bounded
+  period raises `FitError::InvalidLoopPeriod`.
+- `Placement::to_parent_time` places a local span on its parent clock.
+  `Placement::to_local_time` converts it back.
+- Pattern, entry, control and placement operations raise
+  `@pattern.QueryError::TimeOverflow` when a required time cannot be
+  represented. `query_into` preserves the caller's prefix on failure.
+  Step compilation, capture and drum lowering propagate `QueryFailed`.
+  `PatternSlice.onsets` exposes a read-only view of the captured attacks.
+- Continuous callbacks take `SignalTime`. Read a varying control with
+  `Controls::trace` and `ControlTrace::value_at` or `value_before`.
+  Signal previews report sampling errors separately from empty graphs.
+- `Draft::check_playback_within` returns `ScoreInfo` on success.
+  `PlaybackInput::lower` provides tracked material for inspection.
+
 ### Breaking changes for recorded samples
 
 - Live and the CLI preserve stereo by default, including factory replacements.
@@ -822,7 +852,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Magnitude`) on `SourceLimit` expansion refusals, reported in Mini
   diagnostics and `moondsp check` (#374, #482).
 - `Rational::checked_add`, `checked_sub`, `checked_mul`, `checked_div`,
-  `checked_neg`, `TimeScale::checked_times`, `Placement::checked_local_span`,
+  `checked_neg`, `TimeScale::checked_times`, `Placement::checked_to_local_time`,
   `Controls::checked_placed`, and `Event::checked_placed` for overflow-checked
   rational arithmetic (#407, #488).
 - `@dsp.FrequencyRatio` derives `Eq`, `Compare` and `Debug` (#405).

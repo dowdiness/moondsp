@@ -29,7 +29,7 @@ Pattern Engine (Human Time)           DSP Engine (Audio Time)
   Array[Event[ControlMap]]             VoicePool.process(ctx, L, R)
        |                                      ^
        +-- { note: 60, lpf: 1800, hpf: 80 } --+
-           PatternScheduler.render_block (48 kHz / 128 samples per block)
+           Player.process (48 kHz / 128 samples per block)
 ```
 
 1. **Pattern Layer (`pattern/`)**:
@@ -39,7 +39,7 @@ Pattern Engine (Human Time)           DSP Engine (Audio Time)
    - Declarative signal graphs compile into flat topological execution plans with preallocated render buffers.
    - At 48 kHz / 128 samples, the callback budget is 2.67 ms.
 3. **Bridge (`scheduler/`)**:
-   - Queries pattern events per audio block and dispatches note lifecycles and parameter updates to the voice pool through validated template bindings.
+   - Executes a prevalidated score program per audio block. A separate offline renderer queries MoonBit documents. Both dispatch notes and control changes through the voice pool bindings.
 
 ---
 
@@ -149,12 +149,12 @@ Shared authoring identity:
 | [`score/sound/`](../score/sound/) | Built-in sound vocabulary for score events and consumers that do not need the pattern engine, such as embedded sequencers | `Drum`, `Instrument`, `Sample`, `SampleSource`, `Sound` |
 | [`score/`](../score/) | Pairs a sound from `score/sound` with pattern controls | `ScoreEvent`, `hit`, `note` |
 | [`mini/`](../mini/README.mbt.md) | Mini-notation parsing, causal draft editing, and frozen playback inputs with exact pattern origins | `parse`, `parse_song`, `parse_doc`, `parse_snapshot`, `Draft`, `PlaybackInput` |
-| [`song/`](../song/README.mbt.md) | Macro-level musical structure placing length-bounded, layered sections on a timeline and listing their playback entries | `Song[C]`, `Section[C]`, `SectionLayer[C]`, `SongPart[C]`, `SongEntry[C]`, `SongContent` |
+| [`song/`](../song/README.mbt.md) | Macro-level musical structure placing length-bounded, layered sections on a timeline and listing their playback entries | `Song[C]`, `Section[C]`, `SectionLayer[C]`, `SongPart[C]`, `SongEntry[O]` |
 | [`transport/`](../transport/README.mbt.md) | The one musical clock: tempo, exact sample/position conversions, and a graph-free step sequencer for embedded instruments whose steps can be edited while playing | `Clock`, `SampleRate`, `Tempo`, `BlockFrames`, `Reachable`, `Steps[T]`, `Sequencer[T]`, `InvalidSampleRate`, `InvalidBlockSize`, `InvalidStepCount`, `ClockExhausted`, `ClockStatus`, `BlockStatus`, `TempoOutOfRange` |
 | [`step_score/`](../step_score/) | Drum loops with up to 64 slots for embedded playback, with no Mini or pattern engine dependency | `StepScore` |
 | [`step_score/mini/`](../step_score/mini/) | Strict offline conversion: capture the Mini prefix described by a checked `GridShape` and repeat it as a drum grid, without a live player or parameter locks | `lower_drums`, `emit_drums` |
-| [`scheduler/`](../scheduler/README.mbt.md) | Audio block quantization on the transport clock, note lifecycle tracking, and voice-scope reconciliation | `PatternScheduler`, `PlaybackSnapshot`, `PatternVoiceScope`, `SongVoiceScope` |
-| `player/` | The performance of one score: compiling and accepting scores, Play/Pause/Ended, tempo, gain, reverb, and block rendering into owned buffers, shared by the browser host and offline renderers (ADR-0029, ADR-0030); each note instrument is a `VoicePatch`, a bound patch with its pitch, gate and control bindings, and `NoteVoice::to_patch` makes the standard one (ADR-0035) | `Player`, `Score`, `Cue`, `Performance`, `Sounds`, `SetupError`, `AdmissionError`, `StartError`, `ReplaceError`, `PlayError`, `FaultReason`, `PlayState`, `ScoreKind`, `VoicePatch`, `NoteVoice`, `SamplerVoice` |
+| [`scheduler/`](../scheduler/README.mbt.md) | Audio block quantization on the transport clock, note lifecycle tracking, and voice-scope reconciliation | `PatternScheduler`, `OfflineRenderer`, `PlaybackSnapshot`, `PatternVoiceScope`, `SongVoiceScope` |
+| [`player/`](../player/README.mbt.md) | Compiles scores for a specific clock and voice layout. Drives playback, tempo, gain and effects and renders into owned buffers (ADR-0029, ADR-0047). Each instrument uses a `VoicePatch` with pitch, gate and control bindings (ADR-0035). | `Player`, `Score`, `Cue`, `Sounds`, `SetupError`, `CompileError`, `AdmissionError`, `StartError`, `ReplaceError`, `PlayError`, `FaultReason`, `PlayState`, `ScoreKind`, `VoicePatch`, `NoteVoice`, `SamplerVoice` |
 
 ### Platform Adapters & Native Scaffolding
 

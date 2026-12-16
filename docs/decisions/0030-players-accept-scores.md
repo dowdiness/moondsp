@@ -1,6 +1,7 @@
 # ADR-0030: Players accept scores, from text or from content
 
 - **Status:** Accepted; what `update` refuses is refined by [ADR-0033](0033-the-scheduler-decides-what-continues.md); output ownership and operation-specific errors are refined by [#352](https://github.com/dowdiness/moondsp/issues/352)
+- [ADR-0047](0047-exact-playback-clocks.md) supersedes the authored-content playback API.
 - **Date:** 2026-11-27
 - **Refines:** [ADR-0029](0029-platform-free-player.md) Decision 1 (the
   `Player` interface)

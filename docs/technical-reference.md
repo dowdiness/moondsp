@@ -1004,24 +1004,19 @@ Current semantics:
 - the pool reuses each slot's prepared `PatchRuntime[K]` for a new note;
   already-sounding voices keep their prior compiled runtime and ADSR snapshot
   after `set_patch(...)`.
-- `PatternScheduler` stores tempo, sample position, a `DspContext`, and active
-  notes that pair each live `VoiceHandle` with a typed `VoiceOrigin`. Pattern
-  origins carry a non-empty `PatternNodePath`; song origins always carry
-  occurrence, section, and layer identity. The scheduler owns the clock,
-  voice deadlines, carried starts and the two reusable entry tables.
-- `PatternScheduler::process(...)` routes each event to the first
-  instrument pool whose selector matches it, expires old notes, queries the accepted snapshot for the current block arc, passes the
-  event's `@pattern.Controls` to `note_on(...)`, then renders and sums
-  every instrument pool. The pool's bindings decide what each key sets: a
-  graph parameter, converted by the binding's unit (`Linear` or `MidiToHz`),
-  or a voice-frame parameter (gain, pan, or the single
-  shared-send gain); unbound keys are ignored. Snapshot playback also hands the
-  pool a reader for each time-varying control bus the event's keys follow
-  (ADR-0019). The follower lives in the voice slot; at every block start the
-  scheduler calls `update_follows`, and the pool applies changed values to
-  every non-idle voice, including release tails. The browser host binds `room` to the voice
-  send as a normalized `0..1` value; it is not a graph control and does not
-  add reverb nodes to each voice.
+- A player's `PatternScheduler` owns the transport, preallocated query and
+  voice storage, release deadlines and the starts carried over a sample
+  boundary. `process` executes only the program compiled for its destination.
+  The program supplies the instrument pool, onset and follow bindings.
+- `OfflineRenderer` queries MoonBit snapshots. Its `VoiceOrigin` records a
+  pattern node path or the song occurrence, section and layer. Its route
+  function chooses a pool. It evaluates fallible control traces before
+  publishing updated values to the voice pools.
+- Both paths apply the pool's parameter bindings (`Linear` or `MidiToHz`)
+  and voice-frame bindings for gain, pan and the shared send. The pool
+  updates active followers at block start, including release tails. The
+  browser binds `room` to the voice send in `0..1`. The mixer applies the
+  reverb outside the individual voices.
 - `PatchBuilder::sample_player` returns a `StereoSignal` with one cursor.
   Use `Patch::build_stereo` or explicitly call `.mixdown()` for mono.
   The sampler shares one envelope across both channels. The source layout is
@@ -1044,8 +1039,10 @@ Current semantics:
   tempo-following retiming on live BPM edits). An explicit `.hold(s)` remains a
   physical-duration envelope override and does not use the event-derived gate
   endpoint.
-- A custom host can queue a snapshot for the next block. The browser Player
-  instead selects a sealed score at a block boundary. One score owns all
+- The offline renderer accepts a pattern, a song, `song.repeat()` or a
+  reusable `PlaybackSnapshot`. `play` starts at zero, `replace` continues the
+  current arrangement and `queue` stages music for the next block. The browser
+  Player selects a sealed score at a block boundary. One score owns all
   future starts. A continuing loop member inherits its entry tick; a new or
   changed member enters at the cut. Position still follows the run clock.
   A song member follows its authored occurrence, including when an edit
@@ -1061,22 +1058,21 @@ Current semantics:
   pattern node, while `SongVoiceScope` selects an occurrence, section, or
   section-bounded layer.
 - `ActiveVoiceEffect` makes active-note mutation explicit: `Release` gates off
-  and detaches matching notes, `Kill` stops and detaches them immediately, and
+  and detaches matching notes, `Silence` stops and detaches them immediately, and
   `Retune(RetuneBatch)` applies a retune batch staged by the
   instrument pool's slots.
   Retune selects matching handles, then asks the bound pool to prepare all
   target updates before changing any voice.
-  `queue_pattern_snapshot_effect(...)` and
-  `queue_song_snapshot_effect(...)` stage replacement only after the
-  selected effect succeeds, so invalid controls leave both voices and queued
-  snapshot state unchanged. See `scheduler/README.mbt.md` for a checked
-  end-to-end example.
+  `queue_pattern_edit(...)` and `queue_song_edit(...)` stage replacement
+  only after the selected effect succeeds. Invalid controls leave both
+  voices and queued music unchanged. See the
+  [checked example](../scheduler/README.mbt.md) for a complete edit.
 - Effect calls return `VoiceStatus`, `Applied` when applied, and write
   their counts to a caller-owned `ActiveVoiceEffectOutcome` in place.
   `retuned_voice_count` counts
   voices successfully controlled by Retune. `detached_note_count` counts note
-  records removed from scheduler tracking by Release or Kill, not voices
-  destroyed in the pool: a Release tail may still sound after detachment.
+  records detached by `Release` or `Silence`. A release tail may still
+  sound after detachment.
   Each effect leaves the other counter at zero.
 
 This prevents a stale scheduler-owned binding map from being paired with a
@@ -1522,7 +1518,7 @@ wraps. Each query uses only the most recently accepted program.
 | Events | 256 per block query |
 | Query work | 3,500 calls and 3,500 row passes, 512 intermediate rows |
 | Control evaluation | 8,192 units shared by onset reads and reserved follower costs |
-| Exact-time growth | At most 1,000,000,000 times the query's own times |
+| Exact-time growth | At most 10,000,000 along a compiled path, subject to the phase grid check |
 
 `PlaybackController` rejects oversized strings before its per-character WASM
 transfer; MoonBit checks the same bound independently for direct callers.
@@ -1538,9 +1534,39 @@ block size, using the maximum supported tempo (1000 BPM). Demo tempo changes
 therefore cannot bypass admission. The same canonical conversion checks repeat
 periods without reconstructing millibpm in the browser host. Only the finished
 document is bounded, so a transform that reduces its child's cost is credited.
-`Player::compile(input)` checks the catalog, seals Mini for its own sample rate, window and patch bindings, and reserves onset and follower work. `Player::cue(content)` accepts authored patterns and songs. Both return a cue bound to that player. A continuing replacement also accounts for live voices and carried starts before changing playback. `PlaybackInput::lower()` lowers without admission, for callers that
-inspect material instead of playing it, and the direct Mini parsers do not
-admit either; every parser bounds nesting the same way.
+`Player::compile(input)` checks the catalog, sample rate, window and patch
+bindings, then reserves onset and follower work. Only the resulting `Cue`
+can start or replace the score on that player. A continuing replacement
+also accounts for live voices and carried starts. `cue.score().info` exposes
+the layout, outline and solo targets. `cue.solo(target, part?)` restricts
+dispatch to a selection from that same score. A part selection carries an
+occurrence ID and a one-based repetition number.
+
+The [playback clock](decisions/0047-exact-playback-clocks.md) stores a floor
+cycle and reduced phase. A rate changes both. `every` reads the cycle at
+its own position in the transform tree. `degradeBy` reads the local whole
+onset. The compiler checks each path against the transport tick grid and
+the placement and repetition boundaries used by that path. A `Magnitude`
+diagnostic refuses unsupported arithmetic before playback. This preserves
+[late onsets](../mini/score_clock_wbtest.mbt) even when the absolute
+numerator times a rate would overflow. A block or note deadline beyond the
+transport's own finite range can still fault the player with
+`TransportExhausted`.
+
+`PlaybackInput::lower()` returns tracked material for inspection.
+[Pattern queries](../pattern/README.mbt.md) expose `@time.Rational`
+endpoints to MoonBit code. If a required time cannot be represented, a
+query raises `QueryError::TimeOverflow` and leaves the caller's output
+prefix intact. A successful empty result means a rest.
+`OfflineRenderer::render` queries the block and samples existing followers
+before dispatching any onset. A query failure silences the voices and
+output, preserves the clock and pending edit, and propagates the error.
+
+The [optional continuous playback test](../scripts/score_admission/check-long-playback.sh)
+renders from sample zero through the first 10,260 onsets of
+`bpm(120.001); note("0").fast(0.9999997)` at 48 kHz in 128-frame blocks.
+Run it from the repository root to verify the full player path without
+skipping ahead.
 
 The scheduler owns the window. `@scheduler.max_query_window_for(sample_rate~,
 frames~)` returns a `@pattern.QueryWindow`, which is always positive, for a

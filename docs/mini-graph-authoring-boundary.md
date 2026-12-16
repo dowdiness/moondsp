@@ -9,11 +9,11 @@ behind `graph/internal/` and validates control bindings on the control side).
 ## Intended flow
 
 ```text
-Mini PatternDoc / UntrackedPatternSnapshot
+Mini PatternDoc / PatternSnapshot[ScoreEvent, Unit]
   -> scheduler events: ScoreEvent (Sound + ControlMap)
   -> template registry
   -> Patch[Control] for the selected sound (targets and units)
-  -> keyed controls / VoicePool::start_note at block boundary
+  -> keyed controls / VoicePool at the scheduled sample
 
 Graph DSL document
   -> normalized topology + declared named controls

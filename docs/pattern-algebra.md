@@ -6,8 +6,20 @@ future work, not a claim that every candidate operation already exists.
 
 ## Current model
 
-`Pat[A]` is a query function from a `TimeSpan` to an array of `Event[A]`.
-Combinators transform either:
+`Pat[A]` queries a `TimeSpan` for an array of `Event[A]`. The laws below
+apply to representable queries. If any layer or piece fails to represent an
+event time, the whole query raises `QueryError::TimeOverflow`. A failed layer
+cannot act as the identity element of an overlay.
+
+Map each endpoint as a floor cycle and reduced phase. `Placement` locates
+local time `t` at `origin + t / rate`. `a.then(b)` places first through `a`
+and then through `b`. The event, its visible part and its controls move
+together. A source-frame coordinate is captured before enclosing maps.
+`every` selects using the cycle at its own input. `degrade_by` samples the
+whole onset at the point where it is applied. See the
+[clock invariants](decisions/0047-exact-playback-clocks.md).
+
+Combinators transform three aspects of an event stream.
 
 - **time** — `fast`, `slow`, `rev`, `sequence`, Euclidean distribution, and
   degradation change where events appear;

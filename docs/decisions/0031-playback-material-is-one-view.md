@@ -1,6 +1,7 @@
 # ADR-0031: Playback takes one view of a pattern, whatever tracks it
 
 - **Status:** Accepted
+- [ADR-0047](0047-exact-playback-clocks.md) supersedes the public snapshot and entry types.
 - **Date:** 2026-11-27
 - **Supersedes:** [ADR-0028](0028-tracked-and-untracked-told-apart-at-the-entry.md)
   Decision 4, [ADR-0021](0021-song-structure-generic-over-content.md) §6
