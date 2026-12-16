@@ -229,18 +229,15 @@ export function playerWindow(format: AudioFormat): { kind: "runs"; window: Playe
   return outcome;
 }
 
-let inputFromDraft: (wire: string, state: DraftState) => PlaybackInput;
-
-/** Immutable capability; only Draft preparation can create it. */
-export class PlaybackInput {
-  declare private readonly prepared: void;
-  private constructor(readonly wire: string, readonly source: string, readonly draftVersion: DraftVersion) {
-    Object.freeze(this);
-  }
-  static {
-    inputFromDraft = (wire, state) => new PlaybackInput(wire, state.text, state.version);
-  }
-}
+// The worker sends plain data. Only a successful Draft preparation
+// grants the type that playback accepts.
+declare const prepared: unique symbol;
+export type PlaybackInput = Readonly<{
+  [prepared]: void;
+  wire: string;
+  source: string;
+  draftVersion: DraftVersion;
+}>;
 
 export class SampleNames {
   constructor(public sampleCatalog = factory_catalog()) {}
@@ -298,7 +295,9 @@ export class Draft {
   prepare(): PlaybackInput {
     const result = JSON.parse(preparePlayback(this.handle));
     if (!result.ok) throw new Error(result.message);
-    return inputFromDraft(result.input, this.state());
+    if (typeof result.input !== "string") throw new Error("Invalid prepared playback input");
+    const state = this.state();
+    return Object.freeze({ wire: result.input, source: state.text, draftVersion: state.version }) as PlaybackInput;
   }
   locateOnsets(rows: readonly (readonly number[])[]): readonly (LocatedOnset | null)[] {
     const result: unknown = JSON.parse(locateOnsets(this.handle, JSON.stringify(rows)));

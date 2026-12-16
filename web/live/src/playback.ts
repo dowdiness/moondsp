@@ -1,5 +1,5 @@
 import type { AudioEngine, AudioEvent, AudioSession, AudioStatus } from "./audio";
-import { PlaybackInput, playerWindow, type DraftState, type PlayerWindow, type SourceProblem } from "./authoring";
+import { playerWindow, type DraftState, type PlaybackInput, type PlayerWindow, type SourceProblem } from "./authoring";
 import type { EditorDraft } from "./editor-draft";
 import { sameDraftVersion, type DraftVersion } from "./draft-version";
 import { RequestId } from "./playback-protocol";

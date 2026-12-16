@@ -1,7 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { expect, test } from "@playwright/test";
 import { Player } from "../src/playback";
-import { Draft, PlaybackInput } from "../src/authoring";
+import { Draft, type PlaybackInput } from "../src/authoring";
 import type { AudioEvent, AudioFormat, AudioSession, OpenSessionResult } from "../src/audio";
 import { RequestId } from "../src/playback-protocol";
 import type { PlayerOperation, PlayerReceipt, PlayState } from "../src/playback-protocol";
