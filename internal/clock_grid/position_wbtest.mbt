@@ -1,0 +1,102 @@
+///|
+test "a signed translation normalizes the phase and is reversible" {
+  let t = Position()
+  for d in 1L..<=11L {
+    for n in -12L..<=12L {
+      for scale in 1L..<=9L {
+        for offset in -10L..<=10L {
+          t.from_tick(n, d)
+          let original = (t.c, t.num, t.den)
+          assert_true(t.try_shift(offset, scale, subtract=false))
+          let expected = n * scale + offset * d
+          assert_true(t.num >= 0L && t.num < t.den)
+          assert_eq(gcd(t.num, t.den), 1L)
+          assert_eq(t.numerator() * (scale * d), expected * t.den)
+          assert_true(t.try_shift(offset, scale, subtract=true))
+          assert_eq((t.c, t.num, t.den), original)
+        }
+      }
+    }
+  }
+}
+
+///|
+test "a fractional rate may leave the signed numerator range and come back" {
+  let t = Position()
+  t.from_tick(7686082L * 128L * 120001L + 128L * 120001L, 11520000000L)
+  let original = (t.c, t.num, t.den)
+  assert_true(
+    t.try_retime(rate_num=9999997L, rate_den=10000000L, offset=0L, anchor=0L),
+  )
+  assert_false(t.fits_fraction())
+  assert_eq(t.c, 10248L)
+  assert_true(
+    t.try_retime(rate_num=10000000L, rate_den=9999997L, offset=0L, anchor=0L),
+  )
+  assert_true(t.fits_fraction())
+  assert_eq((t.c, t.num, t.den), original)
+}
+
+///|
+test "failed maps and translations leave the register unchanged" {
+  let t = Position()
+  t.set(MAX, 1L)
+  assert_false(t.try_reflect(anchor=MAX))
+  assert_false(t.try_retime(rate_num=2L, rate_den=1L, offset=0L, anchor=0L))
+  assert_false(t.try_shift(1L, 1L, subtract=false))
+  assert_eq((t.c, t.num, t.den), (MAX, 0L, 1L))
+  t.set(MIN, 1L)
+  assert_false(t.try_shift(1L, 1L, subtract=true))
+  assert_false(t.try_retime(rate_num=1L, rate_den=1L, offset=1L, anchor=MAX))
+  assert_eq((t.c, t.num, t.den), (MIN, 0L, 1L))
+  t.set(1L, MAX)
+  assert_false(t.try_retime(rate_num=1L, rate_den=2L, offset=0L, anchor=0L))
+  assert_false(t.try_shift(1L, 2L, subtract=false))
+  assert_eq((t.c, t.num, t.den), (0L, 1L, MAX))
+}
+
+///|
+test "negative floor and the left limit at an integer are distinct" {
+  let t = Position()
+  t.from_tick(-21L, 6L)
+  assert_eq((t.c, t.num, t.den), (-4L, 1L, 2L))
+  assert_eq(t.within(3L), 2.5)
+  assert_true(t.try_shift(1L, 2L, subtract=false))
+  assert_eq((t.cycle(false), t.phase(false)), (-3L, 0L))
+  assert_eq((t.cycle(true), t.phase(true)), (-4L, 1L))
+  for d in [1L, 3L, 5L, MAX] {
+    t.from_tick(MIN, d)
+    assert_true(t.fits_fraction())
+    assert_eq(t.numerator(), MIN)
+  }
+}
+
+///|
+test "reflection is exactly one minus the phase around its anchor" {
+  let t = Position()
+  t.set(-5L, 3L)
+  assert_true(t.try_reflect(anchor=-2L))
+  assert_eq((t.c, t.num, t.den), (-2L, 2L, 3L))
+  // No decreasing map can silently turn into a reflection.
+  assert_false(t.try_retime(rate_num=-1L, rate_den=1L, offset=1L, anchor=-2L))
+  assert_false(t.try_retime(rate_num=-1L, rate_den=2L, offset=1L, anchor=-2L))
+  assert_false(t.try_retime(rate_num=-1L, rate_den=1L, offset=0L, anchor=-2L))
+  assert_eq((t.c, t.num, t.den), (-2L, 2L, 3L))
+}
+
+///|
+test "reflection is an involution across negative and positive cycles" {
+  let t = Position()
+  for anchor in -4L..<=4L {
+    for d in 1L..<=11L {
+      for n in -40L..<=40L {
+        t.from_tick(n, d)
+        let old = (t.c, t.num, t.den)
+        assert_true(t.try_reflect(anchor~))
+        assert_eq(t.numerator() * d, ((2L * anchor + 1L) * d - n) * t.den)
+        assert_true(t.try_reflect(anchor~))
+        assert_eq((t.c, t.num, t.den), old)
+      }
+    }
+  }
+}

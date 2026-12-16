@@ -78,6 +78,7 @@ pub struct Clock {
 pub fn Clock::advance(Self, UInt32) -> ClockStatus
 pub fn Clock::at_start(Tempo, SampleRate) -> Self
 pub fn Clock::begin_block(Self, BlockFrames) -> ClockStatus
+pub fn Clock::block_end(Self, BlockFrames) -> @time.Rational?
 pub fn Clock::block_span(Self, BlockFrames, tempo? : Tempo) -> @time.Rational
 pub fn Clock::block_ticks(Self, BlockFrames) -> Int64
 pub fn Clock::endpoint_tick(Self, Int64, Int64) -> Int64

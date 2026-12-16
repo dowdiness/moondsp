@@ -6,13 +6,37 @@ pub const MAX_HZ : Int64 = 384000
 
 pub const TICKS_PER_HZ : Int64 = 240000
 
+pub fn compare_slot(Int64, Int64, Int64, Int64) -> Int32
+
+pub fn gcd(Int64, Int64) -> Int64
+
 pub fn last_tick(Int64) -> Int64
+
+pub fn rotation(Int64, Int64) -> Int64
 
 pub fn wide_high(Int64, Int64) -> UInt64
 
 // Errors
 
 // Types and methods
+pub struct Position {
+  mut c : Int64
+  mut num : Int64
+  mut den : Int64
+}
+pub fn Position::Position() -> Self
+pub fn Position::copy(Self) -> Self
+pub fn Position::cycle(Self, Bool) -> Int64
+pub fn Position::fits_fraction(Self) -> Bool
+pub fn Position::from_tick(Self, Int64, Int64) -> Unit
+pub fn Position::mixed(Self, Int64, Int64, Int64) -> Unit
+pub fn Position::numerator(Self) -> Int64
+pub fn Position::phase(Self, Bool) -> Int64
+pub fn Position::set(Self, Int64, Int64) -> Unit
+pub fn Position::try_reflect(Self, anchor~ : Int64) -> Bool
+pub fn Position::try_retime(Self, rate_num~ : Int64, rate_den~ : Int64, offset~ : Int64, anchor~ : Int64) -> Bool
+pub fn Position::try_shift(Self, Int64, Int64, subtract~ : Bool) -> Bool
+pub fn Position::within(Self, Int64) -> Double
 
 // Type aliases
 

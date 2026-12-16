@@ -283,11 +283,23 @@ fn Clock::ticks_at(self : Clock, to : Int64) -> Int64 {
 }
 
 ///|
+fn Clock::can_advance(self : Clock, count : Int64) -> Bool {
+  !add_overflows(self.sample, count) && self.reaches(self.sample + count)
+}
+
+///|
+/// The exact exclusive end of the next block, if it fits. Callers that
+/// evaluate fallible queries can do so before committing a clock advance.
+pub fn Clock::block_end(self : Clock, frames : BlockFrames) -> @time.Rational? {
+  let count = frames.count.to_int64()
+  guard self.can_advance(count) else { return None }
+  Some(@time.Rational(self.ticks_at(self.sample + count), self.scale))
+}
+
+///|
 pub fn Clock::advance(self : Clock, count : UInt32) -> ClockStatus {
   let count = count.to_uint64().reinterpret_as_int64()
-  guard !add_overflows(self.sample, count) && self.reaches(self.sample + count) else {
-    return Exhausted
-  }
+  guard self.can_advance(count) else { return Exhausted }
   let to = self.sample + count
   self.ticks = self.ticks_at(to)
   self.sample = to
