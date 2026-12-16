@@ -2768,7 +2768,7 @@ test "delay send accepts constants, patterns, and signals in range, and rejects 
 fn check_declaration(
   text : String,
   window : @pattern.QueryWindow,
-) -> @mini.Playable raise {
+) -> @mini.ScoreInfo raise {
   match @mini.Draft(text).check_playback_within(window) {
     Ok(playable) => playable
     Err(diagnostic) => raise diagnostic.problem()
@@ -2869,7 +2869,7 @@ test "delay() declaration rejects duplicates, out-of-range values, and extra arg
     ("delay(0.5, 0.5, 0.5, 0.5, 0.5); note(\"C4\")", "expected ')'"),
   ]
   for (source, expected) in cases {
-    let res : Result[@mini.Playable, String] = Ok(
+    let res : Result[@mini.ScoreInfo, String] = Ok(
       check_declaration(source, window),
     ) catch {
       err => Err(err.to_string())
@@ -2925,7 +2925,7 @@ test "master() declaration rejects duplicates, out-of-range values, and extra ar
     ("master(0.2, 0.3, 0.4); note(\"C4\")", "expected ')'"),
   ]
   for (source, expected) in cases {
-    let res : Result[@mini.Playable, String] = Ok(
+    let res : Result[@mini.ScoreInfo, String] = Ok(
       check_declaration(source, window),
     ) catch {
       err => Err(err.to_string())
@@ -2950,7 +2950,7 @@ test ".duck() parses constant depth, modulated signals, and rejects out-of-range
   ignore(check_declaration("note(\"C3\").duck(sine.range(0, 0.8))", window))
 
   for invalid in ["note(\"C3\").duck(-0.1)", "note(\"C3\").duck(1.1)"] {
-    let result : Result[@mini.Playable, String] = Ok(
+    let result : Result[@mini.ScoreInfo, String] = Ok(
       check_declaration(invalid, window),
     ) catch {
       err => Err(err.to_string())
@@ -3093,7 +3093,7 @@ test ".loopAt() slows pattern, sets LoopCycles, composes with .slice(), and reje
 test "playback admission still enforces query cost limits on nested general .every()" {
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
   let excessive = "s(\"bd sd\").every(2, fast(16).every(2, fast(16).every(2, fast(16))))"
-  let result : Result[@mini.Playable, String] = Ok(
+  let result : Result[@mini.ScoreInfo, String] = Ok(
     check_declaration(excessive, window),
   ) catch {
     err => Err(err.to_string())

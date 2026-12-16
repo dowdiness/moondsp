@@ -5,7 +5,7 @@
 /// scheduler's own `VoicePools` after construction. `others` holds those
 /// pools.
 priv struct RouteFixture {
-  sched : @scheduler.PatternScheduler
+  sched : @scheduler.OfflineRenderer
   pools : Array[@moondsp.VoicePool[@control.Control]]
   others : Array[@moondsp.VoicePool[@control.Control]]
 }
@@ -37,7 +37,7 @@ fn route_fixture(
     None => None
   }
   let mut late_id = None
-  let sched = @scheduler.PatternScheduler::PatternScheduler(
+  let sched = @scheduler.OfflineRenderer::OfflineRenderer(
     tempo=@transport.Tempo(120.0),
     ctx~,
     pools=voice_pools,
@@ -94,7 +94,7 @@ fn notes_play_on_their_pools(seed : Int32) -> Bool raise {
   let fixture = route_fixture(pool_count, routes, stray=None)
   fixture.sched.queue_playback_snapshot(route_doc(routes.length()))
   let output = @moondsp.StereoBuffer::filled(128)
-  assert_true(fixture.sched.process(output=output.mut_view()) is Completed)
+  assert_true(fixture.sched.render(output=output.mut_view()) is Completed)
   for index in 0..<pool_count {
     let expected = for route in routes; total = 0 {
       continue total + (if route == index { 1 } else { 0 })
@@ -135,9 +135,9 @@ fn misrouted_note_is_rejected(seed : Int32) -> Bool raise {
   let expected_left = expected_output.left()
   let expected_right = expected_output.right()
   for _ in 0..<2 {
-    assert_true(fixture.sched.process(output=output.mut_view()) is Completed)
+    assert_true(fixture.sched.render(output=output.mut_view()) is Completed)
     assert_true(
-      reference.sched.process(output=expected_output.mut_view()) is Completed,
+      reference.sched.render(output=expected_output.mut_view()) is Completed,
     )
     for i in 0..<128 {
       guard left.get(i) == expected_left.get(i) &&

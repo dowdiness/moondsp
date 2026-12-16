@@ -79,31 +79,6 @@ pub fn setting(a : Arena, index : Int32) -> Double {
 }
 
 ///|
-pub fn stop_tick(p : Program, clock : @transport.Clock) -> Int64 {
-  if p.ticks != clock.ticks_per_cycle() {
-    abort("wrong score format")
-  }
-  if p.image[14] != 1 {
-    return -1L
-  }
-  let tick = clock.endpoint_tick(
-    image_score_i64(p.image, p.table),
-    image_score_i64(p.image, p.table + 2),
-  )
-  if tick < 0L {
-    -2L
-  } else {
-    tick
-  }
-}
-
-///|
-pub fn end_cycle(p : Program) -> Double {
-  image_score_i64(p.image, p.table).to_double() /
-  image_score_i64(p.image, p.table + 2).to_double()
-}
-
-///|
 /// The first restart has no base or predecessors. Only the reader exists;
 /// there is no shared memory or concurrent writer during warmup.
 #cfg(target="wasm-gc")

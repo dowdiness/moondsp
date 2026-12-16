@@ -19,7 +19,6 @@ test "planning derives repeated diagnostics and clipped limits from values alone
       playable,
       tempo,
       @transport.SampleRate(rate.to_double()),
-      None,
       cycles~,
       tail~,
       layers=true,
@@ -31,17 +30,13 @@ test "planning derives repeated diagnostics and clipped limits from values alone
     ])
     let quiet = spec
       .silence_checks_for(spec.solos[0])
-      .map(complete => {
-        let run = complete.run
+      .map(run => {
         (run.part.name, run.repetition, run.window.start, run.window.end)
       })
       .collect()
     let loud = spec
       .silence_checks_for(spec.solos[1])
-      .map(complete => {
-        let run = complete.run
-        (run.part.name, run.repetition)
-      })
+      .map(run => (run.part.name, run.repetition))
       .collect()
     assert_eq(quiet, [
       ("head", 1L, 0, quarter),
@@ -66,7 +61,6 @@ test "a part with no first-pass frames can have complete later runs" {
     playable,
     @transport.Tempo(480.0),
     @transport.SampleRate(48000.0),
-    None,
     cycles=@limits.Cycles(2),
     tail=@limits.Tail(0.0),
     layers=true,
@@ -76,7 +70,7 @@ test "a part with no first-pass frames can have complete later runs" {
     .silence_checks_for(spec.solos[0])
     .take(2)
     .map(complete => {
-      let { part, repetition, window, } = complete.run
+      let { part, repetition, window, } = complete
       (part.id.value(), repetition, window.start, window.end)
     })
     .collect()

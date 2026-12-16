@@ -25,10 +25,10 @@ fn admission_event_text(event : @pattern.Event[@score.ScoreEvent]) -> String {
 }
 
 ///|
-fn repeats(playable : Playable) -> Bool? {
-  match playable.material() {
-    Loop(_) => None
-    Song(_, repeat) => Some(repeat)
+fn repeats(playable : ScoreInfo) -> Bool? {
+  match playable.layout() {
+    Loop => None
+    Song(_, repeat~) => Some(repeat)
   }
 }
 
@@ -337,13 +337,15 @@ test "prop: a Draft and the wire input of its text play the same, or refuse with
         let (text, w) = t
         let window = windows[w]
         let input = PlaybackInput::text(text) catch { _ => return false }
-        let wire : Result[Playable, SourceProblem] = try
-          parse_source(
+        let wire : Result[ScoreInfo, SourceProblem] = try {
+          let source = parse_source(
             input.input,
             origins=input.sources,
             catalog=input.catalog,
-          ).admit(window).playable
-        catch {
+          )
+          source.admit(window)
+          source.info
+        } catch {
           problem => Err(problem)
         } noraise {
           playable => Ok(playable)
@@ -351,10 +353,8 @@ test "prop: a Draft and the wire input of its text play the same, or refuse with
         let draft = Draft(text) catch { _ => return false }
         match (draft.check_playback_within(window), wire) {
           (Ok(a), Ok(b)) =>
-            a.outline() == b.outline() &&
+            a.outline().to_owned() == b.outline().to_owned() &&
             a.bpm() == b.bpm() &&
-            a.window().span() == window.span() &&
-            b.window().span() == window.span() &&
             repeats(a) == repeats(b)
           (Err(diagnostic), Err(problem)) => diagnostic.problem() == problem
           _ => false

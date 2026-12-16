@@ -40,8 +40,8 @@ fn ActiveVoiceEffectOutcome::record(
 ///|
 /// Apply `effect` to the voices `scope` selects, then queue `snapshot`, or
 /// change nothing and queue nothing; see `apply_pattern_voice_effect`.
-pub fn PatternScheduler::queue_pattern_snapshot_effect(
-  self : PatternScheduler,
+pub fn OfflineRenderer::queue_pattern_snapshot_effect(
+  self : OfflineRenderer,
   snapshot : PlaybackSnapshot,
   scope : PatternVoiceScope,
   effect : ActiveVoiceEffect,
@@ -56,8 +56,8 @@ pub fn PatternScheduler::queue_pattern_snapshot_effect(
 ///|
 /// Apply `effect` to the voices `scope` selects, then queue `snapshot`, or
 /// change nothing and queue nothing; see `apply_song_voice_effect`.
-pub fn PatternScheduler::queue_song_snapshot_effect(
-  self : PatternScheduler,
+pub fn OfflineRenderer::queue_song_snapshot_effect(
+  self : OfflineRenderer,
   snapshot : PlaybackSnapshot,
   scope : SongVoiceScope,
   effect : ActiveVoiceEffect,

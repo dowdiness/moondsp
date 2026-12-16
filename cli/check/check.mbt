@@ -51,7 +51,6 @@ pub(all) struct Warning {
 pub struct AcceptedScore {
   player : @player.Player
   cue : @player.Cue
-  playable : @mini.Playable
   warnings : Array[Warning]
 }
 
@@ -122,13 +121,13 @@ pub fn check(
   let draft = @mini.Draft(text, catalog=player.catalog()) catch {
     error => raise UnreadableSource(error)
   }
-  let playable = match draft.check_playback_within(player.query_window()) {
-    Ok(playable) => playable
+  let info = match draft.check_playback_within(player.query_window()) {
+    Ok(info) => info
     Err(diagnostic) =>
       return Refused(Unready(source_problem(text, diagnostic.problem())))
   }
   ignore(
-    @transport.Tempo(playable.bpm()) catch {
+    @transport.Tempo(info.bpm()) catch {
       error => return Refused(OffTempo(error))
     },
   )
@@ -141,13 +140,13 @@ pub fn check(
     Source(error) => return Refused(Unready(source_problem(text, error)))
     Refused(error) => return Refused(Uncued(error))
   }
-  let warnings = playable
+  let warnings = cue.score().info
     .warnings()
     .map(warning => {
       position: position(text, warning.at()),
       message: warning.message(),
     })
-  Accepted({ player, cue, playable, warnings, })
+  Accepted({ player, cue, warnings, })
 }
 
 ///|

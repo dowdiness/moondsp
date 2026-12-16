@@ -594,27 +594,9 @@ test "Playing and Paused tempo edits preserve position and the authored score" {
 ///|
 test "Ended takes a tempo change and plays the next score at it" {
   let player = test_player()
-  let section : @song.Section[
-    @pattern.UntrackedPatternSnapshot[@score.ScoreEvent],
-  ] = @song.Section(
-    id=@identity.SectionId::from_string("tail"),
-    length_cycles=@time.Rational(100000000L, 1000001930000057L),
-    layers=[
-      @song.SectionLayer(
-        id=@identity.SectionLayerId::from_string("main"),
-        content=@pattern.PatternDoc::silence(
-          id=@identity.PatternNodeId::from_string("silence"),
-        ).lower(),
-      ),
-    ],
+  let old_cue = tracked(
+    player, "bpm(1000);song(section(\"tail\",1/10,silence()),part(\"tail\",\"tail\"))",
   )
-  let old = Content::song(
-    @song.Song(parts=[
-      @song.SongPart(id=@identity.OccurrenceId::from_string("tail"), section~),
-    ]),
-    tempo=@transport.Tempo(0.001),
-  )
-  let old_cue = player.cue(old)
   assert_eq(
     player.sample_at(old_cue.score(), old_cue.score().end().unwrap()),
     Some(1152L),

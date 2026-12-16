@@ -5,7 +5,7 @@ struct Score(@model.BoundScore[@scheduler.PatternScheduler])
 pub fn compile(
   owner : @scheduler.PatternScheduler,
   input : @mini.PlaybackInput,
-) -> (Score, @mini.Compilation) raise @mini.SourceProblem {
+) -> (Score, @mini.ScoreInfo) raise @mini.SourceProblem {
   let target = @scheduler.destination(@port.key, owner).0
   let p = @model.profile(target)
   let (out, settings) = @mini.compile_for(input, {
@@ -21,7 +21,7 @@ pub fn compile(
 pub fn Score::at(
   self : Score,
   tempo : @transport.Tempo,
-) -> @scheduler.Playable raise @scheduler.FitError {
+) -> @scheduler.ExecutableScore raise @scheduler.FitError {
   @scheduler.at(@port.Candidate(self.0), tempo)
 }
 
@@ -36,23 +36,8 @@ pub fn catalog(s : Score) -> @sound.Catalog {
 }
 
 ///|
-pub fn song(s : Score) -> Bool {
-  s.0.is_song()
-}
-
-///|
-pub fn ending(s : Score) -> @time.Rational? {
-  s.0.finite_end()
-}
-
-///|
-pub fn reader_count(s : Score) -> Int32 {
-  @scheduler.reader_count(@port.Candidate(s.0))
-}
-
-///|
 pub fn replace(
-  playback : @scheduler.Playable,
+  playback : @scheduler.ExecutableScore,
 ) -> Unit raise @scheduler.ReplaceError {
   let { base, next, } = @scheduler.comparison(@port.key, playback)
   let edit : @read.ScoreMatch = @build.compare_scores(base, next)

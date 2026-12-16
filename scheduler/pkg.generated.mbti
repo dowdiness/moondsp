@@ -18,9 +18,9 @@ import {
 }
 
 // Values
-pub fn at(@port.Candidate[PatternScheduler], @transport.Tempo) -> Playable raise FitError
+pub fn at(@port.Candidate[PatternScheduler], @transport.Tempo) -> ExecutableScore raise FitError
 
-pub fn comparison(@port.Key, Playable) -> @port.Pair raise ReplaceError
+pub fn comparison(@port.Key, ExecutableScore) -> @port.Pair raise ReplaceError
 
 pub fn[T] compile_steps(@pattern.Pat[T], steps~ : Int32) -> @transport.Steps[T] raise StepCompileError
 
@@ -30,15 +30,13 @@ pub fn destination(@port.Key, PatternScheduler) -> @port.Destination[PatternSche
 
 pub fn max_query_window_for(sample_rate~ : @transport.SampleRate, frames~ : @transport.BlockFrames) -> @pattern.QueryWindow
 
-pub fn reader_count(@port.Candidate[PatternScheduler]) -> Int32
+pub fn reader_count(ExecutableScore) -> Int32
 
-pub fn replace(Playable) -> Unit raise ReplaceError
+pub fn start(ExecutableScore) -> Unit
 
-pub fn start(Playable) -> Unit
+pub fn start_skipping_leading_silence(ExecutableScore, max_skip_frames~ : UInt32) -> Int64 raise @transport.ClockExhausted
 
-pub fn start_skipping_leading_silence(Playable, max_skip_frames~ : UInt32) -> Int64 raise @transport.ClockExhausted
-
-pub fn switch_score(Playable, @port.Comparison) -> @port.Decision
+pub fn switch_score(ExecutableScore, @port.Comparison) -> @port.Decision
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -52,9 +50,9 @@ pub fn FitError::message(Self) -> String
 pub fn FitError::not_equal(Self, Self) -> Bool
 pub fn FitError::to_repr(Self) -> @debug.Repr
 
-pub(all) suberror PlaybackError {
+pub(all) suberror OfflineEditError {
   Unfit(FitError)
-  MaterialLimit
+  ArrangementChanged
 }
 
 pub(all) suberror ReplaceError {
@@ -108,10 +106,42 @@ pub fn EndPosition::EndPosition() -> Self
 pub fn EndPosition::cycle(Self) -> Double
 pub fn EndPosition::sample(Self) -> Int64
 
-pub struct Music {
+pub struct ExecutableScore {
   // private fields
 }
-pub fn Music::capture_end(Self, EndPosition) -> Bool
+pub fn ExecutableScore::bpm(Self) -> Double
+pub fn ExecutableScore::capture_end(Self, EndPosition) -> Bool
+pub fn ExecutableScore::solo(Self, @port.Key, @identity.DefinitionId?, (Int32, Int64)?) -> Self?
+pub fn ExecutableScore::with_tempo(Self, @transport.Tempo) -> Self raise FitError
+
+pub struct OfflineRenderer {
+  // private fields
+}
+pub fn OfflineRenderer::OfflineRenderer(tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : VoicePools, route~ : (@sound.Sound) -> PoolId, duck_trigger? : PoolId) -> Self raise UnsupportedFormat
+pub fn OfflineRenderer::accept_playback_snapshot(Self, PlaybackSnapshot) -> Unit
+pub fn OfflineRenderer::active_note_count(Self) -> Int32
+pub fn OfflineRenderer::apply_pattern_voice_effect(Self, PatternVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus
+pub fn OfflineRenderer::apply_song_voice_effect(Self, SongVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus
+pub fn OfflineRenderer::bpm(Self) -> Double
+pub fn OfflineRenderer::check_fits(Self, PlaybackSnapshot, @transport.Tempo) -> Unit raise FitError
+pub fn OfflineRenderer::cycle_position(Self) -> Double
+pub fn OfflineRenderer::last_sanitized_count(Self) -> Int32
+pub fn OfflineRenderer::observe_onsets(Self, ((Int64, @pattern.EventWithOrigin[@score.ScoreEvent]) -> Unit)?) -> Unit
+pub fn OfflineRenderer::observe_signals(Self, ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?) -> Unit
+pub fn OfflineRenderer::play(Self, PlaybackSnapshot, tempo? : @transport.Tempo) -> Unit raise FitError
+pub fn OfflineRenderer::queue_pattern_snapshot_effect(Self, PlaybackSnapshot, PatternVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus
+pub fn OfflineRenderer::queue_playback_snapshot(Self, PlaybackSnapshot) -> Unit
+pub fn OfflineRenderer::queue_song_snapshot_effect(Self, PlaybackSnapshot, SongVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus
+pub fn OfflineRenderer::rejected_note_count(Self) -> Int32
+pub fn OfflineRenderer::render(Self, output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView) -> @transport.ClockStatus
+pub fn OfflineRenderer::replace(Self, PlaybackSnapshot, tempo? : @transport.Tempo) -> Unit raise OfflineEditError
+pub fn OfflineRenderer::reset_transport(Self) -> Unit
+pub fn OfflineRenderer::sample_at(Self, @time.Rational) -> Int64 raise @transport.ClockExhausted
+pub fn OfflineRenderer::sample_counter(Self) -> Int64
+pub fn OfflineRenderer::sample_rate(Self) -> @transport.SampleRate
+pub fn OfflineRenderer::set_tempo(Self, @transport.Tempo) -> Unit raise FitError
+pub fn OfflineRenderer::song_end(Self) -> SongEnd
+pub fn OfflineRenderer::tempo(Self) -> @transport.Tempo
 
 pub struct Onset {
   // private fields
@@ -127,31 +157,21 @@ pub fn Onset::write_binding_serials(Self, Array[Double], Int32, Int32) -> Int32
 pub struct PatternScheduler {
   // private fields
 }
-pub fn PatternScheduler::PatternScheduler(tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : VoicePools, route~ : (@sound.Sound) -> PoolId, duck_trigger? : PoolId) -> Self raise UnsupportedFormat
-pub fn PatternScheduler::accept_playback_snapshot(Self, PlaybackSnapshot) -> Unit
+pub fn PatternScheduler::PatternScheduler(@port.Key, tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : Array[@voice.VoicePool[@control.Control]], duck_trigger~ : Int32) -> Self raise UnsupportedFormat
 pub fn PatternScheduler::active_note_count(Self) -> Int32
-pub fn PatternScheduler::apply_pattern_voice_effect(Self, PatternVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus
-pub fn PatternScheduler::apply_song_voice_effect(Self, SongVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus
 pub fn PatternScheduler::bpm(Self) -> Double
-pub fn PatternScheduler::check_fits(Self, PlaybackSnapshot, @transport.Tempo) -> Unit raise FitError
 pub fn PatternScheduler::cycle_position(Self) -> Double
 pub fn PatternScheduler::last_sanitized_count(Self) -> Int32
 pub fn PatternScheduler::max_query_window(Self) -> @pattern.QueryWindow
 pub fn PatternScheduler::observe_dispatch(Self, ((Int64, Onset) -> Unit)?) -> Unit
-pub fn PatternScheduler::observe_onsets(Self, ((Int64, @pattern.EventWithOrigin[@score.ScoreEvent]) -> Unit)?) -> Unit
 pub fn PatternScheduler::observe_signals(Self, ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?) -> Unit
 pub fn PatternScheduler::process(Self, output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView) -> @transport.ClockStatus
-pub fn PatternScheduler::queue_pattern_snapshot_effect(Self, PlaybackSnapshot, PatternVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus
-pub fn PatternScheduler::queue_playback_snapshot(Self, PlaybackSnapshot) -> Unit
-pub fn PatternScheduler::queue_song_snapshot_effect(Self, PlaybackSnapshot, SongVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus
 pub fn PatternScheduler::rejected_note_count(Self) -> Int32
 pub fn PatternScheduler::reset_transport(Self) -> Unit
 pub fn PatternScheduler::sample_at(Self, @time.Rational) -> Int64 raise @transport.ClockExhausted
 pub fn PatternScheduler::sample_counter(Self) -> Int64
 pub fn PatternScheduler::sample_rate(Self) -> @transport.SampleRate
 pub fn PatternScheduler::set_tempo(Self, @transport.Tempo) -> Unit raise FitError
-pub fn PatternScheduler::silence_all_voices(Self) -> Unit
-pub fn PatternScheduler::song_end(Self) -> SongEnd
 pub fn PatternScheduler::tempo(Self) -> @transport.Tempo
 
 #derive(Eq, @debug.Debug)
@@ -162,14 +182,6 @@ pub fn PatternVoiceScope::equal(Self, Self) -> Bool
 pub fn PatternVoiceScope::node(@identity.PatternNodeId) -> Self
 pub fn PatternVoiceScope::not_equal(Self, Self) -> Bool
 pub fn PatternVoiceScope::to_repr(Self) -> @debug.Repr
-
-pub struct Playable {
-  music : Music
-  // private fields
-}
-pub fn Playable::Playable(PatternScheduler, PlaybackSnapshot, @transport.Tempo, material_limit~ : Int32) -> Self raise PlaybackError
-pub fn Playable::bpm(Self) -> Double
-pub fn Playable::with_tempo(Self, @transport.Tempo) -> Self raise FitError
 
 pub struct PlaybackSnapshot {
   // private fields

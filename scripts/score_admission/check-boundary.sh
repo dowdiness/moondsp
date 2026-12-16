@@ -34,8 +34,9 @@ import {
 PKG
 probe() {
   cat > "$root/client/probe/probe.mbt" <<MBT
-pub fn probe(player : @player.Player, cue : @player.Cue, play : @scheduler.Playable, fast : @transport.Tempo, owner : @scheduler.PatternScheduler, input : @mini.PlaybackInput, session : @session.Session) -> Unit raise {
+pub fn probe(player : @player.Player, cue : @player.Cue, play : @scheduler.ExecutableScore, document : @scheduler.PlaybackSnapshot, offline : @scheduler.OfflineRenderer, fast : @transport.Tempo, owner : @scheduler.PatternScheduler, input : @mini.PlaybackInput, session : @session.Session) -> Unit raise {
   ignore(player); ignore(cue); ignore(play); ignore(fast); ignore(session)
+  ignore(document); ignore(offline)
   let (score, _) = @compiler.compile(owner, input)
   ignore(score.at(fast))
   $1
@@ -53,13 +54,16 @@ probe 'ignore(score.0)' 'wanted +: tuple'
 probe 'ignore(@session.profile(@session.destination(owner, session)))' 'Value profile not found'
 probe 'ignore(@session.bind(@session.destination(owner, session), score, input))' 'Value bind not found'
 probe 'ignore(@scheduler.destination(owner))' 'requires 2 arguments'
-probe 'ignore(player.cue(cue.score()))' 'Type Mismatch'
-probe 'ignore(player.cue(cue))' 'Type Mismatch'
+probe 'ignore(player.cue(cue.score()))' 'no method cue'
+probe 'ignore(player.compile(document))' 'Type Mismatch'
+probe '@scheduler.start(document)' 'Type Mismatch'
+probe 'ignore(offline.process())' 'no method process'
+probe 'ignore(owner.accept_playback_snapshot(document))' 'no method accept_playback_snapshot'
 probe 'ignore(cue.start(player))' 'requires 1 argument|requires 0 argument'
 probe 'ignore({ ..play, tempo: fast })' 'Cannot create values|private field'
-probe 'ignore({ ..play.music, owner: play.music.owner })' 'Cannot create values|private field'
+probe 'ignore(play.source)' 'no field source|private field|not accessible|not visible'
 probe '@scheduler.start(play, fast)' 'requires 1 argument'
-probe '@scheduler.start(play.music)' 'Type Mismatch|private field'
+probe '@scheduler.start(cue.score())' 'Type Mismatch'
 probe 'ignore(player.scheduler)' 'no field scheduler|private field|not accessible|not visible'
 probe 'ignore(@player.Selected(playback=play))' 'not found|private|cannot be created|not visible|read-only'
 mkdir -p "$root/internal" "$root/scheduler"

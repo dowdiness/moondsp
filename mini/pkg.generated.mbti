@@ -35,7 +35,7 @@ pub const MAX_EVENTS_PER_QUERY : Int32 = 256
 
 pub fn capture_pattern(String, @pattern.QueryWindow, catalog? : @sound.Catalog) -> PatternSlice raise CaptureError
 
-pub fn compile_for(PlaybackInput, @compiled_score.Request) -> (@compiled_score.Output, Compilation) raise SourceProblem
+pub fn compile_for(PlaybackInput, @compiled_score.Request) -> (@compiled_score.Output, ScoreInfo) raise SourceProblem
 
 pub fn methods_after(String, catalog? : @sound.Catalog) -> Array[Call]
 
@@ -85,11 +85,6 @@ pub fn SourceProblem::to_string(Self) -> String
 pub impl Show for SourceProblem
 
 // Types and methods
-pub enum AdmittedMaterial {
-  Loop(@pattern.LoopingPattern[@score.ScoreEvent, @pattern.EventOrigin])
-  Song(@song.Song[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]], Bool)
-}
-
 pub struct Argument {
   name : String
   kind : ArgumentKind
@@ -118,11 +113,6 @@ pub struct Call {
 }
 pub impl @json.ToJson for Call
 
-pub struct Compilation {
-  delay : DelayConfig
-  master : MasterConfig
-}
-
 pub(all) enum CompiledMaterial {
   Pattern(@pattern.TrackedPatternSnapshot[@score.ScoreEvent])
   Song(@song.Song[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]], Bool)
@@ -143,7 +133,7 @@ pub struct Draft {
 }
 pub fn Draft::Draft(String, catalog? : @sound.Catalog) -> Self raise DraftEditError
 pub fn Draft::catalog(Self) -> @sound.Catalog
-pub fn Draft::check_playback_within(Self, @pattern.QueryWindow) -> Result[Playable, DraftDiagnostic]
+pub fn Draft::check_playback_within(Self, @pattern.QueryWindow) -> Result[ScoreInfo, DraftDiagnostic]
 pub fn Draft::edit(Self, EditTransaction) -> Result[DraftState, DraftEditError]
 pub fn Draft::extend_catalog(Self, @sound.Catalog) -> Result[DraftState, DraftEditError]
 pub fn Draft::locate_origin(Self, @pattern.EventOrigin) -> OriginLocation
@@ -289,19 +279,6 @@ pub struct PatternSlice {
   onsets : Array[(@time.Rational, @sound.Sound, @pattern.Controls)]
 }
 
-pub struct Playable {
-  catalog : @sound.Catalog
-  // private fields
-}
-pub fn Playable::bpm(Self) -> Double
-pub fn Playable::delay(Self) -> DelayConfig
-pub fn Playable::master(Self) -> MasterConfig
-pub fn Playable::material(Self) -> AdmittedMaterial
-pub fn Playable::outline(Self) -> Array[PartOutline]
-pub fn Playable::solos(Self) -> Array[Solo]
-pub fn Playable::warnings(Self) -> Array[SourceWarning]
-pub fn Playable::window(Self) -> @pattern.QueryWindow
-
 pub struct PlaybackInput {
   // private fields
 }
@@ -329,6 +306,23 @@ pub struct SampleTerm {
 }
 pub impl @json.ToJson for SampleTerm
 
+pub struct ScoreInfo {
+  // private fields
+}
+pub fn ScoreInfo::bpm(Self) -> Double
+pub fn ScoreInfo::delay(Self) -> DelayConfig
+pub fn ScoreInfo::end(Self) -> @time.Rational?
+pub fn ScoreInfo::layout(Self) -> ScoreLayout
+pub fn ScoreInfo::master(Self) -> MasterConfig
+pub fn ScoreInfo::outline(Self) -> ArrayView[PartOutline]
+pub fn ScoreInfo::solos(Self) -> Array[Solo]
+pub fn ScoreInfo::warnings(Self) -> ArrayView[SourceWarning]
+
+pub enum ScoreLayout {
+  Loop
+  Song(@time.Rational, repeat~ : Bool)
+}
+
 pub struct SignalCurve {
   // private fields
 }
@@ -347,10 +341,11 @@ pub fn SignalGraph::range(Self) -> SourceRange
 pub fn SignalGraph::window(Self) -> @time.Rational
 
 pub struct Solo {
-  name : String?
-  selection : @pattern.OriginSelection
   // private fields
 }
+pub fn Solo::belongs_to(Self, ScoreInfo) -> Bool
+pub fn Solo::definition(Self) -> @identity.DefinitionId?
+pub fn Solo::name(Self) -> String?
 pub fn Solo::used_in(Self, section? : String) -> Bool
 
 #derive(Eq, @debug.Debug)

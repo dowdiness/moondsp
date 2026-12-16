@@ -12,7 +12,7 @@ test "Unrepresentable render frame silences dry and send without accepting queue
   let only = pools.add(pool)
   let tempo = @transport.Tempo(1000.0)
   let route = (_ : @sound.Sound) => only
-  let sched = PatternScheduler(tempo~, ctx~, pools~, route~)
+  let sched = OfflineRenderer(tempo~, ctx~, pools~, route~)
   let sound = @sound.Sound::Note(@sound.Instrument::default(), pitch=60.0)
   let snapshot = @pattern.PatternDoc::atom(
     id=@identity.PatternNodeId::from_string("unaccepted"),
@@ -46,7 +46,7 @@ test "Unrepresentable render frame silences dry and send without accepting queue
   let send_left = reverb_send.left()
   let send_right = reverb_send.right()
   assert_true(
-    sched.process(output=output.mut_view(), reverb_send=reverb_send.mut_view())
+    sched.render(output=output.mut_view(), reverb_send=reverb_send.mut_view())
     is Exhausted,
   )
   for buffer in [left, right, send_left, send_right] {
@@ -72,7 +72,7 @@ test "Finite song stops advancing clock after end and active notes finish" {
   let only = pools.add(pool)
   let tempo = @transport.Tempo(1000.0)
   let route = (_ : @sound.Sound) => only
-  let sched = PatternScheduler(tempo~, ctx~, pools~, route~)
+  let sched = OfflineRenderer(tempo~, ctx~, pools~, route~)
   let sound = @sound.Sound::Note(@sound.Instrument::default(), pitch=60.0)
   let snapshot = @pattern.PatternDoc::atom(
     id=@identity.PatternNodeId::from_string("finite:note"),
@@ -102,10 +102,7 @@ test "Finite song stops advancing clock after end and active notes finish" {
   // Render past the finite end and wait for active notes to clear.
   for _ in 0..<120 {
     assert_true(
-      sched.process(
-        output=output.mut_view(),
-        reverb_send=reverb_send.mut_view(),
-      )
+      sched.render(output=output.mut_view(), reverb_send=reverb_send.mut_view())
       is Completed,
     )
   }
@@ -114,10 +111,7 @@ test "Finite song stops advancing clock after end and active notes finish" {
   let frozen_sample = sched.sample_counter()
   for _ in 0..<10 {
     assert_true(
-      sched.process(
-        output=output.mut_view(),
-        reverb_send=reverb_send.mut_view(),
-      )
+      sched.render(output=output.mut_view(), reverb_send=reverb_send.mut_view())
       is Completed,
     )
     assert_eq(sched.sample_counter(), frozen_sample)
@@ -136,7 +130,7 @@ test "Finite song stops advancing clock after end and active notes finish" {
   }
   let at_limit = sched.sample_counter()
   assert_true(
-    sched.process(output=output.mut_view(), reverb_send=reverb_send.mut_view())
+    sched.render(output=output.mut_view(), reverb_send=reverb_send.mut_view())
     is Completed,
   )
   assert_eq(sched.sample_counter(), at_limit)

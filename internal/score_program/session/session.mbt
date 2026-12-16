@@ -13,7 +13,7 @@ pub using @model {
 }
 
 ///|
-pub using @model {program, catalog, song, ending}
+pub using @model {program, catalog}
 
 ///|
 #cfg(target="wasm-gc")
@@ -35,6 +35,4 @@ pub using @model {
   next_grant,
   rewind,
   setting,
-  stop_tick,
-  end_cycle,
 }

@@ -44,13 +44,13 @@ sample-accurate audio voice triggers across block boundaries:
 
 | Category | Types | Key operations |
 |---|---|---|
-| **Scheduler Engine** | `PatternScheduler`, `VoicePools`, `PoolId` | `PatternScheduler(...)`, `VoicePools::add`, `PatternScheduler::process` |
-| **Playback & Snapshots** | `PatternScheduler`, `PlaybackSnapshot` | `PatternScheduler::queue_playback_snapshot`, `PatternScheduler::accept_playback_snapshot`, `PlaybackSnapshot::pattern`, `PlaybackSnapshot::song`, `PlaybackSnapshot::query` |
-| **Timing & Transport** | `PatternScheduler` | `PatternScheduler::set_tempo`, `PatternScheduler::bpm`, `PatternScheduler::cycle_position`, `PatternScheduler::sample_at`, `PatternScheduler::sample_counter`, `PatternScheduler::reset_transport` |
-| **Voice Scopes & Reconciliation** | `PatternVoiceScope`, `SongVoiceScope`, `ActiveVoiceEffect` | `PatternVoiceScope::node`, `SongVoiceScope::section`, `SongVoiceScope::occurrence`, `PatternScheduler::apply_pattern_voice_effect`, `PatternScheduler::apply_song_voice_effect`, `PatternScheduler::queue_pattern_snapshot_effect`, `PatternScheduler::queue_song_snapshot_effect`, `ActiveVoiceEffectOutcome` |
-| **Controls & Notes** | `RetuneBatch` | `PatternScheduler::active_note_count`, `PatternScheduler::rejected_note_count` |
+| **Scheduler Engine** | `OfflineRenderer`, `VoicePools`, `PoolId` | `OfflineRenderer(...)`, `VoicePools::add`, `OfflineRenderer::play`, `OfflineRenderer::replace`, `OfflineRenderer::render` |
+| **Playback & Snapshots** | `OfflineRenderer`, `PlaybackSnapshot` | `OfflineRenderer::queue_playback_snapshot`, `OfflineRenderer::accept_playback_snapshot`, `PlaybackSnapshot::pattern`, `PlaybackSnapshot::song`, `PlaybackSnapshot::query` |
+| **Timing & Transport** | `OfflineRenderer` | `OfflineRenderer::set_tempo`, `OfflineRenderer::bpm`, `OfflineRenderer::cycle_position`, `OfflineRenderer::sample_at`, `OfflineRenderer::sample_counter`, `OfflineRenderer::reset_transport` |
+| **Voice Scopes & Reconciliation** | `PatternVoiceScope`, `SongVoiceScope`, `ActiveVoiceEffect` | `PatternVoiceScope::node`, `SongVoiceScope::section`, `SongVoiceScope::occurrence`, `OfflineRenderer::apply_pattern_voice_effect`, `OfflineRenderer::apply_song_voice_effect`, `OfflineRenderer::queue_pattern_snapshot_effect`, `OfflineRenderer::queue_song_snapshot_effect`, `ActiveVoiceEffectOutcome` |
+| **Controls & Notes** | `RetuneBatch` | `OfflineRenderer::active_note_count`, `OfflineRenderer::rejected_note_count` |
 
-`process(output=output.mut_view(), reverb_send?~, delay_send?~)` renders dry stereo from
+`render(output=output.mut_view(), reverb_send?~, delay_send?~)` renders dry stereo from
 the current snapshot into `output` and optionally writes post-pan,
 pre-master-gain `reverb_send` and `delay_send` stereo buses in the same pass.
 It accepts any queued replacement at block start and advances one block on
@@ -63,7 +63,7 @@ block, if any.
 
 ## Transport
 
-The `PatternScheduler(tempo~, ctx~, pools~, route~)` constructor plays the
+The `OfflineRenderer(tempo~, ctx~, pools~, route~)` constructor plays the
 voice pools in `pools`, a `VoicePools`, as they are when it is made. `route`
 returns the `PoolId` that `VoicePools::add` gave the pool that plays a sound;
 an onset routed to a pool the scheduler does not play starts no voice and
@@ -109,7 +109,7 @@ The Player-owner cutover removes the following APIs without compatibility aliase
 | Removed API | Replacement |
 |---|---|
 | `normalize_bpm(value)` | `@transport.Tempo(value)` raises `TempoOutOfRange` outside 0.001–1000 BPM; read the normalized value with `Tempo::bpm()` |
-| `PatternScheduler::validate_bpm(value)` | Call `set_tempo(tempo)` with a `@transport.Tempo(value)`; it raises `FitError` and changes nothing on refusal |
+| `OfflineRenderer::validate_bpm(value)` | Call `set_tempo(tempo)` with a `@transport.Tempo(value)`; it raises `FitError` and changes nothing on refusal |
 
 
 `@transport.Tempo(bpm)` validates and normalizes a number, not a running clock's
@@ -229,7 +229,7 @@ test "edit orchestration stages a replacement and reconciles active voices" {
   let pool = @moondsp.VoicePool(patch, ctx, max_voices=4, gate_key=Gate)
   let pools = @scheduler.VoicePools::VoicePools()
   let lead_pool = pools.add(pool)
-  let sched = try! @scheduler.PatternScheduler::PatternScheduler(
+  let sched = try! @scheduler.OfflineRenderer::OfflineRenderer(
     tempo=@transport.Tempo(120.0),
     ctx~,
     pools~,
@@ -260,7 +260,7 @@ test "edit orchestration stages a replacement and reconciles active voices" {
     @scheduler.PlaybackSnapshot::pattern(active_snapshot.looping().unwrap()),
   )
   assert_true(
-    sched.process(output=@moondsp.StereoBuffer(left~, right~).mut_view())
+    sched.render(output=@moondsp.StereoBuffer(left~, right~).mut_view())
     is Completed,
   )
   let outcome = @scheduler.ActiveVoiceEffectOutcome()

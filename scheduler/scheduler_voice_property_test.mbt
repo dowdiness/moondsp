@@ -56,7 +56,7 @@ fn scope_doc(
 /// A scheduler over two test pools, the pools, their ids, and the
 /// `VoicePools` it was made from.
 priv struct ScopeFixture {
-  sched : @scheduler.PatternScheduler
+  sched : @scheduler.OfflineRenderer
   pools : Array[@moondsp.VoicePool[@control.Control]]
   ids : Array[@scheduler.PoolId]
   voice_pools : @scheduler.VoicePools
@@ -70,7 +70,7 @@ fn scope_scheduler(instruments : Array[Int32]) -> ScopeFixture raise {
   let pools = [first, second]
   let voice_pools = @scheduler.VoicePools::VoicePools()
   let ids = pools.map(pool => voice_pools.add(pool))
-  let sched = @scheduler.PatternScheduler::PatternScheduler(
+  let sched = @scheduler.OfflineRenderer::OfflineRenderer(
     tempo=tempo(120.0),
     ctx~,
     pools=voice_pools,
@@ -138,8 +138,8 @@ fn effect_acts_on_its_scope(seed : Int32) -> Bool raise {
   let expected_output = @moondsp.StereoBuffer::filled(128)
   let expected_left = expected_output.left()
   let expected_right = expected_output.right()
-  assert_true(sched.process(output=output.mut_view()) is Completed)
-  assert_true(reference.process(output=expected_output.mut_view()) is Completed)
+  assert_true(sched.render(output=output.mut_view()) is Completed)
+  assert_true(reference.render(output=expected_output.mut_view()) is Completed)
   let effect : @scheduler.ActiveVoiceEffect = match retuned {
     None => Silence
     Some(instrument) => {
@@ -171,9 +171,9 @@ fn effect_acts_on_its_scope(seed : Int32) -> Bool raise {
   }
   guard counted else { return false }
   for _ in 0..<2 {
-    assert_true(sched.process(output=output.mut_view()) is Completed)
+    assert_true(sched.render(output=output.mut_view()) is Completed)
     assert_true(
-      reference.process(output=expected_output.mut_view()) is Completed,
+      reference.render(output=expected_output.mut_view()) is Completed,
     )
     for i in 0..<128 {
       guard left.get(i) == expected_left.get(i) &&
@@ -217,8 +217,8 @@ fn foreign_retune_changes_no_voice(seed : Int32) -> Bool raise {
   let expected_output = @moondsp.StereoBuffer::filled(128)
   let expected_left = expected_output.left()
   let expected_right = expected_output.right()
-  assert_true(sched.process(output=output.mut_view()) is Completed)
-  assert_true(reference.process(output=expected_output.mut_view()) is Completed)
+  assert_true(sched.render(output=output.mut_view()) is Completed)
+  assert_true(reference.render(output=expected_output.mut_view()) is Completed)
   let (pool, _, _) = make_test_pool()
   let target = if gen.next(2) == 0 {
     let foreign = @scheduler.VoicePools::VoicePools()
@@ -245,9 +245,9 @@ fn foreign_retune_changes_no_voice(seed : Int32) -> Bool raise {
     return false
   }
   for _ in 0..<2 {
-    assert_true(sched.process(output=output.mut_view()) is Completed)
+    assert_true(sched.render(output=output.mut_view()) is Completed)
     assert_true(
-      reference.process(output=expected_output.mut_view()) is Completed,
+      reference.render(output=expected_output.mut_view()) is Completed,
     )
     for i in 0..<128 {
       guard left.get(i) == expected_left.get(i) &&
@@ -329,13 +329,10 @@ fn pan_and_room_reach_the_voice(seed : Int32) -> Bool raise {
       buffer.fill(Float::from_double(gen.between(-1.0, 1.0)))
     }
     assert_true(
-      sched.process(
-        output=output.mut_view(),
-        reverb_send=reverb_send.mut_view(),
-      )
+      sched.render(output=output.mut_view(), reverb_send=reverb_send.mut_view())
       is Completed,
     )
-    assert_true(centred.process(output=centre_output.mut_view()) is Completed)
+    assert_true(centred.render(output=centre_output.mut_view()) is Completed)
     guard centre_left.any(sample => sample != 0.0) else { return false }
     for i in 0..<128 {
       let dry_left = centre_left.get(i) * left_scale
@@ -416,7 +413,7 @@ fn scheduler_replaces_overflow(seed : Int32) -> Bool raise {
   let pools = @scheduler.VoicePools::VoicePools()
   let low = pools.add(level_pool(chosen[0], ctx))
   let high = pools.add(level_pool(chosen[1], ctx))
-  let both = @scheduler.PatternScheduler::PatternScheduler(
+  let both = @scheduler.OfflineRenderer::OfflineRenderer(
     tempo=tempo(120.0),
     ctx~,
     pools~,
@@ -451,7 +448,7 @@ fn scheduler_replaces_overflow(seed : Int32) -> Bool raise {
   }
   for _ in 0..<3 {
     assert_true(
-      both.process(
+      both.render(
         output=@moondsp.StereoBuffer(left=got[0], right=got[1]).mut_view(),
         reverb_send=@moondsp.StereoBuffer(left=got[2], right=got[3]).mut_view(),
       )
@@ -460,7 +457,7 @@ fn scheduler_replaces_overflow(seed : Int32) -> Bool raise {
     for index, sched in alone {
       let part = parts[index]
       assert_true(
-        sched.process(
+        sched.render(
           output=@moondsp.StereoBuffer(left=part[0], right=part[1]).mut_view(),
           reverb_send=@moondsp.StereoBuffer(left=part[2], right=part[3]).mut_view(),
         )

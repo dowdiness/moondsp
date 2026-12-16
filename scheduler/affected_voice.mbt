@@ -123,8 +123,8 @@ pub(all) enum ActiveVoiceEffect {
 }
 
 ///|
-fn[S : @model.VoiceScope] PatternScheduler::apply_matching_voice_effect(
-  self : PatternScheduler,
+fn[S : @model.VoiceScope] OfflineRenderer::apply_matching_voice_effect(
+  self : OfflineRenderer,
   scope : S,
   effect : ActiveVoiceEffect,
   outcome : ActiveVoiceEffectOutcome,
@@ -133,7 +133,7 @@ fn[S : @model.VoiceScope] PatternScheduler::apply_matching_voice_effect(
     Release | Silence => {
       let detached = self.active_notes.remove_matching_scope(
         scope,
-        self.pools,
+        self.mix.pools,
         silence=effect is Silence,
       )
       outcome.record(retuned=0, detached~)
@@ -165,8 +165,8 @@ fn[S : @model.VoiceScope] PatternScheduler::apply_matching_voice_effect(
 /// retune was refused, with the details in the refusing pool's
 /// `last_rejection`. A retune of a pool this scheduler does not play selects
 /// no voice.
-pub fn PatternScheduler::apply_pattern_voice_effect(
-  self : PatternScheduler,
+pub fn OfflineRenderer::apply_pattern_voice_effect(
+  self : OfflineRenderer,
   scope : PatternVoiceScope,
   effect : ActiveVoiceEffect,
   outcome : ActiveVoiceEffectOutcome,
@@ -177,8 +177,8 @@ pub fn PatternScheduler::apply_pattern_voice_effect(
 ///|
 /// Apply `effect` to the voices `scope` selects; see
 /// `apply_pattern_voice_effect`.
-pub fn PatternScheduler::apply_song_voice_effect(
-  self : PatternScheduler,
+pub fn OfflineRenderer::apply_song_voice_effect(
+  self : OfflineRenderer,
   scope : SongVoiceScope,
   effect : ActiveVoiceEffect,
   outcome : ActiveVoiceEffectOutcome,

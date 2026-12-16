@@ -21,9 +21,9 @@ priv struct CompiledPlayback {
   voices : FixedArray[FixedArray[NoteRow]]
   reservations : FixedArray[@read.Reservation]
   run : @read.Performance
-  mut end : @time.Rational?
   mut stop : Int64
   mut catalog : @sound.Catalog
+  mut solo : @read.Solo?
   mut carried : Int32
   mut observer : ((Int64, Onset) -> Unit)?
 }
@@ -54,9 +54,9 @@ fn CompiledPlayback::CompiledPlayback(
       @read.reservation(pools[i].max_voices())
     }),
     run: @session.run(session),
-    end: None,
-    stop: -1L,
+    stop: @read.OPEN_END,
     catalog: @sound.Catalog::empty(),
+    solo: None,
     carried: 0,
     observer: None,
   }
@@ -65,8 +65,8 @@ fn CompiledPlayback::CompiledPlayback(
 ///|
 fn CompiledPlayback::reset(self : CompiledPlayback) -> Unit {
   @session.detach(self.session)
-  self.end = None
-  self.stop = -1L
+  self.stop = @read.OPEN_END
+  self.solo = None
   self.carried = 0
   for row in self.rows {
     @read.retire(row.binding)
@@ -80,27 +80,15 @@ fn CompiledPlayback::reset(self : CompiledPlayback) -> Unit {
 }
 
 ///|
-fn CompiledPlayback::start(
+fn CompiledPlayback::install(
   self : CompiledPlayback,
-  candidate : @session.BoundScore[PatternScheduler],
+  stop : Int64,
+  catalog : @sound.Catalog,
+  solo : @read.Solo?,
 ) -> Unit {
-  let m = candidate
-  @session.restart(candidate)
-  self.end = @session.ending(m)
-  self.catalog = @session.catalog(m)
-}
-
-///|
-fn CompiledPlayback::replace(
-  self : CompiledPlayback,
-  change : @read.ScoreMatch,
-  candidate : @session.BoundScore[PatternScheduler],
-) -> Bool {
-  guard @session.replace(candidate, change) else { return false }
-  let next = candidate
-  self.end = @session.ending(next)
-  self.catalog = @session.catalog(next)
-  true
+  self.stop = stop
+  self.catalog = catalog
+  self.solo = solo
 }
 
 ///|
@@ -133,8 +121,8 @@ fn CompiledPlayback::reserved(
 ///|
 /// Count readers by image identity. The accepted score itself belongs to
 /// the Player even while Ready or Ended. Query scratch owns no image between blocks.
-pub fn reader_count(input : @port.Candidate[PatternScheduler]) -> Int32 {
-  let material = input.0
+pub fn reader_count(input : ExecutableScore) -> Int32 {
+  let material = input.source
   let c = @session.owner(material).compiled
   let mut count = 0
   for slots in c.voices {
@@ -248,44 +236,6 @@ pub fn PatternScheduler::observe_dispatch(
   observer : ((Int64, Onset) -> Unit)?,
 ) -> Unit {
   self.compiled.observer = observer
-  guard observer is Some(report) else {
-    self.observe_onsets(None)
-    return
-  }
-  let row = Onset()
-  let scratch = Array::make(row.bindings.length(), 0.0)
-  self.observe_onsets(
-    Some((sample, event) => {
-      let origin = event.origin()
-      row.epoch = origin.atom().epoch().serial()
-      row.atom = origin.atom().serial()
-      row.frame = match event.source_frame() {
-        Some(frame) => frame.serial()
-        None => 0L
-      }
-      row.position = event.source_start()
-      row.sample = None
-      match event.event().value.sound {
-        Hit(d) => {
-          row.drum = d
-          row.pitch = @double.not_a_number
-        }
-        Note(v, pitch~) => {
-          row.instrument = v
-          row.pitch = pitch
-        }
-        Play(s, pitch~) => {
-          row.sample = Some(s)
-          row.pitch = pitch
-        }
-      }
-      row.count = origin.write_binding_serials(scratch, 0, @read.DEPTH_LIMIT)
-      for i in 0..<(3 * row.count) {
-        row.bindings[i] = scratch[i].to_int64()
-      }
-      report(sample, row)
-    }),
-  )
 }
 
 ///|

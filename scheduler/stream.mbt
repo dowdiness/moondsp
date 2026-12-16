@@ -19,7 +19,12 @@ pub fn Stream::Stream(
     voices += pool.length()
   }
   guard voices <= 128 else { abort("voice profile exceeds score arena") }
-  { owner, arena: @session.arena(read), tempo: owner.tempo(), stop: -1L, }
+  {
+    owner,
+    arena: @session.arena(read),
+    tempo: owner.tempo(),
+    stop: @read.OPEN_END,
+  }
 }
 
 ///|
@@ -71,8 +76,8 @@ pub fn Stream::select(
   }
   let tempo = @read.tempo(p)
   guard @read.fits_tempo(p, tempo) else { return RepeatShorterThanBlock }
-  let stop = @session.stop_tick(p, self.owner.clock)
-  if stop == -2L {
+  let stop = @read.stop_tick(p, self.owner.clock)
+  if stop == @read.END_OUT_OF_RANGE {
     return SongEndOutOfRange
   }
   if c.reserved(p, continuing) > @read.READ_LIMIT.to_int64() {
@@ -99,17 +104,12 @@ pub fn Stream::install(
     @session.continue_selected(self.arena, s.compiled.run)
     s.retime(self.tempo)
   }
-  s.compiled.stop = self.stop
-  s.compiled.catalog = catalog
+  s.compiled.install(self.stop, catalog, None)
 }
 
 ///|
 pub fn Stream::capture_end(self : Stream, end : EndPosition) -> Bool {
-  let clock = self.owner.clock
-  guard self.stop >= 0L && clock.tick() >= self.stop else { return false }
-  end.sample = sample_at_tick(clock, self.stop)
-  end.cycle = @session.end_cycle(@session.selection(self.arena))
-  true
+  end.capture(self.owner.clock, self.stop, @session.selection(self.arena))
 }
 
 ///|

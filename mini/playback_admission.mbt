@@ -160,21 +160,13 @@ fn block_excess(
 const PLAYBACK_OCCURRENCE_LIMIT : Int32 = 128
 
 ///|
-/// A source the player it was admitted for can afford. Only
-/// `PlaySource::admit` makes one.
-priv struct AdmittedSource {
-  source : PlaySource
-  playable : Playable
-}
-
-///|
 /// This source, admitted for blocks `window` long, or why one query of such a
 /// block could cost more than playback affords. Each document is costed as
 /// `pattern` lowers it, before it is lowered.
 fn PlaySource::admit(
   self : PlaySource,
   window : @pattern.QueryWindow,
-) -> AdmittedSource raise SourceProblem {
+) -> Unit raise SourceProblem {
   let width = window.span().to_double()
   match self.body {
     Pattern(doc) =>
@@ -185,34 +177,14 @@ fn PlaySource::admit(
     Arrangement(song, repeating) =>
       admit_arrangement(
         song,
-        self.outline,
+        self.info.outline,
         self.layers,
         repeating,
         window.span(),
       )
   }
-  let material : AdmittedMaterial = match self.lower() {
-    Pattern(snapshot) => {
-      guard snapshot.looping() is Some(looping) else {
-        raise OverLimit(EntryPeriod)
-      }
-      Loop(looping)
-    }
-    Song(song, repeat) => Song(song, repeat)
-  }
-  {
-    source: self,
-    playable: {
-      catalog: self.catalog,
-      material,
-      bpm: self.bpm(),
-      delay: self.delay(),
-      master: self.master(),
-      window,
-      outline: self.outline,
-      solo_sources: self.solo_sources,
-      warnings: self.warnings,
-    },
+  if self.lower() is Pattern(snapshot) && snapshot.looping() is None {
+    raise OverLimit(EntryPeriod)
   }
 }
 

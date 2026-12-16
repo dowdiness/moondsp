@@ -67,7 +67,7 @@ pub(all) suberror RenderFailure {
   InvalidRecording(@sound.Sample, String)
   UnloadableBank(@sounds.SampleRefused)
   Unplayable(@player.FaultReason)
-  UncuedSolo(String, @player.AdmissionError)
+  UncuedSolo(String)
   TooLong
   TooManyOnsets(Int32)
   InvalidOnset(Int32)
@@ -91,7 +91,7 @@ pub impl Show for RenderFailure with fn to_string(self) {
       "cannot use sample '\{sample.name()}': \{error}"
     UnloadableBank(error) => "cannot load the samples: \{error}"
     Unplayable(error) => error.message()
-    UncuedSolo(name, error) => "cannot cue solo '\{name}': \{error.message()}"
+    UncuedSolo(name) => "solo '\{name}' is outside the compiled score"
     TooLong => "the render is longer than one array of samples holds"
     TooManyOnsets(limit) => "event export exceeds \{limit} onsets in one block"
     InvalidOnset(seq) =>
@@ -181,16 +181,15 @@ fn OfflineRender::OfflineRender(
   tail~ : Tail,
   layers~ : Bool = false,
 ) -> OfflineRender raise RenderFailure {
-  let { player, cue, playable, .. } = accepted
+  let { player, cue, .. } = accepted
   let score = cue.score()
   let rate = @transport.SampleRate(RATE.to_double()) catch {
     _ => abort("invalid offline sample rate: \{RATE} Hz")
   }
   let spec = @plan.RenderSpec(
-    playable,
+    score.info,
     score.tempo(),
     rate,
-    score.end(),
     cycles?,
     tail~,
     layers~,

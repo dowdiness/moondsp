@@ -338,13 +338,13 @@ test "prop: distinct releasing scores put a replacement one read either side of 
         gains[j] += 1
       }
       let p = test_player()
-      let images : Array[@local.Score] = []
+      let images : Array[@scheduler.ExecutableScore] = []
       for i, count in gains {
         let text = "bpm(1000);note(\"\{48+i}\")" +
           Array::make(count, ".gain(saw)").join("") +
           ".release(2).fast(90)"
         let cue = tracked(p, text)
-        guard cue.score().source is Admitted(m) else { fail("missing score") }
+        let m = cue.playback
         images.push(m)
         if i == 0 {
           ignore(cue.start())
@@ -354,7 +354,7 @@ test "prop: distinct releasing scores put a replacement one read either side of 
         render_blocks(p, 1)
       }
       for image in images {
-        assert_eq(@local.reader_count(image), 1)
+        assert_eq(@scheduler.reader_count(image), 1)
       }
       if seed.2 {
         p.pause()
@@ -387,7 +387,7 @@ test "prop: distinct releasing scores put a replacement one read either side of 
         }
       }
       for image in images {
-        assert_eq(@local.reader_count(image), if seed.3 { 0 } else { 1 })
+        assert_eq(@scheduler.reader_count(image), if seed.3 { 0 } else { 1 })
       }
       render_blocks(p, 2)
       true
@@ -400,7 +400,7 @@ test "prop: distinct releasing scores put a replacement one read either side of 
 ///|
 test "each voice pins only its own generation through release, replacement and steal" {
   let p = test_player()
-  let images : Array[@local.Score] = []
+  let images : Array[@scheduler.ExecutableScore] = []
   // One onset per cycle, a release longer than the 12-voice pool turnover.
   for i in 0..<24 {
     let gain = if i < 12 { "saw" } else { "0.75" }
@@ -408,9 +408,7 @@ test "each voice pins only its own generation through release, replacement and s
       p,
       "bpm(1000);note(\"\{48+i}\").gain(\{gain}).release(10)",
     )
-    guard score.score().source is Admitted(m) else {
-      fail("expected compiled score")
-    }
+    let m = score.playback
     images.push(m)
     let cue = score
     if i == 0 {
@@ -418,11 +416,11 @@ test "each voice pins only its own generation through release, replacement and s
     } else {
       cue.replace()
     }
-    assert_eq(@local.reader_count(m), 0)
+    assert_eq(@scheduler.reader_count(m), 0)
     render_blocks(p, 90)
     let mut dynamic = 0
     for j, image in images {
-      let count = @local.reader_count(image)
+      let count = @scheduler.reader_count(image)
       assert_true(count == 0 || (j < 12 && count == 1))
       dynamic += count
     }
@@ -435,21 +433,19 @@ test "a last fractional onset survives Ended and replacement but not restart" {
   let p = test_player()
   let source = "song(bpm(1000),section(\"a\",11/90,note(\"60*131\").gain(sine).release(10)),part(\"a1\",\"a\"))"
   let score = tracked(p, source)
-  guard score.score().source is Admitted(m) else {
-    fail("expected compiled score")
-  }
+  let m = score.playback
   let mut delivered = 0
   p.observe_onsets(Some((at, _) => if at == 1408L { delivered += 1 }))
   ignore(score.start())
   render_blocks(p, 11)
   assert_eq(p.state(), Ended)
-  assert_eq(@local.reader_count(m), 13)
+  assert_eq(@scheduler.reader_count(m), 13)
   let next = tracked(p, "note(\"72\")")
   next.replace()
-  assert_eq(@local.reader_count(m), 13)
+  assert_eq(@scheduler.reader_count(m), 13)
   render_blocks(p, 2)
   assert_eq(delivered, 1)
-  assert_eq(@local.reader_count(m), 12)
+  assert_eq(@scheduler.reader_count(m), 12)
   p.play()
-  assert_eq(@local.reader_count(m), 0)
+  assert_eq(@scheduler.reader_count(m), 0)
 }

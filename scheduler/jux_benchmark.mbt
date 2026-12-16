@@ -48,11 +48,11 @@ fn bench_pool(
 fn bench_scheduler(
   ctx : @moondsp.DspContext,
   pool : @moondsp.VoicePool[@control.Control],
-) -> PatternScheduler raise {
+) -> OfflineRenderer raise {
   let pools = VoicePools()
   let only = pools.add(pool)
   let tempo = @transport.Tempo(120.0)
-  PatternScheduler(tempo~, ctx~, pools~, route=_ => only)
+  OfflineRenderer(tempo~, ctx~, pools~, route=_ => only)
 }
 
 ///|
@@ -80,13 +80,13 @@ fn bench_jux_doc(
 }
 
 ///|
-fn bench_seed_jux_voices(scheduler : PatternScheduler) -> Unit {
+fn bench_seed_jux_voices(scheduler : OfflineRenderer) -> Unit {
   let snapshot = try! bench_jux_doc("bench:seed").lower()
   scheduler.queue_playback_snapshot(
     PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
   )
   let output = @moondsp.StereoBuffer::filled(BENCH_BLOCK_SIZE)
-  ignore(scheduler.process(output=output.mut_view()))
+  ignore(scheduler.render(output=output.mut_view()))
 }
 
 ///|
@@ -100,7 +100,7 @@ test "bench/jux/scheduler_render" (b : @bench.T) {
   )
   let output = @moondsp.StereoBuffer::filled(BENCH_BLOCK_SIZE)
   b.bench(name="render_block_8_jux_events", fn() {
-    ignore(scheduler.process(output=output.mut_view()))
+    ignore(scheduler.render(output=output.mut_view()))
     b.keep(pool.active_voice_count())
     b.keep(output)
   })
@@ -132,7 +132,7 @@ test "bench/jux/render_block" (b : @bench.T) {
   )
   let output = @moondsp.StereoBuffer::filled(BENCH_BLOCK_SIZE)
   b.bench(name="render_block_jux_rev", fn() {
-    ignore(scheduler.process(output=output.mut_view()))
+    ignore(scheduler.render(output=output.mut_view()))
     b.keep(output)
   })
 }
@@ -159,22 +159,22 @@ test "bench/entries/prepared_playback" (b : @bench.T) {
   scheduler.queue_playback_snapshot(
     PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
   )
-  ignore(scheduler.process(output=output.mut_view()))
+  ignore(scheduler.render(output=output.mut_view()))
   b.bench(name="prepared_two_materials_render", fn() {
-    ignore(scheduler.process(output=output.mut_view()))
+    ignore(scheduler.render(output=output.mut_view()))
     b.keep(output)
   })
   b.bench(name="prepared_two_materials_accept_and_render", fn() {
     scheduler.queue_playback_snapshot(
       PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
     )
-    ignore(scheduler.process(output=output.mut_view()))
+    ignore(scheduler.render(output=output.mut_view()))
     b.keep(output)
   })
   let reverb_send = @moondsp.StereoBuffer::filled(BENCH_BLOCK_SIZE)
   b.bench(name="prepared_two_materials_render_with_send", fn() {
     ignore(
-      scheduler.process(
+      scheduler.render(
         output=output.mut_view(),
         reverb_send=reverb_send.mut_view(),
       ),

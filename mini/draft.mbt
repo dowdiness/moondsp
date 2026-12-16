@@ -565,67 +565,6 @@ pub(all) enum CompiledMaterial {
 }
 
 ///|
-/// What an admitted input plays: a pattern looping forever, or a song of
-/// tracked sections and whether it repeats.
-pub enum AdmittedMaterial {
-  Loop(@pattern.LoopingPattern[@score.ScoreEvent, @pattern.EventOrigin])
-  Song(@song.Song[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]], Bool)
-}
-
-///|
-/// Material a player querying at most `window` per block can afford, the
-/// tempo its source declares, and the outline of its song parts.
-pub struct Playable {
-  catalog : @sound.Catalog
-  priv material : AdmittedMaterial
-  priv bpm : Double
-  priv delay : DelayConfig
-  priv master : MasterConfig
-  priv window : @pattern.QueryWindow
-  priv outline : Array[PartOutline]
-  priv solo_sources : SoloSources?
-  priv warnings : Array[SourceWarning]
-}
-
-///|
-pub fn Playable::material(self : Playable) -> AdmittedMaterial {
-  self.material
-}
-
-///|
-pub fn Playable::bpm(self : Playable) -> Double {
-  self.bpm
-}
-
-///|
-pub fn Playable::delay(self : Playable) -> DelayConfig {
-  self.delay
-}
-
-///|
-pub fn Playable::master(self : Playable) -> MasterConfig {
-  self.master
-}
-
-///|
-pub fn Playable::window(self : Playable) -> @pattern.QueryWindow {
-  self.window
-}
-
-///|
-/// A song's authored parts in declaration order, followed by generated fills.
-/// A pattern has none.
-pub fn Playable::outline(self : Playable) -> Array[PartOutline] {
-  self.outline
-}
-
-///|
-/// Advisory notices found while reading the score, in source order.
-pub fn Playable::warnings(self : Playable) -> Array[SourceWarning] {
-  self.warnings.copy()
-}
-
-///|
 /// Lower this frozen input without asking what a player could afford, for
 /// callers that inspect its material instead of playing it.
 pub fn PlaybackInput::lower(
@@ -705,7 +644,7 @@ priv enum DraftVerdict {
   /// It parses, but the player cannot afford it.
   TooCostly(PlaySource, DraftDiagnostic)
   /// It parses and the player can afford it.
-  Affordable(AdmittedSource)
+  Affordable(PlaySource)
 }
 
 ///|
@@ -732,7 +671,7 @@ fn DraftAnalysis::parse(self : DraftAnalysis) -> DraftParse {
   match self {
     Unchecked(parse) => parse
     Checked(_, Unparsable(diagnostic)) => Unparsable(diagnostic)
-    Checked(_, TooCostly(source, _)) | Checked(_, Affordable({ source, .. })) =>
+    Checked(_, TooCostly(source, _)) | Checked(_, Affordable(source)) =>
       Parsed(source)
   }
 }
@@ -810,7 +749,7 @@ fn draft_verdict(
       try source.admit(window) catch {
         problem => TooCostly(source, DraftDiagnostic(at, problem))
       } noraise {
-        admitted => Affordable(admitted)
+        _ => Affordable(source)
       }
   }
 }
@@ -867,24 +806,24 @@ pub fn Draft::state(self : Draft) -> DraftState {
 /// the text does not parse.
 pub fn Draft::warnings(self : Draft) -> Array[SourceWarning] {
   match self.analysis.parse() {
-    Parsed(source) => source.warnings.copy()
+    Parsed(source) => source.info.warnings.copy()
     Unparsable(_) => []
   }
 }
 
 ///|
-/// From now on, also reject what a player querying at most `window` would
-/// refuse, and give what this text plays for that player. The text is checked
-/// again but keeps its version, as it is unchanged.
+/// Check the document's costs and entry periods for this query window.
+/// Future edits keep that window. Only compiling for a concrete player
+/// can verify its exact phase grid and voice bindings.
 pub fn Draft::check_playback_within(
   self : Draft,
   window : @pattern.QueryWindow,
-) -> Result[Playable, DraftDiagnostic] {
+) -> Result[ScoreInfo, DraftDiagnostic] {
   let verdict = draft_verdict(self.analysis.parse(), self.at, window)
   self.analysis = Checked(window, verdict)
   match verdict {
     Unparsable(diagnostic) | TooCostly(_, diagnostic) => Err(diagnostic)
-    Affordable({ playable, .. }) => Ok(playable)
+    Affordable(source) => Ok(source.info)
   }
 }
 

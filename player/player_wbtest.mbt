@@ -409,30 +409,11 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
 }
 
 ///|
-test "a score with no source text plays and reports no source" {
+test "a frozen input can start without an editor or retained draft" {
   let player = test_player()
-  let note = (name : String, pitch : Double) => {
-    let sound = @sound.Sound::Note(@sound.Instrument::default(), pitch~)
-    @pattern.PatternDoc::atom(
-      id=@identity.PatternNodeId::from_string(name),
-      value=@score.ScoreEvent(sound),
-      content=sound.content(),
-    )
-  }
-  let doc = @pattern.PatternDoc::sequence(
-    id=@identity.PatternNodeId::from_string("generated"),
-    docs=[note("generated:60", 60.0), note("generated:67", 67.0)],
-  )
-  ignore(
-    player
-    .cue(
-      Content::pattern(
-        doc.lower().looping().unwrap(),
-        tempo=@transport.Tempo(120.0),
-      ),
-    )
-    .start(),
-  )
+  let input = @mini.PlaybackInput::text("bpm(120);note(\"60 67\")")
+  let cue = player.compile(input)
+  ignore(cue.start())
   assert_eq(player.mode(), Some(Pattern))
   render_blocks(player, 1)
   assert_true(output_energy() > 0.01)
@@ -673,32 +654,29 @@ test "Sounds parses voice parameters and rejects invalid fields or non-positive 
 
 ///|
 /// RMS of the left channel from `from_ms` to `to_ms` of one sustained note
-/// at MIDI 60 with `controls`, on the test instrument. Mini cannot write
-/// `decay` or `sustain`, so the note is built as content.
+/// at MIDI 60 through a voice with the given envelope.
 fn sustained_note_rms(
-  controls : @pattern.ControlMap,
+  envelope : (Double, Double),
   from_ms~ : Double,
   to_ms~ : Double,
 ) -> Double raise {
-  let player = test_player()
-  let sound = @sound.Sound::Note(@sound.Instrument::default(), pitch=60.0)
-  let event : @score.ScoreEvent = { sound, controls, }
-  let doc = @pattern.PatternDoc::atom(
-    id=@identity.PatternNodeId::from_string("envelope"),
-    value=event,
-    content=sound.content(),
+  let sounds = Sounds(
+    drum=test_drum,
+    instrument=i => {
+      let voice = test_voice(i)
+      let shaped = { ..voice, decay: envelope.0, sustain: envelope.1, }
+      shaped.to_patch()
+    },
+    sampler=() => default_test_sampler.to_patch(),
   )
-  // At 30 BPM the note lasts the whole 8 s cycle.
-  ignore(
-    player
-    .cue(
-      Content::pattern(
-        doc.lower().looping().unwrap(),
-        tempo=@transport.Tempo(30.0),
-      ),
-    )
-    .start(),
+  let player = Player(
+    @moondsp.DspContext(
+      sample_rate=@moondsp.SampleRate(48000.0),
+      block_size=128,
+    ),
+    sounds,
   )
+  ignore(tracked(player, "bpm(30);note(\"60\")").start())
   let from = (from_ms * 48.0).to_int()
   let to = (to_ms * 48.0).to_int()
   let mut sum = 0.0
@@ -717,34 +695,19 @@ fn sustained_note_rms(
 
 ///|
 test "a note's sustain sets its level after the decay, and its decay how long it falls" {
-  let envelope = (decay : Double, sustain : Double) => {
-    @pattern.ControlMap::single(Decay, decay).set(Sustain, sustain)
-  }
   // Past a 20 ms decay, the level follows the sustain.
-  let quiet = sustained_note_rms(
-    envelope(0.02, 0.2),
-    from_ms=300.0,
-    to_ms=500.0,
-  )
-  let loud = sustained_note_rms(envelope(0.02, 0.8), from_ms=300.0, to_ms=500.0)
+  let quiet = sustained_note_rms((0.02, 0.2), from_ms=300.0, to_ms=500.0)
+  let loud = sustained_note_rms((0.02, 0.8), from_ms=300.0, to_ms=500.0)
   assert_true(quiet > 0.0)
   assert_true(loud / quiet > 3.5 && loud / quiet < 4.5)
   // 100-200 ms in, a 400 ms decay is still falling from the peak, while a
   // 20 ms decay has reached the same sustain.
-  let fast = sustained_note_rms(envelope(0.02, 0.2), from_ms=100.0, to_ms=200.0)
-  let slow = sustained_note_rms(envelope(0.4, 0.2), from_ms=100.0, to_ms=200.0)
+  let fast = sustained_note_rms((0.02, 0.2), from_ms=100.0, to_ms=200.0)
+  let slow = sustained_note_rms((0.4, 0.2), from_ms=100.0, to_ms=200.0)
   assert_true(slow > fast * 2.0)
   // Once both decays end, both notes sit at the sustain.
-  let fast_after = sustained_note_rms(
-    envelope(0.02, 0.2),
-    from_ms=600.0,
-    to_ms=800.0,
-  )
-  let slow_after = sustained_note_rms(
-    envelope(0.4, 0.2),
-    from_ms=600.0,
-    to_ms=800.0,
-  )
+  let fast_after = sustained_note_rms((0.02, 0.2), from_ms=600.0, to_ms=800.0)
+  let slow_after = sustained_note_rms((0.4, 0.2), from_ms=600.0, to_ms=800.0)
   assert_true((slow_after / fast_after - 1.0).abs() < 0.02)
 }
 
@@ -1501,4 +1464,23 @@ fn map_control_value(
     Some(v) => @moondsp.ControlValue(v)
     None => @moondsp.ControlValue::absent()
   }
+}
+
+///|
+test "unsafe time growth cannot reach a playing session" {
+  let p = test_player()
+  let mut hits = 0
+  p.observe_onsets(Some((_, _) => hits += 1))
+  ignore(tracked(p, "note(\"60\")").start())
+  assert_eq(p.process(), None)
+  assert_eq(hits, 1)
+  let input = @mini.PlaybackInput::text(
+    "stack(note(\"60\"),note(\"62\").fast(0.9999997).fast(2))",
+  )
+  let result = Ok(p.compile(input)) catch { e => Err(e) }
+  assert_true(result is Err(Source(OverLimit(_))))
+  assert_eq(p.state(), Playing)
+  assert_eq(p.process(), None)
+  assert_eq(p.sample_position(), 256.0)
+  assert_eq(hits, 1)
 }

@@ -4,10 +4,7 @@ package "dowdiness/moondsp/cli/render/internal/plan"
 import {
   "dowdiness/moondsp/cli/render/limits",
   "dowdiness/moondsp/mini",
-  "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/render",
-  "dowdiness/moondsp/score",
-  "dowdiness/moondsp/song",
   "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
   "moonbitlang/core/debug",
@@ -23,11 +20,6 @@ pub(all) suberror BoundsError {
 }
 
 // Types and methods
-pub struct CompletePartRun {
-  run : PartRun
-  occurrence : @song.SectionOccurrence[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]]
-}
-
 #derive(Eq, @debug.Debug)
 pub struct FrameWindow {
   start : Int32
@@ -44,7 +36,6 @@ pub struct PartRun {
 }
 
 pub struct RenderSpec {
-  material : @mini.AdmittedMaterial
   tempo : @transport.Tempo
   frames : @render.Frames
   repeats : Bool
@@ -52,8 +43,8 @@ pub struct RenderSpec {
   solos : ArrayView[@mini.Solo]
   // private fields
 }
-pub fn RenderSpec::RenderSpec(@mini.Playable, @transport.Tempo, @transport.SampleRate, @time.Rational?, cycles? : @limits.Cycles, tail~ : @limits.Tail, layers~ : Bool) -> Self raise BoundsError
-pub fn RenderSpec::silence_checks_for(Self, @mini.Solo) -> Iter[CompletePartRun]
+pub fn RenderSpec::RenderSpec(@mini.ScoreInfo, @transport.Tempo, @transport.SampleRate, cycles? : @limits.Cycles, tail~ : @limits.Tail, layers~ : Bool) -> Self raise BoundsError
+pub fn RenderSpec::silence_checks_for(Self, @mini.Solo) -> Iter[PartRun]
 
 // Type aliases
 

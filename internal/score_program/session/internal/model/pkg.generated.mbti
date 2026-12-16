@@ -6,7 +6,6 @@ import {
   "dowdiness/moondsp/internal/score_program/internal/core",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/score/sound",
-  "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
 }
 
@@ -28,10 +27,6 @@ pub fn create(@transport.Clock, @transport.BlockFrames, FixedArray[FixedArray[@c
 pub fn[T] destination(T, Session) -> Destination[T]
 
 pub fn detach(Session) -> Unit
-
-pub fn end_cycle(@core.Program) -> Double
-
-pub fn[T] ending(BoundScore[T]) -> @time.Rational?
 
 pub fn incoming(@core.Arena, Int32) -> @core.Program
 
@@ -59,11 +54,7 @@ pub fn selection(@core.Arena) -> @core.Program
 
 pub fn setting(@core.Arena, Int32) -> Double
 
-pub fn[T] song(BoundScore[T]) -> Bool
-
 pub fn stage_entries(@core.Arena, @core.Performance) -> Bool
-
-pub fn stop_tick(@core.Program, @transport.Clock) -> Int64
 
 // Errors
 
@@ -73,8 +64,6 @@ pub struct BoundScore[T] {
   catalog : @sound.Catalog
   // private fields
 }
-pub fn[T] BoundScore::finite_end(Self[T]) -> @time.Rational?
-pub fn[T] BoundScore::is_song(Self[T]) -> Bool
 
 type Destination[T]
 

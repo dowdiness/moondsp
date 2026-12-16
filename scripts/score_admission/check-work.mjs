@@ -76,12 +76,12 @@ pub fn[K] VoicePool::holds(self : VoicePool[K], source : FollowSource[K]) -> Boo
   }
   hook('scheduler/compiled_render', '@read.bind_follower(row.binding, q, i, keys)',
     'self.check_detached(row)\n  @read.bind_follower(row.binding, q, i, keys)');
-  hook('scheduler/transport_facade', 'self.silence_all_voices()\n  self.compiled.reset()',
+  hook('scheduler/transport_facade', 'self.mix.silence()\n  self.compiled.reset()',
     `if reverse_reset() {
     self.compiled.reset()
-    self.silence_all_voices()
+    self.mix.silence()
   } else {
-    self.silence_all_voices()
+    self.mix.silence()
     self.compiled.reset()
   }`);
   writeFileSync(join(root, 'scheduler/probe.mbt'), `
@@ -105,13 +105,13 @@ fn end_block(fresh : Int, carry : Int, reads : Int) -> Unit = "work" "end"
     for i, pool in self.reservations {
       reserve(i, @read.reserved_work(pool))`);
   hook('scheduler/stream', '@session.select_grant(self.arena)', '@session.select_grant(self.arena)\n  selected()');
-  hook('scheduler/stream', 's.compiled.stop = self.stop', 'installed(restart)\n  s.compiled.stop = self.stop');
+  hook('scheduler/stream', 's.compiled.install(self.stop, catalog, None)', 'installed(restart)\n  s.compiled.install(self.stop, catalog, None)');
   const render = 'scheduler/compiled_render';
   hook(render, 'let row = c.rows[index]', 'dispatch_attempt()\n  let row = c.rows[index]');
-  hook(render, `for pool in self.pools {
+  hook(render, `for pool in self.mix.pools {
     pool.update_follows(self.clock.tick(), self.clock.ticks_per_cycle())
   }`, `begin_block(c.carried)
-  for i, pool in self.pools {
+  for i, pool in self.mix.pools {
     let before = @read.visits(c.bus)
     pool.update_follows(self.clock.tick(), self.clock.ticks_per_cycle())
     followers(i, @read.visits(c.bus) - before)

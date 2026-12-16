@@ -32,7 +32,6 @@ pub fn UnsupportedFormat::message(Self) -> String
 pub struct AcceptedScore {
   player : @player.Player
   cue : @player.Cue
-  playable : @mini.Playable
   warnings : Array[Warning]
 }
 

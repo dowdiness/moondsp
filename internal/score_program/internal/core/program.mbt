@@ -125,3 +125,36 @@ pub fn material(p : Program, i : Int32) -> Material {
   load_bounds(m, p)
   m
 }
+
+///|
+/// Non-negative ticks exhaust the transport domain. Keep the non-tick
+/// cases in the same scalar so the worklet can select without allocation.
+pub const OPEN_END : Int64 = -1L
+
+///|
+pub const END_OUT_OF_RANGE : Int64 = -2L
+
+///|
+pub fn stop_tick(p : Program, clock : @transport.Clock) -> Int64 {
+  if p.ticks != clock.ticks_per_cycle() {
+    abort("wrong score format")
+  }
+  if p.image[14] != 1 {
+    return OPEN_END
+  }
+  let tick = clock.endpoint_tick(
+    image_score_i64(p.image, p.table),
+    image_score_i64(p.image, p.table + 2),
+  )
+  if tick < 0L {
+    END_OUT_OF_RANGE
+  } else {
+    tick
+  }
+}
+
+///|
+pub fn end_cycle(p : Program) -> Double {
+  image_score_i64(p.image, p.table).to_double() /
+  image_score_i64(p.image, p.table + 2).to_double()
+}

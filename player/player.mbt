@@ -106,7 +106,7 @@ priv enum Session {
 
 ///|
 priv enum Choice {
-  Local(mut score~ : Score, mut playback~ : @scheduler.Playable)
+  Local(mut score~ : Score, mut playback~ : @scheduler.ExecutableScore)
   Shared(@scheduler.Stream)
 }
 
@@ -204,8 +204,6 @@ pub using @scheduler {type FitError, type Onset}
 #derive(Eq, Debug)
 pub suberror AdmissionError {
   Unfit(FitError)
-  /// The score has more materials than a player plays.
-  TooManyMaterials
   IncompatibleCatalog
 }
 
@@ -213,7 +211,6 @@ pub suberror AdmissionError {
 pub fn AdmissionError::message(self : AdmissionError) -> String {
   match self {
     Unfit(error) => error.message()
-    TooManyMaterials => "playback source exceeds 256 material entries"
     IncompatibleCatalog =>
       "score was compiled for a different sample catalog; compile it for this player"
   }
@@ -276,7 +273,7 @@ pub fn Player::query_window(self : Player) -> @pattern.QueryWindow {
 pub struct Cue {
   priv player : Player
   priv score : Score
-  priv playback : @scheduler.Playable
+  priv playback : @scheduler.ExecutableScore
 }
 
 ///|
@@ -330,7 +327,7 @@ pub fn Cue::start_skipping_leading_silence(
 fn Player::begin(
   self : Player,
   score : Score,
-  playback : @scheduler.Playable,
+  playback : @scheduler.ExecutableScore,
 ) -> Unit {
   @scheduler.start(playback)
   self.enter_playing(score, playback)
@@ -377,7 +374,7 @@ fn Player::apply_master_config(
 fn Player::select(
   self : Player,
   score : Score,
-  playback : @scheduler.Playable,
+  playback : @scheduler.ExecutableScore,
   phase : Phase,
 ) -> Unit {
   match self.session {
@@ -404,38 +401,13 @@ fn Player::reset_effects(self : Player) -> Unit {
 fn Player::enter_playing(
   self : Player,
   score : Score,
-  playback : @scheduler.Playable,
+  playback : @scheduler.ExecutableScore,
 ) -> Unit {
   self.reset_effects()
   self.apply_delay_config(score.delay())
   self.apply_master_config(score.master())
   self.select(score, playback, Playing)
 }
-
-///|
-pub fn Player::cue(
-  self : Player,
-  content : Content,
-) -> Cue raise AdmissionError {
-  let playback = @scheduler.Playable(
-    self.scheduler,
-    content.snapshot,
-    content.tempo,
-    material_limit=PLAYBACK_MATERIAL_LIMIT,
-  ) catch {
-    Unfit(error) => raise AdmissionError::Unfit(error)
-    MaterialLimit => raise TooManyMaterials
-  }
-  let score : Score = {
-    tempo: content.tempo,
-    delay: @mini.DelayConfig::default(),
-    master: @mini.MasterConfig::default(),
-    source: CallerAnswers(content.snapshot),
-  }
-  { player: self, score, playback, }
-}
-
-///|
 
 ///|
 /// Make this cue the player's score without starting or rewinding the
@@ -453,12 +425,7 @@ pub fn Cue::replace(self : Cue) -> Unit raise ReplaceError {
     Fault(reason) => raise Faulted(reason)
   }
   if phase.continues_on_replace() {
-    try {
-      match score.source {
-        Admitted(_) => @local.replace(self.playback)
-        CallerAnswers(_) => @scheduler.replace(self.playback)
-      }
-    } catch {
+    @local.replace(self.playback) catch {
       ArrangementChanged => raise RestartRequired
       EvaluationLimit => raise ReplaceError::EvaluationLimit
     }
@@ -507,7 +474,7 @@ pub fn Player::transport(self : Player, playing~ : Bool) -> PlayError? {
 /// Render the next block into the player's output. Empty, Ready and Paused
 /// render silence without advancing. A Playing
 /// finite song becomes Ended at its end; Ended keeps rendering its tails. A
-/// scheduler transport error silences the block, kills every voice and
+/// transport range failure silences the block, kills every voice and
 /// leaves the player in Fault. `None` is the rendered block.
 pub fn Player::process(self : Player) -> FaultReason? {
   let size = self.context.block_size()
@@ -520,14 +487,17 @@ pub fn Player::process(self : Player) -> FaultReason? {
     Fault(reason) => return Some(reason)
     Selected(phase=Playing | Ended, ..) => ()
   }
-  if self.scheduler.process(
+  match
+    self.scheduler.process(
       output=self.output.mut_view(end=size),
       reverb_send=self.reverb_send.mut_view(end=size),
       delay_send=self.delay_send.mut_view(end=size),
-    )
-    is Exhausted {
-    self.session = Fault(TransportExhausted)
-    return Some(TransportExhausted)
+    ) {
+    Completed => ()
+    Exhausted => {
+      self.session = Fault(TransportExhausted)
+      return Some(TransportExhausted)
+    }
   }
   self.reverb.process(
     input=self.reverb_send.view(end=size),
@@ -558,7 +528,7 @@ pub fn Player::process(self : Player) -> FaultReason? {
     @moondsp.sanitize_buffer(right.mut_view(end=size))
   if self.session is (Selected(phase=Playing, ..) as run) {
     let ended = match run.choice {
-      Local(playback~, ..) => playback.music.capture_end(self.end)
+      Local(playback~, ..) => playback.capture_end(self.end)
       Shared(stream) => stream.capture_end(self.end)
     }
     if ended {

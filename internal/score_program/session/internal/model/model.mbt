@@ -23,8 +23,6 @@ pub using @core {
   mark_reader,
   next_grant,
   setting,
-  stop_tick,
-  end_cycle,
 }
 
 ///|
@@ -118,16 +116,6 @@ pub fn[T] owner(c : BoundScore[T]) -> T {
 }
 
 ///|
-pub fn[T] BoundScore::finite_end(self : BoundScore[T]) -> @time.Rational? {
-  @core.finite_end(self.program)
-}
-
-///|
-pub fn[T] BoundScore::is_song(self : BoundScore[T]) -> Bool {
-  @core.is_song(self.program)
-}
-
-///|
 pub fn[T] program(c : BoundScore[T]) -> @core.Program {
   c.program
 }
@@ -135,14 +123,4 @@ pub fn[T] program(c : BoundScore[T]) -> @core.Program {
 ///|
 pub fn[T] catalog(c : BoundScore[T]) -> @sound.Catalog {
   c.catalog
-}
-
-///|
-pub fn[T] song(c : BoundScore[T]) -> Bool {
-  c.is_song()
-}
-
-///|
-pub fn[T] ending(c : BoundScore[T]) -> @time.Rational? {
-  c.finite_end()
 }

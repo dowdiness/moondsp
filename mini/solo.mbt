@@ -17,9 +17,25 @@ priv struct SoloSources {
 /// descendants wherever that name is used, but not siblings at the use sites.
 /// The unnamed solo plays only events outside all named definitions.
 pub struct Solo {
-  name : String?
-  selection : @pattern.OriginSelection
+  priv definition : LiveDefinition?
+  priv score : ScoreInfo
   priv uses : Map[String?, Bool]
+}
+
+///|
+pub fn Solo::name(self : Solo) -> String? {
+  self.definition.map(definition => definition.name)
+}
+
+///|
+pub fn Solo::definition(self : Solo) -> @identity.DefinitionId? {
+  self.definition.map(definition => definition.id)
+}
+
+///|
+/// A selection belongs to one resolved score, including inline sounds.
+pub fn Solo::belongs_to(self : Solo, score : ScoreInfo) -> Bool {
+  physical_equal(self.score, score)
 }
 
 ///|
@@ -32,7 +48,7 @@ pub fn Solo::used_in(self : Solo, section? : String) -> Bool {
 ///|
 /// Solos for the `let` definitions used by the prepared score, in source order,
 /// then the unnamed solo if the score also contains inline sounds.
-pub fn Playable::solos(self : Playable) -> Array[Solo] {
+pub fn ScoreInfo::solos(self : ScoreInfo) -> Array[Solo] {
   guard self.solo_sources is Some(sources) else { return [] }
   let uses : Map[String, Map[String?, Bool]] = Map([])
   let inline_uses : Map[String?, Bool] = Map([])
@@ -66,15 +82,11 @@ pub fn Playable::solos(self : Playable) -> Array[Solo] {
   let solos : Array[Solo] = []
   for definition in sources.definitions {
     if uses.get(definition.name) is Some(used) {
-      solos.push({
-        name: Some(definition.name),
-        selection: Definition(definition.id),
-        uses: used,
-      })
+      solos.push({ score: self, definition: Some(definition), uses: used, })
     }
   }
   if !solos.is_empty() && !inline_uses.is_empty() {
-    solos.push({ name: None, selection: Inline, uses: inline_uses, })
+    solos.push({ score: self, definition: None, uses: inline_uses, })
   }
   solos
 }

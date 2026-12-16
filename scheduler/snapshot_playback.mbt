@@ -2,8 +2,8 @@
 /// Stage the next prepared playback snapshot. Pattern and song snapshots use
 /// the same pending slot; if several edits arrive before the next audio block,
 /// only the latest successfully prepared snapshot commits.
-pub fn PatternScheduler::queue_playback_snapshot(
-  self : PatternScheduler,
+pub fn OfflineRenderer::queue_playback_snapshot(
+  self : OfflineRenderer,
   snapshot : PlaybackSnapshot,
 ) -> Unit {
   self.playback_state.queue(snapshot.raw)
@@ -12,8 +12,8 @@ pub fn PatternScheduler::queue_playback_snapshot(
 ///|
 /// Accept at the next unrendered sample without advancing the clock. Owners
 /// call this between blocks, including while the performance is paused.
-pub fn PatternScheduler::accept_playback_snapshot(
-  self : PatternScheduler,
+pub fn OfflineRenderer::accept_playback_snapshot(
+  self : OfflineRenderer,
   snapshot : PlaybackSnapshot,
 ) -> Unit {
   self.queue_playback_snapshot(snapshot)

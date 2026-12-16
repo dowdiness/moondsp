@@ -1,4 +1,20 @@
 ///|
+/// The realtime path observes already compiled bindings.
+pub fn PatternScheduler::observe_signals(
+  self : PatternScheduler,
+  observer : ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?,
+) -> Unit {
+  self.signal_observer = observer
+  if observer is None {
+    for slots in self.compiled.voices {
+      for row in slots {
+        row.observing = false
+      }
+    }
+  }
+}
+
+///|
 /// The voices that follow authored signals, one entry per voice slot of every
 /// pool, so it never fills. A note that follows a signal takes its voice's
 /// slot at dispatch with its controls, which name each signal's source and
@@ -41,8 +57,8 @@ fn FollowingVoices::forget_all(self : FollowingVoices) -> Unit {
 /// Report each tracked onset to `observer` from now on: the sample it sounds
 /// at and its event. `None` stops. The observer runs on the render path and
 /// must not allocate.
-pub fn PatternScheduler::observe_onsets(
-  self : PatternScheduler,
+pub fn OfflineRenderer::observe_onsets(
+  self : OfflineRenderer,
   observer : ((Int64, @pattern.EventWithOrigin[@score.ScoreEvent]) -> Unit)?,
 ) -> Unit {
   self.onset_observer = observer
@@ -55,26 +71,21 @@ pub fn PatternScheduler::observe_onsets(
 /// the voice's note, and the value. Voices whose notes started before this
 /// call are not followed. `None` stops and forgets the voices followed. The
 /// observer runs on the render path and must not allocate.
-pub fn PatternScheduler::observe_signals(
-  self : PatternScheduler,
+pub fn OfflineRenderer::observe_signals(
+  self : OfflineRenderer,
   observer : ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?,
 ) -> Unit {
   self.signal_observer = observer
   if observer is None {
     self.following.forget_all()
-    for slots in self.compiled.voices {
-      for row in slots {
-        row.observing = false
-      }
-    }
   }
 }
 
 ///|
 /// Follow the voice behind `handle`, in the pool `instrument`, when its note
 /// follows any signal.
-fn PatternScheduler::follow_voice(
-  self : PatternScheduler,
+fn OfflineRenderer::follow_voice(
+  self : OfflineRenderer,
   instrument : Int32,
   handle : @moondsp.VoiceHandle,
   controls : @pattern.Controls,
@@ -82,7 +93,7 @@ fn PatternScheduler::follow_voice(
   guard self.signal_observer is Some(_) else { return }
   let following = self.following
   let index = following.offsets[instrument] + handle.slot()
-  guard self.pools[instrument].followed_key(handle, 0) is Some(_) else {
+  guard self.mix.pools[instrument].followed_key(handle, 0) is Some(_) else {
     following.controls[index] = None
     return
   }
@@ -94,8 +105,8 @@ fn PatternScheduler::follow_voice(
 /// Report what each followed voice reads at the block that starts at
 /// playback time `num / den` and sample `sample`, and forget voices that no
 /// longer follow anything.
-fn PatternScheduler::observe_followed(
-  self : PatternScheduler,
+fn OfflineRenderer::observe_followed(
+  self : OfflineRenderer,
   num : Int64,
   den : Int64,
   sample : Int64,
@@ -103,7 +114,7 @@ fn PatternScheduler::observe_followed(
   guard self.signal_observer is Some(report) else { return }
   let following = self.following
   let cycle = num.to_double() / den.to_double()
-  for instrument, pool in self.pools {
+  for instrument, pool in self.mix.pools {
     let first = following.offsets[instrument]
     for index in first..<(first + pool.max_voices()) {
       guard following.controls[index] is Some(controls) else { continue }

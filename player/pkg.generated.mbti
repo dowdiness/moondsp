@@ -10,9 +10,7 @@ import {
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/scheduler",
-  "dowdiness/moondsp/score",
   "dowdiness/moondsp/score/sound",
-  "dowdiness/moondsp/song",
   "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
   "dowdiness/moondsp/voice",
@@ -26,7 +24,6 @@ pub fn shape_voice_chain(@graph.PatchBuilder[@control.Control], @graph.Signal[@c
 #derive(Eq, @debug.Debug)
 pub suberror AdmissionError {
   Unfit(@scheduler.FitError)
-  TooManyMaterials
   IncompatibleCatalog
 }
 pub fn AdmissionError::message(Self) -> String
@@ -83,17 +80,12 @@ pub suberror VoicePatchError {
 pub fn VoicePatchError::message(Self) -> String
 
 // Types and methods
-pub struct Content {
-  // private fields
-}
-pub fn[O : @scheduler.PlaybackOrigin] Content::pattern(@pattern.LoopingPattern[@score.ScoreEvent, O], tempo~ : @transport.Tempo) -> Self
-pub fn[C : @scheduler.PlaybackSongContent] Content::song(@song.Song[C], tempo~ : @transport.Tempo, repeat? : Bool) -> Self
-
 pub struct Cue {
   // private fields
 }
 pub fn Cue::replace(Self) -> Unit raise ReplaceError
 pub fn Cue::score(Self) -> Score
+pub fn Cue::solo(Self, @mini.Solo, part? : (@identity.OccurrenceId, Int64)) -> Self?
 pub fn Cue::start(Self) -> Player raise StartError
 pub fn Cue::start_skipping_leading_silence(Self, max_skip_frames~ : UInt32) -> (Player, Int64) raise StartError
 
@@ -140,7 +132,6 @@ pub fn Player::block_size(Self) -> Int32
 pub fn Player::bpm(Self) -> Double
 pub fn Player::catalog(Self) -> @sound.Catalog
 pub fn Player::compile(Self, @mini.PlaybackInput) -> Cue raise CompileError
-pub fn Player::cue(Self, Content) -> Cue raise AdmissionError
 pub fn Player::cycle_position(Self) -> Double
 pub fn Player::last_sanitized_count(Self) -> Int32
 pub fn Player::mode(Self) -> ScoreKind?
@@ -173,6 +164,7 @@ pub(all) struct SamplerVoice {
 pub fn SamplerVoice::to_patch(Self) -> VoicePatch raise VoicePatchError
 
 pub struct Score {
+  info : @mini.ScoreInfo
   // private fields
 }
 pub fn Score::bpm(Self) -> Double

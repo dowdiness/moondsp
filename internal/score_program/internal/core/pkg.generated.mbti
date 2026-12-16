@@ -24,6 +24,8 @@ pub const DECISION : Int32 = 9
 
 pub const DEPTH_LIMIT : Int32 = 64
 
+pub const END_OUT_OF_RANGE : Int64 = -2
+
 pub const FRAMES : Int32 = 11
 
 pub const HEADER_WORDS : Int32 = 512
@@ -33,6 +35,8 @@ pub const ISAW : Int32 = 4
 pub const MASKS : Int32 = 272
 
 pub const MEMBER_LIMIT : Int32 = 256
+
+pub const OPEN_END : Int64 = -1
 
 pub const OVERLAY : Int32 = 12
 
@@ -272,11 +276,17 @@ pub fn seal(FixedArray[Int32], Int32) -> Program
 
 pub fn select_grant(Arena) -> Unit
 
+pub fn selected_onset(Solo, ScoreQuery, Int32) -> Bool
+
+pub fn selected_start(Program, Solo?) -> @time.Rational?
+
 pub fn selection(Arena) -> Program
 
 pub fn setting(Arena, Int32) -> Double
 
 pub fn signal_serial(Follower, @control.Control) -> Int64
+
+pub fn solo(Program, Int64?, (Int32, Int64)?) -> Solo?
 
 pub fn source_atom(ScoreQuery, Int32) -> Int64
 
@@ -328,6 +338,8 @@ type ScoreMatch
 type ScoreQuery
 
 type ScoreRow
+
+type Solo
 
 type Span
 

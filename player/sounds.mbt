@@ -321,7 +321,6 @@ fn scheduler_with_sounds(
   ctx : @moondsp.DspContext,
   sounds : Sounds,
 ) -> (@scheduler.PatternScheduler, @moondsp.VoicePool[@moondsp.Control]) raise SetupError {
-  let pools = @scheduler.VoicePools::VoicePools()
   let mix = @moondsp.VoiceMixKeys(
     gain=@moondsp.Control::Gain,
     pan=@moondsp.Control::Pan,
@@ -339,17 +338,16 @@ fn scheduler_with_sounds(
   ) catch {
     error => raise InvalidSampler(error)
   }
-  let sampler_pool = pools.add(sampler)
-
-  let all_drums = @sound.Drum::all()
-  let drum_slots : FixedArray[@scheduler.PoolId?] = FixedArray::make(
-    all_drums.length(),
-    None,
-  )
-  let mut bd_pool : @scheduler.PoolId? = None
-  for d in all_drums {
+  // This is the compiler's pool order. Material routes by the corresponding
+  // index, so playback never needs to reinterpret a Sound or call user code.
+  let pools = [sampler]
+  let mut bd_pool = 0
+  for d in @sound.Drum::all() {
     let vp = sounds.drum(d)
-    let id = pools.add(
+    if d is Bd {
+      bd_pool = pools.length()
+    }
+    pools.push(
       @moondsp.VoicePool(
         vp.patch,
         ctx,
@@ -360,24 +358,10 @@ fn scheduler_with_sounds(
         error => raise InvalidDrum(d, error)
       },
     )
-    drum_slots[drum_index(d)] = Some(id)
-    if d is Bd {
-      bd_pool = Some(id)
-    }
   }
-  let drum_pools = FixedArray::makei(all_drums.length(), i => {
-    drum_slots[i].unwrap()
-  })
-  let bd_pool = bd_pool.unwrap()
-
-  let all_instruments = @sound.Instrument::all()
-  let instrument_slots : FixedArray[@scheduler.PoolId?] = FixedArray::make(
-    all_instruments.length(),
-    None,
-  )
-  for i in all_instruments {
+  for i in @sound.Instrument::all() {
     let vp = sounds.instrument(i)
-    let id = pools.add(
+    pools.push(
       @moondsp.VoicePool(
         vp.patch,
         ctx,
@@ -388,27 +372,15 @@ fn scheduler_with_sounds(
         error => raise InvalidInstrument(i, error)
       },
     )
-    instrument_slots[instrument_index(i)] = Some(id)
-  }
-  let instrument_pools = FixedArray::makei(all_instruments.length(), i => {
-    instrument_slots[i].unwrap()
-  })
-
-  let route = (sound : @sound.Sound) => {
-    match sound {
-      Hit(d) => drum_pools[drum_index(d)]
-      Note(i, ..) => instrument_pools[instrument_index(i)]
-      Play(_, ..) => sampler_pool
-    }
   }
   let tempo = @transport.Tempo(@mini.DEFAULT_BPM) catch {
     _ => abort("the default tempo is in range")
   }
   let scheduler = @scheduler.PatternScheduler::PatternScheduler(
+    @port.key,
     tempo~,
     ctx~,
     pools~,
-    route~,
     duck_trigger=bd_pool,
   ) catch {
     _ => raise UnsupportedFormat

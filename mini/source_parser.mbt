@@ -12,12 +12,7 @@ priv struct ResolvedScore {
   body : PlayBody[ExprId]
   body_at : Int32
   construction : Construction
-  bpm : Double
-  delay : DelayConfig
-  master : MasterConfig
-  outline : Array[PartOutline]
-  solo_sources : SoloSources?
-  warnings : Array[SourceWarning]
+  info : ScoreInfo
 }
 
 ///|
@@ -116,15 +111,9 @@ pub fn MasterConfig::is_transparent(self : MasterConfig) -> Bool {
 
 ///|
 priv struct PlaySource {
-  catalog : @sound.Catalog
   body : PlayBody[ScoreDoc]
   construction : Construction
-  bpm : Double
-  delay : DelayConfig
-  master : MasterConfig
-  outline : Array[PartOutline]
-  solo_sources : SoloSources?
-  warnings : Array[SourceWarning]
+  info : ScoreInfo
   layers : LayerIndex
 }
 
@@ -135,17 +124,17 @@ fn PlaySource::body(self : PlaySource) -> PlayBody[ScoreDoc] {
 
 ///|
 fn PlaySource::bpm(self : PlaySource) -> Double {
-  self.bpm
+  self.info.bpm
 }
 
 ///|
 fn PlaySource::delay(self : PlaySource) -> DelayConfig {
-  self.delay
+  self.info.delay
 }
 
 ///|
 fn PlaySource::master(self : PlaySource) -> MasterConfig {
-  self.master
+  self.info.master
 }
 
 ///|
@@ -313,15 +302,9 @@ fn parse_source(
       Arrangement(song.map(id => builder.expression_docs[id.0]), repeat)
   }
   {
-    catalog,
     body,
     construction: score.construction,
-    bpm: score.bpm,
-    delay: score.delay,
-    master: score.master,
-    outline: score.outline,
-    solo_sources: score.solo_sources,
-    warnings: score.warnings,
+    info: score.info,
     layers: builder.layers,
   }
 }
@@ -394,17 +377,23 @@ fn resolve_score(
     expressions: parser.expressions,
     body,
     body_at: song_at.unwrap_or(body_at),
-    bpm,
-    outline,
-    solo_sources,
     construction: parser.construction,
-    delay: authored_delay
-    .map(declared => declared.1)
-    .unwrap_or(DelayConfig::default()),
-    master: authored_master
-    .map(declared => declared.1)
-    .unwrap_or(MasterConfig::default()),
-    warnings: parser.warnings,
+    info: {
+      bpm,
+      outline,
+      solo_sources,
+      layout: match body {
+        Pattern(_) => Loop
+        Arrangement(song, repeat) => Song(song.duration(), repeat~)
+      },
+      delay: authored_delay
+      .map(declared => declared.1)
+      .unwrap_or(DelayConfig::default()),
+      master: authored_master
+      .map(declared => declared.1)
+      .unwrap_or(MasterConfig::default()),
+      warnings: parser.warnings,
+    },
   }
 }
 

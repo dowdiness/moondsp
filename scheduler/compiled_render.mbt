@@ -88,7 +88,7 @@ fn PatternScheduler::dispatch(
 ) -> Unit {
   let c = self.compiled
   let row = c.rows[index]
-  let pool = self.pools[row.pool]
+  let pool = self.mix.pools[row.pool]
   let hold = row.value(Hold)
   row.ratio = row.value(GateRatio).unwrap_or(1.0)
   if row.ratio == 0.0 {
@@ -134,8 +134,8 @@ fn PatternScheduler::dispatch(
   row.handle = handle
   row.gated = true
   row.observing = self.signal_observer is Some(_)
-  if row.pool == self.duck_trigger_pool {
-    self.duck_envelope.trigger()
+  if row.pool == self.mix.duck_trigger_pool {
+    self.mix.duck_envelope.trigger()
   }
   if c.observer is Some(report) {
     report(at, row.onset)
@@ -147,7 +147,7 @@ fn PatternScheduler::refresh_bindings(
   self : PatternScheduler,
   report_values : Bool,
 ) -> Unit {
-  for i, pool in self.pools {
+  for i, pool in self.mix.pools {
     for row in self.compiled.voices[i] {
       if @read.follower_work(row.binding) == 0 {
         continue
@@ -190,7 +190,7 @@ fn PatternScheduler::next_deadline(
         continue
       }
       if row.deadline <= at {
-        ignore(self.pools[i].note_off(row.handle))
+        ignore(self.mix.pools[i].note_off(row.handle))
         row.gated = false
       } else {
         next = next.min(row.deadline)
@@ -213,11 +213,8 @@ fn PatternScheduler::render_compiled(
   if @read.begin_window(c.run) is Exhausted {
     return Exhausted
   }
-  output.fill(0.0)
-  reverb.fill(0.0)
-  delay.fill(0.0)
   ignore(self.next_deadline(begin, end))
-  for pool in self.pools {
+  for pool in self.mix.pools {
     pool.update_follows(self.clock.tick(), self.clock.ticks_per_cycle())
   }
   self.refresh_bindings(true)
@@ -228,7 +225,11 @@ fn PatternScheduler::render_compiled(
   let mut count = 0
   while @read.next_entry(c.run) {
     for i in 0..<@read.row_count(@read.rows(c.run)) {
-      if !@read.is_onset(@read.rows(c.run), i) {
+      if !@read.is_onset(@read.rows(c.run), i) ||
+        (
+          c.solo is Some(solo) &&
+          !@read.selected_onset(solo, @read.rows(c.run), i)
+        ) {
         continue
       }
       let row = c.rows[count]
@@ -255,7 +256,7 @@ fn PatternScheduler::render_compiled(
     }
     while cursor < stop {
       let next = self.next_deadline(cursor, stop)
-      self.render_pools_slice(
+      self.mix.render_pools_slice(
         (cursor - begin).to_int(),
         (next - cursor).to_int(),
         output,
@@ -276,8 +277,7 @@ fn PatternScheduler::render_compiled(
   }
   self.refresh_bindings(false)
   let status = self.clock.advance(self.ctx.block_size().reinterpret_as_uint())
-  if (c.end is Some(t) && self.clock.has_reached_position(t)) ||
-    (c.stop >= 0L && self.clock.tick() >= c.stop) {
+  if c.stop >= 0L && self.clock.tick() >= c.stop {
     @session.detach(c.session)
   }
   status

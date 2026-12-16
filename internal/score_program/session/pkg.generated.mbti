@@ -6,7 +6,6 @@ import {
   "dowdiness/moondsp/internal/score_program/internal/core",
   "dowdiness/moondsp/internal/score_program/session/internal/model",
   "dowdiness/moondsp/score/sound",
-  "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
 }
 
@@ -26,10 +25,6 @@ pub fn create(@transport.Clock, @transport.BlockFrames, FixedArray[FixedArray[@c
 pub fn[T] destination(T, @model.Session) -> @model.Destination[T]
 
 pub fn detach(@model.Session) -> Unit
-
-pub fn end_cycle(@core.Program) -> Double
-
-pub fn[T] ending(@model.BoundScore[T]) -> @time.Rational?
 
 pub fn incoming(@core.Arena, Int32) -> @core.Program
 
@@ -55,11 +50,7 @@ pub fn selection(@core.Arena) -> @core.Program
 
 pub fn setting(@core.Arena, Int32) -> Double
 
-pub fn[T] song(@model.BoundScore[T]) -> Bool
-
 pub fn stage_entries(@core.Arena, @core.Performance) -> Bool
-
-pub fn stop_tick(@core.Program, @transport.Clock) -> Int64
 
 // Errors
 

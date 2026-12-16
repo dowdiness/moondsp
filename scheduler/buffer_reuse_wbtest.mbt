@@ -23,7 +23,7 @@ test "ActiveNotes and scheduler scratch buffers reset cleanly and handle voice e
   let only = pools.add(pool)
   let tempo = @transport.Tempo(240.0)
   let route = (_ : @sound.Sound) => only
-  let sched = PatternScheduler(tempo~, ctx~, pools~, route~)
+  let sched = OfflineRenderer(tempo~, ctx~, pools~, route~)
 
   let node_a = @identity.PatternNodeId::from_string("node_a")
   let node_b = @identity.PatternNodeId::from_string("node_b")
@@ -51,7 +51,7 @@ test "ActiveNotes and scheduler scratch buffers reset cleanly and handle voice e
 
   // First run: two simultaneous onsets occupy both voices.
   sched.accept_playback_snapshot(snap)
-  assert_true(sched.process(output=output.mut_view()) is Completed)
+  assert_true(sched.render(output=output.mut_view()) is Completed)
   assert_eq(sched.active_note_count(), 2)
 
   // Apply pattern voice effect (Release) on node_a without allocating a closure.
@@ -92,7 +92,7 @@ test "ActiveNotes and scheduler scratch buffers reset cleanly and handle voice e
   let replay_output = @moondsp.StereoBuffer::filled(128)
   let replay_left = replay_output.left()
   let replay_right = replay_output.right()
-  assert_true(sched.process(output=replay_output.mut_view()) is Completed)
+  assert_true(sched.render(output=replay_output.mut_view()) is Completed)
   assert_eq(sched.active_note_count(), 2)
   for i in 0..<128 {
     assert_eq(replay_left.get(i), left.get(i))

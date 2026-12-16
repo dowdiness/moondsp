@@ -3,7 +3,7 @@ fn outline_of(text : String) -> Array[PartOutline]? {
   let draft = Draft(text) catch { _ => return None }
   draft
   .check_playback_within(calibrated_window())
-  .map(playable => playable.outline())
+  .map(playable => playable.outline().to_owned())
   .to_option()
 }
 

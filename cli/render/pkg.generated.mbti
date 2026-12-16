@@ -38,7 +38,7 @@ pub(all) suberror RenderFailure {
   InvalidRecording(@sound.Sample, String)
   UnloadableBank(@sounds.SampleRefused)
   Unplayable(@player.FaultReason)
-  UncuedSolo(String, @player.AdmissionError)
+  UncuedSolo(String)
   TooLong
   TooManyOnsets(Int32)
   InvalidOnset(Int32)

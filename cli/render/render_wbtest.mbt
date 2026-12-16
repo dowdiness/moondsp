@@ -255,7 +255,7 @@ test "skipping leading silence preserves a fractional onset carried across a blo
 fn solo_waveforms(
   render : OfflineRender,
 ) -> Array[(ArrayView[Float], OnsetCounts)] raise RenderFailure {
-  render.spec.solos.map(solo => render.play_solo(solo))
+  render.spec.solos.map(solo => render.play(render.cue_solo(solo)))
 }
 
 ///|

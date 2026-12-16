@@ -89,18 +89,18 @@ fn ScoreWriter::write_body(
   score.construction.require_lowerable()
   let at = score.body_at
   let header = self.reserve(2, at)
-  self.words[header] = @build.encode_tempo(score.bpm) catch {
+  self.words[header] = @build.encode_tempo(score.info.bpm) catch {
     error => raise Mistake(0, error.message())
   }
   self.words[header + 1] = 1000000
   for
     value in [
-      score.delay.left_beats(),
-      score.delay.right_beats(),
-      score.delay.feedback(),
-      score.delay.damping(),
-      score.master.drive(),
-      score.master.compression(),
+      score.info.delay.left_beats(),
+      score.info.delay.right_beats(),
+      score.info.delay.feedback(),
+      score.info.delay.damping(),
+      score.info.master.drive(),
+      score.info.master.compression(),
     ] {
     self.pair(value.reinterpret_as_int64(), at)
   }
