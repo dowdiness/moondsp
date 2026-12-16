@@ -311,25 +311,16 @@ priv struct SweepPoint {
 }
 
 ///|
-/// Return the section name contributing the largest share of `weight` among
-/// the currently active groups.
-fn peak_section_groups(
-  groups : Array[CostGroup],
-  active : Array[Int32],
-  weight : (CostGroup) -> Double,
-) -> String? {
+/// Return the section name with the largest summed weight in `contribs`.
+fn peak_section(contribs : Iter[(String?, Double)]) -> String? {
   let totals : Map[String, Double] = Map([])
   let mut best_name : String? = None
   let mut best_weight = -1.0
-  for i, group in groups {
-    let count = active[i]
-    if count <= 0 {
-      continue
-    }
-    let contrib = weight(group) * count.to_double()
-    match group.section_name {
+  for entry in contribs {
+    let (section_name, weight) = entry
+    match section_name {
       Some(name) => {
-        let total = totals.get(name).unwrap_or(0.0) + contrib
+        let total = totals.get(name).unwrap_or(0.0) + weight
         totals[name] = total
         if !(total <= best_weight) {
           best_weight = total
@@ -337,44 +328,8 @@ fn peak_section_groups(
         }
       }
       None =>
-        if !(contrib <= best_weight) {
-          best_weight = contrib
-          best_name = None
-        }
-    }
-  }
-  best_name
-}
-
-///|
-/// Return the section name contributing the largest share of `weight` among
-/// all occurrence entries.
-fn peak_section(
-  entries : Array[OccurrenceCost],
-  active : Array[Int32],
-  weight : (OccurrenceCost) -> Double,
-) -> String? {
-  let totals : Map[String, Double] = Map([])
-  let mut best_name : String? = None
-  let mut best_weight = -1.0
-  for i, entry in entries {
-    let count = active[i]
-    if count <= 0 {
-      continue
-    }
-    let contrib = weight(entry) * count.to_double()
-    match entry.section_name {
-      Some(name) => {
-        let total = totals.get(name).unwrap_or(0.0) + contrib
-        totals[name] = total
-        if !(total <= best_weight) {
-          best_weight = total
-          best_name = Some(name)
-        }
-      }
-      None =>
-        if !(contrib <= best_weight) {
-          best_weight = contrib
+        if !(weight <= best_weight) {
+          best_weight = weight
           best_name = None
         }
     }
@@ -480,13 +435,29 @@ fn exact_arrangement_peak(
           cur_work += group.work * c
         }
       }
+      let active_contribs = fn(weight : (CostGroup) -> Double) {
+        (0)
+        .until(groups.length())
+        .filter_map(i => {
+          if active[i] > 0 {
+            Some(
+              (
+                groups[i].section_name,
+                weight(groups[i]) * active[i].to_double(),
+              ),
+            )
+          } else {
+            None
+          }
+        })
+      }
       if !(cur_events <= peak_events) {
         peak_events = cur_events
-        peak_events_section = peak_section_groups(groups, active, g => g.events)
+        peak_events_section = peak_section(active_contribs(g => g.events))
       }
       if !(cur_work <= peak_work) {
         peak_work = cur_work
-        peak_work_section = peak_section_groups(groups, active, g => g.work)
+        peak_work_section = peak_section(active_contribs(g => g.work))
       }
     }
   }
@@ -701,7 +672,6 @@ fn admit_arrangement(
     // A block at least as wide as one repetition can touch at most
     // ceil(width / duration) + 1 repetitions of the song.
     let reps = (width / duration.to_double()).ceil() + 1.0
-    let all_active = Array::make(occ_costs.length(), 1)
     let (total_events, total_work) = for
       entry in occ_costs
       events = 0.0, work = 0.0 {
@@ -712,9 +682,13 @@ fn admit_arrangement(
     check_events_and_work(
       None,
       events=total_events,
-      events_section=peak_section(occ_costs, all_active, e => e.events),
+      events_section=peak_section(
+        occ_costs.iter().map(e => (e.section_name, e.events)),
+      ),
       work=total_work,
-      work_section=peak_section(occ_costs, all_active, e => e.work),
+      work_section=peak_section(
+        occ_costs.iter().map(e => (e.section_name, e.work)),
+      ),
     )
   } else {
     guard exact_arrangement_peak(occ_costs, duration, repeating, window_span)

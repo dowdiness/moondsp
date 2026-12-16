@@ -29,9 +29,7 @@ priv struct Parser {
   bindings : Map[String, MiniDefinition]
   warnings : Array[SourceWarning]
   solo_sources : SoloSources?
-  mut recognition : Bool
-  mut recognized_pattern : Bool
-  recognition_log : RecognitionLog
+  recognition : RecognitionState?
   mut last_binding_span : MiniSpan
   mut limit : Int32
 }
@@ -40,6 +38,7 @@ priv struct Parser {
 fn Parser::Parser(
   input : String,
   solo_sources? : SoloSources,
+  recognition? : RecognitionState,
   catalog~ : @sound.Catalog,
 ) -> Parser {
   {
@@ -49,9 +48,7 @@ fn Parser::Parser(
     bindings: Map([]),
     warnings: [],
     solo_sources,
-    recognition: false,
-    recognized_pattern: false,
-    recognition_log: RecognitionLog(),
+    recognition,
     last_binding_span: { start: 0, end: 0, },
     limit: input.length(),
   }
@@ -314,8 +311,8 @@ fn Parser::read_control_value(
   let span : MiniSpan = { start, end: self.pos, }
   // A signal has its own source identity, as an atom does, so playback can
   // report its values against the draft by exact identity.
-  if self.recognition {
-    self.recognition_log.atoms.push(RecognizedAtom("signal", span))
+  if self.recognition is Some(rec) {
+    rec.atoms.push({ kind: "signal", span, })
   }
   Signal({ shape, low, high, rate, span, })
 }

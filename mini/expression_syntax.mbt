@@ -285,9 +285,7 @@ fn Parser::parse_syntax_primary(
   let start = self.pos
   if self.input[self.pos] == '(' {
     let open_at = self.pos
-    if self.recognition {
-      self.recognized_pattern = true
-    }
+    self.mark_recognized_pattern()
     self.pos += 1
     self.skip_whitespace()
     let inner = self.parse_syntax_expr(depth=depth + 1)
@@ -303,17 +301,19 @@ fn Parser::parse_syntax_primary(
         expected.push("'('")
         raise Mistake(self.pos, "expected \{or_list(expected)}")
       }
-      if self.recognition {
-        self.recognized_pattern = true
-        self.record_reference_fact(name, start, self.pos)
+      if self.recognition is Some(rec) {
+        rec.recognized_pattern = true
+        rec.references.push({
+          name,
+          span: { start, end: self.pos, },
+          opaque_scope: rec.scope_opaque,
+        })
       }
       { span: { start, end: self.pos, }, node: Reference(name), }
     }
     Some(Stack) => {
       let open_at = self.pos - 1
-      if self.recognition {
-        self.recognized_pattern = true
-      }
+      self.mark_recognized_pattern()
       self.skip_whitespace()
       guard !self.at_end() && self.input[self.pos] != ')' else {
         raise Mistake(start, "stack() requires at least one argument")
@@ -331,20 +331,16 @@ fn Parser::parse_syntax_primary(
     Some(Silence) => {
       let open_at = self.pos - 1
       self.expect_close_paren(open_at)
-      if self.recognition {
-        self.recognized_pattern = true
-      }
+      self.mark_recognized_pattern()
       { span: { start, end: self.pos, }, node: Silence, }
     }
     Some(Literal(literal)) => {
       let open_at = self.pos - 1
-      if self.recognition {
-        self.recognized_pattern = true
-      }
+      self.mark_recognized_pattern()
       let (text, at) = self.read_quoted_string_with_start()
       let notation = { text, at, }
-      if self.recognition {
-        self.record_literal_facts(literal, notation)
+      if self.recognition is Some(rec) {
+        self.record_literal_facts(rec, literal, notation)
       }
       self.expect_close_paren(open_at)
       { span: { start, end: self.pos, }, node: Literal(literal, notation), }

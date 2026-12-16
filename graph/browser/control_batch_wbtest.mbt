@@ -25,7 +25,8 @@ fn update(graph : HostGraph, writes : Array[(Int32, Double)]) -> Bool {
 /// node `node`.
 fn refused(message : String, node : Int32) -> Bool {
   graph_host_error_code() == 7 &&
-  graph_host_error.val == message &&
+  graph_host.last_error is Some(HostError(message=actual, ..)) &&
+  actual == message &&
   graph_host_error_node_index() == node
 }
 

@@ -12,25 +12,9 @@ priv struct RecognizedAtom {
 }
 
 ///|
-fn RecognizedAtom::RecognizedAtom(
-  kind : String,
-  span : MiniSpan,
-) -> RecognizedAtom {
-  { kind, span, }
-}
-
-///|
 priv struct RecognizedLiteral {
   kind : String
   span : MiniSpan
-}
-
-///|
-fn RecognizedLiteral::RecognizedLiteral(
-  kind : String,
-  span : MiniSpan,
-) -> RecognizedLiteral {
-  { kind, span, }
 }
 
 ///|
@@ -41,28 +25,10 @@ priv struct RecognizedDefinition {
 }
 
 ///|
-fn RecognizedDefinition::RecognizedDefinition(
-  name : String,
-  span : MiniSpan,
-  visible_after : Int32,
-) -> RecognizedDefinition {
-  { name, span, visible_after, }
-}
-
-///|
 priv struct RecognizedReference {
   name : String
   span : MiniSpan
   opaque_scope : Bool
-}
-
-///|
-fn RecognizedReference::RecognizedReference(
-  name : String,
-  span : MiniSpan,
-  opaque_scope : Bool,
-) -> RecognizedReference {
-  { name, span, opaque_scope, }
 }
 
 ///|
@@ -82,26 +48,23 @@ priv struct SourceRecognition {
 }
 
 ///|
-fn SourceRecognition::SourceRecognition(
-  atoms : Array[RecognizedAtom],
-  literals : Array[RecognizedLiteral],
-  definitions : Array[RecognizedDefinition],
-  references : Array[RecognizedReference],
-  mode : MiniSourceMode?,
-) -> SourceRecognition {
-  { atoms, literals, definitions, references, mode, }
-}
-
-///|
-priv struct RecognitionLog {
+priv struct RecognitionState {
+  mut recognized_pattern : Bool
+  mut scope_opaque : Bool
   atoms : Array[RecognizedAtom]
   literals : Array[RecognizedLiteral]
   references : Array[RecognizedReference]
 }
 
 ///|
-fn RecognitionLog::RecognitionLog() -> RecognitionLog {
-  { atoms: [], literals: [], references: [], }
+fn RecognitionState::RecognitionState() -> RecognitionState {
+  {
+    recognized_pattern: false,
+    scope_opaque: false,
+    atoms: [],
+    literals: [],
+    references: [],
+  }
 }
 
 ///|
@@ -113,7 +76,9 @@ priv struct RecognitionCheckpoint {
 }
 
 ///|
-fn RecognitionLog::checkpoint(self : RecognitionLog) -> RecognitionCheckpoint {
+fn RecognitionState::checkpoint(
+  self : RecognitionState,
+) -> RecognitionCheckpoint {
   {
     atoms: self.atoms.length(),
     literals: self.literals.length(),
@@ -125,8 +90,8 @@ fn RecognitionLog::checkpoint(self : RecognitionLog) -> RecognitionCheckpoint {
 /// Keep only newly recorded facts since `mark` that end at or before `cutoff`
 /// so line-level recovery on a failed layer neither leaks cross-line artifacts
 /// nor duplicates facts that the next line will parse cleanly.
-fn RecognitionLog::retain_before(
-  self : RecognitionLog,
+fn RecognitionState::retain_before(
+  self : RecognitionState,
   mark : RecognitionCheckpoint,
   cutoff : Int32,
 ) -> Unit {
@@ -136,14 +101,9 @@ fn RecognitionLog::retain_before(
 }
 
 ///|
-fn RecognitionLog::push_references_since(
-  self : RecognitionLog,
-  mark : RecognitionCheckpoint,
-  scope_opaque : Bool,
-  out : Array[RecognizedReference],
-) -> Unit {
-  for reference in self.references[mark.references:] {
-    out.push(RecognizedReference(reference.name, reference.span, scope_opaque))
+fn Parser::mark_recognized_pattern(self : Parser) -> Unit {
+  if self.recognition is Some(rec) {
+    rec.recognized_pattern = true
   }
 }
 
@@ -169,6 +129,7 @@ fn[A] unique_definition(
 /// keeps the words written before its mistake.
 fn Parser::record_literal_facts(
   self : Parser,
+  rec : RecognitionState,
   kind : MiniLiteral,
   notation : QuotedNotation,
 ) -> Unit {
@@ -178,14 +139,12 @@ fn Parser::record_literal_facts(
     Note => ("note", "note", notation.complete_words(pitches()))
     Chord => ("chord", "chord", notation.complete_words(chord_names()))
   }
-  self.recognition_log.literals.push(
-    RecognizedLiteral(literal_kind, {
-      start: notation.at,
-      end: notation.at + notation.text.length(),
-    }),
-  )
+  rec.literals.push({
+    kind: literal_kind,
+    span: { start: notation.at, end: notation.at + notation.text.length(), },
+  })
   for span in complete_words {
-    self.recognition_log.atoms.push(RecognizedAtom(atom_kind, span))
+    rec.atoms.push({ kind: atom_kind, span, })
   }
 }
 
@@ -206,23 +165,14 @@ fn[W] QuotedNotation::complete_words(
 }
 
 ///|
-fn Parser::record_reference_fact(
-  self : Parser,
-  name : String,
-  start : Int32,
-  end : Int32,
-) -> Unit {
-  self.recognition_log.references.push(
-    RecognizedReference(name, { start, end, }, false),
-  )
-}
-
-///|
 /// Expressions contain no semicolons or declaration keywords. Scan beyond parse
 /// failures so a missing terminator cannot hide another declaration. Quotes,
 /// comments and identifiers follow the parser's lexical rules.
 fn mini_recognition_boundary(parser : Parser) -> (Int32, Bool) {
   let start = parser.pos
+  defer {
+    parser.pos = start
+  }
   let input = parser.input
   let mut hides_declaration = false
   let mut member_name = false
@@ -253,24 +203,7 @@ fn mini_recognition_boundary(parser : Parser) -> (Int32, Bool) {
       }
     }
   }
-  let boundary = parser.pos
-  parser.pos = start
-  (boundary, hides_declaration)
-}
-
-///|
-fn recognize_expression(
-  parser : Parser,
-  scope_opaque : Bool,
-  references : Array[RecognizedReference],
-) -> Unit {
-  let mark = parser.recognition_log.checkpoint()
-  try parser.parse_syntax_expr() catch {
-    _ => ()
-  } noraise {
-    _ => ()
-  }
-  parser.recognition_log.push_references_since(mark, scope_opaque, references)
+  (parser.pos, hides_declaration)
 }
 
 ///|
@@ -314,16 +247,12 @@ fn[T] retain_tail(
 /// bare newline-separated layers and optional `$:` prefixes, with line-level
 /// error recovery so a syntax mistake on one layer preserves recognition on
 /// subsequent layers.
-fn recognize_pattern_layers(
-  parser : Parser,
-  scope_opaque : Bool,
-  references : Array[RecognizedReference],
-) -> Unit {
+fn recognize_pattern_layers(parser : Parser, rec : RecognitionState) -> Unit {
   while true {
     parser.skip_whitespace()
     guard !parser.at_end() else { break }
     if parser.at_dollar_prefix() {
-      parser.recognized_pattern = true
+      rec.recognized_pattern = true
       parser.pos += 2
       parser.skip_whitespace()
       if parser.at_end() || parser.at_dollar_prefix() {
@@ -331,7 +260,7 @@ fn recognize_pattern_layers(
       }
     }
     let layer_start = parser.pos
-    let mark = parser.recognition_log.checkpoint()
+    let mark = rec.checkpoint()
     let succeeded = try {
       ignore(parser.parse_syntax_expr())
       true
@@ -344,11 +273,8 @@ fn recognize_pattern_layers(
         layer_start,
         parser.limit,
       )
-      parser.recognition_log.retain_before(mark, next_line)
+      rec.retain_before(mark, next_line)
       parser.pos = next_line
-    }
-    parser.recognition_log.push_references_since(mark, scope_opaque, references)
-    if !succeeded {
       continue
     }
     let saw_newline = parser.skip_whitespace_saw_newline()
@@ -364,11 +290,7 @@ fn recognize_pattern_layers(
 ///|
 /// Recognize section-body literals and name uses independently of layout.
 /// A damaged section does not hide later complete section bodies.
-fn Parser::recognize_song_sections(
-  self : Parser,
-  scope_opaque : Bool,
-  references : Array[RecognizedReference],
-) -> Unit {
+fn Parser::recognize_song_sections(self : Parser) -> Unit {
   let mut cursor = 0
   while cursor < self.input.length() {
     if self.input[cursor] == '"' {
@@ -388,7 +310,6 @@ fn Parser::recognize_song_sections(
     } else {
       self.pos = cursor
       if self.read_call(SongItem::parse) is Some(Section) {
-        let mark = self.recognition_log.checkpoint()
         let body_start = try {
           self.skip_whitespace()
           ignore(self.read_quoted_string())
@@ -410,9 +331,6 @@ fn Parser::recognize_song_sections(
           } noraise {
             _ => ()
           }
-          self.recognition_log.push_references_since(
-            mark, scope_opaque, references,
-          )
           cursor = if self.pos > body_start { self.pos } else { body_start + 1 }
         } else {
           cursor += 1
@@ -429,11 +347,9 @@ fn recognize_mini_source(
   input : String,
   catalog~ : @sound.Catalog,
 ) -> SourceRecognition {
-  let parser = Parser(input, catalog~)
-  parser.recognition = true
+  let rec = RecognitionState()
+  let parser = Parser(input, recognition=rec, catalog~)
   let definitions : Array[RecognizedDefinition] = []
-  let references : Array[RecognizedReference] = []
-  let mut scope_opaque = false
   let mut mode : MiniSourceMode? = None
   while true {
     parser.limit = input.length()
@@ -456,92 +372,73 @@ fn recognize_mini_source(
       Ok(Some(name)) => {
         // A complete declaration name remains itself while its body is invalid.
         // Without a certain terminator it cannot be a preceding visible target.
-        definitions.push(
-          RecognizedDefinition(
-            name,
-            parser.last_binding_span,
-            if boundary < input.length() {
-              boundary + 1
-            } else {
-              input.length() + 1
-            },
-          ),
-        )
+        definitions.push({
+          name,
+          span: parser.last_binding_span,
+          visible_after: if boundary < input.length() {
+            boundary + 1
+          } else {
+            input.length() + 1
+          },
+        })
         parser.limit = boundary
-        recognize_expression(parser, scope_opaque, references)
-        scope_opaque = scope_opaque || hides_declaration
+        try parser.parse_syntax_expr() catch {
+          _ => ()
+        } noraise {
+          _ => ()
+        }
+        rec.scope_opaque = rec.scope_opaque || hides_declaration
         guard boundary < input.length() else { break }
         parser.pos = boundary + 1
       }
       Err(_) => {
-        scope_opaque = true
+        rec.scope_opaque = true
         guard boundary < input.length() else { break }
         parser.pos = boundary + 1
       }
       Ok(None) => {
         parser.pos = start
-        // Tempo and delay are declarations, not expression references.
-        match parser.read_call(Declaration::parse) {
-          Some(Bpm) => {
-            try parser.parse_bpm_statement(start) catch {
-              _ => ()
-            } noraise {
-              _ => ()
+        // Tempo, delay, and master are declarations, not expression references.
+        if parser.read_call(Declaration::parse) is Some(decl) {
+          try {
+            match decl {
+              Bpm => ignore(parser.parse_bpm_statement(start))
+              Delay => ignore(parser.parse_delay_statement(start))
+              Master => ignore(parser.parse_master_statement(start))
             }
-            scope_opaque = scope_opaque || hides_declaration
-            guard boundary < input.length() else { break }
-            parser.pos = boundary + 1
-            continue
+          } catch {
+            _ => ()
           }
-          Some(Delay) => {
-            try parser.parse_delay_statement(start) catch {
-              _ => ()
-            } noraise {
-              _ => ()
-            }
-            scope_opaque = scope_opaque || hides_declaration
-            guard boundary < input.length() else { break }
-            parser.pos = boundary + 1
-            continue
-          }
-          Some(Master) => {
-            try parser.parse_master_statement(start) catch {
-              _ => ()
-            } noraise {
-              _ => ()
-            }
-            scope_opaque = scope_opaque || hides_declaration
-            guard boundary < input.length() else { break }
-            parser.pos = boundary + 1
-            continue
-          }
-          None => ()
+          rec.scope_opaque = rec.scope_opaque || hides_declaration
+          guard boundary < input.length() else { break }
+          parser.pos = boundary + 1
+          continue
         }
         if parser.read_call(Arrangement::parse) is Some(Song) {
           mode = Some(Song)
-          parser.recognize_song_sections(scope_opaque, references)
+          parser.recognize_song_sections()
           break
         }
         parser.pos = start
-        parser.recognized_pattern = false
+        rec.recognized_pattern = false
         parser.limit = boundary
-        recognize_pattern_layers(parser, scope_opaque, references)
-        if parser.recognized_pattern {
+        recognize_pattern_layers(parser, rec)
+        if rec.recognized_pattern {
           mode = Some(Pattern)
         }
         guard boundary < input.length() else { break }
         // An unknown preceding statement may hide a declaration. Never
         // clear this uncertainty just because a later header is certain.
-        scope_opaque = true
+        rec.scope_opaque = true
         parser.pos = boundary + 1
       }
     }
   }
-  SourceRecognition(
-    parser.recognition_log.atoms,
-    parser.recognition_log.literals,
+  {
+    atoms: rec.atoms,
+    literals: rec.literals,
     definitions,
-    references,
+    references: rec.references,
     mode,
-  )
+  }
 }

@@ -3,6 +3,5 @@ import {
   "dowdiness/moondsp/engine/lifecycle",
   "dowdiness/moondsp/graph",
   "moonbitlang/core/debug",
-  "moonbitlang/core/ref",
   "moonbitlang/core/json",
 }
