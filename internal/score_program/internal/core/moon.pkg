@@ -1,0 +1,12 @@
+import {
+  "dowdiness/moondsp/control",
+  "dowdiness/moondsp/internal/clock_grid",
+  "dowdiness/moondsp/internal/degrade",
+  "dowdiness/moondsp/time",
+  "dowdiness/moondsp/transport",
+  "dowdiness/moondsp/trig",
+}
+
+import {
+  "moonbitlang/quickcheck" @qc,
+} for "wbtest"

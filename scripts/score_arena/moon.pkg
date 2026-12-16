@@ -1,0 +1,11 @@
+import {
+  "dowdiness/moondsp/internal/score_program/arena",
+  "dowdiness/moondsp/internal/score_program/read",
+  "dowdiness/moondsp/control",
+  "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/transport",
+}
+
+supported_targets = "-all+wasm-gc"
+
+pkgtype(kind: "foreign_library")

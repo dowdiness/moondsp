@@ -1,0 +1,197 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/internal/score_program/build"
+
+import {
+  "dowdiness/moondsp/control",
+  "dowdiness/moondsp/control/value",
+  "dowdiness/moondsp/internal/score_program/internal/core",
+  "dowdiness/moondsp/transport",
+}
+
+// Values
+pub const ACK : Int32 = 8
+
+pub const BASE : Int32 = 1
+
+pub const BUS_MAX : Int64 = 9223372036854775807
+
+pub const COSINE : Int32 = 2
+
+pub const COUNT : Int32 = 6
+
+pub const DECISION : Int32 = 9
+
+pub const DEPTH_LIMIT : Int32 = 64
+
+pub const FRAMES : Int32 = 11
+
+pub const HEADER_WORDS : Int32 = 512
+
+pub const ISAW : Int32 = 4
+
+pub const MASKS : Int32 = 272
+
+pub const MEMBER_LIMIT : Int32 = 256
+
+pub const OVERLAY : Int32 = 12
+
+pub const POOLS : Int32 = 12
+
+pub const PREFIX : Int32 = 5
+
+pub const RAMP : Int32 = 0
+
+pub const RATE : Int32 = 10
+
+pub const READ_LIMIT : Int32 = 8192
+
+pub const REQUEST : Int32 = 2
+
+pub const RESTART : Int32 = 3
+
+pub const RUN : Int32 = 7
+
+pub const SAW : Int32 = 3
+
+pub const SCORE_GROWTH : Int64 = 10000000
+
+pub const SCORE_ROWS : Int32 = 512
+
+pub const SINE : Int32 = 1
+
+pub const SIZE : Int32 = 4
+
+pub const SLOTS : Int32 = 131
+
+pub const SLOT_WORDS : Int32 = 24576
+
+pub const SQUARE : Int32 = 6
+
+pub const TRI : Int32 = 5
+
+pub fn age(@core.BusReader) -> @core.BusTime
+
+pub fn arena_words(Int32) -> FixedArray[Int32]
+
+pub fn branch_route(FixedArray[Int32], Int32, Int32) -> Int32
+
+pub fn bus_gcd(Int64, Int64) -> Int64
+
+pub fn bus_reader() -> @core.BusReader
+
+pub fn calls(@core.ScoreQuery) -> Int32
+
+pub fn compare_member_keys(FixedArray[Int32], Int32, FixedArray[Int32], Int32) -> Int32
+
+pub fn compare_music(Array[Int32], Array[Int32]) -> Int32
+
+pub fn compare_scores(@core.Program, @core.Program) -> @core.ScoreMatch
+
+pub fn compare_slot(Int64, Int64, Int64, Int64) -> Int32
+
+pub fn components(@core.BusTime) -> (Int64, Int64, Int64)
+
+pub fn control(@core.ScoreQuery, Int32, @core.BusReader, @control.Control) -> @value.ControlValue
+
+pub fn copy_image(FixedArray[Int32], Int32, @core.Program) -> Int32
+
+pub fn deepest(@core.ScoreQuery) -> Int32
+
+pub fn emitted(@core.ScoreQuery) -> Int32
+
+pub fn encode_tempo(Double) -> Int32 raise @transport.TempoOutOfRange
+
+pub fn inherit_ticks(@core.Predecessors, FixedArray[Int64], FixedArray[Int64], Int64) -> Int32
+
+pub fn joint_ranks(@core.RankCursor, @core.RankCursor) -> Unit
+
+pub fn loop_predecessors(@core.ScoreMatch) -> @core.Predecessors?
+
+pub fn material(@core.Program, Int32) -> @core.Material
+
+pub fn member_choices(FixedArray[Int32], Int32) -> Int32
+
+pub fn mixed(Int64, Int64, Int64) -> @core.BusTime
+
+pub fn onset_numerator(@core.BusTime) -> Int64
+
+pub fn passes(@core.ScoreQuery) -> Int32
+
+pub fn position(Int64, Int64) -> @core.BusTime
+
+pub fn query_buffer() -> @core.ScoreQuery
+
+pub fn rank_cursor(FixedArray[Int32], Int32) -> @core.RankCursor
+
+pub fn ranks(@core.RankCursor) -> FixedArray[Int32]
+
+pub fn read_mixed(@core.BusReader, FixedArray[Int32], Int32, @control.Control, Int64, Int64, Int64, Int64, Int64) -> @value.ControlValue
+
+pub fn route_root(FixedArray[Int32], Int32) -> Int32
+
+pub fn route_work(FixedArray[Int32], Int32, FixedArray[@control.Control]) -> Int32
+
+pub fn row(@core.ScoreQuery, Int32) -> @core.ScoreRow
+
+pub fn row_atom(@core.ScoreRow) -> Int32
+
+pub fn row_count(@core.ScoreQuery) -> Int32
+
+pub fn row_finish(@core.ScoreRow) -> @core.BusTime
+
+pub fn row_frame(@core.ScoreRow) -> Int32
+
+pub fn row_hi(@core.ScoreRow) -> @core.BusTime
+
+pub fn row_lo(@core.ScoreRow) -> @core.BusTime
+
+pub fn row_pan(@core.ScoreRow) -> Int32
+
+pub fn row_ref_count(@core.ScoreRow) -> Int32
+
+pub fn row_refs(@core.ScoreRow) -> FixedArray[Int32]
+
+pub fn row_route(@core.ScoreRow) -> Int32
+
+pub fn row_slice(@core.ScoreRow) -> Int32
+
+pub fn row_source_start(@core.ScoreRow) -> Double
+
+pub fn row_start(@core.ScoreRow) -> @core.BusTime
+
+pub fn row_tone(@core.ScoreRow) -> Int32
+
+pub fn row_voice(@core.ScoreRow) -> Int32
+
+pub fn score_i64(FixedArray[Int32], Int32) -> Int64
+
+pub fn seal(FixedArray[Int32], Int32) -> @core.Program
+
+pub fn view_words(FixedArray[Int32]) -> FixedArray[Int32]
+
+pub fn visits(@core.BusReader) -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+pub type ArenaWords = FixedArray[Int32]
+
+pub using @core {type BusReader}
+
+pub using @core {type BusTime}
+
+pub using @core {type Material}
+
+pub using @core {type Predecessors}
+
+pub using @core {type Program}
+
+pub using @core {type RankCursor}
+
+pub using @core {type ScoreQuery}
+
+pub using @core {type ScoreRow}
+
+// Traits

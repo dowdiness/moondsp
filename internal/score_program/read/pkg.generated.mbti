@@ -1,0 +1,140 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/internal/score_program/read"
+
+import {
+  "dowdiness/moondsp/control",
+  "dowdiness/moondsp/control/value",
+  "dowdiness/moondsp/internal/score_program/internal/core",
+  "dowdiness/moondsp/time",
+  "dowdiness/moondsp/transport",
+}
+
+// Values
+pub const DEPTH_LIMIT : Int32 = 64
+
+pub const READ_LIMIT : Int32 = 8192
+
+pub fn begin_window(@core.Performance) -> @transport.ClockStatus
+
+pub fn bind_follower(@core.Follower, @core.ScoreQuery, Int32, FixedArray[@control.Control]) -> Unit
+
+pub fn bus_reader() -> @core.BusReader
+
+pub fn compatible(@core.ScoreMatch) -> Bool
+
+pub fn control(@core.ScoreQuery, Int32, @core.BusReader, @control.Control) -> @value.ControlValue
+
+pub fn copy_bindings(@core.ScoreQuery, Int32, FixedArray[Int64]) -> Int32
+
+pub fn current(@core.Performance) -> @core.Program?
+
+pub fn drum(@core.ScoreQuery, Int32) -> Int32
+
+pub fn executable_words(@core.Program) -> Int32
+
+pub fn finish_tick(@core.Span) -> Int64
+
+pub fn finite_end(@core.Program) -> @time.Rational?
+
+pub fn first_part(@core.Program) -> @time.Rational?
+
+pub fn fits_tempo(@core.Program, @transport.Tempo) -> Bool
+
+pub fn follower() -> @core.Follower
+
+pub fn follower_maximum(@core.Program, Int32) -> Int32
+
+pub fn follower_work(@core.Follower) -> Int32
+
+pub fn follows(@core.Follower, @control.Control) -> Bool
+
+pub fn image_words(@core.Program) -> Int32
+
+pub fn instrument(@core.ScoreQuery, Int32, Int32) -> Int32
+
+pub fn is_onset(@core.ScoreQuery, Int32) -> Bool
+
+pub fn is_song(@core.Program) -> Bool
+
+pub fn matches_candidate(@core.ScoreMatch, @core.Program) -> Bool
+
+pub fn material(@core.Program, Int32) -> @core.Material
+
+pub fn material_time(@core.Follower, @core.BusReader, @transport.Clock) -> Double
+
+pub fn member_count(@core.Material) -> Int32
+
+pub fn next_entry(@core.Performance) -> Bool
+
+pub fn occurrence_count(@core.Program) -> Int32
+
+pub fn onset_work(@core.Program) -> Int32
+
+pub fn pitch(@core.ScoreQuery, Int32) -> Double
+
+pub fn project_span(@core.ScoreQuery, Int32, @core.Span) -> @transport.ClockStatus
+
+pub fn reservation(Int32) -> @core.Reservation
+
+pub fn reserve_follower(@core.Reservation, @core.Follower) -> Unit
+
+pub fn reserve_future(@core.Reservation, Int32) -> Unit
+
+pub fn reserved_work(@core.Reservation) -> Int64
+
+pub fn retains(@core.Follower, @core.Program) -> Bool
+
+pub fn retire(@core.Follower) -> Unit
+
+pub fn root_sample(@core.ScoreQuery, Int32) -> Int32
+
+pub fn row_count(@core.ScoreQuery) -> Int32
+
+pub fn rows(@core.Performance) -> @core.ScoreQuery
+
+pub fn sample(@core.Follower, @core.BusReader, @control.Control, @transport.Clock) -> @value.ControlValue
+
+pub fn sample_number(@core.ScoreQuery, Int32) -> Int32
+
+pub fn signal_serial(@core.Follower, @control.Control) -> Int64
+
+pub fn source_atom(@core.ScoreQuery, Int32) -> Int64
+
+pub fn source_epoch(@core.ScoreQuery) -> Int64
+
+pub fn source_frame(@core.ScoreQuery, Int32) -> Int64
+
+pub fn source_start(@core.ScoreQuery, Int32) -> Double
+
+pub fn span() -> @core.Span
+
+pub fn start_tick(@core.Span) -> Int64
+
+pub fn tempo(@core.Program) -> @transport.Tempo
+
+pub fn transfer(@core.Follower, @core.Follower) -> Unit
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+pub using @core {type BusReader}
+
+pub using @core {type Follower}
+
+pub using @core {type Material}
+
+pub using @core {type Performance}
+
+pub using @core {type Program}
+
+pub using @core {type Reservation}
+
+pub using @core {type ScoreMatch}
+
+pub using @core {type ScoreQuery}
+
+pub using @core {type Span}
+
+// Traits

@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/internal/score_program/fixture"
+
+import {
+  "dowdiness/moondsp/internal/score_program/internal/core",
+}
+
+// Values
+pub fn query_entry(@core.ScoreQuery, @core.Material, Int32, @core.BusTime, @core.BusTime, Int64) -> Unit
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
