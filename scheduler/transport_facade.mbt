@@ -182,7 +182,7 @@ fn EndPosition::capture(
   program : @read.Program,
 ) -> Bool {
   guard stop >= 0L && clock.tick() >= stop else { return false }
-  self.sample = sample_at_tick(clock, stop)
+  self.sample = clock.sample_at_tick(stop)
   self.cycle = @read.end_cycle(program)
   true
 }

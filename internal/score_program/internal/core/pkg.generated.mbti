@@ -86,7 +86,7 @@ pub fn arena_words(Int32) -> FixedArray[Int32]
 
 pub fn begin_census(Arena) -> Unit
 
-pub fn begin_window(Performance) -> @transport.ClockStatus
+pub fn begin_window(Performance, up_to? : @transport.BlockFrames) -> @transport.ClockStatus
 
 pub fn bind_follower(Follower, ScoreQuery, Int32, FixedArray[@control.Control]) -> Unit
 

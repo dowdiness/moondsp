@@ -1,20 +1,10 @@
 ///|
-let one_frame : @transport.BlockFrames = try! @transport.BlockFrames(1)
-
-///|
-fn sample_at_tick(clock : @transport.Clock, tick : Int64) -> Int64 {
-  let delta = tick - clock.tick()
-  let step = clock.block_ticks(one_frame)
-  clock.sample() + delta / step + (if delta % step > 0L { 1L } else { 0L })
-}
-
-///|
 fn NoteRow::retime(self : NoteRow, clock : @transport.Clock) -> Unit {
-  let end = sample_at_tick(clock, @read.finish_tick(self.span))
+  let end = clock.sample_at_tick(@read.finish_tick(self.span))
   self.deadline = if self.ratio == 1.0 {
     end
   } else {
-    let start = sample_at_tick(clock, @read.start_tick(self.span))
+    let start = clock.sample_at_tick(@read.start_tick(self.span))
     start + ((end - start).to_double() * self.ratio).round().to_int64()
   }
 }
@@ -201,23 +191,63 @@ fn PatternScheduler::next_deadline(
 }
 
 ///|
+/// Both renderers sample changing controls at fixed frame boundaries,
+/// independent of the caller's buffer sizes. Zero means due now.
+fn control_offset(sample : Int64, block_size : Int32) -> Int32 {
+  let phase = (sample % block_size.to_int64()).to_int()
+  if phase == 0 {
+    0
+  } else {
+    block_size - phase
+  }
+}
+
+///|
 fn PatternScheduler::render_compiled(
   self : PatternScheduler,
+  frames : Int32,
+  output : @moondsp.MutStereoView,
+  reverb : @moondsp.MutStereoView,
+  delay : @moondsp.MutStereoView,
+) -> @transport.ClockStatus {
+  let update = control_offset(self.clock.sample(), self.ctx.block_size())
+  let first = if update == 0 { frames } else { frames.min(update) }
+  let result = self.render_window(0, first, update == 0, output, reverb, delay)
+  if result is Exhausted || first == frames {
+    return result
+  }
+  self.render_window(first, frames - first, true, output, reverb, delay)
+}
+
+///|
+fn PatternScheduler::render_window(
+  self : PatternScheduler,
+  offset : Int32,
+  frames : Int32,
+  update_controls : Bool,
   output : @moondsp.MutStereoView,
   reverb : @moondsp.MutStereoView,
   delay : @moondsp.MutStereoView,
 ) -> @transport.ClockStatus {
   let c = self.compiled
   let begin = self.clock.sample()
-  let end = begin + self.ctx.block_size().to_int64()
-  if @read.begin_window(c.run) is Exhausted {
+  let end = begin + frames.to_int64()
+  // process has bounded the nonempty interval by the admitted block.
+  let window = if frames == self.ctx.block_size() {
+    self.block_frames
+  } else {
+    try! @transport.BlockFrames(frames)
+  }
+  if @read.begin_window(c.run, up_to=window) is Exhausted {
     return Exhausted
   }
   ignore(self.next_deadline(begin, end))
-  for pool in self.mix.pools {
-    pool.update_follows(self.clock.tick(), self.clock.ticks_per_cycle())
+  if update_controls {
+    for pool in self.mix.pools {
+      pool.update_follows(self.clock.tick(), self.clock.ticks_per_cycle())
+    }
+    self.refresh_bindings(true)
   }
-  self.refresh_bindings(true)
   for i in 0..<c.carried {
     self.dispatch(i, begin)
   }
@@ -252,12 +282,12 @@ fn PatternScheduler::render_compiled(
     let stop = if i == count {
       end
     } else {
-      sample_at_tick(self.clock, @read.start_tick(c.rows[i].span))
+      self.clock.sample_at_tick(@read.start_tick(c.rows[i].span))
     }
     while cursor < stop {
       let next = self.next_deadline(cursor, stop)
       self.mix.render_pools_slice(
-        (cursor - begin).to_int(),
+        offset + (cursor - begin).to_int(),
         (next - cursor).to_int(),
         output,
         reverb,
@@ -276,7 +306,7 @@ fn PatternScheduler::render_compiled(
     self.dispatch(i, stop)
   }
   self.refresh_bindings(false)
-  let status = self.clock.advance(self.ctx.block_size().reinterpret_as_uint())
+  let status = self.clock.advance(frames.reinterpret_as_uint())
   if c.stop >= 0L && self.clock.tick() >= c.stop {
     @session.detach(c.session)
   }

@@ -96,7 +96,8 @@ refuse 'pub fn compare(p : @read.Program) -> Unit { ignore(@read.compare_scores(
 refuse 'pub fn extract(f : @read.Follower) -> @read.Material { @read.material(f, 0) }' 'Type Mismatch'
 refuse 'pub fn leak(f : @read.Follower) -> FixedArray[Int] { f.image }' 'no field image|not a struct'
 refuse 'pub fn install(r : @read.Performance, p : @read.Program) -> Unit { @read.restart(r,p) }' 'Value restart not found'
-refuse 'pub fn widen(r : @read.Performance) -> Unit { ignore(@read.begin_window(r,129)) }' 'requires 1 argument'
+refuse 'pub fn widen(r : @read.Performance) -> Unit { ignore(@read.begin_window(r,129)) }' 'requires 1 positional argument'
+refuse 'pub fn widen(r : @read.Performance) -> Unit { ignore(@read.begin_window(r,up_to=129)) }' 'Type Mismatch'
 refuse 'pub fn cursor() -> Unit { ignore(@read.cursor()) }' 'Value cursor not found'
 printf 'import { "%s/internal/core" }\n' "$base" > scheduler/moon.pkg
 refuse 'pub fn leak(p : @core.Program) -> Double { @core.tempo(p) }' 'internal visibility rules'

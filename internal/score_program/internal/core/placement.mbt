@@ -74,14 +74,21 @@ fn cursor() -> Cursor {
 }
 
 ///|
-pub fn begin_window(run : Performance) -> @transport.ClockStatus {
+/// The admitted block length is a ceiling. A short output buffer must
+/// query only its own interval so onsets stay with the block that plays them.
+pub fn begin_window(
+  run : Performance,
+  up_to~ : @transport.BlockFrames = run.frames,
+) -> @transport.ClockStatus {
   let c = run.scratch
   c.last = -1L
   c.view.image = no_image
   clear_query(run.query)
   guard run.program is Some(p) else { return Completed }
   let grid = run.clock.ticks_per_cycle()
-  let width = run.clock.block_ticks(run.frames)
+  let width = run.clock
+    .block_ticks(run.frames)
+    .min(run.clock.block_ticks(up_to))
   guard width <= @clock_grid.last_tick(grid) - run.clock.tick() else {
     return Exhausted
   }
