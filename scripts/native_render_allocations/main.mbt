@@ -11,6 +11,54 @@ priv enum Sound {
 }
 
 ///|
+/// The native audit starts here too, so methods inlined into the audio
+/// loop are checked for all four payload types. Keep setup in the caller.
+fn[T] play_edits(
+  sequencer : @transport.Sequencer[T],
+  steps : @transport.Steps[T],
+  view : @transport.LoopView[T],
+  cue : @transport.Cue[T],
+  frames : @transport.BlockFrames,
+  sixteenths : @transport.StepRate,
+  triplets : @transport.StepRate,
+) -> Double {
+  let mut checksum = 0
+  cue.play()
+  for block in 0..<2000 {
+    let length = match block % 4 {
+      0 => 7
+      1 => 0
+      2 => 16
+      _ => 17
+    }
+    match steps.set_loop_length(length) {
+      Accepted =>
+        steps.set_step_rate(if length == 7 { triplets } else { sixteenths })
+      TooShort => checksum += 1
+      TooLong => checksum += 2
+    }
+    let pattern = view.read()
+    let step = block % pattern.length()
+    let value = pattern[step]
+    steps[0] = value
+    checksum += pattern.length() + steps.step_rate().steps + steps.max_steps()
+    guard sequencer.begin_block(frames) is Ready else { panic() }
+    while sequencer.track.borrow_next_step() is Some(step) {
+      if step.payload is Some(_) {
+        checksum += 1
+      }
+      checksum += step.offset + step.index
+    }
+    let head = sequencer.track.playhead
+    checksum += head.index() + head.length() + head.step_rate().steps
+    if head.payload() is Some(_) {
+      checksum += 1
+    }
+  }
+  checksum.to_double()
+}
+
+///|
 fn[T] play(
   steps : Array[T?],
   groove : Array[T?],
@@ -31,7 +79,10 @@ fn[T] play(
   }
   let frames = @transport.BlockFrames(128) catch { _ => abort("frames") }
   let slower = @transport.Tempo(500.0) catch { _ => abort("tempo") }
+  let sixteenths = try! @transport.StepRate(steps=16)
+  let triplets = try! @transport.StepRate(steps=12)
   let main = sequencer.track.main
+  let view = @transport.LoopView(steps)
   let fill = sequencer.track.cue(groove)
   sequencer.start()
   let mut sum = 0.0
@@ -74,7 +125,7 @@ fn[T] play(
       phase.to_double() +
       phase.num.to_double() / phase.den.to_double()
   }
-  sum
+  sum + play_edits(sequencer, steps, view, main, frames, sixteenths, triplets)
 }
 
 ///|

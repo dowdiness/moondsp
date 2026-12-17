@@ -12,6 +12,8 @@
 #   `MutArrayView` / `StereoView` slices and `#valtype` value returns
 #   (`Rational`, `NextStep`, `NoteOnResult`) construct small GC
 #   structs per block/step (never O(samples) or buffer allocations).
+# - The live loop path and the step-hits instrument use borrowed step reads.
+#   Both have a strict zero limit on wasm-gc after setup.
 # Every probe's output must match an uninstrumented build's.
 
 set -euo pipefail
@@ -137,6 +139,66 @@ assert.equal(await sampleLayout(`${work}/browser.wasm`), 0);
 assert.ok(await sampleLayout(`${work}/browser.counted.wasm`) > 0);
 console.log("ok worklet sample layout, replay and PCM exchange: 0 constructions");
 
+// Both readers must produce the same steps. A retained value can cost one
+// construction per boundary, including rests. Borrowed reads must cost zero.
+async function checkPolymeter(blocks, borrow, maxSteps = 16) {
+  const counted = await instantiate(`${work}/render_allocations.counted.wasm`);
+  const original = await instantiate(`${work}/render_allocations.wasm`);
+  const sites = counters(counted);
+  const reset = () => {
+    for (const [, counter] of sites) counter.value = 0n;
+  };
+  const assertZero = (phase) => {
+    const live = sites.filter(([, counter]) => counter.value !== 0n);
+    if (live.length) {
+      assert.fail(`${phase}: ` + live.map(([name, counter]) =>
+        `${name.slice(6)} ${counter.value}`).join(", "));
+    }
+  };
+  reset();
+  counted.start_loop(maxSteps);
+  original.start_loop(maxSteps);
+  const setup = constructed(counted);
+  assert.ok(setup > 0, "loop setup must count constructions");
+  reset();
+  counted.attach_display();
+  original.attach_display();
+  const display = constructed(counted);
+  assert.ok(display > 0, "display setup must count constructions");
+  reset();
+  let checksum = 0;
+  let boundaries = 0;
+  for (let block = 0; block < blocks; block++) {
+    assert.equal(counted.edit_loop(block), original.edit_loop(block));
+    assert.equal(counted.read_display(block), original.read_display(block));
+    if (!borrow) assertZero("loop edits and publication");
+    const hits = counted.read_loop(Number(borrow));
+    assert.equal(hits, original.read_loop(0), `step trace at block ${block}`);
+    checksum += hits;
+    const end = counted.loop_boundaries();
+    if (!borrow) {
+      assert.ok(constructed(counted) <= end - boundaries, `retained steps at block ${block}`);
+      reset();
+    }
+    boundaries = end;
+  }
+  assert.equal(boundaries, original.loop_boundaries());
+  assert.ok(boundaries > 0 && Number.isFinite(checksum) && checksum > 0);
+  const phase = borrow ? "loop edits and borrowed reads" : "loop edits";
+  assertZero(phase);
+  console.log(`ok ${phase}: 0 constructions in ${blocks} blocks, ${boundaries} boundaries` +
+    ` (setup: ${setup}, display: ${display} constructions for ${maxSteps} steps)`);
+  return setup;
+}
+
+for (const blocks of [1000, 2000]) {
+  await checkPolymeter(blocks, false);
+  await checkPolymeter(blocks, true);
+}
+const smallLoop = await checkPolymeter(2000, true, 64);
+const largeLoop = await checkPolymeter(2000, true, 65536);
+assert.equal(largeLoop, smallLoop, "playback setup must not construct a view per length");
+
 let failed = false;
 // [probe, iterations, maxConstructionsPerIteration]
 for (const [probe, n, maxPerIter] of [
@@ -157,8 +219,8 @@ for (const [probe, n, maxPerIter] of [
   ["transport_steps", 1000, 4],
   ["transport_edits", 1000, 4],
   ["transport_struct_steps", 1000, 4],
-  ["transport_hits", 1000, 4],
-  ["transport_hits_edited", 1000, 4],
+  ["transport_hits", 1000, 0],
+  ["transport_hits_edited", 1000, 0],
   ["euclid_random_hot_path", 1000, 0],
 ]) {
   const counted = `${work}/render_allocations.counted.wasm`;

@@ -10,8 +10,9 @@ scripts/native_render_allocations.
 
 Every call reachable from those methods, on every path and for every payload
 type the probe plays, must be a MoonBit function of the program or one of
-NON_ALLOCATING. A method the compiler inlined into the probe has no body of its
-own; it is reported, not checked.
+NON_ALLOCATING. The audit includes the whole play_edits caller for each
+payload so that inlined step edits and view accessors are checked too.
+Other probes only cover methods with a body in the generated program.
 """
 
 import os
@@ -144,6 +145,11 @@ REQUIRED = (
 # Methods a type must contribute itself, where another audited type has a
 # method of the same name that would otherwise stand in for it.
 REQUIRED_BY_TYPE = (
+    ("9transport", "5Track", ("begin__block", "borrow__next__step")),
+    ("9transport", "8Playhead", ("begin__block", "index", "phase", "payload")),
+    ("9transport", "4Clip", ("sync",)),
+    ("9transport", "8LoopView", ("read",)),
+    ("9transport", "5Steps", ("set__loop__length", "set", "at")),
     (
         "3dsp",
         "21BandLimitedOscillator",
@@ -237,6 +243,16 @@ def main():
 
     roots = [name for name in functions if method(name) is not None]
     found_names = {method(name) for name in roots}
+    # Check the complete caller including inlined setters, reads and views.
+    # Generic instantiations end in the payload's encoded type.
+    live_edits = [
+        name for name in functions
+        if "27native__render__allocations11play__editsG" in name
+    ]
+    for payload in ("GiE", "GdE", "5SoundE", "6AccentE"):
+        if not any(name.endswith(payload) for name in live_edits):
+            sys.exit(f"{PACKAGE}: missing play_edits caller for {payload}")
+    roots.extend(live_edits)
     missing = [m for m in REQUIRED if m not in found_names]
     missing += [
         f"{pkg}::{owner}::{name}"
@@ -254,7 +270,7 @@ def main():
         print("Methods missing or inlined in this probe include " + ", ".join(without_body))
     audit(functions, aliases, roots, NON_ALLOCATING,
           f"{len(roots)} Sequencer, Track, Playhead, Cue, Clip, LoopView, StepView, "
-          "Steps, Clock, "
+          "Steps, Clock, play_edits, "
           "BandLimitedOscillator, FractionalDelayLine, Adsr, Biquad, Oscillator, PhaseStep, "
           "StepSmoother, Ramp, HitVoice, EuclidMask and RandomStream functions")
 
