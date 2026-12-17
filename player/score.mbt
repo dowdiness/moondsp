@@ -7,6 +7,7 @@ pub struct Score {
 
 ///|
 pub(all) suberror CompileError {
+  Input(@mini.DraftEditError)
   Source(@mini.SourceProblem)
   Refused(AdmissionError)
 }
@@ -14,21 +15,44 @@ pub(all) suberror CompileError {
 ///|
 pub fn CompileError::message(self : CompileError) -> String {
   match self {
+    Input(IdentityExhausted) => "no more source identities are available"
+    Input(InvalidEdit(message)) => message
+    Input(WrongBase) => "the edit belongs to another version of the source"
     Source(problem) => problem.to_string()
     Refused(error) => error.message()
   }
 }
 
 ///|
-pub fn Player::compile(
+/// Mini text or a frozen edit with its original source identities.
+trait Source {
+  fn input(Self, @sound.Catalog) -> @mini.PlaybackInput raise @mini.DraftEditError
+}
+
+///|
+pub impl Source for String with fn input(self, catalog) {
+  @mini.PlaybackInput::text(self, catalog~)
+}
+
+///|
+pub impl Source for @mini.PlaybackInput with fn input(self, _) {
+  self
+}
+
+///|
+/// Compile Mini text against this player's sample catalog, or bind a frozen
+/// editor input. Neither compilation nor a refusal changes the performance.
+pub fn[S : Source] Player::compile(
   self : Player,
-  input : @mini.PlaybackInput,
+  source : S,
 ) -> Cue raise CompileError {
+  let catalog = self.catalog()
+  let input = S::input(source, catalog) catch { e => raise Input(e) }
   let (proposal, compiled) = @local.compile(self.scheduler, input) catch {
     e => raise Source(e)
   }
   let tempo = @local.tempo(proposal)
-  guard self.catalog().extends_layout(@local.catalog(proposal)) else {
+  guard catalog.extends_layout(@local.catalog(proposal)) else {
     raise Refused(IncompatibleCatalog)
   }
   let playback = proposal.at(tempo) catch { e => raise Refused(Unfit(e)) }

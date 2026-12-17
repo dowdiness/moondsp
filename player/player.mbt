@@ -267,7 +267,8 @@ pub fn Player::query_window(self : Player) -> @pattern.QueryWindow {
 
 ///|
 pub struct Cue {
-  priv player : Player
+  /// The player this cue controls, including after another cue takes over.
+  player : Player
   priv score : Score
   priv playback : @scheduler.ExecutableScore
 }
@@ -290,12 +291,17 @@ pub fn StartError::message(self : StartError) -> String {
 }
 
 ///|
-pub fn Cue::start(self : Cue) -> Player raise StartError {
+fn Cue::check_start(self : Cue) -> Unit raise StartError {
   if self.player.session is Fault(reason) {
     raise StartFaulted(reason)
   }
+}
+
+///|
+/// Restart this cue on its player at sample zero and its authored tempo.
+pub fn Cue::start(self : Cue) -> Unit raise StartError {
+  self.check_start()
   self.player.begin(self.score, self.playback)
-  self.player
 }
 
 ///|
@@ -305,10 +311,8 @@ pub fn Cue::start(self : Cue) -> Player raise StartError {
 pub fn Cue::start_skipping_leading_silence(
   self : Cue,
   max_skip_frames~ : UInt32,
-) -> (Player, Int64) raise StartError {
-  if self.player.session is Fault(reason) {
-    raise StartFaulted(reason)
-  }
+) -> Int64 raise StartError {
+  self.check_start()
   let skipped = @scheduler.start_skipping_leading_silence(
     self.playback,
     max_skip_frames~,
@@ -316,7 +320,7 @@ pub fn Cue::start_skipping_leading_silence(
     _ => raise StartFaulted(TransportExhausted)
   }
   self.player.enter_playing(self.score, self.playback)
-  (self.player, skipped)
+  skipped
 }
 
 ///|

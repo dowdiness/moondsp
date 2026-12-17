@@ -1,15 +1,17 @@
 ///|
-test "both starts return the original owner, a held cue keeps its authored tempo" {
+test "both starts restore the authored tempo on the original player" {
   let p = test_player(block_size=128)
   let c = tracked(p, "bpm(120);note(\"60\")")
-  assert_true(physical_equal(p, c.start()))
+  c.start()
+  assert_true(physical_equal(p, c.player))
   p.set_tempo(@transport.Tempo(237.0))
-  let (same, skip) = c.start_skipping_leading_silence(max_skip_frames=1000U)
-  assert_true(physical_equal(p, same))
+  let skip = c.start_skipping_leading_silence(max_skip_frames=1000U)
+  assert_true(physical_equal(p, c.player))
   assert_eq(skip, 0L)
   assert_eq(p.bpm(), 120.0)
   p.set_tempo(@transport.Tempo(194.0))
-  assert_true(physical_equal(p, c.start()))
+  c.start()
+  assert_true(physical_equal(p, c.player))
   assert_eq(p.bpm(), 120.0)
 }
 
@@ -23,11 +25,9 @@ test "prop: held repeat fits exactly through 351.562 BPM, including ready, pause
       )
       let mode = seed.to_int() % 4
       if mode == 3 {
-        ignore(
-          tracked(
-            p, "song(bpm(1000),section(\"a\",1/100,note(\"72\")),part(\"p\",\"a\"))",
-          ).start(),
-        )
+        tracked(
+          p, "song(bpm(1000),section(\"a\",1/100,note(\"72\")),part(\"p\",\"a\"))",
+        ).start()
         assert_eq(p.process(), None)
         assert_eq(p.state(), Ended)
       }
@@ -54,7 +54,8 @@ test "prop: held repeat fits exactly through 351.562 BPM, including ready, pause
       assert_eq(p.bpm(), expected)
       p.play()
       assert_eq(p.scheduler.bpm(), expected)
-      assert_true(physical_equal(c.start(), p))
+      c.start()
+      assert_true(physical_equal(c.player, p))
       p.bpm() == 120.0
     },
     max_success=120,

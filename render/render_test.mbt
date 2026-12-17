@@ -26,6 +26,24 @@ fn compile(player : @player.Player, source : String) -> @player.Cue raise {
 }
 
 ///|
+test "compiling bad Mini text keeps the current performance" {
+  let p = player()
+  p.compile("note(\"C4\")").start()
+  assert_eq(p.process(), None)
+  let at = p.sample_position()
+  try p.compile("note(") catch {
+    @player.CompileError::Source(Mistake(_, _)) => ()
+    error => raise error
+  } noraise {
+    _ => fail("malformed source was accepted")
+  }
+  assert_true(p.state() is Playing)
+  assert_eq(p.sample_position(), at)
+  assert_eq(p.process(), None)
+  assert_eq(p.sample_position(), at + BLOCK.to_double())
+}
+
+///|
 fn raised(f : () -> Unit raise) -> Error? {
   try {
     f()
@@ -98,7 +116,8 @@ test "prop: offline PCM retains the player's stereo Float samples through the la
         @render.Frames(length.to_int64()),
       )
       assert_eq(samples.length(), length * 2)
-      let performance = cue.start()
+      cue.start()
+      let performance = cue.player
       let mut asymmetric = false
       for start = 0; start < length; start = start + size {
         assert_eq(performance.process(), None)
@@ -189,9 +208,9 @@ test "prop: a cue leaves its player untouched until started, then plays as resta
       let cue = compile(cued, source)
       assert_true(cued.state() is Empty)
       assert_eq(cued.sample_position(), 0.0)
-      ignore(cue.start())
+      cue.start()
       let restarted = player()
-      ignore(compile(restarted, source).start())
+      compile(restarted, source).start()
       for _ in 0..<blocks {
         assert_eq(cued.process(), restarted.process())
         for i in 0..<BLOCK {

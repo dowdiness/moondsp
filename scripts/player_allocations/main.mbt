@@ -75,9 +75,7 @@ fn score(player : @player.Player, source : String) -> @player.Cue raise {
 ///|
 #export_name("prepare_silent_pattern")
 pub fn prepare_silent_pattern() -> Unit {
-  prepare(player => ignore(score(player, "s(\"~\")").start()), state => {
-    state is Playing
-  })
+  prepare(player => score(player, "s(\"~\")").start(), state => state is Playing)
 }
 
 ///|
@@ -85,11 +83,9 @@ pub fn prepare_silent_pattern() -> Unit {
 pub fn prepare_ended_song() -> Unit {
   prepare(
     player => {
-      ignore(
-        score(
-          player, "song(bpm(240),section(\"a\",1/4,note(\"60\").release(0.01)),part(\"a1\",\"a\"))",
-        ).start(),
-      )
+      score(
+        player, "song(bpm(240),section(\"a\",1/4,note(\"60\").release(0.01)),part(\"a1\",\"a\"))",
+      ).start()
       while player.state() is Playing {
         guard player.process() is None else { abort("song fault") }
       }
@@ -108,11 +104,9 @@ pub fn prepare_ended_song() -> Unit {
 pub fn prepare_signal_tail() -> Unit {
   prepare(
     player => {
-      ignore(
-        score(
-          player, "song(bpm(240),section(\"a\",1/4,note(\"60\").lpf(saw.range(200,4000).slow(4)).pan(tri).release(10)),part(\"a1\",\"a\"))",
-        ).start(),
-      )
+      score(
+        player, "song(bpm(240),section(\"a\",1/4,note(\"60\").lpf(saw.range(200,4000).slow(4)).pan(tri).release(10)),part(\"a1\",\"a\"))",
+      ).start()
       while player.state() is Playing {
         guard player.process() is None else { abort("song fault") }
       }
@@ -133,7 +127,7 @@ pub fn prepare_empty() -> Unit {
 pub fn prepare_paused() -> Unit {
   prepare(
     player => {
-      ignore(score(player, "note(\"60 64\").release(1)").start())
+      score(player, "note(\"60 64\").release(1)").start()
       for _ in 0..<100 {
         guard player.process() is None else { abort("pattern fault") }
       }
@@ -150,7 +144,7 @@ pub fn prepare_active_pattern(observe : Int32) -> Unit {
     #|bpm(240); $: note("C2*8 E2 G2*3").s("bass")
     #|$: s("bd*4 sd hh*8")
   prepare(
-    player => ignore(score(player, source).start()),
+    player => score(player, source).start(),
     state => state is Playing,
     warm_up=375,
     observe=observe != 0,
@@ -165,7 +159,7 @@ pub fn prepare_active_song(observe : Int32) -> Unit {
     #|  section("b", 4, s("bd*4 hh*8")),
     #|  part("p1", "a"), part("p2", "b"))
   prepare(
-    player => ignore(score(player, source).start()),
+    player => score(player, source).start(),
     state => state is Playing,
     warm_up=375,
     observe=observe != 0,
@@ -179,7 +173,7 @@ pub fn prepare_active_signal_pattern(observe : Int32) -> Unit {
     #|bpm(240); $: note("C2*8").lpf(saw.range(200, 4000).slow(4))
     #|$: note("G3*4").gain(isaw.range(0, 0.8)).pan(tri)
   prepare(
-    player => ignore(score(player, source).start()),
+    player => score(player, source).start(),
     state => state is Playing,
     warm_up=375,
     observe=observe != 0,

@@ -13,11 +13,9 @@ pub fn start_loop(sounds : @player.Sounds) -> @player.Player raise {
     block_size=128,
   )
   let player = @player.Player(ctx, sounds)
-  let input = @mini.PlaybackInput::text(
-    "bpm(120.001); note(\"60\").fast(0.9999997)",
-  )
-  let cue = player.compile(input)
+  let cue = player.compile("bpm(120); note(\"C4 E4 G4\")")
   cue.start()
+  player
 }
 
 ///|
@@ -33,16 +31,23 @@ pub fn next_block(
 }
 ```
 
-Compile outside the audio callback. A `CompileError` leaves the current
+Compile text directly, or pass the `PlaybackInput` from an editor's
+`Draft` to keep the source identities. Compile outside the audio callback.
+A `CompileError` leaves the current
 performance intact. A successful `Cue` belongs to this player and exposes
 the score's layout and selection targets through `cue.score().info`.
 Use `cue.start()` to play from zero or `cue.replace()` to continue at the
 next unrendered sample. A change of arrangement can require a restart.
 
-Call `process()` once per block. Consume the view returned by `output()`
+Call `process()` once per block, or `process(up_to=64)` to stop after
+at most 64 frames. Consume the view returned by `output()`
 before the next call reuses its storage. A host can handle
 `Some(TransportExhausted)` directly when a block or a note deadline
 exceeds the [clock's range](../docs/decisions/0047-exact-playback-clocks.md).
+
+`player.rejected_notes()` counts notes that could not sound in this run.
+Pause, resume and the end of a song preserve the count. Playing from
+the beginning resets it. A live host can keep playing the other notes.
 
 For MoonBit patterns with custom callbacks, use
 [`OfflineRenderer`](../scheduler/README.mbt.md). For a fixed number of

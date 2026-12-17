@@ -26,7 +26,7 @@ pub fn select_score(restart : Bool) -> Unit {
   chars.clear()
   let cue = try! player.compile(input)
   if restart {
-    ignore(try! cue.start())
+    try! cue.start()
   } else {
     try! cue.replace()
   }

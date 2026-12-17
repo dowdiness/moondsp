@@ -29,7 +29,8 @@ fn has_signal(
   cue : @player.Cue,
   window : @plan.FrameWindow,
 ) -> Bool raise RenderFailure {
-  let (performance, skipped) = cue.start_skipping_leading_silence(
+  let performance = cue.player
+  let skipped = cue.start_skipping_leading_silence(
     max_skip_frames=window.start.reinterpret_as_uint(),
   ) catch {
     StartFaulted(reason) => raise Unplayable(reason)

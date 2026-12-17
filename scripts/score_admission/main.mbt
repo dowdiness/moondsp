@@ -43,7 +43,7 @@ pub fn measure() -> Int32 {
     }
   }
   mark()
-  ignore(try! cue.start())
+  try! cue.start()
   mark()
   wire.val = input.encode_wire()
   wire.val.length()

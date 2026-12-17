@@ -1,7 +1,7 @@
 ///|
 test "silence before retiring the packed binding" {
   let p = test_player()
-  ignore(tracked(p, "note(\"60\").pan(tri)").start())
+  tracked(p, "note(\"60\").pan(tri)").start()
   render_blocks(p, 2)
   assert_true(p.scheduler.active_note_count() > 0)
   p.scheduler.reset_transport()

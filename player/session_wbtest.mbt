@@ -458,7 +458,7 @@ test "a score ends where its player reaches Ended" {
     slower.sample_at(song.score(), @time.Rational::from_int(1)),
     Some(44100L * 4L * 60L / 90L),
   )
-  ignore(song.start())
+  song.start()
   render_blocks(player, 96000 / 128 - 1)
   assert_eq(player.state(), Playing)
   render_blocks(player, 1)
@@ -483,7 +483,7 @@ test "a player renders blocks of its context's size" {
       let player = test_player(block_size=size)
       assert_eq(player.block_size(), size)
       let score = tracked(player, "note(\"60\").pan(-1)")
-      ignore(score.start())
+      score.start()
       assert_eq(player.process(), None)
       assert_eq(player.sample_position(), size.to_double())
       assert_eq(player.process(), None)
@@ -552,7 +552,7 @@ test "Playing and Paused tempo edits preserve position and the authored score" {
     (seed : UInt32) => {
       let player = test_player()
       let score = tracked(player, "bpm(90); note(\"60\").slow(8)")
-      ignore(score.start())
+      score.start()
       assert_eq(player.process(), None)
       for paused in [false, true] {
         if paused {
@@ -582,7 +582,7 @@ test "Playing and Paused tempo edits preserve position and the authored score" {
           (player.cycle_position() - expected_cycle).abs() < 0.000000000001,
         )
       }
-      ignore(score.start())
+      score.start()
       assert_eq(player.bpm(), 90.0)
       assert_eq(player.sample_position(), 0.0)
       true
@@ -601,7 +601,7 @@ test "Ended takes a tempo change and plays the next score at it" {
     player.sample_at(old_cue.score(), old_cue.score().end().unwrap()),
     Some(1152L),
   )
-  ignore(old_cue.start())
+  old_cue.start()
   for _ in 0..<9 {
     assert_eq(player.process(), None)
   }
@@ -624,7 +624,7 @@ test "each operation reports a sticky fault in its own error type and silences o
   let player = test_player()
   let score = tracked(player, HELD_NOTE)
   let reason = TransportExhausted
-  ignore(score.start())
+  score.start()
   assert_eq(player.process(), None)
   player.session = Fault(reason)
   assert_eq(player.process(), Some(reason))
@@ -640,7 +640,7 @@ test "each operation reports a sticky fault in its own error type and silences o
     raised(() => player.pause()) is Some(PlayError::Faulted(r)) && r == reason,
   )
   assert_true(
-    raised(() => ignore(score.start())) is Some(StartError::StartFaulted(r)) &&
+    raised(() => score.start()) is Some(StartError::StartFaulted(r)) &&
     r == reason,
   )
   assert_true(

@@ -137,6 +137,7 @@ pub fn check(
       return Refused(Unready(source_problem(text, diagnostic.problem())))
   }
   let cue = player.compile(input) catch {
+    Input(error) => raise UnreadableSource(error)
     Source(error) => return Refused(Unready(source_problem(text, error)))
     Refused(error) => return Refused(Uncued(error))
   }

@@ -30,7 +30,7 @@ test "prop: a loop solo keeps the full loop's selected onsets across cycles" {
           }),
         )
         defer player.observe_onsets(None)
-        ignore(cue.start())
+        cue.start()
         for _ in 0..<((start + 16) * 90) {
           assert_true(player.process() is None)
         }
@@ -84,9 +84,7 @@ test "solo binds named and inline selections to the score and occurrence" {
       when = sample
     }),
   )
-  let (_, skipped) = second.start_skipping_leading_silence(
-    max_skip_frames=192000U,
-  )
+  let skipped = second.start_skipping_leading_silence(max_skip_frames=192000U)
   assert_true(skipped > 0L && skipped < 192000L)
   for _ in 0..<100 {
     assert_true(player.process() is None)
@@ -104,7 +102,7 @@ test "a continuing cue installs and removes its solo at the next onset" {
   let solo = full.solo(full.score().info.solos()[0]).unwrap()
   let mut heard = 0
   player.observe_onsets(Some((_, _) => heard += 1))
-  ignore(full.start())
+  full.start()
   for (cue, expected) in [(full, 2), (solo, 1), (full, 2)] {
     cue.replace()
     heard = 0

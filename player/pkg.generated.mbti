@@ -33,6 +33,7 @@ pub suberror AdmissionError {
 pub fn AdmissionError::message(Self) -> String
 
 pub(all) suberror CompileError {
+  Input(@mini.DraftEditError)
   Source(@mini.SourceProblem)
   Refused(AdmissionError)
 }
@@ -85,13 +86,14 @@ pub fn VoicePatchError::message(Self) -> String
 
 // Types and methods
 pub struct Cue {
+  player : Player
   // private fields
 }
 pub fn Cue::replace(Self) -> Unit raise ReplaceError
 pub fn Cue::score(Self) -> Score
 pub fn Cue::solo(Self, @mini.Solo, part? : (@identity.OccurrenceId, Int64)) -> Self?
-pub fn Cue::start(Self) -> Player raise StartError
-pub fn Cue::start_skipping_leading_silence(Self, max_skip_frames~ : UInt32) -> (Player, Int64) raise StartError
+pub fn Cue::start(Self) -> Unit raise StartError
+pub fn Cue::start_skipping_leading_silence(Self, max_skip_frames~ : UInt32) -> Int64 raise StartError
 
 #derive(Eq, @debug.Debug)
 pub enum FaultReason {
@@ -135,7 +137,7 @@ pub fn Player::Player(@dsp.DspContext, Sounds, catalog? : &@sound.CatalogReader)
 pub fn Player::block_size(Self) -> Int32
 pub fn Player::bpm(Self) -> Double
 pub fn Player::catalog(Self) -> @sound.Catalog
-pub fn Player::compile(Self, @mini.PlaybackInput) -> Cue raise CompileError
+pub fn[S : Source] Player::compile(Self, S) -> Cue raise CompileError
 pub fn Player::cycle_position(Self) -> Double
 pub fn Player::last_sanitized_count(Self) -> Int32
 pub fn Player::mode(Self) -> ScoreKind?
@@ -223,3 +225,6 @@ pub using @scheduler {type FitError}
 pub using @scheduler {type Onset}
 
 // Traits
+trait Source
+pub impl Source for String
+pub impl Source for @mini.PlaybackInput

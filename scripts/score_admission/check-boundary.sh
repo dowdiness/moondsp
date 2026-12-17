@@ -48,14 +48,14 @@ MBT
     [[ $# == 2 ]] && grep -Eq "$2" "$root/result" || { cat "$root/result" >&2; exit 1; }
   fi
 }
-probe 'ignore(cue.start()); @scheduler.start(play.with_tempo(fast))'
+probe 'cue.start(); @scheduler.start(play.with_tempo(fast))'
 probe 'ignore(@compiler.compile(owner, input, x => x))' 'requires 2 arguments'
 probe 'ignore(score.0)' 'wanted +: tuple'
 probe 'ignore(@session.profile(@session.destination(owner, session)))' 'Value profile not found'
 probe 'ignore(@session.bind(@session.destination(owner, session), score, input))' 'Value bind not found'
 probe 'ignore(@scheduler.destination(owner))' 'requires 2 arguments'
 probe 'ignore(player.cue(cue.score()))' 'no method cue'
-probe 'ignore(player.compile(document))' 'Type Mismatch'
+probe 'ignore(player.compile(document))' 'does not implement.*Source'
 probe '@scheduler.start(document)' 'Type Mismatch'
 probe 'ignore(offline.process())' 'no method process'
 probe 'ignore(owner.accept_playback_snapshot(document))' 'no method accept_playback_snapshot'

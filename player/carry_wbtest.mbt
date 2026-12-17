@@ -10,7 +10,7 @@ test "end preserves the last rounded onset and its clock until drain or replay" 
       let image = song.playback
       let hits : Array[Int64] = []
       p.observe_onsets(Some((at, _) => hits.push(at)))
-      ignore(song.start())
+      song.start()
       assert_eq(p.process(), None)
       assert_eq(p.state(), if offset == 256 { Playing } else { Ended })
       assert_eq(hits.length(), if offset == 254 { 1 } else { 0 })

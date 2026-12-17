@@ -48,7 +48,8 @@ fn PcmRender::PcmRender(
   cue : @player.Cue,
   frames : Frames,
 ) -> PcmRender raise RenderError {
-  let player = cue.start() catch {
+  let player = cue.player
+  cue.start() catch {
     StartFaulted(reason) => raise Faulted(reason)
   }
   { player, samples: FixedArray::make(frames.count * 2, 0.0), start: 0, }
