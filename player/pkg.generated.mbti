@@ -146,6 +146,7 @@ pub fn Player::reclaim_samples(Self) -> Unit
 pub fn Player::rejected_notes(Self) -> Int32
 pub fn Player::sample_at(Self, Score, @time.Rational) -> Int64?
 pub fn Player::sample_position(Self) -> Double
+pub fn Player::sample_rate(Self) -> @transport.SampleRate
 pub fn Player::set_gain(Self, Double) -> Bool
 pub fn Player::set_tempo(Self, @transport.Tempo) -> Unit raise @scheduler.FitError
 pub fn Player::state(Self) -> PlayState

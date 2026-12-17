@@ -75,6 +75,12 @@ pub fn Player::block_size(self : Player) -> Int32 {
 }
 
 ///|
+/// The output rate of the playback clock.
+pub fn Player::sample_rate(self : Player) -> @transport.SampleRate {
+  self.scheduler.sample_rate()
+}
+
+///|
 pub fn Player::sample_at(
   self : Player,
   score : Score,

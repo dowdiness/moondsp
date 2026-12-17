@@ -112,8 +112,6 @@ pub fn control(ScoreQuery, Int32, BusReader, @control.Control) -> @value.Control
 
 pub fn copy_bindings(ScoreQuery, Int32, FixedArray[Int64]) -> Int32
 
-pub fn copy_image(FixedArray[Int32], Int32, Program) -> Int32
-
 pub fn current(Performance) -> Program?
 
 pub fn deepest(ScoreQuery) -> Int32
@@ -311,6 +309,8 @@ pub fn transfer(Follower, Follower) -> Unit
 pub fn view_words(FixedArray[Int32]) -> FixedArray[Int32]
 
 pub fn visits(BusReader) -> Int32
+
+pub fn write_score(FixedArray[Int32], Int32, Program, base? : Program) -> Unit
 
 // Errors
 

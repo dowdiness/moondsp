@@ -75,7 +75,7 @@ pub using @core {
   type ArenaWords,
   arena_words,
   view_words,
-  copy_image,
+  write_score,
   type RankCursor,
   compare_member_keys,
   compare_music,
@@ -90,7 +90,3 @@ pub using @core {
   ranks,
   OVERLAY,
 }
-
-///|
-#cfg(target="js")
-pub using @core {copy_comparison}

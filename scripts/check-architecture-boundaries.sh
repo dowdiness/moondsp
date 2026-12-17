@@ -178,7 +178,7 @@ check_manifest \
 check_manifest \
   "browser/moon.pkg" \
   '^(dowdiness/moondsp/(graph/browser|scheduler|sounds|browser/internal/playback_host))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(control|transport|internal/compiled_score|internal/score_program/(build|read)|graph/browser|mini|player|render|scheduler|sounds|browser/internal/playback_host))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(control|transport|internal/compiled_score|internal/score_program/build|graph/browser|mini|player|render|scheduler|sounds|browser/internal/playback_host))$'
 check_manifest "browser_test/moon.pkg" '^(dowdiness/moondsp)$'
 # The allocation probes render graphs and start notes on a voice pool from a
 # control source (`voice_onsets`), so they reach control and voice as well,
@@ -241,7 +241,7 @@ check_manifest "scheduler/internal/voice_runtime/moon.pkg" '^(dowdiness/moondsp/
 check_manifest \
   "browser/internal/playback_host/moon.pkg" \
   '^(dowdiness/moondsp|dowdiness/moondsp/(identity|internal/port|internal/sample_bank|pattern|player|score(/sound)?))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(identity|internal/sample_bank|mini|pattern|player|score(/sound)?|time|transport))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(identity|internal/compiled_score|internal/sample_bank|internal/score_program/build|mini|pattern|player|score(/sound)?|time|transport))$'
 
 # Outside graph/, the vocabulary is reached only through the graph facade,
 # which re-exports it, so no package outside graph/ may import graph/vocab.

@@ -53,8 +53,7 @@ fn browser_plays_offline_render(
     keys,
   })
   let (program, _) = @compiled.unpack(compiled)
-  words[@build.SIZE] = @build.copy_image(memory, 1, program)
-  words[@build.PREFIX] = @read.executable_words(program)
+  @build.write_score(memory, 1, program)
   assert_true(@browser.player_decide(1, false, true) is Accepted)
   let mut energy = 0.0
   for block in 0..<blocks {

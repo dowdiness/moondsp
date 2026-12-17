@@ -377,8 +377,31 @@ fn fail_submission(message : String) -> Int32 {
 }
 
 ///|
+/// The tests run the two sides of the score channel synchronously. A fresh
+/// host starts without a base. Successive submissions use real grants, as
+/// older slots can still be serving active voices.
+let test_arena : @build.ArenaWords = @build.arena_words(
+  @build.HEADER_WORDS + @build.SLOTS * @build.SLOT_WORDS,
+)
+
+///|
+let previous_program : Ref[@build.Program?] = Ref(None)
+
+///|
+#cfg(target="native")
+fn connect_test_memory(words : FixedArray[Int32]) -> Unit {
+  player_connect_scores(words)
+}
+
+///|
+#cfg(not(target="native"))
+fn connect_test_memory(words : FixedArray[Int32]) -> Unit {
+  player_connect_scores(i => words[i])
+}
+
+///|
 fn submit_wire_for_test(wire : String, restart~ : Bool) -> Int32 {
-  guard playback_host.state is Playing(player=owner, ..) else {
+  guard playback_host.state is Playing(player=owner, scores=channel, ..) else {
     return fail_submission("Player is not initialized")
   }
   let input = match
@@ -386,23 +409,38 @@ fn submit_wire_for_test(wire : String, restart~ : Bool) -> Int32 {
     Err(message) => return fail_submission(message)
     Ok(input) => input
   }
-  let cue = owner.compile(input) catch {
-    problem => return fail_submission(problem.message())
+  let words = @build.view_words(test_arena)
+  if channel is None {
+    previous_program.val = None
+    connect_test_memory(words)
   }
-  if restart {
-    ignore(
-      cue.start() catch {
-        error => return fail_submission(error.message())
-      },
-    )
-  } else {
-    cue.replace() catch {
-      error => {
-        ignore(fail_playback(error.message()))
-        return if error is RestartRequired { 2 } else { 1 }
-      }
+  let stream = scores()
+  let keys = FixedArray::makei(stream.pools(), i => {
+    let mask = stream.key_mask(i)
+    let controls = [
+      for j, key in @moondsp.Control::all() if (mask & (1U << j)) != 0U => key
+    ]
+    FixedArray::from_array(controls[:])
+  })
+  let (output, _) = @mini.compile_for(input, {
+    window: owner.query_window(),
+    hz: owner.sample_rate().hz().to_int(),
+    keys,
+  }) catch {
+    problem => return fail_submission(problem.to_string())
+  }
+  let (program, _) = @compiled.unpack(output)
+  let slot = if stream.base() == 0 { 1 } else { stream.grant() }
+  words[@build.BASE] = stream.base()
+  let base = if restart { None } else { previous_program.val }
+  @build.write_score(test_arena, slot, program, base?)
+  match decide(slot, false, restart) {
+    Accepted => {
+      previous_program.val = Some(program)
+      clear_playback_error()
+      0
     }
+    RestartRequired => 2
+    _ => fail_submission("playback refused")
   }
-  clear_playback_error()
-  0
 }
