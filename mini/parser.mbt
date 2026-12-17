@@ -31,7 +31,6 @@ priv struct Parser {
   expressions : Array[ResolvedMiniExpr]
   construction : Construction
   warnings : Array[SourceWarning]
-  solo_sources : SoloSources?
   recognition : RecognitionState?
   mut last_binding_span : MiniSpan
   mut limit : Int32
@@ -40,7 +39,6 @@ priv struct Parser {
 ///|
 fn Parser::Parser(
   input : String,
-  solo_sources? : SoloSources,
   recognition? : RecognitionState,
   catalog~ : @sound.Catalog,
 ) -> Parser {
@@ -53,7 +51,6 @@ fn Parser::Parser(
     expressions: [],
     construction: { roots: [], },
     warnings: [],
-    solo_sources,
     recognition,
     last_binding_span: { start: 0, end: 0, },
     limit: input.length(),
@@ -469,52 +466,6 @@ fn Parser::read_binding_name(self : Parser) -> String? raise SourceProblem {
 }
 
 ///|
-fn Parser::collect_references(
-  self : Parser,
-  expr : ExprId,
-  references : Array[String],
-) -> Bool {
-  match self.expressions[expr.0].node {
-    Sounds(_) | Notes(_) | Chords(_) => true
-    Silence => false
-    Reference(name, _) => {
-      if !references.contains(name) {
-        references.push(name)
-      }
-      false
-    }
-    Stack(children) => {
-      let mut inline_sound = false
-      for child in children {
-        if self.collect_references(child, references) {
-          inline_sound = true
-        }
-      }
-      inline_sound
-    }
-    Apply(child, _) | Instruments(NoteExpr(child), _) =>
-      self.collect_references(child, references)
-  }
-}
-
-///|
-fn Parser::record_layer_references(
-  self : Parser,
-  expr : ExprId,
-  section? : String,
-) -> Unit {
-  if self.solo_sources is Some(sources) {
-    let scope = sources.scopes.get_or_init(section, () => {
-      references: [],
-      inline_sound: false,
-    })
-    if self.collect_references(expr, scope.references) {
-      scope.inline_sound = true
-    }
-  }
-}
-
-///|
 fn Parser::parse_bindings(self : Parser) -> Unit raise SourceProblem {
   while true {
     self.skip_whitespace()
@@ -527,17 +478,6 @@ fn Parser::parse_bindings(self : Parser) -> Unit raise SourceProblem {
     self.skip_whitespace()
     self.expect_char(';')
     self.bindings[name] = { body, name_span, }
-    if self.solo_sources is Some(sources) {
-      let references = []
-      match body {
-        Compiled(id) => ignore(self.collect_references(id, references))
-        Harmony(prog) =>
-          if prog.binding_refs.head() is Some(binding) {
-            references.push(binding.name)
-          }
-      }
-      sources.dependencies[name] = references
-    }
   }
 }
 

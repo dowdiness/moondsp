@@ -1,18 +1,13 @@
 ///|
 /// Play each note on the instrument `instruments` has at its onset.
-fn NoteExpr::on(
-  self : NoteExpr,
+fn[A, B] MiniDocBuilder::play_on(
   builder : MiniDocBuilder,
-  instruments : @pattern.PatternDoc[VoiceName],
-) -> ScoreDoc raise SourceProblem {
-  let doc = builder.expression_docs[self.0.0]
+  doc : @pattern.PatternDoc[A],
+  instruments : @pattern.PatternDoc[B],
+  apply : (A, B) -> A,
+) -> @pattern.PatternDoc[A] raise SourceProblem {
   let id = builder.node_id("instruments", [doc.root(), instruments.root()], "")
-  @pattern.PatternDoc::merge_values(
-    id~,
-    left=doc,
-    right=instruments,
-    apply=played_on,
-  ) catch {
+  @pattern.PatternDoc::merge_values(id~, left=doc, right=instruments, apply~) catch {
     _ => raise Internal("internal mini PatternDoc construction failed")
   }
 }

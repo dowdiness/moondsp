@@ -2577,6 +2577,34 @@ fn[A] PatternDoc::values(self : PatternDoc[A]) -> Pat[A] raise PatternDocError {
 }
 
 ///|
+/// Project the onsets of a full repetition, when it can be established
+/// within the caller's budget. A loop clock alone cannot establish that
+/// values repeat. For example, degradation can choose differently each lap.
+#internal(composition)
+pub fn[A] PatternDoc::repeating_onsets(
+  self : PatternDoc[A],
+  within~ : (QueryCost) -> Bool,
+) -> Array[A]? raise PatternDocError {
+  guard within(self.query_cost(0.0)) else { return None }
+  let pat = self.values()
+  guard pat.metadata.repeat_period is Some(period) else { return None }
+  let length = period.cycles()
+  guard within(self.query_cost(length.to_double(), from_cycle_start=true)) else {
+    return None
+  }
+  let arc = TimeSpan(@time.Rational::from_int(0), length)
+  let events = pat.query(arc) catch { TimeOverflow => return None }
+  // Rotations and cycle switches also return sustained fragments.
+  Some(
+    [
+      for event in events if query_contains_onset(event, arc, arc) => {
+        event.value
+      }
+    ],
+  )
+}
+
+///|
 pub fn[A : WithControls] PatternDoc::lower_with_cache(
   self : PatternDoc[A],
   cache : PatternLoweringCache[A],

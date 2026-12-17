@@ -367,16 +367,7 @@ fn resolve_score(
 ) -> ResolvedScore raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
   guard input.length() <= DRAFT_SOURCE_LIMIT else { raise OverLimit(Length) }
-  let solo_sources = match origins {
-    Some(map) if !map.definitions.is_empty() =>
-      Some({
-        definitions: map.definitions,
-        dependencies: Map([]),
-        scopes: Map([]),
-      })
-    _ => None
-  }
-  let parser = Parser(input, solo_sources?, catalog~)
+  let parser = Parser(input, catalog~)
   let {
     song_at,
     bpm: authored_bpm,
@@ -404,7 +395,12 @@ fn resolve_score(
     info: {
       bpm,
       outline,
-      solo_sources,
+      sources: ScoreLayers(
+        origins.map(map => map.definitions).unwrap_or([]),
+        parser.expressions,
+        body,
+        outline,
+      ),
       layout: match body {
         Pattern(_) => Loop
         Arrangement(song, repeat) => Song(song.duration(), repeat~)

@@ -886,7 +886,6 @@ fn Parser::resolve_layers(self : Parser) -> ExprId raise SourceProblem {
       }
     }
     let root = self.resolve_material()
-    self.record_layer_references(root)
     roots.push(root)
     let saw_newline = self.skip_whitespace_saw_newline()
     if self.at_end() {

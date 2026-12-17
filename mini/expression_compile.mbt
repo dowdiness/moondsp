@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Hash)
 priv struct ExprId(Int32)
 
 ///|
@@ -32,12 +33,19 @@ priv enum ResolvedMiniExprNode {
 }
 
 ///|
-priv enum ResolvedTransform {
+/// Operations that move or repeat onsets, independent of the payload.
+/// A note and the choice of instrument at that note share this clock.
+priv enum Timing {
   Fast(@pattern.TimeScale)
   Slow(@pattern.TimeScale)
   Rev
   Iter(@time.CycleCount)
   Ply(@pattern.PlyCount)
+}
+
+///|
+priv enum ResolvedTransform {
+  Timing(Timing)
   Degrade(@pattern.Probability)
   Control(@control.Control, ControlValue)
   Slice(Int32, NotationSyntax[Int32])
@@ -256,11 +264,11 @@ fn Parser::resolve_transform(
   transform : MiniTransform,
 ) -> ExprId raise SourceProblem {
   let step : ResolvedTransform = match transform {
-    Fast(n) => Fast(n)
-    Slow(n) => Slow(n)
-    Rev => Rev
-    Iter(cycles) => Iter(cycles)
-    Ply(count) => Ply(count)
+    Fast(n) => Timing(Fast(n))
+    Slow(n) => Timing(Slow(n))
+    Rev => Timing(Rev)
+    Iter(cycles) => Timing(Iter(cycles))
+    Ply(count) => Timing(Ply(count))
     Degrade(p) => Degrade(p)
     Control(key, argument) => Control(key, argument.read(key, self.warnings))
     Filter(kind, frequency_hz, resonance) => {
@@ -281,7 +289,10 @@ fn Parser::resolve_transform(
     }
     Slice(n, quoted) => Slice(n, quoted.parse(slice_indices(n)))
     LoopAt(cycles) => {
-      let slowed = self.append_expression(span, Apply(child, Slow(cycles)))
+      let slowed = self.append_expression(
+        span,
+        Apply(child, Timing(Slow(cycles))),
+      )
       return self.append_expression(
         span,
         Apply(slowed, Control(LoopCycles, Number(cycles.factor().to_double()))),
@@ -435,14 +446,7 @@ fn ResolvedMiniExprNode::each_child(
       visit(child)
       match transform {
         Every(_, branch) | Jux(branch) => visit(branch)
-        Fast(_)
-        | Slow(_)
-        | Rev
-        | Iter(_)
-        | Ply(_)
-        | Degrade(_)
-        | Control(_, _)
-        | Slice(_, _) => ()
+        Timing(_) | Degrade(_) | Control(_, _) | Slice(_, _) => ()
       }
     }
   }
@@ -510,15 +514,30 @@ fn MiniDocBuilder::lower_node(
         builder.expression_docs[definition.body.0],
       )
     }
-    Instruments(notes, notation) => {
+    Instruments(NoteExpr(child), notation) => {
       let instruments = builder.notation_doc(
         notation,
         MiniDocBuilder::instrument_doc,
       )
-      notes.on(builder, instruments)
+      builder.play_on(builder.expression_docs[child.0], instruments, played_on)
     }
     Apply(child, transform) =>
       apply_doc_transform(builder.expression_docs[child.0], transform, builder)
+  }
+}
+
+///|
+fn[A] Timing::apply(
+  self : Timing,
+  builder : MiniDocBuilder,
+  doc : @pattern.PatternDoc[A],
+) -> @pattern.PatternDoc[A] raise SourceProblem {
+  match self {
+    Fast(n) => builder.fast_doc(doc, n)
+    Slow(n) => builder.slow_doc(doc, n)
+    Rev => builder.rev_doc(doc)
+    Iter(cycles) => builder.iter_doc(doc, cycles)
+    Ply(count) => builder.ply_doc(doc, count)
   }
 }
 
@@ -529,11 +548,7 @@ fn apply_doc_transform(
   builder : MiniDocBuilder,
 ) -> ScoreDoc raise SourceProblem {
   match transform {
-    Fast(n) => builder.fast_doc(doc, n)
-    Slow(n) => builder.slow_doc(doc, n)
-    Rev => builder.rev_doc(doc)
-    Iter(cycles) => builder.iter_doc(doc, cycles)
-    Ply(count) => builder.ply_doc(doc, count)
+    Timing(timing) => timing.apply(builder, doc)
     Degrade(p) => builder.degrade_doc(doc, p)
     Control(key, value) => builder.control_value_doc(doc, key, value)
     Slice(n, notation) => {
