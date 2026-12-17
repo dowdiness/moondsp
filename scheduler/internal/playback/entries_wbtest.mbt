@@ -62,7 +62,7 @@ fn score(
   } else {
     @pattern.PatternDoc::stack(id~, docs=parts)
   }
-  PlaybackSnapshot::pattern(doc.lower().looping().unwrap())
+  PlaybackSnapshot::pattern(doc.lower())
 }
 
 ///|
@@ -188,9 +188,7 @@ test "exact pattern origins survive admission and active queries" {
     source_atom=@identity.SourceAtomId::SourceAtomId(epoch, 1L),
     value=@score.ScoreEvent(Note(@sound.Instrument::default(), pitch=60.0)),
   )
-  let snapshot = PlaybackSnapshot::pattern(
-    doc.lower_tracked().looping().unwrap(),
-  )
+  let snapshot = PlaybackSnapshot::pattern(doc.lower_tracked())
   let state = PlaybackState()
   state.queue(snapshot)
   state.commit_pending(0L, 1L)
@@ -213,7 +211,7 @@ test "origin-only edits update retained material provenance" {
       source_atom=@identity.SourceAtomId::SourceAtomId(epoch, serial),
       value=@score.ScoreEvent(Note(@sound.Instrument::default(), pitch=60.0)),
     )
-    PlaybackSnapshot::pattern(doc.lower_tracked().looping().unwrap())
+    PlaybackSnapshot::pattern(doc.lower_tracked())
   }
   let epoch = @identity.SourceEpoch::SourceEpoch(1L)
   let state = PlaybackState()
@@ -281,7 +279,7 @@ fn accept_layers(
       docs=layers,
     )
   }
-  state.queue(PlaybackSnapshot::pattern(doc.lower().looping().unwrap()))
+  state.queue(PlaybackSnapshot::pattern(doc.lower()))
   state.commit_pending(at.num, at.den)
 }
 

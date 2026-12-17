@@ -104,6 +104,12 @@ pub fn[A] Pat::entry_period(self : Pat[A]) -> Period? {
 }
 
 ///|
+/// Whether this member has a known period of at most MAX_PERIOD cycles.
+pub fn[A] Pat::has_bounded_period(self : Pat[A]) -> Bool {
+  self.entry_period().bind(bounded_period) is Some(_)
+}
+
+///|
 /// Whether this pattern is guaranteed to repeat identically every single cycle:
 /// its period divides one cycle and no combinator varies across cycles (such as
 /// `every(n, ...)` for `n > 1`, `degrade_by` with `0 < p < 1`, or an opaque

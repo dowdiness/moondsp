@@ -73,7 +73,7 @@ pub struct PlaybackSnapshot {
 
 ///|
 priv enum Arrangement {
-  Loops(Array[LoopEntry])
+  Pattern(Array[Layer])
   Song(SongMaterial)
 }
 
@@ -101,9 +101,9 @@ priv struct OccurrenceSpan {
 
 ///|
 pub fn[O] PlaybackSnapshot::pattern(
-  pattern : @pattern.LoopingPattern[@score.ScoreEvent, O],
+  pattern : @pattern.PatternSnapshot[@score.ScoreEvent, O],
 ) -> PlaybackSnapshot {
-  { arrangement: Loops(loop_entries(pattern)), }
+  { arrangement: Pattern(pattern_layers(pattern)), }
 }
 
 ///|
@@ -135,6 +135,15 @@ pub fn[C, O] PlaybackSnapshot::song(
 }
 
 ///|
+/// Check the period bound only when the caller asks for continuous playback.
+pub fn PlaybackSnapshot::can_loop_layers(self : PlaybackSnapshot) -> Bool {
+  match self.arrangement {
+    Pattern(layers) => layers.all(layer => layer.body.has_bounded_period())
+    Song(_) => true
+  }
+}
+
+///|
 /// Whether this is a song rather than a pattern.
 pub fn PlaybackSnapshot::is_song(self : PlaybackSnapshot) -> Bool {
   self.arrangement is Song(_)
@@ -143,7 +152,7 @@ pub fn PlaybackSnapshot::is_song(self : PlaybackSnapshot) -> Bool {
 ///|
 pub fn PlaybackSnapshot::bpm(self : PlaybackSnapshot) -> Double? {
   match self.arrangement {
-    Loops(_) => None
+    Pattern(_) => None
     Song(song) => song.bpm
   }
 }
@@ -163,7 +172,7 @@ pub fn PlaybackSnapshot::song_duration(
   self : PlaybackSnapshot,
 ) -> @time.Rational? {
   match self.arrangement {
-    Loops(_) => None
+    Pattern(_) => None
     Song({ ending: Repeats(length) | Ends(length), .. }) => Some(length)
   }
 }
@@ -183,7 +192,7 @@ pub fn PlaybackSnapshot::first_part_start(
   self : PlaybackSnapshot,
 ) -> @time.Rational? {
   match self.arrangement {
-    Loops(_) => None
+    Pattern(_) => None
     Song(song) =>
       song.occurrences
       .iter()
@@ -204,7 +213,7 @@ fn PlaybackSnapshot::continues_as(
   next : PlaybackSnapshot,
 ) -> Bool {
   match (self.arrangement, next.arrangement) {
-    (Loops(_), Loops(_)) => true
+    (Pattern(_), Pattern(_)) => true
     (Song(current), Song(song)) =>
       (match (current.ending, song.ending) {
         (Repeats(period), Repeats(other)) => period == other
@@ -227,7 +236,7 @@ fn PlaybackSnapshot::continues_as(
 /// Count source entries independently of the current play position.
 pub fn PlaybackSnapshot::material_count(self : PlaybackSnapshot) -> Int32 {
   match self.arrangement {
-    Loops(entries) => entries.length()
+    Pattern(entries) => entries.length()
     Song(song) => song.entries.length()
   }
 }
@@ -274,7 +283,7 @@ fn PlaybackSnapshot::done_at(
   den : Int64,
 ) -> Bool {
   match self.arrangement {
-    Loops(entries) => entries.is_empty()
+    Pattern(entries) => entries.is_empty()
     Song({ ending: Ends(end_), .. }) => end_.compare_fraction(num, den) <= 0
     Song({ ending: Repeats(_), .. }) => false
   }
@@ -294,24 +303,23 @@ fn PlaybackRun::continued(
   snapshot : PlaybackSnapshot,
   now : @time.Rational,
 ) -> PlaybackRun {
-  guard snapshot.arrangement is Loops(next) else {
+  guard snapshot.arrangement is Pattern(next) else {
     return snapshot.started(now)
   }
-  let old : Map[String, LoopEntry] = Map([])
-  if self.score.arrangement is Loops(previous) {
+  let old : Map[String, Layer] = Map([])
+  if self.score.arrangement is Pattern(previous) {
     for entry in previous {
       old[entry.key] = entry
     }
   }
   let entries = next.map(entry => {
     let delay = match old.get(entry.key) {
-      Some(prior) if prior.period == entry.period &&
-        prior.body.same_content(entry.body) => prior.delay
+      Some(prior) if prior.body.same_content(entry.body) => prior.delay
       _ => now
     }
     entry.entered(delay)
   })
-  PlaybackSnapshot::{ arrangement: Loops(entries), }.started(now)
+  PlaybackSnapshot::{ arrangement: Pattern(entries), }.started(now)
 }
 
 ///|
@@ -472,7 +480,7 @@ pub fn PlaybackRun::query_into(
   let before = out.length()
   errdefer out.truncate(before)
   match self.score.arrangement {
-    Loops(entries) => {
+    Pattern(entries) => {
       let clipped = if arc.begin < zero {
         @pattern.TimeSpan(zero, arc.end_)
       } else {

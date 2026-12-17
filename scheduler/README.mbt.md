@@ -38,7 +38,8 @@ arrangement. A repeating song stays `Ahead`.
 
 To inspect events first, capture the music with
 `let snapshot = @scheduler.PlaybackSnapshot(song.repeat())`, then call
-`snapshot.query(arc)`. You can pass the same snapshot to `play`, `replace`
+`snapshot.query(arc)`. Capturing the snapshot always succeeds. Continuous
+playback checks the period and timing when you pass it to `play`, `replace`
 or `queue`.
 
 - `play(music, tempo?)` checks the music before rewinding. A pattern entry

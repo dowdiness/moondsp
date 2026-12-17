@@ -148,8 +148,18 @@ test "playback checks each entry against the period limit" {
     @pattern.ControlMap::empty(),
     @time.Rational(@pattern.MAX_PERIOD + 1L, 1L),
   )
-  let result = Ok(@scheduler.PlaybackSnapshot(too_long)) catch { e => Err(e) }
-  assert_true(result is Err(InvalidLoopPeriod))
+  let snapshot = @scheduler.PlaybackSnapshot(too_long)
+  let first_cycle = @pattern.TimeSpan(
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
+  )
+  assert_eq(snapshot.query(first_cycle).length(), 1)
+  try renderer.play(snapshot) catch {
+    InvalidLoopPeriod => ()
+    error => raise error
+  } noraise {
+    _ => fail("an interval query gives no proof the pattern can loop")
+  }
 }
 
 ///|

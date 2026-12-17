@@ -213,11 +213,6 @@ pub fn EventOrigin::not_equal(Self, Self) -> Bool
 pub fn EventOrigin::to_repr(Self) -> @debug.Repr
 pub fn EventOrigin::write_binding_serials(Self, Array[Double], Int32, Int32) -> Int32
 
-pub struct LoopingPattern[A, O] {
-  // private fields
-}
-pub fn[A, O] LoopingPattern::entries(Self[A, O]) -> ArrayView[(PlaybackEntry[A, O], Period)]
-
 pub struct Pat[A] {
   // private fields
 }
@@ -230,6 +225,7 @@ pub fn[A] Pat::euclid(Self[A], EuclidRhythm) -> Self[A]
 pub fn[A] Pat::fast(Self[A], TimeScale) -> Self[A]
 pub fn[A] Pat::filter_map(Self[A], (A) -> A?) -> Self[A]
 pub fn[A] Pat::from_query((TimeSpan) -> Array[Event[A]] raise QueryError) -> Self[A]
+pub fn[A] Pat::has_bounded_period(Self[A]) -> Bool
 pub fn[A] Pat::iter(Self[A], @time.CycleCount) -> Self[A]
 pub fn[A : WithControls] Pat::jux(Self[A], (Self[A]) -> Self[A]) -> Self[A]
 pub fn[A] Pat::material(Self[A]) -> Self[A]
@@ -317,11 +313,11 @@ pub struct PatternSnapshot[A, O] {
   // private fields
 }
 pub fn[A : WithControls] PatternSnapshot::atom(A, content? : String) -> Self[A, Unit]
+pub fn[A, O] PatternSnapshot::can_loop(Self[A, O]) -> Bool
 pub fn[A] PatternSnapshot::control_traces(Self[A, EventOrigin], @identity.SourceAtomId) -> Array[ControlTrace]
 pub fn[A : WithControls, O] PatternSnapshot::entered(Self[A, O], @time.Rational) -> Self[A, O]
 pub fn[A, O] PatternSnapshot::entries(Self[A, O]) -> Array[PlaybackEntry[A, O]]
 pub fn[A, O] PatternSnapshot::entry(Self[A, O], Int32) -> PlaybackEntry[A, O]?
-pub fn[A, O] PatternSnapshot::looping(Self[A, O]) -> LoopingPattern[A, O]?
 pub fn[A, O] PatternSnapshot::pat(Self[A, O]) -> Pat[A]
 pub fn[A : WithControls, O] PatternSnapshot::query(Self[A, O], TimeSpan) -> Array[SnapshotEvent[A, O]] raise QueryError
 pub fn[A : WithControls] PatternSnapshot::retime(Self[A, Unit], TimeTransform) -> Self[A, Unit]

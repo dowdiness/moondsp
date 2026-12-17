@@ -302,8 +302,9 @@ degradation seeds are independent of source IDs.
 
 `snapshot.entries()` lists the canonical members. `entry(index)` returns
 `None` for an unknown member. A present member may yield an empty query.
-`looping()` pairs each member with a bounded period, or returns `None` if
-any member lacks one. `PlaybackEntry::query(arc, at~, onsets~)` reads a
+`snapshot.can_loop()` checks whether every member has a bounded period.
+A finite query or recording can read a phrase of any period.
+`PlaybackEntry::query(arc, at~, onsets~)` reads a
 local arc, optionally restricts attacks to a local window, and places events
 and controls together. `placement.then(outer)` composes the two clocks.
 

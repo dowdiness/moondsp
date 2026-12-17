@@ -215,16 +215,12 @@ test "a pattern loops exactly when every entry repeats within MAX_PERIOD" {
         .entries()
         .map(entry => entry.period().bind(p => p.rational()))
       let loops = expected.iter().all(p => p is Some(p) && p <= max)
-      match tree.doc(Ref(0)).lower().looping() {
-        Some(pattern) =>
-          loops &&
-          pattern.entries().map(entry => Some(entry.1.cycles())) == expected &&
-          pattern
-          .entries()
-          .iter()
-          .all(entry => entry.0.pat().entry_period() == Some(entry.1))
-        None => !loops
-      }
+      let snapshot = tree.doc(Ref(0)).lower()
+      snapshot.can_loop() == loops &&
+      snapshot
+      .entries()
+      .map(entry => entry.pat().entry_period().map(p => p.cycles())) ==
+      expected
     },
     max_success=1000,
   )

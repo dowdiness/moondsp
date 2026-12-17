@@ -183,7 +183,7 @@ fn PlaySource::admit(
         window.span(),
       )
   }
-  if self.lower() is Pattern(snapshot) && snapshot.looping() is None {
+  if self.lower() is Pattern(snapshot) && !snapshot.can_loop() {
     raise OverLimit(EntryPeriod)
   }
 }

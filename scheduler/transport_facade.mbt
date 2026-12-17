@@ -117,6 +117,8 @@ pub(all) suberror FitError {
   InvalidLoopPeriod
   /// A repeating song's repetition is shorter than one audio block.
   RepeatShorterThanBlock
+  /// An offline recording needs at least one sample per pass.
+  RepeatShorterThanFrame
   /// A finite song's end lies beyond the transport's range.
   SongEndOutOfRange
   EvaluationLimit
@@ -135,6 +137,8 @@ pub fn FitError::message(self : FitError) -> String {
     InvalidLoopPeriod =>
       "each pattern entry needs a known period of at most \{@pattern.MAX_PERIOD} cycles"
     RepeatShorterThanBlock => "repeated song must span at least one audio block"
+    RepeatShorterThanFrame =>
+      "a repeated song needs at least one sample frame per pass"
     SongEndOutOfRange => "song end exceeds transport range"
     EvaluationLimit => "score exceeds the control evaluation budget"
   }

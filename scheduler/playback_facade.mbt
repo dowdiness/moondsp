@@ -2,7 +2,7 @@
 /// Music an offline renderer can play. Patterns loop, songs play once,
 /// and `song.repeat()` repeats the whole arrangement.
 trait Playable {
-  fn playback(Self) -> PlaybackSnapshot raise FitError
+  fn playback(Self) -> PlaybackSnapshot
 }
 
 ///|
@@ -12,11 +12,11 @@ pub struct PlaybackSnapshot {
 }
 
 ///|
-/// Capture the music for queries or reuse across renders. To play it
-/// directly, pass the pattern or song to `renderer.play`.
+/// Capture music for finite queries or recordings. Continuous playback
+/// checks each layer's period when the renderer accepts the music.
 pub fn[M : Playable] PlaybackSnapshot::PlaybackSnapshot(
   music : M,
-) -> PlaybackSnapshot raise FitError {
+) -> PlaybackSnapshot {
   M::playback(music)
 }
 
@@ -24,8 +24,7 @@ pub fn[M : Playable] PlaybackSnapshot::PlaybackSnapshot(
 pub impl[O] Playable for @pattern.PatternSnapshot[@score.ScoreEvent, O] with fn playback(
   self,
 ) {
-  guard self.looping() is Some(looping) else { raise InvalidLoopPeriod }
-  { raw: @playback.PlaybackSnapshot::pattern(looping), }
+  { raw: @playback.PlaybackSnapshot::pattern(self), }
 }
 
 ///|
