@@ -20,7 +20,7 @@ mkdir -p .amp/in/orb-backup
 root=$(mktemp -d "$PWD/.amp/in/orb-backup/score-boundary.XXXXXXXX")
 trap 'rm -rf "$root"' EXIT
 mkdir -p "$root/client/probe"
-cp -R moon.mod moon.pkg ./*.mbt internal control dsp engine graph identity mini pattern pitch player scheduler score song sounds time transport trig voice harmony codec render step_score "$root/client/"
+cp -R moon.mod moon.pkg ./*.mbt internal control dsp engine euclid graph identity mini pattern pitch player random scheduler score song sounds time transport trig voice harmony codec render step_score "$root/client/"
 ln -s "$PWD/.mooncakes" "$root/client/.mooncakes"
 cat > "$root/client/probe/moon.pkg" <<'PKG'
 import {
@@ -69,8 +69,8 @@ probe 'ignore(@player.Selected(playback=play))' 'not found|private|cannot be cre
 mkdir -p "$root/internal" "$root/scheduler"
 cp -R internal/score_program "$root/internal/"
 rm -r "$root/internal/score_program/"{exercise,session}
-cp -R internal/degrade internal/clock_grid "$root/internal/"
-cp -R control time transport trig "$root/"
+cp -R internal/clock_grid "$root/internal/"
+cp -R control random time transport trig "$root/"
 # The fixture compiles production packages only, without the test dependency.
 find "$root" -name moon.pkg -exec sed -i '/moonbitlang\/quickcheck/d' {} +
 printf 'name = "dowdiness/moondsp"\nversion = "0.1.0"\n' > "$root/moon.mod"

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add zero-allocation dependency-free leaf packages `euclid` (`EuclidMask`,
+  `EuclidError`, `MAX_STEPS`) and `random` (`RandomStream`, `draw_pair_u53`),
+  replacing `internal/degrade` and delegating `pattern::EuclidRhythm::onsets()`
+  for `steps <= 64` ([#667](https://github.com/dowdiness/moondsp/issues/667)).
+
 ### Compose and record music
 
 - Use `@render.mini(text)` for a Mini score and `@render.music(music)`

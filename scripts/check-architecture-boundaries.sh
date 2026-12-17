@@ -128,12 +128,13 @@ check_manifest "control/moon.pkg" '^(dowdiness/moondsp/control/value)$'
 # `transport` so `transport` does not depend on `pattern`.
 check_manifest "time/moon.pkg" '^$'
 check_manifest "internal/clock_grid/moon.pkg" '^$'
-check_manifest "internal/degrade/moon.pkg" '^$'
-check_manifest "internal/score_program/internal/core/moon.pkg" '^dowdiness/moondsp/(control|internal/(clock_grid|degrade)|time|transport|trig)$'
+check_manifest "euclid/moon.pkg" '^$'
+check_manifest "random/moon.pkg" '^$'
+check_manifest "internal/score_program/internal/core/moon.pkg" '^dowdiness/moondsp/(control|internal/clock_grid|random|time|transport|trig)$'
 for facade in build read; do
   check_manifest "internal/score_program/$facade/moon.pkg" '^dowdiness/moondsp/internal/score_program/internal/core$'
 done
-check_manifest "pattern/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity|internal/(clock_grid|degrade)|pitch|time))$'
+check_manifest "pattern/moon.pkg" '^(dowdiness/moondsp/(control|euclid|harmony|identity|internal/clock_grid|pitch|random|time))$'
 check_manifest "score/sound/moon.pkg" '^(dowdiness/moondsp/pitch)$'
 check_manifest "score/moon.pkg" '^(dowdiness/moondsp/(pattern|score/sound|time))$'
 check_manifest \
@@ -141,7 +142,7 @@ check_manifest \
   '^(dowdiness/moondsp/(identity|pattern|score|time))$' \
   '^(dowdiness/moondsp/(identity|pattern|score(/sound)?|time))$'
 check_manifest "internal/compiled_score/moon.pkg" '^dowdiness/moondsp/(control|internal/score_program/read|pattern|score/sound|time)$'
-check_manifest "mini/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity|internal/clock_grid|internal/compiled_score|internal/degrade|internal/score_program/build|pattern|pitch|score(/sound)?|song|time))$' '' \
+check_manifest "mini/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity|internal/clock_grid|internal/compiled_score|internal/score_program/build|pattern|pitch|score(/sound)?|song|time))$' '' \
   '^(dowdiness/moondsp/(transport|internal/score_program/(read|fixture)))$'
 check_manifest "graph/moon.pkg" '^(dowdiness/moondsp/(dsp|identity|graph/vocab|graph/internal/(model|template|runtime|staging)))$' \
   '^(dowdiness/moondsp/(dsp|identity|pitch|graph/vocab|graph/internal/(model|template|runtime|staging)))$'

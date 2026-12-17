@@ -577,7 +577,11 @@ fn ScoreQuery::visit(
             e.count += 1
           }
           19 =>
-            if @degrade.draw(w[p + 5], e.start.numerator(), e.start.den) <
+            if @random.draw_pair_u53(
+                seed=w[p + 5],
+                first=e.start.numerator(),
+                second=e.start.den,
+              ) <
               image_score_i64(w, p + 6).reinterpret_as_uint64() {
               continue
             }
