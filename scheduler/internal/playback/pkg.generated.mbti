@@ -15,6 +15,11 @@ import {
 // Errors
 
 // Types and methods
+pub struct NextBlock {
+  run : PlaybackRun?
+  // private fields
+}
+
 pub struct PlaybackRun {
   // private fields
 }
@@ -51,13 +56,13 @@ pub struct PlaybackState {
 }
 pub fn PlaybackState::PlaybackState() -> Self
 pub fn PlaybackState::accept(Self, PlaybackSnapshot, @time.Rational) -> Unit
-pub fn PlaybackState::commit(Self, PlaybackRun?) -> Unit
+pub fn PlaybackState::commit(Self, NextBlock) -> Unit
 pub fn PlaybackState::continues_as(Self, PlaybackSnapshot) -> Bool
 pub fn PlaybackState::finite_end(Self) -> @time.Rational?
 pub fn PlaybackState::has_pending(Self) -> Bool
 pub fn PlaybackState::is_finite_song_finished(Self, @transport.Clock) -> Bool
 pub fn PlaybackState::latest(Self) -> PlaybackSnapshot?
-pub fn PlaybackState::preview(Self, @time.Rational) -> PlaybackRun?
+pub fn PlaybackState::preview(Self, @time.Rational) -> NextBlock
 pub fn PlaybackState::queue(Self, PlaybackSnapshot) -> Unit
 pub fn PlaybackState::reset(Self) -> Unit
 

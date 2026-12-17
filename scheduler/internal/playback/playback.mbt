@@ -367,19 +367,31 @@ fn next_run(
 }
 
 ///|
+/// A block consumes the edit it previewed. An edit queued by an observer
+/// during rendering still belongs to the following block.
+pub struct NextBlock {
+  run : PlaybackRun?
+  priv queued : PlaybackSnapshot?
+}
+
+///|
 /// Decide what plays from this point, without consuming a queued edit.
 pub fn PlaybackState::preview(
   self : PlaybackState,
   now : @time.Rational,
-) -> PlaybackRun? {
-  next_run(self.running, self.pending, now)
+) -> NextBlock {
+  { run: next_run(self.running, self.pending, now), queued: self.pending, }
 }
 
 ///|
-/// Publish the decision only after the complete block query succeeded.
-pub fn PlaybackState::commit(self : PlaybackState, run : PlaybackRun?) -> Unit {
-  self.running = run
-  self.pending = None
+/// Publish the decision after all fallible control reads have succeeded.
+pub fn PlaybackState::commit(self : PlaybackState, block : NextBlock) -> Unit {
+  self.running = block.run
+  if block.queued is Some(queued) &&
+    self.pending is Some(current) &&
+    physical_equal(queued, current) {
+    self.pending = None
+  }
 }
 
 ///|
@@ -389,7 +401,8 @@ pub fn PlaybackState::accept(
   snapshot : PlaybackSnapshot,
   now : @time.Rational,
 ) -> Unit {
-  self.commit(next_run(self.running, Some(snapshot), now))
+  self.running = next_run(self.running, Some(snapshot), now)
+  self.pending = None
 }
 
 ///|

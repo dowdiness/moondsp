@@ -1564,7 +1564,12 @@ query raises `QueryError::TimeOverflow` and leaves the caller's output
 prefix intact. A successful empty result means a rest.
 `OfflineRenderer::render` queries the block and samples existing followers
 before dispatching any onset. A query failure silences the voices and
-output, preserves the clock and pending edit, and propagates the error.
+output, preserves the clock and pending edit, and raises
+`OfflineRenderError::TimeOverflow`. The standard sampler checks waveforms
+for accepted attacks before any voice changes. A skipped gate needs no
+waveform. An attack rounded to the next block first needs it at that block.
+`OfflineRenderError::Sample(error)` preserves the clock, queued edit,
+carried attacks, voices and rejection count for a retry.
 
 The [optional continuous playback test](../scripts/score_admission/check-long-playback.sh)
 renders from sample zero through the first 10,260 onsets of

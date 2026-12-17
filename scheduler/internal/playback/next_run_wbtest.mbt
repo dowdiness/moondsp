@@ -143,13 +143,28 @@ test "preview preserves the current run and pending edit until commit" {
   let proposal = state.preview(@time.Rational::from_int(1))
   assert_true(state.has_pending())
   assert_eq(notes(state, 0, 6), [60, 61, 60, 61])
-  assert_eq(run_notes(proposal, 1, 5), [71, 70, 71])
+  assert_eq(run_notes(proposal.run, 1, 5), [71, 70, 71])
   state.commit(proposal)
   assert_eq(notes(state, 1, 5), [71, 70, 71])
   assert_false(state.has_pending())
   state.queue(score([material("a", 90, 3)]))
   state.accept(score([material("a", 80, 3)]), @time.Rational::from_int(1))
   assert_eq(notes(state, 1, 5), [81, 80, 81])
+  assert_false(state.has_pending())
+}
+
+///|
+test "committing a block preserves edits queued during that block" {
+  let state = PlaybackState()
+  let now = @time.Rational::from_int(0)
+  state.queue(score([material("a", 60, 3)]))
+  let first = state.preview(now)
+  state.queue(score([material("a", 70, 3)]))
+  state.commit(first)
+  assert_eq(notes(state, 0, 3), [60, 61])
+  assert_true(state.has_pending())
+  state.commit_pending(0L, 1L)
+  assert_eq(notes(state, 0, 3), [70, 71])
   assert_false(state.has_pending())
 }
 

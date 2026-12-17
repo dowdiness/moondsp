@@ -6,8 +6,8 @@ point according to how the music is represented.
 
 | Input | Entry point | Work during a block |
 |---|---|---|
-| Frozen Mini text or Draft | [`Player::compile(input)`](../player/README.mbt.md), then `cue.start()` and `player.process()` | The player's `PatternScheduler` executes the admitted program in preallocated storage. |
-| MoonBit patterns or songs | `renderer.play(music)`, then `renderer.render(output~)` | Queries the authoring model, including callbacks. This path may allocate and raise `@pattern.QueryError`. |
+| Mini text or frozen Draft input | [`player.compile(source)`](../player/README.mbt.md), then `cue.start()` and `player.process()` | The player's `PatternScheduler` executes the admitted program in preallocated storage. |
+| MoonBit patterns or songs | `renderer.play(music)`, then `renderer.render(output~)` | Queries the authoring model, including callbacks. This path may allocate and raise `OfflineRenderError`. |
 
 Both paths use the same sample clock, placement arithmetic, voice pools and
 mixer. The [clock contract](../docs/decisions/0047-exact-playback-clocks.md)
@@ -26,12 +26,12 @@ onset value increments `rejected_note_count()`.
 
 | What to play | Start from the beginning |
 |---|---|
-| A pattern, looping each entry at its own period | `renderer.play(doc.lower())` |
+| A pattern, looping each entry at its own period | `renderer.play(pattern)` |
 | A song once | `renderer.play(song)` |
 | A song on repeat | `renderer.play(song.repeat())` |
 
-`play` rewinds to sample zero. Each call to `render` writes one block of
-audio. `song.repeat()` includes the opening rest on every pass and leaves
+`play` rewinds to sample zero. Each call to `render` writes up to one
+block of audio. `song.repeat()` includes the opening rest on every pass and leaves
 the original song unchanged. For a single pass, `renderer.song_end()`
 reports `Reached(sample, position)` once the clock reaches the end of the
 arrangement. A repeating song stays `Ahead`.
@@ -41,6 +41,10 @@ To inspect events first, capture the music with
 `snapshot.query(arc)`. Capturing the snapshot always succeeds. Continuous
 playback checks the period and timing when you pass it to `play`, `replace`
 or `queue`.
+
+Both `play` and `replace` use an explicit `tempo` first, then the song's
+written tempo. Without either they keep the current tempo. Queued edits
+keep the clock running at its current tempo.
 
 - `play(music, tempo?)` checks the music before rewinding. A pattern entry
   with an unknown period or a period greater than `@pattern.MAX_PERIOD`
@@ -59,16 +63,25 @@ or `queue`.
 
 `render(output=output.mut_view(), reverb_send?~, delay_send?~)` fills the
 dry stereo output and optional post-pan, pre-master sends. The caller supplies
-non-overlapping buffers with at least one block of capacity. Each call clears
-them before use.
+non-overlapping views. The output length sets the frame count, up to the
+context's block size. Supply at least that much space for each send you
+use. Each call clears the views before writing. Use a short view such as
+`output.mut_view(end=17)` to stop after 17 frames. Control changes stay
+on their original block boundaries across calls.
 
 `Completed` and `Exhausted` are the two `@transport.ClockStatus` outcomes.
 Exhaustion means a block or deadline is beyond the clock. A time that a
 document query or control trace cannot represent raises
-`@pattern.QueryError::TimeOverflow`. The renderer queries all layers and
-samples the active followers before accepting the queued block or dispatching
-onsets. A query failure clears voices and output and leaves the sample counter
-and pending edit in place.
+`OfflineRenderError::TimeOverflow`. The renderer checks all layers and
+required samples before dispatching onsets. It commits the queued edit
+after all control reads succeed. Edits queued by an observer during the
+block apply on the next call. A time overflow clears voices and output
+and leaves the sample counter and pending edit in place.
+`OfflineRenderError::Sample(error)` leaves voices, position and queued edits
+intact. `error.sample()` identifies the requested waveform. Check for
+`ForeignCatalog`, `Missing`, `NotInstalled` or `LoadFailed(sample, cause)`.
+Supply the waveform and retry the same block. An onset rounded to the next
+block needs its waveform only when that block starts.
 
 ### Trace a note or hit back to the score
 

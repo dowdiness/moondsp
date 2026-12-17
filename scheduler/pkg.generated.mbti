@@ -58,10 +58,27 @@ pub(all) suberror OfflineEditError {
   ArrangementChanged
 }
 
+pub(all) suberror OfflineRenderError {
+  TimeOverflow
+  Sample(SampleError)
+}
+pub fn OfflineRenderError::message(Self) -> String
+
 pub(all) suberror ReplaceError {
   ArrangementChanged
   EvaluationLimit
 }
+
+#derive(@debug.Debug)
+pub(all) suberror SampleError {
+  ForeignCatalog(@sound.Sample)
+  Missing(@sound.Sample)
+  NotInstalled(@sound.Sample)
+  LoadFailed(@sound.Sample, Error)
+}
+pub fn SampleError::message(Self) -> String
+pub fn SampleError::sample(Self) -> @sound.Sample
+pub impl Show for SampleError
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror SetupError {
@@ -123,7 +140,7 @@ pub fn ExecutableScore::with_tempo(Self, @transport.Tempo) -> Self raise FitErro
 pub struct OfflineRenderer {
   // private fields
 }
-pub fn OfflineRenderer::OfflineRenderer(tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : VoicePools, route~ : (@sound.Sound) -> PoolId, duck_trigger? : PoolId) -> Self raise SetupError
+pub fn OfflineRenderer::OfflineRenderer(tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : VoicePools, route~ : (@sound.Sound) -> PoolId, require_sample? : (@sound.Sample) -> Unit raise SampleError, duck_trigger? : PoolId) -> Self raise SetupError
 pub fn OfflineRenderer::active_note_count(Self) -> Int32
 pub fn OfflineRenderer::apply_pattern_voice_effect(Self, PatternVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus
 pub fn OfflineRenderer::apply_song_voice_effect(Self, SongVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus
@@ -139,7 +156,7 @@ pub fn[M : Playable] OfflineRenderer::queue(Self, M) -> Unit raise FitError
 pub fn[M : Playable] OfflineRenderer::queue_pattern_edit(Self, M, PatternVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus raise FitError
 pub fn[M : Playable] OfflineRenderer::queue_song_edit(Self, M, SongVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus raise FitError
 pub fn OfflineRenderer::rejected_note_count(Self) -> Int32
-pub fn OfflineRenderer::render(Self, output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView) -> @transport.ClockStatus raise @pattern.QueryError
+pub fn OfflineRenderer::render(Self, output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView) -> @transport.ClockStatus raise OfflineRenderError
 pub fn[M : Playable] OfflineRenderer::replace(Self, M, tempo? : @transport.Tempo) -> Unit raise OfflineEditError
 pub fn OfflineRenderer::reset_transport(Self) -> Unit
 pub fn OfflineRenderer::sample_at(Self, @time.Rational) -> Int64 raise @transport.ClockExhausted
