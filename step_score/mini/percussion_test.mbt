@@ -34,8 +34,8 @@ test "a two-cycle Mini drum grid survives emission and plays across both cycles"
     shape=@step_score.GridShape(steps_per_cycle=4, cycles=2),
   )
   let round_trip = @mini.lower_drums(@mini.emit_drums(grid), shape=grid.shape())
-  assert_eq(round_trip.shape().steps_per_cycle(), 4)
-  assert_eq(round_trip.shape().cycles().count(), 2)
+  assert_eq(round_trip.shape().steps_per_cycle, 4)
+  assert_eq(round_trip.shape().cycles.count(), 2)
   assert_eq(drum_names(round_trip), [
     Some("bd"),
     None,
@@ -71,7 +71,7 @@ test "capture repeats the requested prefix, excluding the event at its right edg
 test "a slowed drum triggers only once across capture query partitions" {
   let source = "s(\"~ bd/2\")"
   let shape = @step_score.GridShape(steps_per_cycle=2, cycles=2)
-  let window = @pattern.QueryWindow::for_cycles(shape.cycles())
+  let window = @pattern.QueryWindow::for_cycles(shape.cycles)
   let wide = @notation.capture_pattern(source, window)
   let playback = @notation.parse(source)
   let partitioned : Array[@time.Rational] = []
@@ -195,7 +195,7 @@ test "overlapping drum triggers in the second cycle report the full loop index" 
 
 ///|
 test "grid admission distinguishes invalid cycles, subdivisions, and capacity" {
-  let cases : Array[(Int32, Int32, @transport.StepLayoutError)] = [
+  let cases : Array[(Int32, Int32, @step_score.GridError)] = [
     (16, -1, InvalidCycleCount(-1)),
     (16, 0, InvalidCycleCount(0)),
     (0, 1, InvalidSubdivision(0)),
@@ -217,7 +217,7 @@ test "grid admission distinguishes invalid cycles, subdivisions, and capacity" {
 ///|
 test "capturing rests succeeds while capturing a Song is refused explicitly" {
   let shape = @step_score.GridShape(steps_per_cycle=2, cycles=2)
-  let window = @pattern.QueryWindow::for_cycles(shape.cycles())
+  let window = @pattern.QueryWindow::for_cycles(shape.cycles)
   let silent = @notation.capture_pattern("s(\"~ ~\")", window)
   assert_eq(silent.onsets.length(), 0)
   assert_eq(drum_names(@mini.lower_drums("s(\"~ ~\")", shape~)), [
@@ -243,7 +243,7 @@ test "a hardware drum table cannot be split into unequal cycles" {
   let table : Array[@sound.Drum?] = [None, None, None]
   let tempo = @transport.Tempo(120.0)
   try @step_score.StepScore(tempo, table[:], cycles=2) catch {
-    @transport.UnevenSlotCount(slots, cycles) =>
+    @step_score.UnevenSlotCount(slots, cycles) =>
       assert_eq((slots, cycles), (3, 2))
     other => fail("expected unequal cycle refusal, got \{Repr(other)}")
   } noraise {
@@ -259,7 +259,7 @@ test "an editable two-cycle table does not alter the original captured grid" {
   table[0] = None
   let editable = grid.to_steps()
   editable[2] = None
-  assert_eq(grid.shape().steps_per_cycle(), 2)
+  assert_eq(grid.shape().steps_per_cycle, 2)
   assert_eq(sequenced_drums(grid, 192000), [
     (0, "bd"),
     (96000, "bd"),

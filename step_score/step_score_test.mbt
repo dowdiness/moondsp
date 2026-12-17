@@ -39,8 +39,8 @@ test "from_grid preserves non-raising calls and function values" {
   )
   assert_eq(score.drums().to_owned(), [None, None, Some(Sd), None, None, None])
   assert_eq(score.tempo().bpm(), 137.5)
-  assert_eq(score.shape().steps_per_cycle(), 3)
-  assert_eq(score.shape().cycles().count(), 2)
+  assert_eq(score.shape().steps_per_cycle, 3)
+  assert_eq(score.shape().cycles.count(), 2)
 }
 
 ///|

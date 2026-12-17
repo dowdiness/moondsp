@@ -5,26 +5,37 @@ import {
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
+  "moonbitlang/core/debug",
 }
 
 // Values
 pub const MAX_STEPS : Int32 = 64
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror GridError {
+  InvalidCycleCount(Int32)
+  InvalidSubdivision(Int32)
+  InvalidSlotCount(Int32)
+  UnevenSlotCount(Int32, Int32)
+  SlotLimitExceeded(Int64, Int32)
+}
+pub fn GridError::equal(Self, Self) -> Bool
+pub fn GridError::not_equal(Self, Self) -> Bool
+pub fn GridError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 pub struct GridShape {
-  // private fields
+  steps_per_cycle : Int32
+  cycles : @time.CycleCount
 }
-pub fn GridShape::GridShape(steps_per_cycle~ : Int32, cycles~ : Int32) -> Self raise @transport.StepLayoutError
-pub fn GridShape::cycles(Self) -> @time.CycleCount
+pub fn GridShape::GridShape(steps_per_cycle~ : Int32, cycles~ : Int32) -> Self raise GridError
 pub fn GridShape::slot_count(Self) -> Int32
-pub fn GridShape::steps_per_cycle(Self) -> Int32
 
 pub struct StepScore {
   // private fields
 }
-pub fn StepScore::StepScore(@transport.Tempo, ArrayView[@sound.Drum?], cycles~ : Int32) -> Self raise @transport.StepLayoutError
+pub fn StepScore::StepScore(@transport.Tempo, ArrayView[@sound.Drum?], cycles~ : Int32) -> Self raise GridError
 pub fn StepScore::drums(Self) -> ArrayView[@sound.Drum?]
 pub fn StepScore::from_grid(@transport.Tempo, GridShape, (Int32) -> @sound.Drum? raise?) -> Self raise?
 pub fn StepScore::shape(Self) -> GridShape

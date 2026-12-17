@@ -28,7 +28,7 @@ pub fn lower_drums(
   source : String,
   shape~ : @step_score.GridShape,
 ) -> @step_score.StepScore raise LoweringError {
-  let window = @pattern.QueryWindow::for_cycles(shape.cycles())
+  let window = @pattern.QueryWindow::for_cycles(shape.cycles)
   let pattern = @notation.capture_pattern(source, window) catch {
     InvalidSource(problem) => raise InvalidScore(problem)
     UnsupportedSong => raise UnsupportedSong
@@ -41,7 +41,7 @@ pub fn lower_drums(
     _ => raise InvalidTempo(pattern.bpm)
   }
   let rows = Array::make(shape.slot_count(), None)
-  let subdivisions = shape.steps_per_cycle().to_int64()
+  let subdivisions = shape.steps_per_cycle.to_int64()
   let control_keys = @control.Control::all()
   for (onset, sound, controls) in pattern.onsets {
     guard sound is Hit(drum) else { raise UnsupportedSound(sound, onset) }
@@ -87,7 +87,7 @@ pub fn emit_drums(score : @step_score.StepScore) -> String {
     )
   }
   out <+ "\")"
-  let cycles = score.shape().cycles().count()
+  let cycles = score.shape().cycles.count()
   if cycles > 1 {
     out <+ ".slow(\{cycles})"
   }

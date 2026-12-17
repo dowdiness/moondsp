@@ -3,37 +3,72 @@
 pub const MAX_STEPS : Int32 = 64
 
 ///|
-/// A transport layout within a step score's total slot limit.
+/// A score divides each cycle into the same number of slots.
+#derive(Eq, Debug)
+pub(all) suberror GridError {
+  InvalidCycleCount(Int32)
+  InvalidSubdivision(Int32)
+  InvalidSlotCount(Int32)
+  UnevenSlotCount(Int32, Int32)
+  SlotLimitExceeded(Int64, Int32)
+}
+
+///|
+pub extend GridError with Eq::{equal, not_equal}
+
+///|
+pub extend GridError with Debug::{to_repr}
+
+///|
+/// A validated drum grid. Its total size fits in MAX_STEPS.
 pub struct GridShape {
-  priv layout : @transport.StepLayout
+  steps_per_cycle : Int32
+  cycles : @time.CycleCount
+}
+
+///|
+fn checked_cycles(cycles : Int32) -> @time.CycleCount raise GridError {
+  @time.CycleCount(cycles) catch {
+    @time.NonPositiveCycleCount => raise InvalidCycleCount(cycles)
+  }
+}
+
+///|
+fn GridShape::checked(
+  steps_per_cycle : Int32,
+  cycles : @time.CycleCount,
+) -> GridShape raise GridError {
+  let slots = steps_per_cycle.to_int64() * cycles.count().to_int64()
+  guard slots <= MAX_STEPS.to_int64() else {
+    raise SlotLimitExceeded(slots, MAX_STEPS)
+  }
+  { steps_per_cycle, cycles, }
 }
 
 ///|
 pub fn GridShape::GridShape(
   steps_per_cycle~ : Int32,
   cycles~ : Int32,
-) -> GridShape raise @transport.StepLayoutError {
-  let layout = @transport.StepLayout(
-    steps_per_cycle~,
-    cycles~,
-    max_slots=MAX_STEPS,
-  )
-  { layout, }
+) -> GridShape raise GridError {
+  let cycles = checked_cycles(cycles)
+  guard steps_per_cycle > 0 else { raise InvalidSubdivision(steps_per_cycle) }
+  GridShape::checked(steps_per_cycle, cycles)
+}
+
+///|
+fn GridShape::from_slots(
+  slots : Int32,
+  cycles : Int32,
+) -> GridShape raise GridError {
+  let cycle_count = checked_cycles(cycles)
+  guard slots > 0 else { raise InvalidSlotCount(slots) }
+  guard slots % cycles == 0 else { raise UnevenSlotCount(slots, cycles) }
+  GridShape::checked(slots / cycles, cycle_count)
 }
 
 ///|
 pub fn GridShape::slot_count(self : GridShape) -> Int32 {
-  self.layout.slot_count()
-}
-
-///|
-pub fn GridShape::cycles(self : GridShape) -> @time.CycleCount {
-  self.layout.cycles
-}
-
-///|
-pub fn GridShape::steps_per_cycle(self : GridShape) -> Int32 {
-  self.layout.steps_per_cycle
+  self.steps_per_cycle * self.cycles.count()
 }
 
 ///|
@@ -52,13 +87,9 @@ pub fn StepScore::StepScore(
   tempo : @transport.Tempo,
   drums : ArrayView[@sound.Drum?],
   cycles~ : Int32,
-) -> StepScore raise @transport.StepLayoutError {
-  let layout = @transport.StepLayout::from_slots(
-    drums.length(),
-    cycles~,
-    max_slots=MAX_STEPS,
-  )
-  { tempo, drums: drums.to_owned(), shape: { layout, }, }
+) -> StepScore raise GridError {
+  let shape = GridShape::from_slots(drums.length(), cycles)
+  { tempo, drums: drums.to_owned(), shape, }
 }
 
 ///|
@@ -91,5 +122,6 @@ pub fn StepScore::drums(self : StepScore) -> ArrayView[@sound.Drum?] {
 ///|
 /// Make an independent, editable step table before playback.
 pub fn StepScore::to_steps(self : StepScore) -> @transport.Steps[@sound.Drum] {
-  @transport.Steps::from_layout(self.shape.layout, i => self.drums[i])
+  // A validated grid has 1..64 slots and divides evenly into cycles.
+  try! @transport.Steps(self.drums[:], cycles=self.shape.cycles.count())
 }
