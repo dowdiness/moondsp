@@ -61,34 +61,58 @@ last frame are ignored. `decode` does not check STREAMINFO's MD5.
 
 ## Rendering a score to a file (`render`)
 
-`render` plays a score from its beginning on a `Player` you built and returns exactly the frames
-you asked for, as interleaved stereo samples, left first. It encodes no format itself:
+[`@render.mini` and `@render.music`](../render/README.mbt.md) produce an
+independent stereo recording from text or MoonBit music. Both provide
+standard instruments, drums, generated sounds and recordings. They render
+at 48 kHz unless you pass `sample_rate`.
 
 ```moonbit
-let sample_rate = @moondsp.SampleRate(48000.0)
-let player = @player.Player(
-  @moondsp.DspContext(sample_rate~, block_size=128),
-  @sounds.standard(), // the sounds the browser plays
-)
-guard player.set_gain(0.3) else { abort("0.3 is in 0..1") } // a gain outside 0..1 is refused
-let input = @mini.PlaybackInput::text("song(section(\"a\",2,note(\"60 [64 67]\")),part(\"a1\",\"a\"))")
-let cue = player.compile(input)
-let score = cue.score()
-// Score::end is None for a pattern or a repeating song, which never end.
-let end_sample = score.end().bind(end_ => player.sample_at(score, end_)).unwrap()
-let samples = @render.render(cue, @render.Frames(end_sample + 48000L)) // one second of tail
-let bytes = @wav.encode_from_float(format=PcmI24, sample_rate=48000, channels=2, samples~)
+let take = @render.mini("note(\"60 [64 67]\").s(\"piano_c4\")")
+let wav = take.wav(format=PcmI24)
 ```
 
-`Frames(count)` raises `FramesOutOfRange` unless 0 ≤ count ≤ 1073741823, so rendering itself only
-raises `RenderError`: `Faulted(FaultReason)` if the player has faulted or faults while rendering.
-`Player::compile` raises `CompileError` for a source problem or playback refusal without changing playback. [`examples/render-to-file`](../examples/render-to-file/README.md)
-writes the result to disk on the native target.
+`take.samples()` is a read-only view of interleaved floats, left first.
+`take.frames()` and `take.sample_rate()` describe the recording. `wav()`
+defaults to `PcmI16`. See the [file example](../examples/render-to-file/README.md)
+for writing these bytes on native and Wasm.
 
-`render_with_blocks(cue, frames, after_block)` returns the same read-only PCM
-view and calls the host after each copied block, including a partial final one.
-It propagates host errors and never calls the host for zero frames. The host
-must reserve the cue's player until the call returns.
+The default length is one pattern cycle or a whole pass of a song,
+including a repeating song. Pass `length=Seconds(3)` to request three
+seconds at any rate, for example to leave time for effects to decay.
+Use `length=Cycles(2)` for two cycles or `length=Frames(144000)` for a
+precise number of frames.
+A request outside the supported range, invalid music or a rejected note
+raises `RenderError`.
+
+Use `@render.player()` to keep a performance running. Compile a cue and
+inspect `cue.samples()` to see which waveforms it can use. Starting or
+replacing the cue loads any missing waveforms from the standard bank.
+Call both operations outside the audio callback. See
+[Choosing the samples to load](../player/README.mbt.md#choosing-the-samples-to-load)
+to supply your own bank.
+
+```moonbit
+let player = @render.player()
+let cue = player.compile("note(\"60 [64 67]\").s(\"piano_c4\")")
+cue.start()
+let recording = @render.capture(player, Seconds(1))
+let bytes = recording.wav()
+```
+
+The length must fit in 0 through 1,073,741,823 stereo frames.
+`capture` raises `CaptureError::InvalidLength` for an invalid request
+before consuming any blocks. It raises `CaptureError::Faulted` if
+the player faults. The final block stops at the requested frame.
+Consecutive captures preserve the waveform across the cut. Successive
+`Cycles` requests share the rounding of their musical endpoints.
+`CaptureError::RejectedNotes(count)` reports notes refused during this
+take. The player has advanced by the requested length. Independent calls
+to `mini` and `music` report the same condition as
+`RenderError::RejectedNotes(count)`. Intentional silence is valid.
+`capture_with_blocks(player, length, after_block)` calls the host after
+each copied block, including a partial final one. It propagates host errors
+and never calls the host for zero frames. Keep the player exclusive until
+the call returns.
 
 The higher-level `cli/render` package exposes one async `render` function.
 Each call owns its player, so a nested render cannot replace the outer

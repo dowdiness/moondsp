@@ -7,12 +7,76 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Compose and record music
+
+- Use `@render.mini(text)` for a Mini score and `@render.music(music)`
+  for a MoonBit pattern or song. Both include the standard sound bank,
+  render one cycle or one arrangement pass by default, and return
+  `Audio` with stereo `samples()` and `wav()`. Choose a length with
+  `length=Cycles(2)`, `length=Seconds(1.5)` or `length=Frames(128)`.
+- `@score.note` and `@score.hit` now return playable patterns. Compose
+  them with `sample`, `rest`, `sequence`, `stack` and `+`. For a single
+  event use `ScoreEvent(sound)`. `@mini.parse` returns the same pattern
+  type and replaces `parse_snapshot`. Use `phrase.events()` for
+  plain events and `phrase.snapshot()` for layers and control signals.
+- Choose a recording by name with `@score.sample("piano_c4", pitch=60)`.
+  Apply `gain`, `pan`, `room`, `delay`, `duck`, `fast`, `slow` and `rev` to
+  a playable pattern, including one parsed from Mini.
+- `@mini.parse_song` returns a playable `Song` with its tempo. Remove
+  the `.song()` call and replace `ParsedSong` annotations with
+  `@song.Song[@score.Pattern]`. Write
+  `@song.arrange([verse, chorus], bpm=90)` in MoonBit and pass the result
+  directly to `@render.music`. A render-time `bpm` takes precedence.
+  Use `song.solo(part.id())` to isolate an occurrence while preserving
+  its place, tempo and the original recording length.
+- Finite recordings and `PlaybackSnapshot(music)` can read phrases whose
+  period exceeds the live playback limit. For a `@score.Pattern`, use
+  `pattern.snapshot().can_loop()` to check its periods. This replaces
+  `LoopingPattern`. Repeated recordings need at least one frame
+  per pass. The live compiler now enforces the same 128-occurrence limit
+  as the draft checker. Offline recordings can include longer arrangements.
+  Mini bounds playback work through the last frame of the take.
+- `cue.samples()` follows instrument choices at note onsets in repeating
+  phrases. `@render.player()` loads missing waveforms at start or replacement.
+  A rejected arrangement change makes no sample requests. If the loader
+  changes playback, the pending start or replacement stops with
+  `PlaybackChanged` and preserves the newer action.
+  A custom `load_sample` callback installs the waveform and returns
+  `Unit` or raises an error. A `Sample(error)`
+  failure identifies the sample and preserves the host error. Resuming
+  a player with an empty slot reports `MissingSample`.
+- `@sounds.load_generated(store, rate, samples=cue.samples())` installs
+  the generators in a cue. For a whole bank, pass `samples=catalog.samples()`.
+  Match a generated sample with `Generated(generator)`.
+- Scheduler construction raises a typed `SetupError`. A ducking trigger
+  from another set of voice pools raises `InvalidDuckTrigger`.
+- `cue.start()` returns `Unit` and `start_skipping_leading_silence`
+  returns the number of frames skipped. `@render.capture(player, length)`
+  and `capture_with_blocks` record from the current position, replacing
+  the helpers that restarted a cue. Consecutive calls join at the exact
+  requested frame. Consecutive `Cycles` takes share fractional frames.
+  Use `player.process(up_to=64)` for a short block and
+  `cue.start()` to rewind.
+  `ExecutableScore` and `Stream` expose the clock's typed `tempo()`.
+  Use `tempo().bpm()` for its numeric value.
+- Recordings report `RejectedNotes(count)` for notes that the bank
+  refused during the take. `player.rejected_notes()` and the browser's
+  `player_rejected_count` keep the run total through the end of a song.
+- To migrate `@render.render(cue, frames)`, call `cue.start()` once and
+  use `@render.capture(cue.player, Frames(n)).samples()`. The new
+  `Length` type accepts frame counts, seconds and cycles. The recording
+  operation checks the length before advancing the clock.
+- `OfflineRenderer::render` accepts a short output view. Both renderers
+  keep control changes at the original block boundaries across short
+  reads. `PatchRuntime::has_finished()` requires idle envelopes and
+  one configured block of consecutive quiet frames on both channels.
+
 ### Exact playback clocks and breaking API changes
 
 - Fixed [#569](https://github.com/dowdiness/moondsp/issues/569). Fractional
   tempo and rate changes keep their exact cycle and phase over long runs.
   The compiler checks the required grid for each placement and transform.
-- Use `Player::compile(PlaybackInput)` for realtime playback.
+- Use `player.compile(text)` or `player.compile(input)` for realtime playback.
   The player accepts only compiled scores. `Cue::solo` selects a definition
   and optionally a part and lap from the same score.
 - `PatternSnapshot[A, O]` and `SnapshotEvent[A, O]` use `Unit` or
@@ -22,8 +86,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or `renderer.play(song.repeat())`. Pass the same inputs to `replace` for a
   live change or `queue` for the next block. `queue_pattern_edit` and
   `queue_song_edit` also update selected voices. To inspect the events first,
-  use `@scheduler.PlaybackSnapshot(music)`. A pattern entry without a bounded
-  period raises `FitError::InvalidLoopPeriod`.
+  use `@scheduler.PlaybackSnapshot(music)`. Starting or queueing a pattern
+  without a bounded entry period raises `FitError::InvalidLoopPeriod`.
 - `Placement::to_parent_time` places a local span on its parent clock.
   `Placement::to_local_time` converts it back.
 - Pattern, entry, control and placement operations raise

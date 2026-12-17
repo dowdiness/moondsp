@@ -65,3 +65,4 @@ shipped plan or spec.
 - [ADR-0045 — Resolve samples in a project catalog](0045-project-samples.md)
 - [ADR-0046 — Preserve recording layout by default](0046-stereo-samples.md)
 - [ADR-0047 — Exact clocks for admitted playback](0047-exact-playback-clocks.md) (Accepted)
+- [ADR-0048 — Record music without constructing a player](0048-recording-music.md) (Accepted)

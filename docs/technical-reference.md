@@ -1581,6 +1581,14 @@ waveform. An attack rounded to the next block first needs it at that block.
 `OfflineRenderError::Sample(error)` preserves the clock, queued edit,
 carried attacks, voices and rejection count for a retry.
 
+[One-shot recordings](decisions/0048-recording-music.md) of Mini text and
+MoonBit music share this renderer. Mini bounds the work for the selected
+tempo and the largest interval the recording queries. Section work is
+limited to the portion before the cut, including the final partial block.
+The entire score still has to pass placement and lowering checks.
+A finite recording can use an entry without a bounded period. A repeating song can span
+multiple passes inside one block at a minimum of one frame per pass.
+
 The [optional continuous playback test](../scripts/score_admission/check-long-playback.sh)
 renders from sample zero through the first 10,260 onsets of
 `bpm(120.001); note("0").fast(0.9999997)` at 48 kHz in 128-frame blocks.

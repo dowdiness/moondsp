@@ -19,7 +19,7 @@ For a new application, choose the public entry point rather than the raw ABI:
 | Caller-owned context or custom output routing | `PatchEngine` from `@moondsp/browser`; see [local distribution](#standalone-synth-examples-and-local-distribution) |
 | Repository-hosted browser integration | `web/graph-engine.js`; see [the external graph API](#external-graph-entry-point) |
 | MoonBit code observing an existing JS engine | The separate [JS-host lifetime module](#moonbit-lifetime-observation-and-ownership-on-the-js-host) |
-| Host-independent MoonBit rendering | Root-package `PatchEngine`; see [the engine contract](technical-reference.md#354-host-independent-patch-engine) |
+| Host-independent MoonBit rendering | [`PatchMixer` in the root package](technical-reference.md#354-host-independent-patch-mixer) |
 
 ## Contract summary
 
@@ -48,12 +48,12 @@ graph entry point below without calling its exports directly.
 imports only the public JS module, not the scheduler, demo exports, or private
 worklet messages.
 
-The implementation is MoonBit-first: `engine/` owns `PatchEngine`,
-`MountedPatch`, and checked domain errors, re-exported from the root package.
-Native MoonBit callers use `engine.mount(Patch)` with named nodes or `Patch::build`, handle methods,
-and `engine.process(AudioBuffer)` directly. See the checked examples in
-[`engine/README.mbt.md`](../engine/README.mbt.md#mount-and-play-a-patch) and the authoritative
-[engine contract](technical-reference.md#354-host-independent-patch-engine).
+The root package re-exports `PatchMixer`, `MountedPatch` and
+`PatchMixerError` from `engine/`. MoonBit callers mount a named patch
+with `mixer.mount(patch)`, play it through the returned handle, and call
+`mixer.process(buffer)` to generate audio. See the
+[checked example](../engine/README.mbt.md#mount-and-play-a-patch) and the
+[mixer contract](technical-reference.md#354-host-independent-patch-mixer).
 JavaScript manages browser resources and asynchronous transport, not DSP
 state or compilation.
 
@@ -938,8 +938,8 @@ Use receipt order for state and IDs for correlation. Ignore retired runs.
 The controller reuses its status, acceptance and refusal records. Like
 `MessagePort.postMessage`, a host retaining a notification must copy it
 synchronously. The browser still owns message serialization and delivery.
-The [scheduler guide](../scheduler/README.mbt.md#migrating-tempo-and-snapshot-observation)
-covers the separate MoonBit snapshot interface.
+The [scheduler guide](../scheduler/README.mbt.md#play-a-pattern-or-song)
+shows how to inspect or play a MoonBit playback snapshot.
 
 
 ## Scheduler status and introspection

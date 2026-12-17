@@ -147,9 +147,9 @@ Shared authoring identity:
 | `time/` | Exact `Rational` musical time (leaf package below both `pattern` and `transport`) | `Rational` |
 | [`pattern/`](../pattern/README.mbt.md) | Queryable musical pattern algebra with exact `@time.Rational` time, polyrhythmic combinators, and `ControlMap` events | `Pat[A]`, `TimeSpan`, `Event[A]`, `ControlMap`, `sequence`, `stack`, `controls`, `PatternDoc` |
 | [`score/sound/`](../score/sound/) | Built-in sound vocabulary for score events and consumers that do not need the pattern engine, such as embedded sequencers | `Drum`, `Instrument`, `Sample`, `SampleSource`, `Sound` |
-| [`score/`](../score/) | Pairs a sound from `score/sound` with pattern controls | `ScoreEvent`, `hit`, `note` |
-| [`mini/`](../mini/README.mbt.md) | Mini-notation parsing, causal draft editing, and frozen playback inputs with exact pattern origins | `parse`, `parse_song`, `parse_doc`, `parse_snapshot`, `Draft`, `PlaybackInput` |
-| [`song/`](../song/README.mbt.md) | Macro-level musical structure placing length-bounded, layered sections on a timeline and listing their playback entries | `Song[C]`, `Section[C]`, `SectionLayer[C]`, `SongPart[C]`, `SongEntry[O]` |
+| [`score/`](../score/) | Composes playable patterns from pitched notes, drums, samples and rests | `Pattern`, `note`, `hit`, `sample`, `rest`, `sequence`, `stack`, `ScoreEvent` |
+| [`mini/`](../mini/README.mbt.md) | Mini-notation parsing, causal draft editing, and frozen playback inputs with exact pattern origins | `parse`, `parse_song`, `parse_doc`, `Draft`, `PlaybackInput` |
+| [`song/`](../song/README.mbt.md) | Places layered sections on a timeline and lists their playback entries | `section`, `arrange`, `Song[C]`, `Section[C]`, `SectionLayer[C]`, `SongPart[C]`, `SongEntry[O]` |
 | [`transport/`](../transport/README.mbt.md) | The one musical clock: tempo, exact sample/position conversions, and a graph-free step sequencer for embedded instruments whose steps can be edited while playing | `Clock`, `SampleRate`, `Tempo`, `BlockFrames`, `Reachable`, `Steps[T]`, `Sequencer[T]`, `InvalidSampleRate`, `InvalidBlockSize`, `InvalidStepCount`, `ClockExhausted`, `ClockStatus`, `BlockStatus`, `TempoOutOfRange` |
 | [`step_score/`](../step_score/) | Drum loops with up to 64 slots for embedded playback, with no Mini or pattern engine dependency | `StepScore` |
 | [`step_score/mini/`](../step_score/mini/) | Strict offline conversion: capture the Mini prefix described by a checked `GridShape` and repeat it as a drum grid, without a live player or parameter locks | `lower_drums`, `emit_drums` |
@@ -166,7 +166,9 @@ Shared authoring identity:
 | [`clap_engine/`](../clap_engine/README.mbt.md) | Polyphonic subtractive synth engine core tailored for CLAP plugins (preallocated voices, note ID / wildcard matching) | `ClapSynth`, `PARAM_*`, `default_patch` |
 | [`clap_host/`](../clap_host/README.mbt.md) | Flat primitive integer-handle C-ABI bridge exposing scalar getters/setters without object leaking | `engine_create`, `engine_destroy`, `engine_note_on`, `engine_process`, `engine_set_param` |
 | [`clap_plugin/`](../clap_plugin/README.md) | Native CLAP plugin payload, C ABI shim, build scripts, and `clap-validator` automation | `moondsp_clap.c`, `moondsp_clap_moonbit.h`, `clap_payload.mbt` |
-| [`cmd/main/`](../cmd/main/), [`cli/`](../cli/), [`cli/check/`](../cli/check/), [`cli/render/`](../cli/render/), [`cli/bank/`](../cli/bank/) | The `moondsp` command line; behavior in [`tests/cram/cli.md`](../tests/cram/cli.md) | `run_cli`, `@check.check`, `@render.render` |
+| [`render/`](../render/README.mbt.md) | Records Mini or MoonBit music and captures player output as stereo samples or WAV bytes | `mini`, `music`, `capture`, `Audio` |
+| [`internal/recordings/`](../internal/recordings/) | Factory FLAC files shared by the offline renderer and CLI | `file`, `files` |
+| [`cmd/main/`](../cmd/main/), [`cli/`](../cli/), [`cli/check/`](../cli/check/), [`cli/render/`](../cli/render/) | The `moondsp` command line, with behavior in [`tests/cram/cli.md`](../tests/cram/cli.md) | `run_cli`, `@check.check`, `cli/render` |
 
 ---
 
