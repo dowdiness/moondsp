@@ -83,3 +83,49 @@ test "a cue changes only its own track, at the next fresh block" {
   drums.main.play()
   block(106, 106)
 }
+
+///|
+test "prop: independent snapshots catch up to arbitrary bursts of edits" {
+  @qc.quick_check_fn_error((values : (UInt32, Array[(UInt32, UInt32)])) => {
+    let (size, changes) = values
+    let count = 1 + (size % 31U).reinterpret_as_int()
+    let pattern = [ for i in 0..<count => Some(i) ]
+    let steps = @transport.Steps::over(pattern[:], cycles=1)
+    let rate = @transport.SampleRate(100.0)
+    let tempo = @transport.Tempo(120.0)
+    let a = @transport.Sequencer(steps, tempo, sample_rate=rate)
+    let b = @transport.Sequencer(steps, tempo, sample_rate=rate)
+    let bar = @transport.BlockFrames(200)
+    a.start()
+    b.start()
+    let check = (player : @transport.Sequencer[Int32]) => {
+      assert_eq(player.begin_block(bar), Ready)
+      for i, expected in pattern {
+        guard player.track.next_step() is Step(index~, payload~, ..) else {
+          fail("missing step")
+        }
+        assert_eq(index, i)
+        assert_eq(payload, expected)
+      }
+      assert_true(player.track.next_step() is End)
+    }
+    for (start, burst) in [(0U, 0U), (4U, 3U), (7U, 59U), ..changes] {
+      let index = (start % count.reinterpret_as_uint()).reinterpret_as_int()
+      let writes = (burst % 63U).reinterpret_as_int()
+      for i in 0..<writes {
+        let slot = (index + i * 3) % count
+        let hit = if i % 4 == 0 { None } else { Some(i * 10 + index) }
+        steps[slot] = hit
+        pattern[slot] = hit
+      }
+      if start % 2U == 0U {
+        check(a)
+      } else {
+        check(b)
+      }
+    }
+    check(a)
+    check(b)
+    true
+  })
+}

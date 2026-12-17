@@ -76,3 +76,83 @@ test "bench/transport-sequencer" (b : @bench.T) {
     b.keep(edited_second(steps, true) catch { _ => abort("play") })
   })
 }
+
+///|
+/// Time setup separately. At 48 kHz the following playback cases each run
+/// for one second. Rewind the same clock so each trial starts at step zero.
+test "bench/transport-polymeter" (b : @bench.T) {
+  let sample_rate = @transport.SampleRate(48000.0)
+  let tempo = @transport.Tempo(120.0)
+  let frames = @transport.BlockFrames(128)
+  let sixteenths = @transport.StepRate(steps=16)
+  let dotted_eighths = @transport.StepRate(steps=16, cycles=3)
+  let hi_hat = [Some(1), None, Some(1), None, Some(2), None, None]
+  let pattern = hi_hat[:]
+  for max_steps in [16, 64, 65536] {
+    b.bench(name="setup/\{max_steps} steps", () => {
+      b.keep(try! @transport.Steps(pattern, sixteenths, max_steps~))
+    })
+  }
+  for
+    (label, length, rate, edit) in [
+      ("one bar", 16, sixteenths, false),
+      ("seven sixteenths", 7, sixteenths, false),
+      ("seven dotted eighths", 7, dotted_eighths, false),
+      ("change length and rate", 7, sixteenths, true),
+    ] {
+    let steps = @transport.Steps(pattern, rate, max_steps=16)
+    guard steps.set_loop_length(length) is Accepted else { panic() }
+    let clock = @transport.Clock::at_start(tempo, sample_rate)
+    let track = @transport.Track(steps, clock)
+    b.bench(name="playback/\{label}", () => {
+      clock.start()
+      let mut sum = 0
+      for block in 0..<BENCH_BLOCKS {
+        if edit {
+          let fill = block % 2 == 1
+          guard steps.set_loop_length(if fill { 16 } else { 7 }) is Accepted else {
+            panic()
+          }
+          steps.set_step_rate(if fill { dotted_eighths } else { sixteenths })
+        }
+        guard clock.begin_block(frames) is Completed else { panic() }
+        guard track.begin_block() is Ready else { panic() }
+        while track.borrow_next_step() is Some(step) {
+          sum += step.index + step.offset + step.payload.unwrap_or(0)
+        }
+      }
+      b.keep(sum)
+    })
+  }
+}
+
+///|
+test "bench/transport-edit-size" (b : @bench.T) {
+  let clock = @transport.Clock::at_start(
+    @transport.Tempo(120.0),
+    @transport.SampleRate(48000.0),
+  )
+  let rate = @transport.StepRate(steps=16)
+  let frames = @transport.BlockFrames(128)
+  for count in [16, 64, 65536] {
+    let notes = @transport.Steps::generate(
+      @transport.StepLayout(loop_length=count, step_rate=rate),
+      i => Some(i),
+    )
+    let track = @transport.Track(notes, clock)
+    let hits = [Some(2), None]
+    b.bench(name="one edit/\{count} steps", () => {
+      clock.start()
+      let mut sum = 0
+      for i in 0..<BENCH_BLOCKS {
+        notes[i % count] = hits[i % 2]
+        guard clock.begin_block(frames) is Completed else { panic() }
+        guard track.begin_block() is Ready else { panic() }
+        while track.borrow_next_step() is Some(step) {
+          sum += step.payload.unwrap_or(0)
+        }
+      }
+      b.keep(sum)
+    })
+  }
+}

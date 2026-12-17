@@ -21,6 +21,8 @@ pub struct Steps[T] {
   priv authored : FixedArray[T?]
   priv mut loop_length : Int32
   priv mut step_rate : StepRate
+  priv edits : FixedArray[Int32]
+  priv mut next_edit : Int32
   priv mut revision : UInt64
 }
 
@@ -73,6 +75,8 @@ pub fn[T] Steps::generate(
     authored,
     loop_length: layout.loop_length,
     step_rate: layout.step_rate,
+    edits: FixedArray::make(max_steps, 0),
+    next_edit: 0,
     revision: 0UL,
   }
 }
@@ -126,6 +130,9 @@ pub fn[T] Steps::at(self : Steps[T], index : Int32) -> T? {
 pub fn[T] Steps::set(self : Steps[T], index : Int32, step : T?) -> Unit {
   guard index >= 0 && index < self.length() else { panic() }
   self.authored[index] = step
+  // Remember the last capacity writes, even if a later edit hides the slot.
+  self.edits[self.next_edit] = index
+  self.next_edit = following_step(self.next_edit, self.max_steps())
   self.revision += 1UL
 }
 
@@ -149,11 +156,25 @@ fn[T] Clip::new(source : Steps[T]) -> Clip[T] {
 }
 
 ///|
+/// Copy at most one table's worth of edits. After that many writes any slot
+/// may have changed. The revision counts writes modulo 2^64, independently
+/// of the ring position so non-power-of-two capacities wrap correctly.
 fn[T] Clip::sync(self : Clip[T]) -> Unit {
   let source = self.source
-  guard self.revision != source.revision else { return }
-  for index in 0..<self.slots.length() {
-    self.slots[index] = source.authored[index]
+  let writes = source.revision - self.revision
+  guard writes != 0UL else { return }
+  let capacity = self.slots.length()
+  if writes >= capacity.to_uint64() {
+    for index in 0..<capacity {
+      self.slots[index] = source.authored[index]
+    }
+  } else {
+    let mut position = source.next_edit
+    for _ in 0..<writes.to_int() {
+      position = if position == 0 { capacity - 1 } else { position - 1 }
+      let index = source.edits[position]
+      self.slots[index] = source.authored[index]
+    }
   }
   self.revision = source.revision
 }
