@@ -533,6 +533,58 @@ test "a shared tempo change takes effect on every track in the next block" {
 }
 
 ///|
+test "each instrument takes its edits when its track begins the shared block" {
+  let clock = @transport.Clock::at_start(
+    @transport.Tempo(120.0),
+    @transport.SampleRate(48000.0),
+  )
+  let sixteenths = @transport.StepRate(steps=16)
+  let triplets = @transport.StepRate(steps=12)
+  let kick = @transport.Steps([Some("kick"), None], sixteenths)
+  let hat = @transport.Steps([Some("closed"), None], sixteenths)
+  let kick_track = @transport.Track(kick, clock)
+  let hat_track = @transport.Track(hat, clock)
+  clock.start()
+  assert_eq(clock.begin_block(@transport.BlockFrames(16001)), Completed)
+  assert_eq(kick_track.begin_block(), Ready)
+  kick[0] = Some("accent")
+  hat[0] = Some("open")
+  for pattern in [kick, hat] {
+    assert_eq(pattern.set_loop_length(1), Accepted)
+    pattern.set_step_rate(triplets)
+  }
+  assert_eq(hat_track.begin_block(), Ready)
+  for offset in [0, 12000] {
+    guard kick_track.next_onset() is Step(offset=at, payload~, ..) else {
+      fail("missing hit")
+    }
+    assert_eq(at, offset)
+    assert_eq(payload, Some("kick"))
+  }
+  for offset in [0, 8000, 16000] {
+    guard hat_track.next_onset() is Step(offset=at, payload~, ..) else {
+      fail("missing hit")
+    }
+    assert_eq(at, offset)
+    assert_eq(payload, Some("open"))
+  }
+  assert_true(kick_track.next_onset() is End)
+  assert_true(hat_track.next_onset() is End)
+  // At sample 24,000 both instruments play triplets together.
+  assert_eq(clock.begin_block(@transport.BlockFrames(8000)), Completed)
+  assert_eq(kick_track.begin_block(), Ready)
+  assert_eq(hat_track.begin_block(), Ready)
+  assert_true(
+    kick_track.next_onset() is Step(offset=7999, payload=Some("accent"), ..),
+  )
+  assert_true(
+    hat_track.next_onset() is Step(offset=7999, payload=Some("open"), ..),
+  )
+  assert_true(kick_track.next_onset() is End)
+  assert_true(hat_track.next_onset() is End)
+}
+
+///|
 test "a track must drain each block and can play it only once" {
   let sample_rate = @transport.SampleRate(48000.0)
   let clock = @transport.Clock::at_start(@transport.Tempo(120.0), sample_rate)

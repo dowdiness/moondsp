@@ -130,6 +130,79 @@ test "a track reuses one view and releases its hit on drain or clock reset" {
 }
 
 ///|
+test "the final block stays exact at both rate limits and exhaustion leaves edits pending" {
+  let frames = BlockFrames(65536)
+  for
+    rate in [
+      StepRate(steps=65536),
+      StepRate(steps=1, cycles=65536),
+      StepRate(steps=255, cycles=257),
+    ] {
+    let clock = Clock::at_start(Tempo(1000.0), SampleRate(384000.0))
+    let notes = Steps::generate(StepLayout(loop_length=65535, step_rate=rate), index => {
+      Some(index)
+    })
+    let track = Track(notes, clock)
+    clock.start()
+    // Place the exclusive end exactly on the horizon, including the
+    // fractional sample left over from previous tempo changes.
+    let width = clock.tempo.milli
+    let start = clock.last_tick - clock.block_ticks(frames)
+    clock.ticks = start
+    clock.sample = start / width + 1L
+    clock.last_sample_ticks = width
+    assert_eq(clock.begin_block(frames), Completed)
+    assert_eq(clock.tick(), clock.last_tick)
+    assert_eq(track.begin_block(), Ready)
+    let steps = BigInt::from_int64(rate.steps.to_int64())
+    let period = BigInt::from_int64(clock.scale * rate.cycles.to_int64())
+    let end = BigInt::from_int64(clock.last_tick) * steps
+    assert_eq(
+      track.playhead.index(),
+      (end / period % 65535N).to_int64().to_int(),
+    )
+    assert_eq(
+      track.playhead.phase(),
+      @time.Rational((end % period).to_int64(), period.to_int64()),
+    )
+    let mut boundary = BigInt::from_int64(start - width) * steps / period + 1N
+    let stride = BigInt::from_int64(width) * steps
+    while boundary * period <= end - stride {
+      let event = track.next_step()
+      let distance = boundary * period - BigInt::from_int64(start) * steps
+      let offset = if distance <= 0N {
+        0N
+      } else {
+        (distance + stride - 1N) / stride
+      }
+      guard event is Step(index~, offset=sample, payload~) else {
+        fail("missing boundary")
+      }
+      assert_eq(index, (boundary % 65535N).to_int64().to_int())
+      assert_eq(payload, Some(index))
+      assert_eq(sample, offset.to_int64().to_int())
+      boundary += 1N
+    }
+    assert_true(track.next_step() is End)
+    notes[0] = Some(123)
+    assert_eq(notes.set_loop_length(7), Accepted)
+    notes.set_step_rate(StepRate(steps=16))
+    assert_eq(clock.begin_block(BlockFrames(1)), Exhausted)
+    assert_eq(track.begin_block(), Ready)
+    assert_eq(track.playhead.step_rate(), rate)
+    assert_eq(track.playhead.length(), 65535)
+    assert_eq(track.playhead.slots[0], Some(0))
+    assert_true(track.next_step() is End)
+    clock.start()
+    assert_eq(clock.begin_block(BlockFrames(1)), Completed)
+    assert_eq(track.begin_block(), Ready)
+    assert_eq(track.playhead.length(), 7)
+    assert_eq(track.playhead.step_rate(), StepRate(steps=16))
+    assert_true(track.next_step() is Step(payload=Some(123), ..))
+  }
+}
+
+///|
 test "playhead index and phase do not overflow at max rate, max steps, and near clock exhaustion" {
   let steps : Array[Int32?] = Array::make(MAX_STEPS, None)
   let sequencer = Sequencer(
