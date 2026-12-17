@@ -922,3 +922,44 @@ pub fn transport_hits_edited(blocks : Int32) -> Double {
   }
   sum
 }
+
+///|
+/// Hot-path Euclidean hit tests (including live index rotation via
+/// `hit_rotated`) and deterministic random draws over pre-constructed masks and
+/// per-channel streams. Must perform zero WasmGC allocations per iteration.
+#export_name("euclid_random_hot_path")
+pub fn euclid_random_hot_path(steps : Int32) -> Double {
+  let mask = @euclid.EuclidMask(pulses=5, steps=16, rotation=1) catch {
+    _ => abort("euclid")
+  }
+  let streams = [
+    @random.RandomStream(seed=42, channel=0),
+    @random.RandomStream(seed=42, channel=1),
+    @random.RandomStream(seed=42, channel=2),
+    @random.RandomStream(seed=42, channel=3),
+  ]
+  let mut sum = 0.0
+  for i in 0..<steps {
+    let step = i % 16
+    if mask.hit(step) {
+      sum = sum + 1.0
+    }
+    if mask.hit_rotated(step, i % 7 - 3) {
+      sum = sum + 0.5
+    }
+    let pos = (i % 16).to_int64()
+    let s = streams[i % 4]
+    sum = sum +
+      s.u53(pos).to_double() * 1.0e-16 +
+      s.unit_double(pos) +
+      s.bipolar_double(pos) +
+      s.unit_float(pos).to_double() +
+      s.bipolar_float(pos).to_double() +
+      @random.draw_pair_u53(seed=42, first=(i % 4).to_int64(), second=pos).to_double() *
+      1.0e-16
+    if s.passes(pos, probability=0.5) {
+      sum = sum + 0.25
+    }
+  }
+  sum
+}

@@ -332,7 +332,8 @@ pub fn[A] Pat::degrade_by(
           Some(w) => w.begin
           None => ev.part.begin
         }
-        if @degrade.draw(seed, key.num, key.den) >= threshold {
+        if @random.draw_pair_u53(seed~, first=key.num, second=key.den) >=
+          threshold {
           if write != i {
             out[write] = ev
           }

@@ -1,0 +1,31 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/random"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn draw_pair_u53(seed~ : Int32, first~ : Int64, second~ : Int64) -> UInt64
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct RandomStream {
+  seed : Int32
+  channel : Int32
+}
+pub fn RandomStream::RandomStream(seed? : Int32, channel? : Int32) -> Self
+pub fn RandomStream::bipolar_double(Self, Int64) -> Double
+pub fn RandomStream::bipolar_float(Self, Int64) -> Float
+pub fn RandomStream::passes(Self, Int64, probability~ : Double) -> Bool
+pub fn RandomStream::u53(Self, Int64) -> UInt64
+pub fn RandomStream::unit_double(Self, Int64) -> Double
+pub fn RandomStream::unit_float(Self, Int64) -> Float
+pub fn RandomStream::with_channel(Self, Int32) -> Self
+pub fn RandomStream::with_seed(Self, Int32) -> Self
+
+// Type aliases
+
+// Traits

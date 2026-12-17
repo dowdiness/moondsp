@@ -6,9 +6,9 @@ work=$(mktemp -d "$PWD/.amp/in/orb-backup/score-kernel.XXXXXXXX")
 fixture=$(mktemp --suffix=_wbtest.mbt mini/score_kernel_XXXXXXXX)
 trap 'rm -rf "$work"; rm -f "$fixture"' EXIT
 mkdir -p "$work/internal" "$work/internal/score_program/play"
-cp -R internal/score_program internal/degrade internal/clock_grid "$work/internal/"
+cp -R internal/score_program internal/clock_grid "$work/internal/"
 rm -r "$work/internal/score_program/"{exercise,session}
-cp -R control time transport trig "$work/"
+cp -R control random time transport trig "$work/"
 find "$work" -name moon.pkg -exec sed -i '/moonbitlang\/quickcheck/d' {} +
 printf 'name = "dowdiness/moondsp"\nversion = "0.1.0"\n' > "$work/moon.mod"
 # Exercise the real writer without exposing its private output in Mini's API.

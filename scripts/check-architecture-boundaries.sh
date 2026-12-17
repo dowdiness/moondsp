@@ -128,12 +128,16 @@ check_manifest "control/moon.pkg" '^(dowdiness/moondsp/control/value)$'
 # `transport` so `transport` does not depend on `pattern`.
 check_manifest "time/moon.pkg" '^$'
 check_manifest "internal/clock_grid/moon.pkg" '^$'
-check_manifest "internal/degrade/moon.pkg" '^$'
-check_manifest "internal/score_program/internal/core/moon.pkg" '^dowdiness/moondsp/(control|internal/(clock_grid|degrade)|time|transport|trig)$'
+check_manifest "euclid/moon.pkg" '^$'
+check_manifest "random/moon.pkg" '^$'
+check_manifest "internal/score_program/internal/core/moon.pkg" '^dowdiness/moondsp/(control|internal/clock_grid|random|time|transport|trig)$'
 for facade in build read; do
   check_manifest "internal/score_program/$facade/moon.pkg" '^dowdiness/moondsp/internal/score_program/internal/core$'
 done
-check_manifest "pattern/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity|internal/(clock_grid|degrade)|pitch|time))$'
+check_manifest \
+  "pattern/moon.pkg" \
+  '^(dowdiness/moondsp/(control|harmony|identity|internal/clock_grid|pitch|random|time))$' \
+  '^(dowdiness/moondsp/euclid)$'
 check_manifest "score/sound/moon.pkg" '^(dowdiness/moondsp/pitch)$'
 check_manifest "score/moon.pkg" '^(dowdiness/moondsp/(pattern|score/sound|time))$'
 check_manifest \
@@ -141,7 +145,7 @@ check_manifest \
   '^(dowdiness/moondsp/(identity|pattern|score|time))$' \
   '^(dowdiness/moondsp/(identity|pattern|score(/sound)?|time))$'
 check_manifest "internal/compiled_score/moon.pkg" '^dowdiness/moondsp/(control|internal/score_program/read|pattern|score/sound|time)$'
-check_manifest "mini/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity|internal/clock_grid|internal/compiled_score|internal/degrade|internal/score_program/build|pattern|pitch|score(/sound)?|song|time))$' '' \
+check_manifest "mini/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity|internal/clock_grid|internal/compiled_score|internal/score_program/build|pattern|pitch|score(/sound)?|song|time))$' '' \
   '^(dowdiness/moondsp/(transport|internal/score_program/(read|fixture)))$'
 check_manifest "graph/moon.pkg" '^(dowdiness/moondsp/(dsp|identity|graph/vocab|graph/internal/(model|template|runtime|staging)))$' \
   '^(dowdiness/moondsp/(dsp|identity|pitch|graph/vocab|graph/internal/(model|template|runtime|staging)))$'
@@ -186,12 +190,12 @@ check_manifest "browser_test/moon.pkg" '^(dowdiness/moondsp)$'
 # The allocation probes render graphs and start notes on a voice pool from a
 # control source (`voice_onsets`), so they reach control and voice as well,
 # and sequence the graph-free step-hits demo on the transport.
-check_manifest "scripts/render_allocations/moon.pkg" '^(dowdiness/moondsp/(control|dsp|examples/step_hits|graph|pitch|transport|voice))$'
+check_manifest "scripts/render_allocations/moon.pkg" '^(dowdiness/moondsp/(control|dsp|euclid|examples/step_hits|graph|pitch|random|transport|voice))$'
 # The graph-free step-hits demo: a transport sequencer driving one DSP voice.
 check_manifest "examples/step_hits/moon.pkg" '^(dowdiness/moondsp/(dsp|transport))$'
 # The native probe of the transport and DSP hot-path operations, and of the
 # #458 voice measured from `dsp`'s parts.
-check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|scripts/float_study/hit_voice|transport))$'
+check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|euclid|random|scripts/float_study/hit_voice|transport))$'
 # The #458 measurements' voice (docs/performance/float-study): `dsp` and no
 # other moondsp package, so a board bench can copy it beside a copy of `dsp`.
 check_manifest "scripts/float_study/hit_voice/moon.pkg" '^(dowdiness/moondsp/dsp)$'

@@ -4,14 +4,15 @@ import {
   "dowdiness/moondsp/harmony",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/clock_grid",
-  "dowdiness/moondsp/internal/degrade",
   "dowdiness/moondsp/pitch",
+  "dowdiness/moondsp/random",
   "dowdiness/moondsp/time",
   "moonbitlang/core/bench",
   "moonbitlang/core/debug",
 }
 
 import {
+  "dowdiness/moondsp/euclid",
   "moonbitlang/core/bigint",
   "moonbitlang/core/math",
   "moonbitlang/quickcheck" @qc,

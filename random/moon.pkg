@@ -1,0 +1,1 @@
+// Deterministic zero-allocation SplitMix64 hashing and random streams (leaf package, no moondsp deps).

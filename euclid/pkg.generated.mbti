@@ -1,0 +1,36 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/euclid"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const MAX_STEPS : Int32 = 64
+
+// Errors
+#non_exhaustive
+#derive(Eq, @debug.Debug)
+pub(all) suberror EuclidError {
+  NonPositiveSteps(Int32)
+  StepsExceedLimit(Int32)
+  NegativePulses(Int32)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct EuclidMask {
+  pulses : Int32
+  steps : Int32
+  rotation : Int32
+  bits : UInt64
+}
+pub fn EuclidMask::EuclidMask(pulses~ : Int32, steps~ : Int32, rotation? : Int32) -> Self raise EuclidError
+#alias("_[_]")
+pub fn EuclidMask::hit(Self, Int32) -> Bool
+pub fn EuclidMask::hit_rotated(Self, Int32, Int32) -> Bool
+pub fn EuclidMask::rotated(Self, Int32) -> Self
+
+// Type aliases
+
+// Traits
