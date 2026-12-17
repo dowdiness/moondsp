@@ -171,8 +171,8 @@ let standard_catalog : Catalog = {
       source,
     })
   }
-  add("ping", 69, "decaying sine ping", Generated)
-  add("burst", 60, "short noise burst", Generated)
+  add("ping", 69, "decaying sine ping", Generated(Ping))
+  add("burst", 60, "short noise burst", Generated(Burst))
   add("piano_c2", 36, "grand piano, C2", Recorded)
   add("piano_c4", 60, "grand piano, C4", Recorded)
   add("piano_c6", 84, "grand piano, C6", Recorded)

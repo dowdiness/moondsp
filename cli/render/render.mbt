@@ -225,7 +225,7 @@ fn generated_store(
     max_frames=FrameCount(@sample_bank.MAX_FRAMES),
     capacity=ScalarCount(@sample_bank.STORE_SCALARS),
   )
-  @sounds.load_generated(store, offline_rate(), catalog~) catch {
+  @sounds.load_generated(store, offline_rate(), samples=catalog.samples()) catch {
     error => raise UnloadableBank(error)
   }
   store
