@@ -9,9 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add zero-allocation dependency-free leaf packages `euclid` (`EuclidMask`,
-  `EuclidError`, `MAX_STEPS`) and `random` (`RandomStream`, `draw_pair_u53`),
-  replacing `internal/degrade` ([#667](https://github.com/dowdiness/moondsp/issues/667)).
+- Add dependency-free leaf packages `euclid` (`EuclidMask`, `EuclidError`,
+  `MAX_STEPS`) and `random` (`RandomStream`, `draw_pair_u53`), replacing
+  `internal/degrade` ([#667](https://github.com/dowdiness/moondsp/issues/667)).
+  All render-time queries (`hit`, `hit_rotated`, `u53`, `unit_double`,
+  `bipolar_double`, `unit_float`, `bipolar_float`, `passes`, and
+  `draw_pair_u53`) are verified zero-allocation on both native and WasmGC;
+  struct-returning builders (`EuclidMask`, `rotated`, `RandomStream`,
+  `with_seed`, `with_channel`) return `#valtype` values on the stack on
+  native (`EuclidMask` allocates only when raising `EuclidError`) and should
+  be prebuilt outside WasmGC audio loops.
 
 ### Compose and record music
 
