@@ -16,6 +16,7 @@ fn arrangement_windows(
   duration : @time.Rational,
   repeating : Bool,
   width : @time.Rational,
+  last_start? : @time.Rational,
   visit : (ArrayView[Int32]) -> Unit,
 ) -> Unit raise SourceProblem {
   let zero = @time.Rational::from_int(0)
@@ -48,12 +49,20 @@ fn arrangement_windows(
         }
         t
       }
+      // At an exact cut, a part belongs to the following window. A
+      // part already inside the initial window is active even at zero.
+      if last_start is Some(last) && start >= residual && open >= last {
+        continue
+      }
       points.push({ time: open, delta: 1, part, })
       points.push({ time: stop, delta: -1, part, })
     }
   }
   points.sort_by((a, b) => a.time.compare(b.time))
   let active = Array::make(parts.length(), copies)
+  if copies > 0 && points.is_empty() {
+    visit(active[:])
+  }
   let mut i = 0
   while i < points.length() {
     let at = points[i].time

@@ -47,6 +47,8 @@ pub fn parse_song(String, catalog? : @sound.Catalog) -> @song.Song[@score.Patter
 
 pub fn project_notation_nodes(String, String, catalog? : @sound.Catalog) -> @json.Json raise SourceProblem
 
+pub fn read_score(String) -> PlaySource raise SourceProblem
+
 pub fn sample_root(String) -> @pitch.RootPitch?
 
 pub fn vocabulary(catalog? : @sound.Catalog) -> Vocabulary
@@ -119,9 +121,9 @@ pub struct Call {
 }
 pub impl @json.ToJson for Call
 
-pub(all) enum CompiledMaterial {
-  Pattern(@pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin])
-  Song(@song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin]], Bool)
+pub enum CompiledMaterial[O] {
+  Pattern(@pattern.PatternSnapshot[@score.ScoreEvent, O])
+  Song(@song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]], Bool)
 }
 
 #derive(Eq, @debug.Debug)
@@ -277,12 +279,18 @@ pub struct PatternSlice {
   onsets : ArrayView[(@time.Rational, @sound.Sound, @pattern.Controls)]
 }
 
+pub struct PlaySource {
+  info : ScoreInfo
+  // private fields
+}
+pub fn PlaySource::music(Self, block~ : @time.Rational, until~ : @time.Rational) -> CompiledMaterial[Unit] raise SourceProblem
+
 pub struct PlaybackInput {
   // private fields
 }
 pub fn PlaybackInput::decode_wire(String, catalog? : @sound.Catalog) -> Result[Self, String]
 pub fn PlaybackInput::encode_wire(Self) -> String
-pub fn PlaybackInput::lower(Self) -> CompiledMaterial raise SourceProblem
+pub fn PlaybackInput::lower(Self) -> CompiledMaterial[@pattern.EventOrigin] raise SourceProblem
 pub fn PlaybackInput::text(String, catalog? : @sound.Catalog) -> Self raise DraftEditError
 
 pub enum Position {

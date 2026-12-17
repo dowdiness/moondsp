@@ -2644,7 +2644,7 @@ test "a signal keeps its identity across unrelated edits and loses it when its o
 /// `source` compiled as text input.
 fn compile_text(
   source : String,
-) -> Result[@mini.CompiledMaterial, @mini.SourceProblem] {
+) -> Result[@mini.CompiledMaterial[@pattern.EventOrigin], @mini.SourceProblem] {
   let input = @mini.PlaybackInput::text(source) catch {
     _ => abort("draft identities exhausted")
   }

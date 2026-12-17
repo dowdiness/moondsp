@@ -86,6 +86,7 @@ fn ScoreWriter::write_body(
   tracked : TrackedScore,
 ) -> Map[Int32, WrittenNode] raise SourceProblem {
   let score = tracked.score
+  score.info.check_playback_layout()
   score.construction.require_lowerable()
   let at = score.body_at
   let header = self.reserve(2, at)

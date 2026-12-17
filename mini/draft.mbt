@@ -557,16 +557,11 @@ pub fn PlaybackInput::text(
 }
 
 ///|
-/// What a compiled input plays: a tracked pattern, or a song of tracked
-/// sections and whether it repeats.
-pub(all) enum CompiledMaterial {
-  Pattern(@pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin])
-  Song(
-    @song.Song[
-      @pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin],
-    ],
-    Bool,
-  )
+/// A lowered pattern or song. Editor inputs retain their event origins.
+/// Standalone recordings need only the music.
+pub enum CompiledMaterial[O] {
+  Pattern(@pattern.PatternSnapshot[@score.ScoreEvent, O])
+  Song(@song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]], Bool)
 }
 
 ///|
@@ -574,26 +569,25 @@ pub(all) enum CompiledMaterial {
 /// callers that inspect its material instead of playing it.
 pub fn PlaybackInput::lower(
   self : PlaybackInput,
-) -> CompiledMaterial raise SourceProblem {
-  parse_source(self.input, origins=self.sources, catalog=self.catalog).lower()
+) -> CompiledMaterial[@pattern.EventOrigin] raise SourceProblem {
+  parse_source(self.input, origins=self.sources, catalog=self.catalog).lower(doc => {
+    doc.lower_tracked()
+  })
 }
 
 ///|
-/// The tracked material this source plays.
-fn PlaySource::lower(self : PlaySource) -> CompiledMaterial raise SourceProblem {
+fn[O] PlaySource::lower(
+  self : PlaySource,
+  lower : (ScoreDoc) -> @pattern.PatternSnapshot[@score.ScoreEvent, O] raise @pattern.PatternDocError,
+) -> CompiledMaterial[O] raise SourceProblem {
   match self.body() {
     Pattern(doc) => {
       check_doc_lowerable(doc, self.layers)
       self.construction.require_lowerable()
-      Pattern(doc.lower_tracked() catch { error => raise lowering(error) })
+      Pattern(lower(doc) catch { error => raise lowering(error) })
     }
     Arrangement(song, repeat) =>
-      Song(
-        lower_sections(song, self.layers, self.construction, doc => {
-          doc.lower_tracked()
-        }),
-        repeat,
-      )
+      Song(lower_sections(song, self.layers, self.construction, lower), repeat)
   }
 }
 

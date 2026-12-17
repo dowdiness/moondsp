@@ -136,7 +136,8 @@ witnesses. Later edits leave that input intact.
 The successful result describes the tempo, loop or song layout, part outline,
 warnings, solo targets and effects. A song's identities follow its declared
 part IDs and section names (ADR-0032). `PlaybackInput::lower()` produces
-`CompiledMaterial` for inspecting a tracked pattern or song.
+`CompiledMaterial[@pattern.EventOrigin]` for inspecting a tracked pattern
+or song. Recording a score uses the same lowering with `Unit` origins.
 
 [`Player::compile(input)`](../player/README.mbt.md) binds the score to the player's sample rate, block
 window, catalog and voice patches. It returns a `Cue` or raises
