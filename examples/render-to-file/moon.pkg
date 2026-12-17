@@ -1,22 +1,17 @@
 import {
-  "dowdiness/moondsp",
-  "dowdiness/moondsp/internal/sample_assets",
-  "dowdiness/moondsp/codec/wav",
-  "dowdiness/moondsp/mini",
-  "dowdiness/moondsp/player",
   "dowdiness/moondsp/render",
-  "dowdiness/moondsp/score/sound",
-  "dowdiness/moondsp/sounds",
-  "dowdiness/moondsp/transport",
-  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/async/fs",
   "moonbitlang/core/env",
   "moonbitlang/core/string",
 }
 
-supported_targets = "-all+native"
+supported_targets = "-all+native+wasm"
 
 pkgtype(kind: "executable")
 
 options(
-  "native-stub": [ "io.c" ],
+  "allow-experimental-packages": [
+    "moonbitlang/core/async",
+    "moonbitlang/core/async/fs",
+  ],
 )

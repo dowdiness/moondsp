@@ -50,19 +50,23 @@ test "every and jux share the base with their transformed branch" {
   let nodes = parser.expressions
   assert_eq(nodes.length(), 7)
   guard nodes[root.0].node is Apply(every, Jux(right)) else { fail("jux") }
-  guard nodes[right.0].node is Apply(base, Fast(_)) else { fail("fast") }
+  guard nodes[right.0].node is Apply(base, Timing(Fast(_))) else {
+    fail("fast")
+  }
   assert_eq(base.0, every.0)
   guard nodes[every.0].node is Apply(receiver, Every(_, changed)) else {
     fail("every")
   }
-  guard nodes[changed.0].node is Apply(original, Rev) else { fail("rev") }
+  guard nodes[changed.0].node is Apply(original, Timing(Rev)) else {
+    fail("rev")
+  }
   assert_eq(original.0, receiver.0)
   guard nodes[receiver.0].node is Reference("b", b) &&
     nodes[b.body.0].node is Reference("a", a) else {
     fail("alias")
   }
   assert_eq(a.body.0, 0)
-  builder.build_expressions(nodes, Pattern(root))
+  builder.build_expressions(nodes, reachable_expressions(nodes, Pattern(root)))
   assert_eq(builder.expression_docs.length(), nodes.length())
 }
 
@@ -99,7 +103,7 @@ test "only dependencies of played roots build documents, once in source order" {
           catalog=@sound.Catalog::standard(),
         )
         let builder = MiniDocBuilder()
-        builder.build_expressions(score.expressions, score.body)
+        builder.build_expressions(score.expressions, score.live)
         // One literal, three nodes per step (reference, rev, jux), one use.
         guard builder.expression_docs.length() == 2 + 3 * ancestors &&
           score.construction.roots.length() == 1 else {

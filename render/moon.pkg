@@ -1,13 +1,27 @@
 import {
+  "dowdiness/moondsp",
+  "dowdiness/moondsp/codec/wav",
+  "dowdiness/moondsp/internal/master",
+  "dowdiness/moondsp/internal/cuts",
+  "dowdiness/moondsp/internal/recordings",
+  "dowdiness/moondsp/internal/sample_assets",
+  "dowdiness/moondsp/internal/sample_bank",
+  "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
-  "moonbitlang/core/cmp",
-  "moonbitlang/core/debug",
+  "dowdiness/moondsp/scheduler",
+  "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/sounds",
+  "dowdiness/moondsp/time",
+  "dowdiness/moondsp/transport",
 }
 
 import {
-  "dowdiness/moondsp",
-  "dowdiness/moondsp/mini",
-  "dowdiness/moondsp/sounds",
+  "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/score",
+  "dowdiness/moondsp/song",
+  "moonbitlang/core/bench",
+  "moonbitlang/core/cmp",
+  "moonbitlang/core/double",
   "moonbitlang/quickcheck" @qc,
 } for "test"
 

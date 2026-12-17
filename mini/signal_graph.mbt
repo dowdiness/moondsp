@@ -122,7 +122,9 @@ pub fn Draft::signal_graphs(
   }
   let signals = self.sources.atoms.filter(atom => atom.kind == "signal")
   guard !signals.is_empty() else { return [] }
-  let material = source.lower() catch { e => raise Source(e) }
+  let material = source.lower(doc => doc.lower_tracked()) catch {
+    e => raise Source(e)
+  }
   try {
     match material {
       Pattern(snapshot) =>

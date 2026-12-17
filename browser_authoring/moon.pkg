@@ -5,7 +5,6 @@ import {
   "dowdiness/moondsp/internal/sample_bank",
   "dowdiness/moondsp/internal/compiled_score" @compiled,
   "dowdiness/moondsp/internal/score_program/build",
-  "dowdiness/moondsp/internal/score_program/read",
   "dowdiness/moondsp/codec/flac",
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/mini",

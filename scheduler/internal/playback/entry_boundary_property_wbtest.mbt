@@ -93,7 +93,7 @@ test "accepted A B A resets age at the frozen tick but an unaccepted B does not"
     let a = faded_layer("a", 60, true)
     let b = faded_layer("a", 70, true)
     accept_layers(state, [a], zero)
-    state.queue(PlaybackSnapshot::pattern(b.lower().looping().unwrap()))
+    state.queue(PlaybackSnapshot::pattern(b.lower()))
     if accepted {
       state.commit_pending(3L, 2L)
     }

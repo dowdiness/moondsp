@@ -56,3 +56,21 @@ test("notes dropped for an out-of-range value are reported while playing", async
   await expect(page.locator("#change-timing")).toBeVisible();
   await expect(page.locator("#change-timing")).toContainText(/notes? (was|were) dropped: a value was out of range\./);
 });
+
+test("a dropped note stays visible after the song ends until the next run", async ({ page }) => {
+  await page.goto("/");
+  await replaceCode(page, 'bpm(1000); song(section("a",1,note("60").lpf(30000)),part("first","a"))');
+  const play = page.locator("#start");
+  const status = page.locator("#status");
+  const notice = page.locator("#change-timing");
+  await play.click();
+  await expect(status).toHaveText("Ended");
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText("1 note was dropped");
+  await replaceCode(page, 'bpm(90); note("67")');
+  await expect(status).toHaveAttribute("data-tempo", "90");
+  await expect(notice).toBeVisible();
+  await play.click();
+  await expect(status).toHaveText("Playing");
+  await expect(notice).toBeHidden();
+});

@@ -39,15 +39,15 @@ pub fn compile_for(PlaybackInput, @compiled_score.Request) -> (@compiled_score.O
 
 pub fn methods_after(String, catalog? : @sound.Catalog) -> Array[Call]
 
-pub fn parse(String, catalog? : @sound.Catalog) -> @pattern.Pat[@score.ScoreEvent] raise SourceProblem
+pub fn parse(String, catalog? : @sound.Catalog) -> @score.Pattern raise SourceProblem
 
 pub fn parse_doc(String, catalog? : @sound.Catalog) -> @pattern.PatternDoc[@score.ScoreEvent] raise SourceProblem
 
-pub fn parse_snapshot(String, catalog? : @sound.Catalog) -> @pattern.PatternSnapshot[@score.ScoreEvent, Unit] raise SourceProblem
-
-pub fn parse_song(String, catalog? : @sound.Catalog) -> ParsedSong[@pattern.PatternSnapshot[@score.ScoreEvent, Unit]] raise SourceProblem
+pub fn parse_song(String, catalog? : @sound.Catalog) -> @song.Song[@score.Pattern] raise SourceProblem
 
 pub fn project_notation_nodes(String, String, catalog? : @sound.Catalog) -> @json.Json raise SourceProblem
+
+pub fn read_score(String) -> PlaySource raise SourceProblem
 
 pub fn sample_root(String) -> @pitch.RootPitch?
 
@@ -121,9 +121,9 @@ pub struct Call {
 }
 pub impl @json.ToJson for Call
 
-pub(all) enum CompiledMaterial {
-  Pattern(@pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin])
-  Song(@song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin]], Bool)
+pub enum CompiledMaterial[O] {
+  Pattern(@pattern.PatternSnapshot[@score.ScoreEvent, O])
+  Song(@song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]], Bool)
 }
 
 #derive(Eq, @debug.Debug)
@@ -264,14 +264,6 @@ pub fn OriginUnavailable::equal(Self, Self) -> Bool
 pub fn OriginUnavailable::not_equal(Self, Self) -> Bool
 pub fn OriginUnavailable::to_repr(Self) -> @debug.Repr
 
-pub struct ParsedSong[C] {
-  song : @song.Song[C]
-  bpm : Double?
-  // private fields
-}
-pub fn[C] ParsedSong::bpm(Self[C]) -> Double?
-pub fn[C] ParsedSong::song(Self[C]) -> @song.Song[C]
-
 #derive(Eq, @debug.Debug)
 pub(all) struct PartOutline {
   id : @identity.OccurrenceId
@@ -287,12 +279,18 @@ pub struct PatternSlice {
   onsets : ArrayView[(@time.Rational, @sound.Sound, @pattern.Controls)]
 }
 
+pub struct PlaySource {
+  info : ScoreInfo
+  // private fields
+}
+pub fn PlaySource::music(Self, block~ : @time.Rational, until~ : @time.Rational) -> CompiledMaterial[Unit] raise SourceProblem
+
 pub struct PlaybackInput {
   // private fields
 }
 pub fn PlaybackInput::decode_wire(String, catalog? : @sound.Catalog) -> Result[Self, String]
 pub fn PlaybackInput::encode_wire(Self) -> String
-pub fn PlaybackInput::lower(Self) -> CompiledMaterial raise SourceProblem
+pub fn PlaybackInput::lower(Self) -> CompiledMaterial[@pattern.EventOrigin] raise SourceProblem
 pub fn PlaybackInput::text(String, catalog? : @sound.Catalog) -> Self raise DraftEditError
 
 pub enum Position {
@@ -323,6 +321,7 @@ pub fn ScoreInfo::end(Self) -> @time.Rational?
 pub fn ScoreInfo::layout(Self) -> ScoreLayout
 pub fn ScoreInfo::master(Self) -> MasterConfig
 pub fn ScoreInfo::outline(Self) -> ArrayView[PartOutline]
+pub fn ScoreInfo::samples(Self) -> ArrayView[@sound.Sample]
 pub fn ScoreInfo::solos(Self) -> Array[Solo]
 pub fn ScoreInfo::warnings(Self) -> ArrayView[SourceWarning]
 
@@ -354,6 +353,7 @@ pub struct Solo {
 pub fn Solo::belongs_to(Self, ScoreInfo) -> Bool
 pub fn Solo::definition(Self) -> @identity.DefinitionId?
 pub fn Solo::name(Self) -> String?
+pub fn Solo::samples(Self, section? : String) -> ArrayView[@sound.Sample]
 pub fn Solo::used_in(Self, section? : String) -> Bool
 
 #derive(Eq, @debug.Debug)

@@ -177,17 +177,19 @@ fn load_burst(
 }
 
 ///|
+/// Install the generated waveforms from a selection, such as `cue.samples()`.
+/// With no selection, install the standard bank's generators.
 pub fn load_generated(
   store : @moondsp.SampleStore,
   rate : @moondsp.SampleRate,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  samples~ : ArrayView[@sound.Sample] = @sound.Catalog::standard().samples(),
 ) -> Unit raise SampleRefused {
-  let hz = rate.hz()
-  if catalog.resolve("ping") is Some(ping) && ping.source() is Generated {
-    load_ping(store, ping, hz)
-  }
-  if catalog.resolve("burst") is Some(burst) && burst.source() is Generated {
-    load_burst(store, burst, hz)
+  for sample in samples {
+    match sample.source() {
+      Generated(Ping) => load_ping(store, sample, rate.hz())
+      Generated(Burst) => load_burst(store, sample, rate.hz())
+      Recorded => ()
+    }
   }
 }
 

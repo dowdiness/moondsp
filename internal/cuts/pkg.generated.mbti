@@ -1,0 +1,29 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/internal/cuts"
+
+import {
+  "dowdiness/moondsp/time",
+  "dowdiness/moondsp/transport",
+}
+
+// Values
+pub const MAX_FRAMES : Int64 = 1073741823
+
+pub fn measure(@time.Rational, @transport.SampleRate, @transport.Tempo, credit? : Int64) -> Span?
+
+// Errors
+
+// Types and methods
+pub struct Span {
+  frames : Int32
+  excess : Int64
+}
+pub fn Span::whole_frames(Int32) -> Self
+
+// Type aliases
+
+// Traits
+pub(open) trait Cursor {
+  fn excess(Self) -> Int64
+  fn commit(Self, Span) -> Unit
+}

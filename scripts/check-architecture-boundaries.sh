@@ -135,7 +135,7 @@ for facade in build read; do
 done
 check_manifest "pattern/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity|internal/(clock_grid|degrade)|pitch|time))$'
 check_manifest "score/sound/moon.pkg" '^(dowdiness/moondsp/pitch)$'
-check_manifest "score/moon.pkg" '^(dowdiness/moondsp/(pattern|score/sound))$'
+check_manifest "score/moon.pkg" '^(dowdiness/moondsp/(pattern|score/sound|time))$'
 check_manifest \
   "song/moon.pkg" \
   '^(dowdiness/moondsp/(identity|pattern|score|time))$' \
@@ -166,19 +166,21 @@ check_manifest "scheduler/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(cont
 # The platform-free player (ADR-0029): prepares, accepts and renders scores for
 # the browser host and offline renderers. It knows no browser or CLAP detail.
 # `identity` names the source atom of each signal value it reports.
-check_manifest "player/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|internal/port|internal/score_program/session/local|mini|pattern|scheduler|score/sound|time|transport))$'
+check_manifest "internal/master/moon.pkg" '^dowdiness/moondsp$'
+check_manifest "internal/cuts/moon.pkg" '^dowdiness/moondsp/(time|transport)$'
+check_manifest "player/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|internal/cuts|internal/master|internal/port|internal/score_program/session/local|mini|pattern|scheduler|score/sound|time|transport))$'
 # ADR-0045: sounds installs PCM. Only the offline asset adapter decodes recordings.
 check_manifest "internal/sample_bank/moon.pkg" '^$'
 check_manifest "sounds/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(internal/sample_bank|score/sound|player))$'
 check_manifest "internal/sample_assets/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(codec/(flac|wav)|mini|score/sound|sounds))$'
 check_manifest \
   "render/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/player)$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(mini|player|sounds))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(codec/wav|internal/(cuts|master|recordings|sample_assets|sample_bank)|mini|player|scheduler|score/sound|sounds|time|transport))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(mini|pattern|player|scheduler|score(/sound)?|song|sounds|time|transport))$'
 check_manifest \
   "browser/moon.pkg" \
   '^(dowdiness/moondsp/(graph/browser|scheduler|sounds|browser/internal/playback_host))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(control|transport|internal/compiled_score|internal/score_program/(build|read)|graph/browser|mini|player|render|scheduler|sounds|browser/internal/playback_host))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(control|transport|internal/compiled_score|internal/score_program/build|graph/browser|mini|player|render|scheduler|sounds|browser/internal/playback_host))$'
 check_manifest "browser_test/moon.pkg" '^(dowdiness/moondsp)$'
 # The allocation probes render graphs and start notes on a voice pool from a
 # control source (`voice_onsets`), so they reach control and voice as well,
@@ -204,12 +206,12 @@ check_manifest "scripts/float_study/sapling_stub/dsp/moon.pkg" '^$'
 check_manifest "scripts/float_study/sapling_stub/strike_voice/moon.pkg" '^$'
 check_manifest "scripts/player_allocations/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|mini|pattern|player|score|sounds))$'
 check_manifest "cmd/main/moon.pkg" '^(dowdiness/moondsp/cli)$'
-check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/(cli/(bank|check|render|render/limits)|internal/sample_assets|score/sound|sounds))$'
-check_manifest "cli/bank/moon.pkg" '^$'
+check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/(cli/(check|render|render/limits)|internal/(recordings|sample_assets)|score/sound|sounds))$'
+check_manifest "internal/recordings/moon.pkg" '^$'
 check_manifest \
   "cli/render/moon.pkg" \
   '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(check|render/(internal/plan|limits))|codec/(flac|wav)|identity|internal/sample_(assets|bank)|mini|player|render|score/sound|sounds|time|transport))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(bank|check|render/(internal/plan|limits))|codec/(flac|wav)|identity|internal/sample_(assets|bank)|mini|player|render|score/sound|sounds|time|transport))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(internal/recordings|cli/(check|render/(internal/plan|limits))|codec/(flac|wav)|identity|internal/sample_(assets|bank)|mini|player|render|score/sound|sounds|time|transport))$'
 check_manifest "cli/render/limits/moon.pkg" '^(dowdiness/moondsp/transport)$'
 check_manifest "cli/render/internal/plan/moon.pkg" '^(dowdiness/moondsp/(cli/render/limits|mini|pattern|render|time|transport))$'
 check_manifest "cli/check/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(mini|player|scheduler|score/sound|sounds|transport))$'
@@ -241,7 +243,7 @@ check_manifest "scheduler/internal/voice_runtime/moon.pkg" '^(dowdiness/moondsp/
 check_manifest \
   "browser/internal/playback_host/moon.pkg" \
   '^(dowdiness/moondsp|dowdiness/moondsp/(identity|internal/port|internal/sample_bank|pattern|player|score(/sound)?))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(identity|internal/sample_bank|mini|pattern|player|score(/sound)?|time|transport))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(identity|internal/compiled_score|internal/sample_bank|internal/score_program/build|mini|pattern|player|score(/sound)?|time|transport))$'
 
 # Outside graph/, the vocabulary is reached only through the graph facade,
 # which re-exports it, so no package outside graph/ may import graph/vocab.
@@ -269,7 +271,7 @@ while IFS= read -r manifest; do
   if manifest_imports "$manifest" | grep -E '^prod dowdiness/moondsp/internal/score_program/build$' >/dev/null; then
     violations+=("$manifest imports score_program/build on the playback side")
   fi
-  for codec in codec/wav codec/flac internal/sample_assets render; do
+  for codec in codec/wav codec/flac internal/recordings internal/sample_assets render; do
     # grep without -q reads all its input; with -q and pipefail, the SIGPIPE it
     # sends manifest_imports would hide a match that is not the last import.
     if manifest_imports "$manifest" | grep -x "prod dowdiness/moondsp/$codec" >/dev/null; then

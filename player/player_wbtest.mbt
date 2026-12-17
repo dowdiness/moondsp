@@ -1,7 +1,12 @@
 ///|
 test "cue rejects a forked sample layout but accepts a prefix after additions" {
   let buffer = @sound.CatalogBuffer()
-  let owner = test_player(catalog=buffer)
+  let store = @moondsp.SampleStore(
+    max_entries=@sound.SAMPLE_ENTRIES,
+    max_frames=FrameCount(8),
+    capacity=ScalarCount(8),
+  )
+  let owner = test_player(catalog=buffer, samples=store)
   fn append(
     base : @sound.Catalog,
     name : String,
@@ -33,7 +38,14 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
   }
   assert_true(stage(0, "air") is Accepted)
   assert_true(owner.catalog().resolve("air") is None)
+  try owner.compile("s(\"air\")") catch {
+    CompileError::Source(_) => ()
+    error => raise error
+  } noraise {
+    _ => fail("unpublished samples must be unavailable")
+  }
   assert_true(buffer.commit(1) is Accepted)
+  ignore(owner.compile("s(\"air\")"))
   let first = owner.catalog()
   let cue = owner.compile(input)
   assert_true(stage(0, "wind") is PrefixMismatch)
@@ -44,8 +56,30 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
   assert_true(buffer.commit(2) is Accepted)
   assert_true(owner.catalog().resolve("wind") is Some(_))
   assert_true(first.resolve("wind") is None)
-  ignore(cue.start())
+  let air = first.resolve("air").unwrap()
+  try cue.start() catch {
+    Sample(Missing(sample)) => assert_eq(sample, air)
+    e => raise e
+  } noraise {
+    _ => fail("a catalog entry alone cannot sound")
+  }
+  assert_eq(owner.state(), Empty)
+  assert_true(
+    store.register(
+      id=air.number(),
+      [0.0, 1.0, 0.0, -1.0],
+      layout=Mono,
+      root_pitch=air.root_pitch(),
+    )
+    is None,
+  )
+  cue.start()
+  assert_eq(owner.state(), Playing)
   ignore(owner.compile(input))
+  owner.pause()
+  store.clear(id=air.number())
+  assert_true(raised(() => owner.play()) is Some(PlayError::MissingSample(_)))
+  assert_eq(owner.state(), Paused)
 }
 
 ///|
@@ -100,10 +134,12 @@ fn test_player(
   sample_rate~ : Double = 48000.0,
   block_size~ : Int32 = 128,
   catalog~ : &@sound.CatalogReader = @sound.Catalog::standard(),
+  samples? : @moondsp.SampleStore,
 ) -> Player raise {
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(sample_rate),
     block_size~,
+    samples?,
   )
   let sounds = Sounds(
     drum=test_drum,
@@ -126,9 +162,9 @@ fn tracked(player : Player, text : String) -> Cue raise {
 ///|
 fn wet_energy(player : Player) -> Double {
   let mut energy = 0.0
-  for i in 0..<player.reverb_wet.left().length() {
-    energy += player.reverb_wet.left().get(i).abs().to_double() +
-      player.reverb_wet.right().get(i).abs().to_double()
+  for i in 0..<player.bus.reverb_wet.left().length() {
+    energy += player.bus.reverb_wet.left().get(i).abs().to_double() +
+      player.bus.reverb_wet.right().get(i).abs().to_double()
   }
   energy
 }
@@ -137,7 +173,7 @@ fn wet_energy(player : Player) -> Double {
 test "offline rendering plays a finite song to its end and keeps its tails" {
   let player = test_player()
   let song = "bpm(240); song(section(\"a\",1,note(\"60 64\")),part(\"a1\",\"a\"))"
-  ignore(tracked(player, song).start())
+  tracked(player, song).start()
   // One cycle at 240 BPM is one second: 375 blocks of 128 frames at 48 kHz.
   let mut blocks = 0
   let mut energy = 0.0
@@ -161,7 +197,7 @@ test "a bound value outside its parameter's range drops the note" {
   // 30 kHz is above the Nyquist frequency at 48 kHz: the filter refuses
   // the cutoff, so the note does not start.
   let player = test_player()
-  ignore(tracked(player, "bpm(240); note(\"60\").lpf(30000)").start())
+  tracked(player, "bpm(240); note(\"60\").lpf(30000)").start()
   let mut energy = 0.0
   for _ in 0..<64 {
     render_blocks(player, 1)
@@ -179,7 +215,7 @@ test "notes dropped for an out-of-range value are counted during this Play" {
   let score = tracked(
     player, "bpm(240); note(\"60 64 67 72\").lpf(\"30000 1000\")",
   )
-  ignore(score.start())
+  score.start()
   assert_eq(player.rejected_notes(), 0)
   // One cycle at 240 BPM is 375 blocks of 128 frames at 48 kHz.
   render_blocks(player, 375)
@@ -188,7 +224,7 @@ test "notes dropped for an out-of-range value are counted during this Play" {
   assert_eq(player.rejected_notes(), 4)
   player.pause()
   assert_eq(player.rejected_notes(), 4)
-  ignore(score.start())
+  score.start()
   assert_eq(player.rejected_notes(), 0)
 }
 
@@ -198,7 +234,7 @@ test "source tempo commits at unchanged musical position" {
   let song = fn(bpm : Int32) {
     "song(bpm(\{bpm}),section(\"a\",8,note(\"60\")),part(\"a1\",\"a\"))"
   }
-  ignore(tracked(player, song(120)).start())
+  tracked(player, song(120)).start()
   render_blocks(player, 4)
   tracked(player, song(90)).replace()
   assert_eq(player.scheduler.sample_counter(), 512L)
@@ -215,7 +251,7 @@ test "shared room tail survives a two-part continue edit and restart clears it" 
   let before = "song(section(\"a\",4,s(\"bd\").slow(8).room(1)),section(\"b\",4,s(\"sd\").slow(8)),part(\"a1\",\"a\",0),part(\"b1\",\"b\",0))"
   let after = "song(section(\"a\",4,s(\"bd\").slow(8).gain(0)),section(\"b\",4,s(\"sd\").slow(8)),part(\"a1\",\"a\",0),part(\"b1\",\"b\",0))"
   let player = test_player()
-  ignore(tracked(player, before).start())
+  tracked(player, before).start()
   render_blocks(player, 30)
   assert_true(wet_energy(player) > 0.0)
   tracked(player, after).replace()
@@ -223,7 +259,7 @@ test "shared room tail survives a two-part continue edit and restart clears it" 
   assert_true(wet_energy(player) > 0.0)
   assert_true(player.scheduler.active_note_count() > 0)
   assert_true(output_energy() > 0.0)
-  ignore(tracked(player, after).start())
+  tracked(player, after).start()
   render_blocks(player, 1)
   assert_eq(wet_energy(player), 0.0)
   assert_true(player.scheduler.active_note_count() > 0)
@@ -232,12 +268,12 @@ test "shared room tail survives a two-part continue edit and restart clears it" 
 ///|
 test "room send leaves dry playback dry and adds one wet return" {
   let dry = test_player()
-  ignore(tracked(dry, "s(\"bd\").slow(8)").start())
+  tracked(dry, "s(\"bd\").slow(8)").start()
   render_blocks(dry, 30)
   assert_eq(wet_energy(dry), 0.0)
   let dry_output = output_energy()
   let wet = test_player()
-  ignore(tracked(wet, "s(\"bd\").slow(8).room(1)").start())
+  tracked(wet, "s(\"bd\").slow(8).room(1)").start()
   render_blocks(wet, 30)
   assert_true(wet_energy(wet) > 0.0)
   assert_true((output_energy() - dry_output).abs() > 0.000001)
@@ -247,7 +283,7 @@ test "room send leaves dry playback dry and adds one wet return" {
 test "a player counts the non-finite samples its last block replaced" {
   let player = test_player()
   assert_eq(player.last_sanitized_count(), 0)
-  ignore(tracked(player, "note(\"60\")").start())
+  tracked(player, "note(\"60\")").start()
   render_blocks(player, 1)
   assert_eq(player.last_sanitized_count(), 0)
   // An infinite gain makes every sample of both channels NaN or infinite.
@@ -296,7 +332,7 @@ test "a player counts the non-finite samples its voices' graphs replaced" {
     default_test_sampler.to_patch()
   })
   let player = Player(ctx, sounds)
-  ignore(tracked(player, "bpm(1000); note(\"60*64\")").start())
+  tracked(player, "bpm(1000); note(\"60*64\")").start()
   for _ in 0..<3 {
     render_blocks(player, 1)
     assert_eq(output_energy(), 0.0)
@@ -413,7 +449,7 @@ test "a frozen input can start without an editor or retained draft" {
   let player = test_player()
   let input = @mini.PlaybackInput::text("bpm(120);note(\"60 67\")")
   let cue = player.compile(input)
-  ignore(cue.start())
+  cue.start()
   assert_eq(player.mode(), Some(Pattern))
   render_blocks(player, 1)
   assert_true(output_energy() > 0.01)
@@ -425,9 +461,9 @@ test "two players compile independently" {
   let b = test_player(block_size=128)
   let input = @mini.PlaybackInput::text("note(\"60\")")
   let cue = a.compile(input)
-  ignore(b.compile(input).start())
+  b.compile(input).start()
   assert_eq(a.state(), Empty)
-  ignore(cue.start())
+  cue.start()
   assert_eq(a.state(), Playing)
 }
 
@@ -447,7 +483,7 @@ fn rendered_with(
     default_test_sampler.to_patch()
   })
   let player = Player(ctx, sounds)
-  ignore(tracked(player, text).start())
+  tracked(player, text).start()
   let samples : Array[Double] = []
   for _ in 0..<blocks {
     render_blocks(player, 1)
@@ -598,7 +634,8 @@ test "a player names the instrument whose template makes no pool, apart from the
   assert_eq(instrument, bass)
   // Valid sounds in a format the scheduler cannot run.
   assert_true(
-    setup_error(valid_sounds, sample_rate=768000.0) is Some(UnsupportedFormat),
+    setup_error(valid_sounds, sample_rate=768000.0)
+    is Some(Scheduler(UnsupportedSampleRate)),
   )
 }
 
@@ -676,7 +713,7 @@ fn sustained_note_rms(
     ),
     sounds,
   )
-  ignore(tracked(player, "bpm(30);note(\"60\")").start())
+  tracked(player, "bpm(30);note(\"60\")").start()
   let from = (from_ms * 48.0).to_int()
   let to = (to_ms * 48.0).to_int()
   let mut sum = 0.0
@@ -1001,8 +1038,8 @@ fn gain_steps_hold(gains : Array[Double]) -> Bool raise {
   let unity = test_player()
   let player = test_player()
   guard unity.set_gain(1.0) && player.set_gain(0.25) else { return false }
-  ignore(tracked(unity, text).start())
-  ignore(tracked(player, text).start())
+  tracked(unity, text).start()
+  tracked(player, text).start()
   let mut kept = 0.25
   let mut energy : Float = 0.0
   for gain in gains {
@@ -1070,14 +1107,14 @@ fn play_admitted_song_to_end(text : String) -> Bool raise {
   } noraise {
     playable => playable
   }
-  let perf = cue.start()
+  cue.start()
   // 48 kHz / 128 frames at 120 BPM is 750 blocks per cycle.
   let max_blocks = match cue.score().end() {
     Some(end_) => (end_.to_double() * 750.0).ceil().to_int() + 16
     None => return false
   }
   for _ in 0..<max_blocks {
-    if perf.process() is Some(_) {
+    if player.process() is Some(_) {
       return false
     }
     if player.state() == Ended {
@@ -1174,9 +1211,9 @@ test "prop: every admitted song with random coprime section lengths plays to end
 ///|
 fn delay_wet_energy(player : Player) -> Double {
   let mut energy = 0.0
-  for i in 0..<player.delay_wet.left().length() {
-    energy += player.delay_wet.left().get(i).abs().to_double() +
-      player.delay_wet.right().get(i).abs().to_double()
+  for i in 0..<player.bus.delay_wet.left().length() {
+    energy += player.bus.delay_wet.left().get(i).abs().to_double() +
+      player.bus.delay_wet.right().get(i).abs().to_double()
   }
   energy
 }
@@ -1187,12 +1224,12 @@ test "delay send leaves dry playback dry and adds tempo-synced stereo wet return
   // left dotted-eighth = 0.375 s = 18000 samples (block 140..141),
   // right quarter-note = 0.500 s = 24000 samples (block 187..188).
   let dry = test_player()
-  ignore(tracked(dry, "s(\"bd\").slow(8)").start())
+  tracked(dry, "s(\"bd\").slow(8)").start()
   render_blocks(dry, 160)
   assert_eq(delay_wet_energy(dry), 0.0)
 
   let wet = test_player()
-  ignore(tracked(wet, "s(\"bd\").slow(8).delay(1)").start())
+  tracked(wet, "s(\"bd\").slow(8).delay(1)").start()
   // Before 18000 samples (e.g. first 100 blocks = 12800 samples), delay wet is silent.
   render_blocks(wet, 100)
   assert_eq(delay_wet_energy(wet), 0.0)
@@ -1201,8 +1238,8 @@ test "delay send leaves dry playback dry and adds tempo-synced stereo wet return
   let mut left_e = 0.0
   let mut right_e = 0.0
   for i in 0..<wet.context.block_size() {
-    let l = wet.delay_wet.left().get(i).to_double()
-    let r = wet.delay_wet.right().get(i).to_double()
+    let l = wet.bus.delay_wet.left().get(i).to_double()
+    let r = wet.bus.delay_wet.right().get(i).to_double()
     left_e += l * l
     right_e += r * r
   }
@@ -1212,7 +1249,7 @@ test "delay send leaves dry playback dry and adds tempo-synced stereo wet return
   render_blocks(wet, 45)
   let mut right_e2 = 0.0
   for i in 0..<wet.context.block_size() {
-    let r = wet.delay_wet.right().get(i).to_double()
+    let r = wet.bus.delay_wet.right().get(i).to_double()
     right_e2 += r * r
   }
   assert_true(right_e2 > 0.0)
@@ -1224,7 +1261,7 @@ test "shared delay tail survives section transitions, silence, pause/resume, and
   // At 120 BPM, 1/4 cycle = 0.5 s = 24000 samples = 187.5 blocks.
   let song = "song(section(\"a\",1/4,s(\"bd\").delay(1)),section(\"b\",1/2,silence()),part(\"a1\",\"a\"),part(\"b1\",\"b\"))"
   let player = test_player()
-  ignore(tracked(player, song).start())
+  tracked(player, song).start()
   // Render into section b (after 190 blocks = 24320 samples > 24000 samples):
   // section b is silence(), yet the delay tail from section a is still ringing.
   render_blocks(player, 195)
@@ -1245,7 +1282,7 @@ test "shared delay tail survives section transitions, silence, pause/resume, and
   assert_true(delay_wet_energy(player) > 0.0)
 
   // Restart clears the delay state completely.
-  ignore(tracked(player, edited).start())
+  tracked(player, edited).start()
   render_blocks(player, 1)
   assert_eq(delay_wet_energy(player), 0.0)
 }
@@ -1253,12 +1290,12 @@ test "shared delay tail survives section transitions, silence, pause/resume, and
 ///|
 test "shared delay retimes when player tempo changes" {
   let player = test_player()
-  ignore(tracked(player, "bpm(120); note(\"60\").delay(0.5)").start())
-  assert_eq(player.delay.bpm(), 120.0)
+  tracked(player, "bpm(120); note(\"60\").delay(0.5)").start()
+  assert_eq(player.bus.delay.bpm(), 120.0)
   player.set_tempo(@transport.Tempo(180.0))
-  assert_eq(player.delay.bpm(), 180.0)
+  assert_eq(player.bus.delay.bpm(), 180.0)
   // At 180 BPM (1/3 s per beat) and 48000 Hz: left = 0.75 * 16000 = 12000 samples.
-  assert_true((player.delay.left_delay_samples() - 12000.0).abs() < 1.0e-5)
+  assert_true((player.bus.delay.left_delay_samples() - 12000.0).abs() < 1.0e-5)
 }
 
 ///|
@@ -1269,7 +1306,7 @@ test "delay works across notes, chords, drums, and combined with room" {
       "s(\"bd\").slow(8).delay(0.8)", "note(\"C4\").slow(8).room(0.5).delay(0.8)",
     ] {
     let player = test_player()
-    ignore(tracked(player, source).start())
+    tracked(player, source).start()
     render_blocks(player, 150)
     assert_true(delay_wet_energy(player) > 0.0, msg=source)
   }
@@ -1278,15 +1315,13 @@ test "delay works across notes, chords, drums, and combined with room" {
 ///|
 test "delay() declaration configures shared bus across begin, live replace, and play" {
   let player = test_player()
-  ignore(
-    tracked(
-      player, "bpm(120); delay(0.5, 0.75, 0.7, 0.25); note(\"60\").slow(8).delay(0.8)",
-    ).start(),
-  )
-  assert_eq(player.delay.left_beats(), 0.5)
-  assert_true((player.delay.right_beats() - 0.75).abs() < 1.0e-9)
-  assert_true((player.delay.feedback() - 0.7).abs() < 1.0e-9)
-  assert_true((player.delay.damping() - 0.25).abs() < 1.0e-9)
+  tracked(
+    player, "bpm(120); delay(0.5, 0.75, 0.7, 0.25); note(\"60\").slow(8).delay(0.8)",
+  ).start()
+  assert_eq(player.bus.delay.left_beats(), 0.5)
+  assert_true((player.bus.delay.right_beats() - 0.75).abs() < 1.0e-9)
+  assert_true((player.bus.delay.feedback() - 0.7).abs() < 1.0e-9)
+  assert_true((player.bus.delay.damping() - 0.25).abs() < 1.0e-9)
 
   // Render enough blocks for the delay tail to start ringing.
   render_blocks(player, 150)
@@ -1294,19 +1329,19 @@ test "delay() declaration configures shared bus across begin, live replace, and 
 
   // Live edit updates delay bus config without clearing the ringing tail.
   tracked(player, "bpm(120); delay(0.25); note(\"60\").slow(8).delay(0.8)").replace()
-  assert_true((player.delay.left_beats() - 0.25).abs() < 1.0e-9)
-  assert_true((player.delay.right_beats() - 0.25).abs() < 1.0e-9)
-  assert_eq(player.delay.feedback(), 0.42)
-  assert_eq(player.delay.damping(), 0.35)
+  assert_true((player.bus.delay.left_beats() - 0.25).abs() < 1.0e-9)
+  assert_true((player.bus.delay.right_beats() - 0.25).abs() < 1.0e-9)
+  assert_eq(player.bus.delay.feedback(), 0.42)
+  assert_eq(player.bus.delay.damping(), 0.35)
   render_blocks(player, 1)
   assert_true(delay_wet_energy(player) > 0.0)
 
   // Removing delay() on live edit restores defaults cleanly.
   tracked(player, "bpm(120); note(\"60\").slow(8).delay(0.8)").replace()
-  assert_eq(player.delay.left_beats(), 0.75)
-  assert_eq(player.delay.right_beats(), 1.0)
-  assert_eq(player.delay.feedback(), 0.42)
-  assert_eq(player.delay.damping(), 0.35)
+  assert_eq(player.bus.delay.left_beats(), 0.75)
+  assert_eq(player.bus.delay.right_beats(), 1.0)
+  assert_eq(player.bus.delay.feedback(), 0.42)
+  assert_eq(player.bus.delay.damping(), 0.35)
 
   // Top-level delay() before song() applies on cue -> play from Ready.
   let song_player = test_player()
@@ -1314,11 +1349,11 @@ test "delay() declaration configures shared bus across begin, live replace, and 
     song_player, "delay(0.5, 1.0, 0.65, 0.4); song(bpm(108), section(\"a\", 1, s(\"bd\").delay(0.5)), part(\"a1\", \"a\"))",
   ).replace()
   song_player.play()
-  assert_eq(song_player.delay.bpm(), 108.0)
-  assert_eq(song_player.delay.left_beats(), 0.5)
-  assert_eq(song_player.delay.right_beats(), 1.0)
-  assert_true((song_player.delay.feedback() - 0.65).abs() < 1.0e-9)
-  assert_true((song_player.delay.damping() - 0.4).abs() < 1.0e-9)
+  assert_eq(song_player.bus.delay.bpm(), 108.0)
+  assert_eq(song_player.bus.delay.left_beats(), 0.5)
+  assert_eq(song_player.bus.delay.right_beats(), 1.0)
+  assert_true((song_player.bus.delay.feedback() - 0.65).abs() < 1.0e-9)
+  assert_true((song_player.bus.delay.damping() - 0.4).abs() < 1.0e-9)
 }
 
 ///|
@@ -1327,12 +1362,12 @@ test "master() default is bit-identical to transparent and live edits reconfigur
   let explicit_zero = test_player()
   let processed_player = test_player()
   let pattern = "stack(s(\"bd\"), note(\"C3 E3 G3 B3\"))"
-  ignore(tracked(dry_player, pattern).start())
-  ignore(tracked(explicit_zero, "master(0, 0); \{pattern}").start())
-  ignore(tracked(processed_player, "master(0.5, 0.6); \{pattern}").start())
-  assert_true(dry_player.dynamics.config().is_transparent())
-  assert_true(explicit_zero.dynamics.config().is_transparent())
-  assert_true(!processed_player.dynamics.config().is_transparent())
+  tracked(dry_player, pattern).start()
+  tracked(explicit_zero, "master(0, 0); \{pattern}").start()
+  tracked(processed_player, "master(0.5, 0.6); \{pattern}").start()
+  assert_true(dry_player.bus.dynamics.config().is_transparent())
+  assert_true(explicit_zero.bus.dynamics.config().is_transparent())
+  assert_true(!processed_player.bus.dynamics.config().is_transparent())
 
   let mut diff_energy = 0.0
   for _ in 0..<8 {
@@ -1360,7 +1395,7 @@ test "master() default is bit-identical to transparent and live edits reconfigur
 
   // Live edit removing master() restores transparent bypass cleanly.
   tracked(processed_player, pattern).replace()
-  assert_true(processed_player.dynamics.config().is_transparent())
+  assert_true(processed_player.bus.dynamics.config().is_transparent())
 }
 
 ///|
@@ -1371,9 +1406,9 @@ test ".duck() attenuates voices on kick onset, recovers smoothly, and leaves und
   let base_score = "bpm(120); stack(s(\"bd\"), note(\"C3\").s(\"pad\").gain(0.8))"
   let zero_score = "bpm(120); stack(s(\"bd\"), note(\"C3\").s(\"pad\").gain(0.8).duck(0))"
   let ducked_score = "bpm(120); stack(s(\"bd\"), note(\"C3\").s(\"pad\").gain(0.8).duck(0.85))"
-  ignore(tracked(unducked, base_score).start())
-  ignore(tracked(zero_duck, zero_score).start())
-  ignore(tracked(ducked, ducked_score).start())
+  tracked(unducked, base_score).start()
+  tracked(zero_duck, zero_score).start()
+  tracked(ducked, ducked_score).start()
 
   let mut early_unducked_energy = 0.0
   let mut early_ducked_energy = 0.0
@@ -1428,16 +1463,12 @@ test ".duck() attenuates voices on kick onset, recovers smoothly, and leaves und
 test ".duck() applied to a stack does not self-duck the kick trigger" {
   let stack_ducked = test_player()
   let pad_only_ducked = test_player()
-  ignore(
-    tracked(
-      stack_ducked, "bpm(120); stack(s(\"bd\"), note(\"C3\").s(\"pad\").gain(0.8)).duck(0.85)",
-    ).start(),
-  )
-  ignore(
-    tracked(
-      pad_only_ducked, "bpm(120); stack(s(\"bd\"), note(\"C3\").s(\"pad\").gain(0.8).duck(0.85))",
-    ).start(),
-  )
+  tracked(
+    stack_ducked, "bpm(120); stack(s(\"bd\"), note(\"C3\").s(\"pad\").gain(0.8)).duck(0.85)",
+  ).start()
+  tracked(
+    pad_only_ducked, "bpm(120); stack(s(\"bd\"), note(\"C3\").s(\"pad\").gain(0.8).duck(0.85))",
+  ).start()
   for _ in 0..<32 {
     assert_true(stack_ducked.process() is None)
     assert_true(pad_only_ducked.process() is None)
@@ -1471,7 +1502,7 @@ test "unsafe time growth cannot reach a playing session" {
   let p = test_player()
   let mut hits = 0
   p.observe_onsets(Some((_, _) => hits += 1))
-  ignore(tracked(p, "note(\"60\")").start())
+  tracked(p, "note(\"60\")").start()
   assert_eq(p.process(), None)
   assert_eq(hits, 1)
   let input = @mini.PlaybackInput::text(

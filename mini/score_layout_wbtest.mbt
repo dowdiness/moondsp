@@ -156,8 +156,8 @@ test "packed identities compare like the compiler's keys at any word boundary" {
     fn(pair : (Byte, Byte)) raise {
       let shared = Array::make(pair.0.to_int() % 12, "p").join("")
       let suffix = ["az", "za", "é", "🎵", ".", "a", "xyzw", "xyzz"]
-      let a = identity_text(shared + suffix[pair.1.to_int() % 8])
-      let b = identity_text(shared + suffix[pair.1.to_int() / 8 % 8])
+      let a = @identity.encode_name(shared + suffix[pair.1.to_int() % 8])
+      let b = @identity.encode_name(shared + suffix[pair.1.to_int() / 8 % 8])
       let writer : ScoreWriter = { words: FixedArray::make(32, -1), used: 0, }
       let x = writer.identity(a, 0)
       let y = writer.identity(b, 0)

@@ -695,6 +695,10 @@ The current repository already implements:
 - runtime processing fails closed to silence if the caller requests a frame count
   larger than the graph was compiled for; a graph compiled at block size 0 holds and
   renders no samples
+- `PatchRuntime::has_finished()` requires idle envelopes and a full
+  configured block of consecutive frames within 0.0001 of silence on
+  both channels. Short reads accumulate toward this interval. Zero
+  padding after a short read contributes no frames.
 - `PatchRuntime::reset()` restores compile-time node
   parameters, clears compiled buffers, and resets stateful DSP primitives so a
   preallocated voice runtime can be reused for a fresh voice without
@@ -1052,6 +1056,9 @@ Current semantics:
   or dispatch. A final carry can outlive Ended. The next advancing block
   drains it once unless replay, reset, fault or Restart cleared it first.
   `rejected_note_count()` counts notes refused at dispatch since reset.
+  `Player::rejected_notes()` retains that total through Ended. Each offline
+  recording checks the increase over its own interval. A nonzero increase
+  produces `RejectedNotes(count)` even if other voices sounded.
 - Sourced snapshot queries retain native pattern and song provenance through
   voice dispatch without converting records through a second wrapper array.
   Pattern and song selectors are separate types: `PatternVoiceScope` selects a
@@ -1540,7 +1547,14 @@ can start or replace the score on that player. A continuing replacement
 also accounts for live voices and carried starts. `cue.score().info` exposes
 the layout, outline and solo targets. `cue.solo(target, part?)` restricts
 dispatch to a selection from that same score. A part selection carries an
-occurrence ID and a one-based repetition number.
+occurrence ID and a one-based repetition number. `cue.samples()` lists the
+possible waveforms of that selection in source order. Instrument choices
+are sampled at note onsets over a provable repetition. Dynamic choices
+and repetitions beyond the analysis budget retain their candidates.
+A local loader runs on start and replacement. The player checks whether
+a performance can continue before calling the loader for a replacement.
+A failed request preserves the previous performance and the original
+host error. Resume only checks the selected slots.
 
 The [playback clock](decisions/0047-exact-playback-clocks.md) stores a floor
 cycle and reduced phase. A rate changes both. `every` reads the cycle at
@@ -1560,7 +1574,20 @@ query raises `QueryError::TimeOverflow` and leaves the caller's output
 prefix intact. A successful empty result means a rest.
 `OfflineRenderer::render` queries the block and samples existing followers
 before dispatching any onset. A query failure silences the voices and
-output, preserves the clock and pending edit, and propagates the error.
+output, preserves the clock and pending edit, and raises
+`OfflineRenderError::TimeOverflow`. The standard sampler checks waveforms
+for accepted attacks before any voice changes. A skipped gate needs no
+waveform. An attack rounded to the next block first needs it at that block.
+`OfflineRenderError::Sample(error)` preserves the clock, queued edit,
+carried attacks, voices and rejection count for a retry.
+
+[One-shot recordings](decisions/0048-recording-music.md) of Mini text and
+MoonBit music share this renderer. Mini bounds the work for the selected
+tempo and the largest interval the recording queries. Section work is
+limited to the portion before the cut, including the final partial block.
+The entire score still has to pass placement and lowering checks.
+A finite recording can use an entry without a bounded period. A repeating song can span
+multiple passes inside one block at a minimum of one frame per pass.
 
 The [optional continuous playback test](../scripts/score_admission/check-long-playback.sh)
 renders from sample zero through the first 10,260 onsets of

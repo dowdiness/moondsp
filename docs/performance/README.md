@@ -4,6 +4,7 @@ Keep decision-bearing results here, not a file per benchmark run. These summarie
 
 | Summary | Use it for |
 |---|---|
+| [First stereo block from a new score](2026-12-17-first-render.md) | Standard voice setup and the cost of decoding unused recordings for a short render. |
 | [Playback under pressure](2026-12-15-playback-pressure.md) | Editor coalescing, sustained adoption, compiler overload and paired memory diagnostics (#570). |
 | [First use and live changes](2026-12-15-playback-headroom.md) | Cold callbacks, mid-playback decisions and delayed compilation after rests in the browser pilot (#570). |
 | [Worklet sample layout](2026-12-13-sample-layout.md) | Registration, replay and PCM exchange costs at the Wasm boundary (#539). |

@@ -1,7 +1,11 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "dowdiness/moondsp/cli/bank"
+package "dowdiness/moondsp/internal/recordings"
 
 // Values
+pub fn capacity(Double) -> Int32
+
+pub fn file(String) -> Bytes?
+
 pub fn files() -> Map[String, Bytes]
 
 // Errors

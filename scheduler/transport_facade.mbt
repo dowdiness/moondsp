@@ -3,20 +3,46 @@
 const FASTEST_BPM : Double = 1000.0
 
 ///|
-/// Why a scheduler cannot run a context's format.
+/// Why the scheduler cannot use this audio context or mixer.
 #derive(Eq, Debug)
-pub(all) suberror UnsupportedFormat {
+pub(all) suberror SetupError {
   /// Not a whole number of hertz from 1 through 384000.
   UnsupportedSampleRate
   /// Not from 1 through 65536 frames.
   UnsupportedBlockSize
+  /// The ducking trigger must identify a pool in this mixer.
+  InvalidDuckTrigger
 }
 
 ///|
-pub extend UnsupportedFormat with Eq::{not_equal, equal}
+pub fn SetupError::message(self : SetupError) -> String {
+  match self {
+    UnsupportedSampleRate =>
+      "the scheduler needs a whole sample rate from 1 to 384000 Hz"
+    UnsupportedBlockSize => "the scheduler needs a block of 1 to 65536 frames"
+    InvalidDuckTrigger =>
+      "the ducking trigger must belong to this mixer's voice pools"
+  }
+}
 
 ///|
-pub extend UnsupportedFormat with @moonbitlang/core/debug.Debug::{to_repr}
+fn transport_format(
+  ctx : @moondsp.DspContext,
+) -> (@transport.SampleRate, @transport.BlockFrames) raise SetupError {
+  let rate = @transport.SampleRate(ctx.sample_rate().hz()) catch {
+    _ => raise UnsupportedSampleRate
+  }
+  let frames = @transport.BlockFrames(ctx.block_size()) catch {
+    _ => raise UnsupportedBlockSize
+  }
+  (rate, frames)
+}
+
+///|
+pub extend SetupError with Eq::{not_equal, equal}
+
+///|
+pub extend SetupError with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 /// The longest span one block of `frames` at `sample_rate` can query: its span
@@ -86,10 +112,13 @@ fn PatternScheduler::retime(
 /// Why music cannot play on this scheduler.
 #derive(Eq, Debug)
 pub(all) suberror FitError {
+  InvalidTempo(Double)
   /// A pattern entry has no known period or exceeds `@pattern.MAX_PERIOD` cycles.
   InvalidLoopPeriod
   /// A repeating song's repetition is shorter than one audio block.
   RepeatShorterThanBlock
+  /// An offline recording needs at least one sample per pass.
+  RepeatShorterThanFrame
   /// A finite song's end lies beyond the transport's range.
   SongEndOutOfRange
   EvaluationLimit
@@ -104,9 +133,12 @@ pub extend FitError with @moonbitlang/core/debug.Debug::{to_repr}
 ///|
 pub fn FitError::message(self : FitError) -> String {
   match self {
+    InvalidTempo(bpm) => "unsupported tempo: \{bpm} BPM"
     InvalidLoopPeriod =>
       "each pattern entry needs a known period of at most \{@pattern.MAX_PERIOD} cycles"
     RepeatShorterThanBlock => "repeated song must span at least one audio block"
+    RepeatShorterThanFrame =>
+      "a repeated song needs at least one sample frame per pass"
     SongEndOutOfRange => "song end exceeds transport range"
     EvaluationLimit => "score exceeds the control evaluation budget"
   }
@@ -182,7 +214,7 @@ fn EndPosition::capture(
   program : @read.Program,
 ) -> Bool {
   guard stop >= 0L && clock.tick() >= stop else { return false }
-  self.sample = sample_at_tick(clock, stop)
+  self.sample = clock.sample_at_tick(stop)
   self.cycle = @read.end_cycle(program)
   true
 }
@@ -240,8 +272,8 @@ pub fn ExecutableScore::with_tempo(
 }
 
 ///|
-pub fn ExecutableScore::bpm(self : ExecutableScore) -> Double {
-  self.tempo.bpm()
+pub fn ExecutableScore::tempo(self : ExecutableScore) -> @transport.Tempo {
+  self.tempo
 }
 
 ///|
@@ -310,25 +342,38 @@ pub fn start_skipping_leading_silence(
 }
 
 ///|
-/// Replace the scheduler's playback with this snapshot and tempo, without
-/// rewinding. Refusal leaves the clock, accepted snapshot, and note
-/// deadlines intact. Only the incoming score occupies the material table.
-pub fn switch_score(
+/// An admitted change, bound to both the playing score and its successor.
+pub struct Replacement {
+  priv score : ExecutableScore
+  priv change : @port.Comparison
+}
+
+///|
+/// Check the layout and the cost of continuing with the current voices
+/// before the host starts loading anything for the new score.
+pub fn replacement(
   score : ExecutableScore,
-  comparison : @port.Comparison,
-) -> @port.Decision {
-  let edit = comparison.0
+  change : @port.Comparison,
+) -> Replacement raise ReplaceError {
+  guard @read.compatible(change.0) else { raise ArrangementChanged }
   let owner = @session.owner(score.source)
-  let candidate = score.source
-  guard @read.compatible(edit) else { return RestartRequired }
-  if owner.compiled.reserved(@session.program(candidate), true) >
+  if owner.compiled.reserved(@session.program(score.source), true) >
     @read.READ_LIMIT.to_int64() {
-    return EvaluationLimit
+    raise EvaluationLimit
   }
-  guard @session.replace(candidate, edit) else { return InvalidComparison }
+  { score, change, }
+}
+
+///|
+/// A host callback can start another score during loading. Commit only
+/// while this change still applies to the current performance.
+pub fn Replacement::commit(self : Replacement) -> Bool {
+  let { score, change, } = self
+  guard @session.replace(score.source, change.0) else { return false }
+  let owner = @session.owner(score.source)
   score.install(owner)
   owner.retime(score.tempo)
-  Accepted
+  true
 }
 
 ///|

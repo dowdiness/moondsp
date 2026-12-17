@@ -15,6 +15,11 @@ import {
 // Errors
 
 // Types and methods
+pub struct NextBlock {
+  run : PlaybackRun?
+  // private fields
+}
+
 pub struct PlaybackRun {
   // private fields
 }
@@ -25,14 +30,17 @@ pub fn PlaybackRun::query_into(Self, @pattern.TimeSpan, onsets_only? : Bool, Arr
 pub struct PlaybackSnapshot {
   // private fields
 }
+pub fn PlaybackSnapshot::bpm(Self) -> Double?
+pub fn PlaybackSnapshot::can_loop_layers(Self) -> Bool
 pub fn PlaybackSnapshot::finite_end(Self) -> @time.Rational?
 pub fn PlaybackSnapshot::first_part_start(Self) -> @time.Rational?
 pub fn PlaybackSnapshot::is_song(Self) -> Bool
 pub fn PlaybackSnapshot::material_count(Self) -> Int32
-pub fn[O] PlaybackSnapshot::pattern(@pattern.LoopingPattern[@score.ScoreEvent, O]) -> Self
+pub fn[O] PlaybackSnapshot::pattern(@pattern.PatternSnapshot[@score.ScoreEvent, O]) -> Self
 pub fn PlaybackSnapshot::period(Self) -> @time.Rational?
 pub fn PlaybackSnapshot::query_events(Self, @pattern.TimeSpan) -> Array[@pattern.Event[@score.ScoreEvent]] raise @pattern.QueryError
-pub fn[O] PlaybackSnapshot::song(@song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]], repeat? : Bool) -> Self
+pub fn[C, O] PlaybackSnapshot::song(@song.Song[C], from~ : (C) -> @pattern.PatternSnapshot[@score.ScoreEvent, O], repeat? : Bool) -> Self
+pub fn PlaybackSnapshot::song_duration(Self) -> @time.Rational?
 
 pub struct PlaybackSourcedEvent {
   // private fields
@@ -48,13 +56,13 @@ pub struct PlaybackState {
 }
 pub fn PlaybackState::PlaybackState() -> Self
 pub fn PlaybackState::accept(Self, PlaybackSnapshot, @time.Rational) -> Unit
-pub fn PlaybackState::commit(Self, PlaybackRun?) -> Unit
+pub fn PlaybackState::commit(Self, NextBlock) -> Unit
 pub fn PlaybackState::continues_as(Self, PlaybackSnapshot) -> Bool
 pub fn PlaybackState::finite_end(Self) -> @time.Rational?
 pub fn PlaybackState::has_pending(Self) -> Bool
 pub fn PlaybackState::is_finite_song_finished(Self, @transport.Clock) -> Bool
 pub fn PlaybackState::latest(Self) -> PlaybackSnapshot?
-pub fn PlaybackState::preview(Self, @time.Rational) -> PlaybackRun?
+pub fn PlaybackState::preview(Self, @time.Rational) -> NextBlock
 pub fn PlaybackState::queue(Self, PlaybackSnapshot) -> Unit
 pub fn PlaybackState::reset(Self) -> Unit
 

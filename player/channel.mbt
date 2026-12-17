@@ -43,7 +43,8 @@ pub fn ScoreChannel::stop(self : ScoreChannel) -> Unit {
   let p = self.player
   guard p.session is Selected(..) else { return }
   p.scheduler.reset_transport()
-  p.reset_effects()
+  p.cut_ticks = 0L
+  p.bus.reset()
   p.session = Empty
 }
 
@@ -85,14 +86,15 @@ fn Player::install(
 ) -> Unit {
   stream.install(self.catalog(), restart~)
   if restart {
-    self.reset_effects()
+    self.cut_ticks = 0L
+    self.bus.reset()
   }
-  self.delay.set_taps(
-    @moondsp.Bpm::assume_valid(stream.bpm()),
+  self.bus.delay.set_taps(
+    @moondsp.Bpm::assume_valid(stream.tempo().bpm()),
     stream.setting(1),
     stream.setting(2),
     stream.setting(3),
     stream.setting(4),
   )
-  self.dynamics.set_glue(stream.setting(5), stream.setting(6))
+  self.bus.dynamics.set_glue(stream.setting(5), stream.setting(6))
 }

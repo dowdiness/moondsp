@@ -1,15 +1,35 @@
 ///|
-/// The authored dependencies of one pattern body or song section.
-priv struct LayerScope {
-  references : Array[String]
-  mut inline_sound : Bool
+/// The resolved score already shares definitions across their uses. Keep
+/// only its nodes and the roots a solo can select, with no parser state.
+priv struct ScoreLayers {
+  definitions : ArrayView[LiveDefinition]
+  roots : Map[String?, ExprId]
+  nodes : ReadOnlyArray[ResolvedMiniExprNode]
 }
 
 ///|
-priv struct SoloSources {
-  definitions : Array[LiveDefinition]
-  dependencies : Map[String, Array[String]]
-  scopes : Map[String?, LayerScope]
+fn ScoreLayers::ScoreLayers(
+  definitions : Array[LiveDefinition],
+  expressions : Array[ResolvedMiniExpr],
+  body : PlayBody[ExprId],
+  outline : Array[PartOutline],
+) -> ScoreLayers {
+  let roots : Map[String?, ExprId] = Map([])
+  match body {
+    Pattern(id) => roots[None] = id
+    Arrangement(song, _) =>
+      for i, part in song.occurrences() {
+        // Each Mini section has one root, including all its stacked layers.
+        roots[Some(outline[i].section)] = part.section().layers()[0].content()
+      }
+  }
+  {
+    definitions: definitions[:],
+    roots,
+    nodes: [
+      for expr in expressions => expr.node
+    ],
+  }
 }
 
 ///|
@@ -19,7 +39,7 @@ priv struct SoloSources {
 pub struct Solo {
   priv definition : LiveDefinition?
   priv score : ScoreInfo
-  priv uses : Map[String?, Bool]
+  priv uses : Set[String?]
 }
 
 ///|
@@ -49,34 +69,33 @@ pub fn Solo::used_in(self : Solo, section? : String) -> Bool {
 /// Solos for the `let` definitions used by the prepared score, in source order,
 /// then the unnamed solo if the score also contains inline sounds.
 pub fn ScoreInfo::solos(self : ScoreInfo) -> Array[Solo] {
-  guard self.solo_sources is Some(sources) else { return [] }
-  let uses : Map[String, Map[String?, Bool]] = Map([])
-  let inline_uses : Map[String?, Bool] = Map([])
-  let visited : Map[String?, Bool] = Map([])
-  fn add_section(section : String?) {
-    guard !visited.contains(section) else { return }
-    visited[section] = true
-    guard sources.scopes.get(section) is Some(scope) else { return }
-    if scope.inline_sound {
-      inline_uses[section] = true
-    }
-    let pending = scope.references.copy()
-    while !pending.is_empty() {
-      let name = pending.pop().unwrap()
-      let used = uses.get_or_init(name, () => Map([]))
-      if !used.contains(section) {
-        used[section] = true
-        for dependency in sources.dependencies[name] {
-          pending.push(dependency)
-        }
-      }
-    }
+  let sources = self.sources
+  if sources.definitions.is_empty() {
+    return []
   }
-  if self.outline.is_empty() {
-    add_section(None)
-  } else {
-    for part in self.outline {
-      add_section(Some(part.section))
+  let uses : Map[String, Set[String?]] = Map([])
+  let inline_uses : Set[String?] = Set([])
+  for section, root in sources.roots {
+    let pending = [(root, true)]
+    while pending.pop() is Some((id, inline)) {
+      match sources.nodes[id.0] {
+        Reference(name, def) =>
+          if uses.get_or_init(name, () => Set([])).insert_and_check(section) {
+            pending.push((def.body, false))
+          }
+        Notes(_) | Sounds(_) | Chords(_) =>
+          if inline {
+            inline_uses.insert(section)
+          }
+        Stack(children) =>
+          for child in children {
+            pending.push((child, inline))
+          }
+        // A variation uses the same references in its transformed branch.
+        Apply(child, _) | Instruments(NoteExpr(child), _) =>
+          pending.push((child, inline))
+        Silence => ()
+      }
     }
   }
   let solos : Array[Solo] = []
@@ -89,4 +108,131 @@ pub fn ScoreInfo::solos(self : ScoreInfo) -> Array[Solo] {
     solos.push({ score: self, definition: None, uses: inline_uses, })
   }
   solos
+}
+
+///|
+/// Gate ratios multiply. A hold anywhere on the path supplies an explicit
+/// duration, even for a closed gate.
+#derive(Eq, Hash)
+priv enum Gate {
+  Natural
+  Closed
+  Held
+}
+
+///|
+/// Which sounds to keep as we walk through a reference. Once a named
+/// phrase is reached, all its descendants belong to the selection.
+#derive(Eq, Hash)
+priv enum Selection {
+  All
+  Inline
+  Named(String)
+}
+
+///|
+#derive(Eq, Hash)
+priv struct LayerUse {
+  expr : ExprId
+  selection : Selection
+  gate : Gate
+}
+
+///|
+/// Walk each distinct use once. A phrase can be shared at different
+/// gates or on different instruments. A solo also follows the path to
+/// the selected reference so controls applied at its use still count.
+fn ScoreLayers::samples(
+  self : ScoreLayers,
+  selection : Selection,
+  section? : String,
+) -> ArrayView[@sound.Sample] {
+  let roots : Array[LayerUse] = []
+  for scope, expr in self.roots {
+    if section is None || section == scope {
+      roots.push({ expr, selection, gate: Natural, })
+    }
+  }
+  let first : Map[Int32, SampleUse] = Map([])
+  fn add(word : SampleUse) -> Unit {
+    let key = word.sample.number()
+    if first.get(key) is Some(previous) && previous.at <= word.at {
+      return
+    }
+    first[key] = word
+  }
+  // All visits within this walk share the same note transformations.
+  // A timing or instrument change starts a new walk. References, stacks
+  // and controls can still share every visited definition.
+  fn walk(pending : Array[LayerUse], steps : @list.List[NoteStep]) -> Unit {
+    let visited : Set[LayerUse] = Set([])
+    while pending.pop() is Some(path) {
+      if !visited.insert_and_check(path) {
+        continue
+      }
+      let selected = !(path.selection is Named(_)) && !(path.gate is Closed)
+      match self.nodes[path.expr.0] {
+        Silence => ()
+        Sounds(words) =>
+          if selected {
+            phrase_samples(words, steps, SoundName::sample, add)
+          }
+        Notes(words) =>
+          if selected {
+            phrase_samples(words, steps, _ => None, add)
+          }
+        Chords(words) =>
+          if selected {
+            phrase_samples(words, steps, _ => None, add)
+          }
+        Reference(name, def) => {
+          let selection = match path.selection {
+            Inline => continue
+            Named(target) if name != target => path.selection
+            Named(_) | All => All
+          }
+          pending.push({ ..path, expr: def.body, selection, })
+        }
+        Apply(_, Degrade(chance)) if chance.value() == 1.0 => ()
+        Apply(child, Control(Hold, _)) =>
+          pending.push({ ..path, expr: child, gate: Held, })
+        Apply(child, Control(GateRatio, Number(0.0))) => {
+          let gate = if path.gate is Held { Held } else { Closed }
+          pending.push({ ..path, expr: child, gate, })
+        }
+        Instruments(NoteExpr(child), voices) =>
+          walk([{ ..path, expr: child, }], @list.cons(Choose(voices), steps))
+        Apply(child, Timing(timing)) if !steps.is_empty() ||
+          timing.splits_cycles() =>
+          walk([{ ..path, expr: child, }], @list.cons(Retime(timing), steps))
+        Apply(child, Every(n, changed)) =>
+          if n.count() == 1 {
+            pending.push({ ..path, expr: changed, })
+          } else {
+            walk([{ ..path, expr: child, }], @list.cons(Ordinary(n), steps))
+            walk([{ ..path, expr: changed, }], @list.cons(Variation(n), steps))
+          }
+        Apply(_, _) | Stack(_) as node =>
+          node.each_child(child => pending.push({ ..path, expr: child, }))
+      }
+    }
+  }
+  walk(roots, @list.List([]))
+  let ordered = first.values().collect()
+  ordered.sort_by((a, b) => a.at.compare(b.at))
+  ordered.map(word => word.sample)[:]
+}
+
+///|
+/// Waveforms the selected phrase can use, optionally in one section.
+#internal(offline_rendering)
+pub fn Solo::samples(
+  self : Solo,
+  section? : String,
+) -> ArrayView[@sound.Sample] {
+  let selection = match self.definition {
+    None => Inline
+    Some(binding) => Named(binding.name)
+  }
+  self.score.sources.samples(selection, section?)
 }

@@ -62,7 +62,7 @@ fn score(
   } else {
     @pattern.PatternDoc::stack(id~, docs=parts)
   }
-  PlaybackSnapshot::pattern(doc.lower().looping().unwrap())
+  PlaybackSnapshot::pattern(doc.lower())
 }
 
 ///|
@@ -177,7 +177,7 @@ fn finite_occurrence_score(
       ),
     )
   }
-  PlaybackSnapshot::song(playback_song(parts), repeat~)
+  PlaybackSnapshot::song(from=p => p, playback_song(parts), repeat~)
 }
 
 ///|
@@ -188,9 +188,7 @@ test "exact pattern origins survive admission and active queries" {
     source_atom=@identity.SourceAtomId::SourceAtomId(epoch, 1L),
     value=@score.ScoreEvent(Note(@sound.Instrument::default(), pitch=60.0)),
   )
-  let snapshot = PlaybackSnapshot::pattern(
-    doc.lower_tracked().looping().unwrap(),
-  )
+  let snapshot = PlaybackSnapshot::pattern(doc.lower_tracked())
   let state = PlaybackState()
   state.queue(snapshot)
   state.commit_pending(0L, 1L)
@@ -213,7 +211,7 @@ test "origin-only edits update retained material provenance" {
       source_atom=@identity.SourceAtomId::SourceAtomId(epoch, serial),
       value=@score.ScoreEvent(Note(@sound.Instrument::default(), pitch=60.0)),
     )
-    PlaybackSnapshot::pattern(doc.lower_tracked().looping().unwrap())
+    PlaybackSnapshot::pattern(doc.lower_tracked())
   }
   let epoch = @identity.SourceEpoch::SourceEpoch(1L)
   let state = PlaybackState()
@@ -281,7 +279,7 @@ fn accept_layers(
       docs=layers,
     )
   }
-  state.queue(PlaybackSnapshot::pattern(doc.lower().looping().unwrap()))
+  state.queue(PlaybackSnapshot::pattern(doc.lower()))
   state.commit_pending(at.num, at.den)
 }
 
@@ -421,6 +419,7 @@ fn moving_song(start : Int32, period : Int32) -> PlaybackSnapshot raise {
     material_snapshot("moving", 60, period),
   )
   PlaybackSnapshot::song(
+    from=p => p,
     playback_song([
       @song.SongPart::at(
         id=@identity.OccurrenceId::from_string("moving-occurrence"),
@@ -499,7 +498,7 @@ test "tracked events use the playback clock and keep their source frame on every
       section~,
     ),
   ])
-  let snapshot = PlaybackSnapshot::song(song, repeat=true)
+  let snapshot = PlaybackSnapshot::song(from=p => p, song, repeat=true)
   let run = snapshot.started(zero)
   let lap = @time.Rational::from_int(2)
   let events = run.query(@pattern.TimeSpan(lap, @time.Rational::from_int(4)))
@@ -556,6 +555,7 @@ test "repetition number and repetition end overflow both fail the entire query" 
     ],
   )
   let repeating_half = PlaybackSnapshot::song(
+    from=p => p,
     playback_song([
       @song.SongPart::at(
         id=@identity.OccurrenceId::from_string("occ"),
@@ -577,6 +577,7 @@ test "repetition number and repetition end overflow both fail the entire query" 
     material_snapshot("ten", 60, 10),
   )
   let repeating_ten = PlaybackSnapshot::song(
+    from=p => p,
     playback_song([
       @song.SongPart::at(
         id=@identity.OccurrenceId::from_string("occ10"),

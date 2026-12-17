@@ -1,8 +1,7 @@
 ///|
-priv struct LoopEntry {
+priv struct Layer {
   key : String
   body : @pattern.Pat[@score.ScoreEvent]
-  period : @pattern.Period
   pattern : @pattern.PlaybackSource[@score.ScoreEvent]
   delay : @time.Rational
 }
@@ -10,7 +9,7 @@ priv struct LoopEntry {
 ///|
 /// This material entered `delay` after its origin: its one-shot signals
 /// start at its entry (ADR-0025).
-fn LoopEntry::entered(self : LoopEntry, delay : @time.Rational) -> LoopEntry {
+fn Layer::entered(self : Layer, delay : @time.Rational) -> Layer {
   guard delay.num != 0L else { return self }
   let pattern = self.pattern.entered(delay)
   { ..self, pattern, delay, }
@@ -96,18 +95,16 @@ fn query_occurrences(
 }
 
 ///|
-fn[O] loop_entries(
-  pattern : @pattern.LoopingPattern[@score.ScoreEvent, O],
-) -> Array[LoopEntry] {
+fn[O] pattern_layers(
+  pattern : @pattern.PatternSnapshot[@score.ScoreEvent, O],
+) -> Array[Layer] {
   pattern
   .entries()
-  .map(pair => {
-    let (handle, period) = pair
+  .map(handle => {
     let body = handle.pat()
     {
       key: body.entry_key(),
       body,
-      period,
       pattern: handle.for_renderer(),
       delay: zero,
     }
@@ -116,11 +113,9 @@ fn[O] loop_entries(
 
 ///|
 fn[O] occurrence_entries(
-  song : @song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]],
+  entries : Array[@song.SongEntry[O]],
 ) -> Array[OccurrenceEntry] {
-  song
-  .entries()
-  .map(entry => {
+  entries.map(entry => {
     span: @pattern.TimeSpan(entry.start(), entry.end_()),
     content: entry.content().for_renderer(),
     origin: entry.origin(),

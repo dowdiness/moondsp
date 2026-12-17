@@ -48,14 +48,14 @@ MBT
     [[ $# == 2 ]] && grep -Eq "$2" "$root/result" || { cat "$root/result" >&2; exit 1; }
   fi
 }
-probe 'ignore(cue.start()); @scheduler.start(play.with_tempo(fast))'
+probe 'cue.start(); @scheduler.start(play.with_tempo(fast))'
 probe 'ignore(@compiler.compile(owner, input, x => x))' 'requires 2 arguments'
 probe 'ignore(score.0)' 'wanted +: tuple'
 probe 'ignore(@session.profile(@session.destination(owner, session)))' 'Value profile not found'
 probe 'ignore(@session.bind(@session.destination(owner, session), score, input))' 'Value bind not found'
 probe 'ignore(@scheduler.destination(owner))' 'requires 2 arguments'
 probe 'ignore(player.cue(cue.score()))' 'no method cue'
-probe 'ignore(player.compile(document))' 'Type Mismatch'
+probe 'ignore(player.compile(document))' 'does not implement.*Source'
 probe '@scheduler.start(document)' 'Type Mismatch'
 probe 'ignore(offline.process())' 'no method process'
 probe 'ignore(owner.accept_playback_snapshot(document))' 'no method accept_playback_snapshot'
@@ -96,7 +96,8 @@ refuse 'pub fn compare(p : @read.Program) -> Unit { ignore(@read.compare_scores(
 refuse 'pub fn extract(f : @read.Follower) -> @read.Material { @read.material(f, 0) }' 'Type Mismatch'
 refuse 'pub fn leak(f : @read.Follower) -> FixedArray[Int] { f.image }' 'no field image|not a struct'
 refuse 'pub fn install(r : @read.Performance, p : @read.Program) -> Unit { @read.restart(r,p) }' 'Value restart not found'
-refuse 'pub fn widen(r : @read.Performance) -> Unit { ignore(@read.begin_window(r,129)) }' 'requires 1 argument'
+refuse 'pub fn widen(r : @read.Performance) -> Unit { ignore(@read.begin_window(r,129)) }' 'requires 1 positional argument'
+refuse 'pub fn widen(r : @read.Performance) -> Unit { ignore(@read.begin_window(r,up_to=129)) }' 'Type Mismatch'
 refuse 'pub fn cursor() -> Unit { ignore(@read.cursor()) }' 'Value cursor not found'
 printf 'import { "%s/internal/core" }\n' "$base" > scheduler/moon.pkg
 refuse 'pub fn leak(p : @core.Program) -> Double { @core.tempo(p) }' 'internal visibility rules'

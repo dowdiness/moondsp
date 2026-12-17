@@ -34,6 +34,43 @@ Open **[Playground](https://moondsp.koji-ishimoto.workers.dev/)** and press `Ctr
 | `Ctrl / ⌘ + Shift + Z` | Redo |
 | `Escape` | Return focus to code |
 
+### In MoonBit
+
+Import `"dowdiness/moondsp/render"` in `moon.pkg` to turn a [Mini](docs/mini-notation.md)
+score into WAV bytes. The standard recordings are included. `raise` lets
+your app handle a score or encoding error.
+
+```moonbit nocheck
+///|
+pub fn piano() -> Bytes raise {
+  @render.mini("note(\"C4 E4 G4\").s(\"piano_c4\")").wav()
+}
+```
+
+Add `"dowdiness/moondsp/score"` to compose with MoonBit values.
+
+```moonbit nocheck
+///|
+pub fn melody() -> @render.Audio raise {
+  let tune = @score.sequence([@score.note(60), @score.rest(), @score.note(67)])
+  @render.music(tune.gain(0.5).fast(2).room(0.3) + @score.hit(Bd))
+}
+```
+
+Both calls render one cycle of a pattern or one pass of a song.
+Pass `length=Cycles(4)` or `length=Seconds(1.5)` to choose a duration.
+For a running performance, `@render.player()` uses the same sound bank.
+To hear a [four-section piano piece](examples/compose/main.mbt), run
+the command below and open `phrase.wav`. Edit the notes or change
+`bpm=96` to try a different tempo.
+
+```sh
+NEW_MOON_MOD=0 moon run examples/compose --target native --release
+```
+
+See the [checked examples](render/README.mbt.md) or
+[write Mini text to a WAV file](examples/render-to-file/README.md).
+
 ### From source
 
 The Live workspace requires Node.js 22.12 or newer.
@@ -66,7 +103,9 @@ The audio engine is written in [MoonBit](https://www.moonbitlang.com/), featurin
 |---|---|---|
 | Build a browser instrument with one Power on/off control | `AudioPower` from `@moondsp/browser/audio` owns the context and engine | [Browser package guide](packages/browser/README.md#choose-an-api) |
 | Use an existing AudioContext or custom output routing | `PatchEngine` from `@moondsp/browser`; your app owns the context | [Caller-owned context example](packages/browser/README.md#2-caller-owned-context-example) |
-| Render audio in a MoonBit host | `PatchMixer` and a reusable `AudioBuffer` | [Checked MoonBit examples](engine/README.mbt.md#mount-and-play-a-patch) |
+| Turn Mini or MoonBit music into stereo samples or WAV bytes | `@render.mini(text)` or `@render.music(music)` | [From a score to stereo audio](render/README.mbt.md) |
+| Play and edit a Mini score in a MoonBit host | `player.compile(text)`, `cue.start()`, `player.process()` | [Playing a score](player/README.mbt.md) |
+| Render a custom DSP graph in a MoonBit host | `PatchMixer` and a reusable `AudioBuffer` | [Checked MoonBit examples](engine/README.mbt.md#mount-and-play-a-patch) |
 | Build a complete keyboard synth | Shared instrument core with vanilla TypeScript or Svelte UI | [Basic synth example](examples/basic-synth/README.md) |
 | Write patterns and arrangements in the editor | Mini notation | [Live coding cookbook](docs/guides/live-coding-cookbook.md) |
 

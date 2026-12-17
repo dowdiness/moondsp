@@ -4,7 +4,7 @@
 Applies pure linear gain (no compression or limiting) to each mono 48 kHz FLAC
 under web/live/public/samples/vcsl/ so its active 0.5 s RMS targets -16.0 dBFS
 while keeping its peak strictly at or below -1.0 dBFS, then regenerates
-cli/bank/bank.mbt with maximum lossless FLAC compression.
+internal/recordings/bank.mbt with maximum lossless FLAC compression.
 """
 
 import os
@@ -83,7 +83,7 @@ def main() -> None:
     for flac in flacs:
         normalize_file(flac)
     subprocess.run(
-        [sys.executable, str(root / "scripts/gen-cli-bank.py")], check=True
+        [sys.executable, str(root / "scripts/gen-recordings.py")], check=True
     )
 
 

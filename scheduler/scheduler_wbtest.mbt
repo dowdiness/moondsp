@@ -25,7 +25,7 @@ fn span_of(
 ///|
 test "parse_gate_policy: absent GateRatio yields Play(Full)" {
   let controls = @pattern.Controls::fixed(@pattern.ControlMap::empty())
-  assert_true(parse_gate_policy(controls) is Some(Play(Full)))
+  assert_true(parse_gate_policy(controls) is Play(Full))
 }
 
 ///|
@@ -33,7 +33,7 @@ test "parse_gate_policy: GateRatio 1.0 yields Play(Full)" {
   let controls = @pattern.Controls::fixed(
     @pattern.ControlMap::single(GateRatio, 1.0),
   )
-  assert_true(parse_gate_policy(controls) is Some(Play(Full)))
+  assert_true(parse_gate_policy(controls) is Play(Full))
 }
 
 ///|
@@ -41,7 +41,7 @@ test "parse_gate_policy: GateRatio 0.0 without Hold yields Skip" {
   let controls = @pattern.Controls::fixed(
     @pattern.ControlMap::single(GateRatio, 0.0),
   )
-  assert_true(parse_gate_policy(controls) is Some(Skip))
+  assert_true(parse_gate_policy(controls) is Skip)
 }
 
 ///|
@@ -49,7 +49,7 @@ test "parse_gate_policy: Hold overrides GateRatio 0.0 to Play(Full)" {
   let controls = @pattern.Controls::fixed(
     @pattern.ControlMap::single(GateRatio, 0.0).set(Hold, 0.25),
   )
-  assert_true(parse_gate_policy(controls) is Some(Play(Full)))
+  assert_true(parse_gate_policy(controls) is Play(Full))
 }
 
 ///|
@@ -59,18 +59,17 @@ test "parse_gate_policy: open-unit GateRatio yields Play(Scaled(ratio))" {
     @pattern.ControlMap::single(GateRatio, 0.375),
   )
   assert_true(
-    parse_gate_policy(controls) is Some(Play(Scaled(ratio))) &&
-    ratio == expected,
+    parse_gate_policy(controls) is Play(Scaled(ratio)) && ratio == expected,
   )
 }
 
 ///|
-test "parse_gate_policy: out-of-range GateRatio returns None" {
+test "parse_gate_policy: out-of-range GateRatio rejects the note" {
   for bad in [-0.1, 1.01, 1.0 / 0.0, -1.0 / 0.0] {
     let controls = @pattern.Controls::fixed(
       @pattern.ControlMap::single(GateRatio, bad),
     )
-    assert_true(parse_gate_policy(controls) is None)
+    assert_true(parse_gate_policy(controls) is Reject)
   }
 }
 

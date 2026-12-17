@@ -9,7 +9,7 @@ fn allocation_bench_snapshot(dense : Bool) -> PlaybackSnapshot raise {
     ],
   )
   if !dense {
-    return PlaybackSnapshot::pattern(note.lower().looping().unwrap())
+    return PlaybackSnapshot::pattern(note.lower())
   }
   let motif = note.fast(
     id=@identity.PatternNodeId::from_string("bench-fast"),
@@ -58,10 +58,7 @@ fn allocation_bench_snapshot(dense : Bool) -> PlaybackSnapshot raise {
         third,
         chord,
       ],
-    )
-    .lower()
-    .looping()
-    .unwrap(),
+    ).lower(),
   )
 }
 

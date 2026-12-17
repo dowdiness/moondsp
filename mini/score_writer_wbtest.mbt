@@ -161,7 +161,7 @@ test "each expression has the document's musical seed and only backward edges" {
     let tracked = PlaybackInput::text(text).resolve()
     let score = tracked.score
     let builder = MiniDocBuilder::with_origins(Some(tracked.origins))
-    builder.build_expressions(score.expressions, score.body)
+    builder.build_expressions(score.expressions, score.live)
     let words = FixedArray::make(1024, -1)
     let writer : ScoreWriter = { words, used: 0, }
     let nodes = writer.write_expressions(tracked)

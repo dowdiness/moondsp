@@ -46,6 +46,12 @@ pub fn Drum::parse(String) -> Self?
 pub fn Drum::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub enum Generator {
+  Ping
+  Burst
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Instrument {
   Triangle
   Bass
@@ -91,8 +97,8 @@ pub struct SampleName(String)
 pub fn SampleName::parse(String) -> Result[Self, String]
 
 #derive(Eq, @debug.Debug)
-pub(all) enum SampleSource {
-  Generated
+pub enum SampleSource {
+  Generated(Generator)
   Recorded
 }
 pub fn SampleSource::equal(Self, Self) -> Bool

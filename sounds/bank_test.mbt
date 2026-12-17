@@ -20,7 +20,7 @@ fn sample(name : String) -> @sound.Sample {
 ///|
 fn generated() -> Array[@sound.Sample] {
   [
-    for s in @sound.Catalog::standard().samples() if s.source() is Generated =>
+    for s in @sound.Catalog::standard().samples() if s.source() is Generated(_) =>
       s
   ]
 }
@@ -255,4 +255,13 @@ test "a load the store has no room for keeps the samples before it" {
   )
   assert_true(store.has(id=sample("ping").number()))
   assert_true(!store.has(id=sample("burst").number()))
+}
+
+///|
+test "the burst alone fits a store too small for the ping" {
+  let store = bank_store(capacity=14400)
+  let burst = sample("burst")
+  @sounds.load_generated(store, @moondsp.SampleRate(48000), samples=[burst])
+  assert_true(store.has(id=burst.number()))
+  assert_false(store.has(id=sample("ping").number()))
 }

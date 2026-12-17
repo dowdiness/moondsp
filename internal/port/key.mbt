@@ -23,14 +23,6 @@ pub(all) struct Candidate[T](@session.BoundScore[T])
 pub(all) struct Comparison(@read.ScoreMatch)
 
 ///|
-pub(all) enum Decision {
-  Accepted
-  RestartRequired
-  EvaluationLimit
-  InvalidComparison
-}
-
-///|
 pub(all) enum Publication {
   Accepted = 1
   RestartRequired = 2

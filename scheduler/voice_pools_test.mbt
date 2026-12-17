@@ -166,3 +166,50 @@ test "prop: a note routed to a pool the scheduler does not play is rejected" {
     max_success=100,
   )
 }
+
+///|
+test "a failed waveform request commits no attacks or rejected routes" {
+  let (pool, _, ctx) = make_test_pool()
+  let pools = @scheduler.VoicePools()
+  let valid = pools.add(pool)
+  let stray = @scheduler.VoicePools().add(pool)
+  let mut missing = true
+  let calls = []
+  let renderer = @scheduler.OfflineRenderer(
+    tempo=tempo(120.0),
+    ctx~,
+    pools~,
+    route=sound => {
+      calls.push("route")
+      if sound is Hit(_) {
+        stray
+      } else {
+        valid
+      }
+    },
+    require_sample=sample => {
+      calls.push(sample.name())
+      if missing {
+        raise @scheduler.SampleError::Missing(sample)
+      }
+    },
+  )
+  renderer.queue(@score.sample("ping") + @score.hit(Bd) + @score.note(60))
+  let output = ctx.make_stereo_buffer()
+  try renderer.render(output=output.mut_view()) catch {
+    Sample(Missing(sample)) => assert_eq(sample.name(), "ping")
+    error => raise error
+  } noraise {
+    _ => fail("a missing waveform should leave the block pending")
+  }
+  // All decisions precede the first load, even when the first note is sampled.
+  assert_eq(calls, ["route", "route", "route", "ping"])
+  assert_eq(renderer.rejected_note_count(), 0)
+  assert_eq(renderer.active_note_count(), 0)
+  assert_eq(renderer.sample_counter(), 0L)
+  missing = false
+  assert_true(renderer.render(output=output.mut_view()) is Completed)
+  assert_eq(renderer.rejected_note_count(), 1)
+  assert_eq(renderer.active_note_count(), 2)
+  assert_eq(renderer.sample_counter(), 128L)
+}

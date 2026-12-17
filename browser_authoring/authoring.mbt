@@ -280,7 +280,7 @@ fn notation_projection_rest_source(
 ///|
 fn notation_projection_events(
   draft : @mini.Draft,
-  compiled : @mini.CompiledMaterial,
+  compiled : @mini.CompiledMaterial[@pattern.EventOrigin],
   span : Int32,
   content_start : Int32,
   content_length : Int32,

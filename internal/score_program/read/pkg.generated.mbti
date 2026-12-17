@@ -18,7 +18,7 @@ pub const OPEN_END : Int64 = -1
 
 pub const READ_LIMIT : Int32 = 8192
 
-pub fn begin_window(@core.Performance) -> @transport.ClockStatus
+pub fn begin_window(@core.Performance, up_to? : @transport.BlockFrames) -> @transport.ClockStatus
 
 pub fn bind_follower(@core.Follower, @core.ScoreQuery, Int32, FixedArray[@control.Control]) -> Unit
 

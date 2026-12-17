@@ -19,6 +19,6 @@ pub fn CompiledGraph::reset_runtime_state(self : CompiledGraph) -> Unit {
     self.nodes[index].reset(self.initial, index, self.compile_sample_rate)
   }
   self.held.fill(0.0)
-  self.rendered = 0
+  self.quiet_frames = 0
   self.last_sanitized_count = 0
 }

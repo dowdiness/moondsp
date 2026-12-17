@@ -1,5 +1,5 @@
 import {
-  "dowdiness/moondsp/cli/bank",
+  "dowdiness/moondsp/internal/recordings" @bank,
   "dowdiness/moondsp/cli/check",
   "dowdiness/moondsp/cli/render",
   "dowdiness/moondsp/cli/render/limits",

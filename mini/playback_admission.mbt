@@ -97,7 +97,7 @@ fn check_bound(
 fn query_excess(
   cost : @pattern.QueryCost,
   section~ : String? = None,
-  work_limit~ : Double = PLAYBACK_WORK_LIMIT,
+  work_limit~ : Double,
   time_scale~ : Double = 1.0,
 ) -> ExpansionDetail? {
   let mut worst : (Double, ExpansionDetail)? = None
@@ -124,40 +124,79 @@ fn query_excess(
 /// excessive recursion depth. Evaluated at zero query width so dense-in-time
 /// patterns remain parseable while DAGs that expand entries exponentially
 /// (such as `let b = a + a; ...`) or nest too deeply are rejected before
-/// lowering.
+/// lowering. Only a live query has to fit the audio callback's deadline.
 fn check_doc_lowerable(
   doc : ScoreDoc,
   layers : LayerIndex,
-  section~ : String? = None,
 ) -> Unit raise SourceProblem {
-  if query_excess(doc.query_cost(0.0), section~) is Some(detail) {
+  if query_excess(doc.query_cost(0.0), work_limit=CAPTURE_WORK_LIMIT)
+    is Some(detail) {
     let layer = culprit_layer(doc, layers, detail.metric, 0.0)
     raise OverLimit(PatternExpansion({ ..detail, layer, }))
   }
 }
 
 ///|
-/// Include the output bound when the document is queried for playback.
-fn block_excess(
+/// Live playback has a fixed onset buffer. Recording uses growable buffers
+/// and only bounds the total query work, which includes all returned events.
+priv enum QueryBudget {
+  Live
+  Recording(until~ : @time.Rational)
+}
+
+///|
+fn QueryBudget::work(self : QueryBudget) -> Double {
+  match self {
+    Live => PLAYBACK_WORK_LIMIT
+    Recording(..) => CAPTURE_WORK_LIMIT
+  }
+}
+
+///|
+fn QueryBudget::events(
+  self : QueryBudget,
+  count : Double,
+  section : String?,
+) -> (Double, ExpansionDetail)? {
+  match self {
+    Live =>
+      check_bound(
+        None,
+        Events,
+        count,
+        MAX_EVENTS_PER_QUERY.to_double(),
+        section,
+      )
+    Recording(..) => None
+  }
+}
+
+///|
+fn QueryBudget::excess(
+  self : QueryBudget,
   cost : @pattern.QueryCost,
   section~ : String? = None,
 ) -> ExpansionDetail? {
-  let worst = check_bound(
-    None,
-    Events,
-    cost.events,
-    MAX_EVENTS_PER_QUERY.to_double(),
-    section,
-  )
-  match query_excess(cost, section~) {
+  let worst = self.events(cost.events, section)
+  match query_excess(cost, section~, work_limit=self.work()) {
     Some(detail) => pick_worse(worst, detail).map(pair => pair.1)
     None => worst.map(pair => pair.1)
   }
 }
 
 ///|
-/// The most occurrences, fills included, a playable song may have.
+/// A live player scans the placement table, including fills. The draft
+/// checker and the compiler must reserve the same maximum work.
 const PLAYBACK_OCCURRENCE_LIMIT : Int32 = 128
+
+///|
+fn ScoreInfo::check_playback_layout(
+  self : ScoreInfo,
+) -> Unit raise SourceProblem {
+  if self.outline.length() > PLAYBACK_OCCURRENCE_LIMIT {
+    raise OverLimit(Occurrences)
+  }
+}
 
 ///|
 /// This source, admitted for blocks `window` long, or why one query of such a
@@ -167,10 +206,25 @@ fn PlaySource::admit(
   self : PlaySource,
   window : @pattern.QueryWindow,
 ) -> Unit raise SourceProblem {
-  let width = window.span().to_double()
+  self.info.check_playback_layout()
+  self.check_window(window.span(), Live)
+  if self.lower(doc => doc.lower_tracked()) is Pattern(snapshot) &&
+    !snapshot.can_loop() {
+    raise OverLimit(EntryPeriod)
+  }
+}
+
+///|
+/// Bound the work of one query independently from long-running playback.
+fn PlaySource::check_window(
+  self : PlaySource,
+  span : @time.Rational,
+  budget : QueryBudget,
+) -> Unit raise SourceProblem {
+  let width = span.to_double()
   match self.body {
     Pattern(doc) =>
-      if block_excess(doc.query_cost(width)) is Some(detail) {
+      if budget.excess(doc.query_cost(width)) is Some(detail) {
         let layer = culprit_layer(doc, self.layers, detail.metric, width)
         raise OverLimit(PatternExpansion({ ..detail, layer, }))
       }
@@ -180,11 +234,9 @@ fn PlaySource::admit(
         self.info.outline,
         self.layers,
         repeating,
-        window.span(),
+        span,
+        budget,
       )
-  }
-  if self.lower() is Pattern(snapshot) && snapshot.looping() is None {
-    raise OverLimit(EntryPeriod)
   }
 }
 
@@ -206,6 +258,7 @@ fn exact_arrangement_peak(
   duration : @time.Rational,
   repeating : Bool,
   window_span : @time.Rational,
+  last_start? : @time.Rational,
 ) -> ((Double, String?), (Double, String?)) raise SourceProblem {
   let mut events = (0.0, (None : String?))
   let mut work = (0.0, (None : String?))
@@ -214,6 +267,7 @@ fn exact_arrangement_peak(
     duration,
     repeating,
     window_span,
+    last_start?,
     counts => {
       let copies : Map[String, Int64] = Map([])
       for i, count in counts {
@@ -273,6 +327,7 @@ fn admit_section(
   name : String,
   width : Double,
   layers : LayerIndex,
+  budget : QueryBudget,
 ) -> SectionCost raise SourceProblem {
   let rate = section.rate().factor()
   let growth = rate.num.max(rate.den).to_double()
@@ -284,7 +339,7 @@ fn admit_section(
   for layer in section.layers() {
     let doc = layer.content()
     let cost = doc.query_cost(local_width)
-    if block_excess(cost, section=Some(name)) is Some(detail) {
+    if budget.excess(cost, section=Some(name)) is Some(detail) {
       let culprit = culprit_layer(doc, layers, detail.metric, local_width)
       raise OverLimit(PatternExpansion({ ..detail, layer: culprit, }))
     }
@@ -307,6 +362,29 @@ fn admit_section(
 }
 
 ///|
+/// A section can be visited only between its start and the end of the
+/// take. Even on repeat the first visit is the longest one possible.
+fn QueryBudget::section_width(
+  self : QueryBudget,
+  span : @pattern.TimeSpan,
+  block : @time.Rational,
+) -> Double raise SourceProblem {
+  match self {
+    Live => block.to_double()
+    Recording(until~) => {
+      if span.begin >= until {
+        return 0.0
+      }
+      let stop = if span.end_ < until { span.end_ } else { until }
+      guard stop.checked_sub(span.begin) is Some(length) else {
+        raise magnitude_limit_error()
+      }
+      length.to_double().min(block.to_double())
+    }
+  }
+}
+
+///|
 /// Each occurrence has a local precision budget. Only simultaneous
 /// work and events are summed across the arrangement.
 fn admit_arrangement(
@@ -315,17 +393,15 @@ fn admit_arrangement(
   layers : LayerIndex,
   repeating : Bool,
   window_span : @time.Rational,
+  budget : QueryBudget,
 ) -> Unit raise SourceProblem {
-  let width = window_span.to_double()
   let occurrences = song.occurrences()
-  guard occurrences.length() <= PLAYBACK_OCCURRENCE_LIMIT else {
-    raise OverLimit(Occurrences)
-  }
+  let widths : Map[String, Double] = Map([])
   let costs : Map[String, SectionCost] = Map([])
   let duration = song.duration()
   let repeat_den = if repeating { duration.den } else { 1L }
-  // The parser derives the outline in occurrence order.
-  for i, part in outline {
+  // Validate placement precision throughout the score, including later parts.
+  for part in outline {
     let name = part.section
     ignore(
       placement_grid(
@@ -335,21 +411,43 @@ fn admit_arrangement(
         section=name,
       ),
     )
+    let width = budget.section_width(part.span, window_span)
+    widths[name] = widths.get(name).unwrap_or(0.0).max(width)
+  }
+  for i, part in outline {
+    let name = part.section
     if !costs.contains(name) {
-      costs[name] = admit_section(occurrences[i].section(), name, width, layers)
+      costs[name] = admit_section(
+        occurrences[i].section(),
+        name,
+        widths[name],
+        layers,
+        budget,
+      )
+    }
+  }
+  if window_span.num == 0L {
+    return
+  }
+  let last_start = match budget {
+    Live => None
+    Recording(until~) => {
+      guard until.checked_sub(window_span) is Some(start) else {
+        raise magnitude_limit_error()
+      }
+      Some(start)
     }
   }
   let ((events, events_section), (work, work_section)) = exact_arrangement_peak(
-    outline, costs, duration, repeating, window_span,
+    outline,
+    costs,
+    duration,
+    repeating,
+    window_span,
+    last_start?,
   )
-  let worst = check_bound(
-    None,
-    Events,
-    events,
-    MAX_EVENTS_PER_QUERY.to_double(),
-    events_section,
-  )
-  if check_bound(worst, Work, work, PLAYBACK_WORK_LIMIT, work_section)
+  let worst = budget.events(events, events_section)
+  if check_bound(worst, Work, work, budget.work(), work_section)
     is Some((_, detail)) {
     let layer = detail.section.bind(name => {
       let section = costs[name]
@@ -359,4 +457,25 @@ fn admit_arrangement(
     })
     raise OverLimit(ArrangementExpansion({ ..detail, layer, }))
   }
+}
+
+///|
+/// Read the arrangement and mixer settings before measuring a recording.
+#internal(offline_rendering)
+pub fn read_score(text : String) -> PlaySource raise SourceProblem {
+  parse_source(text, catalog=@sound.Catalog::standard())
+}
+
+///|
+/// Bound a recording by the largest interval it will actually query.
+/// A zero-frame recording still validates and lowers the document.
+#internal(offline_rendering)
+pub fn PlaySource::music(
+  self : PlaySource,
+  block~ : @time.Rational,
+  until~ : @time.Rational,
+) -> CompiledMaterial[Unit] raise SourceProblem {
+  let window = if until < block { until } else { block }
+  self.check_window(window, Recording(until~))
+  self.lower(doc => doc.lower())
 }

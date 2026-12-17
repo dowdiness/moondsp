@@ -32,6 +32,17 @@ operation as combining two simultaneous event values.
 
 ## Overlay / stack
 
+At the score level, `@score.stack([p, q])` and `p + q` play the two
+patterns together. `@score.rest()` occupies a slot in a sequence and
+contributes no layer to a stack. Each distinct entry keeps its playback
+address. Further copies of the same entry get their own addresses in order,
+so regrouping with parentheses leaves the clocks unchanged.
+`@mini.parse` and the MoonBit constructors produce the same
+`@score.Pattern`, with control buses intact. `phrase.events(during=span)` reads
+plain events. To inspect layers and their control buses, use
+`phrase.snapshot()`. See the
+[checked examples](../render/README.mbt.md).
+
 `stack(Array[Pat[A]]) -> Pat[A]` is the core overlay operation for patterns of
 the same payload type.
 

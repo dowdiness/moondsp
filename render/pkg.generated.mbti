@@ -2,32 +2,75 @@
 package "dowdiness/moondsp/render"
 
 import {
+  "dowdiness/moondsp/codec/wav",
+  "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
+  "dowdiness/moondsp/scheduler",
   "moonbitlang/core/debug",
 }
 
 // Values
-pub fn render(@player.Cue, Frames) -> ArrayView[Float] raise RenderError
+pub const MAX_FRAMES : Int64 = 1073741823
 
-pub async fn render_with_blocks(@player.Cue, Frames, async () -> Unit) -> ArrayView[Float]
+pub fn capture(@player.Player, Length) -> Audio raise CaptureError
+
+pub async fn capture_with_blocks(@player.Player, Length, async () -> Unit) -> Audio
+
+pub fn mini(String, length? : Length, sample_rate? : Int32) -> Audio raise RenderError
+
+pub fn[M : @scheduler.Playable] music(M, length? : Length, sample_rate? : Int32, bpm? : Double) -> Audio raise RenderError
+
+pub fn player(sample_rate? : Int32, block_size? : Int32) -> @player.Player raise RenderError
 
 // Errors
-#derive(@debug.Debug)
-pub suberror FramesOutOfRange
-pub fn FramesOutOfRange::to_repr(Self) -> @debug.Repr
-
 #derive(Eq, @debug.Debug)
-pub suberror RenderError {
+pub suberror CaptureError {
+  InvalidLength(Length)
   Faulted(@player.FaultReason)
+  RejectedNotes(Int32)
+}
+pub fn CaptureError::message(Self) -> String
+
+pub suberror RecordingError {
+  MissingRecording
+  InvalidRecording(String)
+  TooManyFrames(Int32)
+}
+
+pub(all) suberror RenderError {
+  InvalidLength(Length)
+  TooLong
+  InvalidSampleRate(Int32)
+  InvalidBlockSize(Int32)
+  InvalidTempo(Double)
+  InvalidSource(@mini.SourceProblem)
+  InvalidMusic(@scheduler.FitError)
+  Setup(@player.SetupError)
+  Store(@dsp.StoreConfigError)
+  Sample(@scheduler.SampleError)
+  TimeOverflow
+  TransportExhausted
+  RejectedNotes(Int32)
 }
 pub fn RenderError::message(Self) -> String
+pub impl Show for RenderError
 
 // Types and methods
-pub struct Frames {
+pub struct Audio {
   // private fields
 }
-pub fn Frames::Frames(Int64) -> Self raise FramesOutOfRange
-pub fn Frames::count(Self) -> Int32
+pub fn Audio::frames(Self) -> Int32
+pub fn Audio::sample_rate(Self) -> Int32
+pub fn Audio::samples(Self) -> ArrayView[Float]
+pub fn Audio::wav(Self, format? : @wav.WavSampleFormat) -> Bytes raise @wav.WavError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Length {
+  Cycles(Int32)
+  Seconds(Double)
+  Frames(Int64)
+}
 
 // Type aliases
 

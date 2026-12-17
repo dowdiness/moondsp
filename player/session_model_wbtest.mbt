@@ -167,7 +167,7 @@ fn model_apply(
   }
   try {
     match command {
-      Start(next, source) => ignore(cue(next, source).start())
+      Start(next, source) => cue(next, source).start()
       Replace(next, source) => cue(next, source).replace()
       Play => player.play()
       Pause => player.pause()
@@ -259,7 +259,7 @@ test "accepted cuts partition onset ownership independently of block size" {
         p.observe_onsets(
           Some((at, onset) => actual.push((at, onset.pitch().to_int()))),
         )
-        ignore(tracked(p, "bpm(1000);note(\"60*\{old}\")").start())
+        tracked(p, "bpm(1000);note(\"60*\{old}\")").start()
         render_blocks(p, cut / size)
         tracked(p, "bpm(1000);note(\"67*\{next}\")").replace()
         render_blocks(p, (11520 - cut) / size)
@@ -277,7 +277,7 @@ test "carry precedes fresh onsets across paused supersession and drains only onc
   let seen : Array[(Int64, Int32)] = []
   p.observe_onsets(Some((at, onset) => seen.push((at, onset.pitch().to_int()))))
   // 16 * 11520/131 = 1407.023... rounds onto the cut at sample 1408.
-  ignore(tracked(p, "bpm(1000);note(\"60*131\").gain(sine)").start())
+  tracked(p, "bpm(1000);note(\"60*131\").gain(sine)").start()
   render_blocks(p, 11)
   assert_eq(seen.length(), 16)
   seen.clear()
@@ -298,7 +298,7 @@ test "live evaluation refusal preserves the old render and the same cue can rest
   let source = "bpm(1000);note(\"60*12\")" +
     Array::make(24, ".gain(sine)").join("")
   for player in [p, reference] {
-    ignore(tracked(player, source).start())
+    tracked(player, source).start()
     render_blocks(player, 90)
   }
   // 29 × 280 = 8120 onset reads fit alone. Two old routes at 48
@@ -313,7 +313,7 @@ test "live evaluation refusal preserves the old render and the same cue can rest
   )
   assert_eq(p.bpm(), 1000.0)
   assert_true(render_pcm_blocks(p, 20) == render_pcm_blocks(reference, 20))
-  ignore(cue.start())
+  cue.start()
   assert_eq(p.sample_position(), 0.0)
   assert_eq(p.bpm(), 120.0)
 }
@@ -344,10 +344,10 @@ test "prop: distinct releasing scores put a replacement one read either side of 
           Array::make(count, ".gain(saw)").join("") +
           ".release(2).fast(90)"
         let cue = tracked(p, text)
-        let m = cue.playback
+        let m = cue.selection.playback
         images.push(m)
         if i == 0 {
-          ignore(cue.start())
+          cue.start()
         } else {
           cue.replace()
         }
@@ -369,7 +369,7 @@ test "prop: distinct releasing scores put a replacement one read either side of 
       })
       let next = tracked(p, "bpm(120);stack(" + layers.join(",") + ")")
       if seed.3 {
-        ignore(next.start())
+        next.start()
         assert_position(p, 0)
       } else {
         let refused = try {
@@ -408,11 +408,11 @@ test "each voice pins only its own generation through release, replacement and s
       p,
       "bpm(1000);note(\"\{48+i}\").gain(\{gain}).release(10)",
     )
-    let m = score.playback
+    let m = score.selection.playback
     images.push(m)
     let cue = score
     if i == 0 {
-      ignore(cue.start())
+      cue.start()
     } else {
       cue.replace()
     }
@@ -433,10 +433,10 @@ test "a last fractional onset survives Ended and replacement but not restart" {
   let p = test_player()
   let source = "song(bpm(1000),section(\"a\",11/90,note(\"60*131\").gain(sine).release(10)),part(\"a1\",\"a\"))"
   let score = tracked(p, source)
-  let m = score.playback
+  let m = score.selection.playback
   let mut delivered = 0
   p.observe_onsets(Some((at, _) => if at == 1408L { delivered += 1 }))
-  ignore(score.start())
+  score.start()
   render_blocks(p, 11)
   assert_eq(p.state(), Ended)
   assert_eq(@scheduler.reader_count(m), 13)

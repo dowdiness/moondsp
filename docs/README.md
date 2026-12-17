@@ -6,6 +6,7 @@ Use this file as a router. Read the documents for the surface you are changing; 
 
 ## Start as a library consumer
 
+- [From a score to stereo audio](../render/README.mbt.md) — render Mini text or MoonBit values, encode WAV bytes, or capture a running player.
 - [Choose an API](../README.mbt.md#use-moondsp-as-a-library) — browser audio ownership, direct MoonBit rendering, or pattern authoring.
 - [Browser package quick start](../packages/browser/README.md#choose-an-api) — prefer `AudioPower` for owned realtime audio, `Patch` for connections without indices, and `update()` for named parameters and gates.
 - [MoonBit engine examples](../engine/README.mbt.md#mount-and-play-a-patch) — mount, render into a reusable buffer, mix, and close.

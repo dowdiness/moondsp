@@ -79,7 +79,11 @@ test "exports map player states, modes and errors to their codes" {
   assert_true(player_mode() is Some(Song))
   let longer = "song(section(\"a\",9,note(\"60\")),part(\"a1\",\"a\"))"
   assert_eq(submit_for_test(longer, restart=false), 2)
-  assert_eq(playback_host.last_error, "song layout changed; restart required")
+  // The JS controller translates decision 2 into a message. The audio
+  // host keeps playing the accepted song without a transport error.
+  assert_eq(player_state(), 2)
+  assert_true(player_mode() is Some(Song))
+  assert_eq(playback_host.last_error, "")
   assert_eq(submit_for_test("bpm(0); " + song), 1)
   assert_true(playback_host.last_error != "")
   assert_eq(player_bpm(), 120.0)

@@ -86,7 +86,7 @@ pub fn arena_words(Int32) -> FixedArray[Int32]
 
 pub fn begin_census(Arena) -> Unit
 
-pub fn begin_window(Performance) -> @transport.ClockStatus
+pub fn begin_window(Performance, up_to? : @transport.BlockFrames) -> @transport.ClockStatus
 
 pub fn bind_follower(Follower, ScoreQuery, Int32, FixedArray[@control.Control]) -> Unit
 
@@ -111,8 +111,6 @@ pub fn continue_selected(Arena, Performance) -> Unit
 pub fn control(ScoreQuery, Int32, BusReader, @control.Control) -> @value.ControlValue
 
 pub fn copy_bindings(ScoreQuery, Int32, FixedArray[Int64]) -> Int32
-
-pub fn copy_image(FixedArray[Int32], Int32, Program) -> Int32
 
 pub fn current(Performance) -> Program?
 
@@ -311,6 +309,8 @@ pub fn transfer(Follower, Follower) -> Unit
 pub fn view_words(FixedArray[Int32]) -> FixedArray[Int32]
 
 pub fn visits(BusReader) -> Int32
+
+pub fn write_score(FixedArray[Int32], Int32, Program, base? : Program) -> Unit
 
 // Errors
 

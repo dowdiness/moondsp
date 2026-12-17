@@ -315,75 +315,135 @@ pub fn Sounds::sampler(self : Sounds) -> VoicePatch {
 }
 
 ///|
-/// A scheduler with a voice pool for every drum and instrument and one for
-/// every sample, compiled from the already-parsed `sounds` bank against `ctx`.
+fn VoicePatch::pool(
+  self : VoicePatch,
+  ctx : @moondsp.DspContext,
+) -> @moondsp.VoicePool[@moondsp.Control] raise @moondsp.VoicePoolError {
+  @moondsp.VoicePool(
+    self.patch,
+    ctx,
+    max_voices=self.voices,
+    gate_key=@moondsp.Control::Gate,
+    mix=@moondsp.VoiceMixKeys(
+      gain=@moondsp.Control::Gain,
+      pan=@moondsp.Control::Pan,
+      reverb_send=@moondsp.Control::ReverbSend,
+      delay_send=@moondsp.Control::DelaySend,
+      duck=@moondsp.Control::Duck,
+    ),
+  )
+}
+
+///|
+/// Both schedulers use the same patches and mix controls. Only the compiled
+/// scheduler needs a flat array in the score compiler's pool order.
+priv struct Voices {
+  sampler : @moondsp.VoicePool[@moondsp.Control]
+  drums : Array[@moondsp.VoicePool[@moondsp.Control]]
+  instruments : Array[@moondsp.VoicePool[@moondsp.Control]]
+}
+
+///|
+fn Sounds::voices(
+  self : Sounds,
+  ctx : @moondsp.DspContext,
+) -> Voices raise SetupError {
+  let sampler = self.sampler.pool(ctx) catch {
+    error => raise InvalidSampler(error)
+  }
+  let drums = @sound.Drum::all().map(d => {
+    self.drum(d).pool(ctx) catch {
+      error => raise InvalidDrum(d, error)
+    }
+  })
+  let instruments = @sound.Instrument::all().map(i => {
+    self.instrument(i).pool(ctx) catch {
+      error => raise InvalidInstrument(i, error)
+    }
+  })
+  { sampler, drums, instruments, }
+}
+
+///|
+let default_tempo : @transport.Tempo = @transport.Tempo(@mini.DEFAULT_BPM) catch {
+  _ => abort("the default tempo is in range")
+}
+
+///|
 fn scheduler_with_sounds(
   ctx : @moondsp.DspContext,
   sounds : Sounds,
 ) -> (@scheduler.PatternScheduler, @moondsp.VoicePool[@moondsp.Control]) raise SetupError {
-  let mix = @moondsp.VoiceMixKeys(
-    gain=@moondsp.Control::Gain,
-    pan=@moondsp.Control::Pan,
-    reverb_send=@moondsp.Control::ReverbSend,
-    delay_send=@moondsp.Control::DelaySend,
-    duck=@moondsp.Control::Duck,
-  )
-  let sampler_vp = sounds.sampler()
-  let sampler = @moondsp.VoicePool(
-    sampler_vp.patch,
-    ctx,
-    max_voices=sampler_vp.voices,
-    gate_key=@moondsp.Control::Gate,
-    mix~,
-  ) catch {
-    error => raise InvalidSampler(error)
-  }
-  // This is the compiler's pool order. Material routes by the corresponding
-  // index, so playback never needs to reinterpret a Sound or call user code.
-  let pools = [sampler]
-  let mut bd_pool = 0
-  for d in @sound.Drum::all() {
-    let vp = sounds.drum(d)
-    if d is Bd {
-      bd_pool = pools.length()
-    }
-    pools.push(
-      @moondsp.VoicePool(
-        vp.patch,
-        ctx,
-        max_voices=vp.voices,
-        gate_key=@moondsp.Control::Gate,
-        mix~,
-      ) catch {
-        error => raise InvalidDrum(d, error)
-      },
-    )
-  }
-  for i in @sound.Instrument::all() {
-    let vp = sounds.instrument(i)
-    pools.push(
-      @moondsp.VoicePool(
-        vp.patch,
-        ctx,
-        max_voices=vp.voices,
-        gate_key=@moondsp.Control::Gate,
-        mix~,
-      ) catch {
-        error => raise InvalidInstrument(i, error)
-      },
-    )
-  }
-  let tempo = @transport.Tempo(@mini.DEFAULT_BPM) catch {
-    _ => abort("the default tempo is in range")
-  }
+  let { sampler, drums, instruments, } = sounds.voices(ctx)
   let scheduler = @scheduler.PatternScheduler::PatternScheduler(
     @port.key,
+    tempo=default_tempo,
+    ctx~,
+    pools=[sampler] + drums + instruments,
+    duck_trigger=1 + drum_index(Bd),
+  ) catch {
+    error => raise Scheduler(error)
+  }
+  (scheduler, sampler)
+}
+
+///|
+/// The store is the source of truth. A loader can report success after
+/// writing the wrong slot, or after forgetting to commit the waveform.
+fn ensure_waveform(
+  store : @moondsp.SampleStore,
+  sample : @sound.Sample,
+  load : ((@sound.Sample) -> Unit raise)?,
+) -> Unit raise SampleError {
+  let id = sample.number()
+  if store.has(id~) {
+    return
+  }
+  guard load is Some(load) else { raise Missing(sample) }
+  load(sample) catch {
+    reason => raise LoadFailed(sample, reason)
+  }
+  guard store.has(id~) else { raise NotInstalled(sample) }
+}
+
+///|
+/// Play MoonBit patterns and songs block by block with this sound bank.
+/// Samples come from the supplied context. The renderer mixes dry stereo
+/// and can write separate reverb and delay sends for the host.
+/// An offline host may supply a loader to resolve samples on demand. It
+/// runs only for a missing waveform, before a block is committed.
+pub fn Sounds::offline_renderer(
+  self : Sounds,
+  ctx : @moondsp.DspContext,
+  tempo~ : @transport.Tempo = default_tempo,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  load_sample? : (@sound.Sample) -> Unit raise,
+) -> @scheduler.OfflineRenderer raise SetupError {
+  let voices = self.voices(ctx)
+  let pools = @scheduler.VoicePools()
+  let sampler = pools.add(voices.sampler)
+  let drums = voices.drums.map(pool => pools.add(pool))
+  let instruments = voices.instruments.map(pool => pools.add(pool))
+  @scheduler.OfflineRenderer(
     tempo~,
     ctx~,
     pools~,
-    duck_trigger=bd_pool,
+    route=sound => {
+      match sound {
+        Hit(drum) => drums[drum_index(drum)]
+        Note(instrument, ..) => instruments[instrument_index(instrument)]
+        Play(_, ..) => sampler
+      }
+    },
+    require_sample=sample => {
+      let id = sample.number()
+      guard catalog.at(id) == Some(sample) else {
+        raise SampleError::ForeignCatalog(sample)
+      }
+      ensure_waveform(ctx.samples(), sample, load_sample)
+    },
+    duck_trigger=drums[drum_index(Bd)],
   ) catch {
-    _ => raise UnsupportedFormat
+    error => raise Scheduler(error)
   }
-  (scheduler, sampler)
 }

@@ -236,11 +236,11 @@ test "skipping leading silence preserves a fractional onset carried across a blo
     Accepted(accepted) => accepted.cue
     Refused(r) => fail(r.message())
   }
-  let baseline = @offline.render(cue, @offline.Frames(2048))
+  cue.start()
+  let baseline = @offline.capture(player, @offline.Frames(2048)).samples()
   assert_true(baseline[512:4096].iter().any(sample => sample != 0.0))
-  let (playback, start) = cue.start_skipping_leading_silence(
-    max_skip_frames=2048U,
-  )
+  let playback = cue.player
+  let start = cue.start_skipping_leading_silence(max_skip_frames=2048U)
   assert_eq(start, 128L)
   for block = start.to_int(); block < 2048; block = block + BLOCK {
     assert_true(playback.process() is None)

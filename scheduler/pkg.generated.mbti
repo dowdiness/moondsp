@@ -32,17 +32,19 @@ pub fn max_query_window_for(sample_rate~ : @transport.SampleRate, frames~ : @tra
 
 pub fn reader_count(ExecutableScore) -> Int32
 
+pub fn replacement(ExecutableScore, @port.Comparison) -> Replacement raise ReplaceError
+
 pub fn start(ExecutableScore) -> Unit
 
 pub fn start_skipping_leading_silence(ExecutableScore, max_skip_frames~ : UInt32) -> Int64 raise @transport.ClockExhausted
 
-pub fn switch_score(ExecutableScore, @port.Comparison) -> @port.Decision
-
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror FitError {
+  InvalidTempo(Double)
   InvalidLoopPeriod
   RepeatShorterThanBlock
+  RepeatShorterThanFrame
   SongEndOutOfRange
   EvaluationLimit
 }
@@ -56,10 +58,38 @@ pub(all) suberror OfflineEditError {
   ArrangementChanged
 }
 
+pub(all) suberror OfflineRenderError {
+  TimeOverflow
+  Sample(SampleError)
+}
+pub fn OfflineRenderError::message(Self) -> String
+
 pub(all) suberror ReplaceError {
   ArrangementChanged
   EvaluationLimit
 }
+
+#derive(@debug.Debug)
+pub(all) suberror SampleError {
+  ForeignCatalog(@sound.Sample)
+  Missing(@sound.Sample)
+  NotInstalled(@sound.Sample)
+  LoadFailed(@sound.Sample, Error)
+}
+pub fn SampleError::message(Self) -> String
+pub fn SampleError::sample(Self) -> @sound.Sample
+pub impl Show for SampleError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror SetupError {
+  UnsupportedSampleRate
+  UnsupportedBlockSize
+  InvalidDuckTrigger
+}
+pub fn SetupError::equal(Self, Self) -> Bool
+pub fn SetupError::message(Self) -> String
+pub fn SetupError::not_equal(Self, Self) -> Bool
+pub fn SetupError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror StepCompileError {
@@ -74,15 +104,6 @@ pub fn StepCompileError::equal(Self, Self) -> Bool
 pub fn StepCompileError::message(Self) -> String
 pub fn StepCompileError::not_equal(Self, Self) -> Bool
 pub fn StepCompileError::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) suberror UnsupportedFormat {
-  UnsupportedSampleRate
-  UnsupportedBlockSize
-}
-pub fn UnsupportedFormat::equal(Self, Self) -> Bool
-pub fn UnsupportedFormat::not_equal(Self, Self) -> Bool
-pub fn UnsupportedFormat::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 pub(all) enum ActiveVoiceEffect {
@@ -111,18 +132,19 @@ pub fn EndPosition::sample(Self) -> Int64
 pub struct ExecutableScore {
   // private fields
 }
-pub fn ExecutableScore::bpm(Self) -> Double
 pub fn ExecutableScore::capture_end(Self, EndPosition) -> Bool
 pub fn ExecutableScore::solo(Self, @port.Key, @identity.DefinitionId?, (Int32, Int64)?) -> Self?
+pub fn ExecutableScore::tempo(Self) -> @transport.Tempo
 pub fn ExecutableScore::with_tempo(Self, @transport.Tempo) -> Self raise FitError
 
 pub struct OfflineRenderer {
   // private fields
 }
-pub fn OfflineRenderer::OfflineRenderer(tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : VoicePools, route~ : (@sound.Sound) -> PoolId, duck_trigger? : PoolId) -> Self raise UnsupportedFormat
+pub fn OfflineRenderer::OfflineRenderer(tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : VoicePools, route~ : (@sound.Sound) -> PoolId, require_sample? : (@sound.Sample) -> Unit raise SampleError, duck_trigger? : PoolId) -> Self raise SetupError
 pub fn OfflineRenderer::active_note_count(Self) -> Int32
 pub fn OfflineRenderer::apply_pattern_voice_effect(Self, PatternVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus
 pub fn OfflineRenderer::apply_song_voice_effect(Self, SongVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus
+pub fn OfflineRenderer::begin_recording(Self, PlaybackSnapshot, tempo~ : @transport.Tempo) -> Unit raise FitError
 pub fn OfflineRenderer::bpm(Self) -> Double
 pub fn[M : Playable] OfflineRenderer::check_fits(Self, M, @transport.Tempo) -> Unit raise FitError
 pub fn OfflineRenderer::cycle_position(Self) -> Double
@@ -134,7 +156,7 @@ pub fn[M : Playable] OfflineRenderer::queue(Self, M) -> Unit raise FitError
 pub fn[M : Playable] OfflineRenderer::queue_pattern_edit(Self, M, PatternVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus raise FitError
 pub fn[M : Playable] OfflineRenderer::queue_song_edit(Self, M, SongVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus raise FitError
 pub fn OfflineRenderer::rejected_note_count(Self) -> Int32
-pub fn OfflineRenderer::render(Self, output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView) -> @transport.ClockStatus raise @pattern.QueryError
+pub fn OfflineRenderer::render(Self, output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView) -> @transport.ClockStatus raise OfflineRenderError
 pub fn[M : Playable] OfflineRenderer::replace(Self, M, tempo? : @transport.Tempo) -> Unit raise OfflineEditError
 pub fn OfflineRenderer::reset_transport(Self) -> Unit
 pub fn OfflineRenderer::sample_at(Self, @time.Rational) -> Int64 raise @transport.ClockExhausted
@@ -158,7 +180,7 @@ pub fn Onset::write_binding_serials(Self, Array[Double], Int32, Int32) -> Int32
 pub struct PatternScheduler {
   // private fields
 }
-pub fn PatternScheduler::PatternScheduler(@port.Key, tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : Array[@voice.VoicePool[@control.Control]], duck_trigger~ : Int32) -> Self raise UnsupportedFormat
+pub fn PatternScheduler::PatternScheduler(@port.Key, tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : Array[@voice.VoicePool[@control.Control]], duck_trigger~ : Int32) -> Self raise SetupError
 pub fn PatternScheduler::active_note_count(Self) -> Int32
 pub fn PatternScheduler::bpm(Self) -> Double
 pub fn PatternScheduler::cycle_position(Self) -> Double
@@ -187,16 +209,23 @@ pub fn PatternVoiceScope::to_repr(Self) -> @debug.Repr
 pub struct PlaybackSnapshot {
   // private fields
 }
-pub fn[M : Playable] PlaybackSnapshot::PlaybackSnapshot(M) -> Self raise FitError
+pub fn[M : Playable] PlaybackSnapshot::PlaybackSnapshot(M) -> Self
+pub fn PlaybackSnapshot::bpm(Self) -> Double?
 pub fn PlaybackSnapshot::finite_end(Self) -> @time.Rational?
 pub fn PlaybackSnapshot::is_song(Self) -> Bool
 pub fn PlaybackSnapshot::material_count(Self) -> Int32
 pub fn PlaybackSnapshot::query(Self, @pattern.TimeSpan) -> Array[@pattern.Event[@score.ScoreEvent]] raise @pattern.QueryError
+pub fn PlaybackSnapshot::song_duration(Self) -> @time.Rational?
 pub impl Playable for PlaybackSnapshot
 
 pub struct PoolId {
   // private fields
 }
+
+pub struct Replacement {
+  // private fields
+}
+pub fn Replacement::commit(Self) -> Bool
 
 pub struct RetuneBatch {
   // private fields
@@ -230,7 +259,6 @@ pub struct Stream {
 }
 pub fn Stream::Stream(@port.Key, PatternScheduler, (Int32) -> Int32) -> Self
 pub fn Stream::base(Self) -> Int32
-pub fn Stream::bpm(Self) -> Double
 pub fn Stream::capture_end(Self, EndPosition) -> Bool
 pub fn Stream::change_tempo(Self, @transport.Tempo, Bool) -> Bool
 pub fn Stream::grant(Self) -> Int32
@@ -240,6 +268,7 @@ pub fn Stream::pools(Self) -> Int32
 pub fn Stream::select(Self, Int32, Bool) -> @port.Publication
 pub fn Stream::setting(Self, Int32) -> Double
 pub fn Stream::song(Self) -> Bool
+pub fn Stream::tempo(Self) -> @transport.Tempo
 
 pub struct VoicePools {
   // private fields
@@ -252,5 +281,10 @@ pub fn VoicePools::add(Self, @voice.VoicePool[@control.Control]) -> PoolId
 // Traits
 trait Playable
 pub impl[O] Playable for @pattern.PatternSnapshot[@score.ScoreEvent, O]
-pub impl[O] Playable for @song.RepeatingSong[@pattern.PatternSnapshot[@score.ScoreEvent, O]]
-pub impl[O] Playable for @song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]]
+pub impl Playable for @score.Pattern
+pub impl[C : SongContent] Playable for @song.RepeatingSong[C]
+pub impl[C : SongContent] Playable for @song.Song[C]
+
+trait SongContent
+pub impl[O] SongContent for @pattern.PatternSnapshot[@score.ScoreEvent, O]
+pub impl SongContent for @score.Pattern

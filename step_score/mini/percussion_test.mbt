@@ -73,7 +73,7 @@ test "a slowed drum triggers only once across capture query partitions" {
   let shape = @step_score.GridShape(steps_per_cycle=2, cycles=2)
   let window = @pattern.QueryWindow::for_cycles(shape.cycles())
   let wide = @notation.capture_pattern(source, window)
-  let playback = @notation.parse_snapshot(source)
+  let playback = @notation.parse(source)
   let partitioned : Array[@time.Rational] = []
   for quarter in 0..<8 {
     let begin = quarter.to_int64()
@@ -81,7 +81,7 @@ test "a slowed drum triggers only once across capture query partitions" {
       @time.Rational(begin, 4L),
       @time.Rational(begin + 1L, 4L),
     )
-    for entry in playback.entries() {
+    for entry in playback.snapshot().entries() {
       entry.query_into(
         arc,
         onsets=arc,

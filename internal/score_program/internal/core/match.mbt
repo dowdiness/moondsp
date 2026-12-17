@@ -18,8 +18,7 @@ struct ScoreMatch {
 struct Predecessors(FixedArray[UInt16])
 
 ///|
-#cfg(target="js")
-pub fn copy_comparison(target : ArenaWords, result : ScoreMatch) -> Int32 {
+fn copy_comparison(target : ArenaWords, result : ScoreMatch) -> Int32 {
   match result.comparison {
     DifferentArrangement => -1
     SameSong => 0

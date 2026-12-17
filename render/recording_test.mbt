@@ -1,0 +1,228 @@
+///|
+test "a song cannot lose a note without reporting it, even on its last frame" {
+  let source = "song(section(\"a\",1,stack(s(\"bd\"),note(\"60\").lpf(30000))),part(\"1\",\"a\"))"
+  let song = @mini.parse_song(source)
+  for length in [Some(@render.Frames(95999L)), None, Some(Frames(96001L))] {
+    for text in [true, false] {
+      try {
+        if text {
+          @render.mini(source, length?)
+        } else {
+          @render.music(song, length?)
+        }
+      } catch {
+        RejectedNotes(1) => ()
+        err => raise err
+      } noraise {
+        _ => fail("the kick hid a refused note")
+      }
+    }
+  }
+  let audio = @render.mini("silence()")
+  assert_true(audio.samples().all(x => x == 0.0))
+}
+
+///|
+test "a recording reports every refused note within the requested length" {
+  let text = "note(\"C4 E4 G4\").lpf(30000)"
+  let phrase = @mini.parse(text)
+  for (frames, count) in [(32000L, 1), (32001L, 2), (96000L, 3)] {
+    let length = @render.Frames(frames)
+    for mini in [true, false] {
+      try {
+        if mini {
+          @render.mini(text, length~)
+        } else {
+          @render.music(phrase, length~)
+        }
+      } catch {
+        RejectedNotes(n) => assert_eq(n, count)
+        err => raise err
+      } noraise {
+        _ => fail("missing rejection")
+      }
+    }
+  }
+}
+
+///|
+test "playing only one occurrence retains the song's tempo" {
+  let verse = @song.section("verse", @score.note(60))
+  let song = @song.arrange([verse], bpm=60)
+  let isolated = song.solo(song.occurrences()[0].id()).unwrap()
+  assert_eq(isolated.bpm(), song.bpm())
+  let audio = @render.music(isolated)
+  assert_eq(audio.frames(), 192000)
+  assert_true(audio.samples() == @render.music(song).samples())
+}
+
+///|
+test "successive cycles end at the same samples as one continuous take" {
+  let text = "bpm(122); note(\"C4 E4 G4\").pan(tri).room(0.3)"
+  let p = @render.player()
+  let cue = p.compile(text)
+  cue.start()
+  let first = @render.capture(p, Cycles(1))
+  let second = @render.capture(p, Cycles(1))
+  let whole = @render.mini(text, length=Cycles(2))
+  assert_eq(whole.frames(), 188853)
+  assert_eq(first.frames() + second.frames(), whole.frames())
+  let cut = first.frames() * 2
+  assert_true(first.samples() == whole.samples()[:cut])
+  assert_true(second.samples() == whole.samples()[cut:])
+  assert_eq(p.sample_position(), whole.frames().to_double())
+}
+
+///|
+test "cycle cuts preserve an arbitrary starting phase near both sides of a downbeat" {
+  let p = @render.player(block_size=73)
+  let cue = p.compile("bpm(91); note(\"C4 G4\").pan(tri)")
+  for offset in [126593L, 126594L, 126595L] {
+    cue.start()
+    ignore(@render.capture(p, Frames(offset)))
+    let whole = @render.capture(p, Cycles(2))
+    cue.start()
+    ignore(@render.capture(p, Frames(offset)))
+    let first = @render.capture(p, Cycles(1))
+    let second = @render.capture(p, Cycles(1))
+    assert_eq(first.frames() + second.frames(), whole.frames())
+    let cut = first.frames() * 2
+    assert_true(first.samples() == whole.samples()[:cut])
+    assert_true(second.samples() == whole.samples()[cut:])
+  }
+}
+
+///|
+test "capture counts only notes refused in that take and the player retains the total" {
+  let p = @render.player()
+  let cue = p.compile(
+    "song(section(\"a\",1,note(\"60 62 64\").lpf(\"30000 1000 30000\")),part(\"p\",\"a\"))",
+  )
+  cue.start()
+  for segment in 0..<3 {
+    try @render.capture(p, Frames(32000)) catch {
+      RejectedNotes(1) => assert_true(segment != 1)
+      err => raise err
+    } noraise {
+      audio => {
+        assert_eq(segment, 1)
+        assert_true(audio.samples().any(v => v != 0.0))
+      }
+    }
+    assert_eq(p.sample_position(), (segment + 1).to_double() * 32000)
+  }
+  assert_true(p.state() is Ended)
+  assert_eq(p.rejected_notes(), 2)
+  ignore(@render.capture(p, Frames(128)))
+  assert_eq(p.rejected_notes(), 2)
+  cue.start()
+  assert_eq(p.rejected_notes(), 0)
+}
+
+///|
+test "only a completed musical take moves the fractional cut" {
+  let p = @render.player()
+  let cue = p.compile("bpm(122); s(\"bd\")")
+  cue.start()
+  assert_eq(@render.capture(p, Cycles(1)).frames(), 94427)
+  assert_eq(@render.capture(p, Cycles(0)).frames(), 0)
+  assert_eq(@render.capture(p, Frames(0)).frames(), 0)
+  assert_eq(@render.capture(p, Seconds(0)).frames(), 0)
+  try @render.capture(p, Cycles(-1)) catch {
+    InvalidLength(_) => ()
+    err => raise err
+  } noraise {
+    _ => fail("negative duration")
+  }
+  p.pause()
+  ignore(@render.capture(p, Frames(10)))
+  p.play()
+  assert_eq(@render.capture(p, Cycles(1)).frames(), 94426)
+  cue.start()
+  assert_eq(@render.capture(p, Cycles(1)).frames(), 94427)
+  assert_eq(p.process(up_to=17), None)
+  assert_eq(@render.capture(p, Cycles(1)).frames(), 94427)
+  ignore(@render.capture(p, Frames(1)))
+  assert_eq(@render.capture(p, Cycles(1)).frames(), 94427)
+}
+
+///|
+test "two boundaries at the same sample still consume musical time" {
+  // At 2 Hz and 1000 BPM ten cycles occupy just 4.8 frames.
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(2),
+    block_size=1,
+  )
+  let silent = @player.VoicePatch::build(voices=1, b => b.constant(0.0))
+  let sounds = @player.Sounds(drum=_ => silent, instrument=_ => silent, sampler=() =>
+    silent)
+  let p = @player.Player(ctx, sounds)
+  let cue = p.compile("bpm(1000); silence()")
+  cue.start()
+  let whole = @render.capture(p, Cycles(10))
+  cue.start()
+  let parts = Array::makei(10, _ => @render.capture(p, Cycles(1)).frames())
+  assert_eq(parts, [1, 0, 1, 0, 1, 0, 1, 0, 1, 0])
+  assert_eq(parts.fold(init=0, (a, b) => a + b), whole.frames())
+}
+
+///|
+test "a tempo edit applies to the ticks left to the next musical cut" {
+  let p = @render.player()
+  p.compile("bpm(122); s(\"bd\")").start()
+  let clock = @transport.Clock::at_start(@transport.Tempo(122), p.sample_rate())
+  for index, bpm in [122.0, 60, 151.625, 94, 300.25] {
+    let tempo = @transport.Tempo(bpm)
+    clock.set_tempo(tempo)
+    p.set_tempo(tempo)
+    let end_ = @transport.reachable(@time.Rational::from_int(index + 1)).unwrap()
+    let expected = clock.sample_at(end_)
+    let take = @render.capture(p, Cycles(1))
+    assert_eq(take.frames().to_int64(), expected - clock.sample())
+    assert_true(clock.advance(take.frames().reinterpret_as_uint()) is Completed)
+    assert_eq(p.sample_position(), expected.to_double())
+  }
+}
+
+///|
+#cfg(target="native")
+async test "a host error after the last block preserves the completed cut" {
+  let p = @render.player()
+  p.compile("bpm(122); s(\"bd\")").start()
+  try
+    @render.capture_with_blocks(p, Cycles(1), () => {
+      if p.sample_position() == 94427.0 {
+        raise Failure::Failure("host stopped")
+      }
+    })
+  catch {
+    Failure::Failure("host stopped") => ()
+    error => raise error
+  } noraise {
+    _ => fail("missing host error")
+  }
+  assert_eq(@render.capture(p, Cycles(1)).frames(), 94426)
+}
+
+///|
+#cfg(target="native")
+async test "block observation keeps the same cuts and reports the take's rejections" {
+  let p = @render.player()
+  p.compile("bpm(122); note(\"60\").lpf(30000)").start()
+  let mut calls = 0
+  try @render.capture_with_blocks(p, Cycles(1), () => calls += 1) catch {
+    @render.CaptureError::RejectedNotes(1) => ()
+    err => raise err
+  } noraise {
+    _ => fail("missing refusal")
+  }
+  assert_eq(calls, (94427 + 127) / 128)
+  assert_eq(p.sample_position(), 94427.0)
+  try @render.capture(p, Cycles(1)) catch {
+    RejectedNotes(1) => ()
+    err => raise err
+  } noraise {
+    _ => fail("missing refusal")
+  }
+  assert_eq(p.sample_position(), 188853.0)
+}

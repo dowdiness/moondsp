@@ -31,6 +31,18 @@ test "window peaks agree with direct overlap at cuts, between cuts and over seve
               }
             }
             expected = expected.max(work)
+            // Limit the take to the end of this window. Its first block
+            // may straddle several laps, with no later window at all.
+            let mut bounded = 0
+            arrangement_windows(
+              spans,
+              @time.Rational::from_int(1),
+              repeat,
+              @time.Rational(width.to_int64(), 4L),
+              last_start=@time.Rational(t.to_int64(), 8L),
+              counts => bounded = bounded.max(2 * counts[0] + 3 * counts[1]),
+            )
+            assert_eq(bounded, expected)
           }
           let mut actual = 0
           arrangement_windows(

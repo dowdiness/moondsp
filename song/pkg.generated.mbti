@@ -10,6 +10,9 @@ import {
 }
 
 // Values
+pub fn[C] arrange(Array[Section[C]], bpm? : Double) -> Song[C] raise SongBuildError
+
+pub fn[C] section(String, C, cycles? : Int32) -> Section[C] raise SectionBuildError
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -20,6 +23,7 @@ pub fn NegativeStart::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror SectionBuildError {
+  EmptyName
   NonPositiveLength
   EmptyLayers
   DuplicateLayer(String)
@@ -31,6 +35,7 @@ pub fn SectionBuildError::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) suberror SongBuildError {
   EmptySong
+  InvalidBpm
   DuplicateOccurrence(String)
   DurationOverflow
 }
@@ -60,7 +65,6 @@ pub fn[C] SectionLayer::id(Self[C]) -> @identity.SectionLayerId
 pub struct SectionOccurrence[C] {
   // private fields
 }
-pub fn[C] SectionOccurrence::alone(Self[C]) -> Song[C]
 pub fn[C] SectionOccurrence::checked_shift(Self[C], @time.Rational) -> Self[C]?
 pub fn[C] SectionOccurrence::end_(Self[C]) -> @time.Rational
 pub fn[C] SectionOccurrence::id(Self[C]) -> @identity.OccurrenceId
@@ -71,13 +75,16 @@ pub fn[C] SectionOccurrence::start(Self[C]) -> @time.Rational
 pub struct Song[C] {
   // private fields
 }
-pub fn[C] Song::Song(parts~ : Array[SongPart[C]]) -> Self[C] raise SongBuildError
+pub fn[C] Song::Song(parts~ : Array[SongPart[C]], bpm? : Double) -> Self[C] raise SongBuildError
+pub fn[C] Song::bpm(Self[C]) -> Double?
 pub fn[C] Song::duration(Self[C]) -> @time.Rational
 pub fn[O] Song::entries(Self[@pattern.PatternSnapshot[@score.ScoreEvent, O]]) -> Array[SongEntry[O]]
+pub fn[C, O] Song::entries_from(Self[C], (C) -> @pattern.PatternSnapshot[@score.ScoreEvent, O]) -> Array[SongEntry[O]]
 pub fn[C] Song::gap_spans(Self[C]) -> Array[@pattern.TimeSpan]
 pub fn[C, D] Song::map(Self[C], (C) -> D raise?) -> Self[D] raise?
 pub fn[C] Song::occurrences(Self[C]) -> ArrayView[SectionOccurrence[C]]
 pub fn[C] Song::repeat(Self[C]) -> RepeatingSong[C]
+pub fn[C] Song::solo(Self[C], @identity.OccurrenceId) -> Self[C]?
 
 pub struct SongEntry[O] {
   // private fields

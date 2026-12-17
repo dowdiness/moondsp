@@ -6,61 +6,43 @@ pub struct Player {
   priv catalog : &@sound.CatalogReader
   priv scheduler : @scheduler.PatternScheduler
   priv mark_samples : () -> Unit
+  priv load_sample : ((@sound.Sample) -> Unit raise)?
   priv context : @moondsp.DspContext
-  priv reverb : @moondsp.StereoReverb
-  priv delay : @moondsp.StereoDelay
-  priv dynamics : @moondsp.MasterDynamics
-  priv reverb_send : @moondsp.StereoBuffer
-  priv reverb_wet : @moondsp.StereoBuffer
-  priv delay_send : @moondsp.StereoBuffer
-  priv delay_wet : @moondsp.StereoBuffer
-  priv output : @moondsp.StereoBuffer
-  priv output_view : @moondsp.StereoView
+  priv bus : @master.Bus
   priv mut gain : Float
   priv mut session : Session
   priv end : @scheduler.EndPosition
   priv mut last_sanitized_count : Int32
+  priv mut output_frames : Int32
+  priv mut cut_ticks : Int64
 }
 
 ///|
 /// A player whose drums, instruments and samples sound as `sounds` says,
 /// rendering in `ctx`'s format and reading samples from its store. Raises
 /// which sound makes no voice pool, or that the scheduler cannot run that
-/// format.
+/// format. With a loader, start and replace are control-thread operations.
+/// Neither process nor transport ever calls the loader.
 pub fn Player::Player(
   ctx : @moondsp.DspContext,
   sounds : Sounds,
   catalog~ : &@sound.CatalogReader = @sound.Catalog::standard(),
+  load_sample? : (@sound.Sample) -> Unit raise,
 ) -> Player raise SetupError {
   let (scheduler, sampler_pool) = scheduler_with_sounds(ctx, sounds)
-  let size = ctx.block_size()
-  let output = @moondsp.StereoBuffer::filled(size)
-  let output_view = output.view(end=size)
   {
     catalog,
     scheduler,
     mark_samples: () => sampler_pool.mark_samples(),
+    load_sample,
     context: ctx,
-    reverb: @moondsp.StereoReverb::StereoReverb(ctx.sample_rate()) catch {
-      _ => abort("the default reverb, decay 2.4 s and damping 0.35, is valid")
-    },
-    delay: @moondsp.StereoDelay::StereoDelay(
-      ctx.sample_rate(),
-      bpm=@moondsp.Bpm::assume_valid(@mini.DEFAULT_BPM),
-    ) catch {
-      _ => abort("the default stereo delay is valid")
-    },
-    dynamics: @moondsp.MasterDynamics(ctx.sample_rate()),
-    reverb_send: @moondsp.StereoBuffer::filled(size),
-    reverb_wet: @moondsp.StereoBuffer::filled(size),
-    delay_send: @moondsp.StereoBuffer::filled(size),
-    delay_wet: @moondsp.StereoBuffer::filled(size),
-    output,
-    output_view,
-    gain: 0.5,
+    bus: @master.Bus(ctx, @moondsp.Bpm::assume_valid(@mini.DEFAULT_BPM)),
+    gain: @master.DEFAULT_GAIN,
     session: Empty,
     end: @scheduler.EndPosition(),
     last_sanitized_count: 0,
+    output_frames: ctx.block_size(),
+    cut_ticks: 0L,
   }
 }
 
@@ -72,6 +54,24 @@ pub fn Player::catalog(self : Player) -> @sound.Catalog {
 ///|
 pub fn Player::block_size(self : Player) -> Int32 {
   self.context.block_size()
+}
+
+///|
+/// The output rate of the playback clock.
+pub fn Player::sample_rate(self : Player) -> @transport.SampleRate {
+  self.scheduler.sample_rate()
+}
+
+///|
+pub impl @cuts.Cursor for Player with fn excess(self) {
+  self.cut_ticks
+}
+
+///|
+pub impl @cuts.Cursor for Player with fn commit(self, span) {
+  if self.session is Selected(phase=Playing | Ended, ..) {
+    self.cut_ticks = span.excess
+  }
 }
 
 ///|
@@ -106,7 +106,7 @@ priv enum Session {
 
 ///|
 priv enum Choice {
-  Local(mut score~ : Score, mut playback~ : @scheduler.ExecutableScore)
+  Local(mut selection~ : Selection)
   Shared(@scheduler.Stream)
 }
 
@@ -175,8 +175,7 @@ pub extend PlayState with @moonbitlang/core/debug.Debug::{to_repr}
 /// Why `Player(ctx, sounds)` refuses.
 #derive(Eq, Debug)
 pub suberror SetupError {
-  /// The scheduler cannot run the context's sample rate and block size.
-  UnsupportedFormat
+  Scheduler(@scheduler.SetupError)
   /// A drum's patch makes no voice pool for this context.
   InvalidDrum(@sound.Drum, @moondsp.VoicePoolError)
   /// An instrument's patch makes no voice pool for this context.
@@ -188,7 +187,7 @@ pub suberror SetupError {
 ///|
 pub fn SetupError::message(self : SetupError) -> String {
   match self {
-    UnsupportedFormat => "the player cannot run this sample rate and block size"
+    Scheduler(error) => error.message()
     InvalidDrum(drum, error) =>
       "the \{drum.name()} drum makes no voice pool: \{error}"
     InvalidInstrument(instrument, error) =>
@@ -198,7 +197,7 @@ pub fn SetupError::message(self : SetupError) -> String {
 }
 
 ///|
-pub using @scheduler {type FitError, type Onset}
+pub using @scheduler {type FitError, type Onset, type SampleError}
 
 ///|
 #derive(Eq, Debug)
@@ -217,9 +216,11 @@ pub fn AdmissionError::message(self : AdmissionError) -> String {
 }
 
 ///|
-#derive(Eq, Debug)
+#derive(Debug)
 pub suberror ReplaceError {
   RestartRequired
+  PlaybackChanged
+  Sample(SampleError)
   EvaluationLimit
   Faulted(FaultReason)
 }
@@ -228,6 +229,8 @@ pub suberror ReplaceError {
 pub fn ReplaceError::message(self : ReplaceError) -> String {
   match self {
     RestartRequired => "song layout changed; restart required"
+    PlaybackChanged => "playback changed while loading samples"
+    Sample(error) => error.message()
     EvaluationLimit =>
       "live voices and new score exceed the control evaluation budget"
     Faulted(reason) => reason.message()
@@ -238,13 +241,15 @@ pub fn ReplaceError::message(self : ReplaceError) -> String {
 #derive(Eq, Debug)
 pub suberror PlayError {
   NoSong
+  MissingSample(@sound.Sample)
   Faulted(FaultReason)
 }
 
 ///|
 pub fn PlayError::message(self : PlayError) -> String {
   match self {
-    NoSong => "no Current song; update source before Play"
+    NoSong => "start a cue before resuming playback"
+    MissingSample(sample) => SampleError::Missing(sample).message()
     Faulted(reason) => reason.message()
   }
 }
@@ -259,7 +264,7 @@ pub fn FaultReason::message(self : FaultReason) -> String {
 ///|
 fn Player::score(self : Player) -> Score? {
   match self.session {
-    Selected(choice=Local(score~, ..), ..) => Some(score)
+    Selected(choice=Local(selection~), ..) => Some(selection.score)
     _ => None
   }
 }
@@ -270,36 +275,77 @@ pub fn Player::query_window(self : Player) -> @pattern.QueryWindow {
 }
 
 ///|
+/// A projection and its waveforms always change together. The player keeps
+/// this value so the active session has no reference back to the player.
+#valtype
+priv struct Selection {
+  score : Score
+  playback : @scheduler.ExecutableScore
+  samples : ArrayView[@sound.Sample]
+}
+
+///|
 pub struct Cue {
-  priv player : Player
-  priv score : Score
-  priv playback : @scheduler.ExecutableScore
+  /// The player this cue controls, including after another cue takes over.
+  player : Player
+  priv selection : Selection
 }
 
 ///|
 pub fn Cue::score(self : Cue) -> Score {
-  self.score
+  self.selection.score
 }
 
 ///|
-#derive(Eq, Debug)
+#derive(Debug)
 pub suberror StartError {
   StartFaulted(FaultReason)
+  PlaybackChanged
+  Sample(SampleError)
 }
 
 ///|
 pub fn StartError::message(self : StartError) -> String {
-  let StartFaulted(reason) = self
-  reason.message()
+  match self {
+    StartFaulted(reason) => reason.message()
+    PlaybackChanged => "playback changed while loading samples"
+    Sample(error) => error.message()
+  }
 }
 
 ///|
-pub fn Cue::start(self : Cue) -> Player raise StartError {
+/// A host can populate or clear its store between compilation and play.
+/// The shared browser stream has its own asynchronous loading protocol.
+fn Player::missing_sample(
+  self : Player,
+  selection : Selection,
+) -> @sound.Sample? {
+  let store = self.context.samples()
+  for sample in selection.samples {
+    if !store.has(id=sample.number()) {
+      return Some(sample)
+    }
+  }
+  None
+}
+
+///|
+fn Cue::check_start(self : Cue) -> Unit raise StartError {
   if self.player.session is Fault(reason) {
     raise StartFaulted(reason)
   }
-  self.player.begin(self.score, self.playback)
-  self.player
+  let current = self.load_samples() catch { error => raise Sample(error) }
+  guard current else { raise PlaybackChanged }
+}
+
+///|
+/// Restart this cue on its player at sample zero and its authored tempo.
+/// If the loader changes playback, leave that change in place and raise
+/// `PlaybackChanged`.
+pub fn Cue::start(self : Cue) -> Unit raise StartError {
+  self.check_start()
+  self.player.begin(self.selection)
+  self.select(Playing)
 }
 
 ///|
@@ -309,35 +355,35 @@ pub fn Cue::start(self : Cue) -> Player raise StartError {
 pub fn Cue::start_skipping_leading_silence(
   self : Cue,
   max_skip_frames~ : UInt32,
-) -> (Player, Int64) raise StartError {
-  if self.player.session is Fault(reason) {
-    raise StartFaulted(reason)
-  }
+) -> Int64 raise StartError {
+  self.check_start()
   let skipped = @scheduler.start_skipping_leading_silence(
-    self.playback,
+    self.selection.playback,
     max_skip_frames~,
   ) catch {
     _ => raise StartFaulted(TransportExhausted)
   }
-  self.player.enter_playing(self.score, self.playback)
-  (self.player, skipped)
+  self.player.reset_mix(self.score())
+  self.select(Playing)
+  skipped
 }
 
 ///|
-fn Player::begin(
-  self : Player,
-  score : Score,
-  playback : @scheduler.ExecutableScore,
-) -> Unit {
-  @scheduler.start(playback)
-  self.enter_playing(score, playback)
+fn Player::begin(self : Player, selection : Selection) -> Unit {
+  @scheduler.start(selection.playback)
+  self.reset_mix(selection.score)
 }
 
 ///|
-fn Player::apply_delay_config(
-  self : Player,
-  config : @mini.DelayConfig,
+/// Both the player and the recorder apply the authored mix at the
+/// effective tempo of this performance.
+#internal(offline_rendering)
+pub fn apply_mix(
+  bus : @master.Bus,
+  score : @mini.ScoreInfo,
+  tempo : @transport.Tempo,
 ) -> Unit {
+  let config = score.delay()
   let delay_config = @moondsp.StereoDelayConfig(
     left_beats=config.left_beats(),
     right_beats=config.right_beats(),
@@ -347,17 +393,8 @@ fn Player::apply_delay_config(
     _ =>
       abort("mini DelayConfig invariant guarantees a valid StereoDelayConfig")
   }
-  self.delay.configure(
-    delay_config,
-    bpm=@moondsp.Bpm::assume_valid(self.scheduler.bpm()),
-  )
-}
-
-///|
-fn Player::apply_master_config(
-  self : Player,
-  config : @mini.MasterConfig,
-) -> Unit {
+  bus.delay.configure(delay_config, bpm=@moondsp.Bpm::assume_valid(tempo.bpm()))
+  let config = score.master()
   let dynamics_config = @moondsp.MasterDynamicsConfig::glue(
     drive=config.drive(),
     compression=config.compression(),
@@ -367,23 +404,18 @@ fn Player::apply_master_config(
         "mini MasterConfig invariant guarantees a valid MasterDynamicsConfig",
       )
   }
-  self.dynamics.configure(dynamics_config)
+  bus.dynamics.configure(dynamics_config)
 }
 
 ///|
-fn Player::select(
-  self : Player,
-  score : Score,
-  playback : @scheduler.ExecutableScore,
-  phase : Phase,
-) -> Unit {
-  match self.session {
-    Empty => self.session = Selected(choice=Local(score~, playback~), phase~)
-    Selected(choice=Local(..) as current, ..) as selected => {
-      current.score = score
-      current.playback = playback
-      selected.phase = phase
-    }
+/// A cue starts a new local selection. The host can make another selection
+/// during a load, so the session itself identifies the command's base.
+/// Transport commands keep their existing session and only update its phase.
+fn Cue::select(self : Cue, phase : Phase) -> Unit {
+  let player = self.player
+  match player.session {
+    Empty | Selected(choice=Local(..), ..) =>
+      player.session = Selected(choice=Local(selection=self.selection), phase~)
     Selected(choice=Shared(_), ..) =>
       abort("a shared player cannot accept local cues")
     Fault(_) => abort("faulted player cannot select a score")
@@ -391,22 +423,10 @@ fn Player::select(
 }
 
 ///|
-fn Player::reset_effects(self : Player) -> Unit {
-  self.reverb.reset()
-  self.delay.reset()
-  self.dynamics.reset()
-}
-
-///|
-fn Player::enter_playing(
-  self : Player,
-  score : Score,
-  playback : @scheduler.ExecutableScore,
-) -> Unit {
-  self.reset_effects()
-  self.apply_delay_config(score.delay())
-  self.apply_master_config(score.master())
-  self.select(score, playback, Playing)
+fn Player::reset_mix(self : Player, score : Score) -> Unit {
+  self.cut_ticks = 0L
+  self.bus.reset()
+  apply_mix(self.bus, score.info, self.scheduler.tempo())
 }
 
 ///|
@@ -414,25 +434,34 @@ fn Player::enter_playing(
 /// performance. Playing and Paused continue with it; a song arranged
 /// differently (another set of occurrences, starts, lengths or repetition, or
 /// a switch between pattern and song) raises `RestartRequired`. Empty and
-/// Ready become Ready; Ended keeps its position, and the next `play` starts
-/// this cue.
+/// Ready become Ready. Ended keeps its position, and the next `play` starts
+/// this cue. The player checks the layout and evaluation limits before
+/// requesting waveforms. A loader that changes the performance cancels
+/// the replacement with `PlaybackChanged`.
 pub fn Cue::replace(self : Cue) -> Unit raise ReplaceError {
   let player = self.player
-  let score = self.score
   let phase = match player.session {
     Empty => Phase::Ready
     Selected(phase~, ..) => phase
     Fault(reason) => raise Faulted(reason)
   }
-  if phase.continues_on_replace() {
-    @local.replace(self.playback) catch {
-      ArrangementChanged => raise RestartRequired
-      EvaluationLimit => raise ReplaceError::EvaluationLimit
-    }
-    player.apply_delay_config(score.delay())
-    player.apply_master_config(score.master())
+  let change = if phase.continues_on_replace() {
+    Some(
+      @local.replacement(self.selection.playback) catch {
+        ArrangementChanged => raise RestartRequired
+        EvaluationLimit => raise ReplaceError::EvaluationLimit
+      },
+    )
+  } else {
+    None
   }
-  player.select(score, self.playback, phase)
+  let current = self.load_samples() catch { error => raise Sample(error) }
+  guard current else { raise PlaybackChanged }
+  if change is Some(change) {
+    guard change.commit() else { raise PlaybackChanged }
+    apply_mix(player.bus, self.score().info, player.scheduler.tempo())
+  }
+  self.select(phase)
 }
 
 ///|
@@ -459,9 +488,15 @@ pub fn Player::transport(self : Player, playing~ : Bool) -> PlayError? {
       if run.phase is Playing {
         run.phase = Paused
       }
+    Selected(choice=Local(selection~), phase=Paused | Ready | Ended) if self.missing_sample(
+        selection,
+      )
+      is Some(sample) => return Some(MissingSample(sample))
     Selected(phase=Playing | Paused, ..) as run => run.phase = Playing
-    Selected(choice=Local(score~, playback~), phase=Ready | Ended) =>
-      self.begin(score, playback)
+    Selected(choice=Local(selection~), phase=Ready | Ended) as run => {
+      self.begin(selection)
+      run.phase = Playing
+    }
     Selected(choice=Shared(stream), phase=Ready | Ended) as run => {
       self.install(stream, restart=true)
       run.phase = Playing
@@ -471,27 +506,40 @@ pub fn Player::transport(self : Player, playing~ : Bool) -> PlayError? {
 }
 
 ///|
-/// Render the next block into the player's output. Empty, Ready and Paused
+/// Render up to one block. A smaller positive limit advances by just that
+/// many frames. A nonpositive limit returns an empty view and leaves the
+/// clock untouched. Empty, Ready and Paused
 /// render silence without advancing. A Playing
 /// finite song becomes Ended at its end; Ended keeps rendering its tails. A
 /// transport range failure silences the block, kills every voice and
 /// leaves the player in Fault. `None` is the rendered block.
-pub fn Player::process(self : Player) -> FaultReason? {
-  let size = self.context.block_size()
-  let left = self.output.left()
-  let right = self.output.right()
-  self.output.fill(0.0)
+pub fn Player::process(
+  self : Player,
+  up_to~ : Int32 = self.block_size(),
+) -> FaultReason? {
+  let size = up_to.min(self.block_size()).max(0)
+  self.output_frames = size
   self.last_sanitized_count = 0
   match self.session {
-    Empty | Selected(phase=Ready | Paused, ..) => return None
-    Fault(reason) => return Some(reason)
+    Empty | Selected(phase=Ready | Paused, ..) => {
+      self.bus.output.fill(0.0)
+      return None
+    }
+    Fault(reason) => {
+      self.bus.output.fill(0.0)
+      return Some(reason)
+    }
     Selected(phase=Playing | Ended, ..) => ()
   }
+  guard size > 0 else { return None }
+  // A manual read breaks the sequence of musical cuts. A completed
+  // recording installs its new endpoint after its last block.
+  self.cut_ticks = 0L
   match
     self.scheduler.process(
-      output=self.output.mut_view(end=size),
-      reverb_send=self.reverb_send.mut_view(end=size),
-      delay_send=self.delay_send.mut_view(end=size),
+      output=self.bus.output.mut_view(end=size),
+      reverb_send=self.bus.reverb_send.mut_view(end=size),
+      delay_send=self.bus.delay_send.mut_view(end=size),
     ) {
     Completed => ()
     Exhausted => {
@@ -499,36 +547,11 @@ pub fn Player::process(self : Player) -> FaultReason? {
       return Some(TransportExhausted)
     }
   }
-  self.reverb.process(
-    input=self.reverb_send.view(end=size),
-    output=self.reverb_wet.mut_view(end=size),
-  )
-  self.delay.process(
-    input=self.delay_send.view(end=size),
-    output=self.delay_wet.mut_view(end=size),
-  )
-  let gain = self.gain
-  let reverb_left = self.reverb_wet.left()
-  let reverb_right = self.reverb_wet.right()
-  let delay_left = self.delay_wet.left()
-  let delay_right = self.delay_wet.right()
-  for i in 0..<size {
-    left.set(i, (left.get(i) + reverb_left.get(i) + delay_left.get(i)) * gain)
-    right.set(
-      i,
-      (right.get(i) + reverb_right.get(i) + delay_right.get(i)) * gain,
-    )
-  }
-  let pre_sanitized = @moondsp.sanitize_buffer(left.mut_view(end=size)) +
-    @moondsp.sanitize_buffer(right.mut_view(end=size))
-  self.dynamics.process_in_place(self.output.mut_view(end=size))
   self.last_sanitized_count = self.scheduler.last_sanitized_count() +
-    pre_sanitized +
-    @moondsp.sanitize_buffer(left.mut_view(end=size)) +
-    @moondsp.sanitize_buffer(right.mut_view(end=size))
+    self.bus.finish(self.gain, frames=size)
   if self.session is (Selected(phase=Playing, ..) as run) {
     let ended = match run.choice {
-      Local(playback~, ..) => playback.capture_end(self.end)
+      Local(selection~) => selection.playback.capture_end(self.end)
       Shared(stream) => stream.capture_end(self.end)
     }
     if ended {
@@ -547,11 +570,14 @@ pub fn Player::last_sanitized_count(self : Player) -> Int32 {
 }
 
 ///|
-
-///|
 /// Read-only view of the most recently processed stereo block.
 pub fn Player::output(self : Player) -> @moondsp.StereoView {
-  self.output_view
+  let block = self.bus.output_view
+  if self.output_frames == block.length() {
+    block
+  } else {
+    block.view(end=self.output_frames)
+  }
 }
 
 ///|
@@ -564,17 +590,17 @@ pub fn Player::set_tempo(
   match self.session {
     Empty | Fault(_) => {
       self.scheduler.set_tempo(tempo)
-      self.delay.set_bpm(@moondsp.Bpm::assume_valid(tempo.bpm()))
+      self.bus.delay.set_bpm(@moondsp.Bpm::assume_valid(tempo.bpm()))
     }
     Selected(choice~, phase~) => {
       let active = phase is (Playing | Paused)
       match choice {
         Local(..) as current => {
-          let next = current.playback.with_tempo(tempo)
+          let next = current.selection.playback.with_tempo(tempo)
           if active {
             self.scheduler.set_tempo(tempo)
           }
-          current.playback = next
+          current.selection = { ..current.selection, playback: next, }
         }
         Shared(stream) => {
           guard stream.change_tempo(tempo, active) else {
@@ -583,7 +609,7 @@ pub fn Player::set_tempo(
         }
       }
       if active {
-        self.delay.set_bpm(@moondsp.Bpm::assume_valid(tempo.bpm()))
+        self.bus.delay.set_bpm(@moondsp.Bpm::assume_valid(tempo.bpm()))
       }
     }
   }
@@ -621,12 +647,17 @@ pub fn Player::mode(self : Player) -> ScoreKind? {
 
 ///|
 /// The accepted score's tempo, or the scheduler's when there is none.
-pub fn Player::bpm(self : Player) -> Double {
+pub fn Player::tempo(self : Player) -> @transport.Tempo {
   match self.session {
-    Selected(choice=Local(playback~, ..), ..) => playback.bpm()
-    Selected(choice=Shared(stream), ..) => stream.bpm()
-    Empty | Fault(_) => self.scheduler.bpm()
+    Selected(choice=Local(selection~), ..) => selection.playback.tempo()
+    Selected(choice=Shared(stream), ..) => stream.tempo()
+    Empty | Fault(_) => self.scheduler.tempo()
   }
+}
+
+///|
+pub fn Player::bpm(self : Player) -> Double {
+  self.tempo().bpm()
 }
 
 ///|
@@ -655,14 +686,10 @@ pub fn Player::sample_position(self : Player) -> Double {
 }
 
 ///|
-/// Notes dropped during this Play because an onset value lies outside its
-/// domain or the sound routes to a pool the scheduler does not play, while
-/// Playing or Paused.
+/// Notes refused by the voices since this performance began. Finishing
+/// the song keeps the count. Starting a new performance resets it.
 pub fn Player::rejected_notes(self : Player) -> Int32 {
-  match self.session {
-    Selected(phase=Playing | Paused, ..) => self.scheduler.rejected_note_count()
-    _ => 0
-  }
+  self.scheduler.rejected_note_count()
 }
 
 ///|

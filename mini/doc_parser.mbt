@@ -863,7 +863,10 @@ fn parse_doc_with_layers(
   p.parse_bindings()
   let root = p.resolve_layers()
   let builder = MiniDocBuilder()
-  builder.build_expressions(p.expressions, Pattern(root))
+  builder.build_expressions(
+    p.expressions,
+    reachable_expressions(p.expressions, Pattern(root)),
+  )
   (builder.expression_docs[root.0], builder.layers, p.construction)
 }
 
@@ -883,7 +886,6 @@ fn Parser::resolve_layers(self : Parser) -> ExprId raise SourceProblem {
       }
     }
     let root = self.resolve_material()
-    self.record_layer_references(root)
     roots.push(root)
     let saw_newline = self.skip_whitespace_saw_newline()
     if self.at_end() {
@@ -914,20 +916,6 @@ pub fn parse_doc(
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> ScoreDoc raise SourceProblem {
   parse_doc_with_layers(input, catalog).0
-}
-
-///|
-/// Parse a mini-notation string into a lowered pattern snapshot.
-pub fn parse_snapshot(
-  input : String,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
-) -> @pattern.PatternSnapshot[@score.ScoreEvent, Unit] raise SourceProblem {
-  let (doc, layers, construction) = parse_doc_with_layers(input, catalog)
-  check_doc_lowerable(doc, layers)
-  construction.require_lowerable()
-  doc.lower() catch {
-    error => raise lowering(error)
-  }
 }
 
 ///|

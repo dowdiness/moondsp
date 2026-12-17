@@ -2,6 +2,10 @@
 
 `mini` turns short text programs into moondsp patterns and songs.
 
+For a recording, [`@render.mini(text)`](../render/README.mbt.md) plays
+the whole score. To edit a running performance, use
+[`player.compile(text)`](../player/README.mbt.md).
+
 ```text
 s("bd hh sd hh").fast(2)
 ```
@@ -43,26 +47,25 @@ surface:
 
 | Category | Types / Functions | Key operations |
 |---|---|---|
-| **Text Parsing** | `parse`, `parse_song` | Parse string into `Pat[ScoreEvent]` or `ParsedSong[PatternSnapshot[ScoreEvent, Unit]]` |
-| **Documents** | `parse_doc`, `parse_snapshot` | Parse deterministic graph documents or general snapshots without cross-draft source continuity |
+| **Text Parsing** | `parse`, `parse_song` | Parse text into a `@score.Pattern` or a `@song.Song[@score.Pattern]` |
+| **Documents** | `parse_doc` | Parse a document for structural editing |
 | **Live Authoring** | `Draft`, `DraftVersion`, `EditTransaction`, `TextEdit` | `Draft(...)`, `state`, `edit`, `reset`, `prepare_playback`, `check_playback_within`, `locate_origin` |
-| **Frozen Playback Input** | `PlaybackInput`, `ScoreInfo`, `CompiledMaterial` | `PlaybackInput::text`, `lower`, `encode_wire`, `decode_wire`; a tracked pattern or song |
+| **Frozen Playback Input** | `PlaybackInput`, `ScoreInfo`, `CompiledMaterial[O]` | `PlaybackInput::text`, `lower`, `encode_wire`, `decode_wire`; a tracked pattern or song |
 | **Programmatic Doc Building** | `MiniDocBuilder` | `MiniDocBuilder`, `sound_atom`, `note_atom`, `sequence`, `fast`, `degrade`, `control`, `every`, `jux` |
-| **Song & Utilities** | `ParsedSong[C]` | `ParsedSong::song`, `ParsedSong::bpm` |
+| **Song & Utilities** | `@song.Song[C]` | `bpm`, `duration`, `occurrences`, `repeat` |
 
 ## Choose an entry point
 
 The parsers share the source language and document representation.
 `parse` and `parse_song` lower material for MoonBit queries. `Draft`
-adds stable source identities. When playing the music, pass the frozen
-input to the destination player for compilation.
+adds stable source identities. Pass the draft's frozen input to
+`player.compile` when the host needs those identities across edits.
 
 | Function | Use it when you need |
 |---|---|
-| `parse` | The lowered `Pat[ScoreEvent]` of `parse_snapshot` |
+| `parse` | A playable, composable `@score.Pattern` that retains its changing controls |
 | `parse_song` | A `Song` layout plus its authored BPM metadata |
 | `parse_doc` | A general graph document |
-| `parse_snapshot` | A parsed and lowered document snapshot |
 | `Draft` | Causal atom/reference identities across valid and invalid edits, frozen playback input, and current source locations |
 
 ## Parse a pattern
@@ -72,12 +75,8 @@ input to the destination player for compilation.
 ```mbt check
 ///|
 test "parse a layered mini pattern" {
-  let pat = @mini.parse("s(\"bd sd\") + note(\"C4 E4\")")
-  let cycle = @pattern.TimeSpan(
-    @time.Rational::from_int(0),
-    @time.Rational::from_int(1),
-  )
-  let events = pat.query(cycle)
+  let music = @mini.parse("s(\"bd sd\") + note(\"C4 E4\")")
+  let events = music.events()
 
   assert_eq(events.length(), 4)
   assert_true(drum_of(events[0].value) == Some("bd"))
@@ -86,6 +85,12 @@ test "parse a layered mini pattern" {
   assert_true(pitch_of(events[3].value) == Some(64.0))
 }
 ```
+
+Pass `music` directly to `@render.music` or `renderer.play`.
+`music.events()` gives you the notes and drums in the first cycle.
+Use `music.events(during=span)` to choose a different interval. To
+inspect the control signals that keep changing while a note sounds,
+use `music.snapshot().query(span)`.
 
 Inside quoted notation, spaces make a sequence, commas play items together,
 and square brackets subdivide a step. The expression language adds named
@@ -141,7 +146,8 @@ witnesses. Later edits leave that input intact.
 The successful result describes the tempo, loop or song layout, part outline,
 warnings, solo targets and effects. A song's identities follow its declared
 part IDs and section names (ADR-0032). `PlaybackInput::lower()` produces
-`CompiledMaterial` for inspecting a tracked pattern or song.
+`CompiledMaterial[@pattern.EventOrigin]` for inspecting a tracked pattern
+or song. Recording a score uses the same lowering with `Unit` origins.
 
 [`Player::compile(input)`](../player/README.mbt.md) binds the score to the player's sample rate, block
 window, catalog and voice patches. It returns a `Cue` or raises
@@ -210,12 +216,14 @@ test "parse song layout and tempo" {
   )
 
   assert_true(parsed.bpm() == Some(96.0))
-  assert_true(parsed.song().duration() == @time.Rational::from_int(4))
+  assert_true(parsed.duration() == @time.Rational::from_int(4))
 }
 ```
 
 A song contains named `section` definitions and ordered `part` placements.
-Select Song mode in the browser editor before playing one.
+Write `bpm(96);` before the song or `bpm(96)` inside it. Either form
+travels with the `Song` through `map`, `repeat` and `@render.music(song)`.
+Use `@render.mini(text)` to include a top-level delay or master declaration.
 
 ## Live-editing documents
 

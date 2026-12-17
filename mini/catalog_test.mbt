@@ -8,6 +8,22 @@ fn rain_catalog(root~ : Double = 53.0) -> @sound.Catalog raise {
 }
 
 ///|
+test "sample requirements follow only the played definitions and reuse shared samples" {
+  let source =
+    #|let unused = s("piano_c4");
+    #|let phrase = s("bd ping rain_1 ping") + note("C4 E4").s("rain_1 mbira_e3");
+    #|song(section("a",1,phrase),part("a1","a"),part("a2","a"))
+  let window = @pattern.QueryWindow::from_span(@time.Rational::from_int(1)).unwrap()
+  let draft = @mini.Draft(source, catalog=rain_catalog())
+  guard draft.check_playback_within(window) is Ok(info) else {
+    fail("the score should be playable")
+  }
+  assert_eq(info.samples().map(sample => sample.name()), [
+    "ping", "rain_1", "mbira_e3",
+  ])
+}
+
+///|
 test "an explicit empty catalog never searches the factory bank" {
   let catalog = @sound.Catalog::empty()
   assert_true(@mini.vocabulary(catalog~).samples.is_empty())
@@ -23,11 +39,11 @@ test "project samples mix with built-in sounds and follow note pitches" {
   let hits = "s(\"bd rain_1 ping\")"
   let notes = "note(\"C4 E4 G4\").s(\"bass rain_1 ping\")"
   inspect(
-    sound_names(query_one_cycle(@mini.parse(hits, catalog~))),
+    sound_names(@mini.parse(hits, catalog~).events()),
     content="bd rain_1:53 ping:69",
   )
   inspect(
-    sound_names(query_one_cycle(@mini.parse(notes, catalog~))),
+    sound_names(@mini.parse(notes, catalog~).events()),
     content="bass:60 rain_1:64 ping:67",
   )
   assert_true(
@@ -105,7 +121,7 @@ test "song bindings and section notation share the text input catalog" {
   for input in [@mini.PlaybackInput::text(text, catalog~), decoded] {
     guard input.lower() is Song(song, _) else { fail("expected a song") }
     inspect(
-      sound_names(song_events(song, cycle_span(0, 1))),
+      sound_names(snapshot_song_events(song, cycle_span(0, 1))),
       content="rain_1:53 rain_1:69",
     )
   }
@@ -148,5 +164,36 @@ test "sample root accepts exactly one MIDI pitch in range" {
       "", "~", "C10", "-1", "127.1", "C4 D4", "C4*2", "[60]", "60x", "NaN",
     ] {
     assert_eq(@mini.sample_root(text), None, msg=text)
+  }
+}
+
+///|
+test "waveform requirements agree with attacks over two complete cycles" {
+  // All clocks in this table repeat within two cycles. An event carried
+  // into the next cycle is a continuation, with no new sample choice.
+  let arc = cycle_span(0, 2)
+  let window = @pattern.QueryWindow::from_span(@time.Rational(1, 128)).unwrap()
+  for notes in ["C4", "~ E4", "C4 E4", "C4(3,8)"] {
+    for change in ["", ".fast(2)", ".iter(2)", ".slow(2).every(2,rev())"] {
+      for choices in ["ping ~", "ping piano_c4", "[ping burst]/2", "bass(4,4)"] {
+        let source = "let a = note(\"\{notes}\").s(\"burst\"); a\{change}.s(\"\{choices}\")"
+        guard @mini.Draft(source).check_playback_within(window) is Ok(info) else {
+          fail("could not check \{source}")
+        }
+        let expected : Set[String] = Set([])
+        for event in @mini.parse(source).events(during=arc) {
+          if event.whole is Some(whole) &&
+            event.part.contains(whole.begin) &&
+            event.value.sound is Play(sample, ..) {
+            expected.insert(sample.name())
+          }
+        }
+        let samples = info.samples()
+        assert_eq(samples.length(), expected.length(), msg=source)
+        for sample in samples {
+          assert_true(expected.contains(sample.name()), msg=source)
+        }
+      }
+    }
   }
 }

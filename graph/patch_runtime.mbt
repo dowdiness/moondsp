@@ -269,7 +269,8 @@ pub fn[K] PatchRuntime::rendered_channels(self : PatchRuntime[K]) -> Channels {
 ///
 /// Two-stage check:
 /// 1. All ADSR nodes must be in Idle stage (envelope has finished)
-/// 2. The last output buffer must be silent (all samples below threshold)
+/// 2. Both channels have stayed within 0.0001 of silence for a full
+///    configured block, even when rendered in shorter pieces.
 ///
 /// Returns `false` while a hot-swap is queued or crossfading.
 pub fn[K] PatchRuntime::has_finished(self : PatchRuntime[K]) -> Bool {

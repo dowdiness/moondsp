@@ -73,12 +73,13 @@ pub struct PlaybackSnapshot {
 
 ///|
 priv enum Arrangement {
-  Loops(Array[LoopEntry])
+  Pattern(Array[Layer])
   Song(SongMaterial)
 }
 
 ///|
 priv struct SongMaterial {
+  bpm : Double?
   occurrences : Array[OccurrenceSpan]
   ending : SongEnding
   entries : Array[OccurrenceEntry]
@@ -100,20 +101,22 @@ priv struct OccurrenceSpan {
 
 ///|
 pub fn[O] PlaybackSnapshot::pattern(
-  pattern : @pattern.LoopingPattern[@score.ScoreEvent, O],
+  pattern : @pattern.PatternSnapshot[@score.ScoreEvent, O],
 ) -> PlaybackSnapshot {
-  { arrangement: Loops(loop_entries(pattern)), }
+  { arrangement: Pattern(pattern_layers(pattern)), }
 }
 
 ///|
-/// A song that ends after its last occurrence, or repeats without resetting
-/// the transport when `repeat` is true.
-pub fn[O] PlaybackSnapshot::song(
-  song : @song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]],
+/// A song that plays through the end of the arrangement, including silent
+/// gaps, or repeats without resetting the transport when `repeat` is true.
+pub fn[C, O] PlaybackSnapshot::song(
+  song : @song.Song[C],
+  from~ : (C) -> @pattern.PatternSnapshot[@score.ScoreEvent, O],
   repeat~ : Bool = false,
 ) -> PlaybackSnapshot {
   {
     arrangement: Song({
+      bpm: song.bpm(),
       occurrences: song
       .occurrences()
       .map(occurrence => {
@@ -126,8 +129,17 @@ pub fn[O] PlaybackSnapshot::song(
       } else {
         Ends(song.duration())
       },
-      entries: occurrence_entries(song),
+      entries: occurrence_entries(song.entries_from(from)),
     }),
+  }
+}
+
+///|
+/// Check the period bound only when the caller asks for continuous playback.
+pub fn PlaybackSnapshot::can_loop_layers(self : PlaybackSnapshot) -> Bool {
+  match self.arrangement {
+    Pattern(layers) => layers.all(layer => layer.body.has_bounded_period())
+    Song(_) => true
   }
 }
 
@@ -138,11 +150,30 @@ pub fn PlaybackSnapshot::is_song(self : PlaybackSnapshot) -> Bool {
 }
 
 ///|
+pub fn PlaybackSnapshot::bpm(self : PlaybackSnapshot) -> Double? {
+  match self.arrangement {
+    Pattern(_) => None
+    Song(song) => song.bpm
+  }
+}
+
+///|
 /// How long one repetition lasts, for a song that repeats.
 pub fn PlaybackSnapshot::period(self : PlaybackSnapshot) -> @time.Rational? {
   match self.arrangement {
     Song({ ending: Repeats(period), .. }) => Some(period)
     _ => None
+  }
+}
+
+///|
+/// The arrangement sets the length of a pass, independently of its ending.
+pub fn PlaybackSnapshot::song_duration(
+  self : PlaybackSnapshot,
+) -> @time.Rational? {
+  match self.arrangement {
+    Pattern(_) => None
+    Song({ ending: Repeats(length) | Ends(length), .. }) => Some(length)
   }
 }
 
@@ -161,7 +192,7 @@ pub fn PlaybackSnapshot::first_part_start(
   self : PlaybackSnapshot,
 ) -> @time.Rational? {
   match self.arrangement {
-    Loops(_) => None
+    Pattern(_) => None
     Song(song) =>
       song.occurrences
       .iter()
@@ -182,7 +213,7 @@ fn PlaybackSnapshot::continues_as(
   next : PlaybackSnapshot,
 ) -> Bool {
   match (self.arrangement, next.arrangement) {
-    (Loops(_), Loops(_)) => true
+    (Pattern(_), Pattern(_)) => true
     (Song(current), Song(song)) =>
       (match (current.ending, song.ending) {
         (Repeats(period), Repeats(other)) => period == other
@@ -205,7 +236,7 @@ fn PlaybackSnapshot::continues_as(
 /// Count source entries independently of the current play position.
 pub fn PlaybackSnapshot::material_count(self : PlaybackSnapshot) -> Int32 {
   match self.arrangement {
-    Loops(entries) => entries.length()
+    Pattern(entries) => entries.length()
     Song(song) => song.entries.length()
   }
 }
@@ -252,7 +283,7 @@ fn PlaybackSnapshot::done_at(
   den : Int64,
 ) -> Bool {
   match self.arrangement {
-    Loops(entries) => entries.is_empty()
+    Pattern(entries) => entries.is_empty()
     Song({ ending: Ends(end_), .. }) => end_.compare_fraction(num, den) <= 0
     Song({ ending: Repeats(_), .. }) => false
   }
@@ -272,24 +303,23 @@ fn PlaybackRun::continued(
   snapshot : PlaybackSnapshot,
   now : @time.Rational,
 ) -> PlaybackRun {
-  guard snapshot.arrangement is Loops(next) else {
+  guard snapshot.arrangement is Pattern(next) else {
     return snapshot.started(now)
   }
-  let old : Map[String, LoopEntry] = Map([])
-  if self.score.arrangement is Loops(previous) {
+  let old : Map[String, Layer] = Map([])
+  if self.score.arrangement is Pattern(previous) {
     for entry in previous {
       old[entry.key] = entry
     }
   }
   let entries = next.map(entry => {
     let delay = match old.get(entry.key) {
-      Some(prior) if prior.period == entry.period &&
-        prior.body.same_content(entry.body) => prior.delay
+      Some(prior) if prior.body.same_content(entry.body) => prior.delay
       _ => now
     }
     entry.entered(delay)
   })
-  PlaybackSnapshot::{ arrangement: Loops(entries), }.started(now)
+  PlaybackSnapshot::{ arrangement: Pattern(entries), }.started(now)
 }
 
 ///|
@@ -337,19 +367,31 @@ fn next_run(
 }
 
 ///|
+/// A block consumes the edit it previewed. An edit queued by an observer
+/// during rendering still belongs to the following block.
+pub struct NextBlock {
+  run : PlaybackRun?
+  priv queued : PlaybackSnapshot?
+}
+
+///|
 /// Decide what plays from this point, without consuming a queued edit.
 pub fn PlaybackState::preview(
   self : PlaybackState,
   now : @time.Rational,
-) -> PlaybackRun? {
-  next_run(self.running, self.pending, now)
+) -> NextBlock {
+  { run: next_run(self.running, self.pending, now), queued: self.pending, }
 }
 
 ///|
-/// Publish the decision only after the complete block query succeeded.
-pub fn PlaybackState::commit(self : PlaybackState, run : PlaybackRun?) -> Unit {
-  self.running = run
-  self.pending = None
+/// Publish the decision after all fallible control reads have succeeded.
+pub fn PlaybackState::commit(self : PlaybackState, block : NextBlock) -> Unit {
+  self.running = block.run
+  if block.queued is Some(queued) &&
+    self.pending is Some(current) &&
+    physical_equal(queued, current) {
+    self.pending = None
+  }
 }
 
 ///|
@@ -359,7 +401,8 @@ pub fn PlaybackState::accept(
   snapshot : PlaybackSnapshot,
   now : @time.Rational,
 ) -> Unit {
-  self.commit(next_run(self.running, Some(snapshot), now))
+  self.running = next_run(self.running, Some(snapshot), now)
+  self.pending = None
 }
 
 ///|
@@ -450,7 +493,7 @@ pub fn PlaybackRun::query_into(
   let before = out.length()
   errdefer out.truncate(before)
   match self.score.arrangement {
-    Loops(entries) => {
+    Pattern(entries) => {
       let clipped = if arc.begin < zero {
         @pattern.TimeSpan(zero, arc.end_)
       } else {

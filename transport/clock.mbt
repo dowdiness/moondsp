@@ -444,5 +444,12 @@ fn ceil_div(numerator : Int64, denominator : Int64) -> Int64 {
 
 ///|
 pub fn Clock::sample_at(self : Clock, position : Reachable) -> Int64 {
-  self.sample + ceil_div(self.ticks_of(position) - self.ticks, self.tempo.milli)
+  self.sample_at_tick(self.ticks_of(position))
+}
+
+///|
+/// The first frame on or after a tick already checked against this grid.
+#internal(transport_grid)
+pub fn Clock::sample_at_tick(self : Clock, tick : Int64) -> Int64 {
+  self.sample + ceil_div(tick - self.ticks, self.tempo.milli)
 }

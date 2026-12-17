@@ -90,6 +90,7 @@ pub fn Clock::position(Self) -> @time.Rational
 pub fn Clock::reset(Self) -> Unit
 pub fn Clock::sample(Self) -> Int64
 pub fn Clock::sample_at(Self, Reachable) -> Int64
+pub fn Clock::sample_at_tick(Self, Int64) -> Int64
 pub fn Clock::set_tempo(Self, Tempo) -> Unit
 pub fn Clock::start(Self) -> Unit
 pub fn Clock::stop(Self) -> Unit

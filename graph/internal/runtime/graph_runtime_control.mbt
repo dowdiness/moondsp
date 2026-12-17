@@ -39,32 +39,15 @@ pub fn CompiledGraph::gate(
 }
 
 ///|
-/// Whether at least one sample was rendered in the last block, every envelope
-/// is idle, and the last block's output samples are all within 0.0001 of
-/// silence.
+/// A voice may retire after one full block of consecutive quiet frames
+/// on both channels, with all envelopes idle.
 pub fn CompiledGraph::is_voice_finished(self : CompiledGraph) -> Bool {
-  if self.rendered <= 0 {
+  if self.quiet_frames == 0 ||
+    self.quiet_frames < self.compiled_buffer_capacity() {
     return false
   }
   for node in self.nodes {
     if node is Adsr(env~) && !(env.stage() is EnvStage::Idle) {
-      return false
-    }
-  }
-  let count = self.nodes.length()
-  let output = self.lane_of[count - 1]
-  is_silent(self.lanes[output], self.rendered) &&
-  (
-    self.channels[count - 1] is Mono ||
-    is_silent(self.lanes[output + 1], self.rendered)
-  )
-}
-
-///|
-/// Whether samples `[0, n)` of `lane` are all within 0.0001 of silence.
-fn is_silent(lane : AudioBuffer, n : Int32) -> Bool {
-  for i in 0..<n {
-    if lane.get(i).abs() > 0.0001 {
       return false
     }
   }

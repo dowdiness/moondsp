@@ -2,7 +2,7 @@
 /// Music an offline renderer can play. Patterns loop, songs play once,
 /// and `song.repeat()` repeats the whole arrangement.
 trait Playable {
-  fn snapshot(Self) -> PlaybackSnapshot raise FitError
+  fn playback(Self) -> PlaybackSnapshot
 }
 
 ///|
@@ -12,39 +12,72 @@ pub struct PlaybackSnapshot {
 }
 
 ///|
-/// Capture the music for queries or reuse across renders. To play it
-/// directly, pass the pattern or song to `renderer.play`.
+/// Capture music for finite queries or recordings. Continuous playback
+/// checks each layer's period when the renderer accepts the music.
 pub fn[M : Playable] PlaybackSnapshot::PlaybackSnapshot(
   music : M,
-) -> PlaybackSnapshot raise FitError {
-  M::snapshot(music)
+) -> PlaybackSnapshot {
+  M::playback(music)
 }
 
 ///|
-pub impl[O] Playable for @pattern.PatternSnapshot[@score.ScoreEvent, O] with fn snapshot(
+pub impl[O] Playable for @pattern.PatternSnapshot[@score.ScoreEvent, O] with fn playback(
   self,
 ) {
-  guard self.looping() is Some(looping) else { raise InvalidLoopPeriod }
-  { raw: @playback.PlaybackSnapshot::pattern(looping), }
+  { raw: @playback.PlaybackSnapshot::pattern(self), }
 }
 
 ///|
-pub impl[O] Playable for @song.Song[
-  @pattern.PatternSnapshot[@score.ScoreEvent, O],
-] with fn snapshot(self) {
-  { raw: @playback.PlaybackSnapshot::song(self), }
+pub impl Playable for @score.Pattern with fn playback(self) {
+  PlaybackSnapshot(self.snapshot())
 }
 
 ///|
-pub impl[O] Playable for @song.RepeatingSong[
-  @pattern.PatternSnapshot[@score.ScoreEvent, O],
-] with fn snapshot(self) {
-  { raw: @playback.PlaybackSnapshot::song(self.0, repeat=true), }
+/// A section may contain an authored phrase or a document with source origins.
+trait SongContent {
+  fn arrangement(@song.Song[Self], repeat~ : Bool) -> PlaybackSnapshot
 }
 
 ///|
-pub impl Playable for PlaybackSnapshot with fn snapshot(self) {
+pub impl[O] SongContent for @pattern.PatternSnapshot[@score.ScoreEvent, O] with fn arrangement(
+  song,
+  repeat~,
+) {
+  { raw: @playback.PlaybackSnapshot::song(song, from=p => p, repeat~), }
+}
+
+///|
+pub impl SongContent for @score.Pattern with fn arrangement(song, repeat~) {
+  {
+    raw: @playback.PlaybackSnapshot::song(
+      song,
+      from=@score.Pattern::snapshot,
+      repeat~,
+    ),
+  }
+}
+
+///|
+pub impl[C : SongContent] Playable for @song.Song[C] with fn playback(self) {
+  C::arrangement(self, repeat=false)
+}
+
+///|
+pub impl[C : SongContent] Playable for @song.RepeatingSong[C] with fn playback(
+  self,
+) {
+  C::arrangement(self.0, repeat=true)
+}
+
+///|
+pub impl Playable for PlaybackSnapshot with fn playback(self) {
   self
+}
+
+///|
+/// The song's requested tempo, if written. Patterns inherit the clock.
+pub fn PlaybackSnapshot::bpm(self : PlaybackSnapshot) -> Double? {
+  self.raw.bpm()
 }
 
 ///|
@@ -70,4 +103,13 @@ pub fn PlaybackSnapshot::query(
 ///|
 pub fn PlaybackSnapshot::finite_end(self : PlaybackSnapshot) -> @time.Rational? {
   self.raw.finite_end()
+}
+
+///|
+/// Length of one pass of a song, including gaps, even when it repeats.
+/// A pattern has independent layer periods and no arrangement duration.
+pub fn PlaybackSnapshot::song_duration(
+  self : PlaybackSnapshot,
+) -> @time.Rational? {
+  self.raw.song_duration()
 }

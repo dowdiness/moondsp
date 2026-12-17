@@ -218,7 +218,7 @@ fn[W] project_notation(
   // Projection queries start at zero and cover whole cycles. The caller
   // counts the events that query returns; here only its cost is bounded.
   let cost = doc.query_cost(span, from_cycle_start=true)
-  if query_excess(cost) is Some(detail) {
+  if query_excess(cost, work_limit=PLAYBACK_WORK_LIMIT) is Some(detail) {
     raise OverLimit(PatternExpansion(detail))
   }
   {

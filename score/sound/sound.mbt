@@ -110,11 +110,19 @@ pub fn Instrument::parse(name : String) -> Instrument? {
 }
 
 ///|
-/// How a sample's waveform is supplied: generated procedurally by the
-/// sample store, or loaded from an external recording asset (ADR-0026).
+/// A generator is part of the catalog entry. Its display name and slot
+/// never decide which waveform to synthesize.
 #derive(Eq, Debug)
-pub(all) enum SampleSource {
-  Generated
+pub enum Generator {
+  Ping
+  Burst
+}
+
+///|
+/// How a sample gets its waveform (ADR-0026).
+#derive(Eq, Debug)
+pub enum SampleSource {
+  Generated(Generator)
   Recorded
 }
 
@@ -127,7 +135,7 @@ pub extend SampleSource with Debug::{to_repr}
 ///|
 pub fn SampleSource::name(self : SampleSource) -> String {
   match self {
-    Generated => "generated"
+    Generated(_) => "generated"
     Recorded => "recorded"
   }
 }

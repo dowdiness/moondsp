@@ -14,7 +14,7 @@ pub struct ScoreInfo {
   priv delay : DelayConfig
   priv master : MasterConfig
   priv outline : Array[PartOutline]
-  priv solo_sources : SoloSources?
+  priv sources : ScoreLayers
   priv warnings : Array[SourceWarning]
 }
 
@@ -55,6 +55,14 @@ pub fn ScoreInfo::outline(self : ScoreInfo) -> ArrayView[PartOutline] {
 ///|
 pub fn ScoreInfo::warnings(self : ScoreInfo) -> ArrayView[SourceWarning] {
   self.warnings[:]
+}
+
+///|
+/// Distinct waveforms in source order. Repeating phrases use the
+/// instruments heard at note onsets. A varying or overly expensive
+/// repetition keeps every possible choice available to the player.
+pub fn ScoreInfo::samples(self : ScoreInfo) -> ArrayView[@sound.Sample] {
+  self.sources.samples(All)
 }
 
 ///|

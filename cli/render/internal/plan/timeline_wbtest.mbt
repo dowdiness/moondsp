@@ -23,7 +23,7 @@ test "planning derives repeated diagnostics and clipped limits from values alone
       tail~,
       layers=true,
     )
-    assert_eq(spec.frames.count(), 4 * quarter + tail_frames.to_int())
+    assert_eq(spec.frames, (4 * quarter).to_int64() + tail_frames)
     assert_eq(spec.first_pass.map(run => (run.window.start, run.window.end)), [
       (0, quarter),
       (quarter, 3 * quarter),

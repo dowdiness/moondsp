@@ -75,34 +75,14 @@ pub fn[A : WithControls, O] PlaybackEntry::pat(
 ) -> Pat[A] {
   self.entry.source
   .project_controls(self.buses)
-  .with_scope(Addressed(self.entry.key))
+  .with_scope(Addressed(self.entry.address()))
 }
 
 ///|
-pub struct LoopingPattern[A, O] {
-  priv entries : Array[(PlaybackEntry[A, O], Period)]
-}
-
-///|
-/// A loop requires a bounded period for every independent member.
-pub fn[A, O] PatternSnapshot::looping(
-  self : PatternSnapshot[A, O],
-) -> LoopingPattern[A, O]? {
-  let entries = []
-  for entry in self.compiled.entries {
-    guard entry.source.entry_period().bind(bounded_period) is Some(period) else {
-      return None
-    }
-    entries.push((self.playback_entry(entry), period))
-  }
-  Some({ entries, })
-}
-
-///|
-pub fn[A, O] LoopingPattern::entries(
-  self : LoopingPattern[A, O],
-) -> ArrayView[(PlaybackEntry[A, O], Period)] {
-  self.entries[:]
+/// Long-running playback requires each independent entry to repeat within
+/// the supported period. Reading a time interval has no such requirement.
+pub fn[A, O] PatternSnapshot::can_loop(self : PatternSnapshot[A, O]) -> Bool {
+  self.compiled.entries.all(entry => entry.source.has_bounded_period())
 }
 
 ///|

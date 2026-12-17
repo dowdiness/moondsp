@@ -47,19 +47,15 @@ test "extended chords, alterations, additions, omissions and slash chords compil
   ]
   for case in cases {
     let pat = @mini.parse(case.0)
-    let events = query_one_cycle(pat)
+    let events = pat.events()
     @debug.assert_eq(chord_event_pitches(events), case.1)
   }
 }
 
 ///|
 test "named-pitch voicings produce identical pitches and spans to numeric MIDI sets" {
-  let named = query_one_cycle(
-    @mini.parse("chord(\"{C3,Eb3,G3,Bb3,D4} {B2,Eb3,F#3,Bb3,C#4}\")"),
-  )
-  let numeric = query_one_cycle(
-    @mini.parse("chord(\"{48,51,55,58,62} {47,51,54,58,61}\")"),
-  )
+  let named = @mini.parse("chord(\"{C3,Eb3,G3,Bb3,D4} {B2,Eb3,F#3,Bb3,C#4}\")").events()
+  let numeric = @mini.parse("chord(\"{48,51,55,58,62} {47,51,54,58,61}\")").events()
   @debug.assert_eq(named.length(), 10)
   @debug.assert_eq(named.length(), numeric.length())
   for i in 0..<named.length() {
@@ -74,7 +70,7 @@ test "three chord representations coexist in one pattern" {
   let pat = @mini.parse(
     "chord(\"Cm9 Abmaj7#11 {48,51,55,59,62} {F3,Ab3,C4,Eb4,G4}\")",
   )
-  let events = query_one_cycle(pat)
+  let events = pat.events()
   // 4 chords × 5 tones = 20 events
   @debug.assert_eq(events.length(), 20)
   @debug.assert_eq(chord_event_pitches(events), [
@@ -85,15 +81,13 @@ test "three chord representations coexist in one pattern" {
 ///|
 test "extended chords and slash chords compose with rhythmic modifiers" {
   // Euclid: 3 pulses × 5 voices = 15 events
-  let euclid = query_one_cycle(@mini.parse("chord(\"G7b9#5(3,8)\")"))
+  let euclid = @mini.parse("chord(\"G7b9#5(3,8)\")").events()
   @debug.assert_eq(euclid.length(), 15)
   @debug.assert_eq(unique_sorted_pitches(euclid), [67, 71, 75, 77, 80])
 
   // Slash chord + time stretch: Cm9/G/2 spans 2 cycles with bass G3(55)
   let slash_slow = @mini.parse("chord(\"Cm9/G/2\")")
-  let cycle0 = slash_slow.query(
-    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
-  )
+  let cycle0 = slash_slow.events()
   @debug.assert_eq(chord_event_pitches(cycle0), [55, 60, 63, 67, 70, 74])
   for event in cycle0 {
     @debug.assert_eq(
@@ -109,9 +103,7 @@ test "extended chords and slash chords compose with rhythmic modifiers" {
 
   // Plain chord + time stretch: Cm9/2 remains time stretch, not slash bass
   let plain_slow = @mini.parse("chord(\"Cm9/2\")")
-  let plain_cycle0 = plain_slow.query(
-    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
-  )
+  let plain_cycle0 = plain_slow.events()
   @debug.assert_eq(chord_event_pitches(plain_cycle0), [60, 63, 67, 70, 74])
   for event in plain_cycle0 {
     @debug.assert_eq(
@@ -126,20 +118,20 @@ test "extended chords and slash chords compose with rhythmic modifiers" {
   }
 
   // Weight, group, repeat, degrade, comma overlay, rests
-  let weighted = query_one_cycle(@mini.parse("chord(\"Abmaj7#11@2 ~ Ebmaj7\")"))
+  let weighted = @mini.parse("chord(\"Abmaj7#11@2 ~ Ebmaj7\")").events()
   @debug.assert_eq(weighted.length(), 9)
   @debug.assert_eq(
     weighted[0].whole,
     Some(@pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational(1L, 2L))),
   )
 
-  let grouped = query_one_cycle(@mini.parse("chord(\"[Cm9 Bmaj9]\")"))
+  let grouped = @mini.parse("chord(\"[Cm9 Bmaj9]\")").events()
   @debug.assert_eq(grouped.length(), 10)
 
-  let repeated_degraded = query_one_cycle(@mini.parse("chord(\"Cm9*2 G7b9?\")"))
+  let repeated_degraded = @mini.parse("chord(\"Cm9*2 G7b9?\")").events()
   assert_true(repeated_degraded.length() >= 10)
 
-  let overlay = query_one_cycle(@mini.parse("chord(\"Cm9, Abmaj7#11\")"))
+  let overlay = @mini.parse("chord(\"Cm9, Abmaj7#11\")").events()
   @debug.assert_eq(overlay.length(), 10)
 }
 
@@ -226,8 +218,8 @@ test "prop: time modifiers preserve the chord's constituent pitch set" {
           try_parse("chord(\"\{chord}@\{weight}*\{repeat}\")"),
         ) {
         (Ok(base_pat), Ok(trans_pat)) =>
-          unique_sorted_pitches(query_one_cycle(base_pat)) ==
-          unique_sorted_pitches(query_one_cycle(trans_pat))
+          unique_sorted_pitches(base_pat.events()) ==
+          unique_sorted_pitches(trans_pat.events())
         _ => false
       }
     },
@@ -257,16 +249,14 @@ test "mini chord diagnostics surface specific harmony conflict reasons" {
 
 ///|
 test "C6/9 in Mini is C6 slowed by /9 whereas C6add9 is the 6/9 chord" {
-  let c6_slow9_events = query_one_cycle(@mini.parse("chord(\"C6/9\")"))
-  let explicit_slow9_events = query_one_cycle(
-    @mini.parse("chord(\"C6\").slow(9)"),
-  )
+  let c6_slow9_events = @mini.parse("chord(\"C6/9\")").events()
+  let explicit_slow9_events = @mini.parse("chord(\"C6\").slow(9)").events()
   @debug.assert_eq(unique_sorted_pitches(c6_slow9_events), [60, 64, 67, 69])
   @debug.assert_eq(
     c6_slow9_events.map(e => (e.whole, e.part)),
     explicit_slow9_events.map(e => (e.whole, e.part)),
   )
-  let c6add9_events = query_one_cycle(@mini.parse("chord(\"C6add9\")"))
+  let c6add9_events = @mini.parse("chord(\"C6add9\")").events()
   @debug.assert_eq(unique_sorted_pitches(c6add9_events), [60, 64, 67, 69, 74])
 }
 

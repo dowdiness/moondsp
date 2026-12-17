@@ -37,7 +37,9 @@ pub(all) suberror RenderFailure {
   UnusableSample(@sound.Sample, @sounds.SampleRefused)
   InvalidRecording(@sound.Sample, String)
   UnloadableBank(@sounds.SampleRefused)
+  Start(@player.StartError)
   Unplayable(@player.FaultReason)
+  Recording(@dowdiness/moondsp/render.CaptureError)
   UncuedSolo(String)
   TooLong
   TooManyOnsets(Int32)

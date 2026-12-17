@@ -7,8 +7,8 @@ test "the current repeating score owns both tempo entry points" {
     let short = tracked(
       p, "bpm(120);song(section(\"a\",1/256,note(\"60\")),part(\"p\",\"a\")).repeat()",
     )
-    ignore(held.start())
-    ignore(short.start())
+    held.start()
+    short.start()
     if paused {
       p.pause()
     }
@@ -37,7 +37,7 @@ test "ending after live tempo edit preserves tail PCM and replays at effective t
   let b = test_player(block_size=128)
   let src = "song(bpm(120),section(\"a\",1/100,note(\"60\").release(2)),part(\"p\",\"a\"))"
   for p in [a, b] {
-    ignore(tracked(p, src).start())
+    tracked(p, src).start()
     assert_eq(p.process(), None)
     p.set_tempo(@transport.Tempo(240.0))
     for _ in 0..<4 {
@@ -69,11 +69,12 @@ test "ending after live tempo edit preserves tail PCM and replays at effective t
 }
 
 ///|
-test "old performance handle after restart" {
+test "a cue stays bound to its player across restarts" {
   let p = test_player(block_size=128)
-  let old = tracked(p, "note(\"60\")").start()
-  ignore(tracked(p, "bpm(191);note(\"72\")").start())
-  assert_eq(old.process(), None)
+  let old = tracked(p, "note(\"60\")")
+  old.start()
+  tracked(p, "bpm(191);note(\"72\")").start()
+  assert_eq(old.player.process(), None)
   assert_eq(p.sample_position(), 128.0)
   assert_eq(p.bpm(), 191.0)
 }

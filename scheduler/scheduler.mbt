@@ -19,13 +19,8 @@ pub fn PatternScheduler::PatternScheduler(
   ctx~ : @moondsp.DspContext,
   pools~ : Array[@moondsp.VoicePool[@control.Control]],
   duck_trigger~ : Int32,
-) -> PatternScheduler raise UnsupportedFormat {
-  let sample_rate = @transport.SampleRate(ctx.sample_rate().hz()) catch {
-    _ => raise UnsupportedSampleRate
-  }
-  let block_frames = @transport.BlockFrames(ctx.block_size()) catch {
-    _ => raise UnsupportedBlockSize
-  }
+) -> PatternScheduler raise SetupError {
+  let (sample_rate, block_frames) = transport_format(ctx)
   let clock = @transport.Clock::at_start(tempo, sample_rate)
   let pools = pools.copy()
   {
@@ -33,7 +28,7 @@ pub fn PatternScheduler::PatternScheduler(
     sample_rate,
     block_frames,
     ctx,
-    mix: Mixer(ctx, pools, duck_trigger),
+    mix: Mixer(ctx, pools, Some(duck_trigger)),
     compiled: CompiledPlayback(pools, clock, block_frames),
     signal_observer: None,
     rejected_notes: 0,
@@ -48,7 +43,7 @@ pub fn PatternScheduler::max_query_window(
 }
 
 ///|
-/// Render one block. A finished performance keeps rendering tails without
+/// Render the output view, up to one block. A finished performance keeps rendering tails without
 /// advancing the clock once no sounding voice needs a gate or signal.
 pub fn PatternScheduler::process(
   self : PatternScheduler,
@@ -57,14 +52,16 @@ pub fn PatternScheduler::process(
   delay_send~ : @moondsp.MutStereoView = @moondsp.MutStereoView::empty(),
 ) -> @transport.ClockStatus {
   let mix = self.mix
-  let frames = self.ctx.block_size()
+  let frames = output.length().min(self.ctx.block_size())
   mix.clear(output, reverb_send, delay_send)
+  guard frames > 0 else { return Completed }
   if @read.current(self.compiled.run) is None &&
     self.compiled.carried == 0 &&
     self.active_note_count() == 0 &&
     !mix.pools.any(pool => pool.has_followers()) {
     mix.render_pools_slice(0, frames, output, reverb_send, delay_send)
-  } else if self.render_compiled(output, reverb_send, delay_send) is Exhausted {
+  } else if self.render_compiled(frames, output, reverb_send, delay_send)
+    is Exhausted {
     mix.clear(output, reverb_send, delay_send)
     mix.silence()
     self.compiled.reset()

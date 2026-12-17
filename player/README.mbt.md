@@ -1,5 +1,10 @@
 # Playing a score
 
+Use [`@render.player()`](../render/README.mbt.md#capture-a-running-performance)
+for the standard voices and bundled recordings. Starting or replacing a cue
+loads any missing waveforms for that selection. For a recording in one call,
+use [`@render.mini(text)`](../render/README.mbt.md).
+
 A `Player` owns the clock, voice pools and stereo output for one performance.
 Create it once for the host's sample rate and block size. Pass
 [`@sounds.standard()`](../sounds/) for the browser's instruments or provide
@@ -13,11 +18,9 @@ pub fn start_loop(sounds : @player.Sounds) -> @player.Player raise {
     block_size=128,
   )
   let player = @player.Player(ctx, sounds)
-  let input = @mini.PlaybackInput::text(
-    "bpm(120.001); note(\"60\").fast(0.9999997)",
-  )
-  let cue = player.compile(input)
+  let cue = player.compile("bpm(120); note(\"C4 E4 G4\")")
   cue.start()
+  player
 }
 
 ///|
@@ -33,17 +36,75 @@ pub fn next_block(
 }
 ```
 
-Compile outside the audio callback. A `CompileError` leaves the current
-performance intact. A successful `Cue` belongs to this player and exposes
-the score's layout and selection targets through `cue.score().info`.
-Use `cue.start()` to play from zero or `cue.replace()` to continue at the
-next unrendered sample. A change of arrangement can require a restart.
+Compile text directly, or pass the `PlaybackInput` from an editor's
+`Draft` to keep the source identities. Compile outside the audio callback.
+A `CompileError` leaves the current performance intact. The resulting
+`Cue` belongs to the player. Use `cue.start()` to play from zero or
+`cue.replace()` to continue at the next unrendered sample. A different
+arrangement can require a restart. If the current performance cannot
+continue, `replace()` reports the reason before calling the sample loader.
 
-Call `process()` once per block. Consume the view returned by `output()`
+## Choosing the samples to load
+
+`cue.score().info` describes the whole score, including the solo targets.
+`cue.samples()` lists the waveforms the selected music can use. A solo
+includes instruments chosen where the phrase is played.
+
+In `note("C4").s("ping piano_c4")`, each note starts on `ping`. The
+piano slot is never heard. Put two notes in the cycle with
+`note("C4 E4").s("ping piano_c4")` and the cue needs both samples.
+If a pattern varies across passes or the choices cannot be narrowed
+within the analysis budget, the player keeps the possible waveforms
+available for later notes.
+
+```mbt check
+///|
+pub fn play_keys(player : @player.Player) -> Unit raise {
+  let song = player.compile(
+    (
+      #|let keys = note("C4 E4").s("ping");
+      #|keys + s("piano_c4")
+    ),
+  )
+  let keys = song.score().info.solos()[0]
+  let cue = song.solo(keys).unwrap()
+  assert_eq(cue.samples().map(sample => sample.name()), ["ping"])
+  cue.start()
+}
+```
+
+For a custom player, install these samples in the context's store or
+pass `load_sample` to `@player.Player`. Use
+`@sounds.load_generated(store, rate, samples=cue.samples())` for the
+selected generators. In a loader, pass `samples=[sample]` to generate
+one waveform. The callback installs the missing waveform and returns
+`Unit`. It can raise a host error. Call `start` and
+`replace` outside the audio callback. If either fails, the current
+performance stays in place.
+
+| Failure at start or replacement | What to check |
+|---|---|
+| `Sample(Missing(sample))` | Install the waveform or supply a loader. |
+| `Sample(LoadFailed(sample, cause))` | Inspect the original error raised by the host. |
+| `Sample(NotInstalled(sample))` | The loader returned without filling the requested slot. |
+| `PlaybackChanged` | The loader selected a cue, changed the transport state or tempo, or advanced the clock. The newer action stays in effect. |
+
+`process()` and transport commands never run a loader. If the host
+cleared a selected sample while paused, `play()` reports
+`MissingSample(sample)`. Install it and resume again.
+
+## Processing audio
+
+Call `process()` once per block, or `process(up_to=64)` to stop after
+at most 64 frames. Consume the view returned by `output()`
 before the next call reuses its storage. A host can handle
 `Some(TransportExhausted)` directly when a block or a note deadline
 exceeds the [clock's range](../docs/decisions/0047-exact-playback-clocks.md).
 
+`player.rejected_notes()` counts notes that could not sound in this run.
+Pause, resume and the end of a song preserve the count. Playing from
+the beginning resets it. A live host can keep playing the other notes.
+
 For MoonBit patterns with custom callbacks, use
 [`OfflineRenderer`](../scheduler/README.mbt.md). For a fixed number of
-frames from a compiled cue, see [rendering to a file](../docs/audio-codec.md#rendering-a-score-to-a-file-render).
+frames from the player's current position, see [`@render.capture`](../render/README.mbt.md#capture-a-running-performance).

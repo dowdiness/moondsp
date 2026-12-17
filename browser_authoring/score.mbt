@@ -1,7 +1,7 @@
 ///|
 priv struct Base {
   slot : Int32
-  program : @read.Program
+  program : @build.Program
 }
 
 ///|
@@ -99,20 +99,10 @@ pub fn connect_publisher(
       problem => return problem_json(problem).stringify()
     }
     let (program, _) = @compiled.unpack(output)
-    let size = @build.copy_image(memory, slot, program)
-    let count = if !restart && base is Some(old) {
-      @build.copy_comparison(
-        memory,
-        @build.compare_scores(old.program, program),
-      )
-    } else {
-      0
-    }
+    let prior_program = if restart { None } else { base.map(b => b.program) }
+    @build.write_score(memory, slot, program, base?=prior_program)
     a[@build.REQUEST] = id
     a[@build.RESTART] = if restart { 1 } else { 0 }
-    a[@build.SIZE] = size
-    a[@build.PREFIX] = @read.executable_words(program)
-    a[@build.COUNT] = count
     a[@build.RUN] = run
     state = Published(base~, next={ slot, program, }, id~)
     publish(memory, slot)

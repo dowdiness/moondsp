@@ -457,8 +457,6 @@ fn PatternNodePath::prepend(
 }
 
 ///|
-
-///|
 /// One resolved name-use edge, distinct from graph/voice identity.
 #derive(Eq, Debug)
 pub struct ReferenceBinding {
@@ -1009,6 +1007,7 @@ fn[A] pattern_source_path_for_opaque_children(
 ///|
 priv struct CompiledEntry[A, O] {
   key : String
+  occurrence : Int32
   source : Pat[ScopedValue[A, O]]
 }
 
@@ -1017,7 +1016,18 @@ fn[A, O] CompiledEntry::CompiledEntry(
   key : String,
   source : Pat[ScopedValue[A, O]],
 ) -> CompiledEntry[A, O] {
-  { key, source, }
+  { key, occurrence: 0, source, }
+}
+
+///|
+/// Document keys always begin with a length. A repeated layer gets its
+/// own address without changing the key used to regroup the next overlay.
+fn[A, O] CompiledEntry::address(self : CompiledEntry[A, O]) -> String {
+  if self.occurrence == 0 {
+    self.key
+  } else {
+    "copy:\{self.occurrence}/\{self.key}"
+  }
 }
 
 ///|
@@ -1059,7 +1069,8 @@ fn[A, O] CompiledPattern::shift_buses(
   CompiledPattern(
     self.pat.shift_buses(offset),
     self.entries.map(entry => {
-      CompiledEntry(entry.key, entry.source.shift_buses(offset))
+      ..entry,
+      source: entry.source.shift_buses(offset),
     }),
     buses=self.buses,
   )
@@ -1103,7 +1114,7 @@ fn[A, O] CompiledPattern::transform(
 ) -> CompiledPattern[A, O] {
   CompiledPattern(
     f(self.pat),
-    self.entries.map(entry => CompiledEntry(entry.key, f(entry.source))),
+    self.entries.map(entry => { ..entry, source: f(entry.source), }),
     buses=self.buses,
   )
 }
@@ -1210,18 +1221,9 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       let source = pat.map_payload(value => ScopedValue(value, path, origin))
       CompiledPattern(source, opaque_compiled_entries(source, id))
     }
-    Fast(child, scale) =>
-      lower(child)
-      .transform(pat => prepend(pat.fast(scale)))
-      .map_buses(signal => signal.through(TimeMap::scaled(scale)))
-    Slow(child, scale) =>
-      lower(child)
-      .transform(pat => prepend(pat.slow(scale)))
-      .map_buses(signal => signal.through(TimeMap::scaled(scale.inverse())))
-    Rev(child) =>
-      lower(child)
-      .transform(pat => prepend(pat.rev()))
-      .map_buses(signal => signal.through(MirrorCycles))
+    Fast(child, scale) => lower(child).retime(id, Fast(scale))
+    Slow(child, scale) => lower(child).retime(id, Slow(scale))
+    Rev(child) => lower(child).retime(id, Reverse)
     Iter(child, cycles) =>
       match TimeMap::rotate(cycles) {
         Some(map) =>
@@ -1295,9 +1297,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       )
       let unchanged = base.body is Silence && changed.body is Silence
       let entries = if unchanged {
-        plain.entries.map(entry => {
-          CompiledEntry(entry.key, prepend(entry.source))
-        })
+        plain.entries.map(entry => { ..entry, source: prepend(entry.source), })
       } else {
         [CompiledEntry("\{id.value().length()}:\{id.value()}", pat)]
       }
@@ -1392,31 +1392,11 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       let left = lower(left_id)
       let keys = []
       control_keys(provider.nodes, provider.root, keys)
-      let buses : Array[ControlBus] = []
-      let remap : FixedArray[Int32] = FixedArray::make(left.buses.length(), -1)
-      for inner, bus in left.buses {
-        if !keys.contains(bus.key) {
-          remap[inner] = buses.length()
-          buses.push(bus)
-        }
-      }
-      let provided : Array[(@control.Control, Int32)] = []
-      for key in keys {
+      let source = signal_source(provider.nodes, provider.root)
+      let buses = keys.map(key => {
         let signal = compile_signal(provider.nodes, provider.root, Some(key))
-        let source = signal_source(provider.nodes, provider.root)
-        provided.push((key, buses.length()))
-        buses.push({ key, signal, source, })
-        for inner, bus in left.buses {
-          if bus.key == key {
-            remap[inner] = buses.length()
-            buses.push({
-              key,
-              signal: nested_signal(key.nesting(), bus.signal, signal),
-              source,
-            })
-          }
-        }
-      }
+        ControlBus::{ key, signal, source, }
+      })
       // Control providers need no primary source atom or reference binding;
       // lowering one only gives the merge's content signature.
       let right : CompiledPattern[ControlMap, Unit] = lower_pattern_node_cached(
@@ -1438,29 +1418,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
         seen,
       )
       let scope = PatternNodePath(id, descendants~)
-      // Events of one atom share their bindings, so reuse the last result.
-      let mut last_in = no_bus_bindings
-      let mut last_out = bind_buses(no_bus_bindings, provided, remap)
-      let pat = bind_control_kernel(
-        left.pat,
-        right.pat.entry_signature(),
-        right.pat.metadata.repeat_period,
-        value => {
-          if !physical_equal(value.bindings, last_in) {
-            last_in = value.bindings
-            last_out = bind_buses(value.bindings, provided, remap)
-          }
-          value.remap(value.value, scope, bindings=last_out)
-        },
-      )
-      let entries = pat.entries()
-      CompiledPattern(
-        pat,
-        Array::makei(entries.length(), index => {
-          CompiledEntry(left.entries[index].key, entries[index])
-        }),
-        buses~,
-      )
+      left.merge_controls(buses, right.pat, _ => scope)
     }
     // The left side's buses are unchanged: a value sampled at the onset
     // does not change while the event sounds.
@@ -1495,19 +1453,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
         buses=left.buses,
       )
     }
-    // A child's bus is silent outside that child's slot.
-    Sequence(children) => {
-      let count = children.length()
-      let (children, buses) = concat_child_buses(children.map(lower), (
-        index,
-        signal,
-      ) => Mapped(TimeMap::sequence(count), slot_signals(count, index, signal)))
-      let pats = children.map(child => child.pat)
-      {
-        ..CompiledPattern::single_material(prepend(sequence(pats)), id),
-        buses,
-      }
-    }
+    Sequence(children) => CompiledPattern::sequence(id, children.map(lower))
     WeightedSequence(children, weights) => {
       let count = children.length()
       let (children, buses) = concat_child_buses(children.map(lower), (
@@ -1523,25 +1469,8 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       )
       { ..compiled, buses, }
     }
-    Stack(children) => {
-      let (children, buses) = concat_child_buses(children.map(lower), (
-        _,
-        signal,
-      ) => signal)
-      let entries = children
-        .iter()
-        .flat_map(child => {
-          child.entries
-          .iter()
-          .map(entry => CompiledEntry(entry.key, prepend(entry.source)))
-        })
-        .collect()
-      CompiledPattern(
-        prepend(stack(children.map(child => child.pat))),
-        entries,
-        buses~,
-      )
-    }
+    Stack(children) =>
+      CompiledPattern::stack(children.map(lower)).transform(prepend)
   }
   if O::carries_origins() && entry.source_frame is Some(_) {
     let span = compiled.pat.metadata.period.map(period => period.cycles.num)
@@ -2204,17 +2133,18 @@ pub struct PatternSnapshot[A, O] {
 
 ///|
 fn[A : WithControls, O] PatternSnapshot::PatternSnapshot(
-  doc : PatternDoc[A],
+  root : @identity.PatternNodeId,
+  revision : @identity.Revision,
   compiled : CompiledPattern[A, O],
   for_renderer : (PlaybackEntry[A, O]) -> PlaybackSource[A],
 ) -> PatternSnapshot[A, O] {
   {
     for_renderer,
-    root: doc.root,
-    revision: doc.revision,
+    root,
+    revision,
     pat: compiled.pat
     .project_controls(compiled.buses)
-    .address_entries(compiled.entries.map(entry => entry.key)),
+    .address_entries(compiled.entries.map(entry => entry.address())),
     compiled,
   }
 }
@@ -2258,13 +2188,12 @@ pub fn[A : WithControls, O] PatternSnapshot::entered(
 ) -> PatternSnapshot[A, O] {
   let compiled = self.compiled
   guard delayed_buses(compiled.buses, delay) is Some(buses) else { return self }
-  {
-    ..self,
-    pat: compiled.pat
-    .project_controls(buses)
-    .address_entries(compiled.entries.map(entry => entry.key)),
-    compiled: { ..compiled, buses, },
-  }
+  PatternSnapshot(
+    self.root,
+    self.revision,
+    { ..compiled, buses, },
+    self.for_renderer,
+  )
 }
 
 ///|
@@ -2348,7 +2277,7 @@ pub fn[A : WithControls] PatternDoc::lower_tracked(
     {},
     End,
   )
-  PatternSnapshot(self, compiled, entry => Tracked(entry))
+  PatternSnapshot(self.root, self.revision, compiled, entry => Tracked(entry))
 }
 
 ///|
@@ -2648,6 +2577,34 @@ fn[A] PatternDoc::values(self : PatternDoc[A]) -> Pat[A] raise PatternDocError {
 }
 
 ///|
+/// Project the onsets of a full repetition, when it can be established
+/// within the caller's budget. A loop clock alone cannot establish that
+/// values repeat. For example, degradation can choose differently each lap.
+#internal(composition)
+pub fn[A] PatternDoc::repeating_onsets(
+  self : PatternDoc[A],
+  within~ : (QueryCost) -> Bool,
+) -> Array[A]? raise PatternDocError {
+  guard within(self.query_cost(0.0)) else { return None }
+  let pat = self.values()
+  guard pat.metadata.repeat_period is Some(period) else { return None }
+  let length = period.cycles()
+  guard within(self.query_cost(length.to_double(), from_cycle_start=true)) else {
+    return None
+  }
+  let arc = TimeSpan(@time.Rational::from_int(0), length)
+  let events = pat.query(arc) catch { TimeOverflow => return None }
+  // Rotations and cycle switches also return sustained fragments.
+  Some(
+    [
+      for event in events if query_contains_onset(event, arc, arc) => {
+        event.value
+      }
+    ],
+  )
+}
+
+///|
 pub fn[A : WithControls] PatternDoc::lower_with_cache(
   self : PatternDoc[A],
   cache : PatternLoweringCache[A],
@@ -2660,7 +2617,7 @@ pub fn[A : WithControls] PatternDoc::lower_with_cache(
     {},
     End,
   )
-  PatternSnapshot(self, compiled, entry => Untracked(entry))
+  PatternSnapshot(self.root, self.revision, compiled, entry => Untracked(entry))
 }
 
 ///|

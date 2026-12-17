@@ -73,7 +73,7 @@ fn check_material_clocks(text : String) -> Unit raise {
   }
   let expected = match input.lower() {
     Pattern(snapshot) => {
-      if snapshot.looping() is None {
+      if !snapshot.can_loop() {
         assert_true(result is Err(OverLimit(EntryPeriod)), msg=text)
         return
       }

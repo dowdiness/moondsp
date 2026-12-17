@@ -7,8 +7,8 @@ test "held cues stay with their owner after intervening edits at maximum tempo" 
     let old = a.compile(src)
     let second = b.compile(src)
     let change = a.compile(@mini.PlaybackInput::text("bpm(901); note(\"62\")"))
-    ignore(second.start())
-    ignore(old.start())
+    second.start()
+    old.start()
     for _ in 0..<3 {
       assert_true(b.process() is None)
     }

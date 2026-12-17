@@ -23,7 +23,7 @@ test "Reused player scratch buffers leak no stale state across restart and repla
     #|bpm(240); $: note("C2*8 E2 G2*3").s("bass").lpf(saw.range(200, 3200).slow(2))
     #|$: s("bd*4 sd hh*8")
   let fresh = test_player()
-  ignore(compile_mini_score(fresh, source).start())
+  compile_mini_score(fresh, source).start()
   let expected_pcm = render_pcm_blocks(fresh, 120)
   assert_true(expected_pcm.iter().any(s => s.abs() > 0.001))
 
@@ -37,7 +37,7 @@ test "Reused player scratch buffers leak no stale state across restart and repla
     #|  part("p1", "a"),
     #|  part("p2", "b")
     #|)
-  ignore(compile_mini_score(reused, warmup_song).start())
+  compile_mini_score(reused, warmup_song).start()
   ignore(render_pcm_blocks(reused, 80))
   reused.pause()
   ignore(render_pcm_blocks(reused, 4))
@@ -49,7 +49,7 @@ test "Reused player scratch buffers leak no stale state across restart and repla
   ignore(render_pcm_blocks(reused, 16))
 
   // Now start `source` on the reused player: must match `fresh` sample-for-sample.
-  ignore(compile_mini_score(reused, source).start())
+  compile_mini_score(reused, source).start()
   let actual_pcm = render_pcm_blocks(reused, 120)
   assert_eq(actual_pcm.length(), expected_pcm.length())
   for i in 0..<expected_pcm.length() {
@@ -76,8 +76,8 @@ test "Live replace with control-bus modulation and voice stealing stays determin
   a.observe_signals(Some((_, _, _, _) => signals_a += 1))
   b.observe_signals(Some((_, _, _, _) => signals_b += 1))
 
-  ignore(compile_mini_score(a, v1).start())
-  ignore(compile_mini_score(b, v1).start())
+  compile_mini_score(a, v1).start()
+  compile_mini_score(b, v1).start()
   let pcm_a1 = render_pcm_blocks(a, 60)
   let pcm_b1 = render_pcm_blocks(b, 60)
   assert_eq(pcm_a1, pcm_b1)
@@ -110,23 +110,21 @@ test "Multi-section song with nested combinators and control buses renders ident
   let fresh = test_player()
   let mut fresh_onsets = 0
   fresh.observe_onsets(Some((_, _) => fresh_onsets += 1))
-  ignore(compile_mini_score(fresh, song_source).start())
+  compile_mini_score(fresh, song_source).start()
   let expected_pcm = render_pcm_blocks(fresh, 240)
   assert_true(fresh_onsets > 0)
   assert_true(expected_pcm.iter().any(s => s.abs() > 0.001))
 
   // Render the same multi-section song twice on one reused player after an unrelated warmup.
   let reused = test_player()
-  ignore(
-    compile_mini_score(
-      reused, "bpm(240); $: note(\"A4*8\").lpf(tri.range(500, 2000))",
-    ).start(),
-  )
+  compile_mini_score(
+    reused, "bpm(240); $: note(\"A4*8\").lpf(tri.range(500, 2000))",
+  ).start()
   ignore(render_pcm_blocks(reused, 40))
 
   let mut reused_onsets = 0
   reused.observe_onsets(Some((_, _) => reused_onsets += 1))
-  ignore(compile_mini_score(reused, song_source).start())
+  compile_mini_score(reused, song_source).start()
   let actual_pcm = render_pcm_blocks(reused, 240)
   assert_eq(reused_onsets, fresh_onsets)
   assert_eq(actual_pcm, expected_pcm)
@@ -144,7 +142,7 @@ test "Ended song with long release still observes time-transformed control signa
       latest = t
     }),
   )
-  ignore(compile_mini_score(p, source).start())
+  compile_mini_score(p, source).start()
   while p.state() is Playing {
     assert_eq(p.process(), None)
   }

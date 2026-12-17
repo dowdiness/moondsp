@@ -1,0 +1,31 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/internal/master"
+
+import {
+  "dowdiness/moondsp/dsp",
+}
+
+// Values
+pub const DEFAULT_GAIN : Float = 0.5
+
+// Errors
+
+// Types and methods
+pub struct Bus {
+  delay : @dsp.StereoDelay
+  dynamics : @dsp.MasterDynamics
+  reverb_send : @dsp.StereoBuffer
+  reverb_wet : @dsp.StereoBuffer
+  delay_send : @dsp.StereoBuffer
+  delay_wet : @dsp.StereoBuffer
+  output : @dsp.StereoBuffer
+  output_view : @dsp.StereoView
+  // private fields
+}
+pub fn Bus::Bus(@dsp.DspContext, @dsp.Bpm) -> Self
+pub fn Bus::finish(Self, Float, frames? : Int32) -> Int32
+pub fn Bus::reset(Self) -> Unit
+
+// Type aliases
+
+// Traits

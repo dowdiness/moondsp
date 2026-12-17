@@ -19,12 +19,11 @@ priv struct SongFillSpec {
 }
 
 ///|
-/// Song parse result with optional playback metadata: the song laid out
-/// with the identities its source declares (see `song_section_id`).
-pub struct ParsedSong[C] {
-  song : @song.Song[C]
-  bpm : Double?
-  priv outline : Array[PartOutline]
+/// The written arrangement and its display names, before lowering.
+priv struct SongBody {
+  song : @song.Song[ExprId]
+  outline : Array[PartOutline]
+  repeat_at : Int32?
 }
 
 ///|
@@ -37,17 +36,8 @@ pub(all) struct PartOutline {
 }
 
 ///|
-pub fn[C] ParsedSong::song(self : ParsedSong[C]) -> @song.Song[C] {
-  self.song
-}
-
-///|
-pub fn[C] ParsedSong::bpm(self : ParsedSong[C]) -> Double? {
-  self.bpm
-}
-
-///|
-/// Parse song mini-notation into the current song layout model.
+/// Read a finite arrangement and its tempo. Render the full source with
+/// `@render.mini` to keep playback directives and mixer settings.
 ///
 /// Grammar:
 /// - `song(item, ...)`
@@ -58,36 +48,40 @@ pub fn[C] ParsedSong::bpm(self : ParsedSong[C]) -> Double? {
 /// - `fill("prefix", "section")`
 ///
 /// `pattern_expr` is the existing pattern mini-notation surface, such as
-/// `s("bd sd")`, `note("60 64")`, `stack(...)`, and method chains. The result
-/// keeps the optional `bpm(number)` metadata beside the layout. Sections are
-/// untracked patterns, without source origins.
+/// `s("bd sd")`, `note("60 64")`, `stack(...)`, and method chains. Accepts
+/// a tempo before or inside the song. The result is one finite arrangement,
+/// with untracked section patterns. Use `song.repeat()` to loop it.
 pub fn parse_song(
   input : String,
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
-) -> ParsedSong[@pattern.PatternSnapshot[@score.ScoreEvent, Unit]] raise SourceProblem {
+) -> @song.Song[@score.Pattern] raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
+  guard input.length() <= DRAFT_SOURCE_LIMIT else { raise OverLimit(Length) }
   let p = Parser(input, catalog~)
-  p.parse_bindings()
-  p.skip_whitespace()
-  let song_at = p.pos
-  guard p.read_call(Arrangement::parse) is Some(Song) else {
-    raise Mistake(song_at, "expected 'song('")
+  let header = p.parse_header()
+  match (header.delay, header.master) {
+    (Some((at, _)), _) | (_, Some((at, _))) =>
+      raise Mistake(at, "use @render.mini(text) to keep the mixer settings")
+    _ => ()
   }
-  let parsed = p.parse_song_body(song_at)
-  p.skip_whitespace()
-  guard p.at_end() else {
+  guard header.song_at is Some(song_at) else {
+    raise Mistake(p.pos, "expected 'song('")
+  }
+  let parsed = p.parse_song_body(song_at, header.bpm)
+  if parsed.repeat_at is Some(at) {
     raise Mistake(
-      p.pos,
-      "unexpected trailing input '\{input[p.pos:].to_owned()}'",
+      at, "remove .repeat() and call song.repeat() on the parsed song",
     )
   }
   let builder = MiniDocBuilder()
-  builder.build_expressions(p.expressions, Arrangement(parsed.song, false))
+  builder.build_expressions(
+    p.expressions,
+    reachable_expressions(p.expressions, Arrangement(parsed.song, false)),
+  )
   let docs = parsed.song.map(id => builder.expression_docs[id.0])
-  let song = lower_sections(docs, builder.layers, p.construction, doc => {
-    doc.lower()
+  lower_sections(docs, builder.layers, p.construction, doc => {
+    @score.Pattern::from_snapshot(doc.lower())
   })
-  { song, bpm: parsed.bpm, outline: parsed.outline, }
 }
 
 ///|
@@ -122,7 +116,8 @@ fn[T] lower_sections(
 fn Parser::parse_song_body(
   self : Parser,
   song_start : Int32,
-) -> ParsedSong[ExprId] raise SourceProblem {
+  authored_bpm : Double?,
+) -> SongBody raise SourceProblem {
   let open_at = self.pos - 1
   self.skip_whitespace()
   guard !self.at_end() && self.input[self.pos] != ')' else {
@@ -131,14 +126,12 @@ fn Parser::parse_song_body(
   let sections : Map[String, @song.Section[ExprId]] = Map([])
   let part_specs : Array[SongPartSpec] = []
   let fill_specs : Array[SongFillSpec] = []
-  let bpm_values : Array[Double] = []
-  self.parse_song_item(sections, part_specs, fill_specs, bpm_values)
-  self.skip_whitespace()
-  while !self.at_end() && self.input[self.pos] == ',' {
+  let mut bpm = authored_bpm
+  while true {
+    bpm = self.parse_song_item(sections, part_specs, fill_specs, bpm)
+    self.skip_whitespace()
+    guard !self.at_end() && self.input[self.pos] == ',' else { break }
     self.pos += 1
-    self.skip_whitespace()
-    self.parse_song_item(sections, part_specs, fill_specs, bpm_values)
-    self.skip_whitespace()
   }
   self.expect_close_paren(open_at)
   check_part_identities(part_specs)
@@ -169,7 +162,7 @@ fn Parser::parse_song_body(
       cursor = end_
     }
   }
-  let mut song = song_of(parts, at=song_start)
+  let mut song = song_of(parts, bpm?, at=song_start)
   // Names by identity, so a fill that repeats a part says which.
   let taken : Map[String, String] = Map([])
   let sections_of : Map[String, String] = Map([])
@@ -186,7 +179,7 @@ fn Parser::parse_song_body(
     let gaps = song.gap_spans()
     for index, gap in gaps {
       let name = "\{fill.prefix}:\{index}"
-      let identity = identity_text(name)
+      let identity = @identity.encode_name(name)
       if taken.get(identity) is Some(existing) {
         raise Mistake(
           fill.at,
@@ -222,7 +215,7 @@ fn Parser::parse_song_body(
       }
       parts.push(part)
     }
-    song = song_of(parts, at=fill.at)
+    song = song_of(parts, bpm?, at=fill.at)
   }
   let used : Map[Int32, Unit] = Map([])
   let outline = song
@@ -245,7 +238,41 @@ fn Parser::parse_song_body(
       { id: occurrence.id(), name, section, span: occurrence.span(), }
     })
     .collect()
-  { song, bpm: bpm_values.get(0), outline, }
+  { song, outline, repeat_at: self.read_repeat(), }
+}
+
+///|
+fn Parser::read_repeat(self : Parser) -> Int32? raise SourceProblem {
+  self.skip_whitespace()
+  let repeat_at = if !self.at_end() && self.input[self.pos] == '.' {
+    self.pos += 1
+    let method_at = self.pos
+    let name = self.read_ident()
+    guard ArrangementMethod::parse(name) is Some(Repeat) else {
+      let message = "unknown song method '\{name}'"
+      if method_hint(
+          name,
+          ArrangementMethod::all().map(ArrangementMethod::name),
+        )
+        is Some(hint) {
+        raise Mistake(method_at, "\{message}; \{hint}")
+      }
+      raise Mistake(method_at, message)
+    }
+    let open_at = self.expect_open_paren()
+    self.expect_close_paren(open_at)
+    Some(method_at - 1)
+  } else {
+    None
+  }
+  self.skip_whitespace()
+  guard self.at_end() else {
+    raise Mistake(
+      self.pos,
+      "unexpected trailing input '\{self.input[self.pos:].to_owned()}'",
+    )
+  }
+  repeat_at
 }
 
 ///|
@@ -254,8 +281,8 @@ fn Parser::parse_song_item(
   sections : Map[String, @song.Section[ExprId]],
   part_specs : Array[SongPartSpec],
   fill_specs : Array[SongFillSpec],
-  bpm_values : Array[Double],
-) -> Unit raise SourceProblem {
+  bpm : Double?,
+) -> Double? raise SourceProblem {
   self.skip_whitespace()
   let item_start = self.pos
   guard self.read_call(SongItem::parse) is Some(item) else {
@@ -271,19 +298,20 @@ fn Parser::parse_song_item(
       sections[name] = section
     }
     Bpm => {
-      if !bpm_values.is_empty() {
+      if bpm is Some(_) {
         raise Mistake(item_start, "duplicate bpm(...)")
       }
-      bpm_values.push(self.parse_song_bpm(item_start))
+      return Some(self.parse_bpm(item_start))
     }
     PartId => part_specs.push(self.parse_song_part_with_id(item_start))
     Part => part_specs.push(self.parse_song_part(item_start))
     Fill => fill_specs.push(self.parse_song_fill(item_start))
   }
+  bpm
 }
 
 ///|
-fn Parser::parse_song_bpm(
+fn Parser::parse_bpm(
   self : Parser,
   item_start : Int32,
 ) -> Double raise SourceProblem {
@@ -319,13 +347,15 @@ fn Parser::parse_song_section(
     item_start,
     "section '\{name}' requires a positive length",
   )
-  let section = @song.Section(id=song_section_id(name), length_cycles~, layers=[
-    @song.SectionLayer(id=main_layer(), content=syntax),
+  let id = @identity.SectionId::from_name(name) catch {
+    _ => raise Mistake(item_start, "empty section name")
+  }
+  let section = @song.Section(id~, length_cycles~, layers=[
+    @song.SectionLayer(id=@identity.SectionLayerId::main(), content=syntax),
   ]) catch {
     NonPositiveLength => raise length_error
     _ => raise compile_error
   }
-  self.record_layer_references(syntax, section=name)
   (name, section)
 }
 
@@ -474,7 +504,7 @@ fn occurrence_id(identity : String) -> @identity.OccurrenceId {
 ///|
 /// The identity a part declares: its `part_id`, otherwise its name.
 fn SongPartSpec::identity(self : SongPartSpec) -> String {
-  identity_text(self.id.unwrap_or(self.name))
+  @identity.encode_name(self.id.unwrap_or(self.name))
 }
 
 ///|
@@ -549,8 +579,10 @@ fn[C] SongPartSpec::to_part(
 fn[C] song_of(
   parts : Array[@song.SongPart[C]],
   at~ : Int32,
+  bpm? : Double,
 ) -> @song.Song[C] raise SourceProblem {
-  @song.Song(parts~) catch {
+  @song.Song(parts~, bpm?) catch {
+    InvalidBpm => raise Mistake(at, "bpm() requires a positive finite number")
     EmptySong => raise Mistake(at, "song() requires at least one part")
     DuplicateOccurrence(id) =>
       raise Internal("song part '\{id}' was not checked for repeats")
@@ -581,37 +613,4 @@ fn[C] resized_section(
   ) catch {
     _ => raise Internal("fill of section '\{section.id().value()}'")
   }
-}
-
-///|
-/// The one layer of a Mini section.
-fn main_layer() -> @identity.SectionLayerId {
-  @identity.SectionLayerId::from_string("main") catch {
-    _ => abort("valid layer id")
-  }
-}
-
-///|
-/// A section's identity is its name.
-fn song_section_id(name : String) -> @identity.SectionId {
-  @identity.SectionId::from_string("section:" + identity_text(name)) catch {
-    _ => abort("encoded section names are valid identities")
-  }
-}
-
-///|
-/// `name` in the identity alphabet: code units outside it, and `.` itself,
-/// are written as unpadded lowercase hex between dots (`.e9.`), so distinct names stay distinct and a name
-/// already in the alphabet without `.` is unchanged.
-fn identity_text(name : String) -> String {
-  let encoded = StringBuilder()
-  for index in 0..<name.length() {
-    let code = name[index].to_int()
-    match code.to_char() {
-      Some(ch) if ch is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | '_' | '-' | ':') =>
-        encoded.write_char(ch)
-      _ => encoded <+ ".\{code.to_string(radix=16)}."
-    }
-  }
-  encoded.to_string()
 }

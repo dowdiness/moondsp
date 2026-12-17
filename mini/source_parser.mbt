@@ -9,6 +9,7 @@ priv enum PlayBody[A] {
 ///|
 priv struct ResolvedScore {
   expressions : Array[ResolvedMiniExpr]
+  live : FixedArray[Bool]
   body : PlayBody[ExprId]
   body_at : Int32
   construction : Construction
@@ -110,11 +111,13 @@ pub fn MasterConfig::is_transparent(self : MasterConfig) -> Bool {
 }
 
 ///|
-priv struct PlaySource {
-  body : PlayBody[ScoreDoc]
-  construction : Construction
+/// A parsed score exposes its tempo and arrangement before lowering.
+#internal(offline_rendering)
+pub struct PlaySource {
+  priv body : PlayBody[ScoreDoc]
+  priv construction : Construction
   info : ScoreInfo
-  layers : LayerIndex
+  priv layers : LayerIndex
 }
 
 ///|
@@ -144,16 +147,9 @@ fn Parser::parse_bpm_statement(
   self : Parser,
   start : Int32,
 ) -> Double raise SourceProblem {
-  let open_at = self.pos - 1
-  self.skip_whitespace()
-  let value = self.read_number()
-  self.skip_whitespace()
-  self.expect_close_paren(open_at)
+  let value = self.parse_bpm(start)
   self.skip_whitespace()
   self.expect_char(';')
-  guard value > 0.0 else {
-    raise Mistake(start, "bpm() requires a positive number, got \{value}")
-  }
   value
 }
 
@@ -283,8 +279,7 @@ fn Parser::parse_master_statement(
 /// token (`song(` versus an ordinary pattern expression); no parser fallback
 /// is used.
 ///
-/// A top-level `bpm(number);` is optional. A song may also contain its
-/// historical `bpm(number)` item, but declaring both is rejected.
+/// A tempo can be written once, either before the music or inside the song.
 /// What a player can afford is decided afterwards, by `PlaySource::admit`.
 fn parse_source(
   input : String,
@@ -295,7 +290,7 @@ fn parse_source(
   let builder = MiniDocBuilder::with_origins(
     origins.map(map => map.resolve_origins(score.expressions)),
   )
-  builder.build_expressions(score.expressions, score.body)
+  builder.build_expressions(score.expressions, score.live)
   let body : PlayBody[ScoreDoc] = match score.body {
     Pattern(root) => Pattern(builder.expression_docs[root.0])
     Arrangement(song, repeat) =>
@@ -310,53 +305,45 @@ fn parse_source(
 }
 
 ///|
-fn resolve_score(
-  input : String,
-  origins? : SourceMap,
-  catalog~ : @sound.Catalog,
-) -> ResolvedScore raise SourceProblem {
-  guard !input.is_empty() else { raise Mistake(0, "empty input") }
-  guard input.length() <= DRAFT_SOURCE_LIMIT else { raise OverLimit(Length) }
-  let solo_sources = match origins {
-    Some(map) if !map.definitions.is_empty() =>
-      Some({
-        definitions: map.definitions,
-        dependencies: Map([]),
-        scopes: Map([]),
-      })
-    _ => None
-  }
-  let parser = Parser(input, solo_sources?, catalog~)
+priv struct Header {
+  song_at : Int32?
+  bpm : Double?
+  delay : (Int32, DelayConfig)?
+  master : (Int32, MasterConfig)?
+}
+
+///|
+fn Parser::parse_header(self : Parser) -> Header raise SourceProblem {
   // Top-level `bpm(...)`, `delay(...)`, and `master(...)` declarations.
-  let mut authored_bpm : (Int32, Double)? = None
+  let mut authored_bpm : Double? = None
   let mut authored_delay : (Int32, DelayConfig)? = None
   let mut authored_master : (Int32, MasterConfig)? = None
   // Where `song(` opens the body, when it does.
   let song_at : Int32? = while true {
-    parser.parse_bindings()
-    parser.skip_whitespace()
-    let at = parser.pos
-    match parser.read_call(Declaration::parse) {
+    self.parse_bindings()
+    self.skip_whitespace()
+    let at = self.pos
+    match self.read_call(Declaration::parse) {
       Some(Bpm) => {
         guard authored_bpm is None else {
           raise Mistake(at, "duplicate bpm(...)")
         }
-        authored_bpm = Some((at, parser.parse_bpm_statement(at)))
+        authored_bpm = Some(self.parse_bpm_statement(at))
       }
       Some(Delay) => {
         guard authored_delay is None else {
           raise Mistake(at, "duplicate delay(...)")
         }
-        authored_delay = Some((at, parser.parse_delay_statement(at)))
+        authored_delay = Some((at, self.parse_delay_statement(at)))
       }
       Some(Master) => {
         guard authored_master is None else {
           raise Mistake(at, "duplicate master(...)")
         }
-        authored_master = Some((at, parser.parse_master_statement(at)))
+        authored_master = Some((at, self.parse_master_statement(at)))
       }
       None =>
-        break match parser.read_call(Arrangement::parse) {
+        break match self.read_call(Arrangement::parse) {
           Some(Song) => Some(at)
           None => None
         }
@@ -364,24 +351,56 @@ fn resolve_score(
   } nobreak {
     None
   }
+  {
+    song_at,
+    bpm: authored_bpm,
+    delay: authored_delay,
+    master: authored_master,
+  }
+}
+
+///|
+fn resolve_score(
+  input : String,
+  origins? : SourceMap,
+  catalog~ : @sound.Catalog,
+) -> ResolvedScore raise SourceProblem {
+  guard !input.is_empty() else { raise Mistake(0, "empty input") }
+  guard input.length() <= DRAFT_SOURCE_LIMIT else { raise OverLimit(Length) }
+  let parser = Parser(input, catalog~)
+  let {
+    song_at,
+    bpm: authored_bpm,
+    delay: authored_delay,
+    master: authored_master,
+  } = parser.parse_header()
   let body_at = parser.pos
   let (body, bpm, outline) = if song_at is Some(song_at) {
-    let (parsed, repeating, bpm) = parser.parse_play_song(song_at, authored_bpm)
+    let parsed = parser.parse_song_body(song_at, authored_bpm)
+    let repeating = parsed.repeat_at is Some(_)
+    let bpm = parsed.song.bpm().unwrap_or(DEFAULT_BPM)
     (PlayBody::Arrangement(parsed.song, repeating), bpm, parsed.outline)
   } else {
     guard !parser.at_end() else { raise Mistake(body_at, "empty input") }
-    let bpm = authored_bpm.map(declared => declared.1).unwrap_or(DEFAULT_BPM)
+    let bpm = authored_bpm.unwrap_or(DEFAULT_BPM)
     (PlayBody::Pattern(parser.resolve_layers()), bpm, [])
   }
+  let live = reachable_expressions(parser.expressions, body)
   {
     expressions: parser.expressions,
+    live,
     body,
     body_at: song_at.unwrap_or(body_at),
     construction: parser.construction,
     info: {
       bpm,
       outline,
-      solo_sources,
+      sources: ScoreLayers(
+        origins.map(map => map.definitions).unwrap_or([]),
+        parser.expressions,
+        body,
+        outline,
+      ),
       layout: match body {
         Pattern(_) => Loop
         Arrangement(song, repeat) => Song(song.duration(), repeat~)
@@ -395,52 +414,4 @@ fn resolve_score(
       warnings: parser.warnings,
     },
   }
-}
-
-///|
-/// Parse the `song(` body opened at `song_at`, from after its `(`, and its
-/// optional `.repeat()`, returning the song, whether it repeats, and its tempo.
-fn Parser::parse_play_song(
-  self : Parser,
-  song_at : Int32,
-  authored_bpm : (Int32, Double)?,
-) -> (ParsedSong[ExprId], Bool, Double) raise SourceProblem {
-  let parsed = self.parse_song_body(song_at)
-  self.skip_whitespace()
-  let repeating = if !self.at_end() && self.input[self.pos] == '.' {
-    self.pos += 1
-    let method_at = self.pos
-    let name = self.read_ident()
-    guard ArrangementMethod::parse(name) is Some(Repeat) else {
-      let message = "unknown song method '\{name}'"
-      if method_hint(
-          name,
-          ArrangementMethod::all().map(ArrangementMethod::name),
-        )
-        is Some(hint) {
-        raise Mistake(method_at, "\{message}; \{hint}")
-      }
-      raise Mistake(method_at, message)
-    }
-    let open_at = self.expect_open_paren()
-    self.expect_close_paren(open_at)
-    true
-  } else {
-    false
-  }
-  self.skip_whitespace()
-  guard self.at_end() else {
-    raise Mistake(
-      self.pos,
-      "unexpected trailing input '\{self.input[self.pos:].to_owned()}'",
-    )
-  }
-  if authored_bpm is Some((at, _)) && parsed.bpm() is Some(_) {
-    raise Mistake(at, "duplicate bpm(...)")
-  }
-  let bpm = match authored_bpm {
-    Some((_, value)) => value
-    None => parsed.bpm().unwrap_or(DEFAULT_BPM)
-  }
-  (parsed, repeating, bpm)
 }

@@ -6,6 +6,8 @@ import {
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph",
   "dowdiness/moondsp/identity",
+  "dowdiness/moondsp/internal/cuts",
+  "dowdiness/moondsp/internal/master",
   "dowdiness/moondsp/internal/port",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
@@ -18,6 +20,8 @@ import {
 }
 
 // Values
+pub fn apply_mix(@master.Bus, @mini.ScoreInfo, @transport.Tempo) -> Unit
+
 pub fn shape_voice_chain(@graph.PatchBuilder[@control.Control], @graph.Signal[@control.Control], attack~ : Double, decay~ : Double, sustain? : Double, release~ : Double, lowpass_cutoff_hz? : Double, lowpass_q? : Double, highpass_cutoff_hz? : Double, highpass_q? : Double, level? : Double) -> @graph.Signal[@control.Control]
 
 // Errors
@@ -29,6 +33,7 @@ pub suberror AdmissionError {
 pub fn AdmissionError::message(Self) -> String
 
 pub(all) suberror CompileError {
+  Input(@mini.DraftEditError)
   Source(@mini.SourceProblem)
   Refused(AdmissionError)
 }
@@ -37,13 +42,16 @@ pub fn CompileError::message(Self) -> String
 #derive(Eq, @debug.Debug)
 pub suberror PlayError {
   NoSong
+  MissingSample(@sound.Sample)
   Faulted(FaultReason)
 }
 pub fn PlayError::message(Self) -> String
 
-#derive(Eq, @debug.Debug)
+#derive(@debug.Debug)
 pub suberror ReplaceError {
   RestartRequired
+  PlaybackChanged
+  Sample(@scheduler.SampleError)
   EvaluationLimit
   Faulted(FaultReason)
 }
@@ -51,7 +59,7 @@ pub fn ReplaceError::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub suberror SetupError {
-  UnsupportedFormat
+  Scheduler(@scheduler.SetupError)
   InvalidDrum(@sound.Drum, @voice.VoicePoolError)
   InvalidInstrument(@sound.Instrument, @voice.VoicePoolError)
   InvalidSampler(@voice.VoicePoolError)
@@ -66,9 +74,11 @@ pub suberror SoundsError {
 }
 pub fn SoundsError::message(Self) -> String
 
-#derive(Eq, @debug.Debug)
+#derive(@debug.Debug)
 pub suberror StartError {
   StartFaulted(FaultReason)
+  PlaybackChanged
+  Sample(@scheduler.SampleError)
 }
 pub fn StartError::message(Self) -> String
 
@@ -81,13 +91,15 @@ pub fn VoicePatchError::message(Self) -> String
 
 // Types and methods
 pub struct Cue {
+  player : Player
   // private fields
 }
 pub fn Cue::replace(Self) -> Unit raise ReplaceError
+pub fn Cue::samples(Self) -> ArrayView[@sound.Sample]
 pub fn Cue::score(Self) -> Score
 pub fn Cue::solo(Self, @mini.Solo, part? : (@identity.OccurrenceId, Int64)) -> Self?
-pub fn Cue::start(Self) -> Player raise StartError
-pub fn Cue::start_skipping_leading_silence(Self, max_skip_frames~ : UInt32) -> (Player, Int64) raise StartError
+pub fn Cue::start(Self) -> Unit raise StartError
+pub fn Cue::start_skipping_leading_silence(Self, max_skip_frames~ : UInt32) -> Int64 raise StartError
 
 #derive(Eq, @debug.Debug)
 pub enum FaultReason {
@@ -127,11 +139,11 @@ pub fn PlayState::to_repr(Self) -> @debug.Repr
 pub struct Player {
   // private fields
 }
-pub fn Player::Player(@dsp.DspContext, Sounds, catalog? : &@sound.CatalogReader) -> Self raise SetupError
+pub fn Player::Player(@dsp.DspContext, Sounds, catalog? : &@sound.CatalogReader, load_sample? : (@sound.Sample) -> Unit raise) -> Self raise SetupError
 pub fn Player::block_size(Self) -> Int32
 pub fn Player::bpm(Self) -> Double
 pub fn Player::catalog(Self) -> @sound.Catalog
-pub fn Player::compile(Self, @mini.PlaybackInput) -> Cue raise CompileError
+pub fn[S : Source] Player::compile(Self, S) -> Cue raise CompileError
 pub fn Player::cycle_position(Self) -> Double
 pub fn Player::last_sanitized_count(Self) -> Int32
 pub fn Player::mode(Self) -> ScoreKind?
@@ -140,16 +152,19 @@ pub fn Player::observe_signals(Self, ((Int64, @identity.SourceAtomId, Double, Do
 pub fn Player::output(Self) -> @dsp.StereoView
 pub fn Player::pause(Self) -> Unit raise PlayError
 pub fn Player::play(Self) -> Unit raise PlayError
-pub fn Player::process(Self) -> FaultReason?
+pub fn Player::process(Self, up_to? : Int32) -> FaultReason?
 pub fn Player::query_window(Self) -> @pattern.QueryWindow
 pub fn Player::reclaim_samples(Self) -> Unit
 pub fn Player::rejected_notes(Self) -> Int32
 pub fn Player::sample_at(Self, Score, @time.Rational) -> Int64?
 pub fn Player::sample_position(Self) -> Double
+pub fn Player::sample_rate(Self) -> @transport.SampleRate
 pub fn Player::set_gain(Self, Double) -> Bool
 pub fn Player::set_tempo(Self, @transport.Tempo) -> Unit raise @scheduler.FitError
 pub fn Player::state(Self) -> PlayState
+pub fn Player::tempo(Self) -> @transport.Tempo
 pub fn Player::transport(Self, playing~ : Bool) -> PlayError?
+pub impl @cuts.Cursor for Player
 
 pub(all) struct SamplerVoice {
   attack : Double
@@ -200,6 +215,7 @@ pub struct Sounds {
 pub fn Sounds::Sounds(drum~ : (@sound.Drum) -> VoicePatch raise VoicePatchError, instrument~ : (@sound.Instrument) -> VoicePatch raise VoicePatchError, sampler~ : () -> VoicePatch raise VoicePatchError) -> Self raise SoundsError
 pub fn Sounds::drum(Self, @sound.Drum) -> VoicePatch
 pub fn Sounds::instrument(Self, @sound.Instrument) -> VoicePatch
+pub fn Sounds::offline_renderer(Self, @dsp.DspContext, tempo? : @transport.Tempo, catalog? : @sound.Catalog, load_sample? : (@sound.Sample) -> Unit raise) -> @scheduler.OfflineRenderer raise SetupError
 pub fn Sounds::sampler(Self) -> VoicePatch
 
 pub struct VoicePatch {
@@ -215,4 +231,9 @@ pub using @scheduler {type FitError}
 
 pub using @scheduler {type Onset}
 
+pub using @scheduler {type SampleError}
+
 // Traits
+trait Source
+pub impl Source for String
+pub impl Source for @mini.PlaybackInput

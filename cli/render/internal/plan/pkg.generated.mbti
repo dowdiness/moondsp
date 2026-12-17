@@ -4,7 +4,6 @@ package "dowdiness/moondsp/cli/render/internal/plan"
 import {
   "dowdiness/moondsp/cli/render/limits",
   "dowdiness/moondsp/mini",
-  "dowdiness/moondsp/render",
   "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
   "moonbitlang/core/debug",
@@ -37,7 +36,7 @@ pub struct PartRun {
 
 pub struct RenderSpec {
   tempo : @transport.Tempo
-  frames : @render.Frames
+  frames : Int64
   repeats : Bool
   first_pass : ArrayView[PartRun]
   solos : ArrayView[@mini.Solo]

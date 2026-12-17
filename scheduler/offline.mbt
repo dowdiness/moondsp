@@ -43,9 +43,11 @@ pub struct OfflineRenderer {
   priv mut rejected_notes : Int32
   priv carried_sourced : Array[@playback.PlaybackSourcedEvent]
   priv query_events : Array[@playback.PlaybackSourcedEvent]
+  priv attacks : Array[Attack]
   priv note_on_controls : NoteOnControls
   priv owner : VoicePools
   priv route : (@sound.Sound) -> PoolId
+  priv require_sample : ((@sound.Sample) -> Unit raise SampleError)?
   priv active_notes : @voice_runtime.ActiveNotes
   priv playback_state : @playback.PlaybackState
   priv mut onset_observer : ((
@@ -59,28 +61,25 @@ pub struct OfflineRenderer {
 ///
 /// `pools` holds every voice pool this scheduler plays, as they are now, and
 /// `route` names the pool that plays a sound. All pools share one clock, one
-/// accepted score, and one mix.
+/// accepted score, and one mix. A sampler can require a waveform before
+/// the renderer accepts the block or dispatches any of its notes.
 pub fn OfflineRenderer::OfflineRenderer(
   tempo~ : @transport.Tempo,
   ctx~ : @moondsp.DspContext,
   pools~ : VoicePools,
   route~ : (@sound.Sound) -> PoolId,
+  require_sample? : (@sound.Sample) -> Unit raise SampleError,
   duck_trigger? : PoolId,
-) -> OfflineRenderer raise UnsupportedFormat {
+) -> OfflineRenderer raise SetupError {
+  let (sample_rate, block_frames) = transport_format(ctx)
   let owner = pools
   let pools = owner.pools.copy()
-  let sample_rate = @transport.SampleRate(ctx.sample_rate().hz()) catch {
-    _ => raise UnsupportedSampleRate
-  }
-  let block_frames = @transport.BlockFrames(ctx.block_size()) catch {
-    _ => raise UnsupportedBlockSize
-  }
-  let duck_trigger_pool = match duck_trigger {
-    Some(id) if physical_equal(id.owner, owner) &&
-      id.index >= 0 &&
-      id.index < pools.length() => id.index
-    _ => -1
-  }
+  let duck_trigger_pool = duck_trigger.map(id => {
+    guard physical_equal(id.owner, owner) else {
+      raise SetupError::InvalidDuckTrigger
+    }
+    id.index
+  })
   let clock = @transport.Clock::at_start(tempo, sample_rate)
   {
     clock,
@@ -89,9 +88,11 @@ pub fn OfflineRenderer::OfflineRenderer(
     ctx,
     owner,
     route,
+    require_sample,
     mix: Mixer(ctx, pools, duck_trigger_pool),
     carried_sourced: Array(capacity=256),
     query_events: Array(capacity=256),
+    attacks: Array(capacity=256),
     note_on_controls: {
       sound: None,
       controls: @pattern.Controls::fixed(@pattern.ControlMap::empty()),
@@ -132,34 +133,29 @@ priv enum SpanGate {
 }
 
 ///|
-/// Closed note-release policy parsed once from `GateRatio` and `Hold` at
-/// note-on.
+/// The gate decision is made once, before consulting a sample loader.
+#valtype
 priv enum GatePolicy {
   Skip
+  Reject
   Play(SpanGate)
 }
 
 ///|
-/// Parse `GateRatio` and `Hold` once at the note-on boundary.
-/// Returns `None` when `GateRatio` is present with an out-of-range value.
-fn parse_gate_policy(controls : @pattern.Controls) -> GatePolicy? {
-  let gate_ratio_val = controls.value(GateRatio)
-  if gate_ratio_val.is_absent() {
-    return Some(Play(Full))
-  }
-  let ratio = gate_ratio_val.unwrap_or(1.0)
+fn parse_gate_policy(controls : @pattern.Controls) -> GatePolicy {
+  let ratio = controls.value(GateRatio).unwrap_or(1.0)
   if ratio == 0.0 {
     if controls.value(Hold).is_absent() {
-      Some(Skip)
+      Skip
     } else {
-      Some(Play(Full))
+      Play(Full)
     }
   } else if ratio == 1.0 {
-    Some(Play(Full))
+    Play(Full)
   } else {
     match @voice_runtime.OpenUnitRatio::from_double(ratio) {
-      Some(open) => Some(Play(Scaled(open)))
-      None => None
+      Some(open) => Play(Scaled(open))
+      None => Reject
     }
   }
 }
@@ -243,52 +239,28 @@ fn resolve_note_release(
 }
 
 ///|
-fn OfflineRenderer::start_note(
-  self : OfflineRenderer,
-  sourced : @playback.PlaybackSourcedEvent,
-  whole : @pattern.TimeSpan,
-  sample : Int64,
-) -> @transport.ClockStatus {
-  let event = sourced.event()
-  // The pool's bindings decide what each key sets and in which unit.
+/// An attack is ready to dispatch. Its gate, destination and release were
+/// resolved together, before the block touched the voices or the clock.
+#valtype
+priv struct Attack {
+  source : @playback.PlaybackSourcedEvent
+  sample : Int64
+  instrument : Int32
+  held : Bool
+  release : @voice_runtime.NoteRelease
+}
+
+///|
+fn OfflineRenderer::start_note(self : OfflineRenderer, note : Attack) -> Unit {
+  let { source: sourced, sample, instrument, held, release, } = note
+  let pool = self.mix.pools[instrument]
   let controls = self.note_on_controls
-  controls.sound = Some(event.value.sound)
+  controls.sound = Some(sourced.event().value.sound)
   controls.controls = sourced.controls()
   controls.samples_per_cycle = 240.0 /
     self.clock.tempo().bpm() *
     self.ctx.sample_rate().hz()
-  let id = (self.route)(event.value.sound)
-  guard physical_equal(id.owner, self.owner) &&
-    id.index < self.mix.pools.length() else {
-    self.rejected_notes += 1
-    return Completed
-  }
-  let span_gate = match parse_gate_policy(controls.controls) {
-    Some(Skip) => return Completed
-    Some(Play(span_gate)) => span_gate
-    None => {
-      self.rejected_notes += 1
-      return Completed
-    }
-  }
-  let instrument = id.index
-  let pool = self.mix.pools[instrument]
-  guard resolve_held_note(controls.controls, pool) is Some(hold) else {
-    self.rejected_notes += 1
-    return Completed
-  }
-  guard resolve_note_release(
-      hold,
-      sample,
-      whole,
-      span_gate,
-      self.ctx.sample_rate().hz(),
-      self.clock,
-    )
-    is Some(release) else {
-    return Exhausted
-  }
-  controls.held = hold is Held(_)
+  controls.held = held
   let signals = OfflineSignals(
     controls.controls,
     sourced.material_start(),
@@ -299,10 +271,10 @@ fn OfflineRenderer::start_note(
     })
     is Started(handle) else {
     self.rejected_notes += 1
-    return Completed
+    return
   }
   let origin = sourced.origin()
-  if instrument == self.mix.duck_trigger_pool {
+  if self.mix.is_trigger(instrument) {
     self.mix.duck_envelope.trigger()
   }
   self.active_notes.push_note(instrument~, handle~, origin~, release~)
@@ -310,7 +282,6 @@ fn OfflineRenderer::start_note(
   if self.onset_observer is Some(report) && sourced.source() is Some(source) {
     report(sample, source)
   }
-  Completed
 }
 
 ///|
@@ -320,111 +291,301 @@ fn OfflineRenderer::render_until(
   cursor : Int64,
   stop : Int64,
   sample_begin : Int64,
+  update : (Int64, @time.Rational)?,
   output : @moondsp.MutStereoView,
   reverb_send : @moondsp.MutStereoView,
   delay_send : @moondsp.MutStereoView,
-) -> Int64 {
+) -> Int64 raise @pattern.QueryError {
   let mut cursor = cursor
+  self.active_notes.expire_at_sample(self.mix.pools, cursor)
   while cursor < stop {
-    self.active_notes.expire_at_sample(self.mix.pools, cursor)
-    let next = self.active_notes.next_end_sample(stop)
+    let limit = match update {
+      Some((at, _)) if at > cursor => stop.min(at)
+      _ => stop
+    }
+    let next = self.active_notes.next_end_sample(limit)
     let count = (next - cursor).to_int()
     let offset = (cursor - sample_begin).to_int()
     self.mix.render_pools_slice(offset, count, output, reverb_send, delay_send)
     cursor = next
+    self.active_notes.expire_at_sample(self.mix.pools, cursor)
+    if update is Some((at, time)) && cursor == at {
+      self.sample_followers(time, at)
+    }
   }
-  self.active_notes.expire_at_sample(self.mix.pools, cursor)
   cursor
+}
+
+///|
+pub(all) suberror OfflineRenderError {
+  TimeOverflow
+  Sample(SampleError)
+}
+
+///|
+pub fn OfflineRenderError::message(self : OfflineRenderError) -> String {
+  match self {
+    TimeOverflow => "a musical time could not be represented"
+    Sample(problem) => problem.message()
+  }
+}
+
+///|
+#valtype
+priv enum AttackDecision {
+  Skip
+  Reject
+  Play(Attack)
+  Exhausted
+}
+
+///|
+/// Decide on one attack from its controls, clock and routing. A closed
+/// gate never consults the routing table. No voice or waveform is touched.
+fn decide_attack(
+  source : @playback.PlaybackSourcedEvent,
+  sample : Int64,
+  clock : @transport.Clock,
+  sample_rate : @transport.SampleRate,
+  destination : (@sound.Sound) -> (Int32, @moondsp.VoicePool[@control.Control])?,
+) -> AttackDecision {
+  let controls = source.controls()
+  let gate = match parse_gate_policy(controls) {
+    Skip => return Skip
+    Reject => return Reject
+    Play(gate) => gate
+  }
+  let event = source.event()
+  let sound = event.value.sound
+  // NaN is also the control map's missing-value marker.
+  if sound is (Note(_, pitch~) | Play(_, pitch~)) && !pitch.is_finite() {
+    return Reject
+  }
+  guard destination(sound) is Some((instrument, pool)) &&
+    resolve_held_note(controls, pool) is Some(hold) else {
+    return Reject
+  }
+  guard resolve_note_release(
+      hold,
+      sample,
+      event.whole.unwrap(),
+      gate,
+      sample_rate.hz(),
+      clock,
+    )
+    is Some(release) else {
+    return Exhausted
+  }
+  Play({ source, sample, instrument, held: hold is Held(_), release, })
+}
+
+///|
+/// The index is meaningful only in the original routing table. A host may
+/// have added other pools after this renderer took its snapshot.
+fn OfflineRenderer::destination(
+  self : OfflineRenderer,
+  sound : @sound.Sound,
+) -> (Int32, @moondsp.VoicePool[@control.Control])? {
+  let id = (self.route)(sound)
+  guard physical_equal(id.owner, self.owner) &&
+    self.mix.pools.get(id.index) is Some(pool) else {
+    return None
+  }
+  Some((id.index, pool))
+}
+
+///|
+/// Collect a block in scratch space. Refusals and carry are committed
+/// together with the playback edit, after the block succeeds.
+#valtype
+priv struct BlockPlan {
+  rejected : Int32
+  carry_from : Int32
+}
+
+///|
+fn OfflineRenderer::schedule_attacks(
+  self : OfflineRenderer,
+  sample_end : Int64,
+) -> BlockPlan? {
+  let events = self.query_events
+  sort_events_by_onset(events)
+  let destination = sound => self.destination(sound)
+  let mut carry_from = events.length()
+  let mut rejected = 0
+  for i, source in events {
+    let event = source.event()
+    let whole = event.whole.unwrap()
+    guard @transport.reachable(whole.begin) is Some(begin) else { return None }
+    let sample = if i < self.carried_sourced.length() {
+      self.clock.sample()
+    } else {
+      self.clock.sample_at(begin)
+    }
+    // Fractional onsets rounded to the next block need no waveform yet.
+    if sample == sample_end {
+      carry_from = i
+      break
+    }
+    match
+      decide_attack(source, sample, self.clock, self.sample_rate, destination) {
+      Skip => ()
+      Reject => rejected += 1
+      Play(note) => self.attacks.push(note)
+      Exhausted => return None
+    }
+  }
+  Some({ rejected, carry_from, })
+}
+
+///|
+fn OfflineRenderer::load_waveforms(
+  self : OfflineRenderer,
+) -> Unit raise SampleError {
+  guard self.require_sample is Some(check) else { return }
+  for note in self.attacks {
+    if note.source.event().value.sound is Play(waveform, ..) {
+      check(waveform)
+    }
+  }
 }
 
 ///|
 fn OfflineRenderer::process_block(
   self : OfflineRenderer,
   arc : @pattern.TimeSpan,
+  frames : Int32,
+  output : @moondsp.MutStereoView,
+  reverb_send : @moondsp.MutStereoView,
+  delay_send : @moondsp.MutStereoView,
+) -> @transport.ClockStatus raise OfflineRenderError {
+  let sample_begin = self.clock.sample()
+  let sample_end = sample_begin + frames.to_int64()
+  let next = self.playback_state.preview(arc.begin)
+  defer self.query_events.clear()
+  defer self.attacks.clear()
+  // Carried events precede every fresh onset and keep their original source.
+  for source in self.carried_sourced {
+    self.query_events.push(source)
+  }
+  if next.run is Some(run) && !run.ended() {
+    run.query_into(arc, onsets_only=true, self.query_events) catch {
+      TimeOverflow => raise OfflineRenderError::TimeOverflow
+    }
+  }
+  guard self.schedule_attacks(sample_end) is Some(plan) else {
+    return Exhausted
+  }
+  self.load_waveforms() catch {
+    error => raise Sample(error)
+  }
+  let status = self.render_events(
+    arc.begin,
+    frames,
+    output,
+    reverb_send,
+    delay_send,
+  ) catch {
+    TimeOverflow => raise OfflineRenderError::TimeOverflow
+  }
+  if status is Completed {
+    self.rejected_notes += plan.rejected
+    self.carried_sourced.clear()
+    for i in plan.carry_from..<self.query_events.length() {
+      self.carried_sourced.push(self.query_events[i])
+    }
+    self.playback_state.commit(next)
+  }
+  status
+}
+
+///|
+fn OfflineRenderer::render_events(
+  self : OfflineRenderer,
+  begin : @time.Rational,
+  frames : Int32,
   output : @moondsp.MutStereoView,
   reverb_send : @moondsp.MutStereoView,
   delay_send : @moondsp.MutStereoView,
 ) -> @transport.ClockStatus raise @pattern.QueryError {
   let sample_begin = self.clock.sample()
-  let sample_end = sample_begin + self.ctx.block_size().to_int64()
-  let next = self.playback_state.preview(arc.begin)
-  self.query_events.clear()
-  if next is Some(run) && !run.ended() {
-    run.query_into(arc, onsets_only=true, self.query_events)
-  }
+  let sample_end = sample_begin + frames.to_int64()
   self.active_notes.expire_at_sample(self.mix.pools, sample_begin)
-  self.sample_followers(arc.begin, sample_begin)
-  self.playback_state.commit(next)
-  for sourced in self.carried_sourced {
-    if self.start_note(sourced, sourced.event().whole.unwrap(), sample_begin)
-      is Exhausted {
-      return Exhausted
-    }
+  // At most one update is due in a block. When a read straddles it,
+  // release old notes and sample their controls before new onsets there.
+  let offset = control_offset(sample_begin, self.ctx.block_size())
+  let update = if offset == 0 {
+    self.sample_followers(begin, sample_begin)
+    None
+  } else if offset < frames {
+    let prefix = try! @transport.BlockFrames(offset)
+    guard self.clock.block_end(prefix) is Some(time) else { return Exhausted }
+    Some((sample_begin + offset.to_int64(), time))
+  } else {
+    None
   }
-  self.carried_sourced.clear()
   let mut cursor = sample_begin
-  if !self.query_events.is_empty() {
-    if self.query_events.length() > 1 {
-      sort_events_by_onset(self.query_events)
-    }
-    for sourced in self.query_events {
-      let whole = sourced.event().whole.unwrap()
-      guard @transport.reachable(whole.begin) is Some(begin) else {
-        return Exhausted
-      }
-      let start = self.clock.sample_at(begin)
-      if start == sample_end {
-        self.carried_sourced.push(sourced)
-        continue
-      }
-      cursor = self.render_until(
-        cursor, start, sample_begin, output, reverb_send, delay_send,
-      )
-      if self.start_note(sourced, whole, start) is Exhausted {
-        return Exhausted
-      }
-    }
-    self.query_events.clear()
+  for note in self.attacks {
+    cursor = self.render_until(
+      cursor,
+      note.sample,
+      sample_begin,
+      update,
+      output,
+      reverb_send,
+      delay_send,
+    )
+    self.start_note(note)
   }
   ignore(
     self.render_until(
-      cursor, sample_end, sample_begin, output, reverb_send, delay_send,
+      cursor, sample_end, sample_begin, update, output, reverb_send, delay_send,
     ),
   )
-  self.clock.advance(self.ctx.block_size().reinterpret_as_uint())
+  self.clock.advance(frames.reinterpret_as_uint())
 }
 
 ///|
-/// Evaluate one block, including custom callbacks. A failed query cannot
-/// publish a partial block, consume an edit or advance the clock. Voices
-/// are silenced on failure.
+/// Evaluate one block, including custom callbacks. A shorter output view
+/// bounds both the query and the clock advance. A failed query cannot
+/// publish a partial block, consume an edit or advance the clock. A time
+/// overflow silences the voices. For a missing sample, install it and retry.
 pub fn OfflineRenderer::render(
   self : OfflineRenderer,
   output~ : @moondsp.MutStereoView,
   reverb_send~ : @moondsp.MutStereoView = @moondsp.MutStereoView::empty(),
   delay_send~ : @moondsp.MutStereoView = @moondsp.MutStereoView::empty(),
-) -> @transport.ClockStatus raise @pattern.QueryError {
+) -> @transport.ClockStatus raise OfflineRenderError {
   let mix = self.mix
-  let size = self.ctx.block_size()
+  let size = output.length().min(self.ctx.block_size())
   mix.clear(output, reverb_send, delay_send)
+  guard size > 0 else { return Completed }
   if self.carried_sourced.is_empty() &&
     self.playback_state.is_finite_song_finished(self.clock) &&
     self.active_note_count() == 0 &&
     !mix.pools.any(pool => pool.has_followers()) {
     mix.render_pools_slice(0, size, output, reverb_send, delay_send)
   } else {
-    guard self.clock.block_end(self.block_frames) is Some(end_) else {
+    let window = try! @transport.BlockFrames(size)
+    guard self.clock.block_end(window) is Some(end_) else {
       self.clear_voices()
       return Exhausted
     }
-    errdefer self.clear_voices()
-    if self.process_block(
-        @pattern.TimeSpan(self.clock.position(), end_),
-        output,
-        reverb_send,
-        delay_send,
-      )
-      is Exhausted {
+    let status = self.process_block(
+      @pattern.TimeSpan(self.clock.position(), end_),
+      size,
+      output,
+      reverb_send,
+      delay_send,
+    ) catch {
+      TimeOverflow => {
+        mix.clear(output, reverb_send, delay_send)
+        self.clear_voices()
+        raise TimeOverflow
+      }
+      problem => raise problem
+    }
+    if status is Exhausted {
       mix.clear(output, reverb_send, delay_send)
       self.clear_voices()
       return Exhausted

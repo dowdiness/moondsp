@@ -42,8 +42,8 @@ pub struct CompiledGraph {
   ///   `Independent` on the first Stereo input so stereo tails survive later
   ///   Mono inputs until `reset_runtime_state()` restores `Shared` / `Mono`.
   priv active : FixedArray[Channels]
-  /// The samples the last block rendered; 0 after a clear.
-  priv mut rendered : Int32
+  /// Consecutive silent output frames, capped at one configured block.
+  priv mut quiet_frames : Int32
   priv mut last_sanitized_count : Int32
 }
 
@@ -168,7 +168,7 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
     right,
     output_view,
     active: FixedArray::make(lane_count, Channels::Mono),
-    rendered: 0,
+    quiet_frames: 0,
     last_sanitized_count: 0,
   }
 }

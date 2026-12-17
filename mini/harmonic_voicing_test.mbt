@@ -3,17 +3,15 @@ fn chord_step_pitches(
   source : String,
   cycles~ : Int32 = 1,
 ) -> Array[Array[Int32]] raise {
-  let snapshot = @mini.parse_snapshot(source)
+  let phrase = @mini.parse(source)
   let by_onset : Map[Int64, Array[Int32]] = Map([])
   let onsets : Array[Int64] = []
-  let events = snapshot
-    .pat()
-    .query(
-      @pattern.TimeSpan(
-        @time.Rational(0L, 1L),
-        @time.Rational(cycles.to_int64(), 1L),
-      ),
-    )
+  let events = phrase.events(
+    during=@pattern.TimeSpan(
+      @time.Rational(0L, 1L),
+      @time.Rational(cycles.to_int64(), 1L),
+    ),
+  )
   for ev in events {
     let key = ev.part.begin.num * 1000000L / ev.part.begin.den
     let pitch = match ev.value.sound {

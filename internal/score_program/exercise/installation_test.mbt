@@ -259,3 +259,41 @@ test "installation invalidates unfinished windows; refusal preserves them" {
   assert_eq(@read.row_count(@read.rows(run)), 0)
   assert_false(@read.next_entry(run))
 }
+
+///|
+test "short reads can narrow but never widen the admitted performance window" {
+  let clock = @transport.Clock::at_start(
+    @transport.Tempo(120.0),
+    @transport.SampleRate(48000.0),
+  )
+  let run = @core.performance(clock, @transport.BlockFrames(128))
+  let program = finish_score(
+    @mini.PlaybackInput::text("note(\"60\").fast(1500)"),
+  )
+  @core.restart(run, program)
+  // One onset every 64 frames, at 0, 64, 128, ...
+  for
+    (requested, expected) in [
+      (1, 1),
+      (64, 1),
+      (65, 2),
+      (128, 2),
+      (129, 2),
+      (256, 2),
+    ] {
+    assert_true(
+      @read.begin_window(run, up_to=@transport.BlockFrames(requested))
+      is Completed,
+    )
+    let mut count = 0
+    while @read.next_entry(run) {
+      let rows = @read.rows(run)
+      for i in 0..<@read.row_count(rows) {
+        if @read.is_onset(rows, i) {
+          count += 1
+        }
+      }
+    }
+    assert_eq(count, expected)
+  }
+}

@@ -1,18 +1,13 @@
 ///|
 /// Play each note on the instrument `instruments` has at its onset.
-fn NoteExpr::on(
-  self : NoteExpr,
+fn[A, B] MiniDocBuilder::play_on(
   builder : MiniDocBuilder,
-  instruments : @pattern.PatternDoc[VoiceName],
-) -> ScoreDoc raise SourceProblem {
-  let doc = builder.expression_docs[self.0.0]
+  doc : @pattern.PatternDoc[A],
+  instruments : @pattern.PatternDoc[B],
+  apply : (A, B) -> A,
+) -> @pattern.PatternDoc[A] raise SourceProblem {
   let id = builder.node_id("instruments", [doc.root(), instruments.root()], "")
-  @pattern.PatternDoc::merge_values(
-    id~,
-    left=doc,
-    right=instruments,
-    apply=played_on,
-  ) catch {
+  @pattern.PatternDoc::merge_values(id~, left=doc, right=instruments, apply~) catch {
     _ => raise Internal("internal mini PatternDoc construction failed")
   }
 }
@@ -43,13 +38,11 @@ pub fn methods_after(
 ) -> Array[Call] {
   let parser = Parser(receiver, catalog~)
   (fn() raise SourceProblem {
-    parser.parse_bindings()
-    parser.skip_whitespace()
-    let at = parser.pos
-    match parser.read_call(Arrangement::parse) {
-      Some(Song) => {
-        let (_, repeating, _) = parser.parse_play_song(at, None)
-        if repeating {
+    let header = parser.parse_header()
+    match header.song_at {
+      Some(at) => {
+        let parsed = parser.parse_song_body(at, header.bpm)
+        if parsed.repeat_at is Some(_) {
           []
         } else {
           ArrangementMethod::all().map(ArrangementMethod::call)

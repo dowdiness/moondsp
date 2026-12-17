@@ -624,7 +624,7 @@ fn CompiledGraph::render_output(
 ) -> Bool {
   if n <= 0 || n > self.compiled_buffer_capacity() {
     clear_compiled_buffers(self.lanes)
-    self.rendered = 0
+    self.quiet_frames = 0
     self.last_sanitized_count = 0
     return false
   }
@@ -633,9 +633,21 @@ fn CompiledGraph::render_output(
   if !physical_equal(self.left, self.right) {
     sanitized += sanitize_output(self.right, n)
   }
-  self.rendered = n
+  self.quiet_frames = self.silent_tail(n)
   self.last_sanitized_count = sanitized
   true
+}
+
+///|
+/// A read can end partway through a release. Only rendered samples
+/// count toward retirement. The unused part of a lane is zero padding.
+fn CompiledGraph::silent_tail(self : CompiledGraph, n : Int32) -> Int32 {
+  for i = n - 1; i >= 0; i = i - 1 {
+    if self.left.get(i).abs() > 0.0001 || self.right.get(i).abs() > 0.0001 {
+      return n - 1 - i
+    }
+  }
+  n + self.quiet_frames.min(self.compiled_buffer_capacity() - n)
 }
 
 ///|

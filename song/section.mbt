@@ -1,6 +1,7 @@
 ///|
 #derive(Eq, Debug)
 pub(all) suberror SectionBuildError {
+  EmptyName
   NonPositiveLength
   EmptyLayers
   DuplicateLayer(String)
@@ -42,6 +43,20 @@ pub struct Section[C] {
   priv length_cycles : @time.Rational
   priv rate : @pattern.TimeScale
   priv layers : Array[SectionLayer[C]]
+}
+
+///|
+/// A named section that plays one pattern for a whole number of cycles.
+/// The name determines the section's stable id. Stack simultaneous parts with +.
+pub fn[C] section(
+  name : String,
+  music : C,
+  cycles~ : Int32 = 1,
+) -> Section[C] raise SectionBuildError {
+  let id = @identity.SectionId::from_name(name) catch { _ => raise EmptyName }
+  Section(id~, length_cycles=@time.Rational::from_int(cycles), layers=[
+    SectionLayer(id=@identity.SectionLayerId::main(), content=music),
+  ])
 }
 
 ///|

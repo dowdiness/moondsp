@@ -21,7 +21,7 @@ test "prop: held cues keep equal and unequal players independent through arbitra
       let bpm = [120.0, 120.0]
       let paused = [false, false]
       for row in cues {
-        ignore(row[0].start())
+        row[0].start()
       }
       for op in seed.1 {
         let i = op.to_int() % 2
@@ -29,7 +29,8 @@ test "prop: held cues keep equal and unequal players independent through arbitra
         let n = op.to_int() / 2 % 9
         let j = n % 3
         if n < 3 {
-          assert_true(physical_equal(p, cues[i][j].start()))
+          cues[i][j].start()
+          assert_true(physical_equal(p, cues[i][j].player))
           index[i] = j
           samples[i] = 0
           bpm[i] = if j == 1 { 191.0 } else { 120.0 }
@@ -96,12 +97,14 @@ test "a held short loop cannot obtain the finite replay proof at 1000 bpm" {
   let once = tracked(
     p, "song(bpm(1000),section(\"a\",1/100,note(\"72\")),part(\"p\",\"a\"))",
   )
-  ignore(once.start())
+  once.start()
   assert_eq(p.process(), None)
   assert_eq(p.state(), Ended)
-  assert_false(short.playback.capture_end(@scheduler.EndPosition()))
+  assert_false(short.selection.playback.capture_end(@scheduler.EndPosition()))
   assert_true(
-    raised(() => ignore(short.playback.with_tempo(@transport.Tempo(1000.0))))
+    raised(() => {
+      ignore(short.selection.playback.with_tempo(@transport.Tempo(1000.0)))
+    })
     is Some(@scheduler.FitError::RepeatShorterThanBlock),
   )
   short.replace()

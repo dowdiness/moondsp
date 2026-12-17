@@ -90,8 +90,6 @@ pub fn components(@clock_grid.Position) -> (Int64, Int64, Int64)
 
 pub fn control(@core.ScoreQuery, Int32, @core.BusReader, @control.Control) -> @value.ControlValue
 
-pub fn copy_image(FixedArray[Int32], Int32, @core.Program) -> Int32
-
 pub fn deepest(@core.ScoreQuery) -> Int32
 
 pub fn emitted(@core.ScoreQuery) -> Int32
@@ -169,6 +167,8 @@ pub fn seal(FixedArray[Int32], Int32) -> @core.Program
 pub fn view_words(FixedArray[Int32]) -> FixedArray[Int32]
 
 pub fn visits(@core.BusReader) -> Int32
+
+pub fn write_score(FixedArray[Int32], Int32, @core.Program, base? : @core.Program) -> Unit
 
 // Errors
 

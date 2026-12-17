@@ -8,7 +8,7 @@ test "warmup renders exactly the first stereo block of the default note" {
     ),
     test_sounds,
   )
-  ignore(reference.compile(@mini.PlaybackInput::text("note(\"60\")")).start())
+  reference.compile("note(\"60\")").start()
   assert_true(reference.process() is None)
   let actual = play_warmup_note(test_sounds)
   assert_eq(actual.sample_position(), 128.0)
