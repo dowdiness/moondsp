@@ -129,8 +129,8 @@ pub fn Stream::change_tempo(
 }
 
 ///|
-pub fn Stream::bpm(self : Stream) -> Double {
-  self.tempo.bpm()
+pub fn Stream::tempo(self : Stream) -> @transport.Tempo {
+  self.tempo
 }
 
 ///|

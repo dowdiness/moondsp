@@ -960,7 +960,7 @@ The browser facade and both JS/wasm-gc export lists provide:
 | `player_bpm()` | Accepted tempo, at 0.001-BPM precision |
 | `player_sample_position()` | Next unrendered sample, or retained terminal sample in Ended |
 | `player_cycle_position()` | Zero-based absolute musical cycles from the piecewise transport clock |
-| `player_rejected_count()` | Notes dropped during this Play or Pause because an onset value lies outside its domain or the sound routes to a pool the scheduler does not play; 0 in every other state |
+| `player_rejected_count()` | Notes dropped since the last transport reset because an onset value was out of range or its voice pool could not play it. Pause and Ended retain the count. Starting a new run or stopping clears it. |
 
 `PlaybackMode` is a public value enum defined in `browser`. It carries
 no mutable state or runtime handles. MoonBit callers use exhaustive matching;

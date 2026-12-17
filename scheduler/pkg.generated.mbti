@@ -112,9 +112,9 @@ pub fn EndPosition::sample(Self) -> Int64
 pub struct ExecutableScore {
   // private fields
 }
-pub fn ExecutableScore::bpm(Self) -> Double
 pub fn ExecutableScore::capture_end(Self, EndPosition) -> Bool
 pub fn ExecutableScore::solo(Self, @port.Key, @identity.DefinitionId?, (Int32, Int64)?) -> Self?
+pub fn ExecutableScore::tempo(Self) -> @transport.Tempo
 pub fn ExecutableScore::with_tempo(Self, @transport.Tempo) -> Self raise FitError
 
 pub struct OfflineRenderer {
@@ -233,7 +233,6 @@ pub struct Stream {
 }
 pub fn Stream::Stream(@port.Key, PatternScheduler, (Int32) -> Int32) -> Self
 pub fn Stream::base(Self) -> Int32
-pub fn Stream::bpm(Self) -> Double
 pub fn Stream::capture_end(Self, EndPosition) -> Bool
 pub fn Stream::change_tempo(Self, @transport.Tempo, Bool) -> Bool
 pub fn Stream::grant(Self) -> Int32
@@ -243,6 +242,7 @@ pub fn Stream::pools(Self) -> Int32
 pub fn Stream::select(Self, Int32, Bool) -> @port.Publication
 pub fn Stream::setting(Self, Int32) -> Double
 pub fn Stream::song(Self) -> Bool
+pub fn Stream::tempo(Self) -> @transport.Tempo
 
 pub struct VoicePools {
   // private fields

@@ -236,8 +236,9 @@ An expired run has already retired its requests. A fault ends the session. The
 worklet's `player-receipt` names the result as `outcome`: `accepted`,
 `rejected`, or `restart-required`, with the diagnostic `message` on refusals.
 `player_state` reports 0 Empty, 1 Ready, 2 Playing, 3 Paused, 4 Ended, or 5 Fault.
-`player_rejected_count` counts notes dropped during this Play or Pause because
-an onset value lies outside its domain; it is 0 in every other state.
+`player_rejected_count` counts notes that could not sound during the
+current performance. Pause, the end of a song and selecting the next
+score keep the count. Starting a new performance or stopping resets it.
 
 Author `bpm(90);` in source; omission means 120 BPM, with four beats per
 cycle. Patterns repeat, arrangements are finite unless suffixed with

@@ -126,9 +126,9 @@ fn tracked(player : Player, text : String) -> Cue raise {
 ///|
 fn wet_energy(player : Player) -> Double {
   let mut energy = 0.0
-  for i in 0..<player.reverb_wet.left().length() {
-    energy += player.reverb_wet.left().get(i).abs().to_double() +
-      player.reverb_wet.right().get(i).abs().to_double()
+  for i in 0..<player.bus.reverb_wet.left().length() {
+    energy += player.bus.reverb_wet.left().get(i).abs().to_double() +
+      player.bus.reverb_wet.right().get(i).abs().to_double()
   }
   energy
 }
@@ -1174,9 +1174,9 @@ test "prop: every admitted song with random coprime section lengths plays to end
 ///|
 fn delay_wet_energy(player : Player) -> Double {
   let mut energy = 0.0
-  for i in 0..<player.delay_wet.left().length() {
-    energy += player.delay_wet.left().get(i).abs().to_double() +
-      player.delay_wet.right().get(i).abs().to_double()
+  for i in 0..<player.bus.delay_wet.left().length() {
+    energy += player.bus.delay_wet.left().get(i).abs().to_double() +
+      player.bus.delay_wet.right().get(i).abs().to_double()
   }
   energy
 }
@@ -1201,8 +1201,8 @@ test "delay send leaves dry playback dry and adds tempo-synced stereo wet return
   let mut left_e = 0.0
   let mut right_e = 0.0
   for i in 0..<wet.context.block_size() {
-    let l = wet.delay_wet.left().get(i).to_double()
-    let r = wet.delay_wet.right().get(i).to_double()
+    let l = wet.bus.delay_wet.left().get(i).to_double()
+    let r = wet.bus.delay_wet.right().get(i).to_double()
     left_e += l * l
     right_e += r * r
   }
@@ -1212,7 +1212,7 @@ test "delay send leaves dry playback dry and adds tempo-synced stereo wet return
   render_blocks(wet, 45)
   let mut right_e2 = 0.0
   for i in 0..<wet.context.block_size() {
-    let r = wet.delay_wet.right().get(i).to_double()
+    let r = wet.bus.delay_wet.right().get(i).to_double()
     right_e2 += r * r
   }
   assert_true(right_e2 > 0.0)
@@ -1254,11 +1254,11 @@ test "shared delay tail survives section transitions, silence, pause/resume, and
 test "shared delay retimes when player tempo changes" {
   let player = test_player()
   ignore(tracked(player, "bpm(120); note(\"60\").delay(0.5)").start())
-  assert_eq(player.delay.bpm(), 120.0)
+  assert_eq(player.bus.delay.bpm(), 120.0)
   player.set_tempo(@transport.Tempo(180.0))
-  assert_eq(player.delay.bpm(), 180.0)
+  assert_eq(player.bus.delay.bpm(), 180.0)
   // At 180 BPM (1/3 s per beat) and 48000 Hz: left = 0.75 * 16000 = 12000 samples.
-  assert_true((player.delay.left_delay_samples() - 12000.0).abs() < 1.0e-5)
+  assert_true((player.bus.delay.left_delay_samples() - 12000.0).abs() < 1.0e-5)
 }
 
 ///|
@@ -1283,10 +1283,10 @@ test "delay() declaration configures shared bus across begin, live replace, and 
       player, "bpm(120); delay(0.5, 0.75, 0.7, 0.25); note(\"60\").slow(8).delay(0.8)",
     ).start(),
   )
-  assert_eq(player.delay.left_beats(), 0.5)
-  assert_true((player.delay.right_beats() - 0.75).abs() < 1.0e-9)
-  assert_true((player.delay.feedback() - 0.7).abs() < 1.0e-9)
-  assert_true((player.delay.damping() - 0.25).abs() < 1.0e-9)
+  assert_eq(player.bus.delay.left_beats(), 0.5)
+  assert_true((player.bus.delay.right_beats() - 0.75).abs() < 1.0e-9)
+  assert_true((player.bus.delay.feedback() - 0.7).abs() < 1.0e-9)
+  assert_true((player.bus.delay.damping() - 0.25).abs() < 1.0e-9)
 
   // Render enough blocks for the delay tail to start ringing.
   render_blocks(player, 150)
@@ -1294,19 +1294,19 @@ test "delay() declaration configures shared bus across begin, live replace, and 
 
   // Live edit updates delay bus config without clearing the ringing tail.
   tracked(player, "bpm(120); delay(0.25); note(\"60\").slow(8).delay(0.8)").replace()
-  assert_true((player.delay.left_beats() - 0.25).abs() < 1.0e-9)
-  assert_true((player.delay.right_beats() - 0.25).abs() < 1.0e-9)
-  assert_eq(player.delay.feedback(), 0.42)
-  assert_eq(player.delay.damping(), 0.35)
+  assert_true((player.bus.delay.left_beats() - 0.25).abs() < 1.0e-9)
+  assert_true((player.bus.delay.right_beats() - 0.25).abs() < 1.0e-9)
+  assert_eq(player.bus.delay.feedback(), 0.42)
+  assert_eq(player.bus.delay.damping(), 0.35)
   render_blocks(player, 1)
   assert_true(delay_wet_energy(player) > 0.0)
 
   // Removing delay() on live edit restores defaults cleanly.
   tracked(player, "bpm(120); note(\"60\").slow(8).delay(0.8)").replace()
-  assert_eq(player.delay.left_beats(), 0.75)
-  assert_eq(player.delay.right_beats(), 1.0)
-  assert_eq(player.delay.feedback(), 0.42)
-  assert_eq(player.delay.damping(), 0.35)
+  assert_eq(player.bus.delay.left_beats(), 0.75)
+  assert_eq(player.bus.delay.right_beats(), 1.0)
+  assert_eq(player.bus.delay.feedback(), 0.42)
+  assert_eq(player.bus.delay.damping(), 0.35)
 
   // Top-level delay() before song() applies on cue -> play from Ready.
   let song_player = test_player()
@@ -1314,11 +1314,11 @@ test "delay() declaration configures shared bus across begin, live replace, and 
     song_player, "delay(0.5, 1.0, 0.65, 0.4); song(bpm(108), section(\"a\", 1, s(\"bd\").delay(0.5)), part(\"a1\", \"a\"))",
   ).replace()
   song_player.play()
-  assert_eq(song_player.delay.bpm(), 108.0)
-  assert_eq(song_player.delay.left_beats(), 0.5)
-  assert_eq(song_player.delay.right_beats(), 1.0)
-  assert_true((song_player.delay.feedback() - 0.65).abs() < 1.0e-9)
-  assert_true((song_player.delay.damping() - 0.4).abs() < 1.0e-9)
+  assert_eq(song_player.bus.delay.bpm(), 108.0)
+  assert_eq(song_player.bus.delay.left_beats(), 0.5)
+  assert_eq(song_player.bus.delay.right_beats(), 1.0)
+  assert_true((song_player.bus.delay.feedback() - 0.65).abs() < 1.0e-9)
+  assert_true((song_player.bus.delay.damping() - 0.4).abs() < 1.0e-9)
 }
 
 ///|
@@ -1330,9 +1330,9 @@ test "master() default is bit-identical to transparent and live edits reconfigur
   ignore(tracked(dry_player, pattern).start())
   ignore(tracked(explicit_zero, "master(0, 0); \{pattern}").start())
   ignore(tracked(processed_player, "master(0.5, 0.6); \{pattern}").start())
-  assert_true(dry_player.dynamics.config().is_transparent())
-  assert_true(explicit_zero.dynamics.config().is_transparent())
-  assert_true(!processed_player.dynamics.config().is_transparent())
+  assert_true(dry_player.bus.dynamics.config().is_transparent())
+  assert_true(explicit_zero.bus.dynamics.config().is_transparent())
+  assert_true(!processed_player.bus.dynamics.config().is_transparent())
 
   let mut diff_energy = 0.0
   for _ in 0..<8 {
@@ -1360,7 +1360,7 @@ test "master() default is bit-identical to transparent and live edits reconfigur
 
   // Live edit removing master() restores transparent bypass cleanly.
   tracked(processed_player, pattern).replace()
-  assert_true(processed_player.dynamics.config().is_transparent())
+  assert_true(processed_player.bus.dynamics.config().is_transparent())
 }
 
 ///|

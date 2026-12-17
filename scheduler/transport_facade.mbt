@@ -242,8 +242,8 @@ pub fn ExecutableScore::with_tempo(
 }
 
 ///|
-pub fn ExecutableScore::bpm(self : ExecutableScore) -> Double {
-  self.tempo.bpm()
+pub fn ExecutableScore::tempo(self : ExecutableScore) -> @transport.Tempo {
+  self.tempo
 }
 
 ///|
