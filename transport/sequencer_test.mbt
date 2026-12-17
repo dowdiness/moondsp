@@ -29,7 +29,7 @@ fn config(
 
 ///|
 fn Config::steps(self : Config) -> @transport.Steps[Int32] raise {
-  @transport.Steps(self.pattern[:], cycles=1)
+  @transport.Steps::over(self.pattern[:], cycles=1)
 }
 
 ///|
@@ -137,7 +137,7 @@ fn[T] played(
             steps[index] = step
           }
           Play(table) => {
-            let played = @transport.Steps(table[:], cycles=1)
+            let played = @transport.Steps::over(table[:], cycles=1)
             sequencer.play(played)
             steps = Some(played)
           }
@@ -167,7 +167,7 @@ fn[T] played(
 test "four on the floor at 48 kHz and 120 BPM plays every 24000 samples" {
   let steps = [ for i in 0..<16 => if i % 4 == 0 { Some(i) } else { None } ]
   let sequencer = @transport.Sequencer::Sequencer(
-    @transport.Steps(steps[:], cycles=1),
+    @transport.Steps::over(steps[:], cycles=1),
     @transport.Tempo(120.0),
     sample_rate=@transport.SampleRate(48000.0),
   )
@@ -435,14 +435,16 @@ test "prop: steps are made of exactly 1 through 65536 of them" {
       (count % 66000U).reinterpret_as_int()
     }
     let steps : Array[Int32?] = Array::make(count, None)
-    let made = Ok(@transport.Steps(steps[:], cycles=1)) catch { e => Err(e) }
+    let made = Ok(@transport.Steps::over(steps[:], cycles=1)) catch {
+      e => Err(e)
+    }
     match made {
       Ok(made) => {
         assert_true(count >= 1 && count <= 65536)
         assert_eq(made.length(), count)
       }
       Err(error) => {
-        assert_eq(error, InvalidStepCount)
+        assert_eq(error, InvalidLoopLength(count.to_int64()))
         assert_true(count < 1 || count > 65536)
       }
     }

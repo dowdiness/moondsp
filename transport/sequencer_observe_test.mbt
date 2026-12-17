@@ -22,7 +22,7 @@ fn[T] stepped(
             steps[index] = step
           }
           Play(table) => {
-            let played = @transport.Steps(table[:], cycles=1)
+            let played = @transport.Steps::over(table[:], cycles=1)
             sequencer.play(played)
             steps = Some(played)
           }
@@ -114,7 +114,7 @@ fn advance_to(
 test "next_step observes all 16 steps including rests at 48 kHz and 120 BPM" {
   let steps = [ for i in 0..<16 => if i % 4 == 0 { Some(i) } else { None } ]
   let sequencer = @transport.Sequencer::Sequencer(
-    @transport.Steps(steps[:], cycles=1),
+    @transport.Steps::over(steps[:], cycles=1),
     @transport.Tempo(120.0),
     sample_rate=@transport.SampleRate(48000.0),
   )
@@ -134,12 +134,12 @@ test "next_step observes all 16 steps including rests at 48 kHz and 120 BPM" {
 test "next_step observes every boundary in an all-rest pattern while next_onset yields nothing" {
   let pattern : Array[Int32?] = [None, None, None, None]
   let a = @transport.Sequencer::Sequencer(
-    @transport.Steps(pattern[:], cycles=1),
+    @transport.Steps::over(pattern[:], cycles=1),
     @transport.Tempo(120.0),
     sample_rate=@transport.SampleRate(48000.0),
   )
   let b = @transport.Sequencer::Sequencer(
-    @transport.Steps(pattern[:], cycles=1),
+    @transport.Steps::over(pattern[:], cycles=1),
     @transport.Tempo(120.0),
     sample_rate=@transport.SampleRate(48000.0),
   )
@@ -161,7 +161,7 @@ test "next_step observes every boundary in an all-rest pattern while next_onset 
 test "step_phase and nearest-step quantization at exact fractions and wraparound" {
   let steps = [ for i in 0..<16 => Some(i) ]
   let sequencer = @transport.Sequencer::Sequencer(
-    @transport.Steps(steps[:], cycles=1),
+    @transport.Steps::over(steps[:], cycles=1),
     @transport.Tempo(120.0),
     sample_rate=@transport.SampleRate(48000.0),
   )
@@ -215,7 +215,7 @@ test "step_phase and nearest-step quantization at exact fractions and wraparound
 test "stopped sequencer yields no steps and freezes playhead until restart" {
   let steps = [ for i in 0..<4 => if i % 2 == 0 { Some(i) } else { None } ]
   let sequencer = @transport.Sequencer::Sequencer(
-    @transport.Steps(steps[:], cycles=1),
+    @transport.Steps::over(steps[:], cycles=1),
     @transport.Tempo(120.0),
     sample_rate=@transport.SampleRate(48000.0),
   )

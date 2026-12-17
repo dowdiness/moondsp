@@ -30,19 +30,13 @@ pub fn InvalidSampleRate::equal(Self, Self) -> Bool
 pub fn InvalidSampleRate::not_equal(Self, Self) -> Bool
 pub fn InvalidSampleRate::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug)
-pub(all) suberror InvalidStepCount
-pub fn InvalidStepCount::equal(Self, Self) -> Bool
-pub fn InvalidStepCount::not_equal(Self, Self) -> Bool
-pub fn InvalidStepCount::to_repr(Self) -> @debug.Repr
-
+#non_exhaustive
 #derive(Eq, @debug.Debug)
 pub(all) suberror StepLayoutError {
-  InvalidCycleCount(Int32)
-  InvalidSubdivision(Int32)
-  InvalidSlotCount(Int32)
-  UnevenSlotCount(Int32, Int32)
-  SlotLimitExceeded(Int64, Int32)
+  InvalidRate(Int32, Int32)
+  InvalidLoopLength(Int64)
+  InvalidCapacity(Int32)
+  LoopTooLong(Int32, Int32)
 }
 pub fn StepLayoutError::equal(Self, Self) -> Bool
 pub fn StepLayoutError::not_equal(Self, Self) -> Bool
@@ -109,6 +103,20 @@ pub fn ClockStatus::not_equal(Self, Self) -> Bool
 pub fn ClockStatus::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum LoopLengthChange {
+  Accepted
+  TooShort
+  TooLong
+}
+pub fn LoopLengthChange::equal(Self, Self) -> Bool
+pub fn LoopLengthChange::not_equal(Self, Self) -> Bool
+pub fn LoopLengthChange::to_repr(Self) -> @debug.Repr
+
+type LoopView[T]
+pub fn[T] LoopView::LoopView(Steps[T]) -> Self[T]
+pub fn[T] LoopView::read(Self[T]) -> ArrayView[T?]
+
+#derive(Eq, @debug.Debug)
 pub struct NextOnset[T] {
   offset : Int32
   payload : T?
@@ -123,6 +131,15 @@ pub struct NextStep[T] {
   payload : T?
 }
 pub fn[T] NextStep::is_empty(Self[T]) -> Bool
+
+pub struct Playhead[T] {
+  // private fields
+}
+pub fn[T] Playhead::index(Self[T]) -> Int32
+pub fn[T] Playhead::length(Self[T]) -> Int32
+pub fn[T] Playhead::payload(Self[T]) -> T?
+pub fn[T] Playhead::phase(Self[T]) -> @time.Rational
+pub fn[T] Playhead::step_rate(Self[T]) -> StepRate
 
 pub struct Reachable(@time.Rational)
 
@@ -147,6 +164,7 @@ pub fn[T] Sequencer::step_phase(Self[T]) -> @time.Rational
 pub fn[T] Sequencer::stop(Self[T]) -> Unit
 
 pub struct StepCursor[T] {
+  playhead : Playhead[T]
   // private fields
 }
 pub fn[T] StepCursor::StepCursor(Steps[T], Clock) -> Self[T]
@@ -157,13 +175,26 @@ pub fn[T] StepCursor::next_step(Self[T]) -> NextStep[T]
 pub fn[T] StepCursor::play(Self[T], Steps[T]) -> Unit
 pub fn[T] StepCursor::step_phase(Self[T]) -> @time.Rational
 
+#derive(Eq, @debug.Debug)
 pub struct StepLayout {
-  cycles : @time.CycleCount
-  steps_per_cycle : Int32
+  loop_length : Int32
+  step_rate : StepRate
 }
-pub fn StepLayout::StepLayout(steps_per_cycle~ : Int32, cycles~ : Int32, max_slots? : Int32) -> Self raise StepLayoutError
-pub fn StepLayout::from_slots(Int32, cycles~ : Int32, max_slots? : Int32) -> Self raise StepLayoutError
-pub fn StepLayout::slot_count(Self) -> Int32
+pub fn StepLayout::StepLayout(loop_length~ : Int32, step_rate~ : StepRate) -> Self raise StepLayoutError
+pub fn StepLayout::equal(Self, Self) -> Bool
+pub fn StepLayout::not_equal(Self, Self) -> Bool
+pub fn StepLayout::per_cycle(steps_per_cycle~ : Int32, cycles? : Int32) -> Self raise StepLayoutError
+pub fn StepLayout::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct StepRate {
+  steps : Int32
+  cycles : Int32
+}
+pub fn StepRate::StepRate(steps~ : Int32, cycles? : Int32) -> Self raise StepLayoutError
+pub fn StepRate::equal(Self, Self) -> Bool
+pub fn StepRate::not_equal(Self, Self) -> Bool
+pub fn StepRate::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum StepStatus {
@@ -177,14 +208,19 @@ pub fn StepStatus::to_repr(Self) -> @debug.Repr
 pub struct Steps[T] {
   // private fields
 }
-pub fn[T] Steps::Steps(ArrayView[T?], cycles~ : Int32) -> Self[T] raise InvalidStepCount
+pub fn[T] Steps::Steps(ArrayView[T?], StepRate, max_steps? : Int32) -> Self[T] raise StepLayoutError
 #alias("_[_]")
 pub fn[T] Steps::at(Self[T], Int32) -> T?
-pub fn[T] Steps::from_layout(StepLayout, (Int32) -> T?) -> Self[T]
+pub fn[T] Steps::generate(StepLayout, max_steps? : Int32, (Int32) -> T?) -> Self[T] raise StepLayoutError
 pub fn[T] Steps::iter2(Self[T]) -> Iter2[Int32, T?]
 pub fn[T] Steps::length(Self[T]) -> Int32
+pub fn[T] Steps::max_steps(Self[T]) -> Int32
+pub fn[T] Steps::over(ArrayView[T?], cycles~ : Int32, max_steps? : Int32) -> Self[T] raise StepLayoutError
 #alias("_[_]=_")
 pub fn[T] Steps::set(Self[T], Int32, T?) -> Unit
+pub fn[T] Steps::set_loop_length(Self[T], Int32) -> LoopLengthChange
+pub fn[T] Steps::set_step_rate(Self[T], StepRate) -> Unit
+pub fn[T] Steps::step_rate(Self[T]) -> StepRate
 
 #derive(Eq, @debug.Debug)
 pub struct Tempo {

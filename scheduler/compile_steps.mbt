@@ -76,9 +76,6 @@ fn[T] build_steps(
   onsets : Array[(@time.Rational, T)],
   steps : Int32,
 ) -> @transport.Steps[T] raise StepCompileError {
-  guard steps >= 1 && steps <= @transport.MAX_STEPS else {
-    raise InvalidStepCount
-  }
   let steps64 = steps.to_int64()
   let table : Array[T?] = Array::make(steps, None)
   for (onset, value) in onsets {
@@ -89,9 +86,8 @@ fn[T] build_steps(
     }
     table[index] = Some(value)
   }
-  @transport.Steps(table[:], cycles=1) catch {
-    @transport.InvalidStepCount => raise InvalidStepCount
-  }
+  // Both entry points bound the table to 1..MAX_STEPS before allocating.
+  try! @transport.Steps::over(table[:], cycles=1)
 }
 
 ///|

@@ -226,7 +226,7 @@ test "prop: a change made while a block's onsets are unread plays as if made aft
     let count = config.pattern.length()
     let change_block = (block % 8U).reinterpret_as_int()
     let change_after = (reads % 8U).reinterpret_as_int()
-    let other = @transport.Steps(
+    let other = @transport.Steps::over(
       steps_of((bits % 64UL).to_int() + 1, bits / 64UL, 5000)[:],
       cycles=1,
     )
@@ -331,7 +331,7 @@ test "prop: steps read back every edit at once, and an array given to them stays
     let (count, bits, edits) = values
     let count = (count % 64U).reinterpret_as_int() + 1
     let given = steps_of(count, bits, 0)
-    let steps = @transport.Steps(given[:], cycles=1)
+    let steps = @transport.Steps::over(given[:], cycles=1)
     let expected = given.copy()
     given.fill(Some(-1))
     for (index, rest) in edits {

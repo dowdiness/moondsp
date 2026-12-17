@@ -73,3 +73,54 @@ test "from_grid preserves fallible callback results and concrete errors" {
     assert_eq(name, "missing")
   }
 }
+
+///|
+test "two bars of eight steps keep their subdivision when sent to the transport" {
+  let drums : Array[@sound.Drum?] = [
+    for i in 0..<16 => if i % 8 == 0 { Some(Bd) } else { None }
+  ]
+  let score = @step_score.StepScore(@transport.Tempo(120.0), drums[:], cycles=2)
+  let steps = score.to_steps()
+  assert_eq(steps.step_rate(), @transport.StepRate(steps=8))
+  assert_eq(steps.length(), 16)
+  assert_eq(steps.set_loop_length(7), Accepted)
+  steps[0] = None
+  assert_eq(score.shape().slot_count(), 16)
+  assert_eq(score.shape().cycles.count(), 2)
+  assert_eq(score.shape().steps_per_cycle, 8)
+  assert_eq(score.drums()[0], Some(Bd))
+}
+
+///|
+test "only a score requires equal subdivisions and at most 64 slots" {
+  let tempo = @transport.Tempo(120.0)
+  let drums : Array[@sound.Drum?] = Array::make(65, None)
+  let cases : Array[(Int32, Int32, @step_score.GridError)] = [
+    (0, 0, InvalidCycleCount(0)),
+    (0, 1, InvalidSlotCount(0)),
+    (7, 2, UnevenSlotCount(7, 2)),
+    (65, 1, SlotLimitExceeded(65L, 64)),
+  ]
+  for (slots, cycles, expected) in cases {
+    try @step_score.StepScore(tempo, drums[:slots], cycles~) catch {
+      actual => assert_eq(actual, expected)
+    } noraise {
+      _ => fail("invalid score accepted")
+    }
+  }
+  for count in 1..<=@step_score.MAX_STEPS {
+    for cycles in 1..<=count {
+      if count % cycles == 0 {
+        let score = @step_score.StepScore(tempo, drums[:count], cycles~)
+        let loop_steps = score.to_steps()
+        assert_eq(loop_steps.length(), count)
+        assert_eq(
+          loop_steps.step_rate(),
+          @transport.StepRate(steps=count / cycles),
+        )
+      }
+    }
+  }
+  assert_eq(@transport.Steps::over(drums[:7], cycles=2).length(), 7)
+  assert_eq(@transport.Steps::over(drums[:65], cycles=1).length(), 65)
+}

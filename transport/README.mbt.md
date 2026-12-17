@@ -3,12 +3,28 @@
 The musical clock of moondsp, and a step sequencer on it that needs no graph,
 voice pool or scheduler. `examples/step_hits` drives one voice with it.
 
+## Choose how long a pattern lasts
+
+| Musical intent | Call |
+|---|---|
+| Repeat seven steps every seven sixteenths | `Steps(pattern[:], StepRate(steps=16))` |
+| Fit all seven steps evenly into one bar | `Steps::over(pattern[:], cycles=1)` |
+| Fit seven steps evenly across two bars | `Steps::over(pattern[:], cycles=2)` |
+| Play eighth-note triplets | `StepRate(steps=12)` |
+| Play dotted eighths | `StepRate(steps=16, cycles=3)` |
+| Advance once every two bars | `StepRate(steps=1, cycles=2)` |
+
+Pass an array literal directly or use `pattern[:]` for an existing array.
+Both constructors copy the entries. `Steps::over` sets the initial rate
+from the pattern length and cycle count. Changing the length later keeps
+that rate until you choose another one.
+
 ## Steps, and editing them while playing
 
 `Steps[T]` is a loop of 1 to 65536 equal steps, each a payload or a rest.
-`Steps(table[:], cycles=1)` repeats every clock cycle.
-`Steps(table[:], cycles=2)` repeats every two cycles at the same BPM.
-The cycle count must be positive and divide the table length exactly.
+Reserve enough space with `max_steps`. A written pattern starts with rests
+in the spare slots. Shortening the loop hides its tail. Extending the loop
+restores those slots, including any earlier edits.
 
 Read and write the table like an array: `steps[i]` and
 `steps[i] = Some(payload)` or `None`, and iterate with `for i, step in steps`.

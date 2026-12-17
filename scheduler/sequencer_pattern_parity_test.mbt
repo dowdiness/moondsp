@@ -172,7 +172,7 @@ test "prop: the sequencer plays the onsets the pattern query finds" {
       }
     }
     let sequencer = @transport.Sequencer::Sequencer(
-      @transport.Steps(pattern_steps[:], cycles=1),
+      @transport.Steps::over(pattern_steps[:], cycles=1),
       parity_millibeats(milli.to_int()),
       sample_rate=@transport.SampleRate(rate.to_double()),
     )

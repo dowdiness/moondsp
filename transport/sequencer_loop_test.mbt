@@ -1,10 +1,31 @@
 ///|
+test "seven steps spread over a bar play as septuplets" {
+  let hi_hat = [ for step in 0..<7 => Some(step) ]
+  let sequencer = @transport.Sequencer(
+    @transport.Steps::over(hi_hat[:], cycles=1),
+    @transport.Tempo(120.0),
+    sample_rate=@transport.SampleRate(48000.0),
+  )
+  sequencer.start()
+  assert_eq(played(sequencer, [127, 1024], 96001L), [
+    (0L, 0),
+    (13715L, 1),
+    (27429L, 2),
+    (41143L, 3),
+    (54858L, 4),
+    (68572L, 5),
+    (82286L, 6),
+    (96000L, 0),
+  ])
+}
+
+///|
 test "two cycles of drum steps play at the transport tempo under different block partitions" {
   let table = [Some("bd"), None, None, None, Some("sd"), None, None, None]
   let expected = [(0L, "bd"), (96000L, "sd"), (192000L, "bd")]
   for partition in [[256], [127, 1024, 17]] {
     let sequencer = @transport.Sequencer(
-      @transport.Steps(table[:], cycles=2),
+      @transport.Steps::over(table[:], cycles=2),
       @transport.Tempo(120.0),
       sample_rate=@transport.SampleRate(48000.0),
     )
@@ -17,7 +38,7 @@ test "two cycles of drum steps play at the transport tempo under different block
 test "tempo changes preserve the phase of a running two-cycle grid" {
   let table = [ for step in 0..<8 => Some(step) ]
   let sequencer = @transport.Sequencer(
-    @transport.Steps(table[:], cycles=2),
+    @transport.Steps::over(table[:], cycles=2),
     @transport.Tempo(120.0),
     sample_rate=@transport.SampleRate(48000.0),
   )
@@ -49,14 +70,14 @@ test "a new loop length takes effect next block without restarting the shared cl
   let old = [Some(0), Some(1), Some(2), Some(3)]
   let replacement = [ for step in 0..<8 => Some(10 + step) ]
   let sequencer = @transport.Sequencer(
-    @transport.Steps(old[:], cycles=1),
+    @transport.Steps::over(old[:], cycles=1),
     @transport.Tempo(120.0),
     sample_rate=@transport.SampleRate(48000.0),
   )
   sequencer.start()
   advance_to(sequencer, [1024], 118000L)
   assert_true(sequencer.begin_block(@transport.BlockFrames(4000)) is Ready)
-  sequencer.play(@transport.Steps(replacement[:], cycles=2))
+  sequencer.play(@transport.Steps::over(replacement[:], cycles=2))
   assert_eq(sequencer.current_step(), 1)
   assert_true(sequencer.next_onset() is { offset: 2000, payload: Some(1), })
   assert_true(sequencer.next_onset().is_empty())
@@ -70,14 +91,30 @@ test "a new loop length takes effect next block without restarting the shared cl
 }
 
 ///|
-test "multi-cycle steps require a positive loop with the same number of steps per cycle" {
-  let table = [Some(0), None, None, None]
-  for cycles in [0, -1, 3, 5] {
-    try @transport.Steps(table[:], cycles~) catch {
-      @transport.InvalidStepCount => ()
-    } noraise {
-      _ => fail("accepted a four-step grid over \{cycles} cycles")
-    }
+test "a pattern can span bars without landing on each bar line" {
+  let table = [ for i in 0..<7 => Some(i) ]
+  let steps = @transport.Steps::over(table[:], cycles=2)
+  assert_eq(steps.step_rate(), @transport.StepRate(steps=7, cycles=2))
+  let sequencer = @transport.Sequencer(
+    steps,
+    @transport.Tempo(120.0),
+    sample_rate=@transport.SampleRate(48000.0),
+  )
+  sequencer.start()
+  assert_eq(played(sequencer, [127, 1024], 192001L), [
+    (0L, 0),
+    (27429L, 1),
+    (54858L, 2),
+    (82286L, 3),
+    (109715L, 4),
+    (137143L, 5),
+    (164572L, 6),
+    (192000L, 0),
+  ])
+  for cycles in [0, -1, 10000] {
+    expect_layout_error(InvalidRate(7, cycles), () => {
+      ignore(@transport.Steps::over(table[:], cycles~))
+    })
   }
 }
 
@@ -91,7 +128,7 @@ test "a long loop reaches its exact high step at the maximum sample rate" {
     @transport.SampleRate(384000.0),
   )
   let cursor = @transport.StepCursor(
-    @transport.Steps(table[:], cycles=16384),
+    @transport.Steps::over(table[:], cycles=16384),
     clock,
   )
   clock.start()

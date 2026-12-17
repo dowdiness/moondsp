@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fail when a call reachable from audited render-path types (`Sequencer`,
-`StepCursor`, `Steps`, `Clock`, `BandLimitedOscillator`,
+`StepCursor`, `Playhead`, `Steps`, `Clock`, `BandLimitedOscillator`,
 `FractionalDelayLine`, `dsp`'s `Adsr` and its `Segment`, `dsp`'s
 `Oscillator`, `PhaseStep`, `StepSmoother` and `Ramp`, and the #458 voice
 built from them in scripts/float_study/hit_voice)
@@ -28,8 +28,10 @@ TYPES = (
     (
         "9transport",
         "5Steps",
-        ("5Steps5Steps", "5Steps12from__layout"),
+        ("5Steps5Steps", "5Steps13Steps_2einner", "5Steps4over",
+         "5Steps12over_2einner", "5Steps8generate", "5Steps16generate_2einner"),
     ),
+    ("9transport", "8Playhead", ("8Playhead3new",)),
     ("9transport", "5Clock", ("5Clock9at__start",)),
     (
         "3dsp",
@@ -241,7 +243,7 @@ def main():
     if inlined:
         print(f"not in the program or inlined, not checked: {', '.join(inlined)}")
     audit(functions, aliases, roots, NON_ALLOCATING,
-          f"{len(roots)} Sequencer, StepCursor, Steps, Clock, "
+          f"{len(roots)} Sequencer, StepCursor, Playhead, Steps, Clock, "
           "BandLimitedOscillator, FractionalDelayLine, Adsr, Biquad, Oscillator, PhaseStep, "
           "StepSmoother, Ramp, HitVoice, EuclidMask and RandomStream functions")
 

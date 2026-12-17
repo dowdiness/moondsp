@@ -123,5 +123,6 @@ pub fn StepScore::drums(self : StepScore) -> ArrayView[@sound.Drum?] {
 /// Make an independent, editable step table before playback.
 pub fn StepScore::to_steps(self : StepScore) -> @transport.Steps[@sound.Drum] {
   // A validated grid has 1..64 slots and divides evenly into cycles.
-  try! @transport.Steps(self.drums[:], cycles=self.shape.cycles.count())
+  // Its reduced rate is steps_per_cycle / 1, also within transport bounds.
+  try! @transport.Steps::over(self.drums[:], cycles=self.shape.cycles.count())
 }

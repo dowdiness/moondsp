@@ -83,13 +83,13 @@ test "prop: N cursors on one clock match N independent sequencers across tempo, 
     for pattern in patterns {
       cursors.push(
         @transport.StepCursor(
-          @transport.Steps(pattern[:], cycles=1),
+          @transport.Steps::over(pattern[:], cycles=1),
           shared_clock,
         ),
       )
       sequencers.push(
         @transport.Sequencer(
-          @transport.Steps(pattern[:], cycles=1),
+          @transport.Steps::over(pattern[:], cycles=1),
           initial_tempo,
           sample_rate~,
         ),
@@ -190,13 +190,13 @@ test "prop: N cursors on one clock match N independent sequencers when observing
     for pattern in patterns {
       cursors.push(
         @transport.StepCursor(
-          @transport.Steps(pattern[:], cycles=1),
+          @transport.Steps::over(pattern[:], cycles=1),
           shared_clock,
         ),
       )
       sequencers.push(
         @transport.Sequencer(
-          @transport.Steps(pattern[:], cycles=1),
+          @transport.Steps::over(pattern[:], cycles=1),
           initial_tempo,
           sample_rate~,
         ),
@@ -281,7 +281,10 @@ test "prop: a single tempo change on the shared clock reaches every cursor at th
       step_counts.push(count)
       let pattern : Array[Int32?] = [ for s in 0..<count => Some(s) ]
       cursors.push(
-        @transport.StepCursor(@transport.Steps(pattern[:], cycles=1), clock),
+        @transport.StepCursor(
+          @transport.Steps::over(pattern[:], cycles=1),
+          clock,
+        ),
       )
       cycle_starts.push([])
       traces.push([])
@@ -386,7 +389,10 @@ test "prop: a single restart on the shared clock reaches every cursor at the sam
     let cursors : Array[@transport.StepCursor[Int32]] = []
     for pattern in patterns {
       cursors.push(
-        @transport.StepCursor(@transport.Steps(pattern[:], cycles=1), clock),
+        @transport.StepCursor(
+          @transport.Steps::over(pattern[:], cycles=1),
+          clock,
+        ),
       )
     }
 
@@ -436,7 +442,7 @@ test "prop: a single restart on the shared clock reaches every cursor at the sam
     let fresh_traces : Array[Array[(Int64, Int32)]] = []
     for pattern in patterns {
       let seq = @transport.Sequencer(
-        @transport.Steps(pattern[:], cycles=1),
+        @transport.Steps::over(pattern[:], cycles=1),
         tempo,
         sample_rate~,
       )
@@ -485,8 +491,11 @@ test "prop: a single restart on the shared clock reaches every cursor at the sam
 test "mid-block tempo change on shared clock takes effect on the next block for all cursors" {
   let sample_rate = @transport.SampleRate(48000.0)
   let clock = @transport.Clock::at_start(@transport.Tempo(120.0), sample_rate)
-  let steps_a = @transport.Steps([Some(1), None, Some(2), None][:], cycles=1)
-  let steps_b = @transport.Steps(
+  let steps_a = @transport.Steps::over(
+    [Some(1), None, Some(2), None][:],
+    cycles=1,
+  )
+  let steps_b = @transport.Steps::over(
     [Some(10), Some(20), Some(30), Some(40)][:],
     cycles=1,
   )
@@ -532,7 +541,7 @@ test "StepCursor refuses begin_block while unread and does not replay the same c
   let sample_rate = @transport.SampleRate(48000.0)
   let clock = @transport.Clock::at_start(@transport.Tempo(120.0), sample_rate)
   let cursor = @transport.StepCursor(
-    @transport.Steps([Some(1), Some(2), Some(3), Some(4)][:], cycles=1),
+    @transport.Steps::over([Some(1), Some(2), Some(3), Some(4)][:], cycles=1),
     clock,
   )
   let frames = @transport.BlockFrames(48000)
@@ -556,7 +565,7 @@ test "Clock::reset while running invalidates unread StepCursor state cleanly" {
   let sample_rate = @transport.SampleRate(48000.0)
   let clock = @transport.Clock::at_start(@transport.Tempo(120.0), sample_rate)
   let cursor = @transport.StepCursor(
-    @transport.Steps([Some(1), Some(2), Some(3), Some(4)][:], cycles=1),
+    @transport.Steps::over([Some(1), Some(2), Some(3), Some(4)][:], cycles=1),
     clock,
   )
   let frames = @transport.BlockFrames(48000)
