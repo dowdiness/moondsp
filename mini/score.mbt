@@ -43,13 +43,11 @@ pub fn methods_after(
 ) -> Array[Call] {
   let parser = Parser(receiver, catalog~)
   (fn() raise SourceProblem {
-    parser.parse_bindings()
-    parser.skip_whitespace()
-    let at = parser.pos
-    match parser.read_call(Arrangement::parse) {
-      Some(Song) => {
-        let (_, repeating, _) = parser.parse_play_song(at, None)
-        if repeating {
+    let header = parser.parse_header()
+    match header.song_at {
+      Some(at) => {
+        let parsed = parser.parse_song_body(at, header.bpm)
+        if parsed.repeat_at is Some(_) {
           []
         } else {
           ArrangementMethod::all().map(ArrangementMethod::call)

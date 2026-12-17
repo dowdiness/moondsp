@@ -126,7 +126,7 @@ test "nested branch IDs contain the binding name just once" {
       let id = parse_doc(defs + name + chain).root().value()
       guard id.split(name).count() == 2 else { return false }
       let unused = defs + "let x=\{name}\{chain};silence()"
-      ignore(parse_snapshot(unused))
+      ignore(parse(unused))
       true
     },
     max_success=30,

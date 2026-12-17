@@ -52,12 +52,7 @@ fn find_prepared_template(
 
 ///|
 fn first_mini_event(input : String) -> @score.ScoreEvent raise {
-  let pat = @mini.parse(input)
-  let arc = @pattern.TimeSpan(
-    @time.Rational::from_int(0),
-    @time.Rational::from_int(1),
-  )
-  let events = pat.query(arc)
+  let events = @mini.parse(input).events()
   events[0].value
 }
 

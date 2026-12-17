@@ -25,7 +25,7 @@ test "compiled song respects section boundaries differing periods and finite end
   let song = compiled_song(
     "song(section(\"a\",3,stack(note(\"60\").slow(3),note(\"72 74\").slow(4))),section(\"b\",2,note(\"67\").slow(2)),part(\"a1\",\"a\"),part(\"b1\",\"b\"))",
   )
-  let events = song_events(song, cycle_span(0, 5))
+  let events = snapshot_song_events(song, cycle_span(0, 5))
   assert_eq(events.map(e => pitch_of(e.value)), [
     Some(60.0),
     Some(72.0),
@@ -40,7 +40,7 @@ test "compiled song respects section boundaries differing periods and finite end
   ])
   assert_eq(events[2].part.end_, @time.Rational::from_int(3))
   assert_eq(events[3].part.end_, @time.Rational::from_int(5))
-  let clipped = song_events(song, song_span(5L, 2L, 10L, 3L))
+  let clipped = snapshot_song_events(song, song_span(5L, 2L, 10L, 3L))
   assert_eq(clipped.map(e => pitch_of(e.value)), [
     Some(60.0),
     Some(74.0),
@@ -56,7 +56,7 @@ test "compiled song respects section boundaries differing periods and finite end
     song_span(5L, 2L, 3L, 1L),
     song_span(3L, 1L, 10L, 3L),
   ])
-  assert_eq(song_events(song, cycle_span(5, 6)).length(), 0)
+  assert_eq(snapshot_song_events(song, cycle_span(5, 6)).length(), 0)
   assert_eq(song.duration(), @time.Rational::from_int(5))
 }
 
@@ -65,10 +65,10 @@ test "song thinning is deterministic across query partitions" {
   let song = compiled_song(
     "song(section(\"a\",4,note(\"60*8\").degradeBy(0.5)),part(\"a1\",\"a\"))",
   )
-  let whole = song_events(song, cycle_span(0, 4))
+  let whole = snapshot_song_events(song, cycle_span(0, 4))
   let mut count = 0
   for cycle in 0..<4 {
-    for event in song_events(song, cycle_span(cycle, cycle + 1)) {
+    for event in snapshot_song_events(song, cycle_span(cycle, cycle + 1)) {
       assert_eq(event.part, whole[count].part)
       assert_eq(event.value, whole[count].value)
       count = count + 1

@@ -1,5 +1,5 @@
 ///|
-/// Parse a mini-notation string into a pattern of control maps.
+/// Parse Mini into a playable pattern. Use `events()` for the first cycle.
 ///
 /// Supported forms:
 /// - `let name = expr;` — immutable definitions before the final expression or `$:` lines
@@ -25,6 +25,13 @@
 pub fn parse(
   input : String,
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
-) -> @pattern.Pat[@score.ScoreEvent] raise SourceProblem {
-  parse_snapshot(input, catalog~).pat()
+) -> @score.Pattern raise SourceProblem {
+  let (doc, layers, construction) = parse_doc_with_layers(input, catalog)
+  check_doc_lowerable(doc, layers)
+  construction.require_lowerable()
+  @score.Pattern::from_snapshot(
+    doc.lower() catch {
+      error => raise lowering(error)
+    },
+  )
 }

@@ -77,7 +77,6 @@ fn ScoreWriter::write_expressions(
   tracked : TrackedScore,
 ) -> Map[Int32, WrittenNode] raise SourceProblem {
   let { score, origins, } = tracked
-  let live = reachable_expressions(score.expressions, score.body)
   let nodes : Map[Int32, WrittenNode] = Map([])
   let counters : Map[String, Int32] = Map([])
   fn name(kind : String, value : String) -> String {
@@ -85,7 +84,7 @@ fn ScoreWriter::write_expressions(
   }
   self.pair(origins.epoch.serial(), 0)
   for i, expr in score.expressions {
-    if !live[i] {
+    if !score.live[i] {
       continue
     }
     let at = expr.span.start

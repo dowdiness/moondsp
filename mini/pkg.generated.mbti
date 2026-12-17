@@ -39,13 +39,11 @@ pub fn compile_for(PlaybackInput, @compiled_score.Request) -> (@compiled_score.O
 
 pub fn methods_after(String, catalog? : @sound.Catalog) -> Array[Call]
 
-pub fn parse(String, catalog? : @sound.Catalog) -> @pattern.Pat[@score.ScoreEvent] raise SourceProblem
+pub fn parse(String, catalog? : @sound.Catalog) -> @score.Pattern raise SourceProblem
 
 pub fn parse_doc(String, catalog? : @sound.Catalog) -> @pattern.PatternDoc[@score.ScoreEvent] raise SourceProblem
 
-pub fn parse_snapshot(String, catalog? : @sound.Catalog) -> @pattern.PatternSnapshot[@score.ScoreEvent, Unit] raise SourceProblem
-
-pub fn parse_song(String, catalog? : @sound.Catalog) -> ParsedSong[@pattern.PatternSnapshot[@score.ScoreEvent, Unit]] raise SourceProblem
+pub fn parse_song(String, catalog? : @sound.Catalog) -> @song.Song[@score.Pattern] raise SourceProblem
 
 pub fn project_notation_nodes(String, String, catalog? : @sound.Catalog) -> @json.Json raise SourceProblem
 
@@ -263,14 +261,6 @@ pub(all) enum OriginUnavailable {
 pub fn OriginUnavailable::equal(Self, Self) -> Bool
 pub fn OriginUnavailable::not_equal(Self, Self) -> Bool
 pub fn OriginUnavailable::to_repr(Self) -> @debug.Repr
-
-pub struct ParsedSong[C] {
-  song : @song.Song[C]
-  bpm : Double?
-  // private fields
-}
-pub fn[C] ParsedSong::bpm(Self[C]) -> Double?
-pub fn[C] ParsedSong::song(Self[C]) -> @song.Song[C]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct PartOutline {

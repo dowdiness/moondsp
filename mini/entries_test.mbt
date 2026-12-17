@@ -1,13 +1,57 @@
 ///|
+test "section names and the main layer have the same identity in either notation" {
+  let names = ["サビ", "Verse A", "é", ".e9.", "🎼"]
+  let ids : Set[String] = Set([])
+  for name in names {
+    let source = "song(section(\"\{name}\",1,note(\"C4\")),part(\"p\",\"\{name}\"))"
+    let mini = @mini.parse_song(source).occurrences()[0].section()
+    let typed = @song.section(name, @score.note(60.0))
+    assert_eq(mini.id(), typed.id())
+    assert_eq(mini.layers()[0].id(), typed.layers()[0].id())
+    assert_true(ids.insert_and_check(typed.id().value()))
+  }
+}
+
+///|
+test "adding layers preserves addresses and only numbers repeated entries" {
+  let lead = @mini.parse("let lead = note(\"60\").slow(3); lead")
+  let beat = @score.hit(Bd)
+  fn addresses(music : @score.Pattern) -> Array[String] {
+    music.snapshot().pat().entries().map(entry => entry.entry_key())
+  }
+  let lead_key = addresses(lead)[0]
+  assert_eq(addresses(@score.stack([])), [])
+  assert_eq(addresses(@score.sequence([])), [])
+  assert_eq(addresses(@score.stack([lead])), [lead_key])
+  assert_eq(addresses(lead + @score.rest()), [lead_key])
+  assert_eq(addresses(@score.rest() + lead), [lead_key])
+  assert_eq(addresses(lead + beat)[0], lead_key)
+  assert_eq(addresses(beat + lead)[1], lead_key)
+  let layers = @score.stack([lead, beat, lead])
+  let keys = addresses(layers)
+  assert_eq(keys.length(), 3)
+  assert_true(keys[0] != keys[2])
+  assert_eq(keys, addresses(lead + beat + lead))
+  assert_eq(keys, addresses(lead + (beat + lead)))
+  assert_eq(keys, addresses(layers.rev()))
+  assert_eq(
+    keys,
+    layers.snapshot().entries().map(entry => entry.pat().entry_key()),
+  )
+}
+
+///|
 test "named entry identities survive reordering and unchanged material stays unchanged" {
-  let a = @mini.parse_snapshot(
+  let a = @mini.parse(
       "let a = note(\"60\").slow(3); let b = note(\"72\").slow(4); stack(a,b)",
     )
+    .snapshot()
     .pat()
     .entries()
-  let b = @mini.parse_snapshot(
+  let b = @mini.parse(
       "let a = note(\"60\").slow(3); let b = note(\"74\").slow(4); stack(b,a)",
     )
+    .snapshot()
     .pat()
     .entries()
   assert_eq(a[0].entry_key(), b[1].entry_key())
@@ -27,6 +71,8 @@ test "named entry identities survive reordering and unchanged material stays unc
 ///|
 test "silent, filtered and transformed materials retain their entry period" {
   let pat = @mini.parse("note(\"60\").slow(8).degradeBy(1).gain(0.2)")
+    .snapshot()
+    .pat()
   assert_true(
     pat.entry_period().map(p => p.cycles()) == Some(@time.Rational::from_int(8)),
   )
@@ -35,7 +81,11 @@ test "silent, filtered and transformed materials retain their entry period" {
     pat.entry_period().map(p => p.cycles()),
   )
   let a = @mini.parse("stack(note(\"60\"),note(\"72\")).jux(rev())")
+    .snapshot()
+    .pat()
   let b = @mini.parse("stack(note(\"61\"),note(\"72\")).jux(rev())")
+    .snapshot()
+    .pat()
   assert_eq(a.entries().length(), 1)
   assert_false(a.same_content(b))
 }
@@ -51,9 +101,9 @@ test "compiled transforms keep stable identities and distinguish their parameter
   ]
   for (first, second) in pairs {
     let text = "stack(note(\"60\"), note(\"72\"))"
-    let a = @mini.parse(text + first)
-    let same = @mini.parse(text + first)
-    let changed = @mini.parse(text + second)
+    let a = @mini.parse(text + first).snapshot().pat()
+    let same = @mini.parse(text + first).snapshot().pat()
+    let changed = @mini.parse(text + second).snapshot().pat()
     assert_true(a.same_content(same))
     assert_false(a.same_content(changed))
   }
@@ -62,8 +112,10 @@ test "compiled transforms keep stable identities and distinguish their parameter
 ///|
 test "envelope seconds change content without stretching the source period" {
   let text = "note(\"60 64\").slow(3)"
-  let base = @mini.parse(text)
+  let base = @mini.parse(text).snapshot().pat()
   let shaped = @mini.parse(text + ".attack(2).hold(3).release(8)")
+    .snapshot()
+    .pat()
   assert_true(
     base.entry_period().map(p => p.cycles()) ==
     shaped.entry_period().map(p => p.cycles()),
@@ -102,8 +154,8 @@ test "song section entries keep their binding addresses across reordering" {
       "let a = note(\"60\").slow(3); let b = note(\"72\").slow(4); song(section(\"s\",4," +
       body +
       "),part(\"p\",\"s\"))",
-    ).song()
-    song.entries().map(e => e.body().entry_key())
+    )
+    song.entries_from(@score.Pattern::snapshot).map(e => e.body().entry_key())
   }
 
   let forward = keys("stack(a,b)")
@@ -118,16 +170,15 @@ test "a transformed silent layer leaves its stacked sibling playing" {
   )
   for
     silent in [".every(2, fast(2))", ".jux(rev())", ".degradeBy(0.5)", ".rev()"] {
-    let snapshot = @mini.parse_snapshot(
-      "stack(s(\"~\")" + silent + ", s(\"bd\"))",
-    )
+    let phrase = @mini.parse("stack(s(\"~\")" + silent + ", s(\"bd\"))")
+    let snapshot = phrase.snapshot()
     let entries = snapshot.pat().entries()
     let per_entry = Array::makei(entries.length(), index => {
       snapshot.entry(index).unwrap().query(arc).length()
     })
     @debug.assert_eq(
       (silent, per_entry.fold(init=0, (sum, count) => sum + count)),
-      (silent, snapshot.pat().query(arc).length()),
+      (silent, phrase.events(during=arc).length()),
     )
   }
 }

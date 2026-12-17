@@ -43,12 +43,12 @@ surface:
 
 | Category | Types / Functions | Key operations |
 |---|---|---|
-| **Text Parsing** | `parse`, `parse_song` | Parse string into `Pat[ScoreEvent]` or `ParsedSong[PatternSnapshot[ScoreEvent, Unit]]` |
-| **Documents** | `parse_doc`, `parse_snapshot` | Parse deterministic graph documents or general snapshots without cross-draft source continuity |
+| **Text Parsing** | `parse`, `parse_song` | Parse text into a `@score.Pattern` or a `@song.Song[@score.Pattern]` |
+| **Documents** | `parse_doc` | Parse a document for structural editing |
 | **Live Authoring** | `Draft`, `DraftVersion`, `EditTransaction`, `TextEdit` | `Draft(...)`, `state`, `edit`, `reset`, `prepare_playback`, `check_playback_within`, `locate_origin` |
 | **Frozen Playback Input** | `PlaybackInput`, `ScoreInfo`, `CompiledMaterial` | `PlaybackInput::text`, `lower`, `encode_wire`, `decode_wire`; a tracked pattern or song |
 | **Programmatic Doc Building** | `MiniDocBuilder` | `MiniDocBuilder`, `sound_atom`, `note_atom`, `sequence`, `fast`, `degrade`, `control`, `every`, `jux` |
-| **Song & Utilities** | `ParsedSong[C]` | `ParsedSong::song`, `ParsedSong::bpm` |
+| **Song & Utilities** | `@song.Song[C]` | `bpm`, `duration`, `occurrences`, `repeat` |
 
 ## Choose an entry point
 
@@ -59,10 +59,9 @@ input to the destination player for compilation.
 
 | Function | Use it when you need |
 |---|---|
-| `parse` | The lowered `Pat[ScoreEvent]` of `parse_snapshot` |
+| `parse` | A playable, composable `@score.Pattern` that retains its changing controls |
 | `parse_song` | A `Song` layout plus its authored BPM metadata |
 | `parse_doc` | A general graph document |
-| `parse_snapshot` | A parsed and lowered document snapshot |
 | `Draft` | Causal atom/reference identities across valid and invalid edits, frozen playback input, and current source locations |
 
 ## Parse a pattern
@@ -72,12 +71,8 @@ input to the destination player for compilation.
 ```mbt check
 ///|
 test "parse a layered mini pattern" {
-  let pat = @mini.parse("s(\"bd sd\") + note(\"C4 E4\")")
-  let cycle = @pattern.TimeSpan(
-    @time.Rational::from_int(0),
-    @time.Rational::from_int(1),
-  )
-  let events = pat.query(cycle)
+  let music = @mini.parse("s(\"bd sd\") + note(\"C4 E4\")")
+  let events = music.events()
 
   assert_eq(events.length(), 4)
   assert_true(drum_of(events[0].value) == Some("bd"))
@@ -210,7 +205,7 @@ test "parse song layout and tempo" {
   )
 
   assert_true(parsed.bpm() == Some(96.0))
-  assert_true(parsed.song().duration() == @time.Rational::from_int(4))
+  assert_true(parsed.duration() == @time.Rational::from_int(4))
 }
 ```
 

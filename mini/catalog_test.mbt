@@ -23,11 +23,11 @@ test "project samples mix with built-in sounds and follow note pitches" {
   let hits = "s(\"bd rain_1 ping\")"
   let notes = "note(\"C4 E4 G4\").s(\"bass rain_1 ping\")"
   inspect(
-    sound_names(query_one_cycle(@mini.parse(hits, catalog~))),
+    sound_names(@mini.parse(hits, catalog~).events()),
     content="bd rain_1:53 ping:69",
   )
   inspect(
-    sound_names(query_one_cycle(@mini.parse(notes, catalog~))),
+    sound_names(@mini.parse(notes, catalog~).events()),
     content="bass:60 rain_1:64 ping:67",
   )
   assert_true(
@@ -105,7 +105,7 @@ test "song bindings and section notation share the text input catalog" {
   for input in [@mini.PlaybackInput::text(text, catalog~), decoded] {
     guard input.lower() is Song(song, _) else { fail("expected a song") }
     inspect(
-      sound_names(song_events(song, cycle_span(0, 1))),
+      sound_names(snapshot_song_events(song, cycle_span(0, 1))),
       content="rain_1:53 rain_1:69",
     )
   }

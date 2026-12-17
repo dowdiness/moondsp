@@ -66,8 +66,8 @@ test "binding diagnostics reject duplicates unresolved names and recursive defin
 ///|
 test "one definition edit changes every section while preserving song layout" {
   let suffix = "song(section(\"a\",3,theme),section(\"b\",4,theme),part(\"a1\",\"a\"),part(\"b1\",\"b\"))"
-  let before = @mini.parse_song("let theme = note(\"60\").slow(3); " + suffix).song()
-  let after = @mini.parse_song("let theme = note(\"72\").slow(3); " + suffix).song()
+  let before = @mini.parse_song("let theme = note(\"60\").slow(3); " + suffix)
+  let after = @mini.parse_song("let theme = note(\"72\").slow(3); " + suffix)
   @debug.assert_eq(before.duration(), after.duration())
   let span = song_span(0L, 1L, 7L, 1L)
   let old_events = song_events(before, span)
@@ -104,8 +104,8 @@ fn assert_named_compiles_like(
   span : @pattern.TimeSpan,
 ) -> Unit raise {
   assert_named_events(
-    @mini.parse(source).query(span),
-    @mini.parse(inline).query(span),
+    @mini.parse(source).events(during=span),
+    @mini.parse(inline).events(during=span),
   )
 }
 
@@ -121,7 +121,7 @@ test "Draft definition edits update nested named groups without stale playback" 
     let inline = "stack(note(\"\{note}\"),note(\"\{note}\").gain(0.2)).slow(3)"
     assert_named_events(
       snapshot.query(span).map(event => event.event()),
-      @mini.parse(inline).query(span),
+      @mini.parse(inline).events(during=span),
     )
   }
 }
@@ -256,7 +256,7 @@ test "exponential let DAG is rejected before lowering in parse, parse_snapshot, 
         is Err(OverLimit(PatternExpansion(_))),
       )
       assert_true(
-        (Ok(@mini.parse_snapshot(pattern_source)) catch { e => Err(e) })
+        (Ok(@mini.parse(pattern_source)) catch { e => Err(e) })
         is Err(OverLimit(PatternExpansion(_))),
       )
       assert_true(
@@ -289,7 +289,7 @@ test "exponential let DAG is rejected before lowering in parse, parse_snapshot, 
   let small_pat = "\{small_defs}\{small_root}"
   let small_song = "\{small_defs}song(section(\"sec\", 1, \{small_root}), part(\"p\", \"sec\"))"
   ignore(@mini.parse(small_pat))
-  ignore(@mini.parse_snapshot(small_pat))
+  ignore(@mini.parse(small_pat))
   ignore(@mini.parse_song(small_song))
 }
 

@@ -478,9 +478,8 @@ fn reachable_expressions(
 fn MiniDocBuilder::build_expressions(
   self : MiniDocBuilder,
   expressions : Array[ResolvedMiniExpr],
-  body : PlayBody[ExprId],
+  live : FixedArray[Bool],
 ) -> Unit raise SourceProblem {
-  let live = reachable_expressions(expressions, body)
   for i, expr in expressions {
     if live[i] {
       self.expression_docs[i] = self.lower_node(expr)

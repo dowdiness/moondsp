@@ -222,14 +222,14 @@ test ".iter(n) cycle origin follows song sections, repeats, and Live edits" {
   // Song with a 2-cycle section A and a 2-cycle section B that both use iter(4),
   // played as A then B then A (repeated).
   let song_src = "song(section(\"a\", 2, s(\"bd sd cp hh\").iter(4)), section(\"b\", 2, s(\"bd sd cp hh\").iter(4)), part(\"p1\", \"a\"), part(\"p2\", \"b\"), part(\"p3\", \"a\"))"
-  let song = @mini.parse_song(song_src).song()
+  let song = @mini.parse_song(song_src)
   // Section A starts at song cycle 0 -> local cycle 0 (bd first), local cycle 1 (sd first).
   // Section B starts at song cycle 2 -> local cycle 0 (resets to bd first).
   // Second occurrence of A starts at song cycle 4 -> local cycle 0 (resets to bd first).
   let first_sound_at = cycle => {
     let arc = iter_cycle_span(cycle)
     let out : Array[String] = []
-    for entry in song.entries() {
+    for entry in song.entries_from(@score.Pattern::snapshot) {
       let entry_span = @pattern.TimeSpan(entry.start(), entry.end_())
       guard entry_span.intersect(arc) is Some(clipped) else { continue }
       let local_arc = @pattern.TimeSpan(

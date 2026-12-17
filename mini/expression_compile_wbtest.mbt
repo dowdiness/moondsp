@@ -62,7 +62,7 @@ test "every and jux share the base with their transformed branch" {
     fail("alias")
   }
   assert_eq(a.body.0, 0)
-  builder.build_expressions(nodes, Pattern(root))
+  builder.build_expressions(nodes, reachable_expressions(nodes, Pattern(root)))
   assert_eq(builder.expression_docs.length(), nodes.length())
 }
 
@@ -99,7 +99,7 @@ test "only dependencies of played roots build documents, once in source order" {
           catalog=@sound.Catalog::standard(),
         )
         let builder = MiniDocBuilder()
-        builder.build_expressions(score.expressions, score.body)
+        builder.build_expressions(score.expressions, score.live)
         // One literal, three nodes per step (reference, rev, jux), one use.
         guard builder.expression_docs.length() == 2 + 3 * ancestors &&
           score.construction.roots.length() == 1 else {

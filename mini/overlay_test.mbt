@@ -12,8 +12,8 @@ test "plus matches explicit stack including event times and controls" {
   let plus = @mini.parse("s(\"bd\").gain(0.25) + s(\"sd\").pan(-0.5)")
   let explicit = @mini.parse("stack(s(\"bd\").gain(0.25), s(\"sd\").pan(-0.5))")
   @debug.assert_eq(
-    overlay_event_signatures(query_one_cycle(plus)),
-    overlay_event_signatures(query_one_cycle(explicit)),
+    overlay_event_signatures(plus.events()),
+    overlay_event_signatures(explicit.events()),
   )
 }
 
@@ -22,14 +22,14 @@ test "method chains bind more tightly than overlay unless grouped" {
   let grouped = @mini.parse("(s(\"bd\") + s(\"sd\")).fast(2)")
   let explicit = @mini.parse("stack(s(\"bd\"), s(\"sd\")).fast(2)")
   @debug.assert_eq(
-    overlay_event_signatures(query_one_cycle(grouped)),
-    overlay_event_signatures(query_one_cycle(explicit)),
+    overlay_event_signatures(grouped.events()),
+    overlay_event_signatures(explicit.events()),
   )
   let ungrouped = @mini.parse("s(\"bd\") + s(\"sd\").fast(2)")
   let right_only = @mini.parse("stack(s(\"bd\"), s(\"sd\").fast(2))")
   @debug.assert_eq(
-    overlay_event_signatures(query_one_cycle(ungrouped)),
-    overlay_event_signatures(query_one_cycle(right_only)),
+    overlay_event_signatures(ungrouped.events()),
+    overlay_event_signatures(right_only.events()),
   )
 }
 
@@ -38,8 +38,8 @@ test "ordinary whitespace around plus is accepted" {
   let spaced = @mini.parse("s(\"bd\")  +\n  s(\"sd\")")
   let explicit = @mini.parse("stack(s(\"bd\"), s(\"sd\"))")
   @debug.assert_eq(
-    overlay_event_signatures(query_one_cycle(spaced)),
-    overlay_event_signatures(query_one_cycle(explicit)),
+    overlay_event_signatures(spaced.events()),
+    overlay_event_signatures(explicit.events()),
   )
 }
 
@@ -52,8 +52,8 @@ test "parentheses keep repeated reference behavior" {
     "stack(note(\"60\").gain(0.5), note(\"60\").gain(0.5))",
   )
   @debug.assert_eq(
-    overlay_event_signatures(query_one_cycle(references)),
-    overlay_event_signatures(query_one_cycle(explicit)),
+    overlay_event_signatures(references.events()),
+    overlay_event_signatures(explicit.events()),
   )
 }
 
@@ -62,8 +62,8 @@ test "plus works in dollar stack lines" {
   let dollar = @mini.parse("$: s(\"bd\") + s(\"sd\")")
   let explicit = @mini.parse("stack(s(\"bd\"), s(\"sd\"))")
   @debug.assert_eq(
-    overlay_event_signatures(query_one_cycle(dollar)),
-    overlay_event_signatures(query_one_cycle(explicit)),
+    overlay_event_signatures(dollar.events()),
+    overlay_event_signatures(explicit.events()),
   )
 }
 
@@ -71,12 +71,12 @@ test "plus works in dollar stack lines" {
 test "plus works in song sections" {
   let song = @mini.parse_song(
     "song(section(\"a\",1,s(\"bd\") + s(\"sd\")),part(\"a1\",\"a\"))",
-  ).song()
+  )
   let actual = song_events(song, song_span(0L, 1L, 1L, 1L))
   let explicit = @mini.parse("stack(s(\"bd\"), s(\"sd\"))")
   @debug.assert_eq(
     overlay_event_signatures(actual),
-    overlay_event_signatures(query_one_cycle(explicit)),
+    overlay_event_signatures(explicit.events()),
   )
 }
 
@@ -116,7 +116,7 @@ test "overlay rejects missing operands, unmatched groups, and same-line trailing
 ///|
 test "plus inside quoted chord notation remains chord content" {
   let pat = @mini.parse("chord(\"C+7\")")
-  let events = query_one_cycle(pat)
+  let events = pat.events()
   @debug.assert_eq(events.map(event => pitch_of(event.value)), [
     Some(60.0),
     Some(64.0),
@@ -201,14 +201,14 @@ test "implicit newline overlay preserves multiline chains, multiline plus, comme
   )
   let actual = @mini.parse(source)
   @debug.assert_eq(
-    overlay_event_signatures(query_one_cycle(actual)),
-    overlay_event_signatures(query_one_cycle(explicit)),
+    overlay_event_signatures(actual.events()),
+    overlay_event_signatures(explicit.events()),
   )
   let draft = @mini.Draft(source)
   let events = draft_snapshot(draft).query(draft_arc())
   @debug.assert_eq(
     overlay_event_signatures(events.map(e => e.event())),
-    overlay_event_signatures(query_one_cycle(explicit)),
+    overlay_event_signatures(explicit.events()),
   )
 }
 
@@ -218,14 +218,14 @@ test "mixed dollar and bare top-level layers work in both orders" {
   for source in ["$: s(\"bd\")\ns(\"sd\")", "s(\"bd\")\n$: s(\"sd\")"] {
     let actual = @mini.parse(source)
     @debug.assert_eq(
-      overlay_event_signatures(query_one_cycle(actual)),
-      overlay_event_signatures(query_one_cycle(explicit)),
+      overlay_event_signatures(actual.events()),
+      overlay_event_signatures(explicit.events()),
     )
     let draft = @mini.Draft(source)
     let events = draft_snapshot(draft).query(draft_arc())
     @debug.assert_eq(
       overlay_event_signatures(events.map(e => e.event())),
-      overlay_event_signatures(query_one_cycle(explicit)),
+      overlay_event_signatures(explicit.events()),
     )
   }
 }
@@ -245,7 +245,7 @@ test "let and bpm declarations compose with implicit newline layers" {
   let explicit = @mini.parse("stack(s(\"bd\"), s(\"hh\").fast(2))")
   @debug.assert_eq(
     overlay_event_signatures(events.map(e => e.event())),
-    overlay_event_signatures(query_one_cycle(explicit)),
+    overlay_event_signatures(explicit.events()),
   )
 }
 
