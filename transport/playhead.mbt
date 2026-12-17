@@ -3,7 +3,7 @@
 /// refer to the same block, even while the editable pattern is changing.
 pub struct Playhead[T] {
   priv clock : Clock
-  priv mut selected : Steps[T]
+  priv mut selected : Clip[T]
   priv mut slots : FixedArray[T?]
   priv mut length : Int32
   priv mut rate : StepRate
@@ -11,13 +11,13 @@ pub struct Playhead[T] {
 }
 
 ///|
-fn[T] Playhead::new(clock : Clock, source : Steps[T]) -> Playhead[T] {
-  let rate = source.step_rate()
+fn[T] Playhead::new(clock : Clock, clip : Clip[T]) -> Playhead[T] {
+  let rate = clip.source.step_rate()
   {
     clock,
-    selected: source,
-    slots: source.published,
-    length: source.length(),
+    selected: clip,
+    slots: clip.slots,
+    length: clip.source.length(),
     rate,
     period_ticks: clock.ticks_per_cycle() * rate.cycles.to_int64(),
   }
@@ -25,9 +25,10 @@ fn[T] Playhead::new(clock : Clock, source : Steps[T]) -> Playhead[T] {
 
 ///|
 fn[T] Playhead::begin_block(self : Playhead[T]) -> Unit {
-  self.slots = self.selected.publish()
-  self.length = self.selected.length()
-  self.rate = self.selected.step_rate()
+  self.selected.sync()
+  self.slots = self.selected.slots
+  self.length = self.selected.source.length()
+  self.rate = self.selected.source.step_rate()
   self.period_ticks = self.clock.ticks_per_cycle() * self.rate.cycles.to_int64()
 }
 

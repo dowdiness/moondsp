@@ -233,10 +233,11 @@ test "prop: a change made while a block's onsets are unread plays as if made aft
     let run = (mid_block : Bool) => {
       let steps = config.steps()
       let sequencer = config.playing(steps)
+      let replacement = sequencer.track.cue(other)
       let change = () => {
         steps[(bits % count.to_uint64()).to_int()] = Some(9999)
         if bits % 2UL == 0UL {
-          sequencer.play(other)
+          replacement.play()
         }
       }
       let trace = []
@@ -249,14 +250,14 @@ test "prop: a change made while a block's onsets are unread plays as if made aft
           until - sample
         }).to_int()
         assert_true(
-          sequencer.begin_block(@transport.BlockFrames::BlockFrames(length))
-          is Ready,
+          sequencer.begin_block(@transport.BlockFrames(length)) is Ready,
         )
         let mut read = 0
         if mid_block && i == change_block && change_after == 0 {
           change()
         }
-        while sequencer.next_onset() is { offset, payload: Some(payload), } {
+        while sequencer.track.next_onset()
+              is Step(offset~, payload=Some(payload), ..) {
           trace.push((sample + offset.to_int64(), payload))
           read += 1
           if mid_block && i == change_block && read == change_after {
@@ -296,17 +297,15 @@ test "prop: edits while stopped play nothing, and play from step 0 at the next s
     let sequencer = config.playing(steps)
     let last = (before % 8U).reinterpret_as_int()
     for i in 0..<=last {
-      let frames = @transport.BlockFrames::BlockFrames(
-        lengths[i % lengths.length()],
-      )
+      let frames = @transport.BlockFrames(lengths[i % lengths.length()])
       assert_true(sequencer.begin_block(frames) is Ready)
       if i < last {
-        while sequencer.next_onset().payload is Some(_) {
+        while sequencer.track.next_onset() is Step(..) {
 
         }
       } else {
         for _ in 0..<(reads % 4U).reinterpret_as_int() {
-          ignore(sequencer.next_onset())
+          ignore(sequencer.track.next_onset())
         }
       }
     }

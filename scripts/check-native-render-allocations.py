@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Fail when a call reachable from audited render-path types (`Sequencer`,
-`StepCursor`, `Playhead`, `Steps`, `Clock`, `BandLimitedOscillator`,
+`Track`, `Playhead`, `Cue`, `Clip`, `LoopView`, `StepView`, `Steps`,
+`Clock`, `BandLimitedOscillator`,
 `FractionalDelayLine`, `dsp`'s `Adsr` and its `Segment`, `dsp`'s
 `Oscillator`, `PhaseStep`, `StepSmoother` and `Ramp`, and the #458 voice
 built from them in scripts/float_study/hit_voice)
-other than their constructors can allocate, in the generated native C of
+other than their setup methods can allocate, in the generated native C of
 scripts/native_render_allocations.
 
 Every call reachable from those methods, on every path and for every payload
@@ -24,14 +25,18 @@ PACKAGE = "scripts/native_render_allocations"
 # abort() on capacity mismatch (which emits moonbit_eprintln).
 TYPES = (
     ("9transport", "9Sequencer", ("9Sequencer9Sequencer",)),
-    ("9transport", "10StepCursor", ("10StepCursor10StepCursor",)),
+    ("9transport", "5Track", ("5Track5Track", "5Track3cue")),
+    ("9transport", "8Playhead", ("8Playhead3new",)),
+    ("9transport", "3Cue", ()),
+    ("9transport", "4Clip", ("4Clip3new",)),
+    ("9transport", "8LoopView", ("8LoopView8LoopView",)),
+    ("9transport", "8StepView", ()),
     (
         "9transport",
         "5Steps",
         ("5Steps5Steps", "5Steps13Steps_2einner", "5Steps4over",
          "5Steps12over_2einner", "5Steps8generate", "5Steps16generate_2einner"),
     ),
-    ("9transport", "8Playhead", ("8Playhead3new",)),
     ("9transport", "5Clock", ("5Clock9at__start",)),
     (
         "3dsp",
@@ -76,8 +81,11 @@ METHODS = (
     "begin__block",
     "next__onset",
     "next__step",
-    "current__step",
-    "step__phase",
+    "borrow__next__step",
+    "set__loop__length",
+    "set__step__rate",
+    "index",
+    "payload",
     "start",
     "stop",
     "is__running",
@@ -88,7 +96,7 @@ METHODS = (
     "play",
     "at",
     "set",
-    "publish",
+    "sync",
     "tick__waveform",
     "tick__waveform__offset",
     "fill__waveform",
@@ -164,7 +172,9 @@ REQUIRED_BY_TYPE = (
 NON_ALLOCATING = {
     "Moonbit_array_length",
     "Moonbit_object_tag",
-    # Reads the tag bits of a `#valtype` enum held inline: a mask, no call.
+    # The two moonbit_runtime.h macros pack and read inline enum tags
+    # using only bit shifts and masks, including NextStep's payload tag.
+    "Moonbit_make_regular_object_header",
     "Moonbit_tag_from_header",
     "moonbit_panic",
     "moonbit_incref",
@@ -239,11 +249,12 @@ def main():
     ]
     if missing:
         sys.exit(f"{PACKAGE}: no {', '.join(missing)} in the program")
-    inlined = [m for m in METHODS if m not in found_names]
-    if inlined:
-        print(f"not in the program or inlined, not checked: {', '.join(inlined)}")
+    without_body = [m for m in METHODS if m not in found_names]
+    if without_body:
+        print("Methods missing or inlined in this probe include " + ", ".join(without_body))
     audit(functions, aliases, roots, NON_ALLOCATING,
-          f"{len(roots)} Sequencer, StepCursor, Playhead, Steps, Clock, "
+          f"{len(roots)} Sequencer, Track, Playhead, Cue, Clip, LoopView, StepView, "
+          "Steps, Clock, "
           "BandLimitedOscillator, FractionalDelayLine, Adsr, Biquad, Oscillator, PhaseStep, "
           "StepSmoother, Ramp, HitVoice, EuclidMask and RandomStream functions")
 

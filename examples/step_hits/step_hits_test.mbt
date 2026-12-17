@@ -2,9 +2,9 @@
 fn rendered(block : Int32, samples : Int32) -> Array[Double] raise {
   let sample_rate = @dsp.SampleRate(48000.0)
   let context = @dsp.DspContext(sample_rate~, block_size=block)
-  let hit = @step_hits.Hit::Hit(220.0, decay_seconds=0.02, sample_rate~)
+  let hit = @step_hits.Hit(220.0, decay_seconds=0.02, sample_rate~)
   let steps = [ for i in 0..<16 => if i % 4 == 0 { Some(hit) } else { None } ]
-  let hits = @step_hits.StepHits::StepHits(
+  let hits = @step_hits.StepHits(
     @transport.Steps::over(steps[:], cycles=1),
     @transport.Tempo(120.0),
     context~,
@@ -49,9 +49,37 @@ const BAR : Int32 = 96000
 fn kit() -> (@step_hits.Hit, @step_hits.Hit) raise {
   let sample_rate = @dsp.SampleRate(48000.0)
   (
-    @step_hits.Hit::Hit(110.0, decay_seconds=0.2, sample_rate~),
-    @step_hits.Hit::Hit(880.0, decay_seconds=0.02, sample_rate~),
+    @step_hits.Hit(110.0, decay_seconds=0.2, sample_rate~),
+    @step_hits.Hit(880.0, decay_seconds=0.02, sample_rate~),
   )
+}
+
+///|
+test "a fill and the main pattern both survive a stop and restart" {
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=128,
+  )
+  let (low, high) = kit()
+  let rate = @transport.StepRate(steps=16)
+  let beat = @transport.Steps([Some(low), None, None], rate)
+  let hits = @step_hits.StepHits(beat, @transport.Tempo(120.0), context~)
+  let fill = hits.cue(@transport.Steps([Some(high), None], rate))
+  let output = context.make_buffer()
+  let first_block = () => {
+    hits.start()
+    assert_eq(hits.render_block(output), Ready)
+    hits.stop()
+    [
+      for i in 0..<128 => output.get(i)
+    ]
+  }
+  let main = first_block()
+  fill.play()
+  let accent = first_block()
+  assert_true(accent[1] > main[1])
+  hits.main.play()
+  assert_eq(first_block(), main)
 }
 
 ///|
@@ -164,9 +192,9 @@ test "a whole pattern replaced mid-bar plays from the next step, keeping the bar
       (
         LATE,
         (hits, _) => {
-          hits.play(
-            @transport.Steps::over(grid("H.LH..L.HH.LH..L")[:], cycles=1),
-          )
+          hits
+          .cue(@transport.Steps::over(grid("H.LH..L.HH.LH..L")[:], cycles=1))
+          .play()
         },
       ),
     ])
@@ -240,7 +268,7 @@ fn onsets(
       }
     }
     assert_true(sequencer.begin_block(frames) is Ready)
-    while sequencer.next_onset() is { offset, payload: Some(name), } {
+    while sequencer.track.next_onset() is Step(offset~, payload=Some(name), ..) {
       played.push("\{sample + offset}:\{name}")
     }
   }
@@ -272,9 +300,9 @@ test "the onsets of the fixed groove and of each edit" {
       (
         LATE,
         (sequencer, _) => {
-          sequencer.play(
-            @transport.Steps::over(names("H.LH..L.HH.LH..L")[:], cycles=1),
-          )
+          sequencer.track
+          .cue(@transport.Steps::over(names("H.LH..L.HH.LH..L")[:], cycles=1))
+          .play()
         },
       ),
     ]),

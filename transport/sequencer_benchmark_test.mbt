@@ -11,17 +11,17 @@ fn bench_steps(dense : Bool) -> Array[Int32?] {
 
 ///|
 fn sequencer_second(steps : Array[Int32?]) -> Int64 raise {
-  let sequencer = @transport.Sequencer::Sequencer(
+  let sequencer = @transport.Sequencer(
     @transport.Steps::over(steps[:], cycles=1),
     @transport.Tempo(120.0),
     sample_rate=@transport.SampleRate(48000.0),
   )
   sequencer.start()
-  let frames = @transport.BlockFrames::BlockFrames(128)
+  let frames = @transport.BlockFrames(128)
   let mut sum = 0L
   for _ in 0..<BENCH_BLOCKS {
     guard sequencer.begin_block(frames) is Ready else { fail("block") }
-    while sequencer.next_onset() is { offset, payload: Some(value), } {
+    while sequencer.track.next_onset() is Step(offset~, payload=Some(value), ..) {
       sum += offset.to_int64() * value.to_int64()
     }
   }
@@ -29,28 +29,30 @@ fn sequencer_second(steps : Array[Int32?]) -> Int64 raise {
 }
 
 ///|
-/// `sequencer_second` with a step edited before every block, or other steps
-/// played from every block, from values made before playing.
+/// Edit a single step or switch between two loops before each block.
 fn edited_second(steps : Array[Int32?], whole : Bool) -> Int64 raise {
   let edited = @transport.Steps::over(steps[:], cycles=1)
-  let sequencer = @transport.Sequencer::Sequencer(
+  let sequencer = @transport.Sequencer(
     edited,
     @transport.Tempo(120.0),
     sample_rate=@transport.SampleRate(48000.0),
   )
   sequencer.start()
-  let frames = @transport.BlockFrames::BlockFrames(128)
+  let frames = @transport.BlockFrames(128)
   let other = bench_steps(true)
-  let tables = [@transport.Steps::over(other[:], cycles=1), edited]
+  let cues = [
+    sequencer.track.cue(@transport.Steps::over(other[:], cycles=1)),
+    sequencer.track.main,
+  ]
   let mut sum = 0L
   for block in 0..<BENCH_BLOCKS {
     if whole {
-      sequencer.play(tables[block % 2])
+      cues[block % 2].play()
     } else {
       edited[block % 16] = other[block % 16]
     }
     guard sequencer.begin_block(frames) is Ready else { fail("block") }
-    while sequencer.next_onset() is { offset, payload: Some(value), } {
+    while sequencer.track.next_onset() is Step(offset~, payload=Some(value), ..) {
       sum += offset.to_int64() * value.to_int64()
     }
   }

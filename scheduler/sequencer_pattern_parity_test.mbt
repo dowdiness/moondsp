@@ -107,7 +107,8 @@ fn parity_played(
     let length = if wanted < until - sample { wanted } else { until - sample }
     let frames = @transport.BlockFrames::BlockFrames(length.to_int())
     guard sequencer.begin_block(frames) is Ready else { fail("block") }
-    while sequencer.next_onset() is { offset, payload: Some(payload), } {
+    while sequencer.track.next_onset()
+          is Step(offset~, payload=Some(payload), ..) {
       trace.push((sample + offset.to_int64(), payload))
     }
     sample += length
@@ -171,7 +172,7 @@ test "prop: the sequencer plays the onsets the pattern query finds" {
         }
       }
     }
-    let sequencer = @transport.Sequencer::Sequencer(
+    let sequencer = @transport.Sequencer(
       @transport.Steps::over(pattern_steps[:], cycles=1),
       parity_millibeats(milli.to_int()),
       sample_rate=@transport.SampleRate(rate.to_double()),

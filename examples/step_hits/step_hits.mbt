@@ -54,6 +54,8 @@ fn HitVoice::render(
 
 ///|
 pub struct StepHits {
+  /// Play the original loop again after a fill.
+  main : @transport.Cue[Hit]
   priv sequencer : @transport.Sequencer[Hit]
   priv voice : HitVoice
   priv frames : @transport.BlockFrames
@@ -69,12 +71,14 @@ pub fn StepHits::StepHits(
   let sample_rate = context.sample_rate()
   let zero = @dsp.StageTime::seconds(0.0, sample_rate)
   let silent = @dsp.SustainLevel(0.0)
+  let sequencer = @transport.Sequencer(
+    steps,
+    tempo,
+    sample_rate=@transport.SampleRate(sample_rate.hz()),
+  )
   {
-    sequencer: @transport.Sequencer(
-      steps,
-      tempo,
-      sample_rate=@transport.SampleRate(sample_rate.hz()),
-    ),
+    main: sequencer.track.main,
+    sequencer,
     voice: {
       oscillator: @dsp.Oscillator(),
       envelope: @dsp.Adsr(attack=zero, decay=zero, sustain=silent, release=zero),
@@ -98,8 +102,12 @@ pub fn StepHits::stop(self : StepHits) -> Unit {
 }
 
 ///|
-pub fn StepHits::play(self : StepHits, steps : @transport.Steps[Hit]) -> Unit {
-  self.sequencer.play(steps)
+/// Bind another pattern before rendering. Call cue.play() to switch loops.
+pub fn StepHits::cue(
+  self : StepHits,
+  steps : @transport.Steps[Hit],
+) -> @transport.Cue[Hit] {
+  self.sequencer.track.cue(steps)
 }
 
 ///|
@@ -113,12 +121,14 @@ pub fn StepHits::render_block(
   output : @dsp.AudioBuffer,
 ) -> @transport.BlockStatus {
   let status = self.sequencer.begin_block(self.frames)
-  let mut cursor = 0
-  while self.sequencer.next_onset() is { offset: at, payload: Some(hit), } {
-    self.voice.render(output, cursor, at)
-    self.voice.strike(hit)
-    cursor = at
+  let mut rendered = 0
+  while self.sequencer.track.borrow_next_step() is Some({ offset, payload, .. }) {
+    if payload is Some(hit) {
+      self.voice.render(output, rendered, offset)
+      self.voice.strike(hit)
+      rendered = offset
+    }
   }
-  self.voice.render(output, cursor, self.length)
+  self.voice.render(output, rendered, self.length)
   status
 }

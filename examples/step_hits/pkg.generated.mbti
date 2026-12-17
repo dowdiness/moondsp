@@ -17,10 +17,11 @@ pub struct Hit {
 pub fn Hit::Hit(Double, decay_seconds~ : Double, sample_rate~ : @dsp.SampleRate) -> Self raise @dsp.DspValueError
 
 pub struct StepHits {
+  main : @transport.Cue[Hit]
   // private fields
 }
 pub fn StepHits::StepHits(@transport.Steps[Hit], @transport.Tempo, context~ : @dsp.DspContext) -> Self raise
-pub fn StepHits::play(Self, @transport.Steps[Hit]) -> Unit
+pub fn StepHits::cue(Self, @transport.Steps[Hit]) -> @transport.Cue[Hit]
 pub fn StepHits::render_block(Self, @dsp.AudioBuffer) -> @transport.BlockStatus
 pub fn StepHits::set_tempo(Self, @transport.Tempo) -> Unit
 pub fn StepHits::start(Self) -> Unit

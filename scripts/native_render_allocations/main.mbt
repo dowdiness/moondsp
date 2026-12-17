@@ -31,6 +31,8 @@ fn[T] play(
   }
   let frames = @transport.BlockFrames(128) catch { _ => abort("frames") }
   let slower = @transport.Tempo(500.0) catch { _ => abort("tempo") }
+  let main = sequencer.track.main
+  let fill = sequencer.track.cue(groove)
   sequencer.start()
   let mut sum = 0.0
   for block in 0..<1000 {
@@ -41,22 +43,23 @@ fn[T] play(
     }
     steps[block % 16] = groove[block % 16]
     if block % 64 == 32 {
-      sequencer.play(groove)
+      fill.play()
     } else if block % 64 == 0 {
-      sequencer.play(steps)
+      main.play()
     }
     match sequencer.begin_block(frames) {
       Ready => ()
-      OnsetsUnread => sum = sum + 1.0
+      BlockUnread => sum = sum + 1.0
       ClockExhausted => sum = sum + 2.0
     }
     if block % 2 == 0 {
-      while sequencer.next_onset() is { offset, payload: Some(payload), } {
+      while sequencer.track.next_onset()
+            is Step(offset~, payload=Some(payload), ..) {
         sum = sum + weight(payload) * offset.to_double()
         groove[0] = steps[block % 16]
       }
     } else {
-      while sequencer.next_step() is { status: Step, index, offset, payload, } {
+      while sequencer.track.next_step() is Step(index~, offset~, payload~) {
         let value = match payload {
           Some(payload) => weight(payload)
           None => 0.5
@@ -65,9 +68,9 @@ fn[T] play(
         groove[0] = steps[block % 16]
       }
     }
-    let phase = sequencer.step_phase()
+    let phase = sequencer.track.playhead.phase()
     sum = sum +
-      sequencer.current_step().to_double() +
+      sequencer.track.playhead.index().to_double() +
       phase.to_double() +
       phase.num.to_double() / phase.den.to_double()
   }
@@ -80,7 +83,7 @@ fn[T] play_shared(
   steps_b : Array[T?],
   weight : (T) -> Double,
 ) -> Double {
-  let (track_a, track_b, alt_a) = (
+  let (notes_a, notes_b, alt_a) = (
     @transport.Steps::over(steps_a[:], cycles=1),
     @transport.Steps::over(steps_b[:], cycles=1),
     @transport.Steps::over(steps_b[:], cycles=2),
@@ -93,8 +96,10 @@ fn[T] play_shared(
   ) catch {
     _ => abort("clock")
   }
-  let cursor_a = @transport.StepCursor(track_a, clock)
-  let cursor_b = @transport.StepCursor(track_b, clock)
+  let track_a = @transport.Track(notes_a, clock)
+  let track_b = @transport.Track(notes_b, clock)
+  let main = track_a.main
+  let fill = track_a.cue(alt_a)
   let frames = @transport.BlockFrames(128) catch { _ => abort("frames") }
   let slower = @transport.Tempo(500.0) catch { _ => abort("tempo") }
   clock.start()
@@ -107,31 +112,31 @@ fn[T] play_shared(
       }
       clock.set_tempo(slower)
     }
-    track_a[block % 16] = alt_a[block % 16]
+    notes_a[block % 16] = alt_a[block % 16]
     if block % 64 == 32 {
-      cursor_a.play(alt_a)
+      fill.play()
     } else if block % 64 == 0 {
-      cursor_a.play(track_a)
+      main.play()
     }
     match clock.begin_block(frames) {
       Completed => ()
       Exhausted => sum = sum + 3.0
     }
-    match cursor_a.begin_block() {
+    match track_a.begin_block() {
       Ready => ()
-      OnsetsUnread => sum = sum + 1.0
+      BlockUnread => sum = sum + 1.0
       ClockExhausted => sum = sum + 2.0
     }
-    match cursor_b.begin_block() {
+    match track_b.begin_block() {
       Ready => ()
-      OnsetsUnread => sum = sum + 1.0
+      BlockUnread => sum = sum + 1.0
       ClockExhausted => sum = sum + 2.0
     }
     if block % 2 == 0 {
-      while cursor_a.next_onset() is { offset, payload: Some(payload), } {
+      while track_a.next_onset() is Step(offset~, payload=Some(payload), ..) {
         sum = sum + weight(payload) * offset.to_double()
       }
-      while cursor_b.next_step() is { status: Step, index, offset, payload, } {
+      while track_b.next_step() is Step(index~, offset~, payload~) {
         let value = match payload {
           Some(payload) => weight(payload)
           None => 0.5
@@ -139,24 +144,24 @@ fn[T] play_shared(
         sum = sum + (index.to_double() + value) * offset.to_double()
       }
     } else {
-      while cursor_a.next_step() is { status: Step, index, offset, payload, } {
+      while track_a.next_step() is Step(index~, offset~, payload~) {
         let value = match payload {
           Some(payload) => weight(payload)
           None => 0.5
         }
         sum = sum + (index.to_double() + value) * offset.to_double()
       }
-      while cursor_b.next_onset() is { offset, payload: Some(payload), } {
+      while track_b.next_onset() is Step(offset~, payload=Some(payload), ..) {
         sum = sum + weight(payload) * offset.to_double()
       }
     }
-    let phase_a = cursor_a.step_phase()
-    let phase_b = cursor_b.step_phase()
+    let phase_a = track_a.playhead.phase()
+    let phase_b = track_b.playhead.phase()
     let pos = clock.position()
     sum = sum +
-      cursor_a.current_step().to_double() +
+      track_a.playhead.index().to_double() +
       phase_a.to_double() +
-      cursor_b.current_step().to_double() +
+      track_b.playhead.index().to_double() +
       phase_b.to_double() +
       pos.to_double()
   }

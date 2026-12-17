@@ -10,7 +10,7 @@
 #   per-sample, empty/paused, and observer-delta paths, and a tight O(1)/block
 #   ceiling on block-rendering and transport probes where MoonBit `ArrayView` /
 #   `MutArrayView` / `StereoView` slices and `#valtype` value returns
-#   (`Rational`, `NextStep`, `NextOnset`, `NoteOnResult`) construct small GC
+#   (`Rational`, `NextStep`, `NoteOnResult`) construct small GC
 #   structs per block/step (never O(samples) or buffer allocations).
 # Every probe's output must match an uninstrumented build's.
 

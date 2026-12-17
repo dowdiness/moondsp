@@ -764,7 +764,8 @@ pub fn transport_steps(blocks : Int32) -> Double {
   let mut sum = 0.0
   for _ in 0..<blocks {
     guard sequencer.begin_block(frames) is Ready else { abort("block") }
-    while sequencer.next_onset() is { offset, payload: Some(payload), } {
+    while sequencer.track.next_onset()
+          is Step(offset~, payload=Some(payload), ..) {
       sum = sum + payload * (offset + 1).to_double()
     }
   }
@@ -791,23 +792,22 @@ pub fn transport_edits(blocks : Int32) -> Double {
   let sequencer = playing(edited)
   let frames = frames()
   let hits : Array[Double?] = [Some(2.5), None, Some(7.5)]
-  let grooves = [
-    steps(
-      [
-        for i in 0..<64 => if i % 2 == 0 { Some(i.to_double()) } else { None }
-      ],
-      cycles=2,
-    ),
-    edited,
-  ]
+  let fill = steps(
+    [
+      for i in 0..<64 => if i % 2 == 0 { Some(i.to_double()) } else { None }
+    ],
+    cycles=2,
+  )
+  let cues = [sequencer.track.cue(fill), sequencer.track.main]
   let mut sum = 0.0
   for block in 0..<blocks {
     edited[block % 64] = hits[block % 3]
     if block % 32 == 31 {
-      sequencer.play(grooves[block / 32 % 2])
+      cues[block / 32 % 2].play()
     }
     guard sequencer.begin_block(frames) is Ready else { abort("block") }
-    while sequencer.next_onset() is { offset, payload: Some(payload), } {
+    while sequencer.track.next_onset()
+          is Step(offset~, payload=Some(payload), ..) {
       sum = sum + payload * (offset + 1).to_double()
       edited[0] = hits[block % 3]
     }
@@ -830,7 +830,8 @@ pub fn transport_struct_steps(blocks : Int32) -> Double {
   let mut sum = 0.0
   for _ in 0..<blocks {
     guard sequencer.begin_block(frames) is Ready else { abort("block") }
-    while sequencer.next_onset() is { offset, payload: Some(accent), } {
+    while sequencer.track.next_onset()
+          is Step(offset~, payload=Some(accent), ..) {
       sum = sum + (accent.level + accent.pitch) * (offset + 1).to_double()
     }
   }
@@ -899,10 +900,12 @@ pub fn transport_hits_edited(blocks : Int32) -> Double {
   let edited = steps(table)
   let hits = demo(context, edited)
   let options = [Some(low), None, Some(high)]
-  let grooves = [
-    steps([ for i in 0..<16 => if i % 3 == 0 { Some(high) } else { None } ]),
-    edited,
-  ]
+  let fill = steps(
+    [
+      for i in 0..<16 => if i % 3 == 0 { Some(high) } else { None }
+    ],
+  )
+  let cues = [hits.cue(fill), hits.main]
   let tempos = [@transport.Tempo(1000.0), @transport.Tempo(600.0)] catch {
     _ => abort("tempo")
   }
@@ -912,7 +915,7 @@ pub fn transport_hits_edited(blocks : Int32) -> Double {
   for i in 0..<blocks {
     edited[i % 16] = options[i % 3]
     if i % 32 == 31 {
-      hits.play(grooves[i / 32 % 2])
+      cues[i / 32 % 2].play()
     }
     if i % 50 == 49 {
       hits.set_tempo(tempos[i / 50 % 2])

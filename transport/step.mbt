@@ -1,50 +1,27 @@
 ///|
-/// Whether `NextStep` carries a step boundary or the current block is exhausted.
-#derive(Eq, Debug)
-pub(all) enum StepStatus {
-  Step
-  Empty
-}
-
-///|
-pub extend StepStatus with Eq::{not_equal, equal}
-
-///|
-pub extend StepStatus with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-/// Next step boundary crossed in the current audio block.
-/// When `status` is `Step`, `index` is the slot index, `offset` is the
-/// sample offset within the block, and `payload` is the slot's payload (or
-/// `None` for a rest). When `status` is `Empty`, the block has no more steps.
+/// A boundary in the playing loop or the end of this block.
+/// A rest is a step with no payload. Offsets count samples from block start.
 #valtype
 #derive(Eq, Debug)
-pub struct NextStep[T] {
-  status : StepStatus
-  index : Int32
-  offset : Int32
-  payload : T?
+pub enum NextStep[T] {
+  Step(index~ : Int32, offset~ : Int32, payload~ : T?)
+  End
 }
 
 ///|
-/// Whether the current block has no more step boundaries.
-pub fn[T] NextStep::is_empty(self : NextStep[T]) -> Bool {
-  self.status is Empty
-}
+pub extend NextStep with Eq::{equal, not_equal}
 
 ///|
-/// Next non-empty onset in the current audio block.
-/// `payload` is `Some(value)` when an onset occurred at sample `offset`,
-/// or `None` when the current block has no more onsets.
-#valtype
-#derive(Eq, Debug)
-pub struct NextOnset[T] {
-  offset : Int32
-  payload : T?
-}
+pub extend NextStep with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-/// Whether the current block has no more onsets.
-pub fn[T] NextOnset::is_empty(self : NextOnset[T]) -> Bool {
-  self.payload is None
+/// A track reuses this view. Read its fields before the next read or
+/// block change. Call `next_step()` for a result you can keep.
+pub struct StepView[T] {
+  /// Index in the playing loop, including rests.
+  mut index : Int32
+  /// Sample offset from the start of this block.
+  mut offset : Int32
+  /// A rest has no payload.
+  mut payload : T?
 }

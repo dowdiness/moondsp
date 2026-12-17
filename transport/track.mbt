@@ -1,9 +1,9 @@
 ///|
-/// Outcome of preparing a `StepCursor` or `Sequencer` for the next audio block.
+/// Outcome of starting a block on a `Track` or `Sequencer`.
 #derive(Eq, Debug)
 pub(all) enum BlockStatus {
   Ready
-  OnsetsUnread
+  BlockUnread
   ClockExhausted
 }
 
@@ -14,73 +14,91 @@ pub extend BlockStatus with Eq::{not_equal, equal}
 pub extend BlockStatus with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-/// Whether the block was prepared and is ready to drain onsets or steps.
+/// Whether the caller can read onsets or steps.
 pub fn BlockStatus::is_ready(self : BlockStatus) -> Bool {
   self is Ready
 }
 
 ///|
-pub struct StepCursor[T] {
+/// A track reads one editable pattern at a time on a shared clock.
+/// Each track has its own playhead and its own snapshot of the current block.
+pub struct Track[T] {
   playhead : Playhead[T]
-  priv mut step : Int32
-  priv mut next_step_distance : Int64
+  /// The original pattern. Call main.play() to return to it after a fill.
+  main : Cue[T]
+  priv borrowed_step : StepView[T]
+  priv mut next_step_index : Int32
+  priv mut distance_to_next_step : Int64
   priv mut frames : Int32
-  priv mut sample_distance : Int64
-  priv mut read : Bool
+  priv mut distance_per_sample : Int64
+  priv mut block_drained : Bool
   priv mut seen_epoch : UInt64
   priv mut seen_block_gen : UInt64
 }
 
 ///|
-pub fn[T] StepCursor::StepCursor(
-  steps : Steps[T],
-  clock : Clock,
-) -> StepCursor[T] {
+pub fn[T] Track::Track(steps : Steps[T], clock : Clock) -> Track[T] {
+  let clip = Clip::new(steps)
+  let playhead = Playhead::new(clock, clip)
   {
-    playhead: Playhead::new(clock, steps),
-    step: 0,
-    next_step_distance: 0L,
+    playhead,
+    main: { playhead, clip, },
+    borrowed_step: { index: 0, offset: 0, payload: None, },
+    next_step_index: 0,
+    distance_to_next_step: 0L,
     frames: 0,
-    sample_distance: 1L,
-    read: true,
+    distance_per_sample: 1L,
+    block_drained: true,
     seen_epoch: clock.transport_epoch,
     seen_block_gen: clock.block_gen,
   }
 }
 
 ///|
-pub fn[T] StepCursor::play(self : StepCursor[T], steps : Steps[T]) -> Unit {
-  self.playhead.selected = steps
+/// A pattern bound to one track. Keep the cue to play it more than once.
+pub struct Cue[T] {
+  priv playhead : Playhead[T]
+  priv clip : Clip[T]
 }
 
 ///|
-fn[T] StepCursor::is_ready_for_block(self : StepCursor[T]) -> Bool {
-  self.read || self.seen_epoch != self.playhead.clock.transport_epoch
+/// Allocate the playback storage for another pattern during setup.
+/// The pattern can have a different length, capacity and rate.
+pub fn[T] Track::cue(self : Track[T], steps : Steps[T]) -> Cue[T] {
+  { playhead: self.playhead, clip: Clip::new(steps), }
 }
 
 ///|
-pub fn[T] StepCursor::begin_block(self : StepCursor[T]) -> BlockStatus {
-  guard self.playhead.clock.running else {
-    self.read = true
+/// Select this pattern for the next fresh block, keeping the clock phase.
+pub fn[T] Cue::play(self : Cue[T]) -> Unit {
+  self.playhead.selected = self.clip
+}
+
+///|
+fn[T] Track::can_begin_block(self : Track[T]) -> Bool {
+  self.block_drained || self.seen_epoch != self.playhead.clock.transport_epoch
+}
+
+///|
+/// Apply the selected loop and its edits only once per running clock block.
+pub fn[T] Track::begin_block(self : Track[T]) -> BlockStatus {
+  let clock = self.playhead.clock
+  if !clock.running || self.seen_epoch != clock.transport_epoch {
+    self.borrowed_step.payload = None
+    self.block_drained = true
     self.frames = 0
-    self.seen_epoch = self.playhead.clock.transport_epoch
-    return Ready
+    self.seen_epoch = clock.transport_epoch
   }
-  if self.seen_epoch != self.playhead.clock.transport_epoch {
-    self.seen_epoch = self.playhead.clock.transport_epoch
-    self.read = true
-    self.frames = 0
-  }
-  guard self.read else { return OnsetsUnread }
-  guard self.playhead.clock.block_frames > 0 &&
-    self.seen_block_gen != self.playhead.clock.block_gen else {
+  guard clock.running else { return Ready }
+  guard self.block_drained else { return BlockUnread }
+  guard clock.block_frames > 0 && self.seen_block_gen != clock.block_gen else {
     return Ready
   }
   self.playhead.begin_block()
   self.sync_to_clock()
-  self.frames = self.playhead.clock.block_frames
-  self.seen_block_gen = self.playhead.clock.block_gen
-  self.read = false
+  self.frames = clock.block_frames
+  self.seen_block_gen = clock.block_gen
+  self.block_drained = false
   Ready
 }
 
@@ -88,7 +106,7 @@ pub fn[T] StepCursor::begin_block(self : StepCursor[T]) -> BlockStatus {
 /// Find the first boundary after the previous sample, which may have
 /// used a different tempo. At startup that sample is at tick -1.
 /// Distances are in ticks scaled by the new rate's step count.
-fn[T] StepCursor::sync_to_clock(self : StepCursor[T]) -> Unit {
+fn[T] Track::sync_to_clock(self : Track[T]) -> Unit {
   let clock = self.playhead.clock
   let previous_sample_width = clock.block_prev_sample_ticks
   let previous_sample_tick = clock.block_start - previous_sample_width
@@ -106,56 +124,75 @@ fn[T] StepCursor::sync_to_clock(self : StepCursor[T]) -> Unit {
     period_ticks~,
     steps_per_period~,
   )
-  self.step = following_step(previous_step, self.playhead.length)
-  self.next_step_distance = period_ticks -
+  self.next_step_index = following_step(previous_step, self.playhead.length)
+  self.distance_to_next_step = period_ticks -
     phase_numerator -
     previous_sample_width * steps_per_period
-  self.sample_distance = clock.block_milli * steps_per_period
+  self.distance_per_sample = clock.block_milli * steps_per_period
 }
 
 ///|
-pub fn[T] StepCursor::next_step(self : StepCursor[T]) -> NextStep[T] {
-  guard self.playhead.clock.running &&
-    self.seen_epoch == self.playhead.clock.transport_epoch else {
-    self.read = true
-    return { status: Empty, index: 0, offset: 0, payload: None, }
+/// Advance exactly one boundary. The caller saves next_step_index first.
+/// Even when several steps fall on the same sample, read them in order.
+fn[T] Track::next_offset(self : Track[T]) -> Int32? {
+  self.borrowed_step.payload = None
+  let clock = self.playhead.clock
+  guard clock.running && self.seen_epoch == clock.transport_epoch else {
+    self.block_drained = true
+    return None
   }
-  guard !self.read else {
-    return { status: Empty, index: 0, offset: 0, payload: None, }
-  }
-  let count = self.playhead.length
-  let offset = if self.next_step_distance <= 0L {
+  guard !self.block_drained else { return None }
+  let offset = if self.distance_to_next_step <= 0L {
     0L
   } else {
-    ceil_div(self.next_step_distance, self.sample_distance)
+    ceil_div(self.distance_to_next_step, self.distance_per_sample)
   }
   guard offset < self.frames.to_int64() else {
-    self.read = true
-    return { status: Empty, index: 0, offset: 0, payload: None, }
+    self.block_drained = true
+    return None
   }
-  let index = self.step
-  let payload = self.playhead.slots[index]
-  self.step = following_step(index, count)
-  self.next_step_distance += self.playhead.period_ticks
-  { status: Step, index, offset: offset.to_int(), payload, }
+  self.next_step_index = following_step(
+    self.next_step_index,
+    self.playhead.length,
+  )
+  self.distance_to_next_step += self.playhead.period_ticks
+  Some(offset.to_int())
 }
 
 ///|
-pub fn[T] StepCursor::next_onset(self : StepCursor[T]) -> NextOnset[T] {
-  while self.next_step() is { status: Step, offset, payload, .. } {
+/// Read a boundary into the track's reusable view. A rest returns
+/// `Some(view)` with an empty payload. Only the end of a block returns
+/// `None`. All three reading methods advance the same track.
+pub fn[T] Track::borrow_next_step(self : Track[T]) -> StepView[T]? {
+  let index = self.next_step_index
+  guard self.next_offset() is Some(offset) else { return None }
+  let step = self.borrowed_step
+  step.index = index
+  step.offset = offset
+  step.payload = self.playhead.slots[index]
+  Some(step)
+}
+
+///|
+/// Read a step you can keep, including rests. For a WasmGC audio callback,
+/// use `borrow_next_step()` to avoid allocating a result.
+pub fn[T] Track::next_step(self : Track[T]) -> NextStep[T] {
+  let index = self.next_step_index
+  guard self.next_offset() is Some(offset) else { return End }
+  Step(index~, offset~, payload=self.playhead.slots[index])
+}
+
+///|
+/// Read the next hit as `Step(payload=Some(hit), ..)` or return `End`.
+/// Like `next_step()`, this returns a value you can keep.
+pub fn[T] Track::next_onset(self : Track[T]) -> NextStep[T] {
+  while true {
+    let index = self.next_step_index
+    guard self.next_offset() is Some(offset) else { break }
+    let payload = self.playhead.slots[index]
     if payload is Some(_) {
-      return { offset, payload, }
+      return Step(index~, offset~, payload~)
     }
   }
-  { offset: 0, payload: None, }
-}
-
-///|
-pub fn[T] StepCursor::current_step(self : StepCursor[T]) -> Int32 {
-  self.playhead.index()
-}
-
-///|
-pub fn[T] StepCursor::step_phase(self : StepCursor[T]) -> @time.Rational {
-  self.playhead.phase()
+  End
 }

@@ -14,16 +14,14 @@ pub extend LoopLengthChange with Eq::{not_equal, equal}
 pub extend LoopLengthChange with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-/// An editable loop. Playback takes a snapshot at the block boundary.
+/// An editable loop. Each track takes its own snapshot at the block boundary.
 /// Keep payloads immutable. Replacing a slot is an edit, mutating an object
 /// stored in the slot is visible to everyone holding that object.
 pub struct Steps[T] {
   priv authored : FixedArray[T?]
   priv mut loop_length : Int32
   priv mut step_rate : StepRate
-  priv published : FixedArray[T?]
-  priv mut dirty_min : Int32
-  priv mut dirty_max : Int32
+  priv mut revision : UInt64
 }
 
 ///|
@@ -75,9 +73,7 @@ pub fn[T] Steps::generate(
     authored,
     loop_length: layout.loop_length,
     step_rate: layout.step_rate,
-    published: authored.copy(),
-    dirty_min: 1,
-    dirty_max: 0,
+    revision: 0UL,
   }
 }
 
@@ -130,17 +126,7 @@ pub fn[T] Steps::at(self : Steps[T], index : Int32) -> T? {
 pub fn[T] Steps::set(self : Steps[T], index : Int32, step : T?) -> Unit {
   guard index >= 0 && index < self.length() else { panic() }
   self.authored[index] = step
-  if self.dirty_min > self.dirty_max {
-    self.dirty_min = index
-    self.dirty_max = index
-  } else {
-    if index < self.dirty_min {
-      self.dirty_min = index
-    }
-    if index > self.dirty_max {
-      self.dirty_max = index
-    }
-  }
+  self.revision += 1UL
 }
 
 ///|
@@ -149,13 +135,25 @@ pub fn[T] Steps::iter2(self : Steps[T]) -> Iter2[Int32, T?] {
 }
 
 ///|
-fn[T] Steps::publish(self : Steps[T]) -> FixedArray[T?] {
-  if self.dirty_min <= self.dirty_max {
-    for i in self.dirty_min..<=self.dirty_max {
-      self.published[i] = self.authored[i]
-    }
-    self.dirty_min = 1
-    self.dirty_max = 0
+/// One track's copy of the slots for a particular pattern. The source keeps
+/// no references to its readers, so each can advance or disappear independently.
+priv struct Clip[T] {
+  source : Steps[T]
+  slots : FixedArray[T?]
+  mut revision : UInt64
+}
+
+///|
+fn[T] Clip::new(source : Steps[T]) -> Clip[T] {
+  { source, slots: source.authored.copy(), revision: source.revision, }
+}
+
+///|
+fn[T] Clip::sync(self : Clip[T]) -> Unit {
+  let source = self.source
+  guard self.revision != source.revision else { return }
+  for index in 0..<self.slots.length() {
+    self.slots[index] = source.authored[index]
   }
-  self.published
+  self.revision = source.revision
 }

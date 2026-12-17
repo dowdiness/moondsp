@@ -44,7 +44,7 @@ fn compile_test_sequencer_trace(
   partition : Array[Int32],
   until : Int64,
 ) -> Array[(Int64, Int32)] raise {
-  let sequencer = @transport.Sequencer::Sequencer(steps, tempo, sample_rate~)
+  let sequencer = @transport.Sequencer(steps, tempo, sample_rate~)
   sequencer.start()
   let trace : Array[(Int64, Int32)] = []
   let mut sample = 0L
@@ -54,7 +54,8 @@ fn compile_test_sequencer_trace(
     let length = if wanted < until - sample { wanted } else { until - sample }
     let frames = @transport.BlockFrames::BlockFrames(length.to_int())
     guard sequencer.begin_block(frames) is Ready else { fail("begin_block") }
-    while sequencer.next_onset() is { offset, payload: Some(payload), } {
+    while sequencer.track.next_onset()
+          is Step(offset~, payload=Some(payload), ..) {
       trace.push((sample + offset.to_int64(), payload))
     }
     sample += length
@@ -621,7 +622,7 @@ test "prop: non-1-cycle and simultaneous patterns are always refused" {
 }
 
 ///|
-test "compiled Steps play in lockstep on shared Clock via StepCursor" {
+test "compiled Steps play in lockstep on shared Clock via Track" {
   let kick_pat = @pattern.Pat::pure(1).euclid(
     EuclidRhythm(pulses=3, steps=8, rotation=0),
   )
@@ -633,8 +634,8 @@ test "compiled Steps play in lockstep on shared Clock via StepCursor" {
   let tempo = @transport.Tempo(125.0)
   let rate = @transport.SampleRate(48000.0)
   let clock = @transport.Clock::at_start(tempo, rate)
-  let kick_cursor = @transport.StepCursor(kick_steps, clock)
-  let hat_cursor = @transport.StepCursor(hat_steps, clock)
+  let kick_track = @transport.Track(kick_steps, clock)
+  let hat_track = @transport.Track(hat_steps, clock)
   clock.start()
   let partition = [17, 64, 128, 256]
   let until = 200000L
@@ -647,12 +648,12 @@ test "compiled Steps play in lockstep on shared Clock via StepCursor" {
     let length = if wanted < until - sample { wanted } else { until - sample }
     let frames = @transport.BlockFrames::BlockFrames(length.to_int())
     assert_true(clock.begin_block(frames) is Completed)
-    assert_true(kick_cursor.begin_block() is Ready)
-    assert_true(hat_cursor.begin_block() is Ready)
-    while kick_cursor.next_onset() is { offset, payload: Some(v), } {
+    assert_true(kick_track.begin_block() is Ready)
+    assert_true(hat_track.begin_block() is Ready)
+    while kick_track.next_onset() is Step(offset~, payload=Some(v), ..) {
       kick_trace.push((sample + offset.to_int64(), v))
     }
-    while hat_cursor.next_onset() is { offset, payload: Some(v), } {
+    while hat_track.next_onset() is Step(offset~, payload=Some(v), ..) {
       hat_trace.push((sample + offset.to_int64(), v))
     }
     sample += length

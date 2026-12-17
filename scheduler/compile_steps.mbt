@@ -94,11 +94,10 @@ fn[T] build_steps(
 /// Compile one cycle (`[0, 1)`) of `pat` into a `@transport.Steps[T]` table of
 /// exactly `steps` equal slots.
 ///
-/// Compilation runs once at preparation time; playing the resulting `Steps[T]`
-/// on `@transport.Sequencer` or `@transport.StepCursor` allocates nothing on
-/// the render path. Onsets are never rounded or silently dropped: off-grid
-/// onsets, simultaneous onsets, non-1-cycle patterns, continuous events, and
-/// out-of-range step counts are refused explicitly.
+/// Compile before playback. Read the result on a `@transport.Track` with
+/// `borrow_next_step()` for allocation-free rendering. Compilation rejects
+/// off-grid or simultaneous onsets, continuous events, patterns that vary
+/// across cycles, and step counts outside the supported range.
 pub fn[T] compile_steps(
   pat : @pattern.Pat[T],
   steps~ : Int32,

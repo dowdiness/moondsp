@@ -58,7 +58,7 @@ pub fn BlockFrames::BlockFrames(Int32) -> Self raise InvalidBlockSize
 #derive(Eq, @debug.Debug)
 pub(all) enum BlockStatus {
   Ready
-  OnsetsUnread
+  BlockUnread
   ClockExhausted
 }
 pub fn BlockStatus::equal(Self, Self) -> Bool
@@ -102,6 +102,11 @@ pub fn ClockStatus::is_completed(Self) -> Bool
 pub fn ClockStatus::not_equal(Self, Self) -> Bool
 pub fn ClockStatus::to_repr(Self) -> @debug.Repr
 
+pub struct Cue[T] {
+  // private fields
+}
+pub fn[T] Cue::play(Self[T]) -> Unit
+
 #derive(Eq, @debug.Debug)
 pub(all) enum LoopLengthChange {
   Accepted
@@ -117,20 +122,13 @@ pub fn[T] LoopView::LoopView(Steps[T]) -> Self[T]
 pub fn[T] LoopView::read(Self[T]) -> ArrayView[T?]
 
 #derive(Eq, @debug.Debug)
-pub struct NextOnset[T] {
-  offset : Int32
-  payload : T?
+pub enum NextStep[T] {
+  Step(index~ : Int32, offset~ : Int32, payload~ : T?)
+  End
 }
-pub fn[T] NextOnset::is_empty(Self[T]) -> Bool
-
-#derive(Eq, @debug.Debug)
-pub struct NextStep[T] {
-  status : StepStatus
-  index : Int32
-  offset : Int32
-  payload : T?
-}
-pub fn[T] NextStep::is_empty(Self[T]) -> Bool
+pub fn[T : Eq] NextStep::equal(Self[T], Self[T]) -> Bool
+pub fn[T : Eq] NextStep::not_equal(Self[T], Self[T]) -> Bool
+pub fn[T : @debug.Debug] NextStep::to_repr(Self[T]) -> @debug.Repr
 
 pub struct Playhead[T] {
   // private fields
@@ -150,30 +148,14 @@ pub fn SampleRate::SampleRate(Double) -> Self raise InvalidSampleRate
 pub fn SampleRate::hz(Self) -> Double
 
 pub struct Sequencer[T] {
+  track : Track[T]
   // private fields
 }
 pub fn[T] Sequencer::Sequencer(Steps[T], Tempo, sample_rate~ : SampleRate) -> Self[T]
 pub fn[T] Sequencer::begin_block(Self[T], BlockFrames) -> BlockStatus
-pub fn[T] Sequencer::current_step(Self[T]) -> Int32
-pub fn[T] Sequencer::next_onset(Self[T]) -> NextOnset[T]
-pub fn[T] Sequencer::next_step(Self[T]) -> NextStep[T]
-pub fn[T] Sequencer::play(Self[T], Steps[T]) -> Unit
 pub fn[T] Sequencer::set_tempo(Self[T], Tempo) -> Unit
 pub fn[T] Sequencer::start(Self[T]) -> Unit
-pub fn[T] Sequencer::step_phase(Self[T]) -> @time.Rational
 pub fn[T] Sequencer::stop(Self[T]) -> Unit
-
-pub struct StepCursor[T] {
-  playhead : Playhead[T]
-  // private fields
-}
-pub fn[T] StepCursor::StepCursor(Steps[T], Clock) -> Self[T]
-pub fn[T] StepCursor::begin_block(Self[T]) -> BlockStatus
-pub fn[T] StepCursor::current_step(Self[T]) -> Int32
-pub fn[T] StepCursor::next_onset(Self[T]) -> NextOnset[T]
-pub fn[T] StepCursor::next_step(Self[T]) -> NextStep[T]
-pub fn[T] StepCursor::play(Self[T], Steps[T]) -> Unit
-pub fn[T] StepCursor::step_phase(Self[T]) -> @time.Rational
 
 #derive(Eq, @debug.Debug)
 pub struct StepLayout {
@@ -196,14 +178,11 @@ pub fn StepRate::equal(Self, Self) -> Bool
 pub fn StepRate::not_equal(Self, Self) -> Bool
 pub fn StepRate::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug)
-pub(all) enum StepStatus {
-  Step
-  Empty
+pub struct StepView[T] {
+  mut index : Int32
+  mut offset : Int32
+  mut payload : T?
 }
-pub fn StepStatus::equal(Self, Self) -> Bool
-pub fn StepStatus::not_equal(Self, Self) -> Bool
-pub fn StepStatus::to_repr(Self) -> @debug.Repr
 
 pub struct Steps[T] {
   // private fields
@@ -240,6 +219,18 @@ pub struct TickGrid {
   // private fields
 }
 pub fn TickGrid::at_or_after(Self, @time.Rational) -> Tick?
+
+pub struct Track[T] {
+  playhead : Playhead[T]
+  main : Cue[T]
+  // private fields
+}
+pub fn[T] Track::Track(Steps[T], Clock) -> Self[T]
+pub fn[T] Track::begin_block(Self[T]) -> BlockStatus
+pub fn[T] Track::borrow_next_step(Self[T]) -> StepView[T]?
+pub fn[T] Track::cue(Self[T], Steps[T]) -> Cue[T]
+pub fn[T] Track::next_onset(Self[T]) -> NextStep[T]
+pub fn[T] Track::next_step(Self[T]) -> NextStep[T]
 
 // Type aliases
 

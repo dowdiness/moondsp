@@ -61,12 +61,12 @@ test "tempo changes preserve the phase of a running two-cycle grid" {
       (276000L, 0),
     ],
   )
-  assert_eq(sequencer.current_step(), 0)
-  assert_eq(sequencer.step_phase(), @time.Rational(1L, 2L))
+  assert_eq(sequencer.track.playhead.index(), 0)
+  assert_eq(sequencer.track.playhead.phase(), @time.Rational(1L, 2L))
 }
 
 ///|
-test "a new loop length takes effect next block without restarting the shared clock position" {
+test "a new pattern starts at the current clock position in the next block" {
   let old = [Some(0), Some(1), Some(2), Some(3)]
   let replacement = [ for step in 0..<8 => Some(10 + step) ]
   let sequencer = @transport.Sequencer(
@@ -74,17 +74,22 @@ test "a new loop length takes effect next block without restarting the shared cl
     @transport.Tempo(120.0),
     sample_rate=@transport.SampleRate(48000.0),
   )
+  let fill = sequencer.track.cue(
+    @transport.Steps::over(replacement[:], cycles=2),
+  )
   sequencer.start()
   advance_to(sequencer, [1024], 118000L)
   assert_true(sequencer.begin_block(@transport.BlockFrames(4000)) is Ready)
-  sequencer.play(@transport.Steps::over(replacement[:], cycles=2))
-  assert_eq(sequencer.current_step(), 1)
-  assert_true(sequencer.next_onset() is { offset: 2000, payload: Some(1), })
-  assert_true(sequencer.next_onset().is_empty())
+  fill.play()
+  assert_eq(sequencer.track.playhead.index(), 1)
+  assert_true(
+    sequencer.track.next_onset() is Step(offset=2000, payload=Some(1), ..),
+  )
+  assert_true(sequencer.track.next_onset() is End)
   assert_true(sequencer.begin_block(@transport.BlockFrames(2000)) is Ready)
-  assert_eq(sequencer.current_step(), 5)
-  assert_eq(sequencer.step_phase(), @time.Rational(1L, 6L))
-  assert_true(sequencer.next_onset().is_empty())
+  assert_eq(sequencer.track.playhead.index(), 5)
+  assert_eq(sequencer.track.playhead.phase(), @time.Rational(1L, 6L))
+  assert_true(sequencer.track.next_onset() is End)
   // Playback is now at frame 124000. The next step is at 144000, not at the
   // start of the replacement block or one step after the swap.
   assert_eq(played(sequencer, [127], 20001L), [(20000L, 16)])
@@ -127,15 +132,15 @@ test "a long loop reaches its exact high step at the maximum sample rate" {
     @transport.Tempo(1000.0),
     @transport.SampleRate(384000.0),
   )
-  let cursor = @transport.StepCursor(
+  let track = @transport.Track(
     @transport.Steps::over(table[:], cycles=16384),
     clock,
   )
   clock.start()
   assert_true(clock.advance(1105966080U) is Completed)
   assert_true(clock.begin_block(@transport.BlockFrames(1)) is Completed)
-  assert_true(cursor.begin_block() is Ready)
-  assert_eq(cursor.current_step(), 48002)
-  assert_true(cursor.next_onset() is { offset: 0, payload: Some(48002), })
-  assert_true(cursor.next_onset().is_empty())
+  assert_true(track.begin_block() is Ready)
+  assert_eq(track.playhead.index(), 48002)
+  assert_true(track.next_onset() is Step(offset=0, payload=Some(48002), ..))
+  assert_true(track.next_onset() is End)
 }
