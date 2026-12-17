@@ -29,9 +29,9 @@ pub struct Track[T] {
   priv borrowed_step : StepView[T]
   priv mut next_step_index : Int32
   priv mut distance_to_next_step : Int64
-  priv mut frames : Int32
   priv mut distance_per_sample : Int64
-  priv mut block_drained : Bool
+  /// Block sizes are positive. Zero means there is no block to read.
+  priv mut block_frames : Int32
   priv mut seen_epoch : UInt64
   priv mut seen_block_gen : UInt64
 }
@@ -46,9 +46,8 @@ pub fn[T] Track::Track(steps : Steps[T], clock : Clock) -> Track[T] {
     borrowed_step: { index: 0, offset: 0, payload: None, },
     next_step_index: 0,
     distance_to_next_step: 0L,
-    frames: 0,
     distance_per_sample: 1L,
-    block_drained: true,
+    block_frames: 0,
     seen_epoch: clock.transport_epoch,
     seen_block_gen: clock.block_gen,
   }
@@ -76,7 +75,14 @@ pub fn[T] Cue::play(self : Cue[T]) -> Unit {
 
 ///|
 fn[T] Track::can_begin_block(self : Track[T]) -> Bool {
-  self.block_drained || self.seen_epoch != self.playhead.clock.transport_epoch
+  self.block_frames == 0 ||
+  self.seen_epoch != self.playhead.clock.transport_epoch
+}
+
+///|
+fn[T] Track::close_block(self : Track[T]) -> Unit {
+  self.borrowed_step.payload = None
+  self.block_frames = 0
 }
 
 ///|
@@ -84,21 +90,18 @@ fn[T] Track::can_begin_block(self : Track[T]) -> Bool {
 pub fn[T] Track::begin_block(self : Track[T]) -> BlockStatus {
   let clock = self.playhead.clock
   if !clock.running || self.seen_epoch != clock.transport_epoch {
-    self.borrowed_step.payload = None
-    self.block_drained = true
-    self.frames = 0
+    self.close_block()
     self.seen_epoch = clock.transport_epoch
   }
   guard clock.running else { return Ready }
-  guard self.block_drained else { return BlockUnread }
+  guard self.block_frames == 0 else { return BlockUnread }
   guard clock.block_frames > 0 && self.seen_block_gen != clock.block_gen else {
     return Ready
   }
   self.playhead.begin_block()
   self.sync_to_clock()
-  self.frames = clock.block_frames
+  self.block_frames = clock.block_frames
   self.seen_block_gen = clock.block_gen
-  self.block_drained = false
   Ready
 }
 
@@ -132,31 +135,36 @@ fn[T] Track::sync_to_clock(self : Track[T]) -> Unit {
 }
 
 ///|
-/// Advance exactly one boundary. The caller saves next_step_index first.
-/// Even when several steps fall on the same sample, read them in order.
-fn[T] Track::next_offset(self : Track[T]) -> Int32? {
-  self.borrowed_step.payload = None
+/// Move to one boundary and fill the reusable view, including rests.
+fn[T] Track::read_step(self : Track[T]) -> Bool {
+  guard self.block_frames > 0 else { return false }
   let clock = self.playhead.clock
   guard clock.running && self.seen_epoch == clock.transport_epoch else {
-    self.block_drained = true
-    return None
+    self.close_block()
+    return false
   }
-  guard !self.block_drained else { return None }
+  // Only boundaries at or before the last sample can play in this block.
+  // Check the distance first so empty blocks skip the division.
+  let last_sample_distance = (self.block_frames - 1).to_int64() *
+    self.distance_per_sample
+  guard self.distance_to_next_step <= last_sample_distance else {
+    self.close_block()
+    return false
+  }
   let offset = if self.distance_to_next_step <= 0L {
     0L
   } else {
     ceil_div(self.distance_to_next_step, self.distance_per_sample)
   }
-  guard offset < self.frames.to_int64() else {
-    self.block_drained = true
-    return None
-  }
-  self.next_step_index = following_step(
-    self.next_step_index,
-    self.playhead.length,
-  )
+  // Several boundaries can land on one sample. Advance one at a time.
+  let index = self.next_step_index
+  let step = self.borrowed_step
+  step.index = index
+  step.offset = offset.to_int()
+  step.payload = self.playhead.slots[index]
+  self.next_step_index = following_step(index, self.playhead.length)
   self.distance_to_next_step += self.playhead.period_ticks
-  Some(offset.to_int())
+  true
 }
 
 ///|
@@ -164,35 +172,26 @@ fn[T] Track::next_offset(self : Track[T]) -> Int32? {
 /// `Some(view)` with an empty payload. Only the end of a block returns
 /// `None`. All three reading methods advance the same track.
 pub fn[T] Track::borrow_next_step(self : Track[T]) -> StepView[T]? {
-  let index = self.next_step_index
-  guard self.next_offset() is Some(offset) else { return None }
-  let step = self.borrowed_step
-  step.index = index
-  step.offset = offset
-  step.payload = self.playhead.slots[index]
-  Some(step)
+  guard self.read_step() else { return None }
+  Some(self.borrowed_step)
 }
 
 ///|
 /// Read a step you can keep, including rests. For a WasmGC audio callback,
 /// use `borrow_next_step()` to avoid allocating a result.
 pub fn[T] Track::next_step(self : Track[T]) -> NextStep[T] {
-  let index = self.next_step_index
-  guard self.next_offset() is Some(offset) else { return End }
-  Step(index~, offset~, payload=self.playhead.slots[index])
+  guard self.read_step() else { return End }
+  self.borrowed_step.snapshot()
 }
 
 ///|
 /// Read the next hit as `Step(payload=Some(hit), ..)` or return `End`.
 /// Like `next_step()`, this returns a value you can keep.
 pub fn[T] Track::next_onset(self : Track[T]) -> NextStep[T] {
-  while true {
-    let index = self.next_step_index
-    guard self.next_offset() is Some(offset) else { break }
-    let payload = self.playhead.slots[index]
-    if payload is Some(_) {
-      return Step(index~, offset~, payload~)
-    }
+  while self.read_step() {
+    let step = self.borrowed_step
+    guard step.payload is Some(_) else { continue }
+    return step.snapshot()
   }
   End
 }

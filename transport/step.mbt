@@ -25,3 +25,8 @@ pub struct StepView[T] {
   /// A rest has no payload.
   mut payload : T?
 }
+
+///|
+fn[T] StepView::snapshot(self : StepView[T]) -> NextStep[T] {
+  Step(index=self.index, offset=self.offset, payload=self.payload)
+}

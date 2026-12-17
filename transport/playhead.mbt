@@ -19,7 +19,7 @@ fn[T] Playhead::new(clock : Clock, clip : Clip[T]) -> Playhead[T] {
     slots: clip.slots,
     length: clip.source.length(),
     rate,
-    period_ticks: clock.ticks_per_cycle() * rate.cycles.to_int64(),
+    period_ticks: rate.period_ticks(clock),
   }
 }
 
@@ -29,7 +29,7 @@ fn[T] Playhead::begin_block(self : Playhead[T]) -> Unit {
   self.slots = self.selected.slots
   self.length = self.selected.source.length()
   self.rate = self.selected.source.step_rate()
-  self.period_ticks = self.clock.ticks_per_cycle() * self.rate.cycles.to_int64()
+  self.period_ticks = self.rate.period_ticks(self.clock)
 }
 
 ///|

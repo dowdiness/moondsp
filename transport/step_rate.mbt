@@ -38,6 +38,11 @@ pub fn StepRate::StepRate(
 }
 
 ///|
+fn StepRate::period_ticks(self : StepRate, clock : Clock) -> Int64 {
+  clock.ticks_per_cycle() * self.cycles.to_int64()
+}
+
+///|
 fn floor_div(numerator : Int64, denominator : Int64) -> Int64 {
   let quotient = numerator / denominator
   if numerator % denominator < 0L {
@@ -63,10 +68,11 @@ fn step_index_at(
   let step_in_period = scaled_position / period_ticks
   // When a period spans one loop, the index is already in range.
   if steps_per_period == loop_length {
-    return step_in_period.to_int()
+    step_in_period.to_int()
+  } else {
+    let wrapped_period = @clock_grid.rotation(period_index, loop_length)
+    ((wrapped_period * steps_per_period + step_in_period) % loop_length).to_int()
   }
-  let wrapped_period = @clock_grid.rotation(period_index, loop_length)
-  ((wrapped_period * steps_per_period + step_in_period) % loop_length).to_int()
 }
 
 ///|
