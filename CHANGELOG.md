@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reserve space with `max_steps` and edit the loop with `set_loop_length`
   and `set_step_rate`. Each track takes its own edits at the next block.
   Use `track.borrow_next_step()` in audio callbacks.
+- After `clock.advance(n)`, the next block plays the same steps as if the
+  skipped samples had been rendered. This fixes missed and repeated hits
+  at the first sample, including across tempo changes.
 - **Breaking changes** include replacing `StepCursor` with `Track`, reading
   events through `sequencer.track`, and selecting patterns with reusable
   cues. Loop setup raises `StepLayoutError`. Whole-cycle drum grids use
@@ -330,10 +333,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Replace C-style out-params and split side-channel getters with `#valtype` value returns in `time`, `transport`, and `voice` (Phase 3, part 2; #555):**
   - Made `@time.Rational` a `#valtype` struct with a zero-allocation `Rational::Rational` constructor on `native`.
-  - Replaced `Clock::position_num()` / `Clock::position_den()` with `Clock::position() -> @time.Rational`, and replaced `Sequencer`/`StepCursor::step_phase_num()`, `step_phase_den()`, and `step_phase() -> Double` with `step_phase() -> @time.Rational` (call `.to_double()` for float phase).
-  - Replaced order-dependent `Sequencer`/`StepCursor::next_onset()` + `onset_offset()` and `next_step()` + `step_offset()` + `step_payload()` with `#valtype` return structs `NextOnset[T]` (`{ offset, payload }`) and `NextStep[T]` (`{ status: StepStatus, index, offset, payload }`), eliminating the internal `offset` / `last_payload` side-channel fields on `StepCursor`.
+  - `clock.position()` and `track.playhead.phase()` return an exact
+    `@time.Rational`. Call `.to_double()` for a floating-point value.
+  - `track.next_step()` and `track.next_onset()` return a `NextStep[T]`
+    value you can keep. Match `Step(index~, offset~, payload~)` or `End`.
+    `next_step()` includes rests and `next_onset()` skips them.
   - Replaced `VoicePool::note_on(controls, into~ : StartedNote) -> VoiceStatus` and mutable `StartedNote` with `VoicePool::note_on(controls) -> NoteOnResult` (`#valtype` struct carrying `status : NoteOnStatus`, `handle`, `gate`, `seconds`), removing `StartedNote` out-parameter fields from `PatternScheduler` and `ClapSynth`.
-  - Verified zero heap allocations on `native` across all audited `Clock`, `Sequencer`, and `StepCursor` methods via `scripts/check-native-render-allocations.py`.
+  - `scripts/check-native-render-allocations.py` checks the clock,
+    sequencer and track render paths for heap allocations.
 
 - **Unify `AudioPatch` and `LivePatch` into `PatchRuntime` and rename `PatchEngine` to `PatchMixer` (Phase 3, part 1; #555):**
   - Merged `@graph.AudioPatch[K]` and `@graph.LivePatch[K]` into a single `@graph.PatchRuntime[K]`
@@ -531,14 +538,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `PlaybackInput::lower`, `PlaybackInput::playable_within`, and
     `capture_pattern`.
 
-- **Semantic `transport` & `scheduler` status enums (`BlockStatus`, `ClockStatus`):**
-  - Replaced `BlockRefusal?` with a flat, zero-allocation `BlockStatus` enum
-    (`Ready`, `OnsetsUnread`, `ClockExhausted` + `is_ready()`) across
-    `StepCursor::begin_block`, `Sequencer::begin_block`, and
-    `examples/step_hits` (`StepHits::render_block`), and replaced
-    `ClockExhausted?` with a flat `ClockStatus` enum (`Completed`, `Exhausted`
-    + `is_completed()`) across `Clock::begin_block`, `Clock::advance`, and
-    `PatternScheduler::render_block`.
+- **Block and clock status in `transport` and `scheduler`**
+  - `Track::begin_block`, `Sequencer::begin_block` and `StepHits::render_block`
+    return `BlockStatus`. Check `is_ready()` or match `Ready`, `BlockUnread`
+    and `ClockExhausted`. Drain an unread block before opening the next
+    one (#440, #444).
+  - `Clock::begin_block`, `Clock::advance` and `PatternScheduler::process`
+    return `ClockStatus`. Check `is_completed()` or match `Completed` and
+    `Exhausted`.
 
 - **Semantic `voice` status & MIDI-aligned lifecycle (`VoiceStatus`, `note_on`, `silence_voice`):**
   - Replaced `VoiceControlError?` (`None` = success, `Some(err)` = refusal) with
@@ -639,8 +646,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `layer : String?` and `ExpansionMetric` aliases `@pattern.QueryCostMetric`.
 - Import `Drum`, `Instrument`, `Sample`, `SampleSource`, and `Sound` from
   `dowdiness/moondsp/score/sound`; `score` no longer re-exports them.
-- Use `@transport.Steps(table[:], cycles=...)` for every step table (#510).
-  Pass `cycles=1` for a one-cycle loop. `Steps::over_cycles` is removed.
+- Use `@transport.Steps::over(table[:], cycles=1)` to fit a table into
+  one cycle (#510). For independent spacing, pass a `StepRate` to
+  `@transport.Steps(table[:], rate)`.
 - Construct a `step_score.GridShape` with the requested `steps_per_cycle`
   and `cycles`, then pass it as `shape` to `step_score/mini.lower_drums`
   (#510). Use `score.shape()` when lowering an emitted grid again.
@@ -674,9 +682,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   switches still start a fresh source epoch while over-limit drafts continue
   reporting `OverLimit(Length)` through `DraftState::diagnostic()`.
 - `PlaybackPattern[A, O]` and `LoopingPattern[A, O]` now carry the origin type `O` (`Unit` for untracked snapshots, `EventOrigin` for tracked snapshots) instead of erasing it in a runtime enum (#406): `LoopingPattern::source` and its redundant snapshot type parameter `S` are removed, `AdmittedMaterial::Loop` holds `LoopingPattern[ScoreEvent, EventOrigin]`, `PlaybackPattern::query_for_entry` / `query_for_entry_into` pass `O` directly, `PlaybackPattern::query_tracked_for_entry` / `query_tracked_for_entry_into` pass `EventWithOrigin[A]` without `Option`, `SongContent` drops `playback()`, and `PlaybackSnapshot::pattern` / `song` and `Score::pattern` / `song` dispatch statically via `PlaybackOrigin` and `PlaybackSongContent`.
-- `@transport.TimeOutOfRange` is renamed to `@transport.ClockExhausted`,
-  unifying the end-of-clock-range condition across `Clock`,
-  `PatternScheduler`, and `BlockRefusal::ClockExhausted` (#449).
+- `@transport.TimeOutOfRange` is renamed to `@transport.ClockExhausted`
+  for fallible time conversions such as `PatternScheduler::sample_at` (#449).
 - `DspValueError` gains `InvalidPulseWidth(Double)` (#334, #484) and
   `InvalidFractionalDelaySamples(Double, Int32)` (#332, #486), and
   `SongBuildError` gains `DurationOverflow` (#407, #488).
@@ -690,24 +697,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `cli/check`'s `Verdict::Accepted` now carries an `AcceptedScore` with the
   cue, playable score, and warnings. `Playable::solos()` replaces the
   raw `LetDeclaration` metadata API for layer rendering (#517).
-- `@transport.SetupError` is replaced by one error per constructor:
-  `SampleRate(hz)` raises `InvalidSampleRate`, `BlockFrames(frames)`
-  `InvalidBlockSize`, and `Steps(table[:], cycles=1)` `InvalidStepCount`. A sample rate
-  is parsed once into `@transport.SampleRate`, so `Clock::at_start(tempo,
-  sample_rate)` and `Sequencer(steps, tempo, sample_rate~)` no longer raise.
-  `@scheduler.max_query_window_for(sample_rate~, frames~)` takes the parsed
-  rate and frames and cannot fail; `PatternScheduler(...)` raises
-  `UnsupportedFormat` (`UnsupportedSampleRate`, `UnsupportedBlockSize`), and
-  `PatternScheduler::sample_rate()` returns the rate it parsed.
-- A `Reachable` position converts on every clock (#448):
-  `Clock::reachable(position)` is now `@transport.reachable(position)`, and
-  every clock's range ends where a 384 kHz clock's ends, about 100 million
-  cycles. `Clock::sample_at` no longer aborts on a position from another
-  clock. `TickGrid::at_or_after` returns a `Tick`, and playback holds
-  restarted origins as ticks (#453).
-- `@transport.Sequencer(steps, tempo, sample_rate~)` takes a `Steps[T]`
-  instead of an `Array[T?]`; `Steps(table[:], cycles=1)` raises `InvalidStepCount`
-  (#441). So does `examples/step_hits`' `StepHits`.
+- Transport constructors validate their inputs before playback (#438).
+  `SampleRate(hz)` raises `InvalidSampleRate`, `BlockFrames(frames)` raises
+  `InvalidBlockSize`, and invalid step patterns raise `StepLayoutError`.
+  `Clock::at_start(tempo, sample_rate)` and
+  `Sequencer(steps, tempo, sample_rate~)` accept validated values.
+  `@scheduler.max_query_window_for(sample_rate~, frames~)` uses the same
+  rate and block size. `PatternScheduler` reports unsupported formats
+  through `@scheduler.SetupError`.
+- `@transport.reachable(position)` returns `Some(reachable)` for positions
+  from zero through the common clock limit, about 100 million cycles
+  (#438, #448). Any clock can convert that position with
+  `clock.sample_at(reachable)` or test it with `clock.has_reached(reachable)`.
+  `TickGrid::at_or_after` returns a `Tick?` for playback origins (#453).
 - A snapshot queued with `PatternScheduler::queue_playback_snapshot` that
   switches between a pattern and a song replaces the playing material at once
   instead of letting it finish to its next boundary. The player already
@@ -716,10 +718,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (#432): the replacement's origin is the first transport tick at or after
   its boundary, so origins stay on the clock's grid however many edits
   arrive. `@transport.Clock::grid` and `TickGrid::at_or_after` are new.
-- `BlockRefusal::Time(TimeOutOfRange)` is now `BlockRefusal::ClockExhausted`,
-  so `Sequencer::begin_block` refuses a block without allocating (#444).
-- `Clock::position`, the `tempo` argument of `Clock::sample_at`, and `Clock`'s
-  `Eq` and `Debug` are removed; nothing used them (#445).
+- `Clock::sample_at` uses the clock's tempo. `Clock` no longer implements
+  `Eq` or `Debug` (#445).
 - `DspValueError` gains `InvalidRampTime`, so a match over every variant
   needs one more case (#450).
 - A score is admitted once (#420): `Player::cue` is the only admission.
@@ -741,28 +741,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     re-exports of `TempoOutOfRange` are removed; use
     `@transport.TempoOutOfRange::message`. `cli/check`'s
     `Refusal::OffTempo` carries the `TempoOutOfRange`.
-  - One conversion (#438): `Clock::reachable(position)` returns a
-    `Reachable` for a position from 0 through the clock's last tick, and
-    `Clock::sample_at(reachable)` converts it exactly and cannot
-    fail. `Clock::has_reached` replaces `reached`; `can_reach` is removed.
-    A negative position is no longer converted: `reachable` and
-    `PatternScheduler::sample_at` refuse it (`Player::sample_at` already
-    returned `None` for it).
-  - `TransportError` is split (#438): constructors raise `SetupError`
-    (`InvalidSampleRate`, `InvalidBlockSize`, `InvalidStepCount`); the
-    render path returns `TimeOutOfRange?`.
-  - `Clock` changes in place only (#439): `set_tempo` and `reset` replace
-    `with_tempo`, `reset()`'s copy and `assign`; `now` and `cycle_position`
-    are removed (read `position_num`/`position_den`); `block_span` takes an
-    optional `tempo`.
+  - `clock.set_tempo(tempo)` and `clock.reset()` update the clock in
+    place (#439). Read `clock.position()` for the exact position.
+    `clock.block_span(frames)` accepts an optional `tempo`.
   - A tempo change can no longer exceed the transport, so the scheduler's
     `TempoError` and `PlaybackAdmissionError::Transport`, and the player's
     `TempoError` and `UpdateError::TransportRange` are removed:
     `PatternScheduler::set_tempo` and `Player::set_tempo` raise `FitError`,
     and `Playback::retime` cannot fail.
-  - `Sequencer::begin_block` returns `BlockRefusal?` (#440): `OnsetsUnread`
-    until `next_onset` has returned `None` for the last block, or
-    `Time(TimeOutOfRange)`.
 
 - Third End state audit gaps (#349 step 19):
   - `ControlBatch(capacity)` and `VoiceControlBatch(pool~, capacity)` raise
@@ -937,13 +923,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   interpolated `read`, `write`, `tick`, `tick_with_delay`, `process`, and
   `process_modulated` for smooth delay modulation) and
   `@dsp.FractionalDelaySamples` (#332, #486).
-- `@transport.StepCursor[T]` and shared-clock transport controls
-  (`Clock::start`, `stop`, `is_running`, `begin_block`) so multiple step
-  patterns can share one `Clock` without allocating (#436, #476).
-- Rest-inclusive step observation and phase queries on
-  `@transport.Sequencer[T]` (`next_step`, `step_offset`, `step_payload`,
-  `current_step`, `step_phase`, `step_phase_num`, `step_phase_den`) (#460,
-  #463).
+- Multiple `@transport.Track` instances can share one `Clock` (#436, #476).
+  Call `clock.begin_block(frames)` once, then open and drain each track.
+  Read `track.playhead.index()`, `payload()` and `phase()` for its position
+  at the end of the block, even during a rest (#460, #463).
 - `ControlTrace::change_end`, `ControlTrace::tail_period`, and optional
   `duration?` on `PatternDoc::once`, sizing one-shot signal graph windows
   (`ramp`, `fadeIn`, `fadeOut`, and composed forms) to where change ends
@@ -960,12 +943,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Controls::checked_placed`, and `Event::checked_placed` for overflow-checked
   rational arithmetic (#407, #488).
 - `@dsp.FrequencyRatio` derives `Eq`, `Compare` and `Debug` (#405).
-- `@transport.Steps[T]` holds a cycle of 1 to 65536 steps that can be edited
-  while playing, as `steps[i] = Some(payload)` or `None`, with `steps[i]`,
-  `length` and `for i, step in steps` (#441). `Sequencer::play(steps)` plays
-  other steps, of any length. Edits and `play` apply from the next block's
-  first sample, whenever they are made, without resetting the clock, the
-  tempo or the cycle. `examples/step_hits` gains `play` and `set_tempo`.
+- `@transport.Steps[T]` holds 1 to 65,536 steps (#441). Write
+  `steps[i] = Some(hit)` or `steps[i] = None` during playback.
+  Bind a fill once with `let fill = track.cue(other)`. Call `fill.play()`
+  or `track.main.play()` to change patterns at the next block while
+  keeping the clock phase.
 - `@dsp.ParamRamp[T]` moves a `Smoothable` value in a straight line to a new
   target over a `@dsp.RampLength` of whole samples, lands on it exactly and
   then rests, costing one comparison per sample: `set_target`, `reset`,
@@ -975,11 +957,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `@pitch.MidiNote`, `@dsp.midi_to_hz`, `@dsp.hz_to_midi` and
   `PhaseStep::of_midi(MidiNote, SampleRate)`; `MidiToHz` bindings convert
   through them (#425).
-- `@transport.Sequencer[T]` plays a repeating cycle of equal steps, each a
-  payload or a rest, on its own clock without a graph, voice pool or
-  scheduler: `start`, `stop`, `set_tempo`, `begin_block(frames)`, and
-  `next_onset()` with `onset_offset()` for each onset in the block (#417).
-  `examples/step_hits` drives one DSP voice with it.
+- `@transport.Sequencer[T]` plays one pattern on its own clock (#417).
+  Call `sequencer.begin_block(frames)`, then read the hits and their sample
+  offsets with `sequencer.track.next_onset()`. The
+  [step-hits example](examples/step_hits/step_hits.mbt) uses the borrowed
+  reader to drive one DSP voice.
 - `@player.Score::kind` and `Score::bpm` read a score's kind and tempo;
   `Player::query_window` is the window a score must be admitted for.
 - `@mini.Playable::outline` lists a Mini song's authored parts in declaration

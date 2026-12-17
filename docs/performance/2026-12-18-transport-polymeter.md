@@ -27,7 +27,7 @@ slot before each of 375 blocks. Full copies took 11.64 µs, 22.96 µs and
 17.70 ms for 16, 64 and 65,536 slots respectively. The last three rows
 below show the same workload with the edit ring enabled.
 
-### Timings
+### Initial timings
 
 Each playback case rewinds a clock and runs one second of audio time,
 375 blocks of 128 frames at 48 kHz and 120 BPM. Each entry is the
@@ -64,6 +64,36 @@ adding 3.19 µs on native and 1.14 µs on WasmGC. The other three
 WasmGC medians fell by at most 0.32 µs. These short timings varied
 across runs and exclude DSP, host scheduling and browser callbacks.
 
+### Clock advances and step reads
+
+After fixing the first sample following a skip, we compared ordinary
+playback with the transport code in `819ccb41`. All three methods share
+one [step reader](../../transport/track.mbt). It compares the distance
+to the next step with the distance to the last sample before dividing.
+At 48 kHz and 120 BPM, one second of sixteenths has eight boundaries
+in 375 blocks. The first plays at offset zero. Only the other seven
+need division to find their offsets. See the
+[arithmetic checks](../../plans/003-transport-polymeter.md#arithmetic-checks).
+
+We compared three pairs per target on one CPU core and reversed the
+order in the middle pair. The values are median microseconds per second
+of audio. The first row includes setup and reads retained hits. The other
+rows use borrowed reads and exclude setup.
+
+| One second of audio time | Native before | Native after | WasmGC before | WasmGC after |
+|---|---:|---:|---:|---:|
+| Four hits per bar | 7.16 | 6.67 | 9.00 | 8.04 |
+| Seven sixteenths | 6.68 | 6.62 | 8.86 | 8.46 |
+| Seven dotted eighths | 6.78 | 6.45 | 8.68 | 8.35 |
+| Change length and rate each block | 7.60 | 6.83 | 10.10 | 9.90 |
+| Edit one of 16 slots each block | 8.59 | 8.04 | 11.29 | 11.47 |
+| Edit one of 64 slots each block | 9.00 | 7.99 | 12.73 | 12.59 |
+| Edit one of 65,536 slots each block | 8.55 | 8.05 | 12.29 | 12.58 |
+
+In the three editing cases, the native medians fell by 0.50–1.01 µs.
+The WasmGC medians changed by −0.14 to +0.29 µs. These measurements
+vary between runs, so compare the pairs within this table.
+
 ## Storage and allocation measurements
 
 The [probe](../../scripts/render_allocations/polymeter.mbt) sets up a
@@ -75,9 +105,9 @@ playback skips that cost entirely. Native constructs the slice directly.
 
 | Reserved steps | Native bytes requested including display | WasmGC playback setup constructions | Extra WasmGC display constructions | Boundaries in 2,000 blocks |
 |---:|---:|---:|---:|---:|
-| 16 | 1,220 | 44 | 19 | 173 |
-| 64 | 2,180 | 44 | 67 | 175 |
-| 65,536 | 1,311,620 | 44 | 65,539 | 178 |
+| 16 | 1,212 | 44 | 19 | 173 |
+| 64 | 2,172 | 44 | 67 | 175 |
+| 65,536 | 1,311,612 | 44 | 65,539 | 178 |
 
 WasmGC construction counts measure executed instructions. Array storage
 still scales with capacity. Native requested bytes include the entire
@@ -99,7 +129,8 @@ Both readers produced the same boundary counts and checksums.
   The instrument, including edits and fills, added zero constructions
   from 1,000 to 2,000 blocks.
 - The [native check](../../scripts/check-native-render-allocations.py)
-  walked 136 roots and 167 reachable functions in generated release C.
+  walked 148 roots and 185 reachable functions in generated release C,
+  including the `EuclidMask` and `RandomStream` probes.
   It covers the complete [edit loop](../../scripts/native_render_allocations/main.mbt)
   for integers, enums, structs and preboxed doubles, including inlined
   operations. Inserting an allocator in a temporary copy of each of
@@ -116,7 +147,7 @@ We compiled the native audit C with `arm-none-eabi-gcc` 13.2.1 and
 `-Os -mcpu=cortex-m33 -mthumb -ffunction-sections -fdata-sections -fkeep-static-functions`.
 We promoted the four `play_edits` symbols with `objcopy` and used them
 as roots of a relocatable link with `--gc-sections`. The retained code
-contained 6,387 bytes of text in total. Its call relocations included
+contained 6,369 bytes of text in total. Its call relocations included
 integer division, conversion, reference counting, object drop and
 panic. There was no allocator call. The size excludes setup, unresolved
 runtime functions and the rest of the application.

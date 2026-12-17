@@ -47,8 +47,10 @@ setting would have reached on its own. Only the clock can restart time.
    the previous sample, using that sample's tempo. At startup the previous
    tick is −1. Number periods by floor division, reduce the period number
    modulo the loop length, then multiply by the rate numerator. Each
-   subsequent boundary adds a period to a scaled distance. Ceil to sample
-   offsets and emit every boundary, even several on one sample.
+   subsequent boundary adds a period to a scaled distance. Stop when the
+   distance exceeds that of the last sample in the block. Round each
+   playable boundary up to a sample offset and emit all boundaries in
+   order, even when several land on the same sample.
 5. **Keep observations coherent.** The [playhead](../transport/playhead.mbt)
    exposes the playing loop at the clock position. A display can read the
    editable prefix via an optional [LoopView](../transport/loop_view.mbt).
@@ -65,8 +67,10 @@ setting would have reached on its own. Only the clock can restart time.
 - The [independent model](../transport/polymeter_model_test.mbt) uses
   arbitrary-precision absolute time across edits, fills, transport changes,
   independent rate and length choices, and different block partitions.
-  [Clock limits](../transport/sequencer_wbtest.mbt) exercise the final
-  representable block at 384 kHz.
+  [Fast-forward tests](../transport/fast_forward_test.mbt) check that
+  skipped samples consume the same steps as rendered samples, including
+  when the tempo changes. [Clock limits](../transport/sequencer_wbtest.mbt)
+  exercise the final representable block at 384 kHz.
 - [Live edits](../transport/live_loop_test.mbt) and [independent readers](../transport/track_test.mbt)
   cover hidden tails, rejected edits, bursts of writes and shared patterns.
   [Revision wrap](../transport/track_wbtest.mbt) uses a three-step loop.
@@ -89,10 +93,18 @@ scripts/check-render-allocations.sh
 
 ## Arithmetic checks
 
-Seven goals passed with `moon prove`, MoonBit `1.0.0-rc2+ca74ebe6d`,
+Nine goals passed with `moon prove`, MoonBit `1.0.0-rc2+ca74ebe6d`,
 Why3 1.7.2, Z3 4.13.4 and Alt-Ergo 2.4.3. They cover advancing within
 a loop, the scaled period, the sum before wrapping, the wrapped index,
-the phase, the final distance increment and the first boundary.
+the phase, the first boundary, the distance to the last sample, the
+block cutoff and the final distance increment.
+
+For a positive distance `d` and a per-sample stride `s`, the first
+playable sample is `(d - 1) / s + 1` using integer division. Checking
+`d <= (frames - 1) * s` gives the same answer as checking whether that
+sample falls inside the block. A nonpositive distance plays at offset
+zero. The maximum distance to the last sample is 4,294,901,760,000,000
+in scaled ticks.
 
 The [verification model](https://docs.moonbitlang.com/en/latest/language/verification.html)
 uses mathematical integers. The lemmas below state explicit bounds for
@@ -182,9 +194,32 @@ lemma phase_in_step(position : Int64, period : Int64, steps : Int64) where {
 } {}
 
 ///|
-predicate block_limits(frames : Int64, stride : Int64, period : Int64) {
+predicate valid_block(frames : Int64, stride : Int64) {
   (1L <= frames) && (frames <= 65536L) &&
-  (1L <= stride) && (stride <= 65536000000L) &&
+  (1L <= stride) && (stride <= 65536000000L)
+}
+
+///|
+lemma last_sample_fits(frames : Int64, stride : Int64) where {
+  proof_require: valid_block(frames, stride),
+  proof_ensure: (frames - 1L) * stride <= 4294901760000000L,
+} {}
+
+///|
+predicate forward_step(distance : Int64, frames : Int64, stride : Int64) {
+  (0L < distance) && valid_block(frames, stride)
+}
+
+///|
+lemma last_sample_matches_ceil(distance : Int64, frames : Int64, stride : Int64) where {
+  proof_require: forward_step(distance, frames, stride),
+  proof_ensure: (((distance - 1L) / stride + 1L < frames) ==
+    (distance <= (frames - 1L) * stride)),
+} {}
+
+///|
+predicate block_limits(frames : Int64, stride : Int64, period : Int64) {
+  valid_block(frames, stride) &&
   (1L <= period) && (period <= 6039797760000000L)
 }
 
