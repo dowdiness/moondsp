@@ -1,4 +1,36 @@
 ///|
+test "a MoonBit phrase plays, changes live, and renders without routing code" {
+  let notes = [@score.note(60.0), @score.rest(), @score.note(67.0)]
+  let melody = @score.sequence(notes)
+  notes.clear()
+  let drums = @score.hit(Bd)
+  let music : @score.Pattern = melody + drums
+  let audio = @render.music(music, length=Frames(257L))
+  assert_eq(audio.sample_rate(), 48000)
+  assert_eq(audio.frames(), 257)
+  assert_eq(audio.samples().length(), 514)
+  assert_true(energy(audio.samples(), 0, 257) > 0.1)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=128,
+  )
+  let renderer = @sounds.standard().offline_renderer(ctx)
+  let block = ctx.make_stereo_buffer()
+  renderer.play(music)
+  assert_true(renderer.render(output=block.mut_view()) is Completed)
+  for i in 0..<128 {
+    assert_eq(audio.samples()[i * 2], block.left().get(i) * 0.5)
+    assert_eq(audio.samples()[i * 2 + 1], block.right().get(i) * 0.5)
+  }
+  renderer.replace(melody.rev() + drums)
+  assert_true(renderer.render(output=block.mut_view()) is Completed)
+  renderer.queue(music)
+  assert_true(renderer.render(output=block.mut_view()) is Completed)
+  assert_eq(renderer.sample_counter(), 384L)
+  assert_eq(renderer.rejected_note_count(), 0)
+}
+
+///|
 test "rendering a separate cut leaves the live performance sample-exact" {
   let live = player()
   let control = player()
@@ -24,6 +56,362 @@ test "rendering a separate cut leaves the live performance sample-exact" {
   assert_eq(control.process(), None)
   assert_eq(live.output().left(), control.output().left())
   assert_eq(live.output().right(), control.output().right())
+}
+
+///|
+test "each layer keeps its own evolving controls across sequence and reverse" {
+  let up = @mini.parse("note(\"60\").gain(saw)")
+  let down = up.rev()
+  let left = @score.sequence([up, down])
+  let right = @score.sequence([down, up])
+  let arc = @pattern.TimeSpan(
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
+  )
+  let layered = left + right
+  let entries = layered.snapshot().entries()
+  assert_eq(entries.length(), 2)
+  let a = entries[0].query(arc)
+  let b = entries[1].query(arc)
+  assert_eq(a.length(), 2)
+  assert_eq(b.length(), 2)
+  for i in 0..<2 {
+    let at = @time.Rational(1L + i.to_int64() * 4L, 8L)
+    let first = a[i].controls().trace(Gain).unwrap().value_at(at).get().unwrap()
+    let second = b[i]
+      .controls()
+      .trace(Gain)
+      .unwrap()
+      .value_at(at)
+      .get()
+      .unwrap()
+    assert_eq(first, if i == 0 { 0.25 } else { 0.75 })
+    assert_eq(second, 1.0 - first)
+  }
+  let twice = @pattern.TimeScale(@time.Rational::from_int(2))
+  let first = up.fast(twice).snapshot().query(arc)[0]
+  let slower = up.slow(twice).snapshot().query(arc)[0]
+  let at = @time.Rational(1L, 4L)
+  assert_eq(first.controls().trace(Gain).unwrap().value_at(at).get(), Some(0.5))
+  assert_eq(
+    slower.controls().trace(Gain).unwrap().value_at(at).get(),
+    Some(0.125),
+  )
+}
+
+///|
+test "a sustained note's gain keeps changing after its onset" {
+  let source = "note(\"60\").hold(2).gain(saw)"
+  let direct = @render.mini(source)
+  let composed = @render.music(@mini.parse(source) + @score.rest())
+  for audio in [direct, composed] {
+    assert_eq(audio.frames(), 96000)
+    let early = energy(audio.samples(), 5000, 10000)
+    let late = energy(audio.samples(), 72000, 77000)
+    assert_true(early > 0.0 && late > 3.0 * early)
+  }
+  assert_true(direct.samples() == composed.samples())
+}
+
+///|
+test "a song defaults to a full pass with rests, even when it repeats" {
+  let verse = @song.section("verse", @score.note(60.0, instrument=Pluck))
+  let bridge = @song.section("bridge", @score.rest(), cycles=2)
+  let song = @song.arrange([verse, bridge, verse])
+  let pass = @render.music(song, bpm=480.0)
+  let repeat = @render.music(song.repeat(), bpm=480.0)
+  assert_eq(pass.frames(), 96000)
+  assert_true(repeat.samples() == pass.samples())
+  assert_true(energy(pass.samples(), 0, 1000) > 0.1)
+  assert_true(energy(pass.samples(), 72000, 73000) > 0.1)
+  let mini = @render.mini(
+    "song(bpm(240),section(\"a\",1/2,note(\"60\")),part(\"p\",\"a\")).repeat()",
+  )
+  assert_eq(mini.frames(), 24000)
+}
+
+///|
+test "MoonBit and Mini use the same drum and instrument routing" {
+  for drum in @sound.Drum::all() {
+    let direct = @render.mini("s(\"\{drum.name()}\")", length=Frames(513L))
+    let typed = @render.music(@score.hit(drum), length=Frames(513L))
+    assert_true(typed.samples().any(s => s != 0.0))
+    assert_true(typed.samples() == direct.samples())
+  }
+  for instrument in @sound.Instrument::all() {
+    let direct = @render.mini(
+      "note(\"C4\").s(\"\{instrument.name()}\")",
+      length=Frames(513L),
+    )
+    let typed = @render.music(
+      @score.note(60.0, instrument~),
+      length=Frames(513L),
+    )
+    assert_true(typed.samples().any(s => s != 0.0))
+    assert_true(typed.samples() == direct.samples())
+  }
+}
+
+///|
+test "the same built-in samples sound in Mini and typed compositions" {
+  let catalog = @sound.Catalog::standard()
+  for name in ["ping", "burst", "piano_c4", "kalimba_g5"] {
+    let sample = catalog.resolve(name).unwrap()
+    let direct = @render.mini("s(\"\{name}\")", length=Frames(4096L))
+    let typed = @render.music(@score.sample(sample), length=Frames(4096L))
+    assert_true(energy(typed.samples(), 0, 4096) > 0.01)
+    assert_true(typed.samples() == direct.samples())
+  }
+  let shifted = @render.mini(
+    "note(\"C4\").s(\"mbira_e3\")",
+    sample_rate=44100,
+    length=Frames(4096L),
+  )
+  let typed = @render.music(
+    @score.sample("mbira_e3", pitch=60),
+    sample_rate=44100,
+    length=Frames(4096L),
+  )
+  assert_true(energy(shifted.samples(), 0, 4096) > 0.01)
+  assert_true(typed.samples() == shifted.samples())
+  try @score.sample("imaginary") catch {
+    UnknownSample("imaginary") => ()
+    e => raise e
+  } noraise {
+    _ => fail("a name outside the standard catalog")
+  }
+}
+
+///|
+test "Mini and MoonBit share the same mix, delay tempo and kick sidechain" {
+  let lead = "note(\"C4 E4\").s(\"piano_c4\").delay(0.7).room(0.4).pan(saw)"
+  let bass = "note(\"C2 G2\").s(\"bass\").duck(0.95)"
+  let direct = @render.mini("bpm(151); s(\"bd sd\") + " + lead + " + " + bass)
+  let beat = @score.sequence([@score.hit(Bd), @score.hit(Sd)])
+  let music = beat + @mini.parse(lead) + @mini.parse(bass)
+  let composed = @render.music(music, bpm=151)
+  assert_true(energy(composed.samples(), 40000, 60000) > 1.0)
+  assert_true(composed.samples() == direct.samples())
+}
+
+///|
+test "a foreign catalog cannot alias a sample already in the same slot" {
+  let standard = @sound.Catalog::standard().at(0).unwrap()
+  let other = @sound.Catalog::empty()
+    .add(
+      name=@sound.SampleName::parse("outside").unwrap(),
+      root=@moondsp.RootPitch(69.0),
+    )
+    .unwrap()
+    .at(0)
+    .unwrap()
+  let music = @score.sample(standard) + @score.sample(other)
+  try @render.music(music, length=Frames(128L)) catch {
+    @render.RenderError::Sample(ForeignCatalog(sample)) =>
+      assert_eq(sample, other)
+    error => raise error
+  } noraise {
+    _ => fail("a foreign sample must not play the built-in waveform")
+  }
+  // An onset at 47.5 frames belongs to the next block at frame 48.
+  let upcoming = @score.sequence([@score.hit(Bd), @score.sample(other)]).fast(
+    @time.Rational(96000, 95),
+  )
+  assert_eq(@render.music(upcoming, length=Frames(48)).frames(), 48)
+  try @render.music(upcoming, length=Frames(49)) catch {
+    Sample(ForeignCatalog(sample)) => assert_eq(sample, other)
+    e => raise e
+  } noraise {
+    _ => fail("the carried onset must check its waveform")
+  }
+}
+
+///|
+test "a non-finite pitch cannot trigger a default note or sample" {
+  let sample = @sound.Catalog::standard().resolve("ping").unwrap()
+  for pitch in [@double.not_a_number, @double.neg_infinity, @double.infinity] {
+    for music in [@score.note(pitch), @score.sample(sample, pitch~)] {
+      try @render.music(music, length=Frames(128L)) catch {
+        @render.RenderError::RejectedNotes(1) => ()
+        error => raise error
+      } noraise {
+        _ => fail("non-finite pitch became a playable event")
+      }
+    }
+  }
+  let audio = @render.music(@score.note(60.5), length=Frames(128L))
+  assert_true(audio.samples().any(sample => sample != 0.0))
+}
+
+///|
+test "cycle lengths use the same endpoint as playback at a fractional tempo" {
+  let bpm = 137.125
+  let source = "bpm(137.125); note(\"C4 E4 G4\")"
+  let p = player()
+  let cue = p.compile(source)
+  let expected = p.sample_at(cue.score(), @time.Rational::from_int(2)).unwrap()
+  cue.start()
+  let captured = @render.capture(p, Cycles(2))
+  let direct = @render.mini(source, length=Cycles(2))
+  let phrase = @mini.parse("note(\"C4 E4 G4\")")
+  let composed = @render.music(phrase, bpm~, length=Cycles(2))
+  assert_eq(captured.frames().to_int64(), expected)
+  assert_eq(direct.frames(), captured.frames())
+  assert_eq(composed.frames(), captured.frames())
+  assert_true(captured.samples() == direct.samples())
+  assert_true(composed.samples() == direct.samples())
+}
+
+///|
+test "seconds round once at the output rate and frames stay exact" {
+  let music = @score.note(60.0)
+  let seconds = @render.music(music, sample_rate=44100, length=Seconds(0.002))
+  assert_eq(seconds.frames(), 88)
+  let frames = @render.music(music, sample_rate=44100, length=Frames(88))
+  assert_true(seconds.samples() == frames.samples())
+  let mini = @render.mini(
+    "note(\"C4\")",
+    sample_rate=44100,
+    length=Seconds(0.006),
+  )
+  assert_eq(mini.frames(), 265)
+  let p = player()
+  p.compile("note(\"C4\")").start()
+  assert_eq(@render.capture(p, Seconds(0.0)).frames(), 0)
+  assert_eq(@render.capture(p, Cycles(0)).frames(), 0)
+  assert_eq(p.sample_position(), 0.0)
+  assert_eq(@render.capture(p, Seconds(0.125)).frames(), 6000)
+  p.set_tempo(@transport.Tempo(240.0))
+  assert_eq(@render.capture(p, Cycles(1)).frames(), 48000)
+}
+
+///|
+test "invalid recording lengths leave an active player untouched" {
+  let p = player()
+  p.compile("note(\"C4\")").start()
+  assert_eq(p.process(), None)
+  let before = p.sample_position()
+  for
+    length in [
+      @render.Cycles(-1),
+      Cycles(2147483647),
+      Seconds(-0.0000001),
+      Seconds(@double.not_a_number),
+      Seconds(@double.infinity),
+      Seconds(@double.neg_infinity),
+      Seconds(@double.max_value),
+      Frames(-1L),
+    ] {
+    try @render.capture(p, length) catch {
+      @render.CaptureError::InvalidLength(_) => ()
+      error => raise error
+    } noraise {
+      _ => fail("invalid capture length")
+    }
+    try @render.music(@score.rest(), length~) catch {
+      @render.RenderError::InvalidLength(_) | @render.RenderError::TooLong => ()
+      error => raise error
+    } noraise {
+      _ => fail("invalid recording length")
+    }
+    assert_eq(p.sample_position(), before)
+    assert_true(p.state() is Playing)
+  }
+}
+
+///|
+test "songs carry the written tempo into a recording, even after edits" {
+  let body = "section(\"a\",1,note(\"C4 E4 G4\")),part(\"intro\",\"a\")"
+  for text in ["song(bpm(60)," + body + ")", "bpm(60); song(" + body + ")"] {
+    let song = @mini.parse_song(text)
+    let once = @render.music(song)
+    assert_eq(once.frames(), 192000)
+    assert_true(once.samples() == @render.mini(text).samples())
+    let edited = song.map(music => music.rev())
+    assert_eq(edited.bpm(), Some(60.0))
+    assert_eq(@render.music(edited.repeat()).frames(), 192000)
+    assert_eq(@render.music(song, bpm=120).frames(), 96000)
+    assert_eq(@render.music(song).frames(), 192000)
+  }
+}
+
+///|
+test "MoonBit songs bring their tempo to the offline renderer" {
+  let verse = @song.section("verse", @score.note(60))
+  let tune = @song.arrange([verse], bpm=80)
+  let snapshot = @scheduler.PlaybackSnapshot(tune.repeat())
+  assert_eq(snapshot.bpm(), Some(80.0))
+  assert_eq(@render.music(snapshot).frames(), 144000)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000),
+    block_size=128,
+  )
+  let renderer = @sounds.standard().offline_renderer(ctx)
+  renderer.play(snapshot)
+  assert_eq(renderer.bpm(), 80.0)
+  renderer.play(tune, tempo=@transport.Tempo(70))
+  assert_eq(renderer.bpm(), 70.0)
+  renderer.replace(tune)
+  assert_eq(renderer.bpm(), 80.0)
+  let too_fast = @song.arrange([verse], bpm=1100)
+  try renderer.play(too_fast) catch {
+    InvalidTempo(1100.0) => ()
+    e => raise e
+  } noraise {
+    _ => fail("played an unsupported tempo")
+  }
+  assert_eq(renderer.bpm(), 80.0)
+  assert_eq(@render.music(too_fast, bpm=120).frames(), 96000)
+  renderer.play(@song.arrange([verse]))
+  assert_eq(renderer.bpm(), 80.0)
+}
+
+///|
+test "typing the phrase or writing Mini produces the same sound" {
+  let phrase = @score.note(60).gain(0.5).fast(2).room(0.3)
+  let audio = @render.music(phrase)
+  let text = "note(\"C4\").gain(0.5).fast(2).room(0.3)"
+  assert_true(audio.samples() == @render.mini(text).samples())
+  let lead = @mini.parse("note(\"C4 E4\").gain(saw).pan(-1)")
+  let backing = @score.hit(Bd)
+  let band = (lead + backing).pan(0.4).gain(0.5).duck(0.7).delay(0.25).slow(2)
+  let layer = "stack(note(\"C4 E4\").gain(saw).pan(-1),s(\"bd\"))"
+  let mix = layer + ".pan(0.4).gain(0.5).duck(0.7).delay(0.25).slow(2)"
+  let mixed = @render.music(band)
+  assert_true(mixed.samples() == @render.mini(mix).samples())
+  let voices = (lead + lead).gain(0.25)
+  let entries = voices.snapshot().pat().entries()
+  assert_true(entries[0].entry_key() != entries[1].entry_key())
+  let control = @render.music(lead.gain(0.25) + lead.gain(0.25))
+  assert_true(@render.music(voices).samples() == control.samples())
+}
+
+///|
+test "exact fractional speeds and invalid adjustments" {
+  let hit = @score.hit(Sd)
+  let twice = hit.fast(2)
+  let ratio = @time.Rational(3L, 2L)
+  let equivalent = hit.fast(3).slow(ratio)
+  assert_true(
+    @render.music(twice).samples() == @render.music(equivalent).samples(),
+  )
+  try hit.slow(0) catch {
+    InvalidTimeScale(_) => ()
+  } noraise {
+    _ => fail("stopped time")
+  }
+  try hit.room(1.5) catch {
+    InvalidControl(ReverbSend, _) => ()
+    e => raise e
+  } noraise {
+    _ => fail("room send above one")
+  }
+  try hit.pan(@double.not_a_number) catch {
+    InvalidControl(Pan, _) => ()
+    e => raise e
+  } noraise {
+    _ => fail("non-finite pan")
+  }
 }
 
 ///|
@@ -69,6 +457,74 @@ test "a missing sample leaves the offline block and its pending edit available t
 }
 
 ///|
+test "short offline reads preserve scheduled control changes and simultaneous onsets" {
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000),
+    block_size=128,
+  )
+  let renderer = @sounds.standard().offline_renderer(ctx)
+  let block = ctx.make_stereo_buffer()
+  let melody = @mini.parse(
+    "note(\"C4 G4\").pan(saw).gain(sine).lpf(saw.range(320,6500))",
+  )
+  let rhythm = @mini.parse("s(\"bd hh sd hh\").fast(56)")
+  // At 120 BPM, 375 repetitions of the two notes put an onset on
+  // every control update. Other rates put them between updates.
+  for music in [melody, melody.fast(375), melody.fast(150) + rhythm] {
+    renderer.play(music)
+    let expected = @render.music(music, length=Frames(12800)).samples()
+    let mut position = 0
+    while position < 12800 {
+      let n = (position % 128 + 17).min(128).min(12800 - position)
+      assert_true(renderer.render(output=block.mut_view(end=n)) is Completed)
+      for i in 0..<n {
+        let offset = (position + i) * 2
+        assert_eq(block.left().get(i) * 0.5, expected[offset])
+        assert_eq(block.right().get(i) * 0.5, expected[offset + 1])
+      }
+      position += n
+      assert_eq(renderer.sample_counter(), position.to_int64())
+    }
+  }
+}
+
+///|
+test "a preview stops before the next onset, even inside a block" {
+  let music = @score.sequence([
+    @score.hit(Bd),
+    @score.note(@double.not_a_number),
+  ]).fast(1000)
+  let preview = @render.music(music, length=Frames(48))
+  assert_true(preview.samples().any(v => v != 0.0))
+  try @render.music(music, length=Frames(49)) catch {
+    RejectedNotes(1) => ()
+    e => raise e
+  } noraise {
+    _ => fail("the next frame includes an invalid onset")
+  }
+}
+
+///|
+test "a finite recording needs the requested interval, even for a long phrase" {
+  let phrase = @score.note(60).slow(1025)
+  let song = @song.arrange([@song.section("intro", phrase)])
+  let expected = @render.music(song, length=Frames(128))
+  assert_true(expected.samples().any(x => x != 0.0))
+  let clip = @render.music(phrase, length=Frames(128))
+  assert_eq(clip.samples(), expected.samples())
+  let mini = @render.mini("note(\"C4\").slow(1025)", length=Frames(128))
+  assert_eq(mini.samples(), expected.samples())
+  // Individually short phrases can have a very long common period.
+  let phrase = @score.sequence([
+    @score.note(60).slow(31),
+    @score.note(65).slow(37),
+  ])
+  let clip = @render.music(phrase)
+  assert_eq(clip.frames(), 96000)
+  assert_true(clip.samples().any(x => x != 0.0))
+}
+
+///|
 test "a skipped gate never requests a sample and hold can still play it" {
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000),
@@ -85,6 +541,62 @@ test "a skipped gate never requests a sample and hold can still play it" {
     e => raise e
   } noraise {
     _ => fail("an explicit hold still plays the sample")
+  }
+}
+
+///|
+test "a silent sample in another catalog is never resolved for the recording" {
+  let catalog = @sound.Catalog::empty()
+    .add(
+      name=@sound.SampleName::parse("outside").unwrap(),
+      root=@moondsp.RootPitch(69),
+    )
+    .unwrap()
+  let beat = @mini.parse("s(\"bd\") + s(\"outside\").gate(0)", catalog~)
+  let actual = @render.music(beat, length=Frames(128))
+  let expected = @render.music(@score.hit(Bd), length=Frames(128))
+  assert_eq(actual.samples(), expected.samples())
+}
+
+///|
+test "shared phrases use the offline work budget through lowering" {
+  fn layered(depth : Int32) -> String {
+    let source = StringBuilder()
+    source <+ "let a0=s(\"~ bd\");"
+    for i in 1..<=depth {
+      source <+ "let a\{i}=a\{i - 1}+a\{i - 1};"
+    }
+    source <+ "a\{depth} + s(\"sd\")"
+    source.to_string()
+  }
+
+  // All the shared kicks rest during this take.
+  let source = layered(6)
+  let audio = @render.mini(source, length=Frames(128))
+  assert_eq(
+    audio.samples(),
+    @render.mini("s(\"sd\")", length=Frames(128)).samples(),
+  )
+  assert_eq(
+    audio.samples(),
+    @render.music(@mini.parse(source), length=Frames(128)).samples(),
+  )
+  assert_true(
+    raised(() => ignore(@render.mini(layered(10), length=Frames(128))))
+    is Some(@render.RenderError::InvalidSource(OverLimit(PatternExpansion(_)))),
+  )
+}
+
+///|
+test "a repeated song must advance at least one frame per pass" {
+  let source = "song(section(\"a\",1/192000,s(\"bd\")),part(\"intro\",\"a\"))"
+  let repeat = @mini.parse_song(source).repeat()
+  assert_eq(@render.music(repeat, length=Frames(0)).frames(), 0)
+  try @render.music(repeat, length=Frames(8)) catch {
+    InvalidMusic(RepeatShorterThanFrame) => ()
+    error => raise error
+  } noraise {
+    _ => fail("a sub-sample loop would allow unbounded repetitions per frame")
   }
 }
 
@@ -119,4 +631,21 @@ test "a carried sample is checked in its dispatch block and survives a retry" {
   assert_true(renderer.render(output=block.mut_view()) is Completed)
   assert_eq(renderer.active_note_count(), 1)
   assert_true(block.view().left().any(s => s != 0))
+}
+
+///|
+test "a short take need not reach the end of an exceptionally long arrangement" {
+  let phrase = @score.note(60)
+  let song = @song.arrange([@song.section("verse", phrase, cycles=200000000)])
+  let sample = @render.music(song, length=Frames(128))
+  assert_eq(
+    sample.samples(),
+    @render.music(phrase, length=Frames(128)).samples(),
+  )
+  try @render.music(song) catch {
+    TooLong => ()
+    e => raise e
+  } noraise {
+    _ => fail("the whole song would not fit in a recording")
+  }
 }

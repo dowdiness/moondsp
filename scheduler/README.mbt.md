@@ -15,7 +15,9 @@ describes what the compiler proves and where a query can fail.
 
 ## Offline rendering
 
-To work one block at a time, use the standard voices and their routing directly.
+For a complete recording with effects and samples, use
+[`@render.music(music)`](../render/README.mbt.md). To work one block
+at a time, use the standard voices and their routing directly.
 
 ```moonbit nocheck
 let renderer = @sounds.standard().offline_renderer(ctx)

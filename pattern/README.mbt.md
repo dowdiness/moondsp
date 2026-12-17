@@ -3,6 +3,20 @@
 `pattern` describes what happens in musical time. It has no dependency on DSP
 graphs, voices, schedulers, or browser APIs.
 
+To make a recording from notes and drums, start with
+[MoonBit score patterns](../render/README.mbt.md#write-music-in-moonbit).
+`@score.Pattern` keeps each layer's clock and changing controls. Call
+`phrase.events()` to inspect the first cycle, or `phrase.events(during=span)`
+for a different interval. For individual layers, source
+paths or control signals, `phrase.snapshot()` gives you a
+`PatternSnapshot[ScoreEvent, Unit]` for the query API below.
+
+On a score pattern, use `fast(2)`, `slow(2)` or `rev()` to change the
+timing of both notes and signals. Set a layer's sound with `gain`, `pan`,
+`room`, `delay` and `duck`. These use the same control buses as Mini.
+Applying `gain(0.5)` twice gives a quarter of the original level. Applying
+`pan` twice leaves the last position in effect.
+
 ## Architecture context
 
 In moondsp's layered design, `pattern` represents pure musical time and event
@@ -24,8 +38,8 @@ streams, situated between text notation and audio-rate scheduling:
 [ dsp ] (primitives: buffers, oscillators, filters, envelopes)
 ```
 
-- **Upstream consumers**: [`mini/`](../mini/) parses mini notation strings
-  into `Pat[ScoreEvent]` or `PatternDoc[ScoreEvent]`.
+- [`mini/`](../mini/) parses text into a playable `@score.Pattern` or an
+  editable `PatternDoc[ScoreEvent]`.
 - **Downstream dependencies**: [`identity/`](../identity/) provides stable node
   identifiers and revisions for `PatternDoc`. [`song/`](../song/) and
   [`scheduler/`](../scheduler/) consume patterns over time spans. `pattern` has

@@ -1,0 +1,18 @@
+import {
+  "dowdiness/moondsp/render",
+  "dowdiness/moondsp/score",
+  "dowdiness/moondsp/song",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/env",
+}
+
+supported_targets = "-all+native+wasm"
+
+pkgtype(kind: "executable")
+
+options(
+  "allow-experimental-packages": [
+    "moonbitlang/core/async",
+    "moonbitlang/core/async/fs",
+  ],
+)

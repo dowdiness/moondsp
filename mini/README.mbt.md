@@ -2,6 +2,10 @@
 
 `mini` turns short text programs into moondsp patterns and songs.
 
+For a recording, [`@render.mini(text)`](../render/README.mbt.md) plays
+the whole score. To edit a running performance, use
+[`player.compile(text)`](../player/README.mbt.md).
+
 ```text
 s("bd hh sd hh").fast(2)
 ```
@@ -46,7 +50,7 @@ surface:
 | **Text Parsing** | `parse`, `parse_song` | Parse text into a `@score.Pattern` or a `@song.Song[@score.Pattern]` |
 | **Documents** | `parse_doc` | Parse a document for structural editing |
 | **Live Authoring** | `Draft`, `DraftVersion`, `EditTransaction`, `TextEdit` | `Draft(...)`, `state`, `edit`, `reset`, `prepare_playback`, `check_playback_within`, `locate_origin` |
-| **Frozen Playback Input** | `PlaybackInput`, `ScoreInfo`, `CompiledMaterial` | `PlaybackInput::text`, `lower`, `encode_wire`, `decode_wire`; a tracked pattern or song |
+| **Frozen Playback Input** | `PlaybackInput`, `ScoreInfo`, `CompiledMaterial[O]` | `PlaybackInput::text`, `lower`, `encode_wire`, `decode_wire`; a tracked pattern or song |
 | **Programmatic Doc Building** | `MiniDocBuilder` | `MiniDocBuilder`, `sound_atom`, `note_atom`, `sequence`, `fast`, `degrade`, `control`, `every`, `jux` |
 | **Song & Utilities** | `@song.Song[C]` | `bpm`, `duration`, `occurrences`, `repeat` |
 
@@ -54,8 +58,8 @@ surface:
 
 The parsers share the source language and document representation.
 `parse` and `parse_song` lower material for MoonBit queries. `Draft`
-adds stable source identities. When playing the music, pass the frozen
-input to the destination player for compilation.
+adds stable source identities. Pass the draft's frozen input to
+`player.compile` when the host needs those identities across edits.
 
 | Function | Use it when you need |
 |---|---|
@@ -81,6 +85,12 @@ test "parse a layered mini pattern" {
   assert_true(pitch_of(events[3].value) == Some(64.0))
 }
 ```
+
+Pass `music` directly to `@render.music` or `renderer.play`.
+`music.events()` gives you the notes and drums in the first cycle.
+Use `music.events(during=span)` to choose a different interval. To
+inspect the control signals that keep changing while a note sounds,
+use `music.snapshot().query(span)`.
 
 Inside quoted notation, spaces make a sequence, commas play items together,
 and square brackets subdivide a step. The expression language adds named
@@ -211,7 +221,9 @@ test "parse song layout and tempo" {
 ```
 
 A song contains named `section` definitions and ordered `part` placements.
-Select Song mode in the browser editor before playing one.
+Write `bpm(96);` before the song or `bpm(96)` inside it. Either form
+travels with the `Song` through `map`, `repeat` and `@render.music(song)`.
+Use `@render.mini(text)` to include a top-level delay or master declaration.
 
 ## Live-editing documents
 

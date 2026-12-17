@@ -16,8 +16,12 @@ import {
 }
 
 import {
+  "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/score",
+  "dowdiness/moondsp/song",
+  "moonbitlang/core/bench",
   "moonbitlang/core/cmp",
+  "moonbitlang/core/double",
   "moonbitlang/quickcheck" @qc,
 } for "test"
 

@@ -122,6 +122,24 @@ pub fn mini(
 }
 
 ///|
+/// Render a MoonBit pattern or song with the standard sound bank. Each
+/// call owns its voices, transport and effects. The default duration is one
+/// cycle of a pattern or one pass of a song, even for a repeating song.
+pub fn[M : @scheduler.Playable] music(
+  music : M,
+  length? : Length,
+  sample_rate~ : Int32 = 48000,
+  bpm? : Double,
+) -> Audio raise RenderError {
+  let request = Request(length, sample_rate)
+  let snapshot = @scheduler.PlaybackSnapshot(music)
+  let tempo = recording_tempo(
+    bpm.unwrap_or_else(() => snapshot.bpm().unwrap_or(@mini.DEFAULT_BPM)),
+  )
+  request.record(snapshot, tempo, request.span(tempo, snapshot.song_duration()))
+}
+
+///|
 fn recording_tempo(bpm : Double) -> @transport.Tempo raise RenderError {
   @transport.Tempo(bpm) catch {
     _ => raise InvalidTempo(bpm)

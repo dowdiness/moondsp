@@ -28,6 +28,7 @@ test "an opening phrase, an answer, then the opening again" {
 }
 ```
 
+Pass `song` to [`@render.music`](../render/README.mbt.md) for a recording.
 Omit `bpm` to leave the tempo to the performer. Mapping the section
 content with `song.map` or playing `song.repeat()` keeps the written tempo.
 To hear the last verse in place, `song.solo(last.id())` silences the

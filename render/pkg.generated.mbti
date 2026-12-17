@@ -19,6 +19,8 @@ pub async fn capture_with_blocks(@player.Player, Length, async () -> Unit) -> Au
 
 pub fn mini(String, length? : Length, sample_rate? : Int32) -> Audio raise RenderError
 
+pub fn[M : @scheduler.Playable] music(M, length? : Length, sample_rate? : Int32, bpm? : Double) -> Audio raise RenderError
+
 // Errors
 #derive(Eq, @debug.Debug)
 pub suberror CaptureError {
