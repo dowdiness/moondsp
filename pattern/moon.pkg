@@ -1,7 +1,6 @@
 import {
   "dowdiness/incr/types",
   "dowdiness/moondsp/control",
-  "dowdiness/moondsp/euclid",
   "dowdiness/moondsp/harmony",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/clock_grid",

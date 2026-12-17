@@ -9,11 +9,16 @@ fn mix(state : UInt64, word : Int64) -> UInt64 {
 }
 
 ///|
+const U53_SCALE : Double = 9007199254740992.0 // 2^53
+
+///|
+const U24_SCALE : Float = 16777216.0F // 2^24
+
+///|
 /// Low-level 2-key SplitMix64 draw returning a 53-bit integer in `[0, 2^53)`.
 ///
-/// Bit-identical to the former `internal/degrade::draw(seed, num, den)`.
 /// Prefer `RandomStream` for ordinary indexed streams; use this when hashing a
-/// pair of `Int64` keys directly (e.g., rational `(num, den)` in `degrade_by`).
+/// pair of `Int64` keys directly (e.g., rational `(num, den)` coordinates).
 ///
 /// ```mbt check
 /// test {
@@ -86,7 +91,7 @@ pub fn RandomStream::unit_double(
   self : RandomStream,
   position : Int64,
 ) -> Double {
-  self.u53(position).to_double() / 9007199254740992.0
+  self.u53(position).to_double() / U53_SCALE
 }
 
 ///|
@@ -102,7 +107,7 @@ pub fn RandomStream::bipolar_double(
 /// Draw a `Float` uniformly distributed in `[0.0, 1.0)` using the top 24 bits
 /// to avoid rounding bias in single-precision IEEE-754 floats.
 pub fn RandomStream::unit_float(self : RandomStream, position : Int64) -> Float {
-  Float::from_uint((self.u53(position) >> 29).to_uint()) / 16777216.0F
+  Float::from_uint((self.u53(position) >> 29).to_uint()) / U24_SCALE
 }
 
 ///|
@@ -117,8 +122,8 @@ pub fn RandomStream::bipolar_float(
 ///|
 /// Trigger gate that returns `true` with probability `probability`.
 ///
-/// Complement of `Pat::degrade_by`: returns `false` for `probability <= 0.0`
-/// or `NaN`, and `true` for `probability >= 1.0`.
+/// Returns `false` for `probability <= 0.0` or `NaN`, and `true` for
+/// `probability >= 1.0`.
 ///
 /// ```mbt check
 /// test {
@@ -138,6 +143,6 @@ pub fn RandomStream::passes(
   if probability >= 1.0 {
     return true
   }
-  let threshold = (probability * 9007199254740992.0).ceil().to_uint64()
+  let threshold = (probability * U53_SCALE).ceil().to_uint64()
   self.u53(position) < threshold
 }

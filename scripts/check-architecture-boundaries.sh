@@ -134,7 +134,7 @@ check_manifest "internal/score_program/internal/core/moon.pkg" '^dowdiness/moond
 for facade in build read; do
   check_manifest "internal/score_program/$facade/moon.pkg" '^dowdiness/moondsp/internal/score_program/internal/core$'
 done
-check_manifest "pattern/moon.pkg" '^(dowdiness/moondsp/(control|euclid|harmony|identity|internal/clock_grid|pitch|random|time))$'
+check_manifest "pattern/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity|internal/clock_grid|pitch|random|time))$'
 check_manifest "score/sound/moon.pkg" '^(dowdiness/moondsp/pitch)$'
 check_manifest "score/moon.pkg" '^(dowdiness/moondsp/(pattern|score/sound|time))$'
 check_manifest \

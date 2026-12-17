@@ -114,7 +114,8 @@ fn bjorklund_u64(k : Int32, n : Int32) -> UInt64 {
 /// Construct a Euclidean rhythm bitmask.
 ///
 /// - `pulses == 0` produces a silent mask (`bits == 0UL`).
-/// - `pulses > steps` clamps `pulses` to `steps` (every step triggers).
+/// - `pulses > steps` clamps `pulses` to `steps` (every step triggers) so live
+///   step-count shrinking never fails.
 /// - `rotation` wraps modulo `steps` in left-rotation order.
 ///
 /// ```mbt check
