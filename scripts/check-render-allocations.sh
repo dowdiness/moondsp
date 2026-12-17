@@ -159,6 +159,7 @@ for (const [probe, n, maxPerIter] of [
   ["transport_struct_steps", 1000, 4],
   ["transport_hits", 1000, 4],
   ["transport_hits_edited", 1000, 4],
+  ["euclid_random_hot_path", 1000, 0],
 ]) {
   const counted = `${work}/render_allocations.counted.wasm`;
   const once = await run(counted, probe, n);

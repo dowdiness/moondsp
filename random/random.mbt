@@ -17,8 +17,10 @@ const U24_SCALE : Float = 16777216.0F // 2^24
 ///|
 /// Low-level 2-key SplitMix64 draw returning a 53-bit integer in `[0, 2^53)`.
 ///
+/// Strictly O(1) and zero-allocation on both native and WasmGC.
 /// Prefer `RandomStream` for ordinary indexed streams; use this when hashing a
-/// pair of `Int64` keys directly (e.g., rational `(num, den)` coordinates).
+/// pair of `Int64` keys directly (e.g., rational `(num, den)` coordinates) or
+/// switching channels dynamically on a WasmGC hot path.
 ///
 /// ```mbt check
 /// test {
@@ -35,7 +37,14 @@ pub fn draw_pair_u53(seed~ : Int32, first~ : Int64, second~ : Int64) -> UInt64 {
 ///|
 /// Stateless, deterministic random stream identified by `(seed, channel)`.
 ///
-/// All methods are O(1), zero-allocation, and bit-identical across backends.
+/// All draw/query methods (`u53`, `unit_double`, `bipolar_double`, `unit_float`,
+/// `bipolar_float`, `passes`) are O(1), bit-identical across backends, and
+/// strictly zero-allocation on both native and WasmGC.
+///
+/// Value-returning builders (`RandomStream(...)`, `with_seed`, `with_channel`)
+/// are register/stack values on native; on WasmGC they may construct a small GC
+/// struct when not inlined, so pre-construct per-channel streams or call
+/// `draw_pair_u53` on WasmGC hot paths.
 ///
 /// ```mbt check
 /// test {

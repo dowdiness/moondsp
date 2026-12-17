@@ -92,6 +92,31 @@ test "left-rotation examples and rotated composition" {
 }
 
 ///|
+test "hit_rotated matches rotated(delta).hit(step) across rotations and bounds" {
+  let min_i32 = -2147483648
+  let max_i32 = 2147483647
+  for
+    (pulses, steps, base_rot) in [
+      (0, 8, 0),
+      (2, 5, 0),
+      (2, 5, 2),
+      (3, 8, 1),
+      (13, 64, 7),
+      (64, 64, 0),
+    ] {
+    let base = @euclid.EuclidMask(pulses~, steps~, rotation=base_rot)
+    for delta in [-65, -7, -1, 0, 1, 3, 64, min_i32, max_i32] {
+      let shifted = base.rotated(delta)
+      assert_eq(base.hit_rotated(-1, delta), false)
+      assert_eq(base.hit_rotated(steps, delta), false)
+      for step in 0..<steps {
+        assert_eq(base.hit_rotated(step, delta), shifted.hit(step))
+      }
+    }
+  }
+}
+
+///|
 test "extreme rotation values normalize safely without overflow" {
   let min_i32 = -2147483648
   let max_i32 = 2147483647

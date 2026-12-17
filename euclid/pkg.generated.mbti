@@ -28,6 +28,7 @@ pub struct EuclidMask {
 pub fn EuclidMask::EuclidMask(pulses~ : Int32, steps~ : Int32, rotation? : Int32) -> Self raise EuclidError
 #alias("_[_]")
 pub fn EuclidMask::hit(Self, Int32) -> Bool
+pub fn EuclidMask::hit_rotated(Self, Int32, Int32) -> Bool
 pub fn EuclidMask::rotated(Self, Int32) -> Self
 
 // Type aliases

@@ -323,7 +323,8 @@ fn main {
     probe_bandlimited_osc() +
     probe_fractional_delay() +
     (probe_hit_voice() catch { _ => abort("a probe setting was refused") }) +
-    probe_voice_parts(),
+    probe_voice_parts() +
+    probe_euclid_random(),
   )
 }
 
@@ -469,6 +470,44 @@ fn probe_voice_parts() -> Double {
         )
         .to_double() +
         filter.tick(env.tick()).to_double()
+    }
+  }
+  sum
+}
+
+///|
+/// Exercises `euclid` and `random` hot-path operations for native
+/// zero-allocation auditing.
+fn probe_euclid_random() -> Double {
+  let mask = @euclid.EuclidMask(pulses=5, steps=16, rotation=1) catch {
+    _ => abort("euclid")
+  }
+  let base_stream = @random.RandomStream(seed=42, channel=0)
+  let mut sum = 0.0
+  for i in 0..<256 {
+    let step = i % 16
+    let rot_mask = mask.rotated(i % 7 - 3)
+    if mask.hit(step) {
+      sum = sum + 1.0
+    }
+    if mask.hit_rotated(step, i % 5 - 2) {
+      sum = sum + 0.5
+    }
+    if rot_mask.hit(step) {
+      sum = sum + 0.25
+    }
+    let pos = i.to_int64()
+    let ch = base_stream.with_channel(i % 4).with_seed(42 + i % 2)
+    sum = sum +
+      ch.u53(pos).to_double() * 1.0e-16 +
+      ch.unit_double(pos) +
+      ch.bipolar_double(pos) +
+      ch.unit_float(pos).to_double() +
+      ch.bipolar_float(pos).to_double() +
+      @random.draw_pair_u53(seed=42, first=(i % 4).to_int64(), second=pos).to_double() *
+      1.0e-16
+    if ch.passes(pos, probability=0.5) {
+      sum = sum + 0.125
     }
   }
   sum

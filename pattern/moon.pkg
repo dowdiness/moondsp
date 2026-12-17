@@ -12,6 +12,7 @@ import {
 }
 
 import {
+  "dowdiness/moondsp/euclid",
   "moonbitlang/core/bigint",
   "moonbitlang/core/math",
   "moonbitlang/quickcheck" @qc,

@@ -107,3 +107,27 @@ test "passes handles boundary probabilities, NaN, and empirical rates" {
   assert_true(r25 > 0.20 && r25 < 0.30)
   assert_true(r75 > 0.70 && r75 < 0.80)
 }
+
+///|
+test "RandomStream::u53 pinned golden vectors lock (seed, channel, position) hash order" {
+  // Independent SplitMix64 vectors locking the exact (seed, channel, position)
+  // input order so saved patterns reproduce identically across versions.
+  for
+    (seed, channel, position, expected) in [
+      (0, 0, 0L, 1249383295688599UL),
+      (42, 0, 1L, 6421550638679170UL),
+      (42, 1, 1L, 3059944605848126UL),
+      (42, 3, 10L, 4285353459268054UL),
+      (42, 2, -1L, 1398732121285507UL),
+      (-1, -37, 120L, 3479437767755327UL),
+    ] {
+    let stream = @random.RandomStream(seed~, channel~)
+    let got = stream.u53(position)
+    assert_eq(got, expected)
+    // Verify channel-first order matches draw_pair_u53(seed~, first=channel, second=position)
+    assert_eq(
+      got,
+      @random.draw_pair_u53(seed~, first=channel.to_int64(), second=position),
+    )
+  }
+}

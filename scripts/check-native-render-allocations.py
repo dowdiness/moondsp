@@ -60,7 +60,15 @@ TYPES = (
     ("3dsp", "9PhaseStep", ("9PhaseStep8from__hz", "9PhaseStep17assume__valid__hz")),
     # The voice the #458 measurements time; its constructor allocates.
     ("10hit__voice", "8HitVoice", ("8HitVoice8HitVoice",)),
-
+    # Zero-allocation Euclidean rhythm and deterministic random leaves (#667).
+    # EuclidMask's error-raising constructor only allocates on its raise EuclidError
+    # branches (happy path returns #valtype by value on the stack).
+    (
+        "6euclid",
+        "10EuclidMask",
+        ("10EuclidMask10EuclidMask", "10EuclidMask18EuclidMask_2einner"),
+    ),
+    ("6random", "12RandomStream", ()),
 )
 METHODS = (
     "begin__block",
@@ -98,6 +106,17 @@ METHODS = (
     "set__target",
     "enter",
     "move__to",
+    "hit",
+    "hit__rotated",
+    "rotated",
+    "with__seed",
+    "with__channel",
+    "u53",
+    "unit__double",
+    "bipolar__double",
+    "unit__float",
+    "bipolar__float",
+    "passes",
 )
 REQUIRED = (
     "begin__block",
@@ -224,7 +243,7 @@ def main():
     audit(functions, aliases, roots, NON_ALLOCATING,
           f"{len(roots)} Sequencer, StepCursor, Steps, Clock, "
           "BandLimitedOscillator, FractionalDelayLine, Adsr, Biquad, Oscillator, PhaseStep, "
-          "StepSmoother, Ramp and HitVoice functions")
+          "StepSmoother, Ramp, HitVoice, EuclidMask and RandomStream functions")
 
 
 def audit(functions, aliases, roots, allowed, label):

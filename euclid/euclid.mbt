@@ -13,9 +13,15 @@ pub(all) suberror EuclidError {
 }
 
 ///|
-/// Zero-allocation Euclidean rhythm bitmask for `0 <= pulses <= steps <= 64`.
+/// Fixed-width Euclidean rhythm bitmask for `0 <= pulses <= steps <= 64`.
 ///
 /// Bit `i` (LSB-first) is `1` when step `i` triggers after left rotation.
+///
+/// Query methods (`hit`, `hit_rotated`) are O(1) and strictly zero-allocation
+/// on both native and WasmGC. Value-returning builders (`EuclidMask(...)`,
+/// `rotated`) are stack/register values on native; on WasmGC they may construct
+/// a small GC struct when not inlined, so prefer `hit_rotated` for live
+/// rotation on WasmGC hot paths.
 ///
 /// ```mbt check
 /// test {
@@ -149,6 +155,8 @@ pub fn EuclidMask::EuclidMask(
 ///|
 /// O(1) hit test (returns `false` for out-of-range step indices).
 ///
+/// Strictly zero-allocation on both native and WasmGC.
+///
 /// ```mbt check
 /// test {
 ///   let mask = @euclid.EuclidMask(pulses=3, steps=8)
@@ -160,6 +168,32 @@ pub fn EuclidMask::EuclidMask(
 #alias("_[_]")
 pub fn EuclidMask::hit(self : EuclidMask, step : Int32) -> Bool {
   step >= 0 && step < self.steps && ((self.bits >> step) & 1UL) != 0UL
+}
+
+///|
+/// O(1) hit test as if `self` were rotated left by `delta` steps, without
+/// constructing a new `EuclidMask`.
+///
+/// Strictly zero-allocation on both native and WasmGC. Returns `false` for
+/// out-of-range `step` indices.
+///
+/// ```mbt check
+/// test {
+///   let base = @euclid.EuclidMask(pulses=2, steps=5)
+///   inspect(base.hit_rotated(0, 1), content="false")
+///   inspect(base.hit_rotated(1, 1), content="true")
+///   inspect(base.hit_rotated(4, 1), content="true")
+/// }
+/// ```
+pub fn EuclidMask::hit_rotated(
+  self : EuclidMask,
+  step : Int32,
+  delta : Int32,
+) -> Bool {
+  guard step >= 0 && step < self.steps else { return false }
+  let shift = normalize_rotation(delta, self.steps)
+  let idx = (step + shift) % self.steps
+  ((self.bits >> idx) & 1UL) != 0UL
 }
 
 ///|
