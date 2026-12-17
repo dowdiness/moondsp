@@ -37,7 +37,7 @@ jobs:
       - name: Run the command line's cram tests
         if: matrix.target == 'native'
         run: moon cram test tests/cram
-      - name: Check local sample playback and reopening
+      - name: Check sample exports, playback and reopening
         if: matrix.target == 'native'
         run: |
           if ! command -v ffmpeg; then
@@ -45,6 +45,7 @@ jobs:
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
           NEW_MOON_MOD=0 moon build --target native --release cmd/main
+          python3 scripts/check-render-endings.py _build/native/release/build/cmd/main/main.exe
           scripts/check-local-samples.py _build/native/release/build/cmd/main/main.exe
           python3 scripts/check-stereo-samples.py _build/native/release/build/cmd/main/main.exe "$RUNNER_TEMP/stereo"
       - name: Check a score with the wasm command line
