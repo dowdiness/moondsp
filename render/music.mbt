@@ -87,6 +87,21 @@ fn Request::span(
 }
 
 ///|
+/// A player with the standard instruments and recordings. Compile, start
+/// and replace cues outside the audio callback. Cues share loaded waveforms.
+pub fn player(
+  sample_rate~ : Int32 = 48000,
+  block_size~ : Int32 = BLOCK,
+) -> @player.Player raise RenderError {
+  let ctx = standard_context(standard_rate(sample_rate), block_size~)
+  @player.Player(ctx, @sounds.standard(), load_sample=sample => {
+    load_sample(ctx, sample)
+  }) catch {
+    error => raise Setup(error)
+  }
+}
+
+///|
 /// Render a Mini score in isolation, honoring its tempo, arrangement and
 /// effects. By default play one cycle of a pattern or one pass of a song.
 /// An explicit length also allows recording releases after a song ends.

@@ -169,3 +169,49 @@ A rest is valid audio. If the bank cannot play a requested note, both
 `mini` and `music` raise `RejectedNotes(count)` after recording the
 requested interval. The count includes every refused note, even when
 other notes played or the song ended on the last frame.
+
+## Capture a running performance
+
+Use `@render.player()` to keep the same instruments and waveforms across
+cues. Import just `"dowdiness/moondsp/render"` for this example. Compile,
+start and replace cues outside the audio callback. Starting a cue or
+putting it in place with `replace()` loads its missing recordings. Later
+cues reuse them. A solo can start without loading the rest of the mix.
+A replacement that requires a restart makes no waveform requests.
+
+```mbt check
+///|
+test "capture continues from the next frame" {
+  let player = @render.player()
+  let cue = player.compile("note(\"C4 E4 G4\").s(\"piano_c4\")")
+  cue.start()
+  let first = @render.capture(player, Frames(257))
+  let next = @render.capture(player, Frames(257))
+  assert_eq(first.frames() + next.frames(), 514)
+  assert_eq(player.sample_position(), 514.0)
+  assert_true(next.samples().any(v => v != 0.0))
+}
+```
+
+`capture` also accepts a [player you built](../player/README.mbt.md).
+It keeps the current gain, voices and effects. Use `Seconds(1.5)` or
+`Cycles(2)` to record at the player's current tempo. Consecutive calls
+join without gaps, even inside a block. At 122 BPM and 48,000 Hz, two
+one-cycle captures have 94,427 and 94,426 frames. Together they match
+one two-cycle recording sample for sample. A positive read in frames or
+seconds starts the next cycle count at the resulting sample. Call
+`cue.start()` again to rewind.
+For a host with a specific format, use
+`@render.player(sample_rate=44100, block_size=256)`.
+
+`capture` reports `CaptureError::RejectedNotes(count)` for refusals in
+this take only. The player has consumed the whole take when you receive
+this error. `player.rejected_notes()` still reports the total since the
+performance began.
+
+`capture_with_blocks` runs an async host callback after each copied
+block. Keep the player exclusive during capture. If the host raises an
+error, the player stays at the end of the last copied block. Keep recording
+and WAV encoding outside the audio callback.
+For block-by-block MoonBit playback with custom routing, see the
+[scheduler](../scheduler/README.mbt.md).

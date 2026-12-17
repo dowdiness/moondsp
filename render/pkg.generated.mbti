@@ -21,6 +21,8 @@ pub fn mini(String, length? : Length, sample_rate? : Int32) -> Audio raise Rende
 
 pub fn[M : @scheduler.Playable] music(M, length? : Length, sample_rate? : Int32, bpm? : Double) -> Audio raise RenderError
 
+pub fn player(sample_rate? : Int32, block_size? : Int32) -> @player.Player raise RenderError
+
 // Errors
 #derive(Eq, @debug.Debug)
 pub suberror CaptureError {

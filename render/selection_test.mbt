@@ -107,6 +107,83 @@ test "a recording budgets only the parts reached before its cut" {
 }
 
 ///|
+test "instrument choices follow the notes through time and layered assignments" {
+  let p = @render.player()
+  for
+    (phrase, expected) in [
+      ("note(\"C4\").fast(2).s(\"ping burst\")", ["ping", "burst"]),
+      ("note(\"C4\").s(\"ping burst\").fast(2)", ["ping"]),
+      ("note(\"C4 E4\").s(\"ping piano_c4\").s(\"~ burst\")", ["ping", "burst"]),
+      ("note(\"C4 E4\").s(\"ping burst\").s(\"bass ~\")", ["burst"]),
+      ("note(\"C4 ~\").rev().s(\"piano_c4 burst\")", ["burst"]),
+      ("note(\"C4@3 E4\").s(\"ping piano_c4 ~ burst\")", ["ping", "burst"]),
+      ("chord(\"Cmaj7\").s(\"burst piano_c4\")", ["burst"]),
+      ("note(\"C4\").s(\"ping\").s(\"burst(0,4)\")", ["ping"]),
+      ("note(\"C4\").s(\"burst ~,~ piano_c4\")", ["burst"]),
+      ("note(\"C4\").s(\"ping burst\").s(\"~\").s(\"~ piano_c4\")", ["ping"]),
+      ("note(\"C4\").s(\"ping\").s(\"burst?\")", ["ping", "burst"]),
+      ("note(\"C4\").iter(2).s(\"ping burst\")", ["ping", "burst"]),
+      ("note(\"C4\").slow(2).s(\"ping piano_c4\")", ["ping"]),
+      ("s(\"[ping burst]/2\").every(2,gate(0))", ["burst"]),
+      ("s(\"[ping burst]/2\").iter(2)", ["ping"]),
+      ("s(\"ping\").slow(2).every(2,rev())", []),
+      ("note(\"C4\").slow(2).every(2,rev()).s(\"ping piano_c4\")", []),
+      (
+        "note(\"C4\").s(\"burst\").iter(2).s(\"[ping piano_c4 burst ~]/2\")",
+        ["burst", "ping"],
+      ),
+      (
+        "note(\"~ E4\").s(\"burst\").every(1,fast(2)).s(\"ping bass ~ piano_c4\")",
+        ["piano_c4"],
+      ),
+      (
+        "note(\"C4\").slow(2).every(2,fast(2)).s(\"[ping piano_c4]/2\")",
+        ["ping"],
+      ),
+      ("note(\"C4 E4\").slow(2).s(\"ping piano_c4\")", ["ping"]),
+      ("note(\"C4\").s(\"[ping burst]/2\")", ["ping", "burst"]),
+      (
+        "note(\"C4\").iter(2).s(\"ping piano_c4 burst piano_c4\")",
+        ["ping", "burst"],
+      ),
+    ] {
+    let source = "bpm(960); " + phrase
+    let cue = p.compile(source)
+    assert_eq(cue.samples().map(s => s.name()), expected, msg=phrase)
+    cue.start()
+    let actual = @render.capture(p, Cycles(2))
+    assert_eq(
+      actual.samples(),
+      @render.mini(source, length=Cycles(2)).samples(),
+      msg=phrase,
+    )
+  }
+}
+
+///|
+test "the occurrence of a shared phrase selects its own instrument pattern" {
+  let p = @render.player()
+  let source =
+    #|let motif = note("C4");
+    #|let left = motif.s("burst piano_c4");
+    #|let right = motif.fast(2).s("ping burst");
+    #|right + left
+  let cue = p.compile(source)
+  guard cue.score().info.solos() is [motif, left, right] else {
+    fail("missing the three referenced phrases")
+  }
+  for
+    (play, samples) in [
+      (cue, ["burst", "ping"]),
+      (cue.solo(motif).unwrap(), ["burst", "ping"]),
+      (cue.solo(left).unwrap(), ["burst"]),
+      (cue.solo(right).unwrap(), ["ping", "burst"]),
+    ] {
+    assert_eq(play.samples().map(s => s.name()), samples)
+  }
+}
+
+///|
 test "a replacement cannot overwrite a performance started by the sample loader" {
   let source = "s(\"sd\")"
   let expected = @render.mini(source, length=Frames(256))
@@ -205,4 +282,35 @@ test "starting a cue respects a pause during loading" {
     @render.capture(p, Frames(128)).samples(),
     @render.mini(source, length=Frames(256)).samples()[256:],
   )
+}
+
+///|
+test "each layer chooses its own instrument from the same pattern" {
+  let p = @render.player()
+  let source =
+    #|bpm(960);
+    #|let first = note("C4 ~");
+    #|let second = note("~ E4");
+    #|let both = first + second;
+    #|both.s("burst piano_c4 ping piano_c4")
+  let all = p.compile(source)
+  guard all.score().info.solos() is [first, second, both] else {
+    fail("missing an instrument layer")
+  }
+  let left = "bpm(960); note(\"C4 ~\").s(\"burst\")"
+  let right = "bpm(960); note(\"~ E4\").s(\"ping\")"
+  for
+    (cue, expected, score) in [
+      (all, ["burst", "ping"], source),
+      (all.solo(first).unwrap(), ["burst"], left),
+      (all.solo(second).unwrap(), ["ping"], right),
+      (all.solo(both).unwrap(), ["burst", "ping"], source),
+    ] {
+    assert_eq(cue.samples().map(s => s.name()), expected)
+    cue.start()
+    assert_eq(
+      @render.capture(p, Cycles(1)).samples(),
+      @render.mini(score).samples(),
+    )
+  }
 }

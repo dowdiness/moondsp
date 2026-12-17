@@ -320,6 +320,60 @@ test "invalid recording lengths leave an active player untouched" {
 }
 
 ///|
+test "one-shot render validates sizes and music before rendering" {
+  for block_size in [-1, 0, 65537, 2147483647] {
+    try @render.player(block_size~) catch {
+      @render.RenderError::InvalidBlockSize(count) =>
+        assert_eq(count, block_size)
+      error => raise error
+    } noraise {
+      _ => fail("invalid block size")
+    }
+  }
+  for frames in [-1L, 1073741824L, 9223372036854775807L] {
+    try @render.mini("note(", length=Frames(frames)) catch {
+      @render.RenderError::InvalidLength(Frames(n)) => assert_eq(n, frames)
+      error => raise error
+    } noraise {
+      _ => fail("invalid frame count")
+    }
+  }
+  for sample_rate in [-1, 0, 32000, 36000, 384001] {
+    try @render.music(@score.rest(), sample_rate~) catch {
+      @render.RenderError::InvalidSampleRate(rate) =>
+        assert_eq(rate, sample_rate)
+      error => raise error
+    } noraise {
+      _ => fail("invalid sample rate")
+    }
+  }
+  assert_eq(
+    @render.mini("note(\"60\")", sample_rate=36001, length=Frames(1L)).sample_rate(),
+    36001,
+  )
+  try @render.music(@score.hit(Bd), bpm=0) catch {
+    @render.RenderError::InvalidTempo(_) => ()
+    error => raise error
+  } noraise {
+    _ => fail("invalid tempo")
+  }
+  try @render.mini("note(", length=Frames(0L)) catch {
+    @render.RenderError::InvalidSource(Mistake(_, _)) => ()
+    error => raise error
+  } noraise {
+    _ => fail("a zero-length render must still check the source")
+  }
+  assert_eq(
+    @render.mini("note(\"60\")", length=Frames(0L)).samples().length(),
+    0,
+  )
+  assert_eq(
+    @render.music(@score.rest(), length=Frames(0L)).samples().length(),
+    0,
+  )
+}
+
+///|
 test "songs carry the written tempo into a recording, even after edits" {
   let body = "section(\"a\",1,note(\"C4 E4 G4\")),part(\"intro\",\"a\")"
   for text in ["song(bpm(60)," + body + ")", "bpm(60); song(" + body + ")"] {
@@ -411,6 +465,28 @@ test "exact fractional speeds and invalid adjustments" {
     e => raise e
   } noraise {
     _ => fail("non-finite pan")
+  }
+}
+
+///|
+test "recorded and generated samples follow a standard player across cues" {
+  let p = @render.player(sample_rate=44100)
+  for name in ["ping", "piano_c4", "burst", "piano_c4"] {
+    let text = "note(\"C4\").s(\"\{name}\")"
+    let cue = p.compile(text)
+    cue.start()
+    let audio = @render.capture(p, Frames(4096))
+    let expected = @render.mini(text, sample_rate=44100, length=Frames(4096))
+    assert_true(energy(audio.samples(), 0, 4096) > 0.01)
+    assert_true(audio.samples() == expected.samples())
+    assert_true(
+      audio.samples() ==
+      @render.music(
+        @score.sample(name, pitch=60),
+        sample_rate=44100,
+        length=Frames(4096),
+      ).samples(),
+    )
   }
 }
 
@@ -727,6 +803,40 @@ test "a silent sample in another catalog is never resolved for the recording" {
 }
 
 ///|
+test "a recording evaluates the actual tempo without reserving live-edit headroom" {
+  let phrase = "s(\"bd\").fast(30000)"
+  let player = @render.player()
+  assert_true(
+    raised(() => ignore(player.compile(phrase)))
+    is Some(@player.CompileError::Source(OverLimit(_))),
+  )
+  let expected = @render.music(@mini.parse(phrase), length=Frames(128))
+  let audio = @render.mini(phrase, length=Frames(128))
+  assert_eq(audio.samples(), expected.samples())
+}
+
+///|
+test "a recording can span more parts than a live performance" {
+  fn arrangement(count : Int32) -> String {
+    let parts = [ for i in 0..<count => "part(\"p\{i}\",\"a\")" ].join(",")
+    "song(section(\"a\",1/1500,s(\"bd\")),\{parts})"
+  }
+
+  let player = @render.player()
+  ignore(player.compile(arrangement(128)))
+  let song = arrangement(129)
+  try player.compile(song) catch {
+    Source(OverLimit(Occurrences)) => ()
+    error => fail(error.message())
+  } noraise {
+    _ => fail("expected the live arrangement limit")
+  }
+  let audio = @render.mini(song)
+  assert_eq(audio.frames(), 129 * 64)
+  assert_eq(audio.samples(), @render.music(@mini.parse_song(song)).samples())
+}
+
+///|
 test "shared phrases use the offline work budget through lowering" {
   fn layered(depth : Int32) -> String {
     let source = StringBuilder()
@@ -756,6 +866,40 @@ test "shared phrases use the offline work budget through lowering" {
 }
 
 ///|
+test "a song can repeat inside one recording block" {
+  let source = "song(section(\"a\",1/1500,s(\"bd\")),part(\"intro\",\"a\"))"
+  let song = @mini.parse_song(source)
+  let text = source + ".repeat()"
+  // One pass is 64 frames at 48 kHz. A recording may include many passes.
+  let player = @render.player()
+  assert_true(
+    raised(() => ignore(player.compile(text)))
+    is Some(@player.CompileError::Refused(Unfit(RepeatShorterThanBlock))),
+  )
+  let once = @render.mini(text)
+  assert_eq(once.frames(), 64)
+  assert_eq(once.samples(), @render.music(song).samples())
+  let repeated = @render.mini(text, length=Frames(257))
+  let composed = @render.music(song.repeat(), length=Frames(257))
+  assert_eq(repeated.samples(), composed.samples())
+  let single = @render.music(song, length=Frames(257))
+  assert_false(single.samples() == repeated.samples())
+}
+
+///|
+test "a recording uses the score's own tempo, stereo delay and master effects" {
+  let source =
+    #|bpm(157); delay(0.125,0.25,0.35,0.2); master(0.35,0.45);
+    #|song(section("a",1/8,s("bd").room(0.2).delay(0.7)),part("x","a")).repeat()
+  let player = @render.player()
+  player.compile(source).start()
+  let expected = @render.capture(player, Frames(23107))
+  let actual = @render.mini(source, length=Frames(23107))
+  assert_true(actual.samples().any(v => v != 0.0))
+  assert_true(actual.samples() == expected.samples())
+}
+
+///|
 test "a repeated song must advance at least one frame per pass" {
   let source = "song(section(\"a\",1/192000,s(\"bd\")),part(\"intro\",\"a\"))"
   let repeat = @mini.parse_song(source).repeat()
@@ -766,6 +910,76 @@ test "a repeated song must advance at least one frame per pass" {
   } noraise {
     _ => fail("a sub-sample loop would allow unbounded repetitions per frame")
   }
+}
+
+///|
+test "an instrument chosen at a use replaces the phrase's own instrument" {
+  let source = "let tune = note(\"C4\").s(\"piano_c4\"); tune.s(\"ping\")"
+  let p = @render.player()
+  let full = p.compile(source)
+  let solo = full.solo(full.score().info.solos()[0]).unwrap()
+  for cue in [full, solo] {
+    cue.start()
+    let take = @render.capture(p, Frames(1024))
+    assert_true(
+      take.samples() ==
+      @render.mini("note(\"C4\").s(\"ping\")", length=Frames(1024)).samples(),
+    )
+    assert_eq(cue.samples().map(s => s.name()), ["ping"])
+  }
+}
+
+///|
+test "a zero gate silences nested gates while a hold still plays the sample" {
+  let p = @render.player()
+  let prefix = "let track = s(\"piano_c4\").gate(0); "
+  for
+    (body, expected) in [
+      ("track + s(\"bd\")", []),
+      ("track.hold(0.1)", ["piano_c4"]),
+      ("track.gate(1)", []),
+      ("track.jux(hold(0.2))", ["piano_c4"]),
+      ("track.every(2, gate(1))", []),
+      ("track.every(2, hold(0.2))", ["piano_c4"]),
+    ] {
+    let cue = p.compile(prefix + body)
+    assert_eq(cue.samples().map(s => s.name()), expected)
+    guard cue.score().info.solos() is [first, ..] else { fail("missing track") }
+    let solo = cue.solo(first).unwrap()
+    assert_eq(solo.samples().map(s => s.name()), expected)
+    solo.start()
+    let take = @render.capture(p, Frames(1024))
+    assert_eq(take.samples().any(x => x != 0), !expected.is_empty(), msg=body)
+  }
+}
+
+///|
+test "a gap in an instrument pattern still needs the previous instrument" {
+  let player = @render.player()
+  let score = "let part = note(\"C4 E4\").s(\"ping\"); part.s(\"~ burst\")"
+  let cue = player.compile(score)
+  assert_eq(cue.samples().map(sample => sample.name()), ["ping", "burst"])
+  let first = @render.mini("note(\"C4 E4\").s(\"ping\")", length=Frames(1024))
+  cue.start()
+  assert_eq(@render.capture(player, Frames(1024)).samples(), first.samples())
+}
+
+///|
+test "an empty rhythm never asks the host for a waveform" {
+  let p = @render.player()
+  for
+    source in [
+      "note(\"~\").s(\"piano_c4\")", "note(\"C4(0,8)\").s(\"piano_c4\")", "s(\"piano_c4(0,8)\")",
+      "s(\"piano_c4\").degradeBy(1)",
+    ] {
+    let cue = p.compile(source)
+    cue.start()
+    let take = @render.capture(p, Frames(512))
+    assert_true(take.samples().all(x => x == 0), msg=source)
+    assert_true(cue.samples().is_empty(), msg=source)
+  }
+  let mixed = p.compile("s(\"ping(0,4) burst\")")
+  assert_eq(mixed.samples().map(sample => sample.name()), ["burst"])
 }
 
 ///|

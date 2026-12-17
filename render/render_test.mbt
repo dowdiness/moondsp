@@ -257,3 +257,104 @@ test "prop: a cue leaves its player untouched until started, then plays as resta
     max_success=20,
   )
 }
+
+///|
+test "irregular cuts keep onsets, control timing, playback and tails sample exact" {
+  let split = @render.player()
+  let whole = @render.player()
+  let cuts = [
+    1, 2, 125, 7, 194, 99, 321, 0, 127, 129, 2501, 7831, 16153, 2048, 4, 89, 257,
+    30102, 1, 1, 1, 255, 512, 10000,
+  ]
+  let total = cuts.fold(init=0, (sum, n) => sum + n)
+  let actual_onsets = FixedArray::make(1024, 0L)
+  let expected_onsets = FixedArray::make(1024, 0L)
+  let mut recorded = 0
+  let mut expected_count = 0
+  split.observe_onsets(
+    Some((at, _) => {
+      actual_onsets[recorded] = at
+      recorded += 1
+    }),
+  )
+  whole.observe_onsets(
+    Some((at, _) => {
+      expected_onsets[expected_count] = at
+      expected_count += 1
+    }),
+  )
+  for
+    text in [
+      "bpm(126.781); note(\"C4*8 E4*4 G4*5\").gain(saw).pan(tri).duck(0.3).delay(0.35).room(0.55) + s(\"bd*4 hh*5 sd\")",
+      "bpm(133); note(\"C4*8 E4*4 G4*5\").s(\"piano_c4\").lpf(saw.range(400,2500)).pan(sine).room(0.25)",
+      "bpm(121.321); song(section(\"a\",1/3,note(\"63*4\").pan(tri).room(1)),part(\"1\",\"a\")).repeat()",
+      "bpm(240); song(section(\"a\",1/7,note(\"63*4\").pan(tri).room(1)),part(\"1\",\"a\"))",
+      "bpm(149.123); note(\"60 62 63 65\").s(\"pluck\").fast(80).gain(0.3).pan(saw)",
+      "note(\"C4 G4\").fast(375).release(0.02).pan(saw)",
+    ] {
+    recorded = 0
+    expected_count = 0
+    split.compile(text).start()
+    whole.compile(text).start()
+    let expected = @render.capture(whole, Frames(total.to_int64()))
+    let mut pos = 0
+    for n in cuts {
+      let part = @render.capture(split, Frames(n.to_int64()))
+      assert_true(part.samples() == expected.samples()[pos * 2:(pos + n) * 2])
+      pos += n
+    }
+    assert_eq(split.sample_position(), whole.sample_position())
+    assert_eq(split.cycle_position(), whole.cycle_position())
+    assert_eq(split.state(), whole.state())
+    assert_true(expected_count > 0)
+    assert_eq(actual_onsets[:recorded], expected_onsets[:expected_count])
+  }
+}
+
+///|
+test "a partial read shares the clock with manual blocks, pause and restart" {
+  let p = @render.player(block_size=73)
+  let text = "note(\"C4*4\").pan(saw).gain(sine)"
+  let cue = p.compile(text)
+  cue.start()
+  let whole = @render.capture(p, Frames(200))
+  cue.start()
+  assert_eq(p.process(up_to=0), None)
+  assert_eq(p.output().length(), 0)
+  assert_eq(p.sample_position(), 0.0)
+  let first = @render.capture(p, Frames(23))
+  assert_eq(p.output().length(), 23)
+  assert_true(first.samples() == whole.samples()[:46])
+  p.pause()
+  let silence = @render.capture(p, Frames(1))
+  assert_true(silence.samples().all(v => v == 0.0))
+  assert_eq(p.sample_position(), 23.0)
+  p.play()
+  assert_eq(p.process(), None)
+  assert_eq(p.output().length(), 73)
+  for i in 0..<73 {
+    assert_eq(p.output().left()[i], whole.samples()[(i + 23) * 2])
+    assert_eq(p.output().right()[i], whole.samples()[(i + 23) * 2 + 1])
+  }
+  let rest = @render.capture(p, Frames(104))
+  assert_true(rest.samples() == whole.samples()[192:])
+  assert_eq(p.sample_position(), 200.0)
+  cue.start()
+  assert_true(@render.capture(p, Frames(23)).samples() == first.samples())
+}
+
+///|
+test "the last requested frame controls whether the song has ended" {
+  let p = @render.player()
+  p
+  .compile(
+    "bpm(240); song(section(\"a\",1/16,note(\"C4\")),part(\"a1\",\"a\"))",
+  )
+  .start()
+  ignore(@render.capture(p, Frames(2999)))
+  assert_true(p.state() is Playing)
+  assert_eq(p.sample_position(), 2999.0)
+  ignore(@render.capture(p, Frames(1)))
+  assert_true(p.state() is Ended)
+  assert_eq(p.sample_position(), 3000.0)
+}

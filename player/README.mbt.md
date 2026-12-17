@@ -1,5 +1,10 @@
 # Playing a score
 
+Use [`@render.player()`](../render/README.mbt.md#capture-a-running-performance)
+for the standard voices and bundled recordings. Starting or replacing a cue
+loads any missing waveforms for that selection. For a recording in one call,
+use [`@render.mini(text)`](../render/README.mbt.md).
+
 A `Player` owns the clock, voice pools and stereo output for one performance.
 Create it once for the host's sample rate and block size. Pass
 [`@sounds.standard()`](../sounds/) for the browser's instruments or provide
@@ -102,4 +107,4 @@ the beginning resets it. A live host can keep playing the other notes.
 
 For MoonBit patterns with custom callbacks, use
 [`OfflineRenderer`](../scheduler/README.mbt.md). For a fixed number of
-frames from a compiled cue, see [rendering to a file](../docs/audio-codec.md#rendering-a-score-to-a-file-render).
+frames from the player's current position, see [`@render.capture`](../render/README.mbt.md#capture-a-running-performance).
