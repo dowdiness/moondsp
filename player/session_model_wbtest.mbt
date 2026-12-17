@@ -344,7 +344,7 @@ test "prop: distinct releasing scores put a replacement one read either side of 
           Array::make(count, ".gain(saw)").join("") +
           ".release(2).fast(90)"
         let cue = tracked(p, text)
-        let m = cue.playback
+        let m = cue.selection.playback
         images.push(m)
         if i == 0 {
           cue.start()
@@ -408,7 +408,7 @@ test "each voice pins only its own generation through release, replacement and s
       p,
       "bpm(1000);note(\"\{48+i}\").gain(\{gain}).release(10)",
     )
-    let m = score.playback
+    let m = score.selection.playback
     images.push(m)
     let cue = score
     if i == 0 {
@@ -433,7 +433,7 @@ test "a last fractional onset survives Ended and replacement but not restart" {
   let p = test_player()
   let source = "song(bpm(1000),section(\"a\",11/90,note(\"60*131\").gain(sine).release(10)),part(\"a1\",\"a\"))"
   let score = tracked(p, source)
-  let m = score.playback
+  let m = score.selection.playback
   let mut delivered = 0
   p.observe_onsets(Some((at, _) => if at == 1408L { delivered += 1 }))
   score.start()

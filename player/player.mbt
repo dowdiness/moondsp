@@ -6,6 +6,7 @@ pub struct Player {
   priv catalog : &@sound.CatalogReader
   priv scheduler : @scheduler.PatternScheduler
   priv mark_samples : () -> Unit
+  priv load_sample : ((@sound.Sample) -> Unit raise)?
   priv context : @moondsp.DspContext
   priv bus : @master.Bus
   priv mut gain : Float
@@ -20,17 +21,20 @@ pub struct Player {
 /// A player whose drums, instruments and samples sound as `sounds` says,
 /// rendering in `ctx`'s format and reading samples from its store. Raises
 /// which sound makes no voice pool, or that the scheduler cannot run that
-/// format.
+/// format. With a loader, start and replace are control-thread operations.
+/// Neither process nor transport ever calls the loader.
 pub fn Player::Player(
   ctx : @moondsp.DspContext,
   sounds : Sounds,
   catalog~ : &@sound.CatalogReader = @sound.Catalog::standard(),
+  load_sample? : (@sound.Sample) -> Unit raise,
 ) -> Player raise SetupError {
   let (scheduler, sampler_pool) = scheduler_with_sounds(ctx, sounds)
   {
     catalog,
     scheduler,
     mark_samples: () => sampler_pool.mark_samples(),
+    load_sample,
     context: ctx,
     bus: @master.Bus(ctx, @moondsp.Bpm::assume_valid(@mini.DEFAULT_BPM)),
     gain: @master.DEFAULT_GAIN,
@@ -102,7 +106,7 @@ priv enum Session {
 
 ///|
 priv enum Choice {
-  Local(mut score~ : Score, mut playback~ : @scheduler.ExecutableScore)
+  Local(mut selection~ : Selection)
   Shared(@scheduler.Stream)
 }
 
@@ -212,9 +216,11 @@ pub fn AdmissionError::message(self : AdmissionError) -> String {
 }
 
 ///|
-#derive(Eq, Debug)
+#derive(Debug)
 pub suberror ReplaceError {
   RestartRequired
+  PlaybackChanged
+  Sample(SampleError)
   EvaluationLimit
   Faulted(FaultReason)
 }
@@ -223,6 +229,8 @@ pub suberror ReplaceError {
 pub fn ReplaceError::message(self : ReplaceError) -> String {
   match self {
     RestartRequired => "song layout changed; restart required"
+    PlaybackChanged => "playback changed while loading samples"
+    Sample(error) => error.message()
     EvaluationLimit =>
       "live voices and new score exceed the control evaluation budget"
     Faulted(reason) => reason.message()
@@ -233,13 +241,15 @@ pub fn ReplaceError::message(self : ReplaceError) -> String {
 #derive(Eq, Debug)
 pub suberror PlayError {
   NoSong
+  MissingSample(@sound.Sample)
   Faulted(FaultReason)
 }
 
 ///|
 pub fn PlayError::message(self : PlayError) -> String {
   match self {
-    NoSong => "no Current song; update source before Play"
+    NoSong => "start a cue before resuming playback"
+    MissingSample(sample) => SampleError::Missing(sample).message()
     Faulted(reason) => reason.message()
   }
 }
@@ -254,7 +264,7 @@ pub fn FaultReason::message(self : FaultReason) -> String {
 ///|
 fn Player::score(self : Player) -> Score? {
   match self.session {
-    Selected(choice=Local(score~, ..), ..) => Some(score)
+    Selected(choice=Local(selection~), ..) => Some(selection.score)
     _ => None
   }
 }
@@ -265,28 +275,58 @@ pub fn Player::query_window(self : Player) -> @pattern.QueryWindow {
 }
 
 ///|
+/// A projection and its waveforms always change together. The player keeps
+/// this value so the active session has no reference back to the player.
+#valtype
+priv struct Selection {
+  score : Score
+  playback : @scheduler.ExecutableScore
+  samples : ArrayView[@sound.Sample]
+}
+
+///|
 pub struct Cue {
   /// The player this cue controls, including after another cue takes over.
   player : Player
-  priv score : Score
-  priv playback : @scheduler.ExecutableScore
+  priv selection : Selection
 }
 
 ///|
 pub fn Cue::score(self : Cue) -> Score {
-  self.score
+  self.selection.score
 }
 
 ///|
-#derive(Eq, Debug)
+#derive(Debug)
 pub suberror StartError {
   StartFaulted(FaultReason)
+  PlaybackChanged
+  Sample(SampleError)
 }
 
 ///|
 pub fn StartError::message(self : StartError) -> String {
-  let StartFaulted(reason) = self
-  reason.message()
+  match self {
+    StartFaulted(reason) => reason.message()
+    PlaybackChanged => "playback changed while loading samples"
+    Sample(error) => error.message()
+  }
+}
+
+///|
+/// A host can populate or clear its store between compilation and play.
+/// The shared browser stream has its own asynchronous loading protocol.
+fn Player::missing_sample(
+  self : Player,
+  selection : Selection,
+) -> @sound.Sample? {
+  let store = self.context.samples()
+  for sample in selection.samples {
+    if !store.has(id=sample.number()) {
+      return Some(sample)
+    }
+  }
+  None
 }
 
 ///|
@@ -294,13 +334,18 @@ fn Cue::check_start(self : Cue) -> Unit raise StartError {
   if self.player.session is Fault(reason) {
     raise StartFaulted(reason)
   }
+  let current = self.load_samples() catch { error => raise Sample(error) }
+  guard current else { raise PlaybackChanged }
 }
 
 ///|
 /// Restart this cue on its player at sample zero and its authored tempo.
+/// If the loader changes playback, leave that change in place and raise
+/// `PlaybackChanged`.
 pub fn Cue::start(self : Cue) -> Unit raise StartError {
   self.check_start()
-  self.player.begin(self.score, self.playback)
+  self.player.begin(self.selection)
+  self.select(Playing)
 }
 
 ///|
@@ -313,23 +358,20 @@ pub fn Cue::start_skipping_leading_silence(
 ) -> Int64 raise StartError {
   self.check_start()
   let skipped = @scheduler.start_skipping_leading_silence(
-    self.playback,
+    self.selection.playback,
     max_skip_frames~,
   ) catch {
     _ => raise StartFaulted(TransportExhausted)
   }
-  self.player.enter_playing(self.score, self.playback)
+  self.player.reset_mix(self.score())
+  self.select(Playing)
   skipped
 }
 
 ///|
-fn Player::begin(
-  self : Player,
-  score : Score,
-  playback : @scheduler.ExecutableScore,
-) -> Unit {
-  @scheduler.start(playback)
-  self.enter_playing(score, playback)
+fn Player::begin(self : Player, selection : Selection) -> Unit {
+  @scheduler.start(selection.playback)
+  self.reset_mix(selection.score)
 }
 
 ///|
@@ -366,19 +408,14 @@ pub fn apply_mix(
 }
 
 ///|
-fn Player::select(
-  self : Player,
-  score : Score,
-  playback : @scheduler.ExecutableScore,
-  phase : Phase,
-) -> Unit {
-  match self.session {
-    Empty => self.session = Selected(choice=Local(score~, playback~), phase~)
-    Selected(choice=Local(..) as current, ..) as selected => {
-      current.score = score
-      current.playback = playback
-      selected.phase = phase
-    }
+/// A cue starts a new local selection. The host can make another selection
+/// during a load, so the session itself identifies the command's base.
+/// Transport commands keep their existing session and only update its phase.
+fn Cue::select(self : Cue, phase : Phase) -> Unit {
+  let player = self.player
+  match player.session {
+    Empty | Selected(choice=Local(..), ..) =>
+      player.session = Selected(choice=Local(selection=self.selection), phase~)
     Selected(choice=Shared(_), ..) =>
       abort("a shared player cannot accept local cues")
     Fault(_) => abort("faulted player cannot select a score")
@@ -386,15 +423,10 @@ fn Player::select(
 }
 
 ///|
-fn Player::enter_playing(
-  self : Player,
-  score : Score,
-  playback : @scheduler.ExecutableScore,
-) -> Unit {
+fn Player::reset_mix(self : Player, score : Score) -> Unit {
   self.cut_ticks = 0L
   self.bus.reset()
   apply_mix(self.bus, score.info, self.scheduler.tempo())
-  self.select(score, playback, Playing)
 }
 
 ///|
@@ -402,24 +434,34 @@ fn Player::enter_playing(
 /// performance. Playing and Paused continue with it; a song arranged
 /// differently (another set of occurrences, starts, lengths or repetition, or
 /// a switch between pattern and song) raises `RestartRequired`. Empty and
-/// Ready become Ready; Ended keeps its position, and the next `play` starts
-/// this cue.
+/// Ready become Ready. Ended keeps its position, and the next `play` starts
+/// this cue. The player checks the layout and evaluation limits before
+/// requesting waveforms. A loader that changes the performance cancels
+/// the replacement with `PlaybackChanged`.
 pub fn Cue::replace(self : Cue) -> Unit raise ReplaceError {
   let player = self.player
-  let score = self.score
   let phase = match player.session {
     Empty => Phase::Ready
     Selected(phase~, ..) => phase
     Fault(reason) => raise Faulted(reason)
   }
-  if phase.continues_on_replace() {
-    @local.replace(self.playback) catch {
-      ArrangementChanged => raise RestartRequired
-      EvaluationLimit => raise ReplaceError::EvaluationLimit
-    }
-    apply_mix(player.bus, score.info, player.scheduler.tempo())
+  let change = if phase.continues_on_replace() {
+    Some(
+      @local.replacement(self.selection.playback) catch {
+        ArrangementChanged => raise RestartRequired
+        EvaluationLimit => raise ReplaceError::EvaluationLimit
+      },
+    )
+  } else {
+    None
   }
-  player.select(score, self.playback, phase)
+  let current = self.load_samples() catch { error => raise Sample(error) }
+  guard current else { raise PlaybackChanged }
+  if change is Some(change) {
+    guard change.commit() else { raise PlaybackChanged }
+    apply_mix(player.bus, self.score().info, player.scheduler.tempo())
+  }
+  self.select(phase)
 }
 
 ///|
@@ -446,9 +488,15 @@ pub fn Player::transport(self : Player, playing~ : Bool) -> PlayError? {
       if run.phase is Playing {
         run.phase = Paused
       }
+    Selected(choice=Local(selection~), phase=Paused | Ready | Ended) if self.missing_sample(
+        selection,
+      )
+      is Some(sample) => return Some(MissingSample(sample))
     Selected(phase=Playing | Paused, ..) as run => run.phase = Playing
-    Selected(choice=Local(score~, playback~), phase=Ready | Ended) =>
-      self.begin(score, playback)
+    Selected(choice=Local(selection~), phase=Ready | Ended) as run => {
+      self.begin(selection)
+      run.phase = Playing
+    }
     Selected(choice=Shared(stream), phase=Ready | Ended) as run => {
       self.install(stream, restart=true)
       run.phase = Playing
@@ -503,7 +551,7 @@ pub fn Player::process(
     self.bus.finish(self.gain, frames=size)
   if self.session is (Selected(phase=Playing, ..) as run) {
     let ended = match run.choice {
-      Local(playback~, ..) => playback.capture_end(self.end)
+      Local(selection~) => selection.playback.capture_end(self.end)
       Shared(stream) => stream.capture_end(self.end)
     }
     if ended {
@@ -548,11 +596,11 @@ pub fn Player::set_tempo(
       let active = phase is (Playing | Paused)
       match choice {
         Local(..) as current => {
-          let next = current.playback.with_tempo(tempo)
+          let next = current.selection.playback.with_tempo(tempo)
           if active {
             self.scheduler.set_tempo(tempo)
           }
-          current.playback = next
+          current.selection = { ..current.selection, playback: next, }
         }
         Shared(stream) => {
           guard stream.change_tempo(tempo, active) else {
@@ -601,7 +649,7 @@ pub fn Player::mode(self : Player) -> ScoreKind? {
 /// The accepted score's tempo, or the scheduler's when there is none.
 pub fn Player::tempo(self : Player) -> @transport.Tempo {
   match self.session {
-    Selected(choice=Local(playback~, ..), ..) => playback.tempo()
+    Selected(choice=Local(selection~), ..) => selection.playback.tempo()
     Selected(choice=Shared(stream), ..) => stream.tempo()
     Empty | Fault(_) => self.scheduler.tempo()
   }

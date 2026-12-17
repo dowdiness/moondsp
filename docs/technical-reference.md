@@ -1547,7 +1547,14 @@ can start or replace the score on that player. A continuing replacement
 also accounts for live voices and carried starts. `cue.score().info` exposes
 the layout, outline and solo targets. `cue.solo(target, part?)` restricts
 dispatch to a selection from that same score. A part selection carries an
-occurrence ID and a one-based repetition number.
+occurrence ID and a one-based repetition number. `cue.samples()` lists the
+possible waveforms of that selection in source order. Instrument choices
+are sampled at note onsets over a provable repetition. Dynamic choices
+and repetitions beyond the analysis budget retain their candidates.
+A local loader runs on start and replacement. The player checks whether
+a performance can continue before calling the loader for a replacement.
+A failed request preserves the previous performance and the original
+host error. Resume only checks the selected slots.
 
 The [playback clock](decisions/0047-exact-playback-clocks.md) stores a floor
 cycle and reduced phase. A rate changes both. `every` reads the cycle at

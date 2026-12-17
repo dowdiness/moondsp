@@ -415,6 +415,91 @@ test "exact fractional speeds and invalid adjustments" {
 }
 
 ///|
+test "a missing waveform cannot interrupt a performance or start a silent one" {
+  let p = player()
+  p.compile("note(\"C4\")").start()
+  ignore(p.process())
+  let missing = p.compile("s(\"ping\")")
+  let position = p.sample_position()
+  assert_true(
+    raised(() => missing.replace())
+    is Some(@player.ReplaceError::Sample(Missing(_))),
+  )
+  assert_true(
+    raised(() => missing.start())
+    is Some(@player.StartError::Sample(Missing(_))),
+  )
+  assert_true(
+    raised(() => {
+      ignore(missing.start_skipping_leading_silence(max_skip_frames=128U))
+    })
+    is Some(@player.StartError::Sample(Missing(_))),
+  )
+  assert_eq(p.sample_position(), position)
+  assert_true(p.state() is Playing)
+  assert_true(@render.capture(p, Frames(128)).samples().any(v => v != 0.0))
+}
+
+///|
+priv suberror HostOffline
+
+///|
+test "a host can load the needed samples once, outside audio processing" {
+  let rate = @moondsp.SampleRate(48000)
+  let store = @moondsp.SampleStore(
+    max_entries=64,
+    max_frames=FrameCount(240000),
+    capacity=ScalarCount(480000),
+  )
+  let ctx = @moondsp.DspContext(sample_rate=rate, block_size=128, samples=store)
+  let requested = []
+  let p = @player.Player(ctx, @sounds.standard(), load_sample=sample => {
+    requested.push(sample.name())
+    if sample.source() is Recorded {
+      raise HostOffline
+    }
+    @sounds.load_generated(store, rate, samples=[sample])
+  })
+  let cue = p.compile("s(\"ping ping\")")
+  ignore(p.compile("s(\"ping\")"))
+  assert_eq(requested, [])
+  cue.start()
+  cue.start()
+  ignore(@render.capture(p, Frames(256)))
+  assert_eq(requested, ["ping"])
+  let burst = @sound.Catalog::standard().resolve("burst").unwrap()
+  assert_false(store.has(id=burst.number()))
+  let missing = p.compile("s(\"piano_c4\")")
+  try missing.replace() catch {
+    Sample(LoadFailed(sample, HostOffline)) =>
+      assert_eq(sample.name(), "piano_c4")
+    e => raise e
+  } noraise {
+    _ => fail("a host loader failure must be reported")
+  }
+  assert_eq(p.sample_position(), 256.0)
+  assert_true(p.state() is Playing)
+  assert_eq(requested, ["ping", "piano_c4"])
+}
+
+///|
+test "a loader that skips the requested waveform fails before playback" {
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000),
+    block_size=128,
+  )
+  let p = @player.Player(ctx, @sounds.standard(), load_sample=_ => ())
+  let cue = p.compile("s(\"ping\")")
+  try cue.start() catch {
+    Sample(NotInstalled(sample)) => assert_eq(sample.name(), "ping")
+    e => raise e
+  } noraise {
+    _ => fail("expected an error from the uncommitted load")
+  }
+  assert_true(p.state() is Empty)
+}
+
+///|
 test "a missing sample leaves the offline block and its pending edit available to retry" {
   let rate = @moondsp.SampleRate(48000)
   let store = @moondsp.SampleStore(
@@ -525,6 +610,32 @@ test "a finite recording needs the requested interval, even for a long phrase" {
 }
 
 ///|
+test "a solo needs only its own waveforms across start, replacement and resume" {
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000),
+    block_size=128,
+  )
+  let player = @player.Player(ctx, @sounds.standard())
+  let full = player.compile("let kick = s(\"bd\"); stack(kick, s(\"ping\"))")
+  let solo = full.solo(full.score().info.solos()[0]).unwrap()
+  solo.start()
+  let kick = @render.capture(player, Frames(4096))
+  assert_eq(
+    kick.samples(),
+    @render.mini("s(\"bd\")", length=Frames(4096)).samples(),
+  )
+  player.pause()
+  player.play()
+  solo.replace()
+  assert_true(
+    raised(() => full.replace())
+    is Some(@player.ReplaceError::Sample(Missing(_))),
+  )
+  assert_true(player.state() is Playing)
+  assert_eq(player.sample_position(), 4096.0)
+}
+
+///|
 test "a skipped gate never requests a sample and hold can still play it" {
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000),
@@ -542,6 +653,63 @@ test "a skipped gate never requests a sample and hold can still play it" {
   } noraise {
     _ => fail("an explicit hold still plays the sample")
   }
+}
+
+///|
+test "the selected use of a shared phrase determines which sample to load" {
+  let rate = @moondsp.SampleRate(48000)
+  let store = @moondsp.SampleStore(
+    max_entries=64,
+    max_frames=FrameCount(240000),
+    capacity=ScalarCount(480000),
+  )
+  let ctx = @moondsp.DspContext(sample_rate=rate, block_size=128, samples=store)
+  let requested = []
+  let player = @player.Player(ctx, @sounds.standard(), load_sample=sample => {
+    requested.push(sample.name())
+    if sample.source() is Recorded {
+      raise HostOffline
+    }
+    @sounds.load_generated(store, rate, samples=[sample])
+  })
+  let source =
+    #|let motif = note("C4 E4");
+    #|let keys = motif.s("ping");
+    #|song(section("a",1,keys + s("piano_c4")),
+    #|     section("b",1,motif.s("burst") + s("mbira_e3")),
+    #|     part("intro","a"),part("verse","b")).repeat()
+  let full = player.compile(source)
+  let score = full.score()
+  guard score.info.solos() is [motif, keys, inline] else {
+    fail("expected two definitions and an inline layer")
+  }
+  let intro = score.info.outline()[0].id
+  let verse = score.info.outline()[1].id
+  fn names(cue : @player.Cue) -> Array[String] {
+    cue.samples().map(sample => sample.name())
+  }
+  let solo = full.solo(motif, part=(intro, 1L)).unwrap()
+  assert_true(physical_equal(solo.score(), score))
+  assert_eq(names(solo), ["ping"])
+  assert_eq(names(full.solo(motif).unwrap()), ["ping", "burst"])
+  assert_eq(names(full.solo(keys).unwrap()), ["ping"])
+  assert_eq(names(full.solo(motif, part=(verse, 2L)).unwrap()), ["burst"])
+  assert_eq(names(full.solo(inline, part=(intro, 1L)).unwrap()), ["piano_c4"])
+  assert_eq(names(full.solo(inline, part=(verse, 1L)).unwrap()), ["mbira_e3"])
+  assert_eq(requested, [])
+  solo.start()
+  let take = @render.capture(player, Frames(1024))
+  assert_true(take.samples().any(v => v != 0.0))
+  assert_eq(requested, ["ping"])
+  try full.start() catch {
+    Sample(LoadFailed(sample, HostOffline)) =>
+      assert_eq(sample.name(), "piano_c4")
+    error => raise error
+  } noraise {
+    _ => fail("the full mix still needs the piano")
+  }
+  assert_eq(player.sample_position(), 1024.0)
+  assert_true(player.state() is Playing)
 }
 
 ///|

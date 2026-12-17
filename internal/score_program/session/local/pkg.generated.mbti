@@ -13,7 +13,7 @@ pub fn catalog(Score) -> @sound.Catalog
 
 pub fn compile(@scheduler.PatternScheduler, @mini.PlaybackInput) -> (Score, @mini.ScoreInfo) raise @mini.SourceProblem
 
-pub fn replace(@scheduler.ExecutableScore) -> Unit raise @scheduler.ReplaceError
+pub fn replacement(@scheduler.ExecutableScore) -> @scheduler.Replacement raise @scheduler.ReplaceError
 
 pub fn tempo(Score) -> @transport.Tempo
 

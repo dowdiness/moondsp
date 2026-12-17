@@ -32,11 +32,11 @@ pub fn max_query_window_for(sample_rate~ : @transport.SampleRate, frames~ : @tra
 
 pub fn reader_count(ExecutableScore) -> Int32
 
+pub fn replacement(ExecutableScore, @port.Comparison) -> Replacement raise ReplaceError
+
 pub fn start(ExecutableScore) -> Unit
 
 pub fn start_skipping_leading_silence(ExecutableScore, max_skip_frames~ : UInt32) -> Int64 raise @transport.ClockExhausted
-
-pub fn switch_score(ExecutableScore, @port.Comparison) -> @port.Decision
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -221,6 +221,11 @@ pub impl Playable for PlaybackSnapshot
 pub struct PoolId {
   // private fields
 }
+
+pub struct Replacement {
+  // private fields
+}
+pub fn Replacement::commit(Self) -> Bool
 
 pub struct RetuneBatch {
   // private fields

@@ -1,7 +1,12 @@
 ///|
 test "cue rejects a forked sample layout but accepts a prefix after additions" {
   let buffer = @sound.CatalogBuffer()
-  let owner = test_player(catalog=buffer)
+  let store = @moondsp.SampleStore(
+    max_entries=@sound.SAMPLE_ENTRIES,
+    max_frames=FrameCount(8),
+    capacity=ScalarCount(8),
+  )
+  let owner = test_player(catalog=buffer, samples=store)
   fn append(
     base : @sound.Catalog,
     name : String,
@@ -33,7 +38,14 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
   }
   assert_true(stage(0, "air") is Accepted)
   assert_true(owner.catalog().resolve("air") is None)
+  try owner.compile("s(\"air\")") catch {
+    CompileError::Source(_) => ()
+    error => raise error
+  } noraise {
+    _ => fail("unpublished samples must be unavailable")
+  }
   assert_true(buffer.commit(1) is Accepted)
+  ignore(owner.compile("s(\"air\")"))
   let first = owner.catalog()
   let cue = owner.compile(input)
   assert_true(stage(0, "wind") is PrefixMismatch)
@@ -44,8 +56,30 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
   assert_true(buffer.commit(2) is Accepted)
   assert_true(owner.catalog().resolve("wind") is Some(_))
   assert_true(first.resolve("wind") is None)
+  let air = first.resolve("air").unwrap()
+  try cue.start() catch {
+    Sample(Missing(sample)) => assert_eq(sample, air)
+    e => raise e
+  } noraise {
+    _ => fail("a catalog entry alone cannot sound")
+  }
+  assert_eq(owner.state(), Empty)
+  assert_true(
+    store.register(
+      id=air.number(),
+      [0.0, 1.0, 0.0, -1.0],
+      layout=Mono,
+      root_pitch=air.root_pitch(),
+    )
+    is None,
+  )
   cue.start()
+  assert_eq(owner.state(), Playing)
   ignore(owner.compile(input))
+  owner.pause()
+  store.clear(id=air.number())
+  assert_true(raised(() => owner.play()) is Some(PlayError::MissingSample(_)))
+  assert_eq(owner.state(), Paused)
 }
 
 ///|
@@ -100,10 +134,12 @@ fn test_player(
   sample_rate~ : Double = 48000.0,
   block_size~ : Int32 = 128,
   catalog~ : &@sound.CatalogReader = @sound.Catalog::standard(),
+  samples? : @moondsp.SampleStore,
 ) -> Player raise {
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(sample_rate),
     block_size~,
+    samples?,
   )
   let sounds = Sounds(
     drum=test_drum,

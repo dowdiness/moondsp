@@ -342,25 +342,38 @@ pub fn start_skipping_leading_silence(
 }
 
 ///|
-/// Replace the scheduler's playback with this snapshot and tempo, without
-/// rewinding. Refusal leaves the clock, accepted snapshot, and note
-/// deadlines intact. Only the incoming score occupies the material table.
-pub fn switch_score(
+/// An admitted change, bound to both the playing score and its successor.
+pub struct Replacement {
+  priv score : ExecutableScore
+  priv change : @port.Comparison
+}
+
+///|
+/// Check the layout and the cost of continuing with the current voices
+/// before the host starts loading anything for the new score.
+pub fn replacement(
   score : ExecutableScore,
-  comparison : @port.Comparison,
-) -> @port.Decision {
-  let edit = comparison.0
+  change : @port.Comparison,
+) -> Replacement raise ReplaceError {
+  guard @read.compatible(change.0) else { raise ArrangementChanged }
   let owner = @session.owner(score.source)
-  let candidate = score.source
-  guard @read.compatible(edit) else { return RestartRequired }
-  if owner.compiled.reserved(@session.program(candidate), true) >
+  if owner.compiled.reserved(@session.program(score.source), true) >
     @read.READ_LIMIT.to_int64() {
-    return EvaluationLimit
+    raise EvaluationLimit
   }
-  guard @session.replace(candidate, edit) else { return InvalidComparison }
+  { score, change, }
+}
+
+///|
+/// A host callback can start another score during loading. Commit only
+/// while this change still applies to the current performance.
+pub fn Replacement::commit(self : Replacement) -> Bool {
+  let { score, change, } = self
+  guard @session.replace(score.source, change.0) else { return false }
+  let owner = @session.owner(score.source)
   score.install(owner)
   owner.retime(score.tempo)
-  Accepted
+  true
 }
 
 ///|

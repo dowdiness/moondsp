@@ -100,9 +100,11 @@ test "a held short loop cannot obtain the finite replay proof at 1000 bpm" {
   once.start()
   assert_eq(p.process(), None)
   assert_eq(p.state(), Ended)
-  assert_false(short.playback.capture_end(@scheduler.EndPosition()))
+  assert_false(short.selection.playback.capture_end(@scheduler.EndPosition()))
   assert_true(
-    raised(() => ignore(short.playback.with_tempo(@transport.Tempo(1000.0))))
+    raised(() => {
+      ignore(short.selection.playback.with_tempo(@transport.Tempo(1000.0)))
+    })
     is Some(@scheduler.FitError::RepeatShorterThanBlock),
   )
   short.replace()

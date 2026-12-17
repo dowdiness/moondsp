@@ -42,13 +42,16 @@ pub fn CompileError::message(Self) -> String
 #derive(Eq, @debug.Debug)
 pub suberror PlayError {
   NoSong
+  MissingSample(@sound.Sample)
   Faulted(FaultReason)
 }
 pub fn PlayError::message(Self) -> String
 
-#derive(Eq, @debug.Debug)
+#derive(@debug.Debug)
 pub suberror ReplaceError {
   RestartRequired
+  PlaybackChanged
+  Sample(@scheduler.SampleError)
   EvaluationLimit
   Faulted(FaultReason)
 }
@@ -71,9 +74,11 @@ pub suberror SoundsError {
 }
 pub fn SoundsError::message(Self) -> String
 
-#derive(Eq, @debug.Debug)
+#derive(@debug.Debug)
 pub suberror StartError {
   StartFaulted(FaultReason)
+  PlaybackChanged
+  Sample(@scheduler.SampleError)
 }
 pub fn StartError::message(Self) -> String
 
@@ -90,6 +95,7 @@ pub struct Cue {
   // private fields
 }
 pub fn Cue::replace(Self) -> Unit raise ReplaceError
+pub fn Cue::samples(Self) -> ArrayView[@sound.Sample]
 pub fn Cue::score(Self) -> Score
 pub fn Cue::solo(Self, @mini.Solo, part? : (@identity.OccurrenceId, Int64)) -> Self?
 pub fn Cue::start(Self) -> Unit raise StartError
@@ -133,7 +139,7 @@ pub fn PlayState::to_repr(Self) -> @debug.Repr
 pub struct Player {
   // private fields
 }
-pub fn Player::Player(@dsp.DspContext, Sounds, catalog? : &@sound.CatalogReader) -> Self raise SetupError
+pub fn Player::Player(@dsp.DspContext, Sounds, catalog? : &@sound.CatalogReader, load_sample? : (@sound.Sample) -> Unit raise) -> Self raise SetupError
 pub fn Player::block_size(Self) -> Int32
 pub fn Player::bpm(Self) -> Double
 pub fn Player::catalog(Self) -> @sound.Catalog

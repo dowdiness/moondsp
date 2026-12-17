@@ -36,15 +36,12 @@ pub fn catalog(s : Score) -> @sound.Catalog {
 }
 
 ///|
-pub fn replace(
+pub fn replacement(
   playback : @scheduler.ExecutableScore,
-) -> Unit raise @scheduler.ReplaceError {
+) -> @scheduler.Replacement raise @scheduler.ReplaceError {
   let { base, next, } = @scheduler.comparison(@port.key, playback)
-  let edit : @read.ScoreMatch = @build.compare_scores(base, next)
-  match @scheduler.switch_score(playback, @port.Comparison(edit)) {
-    Accepted => ()
-    RestartRequired => raise @scheduler.ReplaceError::ArrangementChanged
-    EvaluationLimit => raise @scheduler.ReplaceError::EvaluationLimit
-    InvalidComparison => abort("local comparison lost its owner or base")
-  }
+  @scheduler.replacement(
+    playback,
+    @port.Comparison(@build.compare_scores(base, next)),
+  )
 }
