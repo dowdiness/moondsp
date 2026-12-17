@@ -695,6 +695,10 @@ The current repository already implements:
 - runtime processing fails closed to silence if the caller requests a frame count
   larger than the graph was compiled for; a graph compiled at block size 0 holds and
   renders no samples
+- `PatchRuntime::has_finished()` requires idle envelopes and a full
+  configured block of consecutive frames within 0.0001 of silence on
+  both channels. Short reads accumulate toward this interval. Zero
+  padding after a short read contributes no frames.
 - `PatchRuntime::reset()` restores compile-time node
   parameters, clears compiled buffers, and resets stateful DSP primitives so a
   preallocated voice runtime can be reused for a fresh voice without

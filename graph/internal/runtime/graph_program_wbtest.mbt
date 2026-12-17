@@ -76,7 +76,7 @@ test "a graph compiled at block size 0 holds and renders no samples" {
     assert_true(graph.compiled_buffer_capacity() == 0)
     graph.process()
     assert_true(graph.left().length() == 0)
-    assert_true(graph.rendered == 0)
+    assert_false(graph.is_voice_finished())
   }
 }
 

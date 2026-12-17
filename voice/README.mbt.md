@@ -98,6 +98,10 @@ on native. `note_off` starts the envelope release. `silence_voice` immediately r
 a slot to `Idle`; `note_off_all` and `silence_all` apply those behaviors to the
 whole pool.
 
+A voice becomes available again when its envelopes are idle and both
+channels have stayed quiet for one full block at the configured size.
+Short reads count only the frames they actually render.
+
 ## Voice stealing and handles
 
 Allocation follows three priorities:

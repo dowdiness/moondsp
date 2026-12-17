@@ -76,17 +76,18 @@ fn finished_patch(
 }
 
 ///|
-/// Blocks of 64 samples, the second at level 0.8, then a block of 1 to 63
-/// samples: after each, `has_finished` holds iff every envelope is idle
-/// and every sample the block rendered is within 1e-4 of zero.
+/// Mix full and partial reads, with an audible block in between.
+/// Check against a sample-wise count of the quiet frames.
 fn voice_finishes_when_idle_and_quiet(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=64)
-  let lengths = [64, 64, 1 + gen.next(63)]
+  let cut = 1 + gen.next(63)
+  let lengths = [64, 64, cut, 64 - cut, 1 + gen.next(63)]
   let gates = Array::makei(2, _ => finished_gate(gen, lengths.length()))
   let patch = finished_patch(gen, gates)
   let dsp = @graph.PatchRuntime(patch, ctx)
   let quiet = [0.0, 0.00005, -0.00005, 0.0001, -0.0001, 0.0002, -0.0002, 0.8]
+  let mut quiet_frames = 0
   for block, length in lengths {
     let level = if block == 1 { 0.8 } else { quiet[gen.next(quiet.length())] }
     guard dsp.set(Ctl::Param("level", Value), level) is Applied else {
@@ -108,19 +109,47 @@ fn voice_finishes_when_idle_and_quiet(seed : Int32) -> Bool raise {
     }
     ignore(dsp.process_frames(length))
     let out = dsp.output().left()
-    let silent = Array::makei(length, i => out[i])
-      .iter()
-      .all(sample => sample.abs() <= 0.0001)
+    for i in 0..<length {
+      quiet_frames = if out[i].abs() <= 0.0001 { quiet_frames + 1 } else { 0 }
+    }
     let idle = gates.iter().all(gate => gate.idle_after(block))
-    guard dsp.has_finished() == (idle && silent) else { return false }
+    guard dsp.has_finished() == (idle && quiet_frames >= ctx.block_size()) else {
+      return false
+    }
   }
   true
 }
 
 ///|
-test "prop: a voice is finished iff its envelopes are idle and its last block is silent" {
+test "prop: a voice needs idle envelopes and a full block of consecutive silence" {
   @qc.quick_check_fn(
     seed => voice_finishes_when_idle_and_quiet(seed) catch { _ => false },
     max_success=500,
   )
+}
+
+///|
+test "silence covers both channels, excludes padding, and starts over on reset" {
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
+  let level = Ctl::Param("level", Value)
+  let patch = @graph.Patch::build_stereo(p => {
+    p.param(level, default=0.0).pan(1.0)
+  })
+  let voice = @graph.PatchRuntime(patch, ctx)
+  assert_true(voice.process_frames(15))
+  assert_false(voice.has_finished())
+  assert_true(voice.set(level, 0.5) is Applied)
+  assert_true(voice.process_frames(1))
+  assert_eq(voice.output().left()[0], 0.0)
+  assert_true(voice.output().right()[0] > 0.0)
+  assert_true(voice.set(level, 0.0) is Applied)
+  assert_true(voice.process_frames(15))
+  assert_false(voice.has_finished())
+  assert_true(voice.process_frames(1))
+  assert_true(voice.has_finished())
+  voice.reset()
+  assert_true(voice.process_frames(1))
+  assert_false(voice.has_finished())
+  assert_true(voice.process_frames(15))
+  assert_true(voice.has_finished())
 }
