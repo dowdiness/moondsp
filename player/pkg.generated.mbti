@@ -209,6 +209,7 @@ pub struct Sounds {
 pub fn Sounds::Sounds(drum~ : (@sound.Drum) -> VoicePatch raise VoicePatchError, instrument~ : (@sound.Instrument) -> VoicePatch raise VoicePatchError, sampler~ : () -> VoicePatch raise VoicePatchError) -> Self raise SoundsError
 pub fn Sounds::drum(Self, @sound.Drum) -> VoicePatch
 pub fn Sounds::instrument(Self, @sound.Instrument) -> VoicePatch
+pub fn Sounds::offline_renderer(Self, @dsp.DspContext, tempo? : @transport.Tempo, catalog? : @sound.Catalog, load_sample? : (@sound.Sample) -> Unit raise) -> @scheduler.OfflineRenderer raise SetupError
 pub fn Sounds::sampler(Self) -> VoicePatch
 
 pub struct VoicePatch {
@@ -223,6 +224,8 @@ pub fn VoicePatch::voices(Self) -> Int32
 pub using @scheduler {type FitError}
 
 pub using @scheduler {type Onset}
+
+pub using @scheduler {type SampleError}
 
 // Traits
 trait Source

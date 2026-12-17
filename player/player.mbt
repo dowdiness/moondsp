@@ -193,7 +193,7 @@ pub fn SetupError::message(self : SetupError) -> String {
 }
 
 ///|
-pub using @scheduler {type FitError, type Onset}
+pub using @scheduler {type FitError, type Onset, type SampleError}
 
 ///|
 #derive(Eq, Debug)

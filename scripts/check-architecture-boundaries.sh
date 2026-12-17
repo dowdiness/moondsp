@@ -176,7 +176,7 @@ check_manifest "internal/sample_assets/moon.pkg" '^(dowdiness/moondsp|dowdiness/
 check_manifest \
   "render/moon.pkg" \
   '^(dowdiness/moondsp|dowdiness/moondsp/player)$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(mini|player|sounds))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(mini|player|score|sounds|transport))$'
 check_manifest \
   "browser/moon.pkg" \
   '^(dowdiness/moondsp/(graph/browser|scheduler|sounds|browser/internal/playback_host))$' \

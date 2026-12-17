@@ -15,7 +15,20 @@ describes what the compiler proves and where a query can fail.
 
 ## Offline rendering
 
-Build an `OfflineRenderer(tempo~, ctx~, pools~, route~)` with a `VoicePools`.
+To work one block at a time, use the standard voices and their routing directly.
+
+```moonbit nocheck
+let renderer = @sounds.standard().offline_renderer(ctx)
+let output = ctx.make_stereo_buffer()
+renderer.play(@score.note(60.0) + @score.hit(Bd))
+let status = renderer.render(output=output.mut_view())
+```
+
+The block renderer uses the sample store supplied by `ctx`. Pass `catalog`
+for a custom sample layout and `load_sample` to install missing waveforms.
+The loader returns `Unit` after installation or raises an error. For custom
+voice routing, build an `OfflineRenderer(tempo~, ctx~, pools~, route~)` with
+`VoicePools`.
 Use the `PoolId` returned by `pools.add(pool)` to route each sound. The
 constructor raises `SetupError` for unsupported sample rates or block
 sizes. An optional `duck_trigger` must belong to those pools or construction
