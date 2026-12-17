@@ -1,104 +1,173 @@
 ///|
-pub struct Frames {
-  priv count : Int32
-}
-
-///|
-#derive(Debug)
-pub suberror FramesOutOfRange
-
-///|
-pub extend FramesOutOfRange with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-const MAX_FRAMES : Int64 = 1073741823L
-
-///|
-pub fn Frames::Frames(count : Int64) -> Frames raise FramesOutOfRange {
-  guard count >= 0L && count <= MAX_FRAMES else { raise FramesOutOfRange }
-  { count: count.to_int(), }
-}
-
-///|
-pub fn Frames::count(self : Frames) -> Int32 {
-  self.count
-}
-
-///|
 #derive(Eq, Debug)
-pub suberror RenderError {
+pub suberror CaptureError {
+  InvalidLength(Length)
   Faulted(@player.FaultReason)
+  RejectedNotes(Int32)
 }
 
 ///|
-pub fn RenderError::message(self : RenderError) -> String {
-  let Faulted(reason) = self
-  reason.message()
+pub fn CaptureError::message(self : CaptureError) -> String {
+  RenderError::from_capture(self).message()
 }
 
 ///|
-priv struct PcmRender {
-  player : @player.Player
-  samples : FixedArray[Float]
-  mut start : Int32
+/// An owned stereo recording. The samples outlive the player and its buffers.
+pub struct Audio {
+  priv rate : Int32
+  priv pcm : FixedArray[Float]
 }
 
 ///|
-fn PcmRender::PcmRender(
-  cue : @player.Cue,
-  frames : Frames,
-) -> PcmRender raise RenderError {
-  let player = cue.player
-  cue.start() catch {
-    StartFaulted(reason) => raise Faulted(reason)
+pub fn Audio::sample_rate(self : Audio) -> Int32 {
+  self.rate
+}
+
+///|
+pub fn Audio::frames(self : Audio) -> Int32 {
+  self.pcm.length() / 2
+}
+
+///|
+/// Read-only, interleaved stereo samples, left channel first.
+pub fn Audio::samples(self : Audio) -> ArrayView[Float] {
+  self.pcm[:]
+}
+
+///|
+/// Encode the recording as a stereo WAV, ready to write to a file.
+pub fn Audio::wav(
+  self : Audio,
+  format~ : @wav.WavSampleFormat = PcmI16,
+) -> Bytes raise @wav.WavError {
+  @wav.encode_from_float(
+    format~,
+    sample_rate=self.rate,
+    channels=2,
+    samples=self.samples(),
+  )
+}
+
+///|
+/// Only this builder writes to the array, before the completed audio escapes.
+priv struct Recorder {
+  audio : Audio
+  mut written : Int32
+  initial_rejections : Int32
+  cut : @cuts.Span
+}
+
+///|
+fn Recorder::Recorder(
+  rate : Int32,
+  cut : @cuts.Span,
+  initial_rejections : Int32,
+) -> Recorder {
+  {
+    audio: { rate, pcm: FixedArray::make(cut.frames * 2, 0.0), },
+    written: 0,
+    initial_rejections,
+    cut,
   }
-  { player, samples: FixedArray::make(frames.count * 2, 0.0), start: 0, }
 }
 
 ///|
-/// True exactly when a block was copied, including a partial final block.
-fn PcmRender::copy_next(self : PcmRender) -> Bool raise RenderError {
-  let { player, samples, start, } = self
-  let remaining = samples.length() / 2 - start
+/// A take succeeds only if every requested note was accepted. An earlier
+/// refusal belongs to its own take. Silence itself is valid music.
+fn Recorder::finish(
+  self : Recorder,
+  rejections : Int32,
+) -> Audio raise CaptureError {
+  let dropped = rejections - self.initial_rejections
+  guard dropped == 0 else { raise RejectedNotes(dropped) }
+  self.audio
+}
+
+///|
+fn Recorder::for_player(
+  player : @player.Player,
+  length : Length,
+) -> Recorder raise CaptureError {
+  let rate = player.sample_rate()
+  guard length.endpoint(rate) is Some(endpoint) &&
+    endpoint.measure(rate, player.tempo(), credit=@cuts.Cursor::excess(player))
+    is Some(cut) else {
+    raise InvalidLength(length)
+  }
+  // On a custom clock several cycle boundaries can share one sample.
+  // Such an interval is complete already, with no block to copy.
+  if cut.frames == 0 && endpoint is Cycle(_) {
+    @cuts.Cursor::commit(player, cut)
+  }
+  Recorder(rate.hz().to_int(), cut, player.rejected_notes())
+}
+
+///|
+fn Recorder::append(self : Recorder, block : @moondsp.StereoView) -> Unit {
+  let left = block.left()
+  let right = block.right()
+  let count = block.length()
+  for i in 0..<count {
+    self.audio.pcm[(self.written + i) * 2] = left[i]
+    self.audio.pcm[(self.written + i) * 2 + 1] = right[i]
+  }
+  self.written += count
+}
+
+///|
+fn Recorder::next_block(
+  self : Recorder,
+  player : @player.Player,
+) -> Bool raise CaptureError {
+  let remaining = self.cut.frames - self.written
   guard remaining > 0 else { return false }
-  if player.process() is Some(reason) {
+  if player.process(up_to=remaining) is Some(reason) {
     raise Faulted(reason)
   }
-  let out = player.output()
-  let left = out.left()
-  let right = out.right()
-  let count = @cmp.minimum(player.block_size(), remaining)
-  for i in 0..<count {
-    samples[(start + i) * 2] = left[i]
-    samples[(start + i) * 2 + 1] = right[i]
+  self.append(player.output())
+  // The transport has already consumed these samples, even if a host
+  // observing this final block aborts before the recording is returned.
+  if self.written == self.cut.frames {
+    @cuts.Cursor::commit(player, self.cut)
   }
-  self.start += count
   true
 }
 
 ///|
-pub fn render(
-  cue : @player.Cue,
-  frames : Frames,
-) -> ArrayView[Float] raise RenderError {
-  let pcm = PcmRender(cue, frames)
-  while pcm.copy_next() {
-    ()
-  }
-  pcm.samples[:]
+/// Capture from the current position at the player's current tempo. The last
+/// block ends exactly at the cut so consecutive captures are continuous.
+/// RejectedNotes counts refusals in this interval after consuming the take.
+/// Call a cue's start() first to record from the beginning.
+pub fn capture(
+  player : @player.Player,
+  length : Length,
+) -> Audio raise CaptureError {
+  Recorder::for_player(player, length).record(player)
 }
 
 ///|
-/// Call the host outside process() after each copied block. Keep the cue's
-/// player exclusive until this returns. A host error stops playback immediately.
-pub async fn render_with_blocks(
-  cue : @player.Cue,
-  frames : Frames,
+fn Recorder::record(
+  self : Recorder,
+  player : @player.Player,
+) -> Audio raise CaptureError {
+  while self.next_block(player) {
+    ()
+  }
+  self.finish(player.rejected_notes())
+}
+
+///|
+/// Capture from the current position, yielding to the host after each block
+/// copied, including a partial final block. Keep the player exclusive until
+/// this returns. A host error stops capture before processing another block.
+pub async fn capture_with_blocks(
+  player : @player.Player,
+  length : Length,
   after_block : async () -> Unit,
-) -> ArrayView[Float] {
-  let pcm = PcmRender(cue, frames)
-  while pcm.copy_next() {
+) -> Audio {
+  let recorder = Recorder::for_player(player, length)
+  while recorder.next_block(player) {
     after_block()
   }
-  pcm.samples[:]
+  recorder.finish(player.rejected_notes())
 }

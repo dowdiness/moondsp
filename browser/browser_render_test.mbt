@@ -27,10 +27,11 @@ fn browser_plays_offline_render(
     @sounds.standard(),
   )
   assert_true(player.set_gain(0.3))
-  let samples = @render.render(
-    player.compile(@mini.PlaybackInput::text(source)),
+  player.compile(source).start()
+  let samples = @render.capture(
+    player,
     @render.Frames((blocks * 128).to_int64()),
-  )
+  ).samples()
   assert_true(@browser.player_init(128))
   assert_true(@browser.player_set_gain(0.3))
   let memory = @build.arena_words(@build.HEADER_WORDS + @build.SLOT_WORDS)

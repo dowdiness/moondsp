@@ -22,7 +22,7 @@ fn player(
 
 ///|
 fn compile(player : @player.Player, source : String) -> @player.Cue raise {
-  player.compile(@mini.PlaybackInput::text(source))
+  player.compile(source)
 }
 
 ///|
@@ -69,14 +69,16 @@ async test "a block callback runs after each copy, never for an empty or termina
   let cue = compile(p, "s(\"bd\")")
   for (length, blocks) in [(0, 0), (1, 1), (BLOCK, 1), (BLOCK + 1, 2)] {
     let frames = @render.Frames(length.to_int64())
-    let expected = @render.render(cue, frames)
+    cue.start()
+    let expected = @render.capture(p, frames)
+    cue.start()
     let mut calls = 0
-    let pcm = @render.render_with_blocks(cue, frames, () => {
+    let pcm = @render.capture_with_blocks(p, frames, () => {
       calls += 1
-      assert_eq(p.sample_position(), (calls * BLOCK).to_double())
+      assert_eq(p.sample_position(), (calls * BLOCK).min(length).to_double())
     })
     assert_eq(calls, blocks)
-    assert_eq(pcm, expected)
+    assert_eq(pcm.samples(), expected.samples())
   }
 }
 
@@ -85,8 +87,9 @@ async test "a block callback runs after each copy, never for an empty or termina
 async test "a host failure stops the player before processing another block" {
   let p = player()
   let cue = compile(p, "s(\"bd\")")
+  cue.start()
   try
-    @render.render_with_blocks(cue, @render.Frames(512L), () => fail("stop"))
+    @render.capture_with_blocks(p, @render.Frames(512L), () => fail("stop"))
   catch {
     Failure::Failure(_) => ()
     error => raise error
@@ -111,10 +114,11 @@ test "prop: offline PCM retains the player's stereo Float samples through the la
       let rendering = player(block_size=size)
       let direct = player(block_size=size)
       let cue = compile(direct, source)
-      let samples = @render.render(
-        compile(rendering, source),
+      rendering.compile(source).start()
+      let samples = @render.capture(
+        rendering,
         @render.Frames(length.to_int64()),
-      )
+      ).samples()
       assert_eq(samples.length(), length * 2)
       cue.start()
       let performance = cue.player
@@ -153,10 +157,11 @@ test "a song's end sample, plus a tail, renders its releases and reverb" {
     fail("expected a song that ends")
   }
   let tail = RATE / 2
-  let samples = @render.render(
-    score,
+  score.start()
+  let samples = @render.capture(
+    rendering,
     @render.Frames(end_sample + tail.to_int64()),
-  )
+  ).samples()
   assert_true(rendering.state() is Ended)
   assert_eq(rendering.sample_position(), end_sample.to_double())
   let end_frame = end_sample.to_int()
@@ -165,15 +170,42 @@ test "a song's end sample, plus a tail, renders its releases and reverb" {
 
 ///|
 test "frames are a count that one array of stereo samples holds" {
+  let rendering = player()
   for count in [-1L, 1073741824L] {
     assert_true(
-      raised(() => ignore(@render.Frames(count)))
-      is Some(@render.FramesOutOfRange),
+      raised(() => ignore(@render.capture(rendering, Frames(count))))
+      is Some(@render.CaptureError::InvalidLength(_)),
     )
   }
-  let rendering = player()
   let score = compile(rendering, "note(\"60\")")
-  assert_eq(@render.render(score, @render.Frames(0L)).length(), 0)
+  score.start()
+  assert_eq(@render.capture(rendering, @render.Frames(0L)).frames(), 0)
+}
+
+///|
+test "capture continues from the next frame and owns its samples" {
+  let p = player()
+  p.compile("note(\"C4 E4\").pan(saw)").start()
+  let first = @render.capture(p, @render.Frames(127L))
+  let rest = @render.capture(p, @render.Frames(130L))
+  assert_eq(p.sample_position(), 257.0)
+  assert_eq(rest.frames(), 130)
+  assert_eq(rest.sample_rate(), RATE)
+  p.compile("s(\"bd\")").start()
+  assert_eq(p.process(), None)
+  let control = player()
+  control.compile("note(\"C4 E4\").pan(saw)").start()
+  let whole = @render.capture(control, @render.Frames(257L))
+  assert_eq(whole.samples()[:254], first.samples())
+  assert_eq(whole.samples()[254:], rest.samples())
+  let wav = @wav.decode(whole.wav())
+  assert_eq(wav.channels(), 2)
+  assert_eq(wav.sample_rate(), RATE)
+  assert_eq(wav.frame_count(), 257)
+  assert_true(wav.source_format() is PcmI16)
+  let wide = @wav.decode(whole.wav(format=PcmI24))
+  assert_true(wide.source_format() is PcmI24)
+  assert_eq(wide.frame_count(), 257)
 }
 
 ///|
@@ -185,8 +217,9 @@ test "prop: cue renders only on its own player" {
       let b = player(block_size=size + 1)
       let cue = compile(a, "note(\"60\")")
       ignore(compile(b, "note(\"64\")"))
-      ignore(@render.render(cue, @render.Frames(1L)))
-      assert_eq(a.sample_position(), size.to_double())
+      cue.start()
+      ignore(@render.capture(cue.player, @render.Frames(1L)))
+      assert_eq(a.sample_position(), 1.0)
       assert_true(b.state() is Empty)
       assert_eq(b.sample_position(), 0.0)
       true

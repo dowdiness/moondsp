@@ -175,8 +175,8 @@ check_manifest "sounds/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(interna
 check_manifest "internal/sample_assets/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(codec/(flac|wav)|mini|score/sound|sounds))$'
 check_manifest \
   "render/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/player)$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(mini|player|score|sounds|transport))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(codec/wav|internal/(cuts|master|recordings|sample_assets|sample_bank)|mini|player|scheduler|score/sound|sounds|time|transport))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(mini|pattern|player|scheduler|score(/sound)?|song|sounds|time|transport))$'
 check_manifest \
   "browser/moon.pkg" \
   '^(dowdiness/moondsp/(graph/browser|scheduler|sounds|browser/internal/playback_host))$' \

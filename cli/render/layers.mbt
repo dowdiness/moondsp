@@ -33,7 +33,7 @@ fn has_signal(
   let skipped = cue.start_skipping_leading_silence(
     max_skip_frames=window.start.reinterpret_as_uint(),
   ) catch {
-    StartFaulted(reason) => raise Unplayable(reason)
+    error => raise RenderFailure::Start(error)
   }
   let size = performance.block_size()
   for block = skipped.to_int(); block < window.end; block = block + size {

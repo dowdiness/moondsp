@@ -1056,6 +1056,9 @@ Current semantics:
   or dispatch. A final carry can outlive Ended. The next advancing block
   drains it once unless replay, reset, fault or Restart cleared it first.
   `rejected_note_count()` counts notes refused at dispatch since reset.
+  `Player::rejected_notes()` retains that total through Ended. Each offline
+  recording checks the increase over its own interval. A nonzero increase
+  produces `RejectedNotes(count)` even if other voices sounded.
 - Sourced snapshot queries retain native pattern and song provenance through
   voice dispatch without converting records through a second wrapper array.
   Pattern and song selectors are separate types: `PatternVoiceScope` selects a

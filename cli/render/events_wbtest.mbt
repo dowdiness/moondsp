@@ -71,6 +71,28 @@ async test "stream only frames copied from the last block" {
 
 ///|
 #cfg(target="native")
+async test "a rejected note fails rendering with or without an event stream" {
+  let source = "song(section(\"a\",1,stack(s(\"bd\"),note(\"60\").lpf(30000))),part(\"one\",\"a\"))"
+  let bank = factory_sources()
+  for stream in [false, true] {
+    let tail = Tail(0.0)
+    try {
+      if stream {
+        render(source, name => bank.get(name), tail~, on_onset_json=_ => ())
+      } else {
+        render(source, name => bank.get(name), tail~)
+      }
+    } catch {
+      RenderFailure::Recording(RejectedNotes(1)) => ()
+      error => raise error
+    } noraise {
+      _ => fail("exported a song with a missing note")
+    }
+  }
+}
+
+///|
+#cfg(target="native")
 async test "a writer error stops emission and propagates unchanged" {
   let source = "bpm(480); s(\"bd*4\")"
   let bank = factory_sources()

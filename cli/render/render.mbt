@@ -66,7 +66,9 @@ pub(all) suberror RenderFailure {
   UnusableSample(@sound.Sample, @sounds.SampleRefused)
   InvalidRecording(@sound.Sample, String)
   UnloadableBank(@sounds.SampleRefused)
+  Start(@player.StartError)
   Unplayable(@player.FaultReason)
+  Recording(@offline.CaptureError)
   UncuedSolo(String)
   TooLong
   TooManyOnsets(Int32)
@@ -90,7 +92,9 @@ pub impl Show for RenderFailure with fn to_string(self) {
     UnusableSample(sample, error) =>
       "cannot use sample '\{sample.name()}': \{error}"
     UnloadableBank(error) => "cannot load the samples: \{error}"
+    Start(error) => error.message()
     Unplayable(error) => error.message()
+    Recording(error) => error.message()
     UncuedSolo(name) => "solo '\{name}' is outside the compiled score"
     TooLong => "the render is longer than one array of samples holds"
     TooManyOnsets(limit) => "event export exceeds \{limit} onsets in one block"
@@ -140,15 +144,18 @@ pub async fn render(
       let block = OnsetBlock()
       let counts = job.observe(Some(block))
       defer job.player.observe_onsets(None)
-      let samples = @offline.render_with_blocks(job.cue, job.spec.frames, () => {
-        if block.used > 0 {
-          block.drain(counts.total, emit)
-        }
-      }) catch {
-        @offline.Faulted(reason) => raise Unplayable(reason)
+      job.cue.start() catch {
+        error => raise RenderFailure::Start(error)
+      }
+      let audio = @offline.capture_with_blocks(
+        job.player,
+        Frames(job.spec.frames),
+        () => if block.used > 0 { block.drain(counts.total, emit) },
+      ) catch {
+        @offline.CaptureError::_ as error => raise Recording(error)
         error => raise error
       }
-      (samples, counts)
+      (audio.samples(), counts)
     }
   }
   job.finish(samples, counts)
@@ -287,7 +294,7 @@ fn OfflineRender::observe(
   events : OnsetBlock?,
 ) -> OnsetCounts {
   let parts = self.spec.first_pass
-  let limit = self.spec.frames.count().to_int64()
+  let limit = self.spec.frames
   let n = parts.length()
   let counts : OnsetCounts = { total: 0, sections: FixedArray::make(n, 0), }
   self.player.observe_onsets(
@@ -315,8 +322,11 @@ fn OfflineRender::play(
 ) -> (ArrayView[Float], OnsetCounts) raise RenderFailure {
   let counts = self.observe(None)
   defer self.player.observe_onsets(None)
-  let samples = @offline.render(cue, self.spec.frames) catch {
-    Faulted(reason) => raise Unplayable(reason)
+  cue.start() catch {
+    error => raise RenderFailure::Start(error)
   }
-  (samples, counts)
+  let audio = @offline.capture(cue.player, Frames(self.spec.frames)) catch {
+    error => raise Recording(error)
+  }
+  (audio.samples(), counts)
 }

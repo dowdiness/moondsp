@@ -1,4 +1,32 @@
 ///|
+test "rendering a separate cut leaves the live performance sample-exact" {
+  let live = player()
+  let control = player()
+  for p in [live, control] {
+    p.compile("note(\"C4\").room(0.6)").start()
+    for _ in 0..<5 {
+      assert_eq(p.process(), None)
+    }
+    p.compile("note(\"D4\")").replace()
+  }
+  let before = live.sample_position()
+  let audio = @render.mini(
+    "note(\"C4 E4 G4\")",
+    sample_rate=44100,
+    length=Frames(257L),
+  )
+  assert_eq(audio.sample_rate(), 44100)
+  assert_eq(audio.frames(), 257)
+  assert_true(audio.samples().any(s => s != 0.0))
+  assert_eq(live.sample_position(), before)
+  assert_true(live.state() is Playing)
+  assert_eq(live.process(), None)
+  assert_eq(control.process(), None)
+  assert_eq(live.output().left(), control.output().left())
+  assert_eq(live.output().right(), control.output().right())
+}
+
+///|
 test "a missing sample leaves the offline block and its pending edit available to retry" {
   let rate = @moondsp.SampleRate(48000)
   let store = @moondsp.SampleStore(
