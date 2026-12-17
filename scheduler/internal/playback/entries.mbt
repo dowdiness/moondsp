@@ -116,11 +116,9 @@ fn[O] loop_entries(
 
 ///|
 fn[O] occurrence_entries(
-  song : @song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]],
+  entries : Array[@song.SongEntry[O]],
 ) -> Array[OccurrenceEntry] {
-  song
-  .entries()
-  .map(entry => {
+  entries.map(entry => {
     span: @pattern.TimeSpan(entry.start(), entry.end_()),
     content: entry.content().for_renderer(),
     origin: entry.origin(),

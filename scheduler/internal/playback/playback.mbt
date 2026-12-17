@@ -79,6 +79,7 @@ priv enum Arrangement {
 
 ///|
 priv struct SongMaterial {
+  bpm : Double?
   occurrences : Array[OccurrenceSpan]
   ending : SongEnding
   entries : Array[OccurrenceEntry]
@@ -106,14 +107,16 @@ pub fn[O] PlaybackSnapshot::pattern(
 }
 
 ///|
-/// A song that ends after its last occurrence, or repeats without resetting
-/// the transport when `repeat` is true.
-pub fn[O] PlaybackSnapshot::song(
-  song : @song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]],
+/// A song that plays through the end of the arrangement, including silent
+/// gaps, or repeats without resetting the transport when `repeat` is true.
+pub fn[C, O] PlaybackSnapshot::song(
+  song : @song.Song[C],
+  from~ : (C) -> @pattern.PatternSnapshot[@score.ScoreEvent, O],
   repeat~ : Bool = false,
 ) -> PlaybackSnapshot {
   {
     arrangement: Song({
+      bpm: song.bpm(),
       occurrences: song
       .occurrences()
       .map(occurrence => {
@@ -126,7 +129,7 @@ pub fn[O] PlaybackSnapshot::song(
       } else {
         Ends(song.duration())
       },
-      entries: occurrence_entries(song),
+      entries: occurrence_entries(song.entries_from(from)),
     }),
   }
 }
@@ -138,11 +141,30 @@ pub fn PlaybackSnapshot::is_song(self : PlaybackSnapshot) -> Bool {
 }
 
 ///|
+pub fn PlaybackSnapshot::bpm(self : PlaybackSnapshot) -> Double? {
+  match self.arrangement {
+    Loops(_) => None
+    Song(song) => song.bpm
+  }
+}
+
+///|
 /// How long one repetition lasts, for a song that repeats.
 pub fn PlaybackSnapshot::period(self : PlaybackSnapshot) -> @time.Rational? {
   match self.arrangement {
     Song({ ending: Repeats(period), .. }) => Some(period)
     _ => None
+  }
+}
+
+///|
+/// The arrangement sets the length of a pass, independently of its ending.
+pub fn PlaybackSnapshot::song_duration(
+  self : PlaybackSnapshot,
+) -> @time.Rational? {
+  match self.arrangement {
+    Loops(_) => None
+    Song({ ending: Repeats(length) | Ends(length), .. }) => Some(length)
   }
 }
 

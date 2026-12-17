@@ -74,6 +74,22 @@ fn valid_id_code(code : Int32) -> Bool {
 }
 
 ///|
+/// Encode a name as part of a stable id. Escape the delimiter too, so
+/// literal ".e9." and "é" remain distinct. Encoding uses UTF-16 code units.
+pub fn encode_name(name : String) -> String {
+  let encoded = StringBuilder()
+  for index in 0..<name.length() {
+    let code = name[index].to_int()
+    if code.to_char() is Some(ch) && valid_id_code(code) && ch != '.' {
+      encoded.write_char(ch)
+    } else {
+      encoded <+ ".\{code.to_string(radix=16)}."
+    }
+  }
+  encoded.to_string()
+}
+
+///|
 fn validate_id_value(value : String) -> String raise StableIdError {
   guard !value.is_empty() else { raise EmptyId }
   for index in 0..<value.length() {
@@ -108,6 +124,13 @@ pub fn SectionId::from_string(value : String) -> SectionId raise StableIdError {
 }
 
 ///|
+/// A section is identified by its full, nonempty name in either notation.
+pub fn SectionId::from_name(name : String) -> SectionId raise StableIdError {
+  guard !name.is_empty() else { raise EmptyId }
+  SectionId("section:" + encode_name(name))
+}
+
+///|
 pub fn SectionId::value(self : SectionId) -> String {
   self.0
 }
@@ -115,6 +138,12 @@ pub fn SectionId::value(self : SectionId) -> String {
 ///|
 #derive(Eq, Debug)
 pub struct SectionLayerId(String)
+
+///|
+/// The implicit layer of a section written as one expression.
+pub fn SectionLayerId::main() -> SectionLayerId {
+  SectionLayerId("main")
+}
 
 ///|
 pub fn SectionLayerId::from_string(

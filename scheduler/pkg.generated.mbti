@@ -41,6 +41,7 @@ pub fn switch_score(ExecutableScore, @port.Comparison) -> @port.Decision
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror FitError {
+  InvalidTempo(Double)
   InvalidLoopPeriod
   RepeatShorterThanBlock
   SongEndOutOfRange
@@ -188,10 +189,12 @@ pub struct PlaybackSnapshot {
   // private fields
 }
 pub fn[M : Playable] PlaybackSnapshot::PlaybackSnapshot(M) -> Self raise FitError
+pub fn PlaybackSnapshot::bpm(Self) -> Double?
 pub fn PlaybackSnapshot::finite_end(Self) -> @time.Rational?
 pub fn PlaybackSnapshot::is_song(Self) -> Bool
 pub fn PlaybackSnapshot::material_count(Self) -> Int32
 pub fn PlaybackSnapshot::query(Self, @pattern.TimeSpan) -> Array[@pattern.Event[@score.ScoreEvent]] raise @pattern.QueryError
+pub fn PlaybackSnapshot::song_duration(Self) -> @time.Rational?
 pub impl Playable for PlaybackSnapshot
 
 pub struct PoolId {
@@ -252,5 +255,10 @@ pub fn VoicePools::add(Self, @voice.VoicePool[@control.Control]) -> PoolId
 // Traits
 trait Playable
 pub impl[O] Playable for @pattern.PatternSnapshot[@score.ScoreEvent, O]
-pub impl[O] Playable for @song.RepeatingSong[@pattern.PatternSnapshot[@score.ScoreEvent, O]]
-pub impl[O] Playable for @song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]]
+pub impl Playable for @score.Pattern
+pub impl[C : SongContent] Playable for @song.RepeatingSong[C]
+pub impl[C : SongContent] Playable for @song.Song[C]
+
+trait SongContent
+pub impl[O] SongContent for @pattern.PatternSnapshot[@score.ScoreEvent, O]
+pub impl SongContent for @score.Pattern

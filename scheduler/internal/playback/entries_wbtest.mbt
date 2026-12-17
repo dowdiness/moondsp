@@ -177,7 +177,7 @@ fn finite_occurrence_score(
       ),
     )
   }
-  PlaybackSnapshot::song(playback_song(parts), repeat~)
+  PlaybackSnapshot::song(from=p => p, playback_song(parts), repeat~)
 }
 
 ///|
@@ -421,6 +421,7 @@ fn moving_song(start : Int32, period : Int32) -> PlaybackSnapshot raise {
     material_snapshot("moving", 60, period),
   )
   PlaybackSnapshot::song(
+    from=p => p,
     playback_song([
       @song.SongPart::at(
         id=@identity.OccurrenceId::from_string("moving-occurrence"),
@@ -499,7 +500,7 @@ test "tracked events use the playback clock and keep their source frame on every
       section~,
     ),
   ])
-  let snapshot = PlaybackSnapshot::song(song, repeat=true)
+  let snapshot = PlaybackSnapshot::song(from=p => p, song, repeat=true)
   let run = snapshot.started(zero)
   let lap = @time.Rational::from_int(2)
   let events = run.query(@pattern.TimeSpan(lap, @time.Rational::from_int(4)))
@@ -556,6 +557,7 @@ test "repetition number and repetition end overflow both fail the entire query" 
     ],
   )
   let repeating_half = PlaybackSnapshot::song(
+    from=p => p,
     playback_song([
       @song.SongPart::at(
         id=@identity.OccurrenceId::from_string("occ"),
@@ -577,6 +579,7 @@ test "repetition number and repetition end overflow both fail the entire query" 
     material_snapshot("ten", 60, 10),
   )
   let repeating_ten = PlaybackSnapshot::song(
+    from=p => p,
     playback_song([
       @song.SongPart::at(
         id=@identity.OccurrenceId::from_string("occ10"),

@@ -86,6 +86,7 @@ fn PatternScheduler::retime(
 /// Why music cannot play on this scheduler.
 #derive(Eq, Debug)
 pub(all) suberror FitError {
+  InvalidTempo(Double)
   /// A pattern entry has no known period or exceeds `@pattern.MAX_PERIOD` cycles.
   InvalidLoopPeriod
   /// A repeating song's repetition is shorter than one audio block.
@@ -104,6 +105,7 @@ pub extend FitError with @moonbitlang/core/debug.Debug::{to_repr}
 ///|
 pub fn FitError::message(self : FitError) -> String {
   match self {
+    InvalidTempo(bpm) => "unsupported tempo: \{bpm} BPM"
     InvalidLoopPeriod =>
       "each pattern entry needs a known period of at most \{@pattern.MAX_PERIOD} cycles"
     RepeatShorterThanBlock => "repeated song must span at least one audio block"

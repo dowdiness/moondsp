@@ -186,7 +186,7 @@ fn Parser::parse_song_body(
     let gaps = song.gap_spans()
     for index, gap in gaps {
       let name = "\{fill.prefix}:\{index}"
-      let identity = identity_text(name)
+      let identity = @identity.encode_name(name)
       if taken.get(identity) is Some(existing) {
         raise Mistake(
           fill.at,
@@ -319,8 +319,11 @@ fn Parser::parse_song_section(
     item_start,
     "section '\{name}' requires a positive length",
   )
-  let section = @song.Section(id=song_section_id(name), length_cycles~, layers=[
-    @song.SectionLayer(id=main_layer(), content=syntax),
+  let id = @identity.SectionId::from_name(name) catch {
+    _ => raise Mistake(item_start, "empty section name")
+  }
+  let section = @song.Section(id~, length_cycles~, layers=[
+    @song.SectionLayer(id=@identity.SectionLayerId::main(), content=syntax),
   ]) catch {
     NonPositiveLength => raise length_error
     _ => raise compile_error
@@ -474,7 +477,7 @@ fn occurrence_id(identity : String) -> @identity.OccurrenceId {
 ///|
 /// The identity a part declares: its `part_id`, otherwise its name.
 fn SongPartSpec::identity(self : SongPartSpec) -> String {
-  identity_text(self.id.unwrap_or(self.name))
+  @identity.encode_name(self.id.unwrap_or(self.name))
 }
 
 ///|
@@ -549,8 +552,10 @@ fn[C] SongPartSpec::to_part(
 fn[C] song_of(
   parts : Array[@song.SongPart[C]],
   at~ : Int32,
+  bpm? : Double,
 ) -> @song.Song[C] raise SourceProblem {
-  @song.Song(parts~) catch {
+  @song.Song(parts~, bpm?) catch {
+    InvalidBpm => raise Mistake(at, "bpm() requires a positive finite number")
     EmptySong => raise Mistake(at, "song() requires at least one part")
     DuplicateOccurrence(id) =>
       raise Internal("song part '\{id}' was not checked for repeats")
@@ -581,37 +586,4 @@ fn[C] resized_section(
   ) catch {
     _ => raise Internal("fill of section '\{section.id().value()}'")
   }
-}
-
-///|
-/// The one layer of a Mini section.
-fn main_layer() -> @identity.SectionLayerId {
-  @identity.SectionLayerId::from_string("main") catch {
-    _ => abort("valid layer id")
-  }
-}
-
-///|
-/// A section's identity is its name.
-fn song_section_id(name : String) -> @identity.SectionId {
-  @identity.SectionId::from_string("section:" + identity_text(name)) catch {
-    _ => abort("encoded section names are valid identities")
-  }
-}
-
-///|
-/// `name` in the identity alphabet: code units outside it, and `.` itself,
-/// are written as unpadded lowercase hex between dots (`.e9.`), so distinct names stay distinct and a name
-/// already in the alphabet without `.` is unchanged.
-fn identity_text(name : String) -> String {
-  let encoded = StringBuilder()
-  for index in 0..<name.length() {
-    let code = name[index].to_int()
-    match code.to_char() {
-      Some(ch) if ch is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | '_' | '-' | ':') =>
-        encoded.write_char(ch)
-      _ => encoded <+ ".\{code.to_string(radix=16)}."
-    }
-  }
-  encoded.to_string()
 }

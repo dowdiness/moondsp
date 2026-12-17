@@ -36,6 +36,7 @@ fn finite_test_song(
     material_snapshot("a", note, 3),
   )
   PlaybackSnapshot::song(
+    from=p => p,
     playback_song([
       @song.SongPart::at(
         id=@identity.OccurrenceId::from_string("once"),

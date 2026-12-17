@@ -66,6 +66,26 @@ fn[M : Playable] OfflineRenderer::checked_snapshot(
 }
 
 ///|
+/// A caller can conduct a song at a different tempo. Music with no tempo
+/// marking continues at the current tempo.
+fn[M : Playable] OfflineRenderer::performance(
+  self : OfflineRenderer,
+  music : M,
+  requested : @transport.Tempo?,
+) -> (PlaybackSnapshot, @transport.Tempo) raise FitError {
+  let snapshot = PlaybackSnapshot(music)
+  let tempo = match (requested, snapshot.bpm()) {
+    (Some(tempo), _) => tempo
+    (None, Some(bpm)) =>
+      @transport.Tempo(bpm) catch {
+        _ => raise InvalidTempo(bpm)
+      }
+    (None, None) => self.tempo()
+  }
+  (self.checked_snapshot(snapshot, tempo), tempo)
+}
+
+///|
 pub fn OfflineRenderer::set_tempo(
   self : OfflineRenderer,
   tempo : @transport.Tempo,
@@ -85,8 +105,7 @@ pub fn[M : Playable] OfflineRenderer::play(
   music : M,
   tempo? : @transport.Tempo,
 ) -> Unit raise FitError {
-  let tempo = tempo.unwrap_or(self.tempo())
-  let snapshot = self.checked_snapshot(music, tempo)
+  let (snapshot, tempo) = self.performance(music, tempo)
   self.reset_transport()
   self.clock.set_tempo(tempo)
   self.playback_state.accept(snapshot.raw, self.clock.position())
@@ -106,8 +125,7 @@ pub fn[M : Playable] OfflineRenderer::replace(
   music : M,
   tempo? : @transport.Tempo,
 ) -> Unit raise OfflineEditError {
-  let tempo = tempo.unwrap_or(self.tempo())
-  let snapshot = self.checked_snapshot(music, tempo) catch {
+  let (snapshot, tempo) = self.performance(music, tempo) catch {
     e => raise Unfit(e)
   }
   guard self.playback_state.continues_as(snapshot.raw) else {
