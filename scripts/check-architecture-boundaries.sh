@@ -204,12 +204,12 @@ check_manifest "scripts/float_study/sapling_stub/dsp/moon.pkg" '^$'
 check_manifest "scripts/float_study/sapling_stub/strike_voice/moon.pkg" '^$'
 check_manifest "scripts/player_allocations/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|mini|pattern|player|score|sounds))$'
 check_manifest "cmd/main/moon.pkg" '^(dowdiness/moondsp/cli)$'
-check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/(cli/(bank|check|render|render/limits)|internal/sample_assets|score/sound|sounds))$'
-check_manifest "cli/bank/moon.pkg" '^$'
+check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/(cli/(check|render|render/limits)|internal/(recordings|sample_assets)|score/sound|sounds))$'
+check_manifest "internal/recordings/moon.pkg" '^$'
 check_manifest \
   "cli/render/moon.pkg" \
   '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(check|render/(internal/plan|limits))|codec/(flac|wav)|identity|internal/sample_(assets|bank)|mini|player|render|score/sound|sounds|time|transport))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(bank|check|render/(internal/plan|limits))|codec/(flac|wav)|identity|internal/sample_(assets|bank)|mini|player|render|score/sound|sounds|time|transport))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(internal/recordings|cli/(check|render/(internal/plan|limits))|codec/(flac|wav)|identity|internal/sample_(assets|bank)|mini|player|render|score/sound|sounds|time|transport))$'
 check_manifest "cli/render/limits/moon.pkg" '^(dowdiness/moondsp/transport)$'
 check_manifest "cli/render/internal/plan/moon.pkg" '^(dowdiness/moondsp/(cli/render/limits|mini|pattern|render|time|transport))$'
 check_manifest "cli/check/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(mini|player|scheduler|score/sound|sounds|transport))$'
@@ -269,7 +269,7 @@ while IFS= read -r manifest; do
   if manifest_imports "$manifest" | grep -E '^prod dowdiness/moondsp/internal/score_program/build$' >/dev/null; then
     violations+=("$manifest imports score_program/build on the playback side")
   fi
-  for codec in codec/wav codec/flac internal/sample_assets render; do
+  for codec in codec/wav codec/flac internal/recordings internal/sample_assets render; do
     # grep without -q reads all its input; with -q and pipefail, the SIGPIPE it
     # sends manifest_imports would hide a match that is not the last import.
     if manifest_imports "$manifest" | grep -x "prod dowdiness/moondsp/$codec" >/dev/null; then
