@@ -75,7 +75,7 @@ pub fn[A : WithControls, O] PlaybackEntry::pat(
 ) -> Pat[A] {
   self.entry.source
   .project_controls(self.buses)
-  .with_scope(Addressed(self.entry.key))
+  .with_scope(Addressed(self.entry.address()))
 }
 
 ///|

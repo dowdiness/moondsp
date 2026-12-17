@@ -135,7 +135,7 @@ for facade in build read; do
 done
 check_manifest "pattern/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity|internal/(clock_grid|degrade)|pitch|time))$'
 check_manifest "score/sound/moon.pkg" '^(dowdiness/moondsp/pitch)$'
-check_manifest "score/moon.pkg" '^(dowdiness/moondsp/(pattern|score/sound))$'
+check_manifest "score/moon.pkg" '^(dowdiness/moondsp/(pattern|score/sound|time))$'
 check_manifest \
   "song/moon.pkg" \
   '^(dowdiness/moondsp/(identity|pattern|score|time))$' \

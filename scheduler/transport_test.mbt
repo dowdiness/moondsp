@@ -338,12 +338,7 @@ test "a refused offline restart preserves tempo, transport and active notes" {
       @pattern.PatternDoc::atom(
         id=@identity.PatternNodeId::from_string(name),
         source_atom=@identity.SourceAtomId::SourceAtomId(epoch, note.to_int64()),
-        value=@score.note(note).query(
-            @pattern.TimeSpan(
-              @time.Rational::from_int(0),
-              @time.Rational::from_int(1),
-            ),
-          )[0].value,
+        value=@score.ScoreEvent(Note(@sound.Instrument::default(), pitch=note)),
       ).lower_tracked(),
     )
   }

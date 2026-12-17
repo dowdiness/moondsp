@@ -63,6 +63,12 @@ pub(all) suberror ChordParseError {
 pub impl Show for ChordParseError
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror InvalidControl {
+  InvalidControl(@control.Control, Double)
+}
+pub impl Show for InvalidControl
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror InvalidEuclidRhythm {
   NonPositivePulses(Int32)
   NonPositiveSteps(Int32)
@@ -310,6 +316,7 @@ pub fn PatternNodePath::to_repr(Self) -> @debug.Repr
 pub struct PatternSnapshot[A, O] {
   // private fields
 }
+pub fn[A : WithControls] PatternSnapshot::atom(A, content? : String) -> Self[A, Unit]
 pub fn[A] PatternSnapshot::control_traces(Self[A, EventOrigin], @identity.SourceAtomId) -> Array[ControlTrace]
 pub fn[A : WithControls, O] PatternSnapshot::entered(Self[A, O], @time.Rational) -> Self[A, O]
 pub fn[A, O] PatternSnapshot::entries(Self[A, O]) -> Array[PlaybackEntry[A, O]]
@@ -317,8 +324,13 @@ pub fn[A, O] PatternSnapshot::entry(Self[A, O], Int32) -> PlaybackEntry[A, O]?
 pub fn[A, O] PatternSnapshot::looping(Self[A, O]) -> LoopingPattern[A, O]?
 pub fn[A, O] PatternSnapshot::pat(Self[A, O]) -> Pat[A]
 pub fn[A : WithControls, O] PatternSnapshot::query(Self[A, O], TimeSpan) -> Array[SnapshotEvent[A, O]] raise QueryError
+pub fn[A : WithControls] PatternSnapshot::retime(Self[A, Unit], TimeTransform) -> Self[A, Unit]
 pub fn[A, O] PatternSnapshot::revision(Self[A, O]) -> @identity.Revision
 pub fn[A, O] PatternSnapshot::root(Self[A, O]) -> @identity.PatternNodeId
+pub fn[A : WithControls] PatternSnapshot::sequence(Array[Self[A, Unit]]) -> Self[A, Unit]
+pub fn[A : WithControls] PatternSnapshot::silence() -> Self[A, Unit]
+pub fn[A : WithControls] PatternSnapshot::stack(Array[Self[A, Unit]]) -> Self[A, Unit]
+pub fn[A : WithControls] PatternSnapshot::with_control(Self[A, Unit], @control.Control, Double) -> Self[A, Unit] raise InvalidControl
 pub fn[A] PatternSnapshot::without_origins(Self[A, EventOrigin]) -> Self[A, Unit]
 
 #derive(Eq, @debug.Debug)
