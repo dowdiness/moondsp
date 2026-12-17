@@ -8,6 +8,7 @@ These plans are self-contained execution guides for contributors who are new to 
 |---|---|---|---|---|---|
 | 001 | Add owned audio power lifecycle | P1 | L | — | DONE |
 | [002](002-browser-score-admission.md) | Move browser score admission off the audio thread | P1 | XL | [Arena model](../specs/score-arena/README.md) | DONE |
+| [003](003-transport-polymeter.md) | Play independent step loops on one clock | — | L | — | DONE |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with one-line rationale)
 

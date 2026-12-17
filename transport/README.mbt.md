@@ -11,6 +11,45 @@ samples at 48 kHz and 120 BPM. The hi-hat wraps every seven steps. At the
 start of bar two the kick is back on step zero and the hi-hat is on step
 two. Both return to zero together after 112 steps.
 
+```mbt check
+///|
+test "the hi-hat crosses the bar line" {
+  let clock = @transport.Clock::at_start(
+    @transport.Tempo(120.0),
+    @transport.SampleRate(48000.0),
+  )
+  let sixteenths = @transport.StepRate(steps=16)
+  let four_on_the_floor = [
+    for i in 0..<16 => if i % 4 == 0 { Some("kick") } else { None }
+  ]
+  let kick_steps = @transport.Steps(four_on_the_floor[:], sixteenths)
+  let hat_steps = @transport.Steps(
+    [Some("closed"), None, Some("closed"), None, Some("open"), None, None],
+    sixteenths,
+  )
+  let kick = @transport.Track(kick_steps, clock)
+  let hi_hat = @transport.Track(hat_steps, clock)
+  let band = [kick, hi_hat]
+  let beat = @transport.BlockFrames(24000)
+  let mut hits = 0
+  clock.start()
+  for _ in 0..<4 {
+    assert_eq(clock.begin_block(beat), Completed)
+    for track in band {
+      assert_eq(track.begin_block(), Ready)
+      while track.borrow_next_step() is Some(step) {
+        if step.payload is Some(_) {
+          hits += 1
+        }
+      }
+    }
+  }
+  assert_eq(hits, 11) // Four kicks and seven hi-hats.
+  assert_eq(kick.playhead.index(), 0)
+  assert_eq(hi_hat.playhead.index(), 2)
+}
+```
+
 Advance the shared clock once per block. Then open each track and drain
 its events before advancing the clock again. The
 [step-hits instrument](../examples/step_hits/step_hits.mbt) shows how to
@@ -44,6 +83,45 @@ Reserve enough space with `max_steps`. A written pattern starts with rests
 in the spare slots. Shortening the loop hides its tail. Extending the loop
 restores those slots, including any earlier edits.
 
+```mbt check
+///|
+test "the editor sees the change before the player" {
+  let sixteenths = @transport.StepRate(steps=16)
+  let triplets = @transport.StepRate(steps=12)
+  let notes = @transport.Steps(
+    [Some("kick"), None, Some("snare")],
+    sixteenths,
+    max_steps=16,
+  )
+  let display = @transport.LoopView(notes)
+  let player = @transport.Sequencer(
+    notes,
+    @transport.Tempo(120.0),
+    sample_rate=@transport.SampleRate(48000.0),
+  )
+  let track = player.track
+  let block = @transport.BlockFrames(12001)
+  player.start()
+  assert_eq(player.begin_block(block), Ready)
+  assert_eq(notes.set_loop_length(5), Accepted)
+  notes.set_step_rate(triplets)
+  notes[2] = Some("clap")
+  assert_eq(display.read().length(), 5)
+  assert_eq(track.playhead.length(), 3)
+  assert_eq(track.playhead.payload(), Some("snare"))
+  assert_true(track.next_onset() is Step(offset=0, payload=Some("kick"), ..))
+  assert_true(
+    track.next_onset() is Step(offset=12000, payload=Some("snare"), ..),
+  )
+  assert_true(track.next_onset() is End)
+  assert_eq(player.begin_block(block), Ready)
+  assert_eq(track.playhead.length(), 5)
+  assert_eq(track.playhead.step_rate(), triplets)
+  assert_true(track.next_onset() is Step(offset=3999, payload=Some("clap"), ..))
+  assert_true(track.next_onset() is End)
+}
+```
+
 - `Sequencer` drives one track with a private clock. It opens the clock
   and the track together. Read events from `player.track`.
 - `set_loop_length` returns `Accepted`, `TooShort` below one, or `TooLong`
@@ -61,6 +139,34 @@ restores those slots, including any earlier edits.
 Bind the fill once with `track.cue`. Calling `play()` selects a pattern for
 the next block. The last selection wins. Both patterns follow the clock
 even while silent, so returning to the main pattern preserves its timing.
+
+```mbt check
+///|
+test "a fill follows the beat already in progress" {
+  let rate = @transport.StepRate(steps=16)
+  let beat = @transport.Steps([Some("kick"), None, Some("snare")], rate)
+  let player = @transport.Sequencer(
+    beat,
+    @transport.Tempo(120.0),
+    sample_rate=@transport.SampleRate(48000.0),
+  )
+  let track = player.track
+  let fill = track.cue(@transport.Steps([Some("high"), Some("low")], rate))
+  let frames = @transport.BlockFrames(6000)
+  player.start()
+  assert_eq(player.begin_block(frames), Ready)
+  assert_true(track.next_step() is Step(index=0, payload=Some("kick"), ..))
+  assert_true(track.next_step() is End)
+  fill.play()
+  assert_eq(player.begin_block(frames), Ready)
+  assert_true(track.next_step() is Step(index=1, payload=Some("low"), ..))
+  assert_true(track.next_step() is End)
+  track.main.play()
+  assert_eq(player.begin_block(frames), Ready)
+  assert_true(track.next_step() is Step(index=2, payload=Some("snare"), ..))
+  assert_true(track.next_step() is End)
+}
+```
 
 ## Read events and observe the playhead
 
@@ -108,7 +214,8 @@ For a display, create a `LoopView` once. Its `read()` returns a read-only
 slice of the editable loop without allocating. The slice reflects slot
 edits and keeps its original length. Read it again after resizing.
 On WasmGC the optional display caches one slice per possible length.
-Playback alone needs no such cache.
+Playback alone needs no such cache. See the
+[measurements and audit scope](../docs/performance/2026-12-18-transport-polymeter.md).
 
 ## Migrate existing step sequencers
 

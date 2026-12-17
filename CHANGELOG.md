@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Play independent loops on one clock
+
+- [Polymeter](https://github.com/dowdiness/moondsp/issues/666) lets a
+  seven-step hi-hat and a sixteen-step kick play sixteenths together.
+  Use `Steps(pattern[:], StepRate(steps=16))` for the hi-hat or
+  `Steps::over(pattern[:], cycles=1)` to fit seven steps into a bar.
+- Reserve space with `max_steps` and edit the loop with `set_loop_length`
+  and `set_step_rate`. Each track takes its own edits at the next block.
+  Use `track.borrow_next_step()` in audio callbacks.
+- **Breaking changes** include replacing `StepCursor` with `Track`, reading
+  events through `sequencer.track`, and selecting patterns with reusable
+  cues. Loop setup raises `StepLayoutError`. Whole-cycle drum grids use
+  `@step_score.GridError` and expose their shape as read-only fields.
+  See the [migration guide](transport/README.mbt.md#migrate-existing-step-sequencers).
+
 ### Added
 
 - Add dependency-free leaf packages `euclid` (`EuclidMask`, `EuclidError`,

@@ -107,6 +107,7 @@ The audio engine is written in [MoonBit](https://www.moonbitlang.com/), featurin
 | Use an existing AudioContext or custom output routing | `PatchEngine` from `@moondsp/browser`; your app owns the context | [Caller-owned context example](packages/browser/README.md#2-caller-owned-context-example) |
 | Turn Mini or MoonBit music into stereo samples or WAV bytes | `@render.mini(text)` or `@render.music(music)` | [From a score to stereo audio](render/README.mbt.md) |
 | Play and edit a Mini score in a MoonBit host | `player.compile(text)`, `cue.start()`, `player.process()` | [Playing a score](player/README.mbt.md) |
+| Play loops of different lengths at one tempo | `@transport.Steps` and `Track` on a shared `Clock` | [Step sequencing on a shared clock](transport/README.mbt.md) |
 | Render a custom DSP graph in a MoonBit host | `PatchMixer` and a reusable `AudioBuffer` | [Checked MoonBit examples](engine/README.mbt.md#mount-and-play-a-patch) |
 | Build a complete keyboard synth | Shared instrument core with vanilla TypeScript or Svelte UI | [Basic synth example](examples/basic-synth/README.md) |
 | Write patterns and arrangements in the editor | Mini notation | [Live coding cookbook](docs/guides/live-coding-cookbook.md) |
