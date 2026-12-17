@@ -168,6 +168,7 @@ check_manifest "scheduler/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(cont
 # `identity` names the source atom of each signal value it reports.
 check_manifest "internal/master/moon.pkg" '^dowdiness/moondsp$'
 check_manifest "internal/cuts/moon.pkg" '^dowdiness/moondsp/(time|transport)$'
+check_manifest "internal/take/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(internal/cuts|player))$'
 check_manifest "player/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|internal/cuts|internal/master|internal/port|internal/score_program/session/local|mini|pattern|scheduler|score/sound|time|transport))$'
 # ADR-0045: sounds installs PCM. Only the offline asset adapter decodes recordings.
 check_manifest "internal/sample_bank/moon.pkg" '^$'
@@ -175,7 +176,7 @@ check_manifest "sounds/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(interna
 check_manifest "internal/sample_assets/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(codec/(flac|wav)|mini|score/sound|sounds))$'
 check_manifest \
   "render/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(codec/wav|internal/(cuts|master|recordings|sample_assets|sample_bank)|mini|player|scheduler|score/sound|sounds|time|transport))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(codec/wav|internal/(cuts|master|recordings|sample_assets|sample_bank|take)|mini|player|scheduler|score/sound|sounds|time|transport))$' \
   '^(dowdiness/moondsp|dowdiness/moondsp/(mini|pattern|player|scheduler|score(/sound)?|song|sounds|time|transport))$'
 check_manifest \
   "browser/moon.pkg" \
@@ -271,7 +272,7 @@ while IFS= read -r manifest; do
   if manifest_imports "$manifest" | grep -E '^prod dowdiness/moondsp/internal/score_program/build$' >/dev/null; then
     violations+=("$manifest imports score_program/build on the playback side")
   fi
-  for codec in codec/wav codec/flac internal/recordings internal/sample_assets render; do
+  for codec in codec/wav codec/flac internal/recordings internal/sample_assets internal/take render; do
     # grep without -q reads all its input; with -q and pipefail, the SIGPIPE it
     # sends manifest_imports would hide a match that is not the last import.
     if manifest_imports "$manifest" | grep -x "prod dowdiness/moondsp/$codec" >/dev/null; then
@@ -279,6 +280,14 @@ while IFS= read -r manifest; do
     fi
   done
 done < <(find dsp graph voice scheduler transport engine player sounds browser clap_engine clap_host clap_plugin -name moon.pkg)
+
+# ADR-0048. A public method that ends a score would let callers discard
+# pending attacks on a borrowed player. Only internal traits can do that.
+for api in render/pkg.generated.mbti player/pkg.generated.mbti scheduler/pkg.generated.mbti; do
+  while IFS= read -r line; do
+    violations+=("$api exposes an internal recording operation: $line")
+  done < <(grep -E '^pub (async )?fn .*(@(cuts|take)\.|(record_window(_with_blocks)?|finish_score)\()' "$api")
+done
 
 # Graph is not a secondary DSP facade. It may expose graph APIs whose signatures
 # mention @dsp types, but it must not publicly re-export DSP package types,

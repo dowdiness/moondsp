@@ -15,7 +15,7 @@ pub fn CaptureError::message(self : CaptureError) -> String {
 /// An owned stereo recording. The samples outlive the player and its buffers.
 pub struct Audio {
   priv rate : Int32
-  priv pcm : FixedArray[Float]
+  priv pcm : ArrayView[Float]
 }
 
 ///|
@@ -31,7 +31,7 @@ pub fn Audio::frames(self : Audio) -> Int32 {
 ///|
 /// Read-only, interleaved stereo samples, left channel first.
 pub fn Audio::samples(self : Audio) -> ArrayView[Float] {
-  self.pcm[:]
+  self.pcm
 }
 
 ///|
@@ -49,38 +49,11 @@ pub fn Audio::wav(
 }
 
 ///|
-/// Only this builder writes to the array, before the completed audio escapes.
-priv struct Recorder {
-  audio : Audio
-  mut written : Int32
-  initial_rejections : Int32
-  cut : @cuts.Span
-}
-
-///|
-fn Recorder::Recorder(
-  rate : Int32,
-  cut : @cuts.Span,
-  initial_rejections : Int32,
-) -> Recorder {
-  {
-    audio: { rate, pcm: FixedArray::make(cut.frames * 2, 0.0), },
-    written: 0,
-    initial_rejections,
-    cut,
+fn CaptureError::from_take(error : @take.TakeError) -> CaptureError {
+  match error {
+    Faulted(reason) => Faulted(reason)
+    RejectedNotes(n) => RejectedNotes(n)
   }
-}
-
-///|
-/// A take succeeds only if every requested note was accepted. An earlier
-/// refusal belongs to its own take. Silence itself is valid music.
-fn Recorder::finish(
-  self : Recorder,
-  rejections : Int32,
-) -> Audio raise CaptureError {
-  let dropped = rejections - self.initial_rejections
-  guard dropped == 0 else { raise RejectedNotes(dropped) }
-  self.audio
 }
 
 ///|
@@ -97,52 +70,6 @@ fn capture_interval(
 }
 
 ///|
-fn Recorder::for_player(
-  player : @player.Player,
-  length : Length,
-) -> Recorder raise CaptureError {
-  let rate = player.sample_rate()
-  let cut = capture_interval(player, length)
-  // On a custom clock several cycle boundaries can share one sample.
-  // Such an interval is complete already, with no block to copy.
-  if cut.frames == 0 {
-    @cuts.Cursor::commit(player, cut)
-  }
-  Recorder(rate.hz().to_int(), cut, player.rejected_notes())
-}
-
-///|
-fn Recorder::append(self : Recorder, block : @moondsp.StereoView) -> Unit {
-  let left = block.left()
-  let right = block.right()
-  let count = block.length()
-  for i in 0..<count {
-    self.audio.pcm[(self.written + i) * 2] = left[i]
-    self.audio.pcm[(self.written + i) * 2 + 1] = right[i]
-  }
-  self.written += count
-}
-
-///|
-fn Recorder::next_block(
-  self : Recorder,
-  player : @player.Player,
-) -> Bool raise CaptureError {
-  let remaining = self.cut.frames - self.written
-  guard remaining > 0 else { return false }
-  if player.process(up_to=remaining) is Some(reason) {
-    raise Faulted(reason)
-  }
-  self.append(player.output())
-  // The transport has already consumed these samples, even if a host
-  // observing this final block aborts before the recording is returned.
-  if self.written == self.cut.frames {
-    @cuts.Cursor::commit(player, self.cut)
-  }
-  true
-}
-
-///|
 /// Capture from the current position at the player's current tempo. The last
 /// block ends exactly at the cut so consecutive captures are continuous.
 /// RejectedNotes counts refusals in this interval after consuming the take.
@@ -151,18 +78,11 @@ pub fn capture(
   player : @player.Player,
   length : Length,
 ) -> Audio raise CaptureError {
-  Recorder::for_player(player, length).record(player)
-}
-
-///|
-fn Recorder::record(
-  self : Recorder,
-  player : @player.Player,
-) -> Audio raise CaptureError {
-  while self.next_block(player) {
-    ()
+  let cut = capture_interval(player, length)
+  let pcm = @take.record(player, Capture(cut)) catch {
+    error => raise CaptureError::from_take(error)
   }
-  self.finish(player.rejected_notes())
+  { rate: player.sample_rate().hz().to_int(), pcm, }
 }
 
 ///|
@@ -174,9 +94,10 @@ pub async fn capture_with_blocks(
   length : Length,
   after_block : async () -> Unit,
 ) -> Audio {
-  let recorder = Recorder::for_player(player, length)
-  while recorder.next_block(player) {
-    after_block()
+  let cut = capture_interval(player, length)
+  let pcm = @take.record_with_blocks(player, Capture(cut), after_block) catch {
+    @take.TakeError::_ as error => raise CaptureError::from_take(error)
+    error => raise error
   }
-  recorder.finish(player.rejected_notes())
+  { rate: player.sample_rate().hz().to_int(), pcm, }
 }

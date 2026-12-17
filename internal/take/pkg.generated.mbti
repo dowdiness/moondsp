@@ -1,0 +1,37 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/internal/take"
+
+import {
+  "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/internal/cuts",
+  "dowdiness/moondsp/player",
+}
+
+// Values
+pub fn record(@player.Player, Recording) -> ArrayView[Float] raise TakeError
+
+pub async fn record_with_blocks(@player.Player, Recording, async () -> Unit) -> ArrayView[Float]
+
+// Errors
+pub(all) suberror TakeError {
+  Faulted(@player.FaultReason)
+  RejectedNotes(Int32)
+}
+
+// Types and methods
+pub struct Recorder {
+  // private fields
+}
+pub fn Recorder::Recorder(@cuts.Window) -> Self
+pub fn Recorder::append(Self, @dsp.StereoView) -> Unit
+pub fn Recorder::finish(Self) -> ArrayView[Float]
+pub fn Recorder::written(Self) -> Int32
+
+pub(all) enum Recording {
+  Capture(@cuts.Span)
+  Export(@cuts.Window)
+}
+
+// Type aliases
+
+// Traits

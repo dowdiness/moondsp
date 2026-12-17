@@ -178,7 +178,8 @@ fn Request::record(
   span : @cuts.Span,
   mix? : @mini.ScoreInfo,
 ) -> Audio raise RenderError {
-  if span.frames == 0 {
+  let window = span.window()
+  guard window.frames > 0 else {
     return { rate: self.rate.hz().to_int(), pcm: [], }
   }
   let ctx = standard_context(self.rate)
@@ -194,14 +195,10 @@ fn Request::record(
   if mix is Some(score) {
     @player.apply_mix(bus, score, tempo)
   }
-  let recorder = Recorder(
-    self.rate.hz().to_int(),
-    span,
-    renderer.rejected_note_count(),
-  )
-  let frames = span.frames
-  while recorder.written < frames {
-    let size = (frames - recorder.written).min(ctx.block_size())
+  let recorder = @take.Recorder(window)
+  while true {
+    let size = window.next_block(renderer, recorder.written(), ctx.block_size())
+    guard size > 0 else { break }
     let status = renderer.render(
       output=bus.output.mut_view(end=size),
       reverb_send=bus.reverb_send.mut_view(end=size),
@@ -214,7 +211,7 @@ fn Request::record(
     ignore(bus.finish(@master.DEFAULT_GAIN, frames=size))
     recorder.append(bus.output_view.view(end=size))
   }
-  recorder.finish(renderer.rejected_note_count()) catch {
-    error => raise RenderError::from_capture(error)
-  }
+  let dropped = renderer.rejected_note_count()
+  guard dropped == 0 else { raise RejectedNotes(dropped) }
+  { rate: self.rate.hz().to_int(), pcm: recorder.finish(), }
 }
