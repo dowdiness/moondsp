@@ -8,12 +8,12 @@ A recording owns its stereo samples. A performance owns its clock, voices
 and effects. The [render package](../../render/README.mbt.md) makes the
 choice of owner explicit.
 
-- `mini(text)` reads the score once. Its tempo, song layout and requested
-  length determine the recording interval. Mini checks the work of the
+- `mini(text)` reads the score once. Its tempo, song layout, length and
+  ending determine the recording interval. Mini checks the work of the
   largest query at that tempo and lowers a pattern or song. A source
   diagnostic retains its position and cause.
 - `music(music)` takes a MoonBit pattern, song or snapshot. Both entry
-  points give the same offline renderer a snapshot, tempo and frame count.
+  points give the same offline renderer a snapshot, tempo and recording window.
   Each recording owns its voices and effects. An input with independent
   layers requires no common loop period.
 - `capture(player, length)` records an existing performance at its current
@@ -27,6 +27,29 @@ compiled audio callback from offline queries. Bundled FLACs, decoding,
 recording storage and file encoding stay on the offline side of that
 boundary. A browser or another host can still provide its own
 [project catalog](0045-project-samples.md).
+
+## Ending a phrase
+
+An export measures two exclusive frame limits once. The first stops new
+onsets and the second stops the output. They coincide for `Cut` and
+`KeepPlaying`. For `LetRing` the first stays at the phrase boundary.
+An extension in cycles uses the fractional frame left by the phrase.
+The CLI uses this same window for the main mix, event stream and solos.
+Part reports and silence checks end at the onset limit.
+
+The [window](../../internal/cuts/window.mbt) determines the next block
+from the frames already written and the available capacity. Only the
+first block of a nonempty tail detaches the score. An onset that rounded
+up to that frame is still pending and is discarded. Sounding voices keep
+their gates and control sources. The clock, control update positions,
+ducking, delay and room continue until the output limit.
+
+The [player recording loop](../../internal/take/player.mbt) takes either
+a capture span or an export window. Only a capture commits a fractional
+cut, as soon as the last block is copied and before notifying the host.
+Its next attack stays pending for the next take. Only an export can
+detach a score. The cursor and score operations are separate internal
+traits. The PCM buffer owns neither the clock nor the performance.
 
 ## How a score carries its origin
 
@@ -121,9 +144,14 @@ frame rounded up by the clock. A part starting there belongs to the
 next take. Placement precision and lowering apply to the whole score.
 A repeating song must advance at least one sample frame per pass. This
 bounds the repetitions in a query.
-A release beyond the end of a song requires an explicit length. Seconds
-round once at the output rate. Cycle counts use the same exact transport
-clock as playback.
+To keep a release beyond the end of a song, request extra time with
+`LetRing` or record a longer interval. Seconds round once at the output
+rate. Cycle counts use the same exact transport clock as playback.
+
+Errors identify which argument the caller can change. An unsupported
+phrase length yields `InvalidLength` in every unit. An unsupported
+extension yields `InvalidEnding`. A default duration or a sum of valid
+durations that exceeds the stereo buffer yields `TooLong`.
 
 Audio stops on a whole frame. When a musical cut falls between samples,
 the next sample can be a fraction of a frame past the requested endpoint.
@@ -183,5 +211,9 @@ changing controls, pauses and release tails.
 tempo-preserving solos and consecutive cycle cuts.
 [Clock tests](../../internal/cuts/cuts_test.mbt) compare the endpoints
 against an independently advanced transport across sample rates and tempos.
+[Ending tests](../../render/ending_test.mbt) cover rounded attacks, gates,
+active controls, effects and ducking. The [CLI regression](../../scripts/check-render-endings.py)
+compares WAV samples and onset records for a silent phrase followed by a
+kick and for an eight-cycle piano loop.
 [First-block measurements](../performance/2026-12-17-first-render.md)
 motivated decoding only the needed recordings.

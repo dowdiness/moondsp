@@ -77,10 +77,12 @@ defaults to `PcmI16`. See the [file example](../examples/render-to-file/README.m
 for writing these bytes on native and Wasm.
 
 The default length is one pattern cycle or a whole pass of a song,
-including a repeating song. Pass `length=Seconds(3)` to request three
-seconds at any rate, for example to leave time for effects to decay.
+including a repeating song. Pass `length=Seconds(3)` to play three
+seconds at any rate.
 Use `length=Cycles(2)` for two cycles or `length=Frames(144000)` for a
-precise number of frames.
+precise number of frames. Add `ending=LetRing(Seconds(2))` to keep
+two seconds of decay after the phrase or `ending=KeepPlaying(Seconds(2))`
+to continue playing the score. The default is `Cut`.
 A request outside the supported range, invalid music or a rejected note
 raises `RenderError`.
 
@@ -114,11 +116,35 @@ each copied block, including a partial final one. It propagates host errors
 and never calls the host for zero frames. Keep the player exclusive until
 the call returns.
 
-The higher-level `cli/render` package exposes one async `render` function.
+## Export a loop, sample or transition
+
+At 120 BPM these commands record eight seconds, ten seconds and ten seconds.
+The sample keeps the last note's gate, release and effects. Only the
+transition can include a new note on the next downbeat.
+
+```sh
+moondsp render phrase.mini --cycles 4 --out loop.wav
+moondsp render phrase.mini --cycles 4 --tail 2 --out sample.wav
+moondsp render phrase.mini --cycles 4 --play-on 2 --out transition.wav
+```
+
+Patterns and repeating songs require `--cycles`. A finite song defaults
+to its end. `--play-on` respects that end, so the song plays once unless
+it declares a repeat. By default there is no extra time. Choose at most
+one of `--tail` and `--play-on`, each a finite duration from 0 to 3600
+seconds. Both record the entire duration, even if the last note fades
+sooner. To reproduce the former CLI default use `--play-on 2`. For the
+former `--tail N` use `--play-on N`.
+
+The higher-level `cli/render` package exposes one async `render` function
+with the same `ending` argument as `@render.mini` and `@render.music`.
 Each call owns its player, so a nested render cannot replace the outer
 render's observer. Pass `on_onset_json` to receive each main-mix onset as
 a JSON string without the line ending. Omitting it skips event storage and
 serialization. The observer is removed before solos and on failure.
+The result exposes read-only views of the samples, sections and layers.
+`RejectedNotes(count)` tells you how many notes the bank refused.
+`Unplayable(reason)` reports a playback fault.
 
 Use `moondsp render --out mix.wav --normalize -1 score.mini` to set the sample
 peak of the exported Float32 stereo WAV to −1 dBFS. One gain scales the whole
@@ -129,6 +155,8 @@ renders cannot be normalized: the command fails without writing or replacing
 the destination. The report's stats and layer warnings remain pre-normalization;
 the export result is reported separately. Without `--normalize`, WAV output
 retains the default headroom, and silent renders can still be exported.
+Before normalization, adding an ending preserves the original samples.
+A later peak can change the gain applied to the entire normalized file.
 
 ## Sync visuals to a render
 
@@ -139,7 +167,7 @@ moondsp render examples/kalimba-garden.mini --out song.wav --events events.jsonl
 `--events` writes one UTF-8 JSON object per tracked main-mix dispatch, each
 terminated by LF. It works without `--out` and leaves the stdout report
 (`--format text` or `json`) unchanged. With no dispatches the file is empty.
-For example, `echo 's("bd")' | moondsp render - --cycles 1 --tail 0 --events beat.jsonl`
+For example, `echo 's("bd")' | moondsp render - --cycles 1 --events beat.jsonl`
 writes this single line:
 
 ```json
@@ -155,12 +183,18 @@ drums and the dispatched MIDI pitch, including fractions, otherwise.
 
 Muted and zero-gain dispatches count. Rests do not. An onset says nothing
 about loudness, audibility, voice lifetime or release. The line count equals
-`stats.onsets`. `--cycles` and `--tail` select the same interval as the WAV,
-excluding its end. Extending a loop's tail can include new triggers without
-moving earlier ones. `--layers` adds no solo triggers. `--normalize` requires
+`stats.onsets`. `--layers` adds no solo triggers. `--normalize` requires
 `--out` and changes only the WAV samples.
 
-The CLI drains events after each 128-frame block. Mini admits at most 256
+In the JSON render report, `frames` counts all stereo frames and
+`tail_frames` counts only the decay requested by `--tail` (zero for
+`--play-on` and the default). Every onset satisfies
+`0 <= sample < frames - tail_frames`, including notes rounded to the
+first frame of a new block. Section ranges and silence checks stop at
+that same boundary. Overall mix and solo levels include the decay, and
+overall `notes_per_second` uses the full file duration.
+
+The CLI drains events after each block of up to 128 frames. Mini admits at most 256
 events per query. The scheduler first dispatches any events that rounded up
 to this block's first frame from the previous query. It clears those before
 running the current query, so capture reserves 512 slots for both sources.

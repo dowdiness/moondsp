@@ -14,6 +14,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   render one cycle or one arrangement pass by default, and return
   `Audio` with stereo `samples()` and `wav()`. Choose a length with
   `length=Cycles(2)`, `length=Seconds(1.5)` or `length=Frames(128)`.
+- To export a sample, pass `ending=LetRing(Seconds(2))` to keep the
+  last notes and effects without starting the next phrase. Use
+  `ending=KeepPlaying(Seconds(2))` to hear the transition. Both take
+  a `Length`. The default `Cut` ends at the requested frame.
+- **Breaking CLI change** ([#594](https://github.com/dowdiness/moondsp/issues/594)).
+  `moondsp render` now stops at the requested length or song end by
+  default. `--tail N` records N seconds of decay without new onsets.
+  Use `--play-on N` for the old `--tail N` behavior or `--play-on 2`
+  for the old default. The JSON report adds `frames` and `tail_frames`.
+  The `cli/render` package replaces `tail` with `ending`. Its section
+  and layer lists are read-only views. A rejected note now surfaces
+  directly as `RejectedNotes(count)`.
 - `@score.note` and `@score.hit` now return playable patterns. Compose
   them with `sample`, `rest`, `sequence`, `stack` and `+`. For a single
   event use `ScoreEvent(sound)`. `@mini.parse` returns the same pattern
@@ -35,7 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `LoopingPattern`. Repeated recordings need at least one frame
   per pass. The live compiler now enforces the same 128-occurrence limit
   as the draft checker. Offline recordings can include longer arrangements.
-  Mini bounds playback work through the last frame of the take.
+  Mini bounds playback work through the last frame that can start a note.
 - `cue.samples()` follows instrument choices at note onsets in repeating
   phrases. `@render.player()` loads missing waveforms at start or replacement.
   A rejected arrangement change makes no sample requests. If the loader
