@@ -18,7 +18,7 @@ Check and render Mini scores without a browser.
 
 Commands:
   check   Report whether the live editor and a player accept a score.
-  render  Render a score at 48000 Hz and report its levels by section and layer.
+  render  Render at 48000 Hz and report levels. By default, stop at --cycles or the end of the song.
   help    Print help for the subcommand(s).
 
 Options:
@@ -223,6 +223,26 @@ $ moondsp chek examples/kalimba-garden.mini 2>/dev/null
 
 ## Render
 
+Stop at the requested length by default. Choose one ending to record
+extra time, even when the extra time is zero.
+
+```mooncram
+$ moondsp render --help | grep -E '^  (--tail|--play-on|ending)'
+  --tail <tail>                Let notes, room and delay ring for 0 to 3600 extra seconds without starting new notes.
+  --play-on <play-on>          Keep playing the score for 0 to 3600 extra seconds, including new notes.
+  ending [exclusive]  --tail <tail>, --play-on <play-on>
+```
+
+```mooncram
+$ moondsp render --tail 0 --play-on 0 missing-score.mini >"$TMPDIR/conflict" 2>&1
+[1]
+```
+
+```mooncram
+$ head -n 1 "$TMPDIR/conflict"
+error: group conflict ending
+```
+
 ```mooncram
 $ echo 's("bd sd")' | moondsp render --cycles 1 --tail 0 -
 -: pattern, 120 bpm, 2.00 s
@@ -255,17 +275,18 @@ keys             922      1.0   -38.1       -   -34.5
 With `--layers`, unused `let`s are omitted. Each named solo plays only events that pass through that
 `let`, at their original times and with their original controls. `(rest)`
 plays events outside every `let`. The volume table measures what is audible in
-each part's first time window, including overlaps and tails. It shows only
-the first repetition of a repeating song; the `all` row and column cover the
-whole render. Text table labels use `part_id#repetition`, with the display name
+each part's first time window, including overlaps and decay from earlier notes.
+It shows only the first repetition of a repeating song. The `all` row and
+column cover the whole render, including any extra decay after the score
+stops. Text table labels use `part_id#repetition`, with the display name
 alongside it when different. JSON `sections` rows and song warnings share
 the canonical `part_id` and one-based `repetition` fields.
 Silence warnings instead measure the named layer in a single playback of a
 part, isolated from other parts and repetitions. A referenced layer warns if
 none of that part's samples exceeds 1/32768 of full scale. Only parts with a
-nonempty frame range completely inside the render are diagnosed. Indirect
+nonempty frame range completely inside the played score are diagnosed. Indirect
 references and all-rest layers count as used. For a standalone pattern, the
-warning measures the whole layer solo.
+warning measures the solo up to the last frame where a note can start.
 
 A successful JSON render report always includes `warnings`, empty when there
 are none. Each warning has `kind: "silent-layer"` and `layer`. Song warnings
@@ -367,7 +388,7 @@ error: missing sample 'piano_c2'
 
 ```mooncram
 $ cp -r web/live/public/samples/vcsl "$TMPDIR/bank" && moondsp render --samples "$TMPDIR/bank" --cycles 1 tests/cram/fixtures/two-layers.mini | head -n 1
-tests/cram/fixtures/two-layers.mini: song, 120 bpm, 4.00 s
+tests/cram/fixtures/two-layers.mini: song, 120 bpm, 2.00 s
 ```
 
 ## Local sample manifests
