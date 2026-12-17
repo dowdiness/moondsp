@@ -9,16 +9,21 @@ import {
 // Values
 pub const MAX_FRAMES : Int64 = 1073741823
 
-pub fn measure(@time.Rational, @transport.SampleRate, @transport.Tempo, credit? : Int64) -> Span?
+pub fn measure(@time.Rational, @transport.SampleRate, @transport.Tempo, credit? : Int64) -> Span raise MeasureError
 
 // Errors
+pub(all) suberror MeasureError {
+  Unreachable
+  TooLong
+}
 
 // Types and methods
 pub struct Span {
   frames : Int32
   excess : Int64
 }
-pub fn Span::whole_frames(Int32) -> Self
+pub fn Span::empty(credit~ : Int64) -> Self
+pub fn Span::from_frames(Int64) -> Self?
 
 // Type aliases
 

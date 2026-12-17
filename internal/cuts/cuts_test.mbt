@@ -15,7 +15,7 @@ test "a series of cuts follows one transport across sample rates, take lengths a
         rate,
         tempo,
         credit~,
-      ).unwrap()
+      )
       cycles += count
       let end_ = @transport.reachable(@time.Rational::from_int(cycles)).unwrap()
       // A slower tempo can project an already crossed boundary into
@@ -40,19 +40,27 @@ test "a series of cuts follows one transport across sample rates, take lengths a
 test "measuring a take rejects invalid and unrecordable durations before allocating samples" {
   let rate = @transport.SampleRate(48000)
   let tempo = @transport.Tempo(120)
-  for n in [-1, 11185, 2147483647] {
-    assert_true(@cuts.measure(@time.Rational::from_int(n), rate, tempo) is None)
+  for n in [-1, 2147483647] {
+    try @cuts.measure(@time.Rational::from_int(n), rate, tempo) catch {
+      Unreachable => ()
+      e => raise e
+    } noraise {
+      _ => fail("unreachable transport position")
+    }
   }
-  assert_true(
-    @cuts.measure(@time.Rational::from_int(1), rate, @transport.Tempo(0.001))
-    is None,
-  )
+  for (n, bpm) in [(11185, 120.0), (1, 0.001)] {
+    try
+      @cuts.measure(@time.Rational::from_int(n), rate, @transport.Tempo(bpm))
+    catch {
+      @cuts.MeasureError::TooLong => ()
+      e => raise e
+    } noraise {
+      _ => fail("recording exceeds one stereo array")
+    }
+  }
   assert_eq(
-    @cuts.measure(@time.Rational::from_int(11184), rate, tempo).unwrap().frames,
+    @cuts.measure(@time.Rational::from_int(11184), rate, tempo).frames,
     1073664000,
   )
-  assert_eq(
-    @cuts.measure(@time.Rational(1L, 7L), rate, tempo).unwrap().frames,
-    13715,
-  )
+  assert_eq(@cuts.measure(@time.Rational(1L, 7L), rate, tempo).frames, 13715)
 }

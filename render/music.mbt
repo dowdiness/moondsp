@@ -66,11 +66,9 @@ fn Request::Request(
   sample_rate : Int32,
 ) -> Request raise RenderError {
   let rate = standard_rate(sample_rate)
-  let end_ = length.map(length => {
-    length
-    .endpoint(rate)
-    .unwrap_or_else(() => raise RenderError::InvalidLength(length))
-  })
+  let end_ = length.map(length => length.endpoint(rate)) catch {
+    InvalidDuration(value) => raise InvalidLength(value)
+  }
   { end_, rate, }
 }
 
@@ -80,10 +78,20 @@ fn Request::span(
   tempo : @transport.Tempo,
   song : @time.Rational?,
 ) -> @cuts.Span raise RenderError {
-  let end_ = self.end_.unwrap_or_else(() => {
-    Cycle(song.unwrap_or(@time.Rational::from_int(1)))
-  })
-  end_.measure(self.rate, tempo).unwrap_or_else(() => raise TooLong)
+  match self.end_ {
+    Some(endpoint) =>
+      endpoint.measure(self.rate, tempo) catch {
+        InvalidDuration(value) => raise InvalidLength(value)
+      }
+    None => {
+      let duration = song.unwrap_or(@time.Rational::from_int(1))
+      // At the supported recording rates an entire song beyond the clock
+      // horizon also exceeds the stereo buffer. No length was supplied.
+      @cuts.measure(duration, self.rate, tempo) catch {
+        Unreachable | TooLong => raise TooLong
+      }
+    }
+  }
 }
 
 ///|

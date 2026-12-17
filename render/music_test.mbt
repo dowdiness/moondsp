@@ -309,7 +309,7 @@ test "invalid recording lengths leave an active player untouched" {
       _ => fail("invalid capture length")
     }
     try @render.music(@score.rest(), length~) catch {
-      @render.RenderError::InvalidLength(_) | @render.RenderError::TooLong => ()
+      @render.RenderError::InvalidLength(_) => ()
       error => raise error
     } noraise {
       _ => fail("invalid recording length")

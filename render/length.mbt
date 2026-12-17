@@ -23,36 +23,41 @@ fn Length::problem(self : Length) -> String {
 }
 
 ///|
-/// A fixed time can be validated before compiling the score. A musical
-/// endpoint, including the end of an arrangement, needs its authored tempo.
+/// Fixed times can be validated before compiling the score. Keep a requested
+/// cycle count until the score supplies its tempo.
 priv enum Endpoint {
-  Frame(Int32)
-  Cycle(@time.Rational)
+  Fixed(@cuts.Span)
+  Cycles(Int32)
 }
 
 ///|
-fn checked_frames(count : Int64) -> Int32? {
-  if count >= 0L && count <= MAX_FRAMES {
-    Some(count.to_int())
-  } else {
-    None
-  }
+priv suberror InvalidDuration {
+  InvalidDuration(Length)
 }
 
 ///|
-fn Length::endpoint(self : Length, rate : @transport.SampleRate) -> Endpoint? {
-  match self {
-    Frames(n) => checked_frames(n).map(n => Frame(n))
+fn Length::endpoint(
+  self : Length,
+  rate : @transport.SampleRate,
+) -> Endpoint raise InvalidDuration {
+  let frames = match self {
+    Frames(n) => n
     Seconds(s) => {
       let n = (s * rate.hz()).round()
-      guard s >= 0.0 && n <= MAX_FRAMES.to_double() else { return None }
-      Some(Frame(n.to_int()))
+      guard s >= 0.0 && n <= MAX_FRAMES.to_double() else {
+        raise InvalidDuration(self)
+      }
+      n.to_int64()
     }
     Cycles(n) => {
-      guard n >= 0 else { return None }
-      Some(Cycle(@time.Rational::from_int(n)))
+      guard n >= 0 else { raise InvalidDuration(self) }
+      return Cycles(n)
     }
   }
+  guard @cuts.Span::from_frames(frames) is Some(span) else {
+    raise InvalidDuration(self)
+  }
+  Fixed(span)
 }
 
 ///|
@@ -61,9 +66,13 @@ fn Endpoint::measure(
   rate : @transport.SampleRate,
   tempo : @transport.Tempo,
   credit~ : Int64 = 0L,
-) -> @cuts.Span? {
+) -> @cuts.Span raise InvalidDuration {
   match self {
-    Frame(n) => Some(@cuts.Span::whole_frames(n))
-    Cycle(end_) => @cuts.measure(end_, rate, tempo, credit~)
+    Fixed(span) if span.frames == 0 => @cuts.Span::empty(credit~)
+    Fixed(span) => span
+    Cycles(n) =>
+      @cuts.measure(@time.Rational::from_int(n), rate, tempo, credit~) catch {
+        _ => raise InvalidDuration(Cycles(n))
+      }
   }
 }

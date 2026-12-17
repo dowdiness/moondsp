@@ -84,19 +84,28 @@ fn Recorder::finish(
 }
 
 ///|
+fn capture_interval(
+  player : @player.Player,
+  length : Length,
+) -> @cuts.Span raise CaptureError {
+  let rate = player.sample_rate()
+  length
+  .endpoint(rate)
+  .measure(rate, player.tempo(), credit=@cuts.Cursor::excess(player)) catch {
+    InvalidDuration(value) => raise InvalidLength(value)
+  }
+}
+
+///|
 fn Recorder::for_player(
   player : @player.Player,
   length : Length,
 ) -> Recorder raise CaptureError {
   let rate = player.sample_rate()
-  guard length.endpoint(rate) is Some(endpoint) &&
-    endpoint.measure(rate, player.tempo(), credit=@cuts.Cursor::excess(player))
-    is Some(cut) else {
-    raise InvalidLength(length)
-  }
+  let cut = capture_interval(player, length)
   // On a custom clock several cycle boundaries can share one sample.
   // Such an interval is complete already, with no block to copy.
-  if cut.frames == 0 && endpoint is Cycle(_) {
+  if cut.frames == 0 {
     @cuts.Cursor::commit(player, cut)
   }
   Recorder(rate.hz().to_int(), cut, player.rejected_notes())

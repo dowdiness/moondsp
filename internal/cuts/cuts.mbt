@@ -11,8 +11,15 @@ pub struct Span {
 }
 
 ///|
-pub fn Span::whole_frames(n : Int32) -> Span {
-  { frames: n, excess: 0L, }
+pub fn Span::from_frames(n : Int64) -> Span? {
+  guard 0L <= n && n <= MAX_FRAMES else { return None }
+  Some({ frames: n.to_int(), excess: 0L, })
+}
+
+///|
+/// A cut can consume musical time without reading another sample.
+pub fn Span::empty(credit~ : Int64) -> Span {
+  { frames: 0, excess: credit, }
 }
 
 ///|
@@ -24,6 +31,12 @@ pub(open) trait Cursor {
 }
 
 ///|
+pub(all) suberror MeasureError {
+  Unreachable
+  TooLong
+}
+
+///|
 /// Round an interval once, accounting for samples already consumed by the
 /// previous cut. With no new frame, the interval uses only that credit.
 /// Otherwise the new remainder is smaller than one frame at this tempo.
@@ -32,14 +45,15 @@ pub fn measure(
   rate : @transport.SampleRate,
   tempo : @transport.Tempo,
   credit~ : Int64 = 0L,
-) -> Span? {
+) -> Span raise MeasureError {
   let clock = @transport.Clock::at_start(tempo, rate)
   let ticks = clock.endpoint_tick(duration.num, duration.den)
-  guard ticks >= 0L else { return None }
+  guard ticks >= 0L else { raise Unreachable }
+  guard ticks > credit else { return Span::empty(credit=credit - ticks) }
   let due = ticks - credit
-  let frames = if due > 0L { clock.sample_at_tick(due) } else { 0L }
-  guard frames <= MAX_FRAMES else { return None }
+  let frames = clock.sample_at_tick(due)
+  guard frames <= MAX_FRAMES else { raise TooLong }
   // At most MAX_FRAMES times 1,000,000 ticks fits in Int64.
   let excess = frames * tempo.milli_bpm().to_int64() - due
-  Some({ frames: frames.to_int(), excess, })
+  { frames: frames.to_int(), excess, }
 }
