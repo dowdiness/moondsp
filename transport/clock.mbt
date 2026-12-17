@@ -256,15 +256,15 @@ pub fn Clock::is_running(self : Clock) -> Bool {
 pub fn Clock::begin_block(self : Clock, frames : BlockFrames) -> ClockStatus {
   guard self.running else { return Completed }
   let start = self.ticks
-  let milli = self.tempo.milli
+  // The preceding sample may have used a different tempo.
+  let previous_sample_ticks = self.last_sample_ticks
   guard self.advance(frames.count.reinterpret_as_uint()) is Completed else {
     return Exhausted
   }
   self.block_start = start
-  self.block_prev_sample_ticks = self.last_sample_ticks
-  self.block_milli = milli
+  self.block_prev_sample_ticks = previous_sample_ticks
+  self.block_milli = self.tempo.milli
   self.block_frames = frames.count
-  self.last_sample_ticks = milli
   self.block_gen += 1UL
   Completed
 }
@@ -297,12 +297,16 @@ pub fn Clock::block_end(self : Clock, frames : BlockFrames) -> @time.Rational? {
 }
 
 ///|
+/// Skip samples at the current tempo without opening a block. The next
+/// block picks up after the last skipped sample. A zero count changes nothing.
 pub fn Clock::advance(self : Clock, count : UInt32) -> ClockStatus {
+  guard count > 0U else { return Completed }
   let count = count.to_uint64().reinterpret_as_int64()
   guard self.can_advance(count) else { return Exhausted }
   let to = self.sample + count
   self.ticks = self.ticks_at(to)
   self.sample = to
+  self.last_sample_ticks = self.tempo.milli
   Completed
 }
 

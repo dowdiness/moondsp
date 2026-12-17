@@ -55,6 +55,12 @@ its events before advancing the clock again. The
 [step-hits instrument](../examples/step_hits/step_hits.mbt) shows how to
 render audio between hits using the sample offsets.
 
+To skip audio between blocks, call `clock.advance(n)` with the number of
+samples to skip. Check for `Completed`, then open the next block as usual.
+If a hit falls between the last skipped sample and the first sample of
+that block, it plays at offset zero. Changing tempo before the next block
+keeps that boundary intact.
+
 ## Choose how long a pattern lasts
 
 | Musical intent | Call |
