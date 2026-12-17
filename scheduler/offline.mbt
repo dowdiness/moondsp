@@ -66,21 +66,16 @@ pub fn OfflineRenderer::OfflineRenderer(
   pools~ : VoicePools,
   route~ : (@sound.Sound) -> PoolId,
   duck_trigger? : PoolId,
-) -> OfflineRenderer raise UnsupportedFormat {
+) -> OfflineRenderer raise SetupError {
+  let (sample_rate, block_frames) = transport_format(ctx)
   let owner = pools
   let pools = owner.pools.copy()
-  let sample_rate = @transport.SampleRate(ctx.sample_rate().hz()) catch {
-    _ => raise UnsupportedSampleRate
-  }
-  let block_frames = @transport.BlockFrames(ctx.block_size()) catch {
-    _ => raise UnsupportedBlockSize
-  }
-  let duck_trigger_pool = match duck_trigger {
-    Some(id) if physical_equal(id.owner, owner) &&
-      id.index >= 0 &&
-      id.index < pools.length() => id.index
-    _ => -1
-  }
+  let duck_trigger_pool = duck_trigger.map(id => {
+    guard physical_equal(id.owner, owner) else {
+      raise SetupError::InvalidDuckTrigger
+    }
+    id.index
+  })
   let clock = @transport.Clock::at_start(tempo, sample_rate)
   {
     clock,
@@ -302,7 +297,7 @@ fn OfflineRenderer::start_note(
     return Completed
   }
   let origin = sourced.origin()
-  if instrument == self.mix.duck_trigger_pool {
+  if self.mix.is_trigger(instrument) {
     self.mix.duck_envelope.trigger()
   }
   self.active_notes.push_note(instrument~, handle~, origin~, release~)

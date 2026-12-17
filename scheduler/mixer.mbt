@@ -7,7 +7,7 @@ priv struct Mixer {
   scratch_delay_send : @moondsp.StereoBuffer
   scratch_duck : @moondsp.AudioBuffer
   duck_envelope : @moondsp.DuckEnvelope
-  duck_trigger_pool : Int32
+  duck_trigger_pool : Int32?
   mut last_sanitized_count : Int32
 }
 
@@ -15,8 +15,11 @@ priv struct Mixer {
 fn Mixer::Mixer(
   ctx : @moondsp.DspContext,
   pools : Array[@moondsp.VoicePool[@control.Control]],
-  duck_trigger_pool : Int32,
-) -> Mixer {
+  duck_trigger_pool : Int32?,
+) -> Mixer raise SetupError {
+  if duck_trigger_pool is Some(index) && (index < 0 || index >= pools.length()) {
+    raise InvalidDuckTrigger
+  }
   {
     pools,
     scratch_output: ctx.make_stereo_buffer(),
@@ -27,6 +30,11 @@ fn Mixer::Mixer(
     duck_trigger_pool,
     last_sanitized_count: 0,
   }
+}
+
+///|
+fn Mixer::is_trigger(self : Mixer, pool : Int32) -> Bool {
+  self.duck_trigger_pool is Some(index) && pool == index
 }
 
 ///|
@@ -104,7 +112,7 @@ fn Mixer::render_pools_slice(
     }
     // The trigger pool itself never self-ducks, so applying .duck(...) to a
     // stack containing the kick leaves the kick full-scale.
-    let pool_duck_envelope = if pool_index == self.duck_trigger_pool {
+    let pool_duck_envelope = if self.is_trigger(pool_index) {
       empty_duck_array[:]
     } else {
       active_duck_envelope

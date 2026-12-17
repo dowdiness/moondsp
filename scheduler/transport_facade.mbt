@@ -3,20 +3,46 @@
 const FASTEST_BPM : Double = 1000.0
 
 ///|
-/// Why a scheduler cannot run a context's format.
+/// Why the scheduler cannot use this audio context or mixer.
 #derive(Eq, Debug)
-pub(all) suberror UnsupportedFormat {
+pub(all) suberror SetupError {
   /// Not a whole number of hertz from 1 through 384000.
   UnsupportedSampleRate
   /// Not from 1 through 65536 frames.
   UnsupportedBlockSize
+  /// The ducking trigger must identify a pool in this mixer.
+  InvalidDuckTrigger
 }
 
 ///|
-pub extend UnsupportedFormat with Eq::{not_equal, equal}
+pub fn SetupError::message(self : SetupError) -> String {
+  match self {
+    UnsupportedSampleRate =>
+      "the scheduler needs a whole sample rate from 1 to 384000 Hz"
+    UnsupportedBlockSize => "the scheduler needs a block of 1 to 65536 frames"
+    InvalidDuckTrigger =>
+      "the ducking trigger must belong to this mixer's voice pools"
+  }
+}
 
 ///|
-pub extend UnsupportedFormat with @moonbitlang/core/debug.Debug::{to_repr}
+fn transport_format(
+  ctx : @moondsp.DspContext,
+) -> (@transport.SampleRate, @transport.BlockFrames) raise SetupError {
+  let rate = @transport.SampleRate(ctx.sample_rate().hz()) catch {
+    _ => raise UnsupportedSampleRate
+  }
+  let frames = @transport.BlockFrames(ctx.block_size()) catch {
+    _ => raise UnsupportedBlockSize
+  }
+  (rate, frames)
+}
+
+///|
+pub extend SetupError with Eq::{not_equal, equal}
+
+///|
+pub extend SetupError with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 /// The longest span one block of `frames` at `sample_rate` can query: its span

@@ -19,13 +19,8 @@ pub fn PatternScheduler::PatternScheduler(
   ctx~ : @moondsp.DspContext,
   pools~ : Array[@moondsp.VoicePool[@control.Control]],
   duck_trigger~ : Int32,
-) -> PatternScheduler raise UnsupportedFormat {
-  let sample_rate = @transport.SampleRate(ctx.sample_rate().hz()) catch {
-    _ => raise UnsupportedSampleRate
-  }
-  let block_frames = @transport.BlockFrames(ctx.block_size()) catch {
-    _ => raise UnsupportedBlockSize
-  }
+) -> PatternScheduler raise SetupError {
+  let (sample_rate, block_frames) = transport_format(ctx)
   let clock = @transport.Clock::at_start(tempo, sample_rate)
   let pools = pools.copy()
   {
@@ -33,7 +28,7 @@ pub fn PatternScheduler::PatternScheduler(
     sample_rate,
     block_frames,
     ctx,
-    mix: Mixer(ctx, pools, duck_trigger),
+    mix: Mixer(ctx, pools, Some(duck_trigger)),
     compiled: CompiledPlayback(pools, clock, block_frames),
     signal_observer: None,
     rejected_notes: 0,

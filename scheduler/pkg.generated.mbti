@@ -63,6 +63,17 @@ pub(all) suberror ReplaceError {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror SetupError {
+  UnsupportedSampleRate
+  UnsupportedBlockSize
+  InvalidDuckTrigger
+}
+pub fn SetupError::equal(Self, Self) -> Bool
+pub fn SetupError::message(Self) -> String
+pub fn SetupError::not_equal(Self, Self) -> Bool
+pub fn SetupError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror StepCompileError {
   InvalidStepCount
   QueryFailed(@pattern.QueryError)
@@ -75,15 +86,6 @@ pub fn StepCompileError::equal(Self, Self) -> Bool
 pub fn StepCompileError::message(Self) -> String
 pub fn StepCompileError::not_equal(Self, Self) -> Bool
 pub fn StepCompileError::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) suberror UnsupportedFormat {
-  UnsupportedSampleRate
-  UnsupportedBlockSize
-}
-pub fn UnsupportedFormat::equal(Self, Self) -> Bool
-pub fn UnsupportedFormat::not_equal(Self, Self) -> Bool
-pub fn UnsupportedFormat::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 pub(all) enum ActiveVoiceEffect {
@@ -120,7 +122,7 @@ pub fn ExecutableScore::with_tempo(Self, @transport.Tempo) -> Self raise FitErro
 pub struct OfflineRenderer {
   // private fields
 }
-pub fn OfflineRenderer::OfflineRenderer(tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : VoicePools, route~ : (@sound.Sound) -> PoolId, duck_trigger? : PoolId) -> Self raise UnsupportedFormat
+pub fn OfflineRenderer::OfflineRenderer(tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : VoicePools, route~ : (@sound.Sound) -> PoolId, duck_trigger? : PoolId) -> Self raise SetupError
 pub fn OfflineRenderer::active_note_count(Self) -> Int32
 pub fn OfflineRenderer::apply_pattern_voice_effect(Self, PatternVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus
 pub fn OfflineRenderer::apply_song_voice_effect(Self, SongVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceStatus
@@ -159,7 +161,7 @@ pub fn Onset::write_binding_serials(Self, Array[Double], Int32, Int32) -> Int32
 pub struct PatternScheduler {
   // private fields
 }
-pub fn PatternScheduler::PatternScheduler(@port.Key, tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : Array[@voice.VoicePool[@control.Control]], duck_trigger~ : Int32) -> Self raise UnsupportedFormat
+pub fn PatternScheduler::PatternScheduler(@port.Key, tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : Array[@voice.VoicePool[@control.Control]], duck_trigger~ : Int32) -> Self raise SetupError
 pub fn PatternScheduler::active_note_count(Self) -> Int32
 pub fn PatternScheduler::bpm(Self) -> Double
 pub fn PatternScheduler::cycle_position(Self) -> Double

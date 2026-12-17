@@ -383,7 +383,7 @@ fn scheduler_with_sounds(
     pools~,
     duck_trigger=bd_pool,
   ) catch {
-    _ => raise UnsupportedFormat
+    error => raise Scheduler(error)
   }
   (scheduler, sampler)
 }

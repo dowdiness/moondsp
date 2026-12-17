@@ -598,7 +598,8 @@ test "a player names the instrument whose template makes no pool, apart from the
   assert_eq(instrument, bass)
   // Valid sounds in a format the scheduler cannot run.
   assert_true(
-    setup_error(valid_sounds, sample_rate=768000.0) is Some(UnsupportedFormat),
+    setup_error(valid_sounds, sample_rate=768000.0)
+    is Some(Scheduler(UnsupportedSampleRate)),
   )
 }
 

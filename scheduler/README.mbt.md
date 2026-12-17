@@ -17,8 +17,9 @@ describes what the compiler proves and where a query can fail.
 
 Build an `OfflineRenderer(tempo~, ctx~, pools~, route~)` with a `VoicePools`.
 Use the `PoolId` returned by `pools.add(pool)` to route each sound. The
-constructor raises `UnsupportedFormat` if the sample rate or block size is
-outside the transport's range. A route outside that set of pools or an invalid
+constructor raises `SetupError` for unsupported sample rates or block
+sizes. An optional `duck_trigger` must belong to those pools or construction
+raises `InvalidDuckTrigger`. A route outside that set of pools or an invalid
 onset value increments `rejected_note_count()`.
 
 ### Play a pattern or song

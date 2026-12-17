@@ -171,8 +171,7 @@ pub extend PlayState with @moonbitlang/core/debug.Debug::{to_repr}
 /// Why `Player(ctx, sounds)` refuses.
 #derive(Eq, Debug)
 pub suberror SetupError {
-  /// The scheduler cannot run the context's sample rate and block size.
-  UnsupportedFormat
+  Scheduler(@scheduler.SetupError)
   /// A drum's patch makes no voice pool for this context.
   InvalidDrum(@sound.Drum, @moondsp.VoicePoolError)
   /// An instrument's patch makes no voice pool for this context.
@@ -184,7 +183,7 @@ pub suberror SetupError {
 ///|
 pub fn SetupError::message(self : SetupError) -> String {
   match self {
-    UnsupportedFormat => "the player cannot run this sample rate and block size"
+    Scheduler(error) => error.message()
     InvalidDrum(drum, error) =>
       "the \{drum.name()} drum makes no voice pool: \{error}"
     InvalidInstrument(instrument, error) =>

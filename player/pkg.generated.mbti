@@ -56,7 +56,7 @@ pub fn ReplaceError::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub suberror SetupError {
-  UnsupportedFormat
+  Scheduler(@scheduler.SetupError)
   InvalidDrum(@sound.Drum, @voice.VoicePoolError)
   InvalidInstrument(@sound.Instrument, @voice.VoicePoolError)
   InvalidSampler(@voice.VoicePoolError)

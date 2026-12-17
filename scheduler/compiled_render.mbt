@@ -124,7 +124,7 @@ fn PatternScheduler::dispatch(
   row.handle = handle
   row.gated = true
   row.observing = self.signal_observer is Some(_)
-  if row.pool == self.mix.duck_trigger_pool {
+  if self.mix.is_trigger(row.pool) {
     self.mix.duck_envelope.trigger()
   }
   if c.observer is Some(report) {

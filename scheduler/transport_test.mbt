@@ -307,7 +307,7 @@ test "prop: a scheduler refuses exactly the sample rates and block sizes the tra
       None
     }
     let tempo = tempo(120.0)
-    let made : Result[@scheduler.OfflineRenderer, @scheduler.UnsupportedFormat] = Ok(
+    let made : Result[@scheduler.OfflineRenderer, @scheduler.SetupError] = Ok(
       @scheduler.OfflineRenderer::OfflineRenderer(
         tempo~,
         ctx~,
@@ -631,4 +631,41 @@ test "refusing an unreachable end preserves the previously queued block" {
   assert_true(renderer.render(output=output.mut_view()) is Completed)
   assert_true(output.left().get(0) > 0.0)
   assert_true(renderer.song_end() is Reached(64L, end_) && end_ == stop)
+}
+
+///|
+test "only a pool belonging to this mixer can trigger ducking" {
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000),
+    block_size=128,
+  )
+  let (_, voice, _) = transport_fixture()
+  let pools = @scheduler.VoicePools()
+  let trigger = pools.add(voice)
+  let foreign = @scheduler.VoicePools().add(voice)
+  let tempo = @transport.Tempo(120.0)
+  let route = (_ : @sound.Sound) => trigger
+  ignore(
+    @scheduler.OfflineRenderer(
+      tempo~,
+      ctx~,
+      pools~,
+      route~,
+      duck_trigger=trigger,
+    ),
+  )
+  try
+    @scheduler.OfflineRenderer(
+      tempo~,
+      ctx~,
+      pools~,
+      route~,
+      duck_trigger=foreign,
+    )
+  catch {
+    InvalidDuckTrigger => ()
+    error => raise error
+  } noraise {
+    _ => fail("a foreign trigger must not silently disable ducking")
+  }
 }
