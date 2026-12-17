@@ -92,6 +92,23 @@ fn CompiledPlayback::install(
 }
 
 ///|
+/// Drop any attacks rounded to the first frame of the tail. Sounding
+/// rows retain their bindings and their original gate deadlines.
+fn CompiledPlayback::finish_score(self : CompiledPlayback) -> Unit {
+  @session.detach(self.session)
+  for i in 0..<self.carried {
+    let row = self.rows[i]
+    @read.retire(row.binding)
+  }
+  self.carried = 0
+}
+
+///|
+pub impl @cuts.Performance for PatternScheduler with fn finish_score(self) {
+  self.compiled.finish_score()
+}
+
+///|
 fn CompiledPlayback::reserved(
   self : CompiledPlayback,
   program : @read.Program,

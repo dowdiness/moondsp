@@ -4,6 +4,7 @@ package "dowdiness/moondsp/internal/cuts"
 import {
   "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
+  "moonbitlang/core/debug",
 }
 
 // Values
@@ -17,6 +18,11 @@ pub(all) suberror MeasureError {
   TooLong
 }
 
+pub(all) suberror WindowError {
+  InvalidExtension
+  TooLong
+}
+
 // Types and methods
 pub struct Span {
   frames : Int32
@@ -24,6 +30,24 @@ pub struct Span {
 }
 pub fn Span::empty(credit~ : Int64) -> Self
 pub fn Span::from_frames(Int64) -> Self?
+pub fn Span::window(Self) -> Window
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Step {
+  Done
+  Render(Int32)
+  BeginTail(Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Window {
+  onsets_until : Int32
+  frames : Int32
+}
+pub fn Window::Window(frames~ : Int64, onsets_until? : Int64) -> Self raise WindowError
+pub fn Window::next(Self, Int32, Int32) -> Step
+pub fn[P : Performance] Window::next_block(Self, P, Int32, Int32) -> Int32
+pub fn Window::tail_frames(Self) -> Int32
 
 // Type aliases
 
@@ -31,4 +55,12 @@ pub fn Span::from_frames(Int64) -> Self?
 pub(open) trait Cursor {
   fn excess(Self) -> Int64
   fn commit(Self, Span) -> Unit
+}
+
+pub(open) trait Ending {
+  fn window(Self, Span, @transport.SampleRate, @transport.Tempo) -> Window raise WindowError
+}
+
+pub(open) trait Performance {
+  fn finish_score(Self) -> Unit
 }

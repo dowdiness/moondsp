@@ -6,6 +6,7 @@ import {
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph",
   "dowdiness/moondsp/identity",
+  "dowdiness/moondsp/internal/cuts",
   "dowdiness/moondsp/internal/port",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/score",
@@ -165,6 +166,7 @@ pub fn OfflineRenderer::sample_rate(Self) -> @transport.SampleRate
 pub fn OfflineRenderer::set_tempo(Self, @transport.Tempo) -> Unit raise FitError
 pub fn OfflineRenderer::song_end(Self) -> SongEnd
 pub fn OfflineRenderer::tempo(Self) -> @transport.Tempo
+pub impl @cuts.Performance for OfflineRenderer
 
 pub struct Onset {
   // private fields
@@ -196,6 +198,7 @@ pub fn PatternScheduler::sample_counter(Self) -> Int64
 pub fn PatternScheduler::sample_rate(Self) -> @transport.SampleRate
 pub fn PatternScheduler::set_tempo(Self, @transport.Tempo) -> Unit raise FitError
 pub fn PatternScheduler::tempo(Self) -> @transport.Tempo
+pub impl @cuts.Performance for PatternScheduler
 
 #derive(Eq, @debug.Debug)
 pub struct PatternVoiceScope {

@@ -120,6 +120,15 @@ pub fn[M : Playable] OfflineRenderer::play(
 }
 
 ///|
+/// Finish an owned recording's score at the next unrendered frame.
+/// An attack rounded up to this frame is still waiting for dispatch.
+/// Active voices own their gates and control sources independently.
+pub impl @cuts.Performance for OfflineRenderer with fn finish_score(self) {
+  self.playback_state.reset()
+  self.carried_sourced.clear()
+}
+
+///|
 /// A recording stops at a measured frame. A query can span several
 /// repetitions, up to one complete pass per output frame.
 #internal(offline_rendering)

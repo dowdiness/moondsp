@@ -75,6 +75,11 @@ pub impl @cuts.Cursor for Player with fn commit(self, span) {
 }
 
 ///|
+pub impl @cuts.Performance for Player with fn finish_score(self) {
+  @cuts.Performance::finish_score(self.scheduler)
+}
+
+///|
 pub fn Player::sample_at(
   self : Player,
   score : Score,

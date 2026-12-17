@@ -165,6 +165,7 @@ pub fn Player::state(Self) -> PlayState
 pub fn Player::tempo(Self) -> @transport.Tempo
 pub fn Player::transport(Self, playing~ : Bool) -> PlayError?
 pub impl @cuts.Cursor for Player
+pub impl @cuts.Performance for Player
 
 pub(all) struct SamplerVoice {
   attack : Double
