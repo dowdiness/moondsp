@@ -59,6 +59,8 @@ pub fn melody() -> @render.Audio raise {
 
 Both calls render one cycle of a pattern or one pass of a song.
 Pass `length=Cycles(4)` or `length=Seconds(1.5)` to choose a duration.
+For a sample, add `ending=LetRing(Seconds(2))` to keep the last notes
+and effects without recording the next downbeat.
 For a running performance, `@render.player()` uses the same sound bank.
 To hear a [four-section piano piece](examples/compose/main.mbt), run
 the command below and open `phrase.wav`. Edit the notes or change

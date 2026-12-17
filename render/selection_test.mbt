@@ -96,12 +96,27 @@ test "a recording budgets only the parts reached before its cut" {
       let expected = @render.music(parsed, length=Frames(frames))
       assert_eq(clip.samples(), expected.samples())
     }
-    try @render.mini(source, length=Frames(256)) catch {
-      InvalidSource(OverLimit(PatternExpansion(detail))) =>
-        assert_eq(detail.section, Some("b"))
-      e => raise e
-    } noraise {
-      _ => fail("the second block must still be checked")
+    let ringing = @render.mini(
+      source,
+      length=Frames(128),
+      ending=LetRing(Frames(128)),
+    )
+    assert_eq(ringing.frames(), 256)
+    assert_true(
+      ringing.samples() ==
+      @render.mini("s(\"bd\")", length=Frames(256)).samples(),
+    )
+    for
+      (frames, ending) in (
+        [(256L, Cut), (128L, KeepPlaying(Frames(128)))] :
+        Array[(Int64, @render.Ending)]) {
+      try @render.mini(source, length=Frames(frames), ending~) catch {
+        InvalidSource(OverLimit(PatternExpansion(detail))) =>
+          assert_eq(detail.section, Some("b"))
+        e => raise e
+      } noraise {
+        _ => fail("the second block must still be checked")
+      }
     }
   }
 }

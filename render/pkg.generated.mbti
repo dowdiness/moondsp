@@ -4,9 +4,11 @@ package "dowdiness/moondsp/render"
 import {
   "dowdiness/moondsp/codec/wav",
   "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/internal/cuts",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/scheduler",
+  "dowdiness/moondsp/transport",
   "moonbitlang/core/debug",
 }
 
@@ -17,9 +19,9 @@ pub fn capture(@player.Player, Length) -> Audio raise CaptureError
 
 pub async fn capture_with_blocks(@player.Player, Length, async () -> Unit) -> Audio
 
-pub fn mini(String, length? : Length, sample_rate? : Int32) -> Audio raise RenderError
+pub fn mini(String, length? : Length, ending? : Ending, sample_rate? : Int32) -> Audio raise RenderError
 
-pub fn[M : @scheduler.Playable] music(M, length? : Length, sample_rate? : Int32, bpm? : Double) -> Audio raise RenderError
+pub fn[M : @scheduler.Playable] music(M, length? : Length, ending? : Ending, sample_rate? : Int32, bpm? : Double) -> Audio raise RenderError
 
 pub fn player(sample_rate? : Int32, block_size? : Int32) -> @player.Player raise RenderError
 
@@ -40,6 +42,7 @@ pub suberror RecordingError {
 
 pub(all) suberror RenderError {
   InvalidLength(Length)
+  InvalidEnding(Ending)
   TooLong
   InvalidSampleRate(Int32)
   InvalidBlockSize(Int32)
@@ -64,6 +67,14 @@ pub fn Audio::frames(Self) -> Int32
 pub fn Audio::sample_rate(Self) -> Int32
 pub fn Audio::samples(Self) -> ArrayView[Float]
 pub fn Audio::wav(Self, format? : @wav.WavSampleFormat) -> Bytes raise @wav.WavError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Ending {
+  Cut
+  LetRing(Length)
+  KeepPlaying(Length)
+}
+pub impl @cuts.Ending for Ending
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Length {

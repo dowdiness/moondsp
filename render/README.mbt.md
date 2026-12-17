@@ -128,9 +128,8 @@ test "try a song at a different tempo" {
 
 Both functions render one cycle of a pattern or one pass of a song,
 including gaps, even for `song.repeat()`. One cycle is four beats,
-two seconds at the default 120 BPM. Use `length` to hear a longer
-phrase, make a preview or leave time for a finite song's release.
-A repeating song will start another pass if there is time left.
+two seconds at the default 120 BPM. Use `length` to select the phrase.
+A repeating song starts another pass if there is time left.
 
 | To record | Pass |
 |---|---|
@@ -150,18 +149,59 @@ test "preview a slower phrase" {
 }
 ```
 
-Both entry points query only the requested interval. A phrase can take
+## Choose what happens after the phrase
+
+For a one-shot sample, let the last notes ring without picking up the
+next downbeat. Use the same `ending` with Mini and MoonBit music.
+
+```mbt check
+///|
+test "keep the last chord of a sample" {
+  let text = "chord(\"Dm7 G7\").s(\"piano_c4\").room(0.3)"
+  let ending = @render.LetRing(Seconds(2))
+  let sample = @render.mini(text, ending~)
+  let loop_audio = @render.music(@mini.parse(text))
+  assert_eq(loop_audio.frames(), 96000)
+  assert_eq(sample.frames(), 192000)
+  assert_true(sample.samples()[:192000] == loop_audio.samples())
+}
+```
+
+| Goal | Pass | What the extra time contains |
+|---|---|---|
+| Fit the grid | Omit `ending` or use `ending=Cut` | No extra frames |
+| Export a sample | `ending=LetRing(Seconds(2))` | Sounding notes, releases, room and delay |
+| Hear a transition | `ending=KeepPlaying(Seconds(2))` | The continuing score, including new notes |
+
+`LetRing` keeps each note's gate and modulation. A kick on the first
+extra frame cannot start or duck other notes. `KeepPlaying` follows
+the score's repeat setting, so a finite song can decay naturally with
+either ending. Both record the exact extra length, even through silence.
+There is no automatic fade or loop smoothing.
+
+Use `Cycles(1)` to keep a cycle of echoes or `Frames(24000)` for an
+exact number of extra frames. Two consecutive cycle lengths share the
+same clock, so their sum lands on the same frame as one longer length.
+Seconds round to the nearest frame at the recording rate.
+
+## Recording limits
+
+Both entry points query only the interval that can start notes. A phrase can take
 more than 1,024 cycles to repeat, even for a one-second preview. Recordings
 can include more than 128 song parts. Repeating songs can cross several
 passes in one audio block. Each pass must last at least one sample frame.
 Mini checks the structure of the whole score, including for a zero-length
-take. It measures the work of playing the parts reached by the recording.
+take. It measures the work of playing the parts reached before new notes stop.
 A dense verse after the cut cannot exhaust the intro's playback budget.
 
 Each call creates independent voices and effects. The default rate is
 48,000 Hz. The standard patches support 36,001 through 384,000 Hz.
 The result must fit in memory and in one array of at most 1,073,741,823
-stereo frames. Catch `RenderError` and call `error.message()` for a
+stereo frames including the ending. An invalid duration in frames, seconds
+or cycles reports `InvalidLength(length)` for the phrase or
+`InvalidEnding(ending)` for the extra time. `TooLong` means the default
+duration or the sum of two valid lengths exceeds the limit.
+Catch `RenderError` and call `error.message()` for a
 diagnostic. A `Sample(LoadFailed(sample, cause))` retains the original
 error from the decoder or the sample store. `wav()` can also raise a codec error.
 
@@ -171,6 +211,9 @@ requested interval. The count includes every refused note, even when
 other notes played or the song ended on the last frame.
 
 ## Capture a running performance
+
+`capture` and `capture_with_blocks` take only a length. A note at the
+cut stays with the next take, ready to play when you continue.
 
 Use `@render.player()` to keep the same instruments and waveforms across
 cues. Import just `"dowdiness/moondsp/render"` for this example. Compile,

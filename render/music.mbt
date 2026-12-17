@@ -2,6 +2,7 @@
 /// Why a complete render could not produce the requested audio.
 pub(all) suberror RenderError {
   InvalidLength(Length)
+  InvalidEnding(Ending)
   TooLong
   InvalidSampleRate(Int32)
   InvalidBlockSize(Int32)
@@ -20,6 +21,7 @@ pub(all) suberror RenderError {
 pub fn RenderError::message(self : RenderError) -> String {
   match self {
     InvalidLength(length) => length.problem()
+    InvalidEnding(ending) => ending.problem()
     TooLong => "a recording cannot exceed \{MAX_FRAMES} stereo frames"
     InvalidSampleRate(rate) => "unsupported sample rate: \{rate} Hz"
     InvalidBlockSize(size) => "unsupported block size: \{size} frames"
@@ -73,12 +75,13 @@ fn Request::Request(
 }
 
 ///|
-fn Request::span(
+fn Request::window(
   self : Request,
   tempo : @transport.Tempo,
   song : @time.Rational?,
-) -> @cuts.Span raise RenderError {
-  match self.end_ {
+  ending : Ending,
+) -> @cuts.Window raise RenderError {
+  let body = match self.end_ {
     Some(endpoint) =>
       endpoint.measure(self.rate, tempo) catch {
         InvalidDuration(value) => raise InvalidLength(value)
@@ -91,6 +94,10 @@ fn Request::span(
         Unreachable | TooLong => raise TooLong
       }
     }
+  }
+  @cuts.Ending::window(ending, body, self.rate, tempo) catch {
+    InvalidExtension => raise InvalidEnding(ending)
+    TooLong => raise TooLong
   }
 }
 
@@ -112,10 +119,12 @@ pub fn player(
 ///|
 /// Render a Mini score in isolation, honoring its tempo, arrangement and
 /// effects. By default play one cycle of a pattern or one pass of a song.
-/// An explicit length also allows recording releases after a song ends.
+/// The default ending is Cut. Use ending=LetRing(Seconds(2)) to include
+/// two seconds of decay without starting the next phrase.
 pub fn mini(
   source : String,
   length? : Length,
+  ending~ : Ending = Cut,
   sample_rate~ : Int32 = 48000,
 ) -> Audio raise RenderError {
   let request = Request(length, sample_rate)
@@ -127,10 +136,10 @@ pub fn mini(
     Loop => None
     Song(duration, ..) => Some(duration)
   }
-  let span = request.span(tempo, duration)
+  let window = request.window(tempo, duration, ending)
   let clock = @transport.Clock::at_start(tempo, request.rate)
   let block = clock.block_span(try! @transport.BlockFrames(BLOCK))
-  guard clock.advance(span.frames.reinterpret_as_uint()) is Completed else {
+  guard clock.advance(window.onsets_until.reinterpret_as_uint()) is Completed else {
     raise TransportExhausted
   }
   let material = text.music(block~, until=clock.position()) catch {
@@ -141,16 +150,19 @@ pub fn mini(
     Song(song, false) => @scheduler.PlaybackSnapshot(song)
     Song(song, true) => @scheduler.PlaybackSnapshot(song.repeat())
   }
-  request.record(snapshot, tempo, span, mix=text.info)
+  request.record(snapshot, tempo, window, mix=text.info)
 }
 
 ///|
 /// Render a MoonBit pattern or song with the standard sound bank. Each
 /// call owns its voices, transport and effects. The default duration is one
 /// cycle of a pattern or one pass of a song, even for a repeating song.
+/// Cut stops there. LetRing adds decay. KeepPlaying continues the score
+/// for the extra length, respecting the song's own repeat setting.
 pub fn[M : @scheduler.Playable] music(
   music : M,
   length? : Length,
+  ending~ : Ending = Cut,
   sample_rate~ : Int32 = 48000,
   bpm? : Double,
 ) -> Audio raise RenderError {
@@ -159,7 +171,8 @@ pub fn[M : @scheduler.Playable] music(
   let tempo = recording_tempo(
     bpm.unwrap_or_else(() => snapshot.bpm().unwrap_or(@mini.DEFAULT_BPM)),
   )
-  request.record(snapshot, tempo, request.span(tempo, snapshot.song_duration()))
+  let window = request.window(tempo, snapshot.song_duration(), ending)
+  request.record(snapshot, tempo, window)
 }
 
 ///|
@@ -175,10 +188,9 @@ fn Request::record(
   self : Request,
   snapshot : @scheduler.PlaybackSnapshot,
   tempo : @transport.Tempo,
-  span : @cuts.Span,
+  window : @cuts.Window,
   mix? : @mini.ScoreInfo,
 ) -> Audio raise RenderError {
-  let window = span.window()
   guard window.frames > 0 else {
     return { rate: self.rate.hz().to_int(), pcm: [], }
   }

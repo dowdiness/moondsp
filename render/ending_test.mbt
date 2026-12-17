@@ -1,4 +1,167 @@
 ///|
+test "a sample can include the release without the next kick" {
+  let source =
+    #|song(bpm(120),
+    #|  section("a", 1, silence()), section("b", 1, s("bd")),
+    #|  part("first", "a"), part("next", "b"))
+  let cut = @render.mini(source, length=Cycles(1))
+  let ring = @render.mini(
+    source,
+    length=Cycles(1),
+    ending=LetRing(Seconds(0.25)),
+  )
+  let next = @render.mini(
+    source,
+    length=Cycles(1),
+    ending=KeepPlaying(Seconds(0.25)),
+  )
+  assert_eq(cut.frames(), 96000)
+  assert_eq(ring.frames(), 108000)
+  assert_eq(next.frames(), ring.frames())
+  assert_true(ring.samples().all(v => v == 0))
+  assert_true(next.samples()[:192000] == cut.samples())
+  assert_true(energy(next.samples(), 96000, 108000) > 0.1)
+}
+
+///|
+test "a rounded onset belongs to its dispatch frame, including block carry" {
+  // At 480 BPM these first hits are at frames 125, 126.315... and
+  // 127.659... on the musical clock. The last one crosses a block edge.
+  for (speed, hit) in [(96, 125), (95, 127), (94, 128)] {
+    let phrase = @mini.parse("s(\"~ bd\").fast(\{speed})")
+    let full = @render.music(phrase, bpm=480, length=Frames(256))
+    assert_true(energy(full.samples(), hit, 256) > 0.1)
+    for end_ in [hit - 1, hit, hit + 1] {
+      let length : @render.Length = Frames(end_.to_int64())
+      let extra : @render.Length = Frames((256 - end_).to_int64())
+      let ring = @render.music(phrase, bpm=480, length~, ending=LetRing(extra))
+      let next = @render.music(
+        phrase,
+        bpm=480,
+        length~,
+        ending=KeepPlaying(extra),
+      )
+      assert_true(next.samples() == full.samples())
+      if end_ > hit {
+        assert_true(ring.samples() == full.samples())
+      } else {
+        assert_true(ring.samples().all(v => v == 0))
+      }
+    }
+  }
+}
+
+///|
+test "a zero length can record silence or the start of the music" {
+  let phrase = @score.hit(Bd)
+  let ring = @render.music(
+    phrase,
+    length=Frames(0),
+    ending=LetRing(Frames(256)),
+  )
+  let next = @render.music(
+    phrase,
+    length=Frames(0),
+    ending=KeepPlaying(Frames(256)),
+  )
+  assert_eq(ring.frames(), 256)
+  assert_true(ring.samples().all(v => v == 0))
+  assert_true(energy(next.samples(), 0, 256) > 0.1)
+  assert_true(
+    next.samples() == @render.music(phrase, length=Frames(256)).samples(),
+  )
+}
+
+///|
+test "a zero extension is a cut for either ending" {
+  let phrase = @score.hit(Bd)
+  let cut = @render.music(phrase, length=Frames(125))
+  for extra in ([Frames(0), Seconds(0), Cycles(0)] : Array[@render.Length]) {
+    for ending in ([LetRing(extra), KeepPlaying(extra)] : Array[@render.Ending]) {
+      let sample = @render.music(phrase, length=Frames(125), ending~)
+      assert_true(sample.samples() == cut.samples())
+    }
+  }
+}
+
+///|
+test "a ringing note keeps its gate, moving controls and effects, without another duck trigger" {
+  // The cut falls 64 frames into a block, before the gate closes.
+  // The duck from frame 18000 is still recovering when a second silent
+  // kick would trigger it again at frame 24000.
+  let note = "note(\"C4\").slow(2).gate(0.8).release(0.05).pan(saw).duck(1).delay(0.6).room(0.3)"
+  let line = note + " + s(\"~ ~ ~ bd ~ ~ ~ ~\").slow(2).gain(0)"
+  let kick = "s(\"~ bd\").slow(2).gain(0)"
+  let phrase = @mini.parse(line)
+  let full = phrase + @mini.parse(kick)
+  let reference = @render.music(phrase, bpm=480, length=Cycles(2))
+  let unducked = @render.music(@mini.parse(note), bpm=480, length=Cycles(2))
+  let ring = @render.music(full, bpm=480, ending=LetRing(Cycles(1)))
+  let next = @render.music(full, bpm=480, ending=KeepPlaying(Cycles(1)))
+  let text = @render.mini(
+    "bpm(480); \{line} + \{kick}",
+    ending=LetRing(Seconds(0.5)),
+  )
+  assert_eq(ring.frames(), 48000)
+  assert_true(ring.samples() == reference.samples())
+  assert_true(text.samples() == reference.samples())
+  assert_true(ring.samples()[48000:48256] != unducked.samples()[48000:48256])
+  assert_true(next.samples()[:48000] == ring.samples()[:48000])
+  assert_true(next.samples()[48000:] != ring.samples()[48000:])
+  assert_true(energy(ring.samples(), 24000, 38400) > 0.1)
+  assert_true(energy(ring.samples(), 42000, 48000) > 0.001)
+}
+
+///|
+test "continuous capture keeps the rounded onset for the next take" {
+  let source = "bpm(480); s(\"~ bd\").fast(94)"
+  let live = player()
+  let mut count = 0
+  let mut frame = -1L
+  live.observe_onsets(
+    Some((at, _) => {
+      count += 1
+      frame = at
+    }),
+  )
+  live.compile(source).start()
+  let before = @render.capture(live, Frames(128))
+  assert_eq(count, 0)
+  let after = @render.capture(live, Frames(128))
+  assert_eq(count, 1)
+  assert_eq(frame, 128L)
+  let next = @render.mini(
+    source,
+    length=Frames(128),
+    ending=KeepPlaying(Frames(128)),
+  )
+  assert_true(before.samples() == next.samples()[:256])
+  assert_true(after.samples() == next.samples()[256:])
+}
+
+///|
+test "the end of a repeating song is measured once on the tempo grid" {
+  let song = @mini.parse_song(
+    "song(bpm(122),section(\"a\",1,s(\"bd\")),part(\"p\",\"a\"))",
+  )
+  let once = @render.music(song)
+  let ring = @render.music(song.repeat(), ending=LetRing(Cycles(1)))
+  let next = @render.music(song.repeat(), ending=KeepPlaying(Cycles(1)))
+  assert_eq(once.frames(), 94427)
+  assert_eq(ring.frames(), 188853)
+  assert_eq(next.frames(), ring.frames())
+  assert_true(ring.samples()[:once.frames() * 2] == once.samples())
+  assert_true(
+    ring.samples() ==
+    @render.music(song, ending=KeepPlaying(Cycles(1))).samples(),
+  )
+  assert_true(
+    next.samples() == @render.music(song.repeat(), length=Cycles(2)).samples(),
+  )
+  assert_true(energy(next.samples(), once.frames(), ring.frames()) > 0.1)
+}
+
+///|
 test "errors identify the invalid argument independently of its unit" {
   let text = "bpm(120); silence()"
   // At 48 kHz and 120 bpm the first three lengths are exactly equal.
@@ -21,11 +184,70 @@ test "errors identify the invalid argument independently of its unit" {
     } noraise {
       _ => fail("accepted invalid music length")
     }
+    for ending in [@render.LetRing(length), KeepPlaying(length)] {
+      try @render.mini(text, length=Frames(0), ending~) catch {
+        InvalidEnding(value) => assert_eq(value, ending)
+        e => raise e
+      } noraise {
+        _ => fail("accepted invalid ending")
+      }
+    }
+  }
+  try
+    @render.mini(text, length=Cycles(11184), ending=LetRing(Cycles(1)))
+  catch {
+    TooLong => ()
+    e => raise e
+  } noraise {
+    _ => fail("the sum exceeds one stereo array")
   }
   try @render.music(@score.rest(), bpm=0.001) catch {
     TooLong => ()
     e => raise e
   } noraise {
     _ => fail("one implicit cycle exceeds one stereo array")
+  }
+}
+
+///|
+test "reject bad endings and oversized totals before allocating PCM" {
+  for
+    extra in (
+      [
+        Frames(-1),
+        Cycles(-1),
+        Seconds(-0.000001),
+        Seconds(@double.infinity),
+        Frames(@render.MAX_FRAMES + 1L),
+        Cycles(2147483647),
+      ] : Array[@render.Length]) {
+    for ending in ([LetRing(extra), KeepPlaying(extra)] : Array[@render.Ending]) {
+      try @render.mini("silence()", ending~) catch {
+        InvalidEnding(request) => assert_eq(request, ending)
+        e => raise e
+      } noraise {
+        _ => fail("accepted an invalid extension")
+      }
+    }
+  }
+  try
+    @render.music(@score.rest(), ending=LetRing(Seconds(@double.not_a_number)))
+  catch {
+    InvalidEnding(LetRing(Seconds(s))) => assert_true(s.is_nan())
+    e => raise e
+  } noraise {
+    _ => fail("accepted NaN")
+  }
+  try
+    @render.music(
+      @score.rest(),
+      length=Frames(@render.MAX_FRAMES),
+      ending=KeepPlaying(Frames(1)),
+    )
+  catch {
+    TooLong => ()
+    e => raise e
+  } noraise {
+    _ => fail("the last frame would exceed one stereo array")
   }
 }

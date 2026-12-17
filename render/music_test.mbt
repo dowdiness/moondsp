@@ -657,11 +657,22 @@ test "a preview stops before the next onset, even inside a block" {
   ]).fast(1000)
   let preview = @render.music(music, length=Frames(48))
   assert_true(preview.samples().any(v => v != 0.0))
-  try @render.music(music, length=Frames(49)) catch {
-    RejectedNotes(1) => ()
-    e => raise e
-  } noraise {
-    _ => fail("the next frame includes an invalid onset")
+  let ringing = @render.music(
+    music,
+    length=Frames(48),
+    ending=LetRing(Frames(128)),
+  )
+  assert_true(ringing.samples()[:96] == preview.samples())
+  for
+    (frames, ending) in (
+      [(49L, Cut), (48L, KeepPlaying(Frames(1)))] :
+      Array[(Int64, @render.Ending)]) {
+    try @render.music(music, length=Frames(frames), ending~) catch {
+      RejectedNotes(1) => ()
+      e => raise e
+    } noraise {
+      _ => fail("the next frame includes an invalid onset")
+    }
   }
 }
 
@@ -800,6 +811,28 @@ test "a silent sample in another catalog is never resolved for the recording" {
   let actual = @render.music(beat, length=Frames(128))
   let expected = @render.music(@score.hit(Bd), length=Frames(128))
   assert_eq(actual.samples(), expected.samples())
+  // This sample would dispatch on frame 128, rounded from 127.66.
+  let later = @mini.parse("s(\"~ outside\").fast(94)", catalog~)
+  let ring = @render.music(
+    later,
+    bpm=480,
+    length=Frames(128),
+    ending=LetRing(Frames(128)),
+  )
+  assert_true(ring.samples().all(s => s == 0))
+  try
+    @render.music(
+      later,
+      bpm=480,
+      length=Frames(128),
+      ending=KeepPlaying(Frames(1)),
+    )
+  catch {
+    Sample(error) => assert_eq(error.sample().name(), "outside")
+    error => raise error
+  } noraise {
+    _ => fail("the next frame should need the foreign sample")
+  }
 }
 
 ///|
