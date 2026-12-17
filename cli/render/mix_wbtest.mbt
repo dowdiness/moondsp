@@ -55,19 +55,69 @@ fn rendered(
   text : String,
   bank : Map[String, Bytes],
   cycles? : Int32,
-  tail_seconds~ : Double = 0.0,
+  ending~ : @offline.Ending = Cut,
   layers~ : Bool = false,
 ) -> Rendering raise {
   let cycles = cycles.map(n => Cycles(n))
-  let job = prepare(
-    text,
-    sample_store(bank),
-    cycles?,
-    tail=Tail(tail_seconds),
-    layers~,
-  )
+  let job = prepare(text, sample_store(bank), cycles?, ending~, layers~)
   let (samples, counts) = job.play(job.cue)
   job.finish(samples, counts)
+}
+
+///|
+test "a release never turns the next part into a silent layer warning" {
+  let source =
+    #|let kick = s("bd").gain(0);
+    #|song(bpm(480), section("a", 1, silence()), section("b", 1, kick),
+    #|  part("first", "a"), part("next", "b"))
+  let bank = @bank.files()
+  let ring = rendered(
+    source,
+    bank,
+    cycles=1,
+    ending=LetRing(Cycles(1)),
+    layers=true,
+  )
+  let next = rendered(
+    source,
+    bank,
+    cycles=1,
+    ending=KeepPlaying(Cycles(1)),
+    layers=true,
+  )
+  assert_eq(ring.stats.onsets, 0)
+  assert_eq(ring.sections.map(section => section.part), ["first"])
+  assert_true(ring.layers[0].silent_parts.is_empty())
+  assert_eq(next.stats.onsets, 1)
+  assert_eq(next.sections.map(section => section.part), ["first", "next"])
+  assert_eq(next.layers[0].silent_parts.map(run => run.part.name), ["next"])
+}
+
+///|
+test "a release keeps the compiled gate, controls and effects without ducking on the next kick" {
+  let lead =
+    #|bpm(480);
+    #|let lead = note("C4").slow(2).gate(0.8).release(0.05).pan(saw).duck(1).delay(0.6).room(0.3)
+    #|         + s("~ ~ ~ bd ~ ~ ~ ~").slow(2).gain(0);
+  let source = lead + "let kick = s(\"~ bd\").slow(2).gain(0); lead + kick"
+  let bank = @bank.files()
+  let reference = rendered(lead + "lead", bank, cycles=2)
+  let ring = rendered(
+    source,
+    bank,
+    cycles=1,
+    ending=LetRing(Cycles(1)),
+    layers=true,
+  )
+  let next = rendered(source, bank, cycles=1, ending=KeepPlaying(Cycles(1)))
+  assert_true(ring.samples == reference.samples)
+  assert_true(ring.samples[48000:].any(s => s.abs() > 0.001))
+  assert_true(ring.samples[:48000] == next.samples[:48000])
+  assert_true(ring.samples[48000:] != next.samples[48000:])
+  assert_eq(ring.layers[0].stats, reference.stats)
+  assert_eq(ring.layers[1].stats.onsets, 0)
+  assert_eq(ring.stats.onsets, 2)
+  assert_eq(next.stats.onsets, 3)
 }
 
 ///|
@@ -98,11 +148,17 @@ test "prop: a pattern renders exactly its cycles at its tempo, then the tail" {
     @qc.forall(gen, t => {
       let (bpm, (pattern, (cycles, tenths))) = t
       let tail_seconds = tenths.to_double() / 10.0
-      let r = rendered("bpm(\{bpm});\n\{pattern}", bank, cycles~, tail_seconds~) catch {
+      let r = rendered(
+        "bpm(\{bpm});\n\{pattern}",
+        bank,
+        cycles~,
+        ending=LetRing(Seconds(tail_seconds)),
+      ) catch {
         _ => return false
       }
       let frames = cycles * 4 * 60 * RATE / bpm + tenths * RATE / 10
       r.stats.frames == frames &&
+      r.tail_frames == tenths * RATE / 10 &&
       r.sections.is_empty() &&
       r.bpm == bpm.to_double()
     }),
@@ -139,7 +195,7 @@ test "prop: the WAV file decodes to the rendered samples at 32-bit float" {
         "bpm(240);\n\{pattern}",
         bank,
         cycles=1,
-        tail_seconds=0.1,
+        ending=LetRing(Seconds(0.1)),
       ) catch {
         _ => return false
       }
@@ -199,7 +255,11 @@ test "prop: a song's sections are its parts in order, tiling the song up to the 
   @qc.quick_check(
     @qc.forall(gen_song().zip(@cqc.int_range(0, 3, inclusive=false)), t => {
       let ((text, expected), tenths) = t
-      let r = rendered(text, bank, tail_seconds=tenths.to_double() / 10.0) catch {
+      let r = rendered(
+        text,
+        bank,
+        ending=LetRing(Seconds(tenths.to_double() / 10.0)),
+      ) catch {
         _ => return false
       }
       let cycle = RATE
@@ -237,9 +297,7 @@ test "a refused score is not rendered, and carries check's refusal" {
     guard @check.check(text, player) is Refused(checked) else {
       fail("expected check to refuse \{text}")
     }
-    try
-      prepare(text, sample_store(bank), cycles=Cycles(1), tail=Tail(0.0))
-    catch {
+    try prepare(text, sample_store(bank), cycles=Cycles(1), ending=Cut) catch {
       Refused(refused) => assert_eq(refused, checked)
       error => raise error
     } noraise {
@@ -285,9 +343,8 @@ test "prop: a render stops at a missing sample or an endless score, and names it
       if missing >= 0 {
         bank.remove(recorded[missing].name())
       }
-      let tail = Tail(0.0) catch { _ => return false }
       let failure = try {
-        prepare(pattern, sample_store(bank), tail~) |> ignore
+        prepare(pattern, sample_store(bank), ending=Cut) |> ignore
         return false
       } catch {
         failure => failure
@@ -299,30 +356,6 @@ test "prop: a render stops at a missing sample or an endless score, and names it
       }
     }),
     max_success=12,
-  )
-}
-
-///|
-test "prop: cycles are positive and a tail lasts its seconds up to an hour, rounded to frames" {
-  let gen = @cqc.int_range(-3, 3, inclusive=false).zip(
-    @cqc.int_range(-20, 36020, inclusive=false),
-  )
-  @qc.quick_check(
-    @qc.forall(gen, t => {
-      let (count, tenths) = t
-      let seconds = tenths.to_double() / 10.0
-      let cycles = (Some(Cycles(count)) catch { _ => None }) is Some(_)
-      let tail = Some(Tail(seconds)) catch { _ => None }
-      cycles == (count > 0) &&
-      (match tail {
-        Some(tail) =>
-          tenths >= 0 &&
-          tenths <= 36000 &&
-          tail.frames() == tenths.to_int64() * RATE.to_int64() / 10L
-        None => tenths < 0 || tenths > 36000
-      })
-    }),
-    max_success=300,
   )
 }
 
@@ -385,7 +418,6 @@ test "regression: section end past Int32::max_value clamps in Int64 before trunc
     "song(bpm(240), section(\"a\", 50000, s(\"bd\")), part(\"p\", \"a\"))",
     bank,
     cycles=1,
-    tail_seconds=0.0,
   )
   let expected_frames = RATE
   assert_eq(r.stats.frames, expected_frames)
@@ -415,7 +447,6 @@ test "regression: repeat song with section end past transport clamps instead of 
     "song(bpm(240), section(\"a\", 200000000, s(\"bd\")), part(\"p\", \"a\")).repeat()",
     bank,
     cycles=1,
-    tail_seconds=0.0,
   )
   let expected_frames = RATE
   assert_eq(r.stats.frames, expected_frames)
@@ -495,7 +526,7 @@ test "render with layers reports group let declarations and active-part layer de
     #|  part("p1", "a"),
     #|  part("p2", "b")
     #|)
-  let r = rendered(source, bank, tail_seconds=0.5, layers=true)
+  let r = rendered(source, bank, ending=LetRing(Seconds(0.5)), layers=true)
   assert_eq(r.layers.map(l => l.name()), ["kick", "hats", "beat", "keys"])
   let beat = r.layers[2]
   let keys = r.layers[3]
@@ -657,7 +688,7 @@ test "warnings isolate overlapping and repeated parts by ID, not table window" {
     source,
     @bank.files(),
     cycles=1,
-    tail_seconds=0.05,
+    ending=LetRing(Seconds(0.05)),
     layers=true,
   )
   // The volume table still includes the overlapping part and the prior tail.
@@ -782,12 +813,17 @@ test "a solo keeps only its reference route, with enclosing transforms and repea
 ///|
 test "rendering a sample with .delay() adds stereo delay tail energy" {
   let bank = @bank.files()
-  let dry = rendered("s(\"ping\").slow(8)", bank, cycles=1, tail_seconds=1.0)
+  let dry = rendered(
+    "s(\"ping\").slow(8)",
+    bank,
+    cycles=1,
+    ending=LetRing(Seconds(1.0)),
+  )
   let wet = rendered(
     "s(\"ping\").slow(8).delay(0.8)",
     bank,
     cycles=1,
-    tail_seconds=1.0,
+    ending=LetRing(Seconds(1.0)),
   )
   assert_eq(dry.samples.length(), wet.samples.length())
   let mut diff_energy = 0.0
@@ -805,13 +841,13 @@ test "top-level delay() declaration shapes shared stereo delay tail energy" {
     "delay(0.5, 0.5, 0.1, 0.85); s(\"ping\").slow(8).delay(0.8)",
     bank,
     cycles=1,
-    tail_seconds=1.5,
+    ending=LetRing(Seconds(1.5)),
   )
   let long_bright = rendered(
     "delay(0.5, 0.5, 0.8, 0.1); s(\"ping\").slow(8).delay(0.8)",
     bank,
     cycles=1,
-    tail_seconds=1.5,
+    ending=LetRing(Seconds(1.5)),
   )
   let mut energy_short = 0.0
   let mut energy_long = 0.0

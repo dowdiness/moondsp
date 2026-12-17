@@ -21,7 +21,6 @@ async test "render reads every recording once, skipping generators even for an u
       },
       catalog~,
       cycles=Cycles(1),
-      tail=Tail(0.0),
     )
   catch {
     MissingSample(sample) => assert_eq(sample.name(), "breath")
@@ -40,18 +39,14 @@ async test "render reads every recording once, skipping generators even for an u
 ///|
 #cfg(target="native")
 async test "stream only frames copied from the last block" {
-  // A cycle is 24000 frames. Its last block extends to 24064, so both
-  // the next downbeat and the following hit at 24047 are processed.
+  // A cycle ends at frame 24000 inside a block. Neither the next
+  // downbeat nor the hit at 24047 belongs to the first cycle.
   let source = "bpm(480); s(\"bd*256\").fast(2)"
   let bank = factory_sources()
   let rows = []
-  let mix = render(
-    source,
-    name => bank.get(name),
-    cycles=Cycles(1),
-    tail=Tail(0.0),
-    on_onset_json=line => rows.push(line),
-  )
+  let mix = render(source, name => bank.get(name), cycles=Cycles(1), on_onset_json=line => {
+    rows.push(line)
+  })
   assert_eq(mix.stats.onsets, 512)
   assert_eq(rows.length(), 512)
   // One more frame admits the downbeat, but not the following hit.
@@ -60,7 +55,7 @@ async test "stream only frames copied from the last block" {
     source,
     name => bank.get(name),
     cycles=Cycles(1),
-    tail=Tail(1.0 / 48000.0),
+    ending=KeepPlaying(Frames(1)),
     on_onset_json=line => more.push(line),
   )
   assert_eq(extended.stats.onsets, 513)
@@ -71,19 +66,90 @@ async test "stream only frames copied from the last block" {
 
 ///|
 #cfg(target="native")
+async test "the mix, solos, sections and event stream share the same last onset" {
+  // At 480 bpm the three parts start one frame before, exactly on and
+  // one frame after the requested end, in the middle of a block.
+  let source =
+    #|let hit = s("bd");
+    #|song(bpm(480), section("a", 1, hit),
+    #|  part("before", "a", 23999/24000),
+    #|  part("at", "a", 1),
+    #|  part("after", "a", 24001/24000))
+  let bank = factory_sources()
+  for
+    (ending, count, tail) in (
+      [(LetRing(Frames(2)), 1, 2), (KeepPlaying(Frames(2)), 3, 0)] :
+      Array[(@offline.Ending, Int32, Int32)]) {
+    let rows = []
+    let mix = render(
+      source,
+      name => bank.get(name),
+      cycles=Cycles(1),
+      ending~,
+      layers=true,
+      on_onset_json=line => rows.push(line),
+    )
+    assert_eq(mix.stats.frames, 24002)
+    assert_eq(mix.tail_frames, tail)
+    assert_eq(mix.stats.onsets, count)
+    assert_eq(mix.layers[0].stats, mix.stats)
+    assert_eq(mix.layers[0].sections.length(), count)
+    assert_eq(mix.sections.length(), count)
+    assert_eq(mix.sections[0].end, 24002 - tail)
+    assert_eq(rows.length(), count)
+    for i, line in rows {
+      assert_true(line.contains("\"sample\":\{23999 + i},"))
+    }
+  }
+}
+
+///|
+#cfg(target="native")
+async test "the rounded downbeat carried from the last block cannot start a release" {
+  // The next cycle begins at 94426.229... and dispatches on frame 94427.
+  let source = "bpm(122); s(\"bd\")"
+  let bank = factory_sources()
+  let rows = []
+  let ring = render(
+    source,
+    name => bank.get(name),
+    cycles=Cycles(1),
+    ending=LetRing(Cycles(1)),
+    on_onset_json=line => rows.push(line),
+  )
+  assert_eq(ring.stats.frames, 188853)
+  assert_eq(ring.tail_frames, 94426)
+  assert_eq(rows.length(), 1)
+  let more = []
+  let next = render(
+    source,
+    name => bank.get(name),
+    cycles=Cycles(1),
+    ending=KeepPlaying(Cycles(1)),
+    on_onset_json=line => more.push(line),
+  )
+  assert_eq(next.stats.frames, ring.stats.frames)
+  assert_eq(more.length(), 2)
+  assert_eq(rows[0], more[0])
+  assert_true(more[1].contains("\"sample\":94427,"))
+  assert_true(ring.samples[:188854] == next.samples[:188854])
+  assert_true(ring.samples[188854:] != next.samples[188854:])
+}
+
+///|
+#cfg(target="native")
 async test "a rejected note fails rendering with or without an event stream" {
   let source = "song(section(\"a\",1,stack(s(\"bd\"),note(\"60\").lpf(30000))),part(\"one\",\"a\"))"
   let bank = factory_sources()
   for stream in [false, true] {
-    let tail = Tail(0.0)
     try {
       if stream {
-        render(source, name => bank.get(name), tail~, on_onset_json=_ => ())
+        render(source, name => bank.get(name), on_onset_json=_ => ())
       } else {
-        render(source, name => bank.get(name), tail~)
+        render(source, name => bank.get(name))
       }
     } catch {
-      RenderFailure::Recording(RejectedNotes(1)) => ()
+      RenderFailure::RejectedNotes(1) => ()
       error => raise error
     } noraise {
       _ => fail("exported a song with a missing note")
@@ -98,7 +164,7 @@ async test "a writer error stops emission and propagates unchanged" {
   let bank = factory_sources()
   let mut writes = 0
   try
-    render(source, name => bank.get(name), cycles=Cycles(1), tail=Tail(0.0), on_onset_json=_ => {
+    render(source, name => bank.get(name), cycles=Cycles(1), on_onset_json=_ => {
       writes += 1
       raise Failure::Failure("stop")
     })
@@ -117,17 +183,15 @@ async test "a nested render owns a separate player and observer" {
   let source = "bpm(480); s(\"bd*4\")"
   let bank = factory_sources()
   let cycles = Cycles(1)
-  let tail = Tail(0.0)
-  let expected = render(source, name => bank.get(name), cycles~, tail~)
+  let expected = render(source, name => bank.get(name), cycles~)
   let mut lines = 0
-  let actual = render(source, name => bank.get(name), cycles~, tail~, on_onset_json=_ => {
+  let actual = render(source, name => bank.get(name), cycles~, on_onset_json=_ => {
     if lines == 0 {
       let inner = []
       let nested = render(
         "bpm(480); s(\"hh*2\")",
         name => bank.get(name),
         cycles~,
-        tail~,
         on_onset_json=line => inner.push(line),
       )
       assert_eq(nested.stats.onsets, 2)
@@ -149,19 +213,13 @@ async test "carried and fresh onsets share the next block without gaps" {
   let source = "bpm(480); s(\"bd*256\").fast(64).gain(0)"
   let bank = factory_sources()
   let mut lines = 0
-  let mix = render(
-    source,
-    name => bank.get(name),
-    cycles=Cycles(1),
-    tail=Tail(0.0),
-    on_onset_json=line => {
-      if lines == 87 || lines == 88 {
-        let sample = if lines == 87 { 128 } else { 129 }
-        assert_true(line.contains("\"seq\":\{lines},\"sample\":\{sample},"))
-      }
-      lines += 1
-    },
-  )
+  let mix = render(source, name => bank.get(name), cycles=Cycles(1), on_onset_json=line => {
+    if lines == 87 || lines == 88 {
+      let sample = if lines == 87 { 128 } else { 129 }
+      assert_true(line.contains("\"seq\":\{lines},\"sample\":\{sample},"))
+    }
+    lines += 1
+  })
   assert_eq(lines, 16384)
   assert_eq(mix.stats.onsets, lines)
 }

@@ -28,9 +28,10 @@ fn rendering_from(
     kind,
     bpm: spec.tempo.bpm(),
     samples,
+    tail_frames: spec.window.tail_frames(),
     stats: Stats::analyze(samples, onsets=onsets.total),
-    sections,
-    layers,
+    sections: sections[:],
+    layers: layers[:],
     repeats: spec.repeats,
   }
 }
@@ -139,6 +140,8 @@ pub fn Rendering::to_json(
     "kind": Json::string(kind_name(self.kind)),
     "bpm": Json::number(self.bpm),
     "seconds": Json::number(seconds(self.stats.frames)),
+    "frames": Json::number(self.stats.frames.to_double()),
+    "tail_frames": Json::number(self.tail_frames.to_double()),
     "stats": self.stats.to_json(),
     "sections": Json::array(
       self.sections.map(s => {

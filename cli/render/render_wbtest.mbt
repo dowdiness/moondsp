@@ -276,7 +276,7 @@ test "group let layer renders the sum of its member lets and separates from othe
     Accepted(accepted) => accepted
     Refused(r) => fail(r.message())
   }
-  let render = OfflineRender(accepted, tail=Tail(0.0), layers=true)
+  let render = OfflineRender(accepted, ending=Cut, layers=true)
   let (whole, whole_onsets) = render.play(render.cue)
   let solos = solo_waveforms(render)
   let (kick, kick_onsets) = solos[0]
@@ -332,7 +332,7 @@ test "prop: disjoint dry drum solos plus inline audio reconstruct the mix" {
         Accepted(accepted) => accepted
         Refused(_) => return false
       }
-      let render = OfflineRender(accepted, tail=Tail(0.0), layers=true) catch {
+      let render = OfflineRender(accepted, ending=Cut, layers=true) catch {
         _ => return false
       }
       let (whole, whole_onsets) = render.play(render.cue) catch {

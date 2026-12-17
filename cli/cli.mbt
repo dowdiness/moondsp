@@ -306,7 +306,7 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
       },
       catalog=manifest.catalog,
       cycles?,
-      tail~,
+      ending=@offline.KeepPlaying(Frames(tail.frames())),
       layers=matches.flags.get("layers").unwrap_or(false),
       on_onset_json?,
     )

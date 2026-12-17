@@ -3,7 +3,9 @@ package "dowdiness/moondsp/cli/render/internal/plan"
 
 import {
   "dowdiness/moondsp/cli/render/limits",
+  "dowdiness/moondsp/internal/cuts",
   "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/render",
   "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
   "moonbitlang/core/debug",
@@ -15,6 +17,7 @@ import {
 pub(all) suberror BoundsError {
   Endless
   PastTransport(@time.Rational)
+  InvalidEnding(@render.Ending)
   TooLong
 }
 
@@ -36,13 +39,13 @@ pub struct PartRun {
 
 pub struct RenderSpec {
   tempo : @transport.Tempo
-  frames : Int64
+  window : @cuts.Window
   repeats : Bool
   first_pass : ArrayView[PartRun]
   solos : ArrayView[@mini.Solo]
   // private fields
 }
-pub fn RenderSpec::RenderSpec(@mini.ScoreInfo, @transport.Tempo, @transport.SampleRate, cycles? : @limits.Cycles, tail~ : @limits.Tail, layers~ : Bool) -> Self raise BoundsError
+pub fn RenderSpec::RenderSpec(@mini.ScoreInfo, @transport.Tempo, @transport.SampleRate, cycles? : @limits.Cycles, ending~ : @render.Ending, layers~ : Bool) -> Self raise BoundsError
 pub fn RenderSpec::silence_checks_for(Self, @mini.Solo) -> Iter[PartRun]
 
 // Type aliases

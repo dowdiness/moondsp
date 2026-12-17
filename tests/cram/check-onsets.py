@@ -7,9 +7,12 @@ report = json.loads(Path(sys.argv[2]).read_text())
 assert data.endswith(b"\n") and b"\r" not in data
 rows = [json.loads(line) for line in data[:-1].decode("utf-8").split("\n")]
 assert len(rows) == report["stats"]["onsets"]
+assert report["seconds"] == report["frames"] / 48000
+assert 0 <= report["tail_frames"] <= report["frames"]
+onsets_until = report["frames"] - report["tail_frames"]
 for seq, row in enumerate(rows):
     assert (row["schema"], row["type"], row["seq"], row["sample_rate"]) == (1, "onset", seq, 48000)
-    assert type(row["sample"]) is int and 0 <= row["sample"] < report["seconds"] * 48000
+    assert type(row["sample"]) is int and 0 <= row["sample"] < onsets_until
     assert seq == 0 or rows[seq - 1]["sample"] <= row["sample"]
 
 if sys.argv[3:] == ["dense"]:

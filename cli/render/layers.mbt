@@ -37,7 +37,7 @@ fn has_signal(
   }
   let size = performance.block_size()
   for block = skipped.to_int(); block < window.end; block = block + size {
-    if performance.process() is Some(reason) {
+    if performance.process(up_to=window.end - block) is Some(reason) {
       raise Unplayable(reason)
     }
     let from = (window.start - block).max(0)
@@ -94,7 +94,10 @@ fn Rendering::each_silent_layer(
   for layer in self.layers {
     guard layer.definition is Some(name) else { continue }
     match self.kind {
-      Pattern => if layer.stats.peak <= SILENCE { emit(name, None) }
+      Pattern =>
+        if layer.stats.leading_silence >= self.stats.frames - self.tail_frames {
+          emit(name, None)
+        }
       Song =>
         for run in layer.silent_parts {
           emit(name, Some(run))

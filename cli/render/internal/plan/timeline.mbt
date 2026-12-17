@@ -50,6 +50,7 @@ pub struct PartRun {
 pub(all) suberror BoundsError {
   Endless
   PastTransport(@time.Rational)
+  InvalidEnding(@offline.Ending)
   TooLong
 }
 
@@ -59,7 +60,7 @@ pub(all) suberror BoundsError {
 pub struct RenderSpec {
   priv layout : @mini.ScoreLayout
   tempo : @transport.Tempo
-  frames : Int64
+  window : @cuts.Window
   repeats : Bool
   first_pass : ArrayView[PartRun]
   solos : ArrayView[@mini.Solo]
@@ -73,7 +74,7 @@ pub fn RenderSpec::RenderSpec(
   tempo : @transport.Tempo,
   sample_rate : @transport.SampleRate,
   cycles? : @limits.Cycles,
-  tail~ : @limits.Tail,
+  ending~ : @offline.Ending,
   layers~ : Bool,
 ) -> RenderSpec raise BoundsError {
   let end = match cycles {
@@ -84,16 +85,22 @@ pub fn RenderSpec::RenderSpec(
   let sample_at = position => {
     @transport.reachable(position).map(pos => clock.sample_at(pos))
   }
-  guard sample_at(end) is Some(end_frame) else { raise PastTransport(end) }
-  let frames = end_frame + tail.frames_at(sample_rate)
-  guard frames >= 0L && frames <= @offline.MAX_FRAMES else { raise TooLong }
+  let body = @cuts.measure(end, sample_rate, tempo) catch {
+    Unreachable => raise PastTransport(end)
+    TooLong => raise TooLong
+  }
+  let window = @cuts.Ending::window(ending, body, sample_rate, tempo) catch {
+    InvalidExtension => raise InvalidEnding(ending)
+    TooLong => raise TooLong
+  }
+  let limit = window.onsets_until.to_int64()
   let solos = if layers { info.solos() } else { [] }
   let parts = info.outline()
   let repeats = info.layout() is Song(_, repeat=true)
   let first_pass = parts
     .iter()
     .filter_map(part => {
-      FrameWindow::intersect(part.span.begin, part.span.end_, sample_at, frames).map(window => {
+      FrameWindow::intersect(part.span.begin, part.span.end_, sample_at, limit).map(window => {
           part,
           repetition: 1L,
           window,
@@ -104,7 +111,7 @@ pub fn RenderSpec::RenderSpec(
   {
     layout: info.layout(),
     tempo,
-    frames,
+    window,
     repeats,
     first_pass: first_pass[:],
     solos: solos[:],
@@ -128,7 +135,7 @@ pub fn RenderSpec::silence_checks_for(
   ]
   guard !parts.is_empty() else { return [||] }
   let sample_at = self.sample_at
-  let limit = self.frames
+  let limit = self.window.onsets_until.to_int64()
   let mut offset = @time.Rational::from_int(0)
   let mut repetition = 1L
   let mut index = 0

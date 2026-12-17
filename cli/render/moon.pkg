@@ -8,6 +8,7 @@ import {
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/sample_assets",
   "dowdiness/moondsp/internal/sample_bank",
+  "dowdiness/moondsp/internal/take",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/render" @offline,

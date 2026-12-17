@@ -23,7 +23,7 @@ pub const RATE : Int32 = 48000
 
 pub fn dbfs(Double) -> Double?
 
-pub async fn render(String, async (String) -> (Bytes, @sample_assets.ChannelPolicy)?, catalog? : @sound.Catalog, cycles? : @limits.Cycles, tail~ : @limits.Tail, layers? : Bool, on_onset_json? : async (String) -> Unit) -> Rendering
+pub async fn render(String, async (String) -> (Bytes, @sample_assets.ChannelPolicy)?, catalog? : @sound.Catalog, cycles? : @limits.Cycles, ending? : @dowdiness/moondsp/render.Ending, layers? : Bool, on_onset_json? : async (String) -> Unit) -> Rendering
 
 // Errors
 #derive(@debug.Debug)
@@ -32,6 +32,7 @@ pub(all) suberror RenderFailure {
   Unreadable(@check.UnreadableSource)
   Endless
   PastTransport(@time.Rational)
+  InvalidEnding(@dowdiness/moondsp/render.Ending)
   MissingSample(@sound.Sample)
   UndecodableSample(@sound.Sample, @flac.FlacError)
   UnusableSample(@sound.Sample, @sounds.SampleRefused)
@@ -39,7 +40,7 @@ pub(all) suberror RenderFailure {
   UnloadableBank(@sounds.SampleRefused)
   Start(@player.StartError)
   Unplayable(@player.FaultReason)
-  Recording(@dowdiness/moondsp/render.CaptureError)
+  RejectedNotes(Int32)
   UncuedSolo(String)
   TooLong
   TooManyOnsets(Int32)
@@ -74,9 +75,10 @@ pub struct Rendering {
   kind : @player.ScoreKind
   bpm : Double
   samples : ArrayView[Float]
+  tail_frames : Int32
   stats : Stats
-  sections : Array[Section]
-  layers : Array[Layer]
+  sections : ArrayView[Section]
+  layers : ArrayView[Layer]
   // private fields
 }
 pub fn Rendering::encode_wav(Self, target_peak? : @limits.PeakTarget) -> EncodedWav raise RenderFailure
@@ -119,9 +121,5 @@ pub using @limits {type NotPositive}
 pub using @limits {type PeakTarget}
 
 pub using @limits {type PeakTargetOutOfRange}
-
-pub using @limits {type Tail}
-
-pub using @limits {type TailOutOfRange}
 
 // Traits
