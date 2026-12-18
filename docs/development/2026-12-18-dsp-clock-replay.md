@@ -22,6 +22,10 @@ At 48 kHz the clock then performs one transition.
 2. Emit `Float(0.5 × sin(2π × 8p) × exp(−8p))` before any WAV conversion.
 3. Commit `(q + rate × (1 + bump) / 48000, bump × 0.9999, c)` once.
 
+For the sine alone, reduce `8p` to one turn before calling the scalar
+[ADR-0027 kernel](../decisions/0027-scalar-trig-leaf.md). The decay still
+uses the full cell phase p. See the [Wasm-GC measurement](../performance/2026-12-18-clock-replay.md).
+
 At 8 cells/s, reset followed by push advances by 16/48000. Reversing
 them advances by 8/48000. Both first emit zero. The one-sample delay
 likewise reads its initial zero before storing input. Two readers of one
@@ -32,6 +36,7 @@ In the small feedback test, the next rate is 8 plus the mean absolute dry
 sample over the last **completed** 48-frame window. This local choice
 makes the delay observable. Frames 0–47 first set the rate for advance
 48, alongside a push in both takes. The first changed sample is 49.
+Check every subsequent advance against the held rate and decaying bump.
 
 ## Replay checks for [#395](https://github.com/dowdiness/moondsp/issues/395)
 

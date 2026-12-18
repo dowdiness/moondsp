@@ -71,15 +71,17 @@ test "partitioned replay rejects negative and decreasing event frames before ren
 
 ///|
 test "the clock starts at silence and reads the cell before advancing" {
-  let take = reference_take(126, [])
+  let take = reference_take(6126, [])
   assert_eq(take.samples[0], 0.0)
   // At n = 125, p is 1/48 in real arithmetic, so the sine is sqrt(3)/2.
   let expected = 0.25 * 3.0.sqrt() * @math.exp(-1.0 / 6.0)
-  let error = (take.samples[125].to_double() - expected).abs()
-  guard error <= 0x1.0p-24 else {
-    fail(
-      "no push, frame 125: expected \{expected}, got \{take.samples[125]}, abs error \{error}",
-    )
+  for n in [125, 6125] {
+    let error = (take.samples[n].to_double() - expected).abs()
+    guard error <= 0x1.0p-24 else {
+      fail(
+        "no push, frame \{n}: expected \{expected}, got \{take.samples[n]}, abs error \{error}",
+      )
+    }
   }
 }
 
@@ -271,7 +273,7 @@ test "the first 48 dry samples set the rate used at 48 and first change the soun
   let clock = CellClock::new()
   let audio = FixedArray::make(frames, 0.0F)
   let rate = FixedArray::make(frames, 0.0)
-  let phase = FixedArray::make(frames, 0.0)
+  let phase = FixedArray::make(frames + 1, 0.0)
   let mut target = 8.0
   let mut sum = 0.0
   for n in 0..<frames {
@@ -279,8 +281,8 @@ test "the first 48 dry samples set the rate used at 48 and first change the soun
       clock.apply(Push)
     }
     rate[n] = target
-    phase[n] = clock.q
     audio[n] = clock.tick(target)
+    phase[n + 1] = clock.q
     sum += audio[n].to_double().abs()
     if (n + 1) % 48 == 0 {
       target = 8.0 + sum / 48.0
@@ -301,7 +303,15 @@ test "the first 48 dry samples set the rate used at 48 and first change the soun
     }
   }
   assert_true(rate[48] > 8.0)
-  assert_eq(phase[49], phase[48] + rate[48] * 2.0 / 48000.0)
+  // Verify what tick consumed, including non-tick frames and the final advance.
+  let mut bump = 1.0
+  for n in 48..<frames {
+    let expected = phase[n] + rate[n] * (1.0 + bump) / 48000.0
+    guard phase[n + 1] == expected else {
+      fail("push 48, advance \{n}: expected q \{expected}, got \{phase[n + 1]}")
+    }
+    bump *= 0.9999
+  }
   check_clock_audio(
     fixed.samples[:],
     audio[:],
