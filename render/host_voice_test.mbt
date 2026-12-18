@@ -115,6 +115,15 @@ test "#648 check 2: host voice coexists with built-in pluck, pad, and samples vi
   let rendered = @render.mini(score, length=Cycles(2), sounds~)
   assert_true(audio_peak(rendered) > 0.01)
 
+  // Typed score path: retrieve the host instrument handle directly from Sounds
+  let stone = sounds.resolve_instrument("stone").unwrap()
+  let direct = @render.music(
+    @score.note(69.0, instrument=stone),
+    length=Cycles(1),
+    sounds~,
+  )
+  assert_true(audio_peak(direct) > 0.01)
+
   // Live Player path: onsets report stone, pluck, pad, and ping distinctly
   let player = @render.player(sounds~)
   let vocab = @mini.vocabulary(catalog=player.catalog())
@@ -191,7 +200,7 @@ test "#648 check 2: add_instrument never silently overwrites; collisions and mis
   ) -> Unit raise {
     let mut matched = false
     try {
-      let _ = sounds.add_instrument(name[:], patch)
+      let _ = sounds.add_instrument(name, patch)
     } catch {
       @player.SoundsError::InvalidInstrumentName(err) => matched = check(err)
       _ => ()

@@ -62,7 +62,7 @@ pub const INSTRUMENT_ENTRIES : Int32 = 56
 /// Reference-typed readonly struct so audio-thread onset recording copies a
 /// single pointer with zero WasmGC allocations.
 #derive(Eq, Debug)
-pub struct Instrument {
+struct Instrument {
   name : String
   slot : Int32
   description : String?

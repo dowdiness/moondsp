@@ -345,7 +345,8 @@ fn is_reserved_drum_or_factory_sample(name : StringView) -> Bool {
 
 ///|
 /// Validate and allocate the next host instrument slot on top of `existing`.
-/// Pure validation helper shared by `Catalog::add_instrument` and `Sounds`.
+/// Internal helper shared by `Catalog::add_instrument` and `player::Sounds`.
+#internal(sound_bank)
 pub fn append_instrument(
   existing : ReadOnlyArray[Instrument],
   name : StringView,
@@ -395,33 +396,32 @@ pub fn Catalog::add_instrument(
 ///|
 /// Attach a validated instrument table to a sample catalog, rejecting any
 /// collision with local samples in `self`.
+#internal(sound_bank)
 pub fn Catalog::with_instruments(
   self : Catalog,
   instruments : ReadOnlyArray[Instrument],
-) -> Result[Catalog, String] {
+) -> Catalog raise InstrumentNameError {
   guard instruments.length() >= standard_instruments.length() else {
-    return Err("instrument table is missing standard instruments")
+    raise InvalidIdentifier("missing standard instruments")
   }
   for i in 0..<standard_instruments.length() {
     if instruments[i] != standard_instruments[i] {
-      return Err("instrument table standard prefix mismatch")
+      raise InvalidIdentifier("standard instrument prefix mismatch")
     }
   }
   for i in standard_instruments.length()..<instruments.length() {
     let inst = instruments[i]
-    guard inst.slot == i else {
-      return Err("instrument '\{inst.name}' slot mismatch")
-    }
+    guard inst.slot == i else { raise InvalidIdentifier(inst.name) }
     if is_reserved_drum_or_factory_sample(inst.name[:]) {
-      return Err(inst.name)
+      raise ReservedName(inst.name)
     }
     for sample in self.entries {
       if matches_view(sample.codes, inst.name[:]) {
-        return Err(inst.name)
+        raise DuplicateName(inst.name)
       }
     }
   }
-  Ok({ entries: self.entries, instruments, })
+  { entries: self.entries, instruments, }
 }
 
 ///|

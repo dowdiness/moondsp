@@ -308,6 +308,20 @@ pub fn Sounds::instruments(self : Sounds) -> ReadOnlyArray[@sound.Instrument] {
 }
 
 ///|
+/// Look up an instrument registered in this sound bank by name.
+pub fn Sounds::resolve_instrument(
+  self : Sounds,
+  name : StringView,
+) -> @sound.Instrument? {
+  for entry in self.instruments {
+    if entry.0.name()[:] == name {
+      return Some(entry.0)
+    }
+  }
+  None
+}
+
+///|
 /// Replace an existing instrument's patch at the same slot.
 /// Fails with `UnknownInstrument` if `instrument` is not in this sound bank.
 pub fn Sounds::replace_instrument(
@@ -336,11 +350,15 @@ pub fn Sounds::replace_instrument(
 /// and duplicate instrument names raise `InvalidInstrumentName`.
 pub fn Sounds::add_instrument(
   self : Sounds,
-  name : StringView,
+  name : String,
   patch : VoicePatch,
   description? : String,
 ) -> Sounds raise SoundsError {
-  let created = @sound.append_instrument(self.instruments(), name, description?) catch {
+  let created = @sound.append_instrument(
+    self.instruments(),
+    name[:],
+    description?,
+  ) catch {
     error => raise InvalidInstrumentName(error)
   }
   let n = self.instruments.length()
@@ -361,9 +379,11 @@ pub fn Sounds::catalog(
   self : Sounds,
   base~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> @sound.Catalog raise SetupError {
-  match base.with_instruments(self.instruments()) {
-    Ok(catalog) => catalog
-    Err(name) => raise ConflictingVoiceName(name)
+  base.with_instruments(self.instruments()) catch {
+    @sound.InvalidIdentifier(name)
+    | @sound.ReservedName(name)
+    | @sound.DuplicateName(name) => raise ConflictingVoiceName(name)
+    err => raise ConflictingVoiceName(err.message())
   }
 }
 

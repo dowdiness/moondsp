@@ -37,7 +37,7 @@ pub fn Catalog::resolve(Self, String) -> Sample?
 pub fn Catalog::resolve_instrument(Self, StringView) -> Instrument?
 pub fn Catalog::samples(Self) -> ArrayView[Sample]
 pub fn Catalog::standard() -> Self
-pub fn Catalog::with_instruments(Self, ReadOnlyArray[Instrument]) -> Result[Self, String]
+pub fn Catalog::with_instruments(Self, ReadOnlyArray[Instrument]) -> Self raise InstrumentNameError
 pub impl CatalogReader for Catalog
 
 type CatalogBuffer
@@ -70,11 +70,7 @@ pub enum Generator {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct Instrument {
-  name : String
-  slot : Int32
-  description : String?
-}
+type Instrument
 pub fn Instrument::all() -> Array[Self]
 pub fn Instrument::bass() -> Self
 pub fn Instrument::default() -> Self
