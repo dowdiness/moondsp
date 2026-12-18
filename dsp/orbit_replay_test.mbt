@@ -136,12 +136,23 @@ fn check_orbit_partitions(
 fn check_orbit_advances(take : OrbitTake, push? : Int32) -> Unit raise {
   for i in 0..<3 {
     let voice = take.voices[i]
+    let clock = CellClock()
     let mut q = 0.0
     let mut bump = 0.0
     let mut cell = 0.0
     for n in 0..<take.frame {
       if i == 0 && push is Some(at) && at == n {
         bump = 1.0
+        clock.apply(Push)
+      }
+      // Both renderers use OrbitVoice::advance. Check the signed sample
+      // directly because rectifying it would leave the feedback unchanged.
+      let dry = clock.tick(voice.rates[n])
+      guard dry.is_finite() &&
+        dry.reinterpret_as_uint() == voice.dry[n].reinterpret_as_uint() else {
+        fail(
+          "push \{repr(push)} frame \{n} voice \{i} dry: expected \{dry}, got \{voice.dry[n]}",
+        )
       }
       let current = @math.floor(q)
       let hit = current != cell
@@ -279,10 +290,12 @@ fn check_orbit_monitors(
   let frames = ORBIT_FRAMES
   let sizes = [31, 512, 79, 1, 131]
   let plain = OrbitTake(frames, events)
+  assert_eq(plain.order, [0, 1, 2])
   render(plain, sizes)
   assert_eq(plain.operations(), events.filter(e => e.0 < frames))
   let metal = plain.voices[1]
   check_clock_audio(metal.dry[:], plain.monitor[:], "metal monitor")
+  assert_true(plain.monitor.any(sample => sample != 0.0F))
   for
     (reverse, muted, record) in [
       (true, false, false),
@@ -291,11 +304,11 @@ fn check_orbit_monitors(
       (true, true, true),
     ] {
     let take = OrbitTake(frames, events, reverse~, muted~, record~)
+    assert_eq(take.order, if reverse { plain.order.rev() } else { plain.order })
     render(take, sizes)
     let label = "events \{repr(events)} blocks \{repr(sizes)} reverse \{reverse} muted \{muted} record \{record}"
     check_orbit_trace(plain, take, label)
     if muted {
-      assert_not_eq(plain.monitor[1], 0.0F)
       for n in 0..<frames {
         guard take.monitor[n] == 0.0F else {
           fail(
@@ -317,6 +330,7 @@ fn check_orbit_monitors(
 ///|
 test "reverse observations, muted metal and passive recording preserve the dry ring" {
   check_orbit_monitors([])
+  check_orbit_monitors([(1, Reset)])
   for at in [46, 47, 48] {
     check_orbit_monitors([(at, Push)])
   }
