@@ -32,8 +32,9 @@ struct CatalogBuffer {
 
 ///|
 pub fn CatalogBuffer::CatalogBuffer(
-  instruments~ : ReadOnlyArray[Instrument] = standard_instruments,
+  catalog~ : Catalog = standard_catalog,
 ) -> CatalogBuffer {
+  let instruments = catalog.instruments
   let entries = standard_catalog.entries.to_owned()
   let base = entries.length()
   for slot in base..<SAMPLE_ENTRIES {

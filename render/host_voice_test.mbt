@@ -161,31 +161,140 @@ test "#648 check 2: host voice coexists with built-in pluck, pad, and samples vi
 }
 
 ///|
-test "#648 check 2: overlapping chords, release tails, and deterministic voice stealing on host voice" {
-  // Intentionally tiny polyphony (2 voices) to exercise voice stealing on a 4-note chord.
-  let sounds = @sounds.standard().add_instrument(
+fn audio_window_peak(
+  audio : @render.Audio,
+  start_frame : Int32,
+  end_frame : Int32,
+) -> Float raise {
+  let samples = audio.samples()
+  let start_idx = start_frame * 2
+  let end_idx = end_frame * 2
+  assert_true(start_idx >= 0 && end_idx <= samples.length())
+  let mut peak : Float = 0.0
+  for i in start_idx..<end_idx {
+    assert_true(samples[i].is_finite())
+    let a = samples[i].abs()
+    if a > peak {
+      peak = a
+    }
+  }
+  peak
+}
+
+///|
+test "#648 check 2: 4-note simultaneous chord exercises release tail and deterministic 2-voice stealing" {
+  // Intentionally tiny polyphony (2 voices) vs 4 voices on a 4-note simultaneous chord.
+  let sounds_2 = @sounds.standard().add_instrument(
     "stone",
     struck_stone_patch(voices=2),
   )
-  let score =
+  let sounds_4 = @sounds.standard().add_instrument(
+    "stone",
+    struck_stone_patch(voices=4),
+  )
+  let score_4 =
     #|bpm(120);
-    #|chord("C4 E4 G4 B4").s("stone").gain(0.25)
+    #|chord("{C4,E4,G4,B4}").s("stone").gain(0.25).fast(16)
+  let score_last2 =
+    #|bpm(120);
+    #|chord("{G4,B4}").s("stone").gain(0.25).fast(16)
 
+  let body_frames = 6000
   let a1 = @render.mini(
-    score,
-    length=Cycles(1),
+    score_4,
+    length=Frames(body_frames.to_int64()),
     ending=LetRing(Seconds(0.3)),
-    sounds~,
+    sounds=sounds_2,
   )
   let a2 = @render.mini(
-    score,
-    length=Cycles(1),
+    score_4,
+    length=Frames(body_frames.to_int64()),
     ending=LetRing(Seconds(0.3)),
-    sounds~,
+    sounds=sounds_2,
   )
-  assert_true(audio_peak(a1) > 0.01)
-  // Deterministic voice stealing: identical renders produce bit-identical audio
+  let a4 = @render.mini(
+    score_4,
+    length=Frames(body_frames.to_int64()),
+    ending=LetRing(Seconds(0.3)),
+    sounds=sounds_4,
+  )
+  let last2 = @render.mini(
+    score_last2,
+    length=Frames(body_frames.to_int64()),
+    ending=LetRing(Seconds(0.3)),
+    sounds=sounds_2,
+  )
+
+  // Release tail is audible right after body cut (10..50 ms) and decays to silence by 280..300 ms
+  let tail_early = audio_window_peak(a1, body_frames + 480, body_frames + 2400)
+  let tail_late = audio_window_peak(
+    a1,
+    body_frames + 13440,
+    body_frames + 14400,
+  )
+  assert_true(tail_early > 0.01)
+  assert_eq(tail_late, 0.0)
+
+  // 2-voice stealing differs from 4-voice polyphony and deterministically retains the last 2 voices
+  assert_true(audio_max_diff(a1, a4) > 0.01)
+  assert_eq(audio_max_diff(a1, last2), 0.0)
   assert_eq(audio_max_diff(a1, a2), 0.0)
+}
+
+///|
+test "#648 regression: foreign-bank instrument at the same slot is rejected, never misrouted or OOB" {
+  let bank_a = @sounds.standard().add_instrument("stone", struck_stone_patch())
+  let bank_b = @sounds.standard().add_instrument(
+    "glass",
+    @sounds.standard().instrument(@sound.Instrument::pad()),
+  )
+  let stone = bank_a.resolve_instrument("stone").unwrap()
+
+  // Sounds::instrument rejects foreign instrument at the same slot
+  let mut rejected_lookup = false
+  try {
+    let _ = bank_b.instrument(stone)
+  } catch {
+    @player.SoundsError::UnknownInstrument(inst) => {
+      assert_eq(inst, stone)
+      rejected_lookup = true
+    }
+    _ => ()
+  }
+  assert_true(rejected_lookup)
+
+  // Offline render with Bank B (same slot 5, different name "glass") rejects the note instead of playing glass
+  let mut rejected_bank_b = false
+  try {
+    let _ = @render.music(
+      @score.note(69.0, instrument=stone),
+      length=Frames(4096),
+      sounds=bank_b,
+    )
+  } catch {
+    @render.RenderError::RejectedNotes(n) => {
+      assert_eq(n, 1)
+      rejected_bank_b = true
+    }
+    _ => ()
+  }
+  assert_true(rejected_bank_b)
+
+  // Offline render with default standard sounds (no slot 5) rejects cleanly instead of OOB panic
+  let mut rejected_standard = false
+  try {
+    let _ = @render.music(
+      @score.note(69.0, instrument=stone),
+      length=Frames(4096),
+    )
+  } catch {
+    @render.RenderError::RejectedNotes(n) => {
+      assert_eq(n, 1)
+      rejected_standard = true
+    }
+    _ => ()
+  }
+  assert_true(rejected_standard)
 }
 
 ///|

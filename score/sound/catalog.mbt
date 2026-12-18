@@ -428,7 +428,9 @@ pub fn Catalog::with_instruments(
 /// Compare the complete slot layout at admission, never during rendering.
 pub fn Catalog::extends_layout(self : Catalog, base : Catalog) -> Bool {
   guard self.entries.length() >= base.entries.length() else { return false }
-  guard self.instruments.length() >= base.instruments.length() else {
+  guard self.instruments.length() >= standard_instruments.length() &&
+    base.instruments.length() >= standard_instruments.length() &&
+    self.instruments.length() >= base.instruments.length() else {
     return false
   }
   for i, sample in base.entries {

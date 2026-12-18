@@ -41,7 +41,7 @@ pub fn Catalog::with_instruments(Self, ReadOnlyArray[Instrument]) -> Self raise 
 pub impl CatalogReader for Catalog
 
 type CatalogBuffer
-pub fn CatalogBuffer::CatalogBuffer(instruments? : ReadOnlyArray[Instrument]) -> Self
+pub fn CatalogBuffer::CatalogBuffer(catalog? : Catalog) -> Self
 pub fn CatalogBuffer::commit(Self, Int32) -> LayoutStatus
 pub fn CatalogBuffer::snapshot(Self) -> Catalog
 pub fn CatalogBuffer::stage(Self, Int32, Array[Int32], Double, truncated? : Bool) -> LayoutStatus

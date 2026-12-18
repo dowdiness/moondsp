@@ -294,11 +294,26 @@ pub fn Sounds::drum(self : Sounds, drum : @sound.Drum) -> VoicePatch {
 }
 
 ///|
+fn Sounds::instrument_index(
+  self : Sounds,
+  instrument : @sound.Instrument,
+) -> Int32? {
+  let slot = instrument.number()
+  match self.instruments.get(slot) {
+    Some((existing, _)) if existing == instrument => Some(slot)
+    _ => None
+  }
+}
+
+///|
 pub fn Sounds::instrument(
   self : Sounds,
   instrument : @sound.Instrument,
-) -> VoicePatch {
-  self.instruments[instrument.number()].1
+) -> VoicePatch raise SoundsError {
+  guard self.instrument_index(instrument) is Some(slot) else {
+    raise UnknownInstrument(instrument)
+  }
+  self.instruments[slot].1
 }
 
 ///|
@@ -329,11 +344,10 @@ pub fn Sounds::replace_instrument(
   instrument : @sound.Instrument,
   patch : VoicePatch,
 ) -> Sounds raise SoundsError {
-  let slot = instrument.number()
-  guard self.instruments.get(slot) is Some((existing, _)) &&
-    existing == instrument else {
+  guard self.instrument_index(instrument) is Some(slot) else {
     raise UnknownInstrument(instrument)
   }
+  let existing = self.instruments[slot].0
   let updated = ReadOnlyArray::makei(self.instruments.length(), j => {
     if j == slot {
       (existing, patch)
@@ -391,7 +405,10 @@ pub fn Sounds::catalog(
 /// Build a zero-allocation `CatalogBuffer` pre-bound to this sound bank's
 /// instruments so live local sample staging enforces the shared namespace.
 pub fn Sounds::catalog_buffer(self : Sounds) -> @sound.CatalogBuffer {
-  @sound.CatalogBuffer(instruments=self.instruments())
+  let catalog = self.catalog() catch {
+    _ => abort("validated sound bank cannot collide with standard catalog")
+  }
+  @sound.CatalogBuffer(catalog~)
 }
 
 ///|
@@ -513,6 +530,7 @@ pub fn Sounds::offline_renderer(
   let sampler = pools.add(voices.sampler)
   let drums = voices.drums.map(pool => pools.add(pool))
   let instruments = voices.instruments.map(pool => pools.add(pool))
+  let unrouted = @scheduler.VoicePools().add(voices.sampler)
   @scheduler.OfflineRenderer(
     tempo~,
     ctx~,
@@ -520,7 +538,11 @@ pub fn Sounds::offline_renderer(
     route=sound => {
       match sound {
         Hit(drum) => drums[drum_index(drum)]
-        Note(instrument, ..) => instruments[instrument.number()]
+        Note(instrument, ..) =>
+          match self.instrument_index(instrument) {
+            Some(slot) => instruments[slot]
+            None => unrouted
+          }
         Play(_, ..) => sampler
       }
     },

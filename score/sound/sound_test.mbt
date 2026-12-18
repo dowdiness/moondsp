@@ -122,7 +122,7 @@ test "host instruments preserve typed errors, share namespace, and keep CatalogB
   assert_true(
     with_stone.add(name=stone_sample, root=@pitch.RootPitch(60.0)) is Err(_),
   )
-  let buf = @sound.CatalogBuffer(instruments=with_stone.instruments())
+  let buf = @sound.CatalogBuffer(catalog=with_stone)
   assert_eq(buf.snapshot().resolve_instrument("stone"), Some(stone))
   let stone_codes = Array::makei(5, i => "stone"[i].to_int())
   assert_true(buf.stage(0, stone_codes, 60.0) is DuplicateName)
