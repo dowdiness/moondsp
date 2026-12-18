@@ -13,7 +13,7 @@ const PUSH_B : Int32 = 290994
 fn check_clock_partitions(
   frames : Int32,
   events : Array[(Int32, ClockOp)],
-  render~ : (Int32, Array[(Int32, ClockOp)], Array[Int32]) -> ClockTake = partitioned_take,
+  render~ : (Int32, Array[(Int32, ClockOp)], Array[Int32]) -> ClockTake raise = partitioned_take,
 ) -> ClockTake raise {
   let expected = reference_take(frames, events)
   assert_eq(expected.applied(), events.filter(e => e.0 < frames))
@@ -36,6 +36,37 @@ fn check_first_change(
     "\{repr(a.applied())} vs \{repr(b.applied())}",
     first=frame,
   )
+}
+
+///|
+test "an invalid first difference fails without indexing the trace" {
+  let audio : ArrayView[Float] = [0.0]
+  for first in [-2, 1, 2] {
+    let rejected = try {
+      check_clock_audio(audio, audio, "identical", first~)
+      false
+    } catch {
+      _ => true
+    }
+    assert_true(rejected)
+  }
+}
+
+///|
+test "partitioned replay rejects negative and decreasing event frames before rendering" {
+  let scores : Array[Array[(Int32, ClockOp)]] = [
+    [(-1, Push)],
+    [(3, Push), (2, Reset)],
+  ]
+  for events in scores {
+    let rejected = try {
+      ignore(partitioned_take(3, events, [2]))
+      false
+    } catch {
+      _ => true
+    }
+    assert_true(rejected)
+  }
 }
 
 ///|

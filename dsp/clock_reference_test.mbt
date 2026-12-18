@@ -141,9 +141,17 @@ fn partitioned_take(
   frames : Int32,
   events : Array[(Int32, ClockOp)],
   sizes : Array[Int32],
-) -> ClockTake {
+) -> ClockTake raise {
   guard sizes.all(n => n >= 0) && sizes.any(n => n > 0) else {
-    abort("block sizes must be nonnegative and make progress")
+    fail("block sizes must be nonnegative and make progress")
+  }
+  // Validate once before rendering. Equal frames keep their input order.
+  let mut earliest = 0
+  for (at, _) in events {
+    guard at >= earliest else {
+      fail("expected event frame >= \{earliest}, got \{at}")
+    }
+    earliest = at
   }
   let take = ClockTake::new(frames, events.length())
   let mut i = 0
@@ -172,6 +180,11 @@ fn check_clock_audio(
   context : String,
   first~ : Int32 = -1,
 ) -> Unit raise {
+  guard first == -1 || (first >= 0 && first < expected.length()) else {
+    fail(
+      "\{context} invalid first difference \{first} for \{expected.length()} samples",
+    )
+  }
   guard actual.length() == expected.length() else {
     fail(
       "\{context} incomplete trace at frame \{actual.length().min(expected.length())}, expected \{expected.length()} samples, got \{actual.length()}, max abs error undefined",
