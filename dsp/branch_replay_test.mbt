@@ -127,6 +127,11 @@ fn BranchProbe::check(
   }
   let expected_left = echo_trace(x, ops~)
   let expected_right = echo_trace(y)
+  // A candidate must write every slot even when the probe is reused.
+  self.left.fill(@float.not_a_number)
+  self.right.fill(@float.not_a_number)
+  self.recording.fill(@float.not_a_number)
+  self.consumed.fill(-1)
   render(self)
   let mut start = 0
   for i, size in blocks {
@@ -147,6 +152,37 @@ fn BranchProbe::check(
     start = end
   }
   assert_eq(start, frames)
+}
+
+///|
+test "a reused probe rejects renderers that leave any trace unwritten" {
+  let p = BranchProbe([1.0, 0.0], [0.0, 1.0], [], [1, 1], record=true)
+  // Redirect one destination at a time so all other writes still reach p.
+  let incomplete : Array[(String, (BranchProbe) -> Unit raise)] = [
+    ("all traces", _ => ()),
+    ("left", q => render_branches({ ..q, left: [0.0, 0.0], })),
+    ("right", q => render_branches({ ..q, right: [0.0, 0.0], })),
+    ("recording", q => render_branches({ ..q, recording: [], })),
+    ("operation counts", q => render_branches({ ..q, consumed: [0, 0], })),
+  ]
+  for (missing, render) in incomplete {
+    p.check()
+    p.check(render~) catch {
+      _ => continue
+    }
+    fail("reused probe accepted a renderer missing \{missing}")
+  }
+}
+
+///|
+test "mute at frame zero survives reset and admits the reset frame's input" {
+  let p = BranchProbe(
+    [1.0, -1.0, 0.0, 0.0],
+    [0.0, 0.0, 0.0, 0.0],
+    [(0, Set(Mute)), (1, Reset), (3, Set(Play))],
+    [0, 1, 1, 0, 2],
+  )..check()
+  check_clock_audio([0.0, 0.0, 0.0, -0.5], p.left[:], p.context())
 }
 
 ///|
