@@ -174,6 +174,50 @@ test "six strikes: isolate signal rounding from rounding the rotation coefficien
 }
 
 ///|
+test "RoundedCS narrows only the scaled rotation pair and preserves Double weights" {
+  guard Plate(4.0, FloatIO) is Wide(original) else {
+    fail("expected Double state")
+  }
+  guard Plate(4.0, RoundedCS) is Wide(rounded) else {
+    fail("expected Double state")
+  }
+  for i in 0..<original.length() {
+    let mode = original[i]
+    assert_eq(rounded[i].c, Float::from_double(mode.c).to_double())
+    assert_eq(rounded[i].s, Float::from_double(mode.s).to_double())
+    assert_eq(rounded[i].weight, mode.weight)
+    assert_not_eq(mode.weight, Float::from_double(mode.weight).to_double())
+  }
+}
+
+///|
+test "Float signals round each mix and count only a strict crossing of 0.20F" {
+  // Half a Float step above 1 rounds back to 1 before the next addition.
+  let half_step = 0x1.0p-24
+  assert_eq(PlatePrecision::Reference.mix(1.0, half_step), 1.0 + half_step)
+  let threshold = 0.20F.to_double()
+  assert_true(threshold > 0.20)
+  for precision in [AllFloat, FloatIO, RoundedCS] {
+    assert_eq(precision.mix(1.0, half_step), 1.0)
+    // Two pulses chosen so the actual plate lands exactly on 0.20F at 16.
+    let take = PlateTake(18, PlateState(1, 1.0, precision))
+    let first = if precision is FloatIO { 0.74542791F } else { 0.74542809F }
+    take.input[0] = first.to_double()
+    take.write_sample()
+    take.input[0] = 0.125
+    take.write_sample()
+    take.input[0] = 0.0
+    take.block([], 18)
+    assert_true(take.shared[15] < threshold)
+    assert_eq(take.shared[16], threshold)
+    assert_true(take.shared[17] > threshold)
+    assert_eq(contact_frames(take.a), [17])
+    assert_eq(contact_frames(take.b), [17])
+    assert_eq(contact_frames(take.c), [17])
+  }
+}
+
+///|
 test "plate reads both old components and emits the new weighted displacement" {
   let plate = Plate(1.0, Reference)
   assert_eq(plate.tick(0.33), 0.0)
