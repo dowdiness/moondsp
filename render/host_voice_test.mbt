@@ -67,7 +67,10 @@ test "#648 check 1: replace pluck with 2-partial struck voice preserves onsets a
     #|lead + bed
 
   let base = @sounds.standard()
-  let replaced = base.with_voice("pluck", struck_stone_patch())
+  let replaced = base.replace_instrument(
+    @sound.Instrument::pluck(),
+    struck_stone_patch(),
+  )
 
   let p1 = @render.player(sounds=base)
   let onsets1 : Array[(Int64, String)] = []
@@ -94,7 +97,7 @@ test "#648 check 1: replace pluck with 2-partial struck voice preserves onsets a
 
 ///|
 test "#648 check 2: host voice coexists with built-in pluck, pad, and samples via render::mini and Player" {
-  let sounds = @sounds.standard().with_voice(
+  let sounds = @sounds.standard().add_instrument(
     "stone",
     struck_stone_patch(),
     description="two-partial struck stone",
@@ -151,7 +154,7 @@ test "#648 check 2: host voice coexists with built-in pluck, pad, and samples vi
 ///|
 test "#648 check 2: overlapping chords, release tails, and deterministic voice stealing on host voice" {
   // Intentionally tiny polyphony (2 voices) to exercise voice stealing on a 4-note chord.
-  let sounds = @sounds.standard().with_voice(
+  let sounds = @sounds.standard().add_instrument(
     "stone",
     struck_stone_patch(voices=2),
   )
@@ -177,34 +180,42 @@ test "#648 check 2: overlapping chords, release tails, and deterministic voice s
 }
 
 ///|
-test "#648 check 2: name collisions with drums, factory samples, and local samples are rejected" {
+test "#648 check 2: add_instrument never silently overwrites; collisions and mismatched catalogs fail closed" {
   let base = @sounds.standard()
   let patch = struck_stone_patch()
 
-  for bad in ["bd", "sd", "piano_c4", "ping", "", "9stone", "a b"] {
-    let mut rejected = false
+  fn expect_name_err(
+    sounds : @player.Sounds,
+    name : String,
+    check : (@sound.InstrumentNameError) -> Bool,
+  ) -> Unit raise {
+    let mut matched = false
     try {
-      let _ = base.with_voice(bad, patch)
+      let _ = sounds.add_instrument(name[:], patch)
     } catch {
-      @player.SoundsError::InvalidVoiceName(_) => rejected = true
+      @player.SoundsError::InvalidInstrumentName(err) => matched = check(err)
       _ => ()
     }
-    assert_true(rejected)
+    assert_true(matched)
   }
 
-  // Local sample collision at Player setup raises SetupError::ConflictingVoiceName
-  let sounds = base.with_voice("stone", patch)
+  expect_name_err(base, "bd", e => e is ReservedName("bd"))
+  expect_name_err(base, "piano_c4", e => e is ReservedName("piano_c4"))
+  expect_name_err(base, "pluck", e => e is DuplicateName("pluck"))
+  expect_name_err(base, "9stone", e => e is InvalidIdentifier("9stone"))
+  expect_name_err(base, "", e => e is InvalidIdentifier(""))
+
+  let sounds = base.add_instrument("stone", patch)
+  expect_name_err(sounds, "stone", e => e is DuplicateName("stone"))
+
+  // Local sample collision when deriving catalog raises ConflictingVoiceName
   let sample_name = @sound.SampleName::parse("stone").unwrap()
   let local_catalog = @sound.Catalog::standard()
     .add(name=sample_name, root=@mini.sample_root("C4").unwrap())
     .unwrap()
-  let ctx = @moondsp.DspContext(
-    sample_rate=@moondsp.SampleRate(48000.0),
-    block_size=128,
-  )
   let mut conflicted = false
   try {
-    let _ = @player.Player(ctx, sounds, catalog=local_catalog)
+    let _ = sounds.catalog(base=local_catalog)
   } catch {
     @player.SetupError::ConflictingVoiceName(name) => {
       assert_eq(name, "stone")
@@ -213,4 +224,25 @@ test "#648 check 2: name collisions with drums, factory samples, and local sampl
     _ => ()
   }
   assert_true(conflicted)
+
+  // Passing an unmerged catalog directly to Player fails closed with IncompatibleCatalog
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=128,
+  )
+  let mut incompatible = false
+  try {
+    let _ = @player.Player(ctx, sounds, catalog=@sound.Catalog::standard())
+  } catch {
+    @player.SetupError::IncompatibleCatalog => incompatible = true
+    _ => ()
+  }
+  assert_true(incompatible)
+
+  // Live CatalogBuffer derived from Sounds enforces the shared namespace at stage()
+  let buffer = sounds.catalog_buffer()
+  let stone_codes = Array::makei(5, i => "stone"[i].to_int())
+  assert_true(buffer.stage(0, stone_codes, 60.0) is DuplicateName)
+  let player = @player.Player(ctx, sounds, catalog=buffer)
+  assert_true(player.catalog().resolve_instrument("stone") is Some(_))
 }

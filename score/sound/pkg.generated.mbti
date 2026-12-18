@@ -11,18 +11,28 @@ pub const INSTRUMENT_ENTRIES : Int32 = 56
 
 pub const SAMPLE_ENTRIES : Int32 = 64
 
+pub fn append_instrument(ReadOnlyArray[Instrument], StringView, description? : String) -> Instrument raise InstrumentNameError
+
 // Errors
+#non_exhaustive
+#derive(Eq, @debug.Debug)
+pub suberror InstrumentNameError {
+  InvalidIdentifier(String)
+  ReservedName(String)
+  DuplicateName(String)
+  BankFull(Int32)
+}
+pub fn InstrumentNameError::message(Self) -> String
 
 // Types and methods
 type Catalog
 pub fn Catalog::add(Self, name~ : SampleName, root~ : @pitch.RootPitch) -> Result[Self, String]
-pub fn Catalog::add_instrument(Self, StringView, description? : String) -> Result[Self, String]
+pub fn Catalog::add_instrument(Self, StringView, description? : String) -> Self raise InstrumentNameError
 pub fn Catalog::at(Self, Int32) -> Sample?
 pub fn Catalog::empty() -> Self
 pub fn Catalog::extends_layout(Self, Self) -> Bool
 pub fn Catalog::instrument_at(Self, Int32) -> Instrument?
 pub fn Catalog::instruments(Self) -> ReadOnlyArray[Instrument]
-pub fn Catalog::reader_with_instruments(&CatalogReader, ReadOnlyArray[Instrument]) -> Result[&CatalogReader, String]
 pub fn Catalog::resolve(Self, String) -> Sample?
 pub fn Catalog::resolve_instrument(Self, StringView) -> Instrument?
 pub fn Catalog::samples(Self) -> ArrayView[Sample]
@@ -70,12 +80,10 @@ pub fn Instrument::bass() -> Self
 pub fn Instrument::default() -> Self
 pub fn Instrument::description(Self) -> String
 pub fn Instrument::equal(Self, Self) -> Bool
-pub fn Instrument::is_builtin(Self) -> Bool
 pub fn Instrument::name(Self) -> String
 pub fn Instrument::not_equal(Self, Self) -> Bool
 pub fn Instrument::number(Self) -> Int32
 pub fn Instrument::pad() -> Self
-pub fn Instrument::parse(String) -> Self?
 pub fn Instrument::pluck() -> Self
 pub fn Instrument::sawtooth() -> Self
 pub fn Instrument::to_repr(Self) -> @debug.Repr

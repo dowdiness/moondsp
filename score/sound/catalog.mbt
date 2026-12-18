@@ -6,6 +6,29 @@ pub const SAMPLE_ENTRIES : Int32 = 64
 pub struct SampleName(String)
 
 ///|
+/// Why registering a host instrument name was rejected.
+#non_exhaustive
+#derive(Eq, Debug)
+pub suberror InstrumentNameError {
+  InvalidIdentifier(String)
+  ReservedName(String)
+  DuplicateName(String)
+  BankFull(Int32)
+}
+
+///|
+pub fn InstrumentNameError::message(self : InstrumentNameError) -> String {
+  match self {
+    InvalidIdentifier(name) =>
+      "invalid instrument name '\{name}': expected a Mini identifier of at most 64 characters"
+    ReservedName(name) => "reserved instrument name '\{name}'"
+    DuplicateName(name) => "duplicate instrument name '\{name}'"
+    BankFull(limit) =>
+      "cannot register more than \{limit} instruments in one catalog"
+  }
+}
+
+///|
 const NAME_LIMIT = 64
 
 ///|
@@ -244,7 +267,8 @@ pub fn Catalog::resolve_instrument(
   self : Catalog,
   name : StringView,
 ) -> Instrument? {
-  for instrument in self.instruments {
+  for i in 0..<self.instruments.length() {
+    let instrument = self.instruments[i]
     if instrument.name[:] == name {
       return Some(instrument)
     }
@@ -260,8 +284,9 @@ priv enum AppendStatus {
 }
 
 ///|
-/// Factory names and registered host instruments are reserved even in catalogs
-/// built from empty().
+/// Factory names and host instruments are reserved even in catalogs built from
+/// empty(). Uses an index loop starting past the 5 built-ins (already rejected
+/// by `check_name`) so `CatalogBuffer::stage` stays strictly zero-allocation.
 fn Catalog::check_append(self : Catalog, codes : Array[Int32]) -> AppendStatus {
   for sample in self.entries {
     if sample.codes == codes {
@@ -273,8 +298,8 @@ fn Catalog::check_append(self : Catalog, codes : Array[Int32]) -> AppendStatus {
       return Duplicate
     }
   }
-  for instrument in self.instruments {
-    if matches(codes, instrument.name) {
+  for i in standard_instruments.length()..<self.instruments.length() {
+    if matches(codes, self.instruments[i].name) {
       return Duplicate
     }
   }
@@ -304,7 +329,7 @@ pub fn Catalog::add(
 }
 
 ///|
-fn Catalog::has_sample_or_drum_name(self : Catalog, name : StringView) -> Bool {
+fn is_reserved_drum_or_factory_sample(name : StringView) -> Bool {
   for drum in Drum::all() {
     if drum.name()[:] == name {
       return true
@@ -315,12 +340,32 @@ fn Catalog::has_sample_or_drum_name(self : Catalog, name : StringView) -> Bool {
       return true
     }
   }
-  for sample in self.entries {
-    if matches_view(sample.codes, name) {
-      return true
+  false
+}
+
+///|
+/// Validate and allocate the next host instrument slot on top of `existing`.
+/// Pure validation helper shared by `Catalog::add_instrument` and `Sounds`.
+pub fn append_instrument(
+  existing : ReadOnlyArray[Instrument],
+  name : StringView,
+  description? : String,
+) -> Instrument raise InstrumentNameError {
+  guard is_valid_identifier(name) else {
+    raise InvalidIdentifier(name.to_owned())
+  }
+  if is_reserved_drum_or_factory_sample(name) {
+    raise ReservedName(name.to_owned())
+  }
+  for i in 0..<existing.length() {
+    if existing[i].name[:] == name {
+      raise DuplicateName(name.to_owned())
     }
   }
-  false
+  guard existing.length() < INSTRUMENT_ENTRIES else {
+    raise BankFull(INSTRUMENT_ENTRIES)
+  }
+  { name: name.to_owned(), slot: existing.length(), description, }
 }
 
 ///|
@@ -329,31 +374,14 @@ pub fn Catalog::add_instrument(
   self : Catalog,
   name : StringView,
   description? : String,
-) -> Result[Catalog, String] {
-  guard is_valid_identifier(name) else {
-    return Err(
-      "invalid instrument name '\{name}': expected a Mini identifier of at most 64 characters",
-    )
-  }
-  if self.has_sample_or_drum_name(name) {
-    return Err("duplicate or reserved instrument name '\{name}'")
-  }
-  for existing in self.instruments {
-    if existing.name[:] == name {
-      return Err("duplicate or reserved instrument name '\{name}'")
+) -> Catalog raise InstrumentNameError {
+  let created = append_instrument(self.instruments, name, description?)
+  for sample in self.entries {
+    if matches_view(sample.codes, name) {
+      raise DuplicateName(name.to_owned())
     }
   }
-  guard self.instruments.length() < INSTRUMENT_ENTRIES else {
-    return Err(
-      "instrument '\{name}' exceeds the \{INSTRUMENT_ENTRIES}-entry bank",
-    )
-  }
   let next_slot = self.instruments.length()
-  let created : Instrument = {
-    name: name.to_owned(),
-    slot: next_slot,
-    description,
-  }
   let instruments = ReadOnlyArray::makei(next_slot + 1, i => {
     if i < next_slot {
       self.instruments[i]
@@ -361,22 +389,22 @@ pub fn Catalog::add_instrument(
       created
     }
   })
-  Ok({ entries: self.entries, instruments, })
+  { entries: self.entries, instruments, }
 }
 
 ///|
-/// Attach an already-validated instrument table (from `Sounds`) to a sample
-/// catalog, rejecting any collision with local samples in `self`.
+/// Attach a validated instrument table to a sample catalog, rejecting any
+/// collision with local samples in `self`.
 pub fn Catalog::with_instruments(
   self : Catalog,
   instruments : ReadOnlyArray[Instrument],
 ) -> Result[Catalog, String] {
   guard instruments.length() >= standard_instruments.length() else {
-    return Err("instrument table is missing built-in instruments")
+    return Err("instrument table is missing standard instruments")
   }
   for i in 0..<standard_instruments.length() {
     if instruments[i] != standard_instruments[i] {
-      return Err("instrument table built-in prefix mismatch")
+      return Err("instrument table standard prefix mismatch")
     }
   }
   for i in standard_instruments.length()..<instruments.length() {
@@ -384,41 +412,16 @@ pub fn Catalog::with_instruments(
     guard inst.slot == i else {
       return Err("instrument '\{inst.name}' slot mismatch")
     }
-    if self.has_sample_or_drum_name(inst.name[:]) {
+    if is_reserved_drum_or_factory_sample(inst.name[:]) {
       return Err(inst.name)
+    }
+    for sample in self.entries {
+      if matches_view(sample.codes, inst.name[:]) {
+        return Err(inst.name)
+      }
     }
   }
   Ok({ entries: self.entries, instruments, })
-}
-
-///|
-priv struct InstrumentOverlayReader {
-  base : &CatalogReader
-  instruments : ReadOnlyArray[Instrument]
-}
-
-///|
-impl CatalogReader for InstrumentOverlayReader with fn snapshot(self) {
-  let base = self.base.snapshot()
-  { entries: base.entries, instruments: self.instruments, }
-}
-
-///|
-/// Combine any `CatalogReader` (static `Catalog` or live `CatalogBuffer`) with
-/// a validated instrument table while keeping `CatalogReader` sealed.
-pub fn Catalog::reader_with_instruments(
-  base : &CatalogReader,
-  instruments : ReadOnlyArray[Instrument],
-) -> Result[&CatalogReader, String] {
-  if instruments.length() == standard_instruments.length() {
-    return Ok(base)
-  }
-  match base.snapshot().with_instruments(instruments) {
-    Ok(_) => ()
-    Err(msg) => return Err(msg)
-  }
-  let overlay : InstrumentOverlayReader = { base, instruments, }
-  Ok(overlay)
 }
 
 ///|
@@ -433,8 +436,8 @@ pub fn Catalog::extends_layout(self : Catalog, base : Catalog) -> Bool {
       return false
     }
   }
-  for i, instrument in base.instruments {
-    if self.instruments[i] != instrument {
+  for i in 0..<base.instruments.length() {
+    if self.instruments[i] != base.instruments[i] {
       return false
     }
   }

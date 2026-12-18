@@ -211,10 +211,10 @@ pub suberror SoundsError {
   InvalidInstrumentVoice(@sound.Instrument, VoicePatchError)
   /// The sampler's voice patch failed to build.
   InvalidSamplerVoice(VoicePatchError)
-  /// A host-defined voice name is not a valid Mini identifier or is reserved.
-  InvalidVoiceName(String)
-  /// Adding another host-defined voice exceeds the catalog instrument limit.
-  TooManyInstruments(Int32)
+  /// Registering a host instrument name failed validation.
+  InvalidInstrumentName(@sound.InstrumentNameError)
+  /// Replacing an instrument that does not belong to this sound bank.
+  UnknownInstrument(@sound.Instrument)
 }
 
 ///|
@@ -226,9 +226,9 @@ pub fn SoundsError::message(self : SoundsError) -> String {
       "the \{instrument.name()} instrument voice is invalid: \{error.message()}"
     InvalidSamplerVoice(error) =>
       "the sampler voice is invalid: \{error.message()}"
-    InvalidVoiceName(name) => "invalid or reserved host voice name '\{name}'"
-    TooManyInstruments(limit) =>
-      "cannot register more than \{limit} instruments in one sound bank"
+    InvalidInstrumentName(error) => error.message()
+    UnknownInstrument(instrument) =>
+      "instrument '\{instrument.name()}' is not registered in this sound bank"
   }
 }
 
@@ -308,43 +308,41 @@ pub fn Sounds::instruments(self : Sounds) -> ReadOnlyArray[@sound.Instrument] {
 }
 
 ///|
-/// Return a new `Sounds` with `name` bound to `patch`.
-/// If `name` already exists (built-in or previously registered), its voice
-/// patch is replaced in place at the same slot; otherwise a new host
-/// instrument slot is allocated and validated against the sound namespace.
-pub fn Sounds::with_voice(
+/// Replace an existing instrument's patch at the same slot.
+/// Fails with `UnknownInstrument` if `instrument` is not in this sound bank.
+pub fn Sounds::replace_instrument(
   self : Sounds,
-  name : String,
+  instrument : @sound.Instrument,
+  patch : VoicePatch,
+) -> Sounds raise SoundsError {
+  let slot = instrument.number()
+  guard self.instruments.get(slot) is Some((existing, _)) &&
+    existing == instrument else {
+    raise UnknownInstrument(instrument)
+  }
+  let updated = ReadOnlyArray::makei(self.instruments.length(), j => {
+    if j == slot {
+      (existing, patch)
+    } else {
+      self.instruments[j]
+    }
+  })
+  { drums: self.drums, instruments: updated, sampler: self.sampler, }
+}
+
+///|
+/// Register a new host-defined instrument alongside existing sounds.
+/// Never silently overwrites: invalid identifiers, reserved drum/sample names,
+/// and duplicate instrument names raise `InvalidInstrumentName`.
+pub fn Sounds::add_instrument(
+  self : Sounds,
+  name : StringView,
   patch : VoicePatch,
   description? : String,
 ) -> Sounds raise SoundsError {
-  for i in 0..<self.instruments.length() {
-    let (existing, _) = self.instruments[i]
-    if existing.name() == name {
-      let updated = ReadOnlyArray::makei(self.instruments.length(), j => {
-        if j == i {
-          (existing, patch)
-        } else {
-          self.instruments[j]
-        }
-      })
-      return { drums: self.drums, instruments: updated, sampler: self.sampler, }
-    }
+  let created = @sound.append_instrument(self.instruments(), name, description?) catch {
+    error => raise InvalidInstrumentName(error)
   }
-  guard self.instruments.length() < @sound.INSTRUMENT_ENTRIES else {
-    raise TooManyInstruments(@sound.INSTRUMENT_ENTRIES)
-  }
-  let base_catalog = match
-    @sound.Catalog::empty().with_instruments(self.instruments()) {
-    Ok(cat) => cat
-    Err(_) => raise InvalidVoiceName(name)
-  }
-  let next_catalog = match base_catalog.add_instrument(name[:], description?) {
-    Ok(cat) => cat
-    Err(_) => raise InvalidVoiceName(name)
-  }
-  let created = next_catalog.instruments()[next_catalog.instruments().length() -
-    1]
   let n = self.instruments.length()
   let updated = ReadOnlyArray::makei(n + 1, j => {
     if j < n {
@@ -358,7 +356,7 @@ pub fn Sounds::with_voice(
 
 ///|
 /// Build a `Catalog` combining `base`'s samples with this sound bank's
-/// instruments (built-in and host-defined).
+/// instruments (standard and host-defined).
 pub fn Sounds::catalog(
   self : Sounds,
   base~ : @sound.Catalog = @sound.Catalog::standard(),
@@ -367,6 +365,13 @@ pub fn Sounds::catalog(
     Ok(catalog) => catalog
     Err(name) => raise ConflictingVoiceName(name)
   }
+}
+
+///|
+/// Build a zero-allocation `CatalogBuffer` pre-bound to this sound bank's
+/// instruments so live local sample staging enforces the shared namespace.
+pub fn Sounds::catalog_buffer(self : Sounds) -> @sound.CatalogBuffer {
+  @sound.CatalogBuffer(instruments=self.instruments())
 }
 
 ///|

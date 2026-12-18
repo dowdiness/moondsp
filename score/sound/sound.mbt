@@ -59,8 +59,8 @@ pub const INSTRUMENT_ENTRIES : Int32 = 56
 ///|
 /// A pitched instrument issued by a catalog (built-in or host-defined),
 /// chosen with `.s("name")` or constructed via its standard accessors.
-/// Intentionally a reference-typed readonly struct so audio-thread onset
-/// recording copies a single pointer with zero WasmGC allocations.
+/// Reference-typed readonly struct so audio-thread onset recording copies a
+/// single pointer with zero WasmGC allocations.
 #derive(Eq, Debug)
 pub struct Instrument {
   name : String
@@ -140,8 +140,7 @@ pub fn Instrument::sawtooth() -> Instrument {
 }
 
 ///|
-/// Every built-in instrument, the default first, so a host can give each one
-/// a voice pool.
+/// Every standard instrument, the default first, in slot order.
 pub fn Instrument::all() -> Array[Instrument] {
   [
     triangle_instrument, bass_instrument, pad_instrument, pluck_instrument, sawtooth_instrument,
@@ -165,22 +164,12 @@ pub fn Instrument::number(self : Instrument) -> Int32 {
 }
 
 ///|
-pub fn Instrument::is_builtin(self : Instrument) -> Bool {
-  self.slot < standard_instruments.length()
-}
-
-///|
 /// What the instrument plays, for people choosing one.
 pub fn Instrument::description(self : Instrument) -> String {
   match self.description {
     Some(text) => text
     None => "host instrument"
   }
-}
-
-///|
-pub fn Instrument::parse(name : String) -> Instrument? {
-  standard_instruments.iter().find_first(instrument => instrument.name == name)
 }
 
 ///|

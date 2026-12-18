@@ -26,13 +26,17 @@ pub struct Player {
 pub fn Player::Player(
   ctx : @moondsp.DspContext,
   sounds : Sounds,
-  catalog~ : &@sound.CatalogReader = @sound.Catalog::standard(),
+  catalog? : &@sound.CatalogReader,
   load_sample? : (@sound.Sample) -> Unit raise,
 ) -> Player raise SetupError {
-  let catalog = match
-    @sound.Catalog::reader_with_instruments(catalog, sounds.instruments()) {
-    Ok(merged) => merged
-    Err(name) => raise ConflictingVoiceName(name)
+  let catalog : &@sound.CatalogReader = match catalog {
+    None => (sounds.catalog() : &@sound.CatalogReader)
+    Some(reader) => {
+      guard reader.snapshot().instruments() == sounds.instruments() else {
+        raise IncompatibleCatalog
+      }
+      reader
+    }
   }
   let (scheduler, sampler_pool) = scheduler_with_sounds(ctx, sounds)
   {
@@ -195,6 +199,8 @@ pub suberror SetupError {
   InvalidSampler(@moondsp.VoicePoolError)
   /// A host instrument name collides with a sample in the supplied catalog.
   ConflictingVoiceName(String)
+  /// The supplied catalog reader does not match this sound bank's instruments.
+  IncompatibleCatalog
 }
 
 ///|
@@ -208,6 +214,8 @@ pub fn SetupError::message(self : SetupError) -> String {
     InvalidSampler(error) => "the sampler makes no voice pool: \{error}"
     ConflictingVoiceName(name) =>
       "host instrument '\{name}' collides with a sample in the catalog"
+    IncompatibleCatalog =>
+      "the supplied catalog does not match this sound bank's instruments; derive it via sounds.catalog() or sounds.catalog_buffer()"
   }
 }
 
