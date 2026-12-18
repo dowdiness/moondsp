@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub const INSTRUMENT_ENTRIES : Int32 = 56
+
 pub const SAMPLE_ENTRIES : Int32 = 64
 
 // Errors
@@ -14,16 +16,22 @@ pub const SAMPLE_ENTRIES : Int32 = 64
 // Types and methods
 type Catalog
 pub fn Catalog::add(Self, name~ : SampleName, root~ : @pitch.RootPitch) -> Result[Self, String]
+pub fn Catalog::add_instrument(Self, StringView, description? : String) -> Result[Self, String]
 pub fn Catalog::at(Self, Int32) -> Sample?
 pub fn Catalog::empty() -> Self
 pub fn Catalog::extends_layout(Self, Self) -> Bool
+pub fn Catalog::instrument_at(Self, Int32) -> Instrument?
+pub fn Catalog::instruments(Self) -> ReadOnlyArray[Instrument]
+pub fn Catalog::reader_with_instruments(&CatalogReader, ReadOnlyArray[Instrument]) -> Result[&CatalogReader, String]
 pub fn Catalog::resolve(Self, String) -> Sample?
+pub fn Catalog::resolve_instrument(Self, StringView) -> Instrument?
 pub fn Catalog::samples(Self) -> ArrayView[Sample]
 pub fn Catalog::standard() -> Self
+pub fn Catalog::with_instruments(Self, ReadOnlyArray[Instrument]) -> Result[Self, String]
 pub impl CatalogReader for Catalog
 
 type CatalogBuffer
-pub fn CatalogBuffer::CatalogBuffer() -> Self
+pub fn CatalogBuffer::CatalogBuffer(instruments? : ReadOnlyArray[Instrument]) -> Self
 pub fn CatalogBuffer::commit(Self, Int32) -> LayoutStatus
 pub fn CatalogBuffer::snapshot(Self) -> Catalog
 pub fn CatalogBuffer::stage(Self, Int32, Array[Int32], Double, truncated? : Bool) -> LayoutStatus
@@ -52,21 +60,26 @@ pub enum Generator {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) enum Instrument {
-  Triangle
-  Bass
-  Pad
-  Pluck
-  Sawtooth
+pub struct Instrument {
+  name : String
+  slot : Int32
+  description : String?
 }
 pub fn Instrument::all() -> Array[Self]
+pub fn Instrument::bass() -> Self
 pub fn Instrument::default() -> Self
 pub fn Instrument::description(Self) -> String
 pub fn Instrument::equal(Self, Self) -> Bool
+pub fn Instrument::is_builtin(Self) -> Bool
 pub fn Instrument::name(Self) -> String
 pub fn Instrument::not_equal(Self, Self) -> Bool
+pub fn Instrument::number(Self) -> Int32
+pub fn Instrument::pad() -> Self
 pub fn Instrument::parse(String) -> Self?
+pub fn Instrument::pluck() -> Self
+pub fn Instrument::sawtooth() -> Self
 pub fn Instrument::to_repr(Self) -> @debug.Repr
+pub fn Instrument::triangle() -> Self
 
 pub enum LayoutStatus {
   Accepted

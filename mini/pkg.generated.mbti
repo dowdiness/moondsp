@@ -47,7 +47,7 @@ pub fn parse_song(String, catalog? : @sound.Catalog) -> @song.Song[@score.Patter
 
 pub fn project_notation_nodes(String, String, catalog? : @sound.Catalog) -> @json.Json raise SourceProblem
 
-pub fn read_score(String) -> PlaySource raise SourceProblem
+pub fn read_score(String, catalog? : @sound.Catalog) -> PlaySource raise SourceProblem
 
 pub fn sample_root(String) -> @pitch.RootPitch?
 

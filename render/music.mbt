@@ -107,11 +107,10 @@ fn Request::window(
 pub fn player(
   sample_rate~ : Int32 = 48000,
   block_size~ : Int32 = BLOCK,
+  sounds~ : @player.Sounds = @sounds.standard(),
 ) -> @player.Player raise RenderError {
   let ctx = standard_context(standard_rate(sample_rate), block_size~)
-  @player.Player(ctx, @sounds.standard(), load_sample=sample => {
-    load_sample(ctx, sample)
-  }) catch {
+  @player.Player(ctx, sounds, load_sample=sample => load_sample(ctx, sample)) catch {
     error => raise Setup(error)
   }
 }
@@ -126,9 +125,11 @@ pub fn mini(
   length? : Length,
   ending~ : Ending = Cut,
   sample_rate~ : Int32 = 48000,
+  sounds~ : @player.Sounds = @sounds.standard(),
 ) -> Audio raise RenderError {
   let request = Request(length, sample_rate)
-  let text = @mini.read_score(source) catch {
+  let catalog = sounds.catalog() catch { error => raise Setup(error) }
+  let text = @mini.read_score(source, catalog~) catch {
     error => raise InvalidSource(error)
   }
   let tempo = recording_tempo(text.info.bpm())
@@ -150,7 +151,7 @@ pub fn mini(
     Song(song, false) => @scheduler.PlaybackSnapshot(song)
     Song(song, true) => @scheduler.PlaybackSnapshot(song.repeat())
   }
-  request.record(snapshot, tempo, window, mix=text.info)
+  request.record(snapshot, tempo, window, mix=text.info, sounds~)
 }
 
 ///|
@@ -165,6 +166,7 @@ pub fn[M : @scheduler.Playable] music(
   ending~ : Ending = Cut,
   sample_rate~ : Int32 = 48000,
   bpm? : Double,
+  sounds~ : @player.Sounds = @sounds.standard(),
 ) -> Audio raise RenderError {
   let request = Request(length, sample_rate)
   let snapshot = @scheduler.PlaybackSnapshot(music)
@@ -172,7 +174,7 @@ pub fn[M : @scheduler.Playable] music(
     bpm.unwrap_or_else(() => snapshot.bpm().unwrap_or(@mini.DEFAULT_BPM)),
   )
   let window = request.window(tempo, snapshot.song_duration(), ending)
-  request.record(snapshot, tempo, window)
+  request.record(snapshot, tempo, window, sounds~)
 }
 
 ///|
@@ -190,12 +192,13 @@ fn Request::record(
   tempo : @transport.Tempo,
   window : @cuts.Window,
   mix? : @mini.ScoreInfo,
+  sounds~ : @player.Sounds = @sounds.standard(),
 ) -> Audio raise RenderError {
   guard window.frames > 0 else {
     return { rate: self.rate.hz().to_int(), pcm: [], }
   }
   let ctx = standard_context(self.rate)
-  let renderer = @sounds.standard().offline_renderer(ctx, load_sample=sample => {
+  let renderer = sounds.offline_renderer(ctx, load_sample=sample => {
     load_sample(ctx, sample)
   }) catch {
     error => raise Setup(error)

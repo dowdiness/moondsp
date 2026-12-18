@@ -132,13 +132,13 @@ fn sampler_voice() -> @player.SamplerVoice {
 /// default, has 24 voices for a 5-note chord × 4 layers of jux/stereo, so
 /// fewer steals click; the others have 12, a 5-note chord under `.jux`.
 fn instrument_voice(instrument : @sound.Instrument) -> @player.NoteVoice {
-  match instrument {
+  match instrument.name() {
     // The default instrument is Triangle for now: Dsp Sine still crackles
     // in AudioWorklet probes, while JS sine and direct wasm tick-block are
     // clean. Follow-ups:
     // https://github.com/dowdiness/moondsp/issues/211
     // https://github.com/dowdiness/moondsp/issues/212
-    Triangle =>
+    "triangle" =>
       {
         waveform: Triangle,
         attack: 0.002,
@@ -150,7 +150,7 @@ fn instrument_voice(instrument : @sound.Instrument) -> @player.NoteVoice {
         level: 0.5,
         voices: 24,
       }
-    Bass =>
+    "bass" =>
       {
         waveform: Saw,
         attack: 0.003,
@@ -162,7 +162,7 @@ fn instrument_voice(instrument : @sound.Instrument) -> @player.NoteVoice {
         level: 0.45,
         voices: 12,
       }
-    Pad =>
+    "pad" =>
       {
         waveform: Saw,
         attack: 0.4,
@@ -174,7 +174,7 @@ fn instrument_voice(instrument : @sound.Instrument) -> @player.NoteVoice {
         level: 0.26,
         voices: 12,
       }
-    Pluck =>
+    "pluck" =>
       {
         waveform: Square,
         attack: 0.001,
@@ -186,7 +186,7 @@ fn instrument_voice(instrument : @sound.Instrument) -> @player.NoteVoice {
         level: 0.42,
         voices: 12,
       }
-    Sawtooth =>
+    "sawtooth" | _ =>
       {
         waveform: Saw,
         attack: 0.005,

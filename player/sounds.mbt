@@ -202,6 +202,7 @@ pub fn SamplerVoice::to_patch(
 
 ///|
 /// Why `Sounds` refused a sound bank definition.
+#non_exhaustive
 #derive(Eq, Debug)
 pub suberror SoundsError {
   /// A drum's voice patch failed to build.
@@ -210,6 +211,10 @@ pub suberror SoundsError {
   InvalidInstrumentVoice(@sound.Instrument, VoicePatchError)
   /// The sampler's voice patch failed to build.
   InvalidSamplerVoice(VoicePatchError)
+  /// A host-defined voice name is not a valid Mini identifier or is reserved.
+  InvalidVoiceName(String)
+  /// Adding another host-defined voice exceeds the catalog instrument limit.
+  TooManyInstruments(Int32)
 }
 
 ///|
@@ -221,6 +226,9 @@ pub fn SoundsError::message(self : SoundsError) -> String {
       "the \{instrument.name()} instrument voice is invalid: \{error.message()}"
     InvalidSamplerVoice(error) =>
       "the sampler voice is invalid: \{error.message()}"
+    InvalidVoiceName(name) => "invalid or reserved host voice name '\{name}'"
+    TooManyInstruments(limit) =>
+      "cannot register more than \{limit} instruments in one sound bank"
   }
 }
 
@@ -236,23 +244,12 @@ fn drum_index(drum : @sound.Drum) -> Int32 {
 }
 
 ///|
-fn instrument_index(instrument : @sound.Instrument) -> Int32 {
-  match instrument {
-    Triangle => 0
-    Bass => 1
-    Pad => 2
-    Pluck => 3
-    Sawtooth => 4
-  }
-}
-
-///|
-/// A parsed, total sound bank for a player: every drum, every instrument, and
-/// the sampler is already built and validated as a `VoicePatch`. The browser
-/// host and offline renderer share one.
+/// A parsed, total sound bank for a player: every drum, every instrument
+/// (built-in and host-defined), and the sampler is already built and validated
+/// as a `VoicePatch`. The browser host and offline renderer share one.
 pub struct Sounds {
   priv drums : FixedArray[VoicePatch]
-  priv instruments : FixedArray[VoicePatch]
+  priv instruments : ReadOnlyArray[(@sound.Instrument, VoicePatch)]
   priv sampler : VoicePatch
 }
 
@@ -276,19 +273,14 @@ pub fn Sounds::Sounds(
   let drums = FixedArray::makei(all_drums.length(), i => drum_slots[i].unwrap())
 
   let all_instruments = @sound.Instrument::all()
-  let instrument_slots : FixedArray[VoicePatch?] = FixedArray::make(
-    all_instruments.length(),
-    None,
-  )
-  for i in all_instruments {
-    let vp = instrument(i) catch {
-      error => raise InvalidInstrumentVoice(i, error)
+  let built : Array[(@sound.Instrument, VoicePatch)] = []
+  for inst in all_instruments {
+    let vp = instrument(inst) catch {
+      error => raise InvalidInstrumentVoice(inst, error)
     }
-    instrument_slots[instrument_index(i)] = Some(vp)
+    built.push((inst, vp))
   }
-  let instruments = FixedArray::makei(all_instruments.length(), i => {
-    instrument_slots[i].unwrap()
-  })
+  let instruments = ReadOnlyArray::from_array(built)
 
   let parsed_sampler = sampler() catch {
     error => raise InvalidSamplerVoice(error)
@@ -306,7 +298,75 @@ pub fn Sounds::instrument(
   self : Sounds,
   instrument : @sound.Instrument,
 ) -> VoicePatch {
-  self.instruments[instrument_index(instrument)]
+  self.instruments[instrument.number()].1
+}
+
+///|
+/// Every instrument (built-in followed by host-defined) in pool slot order.
+pub fn Sounds::instruments(self : Sounds) -> ReadOnlyArray[@sound.Instrument] {
+  ReadOnlyArray::makei(self.instruments.length(), i => self.instruments[i].0)
+}
+
+///|
+/// Return a new `Sounds` with `name` bound to `patch`.
+/// If `name` already exists (built-in or previously registered), its voice
+/// patch is replaced in place at the same slot; otherwise a new host
+/// instrument slot is allocated and validated against the sound namespace.
+pub fn Sounds::with_voice(
+  self : Sounds,
+  name : String,
+  patch : VoicePatch,
+  description? : String,
+) -> Sounds raise SoundsError {
+  for i in 0..<self.instruments.length() {
+    let (existing, _) = self.instruments[i]
+    if existing.name() == name {
+      let updated = ReadOnlyArray::makei(self.instruments.length(), j => {
+        if j == i {
+          (existing, patch)
+        } else {
+          self.instruments[j]
+        }
+      })
+      return { drums: self.drums, instruments: updated, sampler: self.sampler, }
+    }
+  }
+  guard self.instruments.length() < @sound.INSTRUMENT_ENTRIES else {
+    raise TooManyInstruments(@sound.INSTRUMENT_ENTRIES)
+  }
+  let base_catalog = match
+    @sound.Catalog::empty().with_instruments(self.instruments()) {
+    Ok(cat) => cat
+    Err(_) => raise InvalidVoiceName(name)
+  }
+  let next_catalog = match base_catalog.add_instrument(name[:], description?) {
+    Ok(cat) => cat
+    Err(_) => raise InvalidVoiceName(name)
+  }
+  let created = next_catalog.instruments()[next_catalog.instruments().length() -
+    1]
+  let n = self.instruments.length()
+  let updated = ReadOnlyArray::makei(n + 1, j => {
+    if j < n {
+      self.instruments[j]
+    } else {
+      (created, patch)
+    }
+  })
+  { drums: self.drums, instruments: updated, sampler: self.sampler, }
+}
+
+///|
+/// Build a `Catalog` combining `base`'s samples with this sound bank's
+/// instruments (built-in and host-defined).
+pub fn Sounds::catalog(
+  self : Sounds,
+  base~ : @sound.Catalog = @sound.Catalog::standard(),
+) -> @sound.Catalog raise SetupError {
+  match base.with_instruments(self.instruments()) {
+    Ok(catalog) => catalog
+    Err(name) => raise ConflictingVoiceName(name)
+  }
 }
 
 ///|
@@ -356,11 +416,14 @@ fn Sounds::voices(
       error => raise InvalidDrum(d, error)
     }
   })
-  let instruments = @sound.Instrument::all().map(i => {
-    self.instrument(i).pool(ctx) catch {
-      error => raise InvalidInstrument(i, error)
+  let instruments : Array[@moondsp.VoicePool[@moondsp.Control]] = []
+  for entry in self.instruments {
+    let (inst, vp) = entry
+    let pool = vp.pool(ctx) catch {
+      error => raise InvalidInstrument(inst, error)
     }
-  })
+    instruments.push(pool)
+  }
   { sampler, drums, instruments, }
 }
 
@@ -419,6 +482,7 @@ pub fn Sounds::offline_renderer(
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
   load_sample? : (@sound.Sample) -> Unit raise,
 ) -> @scheduler.OfflineRenderer raise SetupError {
+  let _ = self.catalog(base=catalog)
   let voices = self.voices(ctx)
   let pools = @scheduler.VoicePools()
   let sampler = pools.add(voices.sampler)
@@ -431,7 +495,7 @@ pub fn Sounds::offline_renderer(
     route=sound => {
       match sound {
         Hit(drum) => drums[drum_index(drum)]
-        Note(instrument, ..) => instruments[instrument_index(instrument)]
+        Note(instrument, ..) => instruments[instrument.number()]
         Play(_, ..) => sampler
       }
     },

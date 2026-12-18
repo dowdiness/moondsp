@@ -31,7 +31,9 @@ struct CatalogBuffer {
 }
 
 ///|
-pub fn CatalogBuffer::CatalogBuffer() -> CatalogBuffer {
+pub fn CatalogBuffer::CatalogBuffer(
+  instruments~ : ReadOnlyArray[Instrument] = standard_instruments,
+) -> CatalogBuffer {
   let entries = standard_catalog.entries.to_owned()
   let base = entries.length()
   for slot in base..<SAMPLE_ENTRIES {
@@ -45,6 +47,7 @@ pub fn CatalogBuffer::CatalogBuffer() -> CatalogBuffer {
   }
   let prefixes = FixedArray::makei(SAMPLE_ENTRIES - base + 1, n => Catalog::{
     entries: entries[:base + n],
+    instruments,
   })
   // Allocate payload-bearing states once, not per row on the audio thread.
   let progress = FixedArray::makei(SAMPLE_ENTRIES - base, i => Staging(i + 1))

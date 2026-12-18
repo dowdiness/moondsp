@@ -107,9 +107,6 @@ let score_controls : FixedArray[@control.Control] = @control.Control::all()
 let score_drums : Array[@sound.Drum] = @sound.Drum::all()
 
 ///|
-let score_instruments : Array[@sound.Instrument] = @sound.Instrument::all()
-
-///|
 /// Header: operation, arity, value words, metadata words. Ordered backward
 /// edges and musical values precede source serials or the provider cost.
 fn ScoreWriter::emit(
@@ -187,7 +184,7 @@ fn ScoreWriter::emit(
     Voice(voice, name) => {
       let code = match voice {
         Instrument(v) => {
-          word(score_instruments.search(v).unwrap())
+          word(v.number())
           5
         }
         Sample(s) => {

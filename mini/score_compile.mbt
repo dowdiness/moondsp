@@ -205,7 +205,7 @@ fn ScoreAudit::seal(
     }
   }
   let at = self.costing.at
-  let size = self.used + 13 + pool_count
+  let size = self.used + 13 + keys.length()
   guard size <= @build.SLOT_WORDS else { raise OverLimit(ScoreCapacity(at)) }
   let maxima = self.costing.follower_maxima(keys)
   let image = FixedArray::make(size, 0)

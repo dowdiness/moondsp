@@ -20,6 +20,17 @@ fn matches(codes : Array[Int32], text : String) -> Bool {
 }
 
 ///|
+fn matches_view(codes : Array[Int32], text : StringView) -> Bool {
+  guard codes.length() == text.length() else { return false }
+  for i in 0..<codes.length() {
+    if codes[i] != text[i].to_int() {
+      return false
+    }
+  }
+  true
+}
+
+///|
 let reserved_names : Array[String] = Drum::all().map(d => d.name()) +
   Instrument::all().map(i => i.name())
 
@@ -28,6 +39,15 @@ priv enum NameStatus {
   Valid
   Invalid
   Reserved
+}
+
+///|
+fn is_valid_identifier(raw : StringView) -> Bool {
+  guard raw.length() > 0 && raw.length() <= NAME_LIMIT else { return false }
+  lexmatch raw {
+    (re"^[A-Za-z_][A-Za-z0-9_]*$", after=_) => true
+    _ => false
+  }
 }
 
 ///|
@@ -57,19 +77,17 @@ fn name_codes(name : String) -> Array[Int32] {
 
 ///|
 pub fn SampleName::parse(name : String) -> Result[SampleName, String] {
-  let status = if name.length() > NAME_LIMIT {
-    Invalid
-  } else {
-    check_name(name_codes(name))
+  guard is_valid_identifier(name[:]) else {
+    return Err(
+      "invalid sample name '\{name}': expected a Mini identifier of at most 64 characters",
+    )
   }
-  match status {
-    Invalid =>
-      Err(
-        "invalid sample name '\{name}': expected a Mini identifier of at most 64 characters",
-      )
-    Reserved => Err("duplicate or reserved sample name '\{name}'")
-    Valid => Ok(SampleName(name))
+  for reserved in reserved_names {
+    if reserved == name {
+      return Err("duplicate or reserved sample name '\{name}'")
+    }
   }
+  Ok(SampleName(name))
 }
 
 ///|
@@ -136,6 +154,7 @@ pub fn Sample::source(self : Sample) -> SampleSource {
 /// A snapshot sees only the immutable prefix published to it.
 struct Catalog {
   entries : ArrayView[Sample]
+  instruments : ReadOnlyArray[Instrument]
 }
 
 ///|
@@ -151,7 +170,7 @@ pub impl CatalogReader for Catalog with fn snapshot(self) {
 
 ///|
 pub fn Catalog::empty() -> Catalog {
-  { entries: [][:], }
+  { entries: [][:], instruments: standard_instruments, }
 }
 
 ///|
@@ -182,7 +201,7 @@ let standard_catalog : Catalog = {
   add("mbira_fs5", 78, "mbira, F#5", Recorded)
   add("kalimba_cs5", 73, "kalimba, C#5", Recorded)
   add("kalimba_g5", 79, "kalimba, G5", Recorded)
-  { entries: entries[:], }
+  { entries: entries[:], instruments: standard_instruments, }
 }
 
 ///|
@@ -211,6 +230,29 @@ pub fn Catalog::resolve(self : Catalog, name : String) -> Sample? {
 }
 
 ///|
+pub fn Catalog::instruments(self : Catalog) -> ReadOnlyArray[Instrument] {
+  self.instruments
+}
+
+///|
+pub fn Catalog::instrument_at(self : Catalog, slot : Int32) -> Instrument? {
+  self.instruments.get(slot)
+}
+
+///|
+pub fn Catalog::resolve_instrument(
+  self : Catalog,
+  name : StringView,
+) -> Instrument? {
+  for instrument in self.instruments {
+    if instrument.name[:] == name {
+      return Some(instrument)
+    }
+  }
+  None
+}
+
+///|
 priv enum AppendStatus {
   Available
   Duplicate
@@ -218,7 +260,8 @@ priv enum AppendStatus {
 }
 
 ///|
-/// Factory names are reserved even in catalogs built from empty().
+/// Factory names and registered host instruments are reserved even in catalogs
+/// built from empty().
 fn Catalog::check_append(self : Catalog, codes : Array[Int32]) -> AppendStatus {
   for sample in self.entries {
     if sample.codes == codes {
@@ -227,6 +270,11 @@ fn Catalog::check_append(self : Catalog, codes : Array[Int32]) -> AppendStatus {
   }
   for sample in standard_catalog.entries {
     if sample.codes == codes {
+      return Duplicate
+    }
+  }
+  for instrument in self.instruments {
+    if matches(codes, instrument.name) {
       return Duplicate
     }
   }
@@ -252,15 +300,141 @@ pub fn Catalog::add(
   }
   let entries = self.entries.to_owned()
   entries.push(Sample::recording(entries.length(), codes, root))
-  Ok({ entries: entries[:], })
+  Ok({ entries: entries[:], instruments: self.instruments, })
+}
+
+///|
+fn Catalog::has_sample_or_drum_name(self : Catalog, name : StringView) -> Bool {
+  for drum in Drum::all() {
+    if drum.name()[:] == name {
+      return true
+    }
+  }
+  for sample in standard_catalog.entries {
+    if matches_view(sample.codes, name) {
+      return true
+    }
+  }
+  for sample in self.entries {
+    if matches_view(sample.codes, name) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Register a host-defined instrument in this catalog's single sound namespace.
+pub fn Catalog::add_instrument(
+  self : Catalog,
+  name : StringView,
+  description? : String,
+) -> Result[Catalog, String] {
+  guard is_valid_identifier(name) else {
+    return Err(
+      "invalid instrument name '\{name}': expected a Mini identifier of at most 64 characters",
+    )
+  }
+  if self.has_sample_or_drum_name(name) {
+    return Err("duplicate or reserved instrument name '\{name}'")
+  }
+  for existing in self.instruments {
+    if existing.name[:] == name {
+      return Err("duplicate or reserved instrument name '\{name}'")
+    }
+  }
+  guard self.instruments.length() < INSTRUMENT_ENTRIES else {
+    return Err(
+      "instrument '\{name}' exceeds the \{INSTRUMENT_ENTRIES}-entry bank",
+    )
+  }
+  let next_slot = self.instruments.length()
+  let created : Instrument = {
+    name: name.to_owned(),
+    slot: next_slot,
+    description,
+  }
+  let instruments = ReadOnlyArray::makei(next_slot + 1, i => {
+    if i < next_slot {
+      self.instruments[i]
+    } else {
+      created
+    }
+  })
+  Ok({ entries: self.entries, instruments, })
+}
+
+///|
+/// Attach an already-validated instrument table (from `Sounds`) to a sample
+/// catalog, rejecting any collision with local samples in `self`.
+pub fn Catalog::with_instruments(
+  self : Catalog,
+  instruments : ReadOnlyArray[Instrument],
+) -> Result[Catalog, String] {
+  guard instruments.length() >= standard_instruments.length() else {
+    return Err("instrument table is missing built-in instruments")
+  }
+  for i in 0..<standard_instruments.length() {
+    if instruments[i] != standard_instruments[i] {
+      return Err("instrument table built-in prefix mismatch")
+    }
+  }
+  for i in standard_instruments.length()..<instruments.length() {
+    let inst = instruments[i]
+    guard inst.slot == i else {
+      return Err("instrument '\{inst.name}' slot mismatch")
+    }
+    if self.has_sample_or_drum_name(inst.name[:]) {
+      return Err(inst.name)
+    }
+  }
+  Ok({ entries: self.entries, instruments, })
+}
+
+///|
+priv struct InstrumentOverlayReader {
+  base : &CatalogReader
+  instruments : ReadOnlyArray[Instrument]
+}
+
+///|
+impl CatalogReader for InstrumentOverlayReader with fn snapshot(self) {
+  let base = self.base.snapshot()
+  { entries: base.entries, instruments: self.instruments, }
+}
+
+///|
+/// Combine any `CatalogReader` (static `Catalog` or live `CatalogBuffer`) with
+/// a validated instrument table while keeping `CatalogReader` sealed.
+pub fn Catalog::reader_with_instruments(
+  base : &CatalogReader,
+  instruments : ReadOnlyArray[Instrument],
+) -> Result[&CatalogReader, String] {
+  if instruments.length() == standard_instruments.length() {
+    return Ok(base)
+  }
+  match base.snapshot().with_instruments(instruments) {
+    Ok(_) => ()
+    Err(msg) => return Err(msg)
+  }
+  let overlay : InstrumentOverlayReader = { base, instruments, }
+  Ok(overlay)
 }
 
 ///|
 /// Compare the complete slot layout at admission, never during rendering.
 pub fn Catalog::extends_layout(self : Catalog, base : Catalog) -> Bool {
   guard self.entries.length() >= base.entries.length() else { return false }
+  guard self.instruments.length() >= base.instruments.length() else {
+    return false
+  }
   for i, sample in base.entries {
     if self.entries[i] != sample {
+      return false
+    }
+  }
+  for i, instrument in base.instruments {
+    if self.instruments[i] != instrument {
       return false
     }
   }

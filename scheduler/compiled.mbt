@@ -5,12 +5,7 @@ let controls : FixedArray[@control.Control] = @control.Control::all()
 let drums : Array[@sound.Drum] = @sound.Drum::all()
 
 ///|
-let instruments : Array[@sound.Instrument] = @sound.Instrument::all()
-
-///|
-let default_instrument : Int32 = instruments
-  .search(@sound.Instrument::default())
-  .unwrap()
+let default_instrument : Int32 = @sound.Instrument::default().number()
 
 ///|
 priv struct CompiledPlayback {
@@ -180,7 +175,7 @@ fn Onset::Onset() -> Onset {
     frame: 0L,
     position: 0.0,
     drum: Bd,
-    instrument: instruments[default_instrument],
+    instrument: @sound.Instrument::default(),
     sample: None,
     pitch: @double.not_a_number,
     count: 0,

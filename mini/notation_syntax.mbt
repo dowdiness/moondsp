@@ -694,7 +694,7 @@ fn NotationCursor::read_voice_name(
   guard !name.is_empty() else {
     raise self.mistake(start, "expected instrument name")
   }
-  match @sound.Instrument::parse(name) {
+  match catalog.resolve_instrument(name[:]) {
     Some(instrument) => Instrument(instrument)
     None =>
       match catalog.resolve(name) {

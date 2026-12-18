@@ -50,7 +50,7 @@ fn CompiledPlayback::collect(
       )
     } else {
       row.pool = drums.length() + 1 + v
-      onset.instrument = instruments[v]
+      onset.instrument = self.catalog.instruments()[v]
     }
   }
   let keys = self.keys[row.pool]

@@ -29,6 +29,11 @@ pub fn Player::Player(
   catalog~ : &@sound.CatalogReader = @sound.Catalog::standard(),
   load_sample? : (@sound.Sample) -> Unit raise,
 ) -> Player raise SetupError {
+  let catalog = match
+    @sound.Catalog::reader_with_instruments(catalog, sounds.instruments()) {
+    Ok(merged) => merged
+    Err(name) => raise ConflictingVoiceName(name)
+  }
   let (scheduler, sampler_pool) = scheduler_with_sounds(ctx, sounds)
   {
     catalog,
@@ -178,6 +183,7 @@ pub extend PlayState with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 /// Why `Player(ctx, sounds)` refuses.
+#non_exhaustive
 #derive(Eq, Debug)
 pub suberror SetupError {
   Scheduler(@scheduler.SetupError)
@@ -187,6 +193,8 @@ pub suberror SetupError {
   InvalidInstrument(@sound.Instrument, @moondsp.VoicePoolError)
   /// The sampler's patch makes no voice pool for this context.
   InvalidSampler(@moondsp.VoicePoolError)
+  /// A host instrument name collides with a sample in the supplied catalog.
+  ConflictingVoiceName(String)
 }
 
 ///|
@@ -198,6 +206,8 @@ pub fn SetupError::message(self : SetupError) -> String {
     InvalidInstrument(instrument, error) =>
       "the \{instrument.name()} instrument makes no voice pool: \{error}"
     InvalidSampler(error) => "the sampler makes no voice pool: \{error}"
+    ConflictingVoiceName(name) =>
+      "host instrument '\{name}' collides with a sample in the catalog"
   }
 }
 

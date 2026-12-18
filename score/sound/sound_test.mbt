@@ -67,27 +67,54 @@ test "drums can be constructed directly and all lists every drum once" {
 }
 
 ///|
-test "instruments can be constructed directly and all lists every instrument once" {
+test "built-in instruments have stable slots and parse cleanly" {
   let expected : Array[@sound.Instrument] = [
-    @sound.Triangle,
-    @sound.Bass,
-    @sound.Pad,
-    @sound.Pluck,
-    @sound.Sawtooth,
+    @sound.Instrument::triangle(),
+    @sound.Instrument::bass(),
+    @sound.Instrument::pad(),
+    @sound.Instrument::pluck(),
+    @sound.Instrument::sawtooth(),
   ]
   assert_eq(@sound.Instrument::all(), expected)
-  assert_eq(@sound.Instrument::default(), @sound.Triangle)
+  assert_eq(@sound.Instrument::default(), @sound.Instrument::triangle())
   for i, instrument in expected {
-    let index = match instrument {
-      Triangle => 0
-      Bass => 1
-      Pad => 2
-      Pluck => 3
-      Sawtooth => 4
-    }
-    assert_eq(index, i)
+    assert_eq(instrument.slot, i)
+    assert_eq(instrument.number(), i)
+    assert_true(instrument.is_builtin())
     assert_eq(@sound.Instrument::parse(instrument.name()), Some(instrument))
   }
+}
+
+///|
+test "host instruments share namespace with drums and samples and preserve layout prefixes" {
+  let standard = @sound.Catalog::standard()
+  assert_true(standard.add_instrument("bd") is Err(_))
+  assert_true(standard.add_instrument("pluck") is Err(_))
+  assert_true(standard.add_instrument("piano_c4") is Err(_))
+  assert_true(standard.add_instrument("9bad") is Err(_))
+  assert_true(standard.add_instrument("") is Err(_))
+
+  let with_stone = standard
+    .add_instrument("stone", description="struck plate")
+    .unwrap()
+  let stone = with_stone.resolve_instrument("stone").unwrap()
+  assert_eq(stone.name, "stone")
+  assert_eq(stone.slot, 5)
+  assert_false(stone.is_builtin())
+  assert_eq(stone.description(), "struck plate")
+  assert_true(with_stone.extends_layout(standard))
+  assert_false(standard.extends_layout(with_stone))
+  // Duplicate host instrument or colliding sample name is rejected.
+  assert_true(with_stone.add_instrument("stone") is Err(_))
+  let stone_sample = @sound.SampleName::parse("stone").unwrap()
+  assert_true(
+    with_stone.add(name=stone_sample, root=@pitch.RootPitch(60.0)) is Err(_),
+  )
+  // CatalogBuffer shares host instruments without losing them on sample commit.
+  let buf = @sound.CatalogBuffer(instruments=with_stone.instruments())
+  assert_eq(buf.snapshot().resolve_instrument("stone"), Some(stone))
+  let stone_codes = Array::makei(5, i => "stone"[i].to_int())
+  assert_true(buf.stage(0, stone_codes, 60.0) is DuplicateName)
 }
 
 ///|

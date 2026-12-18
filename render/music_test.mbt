@@ -115,7 +115,10 @@ test "a sustained note's gain keeps changing after its onset" {
 
 ///|
 test "a song defaults to a full pass with rests, even when it repeats" {
-  let verse = @song.section("verse", @score.note(60.0, instrument=Pluck))
+  let verse = @song.section(
+    "verse",
+    @score.note(60.0, instrument=@sound.Instrument::pluck()),
+  )
   let bridge = @song.section("bridge", @score.rest(), cycles=2)
   let song = @song.arrange([verse, bridge, verse])
   let pass = @render.music(song, bpm=480.0)

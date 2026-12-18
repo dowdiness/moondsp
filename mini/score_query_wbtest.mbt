@@ -53,7 +53,7 @@ fn row_sound(e : @build.ScoreRow, w : FixedArray[Int32]) -> @sound.Sound {
   if @build.row_voice(e) != 0 {
     let v = w[@build.row_voice(e) + 4]
     if w[@build.row_voice(e)] == 5 {
-      Note(score_instruments[v], pitch~)
+      Note(@sound.Catalog::standard().instrument_at(v).unwrap(), pitch~)
     } else {
       Play(samples[v], pitch~)
     }

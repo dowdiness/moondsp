@@ -57,20 +57,25 @@ pub suberror ReplaceError {
 }
 pub fn ReplaceError::message(Self) -> String
 
+#non_exhaustive
 #derive(Eq, @debug.Debug)
 pub suberror SetupError {
   Scheduler(@scheduler.SetupError)
   InvalidDrum(@sound.Drum, @voice.VoicePoolError)
   InvalidInstrument(@sound.Instrument, @voice.VoicePoolError)
   InvalidSampler(@voice.VoicePoolError)
+  ConflictingVoiceName(String)
 }
 pub fn SetupError::message(Self) -> String
 
+#non_exhaustive
 #derive(Eq, @debug.Debug)
 pub suberror SoundsError {
   InvalidDrumVoice(@sound.Drum, VoicePatchError)
   InvalidInstrumentVoice(@sound.Instrument, VoicePatchError)
   InvalidSamplerVoice(VoicePatchError)
+  InvalidVoiceName(String)
+  TooManyInstruments(Int32)
 }
 pub fn SoundsError::message(Self) -> String
 
@@ -214,10 +219,13 @@ pub struct Sounds {
   // private fields
 }
 pub fn Sounds::Sounds(drum~ : (@sound.Drum) -> VoicePatch raise VoicePatchError, instrument~ : (@sound.Instrument) -> VoicePatch raise VoicePatchError, sampler~ : () -> VoicePatch raise VoicePatchError) -> Self raise SoundsError
+pub fn Sounds::catalog(Self, base? : @sound.Catalog) -> @sound.Catalog raise SetupError
 pub fn Sounds::drum(Self, @sound.Drum) -> VoicePatch
 pub fn Sounds::instrument(Self, @sound.Instrument) -> VoicePatch
+pub fn Sounds::instruments(Self) -> ReadOnlyArray[@sound.Instrument]
 pub fn Sounds::offline_renderer(Self, @dsp.DspContext, tempo? : @transport.Tempo, catalog? : @sound.Catalog, load_sample? : (@sound.Sample) -> Unit raise) -> @scheduler.OfflineRenderer raise SetupError
 pub fn Sounds::sampler(Self) -> VoicePatch
+pub fn Sounds::with_voice(Self, String, VoicePatch, description? : String) -> Self raise SoundsError
 
 pub struct VoicePatch {
   // private fields
