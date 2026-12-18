@@ -41,7 +41,7 @@ fn check_first_change(
 ///|
 test "an invalid first difference fails without indexing the trace" {
   let audio : ArrayView[Float] = [0.0]
-  for first in [-2, 1, 2] {
+  for first in [-2, -1, 1, 2] {
     let rejected = try {
       check_clock_audio(audio, audio, "identical", first~)
       false
@@ -133,7 +133,7 @@ test "half-open blocks consume the first and last triggers once and leave the ne
     (129, Reset),
     (130, Push),
   ]
-  let take = ClockTake::new(130, events.length())
+  let take = ClockTake(frames=130, operations=events.length())
   take.block(events, 0)
   assert_eq(take.applied_count, 0)
   take.block(events, 128)
@@ -202,11 +202,7 @@ test "same-frame reset and push are ordered before the read, then affect the nex
 
 ///|
 test "a unit ramp is one counter for two readers, a fresh counter stays put" {
-  let counter = () => {
-    let ramp = @dsp.Ramp(0.0, duration=samples_long(8))
-    ramp.set_target(8.0)
-    ramp
-  }
+  let counter = () => @dsp.Ramp(0.0, duration=samples_long(8))..set_target(8.0)
   let shared = counter()
   let probe = shared
   let left = counter()
@@ -234,7 +230,7 @@ test "recording hits and operations never advances the clock a second time" {
   let traced = partitioned_take(CLOCK_FRAMES, [(PUSH_A, Push)], [
     31, 512, 79, 1, 131,
   ])
-  let bare = CellClock::new()
+  let bare = CellClock()
   let audio = FixedArray::make(CLOCK_FRAMES, 0.0F)
   for n in 0..<CLOCK_FRAMES {
     if n == PUSH_A {
@@ -270,7 +266,7 @@ test "one sample of history reads zero first, including after reset with a pendi
 test "the first 48 dry samples set the rate used at 48 and first change the sound at 49" {
   let frames = 98
   let fixed = reference_take(frames, [(48, Push)])
-  let clock = CellClock::new()
+  let clock = CellClock()
   let audio = FixedArray::make(frames, 0.0F)
   let rate = FixedArray::make(frames, 0.0)
   let phase = FixedArray::make(frames + 1, 0.0)

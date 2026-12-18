@@ -17,7 +17,7 @@ priv struct CellClock {
 }
 
 ///|
-fn CellClock::new() -> CellClock {
+fn CellClock::CellClock() -> CellClock {
   { q: 0.0, bump: 0.0, cell: 0.0, }
 }
 
@@ -35,8 +35,7 @@ fn CellClock::apply(self : CellClock, op : ClockOp) -> Unit {
 
 ///|
 fn CellClock::tick(self : CellClock, cells_per_second : Double) -> Float {
-  let q = self.q
-  let bump = self.bump
+  let { q, bump, .. } = self
   let cell = @math.floor(q)
   let p = q - cell
   // ADR-0027's scalar sine takes a single turn. The cell contains eight.
@@ -63,9 +62,9 @@ priv struct ClockTake {
 }
 
 ///|
-fn ClockTake::new(frames : Int32, operations : Int32) -> ClockTake {
+fn ClockTake::ClockTake(frames~ : Int32, operations~ : Int32) -> ClockTake {
   {
-    clock: CellClock::new(),
+    clock: CellClock(),
     frame: 0,
     samples: FixedArray::make(frames, @float.not_a_number),
     applied_frames: FixedArray::make(operations, -1),
@@ -102,7 +101,7 @@ fn reference_take(
   frames : Int32,
   events : Array[(Int32, ClockOp)],
 ) -> ClockTake {
-  let take = ClockTake::new(frames, events.length())
+  let take = ClockTake(frames~, operations=events.length())
   for n in 0..<frames {
     for (at, op) in events {
       if at == n {
@@ -154,11 +153,9 @@ fn partitioned_take(
     }
     earliest = at
   }
-  let take = ClockTake::new(frames, events.length())
-  let mut i = 0
-  while take.frame < frames {
+  let take = ClockTake(frames~, operations=events.length())
+  for i = 0; take.frame < frames; i = (i + 1) % sizes.length() {
     take.block(events, (take.frame + sizes[i]).min(frames))
-    i = (i + 1) % sizes.length()
   }
   take
 }
@@ -174,24 +171,26 @@ fn ClockTake::applied(self : ClockTake) -> Array[(Int32, ClockOp)] {
 }
 
 ///|
-/// Scan the whole output even on failure. -1 means bit-identical.
+/// Scan the whole output even on failure. Omit first to require bit-identical samples.
 fn check_clock_audio(
   expected : ArrayView[Float],
   actual : ArrayView[Float],
   context : String,
-  first~ : Int32 = -1,
+  first? : Int32,
 ) -> Unit raise {
-  guard first == -1 || (first >= 0 && first < expected.length()) else {
-    fail(
-      "\{context} invalid first difference \{first} for \{expected.length()} samples",
-    )
+  if first is Some(n) {
+    guard n >= 0 && n < expected.length() else {
+      fail(
+        "\{context} invalid first difference \{n} for \{expected.length()} samples",
+      )
+    }
   }
   guard actual.length() == expected.length() else {
     fail(
       "\{context} incomplete trace at frame \{actual.length().min(expected.length())}, expected \{expected.length()} samples, got \{actual.length()}, max abs error undefined",
     )
   }
-  let mut mismatch = -1
+  let mut mismatch : Int32? = None
   let mut peak = 0.0
   for i in 0..<expected.length() {
     let x = expected[i]
@@ -202,24 +201,25 @@ fn check_clock_audio(
       )
     }
     if x.reinterpret_as_uint() != y.reinterpret_as_uint() {
-      if mismatch == -1 {
-        mismatch = i
+      if mismatch is None {
+        mismatch = Some(i)
       }
       peak = peak.max((x.to_double() - y.to_double()).abs())
     }
   }
-  guard mismatch == first else {
-    let n = if mismatch == -1 { first } else { mismatch }
-    let wanted = if first == -1 {
-      "identical samples"
-    } else {
-      "first difference at \{first}"
-    }
-    let found = if mismatch == -1 { "none" } else { mismatch.to_string() }
-    fail(
-      "\{context} expected \{wanted}, first difference \{found}, frame \{n}: expected \{expected[n]}, got \{actual[n]}, max abs error \{peak}",
-    )
+  let (n, reason) = match (first, mismatch) {
+    (None, None) => return
+    (Some(want), Some(got)) if want == got => return
+    (None, Some(i)) =>
+      (i, "expected identical samples, first difference at \{i}")
+    (Some(i), None) =>
+      (i, "expected first difference at \{i}, got identical samples")
+    (Some(want), Some(got)) =>
+      (got, "expected first difference at \{want}, got \{got}")
   }
+  fail(
+    "\{context} \{reason}, frame \{n}: expected \{expected[n]}, got \{actual[n]}, max abs error \{peak}",
+  )
 }
 
 ///|
