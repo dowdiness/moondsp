@@ -327,7 +327,7 @@ test "prop: disjoint dry drum solos plus inline audio reconstruct the mix" {
   let store = sample_store(@bank.files())
   @qc.quick_check(
     @qc.forall(gen_layered_song(), text => {
-      let p = player_with(store)
+      let p = try! player_with(store)
       let accepted = match (@check.check(text, p) catch { _ => return false }) {
         Accepted(accepted) => accepted
         Refused(_) => return false
@@ -352,4 +352,18 @@ test "prop: disjoint dry drum solos plus inline audio reconstruct the mix" {
     }),
     max_success=5,
   )
+}
+
+///|
+test "player_with rejects a catalog with host-defined instruments as IncompatibleCatalog" {
+  let store = sample_store(@bank.files())
+  let custom = @sound.Catalog::standard().add_instrument("stone")
+  let mut incompatible = false
+  try {
+    let _ = player_with(store, catalog=custom)
+  } catch {
+    IncompatibleCatalog => incompatible = true
+    _ => ()
+  }
+  assert_true(incompatible)
 }

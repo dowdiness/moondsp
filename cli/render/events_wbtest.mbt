@@ -227,7 +227,7 @@ async test "carried and fresh onsets share the next block without gaps" {
 ///|
 test "event export rejects non-finite pitches" {
   for pitch in [0.0 / 0.0, 1.0 / 0.0, -1.0 / 0.0] {
-    try onset_line(1, 10, Note(Pluck, pitch~)) catch {
+    try onset_line(1, 10, Note(@sound.Instrument::pluck(), pitch~)) catch {
       InvalidOnset(1) => ()
       error => raise error
     } noraise {

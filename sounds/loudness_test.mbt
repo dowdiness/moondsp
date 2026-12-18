@@ -100,23 +100,23 @@ test "drum templates are calibrated in both peak and RMS without clipping" {
 test "instrument templates and sampler voice are calibrated in peak and RMS" {
   let sounds = @sounds.standard()
   let tri = measure_template_levels(
-    sounds.instrument(@sound.Instrument::parse("triangle").unwrap()).patch(),
+    sounds.instrument(@sound.Instrument::triangle()).patch(),
     Some(261.63),
   )
   let bass = measure_template_levels(
-    sounds.instrument(@sound.Instrument::parse("bass").unwrap()).patch(),
+    sounds.instrument(@sound.Instrument::bass()).patch(),
     Some(65.41),
   )
   let pad = measure_template_levels(
-    sounds.instrument(@sound.Instrument::parse("pad").unwrap()).patch(),
+    sounds.instrument(@sound.Instrument::pad()).patch(),
     Some(261.63),
   )
   let pluck = measure_template_levels(
-    sounds.instrument(@sound.Instrument::parse("pluck").unwrap()).patch(),
+    sounds.instrument(@sound.Instrument::pluck()).patch(),
     Some(261.63),
   )
   let saw = measure_template_levels(
-    sounds.instrument(@sound.Instrument::parse("sawtooth").unwrap()).patch(),
+    sounds.instrument(@sound.Instrument::sawtooth()).patch(),
     Some(261.63),
   )
   for s in [tri, bass, pad, pluck, saw] {

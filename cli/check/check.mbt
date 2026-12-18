@@ -69,14 +69,19 @@ pub(all) struct Report {
 
 ///|
 #derive(Eq, @debug.Debug)
-pub(all) suberror UnsupportedFormat {
+pub(all) suberror PlayerSetupError {
   UnsupportedFormat(sample_rate~ : Int32, block_size~ : Int32)
+  IncompatibleCatalog
 }
 
 ///|
-pub fn UnsupportedFormat::message(self : UnsupportedFormat) -> String {
-  let UnsupportedFormat(sample_rate~, block_size~) = self
-  "the player cannot run \{block_size}-frame blocks at \{sample_rate} Hz"
+pub fn PlayerSetupError::message(self : PlayerSetupError) -> String {
+  match self {
+    UnsupportedFormat(sample_rate~, block_size~) =>
+      "the player cannot run \{block_size}-frame blocks at \{sample_rate} Hz"
+    IncompatibleCatalog =>
+      "the catalog contains instruments that are not in the standard sound bank"
+  }
 }
 
 ///|
@@ -101,14 +106,16 @@ pub fn player(
   sample_rate~ : Int32,
   block_size~ : Int32,
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
-) -> @player.Player raise UnsupportedFormat {
-  try {
-    let context = @moondsp.DspContext(
-      sample_rate=@moondsp.SampleRate(sample_rate.to_double()),
-      block_size~,
-    )
-    @player.Player(context, @sounds.standard(), catalog~)
-  } catch {
+) -> @player.Player raise PlayerSetupError {
+  let context = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(sample_rate.to_double()),
+    block_size~,
+  ) catch {
+    _ => raise UnsupportedFormat(sample_rate~, block_size~)
+  }
+  @player.Player(context, @sounds.standard(), catalog~) catch {
+    @player.SetupError::IncompatibleCatalog
+    | @player.SetupError::ConflictingVoiceName(_) => raise IncompatibleCatalog
     _ => raise UnsupportedFormat(sample_rate~, block_size~)
   }
 }

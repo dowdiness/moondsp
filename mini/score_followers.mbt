@@ -3,29 +3,34 @@
 let instrument_base : Int32 = 1 + score_drums.length()
 
 ///|
-let pool_count : Int32 = instrument_base + score_instruments.length()
+let pool_count : Int32 = instrument_base + @sound.Instrument::all().length()
 
 ///|
 /// Bit zero of a selector means the underlying sound can pass through.
-/// The remaining bits name the pools of possible overrides.
+/// The remaining bits name the pools of possible overrides (up to 63 pools in UInt64).
 fn Costing::follower_maxima(
   self : Costing,
   keys : FixedArray[FixedArray[@control.Control]],
 ) -> FixedArray[Int32] raise SourceProblem {
   let w = self.words
+  let pool_count = keys.length()
   let peaks = FixedArray::make(pool_count, 0)
-  let selectors : Map[Int32, Int32] = Map([])
-  fn selector(p : Int32) -> Int32 raise SourceProblem {
+  let selectors : Map[Int32, UInt64] = Map([])
+  fn selector(p : Int32) -> UInt64 raise SourceProblem {
     self.charge(1)
     if selectors.get(p) is Some(mask) {
       return mask
     }
-    let mask = match w[p] {
-      0 => 1
-      5 => 2 << (instrument_base + w[p + 4])
-      6 => 2
+    let mask : UInt64 = match w[p] {
+      0 => 1UL
+      5 => 2UL << (instrument_base + w[p + 4])
+      6 => 2UL
       _ => {
-        let mut union = if w[p] == 18 || w[p] == 19 { 1 } else { 0 }
+        let mut union : UInt64 = if w[p] == 18 || w[p] == 19 {
+          1UL
+        } else {
+          0UL
+        }
         for i in 0..<w[p + 1] {
           union = union | selector(w[p + 4 + i])
         }
@@ -35,13 +40,12 @@ fn Costing::follower_maxima(
     selectors[p] = mask
     mask
   }
-  let seen : Map[(Int32, Int32, Int32), Unit] = Map([])
-  let fallback = instrument_base +
-    score_instruments.search(@sound.Instrument::default()).unwrap()
+  let seen : Map[(Int32, Int32, UInt64), Unit] = Map([])
+  let fallback = instrument_base + @sound.Instrument::default().number()
   fn visit(
     p : Int32,
     route : Int32,
-    voices : Int32,
+    voices : UInt64,
   ) -> Unit raise SourceProblem {
     if route == 0 {
       return
@@ -60,15 +64,15 @@ fn Costing::follower_maxima(
           2 => 0
           _ => fallback
         }
-        let mask = if w[p] == 1 {
-          1 << base
-        } else if (voices & 1) == 0 {
+        let mask : UInt64 = if w[p] == 1 {
+          1UL << base
+        } else if (voices & 1UL) == 0UL {
           voices >> 1
         } else {
-          (voices >> 1) | (1 << base)
+          (voices >> 1) | (1UL << base)
         }
         for pool in 0..<pool_count {
-          if (mask & (1 << pool)) != 0 {
+          if (mask & (1UL << pool)) != 0UL {
             let cost = @build.route_work(w, route, keys[pool])
             peaks[pool] = peaks[pool].max(cost)
           }
@@ -79,10 +83,10 @@ fn Costing::follower_maxima(
           visit(w[p + 4 + i], @build.branch_route(w, route, i), voices)
         }
       22 => {
-        let next = if (voices & 1) == 0 {
+        let next = if (voices & 1UL) == 0UL {
           voices
         } else {
-          (voices - 1) | selector(w[p + 5])
+          (voices - 1UL) | selector(w[p + 5])
         }
         visit(w[p + 4], route, next)
       }
@@ -97,7 +101,7 @@ fn Costing::follower_maxima(
   for i in 0..<count {
     let m = if w[14] == 0 { w[15] } else { w[w[song_row(w, i) + 1]] }
     if w[m + 1] != 0 {
-      visit(w[m], @build.route_root(w, m), 1)
+      visit(w[m], @build.route_root(w, m), 1UL)
     }
   }
   peaks

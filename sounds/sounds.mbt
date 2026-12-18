@@ -131,74 +131,72 @@ fn sampler_voice() -> @player.SamplerVoice {
 /// the brighter waveforms sit behind a low-pass default. Triangle, the
 /// default, has 24 voices for a 5-note chord × 4 layers of jux/stereo, so
 /// fewer steals click; the others have 12, a 5-note chord under `.jux`.
+let standard_note_voices : ReadOnlyArray[@player.NoteVoice] = [
+  // 0: triangle (default: 24 voices for 5-note chord x 4 jux/stereo layers)
+  {
+    waveform: Triangle,
+    attack: 0.002,
+    decay: 0.8,
+    sustain: 0.08,
+    release: 0.02,
+    lowpass_cutoff_hz: 8000.0,
+    lowpass_q: 0.707,
+    level: 0.5,
+    voices: 24,
+  },
+  // 1: bass
+  {
+    waveform: Saw,
+    attack: 0.003,
+    decay: 0.3,
+    sustain: 0.6,
+    release: 0.08,
+    lowpass_cutoff_hz: 700.0,
+    lowpass_q: 1.2,
+    level: 0.45,
+    voices: 12,
+  },
+  // 2: pad
+  {
+    waveform: Saw,
+    attack: 0.4,
+    decay: 1.2,
+    sustain: 0.7,
+    release: 0.9,
+    lowpass_cutoff_hz: 1800.0,
+    lowpass_q: 0.707,
+    level: 0.26,
+    voices: 12,
+  },
+  // 3: pluck
+  {
+    waveform: Square,
+    attack: 0.001,
+    decay: 0.18,
+    sustain: 0.0,
+    release: 0.12,
+    lowpass_cutoff_hz: 3000.0,
+    lowpass_q: 0.707,
+    level: 0.42,
+    voices: 12,
+  },
+  // 4: sawtooth
+  {
+    waveform: Saw,
+    attack: 0.005,
+    decay: 0.2,
+    sustain: 0.7,
+    release: 0.12,
+    lowpass_cutoff_hz: 6000.0,
+    lowpass_q: 0.707,
+    level: 0.34,
+    voices: 12,
+  },
+]
+
+///|
 fn instrument_voice(instrument : @sound.Instrument) -> @player.NoteVoice {
-  match instrument {
-    // The default instrument is Triangle for now: Dsp Sine still crackles
-    // in AudioWorklet probes, while JS sine and direct wasm tick-block are
-    // clean. Follow-ups:
-    // https://github.com/dowdiness/moondsp/issues/211
-    // https://github.com/dowdiness/moondsp/issues/212
-    Triangle =>
-      {
-        waveform: Triangle,
-        attack: 0.002,
-        decay: 0.8,
-        sustain: 0.08,
-        release: 0.02,
-        lowpass_cutoff_hz: 8000.0,
-        lowpass_q: 0.707,
-        level: 0.5,
-        voices: 24,
-      }
-    Bass =>
-      {
-        waveform: Saw,
-        attack: 0.003,
-        decay: 0.3,
-        sustain: 0.6,
-        release: 0.08,
-        lowpass_cutoff_hz: 700.0,
-        lowpass_q: 1.2,
-        level: 0.45,
-        voices: 12,
-      }
-    Pad =>
-      {
-        waveform: Saw,
-        attack: 0.4,
-        decay: 1.2,
-        sustain: 0.7,
-        release: 0.9,
-        lowpass_cutoff_hz: 1800.0,
-        lowpass_q: 0.707,
-        level: 0.26,
-        voices: 12,
-      }
-    Pluck =>
-      {
-        waveform: Square,
-        attack: 0.001,
-        decay: 0.18,
-        sustain: 0.0,
-        release: 0.12,
-        lowpass_cutoff_hz: 3000.0,
-        lowpass_q: 0.707,
-        level: 0.42,
-        voices: 12,
-      }
-    Sawtooth =>
-      {
-        waveform: Saw,
-        attack: 0.005,
-        decay: 0.2,
-        sustain: 0.7,
-        release: 0.12,
-        lowpass_cutoff_hz: 6000.0,
-        lowpass_q: 0.707,
-        level: 0.34,
-        voices: 12,
-      }
-  }
+  standard_note_voices[instrument.number()]
 }
 
 ///|

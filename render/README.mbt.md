@@ -40,7 +40,7 @@ test "melody over a beat" {
     @score.note(60.0),
     @score.rest(),
     @score.note(64.0),
-    @score.note(67.0, instrument=Pluck),
+    @score.note(67.0, instrument=@sound.Instrument::pluck()),
   ])
   let beat = @score.sequence([@score.hit(Bd), @score.hit(Sd)])
   assert_eq(melody.events().length(), 3)

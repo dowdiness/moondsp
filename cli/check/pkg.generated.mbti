@@ -13,20 +13,21 @@ import {
 // Values
 pub fn check(String, @player.Player) -> Verdict raise UnreadableSource
 
-pub fn player(sample_rate~ : Int32, block_size~ : Int32, catalog? : @sound.Catalog) -> @player.Player raise UnsupportedFormat
+pub fn player(sample_rate~ : Int32, block_size~ : Int32, catalog? : @sound.Catalog) -> @player.Player raise PlayerSetupError
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror PlayerSetupError {
+  UnsupportedFormat(sample_rate~ : Int32, block_size~ : Int32)
+  IncompatibleCatalog
+}
+pub fn PlayerSetupError::message(Self) -> String
+
 #derive(Eq, @debug.Debug)
 pub(all) suberror UnreadableSource {
   UnreadableSource(@mini.DraftEditError)
 }
 pub fn UnreadableSource::message(Self) -> String
-
-#derive(Eq, @debug.Debug)
-pub(all) suberror UnsupportedFormat {
-  UnsupportedFormat(sample_rate~ : Int32, block_size~ : Int32)
-}
-pub fn UnsupportedFormat::message(Self) -> String
 
 // Types and methods
 pub struct AcceptedScore {

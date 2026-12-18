@@ -19,11 +19,11 @@ pub fn capture(@player.Player, Length) -> Audio raise CaptureError
 
 pub async fn capture_with_blocks(@player.Player, Length, async () -> Unit) -> Audio
 
-pub fn mini(String, length? : Length, ending? : Ending, sample_rate? : Int32) -> Audio raise RenderError
+pub fn mini(String, length? : Length, ending? : Ending, sample_rate? : Int32, sounds? : @player.Sounds) -> Audio raise RenderError
 
-pub fn[M : @scheduler.Playable] music(M, length? : Length, ending? : Ending, sample_rate? : Int32, bpm? : Double) -> Audio raise RenderError
+pub fn[M : @scheduler.Playable] music(M, length? : Length, ending? : Ending, sample_rate? : Int32, bpm? : Double, sounds? : @player.Sounds) -> Audio raise RenderError
 
-pub fn player(sample_rate? : Int32, block_size? : Int32) -> @player.Player raise RenderError
+pub fn player(sample_rate? : Int32, block_size? : Int32, sounds? : @player.Sounds) -> @player.Player raise RenderError
 
 // Errors
 #derive(Eq, @debug.Debug)

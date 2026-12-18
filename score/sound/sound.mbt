@@ -51,15 +51,21 @@ pub fn Drum::parse(name : String) -> Drum? {
 }
 
 ///|
-/// A built-in pitched instrument, chosen with `.s("name")` or constructed
-/// directly by hosts.
+/// Maximum total instruments (built-in + host-defined) in one catalog.
+/// Together with 1 sampler pool and 5 drum pools, fits cleanly in a 64-bit
+/// follower mask (62 <= 63).
+pub const INSTRUMENT_ENTRIES : Int32 = 56
+
+///|
+/// A pitched instrument issued by a catalog (built-in or host-defined),
+/// chosen with `.s("name")` or constructed via its standard accessors.
+/// Reference-typed readonly struct so audio-thread onset recording copies a
+/// single pointer with zero WasmGC allocations.
 #derive(Eq, Debug)
-pub(all) enum Instrument {
-  Triangle
-  Bass
-  Pad
-  Pluck
-  Sawtooth
+struct Instrument {
+  name : String
+  slot : Int32
+  description : String?
 }
 
 ///|
@@ -69,44 +75,101 @@ pub extend Instrument with Eq::{not_equal, equal}
 pub extend Instrument with Debug::{to_repr}
 
 ///|
-/// Every instrument, the default first, so a host can give each one a voice
-/// pool. Blackbox tests check completeness, as for `Drum::all`.
+let triangle_instrument : Instrument = {
+  name: "triangle",
+  slot: 0,
+  description: Some("soft triangle tone"),
+}
+
+///|
+let bass_instrument : Instrument = {
+  name: "bass",
+  slot: 1,
+  description: Some("bass line"),
+}
+
+///|
+let pad_instrument : Instrument = {
+  name: "pad",
+  slot: 2,
+  description: Some("slow-swelling pad"),
+}
+
+///|
+let pluck_instrument : Instrument = {
+  name: "pluck",
+  slot: 3,
+  description: Some("short plucked note"),
+}
+
+///|
+let sawtooth_instrument : Instrument = {
+  name: "sawtooth",
+  slot: 4,
+  description: Some("bright sawtooth lead"),
+}
+
+///|
+let standard_instruments : ReadOnlyArray[Instrument] = [
+  triangle_instrument, bass_instrument, pad_instrument, pluck_instrument, sawtooth_instrument,
+]
+
+///|
+pub fn Instrument::triangle() -> Instrument {
+  triangle_instrument
+}
+
+///|
+pub fn Instrument::bass() -> Instrument {
+  bass_instrument
+}
+
+///|
+pub fn Instrument::pad() -> Instrument {
+  pad_instrument
+}
+
+///|
+pub fn Instrument::pluck() -> Instrument {
+  pluck_instrument
+}
+
+///|
+pub fn Instrument::sawtooth() -> Instrument {
+  sawtooth_instrument
+}
+
+///|
+/// Every standard instrument, the default first, in slot order.
 pub fn Instrument::all() -> Array[Instrument] {
-  [Triangle, Bass, Pad, Pluck, Sawtooth]
+  [
+    triangle_instrument, bass_instrument, pad_instrument, pluck_instrument, sawtooth_instrument,
+  ]
 }
 
 ///|
 /// The instrument a note plays without `.s`.
 pub fn Instrument::default() -> Instrument {
-  Triangle
+  triangle_instrument
 }
 
 ///|
 pub fn Instrument::name(self : Instrument) -> String {
-  match self {
-    Triangle => "triangle"
-    Bass => "bass"
-    Pad => "pad"
-    Pluck => "pluck"
-    Sawtooth => "sawtooth"
-  }
+  self.name
+}
+
+///|
+pub fn Instrument::number(self : Instrument) -> Int32 {
+  self.slot
 }
 
 ///|
 /// What the instrument plays, for people choosing one.
 pub fn Instrument::description(self : Instrument) -> String {
-  match self {
-    Triangle => "soft triangle tone"
-    Bass => "bass line"
-    Pad => "slow-swelling pad"
-    Pluck => "short plucked note"
-    Sawtooth => "bright sawtooth lead"
+  match self.description {
+    Some(text) => text
+    None => "host instrument"
   }
-}
-
-///|
-pub fn Instrument::parse(name : String) -> Instrument? {
-  Instrument::all().iter().find_first(instrument => instrument.name() == name)
 }
 
 ///|

@@ -553,14 +553,22 @@ pub impl ToJson for InstrumentTerm with fn to_json(self) {
 }
 
 ///|
+let standard_instrument_previews : ReadOnlyArray[InstrumentPreview] = [
+  { pitch: "C4", gate: 0.45, }, // triangle
+  { pitch: "C2", gate: 0.45, }, // bass
+  { pitch: "C4", gate: 0.55, }, // pad
+  { pitch: "C4", gate: 0.45, }, // pluck
+  { pitch: "C4", gate: 0.45, }, // sawtooth
+]
+
+///|
+let host_instrument_preview : InstrumentPreview = { pitch: "C4", gate: 0.45, }
+
+///|
 fn instrument_preview(instrument : @sound.Instrument) -> InstrumentPreview {
-  match instrument {
-    Triangle => { pitch: "C4", gate: 0.45, }
-    Bass => { pitch: "C2", gate: 0.45, }
-    Pad => { pitch: "C4", gate: 0.55, }
-    Pluck => { pitch: "C4", gate: 0.45, }
-    Sawtooth => { pitch: "C4", gate: 0.45, }
-  }
+  standard_instrument_previews
+  .get(instrument.number())
+  .unwrap_or(host_instrument_preview)
 }
 
 ///|
@@ -634,9 +642,12 @@ pub fn vocabulary(
     }),
     instruments: {
       default: instrument(default),
-      others: @sound.Instrument::all()
+      others: catalog
+      .instruments()
+      .iter()
       .filter(other => other != default)
-      .map(instrument),
+      .map(instrument)
+      .collect(),
     },
     samples: catalog
     .samples()

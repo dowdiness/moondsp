@@ -67,27 +67,65 @@ test "drums can be constructed directly and all lists every drum once" {
 }
 
 ///|
-test "instruments can be constructed directly and all lists every instrument once" {
+test "standard instruments have stable slots and resolve through Catalog" {
   let expected : Array[@sound.Instrument] = [
-    @sound.Triangle,
-    @sound.Bass,
-    @sound.Pad,
-    @sound.Pluck,
-    @sound.Sawtooth,
+    @sound.Instrument::triangle(),
+    @sound.Instrument::bass(),
+    @sound.Instrument::pad(),
+    @sound.Instrument::pluck(),
+    @sound.Instrument::sawtooth(),
   ]
+  let standard = @sound.Catalog::standard()
   assert_eq(@sound.Instrument::all(), expected)
-  assert_eq(@sound.Instrument::default(), @sound.Triangle)
+  assert_eq(@sound.Instrument::default(), @sound.Instrument::triangle())
   for i, instrument in expected {
-    let index = match instrument {
-      Triangle => 0
-      Bass => 1
-      Pad => 2
-      Pluck => 3
-      Sawtooth => 4
-    }
-    assert_eq(index, i)
-    assert_eq(@sound.Instrument::parse(instrument.name()), Some(instrument))
+    assert_eq(instrument.number(), i)
+    assert_eq(
+      standard.resolve_instrument(instrument.name()[:]),
+      Some(instrument),
+    )
   }
+}
+
+///|
+test "host instruments preserve typed errors, share namespace, and keep CatalogBuffer consistent" {
+  let standard = @sound.Catalog::standard()
+  fn expect_err(
+    cat : @sound.Catalog,
+    name : String,
+    check : (@sound.InstrumentNameError) -> Bool,
+  ) -> Unit raise {
+    let mut matched = false
+    try {
+      let _ = cat.add_instrument(name[:])
+    } catch {
+      e => matched = check(e)
+    }
+    assert_true(matched)
+  }
+  expect_err(standard, "bd", e => e is ReservedName("bd"))
+  expect_err(standard, "piano_c4", e => e is ReservedName("piano_c4"))
+  expect_err(standard, "pluck", e => e is DuplicateName("pluck"))
+  expect_err(standard, "9bad", e => e is InvalidIdentifier("9bad"))
+  expect_err(standard, "", e => e is InvalidIdentifier(""))
+
+  let with_stone = standard.add_instrument("stone", description="struck plate")
+  let stone = with_stone.resolve_instrument("stone").unwrap()
+  assert_eq(stone.name(), "stone")
+  assert_eq(stone.number(), 5)
+  assert_eq(stone.description(), "struck plate")
+  assert_true(with_stone.extends_layout(standard))
+  assert_false(standard.extends_layout(with_stone))
+  expect_err(with_stone, "stone", e => e is DuplicateName("stone"))
+
+  let stone_sample = @sound.SampleName::parse("stone").unwrap()
+  assert_true(
+    with_stone.add(name=stone_sample, root=@pitch.RootPitch(60.0)) is Err(_),
+  )
+  let buf = @sound.CatalogBuffer(catalog=with_stone)
+  assert_eq(buf.snapshot().resolve_instrument("stone"), Some(stone))
+  let stone_codes = Array::makei(5, i => "stone"[i].to_int())
+  assert_true(buf.stage(0, stone_codes, 60.0) is DuplicateName)
 }
 
 ///|

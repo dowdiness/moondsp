@@ -100,6 +100,7 @@ test "prop: a format is refused naming its rate and block size, or plays blocks 
       catch {
         UnsupportedFormat(sample_rate=rate, block_size=block) =>
           rate == sample_rate && block == block_size
+        IncompatibleCatalog => false
       }
     }),
     max_success=150,
@@ -382,4 +383,17 @@ test "check accepts valid .delay() sends and delay() declarations and rejects in
   assert_true(live("delay(0.5, 0.5, 0.98); note(\"C4\")") is Refused(_))
   assert_true(live("delay(0.5, 0.5, 0.5, 0.98); note(\"C4\")") is Refused(_))
   assert_true(live("delay(0.5); delay(0.75); note(\"C4\")") is Refused(_))
+}
+
+///|
+test "player rejects a catalog with host-defined instruments as IncompatibleCatalog" {
+  let custom = @sound.Catalog::standard().add_instrument("stone")
+  let mut incompatible = false
+  try {
+    let _ = @check.player(sample_rate=48000, block_size=128, catalog=custom)
+  } catch {
+    IncompatibleCatalog => incompatible = true
+    UnsupportedFormat(..) => ()
+  }
+  assert_true(incompatible)
 }

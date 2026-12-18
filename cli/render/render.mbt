@@ -58,6 +58,7 @@ pub struct Rendering {
 pub(all) suberror RenderFailure {
   Refused(@check.Refusal)
   Unreadable(@check.UnreadableSource)
+  IncompatibleCatalog
   Endless
   PastTransport(@time.Rational)
   InvalidEnding(@offline.Ending)
@@ -82,6 +83,8 @@ pub impl Show for RenderFailure with fn to_string(self) {
   match self {
     Refused(refusal) => refusal.message()
     Unreadable(error) => error.message()
+    IncompatibleCatalog =>
+      "the catalog contains instruments that are not in the standard sound bank"
     Endless => "the score does not end: pass --cycles"
     PastTransport(cycle) => "cycle \{cycle} is past the end of the transport"
     InvalidEnding(ending) =>
@@ -285,7 +288,7 @@ fn load(
 fn player_with(
   store : @moondsp.SampleStore,
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
-) -> @player.Player {
+) -> @player.Player raise RenderFailure {
   let player = try {
     let rate = @moondsp.SampleRate(RATE.to_double())
     let context = @moondsp.DspContext(
@@ -295,6 +298,8 @@ fn player_with(
     )
     @player.Player(context, @sounds.standard(), catalog~)
   } catch {
+    @player.SetupError::IncompatibleCatalog
+    | @player.SetupError::ConflictingVoiceName(_) => raise IncompatibleCatalog
     error => abort("\{RATE} Hz in \{BLOCK}-frame blocks: \{error}")
   }
   guard player.set_gain(LOOP_GAIN) else { abort("the loop gain is in 0..1") }

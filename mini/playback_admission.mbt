@@ -462,8 +462,11 @@ fn admit_arrangement(
 ///|
 /// Read the arrangement and mixer settings before measuring a recording.
 #internal(offline_rendering)
-pub fn read_score(text : String) -> PlaySource raise SourceProblem {
-  parse_source(text, catalog=@sound.Catalog::standard())
+pub fn read_score(
+  text : String,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+) -> PlaySource raise SourceProblem {
+  parse_source(text, catalog~)
 }
 
 ///|

@@ -30,6 +30,7 @@ pub async fn render(String, async (String) -> (Bytes, @sample_assets.ChannelPoli
 pub(all) suberror RenderFailure {
   Refused(@check.Refusal)
   Unreadable(@check.UnreadableSource)
+  IncompatibleCatalog
   Endless
   PastTransport(@time.Rational)
   InvalidEnding(@dowdiness/moondsp/render.Ending)
