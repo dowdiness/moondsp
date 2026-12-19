@@ -23,10 +23,7 @@ fn dry_signals() -> Array[DrySignal] {
 }
 
 ///|
-fn dry_probe(
-  rate : Int32,
-  signal : DrySignal,
-) -> (FixedArray[Double], FixedArray[Double], Double, Double) raise {
+fn dry_stimulus(rate : Int32, signal : DrySignal) -> FixedArray[Float] {
   let fs = rate.to_double()
   let input = FixedArray::make(rate, 0.0F)
   for i in 0..<rate {
@@ -40,6 +37,16 @@ fn dry_probe(
       },
     )
   }
+  input
+}
+
+///|
+fn dry_probe(
+  rate : Int32,
+  signal : DrySignal,
+) -> (FixedArray[Double], FixedArray[Double], Double, Double) raise {
+  let fs = rate.to_double()
+  let input = dry_stimulus(rate, signal)
   let meter = ControlMeter(rate, 0)
   let rms = FixedArray::make(1000, 0.0)
   let hz = FixedArray::make(1000, 0.0)

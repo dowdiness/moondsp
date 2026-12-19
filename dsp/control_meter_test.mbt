@@ -66,11 +66,19 @@ fn ControlMeter::rms(self : ControlMeter) -> Double {
 
 ///|
 fn ControlMeter::brightness_hz(self : ControlMeter) -> Double {
-  guard self.power > 1.0e-12 else { return 0.0 }
-  let ratio = self.difference / (4.0 * self.power + 1.0e-18)
-  self.rate.to_double() /
-  @math.PI *
-  @math.asin(ratio.clamp(min=0.0, max=1.0).sqrt())
+  energy_brightness(self.rate, self.power, self.difference)
+}
+
+///|
+/// Apply the same silence floor after either mono or stereo energy integration.
+fn energy_brightness(
+  rate : Int32,
+  power : Double,
+  difference : Double,
+) -> Double {
+  guard power > 1.0e-12 else { return 0.0 }
+  let ratio = difference / (4.0 * power + 1.0e-18)
+  rate.to_double() / @math.PI * @math.asin(ratio.clamp(min=0.0, max=1.0).sqrt())
 }
 
 ///|
