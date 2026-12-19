@@ -1,0 +1,6 @@
+lanterns-direct|Reply(lanterns_score(), Hybrid, edit=true, anchor=true)|None
+lanterns-record|Reply(lanterns_score(), Hybrid, edit=true, anchor=true)|Some(ReplyTrace(output.length()))
+stones-direct|Reply(stones_score(), Interval, edit=true)|None
+stones-record|Reply(stones_score(), Interval, edit=true)|Some(ReplyTrace(output.length()))
+signals-direct|Reply(signals_score(), Pulse, edit=true, anchor=true, accents=true)|None
+signals-record|Reply(signals_score(), Pulse, edit=true, anchor=true, accents=true)|Some(ReplyTrace(output.length()))

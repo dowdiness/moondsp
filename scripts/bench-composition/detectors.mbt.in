@@ -1,0 +1,33 @@
+// A strong impulse every 12000 frames opens both gates on the same read.
+// Encode a pulse as 1 + interval in ms so the first pulse is visible too.
+
+///|
+fn impulse_train(n : Int32) -> FixedArray[Float] {
+  FixedArray::makei(n, i => if i % 12000 == 0 { 1.0F } else { 0.0F })
+}
+
+///|
+priv struct AttackProbe {
+  meter : ControlMeter
+  detector : AttackDetector
+}
+
+///|
+fn AttackProbe::AttackProbe(fs : Int32, rule : AttackRule) -> AttackProbe {
+  { meter: ControlMeter(fs, 0), detector: AttackDetector(rule) }
+}
+
+///|
+impl TrialStage for AttackProbe with fn reset(self) {
+  self.meter.reset()
+  self.detector.reset()
+}
+
+///|
+impl TrialStage for AttackProbe with fn tick(self, x) {
+  if self.meter.observe(x) && self.detector.read(self.meter.rms()) {
+    Float::from_int(1 + self.detector.interval_ms)
+  } else {
+    0.0F
+  }
+}

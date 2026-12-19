@@ -1,5 +1,5 @@
 ///|
-let input : FixedArray[Float] = trial_input(262144)
+let input : FixedArray[Float] = TRIAL_INPUT(BENCH_FRAMES)
 
 ///|
 let output : FixedArray[Float] = FixedArray::make(input.length(), @float.not_a_number)
