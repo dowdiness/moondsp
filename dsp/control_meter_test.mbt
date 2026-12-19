@@ -46,24 +46,39 @@ impl TrialStage for ControlMeter with fn reset(self) {
 }
 
 ///|
-impl TrialStage for ControlMeter with fn tick(self, x) {
-  let active = self.held
+/// Ingest one dry sample. Both readouts belong to this same completed tick.
+fn ControlMeter::observe(self : ControlMeter, x : Float) -> Bool {
   let y = x.to_double()
   let delta = y - self.previous
   self.previous = y
   self.power += (y * y - self.power) / self.averaging
   self.difference += (delta * delta - self.difference) / self.averaging
   self.remainder += 1000
-  if self.remainder >= self.rate {
-    self.remainder -= self.rate
-    let fs = self.rate.to_double()
-    let brightness = if self.power <= 1.0e-12 {
-      0.0
-    } else {
-      let ratio = self.difference / (4.0 * self.power + 1.0e-18)
-      fs / @math.PI * @math.asin(ratio.clamp(min=0.0, max=1.0).sqrt())
-    }
-    let target = self.power.sqrt() * (1.0 + brightness / fs)
+  guard self.remainder >= self.rate else { return false }
+  self.remainder -= self.rate
+  true
+}
+
+///|
+fn ControlMeter::rms(self : ControlMeter) -> Double {
+  self.power.sqrt()
+}
+
+///|
+fn ControlMeter::brightness_hz(self : ControlMeter) -> Double {
+  guard self.power > 1.0e-12 else { return 0.0 }
+  let ratio = self.difference / (4.0 * self.power + 1.0e-18)
+  self.rate.to_double() /
+  @math.PI *
+  @math.asin(ratio.clamp(min=0.0, max=1.0).sqrt())
+}
+
+///|
+impl TrialStage for ControlMeter with fn tick(self, x) {
+  let active = self.held
+  if self.observe(x) {
+    let target = self.rms() *
+      (1.0 + self.brightness_hz() / self.rate.to_double())
     self.history[self.write] = Float::from_double(target)
     let tap = (self.write + self.history.length() - self.lag) %
       self.history.length()

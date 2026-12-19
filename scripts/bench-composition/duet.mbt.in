@@ -1,0 +1,68 @@
+// Run the whole 12-second performance. Include the cell 16 edit and
+// its return, with or without the passive trace. Keep the mix observable.
+
+///|
+let output : FixedArray[Float] = FixedArray::make(DRUM_FRAMES, @float.not_a_number)
+
+///|
+let player : Ref[Duet?] = Ref(None)
+
+///|
+let trace : Ref[DuetLog?] = Ref(None)
+
+///|
+#export_name("construct")
+pub fn construct() -> Unit {
+  player.val = Some(Duet(duet_links(BothWays, STRONG_COUPLING), edit=true))
+  trace.val = STAGE_VALUE
+}
+
+///|
+#export_name("restart")
+pub fn restart() -> Unit {
+  guard player.val is Some(d) else { panic() }
+  d.reset()
+  if trace.val is Some(t) {
+    t.a.ticks = 0
+    t.b.ticks = 0
+    t.edits = 0
+    t.edit_at = -1
+  }
+  output.fill(@float.not_a_number)
+}
+
+///|
+#export_name("play")
+pub fn play(start : Int, end : Int, size : Int) -> Unit {
+  guard player.val is Some(d) else { panic() }
+  for n = start; n < end; n = n + size {
+    d.block(output, n, n + size, trace.val)
+  }
+}
+
+///|
+#export_name("fingerprint")
+pub fn fingerprint() -> UInt32 {
+  if trace.val is Some(t) {
+    let edit = if STRONG_COUPLING { 85864 } else { 91954 }
+    let reply = if STRONG_COUPLING { 93607 } else { 101182 }
+    let returned = if STRONG_COUPLING { 95902 } else { 103676 }
+    guard t.edits == 1 && t.edit_at == edit &&
+      t.a.ticks == 12000 && t.b.ticks == 12000 &&
+      t.b.cell[reply] == 14 && t.a.cell[returned] == 18 else {
+      abort("incomplete duet trace")
+    }
+  }
+  let mut h = 2166136261U
+  for y in output {
+    guard y.is_finite() else { abort("missing or non-finite sample") }
+    h = (h ^ y.reinterpret_as_uint()) * 16777619U
+  }
+  h
+}
+
+///|
+#export_name("sample_bits")
+pub fn sample_bits(n : Int) -> UInt32 {
+  output[n].reinterpret_as_uint()
+}
