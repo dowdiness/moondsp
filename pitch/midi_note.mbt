@@ -27,3 +27,18 @@ pub fn MidiNote::assume_valid(number : Int32) -> MidiNote {
 pub fn MidiNote::number(self : MidiNote) -> Int32 {
   self.number
 }
+
+///|
+/// Transpose this note by `interval`, failing if the result leaves MIDI 0..127.
+pub fn MidiNote::transpose(
+  self : MidiNote,
+  interval : Interval,
+) -> MidiNote raise InvalidMidiNote {
+  MidiNote(self.number + interval.semitones())
+}
+
+///|
+/// Signed chromatic interval from `self` to `other`.
+pub fn MidiNote::interval_to(self : MidiNote, other : MidiNote) -> Interval {
+  Interval(other.number - self.number)
+}

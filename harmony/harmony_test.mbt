@@ -6,8 +6,11 @@ test "pitch classes are enharmonic semitones that wrap at the octave" {
   @debug.assert_eq(@harmony.PitchClass(-1).semitone(), 11)
   @debug.assert_eq(@harmony.PitchClass(-13).semitone(), 11)
   @debug.assert_eq(@harmony.PitchClass(25).semitone(), 1)
-  @debug.assert_eq(c.transpose(-3).semitone(), 9)
-  @debug.assert_eq(@harmony.PitchClass(10).transpose(14).semitone(), 0)
+  @debug.assert_eq(c.transpose(@pitch.Interval(-3)).semitone(), 9)
+  @debug.assert_eq(
+    @harmony.PitchClass(10).transpose(@pitch.Interval(14)).semitone(),
+    0,
+  )
 }
 
 ///|
@@ -34,7 +37,7 @@ let quality_cases : Array[(@harmony.ChordQuality, Array[Int32])] = [
 ///|
 test "chord qualities stack semitones above the root" {
   for case in quality_cases {
-    @debug.assert_eq(case.0.intervals(), case.1)
+    @debug.assert_eq(case.0.intervals().map(i => i.semitones()), case.1)
   }
 }
 
@@ -55,9 +58,12 @@ test "a chord is a root pitch class and a quality, built without strings" {
 ///|
 test "transposing a chord moves its root and keeps its quality" {
   let a_minor7 = @harmony.Chord(@harmony.PitchClass(9), Minor7)
-  let up = a_minor7.transpose(5)
+  let up = a_minor7.transpose(@pitch.Interval(5))
   @debug.assert_eq(up, @harmony.Chord(@harmony.PitchClass(2), Minor7))
-  @debug.assert_eq(a_minor7.transpose(-21), up.transpose(-26))
+  @debug.assert_eq(
+    a_minor7.transpose(@pitch.Interval(-21)),
+    up.transpose(@pitch.Interval(-26)),
+  )
 }
 
 ///|
@@ -254,7 +260,9 @@ test "extended qualities and compositional modifiers produce expected pitch clas
 
   // Abmaj7#11: Ab C Eb G D
   let ab_maj7_s11 = @harmony.Chord(ab, Major7, modifiers=[Alter(Sharp11)])
-  @debug.assert_eq(ab_maj7_s11.intervals(), [0, 4, 7, 11, 18])
+  @debug.assert_eq(ab_maj7_s11.intervals().map(i => i.semitones()), [
+    0, 4, 7, 11, 18,
+  ])
   @debug.assert_eq(semitones(ab_maj7_s11.pitch_classes()), [8, 0, 3, 7, 2])
 
   // G7b9#5: G B D# F Ab
@@ -262,7 +270,9 @@ test "extended qualities and compositional modifiers produce expected pitch clas
     Alter(Flat9),
     Alter(Sharp5),
   ])
-  @debug.assert_eq(g7_b9_s5.intervals(), [0, 4, 8, 10, 13])
+  @debug.assert_eq(g7_b9_s5.intervals().map(i => i.semitones()), [
+    0, 4, 8, 10, 13,
+  ])
   @debug.assert_eq(semitones(g7_b9_s5.pitch_classes()), [7, 11, 3, 5, 8])
 
   // Modifier order normalizes canonically: G7b9#5 == G7#5b9
@@ -274,17 +284,21 @@ test "extended qualities and compositional modifiers produce expected pitch clas
 
   // CmMaj9: C Eb G B D
   let cm_maj9 = @harmony.Chord(c, MinorMajor9)
-  @debug.assert_eq(cm_maj9.intervals(), [0, 3, 7, 11, 14])
+  @debug.assert_eq(cm_maj9.intervals().map(i => i.semitones()), [
+    0, 3, 7, 11, 14,
+  ])
   @debug.assert_eq(semitones(cm_maj9.pitch_classes()), [0, 3, 7, 11, 2])
 
   // Cm6add9: C Eb G A D
   let cm6_add9 = @harmony.Chord(c, Minor6, modifiers=[Add(Add9)])
-  @debug.assert_eq(cm6_add9.intervals(), [0, 3, 7, 9, 14])
+  @debug.assert_eq(cm6_add9.intervals().map(i => i.semitones()), [
+    0, 3, 7, 9, 14,
+  ])
   @debug.assert_eq(semitones(cm6_add9.pitch_classes()), [0, 3, 7, 9, 2])
 
   // Cmaj7no5: C E B
   let cmaj7_no5 = @harmony.Chord(c, Major7, modifiers=[Omit(No5)])
-  @debug.assert_eq(cmaj7_no5.intervals(), [0, 4, 11])
+  @debug.assert_eq(cmaj7_no5.intervals().map(i => i.semitones()), [0, 4, 11])
   @debug.assert_eq(semitones(cmaj7_no5.pitch_classes()), [0, 4, 11])
 
   // G7#9b13: G B D F A# Eb
@@ -292,27 +306,36 @@ test "extended qualities and compositional modifiers produce expected pitch clas
     Alter(Sharp9),
     Alter(Flat13),
   ])
-  @debug.assert_eq(g7_s9_b13.intervals(), [0, 4, 7, 10, 15, 20])
+  @debug.assert_eq(g7_s9_b13.intervals().map(i => i.semitones()), [
+    0, 4, 7, 10, 15, 20,
+  ])
   @debug.assert_eq(semitones(g7_s9_b13.pitch_classes()), [7, 11, 2, 5, 10, 3])
 
   // C13b9 replaces the implicit natural 9th with b9
   let c13_b9 = @harmony.Chord(c, Dominant13, modifiers=[Alter(Flat9)])
-  @debug.assert_eq(c13_b9.intervals(), [0, 4, 7, 10, 13, 21])
+  @debug.assert_eq(c13_b9.intervals().map(i => i.semitones()), [
+    0, 4, 7, 10, 13, 21,
+  ])
 
   // Cadd9add11: C E G D F
   let c_add9_add11 = @harmony.Chord(c, Major, modifiers=[Add(Add9), Add(Add11)])
-  @debug.assert_eq(c_add9_add11.intervals(), [0, 4, 7, 14, 17])
+  @debug.assert_eq(c_add9_add11.intervals().map(i => i.semitones()), [
+    0, 4, 7, 14, 17,
+  ])
 
   // Extended 11th and 13th qualities
-  @debug.assert_eq(@harmony.ChordQuality::Minor11.intervals(), [
-    0, 3, 7, 10, 14, 17,
-  ])
-  @debug.assert_eq(@harmony.ChordQuality::Dominant13.intervals(), [
-    0, 4, 7, 10, 14, 21,
-  ])
-  @debug.assert_eq(@harmony.ChordQuality::Major13.intervals(), [
-    0, 4, 7, 11, 14, 21,
-  ])
+  @debug.assert_eq(
+    @harmony.ChordQuality::Minor11.intervals().map(i => i.semitones()),
+    [0, 3, 7, 10, 14, 17],
+  )
+  @debug.assert_eq(
+    @harmony.ChordQuality::Dominant13.intervals().map(i => i.semitones()),
+    [0, 4, 7, 10, 14, 21],
+  )
+  @debug.assert_eq(
+    @harmony.ChordQuality::Major13.intervals().map(i => i.semitones()),
+    [0, 4, 7, 11, 14, 21],
+  )
 }
 
 ///|
@@ -365,14 +388,17 @@ test "contradictory or duplicate chord modifiers are rejected" {
   // Missing omitted tone
   assert_true(try_build(Sus4, [Omit(No3)]) is Err(MissingOmittedTone(No3)))
   // Pitch-class collision (b3 = 3 vs #9 = 15, #5 = 8 vs b13 = 20, b5 = 6 vs #11 = 18)
-  assert_true(try_build(Minor7, [Alter(Sharp9)]) is Err(DuplicatePitchClass(3)))
-  assert_true(
-    try_build(Dominant7, [Alter(Sharp5), Alter(Flat13)])
-    is Err(DuplicatePitchClass(8)),
+  @debug.assert_eq(
+    try_build(Minor7, [Alter(Sharp9)]),
+    Err(DuplicatePitchClass(@harmony.PitchClass(3))),
   )
-  assert_true(
-    try_build(Minor7, [Alter(Flat5), Alter(Sharp11)])
-    is Err(DuplicatePitchClass(6)),
+  @debug.assert_eq(
+    try_build(Dominant7, [Alter(Sharp5), Alter(Flat13)]),
+    Err(DuplicatePitchClass(@harmony.PitchClass(8))),
+  )
+  @debug.assert_eq(
+    try_build(Minor7, [Alter(Flat5), Alter(Sharp11)]),
+    Err(DuplicatePitchClass(@harmony.PitchClass(6))),
   )
 }
 
@@ -411,7 +437,7 @@ test "slash chords place bass below root, preserve harmonic root, and transpose 
   )
 
   // Transposition moves both root and bass
-  let a_over_d = g_over_c.transpose(2)
+  let a_over_d = g_over_c.transpose(@pitch.Interval(2))
   @debug.assert_eq(a_over_d.root, @harmony.PitchClass(9))
   @debug.assert_eq(a_over_d.bass, Some(@harmony.PitchClass(2)))
 
@@ -420,6 +446,6 @@ test "slash chords place bass below root, preserve harmonic root, and transpose 
   let voicings = g_over_c.voicings(range)
   assert_true(voicings.length() > 0)
   for v in voicings {
-    @debug.assert_eq(@harmony.PitchClass(v.pitches()[0].number()), c)
+    @debug.assert_eq(@harmony.PitchClass::of_note(v.pitches()[0]), c)
   }
 }

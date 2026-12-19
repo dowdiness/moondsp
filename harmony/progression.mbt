@@ -186,7 +186,7 @@ fn matches_top(voicing : Voicing, top : TopConstraint) -> Bool {
   guard voicing.pitches() is [.., highest] else { return false }
   match top {
     Pitch(note) => highest == note
-    Class(pc) => PitchClass(highest.number()) == pc
+    Class(pc) => PitchClass::of_note(highest) == pc
   }
 }
 
@@ -213,7 +213,7 @@ fn validate_explicit(
     Some(Root) =>
       raise ProgressionPlanError(step=step_idx, kind=ExplicitHasNoRoot)
     Some(Class(pc)) =>
-      if PitchClass(lowest.number()) != pc {
+      if PitchClass::of_note(lowest) != pc {
         raise ProgressionPlanError(step=step_idx, kind=ExplicitBassMismatch)
       }
   }

@@ -57,7 +57,7 @@ pub fn Chord::voicings(
   omit? : PitchClass,
   spacing~ : Spacing = Close,
 ) -> Array[Voicing] raise VoicingRequestError {
-  let chord_tones = self.pitch_classes()
+  let chord_tones = self.pitch_set()
   let effective_bass = match bass {
     Some(_) => bass
     None => self.bass
@@ -71,15 +71,17 @@ pub fn Chord::voicings(
   if effective_bass is Some(tone) && omit == effective_bass {
     raise BassOmitted(tone)
   }
-  let tones = chord_tones.filter(tone => Some(tone) != omit)
-  if spacing is Drop2 && tones.length() < 3 {
+  let tones = match omit {
+    Some(tone) => chord_tones.remove(tone)
+    None => chord_tones
+  }
+  if spacing is Drop2 && tones.count() < 3 {
     raise TooFewTonesForDrop2
   }
   let found : Array[Voicing] = []
-  for lowest in tones {
-    let offsets = tones.map(tone => {
-      (tone.semitone() - lowest.semitone() + 12) % 12
-    })
+  let tone_list = tones.to_array()
+  for lowest in tone_list {
+    let offsets = tone_list.map(tone => lowest.distance_up(tone).semitones())
     offsets.sort()
     for base = lowest.semitone(); base <= 127; base = base + 12 {
       let pitches = offsets.map(offset => base + offset)
@@ -150,7 +152,7 @@ pub fn Voicing::transition_to(self : Voicing, target : Voicing) -> Transition {
       if i > 0 && j > 0 && best[i - 1][j - 1] != NO_PAIRING {
         best[i][j] = best[i][j].min(
           best[i - 1][j - 1] +
-          (sources[i - 1].number() - targets[j - 1].number()).abs(),
+          sources[i - 1].interval_to(targets[j - 1]).abs().semitones(),
         )
       }
       if m > n && i > 0 && best[i - 1][j] != NO_PAIRING {
