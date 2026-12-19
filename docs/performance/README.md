@@ -5,6 +5,7 @@ Keep decision-bearing results here, not a file per benchmark run. These summarie
 | Summary | Use it for |
 |---|---|
 | [Stateful composition](2026-12-19-dsp-composition.md) | Direct calls, typed chains and callback placement on Native and Wasm-GC (#395). |
+| [A 1 kHz control stream](2026-12-19-dsp-control-meter.md) | Frame timing, history and the cost of reading a mono detector at two sample rates (#395). |
 | [Independent loops on one clock](2026-12-18-transport-polymeter.md) | Per-track snapshots, live edits, optional displays and allocation checks on native and WasmGC (#666). |
 | [First stereo block from a new score](2026-12-17-first-render.md) | Standard voice setup and the cost of decoding unused recordings for a short render. |
 | [Playback under pressure](2026-12-15-playback-pressure.md) | Editor coalescing, sustained adoption, compiler overload and paired memory diagnostics (#570). |

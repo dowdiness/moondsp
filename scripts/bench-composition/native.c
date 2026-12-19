@@ -13,7 +13,7 @@ enum { frames = 262144 };
 int main(int argc, char **argv) {
   if (argc != 5) return 1;
   const int size = atoi(argv[1]);
-  if (size != 64 && size != 128 && size != 256) return 1;
+  if (size != 1 && size != 64 && size != 128 && size != 256) return 1;
   moonbit_init();
 #ifdef COUNT
   long base = live;
@@ -35,7 +35,9 @@ int main(int argc, char **argv) {
 #else
   const int warm = atoi(argv[2]), runs = atoi(argv[3]);
   const int blocks = frames / size;
-  double sweeps[runs], times[blocks];
+  // Keep the diagnostic single-frame trace small. Still check every sample.
+  const int observed = size == 1 ? 16384 : blocks;
+  double sweeps[runs], times[observed];
   construct();
   uint32_t hash = 0;
   for (int i = -warm; i < runs; i++) {
@@ -51,11 +53,12 @@ int main(int argc, char **argv) {
   // Match the two extra single-call warmups in the Wasm host.
   for (int pass = 0; pass < 3; pass++) {
     restart();
-    for (int i = 0; i < blocks; i++) {
+    for (int i = 0; i < observed; i++) {
       double start = us();
       play(i * size, (i + 1) * size, size);
       times[i] = us() - start;
     }
+    if (observed < blocks) play(observed * size, frames, size);
     if (fingerprint() != hash) return 2;
   }
   FILE *out = fopen(argv[4], "wb");
@@ -67,7 +70,7 @@ int main(int argc, char **argv) {
   if (fclose(out)) return 3;
   printf("%u", hash);
   for (int i = 0; i < runs; i++) printf(" %.9f", sweeps[i]);
-  for (int i = 0; i < blocks; i++) printf(" %.6f", times[i]);
+  for (int i = 0; i < observed; i++) printf(" %.6f", times[i]);
   putchar('\n');
 #endif
 }
