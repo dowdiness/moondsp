@@ -25,10 +25,8 @@ pub struct Interval {
 }
 pub fn Interval::Interval(Int32) -> Self
 pub fn Interval::abs(Self) -> Self
-pub fn Interval::octaves(Int32) -> Self
 pub fn Interval::semitones(Self) -> Int32
 pub impl Add for Interval
-pub impl Default for Interval
 pub impl Neg for Interval
 pub impl Sub for Interval
 

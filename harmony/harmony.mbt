@@ -20,6 +20,15 @@ pub fn PitchClass::of_note(note : @pitch.MidiNote) -> PitchClass {
 }
 
 ///|
+/// Place this pitch class in `octave` (where C4 is MIDI 60 and C-1 is MIDI 0).
+pub fn PitchClass::in_octave(
+  self : PitchClass,
+  octave : Int32,
+) -> @pitch.MidiNote raise @pitch.InvalidMidiNote {
+  @pitch.MidiNote((octave + 1) * 12 + self.semitone)
+}
+
+///|
 pub fn PitchClass::semitone(self : PitchClass) -> Int32 {
   self.semitone
 }
@@ -183,7 +192,7 @@ priv struct ChordSlots {
   third : ThirdSlot
   add4 : Bool
   fifth : FifthSlot
-  seventh : Int32?
+  seventh : @pitch.Interval?
   ninth : NinthSlot
   eleventh : EleventhSlot
   thirteenth : ThirteenthSlot
@@ -193,7 +202,7 @@ priv struct ChordSlots {
 fn ChordSlots::ChordSlots(
   third : ThirdSlot,
   fifth~ : FifthSlot = Perfect5,
-  seventh? : Int32,
+  seventh? : @pitch.Interval,
   ninth~ : NinthSlot = Absent,
   eleventh~ : EleventhSlot = Absent,
   thirteenth~ : ThirteenthSlot = Absent,
@@ -212,6 +221,9 @@ fn ChordSlots::ChordSlots(
 
 ///|
 fn ChordSlots::from_quality(quality : ChordQuality) -> ChordSlots {
+  let dim7 = @pitch.Interval(9)
+  let min7 = @pitch.Interval(10)
+  let maj7 = @pitch.Interval(11)
   match quality {
     Major => ChordSlots(Major3)
     Minor => ChordSlots(Minor3)
@@ -219,30 +231,45 @@ fn ChordSlots::from_quality(quality : ChordQuality) -> ChordSlots {
     Augmented => ChordSlots(Major3, fifth=Sharp5)
     Sus2 => ChordSlots(Sus2)
     Sus4 => ChordSlots(Sus4)
-    Major6 => ChordSlots(Major3, seventh=9)
-    Minor6 => ChordSlots(Minor3, seventh=9)
-    Dominant7 => ChordSlots(Major3, seventh=10)
-    Major7 => ChordSlots(Major3, seventh=11)
-    Minor7 => ChordSlots(Minor3, seventh=10)
-    MinorMajor7 => ChordSlots(Minor3, seventh=11)
-    Diminished7 => ChordSlots(Minor3, fifth=Flat5, seventh=9)
-    Dominant7Sus4 => ChordSlots(Sus4, seventh=10)
-    Dominant9 => ChordSlots(Major3, seventh=10, ninth=ExplicitNatural)
-    Major9 => ChordSlots(Major3, seventh=11, ninth=ExplicitNatural)
-    Minor9 => ChordSlots(Minor3, seventh=10, ninth=ExplicitNatural)
-    MinorMajor9 => ChordSlots(Minor3, seventh=11, ninth=ExplicitNatural)
+    Major6 => ChordSlots(Major3, seventh=dim7)
+    Minor6 => ChordSlots(Minor3, seventh=dim7)
+    Dominant7 => ChordSlots(Major3, seventh=min7)
+    Major7 => ChordSlots(Major3, seventh=maj7)
+    Minor7 => ChordSlots(Minor3, seventh=min7)
+    MinorMajor7 => ChordSlots(Minor3, seventh=maj7)
+    Diminished7 => ChordSlots(Minor3, fifth=Flat5, seventh=dim7)
+    Dominant7Sus4 => ChordSlots(Sus4, seventh=min7)
+    Dominant9 => ChordSlots(Major3, seventh=min7, ninth=ExplicitNatural)
+    Major9 => ChordSlots(Major3, seventh=maj7, ninth=ExplicitNatural)
+    Minor9 => ChordSlots(Minor3, seventh=min7, ninth=ExplicitNatural)
+    MinorMajor9 => ChordSlots(Minor3, seventh=maj7, ninth=ExplicitNatural)
     Dominant11 =>
-      ChordSlots(Major3, seventh=10, ninth=ImplicitNatural, eleventh=Natural)
+      ChordSlots(Major3, seventh=min7, ninth=ImplicitNatural, eleventh=Natural)
     Major11 =>
-      ChordSlots(Major3, seventh=11, ninth=ImplicitNatural, eleventh=Natural)
+      ChordSlots(Major3, seventh=maj7, ninth=ImplicitNatural, eleventh=Natural)
     Minor11 =>
-      ChordSlots(Minor3, seventh=10, ninth=ImplicitNatural, eleventh=Natural)
+      ChordSlots(Minor3, seventh=min7, ninth=ImplicitNatural, eleventh=Natural)
     Dominant13 =>
-      ChordSlots(Major3, seventh=10, ninth=ImplicitNatural, thirteenth=Natural)
+      ChordSlots(
+        Major3,
+        seventh=min7,
+        ninth=ImplicitNatural,
+        thirteenth=Natural,
+      )
     Major13 =>
-      ChordSlots(Major3, seventh=11, ninth=ImplicitNatural, thirteenth=Natural)
+      ChordSlots(
+        Major3,
+        seventh=maj7,
+        ninth=ImplicitNatural,
+        thirteenth=Natural,
+      )
     Minor13 =>
-      ChordSlots(Minor3, seventh=10, ninth=ImplicitNatural, thirteenth=Natural)
+      ChordSlots(
+        Minor3,
+        seventh=min7,
+        ninth=ImplicitNatural,
+        thirteenth=Natural,
+      )
   }
 }
 
@@ -341,7 +368,7 @@ fn ChordSlots::intervals(self : ChordSlots) -> Array[@pitch.Interval] {
     Omitted => ()
   }
   if self.seventh is Some(s) {
-    intervals.push(@pitch.Interval(s))
+    intervals.push(s)
   }
   match self.ninth {
     Absent => ()
@@ -368,9 +395,10 @@ fn ChordSlots::intervals(self : ChordSlots) -> Array[@pitch.Interval] {
 
 ///|
 fn ChordSlots::resolve(
+  root : PitchClass,
   quality : ChordQuality,
   modifiers : ArrayView[ChordModifier],
-) -> ChordSlots raise InvalidChord {
+) -> (ChordSlots, PitchSet) raise InvalidChord {
   let seen : Array[ChordModifier] = []
   let mut slots = ChordSlots::from_quality(quality)
   for modifier in modifiers {
@@ -382,13 +410,13 @@ fn ChordSlots::resolve(
   }
   let mut seen_pcs : PitchSet = Default::default()
   for interval in slots.intervals() {
-    let pc = PitchClass(interval.semitones())
+    let pc = root.transpose(interval)
     if seen_pcs.contains(pc) {
       raise DuplicatePitchClass(pc)
     }
     seen_pcs = seen_pcs.insert(pc)
   }
-  slots
+  (slots, seen_pcs)
 }
 
 ///|
@@ -408,6 +436,7 @@ pub struct Chord {
   quality : ChordQuality
   priv modifiers : Array[ChordModifier]
   priv slots : ChordSlots
+  priv pitch_set : PitchSet
   bass : PitchClass?
 }
 
@@ -421,10 +450,14 @@ pub fn Chord::Chord(
   modifiers~ : ArrayView[ChordModifier] = [],
   bass? : PitchClass,
 ) -> Chord raise InvalidChord {
-  let slots = ChordSlots::resolve(quality, modifiers)
+  let (slots, upper_pcs) = ChordSlots::resolve(root, quality, modifiers)
+  let pitch_set = match bass {
+    Some(bass_pc) => upper_pcs.insert(bass_pc)
+    None => upper_pcs
+  }
   let sorted = modifiers.to_owned()
   sorted.sort()
-  { root, quality, modifiers: sorted, slots, bass, }
+  { root, quality, modifiers: sorted, slots, pitch_set, bass, }
 }
 
 ///|
@@ -440,27 +473,9 @@ pub fn Chord::intervals(self : Chord) -> Array[@pitch.Interval] {
 }
 
 ///|
-/// The chord's unique pitch classes in interval order starting with the root,
-/// followed by any non-chord-tone slash bass.
-pub fn Chord::pitch_classes(self : Chord) -> Array[PitchClass] {
-  let pcs = self.intervals().map(interval => self.root.transpose(interval))
-  if self.bass is Some(bass_pc) && !pcs.contains(bass_pc) {
-    pcs.push(bass_pc)
-  }
-  pcs
-}
-
-///|
-/// The unordered set of pitch classes in this chord, including any slash bass.
+/// The set of pitch classes in this chord, including any slash bass.
 pub fn Chord::pitch_set(self : Chord) -> PitchSet {
-  let mut set : PitchSet = Default::default()
-  for interval in self.intervals() {
-    set = set.insert(self.root.transpose(interval))
-  }
-  if self.bass is Some(bass_pc) {
-    set = set.insert(bass_pc)
-  }
-  set
+  self.pitch_set
 }
 
 ///|
@@ -468,6 +483,7 @@ pub fn Chord::transpose(self : Chord, interval : @pitch.Interval) -> Chord {
   {
     ..self,
     root: self.root.transpose(interval),
+    pitch_set: self.pitch_set.transpose(interval),
     bass: self.bass.map(bass_pc => bass_pc.transpose(interval)),
   }
 }
@@ -584,7 +600,7 @@ pub fn Voicing::pitches(self : Voicing) -> Array[@pitch.MidiNote] {
 }
 
 ///|
-/// The unordered set of pitch classes sounding in this voicing.
+/// The set of pitch classes sounding in this voicing.
 pub fn Voicing::pitch_set(self : Voicing) -> PitchSet {
   let mut set : PitchSet = Default::default()
   for note in self.pitches {
@@ -637,8 +653,6 @@ pub fn Chord::root_position(
   self : Chord,
   octave : Int32,
 ) -> Voicing raise InvalidVoicing {
-  let root = @pitch.MidiNote((octave + 1) * 12 + self.root.semitone()) catch {
-    _ => raise InvalidVoicing
-  }
+  let root = self.root.in_octave(octave) catch { _ => raise InvalidVoicing }
   self.voice(root)
 }

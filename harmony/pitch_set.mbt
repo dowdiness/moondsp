@@ -1,6 +1,6 @@
 ///|
 /// A 12-bit set of pitch classes (0..11). Value-typed with zero heap
-/// allocations for membership, set algebra, transposition, and inversion.
+/// allocations for membership, set operations, and transposition.
 #valtype
 #derive(Eq, Compare, Hash, Debug)
 pub struct PitchSet {
@@ -13,18 +13,6 @@ const CHROMATIC_MASK : UInt32 = 0xFFFU
 ///|
 pub impl Default for PitchSet with fn default() -> PitchSet {
   { bits: 0U, }
-}
-
-///|
-/// All twelve chromatic pitch classes.
-pub fn PitchSet::chromatic() -> PitchSet {
-  { bits: CHROMATIC_MASK, }
-}
-
-///|
-/// A set containing only `pc`.
-pub fn PitchSet::singleton(pc : PitchClass) -> PitchSet {
-  { bits: 1U << pc.semitone(), }
 }
 
 ///|
@@ -75,24 +63,6 @@ pub impl BitAnd for PitchSet with fn land(self : PitchSet, other : PitchSet) -> 
 }
 
 ///|
-/// Symmetric difference (`^`).
-pub impl BitXOr for PitchSet with fn lxor(self : PitchSet, other : PitchSet) -> PitchSet {
-  { bits: self.bits ^ other.bits, }
-}
-
-///|
-/// Elements in `self` that are not in `other`.
-pub fn PitchSet::difference(self : PitchSet, other : PitchSet) -> PitchSet {
-  { bits: self.bits & other.bits.lnot(), }
-}
-
-///|
-/// All chromatic pitch classes not in `self`.
-pub fn PitchSet::complement(self : PitchSet) -> PitchSet {
-  { bits: self.bits.lnot() & CHROMATIC_MASK, }
-}
-
-///|
 /// Transpose every pitch class in the set by `interval` (mod 12).
 pub fn PitchSet::transpose(
   self : PitchSet,
@@ -105,24 +75,6 @@ pub fn PitchSet::transpose(
   let rotated = ((self.bits << shift) | (self.bits >> (12 - shift))) &
     CHROMATIC_MASK
   { bits: rotated, }
-}
-
-///|
-/// Invert every pitch class around `axis`: `pc -> 2 * axis - pc (mod 12)`.
-pub fn PitchSet::invert(
-  self : PitchSet,
-  axis~ : PitchClass = PitchClass(0),
-) -> PitchSet {
-  let two_axis = axis.semitone() * 2 % 12
-  let mut rem = self.bits
-  let mut out = 0U
-  while rem != 0U {
-    let pc = rem.ctz()
-    let inv = (two_axis - pc + 12) % 12
-    out = out | (1U << inv)
-    rem = rem & (rem - 1U)
-  }
-  { bits: out, }
 }
 
 ///|

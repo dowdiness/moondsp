@@ -17,18 +17,8 @@ pub fn Interval::semitones(self : Interval) -> Int32 {
 }
 
 ///|
-pub fn Interval::octaves(octaves : Int32) -> Interval {
-  { semitones: octaves * 12, }
-}
-
-///|
 pub fn Interval::abs(self : Interval) -> Interval {
   { semitones: self.semitones.abs(), }
-}
-
-///|
-pub impl Default for Interval with fn default() -> Interval {
-  { semitones: 0, }
 }
 
 ///|

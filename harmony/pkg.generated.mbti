@@ -76,7 +76,6 @@ pub struct Chord {
 pub fn Chord::Chord(PitchClass, ChordQuality, modifiers? : ArrayView[ChordModifier], bass? : PitchClass) -> Self raise InvalidChord
 pub fn Chord::intervals(Self) -> Array[@pitch.Interval]
 pub fn Chord::modifiers(Self) -> Array[ChordModifier]
-pub fn Chord::pitch_classes(Self) -> Array[PitchClass]
 pub fn Chord::pitch_set(Self) -> PitchSet
 pub fn Chord::root_position(Self, Int32) -> Voicing raise InvalidVoicing
 pub fn Chord::transpose(Self, @pitch.Interval) -> Self
@@ -153,6 +152,7 @@ pub struct PitchClass {
 }
 pub fn PitchClass::PitchClass(Int32) -> Self
 pub fn PitchClass::distance_up(Self, Self) -> @pitch.Interval
+pub fn PitchClass::in_octave(Self, Int32) -> @pitch.MidiNote raise @pitch.InvalidMidiNote
 pub fn PitchClass::of_note(@pitch.MidiNote) -> Self
 pub fn PitchClass::semitone(Self) -> Int32
 pub fn PitchClass::transpose(Self, @pitch.Interval) -> Self
@@ -169,23 +169,17 @@ pub fn PitchRange::default_voicing() -> Self
 pub struct PitchSet {
   // private fields
 }
-pub fn PitchSet::chromatic() -> Self
-pub fn PitchSet::complement(Self) -> Self
 pub fn PitchSet::contains(Self, PitchClass) -> Bool
 pub fn PitchSet::count(Self) -> Int32
-pub fn PitchSet::difference(Self, Self) -> Self
 pub fn PitchSet::from(ArrayView[PitchClass]) -> Self
 pub fn PitchSet::insert(Self, PitchClass) -> Self
-pub fn PitchSet::invert(Self, axis? : PitchClass) -> Self
 pub fn PitchSet::is_empty(Self) -> Bool
 pub fn PitchSet::iter(Self) -> Iter[PitchClass]
 pub fn PitchSet::remove(Self, PitchClass) -> Self
-pub fn PitchSet::singleton(PitchClass) -> Self
 pub fn PitchSet::to_array(Self) -> Array[PitchClass]
 pub fn PitchSet::transpose(Self, @pitch.Interval) -> Self
 pub impl BitAnd for PitchSet
 pub impl BitOr for PitchSet
-pub impl BitXOr for PitchSet
 pub impl Default for PitchSet
 
 #derive(Eq, @debug.Debug)

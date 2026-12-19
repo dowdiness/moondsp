@@ -1,15 +1,14 @@
 ///|
 test "Interval forms an additive group over semitones" {
-  let zero : @pitch.Interval = Default::default()
+  let zero = @pitch.Interval(0)
   let fifth = @pitch.Interval(7)
   let fourth = @pitch.Interval(5)
-  let octave = @pitch.Interval::octaves(1)
+  let octave = @pitch.Interval(12)
   assert_true(zero.semitones() == 0)
   assert_true(fifth + fourth == octave)
   assert_true(octave - fifth == fourth)
   assert_true(fifth + -fifth == zero)
   assert_true((-fifth).abs() == fifth)
-  assert_true(@pitch.Interval::octaves(-2).semitones() == -24)
 }
 
 ///|

@@ -74,9 +74,7 @@ pub fn ChordAtom::voicing(
   match self {
     Named(chord~, root=Some(root)) => chord.voice(root)
     Named(chord~, root=None) => {
-      let root = @pitch.MidiNote(
-        (default_octave + 1) * 12 + chord.root.semitone(),
-      ) catch {
+      let root = chord.root.in_octave(default_octave) catch {
         _ => raise @harmony.InvalidVoicing
       }
       chord.voice(root)

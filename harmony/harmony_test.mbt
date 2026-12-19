@@ -42,17 +42,17 @@ test "chord qualities stack semitones above the root" {
 }
 
 ///|
-fn semitones(pitch_classes : Array[@harmony.PitchClass]) -> Array[Int32] {
-  pitch_classes.map(pc => pc.semitone())
+fn pc_set(semitones : Array[Int32]) -> @harmony.PitchSet {
+  @harmony.PitchSet::from(semitones.map(s => @harmony.PitchClass(s)))
 }
 
 ///|
 test "a chord is a root pitch class and a quality, built without strings" {
   let b_major = @harmony.Chord(@harmony.PitchClass(11), Major)
-  @debug.assert_eq(semitones(b_major.pitch_classes()), [11, 3, 6])
+  @debug.assert_eq(b_major.pitch_set(), pc_set([11, 3, 6]))
   // Extensions above the octave fold back into pitch classes: D is the ninth.
   let c9 = @harmony.Chord(@harmony.PitchClass(0), Dominant9)
-  @debug.assert_eq(semitones(c9.pitch_classes()), [0, 4, 7, 10, 2])
+  @debug.assert_eq(c9.pitch_set(), pc_set([0, 4, 7, 10, 2]))
 }
 
 ///|
@@ -256,14 +256,14 @@ test "extended qualities and compositional modifiers produce expected pitch clas
 
   // Cm9: C Eb G Bb D
   let cm9 = @harmony.Chord(c, Minor9)
-  @debug.assert_eq(semitones(cm9.pitch_classes()), [0, 3, 7, 10, 2])
+  @debug.assert_eq(cm9.pitch_set(), pc_set([0, 3, 7, 10, 2]))
 
   // Abmaj7#11: Ab C Eb G D
   let ab_maj7_s11 = @harmony.Chord(ab, Major7, modifiers=[Alter(Sharp11)])
   @debug.assert_eq(ab_maj7_s11.intervals().map(i => i.semitones()), [
     0, 4, 7, 11, 18,
   ])
-  @debug.assert_eq(semitones(ab_maj7_s11.pitch_classes()), [8, 0, 3, 7, 2])
+  @debug.assert_eq(ab_maj7_s11.pitch_set(), pc_set([8, 0, 3, 7, 2]))
 
   // G7b9#5: G B D# F Ab
   let g7_b9_s5 = @harmony.Chord(g, Dominant7, modifiers=[
@@ -273,7 +273,7 @@ test "extended qualities and compositional modifiers produce expected pitch clas
   @debug.assert_eq(g7_b9_s5.intervals().map(i => i.semitones()), [
     0, 4, 8, 10, 13,
   ])
-  @debug.assert_eq(semitones(g7_b9_s5.pitch_classes()), [7, 11, 3, 5, 8])
+  @debug.assert_eq(g7_b9_s5.pitch_set(), pc_set([7, 11, 3, 5, 8]))
 
   // Modifier order normalizes canonically: G7b9#5 == G7#5b9
   let g7_s5_b9 = @harmony.Chord(g, Dominant7, modifiers=[
@@ -287,19 +287,19 @@ test "extended qualities and compositional modifiers produce expected pitch clas
   @debug.assert_eq(cm_maj9.intervals().map(i => i.semitones()), [
     0, 3, 7, 11, 14,
   ])
-  @debug.assert_eq(semitones(cm_maj9.pitch_classes()), [0, 3, 7, 11, 2])
+  @debug.assert_eq(cm_maj9.pitch_set(), pc_set([0, 3, 7, 11, 2]))
 
   // Cm6add9: C Eb G A D
   let cm6_add9 = @harmony.Chord(c, Minor6, modifiers=[Add(Add9)])
   @debug.assert_eq(cm6_add9.intervals().map(i => i.semitones()), [
     0, 3, 7, 9, 14,
   ])
-  @debug.assert_eq(semitones(cm6_add9.pitch_classes()), [0, 3, 7, 9, 2])
+  @debug.assert_eq(cm6_add9.pitch_set(), pc_set([0, 3, 7, 9, 2]))
 
   // Cmaj7no5: C E B
   let cmaj7_no5 = @harmony.Chord(c, Major7, modifiers=[Omit(No5)])
   @debug.assert_eq(cmaj7_no5.intervals().map(i => i.semitones()), [0, 4, 11])
-  @debug.assert_eq(semitones(cmaj7_no5.pitch_classes()), [0, 4, 11])
+  @debug.assert_eq(cmaj7_no5.pitch_set(), pc_set([0, 4, 11]))
 
   // G7#9b13: G B D F A# Eb
   let g7_s9_b13 = @harmony.Chord(g, Dominant7, modifiers=[
@@ -309,7 +309,7 @@ test "extended qualities and compositional modifiers produce expected pitch clas
   @debug.assert_eq(g7_s9_b13.intervals().map(i => i.semitones()), [
     0, 4, 7, 10, 15, 20,
   ])
-  @debug.assert_eq(semitones(g7_s9_b13.pitch_classes()), [7, 11, 2, 5, 10, 3])
+  @debug.assert_eq(g7_s9_b13.pitch_set(), pc_set([7, 11, 2, 5, 10, 3]))
 
   // C13b9 replaces the implicit natural 9th with b9
   let c13_b9 = @harmony.Chord(c, Dominant13, modifiers=[Alter(Flat9)])
@@ -400,6 +400,15 @@ test "contradictory or duplicate chord modifiers are rejected" {
     try_build(Minor7, [Alter(Flat5), Alter(Sharp11)]),
     Err(DuplicatePitchClass(@harmony.PitchClass(6))),
   )
+  // Non-C root reports the actual colliding pitch class (Gm7#9: Bb/A# = 10, not 3)
+  let gm7_s9 : Result[@harmony.Chord, @harmony.InvalidChord] = try
+    @harmony.Chord(@harmony.PitchClass(7), Minor7, modifiers=[Alter(Sharp9)])
+  catch {
+    err => Err(err)
+  } noraise {
+    ch => Ok(ch)
+  }
+  @debug.assert_eq(gm7_s9, Err(DuplicatePitchClass(@harmony.PitchClass(10))))
 }
 
 ///|
@@ -430,7 +439,7 @@ test "slash chords place bass below root, preserve harmonic root, and transpose 
   let g_over_c = @harmony.Chord(g, Major, bass=c)
   @debug.assert_eq(g_over_c.root, g)
   @debug.assert_eq(g_over_c.bass, Some(c))
-  @debug.assert_eq(semitones(g_over_c.pitch_classes()), [7, 11, 2, 0])
+  @debug.assert_eq(g_over_c.pitch_set(), pc_set([7, 11, 2, 0]))
   @debug.assert_eq(
     pitches(() => g_over_c.root_position(4)),
     Some([60, 67, 71, 74]),
