@@ -1,0 +1,16 @@
+echo-direct|DirectEcho|DirectEcho::{ tap: Tap(), level: Level(0.75) }
+echo-generic|Chain[Tap, Level]|Chain(Tap(), Level(0.75))
+echo-wrapped|Callbacks|Callbacks(Chain(Tap(), Level(0.75)))
+echo-function|Callbacks|Callbacks(Tap()).then(Callbacks(Level(0.75)))
+pole-direct|DirectFilter|DirectFilter::{ level: Level(0.75), pole: Pole(0.005) }
+pole-generic|Chain[Level, Pole]|Chain(Level(0.75), Pole(0.005))
+pole-wrapped|Callbacks|Callbacks(Chain(Level(0.75), Pole(0.005)))
+pole-function|Callbacks|Callbacks(Level(0.75)).then(Callbacks(Pole(0.005)))
+phasor-direct|DirectPhasor|DirectPhasor::{ depth: Level(0.125), ramp: PhaseRead(Saw, 220.0) }
+phasor-generic|Chain[Level, PhaseRead]|Chain(Level(0.125), PhaseRead(Saw, 220.0))
+phasor-wrapped|Callbacks|Callbacks(Chain(Level(0.125), PhaseRead(Saw, 220.0)))
+phasor-function|Callbacks|Callbacks(Level(0.125)).then(Callbacks(PhaseRead(Saw, 220.0)))
+pm-direct|DirectPM|DirectPM::{ modulator: PhaseRead(Sine, 660.0), index: Level(0.1875), carrier: PhaseRead(Sine, 220.0) }
+pm-generic|Chain[Chain[PhaseRead, Level], PhaseRead]|Chain(Chain(PhaseRead(Sine, 660.0), Level(0.1875)), PhaseRead(Sine, 220.0))
+pm-wrapped|Callbacks|Callbacks(Chain(Chain(PhaseRead(Sine, 660.0), Level(0.1875)), PhaseRead(Sine, 220.0)))
+pm-function|Callbacks|Callbacks(PhaseRead(Sine, 660.0)).then(Callbacks(Level(0.1875))).then(Callbacks(PhaseRead(Sine, 220.0)))
