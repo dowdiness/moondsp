@@ -1845,7 +1845,12 @@ fn[A] pattern_signal_cost(
         None => child(c)
       }
     Ply(c, _) => child(c)
-    Euclid(c, rhythm) => child(c).mapped(TimeMap::sequence(rhythm.steps()))
+    Euclid(c, rhythm) =>
+      if rhythm.is_silent() {
+        SignalCost::leaf()
+      } else {
+        child(c).mapped(TimeMap::sequence(rhythm.steps()))
+      }
     Every(plain_id, _, transformed_id) => {
       let plain = child(plain_id)
       let changed = child(transformed_id)

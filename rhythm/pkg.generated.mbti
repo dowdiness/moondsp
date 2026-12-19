@@ -23,15 +23,14 @@ pub struct Rhythm {
   // private fields
 }
 pub fn Rhythm::euclid(pulses~ : Int32, steps~ : Int32, rotation? : Int32) -> Self raise RhythmError
-pub fn Rhythm::hi_bits(Self) -> UInt64
 #alias("_[_]")
 pub fn Rhythm::hit(Self, Int32) -> Bool
 pub fn Rhythm::hit_rotated(Self, Int32, Int32) -> Bool
 pub fn Rhythm::is_silent(Self) -> Bool
-pub fn Rhythm::lo_bits(Self) -> UInt64
 pub fn Rhythm::pulses(Self) -> Int32
 pub fn Rhythm::rotated(Self, Int32) -> Self
 pub fn Rhythm::steps(Self) -> Int32
+pub impl Show for Rhythm
 
 // Type aliases
 

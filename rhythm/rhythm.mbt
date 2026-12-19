@@ -204,15 +204,13 @@ pub fn Rhythm::is_silent(self : Rhythm) -> Bool {
 }
 
 ///|
-/// Lower 64 step bits (steps `0..63`, LSB-first).
-pub fn Rhythm::lo_bits(self : Rhythm) -> UInt64 {
-  self.lo
-}
-
-///|
-/// Upper 64 step bits (steps `64..127`, LSB-first).
-pub fn Rhythm::hi_bits(self : Rhythm) -> UInt64 {
-  self.hi
+/// Canonical step-string representation (`'x'` for hits, `'.'` for rests,
+/// length `self.steps()`). Uniquely identifies the rhythm independent of its
+/// internal bit layout.
+pub impl Show for Rhythm with fn output(self, logger) {
+  for i in 0..<self.steps {
+    logger.write_char(if self.hit(i) { 'x' } else { '.' })
+  }
 }
 
 ///|

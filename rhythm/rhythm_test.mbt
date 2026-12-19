@@ -10,6 +10,7 @@ test "euclid canonical rhythms" {
   assert_eq(tresillo.steps(), 8)
   assert_eq(tresillo.pulses(), 3)
   assert_false(tresillo.is_silent())
+  assert_eq("\{tresillo}", "x..x..x.")
   assert_eq(hits_of(tresillo), [
     true, false, false, true, false, false, true, false,
   ])
@@ -65,7 +66,6 @@ test "euclid 64-step boundary and 128-step span" {
   let r64 = @rhythm.Rhythm::euclid(pulses=17, steps=64)
   assert_eq(r64.steps(), 64)
   assert_eq(r64.pulses(), 17)
-  assert_eq(r64.hi_bits(), 0UL)
   assert_eq(r64.rotated(64), r64)
 
   // Crossing 64-bit boundary (65 steps)

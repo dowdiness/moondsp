@@ -702,11 +702,7 @@ fn[A] MiniDocBuilder::euclid_doc(
   doc : @pattern.PatternDoc[A],
   rhythm : @rhythm.Rhythm,
 ) -> @pattern.PatternDoc[A] raise SourceProblem {
-  let id = self.node_id(
-    "euclid",
-    [doc.root()],
-    "\{rhythm.steps()}:\{rhythm.lo_bits()}:\{rhythm.hi_bits()}",
-  )
+  let id = self.node_id("euclid", [doc.root()], "\{rhythm}")
   doc.euclid(id~, rhythm~) catch {
     _ => raise Internal("internal mini PatternDoc construction failed")
   }

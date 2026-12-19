@@ -268,11 +268,7 @@ fn ScoreWriter::emit(
       (27, seed)
     }
     Euclid(child, rhythm) => {
-      let seed = branch(
-        "euclid",
-        [child],
-        "\{rhythm.steps()}:\{rhythm.lo_bits()}:\{rhythm.hi_bits()}",
-      )
+      let seed = branch("euclid", [child], "\{rhythm}")
       let steps = rhythm.steps()
       let start = self.reserve(steps, at)
       for i in 0..<steps {
