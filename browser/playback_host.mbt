@@ -1,4 +1,27 @@
 ///|
+/// Kind of the latest accepted score, independent of the visible draft.
+/// Constant-enum ABI values are None = 0, Pattern = 1, Song = 2.
+/// Keep the constructor order stable for JS/wasm-gc callers.
+#derive(Eq, Debug)
+pub(all) enum PlaybackMode {
+  None
+  Pattern
+  Song
+}
+
+///|
+pub extend PlaybackMode with Eq::{not_equal, equal}
+
+///|
+pub extend PlaybackMode with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+#export_name("player_init")
+pub fn player_init(block_size : Int32) -> Bool {
+  player_init_with_sounds(block_size, @sounds.standard())
+}
+
+///|
 priv enum HostState {
   NoStore
   Ready(
@@ -16,6 +39,30 @@ priv enum HostState {
 }
 
 ///|
+fn HostState::player(self : HostState) -> @player.Player? {
+  match self {
+    Playing(player~, ..) => Some(player)
+    NoStore | Ready(..) => None
+  }
+}
+
+///|
+fn HostState::store(self : HostState) -> @moondsp.SampleStore? {
+  match self {
+    NoStore => None
+    Ready(samples~, ..) | Playing(samples~, ..) => Some(samples)
+  }
+}
+
+///|
+fn HostState::layout(self : HostState) -> @sound.CatalogBuffer? {
+  match self {
+    NoStore => None
+    Ready(layout~, ..) | Playing(layout~, ..) => Some(layout)
+  }
+}
+
+///|
 /// Staging buffer for UTF-16 code units pushed from JS via `sample_push_char`.
 /// Once an invalid code unit or capacity overflow occurs, `invalid` stays set and
 /// further appends are ignored until `clear()` is called.
@@ -25,7 +72,7 @@ priv struct Utf16InputBuffer {
 }
 
 ///|
-fn Utf16InputBuffer::new() -> Utf16InputBuffer {
+fn Utf16InputBuffer::Utf16InputBuffer() -> Utf16InputBuffer {
   { chars: Array(capacity=64), invalid: false, }
 }
 
@@ -58,16 +105,13 @@ priv struct PlaybackHost {
 let playback_host : PlaybackHost = {
   state: NoStore,
   last_error: "",
-  input: Utf16InputBuffer::new(),
+  input: Utf16InputBuffer(),
 }
 
 ///|
 /// Make the browser's player, whose drums, instruments and samples sound as
 /// `sounds` says.
-pub fn player_init_with_sounds(
-  block_size : Int32,
-  sounds : @player.Sounds,
-) -> Bool {
+fn player_init_with_sounds(block_size : Int32, sounds : @player.Sounds) -> Bool {
   let (samples, rate, layout) = match playback_host.state {
     NoStore => return false
     Ready(samples~, rate~, layout~) | Playing(samples~, rate~, layout~, ..) =>
@@ -86,7 +130,7 @@ pub fn player_init_with_sounds(
 }
 
 ///|
-pub fn player_reset() -> Unit {
+fn player_reset() -> Unit {
   if playback_host.state is Playing(samples~, rate~, layout~, ..) {
     playback_host.state = Ready(samples~, rate~, layout~)
   }
@@ -97,26 +141,36 @@ pub fn player_reset() -> Unit {
 }
 
 ///|
+fn player_output_sample(index : Int32, right~ : Bool) -> Double {
+  guard playback_host.state.player() is Some(player) &&
+    index >= 0 &&
+    index < player.block_size() else {
+    return 0.0
+  }
+  let view = if right {
+    player.output().right()
+  } else {
+    player.output().left()
+  }
+  view[index].to_double()
+}
+
+///|
+#export_name("player_left_sample")
 pub fn player_left_sample(index : Int32) -> Double {
-  match playback_host.state {
-    Playing(player~, ..) if index >= 0 && index < player.block_size() =>
-      player.output().left()[index].to_double()
-    _ => 0.0
-  }
+  player_output_sample(index, right=false)
 }
 
 ///|
+#export_name("player_right_sample")
 pub fn player_right_sample(index : Int32) -> Double {
-  match playback_host.state {
-    Playing(player~, ..) if index >= 0 && index < player.block_size() =>
-      player.output().right()[index].to_double()
-    _ => 0.0
-  }
+  player_output_sample(index, right=true)
 }
 
 ///|
+#export_name("player_process")
 pub fn player_process() -> Bool {
-  guard playback_host.state is Playing(player~, ..) else {
+  guard playback_host.state.player() is Some(player) else {
     return fail_playback("Player is not initialized")
   }
   match player.process() {
@@ -140,26 +194,31 @@ fn fail_playback(message : String) -> Bool {
 const MAX_SAMPLE_NAME_CODE_UNITS : Int32 = 256
 
 ///|
+#export_name("sample_clear_name")
 pub fn sample_clear_name() -> Unit {
   playback_host.input.clear()
 }
 
 ///|
+#export_name("sample_push_char")
 pub fn sample_push_char(code : Int32) -> Unit {
   playback_host.input.push(code)
 }
 
 ///|
+#export_name("player_error_length")
 pub fn player_error_length() -> Int32 {
   playback_host.last_error.length()
 }
 
 ///|
+#export_name("player_error_char")
 pub fn player_error_char(i : Int32) -> Int32 {
   playback_host.last_error.get(i).map_or(0, UInt16::to_int)
 }
 
 ///|
+#export_name("player_set_gain")
 pub fn player_set_gain(gain : Double) -> Bool {
-  playback_host.state is Playing(player~, ..) && player.set_gain(gain)
+  playback_host.state.player() is Some(player) && player.set_gain(gain)
 }

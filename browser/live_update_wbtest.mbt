@@ -65,10 +65,10 @@ test "exact wire rejects broken witnesses atomically and accepts UTF16 source sp
 test "exports map player states, modes and errors to their codes" {
   assert_true(player_init_for_test())
   assert_eq(player_state(), 0)
-  assert_true(player_mode() is None)
+  assert_true(player_mode_kind() is None)
   assert_eq(submit_for_test(HELD_NOTE, restart=false), 0)
   assert_eq(player_state(), 1)
-  assert_true(player_mode() is Some(Pattern))
+  assert_true(player_mode_kind() is Some(Pattern))
   assert_true(player_play())
   assert_eq(player_state(), 2)
   assert_true(player_pause())
@@ -76,13 +76,13 @@ test "exports map player states, modes and errors to their codes" {
   let song = "song(section(\"a\",8,note(\"60\")),part(\"a1\",\"a\"))"
   assert_eq(submit_for_test(song), 0)
   assert_eq(player_state(), 2)
-  assert_true(player_mode() is Some(Song))
+  assert_true(player_mode_kind() is Some(Song))
   let longer = "song(section(\"a\",9,note(\"60\")),part(\"a1\",\"a\"))"
   assert_eq(submit_for_test(longer, restart=false), 2)
   // The JS controller translates decision 2 into a message. The audio
   // host keeps playing the accepted song without a transport error.
   assert_eq(player_state(), 2)
-  assert_true(player_mode() is Some(Song))
+  assert_true(player_mode_kind() is Some(Song))
   assert_eq(playback_host.last_error, "")
   assert_eq(submit_for_test("bpm(0); " + song), 1)
   assert_true(playback_host.last_error != "")

@@ -97,11 +97,7 @@ fn PatternScheduler::dispatch(
     }
     row.ratio = 1.0
   }
-  row.held = !hold.is_absent() &&
-    pool.bindings(Attack) is Some(_) &&
-    pool.bindings(Decay) is Some(_) &&
-    pool.bindings(Sustain) is Some(_) &&
-    pool.bindings(Release) is Some(_)
+  row.held = !hold.is_absent() && pool_supports_hold(pool)
   if row.held {
     let attack = row
       .value(Attack)
@@ -116,7 +112,8 @@ fn PatternScheduler::dispatch(
   let cycles = row.value(LoopCycles)
   if !cycles.is_absent() {
     row.values[control_index(LoopCycles)] = @control.ControlValue(
-      cycles.unwrap_or(0.0) * (240.0 / self.bpm() * self.sample_rate.hz()),
+      cycles.unwrap_or(0.0) *
+      samples_per_cycle(self.bpm(), self.sample_rate.hz()),
     )
   }
   guard pool.note_following(row, value=NoteRow::value, signals=NoteRow::source)

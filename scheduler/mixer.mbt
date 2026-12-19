@@ -38,6 +38,24 @@ fn Mixer::is_trigger(self : Mixer, pool : Int32) -> Bool {
 }
 
 ///|
+fn Mixer::has_followers(self : Mixer) -> Bool {
+  self.pools.any(pool => pool.has_followers())
+}
+
+///|
+fn pool_supports_hold(pool : @moondsp.VoicePool[@control.Control]) -> Bool {
+  pool.bindings(Attack) is Some(_) &&
+  pool.bindings(Decay) is Some(_) &&
+  pool.bindings(Sustain) is Some(_) &&
+  pool.bindings(Release) is Some(_)
+}
+
+///|
+fn samples_per_cycle(bpm : Double, sample_rate_hz : Double) -> Double {
+  240.0 / bpm * sample_rate_hz
+}
+
+///|
 let empty_duck_array : FixedArray[Float] = []
 
 ///|
@@ -52,20 +70,14 @@ fn accumulate_stereo_slice(
   let sl = src.left()
   let sr = src.right()
   for i in 0..<count {
-    dl[offset + i] = dl[offset + i] + sl.get(i)
-    dr[offset + i] = dr[offset + i] + sr.get(i)
+    dl[offset + i] += sl.get(i)
+    dr[offset + i] += sr.get(i)
   }
 }
 
 ///|
 fn sanitize_stereo(buf : @moondsp.MutStereoView, count : Int32) -> Int32 {
-  let clamped = if count > buf.length() {
-    buf.length()
-  } else if count < 0 {
-    0
-  } else {
-    count
-  }
+  let clamped = count.max(0).min(buf.length())
   @moondsp.sanitize_buffer(buf.left().mut_view(end=clamped)) +
   @moondsp.sanitize_buffer(buf.right().mut_view(end=clamped))
 }

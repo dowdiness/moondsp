@@ -1,7 +1,0 @@
-import {
-  "dowdiness/moondsp/pattern",
-  "dowdiness/moondsp/score",
-  "dowdiness/moondsp/scheduler/internal/model",
-  "dowdiness/moondsp/transport",
-  "dowdiness/moondsp/voice",
-}

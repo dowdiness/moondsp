@@ -75,9 +75,9 @@ For browser use, `web/graph-engine.js` adapts this engine to AudioWorklet and Pr
 The native facade and browser adapter share lifecycle and mixing through
 `engine/lifecycle`. This is an implementation package, not compiler-enforced
 `internal`; its generic types are absent from the normal facade interfaces.
-`graph/browser` owns wire decoding and primitive host operations so it can use
-`graph/internal/runtime` without exposing numeric bindings. `browser/` forwards
-the primitive exports; it does not duplicate lifecycle state transitions.
+`browser/` owns wire decoding and primitive host operations directly via
+`Patch::build` and `engine/lifecycle`, exporting the primitive WASM ABI without
+duplicating lifecycle state transitions.
 
 ---
 
