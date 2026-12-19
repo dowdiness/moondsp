@@ -13,6 +13,7 @@ fn reply_reference_rate(
   route : ReplyRoute,
   to_b~ : Bool,
   anchor~ : Bool,
+  lead~ : Int32,
 ) -> Double {
   guard n > 0 else { return 8.0 }
   let k = n / 48 - 1
@@ -46,7 +47,7 @@ fn reply_reference_rate(
         }
     }
   }
-  let goal = (n + 48).to_double() * 8.0 + 48.0 * distance
+  let goal = (n + 48 - lead).to_double() * 8.0 + 48.0 * distance
   let now = (clock.step - 1).to_double() * 48000.0 + clock.phase
   ((goal - now) / 48.0).max(2.0).min(14.0)
 }
@@ -61,10 +62,14 @@ fn reply_reference(
   back~ : Bool = true,
   accents~ : Bool = false,
   ring~ : Bool = false,
+  lead~ : Int32 = 0,
 ) -> ReplyTrace {
   let log = ReplyTrace(frames)
   let a = ScoreReader(score.a, log.a.audio, 8)
   let b = ScoreReader(score.b, log.b.audio, 8)
+  // A silent lead-in moves both scores relative to the fixed read grid.
+  a.phase = (48000 - 8 * lead).to_double()
+  b.phase = a.phase
   let left = AttackHistory()
   let right = AttackHistory()
   let rule_a = AttackRule(
@@ -93,6 +98,7 @@ fn reply_reference(
           route,
           to_b=false,
           anchor~,
+          lead~,
         )
       }
       b.rate = reply_reference_rate(
@@ -103,6 +109,7 @@ fn reply_reference(
         route,
         to_b=true,
         anchor~,
+        lead~,
       )
     }
     let v = a.read(n)

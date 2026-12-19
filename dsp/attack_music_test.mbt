@@ -107,21 +107,30 @@ test "Signals changes spacing without dropping the ghost notes" {
 }
 
 ///|
-/// Restart for each two-second bar. Only the opening velocity varies.
-fn touch_bar(route : ReplyRoute, level : Float) -> ReplyTake raise {
+/// Start both scores after a short silence, leaving the 1 kHz reads fixed.
+fn touch_bar(
+  route : ReplyRoute,
+  level : Float,
+  lead~ : Int32 = 0,
+  frames~ : Int32 = 96000,
+  sizes~ : Array[Int32] = [128],
+) -> ReplyTake raise {
   let s = signals_score()
   s.a[0] = level
   let p = Reply(s, route, edit=false, anchor=true, accents=true)
-  let t = play_reply(p, 96000)
+  p.a.part.phase -= p.a.part.rate * lead.to_double()
+  p.b.part.phase -= p.b.part.rate * lead.to_double()
+  let t = play_reply(p, lead + frames, sizes~)
   let expected = reply_reference(
     s,
     route,
-    96000,
+    lead + frames,
+    lead~,
     edit=false,
     anchor=true,
     accents=true,
   )
-  check_reply(expected, t, "opening velocity \{level}")
+  check_reply(expected, t, "opening velocity \{level} after \{lead} frames")
   t
 }
 
@@ -168,5 +177,70 @@ test "longer metal tails move the level-driven strikes but only bend the pulse c
       assert_eq(hit_shifts(x.a.audio, y.a.audio), (30, 0, 416))
       assert_eq(hit_shifts(x.b.audio, y.b.audio), (28, 0, 6))
     }
+  }
+}
+
+///|
+/// Relative to the drum's first hit. Stop before the earliest possible bell.
+fn opening_pulse(a : ReplyTrack, lead : Int32) -> Int32 {
+  for k, n in a.audio.at {
+    if n >= lead + 6000 {
+      break
+    }
+    if a.pulse[k] {
+      return n - lead
+    }
+  }
+  -1
+}
+
+///|
+/// All 48 placements of the very same stroke in a 1 kHz window. Compare
+/// from the first strike, so the leading silence never counts as a reply.
+test "the same near-threshold stroke can land between control reads" {
+  for (level, count) in [(0.60F, 0), (0.65F, 40), (0.70F, 48)] {
+    let mut heard = 0
+    let base = touch_bar(Pulse, level, frames=14400).log
+    for lead in 0..<48 {
+      let take = touch_bar(Pulse, level, lead~, frames=14400)
+      let t = take.log
+      assert_eq(t.a.audio.hits()[0], (0, lead))
+      check_clock_audio(
+        base.a.audio.dry[:6000],
+        t.a.audio.dry[lead:lead + 6000],
+        "same drum after \{lead} frames",
+      )
+      let at = opening_pulse(t.a, lead)
+      let bell = t.b.audio.hits()[0].1 - lead
+      if at >= 0 {
+        heard += 1
+        assert_eq((at + lead) % 48, 47)
+        assert_eq(bell, 8304)
+      } else {
+        assert_eq(bell, 6000)
+      }
+      if level == 0.65F {
+        assert_eq(at == -1, lead >= 35 && lead <= 42)
+        if lead == 34 || lead == 35 {
+          assert_eq(t.a.audio.at[2], 143)
+          assert_eq(t.a.audio.rms[2] > 0.19, lead == 34)
+          assert_eq(at, if lead == 34 { 109 } else { -1 })
+          assert_eq(
+            t.a.audio.hits()[1].1 - lead,
+            if lead == 34 {
+              13858
+            } else {
+              12870
+            },
+          )
+          let other = touch_bar(Pulse, level, lead~, frames=14400, sizes=[
+            47, 0, 1, 73, 512,
+          ])
+          check_reply(t, other, "lead \{lead} with uneven blocks")
+          assert_eq(reply_state(other.player), reply_state(take.player))
+        }
+      }
+    }
+    assert_eq(heard, count)
   }
 }

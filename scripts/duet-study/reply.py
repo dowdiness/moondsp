@@ -59,6 +59,20 @@ def read_touch(stream, out):
         read_audio(stream, out / stem, True)
 
 
+def read_alignment(stream, out):
+    rows = []
+    for level in (0.60, 0.65, 0.70):
+        for lead in range(48):
+            tag, gain, offset, pulse, bell, drum, start, rms = stream.readline().split()
+            if (tag, float(gain), int(offset)) != ("GRID", level, lead):
+                raise ValueError(f"unexpected placement for {level} at {lead}")
+            rows.append([gain, offset, pulse, bell, drum, start, rms])
+    table(out / "alignment.csv",
+          "velocity lead_frames pulse_offset bell_offset drum_offset bar_start rms_at_143", rows)
+    for stem in ("alignment", "alignment-solo"):
+        read_audio(stream, out / stem, True)
+
+
 def read_take(stream, out, case, cells, onsets):
     name, score, *_, edit = case
     music = score != "reply_pattern"
@@ -143,9 +157,10 @@ def main():
         if args.suite in ("touch", "all"):
             source = "touch_export_test.mbt"
             shutil.copy(HERE / "touch.mbt.in", module / "dsp" / source)
-            with tempfile.TemporaryFile(mode="w+") as stream:
-                run(module, args.target, 0, stream, source)
-                read_touch(stream, out)
+            for index, read in enumerate((read_touch, read_alignment)):
+                with tempfile.TemporaryFile(mode="w+") as stream:
+                    run(module, args.target, index, stream, source)
+                    read(stream, out)
         if cases:
             source = install(module, cases)
         for i, case in enumerate(cases):
@@ -175,7 +190,7 @@ def main():
                 compare_cells(name.removesuffix("-ring") + version, name + version, events, tails)
         table(out / "tails.csv", columns, tails)
     metadata = dict(target=args.target, suite=args.suite, sample_rate=FS, read_hz=1000,
-                    frames={"music": 768000, "study": 576000, "touch": 576000},
+                    frames={"music": 768000, "study": 576000, "touch": 576000, "alignment": 576000},
                     lag_ticks=0, initial_rate=8, initial_phase=48000, phase_units_per_cell=48000,
                     dry_monitor_gain=0.62, room_tail_fade_ms=100, normalization=False, seed=None,
                     source=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
@@ -184,7 +199,9 @@ def main():
     if cases:
         metadata.update(edit_cell=16, velocities=[0.1, 1])
     if args.suite in ("touch", "all"):
-        metadata.update(touch=dict(cell=0, velocities=[0.60, 0.65], fade_frames=192, bar_frames=96000))
+        metadata.update(touch=dict(cell=0, velocities=[0.60, 0.65], fade_frames=192, bar_frames=96000),
+                        alignment=dict(cell=0, velocities=[0.60, 0.65, 0.70], trimmed_leads=[34, 35],
+                                       fade_frames=192, bar_frames=96000))
     (out / "run.json").write_text(json.dumps(metadata, indent=2) + "\n")
     files = sorted(out.iterdir())
     (out / "SHA256SUMS").write_text("".join(
