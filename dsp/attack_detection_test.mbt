@@ -104,6 +104,45 @@ fn detect_attacks(
 ///|
 /// Independent offline reader. Index the complete RMS record directly and
 /// remember the last two threshold regions instead of an arm or countdown.
+priv struct AttackHistory {
+  mut below : Int32
+  mut above : Int32
+  mut previous : Int32
+  mut interval : Int32
+}
+
+///|
+fn AttackHistory::AttackHistory() -> AttackHistory {
+  { below: -1, above: -2, previous: -2000, interval: 0, }
+}
+
+///|
+fn AttackHistory::crossing(
+  h : AttackHistory,
+  levels : FixedArray[Double],
+  k : Int32,
+  rule : AttackRule,
+) -> Bool {
+  let old = if k < 5 { 0.0 } else { levels[k - 5] }
+  let high = levels[k] > rule.high + rule.past * old
+  let fire = high && h.below > h.above && k - h.previous > rule.gap_ms
+  if high {
+    h.above = k
+  } else if levels[k] < rule.low + rule.past * old {
+    h.below = k
+  }
+  if k - h.previous > 1000 {
+    h.interval = 0
+  } else if fire {
+    h.interval = k - h.previous
+  }
+  if fire {
+    h.previous = k
+  }
+  fire
+}
+
+///|
 fn check_attacks(
   rate : Int32,
   input : FixedArray[Float],
@@ -114,32 +153,15 @@ fn check_attacks(
   let levels = FixedArray::make(t.at.length(), 0.0)
   let alpha = 125.0 / rate.to_double()
   let mut power = 0.0
-  let mut below = -1
-  let mut above = -2
-  let mut previous = -2000
-  let mut interval = 0
+  let h = AttackHistory()
   let mut k = 0
   for n, x in input {
     let y = x.to_double()
     power = (1.0 - alpha) * power + alpha * (y * y)
     if (n + 1) * 1000 / rate > k {
       levels[k] = power.sqrt()
-      let old = if k < 5 { 0.0 } else { levels[k - 5] }
-      let high = levels[k] > rule.high + rule.past * old
-      let fire = high && below > above && k - previous > rule.gap_ms
-      if high {
-        above = k
-      } else if levels[k] < rule.low + rule.past * old {
-        below = k
-      }
-      if k - previous > 1000 {
-        interval = 0
-      } else if fire {
-        interval = k - previous
-      }
-      if fire {
-        previous = k
-      }
+      let fire = h.crossing(levels, k, rule)
+      let interval = h.interval
       guard t.at[k] == n &&
         (t.level[k] - levels[k]).abs() < 1.0e-13 &&
         t.pulse[k] == fire &&
