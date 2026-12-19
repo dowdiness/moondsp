@@ -218,3 +218,26 @@ fn step_fire_rel(
   }
   local_k * period_ticks + offset
 }
+
+///|
+/// True when global step `(p1, k1)` precedes normalized global step `(p2, k2)`
+/// (`p2 >= 0`, `0 <= k2 < steps_per_period`). Overflow-free.
+fn step_is_before(
+  p1 : Int64,
+  k1 : Int64,
+  p2 : Int64,
+  k2 : Int64,
+  steps_per_period : Int64,
+) -> Bool {
+  let mut np1 = p1
+  let mut nk1 = k1
+  while nk1 < 0L {
+    nk1 += steps_per_period
+    np1 -= 1L
+  }
+  while nk1 >= steps_per_period {
+    nk1 -= steps_per_period
+    np1 += 1L
+  }
+  np1 < p2 || (np1 == p2 && nk1 < k2)
+}

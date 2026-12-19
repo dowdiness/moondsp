@@ -11,6 +11,10 @@ pub struct Playhead[T] {
   priv mut period_ticks : Int64
   priv mut swing_scaled : Int64
   priv mut delay_scaled : Int64
+  priv mut has_min_step : Bool
+  priv mut min_epoch : UInt64
+  priv mut min_period_index : Int64
+  priv mut min_local_k : Int64
 }
 
 ///|
@@ -31,11 +35,18 @@ fn[T] Playhead::new(
     period_ticks,
     swing_scaled: scale_units(period_ticks, timing.swing_units),
     delay_scaled: scale_units(period_ticks, timing.delay_units),
+    has_min_step: false,
+    min_epoch: clock.transport_epoch,
+    min_period_index: 0L,
+    min_local_k: 0L,
   }
 }
 
 ///|
-fn[T] Playhead::begin_block(self : Playhead[T]) -> Unit {
+/// Snapshot the selected clip and pending timing for the current block.
+/// Returns `true` when `StepRate` is unchanged from the previous block.
+fn[T] Playhead::begin_block(self : Playhead[T]) -> Bool {
+  let prev_rate = self.rate
   self.selected.sync()
   self.slots = self.selected.slots
   self.length = self.selected.source.length()
@@ -48,6 +59,86 @@ fn[T] Playhead::begin_block(self : Playhead[T]) -> Unit {
   self.delay_scaled = scale_units(
     self.period_ticks,
     self.pending_timing.delay_units,
+  )
+  self.rate == prev_rate
+}
+
+///|
+fn[T] Playhead::clear_min_step(self : Playhead[T]) -> Unit {
+  self.has_min_step = false
+}
+
+///|
+/// Normalize `(period_index, local_k)` and advance the monotonic floor to at
+/// least that global step.
+fn[T] Playhead::ratchet_to(
+  self : Playhead[T],
+  period_index : Int64,
+  local_k : Int64,
+) -> Unit {
+  let steps_per_period = self.rate.steps.to_int64()
+  let mut p = period_index
+  let mut k = local_k
+  while k < 0L {
+    k += steps_per_period
+    p -= 1L
+  }
+  while k >= steps_per_period {
+    k -= steps_per_period
+    p += 1L
+  }
+  if !self.has_min_step ||
+    self.min_epoch != self.clock.transport_epoch ||
+    step_is_before(
+      self.min_period_index,
+      self.min_local_k,
+      p,
+      k,
+      steps_per_period,
+    ) {
+    self.has_min_step = true
+    self.min_epoch = self.clock.transport_epoch
+    self.min_period_index = p
+    self.min_local_k = k
+  }
+}
+
+///|
+/// Ratchet `min_step` forward to at least the step located at `self.clock.ticks`
+/// so subsequent continuous blocks never regress `Playhead::index()` even if a
+/// step boundary fell on the exclusive end of the block before `set_timing()`.
+fn[T] Playhead::ratchet_min_step(self : Playhead[T]) -> Unit {
+  let period_ticks = self.period_ticks
+  let steps_per_period = self.rate.steps.to_int64()
+  let tick = self.clock.ticks
+  let period_index = floor_div(tick, period_ticks)
+  let scaled = (tick - period_index * period_ticks) * steps_per_period
+  let local_k = locate_local_k(
+    period_index,
+    scaled,
+    period_ticks~,
+    steps_per_period~,
+    swing_scaled=self.swing_scaled,
+    delay_scaled=self.delay_scaled,
+  )
+  self.ratchet_to(period_index, local_k)
+}
+
+///|
+fn[T] Playhead::is_clamped(
+  self : Playhead[T],
+  period_index : Int64,
+  local_k : Int64,
+  steps_per_period : Int64,
+) -> Bool {
+  self.has_min_step &&
+  self.min_epoch == self.clock.transport_epoch &&
+  step_is_before(
+    period_index,
+    local_k,
+    self.min_period_index,
+    self.min_local_k,
+    steps_per_period,
   )
 }
 
@@ -97,7 +188,9 @@ pub fn[T] Playhead::payload(self : Playhead[T]) -> T? {
 ///|
 /// Loop index at the clock position (the exclusive end of the block),
 /// independent of the number of steps already read. With a positive track
-/// `delay`, returns `0` before step 0 fires.
+/// `delay`, returns `0` before step 0 fires. During continuous playback, never
+/// regresses behind an already-fired step when `Track::set_timing()` shifts
+/// boundaries forward.
 pub fn[T] Playhead::index(self : Playhead[T]) -> Int32 {
   let period_ticks = self.period_ticks
   let steps_per_period = self.rate.steps.to_int64()
@@ -112,12 +205,28 @@ pub fn[T] Playhead::index(self : Playhead[T]) -> Int32 {
     swing_scaled=self.swing_scaled,
     delay_scaled=self.delay_scaled,
   )
-  loop_index_of(period_index, local_k, steps_per_period, self.length.to_int64())
+  if self.is_clamped(period_index, local_k, steps_per_period) {
+    loop_index_of(
+      self.min_period_index,
+      self.min_local_k,
+      steps_per_period,
+      self.length.to_int64(),
+    )
+  } else {
+    loop_index_of(
+      period_index,
+      local_k,
+      steps_per_period,
+      self.length.to_int64(),
+    )
+  }
 }
 
 ///|
 /// Exact fractional progress through the current step, in `[0, 1)`. With a
-/// positive track `delay`, returns `0/1` before step 0 fires.
+/// positive track `delay`, returns `0/1` before step 0 fires. While clamped to
+/// an already-fired step after a forward `Track::set_timing()` shift, returns
+/// `0/1` until the clock reaches the new boundary.
 pub fn[T] Playhead::phase(self : Playhead[T]) -> @time.Rational {
   let period_ticks = self.period_ticks
   let steps_per_period = self.rate.steps.to_int64()
@@ -134,6 +243,9 @@ pub fn[T] Playhead::phase(self : Playhead[T]) -> @time.Rational {
     swing_scaled~,
     delay_scaled~,
   )
+  if self.is_clamped(period_index, local_k, steps_per_period) {
+    return @time.Rational(0L, 1L)
+  }
   let start = step_fire_rel(
     period_index,
     local_k,

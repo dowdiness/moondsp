@@ -27,6 +27,8 @@ pub struct Track[T] {
   /// The original pattern. Call main.play() to return to it after a fill.
   main : Cue[T]
   priv borrowed_step : StepView[T]
+  priv mut cursor_valid : Bool
+  priv mut expected_block_start : Int64
   priv mut next_period_index : Int64
   priv mut next_local_k : Int64
   priv mut next_step_index : Int32
@@ -50,6 +52,8 @@ pub fn[T] Track::Track(
     playhead,
     main: { playhead, clip, },
     borrowed_step: { index: 0, offset: 0, payload: None, },
+    cursor_valid: false,
+    expected_block_start: 0L,
     next_period_index: 0L,
     next_local_k: 0L,
     next_step_index: 0,
@@ -71,12 +75,11 @@ pub fn[T] Track::timing(self : Track[T]) -> Timing {
 /// Update this track's micro-timing feel for the next `begin_block()`.
 /// Strictly zero-allocation on both native and WasmGC.
 ///
-/// Because `Track` is stateless and derives step boundaries purely from the
-/// clock (preserving `clock.advance()` fast-forward equivalence), changing
-/// `Timing` mid-step re-evaluates step firing positions against the current
-/// clock on the next block: moving a step forward across the current position
-/// can re-trigger it, and moving an upcoming step backward behind the current
-/// position skips it.
+/// During continuous playback, the track preserves a monotonic global step
+/// cursor so live timing adjustments never re-trigger an already-fired step
+/// or drop an upcoming step (a step pulled behind the current block start
+/// fires immediately at `offset = 0`). On `stop()`/`start()`, `clock.advance()`,
+/// or a `StepRate` change, the cursor re-syncs from the clock.
 pub fn[T] Track::set_timing(self : Track[T], timing : Timing) -> Unit {
   self.playhead.pending_timing = timing
 }
@@ -119,6 +122,8 @@ pub fn[T] Track::begin_block(self : Track[T]) -> BlockStatus {
   let clock = self.playhead.clock
   if !clock.running || self.seen_epoch != clock.transport_epoch {
     self.close_block()
+    self.cursor_valid = false
+    self.playhead.clear_min_step()
     self.seen_epoch = clock.transport_epoch
   }
   guard clock.running else { return Ready }
@@ -126,27 +131,62 @@ pub fn[T] Track::begin_block(self : Track[T]) -> BlockStatus {
   guard clock.block_frames > 0 && self.seen_block_gen != clock.block_gen else {
     return Ready
   }
-  self.playhead.begin_block()
-  self.sync_to_clock()
+  let same_rate = self.playhead.begin_block()
+  self.sync_to_clock(same_rate)
+  self.playhead.ratchet_min_step()
+  self.expected_block_start = clock.ticks
   self.block_frames = clock.block_frames
   self.seen_block_gen = clock.block_gen
   Ready
 }
 
 ///|
-/// Find the first boundary after the previous sample, which may have
-/// used a different tempo. At startup that sample is at tick -1.
-/// Distances are in ticks scaled by the new rate's step count.
-fn[T] Track::sync_to_clock(self : Track[T]) -> Unit {
+/// Find the first boundary for this block. During continuous playback with an
+/// unchanged `StepRate`, keep the monotonic global step cursor so live
+/// `set_timing()` updates neither duplicate nor drop steps; otherwise re-sync
+/// from the clock. Distances are in ticks scaled by the rate's step count.
+fn[T] Track::sync_to_clock(self : Track[T], same_rate : Bool) -> Unit {
   let clock = self.playhead.clock
-  let previous_sample_width = clock.block_prev_sample_ticks
-  let previous_sample_tick = clock.block_start - previous_sample_width
   let period_ticks = self.playhead.period_ticks
   let steps_per_period = self.playhead.rate.steps.to_int64()
   let loop_length = self.playhead.length.to_int64()
   let swing_scaled = self.playhead.swing_scaled
   let delay_scaled = self.playhead.delay_scaled
   self.distance_per_sample = clock.block_milli * steps_per_period
+  if self.cursor_valid &&
+    same_rate &&
+    clock.block_start == self.expected_block_start {
+    let block_period_index = floor_div(clock.block_start, period_ticks)
+    let block_start_scaled = (
+        clock.block_start - block_period_index * period_ticks
+      ) *
+      steps_per_period
+    let rel_k = (self.next_period_index - block_period_index) * steps_per_period +
+      self.next_local_k
+    let fire_scaled = step_fire_rel(
+      block_period_index,
+      rel_k,
+      period_ticks~,
+      steps_per_period~,
+      swing_scaled~,
+      delay_scaled~,
+    )
+    self.next_step_index = loop_index_of(
+      self.next_period_index,
+      self.next_local_k,
+      steps_per_period,
+      loop_length,
+    )
+    self.distance_to_next_step = fire_scaled - block_start_scaled
+    if self.next_period_index > 0L || self.next_local_k > 0L {
+      self.playhead.ratchet_to(self.next_period_index, self.next_local_k - 1L)
+    }
+    return
+  }
+  self.playhead.clear_min_step()
+  self.cursor_valid = true
+  let previous_sample_width = clock.block_prev_sample_ticks
+  let previous_sample_tick = clock.block_start - previous_sample_width
   if previous_sample_tick < 0L {
     self.next_period_index = 0L
     self.next_local_k = 0L
@@ -161,7 +201,7 @@ fn[T] Track::sync_to_clock(self : Track[T]) -> Unit {
     )
     return
   }
-  let period_index = floor_div(previous_sample_tick, period_ticks)
+  let mut period_index = floor_div(previous_sample_tick, period_ticks)
   let prev_scaled = (previous_sample_tick - period_index * period_ticks) *
     steps_per_period
   let block_start_scaled = prev_scaled +
@@ -189,6 +229,14 @@ fn[T] Track::sync_to_clock(self : Track[T]) -> Unit {
     swing_scaled~,
     delay_scaled~,
   )
+  while local_k < 0L {
+    local_k += steps_per_period
+    period_index -= 1L
+  }
+  while local_k >= steps_per_period {
+    local_k -= steps_per_period
+    period_index += 1L
+  }
   self.next_period_index = period_index
   self.next_local_k = local_k
   self.next_step_index = loop_index_of(
@@ -238,15 +286,21 @@ fn[T] Track::read_step(self : Track[T]) -> Bool {
     swing_scaled~,
     delay_scaled~,
   )
-  self.next_local_k += 1L
+  let next_k = self.next_local_k + 1L
   let next_fire = step_fire_rel(
     self.next_period_index,
-    self.next_local_k,
+    next_k,
     period_ticks~,
     steps_per_period~,
     swing_scaled~,
     delay_scaled~,
   )
+  if next_k >= steps_per_period {
+    self.next_local_k = next_k - steps_per_period
+    self.next_period_index += 1L
+  } else {
+    self.next_local_k = next_k
+  }
   self.distance_to_next_step += next_fire - cur_fire
   true
 }
