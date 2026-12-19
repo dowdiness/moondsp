@@ -810,10 +810,11 @@ fn BusSignal::through(self : BusSignal, map : TimeMap) -> BusSignal {
 }
 
 ///|
-fn euclid_slots(rhythm : EuclidRhythm, hit : BusSignal) -> BusSignal {
+fn euclid_slots(rhythm : @rhythm.Rhythm, hit : BusSignal) -> BusSignal {
+  guard !rhythm.is_silent() else { return Absent }
   Mapped(
-    TimeMap::sequence(rhythm.steps),
-    rhythm.onsets().map(on => if on { hit } else { Absent }),
+    TimeMap::sequence(rhythm.steps()),
+    Array::makei(rhythm.steps(), i => if rhythm[i] { hit } else { Absent }),
   )
 }
 

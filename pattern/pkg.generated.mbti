@@ -70,13 +70,6 @@ pub(all) suberror InvalidControl {
 pub impl Show for InvalidControl
 
 #derive(Eq, @debug.Debug)
-pub(all) suberror InvalidEuclidRhythm {
-  NonPositivePulses(Int32)
-  NonPositiveSteps(Int32)
-  StepsExceedLimit(Int32)
-}
-
-#derive(Eq, @debug.Debug)
 pub(all) suberror InvalidPeriod {
   InvalidPeriod(@time.Rational)
 }
@@ -181,17 +174,6 @@ pub fn CostCulprit::equal(Self, Self) -> Bool
 pub fn CostCulprit::not_equal(Self, Self) -> Bool
 pub fn CostCulprit::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug)
-pub struct EuclidRhythm {
-  // private fields
-}
-pub fn EuclidRhythm::EuclidRhythm(pulses~ : Int32, steps~ : Int32, rotation? : Int32) -> Self raise InvalidEuclidRhythm
-pub fn EuclidRhythm::mask(Self) -> @rhythm.Rhythm
-pub fn EuclidRhythm::onsets(Self) -> Array[Bool]
-pub fn EuclidRhythm::pulses(Self) -> Int32
-pub fn EuclidRhythm::rotation(Self) -> Int32
-pub fn EuclidRhythm::steps(Self) -> Int32
-
 #derive(@debug.Debug)
 pub struct Event[A] {
   whole : TimeSpan?
@@ -224,7 +206,7 @@ pub fn[A] Pat::degrade_by(Self[A], Probability, seed? : Int32) -> Self[A]
 pub fn[A] Pat::entries(Self[A]) -> Array[Self[A]]
 pub fn[A] Pat::entry_key(Self[A]) -> String
 pub fn[A] Pat::entry_period(Self[A]) -> Period?
-pub fn[A] Pat::euclid(Self[A], EuclidRhythm) -> Self[A]
+pub fn[A] Pat::euclid(Self[A], @rhythm.Rhythm) -> Self[A]
 pub fn[A] Pat::fast(Self[A], TimeScale) -> Self[A]
 pub fn[A] Pat::filter_map(Self[A], (A) -> A?) -> Self[A]
 pub fn[A] Pat::from_query((TimeSpan) -> Array[Event[A]] raise QueryError) -> Self[A]
@@ -255,7 +237,7 @@ pub fn PatternDoc::continuous(id~ : @identity.PatternNodeId, key~ : @control.Con
 pub fn PatternDoc::control_atom(id~ : @identity.PatternNodeId, source_atom? : @identity.SourceAtomId, key~ : @control.Control, value~ : Double) -> Self[ControlMap]
 pub fn[A] PatternDoc::cost_culprit(Self[A], QueryCostMetric, Double, from_cycle_start? : Bool) -> CostCulprit?
 pub fn[A] PatternDoc::degrade_by(Self[A], id~ : @identity.PatternNodeId, p~ : Probability, seed? : Int32) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::euclid(Self[A], id~ : @identity.PatternNodeId, rhythm~ : EuclidRhythm) -> Self[A] raise PatternDocError
+pub fn[A] PatternDoc::euclid(Self[A], id~ : @identity.PatternNodeId, rhythm~ : @rhythm.Rhythm) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::every(Self[A], id~ : @identity.PatternNodeId, n~ : @time.CycleCount, transformed~ : Self[A]) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::fast(Self[A], id~ : @identity.PatternNodeId, factor~ : TimeScale) -> Self[A] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::filter_map(Self[A], id~ : @identity.PatternNodeId, f~ : (A) -> A?) -> Self[A] raise PatternDocError

@@ -231,7 +231,7 @@ fn assert_events_eq(
 test "Pat::query_into matches Pat::query across complex nested combinators and buffer reuse" {
   let fast2 = @pattern.TimeScale(@time.Rational(2L, 1L))
   let slow3 = @pattern.TimeScale(@time.Rational(3L, 1L))
-  let euclid38 = @pattern.EuclidRhythm(pulses=3, steps=8, rotation=1)
+  let euclid38 = @rhythm.Rhythm::euclid(pulses=3, steps=8, rotation=1)
   let deg35 = @pattern.Probability(0.35)
   let every2 = @time.CycleCount(2)
   let weighted_slots = @pattern.WeightedSlots([
@@ -331,7 +331,7 @@ test "Pat::query_into and PlaybackEntry::query_into match query across PatternDo
     atom("n3", 3L, @control.Control::Note, 67.0),
   ])
   let degraded = seq
-    .euclid(id=pid("euc"), rhythm=EuclidRhythm(pulses=3, steps=4))
+    .euclid(id=pid("euc"), rhythm=@rhythm.Rhythm::euclid(pulses=3, steps=4))
     .degrade_by(id=pid("deg"), p=Probability(0.25), seed=11)
   let euclid = degraded.every(
     id=pid("ev"),

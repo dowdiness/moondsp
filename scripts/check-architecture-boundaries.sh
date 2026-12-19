@@ -144,7 +144,7 @@ check_manifest \
   '^(dowdiness/moondsp/(identity|pattern|score|time))$' \
   '^(dowdiness/moondsp/(identity|pattern|score(/sound)?|time))$'
 check_manifest "internal/compiled_score/moon.pkg" '^dowdiness/moondsp/(control|internal/score_program/read|pattern|score/sound|time)$'
-check_manifest "mini/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity|internal/clock_grid|internal/compiled_score|internal/score_program/build|pattern|pitch|score(/sound)?|song|time))$' '' \
+check_manifest "mini/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity|internal/clock_grid|internal/compiled_score|internal/score_program/build|pattern|pitch|rhythm|score(/sound)?|song|time))$' '' \
   '^(dowdiness/moondsp/(transport|internal/score_program/(read|fixture)))$'
 check_manifest "graph/moon.pkg" '^(dowdiness/moondsp/(dsp|identity|graph/vocab|graph/internal/(model|template|runtime|staging)))$' \
   '^(dowdiness/moondsp/(dsp|identity|pitch|graph/vocab|graph/internal/(model|template|runtime|staging)))$'
@@ -165,7 +165,7 @@ check_manifest "transport/moon.pkg" '^dowdiness/moondsp/(internal/clock_grid|tim
 # Step grids reuse the clock and sound vocabulary; only conversion reads Mini.
 check_manifest "step_score/moon.pkg" '^(dowdiness/moondsp/(score/sound|time|transport))$'
 check_manifest "step_score/mini/moon.pkg" '^(dowdiness/moondsp/(control|mini|pattern|score/sound|step_score|time|transport))$'
-check_manifest "scheduler/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(control|identity|internal/cuts|internal/port|internal/score_program/(session|read)|pattern|score(/sound)?|song|time|transport|scheduler/internal/(model|playback|voice_runtime|edit_policy)))$'
+check_manifest "scheduler/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(control|identity|internal/cuts|internal/port|internal/score_program/(session|read)|pattern|score(/sound)?|song|time|transport|scheduler/internal/(model|playback|voice_runtime|edit_policy)))$' '^(dowdiness/moondsp|dowdiness/moondsp/(control|identity|internal/cuts|internal/port|internal/score_program/(session|read)|pattern|rhythm|score(/sound)?|song|time|transport|scheduler/internal/(model|playback|voice_runtime|edit_policy)))$'
 # The platform-free player (ADR-0029): prepares, accepts and renders scores for
 # the browser host and offline renderers. It knows no browser or CLAP detail.
 # `identity` names the source atom of each signal value it reports.
@@ -239,7 +239,7 @@ check_manifest "scheduler/internal/model/moon.pkg" '^(dowdiness/moondsp/(identit
 check_manifest \
   "scheduler/internal/playback/moon.pkg" \
   '^(dowdiness/moondsp/(identity|pattern|score|song|time|transport|scheduler/internal/model))$' \
-  '^(dowdiness/moondsp/(identity|pattern|score(/sound)?|song|time|transport|scheduler/internal/model))$'
+  '^(dowdiness/moondsp/(identity|pattern|rhythm|score(/sound)?|song|time|transport|scheduler/internal/model))$'
 check_manifest "scheduler/internal/voice_runtime/moon.pkg" '^(dowdiness/moondsp/(pattern|score|scheduler/internal/model|transport|voice))$'
 # The browser adapter of the player: globals, wire decoding, diagnostics,
 # samples, and the wire rows of what it observes, read from `pattern`'s event

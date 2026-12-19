@@ -151,7 +151,7 @@ test "compile_steps handles silence, pure, sequence, and refined grids" {
 
 ///|
 test "compile_steps handles euclid with rotation, fast, rev, weighted, and non-colliding stack" {
-  let rhythm = @pattern.EuclidRhythm(pulses=3, steps=8, rotation=2)
+  let rhythm = @rhythm.Rhythm::euclid(pulses=3, steps=8, rotation=2)
   let euclid_pat = @pattern.Pat::pure(7).euclid(rhythm)
   let euclid_steps = @scheduler.compile_steps(euclid_pat, steps=8)
   assert_eq(euclid_steps.length(), 8)
@@ -447,7 +447,7 @@ fn compile_test_build_pattern(
       let pulses = (pulses_raw % n.reinterpret_as_uint()).reinterpret_as_int() +
         1
       let rotation = (rot_raw % n.reinterpret_as_uint()).reinterpret_as_int()
-      let rhythm = try! @pattern.EuclidRhythm(pulses~, steps=n, rotation~)
+      let rhythm = try! @rhythm.Rhythm::euclid(pulses~, steps=n, rotation~)
       @pattern.Pat::pure(pulses * 100 + n).euclid(rhythm)
     }
     _ => {
@@ -624,10 +624,10 @@ test "prop: non-1-cycle and simultaneous patterns are always refused" {
 ///|
 test "compiled Steps play in lockstep on shared Clock via Track" {
   let kick_pat = @pattern.Pat::pure(1).euclid(
-    EuclidRhythm(pulses=3, steps=8, rotation=0),
+    @rhythm.Rhythm::euclid(pulses=3, steps=8, rotation=0),
   )
   let hat_pat = @pattern.Pat::pure(2).euclid(
-    EuclidRhythm(pulses=5, steps=8, rotation=1),
+    @rhythm.Rhythm::euclid(pulses=5, steps=8, rotation=1),
   )
   let kick_steps = @scheduler.compile_steps(kick_pat, steps=8)
   let hat_steps = @scheduler.compile_steps(hat_pat, steps=8)

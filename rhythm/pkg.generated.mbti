@@ -14,7 +14,7 @@ pub(all) suberror RhythmError {
   NonPositiveSteps(Int32)
   StepsExceedLimit(Int32)
   NegativePulses(Int32)
-  MismatchedLength(Int32, Int32)
+  PulsesExceedSteps(Int32, Int32)
 }
 
 // Types and methods
@@ -23,19 +23,15 @@ pub struct Rhythm {
   // private fields
 }
 pub fn Rhythm::euclid(pulses~ : Int32, steps~ : Int32, rotation? : Int32) -> Self raise RhythmError
-pub fn Rhythm::every(Int32) -> Self raise RhythmError
-pub fn Rhythm::from_bits(steps~ : Int32, UInt64, hi? : UInt64) -> Self raise RhythmError
+pub fn Rhythm::hi_bits(Self) -> UInt64
 #alias("_[_]")
 pub fn Rhythm::hit(Self, Int32) -> Bool
 pub fn Rhythm::hit_rotated(Self, Int32, Int32) -> Bool
-pub fn Rhythm::intersect(Self, Self) -> Self raise RhythmError
-pub fn Rhythm::invert(Self) -> Self
-pub fn Rhythm::onsets(Self) -> Array[Bool]
+pub fn Rhythm::is_silent(Self) -> Bool
+pub fn Rhythm::lo_bits(Self) -> UInt64
 pub fn Rhythm::pulses(Self) -> Int32
 pub fn Rhythm::rotated(Self, Int32) -> Self
-pub fn Rhythm::silent(Int32) -> Self raise RhythmError
 pub fn Rhythm::steps(Self) -> Int32
-pub fn Rhythm::union(Self, Self) -> Self raise RhythmError
 
 // Type aliases
 

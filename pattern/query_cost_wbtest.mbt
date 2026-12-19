@@ -101,17 +101,15 @@ fn CostDocBuilder::apply(self : CostDocBuilder, raw : Int32) -> Unit raise {
     18 => self.pop(op).iter(id=self.id(), cycles=@time.CycleCount(op % 5 + 1))
     10 => {
       let pulse = self.pop(op)
+      let steps = op / 5 % 7 + 1
+      let pulses = op % 5
+      let clamped = if pulses > steps { steps } else { pulses }
       pulse.euclid(
         id=self.id(),
-        rhythm=EuclidRhythm(
-          pulses=op % 5,
-          steps=op / 5 % 7 + 1,
-          rotation=op / 35,
-        ),
-      ) catch {
-        InvalidEuclidRhythm::_ => PatternDoc::silence(id=self.id())
-        err => raise err
-      }
+        rhythm=@rhythm.Rhythm::euclid(pulses=clamped, steps~, rotation=op / 35) catch {
+          _ => abort("validated euclid arguments")
+        },
+      )
     }
     11 =>
       self

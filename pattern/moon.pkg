@@ -13,6 +13,7 @@ import {
 }
 
 import {
+  "dowdiness/moondsp/rhythm",
   "moonbitlang/core/bigint",
   "moonbitlang/core/math",
   "moonbitlang/quickcheck" @qc,

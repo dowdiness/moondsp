@@ -1,13 +1,4 @@
 ///|
-test "Euclid onsets rotate in step order without sharing mutable results" {
-  let rhythm = @pattern.EuclidRhythm(pulses=2, steps=5, rotation=-1)
-  let steps = rhythm.onsets()
-  assert_eq(steps, [false, true, false, true, false])
-  steps[1] = false
-  assert_true(rhythm.onsets()[1])
-}
-
-///|
 test "sequence: empty array produces silence (0 events)" {
   let p : @pattern.Pat[Int32] = @pattern.sequence([])
   let events = p.query(span(0, 1, 1, 1))
@@ -289,27 +280,11 @@ test "euclid: rotation=1 shifts (3,8) pulses left by one slot" {
 }
 
 ///|
-test "euclid: k>=n produces n pulses (every slot)" {
+test "euclid: k==n produces n pulses and k==0 produces silence" {
   let p = @pattern.Pat::pure(1).euclid(rhythm(8, 8))
   inspect(p.query(span(0, 1, 1, 1)).length(), content="8")
-  let p2 = @pattern.Pat::pure(1).euclid(rhythm(10, 8))
-  inspect(p2.query(span(0, 1, 1, 1)).length(), content="8")
-}
-
-///|
-test "EuclidRhythm rejects rhythms without pulses or steps" {
-  assert_true(
-    (Ok(@pattern.EuclidRhythm(pulses=0, steps=8)) catch { e => Err(e) })
-    is Err(NonPositivePulses(0)),
-  )
-  assert_true(
-    (Ok(@pattern.EuclidRhythm(pulses=-3, steps=8)) catch { e => Err(e) })
-    is Err(NonPositivePulses(-3)),
-  )
-  assert_true(
-    (Ok(@pattern.EuclidRhythm(pulses=3, steps=0)) catch { e => Err(e) })
-    is Err(NonPositiveSteps(0)),
-  )
+  let silent = @pattern.Pat::pure(1).euclid(rhythm(0, 8))
+  inspect(silent.query(span(0, 1, 1, 1)).length(), content="0")
 }
 
 ///|
@@ -510,24 +485,7 @@ test "filter_map: preserves event timing (whole and part spans unchanged)" {
 }
 
 ///|
-test "EuclidRhythm normalizes rotation without Int32 overflow" {
-  let max_steps = 128
-  let min_rot = -2147483648
-  let r1 = @pattern.EuclidRhythm(pulses=1, steps=max_steps, rotation=1)
-  assert_eq(r1.pulses(), 1)
-  assert_eq(r1.steps(), max_steps)
-  assert_eq(r1.rotation(), 1)
-  let r2 = @pattern.EuclidRhythm(pulses=1, steps=max_steps, rotation=-1)
-  assert_eq(r2.rotation(), max_steps - 1)
-  let r3 = @pattern.EuclidRhythm(pulses=1, steps=127, rotation=min_rot)
-  assert_eq(r3.rotation(), 119)
-  let r4 = @pattern.EuclidRhythm(pulses=1, steps=1, rotation=min_rot)
-  assert_eq(r4.rotation(), 0)
-  assert_true(
-    (Ok(@pattern.EuclidRhythm(pulses=1, steps=129)) catch { e => Err(e) })
-    is Err(StepsExceedLimit(129)),
-  )
-  // Negative rotation wraps identically to positive equivalent in onsets()
+test "euclid: negative rotation matches wrapped positive rotation" {
   let pa = @pattern.Pat::pure(1).euclid(rhythm(3, 8, rotation=-1))
   let pb = @pattern.Pat::pure(1).euclid(rhythm(3, 8, rotation=7))
   let ea = pa.query(span(0, 1, 1, 1))

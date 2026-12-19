@@ -7,6 +7,7 @@ import {
   "dowdiness/moondsp/internal/score_program/build",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/pitch",
+  "dowdiness/moondsp/rhythm",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/song",

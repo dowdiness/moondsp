@@ -262,8 +262,17 @@ pub fn[A] Pat::ply(self : Pat[A], count : PlyCount) -> Pat[A] {
 ///|
 /// Play `self` on the steps of `rhythm` that sound; the others are silent.
 /// Each step occupies `1/steps` of the cycle.
-pub fn[A] Pat::euclid(self : Pat[A], rhythm : EuclidRhythm) -> Pat[A] {
-  sequence(rhythm.onsets().map(on => if on { self } else { Pat::silence() }))
+pub fn[A] Pat::euclid(self : Pat[A], rhythm : @rhythm.Rhythm) -> Pat[A] {
+  guard !rhythm.is_silent() else { return Pat::silence() }
+  sequence(
+    Array::makei(rhythm.steps(), i => {
+      if rhythm[i] {
+        self
+      } else {
+        Pat::silence()
+      }
+    }),
+  )
 }
 
 ///|

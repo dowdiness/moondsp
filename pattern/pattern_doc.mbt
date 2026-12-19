@@ -30,7 +30,7 @@ priv enum PatternDocNode[A] {
   /// The map sees each event's controls, read and written through the
   /// access its constructor captured.
   FilterMap(@identity.PatternNodeId, (A) -> A?, ControlAccess[A])
-  Euclid(@identity.PatternNodeId, EuclidRhythm)
+  Euclid(@identity.PatternNodeId, @rhythm.Rhythm)
   DegradeBy(@identity.PatternNodeId, Probability, Int32)
   Every(@identity.PatternNodeId, @time.CycleCount, @identity.PatternNodeId)
   Jux(@identity.PatternNodeId, @identity.PatternNodeId, ControlAccess[A])
@@ -1524,10 +1524,17 @@ fn[A] pattern_node_cost(
     Ply(c, count) => child(c).plied(count).layers(1)
     FilterMap(c, _, _) | DegradeBy(c, _, _) => child(c).layers(2)
     Euclid(c, rhythm) => {
+      guard !rhythm.is_silent() else { return NodeCost::silent() }
       let pulse = child(c)
-      TimeMap::sequence(rhythm.steps)
+      TimeMap::sequence(rhythm.steps())
       .cost(
-        rhythm.onsets().map(on => if on { pulse } else { NodeCost::silent() }),
+        Array::makei(rhythm.steps(), i => {
+          if rhythm[i] {
+            pulse
+          } else {
+            NodeCost::silent()
+          }
+        }),
       )
       .layers(2)
     }
@@ -1838,7 +1845,7 @@ fn[A] pattern_signal_cost(
         None => child(c)
       }
     Ply(c, _) => child(c)
-    Euclid(c, rhythm) => child(c).mapped(TimeMap::sequence(rhythm.steps))
+    Euclid(c, rhythm) => child(c).mapped(TimeMap::sequence(rhythm.steps()))
     Every(plain_id, _, transformed_id) => {
       let plain = child(plain_id)
       let changed = child(transformed_id)
@@ -2770,7 +2777,7 @@ pub fn[A : WithControls] PatternDoc::filter_map(
 pub fn[A] PatternDoc::euclid(
   self : PatternDoc[A],
   id~ : @identity.PatternNodeId,
-  rhythm~ : EuclidRhythm,
+  rhythm~ : @rhythm.Rhythm,
 ) -> PatternDoc[A] raise PatternDocError {
   let nodes = copy_pattern_nodes(self.nodes)
   insert_pattern_node(

@@ -3,13 +3,13 @@
 pub const MAX_STEPS : Int32 = 128
 
 ///|
-/// Validation errors raised when constructing or combining `Rhythm` values.
+/// Validation errors raised when constructing a `Rhythm`.
 #derive(Eq, Debug)
 pub(all) suberror RhythmError {
   NonPositiveSteps(Int32)
   StepsExceedLimit(Int32)
   NegativePulses(Int32)
-  MismatchedLength(Int32, Int32)
+  PulsesExceedSteps(Int32, Int32)
 }
 
 ///|
@@ -23,8 +23,9 @@ priv struct Bits128 {
 /// Fixed-width 128-bit cyclic rhythm mask for `1 <= steps <= 128`.
 ///
 /// Bit `i` (LSB-first across `lo` then `hi`) is `1` when step `i` triggers.
-/// Query methods (`hit`, `hit_rotated`, `steps`, `pulses`) are O(1) and
-/// strictly zero-allocation on both native and WasmGC.
+/// Step queries (`hit`, `hit_rotated`) wrap modulo `steps`, matching `rotated`.
+/// All queries and `rotated` are O(1) and strictly zero-allocation on native
+/// and WasmGC.
 ///
 /// ```mbt check
 /// test {
@@ -35,6 +36,8 @@ priv struct Bits128 {
 ///   inspect(tresillo[1], content="false")
 ///   inspect(tresillo[3], content="true")
 ///   inspect(tresillo[6], content="true")
+///   inspect(tresillo[8], content="true")
+///   inspect(tresillo[-2], content="true")
 /// }
 /// ```
 #valtype
@@ -89,8 +92,8 @@ fn width_mask128(steps : Int32) -> Bits128 {
 }
 
 ///|
-fn normalize_rotation(rotation : Int32, steps : Int32) -> Int32 {
-  let r = rotation % steps
+fn normalize_step(index : Int32, steps : Int32) -> Int32 {
+  let r = index % steps
   if r < 0 {
     r + steps
   } else {
@@ -158,63 +161,29 @@ fn bjorklund128(k : Int32, n : Int32) -> Bits128 {
 }
 
 ///|
-fn validate_steps(steps : Int32) -> Unit raise RhythmError {
-  guard steps > 0 else { raise NonPositiveSteps(steps) }
-  guard steps <= MAX_STEPS else { raise StepsExceedLimit(steps) }
-}
-
-///|
 /// Construct a Euclidean rhythm spreading `pulses` across `steps`, rotated left
 /// by `rotation`.
 ///
-/// - `pulses == 0` produces a silent rhythm.
-/// - `pulses > steps` clamps to `steps` (every step triggers) so live
-///   step-count shrinking never fails.
-/// - `rotation` wraps modulo `steps` in left-rotation order.
+/// Requires `1 <= steps <= MAX_STEPS` and `0 <= pulses <= steps`.
+/// `rotation` wraps modulo `steps` in left-rotation order.
 pub fn Rhythm::euclid(
   pulses~ : Int32,
   steps~ : Int32,
   rotation~ : Int32 = 0,
 ) -> Rhythm raise RhythmError {
-  validate_steps(steps)
+  guard steps > 0 else { raise NonPositiveSteps(steps) }
+  guard steps <= MAX_STEPS else { raise StepsExceedLimit(steps) }
   guard pulses >= 0 else { raise NegativePulses(pulses) }
-  let clamped = if pulses > steps { steps } else { pulses }
-  let norm_rot = normalize_rotation(rotation, steps)
-  let bits : Bits128 = if clamped == 0 {
+  guard pulses <= steps else { raise PulsesExceedSteps(pulses, steps) }
+  let norm_rot = normalize_step(rotation, steps)
+  let bits : Bits128 = if pulses == 0 {
     { lo: 0UL, hi: 0UL, }
-  } else if clamped == steps {
+  } else if pulses == steps {
     width_mask128(steps)
   } else {
-    rotate_left128(bjorklund128(clamped, steps), steps, norm_rot)
+    rotate_left128(bjorklund128(pulses, steps), steps, norm_rot)
   }
   { steps, lo: bits.lo, hi: bits.hi, }
-}
-
-///|
-/// A silent rhythm of `steps` length (zero pulses).
-pub fn Rhythm::silent(steps : Int32) -> Rhythm raise RhythmError {
-  validate_steps(steps)
-  { steps, lo: 0UL, hi: 0UL, }
-}
-
-///|
-/// A dense rhythm of `steps` length where every step triggers.
-pub fn Rhythm::every(steps : Int32) -> Rhythm raise RhythmError {
-  validate_steps(steps)
-  let bits = width_mask128(steps)
-  { steps, lo: bits.lo, hi: bits.hi, }
-}
-
-///|
-/// Construct a rhythm from raw LSB-first bitmasks, masked to `steps`.
-pub fn Rhythm::from_bits(
-  steps~ : Int32,
-  lo : UInt64,
-  hi~ : UInt64 = 0UL,
-) -> Rhythm raise RhythmError {
-  validate_steps(steps)
-  let mask = width_mask128(steps)
-  { steps, lo: lo & mask.lo, hi: hi & mask.hi, }
 }
 
 ///|
@@ -229,28 +198,45 @@ pub fn Rhythm::pulses(self : Rhythm) -> Int32 {
 }
 
 ///|
-/// O(1) hit test (returns `false` for out-of-range step indices).
+/// True when no step triggers.
+pub fn Rhythm::is_silent(self : Rhythm) -> Bool {
+  self.lo == 0UL && self.hi == 0UL
+}
+
+///|
+/// Lower 64 step bits (steps `0..63`, LSB-first).
+pub fn Rhythm::lo_bits(self : Rhythm) -> UInt64 {
+  self.lo
+}
+
+///|
+/// Upper 64 step bits (steps `64..127`, LSB-first).
+pub fn Rhythm::hi_bits(self : Rhythm) -> UInt64 {
+  self.hi
+}
+
+///|
+/// O(1) cyclic hit test (wraps `step` modulo `self.steps()`).
 /// Strictly zero-allocation on both native and WasmGC.
 #alias("_[_]")
 pub fn Rhythm::hit(self : Rhythm, step : Int32) -> Bool {
-  guard step >= 0 && step < self.steps else { return false }
-  if step < 64 {
-    ((self.lo >> step) & 1UL) != 0UL
+  let idx = normalize_step(step, self.steps)
+  if idx < 64 {
+    ((self.lo >> idx) & 1UL) != 0UL
   } else {
-    ((self.hi >> (step - 64)) & 1UL) != 0UL
+    ((self.hi >> (idx - 64)) & 1UL) != 0UL
   }
 }
 
 ///|
-/// O(1) hit test as if `self` were rotated left by `delta` steps, without
-/// constructing a new `Rhythm`.
+/// O(1) cyclic hit test as if `self` were rotated left by `delta` steps,
+/// without constructing a new `Rhythm`.
 ///
-/// Strictly zero-allocation on both native and WasmGC. Returns `false` for
-/// out-of-range `step` indices.
+/// Strictly zero-allocation on both native and WasmGC.
 pub fn Rhythm::hit_rotated(self : Rhythm, step : Int32, delta : Int32) -> Bool {
-  guard step >= 0 && step < self.steps else { return false }
-  let shift = normalize_rotation(delta, self.steps)
-  let idx = (step + shift) % self.steps
+  let s = normalize_step(step, self.steps)
+  let d = normalize_step(delta, self.steps)
+  let idx = (s + d) % self.steps
   if idx < 64 {
     ((self.lo >> idx) & 1UL) != 0UL
   } else {
@@ -261,50 +247,11 @@ pub fn Rhythm::hit_rotated(self : Rhythm, step : Int32, delta : Int32) -> Bool {
 ///|
 /// Rotate left by `delta` steps in O(1) using bit shifts.
 pub fn Rhythm::rotated(self : Rhythm, delta : Int32) -> Rhythm {
-  let step_delta = normalize_rotation(delta, self.steps)
+  let step_delta = normalize_step(delta, self.steps)
   let bits = rotate_left128(
     { lo: self.lo, hi: self.hi, },
     self.steps,
     step_delta,
   )
   { steps: self.steps, lo: bits.lo, hi: bits.hi, }
-}
-
-///|
-/// Complement of this rhythm within its step length (hits become rests and vice
-/// versa).
-pub fn Rhythm::invert(self : Rhythm) -> Rhythm {
-  let mask = width_mask128(self.steps)
-  {
-    steps: self.steps,
-    lo: self.lo.lnot() & mask.lo,
-    hi: self.hi.lnot() & mask.hi,
-  }
-}
-
-///|
-/// Layer two equal-length rhythms (a step triggers if either triggers).
-pub fn Rhythm::union(self : Rhythm, other : Rhythm) -> Rhythm raise RhythmError {
-  guard self.steps == other.steps else {
-    raise MismatchedLength(self.steps, other.steps)
-  }
-  { steps: self.steps, lo: self.lo | other.lo, hi: self.hi | other.hi, }
-}
-
-///|
-/// Mask two equal-length rhythms (a step triggers only if both trigger).
-pub fn Rhythm::intersect(
-  self : Rhythm,
-  other : Rhythm,
-) -> Rhythm raise RhythmError {
-  guard self.steps == other.steps else {
-    raise MismatchedLength(self.steps, other.steps)
-  }
-  { steps: self.steps, lo: self.lo & other.lo, hi: self.hi & other.hi, }
-}
-
-///|
-/// Materialize the hit pattern as a `Bool` array of length `self.steps()`.
-pub fn Rhythm::onsets(self : Rhythm) -> Array[Bool] {
-  Array::makei(self.steps, i => self.hit(i))
 }

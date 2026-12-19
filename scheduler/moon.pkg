@@ -21,5 +21,6 @@ import {
 }
 
 import {
+  "dowdiness/moondsp/rhythm",
   "moonbitlang/quickcheck" @qc,
 } for "test"
