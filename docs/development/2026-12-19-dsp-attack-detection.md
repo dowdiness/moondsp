@@ -76,6 +76,29 @@ at frame 88 (44.1 kHz) or 95 (48 kHz). Use relative rise for tracking
 these dry voices. Keep the absolute floor and the musical choice to
 ignore weak strokes adjustable.
 
+## How well can a neighbour follow the spacing?
+
+For each pair of consecutive labelled hits in a take, count an interval
+only if both had matching pulses, with no extra pulse in between and a
+nonzero estimate at the second. Compare that estimate with the distance
+between the two excitation frames in ms. A skipped hit can break two
+pairs. Report coverage alongside mean and worst absolute error so a
+detector that drops difficult hits cannot win on error alone.
+
+| Rule at ×1 | B pairs out of 216 | B mean / worst ms | A pairs out of 162 |
+|---|---:|---:|---:|
+| Issue | 107 | 1.290 / 3.000 | 156 |
+| Faster | 216 | 1.108 / 3.000 | 162 |
+| Rise | 216 | 0.349 / 2.000 | 145 |
+| Relative | 216 | 0.287 / 1.333 | 162 |
+
+The 17 extra pulses on A with simple rise break 17 otherwise usable
+intervals. On the synthetic inputs, relative rise tracks 49/70 intervals
+at each rate with mean absolute errors of 0.641 ms at 44.1 kHz and
+0.639 ms at 48 kHz. Simple rise tracks 50/70. These measurements support
+using the relative rule on this instrument, with no general claim for
+noisy input or sustained resonance.
+
 The offline reference uses a weighted sum for power, absolute tick indices
 and the last visits to the two threshold regions. RMS tolerance is 1e−13
 for the alternative arithmetic. Pulse frames and intervals are exact.

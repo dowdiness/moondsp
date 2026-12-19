@@ -44,6 +44,15 @@ def trials(stream):
 
 def match(fs, hits, pulses):
     """One-to-one, within 25 ms and strictly before the next labelled attack."""
+    previous = None
+    for n, _, interval in pulses:
+        tick = (n + 1) * 1000 // fs
+        if previous is not None and tick <= previous:
+            raise ValueError(f"frame {n} at {fs} Hz repeats or reverses a pulse")
+        gap = 0 if previous is None else tick - previous
+        if interval != (gap if gap <= 1000 else 0):
+            raise ValueError(f"frame {n} at {fs} Hz: got {interval} ms after gap {gap}")
+        previous = tick
     j = 0
     for i, hit in enumerate(hits):
         while j < len(pulses) and pulses[j][0] < hit:
@@ -59,12 +68,30 @@ def match(fs, hits, pulses):
         yield "false", None, *pulse, None
 
 
-def summary(rows, fs):
+def pair_errors(rows, fs):
+    """Keep a denominator for all adjacent hits, including broken pairs."""
+    previous = None
+    matched = False
+    for status, hit, _, _, interval, _ in rows:
+        if hit is not None:
+            if previous is not None:
+                if matched and status == "match" and interval:
+                    yield abs(interval - (hit - previous) * 1000 / fs)
+                else:
+                    yield None
+            previous = hit
+        # A false alarm between two real attacks also breaks the interval.
+        matched = status == "match"
+
+
+def summary(rows, fs, errors):
     times = sorted(row[-1] * 1000 / fs for row in rows if row[0] == "match")
     missed = sum(row[0] == "miss" for row in rows)
     fp = len(rows) - len(times) - missed
     latency = (mean(times), times[math.ceil(0.95 * len(times)) - 1], times[-1]) if times else (None,) * 3
-    return [len(times) + missed, len(times), missed, fp, *latency]
+    valid = [e for e in errors if e is not None]
+    return [len(times) + missed, len(times), missed, fp, *latency, len(errors), len(valid),
+            mean(valid) if valid else None, max(valid, default=None)]
 
 
 def main():
@@ -76,7 +103,7 @@ def main():
     out = Path(tempfile.mkdtemp(prefix=f"attacks-{args.target}.", dir=scratch))
     print(out, flush=True)
     details, scores = [], []
-    groups = defaultdict(list)
+    groups = defaultdict(lambda: ([], []))
     with tempfile.TemporaryDirectory(dir=out) as temp, tempfile.TemporaryFile(mode="w+") as stream:
         module = Path(temp)
         prepare(module)
@@ -86,18 +113,22 @@ def main():
         for key, hits, pulses in trials(stream):
             name, fs, rule, gain, *_ = key
             rows = list(match(fs, hits, pulses))
+            errors = list(pair_errors(rows, fs))
             details.extend([*key, *row] for row in rows)
-            scores.append([*key, *summary(rows, fs)])
+            scores.append([*key, *summary(rows, fs, errors)])
             group = "groove-" + name[-1] if name.startswith(("night-", "ripple-")) else "synthetic"
-            groups[group, fs, rule, gain].extend(rows)
+            events, gaps = groups[group, fs, rule, gain]
+            events.extend(rows)
+            gaps.extend(errors)
     if len(scores) != (11 * 2 + 8) * 4 * 4:
         raise ValueError(f"incomplete matrix: {len(scores)}")
     keys = "input fs detector gain past low high gap_ms"
     columns = "hits matched missed false_positives mean_ms p95_ms worst_ms"
+    columns += " pairs tracked_pairs mean_abs_interval_error_ms worst_abs_interval_error_ms"
     table(out / "attacks.csv", keys + " status hit_frame read_frame rms interval_ms latency_frames", details)
     table(out / "trials.csv", keys + " " + columns, scores)
     table(out / "summary.csv", "group fs detector gain " + columns,
-          ([*k, *summary(rows, k[1])] for k, rows in sorted(groups.items())))
+          ([*k, *summary(rows, k[1], gaps)] for k, (rows, gaps) in sorted(groups.items())))
     print(f"Scored {len(scores)} trials in {out}")
 
 
