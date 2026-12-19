@@ -5,7 +5,7 @@ const FASTEST_BPM : Double = 1000.0
 ///|
 /// Why the scheduler cannot use this audio context or mixer.
 #derive(Eq, Debug)
-pub(all) suberror SetupError {
+pub suberror SetupError {
   /// Not a whole number of hertz from 1 through 384000.
   UnsupportedSampleRate
   /// Not from 1 through 65536 frames.
@@ -23,6 +23,11 @@ pub fn SetupError::message(self : SetupError) -> String {
     InvalidDuckTrigger =>
       "the ducking trigger must belong to this mixer's voice pools"
   }
+}
+
+///|
+pub impl Show for SetupError with fn output(self, logger) {
+  logger.write_string(self.message())
 }
 
 ///|
@@ -145,6 +150,11 @@ pub fn FitError::message(self : FitError) -> String {
 }
 
 ///|
+pub impl Show for FitError with fn output(self, logger) {
+  logger.write_string(self.message())
+}
+
+///|
 pub fn PatternScheduler::set_tempo(
   self : PatternScheduler,
   tempo : @transport.Tempo,
@@ -156,7 +166,7 @@ pub fn PatternScheduler::set_tempo(
 }
 
 ///|
-pub(all) suberror ReplaceError {
+pub suberror ReplaceError {
   /// A different arrangement requires a new run.
   ArrangementChanged
   EvaluationLimit
@@ -374,17 +384,6 @@ pub fn Replacement::commit(self : Replacement) -> Bool {
   score.install(owner)
   owner.retime(score.tempo)
   true
-}
-
-///|
-pub fn PatternScheduler::sample_at(
-  self : PatternScheduler,
-  position : @time.Rational,
-) -> Int64 raise @transport.ClockExhausted {
-  guard @transport.reachable(position) is Some(position) else {
-    raise @transport.ClockExhausted
-  }
-  self.clock.sample_at(position)
 }
 
 ///|

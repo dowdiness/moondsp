@@ -14,9 +14,10 @@ pub fn Stream::Stream(
   owner : PatternScheduler,
   read : @port.Region,
 ) -> Stream {
-  let mut voices = 0
-  for pool in owner.compiled.voices {
-    voices += pool.length()
+  let voices = for pool in owner.compiled.voices; total = 0 {
+    continue total + pool.length()
+  } nobreak {
+    total
   }
   guard voices <= 128 else { abort("voice profile exceeds score arena") }
   {
@@ -34,13 +35,15 @@ pub fn Stream::pools(self : Stream) -> Int32 {
 
 ///|
 pub fn Stream::key_mask(self : Stream, i : Int32) -> UInt32 {
-  let mut bits = 0U
-  for j, key in controls {
-    if self.owner.compiled.keys[i].contains(key) {
-      bits = bits | (1U << j)
-    }
+  for j, key in controls; bits = 0U {
+    continue if self.owner.compiled.keys[i].contains(key) {
+        bits | (1U << j)
+      } else {
+        bits
+      }
+  } nobreak {
+    bits
   }
-  bits
 }
 
 ///|
@@ -71,16 +74,14 @@ pub fn Stream::select(
 ) -> @port.Publication {
   let c = self.owner.compiled
   let p = @session.incoming(self.arena, slot)
-  if continuing && !@session.stage_entries(self.arena, c.run) {
+  guard !continuing || @session.stage_entries(self.arena, c.run) else {
     return RestartRequired
   }
   let tempo = @read.tempo(p)
   guard @read.fits_tempo(p, tempo) else { return RepeatShorterThanBlock }
   let stop = @read.stop_tick(p, self.owner.clock)
-  if stop == @read.END_OUT_OF_RANGE {
-    return SongEndOutOfRange
-  }
-  if c.reserved(p, continuing) > @read.READ_LIMIT.to_int64() {
+  guard stop != @read.END_OUT_OF_RANGE else { return SongEndOutOfRange }
+  guard c.reserved(p, continuing) <= @read.READ_LIMIT.to_int64() else {
     return EvaluationLimit
   }
   @session.select_grant(self.arena)

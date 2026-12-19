@@ -58,7 +58,7 @@ pub fn PatternScheduler::process(
   if @read.current(self.compiled.run) is None &&
     self.compiled.carried == 0 &&
     self.active_note_count() == 0 &&
-    !mix.pools.any(pool => pool.has_followers()) {
+    !mix.has_followers() {
     mix.render_pools_slice(0, frames, output, reverb_send, delay_send)
   } else if self.render_compiled(frames, output, reverb_send, delay_send)
     is Exhausted {
@@ -74,4 +74,26 @@ pub fn PatternScheduler::process(
 ///|
 pub fn PatternScheduler::last_sanitized_count(self : PatternScheduler) -> Int32 {
   self.mix.last_sanitized_count
+}
+
+///|
+pub fn PatternScheduler::active_note_count(self : PatternScheduler) -> Int32 {
+  for slots in self.compiled.voices; total = 0 {
+    let slot_count = for row in slots; n = 0 {
+      continue if row.gated { n + 1 } else { n }
+    } nobreak {
+      n
+    }
+    continue total + slot_count
+  } nobreak {
+    total
+  }
+}
+
+///|
+/// Notes refused at dispatch since the transport last reset, because an onset
+/// value lies outside its domain or the sound routes to a pool this scheduler
+/// does not play.
+pub fn PatternScheduler::rejected_note_count(self : PatternScheduler) -> Int32 {
+  self.rejected_notes
 }

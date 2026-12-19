@@ -8,6 +8,9 @@
 const WIRE_CAPACITY : Int32 = 256
 
 ///|
+const MAX_SAFE_JS_INTEGER : Int64 = 9_007_199_254_740_991L
+
+///|
 /// `[sample, epoch, atom serial, frame serial, local start, pitch, binding
 /// count, then reference/binding/definition serial triples]`.
 const ONSET_ROW_WIDTH : Int32 = 103
@@ -30,22 +33,21 @@ priv struct WireRows {
 }
 
 ///|
-let onset_wire : WireRows = {
-  rows: Array::make(WIRE_CAPACITY * ONSET_ROW_WIDTH, 0.0),
-  width: ONSET_ROW_WIDTH,
-  head: 0,
-  count: 0,
-  dropped: 0,
+fn WireRows::WireRows(width~ : Int32) -> WireRows {
+  {
+    rows: Array::make(WIRE_CAPACITY * width, 0.0),
+    width,
+    head: 0,
+    count: 0,
+    dropped: 0,
+  }
 }
 
 ///|
-let signal_wire : WireRows = {
-  rows: Array::make(WIRE_CAPACITY * SIGNAL_ROW_WIDTH, 0.0),
-  width: SIGNAL_ROW_WIDTH,
-  head: 0,
-  count: 0,
-  dropped: 0,
-}
+let onset_wire : WireRows = WireRows(width=ONSET_ROW_WIDTH)
+
+///|
+let signal_wire : WireRows = WireRows(width=SIGNAL_ROW_WIDTH)
 
 ///|
 fn WireRows::reset(self : WireRows) -> Unit {
@@ -86,7 +88,7 @@ fn WireRows::base(self : WireRows, index : Int32) -> Int32 {
 
 ///|
 fn is_wire_safe(value : Int64) -> Bool {
-  value >= 0L && value <= 9007199254740991L
+  value >= 0L && value <= MAX_SAFE_JS_INTEGER
 }
 
 ///|

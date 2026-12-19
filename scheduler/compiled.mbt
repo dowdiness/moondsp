@@ -394,3 +394,19 @@ fn NoteRow::set_signal_atom(
 fn NoteRow::source(self : NoteRow) -> @moondsp.FollowSource[@control.Control] {
   self.source
 }
+
+///|
+/// The realtime path observes already compiled bindings.
+pub fn PatternScheduler::observe_signals(
+  self : PatternScheduler,
+  observer : ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?,
+) -> Unit {
+  self.signal_observer = observer
+  if observer is None {
+    for slots in self.compiled.voices {
+      for row in slots {
+        row.observing = false
+      }
+    }
+  }
+}

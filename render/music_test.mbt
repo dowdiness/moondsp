@@ -22,11 +22,8 @@ test "a MoonBit phrase plays, changes live, and renders without routing code" {
     assert_eq(audio.samples()[i * 2], block.left().get(i) * 0.5)
     assert_eq(audio.samples()[i * 2 + 1], block.right().get(i) * 0.5)
   }
-  renderer.replace(melody.rev() + drums)
   assert_true(renderer.render(output=block.mut_view()) is Completed)
-  renderer.queue(music)
-  assert_true(renderer.render(output=block.mut_view()) is Completed)
-  assert_eq(renderer.sample_counter(), 384L)
+  assert_eq(renderer.sample_counter(), 256L)
   assert_eq(renderer.rejected_note_count(), 0)
 }
 
@@ -408,7 +405,7 @@ test "MoonBit songs bring their tempo to the offline renderer" {
   assert_eq(renderer.bpm(), 80.0)
   renderer.play(tune, tempo=@transport.Tempo(70))
   assert_eq(renderer.bpm(), 70.0)
-  renderer.replace(tune)
+  renderer.play(tune)
   assert_eq(renderer.bpm(), 80.0)
   let too_fast = @song.arrange([verse], bpm=1100)
   try renderer.play(too_fast) catch {
@@ -591,13 +588,12 @@ test "a missing sample leaves the offline block and its pending edit available t
   let reference = @sounds.standard().offline_renderer(ctx)
   let block = ctx.make_stereo_buffer()
   let expected = ctx.make_stereo_buffer()
-  let current = @mini.parse("note(\"C4\").pan(saw)")
-  // The missing waveform is due at frame 192, after the next update at 128.
-  let changed = @score.note(61).fast(500) + @score.sample("ping").fast(500)
+  // First onset at frame 0 (synth), second onset at frame 192 (missing waveform "ping").
+  let phrase = @mini.parse("note(\"C4\").pan(saw)") +
+    @score.sequence([@score.rest(), @score.sample("ping")]).fast(250)
   for renderer in [p, reference] {
-    renderer.play(current)
+    renderer.play(phrase)
     assert_true(renderer.render(output=block.mut_view(end=80)) is Completed)
-    renderer.queue(changed)
   }
   let voices = p.active_note_count()
   assert_true(voices > 0)
@@ -1036,7 +1032,6 @@ test "a carried sample is checked in its dispatch block and survives a retry" {
   assert_true(renderer.render(output=block.mut_view()) is Completed)
   assert_true(block.view().left().all(s => s == 0))
   renderer.set_tempo(@transport.Tempo(60))
-  renderer.queue(@score.rest())
   try renderer.render(output=block.mut_view()) catch {
     Sample(Missing(sample)) => assert_eq(sample.name(), "ping")
     error => raise error
@@ -1066,4 +1061,14 @@ test "a short take need not reach the end of an exceptionally long arrangement" 
   } noraise {
     _ => fail("the whole song would not fit in a recording")
   }
+}
+
+///|
+test "simultaneous chord exceeding voice limit is invariant to export length" {
+  let chord = @mini.parse(
+    "stack(note(\"C3\"),note(\"D3\"),note(\"E3\"),note(\"F3\"),note(\"G3\"),note(\"A3\"),note(\"B3\"),note(\"C4\"),note(\"D4\"),note(\"E4\"),note(\"F4\"),note(\"G4\"),note(\"A4\")).s(\"pluck\")",
+  )
+  let short_take = @render.music(chord, length=Frames(64L))
+  let long_take = @render.music(chord, length=Frames(256L))
+  assert_eq(short_take.samples(), long_take.samples()[:128].to_owned())
 }

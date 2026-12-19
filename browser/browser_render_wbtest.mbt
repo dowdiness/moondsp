@@ -1,14 +1,6 @@
 ///|
-#cfg(target="native")
-fn connect_test_memory(words : FixedArray[Int32]) -> Unit {
-  @playback_host.player_connect_scores(words)
-}
 
 ///|
-#cfg(not(target="native"))
-fn connect_test_memory(words : FixedArray[Int32]) -> Unit {
-  @playback_host.player_connect_scores(i => words[i])
-}
 
 ///|
 fn browser_plays_offline_render(
@@ -32,13 +24,13 @@ fn browser_plays_offline_render(
     player,
     @render.Frames((blocks * 128).to_int64()),
   ).samples()
-  assert_true(@browser.player_init(128))
-  assert_true(@browser.player_set_gain(0.3))
+  assert_true(player_init(128))
+  assert_true(player_set_gain(0.3))
   let memory = @build.arena_words(@build.HEADER_WORDS + @build.SLOT_WORDS)
   let words = @build.view_words(memory)
   connect_test_memory(words)
-  let keys = FixedArray::makei(@browser.player_pools(), i => {
-    let mask = @browser.player_key_mask(i)
+  let keys = FixedArray::makei(player_pools(), i => {
+    let mask = player_key_mask(i)
     let controls = [
       for j, key in @control.Control::all() if (mask & (1U << j)) != 0U => key
     ]
@@ -55,17 +47,14 @@ fn browser_plays_offline_render(
   })
   let (program, _) = @compiled.unpack(compiled)
   @build.write_score(memory, 1, program)
-  assert_true(@browser.player_decide(1, false, true) is Accepted)
+  assert_true(player_decide(1, false, true) is Accepted)
   let mut energy = 0.0
   for block in 0..<blocks {
-    assert_true(@browser.player_process())
+    assert_true(player_process())
     for i in 0..<128 {
       let frame = block * 128 + i
-      assert_eq(samples[frame * 2].to_double(), @browser.player_left_sample(i))
-      assert_eq(
-        samples[frame * 2 + 1].to_double(),
-        @browser.player_right_sample(i),
-      )
+      assert_eq(samples[frame * 2].to_double(), player_left_sample(i))
+      assert_eq(samples[frame * 2 + 1].to_double(), player_right_sample(i))
       energy += samples[frame * 2].abs().to_double()
     }
   }
@@ -74,8 +63,9 @@ fn browser_plays_offline_render(
 
 ///|
 test "offline renders with the standard sounds and bank samples are what the browser plays" {
-  assert_true(@browser.sample_store_init(48000.0))
-  assert_false(@browser.sample_store_init(48000.0))
+  playback_host.state = NoStore
+  assert_true(sample_store_init(48000.0))
+  assert_false(sample_store_init(48000.0))
   assert_true(
     browser_plays_offline_render(
       "stack(s(\"bd sd hh sd\"), note(\"60 [64 67]\").room(0.4))", 40,
