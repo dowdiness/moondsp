@@ -1,0 +1,76 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/groove"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+#non_exhaustive
+#derive(Eq, @debug.Debug)
+pub(all) suberror GrooveError {
+  InvalidSteps(Int32)
+  InvalidPulses(pulses~ : Int32, steps~ : Int32)
+  LengthMismatch(Int32, Int32)
+  EmptyAccent
+  InvalidSwaySteps(Int32)
+  InsufficientLookahead(min_offset_ms~ : Float)
+  NegativeDelay(Float)
+}
+
+// Types and methods
+pub struct Accent {
+  // private fields
+}
+pub fn Accent::Accent(ArrayView[Float]) -> Self raise GrooveError
+#alias("_[_]")
+pub fn Accent::at(Self, Int32) -> Float
+pub fn Accent::map(Self, Int32, min~ : Float, max~ : Float) -> Float
+pub fn Accent::steps(Self) -> Int32
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct Ms(Float)
+pub fn Ms::value(Self) -> Float
+pub impl Add for Ms
+pub impl Default for Ms
+pub impl Neg for Ms
+pub impl Show for Ms
+pub impl Sub for Ms
+
+pub struct Pocket {
+  // private fields
+}
+pub fn Pocket::Pocket(offset? : Ms, sway? : Ms, sway_steps? : Int32, jitter? : Ms, lookahead? : Ms) -> Self raise GrooveError
+pub fn Pocket::offset(Self, step~ : Int32, jitter? : Float) -> Ms
+pub fn Pocket::schedule(Self, StepFrame, jitter? : Float) -> Int64
+pub fn Pocket::set_offset(Self, Ms) -> Unit raise GrooveError
+pub fn Pocket::set_sway(Self, Ms) -> Unit raise GrooveError
+pub impl Default for Pocket
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct Rhythm(UInt64)
+#alias("_[_]")
+pub fn Rhythm::at(Self, Int32) -> Bool
+pub fn Rhythm::euclid(pulses~ : Int32, steps~ : Int32) -> Self raise GrooveError
+pub fn Rhythm::from_bits(UInt64, steps~ : Int32) -> Self raise GrooveError
+pub fn Rhythm::invert(Self) -> Self
+pub fn Rhythm::mask(Self, Self) -> Self raise GrooveError
+pub fn Rhythm::merge(Self, Self) -> Self raise GrooveError
+pub fn Rhythm::pulses(Self) -> Int32
+pub fn Rhythm::rotate(Self, Int32) -> Self
+pub fn Rhythm::steps(Self) -> Int32
+pub impl Show for Rhythm
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StepFrame {
+  step : Int32
+  sample : Int64
+  sample_rate : Float
+}
+pub fn StepFrame::delay(Self, Ms) -> Int64 raise GrooveError
+
+// Type aliases
+
+// Traits

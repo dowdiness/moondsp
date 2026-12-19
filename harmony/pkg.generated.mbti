@@ -10,6 +10,17 @@ import {
 pub fn plan_progression(ArrayView[HarmonicStep], VoicingConstraints, VoiceLeadingMode, budget? : PlanBudget) -> (Array[Voicing], PlanStats) raise ProgressionPlanError
 
 // Errors
+#non_exhaustive
+#derive(Eq, @debug.Debug)
+pub(all) suberror AsyncHarmonyError {
+  EmptyRoots
+  EmptyColors
+  InvalidPeriod(Int32)
+  InvalidVoiceRange(low~ : Int32, high~ : Int32)
+  InvalidVoiceCount(Int32)
+  UnsatisfiableVoicing
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) suberror InvalidChord {
   DuplicateModifier(ChordModifier)
@@ -77,6 +88,7 @@ pub fn Chord::Chord(PitchClass, ChordQuality, modifiers? : ArrayView[ChordModifi
 pub fn Chord::intervals(Self) -> Array[Int32]
 pub fn Chord::modifiers(Self) -> Array[ChordModifier]
 pub fn Chord::pitch_classes(Self) -> Array[PitchClass]
+pub fn Chord::pitch_set(Self) -> PitchSet
 pub fn Chord::root_position(Self, Int32) -> Voicing raise InvalidVoicing
 pub fn Chord::transpose(Self, Int32) -> Self
 pub fn Chord::voice(Self, @pitch.MidiNote) -> Voicing raise InvalidVoicing
@@ -125,6 +137,25 @@ pub(all) enum HarmonicStep {
   Explicit(Voicing)
 }
 
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum HarmonyChange {
+  Unchanged
+  RootChanged
+  ColorChanged
+  BothChanged
+}
+pub impl Default for HarmonyChange
+
+pub struct HarmonyCycle {
+  // private fields
+}
+pub fn HarmonyCycle::HarmonyCycle(ArrayView[@pitch.MidiNote], root_steps~ : Int32, ArrayView[PitchSet], color_steps~ : Int32) -> Self raise AsyncHarmonyError
+pub fn HarmonyCycle::color_count(Self) -> Int32
+pub fn HarmonyCycle::detect_change(Self, Int32) -> HarmonyChange
+pub fn HarmonyCycle::root_count(Self) -> Int32
+pub fn HarmonyCycle::sample_color(Self, Int32) -> PitchSet
+pub fn HarmonyCycle::sample_root(Self, Int32) -> @pitch.MidiNote
+
 #derive(Eq, @debug.Debug)
 pub struct Key {
   tonic : PitchClass
@@ -151,8 +182,22 @@ pub struct PitchClass {
   // private fields
 }
 pub fn PitchClass::PitchClass(Int32) -> Self
+pub fn PitchClass::a() -> Self
+pub fn PitchClass::ab() -> Self
+pub fn PitchClass::b() -> Self
+pub fn PitchClass::bb() -> Self
+pub fn PitchClass::c() -> Self
+pub fn PitchClass::cs() -> Self
+pub fn PitchClass::d() -> Self
+pub fn PitchClass::e() -> Self
+pub fn PitchClass::eb() -> Self
+pub fn PitchClass::f() -> Self
+pub fn PitchClass::fs() -> Self
+pub fn PitchClass::g() -> Self
+pub fn PitchClass::oct(Self, Int32) -> @pitch.MidiNote raise @pitch.InvalidMidiNote
 pub fn PitchClass::semitone(Self) -> Int32
 pub fn PitchClass::transpose(Self, Int32) -> Self
+pub impl Show for PitchClass
 
 #derive(Eq, @debug.Debug)
 pub struct PitchRange {
@@ -161,6 +206,24 @@ pub struct PitchRange {
 }
 pub fn PitchRange::PitchRange(@pitch.MidiNote, @pitch.MidiNote) -> Self raise InvalidPitchRange
 pub fn PitchRange::default_voicing() -> Self
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct PitchSet(UInt32)
+pub fn PitchSet::bits(Self) -> UInt32
+pub fn PitchSet::chromatic() -> Self
+pub fn PitchSet::contains(Self, PitchClass) -> Bool
+pub fn PitchSet::from(ArrayView[PitchClass]) -> Self
+pub fn PitchSet::from_bits(UInt32) -> Self
+pub fn PitchSet::invert(Self, axis? : PitchClass) -> Self
+pub fn PitchSet::iter(Self) -> Iter[PitchClass]
+pub fn PitchSet::of(PitchClass) -> Self
+pub fn PitchSet::size(Self) -> Int32
+pub fn PitchSet::transpose(Self, @pitch.Interval) -> Self
+pub impl BitAnd for PitchSet
+pub impl BitOr for PitchSet
+pub impl BitXOr for PitchSet
+pub impl Default for PitchSet
+pub impl Show for PitchSet
 
 #derive(Eq, @debug.Debug)
 pub struct PlanBudget {
@@ -208,6 +271,18 @@ pub struct Transition {
   displacement : Int32
 }
 
+pub struct VoiceLeader {
+  // private fields
+}
+pub fn VoiceLeader::VoiceLeader(PitchSet, range? : VoiceRange) -> Self raise AsyncHarmonyError
+#alias("_[_]")
+pub fn VoiceLeader::at(Self, Int32) -> @pitch.MidiNote
+pub fn VoiceLeader::follow(Self, HarmonyCycle, Int32) -> HarmonyChange raise AsyncHarmonyError
+pub fn VoiceLeader::pick_tone(Self, Int32, octave_shift? : Int32) -> @pitch.MidiNote raise @pitch.InvalidMidiNote
+pub fn VoiceLeader::pitch_set(Self) -> PitchSet
+pub fn VoiceLeader::resolve(Self, PitchSet) -> Bool raise AsyncHarmonyError
+pub fn VoiceLeader::shift_center(Self, @pitch.MidiNote) -> Unit
+
 #derive(Eq, @debug.Debug)
 pub(all) enum VoiceLeadingMode {
   Independent
@@ -222,6 +297,16 @@ pub(all) enum VoiceMove {
   Add(@pitch.MidiNote)
   Remove(@pitch.MidiNote)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VoiceRange {
+  low : @pitch.MidiNote
+  high : @pitch.MidiNote
+  center : @pitch.MidiNote
+  min_bottom_gap : Int32
+  max_span : Int32
+}
+pub impl Default for VoiceRange
 
 #derive(Eq, @debug.Debug)
 pub struct Voicing {

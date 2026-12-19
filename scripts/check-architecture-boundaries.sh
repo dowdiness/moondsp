@@ -129,6 +129,7 @@ check_manifest "control/moon.pkg" '^(dowdiness/moondsp/control/value)$'
 check_manifest "time/moon.pkg" '^$'
 check_manifest "internal/clock_grid/moon.pkg" '^$'
 check_manifest "euclid/moon.pkg" '^$'
+check_manifest "groove/moon.pkg" '^$'
 check_manifest "random/moon.pkg" '^$'
 check_manifest "internal/score_program/internal/core/moon.pkg" '^dowdiness/moondsp/(control|internal/clock_grid|random|time|transport|trig)$'
 for facade in build read; do
