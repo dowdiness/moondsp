@@ -152,10 +152,22 @@ fn check_duet(
   }
   assert_eq(take.log.a.ticks, offset / 48 + expected.a.ticks)
   assert_eq(take.log.b.ticks, offset / 48 + expected.b.ticks)
-  let edit = if expected.edits == 0 { -1 } else { expected.edit_at + offset }
-  guard take.log.edits == expected.edits && take.log.edit_at == edit else {
+  // The recorder spans the reset. Its edit count and last edit frame
+  // include the prefix, even when the suffix has not reached cell 16.
+  let (edits, edit) = if offset == 0 {
+    (expected.edits, expected.edit_at)
+  } else {
+    let prefix = duet_reference(take.player.links, take.player.edit, offset)
+    let last = if expected.edits == 0 {
+      prefix.edit_at
+    } else {
+      offset + expected.edit_at
+    }
+    (prefix.edits + expected.edits, last)
+  }
+  guard take.log.edits == edits && take.log.edit_at == edit else {
     fail(
-      "\{context} edit count/frame: expected \{expected.edits}/\{edit}, got \{take.log.edits}/\{take.log.edit_at}",
+      "\{context} edit count/frame: expected \{edits}/\{edit}, got \{take.log.edits}/\{take.log.edit_at}",
     )
   }
 }
@@ -190,6 +202,38 @@ test "two dry clocks agree with the score reader across partial blocks and reset
   )
   check_duet(expected, reset, "reset during both tails", offset=317)
   assert_eq(duet_state(reset.player), state)
+}
+
+///|
+test "reset restarts the score but keeps earlier edits on the absolute timeline" {
+  let links = duet_links(BothWays, false)
+  // Reset runs before the given frame. Only earlier edits survive in the log.
+  for
+    (origin, frames, count, last) in [
+      (91954, 413, 0, -1),
+      (91955, 413, 1, 91954),
+      (100000, 413, 1, 91954),
+      (100000, 121017, 2, 191954),
+    ] {
+    let expected = duet_reference(links, true, frames)
+    let take = play_duet(
+      links,
+      edit=true,
+      frames=origin + frames,
+      reset_at=origin,
+    )
+    let fresh = play_duet(links, edit=true, frames~)
+    check_clock_audio(fresh.out[:], take.out[origin:], "post-reset output")
+    assert_eq(duet_state(take.player), duet_state(fresh.player))
+    check_duet(
+      expected,
+      take,
+      "reset at \{origin}, replay \{frames}",
+      offset=origin,
+    )
+    assert_eq(take.log.edits, count)
+    assert_eq(take.log.edit_at, last)
+  }
 }
 
 ///|
