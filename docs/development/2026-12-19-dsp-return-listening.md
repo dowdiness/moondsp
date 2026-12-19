@@ -13,9 +13,21 @@ From the repository root with the MoonBit dependencies installed, run
 python3 -B scripts/duet-study/return64.py --suite music --target native
 ```
 
-The first line names a new directory under `.codex-runtime/`. Use the same
+The first line names a new directory under `.codex-runtime/`. Set `out`
+to that directory for the check below. Use the same
 command with `--target js` or `--target wasm-gc`. Each performance runs in
 its own test process. No external samples or audio software are required.
+To verify the complete eight bars, pass that directory to the
+[score and timing check](../../scripts/duet-study/check-return-music.py).
+
+```sh
+python3 -B scripts/duet-study/check-return-music.py "$out"
+```
+
+It reads the recorded rates, recovers cell crossings with integer
+division and checks drum, bell and rest positions against independent
+bar patterns. Run it on either the music suite or the default full export.
+New scores can still be rendered freely.
 
 | Play these WAV files in order | Listen for |
 |---|---|
