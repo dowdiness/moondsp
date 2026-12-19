@@ -191,7 +191,7 @@ test "four strategies for C Am F G7" {
   // voices.
   let split_start = @harmony.Voicing([@pitch.MidiNote(36), ..c4.pitches()])
   let split = progression(split_start, rest, (from, chord) => {
-    let upper = @harmony.Voicing(from.pitches()[1:].to_owned())
+    let upper = @harmony.Voicing(from.pitches()[1:])
     let led = upper.lead_to(
       chord.voicings(
         @harmony.PitchRange(@pitch.MidiNote(52), @pitch.MidiNote(76)),

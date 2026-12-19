@@ -147,7 +147,7 @@ test "every quality name parses to its quality" {
     @debug.assert_eq(
       parse_chord_pitches("C" + name),
       Some(
-        quality
+        @harmony.Chord(@harmony.PitchClass(0), quality)
         .voice(@pitch.MidiNote(60))
         .pitches()
         .map(pitch => pitch.number()),

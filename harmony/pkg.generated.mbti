@@ -117,7 +117,6 @@ pub(all) enum ChordQuality {
   Minor13
 }
 pub fn ChordQuality::intervals(Self) -> Array[@pitch.Interval]
-pub fn ChordQuality::voice(Self, @pitch.MidiNote) -> Voicing raise InvalidVoicing
 
 #derive(Eq, @debug.Debug)
 pub(all) enum HarmonicStep {
@@ -163,7 +162,7 @@ pub struct PitchRange {
   high : @pitch.MidiNote
 }
 pub fn PitchRange::PitchRange(@pitch.MidiNote, @pitch.MidiNote) -> Self raise InvalidPitchRange
-pub fn PitchRange::default_voicing() -> Self
+pub impl Default for PitchRange
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct PitchSet {
@@ -247,10 +246,12 @@ pub(all) enum VoiceMove {
 pub struct Voicing {
   // private fields
 }
-pub fn Voicing::Voicing(Array[@pitch.MidiNote]) -> Self raise InvalidVoicing
+pub fn Voicing::Voicing(ArrayView[@pitch.MidiNote]) -> Self raise InvalidVoicing
+pub fn Voicing::highest(Self) -> @pitch.MidiNote
 pub fn Voicing::lead_to(Self, Array[Self], cost? : (Transition) -> Int32) -> Transition?
+pub fn Voicing::lowest(Self) -> @pitch.MidiNote
 pub fn Voicing::pitch_set(Self) -> PitchSet
-pub fn Voicing::pitches(Self) -> Array[@pitch.MidiNote]
+pub fn Voicing::pitches(Self) -> ArrayView[@pitch.MidiNote]
 pub fn Voicing::transition_to(Self, Self) -> Transition
 
 #derive(Eq, @debug.Debug)

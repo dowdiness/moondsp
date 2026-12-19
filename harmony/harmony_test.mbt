@@ -178,7 +178,7 @@ fn n(number : Int32) -> @pitch.MidiNote {
 }
 
 ///|
-fn numbers(notes : Array[@pitch.MidiNote]) -> Array[Int32] {
+fn numbers(notes : ArrayView[@pitch.MidiNote]) -> Array[Int32] {
   notes.map(note => note.number())
 }
 
@@ -199,7 +199,12 @@ test "prop: a quality voices its intervals upward from a root note" {
     (input : (Int32, Int32)) => {
       let (quality, intervals) = quality_cases[(input.0 % quality_cases.length()).abs()]
       let root = (input.1 % 128).abs()
-      pitches(() => quality.voice(n(root))) == stacked(root, intervals)
+      pitches(() => {
+        (try! @harmony.Chord(@harmony.PitchClass::of_note(n(root)), quality)).voice(
+          n(root),
+        )
+      }) ==
+      stacked(root, intervals)
     },
     max_success=1000,
   )
@@ -238,7 +243,6 @@ test "prop: a voicing is exactly some strictly ascending notes, which it owns" {
           let voicing = @harmony.Voicing(notes) catch { _ => return false }
           if notes.length() > 0 {
             notes[0] = n(127 - ints[0])
-            voicing.pitches()[0] = n(127 - ints[0])
           }
           strictly && got == ints && numbers(voicing.pitches()) == got
         }

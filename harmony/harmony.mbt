@@ -585,18 +585,30 @@ pub(all) suberror InvalidVoicing
 
 ///|
 pub fn Voicing::Voicing(
-  pitches : Array[@pitch.MidiNote],
+  pitches : ArrayView[@pitch.MidiNote],
 ) -> Voicing raise InvalidVoicing {
   guard pitches is [_, ..] else { raise InvalidVoicing }
   for i in 1..<pitches.length() {
     guard pitches[i - 1] < pitches[i] else { raise InvalidVoicing }
   }
-  { pitches: pitches.copy(), }
+  { pitches: pitches.to_owned(), }
 }
 
 ///|
-pub fn Voicing::pitches(self : Voicing) -> Array[@pitch.MidiNote] {
-  self.pitches.copy()
+pub fn Voicing::pitches(self : Voicing) -> ArrayView[@pitch.MidiNote] {
+  self.pitches[:]
+}
+
+///|
+/// Lowest sounding pitch in this voicing.
+pub fn Voicing::lowest(self : Voicing) -> @pitch.MidiNote {
+  self.pitches[0]
+}
+
+///|
+/// Highest sounding pitch in this voicing.
+pub fn Voicing::highest(self : Voicing) -> @pitch.MidiNote {
+  self.pitches[self.pitches.length() - 1]
 }
 
 ///|
@@ -607,22 +619,6 @@ pub fn Voicing::pitch_set(self : Voicing) -> PitchSet {
     set = set.insert(PitchClass::of_note(note))
   }
   set
-}
-
-///|
-pub fn ChordQuality::voice(
-  self : ChordQuality,
-  root : @pitch.MidiNote,
-) -> Voicing raise InvalidVoicing {
-  Voicing(
-    self
-    .intervals()
-    .map(interval => {
-      root.transpose(interval) catch {
-        _ => raise InvalidVoicing
-      }
-    }),
-  )
 }
 
 ///|
