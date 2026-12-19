@@ -1,0 +1,47 @@
+// The stereo room is a monitor send. Only the two dry signals drove the
+// clocks. Reuse the same wet pair when bringing the drum back into the mix.
+
+///|
+fn print_groove(name : String, club : Bool, edit : Bool) -> Unit raise {
+  let t = check_groove(club, edit)
+  let l = FixedArray::make(GROOVE_FRAMES, 0.0F)
+  let r = FixedArray::make(GROOVE_FRAMES, 0.0F)
+  let room = @dsp.StereoReverb(
+    @dsp.SampleRate(48000),
+    decay_seconds=if club { 0.7 } else { 1.3 },
+    damping=0.39,
+  )
+  let input = @dsp.StereoView(left=t.b[:], right=t.b[:])
+  let output = @dsp.MutStereoView(left=l.mut_view(), right=r.mut_view())
+  room.process(input~, output~)
+  for n in 0..<GROOVE_FRAMES {
+    // Close only the room tail over the last 100 ms of the final rest.
+    let wet = 2.65F * (Float::from_int(GROOVE_FRAMES - 1 - n) / 4800.0F).min(1.0F)
+    l[n] = 0.70F * (1.22F * t.b[n] + wet * l[n])
+    r[n] = 0.70F * (1.22F * t.b[n] + wet * r[n])
+  }
+  println("GROOVE \{name} \{GROOVE_FRAMES}")
+  for i, hz in t.hz {
+    let a = i * 2
+    let b = i * 3
+    println("\{i},\{hz},\{t.rms[i]},\{t.heads[a]},\{t.heads[a+1]},\{t.bars[b]},\{t.bars[b+1]},\{t.bars[b+2]}")
+  }
+  send_audio(t.a)
+  send_audio(t.b)
+  send_audio(l)
+  send_audio(r)
+  for n, a in t.a {
+    l[n] += 0.70F * a
+    r[n] += 0.70F * a
+  }
+  send_audio(l)
+  send_audio(r)
+}
+
+///|
+test "export two listening scores" {
+  print_groove("ripple-plain", false, false)
+  print_groove("ripple-edit", false, true)
+  print_groove("night-plain", true, false)
+  print_groove("night-edit", true, true)
+}

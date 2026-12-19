@@ -51,8 +51,8 @@ def prepare(module):
     (module / "dsp/duet_export_test.mbt").write_text(code)
 
 
-def run(module, target, index, stream):
-    result = subprocess.run(["env", "NEW_MOON_MOD=0", "moon", "test", "dsp/duet_export_test.mbt",
+def run(module, target, index, stream, source="duet_export_test.mbt"):
+    result = subprocess.run(["env", "NEW_MOON_MOD=0", "moon", "test", "dsp/" + source,
                              "--target", target, "--index", str(index)], cwd=module, stdout=stream)
     stream.seek(0)
     if result.returncode:
@@ -70,10 +70,10 @@ def table(path, columns, rows):
         writer.writerows(rows)
 
 
-def read_audio(stream, path, monitor):
+def read_audio(stream, path, monitor, frames=FRAMES):
     raw = b"".join(base64.b64decode(stream.readline().strip(), validate=True)
-                   for _ in range(0, FRAMES, 3072))
-    if len(raw) != 4 * FRAMES:
+                   for _ in range(0, frames, 3072))
+    if len(raw) != 4 * frames:
         raise ValueError(f"incomplete signal {path}")
     path.with_suffix(".f32le").write_bytes(raw)
     samples = array.array("f", raw)
@@ -184,18 +184,55 @@ def differences(stream, name, cue, plain, edit, first, waves):
         waves.append([name, signal, frame, peak])
 
 
+def export_grooves(module, out, target):
+    """Print both scores and B-only monitors from the same dry takes."""
+    source = "groove_export_test.mbt"
+    shutil.copy(HERE / "groove.mbt.in", module / "dsp" / source)
+    rows = []
+    with tempfile.TemporaryFile(mode="w+") as stream:
+        run(module, target, 0, stream, source)
+        for name in ("ripple-plain", "ripple-edit", "night-plain", "night-edit"):
+            if stream.readline().split() != ["GROOVE", name, "768000"]:
+                raise ValueError(f"missing performance {name}")
+            for beat in range(32):
+                row = stream.readline().strip().split(",")
+                if len(row) != 8 or int(row[0]) != beat:
+                    raise ValueError(f"{name} missing beat {beat}")
+                rows.append([name, *row])
+            for suffix in ("a", "b"):
+                read_audio(stream, out / f"{name}-{suffix}", False, 768000)
+            for version in (name + "-solo", name):
+                left, right = (read_audio(stream, out / f"{version}-{side}", False, 768000)
+                               for side in ("left", "right"))
+                if max(max(map(abs, left)), max(map(abs, right))) > 1:
+                    raise ValueError(f"{version} would clip")
+                pcm = array.array("h", (round(s * 32767) for pair in zip(left, right) for s in pair))
+                if sys.byteorder == "big":
+                    pcm.byteswap()
+                with wave.open(str(out / f"{version}.wav"), "wb") as f:
+                    f.setparams((2, 2, FS, 0, "NONE", "uncompressed"))
+                    f.writeframes(pcm.tobytes())
+    table(out / "beats.csv", "take beat a_hz_at_20ms b_rms_at_200ms a0 a1 b0 b1 b2", rows)
+    print(f"Verified four performances and their B-only monitors in {out}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", choices=["native", "js", "wasm-gc"], default="native")
-    target = parser.parse_args().target
+    parser.add_argument("--groove", action="store_true", help="render two 120 BPM listening scores")
+    args = parser.parse_args()
+    target = args.target
     scratch = ROOT / ".codex-runtime"
     scratch.mkdir(exist_ok=True)
-    out = Path(tempfile.mkdtemp(prefix=f"duet-{target}.", dir=scratch))
+    prefix = "groove" if args.groove else "duet"
+    out = Path(tempfile.mkdtemp(prefix=f"{prefix}-{target}.", dir=scratch))
     print(out, flush=True)
     events, cells, takes, shifts, first, waves = {}, [], [], [], [], []
     with tempfile.TemporaryDirectory(dir=out) as temp:
         module = Path(temp)
         prepare(module)
+        if args.groove:
+            return export_grooves(module, out, target)
         with tempfile.TemporaryFile(mode="w+") as stream:
             run(module, target, 0, stream)
             rows = [row[6:] for row in stream if row.startswith("PROBE ")]
