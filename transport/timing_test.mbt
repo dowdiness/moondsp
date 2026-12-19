@@ -339,3 +339,179 @@ test "Playhead phase stays continuous across period boundary when step 0 spans i
   assert_eq(track.playhead.index(), 0)
   assert_eq(track.playhead.phase(), @time.Rational(4L, 5L))
 }
+
+///|
+test "live set_timing mid-step prevents double-triggers, drops, and playhead regression (#689)" {
+  // 120 BPM, 48 kHz, 16th notes = 6,000 samples/step.
+  let steps = @transport.Steps(
+    [Some(0), Some(1), Some(2), Some(3)],
+    @transport.StepRate(steps=16),
+  )
+  let tempo = @transport.Tempo(120.0)
+  let rate = @transport.SampleRate(48000.0)
+
+  // Case 1: swing 0 -> 0.25 at frame 6,400 (after step 1 fired at 6,000).
+  // Step 1 must NOT re-trigger at 7,500, and Playhead::index() must stay at 1.
+  let seq_up = @transport.Sequencer(steps, tempo, sample_rate=rate)
+  seq_up.start()
+  let up_events : Array[(Int32, Int64)] = []
+  let mut cursor = 0L
+  while cursor < 24000L {
+    if cursor == 6400L {
+      seq_up.track.set_timing(@transport.Timing(swing=0.25))
+    }
+    assert_eq(seq_up.begin_block(@transport.BlockFrames(100)), Ready)
+    if cursor >= 6400L && cursor < 7500L {
+      assert_eq(seq_up.track.playhead.index(), 1)
+      if cursor + 100L < 7500L {
+        assert_eq(seq_up.track.playhead.phase(), @time.Rational(0L, 1L))
+      }
+    }
+    while seq_up.track.borrow_next_step() is Some(step) {
+      up_events.push((step.index, cursor + step.offset.to_int64()))
+    }
+    cursor += 100L
+  }
+  assert_eq(up_events, [(0, 0L), (1, 6000L), (2, 12000L), (3, 19500L)])
+
+  // Case 2: swing 0.25 -> 0 at frame 6,400 (before step 1 would fire at 7,500).
+  // Step 1 must NOT be dropped; it fires immediately at frame 6,400 (offset 0).
+  let seq_down = @transport.Sequencer(
+    steps,
+    tempo,
+    sample_rate=rate,
+    timing=@transport.Timing(swing=0.25),
+  )
+  seq_down.start()
+  let down_events : Array[(Int32, Int64)] = []
+  let mut cursor2 = 0L
+  while cursor2 < 24000L {
+    if cursor2 == 6400L {
+      seq_down.track.set_timing(@transport.Timing::straight())
+    }
+    assert_eq(seq_down.begin_block(@transport.BlockFrames(100)), Ready)
+    while seq_down.track.borrow_next_step() is Some(step) {
+      down_events.push((step.index, cursor2 + step.offset.to_int64()))
+    }
+    cursor2 += 100L
+  }
+  assert_eq(down_events, [(0, 0L), (1, 6400L), (2, 12000L), (3, 18000L)])
+}
+
+///|
+test "live delay changes, set_loop_length, Cue::play, and set_tempo preserve monotonic cursor" {
+  let steps = @transport.Steps(
+    [Some(0), Some(1), Some(2), Some(3), Some(4), Some(5), Some(6), Some(7)],
+    @transport.StepRate(steps=16),
+  )
+  let alt_same_rate = @transport.Steps(
+    [Some(10), Some(11), Some(12), Some(13)],
+    @transport.StepRate(steps=16),
+  )
+  let alt_diff_rate = @transport.Steps(
+    [Some(20), Some(21), Some(22)],
+    @transport.StepRate(steps=12),
+  )
+  let clock = @transport.Clock::at_start(
+    @transport.Tempo(120.0),
+    @transport.SampleRate(48000.0),
+  )
+  let track = @transport.Track(steps, clock)
+  let cue_same = track.cue(alt_same_rate)
+  let cue_diff = track.cue(alt_diff_rate)
+  clock.start()
+
+  // Block 0: [0, 300) delay=0 -> step 0 fires at 0.
+  assert_eq(clock.begin_block(@transport.BlockFrames(300)), Completed)
+  assert_eq(track.begin_block(), Ready)
+  assert_true(track.next_onset() is Step(index=0, offset=0, payload=Some(0)))
+  assert_true(track.next_onset() is End)
+
+  // Increase delay to +0.1 (+600 samples) mid-step -> step 0 must NOT re-trigger at 600.
+  track.set_timing(@transport.Timing(delay=0.1))
+  assert_eq(clock.begin_block(@transport.BlockFrames(600)), Completed)
+  assert_eq(track.begin_block(), Ready)
+  assert_eq(track.playhead.index(), 0)
+  assert_true(track.next_onset() is End)
+
+  // Shrink loop length to 4 and change tempo to 120->120 (exercising set_tempo)
+  // before step 1 fires at 6600. Step 1 must fire at index 1.
+  assert_true(steps.set_loop_length(4) is Accepted)
+  clock.set_tempo(@transport.Tempo(120.0))
+  assert_eq(clock.begin_block(@transport.BlockFrames(6000)), Completed)
+  assert_eq(track.begin_block(), Ready)
+  assert_true(track.next_onset() is Step(index=1, offset=5700, payload=Some(1)))
+  assert_true(track.next_onset() is End)
+
+  // Switch to same-rate cue -> cursor continues cleanly to step 2 (payload 12 at 12600).
+  cue_same.play()
+  assert_eq(clock.begin_block(@transport.BlockFrames(6000)), Completed)
+  assert_eq(track.begin_block(), Ready)
+  assert_true(
+    track.next_onset() is Step(index=2, offset=5700, payload=Some(12)),
+  )
+  assert_true(track.next_onset() is End)
+
+  // Switch to different-rate cue (triplets, 8000 samples/step) -> re-syncs from clock.
+  cue_diff.play()
+  track.set_timing(@transport.Timing::straight())
+  assert_eq(clock.begin_block(@transport.BlockFrames(4000)), Completed)
+  assert_eq(track.begin_block(), Ready)
+  // Current block is [12900, 16900); triplet step 2 fires at 16000 (offset 3100).
+  assert_true(
+    track.next_onset() is Step(index=2, offset=3100, payload=Some(22)),
+  )
+  assert_true(track.next_onset() is End)
+}
+
+///|
+test "prop: arbitrary per-block random set_timing never duplicates, drops, or regresses playhead" {
+  @qc.quick_check_fn_error(
+    (input : (Byte, Byte, Byte)) => {
+      let (seed_byte, raw_len, raw_block) = input
+      let loop_len = 5 + raw_len.to_int() % 11
+      let block_size = 16 + raw_block.to_int() % 240
+      let slots : Array[Int32?] = [ for i in 0..<loop_len => Some(i) ]
+      let steps = @transport.Steps(slots[:], @transport.StepRate(steps=16))
+      let seq = @transport.Sequencer(
+        steps,
+        @transport.Tempo(140.0),
+        sample_rate=@transport.SampleRate(48000.0),
+      )
+      seq.start()
+      let mut state = seed_byte.to_int() + 17
+      let mut expected_step = 0
+      let mut last_playhead_global = 0
+      let mut last_playhead_idx = 0
+      let mut cursor = 0
+      while cursor < 48000 {
+        // Deterministic pseudo-random Timing every block
+        state = (state * 1103515245 + 12345) & 0x7fffffff
+        let sw = ((state >> 16) % 101 - 50).to_double() / 100.0
+        state = (state * 1103515245 + 12345) & 0x7fffffff
+        let dl = ((state >> 16) % 101 - 50).to_double() / 100.0
+        seq.track.set_timing(@transport.Timing(swing=sw, delay=dl))
+        guard seq.begin_block(@transport.BlockFrames(block_size)) is Ready else {
+          return false
+        }
+        let ph_idx = seq.track.playhead.index()
+        // Playhead index must advance forward mod loop_len (never step backward by 1)
+        let delta = (ph_idx - last_playhead_idx + loop_len) % loop_len
+        if delta > loop_len / 2 {
+          return false
+        }
+        last_playhead_global += delta
+        last_playhead_idx = ph_idx
+        while seq.track.borrow_next_step() is Some(step) {
+          if step.index != expected_step % loop_len {
+            return false
+          }
+          expected_step += 1
+        }
+        cursor += block_size
+      }
+      expected_step > 0 && last_playhead_global >= expected_step - 1
+    },
+    max_success=60,
+  )
+}
