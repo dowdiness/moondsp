@@ -7,12 +7,10 @@
 
 ///|
 /// Default voicing range when no `.range(...)` is specified (`C3..C5`).
-pub fn PitchRange::default_voicing() -> PitchRange {
-  PitchRange(
-    @pitch.MidiNote::assume_valid(48),
-    @pitch.MidiNote::assume_valid(72),
-  ) catch {
-    _ => abort("unreachable: 48 <= 72")
+pub impl Default for PitchRange with fn default() -> PitchRange {
+  {
+    low: @pitch.MidiNote::assume_valid(48),
+    high: @pitch.MidiNote::assume_valid(72),
   }
 }
 
@@ -50,7 +48,7 @@ pub struct VoicingConstraints {
 /// Construct voicing constraints with sensible defaults (`Close` spacing,
 /// unconstrained bass and top note).
 pub fn VoicingConstraints::VoicingConstraints(
-  range~ : PitchRange = PitchRange::default_voicing(),
+  range~ : PitchRange = Default::default(),
   spacing~ : Spacing = Close,
   bass? : BassConstraint,
   top? : TopConstraint,
@@ -183,10 +181,10 @@ pub fn ProgressionPlanError::step(self : ProgressionPlanError) -> Int32 {
 
 ///|
 fn matches_top(voicing : Voicing, top : TopConstraint) -> Bool {
-  guard voicing.pitches() is [.., highest] else { return false }
+  let highest = voicing.highest()
   match top {
     Pitch(note) => highest == note
-    Class(pc) => PitchClass(highest.number()) == pc
+    Class(pc) => PitchClass::of_note(highest) == pc
   }
 }
 
@@ -196,13 +194,9 @@ fn validate_explicit(
   voicing : Voicing,
   constraints : VoicingConstraints,
 ) -> Unit raise ProgressionPlanError {
-  let (lowest, highest) = match voicing.pitches() {
-    [only] => (only, only)
-    [low, .., high] => (low, high)
-    [] => raise ProgressionPlanError(step=step_idx, kind=ExplicitOutOfRange)
-  }
-  if lowest.number() < constraints.range.low.number() ||
-    highest.number() > constraints.range.high.number() {
+  let lowest = voicing.lowest()
+  let highest = voicing.highest()
+  if lowest < constraints.range.low || highest > constraints.range.high {
     raise ProgressionPlanError(step=step_idx, kind=ExplicitOutOfRange)
   }
   if constraints.top is Some(top) && !matches_top(voicing, top) {
@@ -213,7 +207,7 @@ fn validate_explicit(
     Some(Root) =>
       raise ProgressionPlanError(step=step_idx, kind=ExplicitHasNoRoot)
     Some(Class(pc)) =>
-      if PitchClass(lowest.number()) != pc {
+      if PitchClass::of_note(lowest) != pc {
         raise ProgressionPlanError(step=step_idx, kind=ExplicitBassMismatch)
       }
   }

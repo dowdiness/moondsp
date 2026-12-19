@@ -20,12 +20,25 @@ pub(all) suberror InvalidRootPitch {
 
 // Types and methods
 #derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Interval {
+  // private fields
+}
+pub fn Interval::Interval(Int32) -> Self
+pub fn Interval::abs(Self) -> Self
+pub fn Interval::semitones(Self) -> Int32
+pub impl Add for Interval
+pub impl Neg for Interval
+pub impl Sub for Interval
+
+#derive(Compare, Eq, Hash, @debug.Debug)
 pub struct MidiNote {
   // private fields
 }
 pub fn MidiNote::MidiNote(Int32) -> Self raise InvalidMidiNote
 pub fn MidiNote::assume_valid(Int32) -> Self
+pub fn MidiNote::interval_to(Self, Self) -> Interval
 pub fn MidiNote::number(Self) -> Int32
+pub fn MidiNote::transpose(Self, Interval) -> Self raise InvalidMidiNote
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct RootPitch {

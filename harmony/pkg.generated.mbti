@@ -15,7 +15,7 @@ pub(all) suberror InvalidChord {
   DuplicateModifier(ChordModifier)
   ConflictingModifier(ChordModifier)
   MissingOmittedTone(Omission)
-  DuplicatePitchClass(Int32)
+  DuplicatePitchClass(PitchClass)
 }
 
 #derive(Eq, @debug.Debug)
@@ -74,11 +74,11 @@ pub struct Chord {
   // private fields
 }
 pub fn Chord::Chord(PitchClass, ChordQuality, modifiers? : ArrayView[ChordModifier], bass? : PitchClass) -> Self raise InvalidChord
-pub fn Chord::intervals(Self) -> Array[Int32]
+pub fn Chord::intervals(Self) -> Array[@pitch.Interval]
 pub fn Chord::modifiers(Self) -> Array[ChordModifier]
-pub fn Chord::pitch_classes(Self) -> Array[PitchClass]
+pub fn Chord::pitch_set(Self) -> PitchSet
 pub fn Chord::root_position(Self, Int32) -> Voicing raise InvalidVoicing
-pub fn Chord::transpose(Self, Int32) -> Self
+pub fn Chord::transpose(Self, @pitch.Interval) -> Self
 pub fn Chord::voice(Self, @pitch.MidiNote) -> Voicing raise InvalidVoicing
 pub fn Chord::voicings(Self, PitchRange, bass? : PitchClass, omit? : PitchClass, spacing? : Spacing) -> Array[Voicing] raise VoicingRequestError
 
@@ -116,8 +116,7 @@ pub(all) enum ChordQuality {
   Major13
   Minor13
 }
-pub fn ChordQuality::intervals(Self) -> Array[Int32]
-pub fn ChordQuality::voice(Self, @pitch.MidiNote) -> Voicing raise InvalidVoicing
+pub fn ChordQuality::intervals(Self) -> Array[@pitch.Interval]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum HarmonicStep {
@@ -146,13 +145,16 @@ pub(all) enum Omission {
   No5
 }
 
-#derive(Eq, @debug.Debug)
+#derive(Compare, Eq, Hash, @debug.Debug)
 pub struct PitchClass {
   // private fields
 }
 pub fn PitchClass::PitchClass(Int32) -> Self
+pub fn PitchClass::distance_up(Self, Self) -> @pitch.Interval
+pub fn PitchClass::in_octave(Self, Int32) -> @pitch.MidiNote raise @pitch.InvalidMidiNote
+pub fn PitchClass::of_note(@pitch.MidiNote) -> Self
 pub fn PitchClass::semitone(Self) -> Int32
-pub fn PitchClass::transpose(Self, Int32) -> Self
+pub fn PitchClass::transpose(Self, @pitch.Interval) -> Self
 
 #derive(Eq, @debug.Debug)
 pub struct PitchRange {
@@ -160,7 +162,24 @@ pub struct PitchRange {
   high : @pitch.MidiNote
 }
 pub fn PitchRange::PitchRange(@pitch.MidiNote, @pitch.MidiNote) -> Self raise InvalidPitchRange
-pub fn PitchRange::default_voicing() -> Self
+pub impl Default for PitchRange
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct PitchSet {
+  // private fields
+}
+pub fn PitchSet::contains(Self, PitchClass) -> Bool
+pub fn PitchSet::count(Self) -> Int32
+pub fn PitchSet::from(ArrayView[PitchClass]) -> Self
+pub fn PitchSet::insert(Self, PitchClass) -> Self
+pub fn PitchSet::is_empty(Self) -> Bool
+pub fn PitchSet::iter(Self) -> Iter[PitchClass]
+pub fn PitchSet::remove(Self, PitchClass) -> Self
+pub fn PitchSet::to_array(Self) -> Array[PitchClass]
+pub fn PitchSet::transpose(Self, @pitch.Interval) -> Self
+pub impl BitAnd for PitchSet
+pub impl BitOr for PitchSet
+pub impl Default for PitchSet
 
 #derive(Eq, @debug.Debug)
 pub struct PlanBudget {
@@ -227,9 +246,12 @@ pub(all) enum VoiceMove {
 pub struct Voicing {
   // private fields
 }
-pub fn Voicing::Voicing(Array[@pitch.MidiNote]) -> Self raise InvalidVoicing
+pub fn Voicing::Voicing(ArrayView[@pitch.MidiNote]) -> Self raise InvalidVoicing
+pub fn Voicing::highest(Self) -> @pitch.MidiNote
 pub fn Voicing::lead_to(Self, Array[Self], cost? : (Transition) -> Int32) -> Transition?
-pub fn Voicing::pitches(Self) -> Array[@pitch.MidiNote]
+pub fn Voicing::lowest(Self) -> @pitch.MidiNote
+pub fn Voicing::pitch_set(Self) -> PitchSet
+pub fn Voicing::pitches(Self) -> ArrayView[@pitch.MidiNote]
 pub fn Voicing::transition_to(Self, Self) -> Transition
 
 #derive(Eq, @debug.Debug)

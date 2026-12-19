@@ -46,6 +46,30 @@ pub(all) suberror VoicingRequestError {
 }
 
 ///|
+fn build_voicing_in_octave(
+  lowest : PitchClass,
+  octave : Int32,
+  offsets : Array[@pitch.Interval],
+  spacing : Spacing,
+) -> Array[@pitch.MidiNote]? {
+  let base = lowest.in_octave(octave) catch { _ => return None }
+  let pitches : Array[@pitch.MidiNote] = Array(capacity=offsets.length())
+  for offset in offsets {
+    let note = base.transpose(offset) catch { _ => return None }
+    pitches.push(note)
+  }
+  if spacing is Drop2 {
+    let drop_idx = pitches.length() - 2
+    let dropped = pitches[drop_idx].transpose(@pitch.Interval(-12)) catch {
+      _ => return None
+    }
+    pitches[drop_idx] = dropped
+    pitches.sort()
+  }
+  Some(pitches)
+}
+
+///|
 /// Every voicing of the chord that sounds each of its tones once, except
 /// `omit`, is stacked by `spacing`, lies in `range` and has `bass` lowest
 /// when given, ordered from the lowest pitches up. A range too narrow for
@@ -57,7 +81,7 @@ pub fn Chord::voicings(
   omit? : PitchClass,
   spacing~ : Spacing = Close,
 ) -> Array[Voicing] raise VoicingRequestError {
-  let chord_tones = self.pitch_classes()
+  let chord_tones = self.pitch_set()
   let effective_bass = match bass {
     Some(_) => bass
     None => self.bass
@@ -71,31 +95,33 @@ pub fn Chord::voicings(
   if effective_bass is Some(tone) && omit == effective_bass {
     raise BassOmitted(tone)
   }
-  let tones = chord_tones.filter(tone => Some(tone) != omit)
-  if spacing is Drop2 && tones.length() < 3 {
+  let tones = match omit {
+    Some(tone) => chord_tones.remove(tone)
+    None => chord_tones
+  }
+  if spacing is Drop2 && tones.count() < 3 {
     raise TooFewTonesForDrop2
   }
   let found : Array[Voicing] = []
-  for lowest in tones {
-    let offsets = tones.map(tone => {
-      (tone.semitone() - lowest.semitone() + 12) % 12
+  let tone_list = tones.to_array()
+  let len = tone_list.length()
+  for lowest_idx, lowest in tone_list {
+    let offsets = Array::makei(len, k => {
+      lowest.distance_up(tone_list[(lowest_idx + k) % len])
     })
-    offsets.sort()
-    for base = lowest.semitone(); base <= 127; base = base + 12 {
-      let pitches = offsets.map(offset => base + offset)
-      if spacing is Drop2 {
-        pitches[pitches.length() - 2] -= 12
-        pitches.sort()
+    for octave = -1; octave <= 9; octave = octave + 1 {
+      guard build_voicing_in_octave(lowest, octave, offsets, spacing)
+        is Some(pitches) else {
+        continue
       }
-      guard pitches[0] >= range.low.number() &&
-        pitches[pitches.length() - 1] <= range.high.number() else {
+      guard pitches[0] >= range.low && pitches[len - 1] <= range.high else {
         continue
       }
       guard effective_bass is None ||
-        effective_bass == Some(PitchClass(pitches[0])) else {
+        effective_bass == Some(PitchClass::of_note(pitches[0])) else {
         continue
       }
-      found.push({ pitches: pitches.map(@pitch.MidiNote::assume_valid), })
+      found.push({ pitches, })
     }
   }
   // Every voicing has as many pitches, so this is lowest pitches first.
@@ -104,7 +130,12 @@ pub fn Chord::voicings(
 }
 
 ///|
-const NO_PAIRING : Int32 = 2147483647
+fn min_cost(current : Int32?, candidate : Int32) -> Int32? {
+  match current {
+    Some(best) if best <= candidate => Some(best)
+    _ => Some(candidate)
+  }
+}
 
 ///|
 /// What happens to one voice between two voicings.
@@ -143,21 +174,21 @@ pub fn Voicing::transition_to(self : Voicing, target : Voicing) -> Transition {
   let n = targets.length()
   // best[i][j]: least displacement pairing the first i sources with the first
   // j targets, where only the longer side may skip a voice.
-  let best = Array::makei(m + 1, _ => Array::make(n + 1, NO_PAIRING))
-  best[0][0] = 0
+  let best : Array[Array[Int32?]] = Array::makei(m + 1, _ => {
+    Array::make(n + 1, None)
+  })
+  best[0][0] = Some(0)
   for i in 0..<=m {
     for j in 0..<=n {
-      if i > 0 && j > 0 && best[i - 1][j - 1] != NO_PAIRING {
-        best[i][j] = best[i][j].min(
-          best[i - 1][j - 1] +
-          (sources[i - 1].number() - targets[j - 1].number()).abs(),
-        )
+      if i > 0 && j > 0 && best[i - 1][j - 1] is Some(prev) {
+        let step = sources[i - 1].interval_to(targets[j - 1]).abs().semitones()
+        best[i][j] = min_cost(best[i][j], prev + step)
       }
-      if m > n && i > 0 && best[i - 1][j] != NO_PAIRING {
-        best[i][j] = best[i][j].min(best[i - 1][j])
+      if m > n && i > 0 && best[i - 1][j] is Some(prev) {
+        best[i][j] = min_cost(best[i][j], prev)
       }
-      if n > m && j > 0 && best[i][j - 1] != NO_PAIRING {
-        best[i][j] = best[i][j].min(best[i][j - 1])
+      if n > m && j > 0 && best[i][j - 1] is Some(prev) {
+        best[i][j] = min_cost(best[i][j], prev)
       }
     }
   }
@@ -192,7 +223,11 @@ pub fn Voicing::transition_to(self : Voicing, target : Voicing) -> Transition {
   for pitch in added {
     moves.push(Add(pitch))
   }
-  { target, moves, displacement: best[m][n], }
+  let displacement = match best[m][n] {
+    Some(d) => d
+    None => abort("unreachable: equal-cardinality pairing always exists")
+  }
+  { target, moves, displacement, }
 }
 
 ///|

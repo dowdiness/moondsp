@@ -25,7 +25,7 @@ test "one chord, two voicings" {
   )
   @debug.assert_eq(close.pitches().map(pitch => pitch.number()), [48, 52, 55])
   @debug.assert_eq(
-    open.pitches().map(pitch => @harmony.PitchClass(pitch.number())),
+    open.pitches().map(pitch => @harmony.PitchClass::of_note(pitch)),
     [0, 7, 4, 0].map(semitone => @harmony.PitchClass(semitone)),
   )
 }
@@ -62,7 +62,7 @@ test "chord buttons follow the key" {
   @debug.assert_eq(buttons.press(4), Some([67, 71, 74, 77]))
   @debug.assert_eq(buttons.press(6), Some([71, 74, 77, 81]))
   @debug.assert_eq(buttons.press(7), None)
-  let d_major = @harmony.Key(c_major.tonic.transpose(2), Major)
+  let d_major = @harmony.Key(c_major.tonic.transpose(@pitch.Interval(2)), Major)
   @debug.assert_eq(
     { ..buttons, key: d_major, }.press(0),
     Some([62, 66, 69, 73]),
@@ -149,9 +149,9 @@ test "four strategies for C Am F G7" {
   let root = @harmony.PitchClass(0)
   let c4 = @harmony.Chord(root, Major).root_position(4)
   let rest = [
-    @harmony.Chord(root.transpose(9), Minor),
-    @harmony.Chord(root.transpose(5), Major),
-    @harmony.Chord(root.transpose(7), Dominant7),
+    @harmony.Chord(root.transpose(@pitch.Interval(9)), Minor),
+    @harmony.Chord(root.transpose(@pitch.Interval(5)), Major),
+    @harmony.Chord(root.transpose(@pitch.Interval(7)), Dominant7),
   ]
   // A: every chord in root position from the octave below C4.
   let parallel = progression(c4, rest, (_, chord) => chord.root_position(3))
@@ -191,7 +191,7 @@ test "four strategies for C Am F G7" {
   // voices.
   let split_start = @harmony.Voicing([@pitch.MidiNote(36), ..c4.pitches()])
   let split = progression(split_start, rest, (from, chord) => {
-    let upper = @harmony.Voicing(from.pitches()[1:].to_owned())
+    let upper = @harmony.Voicing(from.pitches()[1:])
     let led = upper.lead_to(
       chord.voicings(
         @harmony.PitchRange(@pitch.MidiNote(52), @pitch.MidiNote(76)),

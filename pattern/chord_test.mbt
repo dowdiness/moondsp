@@ -147,7 +147,7 @@ test "every quality name parses to its quality" {
     @debug.assert_eq(
       parse_chord_pitches("C" + name),
       Some(
-        quality
+        @harmony.Chord(@harmony.PitchClass(0), quality)
         .voice(@pitch.MidiNote(60))
         .pitches()
         .map(pitch => pitch.number()),
@@ -387,7 +387,10 @@ test "parse_chord_atom surfaces typed ChordParseError diagnostics" {
   assert_true(
     try_parse("Csus4no3") is Err(InvalidHarmony(MissingOmittedTone(No3))),
   )
-  assert_true(try_parse("Cm7#9") is Err(InvalidHarmony(DuplicatePitchClass(3))))
+  @debug.assert_eq(
+    try_parse("Cm7#9"),
+    Err(InvalidHarmony(DuplicatePitchClass(@harmony.PitchClass(3)))),
+  )
   assert_true(try_parse("{64,60}") is Err(InvalidVoicing))
   assert_true(try_parse("{C,E,G}") is Err(InvalidSyntax(_)))
   assert_true(try_parse("C6/9") is Err(InvalidSyntax(_)))
