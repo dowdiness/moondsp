@@ -258,6 +258,7 @@ pub fn Instrument::resolve_control(
 
 ///|
 /// Return a copy of this instrument at the same slot with replaced `controls`.
+#internal(sound_bank)
 pub fn Instrument::with_controls(
   self : Instrument,
   controls : ReadOnlyArray[ControlSpec],

@@ -7,10 +7,10 @@ fn struck_plate_patch(
   voices~ : Int32 = 4,
   smooth_pickup~ : Bool = false,
 ) -> @player.VoicePatch raise @player.VoicePatchError {
-  @player.VoicePatch::build_instrument(
+  @player.VoicePatch::instrument(
     voices~,
     voice=(b, inst) => {
-      let hardness = inst.onset_control("hardness", default=0.5)
+      let hardness = inst.onset("hardness", default=0.5)
       let freq = b.param(Note, default=220.0, unit=MidiToHz)
       let strike_env = b.adsr(
         gate=b.gate(Gate),
@@ -31,18 +31,18 @@ fn struck_plate_patch(
       let fund = b.sine(freq)
       let overtone = b.sine(freq * b.constant(2.756)) *
         overtone_env *
-        hardness.signal(b, scale=0.6)
+        hardness.signal(scale=0.6)
       (fund + overtone)
-      .lowpass(cutoff_hz=hardness.bind(b, scale=4800.0), q=1.2)
+      .lowpass(cutoff_hz=hardness.bind(scale=4800.0), q=1.2)
       .shaped_by(strike_env, level=0.7)
     },
     body=(b, body) => {
-      let damping = body.live_control("damping", default=0.3)
-      let pickup = body.live_control("pickup", default=0.5)
+      let damping = body.live("damping", default=0.3)
+      let pickup = body.live("pickup", default=0.5)
       let shaped = b
         .stereo_input()
-        .lowpass(cutoff_hz=damping.bind(b, scale=4000.0), q=0.9)
-      let pickup_raw = pickup.range(b, low=0.2, high=1.0)
+        .lowpass(cutoff_hz=damping.bind(scale=4000.0), q=0.9)
+      let pickup_raw = pickup.range(low=0.2, high=1.0)
       let pickup_env = if smooth_pickup {
         pickup_raw.lowpass(cutoff_hz=25.0, q=0.707)
       } else {
@@ -57,11 +57,11 @@ fn struck_plate_patch(
 /// Second host instrument sharing the same control names (`hardness`, `damping`)
 /// at different internal parameter indices to verify zero collision.
 fn struck_bell_patch() -> @player.VoicePatch raise @player.VoicePatchError {
-  @player.VoicePatch::build_instrument(
+  @player.VoicePatch::instrument(
     voices=4,
     voice=(b, inst) => {
-      let shimmer = inst.onset_control("shimmer", default=0.2)
-      let hardness = inst.onset_control("hardness", default=0.4)
+      let shimmer = inst.onset("shimmer", default=0.2)
+      let hardness = inst.onset("hardness", default=0.4)
       let freq = b.param(Note, default=440.0, unit=MidiToHz)
       let env = b.adsr(
         gate=b.gate(Gate),
@@ -71,13 +71,13 @@ fn struck_bell_patch() -> @player.VoicePatch raise @player.VoicePatchError {
         release=0.1,
       )
       let sig = b.sine(freq) +
-        b.sine(freq * b.constant(2.0)) * shimmer.signal(b, scale=0.5) +
-        b.sine(freq * b.constant(3.01)) * hardness.signal(b, scale=0.5)
+        b.sine(freq * b.constant(2.0)) * shimmer.signal(scale=0.5) +
+        b.sine(freq * b.constant(3.01)) * hardness.signal(scale=0.5)
       sig.shaped_by(env, level=0.6)
     },
     body=(b, body) => {
-      let damping = body.live_control("damping", default=0.2)
-      b.stereo_input().shaped_by(damping.range(b, low=1.0, high=0.3), level=1.0)
+      let damping = body.live("damping", default=0.2)
+      b.stereo_input().shaped_by(damping.range(low=1.0, high=0.3), level=1.0)
     },
   )
 }
@@ -144,14 +144,14 @@ test "#650 check 2: shared post-voice body live damping + Mini driving same decl
   assert_eq(p_damped.set_control(damping_live, 0.95), Applied)
 
   // First 1024 frames are identical before live tweak.
-  let head_a = @render.capture_with_controls(p_open, 1024, [])
-  let head_b = @render.capture_with_controls(p_damped, 1024, [])
+  let head_a = @render.replay(p_open, 1024, [])
+  let head_b = @render.replay(p_damped, 1024, [])
   assert_eq(audio_max_diff(head_a, head_b), 0.0)
 
   // Now damp mid-tail on p_damped only.
   assert_eq(p_damped.set_control(damping_live, 0.05), Applied)
-  let tail_open = @render.capture_with_controls(p_open, 4096, [])
-  let tail_damped = @render.capture_with_controls(p_damped, 4096, [])
+  let tail_open = @render.replay(p_open, 4096, [])
+  let tail_damped = @render.replay(p_damped, 4096, [])
   assert_true(audio_max_diff(tail_open, tail_damped) > 0.01)
 
   // Mini `.param("damping", ...)` drives the exact same SharedLive control.
@@ -204,10 +204,10 @@ test "#650 check 3: pickup stepped vs smoothed on shared body from same declarat
   .compile(@mini.PlaybackInput::text(score, catalog=smooth_sounds.catalog()))
   .start()
 
-  let audio_step = @render.capture_with_controls(p_step, 1024, [
+  let audio_step = @render.replay(p_step, 1024, [
     { frame: 256, handle: h_step, value: 1.0, },
   ])
-  let audio_smooth = @render.capture_with_controls(p_smooth, 1024, [
+  let audio_smooth = @render.replay(p_smooth, 1024, [
     { frame: 256, handle: h_smooth, value: 1.0, },
   ])
   assert_true(audio_max_diff(audio_step, audio_smooth) > 0.01)
@@ -234,7 +234,7 @@ test "#650 check 4: same-name controls on two instruments without collision" {
   let bell_damping = p.control("bell", "damping")
   assert_eq(p.set_control(plate_damping, 0.9), Applied)
   assert_eq(p.set_control(bell_damping, 0.1), Applied)
-  let out = @render.capture_with_controls(p, 2048, [])
+  let out = @render.replay(p, 2048, [])
   assert_true(audio_peak(out) > 0.05)
 }
 
@@ -327,13 +327,21 @@ test "#650 check 5: compile diagnostics, lookup errors, foreign handles, atomic 
   p_ref.compile(@mini.PlaybackInput::text(score, catalog~)).start()
 
   let batch = @player.InstrumentControlBatch(capacity=4)
-  batch.set(h1_damp, 0.95)
-  batch.set(h1_pick, 9.9) // out of range -> entire batch must be rejected!
+  batch[h1_damp] = 0.95
+  batch[h1_pick] = 9.9 // out of range -> entire batch must be rejected!
   assert_eq(p1.apply_controls(batch), InvalidParamValue)
 
-  let a = @render.capture_with_controls(p1, 1024, [])
-  let b = @render.capture_with_controls(p_ref, 1024, [])
+  let a = @render.replay(p1, 1024, [])
+  let b = @render.replay(p_ref, 1024, [])
   assert_eq(audio_max_diff(a, b), 0.0)
+
+  // 6. Batch subscript assignment upserts duplicate handles in place without consuming capacity.
+  let upsert_batch = @player.InstrumentControlBatch(capacity=1)
+  upsert_batch[h1_damp] = 0.1
+  upsert_batch[h1_damp] = 0.9
+  assert_eq(upsert_batch.length(), 1)
+  assert_true(!upsert_batch.is_overflowed())
+  assert_eq(p1.apply_controls(upsert_batch), Applied)
 }
 
 ///|
@@ -358,7 +366,7 @@ test "#650 check 6: ORBIT 3 exact-frame replay (0, 49, 50, 127, 128) is block-si
       { frame: ev.0, handle, value: ev.2, }
     })
     p.compile(@mini.PlaybackInput::text(score, catalog~)).start()
-    @render.capture_with_controls(p, 512, events[:])
+    @render.replay(p, 512, events[:])
   }
 
   let exact_schedule : Array[(Int32, String, Double)] = [
@@ -417,17 +425,17 @@ test "#650 check 7: stack().param() distributes across different local param ind
     #|  note("G4").s("bell")
     #|).param("hardness", "0.2 0.9")
   p.compile(@mini.PlaybackInput::text(score, catalog~)).start()
-  let out = @render.capture_with_controls(p, 2048, [])
+  let out = @render.replay(p, 2048, [])
   assert_true(audio_peak(out) > 0.05)
 
   // More than 4 onset controls on one instrument works with no artificial 4-slot cap.
-  let many = @player.VoicePatch::build_instrument(voices=2, voice=(b, inst) => {
-    let p0 = inst.onset_control("p0", default=0.5)
-    let p1 = inst.onset_control("p1", default=0.5)
-    let p2 = inst.onset_control("p2", default=0.5)
-    let p3 = inst.onset_control("p3", default=0.5)
-    let p4 = inst.onset_control("p4", default=0.5)
-    let p5 = inst.onset_control("p5", default=0.5)
+  let many = @player.VoicePatch::instrument(voices=2, voice=(b, inst) => {
+    let p0 = inst.onset("p0", default=0.5)
+    let p1 = inst.onset("p1", default=0.5)
+    let p2 = inst.onset("p2", default=0.5)
+    let p3 = inst.onset("p3", default=0.5)
+    let p4 = inst.onset("p4", default=0.5)
+    let p5 = inst.onset("p5", default=0.5)
     let freq = b.param(Note, default=220.0, unit=MidiToHz)
     let env = b.adsr(
       gate=b.gate(Gate),
@@ -436,12 +444,12 @@ test "#650 check 7: stack().param() distributes across different local param ind
       sustain=0.0,
       release=0.05,
     )
-    let mix = p0.signal(b, scale=0.2) +
-      p1.signal(b, scale=0.2) +
-      p2.signal(b, scale=0.2) +
-      p3.signal(b, scale=0.2) +
-      p4.signal(b, scale=0.2) +
-      p5.signal(b, scale=0.2)
+    let mix = p0.signal(scale=0.2) +
+      p1.signal(scale=0.2) +
+      p2.signal(scale=0.2) +
+      p3.signal(scale=0.2) +
+      p4.signal(scale=0.2) +
+      p5.signal(scale=0.2)
     (b.sine(freq) * mix).shaped_by(env, level=0.5)
   })
   assert_eq(many.controls().length(), 6)
@@ -449,10 +457,10 @@ test "#650 check 7: stack().param() distributes across different local param ind
   // Duplicate control name across voice and body fails fast with InvalidControl.
   let dup_failed = try {
     ignore(
-      @player.VoicePatch::build_instrument(
+      @player.VoicePatch::instrument(
         voices=2,
         voice=(b, inst) => {
-          let h = inst.onset_control("hardness", default=0.5)
+          let h = inst.onset("hardness", default=0.5)
           let env = b.adsr(
             gate=b.gate(Gate),
             attack=0.001,
@@ -460,13 +468,13 @@ test "#650 check 7: stack().param() distributes across different local param ind
             sustain=0.0,
             release=0.05,
           )
-          (b.sine(b.param(Note, default=220.0, unit=MidiToHz)) * h.signal(b)).shaped_by(
+          (b.sine(b.param(Note, default=220.0, unit=MidiToHz)) * h.signal()).shaped_by(
             env,
             level=0.5,
           )
         },
         body=(b, body) => {
-          let _ = body.live_control("hardness", default=0.5)
+          let _ = body.live("hardness", default=0.5)
           b.stereo_input()
         },
       ),
@@ -483,11 +491,8 @@ test "#650 check 7: stack().param() distributes across different local param ind
 ///|
 test "#650 check 8: follow_control continuous signal, replace_instrument, UnboundControl, EventOutOfRange" {
   // 1. VoiceFollow continuously modulates a sounding voice via Mini signal.
-  let bowed_patch = @player.VoicePatch::build_instrument(voices=2, voice=(
-    b,
-    inst,
-  ) => {
-    let pressure = inst.follow_control("pressure", default=0.5)
+  let bowed_patch = @player.VoicePatch::instrument(voices=2, voice=(b, inst) => {
+    let pressure = inst.follow("pressure", default=0.5)
     let freq = b.param(Note, default=220.0, unit=MidiToHz)
     let env = b.adsr(
       gate=b.gate(Gate),
@@ -496,10 +501,7 @@ test "#650 check 8: follow_control continuous signal, replace_instrument, Unboun
       sustain=1.0,
       release=0.05,
     )
-    (b.sine(freq) * pressure.range(b, low=0.1, high=1.0)).shaped_by(
-      env,
-      level=0.7,
-    )
+    (b.sine(freq) * pressure.range(low=0.1, high=1.0)).shaped_by(env, level=0.7)
   })
   let bowed_sounds = @sounds.standard().add_instrument("bowed", bowed_patch)
   let bowed_catalog = bowed_sounds.catalog()
@@ -544,16 +546,16 @@ test "#650 check 8: follow_control continuous signal, replace_instrument, Unboun
     ),
   )
   .start()
-  let replaced_audio = @render.capture_with_controls(replaced_player, 2048, [
+  let replaced_audio = @render.replay(replaced_player, 2048, [
     { frame: 512, handle: tri_damping, value: 0.1, },
   ])
   assert_true(audio_peak(replaced_audio) > 0.05)
 
-  // 3. Unbound declared control fails fast in VoicePatch::build_instrument.
+  // 3. Unbound declared control fails fast in VoicePatch::instrument.
   let unbound_voice_failed = try {
     ignore(
-      @player.VoicePatch::build_instrument(voices=2, voice=(b, inst) => {
-        let _ = inst.onset_control("unused", default=0.5)
+      @player.VoicePatch::instrument(voices=2, voice=(b, inst) => {
+        let _ = inst.onset("unused", default=0.5)
         let env = b.adsr(
           gate=b.gate(Gate),
           attack=0.001,
@@ -575,7 +577,7 @@ test "#650 check 8: follow_control continuous signal, replace_instrument, Unboun
 
   let unbound_body_failed = try {
     ignore(
-      @player.VoicePatch::build_instrument(
+      @player.VoicePatch::instrument(
         voices=2,
         voice=(b, _inst) => {
           let env = b.adsr(
@@ -590,7 +592,7 @@ test "#650 check 8: follow_control continuous signal, replace_instrument, Unboun
           .shaped_by(env, level=0.5)
         },
         body=(b, body) => {
-          let _ = body.live_control("orphan", default=0.5)
+          let _ = body.live("orphan", default=0.5)
           b.stereo_input()
         },
       ),
@@ -605,7 +607,7 @@ test "#650 check 8: follow_control continuous signal, replace_instrument, Unboun
   // 4. capture_with_controls rejects events at or beyond the capture window.
   let oor_event_failed = try {
     ignore(
-      @render.capture_with_controls(replaced_player, 256, [
+      @render.replay(replaced_player, 256, [
         { frame: 256, handle: tri_damping, value: 0.5, },
       ]),
     )

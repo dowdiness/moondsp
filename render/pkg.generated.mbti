@@ -20,13 +20,13 @@ pub fn capture(@player.Player, Length) -> Audio raise CaptureError
 
 pub async fn capture_with_blocks(@player.Player, Length, async () -> Unit) -> Audio
 
-pub fn capture_with_controls(@player.Player, Int32, ArrayView[ControlEvent]) -> Audio raise ControlCaptureError
-
 pub fn mini(String, length? : Length, ending? : Ending, sample_rate? : Int32, sounds? : @player.Sounds) -> Audio raise RenderError
 
 pub fn[M : @scheduler.Playable] music(M, length? : Length, ending? : Ending, sample_rate? : Int32, bpm? : Double, sounds? : @player.Sounds) -> Audio raise RenderError
 
 pub fn player(sample_rate? : Int32, block_size? : Int32, sounds? : @player.Sounds) -> @player.Player raise RenderError
+
+pub fn replay(@player.Player, Int32, ArrayView[ControlEvent]) -> Audio raise ReplayError
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -36,18 +36,6 @@ pub suberror CaptureError {
   RejectedNotes(Int32)
 }
 pub fn CaptureError::message(Self) -> String
-
-#non_exhaustive
-#derive(Eq, @debug.Debug)
-pub suberror ControlCaptureError {
-  InvalidFrames(Int32)
-  UnorderedEvent(Int32)
-  EventOutOfRange(Int32, Int32, Int32)
-  ControlRejected(Int32, @graph.ControlStatus)
-  Faulted(@player.FaultReason)
-  RejectedNotes(Int32)
-}
-pub fn ControlCaptureError::message(Self) -> String
 
 pub suberror RecordingError {
   MissingRecording
@@ -73,6 +61,18 @@ pub(all) suberror RenderError {
 }
 pub fn RenderError::message(Self) -> String
 pub impl Show for RenderError
+
+#non_exhaustive
+#derive(Eq, @debug.Debug)
+pub suberror ReplayError {
+  InvalidFrames(Int32)
+  UnorderedEvent(Int32)
+  EventOutOfRange(Int32, Int32, Int32)
+  ControlRejected(Int32, @graph.ControlStatus)
+  Faulted(@player.FaultReason)
+  RejectedNotes(Int32)
+}
+pub fn ReplayError::message(Self) -> String
 
 // Types and methods
 pub struct Audio {

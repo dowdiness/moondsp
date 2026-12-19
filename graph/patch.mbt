@@ -575,6 +575,7 @@ pub fn[K : Eq] Patch::build_stereo(
 ///|
 /// Build a mono `Patch[K]` from a closure that may raise `E`, mapping any
 /// graph `PatchError` into `E` via `map_error`.
+#internal(instrument_controls)
 pub fn[K : Eq, E : Error] Patch::build_with(
   f : (PatchBuilder[K]) -> Signal[K] raise E,
   map_error~ : (PatchError) -> E,
@@ -596,6 +597,7 @@ pub fn[K : Eq, E : Error] Patch::build_with(
 ///|
 /// Build a stereo `Patch[K]` from a closure that may raise `E`, mapping any
 /// graph `PatchError` into `E` via `map_error`.
+#internal(instrument_controls)
 pub fn[K : Eq, E : Error] Patch::build_stereo_with(
   f : (PatchBuilder[K]) -> StereoSignal[K] raise E,
   map_error~ : (PatchError) -> E,
@@ -766,13 +768,13 @@ pub fn[K] PatchBuilder::noise(
 }
 
 ///|
-/// External mono audio input fed via `PatchRuntime::process_with_input`.
+/// External mono audio input fed via `PatchRuntime::feed`.
 pub fn[K] PatchBuilder::input(self : PatchBuilder[K]) -> Signal[K] {
   self.add_node(ExternalInput(Mono))
 }
 
 ///|
-/// External stereo audio input fed via `PatchRuntime::process_with_input`.
+/// External stereo audio input fed via `PatchRuntime::feed`.
 pub fn[K] PatchBuilder::stereo_input(self : PatchBuilder[K]) -> StereoSignal[K] {
   let id = self.add_node(ExternalInput(Stereo)).id
   { builder: self, id, }

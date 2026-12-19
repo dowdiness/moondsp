@@ -155,7 +155,7 @@ pub struct ControlTableBuilder {
 }
 
 ///|
-pub fn ControlTableBuilder::new() -> ControlTableBuilder {
+pub fn ControlTableBuilder::ControlTableBuilder() -> ControlTableBuilder {
   { next_onset: 0, next_follow: 0, specs: [], }
 }
 

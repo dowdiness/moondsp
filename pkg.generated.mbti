@@ -105,8 +105,6 @@ pub using @engine {type MountedPatch}
 
 pub using @dsp {type MutStereoView}
 
-pub using @control {type Nesting}
-
 pub using @vocab {type NodeKind}
 
 pub using @vocab {type NodeParam}

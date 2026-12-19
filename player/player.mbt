@@ -828,11 +828,23 @@ pub fn InstrumentControlBatch::clear(self : InstrumentControlBatch) -> Unit {
 }
 
 ///|
+/// Stage a control update in this batch. Re-assigning a handle that is already
+/// present updates its value in place without consuming another capacity slot.
+#alias("_[_]=_")
 pub fn InstrumentControlBatch::set(
   self : InstrumentControlBatch,
   handle : InstrumentControlHandle,
   value : Double,
 ) -> Unit {
+  for i in 0..<self.handles.length() {
+    let existing = self.handles[i]
+    if physical_equal(existing.owner, handle.owner) &&
+      existing.pool_index == handle.pool_index &&
+      existing.spec.key() == handle.spec.key() {
+      self.values[i] = value
+      return
+    }
+  }
   if self.handles.length() >= self.capacity {
     self.overflowed = true
     return

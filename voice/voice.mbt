@@ -979,12 +979,14 @@ pub fn[K] VoicePool::check_body(
 
 ///|
 /// Every control key bound on this pool's voice patch or mixer strip.
+#internal(scheduler)
 pub fn[K] VoicePool::bound_keys(self : VoicePool[K]) -> ReadOnlyArray[K] {
   self.pool_keys
 }
 
 ///|
 /// Every control key bound on this pool's shared post-voice body (empty if none).
+#internal(scheduler)
 pub fn[K] VoicePool::body_keys(self : VoicePool[K]) -> ReadOnlyArray[K] {
   self.body_keys
 }
@@ -1907,9 +1909,7 @@ pub fn[K] VoicePool::process(
       self.body_left.set(i, out_l[i])
       self.body_right.set(i, out_r[i])
     }
-    ignore(
-      body.process_with_buffers(self.body_left, self.body_right, sample_count),
-    )
+    ignore(body.feed_buffers(self.body_left, self.body_right, sample_count))
     sanitized += body.last_sanitized_count()
     let body_out = body.output()
     let bl = body_out.left()

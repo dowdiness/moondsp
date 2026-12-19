@@ -208,7 +208,8 @@ pub fn[K] PatchRuntime::process(self : PatchRuntime[K]) -> Unit {
 ///|
 /// Feed `frames` samples from `left` and `right` buffers and render `frames`.
 /// Allocates nothing (avoids view construction on WasmGC hot paths).
-pub fn[K] PatchRuntime::process_with_buffers(
+#internal(voice_body)
+pub fn[K] PatchRuntime::feed_buffers(
   self : PatchRuntime[K],
   left : @dsp.AudioBuffer,
   right : @dsp.AudioBuffer,
@@ -226,7 +227,7 @@ pub fn[K] PatchRuntime::process_with_buffers(
 }
 
 ///|
-pub fn[K] PatchRuntime::process_with_input(
+pub fn[K] PatchRuntime::feed(
   self : PatchRuntime[K],
   input : @dsp.StereoView,
 ) -> Bool {

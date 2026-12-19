@@ -113,10 +113,10 @@ pub(all) struct ControlEvent {
 }
 
 ///|
-/// Why `capture_with_controls` failed.
+/// Why `replay` failed.
 #non_exhaustive
 #derive(Eq, Debug)
-pub suberror ControlCaptureError {
+pub suberror ReplayError {
   /// `frames` must be strictly positive.
   InvalidFrames(Int32)
   /// Control event at index `i` has a negative frame offset or precedes the
@@ -133,7 +133,7 @@ pub suberror ControlCaptureError {
 }
 
 ///|
-pub fn ControlCaptureError::message(self : ControlCaptureError) -> String {
+pub fn ReplayError::message(self : ReplayError) -> String {
   match self {
     InvalidFrames(frames) => "capture length must be positive, got \{frames}"
     UnorderedEvent(index) =>
@@ -151,11 +151,11 @@ pub fn ControlCaptureError::message(self : ControlCaptureError) -> String {
 /// Capture `frames` of stereo audio from `player`, applying each `ControlEvent`
 /// at its exact frame offset via block splitting so the rendered PCM is
 /// invariant to `player.block_size()`.
-pub fn capture_with_controls(
+pub fn replay(
   player : @player.Player,
   frames : Int32,
   events : ArrayView[ControlEvent],
-) -> Audio raise ControlCaptureError {
+) -> Audio raise ReplayError {
   guard frames > 0 else { raise InvalidFrames(frames) }
   let mut prev_frame = 0
   for i in 0..<events.length() {

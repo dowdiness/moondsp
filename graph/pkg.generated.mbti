@@ -222,6 +222,8 @@ pub fn[K] PatchRuntime::channels(Self[K]) -> @vocab.Channels
 pub fn[K] PatchRuntime::check(Self[K], ControlBatch[K]) -> ControlStatus
 pub fn[K] PatchRuntime::check_handle(Self[K], ParamHandle[K], Double, entry? : Int32) -> ControlStatus
 pub fn[K : Eq] PatchRuntime::control(Self[K], K) -> ParamHandle[K]?
+pub fn[K] PatchRuntime::feed(Self[K], @dsp.StereoView) -> Bool
+pub fn[K] PatchRuntime::feed_buffers(Self[K], @dsp.AudioBuffer, @dsp.AudioBuffer, Int32) -> Bool
 pub fn[K : Eq] PatchRuntime::gate_control(Self[K], K) -> GateHandle[K]?
 pub fn[K] PatchRuntime::has_feedback_edges(Self[K]) -> Bool
 pub fn[K] PatchRuntime::has_finished(Self[K]) -> Bool
@@ -232,8 +234,6 @@ pub fn[K] PatchRuntime::mark_samples(Self[K]) -> Unit
 pub fn[K] PatchRuntime::output(Self[K]) -> @dsp.StereoView
 pub fn[K] PatchRuntime::process(Self[K]) -> Unit
 pub fn[K] PatchRuntime::process_frames(Self[K], Int32) -> Bool
-pub fn[K] PatchRuntime::process_with_buffers(Self[K], @dsp.AudioBuffer, @dsp.AudioBuffer, Int32) -> Bool
-pub fn[K] PatchRuntime::process_with_input(Self[K], @dsp.StereoView) -> Bool
 pub fn[K : Eq] PatchRuntime::rebind(Self[K], Patch[K]) -> Self[K]
 pub fn[K] PatchRuntime::refused_entry(Self[K]) -> Int32?
 pub fn[K] PatchRuntime::rendered_channels(Self[K]) -> @vocab.Channels

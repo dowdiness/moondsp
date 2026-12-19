@@ -89,9 +89,9 @@ pub fn ControlSpec::to_repr(Self) -> @debug.Repr
 pub struct ControlTableBuilder {
   // private fields
 }
+pub fn ControlTableBuilder::ControlTableBuilder() -> Self
 pub fn ControlTableBuilder::add(Self, String, ownership~ : ControlOwnership, min? : Double, max? : Double, default? : Double) -> @control.Control raise ControlSpecError
 pub fn ControlTableBuilder::finish(Self) -> ReadOnlyArray[ControlSpec]
-pub fn ControlTableBuilder::new() -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Drum {
