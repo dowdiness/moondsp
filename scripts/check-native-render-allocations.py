@@ -69,12 +69,12 @@ TYPES = (
     # The voice the #458 measurements time; its constructor allocates.
     ("10hit__voice", "8HitVoice", ("8HitVoice8HitVoice",)),
     # Zero-allocation Euclidean rhythm and deterministic random leaves (#667).
-    # EuclidMask's error-raising constructor only allocates on its raise EuclidError
+    # Rhythm's error-raising constructor only allocates on its raise RhythmError
     # branches (happy path returns #valtype by value on the stack).
     (
-        "6euclid",
-        "10EuclidMask",
-        ("10EuclidMask10EuclidMask", "10EuclidMask18EuclidMask_2einner"),
+        "6rhythm",
+        "6Rhythm",
+        ("6Rhythm6euclid", "6Rhythm14euclid_2einner"),
     ),
     ("6random", "12RandomStream", ()),
 )
@@ -272,7 +272,7 @@ def main():
           f"{len(roots)} Sequencer, Track, Playhead, Cue, Clip, LoopView, StepView, "
           "Steps, Clock, play_edits, "
           "BandLimitedOscillator, FractionalDelayLine, Adsr, Biquad, Oscillator, PhaseStep, "
-          "StepSmoother, Ramp, HitVoice, EuclidMask and RandomStream functions")
+          "StepSmoother, Ramp, HitVoice, Rhythm and RandomStream functions")
 
 
 def audit(functions, aliases, roots, allowed, label):

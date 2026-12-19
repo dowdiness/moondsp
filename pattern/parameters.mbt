@@ -58,35 +58,43 @@ pub fn TimeScale::inverse(self : TimeScale) -> TimeScale {
 pub(all) suberror InvalidEuclidRhythm {
   NonPositivePulses(Int32)
   NonPositiveSteps(Int32)
+  StepsExceedLimit(Int32)
 }
 
 ///|
 /// A Euclidean rhythm that sounds: `pulses` of `steps` play, spread by
 /// Bjorklund's algorithm and rotated left by `rotation`, with
-/// 1 ≤ pulses ≤ steps and 0 ≤ rotation < steps.
+/// 1 ≤ pulses ≤ steps ≤ `@rhythm.MAX_STEPS` and 0 ≤ rotation < steps.
 #valtype
 #derive(Eq, Debug)
 pub struct EuclidRhythm {
   priv pulses : Int32
   priv steps : Int32
   priv rotation : Int32
+  priv mask : @rhythm.Rhythm
 }
 
 ///|
 /// The rhythm `(pulses, steps, rotation)` writes. More pulses than steps
 /// play every step, and any rotation wraps around the steps. Raises
-/// `InvalidEuclidRhythm` when no pulse or no step is written, so nothing would
-/// sound.
+/// `InvalidEuclidRhythm` when no pulse or no step is written, or when `steps`
+/// exceeds `@rhythm.MAX_STEPS`.
 pub fn EuclidRhythm::EuclidRhythm(
   pulses~ : Int32,
   steps~ : Int32,
   rotation~ : Int32 = 0,
 ) -> EuclidRhythm raise InvalidEuclidRhythm {
   guard pulses > 0 else { raise NonPositivePulses(pulses) }
-  guard steps > 0 else { raise NonPositiveSteps(steps) }
+  let mask = @rhythm.Rhythm::euclid(pulses~, steps~, rotation~) catch {
+    NonPositiveSteps(n) => raise NonPositiveSteps(n)
+    StepsExceedLimit(n) => raise StepsExceedLimit(n)
+    NegativePulses(k) => raise NonPositivePulses(k)
+    MismatchedLength(_, _) =>
+      abort("unreachable: euclid never mismatches length")
+  }
   let r = rotation % steps
   let norm = if r < 0 { r + steps } else { r }
-  { pulses: pulses.min(steps), steps, rotation: norm, }
+  { pulses: mask.pulses(), steps, rotation: norm, mask, }
 }
 
 ///|
@@ -105,17 +113,15 @@ pub fn EuclidRhythm::rotation(self : EuclidRhythm) -> Int32 {
 }
 
 ///|
+/// The underlying 128-bit rhythmic mask for O(1) hit queries.
+pub fn EuclidRhythm::mask(self : EuclidRhythm) -> @rhythm.Rhythm {
+  self.mask
+}
+
+///|
 /// Whether each step plays, in order after rotation. Returns a fresh array.
 pub fn EuclidRhythm::onsets(self : EuclidRhythm) -> Array[Bool] {
-  let spread = bjorklund(self.pulses, self.steps)
-  Array::makei(self.steps, i => {
-    let idx = if i >= self.steps - self.rotation {
-      i - (self.steps - self.rotation)
-    } else {
-      i + self.rotation
-    }
-    spread[idx]
-  })
+  self.mask.onsets()
 }
 
 ///|

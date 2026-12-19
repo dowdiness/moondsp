@@ -511,7 +511,7 @@ test "filter_map: preserves event timing (whole and part spans unchanged)" {
 
 ///|
 test "EuclidRhythm normalizes rotation without Int32 overflow" {
-  let max_steps = 2147483647
+  let max_steps = 128
   let min_rot = -2147483648
   let r1 = @pattern.EuclidRhythm(pulses=1, steps=max_steps, rotation=1)
   assert_eq(r1.pulses(), 1)
@@ -519,10 +519,14 @@ test "EuclidRhythm normalizes rotation without Int32 overflow" {
   assert_eq(r1.rotation(), 1)
   let r2 = @pattern.EuclidRhythm(pulses=1, steps=max_steps, rotation=-1)
   assert_eq(r2.rotation(), max_steps - 1)
-  let r3 = @pattern.EuclidRhythm(pulses=1, steps=max_steps, rotation=min_rot)
-  assert_eq(r3.rotation(), max_steps - 1)
+  let r3 = @pattern.EuclidRhythm(pulses=1, steps=127, rotation=min_rot)
+  assert_eq(r3.rotation(), 119)
   let r4 = @pattern.EuclidRhythm(pulses=1, steps=1, rotation=min_rot)
   assert_eq(r4.rotation(), 0)
+  assert_true(
+    (Ok(@pattern.EuclidRhythm(pulses=1, steps=129)) catch { e => Err(e) })
+    is Err(StepsExceedLimit(129)),
+  )
   // Negative rotation wraps identically to positive equivalent in onsets()
   let pa = @pattern.Pat::pure(1).euclid(rhythm(3, 8, rotation=-1))
   let pb = @pattern.Pat::pure(1).euclid(rhythm(3, 8, rotation=7))

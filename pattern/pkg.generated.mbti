@@ -8,6 +8,7 @@ import {
   "dowdiness/moondsp/harmony",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/pitch",
+  "dowdiness/moondsp/rhythm",
   "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
 }
@@ -72,6 +73,7 @@ pub impl Show for InvalidControl
 pub(all) suberror InvalidEuclidRhythm {
   NonPositivePulses(Int32)
   NonPositiveSteps(Int32)
+  StepsExceedLimit(Int32)
 }
 
 #derive(Eq, @debug.Debug)
@@ -184,6 +186,7 @@ pub struct EuclidRhythm {
   // private fields
 }
 pub fn EuclidRhythm::EuclidRhythm(pulses~ : Int32, steps~ : Int32, rotation? : Int32) -> Self raise InvalidEuclidRhythm
+pub fn EuclidRhythm::mask(Self) -> @rhythm.Rhythm
 pub fn EuclidRhythm::onsets(Self) -> Array[Bool]
 pub fn EuclidRhythm::pulses(Self) -> Int32
 pub fn EuclidRhythm::rotation(Self) -> Int32

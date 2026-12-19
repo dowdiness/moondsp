@@ -2,7 +2,7 @@
 import {
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/dsp",
-  "dowdiness/moondsp/euclid",
+  "dowdiness/moondsp/rhythm",
   "dowdiness/moondsp/pitch",
   "dowdiness/moondsp/random",
   "dowdiness/moondsp/examples/step_hits",
