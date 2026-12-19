@@ -28,16 +28,19 @@ warnings=-1-9
 frames=262144
 case "$mode" in
   stages) paths="$here/paths.txt" ;;
-  meters|detectors)
+  meters|detectors|stereo)
     paths="$here/$mode.txt"
     cp dsp/control_meter_test.mbt "$work/probe/control.mbt"
     if [[ $mode == detectors ]]; then
       stimulus=impulse_train
       cp dsp/attack_detector_test.mbt "$work/probe/detector.mbt"
       cp "$here/detectors.mbt.in" "$work/probe/train.mbt"
+    elif [[ $mode == stereo ]]; then
+      cp dsp/return_meter_test.mbt "$work/probe/meter.mbt"
+      cp "$here/stereo.mbt.in" "$work/probe/trial.mbt"
     fi
     ;;
-  duet|attack|music)
+  duet|attack|music|return)
     frames=576000
     paths="$here/$mode.txt"
     # Each standalone release probe constructs a single route.
@@ -51,17 +54,25 @@ case "$mode" in
     else
       if [[ $mode == music ]]; then frames=768000; fi
       template="$here/attack.mbt.in"
+      if [[ $mode == return ]]; then
+        frames=96000
+        template="$here/return.mbt.in"
+        for name in return_meter return_clock return_instrument return_scores; do
+          cp "dsp/${name}_test.mbt" "$work/probe/$name.mbt"
+        done
+      fi
       parameter=INSTRUMENT
       for name in duet_voices attack_detector attack_feedback attack_scores; do
         cp "dsp/${name}_test.mbt" "$work/probe/$name.mbt"
       done
     fi
     ;;
-  *) echo "expected stages, meters, detectors, duet, attack or music" >&2; exit 2 ;;
+  *) echo "expected stages, meters, detectors, stereo, duet, attack, music or return" >&2; exit 2 ;;
 esac
 sed '/^int main(/,$d' scripts/bench-stereo/native.c > "$work/bench.h"
 ccflags=(-O3 -ffp-contract=off -fwrapv -fno-strict-aliasing -I"$home/include" -I"$work")
 ccflags+=(-DBENCH_FRAMES="$frames")
+if [[ $mode == return ]]; then ccflags+=(-DOUTPUT_CHANNELS=2); fi
 {
   git rev-parse HEAD
   uname -srm
@@ -85,7 +96,7 @@ while IFS='|' read -r key type value; do
   {
     NEW_MOON_MOD=0 MOONBIT_NEW_NATIVE=0 moon -C "$work" build --release --warn-list="$warnings" --deny-warn --target native probe
     NEW_MOON_MOD=0 moon -C "$work" build --release --warn-list="$warnings" --deny-warn --target wasm-gc probe
-    if [[ $mode == detectors || $mode == attack || $mode == music ]]; then
+    if [[ $mode =~ ^(detectors|stereo|attack|music|return)$ ]]; then
       NEW_MOON_MOD=0 moon -C "$work" build --release --warn-list="$warnings" --deny-warn --target js probe
       cp "$work/_build/js/release/build/probe/probe.js" "$d/probe.mjs"
     fi
@@ -104,6 +115,9 @@ while IFS='|' read -r key type value; do
   } > "$d/build.log" 2>&1
   trap - ERR
 done < "$paths"
+if [[ $mode == return || $mode == stereo ]]; then
+  node --experimental-wasm-custom-descriptors "$here/prepare.mjs" "$out" "$paths"
+fi
 # A separate VM per batch. Reuse exactly the same release artifacts.
 for batch in 1 2 3 4; do
   node --experimental-wasm-custom-descriptors "$here/run.mjs" "$out" "$batch" "$mode" "$frames" "$paths"

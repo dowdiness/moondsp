@@ -6,10 +6,12 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { Session } from 'node:inspector/promises';
 import { pathToFileURL } from 'node:url';
 
-const [probe, reference, flag] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const stereo = args.includes('--stereo');
+const [probe, reference, flag] = args.filter(arg => arg !== '--stereo');
 const url = pathToFileURL(realpathSync(probe)).href;
 const expected = readFileSync(reference);
-const frames = expected.length / 4;
+const frames = expected.length / (stereo ? 8 : 4);
 assert.ok(frames > 0 && frames % 128 === 0);
 const sample = flag === '--sample';
 const wasm = probe.endsWith('.wasm');
@@ -56,9 +58,9 @@ async function profile(label, action) {
 }
 
 function compare() {
-  for (let i = 0; i < frames; i++) {
+  for (let i = 0; i < expected.length / 4; i++) {
     if ((m.sample_bits(i) >>> 0) !== expected.readUInt32LE(4 * i)) {
-      throw Error('probe differs at frame ' + i);
+      throw Error('probe differs at channel ' + Math.floor(i / frames) + ', frame ' + i % frames);
     }
   }
 }

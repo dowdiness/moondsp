@@ -1,6 +1,11 @@
 // Reuse the bench-stereo glibc counters and monotonic clock.
 #include "bench.h"
 #include <stdint.h>
+#include <string.h>
+
+#ifndef OUTPUT_CHANNELS
+#define OUTPUT_CHANNELS 1
+#endif
 
 int32_t construct(void);
 int32_t restart(void);
@@ -11,6 +16,13 @@ uint32_t sample_bits(int);
 enum { frames = BENCH_FRAMES };
 
 int main(int argc, char **argv) {
+  if (argc == 2 && strcmp(argv[1], "--construct") == 0) {
+    moonbit_init();
+    double start = us();
+    construct();
+    printf("%.6f\n", us() - start);
+    return 0;
+  }
   if (argc != 5) return 1;
   const int size = atoi(argv[1]);
   if (size != 1 && size != 64 && size != 128 && size != 256) return 1;
@@ -63,7 +75,7 @@ int main(int argc, char **argv) {
   }
   FILE *out = fopen(argv[4], "wb");
   if (!out) return 3;
-  for (int i = 0; i < frames; i++) {
+  for (int i = 0; i < frames * OUTPUT_CHANNELS; i++) {
     uint32_t bits = sample_bits(i);
     if (fwrite(&bits, sizeof(bits), 1, out) != 1) return 3;
   }

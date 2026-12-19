@@ -1,0 +1,6 @@
+free-direct|Return64(reply_pattern(), ReturnPlan())|None
+free-record|Return64(reply_pattern(), ReturnPlan())|Some(ReturnLog(output.length()))
+joinery-direct|Return64(joinery_score(), joinery_return())|None
+joinery-record|Return64(joinery_score(), joinery_return())|Some(ReturnLog(output.length()))
+cistern-direct|Return64(cistern_score(), cistern_return())|None
+cistern-record|Return64(cistern_score(), cistern_return())|Some(ReturnLog(output.length()))

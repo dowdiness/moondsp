@@ -6,13 +6,17 @@ import { pathToFileURL } from 'node:url';
 const dir = process.argv[2];
 const batch = Number(process.argv[3]);
 assert.ok([1, 2, 3, 4].includes(batch));
-const detectors = process.argv[4] === 'detectors';
-const meters = process.argv[4] === 'meters' || detectors;
-const duet = ['duet', 'attack', 'music'].includes(process.argv[4]);
+const mode = process.argv[4];
+const stereo = mode === 'stereo';
+const detectors = mode === 'detectors';
+const meters = mode === 'meters' || detectors || stereo;
+const duet = ['duet', 'attack', 'music', 'return'].includes(mode);
 const targets = ['native', 'wasm-gc'];
-if (detectors || ['attack', 'music'].includes(process.argv[4])) targets.push('js');
+if (stereo || detectors || ['attack', 'music', 'return'].includes(mode)) targets.push('js');
 const frames = Number(process.argv[5]), warm = 5, runs = 5;
+const samples = mode === 'return' ? 2 * frames : frames;
 const forms = duet ? ['direct', 'record']
+  : stereo ? ['direct', 'inverted']
   : detectors ? ['direct', 'level']
   : meters ? ['direct', 'generic'] : ['direct', 'generic', 'function', 'wrapped'];
 const paths = readFileSync(process.argv[6], 'utf8').split('\n')
@@ -66,8 +70,8 @@ function timeNode(m, size) {
     if (times.length < blocks) m.play(times.length * size, frames, size);
     assert.equal(m.fingerprint() >>> 0, hash);
   }
-  const bits = new Uint32Array(frames);
-  for (let i = 0; i < frames; i++) bits[i] = m.sample_bits(i);
+  const bits = new Uint32Array(samples);
+  for (let i = 0; i < samples; i++) bits[i] = m.sample_bits(i);
   return {hash, sweeps, times: Array.from(times), trace: Buffer.from(bits.buffer)};
 }
 
@@ -86,12 +90,15 @@ async function measure(target, path, size) {
 
 function compare(a, b, tag) {
   if (a.equals(b)) return;
+  assert.equal(b.length, a.length, tag + ' byte length');
   let first = -1, peak = 0;
   for (let i = 0; i < a.length; i += 4) {
-    if (a.readUInt32LE(i) !== b.readUInt32LE(i) && first < 0) first = i;
+    if (a.readUInt32LE(i) !== b.readUInt32LE(i) &&
+        (first < 0 || i % (4 * frames) < first % (4 * frames))) first = i;
     peak = Math.max(peak, Math.abs(a.readFloatLE(i) - b.readFloatLE(i)));
   }
-  throw Error(`${tag} frame ${first / 4} expected ${a.readFloatLE(first)}, got ${b.readFloatLE(first)}, max abs ${peak}`);
+  const channel = mode === 'return' ? (first / 4 < frames ? ' left' : ' right') : '';
+  throw Error(`${tag}${channel} frame ${(first / 4) % frames} expected ${a.readFloatLE(first)}, got ${b.readFloatLE(first)}, max abs ${peak}`);
 }
 
 // The first completed control tick containing each impulse is known by
@@ -138,13 +145,17 @@ for (const size of sizes) {
           const {hash, sweeps, times, trace} = await measure(target, path, size);
           assert.equal(times.length, observations(size));
           assert.equal(sweeps.length, runs);
-          assert.equal(trace.length, frames * 4);
+          assert.equal(trace.length, samples * 4);
           if (batch === 1 && round === 0 && size === 128 && cell.form === 'direct') {
             if (detectors) compare(impulseResponse(Number(workload)), trace, target + ' ' + workload);
             writeFileSync(base, trace);
           }
           compare(readFileSync(base), trace, `${target} ${workload} ${size} ${cell.form} ${round}`);
           if (target === 'js' && cell.hash === null) cell.hash = hash;
+          if (stereo || mode === 'return') {
+            compare(readFileSync(`${dir}/${workload}-native.bin`), trace, `${target} vs native ${workload}`);
+            assert.equal(hash, cells[0].hash, 'form fingerprint');
+          }
           assert.equal(hash, cell.hash, path + ' render hash');
           appendFileSync(log, JSON.stringify({...cell, batch, round, sweeps, times}) + '\n');
         }
