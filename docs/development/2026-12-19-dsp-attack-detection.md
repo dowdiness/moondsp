@@ -40,7 +40,7 @@ does not rearm a high input. Reset restarts both meter and detector.
 | Five-ms rise | 1 | .003 | .015 | 50 |
 | Relative rise | 1.5 | .003 | .006 | 50 |
 
-The last rule requires an increase greater than half the old level plus
+The relative rule requires an increase greater than half the old level plus
 .006. The five readings describe the transient. No extra history tap
 delays the decision.
 
@@ -75,6 +75,25 @@ inside its gap. Doubling the noise produced a startup false positive
 at frame 88 (44.1 kHz) or 95 (48 kHz). Use relative rise for tracking
 these dry voices. Keep the absolute floor and the musical choice to
 ignore weak strokes adjustable.
+
+### Does the lower threshold explain the gain result?
+
+Cross both five-ms weights with both high thresholds, keeping low = .003
+and the gap = 50 ms. The two additional controls bring the export to
+720 trials (30 inputs × 6 settings × 4 gains).
+
+| Setting | Weight | High | Quiet B at ×.25, out of 220 | Extra A at ×1 | Synthetic at ×1, out of 79 |
+|---|---:|---:|---:|---:|---:|
+| rise | 1 | .015 | 178 | 17 | 69 |
+| rise-low | 1 | .006 | 220 | 88 | 71 |
+| relative-high | 1.5 | .015 | 178 | 0 | 65 |
+| relative | 1.5 | .006 | 220 | 0 | 68 |
+
+The lower threshold recovers the same 42 soft bells with either weight.
+The extra history weight suppresses the repeated bass triggers at both
+thresholds. It also makes it harder to hear fresh attacks through ringing
+tails. The simple low threshold finds three more synthetic attacks at
+each rate, and produces two extra bell pulses at double gain.
 
 ## How well can a neighbour follow the spacing?
 

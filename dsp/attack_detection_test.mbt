@@ -5,6 +5,9 @@ fn attack_rules() -> Array[(String, AttackRule)] {
     ("fast", AttackRule(past=0, low=0.038, high=0.043, gap_ms=80)),
     ("rise", AttackRule(past=1, low=0.003, high=0.015, gap_ms=50)),
     ("relative", relative_rise()),
+    // Cross the same two high thresholds with both five-tick history weights.
+    ("rise-low", AttackRule(past=1, low=0.003, high=0.006, gap_ms=50)),
+    ("relative-high", AttackRule(past=1.5, low=0.003, high=0.015, gap_ms=50)),
   ]
 }
 
@@ -319,6 +322,18 @@ fn groove_inputs(club : Bool, edit : Bool) -> Array[AttackStimulus] {
 }
 
 ///|
+/// The 48 kHz groove fixtures have at least 25 ms between strikes.
+fn check_groove_attacks(s : AttackStimulus, t : AttackReadings) -> Unit raise {
+  let frames = t.frames()
+  assert_eq(frames.length(), s.hits.length())
+  for i, n in frames {
+    guard n >= s.hits[i] && n - s.hits[i] <= 1200 else {
+      fail("\{s.name} strike \{i} at \{s.hits[i]}, detected at \{n}")
+    }
+  }
+}
+
+///|
 test "Night and Ripple expose level sensitivity, including quiet metal replies" {
   let rules = attack_rules()
   let mut strikes = 0
@@ -334,14 +349,10 @@ test "Night and Ripple expose level sensitivity, including quiet metal replies" 
       }
       issue += count(0, 1.0F)
       fast += count(1, 0.5F)
-      assert_eq(count(1, 1.0F), s.hits.length())
+      check_groove_attacks(s, detect_attacks(48000, s.audio, rules[1].1, [128]))
       for gain in [0.25F, 0.5F, 1.0F, 2.0F] {
         let t = detect_attacks(48000, s.audio, relative_rise(), [480], gain~)
-        let frames = t.frames()
-        assert_eq(frames.length(), s.hits.length())
-        for i, n in frames {
-          assert_true(n >= s.hits[i] && n - s.hits[i] < 1200)
-        }
+        check_groove_attacks(s, t)
       }
     }
   }
@@ -378,6 +389,36 @@ test "reset the dry meter between reads and forget the previous gap and tail" {
         assert_eq(d.interval_ms, fresh.interval_ms)
         assert_eq(d.levels, fresh.levels)
       }
+    }
+  }
+}
+
+///|
+/// Separate the effect of the threshold on quiet metal from the effect of
+/// the history weight on the bass tail. Both trials use the same score.
+test "lowering the rise threshold alone keeps soft bells but retriggers the bass" {
+  let signals = groove_inputs(true, false)
+  let bass = signals[0]
+  let metal = signals[1]
+  for (name, rule) in attack_rules() {
+    let (clean_bass, all_bells) = match name {
+      "rise" => (false, false)
+      "rise-low" => (false, true)
+      "relative" => (true, true)
+      "relative-high" => (true, false)
+      _ => continue
+    }
+    let a = detect_attacks(48000, bass.audio, rule, [128])
+    let b = detect_attacks(48000, metal.audio, rule, [128], gain=0.25)
+    if clean_bass {
+      check_groove_attacks(bass, a)
+    } else {
+      assert_true(a.frames().length() > bass.hits.length())
+    }
+    if all_bells {
+      check_groove_attacks(metal, b)
+    } else {
+      assert_true(b.frames().length() < metal.hits.length())
     }
   }
 }

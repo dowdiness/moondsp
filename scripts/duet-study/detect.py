@@ -120,7 +120,7 @@ def main():
             events, gaps = groups[group, fs, rule, gain]
             events.extend(rows)
             gaps.extend(errors)
-    if len(scores) != (11 * 2 + 8) * 4 * 4:
+    if len(scores) != (11 * 2 + 8) * 6 * 4:
         raise ValueError(f"incomplete matrix: {len(scores)}")
     keys = "input fs detector gain past low high gap_ms"
     columns = "hits matched missed false_positives mean_ms p95_ms worst_ms"
