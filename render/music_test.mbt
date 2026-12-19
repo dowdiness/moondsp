@@ -1062,3 +1062,13 @@ test "a short take need not reach the end of an exceptionally long arrangement" 
     _ => fail("the whole song would not fit in a recording")
   }
 }
+
+///|
+test "simultaneous chord exceeding voice limit is invariant to export length" {
+  let chord = @mini.parse(
+    "stack(note(\"C3\"),note(\"D3\"),note(\"E3\"),note(\"F3\"),note(\"G3\"),note(\"A3\"),note(\"B3\"),note(\"C4\"),note(\"D4\"),note(\"E4\"),note(\"F4\"),note(\"G4\"),note(\"A4\")).s(\"pluck\")",
+  )
+  let short_take = @render.music(chord, length=Frames(64L))
+  let long_take = @render.music(chord, length=Frames(256L))
+  assert_eq(short_take.samples(), long_take.samples()[:128].to_owned())
+}

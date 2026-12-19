@@ -631,7 +631,9 @@ fn OfflineRenderer::is_finished(self : OfflineRenderer) -> Bool {
 
 ///|
 fn sort_offline_events(events : Array[OfflineEvent]) -> Unit {
-  events.sort_by((a, b) => {
+  events
+  .mut_view()
+  .stable_sort_by((a, b) => {
     match (a.event.whole, b.event.whole) {
       (Some(wa), Some(wb)) => wa.begin.compare(wb.begin)
       (None, Some(_)) => 1
@@ -820,11 +822,27 @@ fn OfflineRenderer::start_note(
   if self.mix.is_trigger(note.instrument) {
     self.mix.duck_envelope.trigger()
   }
-  self.active_notes.push({
-    instrument: note.instrument,
-    handle,
-    release: note.release,
-  })
+  let slot = handle.slot()
+  let mut replaced = false
+  for i in 0..<self.active_notes.length() {
+    let existing = self.active_notes[i]
+    if existing.instrument == note.instrument && existing.handle.slot() == slot {
+      self.active_notes[i] = {
+        instrument: note.instrument,
+        handle,
+        release: note.release,
+      }
+      replaced = true
+      break
+    }
+  }
+  if !replaced {
+    self.active_notes.push({
+      instrument: note.instrument,
+      handle,
+      release: note.release,
+    })
+  }
   self.following[note.instrument][handle.slot()] = if signals.traces.is_empty() {
     None
   } else {

@@ -121,3 +121,80 @@ test "OfflineRenderer tempo retiming and reset" {
   assert_eq(renderer.active_note_count(), 0)
   assert_eq(renderer.rejected_note_count(), 0)
 }
+
+///|
+test "OfflineRenderer preserves simultaneous onset order across block sizes" {
+  fn render_chord(read_size : Int32) -> (Array[Float], Array[Float]) raise {
+    let ctx = try! @moondsp.DspContext(
+      sample_rate=try! @moondsp.SampleRate(48000),
+      block_size=128,
+    )
+    let pools = @scheduler.VoicePools()
+    let id = pools.add(offline_test_pool(ctx, max_voices=2))
+    let renderer = try! @scheduler.OfflineRenderer(
+      tempo=try! @transport.Tempo(120.0),
+      ctx~,
+      pools~,
+      route=_ => id,
+    )
+    let chord = @score.stack([
+      @score.note(48),
+      @score.note(55),
+      @score.note(60),
+      @score.note(64),
+      @score.note(67),
+      @score.note(72),
+    ])
+    renderer.play(chord)
+    let block = ctx.make_stereo_buffer()
+    let left : Array[Float] = []
+    let right : Array[Float] = []
+    let mut rendered = 0
+    while rendered < 128 {
+      let n = read_size.min(128 - rendered)
+      assert_true(renderer.render(output=block.mut_view(end=n)) is Completed)
+      for i in 0..<n {
+        left.push(block.left().get(i))
+        right.push(block.right().get(i))
+      }
+      rendered += n
+    }
+    (left, right)
+  }
+
+  let (l128, r128) = render_chord(128)
+  let (l64, r64) = render_chord(64)
+  assert_eq(l64, l128)
+  assert_eq(r64, r128)
+}
+
+///|
+test "OfflineRenderer voice stealing overwrites active note slot without stale note_off" {
+  let ctx = try! @moondsp.DspContext(
+    sample_rate=try! @moondsp.SampleRate(48000),
+    block_size=128,
+  )
+  let pool = offline_test_pool(ctx, max_voices=1)
+  let pools = @scheduler.VoicePools()
+  let id = pools.add(pool)
+  let renderer = try! @scheduler.OfflineRenderer(
+    tempo=try! @transport.Tempo(120.0),
+    ctx~,
+    pools~,
+    route=_ => id,
+  )
+  // Two overlapping held notes in a 1-voice pool: note 1 starts at frame 0
+  // (release at ~192 frames: 0.002s hold + 0.002s attack), and note 2 starts
+  // at frame 64, stealing slot 0 before note 1's release deadline arrives.
+  let held = note_with_controls([(Attack, 0.002), (Hold, 0.002)])
+  let music = @score.sequence([held, held]).fast(750)
+  renderer.play(music)
+  let block = ctx.make_stereo_buffer()
+  assert_true(renderer.render(output=block.mut_view(end=128)) is Completed)
+  assert_eq(renderer.active_note_count(), 1)
+  assert_true(pool.last_rejection() is None)
+  // Advance past frame 192 (the stolen note's original release deadline).
+  assert_true(renderer.render(output=block.mut_view(end=128)) is Completed)
+  assert_eq(renderer.active_note_count(), 1)
+  assert_true(pool.last_rejection() is None)
+}
