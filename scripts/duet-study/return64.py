@@ -190,6 +190,8 @@ def main():
     suites = ["calibration", "study", "sweep", "music", "alternatives", "all"]
     parser.add_argument("--suite", choices=suites, default="all")
     parser.add_argument("--take", action="append", help="render a named take (repeat for a comparison)")
+    parser.add_argument("--stems", action="store_true",
+                        help="include dry, delay and room traces and dry/wet WAVs for every selected take")
     args = parser.parse_args()
     cases = study() if args.suite in ("study", "all") else []
     if args.suite in ("music", "all"):
@@ -201,6 +203,8 @@ def main():
         if missing:
             parser.error("unknown take for this suite: " + ", ".join(sorted(missing)))
         cases = [c for c in cases if c[0] in args.take]
+    if args.stems:
+        cases = [(*case[:-1], True) for case in cases]
     scratch = ROOT / ".codex-runtime"
     scratch.mkdir(exist_ok=True)
     out = Path(tempfile.mkdtemp(prefix=f"return64-{args.target}.", dir=scratch))
@@ -222,14 +226,14 @@ def main():
                 read_take(out, stream, name, seconds, stems)
     if cases:
         table(out / "takes.csv", "take score plan seconds stems", cases)
-        pairs = [(n[:-4], n, 4000, False) for n in names if n.endswith("-cut")]
-        pairs += [("free", "send", None, True), ("mean", "free", None, False),
-                  ("dry", "unplugged", None, False)]
-        pairs += [("off", n, None, False) for n, *_ in study() if n != "off" and not n.endswith("-cut")]
-        pairs += [(n, n[:-4], None, True) for n in names if n.endswith("-off")]
-        pairs += [("hinge-19", "hinge", None, True), ("hinge-19-off", "hinge-off", None, True)]
-        pairs += [(n.split("-")[0], n, None, True) for n, *_ in alternatives()]
-        analyse(out, names, pairs)
+        pairs = [(n[:-4], n, 4000) for n in names if n.endswith("-cut")]
+        pairs += [("free", "send", None), ("mean", "free", None),
+                  ("dry", "unplugged", None)]
+        pairs += [("off", n, None) for n, *_ in study() if n != "off" and not n.endswith("-cut")]
+        pairs += [(n, n[:-4], None) for n in names if n.endswith("-off")]
+        pairs += [("hinge-19", "hinge", None), ("hinge-19-off", "hinge-off", None)]
+        pairs += [(n.split("-")[0], n, None) for n, *_ in alternatives()]
+        analyse(out, cases, pairs)
     meta = dict(target=args.target, fs=FS, suite=args.suite, gain=0.90, fade_frames=4800,
                 source=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                 compiler=subprocess.check_output(["env", "NEW_MOON_MOD=0", "moon", "version", "--all"],

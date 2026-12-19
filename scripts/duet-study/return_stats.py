@@ -133,15 +133,16 @@ def constant_controls(take):
             yield [take.name, cell, n, fixed, n - fixed]
 
 
-def analyse(out, names, pairs):
-    takes = {name: Reading(out, name) for name in names}
+def analyse(out, cases, pairs):
+    takes = {name: Reading(out, name) for name, *_ in cases}
+    stems = {name for name, *_, record in cases if record}
     summary, shifts, differences = [], [], []
     for take in takes.values():
         for ms in sorted({8000, len(take.phase)}):
             summary.append(take.summary(ms))
-    for a, b, cut_ms, stems in pairs:
+    for a, b, cut_ms in pairs:
         if a in takes and b in takes:
-            differences.append(compare(takes[a], takes[b], cut_ms, stems, shifts))
+            differences.append(compare(takes[a], takes[b], cut_ms, a in stems and b in stems, shifts))
     table(out / "summary.csv",
           "take ms cells hit_frames notes pulses mean min max sd cv drift max_beat_error "
           "limit_fraction earliest_vs_8 latest_vs_8 peak rms", summary)
