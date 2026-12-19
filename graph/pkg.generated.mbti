@@ -172,6 +172,8 @@ pub fn[K] Patch::adsr_nodes(Self[K]) -> ReadOnlyArray[Int32]
 pub fn[K] Patch::bindings(Self[K]) -> BindingMap[K]
 pub fn[K : Eq] Patch::build((PatchBuilder[K]) -> Signal[K]) -> Self[K] raise PatchError
 pub fn[K : Eq] Patch::build_stereo((PatchBuilder[K]) -> StereoSignal[K]) -> Self[K] raise PatchError
+pub fn[K : Eq, E : Error] Patch::build_stereo_with((PatchBuilder[K]) -> StereoSignal[K] raise E, map_error~ : (PatchError) -> E) -> Self[K] raise E
+pub fn[K : Eq, E : Error] Patch::build_with((PatchBuilder[K]) -> Signal[K] raise E, map_error~ : (PatchError) -> E) -> Self[K] raise E
 pub fn[K : Eq] Patch::control(Self[K], K) -> ParamHandle[K]?
 pub fn[K : Eq] Patch::gate_control(Self[K], K) -> GateHandle[K]?
 pub fn[K] Patch::length(Self[K]) -> Int32
@@ -185,6 +187,7 @@ pub fn[K] PatchBuilder::bind(Self[K], K, default? : Double, unit? : ControlUnit,
 pub fn[K] PatchBuilder::constant(Self[K], Double) -> Signal[K]
 pub fn[K] PatchBuilder::feedback(Self[K], (Signal[K]) -> Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::gate(Self[K], K) -> GateSignal[K]
+pub fn[K] PatchBuilder::input(Self[K]) -> Signal[K]
 pub fn[K] PatchBuilder::node_count(Self[K]) -> Int32
 pub fn[K] PatchBuilder::noise(Self[K], seed? : UInt32) -> Signal[K]
 pub fn[K] PatchBuilder::oscillator(Self[K], &FreqInput, waveform~ : @dsp.Waveform, phase? : Signal[K]) -> Signal[K]
@@ -193,6 +196,7 @@ pub fn[K] PatchBuilder::sample_player(Self[K], number? : &SettingInput, pitch? :
 pub fn[K] PatchBuilder::saw(Self[K], &FreqInput, phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::sine(Self[K], &FreqInput, phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::square(Self[K], &FreqInput, phase? : Signal[K]) -> Signal[K]
+pub fn[K] PatchBuilder::stereo_input(Self[K]) -> StereoSignal[K]
 pub fn[K] PatchBuilder::triangle(Self[K], &FreqInput, phase? : Signal[K]) -> Signal[K]
 
 #derive(Eq, @debug.Debug)
@@ -218,6 +222,8 @@ pub fn[K] PatchRuntime::channels(Self[K]) -> @vocab.Channels
 pub fn[K] PatchRuntime::check(Self[K], ControlBatch[K]) -> ControlStatus
 pub fn[K] PatchRuntime::check_handle(Self[K], ParamHandle[K], Double, entry? : Int32) -> ControlStatus
 pub fn[K : Eq] PatchRuntime::control(Self[K], K) -> ParamHandle[K]?
+pub fn[K] PatchRuntime::feed(Self[K], @dsp.StereoView) -> Bool
+pub fn[K] PatchRuntime::feed_buffers(Self[K], @dsp.AudioBuffer, @dsp.AudioBuffer, Int32) -> Bool
 pub fn[K : Eq] PatchRuntime::gate_control(Self[K], K) -> GateHandle[K]?
 pub fn[K] PatchRuntime::has_feedback_edges(Self[K]) -> Bool
 pub fn[K] PatchRuntime::has_finished(Self[K]) -> Bool

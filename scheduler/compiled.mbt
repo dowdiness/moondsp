@@ -10,6 +10,7 @@ let default_instrument : Int32 = @sound.Instrument::default().number()
 ///|
 priv struct CompiledPlayback {
   keys : FixedArray[FixedArray[@control.Control]]
+  pool_params : FixedArray[FixedArray[@control.Control]]
   session : @session.Session
   bus : @read.BusReader
   rows : FixedArray[NoteRow]
@@ -31,19 +32,41 @@ fn CompiledPlayback::CompiledPlayback(
 ) -> CompiledPlayback {
   let keys = FixedArray::makei(pools.length(), i => {
     let selected = [
-      for k in controls if k.follows() && pools[i].control(k) is Some(_) => k
+      for k in pools[i].bound_keys() if k.follows() &&
+      pools[i].control(k) is Some(_) => k
     ]
     FixedArray::from_array(selected[:])
+  })
+  let mut max_params = 0
+  let pool_params = FixedArray::makei(pools.length(), i => {
+    let params : Array[@control.Control] = []
+    for k in pools[i].bound_keys() {
+      if k.is_instrument_param() && !params.contains(k) {
+        params.push(k)
+      }
+    }
+    for k in pools[i].body_keys() {
+      if k.is_instrument_param() && !params.contains(k) {
+        params.push(k)
+      }
+    }
+    if params.length() > max_params {
+      max_params = params.length()
+    }
+    FixedArray::from_array(params[:])
   })
   let bus = @read.bus_reader()
   let session = @session.create(clock, frames, keys)
   {
     keys,
     session,
+    pool_params,
     bus,
-    rows: FixedArray::makei(256, _ => NoteRow(clock, bus)),
+    rows: FixedArray::makei(256, _ => NoteRow(clock, bus, max_params)),
     voices: FixedArray::makei(pools.length(), i => {
-      FixedArray::makei(pools[i].max_voices(), _ => NoteRow(clock, bus))
+      FixedArray::makei(pools[i].max_voices(), _ => {
+        NoteRow(clock, bus, max_params)
+      })
     }),
     reservations: FixedArray::makei(pools.length(), i => {
       @read.reservation(pools[i].max_voices())
@@ -258,6 +281,10 @@ priv struct NoteRow {
   source : @moondsp.FollowSource[@control.Control]
   values : FixedArray[@control.ControlValue]
   signals : FixedArray[@identity.SourceAtomId?]
+  param_keys : FixedArray[@control.Control]
+  param_values : FixedArray[@control.ControlValue]
+  param_signals : FixedArray[@identity.SourceAtomId?]
+  mut param_count : Int32
   mut pool : Int32
   mut handle : @moondsp.VoiceHandle
   mut deadline : Int64
@@ -268,7 +295,11 @@ priv struct NoteRow {
 }
 
 ///|
-fn NoteRow::NoteRow(clock : @transport.Clock, bus : @read.BusReader) -> NoteRow {
+fn NoteRow::NoteRow(
+  clock : @transport.Clock,
+  bus : @read.BusReader,
+  max_params : Int32,
+) -> NoteRow {
   let binding = @read.follower()
   {
     onset: Onset(),
@@ -280,6 +311,10 @@ fn NoteRow::NoteRow(clock : @transport.Clock, bus : @read.BusReader) -> NoteRow 
     ) => @read.sample(f, bus, k, clock)),
     values: FixedArray::make(controls.length(), @control.ControlValue::absent()),
     signals: FixedArray::make(controls.length(), None),
+    param_keys: FixedArray::make(max_params, @control.Control::OnsetParam(0)),
+    param_values: FixedArray::make(max_params, @control.ControlValue::absent()),
+    param_signals: FixedArray::make(max_params, None),
+    param_count: 0,
     pool: 0,
     handle: @moondsp.VoiceHandle::from_parts(slot=0, generation=0),
     deadline: 0L,
@@ -292,12 +327,17 @@ fn NoteRow::NoteRow(clock : @transport.Clock, bus : @read.BusReader) -> NoteRow 
 
 ///|
 fn control_index(k : @control.Control) -> Int32 {
-  for i, key in controls {
-    if k == key {
+  k.encode()
+}
+
+///|
+fn NoteRow::param_slot(self : NoteRow, k : @control.Control) -> Int32 {
+  for i in 0..<self.param_count {
+    if self.param_keys[i] == k {
       return i
     }
   }
-  abort("unknown control")
+  -1
 }
 
 ///|
@@ -305,7 +345,49 @@ fn NoteRow::value(
   self : NoteRow,
   k : @control.Control,
 ) -> @control.ControlValue {
-  self.values[control_index(k)]
+  if k.is_instrument_param() {
+    let slot = self.param_slot(k)
+    if slot >= 0 {
+      self.param_values[slot]
+    } else {
+      @control.ControlValue::absent()
+    }
+  } else {
+    self.values[control_index(k)]
+  }
+}
+
+///|
+fn NoteRow::signal_atom(
+  self : NoteRow,
+  k : @control.Control,
+) -> @identity.SourceAtomId? {
+  if k.is_instrument_param() {
+    let slot = self.param_slot(k)
+    if slot >= 0 {
+      self.param_signals[slot]
+    } else {
+      None
+    }
+  } else {
+    self.signals[control_index(k)]
+  }
+}
+
+///|
+fn NoteRow::set_signal_atom(
+  self : NoteRow,
+  k : @control.Control,
+  atom : @identity.SourceAtomId?,
+) -> Unit {
+  if k.is_instrument_param() {
+    let slot = self.param_slot(k)
+    if slot >= 0 {
+      self.param_signals[slot] = atom
+    }
+  } else {
+    self.signals[control_index(k)] = atom
+  }
 }
 
 ///|

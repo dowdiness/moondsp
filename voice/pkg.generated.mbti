@@ -97,10 +97,14 @@ pub impl Show for VoiceMixParam
 pub struct VoicePool[K] {
   // private fields
 }
-pub fn[K : Eq] VoicePool::VoicePool(@graph.Patch[K], @dsp.DspContext, max_voices? : Int32, gate_key? : K, mix? : VoiceMixKeys[K]) -> Self[K] raise VoicePoolError
+pub fn[K : Eq] VoicePool::VoicePool(@graph.Patch[K], @dsp.DspContext, max_voices? : Int32, gate_key? : K, mix? : VoiceMixKeys[K], body? : @graph.Patch[K]) -> Self[K] raise VoicePoolError
 pub fn[K] VoicePool::active_voice_count(Self[K]) -> Int32
 pub fn[K] VoicePool::apply(Self[K], VoiceHandle, VoiceControlBatch[K]) -> VoiceStatus
 pub fn[K : Eq] VoicePool::bindings(Self[K], K) -> ReadOnlyArray[@graph.BoundTarget]?
+pub fn[K : Eq] VoicePool::body_control(Self[K], K) -> @graph.ParamHandle[K]?
+pub fn[K] VoicePool::body_keys(Self[K]) -> ReadOnlyArray[K]
+pub fn[K] VoicePool::bound_keys(Self[K]) -> ReadOnlyArray[K]
+pub fn[K] VoicePool::check_body(Self[K], @graph.ParamHandle[K], Double) -> @graph.ControlStatus
 pub fn[K : Eq, S] VoicePool::check_note_on(Self[K], S, value~ : (S, K) -> @value.ControlValue) -> Bool
 pub fn[K : Eq] VoicePool::control(Self[K], K) -> VoiceControlHandle[K]?
 pub fn[K : Eq] VoicePool::default_value(Self[K], K) -> Double?
@@ -117,6 +121,7 @@ pub fn[K] VoicePool::note_off_all(Self[K]) -> Unit
 pub fn[K : Eq, S] VoicePool::note_on(Self[K], S, value~ : (S, K) -> @value.ControlValue, reader? : (S, K) -> ((Int64, Int64) -> @value.ControlValue)?) -> NoteOnResult
 pub fn[K] VoicePool::process(Self[K], output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView, duck_envelope? : ArrayView[Float]) -> Unit
 pub fn[K : Eq] VoicePool::set(Self[K], VoiceHandle, K, Double) -> VoiceStatus
+pub fn[K] VoicePool::set_body(Self[K], @graph.ParamHandle[K], Double) -> @graph.ControlStatus
 pub fn[K : Eq] VoicePool::set_patch(Self[K], @graph.Patch[K]) -> Unit raise VoicePoolError
 pub fn[K] VoicePool::silence_all(Self[K]) -> Unit
 pub fn[K] VoicePool::silence_voice(Self[K], VoiceHandle) -> VoiceStatus

@@ -52,6 +52,7 @@ fn node_channels(
     None =>
       match node {
         Pan(_) | SamplePlayer(_) => Stereo
+        ExternalInput(channels~) => channels
         _ => Mono
       }
   }

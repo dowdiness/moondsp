@@ -804,6 +804,15 @@ pub struct VoicePool[K] {
   priv mut last_sanitized_count : Int32
   /// Why the last voice control it refused was refused.
   priv refusal : Refusal[K]
+  /// Optional shared post-voice body (1 instance per pool, rings out across voices).
+  priv body : PatchRuntime[K]?
+  /// Keys bound on `body` and their pre-resolved handles for zero-alloc onset routing.
+  priv body_keys : ReadOnlyArray[K]
+  priv body_handles : FixedArray[ParamHandle[K]]
+  priv body_onset : ControlBatch[K]
+  /// Pre-allocated scratch buffers feeding `body` without audio-thread allocations.
+  priv body_left : @dsp.AudioBuffer
+  priv body_right : @dsp.AudioBuffer
 }
 
 ///|
@@ -876,6 +885,7 @@ pub fn[K : Eq] VoicePool::VoicePool(
   max_voices~ : Int32 = 32,
   gate_key? : K,
   mix~ : VoiceMixKeys[K] = VoiceMixKeys(),
+  body? : Patch[K],
 ) -> VoicePool[K] raise VoicePoolError {
   if max_voices <= 0 {
     raise VoicePoolError::InvalidMaxVoices
@@ -883,6 +893,43 @@ pub fn[K : Eq] VoicePool::VoicePool(
   let (voicings, pool_keys, pool_slots, pool_mix_masks) = prepare_voicings(
     patch, context, max_voices, gate_key, mix,
   )
+  let (compiled_body, body_keys, body_handles, body_onset) = match body {
+    Some(body_patch) => {
+      let runtime = PatchRuntime(body_patch, context) catch {
+        error => raise CompileRejected(error)
+      }
+      let keys = body_patch.bindings().keys()
+      let resolved_keys : Array[K] = []
+      let resolved_handles : Array[ParamHandle[K]] = []
+      for key in keys {
+        if runtime.control(key) is Some(handle) {
+          resolved_keys.push(key)
+          resolved_handles.push(handle)
+        }
+      }
+      let batch = ControlBatch(capacity=resolved_handles.length()) catch {
+        NegativeCapacity(_) => abort("a key count is not negative")
+      }
+      (
+        Some(runtime),
+        ReadOnlyArray::from_array(resolved_keys),
+        FixedArray::from_array(resolved_handles),
+        batch,
+      )
+    }
+    None => {
+      let empty_batch : ControlBatch[K] = ControlBatch(capacity=0) catch {
+        NegativeCapacity(_) => abort("0 is not negative")
+      }
+      (
+        None,
+        ReadOnlyArray::from_array([]),
+        FixedArray::from_array([]),
+        empty_batch,
+      )
+    }
+  }
+  let body_len = if compiled_body is Some(_) { context.block_size() } else { 0 }
   {
     slots: FixedArray::makei(max_voices, i => VoiceSlot(i, voicings[i])),
     patch,
@@ -898,6 +945,61 @@ pub fn[K : Eq] VoicePool::VoicePool(
     next_allocation_order: 0,
     last_sanitized_count: 0,
     refusal: Refusal(voicings[0].graph),
+    body: compiled_body,
+    body_keys,
+    body_handles,
+    body_onset,
+    body_left: @dsp.AudioBuffer::filled(body_len),
+    body_right: @dsp.AudioBuffer::filled(body_len),
+  }
+}
+
+///|
+pub fn[K : Eq] VoicePool::body_control(
+  self : VoicePool[K],
+  key : K,
+) -> ParamHandle[K]? {
+  match self.body {
+    Some(body) => body.control(key)
+    None => None
+  }
+}
+
+///|
+pub fn[K] VoicePool::check_body(
+  self : VoicePool[K],
+  handle : ParamHandle[K],
+  value : Double,
+) -> @graph.ControlStatus {
+  match self.body {
+    Some(body) => body.check_handle(handle, value)
+    None => UnknownHandle
+  }
+}
+
+///|
+/// Every control key bound on this pool's voice patch or mixer strip.
+#internal(scheduler)
+pub fn[K] VoicePool::bound_keys(self : VoicePool[K]) -> ReadOnlyArray[K] {
+  self.pool_keys
+}
+
+///|
+/// Every control key bound on this pool's shared post-voice body (empty if none).
+#internal(scheduler)
+pub fn[K] VoicePool::body_keys(self : VoicePool[K]) -> ReadOnlyArray[K] {
+  self.body_keys
+}
+
+///|
+pub fn[K] VoicePool::set_body(
+  self : VoicePool[K],
+  handle : ParamHandle[K],
+  value : Double,
+) -> @graph.ControlStatus {
+  match self.body {
+    Some(body) => body.set_handle(handle, value)
+    None => UnknownHandle
   }
 }
 
@@ -1106,6 +1208,20 @@ fn[K : Eq, S] VoicePool::stage_note_on(
     ignore(self.refusal.refused_by(voicing.graph))
     return false
   }
+  if self.body is Some(body) {
+    self.body_onset.clear()
+    for i in 0..<self.body_keys.length() {
+      let key = self.body_keys[i]
+      let value = read_value(source, key)
+      if !value.is_absent() {
+        self.body_onset.set(self.body_handles[i], value.unwrap_or(0.0))
+      }
+    }
+    if self.body_onset.length() > 0 && !(body.check(self.body_onset) is Applied) {
+      ignore(self.refusal.refused_by(body))
+      return false
+    }
+  }
   true
 }
 
@@ -1187,6 +1303,9 @@ fn[K : Eq, S] VoicePool::start(
   if !(voicing.graph.restart(self.onset) is Applied) {
     ignore(self.refusal.refused_by(voicing.graph))
     return PatchRejected
+  }
+  if self.body is Some(body) && self.body_onset.length() > 0 {
+    ignore(body.apply(self.body_onset))
   }
   self.apply_staged_mix_onset(voicing.frame)
   slot.begin()
@@ -1339,6 +1458,9 @@ pub fn[K] VoicePool::silence_all(self : VoicePool[K]) -> Unit {
       slot.playing.frame.reset()
       slot.retire()
     }
+  }
+  if self.body is Some(body) {
+    body.reset()
   }
 }
 
@@ -1779,6 +1901,23 @@ pub fn[K] VoicePool::process(
         delay_send.left().mut_view(end=sample_count),
       ) +
       @dsp.sanitize_buffer(delay_send.right().mut_view(end=sample_count))
+  }
+  if self.body is Some(body) {
+    let out_l = output.left()
+    let out_r = output.right()
+    for i in 0..<sample_count {
+      self.body_left.set(i, out_l[i])
+      self.body_right.set(i, out_r[i])
+    }
+    ignore(body.feed_buffers(self.body_left, self.body_right, sample_count))
+    sanitized += body.last_sanitized_count()
+    let body_out = body.output()
+    let bl = body_out.left()
+    let br = body_out.right()
+    for i in 0..<sample_count {
+      out_l[i] = bl[i]
+      out_r[i] = br[i]
+    }
   }
   self.last_sanitized_count = sanitized
 }

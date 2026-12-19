@@ -200,6 +200,47 @@ pub fn[K] PatchRuntime::process(self : PatchRuntime[K]) -> Unit {
 /// the compiled capacity), returning `true` when `0 < frames <= capacity`, or
 /// `false` (clearing output to silence) when `frames` is out of range.
 /// Allocates nothing.
+
+///|
+/// Feed an external audio block (`input`) and render `input.length()` frames.
+/// Allocates nothing.
+
+///|
+/// Feed `frames` samples from `left` and `right` buffers and render `frames`.
+/// Allocates nothing (avoids view construction on WasmGC hot paths).
+#internal(voice_body)
+pub fn[K] PatchRuntime::feed_buffers(
+  self : PatchRuntime[K],
+  left : @dsp.AudioBuffer,
+  right : @dsp.AudioBuffer,
+  frames : Int32,
+) -> Bool {
+  self.active.raw.set_external_input_buffers(left, right, frames)
+  match self.swap_state {
+    Some(Cut(pending)) =>
+      pending.raw.set_external_input_buffers(left, right, frames)
+    Some(Crossfade(pending~, ..)) =>
+      pending.raw.set_external_input_buffers(left, right, frames)
+    None => ()
+  }
+  self.process_frames(frames)
+}
+
+///|
+pub fn[K] PatchRuntime::feed(
+  self : PatchRuntime[K],
+  input : @dsp.StereoView,
+) -> Bool {
+  self.active.raw.set_external_input(input)
+  match self.swap_state {
+    Some(Cut(pending)) => pending.raw.set_external_input(input)
+    Some(Crossfade(pending~, ..)) => pending.raw.set_external_input(input)
+    None => ()
+  }
+  self.process_frames(input.length())
+}
+
+///|
 pub fn[K] PatchRuntime::process_frames(
   self : PatchRuntime[K],
   frames : Int32,

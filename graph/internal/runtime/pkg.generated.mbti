@@ -34,6 +34,8 @@ pub fn CompiledGraph::process_frames(Self, Int32) -> Bool
 pub fn CompiledGraph::rendered_channels(Self) -> @vocab.Channels
 pub fn CompiledGraph::reset_runtime_state(Self) -> Unit
 pub fn CompiledGraph::right(Self) -> @dsp.AudioBuffer
+pub fn CompiledGraph::set_external_input(Self, @dsp.StereoView) -> Unit
+pub fn CompiledGraph::set_external_input_buffers(Self, @dsp.AudioBuffer, @dsp.AudioBuffer, Int32) -> Unit
 
 // Type aliases
 

@@ -61,6 +61,7 @@ pub(all) enum NodeKind {
   Pan
   StereoMixDown
   SamplePlayer
+  ExternalInput
 }
 pub fn NodeKind::equal(Self, Self) -> Bool
 pub fn NodeKind::not_equal(Self, Self) -> Bool

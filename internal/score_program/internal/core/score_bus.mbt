@@ -223,7 +223,7 @@ fn image_read_mixed(
     let op = w[cursor + 1]
     let link = w[cursor + 2]
     cursor = w[cursor]
-    if score_controls[w[op + 4 + w[op + 1]]] != key {
+    if w[op + 4 + w[op + 1]] != key.encode() {
       continue
     }
     let scalar = w[op] == 24

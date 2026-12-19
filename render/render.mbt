@@ -101,3 +101,104 @@ pub async fn capture_with_blocks(
   }
   { rate: player.sample_rate().hz().to_int(), pcm, }
 }
+
+///|
+/// One exact-frame live instrument control update scheduled during offline
+/// capture.
+pub(all) struct ControlEvent {
+  /// Zero-based frame offset from the start of the capture window.
+  frame : Int32
+  handle : @player.InstrumentControlHandle
+  value : Double
+}
+
+///|
+/// Why `replay` failed.
+#non_exhaustive
+#derive(Eq, Debug)
+pub suberror ReplayError {
+  /// `frames` must be strictly positive.
+  InvalidFrames(Int32)
+  /// Control event at index `i` has a negative frame offset or precedes the
+  /// previous event.
+  UnorderedEvent(Int32)
+  /// Control event at index `i` has a frame offset at or beyond `frames`.
+  EventOutOfRange(Int32, Int32, Int32)
+  /// Control event at index `i` was rejected by `Player::set_control`.
+  ControlRejected(Int32, @moondsp.ControlStatus)
+  /// Playback faulted while rendering.
+  Faulted(@player.FaultReason)
+  /// Notes were rejected during the captured window.
+  RejectedNotes(Int32)
+}
+
+///|
+pub fn ReplayError::message(self : ReplayError) -> String {
+  match self {
+    InvalidFrames(frames) => "capture length must be positive, got \{frames}"
+    UnorderedEvent(index) =>
+      "control event at index \{index} must have a non-negative, non-decreasing frame offset"
+    EventOutOfRange(index, frame, total) =>
+      "control event at index \{index} at frame \{frame} is outside capture window 0..<\{total}"
+    ControlRejected(index, status) =>
+      "control event at index \{index} was rejected: \{status}"
+    Faulted(reason) => reason.message()
+    RejectedNotes(count) => "\{count} note(s) rejected during capture"
+  }
+}
+
+///|
+/// Capture `frames` of stereo audio from `player`, applying each `ControlEvent`
+/// at its exact frame offset via block splitting so the rendered PCM is
+/// invariant to `player.block_size()`.
+pub fn replay(
+  player : @player.Player,
+  frames : Int32,
+  events : ArrayView[ControlEvent],
+) -> Audio raise ReplayError {
+  guard frames > 0 else { raise InvalidFrames(frames) }
+  let mut prev_frame = 0
+  for i in 0..<events.length() {
+    let f = events[i].frame
+    guard f >= 0 && (i == 0 || f >= prev_frame) else { raise UnorderedEvent(i) }
+    guard f < frames else { raise EventOutOfRange(i, f, frames) }
+    prev_frame = f
+  }
+  let rejected_before = player.rejected_notes()
+  let pcm : Array[Float] = Array(capacity=frames * 2)
+  let block_size = player.block_size()
+  let mut cursor = 0
+  let mut ev_idx = 0
+  while cursor < frames {
+    while ev_idx < events.length() && events[ev_idx].frame == cursor {
+      let ev = events[ev_idx]
+      let status = player.set_control(ev.handle, ev.value)
+      guard status is Applied else { raise ControlRejected(ev_idx, status) }
+      ev_idx += 1
+    }
+    let mut next_stop = cursor + block_size
+    if next_stop > frames {
+      next_stop = frames
+    }
+    if ev_idx < events.length() && events[ev_idx].frame < next_stop {
+      next_stop = events[ev_idx].frame
+    }
+    let chunk = next_stop - cursor
+    if player.process(up_to=chunk) is Some(reason) {
+      raise Faulted(reason)
+    }
+    let out = player.output()
+    let left = out.left()
+    let right = out.right()
+    for i in 0..<out.length() {
+      pcm.push(left[i])
+      pcm.push(right[i])
+    }
+    cursor = next_stop
+  }
+  let rejected = player.rejected_notes() - rejected_before
+  if rejected > 0 {
+    raise RejectedNotes(rejected)
+  }
+  { rate: player.sample_rate().hz().to_int(), pcm: pcm[:], }
+}

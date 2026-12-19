@@ -351,6 +351,7 @@ pub fn append_instrument(
   existing : ReadOnlyArray[Instrument],
   name : StringView,
   description? : String,
+  controls~ : ReadOnlyArray[ControlSpec] = [],
 ) -> Instrument raise InstrumentNameError {
   guard is_valid_identifier(name) else {
     raise InvalidIdentifier(name.to_owned())
@@ -366,7 +367,7 @@ pub fn append_instrument(
   guard existing.length() < INSTRUMENT_ENTRIES else {
     raise BankFull(INSTRUMENT_ENTRIES)
   }
-  { name: name.to_owned(), slot: existing.length(), description, }
+  { name: name.to_owned(), slot: existing.length(), description, controls, }
 }
 
 ///|
@@ -375,8 +376,14 @@ pub fn Catalog::add_instrument(
   self : Catalog,
   name : StringView,
   description? : String,
+  controls~ : ReadOnlyArray[ControlSpec] = [],
 ) -> Catalog raise InstrumentNameError {
-  let created = append_instrument(self.instruments, name, description?)
+  let created = append_instrument(
+    self.instruments,
+    name,
+    description?,
+    controls~,
+  )
   for sample in self.entries {
     if matches_view(sample.codes, name) {
       raise DuplicateName(name.to_owned())
@@ -405,7 +412,8 @@ pub fn Catalog::with_instruments(
     raise InvalidIdentifier("missing standard instruments")
   }
   for i in 0..<standard_instruments.length() {
-    if instruments[i] != standard_instruments[i] {
+    if instruments[i].slot != standard_instruments[i].slot ||
+      instruments[i].name != standard_instruments[i].name {
       raise InvalidIdentifier("standard instrument prefix mismatch")
     }
   }

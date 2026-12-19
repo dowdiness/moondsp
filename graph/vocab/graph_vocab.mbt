@@ -16,6 +16,7 @@ pub(all) enum NodeKind {
   Pan
   StereoMixDown
   SamplePlayer
+  ExternalInput
 }
 
 ///|

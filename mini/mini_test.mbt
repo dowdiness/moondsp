@@ -2241,7 +2241,7 @@ test "methods_after names the methods the compiler accepts after a receiver" {
   let pattern = [
     "fast", "slow", "fadeIn", "fadeOut", "gate", "rev", "iter", "ply", "degradeBy",
     "lpf", "hpf", "attack", "hold", "release", "gain", "pan", "room", "delay", "duck",
-    "begin", "end", "speed", "slice", "loopAt", "every", "jux",
+    "param", "begin", "end", "speed", "slice", "loopAt", "every", "jux",
   ]
   let notes = [..pattern, "s"]
   let song = "song(section(\"a\", 4, s(\"bd\")), part(\"p\", \"a\"))"
@@ -2339,6 +2339,17 @@ fn sample(argument : @mini.Argument) -> String raise {
 
 ///|
 test "every vocabulary call parses as it describes its arguments" {
+  let param_spec = @sound.ControlSpec::new(
+    "x",
+    key=OnsetParam(0),
+    ownership=VoiceOnset,
+    min=0.0,
+    max=1.0,
+    default=0.5,
+  )
+  let param_catalog = @sound.Catalog::standard().add_instrument("plate", controls=[
+    param_spec,
+  ])
   for call in @mini.vocabulary().calls {
     let required = call.required.map(argument => sample(argument))
     let optional = call.optional.map(argument => sample(argument))
@@ -2354,8 +2365,25 @@ test "every vocabulary call parses as it describes its arguments" {
         [..required, ..optional],
         [..required, ..optional, ..repeated],
       ] {
-      let source = written_in_position(call, arguments)
-      assert_true(compile_text(source) is Ok(_), msg=source)
+      if call.name == "param" {
+        let written = "\{call.name}(\{arguments.join(", ")})"
+        let source = match call.position {
+          AfterPattern => "note(\"C4\").s(\"plate\").\{written}"
+          Callback => "note(\"C4\").s(\"plate\").jux(\{written})"
+          _ => written_in_position(call, arguments)
+        }
+        let input = @mini.PlaybackInput::text(source, catalog=param_catalog)
+        let ok = try {
+          ignore(input.lower())
+          true
+        } catch {
+          _ => false
+        }
+        assert_true(ok, msg=source)
+      } else {
+        let source = written_in_position(call, arguments)
+        assert_true(compile_text(source) is Ok(_), msg=source)
+      }
     }
   }
 }

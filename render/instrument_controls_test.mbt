@@ -1,0 +1,620 @@
+///|
+/// Host-defined struck plate instrument with:
+/// - `hardness` (per-voice onset, ADR-0038 1 key -> 2 scaled targets)
+/// - `damping` (shared post-voice body live control)
+/// - `pickup` (shared post-voice body live control, stepped or smoothed)
+fn struck_plate_patch(
+  voices~ : Int32 = 4,
+  smooth_pickup~ : Bool = false,
+) -> @player.VoicePatch raise @player.VoicePatchError {
+  @player.VoicePatch::instrument(
+    voices~,
+    voice=(b, inst) => {
+      let hardness = inst.onset("hardness", default=0.5)
+      let freq = b.param(Note, default=220.0, unit=MidiToHz)
+      let strike_env = b.adsr(
+        gate=b.gate(Gate),
+        attack=0.001,
+        decay=0.18,
+        sustain=0.0,
+        release=0.12,
+      )
+      let overtone_env = b.adsr(
+        gate=b.gate(Gate),
+        attack=0.001,
+        decay=0.06,
+        sustain=0.0,
+        release=0.03,
+      )
+      // ADR-0038: one control (`hardness`) drives two differently scaled targets,
+      // both inheriting its declared `default=0.5` automatically.
+      let fund = b.sine(freq)
+      let overtone = b.sine(freq * b.constant(2.756)) *
+        overtone_env *
+        hardness.signal(scale=0.6)
+      (fund + overtone)
+      .lowpass(cutoff_hz=hardness.bind(scale=4800.0), q=1.2)
+      .shaped_by(strike_env, level=0.7)
+    },
+    body=(b, body) => {
+      let damping = body.live("damping", default=0.3)
+      let pickup = body.live("pickup", default=0.5)
+      let shaped = b
+        .stereo_input()
+        .lowpass(cutoff_hz=damping.bind(scale=4000.0), q=0.9)
+      let pickup_raw = pickup.range(low=0.2, high=1.0)
+      let pickup_env = if smooth_pickup {
+        pickup_raw.lowpass(cutoff_hz=25.0, q=0.707)
+      } else {
+        pickup_raw
+      }
+      shaped.shaped_by(pickup_env, level=1.0)
+    },
+  )
+}
+
+///|
+/// Second host instrument sharing the same control names (`hardness`, `damping`)
+/// at different internal parameter indices to verify zero collision.
+fn struck_bell_patch() -> @player.VoicePatch raise @player.VoicePatchError {
+  @player.VoicePatch::instrument(
+    voices=4,
+    voice=(b, inst) => {
+      let shimmer = inst.onset("shimmer", default=0.2)
+      let hardness = inst.onset("hardness", default=0.4)
+      let freq = b.param(Note, default=440.0, unit=MidiToHz)
+      let env = b.adsr(
+        gate=b.gate(Gate),
+        attack=0.001,
+        decay=0.15,
+        sustain=0.0,
+        release=0.1,
+      )
+      let sig = b.sine(freq) +
+        b.sine(freq * b.constant(2.0)) * shimmer.signal(scale=0.5) +
+        b.sine(freq * b.constant(3.01)) * hardness.signal(scale=0.5)
+      sig.shaped_by(env, level=0.6)
+    },
+    body=(b, body) => {
+      let damping = body.live("damping", default=0.2)
+      b.stereo_input().shaped_by(damping.range(low=1.0, high=0.3), level=1.0)
+    },
+  )
+}
+
+///|
+test "#650 check 1: per-voice onset hardness (ADR-0038 2 targets) via Mini .param" {
+  let sounds = @sounds.standard().add_instrument("plate", struck_plate_patch())
+  let catalog = sounds.catalog()
+
+  let soft_player = @render.player(sounds~)
+  let hard_player = @render.player(sounds~)
+  let seq_player = @render.player(sounds~)
+
+  soft_player
+  .compile(
+    @mini.PlaybackInput::text(
+      "bpm(120);note(\"C4\").s(\"plate\").param(\"hardness\", 0.1)",
+      catalog~,
+    ),
+  )
+  .start()
+  hard_player
+  .compile(
+    @mini.PlaybackInput::text(
+      "bpm(120);note(\"C4\").s(\"plate\").param(\"hardness\", 0.95)",
+      catalog~,
+    ),
+  )
+  .start()
+  seq_player
+  .compile(
+    @mini.PlaybackInput::text(
+      "bpm(120);note(\"C4 C4\").s(\"plate\").param(\"hardness\", \"0.1 0.95\")",
+      catalog~,
+    ),
+  )
+  .start()
+
+  let soft_audio = @render.capture(soft_player, Frames(4096L))
+  let hard_audio = @render.capture(hard_player, Frames(4096L))
+  let seq_audio = @render.capture(seq_player, Frames(48000L))
+
+  assert_true(audio_peak(soft_audio) > 0.05)
+  assert_true(audio_peak(hard_audio) > 0.05)
+  assert_true(audio_max_diff(soft_audio, hard_audio) > 0.05)
+  assert_true(audio_peak(seq_audio) > 0.05)
+}
+
+///|
+test "#650 check 2: shared post-voice body live damping + Mini driving same declaration" {
+  let sounds = @sounds.standard().add_instrument("plate", struck_plate_patch())
+  let catalog = sounds.catalog()
+
+  let p_open = @render.player(sounds~)
+  let p_damped = @render.player(sounds~)
+  let damping_open = p_open.control("plate", "damping")
+  let damping_live = p_damped.control("plate", "damping")
+
+  let score = "bpm(120);note(\"C4\").s(\"plate\").param(\"hardness\", 0.9)"
+  p_open.compile(@mini.PlaybackInput::text(score, catalog~)).start()
+  p_damped.compile(@mini.PlaybackInput::text(score, catalog~)).start()
+
+  assert_eq(p_open.set_control(damping_open, 0.95), Applied)
+  assert_eq(p_damped.set_control(damping_live, 0.95), Applied)
+
+  // First 1024 frames are identical before live tweak.
+  let head_a = @render.replay(p_open, 1024, [])
+  let head_b = @render.replay(p_damped, 1024, [])
+  assert_eq(audio_max_diff(head_a, head_b), 0.0)
+
+  // Now damp mid-tail on p_damped only.
+  assert_eq(p_damped.set_control(damping_live, 0.05), Applied)
+  let tail_open = @render.replay(p_open, 4096, [])
+  let tail_damped = @render.replay(p_damped, 4096, [])
+  assert_true(audio_max_diff(tail_open, tail_damped) > 0.01)
+
+  // Mini `.param("damping", ...)` drives the exact same SharedLive control.
+  let p_mini_open = @render.player(sounds~)
+  let p_mini_damped = @render.player(sounds~)
+  p_mini_open
+  .compile(
+    @mini.PlaybackInput::text(
+      "bpm(120);note(\"C4\").s(\"plate\").param(\"hardness\", 0.9).param(\"damping\", 0.95)",
+      catalog~,
+    ),
+  )
+  .start()
+  p_mini_damped
+  .compile(
+    @mini.PlaybackInput::text(
+      "bpm(120);note(\"C4\").s(\"plate\").param(\"hardness\", 0.9).param(\"damping\", 0.05)",
+      catalog~,
+    ),
+  )
+  .start()
+  let a1 = @render.capture(p_mini_open, Frames(4096L))
+  let a2 = @render.capture(p_mini_damped, Frames(4096L))
+  assert_true(audio_max_diff(a1, a2) > 0.01)
+}
+
+///|
+test "#650 check 3: pickup stepped vs smoothed on shared body from same declaration" {
+  let stepped_sounds = @sounds.standard().add_instrument(
+    "plate",
+    struck_plate_patch(smooth_pickup=false),
+  )
+  let smooth_sounds = @sounds.standard().add_instrument(
+    "plate",
+    struck_plate_patch(smooth_pickup=true),
+  )
+
+  let p_step = @render.player(sounds=stepped_sounds)
+  let p_smooth = @render.player(sounds=smooth_sounds)
+  let h_step = p_step.control("plate", "pickup")
+  let h_smooth = p_smooth.control("plate", "pickup")
+  assert_eq(p_step.set_control(h_step, 0.0), Applied)
+  assert_eq(p_smooth.set_control(h_smooth, 0.0), Applied)
+
+  let score = "bpm(120);note(\"C4\").s(\"plate\").param(\"hardness\", 0.8)"
+  p_step
+  .compile(@mini.PlaybackInput::text(score, catalog=stepped_sounds.catalog()))
+  .start()
+  p_smooth
+  .compile(@mini.PlaybackInput::text(score, catalog=smooth_sounds.catalog()))
+  .start()
+
+  let audio_step = @render.replay(p_step, 1024, [
+    { frame: 256, handle: h_step, value: 1.0, },
+  ])
+  let audio_smooth = @render.replay(p_smooth, 1024, [
+    { frame: 256, handle: h_smooth, value: 1.0, },
+  ])
+  assert_true(audio_max_diff(audio_step, audio_smooth) > 0.01)
+}
+
+///|
+test "#650 check 4: same-name controls on two instruments without collision" {
+  let sounds = @sounds.standard()
+    .add_instrument("plate", struck_plate_patch())
+    .add_instrument("bell", struck_bell_patch())
+  let catalog = sounds.catalog()
+
+  // `hardness` is OnsetParam(0) on plate and OnsetParam(1) on bell.
+  let p = @render.player(sounds~)
+  let score =
+    #|bpm(120);
+    #|stack(
+    #|  note("C4").s("plate").param("hardness", 0.9),
+    #|  note("G4").s("bell").param("hardness", 0.2).param("shimmer", 0.8)
+    #|)
+  p.compile(@mini.PlaybackInput::text(score, catalog~)).start()
+
+  let plate_damping = p.control("plate", "damping")
+  let bell_damping = p.control("bell", "damping")
+  assert_eq(p.set_control(plate_damping, 0.9), Applied)
+  assert_eq(p.set_control(bell_damping, 0.1), Applied)
+  let out = @render.replay(p, 2048, [])
+  assert_true(audio_peak(out) > 0.05)
+}
+
+///|
+test "#650 check 5: compile diagnostics, lookup errors, foreign handles, atomic batch" {
+  let sounds = @sounds.standard().add_instrument("plate", struck_plate_patch())
+  let catalog = sounds.catalog()
+
+  // 1. Unknown control names the selected instrument and points at the control name.
+  let unknown_input = @mini.PlaybackInput::text(
+    "note(\"C4\").s(\"plate\").param(\"mystery\", 0.5)",
+    catalog~,
+  )
+  let unknown_msg = try {
+    ignore(unknown_input.lower())
+    ""
+  } catch {
+    err => err.message()
+  }
+  assert_true(unknown_msg.contains("plate"))
+  assert_true(unknown_msg.contains("mystery"))
+
+  // 2. Out-of-range literal and pattern rejected at compile time.
+  let oor_literal = @mini.PlaybackInput::text(
+    "note(\"C4\").s(\"plate\").param(\"hardness\", 1.5)",
+    catalog~,
+  )
+  let oor_lit_msg = try {
+    ignore(oor_literal.lower())
+    ""
+  } catch {
+    err => err.message()
+  }
+  assert_true(oor_lit_msg.contains("hardness"))
+  assert_true(oor_lit_msg.contains("plate"))
+
+  let oor_pattern = @mini.PlaybackInput::text(
+    "note(\"C4 E4\").s(\"plate\").param(\"hardness\", \"0.2 1.5\")",
+    catalog~,
+  )
+  let oor_pat_failed = try {
+    ignore(oor_pattern.lower())
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(oor_pat_failed)
+
+  // 3. Lookup errors: NotLiveControl, UnknownControl, UnknownInstrumentName.
+  let p1 = @render.player(sounds~)
+  let p2 = @render.player(sounds~)
+  let not_live = try {
+    ignore(p1.control("plate", "hardness"))
+    false
+  } catch {
+    @player.NotLiveControl(_, name) => name == "hardness"
+    _ => false
+  }
+  assert_true(not_live)
+
+  let unknown_ctrl = try {
+    ignore(p1.control("plate", "nope"))
+    false
+  } catch {
+    @player.UnknownControl(_, name) => name == "nope"
+    _ => false
+  }
+  assert_true(unknown_ctrl)
+
+  let unknown_inst = try {
+    ignore(p1.control("missing_inst", "damping"))
+    false
+  } catch {
+    @player.UnknownInstrument(name) => name == "missing_inst"
+    _ => false
+  }
+  assert_true(unknown_inst)
+
+  // 4. Foreign player handle rejected without mutating state.
+  let h1_damp = p1.control("plate", "damping")
+  let h1_pick = p1.control("plate", "pickup")
+  let h2_damp = p2.control("plate", "damping")
+  assert_eq(p1.set_control(h2_damp, 0.5), UnknownHandle)
+  assert_eq(p1.set_control(h1_damp, 2.0), InvalidParamValue)
+
+  // 5. Atomic batch: valid + invalid leaves the first control completely untouched.
+  let p_ref = @render.player(sounds~)
+  let score = "bpm(120);note(\"C4\").s(\"plate\").param(\"hardness\", 0.8)"
+  p1.compile(@mini.PlaybackInput::text(score, catalog~)).start()
+  p_ref.compile(@mini.PlaybackInput::text(score, catalog~)).start()
+
+  let batch = @player.InstrumentControlBatch(capacity=4)
+  batch[h1_damp] = 0.95
+  batch[h1_pick] = 9.9 // out of range -> entire batch must be rejected!
+  assert_eq(p1.apply_controls(batch), InvalidParamValue)
+
+  let a = @render.replay(p1, 1024, [])
+  let b = @render.replay(p_ref, 1024, [])
+  assert_eq(audio_max_diff(a, b), 0.0)
+
+  // 6. Batch subscript assignment upserts duplicate handles in place without consuming capacity.
+  let upsert_batch = @player.InstrumentControlBatch(capacity=1)
+  upsert_batch[h1_damp] = 0.1
+  upsert_batch[h1_damp] = 0.9
+  assert_eq(upsert_batch.length(), 1)
+  assert_true(!upsert_batch.is_overflowed())
+  assert_eq(p1.apply_controls(upsert_batch), Applied)
+}
+
+///|
+test "#650 check 6: ORBIT 3 exact-frame replay (0, 49, 50, 127, 128) is block-size invariant" {
+  let sounds = @sounds.standard().add_instrument("plate", struck_plate_patch())
+  let catalog = sounds.catalog()
+  let score = "bpm(120);note(\"C4\").s(\"plate\").param(\"hardness\", 0.9)"
+
+  fn run_with_block_size(
+    block_size : Int32,
+    schedule : Array[(Int32, String, Double)],
+  ) -> @render.Audio raise {
+    let ctx = @moondsp.DspContext(
+      sample_rate=@moondsp.SampleRate(48000.0),
+      block_size~,
+    )
+    let p = @player.Player(ctx, sounds)
+    let damping = p.control("plate", "damping")
+    let pickup = p.control("plate", "pickup")
+    let events : Array[@render.ControlEvent] = schedule.map(ev => {
+      let handle = if ev.1 == "damping" { damping } else { pickup }
+      { frame: ev.0, handle, value: ev.2, }
+    })
+    p.compile(@mini.PlaybackInput::text(score, catalog~)).start()
+    @render.replay(p, 512, events[:])
+  }
+
+  let exact_schedule : Array[(Int32, String, Double)] = [
+    (0, "pickup", 0.2),
+    (49, "pickup", 0.9),
+    (50, "damping", 0.85),
+    (127, "pickup", 0.1),
+    (128, "damping", 0.15),
+  ]
+
+  let audio_1 = run_with_block_size(1, exact_schedule)
+  let audio_64 = run_with_block_size(64, exact_schedule)
+  let audio_128 = run_with_block_size(128, exact_schedule)
+
+  assert_true(audio_peak(audio_128) > 0.05)
+  assert_eq(audio_max_diff(audio_1, audio_64), 0.0)
+  assert_eq(audio_max_diff(audio_64, audio_128), 0.0)
+
+  // Offset 49 vs offset 50 must produce distinct output.
+  let shifted_schedule : Array[(Int32, String, Double)] = [
+    (0, "pickup", 0.2),
+    (50, "pickup", 0.9),
+    (50, "damping", 0.85),
+    (127, "pickup", 0.1),
+    (128, "damping", 0.15),
+  ]
+  let audio_shifted = run_with_block_size(128, shifted_schedule)
+  assert_true(audio_max_diff(audio_128, audio_shifted) > 0.001)
+
+  // Negative control: rounding events to 128-frame block boundaries differs.
+  let quantized_schedule : Array[(Int32, String, Double)] = [
+    (0, "pickup", 0.2),
+    (0, "pickup", 0.9),
+    (0, "damping", 0.85),
+    (128, "pickup", 0.1),
+    (128, "damping", 0.15),
+  ]
+  let audio_quantized = run_with_block_size(128, quantized_schedule)
+  assert_true(audio_max_diff(audio_128, audio_quantized) > 0.001)
+}
+
+///|
+test "#650 check 7: stack().param() distributes across different local param indices and >4 onset controls work" {
+  let sounds = @sounds.standard()
+    .add_instrument("plate", struck_plate_patch())
+    .add_instrument("bell", struck_bell_patch())
+  let catalog = sounds.catalog()
+
+  // `hardness` is OnsetParam(0) on plate and OnsetParam(1) on bell;
+  // applying `.param("hardness", ...)` on `stack(...)` distributes cleanly.
+  let p = @render.player(sounds~)
+  let score =
+    #|bpm(120);
+    #|stack(
+    #|  note("C4").s("plate"),
+    #|  note("G4").s("bell")
+    #|).param("hardness", "0.2 0.9")
+  p.compile(@mini.PlaybackInput::text(score, catalog~)).start()
+  let out = @render.replay(p, 2048, [])
+  assert_true(audio_peak(out) > 0.05)
+
+  // More than 4 onset controls on one instrument works with no artificial 4-slot cap.
+  let many = @player.VoicePatch::instrument(voices=2, voice=(b, inst) => {
+    let p0 = inst.onset("p0", default=0.5)
+    let p1 = inst.onset("p1", default=0.5)
+    let p2 = inst.onset("p2", default=0.5)
+    let p3 = inst.onset("p3", default=0.5)
+    let p4 = inst.onset("p4", default=0.5)
+    let p5 = inst.onset("p5", default=0.5)
+    let freq = b.param(Note, default=220.0, unit=MidiToHz)
+    let env = b.adsr(
+      gate=b.gate(Gate),
+      attack=0.001,
+      decay=0.1,
+      sustain=0.0,
+      release=0.05,
+    )
+    let mix = p0.signal(scale=0.2) +
+      p1.signal(scale=0.2) +
+      p2.signal(scale=0.2) +
+      p3.signal(scale=0.2) +
+      p4.signal(scale=0.2) +
+      p5.signal(scale=0.2)
+    (b.sine(freq) * mix).shaped_by(env, level=0.5)
+  })
+  assert_eq(many.controls().length(), 6)
+
+  // Duplicate control name across voice and body fails fast with InvalidControl.
+  let dup_failed = try {
+    ignore(
+      @player.VoicePatch::instrument(
+        voices=2,
+        voice=(b, inst) => {
+          let h = inst.onset("hardness", default=0.5)
+          let env = b.adsr(
+            gate=b.gate(Gate),
+            attack=0.001,
+            decay=0.1,
+            sustain=0.0,
+            release=0.05,
+          )
+          (b.sine(b.param(Note, default=220.0, unit=MidiToHz)) * h.signal()).shaped_by(
+            env,
+            level=0.5,
+          )
+        },
+        body=(b, body) => {
+          let _ = body.live("hardness", default=0.5)
+          b.stereo_input()
+        },
+      ),
+    )
+    false
+  } catch {
+    @player.InvalidControl(@sound.DuplicateControlName(name)) =>
+      name == "hardness"
+    _ => false
+  }
+  assert_true(dup_failed)
+}
+
+///|
+test "#650 check 8: follow_control continuous signal, replace_instrument, UnboundControl, EventOutOfRange" {
+  // 1. VoiceFollow continuously modulates a sounding voice via Mini signal.
+  let bowed_patch = @player.VoicePatch::instrument(voices=2, voice=(b, inst) => {
+    let pressure = inst.follow("pressure", default=0.5)
+    let freq = b.param(Note, default=220.0, unit=MidiToHz)
+    let env = b.adsr(
+      gate=b.gate(Gate),
+      attack=0.002,
+      decay=0.01,
+      sustain=1.0,
+      release=0.05,
+    )
+    (b.sine(freq) * pressure.range(low=0.1, high=1.0)).shaped_by(env, level=0.7)
+  })
+  let bowed_sounds = @sounds.standard().add_instrument("bowed", bowed_patch)
+  let bowed_catalog = bowed_sounds.catalog()
+
+  let p_const = @render.player(sounds=bowed_sounds)
+  let p_sweep = @render.player(sounds=bowed_sounds)
+  p_const
+  .compile(
+    @mini.PlaybackInput::text(
+      "bpm(120);note(\"C4\").s(\"bowed\").param(\"pressure\", 0.5)",
+      catalog=bowed_catalog,
+    ),
+  )
+  .start()
+  p_sweep
+  .compile(
+    @mini.PlaybackInput::text(
+      "bpm(120);note(\"C4\").s(\"bowed\").param(\"pressure\", sine.range(0.05, 1.0))",
+      catalog=bowed_catalog,
+    ),
+  )
+  .start()
+  let audio_const = @render.capture(p_const, Frames(24000L))
+  let audio_sweep = @render.capture(p_sweep, Frames(24000L))
+  assert_true(audio_peak(audio_const) > 0.05)
+  assert_true(audio_peak(audio_sweep) > 0.05)
+  assert_true(audio_max_diff(audio_const, audio_sweep) > 0.05)
+
+  // 2. Sounds::replace_instrument preserves the replacement patch's controls.
+  let replaced_sounds = @sounds.standard().replace_instrument(
+    @sound.Instrument::triangle(),
+    struck_plate_patch(),
+  )
+  let replaced_player = @render.player(sounds=replaced_sounds)
+  let tri_damping = replaced_player.control("triangle", "damping")
+  assert_eq(replaced_player.set_control(tri_damping, 0.8), Applied)
+  replaced_player
+  .compile(
+    @mini.PlaybackInput::text(
+      "bpm(120);note(\"C4\").s(\"triangle\").param(\"hardness\", 0.85)",
+      catalog=replaced_sounds.catalog(),
+    ),
+  )
+  .start()
+  let replaced_audio = @render.replay(replaced_player, 2048, [
+    { frame: 512, handle: tri_damping, value: 0.1, },
+  ])
+  assert_true(audio_peak(replaced_audio) > 0.05)
+
+  // 3. Unbound declared control fails fast in VoicePatch::instrument.
+  let unbound_voice_failed = try {
+    ignore(
+      @player.VoicePatch::instrument(voices=2, voice=(b, inst) => {
+        let _ = inst.onset("unused", default=0.5)
+        let env = b.adsr(
+          gate=b.gate(Gate),
+          attack=0.001,
+          decay=0.1,
+          sustain=0.0,
+          release=0.05,
+        )
+        b
+        .sine(b.param(Note, default=220.0, unit=MidiToHz))
+        .shaped_by(env, level=0.5)
+      }),
+    )
+    false
+  } catch {
+    @player.UnboundControl(name) => name == "unused"
+    _ => false
+  }
+  assert_true(unbound_voice_failed)
+
+  let unbound_body_failed = try {
+    ignore(
+      @player.VoicePatch::instrument(
+        voices=2,
+        voice=(b, _inst) => {
+          let env = b.adsr(
+            gate=b.gate(Gate),
+            attack=0.001,
+            decay=0.1,
+            sustain=0.0,
+            release=0.05,
+          )
+          b
+          .sine(b.param(Note, default=220.0, unit=MidiToHz))
+          .shaped_by(env, level=0.5)
+        },
+        body=(b, body) => {
+          let _ = body.live("orphan", default=0.5)
+          b.stereo_input()
+        },
+      ),
+    )
+    false
+  } catch {
+    @player.UnboundControl(name) => name == "orphan"
+    _ => false
+  }
+  assert_true(unbound_body_failed)
+
+  // 4. capture_with_controls rejects events at or beyond the capture window.
+  let oor_event_failed = try {
+    ignore(
+      @render.replay(replaced_player, 256, [
+        { frame: 256, handle: tri_damping, value: 0.5, },
+      ]),
+    )
+    false
+  } catch {
+    @render.EventOutOfRange(0, 256, 256) => true
+    _ => false
+  }
+  assert_true(oor_event_failed)
+}

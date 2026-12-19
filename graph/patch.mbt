@@ -180,6 +180,7 @@ priv enum BuilderNodeSpec {
   Param(Double)
   Oscillator(Int32, Waveform, Int32?)
   Noise(UInt32)
+  ExternalInput(Channels)
   Adsr(Double, Double, Double, Double)
   SamplePlayer(Double, Double, Double, Double?, Double?, Double?)
   Mix(Int32, Int32)
@@ -433,6 +434,7 @@ fn materialize_indexed_node(
         phase?=phase_id.map(id => dense[id]),
       )
     Noise(seed) => @model.DspNode::noise(seed)
+    ExternalInput(channels) => @model.DspNode::external_input(channels~)
     Adsr(attack, decay, sustain, release) =>
       @model.DspNode::adsr(attack~, decay~, sustain~, release~)
     SamplePlayer(number, pitch, speed, begin, end, loop_samples) =>
@@ -568,6 +570,50 @@ pub fn[K : Eq] Patch::build_stereo(
   }
   let out_signal = f(builder)
   finalize_builder_patch(builder, out_signal.builder, out_signal.id)
+}
+
+///|
+/// Build a mono `Patch[K]` from a closure that may raise `E`, mapping any
+/// graph `PatchError` into `E` via `map_error`.
+#internal(instrument_controls)
+pub fn[K : Eq, E : Error] Patch::build_with(
+  f : (PatchBuilder[K]) -> Signal[K] raise E,
+  map_error~ : (PatchError) -> E,
+) -> Patch[K] raise E {
+  let builder : PatchBuilder[K] = {
+    token: { _nonce: 0, },
+    nodes: [],
+    materialized_count: 0,
+    staged_binds: [],
+    bindings: [],
+    error: None,
+  }
+  let out_signal = f(builder)
+  finalize_builder_patch(builder, out_signal.builder, out_signal.id) catch {
+    err => raise map_error(err)
+  }
+}
+
+///|
+/// Build a stereo `Patch[K]` from a closure that may raise `E`, mapping any
+/// graph `PatchError` into `E` via `map_error`.
+#internal(instrument_controls)
+pub fn[K : Eq, E : Error] Patch::build_stereo_with(
+  f : (PatchBuilder[K]) -> StereoSignal[K] raise E,
+  map_error~ : (PatchError) -> E,
+) -> Patch[K] raise E {
+  let builder : PatchBuilder[K] = {
+    token: { _nonce: 0, },
+    nodes: [],
+    materialized_count: 0,
+    staged_binds: [],
+    bindings: [],
+    error: None,
+  }
+  let out_signal = f(builder)
+  finalize_builder_patch(builder, out_signal.builder, out_signal.id) catch {
+    err => raise map_error(err)
+  }
 }
 
 ///|
@@ -719,6 +765,19 @@ pub fn[K] PatchBuilder::noise(
   seed~ : UInt32 = 1U,
 ) -> Signal[K] {
   self.add_node(Noise(seed))
+}
+
+///|
+/// External mono audio input fed via `PatchRuntime::feed`.
+pub fn[K] PatchBuilder::input(self : PatchBuilder[K]) -> Signal[K] {
+  self.add_node(ExternalInput(Mono))
+}
+
+///|
+/// External stereo audio input fed via `PatchRuntime::feed`.
+pub fn[K] PatchBuilder::stereo_input(self : PatchBuilder[K]) -> StereoSignal[K] {
+  let id = self.add_node(ExternalInput(Stereo)).id
+  { builder: self, id, }
 }
 
 ///|

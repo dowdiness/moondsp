@@ -30,6 +30,7 @@ pub(all) enum DspNode[I] {
   Oscillator(waveform~ : Waveform, frequency~ : Double)
   OscillatorFrom(input~ : I, waveform~ : Waveform, phase~ : I?)
   Noise(seed~ : UInt32)
+  ExternalInput(channels~ : Channels)
   Adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double)
   Biquad(input~ : I, mode~ : BiquadMode, cutoff~ : Double, q~ : Double)
   Delay(
@@ -88,6 +89,8 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
     ) =>
       input == other_input && waveform == other_waveform && phase == other_phase
     (Noise(seed~), Noise(seed=other_seed)) => seed == other_seed
+    (ExternalInput(channels~), ExternalInput(channels=other_channels)) =>
+      channels == other_channels
     (
       Adsr(attack~, decay~, sustain~, release~),
       Adsr(
@@ -172,6 +175,7 @@ pub fn[I] DspNode::kind(self : DspNode[I]) -> NodeKind {
     Param(_) => Param
     Oscillator(_) | OscillatorFrom(_) => Oscillator
     Noise(_) => Noise
+    ExternalInput(_) => ExternalInput
     Adsr(_) => Adsr
     Biquad(_) => Biquad
     Delay(_) => Delay
@@ -205,6 +209,7 @@ pub fn[I] DspNode::each_input(
     | Param(_)
     | Oscillator(_)
     | Noise(_)
+    | ExternalInput(_)
     | Adsr(_)
     | SamplePlayer(_) => ()
     OscillatorFrom(input~, phase=second, ..)
@@ -236,6 +241,7 @@ pub fn[A, B] map_node_inputs(node : DspNode[A], f : (A) -> B) -> DspNode[B] {
     Param(default~) => Param(default~)
     Oscillator(waveform~, frequency~) => Oscillator(waveform~, frequency~)
     Noise(seed~) => Noise(seed~)
+    ExternalInput(channels~) => ExternalInput(channels~)
     Adsr(attack~, decay~, sustain~, release~) =>
       Adsr(attack~, decay~, sustain~, release~)
     SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~) =>
@@ -681,6 +687,7 @@ pub fn classify_rates(
       Oscillator(_)
       | OscillatorFrom(_)
       | Noise(_)
+      | ExternalInput(_)
       | Adsr(_)
       | SamplePlayer(_)
       | Biquad(_)
@@ -701,4 +708,9 @@ pub fn classify_rates(
     ignore(eval(i))
   }
   rates
+}
+
+///|
+pub fn[I] DspNode::external_input(channels~ : Channels = Mono) -> DspNode[I] {
+  ExternalInput(channels~)
 }

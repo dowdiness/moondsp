@@ -128,7 +128,7 @@ fn ScoreWriter::emit(
     self.pair(value.reinterpret_as_int64(), at)
   }
   fn control(key : @control.Control) -> Unit raise SourceProblem {
-    word(score_controls.search(key).unwrap())
+    word(key.encode())
   }
   fn scale(rate : @pattern.TimeScale) -> Unit raise SourceProblem {
     self.rational(rate.factor(), at)

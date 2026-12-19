@@ -170,6 +170,7 @@ priv enum TransformMethod {
   Room
   Delay
   Duck
+  Param
   /// `begin`, `end` and `speed`, which slice and pace samples (ADR-0026).
   Begin
   End
@@ -202,6 +203,7 @@ fn TransformMethod::all() -> Array[TransformMethod] {
     Room,
     Delay,
     Duck,
+    Param,
     Begin,
     End,
     Speed,
@@ -234,6 +236,7 @@ fn TransformMethod::name(self : TransformMethod) -> String {
     Room => "room"
     Delay => "delay"
     Duck => "duck"
+    Param => "param"
     Begin => "begin"
     End => "end"
     Speed => "speed"
@@ -892,6 +895,11 @@ fn TransformMethod::signature(self : TransformMethod) -> Signature {
     Room => control("send to shared room (0–1)")
     Delay => control("send to shared stereo delay (0–1)")
     Duck => control("sidechain ducking depth triggered by kick (0–1)")
+    Param =>
+      signature("set a named instrument control", required=[
+        argument("name", Text),
+        argument("value", Control),
+      ])
     Begin => control("where a sample starts (0–1), fixed at onset")
     End => control("where a sample stops (0–1), fixed at onset")
     Speed => control("sample playback rate; negative plays backwards")

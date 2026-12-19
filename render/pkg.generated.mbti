@@ -4,6 +4,7 @@ package "dowdiness/moondsp/render"
 import {
   "dowdiness/moondsp/codec/wav",
   "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/graph",
   "dowdiness/moondsp/internal/cuts",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
@@ -24,6 +25,8 @@ pub fn mini(String, length? : Length, ending? : Ending, sample_rate? : Int32, so
 pub fn[M : @scheduler.Playable] music(M, length? : Length, ending? : Ending, sample_rate? : Int32, bpm? : Double, sounds? : @player.Sounds) -> Audio raise RenderError
 
 pub fn player(sample_rate? : Int32, block_size? : Int32, sounds? : @player.Sounds) -> @player.Player raise RenderError
+
+pub fn replay(@player.Player, Int32, ArrayView[ControlEvent]) -> Audio raise ReplayError
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -59,6 +62,18 @@ pub(all) suberror RenderError {
 pub fn RenderError::message(Self) -> String
 pub impl Show for RenderError
 
+#non_exhaustive
+#derive(Eq, @debug.Debug)
+pub suberror ReplayError {
+  InvalidFrames(Int32)
+  UnorderedEvent(Int32)
+  EventOutOfRange(Int32, Int32, Int32)
+  ControlRejected(Int32, @graph.ControlStatus)
+  Faulted(@player.FaultReason)
+  RejectedNotes(Int32)
+}
+pub fn ReplayError::message(Self) -> String
+
 // Types and methods
 pub struct Audio {
   // private fields
@@ -67,6 +82,12 @@ pub fn Audio::frames(Self) -> Int32
 pub fn Audio::sample_rate(Self) -> Int32
 pub fn Audio::samples(Self) -> ArrayView[Float]
 pub fn Audio::wav(Self, format? : @wav.WavSampleFormat) -> Bytes raise @wav.WavError
+
+pub(all) struct ControlEvent {
+  frame : Int32
+  handle : @player.InstrumentControlHandle
+  value : Double
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Ending {

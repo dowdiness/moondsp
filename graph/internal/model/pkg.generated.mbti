@@ -37,6 +37,7 @@ pub(all) enum DspNode[I] {
   Oscillator(waveform~ : @dsp.Waveform, frequency~ : Double)
   OscillatorFrom(input~ : I, waveform~ : @dsp.Waveform, phase~ : I?)
   Noise(seed~ : UInt32)
+  ExternalInput(channels~ : @vocab.Channels)
   Adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double)
   Biquad(input~ : I, mode~ : @dsp.BiquadMode, cutoff~ : Double, q~ : Double)
   Delay(input~ : I, max_delay~ : Double, delay_time~ : Double, feedback~ : Double)
@@ -57,6 +58,7 @@ pub fn[I] DspNode::delay(input~ : I, max_delay~ : Double, delay? : Double, feedb
 pub fn[I] DspNode::each_input(Self[I], (@vocab.InputSlot, I) -> Unit) -> Unit
 pub fn[I] DspNode::envelope_gain(input~ : I, envelope~ : I, level~ : Double) -> Self[I]
 pub fn[I : Eq] DspNode::equal(Self[I], Self[I]) -> Bool
+pub fn[I] DspNode::external_input(channels? : @vocab.Channels) -> Self[I]
 pub fn[I] DspNode::gain(I, Double) -> Self[I]
 pub fn[I] DspNode::inputs(Self[I]) -> Array[I]
 pub fn[I] DspNode::kind(Self[I]) -> @vocab.NodeKind

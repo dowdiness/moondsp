@@ -138,7 +138,7 @@ check_manifest \
   "pattern/moon.pkg" \
   '^(dowdiness/moondsp/(control|harmony|identity|internal/clock_grid|pitch|random|time))$' \
   '^(dowdiness/moondsp/euclid)$'
-check_manifest "score/sound/moon.pkg" '^(dowdiness/moondsp/pitch)$'
+check_manifest "score/sound/moon.pkg" '^(dowdiness/moondsp/(control|pitch))$'
 check_manifest "score/moon.pkg" '^(dowdiness/moondsp/(pattern|score/sound|time))$'
 check_manifest \
   "song/moon.pkg" \

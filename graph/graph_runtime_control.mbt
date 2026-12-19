@@ -578,6 +578,8 @@ pub fn[K] PatchRuntime::check_handle(
 ///|
 /// Set every numeric target of `handle` to `value` in the active and any
 /// pending patch. Allocates nothing.
+
+///|
 pub fn[K] PatchRuntime::set_handle(
   self : PatchRuntime[K],
   handle : ParamHandle[K],

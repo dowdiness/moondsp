@@ -39,6 +39,15 @@ pub(all) suberror CompileError {
 }
 pub fn CompileError::message(Self) -> String
 
+#non_exhaustive
+#derive(Eq, @debug.Debug)
+pub suberror ControlLookupError {
+  UnknownInstrument(String)
+  UnknownControl(String, String)
+  NotLiveControl(String, String)
+}
+pub fn ControlLookupError::message(Self) -> String
+
 #derive(Eq, @debug.Debug)
 pub suberror PlayError {
   NoSong
@@ -88,14 +97,22 @@ pub suberror StartError {
 }
 pub fn StartError::message(Self) -> String
 
+#non_exhaustive
 #derive(Eq, @debug.Debug)
 pub suberror VoicePatchError {
   NonPositiveVoices(Int32)
   InvalidPatch(@graph.PatchError)
+  InvalidControl(@sound.ControlSpecError)
+  UnboundControl(String)
 }
 pub fn VoicePatchError::message(Self) -> String
 
 // Types and methods
+pub struct BodyBuilder {
+  // private fields
+}
+pub fn BodyBuilder::live(Self, String, min? : Double, max? : Double, default? : Double) -> InstrumentControl raise @sound.ControlSpecError
+
 pub struct Cue {
   player : Player
   // private fields
@@ -115,6 +132,37 @@ pub fn FaultReason::equal(Self, Self) -> Bool
 pub fn FaultReason::message(Self) -> String
 pub fn FaultReason::not_equal(Self, Self) -> Bool
 pub fn FaultReason::to_repr(Self) -> @debug.Repr
+
+pub struct InstrumentBuilder {
+  // private fields
+}
+pub fn InstrumentBuilder::follow(Self, String, min? : Double, max? : Double, default? : Double) -> InstrumentControl raise @sound.ControlSpecError
+pub fn InstrumentBuilder::onset(Self, String, min? : Double, max? : Double, default? : Double) -> InstrumentControl raise @sound.ControlSpecError
+
+pub struct InstrumentControl {
+  // private fields
+}
+pub fn InstrumentControl::bind(Self, scale? : Double, unit? : @graph.ControlUnit) -> @graph.BoundParam
+pub fn InstrumentControl::key(Self) -> @control.Control
+pub fn InstrumentControl::range(Self, low~ : Double, high~ : Double) -> @graph.Signal[@control.Control]
+pub fn InstrumentControl::signal(Self, scale? : Double, offset? : Double, unit? : @graph.ControlUnit) -> @graph.Signal[@control.Control]
+
+pub struct InstrumentControlBatch {
+  // private fields
+}
+pub fn InstrumentControlBatch::InstrumentControlBatch(capacity~ : Int32) -> Self
+pub fn InstrumentControlBatch::capacity(Self) -> Int32
+pub fn InstrumentControlBatch::clear(Self) -> Unit
+pub fn InstrumentControlBatch::is_overflowed(Self) -> Bool
+pub fn InstrumentControlBatch::length(Self) -> Int32
+#alias("_[_]=_")
+pub fn InstrumentControlBatch::set(Self, InstrumentControlHandle, Double) -> Unit
+
+pub struct InstrumentControlHandle {
+  // private fields
+}
+pub fn InstrumentControlHandle::name(Self) -> String
+pub fn InstrumentControlHandle::spec(Self) -> @sound.ControlSpec
 
 pub(all) struct NoteVoice {
   waveform : @dsp.Waveform
@@ -146,10 +194,12 @@ pub struct Player {
   // private fields
 }
 pub fn Player::Player(@dsp.DspContext, Sounds, catalog? : &@sound.CatalogReader, load_sample? : (@sound.Sample) -> Unit raise) -> Self raise SetupError
+pub fn Player::apply_controls(Self, InstrumentControlBatch) -> @graph.ControlStatus
 pub fn Player::block_size(Self) -> Int32
 pub fn Player::bpm(Self) -> Double
 pub fn Player::catalog(Self) -> @sound.Catalog
 pub fn[S : Source] Player::compile(Self, S) -> Cue raise CompileError
+pub fn Player::control(Self, StringView, StringView) -> InstrumentControlHandle raise ControlLookupError
 pub fn Player::cycle_position(Self) -> Double
 pub fn Player::last_sanitized_count(Self) -> Int32
 pub fn Player::mode(Self) -> ScoreKind?
@@ -165,6 +215,7 @@ pub fn Player::rejected_notes(Self) -> Int32
 pub fn Player::sample_at(Self, Score, @time.Rational) -> Int64?
 pub fn Player::sample_position(Self) -> Double
 pub fn Player::sample_rate(Self) -> @transport.SampleRate
+pub fn Player::set_control(Self, InstrumentControlHandle, Double) -> @graph.ControlStatus
 pub fn Player::set_gain(Self, Double) -> Bool
 pub fn Player::set_tempo(Self, @transport.Tempo) -> Unit raise @scheduler.FitError
 pub fn Player::state(Self) -> PlayState
@@ -235,7 +286,10 @@ pub struct VoicePatch {
   // private fields
 }
 pub fn VoicePatch::VoicePatch(@graph.Patch[@control.Control], voices~ : Int32) -> Self raise VoicePatchError
+pub fn VoicePatch::body(Self) -> @graph.Patch[@control.Control]?
 pub fn VoicePatch::build(voices~ : Int32, (@graph.PatchBuilder[@control.Control]) -> @graph.Signal[@control.Control]) -> Self raise VoicePatchError
+pub fn VoicePatch::controls(Self) -> ReadOnlyArray[@sound.ControlSpec]
+pub fn VoicePatch::instrument(voices~ : Int32, voice~ : (@graph.PatchBuilder[@control.Control], InstrumentBuilder) -> @graph.Signal[@control.Control] raise @sound.ControlSpecError, body? : (@graph.PatchBuilder[@control.Control], BodyBuilder) -> @graph.StereoSignal[@control.Control] raise @sound.ControlSpecError) -> Self raise VoicePatchError
 pub fn VoicePatch::patch(Self) -> @graph.Patch[@control.Control]
 pub fn VoicePatch::voices(Self) -> Int32
 
