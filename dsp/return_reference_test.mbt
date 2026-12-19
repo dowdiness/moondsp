@@ -52,6 +52,7 @@ fn tap_sample(
   room : Float,
 ) -> Float {
   match tap {
+    Disconnected => 0
     Dry => dry
     Echo => echo
     Room => room

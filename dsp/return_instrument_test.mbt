@@ -250,6 +250,7 @@ fn Return64::listen(
     let l = dl + wl
     let r = dr + wr
     let read = match c.plan.tap {
+      Disconnected => m.observe(0, 0)
       Dry => m.observe(dl, dr)
       Echo => m.observe(el, er)
       Room => m.observe(rl, rr)

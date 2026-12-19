@@ -67,6 +67,7 @@ def study():
         cases.append((name, "reply_pattern", expr, seconds, stems))
 
     add("off", "ReturnPlan(gain=0)", 16)
+    add("unplugged", "ReturnPlan(tap=Disconnected)")
     for tap in ("Dry", "Echo", "Room", "Wet"):
         add(tap.lower(), f"ReturnPlan(tap={tap})")
     for label, feature in (("level", "Loudness"), ("bright", "Brightness"), ("pulses", "Attack"),
@@ -136,8 +137,10 @@ def wav(out, name, stereo):
 
 def read_take(out, stream, name, seconds, stems):
     frames = seconds * FS
-    if stream.readline().split() != ["TAKE", name, str(frames)]:
+    header = stream.readline().split()
+    if len(header) != 4 or header[:3] != ["TAKE", name, str(frames)]:
         raise ValueError(f"missing {name}")
+    tap = header[3]
     cells = []
     for line in stream:
         if line.strip() == "CONTROL":
@@ -151,7 +154,7 @@ def read_take(out, stream, name, seconds, stems):
     pending = None
     attacks = []
     with (out / f"{name}-clock.csv").open("w") as f:
-        f.write("read_frame,used_milli,phase_units,rms,hz,pulse,interval_ms,drive,next_milli\n")
+        f.write("read_frame,used_milli,phase_units,rms,hz,pulse,interval_ms,drive,next_milli,tap\n")
         for n in range(47, frames, 48):
             line = stream.readline()
             row = tuple(map(float, line.split(",")))
@@ -165,7 +168,7 @@ def read_take(out, stream, name, seconds, stems):
                 raise ValueError(f"{name} invalid advance at {n}")
             if row[5]:
                 attacks.append([n, row[3], row[4], int(row[6])])
-            f.write(line)
+            f.write(f"{line.rstrip()},{tap}\n")
     table(out / f"{name}-attacks.csv", "read_frame rms hz interval_ms", attacks)
 
     def pair(suffix):
@@ -220,7 +223,8 @@ def main():
     if cases:
         table(out / "takes.csv", "take score plan seconds stems", cases)
         pairs = [(n[:-4], n, 4000, False) for n in names if n.endswith("-cut")]
-        pairs += [("free", "send", None, True), ("mean", "free", None, False)]
+        pairs += [("free", "send", None, True), ("mean", "free", None, False),
+                  ("dry", "unplugged", None, False)]
         pairs += [("off", n, None, False) for n, *_ in study() if n != "off" and not n.endswith("-cut")]
         pairs += [(n, n[:-4], None, True) for n in names if n.endswith("-off")]
         pairs += [("hinge-19", "hinge", None, True), ("hinge-19-off", "hinge-off", None, True)]

@@ -195,3 +195,41 @@ test "the stereo monitor and the recorder cannot conduct the band" {
   assert_eq(plain.player.phase, player.phase)
   assert_eq(plain.player.clock.history, player.clock.history)
 }
+
+///|
+/// #652. The monitor sits after synthesis and effects. Disconnecting
+/// the detector keeps both running but removes the clock's input.
+test "restoring the monitor preserves a dry return and cutting its input moves hits" {
+  let p = ReturnPlan(tap=Dry, lag=0)
+  let score = reply_pattern()
+  let frames = 36113
+  let restore_frame = 15131
+  let plain = render_return(score, p, frames)
+  let cut = { ..p, tap: Disconnected, }
+  let unplugged = render_return(score, cut, frames)
+  verify_return_clock(cut, unplugged.log)
+  assert_true(unplugged.log.rms.all(v => v == 0))
+  assert_true(unplugged.log.rate.all(v => v == 8000))
+  assert_true(plain.log.rms[0] > 0)
+  assert_not_eq(plain.log.rate[48], unplugged.log.rate[48])
+  assert_eq(unplugged.log.cell[6000], 1)
+  assert_not_eq(plain.log.cell[6000], 1)
+  assert_not_eq(first_stereo_change(plain.log.dry, unplugged.log.dry), -1)
+  let player = Return64(score, p)
+  let out = @dsp.StereoBuffer::filled(frames, init=@float.not_a_number)
+  let log = ReturnLog(frames)
+  player.block(out, 0, restore_frame, Some(log), monitor=0)
+  player.block(out, restore_frame, frames, Some(log))
+  assert_not_eq(plain.out.left()[1], out.left()[1])
+  assert_not_eq(log.room.right()[restore_frame], 0)
+  assert_not_eq(out.right()[restore_frame], 0)
+  for i in 0..<restore_frame {
+    plain.out.left()[i] *= 0
+    plain.out.right()[i] *= 0
+  }
+  check_return_pair(
+    plain,
+    { player, out, log, },
+    "restore inside a ringing tail",
+  )
+}

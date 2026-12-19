@@ -16,7 +16,15 @@ fn export_return(
   let t = take.log
   verify_return_clock(plan, t)
   verify_return_audio(score, plan, t, take.out)
-  println("TAKE \{name} \{frames}")
+  let tap = match plan.tap {
+    Disconnected => "disconnected"
+    Dry => "dry"
+    Echo => "delay"
+    Room => "reverb"
+    Wet => "wet"
+    Mix => "mix"
+  }
+  println("TAKE \{name} \{frames} \{tap}")
   for n, cell in t.cell {
     if cell >= 0 {
       let i = cell % score.a.length()

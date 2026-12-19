@@ -4,6 +4,7 @@
 
 ///|
 priv enum ReturnTap {
+  Disconnected
   Dry
   Echo
   Room
