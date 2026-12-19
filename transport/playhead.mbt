@@ -1,12 +1,4 @@
 ///|
-#valtype
-priv struct StepLocation {
-  index : Int32
-  phase_num : Int64
-  phase_den : Int64
-}
-
-///|
 /// The clock position in the playing loop. The index and payload always
 /// refer to the same block, even while the editable pattern is changing.
 pub struct Playhead[T] {
@@ -60,15 +52,14 @@ fn[T] Playhead::begin_block(self : Playhead[T]) -> Unit {
 }
 
 ///|
-fn[T] Playhead::locate(self : Playhead[T]) -> StepLocation {
-  let period_ticks = self.period_ticks
-  let steps_per_period = self.rate.steps.to_int64()
-  let loop_length = self.length.to_int64()
-  let swing_scaled = self.swing_scaled
-  let delay_scaled = self.delay_scaled
-  let tick = self.clock.ticks
-  let period_index = floor_div(tick, period_ticks)
-  let scaled = (tick - period_index * period_ticks) * steps_per_period
+fn locate_local_k(
+  period_index : Int64,
+  scaled : Int64,
+  period_ticks~ : Int64,
+  steps_per_period~ : Int64,
+  swing_scaled~ : Int64,
+  delay_scaled~ : Int64,
+) -> Int64 {
   let mut local_k = floor_div(scaled, period_ticks) + 1L
   while (period_index > 0L || local_k > 0L) &&
         step_fire_rel(
@@ -82,33 +73,7 @@ fn[T] Playhead::locate(self : Playhead[T]) -> StepLocation {
         scaled {
     local_k -= 1L
   }
-  let start = step_fire_rel(
-    period_index,
-    local_k,
-    period_ticks~,
-    steps_per_period~,
-    swing_scaled~,
-    delay_scaled~,
-  )
-  if start > scaled {
-    return { index: 0, phase_num: 0L, phase_den: 1L, }
-  }
-  let end_ = step_fire_rel(
-    period_index,
-    local_k + 1L,
-    period_ticks~,
-    steps_per_period~,
-    swing_scaled~,
-    delay_scaled~,
-  )
-  let index = loop_index_of(
-    period_index, local_k, steps_per_period, loop_length,
-  )
-  if end_ > start {
-    { index, phase_num: scaled - start, phase_den: end_ - start, }
-  } else {
-    { index, phase_num: 0L, phase_den: 1L, }
-  }
+  local_k
 }
 
 ///|
@@ -134,13 +99,63 @@ pub fn[T] Playhead::payload(self : Playhead[T]) -> T? {
 /// independent of the number of steps already read. With a positive track
 /// `delay`, returns `0` before step 0 fires.
 pub fn[T] Playhead::index(self : Playhead[T]) -> Int32 {
-  self.locate().index
+  let period_ticks = self.period_ticks
+  let steps_per_period = self.rate.steps.to_int64()
+  let tick = self.clock.ticks
+  let period_index = floor_div(tick, period_ticks)
+  let scaled = (tick - period_index * period_ticks) * steps_per_period
+  let local_k = locate_local_k(
+    period_index,
+    scaled,
+    period_ticks~,
+    steps_per_period~,
+    swing_scaled=self.swing_scaled,
+    delay_scaled=self.delay_scaled,
+  )
+  loop_index_of(period_index, local_k, steps_per_period, self.length.to_int64())
 }
 
 ///|
 /// Exact fractional progress through the current step, in `[0, 1)`. With a
 /// positive track `delay`, returns `0/1` before step 0 fires.
 pub fn[T] Playhead::phase(self : Playhead[T]) -> @time.Rational {
-  let step = self.locate()
-  @time.Rational(step.phase_num, step.phase_den)
+  let period_ticks = self.period_ticks
+  let steps_per_period = self.rate.steps.to_int64()
+  let swing_scaled = self.swing_scaled
+  let delay_scaled = self.delay_scaled
+  let tick = self.clock.ticks
+  let period_index = floor_div(tick, period_ticks)
+  let scaled = (tick - period_index * period_ticks) * steps_per_period
+  let local_k = locate_local_k(
+    period_index,
+    scaled,
+    period_ticks~,
+    steps_per_period~,
+    swing_scaled~,
+    delay_scaled~,
+  )
+  let start = step_fire_rel(
+    period_index,
+    local_k,
+    period_ticks~,
+    steps_per_period~,
+    swing_scaled~,
+    delay_scaled~,
+  )
+  if start > scaled {
+    return @time.Rational(0L, 1L)
+  }
+  let end_ = step_fire_rel(
+    period_index,
+    local_k + 1L,
+    period_ticks~,
+    steps_per_period~,
+    swing_scaled~,
+    delay_scaled~,
+  )
+  if end_ > start {
+    @time.Rational(scaled - start, end_ - start)
+  } else {
+    @time.Rational(0L, 1L)
+  }
 }

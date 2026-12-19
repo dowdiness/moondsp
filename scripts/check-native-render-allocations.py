@@ -152,7 +152,7 @@ REQUIRED = (
 # method of the same name that would otherwise stand in for it.
 REQUIRED_BY_TYPE = (
     ("9transport", "5Track", ("begin__block", "borrow__next__step")),
-    ("9transport", "8Playhead", ("begin__block", "locate", "phase", "payload")),
+    ("9transport", "8Playhead", ("begin__block", "index", "phase", "payload")),
     ("9transport", "4Clip", ("sync",)),
     ("9transport", "8LoopView", ("read",)),
     ("9transport", "5Steps", ("set__loop__length", "set", "at")),
