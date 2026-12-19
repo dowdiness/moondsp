@@ -4,22 +4,33 @@
 pub struct Playhead[T] {
   priv clock : Clock
   priv mut selected : Clip[T]
+  priv mut pending_timing : Timing
   priv mut slots : FixedArray[T?]
   priv mut length : Int32
   priv mut rate : StepRate
   priv mut period_ticks : Int64
+  priv mut swing_scaled : Int64
+  priv mut delay_scaled : Int64
 }
 
 ///|
-fn[T] Playhead::new(clock : Clock, clip : Clip[T]) -> Playhead[T] {
+fn[T] Playhead::new(
+  clock : Clock,
+  clip : Clip[T],
+  timing : Timing,
+) -> Playhead[T] {
   let rate = clip.source.step_rate()
+  let period_ticks = rate.period_ticks(clock)
   {
     clock,
     selected: clip,
+    pending_timing: timing,
     slots: clip.slots,
     length: clip.source.length(),
     rate,
-    period_ticks: rate.period_ticks(clock),
+    period_ticks,
+    swing_scaled: scale_units(period_ticks, timing.swing_units),
+    delay_scaled: scale_units(period_ticks, timing.delay_units),
   }
 }
 
@@ -30,6 +41,39 @@ fn[T] Playhead::begin_block(self : Playhead[T]) -> Unit {
   self.length = self.selected.source.length()
   self.rate = self.selected.source.step_rate()
   self.period_ticks = self.rate.period_ticks(self.clock)
+  self.swing_scaled = scale_units(
+    self.period_ticks,
+    self.pending_timing.swing_units,
+  )
+  self.delay_scaled = scale_units(
+    self.period_ticks,
+    self.pending_timing.delay_units,
+  )
+}
+
+///|
+fn locate_local_k(
+  period_index : Int64,
+  scaled : Int64,
+  period_ticks~ : Int64,
+  steps_per_period~ : Int64,
+  swing_scaled~ : Int64,
+  delay_scaled~ : Int64,
+) -> Int64 {
+  let mut local_k = floor_div(scaled, period_ticks) + 1L
+  while !is_global_step_zero(period_index, local_k, steps_per_period) &&
+        step_fire_rel(
+          period_index,
+          local_k,
+          period_ticks~,
+          steps_per_period~,
+          swing_scaled~,
+          delay_scaled~,
+        ) >
+        scaled {
+    local_k -= 1L
+  }
+  local_k
 }
 
 ///|
@@ -52,23 +96,66 @@ pub fn[T] Playhead::payload(self : Playhead[T]) -> T? {
 
 ///|
 /// Loop index at the clock position (the exclusive end of the block),
-/// independent of the number of steps already read.
+/// independent of the number of steps already read. With a positive track
+/// `delay`, returns `0` before step 0 fires.
 pub fn[T] Playhead::index(self : Playhead[T]) -> Int32 {
-  step_index_at(
-    self.clock.ticks,
-    period_ticks=self.period_ticks,
-    steps_per_period=self.rate.steps.to_int64(),
-    loop_length=self.length.to_int64(),
+  let period_ticks = self.period_ticks
+  let steps_per_period = self.rate.steps.to_int64()
+  let tick = self.clock.ticks
+  let period_index = floor_div(tick, period_ticks)
+  let scaled = (tick - period_index * period_ticks) * steps_per_period
+  let local_k = locate_local_k(
+    period_index,
+    scaled,
+    period_ticks~,
+    steps_per_period~,
+    swing_scaled=self.swing_scaled,
+    delay_scaled=self.delay_scaled,
   )
+  loop_index_of(period_index, local_k, steps_per_period, self.length.to_int64())
 }
 
 ///|
-/// Exact fractional progress through the current step, in `[0, 1)`.
+/// Exact fractional progress through the current step, in `[0, 1)`. With a
+/// positive track `delay`, returns `0/1` before step 0 fires.
 pub fn[T] Playhead::phase(self : Playhead[T]) -> @time.Rational {
-  let phase_numerator = phase_numerator_at(
-    self.clock.ticks,
-    period_ticks=self.period_ticks,
-    steps_per_period=self.rate.steps.to_int64(),
+  let period_ticks = self.period_ticks
+  let steps_per_period = self.rate.steps.to_int64()
+  let swing_scaled = self.swing_scaled
+  let delay_scaled = self.delay_scaled
+  let tick = self.clock.ticks
+  let period_index = floor_div(tick, period_ticks)
+  let scaled = (tick - period_index * period_ticks) * steps_per_period
+  let local_k = locate_local_k(
+    period_index,
+    scaled,
+    period_ticks~,
+    steps_per_period~,
+    swing_scaled~,
+    delay_scaled~,
   )
-  @time.Rational(phase_numerator, self.period_ticks)
+  let start = step_fire_rel(
+    period_index,
+    local_k,
+    period_ticks~,
+    steps_per_period~,
+    swing_scaled~,
+    delay_scaled~,
+  )
+  if start > scaled {
+    return @time.Rational(0L, 1L)
+  }
+  let end_ = step_fire_rel(
+    period_index,
+    local_k + 1L,
+    period_ticks~,
+    steps_per_period~,
+    swing_scaled~,
+    delay_scaled~,
+  )
+  if end_ > start {
+    @time.Rational(scaled - start, end_ - start)
+  } else {
+    @time.Rational(0L, 1L)
+  }
 }

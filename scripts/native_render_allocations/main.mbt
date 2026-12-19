@@ -21,6 +21,8 @@ fn[T] play_edits(
   frames : @transport.BlockFrames,
   sixteenths : @transport.StepRate,
   triplets : @transport.StepRate,
+  swung : @transport.Timing,
+  pushed : @transport.Timing,
 ) -> Double {
   let mut checksum = 0
   cue.play()
@@ -42,6 +44,15 @@ fn[T] play_edits(
     let value = pattern[step]
     steps[0] = value
     checksum += pattern.length() + steps.step_rate().steps + steps.max_steps()
+    let feel = match block % 3 {
+      0 => swung
+      1 => pushed
+      _ => @transport.Timing::straight()
+    }
+    sequencer.track.set_timing(feel)
+    if !sequencer.track.timing().is_straight() {
+      checksum += 1
+    }
     guard sequencer.begin_block(frames) is Ready else { panic() }
     while sequencer.track.borrow_next_step() is Some(step) {
       if step.payload is Some(_) {
@@ -81,6 +92,10 @@ fn[T] play(
   let slower = @transport.Tempo(500.0) catch { _ => abort("tempo") }
   let sixteenths = try! @transport.StepRate(steps=16)
   let triplets = try! @transport.StepRate(steps=12)
+  let swung = @transport.Timing(swing=0.25, delay=0.05) catch {
+    _ => abort("timing")
+  }
+  let pushed = -swung
   let main = sequencer.track.main
   let view = @transport.LoopView(steps)
   let fill = sequencer.track.cue(groove)
@@ -125,7 +140,10 @@ fn[T] play(
       phase.to_double() +
       phase.num.to_double() / phase.den.to_double()
   }
-  sum + play_edits(sequencer, steps, view, main, frames, sixteenths, triplets)
+  sum +
+  play_edits(
+    sequencer, steps, view, main, frames, sixteenths, triplets, swung, pushed,
+  )
 }
 
 ///|
@@ -147,8 +165,12 @@ fn[T] play_shared(
   ) catch {
     _ => abort("clock")
   }
-  let track_a = @transport.Track(notes_a, clock)
-  let track_b = @transport.Track(notes_b, clock)
+  let timing_a = @transport.Timing(swing=0.2, delay=0.04) catch {
+    _ => abort("timing")
+  }
+  let timing_b = -timing_a
+  let track_a = @transport.Track(notes_a, clock, timing=timing_a)
+  let track_b = @transport.Track(notes_b, clock, timing=timing_b)
   let main = track_a.main
   let fill = track_a.cue(alt_a)
   let frames = @transport.BlockFrames(128) catch { _ => abort("frames") }

@@ -9,6 +9,9 @@ priv struct DrumLoop {
   sixteenths : @transport.StepRate
   triplets : @transport.StepRate
   dotted_eighths : @transport.StepRate
+  straight : @transport.Timing
+  swung : @transport.Timing
+  pushed : @transport.Timing
   frames : @transport.BlockFrames
   hits : Array[Double?]
   mut boundaries : Int32
@@ -39,6 +42,9 @@ pub fn start_loop(max_steps : Int32) -> Unit {
     sixteenths,
     triplets: try! @transport.StepRate(steps=12),
     dotted_eighths: try! @transport.StepRate(steps=16, cycles=3),
+    straight: @transport.Timing::straight(),
+    swung: try! @transport.Timing(swing=1.0 / 3.0, delay=0.04),
+    pushed: try! @transport.Timing(swing=-0.25, delay=-0.05),
     frames: frames(),
     hits: pattern,
     boundaries: 0,
@@ -94,6 +100,12 @@ pub fn edit_loop(block : Int32) -> Int32 {
     0 => band.track.main.play()
     _ => ()
   }
+  let timing = match block % 3 {
+    0 => band.straight
+    1 => band.swung
+    _ => band.pushed
+  }
+  band.track.set_timing(timing)
   guard band.clock.begin_block(band.frames) is Completed else { panic() }
   guard band.track.begin_block() is Ready else { panic() }
   let head = band.track.playhead

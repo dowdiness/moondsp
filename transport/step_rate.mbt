@@ -53,41 +53,6 @@ fn floor_div(numerator : Int64, denominator : Int64) -> Int64 {
 }
 
 ///|
-/// A period contains rate.steps steps, but may cover only part of a loop.
-/// Reduce the elapsed periods before scaling. The sum fits in 2^32 even
-/// when both the step count and the loop length reach 65,536.
-fn step_index_at(
-  tick : Int64,
-  period_ticks~ : Int64,
-  steps_per_period~ : Int64,
-  loop_length~ : Int64,
-) -> Int32 {
-  let period_index = floor_div(tick, period_ticks)
-  let ticks_into_period = tick - period_index * period_ticks
-  let scaled_position = ticks_into_period * steps_per_period
-  let step_in_period = scaled_position / period_ticks
-  // When a period spans one loop, the index is already in range.
-  if steps_per_period == loop_length {
-    step_in_period.to_int()
-  } else {
-    let wrapped_period = @clock_grid.rotation(period_index, loop_length)
-    ((wrapped_period * steps_per_period + step_in_period) % loop_length).to_int()
-  }
-}
-
-///|
-/// Progress through the current step, with period_ticks as denominator.
-/// Keep the scaled position within one period even at the clock horizon.
-fn phase_numerator_at(
-  tick : Int64,
-  period_ticks~ : Int64,
-  steps_per_period~ : Int64,
-) -> Int64 {
-  let ticks_into_period = @clock_grid.rotation(tick, period_ticks)
-  ticks_into_period * steps_per_period % period_ticks
-}
-
-///|
 fn following_step(step : Int32, length : Int32) -> Int32 {
   if step + 1 == length {
     0

@@ -11,9 +11,10 @@ pub fn[T] Sequencer::Sequencer(
   steps : Steps[T],
   tempo : Tempo,
   sample_rate~ : SampleRate,
+  timing~ : Timing = Timing::straight(),
 ) -> Sequencer[T] {
   let clock = Clock::at_start(tempo, sample_rate)
-  { clock, track: Track(steps, clock), }
+  { clock, track: Track(steps, clock, timing~), }
 }
 
 ///|
