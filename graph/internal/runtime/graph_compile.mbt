@@ -30,6 +30,8 @@ pub struct CompiledGraph {
   priv right : AudioBuffer
   /// Prebuilt read-only stereo view over `left` and `right` (0-alloc reads).
   priv output_view : @dsp.StereoView
+  priv ext_left : AudioBuffer
+  priv ext_right : AudioBuffer
   /// Current signal width published at each first lane (indexed by lane to
   /// match `lanes`), distinct from compiled capacity (`channels`) and stateful
   /// history (`ChannelHistory` on `Biquad`, `Delay`, and `tap_history`):
@@ -83,6 +85,44 @@ pub fn CompiledGraph::output(self : CompiledGraph) -> @dsp.StereoView {
 }
 
 ///|
+/// Copy `input` samples into the graph's external input buffer (zero allocations).
+
+///|
+/// Copy `frames` samples from `left` and `right` into the graph's external input
+/// buffer without allocating a view object.
+pub fn CompiledGraph::set_external_input_buffers(
+  self : CompiledGraph,
+  left : AudioBuffer,
+  right : AudioBuffer,
+  frames : Int32,
+) -> Unit {
+  if frames <= 0 || frames > self.ext_left.length() {
+    return
+  }
+  for i in 0..<frames {
+    self.ext_left.set(i, left.get(i))
+    self.ext_right.set(i, right.get(i))
+  }
+}
+
+///|
+pub fn CompiledGraph::set_external_input(
+  self : CompiledGraph,
+  input : @dsp.StereoView,
+) -> Unit {
+  let n = input.length()
+  if n <= 0 || n > self.ext_left.length() {
+    return
+  }
+  let src_l = input.left()
+  let src_r = input.right()
+  for i in 0..<n {
+    self.ext_left.set(i, src_l[i])
+    self.ext_right.set(i, src_r[i])
+  }
+}
+
+///|
 /// Number of non-finite samples replaced with 0.0 during the most recent
 /// process() call. Returns 0 if output was clean.
 pub fn CompiledGraph::last_sanitized_count(self : CompiledGraph) -> Int32 {
@@ -132,6 +172,16 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
       },
     )
   })
+  let mut has_ext_input = false
+  for node in self.nodes {
+    if node is ExternalInput(_) {
+      has_ext_input = true
+      break
+    }
+  }
+  let ext_len = if has_ext_input { block_size } else { 0 }
+  let ext_left = AudioBuffer::filled(ext_len)
+  let ext_right = AudioBuffer::filled(ext_len)
   let nodes = FixedArray::makei(node_count, index => {
     compile_node(
       self.nodes[index],
@@ -142,6 +192,8 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
       lane_of[index],
       self.samples,
       compile_sample_rate,
+      ext_left,
+      ext_right,
     )
   })
   let (cycle_from, cycle_until) = self.cycle_span()
@@ -167,6 +219,8 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
     left,
     right,
     output_view,
+    ext_left,
+    ext_right,
     active: FixedArray::make(lane_count, Channels::Mono),
     quiet_frames: 0,
     last_sanitized_count: 0,

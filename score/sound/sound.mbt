@@ -66,6 +66,7 @@ struct Instrument {
   name : String
   slot : Int32
   description : String?
+  controls : ReadOnlyArray[ControlSpec]
 }
 
 ///|
@@ -78,6 +79,7 @@ pub extend Instrument with Debug::{to_repr}
 let triangle_instrument : Instrument = {
   name: "triangle",
   slot: 0,
+  controls: [],
   description: Some("soft triangle tone"),
 }
 
@@ -85,6 +87,7 @@ let triangle_instrument : Instrument = {
 let bass_instrument : Instrument = {
   name: "bass",
   slot: 1,
+  controls: [],
   description: Some("bass line"),
 }
 
@@ -92,6 +95,7 @@ let bass_instrument : Instrument = {
 let pad_instrument : Instrument = {
   name: "pad",
   slot: 2,
+  controls: [],
   description: Some("slow-swelling pad"),
 }
 
@@ -99,6 +103,7 @@ let pad_instrument : Instrument = {
 let pluck_instrument : Instrument = {
   name: "pluck",
   slot: 3,
+  controls: [],
   description: Some("short plucked note"),
 }
 
@@ -106,6 +111,7 @@ let pluck_instrument : Instrument = {
 let sawtooth_instrument : Instrument = {
   name: "sawtooth",
   slot: 4,
+  controls: [],
   description: Some("bright sawtooth lead"),
 }
 
@@ -228,4 +234,33 @@ pub fn Sound::content(self : Sound) -> String {
     Note(instrument, pitch~) => "note:\{instrument.name()}:\{pitch}"
     Play(sample, pitch~) => "play:\{sample.name()}:\{pitch}"
   }
+}
+
+///|
+/// Declared named controls on this instrument (empty for built-in instruments).
+pub fn Instrument::controls(self : Instrument) -> ReadOnlyArray[ControlSpec] {
+  self.controls
+}
+
+///|
+/// Look up a declared named control on this instrument.
+pub fn Instrument::resolve_control(
+  self : Instrument,
+  name : StringView,
+) -> ControlSpec? {
+  for spec in self.controls {
+    if spec.name[:] == name {
+      return Some(spec)
+    }
+  }
+  None
+}
+
+///|
+/// Return a copy of this instrument at the same slot with replaced `controls`.
+pub fn Instrument::with_controls(
+  self : Instrument,
+  controls : ReadOnlyArray[ControlSpec],
+) -> Instrument {
+  { ..self, controls, }
 }

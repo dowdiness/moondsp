@@ -2,6 +2,7 @@
 package "dowdiness/moondsp/score/sound"
 
 import {
+  "dowdiness/moondsp/control",
   "dowdiness/moondsp/pitch",
   "moonbitlang/core/debug",
 }
@@ -9,11 +10,27 @@ import {
 // Values
 pub const INSTRUMENT_ENTRIES : Int32 = 56
 
+pub const MAX_FOLLOW_CONTROLS : Int32 = 41
+
 pub const SAMPLE_ENTRIES : Int32 = 64
 
-pub fn append_instrument(ReadOnlyArray[Instrument], StringView, description? : String) -> Instrument raise InstrumentNameError
+pub fn append_instrument(ReadOnlyArray[Instrument], StringView, description? : String, controls? : ReadOnlyArray[ControlSpec]) -> Instrument raise InstrumentNameError
+
+pub fn validate_controls(ReadOnlyArray[ControlSpec]) -> Unit raise ControlSpecError
 
 // Errors
+#non_exhaustive
+#derive(Eq, @debug.Debug)
+pub suberror ControlSpecError {
+  InvalidControlName(String)
+  DuplicateControlName(String)
+  InvalidRange(String, Double, Double)
+  DefaultOutOfRange(String, Double)
+  TooManyFollowControls(Int32)
+  IncompatibleControlKey(String, @control.Control, ControlOwnership)
+}
+pub fn ControlSpecError::message(Self) -> String
+
 #non_exhaustive
 #derive(Eq, @debug.Debug)
 pub suberror InstrumentNameError {
@@ -27,7 +44,7 @@ pub fn InstrumentNameError::message(Self) -> String
 // Types and methods
 type Catalog
 pub fn Catalog::add(Self, name~ : SampleName, root~ : @pitch.RootPitch) -> Result[Self, String]
-pub fn Catalog::add_instrument(Self, StringView, description? : String) -> Self raise InstrumentNameError
+pub fn Catalog::add_instrument(Self, StringView, description? : String, controls? : ReadOnlyArray[ControlSpec]) -> Self raise InstrumentNameError
 pub fn Catalog::at(Self, Int32) -> Sample?
 pub fn Catalog::empty() -> Self
 pub fn Catalog::extends_layout(Self, Self) -> Bool
@@ -46,6 +63,38 @@ pub fn CatalogBuffer::commit(Self, Int32) -> LayoutStatus
 pub fn CatalogBuffer::snapshot(Self) -> Catalog
 pub fn CatalogBuffer::stage(Self, Int32, Array[Int32], Double, truncated? : Bool) -> LayoutStatus
 pub impl CatalogReader for CatalogBuffer
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ControlOwnership {
+  VoiceOnset
+  VoiceFollow
+  SharedLive
+}
+pub fn ControlOwnership::equal(Self, Self) -> Bool
+pub fn ControlOwnership::not_equal(Self, Self) -> Bool
+pub fn ControlOwnership::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type ControlSpec
+pub fn ControlSpec::admits(Self, Double) -> Bool
+pub fn ControlSpec::default(Self) -> Double
+pub fn ControlSpec::equal(Self, Self) -> Bool
+pub fn ControlSpec::key(Self) -> @control.Control
+pub fn ControlSpec::max(Self) -> Double
+pub fn ControlSpec::min(Self) -> Double
+pub fn ControlSpec::name(Self) -> String
+pub fn ControlSpec::nesting(Self) -> @control.Nesting
+pub fn ControlSpec::new(String, key~ : @control.Control, ownership~ : ControlOwnership, min~ : Double, max~ : Double, default~ : Double, nesting? : @control.Nesting) -> Self raise ControlSpecError
+pub fn ControlSpec::not_equal(Self, Self) -> Bool
+pub fn ControlSpec::ownership(Self) -> ControlOwnership
+pub fn ControlSpec::to_repr(Self) -> @debug.Repr
+
+pub struct ControlTableBuilder {
+  // private fields
+}
+pub fn ControlTableBuilder::add(Self, String, ownership~ : ControlOwnership, min? : Double, max? : Double, default? : Double, nesting? : @control.Nesting) -> @control.Control raise ControlSpecError
+pub fn ControlTableBuilder::finish(Self) -> ReadOnlyArray[ControlSpec]
+pub fn ControlTableBuilder::new() -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Drum {
@@ -73,6 +122,7 @@ pub enum Generator {
 type Instrument
 pub fn Instrument::all() -> Array[Self]
 pub fn Instrument::bass() -> Self
+pub fn Instrument::controls(Self) -> ReadOnlyArray[ControlSpec]
 pub fn Instrument::default() -> Self
 pub fn Instrument::description(Self) -> String
 pub fn Instrument::equal(Self, Self) -> Bool
@@ -81,9 +131,11 @@ pub fn Instrument::not_equal(Self, Self) -> Bool
 pub fn Instrument::number(Self) -> Int32
 pub fn Instrument::pad() -> Self
 pub fn Instrument::pluck() -> Self
+pub fn Instrument::resolve_control(Self, StringView) -> ControlSpec?
 pub fn Instrument::sawtooth() -> Self
 pub fn Instrument::to_repr(Self) -> @debug.Repr
 pub fn Instrument::triangle() -> Self
+pub fn Instrument::with_controls(Self, ReadOnlyArray[ControlSpec]) -> Self
 
 pub enum LayoutStatus {
   Accepted

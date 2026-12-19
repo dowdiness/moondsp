@@ -33,7 +33,7 @@ fn modelled_domain(control : @control.Control, value : Double) -> Bool {
     | LowpassResonance
     | HighpassResonance
     | LoopCycles => finite && value > 0.0
-    Note | Gain | Pan | Speed => finite
+    Note | Gain | Pan | Speed | OnsetParam(_) | FollowParam(_) => finite
   }
 }
 
@@ -100,4 +100,21 @@ test "documented_range is narrower than domain only for Gain and Pan" {
       assert_true(control.admits(greatest), msg=control.name())
     }
   }
+}
+
+///|
+test "instrument-local OnsetParam and FollowParam keep Control::all at 23 built-ins" {
+  assert_eq(@control.Control::all().length(), 23)
+  let o0 = @control.Control::OnsetParam(0)
+  let o5 = @control.Control::OnsetParam(5)
+  let f0 = @control.Control::FollowParam(0)
+  assert_true(o0.is_instrument_param())
+  assert_true(f0.is_instrument_param())
+  assert_false(@control.Control::Gain.is_instrument_param())
+  assert_false(o0.follows())
+  assert_false(o5.follows())
+  assert_true(f0.follows())
+  assert_true(o0.encode() != o5.encode())
+  assert_true(o0.encode() != f0.encode())
+  assert_true(o0.encode() >= 1024)
 }

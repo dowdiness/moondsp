@@ -58,6 +58,18 @@ pub(all) enum Control {
   GateRatio
   /// Seconds.
   Release
+  /// Instrument-local onset-only parameter, identified by a non-negative index.
+  OnsetParam(Int32)
+  /// Instrument-local continuously-followed or shared-body live parameter,
+  /// identified by a non-negative index.
+  FollowParam(Int32)
+}
+
+///|
+/// Whether this control is an instrument-local parameter rather than one of
+/// the 23 built-in universal controls.
+pub fn Control::is_instrument_param(self : Control) -> Bool {
+  self is (OnsetParam(_) | FollowParam(_))
 }
 
 ///|
@@ -87,6 +99,8 @@ pub fn Control::name(self : Control) -> String {
     Velocity => "velocity"
     GateRatio => "gate_ratio"
     Release => "release"
+    OnsetParam(id) => "onset_param_\{id}"
+    FollowParam(id) => "follow_param_\{id}"
   }
 }
 
@@ -99,7 +113,12 @@ pub impl Show for Control with fn output(self, logger) {
 /// Maps keyed by `Control` hash its variant's position directly: a derived
 /// hash runs the full `Hasher` and made those maps slower than `String`-keyed
 /// ones on the pattern query path.
-pub impl Hash for Control with fn hash(self) {
+
+///|
+/// Compact injective integer encoding used by compiled score bytecode and
+/// hash tables: built-ins occupy 0..22; instrument-local parameters occupy
+/// `1024 + id * 2` (onset) and `1024 + id * 2 + 1` (follow/live).
+pub fn Control::encode(self : Control) -> Int32 {
   match self {
     Note => 0
     Gain => 1
@@ -124,7 +143,14 @@ pub impl Hash for Control with fn hash(self) {
     Velocity => 20
     GateRatio => 21
     Release => 22
+    OnsetParam(id) => 1024 + id * 2
+    FollowParam(id) => 1024 + id * 2 + 1
   }
+}
+
+///|
+pub impl Hash for Control with fn hash(self) {
+  self.encode()
 }
 
 ///|
@@ -165,6 +191,7 @@ pub fn Control::all() -> FixedArray[Control] {
 
 ///|
 /// How nested occurrences of one control combine (ADR-0019, decision 8).
+#derive(Eq, Debug)
 pub(all) enum Nesting {
   /// The outer value replaces the inner one.
   Override
@@ -206,7 +233,9 @@ pub fn Control::nesting(self : Control) -> Nesting {
     | SampleNumber
     | Gate
     | Velocity
-    | Release => Override
+    | Release
+    | OnsetParam(_)
+    | FollowParam(_) => Override
   }
 }
 
@@ -218,8 +247,14 @@ pub fn Control::nesting(self : Control) -> Nesting {
 /// the gate and the velocity belong to the note, not to a score value.
 pub fn Control::follows(self : Control) -> Bool {
   match self {
-    Begin | End | LoopCycles | SampleNumber | Gate | Velocity | GateRatio =>
-      false
+    Begin
+    | End
+    | LoopCycles
+    | SampleNumber
+    | Gate
+    | Velocity
+    | GateRatio
+    | OnsetParam(_) => false
     Note
     | Gain
     | Pan
@@ -235,7 +270,8 @@ pub fn Control::follows(self : Control) -> Bool {
     | Sustain
     | Hold
     | Speed
-    | Release => true
+    | Release
+    | FollowParam(_) => true
   }
 }
 
@@ -275,7 +311,7 @@ fn Control::least(self : Control) -> Double {
     | LowpassResonance
     | HighpassResonance
     | LoopCycles => MIN_POSITIVE
-    Note | Gain | Pan | Speed => -MAX_FINITE
+    Note | Gain | Pan | Speed | OnsetParam(_) | FollowParam(_) => -MAX_FINITE
   }
 }
 
@@ -302,7 +338,9 @@ fn Control::greatest(self : Control) -> Double {
     | Gain
     | Pan
     | Speed
-    | LoopCycles => MAX_FINITE
+    | LoopCycles
+    | OnsetParam(_)
+    | FollowParam(_) => MAX_FINITE
   }
 }
 
@@ -343,6 +381,8 @@ pub fn Control::documented_range(self : Control) -> (Double, Double)? {
     | Gate
     | Velocity
     | GateRatio
-    | Release => None
+    | Release
+    | OnsetParam(_)
+    | FollowParam(_) => None
   }
 }

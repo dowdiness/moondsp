@@ -4,6 +4,7 @@ package "dowdiness/moondsp/render"
 import {
   "dowdiness/moondsp/codec/wav",
   "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/graph",
   "dowdiness/moondsp/internal/cuts",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
@@ -19,6 +20,8 @@ pub fn capture(@player.Player, Length) -> Audio raise CaptureError
 
 pub async fn capture_with_blocks(@player.Player, Length, async () -> Unit) -> Audio
 
+pub fn capture_with_controls(@player.Player, Int32, ArrayView[ControlEvent]) -> Audio raise ControlCaptureError
+
 pub fn mini(String, length? : Length, ending? : Ending, sample_rate? : Int32, sounds? : @player.Sounds) -> Audio raise RenderError
 
 pub fn[M : @scheduler.Playable] music(M, length? : Length, ending? : Ending, sample_rate? : Int32, bpm? : Double, sounds? : @player.Sounds) -> Audio raise RenderError
@@ -33,6 +36,18 @@ pub suberror CaptureError {
   RejectedNotes(Int32)
 }
 pub fn CaptureError::message(Self) -> String
+
+#non_exhaustive
+#derive(Eq, @debug.Debug)
+pub suberror ControlCaptureError {
+  InvalidFrames(Int32)
+  UnorderedEvent(Int32)
+  EventOutOfRange(Int32, Int32, Int32)
+  ControlRejected(Int32, @graph.ControlStatus)
+  Faulted(@player.FaultReason)
+  RejectedNotes(Int32)
+}
+pub fn ControlCaptureError::message(Self) -> String
 
 pub suberror RecordingError {
   MissingRecording
@@ -67,6 +82,12 @@ pub fn Audio::frames(Self) -> Int32
 pub fn Audio::sample_rate(Self) -> Int32
 pub fn Audio::samples(Self) -> ArrayView[Float]
 pub fn Audio::wav(Self, format? : @wav.WavSampleFormat) -> Bytes raise @wav.WavError
+
+pub(all) struct ControlEvent {
+  frame : Int32
+  handle : @player.InstrumentControlHandle
+  value : Double
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Ending {

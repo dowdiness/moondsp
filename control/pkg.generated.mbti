@@ -37,16 +37,21 @@ pub(all) enum Control {
   Velocity
   GateRatio
   Release
+  OnsetParam(Int32)
+  FollowParam(Int32)
 }
 pub fn Control::admits(Self, Double) -> Bool
 pub fn Control::all() -> FixedArray[Self]
 pub fn Control::documented_range(Self) -> (Double, Double)?
+pub fn Control::encode(Self) -> Int32
 pub fn Control::follows(Self) -> Bool
+pub fn Control::is_instrument_param(Self) -> Bool
 pub fn Control::name(Self) -> String
 pub fn Control::nesting(Self) -> Nesting
 pub impl Hash for Control
 pub impl Show for Control
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Nesting {
   Override
   Multiply

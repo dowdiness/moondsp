@@ -8,7 +8,7 @@ struct Follower {
   mut lap : Int64
   mut entry : Int64
   mut ticks : Int64
-  mut keys : UInt32
+  mut keys : UInt64
   mut work : Int32
 }
 
@@ -21,7 +21,7 @@ pub fn follower() -> Follower {
     lap: 0L,
     entry: 0L,
     ticks: 1L,
-    keys: 0U,
+    keys: 0UL,
     work: 0,
   }
 }
@@ -29,7 +29,7 @@ pub fn follower() -> Follower {
 ///|
 pub fn retire(f : Follower) -> Unit {
   f.image = no_image
-  f.keys = 0U
+  f.keys = 0UL
   f.work = 0
 }
 
@@ -52,13 +52,15 @@ pub fn transfer(source : Follower, target : Follower) -> Unit {
 }
 
 ///|
-fn key_bit(key : @control.Control) -> UInt32 {
-  for i, k in score_controls {
-    if k == key {
-      return 1U << i
+fn key_bit(key : @control.Control) -> UInt64 {
+  match key {
+    FollowParam(id) => {
+      guard id >= 0 && id < 41 else { abort("follow param index out of range") }
+      1UL << (score_controls.length() + id)
     }
+    OnsetParam(_) => 0UL
+    _ => 1UL << key.encode()
   }
-  abort("unknown control")
 }
 
 ///|
@@ -70,7 +72,7 @@ fn key_work(w : Image, route : Int32, key : @control.Control) -> Int32 {
   for p = -route; p != 0; p = w[p] {
     work += 1
     let op = w[p + 1]
-    if score_controls[w[op + 4 + w[op + 1]]] != key {
+    if w[op + 4 + w[op + 1]] != key.encode() {
       continue
     }
     let mut gated = false
@@ -108,10 +110,10 @@ fn plan_follows(
   route : Int32,
   keys : FixedArray[@control.Control],
 ) -> Unit {
-  let mut mask = 0U
+  let mut mask = 0UL
   let mut work = 0
   for key in keys {
-    if !key.follows() || (mask & key_bit(key)) != 0U {
+    if !key.follows() || (mask & key_bit(key)) != 0UL {
       continue
     }
     let cost = key_work(w, route, key)
@@ -144,7 +146,7 @@ pub fn bind_follower(
 ) -> Unit {
   let route = q.rows[i].route
   plan_follows(f, q.image, route, keys)
-  if f.keys == 0U {
+  if f.keys == 0UL {
     retire(f)
     return
   }
@@ -158,7 +160,7 @@ pub fn bind_follower(
 
 ///|
 pub fn follows(f : Follower, key : @control.Control) -> Bool {
-  (f.keys & key_bit(key)) != 0U
+  (f.keys & key_bit(key)) != 0UL
 }
 
 ///|

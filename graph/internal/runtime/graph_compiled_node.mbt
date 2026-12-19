@@ -42,6 +42,7 @@ priv enum CompiledNode {
     osc~ : Oscillator,
   )
   Noise(noise~ : Noise, seed~ : UInt32)
+  ExternalInput(channels~ : Channels, left~ : AudioBuffer, right~ : AudioBuffer)
   SamplePlayer(
     output~ : @dsp.StereoBuffer,
     mut number~ : @dsp.SampleNumber,
@@ -91,6 +92,8 @@ fn compile_node(
   out : Int32,
   samples : @dsp.SampleStore,
   sample_rate : @dsp.SampleRate,
+  ext_left : AudioBuffer,
+  ext_right : AudioBuffer,
 ) -> CompiledNode {
   let width = channels.width()
   match node {
@@ -123,6 +126,8 @@ fn compile_node(
         osc=Oscillator(),
       )
     Noise(seed~) => Noise(noise=Noise(seed), seed~)
+    ExternalInput(channels~) =>
+      ExternalInput(channels~, left=ext_left, right=ext_right)
     SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~) =>
       SamplePlayer(
         output=try! @dsp.StereoBuffer(left=buffers[out], right=buffers[out + 1]),
@@ -366,6 +371,7 @@ fn CompiledNode::reset(
     | Clip(_)
     | Output(_)
     | Pan(_)
-    | StereoMixDown(_) => ()
+    | StereoMixDown(_)
+    | ExternalInput(_) => ()
   }
 }

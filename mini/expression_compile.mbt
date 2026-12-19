@@ -79,6 +79,7 @@ fn control_domain_message(key : @control.Control) -> String {
     Gate => "\{key}() expects 0 or 1"
     GateRatio => "gate() expects a fraction between 0 and 1"
     Velocity => "\{key}() expects a level between 0 and 1"
+    OnsetParam(_) | FollowParam(_) => "param() expects a finite number"
   }
 }
 
@@ -257,6 +258,151 @@ fn Parser::append_expression(
 }
 
 ///|
+fn ControlArgument::read_spec(
+  self : ControlArgument,
+  spec : @sound.ControlSpec,
+  instrument_name : String,
+) -> ControlValue raise SourceProblem {
+  let key = spec.key()
+  match self.value {
+    Number(number) => {
+      guard spec.admits(number) else {
+        raise Mistake(
+          self.method_at,
+          "control '\{spec.name()}' on instrument '\{instrument_name}' expects a value between \{spec.min()} and \{spec.max()}, got \{number}",
+        )
+      }
+      Number(number)
+    }
+    Signal(signal) => {
+      guard spec.admits(signal.low) && spec.admits(signal.high) else {
+        raise Mistake(
+          self.method_at,
+          "control '\{spec.name()}' on instrument '\{instrument_name}' expects a value between \{spec.min()} and \{spec.max()}",
+        )
+      }
+      Signal(signal)
+    }
+    Steps(quoted) => {
+      let notation = quoted.parse(control_numbers(key)) catch {
+        Mistake(_, _) as problem => {
+          guard quoted.unquoted_signal_span(key) is Some(span) else {
+            raise problem
+          }
+          let expression = quoted.text[span.start:span.end]
+          raise Mistake(
+            quoted.at + span.start,
+            "Remove the quotes around '\{expression}' to use it as a control signal.",
+          )
+        }
+        other => raise other
+      }
+      let mut bad : (Double, Int32)? = None
+      notation.each_word((number, span) => {
+        if bad is None && !spec.admits(number.value) {
+          bad = Some((number.value, span.start))
+        }
+      })
+      if bad is Some((value, at)) {
+        raise Mistake(
+          at,
+          "control '\{spec.name()}' on instrument '\{instrument_name}' expects a value between \{spec.min()} and \{spec.max()}, got \{value}",
+        )
+      }
+      Steps(notation)
+    }
+  }
+}
+
+///|
+fn Parser::collect_selected_voices(
+  self : Parser,
+  id : ExprId,
+  instruments : Array[@sound.Instrument],
+  samples : Array[@sound.Sample],
+) -> Unit {
+  match self.expressions[id.0].node {
+    Sounds(_) | Silence => ()
+    Notes(_) | Chords(_) => {
+      let def = self.catalog.instruments()[0]
+      if !instruments.contains(def) {
+        instruments.push(def)
+      }
+    }
+    Instruments(_, voices) =>
+      voices.each_word((voice, _) => {
+        match voice {
+          Instrument(inst) =>
+            if !instruments.contains(inst) {
+              instruments.push(inst)
+            }
+          Sample(sample) =>
+            if !samples.contains(sample) {
+              samples.push(sample)
+            }
+        }
+      })
+    Stack(children) =>
+      for child in children {
+        self.collect_selected_voices(child, instruments, samples)
+      }
+    Reference(_, definition) =>
+      self.collect_selected_voices(definition.body, instruments, samples)
+    Apply(inner, _) => self.collect_selected_voices(inner, instruments, samples)
+  }
+}
+
+///|
+fn Parser::resolve_named_control(
+  self : Parser,
+  child : ExprId,
+  param_name : String,
+  name_at : Int32,
+  argument : ControlArgument,
+) -> ResolvedTransform raise SourceProblem {
+  let instruments : Array[@sound.Instrument] = []
+  let samples : Array[@sound.Sample] = []
+  self.collect_selected_voices(child, instruments, samples)
+  if !samples.is_empty() {
+    raise Mistake(
+      name_at,
+      "sample '\{samples[0].name()}' has no instrument control named '\{param_name}'",
+    )
+  }
+  guard !instruments.is_empty() else {
+    raise Mistake(
+      name_at,
+      "param(\"\{param_name}\", ...) requires a note pattern with an instrument; drums and silence have no instrument controls",
+    )
+  }
+  let first_inst = instruments[0]
+  guard first_inst.resolve_control(param_name[:]) is Some(first_spec) else {
+    raise Mistake(
+      name_at,
+      "instrument '\{first_inst.name()}' has no control named '\{param_name}'",
+    )
+  }
+  let value = argument.read_spec(first_spec, first_inst.name())
+  for i in 1..<instruments.length() {
+    let inst = instruments[i]
+    guard inst.resolve_control(param_name[:]) is Some(spec) else {
+      raise Mistake(
+        name_at,
+        "instrument '\{inst.name()}' has no control named '\{param_name}'",
+      )
+    }
+    guard spec.key() == first_spec.key() else {
+      raise Mistake(
+        name_at,
+        "control '\{param_name}' maps to different internal slots on '\{first_inst.name()}' and '\{inst.name()}'; apply .param() to each instrument separately",
+      )
+    }
+    ignore(argument.read_spec(spec, inst.name()))
+  }
+  Control(first_spec.key(), value)
+}
+
+///|
 fn Parser::resolve_transform(
   self : Parser,
   span : MiniSpan,
@@ -271,6 +417,19 @@ fn Parser::resolve_transform(
     Ply(count) => Timing(Ply(count))
     Degrade(p) => Degrade(p)
     Control(key, argument) => Control(key, argument.read(key, self.warnings))
+    NamedControl(param_name, name_at, argument) => {
+      if self.expressions[child.0].node is Stack(children) {
+        let mapped = children.map(branch => {
+          self.resolve_transform(
+            span,
+            branch,
+            NamedControl(param_name, name_at, argument),
+          )
+        })
+        return self.append_expression(span, Stack(mapped))
+      }
+      self.resolve_named_control(child, param_name, name_at, argument)
+    }
     Filter(kind, frequency_hz, resonance) => {
       let filtered = self.resolve_transform(
         span,

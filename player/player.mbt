@@ -2,8 +2,12 @@
 /// The player of one performance: it accepts scores, plays, pauses and ends
 /// them, and renders blocks of stereo audio. It knows no platform; the
 /// browser's AudioWorklet and an offline renderer drive it the same way.
+
+///|
 pub struct Player {
   priv catalog : &@sound.CatalogReader
+  priv instruments : ReadOnlyArray[@sound.Instrument]
+  priv instrument_pools : ReadOnlyArray[@moondsp.VoicePool[@moondsp.Control]]
   priv scheduler : @scheduler.PatternScheduler
   priv mark_samples : () -> Unit
   priv load_sample : ((@sound.Sample) -> Unit raise)?
@@ -38,9 +42,13 @@ pub fn Player::Player(
       reader
     }
   }
-  let (scheduler, sampler_pool) = scheduler_with_sounds(ctx, sounds)
+  let (scheduler, sampler_pool, instrument_pools) = scheduler_with_sounds(
+    ctx, sounds,
+  )
   {
     catalog,
+    instruments: sounds.instruments(),
+    instrument_pools,
     scheduler,
     mark_samples: () => sampler_pool.mark_samples(),
     load_sample,
@@ -739,4 +747,218 @@ pub fn Player::observe_signals(
   observer : ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?,
 ) -> Unit {
   self.scheduler.observe_signals(observer)
+}
+
+///|
+/// Why looking up a live instrument control handle on a `Player` failed.
+#non_exhaustive
+#derive(Eq, Debug)
+pub suberror ControlLookupError {
+  /// The instrument is not registered in this player's sound bank.
+  UnknownInstrument(@sound.Instrument)
+  /// No instrument with this name is registered in this player's sound bank.
+  UnknownInstrumentName(String)
+  /// The instrument has no declared control with this name.
+  UnknownControl(@sound.Instrument, String)
+  /// The control exists on the instrument, but is not a live shared-body control.
+  NotLiveControl(@sound.Instrument, String)
+}
+
+///|
+pub fn ControlLookupError::message(self : ControlLookupError) -> String {
+  match self {
+    UnknownInstrument(instrument) =>
+      "instrument '\{instrument.name()}' is not registered in this player"
+    UnknownInstrumentName(name) =>
+      "no instrument named '\{name}' is registered in this player"
+    UnknownControl(instrument, name) =>
+      "instrument '\{instrument.name()}' has no control named '\{name}'"
+    NotLiveControl(instrument, name) =>
+      "control '\{name}' on instrument '\{instrument.name()}' is not a live shared-body control"
+  }
+}
+
+///|
+/// Opaque handle to one live shared-body control on a specific `Player`.
+/// Resolved once off the audio thread; writes through `Player::set_control`
+/// and `Player::apply_controls` perform zero string lookups and zero allocations.
+pub struct InstrumentControlHandle {
+  priv owner : Player
+  priv pool_index : Int32
+  priv spec : @sound.ControlSpec
+  priv param : @moondsp.ParamHandle[@moondsp.Control]
+}
+
+///|
+pub fn InstrumentControlHandle::spec(
+  self : InstrumentControlHandle,
+) -> @sound.ControlSpec {
+  self.spec
+}
+
+///|
+pub fn InstrumentControlHandle::name(self : InstrumentControlHandle) -> String {
+  self.spec.name()
+}
+
+///|
+/// Pre-allocated batch of live instrument control writes applied atomically by
+/// `Player::apply_controls`. Construct and reuse off the audio thread.
+pub struct InstrumentControlBatch {
+  priv handles : Array[InstrumentControlHandle]
+  priv values : Array[Double]
+  priv capacity : Int32
+  priv mut overflowed : Bool
+}
+
+///|
+pub fn InstrumentControlBatch::InstrumentControlBatch(
+  capacity~ : Int32,
+) -> InstrumentControlBatch {
+  let cap = if capacity < 0 { 0 } else { capacity }
+  {
+    handles: Array(capacity=cap),
+    values: Array(capacity=cap),
+    capacity: cap,
+    overflowed: false,
+  }
+}
+
+///|
+pub fn InstrumentControlBatch::clear(self : InstrumentControlBatch) -> Unit {
+  self.handles.clear()
+  self.values.clear()
+  self.overflowed = false
+}
+
+///|
+pub fn InstrumentControlBatch::set(
+  self : InstrumentControlBatch,
+  handle : InstrumentControlHandle,
+  value : Double,
+) -> Unit {
+  if self.handles.length() >= self.capacity {
+    self.overflowed = true
+    return
+  }
+  self.handles.push(handle)
+  self.values.push(value)
+}
+
+///|
+pub fn InstrumentControlBatch::length(self : InstrumentControlBatch) -> Int32 {
+  self.handles.length()
+}
+
+///|
+pub fn InstrumentControlBatch::capacity(self : InstrumentControlBatch) -> Int32 {
+  self.capacity
+}
+
+///|
+pub fn InstrumentControlBatch::is_overflowed(
+  self : InstrumentControlBatch,
+) -> Bool {
+  self.overflowed
+}
+
+///|
+/// Resolve a live shared-body control handle by instrument name and control
+/// name (e.g. `player.control("plate", "damping")`). Call off the audio
+/// thread and reuse the returned handle for zero-allocation live updates.
+pub fn Player::control(
+  self : Player,
+  instrument : StringView,
+  name : StringView,
+) -> InstrumentControlHandle raise ControlLookupError {
+  for candidate in self.instruments {
+    if candidate.name()[:] == instrument {
+      return self.instrument_control(candidate, name)
+    }
+  }
+  raise UnknownInstrumentName(instrument.to_owned())
+}
+
+///|
+/// Resolve a live shared-body control handle on `instrument` by its declared
+/// name. Call off the audio thread and reuse the returned handle for live
+/// `set_control` / `apply_controls` updates.
+pub fn Player::instrument_control(
+  self : Player,
+  instrument : @sound.Instrument,
+  name : StringView,
+) -> InstrumentControlHandle raise ControlLookupError {
+  let slot = instrument.number()
+  guard self.instruments.get(slot) is Some(existing) && existing == instrument else {
+    raise UnknownInstrument(instrument)
+  }
+  guard existing.resolve_control(name) is Some(spec) else {
+    raise UnknownControl(instrument, name.to_owned())
+  }
+  guard spec.ownership() is SharedLive else {
+    raise NotLiveControl(instrument, name.to_owned())
+  }
+  guard self.instrument_pools[slot].body_control(spec.key()) is Some(param) else {
+    raise NotLiveControl(instrument, name.to_owned())
+  }
+  { owner: self, pool_index: slot, spec, param, }
+}
+
+///|
+/// Write one live shared-body control value on the audio thread. Allocates
+/// nothing and rejects handles from other players or out-of-range values
+/// without modifying DSP state.
+pub fn Player::set_control(
+  self : Player,
+  handle : InstrumentControlHandle,
+  value : Double,
+) -> @moondsp.ControlStatus {
+  guard physical_equal(self, handle.owner) &&
+    handle.pool_index >= 0 &&
+    handle.pool_index < self.instrument_pools.length() else {
+    return UnknownHandle
+  }
+  guard handle.spec.admits(value) else { return InvalidParamValue }
+  self.instrument_pools[handle.pool_index].set_body(handle.param, value)
+}
+
+///|
+/// Apply a batch of live shared-body control writes atomically: either every
+/// entry passes ownership, range, and DSP-target validation and takes effect,
+/// or none of them are applied. Allocates nothing.
+pub fn Player::apply_controls(
+  self : Player,
+  batch : InstrumentControlBatch,
+) -> @moondsp.ControlStatus {
+  if batch.overflowed {
+    return CapacityExceeded
+  }
+  let count = batch.handles.length()
+  for i in 0..<count {
+    let handle = batch.handles[i]
+    let value = batch.values[i]
+    guard physical_equal(self, handle.owner) &&
+      handle.pool_index >= 0 &&
+      handle.pool_index < self.instrument_pools.length() else {
+      return UnknownHandle
+    }
+    guard handle.spec.admits(value) else { return InvalidParamValue }
+    let status = self.instrument_pools[handle.pool_index].check_body(
+      handle.param,
+      value,
+    )
+    if !(status is Applied) {
+      return status
+    }
+  }
+  for i in 0..<count {
+    let handle = batch.handles[i]
+    ignore(
+      self.instrument_pools[handle.pool_index].set_body(
+        handle.param,
+        batch.values[i],
+      ),
+    )
+  }
+  Applied
 }

@@ -13,6 +13,8 @@ pub fn CompiledGraph::mark_samples(self : CompiledGraph) -> Unit {
 /// Clear every lane and history and restore compile-time node parameters.
 pub fn CompiledGraph::reset_runtime_state(self : CompiledGraph) -> Unit {
   clear_compiled_buffers(self.lanes)
+  self.ext_left.fill(0.0)
+  self.ext_right.fill(0.0)
   self.active.fill(Mono)
   self.tap_history.fill(Shared)
   for index in 0..<self.nodes.length() {

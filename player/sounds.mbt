@@ -48,12 +48,17 @@ fn voice_envelope(
 
 ///|
 /// Why building a `VoicePatch` failed.
+#non_exhaustive
 #derive(Eq, Debug)
 pub suberror VoicePatchError {
   /// Voice polyphony must be at least 1.
   NonPositiveVoices(Int32)
   /// The voice's patch refused a parameter or binding.
   InvalidPatch(@moondsp.PatchError)
+  /// A host-defined instrument control declaration was rejected.
+  InvalidControl(@sound.ControlSpecError)
+  /// A declared instrument control was never bound to any DSP target.
+  UnboundControl(String)
 }
 
 ///|
@@ -61,6 +66,9 @@ pub fn VoicePatchError::message(self : VoicePatchError) -> String {
   match self {
     NonPositiveVoices(voices) => "voice count must be at least 1, got \{voices}"
     InvalidPatch(error) => "patch refused its voice parameters: \{error}"
+    InvalidControl(error) => error.message()
+    UnboundControl(name) =>
+      "declared instrument control '\{name}' is not bound to any DSP target"
   }
 }
 
@@ -69,7 +77,154 @@ pub fn VoicePatchError::message(self : VoicePatchError) -> String {
 /// patch paired with a strictly positive polyphony count (`voices >= 1`).
 pub struct VoicePatch {
   priv patch : @moondsp.Patch[@moondsp.Control]
+  priv body : @moondsp.Patch[@moondsp.Control]?
+  priv controls : ReadOnlyArray[@sound.ControlSpec]
   priv voices : Int32
+}
+
+///|
+/// Handle to a declared named instrument control inside `VoicePatch::build_instrument`.
+/// Carries its declared range and default so DSP targets inherit the default
+/// automatically without manual arithmetic or duplicate declarations.
+pub struct InstrumentControl {
+  priv key : @moondsp.Control
+  priv min : Double
+  priv max : Double
+  priv default : Double
+}
+
+///|
+/// The underlying `@moondsp.Control` key for advanced graph bindings.
+pub fn InstrumentControl::key(self : InstrumentControl) -> @moondsp.Control {
+  self.key
+}
+
+///|
+/// Read this control as a `Signal` scaled by `scale` (and shifted by `offset`),
+/// automatically inheriting its declared `default`.
+pub fn InstrumentControl::signal(
+  self : InstrumentControl,
+  b : @moondsp.PatchBuilder[@moondsp.Control],
+  scale~ : Double = 1.0,
+  offset~ : Double = 0.0,
+  unit~ : @moondsp.ControlUnit = Linear,
+) -> @moondsp.Signal[@moondsp.Control] {
+  let sig = b.param(self.key, default=self.default * scale, unit~, scale~)
+  if offset == 0.0 {
+    sig
+  } else {
+    sig + b.constant(offset)
+  }
+}
+
+///|
+/// Map this control's declared `[min, max]` linearly onto `[low, high]` as a
+/// `Signal`, automatically inheriting its declared `default`. Supports inverted
+/// ranges (`low > high`).
+pub fn InstrumentControl::range(
+  self : InstrumentControl,
+  b : @moondsp.PatchBuilder[@moondsp.Control],
+  low~ : Double,
+  high~ : Double,
+) -> @moondsp.Signal[@moondsp.Control] {
+  let span = self.max - self.min
+  let scale = (high - low) / span
+  let offset = low - self.min * scale
+  self.signal(b, scale~, offset~)
+}
+
+///|
+/// Bind this control to a DSP node setting (such as `lowpass(cutoff_hz=...)`),
+/// automatically inheriting its declared `default * scale`.
+pub fn InstrumentControl::bind(
+  self : InstrumentControl,
+  b : @moondsp.PatchBuilder[@moondsp.Control],
+  scale~ : Double = 1.0,
+  unit~ : @moondsp.ControlUnit = Linear,
+) -> @moondsp.BoundParam {
+  b.bind(self.key, default=self.default * scale, unit~, scale~)
+}
+
+///|
+/// Declares named per-voice controls while authoring a host instrument patch.
+/// Controls declared here become the single source of truth for both Mini
+/// `.param(...)` resolution and live `Player` control lookups.
+pub struct InstrumentBuilder {
+  priv table : @sound.ControlTableBuilder
+}
+
+///|
+/// Declares named shared post-voice body controls while authoring a host
+/// instrument's shared body patch.
+pub struct BodyBuilder {
+  priv table : @sound.ControlTableBuilder
+}
+
+///|
+/// Declare a per-voice onset-captured control. Fails fast with
+/// `ControlSpecError` on invalid names, duplicates, or invalid ranges.
+pub fn InstrumentBuilder::onset_control(
+  self : InstrumentBuilder,
+  name : String,
+  min~ : Double = 0.0,
+  max~ : Double = 1.0,
+  default~ : Double = 0.0,
+  nesting~ : @moondsp.Nesting = Override,
+) -> InstrumentControl raise @sound.ControlSpecError {
+  let key = self.table.add(
+    name,
+    ownership=VoiceOnset,
+    min~,
+    max~,
+    default~,
+    nesting~,
+  )
+  { key, min, max, default, }
+}
+
+///|
+/// Declare a per-voice continuously followed control. Fails fast with
+/// `ControlSpecError` on invalid names, duplicates, or invalid ranges.
+pub fn InstrumentBuilder::follow_control(
+  self : InstrumentBuilder,
+  name : String,
+  min~ : Double = 0.0,
+  max~ : Double = 1.0,
+  default~ : Double = 0.0,
+  nesting~ : @moondsp.Nesting = Override,
+) -> InstrumentControl raise @sound.ControlSpecError {
+  let key = self.table.add(
+    name,
+    ownership=VoiceFollow,
+    min~,
+    max~,
+    default~,
+    nesting~,
+  )
+  { key, min, max, default, }
+}
+
+///|
+/// Declare a live control on the instrument's shared post-voice body.
+/// Fails fast with `ControlSpecError` on invalid names, duplicates, or
+/// invalid ranges.
+pub fn BodyBuilder::live_control(
+  self : BodyBuilder,
+  name : String,
+  min~ : Double = 0.0,
+  max~ : Double = 1.0,
+  default~ : Double = 0.0,
+  nesting~ : @moondsp.Nesting = Override,
+) -> InstrumentControl raise @sound.ControlSpecError {
+  let key = self.table.add(
+    name,
+    ownership=SharedLive,
+    min~,
+    max~,
+    default~,
+    nesting~,
+  )
+  { key, min, max, default, }
 }
 
 ///|
@@ -81,7 +236,7 @@ pub fn VoicePatch::VoicePatch(
   if voices <= 0 {
     raise NonPositiveVoices(voices)
   }
-  { patch, voices, }
+  { patch, body: None, controls: [], voices, }
 }
 
 ///|
@@ -99,8 +254,72 @@ pub fn VoicePatch::build(
 }
 
 ///|
+/// Build a host instrument patch with named per-voice controls and an optional
+/// shared post-voice stereo body (1 instance per instrument pool).
+pub fn VoicePatch::build_instrument(
+  voices~ : Int32,
+  voice~ : (@moondsp.PatchBuilder[@moondsp.Control], InstrumentBuilder) -> @moondsp.Signal[
+    @moondsp.Control,
+  ] raise @sound.ControlSpecError,
+  body? : (@moondsp.PatchBuilder[@moondsp.Control], BodyBuilder) -> @moondsp.StereoSignal[
+    @moondsp.Control,
+  ] raise @sound.ControlSpecError,
+) -> VoicePatch raise VoicePatchError {
+  if voices <= 0 {
+    raise NonPositiveVoices(voices)
+  }
+  let table = @sound.ControlTableBuilder::new()
+  let patch = @moondsp.Patch::build_with(
+    b => voice(b, { table, }) catch { err => raise InvalidControl(err) },
+    map_error=err => InvalidPatch(err),
+  )
+  let body_patch : @moondsp.Patch[@moondsp.Control]? = match body {
+    Some(build_body) =>
+      Some(
+        @moondsp.Patch::build_stereo_with(
+          b => {
+            build_body(b, { table, }) catch {
+              err => raise InvalidControl(err)
+            }
+          },
+          map_error=err => InvalidPatch(err),
+        ),
+      )
+    None => None
+  }
+  let controls = table.finish()
+  let voice_keys = patch.bindings().keys()
+  let body_keys : ReadOnlyArray[@moondsp.Control] = match body_patch {
+    Some(bp) => bp.bindings().keys()
+    None => []
+  }
+  for spec in controls {
+    let bound = match spec.ownership() {
+      VoiceOnset | VoiceFollow => voice_keys.contains(spec.key())
+      SharedLive => body_keys.contains(spec.key())
+    }
+    if !bound {
+      raise UnboundControl(spec.name())
+    }
+  }
+  { patch, body: body_patch, controls, voices, }
+}
+
+///|
 pub fn VoicePatch::patch(self : VoicePatch) -> @moondsp.Patch[@moondsp.Control] {
   self.patch
+}
+
+///|
+pub fn VoicePatch::body(self : VoicePatch) -> @moondsp.Patch[@moondsp.Control]? {
+  self.body
+}
+
+///|
+pub fn VoicePatch::controls(
+  self : VoicePatch,
+) -> ReadOnlyArray[@sound.ControlSpec] {
+  self.controls
 }
 
 ///|
@@ -347,7 +566,7 @@ pub fn Sounds::replace_instrument(
   guard self.instrument_index(instrument) is Some(slot) else {
     raise UnknownInstrument(instrument)
   }
-  let existing = self.instruments[slot].0
+  let existing = self.instruments[slot].0.with_controls(patch.controls())
   let updated = ReadOnlyArray::makei(self.instruments.length(), j => {
     if j == slot {
       (existing, patch)
@@ -356,6 +575,19 @@ pub fn Sounds::replace_instrument(
     }
   })
   { drums: self.drums, instruments: updated, sampler: self.sampler, }
+}
+
+///|
+/// Look up a named host-defined control on `instrument` in this sound bank.
+/// Returns `None` if `instrument` does not belong to this bank or has no
+/// control with `name`.
+pub fn Sounds::resolve_control(
+  self : Sounds,
+  instrument : @sound.Instrument,
+  name : StringView,
+) -> @sound.ControlSpec? {
+  guard self.instrument_index(instrument) is Some(slot) else { return None }
+  self.instruments[slot].0.resolve_control(name)
 }
 
 ///|
@@ -372,6 +604,7 @@ pub fn Sounds::add_instrument(
     self.instruments(),
     name[:],
     description?,
+    controls=patch.controls(),
   ) catch {
     error => raise InvalidInstrumentName(error)
   }
@@ -433,6 +666,7 @@ fn VoicePatch::pool(
       delay_send=@moondsp.Control::DelaySend,
       duck=@moondsp.Control::Duck,
     ),
+    body?=self.body,
   )
 }
 
@@ -478,7 +712,11 @@ let default_tempo : @transport.Tempo = @transport.Tempo(@mini.DEFAULT_BPM) catch
 fn scheduler_with_sounds(
   ctx : @moondsp.DspContext,
   sounds : Sounds,
-) -> (@scheduler.PatternScheduler, @moondsp.VoicePool[@moondsp.Control]) raise SetupError {
+) -> (
+  @scheduler.PatternScheduler,
+  @moondsp.VoicePool[@moondsp.Control],
+  ReadOnlyArray[@moondsp.VoicePool[@moondsp.Control]],
+) raise SetupError {
   let { sampler, drums, instruments, } = sounds.voices(ctx)
   let scheduler = @scheduler.PatternScheduler::PatternScheduler(
     @port.key,
@@ -489,7 +727,7 @@ fn scheduler_with_sounds(
   ) catch {
     error => raise Scheduler(error)
   }
-  (scheduler, sampler)
+  (scheduler, sampler, ReadOnlyArray::from_array(instruments))
 }
 
 ///|

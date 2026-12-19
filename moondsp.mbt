@@ -95,7 +95,7 @@ pub using @pitch {type RootPitch, type InvalidRootPitch}
 ///|
 // Re-export control/ package — the closed set of controls voice pools bind,
 // the value a voice reads, and the note controls a voice starts from.
-pub using @control {type Control, type ControlValue}
+pub using @control {type Control, type ControlValue, type Nesting}
 
 ///|
 // Re-export graph/ package — compiled graph runtime, topology editing, etc.

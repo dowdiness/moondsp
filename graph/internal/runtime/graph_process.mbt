@@ -281,6 +281,13 @@ fn CompiledNode::run(
         from,
         until,
       )
+    ExternalInput(channels~, left~, right~) => {
+      active[out] = channels
+      copy_run(left, lanes[out], from, until)
+      if channels is Stereo {
+        copy_run(right, lanes[out + 1], from, until)
+      }
+    }
   }
 }
 
