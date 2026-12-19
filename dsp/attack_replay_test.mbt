@@ -197,6 +197,33 @@ test "cutting only the return keeps the attack response on B" {
 }
 
 ///|
+test "a ringing head can delay the bell even when the entire A score rests" {
+  let s = reply_pattern()
+  let rests = { ..s, a: FixedArray::make(s.a.length(), 0.0F), }
+  let player = () => Reply(rests, Pulse, edit=false, monitor=0, back=false)
+  let ringing = player()
+  // Excite the head before frame zero. Neither score emits an A trigger.
+  ringing.skin.start(s.bass[0], 1.0F, false)
+  let x = play_reply(player(), 9000)
+  let y = play_reply(ringing, 9000)
+  for t in [x, y] {
+    assert_eq(t.log.a.audio.hits().length(), 0)
+  }
+  assert_false(x.log.a.pulse[0])
+  assert_true(y.log.a.pulse[0])
+  assert_eq(y.log.b.audio.rate[47], 8.0)
+  assert_eq(y.log.b.audio.rate[48], 2.0)
+  assert_eq(x.log.b.audio.hits(), [(1, 6000)])
+  assert_eq(y.log.b.audio.hits(), [(1, 8304)])
+  check_clock_audio(
+    x.out[:],
+    y.out[:],
+    "only B reaches the monitor",
+    first=6001,
+  )
+}
+
+///|
 /// Snapshot after processing, including live notes and partial control ticks.
 fn reply_state(d : Reply) -> Array[Double] {
   let values = [d.elapsed.to_double()]
@@ -262,6 +289,9 @@ test "attack feedback survives empty blocks, uneven tails and a reset during the
     let single = play_reply(player(), frames, sizes=[1])
     let state = reply_state(single.player)
     assert_true(state.all(v => v.is_finite()))
+    // An empty block cannot apply a reset waiting at its right edge.
+    single.player.block(single.out, frames, frames, None, reset_at=frames)
+    assert_eq(reply_state(single.player), state)
     for
       sizes in [
         [64],
@@ -275,14 +305,11 @@ test "attack feedback survives empty blocks, uneven tails and a reset during the
       assert_eq(reply_state(t.player), state)
     }
     let at = 105317
-    let restarted = play_reply(
-      player(),
-      at + frames,
-      sizes=[at, 0, 31, 128],
-      reset_at=at,
-    )
-    check_reply(single.log, restarted, "reset", offset=at)
-    assert_eq(reply_state(restarted.player), state)
+    for sizes in [[at, 0, 31, 128], [128]] {
+      let restarted = play_reply(player(), at + frames, sizes~, reset_at=at)
+      check_reply(single.log, restarted, "reset \{repr(sizes)}", offset=at)
+      assert_eq(reply_state(restarted.player), state)
+    }
   }
 }
 

@@ -90,6 +90,60 @@ test "Signals keeps soft strokes audible while only accents call for a reply" {
 }
 
 ///|
+test "Signals changes spacing without dropping the ghost notes" {
+  let s = signals_score()
+  for
+    (accents, expected) in [
+      (true, [9696, 12000, 12000, 14304]),
+      (false, [11527, 12473, 11527, 12473]),
+    ] {
+    let d = Reply(s, Pulse, edit=true, anchor=true, accents~)
+    let t = play_reply(d, 60000).log
+    let hits = t.b.audio.hits()
+    assert_eq(hits.map(hit => hit.0), [1, 3, 5, 7, 9])
+    assert_eq([ for i in 1..<5 => hits[i].1 - hits[i - 1].1 ], expected)
+    assert_eq(t.a.audio.hits().length(), 5)
+  }
+}
+
+///|
+/// Restart for each two-second bar. Only the opening velocity varies.
+fn touch_bar(route : ReplyRoute, level : Float) -> ReplyTake raise {
+  let s = signals_score()
+  s.a[0] = level
+  let p = Reply(s, route, edit=false, anchor=true, accents=true)
+  let t = play_reply(p, 96000)
+  let expected = reply_reference(
+    s,
+    route,
+    96000,
+    edit=false,
+    anchor=true,
+    accents=true,
+  )
+  check_reply(expected, t, "opening velocity \{level}")
+  t
+}
+
+///|
+test "a small touch changes the pulse rhythm more than the level rhythm" {
+  for
+    (route, bell, drum) in [
+      (FollowRms, 4, 0),
+      (Pulse, 2304, 988),
+      (Hybrid, 1109, 473),
+    ] {
+    let x = touch_bar(route, 0.60).log
+    let y = touch_bar(route, 0.65).log
+    let a = reply_changes(x.a, y.a)
+    assert_eq(a.pulse, 239)
+    assert_true(!x.a.pulse[4] && y.a.pulse[4])
+    assert_eq(y.b.audio.hits()[0].1 - x.b.audio.hits()[0].1, bell)
+    assert_eq(y.a.audio.hits()[1].1 - x.a.audio.hits()[1].1, drum)
+  }
+}
+
+///|
 test "longer metal tails move the level-driven strikes but only bend the pulse clock between hits" {
   let s = signals_score()
   for route in [Pulse, FollowRms] {

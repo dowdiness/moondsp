@@ -1,0 +1,34 @@
+// One fresh two-second bar per level, in route order.
+
+///|
+test "three pairs of nearly equal opening strokes" {
+  let mix = FixedArray::make(DRUM_FRAMES, 0.0F)
+  let solo = FixedArray::make(DRUM_FRAMES, 0.0F)
+  let mut start = 0
+  for (name, route) in [("rms", FollowRms), ("pulse", Pulse), ("hybrid", Hybrid)] {
+    for level in [0.60F, 0.65F] {
+      let t = touch_bar(route, level)
+      let a = t.log.a
+      let b = t.log.b
+      let mut read = -1
+      for k in 0..<125 {
+        if a.pulse[k] {
+          read = a.audio.at[k]
+          break
+        }
+      }
+      println("TOUCH \{name} \{start} \{level} \{read} \{b.audio.hits()[0].1} \{a.audio.hits()[1].1}")
+      for n, y in t.out {
+        // Keep the ringing bar from clicking at the splice.
+        let end = Float::from_int(t.out.length() - 1 - n)
+        let fade = (end / 192.0F).min(1.0F)
+        mix[start + n] = y * fade
+        solo[start + n] = 0.62F * b.audio.dry[n] * fade
+      }
+      start += t.out.length()
+    }
+  }
+  assert_eq(start, DRUM_FRAMES)
+  send_audio(mix)
+  send_audio(solo)
+}

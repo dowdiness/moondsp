@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render the #670 clock comparison and three listening scores from MoonBit."""
+"""Render the #670 clock comparison, dynamics study and three listening scores."""
 import argparse
 import hashlib
 import json
@@ -36,7 +36,6 @@ COLUMNS = "read_frame a_rate b_rate a_phase b_phase a_rms b_rms a_hz b_hz a_puls
 
 
 def install(module, cases):
-    prepare(module)
     shutil.copy(HERE / "room.mbt.in", module / "dsp/room_export_test.mbt")
     source = "reply_export_test.mbt"
     code = (HERE / "reply.mbt.in").read_text()
@@ -45,6 +44,19 @@ def install(module, cases):
         code += f'\n///|\ntest "{name}" {{\n  send_reply("{name}", {score}(), {route}, {flags})\n}}\n'
     (module / "dsp" / source).write_text(code)
     return source
+
+
+def read_touch(stream, out):
+    rows = []
+    for route in ("rms", "pulse", "hybrid"):
+        for level in (0.60, 0.65):
+            tag, name, start, gain, pulse, bell, drum = stream.readline().split()
+            if (tag, name, int(start), float(gain)) != ("TOUCH", route, len(rows) * 96000, level):
+                raise ValueError(f"unexpected stroke for {route} {level}")
+            rows.append([name, start, gain, pulse, bell, drum])
+    table(out / "touch.csv", "route bar_start velocity pulse_offset bell_offset drum_offset", rows)
+    for stem in ("touch", "touch-solo"):
+        read_audio(stream, out / stem, True)
 
 
 def read_take(stream, out, case, cells, onsets):
@@ -114,9 +126,9 @@ def differences(pair, plain, edited, first):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", choices=["native", "js", "wasm-gc"], default="native")
-    parser.add_argument("--suite", choices=["music", "study", "all"], default="all")
+    parser.add_argument("--suite", choices=["touch", "music", "study", "all"], default="all")
     args = parser.parse_args()
-    pairs = {"study": STUDY, "music": MUSIC, "all": MUSIC + RING + STUDY}[args.suite]
+    pairs = {"touch": [], "study": STUDY, "music": MUSIC, "all": MUSIC + RING + STUDY}[args.suite]
     cases = [(name + ("-edit" if edit else "-plain"), *params, name.endswith("-ring"), edit)
              for name, *params in pairs for edit in (False, True)]
     scratch = ROOT / ".codex-runtime"
@@ -127,7 +139,15 @@ def main():
     events = {}
     with tempfile.TemporaryDirectory(dir=out) as temp:
         module = Path(temp)
-        source = install(module, cases)
+        prepare(module)
+        if args.suite in ("touch", "all"):
+            source = "touch_export_test.mbt"
+            shutil.copy(HERE / "touch.mbt.in", module / "dsp" / source)
+            with tempfile.TemporaryFile(mode="w+") as stream:
+                run(module, args.target, 0, stream, source)
+                read_touch(stream, out)
+        if cases:
+            source = install(module, cases)
         for i, case in enumerate(cases):
             name = case[0]
             print(name, flush=True)
@@ -141,12 +161,13 @@ def main():
                 pair = name.removesuffix("-edit")
                 differences(pair, plain, take, first)
                 compare_cells(pair + "-plain", name, events, shifts, cue=("A", 16))
-    table(out / "takes.csv", "take score route anchor accents back ring edit", cases)
-    table(out / "cells.csv", "take voice cell frame velocity cue", cells)
-    table(out / "onsets.csv", "take voice status hit_frame read_frame rms interval_ms latency_frames", onsets)
-    table(out / "first.csv", "pair voice signal frame since_cue_ms", first)
     columns = "before after voice cell kind frame0 frame1 frames ms"
-    table(out / "shifts.csv", columns, shifts)
+    if cases:
+        table(out / "takes.csv", "take score route anchor accents back ring edit", cases)
+        table(out / "cells.csv", "take voice cell frame velocity cue", cells)
+        table(out / "onsets.csv", "take voice status hit_frame read_frame rms interval_ms latency_frames", onsets)
+        table(out / "first.csv", "pair voice signal frame since_cue_ms", first)
+        table(out / "shifts.csv", columns, shifts)
     if args.suite == "all":
         tails = []
         for name, *_ in RING:
@@ -154,17 +175,21 @@ def main():
                 compare_cells(name.removesuffix("-ring") + version, name + version, events, tails)
         table(out / "tails.csv", columns, tails)
     metadata = dict(target=args.target, suite=args.suite, sample_rate=FS, read_hz=1000,
-                    frames={"music": 768000, "study": 576000}, edit_cell=16, velocities=[0.1, 1],
+                    frames={"music": 768000, "study": 576000, "touch": 576000},
                     lag_ticks=0, initial_rate=8, initial_phase=48000, phase_units_per_cell=48000,
                     dry_monitor_gain=0.62, room_tail_fade_ms=100, normalization=False, seed=None,
                     source=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                     compiler=subprocess.check_output(["env", "NEW_MOON_MOD=0", "moon", "version", "--all"],
                                                      cwd=ROOT, text=True).splitlines())
+    if cases:
+        metadata.update(edit_cell=16, velocities=[0.1, 1])
+    if args.suite in ("touch", "all"):
+        metadata.update(touch=dict(cell=0, velocities=[0.60, 0.65], fade_frames=192, bar_frames=96000))
     (out / "run.json").write_text(json.dumps(metadata, indent=2) + "\n")
     files = sorted(out.iterdir())
     (out / "SHA256SUMS").write_text("".join(
         f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in files))
-    print(f"Verified {len(cases)} takes in {out}")
+    print(f"Verified {args.suite} in {out}")
 
 
 if __name__ == "__main__":
