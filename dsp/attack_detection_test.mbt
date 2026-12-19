@@ -78,7 +78,7 @@ fn detect_attacks(
   }
   let meter = ControlMeter(rate, 0)
   let d = AttackDetector(rule)
-  let count = input.length() * 1000 / rate
+  let count = (input.length().to_int64() * 1000 / rate.to_int64()).to_int()
   let t : AttackReadings = {
     at: FixedArray::make(count, -1),
     level: FixedArray::make(count, -1.0),
@@ -157,11 +157,17 @@ fn check_attacks(
   let alpha = 125.0 / rate.to_double()
   let mut power = 0.0
   let h = AttackHistory()
+  // Tick i ends at ceil(i * rate / 1000) - 1. Use the input end as a sentinel.
+  let read_frame = (tick : Int32) => {
+    let frame = (tick.to_int64() * rate.to_int64() - 1) / 1000
+    frame.min(input.length().to_int64()).to_int()
+  }
+  let mut next_read = read_frame(1)
   let mut k = 0
   for n, x in input {
     let y = x.to_double()
     power = (1.0 - alpha) * power + alpha * (y * y)
-    if (n + 1) * 1000 / rate > k {
+    if n == next_read {
       levels[k] = power.sqrt()
       let fire = h.crossing(levels, k, rule)
       let interval = h.interval
@@ -174,6 +180,7 @@ fn check_attacks(
         )
       }
       k += 1
+      next_read = read_frame(k + 1)
     }
   }
   assert_eq(k, t.at.length())
@@ -420,5 +427,22 @@ test "lowering the rise threshold alone keeps soft bells but retriggers the bass
     } else {
       assert_true(b.frames().length() < metal.hits.length())
     }
+  }
+}
+
+///|
+test "the 1 kHz trace preserves the last two attacks after 2,147,483 frames" {
+  for (fs, seconds) in [(48000, 45), (44100, 50)] {
+    // Both impulses fall beyond the Int32 limit for frames * 1000.
+    let samples = FixedArray::make(fs * seconds, 0.0F)
+    let last = samples.length() - 1
+    samples[last - fs / 4] = 1.0F
+    samples[last] = -1.0F
+    let rule = relative_rise()
+    let t = detect_attacks(fs, samples, rule, [31, 512, 79, 1, 131])
+    assert_eq(t.at.length(), seconds * 1000)
+    assert_eq(t.frames(), [last - fs / 4, last])
+    assert_eq(t.interval[seconds * 1000 - 1], 250)
+    check_attacks(fs, samples, rule, t, "\{fs} Hz, \{seconds} s")
   }
 }
