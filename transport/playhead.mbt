@@ -61,7 +61,7 @@ fn locate_local_k(
   delay_scaled~ : Int64,
 ) -> Int64 {
   let mut local_k = floor_div(scaled, period_ticks) + 1L
-  while (period_index > 0L || local_k > 0L) &&
+  while !is_global_step_zero(period_index, local_k, steps_per_period) &&
         step_fire_rel(
           period_index,
           local_k,

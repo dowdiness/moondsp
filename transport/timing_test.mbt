@@ -307,3 +307,35 @@ test "set_timing updates micro-timing cleanly between blocks" {
   )
   assert_true(seq.track.next_onset() is End)
 }
+
+///|
+test "Playhead phase stays continuous across period boundary when step 0 spans into period 1" {
+  // 120 BPM, 48 kHz, 1 step/cycle -> 1 step = 96,000 samples.
+  // swing=+0.5, delay=-0.25 -> step 0 clamps to frame 0; step 1 fires at
+  // 96,000 + (-24,000 + 48,000) = 120,000 samples (step 0 width = 120,000).
+  let steps = @transport.Steps([Some(0), Some(1)], @transport.StepRate(steps=1))
+  let clock = @transport.Clock::at_start(
+    @transport.Tempo(120.0),
+    @transport.SampleRate(48000.0),
+  )
+  let track = @transport.Track(
+    steps,
+    clock,
+    timing=@transport.Timing(swing=0.5, delay=-0.25),
+  )
+  clock.start()
+
+  assert_eq(clock.advance(48000U), Completed)
+  assert_eq(track.playhead.index(), 0)
+  assert_eq(track.playhead.phase(), @time.Rational(2L, 5L))
+
+  assert_eq(clock.advance(47999U), Completed)
+  assert_eq(track.playhead.index(), 0)
+  assert_eq(track.playhead.phase(), @time.Rational(95999L, 120000L))
+
+  // Frame 96,000 crosses into period_index=1 while still inside global step 0:
+  // phase must continue smoothly to 96,000 / 120,000 = 4/5 (80%), not jump.
+  assert_eq(clock.advance(1U), Completed)
+  assert_eq(track.playhead.index(), 0)
+  assert_eq(track.playhead.phase(), @time.Rational(4L, 5L))
+}

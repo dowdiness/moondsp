@@ -70,6 +70,13 @@ pub fn[T] Track::timing(self : Track[T]) -> Timing {
 ///|
 /// Update this track's micro-timing feel for the next `begin_block()`.
 /// Strictly zero-allocation on both native and WasmGC.
+///
+/// Because `Track` is stateless and derives step boundaries purely from the
+/// clock (preserving `clock.advance()` fast-forward equivalence), changing
+/// `Timing` mid-step re-evaluates step firing positions against the current
+/// clock on the next block: moving a step forward across the current position
+/// can re-trigger it, and moving an upcoming step backward behind the current
+/// position skips it.
 pub fn[T] Track::set_timing(self : Track[T], timing : Timing) -> Unit {
   self.playhead.pending_timing = timing
 }

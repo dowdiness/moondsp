@@ -177,6 +177,23 @@ fn loop_index_of(
 }
 
 ///|
+/// True when `period_index * steps_per_period + local_k == 0` without risking
+/// `period_index * steps_per_period` overflow.
+fn is_global_step_zero(
+  period_index : Int64,
+  local_k : Int64,
+  steps_per_period : Int64,
+) -> Bool {
+  if period_index == 0L {
+    local_k == 0L
+  } else {
+    local_k < 0L &&
+    -local_k % steps_per_period == 0L &&
+    -local_k / steps_per_period == period_index
+  }
+}
+
+///|
 /// Scaled firing position of global step `(period_index, local_k)` relative to
 /// `period_index * period_ticks * steps_per_period`.
 /// Requires `period_index * steps_per_period + local_k >= 0`.
@@ -188,18 +205,16 @@ fn step_fire_rel(
   swing_scaled~ : Int64,
   delay_scaled~ : Int64,
 ) -> Int64 {
-  if period_index == 0L && local_k == 0L {
+  let offset = if is_global_step_zero(period_index, local_k, steps_per_period) {
     if delay_scaled > 0L {
       delay_scaled
     } else {
       0L
     }
+  } else if is_odd_global_step(period_index, local_k, steps_per_period) {
+    delay_scaled + swing_scaled
   } else {
-    let offset = if is_odd_global_step(period_index, local_k, steps_per_period) {
-      delay_scaled + swing_scaled
-    } else {
-      delay_scaled
-    }
-    local_k * period_ticks + offset
+    delay_scaled
   }
+  local_k * period_ticks + offset
 }
