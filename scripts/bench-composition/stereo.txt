@@ -1,0 +1,4 @@
+48000-direct|StereoTrial|StereoTrial(48000, 0.5)
+48000-inverted|StereoTrial|StereoTrial(48000, -0.5)
+44100-direct|StereoTrial|StereoTrial(44100, 0.5)
+44100-inverted|StereoTrial|StereoTrial(44100, -0.5)

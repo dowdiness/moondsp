@@ -1,0 +1,28 @@
+// Hold the work per frame fixed and reverse the right channel in one
+// form. The two energy traces must match, including at readout frames.
+
+///|
+priv struct StereoTrial {
+  meter : StereoMeter
+  right : Float
+}
+
+///|
+fn StereoTrial::StereoTrial(fs : Int32, right : Float) -> StereoTrial {
+  { meter: StereoMeter(fs), right, }
+}
+
+///|
+impl TrialStage for StereoTrial with fn reset(self) {
+  self.meter.reset()
+}
+
+///|
+impl TrialStage for StereoTrial with fn tick(self, x) {
+  let m = self.meter
+  if m.observe(x, self.right * x) {
+    Float::from_double(m.rms() + m.brightness_hz() / m.fs.to_double())
+  } else {
+    0.0F
+  }
+}

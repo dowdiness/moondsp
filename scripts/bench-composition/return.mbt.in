@@ -1,0 +1,65 @@
+// The host provides a stereo output buffer and reads both channels after
+// timing. The trace, when requested, counts towards preparation and live bytes.
+
+///|
+let output : @dsp.StereoBuffer = @dsp.StereoBuffer::filled(BENCH_FRAMES, init=@float.not_a_number)
+
+///|
+let player : Ref[Return64?] = Ref(None)
+
+///|
+let logbook : Ref[ReturnLog?] = Ref(None)
+
+///|
+#export_name("construct")
+pub fn construct() -> Unit {
+  let instrument = try! INSTRUMENT
+  player.val = Some(instrument)
+  logbook.val = STAGE_VALUE
+}
+
+///|
+#export_name("restart")
+pub fn restart() -> Unit {
+  guard player.val is Some(s) else { panic() }
+  s.reset()
+  if logbook.val is Some(t) { t.ticks = 0 }
+  output.fill(@float.not_a_number)
+}
+
+///|
+#export_name("play")
+pub fn play(start : Int32, end : Int32, size : Int32) -> Unit {
+  guard player.val is Some(s) else { panic() }
+  for n = start; n < end; n = n + size {
+    s.block(output, n, n + size, logbook.val)
+  }
+}
+
+///|
+#export_name("fingerprint")
+pub fn fingerprint() -> UInt32 {
+  if logbook.val is Some(t) {
+    guard t.ticks == BENCH_FRAMES / 48 && t.at[t.ticks-1] == BENCH_FRAMES - 1 &&
+      t.next[t.ticks-1] > 0 && t.phase[BENCH_FRAMES-1] > 0 else { panic() }
+  }
+  let mut h = 2166136261U
+  for i in 0..<output.length() {
+    let l = output.left()[i]
+    let r = output.right()[i]
+    guard l.is_finite() && r.is_finite() else { panic() }
+    h = (h ^ l.reinterpret_as_uint()) * 16777619U
+    h = (h ^ r.reinterpret_as_uint()) * 16777619U
+  }
+  h
+}
+
+///|
+#export_name("sample_bits")
+pub fn sample_bits(n : Int32) -> UInt32 {
+  if n < output.length() {
+    output.left()[n].reinterpret_as_uint()
+  } else {
+    output.right()[n - output.length()].reinterpret_as_uint()
+  }
+}

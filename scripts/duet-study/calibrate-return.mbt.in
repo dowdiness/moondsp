@@ -1,0 +1,49 @@
+///|
+/// 200 ms to settle, then report the range, including control-grid ripple.
+fn report_return_meter(
+  fs : Int32,
+  name : String,
+  left : FixedArray[Float],
+  right : FixedArray[Float],
+) -> Unit raise {
+  let t = stereo_probe(fs, left, right)
+  for (unit, data, err) in [("rms", t.rms, t.rms_error), ("Hz", t.hz, t.hz_error)] {
+    let mut total = 0.0
+    let mut low = data[200]
+    let mut high = low
+    for k in 200..<1000 {
+      low = low.min(data[k])
+      high = high.max(data[k])
+      total += data[k]
+    }
+    println("CAL,\{fs},\{name},\{unit},\{total / 800.0},\{low},\{high},\{err}")
+  }
+}
+
+///|
+test "return meter calibration" {
+  for fs in [44100, 48000] {
+    for s in dry_signals() {
+      let x = dry_stimulus(fs, s)
+      let name = match s {
+        Silence => "silence"
+        Impulse => "impulse"
+        Sine(f, g) => "\{f}Hz-x\{g}"
+        Mixture => "mix"
+      }
+      report_return_meter(fs, name, x, x)
+      report_return_meter(fs, name + "-opposite", x, x.map(y => -y))
+    }
+    let gen = @dsp.Noise(670)
+    let l = FixedArray::makei(fs, _ => gen.tick())
+    let r = FixedArray::makei(fs, _ => gen.tick() * 0.125F)
+    report_return_meter(fs, "noise", l, r)
+    let blank = FixedArray::make(fs, 0.0F)
+    let impulse = dry_stimulus(fs, Impulse)
+    impulse[fs / 4] = -1.0
+    report_return_meter(fs, "right", blank, impulse)
+    let tone = dry_stimulus(fs, Sine(440, 0.5))
+    let tail = tone.mapi((i, x) => x * Float::from_double(@math.exp(-3.0 * i.to_double() / fs.to_double())))
+    report_return_meter(fs, "tail", blank, tail)
+  }
+}
