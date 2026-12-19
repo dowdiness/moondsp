@@ -1,0 +1,53 @@
+///|
+let input : FixedArray[Float] = trial_input(262144)
+
+///|
+let output : FixedArray[Float] = FixedArray::make(input.length(), @float.not_a_number)
+
+///|
+let instance : Ref[STAGE_TYPE?] = Ref(None)
+
+///|
+fn stage() -> STAGE_TYPE {
+  guard instance.val is Some(s) else { abort("missing stage") }
+  s
+}
+
+///|
+#export_name("construct")
+pub fn construct() -> Unit {
+  instance.val = Some(STAGE_VALUE)
+}
+
+///|
+#export_name("restart")
+pub fn restart() -> Unit {
+  TrialStage::reset(stage())
+  output.fill(@float.not_a_number)
+}
+
+///|
+#export_name("play")
+pub fn play(start : Int32, end : Int32, size : Int32) -> Unit {
+  let processor = stage()
+  for n = start; n < end; n = n + size {
+    trial_block(processor, input, output, n, n + size)
+  }
+}
+
+///|
+#export_name("fingerprint")
+pub fn fingerprint() -> UInt32 {
+  let mut h = 2166136261U
+  for y in output {
+    guard y.is_finite() else { abort("missing or non-finite sample") }
+    h = (h ^ y.reinterpret_as_uint()) * 16777619U
+  }
+  h
+}
+
+///|
+#export_name("sample_bits")
+pub fn sample_bits(n : Int32) -> UInt32 {
+  output[n].reinterpret_as_uint()
+}
