@@ -932,7 +932,7 @@ pub fn transport_hits_edited(blocks : Int32) -> Double {
 /// per-channel streams. Must perform zero WasmGC allocations per iteration.
 #export_name("euclid_random_hot_path")
 pub fn euclid_random_hot_path(steps : Int32) -> Double {
-  let mask = @euclid.EuclidMask(pulses=5, steps=16, rotation=1) catch {
+  let mask = @rhythm.Rhythm::euclid(pulses=5, steps=16, rotation=1) catch {
     _ => abort("euclid")
   }
   let streams = [

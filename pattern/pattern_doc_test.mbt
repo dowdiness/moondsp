@@ -25,8 +25,8 @@ fn rhythm(
   pulses : Int32,
   steps : Int32,
   rotation~ : Int32 = 0,
-) -> @pattern.EuclidRhythm {
-  try! EuclidRhythm(pulses~, steps~, rotation~)
+) -> @rhythm.Rhythm {
+  try! @rhythm.Rhythm::euclid(pulses~, steps~, rotation~)
 }
 
 ///|

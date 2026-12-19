@@ -48,7 +48,7 @@ test "authored Euclid preserves stacked notes timing and child provenance" {
       note_doc("left", 60.0),
       note_doc("right", 67.0),
     ])
-    .euclid(id=euclid, rhythm=EuclidRhythm(pulses=1, steps=2))
+    .euclid(id=euclid, rhythm=@rhythm.Rhythm::euclid(pulses=1, steps=2))
     .lower()
   let state = PlaybackState()
   state.queue(PlaybackSnapshot::pattern(snapshot))

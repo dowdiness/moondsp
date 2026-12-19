@@ -88,11 +88,14 @@ test "rotated rhythms compare like explicit sequences, including inside transfor
       let steps = 2 + input.0.to_int() % 15
       let pulses = 1 + input.1.to_int() % steps
       let rotation = input.2.to_int() % steps
-      let rhythm = @pattern.EuclidRhythm(pulses~, steps~, rotation~)
-      let sequence = rhythm
-        .onsets()
-        .map(on => if on { "bd" } else { "~" })
-        .join(" ")
+      let rhythm = @rhythm.Rhythm::euclid(pulses~, steps~, rotation~)
+      let sequence = Array::makei(rhythm.steps(), i => {
+        if rhythm[i] {
+          "bd"
+        } else {
+          "~"
+        }
+      }).join(" ")
       let a = "s(\"bd(\{pulses},\{steps},\{rotation})\").every(2,rev())"
       let b = "s(\"\{sequence}\").every(2,rev())"
       check_joint(a, b)

@@ -535,7 +535,7 @@ fn probe_voice_parts() -> Double {
 /// Exercises `euclid` and `random` hot-path operations for native
 /// zero-allocation auditing.
 fn probe_euclid_random() -> Double {
-  let mask = @euclid.EuclidMask(pulses=5, steps=16, rotation=1) catch {
+  let mask = @rhythm.Rhythm::euclid(pulses=5, steps=16, rotation=1) catch {
     _ => abort("euclid")
   }
   let base_stream = @random.RandomStream(seed=42, channel=0)

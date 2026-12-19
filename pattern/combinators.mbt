@@ -186,40 +186,6 @@ fn[A, B] Pat::filter_map_payload(
 }
 
 ///|
-/// Bjorklund's algorithm: distribute `k` pulses across `n` steps as evenly
-/// as possible, returning a `Bool[]` of length `n` with `k` `true` entries.
-///
-/// Algorithm: start with `k` front-groups of `[true]` and `n-k` back-groups
-/// of `[false]`. Repeatedly merge front with back pair-wise (concatenating
-/// each pair) until ≤ 1 trailing group remains. Concatenate front then
-/// back to produce the final pattern.
-///
-/// Requires 1 ≤ k ≤ n (`EuclidRhythm`).
-fn bjorklund(k : Int32, n : Int32) -> Array[Bool] {
-  let mut front : Array[Array[Bool]] = Array::makei(k, _ => [true])
-  let mut back : Array[Array[Bool]] = Array::makei(n - k, _ => [false])
-  while back.length() > 1 {
-    let pairs = if front.length() < back.length() {
-      front.length()
-    } else {
-      back.length()
-    }
-    let new_front = Array::makei(pairs, i => front[i] + back[i])
-    let new_back = if front.length() > pairs {
-      front[pairs:].to_owned()
-    } else {
-      back[pairs:].to_owned()
-    }
-    front = new_front
-    back = new_back
-    if front.length() <= 1 {
-      break
-    }
-  }
-  front.flatten() + back.flatten()
-}
-
-///|
 /// Repeat each discrete event `count` times inside its original whole time
 /// span, dividing that span into `count` equal rational subspans while
 /// preserving rests, simultaneous voices, event payloads, and continuous
@@ -296,8 +262,17 @@ pub fn[A] Pat::ply(self : Pat[A], count : PlyCount) -> Pat[A] {
 ///|
 /// Play `self` on the steps of `rhythm` that sound; the others are silent.
 /// Each step occupies `1/steps` of the cycle.
-pub fn[A] Pat::euclid(self : Pat[A], rhythm : EuclidRhythm) -> Pat[A] {
-  sequence(rhythm.onsets().map(on => if on { self } else { Pat::silence() }))
+pub fn[A] Pat::euclid(self : Pat[A], rhythm : @rhythm.Rhythm) -> Pat[A] {
+  guard !rhythm.is_silent() else { return Pat::silence() }
+  sequence(
+    Array::makei(rhythm.steps(), i => {
+      if rhythm[i] {
+        self
+      } else {
+        Pat::silence()
+      }
+    }),
+  )
 }
 
 ///|

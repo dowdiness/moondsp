@@ -6,13 +6,14 @@ import {
   "dowdiness/moondsp/internal/clock_grid",
   "dowdiness/moondsp/pitch",
   "dowdiness/moondsp/random",
+  "dowdiness/moondsp/rhythm",
   "dowdiness/moondsp/time",
   "moonbitlang/core/bench",
   "moonbitlang/core/debug",
 }
 
 import {
-  "dowdiness/moondsp/euclid",
+  "dowdiness/moondsp/rhythm",
   "moonbitlang/core/bigint",
   "moonbitlang/core/math",
   "moonbitlang/quickcheck" @qc,

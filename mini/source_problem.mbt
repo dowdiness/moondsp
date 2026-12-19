@@ -167,8 +167,7 @@ pub fn SourceProblem::message(self : SourceProblem) -> String {
           "pattern repeats only after more than \{@pattern.MAX_PERIOD} cycles"
         Occurrences =>
           "playback arrangement exceeds \{PLAYBACK_OCCURRENCE_LIMIT} occurrences"
-        EuclideanSteps =>
-          "Euclidean rhythm exceeds \{EUCLIDEAN_STEP_LIMIT} steps"
+        EuclideanSteps => "Euclidean rhythm exceeds \{@rhythm.MAX_STEPS} steps"
         NotationNodes => "notation projection exceeds 256 source nodes"
       }
   }

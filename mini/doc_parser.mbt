@@ -300,7 +300,7 @@ pub fn[A] MiniDocBuilder::ply(
 pub fn[A] MiniDocBuilder::euclid(
   self : MiniDocBuilder,
   doc : @pattern.PatternDoc[A],
-  rhythm : @pattern.EuclidRhythm,
+  rhythm : @rhythm.Rhythm,
 ) -> Result[@pattern.PatternDoc[A], String] {
   let doc = self.euclid_doc(doc, rhythm) catch {
     problem => return Err(problem.to_string())
@@ -700,13 +700,9 @@ fn[A] MiniDocBuilder::ply_doc(
 fn[A] MiniDocBuilder::euclid_doc(
   self : MiniDocBuilder,
   doc : @pattern.PatternDoc[A],
-  rhythm : @pattern.EuclidRhythm,
+  rhythm : @rhythm.Rhythm,
 ) -> @pattern.PatternDoc[A] raise SourceProblem {
-  let id = self.node_id(
-    "euclid",
-    [doc.root()],
-    "\{rhythm.pulses()}:\{rhythm.steps()}:\{rhythm.rotation()}",
-  )
+  let id = self.node_id("euclid", [doc.root()], "\{rhythm}")
   doc.euclid(id~, rhythm~) catch {
     _ => raise Internal("internal mini PatternDoc construction failed")
   }

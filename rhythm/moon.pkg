@@ -1,0 +1,3 @@
+// Zero-allocation 128-bit cyclic rhythm masks and Euclidean rhythm generation.
+import {
+}

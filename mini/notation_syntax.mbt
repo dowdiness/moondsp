@@ -154,7 +154,7 @@ priv struct EuclidArguments {
 priv enum NotationModifierKind {
   /// `(pulses,steps[,rotation])`; `None` when no pulse or no step is
   /// written, and the step is silent.
-  Euclid(@pattern.EuclidRhythm?, written~ : EuclidArguments)
+  Euclid(@rhythm.Rhythm?, written~ : EuclidArguments)
   /// `*n`: the step plays n times in its slot.
   Repeat(@time.CycleCount)
   /// `/n`: the step stretches over n cycles of its slot.
@@ -572,17 +572,27 @@ fn[W] NotationParser::parse_step(
         let written = cursor.read_euclid_arguments()
         // Every step becomes a slot of the lowered pattern, so the rhythm is
         // refused before anything allocates one.
-        guard written.steps <= EUCLIDEAN_STEP_LIMIT else {
+        guard written.steps <= @rhythm.MAX_STEPS else {
           raise OverLimit(EuclideanSteps)
         }
-        let rhythm : @pattern.EuclidRhythm? = Some(
-          EuclidRhythm(
-            pulses=written.pulses,
-            steps=written.steps,
-            rotation=written.rotation,
-          ),
-        ) catch {
-          _ => None
+        let rhythm : @rhythm.Rhythm? = if written.pulses <= 0 ||
+          written.steps <= 0 {
+          None
+        } else {
+          let pulses = if written.pulses > written.steps {
+            written.steps
+          } else {
+            written.pulses
+          }
+          Some(
+            @rhythm.Rhythm::euclid(
+              pulses~,
+              steps=written.steps,
+              rotation=written.rotation,
+            ) catch {
+              _ => raise Internal("validated euclid arguments")
+            },
+          )
         }
         Euclid(rhythm, written~)
       }
@@ -1062,7 +1072,3 @@ fn NotationCursor::read_number(
   }
   parse_double_manual(self.input, start, self.pos)
 }
-
-///|
-/// The most steps a Euclidean rhythm may have.
-const EUCLIDEAN_STEP_LIMIT : Int32 = 128

@@ -90,7 +90,7 @@ priv enum Instruction {
   Rev(WrittenNode)
   Iter(WrittenNode, @time.CycleCount)
   Ply(WrittenNode, @pattern.PlyCount)
-  Euclid(WrittenNode, @pattern.EuclidRhythm)
+  Euclid(WrittenNode, @rhythm.Rhythm)
   Degrade(WrittenNode, @pattern.Probability, Int32?)
   Every(WrittenNode, WrittenNode, @time.CycleCount)
   Jux(WrittenNode, WrittenNode)
@@ -268,14 +268,11 @@ fn ScoreWriter::emit(
       (27, seed)
     }
     Euclid(child, rhythm) => {
-      let seed = branch(
-        "euclid",
-        [child],
-        "\{rhythm.pulses()}:\{rhythm.steps()}:\{rhythm.rotation()}",
-      )
-      let start = self.reserve(rhythm.steps(), at)
-      for i, on in rhythm.onsets() {
-        self.words[start + i] = if on { 1 } else { 0 }
+      let seed = branch("euclid", [child], "\{rhythm}")
+      let steps = rhythm.steps()
+      let start = self.reserve(steps, at)
+      for i in 0..<steps {
+        self.words[start + i] = if rhythm[i] { 1 } else { 0 }
       }
       (18, seed)
     }
