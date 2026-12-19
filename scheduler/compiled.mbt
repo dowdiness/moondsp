@@ -59,8 +59,8 @@ fn CompiledPlayback::CompiledPlayback(
   let session = @session.create(clock, frames, keys)
   {
     keys,
-    pool_params,
     session,
+    pool_params,
     bus,
     rows: FixedArray::makei(256, _ => NoteRow(clock, bus, max_params)),
     voices: FixedArray::makei(pools.length(), i => {
