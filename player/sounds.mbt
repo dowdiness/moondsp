@@ -169,16 +169,8 @@ pub fn InstrumentBuilder::onset_control(
   min~ : Double = 0.0,
   max~ : Double = 1.0,
   default~ : Double = 0.0,
-  nesting~ : @moondsp.Nesting = Override,
 ) -> InstrumentControl raise @sound.ControlSpecError {
-  let key = self.table.add(
-    name,
-    ownership=VoiceOnset,
-    min~,
-    max~,
-    default~,
-    nesting~,
-  )
+  let key = self.table.add(name, ownership=VoiceOnset, min~, max~, default~)
   { key, min, max, default, }
 }
 
@@ -191,16 +183,8 @@ pub fn InstrumentBuilder::follow_control(
   min~ : Double = 0.0,
   max~ : Double = 1.0,
   default~ : Double = 0.0,
-  nesting~ : @moondsp.Nesting = Override,
 ) -> InstrumentControl raise @sound.ControlSpecError {
-  let key = self.table.add(
-    name,
-    ownership=VoiceFollow,
-    min~,
-    max~,
-    default~,
-    nesting~,
-  )
+  let key = self.table.add(name, ownership=VoiceFollow, min~, max~, default~)
   { key, min, max, default, }
 }
 
@@ -214,16 +198,8 @@ pub fn BodyBuilder::live_control(
   min~ : Double = 0.0,
   max~ : Double = 1.0,
   default~ : Double = 0.0,
-  nesting~ : @moondsp.Nesting = Override,
 ) -> InstrumentControl raise @sound.ControlSpecError {
-  let key = self.table.add(
-    name,
-    ownership=SharedLive,
-    min~,
-    max~,
-    default~,
-    nesting~,
-  )
+  let key = self.table.add(name, ownership=SharedLive, min~, max~, default~)
   { key, min, max, default, }
 }
 
@@ -575,19 +551,6 @@ pub fn Sounds::replace_instrument(
     }
   })
   { drums: self.drums, instruments: updated, sampler: self.sampler, }
-}
-
-///|
-/// Look up a named host-defined control on `instrument` in this sound bank.
-/// Returns `None` if `instrument` does not belong to this bank or has no
-/// control with `name`.
-pub fn Sounds::resolve_control(
-  self : Sounds,
-  instrument : @sound.Instrument,
-  name : StringView,
-) -> @sound.ControlSpec? {
-  guard self.instrument_index(instrument) is Some(slot) else { return None }
-  self.instruments[slot].0.resolve_control(name)
 }
 
 ///|

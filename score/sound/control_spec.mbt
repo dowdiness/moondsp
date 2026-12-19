@@ -17,9 +17,9 @@ pub extend ControlOwnership with Eq::{not_equal, equal}
 pub extend ControlOwnership with Debug::{to_repr}
 
 ///|
-/// Maximum number of continuously-followed / live controls per instrument
+/// Maximum number of continuously-followed per-voice controls per instrument
 /// (bounded by the 64-bit follower mask minus the 23 built-in controls).
-pub const MAX_FOLLOW_CONTROLS : Int32 = 41
+const MAX_FOLLOW_CONTROLS : Int32 = 41
 
 ///|
 /// Why a host-defined instrument control declaration was rejected.
@@ -44,7 +44,7 @@ pub fn ControlSpecError::message(self : ControlSpecError) -> String {
     DefaultOutOfRange(name, value) =>
       "control '\{name}' default \{value} is outside its declared range"
     TooManyFollowControls(limit) =>
-      "instrument exceeds \{limit} live/followed controls"
+      "instrument exceeds \{limit} continuously-followed controls"
     IncompatibleControlKey(name, key, _) =>
       "control '\{name}' key '\{key}' does not match its ownership"
   }
@@ -60,7 +60,6 @@ struct ControlSpec {
   min : Double
   max : Double
   default : Double
-  nesting : @control.Nesting
 }
 
 ///|
@@ -75,12 +74,12 @@ fn key_matches_ownership(
   ownership : ControlOwnership,
 ) -> Bool {
   match ownership {
-    VoiceOnset =>
+    VoiceOnset | SharedLive =>
       match key {
         OnsetParam(id) => id >= 0
         _ => false
       }
-    VoiceFollow | SharedLive =>
+    VoiceFollow =>
       match key {
         FollowParam(id) => id >= 0 && id < MAX_FOLLOW_CONTROLS
         _ => false
@@ -96,7 +95,6 @@ pub fn ControlSpec::new(
   min~ : Double,
   max~ : Double,
   default~ : Double,
-  nesting~ : @control.Nesting = Override,
 ) -> ControlSpec raise ControlSpecError {
   guard is_valid_identifier(name[:]) else { raise InvalidControlName(name) }
   guard min.is_finite() && max.is_finite() && default.is_finite() && min < max else {
@@ -108,7 +106,7 @@ pub fn ControlSpec::new(
   guard key_matches_ownership(key, ownership) else {
     raise IncompatibleControlKey(name, key, ownership)
   }
-  { name, key, ownership, min, max, default, nesting, }
+  { name, key, ownership, min, max, default, }
 }
 
 ///|
@@ -142,11 +140,6 @@ pub fn ControlSpec::default(self : ControlSpec) -> Double {
 }
 
 ///|
-pub fn ControlSpec::nesting(self : ControlSpec) -> @control.Nesting {
-  self.nesting
-}
-
-///|
 pub fn ControlSpec::admits(self : ControlSpec, value : Double) -> Bool {
   value.is_finite() && value >= self.min && value <= self.max
 }
@@ -174,7 +167,6 @@ pub fn ControlTableBuilder::add(
   min~ : Double = 0.0,
   max~ : Double = 1.0,
   default~ : Double = 0.0,
-  nesting~ : @control.Nesting = Override,
 ) -> @control.Control raise ControlSpecError {
   for existing in self.specs {
     if existing.name == name {
@@ -182,26 +174,18 @@ pub fn ControlTableBuilder::add(
     }
   }
   let key : @control.Control = match ownership {
-    VoiceOnset => OnsetParam(self.next_onset)
-    VoiceFollow | SharedLive => {
+    VoiceOnset | SharedLive => OnsetParam(self.next_onset)
+    VoiceFollow => {
       guard self.next_follow < MAX_FOLLOW_CONTROLS else {
         raise TooManyFollowControls(MAX_FOLLOW_CONTROLS)
       }
       FollowParam(self.next_follow)
     }
   }
-  let spec = ControlSpec::new(
-    name,
-    key~,
-    ownership~,
-    min~,
-    max~,
-    default~,
-    nesting~,
-  )
+  let spec = ControlSpec::new(name, key~, ownership~, min~, max~, default~)
   match ownership {
-    VoiceOnset => self.next_onset += 1
-    VoiceFollow | SharedLive => self.next_follow += 1
+    VoiceOnset | SharedLive => self.next_onset += 1
+    VoiceFollow => self.next_follow += 1
   }
   self.specs.push(spec)
   key
@@ -227,7 +211,7 @@ pub fn validate_controls(
         raise DuplicateControlName(spec.name)
       }
     }
-    if spec.ownership is (VoiceFollow | SharedLive) {
+    if spec.ownership is VoiceFollow {
       follow_count += 1
       if follow_count > MAX_FOLLOW_CONTROLS {
         raise TooManyFollowControls(MAX_FOLLOW_CONTROLS)

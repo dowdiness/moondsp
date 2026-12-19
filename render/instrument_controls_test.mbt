@@ -308,7 +308,7 @@ test "#650 check 5: compile diagnostics, lookup errors, foreign handles, atomic 
     ignore(p1.control("missing_inst", "damping"))
     false
   } catch {
-    @player.UnknownInstrumentName(name) => name == "missing_inst"
+    @player.UnknownInstrument(name) => name == "missing_inst"
     _ => false
   }
   assert_true(unknown_inst)

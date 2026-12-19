@@ -955,11 +955,6 @@ pub fn[K : Eq] VoicePool::VoicePool(
 }
 
 ///|
-pub fn[K] VoicePool::has_body(self : VoicePool[K]) -> Bool {
-  self.body is Some(_)
-}
-
-///|
 pub fn[K : Eq] VoicePool::body_control(
   self : VoicePool[K],
   key : K,
@@ -1003,24 +998,6 @@ pub fn[K] VoicePool::set_body(
   match self.body {
     Some(body) => body.set_handle(handle, value)
     None => UnknownHandle
-  }
-}
-
-///|
-pub fn[K] VoicePool::apply_body(
-  self : VoicePool[K],
-  batch : ControlBatch[K],
-) -> @graph.ControlStatus {
-  match self.body {
-    Some(body) => body.apply(batch)
-    None => UnknownHandle
-  }
-}
-
-///|
-pub fn[K] VoicePool::reset_body(self : VoicePool[K]) -> Unit {
-  if self.body is Some(body) {
-    body.reset()
   }
 }
 

@@ -754,27 +754,23 @@ pub fn Player::observe_signals(
 #non_exhaustive
 #derive(Eq, Debug)
 pub suberror ControlLookupError {
-  /// The instrument is not registered in this player's sound bank.
-  UnknownInstrument(@sound.Instrument)
   /// No instrument with this name is registered in this player's sound bank.
-  UnknownInstrumentName(String)
+  UnknownInstrument(String)
   /// The instrument has no declared control with this name.
-  UnknownControl(@sound.Instrument, String)
+  UnknownControl(String, String)
   /// The control exists on the instrument, but is not a live shared-body control.
-  NotLiveControl(@sound.Instrument, String)
+  NotLiveControl(String, String)
 }
 
 ///|
 pub fn ControlLookupError::message(self : ControlLookupError) -> String {
   match self {
-    UnknownInstrument(instrument) =>
-      "instrument '\{instrument.name()}' is not registered in this player"
-    UnknownInstrumentName(name) =>
+    UnknownInstrument(name) =>
       "no instrument named '\{name}' is registered in this player"
     UnknownControl(instrument, name) =>
-      "instrument '\{instrument.name()}' has no control named '\{name}'"
+      "instrument '\{instrument}' has no control named '\{name}'"
     NotLiveControl(instrument, name) =>
-      "control '\{name}' on instrument '\{instrument.name()}' is not a live shared-body control"
+      "control '\{name}' on instrument '\{instrument}' is not a live shared-body control"
   }
 }
 
@@ -871,37 +867,22 @@ pub fn Player::control(
   instrument : StringView,
   name : StringView,
 ) -> InstrumentControlHandle raise ControlLookupError {
-  for candidate in self.instruments {
+  for slot, candidate in self.instruments {
     if candidate.name()[:] == instrument {
-      return self.instrument_control(candidate, name)
+      let inst_name = candidate.name()
+      guard candidate.resolve_control(name) is Some(spec) else {
+        raise UnknownControl(inst_name, name.to_owned())
+      }
+      guard spec.ownership() is SharedLive else {
+        raise NotLiveControl(inst_name, name.to_owned())
+      }
+      guard self.instrument_pools[slot].body_control(spec.key()) is Some(param) else {
+        raise NotLiveControl(inst_name, name.to_owned())
+      }
+      return { owner: self, pool_index: slot, spec, param, }
     }
   }
-  raise UnknownInstrumentName(instrument.to_owned())
-}
-
-///|
-/// Resolve a live shared-body control handle on `instrument` by its declared
-/// name. Call off the audio thread and reuse the returned handle for live
-/// `set_control` / `apply_controls` updates.
-pub fn Player::instrument_control(
-  self : Player,
-  instrument : @sound.Instrument,
-  name : StringView,
-) -> InstrumentControlHandle raise ControlLookupError {
-  let slot = instrument.number()
-  guard self.instruments.get(slot) is Some(existing) && existing == instrument else {
-    raise UnknownInstrument(instrument)
-  }
-  guard existing.resolve_control(name) is Some(spec) else {
-    raise UnknownControl(instrument, name.to_owned())
-  }
-  guard spec.ownership() is SharedLive else {
-    raise NotLiveControl(instrument, name.to_owned())
-  }
-  guard self.instrument_pools[slot].body_control(spec.key()) is Some(param) else {
-    raise NotLiveControl(instrument, name.to_owned())
-  }
-  { owner: self, pool_index: slot, spec, param, }
+  raise UnknownInstrument(instrument.to_owned())
 }
 
 ///|

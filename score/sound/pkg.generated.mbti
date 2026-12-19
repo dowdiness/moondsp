@@ -10,8 +10,6 @@ import {
 // Values
 pub const INSTRUMENT_ENTRIES : Int32 = 56
 
-pub const MAX_FOLLOW_CONTROLS : Int32 = 41
-
 pub const SAMPLE_ENTRIES : Int32 = 64
 
 pub fn append_instrument(ReadOnlyArray[Instrument], StringView, description? : String, controls? : ReadOnlyArray[ControlSpec]) -> Instrument raise InstrumentNameError
@@ -83,8 +81,7 @@ pub fn ControlSpec::key(Self) -> @control.Control
 pub fn ControlSpec::max(Self) -> Double
 pub fn ControlSpec::min(Self) -> Double
 pub fn ControlSpec::name(Self) -> String
-pub fn ControlSpec::nesting(Self) -> @control.Nesting
-pub fn ControlSpec::new(String, key~ : @control.Control, ownership~ : ControlOwnership, min~ : Double, max~ : Double, default~ : Double, nesting? : @control.Nesting) -> Self raise ControlSpecError
+pub fn ControlSpec::new(String, key~ : @control.Control, ownership~ : ControlOwnership, min~ : Double, max~ : Double, default~ : Double) -> Self raise ControlSpecError
 pub fn ControlSpec::not_equal(Self, Self) -> Bool
 pub fn ControlSpec::ownership(Self) -> ControlOwnership
 pub fn ControlSpec::to_repr(Self) -> @debug.Repr
@@ -92,7 +89,7 @@ pub fn ControlSpec::to_repr(Self) -> @debug.Repr
 pub struct ControlTableBuilder {
   // private fields
 }
-pub fn ControlTableBuilder::add(Self, String, ownership~ : ControlOwnership, min? : Double, max? : Double, default? : Double, nesting? : @control.Nesting) -> @control.Control raise ControlSpecError
+pub fn ControlTableBuilder::add(Self, String, ownership~ : ControlOwnership, min? : Double, max? : Double, default? : Double) -> @control.Control raise ControlSpecError
 pub fn ControlTableBuilder::finish(Self) -> ReadOnlyArray[ControlSpec]
 pub fn ControlTableBuilder::new() -> Self
 

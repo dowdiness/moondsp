@@ -42,10 +42,9 @@ pub fn CompileError::message(Self) -> String
 #non_exhaustive
 #derive(Eq, @debug.Debug)
 pub suberror ControlLookupError {
-  UnknownInstrument(@sound.Instrument)
-  UnknownInstrumentName(String)
-  UnknownControl(@sound.Instrument, String)
-  NotLiveControl(@sound.Instrument, String)
+  UnknownInstrument(String)
+  UnknownControl(String, String)
+  NotLiveControl(String, String)
 }
 pub fn ControlLookupError::message(Self) -> String
 
@@ -112,7 +111,7 @@ pub fn VoicePatchError::message(Self) -> String
 pub struct BodyBuilder {
   // private fields
 }
-pub fn BodyBuilder::live_control(Self, String, min? : Double, max? : Double, default? : Double, nesting? : @control.Nesting) -> InstrumentControl raise @sound.ControlSpecError
+pub fn BodyBuilder::live_control(Self, String, min? : Double, max? : Double, default? : Double) -> InstrumentControl raise @sound.ControlSpecError
 
 pub struct Cue {
   player : Player
@@ -137,8 +136,8 @@ pub fn FaultReason::to_repr(Self) -> @debug.Repr
 pub struct InstrumentBuilder {
   // private fields
 }
-pub fn InstrumentBuilder::follow_control(Self, String, min? : Double, max? : Double, default? : Double, nesting? : @control.Nesting) -> InstrumentControl raise @sound.ControlSpecError
-pub fn InstrumentBuilder::onset_control(Self, String, min? : Double, max? : Double, default? : Double, nesting? : @control.Nesting) -> InstrumentControl raise @sound.ControlSpecError
+pub fn InstrumentBuilder::follow_control(Self, String, min? : Double, max? : Double, default? : Double) -> InstrumentControl raise @sound.ControlSpecError
+pub fn InstrumentBuilder::onset_control(Self, String, min? : Double, max? : Double, default? : Double) -> InstrumentControl raise @sound.ControlSpecError
 
 pub struct InstrumentControl {
   // private fields
@@ -201,7 +200,6 @@ pub fn Player::catalog(Self) -> @sound.Catalog
 pub fn[S : Source] Player::compile(Self, S) -> Cue raise CompileError
 pub fn Player::control(Self, StringView, StringView) -> InstrumentControlHandle raise ControlLookupError
 pub fn Player::cycle_position(Self) -> Double
-pub fn Player::instrument_control(Self, @sound.Instrument, StringView) -> InstrumentControlHandle raise ControlLookupError
 pub fn Player::last_sanitized_count(Self) -> Int32
 pub fn Player::mode(Self) -> ScoreKind?
 pub fn Player::observe_onsets(Self, ((Int64, @scheduler.Onset) -> Unit)?) -> Unit
@@ -280,7 +278,6 @@ pub fn Sounds::instrument(Self, @sound.Instrument) -> VoicePatch raise SoundsErr
 pub fn Sounds::instruments(Self) -> ReadOnlyArray[@sound.Instrument]
 pub fn Sounds::offline_renderer(Self, @dsp.DspContext, tempo? : @transport.Tempo, catalog? : @sound.Catalog, load_sample? : (@sound.Sample) -> Unit raise) -> @scheduler.OfflineRenderer raise SetupError
 pub fn Sounds::replace_instrument(Self, @sound.Instrument, VoicePatch) -> Self raise SoundsError
-pub fn Sounds::resolve_control(Self, @sound.Instrument, StringView) -> @sound.ControlSpec?
 pub fn Sounds::resolve_instrument(Self, StringView) -> @sound.Instrument?
 pub fn Sounds::sampler(Self) -> VoicePatch
 

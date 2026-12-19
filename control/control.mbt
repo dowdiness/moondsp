@@ -60,7 +60,7 @@ pub(all) enum Control {
   Release
   /// Instrument-local onset-only parameter, identified by a non-negative index.
   OnsetParam(Int32)
-  /// Instrument-local continuously-followed or shared-body live parameter,
+  /// Instrument-local continuously-followed per-voice parameter,
   /// identified by a non-negative index.
   FollowParam(Int32)
 }
@@ -117,7 +117,7 @@ pub impl Show for Control with fn output(self, logger) {
 ///|
 /// Compact injective integer encoding used by compiled score bytecode and
 /// hash tables: built-ins occupy 0..22; instrument-local parameters occupy
-/// `1024 + id * 2` (onset) and `1024 + id * 2 + 1` (follow/live).
+/// `1024 + id * 2` (onset/body) and `1024 + id * 2 + 1` (follow).
 pub fn Control::encode(self : Control) -> Int32 {
   match self {
     Note => 0
