@@ -87,6 +87,12 @@ test "PM offsets affect only the read, with three independent finite time consta
 fn drum_run(base : Double, gain : Double) -> DrumTake raise {
   let direct = DrumTake(base, gain)
   let typed = DrumTake(base, gain)
+  // Both renderers use the same constructor. Check the published score separately.
+  let score : FixedArray[Float] = [
+    1, 0, 0.45, 0, 0.75, 0.40, 0, 0.55, 1, 0, 0, 0.32, 0.72, 0, 0.50, 0.38,
+  ]
+  assert_eq(direct.pattern, score)
+  assert_eq(typed.pattern, score)
   let first = PmDrum(StraightPM())
   let second = PmDrum(SerialPM())
   let blocks = [31, 0, 512, 79, 1, 131]
@@ -149,14 +155,48 @@ fn drum_run(base : Double, gain : Double) -> DrumTake raise {
 }
 
 ///|
+/// The cell trace includes rests. Select sounded steps after rendering.
+fn DrumTake::hit_frames(self : DrumTake) -> Array[Int32] {
+  let hits = []
+  for i in 0..<self.steps {
+    if self.pattern[i % self.pattern.length()] > 0.0F {
+      hits.push(self.cells[i])
+    }
+  }
+  hits
+}
+
+///|
 test "the level return moves the rhythm even against a constant clock with matched mean speed" {
   let fixed = drum_run(8.0, 0.0)
   let coupled = drum_run(8.0, 20.0)
   let matched = drum_run(coupled.mean_rate(), 0.0)
   assert_eq(fixed.steps, 96)
-  assert_eq(fixed.cells[2], 12000)
-  assert_eq(coupled.cells[2], 10862)
-  assert_eq(matched.cells[2], 11127)
+  let fixed_hits = fixed.hit_frames()
+  let coupled_hits = coupled.hit_frames()
+  let matched_hits = matched.hit_frames()
+  assert_eq(fixed_hits.length(), 60)
+  assert_eq(coupled_hits.length(), 65)
+  assert_eq(matched_hits.length(), 65)
+  assert_eq(coupled_hits[0], 0)
+  assert_eq(matched_hits[0], 0)
+  assert_eq(fixed_hits[1], 12000)
+  assert_eq(coupled_hits[1], 10862)
+  assert_eq(matched_hits[1], 11127)
+  // Swapping the rest in cell 10 with cell 11 moves this hit by 6000 frames.
+  assert_eq(coupled_hits[6], 61260)
+  let mut earliest = 0
+  let mut latest = 0
+  for i in 1..<coupled_hits.length() {
+    let shift = coupled_hits[i] - matched_hits[i]
+    guard shift != 0 else {
+      fail("hit \{i + 1} did not move from frame \{matched_hits[i]}")
+    }
+    earliest = earliest.min(shift)
+    latest = latest.max(shift)
+  }
+  assert_eq(earliest, -328)
+  assert_eq(latest, 408)
   assert_eq(coupled.rates[0], fixed.rates[0])
   assert_true(coupled.rates[1] > fixed.rates[1])
   assert_true((coupled.mean_rate() - matched.mean_rate()).abs() < 1.0e-11)
@@ -167,7 +207,7 @@ test "the level return moves the rhythm even against a constant clock with match
       coupled.audio[:],
       other.audio[:],
       "level return vs fixed \{other.base}",
-      first=coupled.cells[2] + 1,
+      first=coupled_hits[1] + 1,
     )
   }
 }
