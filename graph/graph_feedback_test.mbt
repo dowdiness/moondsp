@@ -127,3 +127,49 @@ test "prop: a feedback graph plays as a per-sample interpreter whose cycles read
     max_success=300,
   )
 }
+
+///|
+test "feedback contributes one sample in addition to an explicit delay on the return path" {
+  let rate = @dsp.SampleRate(48000.0)
+  for (extra, lag) in [(None, 1), (Some(0), 1), (Some(1), 2), (Some(2), 3)] {
+    // Index the output history directly, independent of graph lanes and blocks.
+    let expected = FixedArray::make(16, 0.0F)
+    for n in 0..<expected.length() {
+      let old = if n < lag { 0.0F } else { expected[n - lag] }
+      expected[n] = 1.0F + old * 0.5F
+    }
+    let patch : @graph.Patch[Ctl] = @graph.Patch::build(p => {
+      let src = p.constant(1.0)
+      p.feedback(prev => {
+        let tap = match extra {
+          None => prev
+          Some(d) =>
+            prev.delay(
+              max_delay_s=2.0 / 48000.0,
+              delay_s=d.to_double() / 48000.0,
+              feedback=0.0,
+            )
+        }
+        src + tap.gain(0.5)
+      })
+    })
+    for size in [1, 2, 8] {
+      let ctx = DspContext(sample_rate=rate, block_size=size)
+      let runtime = @graph.PatchRuntime(patch, ctx)
+      for block in 0..<(expected.length() / size) {
+        runtime.process()
+        let output = runtime.output().left()
+        for i in 0..<size {
+          let n = block * size + i
+          guard output[i].reinterpret_as_uint() ==
+            expected[n].reinterpret_as_uint() else {
+            fail(
+              "extra \{repr(extra)}, block size \{size}, frame \{n}: expected \{expected[n]}, got \{output[i]}",
+            )
+          }
+        }
+        assert_eq(runtime.last_sanitized_count(), 0)
+      }
+    }
+  }
+}
