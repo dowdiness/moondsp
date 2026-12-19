@@ -8,7 +8,11 @@ int32_t play(int, int, int);
 uint32_t fingerprint(void);
 uint32_t sample_bits(int);
 
+#ifdef DUET
+enum { frames = 576000 };
+#else
 enum { frames = 262144 };
+#endif
 
 int main(int argc, char **argv) {
   if (argc != 5) return 1;

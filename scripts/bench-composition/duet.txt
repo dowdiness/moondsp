@@ -1,0 +1,4 @@
+gentle-direct|false|None
+gentle-record|false|Some(DuetLog(output.length()))
+strong-direct|true|None
+strong-record|true|Some(DuetLog(output.length()))

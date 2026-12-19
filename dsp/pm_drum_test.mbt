@@ -162,6 +162,11 @@ fn[T : DrumTone] PmDrum::tick(self : PmDrum[T]) -> Float {
 const DRUM_FRAMES : Int32 = 576000
 
 ///|
+fn drum_score() -> FixedArray[Float] {
+  [1, 0, 0.45, 0, 0.75, 0.40, 0, 0.55, 1, 0, 0, 0.32, 0.72, 0, 0.50, 0.38]
+}
+
+///|
 /// One repeating score. Keep the clock in units of 1/48000 cell so the
 /// fixed run's eighth notes land exactly every 6000 frames.
 priv struct DrumTake {
@@ -186,9 +191,7 @@ fn DrumTake::DrumTake(base : Double, gain : Double) -> DrumTake {
     abort("rate outside drum fixture")
   }
   {
-    pattern: [
-      1, 0, 0.45, 0, 0.75, 0.40, 0, 0.55, 1, 0, 0, 0.32, 0.72, 0, 0.50, 0.38,
-    ],
+    pattern: drum_score(),
     audio: FixedArray::make(DRUM_FRAMES, @float.not_a_number),
     cells: FixedArray::make(DRUM_FRAMES / 1500 + 1, -1),
     rates: FixedArray::make(DRUM_FRAMES / 48, 0.0),

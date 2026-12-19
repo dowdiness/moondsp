@@ -5,10 +5,11 @@ import { readFileSync, writeFileSync, appendFileSync, statSync } from 'node:fs';
 const dir = process.argv[2];
 const batch = Number(process.argv[3]);
 assert.ok([1, 2, 3, 4].includes(batch));
-const frames = 262144, warm = 5, runs = 5;
 const meters = process.argv[4] === 'meters';
-const forms = meters ? ['direct', 'generic'] : ['direct', 'generic', 'function', 'wrapped'];
-const paths = meters ? ['48000', '44100'] : ['echo', 'pole', 'phasor', 'pm'];
+const duet = process.argv[4] === 'duet';
+const frames = duet ? 576000 : 262144, warm = 5, runs = 5;
+const forms = duet ? ['direct', 'record'] : meters ? ['direct', 'generic'] : ['direct', 'generic', 'function', 'wrapped'];
+const paths = duet ? ['gentle', 'strong'] : meters ? ['48000', '44100'] : ['echo', 'pole', 'phasor', 'pm'];
 const observations = size => size === 1 ? 16384 : frames / size;
 const load = file => new WebAssembly.Instance(new WebAssembly.Module(readFileSync(file))).exports;
 const values = (cmd, args) => execFileSync(cmd, args.map(String), {encoding: 'utf8'}).trim().split(/\s+/).map(Number);
@@ -79,7 +80,7 @@ function compare(a, b, tag) {
   throw Error(`${tag} frame ${first / 4} expected ${a.readFloatLE(first)}, got ${b.readFloatLE(first)}, max abs ${peak}`);
 }
 
-const sizes = meters ? [128, 64, 256, 1] : [128, 64, 256];
+const sizes = meters || duet ? [128, 64, 256, 1] : [128, 64, 256];
 const log = dir + '/raw.jsonl';
 if (batch === 1) writeFileSync(log, '');
 for (const size of sizes) {
@@ -120,7 +121,8 @@ if (batch < 4) process.exit(0);
 const rows = readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
 const mean = xs => xs.reduce((a, b) => a + b) / xs.length;
 const median = sorted => (sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.floor(sorted.length / 2)]) / 2;
-const ticks = ['target,rate,form,ordinary_n,ordinary_median_us,tick_n,tick_median_us'];
+const tickKey = duet ? 'preset' : 'rate';
+const ticks = [`target,${tickKey},form,ordinary_n,ordinary_median_us,tick_n,tick_median_us`];
 const summary = ['target,frames,path,form,mean_us,sd_us,median_us,max_sweep_us,ratio,p99_block_us,max_block_us,setup,live_B,cold,reset,hot,code_B,hash'];
 for (const r of rows.filter(r => r.batch === 1 && !r.round)) {
   const group = rows.filter(t => t.size === r.size && t.target === r.target && t.workload === r.workload);
@@ -134,14 +136,14 @@ for (const r of rows.filter(r => r.batch === 1 && !r.round)) {
   const sd = Math.sqrt(sweeps.reduce((sum, x) => sum + (x - avg) ** 2, 0) / (sweeps.length - 1));
   const ratio = avg / mean(group.filter(t => t.form === 'direct').flatMap(t => t.sweeps));
   if (r.size === 1) {
-    const fs = Number(r.workload);
+    const fs = duet ? 48000 : Number(r.workload);
     const ordinary = [], readout = [];
     for (const run of matches) run.times.forEach((us, i) => {
       const tick = Math.floor((i + 1) * 1000 / fs) > Math.floor(i * 1000 / fs);
       (tick ? readout : ordinary).push(us);
     });
     const split = [ordinary, readout].flatMap(xs => [xs.length, median(xs.sort((a, b) => a - b)).toFixed(6)]);
-    ticks.push([r.target, fs, r.form, ...split].join(','));
+    ticks.push([r.target, r.workload, r.form, ...split].join(','));
   }
   const stats = [avg, sd, median(sweeps), sweeps.at(-1), ratio,
     blocks[Math.ceil(.99 * blocks.length) - 1], blocks.at(-1)];
@@ -150,5 +152,5 @@ for (const r of rows.filter(r => r.batch === 1 && !r.round)) {
     r.setup, r.liveBytes, ...counts, r.bytes, r.hash].join(','));
 }
 writeFileSync(dir + '/summary.csv', summary.join('\n') + '\n');
-if (meters) writeFileSync(dir + '/ticks.csv', ticks.join('\n') + '\n');
+if (meters || duet) writeFileSync(dir + '/ticks.csv', ticks.join('\n') + '\n');
 assert.ok(rows.every(r => r.cold === 0 && r.reset === 0 && r.hot === 0), 'allocation during render or reset, see summary.csv');

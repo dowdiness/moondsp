@@ -1,0 +1,80 @@
+// Injected into a disposable copy of the black-box tests. All formatting,
+// encoding and I/O below happen after rendering and checking the signals.
+
+///|
+fn send_audio(samples : FixedArray[Float]) -> Unit {
+  let bytes = @buffer.Buffer()
+  for n, y in samples {
+    bytes.write_uint_le(y.reinterpret_as_uint())
+    if (n + 1) % 3072 == 0 || n + 1 == samples.length() {
+      println(@base64.encode(bytes.contents()))
+      bytes.reset()
+    }
+  }
+}
+
+///|
+fn send_take(name : String, k : DuetLinks, edit : Bool) -> DuetLog raise {
+  let take = checked_duet(k, edit, name)
+  let solo = play_duet(k, edit~, sizes=[128], mute_a=true)
+  check_duet(take.log, solo, name + " B monitor", mute_a=true)
+  assert_eq(duet_state(solo.player), duet_state(take.player))
+  let t = take.log
+  let a = t.a
+  let b = t.b
+  println("TAKE \{name} \{t.edit_at} \{k.base_a} \{k.base_b} \{k.knee_hz} \{k.per_khz} \{k.per_rms} \{k.back} \{a.mean()} \{b.mean()}")
+  for (voice, track) in [("A", a), ("B", b)] {
+    for n, cell in track.cell {
+      if cell >= 0 {
+        println("\{voice},\{cell},\{n},\{track.velocity[n]}")
+      }
+    }
+  }
+  println("TICKS")
+  for j in 0..<a.ticks {
+    let i = a.at[j]
+    println("\{i},\{a.rate[i]},\{b.rate[i]},\{a.phase[i]},\{b.phase[i]},\{a.rms[j]},\{a.hz[j]},\{b.rms[j]},\{b.hz[j]}")
+  }
+  for signal in [a.dry, b.dry, take.out, solo.out] {
+    send_audio(signal)
+  }
+  t
+}
+
+///|
+fn send_pair(name : String, k : DuetLinks) -> Unit raise {
+  let x = send_take(name + "-plain", k, false)
+  let y = send_take(name + "-edit", k, true)
+  for (p, q) in [(x.a, y.a), (x.b, y.b)] {
+    let changes = duet_differences(p, q)
+    println("FIRST \{changes[0]} \{changes[1]} \{changes[2]} \{changes[3]} \{changes[4]} \{changes[5]} \{changes[6]}")
+  }
+}
+
+///|
+/// Each mean is from actual per-sample advances of one offline performance.
+/// The subsequent pair shares both constants, including before the edit.
+fn fixed_mean(strong : Bool, source_edit : Bool) -> DuetLinks raise {
+  let source = checked_duet(duet_links(BothWays, strong), source_edit, "mean source")
+  fixed_duet(source.log.a.mean(), source.log.b.mean())
+}
+
+///|
+test "meter calibration" {
+  for rate in [44100, 48000] {
+    for s in dry_signals() {
+      let (rms, hz, er, eh) = dry_probe(rate, s)
+      for (unit, values, error) in [("rms", rms, er), ("Hz", hz, eh)] {
+        let mut low = values[100]
+        let mut high = low
+        let mut total = 0.0
+        for k in 100..<1000 {
+          low = low.min(values[k])
+          high = high.max(values[k])
+          total += values[k]
+        }
+        println("PROBE \{rate},\"\{repr(s)}\",\{unit},\{total / 900.0},\{low},\{high},\{error}")
+      }
+    }
+  }
+}

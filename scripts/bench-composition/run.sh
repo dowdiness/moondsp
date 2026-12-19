@@ -21,16 +21,32 @@ pkgtype(kind: "foreign_library")
 PKG
 cp dsp/candidate_stages_test.mbt "$work/probe/stages.mbt"
 mode=${1:-stages}
+template="$here/main.mbt.in"
+parameter=STAGE_TYPE
+warnings=-1-9
 case "$mode" in
   stages) paths="$here/paths.txt" ;;
   meters)
     paths="$here/meters.txt"
     cp dsp/control_meter_test.mbt "$work/probe/control.mbt"
     ;;
-  *) echo "expected stages or meters" >&2; exit 2 ;;
+  duet)
+    paths="$here/duet.txt"
+    template="$here/duet.mbt.in"
+    parameter=STRONG_COUPLING
+    # Only BothWays is constructed in this standalone release probe.
+    warnings=-1-6-7-9
+    for name in control_meter pm_drum duet; do
+      cp "dsp/${name}_test.mbt" "$work/probe/$name.mbt"
+    done
+    ;;
+  *) echo "expected stages, meters or duet" >&2; exit 2 ;;
 esac
 sed '/^int main(/,$d' scripts/bench-stereo/native.c > "$work/bench.h"
 ccflags=(-O3 -ffp-contract=off -fwrapv -fno-strict-aliasing -I"$home/include" -I"$work")
+if [[ $mode == duet ]]; then
+  ccflags+=(-DDUET)
+fi
 {
   git rev-parse HEAD
   uname -srm
@@ -46,13 +62,13 @@ while IFS='|' read -r key type value; do
   d=$out/$key
   trap 'tail -40 "$d/build.log" >&2' ERR
   mkdir "$d"
-  sed -e "s/STAGE_TYPE/$type/g" -e "s/STAGE_VALUE/$value/g" "$here/main.mbt.in" > "$work/probe/main.mbt"
+  sed -e "s/$parameter/$type/g" -e "s/STAGE_VALUE/$value/g" "$template" > "$work/probe/main.mbt"
   cp "$work/probe/main.mbt" "$d/"
   echo "Building $key"
   # Each size measurement links a single path. Other stages are unused.
   {
-    NEW_MOON_MOD=0 MOONBIT_NEW_NATIVE=0 moon -C "$work" build --release --warn-list=-1-9 --deny-warn --target native probe
-    NEW_MOON_MOD=0 moon -C "$work" build --release --warn-list=-1-9 --deny-warn --target wasm-gc probe
+    NEW_MOON_MOD=0 MOONBIT_NEW_NATIVE=0 moon -C "$work" build --release --warn-list="$warnings" --deny-warn --target native probe
+    NEW_MOON_MOD=0 moon -C "$work" build --release --warn-list="$warnings" --deny-warn --target wasm-gc probe
     cp "$work/_build/native/release/build/probe/probe.c" "$d/"
     cp "$work/_build/wasm-gc/release/build/probe/probe.wasm" "$d/"
     moon-wasm-opt --all-features -S "$d/probe.wasm" -o "$d/plain.wat"
