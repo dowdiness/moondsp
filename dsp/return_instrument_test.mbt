@@ -130,7 +130,11 @@ fn Return64::Return64(
 ) -> Return64 raise @dsp.DspValueError {
   guard plan.send.is_finite() &&
     plan.changed.is_finite() &&
-    plan.change_at >= -1 else {
+    plan.change_at >= -1 &&
+    (
+      plan.restore_at == -1 ||
+      (plan.change_at >= 0 && plan.restore_at > plan.change_at)
+    ) else {
     abort("invalid effect send")
   }
   let fs = @dsp.SampleRate(48000)
@@ -196,7 +200,9 @@ fn Return64::excite(
     let r = 0.56F * s.band.drum + 0.58F * s.band.metal
     s.dry.left()[i] = l
     s.dry.right()[i] = r
-    let send = if p.change_at >= 0 && s.frame >= p.change_at {
+    let send = if p.change_at >= 0 &&
+      s.frame >= p.change_at &&
+      (p.restore_at < 0 || s.frame < p.restore_at) {
       p.changed
     } else {
       p.send

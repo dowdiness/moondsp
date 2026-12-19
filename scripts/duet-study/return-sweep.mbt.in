@@ -43,3 +43,43 @@ test "isolate a second path into the room by holding played rates fixed" {
     println("PATH,\{n}")
   }
 }
+
+///|
+test "one-sample send comparison with and without clock response" {
+  let (a, b, fixed) = hinge_readings()
+  for k in 8000..<a.ticks {
+    if a.pulse[k] || b.pulse[k] || fixed.pulse[k] {
+      for (name, t) in [("19", a), ("20", b), ("20-fixed", fixed)] {
+        let rise = t.rms[k] - 1.5 * t.rms[k - 5]
+        println("HINGE,\{name},\{t.at[k]},\{rise},\{t.pulse[k]}")
+      }
+    }
+  }
+}
+
+///|
+/// How often does a played answer land exactly at the nominal left delay?
+/// Only count beats with a call and an answer. Inspect every answer, so
+/// startup and the re-entry after a rest stay in the denominator.
+test "trace Cistern around the return time" {
+  let score = cistern_score()
+  let frames = 768000
+  let out = @dsp.StereoBuffer::filled(frames)
+  let log = ReturnLog(frames)
+  let record = Some(log)
+  for gain in [
+    0.0, 0.65, 0.7, 0.75, 0.78, 0.79, 0.7937, 0.7938, 0.7939, 0.794, 0.8, 0.85, 1.5,
+  ] {
+    let player = Return64(score, { ..cistern_return(), gain, })
+    log.ticks = 0
+    player.block(out, 0, frames, record)
+    for n, cell in log.cell {
+      if cell >= 0 && cell % 4 == 2 && (score.a[cell] > 0 || score.b[cell] > 0) {
+        let call = n / 24000 * 24000
+        assert_eq(log.cell[call], cell - 2)
+        assert_true(score.a[cell - 2] > 0 || score.b[cell - 2] > 0)
+        println("ANSWER,\{gain},\{cell},\{call},\{n},\{n - call - 9000}")
+      }
+    }
+  }
+}

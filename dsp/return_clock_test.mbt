@@ -19,6 +19,7 @@ priv enum ReturnFeature {
   Attack
   Spacing
   Blend
+  Tail
 }
 
 ///|
@@ -27,6 +28,7 @@ priv enum ReturnMotion {
   Legacy
   Corrected
   Anchored
+  Paired
 }
 
 ///|
@@ -42,6 +44,7 @@ priv struct ReturnPlan {
   send : Float
   change_at : Int32
   changed : Float
+  restore_at : Int32
 }
 
 ///|
@@ -64,6 +67,7 @@ fn ReturnPlan::ReturnPlan(
     send: 0.46,
     change_at: -1,
     changed: 0.83,
+    restore_at: -1,
   }
 }
 
@@ -137,6 +141,17 @@ fn return_rate(
   match motion {
     Free | Legacy => (base + delta).clamp(min=2000, max=24000)
     Corrected => (base + delta - offset / 215).clamp(min=2000, max=24000)
+    Paired => {
+      // Bend the first half of an eighth, then pay back that exact
+      // displacement. Leave enough speed in both directions.
+      let left = 250 - ms % 250
+      if left > 125 {
+        let cap = (base / 2).min(base - 2000).min(24000 - base)
+        base + delta.clamp(min=-cap, max=cap)
+      } else {
+        base - offset / left
+      }
+    }
     Anchored => {
       let remaining = 500 - ms % 500
       let target = if remaining > 200 {
@@ -176,6 +191,7 @@ fn ReturnClock::commit(c : ReturnClock, rms : Double, hz : Double) -> Bool {
     Attack => strike
     Spacing => if gap > 0 { (250.0 - gap.to_double()) / 250.0 } else { 0.0 }
     Blend => 0.5 * (a + b) + 0.6 * strike
+    Tail => power / (power + 0.00035)
   }
   let i = c.ms % 64
   c.history[i] = value
@@ -193,7 +209,7 @@ fn ReturnClock::commit(c : ReturnClock, rms : Double, hz : Double) -> Bool {
   }
   c.smoothed += (p.base.to_double() * change - c.smoothed) / 10.0
   match p.motion {
-    Anchored | Corrected => c.offset += c.rate - p.base
+    Anchored | Corrected | Paired => c.offset += c.rate - p.base
     _ => ()
   }
   c.rate = return_rate(

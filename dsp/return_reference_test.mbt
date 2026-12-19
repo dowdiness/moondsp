@@ -16,6 +16,15 @@ fn reference_return_rate(
   let next = match plan.motion {
     Free | Legacy => raw
     Corrected => raw - drift / 215
+    Paired => {
+      let elapsed = ms % 250
+      let room = (24000 - steady).min(steady - 2000).min(steady / 2)
+      if elapsed < 125 {
+        raw.max(steady - room).min(steady + room)
+      } else {
+        steady - drift / (250 - elapsed)
+      }
+    }
     Anchored => {
       let end = (ms / 500 + 1) * 500
       let left = end - ms
@@ -128,6 +137,7 @@ fn verify_return_clock(plan : ReturnPlan, t : ReturnLog) -> Unit raise {
           1.0 - hits.interval.to_double() / 250.0
         }
       Blend => 0.5 * s + 0.5 * h + 0.6 * kick
+      Tail => p / (0.00035 + p)
     }
     level = (419.0 * level + amp) / 420.0
     colour = (419.0 * colour + bright) / 420.0
@@ -199,7 +209,9 @@ fn verify_return_audio(
         "dry frame \{i} wanted \{a},\{b} got \{t.dry.left()[i]},\{t.dry.right()[i]}",
       )
     }
-    let send = if plan.change_at == -1 || i < plan.change_at {
+    let send = if plan.change_at == -1 ||
+      i < plan.change_at ||
+      (plan.restore_at != -1 && i >= plan.restore_at) {
       plan.send
     } else {
       plan.changed

@@ -27,23 +27,35 @@ def calibration(module, out, target):
     table(out / "calibration.csv", "fs signal unit mean min max max_error", rows)
 
 
-def controls(module, out, target, sweep):
+def controls(module, out, target, sweep, send, hinge):
     source = "return_sweep_test.mbt"
     shutil.copy(HERE / "return-sweep.mbt.in", module / "dsp" / source)
-    if sweep:
+
+    def read(index, prefix):
         with tempfile.TemporaryFile(mode="w+") as stream:
-            run(module, target, 0, stream, source)
-            rows = [line.strip().split(",")[1:] for line in stream if line.startswith("GAIN,")]
+            run(module, target, index, stream, source)
+            return [line.strip().split(",")[1:] for line in stream if line.startswith(prefix)]
+
+    if sweep:
+        rows = read(0, "GAIN,")
         if len(rows) != 164:
             raise ValueError("incomplete gain scan")
         table(out / "gain.csv", "clock gain cells mean sd cv min max limited_ms", rows)
-    with tempfile.TemporaryFile(mode="w+") as stream:
-        run(module, target, 1, stream, source)
-        path = [int(line.split(",")[1]) for line in stream if line.startswith("PATH,")]
-    columns = "edit echo room rms rate cell dry_vs_frozen room_vs_frozen"
-    if len(path) != len(columns.split()):
-        raise ValueError("missing send comparison")
-    table(out / "feedback-path.csv", columns, [path])
+        answers = read(3, "ANSWER,")
+        if len(answers) != 13 * 23:
+            raise ValueError("missing delay answers")
+        table(out / "cistern-offsets.csv", "gain cell call answer delta_vs_delay", answers)
+    if send:
+        path = [int(row[0]) for row in read(1, "PATH,")]
+        columns = "edit echo room rms rate cell dry_vs_frozen room_vs_frozen"
+        if len(path) != len(columns.split()):
+            raise ValueError("missing send comparison")
+        table(out / "feedback-path.csv", columns, [path])
+    if hinge:
+        rows = read(2, "HINGE,")
+        if not rows or len(rows) % 3:
+            raise ValueError("incomplete gesture comparison")
+        table(out / "hinge-path.csv", "gesture read_frame rise pulse", rows)
 
 
 # A performance uses one plan, instrument, score and initial state.
@@ -74,6 +86,25 @@ def study():
             add(name, expr, 16, name == "free")
             add(name + "-cut", "{ .." + expr + ", cut_ms: 4000 }", 16)
     return cases
+
+
+def music():
+    for title, expr in [("joinery", "joinery_return()"), ("cistern", "cistern_return()"),
+                        ("hinge", "hinge_return(20)"), ("hinge-19", "hinge_return(19)")]:
+        score = title.split("-")[0] + "_score"
+        yield title + "-off", score, "{ .." + expr + ", gain: 0 }", 16, True
+        yield title, score, expr, 16, True
+
+
+def alternatives():
+    yield "joinery-loose", "joinery_score", "ReturnPlan(tap=Room, gain=3, lag=0, motion=Anchored)", 16, True
+    yield "cistern-wide", "cistern_score", "{ ..cistern_return(), gain: 0.7 }", 16, True
+    yield "cistern-fast", "cistern_score", "{ ..cistern_return(), gain: 1.5 }", 16, True
+    yield "cistern-long", "cistern_score", (
+        "{ ..cistern_return(), rule: { ..relative_rise(), gap_ms: 320, } }"), 16, True
+    yield "hinge-hard", "hinge_score", "{ ..hinge_return(20), gain: 2 }", 16, True
+    yield "hinge-easy", "hinge_score", (
+        "{ ..hinge_return(20), rule: { ..relative_rise(), high: 0.045, } }"), 16, True
 
 
 def install(module, cases):
@@ -153,10 +184,15 @@ def read_take(out, stream, name, seconds, stems):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", choices=["native", "js", "wasm-gc"], default="native")
-    parser.add_argument("--suite", choices=["calibration", "study", "sweep", "all"], default="all")
+    suites = ["calibration", "study", "sweep", "music", "alternatives", "all"]
+    parser.add_argument("--suite", choices=suites, default="all")
     parser.add_argument("--take", action="append", help="render a named take (repeat for a comparison)")
     args = parser.parse_args()
     cases = study() if args.suite in ("study", "all") else []
+    if args.suite in ("music", "all"):
+        cases.extend(music())
+    if args.suite in ("alternatives", "all"):
+        cases.extend(alternatives())
     if args.take:
         missing = set(args.take) - {c[0] for c in cases}
         if missing:
@@ -166,14 +202,14 @@ def main():
     scratch.mkdir(exist_ok=True)
     out = Path(tempfile.mkdtemp(prefix=f"return64-{args.target}.", dir=scratch))
     print(out, flush=True)
+    names = [c[0] for c in cases]
     with tempfile.TemporaryDirectory(dir=out) as temp:
         module = Path(temp)
         prepare(module)
         if not args.take and args.suite in ("calibration", "all"):
             calibration(module, out, args.target)
         sweep = not args.take and args.suite in ("sweep", "all")
-        if sweep or any(case[0] == "send" for case in cases):
-            controls(module, out, args.target, sweep)
+        controls(module, out, args.target, sweep, "send" in names, "hinge" in names)
         if cases:
             source = install(module, cases)
         for i, (name, _, _, seconds, stems) in enumerate(cases):
@@ -183,10 +219,12 @@ def main():
                 read_take(out, stream, name, seconds, stems)
     if cases:
         table(out / "takes.csv", "take score plan seconds stems", cases)
-        names = [c[0] for c in cases]
         pairs = [(n[:-4], n, 4000, False) for n in names if n.endswith("-cut")]
         pairs += [("free", "send", None, True), ("mean", "free", None, False)]
-        pairs += [("off", n, None, False) for n in names if n != "off" and not n.endswith("-cut")]
+        pairs += [("off", n, None, False) for n, *_ in study() if n != "off" and not n.endswith("-cut")]
+        pairs += [(n, n[:-4], None, True) for n in names if n.endswith("-off")]
+        pairs += [("hinge-19", "hinge", None, True), ("hinge-19-off", "hinge-off", None, True)]
+        pairs += [(n.split("-")[0], n, None, True) for n, *_ in alternatives()]
         analyse(out, names, pairs)
     meta = dict(target=args.target, fs=FS, suite=args.suite, gain=0.90, fade_frames=4800,
                 source=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),

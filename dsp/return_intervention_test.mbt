@@ -13,6 +13,26 @@ fn first_stereo_change(a : @dsp.StereoBuffer, b : @dsp.StereoBuffer) -> Int32 {
 /// Replay the original rate sequence with the edited send. The shadow
 /// hears the changed effects but cannot change the timing of its strikes.
 /// A difference against it isolates the second trip around the loop.
+fn fixed_return_timing(
+  song : ReplyScore,
+  edit : ReturnPlan,
+  original : ReturnLog,
+) -> ReturnLog raise {
+  let frames = original.rate.length()
+  let shadow = Return64(song, edit)
+  let output = @dsp.StereoBuffer::filled(frames)
+  let frozen = ReturnLog(frames)
+  let trace = Some(frozen)
+  for i = 0; i < frames; i = i + 48 {
+    shadow.clock.rate = original.rate[i]
+    shadow.block(output, i, (i + 48).min(frames), trace)
+  }
+  assert_eq(first_stereo_change(original.dry, frozen.dry), -1)
+  assert_eq(original.cell, frozen.cell)
+  frozen
+}
+
+///|
 fn send_intervention() -> Array[Int32] raise {
   let song = reply_pattern()
   let plan = ReturnPlan()
@@ -20,16 +40,7 @@ fn send_intervention() -> Array[Int32] raise {
   let frames = 120000
   let original = render_return(song, plan, frames).log
   let played = render_return(song, edit, frames).log
-  let shadow = Return64(song, edit)
-  let output = @dsp.StereoBuffer::filled(frames)
-  let frozen = ReturnLog(frames)
-  let trace = Some(frozen)
-  for i = 0; i < frames; i = i + 48 {
-    shadow.clock.rate = original.rate[i]
-    shadow.block(output, i, i + 48, trace)
-  }
-  assert_eq(first_stereo_change(original.dry, frozen.dry), -1)
-  assert_eq(original.cell, frozen.cell)
+  let frozen = fixed_return_timing(song, edit, original)
   let mut reading = -1
   for k in 0..<played.ticks {
     if original.rms[k] != played.rms[k] {
