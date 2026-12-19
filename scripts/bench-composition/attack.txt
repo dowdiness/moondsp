@@ -1,0 +1,14 @@
+off-direct|Reply(reply_pattern(), NoReply, edit=true)|None
+off-record|Reply(reply_pattern(), NoReply, edit=true)|Some(ReplyTrace(output.length()))
+rms-direct|Reply(reply_pattern(), FollowRms, edit=true)|None
+rms-record|Reply(reply_pattern(), FollowRms, edit=true)|Some(ReplyTrace(output.length()))
+pulse-direct|Reply(reply_pattern(), Pulse, edit=true)|None
+pulse-record|Reply(reply_pattern(), Pulse, edit=true)|Some(ReplyTrace(output.length()))
+interval-direct|Reply(reply_pattern(), Interval, edit=true)|None
+interval-record|Reply(reply_pattern(), Interval, edit=true)|Some(ReplyTrace(output.length()))
+hybrid-direct|Reply(reply_pattern(), Hybrid, edit=true)|None
+hybrid-record|Reply(reply_pattern(), Hybrid, edit=true)|Some(ReplyTrace(output.length()))
+colour-direct|Reply(reply_pattern(), Colour, edit=true)|None
+colour-record|Reply(reply_pattern(), Colour, edit=true)|Some(ReplyTrace(output.length()))
+one-way-direct|Reply(reply_pattern(), Pulse, edit=true, back=false)|None
+one-way-record|Reply(reply_pattern(), Pulse, edit=true, back=false)|Some(ReplyTrace(output.length()))

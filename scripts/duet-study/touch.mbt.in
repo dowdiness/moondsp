@@ -1,0 +1,67 @@
+// Six independent two-second bars per file. The second comparison trims
+// the leading silence so the same drum hits line up exactly in both bars.
+
+///|
+fn copy_bar(
+  t : ReplyTake,
+  lead : Int32,
+  start : Int32,
+  mix : FixedArray[Float],
+  solo : FixedArray[Float],
+) -> Unit {
+  for n in 0..<96000 {
+    // Keep the ringing bar from clicking at the splice.
+    let fade = (Float::from_int(95999 - n) / 192.0F).min(1.0F)
+    mix[start + n] = t.out[n + lead] * fade
+    solo[start + n] = 0.62F * t.log.b.audio.dry[n + lead] * fade
+  }
+}
+
+///|
+test "three pairs of nearly equal opening strokes" {
+  let mix = FixedArray::make(DRUM_FRAMES, 0.0F)
+  let solo = FixedArray::make(DRUM_FRAMES, 0.0F)
+  let mut start = 0
+  for (name, route) in [("rms", FollowRms), ("pulse", Pulse), ("hybrid", Hybrid)] {
+    for level in [0.60F, 0.65F] {
+      let t = touch_bar(route, level)
+      let read = opening_pulse(t.log.a, 0)
+      let bell = t.log.b.audio.hits()[0].1
+      let drum = t.log.a.audio.hits()[1].1
+      println("TOUCH \{name} \{start} \{level} \{read} \{bell} \{drum}")
+      copy_bar(t, 0, start, mix, solo)
+      start += 96000
+    }
+  }
+  assert_eq(start, DRUM_FRAMES)
+  send_audio(mix)
+  send_audio(solo)
+}
+
+///|
+test "place the opening stroke at every position in a control window" {
+  let mix = FixedArray::make(DRUM_FRAMES, 0.0F)
+  let solo = FixedArray::make(DRUM_FRAMES, 0.0F)
+  let mut start = 0
+  for level in [0.60F, 0.65F, 0.70F] {
+    for lead in 0..<48 {
+      let listen = lead == 34 || lead == 35
+      let frames = if listen { 96000 } else { 14400 }
+      let t = touch_bar(Pulse, level, lead~, frames~)
+      let read = opening_pulse(t.log.a, lead)
+      let bell = t.log.b.audio.hits()[0].1 - lead
+      let drum = t.log.a.audio.hits()[1].1 - lead
+      let bar = if listen { start } else { -1 }
+      // The third read is where starts 34 and 35 straddle the .19 gate.
+      let rms = t.log.a.audio.rms[2]
+      println("GRID \{level} \{lead} \{read} \{bell} \{drum} \{bar} \{rms}")
+      if listen {
+        copy_bar(t, lead, start, mix, solo)
+        start += 96000
+      }
+    }
+  }
+  assert_eq(start, DRUM_FRAMES)
+  send_audio(mix)
+  send_audio(solo)
+}

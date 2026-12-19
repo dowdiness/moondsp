@@ -1,0 +1,4 @@
+48000-direct|AttackProbe|AttackProbe(48000, relative_rise())
+48000-level|AttackProbe|AttackProbe(48000, AttackRule(past=0, low=0.018, high=0.043, gap_ms=120))
+44100-direct|AttackProbe|AttackProbe(44100, relative_rise())
+44100-level|AttackProbe|AttackProbe(44100, AttackRule(past=0, low=0.018, high=0.043, gap_ms=120))

@@ -1,15 +1,23 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, appendFileSync, statSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 const dir = process.argv[2];
 const batch = Number(process.argv[3]);
 assert.ok([1, 2, 3, 4].includes(batch));
-const meters = process.argv[4] === 'meters';
-const duet = process.argv[4] === 'duet';
-const frames = duet ? 576000 : 262144, warm = 5, runs = 5;
-const forms = duet ? ['direct', 'record'] : meters ? ['direct', 'generic'] : ['direct', 'generic', 'function', 'wrapped'];
-const paths = duet ? ['gentle', 'strong'] : meters ? ['48000', '44100'] : ['echo', 'pole', 'phasor', 'pm'];
+const detectors = process.argv[4] === 'detectors';
+const meters = process.argv[4] === 'meters' || detectors;
+const duet = ['duet', 'attack', 'music'].includes(process.argv[4]);
+const targets = ['native', 'wasm-gc'];
+if (detectors || ['attack', 'music'].includes(process.argv[4])) targets.push('js');
+const frames = Number(process.argv[5]), warm = 5, runs = 5;
+const forms = duet ? ['direct', 'record']
+  : detectors ? ['direct', 'level']
+  : meters ? ['direct', 'generic'] : ['direct', 'generic', 'function', 'wrapped'];
+const paths = readFileSync(process.argv[6], 'utf8').split('\n')
+  .filter(row => row.includes('-direct|')).map(row => row.split('-direct|')[0]);
+assert.ok(paths.length > 0 && frames > 0 && frames % 256 === 0);
 const observations = size => size === 1 ? 16384 : frames / size;
 const load = file => new WebAssembly.Instance(new WebAssembly.Module(readFileSync(file))).exports;
 const values = (cmd, args) => execFileSync(cmd, args.map(String), {encoding: 'utf8'}).trim().split(/\s+/).map(Number);
@@ -31,8 +39,7 @@ function auditWasm(path, size) {
   return [setup, null, cold, reset, hot, hash];
 }
 
-function timeWasm(path, size) {
-  const m = load(path + '/probe.wasm');
+function timeNode(m, size) {
   const blocks = frames / size;
   const sweeps = [], times = new Float64Array(observations(size));
   m.construct();
@@ -70,6 +77,13 @@ function timeNative(path, size) {
   return {hash, sweeps: data.slice(0, runs), times: data.slice(runs), trace: readFileSync(file)};
 }
 
+async function measure(target, path, size) {
+  if (target === 'native') return timeNative(path, size);
+  const m = target === 'js' ? await import(pathToFileURL(path + '/probe.mjs').href)
+    : load(path + '/probe.wasm');
+  return timeNode(m, size);
+}
+
 function compare(a, b, tag) {
   if (a.equals(b)) return;
   let first = -1, peak = 0;
@@ -80,16 +94,35 @@ function compare(a, b, tag) {
   throw Error(`${tag} frame ${first / 4} expected ${a.readFloatLE(first)}, got ${b.readFloatLE(first)}, max abs ${peak}`);
 }
 
+// The first completed control tick containing each impulse is known by
+// absolute frame number. Check the interval as well as the pulse location.
+function impulseResponse(fs) {
+  const expected = Buffer.alloc(frames * 4);
+  let previous = 0;
+  for (let n = 0; n < frames; n += 12000) {
+    const tick = Math.floor(n * 1000 / fs) + 1;
+    const at = Math.ceil(tick * fs / 1000) - 1;
+    if (at < frames) expected.writeFloatLE(previous ? 1 + tick - previous : 1, at * 4);
+    previous = tick;
+  }
+  return expected;
+}
+
 const sizes = meters || duet ? [128, 64, 256, 1] : [128, 64, 256];
 const log = dir + '/raw.jsonl';
 if (batch === 1) writeFileSync(log, '');
 for (const size of sizes) {
   for (const workload of paths) {
-    for (const target of ['native', 'wasm-gc']) {
+    for (const target of targets) {
       const native = target === 'native';
       const base = `${dir}/${workload}-${target}.bin`;
       const cells = forms.map(form => {
         const path = `${dir}/${workload}-${form}`;
+        // Time the JS module with the same calls. There is no JS heap counter.
+        if (target === 'js') {
+          return {target, workload, size, form, setup: null, liveBytes: null, cold: null,
+            reset: null, hot: null, hash: null, bytes: statSync(path + '/probe.mjs').size};
+        }
         const [setup, liveBytes, cold, reset, hot, hash] = native
           ? values(path + '/count', [size, warm, runs, '-']) : auditWasm(path, size);
         assert.ok(setup > 0, path + ' has no setup allocation control');
@@ -102,13 +135,17 @@ for (const size of sizes) {
         for (let i = 0; i < forms.length; i++) {
           const cell = cells[(i + round) % forms.length];
           const path = `${dir}/${workload}-${cell.form}`;
-          const {hash, sweeps, times, trace} = (native ? timeNative : timeWasm)(path, size);
+          const {hash, sweeps, times, trace} = await measure(target, path, size);
           assert.equal(times.length, observations(size));
           assert.equal(sweeps.length, runs);
           assert.equal(trace.length, frames * 4);
-          if (batch === 1 && round === 0 && size === 128 && cell.form === 'direct') writeFileSync(base, trace);
+          if (batch === 1 && round === 0 && size === 128 && cell.form === 'direct') {
+            if (detectors) compare(impulseResponse(Number(workload)), trace, target + ' ' + workload);
+            writeFileSync(base, trace);
+          }
           compare(readFileSync(base), trace, `${target} ${workload} ${size} ${cell.form} ${round}`);
-          assert.equal(hash, cell.hash, path + ' counted vs plain');
+          if (target === 'js' && cell.hash === null) cell.hash = hash;
+          assert.equal(hash, cell.hash, path + ' render hash');
           appendFileSync(log, JSON.stringify({...cell, batch, round, sweeps, times}) + '\n');
         }
       }
@@ -147,10 +184,12 @@ for (const r of rows.filter(r => r.batch === 1 && !r.round)) {
   }
   const stats = [avg, sd, median(sweeps), sweeps.at(-1), ratio,
     blocks[Math.ceil(.99 * blocks.length) - 1], blocks.at(-1)];
-  const counts = ['cold', 'reset', 'hot'].map(key => Math.max(...matches.map(m => m[key])));
+  const counts = ['cold', 'reset', 'hot'].map(key =>
+    r.target === 'js' ? null : Math.max(...matches.map(m => m[key])));
   summary.push([r.target, r.size, r.workload, r.form, ...stats.map(n => n.toFixed(6)),
     r.setup, r.liveBytes, ...counts, r.bytes, r.hash].join(','));
 }
 writeFileSync(dir + '/summary.csv', summary.join('\n') + '\n');
 if (meters || duet) writeFileSync(dir + '/ticks.csv', ticks.join('\n') + '\n');
-assert.ok(rows.every(r => r.cold === 0 && r.reset === 0 && r.hot === 0), 'allocation during render or reset, see summary.csv');
+assert.ok(rows.every(r => r.target === 'js' || (r.cold === 0 && r.reset === 0 && r.hot === 0)),
+  'allocation during render or reset, see summary.csv');

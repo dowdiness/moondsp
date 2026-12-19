@@ -1,0 +1,53 @@
+// One test process per take. Check both monitor renders before encoding.
+// Only the dry samples reach the meters. The room runs offline afterward.
+
+///|
+fn send_reply(
+  name : String,
+  score : ReplyScore,
+  route : ReplyRoute,
+  edit : Bool,
+  anchor : Bool,
+  accents : Bool,
+  back : Bool,
+  ring : Bool,
+  music : Bool,
+) -> Unit raise {
+  let frames = if music { GROOVE_FRAMES } else { DRUM_FRAMES }
+  let player = Reply(score, route, edit~, anchor~, accents~, ring~, back~)
+  let t = play_reply(player, frames)
+  let expected = reply_reference(score, route, frames, edit~, anchor~, accents~, ring~, back~)
+  check_reply(expected, t, name)
+  let solo = play_reply(Reply(score, route, edit~, anchor~, accents~, ring~, back~, monitor=0), frames, sizes=[128])
+  check_reply(expected, solo, name + " solo", gain=0)
+  assert_eq(reply_state(player), reply_state(solo.player))
+  if anchor && music {
+    check_quarters(t.log)
+  }
+  println("TAKE \{name} \{frames}")
+  for (voice, track) in [("A", t.log.a.audio), ("B", t.log.b.audio)] {
+    for n, cell in track.cell {
+      if cell >= 0 {
+        println("\{voice},\{cell},\{n},\{track.velocity[n]}")
+      }
+    }
+  }
+  println("READS")
+  let a = t.log.a
+  let b = t.log.b
+  let x = a.audio
+  let y = b.audio
+  for k, n in x.at {
+    let fire_a = if a.pulse[k] { 1 } else { 0 }
+    let fire_b = if b.pulse[k] { 1 } else { 0 }
+    println("\{n},\{x.rate[n]},\{y.rate[n]},\{x.phase[n]},\{y.phase[n]},\{x.rms[k]},\{y.rms[k]},\{x.hz[k]},\{y.hz[k]},\{fire_a},\{fire_b},\{a.interval[k]},\{b.interval[k]}")
+  }
+  send_audio(x.dry)
+  send_audio(y.dry)
+  send_audio(t.out)
+  if music {
+    send_room(x.dry, y.dry, true)
+  } else {
+    send_audio(solo.out)
+  }
+}

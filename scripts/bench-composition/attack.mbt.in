@@ -1,0 +1,65 @@
+// Exercise the complete mono instrument, including the accent at cell 16.
+// The host reads the mix. Stereo room and file conversion stay offline.
+
+///|
+let output : FixedArray[Float] = FixedArray::make(BENCH_FRAMES, @float.not_a_number)
+
+///|
+let player : Ref[Reply?] = Ref(None)
+
+///|
+let trace : Ref[ReplyTrace?] = Ref(None)
+
+///|
+#export_name("construct")
+pub fn construct() -> Unit {
+  player.val = Some(INSTRUMENT)
+  trace.val = STAGE_VALUE
+}
+
+///|
+#export_name("restart")
+pub fn restart() -> Unit {
+  guard player.val is Some(d) else { panic() }
+  d.reset()
+  if trace.val is Some(t) {
+    t.a.audio.ticks = 0
+    t.b.audio.ticks = 0
+  }
+  output.fill(@float.not_a_number)
+}
+
+///|
+#export_name("play")
+pub fn play(start : Int, end : Int, size : Int) -> Unit {
+  guard player.val is Some(d) else { panic() }
+  for n = start; n < end; n = n + size {
+    d.block(output, n, n + size, trace.val)
+  }
+}
+
+///|
+#export_name("fingerprint")
+pub fn fingerprint() -> UInt32 {
+  if trace.val is Some(t) {
+    let reads = output.length() / 48
+    guard t.a.audio.ticks == reads && t.b.audio.ticks == reads &&
+      t.a.audio.at[reads - 1] == output.length() - 1 &&
+      t.b.audio.at[reads - 1] == output.length() - 1 &&
+      t.a.pulse[0] && t.b.interval[reads - 1] >= 0 else {
+      abort("incomplete attack trace")
+    }
+  }
+  let mut h = 2166136261U
+  for y in output {
+    guard y.is_finite() else { abort("missing or non-finite sample") }
+    h = (h ^ y.reinterpret_as_uint()) * 16777619U
+  }
+  h
+}
+
+///|
+#export_name("sample_bits")
+pub fn sample_bits(n : Int) -> UInt32 {
+  output[n].reinterpret_as_uint()
+}

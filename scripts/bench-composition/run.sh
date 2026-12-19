@@ -22,31 +22,46 @@ PKG
 cp dsp/candidate_stages_test.mbt "$work/probe/stages.mbt"
 mode=${1:-stages}
 template="$here/main.mbt.in"
+stimulus=trial_input
 parameter=STAGE_TYPE
 warnings=-1-9
+frames=262144
 case "$mode" in
   stages) paths="$here/paths.txt" ;;
-  meters)
-    paths="$here/meters.txt"
+  meters|detectors)
+    paths="$here/$mode.txt"
     cp dsp/control_meter_test.mbt "$work/probe/control.mbt"
+    if [[ $mode == detectors ]]; then
+      stimulus=impulse_train
+      cp dsp/attack_detector_test.mbt "$work/probe/detector.mbt"
+      cp "$here/detectors.mbt.in" "$work/probe/train.mbt"
+    fi
     ;;
-  duet)
-    paths="$here/duet.txt"
-    template="$here/duet.mbt.in"
-    parameter=STRONG_COUPLING
-    # Only BothWays is constructed in this standalone release probe.
+  duet|attack|music)
+    frames=576000
+    paths="$here/$mode.txt"
+    # Each standalone release probe constructs a single route.
     warnings=-1-6-7-9
     for name in control_meter pm_drum duet; do
       cp "dsp/${name}_test.mbt" "$work/probe/$name.mbt"
     done
+    if [[ $mode == duet ]]; then
+      template="$here/duet.mbt.in"
+      parameter=STRONG_COUPLING
+    else
+      if [[ $mode == music ]]; then frames=768000; fi
+      template="$here/attack.mbt.in"
+      parameter=INSTRUMENT
+      for name in duet_voices attack_detector attack_feedback attack_scores; do
+        cp "dsp/${name}_test.mbt" "$work/probe/$name.mbt"
+      done
+    fi
     ;;
-  *) echo "expected stages, meters or duet" >&2; exit 2 ;;
+  *) echo "expected stages, meters, detectors, duet, attack or music" >&2; exit 2 ;;
 esac
 sed '/^int main(/,$d' scripts/bench-stereo/native.c > "$work/bench.h"
 ccflags=(-O3 -ffp-contract=off -fwrapv -fno-strict-aliasing -I"$home/include" -I"$work")
-if [[ $mode == duet ]]; then
-  ccflags+=(-DDUET)
-fi
+ccflags+=(-DBENCH_FRAMES="$frames")
 {
   git rev-parse HEAD
   uname -srm
@@ -62,13 +77,18 @@ while IFS='|' read -r key type value; do
   d=$out/$key
   trap 'tail -40 "$d/build.log" >&2' ERR
   mkdir "$d"
-  sed -e "s/$parameter/$type/g" -e "s/STAGE_VALUE/$value/g" "$template" > "$work/probe/main.mbt"
+  sed -e "s/$parameter/$type/g" -e "s/STAGE_VALUE/$value/g" -e "s/BENCH_FRAMES/$frames/g" \
+    -e "s/TRIAL_INPUT/$stimulus/g" "$template" > "$work/probe/main.mbt"
   cp "$work/probe/main.mbt" "$d/"
   echo "Building $key"
   # Each size measurement links a single path. Other stages are unused.
   {
     NEW_MOON_MOD=0 MOONBIT_NEW_NATIVE=0 moon -C "$work" build --release --warn-list="$warnings" --deny-warn --target native probe
     NEW_MOON_MOD=0 moon -C "$work" build --release --warn-list="$warnings" --deny-warn --target wasm-gc probe
+    if [[ $mode == detectors || $mode == attack || $mode == music ]]; then
+      NEW_MOON_MOD=0 moon -C "$work" build --release --warn-list="$warnings" --deny-warn --target js probe
+      cp "$work/_build/js/release/build/probe/probe.js" "$d/probe.mjs"
+    fi
     cp "$work/_build/native/release/build/probe/probe.c" "$d/"
     cp "$work/_build/wasm-gc/release/build/probe/probe.wasm" "$d/"
     moon-wasm-opt --all-features -S "$d/probe.wasm" -o "$d/plain.wat"
@@ -86,6 +106,6 @@ while IFS='|' read -r key type value; do
 done < "$paths"
 # A separate VM per batch. Reuse exactly the same release artifacts.
 for batch in 1 2 3 4; do
-  node --experimental-wasm-custom-descriptors "$here/run.mjs" "$out" "$batch" "$mode"
+  node --experimental-wasm-custom-descriptors "$here/run.mjs" "$out" "$batch" "$mode" "$frames" "$paths"
 done
 echo "Combined results in $out/summary.csv"
