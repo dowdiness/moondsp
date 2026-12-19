@@ -189,9 +189,11 @@ def export_grooves(module, out, target):
     source = "groove_export_test.mbt"
     shutil.copy(HERE / "groove.mbt.in", module / "dsp" / source)
     rows = []
-    with tempfile.TemporaryFile(mode="w+") as stream:
-        run(module, target, 0, stream, source)
-        for name in ("ripple-plain", "ripple-edit", "night-plain", "night-edit"):
+    # Keep the buffered test output bounded to one performance per process.
+    scores = ("ripple-plain", "ripple-edit", "night-plain", "night-edit")
+    for index, name in enumerate(scores):
+        with tempfile.TemporaryFile(mode="w+") as stream:
+            run(module, target, index, stream, source)
             if stream.readline().split() != ["GROOVE", name, "768000"]:
                 raise ValueError(f"missing performance {name}")
             for beat in range(32):

@@ -39,9 +39,21 @@ fn print_groove(name : String, club : Bool, edit : Bool) -> Unit raise {
 }
 
 ///|
-test "export two listening scores" {
+test "export ripple-plain" {
   print_groove("ripple-plain", false, false)
+}
+
+///|
+test "export ripple-edit" {
   print_groove("ripple-edit", false, true)
+}
+
+///|
+test "export night-plain" {
   print_groove("night-plain", true, false)
+}
+
+///|
+test "export night-edit" {
   print_groove("night-edit", true, true)
 }
