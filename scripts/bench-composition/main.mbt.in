@@ -9,7 +9,9 @@ let instance : Ref[STAGE_TYPE?] = Ref(None)
 
 ///|
 fn stage() -> STAGE_TYPE {
-  guard instance.val is Some(s) else { abort("missing stage") }
+  // The host must construct before play or reset. A trap keeps lazy string
+  // construction out of both entry points, including the failure branch.
+  guard instance.val is Some(s) else { panic() }
   s
 }
 
