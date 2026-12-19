@@ -29,7 +29,6 @@ pub struct Track[T] {
   priv borrowed_step : StepView[T]
   priv mut cursor_valid : Bool
   priv mut expected_block_start : Int64
-  priv mut cursor_rate : StepRate
   priv mut next_period_index : Int64
   priv mut next_local_k : Int64
   priv mut next_step_index : Int32
@@ -55,7 +54,6 @@ pub fn[T] Track::Track(
     borrowed_step: { index: 0, offset: 0, payload: None, },
     cursor_valid: false,
     expected_block_start: 0L,
-    cursor_rate: playhead.rate,
     next_period_index: 0L,
     next_local_k: 0L,
     next_step_index: 0,
@@ -133,8 +131,9 @@ pub fn[T] Track::begin_block(self : Track[T]) -> BlockStatus {
   guard clock.block_frames > 0 && self.seen_block_gen != clock.block_gen else {
     return Ready
   }
-  self.playhead.begin_block()
-  self.sync_to_clock()
+  let same_rate = self.playhead.begin_block()
+  self.sync_to_clock(same_rate)
+  self.playhead.ratchet_min_step()
   self.expected_block_start = clock.ticks
   self.block_frames = clock.block_frames
   self.seen_block_gen = clock.block_gen
@@ -146,7 +145,7 @@ pub fn[T] Track::begin_block(self : Track[T]) -> BlockStatus {
 /// unchanged `StepRate`, keep the monotonic global step cursor so live
 /// `set_timing()` updates neither duplicate nor drop steps; otherwise re-sync
 /// from the clock. Distances are in ticks scaled by the rate's step count.
-fn[T] Track::sync_to_clock(self : Track[T]) -> Unit {
+fn[T] Track::sync_to_clock(self : Track[T], same_rate : Bool) -> Unit {
   let clock = self.playhead.clock
   let period_ticks = self.playhead.period_ticks
   let steps_per_period = self.playhead.rate.steps.to_int64()
@@ -155,7 +154,7 @@ fn[T] Track::sync_to_clock(self : Track[T]) -> Unit {
   let delay_scaled = self.playhead.delay_scaled
   self.distance_per_sample = clock.block_milli * steps_per_period
   if self.cursor_valid &&
-    self.cursor_rate == self.playhead.rate &&
+    same_rate &&
     clock.block_start == self.expected_block_start {
     let block_period_index = floor_div(clock.block_start, period_ticks)
     let block_start_scaled = (
@@ -180,34 +179,12 @@ fn[T] Track::sync_to_clock(self : Track[T]) -> Unit {
     )
     self.distance_to_next_step = fire_scaled - block_start_scaled
     if self.next_period_index > 0L || self.next_local_k > 0L {
-      let last_p = if self.next_local_k > 0L {
-        self.next_period_index
-      } else {
-        self.next_period_index - 1L
-      }
-      let last_k = if self.next_local_k > 0L {
-        self.next_local_k - 1L
-      } else {
-        steps_per_period - 1L
-      }
-      if !self.playhead.has_min_step ||
-        self.playhead.min_epoch != clock.transport_epoch ||
-        step_is_before(
-          self.playhead.min_period_index,
-          self.playhead.min_local_k,
-          last_p,
-          last_k,
-          steps_per_period,
-        ) {
-        self.playhead.set_min_step(last_p, last_k)
-      }
+      self.playhead.ratchet_to(self.next_period_index, self.next_local_k - 1L)
     }
-    self.playhead.ratchet_min_step()
     return
   }
   self.playhead.clear_min_step()
   self.cursor_valid = true
-  self.cursor_rate = self.playhead.rate
   let previous_sample_width = clock.block_prev_sample_ticks
   let previous_sample_tick = clock.block_start - previous_sample_width
   if previous_sample_tick < 0L {
@@ -222,7 +199,6 @@ fn[T] Track::sync_to_clock(self : Track[T]) -> Unit {
       swing_scaled~,
       delay_scaled~,
     )
-    self.playhead.ratchet_min_step()
     return
   }
   let mut period_index = floor_div(previous_sample_tick, period_ticks)
@@ -267,7 +243,6 @@ fn[T] Track::sync_to_clock(self : Track[T]) -> Unit {
     period_index, local_k, steps_per_period, loop_length,
   )
   self.distance_to_next_step = fire_scaled - block_start_scaled
-  self.playhead.ratchet_min_step()
 }
 
 ///|
