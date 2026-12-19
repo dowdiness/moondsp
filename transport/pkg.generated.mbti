@@ -49,6 +49,12 @@ pub fn TempoOutOfRange::message(Self) -> String
 pub fn TempoOutOfRange::not_equal(Self, Self) -> Bool
 pub fn TempoOutOfRange::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror TimingError {
+  SwingOutOfRange(Double)
+  DelayOutOfRange(Double)
+}
+
 // Types and methods
 pub struct BlockFrames {
   // private fields
@@ -151,11 +157,13 @@ pub struct Sequencer[T] {
   track : Track[T]
   // private fields
 }
-pub fn[T] Sequencer::Sequencer(Steps[T], Tempo, sample_rate~ : SampleRate) -> Self[T]
+pub fn[T] Sequencer::Sequencer(Steps[T], Tempo, sample_rate~ : SampleRate, timing? : Timing) -> Self[T]
 pub fn[T] Sequencer::begin_block(Self[T], BlockFrames) -> BlockStatus
 pub fn[T] Sequencer::set_tempo(Self[T], Tempo) -> Unit
+pub fn[T] Sequencer::set_timing(Self[T], Timing) -> Unit
 pub fn[T] Sequencer::start(Self[T]) -> Unit
 pub fn[T] Sequencer::stop(Self[T]) -> Unit
+pub fn[T] Sequencer::timing(Self[T]) -> Timing
 
 #derive(Eq, @debug.Debug)
 pub struct StepLayout {
@@ -220,17 +228,32 @@ pub struct TickGrid {
 }
 pub fn TickGrid::at_or_after(Self, @time.Rational) -> Tick?
 
+#derive(Eq, Hash, @debug.Debug)
+pub struct Timing {
+  // private fields
+}
+pub fn Timing::Timing(swing? : Double, delay? : Double) -> Self raise TimingError
+pub fn Timing::delay(Self) -> Double
+pub fn Timing::is_straight(Self) -> Bool
+pub fn Timing::straight() -> Self
+pub fn Timing::swing(Self) -> Double
+pub impl Default for Timing
+pub impl Neg for Timing
+pub impl Show for Timing
+
 pub struct Track[T] {
   playhead : Playhead[T]
   main : Cue[T]
   // private fields
 }
-pub fn[T] Track::Track(Steps[T], Clock) -> Self[T]
+pub fn[T] Track::Track(Steps[T], Clock, timing? : Timing) -> Self[T]
 pub fn[T] Track::begin_block(Self[T]) -> BlockStatus
 pub fn[T] Track::borrow_next_step(Self[T]) -> StepView[T]?
 pub fn[T] Track::cue(Self[T], Steps[T]) -> Cue[T]
 pub fn[T] Track::next_onset(Self[T]) -> NextStep[T]
 pub fn[T] Track::next_step(Self[T]) -> NextStep[T]
+pub fn[T] Track::set_timing(Self[T], Timing) -> Unit
+pub fn[T] Track::timing(Self[T]) -> Timing
 
 // Type aliases
 

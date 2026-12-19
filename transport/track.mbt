@@ -27,7 +27,10 @@ pub struct Track[T] {
   /// The original pattern. Call main.play() to return to it after a fill.
   main : Cue[T]
   priv borrowed_step : StepView[T]
+  priv mut pending_timing : Timing
   priv mut next_step_index : Int32
+  priv mut next_step_is_odd : Bool
+  priv mut next_step_clamped_zero : Bool
   priv mut distance_to_next_step : Int64
   priv mut distance_per_sample : Int64
   /// Block sizes are positive. Zero means there is no block to read.
@@ -37,20 +40,40 @@ pub struct Track[T] {
 }
 
 ///|
-pub fn[T] Track::Track(steps : Steps[T], clock : Clock) -> Track[T] {
+pub fn[T] Track::Track(
+  steps : Steps[T],
+  clock : Clock,
+  timing~ : Timing = Timing::straight(),
+) -> Track[T] {
   let clip = Clip::new(steps)
-  let playhead = Playhead::new(clock, clip)
+  let playhead = Playhead::new(clock, clip, timing)
   {
     playhead,
     main: { playhead, clip, },
     borrowed_step: { index: 0, offset: 0, payload: None, },
+    pending_timing: timing,
     next_step_index: 0,
+    next_step_is_odd: false,
+    next_step_clamped_zero: false,
     distance_to_next_step: 0L,
     distance_per_sample: 1L,
     block_frames: 0,
     seen_epoch: clock.transport_epoch,
     seen_block_gen: clock.block_gen,
   }
+}
+
+///|
+/// Current micro-timing feel configured on this track.
+pub fn[T] Track::timing(self : Track[T]) -> Timing {
+  self.pending_timing
+}
+
+///|
+/// Update this track's micro-timing feel for the next `begin_block()`.
+/// Strictly zero-allocation on both native and WasmGC.
+pub fn[T] Track::set_timing(self : Track[T], timing : Timing) -> Unit {
+  self.pending_timing = timing
 }
 
 ///|
@@ -98,7 +121,7 @@ pub fn[T] Track::begin_block(self : Track[T]) -> BlockStatus {
   guard clock.block_frames > 0 && self.seen_block_gen != clock.block_gen else {
     return Ready
   }
-  self.playhead.begin_block()
+  self.playhead.begin_block(self.pending_timing)
   self.sync_to_clock()
   self.block_frames = clock.block_frames
   self.seen_block_gen = clock.block_gen
@@ -116,22 +139,78 @@ fn[T] Track::sync_to_clock(self : Track[T]) -> Unit {
   let period_ticks = self.playhead.period_ticks
   let steps_per_period = self.playhead.rate.steps.to_int64()
   let loop_length = self.playhead.length.to_int64()
-  let previous_step = step_index_at(
-    previous_sample_tick,
-    period_ticks~,
-    steps_per_period~,
-    loop_length~,
-  )
-  let phase_numerator = phase_numerator_at(
-    previous_sample_tick,
-    period_ticks~,
-    steps_per_period~,
-  )
-  self.next_step_index = following_step(previous_step, self.playhead.length)
-  self.distance_to_next_step = period_ticks -
-    phase_numerator -
-    previous_sample_width * steps_per_period
   self.distance_per_sample = clock.block_milli * steps_per_period
+  if self.playhead.timing.is_straight() {
+    let previous_step = step_index_at(
+      previous_sample_tick,
+      period_ticks~,
+      steps_per_period~,
+      loop_length~,
+    )
+    let phase_numerator = phase_numerator_at(
+      previous_sample_tick,
+      period_ticks~,
+      steps_per_period~,
+    )
+    self.next_step_index = following_step(previous_step, self.playhead.length)
+    self.next_step_is_odd = false
+    self.next_step_clamped_zero = false
+    self.distance_to_next_step = period_ticks -
+      phase_numerator -
+      previous_sample_width * steps_per_period
+    return
+  }
+  let swing_scaled = self.playhead.swing_scaled
+  let delay_scaled = self.playhead.delay_scaled
+  if previous_sample_tick < 0L {
+    self.next_step_index = 0
+    self.next_step_is_odd = false
+    self.next_step_clamped_zero = delay_scaled < 0L
+    self.distance_to_next_step = if delay_scaled > 0L {
+      delay_scaled
+    } else {
+      0L
+    }
+    return
+  }
+  let period_index = floor_div(previous_sample_tick, period_ticks)
+  let prev_scaled = (previous_sample_tick - period_index * period_ticks) *
+    steps_per_period
+  let block_start_scaled = prev_scaled +
+    previous_sample_width * steps_per_period
+  let mut local_k = floor_div(prev_scaled, period_ticks) - 1L
+  if period_index == 0L && local_k < 0L {
+    local_k = 0L
+  }
+  while step_fire_rel(
+          period_index,
+          local_k,
+          period_ticks~,
+          steps_per_period~,
+          swing_scaled~,
+          delay_scaled~,
+        ) <=
+        prev_scaled {
+    local_k += 1L
+  }
+  let fire_scaled = step_fire_rel(
+    period_index,
+    local_k,
+    period_ticks~,
+    steps_per_period~,
+    swing_scaled~,
+    delay_scaled~,
+  )
+  self.next_step_index = loop_index_of(
+    period_index, local_k, steps_per_period, loop_length,
+  )
+  self.next_step_is_odd = is_odd_global_step(
+    period_index, local_k, steps_per_period,
+  )
+  self.next_step_clamped_zero = period_index == 0L &&
+    local_k == 0L &&
+    delay_scaled < 0L
+  self.distance_to_next_step = fire_scaled - block_start_scaled
 }
 
 ///|
@@ -163,7 +242,20 @@ fn[T] Track::read_step(self : Track[T]) -> Bool {
   step.offset = offset.to_int()
   step.payload = self.playhead.slots[index]
   self.next_step_index = following_step(index, self.playhead.length)
-  self.distance_to_next_step += self.playhead.period_ticks
+  let step_width = if self.playhead.timing.is_straight() {
+    self.playhead.period_ticks
+  } else if self.next_step_clamped_zero {
+    self.next_step_clamped_zero = false
+    self.playhead.period_ticks +
+    self.playhead.swing_scaled +
+    self.playhead.delay_scaled
+  } else if self.next_step_is_odd {
+    self.playhead.period_ticks - self.playhead.swing_scaled
+  } else {
+    self.playhead.period_ticks + self.playhead.swing_scaled
+  }
+  self.next_step_is_odd = !self.next_step_is_odd
+  self.distance_to_next_step += step_width
   true
 }
 

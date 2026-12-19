@@ -25,8 +25,8 @@ PACKAGE = "scripts/native_render_allocations"
 # Constructors allocate by design; FractionalDelayLine::set_delay_samples calls
 # abort() on capacity mismatch (which emits moonbit_eprintln).
 TYPES = (
-    ("9transport", "9Sequencer", ("9Sequencer9Sequencer",)),
-    ("9transport", "5Track", ("5Track5Track", "5Track3cue")),
+    ("9transport", "9Sequencer", ("9Sequencer9Sequencer", "9Sequencer17Sequencer_2einner")),
+    ("9transport", "5Track", ("5Track5Track", "5Track13Track_2einner", "5Track3cue")),
     ("9transport", "8Playhead", ("8Playhead3new",)),
     ("9transport", "3Cue", ()),
     ("9transport", "4Clip", ("4Clip3new",)),
@@ -39,6 +39,7 @@ TYPES = (
          "5Steps12over_2einner", "5Steps8generate", "5Steps16generate_2einner"),
     ),
     ("9transport", "5Clock", ("5Clock9at__start",)),
+    ("9transport", "6Timing", ("6Timing6Timing", "6Timing14Timing_2einner")),
     (
         "3dsp",
         "21BandLimitedOscillator",
@@ -85,6 +86,11 @@ METHODS = (
     "borrow__next__step",
     "set__loop__length",
     "set__step__rate",
+    "timing",
+    "set__timing",
+    "is__straight",
+    "swing",
+    "delay",
     "index",
     "payload",
     "start",

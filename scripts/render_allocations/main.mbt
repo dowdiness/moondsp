@@ -799,9 +799,16 @@ pub fn transport_edits(blocks : Int32) -> Double {
     cycles=2,
   )
   let cues = [sequencer.track.cue(fill), sequencer.track.main]
+  let swung = @transport.Timing(swing=0.25, delay=0.05) catch {
+    _ => abort("timing")
+  }
+  let timings = [@transport.Timing::straight(), swung, -swung]
   let mut sum = 0.0
   for block in 0..<blocks {
     edited[block % 64] = hits[block % 3]
+    if block % 16 == 15 {
+      sequencer.set_timing(timings[block / 16 % 3])
+    }
     if block % 32 == 31 {
       cues[block / 32 % 2].play()
     }
