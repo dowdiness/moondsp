@@ -434,32 +434,32 @@ test "live delay changes, set_loop_length, Cue::play, and set_tempo preserve mon
   assert_eq(track.playhead.index(), 0)
   assert_true(track.next_onset() is End)
 
-  // Shrink loop length to 4 and change tempo to 120->120 (exercising set_tempo)
-  // before step 1 fires at 6600. Step 1 must fire at index 1.
+  // Shrink loop length to 4 and double tempo (120 -> 240 BPM, 3000 samples/step)
+  // while keeping the monotonic cursor: remaining 5700 samples at 120 BPM become
+  // 2850 samples at 240 BPM.
   assert_true(steps.set_loop_length(4) is Accepted)
-  clock.set_tempo(@transport.Tempo(120.0))
-  assert_eq(clock.begin_block(@transport.BlockFrames(6000)), Completed)
+  clock.set_tempo(@transport.Tempo(240.0))
+  assert_eq(clock.begin_block(@transport.BlockFrames(3000)), Completed)
   assert_eq(track.begin_block(), Ready)
-  assert_true(track.next_onset() is Step(index=1, offset=5700, payload=Some(1)))
+  assert_true(track.next_onset() is Step(index=1, offset=2850, payload=Some(1)))
   assert_true(track.next_onset() is End)
 
-  // Switch to same-rate cue -> cursor continues cleanly to step 2 (payload 12 at 12600).
+  // Switch to same-rate cue at 240 BPM -> cursor continues cleanly to step 2 (payload 12).
   cue_same.play()
-  assert_eq(clock.begin_block(@transport.BlockFrames(6000)), Completed)
+  assert_eq(clock.begin_block(@transport.BlockFrames(3000)), Completed)
   assert_eq(track.begin_block(), Ready)
   assert_true(
-    track.next_onset() is Step(index=2, offset=5700, payload=Some(12)),
+    track.next_onset() is Step(index=2, offset=2850, payload=Some(12)),
   )
   assert_true(track.next_onset() is End)
 
-  // Switch to different-rate cue (triplets, 8000 samples/step) -> re-syncs from clock.
+  // Switch to different-rate cue (triplets, 4000 samples/step at 240 BPM) -> re-syncs from clock.
   cue_diff.play()
   track.set_timing(@transport.Timing::straight())
-  assert_eq(clock.begin_block(@transport.BlockFrames(4000)), Completed)
+  assert_eq(clock.begin_block(@transport.BlockFrames(2000)), Completed)
   assert_eq(track.begin_block(), Ready)
-  // Current block is [12900, 16900); triplet step 2 fires at 16000 (offset 3100).
   assert_true(
-    track.next_onset() is Step(index=2, offset=3100, payload=Some(22)),
+    track.next_onset() is Step(index=2, offset=1550, payload=Some(22)),
   )
   assert_true(track.next_onset() is End)
 }
