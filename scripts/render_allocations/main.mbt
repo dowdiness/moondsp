@@ -807,7 +807,7 @@ pub fn transport_edits(blocks : Int32) -> Double {
   for block in 0..<blocks {
     edited[block % 64] = hits[block % 3]
     if block % 16 == 15 {
-      sequencer.set_timing(timings[block / 16 % 3])
+      sequencer.track.set_timing(timings[block / 16 % 3])
     }
     if block % 32 == 31 {
       cues[block / 32 % 2].play()

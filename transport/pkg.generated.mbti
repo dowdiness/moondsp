@@ -160,10 +160,8 @@ pub struct Sequencer[T] {
 pub fn[T] Sequencer::Sequencer(Steps[T], Tempo, sample_rate~ : SampleRate, timing? : Timing) -> Self[T]
 pub fn[T] Sequencer::begin_block(Self[T], BlockFrames) -> BlockStatus
 pub fn[T] Sequencer::set_tempo(Self[T], Tempo) -> Unit
-pub fn[T] Sequencer::set_timing(Self[T], Timing) -> Unit
 pub fn[T] Sequencer::start(Self[T]) -> Unit
 pub fn[T] Sequencer::stop(Self[T]) -> Unit
-pub fn[T] Sequencer::timing(Self[T]) -> Timing
 
 #derive(Eq, @debug.Debug)
 pub struct StepLayout {

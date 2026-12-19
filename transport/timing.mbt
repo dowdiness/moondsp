@@ -1,6 +1,8 @@
 ///|
-/// Maximum micro-timing excursion as a fraction of one step (`±0.5` step).
-const MAX_TIMING_MILLI : Int32 = 500
+/// Internal resolution of `Timing` in subdivisions per step (`6000` divides
+/// evenly by 2, 3, 4, 5, 6, 8, 10, 12, 100, and 1000 so both decimal
+/// percentages and exact triplet swing `1/3` are represented without error).
+const TIMING_DENOM : Int32 = 6000
 
 ///|
 /// Validation errors raised when constructing a `Timing`.
@@ -15,20 +17,21 @@ pub(all) suberror TimingError {
 /// `[-0.5, 0.5]`.
 ///
 /// - `swing`: asymmetrical stretch of odd steps relative to even steps
-///   (`0.0` = straight, `1.0 / 3.0` = triplet swing, `0.5` = 75% swing,
+///   (`0.0` = straight, `1.0 / 3.0` = exact triplet swing, `0.5` = 75% swing,
 ///   negative values pull odd steps early). Parity follows the global step
 ///   grid, so polymetric loops naturally shift against the swing grid.
 /// - `delay`: uniform track pocket offset (`+` = laid back behind the beat,
 ///   `-` = pushed ahead of the beat). When `delay < 0`, step 0 clamps to
 ///   frame 0 at clock start so the downbeat is never dropped.
 ///
-/// Internally quantized to integer milli-steps so `Eq`, `Hash`, and tick
-/// arithmetic remain exact, deterministic, and strictly zero-allocation.
+/// Internally quantized to 1/6000-step integer units so `Eq`, `Hash`, exact
+/// triplet swing, decimal percentages, and tick arithmetic remain exact,
+/// deterministic, and strictly zero-allocation.
 ///
 /// ```mbt check
 /// test {
 ///   let laid_back = @transport.Timing(swing=1.0 / 3.0, delay=0.04)
-///   inspect(laid_back.swing(), content="0.333")
+///   inspect(laid_back.swing(), content="0.3333333333333333")
 ///   inspect(laid_back.delay(), content="0.04")
 ///   inspect((-laid_back).delay(), content="-0.04")
 ///   inspect(@transport.Timing::straight().is_straight(), content="true")
@@ -37,8 +40,8 @@ pub(all) suberror TimingError {
 #valtype
 #derive(Eq, Hash, Debug)
 pub struct Timing {
-  priv swing_milli : Int32
-  priv delay_milli : Int32
+  priv swing_units : Int32
+  priv delay_units : Int32
 }
 
 ///|
@@ -49,20 +52,13 @@ fn quantize_timing(
   guard !value.is_nan() && !value.is_inf() && value >= -0.5 && value <= 0.5 else {
     raise on_error(value)
   }
-  let scaled = (value * 1000.0).round().to_int()
-  if scaled > MAX_TIMING_MILLI {
-    MAX_TIMING_MILLI
-  } else if scaled < -MAX_TIMING_MILLI {
-    -MAX_TIMING_MILLI
-  } else {
-    scaled
-  }
+  (value * TIMING_DENOM.to_double()).round().to_int()
 }
 
 ///|
 /// Straight timing (no swing, no track delay).
 pub fn Timing::straight() -> Timing {
-  { swing_milli: 0, delay_milli: 0, }
+  { swing_units: 0, delay_units: 0, }
 }
 
 ///|
@@ -77,45 +73,47 @@ pub fn Timing::Timing(
   swing~ : Double = 0.0,
   delay~ : Double = 0.0,
 ) -> Timing raise TimingError {
-  let swing_milli = quantize_timing(swing, v => SwingOutOfRange(v))
-  let delay_milli = quantize_timing(delay, v => DelayOutOfRange(v))
-  { swing_milli, delay_milli, }
+  let swing_units = quantize_timing(swing, v => SwingOutOfRange(v))
+  let delay_units = quantize_timing(delay, v => DelayOutOfRange(v))
+  { swing_units, delay_units, }
 }
 
 ///|
 /// Odd-step swing amount as a fraction of one step (`-0.5..=0.5`).
 pub fn Timing::swing(self : Timing) -> Double {
-  self.swing_milli.to_double() / 1000.0
+  self.swing_units.to_double() / TIMING_DENOM.to_double()
 }
 
 ///|
 /// Track-wide pocket delay as a fraction of one step (`-0.5..=0.5`).
 pub fn Timing::delay(self : Timing) -> Double {
-  self.delay_milli.to_double() / 1000.0
+  self.delay_units.to_double() / TIMING_DENOM.to_double()
 }
 
 ///|
 /// True when both swing and delay are zero.
 pub fn Timing::is_straight(self : Timing) -> Bool {
-  self.swing_milli == 0 && self.delay_milli == 0
+  self.swing_units == 0 && self.delay_units == 0
 }
 
 ///|
 /// Invert both swing and delay (`+` laid-back ↔ `-` pushed).
 pub impl Neg for Timing with fn neg(self) {
-  { swing_milli: -self.swing_milli, delay_milli: -self.delay_milli, }
+  { swing_units: -self.swing_units, delay_units: -self.delay_units, }
 }
 
 ///|
-fn write_signed_percent(logger : &Logger, milli : Int32) -> Unit {
-  if milli >= 0 {
+fn write_signed_percent(logger : &Logger, units : Int32) -> Unit {
+  if units >= 0 {
     logger.write_char('+')
   } else {
     logger.write_char('-')
   }
-  let abs_milli = if milli < 0 { -milli } else { milli }
-  let whole = abs_milli / 10
-  let tenths = abs_milli % 10
+  let abs_units = if units < 0 { -units } else { units }
+  // Convert 1/6000-step units to tenths of a percent (1/1000 step), rounded.
+  let permille = (abs_units + 3) / 6
+  let whole = permille / 10
+  let tenths = permille % 10
   logger.write_string("\{whole}.\{tenths}%")
 }
 
@@ -126,28 +124,29 @@ pub impl Show for Timing with fn output(self, logger) {
     return
   }
   let mut wrote = false
-  if self.swing_milli != 0 {
+  if self.swing_units != 0 {
     logger.write_string("swing(")
-    write_signed_percent(logger, self.swing_milli)
+    write_signed_percent(logger, self.swing_units)
     logger.write_char(')')
     wrote = true
   }
-  if self.delay_milli != 0 {
+  if self.delay_units != 0 {
     if wrote {
       logger.write_string(", ")
     }
     logger.write_string("delay(")
-    write_signed_percent(logger, self.delay_milli)
+    write_signed_percent(logger, self.delay_units)
     logger.write_char(')')
   }
 }
 
 ///|
-/// Exact overflow-free `period_ticks * milli / 1000` (truncating toward zero).
-/// Safe even at 384 kHz × `MAX_RATE_PRODUCT` (`period_ticks <= 6.04e15`).
-fn scale_milli(period_ticks : Int64, milli : Int32) -> Int64 {
-  let m = milli.to_int64()
-  period_ticks / 1000L * m + period_ticks % 1000L * m / 1000L
+/// Exact overflow-free `period_ticks * units / TIMING_DENOM` (truncating toward
+/// zero). Safe even at 384 kHz × `MAX_RATE_PRODUCT` (`period_ticks <= 6.04e15`).
+fn scale_units(period_ticks : Int64, units : Int32) -> Int64 {
+  let d = TIMING_DENOM.to_int64()
+  let u = units.to_int64()
+  period_ticks / d * u + period_ticks % d * u / d
 }
 
 ///|

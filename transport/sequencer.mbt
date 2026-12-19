@@ -33,16 +33,6 @@ pub fn[T] Sequencer::set_tempo(self : Sequencer[T], tempo : Tempo) -> Unit {
 }
 
 ///|
-pub fn[T] Sequencer::timing(self : Sequencer[T]) -> Timing {
-  self.track.timing()
-}
-
-///|
-pub fn[T] Sequencer::set_timing(self : Sequencer[T], timing : Timing) -> Unit {
-  self.track.set_timing(timing)
-}
-
-///|
 pub fn[T] Sequencer::begin_block(
   self : Sequencer[T],
   frames : BlockFrames,

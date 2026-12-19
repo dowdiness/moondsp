@@ -1,6 +1,6 @@
 ///|
 #valtype
-priv struct TimedStep {
+priv struct StepLocation {
   index : Int32
   phase_num : Int64
   phase_den : Int64
@@ -12,11 +12,11 @@ priv struct TimedStep {
 pub struct Playhead[T] {
   priv clock : Clock
   priv mut selected : Clip[T]
+  priv mut pending_timing : Timing
   priv mut slots : FixedArray[T?]
   priv mut length : Int32
   priv mut rate : StepRate
   priv mut period_ticks : Int64
-  priv mut timing : Timing
   priv mut swing_scaled : Int64
   priv mut delay_scaled : Int64
 }
@@ -32,30 +32,35 @@ fn[T] Playhead::new(
   {
     clock,
     selected: clip,
+    pending_timing: timing,
     slots: clip.slots,
     length: clip.source.length(),
     rate,
     period_ticks,
-    timing,
-    swing_scaled: scale_milli(period_ticks, timing.swing_milli),
-    delay_scaled: scale_milli(period_ticks, timing.delay_milli),
+    swing_scaled: scale_units(period_ticks, timing.swing_units),
+    delay_scaled: scale_units(period_ticks, timing.delay_units),
   }
 }
 
 ///|
-fn[T] Playhead::begin_block(self : Playhead[T], timing : Timing) -> Unit {
+fn[T] Playhead::begin_block(self : Playhead[T]) -> Unit {
   self.selected.sync()
   self.slots = self.selected.slots
   self.length = self.selected.source.length()
   self.rate = self.selected.source.step_rate()
   self.period_ticks = self.rate.period_ticks(self.clock)
-  self.timing = timing
-  self.swing_scaled = scale_milli(self.period_ticks, timing.swing_milli)
-  self.delay_scaled = scale_milli(self.period_ticks, timing.delay_milli)
+  self.swing_scaled = scale_units(
+    self.period_ticks,
+    self.pending_timing.swing_units,
+  )
+  self.delay_scaled = scale_units(
+    self.period_ticks,
+    self.pending_timing.delay_units,
+  )
 }
 
 ///|
-fn[T] Playhead::locate_timed(self : Playhead[T]) -> TimedStep {
+fn[T] Playhead::locate(self : Playhead[T]) -> StepLocation {
   let period_ticks = self.period_ticks
   let steps_per_period = self.rate.steps.to_int64()
   let loop_length = self.length.to_int64()
@@ -126,32 +131,16 @@ pub fn[T] Playhead::payload(self : Playhead[T]) -> T? {
 
 ///|
 /// Loop index at the clock position (the exclusive end of the block),
-/// independent of the number of steps already read.
+/// independent of the number of steps already read. With a positive track
+/// `delay`, returns `0` before step 0 fires.
 pub fn[T] Playhead::index(self : Playhead[T]) -> Int32 {
-  if self.timing.is_straight() {
-    step_index_at(
-      self.clock.ticks,
-      period_ticks=self.period_ticks,
-      steps_per_period=self.rate.steps.to_int64(),
-      loop_length=self.length.to_int64(),
-    )
-  } else {
-    self.locate_timed().index
-  }
+  self.locate().index
 }
 
 ///|
-/// Exact fractional progress through the current step, in `[0, 1)`.
+/// Exact fractional progress through the current step, in `[0, 1)`. With a
+/// positive track `delay`, returns `0/1` before step 0 fires.
 pub fn[T] Playhead::phase(self : Playhead[T]) -> @time.Rational {
-  if self.timing.is_straight() {
-    let phase_numerator = phase_numerator_at(
-      self.clock.ticks,
-      period_ticks=self.period_ticks,
-      steps_per_period=self.rate.steps.to_int64(),
-    )
-    @time.Rational(phase_numerator, self.period_ticks)
-  } else {
-    let step = self.locate_timed()
-    @time.Rational(step.phase_num, step.phase_den)
-  }
+  let step = self.locate()
+  @time.Rational(step.phase_num, step.phase_den)
 }

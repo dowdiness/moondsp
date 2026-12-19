@@ -49,8 +49,8 @@ fn[T] play_edits(
       1 => pushed
       _ => @transport.Timing::straight()
     }
-    sequencer.set_timing(feel)
-    if !sequencer.timing().is_straight() {
+    sequencer.track.set_timing(feel)
+    if !sequencer.track.timing().is_straight() {
       checksum += 1
     }
     guard sequencer.begin_block(frames) is Ready else { panic() }

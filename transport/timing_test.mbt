@@ -35,12 +35,12 @@ test "Timing validation, Neg, Default, Eq, Hash, and Show" {
 
   let feel = @transport.Timing(swing=1.0 / 3.0, delay=0.04)
   assert_false(feel.is_straight())
-  assert_eq(feel.swing(), 0.333)
+  assert_eq(feel.swing(), 1.0 / 3.0)
   assert_eq(feel.delay(), 0.04)
   assert_eq("\{feel}", "swing(+33.3%), delay(+4.0%)")
 
   let inv = -feel
-  assert_eq(inv.swing(), -0.333)
+  assert_eq(inv.swing(), -1.0 / 3.0)
   assert_eq(inv.delay(), -0.04)
   assert_eq(-inv, feel)
   assert_eq("\{inv}", "swing(-33.3%), delay(-4.0%)")
@@ -48,9 +48,9 @@ test "Timing validation, Neg, Default, Eq, Hash, and Show" {
   let only_delay = @transport.Timing(delay=-0.05)
   assert_eq("\{only_delay}", "delay(-5.0%)")
 
-  // Quantization equivalence: identical milli-steps are Eq & Hash equal
-  let q1 = @transport.Timing(swing=0.3331)
-  let q2 = @transport.Timing(swing=0.3334)
+  // Quantization equivalence: values rounding to the same 1/6000 unit are Eq & Hash equal
+  let q1 = @transport.Timing(swing=1.0 / 3.0 + 0.00001)
+  let q2 = @transport.Timing(swing=1.0 / 3.0 - 0.00001)
   assert_eq(q1, q2)
   assert_eq(Hash::hash(q1), Hash::hash(q2))
 
@@ -88,16 +88,16 @@ test "Timing swing and positive/negative delay exact sample positions" {
   )
   let tempo = @transport.Tempo(120.0)
 
-  // Swing +0.25 -> odd steps delayed by 1,500 samples (0, 7500, 12000, 19500)
-  let swung = render_timed_events(
+  // Triplet swing +1/3 -> odd steps delayed by exactly 2,000 samples (0, 8000, 12000, 20000)
+  let triplet = render_timed_events(
     steps,
     tempo,
     48000.0,
-    @transport.Timing(swing=0.25),
+    @transport.Timing(swing=1.0 / 3.0),
     24000,
     128,
   )
-  assert_eq(swung, [(0, 0L), (1, 7500L), (2, 12000L), (3, 19500L)])
+  assert_eq(triplet, [(0, 0L), (1, 8000L), (2, 12000L), (3, 20000L)])
 
   // Positive delay +0.1 -> all steps shifted +600 samples
   let delayed = render_timed_events(
@@ -276,7 +276,7 @@ test "set_timing updates micro-timing cleanly between blocks" {
   )
   seq.start()
   let swung = @transport.Timing(swing=0.25)
-  assert_eq(seq.timing(), @transport.Timing::straight())
+  assert_eq(seq.track.timing(), @transport.Timing::straight())
 
   // Block 0: [0, 6000) straight -> step 0 fires at 0
   assert_eq(seq.begin_block(@transport.BlockFrames(6000)), Ready)
@@ -286,8 +286,8 @@ test "set_timing updates micro-timing cleanly between blocks" {
   assert_true(seq.track.next_onset() is End)
 
   // Switch to swing=+0.25 before block 1 -> step 1 now fires at 7500 (offset 1500)
-  seq.set_timing(swung)
-  assert_eq(seq.timing(), swung)
+  seq.track.set_timing(swung)
+  assert_eq(seq.track.timing(), swung)
   assert_eq(seq.track.timing(), swung)
   assert_eq(seq.begin_block(@transport.BlockFrames(6000)), Ready)
   assert_true(
@@ -297,7 +297,7 @@ test "set_timing updates micro-timing cleanly between blocks" {
 
   // Invert feel (-swung -> swing=-0.25) before block 2 [12000, 18000):
   // step 2 fires at 12000 (offset 0), step 3 fires early at 16500 (offset 4500)
-  seq.set_timing(-swung)
+  seq.track.set_timing(-swung)
   assert_eq(seq.begin_block(@transport.BlockFrames(6000)), Ready)
   assert_true(
     seq.track.next_onset() is Step(index=2, offset=0, payload=Some(2)),
