@@ -20,6 +20,15 @@ import {
 pkgtype(kind: "foreign_library")
 PKG
 cp dsp/candidate_stages_test.mbt "$work/probe/stages.mbt"
+mode=${1:-stages}
+case "$mode" in
+  stages) paths="$here/paths.txt" ;;
+  meters)
+    paths="$here/meters.txt"
+    cp dsp/control_meter_test.mbt "$work/probe/control.mbt"
+    ;;
+  *) echo "expected stages or meters" >&2; exit 2 ;;
+esac
 sed '/^int main(/,$d' scripts/bench-stereo/native.c > "$work/bench.h"
 ccflags=(-O3 -ffp-contract=off -fwrapv -fno-strict-aliasing -I"$home/include" -I"$work")
 {
@@ -31,7 +40,7 @@ ccflags=(-O3 -ffp-contract=off -fwrapv -fno-strict-aliasing -I"$home/include" -I
   node -v
   cc --version
   moon-wasm-opt --version
-  sha256sum dsp/candidate_stages_test.mbt "$here"/*
+  sha256sum "$work"/probe/*.mbt "$here"/*
 } > "$out/environment.txt"
 while IFS='|' read -r key type value; do
   d=$out/$key
@@ -58,9 +67,9 @@ while IFS='|' read -r key type value; do
     size "$d/probe.o" "$d/native"
   } > "$d/build.log" 2>&1
   trap - ERR
-done < "$here/paths.txt"
+done < "$paths"
 # A separate VM per batch. Reuse exactly the same release artifacts.
 for batch in 1 2 3 4; do
-  node --experimental-wasm-custom-descriptors "$here/run.mjs" "$out" "$batch"
+  node --experimental-wasm-custom-descriptors "$here/run.mjs" "$out" "$batch" "$mode"
 done
 echo "Combined results in $out/summary.csv"
