@@ -1,0 +1,45 @@
+// Reuse the trace storage, construct a fresh instrument for every gain.
+// The scan is offline. No gain selection takes place in the live clock.
+
+///|
+test "same score, different gain and time constraints" {
+  let score = reply_pattern()
+  let frames = 384000
+  let out = @dsp.StereoBuffer::filled(frames)
+  let log = ReturnLog(frames)
+  let record = Some(log)
+  for (name, motion) in [
+    ("free", ReturnMotion::Free), ("legacy", Legacy),
+    ("corrected", Corrected), ("anchored", Anchored),
+  ] {
+    for i in 0..<41 {
+      let gain = i.to_double() / 10.0
+      log.ticks = 0
+      let player = Return64(score, ReturnPlan(motion~, gain~))
+      player.block(out, 0, frames, record)
+      let mut sum = 0.0
+      let mut squares = 0.0
+      let mut low = 24.0
+      let mut high = 2.0
+      let mut limited = 0
+      for k in 0..<8000 {
+        let x = log.rate[k * 48].to_double() / 1000
+        sum += x
+        squares += x * x
+        low = low.min(x)
+        high = high.max(x)
+        if x == 2 || x == 24 { limited += 1 }
+      }
+      let mean = sum / 8000
+      let sd = (squares / 8000 - mean * mean).max(0).sqrt()
+      println("GAIN,\{name},\{gain},\{player.phase / RETURN_CELL},\{mean},\{sd},\{sd / mean},\{low},\{high},\{limited}")
+    }
+  }
+}
+
+///|
+test "isolate a second path into the room by holding played rates fixed" {
+  for n in send_intervention() {
+    println("PATH,\{n}")
+  }
+}

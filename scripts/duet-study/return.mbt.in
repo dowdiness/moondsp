@@ -1,0 +1,38 @@
+// Offline transport only. Send the used rates and the next decisions
+// separately. The monitor and the stems come from a single performance.
+
+///|
+fn send_stereo(pair : @dsp.StereoBuffer) -> Unit {
+  for side in [pair.left(), pair.right()] {
+    send_audio(FixedArray::makei(side.length(), i => side[i]))
+  }
+}
+
+///|
+fn export_return(
+  name : String, score : ReplyScore, plan : ReturnPlan, frames : Int, stems : Bool,
+) -> Unit raise {
+  let take = render_return(score, plan, frames)
+  let t = take.log
+  verify_return_clock(plan, t)
+  verify_return_audio(score, plan, t, take.out)
+  println("TAKE \{name} \{frames}")
+  for n, cell in t.cell {
+    if cell >= 0 {
+      let i = cell % score.a.length()
+      println("\{cell},\{n},\{score.a[i]},\{score.b[i]}")
+    }
+  }
+  println("CONTROL")
+  for k, n in t.at {
+    let pulse = if t.pulse[k] { 1 } else { 0 }
+    println("\{n},\{t.rate[n]},\{t.phase[n]},\{t.rms[k]},\{t.hz[k]},\{pulse},\{t.gap[k]},\{t.drive[k]},\{t.next[k]}")
+  }
+  send_stereo(take.out)
+  if stems {
+    send_stereo(t.dry)
+    send_stereo(t.echo)
+    send_stereo(t.room)
+  }
+  println("END")
+}
