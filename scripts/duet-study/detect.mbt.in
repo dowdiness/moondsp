@@ -1,0 +1,38 @@
+// Injected into a disposable copy by detect.py. Print evaluation labels
+// separately from audio-derived pulses. All formatting follows processing.
+
+///|
+fn send_detections(rate : Int32, s : AttackStimulus) -> Unit raise {
+  println("INPUT \{s.name} \{rate} \{s.audio.length()}")
+  for n in s.hits {
+    println("HIT \{n}")
+  }
+  for (name, rule) in attack_rules() {
+    for gain in [0.25F, 0.5F, 1.0F, 2.0F] {
+      let t = detect_attacks(rate, s.audio, rule, [31, 0, 512, 79, 1, 131], gain~)
+      println("RULE \{name} \{gain} \{rule.past} \{rule.low} \{rule.high} \{rule.gap_ms}")
+      for k, frame in t.at {
+        if t.pulse[k] {
+          println("PULSE \{frame} \{t.level[k]} \{t.interval[k]}")
+        }
+      }
+    }
+  }
+}
+
+///|
+test "measure attack detection on controlled signals and both dry tracks" {
+  for fs in [44100, 48000] {
+    for s in attack_stimuli(fs) {
+      send_detections(fs, s)
+    }
+  }
+  for club in [false, true] {
+    for edit in [false, true] {
+      for s in groove_inputs(club, edit) {
+        send_detections(48000, s)
+      }
+    }
+  }
+  println("END")
+}
