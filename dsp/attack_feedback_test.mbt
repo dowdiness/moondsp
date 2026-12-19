@@ -184,6 +184,7 @@ fn Reply::Reply(
   back~ : Bool = true,
   anchor~ : Bool = false,
   accents~ : Bool = false,
+  ring~ : Bool = false,
   reverse~ : Bool = false,
   monitor~ : Float = 1.0,
 ) -> Reply {
@@ -206,7 +207,7 @@ fn Reply::Reply(
     bars: score.bars,
     skin: DrumHead(false),
     tap: DrumHead(true),
-    chimes: score.keys.map(key => Chime(key, true)),
+    chimes: score.keys.map(key => Chime(key, !ring)),
     route,
     edit,
     back,

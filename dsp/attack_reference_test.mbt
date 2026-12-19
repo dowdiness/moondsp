@@ -60,6 +60,7 @@ fn reply_reference(
   anchor~ : Bool = false,
   back~ : Bool = true,
   accents~ : Bool = false,
+  ring~ : Bool = false,
 ) -> ReplyTrace {
   let log = ReplyTrace(frames)
   let a = ScoreReader(score.a, log.a.audio, 8)
@@ -80,7 +81,7 @@ fn reply_reference(
   )
   let bass = DrumHead(false)
   let pickup = DrumHead(true)
-  let bars = score.keys.map(pitch => Chime(pitch, true))
+  let bars = score.keys.map(pitch => Chime(pitch, !ring))
   for n in 0..<frames {
     if n % 48 == 0 {
       if back {

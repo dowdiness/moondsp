@@ -1,0 +1,34 @@
+// The stereo room is a monitor send. Only the two dry signals drove the
+// clocks. Reuse the same wet pair when bringing the drum back into the mix.
+
+///|
+fn send_room(
+  bass : FixedArray[Float],
+  metal : FixedArray[Float],
+  club : Bool,
+) -> Unit raise {
+  let l = FixedArray::make(GROOVE_FRAMES, 0.0F)
+  let r = FixedArray::make(GROOVE_FRAMES, 0.0F)
+  let room = @dsp.StereoReverb(
+    @dsp.SampleRate(48000),
+    decay_seconds=if club { 0.7 } else { 1.3 },
+    damping=0.39,
+  )
+  let input = @dsp.StereoView(left=metal[:], right=metal[:])
+  let output = @dsp.MutStereoView(left=l.mut_view(), right=r.mut_view())
+  room.process(input~, output~)
+  for n in 0..<GROOVE_FRAMES {
+    // Close only the room tail over the last 100 ms of the final rest.
+    let wet = 2.65F * (Float::from_int(GROOVE_FRAMES - 1 - n) / 4800.0F).min(1.0F)
+    l[n] = 0.70F * (1.22F * metal[n] + wet * l[n])
+    r[n] = 0.70F * (1.22F * metal[n] + wet * r[n])
+  }
+  send_audio(l)
+  send_audio(r)
+  for n, a in bass {
+    l[n] += 0.70F * a
+    r[n] += 0.70F * a
+  }
+  send_audio(l)
+  send_audio(r)
+}

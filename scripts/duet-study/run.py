@@ -140,13 +140,13 @@ def take(stream, out, name, takes, cells):
     return events, signals
 
 
-def compare_cells(x, y, events, rows):
+def compare_cells(x, y, events, rows, cue=None):
     left, right = events[x], events[y]
     for voice, cell in sorted(left.keys() | right.keys()):
         before, v = left.get((voice, cell), (None, None))
         after, w = right.get((voice, cell), (None, None))
         kind = "hit" if (v or w) else "rest"
-        if v is not None and w is not None and v != w:
+        if v is not None and w is not None and v != w and (voice, cell) != cue:
             raise ValueError(f"score changed at {voice} {cell}")
         delta = None
         if before is None:
@@ -184,9 +184,24 @@ def differences(stream, name, cue, plain, edit, first, waves):
         waves.append([name, signal, frame, peak])
 
 
+def read_room(stream, out, name):
+    for version in (name + "-solo", name):
+        left, right = (read_audio(stream, out / f"{version}-{side}", False, 768000)
+                       for side in ("left", "right"))
+        if max(max(map(abs, left)), max(map(abs, right))) > 1:
+            raise ValueError(f"{version} would clip")
+        pcm = array.array("h", (round(s * 32767) for pair in zip(left, right) for s in pair))
+        if sys.byteorder == "big":
+            pcm.byteswap()
+        with wave.open(str(out / f"{version}.wav"), "wb") as f:
+            f.setparams((2, 2, FS, 0, "NONE", "uncompressed"))
+            f.writeframes(pcm.tobytes())
+
+
 def export_grooves(module, out, target):
     """Print both scores and B-only monitors from the same dry takes."""
     source = "groove_export_test.mbt"
+    shutil.copy(HERE / "room.mbt.in", module / "dsp/room_export_test.mbt")
     shutil.copy(HERE / "groove.mbt.in", module / "dsp" / source)
     rows = []
     # Keep the buffered test output bounded to one performance per process.
@@ -203,17 +218,7 @@ def export_grooves(module, out, target):
                 rows.append([name, *row])
             for suffix in ("a", "b"):
                 read_audio(stream, out / f"{name}-{suffix}", False, 768000)
-            for version in (name + "-solo", name):
-                left, right = (read_audio(stream, out / f"{version}-{side}", False, 768000)
-                               for side in ("left", "right"))
-                if max(max(map(abs, left)), max(map(abs, right))) > 1:
-                    raise ValueError(f"{version} would clip")
-                pcm = array.array("h", (round(s * 32767) for pair in zip(left, right) for s in pair))
-                if sys.byteorder == "big":
-                    pcm.byteswap()
-                with wave.open(str(out / f"{version}.wav"), "wb") as f:
-                    f.setparams((2, 2, FS, 0, "NONE", "uncompressed"))
-                    f.writeframes(pcm.tobytes())
+            read_room(stream, out, name)
     table(out / "beats.csv", "take beat a_hz_at_20ms b_rms_at_200ms a0 a1 b0 b1 b2", rows)
     print(f"Verified four performances and their B-only monitors in {out}")
 
