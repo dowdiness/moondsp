@@ -412,21 +412,97 @@ test "cutting a song short skips out-of-range parts without truncating declarati
 }
 
 ///|
-test "regression: section end past Int32::max_value clamps in Int64 before truncation" {
+#derive(Debug)
+priv enum OversizedSectionKind {
+  Plain(Int32)
+  Repeating(Int32)
+}
+
+///|
+impl @cqc.Arbitrary for OversizedSectionKind with fn arbitrary(size, rs) {
+  @cqc.frequency([
+    (1, @cqc.int_range(50000, 550000, inclusive=false).map(v => Plain(v))),
+    (
+      1,
+      @cqc.int_range(100000000, 300000000, inclusive=false).map(v => {
+        Repeating(v)
+      }),
+    ),
+  ]).run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for OversizedSectionKind with fn shrink(self) {
+  match self {
+    Plain(n) =>
+      @cqc.Shrink::shrink(n - 50000)
+      .filter(d => d >= 0)
+      .map(d => Plain(50000 + d))
+    Repeating(n) =>
+      @cqc.Shrink::shrink(n - 100000000)
+      .filter(d => d >= 0)
+      .map(d => Repeating(100000000 + d))
+  }
+}
+
+///|
+#derive(Debug)
+priv struct RenderCycles(Int32)
+
+///|
+impl @cqc.Arbitrary for RenderCycles with fn arbitrary(size, rs) {
+  RenderCycles(@cqc.int_range(1, 2, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for RenderCycles with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0).filter(v => v >= 1).map(v => RenderCycles(v))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct OversizedSectionClampCase {
+  section : OversizedSectionKind
+  render_cycles : RenderCycles
+}
+
+///|
+fn OversizedSectionClampCase::source(
+  self : OversizedSectionClampCase,
+) -> String {
+  match self.section {
+    Plain(sc) =>
+      "song(bpm(240), section(\"a\", \{sc}, s(\"bd\")), part(\"p\", \"a\"))"
+    Repeating(sc) =>
+      "song(bpm(240), section(\"a\", \{sc}, s(\"bd\")), part(\"p\", \"a\")).repeat()"
+  }
+}
+
+///|
+test "section end past Int32::max_value or transport horizon clamps cleanly" {
   let bank = @bank.files()
-  let r = rendered(
-    "song(bpm(240), section(\"a\", 50000, s(\"bd\")), part(\"p\", \"a\"))",
-    bank,
-    cycles=1,
+  @cqc.check(
+    (c : OversizedSectionClampCase) => {
+      let r = rendered(c.source(), bank, cycles=c.render_cycles.0)
+      let expected_frames = RATE * c.render_cycles.0
+      assert_eq(r.stats.frames, expected_frames)
+      assert_eq(r.sections.length(), 1)
+      assert_eq(r.sections[0].part, "p")
+      assert_eq(r.sections[0].name, "a")
+      assert_eq(r.sections[0].start, 0)
+      assert_eq(r.sections[0].end, expected_frames)
+      assert_eq(r.sections[0].stats, r.stats)
+      true
+    },
+    observe=c => {
+      [
+        @cqc.classify(c.section is Repeating(_), "repeating past transport"),
+        @cqc.classify(c.section is Plain(_), "plain past Int32 max"),
+      ]
+    },
+    counterexample_context=c => "\{c.source()} (cycles=\{c.render_cycles.0})",
+    count=14,
   )
-  let expected_frames = RATE
-  assert_eq(r.stats.frames, expected_frames)
-  assert_eq(r.sections.length(), 1)
-  assert_eq(r.sections[0].part, "p")
-  assert_eq(r.sections[0].name, "a")
-  assert_eq(r.sections[0].start, 0)
-  assert_eq(r.sections[0].end, expected_frames)
-  assert_eq(r.sections[0].stats, r.stats)
 }
 
 ///|
@@ -438,24 +514,6 @@ test "oversized render duration is rejected before rendering layers" {
   } noraise {
     _ => fail("expected the render to reject an oversized frame count")
   }
-}
-
-///|
-test "regression: repeat song with section end past transport clamps instead of aborting" {
-  let bank = @bank.files()
-  let r = rendered(
-    "song(bpm(240), section(\"a\", 200000000, s(\"bd\")), part(\"p\", \"a\")).repeat()",
-    bank,
-    cycles=1,
-  )
-  let expected_frames = RATE
-  assert_eq(r.stats.frames, expected_frames)
-  assert_eq(r.sections.length(), 1)
-  assert_eq(r.sections[0].part, "p")
-  assert_eq(r.sections[0].name, "a")
-  assert_eq(r.sections[0].start, 0)
-  assert_eq(r.sections[0].end, expected_frames)
-  assert_eq(r.sections[0].stats, r.stats)
 }
 
 ///|

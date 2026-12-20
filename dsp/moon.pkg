@@ -9,7 +9,10 @@ import {
 import {
   "moonbitlang/core/debug",
   "moonbitlang/core/double",
+  "moonbitlang/core/list",
+  "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,
+  "moonbitlang/quickcheck/feat",
 } for "test"
 
 import {

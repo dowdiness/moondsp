@@ -5,3 +5,7 @@ import {
   "dowdiness/moondsp/transport",
   "dowdiness/moondsp/voice",
 }
+
+import {
+  "moonbitlang/core/quickcheck" @cqc,
+} for "test"

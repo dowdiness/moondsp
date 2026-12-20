@@ -164,35 +164,49 @@ test "the end of a repeating song is measured once on the tempo grid" {
 ///|
 test "errors identify the invalid argument independently of its unit" {
   let text = "bpm(120); silence()"
-  // At 48 kHz and 120 bpm the first three lengths are exactly equal.
-  let lengths : Array[@render.Length] = [
-    Frames(1073760000L),
-    Seconds(22370.0),
-    Cycles(11185),
-    Cycles(2147483647),
-  ]
-  for length in lengths {
-    try @render.mini(text, length~) catch {
-      InvalidLength(value) => assert_eq(value, length)
-      e => raise e
-    } noraise {
-      _ => fail("accepted invalid Mini length")
-    }
-    try @render.music(@score.rest(), bpm=120, length~) catch {
-      InvalidLength(value) => assert_eq(value, length)
-      e => raise e
-    } noraise {
-      _ => fail("accepted invalid music length")
-    }
-    for ending in [@render.LetRing(length), KeepPlaying(length)] {
+  @cqc.check(
+    (c : OversizedLengthCase) => {
+      let length : @render.Length = match c.kind {
+        TooManyFrames(f) => Frames(f)
+        TooManySeconds(s) => Seconds(s)
+        TooManyCycles(n) => Cycles(n)
+        NearMaxCycles(n) => Cycles(n)
+      }
+      try @render.mini(text, length~) catch {
+        InvalidLength(value) => assert_eq(value, length)
+        e => raise e
+      } noraise {
+        _ => fail("accepted invalid Mini length")
+      }
+      try @render.music(@score.rest(), bpm=120, length~) catch {
+        InvalidLength(value) => assert_eq(value, length)
+        e => raise e
+      } noraise {
+        _ => fail("accepted invalid music length")
+      }
+      let ending : @render.Ending = if c.let_ring {
+        LetRing(length)
+      } else {
+        KeepPlaying(length)
+      }
       try @render.mini(text, length=Frames(0), ending~) catch {
         InvalidEnding(value) => assert_eq(value, ending)
         e => raise e
       } noraise {
         _ => fail("accepted invalid ending")
       }
-    }
-  }
+      true
+    },
+    observe=c => {
+      [
+        @cqc.classify(c.kind is TooManyFrames(_), "frames"),
+        @cqc.classify(c.kind is TooManySeconds(_), "seconds"),
+        @cqc.classify(c.kind is TooManyCycles(_), "cycles"),
+        @cqc.classify(c.kind is NearMaxCycles(_), "near-max cycles"),
+      ]
+    },
+    count=40,
+  )
   try
     @render.mini(text, length=Cycles(11184), ending=LetRing(Cycles(1)))
   catch {
@@ -250,4 +264,72 @@ test "reject bad endings and oversized totals before allocating PCM" {
   } noraise {
     _ => fail("the last frame would exceed one stereo array")
   }
+}
+
+///|
+#derive(Debug)
+priv enum OversizedLengthKind {
+  TooManyFrames(Int64)
+  TooManySeconds(Double)
+  TooManyCycles(Int32)
+  NearMaxCycles(Int32)
+}
+
+///|
+impl @cqc.Arbitrary for OversizedLengthKind with fn arbitrary(size, rs) {
+  @cqc.frequency([
+    (
+      1,
+      @cqc.int_range(0, 100000, inclusive=false).map(d => {
+        OversizedLengthKind::TooManyFrames(1073760000L + d.to_int64())
+      }),
+    ),
+    (
+      1,
+      @cqc.int_range(0, 100000, inclusive=false).map(d => {
+        OversizedLengthKind::TooManySeconds(22370.0 + d.to_double())
+      }),
+    ),
+    (
+      1,
+      @cqc.int_range(0, 100000, inclusive=false).map(d => {
+        OversizedLengthKind::TooManyCycles(11185 + d)
+      }),
+    ),
+    (
+      1,
+      @cqc.int_range(0, 1000, inclusive=false).map(d => {
+        OversizedLengthKind::NearMaxCycles(2147483647 - d)
+      }),
+    ),
+  ]).run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for OversizedLengthKind with fn shrink(self) {
+  match self {
+    TooManyFrames(f) =>
+      @cqc.Shrink::shrink(f - 1073760000L)
+      .filter(d => d >= 0L)
+      .map(d => TooManyFrames(1073760000L + d))
+    TooManySeconds(s) =>
+      @cqc.Shrink::shrink(s - 22370.0)
+      .filter(d => d >= 0.0)
+      .map(d => TooManySeconds(22370.0 + d))
+    TooManyCycles(n) =>
+      @cqc.Shrink::shrink(n - 11185)
+      .filter(d => d >= 0)
+      .map(d => TooManyCycles(11185 + d))
+    NearMaxCycles(n) =>
+      @cqc.Shrink::shrink(2147483647 - n)
+      .filter(d => d >= 0)
+      .map(d => NearMaxCycles(2147483647 - d))
+  }
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct OversizedLengthCase {
+  kind : OversizedLengthKind
+  let_ring : Bool
 }

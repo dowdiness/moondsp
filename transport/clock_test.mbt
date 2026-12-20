@@ -283,9 +283,62 @@ test "prop: a position is reachable exactly when its ticks fit the fastest trans
 }
 
 ///|
+#derive(Debug)
+priv struct WrapNum(Int64)
+
+///|
+impl @cqc.Arbitrary for WrapNum with fn arbitrary(size, rs) {
+  WrapNum(
+    @cqc.int_range(0, 9_999_999, inclusive=true)
+    .map(dn => 9_207_359_238_179_680_711L + dn.to_int64())
+    .run(size, rs),
+  )
+}
+
+///|
+impl @cqc.Shrink for WrapNum with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 9_207_359_238_179_680_711L)
+  .filter(d => d >= 0L)
+  .map(d => WrapNum(9_207_359_238_179_680_711L + d))
+}
+
+///|
+#derive(Debug)
+priv struct WrapDen(Int64)
+
+///|
+impl @cqc.Arbitrary for WrapDen with fn arbitrary(size, rs) {
+  WrapDen(
+    @cqc.int_range(0, 999_999, inclusive=true)
+    .map(dd => 46_000_000_000L + dd.to_int64())
+    .run(size, rs),
+  )
+}
+
+///|
+impl @cqc.Shrink for WrapDen with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 46_000_000_000L)
+  .filter(d => d >= 0L)
+  .map(d => WrapDen(46_000_000_000L + d))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct WrapPositionCase {
+  num : WrapNum
+  den : WrapDen
+}
+
+///|
 test "reachable rejects positions whose ceil_ticks quotient wraps UInt64" {
-  let position = @time.Rational(9207359238179680711L, 46000000000L)
-  assert_true(@transport.reachable(position) is None)
+  @cqc.check(
+    (c : WrapPositionCase) => {
+      let position = @time.Rational(c.num.0, c.den.0)
+      assert_true(@transport.reachable(position) is None)
+      true
+    },
+    count=100,
+  )
 }
 
 ///|
@@ -632,10 +685,57 @@ fn now(clock : @transport.Clock) -> @time.Rational {
 
 ///|
 test "clock exhaustion boundary matches MAX_TIME / FASTEST_SCALE cycles (~278 days at 1000 BPM)" {
-  // Every clock shares the 384 kHz cycle horizon (MAX_TIME / FASTEST_SCALE
-  // = 100,079,991 cycles): ~278 days at 1000 BPM, ~6.34 years at 120 BPM.
   let max_cycles = 9223372036854775807L / FASTEST_SCALE
   assert_eq(max_cycles, 100079991L)
-  assert_true(@transport.reachable(@time.Rational(max_cycles, 1L)) is Some(_))
-  assert_true(@transport.reachable(@time.Rational(max_cycles + 1L, 1L)) is None)
+  @cqc.check(
+    (c : HorizonOffsetCase) => {
+      let delta = c.delta.0
+      if c.inside {
+        assert_true(
+          @transport.reachable(@time.Rational(max_cycles - delta, 1L))
+          is Some(_),
+        )
+      } else {
+        assert_true(
+          @transport.reachable(@time.Rational(max_cycles + 1L + delta, 1L))
+          is None,
+        )
+      }
+      true
+    },
+    observe=c => {
+      [
+        @cqc.classify(c.delta.0 == 0L, "exact horizon"),
+        @cqc.classify(c.inside, "inside horizon"),
+        @cqc.classify(!c.inside, "past horizon"),
+      ]
+    },
+    count=100,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct HorizonDelta(Int64)
+
+///|
+impl @cqc.Arbitrary for HorizonDelta with fn arbitrary(size, rs) {
+  HorizonDelta(
+    @cqc.frequency([
+      (1, @cqc.pure(0L)),
+      (4, @cqc.int_range(1, 99_999, inclusive=true).map(d => d.to_int64())),
+    ]).run(size, rs),
+  )
+}
+
+///|
+impl @cqc.Shrink for HorizonDelta with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0).filter(v => v >= 0L).map(v => HorizonDelta(v))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct HorizonOffsetCase {
+  delta : HorizonDelta
+  inside : Bool
 }

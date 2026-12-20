@@ -242,12 +242,33 @@ fn exponential_let_dag_bindings(
 }
 
 ///|
+#derive(Debug)
+priv struct DagSteps(Int32)
+
+///|
+impl @cqc.Arbitrary for DagSteps with fn arbitrary(size, rs) {
+  @cqc.int_range(20, 31, inclusive=true).map(n => DagSteps(n)).run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for DagSteps with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 20).map(d => DagSteps(20 + d))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct ExpDagCase {
+  steps : DagSteps
+  flag : Bool
+  is_song : Bool
+}
+
+///|
 test "exponential let DAG is rejected before lowering in parse, parse_snapshot, parse_song, and PlaybackInput::lower" {
-  // 25-step and 30-step DAGs (including zero-event silence DAGs) must fail fast
-  // with the expansion limit instead of exploding to 2^N entries during lowering.
-  for steps in [25, 30] {
-    for base in ["s(\"bd\")", "silence()"] {
-      let (defs, root) = exponential_let_dag_bindings(steps, base)
+  @cqc.check(
+    (c : ExpDagCase) => {
+      let base = if c.flag { "s(\"bd\")" } else { "silence()" }
+      let (defs, root) = exponential_let_dag_bindings(c.steps.0, base)
       let pattern_source = "\{defs}\{root}"
       let song_source = "\{defs}song(section(\"sec\", 1, \{root}), part(\"p\", \"sec\"))"
 
@@ -256,14 +277,9 @@ test "exponential let DAG is rejected before lowering in parse, parse_snapshot, 
         is Err(OverLimit(PatternExpansion(_))),
       )
       assert_true(
-        (Ok(@mini.parse(pattern_source)) catch { e => Err(e) })
-        is Err(OverLimit(PatternExpansion(_))),
-      )
-      assert_true(
         (Ok(@mini.parse_song(song_source)) catch { e => Err(e) })
         is Err(OverLimit(PatternExpansion(_))),
       )
-
       let pattern_input = @mini.PlaybackInput::text(pattern_source)
       let pattern_problem : @mini.SourceProblem? = try
         pattern_input.lower()
@@ -273,7 +289,6 @@ test "exponential let DAG is rejected before lowering in parse, parse_snapshot, 
         _ => None
       }
       assert_true(pattern_problem is Some(OverLimit(PatternExpansion(_))))
-
       let song_input = @mini.PlaybackInput::text(song_source)
       let song_problem : @mini.SourceProblem? = try song_input.lower() catch {
         problem => Some(problem)
@@ -281,47 +296,62 @@ test "exponential let DAG is rejected before lowering in parse, parse_snapshot, 
         _ => None
       }
       assert_true(song_problem is Some(OverLimit(PatternExpansion(_))))
-    }
-  }
-
-  // A small legitimate let DAG remains accepted.
+      true
+    },
+    observe=c => {
+      [
+        @cqc.classify(c.flag, "sound-leaf"),
+        @cqc.classify(!c.flag, "silence-leaf"),
+      ]
+    },
+    count=20,
+  )
   let (small_defs, small_root) = exponential_let_dag_bindings(3, "s(\"bd\")")
-  let small_pat = "\{small_defs}\{small_root}"
-  let small_song = "\{small_defs}song(section(\"sec\", 1, \{small_root}), part(\"p\", \"sec\"))"
-  ignore(@mini.parse(small_pat))
-  ignore(@mini.parse(small_pat))
-  ignore(@mini.parse_song(small_song))
+  ignore(@mini.parse("\{small_defs}\{small_root}"))
+  ignore(
+    @mini.parse_song(
+      "\{small_defs}song(section(\"sec\", 1, \{small_root}), part(\"p\", \"sec\"))",
+    ),
+  )
 }
 
 ///|
 test "Draft::signal_graphs rejects exponential let DAGs without lowering" {
-  // 25-step DAGs with and without signals (for both patterns and songs) must
-  // never expand beyond the lowering budget. A source without signals
-  // can bypass lowering entirely.
-  for base in ["note(\"C2\").lpf(sine.range(200, 1200))", "s(\"bd\")"] {
-    let (defs, root) = exponential_let_dag_bindings(25, base)
-    let pattern_source = "\{defs}\{root}"
-    let song_source = "\{defs}song(section(\"sec\", 1, \{root}), part(\"p\", \"sec\"))"
-
-    for source in [pattern_source, song_source] {
+  @cqc.check(
+    (c : ExpDagCase) => {
+      let base = if c.flag {
+        "note(\"C2\").lpf(sine.range(200, 1200))"
+      } else {
+        "s(\"bd\")"
+      }
+      let (defs, root) = exponential_let_dag_bindings(c.steps.0, base)
+      let source = if c.is_song {
+        "\{defs}song(section(\"sec\", 1, \{root}), part(\"p\", \"sec\"))"
+      } else {
+        "\{defs}\{root}"
+      }
       let draft = @mini.Draft(source)
       let result = Ok(draft.signal_graphs(buckets=16)) catch { e => Err(e) }
-      if base.contains("sine") {
+      if c.flag {
         assert_true(result is Err(Source(OverLimit(_))))
       } else {
         assert_true(result is Ok([]))
       }
-    }
-  }
-
-  // A small legitimate let DAG with a signal still produces its signal graph.
+      true
+    },
+    observe=c => {
+      [
+        @cqc.classify(c.flag, "with-signal"),
+        @cqc.classify(!c.flag, "no-signal"),
+      ]
+    },
+    count=20,
+  )
   let (small_defs, small_root) = exponential_let_dag_bindings(
     3, "note(\"C2\").lpf(sine.range(200, 1200))",
   )
-  let small_pattern_draft = @mini.Draft("\{small_defs}\{small_root}")
-  assert_true(small_pattern_draft.signal_graphs(buckets=16).length() > 0)
-  let small_song_draft = @mini.Draft(
-    "\{small_defs}song(section(\"sec\", 1, \{small_root}), part(\"p\", \"sec\"))",
+  assert_true(
+    @mini.Draft("\{small_defs}\{small_root}").signal_graphs(buckets=16).length() >
+    0,
   )
-  assert_true(small_song_draft.signal_graphs(buckets=16).length() > 0)
 }

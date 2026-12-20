@@ -12,5 +12,6 @@ import {
 import {
   "dowdiness/moondsp/pitch",
   "moonbitlang/core/math",
+  "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,
 } for "test"

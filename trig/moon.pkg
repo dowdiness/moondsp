@@ -10,3 +10,11 @@ options(
     "trig_other.mbt": [ "not", "wasm-gc" ],
   },
 )
+
+import {
+  "moonbitlang/core/quickcheck" @cqc,
+} for "test"
+
+import {
+  "moonbitlang/core/quickcheck" @cqc,
+} for "wbtest"

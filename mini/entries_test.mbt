@@ -163,22 +163,49 @@ test "song section entries keep their binding addresses across reordering" {
 }
 
 ///|
-test "a transformed silent layer leaves its stacked sibling playing" {
-  let arc = @pattern.TimeSpan(
-    @time.Rational::from_int(0),
-    @time.Rational::from_int(2),
-  )
+#derive(Debug)
+priv struct SilentStackCase {
+  silent_transform : String
+  sibling : String
+  cycles : Int32
+}
+
+///|
+impl @feat.Enumerable for SilentStackCase with fn enumerate() {
+  let cases : Array[SilentStackCase] = []
   for
-    silent in [".every(2, fast(2))", ".jux(rev())", ".degradeBy(0.5)", ".rev()"] {
-    let phrase = @mini.parse("stack(s(\"~\")" + silent + ", s(\"bd\"))")
-    let snapshot = phrase.snapshot()
-    let entries = snapshot.pat().entries()
-    let per_entry = Array::makei(entries.length(), index => {
-      snapshot.entry(index).unwrap().query(arc).length()
-    })
-    @debug.assert_eq(
-      (silent, per_entry.fold(init=0, (sum, count) => sum + count)),
-      (silent, phrase.events(during=arc).length()),
-    )
+    silent_transform in [
+      ".every(2, fast(2))", ".jux(rev())", ".degradeBy(0.5)", ".rev()",
+    ] {
+    for sibling in ["s(\"bd\")", "s(\"bd sd\")", "note(\"60 64\")"] {
+      for cycles in 1..<=4 {
+        cases.push(SilentStackCase::{ silent_transform, sibling, cycles, })
+      }
+    }
   }
+  @feat.finite(@list.List(cases))
+}
+
+///|
+test "a transformed silent layer leaves its stacked sibling playing" {
+  @feat.small_check_error(
+    (c : SilentStackCase) => {
+      let arc = @pattern.TimeSpan(
+        @time.Rational::from_int(0),
+        @time.Rational::from_int(c.cycles),
+      )
+      let phrase = @mini.parse(
+        "stack(s(\"~\")" + c.silent_transform + ", " + c.sibling + ")",
+      )
+      let snapshot = phrase.snapshot()
+      let entries = snapshot.pat().entries()
+      let per_entry = Array::makei(entries.length(), index => {
+        snapshot.entry(index).unwrap().query(arc).length()
+      })
+      let total = per_entry.fold(init=0, (sum, count) => sum + count)
+      assert_true(total > 0)
+      @debug.assert_eq(total, phrase.events(during=arc).length())
+    },
+    max_size=48,
+  )
 }

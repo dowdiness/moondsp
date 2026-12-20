@@ -56,10 +56,56 @@ test "ArithSym Eval: clip" {
 }
 
 ///|
+#derive(Debug)
+priv struct ClipThresholdTicks(Int32)
+
+///|
+impl @cqc.Arbitrary for ClipThresholdTicks with fn arbitrary(size, rs) {
+  ClipThresholdTicks(@cqc.int_range(1, 100, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for ClipThresholdTicks with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0)
+  .filter(v => v >= 1)
+  .map(v => ClipThresholdTicks(v))
+}
+
+///|
+#derive(Debug)
+priv struct ClipExcessTicks(Int32)
+
+///|
+impl @cqc.Arbitrary for ClipExcessTicks with fn arbitrary(size, rs) {
+  ClipExcessTicks(@cqc.int_range(0, 199, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for ClipExcessTicks with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0).filter(v => v >= 0).map(v => ClipExcessTicks(v))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct NegativeClipCase {
+  threshold_ticks : ClipThresholdTicks
+  excess_ticks : ClipExcessTicks
+}
+
+///|
 test "ArithSym Eval: clip negative" {
-  let a : Eval = @moondsp.ArithSym::constant(-5.0)
-  let result = @moondsp.ArithSym::clip(a, 3.0)
-  @debug.assert_eq(result.value, -3.0)
+  @cqc.check(
+    (c : NegativeClipCase) => {
+      let threshold = c.threshold_ticks.0.to_double() * 0.25
+      let excess = c.excess_ticks.0.to_double() * 0.25
+      let a : Eval = @moondsp.ArithSym::constant(-(threshold + excess))
+      let result = @moondsp.ArithSym::clip(a, threshold)
+      @debug.assert_eq(result.value, -threshold)
+      true
+    },
+    observe=c => [@cqc.classify(c.excess_ticks.0 == 0, "at negative threshold")],
+    count=60,
+  )
 }
 
 ///|

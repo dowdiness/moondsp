@@ -129,27 +129,91 @@ test "prop: a voice needs idle envelopes and a full block of consecutive silence
 }
 
 ///|
+#derive(Debug)
+priv struct SilenceBlockSize(Int32)
+
+///|
+impl @cqc.Arbitrary for SilenceBlockSize with fn arbitrary(size, rs) {
+  SilenceBlockSize(@cqc.int_range(4, 32, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for SilenceBlockSize with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 4)
+  .filter(d => d >= 0)
+  .map(d => SilenceBlockSize(4 + d))
+}
+
+///|
+#derive(Debug)
+priv struct SilenceAmp(Double)
+
+///|
+impl @cqc.Arbitrary for SilenceAmp with fn arbitrary(size, rs) {
+  SilenceAmp(
+    @cqc.int_range(1, 9, inclusive=true)
+    .map(a => a.to_double() * 0.1)
+    .run(size, rs),
+  )
+}
+
+///|
+impl @cqc.Shrink for SilenceAmp with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 0.1)
+  .filter(d => d >= 0.0)
+  .map(d => SilenceAmp(0.1 + d))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct SilenceChannelCase {
+  block_size : SilenceBlockSize
+  pan_right : Bool
+  amp : SilenceAmp
+}
+
+///|
 test "silence covers both channels, excludes padding, and starts over on reset" {
-  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let level = Ctl::Param("level", Value)
-  let patch = @graph.Patch::build_stereo(p => {
-    p.param(level, default=0.0).pan(1.0)
-  })
-  let voice = @graph.PatchRuntime(patch, ctx)
-  assert_true(voice.process_frames(15))
-  assert_false(voice.has_finished())
-  assert_true(voice.set(level, 0.5) is Applied)
-  assert_true(voice.process_frames(1))
-  assert_eq(voice.output().left()[0], 0.0)
-  assert_true(voice.output().right()[0] > 0.0)
-  assert_true(voice.set(level, 0.0) is Applied)
-  assert_true(voice.process_frames(15))
-  assert_false(voice.has_finished())
-  assert_true(voice.process_frames(1))
-  assert_true(voice.has_finished())
-  voice.reset()
-  assert_true(voice.process_frames(1))
-  assert_false(voice.has_finished())
-  assert_true(voice.process_frames(15))
-  assert_true(voice.has_finished())
+  @cqc.check(
+    (c : SilenceChannelCase) => {
+      let block_size = c.block_size.0
+      let pan_val = if c.pan_right { 1.0 } else { -1.0 }
+      let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size~)
+      let patch = @graph.Patch::build_stereo(p => {
+        p.param(level, default=0.0).pan(pan_val)
+      })
+      let voice = @graph.PatchRuntime(patch, ctx)
+      assert_true(voice.process_frames(block_size - 1))
+      assert_false(voice.has_finished())
+      assert_true(voice.set(level, c.amp.0) is Applied)
+      assert_true(voice.process_frames(1))
+      if c.pan_right {
+        assert_eq(voice.output().left()[0], 0.0)
+        assert_true(voice.output().right()[0] > 0.0)
+      } else {
+        assert_true(voice.output().left()[0] > 0.0)
+        assert_eq(voice.output().right()[0], 0.0)
+      }
+      assert_true(voice.set(level, 0.0) is Applied)
+      assert_true(voice.process_frames(block_size - 1))
+      assert_false(voice.has_finished())
+      assert_true(voice.process_frames(1))
+      assert_true(voice.has_finished())
+      voice.reset()
+      assert_true(voice.process_frames(1))
+      assert_false(voice.has_finished())
+      assert_true(voice.process_frames(block_size - 1))
+      assert_true(voice.has_finished())
+      true
+    },
+    observe=c => {
+      [
+        @cqc.classify(c.pan_right, "right-panned"),
+        @cqc.classify(!c.pan_right, "left-panned"),
+        @cqc.classify(c.block_size.0 <= 8, "small block <= 8"),
+      ]
+    },
+    count=40,
+  )
 }

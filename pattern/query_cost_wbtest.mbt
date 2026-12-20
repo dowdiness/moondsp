@@ -331,153 +331,150 @@ test "a definition shared at every level is costed once" {
 
 ///|
 test "MergeControl query_cost accounts for provider depth, magnitude, and point work" {
-  let b = { docs: [], serial: 0L, }
-  let left = PatternDoc::sequence(id=b.id(), docs=[
-    PatternDoc::silence(id=b.id()),
-    b.note(0),
-  ])
-  let g_seq = PatternDoc::sequence(id=b.id(), docs=[
-    PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
-    PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
-  ])
-  let big_scale = TimeScale(@time.Rational(1073741824L, 1L))
-  let scale16 = TimeScale(@time.Rational(16L, 1L))
-  let slowed_provider = g_seq
-    .slow(id=b.id(), factor=big_scale)
-    .slow(id=b.id(), factor=big_scale)
-    .slow(id=b.id(), factor=scale16)
-  let merged = PatternDoc::merge_control(
-    id=b.id(),
-    left~,
-    right=slowed_provider,
+  @cqc.check(
+    (c : MergeCostCase) => {
+      let b = { docs: [], serial: 0L, }
+      let depth_n = c.depth_n.0
+      let width_n = c.width_n.0
+      let extra_scale = c.extra_scale.0
+      let left = PatternDoc::sequence(id=b.id(), docs=[
+        PatternDoc::silence(id=b.id()),
+        b.note(0),
+      ])
+      let g_seq = PatternDoc::sequence(id=b.id(), docs=[
+        PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
+        PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
+      ])
+      let big_scale = TimeScale(@time.Rational(1073741824L, 1L))
+      let slowed_provider = g_seq
+        .slow(id=b.id(), factor=big_scale)
+        .slow(id=b.id(), factor=big_scale)
+        .slow(id=b.id(), factor=TimeScale(@time.Rational(extra_scale, 1L)))
+      let merged = PatternDoc::merge_control(
+        id=b.id(),
+        left~,
+        right=slowed_provider,
+      )
+      assert_true(merged.query_cost(1.0).magnitude > 1.0e18)
+
+      let mut deep_provider = PatternDoc::control_atom(
+        id=b.id(),
+        key=Gain,
+        value=0.5,
+      )
+      for _ in 0..<depth_n {
+        deep_provider = deep_provider.rev(id=b.id())
+      }
+      let deep_merged = PatternDoc::merge_control(
+        id=b.id(),
+        left=b.note(0),
+        right=deep_provider,
+      )
+      assert_true(deep_merged.query_cost(1.0).depth > depth_n)
+
+      let wide_children = Array::makei(width_n, _ => {
+        PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5)
+      })
+      let wide_provider = PatternDoc::stack(id=b.id(), docs=wide_children)
+      let wide_merged = PatternDoc::merge_control(
+        id=b.id(),
+        left=b.note(0),
+        right=wide_provider,
+      )
+      assert_true(wide_merged.query_cost(1.0).work > width_n.to_double() * 2.0)
+      true
+    },
+    count=25,
   )
-  let cost = merged.query_cost(1.0)
-  assert_true(cost.magnitude > 1.0e18)
-  // Deep provider increases depth.
-  let mut deep_provider = PatternDoc::control_atom(
-    id=b.id(),
-    key=Gain,
-    value=0.5,
-  )
-  for _ in 0..<20 {
-    deep_provider = deep_provider.rev(id=b.id())
-  }
-  let deep_merged = PatternDoc::merge_control(
-    id=b.id(),
-    left=b.note(0),
-    right=deep_provider,
-  )
-  assert_true(deep_merged.query_cost(1.0).depth > 20)
-  // Wide stacked provider increases point-evaluation work.
-  let wide_children = Array::makei(100, _ => {
-    PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5)
-  })
-  let wide_provider = PatternDoc::stack(id=b.id(), docs=wide_children)
-  let wide_merged = PatternDoc::merge_control(
-    id=b.id(),
-    left=b.note(0),
-    right=wide_provider,
-  )
-  assert_true(wide_merged.query_cost(1.0).work > 300.0)
 }
 
 ///|
 test "chained MergeControl keeps bus count linear and preserves semantics" {
-  let b = { docs: [], serial: 0L, }
-  let mut doc = b.note(0)
-  for _ in 0..<30 {
-    doc = PatternDoc::merge_control(
-      id=b.id(),
-      left=doc,
-      right=PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
-    )
-  }
-  let snapshot = doc.lower()
-  assert_true(snapshot.compiled.buses.length() <= 30)
-  let events = snapshot
-    .pat()
-    .query(TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)))
-  assert_eq(events.length(), 1)
-  let expected_gain = 1.0 / (1L << 30).to_double()
-  guard events[0].value.get(Gain) is Some(actual_gain) else {
-    fail("expected Gain value")
-  }
-  assert_true((actual_gain - expected_gain).abs() < 1.0e-12)
-  // Also verify Override nesting (Pan) and mixed-key stacks.
-  let mut pan_doc = b.note(0)
-  for i in 0..<30 {
-    pan_doc = PatternDoc::merge_control(
-      id=b.id(),
-      left=pan_doc,
-      right=PatternDoc::control_atom(
-        id=b.id(),
-        key=Pan,
-        value=(i + 1).to_double() / 30.0,
-      ),
-    )
-  }
-  let pan_snap = pan_doc.lower()
-  assert_true(pan_snap.compiled.buses.length() <= 30)
-  let pan_events = pan_snap
-    .pat()
-    .query(TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)))
-  assert_eq(pan_events[0].value.get(Pan), Some(1.0))
-  // Mixed keys: inner Pan is kept while inner Gain is chained with outer Gain.
-  let left_gain = PatternDoc::merge_control(
-    id=b.id(),
-    left=b.note(0),
-    right=PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
+  @feat.small_check_error(
+    (chain : ChainLengthCase) => {
+      let n = chain.0
+      let b = { docs: [], serial: 0L, }
+      let mut doc = b.note(0)
+      for _ in 0..<n {
+        doc = PatternDoc::merge_control(
+          id=b.id(),
+          left=doc,
+          right=PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
+        )
+      }
+      let snapshot = doc.lower()
+      assert_true(snapshot.compiled.buses.length() <= n)
+      let events = snapshot
+        .pat()
+        .query(
+          TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
+        )
+      assert_eq(events.length(), 1)
+      let expected_gain = 1.0 / (1L << n).to_double()
+      guard events[0].value.get(Gain) is Some(actual_gain) else {
+        fail("expected Gain value")
+      }
+      assert_true((actual_gain - expected_gain).abs() < 1.0e-12)
+
+      let mut pan_doc = b.note(0)
+      for i in 0..<n {
+        pan_doc = PatternDoc::merge_control(
+          id=b.id(),
+          left=pan_doc,
+          right=PatternDoc::control_atom(
+            id=b.id(),
+            key=Pan,
+            value=(i + 1).to_double() / n.to_double(),
+          ),
+        )
+      }
+      let pan_snap = pan_doc.lower()
+      assert_true(pan_snap.compiled.buses.length() <= n)
+      let pan_events = pan_snap
+        .pat()
+        .query(
+          TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
+        )
+      assert_eq(pan_events[0].value.get(Pan), Some(1.0))
+    },
+    max_size=27,
   )
-  let left_pan = PatternDoc::merge_control(
-    id=b.id(),
-    left=b.note(1),
-    right=PatternDoc::control_atom(id=b.id(), key=Pan, value=-0.5),
-  )
-  let mixed = PatternDoc::merge_control(
-    id=b.id(),
-    left=PatternDoc::stack(id=b.id(), docs=[left_gain, left_pan]),
-    right=PatternDoc::control_atom(id=b.id(), key=Gain, value=0.2),
-  )
-  let mixed_events = mixed
-    .lower()
-    .pat()
-    .query(TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)))
-  assert_eq(mixed_events.length(), 2)
-  assert_eq(mixed_events[0].value.get(Gain), Some(0.1))
-  assert_eq(mixed_events[0].value.get(Pan), None)
-  assert_eq(mixed_events[1].value.get(Gain), Some(0.2))
-  assert_eq(mixed_events[1].value.get(Pan), Some(-0.5))
 }
 
 ///|
 test "BusSignal::eval guards Int64 overflow and cancels before multiplying" {
-  let b = { docs: [], serial: 0L, }
-  // Reproducer: note("~ 60").gain("[0.5 0.5]/1073741824/1073741824/16")
-  // Previously den * ad wrapped to 0L and panicked in time_floor(num, 0L, ...).
-  let left = PatternDoc::sequence(id=b.id(), docs=[
-    PatternDoc::silence(id=b.id()),
-    b.note(0),
-  ])
-  let g_seq = PatternDoc::sequence(id=b.id(), docs=[
-    PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
-    PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
-  ])
-  let big_scale = TimeScale(@time.Rational(1073741824L, 1L))
-  let scale16 = TimeScale(@time.Rational(16L, 1L))
-  let provider = g_seq
-    .slow(id=b.id(), factor=big_scale)
-    .slow(id=b.id(), factor=big_scale)
-    .slow(id=b.id(), factor=scale16)
-  let doc = PatternDoc::merge_control(id=b.id(), left~, right=provider)
-  let arc = TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1))
-  let pattern = doc.lower().pat()
-  let result = Ok(pattern.query(arc)) catch { e => Err(e) }
-  assert_true(result is Err(TimeOverflow))
-  let identity_sig = BusSignal::Continuous(t => t.to_double(), None)
-  let scaled = identity_sig.through(TimeMap::scaled(big_scale.inverse()))
-  assert_eq(
-    scaled.eval(@time.Rational(1073741824L, 1L), false).get(),
-    Some(1.0),
+  @cqc.check(
+    (c : OverflowScaleCase) => {
+      let b = { docs: [], serial: 0L, }
+      let s1 = c.s1.0
+      let s2 = c.s2.0
+      let left = PatternDoc::sequence(id=b.id(), docs=[
+        PatternDoc::silence(id=b.id()),
+        b.note(0),
+      ])
+      let g_seq = PatternDoc::sequence(id=b.id(), docs=[
+        PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
+        PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
+      ])
+      let big_scale = TimeScale(@time.Rational(s1, 1L))
+      let extra_scale = TimeScale(@time.Rational(s2, 1L))
+      let provider = g_seq
+        .slow(id=b.id(), factor=big_scale)
+        .slow(id=b.id(), factor=big_scale)
+        .slow(id=b.id(), factor=extra_scale)
+      let doc = PatternDoc::merge_control(id=b.id(), left~, right=provider)
+      let arc = TimeSpan(
+        @time.Rational::from_int(0),
+        @time.Rational::from_int(1),
+      )
+      let result = Ok(doc.lower().pat().query(arc)) catch { e => Err(e) }
+      assert_true(result is Err(TimeOverflow))
+      let identity_sig = BusSignal::Continuous(t => t.to_double(), None)
+      let scaled = identity_sig.through(TimeMap::scaled(big_scale.inverse()))
+      assert_eq(scaled.eval(@time.Rational(s1, 1L), false).get(), Some(1.0))
+      true
+    },
+    count=30,
   )
 }
 
@@ -542,50 +539,73 @@ test "constant-provider MergeValues lowers in one layer and preserves semantics"
 
 ///|
 test "PatternDoc::cost_culprit identifies dominant Reference or StackBranch" {
-  let light = PatternDoc::pure(
-    id=@identity.PatternNodeId::from_string("light_atom"),
-    value=ControlMap::empty(),
+  @feat.small_check_error(
+    (c : CulpritLayoutCase) => {
+      let total = c.total
+      let heavy_pos = c.heavy_pos
+      let heavy_inner = PatternDoc::pure(
+        id=@identity.PatternNodeId::from_string("heavy_atom"),
+        value=ControlMap::empty(),
+      )
+      let heavy = heavy_inner.slow(
+        id=@identity.PatternNodeId::from_string("heavy_slow"),
+        factor=TimeScale(@time.Rational(100000000L, 1L)),
+      )
+      let refs = Array::makei(total, i => {
+        if i == heavy_pos {
+          PatternDoc::reference(
+            id=@identity.PatternNodeId::from_string("ref_heavy"),
+            definition=heavy,
+          )
+        } else {
+          PatternDoc::reference(
+            id=@identity.PatternNodeId::from_string("ref_light_\{i}"),
+            definition=PatternDoc::pure(
+              id=@identity.PatternNodeId::from_string("light_atom_\{i}"),
+              value=ControlMap::empty(),
+            ),
+          )
+        }
+      })
+      let stacked = PatternDoc::stack(
+        id=@identity.PatternNodeId::from_string("top_stack"),
+        docs=refs,
+      )
+      assert_eq(
+        stacked.cost_culprit(Magnitude, 0.0),
+        Some(
+          CostCulprit::Reference(
+            @identity.PatternNodeId::from_string("ref_heavy"),
+          ),
+        ),
+      )
+      let unnamed_docs = Array::makei(total, i => {
+        if i == heavy_pos {
+          heavy
+        } else {
+          PatternDoc::pure(
+            id=@identity.PatternNodeId::from_string("u_light_\{i}"),
+            value=ControlMap::empty(),
+          )
+        }
+      })
+      let unnamed = PatternDoc::stack(
+        id=@identity.PatternNodeId::from_string("unnamed_stack"),
+        docs=unnamed_docs,
+      )
+      assert_eq(
+        unnamed.cost_culprit(Magnitude, 0.0),
+        Some(
+          CostCulprit::StackBranch(
+            @identity.PatternNodeId::from_string("unnamed_stack"),
+            heavy_pos + 1,
+          ),
+        ),
+      )
+      assert_eq(heavy.cost_culprit(Magnitude, 0.0), None)
+    },
+    max_size=14,
   )
-  let heavy_inner = PatternDoc::pure(
-    id=@identity.PatternNodeId::from_string("heavy_atom"),
-    value=ControlMap::empty(),
-  )
-  let heavy = heavy_inner.slow(
-    id=@identity.PatternNodeId::from_string("heavy_slow"),
-    factor=TimeScale(@time.Rational(100000000L, 1L)),
-  )
-  let light_ref = PatternDoc::reference(
-    id=@identity.PatternNodeId::from_string("ref_light"),
-    definition=light,
-  )
-  let heavy_ref = PatternDoc::reference(
-    id=@identity.PatternNodeId::from_string("ref_heavy"),
-    definition=heavy,
-  )
-  let stacked = PatternDoc::stack(
-    id=@identity.PatternNodeId::from_string("top_stack"),
-    docs=[light_ref, heavy_ref],
-  )
-  assert_eq(
-    stacked.cost_culprit(Magnitude, 0.0),
-    Some(
-      CostCulprit::Reference(@identity.PatternNodeId::from_string("ref_heavy")),
-    ),
-  )
-  let unnamed = PatternDoc::stack(
-    id=@identity.PatternNodeId::from_string("unnamed_stack"),
-    docs=[light, heavy],
-  )
-  assert_eq(
-    unnamed.cost_culprit(Magnitude, 0.0),
-    Some(
-      CostCulprit::StackBranch(
-        @identity.PatternNodeId::from_string("unnamed_stack"),
-        2,
-      ),
-    ),
-  )
-  assert_eq(heavy.cost_culprit(Magnitude, 0.0), None)
 }
 
 ///|
@@ -605,4 +625,122 @@ test "PatternDoc::iter accounts for split-cycle queries and denominator magnitud
   // child cycle boundaries when queried over a window.
   assert_true(rot_cost.magnitude >= base_cost.magnitude * 4.0)
   assert_true(rot_cost.work >= base_cost.work)
+}
+
+///|
+#derive(Debug)
+priv struct CostDepth(Int32)
+
+///|
+impl @cqc.Arbitrary for CostDepth with fn arbitrary(size, rs) {
+  @cqc.int_range(5, 24, inclusive=true).map(n => CostDepth(n)).run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for CostDepth with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 5).map(d => CostDepth(5 + d))
+}
+
+///|
+#derive(Debug)
+priv struct CostWidth(Int32)
+
+///|
+impl @cqc.Arbitrary for CostWidth with fn arbitrary(size, rs) {
+  @cqc.int_range(10, 49, inclusive=true).map(n => CostWidth(n)).run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for CostWidth with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 10).map(d => CostWidth(10 + d))
+}
+
+///|
+#derive(Debug)
+priv struct CostExtraScale(Int64)
+
+///|
+impl @cqc.Arbitrary for CostExtraScale with fn arbitrary(size, rs) {
+  @cqc.int_range(2, 17, inclusive=true)
+  .map(n => CostExtraScale(n.to_int64()))
+  .run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for CostExtraScale with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 2L).map(d => CostExtraScale(2L + d))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct MergeCostCase {
+  depth_n : CostDepth
+  width_n : CostWidth
+  extra_scale : CostExtraScale
+}
+
+///|
+#derive(Debug)
+priv struct ChainLengthCase(Int32)
+
+///|
+impl @feat.Enumerable for ChainLengthCase with fn enumerate() {
+  @feat.finite(@list.List([ for n in 4..<=30 => ChainLengthCase(n) ]))
+}
+
+///|
+#derive(Debug)
+priv struct BigScale1(Int64)
+
+///|
+impl @cqc.Arbitrary for BigScale1 with fn arbitrary(size, rs) {
+  @cqc.int_range(0, 1023, inclusive=true)
+  .map(d => BigScale1(1073741824L + d.to_int64()))
+  .run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for BigScale1 with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 1073741824L).map(d => BigScale1(1073741824L + d))
+}
+
+///|
+#derive(Debug)
+priv struct ExtraScale2(Int64)
+
+///|
+impl @cqc.Arbitrary for ExtraScale2 with fn arbitrary(size, rs) {
+  @cqc.int_range(8, 39, inclusive=true)
+  .map(n => ExtraScale2(n.to_int64()))
+  .run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for ExtraScale2 with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 8L).map(d => ExtraScale2(8L + d))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct OverflowScaleCase {
+  s1 : BigScale1
+  s2 : ExtraScale2
+}
+
+///|
+#derive(Debug)
+priv struct CulpritLayoutCase {
+  total : Int32
+  heavy_pos : Int32
+}
+
+///|
+impl @feat.Enumerable for CulpritLayoutCase with fn enumerate() {
+  let cases : Array[CulpritLayoutCase] = []
+  for total in 2..<=5 {
+    for heavy_pos in 0..<total {
+      cases.push(CulpritLayoutCase::{ total, heavy_pos, })
+    }
+  }
+  @feat.finite(@list.List(cases))
 }

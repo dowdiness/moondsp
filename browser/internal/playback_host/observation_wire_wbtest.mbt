@@ -127,25 +127,40 @@ test "player_onset_enable and player_signal_enable treat any nonzero Int as enab
     "bpm(240); stack(note(\"60*32\"), s(\"bd\")).pan(sine)",
   )
   assert_true(player_play())
-  // Nonzero values other than 1 (positive and negative) must enable both wires.
-  player_onset_enable(2)
-  player_signal_enable(-1)
-  render_for_test(16)
-  assert_true(player_onset_count() > 0)
-  assert_true(player_signal_count() > 0)
-  player_onset_clear()
-  player_signal_clear()
-  // Another nonzero value keeps recording; 0 disables both.
-  player_onset_enable(-42)
-  player_signal_enable(7)
-  render_for_test(16)
-  assert_true(player_onset_count() > 0)
-  assert_true(player_signal_count() > 0)
-  player_onset_enable(0)
-  player_signal_enable(0)
-  player_onset_clear()
-  player_signal_clear()
-  render_for_test(16)
-  assert_eq(player_onset_count(), 0)
-  assert_eq(player_signal_count(), 0)
+  @cqc.check(
+    (input : (Int32, Int32)) => {
+      let (onset_flag, signal_flag) = input
+      player_onset_enable(onset_flag)
+      player_signal_enable(signal_flag)
+      player_onset_clear()
+      player_signal_clear()
+      render_for_test(16)
+      if onset_flag == 0 {
+        assert_eq(player_onset_count(), 0)
+      } else {
+        assert_true(player_onset_count() > 0)
+      }
+      if signal_flag == 0 {
+        assert_eq(player_signal_count(), 0)
+      } else {
+        assert_true(player_signal_count() > 0)
+      }
+      // Explicitly verify 0 disables both wires after any nonzero flag.
+      player_onset_enable(0)
+      player_signal_enable(0)
+      player_onset_clear()
+      player_signal_clear()
+      render_for_test(16)
+      assert_eq(player_onset_count(), 0)
+      assert_eq(player_signal_count(), 0)
+      true
+    },
+    observe=input => {
+      [
+        @cqc.classify(input.0 == 0, "onset disabled"),
+        @cqc.classify(input.1 == 0, "signal disabled"),
+      ]
+    },
+    count=40,
+  )
 }

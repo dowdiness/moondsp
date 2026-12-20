@@ -188,47 +188,125 @@ test "rev of fast(2) mirrors the two events" {
 }
 
 ///|
+#derive(Debug)
+priv struct RevCycles(Int32)
+
+///|
+impl @cqc.Arbitrary for RevCycles with fn arbitrary(size, rs) {
+  @cqc.int_range(2, 5, inclusive=true).map(n => RevCycles(n)).run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for RevCycles with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 2).map(d => RevCycles(2 + d))
+}
+
+///|
+#derive(Debug)
+priv struct RevPerCycle(Int32)
+
+///|
+impl @cqc.Arbitrary for RevPerCycle with fn arbitrary(size, rs) {
+  @cqc.int_range(2, 4, inclusive=true).map(n => RevPerCycle(n)).run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for RevPerCycle with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 2).map(d => RevPerCycle(2 + d))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct MultiCycleRevCase {
+  cycles : RevCycles
+  per_cycle : RevPerCycle
+}
+
+///|
+#derive(Debug)
+priv struct SmallScale {
+  num : Int32
+  den : Int32
+}
+
+///|
+impl @feat.Enumerable for SmallScale with fn enumerate() {
+  let items : Array[SmallScale] = []
+  for num in 1..<=7 {
+    for den in 1..<=5 {
+      items.push(SmallScale::{ num, den, })
+    }
+  }
+  @feat.finite(@list.List(items))
+}
+
+///|
 test "rev of a pattern longer than one cycle reverses each of its cycles" {
-  // Cycle 0 holds 1 2, cycle 1 holds 3 4; rev must not replay cycle 0.
-  let p = @pattern.sequence([
-      @pattern.Pat::pure(1),
-      @pattern.Pat::pure(2),
-      @pattern.Pat::pure(3),
-      @pattern.Pat::pure(4),
-    ])
-    .slow(scale(2, 1))
-    .rev()
-  let events = p.query(span(0, 1, 2, 1))
-  events.sort_by((a, b) => a.part.begin.compare(b.part.begin))
-  @debug.assert_eq(
-    events.map(e => (e.value, e.part.begin.num, e.part.begin.den)),
-    [(2, 0, 1), (1, 1, 2), (4, 1, 1), (3, 3, 2)],
+  @cqc.check(
+    (c : MultiCycleRevCase) => {
+      let cycles = c.cycles.0
+      let per_cycle = c.per_cycle.0
+      let total = cycles * per_cycle
+      let pats = Array::makei(total, i => @pattern.Pat::pure(i + 1))
+      let base = @pattern.sequence(pats).slow(scale(cycles.to_int64(), 1L))
+      let rev_events = base.rev().query(span(0, 1, cycles, 1))
+      rev_events.sort_by((a, b) => a.part.begin.compare(b.part.begin))
+      let expected : Array[Int32] = []
+      for cyc in 0..<cycles {
+        for j in 0..<per_cycle {
+          expected.push(cyc * per_cycle + (per_cycle - j))
+        }
+      }
+      @debug.assert_eq(rev_events.map(e => e.value), expected)
+      let roundtrip = base.rev().rev().query(span(0, 1, cycles, 1))
+      roundtrip.sort_by((a, b) => a.part.begin.compare(b.part.begin))
+      @debug.assert_eq(
+        roundtrip.map(e => e.value),
+        Array::makei(total, i => i + 1),
+      )
+      true
+    },
+    observe=c => [@cqc.classify(c.cycles.0 >= 4, "4+ cycles")],
+    count=40,
   )
 }
 
 ///|
 test "rev and sequences repeat after a whole number of cycles" {
-  // A 3/2-cycle pattern under rev or in a slot repeats only after 3 cycles.
-  let p = @pattern.Pat::pure(1).slow(scale(3, 2))
-  @debug.assert_eq(
-    [
-      p.rev().entry_period().map(p => p.cycles()),
-      @pattern.sequence([p, @pattern.Pat::pure(2)])
-      .entry_period()
-      .map(p => p.cycles()),
-      @pattern.sequence_weighted(weighted([(p, 2)]))
-      .entry_period()
-      .map(p => p.cycles()),
-      p.fast(scale(3, 1)).entry_period().map(p => p.cycles()),
-    ],
-    [Some(r(3, 1)), Some(r(3, 1)), Some(r(3, 1)), Some(r(1, 2))],
-  )
-  // A stack repeats with its members, which need not fill whole cycles.
-  @debug.assert_eq(
-    @pattern.stack([p, @pattern.Pat::pure(2).slow(scale(3, 4))])
-    .entry_period()
-    .map(p => p.cycles()),
-    Some(r(3, 2)),
+  @feat.small_check_error(
+    (sc : SmallScale) => {
+      let p = @pattern.Pat::pure(1).slow(
+        scale(sc.num.to_int64(), sc.den.to_int64()),
+      )
+      let period = r(sc.num, sc.den)
+      // rev and sequence lift fractional periods to whole cycles (lcm(period, 1)).
+      let expected_whole = period.lcm(r(1, 1))
+      @debug.assert_eq(
+        p.rev().entry_period().map(x => x.cycles()),
+        expected_whole,
+      )
+      @debug.assert_eq(
+        @pattern.sequence([p, @pattern.Pat::pure(2)])
+        .entry_period()
+        .map(x => x.cycles()),
+        expected_whole,
+      )
+      @debug.assert_eq(
+        @pattern.sequence_weighted(weighted([(p, 2)]))
+        .entry_period()
+        .map(x => x.cycles()),
+        expected_whole,
+      )
+      // Stack repeats with lcm of its members without forcing whole cycles.
+      let half_p = @pattern.Pat::pure(2).slow(
+        scale(sc.num.to_int64(), (sc.den * 2).to_int64()),
+      )
+      @debug.assert_eq(
+        @pattern.stack([p, half_p]).entry_period().map(x => x.cycles()),
+        Some(period),
+      )
+    },
+    max_size=35,
   )
 }
 

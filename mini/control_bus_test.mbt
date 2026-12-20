@@ -115,45 +115,65 @@ test "a key set twice falls back to the inner value where the outer one rests" {
 }
 
 ///|
+#derive(Debug)
+priv struct DyadicGain(Double)
+
+///|
+impl @feat.Enumerable for DyadicGain with fn enumerate() {
+  @feat.finite(
+    @list.List([DyadicGain(0.125), DyadicGain(0.25), DyadicGain(0.5)]),
+  )
+}
+
+///|
 test "nested gain multiplies and falls back to the inner value where the outer one rests" {
   let times = [bus_r(1L, 4L), bus_r(3L, 4L)]
-  @debug.assert_eq(
-    bus_first_onset(
-      "note(\"60\").gain(0.5).gain(0.25)",
-      Gain,
-      bus_r(1L, 8L),
-      times,
-    ),
-    (Some(0.125), [0.125, 0.125]),
-  )
-  // A third level multiplies with the product of the inner two.
-  @debug.assert_eq(
-    bus_first_onset(
-      "note(\"60\").gain(0.5).gain(0.5).gain(0.5)",
-      Gain,
-      bus_r(1L, 8L),
-      times,
-    ),
-    (Some(0.125), [0.125, 0.125]),
-  )
-  // The outer "0.5 ~" rests over [1/2, 1), where saw reads t alone.
-  @debug.assert_eq(
-    bus_first_onset(
-      "note(\"60\").gain(saw).gain(\"0.5 ~\")",
-      Gain,
-      bus_r(1L, 8L),
-      times,
-    ),
-    (Some(0.0), [0.125, 0.75]),
-  )
-  @debug.assert_eq(
-    bus_first_onset(
-      "note(\"60\").gain(saw).gain(\"~ 0.5\")",
-      Gain,
-      bus_r(1L, 8L),
-      times,
-    ),
-    (Some(0.0), [0.25, 0.375]),
+  @feat.small_check_error(
+    (input : ((DyadicGain, DyadicGain), (DyadicGain, Bool))) => {
+      let ((g1, g2), (g3, rest_second)) = input
+      let p2 = g1.0 * g2.0
+      @debug.assert_eq(
+        bus_first_onset(
+          "note(\"60\").gain(\{g1.0}).gain(\{g2.0})",
+          Gain,
+          bus_r(1L, 8L),
+          times,
+        ),
+        (Some(p2), [p2, p2]),
+      )
+      let p3 = p2 * g3.0
+      @debug.assert_eq(
+        bus_first_onset(
+          "note(\"60\").gain(\{g1.0}).gain(\{g2.0}).gain(\{g3.0})",
+          Gain,
+          bus_r(1L, 8L),
+          times,
+        ),
+        (Some(p3), [p3, p3]),
+      )
+      if rest_second {
+        @debug.assert_eq(
+          bus_first_onset(
+            "note(\"60\").gain(saw).gain(\"\{g1.0} ~\")",
+            Gain,
+            bus_r(1L, 8L),
+            times,
+          ),
+          (Some(0.0), [0.25 * g1.0, 0.75]),
+        )
+      } else {
+        @debug.assert_eq(
+          bus_first_onset(
+            "note(\"60\").gain(saw).gain(\"~ \{g1.0}\")",
+            Gain,
+            bus_r(1L, 8L),
+            times,
+          ),
+          (Some(0.0), [0.25, 0.75 * g1.0]),
+        )
+      }
+    },
+    max_size=54,
   )
 }
 
@@ -450,9 +470,18 @@ test "step argument spelling does not change identity or degrade drops" {
     (doc.root().value(), kept)
   }
 
-  let (root, kept) = shape("0.3 0.8")
-  @debug.assert_eq(shape("0.3   0.8"), (root, kept))
-  @debug.assert_eq(shape("[0.3 0.8]").1, kept)
+  @cqc.check(
+    (c : StepSpellingCase) => {
+      let a = c.a_tenths.0.to_double() / 10.0
+      let b = c.b_tenths.0.to_double() / 10.0
+      let spaces = " ".repeat(c.spaces.0)
+      let (root, kept) = shape("\{a} \{b}")
+      @debug.assert_eq(shape("\{a}\{spaces}\{b}"), (root, kept))
+      @debug.assert_eq(shape("[\{a} \{b}]").1, kept)
+      true
+    },
+    count=30,
+  )
 }
 
 ///|
@@ -495,35 +524,40 @@ fn[A : @pattern.WithControls] bus_gain_reads(
 
 ///|
 test "a gain in the note's own controls multiplies the merged gain" {
-  let note = @pattern.PatternDoc::pure(
-    id=bus_id("unbound-note"),
-    value=@pattern.ControlMap::single(Note, 60.0).set(Gain, 0.5),
-  )
-  // Where the outer "0.25 ~" rests, the note's own 0.5 applies alone.
-  @debug.assert_eq(
-    bus_gain_reads(
-      @pattern.PatternDoc::merge_control(
-        id=bus_id("unbound"),
-        left=note,
-        right=bus_gain_or_rest("unbound-g", [0.25, 0.0]),
-      ),
-    ),
-    (Some(0.125), [0.125, 0.5]),
-  )
-  // A further merge multiplies with that product.
-  @debug.assert_eq(
-    bus_gain_reads(
-      @pattern.PatternDoc::merge_control(
-        id=bus_id("unbound-outer"),
-        left=@pattern.PatternDoc::merge_control(
-          id=bus_id("unbound-inner"),
-          left=note,
-          right=bus_gain_or_rest("unbound-g1", [0.5]),
+  @feat.small_check_error(
+    (input : (DyadicGain, (DyadicGain, DyadicGain))) => {
+      let (base, (g1, g2)) = input
+      let note = @pattern.PatternDoc::pure(
+        id=bus_id("unbound-note"),
+        value=@pattern.ControlMap::single(Note, 60.0).set(Gain, base.0),
+      )
+      @debug.assert_eq(
+        bus_gain_reads(
+          @pattern.PatternDoc::merge_control(
+            id=bus_id("unbound"),
+            left=note,
+            right=bus_gain_or_rest("unbound-g", [g1.0, 0.0]),
+          ),
         ),
-        right=bus_gain_or_rest("unbound-g2", [0.5]),
-      ),
-    ),
-    (Some(0.125), [0.125, 0.125]),
+        (Some(base.0 * g1.0), [base.0 * g1.0, base.0]),
+      )
+      let prod = base.0 * g1.0 * g2.0
+      @debug.assert_eq(
+        bus_gain_reads(
+          @pattern.PatternDoc::merge_control(
+            id=bus_id("unbound-outer"),
+            left=@pattern.PatternDoc::merge_control(
+              id=bus_id("unbound-inner"),
+              left=note,
+              right=bus_gain_or_rest("unbound-g1", [g1.0]),
+            ),
+            right=bus_gain_or_rest("unbound-g2", [g2.0]),
+          ),
+        ),
+        (Some(prod), [prod, prod]),
+      )
+    },
+    max_size=27,
   )
 }
 
@@ -561,23 +595,34 @@ test "an overriding key falls back to the note's own value where the outer one r
 
 ///|
 test "a provider that merges gain into gain multiplies them" {
-  let provider = (outer : Array[Double]) => {
-    @pattern.PatternDoc::merge_control(
-      id=bus_id("gp"),
-      left=@pattern.PatternDoc::pure(
-        id=bus_id("gp-inner"),
-        value=@pattern.ControlMap::single(Gain, 0.5),
-      ),
-      right=bus_gain_or_rest("gp-outer", outer),
-    )
-  }
-  @debug.assert_eq(
-    bus_gain_reads(bus_with("note(\"60\")", "gp-a", provider([0.25]))),
-    (Some(0.125), [0.125, 0.125]),
-  )
-  @debug.assert_eq(
-    bus_gain_reads(bus_with("note(\"60\")", "gp-b", provider([0.25, 0.0]))),
-    (Some(0.125), [0.125, 0.5]),
+  @feat.small_check_error(
+    (input : (DyadicGain, DyadicGain)) => {
+      let (inner, outer_val) = input
+      let provider = (outer : Array[Double]) => {
+        @pattern.PatternDoc::merge_control(
+          id=bus_id("gp"),
+          left=@pattern.PatternDoc::pure(
+            id=bus_id("gp-inner"),
+            value=@pattern.ControlMap::single(Gain, inner.0),
+          ),
+          right=bus_gain_or_rest("gp-outer", outer),
+        )
+      }
+      let prod = inner.0 * outer_val.0
+      @debug.assert_eq(
+        bus_gain_reads(
+          bus_with("note(\"60\")", "gp-a", provider([outer_val.0])),
+        ),
+        (Some(prod), [prod, prod]),
+      )
+      @debug.assert_eq(
+        bus_gain_reads(
+          bus_with("note(\"60\")", "gp-b", provider([outer_val.0, 0.0])),
+        ),
+        (Some(prod), [prod, inner.0]),
+      )
+    },
+    max_size=9,
   )
 }
 
@@ -618,4 +663,40 @@ test "delay rejects out-of-range values in control patterns and signals" {
       _ => abort("expected invalid delay pattern/signal to fail")
     }
   }
+}
+
+///|
+#derive(Debug)
+priv struct StepTenths(Int32)
+
+///|
+impl @cqc.Arbitrary for StepTenths with fn arbitrary(size, rs) {
+  @cqc.int_range(1, 9, inclusive=true).map(n => StepTenths(n)).run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for StepTenths with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 1).map(d => StepTenths(1 + d))
+}
+
+///|
+#derive(Debug)
+priv struct ExtraSpaces(Int32)
+
+///|
+impl @cqc.Arbitrary for ExtraSpaces with fn arbitrary(size, rs) {
+  @cqc.int_range(2, 6, inclusive=true).map(n => ExtraSpaces(n)).run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for ExtraSpaces with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 2).map(d => ExtraSpaces(2 + d))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct StepSpellingCase {
+  a_tenths : StepTenths
+  b_tenths : StepTenths
+  spaces : ExtraSpaces
 }

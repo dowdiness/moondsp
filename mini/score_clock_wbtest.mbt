@@ -170,51 +170,59 @@ test "a short chain can exceed row work without exceeding calls or live storage"
 /// first lost onset (10249) and ten more, through the scheduler's cursor.
 test "a fractional tempo and maximal denominator preserve late onsets" {
   let input = PlaybackInput::text("bpm(120.001); note(\"0\").fast(0.9999997)")
-  let clock = @transport.Clock::at_start(
+  let frames = @transport.BlockFrames(128)
+  let base_clock = @transport.Clock::at_start(
     @transport.Tempo(120.001),
     @transport.SampleRate(48000.0),
   )
-  let frames = @transport.BlockFrames(128)
-  let width = clock.block_span(frames, tempo=@transport.Tempo(1000.0))
+  let width = base_clock.block_span(frames, tempo=@transport.Tempo(1000.0))
   let score = finish_score(
     input,
     window=@pattern.QueryWindow::from_span(width).unwrap(),
   )
-  let run = @fixture.performance(clock, frames)
-  @fixture.restart(run, score.program)
-  let q = @read.rows(run)
-  let span = @read.span()
-  clock.start()
-  assert_true(clock.advance(7685900U * 128U) is Completed)
-  // One child cycle is exactly 10^7 / 9999997 outer cycles. Split
-  // the tick quotient before multiplying by k so the oracle fits Int64.
   fn onset_tick(k : Int64) -> Int64 {
     let n = 10000000L * 48000L * 240000L
     let d = 9999997L
     k * (n / d) + (k * (n % d) + d - 1L) / d
   }
-  assert_eq((onset_tick(10249L) + 120000L) / 120001L, 983896097L)
-  let mut next = 10248L
-  while clock.tick() <= onset_tick(10259L) {
-    assert_true(@read.begin_window(run) is Completed)
-    while @read.next_entry(run) {
-      for i in 0..<@read.row_count(q) {
-        if @read.is_onset(q, i) {
-          assert_true(@read.project_span(q, i, span) is Completed)
-          let tick = @read.start_tick(span)
-          assert_true(
-            tick >= clock.tick() &&
-            tick < clock.tick() + clock.block_ticks(frames),
-          )
-          assert_eq(tick, onset_tick(next))
-          assert_eq(@read.finish_tick(span), onset_tick(next + 1L))
-          next += 1L
+  @cqc.check(
+    (onset : LateOnsetIndex) => {
+      let target_k = onset.0
+      let clock = @transport.Clock::at_start(
+        @transport.Tempo(120.001),
+        @transport.SampleRate(48000.0),
+      )
+      let run = @fixture.performance(clock, frames)
+      @fixture.restart(run, score.program)
+      let q = @read.rows(run)
+      let span = @read.span()
+      clock.start()
+      // Jump to just before onset `target_k`.
+      let target_sample = (onset_tick(target_k) + 120000L) / 120001L
+      let start_block = (target_sample / 128L - 2L).to_uint()
+      assert_true(clock.advance(start_block * 128U) is Completed)
+      let mut found = false
+      for _ in 0..<8 {
+        assert_true(@read.begin_window(run) is Completed)
+        while @read.next_entry(run) {
+          for i in 0..<@read.row_count(q) {
+            if @read.is_onset(q, i) {
+              assert_true(@read.project_span(q, i, span) is Completed)
+              let tick = @read.start_tick(span)
+              if tick == onset_tick(target_k) {
+                assert_eq(@read.finish_tick(span), onset_tick(target_k + 1L))
+                found = true
+              }
+            }
+          }
         }
+        assert_true(clock.advance(128U) is Completed)
       }
-    }
-    assert_true(clock.advance(128U) is Completed)
-  }
-  assert_eq(next, 10260L)
+      assert_true(found)
+      true
+    },
+    count=25,
+  )
 }
 
 ///|
@@ -228,21 +236,32 @@ test "every inside a fractional rate uses the exact child cycle at a late cut" {
   let q = @build.query_buffer()
   let bus = @build.bus_reader()
   let grid = score.ticks
-  let tick = 100000000L * grid
-  let lo = @time.Rational(tick - 1L, grid)
-  let cut = @time.Rational(100000000L, 1L)
-  let hi = @time.Rational(tick + 1L, grid)
-  query_window(q, score, 0, 0, lo, hi)
-  assert_eq(@read.row_count(q), 2)
-  assert_eq(@read.control(q, 0, bus, Gain).get(), Some(1.0))
-  assert_eq(@read.control(q, 1, bus, Gain).get(), Some(0.25))
-  query_window(q, score, 0, 0, lo, cut)
-  assert_eq(@read.row_count(q), 1)
-  assert_false(@read.is_onset(q, 0))
-  query_window(q, score, 0, 0, cut, hi)
-  assert_eq(@read.row_count(q), 1)
-  assert_true(@read.is_onset(q, 0))
-  assert_eq(@read.control(q, 0, bus, Gain).get(), Some(0.25))
+  @feat.small_check_error(
+    (mult : LateCycleMultiple) => {
+      // Multiples of 10^7 map exact outer cycles 10^7 * m to child cycles 9999997 * m.
+      let m = mult.0
+      let outer_cycle = m * 10000000L
+      let child_cycle = m * 9999997L
+      let expected_right = if child_cycle % 7L == 0L { 0.25 } else { 1.0 }
+      let expected_left = if (child_cycle - 1L) % 7L == 0L { 0.25 } else { 1.0 }
+      let tick = outer_cycle * grid
+      let lo = @time.Rational(tick - 1L, grid)
+      let cut = @time.Rational(outer_cycle, 1L)
+      let hi = @time.Rational(tick + 1L, grid)
+      query_window(q, score, 0, 0, lo, hi)
+      assert_eq(@read.row_count(q), 2)
+      assert_eq(@read.control(q, 0, bus, Gain).get(), Some(expected_left))
+      assert_eq(@read.control(q, 1, bus, Gain).get(), Some(expected_right))
+      query_window(q, score, 0, 0, lo, cut)
+      assert_eq(@read.row_count(q), 1)
+      assert_false(@read.is_onset(q, 0))
+      query_window(q, score, 0, 0, cut, hi)
+      assert_eq(@read.row_count(q), 1)
+      assert_true(@read.is_onset(q, 0))
+      assert_eq(@read.control(q, 0, bus, Gain).get(), Some(expected_right))
+    },
+    max_size=10,
+  )
 }
 
 ///|
@@ -266,16 +285,44 @@ test "late rate changes preserve deterministic drops across split windows" {
     )
     @read.row_count(q)
   }
-  let mut kept = 0
-  for i in 1..<=10 {
-    let outer = i.to_int64() * 10000000L * grid
-    let inner = i.to_int64() * 9999997L * grid
-    let left = count(plain, inner - 1L, inner)
-    let right = count(plain, inner, inner + 1L)
-    assert_eq(count(scaled, outer - 1L, outer), left)
-    assert_eq(count(scaled, outer, outer + 1L), right)
-    assert_eq(count(scaled, outer - 1L, outer + 1L), left + right)
-    kept += left + right
-  }
-  assert_true(kept > 0 && kept < 20)
+  @feat.small_check_error(
+    (mult : LateCycleMultiple) => {
+      let i = mult.0
+      let outer = i * 10000000L * grid
+      let inner = i * 9999997L * grid
+      let left = count(plain, inner - 1L, inner)
+      let right = count(plain, inner, inner + 1L)
+      assert_eq(count(scaled, outer - 1L, outer), left)
+      assert_eq(count(scaled, outer, outer + 1L), right)
+      assert_eq(count(scaled, outer - 1L, outer + 1L), left + right)
+    },
+    max_size=10,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct LateOnsetIndex(Int64)
+
+///|
+impl @cqc.Arbitrary for LateOnsetIndex with fn arbitrary(size, rs) {
+  @cqc.int_range(0, 49, inclusive=true)
+  .map(k => LateOnsetIndex(10249L + k.to_int64()))
+  .run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for LateOnsetIndex with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 10249L).map(d => LateOnsetIndex(10249L + d))
+}
+
+///|
+#derive(Debug)
+priv struct LateCycleMultiple(Int64)
+
+///|
+impl @feat.Enumerable for LateCycleMultiple with fn enumerate() {
+  @feat.finite(
+    @list.List([ for i in 1..<=10 => LateCycleMultiple(i.to_int64()) ]),
+  )
 }

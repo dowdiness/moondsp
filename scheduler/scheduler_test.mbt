@@ -751,144 +751,238 @@ test "render_block: gate-off is sent within the block containing the endpoint" {
 }
 
 ///|
-test "render_block: gate ratio ends a note before its next onset" {
-  let (_, sched, output) = make_test_sched()
-  let pat = @pattern.PatternDoc::merge_control(
-    id=pid("played"),
-    left=note_doc(pid("played:note"), 60.0),
-    right=@pattern.PatternDoc::pure(
-      id=pid("played:gate"),
-      value=@pattern.ControlMap::single(GateRatio, 0.125),
-    ),
-  )
-  sched.play(pat.lower())
-  assert_true(sched.render(output=output.mut_view()) is Completed)
-  sched.queue(silence_snapshot("played"))
-  for _ in 0..<92 {
-    assert_true(sched.render(output=output.mut_view()) is Completed)
-  }
-  @debug.assert_eq(sched.sample_counter(), 11904L)
-  @debug.assert_eq(sched.active_note_count(), 1)
-  assert_true(sched.render(output=output.mut_view()) is Completed)
-  @debug.assert_eq(sched.sample_counter(), 12032L)
-  @debug.assert_eq(sched.active_note_count(), 0)
+#derive(Debug)
+priv enum GateRenderScenario {
+  OpenUnit(Double, Double)
+  ZeroSkip(Double, Bool)
+  ZeroWithHold(Double, Double)
+  OutOfRange(Double, Double)
 }
 
 ///|
-test "render_block: gate ratio 0 skips note without triggering a voice" {
-  let (pool, sched, output) = make_test_sched()
-  let pat = @pattern.PatternDoc::merge_control(
-    id=pid("played"),
-    left=note_doc(pid("played:note"), 60.0),
-    right=@pattern.PatternDoc::pure(
-      id=pid("played:gate"),
-      value=@pattern.ControlMap::single(GateRatio, 0.0),
-    ),
+impl @cqc.Arbitrary for GateRenderScenario with fn arbitrary(size, rs) {
+  let gen_pitch = @cqc.int_range(36, 95, inclusive=true).map(p => p.to_double())
+  let gen_open = @cqc.frequency([
+    (1, @cqc.int_range(1, 7, inclusive=true).map(k => k.to_double() / 16.0)),
+    (1, @cqc.int_range(5, 94, inclusive=true).map(p => p.to_double() / 100.0)),
+  ]).zip_with(gen_pitch, (r, p) => GateRenderScenario::OpenUnit(r, p))
+  let gen_zero = gen_pitch.zip_with(@cqc.spawn(), (p, neg) => {
+    GateRenderScenario::ZeroSkip(p, neg)
+  })
+  let gen_hold = gen_pitch.zip_with(
+    @cqc.int_range(1, 50, inclusive=true).map(cs => cs.to_double() / 100.0),
+    (p, h) => GateRenderScenario::ZeroWithHold(p, h),
   )
-  sched.play(pat.lower())
-  assert_true(sched.render(output=output.mut_view()) is Completed)
-  @debug.assert_eq(sched.active_note_count(), 0)
-  @debug.assert_eq(pool.active_voice_count(), 0)
+  let gen_bad = @cqc.frequency([
+    (
+      2,
+      @cqc.int_range(1, 499, inclusive=true).map(k => -(k.to_double() / 100.0)),
+    ),
+    (
+      2,
+      @cqc.int_range(1, 499, inclusive=true).map(k => {
+        1.0 + k.to_double() / 100.0
+      }),
+    ),
+    (1, @cqc.pure(1.0 / 0.0)),
+    (1, @cqc.pure(-1.0 / 0.0)),
+  ]).zip_with(gen_pitch, (bad, p) => GateRenderScenario::OutOfRange(bad, p))
+  @cqc.frequency([(2, gen_open), (2, gen_zero), (2, gen_hold), (3, gen_bad)]).run(
+    size, rs,
+  )
 }
 
 ///|
-test "render_block: decimal gate ratio 0.88 scales end_sample without altering rational TimeSpan" {
-  let (_, sched, output) = make_test_sched()
-  let pat = @pattern.PatternDoc::merge_control(
-    id=pid("played"),
-    left=note_doc(pid("played:note"), 60.0),
-    right=@pattern.PatternDoc::pure(
-      id=pid("played:gate"),
-      value=@pattern.ControlMap::single(GateRatio, 0.88),
-    ),
-  )
-  // 1 cycle at 60 BPM / 48 kHz = 96000 samples; 0.88 * 96000 = 84480 = 660 * 128.
-  sched.play(pat.lower())
-  assert_true(sched.render(output=output.mut_view()) is Completed)
-  sched.queue(silence_snapshot("played"))
-  for _ in 0..<658 {
-    assert_true(sched.render(output=output.mut_view()) is Completed)
-  }
-  @debug.assert_eq(sched.sample_counter(), 84352L)
-  @debug.assert_eq(sched.active_note_count(), 1)
-  assert_true(sched.render(output=output.mut_view()) is Completed)
-  @debug.assert_eq(sched.sample_counter(), 84480L)
-  @debug.assert_eq(sched.active_note_count(), 0)
-}
-
-///|
-test "render_block: out-of-range gate ratio rejects note without triggering a voice" {
-  for bad_ratio in [-0.1, 1.5, 1.0 / 0.0, -1.0 / 0.0] {
-    let (pool, sched, output) = make_test_sched()
-    let pat = @pattern.PatternDoc::merge_control(
-      id=pid("played"),
-      left=note_doc(pid("played:note"), 60.0),
-      right=@pattern.PatternDoc::pure(
-        id=pid("played:gate"),
-        value=@pattern.ControlMap::single(GateRatio, bad_ratio),
-      ),
-    )
-    sched.play(pat.lower())
-    assert_true(sched.render(output=output.mut_view()) is Completed)
-    @debug.assert_eq(sched.rejected_note_count(), 1)
-    @debug.assert_eq(sched.active_note_count(), 0)
-    @debug.assert_eq(pool.active_voice_count(), 0)
+impl @cqc.Shrink for GateRenderScenario with fn shrink(self) {
+  match self {
+    OpenUnit(r, p) =>
+      @cqc.Shrink::shrink(p - 36.0)
+      .filter(d => d >= 0.0)
+      .map(d => OpenUnit(r, 36.0 + d))
+    ZeroSkip(p, neg) =>
+      @cqc.Shrink::shrink(p - 36.0)
+      .filter(d => d >= 0.0)
+      .map(d => ZeroSkip(36.0 + d, neg))
+    ZeroWithHold(p, h) =>
+      @cqc.Shrink::shrink(p - 36.0)
+      .filter(d => d >= 0.0)
+      .map(d => ZeroWithHold(36.0 + d, h))
+    OutOfRange(bad, p) =>
+      @cqc.Shrink::shrink(p - 36.0)
+      .filter(d => d >= 0.0)
+      .map(d => OutOfRange(bad, 36.0 + d))
   }
 }
 
 ///|
-test "render_block: gate ratio 0 with explicit hold plays without skipping" {
-  let (pool, sched, output) = make_test_sched()
-  let pat = @pattern.PatternDoc::merge_control(
-    id=pid("played"),
-    left=@pattern.PatternDoc::merge_control(
-      id=pid("played:with_gate"),
-      left=note_doc(pid("played:note"), 60.0),
-      right=@pattern.PatternDoc::pure(
-        id=pid("played:gate"),
-        value=@pattern.ControlMap::single(GateRatio, 0.0),
-      ),
-    ),
-    right=@pattern.PatternDoc::pure(
-      id=pid("played:hold"),
-      value=@pattern.ControlMap::single(Hold, 0.05),
-    ),
+test "render_block: gate ratio policy governs voice trigger, rejection, and release" {
+  @cqc.check(
+    (scenario : GateRenderScenario) => {
+      let (pool, sched, output) = make_test_sched()
+      match scenario {
+        OpenUnit(ratio, pitch) => {
+          let pat = @pattern.PatternDoc::merge_control(
+            id=pid("played"),
+            left=note_doc(pid("played:note"), pitch),
+            right=@pattern.PatternDoc::pure(
+              id=pid("played:gate"),
+              value=@pattern.ControlMap::single(GateRatio, ratio),
+            ),
+          )
+          sched.play(pat.lower())
+          assert_true(sched.render(output=output.mut_view()) is Completed)
+          sched.queue(silence_snapshot("played"))
+          let expected_end = (96000.0 * ratio).to_int64()
+          let release_block = ((expected_end + 127L) / 128L).to_int()
+          for _ in 1..<(release_block - 1) {
+            assert_true(sched.render(output=output.mut_view()) is Completed)
+          }
+          @debug.assert_eq(
+            sched.sample_counter(),
+            (release_block - 1).to_int64() * 128L,
+          )
+          @debug.assert_eq(sched.active_note_count(), 1)
+          assert_true(sched.render(output=output.mut_view()) is Completed)
+          @debug.assert_eq(
+            sched.sample_counter(),
+            release_block.to_int64() * 128L,
+          )
+          @debug.assert_eq(sched.active_note_count(), 0)
+        }
+        ZeroSkip(pitch, neg_zero) => {
+          let zero = if neg_zero { -0.0 } else { 0.0 }
+          let pat = @pattern.PatternDoc::merge_control(
+            id=pid("played"),
+            left=note_doc(pid("played:note"), pitch),
+            right=@pattern.PatternDoc::pure(
+              id=pid("played:gate"),
+              value=@pattern.ControlMap::single(GateRatio, zero),
+            ),
+          )
+          sched.play(pat.lower())
+          assert_true(sched.render(output=output.mut_view()) is Completed)
+          @debug.assert_eq(sched.active_note_count(), 0)
+          @debug.assert_eq(pool.active_voice_count(), 0)
+        }
+        ZeroWithHold(pitch, hold_s) => {
+          let pat = @pattern.PatternDoc::merge_control(
+            id=pid("played"),
+            left=@pattern.PatternDoc::merge_control(
+              id=pid("played:with_gate"),
+              left=note_doc(pid("played:note"), pitch),
+              right=@pattern.PatternDoc::pure(
+                id=pid("played:gate"),
+                value=@pattern.ControlMap::single(GateRatio, 0.0),
+              ),
+            ),
+            right=@pattern.PatternDoc::pure(
+              id=pid("played:hold"),
+              value=@pattern.ControlMap::single(Hold, hold_s),
+            ),
+          )
+          sched.play(pat.lower())
+          assert_true(sched.render(output=output.mut_view()) is Completed)
+          @debug.assert_eq(sched.rejected_note_count(), 0)
+          @debug.assert_eq(sched.active_note_count(), 1)
+          @debug.assert_eq(pool.active_voice_count(), 1)
+        }
+        OutOfRange(bad_ratio, pitch) => {
+          let pat = @pattern.PatternDoc::merge_control(
+            id=pid("played"),
+            left=note_doc(pid("played:note"), pitch),
+            right=@pattern.PatternDoc::pure(
+              id=pid("played:gate"),
+              value=@pattern.ControlMap::single(GateRatio, bad_ratio),
+            ),
+          )
+          sched.play(pat.lower())
+          assert_true(sched.render(output=output.mut_view()) is Completed)
+          @debug.assert_eq(sched.rejected_note_count(), 1)
+          @debug.assert_eq(sched.active_note_count(), 0)
+          @debug.assert_eq(pool.active_voice_count(), 0)
+        }
+      }
+      true
+    },
+    observe=scenario => {
+      [
+        @cqc.classify(scenario is OpenUnit(_, _), "open-unit release"),
+        @cqc.classify(scenario is ZeroSkip(_, _), "zero skip"),
+        @cqc.classify(scenario is ZeroWithHold(_, _), "zero + hold override"),
+        @cqc.classify(scenario is OutOfRange(_, _), "out-of-range reject"),
+      ]
+    },
+    count=32,
   )
-  sched.play(pat.lower())
-  assert_true(sched.render(output=output.mut_view()) is Completed)
-  @debug.assert_eq(sched.rejected_note_count(), 0)
-  @debug.assert_eq(sched.active_note_count(), 1)
-  @debug.assert_eq(pool.active_voice_count(), 1)
+}
+
+///|
+#derive(Debug)
+priv struct TempoRetimingCase {
+  new_bpm : Double
+  sample_at_0 : Int64
+  spc : Int64
+  ratio : Double
+}
+
+///|
+impl @feat.Enumerable for TempoRetimingCase with fn enumerate() {
+  let cases : Array[TempoRetimingCase] = []
+  for
+    triple in [
+      (240.0, 64L, 48000L),
+      (480.0, 96L, 24000L),
+      (960.0, 112L, 12000L),
+    ] {
+    let (new_bpm, sample_at_0, spc) = triple
+    for num in 1..<8 {
+      cases.push(TempoRetimingCase::{
+        new_bpm,
+        sample_at_0,
+        spc,
+        ratio: num.to_double() / 8.0,
+      })
+    }
+  }
+  @feat.finite(@list.List(cases))
 }
 
 ///|
 test "render_block: scaled gate ratio retimes proportionally on tempo change" {
-  let (_, sched, output) = make_test_sched()
-  let pat = @pattern.PatternDoc::merge_control(
-    id=pid("played"),
-    left=note_doc(pid("played:note"), 60.0),
-    right=@pattern.PatternDoc::pure(
-      id=pid("played:gate"),
-      value=@pattern.ControlMap::single(GateRatio, 0.5),
-    ),
+  @feat.small_check_error(
+    (c : TempoRetimingCase) => {
+      let (_, sched, output) = make_test_sched()
+      let pat = @pattern.PatternDoc::merge_control(
+        id=pid("played"),
+        left=note_doc(pid("played:note"), 60.0),
+        right=@pattern.PatternDoc::pure(
+          id=pid("played:gate"),
+          value=@pattern.ControlMap::single(GateRatio, c.ratio),
+        ),
+      )
+      sched.play(pat.lower())
+      assert_true(sched.render(output=output.mut_view()) is Completed)
+      sched.queue(silence_snapshot("played"))
+      @debug.assert_eq(sched.sample_counter(), 128L)
+      @debug.assert_eq(sched.active_note_count(), 1)
+      sched.set_tempo(@transport.Tempo(c.new_bpm))
+      let expected_end = c.sample_at_0 +
+        (c.spc.to_double() * c.ratio).to_int64()
+      let release_block = ((expected_end + 127L) / 128L).to_int()
+      for _ in 1..<(release_block - 1) {
+        assert_true(sched.render(output=output.mut_view()) is Completed)
+      }
+      @debug.assert_eq(
+        sched.sample_counter(),
+        (release_block - 1).to_int64() * 128L,
+      )
+      @debug.assert_eq(sched.active_note_count(), 1)
+      assert_true(sched.render(output=output.mut_view()) is Completed)
+      @debug.assert_eq(sched.sample_counter(), release_block.to_int64() * 128L)
+      @debug.assert_eq(sched.active_note_count(), 0)
+    },
+    max_size=21,
   )
-  // At 120 BPM / 48 kHz, 1 cycle = 96000 samples (gate 0.5 -> 48000 samples).
-  sched.play(pat.lower())
-  assert_true(sched.render(output=output.mut_view()) is Completed)
-  sched.queue(silence_snapshot("played"))
-  @debug.assert_eq(sched.sample_counter(), 128L)
-  @debug.assert_eq(sched.active_note_count(), 1)
-  // Double tempo to 240 BPM after 128 samples:
-  // at 240 BPM, sample_at(0) = 64 and sample_at(1) = 48064 -> scaled end = 24064 = 188 * 128.
-  sched.set_tempo(@transport.Tempo(240.0))
-  for _ in 0..<186 {
-    assert_true(sched.render(output=output.mut_view()) is Completed)
-  }
-  @debug.assert_eq(sched.sample_counter(), 23936L)
-  @debug.assert_eq(sched.active_note_count(), 1)
-  assert_true(sched.render(output=output.mut_view()) is Completed)
-  @debug.assert_eq(sched.sample_counter(), 24064L)
-  @debug.assert_eq(sched.active_note_count(), 0)
 }
 
 ///|

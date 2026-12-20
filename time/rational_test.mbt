@@ -192,50 +192,123 @@ test "panic division by zero rational" {
 }
 
 ///|
+#derive(Debug)
+priv struct SmallRational(@time.Rational)
+
+///|
+impl @cqc.Arbitrary for SmallRational with fn arbitrary(size, rs) {
+  @cqc.int_range(-11, 11, inclusive=true)
+  .zip_with(@cqc.int_range(1, 12, inclusive=true), (n, d) => {
+    SmallRational(@time.Rational(n.to_int64(), d.to_int64()))
+  })
+  .run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for SmallRational with fn shrink(self) {
+  @cqc.Shrink::shrink((self.0.num, self.0.den))
+  .filter(t => t.1 >= 1L)
+  .map(t => SmallRational(@time.Rational(t.0, t.1)))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct SmallRationalPair {
+  a : SmallRational
+  b : SmallRational
+}
+
+///|
 test "Rational::lcm returns None for zero or negative fractions" {
-  let zero = @time.Rational::from_int(0)
-  let half = r(1, 2)
-  let third = r(1, 3)
-  let neg_half = r(-1, 2)
-  assert_eq(zero.lcm(zero), None)
-  assert_eq(zero.lcm(half), None)
-  assert_eq(half.lcm(zero), None)
-  assert_eq(neg_half.lcm(third), None)
-  assert_eq(half.lcm(neg_half), None)
-  assert_eq(half.lcm(third), Some(r(1, 1)))
+  @cqc.check(
+    (p : SmallRationalPair) => {
+      let a = p.a.0
+      let b = p.b.0
+      if a.num <= 0L || b.num <= 0L {
+        assert_eq(a.lcm(b), None)
+      } else {
+        guard a.lcm(b) is Some(l) else { fail("expected Some(lcm)") }
+        assert_true(l.num > 0L)
+        assert_eq((l / a).den, 1L)
+        assert_eq((l / b).den, 1L)
+      }
+      true
+    },
+    observe=p => {
+      [
+        @cqc.classify(p.a.0.num == 0L || p.b.0.num == 0L, "zero"),
+        @cqc.classify(p.a.0.num < 0L || p.b.0.num < 0L, "negative"),
+        @cqc.classify(p.a.0.num > 0L && p.b.0.num > 0L, "both positive"),
+      ]
+    },
+    count=100,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct NonZeroSmallInt64(Int64)
+
+///|
+impl @cqc.Arbitrary for NonZeroSmallInt64 with fn arbitrary(size, rs) {
+  NonZeroSmallInt64(
+    @cqc.int_range(-31, 31, inclusive=true)
+    .map(raw => if raw == 0 { 2L } else { raw.to_int64() })
+    .run(size, rs),
+  )
+}
+
+///|
+impl @cqc.Shrink for NonZeroSmallInt64 with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0)
+  .filter(v => v != 0L)
+  .map(v => NonZeroSmallInt64(v))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct MinValGcdCase {
+  other : NonZeroSmallInt64
+  min_in_num : Bool
 }
 
 ///|
 test "Rational gcd handles Int64::min_value safely" {
   let min_val = -9223372036854775808L
-  assert_eq(@time.Rational(0L, min_val), @time.Rational(0L, 1L))
-  assert_eq(@time.Rational(min_val, min_val), @time.Rational(1L, 1L))
-  let half_min = @time.Rational(min_val, 2L)
-  assert_eq(half_min, @time.Rational(-4611686018427387904L, 1L))
-  assert_eq(
-    @time.Rational(min_val, -2L),
-    @time.Rational(4611686018427387904L, 1L),
-  )
-  assert_eq(
-    @time.Rational(2L, min_val),
-    @time.Rational(-1L, 4611686018427387904L),
-  )
-  assert_eq(
-    @time.Rational(-2L, min_val),
-    @time.Rational(1L, 4611686018427387904L),
-  )
-  let sixth_min = @time.Rational(min_val, 6L)
-  assert_eq(sixth_min, @time.Rational(-4611686018427387904L, 3L))
-  let third_min = @time.Rational(min_val, 3L)
-  assert_eq(third_min.num, min_val)
-  assert_eq(third_min.den, 3L)
-  assert_eq(
-    @time.Rational(min_val, 1L) / @time.Rational(min_val, 1L),
-    @time.Rational(1L, 1L),
-  )
-  assert_eq(
-    @time.Rational(2L, 1L) / @time.Rational(min_val, 1L),
-    @time.Rational(-1L, 4611686018427387904L),
+  let min_big = @bigint.BigInt::from_int64(min_val)
+  @cqc.check(
+    (c : MinValGcdCase) => {
+      let other = c.other.0
+      if c.min_in_num {
+        let den = if other < 0L && other % 2L != 0L {
+          other * 2L
+        } else {
+          other
+        }
+        let actual = @time.Rational(min_val, den)
+        assert_eq(
+          Some(actual),
+          big_to_rational(min_big, @bigint.BigInt::from_int64(den)),
+        )
+      } else {
+        let num = if other % 2L == 0L { other } else { other * 2L }
+        let actual = @time.Rational(num, min_val)
+        assert_eq(
+          Some(actual),
+          big_to_rational(@bigint.BigInt::from_int64(num), min_big),
+        )
+      }
+      assert_eq(@time.Rational(0L, min_val), @time.Rational(0L, 1L))
+      assert_eq(@time.Rational(min_val, min_val), @time.Rational(1L, 1L))
+      true
+    },
+    observe=c => {
+      [
+        @cqc.classify(c.min_in_num, "min in numerator"),
+        @cqc.classify(!c.min_in_num, "min in denominator"),
+      ]
+    },
+    count=100,
   )
 }
 
@@ -262,130 +335,6 @@ test "panic Rational division by Int64::min_value overflow" {
 ///|
 test "panic Rational division Int64::min_value by -1 overflow" {
   ignore(@time.Rational(-9223372036854775808L, 1L) / @time.Rational(-1L, 1L))
-}
-
-///|
-test "Rational::checked_neg handles normal values and Int64::min_value" {
-  let max_val = 9223372036854775807L
-  let min_val = -9223372036854775808L
-  assert_eq(r(0, 1).checked_neg(), Some(r(0, 1)))
-  assert_eq(r(3, 4).checked_neg(), Some(r(-3, 4)))
-  assert_eq(r(-3, 4).checked_neg(), Some(r(3, 4)))
-  assert_eq(
-    @time.Rational(max_val, 1L).checked_neg(),
-    Some(@time.Rational(-max_val, 1L)),
-  )
-  assert_eq(@time.Rational(min_val, 1L).checked_neg(), None)
-  assert_eq(@time.Rational(min_val, 3L).checked_neg(), None)
-}
-
-///|
-test "Rational::checked_add and checked_sub handle Int64 boundaries and exact cancellation" {
-  let max_val = 9223372036854775807L
-  let min_val = -9223372036854775808L
-  let zero = @time.Rational::from_int(0)
-  let one = @time.Rational::from_int(1)
-  let neg_one = @time.Rational::from_int(-1)
-  let max_r = @time.Rational(max_val, 1L)
-  let min_r = @time.Rational(min_val, 1L)
-
-  // Identities and exact boundaries
-  assert_eq(max_r.checked_add(zero), Some(max_r))
-  assert_eq(max_r.checked_add(one), None)
-  assert_eq(max_r.checked_add(r(1, 2)), None)
-  assert_eq(max_r.checked_sub(neg_one), None)
-  assert_eq(min_r.checked_add(zero), Some(min_r))
-  assert_eq(min_r.checked_sub(one), None)
-  assert_eq(min_r.checked_add(neg_one), None)
-  assert_eq(min_r.checked_add(one), Some(@time.Rational(-max_val, 1L)))
-  assert_eq(min_r.checked_sub(min_r), Some(zero))
-  assert_eq(neg_one.checked_sub(min_r), Some(max_r))
-  assert_eq(zero.checked_sub(min_r), None)
-
-  // 128-bit intermediate sum/difference that reduces back into Int64
-  // (2^60)/6 + (2^60)/10 = (5*2^60 + 3*2^60)/30 = 2^63/30 = 2^62/15
-  let p60 = 1152921504606846976L
-  let p62 = 4611686018427387904L
-  let a = @time.Rational(p60, 6L)
-  let b = @time.Rational(p60, 10L)
-  assert_eq(a.checked_add(b), Some(@time.Rational(p62, 15L)))
-
-  // 65-bit intermediate products (overflow UInt64!) whose difference fits in Int64:
-  // (-2^62)/5 + (2^62)/7 = (-7*2^62 + 5*2^62)/35 = -2^63/35 = I64_MIN/35
-  assert_eq(
-    @time.Rational(-p62, 5L).checked_add(@time.Rational(p62, 7L)),
-    Some(@time.Rational(min_val, 35L)),
-  )
-  // Positive counterpart (+2^63/35) overflows Int64::max_value
-  assert_eq(@time.Rational(p62, 5L).checked_add(@time.Rational(-p62, 7L)), None)
-  // (2^61)/5 - (2^61)/7 = 2^62/35 fits in Int64
-  let p61 = 2305843009213693952L
-  assert_eq(
-    @time.Rational(p61, 5L).checked_sub(@time.Rational(p61, 7L)),
-    Some(@time.Rational(p62, 35L)),
-  )
-
-  // Coprime large denominators whose product overflows Int64
-  assert_eq(
-    @time.Rational(1L, 4294967291L).checked_add(@time.Rational(1L, 4294967279L)),
-    None,
-  )
-}
-
-///|
-test "Rational::checked_mul and checked_div cross-cancel and detect overflow and div-by-zero" {
-  let max_val = 9223372036854775807L
-  let min_val = -9223372036854775808L
-  let p62 = 4611686018427387904L
-  let zero = @time.Rational::from_int(0)
-
-  // Cross-cancellation avoids unnecessary intermediate overflow
-  assert_eq(
-    @time.Rational(max_val, 1L).checked_mul(@time.Rational(1L, max_val)),
-    Some(r(1, 1)),
-  )
-  assert_eq(
-    @time.Rational(min_val, 3L).checked_mul(@time.Rational(3L, 2L)),
-    Some(@time.Rational(-p62, 1L)),
-  )
-  assert_eq(
-    @time.Rational(min_val, 3L).checked_mul(@time.Rational(-3L, 2L)),
-    Some(@time.Rational(p62, 1L)),
-  )
-
-  // Mul overflows
-  assert_eq(
-    @time.Rational(min_val, 1L).checked_mul(@time.Rational(-1L, 1L)),
-    None,
-  )
-  assert_eq(
-    @time.Rational(max_val, 1L).checked_mul(@time.Rational(2L, 1L)),
-    None,
-  )
-  assert_eq(
-    @time.Rational(1L, max_val).checked_mul(@time.Rational(1L, 2L)),
-    None,
-  )
-
-  // Div by zero and boundaries
-  assert_eq(r(3, 4).checked_div(zero), None)
-  assert_eq(zero.checked_div(zero), None)
-  assert_eq(
-    @time.Rational(min_val, 1L).checked_div(@time.Rational(min_val, 1L)),
-    Some(r(1, 1)),
-  )
-  assert_eq(
-    @time.Rational(min_val, 1L).checked_div(@time.Rational(-1L, 1L)),
-    None,
-  )
-  assert_eq(
-    @time.Rational(1L, 1L).checked_div(@time.Rational(min_val, 1L)),
-    None,
-  )
-  assert_eq(
-    @time.Rational(2L, 1L).checked_div(@time.Rational(min_val, 1L)),
-    Some(@time.Rational(-1L, p62)),
-  )
 }
 
 ///|

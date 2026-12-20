@@ -651,24 +651,116 @@ test "each operation reports a sticky fault in its own error type and silences o
 }
 
 ///|
+#derive(Debug)
+priv struct FastBpm(Int32)
+
+///|
+impl @cqc.Arbitrary for FastBpm with fn arbitrary(size, rs) {
+  FastBpm(@cqc.int_range(500, 1000, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for FastBpm with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 500)
+  .filter(d => d >= 0)
+  .map(d => FastBpm(500 + d))
+}
+
+///|
+#derive(Debug)
+priv struct ShortSectionDen(Int32)
+
+///|
+impl @cqc.Arbitrary for ShortSectionDen with fn arbitrary(size, rs) {
+  ShortSectionDen(@cqc.int_range(50, 199, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for ShortSectionDen with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 50)
+  .filter(d => d >= 0)
+  .map(d => ShortSectionDen(50 + d))
+}
+
+///|
+#derive(Debug)
+priv struct ExtraBlocks(Int32)
+
+///|
+impl @cqc.Arbitrary for ExtraBlocks with fn arbitrary(size, rs) {
+  ExtraBlocks(@cqc.int_range(2, 11, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for ExtraBlocks with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 2)
+  .filter(d => d >= 0)
+  .map(d => ExtraBlocks(2 + d))
+}
+
+///|
+#derive(Debug)
+priv struct SessionMidiPitch(Int32)
+
+///|
+impl @cqc.Arbitrary for SessionMidiPitch with fn arbitrary(size, rs) {
+  SessionMidiPitch(@cqc.int_range(48, 83, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for SessionMidiPitch with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 48)
+  .filter(d => d >= 0)
+  .map(d => SessionMidiPitch(48 + d))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct FiniteSessionCase {
+  bpm : FastBpm
+  den : ShortSectionDen
+  extra_blocks : ExtraBlocks
+  pitch : SessionMidiPitch
+}
+
+///|
+fn FiniteSessionCase::source(self : FiniteSessionCase) -> String {
+  "song(bpm(\{self.bpm.0}),section(\"a\",1/\{self.den.0},note(\"\{self.pitch.0}\")),part(\"a1\",\"a\"))"
+}
+
+///|
 test "Ended finite song stops advancing transport clock and never faults" {
-  let player = test_player()
-  let finite = "song(bpm(1000),section(\"a\",1/100,note(\"60\")),part(\"a1\",\"a\"))"
-  assert_true(submit(player, finite) is None)
-  for _ in 0..<120 {
-    assert_eq(player.process(), None)
-  }
-  assert_eq(player.state(), Ended)
-  assert_eq(player.scheduler.active_note_count(), 0)
-  let frozen = player.scheduler.sample_counter()
-  for _ in 0..<8 {
-    assert_eq(player.process(), None)
-    assert_eq(player.state(), Ended)
-    assert_eq(player.scheduler.sample_counter(), frozen)
-  }
-  // Restarting from Ended resets the clock and plays normally again.
-  player.play()
-  assert_eq(player.state(), Playing)
-  assert_eq(player.process(), None)
-  assert_true(player.scheduler.sample_counter() > 0L)
+  @cqc.check(
+    (c : FiniteSessionCase) => {
+      let player = test_player()
+      assert_true(submit(player, c.source()) is None)
+      for _ in 0..<200 {
+        assert_eq(player.process(), None)
+        if player.state() == Ended && player.scheduler.active_note_count() == 0 {
+          break
+        }
+      }
+      assert_eq(player.state(), Ended)
+      assert_eq(player.scheduler.active_note_count(), 0)
+      let frozen = player.scheduler.sample_counter()
+      for _ in 0..<c.extra_blocks.0 {
+        assert_eq(player.process(), None)
+        assert_eq(player.state(), Ended)
+        assert_eq(player.scheduler.sample_counter(), frozen)
+      }
+      player.play()
+      assert_eq(player.state(), Playing)
+      assert_eq(player.process(), None)
+      assert_true(player.scheduler.sample_counter() > 0L)
+      true
+    },
+    observe=c => {
+      [
+        @cqc.classify(c.bpm.0 >= 800, "high bpm >= 800"),
+        @cqc.classify(c.den.0 >= 120, "short section den >= 120"),
+      ]
+    },
+    counterexample_context=c => c.source(),
+    count=10,
+  )
 }

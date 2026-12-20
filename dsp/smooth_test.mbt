@@ -224,11 +224,18 @@ test "with shares from 1 - 2^-17 to 1 - 2^-24 a glide across the extremes lands 
   // A share near 1 leaves a move just short of a distance near 2³², where
   // binary32 steps are 256 units: the landing rule must neither overshoot
   // nor stall there.
-  for k in 17..<=24 {
-    // A share of 1 − exp(−1 / (seconds · rate)) = 1 − 2⁻ᵏ.
-    let seconds = 1.0 / (RATE_HZ * k.to_double() * @math.ln(2.0))
-    let smoothing = @dsp.SmoothingTime::assume_valid_seconds(seconds, rate48())
-    for (from, to) in [(-2147483648, 2147483647), (2147483647, -2147483648)] {
+  @cqc.check(
+    (c : ExtremeGlideCase) => {
+      let seconds = 1.0 / (RATE_HZ * c.shift_k.0.to_double() * @math.ln(2.0))
+      let smoothing = @dsp.SmoothingTime::assume_valid_seconds(
+        seconds,
+        rate48(),
+      )
+      let (from, to) = if c.rising {
+        (-2147483648, 2147483647 - c.offset.0)
+      } else {
+        (2147483647, -2147483648 + c.offset.0)
+      }
       let glide = @dsp.StepSmoother(units_step(from), smoothing~)
       let target = units_step(to)
       glide.set_target(target)
@@ -245,45 +252,85 @@ test "with shares from 1 - 2^-17 to 1 - 2^-24 a glide across the extremes lands 
         previous = next
       }
       assert_eq(previous, target)
-    }
-  }
+      true
+    },
+    observe=c => {
+      [
+        @cqc.classify(c.rising, "rising extreme"),
+        @cqc.classify(!c.rising, "falling extreme"),
+      ]
+    },
+    count=60,
+  )
 }
 
 ///|
 test "a glide given its target again every block still lands" {
   // Each sample of the last units moves less than one; the carried
   // fraction brings them, so a repeated target must keep it.
-  let glide = @dsp.StepSmoother(
-    step(220.0),
-    smoothing=@dsp.SmoothingTime::assume_valid_seconds(1.0, rate48()),
+  @cqc.check(
+    (c : RepeatedTargetGlideCase) => {
+      let from_hz = c.from_hz.0
+      let to_hz = c.to_hz.0
+      let block_size = c.block_size.0
+      let glide = @dsp.StepSmoother(
+        step(from_hz),
+        smoothing=@dsp.SmoothingTime::assume_valid_seconds(0.25, rate48()),
+      )
+      let target = step(to_hz)
+      let mut ticks = 0
+      while glide.current() != target && ticks < 25 * 48000 {
+        if ticks % block_size == 0 {
+          glide.set_target(target)
+        }
+        ignore(glide.tick())
+        ticks += 1
+      }
+      assert_eq(glide.current(), target)
+      true
+    },
+    observe=c => {
+      [
+        @cqc.classify(c.to_hz.0 > c.from_hz.0, "gliding up"),
+        @cqc.classify(c.to_hz.0 < c.from_hz.0, "gliding down"),
+      ]
+    },
+    count=8,
   )
-  let target = step(440.0)
-  let mut ticks = 0
-  while glide.current() != target && ticks < 100 * 48000 {
-    if ticks % 128 == 0 {
-      glide.set_target(target)
-    }
-    ignore(glide.tick())
-    ticks += 1
-  }
-  assert_eq(glide.current(), target)
 }
 
 ///|
 test "the slowest smoothing accepted still lands a glide of one unit" {
-  let glide = @dsp.StepSmoother(
-    units_step(0),
-    smoothing=@dsp.SmoothingTime::assume_valid_seconds(349.0, rate48()),
+  @cqc.check(
+    (input : (Bool, Int32)) => {
+      let start = input.1
+      let target_units = if input.0 {
+        if start == 2147483647 {
+          start - 1
+        } else {
+          start + 1
+        }
+      } else if start == -2147483648 {
+        start + 1
+      } else {
+        start - 1
+      }
+      let glide = @dsp.StepSmoother(
+        units_step(start),
+        smoothing=@dsp.SmoothingTime::assume_valid_seconds(349.0, rate48()),
+      )
+      let target = units_step(target_units)
+      glide.set_target(target)
+      let mut ticks = 0
+      while glide.current() != target && ticks < 40_000_000 {
+        ignore(glide.tick())
+        ticks += 1
+      }
+      assert_eq(glide.current(), target)
+      true
+    },
+    count=3,
   )
-  let target = units_step(1)
-  glide.set_target(target)
-  // In exact arithmetic the carry reaches one unit after 349 · 48000 ticks.
-  let mut ticks = 0
-  while glide.current() != target && ticks < 40_000_000 {
-    ignore(glide.tick())
-    ticks += 1
-  }
-  assert_eq(glide.current(), target)
 }
 
 ///|
@@ -317,11 +364,18 @@ fn slow_glide(seconds : Double) -> (Double, Double)? {
 
 ///|
 test "glides of 20 ms, 1 s and 10 s keep their time constant within 1 % and end with a jump of at most one unit" {
-  for seconds in [0.02, 1.0, 10.0] {
-    guard slow_glide(seconds) is Some((constant, jump)) else { fail("stalled") }
-    assert_true((constant - 1.0).abs() <= 0.01)
-    assert_true(jump.abs() <= 1.0)
-  }
+  @cqc.check(
+    (c : SlowGlideDuration) => {
+      guard slow_glide(c.seconds) is Some((constant, jump)) else {
+        fail("stalled")
+      }
+      assert_true((constant - 1.0).abs() <= 0.01)
+      assert_true(jump.abs() <= 1.0)
+      true
+    },
+    observe=c => [@cqc.classify(c.is_anchor, "anchor duration")],
+    count=8,
+  )
 }
 
 ///|
@@ -385,4 +439,113 @@ test "a glide toward a step past the Nyquist frequency goes down through 0 Hz" {
   }
   assert_true(crossed_zero)
   assert_eq(smoother.current(), step(-18000.0))
+}
+
+///|
+#derive(Debug)
+priv struct GlideShiftK(Int32)
+
+///|
+impl @cqc.Arbitrary for GlideShiftK with fn arbitrary(size, rs) {
+  GlideShiftK(@cqc.int_range(17, 24, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for GlideShiftK with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 17)
+  .filter(d => d >= 0)
+  .map(d => GlideShiftK(17 + d))
+}
+
+///|
+#derive(Debug)
+priv struct GlideOffset(Int32)
+
+///|
+impl @cqc.Arbitrary for GlideOffset with fn arbitrary(size, rs) {
+  GlideOffset(@cqc.int_range(0, 255, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for GlideOffset with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0).filter(v => v >= 0).map(v => GlideOffset(v))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct ExtremeGlideCase {
+  shift_k : GlideShiftK
+  rising : Bool
+  offset : GlideOffset
+}
+
+///|
+#derive(Debug)
+priv struct GlideHz(Double)
+
+///|
+impl @cqc.Arbitrary for GlideHz with fn arbitrary(size, rs) {
+  GlideHz(
+    @cqc.int_range(100, 899, inclusive=true)
+    .map(hz => hz.to_double())
+    .run(size, rs),
+  )
+}
+
+///|
+impl @cqc.Shrink for GlideHz with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 100.0)
+  .filter(d => d >= 0.0)
+  .map(d => GlideHz(100.0 + d))
+}
+
+///|
+#derive(Debug)
+priv struct GlideBlockSize(Int32)
+
+///|
+impl @cqc.Arbitrary for GlideBlockSize with fn arbitrary(size, rs) {
+  GlideBlockSize(@cqc.int_range(16, 256, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for GlideBlockSize with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 16)
+  .filter(d => d >= 0)
+  .map(d => GlideBlockSize(16 + d))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct RepeatedTargetGlideCase {
+  from_hz : GlideHz
+  to_hz : GlideHz
+  block_size : GlideBlockSize
+}
+
+///|
+#derive(Debug)
+priv struct SlowGlideDuration {
+  seconds : Double
+  is_anchor : Bool
+}
+
+///|
+impl @cqc.Arbitrary for SlowGlideDuration with fn arbitrary(size, rs) {
+  let gen_anchor = @cqc.elements([0.02, 0.25, 1.0, 3.0, 10.0]).map(seconds => SlowGlideDuration::{
+    seconds,
+    is_anchor: true,
+  })
+  let gen_cont = @cqc.int_range(0, 199, inclusive=true).map(k => SlowGlideDuration::{
+    seconds: 0.02 + k.to_double() * 0.01,
+    is_anchor: false,
+  })
+  @cqc.frequency([(1, gen_anchor), (1, gen_cont)]).run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for SlowGlideDuration with fn shrink(self) {
+  @cqc.Shrink::shrink(self.seconds - 0.02)
+  .filter(d => d >= 0.0)
+  .map(d => SlowGlideDuration::{ seconds: 0.02 + d, is_anchor: d == 0.0, })
 }

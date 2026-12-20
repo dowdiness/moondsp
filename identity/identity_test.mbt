@@ -25,20 +25,71 @@ test "Revision::max keeps the newer token" {
 }
 
 ///|
+#derive(Debug)
+priv struct RevisionSteps(Int32)
+
+///|
+impl @cqc.Arbitrary for RevisionSteps with fn arbitrary(size, rs) {
+  RevisionSteps(@cqc.int_range(0, 31, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for RevisionSteps with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0).filter(v => v >= 0).map(v => RevisionSteps(v))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct RevisionPairCase {
+  a : RevisionSteps
+  b : RevisionSteps
+}
+
+///|
 test "Revision::combine mixes ordered aggregate tokens" {
-  let zero = Revision::zero()
-  let one = Revision::zero().next()
-  let two = one.next()
-  @debug.assert_eq(zero.combine(zero).value(), 0L)
-  assert_true(one.combine(two) != two.combine(one))
+  @cqc.check(
+    (c : RevisionPairCase) => {
+      let mut a = Revision::zero()
+      for _ in 0..<c.a.0 {
+        a = a.next()
+      }
+      let mut b = Revision::zero()
+      for _ in 0..<c.b.0 {
+        b = b.next()
+      }
+      let expected_val = (a.value() * 65537L + b.value()) % 2147483647L
+      @debug.assert_eq(a.combine(b).value(), expected_val)
+      if a != b {
+        assert_true(a.combine(b) != b.combine(a))
+      }
+      true
+    },
+    observe=c => {
+      [
+        @cqc.classify(c.a.0 == c.b.0, "equal revisions"),
+        @cqc.classify(c.a.0 != c.b.0, "distinct ordered pair"),
+      ]
+    },
+    count=80,
+  )
 }
 
 ///|
 test "Revision::combine preserves aggregate identity beyond compact value" {
-  let zero = Revision::zero()
-  let aggregate = zero.combine(zero)
-  @debug.assert_eq(aggregate.value(), zero.value())
-  assert_true(aggregate != zero)
+  @cqc.check(
+    (steps : RevisionSteps) => {
+      let mut rev = Revision::zero()
+      for _ in 0..<steps.0 {
+        rev = rev.next()
+      }
+      let aggregate = Revision::zero().combine(rev)
+      @debug.assert_eq(aggregate.value(), rev.value())
+      assert_true(aggregate != rev)
+      true
+    },
+    observe=steps => [@cqc.classify(steps.0 == 0, "zero.combine(zero)")],
+    count=60,
+  )
 }
 
 ///|

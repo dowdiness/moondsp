@@ -22,5 +22,14 @@ import {
 
 import {
   "dowdiness/moondsp/rhythm",
+  "moonbitlang/core/list",
+  "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,
+  "moonbitlang/quickcheck/feat",
 } for "test"
+
+import {
+  "moonbitlang/core/list",
+  "moonbitlang/core/quickcheck" @cqc,
+  "moonbitlang/quickcheck/feat",
+} for "wbtest"

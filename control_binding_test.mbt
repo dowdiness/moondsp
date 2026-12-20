@@ -1,18 +1,71 @@
 ///|
+#derive(Debug)
+priv struct LiveBindingCount(Int32)
+
+///|
+impl @cqc.Arbitrary for LiveBindingCount with fn arbitrary(size, rs) {
+  LiveBindingCount(@cqc.int_range(0, 2, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for LiveBindingCount with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0).filter(v => v >= 0).map(v => LiveBindingCount(v))
+}
+
+///|
+#derive(Debug)
+priv struct PositiveStageCount(Int32)
+
+///|
+impl @cqc.Arbitrary for PositiveStageCount with fn arbitrary(size, rs) {
+  PositiveStageCount(@cqc.int_range(1, 5, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for PositiveStageCount with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0)
+  .filter(v => v >= 1)
+  .map(v => PositiveStageCount(v))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct OrphanBindingCase {
+  live : LiveBindingCount
+  orphans : PositiveStageCount
+}
+
+///|
 test "build: a binding on a node optimize_graph eliminated returns the first one's OrphanBinding" {
-  let result : Result[@moondsp.Patch[String], @moondsp.PatchError] = Ok(
-    @moondsp.Patch::build(p => {
-      let osc = p.oscillator(p.constant(440.0), waveform=Sine)
-      let _ = p
-        .oscillator(p.constant(880.0), waveform=Sine)
-        .gain(p.bind("orphan_a", default=0.5))
-        .gain(p.bind("orphan_b", default=0.5))
-      osc.gain(0.3)
-    }),
-  ) catch {
-    e => Err(e)
-  }
-  assert_true(result is Err(@moondsp.PatchError::OrphanBinding(binding=0, ..)))
+  @cqc.check(
+    (c : OrphanBindingCase) => {
+      let live_bindings = c.live.0
+      let orphan_count = c.orphans.0
+      let result : Result[@moondsp.Patch[String], @moondsp.PatchError] = Ok(
+        @moondsp.Patch::build(p => {
+          let mut live = p.oscillator(p.constant(440.0), waveform=Sine)
+          for i in 0..<live_bindings {
+            live = live.gain(p.bind("live_\{i}", default=0.5))
+          }
+          let mut dead = p.oscillator(p.constant(880.0), waveform=Sine)
+          for j in 0..<orphan_count {
+            dead = dead.gain(p.bind("orphan_\{j}", default=0.5))
+          }
+          let _ = dead
+          live.gain(0.3)
+        }),
+      ) catch {
+        e => Err(e)
+      }
+      assert_true(
+        result is Err(@moondsp.PatchError::OrphanBinding(binding=idx, ..)) &&
+        idx == live_bindings,
+      )
+      true
+    },
+    observe=c => [@cqc.classify(c.live.0 == 0, "no live bindings")],
+    count=40,
+  )
 }
 
 ///|
@@ -32,10 +85,21 @@ test "build: invalid scale takes precedence over OrphanBinding" {
 
 ///|
 test "build: constant-fed source and Gain bindings remain valid" {
-  let patch : @moondsp.Patch[String] = @moondsp.Patch::build(p => {
-    p.param("base", default=1.0).gain(p.bind("gain", default=0.3))
-  })
-  @debug.assert_eq(patch.bindings().length(), 2)
+  @cqc.check(
+    (gain_stages : PositiveStageCount) => {
+      let n = gain_stages.0
+      let patch : @moondsp.Patch[String] = @moondsp.Patch::build(p => {
+        let mut sig = p.param("base", default=1.0)
+        for i in 0..<n {
+          sig = sig.gain(p.bind("gain_\{i}", default=0.3))
+        }
+        sig
+      })
+      @debug.assert_eq(patch.bindings().length(), 1 + n)
+      true
+    },
+    count=40,
+  )
 }
 
 ///|

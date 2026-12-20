@@ -1,53 +1,64 @@
 ///|
 test "a block past the clock's range is refused and moves nothing, until a restart" {
-  let sequencer = Sequencer(
-    Steps::over([Some(1)], cycles=1),
-    Tempo(1000.0),
-    sample_rate=SampleRate(48000.0),
-  )
-  sequencer.start()
-  for _ in 0..<268 {
-    assert_true(sequencer.clock.advance(4294967295U) is Completed)
-  }
-  let before = (
-    sequencer.clock.sample(),
-    sequencer.clock.position().num,
-    sequencer.track.distance_to_next_step,
-  )
-  let frames = BlockFrames(65536)
-  for _ in 0..<100000 {
-    let status = sequencer.begin_block(frames)
-    if !(status is Ready) {
-      assert_eq(status, BlockStatus::ClockExhausted)
-      assert_true(sequencer.track.next_onset() is End)
-      let after = (
+  @cqc.check(
+    (c : ExhaustionBlockCase) => {
+      let step_count = c.step_count.0
+      let block_len = c.block_len.0
+      let hits = [ for i in 0..<step_count => Some(i + 1) ]
+      let sequencer = Sequencer(
+        Steps::over(hits[:], cycles=1),
+        Tempo(1000.0),
+        sample_rate=SampleRate(48000.0),
+      )
+      sequencer.start()
+      for _ in 0..<268 {
+        assert_true(sequencer.clock.advance(4294967295U) is Completed)
+      }
+      let before = (
         sequencer.clock.sample(),
         sequencer.clock.position().num,
         sequencer.track.distance_to_next_step,
       )
-      assert_true(after.0 >= before.0)
-      assert_eq(sequencer.begin_block(frames), BlockStatus::ClockExhausted)
-      assert_true(sequencer.track.next_onset() is End)
-      assert_true(
-        (
-          sequencer.clock.sample(),
-          sequencer.clock.position().num,
-          sequencer.track.distance_to_next_step,
-        ) ==
-        after,
-      )
-      sequencer.start()
-      assert_true(sequencer.begin_block(frames) is Ready)
-      assert_true(
-        sequencer.track.next_onset() is Step(offset=0, payload=Some(1), ..),
-      )
-      return
-    }
-    while sequencer.track.next_onset() is Step(..) {
+      let frames = BlockFrames(block_len)
+      let mut exhausted = false
+      for _ in 0..<100000 {
+        let status = sequencer.begin_block(frames)
+        if !(status is Ready) {
+          assert_eq(status, BlockStatus::ClockExhausted)
+          assert_true(sequencer.track.next_onset() is End)
+          let after = (
+            sequencer.clock.sample(),
+            sequencer.clock.position().num,
+            sequencer.track.distance_to_next_step,
+          )
+          assert_true(after.0 >= before.0)
+          assert_eq(sequencer.begin_block(frames), BlockStatus::ClockExhausted)
+          assert_true(sequencer.track.next_onset() is End)
+          assert_true(
+            (
+              sequencer.clock.sample(),
+              sequencer.clock.position().num,
+              sequencer.track.distance_to_next_step,
+            ) ==
+            after,
+          )
+          sequencer.start()
+          assert_true(sequencer.begin_block(frames) is Ready)
+          assert_true(
+            sequencer.track.next_onset() is Step(offset=0, payload=Some(1), ..),
+          )
+          exhausted = true
+          break
+        }
+        while sequencer.track.next_onset() is Step(..) {
 
-    }
-  }
-  fail("the clock never reached the end of its range")
+        }
+      }
+      assert_true(exhausted)
+      true
+    },
+    count=6,
+  )
 }
 
 ///|
@@ -224,4 +235,43 @@ test "playhead index and phase do not overflow at max rate, max steps, and near 
   assert_true(num >= 0L && num < den)
   assert_true(den >= 1L)
   assert_true(phase >= 0.0 && phase < 1.0)
+}
+
+///|
+#derive(Debug)
+priv struct ExhaustionStepCount(Int32)
+
+///|
+impl @cqc.Arbitrary for ExhaustionStepCount with fn arbitrary(size, rs) {
+  ExhaustionStepCount(@cqc.int_range(1, 4, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for ExhaustionStepCount with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0)
+  .filter(v => v >= 1)
+  .map(v => ExhaustionStepCount(v))
+}
+
+///|
+#derive(Debug)
+priv struct ExhaustionBlockLen(Int32)
+
+///|
+impl @cqc.Arbitrary for ExhaustionBlockLen with fn arbitrary(size, rs) {
+  ExhaustionBlockLen(@cqc.int_range(32768, 65536, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for ExhaustionBlockLen with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 32768)
+  .filter(d => d >= 0)
+  .map(d => ExhaustionBlockLen(32768 + d))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct ExhaustionBlockCase {
+  step_count : ExhaustionStepCount
+  block_len : ExhaustionBlockLen
 }

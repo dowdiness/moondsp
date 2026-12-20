@@ -12,4 +12,5 @@ import {
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/score",
   "moonbitlang/core/debug",
+  "moonbitlang/core/quickcheck" @cqc,
 } for "test"

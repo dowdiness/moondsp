@@ -15,5 +15,6 @@ import {
   "moonbitlang/core/double",
   "moonbitlang/core/json",
   "moonbitlang/core/math",
+  "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,
 } for "wbtest"

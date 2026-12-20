@@ -161,50 +161,125 @@ fn bus_first_block_rms(
 }
 
 ///|
+#derive(Debug)
+priv struct LowBusGain(Double)
+
+///|
+impl @cqc.Arbitrary for LowBusGain with fn arbitrary(size, rs) {
+  LowBusGain(
+    @cqc.int_range(1, 3, inclusive=true)
+    .map(lo => lo.to_double() * 0.1)
+    .run(size, rs),
+  )
+}
+
+///|
+impl @cqc.Shrink for LowBusGain with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 0.1)
+  .filter(d => d >= 0.0)
+  .map(d => LowBusGain(0.1 + d))
+}
+
+///|
+#derive(Debug)
+priv struct HighBusGain(Double)
+
+///|
+impl @cqc.Arbitrary for HighBusGain with fn arbitrary(size, rs) {
+  HighBusGain(
+    @cqc.int_range(5, 9, inclusive=true)
+    .map(hi => hi.to_double() * 0.1)
+    .run(size, rs),
+  )
+}
+
+///|
+impl @cqc.Shrink for HighBusGain with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 0.5)
+  .filter(d => d >= 0.0)
+  .map(d => HighBusGain(0.5 + d))
+}
+
+///|
+#derive(Debug)
+priv struct BusMidiPitch(Double)
+
+///|
+impl @cqc.Arbitrary for BusMidiPitch with fn arbitrary(size, rs) {
+  BusMidiPitch(
+    @cqc.int_range(48, 83, inclusive=true).map(p => p.to_double()).run(size, rs),
+  )
+}
+
+///|
+impl @cqc.Shrink for BusMidiPitch with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 48.0)
+  .filter(d => d >= 0.0)
+  .map(d => BusMidiPitch(48.0 + d))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct RevBusGainCase {
+  low_gain : LowBusGain
+  high_gain : HighBusGain
+  pitch : BusMidiPitch
+}
+
+///|
 test "a voice starts from its bus value, which rev defines" {
   // Reversed, the second slot's note sounds first. Its bus reads the step
-  // just before the slot's end (0.9); the slot's own query samples its
-  // start (0.1).
-  let doc = (gain : @pattern.PatternDoc[@pattern.ControlMap]) => {
-    @pattern.PatternDoc::sequence(id=bus_id("seq"), docs=[
-      @pattern.PatternDoc::atom(
-        id=bus_id("other"),
-        value=played(@pattern.ControlMap::single(Gain, 0.0)),
-      ),
-      @pattern.PatternDoc::merge_control(
-        id=bus_id("merge"),
-        left=@pattern.PatternDoc::atom(
-          id=bus_id("note"),
-          value=played(@pattern.ControlMap::single(Note, 60.0)),
+  // just before the slot's end (high); the slot's own query samples its
+  // start (low).
+  @cqc.check(
+    (c : RevBusGainCase) => {
+      let low_gain = c.low_gain.0
+      let high_gain = c.high_gain.0
+      let pitch = c.pitch.0
+      let doc = (gain : @pattern.PatternDoc[@pattern.ControlMap]) => {
+        @pattern.PatternDoc::sequence(id=bus_id("seq"), docs=[
+          @pattern.PatternDoc::atom(
+            id=bus_id("other"),
+            value=played(@pattern.ControlMap::single(Gain, 0.0)),
+          ),
+          @pattern.PatternDoc::merge_control(
+            id=bus_id("merge"),
+            left=@pattern.PatternDoc::atom(
+              id=bus_id("note"),
+              value=played(@pattern.ControlMap::single(Note, pitch)),
+            ),
+            right=gain,
+          ),
+        ]).rev(id=bus_id("rev"))
+      }
+      let steps = bus_first_block_rms(
+        doc(
+          @pattern.PatternDoc::sequence(id=bus_id("steps"), docs=[
+            @pattern.PatternDoc::pure(
+              id=bus_id("low"),
+              value=@pattern.ControlMap::single(Gain, low_gain),
+            ),
+            @pattern.PatternDoc::pure(
+              id=bus_id("high"),
+              value=@pattern.ControlMap::single(Gain, high_gain),
+            ),
+          ]),
         ),
-        right=gain,
-      ),
-    ]).rev(id=bus_id("rev"))
-  }
-  let steps = bus_first_block_rms(
-    doc(
-      @pattern.PatternDoc::sequence(id=bus_id("steps"), docs=[
-        @pattern.PatternDoc::pure(
-          id=bus_id("low"),
-          value=@pattern.ControlMap::single(Gain, 0.1),
+      )
+      let fixed = bus_first_block_rms(
+        doc(
+          @pattern.PatternDoc::pure(
+            id=bus_id("fixed"),
+            value=@pattern.ControlMap::single(Gain, high_gain),
+          ),
         ),
-        @pattern.PatternDoc::pure(
-          id=bus_id("high"),
-          value=@pattern.ControlMap::single(Gain, 0.9),
-        ),
-      ]),
-    ),
+      )
+      assert_true(fixed > 0.0)
+      assert_true((steps / fixed - 1.0).abs() < 0.01)
+      true
+    },
+    count=25,
   )
-  let fixed = bus_first_block_rms(
-    doc(
-      @pattern.PatternDoc::pure(
-        id=bus_id("fixed"),
-        value=@pattern.ControlMap::single(Gain, 0.9),
-      ),
-    ),
-  )
-  assert_true(fixed > 0.0)
-  inspect((steps / fixed * 100.0).round() / 100.0, content="1")
 }
 
 ///|

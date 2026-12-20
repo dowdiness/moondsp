@@ -177,15 +177,72 @@ test "repeated part identities name what the author repeated, where" {
 }
 
 ///|
-test "a part start before zero is a mistake where it is written" {
-  for start in ["-4", "-1/2", "4/-1"] {
-    let (message, at) = song_mistake_of(
-      "song(section(\"a\",4,note(\"60\")),part(\"p\",\"a\",\{start}))",
-    )
-    assert_eq(message, "part start cannot be negative")
-    assert_true(at.has_prefix(start), msg=start)
+#derive(Debug)
+priv struct PosNum(Int32)
+
+///|
+impl @cqc.Arbitrary for PosNum with fn arbitrary(size, rs) {
+  @cqc.int_range(1, 50, inclusive=true).map(n => PosNum(n)).run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for PosNum with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 1).map(d => PosNum(1 + d))
+}
+
+///|
+#derive(Debug)
+priv struct PosDen(Int32)
+
+///|
+impl @cqc.Arbitrary for PosDen with fn arbitrary(size, rs) {
+  @cqc.int_range(1, 12, inclusive=true).map(d => PosDen(d)).run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for PosDen with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 1).map(d => PosDen(1 + d))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv enum NegativePartStart {
+  NegInt(PosNum)
+  NegNumerator(PosNum, PosDen)
+  NegDenominator(PosNum, PosDen)
+}
+
+///|
+fn NegativePartStart::text(self : NegativePartStart) -> String {
+  match self {
+    NegInt(n) => "-\{n.0}"
+    NegNumerator(n, d) => "-\{n.0}/\{d.0}"
+    NegDenominator(n, d) => "\{n.0}/-\{d.0}"
   }
-  // Zero is the song's beginning.
+}
+
+///|
+test "a part start before zero is a mistake where it is written" {
+  @cqc.check(
+    (expr : NegativePartStart) => {
+      let start = expr.text()
+      let (message, at) = song_mistake_of(
+        "song(section(\"a\",4,note(\"60\")),part(\"p\",\"a\",\{start}))",
+      )
+      assert_eq(message, "part start cannot be negative")
+      assert_true(at.has_prefix(start), msg=start)
+      true
+    },
+    observe=expr => {
+      [
+        @cqc.classify(expr is NegInt(_), "neg-int"),
+        @cqc.classify(expr is NegNumerator(_, _), "neg-num"),
+        @cqc.classify(expr is NegDenominator(_, _), "neg-den"),
+      ]
+    },
+    counterexample_context=expr => "start=\{expr.text()}",
+    count=40,
+  )
   ignore(
     compiled_song("song(section(\"a\",4,note(\"60\")),part(\"p\",\"a\",0))"),
   )

@@ -1,6 +1,49 @@
 ///|
+#derive(Debug)
+priv struct Float32NaN {
+  bits : UInt32
+  value : Float
+}
+
+///|
+impl @cqc.Arbitrary for Float32NaN with fn arbitrary(size, rs) {
+  let payload : UInt32 = @cqc.Arbitrary::arbitrary(size, rs)
+  let mantissa = (payload & 0x007F_FFFFU) | 1U
+  let sign = payload & 0x8000_0000U
+  let bits = sign | 0x7F80_0000U | mantissa
+  Float32NaN::{ bits, value: Float::reinterpret_from_uint(bits), }
+}
+
+///|
+impl @cqc.Shrink for Float32NaN with fn shrink(self) {
+  let canonical = 0x7FC0_0000U
+  if self.bits != canonical {
+    [
+      Float32NaN::{
+        bits: canonical,
+        value: Float::reinterpret_from_uint(canonical),
+      },
+    ].iter()
+  } else {
+    Iter::empty()
+  }
+}
+
+///|
 test "sine_quarter of NaN is NaN" {
-  assert_true(sine_quarter(0.0 / 0.0).is_nan())
+  @cqc.check(
+    (nan : Float32NaN) => {
+      assert_true(sine_quarter(nan.value).is_nan())
+      true
+    },
+    observe=nan => {
+      [
+        @cqc.classify((nan.bits & 0x8000_0000U) != 0U, "negative NaN"),
+        @cqc.classify((nan.bits & 0x0040_0000U) == 0U, "signaling NaN"),
+      ]
+    },
+    count=100,
+  )
 }
 
 ///|

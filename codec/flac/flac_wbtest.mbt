@@ -89,69 +89,284 @@ fn build_constant_flac(
 
 ///|
 test "decode_with_limit accepts stream at exact limit and rejects repeated CONSTANT overflow" {
-  // 2 channels * 16 samples * 2 frames = 64 interleaved samples (exact limit)
-  let exact = build_constant_flac(
-    channels=2,
-    block_size=16,
-    frame_count=2,
-    total_samples=0L,
+  @cqc.check(
+    (c : ExactFlacLimitCase) => {
+      let channels = c.channels.0
+      let block_size = c.block_size.0
+      let frame_count = c.frame_count.0
+      let exact_samples = channels.to_int64() *
+        block_size.to_int64() *
+        frame_count.to_int64()
+      let exact = build_constant_flac(
+        channels~,
+        block_size~,
+        frame_count~,
+        total_samples=0L,
+      )
+      let decoded = decode_with_limit(exact, exact_samples)
+      assert_eq(decoded.samples().length(), exact_samples.to_int())
+      assert_eq(decoded.frame_count(), block_size * frame_count)
+      let over = build_constant_flac(
+        channels~,
+        block_size~,
+        frame_count=frame_count + 1,
+        total_samples=0L,
+      )
+      let err : Result[FlacFile, FlacError] = Ok(
+        decode_with_limit(over, exact_samples),
+      ) catch {
+        e => Err(e)
+      }
+      assert_true(err is Err(InvalidStream(_)))
+      true
+    },
+    count=40,
   )
-  let decoded = decode_with_limit(exact, 64L)
-  assert_eq(decoded.samples().length(), 64)
-  assert_eq(decoded.frame_count(), 32)
-
-  // 3 frames = 96 interleaved samples > limit of 64 -> InvalidStream
-  let over = build_constant_flac(
-    channels=2,
-    block_size=16,
-    frame_count=3,
-    total_samples=0L,
-  )
-  let err : Result[FlacFile, FlacError] = Ok(decode_with_limit(over, 64L)) catch {
-    e => Err(e)
-  }
-  assert_true(err is Err(InvalidStream(_)))
 }
 
 ///|
 test "decode rejects STREAMINFO declaring more samples than MAX_DECODED_SAMPLES" {
-  let declared_over = build_constant_flac(
-    channels=2,
-    block_size=16,
-    frame_count=0,
-    total_samples=MAX_DECODED_SAMPLES / 2L + 1L,
+  @cqc.check(
+    (c : OverDeclaredStreamCase) => {
+      let channels = c.channels.0
+      let extra = c.extra.0
+      let declared_over = build_constant_flac(
+        channels~,
+        block_size=16,
+        frame_count=0,
+        total_samples=MAX_DECODED_SAMPLES / channels.to_int64() + extra,
+      )
+      let err : Result[FlacFile, FlacError] = Ok(decode(declared_over)) catch {
+        e => Err(e)
+      }
+      assert_true(err is Err(InvalidStream(_)))
+      true
+    },
+    count=40,
   )
-  let err : Result[FlacFile, FlacError] = Ok(decode(declared_over)) catch {
-    e => Err(e)
-  }
-  assert_true(err is Err(InvalidStream(_)))
 }
 
 ///|
 test "decode rejects CONSTANT-subframe decompression bomb without OOM" {
-  // 8 channels * 65535 block_size * 65 frames = 34,078,200 samples > 33,554,432
-  // Encoded size is only ~2.3 KB.
-  let bomb = build_constant_flac(
-    channels=8,
-    block_size=65535,
-    frame_count=65,
-    total_samples=0L,
+  @cqc.check(
+    (c : DecompBombCase) => {
+      let channels = c.channels.0
+      let block_size = c.block_size.0
+      let per_frame = channels.to_int64() * block_size.to_int64()
+      let frame_count = (MAX_DECODED_SAMPLES / per_frame + 1L).to_int()
+      let bomb = build_constant_flac(
+        channels~,
+        block_size~,
+        frame_count~,
+        total_samples=0L,
+      )
+      assert_true(bomb.length() < 8192)
+      let err : Result[FlacFile, FlacError] = Ok(decode(bomb)) catch {
+        e => Err(e)
+      }
+      assert_true(err is Err(InvalidStream(_)))
+      true
+    },
+    count=20,
   )
-  assert_true(bomb.length() < 4096)
-  let err : Result[FlacFile, FlacError] = Ok(decode(bomb)) catch { e => Err(e) }
-  assert_true(err is Err(InvalidStream(_)))
 }
 
 ///|
 test "a tiny declared total cannot hide an oversized CONSTANT block" {
-  let padded = build_constant_flac(
-    channels=2,
-    block_size=65535,
-    frame_count=1,
-    total_samples=1L,
+  @cqc.check(
+    (c : OversizedConstantCase) => {
+      let channels = c.channels.0
+      let block_size = c.block_size.0
+      let declared_total = c.declared_total.0
+      let limit = declared_total * channels.to_int64()
+      let padded = build_constant_flac(
+        channels~,
+        block_size~,
+        frame_count=1,
+        total_samples=declared_total,
+      )
+      let err : Result[FlacFile, FlacError] = Ok(
+        decode_with_limit(padded, limit),
+      ) catch {
+        e => Err(e)
+      }
+      assert_true(err is Err(InvalidStream(_)))
+      true
+    },
+    count=40,
   )
-  let err : Result[FlacFile, FlacError] = Ok(decode_with_limit(padded, 2L)) catch {
-    e => Err(e)
-  }
-  assert_true(err is Err(InvalidStream(_)))
+}
+
+///|
+#derive(Debug)
+priv struct FlacChannels(Int32)
+
+///|
+impl @cqc.Arbitrary for FlacChannels with fn arbitrary(size, rs) {
+  FlacChannels(@cqc.int_range(1, 8, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for FlacChannels with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0).filter(v => v >= 1).map(v => FlacChannels(v))
+}
+
+///|
+#derive(Debug)
+priv struct FlacChannels4To8(Int32)
+
+///|
+impl @cqc.Arbitrary for FlacChannels4To8 with fn arbitrary(size, rs) {
+  FlacChannels4To8(@cqc.int_range(4, 8, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for FlacChannels4To8 with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 4)
+  .filter(d => d >= 0)
+  .map(d => FlacChannels4To8(4 + d))
+}
+
+///|
+#derive(Debug)
+priv struct FlacChannels1To4(Int32)
+
+///|
+impl @cqc.Arbitrary for FlacChannels1To4 with fn arbitrary(size, rs) {
+  FlacChannels1To4(@cqc.int_range(1, 4, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for FlacChannels1To4 with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0).filter(v => v >= 1).map(v => FlacChannels1To4(v))
+}
+
+///|
+#derive(Debug)
+priv struct SmallFlacBlock(Int32)
+
+///|
+impl @cqc.Arbitrary for SmallFlacBlock with fn arbitrary(size, rs) {
+  SmallFlacBlock(@cqc.int_range(16, 64, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for SmallFlacBlock with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 16)
+  .filter(d => d >= 0)
+  .map(d => SmallFlacBlock(16 + d))
+}
+
+///|
+#derive(Debug)
+priv struct BombFlacBlock(Int32)
+
+///|
+impl @cqc.Arbitrary for BombFlacBlock with fn arbitrary(size, rs) {
+  BombFlacBlock(@cqc.int_range(65500, 65535, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for BombFlacBlock with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 65500)
+  .filter(d => d >= 0)
+  .map(d => BombFlacBlock(65500 + d))
+}
+
+///|
+#derive(Debug)
+priv struct OversizedFlacBlock(Int32)
+
+///|
+impl @cqc.Arbitrary for OversizedFlacBlock with fn arbitrary(size, rs) {
+  OversizedFlacBlock(@cqc.int_range(1024, 65535, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for OversizedFlacBlock with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 1024)
+  .filter(d => d >= 0)
+  .map(d => OversizedFlacBlock(1024 + d))
+}
+
+///|
+#derive(Debug)
+priv struct SmallFlacFrames(Int32)
+
+///|
+impl @cqc.Arbitrary for SmallFlacFrames with fn arbitrary(size, rs) {
+  SmallFlacFrames(@cqc.int_range(1, 4, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for SmallFlacFrames with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0).filter(v => v >= 1).map(v => SmallFlacFrames(v))
+}
+
+///|
+#derive(Debug)
+priv struct ExtraDeclaredSamples(Int64)
+
+///|
+impl @cqc.Arbitrary for ExtraDeclaredSamples with fn arbitrary(size, rs) {
+  ExtraDeclaredSamples(
+    @cqc.int_range(1, 100000, inclusive=true)
+    .map(v => v.to_int64())
+    .run(size, rs),
+  )
+}
+
+///|
+impl @cqc.Shrink for ExtraDeclaredSamples with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0)
+  .filter(v => v >= 1L)
+  .map(v => ExtraDeclaredSamples(v))
+}
+
+///|
+#derive(Debug)
+priv struct SmallDeclaredTotal(Int64)
+
+///|
+impl @cqc.Arbitrary for SmallDeclaredTotal with fn arbitrary(size, rs) {
+  SmallDeclaredTotal(
+    @cqc.int_range(1, 8, inclusive=true).map(v => v.to_int64()).run(size, rs),
+  )
+}
+
+///|
+impl @cqc.Shrink for SmallDeclaredTotal with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0)
+  .filter(v => v >= 1L)
+  .map(v => SmallDeclaredTotal(v))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct ExactFlacLimitCase {
+  channels : FlacChannels
+  block_size : SmallFlacBlock
+  frame_count : SmallFlacFrames
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct OverDeclaredStreamCase {
+  channels : FlacChannels
+  extra : ExtraDeclaredSamples
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct DecompBombCase {
+  channels : FlacChannels4To8
+  block_size : BombFlacBlock
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct OversizedConstantCase {
+  channels : FlacChannels1To4
+  block_size : OversizedFlacBlock
+  declared_total : SmallDeclaredTotal
 }
