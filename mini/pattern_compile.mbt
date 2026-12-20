@@ -4,8 +4,8 @@ const PATTERN_EXPR_MAX_DEPTH : Int32 = 128
 
 ///|
 priv enum DirectBody {
-  Pattern(@score.PatternExpr)
-  Arrangement(@song.Song[@score.PatternExpr], Bool)
+  Pattern(@score.PatternNode)
+  Arrangement(@song.Song[@score.PatternNode], Bool)
 }
 
 ///|
@@ -15,22 +15,22 @@ priv struct DirectScore {
 }
 
 ///|
-fn require_pattern_expr(
+fn require_pattern_node(
   pattern : @score.Pattern,
-) -> @score.PatternExpr raise SourceProblem {
-  guard pattern.expr() is Some(expr) else {
+) -> @score.PatternNode raise SourceProblem {
+  guard pattern.expr() is Some(node) else {
     raise Mistake(
       0, "pattern built from an opaque snapshot cannot be compiled for live playback",
     )
   }
-  expr
+  node
 }
 
 ///|
 /// Validate catalog membership, finiteness, and construction limits while
 /// collecting distinct samples in traversal order.
 fn validate_and_collect_samples(
-  expr : @score.PatternExpr,
+  node : @score.PatternNode,
   catalog : @sound.Catalog,
   seen : Set[Int32],
   samples : Array[@sound.Sample],
@@ -42,7 +42,7 @@ fn validate_and_collect_samples(
   guard visits.val <= CONSTRUCTION_LIMIT else {
     raise OverLimit(ConstructionWork(0))
   }
-  match expr {
+  match node.expr {
     Silence | Sound(Hit(_)) => ()
     Sound(Play(sample, pitch~)) => {
       guard catalog.at(sample.number()) == Some(sample) else {
@@ -91,13 +91,13 @@ fn prepare_direct_pattern(
   pattern : @score.Pattern,
   catalog : @sound.Catalog,
 ) -> DirectScore raise SourceProblem {
-  let expr = require_pattern_expr(pattern)
+  let node = require_pattern_node(pattern)
   let seen : Set[Int32] = Set([])
   let samples : Array[@sound.Sample] = []
   let visits = Ref(0)
-  validate_and_collect_samples(expr, catalog, seen, samples, visits, 0)
+  validate_and_collect_samples(node, catalog, seen, samples, visits, 0)
   {
-    body: Pattern(expr),
+    body: Pattern(node),
     info: {
       layout: Loop,
       bpm: DEFAULT_BPM,
@@ -116,16 +116,16 @@ fn prepare_direct_song(
   repeat : Bool,
   catalog : @sound.Catalog,
 ) -> DirectScore raise SourceProblem {
-  let expr_song = song.map(require_pattern_expr)
+  let expr_song = song.map(require_pattern_node)
   let seen : Set[Int32] = Set([])
   let samples : Array[@sound.Sample] = []
   let visits = Ref(0)
-  let visited_sections : Set[String] = Set([])
+  let visited_sections : Array[@song.Section[@score.PatternNode]] = []
   let outline : Array[PartOutline] = []
   for occurrence in expr_song.occurrences() {
     let section = occurrence.section()
-    let section_id = section.id().value()
-    if visited_sections.insert_and_check(section_id) {
+    if !visited_sections.iter().any(s => same_section_body(s, section)) {
+      visited_sections.push(section)
       for layer in section.layers() {
         validate_and_collect_samples(
           layer.content(),
@@ -140,7 +140,7 @@ fn prepare_direct_song(
     outline.push({
       id: occurrence.id(),
       name: occurrence.id().value(),
-      section: section_id,
+      section: section.id().value(),
       span: occurrence.span(),
     })
   }
@@ -159,15 +159,15 @@ fn prepare_direct_song(
 }
 
 ///|
-fn ScoreWriter::write_pattern_expr(
+fn ScoreWriter::write_pattern_node(
   self : ScoreWriter,
-  expr : @score.PatternExpr,
+  node : @score.PatternNode,
   counters : Map[String, Int32],
 ) -> WrittenNode raise SourceProblem {
   fn name(kind : String, value : String) -> String {
     atom_name(counters, kind, value)
   }
-  match expr {
+  match node.expr {
     Silence => self.emit(Silence(name("silence", "~")), 0)
     Sound(Hit(drum)) =>
       self.emit(Hit(drum, None, name("sound", drum.name())), 0)
@@ -196,21 +196,21 @@ fn ScoreWriter::write_pattern_expr(
     }
     Sequence(children) =>
       self.emit(
-        Sequence(children.map(c => self.write_pattern_expr(c, counters))),
+        Sequence(children.map(c => self.write_pattern_node(c, counters))),
         0,
       )
     Stack(children) =>
       self.emit(
-        Stack(children.map(c => self.write_pattern_expr(c, counters))),
+        Stack(children.map(c => self.write_pattern_node(c, counters))),
         0,
       )
-    Rev(child) => self.emit(Rev(self.write_pattern_expr(child, counters)), 0)
+    Rev(child) => self.emit(Rev(self.write_pattern_node(child, counters)), 0)
     Fast(child, scale) =>
-      self.emit(Fast(self.write_pattern_expr(child, counters), scale), 0)
+      self.emit(Fast(self.write_pattern_node(child, counters), scale), 0)
     Slow(child, scale) =>
-      self.emit(Slow(self.write_pattern_expr(child, counters), scale), 0)
+      self.emit(Slow(self.write_pattern_node(child, counters), scale), 0)
     Control(child, key, value) =>
-      self.emit(Scalar(self.write_pattern_expr(child, counters), key, value), 0)
+      self.emit(Scalar(self.write_pattern_node(child, counters), key, value), 0)
   }
 }
 
@@ -225,8 +225,8 @@ fn ScoreWriter::write_direct(
   let counters : Map[String, Int32] = Map([])
   let remaining = Ref(SLOT_MEMBER_LIMIT)
   match direct.body {
-    Pattern(expr) => {
-      let root = self.write_pattern_expr(expr, counters)
+    Pattern(node) => {
+      let root = self.write_pattern_node(node, counters)
       check_projection_node(root, 0, 0, remaining)
       Some(self.project_loop(root, 0))
     }
@@ -237,12 +237,12 @@ fn ScoreWriter::write_direct(
         section => {
           let layers = section.layers()
           if layers.length() == 1 {
-            self.write_pattern_expr(layers[0].content(), counters)
+            self.write_pattern_node(layers[0].content(), counters)
           } else {
             self.emit(
               Stack(
                 layers.map(layer => {
-                  self.write_pattern_expr(layer.content(), counters)
+                  self.write_pattern_node(layer.content(), counters)
                 }),
               ),
               0,

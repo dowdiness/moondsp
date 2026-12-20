@@ -21,8 +21,33 @@ fn ScoreWriter::identity(
 }
 
 ///|
+/// True when two sections represent the same emitted section body (same ID,
+/// rate, and layer contents by identity), including resized fills that share
+/// a section's layers with a different `length_cycles`.
+fn[C] same_section_body(a : @song.Section[C], b : @song.Section[C]) -> Bool {
+  if physical_equal(a, b) {
+    return true
+  }
+  if a.id() != b.id() || a.rate() != b.rate() {
+    return false
+  }
+  let la = a.layers()
+  let lb = b.layers()
+  if la.length() != lb.length() {
+    return false
+  }
+  for i in 0..<la.length() {
+    if la[i].id() != lb[i].id() ||
+      !physical_equal(la[i].content(), lb[i].content()) {
+      return false
+    }
+  }
+  true
+}
+
+///|
 /// A section owns its root and rate. A part, even a resized fill, owns the
-/// span. Each distinct section ID is emitted once and shared across occurrences.
+/// span. Sections with the same emitted body are emitted once and shared.
 fn[C] ScoreWriter::write_arrangement_with(
   self : ScoreWriter,
   song : @song.Song[C],
@@ -31,13 +56,17 @@ fn[C] ScoreWriter::write_arrangement_with(
   at : Int32,
 ) -> Int32 raise SourceProblem {
   let parts = song.occurrences()
-  let sections : Map[String, (Int32, WrittenNode)] = Map([])
+  let sections : Array[(@song.Section[C], Int32, WrittenNode)] = []
   let labels : Array[(Int32, Int32)] = []
   for part in parts {
     let section = part.section()
     let id = section.id().value()
-    let (section_pos, root) = match sections.get(id) {
-      Some(existing) => existing
+    let (section_pos, root) = match
+      sections.search_by(entry => same_section_body(entry.0, section)) {
+      Some(idx) => {
+        let (_, pos, root) = sections[idx]
+        (pos, root)
+      }
       None => {
         let root = emit_section(section)
         let material = self.write_material(root, Section, at)
@@ -45,7 +74,7 @@ fn[C] ScoreWriter::write_arrangement_with(
         self.words[start] = material
         self.rational(section.rate().factor(), at)
         ignore(self.identity(id, at))
-        sections[id] = (start, root)
+        sections.push((section, start, root))
         (start, root)
       }
     }

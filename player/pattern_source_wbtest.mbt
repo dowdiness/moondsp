@@ -171,3 +171,38 @@ test "Player::compile rejects foreign catalog sample, opaque snapshot, and over-
     _ => fail("expected extreme fast() to be rejected with OverLimit")
   }
 }
+
+///|
+test "same-named distinct sections retain their own samples in Cue::samples()" {
+  let base = @sound.Catalog::standard()
+  let sample = base.samples()[0]
+  let song = @song.arrange(
+    [
+      @song.section("A", @score.rest()),
+      @song.section("A", @score.sample(sample)),
+    ],
+    bpm=144.0,
+  )
+  let player = test_player(catalog=base)
+  let cue = player.compile(song)
+  assert_eq(cue.samples().length(), 1)
+  assert_eq(cue.samples()[0], sample)
+}
+
+///|
+test "untracked programmatic scores do not notify observe_onsets" {
+  let player = test_player()
+  let observed : Array[Int64] = []
+  player.observe_onsets(Some((_, onset) => observed.push(onset.epoch())))
+
+  // Programmatic pattern plays audio but emits zero onset notifications
+  player.compile(@score.note(60.0)).start()
+  assert_eq(player.process(), None)
+  assert_eq(observed.length(), 0)
+
+  // Mini text still notifies observe_onsets with a valid positive epoch
+  player.compile("note(\"60\")").start()
+  assert_eq(player.process(), None)
+  assert_true(observed.length() >= 1)
+  assert_true(observed[0] > 0L)
+}
