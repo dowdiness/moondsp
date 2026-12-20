@@ -140,17 +140,6 @@ test "Player::compile rejects foreign catalog sample, opaque snapshot, and over-
     _ => fail("expected foreign sample to be rejected")
   }
 
-  // Opaque snapshot pattern
-  let opaque_pat = @score.Pattern::from_snapshot(
-    @pattern.PatternSnapshot::atom(@score.ScoreEvent(Hit(Bd))),
-  )
-  try player.compile(opaque_pat) catch {
-    CompileError::Source(Mistake(_, _)) => ()
-    other => raise other
-  } noraise {
-    _ => fail("expected opaque snapshot to be rejected")
-  }
-
   // Exponential stack DAG over-limit refusal (must not eagerly expand or hang)
   let mut dag = @score.note(60.0)
   for _ in 0..<20 {

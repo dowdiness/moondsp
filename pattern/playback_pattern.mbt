@@ -4,7 +4,6 @@
 /// handle and nested queries reserve independent ranges.
 pub struct PlaybackEntry[A, O] {
   priv entry : CompiledEntry[A, O]
-  priv for_renderer : (PlaybackEntry[A, O]) -> PlaybackSource[A]
   priv buses : Array[ControlBus]
   priv scratch : Array[Event[ScopedValue[A, O]]]
 }
@@ -14,42 +13,7 @@ fn[A, O] PatternSnapshot::playback_entry(
   self : PatternSnapshot[A, O],
   entry : CompiledEntry[A, O],
 ) -> PlaybackEntry[A, O] {
-  {
-    entry,
-    for_renderer: self.for_renderer,
-    buses: self.compiled.buses,
-    scratch: [],
-  }
-}
-
-///|
-/// An offline renderer can queue entries with and without source tracking.
-/// Each case preserves the entry's precise event type.
-#internal(offline_rendering)
-pub enum PlaybackSource[A] {
-  Untracked(PlaybackEntry[A, Unit])
-  Tracked(PlaybackEntry[A, EventOrigin])
-}
-
-///|
-/// Preserve source tracking when combining entries in one renderer.
-#internal(offline_rendering, "Use PlaybackEntry::query to inspect events")
-pub fn[A, O] PlaybackEntry::for_renderer(
-  self : PlaybackEntry[A, O],
-) -> PlaybackSource[A] {
-  (self.for_renderer)(self)
-}
-
-///|
-#internal(offline_rendering)
-pub fn[A] PlaybackSource::entered(
-  self : PlaybackSource[A],
-  delay : @time.Rational,
-) -> PlaybackSource[A] {
-  match self {
-    Untracked(entry) => Untracked(entry.entered(delay))
-    Tracked(entry) => Tracked(entry.entered(delay))
-  }
+  { entry, buses: self.compiled.buses, scratch: [], }
 }
 
 ///|
@@ -83,16 +47,6 @@ pub fn[A : WithControls, O] PlaybackEntry::pat(
 /// the supported period. Reading a time interval has no such requirement.
 pub fn[A, O] PatternSnapshot::can_loop(self : PatternSnapshot[A, O]) -> Bool {
   self.compiled.entries.all(entry => entry.source.has_bounded_period())
-}
-
-///|
-/// A delayed entry restarts its one-shot signals at the entry instant.
-fn[A, O] PlaybackEntry::entered(
-  self : PlaybackEntry[A, O],
-  delay : @time.Rational,
-) -> PlaybackEntry[A, O] {
-  guard delayed_buses(self.buses, delay) is Some(buses) else { return self }
-  { ..self, buses, scratch: [], }
 }
 
 ///|

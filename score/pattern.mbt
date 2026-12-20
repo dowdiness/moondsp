@@ -110,22 +110,8 @@ fn PatternNode::to_snapshot(
 }
 
 ///|
-priv enum PatternBody {
-  Expr(PatternNode)
-  Snapshot(@pattern.PatternSnapshot[ScoreEvent, Unit])
-}
-
-///|
 /// A playable phrase. Its layers keep their own periods and changing controls.
-struct Pattern(PatternBody)
-
-///|
-/// Use a lowered document as a phrase, preserving its controls.
-pub fn Pattern::from_snapshot(
-  snapshot : @pattern.PatternSnapshot[ScoreEvent, Unit],
-) -> Pattern {
-  Pattern(Snapshot(snapshot))
-}
+struct Pattern(PatternNode)
 
 ///|
 /// Build a playable pattern from a lowered `CompiledExpr` and its precomputed
@@ -135,7 +121,7 @@ pub fn Pattern::from_compiled(
   expr : CompiledExpr,
   snapshot : @pattern.PatternSnapshot[ScoreEvent, Unit],
 ) -> Pattern {
-  Pattern(Expr({ expr: Compiled(expr, snapshot), snapshot: Some(snapshot), }))
+  Pattern({ expr: Compiled(expr, snapshot), snapshot: Some(snapshot), })
 }
 
 ///|
@@ -143,21 +129,14 @@ pub fn Pattern::from_compiled(
 pub fn Pattern::snapshot(
   self : Pattern,
 ) -> @pattern.PatternSnapshot[ScoreEvent, Unit] {
-  match self.0 {
-    Expr(node) => node.to_snapshot()
-    Snapshot(snapshot) => snapshot
-  }
+  self.0.to_snapshot()
 }
 
 ///|
-/// Structural expression for patterns built from `@score` combinators, or
-/// `None` when the pattern wraps an opaque `PatternSnapshot`.
+/// Structural expression backing this playable pattern.
 #internal(score_compilation)
-pub fn Pattern::expr(self : Pattern) -> PatternNode? {
-  match self.0 {
-    Expr(node) => Some(node)
-    Snapshot(_) => None
-  }
+pub fn Pattern::expr(self : Pattern) -> PatternNode {
+  self.0
 }
 
 ///|
@@ -178,7 +157,7 @@ pub fn Pattern::events(
 
 ///|
 fn play(sound : @sound.Sound) -> Pattern {
-  Pattern(Expr(PatternNode::new(Sound(sound))))
+  Pattern(PatternNode::new(Sound(sound)))
 }
 
 ///|
@@ -238,7 +217,7 @@ pub fn[S : SampleRef] sample(
 ///|
 /// Reserve a silent slot in a sequence.
 pub fn rest() -> Pattern {
-  Pattern(Expr(PatternNode::new(Silence)))
+  Pattern(PatternNode::new(Silence))
 }
 
 ///|
@@ -246,42 +225,27 @@ fn combine_parts(
   parts : Array[Pattern],
   unwrap_single : Bool,
   wrap_expr : (ArrayView[PatternNode]) -> PatternExpr,
-  wrap_snapshot : (Array[@pattern.PatternSnapshot[ScoreEvent, Unit]]) -> @pattern.PatternSnapshot[
-    ScoreEvent,
-    Unit,
-  ],
 ) -> Pattern {
   if parts.is_empty() {
-    return Pattern(Expr(PatternNode::new(Silence)))
+    return Pattern(PatternNode::new(Silence))
   }
   if unwrap_single && parts.length() == 1 {
     return parts[0]
   }
-  let nodes : Array[PatternNode] = []
-  for part in parts {
-    match part.0 {
-      Expr(node) => nodes.push(node)
-      Snapshot(_) =>
-        return Pattern(Snapshot(wrap_snapshot(parts.map(p => p.snapshot()))))
-    }
-  }
-  Pattern(Expr(PatternNode::new(wrap_expr(nodes[:]))))
+  let nodes = parts.map(part => part.0)
+  Pattern(PatternNode::new(wrap_expr(nodes[:])))
 }
 
 ///|
 /// Give each part an equal share of each cycle.
 pub fn sequence(parts : Array[Pattern]) -> Pattern {
-  combine_parts(parts, false, nodes => Sequence(nodes), snaps => {
-    @pattern.PatternSnapshot::sequence(snaps)
-  })
+  combine_parts(parts, false, nodes => Sequence(nodes))
 }
 
 ///|
 /// Play all parts together, in order. Equivalent to combining them with +.
 pub fn stack(parts : Array[Pattern]) -> Pattern {
-  combine_parts(parts, true, nodes => Stack(nodes), snaps => {
-    @pattern.PatternSnapshot::stack(snaps)
-  })
+  combine_parts(parts, true, nodes => Stack(nodes))
 }
 
 ///|
@@ -292,10 +256,7 @@ pub impl Add for Pattern with fn add(self, other) {
 ///|
 /// Reverse each cycle.
 pub fn Pattern::rev(self : Pattern) -> Pattern {
-  match self.0 {
-    Expr(node) => Pattern(Expr(PatternNode::new(Rev(node))))
-    Snapshot(snap) => Pattern(Snapshot(snap.retime(Reverse)))
-  }
+  Pattern(PatternNode::new(Rev(self.0)))
 }
 
 ///|
@@ -326,10 +287,7 @@ pub fn[F : TimeFactor] Pattern::fast(
   factor : F,
 ) -> Pattern raise @pattern.InvalidTimeScale {
   let scale = F::scale(factor)
-  match self.0 {
-    Expr(node) => Pattern(Expr(PatternNode::new(Fast(node, scale))))
-    Snapshot(snap) => Pattern(Snapshot(snap.retime(Fast(scale))))
-  }
+  Pattern(PatternNode::new(Fast(self.0, scale)))
 }
 
 ///|
@@ -339,10 +297,7 @@ pub fn[F : TimeFactor] Pattern::slow(
   factor : F,
 ) -> Pattern raise @pattern.InvalidTimeScale {
   let scale = F::scale(factor)
-  match self.0 {
-    Expr(node) => Pattern(Expr(PatternNode::new(Slow(node, scale))))
-    Snapshot(snap) => Pattern(Snapshot(snap.retime(Slow(scale))))
-  }
+  Pattern(PatternNode::new(Slow(self.0, scale)))
 }
 
 ///|
@@ -352,10 +307,7 @@ fn Pattern::with_control_expr(
   value : Double,
 ) -> Pattern raise @pattern.InvalidControl {
   guard key.admits(value) else { raise @pattern.InvalidControl(key, value) }
-  match self.0 {
-    Expr(node) => Pattern(Expr(PatternNode::new(Control(node, key, value))))
-    Snapshot(snap) => Pattern(Snapshot(snap.with_control(key, value)))
-  }
+  Pattern(PatternNode::new(Control(self.0, key, value)))
 }
 
 ///|

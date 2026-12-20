@@ -322,16 +322,9 @@ pub fn Placement::to_parent_time(Self, TimeSpan) -> TimeSpan raise QueryError
 pub struct PlaybackEntry[A, O] {
   // private fields
 }
-pub fn[A, O] PlaybackEntry::for_renderer(Self[A, O]) -> PlaybackSource[A]
 pub fn[A : WithControls, O] PlaybackEntry::pat(Self[A, O]) -> Pat[A]
 pub fn[A : WithControls, O] PlaybackEntry::query(Self[A, O], TimeSpan, at? : Placement, onsets? : TimeSpan) -> Array[SnapshotEvent[A, O]] raise QueryError
 pub fn[A : WithControls, O, B] PlaybackEntry::query_into(Self[A, O], TimeSpan, at? : Placement, onsets? : TimeSpan, (SnapshotEvent[A, O]) -> B, Array[B]) -> Unit raise QueryError
-
-pub enum PlaybackSource[A] {
-  Untracked(PlaybackEntry[A, Unit])
-  Tracked(PlaybackEntry[A, EventOrigin])
-}
-pub fn[A] PlaybackSource::entered(Self[A], @time.Rational) -> Self[A]
 
 #derive(Eq, @debug.Debug)
 pub struct PlyCount {

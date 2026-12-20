@@ -422,7 +422,7 @@ fn submit_wire_for_test(wire : String, restart~ : Bool) -> Int32 {
     ]
     FixedArray::from_array(controls[:])
   })
-  let (output, _) = @mini.compile_for(input, {
+  let (output, _) = @mini.PreparedScore::from_input(input).compile({
     window: owner.query_window(),
     hz: owner.sample_rate().hz().to_int(),
     keys,

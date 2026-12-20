@@ -212,14 +212,18 @@ test "parsed Mini pattern rejects foreign catalog sample with same name and slot
   let foreign_sample = foreign_catalog.resolve("reviewclip").unwrap()
   let score_pat = @score.sample(foreign_sample)
   let from_score = Ok(
-    @mini.compile_pattern(score_pat, request, catalog=playback_catalog),
+    @mini.PreparedScore::from_pattern(score_pat, catalog=playback_catalog).compile(
+      request,
+    ),
   ) catch {
     error => Err(error)
   }
   assert_true(from_score is Err(Mistake(_, _)))
   let mini_pat = @mini.parse("s(\"reviewclip\")", catalog=foreign_catalog)
   let from_mini = Ok(
-    @mini.compile_pattern(mini_pat, request, catalog=playback_catalog),
+    @mini.PreparedScore::from_pattern(mini_pat, catalog=playback_catalog).compile(
+      request,
+    ),
   ) catch {
     error => Err(error)
   }
@@ -229,7 +233,9 @@ test "parsed Mini pattern rejects foreign catalog sample with same name and slot
     catalog=foreign_catalog,
   )
   let from_mini_voice = Ok(
-    @mini.compile_pattern(mini_voice_pat, request, catalog=playback_catalog),
+    @mini.PreparedScore::from_pattern(mini_voice_pat, catalog=playback_catalog).compile(
+      request,
+    ),
   ) catch {
     error => Err(error)
   }

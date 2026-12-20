@@ -171,18 +171,6 @@ fn lower_expr_graph_to_compiled(
 }
 
 ///|
-fn require_pattern_node(
-  pattern : @score.Pattern,
-) -> @score.PatternNode raise SourceProblem {
-  guard pattern.expr() is Some(node) else {
-    raise Mistake(
-      0, "pattern built from an opaque snapshot cannot be compiled for live playback",
-    )
-  }
-  node
-}
-
-///|
 fn validate_compiled_expr(
   expr : @score.CompiledExpr,
   catalog : @sound.Catalog,
@@ -312,7 +300,7 @@ fn prepare_direct_pattern(
   pattern : @score.Pattern,
   catalog : @sound.Catalog,
 ) -> DirectScore raise SourceProblem {
-  let node = require_pattern_node(pattern)
+  let node = pattern.expr()
   let seen : Set[Int32] = Set([])
   let samples : Array[@sound.Sample] = []
   let visits = Ref(0)
@@ -337,7 +325,7 @@ fn prepare_direct_song(
   repeat : Bool,
   catalog : @sound.Catalog,
 ) -> DirectScore raise SourceProblem {
-  let expr_song = song.map(require_pattern_node)
+  let expr_song = song.map(@score.Pattern::expr)
   let seen : Set[Int32] = Set([])
   let samples : Array[@sound.Sample] = []
   let visits = Ref(0)
