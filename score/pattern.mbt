@@ -2,17 +2,47 @@
 /// Structural representation of a pattern built through the `@score` combinators,
 /// retained so real-time compilation can lower it directly to a bounded score
 /// program without going through closures or text syntax.
+
+///|
+/// Continuous control signal waveform shapes lowered from Mini notation.
+#internal(score_compilation)
+pub(all) enum SignalShape {
+  Ramp
+  Sine
+  Cosine
+  Saw
+  Isaw
+  Tri
+  Square
+}
+
+///|
 #internal(score_compilation)
 pub(all) enum PatternExpr {
   Silence
   Sound(@sound.Sound)
+  Chord(ArrayView[Int32])
+  VoiceInstrument(@sound.Instrument)
+  VoiceSample(@sound.Sample)
+  Number(@control.Control, Double)
+  SliceIndex(Int32, Int32)
+  Signal(@control.Control, SignalShape, Double, Double, @pattern.TimeScale)
   Sequence(ArrayView[PatternNode])
   Stack(ArrayView[PatternNode])
+  Weighted(@pattern.WeightedSlots[PatternNode])
   Rev(PatternNode)
   Fast(PatternNode, @pattern.TimeScale)
   Slow(PatternNode, @pattern.TimeScale)
+  Iter(PatternNode, @time.CycleCount)
+  Ply(PatternNode, @pattern.PlyCount)
+  Euclid(PatternNode, @rhythm.Rhythm)
+  Degrade(PatternNode, @pattern.Probability, Int32?)
+  Every(PatternNode, PatternNode, @time.CycleCount)
+  Jux(PatternNode, PatternNode)
+  Instruments(PatternNode, PatternNode)
+  Slice(PatternNode, PatternNode, Int32)
   Control(PatternNode, @control.Control, Double)
-  MiniSource(String)
+  ControlPattern(PatternNode, PatternNode, @control.Control)
 }
 
 ///|
@@ -52,7 +82,23 @@ fn PatternNode::to_snapshot(
       child.to_snapshot().with_control(key, value) catch {
         _ => abort("validated control value rejected during snapshot lowering")
       }
-    MiniSource(_) => abort("MiniSource always carries a precomputed snapshot")
+    Chord(_)
+    | VoiceInstrument(_)
+    | VoiceSample(_)
+    | Number(_, _)
+    | SliceIndex(_, _)
+    | Signal(_, _, _, _, _)
+    | Weighted(_)
+    | Iter(_, _)
+    | Ply(_, _)
+    | Euclid(_, _)
+    | Degrade(_, _, _)
+    | Every(_, _, _)
+    | Jux(_, _)
+    | Instruments(_, _)
+    | Slice(_, _, _)
+    | ControlPattern(_, _, _) =>
+      abort("compiled mini pattern always carries a precomputed snapshot")
   }
   self.snapshot = Some(snap)
   snap
@@ -77,14 +123,21 @@ pub fn Pattern::from_snapshot(
 }
 
 ///|
-/// Build a playable pattern from parsed Mini source so it remains directly
-/// compilable into the unified score program alongside combinator patterns.
+/// Construct a structural expression node without a precomputed snapshot.
 #internal(score_compilation)
-pub fn Pattern::from_mini(
-  source : String,
+pub fn PatternNode::from_expr(expr : PatternExpr) -> PatternNode {
+  { expr, snapshot: None, }
+}
+
+///|
+/// Build a playable pattern from a lowered expression node and its precomputed
+/// snapshot so parsed Mini patterns compile directly without re-parsing text.
+#internal(score_compilation)
+pub fn Pattern::from_compiled(
+  node : PatternNode,
   snapshot : @pattern.PatternSnapshot[ScoreEvent, Unit],
 ) -> Pattern {
-  Pattern(Expr({ expr: MiniSource(source), snapshot: Some(snapshot), }))
+  Pattern(Expr({ expr: node.expr, snapshot: Some(snapshot), }))
 }
 
 ///|

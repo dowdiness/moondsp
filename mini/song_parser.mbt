@@ -73,19 +73,12 @@ pub fn parse_song(
       at, "remove .repeat() and call song.repeat() on the parsed song",
     )
   }
-  let builder = MiniDocBuilder()
-  builder.build_expressions(
+  let live = reachable_expressions(
     p.expressions,
-    reachable_expressions(p.expressions, Arrangement(parsed.song, false)),
+    Arrangement(parsed.song, false),
   )
-  let let_prefix = {
-    let buf = StringBuilder()
-    for span in header.bindings {
-      buf.write_stringview(input[span.start:span.end])
-      buf.write_char('\n')
-    }
-    buf.to_string()
-  }
+  let builder = MiniDocBuilder()
+  builder.build_expressions(p.expressions, live)
   let docs = parsed.song.map(id => (id, builder.expression_docs[id.0]))
   for occurrence in docs.occurrences() {
     for layer in occurrence.section().layers() {
@@ -93,16 +86,15 @@ pub fn parse_song(
     }
   }
   p.construction.require_lowerable()
+  let nodes = lower_expr_graph_to_pattern_nodes(p.expressions, live)
   let compiled : Array[(ScoreDoc, @score.Pattern)] = []
   docs.map(pair => {
     let (id, doc) = pair
     if compiled.search_by(entry => physical_equal(entry.0, doc)) is Some(index) {
       return compiled[index].1
     }
-    let span = p.expressions[id.0].span
-    let source = let_prefix + input[span.start:span.end].to_owned()
     let snapshot = doc.lower() catch { error => raise lowering(error) }
-    let pattern = @score.Pattern::from_mini(source, snapshot)
+    let pattern = @score.Pattern::from_compiled(nodes[id.0], snapshot)
     compiled.push((doc, pattern))
     pattern
   })

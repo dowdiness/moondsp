@@ -26,13 +26,17 @@ pub fn parse(
   input : String,
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> @score.Pattern raise SourceProblem {
-  let (doc, layers, construction) = parse_doc_with_layers(input, catalog)
-  check_doc_lowerable(doc, layers)
-  construction.require_lowerable()
-  @score.Pattern::from_mini(
-    input,
-    doc.lower() catch {
-      error => raise lowering(error)
-    },
-  )
+  guard !input.is_empty() else { raise Mistake(0, "empty input") }
+  let p = Parser(input, catalog~)
+  p.parse_bindings()
+  let root = p.resolve_layers()
+  let live = reachable_expressions(p.expressions, Pattern(root))
+  let builder = MiniDocBuilder()
+  builder.build_expressions(p.expressions, live)
+  let doc = builder.expression_docs[root.0]
+  check_doc_lowerable(doc, builder.layers)
+  p.construction.require_lowerable()
+  let snapshot = doc.lower() catch { error => raise lowering(error) }
+  let nodes = lower_expr_graph_to_pattern_nodes(p.expressions, live)
+  @score.Pattern::from_compiled(nodes[root.0], snapshot)
 }
