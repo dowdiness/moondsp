@@ -97,7 +97,7 @@ fn[C] ScoreWriter::write_arrangement_with(
     self.words[row] = labels[i].0
     self.words[row + 1] = labels[i].1
     self.rational(part.start(), at)
-    self.rational(part.end_(), at)
+    self.rational(part.ends_at(), at)
   }
   table
 }

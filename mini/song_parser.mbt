@@ -188,7 +188,7 @@ fn Parser::parse_song_body(
       Some((start, _)) => start
       None => cursor
     }
-    guard start.checked_add(section.length_cycles()) is Some(end_) else {
+    guard start.checked_add(section.duration()) is Some(end_) else {
       raise OverLimit(
         ArrangementExpansion({
           metric: Magnitude,

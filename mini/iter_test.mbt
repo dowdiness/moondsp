@@ -230,7 +230,7 @@ test ".iter(n) cycle origin follows song sections, repeats, and Live edits" {
     let arc = iter_cycle_span(cycle)
     let out : Array[String] = []
     for entry in song.entries_from(@score.Pattern::snapshot) {
-      let entry_span = @pattern.TimeSpan(entry.start(), entry.end_())
+      let entry_span = @pattern.TimeSpan(entry.start(), entry.ends_at())
       guard entry_span.intersect(arc) is Some(clipped) else { continue }
       let local_arc = @pattern.TimeSpan(
         clipped.begin - entry.start(),

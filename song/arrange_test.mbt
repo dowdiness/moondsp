@@ -19,7 +19,7 @@ test "arranging the same section twice preserves its content and names both uses
   for index, entry in entries {
     assert_eq(entry.origin().occurrence(), parts[index].id())
     assert_eq(entry.start(), parts[index].start())
-    assert_eq(entry.end_(), parts[index].end_())
+    assert_eq(entry.ends_at(), parts[index].ends_at())
   }
 }
 

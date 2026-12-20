@@ -101,7 +101,7 @@ pub fn[C] Section::id(self : Section[C]) -> @identity.SectionId {
 }
 
 ///|
-pub fn[C] Section::length_cycles(self : Section[C]) -> @time.Rational {
+pub fn[C] Section::duration(self : Section[C]) -> @time.Rational {
   self.length_cycles
 }
 
