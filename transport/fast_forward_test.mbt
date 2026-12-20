@@ -102,15 +102,17 @@ test "skipping to a rounded boundary plays the same hit as rendering up to it" {
         Completed,
       )
       assert_eq(track_render.begin_block(), Ready)
-      while track_render.next_onset() is Step(..) {
-
-      }
+      assert_true(
+        track_render.next_onset() is Step(offset=0, payload=Some(0), ..),
+      )
+      assert_true(track_render.next_onset() is End)
       assert_eq(clock_render.begin_block(@transport.BlockFrames(1)), Completed)
       assert_eq(track_render.begin_block(), Ready)
       let render_index = track_render.playhead.index()
       let render_onset = track_render.next_onset()
       assert_eq(render_index, 1)
       assert_true(render_onset is Step(offset=0, payload=Some(1), ..))
+      assert_true(track_render.next_onset() is End)
 
       let clock_skip = at_start(@transport.Tempo(bpm), 48000.0)
       let track_skip = @transport.Track(notes, clock_skip)
@@ -121,6 +123,7 @@ test "skipping to a rounded boundary plays the same hit as rendering up to it" {
       assert_eq(track_skip.begin_block(), Ready)
       assert_eq(track_skip.playhead.index(), render_index)
       assert_eq(track_skip.next_onset(), render_onset)
+      assert_true(track_skip.next_onset() is End)
     },
     max_size=605,
   )
