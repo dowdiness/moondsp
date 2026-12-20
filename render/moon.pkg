@@ -1,7 +1,6 @@
 import {
   "dowdiness/moondsp",
   "dowdiness/moondsp/codec/wav",
-  "dowdiness/moondsp/internal/master",
   "dowdiness/moondsp/internal/cuts",
   "dowdiness/moondsp/internal/recordings",
   "dowdiness/moondsp/internal/sample_assets",

@@ -11,6 +11,7 @@ priv enum DirectBody {
 ///|
 priv struct DirectScore {
   body : DirectBody
+  catalog : @sound.Catalog
   info : ScoreInfo
 }
 
@@ -83,6 +84,14 @@ fn validate_and_collect_samples(
         visits,
         depth + 1,
       )
+    MiniSource(source, _) => {
+      let resolved = resolve_score(source, catalog~)
+      for sample in resolved.info.samples() {
+        if seen.insert_and_check(sample.number()) {
+          samples.push(sample)
+        }
+      }
+    }
   }
 }
 
@@ -98,6 +107,7 @@ fn prepare_direct_pattern(
   validate_and_collect_samples(node, catalog, seen, samples, visits, 0)
   {
     body: Pattern(node),
+    catalog,
     info: {
       layout: Loop,
       bpm: DEFAULT_BPM,
@@ -146,6 +156,7 @@ fn prepare_direct_song(
   }
   {
     body: Arrangement(expr_song, repeat),
+    catalog,
     info: {
       layout: Song(expr_song.duration(), repeat~),
       bpm: expr_song.bpm().unwrap_or(DEFAULT_BPM),
@@ -162,6 +173,7 @@ fn prepare_direct_song(
 fn ScoreWriter::write_pattern_node(
   self : ScoreWriter,
   node : @score.PatternNode,
+  catalog : @sound.Catalog,
   counters : Map[String, Int32],
 ) -> WrittenNode raise SourceProblem {
   fn name(kind : String, value : String) -> String {
@@ -196,21 +208,41 @@ fn ScoreWriter::write_pattern_node(
     }
     Sequence(children) =>
       self.emit(
-        Sequence(children.map(c => self.write_pattern_node(c, counters))),
+        Sequence(
+          children.map(c => self.write_pattern_node(c, catalog, counters)),
+        ),
         0,
       )
     Stack(children) =>
       self.emit(
-        Stack(children.map(c => self.write_pattern_node(c, counters))),
+        Stack(children.map(c => self.write_pattern_node(c, catalog, counters))),
         0,
       )
-    Rev(child) => self.emit(Rev(self.write_pattern_node(child, counters)), 0)
+    Rev(child) =>
+      self.emit(Rev(self.write_pattern_node(child, catalog, counters)), 0)
     Fast(child, scale) =>
-      self.emit(Fast(self.write_pattern_node(child, counters), scale), 0)
+      self.emit(
+        Fast(self.write_pattern_node(child, catalog, counters), scale),
+        0,
+      )
     Slow(child, scale) =>
-      self.emit(Slow(self.write_pattern_node(child, counters), scale), 0)
+      self.emit(
+        Slow(self.write_pattern_node(child, catalog, counters), scale),
+        0,
+      )
     Control(child, key, value) =>
-      self.emit(Scalar(self.write_pattern_node(child, counters), key, value), 0)
+      self.emit(
+        Scalar(self.write_pattern_node(child, catalog, counters), key, value),
+        0,
+      )
+    MiniSource(source, _) => {
+      let resolved = resolve_score(source, catalog~)
+      let nodes = self.write_expr_graph(resolved, origins=None, counters)
+      match resolved.body {
+        Pattern(root) => nodes[root.0]
+        Arrangement(_, _) => raise Mistake(0, "expected a pattern expression")
+      }
+    }
   }
 }
 
@@ -226,7 +258,7 @@ fn ScoreWriter::write_direct(
   let remaining = Ref(SLOT_MEMBER_LIMIT)
   match direct.body {
     Pattern(node) => {
-      let root = self.write_pattern_node(node, counters)
+      let root = self.write_pattern_node(node, direct.catalog, counters)
       check_projection_node(root, 0, 0, remaining)
       Some(self.project_loop(root, 0))
     }
@@ -237,12 +269,20 @@ fn ScoreWriter::write_direct(
         section => {
           let layers = section.layers()
           if layers.length() == 1 {
-            self.write_pattern_node(layers[0].content(), counters)
+            self.write_pattern_node(
+              layers[0].content(),
+              direct.catalog,
+              counters,
+            )
           } else {
             self.emit(
               Stack(
                 layers.map(layer => {
-                  self.write_pattern_node(layer.content(), counters)
+                  self.write_pattern_node(
+                    layer.content(),
+                    direct.catalog,
+                    counters,
+                  )
                 }),
               ),
               0,

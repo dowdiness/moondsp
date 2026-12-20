@@ -12,6 +12,7 @@ pub(all) enum PatternExpr {
   Fast(PatternNode, @pattern.TimeScale)
   Slow(PatternNode, @pattern.TimeScale)
   Control(PatternNode, @control.Control, Double)
+  MiniSource(String, @sound.Catalog)
 }
 
 ///|
@@ -51,6 +52,8 @@ fn PatternNode::to_snapshot(
       child.to_snapshot().with_control(key, value) catch {
         _ => abort("validated control value rejected during snapshot lowering")
       }
+    MiniSource(_, _) =>
+      abort("MiniSource always carries a precomputed snapshot")
   }
   self.snapshot = Some(snap)
   snap
@@ -72,6 +75,20 @@ pub fn Pattern::from_snapshot(
   snapshot : @pattern.PatternSnapshot[ScoreEvent, Unit],
 ) -> Pattern {
   Pattern(Snapshot(snapshot))
+}
+
+///|
+/// Build a playable pattern from parsed Mini source so it remains directly
+/// compilable into the unified score program alongside combinator patterns.
+#internal(score_compilation)
+pub fn Pattern::from_mini(
+  source : String,
+  catalog : @sound.Catalog,
+  snapshot : @pattern.PatternSnapshot[ScoreEvent, Unit],
+) -> Pattern {
+  Pattern(
+    Expr({ expr: MiniSource(source, catalog), snapshot: Some(snapshot), }),
+  )
 }
 
 ///|

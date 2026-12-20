@@ -29,7 +29,9 @@ pub fn parse(
   let (doc, layers, construction) = parse_doc_with_layers(input, catalog)
   check_doc_lowerable(doc, layers)
   construction.require_lowerable()
-  @score.Pattern::from_snapshot(
+  @score.Pattern::from_mini(
+    input,
+    catalog,
     doc.lower() catch {
       error => raise lowering(error)
     },

@@ -6,9 +6,9 @@ test "a song cannot lose a note without reporting it, even on its last frame" {
     for text in [true, false] {
       try {
         if text {
-          @render.mini(source, length?)
+          @render.audio(source, length?)
         } else {
-          @render.music(song, length?)
+          @render.audio(song, length?)
         }
       } catch {
         RejectedNotes(1) => ()
@@ -18,7 +18,7 @@ test "a song cannot lose a note without reporting it, even on its last frame" {
       }
     }
   }
-  let audio = @render.mini("silence()")
+  let audio = @render.audio("silence()")
   assert_true(audio.samples().all(x => x == 0.0))
 }
 
@@ -31,9 +31,9 @@ test "a recording reports every refused note within the requested length" {
     for mini in [true, false] {
       try {
         if mini {
-          @render.mini(text, length~)
+          @render.audio(text, length~)
         } else {
-          @render.music(phrase, length~)
+          @render.audio(phrase, length~)
         }
       } catch {
         RejectedNotes(n) => assert_eq(n, count)
@@ -51,9 +51,9 @@ test "playing only one occurrence retains the song's tempo" {
   let song = @song.arrange([verse], bpm=60)
   let isolated = song.solo(song.occurrences()[0].id()).unwrap()
   assert_eq(isolated.bpm(), song.bpm())
-  let audio = @render.music(isolated)
+  let audio = @render.audio(isolated)
   assert_eq(audio.frames(), 192000)
-  assert_true(audio.samples() == @render.music(song).samples())
+  assert_true(audio.samples() == @render.audio(song).samples())
 }
 
 ///|
@@ -64,7 +64,7 @@ test "successive cycles end at the same samples as one continuous take" {
   cue.start()
   let first = @render.capture(p, Cycles(1))
   let second = @render.capture(p, Cycles(1))
-  let whole = @render.mini(text, length=Cycles(2))
+  let whole = @render.audio(text, length=Cycles(2))
   assert_eq(whole.frames(), 188853)
   assert_eq(first.frames() + second.frames(), whole.frames())
   let cut = first.frames() * 2

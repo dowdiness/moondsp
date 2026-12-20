@@ -12,7 +12,6 @@ pub(all) suberror RenderError {
   Setup(@player.SetupError)
   Store(@moondsp.StoreConfigError)
   Sample(@scheduler.SampleError)
-  TimeOverflow
   TransportExhausted
   RejectedNotes(Int32)
 }
@@ -31,7 +30,6 @@ pub fn RenderError::message(self : RenderError) -> String {
     Setup(problem) => problem.message()
     Store(_) => "the sound bank exceeds the sample store's capacity"
     Sample(problem) => problem.message()
-    TimeOverflow => "a musical time could not be represented"
     TransportExhausted => "the render exceeds the transport's range"
     RejectedNotes(1) => "the sound bank rejected one note"
     RejectedNotes(count) => "the sound bank rejected \{count} notes"
@@ -170,117 +168,8 @@ pub fn[S : @player.Source] audio(
 }
 
 ///|
-/// Render a Mini score in isolation, honoring its tempo, arrangement and
-/// effects. By default play one cycle of a pattern or one pass of a song.
-/// The default ending is Cut. Use ending=LetRing(Seconds(2)) to include
-/// two seconds of decay without starting the next phrase.
-pub fn mini(
-  source : String,
-  length? : Length,
-  ending~ : Ending = Cut,
-  sample_rate~ : Int32 = 48000,
-  sounds~ : @player.Sounds = @sounds.standard(),
-) -> Audio raise RenderError {
-  let request = Request(length, sample_rate)
-  let catalog = sounds.catalog() catch { error => raise Setup(error) }
-  let text = @mini.read_score(source, catalog~) catch {
-    error => raise InvalidSource(error)
-  }
-  let tempo = recording_tempo(text.info.bpm())
-  let duration = match text.info.layout() {
-    Loop => None
-    Song(duration, ..) => Some(duration)
-  }
-  let window = request.window(tempo, duration, ending)
-  let clock = @transport.Clock::at_start(tempo, request.rate)
-  let block = clock.block_span(try! @transport.BlockFrames(BLOCK))
-  guard clock.advance(window.onsets_until.reinterpret_as_uint()) is Completed else {
-    raise TransportExhausted
-  }
-  let material = text.music(block~, until=clock.position()) catch {
-    error => raise InvalidSource(error)
-  }
-  let snapshot = match material {
-    Pattern(pattern) => @scheduler.PlaybackSnapshot(pattern)
-    Song(song, false) => @scheduler.PlaybackSnapshot(song)
-    Song(song, true) => @scheduler.PlaybackSnapshot(song.repeat())
-  }
-  request.record(snapshot, tempo, window, mix=text.info, sounds~)
-}
-
-///|
-/// Render a MoonBit pattern or song with the standard sound bank. Each
-/// call owns its voices, transport and effects. The default duration is one
-/// cycle of a pattern or one pass of a song, even for a repeating song.
-/// Cut stops there. LetRing adds decay. KeepPlaying continues the score
-/// for the extra length, respecting the song's own repeat setting.
-pub fn[M : @scheduler.Playable] music(
-  music : M,
-  length? : Length,
-  ending~ : Ending = Cut,
-  sample_rate~ : Int32 = 48000,
-  bpm? : Double,
-  sounds~ : @player.Sounds = @sounds.standard(),
-) -> Audio raise RenderError {
-  let request = Request(length, sample_rate)
-  let snapshot = @scheduler.PlaybackSnapshot(music)
-  let tempo = recording_tempo(
-    bpm.unwrap_or_else(() => snapshot.bpm().unwrap_or(@mini.DEFAULT_BPM)),
-  )
-  let window = request.window(tempo, snapshot.song_duration(), ending)
-  request.record(snapshot, tempo, window, sounds~)
-}
-
-///|
 fn recording_tempo(bpm : Double) -> @transport.Tempo raise RenderError {
   @transport.Tempo(bpm) catch {
     _ => raise InvalidTempo(bpm)
   }
-}
-
-///|
-/// All one-shot recordings use the same interval queries and signal chain.
-fn Request::record(
-  self : Request,
-  snapshot : @scheduler.PlaybackSnapshot,
-  tempo : @transport.Tempo,
-  window : @cuts.Window,
-  mix? : @mini.ScoreInfo,
-  sounds~ : @player.Sounds = @sounds.standard(),
-) -> Audio raise RenderError {
-  guard window.frames > 0 else {
-    return { rate: self.rate.hz().to_int(), pcm: [], }
-  }
-  let ctx = standard_context(self.rate)
-  let renderer = sounds.offline_renderer(ctx, load_sample=sample => {
-    load_sample(ctx, sample)
-  }) catch {
-    error => raise Setup(error)
-  }
-  renderer.begin_recording(snapshot, tempo~) catch {
-    error => raise InvalidMusic(error)
-  }
-  let bus = @master.Bus(ctx, @moondsp.Bpm::assume_valid(tempo.bpm()))
-  if mix is Some(score) {
-    @player.apply_mix(bus, score, tempo)
-  }
-  let recorder = @take.Recorder(window)
-  while true {
-    let size = window.next_block(renderer, recorder.written(), ctx.block_size())
-    guard size > 0 else { break }
-    let status = renderer.render(
-      output=bus.output.mut_view(end=size),
-      reverb_send=bus.reverb_send.mut_view(end=size),
-      delay_send=bus.delay_send.mut_view(end=size),
-    ) catch {
-      TimeOverflow => raise TimeOverflow
-      Sample(error) => raise Sample(error)
-    }
-    guard status is Completed else { raise TransportExhausted }
-    ignore(bus.finish(@master.DEFAULT_GAIN, frames=size))
-    recorder.append(bus.output_view.view(end=size))
-  }
-  let dropped = renderer.rejected_note_count()
-  guard dropped == 0 else { raise RejectedNotes(dropped) }
-  { rate: self.rate.hz().to_int(), pcm: recorder.finish(), }
 }

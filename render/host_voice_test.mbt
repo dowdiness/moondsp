@@ -112,12 +112,12 @@ test "#648 check 2: host voice coexists with built-in pluck, pad, and samples vi
     #|custom + builtin + bed + ping
 
   // One-shot offline render with custom sounds
-  let rendered = @render.mini(score, length=Cycles(2), sounds~)
+  let rendered = @render.audio(score, length=Cycles(2), sounds~)
   assert_true(audio_peak(rendered) > 0.01)
 
   // Typed score path: retrieve the host instrument handle directly from Sounds
   let stone = sounds.resolve_instrument("stone").unwrap()
-  let direct = @render.music(
+  let direct = @render.audio(
     @score.note(69.0, instrument=stone),
     length=Cycles(1),
     sounds~,
@@ -200,25 +200,25 @@ test "#648 check 2: 4-note simultaneous chord exercises release tail and determi
     #|chord("{G4,B4}").s("stone").gain(0.25).fast(16)
 
   let body_frames = 6000
-  let a1 = @render.mini(
+  let a1 = @render.audio(
     score_4,
     length=Frames(body_frames.to_int64()),
     ending=LetRing(Seconds(0.3)),
     sounds=sounds_2,
   )
-  let a2 = @render.mini(
+  let a2 = @render.audio(
     score_4,
     length=Frames(body_frames.to_int64()),
     ending=LetRing(Seconds(0.3)),
     sounds=sounds_2,
   )
-  let a4 = @render.mini(
+  let a4 = @render.audio(
     score_4,
     length=Frames(body_frames.to_int64()),
     ending=LetRing(Seconds(0.3)),
     sounds=sounds_4,
   )
-  let last2 = @render.mini(
+  let last2 = @render.audio(
     score_last2,
     length=Frames(body_frames.to_int64()),
     ending=LetRing(Seconds(0.3)),
@@ -266,16 +266,13 @@ test "#648 regression: foreign-bank instrument at the same slot is rejected, nev
   // Offline render with Bank B (same slot 5, different name "glass") rejects the note instead of playing glass
   let mut rejected_bank_b = false
   try {
-    let _ = @render.music(
+    let _ = @render.audio(
       @score.note(69.0, instrument=stone),
       length=Frames(4096),
       sounds=bank_b,
     )
   } catch {
-    @render.RenderError::RejectedNotes(n) => {
-      assert_eq(n, 1)
-      rejected_bank_b = true
-    }
+    @render.RenderError::InvalidSource(_) => rejected_bank_b = true
     _ => ()
   }
   assert_true(rejected_bank_b)
@@ -283,15 +280,12 @@ test "#648 regression: foreign-bank instrument at the same slot is rejected, nev
   // Offline render with default standard sounds (no slot 5) rejects cleanly instead of OOB panic
   let mut rejected_standard = false
   try {
-    let _ = @render.music(
+    let _ = @render.audio(
       @score.note(69.0, instrument=stone),
       length=Frames(4096),
     )
   } catch {
-    @render.RenderError::RejectedNotes(n) => {
-      assert_eq(n, 1)
-      rejected_standard = true
-    }
+    @render.RenderError::InvalidSource(_) => rejected_standard = true
     _ => ()
   }
   assert_true(rejected_standard)

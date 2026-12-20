@@ -65,7 +65,7 @@ fn compose() -> @song.Song[@score.Pattern] raise {
 async fn main {
   let output = @env.args().get(1).unwrap_or("phrase.wav")
   let song = compose()
-  let audio = @render.music(song)
+  let audio = @render.audio(song)
   @fs.write_binary(output, audio.wav())
   println(
     "Wrote \{audio.frames()} stereo frames at \{audio.sample_rate()} Hz to \{output}",

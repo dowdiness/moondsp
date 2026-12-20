@@ -131,8 +131,8 @@ test "reading an arrangement never silently discards playback directives" {
   let song = "song(section(\"a\",1,s(\"bd\")),part(\"1\",\"a\"))"
   for
     (text, offset, hint) in [
-      ("master(0.4); " + song, 0, "@render.mini"),
-      ("delay(0.5); " + song, 0, "@render.mini"),
+      ("master(0.4); " + song, 0, "@render.audio"),
+      ("delay(0.5); " + song, 0, "@render.audio"),
       (song + ".repeat()", song.length(), "song.repeat()"),
     ] {
     try @mini.parse_song(text) catch {

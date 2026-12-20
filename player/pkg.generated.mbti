@@ -270,7 +270,6 @@ pub fn Sounds::catalog_buffer(Self) -> @sound.CatalogBuffer
 pub fn Sounds::drum(Self, @sound.Drum) -> VoicePatch
 pub fn Sounds::instrument(Self, @sound.Instrument) -> VoicePatch raise SoundsError
 pub fn Sounds::instruments(Self) -> ReadOnlyArray[@sound.Instrument]
-pub fn Sounds::offline_renderer(Self, @dsp.DspContext, tempo? : @transport.Tempo, catalog? : @sound.Catalog, load_sample? : (@sound.Sample) -> Unit raise) -> @scheduler.OfflineRenderer raise SetupError
 pub fn Sounds::replace_instrument(Self, @sound.Instrument, VoicePatch) -> Self raise SoundsError
 pub fn Sounds::resolve_instrument(Self, StringView) -> @sound.Instrument?
 pub fn Sounds::sampler(Self) -> VoicePatch
