@@ -122,15 +122,25 @@ fn Costing::query(
     span
   }
   let children : ScoreCost = match tag {
-    0 => empty_cost
-    1 | 2 | 3 | 4 | 5 | 6 | 8 => {
-      let tones = if tag == 4 && choice == 0 { w[p + 2] } else { 1 }
+    @build.TAG_SILENCE => empty_cost
+    @build.TAG_HIT
+    | @build.TAG_SAMPLE
+    | @build.TAG_NOTE
+    | @build.TAG_CHORD
+    | @build.TAG_INSTRUMENT
+    | @build.TAG_SAMPLE_VOICE
+    | @build.TAG_SLICE_INDEX => {
+      let tones = if tag == @build.TAG_CHORD && choice == 0 {
+        w[p + 2]
+      } else {
+        1
+      }
       { ..empty_cost, events: tones, emitted: tones, }.times(cycles)
     }
-    10 | 11 | 19 =>
+    @build.TAG_FRAME | @build.TAG_REFERENCE | @build.TAG_DEGRADE =>
       self.query(w[p + 4], choice, width, contained, depth + 1, growth)
-    12 | 21 =>
-      if tag == 12 && choice != 0 {
+    @build.TAG_STACK | @build.TAG_JUX =>
+      if tag == @build.TAG_STACK && choice != 0 {
         self.query(
           w[p + 4 + w[choice]],
           choice + 1,
@@ -148,15 +158,19 @@ fn Costing::query(
         }
         sum
       }
-    13 | 14 | 18 => {
-      let n = if tag == 18 { w[p + 2] } else { w[p + 1] }
-      let total = (if tag == 14 { w[p + 3 + 2 * n] } else { n }).to_int64()
+    @build.TAG_SEQUENCE | @build.TAG_WEIGHTED | @build.TAG_EUCLID => {
+      let n = if tag == @build.TAG_EUCLID { w[p + 2] } else { w[p + 1] }
+      let total = (if tag == @build.TAG_WEIGHTED {
+        w[p + 3 + 2 * n]
+      } else {
+        n
+      }).to_int64()
       let span = scaled(total, 1L)
       let k = count_pieces(span)
       let mut worst = empty_cost
       let mut sum = empty_cost
       // Every Euclidean hit has the same operand. Visit it just once.
-      for i in 0..<(if tag == 18 { 1 } else { n }) {
+      for i in 0..<(if tag == @build.TAG_EUCLID { 1 } else { n }) {
         let child = self.query(
           w[p + 4 + i],
           0,
@@ -173,7 +187,11 @@ fn Costing::query(
         sum = sum.plus(child)
       }
       let upper = worst.times(k)
-      let full = if tag == 18 { upper } else { sum.times(cycles) }
+      let full = if tag == @build.TAG_EUCLID {
+        upper
+      } else {
+        sum.times(cycles)
+      }
       {
         calls: add_visits(k, upper.calls.min(full.calls)),
         passes: upper.passes.min(full.passes),
@@ -183,10 +201,14 @@ fn Costing::query(
         depth: upper.depth,
       }
     }
-    15 | 16 => {
+    @build.TAG_FAST | @build.TAG_SLOW => {
       let n = score_i64(w, p + 5)
       let d = score_i64(w, p + 7)
-      let span = if tag == 15 { scaled(n, d) } else { scaled(d, n) }
+      let span = if tag == @build.TAG_FAST {
+        scaled(n, d)
+      } else {
+        scaled(d, n)
+      }
       self.query(
         w[p + 4],
         choice,
@@ -196,10 +218,10 @@ fn Costing::query(
         growth.child(w, p, 0),
       )
     }
-    17 =>
+    @build.TAG_REV =>
       self.query(w[p + 4], choice, piece, true, depth + 2, growth).times(cycles)
     // Unlike a mirror, a translated piece can straddle a child cycle.
-    26 =>
+    @build.TAG_ITER =>
       self
       .query(
         w[p + 4],
@@ -210,7 +232,7 @@ fn Costing::query(
         growth.child(w, p, 0),
       )
       .times(cycles)
-    27 => {
+    @build.TAG_PLY => {
       let n = w[p + 5]
       let child = self.query(
         w[p + 4],
@@ -230,16 +252,16 @@ fn Costing::query(
         emitted: add_visits(child.emitted, (n - 1) * child.events),
       }
     }
-    20 =>
+    @build.TAG_EVERY =>
       self
       .query(w[p + 4], 0, piece, true, depth + 1, growth)
       .peak(self.query(w[p + 5], 0, piece, true, depth + 1, growth))
       .times(cycles)
-    22 | 23 => {
-      let first = if tag == 22 { 4 } else { 5 }
+    @build.TAG_INSTRUMENTS | @build.TAG_SLICE => {
+      let first = if tag == @build.TAG_INSTRUMENTS { 4 } else { 5 }
       let a = self.query(
         w[p + first],
-        if tag == 22 {
+        if tag == @build.TAG_INSTRUMENTS {
           choice
         } else {
           0
@@ -255,19 +277,19 @@ fn Costing::query(
       let both = a.plus(b)
       {
         ..both,
-        events: if tag == 22 {
+        events: if tag == @build.TAG_INSTRUMENTS {
           a.events
         } else {
           b.events
         },
-        passes: if tag == 22 {
+        passes: if tag == @build.TAG_INSTRUMENTS {
           both.passes
         } else {
           add_visits(both.passes, add_visits(a.events, 2 * b.events))
         },
       }
     }
-    24 | 25 => {
+    @build.TAG_SCALAR | @build.TAG_CONTROL => {
       let base = self.query(
         w[p + 4],
         choice,
@@ -278,7 +300,7 @@ fn Costing::query(
       )
       // Every occurrence of the same provider has identical lookup work.
       // Its clock proof, unlike the cost, depends on the enclosing path.
-      let provider = if tag == 24 {
+      let provider = if tag == @build.TAG_SCALAR {
         1
       } else {
         let visits = self.provider(w[p + 5], 1, growth)
@@ -295,8 +317,18 @@ fn Costing::query(
   }
   // These operators walk each returned row once, even for a unit rate.
   match tag {
-    10 | 11 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 21 | 22 | 26 =>
-      { ..unit, passes: children.events, }.plus(children)
+    @build.TAG_FRAME
+    | @build.TAG_REFERENCE
+    | @build.TAG_SEQUENCE
+    | @build.TAG_WEIGHTED
+    | @build.TAG_FAST
+    | @build.TAG_SLOW
+    | @build.TAG_REV
+    | @build.TAG_EUCLID
+    | @build.TAG_DEGRADE
+    | @build.TAG_JUX
+    | @build.TAG_INSTRUMENTS
+    | @build.TAG_ITER => { ..unit, passes: children.events, }.plus(children)
     _ => unit.plus(children)
   }
 }

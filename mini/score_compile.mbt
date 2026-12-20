@@ -53,13 +53,6 @@ fn ScoreAudit::compare_words(
 }
 
 ///|
-/// Header layout offsets in a compiled score image (`FixedArray[Int32]`).
-const HEADER_KIND_OFFSET : Int32 = 14
-
-///|
-const HEADER_BODY_OFFSET : Int32 = 15
-
-///|
 /// Whether a compiled score image encodes a single looping pattern or a song.
 priv enum ScoreKindTag {
   SinglePattern
@@ -81,16 +74,16 @@ priv struct MaterialTable(Int32)
 
 ///|
 fn ScoreImage::kind(self : ScoreImage) -> ScoreKindTag {
-  match self.0[HEADER_KIND_OFFSET] {
-    0 => SinglePattern
-    2 => RepeatingSong
+  match self.0[@build.HEADER_KIND] {
+    @build.KIND_LOOP => SinglePattern
+    @build.KIND_REPEATING_SONG => RepeatingSong
     _ => OneShotSong
   }
 }
 
 ///|
 fn ScoreImage::body_offset(self : ScoreImage) -> Int32 {
-  self.0[HEADER_BODY_OFFSET]
+  self.0[@build.HEADER_TABLE]
 }
 
 ///|
