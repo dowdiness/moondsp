@@ -1,44 +1,19 @@
 ///|
 #derive(Debug)
-priv struct OddStepCount(Int32)
-
-///|
-impl @cqc.Arbitrary for OddStepCount with fn arbitrary(size, rs) {
-  OddStepCount(@cqc.elements([5, 7, 9, 11, 13]).run(size, rs))
-}
-
-///|
-impl @cqc.Shrink for OddStepCount with fn shrink(self) {
-  @cqc.Shrink::shrink((self.0 - 5) / 2)
-  .filter(k => k >= 0)
-  .map(k => OddStepCount(5 + k * 2))
-}
-
-///|
-#derive(Debug)
-priv struct RoundedSkipBpm(Double)
-
-///|
-impl @cqc.Arbitrary for RoundedSkipBpm with fn arbitrary(size, rs) {
-  RoundedSkipBpm(
-    @cqc.int_range(120, 240, inclusive=true)
-    .map(b => b.to_double())
-    .run(size, rs),
-  )
-}
-
-///|
-impl @cqc.Shrink for RoundedSkipBpm with fn shrink(self) {
-  @cqc.Shrink::shrink(self.0 - 120.0)
-  .filter(d => d >= 0.0)
-  .map(d => RoundedSkipBpm(120.0 + d))
-}
-
-///|
-#derive(Debug, Arbitrary, Shrink)
 priv struct RoundedSkipCase {
-  step_count : OddStepCount
-  bpm : RoundedSkipBpm
+  step_count : Int32
+  bpm : Int32
+}
+
+///|
+impl @feat.Enumerable for RoundedSkipCase with fn enumerate() {
+  let cases : Array[RoundedSkipCase] = []
+  for step_count in [5, 7, 9, 11, 13] {
+    for bpm in 120..<=240 {
+      cases.push(RoundedSkipCase::{ step_count, bpm, })
+    }
+  }
+  @feat.finite(@list.List(cases))
 }
 
 ///|
@@ -110,14 +85,15 @@ priv struct ZeroAdvanceChain {
 
 ///|
 test "skipping to a rounded boundary plays the same hit as rendering up to it" {
-  @cqc.check(
+  @feat.small_check_error(
     (c : RoundedSkipCase) => {
-      let step_count = c.step_count.0
-      let bpm = c.bpm.0
+      let step_count = c.step_count
+      let bpm = c.bpm.to_double()
       let hits = [ for i in 0..<step_count => Some(i) ]
       let notes = @transport.Steps::over(hits[:], cycles=2)
-      let samples_per_two_cycles = (48000.0 * 480.0 / bpm).to_int()
-      let boundary = (samples_per_two_cycles + step_count - 1) / step_count
+      let num = 48000L * 480L
+      let den = c.bpm.to_int64() * step_count.to_int64()
+      let boundary = ((num + den - 1L) / den).to_int()
       let clock_render = at_start(@transport.Tempo(bpm), 48000.0)
       let track_render = @transport.Track(notes, clock_render)
       clock_render.start()
@@ -133,6 +109,8 @@ test "skipping to a rounded boundary plays the same hit as rendering up to it" {
       assert_eq(track_render.begin_block(), Ready)
       let render_index = track_render.playhead.index()
       let render_onset = track_render.next_onset()
+      assert_eq(render_index, 1)
+      assert_true(render_onset is Step(offset=0, payload=Some(1), ..))
 
       let clock_skip = at_start(@transport.Tempo(bpm), 48000.0)
       let track_skip = @transport.Track(notes, clock_skip)
@@ -143,17 +121,8 @@ test "skipping to a rounded boundary plays the same hit as rendering up to it" {
       assert_eq(track_skip.begin_block(), Ready)
       assert_eq(track_skip.playhead.index(), render_index)
       assert_eq(track_skip.next_onset(), render_onset)
-      true
     },
-    observe=c => {
-      [
-        @cqc.classify(
-          (48000.0 * 480.0 / c.bpm.0).to_int() % c.step_count.0 != 0,
-          "rounded non-integer boundary",
-        ),
-      ]
-    },
-    count=40,
+    max_size=605,
   )
 }
 

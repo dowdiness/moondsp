@@ -220,6 +220,17 @@ priv struct SmallRationalPair {
 
 ///|
 test "Rational::lcm returns None for zero or negative fractions" {
+  fn gcd_i64(x : Int64, y : Int64) -> Int64 {
+    let mut a = x
+    let mut b = y
+    while b != 0L {
+      let r = a % b
+      a = b
+      b = r
+    }
+    a
+  }
+
   @cqc.check(
     (p : SmallRationalPair) => {
       let a = p.a.0
@@ -229,8 +240,11 @@ test "Rational::lcm returns None for zero or negative fractions" {
       } else {
         guard a.lcm(b) is Some(l) else { fail("expected Some(lcm)") }
         assert_true(l.num > 0L)
-        assert_eq((l / a).den, 1L)
-        assert_eq((l / b).den, 1L)
+        let qa = l / a
+        let qb = l / b
+        assert_eq(qa.den, 1L)
+        assert_eq(qb.den, 1L)
+        assert_eq(gcd_i64(qa.num, qb.num), 1L)
       }
       true
     },

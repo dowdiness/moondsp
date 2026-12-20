@@ -185,6 +185,41 @@ test "a fractional tempo and maximal denominator preserve late onsets" {
     let d = 9999997L
     k * (n / d) + (k * (n % d) + d - 1L) / d
   }
+  // Deterministic continuous regression check for #569 across onsets 10248..=10259.
+  let reg_clock = @transport.Clock::at_start(
+    @transport.Tempo(120.001),
+    @transport.SampleRate(48000.0),
+  )
+  let reg_run = @fixture.performance(reg_clock, frames)
+  @fixture.restart(reg_run, score.program)
+  let reg_q = @read.rows(reg_run)
+  let reg_span = @read.span()
+  reg_clock.start()
+  assert_true(reg_clock.advance(7685900U * 128U) is Completed)
+  assert_eq((onset_tick(10249L) + 120000L) / 120001L, 983896097L)
+  let mut next = 10248L
+  while reg_clock.tick() <= onset_tick(10259L) {
+    assert_true(@read.begin_window(reg_run) is Completed)
+    while @read.next_entry(reg_run) {
+      for i in 0..<@read.row_count(reg_q) {
+        if @read.is_onset(reg_q, i) {
+          assert_true(@read.project_span(reg_q, i, reg_span) is Completed)
+          let tick = @read.start_tick(reg_span)
+          assert_true(
+            tick >= reg_clock.tick() &&
+            tick < reg_clock.tick() + reg_clock.block_ticks(frames),
+          )
+          assert_eq(tick, onset_tick(next))
+          assert_eq(@read.finish_tick(reg_span), onset_tick(next + 1L))
+          next += 1L
+        }
+      }
+    }
+    assert_true(reg_clock.advance(128U) is Completed)
+  }
+  assert_eq(next, 10260L)
+
+  // Property check across later onset indices for exact projection, block membership, and no duplicates.
   @cqc.check(
     (onset : LateOnsetIndex) => {
       let target_k = onset.0
@@ -201,7 +236,7 @@ test "a fractional tempo and maximal denominator preserve late onsets" {
       let target_sample = (onset_tick(target_k) + 120000L) / 120001L
       let start_block = (target_sample / 128L - 2L).to_uint()
       assert_true(clock.advance(start_block * 128U) is Completed)
-      let mut found = false
+      let mut matches = 0
       for _ in 0..<8 {
         assert_true(@read.begin_window(run) is Completed)
         while @read.next_entry(run) {
@@ -209,16 +244,20 @@ test "a fractional tempo and maximal denominator preserve late onsets" {
             if @read.is_onset(q, i) {
               assert_true(@read.project_span(q, i, span) is Completed)
               let tick = @read.start_tick(span)
+              assert_true(
+                tick >= clock.tick() &&
+                tick < clock.tick() + clock.block_ticks(frames),
+              )
               if tick == onset_tick(target_k) {
                 assert_eq(@read.finish_tick(span), onset_tick(target_k + 1L))
-                found = true
+                matches += 1
               }
             }
           }
         }
         assert_true(clock.advance(128U) is Completed)
       }
-      assert_true(found)
+      assert_eq(matches, 1)
       true
     },
     count=25,
@@ -285,6 +324,7 @@ test "late rate changes preserve deterministic drops across split windows" {
     )
     @read.row_count(q)
   }
+  let kept = Ref(0)
   @feat.small_check_error(
     (mult : LateCycleMultiple) => {
       let i = mult.0
@@ -295,9 +335,11 @@ test "late rate changes preserve deterministic drops across split windows" {
       assert_eq(count(scaled, outer - 1L, outer), left)
       assert_eq(count(scaled, outer, outer + 1L), right)
       assert_eq(count(scaled, outer - 1L, outer + 1L), left + right)
+      kept.val += left + right
     },
     max_size=10,
   )
+  assert_true(kept.val > 0 && kept.val < 20)
 }
 
 ///|
