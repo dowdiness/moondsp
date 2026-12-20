@@ -1,9 +1,9 @@
 ///|
 test "a block past the clock's range is refused and moves nothing, until a restart" {
-  @cqc.check(
+  @feat.small_check_error(
     (c : ExhaustionBlockCase) => {
-      let step_count = c.step_count.0
-      let block_len = c.block_len.0
+      let step_count = c.step_count
+      let block_len = c.block_len
       let hits = [ for i in 0..<step_count => Some(i + 1) ]
       let sequencer = Sequencer(
         Steps::over(hits[:], cycles=1),
@@ -55,9 +55,8 @@ test "a block past the clock's range is refused and moves nothing, until a resta
         }
       }
       assert_true(exhausted)
-      true
     },
-    count=6,
+    max_size=6,
   )
 }
 
@@ -239,39 +238,18 @@ test "playhead index and phase do not overflow at max rate, max steps, and near 
 
 ///|
 #derive(Debug)
-priv struct ExhaustionStepCount(Int32)
-
-///|
-impl @cqc.Arbitrary for ExhaustionStepCount with fn arbitrary(size, rs) {
-  ExhaustionStepCount(@cqc.int_range(1, 4, inclusive=true).run(size, rs))
-}
-
-///|
-impl @cqc.Shrink for ExhaustionStepCount with fn shrink(self) {
-  @cqc.Shrink::shrink(self.0)
-  .filter(v => v >= 1)
-  .map(v => ExhaustionStepCount(v))
-}
-
-///|
-#derive(Debug)
-priv struct ExhaustionBlockLen(Int32)
-
-///|
-impl @cqc.Arbitrary for ExhaustionBlockLen with fn arbitrary(size, rs) {
-  ExhaustionBlockLen(@cqc.int_range(32768, 65536, inclusive=true).run(size, rs))
-}
-
-///|
-impl @cqc.Shrink for ExhaustionBlockLen with fn shrink(self) {
-  @cqc.Shrink::shrink(self.0 - 32768)
-  .filter(d => d >= 0)
-  .map(d => ExhaustionBlockLen(32768 + d))
-}
-
-///|
-#derive(Debug, Arbitrary, Shrink)
 priv struct ExhaustionBlockCase {
-  step_count : ExhaustionStepCount
-  block_len : ExhaustionBlockLen
+  step_count : Int32
+  block_len : Int32
+}
+
+///|
+impl @feat.Enumerable for ExhaustionBlockCase with fn enumerate() {
+  let cases : Array[ExhaustionBlockCase] = []
+  for step_count in [1, 2, 4] {
+    for block_len in [32768, 65536] {
+      cases.push(ExhaustionBlockCase::{ step_count, block_len, })
+    }
+  }
+  @feat.finite(@list.List(cases))
 }

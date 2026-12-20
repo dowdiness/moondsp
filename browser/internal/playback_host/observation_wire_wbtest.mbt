@@ -121,6 +121,22 @@ test "signal rows merge only one signal at one material time in one block" {
 }
 
 ///|
+#derive(Debug)
+priv struct WireFlag(Int32)
+
+///|
+impl @cqc.Arbitrary for WireFlag with fn arbitrary(size, rs) {
+  @cqc.frequency([(1, @cqc.pure(0)), (3, @cqc.spawn())])
+  .map(v => WireFlag(v))
+  .run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for WireFlag with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0).map(v => WireFlag(v))
+}
+
+///|
 test "player_onset_enable and player_signal_enable treat any nonzero Int as enabled" {
   assert_true(player_init_for_test())
   restart_tracked_for_test(
@@ -128,8 +144,8 @@ test "player_onset_enable and player_signal_enable treat any nonzero Int as enab
   )
   assert_true(player_play())
   @cqc.check(
-    (input : (Int32, Int32)) => {
-      let (onset_flag, signal_flag) = input
+    (input : (WireFlag, WireFlag)) => {
+      let (onset_flag, signal_flag) = (input.0.0, input.1.0)
       player_onset_enable(onset_flag)
       player_signal_enable(signal_flag)
       player_onset_clear()
@@ -157,8 +173,8 @@ test "player_onset_enable and player_signal_enable treat any nonzero Int as enab
     },
     observe=input => {
       [
-        @cqc.classify(input.0 == 0, "onset disabled"),
-        @cqc.classify(input.1 == 0, "signal disabled"),
+        @cqc.classify(input.0.0 == 0, "onset disabled"),
+        @cqc.classify(input.1.0 == 0, "signal disabled"),
       ]
     },
     count=40,

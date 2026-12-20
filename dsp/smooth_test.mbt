@@ -268,55 +268,34 @@ test "with shares from 1 - 2^-17 to 1 - 2^-24 a glide across the extremes lands 
 test "a glide given its target again every block still lands" {
   // Each sample of the last units moves less than one; the carried
   // fraction brings them, so a repeated target must keep it.
-  @cqc.check(
+  @feat.small_check_error(
     (c : RepeatedTargetGlideCase) => {
-      let from_hz = c.from_hz.0
-      let to_hz = c.to_hz.0
-      let block_size = c.block_size.0
       let glide = @dsp.StepSmoother(
-        step(from_hz),
+        step(c.from_hz),
         smoothing=@dsp.SmoothingTime::assume_valid_seconds(0.25, rate48()),
       )
-      let target = step(to_hz)
+      let target = step(c.to_hz)
       let mut ticks = 0
       while glide.current() != target && ticks < 25 * 48000 {
-        if ticks % block_size == 0 {
+        if ticks % c.block_size == 0 {
           glide.set_target(target)
         }
         ignore(glide.tick())
         ticks += 1
       }
       assert_eq(glide.current(), target)
-      true
     },
-    observe=c => {
-      [
-        @cqc.classify(c.to_hz.0 > c.from_hz.0, "gliding up"),
-        @cqc.classify(c.to_hz.0 < c.from_hz.0, "gliding down"),
-      ]
-    },
-    count=8,
+    max_size=8,
   )
 }
 
 ///|
 test "the slowest smoothing accepted still lands a glide of one unit" {
-  @cqc.check(
-    (input : (Bool, Int32)) => {
-      let start = input.1
-      let target_units = if input.0 {
-        if start == 2147483647 {
-          start - 1
-        } else {
-          start + 1
-        }
-      } else if start == -2147483648 {
-        start + 1
-      } else {
-        start - 1
-      }
+  @feat.small_check_error(
+    (c : SlowestOneUnitCase) => {
+      let target_units = if c.up { c.start + 1 } else { c.start - 1 }
       let glide = @dsp.StepSmoother(
-        units_step(start),
+        units_step(c.start),
         smoothing=@dsp.SmoothingTime::assume_valid_seconds(349.0, rate48()),
       )
       let target = units_step(target_units)
@@ -327,9 +306,8 @@ test "the slowest smoothing accepted still lands a glide of one unit" {
         ticks += 1
       }
       assert_eq(glide.current(), target)
-      true
     },
-    count=3,
+    max_size=4,
   )
 }
 
@@ -364,17 +342,13 @@ fn slow_glide(seconds : Double) -> (Double, Double)? {
 
 ///|
 test "glides of 20 ms, 1 s and 10 s keep their time constant within 1 % and end with a jump of at most one unit" {
-  @cqc.check(
+  @feat.small_check_error(
     (c : SlowGlideDuration) => {
-      guard slow_glide(c.seconds) is Some((constant, jump)) else {
-        fail("stalled")
-      }
+      guard slow_glide(c.0) is Some((constant, jump)) else { fail("stalled") }
       assert_true((constant - 1.0).abs() <= 0.01)
       assert_true(jump.abs() <= 1.0)
-      true
     },
-    observe=c => [@cqc.classify(c.is_anchor, "anchor duration")],
-    count=8,
+    max_size=6,
   )
 }
 
@@ -481,71 +455,77 @@ priv struct ExtremeGlideCase {
 
 ///|
 #derive(Debug)
-priv struct GlideHz(Double)
+priv struct RepeatedTargetGlideCase {
+  from_hz : Double
+  to_hz : Double
+  block_size : Int32
+}
 
 ///|
-impl @cqc.Arbitrary for GlideHz with fn arbitrary(size, rs) {
-  GlideHz(
-    @cqc.int_range(100, 899, inclusive=true)
-    .map(hz => hz.to_double())
-    .run(size, rs),
+impl @feat.Enumerable for RepeatedTargetGlideCase with fn enumerate() {
+  @feat.finite(
+    @list.List([
+      RepeatedTargetGlideCase::{ from_hz: 110.0, to_hz: 440.0, block_size: 16, },
+      RepeatedTargetGlideCase::{ from_hz: 440.0, to_hz: 110.0, block_size: 16, },
+      RepeatedTargetGlideCase::{ from_hz: 220.0, to_hz: 880.0, block_size: 64, },
+      RepeatedTargetGlideCase::{ from_hz: 880.0, to_hz: 220.0, block_size: 64, },
+      RepeatedTargetGlideCase::{
+        from_hz: 100.0,
+        to_hz: 700.0,
+        block_size: 128,
+      },
+      RepeatedTargetGlideCase::{
+        from_hz: 700.0,
+        to_hz: 100.0,
+        block_size: 128,
+      },
+      RepeatedTargetGlideCase::{
+        from_hz: 261.63,
+        to_hz: 523.25,
+        block_size: 256,
+      },
+      RepeatedTargetGlideCase::{
+        from_hz: 523.25,
+        to_hz: 261.63,
+        block_size: 256,
+      },
+    ]),
   )
 }
 
 ///|
-impl @cqc.Shrink for GlideHz with fn shrink(self) {
-  @cqc.Shrink::shrink(self.0 - 100.0)
-  .filter(d => d >= 0.0)
-  .map(d => GlideHz(100.0 + d))
+#derive(Debug)
+priv struct SlowestOneUnitCase {
+  start : Int32
+  up : Bool
+}
+
+///|
+impl @feat.Enumerable for SlowestOneUnitCase with fn enumerate() {
+  @feat.finite(
+    @list.List([
+      SlowestOneUnitCase::{ start: 0, up: true, },
+      SlowestOneUnitCase::{ start: 0, up: false, },
+      SlowestOneUnitCase::{ start: 2147483647, up: false, },
+      SlowestOneUnitCase::{ start: -2147483648, up: true, },
+    ]),
+  )
 }
 
 ///|
 #derive(Debug)
-priv struct GlideBlockSize(Int32)
+priv struct SlowGlideDuration(Double)
 
 ///|
-impl @cqc.Arbitrary for GlideBlockSize with fn arbitrary(size, rs) {
-  GlideBlockSize(@cqc.int_range(16, 256, inclusive=true).run(size, rs))
-}
-
-///|
-impl @cqc.Shrink for GlideBlockSize with fn shrink(self) {
-  @cqc.Shrink::shrink(self.0 - 16)
-  .filter(d => d >= 0)
-  .map(d => GlideBlockSize(16 + d))
-}
-
-///|
-#derive(Debug, Arbitrary, Shrink)
-priv struct RepeatedTargetGlideCase {
-  from_hz : GlideHz
-  to_hz : GlideHz
-  block_size : GlideBlockSize
-}
-
-///|
-#derive(Debug)
-priv struct SlowGlideDuration {
-  seconds : Double
-  is_anchor : Bool
-}
-
-///|
-impl @cqc.Arbitrary for SlowGlideDuration with fn arbitrary(size, rs) {
-  let gen_anchor = @cqc.elements([0.02, 0.25, 1.0, 3.0, 10.0]).map(seconds => SlowGlideDuration::{
-    seconds,
-    is_anchor: true,
-  })
-  let gen_cont = @cqc.int_range(0, 199, inclusive=true).map(k => SlowGlideDuration::{
-    seconds: 0.02 + k.to_double() * 0.01,
-    is_anchor: false,
-  })
-  @cqc.frequency([(1, gen_anchor), (1, gen_cont)]).run(size, rs)
-}
-
-///|
-impl @cqc.Shrink for SlowGlideDuration with fn shrink(self) {
-  @cqc.Shrink::shrink(self.seconds - 0.02)
-  .filter(d => d >= 0.0)
-  .map(d => SlowGlideDuration::{ seconds: 0.02 + d, is_anchor: d == 0.0, })
+impl @feat.Enumerable for SlowGlideDuration with fn enumerate() {
+  @feat.finite(
+    @list.List([
+      SlowGlideDuration(0.02),
+      SlowGlideDuration(0.1),
+      SlowGlideDuration(0.25),
+      SlowGlideDuration(1.0),
+      SlowGlideDuration(3.0),
+      SlowGlideDuration(10.0),
+    ]),
+  )
 }

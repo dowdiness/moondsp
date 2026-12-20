@@ -251,7 +251,7 @@ test "the sine's waveform error is at or below -140 dBc over 0.1 s" {
         @cqc.classify(freq.0 >= 18000.0, "18 kHz ceiling"),
       ]
     },
-    count=15,
+    count=30,
   )
 }
 
@@ -293,9 +293,9 @@ priv struct AudioFreqHz(Double)
 ///|
 impl @cqc.Arbitrary for AudioFreqHz with fn arbitrary(size, rs) {
   @cqc.frequency([
-    (1, @cqc.pure(20.0)),
-    (1, @cqc.pure(18000.0)),
-    (6, @cqc.int_range(20, 18001, inclusive=false).map(hz => hz.to_double())),
+    (2, @cqc.pure(20.0)),
+    (2, @cqc.pure(18000.0)),
+    (6, @cqc.int_range(21, 17999, inclusive=true).map(hz => hz.to_double())),
   ])
   .map(hz => AudioFreqHz(hz))
   .run(size, rs)

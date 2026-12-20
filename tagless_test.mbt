@@ -77,7 +77,12 @@ priv struct ClipExcessTicks(Int32)
 
 ///|
 impl @cqc.Arbitrary for ClipExcessTicks with fn arbitrary(size, rs) {
-  ClipExcessTicks(@cqc.int_range(0, 199, inclusive=true).run(size, rs))
+  @cqc.frequency([
+    (1, @cqc.pure(0)),
+    (4, @cqc.int_range(1, 199, inclusive=true)),
+  ])
+  .map(v => ClipExcessTicks(v))
+  .run(size, rs)
 }
 
 ///|

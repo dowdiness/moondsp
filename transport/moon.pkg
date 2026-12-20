@@ -13,6 +13,7 @@ import {
 } for "test"
 
 import {
-  "moonbitlang/core/quickcheck" @cqc,
+  "moonbitlang/core/list",
   "moonbitlang/quickcheck" @qc,
+  "moonbitlang/quickcheck/feat",
 } for "wbtest"

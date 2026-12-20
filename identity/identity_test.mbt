@@ -30,7 +30,9 @@ priv struct RevisionSteps(Int32)
 
 ///|
 impl @cqc.Arbitrary for RevisionSteps with fn arbitrary(size, rs) {
-  RevisionSteps(@cqc.int_range(0, 31, inclusive=true).run(size, rs))
+  @cqc.frequency([(1, @cqc.pure(0)), (5, @cqc.int_range(1, 31, inclusive=true))])
+  .map(v => RevisionSteps(v))
+  .run(size, rs)
 }
 
 ///|
