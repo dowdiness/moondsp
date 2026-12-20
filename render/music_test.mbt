@@ -1072,3 +1072,44 @@ test "simultaneous chord exceeding voice limit is invariant to export length" {
   let long_take = @render.music(chord, length=Frames(256L))
   assert_eq(short_take.samples(), long_take.samples()[:128].to_owned())
 }
+
+///|
+test "render.audio renders Mini text consistently with render.mini" {
+  let via_audio = @render.audio("note(\"C4 E4 G4\").s(\"pluck\")")
+  let via_mini = @render.mini("note(\"C4 E4 G4\").s(\"pluck\")")
+  assert_eq(via_audio.sample_rate(), via_mini.sample_rate())
+  assert_eq(via_audio.frames(), via_mini.frames())
+  assert_true(via_audio.samples().any(s => s != 0))
+  let with_tail = @render.audio(
+    "note(\"C4\").s(\"pluck\")",
+    ending=LetRing(Seconds(0.25)),
+    bpm=120.0,
+  )
+  assert_true(with_tail.frames() > via_audio.frames() / 2)
+}
+
+///|
+test "render.audio renders @score.Pattern directly via @player.Source" {
+  let pattern = @score.sequence([
+    @score.note(60),
+    @score.note(64),
+    @score.note(67),
+  ])
+  let via_audio = @render.audio(pattern, length=Cycles(1), bpm=120.0)
+  let via_music = @render.music(pattern, length=Cycles(1), bpm=120.0)
+  assert_eq(via_audio.sample_rate(), via_music.sample_rate())
+  assert_eq(via_audio.frames(), via_music.frames())
+  assert_true(via_audio.samples().any(s => s != 0))
+}
+
+///|
+test "render.audio renders @song.Song[@score.Pattern] directly via @player.Source" {
+  let verse = @song.section("verse", @score.note(60), cycles=2)
+  let chorus = @song.section("chorus", @score.note(67), cycles=1)
+  let arrangement = @song.arrange([verse, chorus], bpm=120.0)
+  let via_audio = @render.audio(arrangement)
+  let via_music = @render.music(arrangement)
+  assert_eq(via_audio.sample_rate(), via_music.sample_rate())
+  assert_eq(via_audio.frames(), via_music.frames())
+  assert_true(via_audio.samples().any(s => s != 0))
+}
