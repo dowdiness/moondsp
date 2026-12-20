@@ -6,8 +6,8 @@
 pub(all) enum PatternExpr {
   Silence
   Sound(@sound.Sound)
-  Sequence(Array[PatternNode])
-  Stack(Array[PatternNode])
+  Sequence(ArrayView[PatternNode])
+  Stack(ArrayView[PatternNode])
   Rev(PatternNode)
   Fast(PatternNode, @pattern.TimeScale)
   Slow(PatternNode, @pattern.TimeScale)
@@ -181,7 +181,7 @@ pub fn rest() -> Pattern {
 fn combine_parts(
   parts : Array[Pattern],
   unwrap_single : Bool,
-  wrap_expr : (Array[PatternNode]) -> PatternExpr,
+  wrap_expr : (ArrayView[PatternNode]) -> PatternExpr,
   wrap_snapshot : (Array[@pattern.PatternSnapshot[ScoreEvent, Unit]]) -> @pattern.PatternSnapshot[
     ScoreEvent,
     Unit,
@@ -201,7 +201,7 @@ fn combine_parts(
         return Pattern(Snapshot(wrap_snapshot(parts.map(p => p.snapshot()))))
     }
   }
-  Pattern(Expr(PatternNode::new(wrap_expr(nodes))))
+  Pattern(Expr(PatternNode::new(wrap_expr(nodes[:]))))
 }
 
 ///|

@@ -47,8 +47,8 @@ pub impl Add for Pattern
 pub(all) enum PatternExpr {
   Silence
   Sound(@sound.Sound)
-  Sequence(Array[PatternNode])
-  Stack(Array[PatternNode])
+  Sequence(ArrayView[PatternNode])
+  Stack(ArrayView[PatternNode])
   Rev(PatternNode)
   Fast(PatternNode, @pattern.TimeScale)
   Slow(PatternNode, @pattern.TimeScale)
