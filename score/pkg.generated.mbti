@@ -29,13 +29,42 @@ pub(all) suberror UnknownSample {
 pub impl Show for UnknownSample
 
 // Types and methods
+pub(all) enum CompiledExpr {
+  Silence
+  Hit(@sound.Drum)
+  Sample(@sound.Sample)
+  Note(Double)
+  Chord(ArrayView[Int32])
+  VoiceInstrument(@sound.Instrument)
+  VoiceSample(@sound.Sample)
+  Number(@control.Control, Double)
+  SliceIndex(Int32, Int32)
+  Signal(@control.Control, SignalShape, Double, Double, @pattern.TimeScale)
+  Sequence(ArrayView[CompiledExpr])
+  Stack(ArrayView[CompiledExpr])
+  Weighted(@pattern.WeightedSlots[CompiledExpr])
+  Rev(CompiledExpr)
+  Fast(CompiledExpr, @pattern.TimeScale)
+  Slow(CompiledExpr, @pattern.TimeScale)
+  Iter(CompiledExpr, @time.CycleCount)
+  Ply(CompiledExpr, @pattern.PlyCount)
+  Euclid(CompiledExpr, Int32, Int32, Int32)
+  Degrade(CompiledExpr, @pattern.Probability, Int32?)
+  Every(CompiledExpr, CompiledExpr, @time.CycleCount)
+  Jux(CompiledExpr, CompiledExpr)
+  Instruments(CompiledExpr, CompiledExpr)
+  Slice(CompiledExpr, CompiledExpr, Int32)
+  Scalar(CompiledExpr, @control.Control, Double)
+  ControlPattern(CompiledExpr, CompiledExpr, @control.Control)
+}
+
 type Pattern
 pub fn Pattern::delay(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::duck(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::events(Self, during? : @pattern.TimeSpan) -> Array[@pattern.Event[ScoreEvent]] raise @pattern.QueryError
 pub fn Pattern::expr(Self) -> PatternNode?
 pub fn[F : TimeFactor] Pattern::fast(Self, F) -> Self raise @pattern.InvalidTimeScale
-pub fn Pattern::from_compiled(PatternNode, @pattern.PatternSnapshot[ScoreEvent, Unit]) -> Self
+pub fn Pattern::from_compiled(CompiledExpr, @pattern.PatternSnapshot[ScoreEvent, Unit]) -> Self
 pub fn Pattern::from_snapshot(@pattern.PatternSnapshot[ScoreEvent, Unit]) -> Self
 pub fn Pattern::gain(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::pan(Self, Double) -> Self raise @pattern.InvalidControl
@@ -48,35 +77,19 @@ pub impl Add for Pattern
 pub(all) enum PatternExpr {
   Silence
   Sound(@sound.Sound)
-  Chord(ArrayView[Int32])
-  VoiceInstrument(@sound.Instrument)
-  VoiceSample(@sound.Sample)
-  Number(@control.Control, Double)
-  SliceIndex(Int32, Int32)
-  Signal(@control.Control, SignalShape, Double, Double, @pattern.TimeScale)
   Sequence(ArrayView[PatternNode])
   Stack(ArrayView[PatternNode])
-  Weighted(@pattern.WeightedSlots[PatternNode])
   Rev(PatternNode)
   Fast(PatternNode, @pattern.TimeScale)
   Slow(PatternNode, @pattern.TimeScale)
-  Iter(PatternNode, @time.CycleCount)
-  Ply(PatternNode, @pattern.PlyCount)
-  Euclid(PatternNode, Int32, Int32, Int32)
-  Degrade(PatternNode, @pattern.Probability, Int32?)
-  Every(PatternNode, PatternNode, @time.CycleCount)
-  Jux(PatternNode, PatternNode)
-  Instruments(PatternNode, PatternNode)
-  Slice(PatternNode, PatternNode, Int32)
   Control(PatternNode, @control.Control, Double)
-  ControlPattern(PatternNode, PatternNode, @control.Control)
+  Compiled(CompiledExpr, @pattern.PatternSnapshot[ScoreEvent, Unit])
 }
 
 pub struct PatternNode {
   expr : PatternExpr
   // private fields
 }
-pub fn PatternNode::from_expr(PatternExpr) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ScoreEvent {

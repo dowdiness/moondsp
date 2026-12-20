@@ -388,10 +388,8 @@ fn Player::begin(self : Player, selection : Selection) -> Unit {
 }
 
 ///|
-/// Both the player and the recorder apply the authored mix at the
-/// effective tempo of this performance.
-#internal(offline_rendering)
-pub fn apply_mix(
+/// Apply the authored mix at the effective tempo of this performance.
+fn apply_mix(
   bus : @master.Bus,
   score : @mini.ScoreInfo,
   tempo : @transport.Tempo,

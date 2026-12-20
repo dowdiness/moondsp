@@ -75,6 +75,51 @@ pub fn ScoreInfo::samples(self : ScoreInfo) -> ArrayView[@sound.Sample] {
 }
 
 ///|
+priv enum PreparedBody {
+  Tracked(TrackedScore, @sound.Catalog)
+  Direct(DirectScore, @sound.Catalog)
+}
+
+///|
+/// A parsed, catalog-validated score ready for inspection and compilation
+/// into either a live cue or a finite offline export without re-parsing.
+pub struct PreparedScore {
+  priv body : PreparedBody
+}
+
+///|
+pub fn PreparedScore::info(self : PreparedScore) -> ScoreInfo {
+  match self.body {
+    Tracked(tracked, _) => tracked.score.info
+    Direct(direct, _) => direct.info
+  }
+}
+
+///|
+pub fn PreparedScore::from_input(
+  input : PlaybackInput,
+) -> PreparedScore raise SourceProblem {
+  { body: Tracked(input.resolve(), input.catalog), }
+}
+
+///|
+pub fn PreparedScore::from_pattern(
+  pattern : @score.Pattern,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+) -> PreparedScore raise SourceProblem {
+  { body: Direct(prepare_direct_pattern(pattern, catalog), catalog), }
+}
+
+///|
+pub fn PreparedScore::from_song(
+  song : @song.Song[@score.Pattern],
+  repeat~ : Bool = false,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+) -> PreparedScore raise SourceProblem {
+  { body: Direct(prepare_direct_song(song, repeat, catalog), catalog), }
+}
+
+///|
 fn run_score_job(
   stage : ScoreStage,
   info : ScoreInfo,
@@ -99,10 +144,29 @@ fn run_score_job(
 }
 
 ///|
-/// Inspect a Mini playback input's tempo and layout without compiling or
-/// enforcing live-playback admission bounds.
-pub fn inspect_input(input : PlaybackInput) -> ScoreInfo raise SourceProblem {
-  input.resolve().score.info
+pub fn PreparedScore::compile(
+  self : PreparedScore,
+  request : @compiled.Request,
+  export_until? : @time.Rational,
+) -> (@compiled.Output, ScoreInfo) raise SourceProblem {
+  match self.body {
+    Tracked(tracked, catalog) =>
+      run_score_job(
+        Write(tracked),
+        tracked.score.info,
+        catalog,
+        request,
+        export_until?,
+      )
+    Direct(direct, catalog) =>
+      run_score_job(
+        WriteDirect(direct),
+        direct.info,
+        catalog,
+        request,
+        export_until?,
+      )
+  }
 }
 
 ///|
@@ -111,14 +175,7 @@ pub fn compile_for(
   request : @compiled.Request,
   export_until? : @time.Rational,
 ) -> (@compiled.Output, ScoreInfo) raise SourceProblem {
-  let tracked = input.resolve()
-  run_score_job(
-    Write(tracked),
-    tracked.score.info,
-    input.catalog,
-    request,
-    export_until?,
-  )
+  PreparedScore::from_input(input).compile(request, export_until?)
 }
 
 ///|
@@ -130,14 +187,7 @@ pub fn compile_pattern(
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
   export_until? : @time.Rational,
 ) -> (@compiled.Output, ScoreInfo) raise SourceProblem {
-  let direct = prepare_direct_pattern(pattern, catalog)
-  run_score_job(
-    WriteDirect(direct),
-    direct.info,
-    catalog,
-    request,
-    export_until?,
-  )
+  PreparedScore::from_pattern(pattern, catalog~).compile(request, export_until?)
 }
 
 ///|
@@ -150,11 +200,7 @@ pub fn compile_song(
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
   export_until? : @time.Rational,
 ) -> (@compiled.Output, ScoreInfo) raise SourceProblem {
-  let direct = prepare_direct_song(song, repeat, catalog)
-  run_score_job(
-    WriteDirect(direct),
-    direct.info,
-    catalog,
+  PreparedScore::from_song(song, repeat~, catalog~).compile(
     request,
     export_until?,
   )

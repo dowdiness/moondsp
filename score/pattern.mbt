@@ -17,32 +17,53 @@ pub(all) enum SignalShape {
 }
 
 ///|
+
+///|
+/// Immutable lowered IR for a pre-compiled Mini pattern. Kept distinct from
+/// `PatternExpr` so every `PatternNode` is guaranteed to lower to a
+/// `PatternSnapshot` without runtime `abort` invariants.
 #internal(score_compilation)
-pub(all) enum PatternExpr {
+pub(all) enum CompiledExpr {
   Silence
-  Sound(@sound.Sound)
+  Hit(@sound.Drum)
+  Sample(@sound.Sample)
+  Note(Double)
   Chord(ArrayView[Int32])
   VoiceInstrument(@sound.Instrument)
   VoiceSample(@sound.Sample)
   Number(@control.Control, Double)
   SliceIndex(Int32, Int32)
   Signal(@control.Control, SignalShape, Double, Double, @pattern.TimeScale)
+  Sequence(ArrayView[CompiledExpr])
+  Stack(ArrayView[CompiledExpr])
+  Weighted(@pattern.WeightedSlots[CompiledExpr])
+  Rev(CompiledExpr)
+  Fast(CompiledExpr, @pattern.TimeScale)
+  Slow(CompiledExpr, @pattern.TimeScale)
+  Iter(CompiledExpr, @time.CycleCount)
+  Ply(CompiledExpr, @pattern.PlyCount)
+  Euclid(CompiledExpr, Int32, Int32, Int32)
+  Degrade(CompiledExpr, @pattern.Probability, Int32?)
+  Every(CompiledExpr, CompiledExpr, @time.CycleCount)
+  Jux(CompiledExpr, CompiledExpr)
+  Instruments(CompiledExpr, CompiledExpr)
+  Slice(CompiledExpr, CompiledExpr, Int32)
+  Scalar(CompiledExpr, @control.Control, Double)
+  ControlPattern(CompiledExpr, CompiledExpr, @control.Control)
+}
+
+///|
+#internal(score_compilation)
+pub(all) enum PatternExpr {
+  Silence
+  Sound(@sound.Sound)
   Sequence(ArrayView[PatternNode])
   Stack(ArrayView[PatternNode])
-  Weighted(@pattern.WeightedSlots[PatternNode])
   Rev(PatternNode)
   Fast(PatternNode, @pattern.TimeScale)
   Slow(PatternNode, @pattern.TimeScale)
-  Iter(PatternNode, @time.CycleCount)
-  Ply(PatternNode, @pattern.PlyCount)
-  Euclid(PatternNode, Int32, Int32, Int32)
-  Degrade(PatternNode, @pattern.Probability, Int32?)
-  Every(PatternNode, PatternNode, @time.CycleCount)
-  Jux(PatternNode, PatternNode)
-  Instruments(PatternNode, PatternNode)
-  Slice(PatternNode, PatternNode, Int32)
   Control(PatternNode, @control.Control, Double)
-  ControlPattern(PatternNode, PatternNode, @control.Control)
+  Compiled(CompiledExpr, @pattern.PatternSnapshot[ScoreEvent, Unit])
 }
 
 ///|
@@ -82,23 +103,7 @@ fn PatternNode::to_snapshot(
       child.to_snapshot().with_control(key, value) catch {
         _ => abort("validated control value rejected during snapshot lowering")
       }
-    Chord(_)
-    | VoiceInstrument(_)
-    | VoiceSample(_)
-    | Number(_, _)
-    | SliceIndex(_, _)
-    | Signal(_, _, _, _, _)
-    | Weighted(_)
-    | Iter(_, _)
-    | Ply(_, _)
-    | Euclid(_, _, _, _)
-    | Degrade(_, _, _)
-    | Every(_, _, _)
-    | Jux(_, _)
-    | Instruments(_, _)
-    | Slice(_, _, _)
-    | ControlPattern(_, _, _) =>
-      abort("compiled mini pattern always carries a precomputed snapshot")
+    Compiled(_, snapshot) => snapshot
   }
   self.snapshot = Some(snap)
   snap
@@ -123,21 +128,14 @@ pub fn Pattern::from_snapshot(
 }
 
 ///|
-/// Construct a structural expression node without a precomputed snapshot.
-#internal(score_compilation)
-pub fn PatternNode::from_expr(expr : PatternExpr) -> PatternNode {
-  { expr, snapshot: None, }
-}
-
-///|
-/// Build a playable pattern from a lowered expression node and its precomputed
+/// Build a playable pattern from a lowered `CompiledExpr` and its precomputed
 /// snapshot so parsed Mini patterns compile directly without re-parsing text.
 #internal(score_compilation)
 pub fn Pattern::from_compiled(
-  node : PatternNode,
+  expr : CompiledExpr,
   snapshot : @pattern.PatternSnapshot[ScoreEvent, Unit],
 ) -> Pattern {
-  Pattern(Expr({ expr: node.expr, snapshot: Some(snapshot), }))
+  Pattern(Expr({ expr: Compiled(expr, snapshot), snapshot: Some(snapshot), }))
 }
 
 ///|

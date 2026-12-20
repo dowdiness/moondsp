@@ -41,16 +41,16 @@ fn signal_shape_to_mini_shape(shape : @score.SignalShape) -> MiniShape {
 }
 
 ///|
-fn[W] lower_notation_to_pattern_node(
+fn[W] lower_notation_to_compiled_expr(
   syntax : NotationSyntax[W],
-  word : (W) -> @score.PatternNode,
-) -> @score.PatternNode {
-  fn layers(items : Array[NotationLayer[W]]) -> @score.PatternNode {
-    fn step(s : NotationStep[W]) -> @score.PatternNode {
-      fn lower(count : Int32) -> @score.PatternNode {
+  word : (W) -> @score.CompiledExpr,
+) -> @score.CompiledExpr {
+  fn layers(items : Array[NotationLayer[W]]) -> @score.CompiledExpr {
+    fn step(s : NotationStep[W]) -> @score.CompiledExpr {
+      fn lower(count : Int32) -> @score.CompiledExpr {
         if count == 0 {
           return match s.body {
-            Rest(_) => @score.PatternNode::from_expr(Silence)
+            Rest(_) => Silence
             Word(w, _) => word(w)
             Group(group, _) => layers(group)
           }
@@ -58,27 +58,16 @@ fn[W] lower_notation_to_pattern_node(
         let modifier = s.modifiers[count - 1]
         match modifier.kind {
           Euclid(Some(_), written~) =>
-            @score.PatternNode::from_expr(
-              Euclid(
-                lower(count - 1),
-                written.pulses,
-                written.steps,
-                written.rotation,
-              ),
+            Euclid(
+              lower(count - 1),
+              written.pulses,
+              written.steps,
+              written.rotation,
             )
-          Euclid(None, ..) => @score.PatternNode::from_expr(Silence)
-          Repeat(n) =>
-            @score.PatternNode::from_expr(
-              Fast(lower(count - 1), @pattern.TimeScale::whole(n)),
-            )
-          Slow(n) =>
-            @score.PatternNode::from_expr(
-              Slow(lower(count - 1), @pattern.TimeScale::whole(n)),
-            )
-          Degrade(draw~) =>
-            @score.PatternNode::from_expr(
-              Degrade(lower(count - 1), notation_drop, Some(draw)),
-            )
+          Euclid(None, ..) => Silence
+          Repeat(n) => Fast(lower(count - 1), @pattern.TimeScale::whole(n))
+          Slow(n) => Slow(lower(count - 1), @pattern.TimeScale::whole(n))
+          Degrade(draw~) => Degrade(lower(count - 1), notation_drop, Some(draw))
         }
       }
       lower(s.modifiers.length())
@@ -86,112 +75,92 @@ fn[W] lower_notation_to_pattern_node(
     let nodes = items.map(layer => {
       match layer.steps {
         EqualSlots([only]) => step(only)
-        EqualSlots(steps) =>
-          @score.PatternNode::from_expr(Sequence(steps.map(step)[:]))
-        RelativeDurations(slots) =>
-          @score.PatternNode::from_expr(Weighted(slots.map(step)))
+        EqualSlots(steps) => Sequence(steps.map(step)[:])
+        RelativeDurations(slots) => Weighted(slots.map(step))
       }
     })
     if nodes.length() == 1 {
       nodes[0]
     } else {
-      @score.PatternNode::from_expr(Stack(nodes[:]))
+      Stack(nodes[:])
     }
   }
   layers(syntax.layers)
 }
 
 ///|
-/// Lower resolved Mini expressions directly into `@score.PatternNode` DAGs so
-/// parsed patterns and songs keep exact parse-time semantics (modifiers,
+/// Lower resolved Mini expressions directly into immutable `@score.CompiledExpr`
+/// DAGs so parsed patterns and songs keep exact parse-time semantics (modifiers,
 /// voiced chords, bindings, and catalog-resolved samples) without re-parsing.
-fn lower_expr_graph_to_pattern_nodes(
+fn lower_expr_graph_to_compiled(
   expressions : Array[ResolvedMiniExpr],
   live : FixedArray[Bool],
-) -> Map[Int32, @score.PatternNode] {
-  let nodes : Map[Int32, @score.PatternNode] = Map([])
+) -> Map[Int32, @score.CompiledExpr] {
+  let nodes : Map[Int32, @score.CompiledExpr] = Map([])
   for i, expr in expressions {
     if !live[i] {
       continue
     }
-    let lowered = match expr.node {
-      Silence => @score.PatternNode::from_expr(Silence)
+    let lowered : @score.CompiledExpr = match expr.node {
+      Silence => Silence
       Sounds(syntax) =>
-        lower_notation_to_pattern_node(syntax, sound => {
+        lower_notation_to_compiled_expr(syntax, sound => {
           match sound {
-            Drum(drum) => @score.PatternNode::from_expr(Sound(Hit(drum)))
-            Sample(sample) =>
-              @score.PatternNode::from_expr(
-                Sound(Play(sample, pitch=sample.root_pitch().midi())),
-              )
+            Drum(drum) => Hit(drum)
+            Sample(sample) => Sample(sample)
           }
         })
       Notes(syntax) =>
-        lower_notation_to_pattern_node(syntax, pitch => {
-          @score.PatternNode::from_expr(
-            Sound(Note(@sound.Instrument::default(), pitch=pitch.midi)),
-          )
-        })
+        lower_notation_to_compiled_expr(syntax, pitch => Note(pitch.midi))
       Chords(syntax) =>
-        lower_notation_to_pattern_node(syntax, chord => {
-          @score.PatternNode::from_expr(Chord(chord.notes[:]))
-        })
-      Stack(children) =>
-        @score.PatternNode::from_expr(
-          Stack(children.map(child => nodes[child.0])[:]),
-        )
+        lower_notation_to_compiled_expr(syntax, chord => Chord(chord.notes[:]))
+      Stack(children) => Stack(children.map(child => nodes[child.0])[:])
       Reference(_, definition) => nodes[definition.body.0]
       Instruments(NoteExpr(base), syntax) => {
-        let voices = lower_notation_to_pattern_node(syntax, voice => {
+        let voices = lower_notation_to_compiled_expr(syntax, voice => {
           match voice {
-            Instrument(inst) =>
-              @score.PatternNode::from_expr(VoiceInstrument(inst))
-            Sample(sample) => @score.PatternNode::from_expr(VoiceSample(sample))
+            Instrument(inst) => VoiceInstrument(inst)
+            Sample(sample) => VoiceSample(sample)
           }
         })
-        @score.PatternNode::from_expr(Instruments(nodes[base.0], voices))
+        Instruments(nodes[base.0], voices)
       }
       Apply(id, transform) => {
         let base = nodes[id.0]
         match transform {
           Timing(timing) =>
             match timing {
-              Fast(scale) => @score.PatternNode::from_expr(Fast(base, scale))
-              Slow(scale) => @score.PatternNode::from_expr(Slow(base, scale))
-              Rev => @score.PatternNode::from_expr(Rev(base))
-              Iter(n) => @score.PatternNode::from_expr(Iter(base, n))
-              Ply(n) => @score.PatternNode::from_expr(Ply(base, n))
+              Fast(scale) => Fast(base, scale)
+              Slow(scale) => Slow(base, scale)
+              Rev => Rev(base)
+              Iter(n) => Iter(base, n)
+              Ply(n) => Ply(base, n)
             }
-          Degrade(p) => @score.PatternNode::from_expr(Degrade(base, p, None))
-          Every(n, changed) =>
-            @score.PatternNode::from_expr(Every(base, nodes[changed.0], n))
-          Jux(changed) =>
-            @score.PatternNode::from_expr(Jux(base, nodes[changed.0]))
+          Degrade(p) => Degrade(base, p, None)
+          Every(n, changed) => Every(base, nodes[changed.0], n)
+          Jux(changed) => Jux(base, nodes[changed.0])
           Slice(count, syntax) => {
-            let indices = lower_notation_to_pattern_node(syntax, index => {
-              @score.PatternNode::from_expr(SliceIndex(count, index))
+            let indices = lower_notation_to_compiled_expr(syntax, index => {
+              SliceIndex(count, index)
             })
-            @score.PatternNode::from_expr(Slice(base, indices, count))
+            Slice(base, indices, count)
           }
-          Control(key, Number(value)) =>
-            @score.PatternNode::from_expr(Control(base, key, value))
+          Control(key, Number(value)) => Scalar(base, key, value)
           Control(key, Steps(syntax)) => {
-            let values = lower_notation_to_pattern_node(syntax, n => {
-              @score.PatternNode::from_expr(Number(key, n.value))
+            let values = lower_notation_to_compiled_expr(syntax, n => {
+              Number(key, n.value)
             })
-            @score.PatternNode::from_expr(ControlPattern(base, values, key))
+            ControlPattern(base, values, key)
           }
           Control(key, Signal(signal)) => {
-            let provider = @score.PatternNode::from_expr(
-              Signal(
-                key,
-                mini_shape_to_signal_shape(signal.shape),
-                signal.low,
-                signal.high,
-                signal.rate,
-              ),
+            let provider : @score.CompiledExpr = Signal(
+              key,
+              mini_shape_to_signal_shape(signal.shape),
+              signal.low,
+              signal.high,
+              signal.rate,
             )
-            @score.PatternNode::from_expr(ControlPattern(base, provider, key))
+            ControlPattern(base, provider, key)
           }
         }
       }
@@ -214,6 +183,69 @@ fn require_pattern_node(
 }
 
 ///|
+fn validate_compiled_expr(
+  expr : @score.CompiledExpr,
+  catalog : @sound.Catalog,
+  seen : Set[Int32],
+  samples : Array[@sound.Sample],
+  visits : Ref[Int32],
+  depth : Int32,
+) -> Unit raise SourceProblem {
+  guard depth <= PATTERN_EXPR_MAX_DEPTH else { raise OverLimit(Nesting(0)) }
+  visits.val = add_visits(visits.val, 1)
+  guard visits.val <= CONSTRUCTION_LIMIT else {
+    raise OverLimit(ConstructionWork(0))
+  }
+  match expr {
+    Silence
+    | Hit(_)
+    | Note(_)
+    | Chord(_)
+    | Number(_, _)
+    | SliceIndex(_, _)
+    | Signal(_, _, _, _, _) => ()
+    Sample(sample) | VoiceSample(sample) => {
+      guard catalog.at(sample.number()) == Some(sample) else {
+        raise Mistake(0, "unknown sample '\{sample.name()}'")
+      }
+      if seen.insert_and_check(sample.number()) {
+        samples.push(sample)
+      }
+    }
+    VoiceInstrument(instrument) => {
+      guard catalog.instrument_at(instrument.number()) == Some(instrument) else {
+        raise Mistake(0, "unknown instrument '\{instrument.name()}'")
+      }
+    }
+    Sequence(children) | Stack(children) =>
+      for child in children {
+        validate_compiled_expr(child, catalog, seen, samples, visits, depth + 1)
+      }
+    Weighted(slots) =>
+      for child in slots.members() {
+        validate_compiled_expr(child, catalog, seen, samples, visits, depth + 1)
+      }
+    Rev(child)
+    | Fast(child, _)
+    | Slow(child, _)
+    | Iter(child, _)
+    | Ply(child, _)
+    | Euclid(child, _, _, _)
+    | Degrade(child, _, _)
+    | Scalar(child, _, _) =>
+      validate_compiled_expr(child, catalog, seen, samples, visits, depth + 1)
+    Every(left, right, _)
+    | Jux(left, right)
+    | Instruments(left, right)
+    | Slice(left, right, _)
+    | ControlPattern(left, right, _) => {
+      validate_compiled_expr(left, catalog, seen, samples, visits, depth + 1)
+      validate_compiled_expr(right, catalog, seen, samples, visits, depth + 1)
+    }
+  }
+}
+
+///|
 /// Validate catalog membership, finiteness, and construction limits while
 /// collecting distinct samples in traversal order.
 fn validate_and_collect_samples(
@@ -230,26 +262,13 @@ fn validate_and_collect_samples(
     raise OverLimit(ConstructionWork(0))
   }
   match node.expr {
-    Silence
-    | Sound(Hit(_))
-    | Chord(_)
-    | Number(_, _)
-    | SliceIndex(_, _)
-    | Signal(_, _, _, _, _) => ()
+    Silence | Sound(Hit(_)) => ()
     Sound(Play(sample, pitch~)) => {
       guard catalog.at(sample.number()) == Some(sample) else {
         raise Mistake(0, "unknown sample '\{sample.name()}'")
       }
       guard !pitch.is_nan() && !pitch.is_inf() else {
         raise Mistake(0, "pitch must be finite")
-      }
-      if seen.insert_and_check(sample.number()) {
-        samples.push(sample)
-      }
-    }
-    VoiceSample(sample) => {
-      guard catalog.at(sample.number()) == Some(sample) else {
-        raise Mistake(0, "unknown sample '\{sample.name()}'")
       }
       if seen.insert_and_check(sample.number()) {
         samples.push(sample)
@@ -263,11 +282,6 @@ fn validate_and_collect_samples(
         raise Mistake(0, "pitch must be finite")
       }
     }
-    VoiceInstrument(instrument) => {
-      guard catalog.instrument_at(instrument.number()) == Some(instrument) else {
-        raise Mistake(0, "unknown instrument '\{instrument.name()}'")
-      }
-    }
     Sequence(children) | Stack(children) =>
       for child in children {
         validate_and_collect_samples(
@@ -279,25 +293,7 @@ fn validate_and_collect_samples(
           depth + 1,
         )
       }
-    Weighted(slots) =>
-      for child in slots.members() {
-        validate_and_collect_samples(
-          child,
-          catalog,
-          seen,
-          samples,
-          visits,
-          depth + 1,
-        )
-      }
-    Rev(child)
-    | Fast(child, _)
-    | Slow(child, _)
-    | Iter(child, _)
-    | Ply(child, _)
-    | Euclid(child, _, _, _)
-    | Degrade(child, _, _)
-    | Control(child, _, _) =>
+    Rev(child) | Fast(child, _) | Slow(child, _) | Control(child, _, _) =>
       validate_and_collect_samples(
         child,
         catalog,
@@ -306,28 +302,8 @@ fn validate_and_collect_samples(
         visits,
         depth + 1,
       )
-    Every(left, right, _)
-    | Jux(left, right)
-    | Instruments(left, right)
-    | Slice(left, right, _)
-    | ControlPattern(left, right, _) => {
-      validate_and_collect_samples(
-        left,
-        catalog,
-        seen,
-        samples,
-        visits,
-        depth + 1,
-      )
-      validate_and_collect_samples(
-        right,
-        catalog,
-        seen,
-        samples,
-        visits,
-        depth + 1,
-      )
-    }
+    Compiled(expr, _) =>
+      validate_compiled_expr(expr, catalog, seen, samples, visits, depth + 1)
   }
 }
 
@@ -404,50 +380,29 @@ fn prepare_direct_song(
 }
 
 ///|
-fn ScoreWriter::write_pattern_node(
+fn ScoreWriter::write_compiled_expr(
   self : ScoreWriter,
-  node : @score.PatternNode,
+  expr : @score.CompiledExpr,
   counters : Map[String, Int32],
-  memo : Array[(@score.PatternNode, WrittenNode)],
+  memo : Array[(@score.CompiledExpr, WrittenNode)],
 ) -> WrittenNode raise SourceProblem {
-  if memo.search_by(entry => physical_equal(entry.0, node)) is Some(index) {
+  if memo.search_by(entry => physical_equal(entry.0, expr)) is Some(index) {
     return memo[index].1
   }
   fn name(kind : String, value : String) -> String {
     atom_name(counters, kind, value)
   }
   fn write_child(
-    child : @score.PatternNode,
+    child : @score.CompiledExpr,
   ) -> WrittenNode raise SourceProblem {
-    self.write_pattern_node(child, counters, memo)
+    self.write_compiled_expr(child, counters, memo)
   }
-  let written = match node.expr {
+  let written = match expr {
     Silence => self.emit(Silence(name("silence", "~")), 0)
-    Sound(Hit(drum)) =>
-      self.emit(Hit(drum, None, name("sound", drum.name())), 0)
-    Sound(Play(sample, pitch~)) =>
-      if pitch == sample.root_pitch().midi() {
-        self.emit(Sample(sample, None, name("sound", sample.name())), 0)
-      } else {
-        let note = self.emit(Note(pitch, None, name("note", "\{pitch}")), 0)
-        let voice = self.emit(
-          Voice(Sample(sample), name("instrument", sample.name())),
-          0,
-        )
-        self.emit(Instruments(note, voice), 0)
-      }
-    Sound(Note(instrument, pitch~)) => {
-      let note = self.emit(Note(pitch, None, name("note", "\{pitch}")), 0)
-      if instrument == @sound.Instrument::default() {
-        note
-      } else {
-        let voice = self.emit(
-          Voice(Instrument(instrument), name("instrument", instrument.name())),
-          0,
-        )
-        self.emit(Instruments(note, voice), 0)
-      }
-    }
+    Hit(drum) => self.emit(Hit(drum, None, name("sound", drum.name())), 0)
+    Sample(sample) =>
+      self.emit(Sample(sample, None, name("sound", sample.name())), 0)
+    Note(pitch) => self.emit(Note(pitch, None, name("note", "\{pitch}")), 0)
     Chord(notes) => {
       let arr = notes.to_owned()
       self.emit(
@@ -508,13 +463,66 @@ fn ScoreWriter::write_pattern_node(
       self.emit(Instruments(write_child(base), write_child(voices)), 0)
     Slice(base, indices, count) =>
       self.emit(Slice(write_child(base), write_child(indices), count), 0)
-    Control(child, key, value) =>
+    Scalar(child, key, value) =>
       self.emit(Scalar(write_child(child), key, value), 0)
     ControlPattern(base, values, key) =>
       self.emit(Control(write_child(base), write_child(values), key), 0)
   }
-  memo.push((node, written))
+  memo.push((expr, written))
   written
+}
+
+///|
+fn ScoreWriter::write_pattern_node(
+  self : ScoreWriter,
+  node : @score.PatternNode,
+  counters : Map[String, Int32],
+  compiled_memo : Array[(@score.CompiledExpr, WrittenNode)],
+) -> WrittenNode raise SourceProblem {
+  fn name(kind : String, value : String) -> String {
+    atom_name(counters, kind, value)
+  }
+  fn write_child(
+    child : @score.PatternNode,
+  ) -> WrittenNode raise SourceProblem {
+    self.write_pattern_node(child, counters, compiled_memo)
+  }
+  match node.expr {
+    Silence => self.emit(Silence(name("silence", "~")), 0)
+    Sound(Hit(drum)) =>
+      self.emit(Hit(drum, None, name("sound", drum.name())), 0)
+    Sound(Play(sample, pitch~)) =>
+      if pitch == sample.root_pitch().midi() {
+        self.emit(Sample(sample, None, name("sound", sample.name())), 0)
+      } else {
+        let note = self.emit(Note(pitch, None, name("note", "\{pitch}")), 0)
+        let voice = self.emit(
+          Voice(Sample(sample), name("instrument", sample.name())),
+          0,
+        )
+        self.emit(Instruments(note, voice), 0)
+      }
+    Sound(Note(instrument, pitch~)) => {
+      let note = self.emit(Note(pitch, None, name("note", "\{pitch}")), 0)
+      if instrument == @sound.Instrument::default() {
+        note
+      } else {
+        let voice = self.emit(
+          Voice(Instrument(instrument), name("instrument", instrument.name())),
+          0,
+        )
+        self.emit(Instruments(note, voice), 0)
+      }
+    }
+    Sequence(children) => self.emit(Sequence(children.map(write_child)), 0)
+    Stack(children) => self.emit(Stack(children.map(write_child)), 0)
+    Rev(child) => self.emit(Rev(write_child(child)), 0)
+    Fast(child, scale) => self.emit(Fast(write_child(child), scale), 0)
+    Slow(child, scale) => self.emit(Slow(write_child(child), scale), 0)
+    Control(child, key, value) =>
+      self.emit(Scalar(write_child(child), key, value), 0)
+    Compiled(expr, _) => self.write_compiled_expr(expr, counters, compiled_memo)
+  }
 }
 
 ///|
@@ -527,11 +535,11 @@ fn ScoreWriter::write_direct(
   // No text source epoch for programmatic scores.
   self.pair(0L, 0)
   let counters : Map[String, Int32] = Map([])
-  let memo : Array[(@score.PatternNode, WrittenNode)] = []
+  let compiled_memo : Array[(@score.CompiledExpr, WrittenNode)] = []
   let remaining = Ref(SLOT_MEMBER_LIMIT)
   match direct.body {
     Pattern(node) => {
-      let root = self.write_pattern_node(node, counters, memo)
+      let root = self.write_pattern_node(node, counters, compiled_memo)
       check_projection_node(root, 0, 0, remaining)
       Some(self.project_loop(root, 0, live~))
     }
@@ -542,12 +550,20 @@ fn ScoreWriter::write_direct(
         section => {
           let layers = section.layers()
           if layers.length() == 1 {
-            self.write_pattern_node(layers[0].content(), counters, memo)
+            self.write_pattern_node(
+              layers[0].content(),
+              counters,
+              compiled_memo,
+            )
           } else {
             self.emit(
               Stack(
                 layers.map(layer => {
-                  self.write_pattern_node(layer.content(), counters, memo)
+                  self.write_pattern_node(
+                    layer.content(),
+                    counters,
+                    compiled_memo,
+                  )
                 }),
               ),
               0,

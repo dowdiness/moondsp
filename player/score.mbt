@@ -69,239 +69,51 @@ fn Player::export_window(
 }
 
 ///|
-fn score_tempo(bpm : Double) -> @transport.Tempo raise CompileError {
-  @transport.Tempo(bpm) catch {
-    _ => raise Refused(Unfit(InvalidTempo(bpm)))
-  }
-}
-
-///|
-/// Whether an exportable source loops a pattern or plays a finite/repeating song.
-pub(all) enum ExportLayout {
-  Loop
-  Song(@time.Rational, repeat~ : Bool)
-}
-
-///|
-fn ExportLayout::from_score(layout : @mini.ScoreLayout) -> ExportLayout {
-  match layout {
-    Loop => Loop
-    Song(duration, repeat~) => Song(duration, repeat~)
-  }
-}
-
-///|
 /// Mini text, a frozen edit, or a programmatic `@score.Pattern` / `@song.Song`.
 pub trait Source {
-  fn compile_for(Self, Player) -> Cue raise CompileError
-  fn inspect_export(Self, @sound.Catalog) -> (@transport.Tempo, ExportLayout) raise CompileError
-  fn compile_for_export(Self, Player, @transport.Tempo, @time.Rational) -> Cue raise CompileError
+  fn prepare(Self, @sound.Catalog) -> @mini.PreparedScore raise CompileError
 }
 
 ///|
-pub impl Source for String with fn compile_for(self, player) {
-  let input = @mini.PlaybackInput::text(self, catalog=player.catalog()) catch {
-    e => raise Input(e)
-  }
-  let (proposal, compiled) = @local.compile(player.scheduler, input) catch {
-    e => raise Source(e)
-  }
-  player.bind_score(proposal, compiled)
-}
-
-///|
-pub impl Source for String with fn inspect_export(self, catalog) {
+pub impl Source for String with fn prepare(self, catalog) {
   let input = @mini.PlaybackInput::text(self, catalog~) catch {
     e => raise Input(e)
   }
-  let info = @mini.inspect_input(input) catch { e => raise Source(e) }
-  (score_tempo(info.bpm()), ExportLayout::from_score(info.layout()))
+  @mini.PreparedScore::from_input(input) catch {
+    e => raise Source(e)
+  }
 }
 
 ///|
-pub impl Source for String with fn compile_for_export(
+pub impl Source for @mini.PlaybackInput with fn prepare(self, _catalog) {
+  @mini.PreparedScore::from_input(self) catch {
+    e => raise Source(e)
+  }
+}
+
+///|
+pub impl Source for @score.Pattern with fn prepare(self, catalog) {
+  @mini.PreparedScore::from_pattern(self, catalog~) catch {
+    e => raise Source(e)
+  }
+}
+
+///|
+pub impl Source for @song.Song[@score.Pattern] with fn prepare(self, catalog) {
+  @mini.PreparedScore::from_song(self, catalog~) catch {
+    e => raise Source(e)
+  }
+}
+
+///|
+pub impl Source for @song.RepeatingSong[@score.Pattern] with fn prepare(
   self,
-  player,
-  tempo,
-  until,
-) {
-  let input = @mini.PlaybackInput::text(self, catalog=player.catalog()) catch {
-    e => raise Input(e)
-  }
-  let window = player.export_window(tempo)
-  let (proposal, compiled) = @local.compile_for_export(
-    player.scheduler,
-    input,
-    window,
-    until,
-  ) catch {
-    e => raise Source(e)
-  }
-  player.bind_score_at(proposal, compiled, tempo)
-}
-
-///|
-pub impl Source for @mini.PlaybackInput with fn compile_for(self, player) {
-  let (proposal, compiled) = @local.compile(player.scheduler, self) catch {
-    e => raise Source(e)
-  }
-  player.bind_score(proposal, compiled)
-}
-
-///|
-pub impl Source for @mini.PlaybackInput with fn inspect_export(self, _catalog) {
-  let info = @mini.inspect_input(self) catch { e => raise Source(e) }
-  (score_tempo(info.bpm()), ExportLayout::from_score(info.layout()))
-}
-
-///|
-pub impl Source for @mini.PlaybackInput with fn compile_for_export(
-  self,
-  player,
-  tempo,
-  until,
-) {
-  let window = player.export_window(tempo)
-  let (proposal, compiled) = @local.compile_for_export(
-    player.scheduler,
-    self,
-    window,
-    until,
-  ) catch {
-    e => raise Source(e)
-  }
-  player.bind_score_at(proposal, compiled, tempo)
-}
-
-///|
-pub impl Source for @score.Pattern with fn compile_for(self, player) {
-  let (proposal, compiled) = @local.compile_pattern(
-    player.scheduler,
-    self,
-    player.catalog(),
-  ) catch {
-    e => raise Source(e)
-  }
-  player.bind_score(proposal, compiled)
-}
-
-///|
-pub impl Source for @score.Pattern with fn inspect_export(_self, _catalog) {
-  (score_tempo(@mini.DEFAULT_BPM), Loop)
-}
-
-///|
-pub impl Source for @score.Pattern with fn compile_for_export(
-  self,
-  player,
-  tempo,
-  until,
-) {
-  let window = player.export_window(tempo)
-  let (proposal, compiled) = @local.compile_pattern_for_export(
-    player.scheduler,
-    self,
-    player.catalog(),
-    window,
-    until,
-  ) catch {
-    e => raise Source(e)
-  }
-  player.bind_score_at(proposal, compiled, tempo)
-}
-
-///|
-pub impl Source for @song.Song[@score.Pattern] with fn compile_for(self, player) {
-  let (proposal, compiled) = @local.compile_song(
-    player.scheduler,
-    self,
-    player.catalog(),
-  ) catch {
-    e => raise Source(e)
-  }
-  player.bind_score(proposal, compiled)
-}
-
-///|
-pub impl Source for @song.Song[@score.Pattern] with fn inspect_export(
-  self,
-  _catalog,
-) {
-  (
-    score_tempo(self.bpm().unwrap_or(@mini.DEFAULT_BPM)),
-    Song(self.duration(), repeat=false),
-  )
-}
-
-///|
-pub impl Source for @song.Song[@score.Pattern] with fn compile_for_export(
-  self,
-  player,
-  tempo,
-  until,
-) {
-  let window = player.export_window(tempo)
-  let (proposal, compiled) = @local.compile_song_for_export(
-    player.scheduler,
-    self,
-    player.catalog(),
-    window,
-    until,
-  ) catch {
-    e => raise Source(e)
-  }
-  player.bind_score_at(proposal, compiled, tempo)
-}
-
-///|
-pub impl Source for @song.RepeatingSong[@score.Pattern] with fn compile_for(
-  self,
-  player,
+  catalog,
 ) {
   let RepeatingSong(song) = self
-  let (proposal, compiled) = @local.compile_song(
-    player.scheduler,
-    song,
-    repeat=true,
-    player.catalog(),
-  ) catch {
+  @mini.PreparedScore::from_song(song, repeat=true, catalog~) catch {
     e => raise Source(e)
   }
-  player.bind_score(proposal, compiled)
-}
-
-///|
-pub impl Source for @song.RepeatingSong[@score.Pattern] with fn inspect_export(
-  self,
-  _catalog,
-) {
-  let RepeatingSong(song) = self
-  (
-    score_tempo(song.bpm().unwrap_or(@mini.DEFAULT_BPM)),
-    Song(song.duration(), repeat=true),
-  )
-}
-
-///|
-pub impl Source for @song.RepeatingSong[@score.Pattern] with fn compile_for_export(
-  self,
-  player,
-  tempo,
-  until,
-) {
-  let RepeatingSong(song) = self
-  let window = player.export_window(tempo)
-  let (proposal, compiled) = @local.compile_song_for_export(
-    player.scheduler,
-    song,
-    repeat=true,
-    player.catalog(),
-    window,
-    until,
-  ) catch {
-    e => raise Source(e)
-  }
-  player.bind_score_at(proposal, compiled, tempo)
 }
 
 ///|
@@ -312,21 +124,34 @@ pub fn[S : Source] Player::compile(
   self : Player,
   source : S,
 ) -> Cue raise CompileError {
-  S::compile_for(source, self)
+  let prepared = S::prepare(source, self.catalog())
+  let (proposal, compiled) = @local.compile(self.scheduler, prepared) catch {
+    e => raise Source(e)
+  }
+  self.bind_score(proposal, compiled)
 }
 
 ///|
-/// Compile a source for a finite offline export ending at `until` cycles at a
-/// fixed `tempo`, relaxing live-only loop/occurrence limits while preserving
-/// runtime buffer safety.
+/// Compile an already-prepared score for a finite offline export ending at
+/// `until` cycles at a fixed `tempo`, relaxing live-only loop/occurrence
+/// limits while preserving runtime buffer safety.
 #internal(offline_rendering)
-pub fn[S : Source] Player::compile_for_export(
+pub fn Player::compile_prepared_for_export(
   self : Player,
-  source : S,
+  prepared : @mini.PreparedScore,
   tempo : @transport.Tempo,
   until : @time.Rational,
 ) -> Cue raise CompileError {
-  S::compile_for_export(source, self, tempo, until)
+  let window = self.export_window(tempo)
+  let (proposal, compiled) = @local.compile_for_export(
+    self.scheduler,
+    prepared,
+    window,
+    until,
+  ) catch {
+    e => raise Source(e)
+  }
+  self.bind_score_at(proposal, compiled, tempo)
 }
 
 ///|

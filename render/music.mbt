@@ -146,10 +146,20 @@ pub fn[S : @player.Source] audio(
     None => None
   }
   let catalog = sounds.catalog() catch { error => raise Setup(error) }
-  let (source_tempo, layout) = S::inspect_export(source, catalog) catch {
+  let prepared = S::prepare(source, catalog) catch {
     error => raise map_compile_error(error)
   }
-  let tempo = override_tempo.unwrap_or(source_tempo)
+  let info = prepared.info()
+  let tempo = match override_tempo {
+    Some(value) => value
+    None => {
+      let authored = info.bpm()
+      @transport.Tempo(authored) catch {
+        _ => raise InvalidMusic(InvalidTempo(authored))
+      }
+    }
+  }
+  let layout = info.layout()
   let duration = match layout {
     Loop => None
     Song(duration, ..) => Some(duration)
@@ -176,7 +186,7 @@ pub fn[S : @player.Source] audio(
     clock.ticks_per_cycle(),
   )
   let player = player(sample_rate~, block_size~, sounds~)
-  let cue = player.compile_for_export(source, tempo, until) catch {
+  let cue = player.compile_prepared_for_export(prepared, tempo, until) catch {
     error => raise map_compile_error(error)
   }
   guard window.frames > 0 else {

@@ -7,7 +7,6 @@ import {
   "dowdiness/moondsp/graph",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/cuts",
-  "dowdiness/moondsp/internal/master",
   "dowdiness/moondsp/internal/port",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
@@ -22,8 +21,6 @@ import {
 }
 
 // Values
-pub fn apply_mix(@master.Bus, @mini.ScoreInfo, @transport.Tempo) -> Unit
-
 pub fn shape_voice_chain(@graph.PatchBuilder[@control.Control], @graph.Signal[@control.Control], attack~ : Double, decay~ : Double, sustain? : Double, release~ : Double, lowpass_cutoff_hz? : Double, lowpass_q? : Double, highpass_cutoff_hz? : Double, highpass_q? : Double, level? : Double) -> @graph.Signal[@control.Control]
 
 // Errors
@@ -126,11 +123,6 @@ pub fn Cue::solo(Self, @mini.Solo, part? : (@identity.OccurrenceId, Int64)) -> S
 pub fn Cue::start(Self) -> Unit raise StartError
 pub fn Cue::start_skipping_leading_silence(Self, max_skip_frames~ : UInt32) -> Int64 raise StartError
 
-pub(all) enum ExportLayout {
-  Loop
-  Song(@time.Rational, repeat~ : Bool)
-}
-
 #derive(Eq, @debug.Debug)
 pub enum FaultReason {
   TransportExhausted
@@ -200,7 +192,7 @@ pub fn Player::block_size(Self) -> Int32
 pub fn Player::bpm(Self) -> Double
 pub fn Player::catalog(Self) -> @sound.Catalog
 pub fn[S : Source] Player::compile(Self, S) -> Cue raise CompileError
-pub fn[S : Source] Player::compile_for_export(Self, S, @transport.Tempo, @time.Rational) -> Cue raise CompileError
+pub fn Player::compile_prepared_for_export(Self, @mini.PreparedScore, @transport.Tempo, @time.Rational) -> Cue raise CompileError
 pub fn Player::control(Self, StringView, StringView) -> InstrumentControlHandle raise ControlLookupError
 pub fn Player::cycle_position(Self) -> Double
 pub fn Player::last_sanitized_count(Self) -> Int32
@@ -300,9 +292,7 @@ pub using @scheduler {type SampleError}
 
 // Traits
 pub trait Source {
-  fn compile_for(Self, Player) -> Cue raise CompileError
-  fn inspect_export(Self, @sound.Catalog) -> (@transport.Tempo, ExportLayout) raise CompileError
-  fn compile_for_export(Self, Player, @transport.Tempo, @time.Rational) -> Cue raise CompileError
+  fn prepare(Self, @sound.Catalog) -> @mini.PreparedScore raise CompileError
 }
 pub impl Source for String
 pub impl Source for @mini.PlaybackInput

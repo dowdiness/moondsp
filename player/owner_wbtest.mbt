@@ -3,9 +3,11 @@ test "binding fixes the scheduler, even between equal formats" {
   for other in [128, 129] {
     let a = test_player(block_size=128)
     let b = test_player(block_size=other)
-    let input = @mini.PlaybackInput::text("bpm(1000); note(\"60\")")
-    let x = @local.compile(a.scheduler, input).0
-    let y = @local.compile(b.scheduler, input).0
+    let prepared = @mini.PreparedScore::from_input(
+      @mini.PlaybackInput::text("bpm(1000); note(\"60\")"),
+    )
+    let x = @local.compile(a.scheduler, prepared).0
+    let y = @local.compile(b.scheduler, prepared).0
     let before = b.scheduler.bpm()
     let playback = x.at(@transport.Tempo(1000.0))
     @scheduler.start(playback)

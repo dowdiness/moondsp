@@ -86,7 +86,7 @@ pub fn parse_song(
     }
   }
   p.construction.require_lowerable()
-  let nodes = lower_expr_graph_to_pattern_nodes(p.expressions, live)
+  let nodes = lower_expr_graph_to_compiled(p.expressions, live)
   let compiled : Array[(ScoreDoc, @score.Pattern)] = []
   docs.map(pair => {
     let (id, doc) = pair

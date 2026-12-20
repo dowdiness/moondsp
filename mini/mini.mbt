@@ -37,6 +37,6 @@ pub fn parse(
   check_doc_lowerable(doc, builder.layers)
   p.construction.require_lowerable()
   let snapshot = doc.lower() catch { error => raise lowering(error) }
-  let nodes = lower_expr_graph_to_pattern_nodes(p.expressions, live)
+  let nodes = lower_expr_graph_to_compiled(p.expressions, live)
   @score.Pattern::from_compiled(nodes[root.0], snapshot)
 }

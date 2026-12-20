@@ -42,8 +42,6 @@ pub fn compile_pattern(@score.Pattern, @compiled_score.Request, catalog? : @soun
 
 pub fn compile_song(@song.Song[@score.Pattern], @compiled_score.Request, repeat? : Bool, catalog? : @sound.Catalog, export_until? : @time.Rational) -> (@compiled_score.Output, ScoreInfo) raise SourceProblem
 
-pub fn inspect_input(PlaybackInput) -> ScoreInfo raise SourceProblem
-
 pub fn methods_after(String, catalog? : @sound.Catalog) -> Array[Call]
 
 pub fn parse(String, catalog? : @sound.Catalog) -> @score.Pattern raise SourceProblem
@@ -53,8 +51,6 @@ pub fn parse_doc(String, catalog? : @sound.Catalog) -> @pattern.PatternDoc[@scor
 pub fn parse_song(String, catalog? : @sound.Catalog) -> @song.Song[@score.Pattern] raise SourceProblem
 
 pub fn project_notation_nodes(String, String, catalog? : @sound.Catalog) -> @json.Json raise SourceProblem
-
-pub fn read_score(String, catalog? : @sound.Catalog) -> PlaySource raise SourceProblem
 
 pub fn sample_root(String) -> @pitch.RootPitch?
 
@@ -264,12 +260,6 @@ pub struct PatternSlice {
   onsets : ArrayView[(@time.Rational, @sound.Sound, @pattern.Controls)]
 }
 
-pub struct PlaySource {
-  info : ScoreInfo
-  // private fields
-}
-pub fn PlaySource::music(Self, block~ : @time.Rational, until~ : @time.Rational) -> CompiledMaterial[Unit] raise SourceProblem
-
 pub struct PlaybackInput {
   // private fields
 }
@@ -289,6 +279,15 @@ pub enum Position {
   AfterSignal
 }
 pub impl @json.ToJson for Position
+
+pub struct PreparedScore {
+  // private fields
+}
+pub fn PreparedScore::compile(Self, @compiled_score.Request, export_until? : @time.Rational) -> (@compiled_score.Output, ScoreInfo) raise SourceProblem
+pub fn PreparedScore::from_input(PlaybackInput) -> Self raise SourceProblem
+pub fn PreparedScore::from_pattern(@score.Pattern, catalog? : @sound.Catalog) -> Self raise SourceProblem
+pub fn PreparedScore::from_song(@song.Song[@score.Pattern], repeat? : Bool, catalog? : @sound.Catalog) -> Self raise SourceProblem
+pub fn PreparedScore::info(Self) -> ScoreInfo
 
 pub struct SampleTerm {
   name : String
