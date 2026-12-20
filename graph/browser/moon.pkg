@@ -1,7 +1,0 @@
-import {
-  "dowdiness/moondsp/dsp" @moondsp,
-  "dowdiness/moondsp/engine/lifecycle",
-  "dowdiness/moondsp/graph",
-  "moonbitlang/core/debug",
-  "moonbitlang/core/json",
-}

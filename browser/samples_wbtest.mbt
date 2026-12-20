@@ -21,15 +21,15 @@ test "prop: with no store, sample_store_init makes one at a valid rate, with wha
       let hz = rate_of(raw)
       let refusal = try {
         ignore(@moondsp.SampleRate(hz))
-        None
+        Option::None
       } catch {
         error => Some("\{error}")
       }
-      let valid = refusal is None
+      let valid = refusal is Option::None
       playback_host.state = NoStore
       ignore(fail_playback("stale"))
       let rates = []
-      let made = sample_store_init(hz, (store, rate) => {
+      let made = sample_store_init_with(hz, (store, rate) => {
         rates.push(rate.hz())
         guard !load_fails else { fail("load refused") }
         ignore(
@@ -71,7 +71,7 @@ test "prop: once there is a store, sample_store_init is refused, says so, and ke
       }
       let before = playback_host.state
       let mut loaded = false
-      let made = sample_store_init(rate_of(raw), (_, _) => loaded = true)
+      let made = sample_store_init_with(rate_of(raw), (_, _) => loaded = true)
       let kept = match (before, playback_host.state) {
         (Ready(samples=a, ..), Ready(samples=b, ..)) => physical_equal(a, b)
         (Playing(samples=a, player=p, ..), Playing(samples=b, player=q, ..)) =>

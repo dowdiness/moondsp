@@ -1,5 +1,7 @@
 import {
-  "dowdiness/moondsp/browser/internal/playback_host" @host,
+  "dowdiness/moondsp",
+  "dowdiness/moondsp/internal/port",
+  "dowdiness/moondsp/player",
   "dowdiness/moondsp/sounds",
   "dowdiness/moondsp/browser_authoring" @author,
 }

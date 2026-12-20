@@ -318,7 +318,7 @@ fn host_matches_model(ops : Array[Int32]) -> Bool {
       0 => {
         let had_store = store is Some(_)
         let hz = [22050.0, 44100.0, 48000.0, 96000.0][(op / 7).abs() % 4]
-        let made = sample_store_init(hz, (_, _) => ())
+        let made = sample_store_init_with(hz, (_, _) => ())
         if made && playback_host.state is Ready(samples~, ..) {
           store = Some((samples, hz))
         }
@@ -326,7 +326,7 @@ fn host_matches_model(ops : Array[Int32]) -> Bool {
         (made || playback_host.last_error.contains("already"))
       }
       1 =>
-        !sample_store_init(@double.not_a_number, (_, _) => ()) &&
+        !sample_store_init_with(@double.not_a_number, (_, _) => ()) &&
         playback_host.last_error != ""
       2 => {
         let made = player_init_with_sounds(128, test_sounds)
@@ -390,13 +390,13 @@ let previous_program : Ref[@build.Program?] = Ref(None)
 ///|
 #cfg(target="native")
 fn connect_test_memory(words : FixedArray[Int32]) -> Unit {
-  player_connect_scores(words)
+  connect_scores(words)
 }
 
 ///|
 #cfg(not(target="native"))
 fn connect_test_memory(words : FixedArray[Int32]) -> Unit {
-  player_connect_scores(i => words[i])
+  connect_scores(i => words[i])
 }
 
 ///|
@@ -432,9 +432,13 @@ fn submit_wire_for_test(wire : String, restart~ : Bool) -> Int32 {
   let (program, _) = @compiled.unpack(output)
   let slot = if stream.base() == 0 { 1 } else { stream.grant() }
   words[@build.BASE] = stream.base()
-  let base = if restart { None } else { previous_program.val }
+  let base : @build.Program? = if restart {
+    Option::None
+  } else {
+    previous_program.val
+  }
   @build.write_score(test_arena, slot, program, base?)
-  match decide(slot, false, restart) {
+  match player_decide(slot, false, restart) {
     Accepted => {
       previous_program.val = Some(program)
       clear_playback_error()
