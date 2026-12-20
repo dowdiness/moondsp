@@ -1,4 +1,6 @@
 import {
+  "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/score/sound",

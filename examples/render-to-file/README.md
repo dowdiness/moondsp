@@ -23,7 +23,7 @@ Pass a longer duration to include releases after a finite song ends.
 The two operations in an async host are
 
 ```moonbit
-let audio = @render.mini(source)
+let audio = @render.audio(source)
 @fs.write_binary(output, audio.wav())
 ```
 

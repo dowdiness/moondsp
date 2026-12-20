@@ -705,42 +705,135 @@ test "simultaneous chord exceeding voice limit is invariant to export length" {
 }
 
 ///|
-test "render.audio renders Mini text consistently with render.mini" {
-  let via_audio = @render.audio("note(\"C4 E4 G4\").s(\"pluck\")")
-  let via_mini = @render.audio("note(\"C4 E4 G4\").s(\"pluck\")")
-  assert_eq(via_audio.sample_rate(), via_mini.sample_rate())
-  assert_eq(via_audio.frames(), via_mini.frames())
-  assert_true(via_audio.samples().any(s => s != 0))
-  let with_tail = @render.audio(
-    "note(\"C4\").s(\"pluck\")",
-    ending=LetRing(Seconds(0.25)),
+test "render.audio matches bit-for-bit across Mini text, @mini.parse, and @score" {
+  let text = "note(\"C4 E4 G4\")"
+  let from_text = @render.audio(text, length=Frames(4096L), bpm=120.0)
+  let from_parse = @render.audio(
+    @mini.parse(text),
+    length=Frames(4096L),
     bpm=120.0,
   )
-  assert_true(with_tail.frames() > via_audio.frames() / 2)
+  let from_score = @render.audio(
+    @score.sequence([@score.note(60), @score.note(64), @score.note(67)]),
+    length=Frames(4096L),
+    bpm=120.0,
+  )
+  assert_eq(from_text.samples(), from_parse.samples())
+  assert_eq(from_text.samples(), from_score.samples())
+  assert_true(from_text.samples().any(s => s != 0))
 }
 
 ///|
-test "render.audio renders @score.Pattern directly via @player.Source" {
-  let pattern = @score.sequence([
-    @score.note(60),
-    @score.note(64),
-    @score.note(67),
-  ])
-  let via_audio = @render.audio(pattern, length=Cycles(1), bpm=120.0)
-  let via_music = @render.audio(pattern, length=Cycles(1), bpm=120.0)
-  assert_eq(via_audio.sample_rate(), via_music.sample_rate())
-  assert_eq(via_audio.frames(), via_music.frames())
-  assert_true(via_audio.samples().any(s => s != 0))
+test "parse_song preserves range modifiers, let-bound modifiers, and parenthesized sums" {
+  let cases = [
+    (
+      #|song(section("a",1,chord("C").range("C2 B2")), part("p","a"))
+    ),
+    (
+      #|let keys = chord("C");
+      #|song(section("a",1,keys.range("C2 B2")), part("p","a"))
+    ),
+    (
+      #|song(section("a",1,s("bd") + (s("hh"))), part("p","a"))
+    ),
+    (
+      #|let keys = chord("C");
+      #|song(section("a",1,keys.range("C2 B2").gain(0.5)), part("p","a"))
+    ),
+  ]
+  for text in cases {
+    let from_text = @render.audio(text, length=Frames(4096L))
+    let from_song = @render.audio(@mini.parse_song(text), length=Frames(4096L))
+    assert_eq(from_text.samples(), from_song.samples())
+  }
+  // Confirm range("C2 B2") actually changed the rendered audio vs un-ranged chord("C").
+  let ranged = @render.audio(
+    @mini.parse_song(
+      (
+        #|song(section("a",1,chord("C").range("C2 B2")), part("p","a"))
+      ),
+    ),
+    length=Frames(4096L),
+  )
+  let plain = @render.audio(
+    @mini.parse_song(
+      (
+        #|song(section("a",1,chord("C")), part("p","a"))
+      ),
+    ),
+    length=Frames(4096L),
+  )
+  assert_true(ranged.samples() != plain.samples())
 }
 
 ///|
-test "render.audio renders @song.Song[@score.Pattern] directly via @player.Source" {
-  let verse = @song.section("verse", @score.note(60), cycles=2)
-  let chorus = @song.section("chorus", @score.note(67), cycles=1)
-  let arrangement = @song.arrange([verse, chorus], bpm=120.0)
-  let via_audio = @render.audio(arrangement)
-  let via_music = @render.audio(arrangement)
-  assert_eq(via_audio.sample_rate(), via_music.sample_rate())
-  assert_eq(via_audio.frames(), via_music.frames())
-  assert_true(via_audio.samples().any(s => s != 0))
+test "parsed Mini pattern rejects foreign catalog sample with same name and slot but different root pitch" {
+  let name = @sound.SampleName::parse("reviewclip").unwrap()
+  let foreign_catalog = @sound.Catalog::standard()
+    .add(name~, root=@pitch.RootPitch(12.0))
+    .unwrap()
+  let playback_catalog = @sound.Catalog::standard()
+    .add(name~, root=@pitch.RootPitch(60.0))
+    .unwrap()
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=128,
+  )
+  let p = @player.Player(
+    ctx,
+    @sounds.standard(),
+    catalog=(playback_catalog : &@sound.CatalogReader),
+  )
+  let foreign_sample = foreign_catalog.resolve("reviewclip").unwrap()
+  let from_score_pat = @score.sample(foreign_sample)
+  let from_score : Result[@player.Cue, @player.CompileError] = Ok(
+    p.compile(from_score_pat),
+  ) catch {
+    error => Err(error)
+  }
+  assert_true(from_score is Err(Source(_)))
+  let from_mini_pat = @mini.parse("s(\"reviewclip\")", catalog=foreign_catalog)
+  let from_mini : Result[@player.Cue, @player.CompileError] = Ok(
+    p.compile(from_mini_pat),
+  ) catch {
+    error => Err(error)
+  }
+  assert_true(from_mini is Err(Source(_)))
+  let from_mini_voice_pat = @mini.parse(
+    "note(\"60\").s(\"reviewclip\")",
+    catalog=foreign_catalog,
+  )
+  let from_mini_voice : Result[@player.Cue, @player.CompileError] = Ok(
+    p.compile(from_mini_voice_pat),
+  ) catch {
+    error => Err(error)
+  }
+  assert_true(from_mini_voice is Err(Source(_)))
+}
+
+///|
+test "render.audio supports offline exports beyond live playback admission limits" {
+  // 1. 129-part song (> 128 live occurrence limit).
+  let section = @song.section("s", @score.note(60), cycles=1)
+  let many = @song.arrange(Array::make(129, section), bpm=120.0)
+  let many_audio = @render.audio(many, length=Frames(128L))
+  assert_eq(many_audio.frames(), 128)
+  // 2. Pattern with period > 1024 cycles (.slow(1025)) exported for 128 frames.
+  let slow_audio = @render.audio("note(\"60\").slow(1025)", length=Frames(128L))
+  assert_eq(slow_audio.frames(), 128)
+  // 3. Repeating song shorter than 128 frames (64 frames at 48 kHz, 120 BPM = 1/1500 cycle).
+  let short_song =
+    #|song(section("tiny", 1/1500, s("bd")), part("p", "tiny")).repeat()
+  let short_audio = @render.audio(short_song, length=Frames(256L))
+  assert_eq(short_audio.frames(), 256)
+  // 4. Song with a dense second half exported for intro only.
+  let dense_song =
+    #|song(
+    #|  section("intro", 1, note("60")),
+    #|  section("dense", 1, s("bd*1024")),
+    #|  part("a", "intro"),
+    #|  part("b", "dense")
+    #|)
+  let intro_audio = @render.audio(dense_song, length=Frames(256L))
+  assert_eq(intro_audio.frames(), 256)
 }

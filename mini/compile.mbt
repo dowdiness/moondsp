@@ -80,8 +80,15 @@ fn run_score_job(
   info : ScoreInfo,
   catalog : @sound.Catalog,
   request : @compiled.Request,
+  export_until? : @time.Rational,
 ) -> (@compiled.Output, ScoreInfo) raise SourceProblem {
-  let job = score_job(stage, request.window, request.hz, request.keys)
+  let job = score_job(
+    stage,
+    request.window,
+    request.hz,
+    request.keys,
+    export_until?,
+  )
   let compiled = for result = job.advance() {
     if result is Some(s) {
       break s
@@ -92,35 +99,63 @@ fn run_score_job(
 }
 
 ///|
+/// Inspect a Mini playback input's tempo and layout without compiling or
+/// enforcing live-playback admission bounds.
+pub fn inspect_input(input : PlaybackInput) -> ScoreInfo raise SourceProblem {
+  input.resolve().score.info
+}
+
+///|
 pub fn compile_for(
   input : PlaybackInput,
   request : @compiled.Request,
+  export_until? : @time.Rational,
 ) -> (@compiled.Output, ScoreInfo) raise SourceProblem {
   let tracked = input.resolve()
-  run_score_job(Write(tracked), tracked.score.info, input.catalog, request)
+  run_score_job(
+    Write(tracked),
+    tracked.score.info,
+    input.catalog,
+    request,
+    export_until?,
+  )
 }
 
 ///|
 /// Compile a programmatic `@score.Pattern` into a bounded score program for
-/// real-time playback against `catalog`.
+/// real-time playback or finite offline export against `catalog`.
 pub fn compile_pattern(
   pattern : @score.Pattern,
   request : @compiled.Request,
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  export_until? : @time.Rational,
 ) -> (@compiled.Output, ScoreInfo) raise SourceProblem {
   let direct = prepare_direct_pattern(pattern, catalog)
-  run_score_job(WriteDirect(direct), direct.info, catalog, request)
+  run_score_job(
+    WriteDirect(direct),
+    direct.info,
+    catalog,
+    request,
+    export_until?,
+  )
 }
 
 ///|
 /// Compile a programmatic `@song.Song[@score.Pattern]` into a bounded score
-/// program for real-time playback against `catalog`.
+/// program for real-time playback or finite offline export against `catalog`.
 pub fn compile_song(
   song : @song.Song[@score.Pattern],
   request : @compiled.Request,
   repeat~ : Bool = false,
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  export_until? : @time.Rational,
 ) -> (@compiled.Output, ScoreInfo) raise SourceProblem {
   let direct = prepare_direct_song(song, repeat, catalog)
-  run_score_job(WriteDirect(direct), direct.info, catalog, request)
+  run_score_job(
+    WriteDirect(direct),
+    direct.info,
+    catalog,
+    request,
+    export_until?,
+  )
 }

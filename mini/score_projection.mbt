@@ -238,6 +238,7 @@ fn ScoreWriter::write_material(
   root : WrittenNode,
   placement : MaterialPlacement,
   at : Int32,
+  live~ : Bool = true,
 ) -> Int32 raise SourceProblem {
   let count = root.summary.shape.count()
   let start = self.reserve(
@@ -275,10 +276,19 @@ fn ScoreWriter::write_material(
     self.words[cursor] = self.used
     cursor += 1
     if placement is Loop(music) {
-      guard value is Repeats(p) && p <= @time.Rational(@pattern.MAX_PERIOD, 1L) else {
-        raise OverLimit(EntryPeriod)
+      let period = if live {
+        guard value is Repeats(p) &&
+          p <= @time.Rational(@pattern.MAX_PERIOD, 1L) else {
+          raise OverLimit(EntryPeriod)
+        }
+        p
+      } else {
+        match value {
+          Repeats(p) => p
+          Once => one_cycle
+        }
       }
-      self.rational(p, at)
+      self.rational(period, at)
       let key = self.reserve(3, at)
       if ordinal == 0 {
         anchors.push((keys.length(), anchor))

@@ -3,10 +3,12 @@ package "dowdiness/moondsp/internal/score_program/session/local"
 
 import {
   "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/scheduler",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/song",
+  "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
 }
 
@@ -15,9 +17,15 @@ pub fn catalog(Score) -> @sound.Catalog
 
 pub fn compile(@scheduler.PatternScheduler, @mini.PlaybackInput) -> (Score, @mini.ScoreInfo) raise @mini.SourceProblem
 
+pub fn compile_for_export(@scheduler.PatternScheduler, @mini.PlaybackInput, @pattern.QueryWindow, @time.Rational) -> (Score, @mini.ScoreInfo) raise @mini.SourceProblem
+
 pub fn compile_pattern(@scheduler.PatternScheduler, @score.Pattern, @sound.Catalog) -> (Score, @mini.ScoreInfo) raise @mini.SourceProblem
 
+pub fn compile_pattern_for_export(@scheduler.PatternScheduler, @score.Pattern, @sound.Catalog, @pattern.QueryWindow, @time.Rational) -> (Score, @mini.ScoreInfo) raise @mini.SourceProblem
+
 pub fn compile_song(@scheduler.PatternScheduler, @song.Song[@score.Pattern], repeat? : Bool, @sound.Catalog) -> (Score, @mini.ScoreInfo) raise @mini.SourceProblem
+
+pub fn compile_song_for_export(@scheduler.PatternScheduler, @song.Song[@score.Pattern], repeat? : Bool, @sound.Catalog, @pattern.QueryWindow, @time.Rational) -> (Score, @mini.ScoreInfo) raise @mini.SourceProblem
 
 pub fn replacement(@scheduler.ExecutableScore) -> @scheduler.Replacement raise @scheduler.ReplaceError
 

@@ -43,7 +43,7 @@ your app handle a score or encoding error.
 ```moonbit nocheck
 ///|
 pub fn piano() -> Bytes raise {
-  @render.mini("note(\"C4 E4 G4\").s(\"piano_c4\")").wav()
+  @render.audio("note(\"C4 E4 G4\").s(\"piano_c4\")").wav()
 }
 ```
 
@@ -53,7 +53,7 @@ Add `"dowdiness/moondsp/score"` to compose with MoonBit values.
 ///|
 pub fn melody() -> @render.Audio raise {
   let tune = @score.sequence([@score.note(60), @score.rest(), @score.note(67)])
-  @render.music(tune.gain(0.5).fast(2).room(0.3) + @score.hit(Bd))
+  @render.audio(tune.gain(0.5).fast(2).room(0.3) + @score.hit(Bd))
 }
 ```
 
@@ -105,7 +105,7 @@ The audio engine is written in [MoonBit](https://www.moonbitlang.com/), featurin
 |---|---|---|
 | Build a browser instrument with one Power on/off control | `AudioPower` from `@moondsp/browser/audio` owns the context and engine | [Browser package guide](packages/browser/README.md#choose-an-api) |
 | Use an existing AudioContext or custom output routing | `PatchEngine` from `@moondsp/browser`; your app owns the context | [Caller-owned context example](packages/browser/README.md#2-caller-owned-context-example) |
-| Turn Mini or MoonBit music into stereo samples or WAV bytes | `@render.mini(text)` or `@render.music(music)` | [From a score to stereo audio](render/README.mbt.md) |
+| Turn Mini or MoonBit music into stereo samples or WAV bytes | `@render.audio(source)` | [From a score to stereo audio](render/README.mbt.md) |
 | Play and edit a Mini score in a MoonBit host | `player.compile(text)`, `cue.start()`, `player.process()` | [Playing a score](player/README.mbt.md) |
 | Play loops of different lengths at one tempo | `@transport.Steps` and `Track` on a shared `Clock` | [Step sequencing on a shared clock](transport/README.mbt.md) |
 | Render a custom DSP graph in a MoonBit host | `PatchMixer` and a reusable `AudioBuffer` | [Checked MoonBit examples](engine/README.mbt.md#mount-and-play-a-patch) |

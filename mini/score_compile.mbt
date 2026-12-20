@@ -39,6 +39,7 @@ priv struct ScoreJob {
   ticks : Int64
   keys : FixedArray[FixedArray[@control.Control]]
   buffer : FixedArray[Int32]
+  export_until : @time.Rational?
 }
 
 ///|
@@ -198,11 +199,23 @@ fn ScoreAudit::measure(
   self : ScoreAudit,
   window : @pattern.QueryWindow,
   ticks : Int64,
+  export_until? : @time.Rational,
 ) -> Bool raise SourceProblem {
   let image = ScoreImage(self.costing.words)
   let kind = image.kind()
   let part_index = self.parts.length()
   let mut grid = ticks
+  let mut eff_span = window.span()
+  if export_until is Some(until) {
+    if until.num == 0L {
+      self.parts.push(empty_cost)
+      return kind is SinglePattern ||
+        self.parts.length() == image.occurrence_count()
+    }
+    if until < eff_span {
+      eff_span = until
+    }
+  }
   let (material, rate) = match kind {
     SinglePattern => (MaterialTable(image.body_offset()), one_cycle)
     OneShotSong | RepeatingSong => {
@@ -211,10 +224,24 @@ fn ScoreAudit::measure(
       let placement = row.placement_grid(image, image.song_period_denominator())
       grid = common_grid(grid, placement)
       self.compare_words(row.comparison_words(image))
+      if export_until is Some(until) {
+        let span = row.cycle_span(image)
+        if span.begin >= until {
+          self.parts.push(empty_cost)
+          return self.parts.length() == image.occurrence_count()
+        }
+        let stop = if span.end_ < until { span.end_ } else { until }
+        guard stop.checked_sub(span.begin) is Some(overlap) else {
+          raise magnitude_limit_error()
+        }
+        if overlap < eff_span {
+          eff_span = overlap
+        }
+      }
       (MaterialTable(image.0[section]), score_fraction(image.0, section + 1))
     }
   }
-  guard window.span().checked_mul(rate) is Some(width) else {
+  guard eff_span.checked_mul(rate) is Some(width) else {
     raise OverLimit(
       ArrangementExpansion({
         metric: Magnitude,
@@ -255,9 +282,23 @@ fn ScoreAudit::measure(
 fn ScoreAudit::peak(
   self : ScoreAudit,
   width : @time.Rational,
+  export_until? : @time.Rational,
 ) -> ScoreCost raise SourceProblem {
   let image = ScoreImage(self.costing.words)
   guard !(image.kind() is SinglePattern) else { return self.parts[0] }
+  let (eff_width, last_start) = match export_until {
+    None => (width, None)
+    Some(until) => {
+      if until.num == 0L {
+        return empty_cost
+      }
+      let w = if until < width { until } else { width }
+      guard until.checked_sub(w) is Some(last) else {
+        raise magnitude_limit_error()
+      }
+      (w, Some(last))
+    }
+  }
   let spans = Array::makei(self.parts.length(), i => {
     image.occurrence(i).cycle_span(image)
   })
@@ -266,7 +307,8 @@ fn ScoreAudit::peak(
     spans,
     image.song_duration(),
     image.kind() is RepeatingSong,
-    width,
+    eff_width,
+    last_start?,
     counts => {
       let mut window_cost = empty_cost
       for i, count in counts {
@@ -286,16 +328,21 @@ fn ScoreAudit::seal(
   window : @pattern.QueryWindow,
   ticks : Int64,
   keys : FixedArray[FixedArray[@control.Control]],
+  export_until? : @time.Rational,
 ) -> CompiledScore raise SourceProblem {
   let w = self.costing.words
   let image_view = ScoreImage(w)
-  let peak_cost = self.peak(window.span())
+  let peak_cost = self.peak(window.span(), export_until?)
+  let work_limit = match export_until {
+    None => PLAYBACK_WORK_LIMIT
+    Some(_) => CAPTURE_WORK_LIMIT
+  }
   let limits : ReadOnlyArray[(ExpansionMetric, Double, Double)] = [
     (Events, peak_cost.events.to_double(), MAX_EVENTS_PER_QUERY.to_double()),
-    (Work, peak_cost.calls.to_double(), PLAYBACK_WORK_LIMIT),
+    (Work, peak_cost.calls.to_double(), work_limit),
     (Work, peak_cost.emitted.to_double(), SCORE_ROWS.to_double()),
     (Work, peak_cost.reads.to_double(), @build.READ_LIMIT.to_double()),
-    (Work, peak_cost.passes.to_double(), PLAYBACK_WORK_LIMIT),
+    (Work, peak_cost.passes.to_double(), work_limit),
   ]
   let worst = for entry in limits; worst = None {
     let (metric, measured, limit) = entry
@@ -363,19 +410,20 @@ fn ScoreAudit::seal(
 ///|
 fn ScoreJob::advance(self : ScoreJob) -> CompiledScore? raise SourceProblem {
   let stage = self.stage
+  let live = self.export_until is None
   self.stage = Finished
   self.stage = match stage {
     Resolve(input) => Write(input.resolve())
     Write(tracked) => {
       let writer : ScoreWriter = { words: self.buffer, used: 0, }
-      Project(writer, tracked.score, writer.write_body(tracked))
+      Project(writer, tracked.score, writer.write_body(tracked, live~))
     }
     WriteDirect(direct) => {
       let writer : ScoreWriter = { words: self.buffer, used: 0, }
-      Rank(writer, writer.write_direct(direct), 0)
+      Rank(writer, writer.write_direct(direct, live~), 0)
     }
     Project(writer, score, nodes) =>
-      Rank(writer, writer.project_score(score, nodes), score.body_at)
+      Rank(writer, writer.project_score(score, nodes, live~), score.body_at)
     Rank(writer, music, at) => {
       if music is Some(graph) {
         graph.write_index(writer, at)
@@ -398,7 +446,11 @@ fn ScoreJob::advance(self : ScoreJob) -> CompiledScore? raise SourceProblem {
       }
     }
     Measure(audit) => {
-      let finished = audit.measure(self.window, self.ticks) catch {
+      let finished = audit.measure(
+        self.window,
+        self.ticks,
+        export_until?=self.export_until,
+      ) catch {
         OverLimit(PatternExpansion(detail)) if self.buffer[14] != 0 =>
           raise OverLimit(ArrangementExpansion(detail))
         error => raise error
@@ -409,7 +461,15 @@ fn ScoreJob::advance(self : ScoreJob) -> CompiledScore? raise SourceProblem {
         Measure(audit)
       }
     }
-    Seal(audit) => return Some(audit.seal(self.window, self.ticks, self.keys))
+    Seal(audit) =>
+      return Some(
+        audit.seal(
+          self.window,
+          self.ticks,
+          self.keys,
+          export_until?=self.export_until,
+        ),
+      )
     Finished => abort("score job already consumed")
   }
   None
@@ -431,6 +491,7 @@ fn score_job(
   window : @pattern.QueryWindow,
   hz : Int32,
   keys : FixedArray[FixedArray[@control.Control]],
+  export_until? : @time.Rational,
 ) -> ScoreJob {
   guard hz > 0 && hz <= 384000 else { abort("invalid playback format") }
   {
@@ -439,5 +500,6 @@ fn score_job(
     keys,
     ticks: 240000L * hz.to_int64(),
     buffer: FixedArray::make(SCORE_WORDS, 0),
+    export_until,
   }
 }

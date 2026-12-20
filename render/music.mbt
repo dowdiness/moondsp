@@ -119,6 +119,19 @@ pub fn player(
 /// By default plays one cycle of a pattern or one pass of a song, with `Cut`
 /// ending. Use `ending=LetRing(Seconds(2))` to keep decay tails without
 /// starting the next phrase.
+fn map_compile_error(error : @player.CompileError) -> RenderError {
+  match error {
+    Input(InvalidEdit(message)) => InvalidSource(Mistake(0, message))
+    Input(WrongBase) => InvalidSource(Mistake(0, "wrong draft base"))
+    Input(IdentityExhausted) => InvalidSource(OverLimit(Length))
+    Source(problem) => InvalidSource(problem)
+    Refused(Unfit(error)) => InvalidMusic(error)
+    Refused(IncompatibleCatalog) =>
+      InvalidSource(Mistake(0, "incompatible catalog"))
+  }
+}
+
+///|
 pub fn[S : @player.Source] audio(
   source : S,
   length? : Length,
@@ -132,22 +145,40 @@ pub fn[S : @player.Source] audio(
     Some(value) => Some(recording_tempo(value))
     None => None
   }
-  let player = player(sample_rate~, sounds~)
-  let cue = player.compile(source) catch {
-    Input(InvalidEdit(message)) => raise InvalidSource(Mistake(0, message))
-    Input(WrongBase) => raise InvalidSource(Mistake(0, "wrong draft base"))
-    Input(IdentityExhausted) => raise InvalidSource(OverLimit(Length))
-    Source(problem) => raise InvalidSource(problem)
-    Refused(Unfit(error)) => raise InvalidMusic(error)
-    Refused(IncompatibleCatalog) =>
-      raise InvalidSource(Mistake(0, "incompatible catalog"))
+  let catalog = sounds.catalog() catch { error => raise Setup(error) }
+  let (source_tempo, layout) = S::inspect_export(source, catalog) catch {
+    error => raise map_compile_error(error)
   }
-  let tempo = override_tempo.unwrap_or(cue.score().tempo())
-  let duration = match cue.score().info.layout() {
+  let tempo = override_tempo.unwrap_or(source_tempo)
+  let duration = match layout {
     Loop => None
     Song(duration, ..) => Some(duration)
   }
   let window = request.window(tempo, duration, ending)
+  let block_size = match layout {
+    Song(song_duration, repeat=true) => {
+      let pass_frames = (@cuts.measure(song_duration, request.rate, tempo) catch {
+          Unreachable | TooLong =>
+            @cuts.Span::from_frames(BLOCK.to_int64()).unwrap()
+        }).frames
+      guard pass_frames >= 1 else { raise InvalidMusic(RepeatShorterThanFrame) }
+      if pass_frames < BLOCK {
+        pass_frames
+      } else {
+        BLOCK
+      }
+    }
+    _ => BLOCK
+  }
+  let clock = @transport.Clock::at_start(tempo, request.rate)
+  let until = @time.Rational(
+    window.onsets_until.to_int64() * tempo.milli_bpm().to_int64(),
+    clock.ticks_per_cycle(),
+  )
+  let player = player(sample_rate~, block_size~, sounds~)
+  let cue = player.compile_for_export(source, tempo, until) catch {
+    error => raise map_compile_error(error)
+  }
   guard window.frames > 0 else {
     return { rate: request.rate.hz().to_int(), pcm: [], }
   }
@@ -155,11 +186,6 @@ pub fn[S : @player.Source] audio(
     StartFaulted(TransportExhausted) => raise TransportExhausted
     PlaybackChanged => raise TransportExhausted
     Sample(error) => raise Sample(error)
-  }
-  if override_tempo is Some(t) {
-    player.set_tempo(t) catch {
-      error => raise InvalidMusic(error)
-    }
   }
   let pcm = @take.record(player, Export(window)) catch {
     error => raise RenderError::from_capture(CaptureError::from_take(error))

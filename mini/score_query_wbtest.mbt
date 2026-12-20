@@ -347,6 +347,7 @@ test "sealing depends only on the input and window, even after a cancelled dirty
         ticks: old.ticks,
         keys: old.keys,
         buffer: old.buffer,
+        export_until: None,
       }
       for round = 0; round < 8; round = round + 1 {
         for _ in 0..<batch {
