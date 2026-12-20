@@ -16,6 +16,8 @@ import {
 // Values
 pub const MAX_FRAMES : Int64 = 1073741823
 
+pub fn[S : @player.Source] audio(S, length? : Length, ending? : Ending, sample_rate? : Int32, bpm? : Double, sounds? : @player.Sounds) -> Audio raise RenderError
+
 pub fn capture(@player.Player, Length) -> Audio raise CaptureError
 
 pub async fn capture_with_blocks(@player.Player, Length, async () -> Unit) -> Audio

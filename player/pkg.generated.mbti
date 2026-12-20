@@ -294,7 +294,9 @@ pub using @scheduler {type Onset}
 pub using @scheduler {type SampleError}
 
 // Traits
-trait Source
+pub trait Source {
+  fn compile_for(Self, Player) -> Cue raise CompileError
+}
 pub impl Source for String
 pub impl Source for @mini.PlaybackInput
 pub impl Source for @score.Pattern

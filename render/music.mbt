@@ -116,6 +116,60 @@ pub fn player(
 }
 
 ///|
+/// Render any playable source (Mini text, a frozen draft, or a `@score.Pattern`
+/// / `@song.Song`) into owned stereo audio using the unified playback engine.
+/// By default plays one cycle of a pattern or one pass of a song, with `Cut`
+/// ending. Use `ending=LetRing(Seconds(2))` to keep decay tails without
+/// starting the next phrase.
+pub fn[S : @player.Source] audio(
+  source : S,
+  length? : Length,
+  ending~ : Ending = Cut,
+  sample_rate~ : Int32 = 48000,
+  bpm? : Double,
+  sounds~ : @player.Sounds = @sounds.standard(),
+) -> Audio raise RenderError {
+  let request = Request(length, sample_rate)
+  let override_tempo = match bpm {
+    Some(value) => Some(recording_tempo(value))
+    None => None
+  }
+  let player = player(sample_rate~, sounds~)
+  let cue = player.compile(source) catch {
+    Input(InvalidEdit(message)) => raise InvalidSource(Mistake(0, message))
+    Input(WrongBase) => raise InvalidSource(Mistake(0, "wrong draft base"))
+    Input(IdentityExhausted) => raise InvalidSource(OverLimit(Length))
+    Source(problem) => raise InvalidSource(problem)
+    Refused(Unfit(error)) => raise InvalidMusic(error)
+    Refused(IncompatibleCatalog) =>
+      raise InvalidSource(Mistake(0, "incompatible catalog"))
+  }
+  let tempo = override_tempo.unwrap_or(cue.score().tempo())
+  let duration = match cue.score().info.layout() {
+    Loop => None
+    Song(duration, ..) => Some(duration)
+  }
+  let window = request.window(tempo, duration, ending)
+  guard window.frames > 0 else {
+    return { rate: request.rate.hz().to_int(), pcm: [], }
+  }
+  cue.start() catch {
+    StartFaulted(TransportExhausted) => raise TransportExhausted
+    PlaybackChanged => raise TransportExhausted
+    Sample(error) => raise Sample(error)
+  }
+  if override_tempo is Some(t) {
+    player.set_tempo(t) catch {
+      error => raise InvalidMusic(error)
+    }
+  }
+  let pcm = @take.record(player, Export(window)) catch {
+    error => raise RenderError::from_capture(CaptureError::from_take(error))
+  }
+  { rate: request.rate.hz().to_int(), pcm, }
+}
+
+///|
 /// Render a Mini score in isolation, honoring its tempo, arrangement and
 /// effects. By default play one cycle of a pattern or one pass of a song.
 /// The default ending is Cut. Use ending=LetRing(Seconds(2)) to include

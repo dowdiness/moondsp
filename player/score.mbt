@@ -43,7 +43,7 @@ fn Player::bind_score(
 
 ///|
 /// Mini text, a frozen edit, or a programmatic `@score.Pattern` / `@song.Song`.
-trait Source {
+pub trait Source {
   fn compile_for(Self, Player) -> Cue raise CompileError
 }
 
