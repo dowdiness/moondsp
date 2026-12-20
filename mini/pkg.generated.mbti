@@ -65,7 +65,6 @@ pub(all) suberror CaptureError {
   UnsupportedSong
   QueryFailed(@pattern.QueryError)
 }
-pub fn CaptureError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror DraftEditError {
@@ -73,9 +72,6 @@ pub(all) suberror DraftEditError {
   InvalidEdit(String)
   IdentityExhausted
 }
-pub fn DraftEditError::equal(Self, Self) -> Bool
-pub fn DraftEditError::not_equal(Self, Self) -> Bool
-pub fn DraftEditError::to_repr(Self) -> @debug.Repr
 
 pub(all) suberror SignalGraphError {
   InvalidBucketCount
@@ -90,10 +86,7 @@ pub(all) suberror SourceProblem {
   OverLimit(SourceLimit)
   Internal(String)
 }
-pub fn SourceProblem::equal(Self, Self) -> Bool
 pub fn SourceProblem::message(Self) -> String
-pub fn SourceProblem::not_equal(Self, Self) -> Bool
-pub fn SourceProblem::to_repr(Self) -> @debug.Repr
 pub fn SourceProblem::to_string(Self) -> String
 pub impl Show for SourceProblem
 
@@ -161,10 +154,7 @@ pub fn Draft::wire_lookup(Self) -> WireLookup
 pub struct DraftDiagnostic {
   // private fields
 }
-pub fn DraftDiagnostic::equal(Self, Self) -> Bool
-pub fn DraftDiagnostic::not_equal(Self, Self) -> Bool
 pub fn DraftDiagnostic::problem(Self) -> SourceProblem
-pub fn DraftDiagnostic::to_repr(Self) -> @debug.Repr
 pub fn DraftDiagnostic::version(Self) -> DraftVersion
 
 pub struct DraftState {
@@ -179,10 +169,7 @@ pub fn DraftState::warnings(Self) -> Array[SourceWarning]
 pub struct DraftVersion {
   // private fields
 }
-pub fn DraftVersion::equal(Self, Self) -> Bool
-pub fn DraftVersion::not_equal(Self, Self) -> Bool
 pub fn DraftVersion::to_json(Self) -> @json.Json
-pub fn DraftVersion::to_repr(Self) -> @debug.Repr
 pub impl @json.ToJson for DraftVersion
 
 pub struct EditTransaction {
@@ -198,9 +185,6 @@ pub(all) struct ExpansionDetail {
   section : String?
   layer : String?
 }
-pub fn ExpansionDetail::equal(Self, Self) -> Bool
-pub fn ExpansionDetail::not_equal(Self, Self) -> Bool
-pub fn ExpansionDetail::to_repr(Self) -> @debug.Repr
 
 pub struct InstrumentPreview {
   pitch : String
@@ -255,9 +239,6 @@ pub(all) enum OriginLocation {
   Located(SourceRange, Array[SourceRange])
   Unavailable(OriginUnavailable)
 }
-pub fn OriginLocation::equal(Self, Self) -> Bool
-pub fn OriginLocation::not_equal(Self, Self) -> Bool
-pub fn OriginLocation::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum OriginUnavailable {
@@ -265,9 +246,6 @@ pub(all) enum OriginUnavailable {
   AtomRetired
   BrokenReference
 }
-pub fn OriginUnavailable::equal(Self, Self) -> Bool
-pub fn OriginUnavailable::not_equal(Self, Self) -> Bool
-pub fn OriginUnavailable::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct PartOutline {
@@ -374,29 +352,20 @@ pub(all) enum SourceLimit {
   EuclideanSteps
   NotationNodes
 }
-pub fn SourceLimit::equal(Self, Self) -> Bool
-pub fn SourceLimit::not_equal(Self, Self) -> Bool
-pub fn SourceLimit::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct SourceRange {
   // private fields
 }
 pub fn SourceRange::end(Self) -> Int32
-pub fn SourceRange::equal(Self, Self) -> Bool
-pub fn SourceRange::not_equal(Self, Self) -> Bool
 pub fn SourceRange::start(Self) -> Int32
-pub fn SourceRange::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct SourceWarning {
   // private fields
 }
 pub fn SourceWarning::at(Self) -> Int32
-pub fn SourceWarning::equal(Self, Self) -> Bool
 pub fn SourceWarning::message(Self) -> String
-pub fn SourceWarning::not_equal(Self, Self) -> Bool
-pub fn SourceWarning::to_repr(Self) -> @debug.Repr
 pub fn SourceWarning::to_string(Self) -> String
 pub impl Show for SourceWarning
 

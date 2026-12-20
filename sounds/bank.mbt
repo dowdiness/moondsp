@@ -41,9 +41,6 @@ pub(all) suberror SampleRefused {
 }
 
 ///|
-pub extend SampleRefused with Debug::{to_repr}
-
-///|
 pub impl Show for SampleRefused with fn output(self, logger) {
   match self {
     OtherRate(hz) =>

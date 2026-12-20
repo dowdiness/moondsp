@@ -28,9 +28,6 @@ pub(all) suberror LoweringError {
   OffGridOnset(@time.Rational)
   StepCollision(Int32)
 }
-pub fn LoweringError::equal(Self, Self) -> Bool
-pub fn LoweringError::not_equal(Self, Self) -> Bool
-pub fn LoweringError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 

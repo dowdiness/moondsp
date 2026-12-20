@@ -105,9 +105,6 @@ pub(all) suberror PatternDocError {
   MissingReferenceBinding(@identity.PatternNodeId)
   UnsupportedControl(@identity.PatternNodeId)
 }
-pub fn PatternDocError::equal(Self, Self) -> Bool
-pub fn PatternDocError::not_equal(Self, Self) -> Bool
-pub fn PatternDocError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror PlyCountError {
@@ -140,7 +137,6 @@ pub fn ControlMap::merge(Self, Self) -> Self
 pub fn ControlMap::output(Self, &Logger) -> Unit
 pub fn ControlMap::set(Self, @control.Control, Double) -> Self
 pub fn ControlMap::single(@control.Control, Double) -> Self
-pub fn ControlMap::to_repr(Self) -> @debug.Repr
 pub fn ControlMap::to_string(Self) -> String
 pub impl WithControls for ControlMap
 pub impl Show for ControlMap
@@ -170,9 +166,6 @@ pub(all) enum CostCulprit {
   Reference(@identity.PatternNodeId)
   StackBranch(@identity.PatternNodeId, Int32)
 }
-pub fn CostCulprit::equal(Self, Self) -> Bool
-pub fn CostCulprit::not_equal(Self, Self) -> Bool
-pub fn CostCulprit::to_repr(Self) -> @debug.Repr
 
 #derive(@debug.Debug)
 pub struct Event[A] {
@@ -183,7 +176,6 @@ pub struct Event[A] {
 pub fn[A : @debug.Debug] Event::output(Self[A], &Logger) -> Unit
 pub fn[A] Event::placed(Self[A], Placement) -> Self[A] raise QueryError
 pub fn[A] Event::shift(Self[A], @time.Rational) -> Self[A] raise QueryError
-pub fn[A : @debug.Debug] Event::to_repr(Self[A]) -> @debug.Repr
 pub fn[A : @debug.Debug] Event::to_string(Self[A]) -> String
 pub impl[A : @debug.Debug] Show for Event[A]
 
@@ -193,9 +185,6 @@ pub struct EventOrigin {
 }
 pub fn EventOrigin::atom(Self) -> @identity.SourceAtomId
 pub fn EventOrigin::bindings(Self) -> Array[ReferenceBinding]
-pub fn EventOrigin::equal(Self, Self) -> Bool
-pub fn EventOrigin::not_equal(Self, Self) -> Bool
-pub fn EventOrigin::to_repr(Self) -> @debug.Repr
 pub fn EventOrigin::write_binding_serials(Self, Array[Double], Int32, Int32) -> Int32
 
 pub struct Pat[A] {
@@ -289,11 +278,8 @@ pub fn[A] PatternLoweringCache::reset_stats(Self[A]) -> Unit
 pub struct PatternNodePath {
   // private fields
 }
-pub fn PatternNodePath::equal(Self, Self) -> Bool
 pub fn PatternNodePath::leaf(Self) -> @identity.PatternNodeId
 pub fn PatternNodePath::nodes(Self) -> Array[@identity.PatternNodeId]
-pub fn PatternNodePath::not_equal(Self, Self) -> Bool
-pub fn PatternNodePath::to_repr(Self) -> @debug.Repr
 
 pub struct PatternSnapshot[A, O] {
   // private fields
@@ -376,9 +362,6 @@ pub(all) enum QueryCostMetric {
   Depth
   Magnitude
 }
-pub fn QueryCostMetric::equal(Self, Self) -> Bool
-pub fn QueryCostMetric::not_equal(Self, Self) -> Bool
-pub fn QueryCostMetric::to_repr(Self) -> @debug.Repr
 
 pub struct QueryWindow {
   // private fields
@@ -392,11 +375,8 @@ pub struct ReferenceBinding {
   // private fields
 }
 pub fn ReferenceBinding::definition(Self) -> @identity.DefinitionId
-pub fn ReferenceBinding::equal(Self, Self) -> Bool
 pub fn ReferenceBinding::id(Self) -> @identity.ReferenceBindingId
-pub fn ReferenceBinding::not_equal(Self, Self) -> Bool
 pub fn ReferenceBinding::reference(Self) -> @identity.ReferenceId
-pub fn ReferenceBinding::to_repr(Self) -> @debug.Repr
 
 pub struct ResolvedReference[A] {
   // private fields
@@ -449,12 +429,9 @@ pub struct TimeSpan {
 pub fn TimeSpan::TimeSpan(@time.Rational, @time.Rational) -> Self
 pub fn TimeSpan::contains(Self, @time.Rational) -> Bool
 pub fn TimeSpan::duration(Self) -> @time.Rational raise QueryError
-pub fn TimeSpan::equal(Self, Self) -> Bool
 pub fn TimeSpan::intersect(Self, Self) -> Self?
-pub fn TimeSpan::not_equal(Self, Self) -> Bool
 pub fn TimeSpan::output(Self, &Logger) -> Unit
 pub fn TimeSpan::shift(Self, @time.Rational) -> Self raise QueryError
-pub fn TimeSpan::to_repr(Self) -> @debug.Repr
 pub fn TimeSpan::to_string(Self) -> String
 pub fn TimeSpan::whole_cycles(Self) -> Array[Self]
 pub impl Show for TimeSpan

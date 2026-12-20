@@ -166,9 +166,6 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
 }
 
 ///|
-pub extend DspNode with Eq::{not_equal, equal}
-
-///|
 pub fn[I] DspNode::kind(self : DspNode[I]) -> NodeKind {
   match self {
     Constant(_) => Constant
@@ -451,12 +448,6 @@ pub(all) enum ParamDomain {
 }
 
 ///|
-pub extend ParamDomain with Eq::{not_equal, equal}
-
-///|
-pub extend ParamDomain with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
 /// The value of `node`'s `param`, or `None` when the node has no such
 /// parameter.
 pub fn[I] param_value(node : DspNode[I], param : NodeParam) -> Double? {
@@ -636,12 +627,6 @@ pub(all) struct ParamTarget {
   param : NodeParam
   domain : ParamDomain
 }
-
-///|
-pub extend ParamTarget with Eq::{not_equal, equal}
-
-///|
-pub extend ParamTarget with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 /// Mark node `start` of `nodes` and every node it reads, directly or not,

@@ -16,12 +16,6 @@ pub(all) enum ControlStatus {
 }
 
 ///|
-pub extend ControlStatus with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend ControlStatus with Eq::{not_equal, equal}
-
-///|
 pub impl Show for ControlStatus with fn output(self, logger) {
   logger.write_string(@debug.to_string(self))
 }
@@ -53,12 +47,6 @@ pub(all) enum PatchRejection[K] {
   )
   CapacityExceeded
 }
-
-///|
-pub extend PatchRejection with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend PatchRejection with Eq::{not_equal, equal}
 
 ///|
 pub impl[K : Debug] Show for PatchRejection[K] with fn output(self, logger) {
@@ -212,12 +200,6 @@ fn[K] Rejection::details(self : Rejection[K]) -> PatchRejection[K]? {
 pub(all) suberror ControlBatchError {
   NegativeCapacity(Int32)
 }
-
-///|
-pub extend ControlBatchError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend ControlBatchError with Eq::{not_equal, equal}
 
 ///|
 pub impl Show for ControlBatchError with fn output(self, logger) {
@@ -790,12 +772,6 @@ pub fn[K] PatchRuntime::last_rejection(
 pub struct ParamTarget {
   priv raw : @model.ParamTarget
 }
-
-///|
-pub extend ParamTarget with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend ParamTarget with Eq::{not_equal, equal}
 
 ///|
 /// The authoring index of the target's node.

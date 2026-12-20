@@ -174,39 +174,3 @@ pub fn ReferenceBindingId::epoch(self : ReferenceBindingId) -> SourceEpoch {
 pub fn ReferenceBindingId::serial(self : ReferenceBindingId) -> Int64 {
   self.serial
 }
-
-///|
-pub extend SourceEpoch with Eq::{equal, not_equal}
-
-///|
-pub extend SourceEpoch with Debug::{to_repr}
-
-///|
-pub extend SourceAtomId with Eq::{equal, not_equal}
-
-///|
-pub extend SourceAtomId with Debug::{to_repr}
-
-///|
-pub extend SourceFrameId with Eq::{equal, not_equal}
-
-///|
-pub extend SourceFrameId with Debug::{to_repr}
-
-///|
-pub extend DefinitionId with Eq::{equal, not_equal}
-
-///|
-pub extend DefinitionId with Debug::{to_repr}
-
-///|
-pub extend ReferenceId with Eq::{equal, not_equal}
-
-///|
-pub extend ReferenceId with Debug::{to_repr}
-
-///|
-pub extend ReferenceBindingId with Eq::{equal, not_equal}
-
-///|
-pub extend ReferenceBindingId with Debug::{to_repr}

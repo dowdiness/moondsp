@@ -29,12 +29,6 @@ pub(all) enum VoiceState {
 }
 
 ///|
-pub extend VoiceState with Eq::{not_equal, equal}
-
-///|
-pub extend VoiceState with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
 pub impl Show for VoiceState with fn output(self, logger) {
   logger.write_string(@debug.to_string(self))
 }
@@ -52,12 +46,6 @@ pub extend VoiceState with Show::{to_string, output}
 /// the handle's generation against the slot's current generation.
 #derive(Eq, Debug)
 struct VoiceHandle(Int64)
-
-///|
-pub extend VoiceHandle with Eq::{not_equal, equal}
-
-///|
-pub extend VoiceHandle with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 pub impl Show for VoiceHandle with fn output(self, logger) {
@@ -102,12 +90,6 @@ pub(all) enum VoiceMixParam {
   DelaySend
   Duck
 }
-
-///|
-pub extend VoiceMixParam with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend VoiceMixParam with Eq::{not_equal, equal}
 
 ///|
 pub impl Show for VoiceMixParam with fn output(self, logger) {
@@ -189,12 +171,6 @@ pub(all) suberror VoicePoolError {
 }
 
 ///|
-pub extend VoicePoolError with Eq::{not_equal, equal}
-
-///|
-pub extend VoicePoolError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
 pub impl Show for VoicePoolError with fn output(self, logger) {
   logger.write_string(@debug.to_string(self))
 }
@@ -220,12 +196,6 @@ pub(all) enum VoiceStatus {
 pub fn VoiceStatus::is_applied(self : VoiceStatus) -> Bool {
   self is Applied
 }
-
-///|
-pub extend VoiceStatus with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend VoiceStatus with Eq::{not_equal, equal}
 
 ///|
 pub impl Show for VoiceStatus with fn output(self, logger) {
@@ -406,12 +376,6 @@ fn[K] Refusal::details(self : Refusal[K], gate_key : K?) -> VoiceRejection[K]? {
 pub struct VoiceControlHandle[K] {
   priv index : Int32
 }
-
-///|
-pub extend VoiceControlHandle with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend VoiceControlHandle with Eq::{not_equal, equal}
 
 ///|
 /// Staged typed control writes for voices of a `VoicePool`, checked whole and

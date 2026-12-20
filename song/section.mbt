@@ -114,9 +114,3 @@ pub fn[C] Section::rate(self : Section[C]) -> @pattern.TimeScale {
 pub fn[C] Section::layers(self : Section[C]) -> ArrayView[SectionLayer[C]] {
   self.layers[:]
 }
-
-///|
-pub extend SectionBuildError with Debug::{to_repr}
-
-///|
-pub extend SectionBuildError with Eq::{not_equal, equal}

@@ -31,12 +31,6 @@ fn DraftVersion::DraftVersion(
 }
 
 ///|
-pub extend DraftVersion with Eq::{equal, not_equal}
-
-///|
-pub extend DraftVersion with Debug::{to_repr}
-
-///|
 /// Half-open UTF-16 source coordinates.
 #valtype
 #derive(Eq, Debug)
@@ -59,12 +53,6 @@ pub fn SourceRange::start(self : SourceRange) -> Int32 {
 pub fn SourceRange::end(self : SourceRange) -> Int32 {
   self.last
 }
-
-///|
-pub extend SourceRange with Eq::{equal, not_equal}
-
-///|
-pub extend SourceRange with Debug::{to_repr}
 
 ///|
 /// A replacement in the transaction's old document, not an intermediate text.
@@ -106,23 +94,11 @@ pub(all) suberror DraftEditError {
 }
 
 ///|
-pub extend DraftEditError with Eq::{equal, not_equal}
-
-///|
-pub extend DraftEditError with Debug::{to_repr}
-
-///|
 #derive(Eq, Debug)
 pub struct DraftDiagnostic {
   priv at : DraftVersion
   priv found : SourceProblem
 }
-
-///|
-pub extend DraftDiagnostic with Eq::{equal, not_equal}
-
-///|
-pub extend DraftDiagnostic with Debug::{to_repr}
 
 ///|
 fn DraftDiagnostic::DraftDiagnostic(
@@ -191,23 +167,11 @@ pub(all) enum OriginUnavailable {
 }
 
 ///|
-pub extend OriginUnavailable with Eq::{equal, not_equal}
-
-///|
-pub extend OriginUnavailable with Debug::{to_repr}
-
-///|
 #derive(Eq, Debug)
 pub(all) enum OriginLocation {
   Located(SourceRange, Array[SourceRange])
   Unavailable(OriginUnavailable)
 }
-
-///|
-pub extend OriginLocation with Eq::{equal, not_equal}
-
-///|
-pub extend OriginLocation with Debug::{to_repr}
 
 ///|
 priv struct LiveAtom {

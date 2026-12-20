@@ -124,8 +124,6 @@ pub(all) enum BandLimitedWaveform {
   Square
   Pulse
 }
-pub fn BandLimitedWaveform::equal(Self, Self) -> Bool
-pub fn BandLimitedWaveform::not_equal(Self, Self) -> Bool
 
 pub struct Biquad {
   // private fields
@@ -146,8 +144,6 @@ pub(all) enum BiquadMode {
   HighPass
   BandPass
 }
-pub fn BiquadMode::equal(Self, Self) -> Bool
-pub fn BiquadMode::not_equal(Self, Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub struct Bpm {
@@ -215,8 +211,6 @@ pub enum EnvStage {
   Sustain
   Release
 }
-pub fn EnvStage::equal(Self, Self) -> Bool
-pub fn EnvStage::not_equal(Self, Self) -> Bool
 
 pub struct FeedbackAmount {
   // private fields
@@ -387,9 +381,6 @@ pub(all) enum SampleAppendError {
   Full
   NotFinite
 }
-pub fn SampleAppendError::equal(Self, Self) -> Bool
-pub fn SampleAppendError::not_equal(Self, Self) -> Bool
-pub fn SampleAppendError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SampleLimit {
@@ -397,9 +388,6 @@ pub(all) enum SampleLimit {
   Length
   Memory
 }
-pub fn SampleLimit::equal(Self, Self) -> Bool
-pub fn SampleLimit::not_equal(Self, Self) -> Bool
-pub fn SampleLimit::to_repr(Self) -> @debug.Repr
 
 pub struct SampleNumber {
   // private fields
@@ -429,9 +417,6 @@ pub(all) enum SampleRegistrationError {
   Limit(SampleLimit)
   NotFinite
 }
-pub fn SampleRegistrationError::equal(Self, Self) -> Bool
-pub fn SampleRegistrationError::not_equal(Self, Self) -> Bool
-pub fn SampleRegistrationError::to_repr(Self) -> @debug.Repr
 
 pub struct SampleStore {
   // private fields
@@ -562,8 +547,6 @@ pub(all) enum Waveform {
   Square
   Triangle
 }
-pub fn Waveform::equal(Self, Self) -> Bool
-pub fn Waveform::not_equal(Self, Self) -> Bool
 
 // Type aliases
 

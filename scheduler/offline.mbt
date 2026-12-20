@@ -429,9 +429,6 @@ pub suberror OfflineRenderError {
 }
 
 ///|
-pub extend OfflineRenderError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
 pub fn OfflineRenderError::message(self : OfflineRenderError) -> String {
   match self {
     TimeOverflow => "a musical time could not be represented"

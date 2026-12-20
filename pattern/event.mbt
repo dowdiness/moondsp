@@ -46,7 +46,4 @@ pub impl[A : Debug] Show for Event[A] with fn output(self, logger) {
 }
 
 ///|
-pub extend Event with Debug::{to_repr}
-
-///|
 pub extend Event with Show::{to_string, output}

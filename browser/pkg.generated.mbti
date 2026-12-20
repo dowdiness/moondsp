@@ -140,9 +140,6 @@ pub(all) enum PlaybackMode {
   Pattern
   Song
 }
-pub fn PlaybackMode::equal(Self, Self) -> Bool
-pub fn PlaybackMode::not_equal(Self, Self) -> Bool
-pub fn PlaybackMode::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

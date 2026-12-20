@@ -8,12 +8,6 @@ pub(all) enum LoopLengthChange {
 }
 
 ///|
-pub extend LoopLengthChange with Eq::{not_equal, equal}
-
-///|
-pub extend LoopLengthChange with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
 /// An editable loop. Each track takes its own snapshot at the block boundary.
 /// Keep payloads immutable. Replacing a slot is an edit, mutating an object
 /// stored in the slot is visible to everyone holding that object.

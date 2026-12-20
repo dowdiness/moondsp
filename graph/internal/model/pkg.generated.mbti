@@ -57,7 +57,6 @@ pub fn[I] DspNode::constant(Double) -> Self[I]
 pub fn[I] DspNode::delay(input~ : I, max_delay~ : Double, delay? : Double, feedback? : Double) -> Self[I]
 pub fn[I] DspNode::each_input(Self[I], (@vocab.InputSlot, I) -> Unit) -> Unit
 pub fn[I] DspNode::envelope_gain(input~ : I, envelope~ : I, level~ : Double) -> Self[I]
-pub fn[I : Eq] DspNode::equal(Self[I], Self[I]) -> Bool
 pub fn[I] DspNode::external_input(channels? : @vocab.Channels) -> Self[I]
 pub fn[I] DspNode::gain(I, Double) -> Self[I]
 pub fn[I] DspNode::inputs(Self[I]) -> Array[I]
@@ -65,7 +64,6 @@ pub fn[I] DspNode::kind(Self[I]) -> @vocab.NodeKind
 pub fn[I] DspNode::mix(I, I) -> Self[I]
 pub fn[I] DspNode::mul(I, I) -> Self[I]
 pub fn[I] DspNode::noise(UInt32) -> Self[I]
-pub fn[I : Eq] DspNode::not_equal(Self[I], Self[I]) -> Bool
 pub fn[I] DspNode::oscillator(@dsp.Waveform, Double) -> Self[I]
 pub fn[I] DspNode::oscillator_from(I, @dsp.Waveform, phase? : I) -> Self[I]
 pub fn[I] DspNode::output(I) -> Self[I]
@@ -94,9 +92,6 @@ pub(all) enum ParamDomain {
 pub fn ParamDomain::admits_at(Self, Double, @dsp.SampleRate) -> Bool
 pub fn ParamDomain::contains(Self, Double, @dsp.SampleRate) -> Bool
 pub fn ParamDomain::contains_at_some_rate(Self, Double) -> Bool
-pub fn ParamDomain::equal(Self, Self) -> Bool
-pub fn ParamDomain::not_equal(Self, Self) -> Bool
-pub fn ParamDomain::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ParamTarget {
@@ -105,9 +100,6 @@ pub(all) struct ParamTarget {
   param : @vocab.NodeParam
   domain : ParamDomain
 }
-pub fn ParamTarget::equal(Self, Self) -> Bool
-pub fn ParamTarget::not_equal(Self, Self) -> Bool
-pub fn ParamTarget::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

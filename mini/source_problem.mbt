@@ -11,12 +11,6 @@ pub(all) suberror SourceProblem {
 }
 
 ///|
-pub extend SourceProblem with Eq::{equal, not_equal}
-
-///|
-pub extend SourceProblem with Debug::{to_repr}
-
-///|
 /// Which playback query-expansion bound was exceeded.
 pub type ExpansionMetric = @pattern.QueryCostMetric
 
@@ -35,12 +29,6 @@ pub(all) struct ExpansionDetail {
   /// The offending `let` layer name (or `#N` for an unnamed stack branch), when known.
   layer : String?
 }
-
-///|
-pub extend ExpansionDetail with Eq::{equal, not_equal}
-
-///|
-pub extend ExpansionDetail with Debug::{to_repr}
 
 ///|
 #derive(Eq, Debug)
@@ -65,12 +53,6 @@ pub(all) enum SourceLimit {
   /// A notation projection over 256 source nodes.
   NotationNodes
 }
-
-///|
-pub extend SourceLimit with Eq::{equal, not_equal}
-
-///|
-pub extend SourceLimit with Debug::{to_repr}
 
 ///|
 fn expansion_metric_label(metric : @pattern.QueryCostMetric) -> String {
@@ -208,12 +190,6 @@ pub fn SourceWarning::at(self : SourceWarning) -> Int32 {
 pub fn SourceWarning::message(self : SourceWarning) -> String {
   self.detail
 }
-
-///|
-pub extend SourceWarning with Eq::{equal, not_equal}
-
-///|
-pub extend SourceWarning with Debug::{to_repr}
 
 ///|
 pub impl Show for SourceWarning with fn output(self, logger) {

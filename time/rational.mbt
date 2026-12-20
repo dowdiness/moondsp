@@ -517,13 +517,7 @@ pub extend Rational with Add::{add}
 pub extend Rational with Compare::{lt, le, ge, compare, gt}
 
 ///|
-pub extend Rational with Debug::{to_repr}
-
-///|
 pub extend Rational with Div::{div}
-
-///|
-pub extend Rational with Eq::{not_equal, equal}
 
 ///|
 pub extend Rational with Mul::{mul}

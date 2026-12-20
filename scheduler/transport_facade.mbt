@@ -44,12 +44,6 @@ fn transport_format(
 }
 
 ///|
-pub extend SetupError with Eq::{not_equal, equal}
-
-///|
-pub extend SetupError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
 /// The longest span one block of `frames` at `sample_rate` can query: its span
 /// at the fastest tempo, so no later tempo change exceeds it.
 pub fn max_query_window_for(
@@ -128,12 +122,6 @@ pub(all) suberror FitError {
   SongEndOutOfRange
   EvaluationLimit
 }
-
-///|
-pub extend FitError with Eq::{not_equal, equal}
-
-///|
-pub extend FitError with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 pub fn FitError::message(self : FitError) -> String {

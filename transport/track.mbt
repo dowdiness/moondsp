@@ -8,12 +8,6 @@ pub(all) enum BlockStatus {
 }
 
 ///|
-pub extend BlockStatus with Eq::{not_equal, equal}
-
-///|
-pub extend BlockStatus with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
 /// Whether the caller can read onsets or steps.
 pub fn BlockStatus::is_ready(self : BlockStatus) -> Bool {
   self is Ready

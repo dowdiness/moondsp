@@ -2,10 +2,10 @@ import {
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph",
   "dowdiness/moondsp/engine/lifecycle",
-  "moonbitlang/core/debug",
 }
 
 import {
+  "moonbitlang/core/debug",
   "moonbitlang/core/math",
   "moonbitlang/quickcheck" @qc,
 } for "test"

@@ -89,9 +89,6 @@ pub(all) enum BandLimitedWaveform {
 }
 
 ///|
-pub extend BandLimitedWaveform with Eq::{not_equal, equal}
-
-///|
 /// Stateful PolyBLEP (Polynomial Band-Limited Step) oscillator for musical
 /// synthesis.
 ///

@@ -940,18 +940,6 @@ pub fn[A, O] SnapshotEvent::pattern_nodes(
 }
 
 ///|
-pub extend EventOrigin with Eq::{equal, not_equal}
-
-///|
-pub extend EventOrigin with Debug::{to_repr}
-
-///|
-pub extend ReferenceBinding with Eq::{equal, not_equal}
-
-///|
-pub extend ReferenceBinding with Debug::{to_repr}
-
-///|
 fn[A] append_reachable_pattern_source_ids(
   nodes : Map[String, PatternDocEntry[A]],
   id : @identity.PatternNodeId,
@@ -3018,15 +3006,3 @@ pub extend PatternDoc with @types.BackdateEq::{backdate_equal}
 
 ///|
 pub extend PatternDoc with @types.HasChangedAt::{changed_at}
-
-///|
-pub extend PatternDocError with Debug::{to_repr}
-
-///|
-pub extend PatternDocError with Eq::{not_equal, equal}
-
-///|
-pub extend PatternNodePath with Debug::{to_repr}
-
-///|
-pub extend PatternNodePath with Eq::{not_equal, equal}

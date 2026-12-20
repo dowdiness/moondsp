@@ -11,9 +11,6 @@ pub suberror LifecycleError {
 }
 
 ///|
-pub extend LifecycleError with @debug.Debug::{to_repr}
-
-///|
 priv enum EngineState {
   Mounting
   Sealed

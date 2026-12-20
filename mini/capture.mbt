@@ -23,9 +23,6 @@ pub(all) suberror CaptureError {
 }
 
 ///|
-pub extend CaptureError with Debug::{to_repr}
-
-///|
 /// Capture onsets in `[0, window.span())` without imposing the live player's
 /// audio-block or repeat-period limits. Song sources are refused explicitly.
 /// Reject a query whose work, nesting, or exact-time growth is unsafe before

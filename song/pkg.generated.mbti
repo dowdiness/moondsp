@@ -17,9 +17,6 @@ pub fn[C] section(String, C, cycles? : Int32) -> Section[C] raise SectionBuildEr
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror NegativeStart
-pub fn NegativeStart::equal(Self, Self) -> Bool
-pub fn NegativeStart::not_equal(Self, Self) -> Bool
-pub fn NegativeStart::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror SectionBuildError {
@@ -28,9 +25,6 @@ pub(all) suberror SectionBuildError {
   EmptyLayers
   DuplicateLayer(String)
 }
-pub fn SectionBuildError::equal(Self, Self) -> Bool
-pub fn SectionBuildError::not_equal(Self, Self) -> Bool
-pub fn SectionBuildError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror SongBuildError {
@@ -39,9 +33,6 @@ pub(all) suberror SongBuildError {
   DuplicateOccurrence(String)
   DurationOverflow
 }
-pub fn SongBuildError::equal(Self, Self) -> Bool
-pub fn SongBuildError::not_equal(Self, Self) -> Bool
-pub fn SongBuildError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 pub struct RepeatingSong[C](Song[C])
@@ -100,12 +91,9 @@ pub fn[O] SongEntry::start(Self[O]) -> @time.Rational
 pub struct SongEventOrigin {
   // private fields
 }
-pub fn SongEventOrigin::equal(Self, Self) -> Bool
 pub fn SongEventOrigin::layer(Self) -> @identity.SectionLayerId
-pub fn SongEventOrigin::not_equal(Self, Self) -> Bool
 pub fn SongEventOrigin::occurrence(Self) -> @identity.OccurrenceId
 pub fn SongEventOrigin::section(Self) -> @identity.SectionId
-pub fn SongEventOrigin::to_repr(Self) -> @debug.Repr
 
 pub struct SongPart[C] {
   // private fields

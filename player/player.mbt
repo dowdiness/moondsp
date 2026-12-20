@@ -157,24 +157,12 @@ pub enum ScoreKind {
 }
 
 ///|
-pub extend ScoreKind with Eq::{not_equal, equal}
-
-///|
-pub extend ScoreKind with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
 /// Why a player went into Fault.
 #derive(Eq, Debug)
 pub enum FaultReason {
   /// The transport's range ran out while rendering.
   TransportExhausted
 }
-
-///|
-pub extend FaultReason with Eq::{not_equal, equal}
-
-///|
-pub extend FaultReason with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 #derive(Eq, Debug)
@@ -186,12 +174,6 @@ pub enum PlayState {
   Ended
   Fault
 }
-
-///|
-pub extend PlayState with Eq::{not_equal, equal}
-
-///|
-pub extend PlayState with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 /// Why `Player(ctx, sounds)` refuses.

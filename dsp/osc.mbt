@@ -9,9 +9,6 @@ pub(all) enum Waveform {
 }
 
 ///|
-pub extend Waveform with Eq::{not_equal, equal}
-
-///|
 /// Stateful oscillator whose phase is a Q0.32 fraction of a turn that wraps
 /// by overflow (ADR-0044 decision 1): a nonzero step always moves it, and
 /// nothing folds, calls `floor` or uses `Double` per sample.

@@ -370,21 +370,3 @@ pub fn SongEventOrigin::layer(
 ) -> @identity.SectionLayerId {
   self.layer
 }
-
-///|
-pub extend SongBuildError with Debug::{to_repr}
-
-///|
-pub extend SongBuildError with Eq::{not_equal, equal}
-
-///|
-pub extend NegativeStart with Eq::{not_equal, equal}
-
-///|
-pub extend NegativeStart with Debug::{to_repr}
-
-///|
-pub extend SongEventOrigin with Debug::{to_repr}
-
-///|
-pub extend SongEventOrigin with Eq::{not_equal, equal}

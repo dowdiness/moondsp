@@ -11,12 +11,6 @@ pub(all) enum ControlOwnership {
 }
 
 ///|
-pub extend ControlOwnership with Eq::{not_equal, equal}
-
-///|
-pub extend ControlOwnership with Debug::{to_repr}
-
-///|
 /// Maximum number of continuously-followed per-voice controls per instrument
 /// (bounded by the 64-bit follower mask minus the 23 built-in controls).
 const MAX_FOLLOW_CONTROLS : Int32 = 41
@@ -61,12 +55,6 @@ struct ControlSpec {
   max : Double
   default : Double
 }
-
-///|
-pub extend ControlSpec with Eq::{not_equal, equal}
-
-///|
-pub extend ControlSpec with Debug::{to_repr}
 
 ///|
 fn key_matches_ownership(

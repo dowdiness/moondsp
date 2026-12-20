@@ -3,30 +3,12 @@
 pub(all) suberror InvalidSampleRate
 
 ///|
-pub extend InvalidSampleRate with Eq::{not_equal, equal}
-
-///|
-pub extend InvalidSampleRate with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
 #derive(Eq, Debug)
 pub(all) suberror InvalidBlockSize
 
 ///|
-pub extend InvalidBlockSize with Eq::{not_equal, equal}
-
-///|
-pub extend InvalidBlockSize with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
 #derive(Eq, Debug)
 pub(all) suberror ClockExhausted
-
-///|
-pub extend ClockExhausted with Eq::{not_equal, equal}
-
-///|
-pub extend ClockExhausted with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 /// Outcome of advancing a `Clock` or rendering a transport-driven block.
@@ -35,12 +17,6 @@ pub(all) enum ClockStatus {
   Completed
   Exhausted
 }
-
-///|
-pub extend ClockStatus with Eq::{not_equal, equal}
-
-///|
-pub extend ClockStatus with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 /// Whether the clock operation completed without reaching its representable limit.
@@ -53,12 +29,6 @@ pub fn ClockStatus::is_completed(self : ClockStatus) -> Bool {
 pub suberror TempoOutOfRange
 
 ///|
-pub extend TempoOutOfRange with Eq::{not_equal, equal}
-
-///|
-pub extend TempoOutOfRange with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
 pub fn TempoOutOfRange::message(_ : TempoOutOfRange) -> String {
   "tempo must be 0.001..1000 BPM"
 }
@@ -69,12 +39,6 @@ pub fn TempoOutOfRange::message(_ : TempoOutOfRange) -> String {
 pub struct Tempo {
   priv milli : Int64
 }
-
-///|
-pub extend Tempo with Eq::{not_equal, equal}
-
-///|
-pub extend Tempo with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 pub fn Tempo::Tempo(bpm : Double) -> Tempo raise TempoOutOfRange {

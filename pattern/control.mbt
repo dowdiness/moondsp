@@ -625,7 +625,4 @@ pub impl WithControls for ControlMap with fn with_controls(self, controls) {
 }
 
 ///|
-pub extend ControlMap with Debug::{to_repr}
-
-///|
 pub extend ControlMap with Show::{to_string, output}

@@ -14,21 +14,12 @@ pub fn reachable(@time.Rational) -> Reachable?
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror ClockExhausted
-pub fn ClockExhausted::equal(Self, Self) -> Bool
-pub fn ClockExhausted::not_equal(Self, Self) -> Bool
-pub fn ClockExhausted::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror InvalidBlockSize
-pub fn InvalidBlockSize::equal(Self, Self) -> Bool
-pub fn InvalidBlockSize::not_equal(Self, Self) -> Bool
-pub fn InvalidBlockSize::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror InvalidSampleRate
-pub fn InvalidSampleRate::equal(Self, Self) -> Bool
-pub fn InvalidSampleRate::not_equal(Self, Self) -> Bool
-pub fn InvalidSampleRate::to_repr(Self) -> @debug.Repr
 
 #non_exhaustive
 #derive(Eq, @debug.Debug)
@@ -38,16 +29,10 @@ pub(all) suberror StepLayoutError {
   InvalidCapacity(Int32)
   LoopTooLong(Int32, Int32)
 }
-pub fn StepLayoutError::equal(Self, Self) -> Bool
-pub fn StepLayoutError::not_equal(Self, Self) -> Bool
-pub fn StepLayoutError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub suberror TempoOutOfRange
-pub fn TempoOutOfRange::equal(Self, Self) -> Bool
 pub fn TempoOutOfRange::message(Self) -> String
-pub fn TempoOutOfRange::not_equal(Self, Self) -> Bool
-pub fn TempoOutOfRange::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror TimingError {
@@ -67,10 +52,7 @@ pub(all) enum BlockStatus {
   BlockUnread
   ClockExhausted
 }
-pub fn BlockStatus::equal(Self, Self) -> Bool
 pub fn BlockStatus::is_ready(Self) -> Bool
-pub fn BlockStatus::not_equal(Self, Self) -> Bool
-pub fn BlockStatus::to_repr(Self) -> @debug.Repr
 
 pub struct Clock {
   // private fields
@@ -103,10 +85,7 @@ pub(all) enum ClockStatus {
   Completed
   Exhausted
 }
-pub fn ClockStatus::equal(Self, Self) -> Bool
 pub fn ClockStatus::is_completed(Self) -> Bool
-pub fn ClockStatus::not_equal(Self, Self) -> Bool
-pub fn ClockStatus::to_repr(Self) -> @debug.Repr
 
 pub struct Cue[T] {
   // private fields
@@ -119,9 +98,6 @@ pub(all) enum LoopLengthChange {
   TooShort
   TooLong
 }
-pub fn LoopLengthChange::equal(Self, Self) -> Bool
-pub fn LoopLengthChange::not_equal(Self, Self) -> Bool
-pub fn LoopLengthChange::to_repr(Self) -> @debug.Repr
 
 type LoopView[T]
 pub fn[T] LoopView::LoopView(Steps[T]) -> Self[T]
@@ -132,9 +108,6 @@ pub enum NextStep[T] {
   Step(index~ : Int32, offset~ : Int32, payload~ : T?)
   End
 }
-pub fn[T : Eq] NextStep::equal(Self[T], Self[T]) -> Bool
-pub fn[T : Eq] NextStep::not_equal(Self[T], Self[T]) -> Bool
-pub fn[T : @debug.Debug] NextStep::to_repr(Self[T]) -> @debug.Repr
 
 pub struct Playhead[T] {
   // private fields
@@ -169,10 +142,7 @@ pub struct StepLayout {
   step_rate : StepRate
 }
 pub fn StepLayout::StepLayout(loop_length~ : Int32, step_rate~ : StepRate) -> Self raise StepLayoutError
-pub fn StepLayout::equal(Self, Self) -> Bool
-pub fn StepLayout::not_equal(Self, Self) -> Bool
 pub fn StepLayout::per_cycle(steps_per_cycle~ : Int32, cycles? : Int32) -> Self raise StepLayoutError
-pub fn StepLayout::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct StepRate {
@@ -180,9 +150,6 @@ pub struct StepRate {
   cycles : Int32
 }
 pub fn StepRate::StepRate(steps~ : Int32, cycles? : Int32) -> Self raise StepLayoutError
-pub fn StepRate::equal(Self, Self) -> Bool
-pub fn StepRate::not_equal(Self, Self) -> Bool
-pub fn StepRate::to_repr(Self) -> @debug.Repr
 
 pub struct StepView[T] {
   mut index : Int32
@@ -213,11 +180,8 @@ pub struct Tempo {
 }
 pub fn Tempo::Tempo(Double) -> Self raise TempoOutOfRange
 pub fn Tempo::bpm(Self) -> Double
-pub fn Tempo::equal(Self, Self) -> Bool
 pub fn Tempo::from_valid_milli(Int32) -> Self
 pub fn Tempo::milli_bpm(Self) -> Int32
-pub fn Tempo::not_equal(Self, Self) -> Bool
-pub fn Tempo::to_repr(Self) -> @debug.Repr
 
 pub struct Tick(Reachable)
 

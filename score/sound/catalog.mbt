@@ -134,12 +134,6 @@ fn Sample::recording(
 }
 
 ///|
-pub extend Sample with Eq::{not_equal, equal}
-
-///|
-pub extend Sample with Debug::{to_repr}
-
-///|
 pub fn Sample::name(self : Sample) -> String {
   let text = StringBuilder()
   for code in self.codes {

@@ -11,12 +11,6 @@ pub(all) enum SampleLimit {
 }
 
 ///|
-pub extend SampleLimit with Eq::{not_equal, equal}
-
-///|
-pub extend SampleLimit with Debug::{to_repr}
-
-///|
 /// Why `SampleStore::append` refused a scalar.
 #derive(Eq, Debug)
 pub(all) enum SampleAppendError {
@@ -29,12 +23,6 @@ pub(all) enum SampleAppendError {
 }
 
 ///|
-pub extend SampleAppendError with Eq::{not_equal, equal}
-
-///|
-pub extend SampleAppendError with Debug::{to_repr}
-
-///|
 /// Why `SampleStore::register` registered nothing.
 #derive(Eq, Debug)
 pub(all) enum SampleRegistrationError {
@@ -43,12 +31,6 @@ pub(all) enum SampleRegistrationError {
   /// A sample is NaN or infinite.
   NotFinite
 }
-
-///|
-pub extend SampleRegistrationError with Eq::{not_equal, equal}
-
-///|
-pub extend SampleRegistrationError with Debug::{to_repr}
 
 ///|
 priv struct BlockId(Int32)
