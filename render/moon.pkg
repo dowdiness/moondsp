@@ -17,7 +17,6 @@ import {
 
 import {
   "dowdiness/moondsp/pattern",
-  "dowdiness/moondsp/pitch",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/song",
   "moonbitlang/core/bench",

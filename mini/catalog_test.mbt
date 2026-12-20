@@ -197,3 +197,41 @@ test "waveform requirements agree with attacks over two complete cycles" {
     }
   }
 }
+
+///|
+test "parsed Mini pattern rejects foreign catalog sample with same name and slot but different root pitch" {
+  let name = @sound.SampleName::parse("reviewclip").unwrap()
+  let foreign_catalog = @sound.Catalog::standard()
+    .add(name~, root=@pitch.RootPitch(12.0))
+    .unwrap()
+  let playback_catalog = @sound.Catalog::standard()
+    .add(name~, root=@pitch.RootPitch(60.0))
+    .unwrap()
+  let window = @pattern.QueryWindow::from_span(@time.Rational::from_int(1)).unwrap()
+  let request : @compiled.Request = { window, hz: 48000, keys: [], }
+  let foreign_sample = foreign_catalog.resolve("reviewclip").unwrap()
+  let score_pat = @score.sample(foreign_sample)
+  let from_score = Ok(
+    @mini.compile_pattern(score_pat, request, catalog=playback_catalog),
+  ) catch {
+    error => Err(error)
+  }
+  assert_true(from_score is Err(Mistake(_, _)))
+  let mini_pat = @mini.parse("s(\"reviewclip\")", catalog=foreign_catalog)
+  let from_mini = Ok(
+    @mini.compile_pattern(mini_pat, request, catalog=playback_catalog),
+  ) catch {
+    error => Err(error)
+  }
+  assert_true(from_mini is Err(Mistake(_, _)))
+  let mini_voice_pat = @mini.parse(
+    "note(\"60\").s(\"reviewclip\")",
+    catalog=foreign_catalog,
+  )
+  let from_mini_voice = Ok(
+    @mini.compile_pattern(mini_voice_pat, request, catalog=playback_catalog),
+  ) catch {
+    error => Err(error)
+  }
+  assert_true(from_mini_voice is Err(Mistake(_, _)))
+}

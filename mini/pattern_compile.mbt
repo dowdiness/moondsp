@@ -57,8 +57,15 @@ fn[W] lower_notation_to_pattern_node(
         }
         let modifier = s.modifiers[count - 1]
         match modifier.kind {
-          Euclid(Some(rhythm), ..) =>
-            @score.PatternNode::from_expr(Euclid(lower(count - 1), rhythm))
+          Euclid(Some(_), written~) =>
+            @score.PatternNode::from_expr(
+              Euclid(
+                lower(count - 1),
+                written.pulses,
+                written.steps,
+                written.rotation,
+              ),
+            )
           Euclid(None, ..) => @score.PatternNode::from_expr(Silence)
           Repeat(n) =>
             @score.PatternNode::from_expr(
@@ -288,7 +295,7 @@ fn validate_and_collect_samples(
     | Slow(child, _)
     | Iter(child, _)
     | Ply(child, _)
-    | Euclid(child, _)
+    | Euclid(child, _, _, _)
     | Degrade(child, _, _)
     | Control(child, _, _) =>
       validate_and_collect_samples(
@@ -485,7 +492,12 @@ fn ScoreWriter::write_pattern_node(
     Slow(child, scale) => self.emit(Slow(write_child(child), scale), 0)
     Iter(child, cycles) => self.emit(Iter(write_child(child), cycles), 0)
     Ply(child, count) => self.emit(Ply(write_child(child), count), 0)
-    Euclid(child, rhythm) => self.emit(Euclid(write_child(child), rhythm), 0)
+    Euclid(child, pulses, steps, rotation) => {
+      let rhythm = @rhythm.Rhythm::euclid(pulses~, steps~, rotation~) catch {
+        _ => abort("validated euclidean rhythm")
+      }
+      self.emit(Euclid(write_child(child), rhythm), 0)
+    }
     Degrade(child, p, draw) =>
       self.emit(Degrade(write_child(child), p, draw), 0)
     Every(base, changed, cycles) =>

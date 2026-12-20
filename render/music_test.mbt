@@ -767,51 +767,6 @@ test "parse_song preserves range modifiers, let-bound modifiers, and parenthesiz
 }
 
 ///|
-test "parsed Mini pattern rejects foreign catalog sample with same name and slot but different root pitch" {
-  let name = @sound.SampleName::parse("reviewclip").unwrap()
-  let foreign_catalog = @sound.Catalog::standard()
-    .add(name~, root=@pitch.RootPitch(12.0))
-    .unwrap()
-  let playback_catalog = @sound.Catalog::standard()
-    .add(name~, root=@pitch.RootPitch(60.0))
-    .unwrap()
-  let ctx = @moondsp.DspContext(
-    sample_rate=@moondsp.SampleRate(48000.0),
-    block_size=128,
-  )
-  let p = @player.Player(
-    ctx,
-    @sounds.standard(),
-    catalog=(playback_catalog : &@sound.CatalogReader),
-  )
-  let foreign_sample = foreign_catalog.resolve("reviewclip").unwrap()
-  let from_score_pat = @score.sample(foreign_sample)
-  let from_score : Result[@player.Cue, @player.CompileError] = Ok(
-    p.compile(from_score_pat),
-  ) catch {
-    error => Err(error)
-  }
-  assert_true(from_score is Err(Source(_)))
-  let from_mini_pat = @mini.parse("s(\"reviewclip\")", catalog=foreign_catalog)
-  let from_mini : Result[@player.Cue, @player.CompileError] = Ok(
-    p.compile(from_mini_pat),
-  ) catch {
-    error => Err(error)
-  }
-  assert_true(from_mini is Err(Source(_)))
-  let from_mini_voice_pat = @mini.parse(
-    "note(\"60\").s(\"reviewclip\")",
-    catalog=foreign_catalog,
-  )
-  let from_mini_voice : Result[@player.Cue, @player.CompileError] = Ok(
-    p.compile(from_mini_voice_pat),
-  ) catch {
-    error => Err(error)
-  }
-  assert_true(from_mini_voice is Err(Source(_)))
-}
-
-///|
 test "render.audio supports offline exports beyond live playback admission limits" {
   // 1. 129-part song (> 128 live occurrence limit).
   let section = @song.section("s", @score.note(60), cycles=1)

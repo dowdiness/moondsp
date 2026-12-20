@@ -1,7 +1,6 @@
 import {
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/pattern",
-  "dowdiness/moondsp/rhythm",
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/time",
 }
