@@ -1,53 +1,63 @@
 ///|
 test "a block past the clock's range is refused and moves nothing, until a restart" {
-  let sequencer = Sequencer(
-    Steps::over([Some(1)], cycles=1),
-    Tempo(1000.0),
-    sample_rate=SampleRate(48000.0),
-  )
-  sequencer.start()
-  for _ in 0..<268 {
-    assert_true(sequencer.clock.advance(4294967295U) is Completed)
-  }
-  let before = (
-    sequencer.clock.sample(),
-    sequencer.clock.position().num,
-    sequencer.track.distance_to_next_step,
-  )
-  let frames = BlockFrames(65536)
-  for _ in 0..<100000 {
-    let status = sequencer.begin_block(frames)
-    if !(status is Ready) {
-      assert_eq(status, BlockStatus::ClockExhausted)
-      assert_true(sequencer.track.next_onset() is End)
-      let after = (
+  @feat.small_check_error(
+    (c : ExhaustionBlockCase) => {
+      let step_count = c.step_count
+      let block_len = c.block_len
+      let hits = [ for i in 0..<step_count => Some(i + 1) ]
+      let sequencer = Sequencer(
+        Steps::over(hits[:], cycles=1),
+        Tempo(1000.0),
+        sample_rate=SampleRate(48000.0),
+      )
+      sequencer.start()
+      for _ in 0..<268 {
+        assert_true(sequencer.clock.advance(4294967295U) is Completed)
+      }
+      let before = (
         sequencer.clock.sample(),
         sequencer.clock.position().num,
         sequencer.track.distance_to_next_step,
       )
-      assert_true(after.0 >= before.0)
-      assert_eq(sequencer.begin_block(frames), BlockStatus::ClockExhausted)
-      assert_true(sequencer.track.next_onset() is End)
-      assert_true(
-        (
-          sequencer.clock.sample(),
-          sequencer.clock.position().num,
-          sequencer.track.distance_to_next_step,
-        ) ==
-        after,
-      )
-      sequencer.start()
-      assert_true(sequencer.begin_block(frames) is Ready)
-      assert_true(
-        sequencer.track.next_onset() is Step(offset=0, payload=Some(1), ..),
-      )
-      return
-    }
-    while sequencer.track.next_onset() is Step(..) {
+      let frames = BlockFrames(block_len)
+      let mut exhausted = false
+      for _ in 0..<100000 {
+        let status = sequencer.begin_block(frames)
+        if !(status is Ready) {
+          assert_eq(status, BlockStatus::ClockExhausted)
+          assert_true(sequencer.track.next_onset() is End)
+          let after = (
+            sequencer.clock.sample(),
+            sequencer.clock.position().num,
+            sequencer.track.distance_to_next_step,
+          )
+          assert_true(after.0 >= before.0)
+          assert_eq(sequencer.begin_block(frames), BlockStatus::ClockExhausted)
+          assert_true(sequencer.track.next_onset() is End)
+          assert_true(
+            (
+              sequencer.clock.sample(),
+              sequencer.clock.position().num,
+              sequencer.track.distance_to_next_step,
+            ) ==
+            after,
+          )
+          sequencer.start()
+          assert_true(sequencer.begin_block(frames) is Ready)
+          assert_true(
+            sequencer.track.next_onset() is Step(offset=0, payload=Some(1), ..),
+          )
+          exhausted = true
+          break
+        }
+        while sequencer.track.next_onset() is Step(..) {
 
-    }
-  }
-  fail("the clock never reached the end of its range")
+        }
+      }
+      assert_true(exhausted)
+    },
+    max_size=6,
+  )
 }
 
 ///|
@@ -224,4 +234,22 @@ test "playhead index and phase do not overflow at max rate, max steps, and near 
   assert_true(num >= 0L && num < den)
   assert_true(den >= 1L)
   assert_true(phase >= 0.0 && phase < 1.0)
+}
+
+///|
+#derive(Debug)
+priv struct ExhaustionBlockCase {
+  step_count : Int32
+  block_len : Int32
+}
+
+///|
+impl @feat.Enumerable for ExhaustionBlockCase with fn enumerate() {
+  let cases : Array[ExhaustionBlockCase] = []
+  for step_count in [1, 2, 4] {
+    for block_len in [32768, 65536] {
+      cases.push(ExhaustionBlockCase::{ step_count, block_len, })
+    }
+  }
+  @feat.finite(@list.List(cases))
 }

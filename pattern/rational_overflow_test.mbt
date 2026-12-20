@@ -6,21 +6,32 @@ fn r(num : Int32, den : Int32) -> @time.Rational {
 ///|
 test "TimeMap queries do not wrap or panic near Int64::max_value" {
   let max_val = 9223372036854775807L
-  let near_max = @pattern.TimeSpan(
-    @time.Rational(max_val - 2L, 1L),
-    @time.Rational(max_val, 1L),
+  @feat.small_check_error(
+    (c : NearMaxSpanCase) => {
+      let near_max = @pattern.TimeSpan(
+        @time.Rational(max_val - c.backoff, 1L),
+        @time.Rational(max_val - c.backoff + c.width, 1L),
+      )
+      let big_scale = @pattern.TimeScale(@time.Rational(1000000L, 1L))
+      let fast_pat = @pattern.Pat::pure(1).fast(big_scale)
+      let rev_pat = @pattern.Pat::pure(1).rev()
+      let seq_pat = @pattern.sequence([
+        @pattern.Pat::pure(1),
+        @pattern.Pat::pure(2),
+      ])
+      assert_eq(rev_pat.query(near_max).length(), c.width.to_int())
+      assert_true(
+        (Ok(fast_pat.query(near_max)) catch { e => Err(e) })
+        is Err(TimeOverflow),
+      )
+      assert_true(
+        (Ok(seq_pat.query(near_max)) catch { e => Err(e) }) is Err(TimeOverflow),
+      )
+      let rest : @pattern.Pat[Int32] = @pattern.Pat::silence()
+      assert_true(rest.query(near_max).is_empty())
+    },
+    max_size=32,
   )
-  let big_scale = @pattern.TimeScale(@time.Rational(1000000L, 1L))
-  let fast_pat = @pattern.Pat::pure(1).fast(big_scale)
-  let rev_pat = @pattern.Pat::pure(1).rev()
-  let seq_pat = @pattern.sequence([@pattern.Pat::pure(1), @pattern.Pat::pure(2)])
-  assert_eq(rev_pat.query(near_max).length(), 2)
-  for pat in [fast_pat, seq_pat] {
-    let result = Ok(pat.query(near_max)) catch { e => Err(e) }
-    assert_true(result is Err(TimeOverflow))
-  }
-  let rest : @pattern.Pat[Int32] = @pattern.Pat::silence()
-  assert_true(rest.query(near_max).is_empty())
 }
 
 ///|
@@ -233,4 +244,25 @@ test "placement and span arithmetic report the same typed time failure" {
     (Ok(@pattern.TimeSpan(min, max).duration()) catch { e => Err(e) })
     is Err(TimeOverflow),
   )
+}
+
+///|
+#derive(Debug)
+priv struct NearMaxSpanCase {
+  width : Int64
+  backoff : Int64
+}
+
+///|
+impl @feat.Enumerable for NearMaxSpanCase with fn enumerate() {
+  let cases : Array[NearMaxSpanCase] = []
+  for w in 1..<=4 {
+    for extra in 0..<8 {
+      cases.push(NearMaxSpanCase::{
+        width: w.to_int64(),
+        backoff: (w + extra).to_int64(),
+      })
+    }
+  }
+  @feat.finite(@list.List(cases))
 }

@@ -173,18 +173,86 @@ test "a song needs a part, and its parts distinct ids" {
 }
 
 ///|
+#derive(Debug)
+priv struct NegativeNumerator(Int32)
+
+///|
+impl @cqc.Arbitrary for NegativeNumerator with fn arbitrary(size, rs) {
+  NegativeNumerator(-@cqc.int_range(1, 64, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for NegativeNumerator with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0).filter(v => v < 0).map(v => NegativeNumerator(v))
+}
+
+///|
+#derive(Debug)
+priv struct SmallDen(Int32)
+
+///|
+impl @cqc.Arbitrary for SmallDen with fn arbitrary(size, rs) {
+  SmallDen(@cqc.int_range(1, 16, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for SmallDen with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0).filter(v => v >= 1).map(v => SmallDen(v))
+}
+
+///|
+#derive(Debug)
+priv struct NonNegNumerator(Int32)
+
+///|
+impl @cqc.Arbitrary for NonNegNumerator with fn arbitrary(size, rs) {
+  NonNegNumerator(@cqc.int_range(0, 15, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for NonNegNumerator with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0).filter(v => v >= 0).map(v => NonNegNumerator(v))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct PartStartCase {
+  neg_num : NegativeNumerator
+  den : SmallDen
+  pos_num : NonNegNumerator
+}
+
+///|
 test "a part cannot start before the song begins" {
   let one = section("one", cycles(1), untracked("one", 60.0))
-  let refused = try
-    SongPart::at(id=oid("early"), start=rat(-1L, 2L), section=one)
-  catch {
-    NegativeStart => true
-  } noraise {
-    _ => false
-  }
-  assert_true(refused)
-  // The song's beginning is a valid start.
-  @debug.assert_eq(song([at("first", cycles(0), one)]).duration(), cycles(1))
+  @cqc.check(
+    (c : PartStartCase) => {
+      let den = c.den.0.to_int64()
+      let refused = try
+        SongPart::at(
+          id=oid("early"),
+          start=rat(c.neg_num.0.to_int64(), den),
+          section=one,
+        )
+      catch {
+        NegativeStart => true
+      } noraise {
+        _ => false
+      }
+      assert_true(refused)
+      let non_neg = rat(c.pos_num.0.to_int64(), den)
+      let ok_song = song([at("first", non_neg, one)])
+      @debug.assert_eq(ok_song.duration(), non_neg + cycles(1))
+      true
+    },
+    observe=c => {
+      [
+        @cqc.classify(c.pos_num.0 == 0, "zero start"),
+        @cqc.classify(c.den.0 > 1, "fractional start"),
+      ]
+    },
+    count=60,
+  )
 }
 
 ///|
@@ -423,13 +491,72 @@ test "map turns every section once and keeps the layout" {
 }
 
 ///|
+#derive(Debug)
+priv struct BackoffCycles(Int32)
+
+///|
+impl @cqc.Arbitrary for BackoffCycles with fn arbitrary(size, rs) {
+  BackoffCycles(
+    @cqc.frequency([
+      (1, @cqc.pure(0)),
+      (4, @cqc.int_range(1, 999, inclusive=true)),
+    ]).run(size, rs),
+  )
+}
+
+///|
+impl @cqc.Shrink for BackoffCycles with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0).filter(v => v >= 0).map(v => BackoffCycles(v))
+}
+
+///|
+#derive(Debug)
+priv struct ExtraOverflowCycles(Int32)
+
+///|
+impl @cqc.Arbitrary for ExtraOverflowCycles with fn arbitrary(size, rs) {
+  ExtraOverflowCycles(@cqc.int_range(1, 1000, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for ExtraOverflowCycles with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0)
+  .filter(v => v >= 1)
+  .map(v => ExtraOverflowCycles(v))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct DurationOverflowCase {
+  backoff : BackoffCycles
+  extra : ExtraOverflowCycles
+}
+
+///|
 test "Song rejects parts whose start + length overflows Int64" {
   let max_val = 9223372036854775807L
-  let huge = section("huge", cycles(max_val), untracked("huge", 60.0))
-  let overflow = try Song(parts=[at("p1", cycles(1), huge)]) catch {
-    error => Some(error)
-  } noraise {
-    _ => None
-  }
-  @debug.assert_eq(overflow, Some(SongBuildError::DurationOverflow))
+  @cqc.check(
+    (c : DurationOverflowCase) => {
+      let backoff = c.backoff.0.to_int64()
+      let start_cycles = backoff + c.extra.0.to_int64()
+      let huge = section(
+        "huge",
+        cycles(max_val - backoff),
+        untracked("huge", 60.0),
+      )
+      let overflow = try
+        Song(parts=[at("p1", cycles(start_cycles), huge)])
+      catch {
+        error => Some(error)
+      } noraise {
+        _ => None
+      }
+      @debug.assert_eq(overflow, Some(SongBuildError::DurationOverflow))
+      true
+    },
+    observe=c => {
+      [@cqc.classify(c.backoff.0 == 0, "exact Int64::max_value length")]
+    },
+    count=60,
+  )
 }

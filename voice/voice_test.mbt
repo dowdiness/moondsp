@@ -264,43 +264,47 @@ test "is_voice_finished returns false when delay tail is audible" {
 
 ///|
 test "drum template sd: noise envelope decays to silence via envelope_gain" {
-  // Exact sd_template from browser_scheduler: noise → biquad → adsr → envelope_gain → output
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
-  let patch : Patch[@control.Control] = Patch::build(p => {
-    let filter = p
-      .noise(seed=12345U)
-      .biquad(mode=@dsp.BiquadMode::BandPass, cutoff_hz=800.0, q=2.0)
-    let env = p.adsr(
-      attack=0.001,
-      decay=0.08,
-      sustain=0.0,
-      release=0.05,
-      gate=p.gate(Gate),
-    )
-    filter.shaped_by(env, level=1.0)
-  })
-  let pool = @voice.VoicePool(patch, ctx, max_voices=4, gate_key=Gate)
-  let handle = start(pool, fixed([])).unwrap()
-  // First block: should have non-zero output (attack/decay phase)
-  let output1 = @dsp.StereoBuffer::filled(128)
-  let left1 = output1.left()
-  pool.process(output=output1.mut_view())
-  let has_nonzero = for i in 0..<128 {
-    if left1.get(i).abs() > 0.001 {
-      break true
-    }
-  } nobreak {
-    false
-  }
-  assert_true(has_nonzero)
-  // After note_off + several blocks, output should decay to silence
-  assert_true(pool.note_off(handle) is Applied)
-  for j = 0; j < 50; j = j + 1 {
-    let output = @dsp.StereoBuffer::filled(128)
-    pool.process(output=output.mut_view())
-  }
-  // Voice should be reclaimed (Idle) — envelope finished
-  assert_true(pool.voice_state(handle) is @voice.VoiceState::Idle)
+  @cqc.check(
+    (c : SnareDecayCase) => {
+      let seed = c.seed.0
+      let cutoff_hz = c.cutoff_hz.0
+      let patch : Patch[@control.Control] = Patch::build(p => {
+        let filter = p
+          .noise(seed~)
+          .biquad(mode=@dsp.BiquadMode::BandPass, cutoff_hz~, q=2.0)
+        let env = p.adsr(
+          attack=0.001,
+          decay=0.08,
+          sustain=0.0,
+          release=0.05,
+          gate=p.gate(Gate),
+        )
+        filter.shaped_by(env, level=1.0)
+      })
+      let pool = @voice.VoicePool(patch, ctx, max_voices=4, gate_key=Gate)
+      let handle = start(pool, fixed([])).unwrap()
+      let output1 = @dsp.StereoBuffer::filled(128)
+      let left1 = output1.left()
+      pool.process(output=output1.mut_view())
+      let has_nonzero = for i in 0..<128 {
+        if left1.get(i).abs() > 0.0001 {
+          break true
+        }
+      } nobreak {
+        false
+      }
+      assert_true(has_nonzero)
+      assert_true(pool.note_off(handle) is Applied)
+      let output = @dsp.StereoBuffer::filled(128)
+      for _ in 0..<50 {
+        pool.process(output=output.mut_view())
+      }
+      assert_true(pool.voice_state(handle) is @voice.VoiceState::Idle)
+      true
+    },
+    count=15,
+  )
 }
 
 ///|
@@ -786,68 +790,84 @@ test "VoicePool::process guards oversized block sizes with and without sends" {
 
 ///|
 test "zero-length block does not reclaim active non-ADSR or delay-tail voices" {
-  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
-  // 1. Non-ADSR voice stays Active across a zero-length block.
-  let const_patch : Patch[@control.Control] = Patch::build(p => p.constant(0.5))
-  let const_pool = @voice.VoicePool(
-    const_patch,
-    ctx,
-    max_voices=1,
-    gate_key=Gate,
+  @cqc.check(
+    (c : ZeroBlockCase) => {
+      let block_size = c.block_size.0
+      let zero_calls = c.zero_calls.0
+      let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size~)
+      let const_patch : Patch[@control.Control] = Patch::build(p => {
+        p.constant(0.5)
+      })
+      let const_pool = @voice.VoicePool(
+        const_patch,
+        ctx,
+        max_voices=1,
+        gate_key=Gate,
+      )
+      let const_handle = start(const_pool, fixed([])).unwrap()
+      let output = @dsp.StereoBuffer::filled(block_size)
+      let reverb_send = @dsp.StereoBuffer::filled(block_size)
+      for _ in 0..<zero_calls {
+        const_pool.process(output=output.mut_view(end=0))
+        assert_true(
+          const_pool.voice_state(const_handle) is @voice.VoiceState::Active,
+        )
+        const_pool.process(
+          output=output.mut_view(end=0),
+          reverb_send=reverb_send.mut_view(end=0),
+        )
+        assert_true(
+          const_pool.voice_state(const_handle) is @voice.VoiceState::Active,
+        )
+      }
+      let delay_patch : Patch[@control.Control] = Patch::build(p => {
+        let osc = p.oscillator(p.constant(440.0), waveform=Waveform::Sine)
+        let env = p.adsr(
+          attack=0.0,
+          decay=0.0,
+          sustain=1.0,
+          release=0.0,
+          gate=p.gate(Gate),
+        )
+        (osc * env).delay(
+          max_delay_s=0.1,
+          delay_s=block_size.to_double() / 48000.0,
+          feedback=0.9,
+        )
+      })
+      let delay_pool = @voice.VoicePool(
+        delay_patch,
+        ctx,
+        max_voices=1,
+        gate_key=Gate,
+      )
+      let delay_handle = start(delay_pool, fixed([])).unwrap()
+      delay_pool.process(output=output.mut_view())
+      assert_true(delay_pool.note_off(delay_handle) is Applied)
+      output.left().fill(0.0)
+      output.right().fill(0.0)
+      delay_pool.process(output=output.mut_view())
+      assert_true(
+        delay_pool.voice_state(delay_handle) is @voice.VoiceState::Releasing,
+      )
+      for _ in 0..<zero_calls {
+        delay_pool.process(output=output.mut_view(end=0))
+        assert_true(
+          delay_pool.voice_state(delay_handle) is @voice.VoiceState::Releasing,
+        )
+      }
+      let compiled = PatchRuntime(delay_patch, ctx)
+      ignore(compiled.set_gate(Gate, true))
+      compiled.process()
+      ignore(compiled.set_gate(Gate, false))
+      compiled.process()
+      assert_true(!compiled.has_finished())
+      assert_false(compiled.process_frames(0))
+      assert_true(!compiled.has_finished())
+      true
+    },
+    count=25,
   )
-  let const_handle = start(const_pool, fixed([])).unwrap()
-  let output = @dsp.StereoBuffer::filled(16)
-  let left = output.left()
-  let right = output.right()
-  let reverb_send = @dsp.StereoBuffer::filled(16)
-  const_pool.process(output=output.mut_view(end=0))
-  assert_true(const_pool.voice_state(const_handle) is @voice.VoiceState::Active)
-  const_pool.process(
-    output=output.mut_view(end=0),
-    reverb_send=reverb_send.mut_view(end=0),
-  )
-  assert_true(const_pool.voice_state(const_handle) is @voice.VoiceState::Active)
-  // 2. Delay-tail voice whose ADSR is already Idle stays Releasing across a zero-length block.
-  let delay_patch : Patch[@control.Control] = Patch::build(p => {
-    let osc = p.oscillator(p.constant(440.0), waveform=Waveform::Sine)
-    let env = p.adsr(
-      attack=0.0,
-      decay=0.0,
-      sustain=1.0,
-      release=0.0,
-      gate=p.gate(Gate),
-    )
-    (osc * env).delay(max_delay_s=0.1, delay_s=16.0 / 48000.0, feedback=0.9)
-  })
-  let delay_pool = @voice.VoicePool(
-    delay_patch,
-    ctx,
-    max_voices=1,
-    gate_key=Gate,
-  )
-  let delay_handle = start(delay_pool, fixed([])).unwrap()
-  delay_pool.process(output=output.mut_view())
-  assert_true(delay_pool.note_off(delay_handle) is Applied)
-  left.fill(0.0)
-  right.fill(0.0)
-  delay_pool.process(output=output.mut_view())
-  assert_true(
-    delay_pool.voice_state(delay_handle) is @voice.VoiceState::Releasing,
-  )
-  // Zero-length block must not falsely reclaim the ringing delay tail.
-  delay_pool.process(output=output.mut_view(end=0))
-  assert_true(
-    delay_pool.voice_state(delay_handle) is @voice.VoiceState::Releasing,
-  )
-  // 3. Direct Dsp::is_voice_finished returns false after a zero-length block.
-  let compiled = PatchRuntime(delay_patch, ctx)
-  ignore(compiled.set_gate(Gate, true))
-  compiled.process()
-  ignore(compiled.set_gate(Gate, false))
-  compiled.process()
-  assert_true(!compiled.has_finished())
-  assert_false(compiled.process_frames(0))
-  assert_true(!compiled.has_finished())
 }
 
 ///|
@@ -1177,4 +1197,83 @@ test "VoiceMixKeys defaults, field access, and equality" {
   @debug.assert_eq(mix.reverb_send, None)
   @debug.assert_eq(mix.delay_send, None)
   @debug.assert_eq(mix.duck, Some(@control.Control::Duck))
+}
+
+///|
+#derive(Debug)
+priv struct NonZeroSeed(UInt32)
+
+///|
+impl @cqc.Arbitrary for NonZeroSeed with fn arbitrary(size, rs) {
+  let raw : UInt32 = @cqc.Arbitrary::arbitrary(size, rs)
+  NonZeroSeed(if raw == 0U { 1U } else { raw })
+}
+
+///|
+impl @cqc.Shrink for NonZeroSeed with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0).filter(v => v != 0U).map(v => NonZeroSeed(v))
+}
+
+///|
+#derive(Debug)
+priv struct SnareCutoffHz(Double)
+
+///|
+impl @cqc.Arbitrary for SnareCutoffHz with fn arbitrary(size, rs) {
+  SnareCutoffHz(
+    @cqc.int_range(400, 2399, inclusive=true)
+    .map(hz => hz.to_double())
+    .run(size, rs),
+  )
+}
+
+///|
+impl @cqc.Shrink for SnareCutoffHz with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 400.0)
+  .filter(d => d >= 0.0)
+  .map(d => SnareCutoffHz(400.0 + d))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct SnareDecayCase {
+  seed : NonZeroSeed
+  cutoff_hz : SnareCutoffHz
+}
+
+///|
+#derive(Debug)
+priv struct VoiceBlockSize(Int32)
+
+///|
+impl @cqc.Arbitrary for VoiceBlockSize with fn arbitrary(size, rs) {
+  VoiceBlockSize(@cqc.int_range(8, 32, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for VoiceBlockSize with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 8)
+  .filter(d => d >= 0)
+  .map(d => VoiceBlockSize(8 + d))
+}
+
+///|
+#derive(Debug)
+priv struct ZeroCallCount(Int32)
+
+///|
+impl @cqc.Arbitrary for ZeroCallCount with fn arbitrary(size, rs) {
+  ZeroCallCount(@cqc.int_range(1, 4, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for ZeroCallCount with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0).filter(v => v >= 1).map(v => ZeroCallCount(v))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct ZeroBlockCase {
+  block_size : VoiceBlockSize
+  zero_calls : ZeroCallCount
 }

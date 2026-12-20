@@ -116,40 +116,101 @@ test "parse preserves rest timing and source identity" {
 }
 
 ///|
-test "gate records GateRatio control without mutating rational TimeSpan boundaries" {
-  let source = "note(\"C4 D4 E4 G4\").gate(0.4)"
-  let events = @mini.parse(source).events()
-  assert_eq(events.length(), 4)
-  assert_eq(events[0].whole.unwrap().begin, @time.Rational(0L, 1L))
-  assert_eq(events[0].whole.unwrap().end_, @time.Rational(1L, 4L))
-  assert_eq(events[0].value.controls.get(GateRatio), Some(0.4))
-  assert_eq(events[1].whole.unwrap().begin, @time.Rational(1L, 4L))
-  assert_eq(events[1].whole.unwrap().end_, @time.Rational(1L, 2L))
-  assert_eq(events[1].value.controls.get(GateRatio), Some(0.4))
+#derive(Debug, Arbitrary, Shrink)
+priv enum GateNoteSeq {
+  One
+  Two
+  Three
+  Four
+  Five
 }
 
 ///|
-test "gate preserves arbitrary decimals without rounding or inflating rational denominators" {
-  for
-    pair in [
-      ("0", 0.0),
-      ("0.123456", 0.123456),
-      ("0.65", 0.65),
-      ("0.88", 0.88),
-      ("1", 1.0),
-    ] {
-    let (literal, expected) = pair
-    let events = @mini.parse("note(\"C4\").gate(\{literal})").events()
-    assert_eq(events.length(), 1)
-    assert_eq(events[0].whole.unwrap().begin, @time.Rational(0L, 1L))
-    assert_eq(events[0].whole.unwrap().end_, @time.Rational(1L, 1L))
-    let actual = events[0].value.controls.get(GateRatio).unwrap()
-    assert_true((actual - expected).abs() < 1.0e-12)
+fn GateNoteSeq::spec(self : GateNoteSeq) -> (String, Int64) {
+  match self {
+    One => ("C4", 1L)
+    Two => ("C4 D4", 2L)
+    Three => ("C4 D4 E4", 3L)
+    Four => ("C4 D4 E4 G4", 4L)
+    Five => ("C4 D4 E4 F4 G4", 5L)
   }
-  // Chained gates multiply cleanly.
-  let chained = @mini.parse("note(\"C4\").gate(0.5).gate(0.5)").events()
-  assert_eq(chained.length(), 1)
-  assert_eq(chained[0].value.controls.get(GateRatio), Some(0.25))
+}
+
+///|
+#derive(Debug)
+priv struct GateRatioVal(Double)
+
+///|
+impl @cqc.Arbitrary for GateRatioVal with fn arbitrary(size, rs) {
+  @cqc.frequency([
+    (1, @cqc.pure(GateRatioVal(0.0))),
+    (1, @cqc.pure(GateRatioVal(1.0))),
+    (
+      6,
+      @cqc.int_range(1, 999_999, inclusive=true).map(k => {
+        GateRatioVal(k.to_double() / 1_000_000.0)
+      }),
+    ),
+  ]).run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for GateRatioVal with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0)
+  .filter(v => v >= 0.0 && v <= 1.0)
+  .map(v => GateRatioVal(v))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct GateControlCase {
+  seq : GateNoteSeq
+  gate1 : GateRatioVal
+  gate2 : GateRatioVal
+}
+
+///|
+test "gate preserves exact decimals, multiplies when chained, and leaves TimeSpan boundaries intact" {
+  @cqc.check(
+    (c : GateControlCase) => {
+      let (seq, note_count) = c.seq.spec()
+      let g1 = c.gate1.0
+      let g2 = c.gate2.0
+      let events = @mini.parse("note(\"\{seq}\").gate(\{g1})").events()
+      assert_eq(events.length(), note_count.to_int())
+      for i in 0..<note_count.to_int() {
+        assert_eq(
+          events[i].whole.unwrap().begin,
+          @time.Rational(i.to_int64(), note_count),
+        )
+        assert_eq(
+          events[i].whole.unwrap().end_,
+          @time.Rational((i + 1).to_int64(), note_count),
+        )
+        let actual = events[i].value.controls.get(GateRatio).unwrap()
+        assert_true((actual - g1).abs() < 1.0e-12)
+      }
+      let chained = @mini.parse("note(\"\{seq}\").gate(\{g1}).gate(\{g2})").events()
+      assert_eq(chained.length(), note_count.to_int())
+      for i in 0..<note_count.to_int() {
+        let actual_chained = chained[i].value.controls.get(GateRatio).unwrap()
+        assert_true((actual_chained - g1 * g2).abs() < 1.0e-12)
+      }
+      true
+    },
+    observe=c => {
+      [
+        @cqc.classify(c.gate1.0 == 0.0 || c.gate2.0 == 0.0, "zero-gate"),
+        @cqc.classify(c.gate1.0 == 1.0 || c.gate2.0 == 1.0, "unit-gate"),
+        @cqc.classify(c.seq.spec().1 > 1L, "multi-note"),
+      ]
+    },
+    counterexample_context=c => {
+      let (seq, _) = c.seq.spec()
+      "seq=\{seq}, gate1=\{c.gate1.0}, gate2=\{c.gate2.0}"
+    },
+    count=60,
+  )
 }
 
 ///|
@@ -424,16 +485,39 @@ test "MiniDocBuilder::note_atom rejects invalid note text" {
 }
 
 ///|
+#derive(Debug)
+priv struct MiniDocTransformCase {
+  scale : Int32
+  prob : Double
+}
+
+///|
+impl @feat.Enumerable for MiniDocTransformCase with fn enumerate() {
+  let cases : Array[MiniDocTransformCase] = []
+  for scale in 1..<=4 {
+    for p in 0..<10 {
+      cases.push(MiniDocTransformCase::{ scale, prob: p.to_double() / 10.0, })
+    }
+  }
+  @feat.finite(@list.List(cases))
+}
+
+///|
 test "MiniDocBuilder transforms documents it did not build" {
-  let builder = @mini.MiniDocBuilder()
-  let parsed = @mini.parse_doc("note(\"60 62\")")
-  let own = builder.note_atom(pid("mini:note:64:0"), "64").unwrap()
-  let fast = builder
-    .fast(parsed, TimeScale(@time.Rational::from_int(2)))
-    .unwrap()
-  let dropped = builder.degrade(fast, Probability(0.5)).unwrap()
-  let doc = builder.sequence([dropped, own]).unwrap()
-  assert_true(doc.lower().pat().entries().length() > 0)
+  @feat.small_check_error(
+    (c : MiniDocTransformCase) => {
+      let builder = @mini.MiniDocBuilder()
+      let parsed = @mini.parse_doc("note(\"60 62\")")
+      let own = builder.note_atom(pid("mini:note:64:0"), "64").unwrap()
+      let fast = builder
+        .fast(parsed, TimeScale(@time.Rational::from_int(c.scale)))
+        .unwrap()
+      let dropped = builder.degrade(fast, Probability(c.prob)).unwrap()
+      let doc = builder.sequence([dropped, own]).unwrap()
+      assert_true(doc.lower().pat().entries().length() > 0)
+    },
+    max_size=40,
+  )
 }
 
 ///|
@@ -1440,28 +1524,49 @@ test "parse degrade step bd? drops some events deterministically" {
 }
 
 ///|
-test "a slowed step inside a sequence keeps playing its later cycles" {
-  // [64 67]/2 spans two cycles of its slot: 64 in even cycles, 67 in odd.
-  let pat = @mini.parse("note(\"60 [64 67]/2\")").snapshot().pat()
-  let notes = (cycle : Int32) => {
-    pat
-    .query(
-      @pattern.TimeSpan(
-        @time.Rational::from_int(cycle),
-        @time.Rational::from_int(cycle + 1),
-      ),
-    )
-    .map(event => pitch_of(event.value))
+#derive(Debug)
+priv struct SlowedStepCase {
+  factor : Int32
+  cycle : Int32
+}
+
+///|
+impl @feat.Enumerable for SlowedStepCase with fn enumerate() {
+  let cases : Array[SlowedStepCase] = []
+  for factor in 2..<=4 {
+    for cycle in 0..<12 {
+      cases.push(SlowedStepCase::{ factor, cycle, })
+    }
   }
-  @debug.assert_eq([notes(0), notes(1), notes(2)], [
-    [Some(60.0), Some(64.0)],
-    [Some(60.0), Some(67.0)],
-    [Some(60.0), Some(64.0)],
-  ])
-  // Live edits switch at the period, which now covers both cycles.
-  @debug.assert_eq(
-    pat.entry_period().map(p => p.cycles()),
-    Some(@time.Rational::from_int(2)),
+  @feat.finite(@list.List(cases))
+}
+
+///|
+test "a slowed step inside a sequence keeps playing its later cycles" {
+  @feat.small_check_error(
+    (c : SlowedStepCase) => {
+      let sub_notes = [
+        for i in 0..<c.factor => (64 + i * 2).to_string()
+      ].join(" ")
+      let pat = @mini.parse("note(\"60 [\{sub_notes}]/\{c.factor}\")")
+        .snapshot()
+        .pat()
+      let notes = pat
+        .query(
+          @pattern.TimeSpan(
+            @time.Rational::from_int(c.cycle),
+            @time.Rational::from_int(c.cycle + 1),
+          ),
+        )
+        .map(event => pitch_of(event.value))
+      let expected_second = (64 + c.cycle % c.factor * 2).to_double()
+      @debug.assert_eq(notes, [Some(60.0), Some(expected_second)])
+      @debug.assert_eq(
+        pat.entry_period().map(p => p.cycles()),
+        Some(@time.Rational::from_int(c.factor)),
+      )
+    },
+    max_size=36,
   )
 }
 
@@ -1489,26 +1594,56 @@ test "degradeBy drops the same events wherever the same expression is written" {
     .map(event => event.part.begin)
   }
 
-  let alone = kept_hats("s(\"hh*16\").degradeBy(0.5)")
-  assert_true(alone.length() > 0 && alone.length() < 64)
-  // An earlier hh atom must not reseed the later one, and naming is transparent.
-  @debug.assert_eq(
-    kept_hats("stack(s(\"hh\").gain(0.3), s(\"hh*16\").degradeBy(0.5))"),
-    alone,
-  )
-  @debug.assert_eq(
-    kept_hats(
-      "let hats = s(\"hh*16\"); stack(s(\"hh\").gain(0.3), hats.degradeBy(0.5))",
-    ),
-    alone,
+  @feat.small_check_error(
+    (c : DrumRepeatCase) => {
+      let alone = kept_hats("s(\"\{c.drum}*\{c.reps}\").degradeBy(0.5)")
+      assert_true(alone.length() > 0 && alone.length() < c.reps * 4)
+      @debug.assert_eq(
+        kept_hats(
+          "stack(s(\"\{c.drum}\").gain(0.3), s(\"\{c.drum}*\{c.reps}\").degradeBy(0.5))",
+        ),
+        alone,
+      )
+      @debug.assert_eq(
+        kept_hats(
+          "let hats = s(\"\{c.drum}*\{c.reps}\"); stack(s(\"\{c.drum}\").gain(0.3), hats.degradeBy(0.5))",
+        ),
+        alone,
+      )
+    },
+    max_size=36,
   )
 }
 
 ///|
+#derive(Debug)
+priv struct DrumRepeatCase {
+  drum : String
+  reps : Int32
+}
+
+///|
+impl @feat.Enumerable for DrumRepeatCase with fn enumerate() {
+  let cases : Array[DrumRepeatCase] = []
+  for drum in ["hh", "bd", "sd", "cp"] {
+    for reps in 8..<=16 {
+      cases.push(DrumRepeatCase::{ drum, reps, })
+    }
+  }
+  @feat.finite(@list.List(cases))
+}
+
+///|
 test "each ? step of a notation drops independently" {
-  let steps = Array::make(16, "bd?").join(" ")
-  let kept = @mini.parse("s(\"\{steps}\")").events().length()
-  assert_true(kept > 0 && kept < 16)
+  @feat.small_check_error(
+    (c : DrumRepeatCase) => {
+      let n = c.reps + 8
+      let steps = Array::make(n, "\{c.drum}?").join(" ")
+      let kept = @mini.parse("s(\"\{steps}\")").events().length()
+      assert_true(kept > 0 && kept < n)
+    },
+    max_size=36,
+  )
 }
 
 ///|
@@ -1791,27 +1926,80 @@ test "Draft accepts dollar stack lines with independent exact origins" {
 }
 
 ///|
+#derive(Debug, Arbitrary, Shrink)
+priv enum BassNoteName {
+  C2
+  D2
+  E2
+  G2
+}
+
+///|
+fn BassNoteName::text(self : BassNoteName) -> String {
+  match self {
+    C2 => "C2"
+    D2 => "D2"
+    E2 => "E2"
+    G2 => "G2"
+  }
+}
+
+///|
+#derive(Debug)
+priv struct LpfCutoff(Int32)
+
+///|
+impl @cqc.Arbitrary for LpfCutoff with fn arbitrary(size, rs) {
+  @cqc.int_range(600, 2099, inclusive=true).map(n => LpfCutoff(n)).run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for LpfCutoff with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 600).map(d => LpfCutoff(600 + d))
+}
+
+///|
+#derive(Debug)
+priv struct FastSpeed(Int32)
+
+///|
+impl @cqc.Arbitrary for FastSpeed with fn arbitrary(size, rs) {
+  @cqc.int_range(2, 4, inclusive=true).map(n => FastSpeed(n)).run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for FastSpeed with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 2).map(d => FastSpeed(2 + d))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct DollarStackCase {
+  note_name : BassNoteName
+  cutoff : LpfCutoff
+  speed : FastSpeed
+}
+
+///|
 test "dollar stack blocks continue across lines and comments until a line starts with $:" {
-  let input =
-    #|$: note("C2")
-    #|  // brighter
-    #|  .lpf(1800)
-    #|  + s("bd")
-    #|/*
-    #|$: s("hh")
-    #|*/
-    #|$: s("sd").fast(
-    #|  2)
-  let one_line = "$: note(\"C2\").lpf(1800) + s(\"bd\")\n$: s(\"sd\").fast(2)"
-  inspect(
-    @mini.parse(input).snapshot().root().value(),
-    content=@mini.parse(one_line).snapshot().root().value(),
-  )
-  let draft = @mini.Draft(input)
-  let events = draft_snapshot(draft).query(draft_arc())
-  assert_named_events(
-    events.map(e => e.event()),
-    @mini.parse(one_line).events(),
+  @cqc.check(
+    (c : DollarStackCase) => {
+      let note_name = c.note_name.text()
+      let multi = "$: note(\"\{note_name}\")\n  // brighter\n  .lpf(\{c.cutoff.0})\n  + s(\"bd\")\n/*\n$: s(\"hh\")\n*/\n$: s(\"sd\").fast(\n  \{c.speed.0})"
+      let one_line = "$: note(\"\{note_name}\").lpf(\{c.cutoff.0}) + s(\"bd\")\n$: s(\"sd\").fast(\{c.speed.0})"
+      assert_eq(
+        @mini.parse(multi).snapshot().root().value(),
+        @mini.parse(one_line).snapshot().root().value(),
+      )
+      let draft = @mini.Draft(multi)
+      let events = draft_snapshot(draft).query(draft_arc())
+      assert_named_events(
+        events.map(e => e.event()),
+        @mini.parse(one_line).events(),
+      )
+      true
+    },
+    count=25,
   )
 }
 

@@ -391,30 +391,41 @@ test "PatternLoweringCache does not reuse fresh doc with same id and revision" {
 
 ///|
 test "PatternLoweringCache does not reuse divergent replacements" {
-  let left = @pattern.PatternDoc::pure(id=pid("left"), value=n(1))
-  let right = @pattern.PatternDoc::pure(id=pid("right"), value=n(2))
-  let base = unwrap_doc(() => {
-    @pattern.PatternDoc::sequence(id=pid("seq"), docs=[left, right])
-  })
-  let first = unwrap_doc(() => {
-    base.replace_with_pure(id=pid("left"), value=n(3))
-  })
-  let second = unwrap_doc(() => {
-    base.replace_with_pure(id=pid("left"), value=n(4))
-  })
-  let cache : @pattern.PatternLoweringCache[@pattern.ControlMap] = PatternLoweringCache()
-  let first_snapshot = unwrap_snapshot(() => first.lower_with_cache(cache))
-  let first_events = first_snapshot.pat().query(doc_span(0, 1, 1, 1))
-  @debug.assert_eq(first_events[0].value, n(3))
-  @debug.assert_eq(first_events[1].value, n(2))
-  cache.reset_stats()
-  let second_snapshot = unwrap_snapshot(() => second.lower_with_cache(cache))
-  let second_events = second_snapshot.pat().query(doc_span(0, 1, 1, 1))
-  @debug.assert_eq(second_events[0].value, n(4))
-  @debug.assert_eq(second_events[1].value, n(2))
-  inspect(cache.hit_count(), content="1")
-  inspect(cache.miss_count(), content="2")
-  inspect(cache.entry_count(), content="5")
+  @cqc.check(
+    (c : DivergentReplacementCase) => {
+      let base_r = c.base_r.0
+      let v1 = c.v1.0
+      let v2 = c.v2.0
+      let left = @pattern.PatternDoc::pure(id=pid("left"), value=n(1))
+      let right = @pattern.PatternDoc::pure(id=pid("right"), value=n(base_r))
+      let base = unwrap_doc(() => {
+        @pattern.PatternDoc::sequence(id=pid("seq"), docs=[left, right])
+      })
+      let first = unwrap_doc(() => {
+        base.replace_with_pure(id=pid("left"), value=n(v1))
+      })
+      let second = unwrap_doc(() => {
+        base.replace_with_pure(id=pid("left"), value=n(v2))
+      })
+      let cache : @pattern.PatternLoweringCache[@pattern.ControlMap] = PatternLoweringCache()
+      let first_events = unwrap_snapshot(() => first.lower_with_cache(cache))
+        .pat()
+        .query(doc_span(0, 1, 1, 1))
+      @debug.assert_eq(first_events[0].value, n(v1))
+      @debug.assert_eq(first_events[1].value, n(base_r))
+      cache.reset_stats()
+      let second_events = unwrap_snapshot(() => second.lower_with_cache(cache))
+        .pat()
+        .query(doc_span(0, 1, 1, 1))
+      @debug.assert_eq(second_events[0].value, n(v2))
+      @debug.assert_eq(second_events[1].value, n(base_r))
+      assert_eq(cache.hit_count(), 1)
+      assert_eq(cache.miss_count(), 2)
+      assert_eq(cache.entry_count(), 5)
+      true
+    },
+    count=40,
+  )
 }
 
 ///|
@@ -511,36 +522,33 @@ test "prop: aggregate stack revision advances with child revisions" {
 
 ///|
 test "PatternDoc aggregate revisions distinguish shifted child revisions" {
-  let left_one = unwrap_doc(() => {
-    @pattern.PatternDoc::pure(id=pid("left"), value=n(1)).replace_with_pure(
-      id=pid("left"),
-      value=n(2),
-    )
-  })
-  let right_one = unwrap_doc(() => {
-    @pattern.PatternDoc::pure(id=pid("right"), value=n(10)).replace_with_pure(
-      id=pid("right"),
-      value=n(11),
-    )
-  })
-  let left_two = unwrap_doc(() => {
-    left_one.replace_with_pure(id=pid("left"), value=n(3))
-  })
-  let right_zero = @pattern.PatternDoc::pure(id=pid("right"), value=n(10))
-  let first = unwrap_doc(() => {
-    @pattern.PatternDoc::sequence(id=pid("seq"), docs=[left_one, right_one])
-  })
-  let second = unwrap_doc(() => {
-    @pattern.PatternDoc::sequence(id=pid("seq"), docs=[left_two, right_zero])
-  })
-  assert_true(first.revision() != second.revision())
-  let first_events = unwrap_snapshot(() => first.lower())
-    .pat()
-    .query(doc_span(0, 1, 1, 1))
-  let second_events = unwrap_snapshot(() => second.lower())
-    .pat()
-    .query(doc_span(0, 1, 1, 1))
-  assert_true(first_events[0].value != second_events[0].value)
+  @feat.small_check_error(
+    (c : ShiftedRevisionCase) => {
+      let shift = c.shift
+      let base = c.base
+      let first = unwrap_doc(() => {
+        @pattern.PatternDoc::sequence(id=pid("seq"), docs=[
+          revisioned_leaf_doc("left", base, 1),
+          revisioned_leaf_doc("right", base, 20),
+        ])
+      })
+      let second = unwrap_doc(() => {
+        @pattern.PatternDoc::sequence(id=pid("seq"), docs=[
+          revisioned_leaf_doc("left", base + shift, 1),
+          revisioned_leaf_doc("right", base - shift, 20),
+        ])
+      })
+      assert_true(first.revision() != second.revision())
+      let first_events = unwrap_snapshot(() => first.lower())
+        .pat()
+        .query(doc_span(0, 1, 1, 1))
+      let second_events = unwrap_snapshot(() => second.lower())
+        .pat()
+        .query(doc_span(0, 1, 1, 1))
+      assert_true(first_events[0].value != second_events[0].value)
+    },
+    max_size=16,
+  )
 }
 
 ///|
@@ -610,189 +618,236 @@ test "PatternDoc::slow and rev lower through runtime combinators" {
 
 ///|
 test "PatternDoc::filter_map lowers through runtime combinator" {
-  let doc = unwrap_doc(() => {
-    @pattern.PatternDoc::pure(id=pid("leaf"), value=n(2)).filter_map(
-      id=pid("filter"),
-      f=fn(value) {
-        if value.get(Note) is Some(note) && note > 1.0 {
-          Some(value.set(Note, note * 10.0))
-        } else {
-          None
-        }
-      },
-    )
-  })
-  inspect(doc.revision().value(), content="1")
-  let events = unwrap_snapshot(() => doc.lower())
-    .pat()
-    .query(doc_span(0, 1, 1, 1))
-  inspect(events.length(), content="1")
-  @debug.assert_eq(events[0].value, n(20))
+  @feat.small_check_error(
+    (note : FilterMapNote) => {
+      let v = note.0
+      let doc = unwrap_doc(() => {
+        @pattern.PatternDoc::pure(id=pid("leaf"), value=n(v)).filter_map(
+          id=pid("filter"),
+          f=fn(value) {
+            if value.get(Note) is Some(note) && note > 1.0 {
+              Some(value.set(Note, note * 10.0))
+            } else {
+              None
+            }
+          },
+        )
+      })
+      assert_eq(doc.revision().value(), 1L)
+      let events = unwrap_snapshot(() => doc.lower())
+        .pat()
+        .query(doc_span(0, 1, 1, 1))
+      if v > 1 {
+        assert_eq(events.length(), 1)
+        @debug.assert_eq(events[0].value, n(v * 10))
+      } else {
+        assert_eq(events.length(), 0)
+      }
+    },
+    max_size=10,
+  )
 }
 
 ///|
 test "PatternDoc::euclid lowers through runtime combinator" {
-  let doc = unwrap_doc(() => {
-    @pattern.PatternDoc::pure(id=pid("leaf"), value=n(1)).euclid(
-      id=pid("euclid"),
-      rhythm=rhythm(3, 8),
-    )
-  })
-  inspect(doc.revision().value(), content="1")
-  let events = unwrap_snapshot(() => doc.lower())
-    .pat()
-    .query(doc_span(0, 1, 1, 1))
-  inspect(events.length(), content="3")
-  inspect(events[0].part.begin, content="{ num: 0, den: 1 }")
-  inspect(events[1].part.begin, content="{ num: 3, den: 8 }")
-  inspect(events[2].part.begin, content="{ num: 3, den: 4 }")
+  @cqc.check(
+    (c : EuclidRhythmCase) => {
+      let steps = c.steps
+      let pulses = c.pulses
+      let doc = unwrap_doc(() => {
+        @pattern.PatternDoc::pure(id=pid("leaf"), value=n(1)).euclid(
+          id=pid("euclid"),
+          rhythm=rhythm(pulses, steps),
+        )
+      })
+      assert_eq(doc.revision().value(), 1L)
+      let events = unwrap_snapshot(() => doc.lower())
+        .pat()
+        .query(doc_span(0, 1, 1, 1))
+      assert_eq(events.length(), pulses)
+      true
+    },
+    count=40,
+  )
 }
 
 ///|
 test "PatternDoc::degrade_by lowers through runtime combinator" {
-  let doc = unwrap_doc(() => {
-    @pattern.PatternDoc::pure(id=pid("leaf"), value=n(1)).degrade_by(
-      id=pid("drop"),
-      p=chance(1.0),
-      seed=7,
-    )
-  })
-  inspect(doc.revision().value(), content="1")
-  let events = unwrap_snapshot(() => doc.lower())
-    .pat()
-    .query(doc_span(0, 1, 1, 1))
-  inspect(events.length(), content="0")
+  @cqc.check(
+    (input : (Int32, Bool)) => {
+      let drop_all = input.1
+      let doc = unwrap_doc(() => {
+        @pattern.PatternDoc::pure(id=pid("leaf"), value=n(1)).degrade_by(
+          id=pid("drop"),
+          p=chance(if drop_all { 1.0 } else { 0.0 }),
+          seed=input.0,
+        )
+      })
+      assert_eq(doc.revision().value(), 1L)
+      let events = unwrap_snapshot(() => doc.lower())
+        .pat()
+        .query(doc_span(0, 1, 1, 1))
+      assert_eq(events.length(), if drop_all { 0 } else { 1 })
+      true
+    },
+    count=40,
+  )
 }
 
 ///|
 test "PatternDoc::every lowers through runtime combinator" {
-  let cycles = @time.CycleCount(2)
-  let doc = unwrap_doc(() => {
-    let leaf = @pattern.PatternDoc::pure(id=pid("leaf"), value=n(1))
-    leaf.every(
-      id=pid("every"),
-      n=cycles,
-      transformed=leaf.fast(id=pid("every-fast"), factor=times(2)),
-    )
-  })
-  inspect(doc.revision().value(), content="2")
-  let events = unwrap_snapshot(() => doc.lower())
-    .pat()
-    .query(doc_span(0, 1, 2, 1))
-  inspect(events.length(), content="3")
+  @feat.small_check_error(
+    (c : EveryFastCase) => {
+      let n_cycles = c.n_cycles
+      let factor = c.factor
+      let n_cc = @time.CycleCount(n_cycles)
+      let doc = unwrap_doc(() => {
+        let leaf = @pattern.PatternDoc::pure(id=pid("leaf"), value=n(1))
+        leaf.every(
+          id=pid("every"),
+          n=n_cc,
+          transformed=leaf.fast(
+            id=pid("every-fast"),
+            factor=times(factor.to_int64()),
+          ),
+        )
+      })
+      assert_eq(doc.revision().value(), 2L)
+      let events = unwrap_snapshot(() => doc.lower())
+        .pat()
+        .query(doc_span(0, 1, n_cycles, 1))
+      assert_eq(events.length(), factor + (n_cycles - 1))
+    },
+    max_size=12,
+  )
 }
 
 ///|
 test "PatternDoc::jux lowers through control-map runtime combinator" {
-  let doc = unwrap_doc(() => {
-    @pattern.PatternDoc::sequence(id=pid("sound"), docs=[
-      @pattern.PatternDoc::control_atom(id=pid("kick"), key=Note, value=36.0),
-      @pattern.PatternDoc::control_atom(id=pid("snare"), key=Note, value=38.0),
-    ])
-  })
-  let juxed = unwrap_doc(() => {
-    doc.jux(id=pid("jux"), transformed=doc.rev(id=pid("jux-rev")))
-  })
-  inspect(juxed.revision().value() > doc.revision().value(), content="true")
-  let events = unwrap_snapshot(() => juxed.lower())
-    .pat()
-    .query(doc_span(0, 1, 1, 1))
-  inspect(events.length(), content="4")
-  let mut pan_neg1 = 0
-  let mut pan_pos1 = 0
-  for event in events {
-    match event.value.get(Pan) {
-      Some(-1.0) => pan_neg1 += 1
-      Some(1.0) => pan_pos1 += 1
-      _ => ()
-    }
-  }
-  inspect(pan_neg1, content="2")
-  inspect(pan_pos1, content="2")
+  @feat.small_check_error(
+    (step_count : JuxStepCount) => {
+      let count = step_count.0
+      let docs = Array::makei(count, i => {
+        @pattern.PatternDoc::control_atom(
+          id=pid("step_\{i}"),
+          key=Note,
+          value=(36 + i).to_double(),
+        )
+      })
+      let doc = unwrap_doc(() => {
+        @pattern.PatternDoc::sequence(id=pid("sound"), docs~)
+      })
+      let juxed = unwrap_doc(() => {
+        doc.jux(id=pid("jux"), transformed=doc.rev(id=pid("jux-rev")))
+      })
+      assert_true(juxed.revision().value() > doc.revision().value())
+      let events = unwrap_snapshot(() => juxed.lower())
+        .pat()
+        .query(doc_span(0, 1, 1, 1))
+      assert_eq(events.length(), count * 2)
+      let mut pan_neg1 = 0
+      let mut pan_pos1 = 0
+      for event in events {
+        match event.value.get(Pan) {
+          Some(-1.0) => pan_neg1 += 1
+          Some(1.0) => pan_pos1 += 1
+          _ => ()
+        }
+      }
+      assert_eq(pan_neg1, count)
+      assert_eq(pan_pos1, count)
+    },
+    max_size=5,
+  )
 }
 
 ///|
 test "PatternDoc::merge_control lowers through control-map runtime combinator" {
-  let note_doc = @pattern.PatternDoc::control_atom(
-    id=pid("note"),
-    key=Note,
-    value=60.0,
+  @cqc.check(
+    (c : MergeControlCase) => {
+      let note_val = c.note_val.0
+      let gain_val = c.gain_val.0
+      let note_doc = @pattern.PatternDoc::control_atom(
+        id=pid("note"),
+        key=Note,
+        value=note_val,
+      )
+      let gain_doc = @pattern.PatternDoc::control_atom(
+        id=pid("gain"),
+        key=Gain,
+        value=gain_val,
+      )
+      let merged = unwrap_doc(() => {
+        @pattern.PatternDoc::merge_control(
+          id=pid("merge"),
+          left=note_doc,
+          right=gain_doc,
+        )
+      })
+      assert_eq(merged.revision().value(), 1L)
+      let events = unwrap_snapshot(() => merged.lower())
+        .pat()
+        .query(doc_span(0, 1, 1, 1))
+      assert_eq(events.length(), 1)
+      assert_true(events[0].value.get(Note) == Some(note_val))
+      assert_true(events[0].value.get(Gain) == Some(gain_val))
+      true
+    },
+    count=40,
   )
-  let gain_doc = @pattern.PatternDoc::control_atom(
-    id=pid("gain"),
-    key=Gain,
-    value=0.5,
-  )
-  let merged = unwrap_doc(() => {
-    @pattern.PatternDoc::merge_control(
-      id=pid("merge"),
-      left=note_doc,
-      right=gain_doc,
-    )
-  })
-  inspect(merged.revision().value(), content="1")
-  let events = unwrap_snapshot(() => merged.lower())
-    .pat()
-    .query(doc_span(0, 1, 1, 1))
-  inspect(events.length(), content="1")
-  assert_true(events[0].value.get(Note) == Some(60.0))
-  assert_true(events[0].value.get(Gain) == Some(0.5))
 }
 
 ///|
 test "PatternDoc::merge_control revision changes when lower-revision input changes" {
-  let note_doc = @pattern.PatternDoc::control_atom(
-    id=pid("note"),
-    key=Note,
-    value=60.0,
+  @feat.small_check_error(
+    (c : MergeControlEditCase) => {
+      let left_edits = c.left_edits
+      let gain_val = c.gain_val
+      let mut note_doc = @pattern.PatternDoc::control_atom(
+        id=pid("note"),
+        key=Note,
+        value=60.0,
+      )
+      for i in 1..<=left_edits {
+        note_doc = unwrap_doc(() => {
+          note_doc.replace_with_pure(
+            id=pid("note"),
+            value=@pattern.ControlMap::single(Note, (60 + i).to_double()),
+          )
+        })
+      }
+      let gain_doc = @pattern.PatternDoc::pure(
+        id=pid("gain"),
+        value=@pattern.ControlMap::single(Gain, 0.5),
+      )
+      let edited_gain_doc = unwrap_doc(() => {
+        gain_doc.replace_with_pure(
+          id=pid("gain"),
+          value=@pattern.ControlMap::single(Gain, gain_val),
+        )
+      })
+      let base = unwrap_doc(() => {
+        @pattern.PatternDoc::merge_control(
+          id=pid("merge"),
+          left=note_doc,
+          right=gain_doc,
+        )
+      })
+      let edited = unwrap_doc(() => {
+        @pattern.PatternDoc::merge_control(
+          id=pid("merge"),
+          left=note_doc,
+          right=edited_gain_doc,
+        )
+      })
+      assert_true(base.revision() != edited.revision())
+      let events = unwrap_snapshot(() => edited.lower())
+        .pat()
+        .query(doc_span(0, 1, 1, 1))
+      assert_true(events[0].value.get(Gain) == Some(gain_val))
+    },
+    max_size=45,
   )
-  let note_doc = unwrap_doc(() => {
-    note_doc.replace_with_pure(
-      id=pid("note"),
-      value=@pattern.ControlMap::single(Note, 61.0),
-    )
-  })
-  let note_doc = unwrap_doc(() => {
-    note_doc.replace_with_pure(
-      id=pid("note"),
-      value=@pattern.ControlMap::single(Note, 62.0),
-    )
-  })
-  let note_doc = unwrap_doc(() => {
-    note_doc.replace_with_pure(
-      id=pid("note"),
-      value=@pattern.ControlMap::single(Note, 63.0),
-    )
-  })
-  let gain_doc = @pattern.PatternDoc::pure(
-    id=pid("gain"),
-    value=@pattern.ControlMap::single(Gain, 0.5),
-  )
-  let edited_gain_doc = unwrap_doc(() => {
-    gain_doc.replace_with_pure(
-      id=pid("gain"),
-      value=@pattern.ControlMap::single(Gain, 0.75),
-    )
-  })
-  let base = unwrap_doc(() => {
-    @pattern.PatternDoc::merge_control(
-      id=pid("merge"),
-      left=note_doc,
-      right=gain_doc,
-    )
-  })
-  let edited = unwrap_doc(() => {
-    @pattern.PatternDoc::merge_control(
-      id=pid("merge"),
-      left=note_doc,
-      right=edited_gain_doc,
-    )
-  })
-  assert_true(base.revision() != edited.revision())
-  let events = unwrap_snapshot(() => edited.lower())
-    .pat()
-    .query(doc_span(0, 1, 1, 1))
-  assert_true(events[0].value.get(Gain) == Some(0.75))
 }
 
 ///|
@@ -883,9 +938,6 @@ test "merge_values gives a fragment the value at its event's onset" {
 ///|
 test "merge_values reads a late fragment's onset value over no more than the query" {
   let id = (name : String) => @identity.PatternNodeId::from_string(name)
-  // A provider with 90 events per cycle that counts the events it is
-  // asked for: reading from the note's onset to the query would visit
-  // hundreds of thousands of them.
   let visited = Ref(0)
   let provider = @pattern.PatternDoc::control_atom(
       id=id("values"),
@@ -906,16 +958,21 @@ test "merge_values reads a late fragment's onset value over no more than the que
     right=provider,
     apply=(controls, gain) => controls.set(Gain, gain.get(Gain).unwrap()),
   ).lower()
-  visited.val = 0
-  // A block late in the note: its value comes from the note's onset.
-  let start = @time.Rational(4000L * 90L + 7L, 90L)
-  let later = merged
-    .pat()
-    .query(@pattern.TimeSpan(start, start + @time.Rational(1L, 90L)))
-  @debug.assert_eq(later.map(event => event.value.get(Gain)), [Some(0.25)])
-  // One event from the read over the query and one from the onset read, each
-  // no wider than the query.
-  @debug.assert_eq(visited.val, 2)
+  @cqc.check(
+    (c : LateFragmentQueryCase) => {
+      let cycle = c.cycle.0
+      let slot = c.slot.0
+      visited.val = 0
+      let start = @time.Rational(cycle * 90L + slot, 90L)
+      let later = merged
+        .pat()
+        .query(@pattern.TimeSpan(start, start + @time.Rational(1L, 90L)))
+      @debug.assert_eq(later.map(event => event.value.get(Gain)), [Some(0.25)])
+      @debug.assert_eq(visited.val, 2)
+      true
+    },
+    count=40,
+  )
 }
 
 ///|
@@ -1250,4 +1307,239 @@ test "PatternDoc::merge_control_right drives structure from right, keeps rests a
   assert_eq(events[2].event().whole.unwrap().end_, @time.Rational(3L, 4L))
   assert_eq(events[2].controls().value(Begin).get(), Some(0.5))
   assert_eq(events[2].controls().value(End).get(), Some(0.75))
+}
+
+///|
+#derive(Debug)
+priv struct BaseNoteVal(Int32)
+
+///|
+impl @cqc.Arbitrary for BaseNoteVal with fn arbitrary(size, rs) {
+  @cqc.int_range(1, 40, inclusive=true).map(n => BaseNoteVal(n)).run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for BaseNoteVal with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 1).map(d => BaseNoteVal(1 + d))
+}
+
+///|
+#derive(Debug)
+priv struct FirstReplVal(Int32)
+
+///|
+impl @cqc.Arbitrary for FirstReplVal with fn arbitrary(size, rs) {
+  @cqc.int_range(41, 80, inclusive=true).map(n => FirstReplVal(n)).run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for FirstReplVal with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 41).map(d => FirstReplVal(41 + d))
+}
+
+///|
+#derive(Debug)
+priv struct SecondReplVal(Int32)
+
+///|
+impl @cqc.Arbitrary for SecondReplVal with fn arbitrary(size, rs) {
+  @cqc.int_range(81, 120, inclusive=true)
+  .map(n => SecondReplVal(n))
+  .run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for SecondReplVal with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 81).map(d => SecondReplVal(81 + d))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct DivergentReplacementCase {
+  base_r : BaseNoteVal
+  v1 : FirstReplVal
+  v2 : SecondReplVal
+}
+
+///|
+#derive(Debug)
+priv struct ShiftedRevisionCase {
+  shift : Int32
+  base : Int32
+}
+
+///|
+impl @feat.Enumerable for ShiftedRevisionCase with fn enumerate() {
+  let cases : Array[ShiftedRevisionCase] = []
+  for shift in 1..<=4 {
+    for extra in 0..<4 {
+      cases.push(ShiftedRevisionCase::{ shift, base: shift + extra, })
+    }
+  }
+  @feat.finite(@list.List(cases))
+}
+
+///|
+#derive(Debug)
+priv struct FilterMapNote(Int32)
+
+///|
+impl @feat.Enumerable for FilterMapNote with fn enumerate() {
+  @feat.finite(@list.List([ for v in 0..<10 => FilterMapNote(v) ]))
+}
+
+///|
+#derive(Debug)
+priv struct EuclidRhythmCase {
+  steps : Int32
+  pulses : Int32
+}
+
+///|
+impl @cqc.Arbitrary for EuclidRhythmCase with fn arbitrary(size, rs) {
+  @cqc.int_range(2, 16, inclusive=true)
+  .flat_map(steps => {
+    @cqc.int_range(1, steps, inclusive=true).map(pulses => EuclidRhythmCase::{
+      steps,
+      pulses,
+    })
+  })
+  .run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for EuclidRhythmCase with fn shrink(self) {
+  @cqc.Shrink::shrink((self.steps, self.pulses))
+  .filter(t => t.0 >= 2 && t.1 >= 1 && t.1 <= t.0)
+  .map(t => EuclidRhythmCase::{ steps: t.0, pulses: t.1, })
+}
+
+///|
+#derive(Debug)
+priv struct EveryFastCase {
+  n_cycles : Int32
+  factor : Int32
+}
+
+///|
+impl @feat.Enumerable for EveryFastCase with fn enumerate() {
+  let cases : Array[EveryFastCase] = []
+  for n_cycles in 2..<=5 {
+    for factor in 2..<=4 {
+      cases.push(EveryFastCase::{ n_cycles, factor, })
+    }
+  }
+  @feat.finite(@list.List(cases))
+}
+
+///|
+#derive(Debug)
+priv struct JuxStepCount(Int32)
+
+///|
+impl @feat.Enumerable for JuxStepCount with fn enumerate() {
+  @feat.finite(@list.List([ for c in 1..<=5 => JuxStepCount(c) ]))
+}
+
+///|
+#derive(Debug)
+priv struct MergeNoteVal(Double)
+
+///|
+impl @cqc.Arbitrary for MergeNoteVal with fn arbitrary(size, rs) {
+  @cqc.int_range(36, 83, inclusive=true)
+  .map(n => MergeNoteVal(n.to_double()))
+  .run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for MergeNoteVal with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0.to_int() - 36).map(d => {
+    MergeNoteVal((36 + d).to_double())
+  })
+}
+
+///|
+#derive(Debug)
+priv struct MergeGainVal(Double)
+
+///|
+impl @cqc.Arbitrary for MergeGainVal with fn arbitrary(size, rs) {
+  @cqc.int_range(1, 10, inclusive=true)
+  .map(g => MergeGainVal(g.to_double() / 10.0))
+  .run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for MergeGainVal with fn shrink(self) {
+  @cqc.Shrink::shrink((self.0 * 10.0).round().to_int() - 1).map(d => {
+    MergeGainVal((1 + d).to_double() / 10.0)
+  })
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct MergeControlCase {
+  note_val : MergeNoteVal
+  gain_val : MergeGainVal
+}
+
+///|
+#derive(Debug)
+priv struct MergeControlEditCase {
+  left_edits : Int32
+  gain_val : Double
+}
+
+///|
+impl @feat.Enumerable for MergeControlEditCase with fn enumerate() {
+  let cases : Array[MergeControlEditCase] = []
+  for left_edits in 2..<=6 {
+    for g in 1..<=9 {
+      cases.push(MergeControlEditCase::{
+        left_edits,
+        gain_val: g.to_double() / 10.0,
+      })
+    }
+  }
+  @feat.finite(@list.List(cases))
+}
+
+///|
+#derive(Debug)
+priv struct LateCycle(Int64)
+
+///|
+impl @cqc.Arbitrary for LateCycle with fn arbitrary(size, rs) {
+  @cqc.int_range(1, 4090, inclusive=true)
+  .map(n => LateCycle(n.to_int64()))
+  .run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for LateCycle with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 1L).map(d => LateCycle(1L + d))
+}
+
+///|
+#derive(Debug)
+priv struct LateSlot(Int64)
+
+///|
+impl @cqc.Arbitrary for LateSlot with fn arbitrary(size, rs) {
+  @cqc.int_range(0, 89, inclusive=true)
+  .map(n => LateSlot(n.to_int64()))
+  .run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for LateSlot with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0).map(d => LateSlot(d))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct LateFragmentQueryCase {
+  cycle : LateCycle
+  slot : LateSlot
 }

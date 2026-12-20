@@ -223,11 +223,60 @@ test "StereoReverb rejects extreme sample rates without Int32 overflow" {
     e => Err(e)
   }
   assert_true(max_accepted is Ok(_))
-  for hz in [28_196_469.0, 5.8e10, 1.0e12, 1.0e308] {
-    let rate = @dsp.SampleRate(hz)
-    let result : Result[@dsp.StereoReverb, Error] = Ok(@dsp.StereoReverb(rate)) catch {
-      e => Err(e)
-    }
-    assert_true(result is Err(@dsp.InvalidSampleRate(_)))
-  }
+  @cqc.check(
+    (hz : ExtremeSampleRate) => {
+      let rate = @dsp.SampleRate(hz.0)
+      let result : Result[@dsp.StereoReverb, Error] = Ok(
+        @dsp.StereoReverb(rate),
+      ) catch {
+        e => Err(e)
+      }
+      assert_true(result is Err(@dsp.InvalidSampleRate(_)))
+      true
+    },
+    observe=hz => {
+      [
+        @cqc.classify(hz.0 < 1.0e9, "just above max"),
+        @cqc.classify(hz.0 >= 1.0e300, "near f64 max"),
+      ]
+    },
+    count=60,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct ExtremeSampleRate(Double)
+
+///|
+impl @cqc.Arbitrary for ExtremeSampleRate with fn arbitrary(size, rs) {
+  @cqc.frequency([
+    (
+      2,
+      @cqc.int_range(0, 1_000_000, inclusive=false).map(d => {
+        28_196_469.0 + d.to_double()
+      }),
+    ),
+    (
+      1,
+      @cqc.int_range(1, 1001, inclusive=false).map(k => 1.0e9 * k.to_double()),
+    ),
+    (
+      1,
+      @cqc.int_range(1, 1001, inclusive=false).map(k => 1.0e12 * k.to_double()),
+    ),
+    (
+      1,
+      @cqc.int_range(1, 1001, inclusive=false).map(k => 1.0e308 / k.to_double()),
+    ),
+  ])
+  .map(hz => ExtremeSampleRate(hz))
+  .run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for ExtremeSampleRate with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 28_196_469.0)
+  .filter(d => d >= 0.0)
+  .map(d => ExtremeSampleRate(28_196_469.0 + d))
 }

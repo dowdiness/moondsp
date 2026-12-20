@@ -10,5 +10,11 @@ import {
 import {
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/pitch",
+  "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,
 } for "test"
+
+import {
+  "moonbitlang/core/list",
+  "moonbitlang/quickcheck/feat",
+} for "wbtest"

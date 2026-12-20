@@ -300,7 +300,42 @@ test "a player source lowers to the same material tracked and untracked" {
 
 ///|
 test "unclosed parenthesis is reported where it opens" {
-  let cases = [
+  @feat.small_check_error(
+    (c : UnclosedParenCase) => {
+      let pad = " ".repeat(c.leading_spaces)
+      let source = pad + c.body
+      let expected_at = pad.length() + c.base_at
+      assert_eq(source[expected_at], '('.to_int().to_uint16())
+      guard parse_play_source(source) is Err(Mistake(at, "unclosed '('")) else {
+        fail("expected unclosed '(' for: \{source}")
+      }
+      assert_eq(at, expected_at)
+      let draft = Draft(source)
+      guard draft.check_playback_within(calibrated_window()) is Err(diagnostic) else {
+        fail("expected draft diagnostic for: \{source}")
+      }
+      assert_eq(diagnostic.problem(), Mistake(expected_at, "unclosed '('"))
+    },
+    max_size=52,
+  )
+  let bad = "note(\"c4\").lpf(400 x)"
+  guard parse_play_source(bad) is Err(Mistake(at, _)) else {
+    fail("expected mismatch error")
+  }
+  assert_eq(bad[at], 'x'.to_int().to_uint16())
+}
+
+///|
+#derive(Debug)
+priv struct UnclosedParenCase {
+  body : String
+  base_at : Int32
+  leading_spaces : Int32
+}
+
+///|
+impl @feat.Enumerable for UnclosedParenCase with fn enumerate() {
+  let templates = [
     ("note(\"D5 F5 A5 G5\").s(\"piano_c4\").lpf(sine.range(400, 2000)\n", 37),
     ("note(\"D5 F5 A5 G5\").s(\"piano_c4\").lpf(sine.range(400, 2000", 48),
     ("note(\"c4\"\n", 4),
@@ -315,22 +350,12 @@ test "unclosed parenthesis is reported where it opens" {
     ("s(\"bd(3,8\")", 5),
     ("$: note(\"c4\").lpf(400\n$: s(\"bd\")", 17),
   ]
-  for (source, expected_at) in cases {
-    assert_eq(source[expected_at], '('.to_int().to_uint16())
-    guard parse_play_source(source) is Err(Mistake(at, "unclosed '('")) else {
-      fail("expected unclosed '(' for: \{source}")
+  let cases : Array[UnclosedParenCase] = []
+  for pair in templates {
+    let (body, base_at) = pair
+    for leading_spaces in [0, 1, 2, 4] {
+      cases.push(UnclosedParenCase::{ body, base_at, leading_spaces, })
     }
-    assert_eq(at, expected_at)
-    let draft = Draft(source)
-    guard draft.check_playback_within(calibrated_window()) is Err(diagnostic) else {
-      fail("expected draft diagnostic for: \{source}")
-    }
-    assert_eq(diagnostic.problem(), Mistake(expected_at, "unclosed '('"))
   }
-  // A non-EOF mismatch still points at the unexpected token.
-  let bad = "note(\"c4\").lpf(400 x)"
-  guard parse_play_source(bad) is Err(Mistake(at, _)) else {
-    fail("expected mismatch error")
-  }
-  assert_eq(bad[at], 'x'.to_int().to_uint16())
+  @feat.finite(@list.List(cases))
 }

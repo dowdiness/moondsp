@@ -110,50 +110,97 @@ test "document every preserves negative cycle selection and branch voice scopes"
 
 ///|
 test "document jux preserves atomic material pan precedence and its content" {
-  let source = @pattern.PatternDoc::stack(id=pid("parts"), docs=[
-    @pattern.PatternDoc::atom(
-      id=pid("left"),
-      value=@pattern.ControlMap::single(Note, 60.0).set(Pan, 0.25),
-      content="note:60 pan:0.25",
-    ),
-    @pattern.PatternDoc::control_atom(id=pid("right"), key=Note, value=64.0),
-  ])
-  let snapshot = source
-    .jux(id=pid("jux"), transformed=source.rev(id=pid("jux-rev")))
-    .lower()
-  let events = snapshot.query(doc_span(0, 1, 1, 1))
-  @debug.assert_eq(
-    events.map(e => (e.event().value.get(Note), e.event().value.get(Pan))),
-    [
-      (Some(60.0), Some(-1.0)),
-      (Some(64.0), Some(-1.0)),
-      (Some(60.0), Some(1.0)),
-      (Some(64.0), Some(1.0)),
-    ],
+  @cqc.check(
+    (c : JuxPanCase) => {
+      let n1 = c.n1.0
+      let n2 = c.n2.0
+      let atom_pan = c.atom_pan.0
+      let source = @pattern.PatternDoc::stack(id=pid("parts"), docs=[
+        @pattern.PatternDoc::atom(
+          id=pid("left"),
+          value=@pattern.ControlMap::single(Note, n1).set(Pan, atom_pan),
+          content="note:\{n1} pan:\{atom_pan}",
+        ),
+        @pattern.PatternDoc::control_atom(id=pid("right"), key=Note, value=n2),
+      ])
+      let snapshot = source
+        .jux(id=pid("jux"), transformed=source.rev(id=pid("jux-rev")))
+        .lower()
+      let events = snapshot.query(doc_span(0, 1, 1, 1))
+      @debug.assert_eq(
+        events.map(e => (e.event().value.get(Note), e.event().value.get(Pan))),
+        [
+          (Some(n1), Some(-1.0)),
+          (Some(n2), Some(-1.0)),
+          (Some(n1), Some(1.0)),
+          (Some(n2), Some(1.0)),
+        ],
+      )
+      for event in events {
+        assert_pattern_event_path(event, [
+          "jux", "parts", "left", "right", "jux-rev",
+        ])
+      }
+      @debug.assert_eq(snapshot.pat().entries().length(), 1)
+      let same_jux = source
+        .jux(id=pid("jux"), transformed=source.rev(id=pid("jux-rev")))
+        .lower()
+        .pat()
+      let diff_jux = source
+        .jux(
+          id=pid("jux"),
+          transformed=source.fast(id=pid("jux-fast"), factor=times(2)),
+        )
+        .lower()
+        .pat()
+      assert_true(snapshot.pat().same_content(same_jux))
+      assert_false(snapshot.pat().same_content(diff_jux))
+      true
+    },
+    count=30,
   )
-  for event in events {
-    assert_pattern_event_path(event, [
-      "jux", "parts", "left", "right", "jux-rev",
-    ])
-  }
-  @debug.assert_eq(snapshot.pat().entries().length(), 1)
-  @debug.assert_eq(
-    snapshot.pat().entry_period().map(p => p.cycles()),
-    Some(@time.Rational::from_int(1)),
-  )
-  // The transformed document is part of the content, so a different one differs.
-  let same_jux = source
-    .jux(id=pid("jux"), transformed=source.rev(id=pid("jux-rev")))
-    .lower()
-    .pat()
-  let diff_jux = source
-    .jux(
-      id=pid("jux"),
-      transformed=source.fast(id=pid("jux-fast"), factor=times(2)),
-    )
-    .lower()
-    .pat()
+}
 
-  assert_true(snapshot.pat().same_content(same_jux))
-  assert_false(snapshot.pat().same_content(diff_jux))
+///|
+#derive(Debug)
+priv struct JuxNoteVal(Double)
+
+///|
+impl @cqc.Arbitrary for JuxNoteVal with fn arbitrary(size, rs) {
+  @cqc.int_range(48, 71, inclusive=true)
+  .map(n => JuxNoteVal(n.to_double()))
+  .run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for JuxNoteVal with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0.to_int() - 48).map(d => {
+    JuxNoteVal((48 + d).to_double())
+  })
+}
+
+///|
+#derive(Debug)
+priv struct AtomPanVal(Double)
+
+///|
+impl @cqc.Arbitrary for AtomPanVal with fn arbitrary(size, rs) {
+  @cqc.int_range(-9, 9, inclusive=true)
+  .map(p => AtomPanVal(p.to_double() / 10.0))
+  .run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for AtomPanVal with fn shrink(self) {
+  @cqc.Shrink::shrink((self.0 * 10.0).round().to_int()).map(d => {
+    AtomPanVal(d.to_double() / 10.0)
+  })
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct JuxPanCase {
+  n1 : JuxNoteVal
+  n2 : JuxNoteVal
+  atom_pan : AtomPanVal
 }

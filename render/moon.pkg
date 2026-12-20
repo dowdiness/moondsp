@@ -23,6 +23,7 @@ import {
   "moonbitlang/core/bench",
   "moonbitlang/core/cmp",
   "moonbitlang/core/double",
+  "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,
 } for "test"
 

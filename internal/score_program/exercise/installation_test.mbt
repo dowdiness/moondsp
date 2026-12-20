@@ -262,38 +262,81 @@ test "installation invalidates unfinished windows; refusal preserves them" {
 
 ///|
 test "short reads can narrow but never widen the admitted performance window" {
-  let clock = @transport.Clock::at_start(
-    @transport.Tempo(120.0),
-    @transport.SampleRate(48000.0),
-  )
-  let run = @core.performance(clock, @transport.BlockFrames(128))
   let program = finish_score(
     @mini.PlaybackInput::text("note(\"60\").fast(1500)"),
   )
-  @core.restart(run, program)
-  // One onset every 64 frames, at 0, 64, 128, ...
-  for
-    (requested, expected) in [
-      (1, 1),
-      (64, 1),
-      (65, 2),
-      (128, 2),
-      (129, 2),
-      (256, 2),
-    ] {
-    assert_true(
-      @read.begin_window(run, up_to=@transport.BlockFrames(requested))
-      is Completed,
-    )
-    let mut count = 0
-    while @read.next_entry(run) {
-      let rows = @read.rows(run)
-      for i in 0..<@read.row_count(rows) {
-        if @read.is_onset(rows, i) {
-          count += 1
+  @cqc.check(
+    (c : ShortReadWindowCase) => {
+      let admitted = c.admitted.0
+      let requested = c.requested.0
+      let clock = @transport.Clock::at_start(
+        @transport.Tempo(120.0),
+        @transport.SampleRate(48000.0),
+      )
+      let run = @core.performance(clock, @transport.BlockFrames(admitted))
+      @core.restart(run, program)
+      // One onset every 64 frames, at 0, 64, 128, ...
+      let effective = if requested < admitted { requested } else { admitted }
+      let expected = (effective - 1) / 64 + 1
+      assert_true(
+        @read.begin_window(run, up_to=@transport.BlockFrames(requested))
+        is Completed,
+      )
+      let mut count = 0
+      while @read.next_entry(run) {
+        let rows = @read.rows(run)
+        for i in 0..<@read.row_count(rows) {
+          if @read.is_onset(rows, i) {
+            count += 1
+          }
         }
       }
-    }
-    assert_eq(count, expected)
-  }
+      assert_eq(count, expected)
+      true
+    },
+    observe=c => {
+      [
+        @cqc.classify(c.requested.0 < c.admitted.0, "narrowed read"),
+        @cqc.classify(c.requested.0 > c.admitted.0, "clamped oversized read"),
+      ]
+    },
+    count=40,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct AdmittedFrames(Int32)
+
+///|
+impl @cqc.Arbitrary for AdmittedFrames with fn arbitrary(size, rs) {
+  AdmittedFrames(@cqc.elements([64, 128, 192, 256]).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for AdmittedFrames with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 / 64)
+  .filter(k => k >= 1)
+  .map(k => AdmittedFrames(k * 64))
+}
+
+///|
+#derive(Debug)
+priv struct RequestedFrames(Int32)
+
+///|
+impl @cqc.Arbitrary for RequestedFrames with fn arbitrary(size, rs) {
+  RequestedFrames(@cqc.int_range(1, 320, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for RequestedFrames with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0).filter(v => v >= 1).map(v => RequestedFrames(v))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct ShortReadWindowCase {
+  admitted : AdmittedFrames
+  requested : RequestedFrames
 }

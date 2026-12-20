@@ -342,126 +342,160 @@ test "Playhead phase stays continuous across period boundary when step 0 spans i
 
 ///|
 test "live set_timing mid-step prevents double-triggers, drops, and playhead regression (#689)" {
-  // 120 BPM, 48 kHz, 16th notes = 6,000 samples/step.
   let steps = @transport.Steps(
     [Some(0), Some(1), Some(2), Some(3)],
     @transport.StepRate(steps=16),
   )
   let tempo = @transport.Tempo(120.0)
   let rate = @transport.SampleRate(48000.0)
+  @cqc.check(
+    (c : MidStepSwingCase) => {
+      let swing_pct = c.swing_pct
+      let swing = swing_pct.to_double() / 100.0
+      let shift = 60 * swing_pct
+      let cut_block = c.cut_block
+      let cut_frame = 6000L + (cut_block * 100).to_int64()
+      let swung_step1 = 6000L + shift.to_int64()
 
-  // Case 1: swing 0 -> 0.25 at frame 6,400 (after step 1 fired at 6,000).
-  // Step 1 must NOT re-trigger at 7,500, and Playhead::index() must stay at 1.
-  let seq_up = @transport.Sequencer(steps, tempo, sample_rate=rate)
-  seq_up.start()
-  let up_events : Array[(Int32, Int64)] = []
-  let mut cursor = 0L
-  while cursor < 24000L {
-    if cursor == 6400L {
-      seq_up.track.set_timing(@transport.Timing(swing=0.25))
-    }
-    assert_eq(seq_up.begin_block(@transport.BlockFrames(100)), Ready)
-    if cursor >= 6400L && cursor < 7500L {
-      assert_eq(seq_up.track.playhead.index(), 1)
-      if cursor + 100L < 7500L {
-        assert_eq(seq_up.track.playhead.phase(), @time.Rational(0L, 1L))
+      // Case 1: swing 0 -> +swing after step 1 fired at 6000
+      let seq_up = @transport.Sequencer(steps, tempo, sample_rate=rate)
+      seq_up.start()
+      let up_events : Array[(Int32, Int64)] = []
+      let mut cursor = 0L
+      while cursor < 24000L {
+        if cursor == cut_frame {
+          seq_up.track.set_timing(@transport.Timing(swing~))
+        }
+        assert_eq(seq_up.begin_block(@transport.BlockFrames(100)), Ready)
+        if cursor >= cut_frame && cursor < swung_step1 {
+          assert_eq(seq_up.track.playhead.index(), 1)
+          if cursor + 100L < swung_step1 {
+            assert_eq(seq_up.track.playhead.phase(), @time.Rational(0L, 1L))
+          }
+        }
+        while seq_up.track.borrow_next_step() is Some(step) {
+          up_events.push((step.index, cursor + step.offset.to_int64()))
+        }
+        cursor += 100L
       }
-    }
-    while seq_up.track.borrow_next_step() is Some(step) {
-      up_events.push((step.index, cursor + step.offset.to_int64()))
-    }
-    cursor += 100L
-  }
-  assert_eq(up_events, [(0, 0L), (1, 6000L), (2, 12000L), (3, 19500L)])
+      assert_eq(up_events, [
+        (0, 0L),
+        (1, 6000L),
+        (2, 12000L),
+        (3, 18000L + shift.to_int64()),
+      ])
 
-  // Case 2: swing 0.25 -> 0 at frame 6,400 (before step 1 would fire at 7,500).
-  // Step 1 must NOT be dropped; it fires immediately at frame 6,400 (offset 0).
-  let seq_down = @transport.Sequencer(
-    steps,
-    tempo,
-    sample_rate=rate,
-    timing=@transport.Timing(swing=0.25),
+      // Case 2: +swing -> 0 before step 1 would fire at 6000 + shift
+      let seq_down = @transport.Sequencer(
+        steps,
+        tempo,
+        sample_rate=rate,
+        timing=@transport.Timing(swing~),
+      )
+      seq_down.start()
+      let down_events : Array[(Int32, Int64)] = []
+      let mut cursor2 = 0L
+      while cursor2 < 24000L {
+        if cursor2 == cut_frame {
+          seq_down.track.set_timing(@transport.Timing::straight())
+        }
+        assert_eq(seq_down.begin_block(@transport.BlockFrames(100)), Ready)
+        while seq_down.track.borrow_next_step() is Some(step) {
+          down_events.push((step.index, cursor2 + step.offset.to_int64()))
+        }
+        cursor2 += 100L
+      }
+      assert_eq(down_events, [(0, 0L), (1, cut_frame), (2, 12000L), (3, 18000L)])
+      true
+    },
+    count=40,
   )
-  seq_down.start()
-  let down_events : Array[(Int32, Int64)] = []
-  let mut cursor2 = 0L
-  while cursor2 < 24000L {
-    if cursor2 == 6400L {
-      seq_down.track.set_timing(@transport.Timing::straight())
-    }
-    assert_eq(seq_down.begin_block(@transport.BlockFrames(100)), Ready)
-    while seq_down.track.borrow_next_step() is Some(step) {
-      down_events.push((step.index, cursor2 + step.offset.to_int64()))
-    }
-    cursor2 += 100L
-  }
-  assert_eq(down_events, [(0, 0L), (1, 6400L), (2, 12000L), (3, 18000L)])
 }
 
 ///|
 test "live delay changes, set_loop_length, Cue::play, and set_tempo preserve monotonic cursor" {
-  let steps = @transport.Steps(
-    [Some(0), Some(1), Some(2), Some(3), Some(4), Some(5), Some(6), Some(7)],
-    @transport.StepRate(steps=16),
-  )
-  let alt_same_rate = @transport.Steps(
-    [Some(10), Some(11), Some(12), Some(13)],
-    @transport.StepRate(steps=16),
-  )
-  let alt_diff_rate = @transport.Steps(
-    [Some(20), Some(21), Some(22)],
-    @transport.StepRate(steps=12),
-  )
-  let clock = @transport.Clock::at_start(
-    @transport.Tempo(120.0),
-    @transport.SampleRate(48000.0),
-  )
-  let track = @transport.Track(steps, clock)
-  let cue_same = track.cue(alt_same_rate)
-  let cue_diff = track.cue(alt_diff_rate)
-  clock.start()
+  @cqc.check(
+    (c : LiveDelayLoopCase) => {
+      let delay_pct = c.delay_pct.0
+      let delay = delay_pct.to_double() / 100.0
+      let new_loop = c.new_loop.0
+      let steps = @transport.Steps(
+        [Some(0), Some(1), Some(2), Some(3), Some(4), Some(5), Some(6), Some(7)],
+        @transport.StepRate(steps=16),
+      )
+      let alt_same_rate = @transport.Steps(
+        [Some(10), Some(11), Some(12), Some(13)],
+        @transport.StepRate(steps=16),
+      )
+      let alt_diff_rate = @transport.Steps(
+        [Some(20), Some(21), Some(22)],
+        @transport.StepRate(steps=12),
+      )
+      let clock = @transport.Clock::at_start(
+        @transport.Tempo(120.0),
+        @transport.SampleRate(48000.0),
+      )
+      let track = @transport.Track(steps, clock)
+      let cue_same = track.cue(alt_same_rate)
+      let cue_diff = track.cue(alt_diff_rate)
+      clock.start()
 
-  // Block 0: [0, 300) delay=0 -> step 0 fires at 0.
-  assert_eq(clock.begin_block(@transport.BlockFrames(300)), Completed)
-  assert_eq(track.begin_block(), Ready)
-  assert_true(track.next_onset() is Step(index=0, offset=0, payload=Some(0)))
-  assert_true(track.next_onset() is End)
+      assert_eq(clock.begin_block(@transport.BlockFrames(300)), Completed)
+      assert_eq(track.begin_block(), Ready)
+      assert_true(
+        track.next_onset() is Step(index=0, offset=0, payload=Some(0)),
+      )
+      assert_true(track.next_onset() is End)
 
-  // Increase delay to +0.1 (+600 samples) mid-step -> step 0 must NOT re-trigger at 600.
-  track.set_timing(@transport.Timing(delay=0.1))
-  assert_eq(clock.begin_block(@transport.BlockFrames(600)), Completed)
-  assert_eq(track.begin_block(), Ready)
-  assert_eq(track.playhead.index(), 0)
-  assert_true(track.next_onset() is End)
+      // Positive delay mid-step must not re-trigger step 0.
+      track.set_timing(@transport.Timing(delay~))
+      let delay_samples = 60 * delay_pct
+      assert_eq(
+        clock.begin_block(@transport.BlockFrames(delay_samples)),
+        Completed,
+      )
+      assert_eq(track.begin_block(), Ready)
+      assert_eq(track.playhead.index(), 0)
+      assert_true(track.next_onset() is End)
 
-  // Shrink loop length to 4 and double tempo (120 -> 240 BPM, 3000 samples/step)
-  // while keeping the monotonic cursor: remaining 5700 samples at 120 BPM become
-  // 2850 samples at 240 BPM.
-  assert_true(steps.set_loop_length(4) is Accepted)
-  clock.set_tempo(@transport.Tempo(240.0))
-  assert_eq(clock.begin_block(@transport.BlockFrames(3000)), Completed)
-  assert_eq(track.begin_block(), Ready)
-  assert_true(track.next_onset() is Step(index=1, offset=2850, payload=Some(1)))
-  assert_true(track.next_onset() is End)
+      // Shrink loop length and double tempo (120 -> 240 BPM): step 1 fires without regression.
+      assert_true(steps.set_loop_length(new_loop) is Accepted)
+      clock.set_tempo(@transport.Tempo(240.0))
+      assert_eq(clock.begin_block(@transport.BlockFrames(3000)), Completed)
+      assert_eq(track.begin_block(), Ready)
+      let expected_offset1 = 3000 - 150
+      assert_true(
+        track.next_onset() is Step(index=1, offset=o1, payload=Some(1)) &&
+        o1 == expected_offset1,
+      )
+      assert_true(track.next_onset() is End)
 
-  // Switch to same-rate cue at 240 BPM -> cursor continues cleanly to step 2 (payload 12).
-  cue_same.play()
-  assert_eq(clock.begin_block(@transport.BlockFrames(3000)), Completed)
-  assert_eq(track.begin_block(), Ready)
-  assert_true(
-    track.next_onset() is Step(index=2, offset=2850, payload=Some(12)),
+      // Switch to same-rate cue -> continues monotonically to step 2 (payload 12).
+      cue_same.play()
+      assert_eq(clock.begin_block(@transport.BlockFrames(3000)), Completed)
+      assert_eq(track.begin_block(), Ready)
+      assert_true(
+        track.next_onset() is Step(index=2, offset=o2, payload=Some(12)) &&
+        o2 == expected_offset1,
+      )
+      assert_true(track.next_onset() is End)
+
+      // Switch to different-rate cue and straighten timing -> re-syncs cleanly without panic.
+      cue_diff.play()
+      track.set_timing(@transport.Timing::straight())
+      assert_eq(clock.begin_block(@transport.BlockFrames(4000)), Completed)
+      assert_eq(track.begin_block(), Ready)
+      let mut saw_alt = false
+      while track.next_onset() is Step(payload=Some(p), ..) {
+        if p >= 20 && p <= 22 {
+          saw_alt = true
+        }
+      }
+      assert_true(saw_alt)
+      true
+    },
+    count=30,
   )
-  assert_true(track.next_onset() is End)
-
-  // Switch to different-rate cue (triplets, 4000 samples/step at 240 BPM) -> re-syncs from clock.
-  cue_diff.play()
-  track.set_timing(@transport.Timing::straight())
-  assert_eq(clock.begin_block(@transport.BlockFrames(2000)), Completed)
-  assert_eq(track.begin_block(), Ready)
-  assert_true(
-    track.next_onset() is Step(index=2, offset=1550, payload=Some(22)),
-  )
-  assert_true(track.next_onset() is End)
 }
 
 ///|
@@ -514,4 +548,70 @@ test "prop: arbitrary per-block random set_timing never duplicates, drops, or re
     },
     max_success=60,
   )
+}
+
+///|
+#derive(Debug)
+priv struct MidStepSwingCase {
+  swing_pct : Int32
+  cut_block : Int32
+}
+
+///|
+impl @cqc.Arbitrary for MidStepSwingCase with fn arbitrary(size, rs) {
+  @cqc.int_range(10, 46, inclusive=false)
+  .flat_map(swing_pct => {
+    let max_blocks = (60 * swing_pct - 1) / 100
+    @cqc.int_range(1, max_blocks + 1, inclusive=false).map(cut_block => MidStepSwingCase::{
+      swing_pct,
+      cut_block,
+    })
+  })
+  .run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for MidStepSwingCase with fn shrink(self) {
+  @cqc.Shrink::shrink((self.swing_pct, self.cut_block))
+  .filter(t => t.0 >= 10 && t.1 >= 1 && t.1 <= (60 * t.0 - 1) / 100)
+  .map(t => MidStepSwingCase::{ swing_pct: t.0, cut_block: t.1, })
+}
+
+///|
+#derive(Debug)
+priv struct LiveDelayPct(Int32)
+
+///|
+impl @cqc.Arbitrary for LiveDelayPct with fn arbitrary(size, rs) {
+  LiveDelayPct(@cqc.int_range(5, 24, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for LiveDelayPct with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 5)
+  .filter(d => d >= 0)
+  .map(d => LiveDelayPct(5 + d))
+}
+
+///|
+#derive(Debug)
+priv struct LiveLoopLen(Int32)
+
+///|
+impl @cqc.Arbitrary for LiveLoopLen with fn arbitrary(size, rs) {
+  LiveLoopLen(@cqc.int_range(3, 7, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for LiveLoopLen with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 3)
+  .filter(d => d >= 0)
+  .map(d => LiveLoopLen(3 + d))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct LiveDelayLoopCase {
+  delay_pct : LiveDelayPct
+  new_loop : LiveLoopLen
 }

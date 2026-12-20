@@ -5,3 +5,7 @@ import {
   "moonbitlang/core/quickcheck/splitmix",
   "moonbitlang/quickcheck" @qc,
 } for "test"
+
+import {
+  "moonbitlang/core/quickcheck" @cqc,
+} for "wbtest"

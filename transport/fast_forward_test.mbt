@@ -1,72 +1,209 @@
 ///|
-test "skipping to a rounded boundary plays the same hit as rendering up to it" {
-  let hits = [ for i in 0..<7 => Some(i) ]
-  let notes = @transport.Steps::over(hits[:], cycles=2)
-  for skip in [false, true] {
-    let clock = at_start(@transport.Tempo(120.0), 48000.0)
-    let track = @transport.Track(notes, clock)
-    clock.start()
-    // The second hit falls at 192000 / 7 samples. Its first playable
-    // sample is 27429, just after the exact boundary.
-    if skip {
-      assert_eq(clock.advance(27429U), Completed)
-    } else {
-      assert_eq(clock.begin_block(@transport.BlockFrames(27429)), Completed)
-      assert_eq(track.begin_block(), Ready)
-      assert_true(track.next_onset() is Step(index=0, ..))
-      assert_true(track.next_onset() is End)
+#derive(Debug)
+priv struct RoundedSkipCase {
+  step_count : Int32
+  bpm : Int32
+}
+
+///|
+impl @feat.Enumerable for RoundedSkipCase with fn enumerate() {
+  let cases : Array[RoundedSkipCase] = []
+  for step_count in [5, 7, 9, 11, 13] {
+    for bpm in 120..<=240 {
+      cases.push(RoundedSkipCase::{ step_count, bpm, })
     }
-    assert_eq(clock.sample(), 27429L)
-    assert_eq(clock.begin_block(@transport.BlockFrames(1)), Completed)
-    assert_eq(track.begin_block(), Ready)
-    assert_eq(track.playhead.index(), 1)
-    assert_true(track.next_onset() is Step(index=1, offset=0, payload=Some(1)))
-    assert_true(track.next_onset() is End)
+  }
+  @feat.finite(@list.List(cases))
+}
+
+///|
+#derive(Debug)
+priv struct SlowBpmCase(Int32)
+
+///|
+impl @feat.Enumerable for SlowBpmCase with fn enumerate() {
+  @feat.finite(
+    @list.List([
+      SlowBpmCase(60),
+      SlowBpmCase(80),
+      SlowBpmCase(100),
+      SlowBpmCase(120),
+      SlowBpmCase(150),
+      SlowBpmCase(200),
+    ]),
+  )
+}
+
+///|
+#derive(Debug)
+priv struct BaseSlowBpm(Int32)
+
+///|
+impl @cqc.Arbitrary for BaseSlowBpm with fn arbitrary(size, rs) {
+  BaseSlowBpm(@cqc.elements([60, 80, 100, 120, 150, 200]).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for BaseSlowBpm with fn shrink(self) {
+  if self.0 > 60 {
+    [BaseSlowBpm(60)].iter()
+  } else {
+    Iter::empty()
   }
 }
 
 ///|
-test "a skip at the slower tempo consumes a hit on the last skipped sample" {
-  let clock = at_start(@transport.Tempo(240.0), 48000.0)
-  let notes = @transport.Steps(
-    [Some(0), Some(1)],
-    @transport.StepRate(steps=16),
+#derive(Debug)
+priv struct TempoChain(Array[Double])
+
+///|
+impl @cqc.Arbitrary for TempoChain with fn arbitrary(size, rs) {
+  TempoChain(
+    @cqc.int_range(1, 4, inclusive=true)
+    .flat_map(n => {
+      @cqc.int_range(60, 300, inclusive=true)
+      .map(b => b.to_double())
+      .array_with_size(n)
+    })
+    .run(size, rs),
   )
-  let track = @transport.Track(notes, clock)
-  clock.start()
-  let frame = @transport.BlockFrames(1)
-  assert_eq(clock.begin_block(frame), Completed)
-  assert_eq(track.begin_block(), Ready)
-  assert_true(track.next_onset() is Step(index=0, ..))
-  assert_true(track.next_onset() is End)
-  clock.set_tempo(@transport.Tempo(120.0))
-  // The first frame lasted two samples at the new tempo. The last
-  // skipped sample is exactly one sixteenth from the start.
-  assert_eq(clock.advance(5999U), Completed)
-  assert_eq(clock.begin_block(frame), Completed)
-  assert_eq(track.begin_block(), Ready)
-  assert_true(track.next_onset() is End)
+}
+
+///|
+impl @cqc.Shrink for TempoChain with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0)
+  .filter(xs => xs.length() >= 1 && xs.iter().all(b => b >= 60.0))
+  .map(xs => TempoChain(xs))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct ZeroAdvanceChain {
+  bpm1 : BaseSlowBpm
+  tempos : TempoChain
+}
+
+///|
+test "skipping to a rounded boundary plays the same hit as rendering up to it" {
+  @feat.small_check_error(
+    (c : RoundedSkipCase) => {
+      let step_count = c.step_count
+      let bpm = c.bpm.to_double()
+      let hits = [ for i in 0..<step_count => Some(i) ]
+      let notes = @transport.Steps::over(hits[:], cycles=2)
+      let num = 48000L * 480L
+      let den = c.bpm.to_int64() * step_count.to_int64()
+      let boundary = ((num + den - 1L) / den).to_int()
+      let clock_render = at_start(@transport.Tempo(bpm), 48000.0)
+      let track_render = @transport.Track(notes, clock_render)
+      clock_render.start()
+      assert_eq(
+        clock_render.begin_block(@transport.BlockFrames(boundary)),
+        Completed,
+      )
+      assert_eq(track_render.begin_block(), Ready)
+      assert_true(
+        track_render.next_onset() is Step(offset=0, payload=Some(0), ..),
+      )
+      assert_true(track_render.next_onset() is End)
+      assert_eq(clock_render.begin_block(@transport.BlockFrames(1)), Completed)
+      assert_eq(track_render.begin_block(), Ready)
+      let render_index = track_render.playhead.index()
+      let render_onset = track_render.next_onset()
+      assert_eq(render_index, 1)
+      assert_true(render_onset is Step(offset=0, payload=Some(1), ..))
+      assert_true(track_render.next_onset() is End)
+
+      let clock_skip = at_start(@transport.Tempo(bpm), 48000.0)
+      let track_skip = @transport.Track(notes, clock_skip)
+      clock_skip.start()
+      assert_eq(clock_skip.advance(boundary.reinterpret_as_uint()), Completed)
+      assert_eq(clock_skip.sample(), clock_render.sample() - 1L)
+      assert_eq(clock_skip.begin_block(@transport.BlockFrames(1)), Completed)
+      assert_eq(track_skip.begin_block(), Ready)
+      assert_eq(track_skip.playhead.index(), render_index)
+      assert_eq(track_skip.next_onset(), render_onset)
+      assert_true(track_skip.next_onset() is End)
+    },
+    max_size=605,
+  )
+}
+
+///|
+test "a skip at the slower tempo consumes a hit on the last skipped sample" {
+  @feat.small_check_error(
+    (bpm_case : SlowBpmCase) => {
+      let slow_bpm = bpm_case.0
+      let fast_bpm = slow_bpm * 2
+      let step_samples_slow = 48000 * 240 / (slow_bpm * 16)
+      let clock = at_start(@transport.Tempo(fast_bpm.to_double()), 48000.0)
+      let notes = @transport.Steps(
+        [Some(0), Some(1)],
+        @transport.StepRate(steps=16),
+      )
+      let track = @transport.Track(notes, clock)
+      clock.start()
+      let frame = @transport.BlockFrames(1)
+      assert_eq(clock.begin_block(frame), Completed)
+      assert_eq(track.begin_block(), Ready)
+      assert_true(track.next_onset() is Step(index=0, ..))
+      assert_true(track.next_onset() is End)
+      clock.set_tempo(@transport.Tempo(slow_bpm.to_double()))
+      assert_eq(
+        clock.advance((step_samples_slow - 1).reinterpret_as_uint()),
+        Completed,
+      )
+      assert_eq(clock.begin_block(frame), Completed)
+      assert_eq(track.begin_block(), Ready)
+      assert_true(track.next_onset() is End)
+    },
+    max_size=6,
+  )
 }
 
 ///|
 test "advancing zero samples after a tempo change preserves the last sample width" {
-  let clock = at_start(@transport.Tempo(120.0), 48000.0)
-  let notes = @transport.Steps(
-    [Some(0), Some(1)],
-    @transport.StepRate(steps=16),
+  @cqc.check(
+    (c : ZeroAdvanceChain) => {
+      let bpm1 = c.bpm1.0
+      let step_samples = 48000 * 240 / (bpm1 * 16)
+      let clock = at_start(@transport.Tempo(bpm1.to_double()), 48000.0)
+      let notes = @transport.Steps(
+        [Some(0), Some(1)],
+        @transport.StepRate(steps=16),
+      )
+      let track = @transport.Track(notes, clock)
+      clock.start()
+      assert_eq(
+        clock.begin_block(@transport.BlockFrames(step_samples + 1)),
+        Completed,
+      )
+      assert_eq(track.begin_block(), Ready)
+      assert_true(track.next_onset() is Step(index=0, ..))
+      assert_true(
+        track.next_onset() is Step(index=1, offset=off, ..) &&
+        off == step_samples,
+      )
+      assert_true(track.next_onset() is End)
+      for bpm_next in c.tempos.0 {
+        clock.set_tempo(@transport.Tempo(bpm_next))
+        assert_eq(clock.advance(0U), Completed)
+      }
+      assert_eq(clock.begin_block(@transport.BlockFrames(1)), Completed)
+      assert_eq(track.begin_block(), Ready)
+      assert_true(track.next_onset() is End)
+      true
+    },
+    observe=c => {
+      [
+        @cqc.classify(
+          c.tempos.0.length() > 1,
+          "chained tempo changes + 0 advance",
+        ),
+      ]
+    },
+    count=40,
   )
-  let track = @transport.Track(notes, clock)
-  clock.start()
-  assert_eq(clock.begin_block(@transport.BlockFrames(6001)), Completed)
-  assert_eq(track.begin_block(), Ready)
-  assert_true(track.next_onset() is Step(index=0, ..))
-  assert_true(track.next_onset() is Step(index=1, offset=6000, ..))
-  assert_true(track.next_onset() is End)
-  clock.set_tempo(@transport.Tempo(240.0))
-  assert_eq(clock.advance(0U), Completed)
-  assert_eq(clock.begin_block(@transport.BlockFrames(1)), Completed)
-  assert_eq(track.begin_block(), Ready)
-  assert_true(track.next_onset() is End)
 }
 
 ///|

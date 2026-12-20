@@ -19,7 +19,9 @@ import {
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,
+  "moonbitlang/quickcheck/feat",
 } for "test"
 
 import {
@@ -29,6 +31,7 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,
+  "moonbitlang/quickcheck/feat",
 } for "wbtest"
 
 // Existing Result-returning APIs are deliberate; changing them to raise is an API change.

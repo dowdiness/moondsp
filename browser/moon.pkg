@@ -23,6 +23,7 @@ import {
   "dowdiness/moondsp/transport",
   "moonbitlang/core/double",
   "moonbitlang/core/math",
+  "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,
 } for "wbtest"
 

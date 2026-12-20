@@ -42,16 +42,46 @@ test "sine_of_q32 is 0 at the zero crossings and odd about them" {
 
 ///|
 test "sine_of_q32's waveform error over a sweep is below -140 dBc" {
-  let mut error = 0.0
-  let mut power = 0.0
-  for i in 0U..<65536U {
-    // An odd stride, so the sweep visits phases off the power-of-two grid.
-    let u = i * 65537U * 40503U
-    let reference = exact_sine(u)
-    let out = @trig.sine_of_q32(u).to_double()
-    error += (out - reference) * (out - reference)
-    power += reference * reference
+  @cqc.check(
+    (c : Q32SweepCase) => {
+      let mut error = 0.0
+      let mut power = 0.0
+      for i in 0U..<4096U {
+        let u = c.offset + i * c.stride.0
+        let reference = exact_sine(u)
+        let out = @trig.sine_of_q32(u).to_double()
+        error += (out - reference) * (out - reference)
+        power += reference * reference
+      }
+      assert_true(10.0 * @math.log10(error / power) <= -140.0)
+      true
+    },
+    count=25,
+  )
+}
+
+///|
+#derive(Debug)
+priv struct OddSweepStride(UInt32)
+
+///|
+impl @cqc.Arbitrary for OddSweepStride with fn arbitrary(size, rs) {
+  let raw : UInt32 = @cqc.Arbitrary::arbitrary(size, rs)
+  OddSweepStride((raw | 1U) * 65537U)
+}
+
+///|
+impl @cqc.Shrink for OddSweepStride with fn shrink(self) {
+  if self.0 != 65537U {
+    [OddSweepStride(65537U)].iter()
+  } else {
+    Iter::empty()
   }
-  // ADR-0044 decision 2 measured -145 dBc.
-  assert_true(10.0 * @math.log10(error / power) <= -140.0)
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct Q32SweepCase {
+  stride : OddSweepStride
+  offset : UInt32
 }

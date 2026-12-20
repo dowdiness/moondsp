@@ -53,45 +53,47 @@ fn[K : Eq + Hash] start(
 ///|
 test "VoiceHandle becomes invalid after generation overflow resets to 0" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
-  let pool = unbound_pool(ctx, max_voices=1)
-  // Force generation near the overflow cap (@int.MAX_VALUE - 1 = 2147483646).
-  // Next note_on increments to 2147483646, the one after triggers the guard.
-  set_slot_generation(pool, 0, @int.MAX_VALUE - 2)
-  // note_on #1: generation -> @int.MAX_VALUE - 1
-  let h1 = start(pool, no_controls()).unwrap()
-  assert_true(pool.voice_state(h1) is VoiceState::Active)
-  // note_on #2: steals slot 0, guard resets generation to 0.
-  // h1's generation no longer matches -> stale handle.
-  let h2 = start(pool, no_controls()).unwrap()
-  assert_true(pool.voice_state(h2) is VoiceState::Active)
-  assert_true(pool.voice_state(h1) is VoiceState::Idle)
-  assert_true(pool.note_off(h1) is InvalidVoiceHandle)
-  assert_true(pool.note_off(h2) is Applied)
+  @feat.small_check_error(
+    (c : StealCountCase) => {
+      let steals = c.0
+      let pool = unbound_pool(ctx, max_voices=1)
+      set_slot_generation(pool, 0, @int.MAX_VALUE - 2)
+      let h1 = start(pool, no_controls()).unwrap()
+      assert_true(pool.voice_state(h1) is VoiceState::Active)
+      let mut latest = h1
+      for _ in 0..<steals {
+        latest = start(pool, no_controls()).unwrap()
+        assert_true(pool.voice_state(latest) is VoiceState::Active)
+        assert_true(pool.voice_state(h1) is VoiceState::Idle)
+        assert_true(pool.note_off(h1) is InvalidVoiceHandle)
+      }
+      assert_true(pool.note_off(latest) is Applied)
+    },
+    max_size=5,
+  )
 }
 
 ///|
 test "compact_allocation_orders preserves relative voice age" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
-  let pool = unbound_pool(ctx, max_voices=4)
-  // Activate 3 voices so they get sequential allocation_orders 0, 1, 2
-  let h0 = start(pool, no_controls()).unwrap()
-  let h1 = start(pool, no_controls()).unwrap()
-  let h2 = start(pool, no_controls()).unwrap()
-  // Force next_allocation_order near overflow to trigger compaction on next note_on
-  set_next_allocation_order(pool, @int.MAX_VALUE - 1)
-  // This note_on should trigger compact_allocation_orders
-  let h3 = start(pool, no_controls()).unwrap()
-  // All 4 voices should still be valid and active
-  assert_true(pool.voice_state(h0) is VoiceState::Active)
-  assert_true(pool.voice_state(h1) is VoiceState::Active)
-  assert_true(pool.voice_state(h2) is VoiceState::Active)
-  assert_true(pool.voice_state(h3) is VoiceState::Active)
-  // The voice holding order 0 keeps it; the rest follow in age order.
-  @debug.assert_eq(
-    [h0, h1, h2, h3].map(handle => pool.slots[handle.slot()].allocation_order),
-    [0, 1, 2, 3],
+  @feat.small_check_error(
+    (c : VoicePoolSizeCase) => {
+      let max_voices = c.0
+      let pool = unbound_pool(ctx, max_voices~)
+      let handles : Array[VoiceHandle] = []
+      for _ in 0..<(max_voices - 1) {
+        handles.push(start(pool, no_controls()).unwrap())
+      }
+      set_next_allocation_order(pool, @int.MAX_VALUE - 1)
+      handles.push(start(pool, no_controls()).unwrap())
+      for i in 0..<max_voices {
+        assert_true(pool.voice_state(handles[i]) is VoiceState::Active)
+        @debug.assert_eq(pool.slots[handles[i].slot()].allocation_order, i)
+      }
+      @debug.assert_eq(pool.next_allocation_order, max_voices)
+    },
+    max_size=7,
   )
-  @debug.assert_eq(pool.next_allocation_order, 4)
 }
 
 ///|
@@ -129,4 +131,22 @@ fn[K : Eq + Hash] wb_map_value(
     Some(v) => ControlValue(v)
     None => ControlValue::absent()
   }
+}
+
+///|
+#derive(Debug)
+priv struct StealCountCase(Int32)
+
+///|
+impl @feat.Enumerable for StealCountCase with fn enumerate() {
+  @feat.finite(@list.List([ for n in 1..<=5 => StealCountCase(n) ]))
+}
+
+///|
+#derive(Debug)
+priv struct VoicePoolSizeCase(Int32)
+
+///|
+impl @feat.Enumerable for VoicePoolSizeCase with fn enumerate() {
+  @feat.finite(@list.List([ for n in 2..<=8 => VoicePoolSizeCase(n) ]))
 }

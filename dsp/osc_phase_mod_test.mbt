@@ -232,26 +232,98 @@ test "prop: phase modulated output stays in [-1, 1]" {
 }
 
 ///|
+#derive(Debug, Arbitrary, Shrink)
+priv enum WaveformChoice {
+  Sine
+  Saw
+  Square
+  Triangle
+}
+
+///|
+fn WaveformChoice::to_waveform(self : WaveformChoice) -> @dsp.Waveform {
+  match self {
+    Sine => @dsp.Waveform::Sine
+    Saw => @dsp.Waveform::Saw
+    Square => @dsp.Waveform::Square
+    Triangle => @dsp.Waveform::Triangle
+  }
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv enum NonFiniteOffset {
+  NaN
+  PosInf
+  NegInf
+}
+
+///|
+fn NonFiniteOffset::to_float(self : NonFiniteOffset) -> Float {
+  match self {
+    NaN => (0.0 : Float) / 0.0
+    PosInf => (1.0 : Float) / 0.0
+    NegInf => (-1.0 : Float) / 0.0
+  }
+}
+
+///|
+#derive(Debug)
+priv struct CarrierHz(Double)
+
+///|
+impl @cqc.Arbitrary for CarrierHz with fn arbitrary(size, rs) {
+  CarrierHz(
+    @cqc.int_range(20, 20019, inclusive=true)
+    .map(hz => hz.to_double())
+    .run(size, rs),
+  )
+}
+
+///|
+impl @cqc.Shrink for CarrierHz with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 20.0)
+  .filter(d => d >= 0.0)
+  .map(d => CarrierHz(20.0 + d))
+}
+
+///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct NonFinitePhaseCase {
+  waveform : WaveformChoice
+  offset : NonFiniteOffset
+  hz : CarrierHz
+}
+
+///|
 test "a non-finite phase offset returns NaN for every waveform including Square" {
-  let step = at_48k(12000.0)
-  let waveforms : Array[@dsp.Waveform] = [
-    @dsp.Waveform::Sine,
-    @dsp.Waveform::Saw,
-    @dsp.Waveform::Square,
-    @dsp.Waveform::Triangle,
-  ]
-  let offsets : Array[Float] = [0.0 / 0.0, 1.0 / 0.0, -1.0 / 0.0]
-  for waveform in waveforms {
-    for offset in offsets {
+  @cqc.check(
+    (c : NonFinitePhaseCase) => {
+      let waveform = c.waveform.to_waveform()
+      let step = at_48k(c.hz.0)
       let osc = @dsp.Oscillator()
+      let expected_phase = step.turns() - step.turns().floor()
       assert_true(
         osc
-        .tick_waveform_offset(waveform~, step~, phase_offset_turns=offset)
+        .tick_waveform_offset(
+          waveform~,
+          step~,
+          phase_offset_turns=c.offset.to_float(),
+        )
         .is_nan(),
       )
-      assert_eq(osc.phase(), 0.25)
+      assert_true((osc.phase() - expected_phase).abs() < 1.0e-9)
       let next = osc.tick_waveform(waveform~, step~)
       assert_true(next.is_finite())
-    }
-  }
+      true
+    },
+    observe=c => {
+      [
+        @cqc.classify(c.waveform is Square, "square"),
+        @cqc.classify(c.offset is NaN, "NaN offset"),
+        @cqc.classify(c.offset is PosInf || c.offset is NegInf, "Inf offset"),
+      ]
+    },
+    count=100,
+  )
 }

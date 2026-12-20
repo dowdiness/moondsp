@@ -1224,31 +1224,38 @@ test "prop: once pitch and speed give a rate that is not finite, the player is s
 
 ///|
 test "a registration refused at its beginning leaves nothing pending either" {
-  let store = try! @dsp.SampleStore(
-    max_entries=1,
-    max_frames=FrameCount(4),
-    capacity=ScalarCount(8),
+  @feat.small_check_error(
+    (c : RefusedRegCase) => {
+      let max_entries = c.max_entries
+      let frames = c.frames
+      let store = try! @dsp.SampleStore(
+        max_entries~,
+        max_frames=FrameCount(frames),
+        capacity=ScalarCount(frames * max_entries * 2),
+      )
+      assert_eq(
+        store.begin(
+          layout=Mono,
+          id=0,
+          frames=FrameCount(frames),
+          root_pitch=@pitch.RootPitch::assume_valid(60.0),
+        ),
+        None,
+      )
+      assert_eq(
+        store.register(
+          layout=Mono,
+          id=max_entries,
+          sample_test_waveform(frames, _ => 0.5),
+          root_pitch=@pitch.RootPitch::assume_valid(60.0),
+        ),
+        Some(@dsp.SampleRegistrationError::Limit(Entries)),
+      )
+      assert_eq(store.append(0.5), Some(@dsp.SampleAppendError::NoRegistration))
+      assert_true(!store.commit())
+    },
+    max_size=32,
   )
-  assert_eq(
-    store.begin(
-      layout=Mono,
-      id=0,
-      frames=FrameCount(4),
-      root_pitch=@pitch.RootPitch::assume_valid(60.0),
-    ),
-    None,
-  )
-  assert_eq(
-    store.register(
-      layout=Mono,
-      id=1,
-      sample_test_waveform(4, _ => 0.5),
-      root_pitch=@pitch.RootPitch::assume_valid(60.0),
-    ),
-    Some(@dsp.SampleRegistrationError::Limit(Entries)),
-  )
-  assert_eq(store.append(0.5), Some(@dsp.SampleAppendError::NoRegistration))
-  assert_true(!store.commit())
 }
 
 ///|
@@ -1302,89 +1309,92 @@ test "SampleStore rejects invalid budgets before allocating its arena" {
 
 ///|
 test "SamplePlayer::copy_state_from resets when copying from a different SampleStore" {
-  let large = try! @dsp.SampleStore(
-    max_entries=4,
-    max_frames=FrameCount(16),
-    capacity=ScalarCount(64),
-  )
-  let small = try! @dsp.SampleStore(
-    max_entries=1,
-    max_frames=FrameCount(2),
-    capacity=ScalarCount(4),
-  )
-  assert_eq(
-    large.register(
-      layout=Mono,
-      id=0,
-      sample_test_waveform(16, _ => 0.25),
-      root_pitch=@pitch.RootPitch::assume_valid(60.0),
-    ),
-    None,
-  )
-  assert_eq(
-    large.register(
-      layout=Mono,
-      id=1,
-      sample_test_waveform(16, _ => 0.75),
-      root_pitch=@pitch.RootPitch::assume_valid(60.0),
-    ),
-    None,
-  )
-  let source = @dsp.SamplePlayer(large)
-  // Bind source to entry 1 (start offset 16, length 16, block > 0), well outside `small`.
-  assert_eq(
-    sample_frame(source, number=@dsp.SampleNumber(1.0), pitch=60.0, speed=1.0).left,
-    0.75,
-  )
-  let dest = @dsp.SamplePlayer(small)
-  dest.copy_state_from(source)
-  // Must not panic on out-of-bounds memory or block access.
-  sample_test_scan(small, [dest])
-  assert_eq(
-    sample_frame(dest, number=@dsp.SampleNumber(0.0), pitch=60.0, speed=1.0).left,
-    0.0,
-  )
-  // Copying from a different store resets `dest` so stale playback state and
-  // retired block pins are cleared.
-  assert_eq(
-    small.register(
-      layout=Mono,
-      id=0,
-      sample_test_waveform(2, i => (i + 1).to_double()),
-      root_pitch=@pitch.RootPitch::assume_valid(60.0),
-    ),
-    None,
-  )
-  dest.reset()
-  assert_eq(
-    sample_frame(dest, number=@dsp.SampleNumber(0.0), pitch=60.0, speed=1.0).left,
-    1.0,
-  )
-  assert_eq(
-    small.register(
-      layout=Mono,
-      id=0,
-      sample_test_waveform(2, i => -(i + 1).to_double()),
-      root_pitch=@pitch.RootPitch::assume_valid(60.0),
-    ),
-    None,
-  )
-  dest.copy_state_from(source)
-  // `dest` no longer pins the replaced waveform, so a scan frees its memory.
-  sample_test_scan(small, [dest])
-  assert_eq(
-    small.register(
-      layout=Mono,
-      id=0,
-      sample_test_waveform(2, i => (i + 3).to_double()),
-      root_pitch=@pitch.RootPitch::assume_valid(60.0),
-    ),
-    None,
-  )
-  // Next tick binds fresh to the latest waveform rather than resuming the old one.
-  assert_eq(
-    sample_frame(dest, number=@dsp.SampleNumber(0.0), pitch=60.0, speed=1.0).left,
-    3.0,
+  @cqc.check(
+    (c : CrossStoreCopyCase) => {
+      let large_entries = c.large_entries
+      let large_frames = c.large_frames
+      let target_id = c.target_id
+      let large = try! @dsp.SampleStore(
+        max_entries=large_entries,
+        max_frames=FrameCount(large_frames),
+        capacity=ScalarCount(large_entries * large_frames * 2),
+      )
+      let small = try! @dsp.SampleStore(
+        max_entries=1,
+        max_frames=FrameCount(2),
+        capacity=ScalarCount(4),
+      )
+      for id in 0..<large_entries {
+        let v = (id + 1).to_double() * 0.25
+        assert_eq(
+          large.register(
+            layout=Mono,
+            id~,
+            sample_test_waveform(large_frames, _ => v),
+            root_pitch=@pitch.RootPitch::assume_valid(60.0),
+          ),
+          None,
+        )
+      }
+      let source = @dsp.SamplePlayer(large)
+      let expected_src = (target_id + 1).to_double() * 0.25
+      assert_eq(
+        sample_frame(
+          source,
+          number=@dsp.SampleNumber(target_id.to_double()),
+          pitch=60.0,
+          speed=1.0,
+        ).left,
+        Float::from_double(expected_src),
+      )
+      let dest = @dsp.SamplePlayer(small)
+      dest.copy_state_from(source)
+      sample_test_scan(small, [dest])
+      assert_eq(
+        sample_frame(dest, number=@dsp.SampleNumber(0.0), pitch=60.0, speed=1.0).left,
+        0.0,
+      )
+      assert_eq(
+        small.register(
+          layout=Mono,
+          id=0,
+          sample_test_waveform(2, i => (i + 1).to_double()),
+          root_pitch=@pitch.RootPitch::assume_valid(60.0),
+        ),
+        None,
+      )
+      dest.reset()
+      assert_eq(
+        sample_frame(dest, number=@dsp.SampleNumber(0.0), pitch=60.0, speed=1.0).left,
+        1.0,
+      )
+      assert_eq(
+        small.register(
+          layout=Mono,
+          id=0,
+          sample_test_waveform(2, i => -(i + 1).to_double()),
+          root_pitch=@pitch.RootPitch::assume_valid(60.0),
+        ),
+        None,
+      )
+      dest.copy_state_from(source)
+      sample_test_scan(small, [dest])
+      assert_eq(
+        small.register(
+          layout=Mono,
+          id=0,
+          sample_test_waveform(2, i => (i + 3).to_double()),
+          root_pitch=@pitch.RootPitch::assume_valid(60.0),
+        ),
+        None,
+      )
+      assert_eq(
+        sample_frame(dest, number=@dsp.SampleNumber(0.0), pitch=60.0, speed=1.0).left,
+        3.0,
+      )
+      true
+    },
+    count=30,
   )
 }
 
@@ -1429,4 +1439,56 @@ test "loop_samples stretches and compresses playback rate and composes with spee
   // loop_samples=0.0 disables loop scaling -> original rate = 1.0
   let unscaled = play(4, 0.0, 1.0, 60.0)
   assert_eq(unscaled, [1.0, 2.0, 3.0, 4.0])
+}
+
+///|
+#derive(Debug)
+priv struct RefusedRegCase {
+  max_entries : Int32
+  frames : Int32
+}
+
+///|
+impl @feat.Enumerable for RefusedRegCase with fn enumerate() {
+  let cases : Array[RefusedRegCase] = []
+  for max_entries in 1..<=4 {
+    for frames in 2..<=9 {
+      cases.push(RefusedRegCase::{ max_entries, frames, })
+    }
+  }
+  @feat.finite(@list.List(cases))
+}
+
+///|
+#derive(Debug)
+priv struct CrossStoreCopyCase {
+  large_entries : Int32
+  large_frames : Int32
+  target_id : Int32
+}
+
+///|
+impl @cqc.Arbitrary for CrossStoreCopyCase with fn arbitrary(size, rs) {
+  @cqc.int_range(2, 5, inclusive=true)
+  .zip(@cqc.int_range(8, 23, inclusive=true))
+  .flat_map(pair => {
+    let (large_entries, large_frames) = pair
+    @cqc.int_range(1, large_entries, inclusive=false).map(target_id => CrossStoreCopyCase::{
+      large_entries,
+      large_frames,
+      target_id,
+    })
+  })
+  .run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for CrossStoreCopyCase with fn shrink(self) {
+  @cqc.Shrink::shrink((self.large_entries, self.large_frames, self.target_id))
+  .filter(t => t.0 >= 2 && t.1 >= 8 && t.2 >= 1 && t.2 < t.0)
+  .map(t => CrossStoreCopyCase::{
+    large_entries: t.0,
+    large_frames: t.1,
+    target_id: t.2,
+  })
 }

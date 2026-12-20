@@ -229,20 +229,30 @@ test "an oscillator plays every audio frequency within 0.001 cent" {
 ///|
 test "the sine's waveform error is at or below -140 dBc over 0.1 s" {
   let rate = @dsp.SampleRate(Q32_RATE)
-  for hz in [20.0, 997.0, 18000.0] {
-    let osc = @dsp.Oscillator()
-    let step = @dsp.PhaseStep::from_hz(hz, rate)
-    let mut error = 0.0
-    let mut power = 0.0
-    for _ in 0..<4800 {
-      let reference = exact_sine_turns(osc.phase())
-      let out = osc.tick_sine(step~).to_double()
-      error += (out - reference) * (out - reference)
-      power += reference * reference
-    }
-    // ADR-0044 decision 2 measured -145.2 to -147.2 dBc at these.
-    assert_true(10.0 * @math.log10(error / power) <= -140.0)
-  }
+  @cqc.check(
+    (freq : AudioFreqHz) => {
+      let hz = freq.0
+      let osc = @dsp.Oscillator()
+      let step = @dsp.PhaseStep::from_hz(hz, rate)
+      let mut error = 0.0
+      let mut power = 0.0
+      for _ in 0..<4800 {
+        let reference = exact_sine_turns(osc.phase())
+        let out = osc.tick_sine(step~).to_double()
+        error += (out - reference) * (out - reference)
+        power += reference * reference
+      }
+      assert_true(10.0 * @math.log10(error / power) <= -140.0)
+      true
+    },
+    observe=freq => {
+      [
+        @cqc.classify(freq.0 <= 20.0, "20 Hz floor"),
+        @cqc.classify(freq.0 >= 18000.0, "18 kHz ceiling"),
+      ]
+    },
+    count=30,
+  )
 }
 
 ///|
@@ -274,4 +284,26 @@ test "phase modulation reads the sine at phase + offset, modulo one turn, within
       ignore(osc.tick_sine(step~))
     }
   }
+}
+
+///|
+#derive(Debug)
+priv struct AudioFreqHz(Double)
+
+///|
+impl @cqc.Arbitrary for AudioFreqHz with fn arbitrary(size, rs) {
+  @cqc.frequency([
+    (2, @cqc.pure(20.0)),
+    (2, @cqc.pure(18000.0)),
+    (6, @cqc.int_range(21, 17999, inclusive=true).map(hz => hz.to_double())),
+  ])
+  .map(hz => AudioFreqHz(hz))
+  .run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for AudioFreqHz with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0 - 20.0)
+  .filter(d => d >= 0.0)
+  .map(d => AudioFreqHz(20.0 + d))
 }

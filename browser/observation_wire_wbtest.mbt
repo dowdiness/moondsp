@@ -121,31 +121,62 @@ test "signal rows merge only one signal at one material time in one block" {
 }
 
 ///|
+#derive(Debug)
+priv struct WireFlag(Int32)
+
+///|
+impl @cqc.Arbitrary for WireFlag with fn arbitrary(size, rs) {
+  @cqc.frequency([(1, @cqc.pure(0)), (3, @cqc.spawn())])
+  .map(v => WireFlag(v))
+  .run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for WireFlag with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0).map(v => WireFlag(v))
+}
+
+///|
 test "player_onset_enable and player_signal_enable treat any nonzero Int as enabled" {
   assert_true(player_init_for_test())
   restart_tracked_for_test(
     "bpm(240); stack(note(\"60*32\"), s(\"bd\")).pan(sine)",
   )
   assert_true(player_play())
-  // Nonzero values other than 1 (positive and negative) must enable both wires.
-  player_onset_enable(2)
-  player_signal_enable(-1)
-  render_for_test(16)
-  assert_true(player_onset_count() > 0)
-  assert_true(player_signal_count() > 0)
-  player_onset_clear()
-  player_signal_clear()
-  // Another nonzero value keeps recording; 0 disables both.
-  player_onset_enable(-42)
-  player_signal_enable(7)
-  render_for_test(16)
-  assert_true(player_onset_count() > 0)
-  assert_true(player_signal_count() > 0)
-  player_onset_enable(0)
-  player_signal_enable(0)
-  player_onset_clear()
-  player_signal_clear()
-  render_for_test(16)
-  assert_eq(player_onset_count(), 0)
-  assert_eq(player_signal_count(), 0)
+  @cqc.check(
+    (input : (WireFlag, WireFlag)) => {
+      let (onset_flag, signal_flag) = (input.0.0, input.1.0)
+      player_onset_enable(onset_flag)
+      player_signal_enable(signal_flag)
+      player_onset_clear()
+      player_signal_clear()
+      render_for_test(16)
+      if onset_flag == 0 {
+        assert_eq(player_onset_count(), 0)
+      } else {
+        assert_true(player_onset_count() > 0)
+      }
+      if signal_flag == 0 {
+        assert_eq(player_signal_count(), 0)
+      } else {
+        assert_true(player_signal_count() > 0)
+      }
+      // Explicitly verify 0 disables both wires after any nonzero flag.
+      player_onset_enable(0)
+      player_signal_enable(0)
+      player_onset_clear()
+      player_signal_clear()
+      render_for_test(16)
+      assert_eq(player_onset_count(), 0)
+      assert_eq(player_signal_count(), 0)
+      true
+    },
+    observe=input => {
+      [
+        @cqc.classify(input.0.0 == 0, "onset disabled"),
+        @cqc.classify(input.1.0 == 0, "signal disabled"),
+      ]
+    },
+    count=40,
+  )
 }
