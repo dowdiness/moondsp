@@ -84,7 +84,7 @@ fn validate_and_collect_samples(
         visits,
         depth + 1,
       )
-    MiniSource(source, _) => {
+    MiniSource(source) => {
       let resolved = resolve_score(source, catalog~)
       for sample in resolved.info.samples() {
         if seen.insert_and_check(sample.number()) {
@@ -235,7 +235,7 @@ fn ScoreWriter::write_pattern_node(
         Scalar(self.write_pattern_node(child, catalog, counters), key, value),
         0,
       )
-    MiniSource(source, _) => {
+    MiniSource(source) => {
       let resolved = resolve_score(source, catalog~)
       let nodes = self.write_expr_graph(resolved, origins=None, counters)
       match resolved.body {

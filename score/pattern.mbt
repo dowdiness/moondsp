@@ -12,7 +12,7 @@ pub(all) enum PatternExpr {
   Fast(PatternNode, @pattern.TimeScale)
   Slow(PatternNode, @pattern.TimeScale)
   Control(PatternNode, @control.Control, Double)
-  MiniSource(String, @sound.Catalog)
+  MiniSource(String)
 }
 
 ///|
@@ -52,8 +52,7 @@ fn PatternNode::to_snapshot(
       child.to_snapshot().with_control(key, value) catch {
         _ => abort("validated control value rejected during snapshot lowering")
       }
-    MiniSource(_, _) =>
-      abort("MiniSource always carries a precomputed snapshot")
+    MiniSource(_) => abort("MiniSource always carries a precomputed snapshot")
   }
   self.snapshot = Some(snap)
   snap
@@ -83,12 +82,9 @@ pub fn Pattern::from_snapshot(
 #internal(score_compilation)
 pub fn Pattern::from_mini(
   source : String,
-  catalog : @sound.Catalog,
   snapshot : @pattern.PatternSnapshot[ScoreEvent, Unit],
 ) -> Pattern {
-  Pattern(
-    Expr({ expr: MiniSource(source, catalog), snapshot: Some(snapshot), }),
-  )
+  Pattern(Expr({ expr: MiniSource(source), snapshot: Some(snapshot), }))
 }
 
 ///|

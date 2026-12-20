@@ -35,7 +35,7 @@ pub fn Pattern::duck(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::events(Self, during? : @pattern.TimeSpan) -> Array[@pattern.Event[ScoreEvent]] raise @pattern.QueryError
 pub fn Pattern::expr(Self) -> PatternNode?
 pub fn[F : TimeFactor] Pattern::fast(Self, F) -> Self raise @pattern.InvalidTimeScale
-pub fn Pattern::from_mini(String, @sound.Catalog, @pattern.PatternSnapshot[ScoreEvent, Unit]) -> Self
+pub fn Pattern::from_mini(String, @pattern.PatternSnapshot[ScoreEvent, Unit]) -> Self
 pub fn Pattern::from_snapshot(@pattern.PatternSnapshot[ScoreEvent, Unit]) -> Self
 pub fn Pattern::gain(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::pan(Self, Double) -> Self raise @pattern.InvalidControl
@@ -54,7 +54,7 @@ pub(all) enum PatternExpr {
   Fast(PatternNode, @pattern.TimeScale)
   Slow(PatternNode, @pattern.TimeScale)
   Control(PatternNode, @control.Control, Double)
-  MiniSource(String, @sound.Catalog)
+  MiniSource(String)
 }
 
 pub struct PatternNode {

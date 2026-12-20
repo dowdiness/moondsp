@@ -80,26 +80,9 @@ pub fn parse_song(
   )
   let let_prefix = {
     let buf = StringBuilder()
-    let mut rest = input[:song_at]
-    while true {
-      rest = rest.trim_start()
-      if rest.has_prefix("let ") ||
-        rest.has_prefix("let\t") ||
-        rest.has_prefix("let\n") {
-        match rest.find(";") {
-          Some(semi) => {
-            buf.write_stringview(rest[:semi + 1])
-            buf.write_char('\n')
-            rest = rest[semi + 1:]
-          }
-          None => break
-        }
-      } else {
-        match rest.find(";") {
-          Some(semi) => rest = rest[semi + 1:]
-          None => break
-        }
-      }
+    for span in header.bindings {
+      buf.write_stringview(input[span.start:span.end])
+      buf.write_char('\n')
     }
     buf.to_string()
   }
@@ -119,7 +102,7 @@ pub fn parse_song(
     let span = p.expressions[id.0].span
     let source = let_prefix + input[span.start:span.end].to_owned()
     let snapshot = doc.lower() catch { error => raise lowering(error) }
-    let pattern = @score.Pattern::from_mini(source, catalog, snapshot)
+    let pattern = @score.Pattern::from_mini(source, snapshot)
     compiled.push((doc, pattern))
     pattern
   })

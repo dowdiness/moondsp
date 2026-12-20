@@ -31,7 +31,6 @@ pub fn parse(
   construction.require_lowerable()
   @score.Pattern::from_mini(
     input,
-    catalog,
     doc.lower() catch {
       error => raise lowering(error)
     },

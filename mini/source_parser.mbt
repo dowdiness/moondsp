@@ -310,6 +310,7 @@ priv struct Header {
   bpm : Double?
   delay : (Int32, DelayConfig)?
   master : (Int32, MasterConfig)?
+  bindings : Array[MiniSpan]
 }
 
 ///|
@@ -318,9 +319,14 @@ fn Parser::parse_header(self : Parser) -> Header raise SourceProblem {
   let mut authored_bpm : Double? = None
   let mut authored_delay : (Int32, DelayConfig)? = None
   let mut authored_master : (Int32, MasterConfig)? = None
+  let bindings : Array[MiniSpan] = []
   // Where `song(` opens the body, when it does.
   let song_at : Int32? = while true {
+    let bindings_start = self.pos
     self.parse_bindings()
+    if self.pos > bindings_start {
+      bindings.push({ start: bindings_start, end: self.pos, })
+    }
     self.skip_whitespace()
     let at = self.pos
     match self.read_call(Declaration::parse) {
@@ -356,6 +362,7 @@ fn Parser::parse_header(self : Parser) -> Header raise SourceProblem {
     bpm: authored_bpm,
     delay: authored_delay,
     master: authored_master,
+    bindings,
   }
 }
 
@@ -373,6 +380,7 @@ fn resolve_score(
     bpm: authored_bpm,
     delay: authored_delay,
     master: authored_master,
+    ..
   } = parser.parse_header()
   let body_at = parser.pos
   let (body, bpm, outline) = if song_at is Some(song_at) {
