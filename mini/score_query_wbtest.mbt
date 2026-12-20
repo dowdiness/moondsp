@@ -77,8 +77,9 @@ fn check_window(
   let bus = @build.bus_reader()
   let binding = @read.follower()
   let entries = snapshot.entries()
-  let material = if w[14] == 0 { w[15] } else { w[w[song_row(w, part) + 1]] }
-  assert_eq(entries.length(), w[material + 1])
+  let image = ScoreImage(w)
+  let material = image.material_for_part(part)
+  assert_eq(entries.length(), material.member_count(image))
   let mut calls = 0
   let mut passes = 0
   let mut events = 0
