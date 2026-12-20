@@ -72,10 +72,10 @@ fn ScoreWriter::rational(
 ///|
 priv enum Instruction {
   Silence(String)
-  Hit(@sound.Drum, @identity.SourceAtomId, String)
-  Sample(@sound.Sample, @identity.SourceAtomId, String)
-  Note(Double, @identity.SourceAtomId, String)
-  Chord(Array[Int32], @identity.SourceAtomId, String)
+  Hit(@sound.Drum, @identity.SourceAtomId?, String)
+  Sample(@sound.Sample, @identity.SourceAtomId?, String)
+  Note(Double, @identity.SourceAtomId?, String)
+  Chord(Array[Int32], @identity.SourceAtomId?, String)
   Voice(VoiceName, String)
   Number(@control.Control, Double, String)
   SliceIndex(Int32, Int32, String)
@@ -316,8 +316,9 @@ fn ScoreWriter::emit(
     Hit(_, atom, _)
     | Sample(_, atom, _)
     | Note(_, atom, _)
-    | Chord(_, atom, _)
-    | Signal(_, _, Some(atom), _) => self.pair(atom.serial(), at)
+    | Chord(_, atom, _) =>
+      self.pair(atom.map(id => id.serial()).unwrap_or(0L), at)
+    Signal(_, _, Some(atom), _) => self.pair(atom.serial(), at)
     Frame(child, frame) => {
       self.pair(frame.serial(), at)
       // Source positions wrap on the entire literal, before member selection.

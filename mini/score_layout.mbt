@@ -22,29 +22,35 @@ fn ScoreWriter::identity(
 
 ///|
 /// A section owns its root and rate. A part, even a resized fill, owns the
-/// span. Mini sections have exactly one layer, `main` (ADR-0032).
-fn ScoreWriter::write_arrangement(
+/// span. Each distinct section ID is emitted once and shared across occurrences.
+fn[C] ScoreWriter::write_arrangement_with(
   self : ScoreWriter,
-  song : @song.Song[ExprId],
-  nodes : Map[Int32, WrittenNode],
+  song : @song.Song[C],
+  emit_section : (@song.Section[C]) -> WrittenNode raise SourceProblem,
+  on_occurrence : (WrittenNode) -> Unit raise SourceProblem,
   at : Int32,
 ) -> Int32 raise SourceProblem {
   let parts = song.occurrences()
-  let sections : Map[String, Int32] = Map([])
+  let sections : Map[String, (Int32, WrittenNode)] = Map([])
   let labels : Array[(Int32, Int32)] = []
   for part in parts {
     let section = part.section()
     let id = section.id().value()
-    if !sections.contains(id) {
-      let root = section.layers()[0].content()
-      let material = self.write_material(nodes[root.0], Section, at)
-      let start = self.reserve(1, at)
-      self.words[start] = material
-      self.rational(section.rate().factor(), at)
-      ignore(self.identity(id, at))
-      sections[id] = start
+    let (section_pos, root) = match sections.get(id) {
+      Some(existing) => existing
+      None => {
+        let root = emit_section(section)
+        let material = self.write_material(root, Section, at)
+        let start = self.reserve(1, at)
+        self.words[start] = material
+        self.rational(section.rate().factor(), at)
+        ignore(self.identity(id, at))
+        sections[id] = (start, root)
+        (start, root)
+      }
     }
-    labels.push((self.identity(part.id().value(), at), sections[id]))
+    on_occurrence(root)
+    labels.push((self.identity(part.id().value(), at), section_pos))
   }
   let table = self.used
   self.rational(song.duration(), at)
@@ -68,6 +74,60 @@ fn ScoreWriter::write_arrangement(
 }
 
 ///|
+fn ScoreWriter::write_header(
+  self : ScoreWriter,
+  info : ScoreInfo,
+  at : Int32,
+) -> Unit raise SourceProblem {
+  info.check_playback_layout()
+  let header = self.reserve(2, at)
+  self.words[header] = @build.encode_tempo(info.bpm) catch {
+    error => raise Mistake(0, error.message())
+  }
+  self.words[header + 1] = 1000000
+  for
+    value in [
+      info.delay.left_beats(),
+      info.delay.right_beats(),
+      info.delay.feedback(),
+      info.delay.damping(),
+      info.master.drive(),
+      info.master.compression(),
+    ] {
+    self.pair(value.reinterpret_as_int64(), at)
+  }
+  ignore(self.reserve(2, at))
+}
+
+///|
+fn ScoreWriter::project_loop(
+  self : ScoreWriter,
+  root : WrittenNode,
+  at : Int32,
+) -> MusicGraph raise SourceProblem {
+  let body = 14
+  let music : MusicGraph = { nodes: [], whole: Map([]), members: [], }
+  self.words[body] = 0
+  self.words[body + 1] = self.write_material(root, Loop(music), at)
+  music
+}
+
+///|
+fn[C] ScoreWriter::project_arrangement_with(
+  self : ScoreWriter,
+  song : @song.Song[C],
+  repeat : Bool,
+  emit_section : (@song.Section[C]) -> WrittenNode raise SourceProblem,
+  on_occurrence : (WrittenNode) -> Unit raise SourceProblem,
+  at : Int32,
+) -> Unit raise SourceProblem {
+  let body = 14
+  let table = self.write_arrangement_with(song, emit_section, on_occurrence, at)
+  self.words[body] = if repeat { 2 } else { 1 }
+  self.words[body + 1] = table
+}
+
+///|
 /// The header links either a looping expression or a finite/repeating song.
 /// It carries authored settings, never live effect state or a transport origin.
 fn ScoreWriter::write_layout(
@@ -86,26 +146,8 @@ fn ScoreWriter::write_body(
   tracked : TrackedScore,
 ) -> Map[Int32, WrittenNode] raise SourceProblem {
   let score = tracked.score
-  score.info.check_playback_layout()
   score.construction.require_lowerable()
-  let at = score.body_at
-  let header = self.reserve(2, at)
-  self.words[header] = @build.encode_tempo(score.info.bpm) catch {
-    error => raise Mistake(0, error.message())
-  }
-  self.words[header + 1] = 1000000
-  for
-    value in [
-      score.info.delay.left_beats(),
-      score.info.delay.right_beats(),
-      score.info.delay.feedback(),
-      score.info.delay.damping(),
-      score.info.master.drive(),
-      score.info.master.compression(),
-    ] {
-    self.pair(value.reinterpret_as_int64(), at)
-  }
-  ignore(self.reserve(2, at))
+  self.write_header(score.info, score.body_at)
   let nodes = self.write_expressions(tracked)
   score.check_projection_size(nodes)
   nodes
@@ -117,19 +159,17 @@ fn ScoreWriter::project_score(
   score : ResolvedScore,
   nodes : Map[Int32, WrittenNode],
 ) -> MusicGraph? raise SourceProblem {
-  let body = 14
   let at = score.body_at
   match score.body {
-    Pattern(root) => {
-      let music : MusicGraph = { nodes: [], whole: Map([]), members: [], }
-      self.words[body] = 0
-      self.words[body + 1] = self.write_material(nodes[root.0], Loop(music), at)
-      Some(music)
-    }
+    Pattern(root) => Some(self.project_loop(nodes[root.0], at))
     Arrangement(song, repeat) => {
-      let table = self.write_arrangement(song, nodes, at)
-      self.words[body] = if repeat { 2 } else { 1 }
-      self.words[body + 1] = table
+      self.project_arrangement_with(
+        song,
+        repeat,
+        section => nodes[section.layers()[0].content().0],
+        _ => (),
+        at,
+      )
       None
     }
   }

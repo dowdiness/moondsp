@@ -138,7 +138,7 @@ check_manifest \
   "pattern/moon.pkg" \
   '^(dowdiness/moondsp/(control|harmony|identity|internal/clock_grid|pitch|random|rhythm|time))$'
 check_manifest "score/sound/moon.pkg" '^(dowdiness/moondsp/(control|pitch))$'
-check_manifest "score/moon.pkg" '^(dowdiness/moondsp/(pattern|score/sound|time))$'
+check_manifest "score/moon.pkg" '^(dowdiness/moondsp/(control|pattern|score/sound|time))$'
 check_manifest \
   "song/moon.pkg" \
   '^(dowdiness/moondsp/(identity|pattern|score|time))$' \
@@ -171,7 +171,7 @@ check_manifest "scheduler/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(cont
 check_manifest "internal/master/moon.pkg" '^dowdiness/moondsp$'
 check_manifest "internal/cuts/moon.pkg" '^dowdiness/moondsp/(time|transport)$'
 check_manifest "internal/take/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(internal/cuts|player))$'
-check_manifest "player/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|internal/cuts|internal/master|internal/port|internal/score_program/session/local|mini|pattern|scheduler|score/sound|time|transport))$'
+check_manifest "player/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|internal/cuts|internal/master|internal/port|internal/score_program/session/local|mini|pattern|scheduler|score(/sound)?|song|time|transport))$'
 # ADR-0045: sounds installs PCM. Only the offline asset adapter decodes recordings.
 check_manifest "internal/sample_bank/moon.pkg" '^$'
 check_manifest "sounds/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(internal/sample_bank|score/sound|player))$'

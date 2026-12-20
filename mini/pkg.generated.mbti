@@ -38,6 +38,10 @@ pub fn capture_pattern(String, @pattern.QueryWindow, catalog? : @sound.Catalog) 
 
 pub fn compile_for(PlaybackInput, @compiled_score.Request) -> (@compiled_score.Output, ScoreInfo) raise SourceProblem
 
+pub fn compile_pattern(@score.Pattern, @compiled_score.Request, catalog? : @sound.Catalog) -> (@compiled_score.Output, ScoreInfo) raise SourceProblem
+
+pub fn compile_song(@song.Song[@score.Pattern], @compiled_score.Request, repeat? : Bool, catalog? : @sound.Catalog) -> (@compiled_score.Output, ScoreInfo) raise SourceProblem
+
 pub fn methods_after(String, catalog? : @sound.Catalog) -> Array[Call]
 
 pub fn parse(String, catalog? : @sound.Catalog) -> @score.Pattern raise SourceProblem

@@ -2,6 +2,7 @@
 package "dowdiness/moondsp/score"
 
 import {
+  "dowdiness/moondsp/control",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/time",
@@ -32,6 +33,7 @@ type Pattern
 pub fn Pattern::delay(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::duck(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::events(Self, during? : @pattern.TimeSpan) -> Array[@pattern.Event[ScoreEvent]] raise @pattern.QueryError
+pub fn Pattern::expr(Self) -> PatternExpr?
 pub fn[F : TimeFactor] Pattern::fast(Self, F) -> Self raise @pattern.InvalidTimeScale
 pub fn Pattern::from_snapshot(@pattern.PatternSnapshot[ScoreEvent, Unit]) -> Self
 pub fn Pattern::gain(Self, Double) -> Self raise @pattern.InvalidControl
@@ -41,6 +43,17 @@ pub fn Pattern::room(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn[F : TimeFactor] Pattern::slow(Self, F) -> Self raise @pattern.InvalidTimeScale
 pub fn Pattern::snapshot(Self) -> @pattern.PatternSnapshot[ScoreEvent, Unit]
 pub impl Add for Pattern
+
+pub(all) enum PatternExpr {
+  Silence
+  Sound(@sound.Sound)
+  Sequence(Array[PatternExpr])
+  Stack(Array[PatternExpr])
+  Rev(PatternExpr)
+  Fast(PatternExpr, @pattern.TimeScale)
+  Slow(PatternExpr, @pattern.TimeScale)
+  Control(PatternExpr, @control.Control, Double)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ScoreEvent {

@@ -1,13 +1,58 @@
 ///|
+/// Structural representation of a pattern built through the `@score` combinators,
+/// retained so real-time compilation can lower it directly to a bounded score
+/// program without going through closures or text syntax.
+#internal(score_compilation)
+pub(all) enum PatternExpr {
+  Silence
+  Sound(@sound.Sound)
+  Sequence(Array[PatternExpr])
+  Stack(Array[PatternExpr])
+  Rev(PatternExpr)
+  Fast(PatternExpr, @pattern.TimeScale)
+  Slow(PatternExpr, @pattern.TimeScale)
+  Control(PatternExpr, @control.Control, Double)
+}
+
+///|
+fn PatternExpr::to_snapshot(
+  self : PatternExpr,
+) -> @pattern.PatternSnapshot[ScoreEvent, Unit] {
+  match self {
+    Silence => @pattern.PatternSnapshot::silence()
+    Sound(sound) =>
+      @pattern.PatternSnapshot::atom(ScoreEvent(sound), content=sound.content())
+    Sequence(parts) =>
+      @pattern.PatternSnapshot::sequence(parts.map(p => p.to_snapshot()))
+    Stack(parts) =>
+      @pattern.PatternSnapshot::stack(parts.map(p => p.to_snapshot()))
+    Rev(child) => child.to_snapshot().retime(Reverse)
+    Fast(child, scale) => child.to_snapshot().retime(Fast(scale))
+    Slow(child, scale) => child.to_snapshot().retime(Slow(scale))
+    Control(child, key, value) =>
+      // Every `Control` node was validated via `key.admits(value)` on construction.
+      child.to_snapshot().with_control(key, value) catch {
+        _ => abort("validated control value rejected during snapshot lowering")
+      }
+  }
+}
+
+///|
+priv enum PatternBody {
+  Expr(PatternExpr)
+  Snapshot(@pattern.PatternSnapshot[ScoreEvent, Unit])
+}
+
+///|
 /// A playable phrase. Its layers keep their own periods and changing controls.
-struct Pattern(@pattern.PatternSnapshot[ScoreEvent, Unit])
+struct Pattern(PatternBody)
 
 ///|
 /// Use a lowered document as a phrase, preserving its controls.
 pub fn Pattern::from_snapshot(
   snapshot : @pattern.PatternSnapshot[ScoreEvent, Unit],
 ) -> Pattern {
-  Pattern(snapshot)
+  Pattern(Snapshot(snapshot))
 }
 
 ///|
@@ -15,7 +60,21 @@ pub fn Pattern::from_snapshot(
 pub fn Pattern::snapshot(
   self : Pattern,
 ) -> @pattern.PatternSnapshot[ScoreEvent, Unit] {
-  self.0
+  match self.0 {
+    Expr(expr) => expr.to_snapshot()
+    Snapshot(snapshot) => snapshot
+  }
+}
+
+///|
+/// Structural expression for patterns built from `@score` combinators, or
+/// `None` when the pattern wraps an opaque `PatternSnapshot`.
+#internal(score_compilation)
+pub fn Pattern::expr(self : Pattern) -> PatternExpr? {
+  match self.0 {
+    Expr(expr) => Some(expr)
+    Snapshot(_) => None
+  }
 }
 
 ///|
@@ -31,14 +90,12 @@ pub fn Pattern::events(
   self : Pattern,
   during~ : @pattern.TimeSpan = first_cycle,
 ) -> Array[@pattern.Event[ScoreEvent]] raise @pattern.QueryError {
-  self.0.pat().query(during)
+  self.snapshot().pat().query(during)
 }
 
 ///|
 fn play(sound : @sound.Sound) -> Pattern {
-  Pattern(
-    @pattern.PatternSnapshot::atom(ScoreEvent(sound), content=sound.content()),
-  )
+  Pattern(Expr(Sound(sound)))
 }
 
 ///|
@@ -98,19 +155,49 @@ pub fn[S : SampleRef] sample(
 ///|
 /// Reserve a silent slot in a sequence.
 pub fn rest() -> Pattern {
-  Pattern(@pattern.PatternSnapshot::silence())
+  Pattern(Expr(Silence))
+}
+
+///|
+fn combine_parts(
+  parts : Array[Pattern],
+  wrap_expr : (Array[PatternExpr]) -> PatternExpr,
+  wrap_snapshot : (Array[@pattern.PatternSnapshot[ScoreEvent, Unit]]) -> @pattern.PatternSnapshot[
+    ScoreEvent,
+    Unit,
+  ],
+) -> Pattern {
+  if parts.is_empty() {
+    return Pattern(Expr(Silence))
+  }
+  if parts.length() == 1 {
+    return parts[0]
+  }
+  let exprs : Array[PatternExpr] = []
+  for part in parts {
+    match part.0 {
+      Expr(expr) => exprs.push(expr)
+      Snapshot(_) =>
+        return Pattern(Snapshot(wrap_snapshot(parts.map(p => p.snapshot()))))
+    }
+  }
+  Pattern(Expr(wrap_expr(exprs)))
 }
 
 ///|
 /// Give each part an equal share of each cycle.
 pub fn sequence(parts : Array[Pattern]) -> Pattern {
-  Pattern(@pattern.PatternSnapshot::sequence(parts.map(p => p.0)))
+  combine_parts(parts, exprs => Sequence(exprs), snaps => {
+    @pattern.PatternSnapshot::sequence(snaps)
+  })
 }
 
 ///|
 /// Play all parts together, in order. Equivalent to combining them with +.
 pub fn stack(parts : Array[Pattern]) -> Pattern {
-  Pattern(@pattern.PatternSnapshot::stack(parts.map(p => p.0)))
+  combine_parts(parts, exprs => Stack(exprs), snaps => {
+    @pattern.PatternSnapshot::stack(snaps)
+  })
 }
 
 ///|
@@ -121,7 +208,10 @@ pub impl Add for Pattern with fn add(self, other) {
 ///|
 /// Reverse each cycle.
 pub fn Pattern::rev(self : Pattern) -> Pattern {
-  Pattern(self.0.retime(Reverse))
+  match self.0 {
+    Expr(expr) => Pattern(Expr(Rev(expr)))
+    Snapshot(snap) => Pattern(Snapshot(snap.retime(Reverse)))
+  }
 }
 
 ///|
@@ -151,7 +241,11 @@ pub fn[F : TimeFactor] Pattern::fast(
   self : Pattern,
   factor : F,
 ) -> Pattern raise @pattern.InvalidTimeScale {
-  Pattern(self.0.retime(Fast(F::scale(factor))))
+  let scale = F::scale(factor)
+  match self.0 {
+    Expr(expr) => Pattern(Expr(Fast(expr, scale)))
+    Snapshot(snap) => Pattern(Snapshot(snap.retime(Fast(scale))))
+  }
 }
 
 ///|
@@ -160,7 +254,24 @@ pub fn[F : TimeFactor] Pattern::slow(
   self : Pattern,
   factor : F,
 ) -> Pattern raise @pattern.InvalidTimeScale {
-  Pattern(self.0.retime(Slow(F::scale(factor))))
+  let scale = F::scale(factor)
+  match self.0 {
+    Expr(expr) => Pattern(Expr(Slow(expr, scale)))
+    Snapshot(snap) => Pattern(Snapshot(snap.retime(Slow(scale))))
+  }
+}
+
+///|
+fn Pattern::with_control_expr(
+  self : Pattern,
+  key : @control.Control,
+  value : Double,
+) -> Pattern raise @pattern.InvalidControl {
+  guard key.admits(value) else { raise @pattern.InvalidControl(key, value) }
+  match self.0 {
+    Expr(expr) => Pattern(Expr(Control(expr, key, value)))
+    Snapshot(snap) => Pattern(Snapshot(snap.with_control(key, value)))
+  }
 }
 
 ///|
@@ -169,7 +280,7 @@ pub fn Pattern::gain(
   self : Pattern,
   level : Double,
 ) -> Pattern raise @pattern.InvalidControl {
-  Pattern(self.0.with_control(Gain, level))
+  self.with_control_expr(Gain, level)
 }
 
 ///|
@@ -178,7 +289,7 @@ pub fn Pattern::pan(
   self : Pattern,
   position : Double,
 ) -> Pattern raise @pattern.InvalidControl {
-  Pattern(self.0.with_control(Pan, position))
+  self.with_control_expr(Pan, position)
 }
 
 ///|
@@ -187,7 +298,7 @@ pub fn Pattern::room(
   self : Pattern,
   amount : Double,
 ) -> Pattern raise @pattern.InvalidControl {
-  Pattern(self.0.with_control(ReverbSend, amount))
+  self.with_control_expr(ReverbSend, amount)
 }
 
 ///|
@@ -196,7 +307,7 @@ pub fn Pattern::delay(
   self : Pattern,
   amount : Double,
 ) -> Pattern raise @pattern.InvalidControl {
-  Pattern(self.0.with_control(DelaySend, amount))
+  self.with_control_expr(DelaySend, amount)
 }
 
 ///|
@@ -205,5 +316,5 @@ pub fn Pattern::duck(
   self : Pattern,
   depth : Double,
 ) -> Pattern raise @pattern.InvalidControl {
-  Pattern(self.0.with_control(Duck, depth))
+  self.with_control_expr(Duck, depth)
 }

@@ -6,6 +6,12 @@ pub enum ScoreLayout {
 }
 
 ///|
+priv enum ScoreSources {
+  Mini(ScoreLayers)
+  Direct(Array[@sound.Sample])
+}
+
+///|
 /// Immutable authoring information shared by the document checker and the
 /// score compiler. Only the latter produces an executable.
 pub struct ScoreInfo {
@@ -14,7 +20,7 @@ pub struct ScoreInfo {
   priv delay : DelayConfig
   priv master : MasterConfig
   priv outline : Array[PartOutline]
-  priv sources : ScoreLayers
+  priv sources : ScoreSources
   priv warnings : Array[SourceWarning]
 }
 
@@ -62,7 +68,27 @@ pub fn ScoreInfo::warnings(self : ScoreInfo) -> ArrayView[SourceWarning] {
 /// instruments heard at note onsets. A varying or overly expensive
 /// repetition keeps every possible choice available to the player.
 pub fn ScoreInfo::samples(self : ScoreInfo) -> ArrayView[@sound.Sample] {
-  self.sources.samples(All)
+  match self.sources {
+    Mini(layers) => layers.samples(All)
+    Direct(samples) => samples[:]
+  }
+}
+
+///|
+fn run_score_job(
+  stage : ScoreStage,
+  info : ScoreInfo,
+  catalog : @sound.Catalog,
+  request : @compiled.Request,
+) -> (@compiled.Output, ScoreInfo) raise SourceProblem {
+  let job = score_job(stage, request.window, request.hz, request.keys)
+  let compiled = for result = job.advance() {
+    if result is Some(s) {
+      break s
+    }
+    continue job.advance()
+  }
+  (@compiled.pack(compiled.program, catalog), info)
 }
 
 ///|
@@ -71,13 +97,30 @@ pub fn compile_for(
   request : @compiled.Request,
 ) -> (@compiled.Output, ScoreInfo) raise SourceProblem {
   let tracked = input.resolve()
-  let score = tracked.score
-  let job = score_job(Write(tracked), request.window, request.hz, request.keys)
-  let compiled = for result = job.advance() {
-    if result is Some(s) {
-      break s
-    }
-    continue job.advance()
-  }
-  (@compiled.pack(compiled.program, input.catalog), score.info)
+  run_score_job(Write(tracked), tracked.score.info, input.catalog, request)
+}
+
+///|
+/// Compile a programmatic `@score.Pattern` into a bounded score program for
+/// real-time playback against `catalog`.
+pub fn compile_pattern(
+  pattern : @score.Pattern,
+  request : @compiled.Request,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+) -> (@compiled.Output, ScoreInfo) raise SourceProblem {
+  let direct = prepare_direct_pattern(pattern, catalog)
+  run_score_job(WriteDirect(direct), direct.info, catalog, request)
+}
+
+///|
+/// Compile a programmatic `@song.Song[@score.Pattern]` into a bounded score
+/// program for real-time playback against `catalog`.
+pub fn compile_song(
+  song : @song.Song[@score.Pattern],
+  request : @compiled.Request,
+  repeat~ : Bool = false,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+) -> (@compiled.Output, ScoreInfo) raise SourceProblem {
+  let direct = prepare_direct_song(song, repeat, catalog)
+  run_score_job(WriteDirect(direct), direct.info, catalog, request)
 }
