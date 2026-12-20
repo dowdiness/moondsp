@@ -12,7 +12,9 @@ import {
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/scheduler",
+  "dowdiness/moondsp/score",
   "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/song",
   "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
   "dowdiness/moondsp/voice",
@@ -304,3 +306,6 @@ pub using @scheduler {type SampleError}
 trait Source
 pub impl Source for String
 pub impl Source for @mini.PlaybackInput
+pub impl Source for @score.Pattern
+pub impl Source for @song.RepeatingSong[@score.Pattern]
+pub impl Source for @song.Song[@score.Pattern]

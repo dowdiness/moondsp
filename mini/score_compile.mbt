@@ -24,6 +24,7 @@ priv struct ScoreAudit {
 priv enum ScoreStage {
   Resolve(PlaybackInput)
   Write(TrackedScore)
+  WriteDirect(DirectScore)
   Project(ScoreWriter, ResolvedScore, Map[Int32, WrittenNode])
   Rank(ScoreWriter, MusicGraph?, Int32)
   Measure(ScoreAudit)
@@ -251,6 +252,10 @@ fn ScoreJob::advance(self : ScoreJob) -> CompiledScore? raise SourceProblem {
     Write(tracked) => {
       let writer : ScoreWriter = { words: self.buffer, used: 0, }
       Project(writer, tracked.score, writer.write_body(tracked))
+    }
+    WriteDirect(direct) => {
+      let writer : ScoreWriter = { words: self.buffer, used: 0, }
+      Rank(writer, writer.write_direct(direct), 0)
     }
     Project(writer, score, nodes) =>
       Rank(writer, writer.project_score(score, nodes), score.body_at)

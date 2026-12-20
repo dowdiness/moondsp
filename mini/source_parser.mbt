@@ -395,11 +395,13 @@ fn resolve_score(
     info: {
       bpm,
       outline,
-      sources: ScoreLayers(
-        origins.map(map => map.definitions).unwrap_or([]),
-        parser.expressions,
-        body,
-        outline,
+      sources: Mini(
+        ScoreLayers(
+          origins.map(map => map.definitions).unwrap_or([]),
+          parser.expressions,
+          body,
+          outline,
+        ),
       ),
       layout: match body {
         Pattern(_) => Loop

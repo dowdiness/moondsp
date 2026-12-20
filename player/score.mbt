@@ -24,35 +24,13 @@ pub fn CompileError::message(self : CompileError) -> String {
 }
 
 ///|
-/// Mini text or a frozen edit with its original source identities.
-trait Source {
-  fn input(Self, @sound.Catalog) -> @mini.PlaybackInput raise @mini.DraftEditError
-}
-
-///|
-pub impl Source for String with fn input(self, catalog) {
-  @mini.PlaybackInput::text(self, catalog~)
-}
-
-///|
-pub impl Source for @mini.PlaybackInput with fn input(self, _) {
-  self
-}
-
-///|
-/// Compile Mini text against this player's sample catalog, or bind a frozen
-/// editor input. Neither compilation nor a refusal changes the performance.
-pub fn[S : Source] Player::compile(
+fn Player::bind_score(
   self : Player,
-  source : S,
+  proposal : @local.Score,
+  compiled : @mini.ScoreInfo,
 ) -> Cue raise CompileError {
-  let catalog = self.catalog()
-  let input = S::input(source, catalog) catch { e => raise Input(e) }
-  let (proposal, compiled) = @local.compile(self.scheduler, input) catch {
-    e => raise Source(e)
-  }
   let tempo = @local.tempo(proposal)
-  guard catalog.extends_layout(@local.catalog(proposal)) else {
+  guard self.catalog().extends_layout(@local.catalog(proposal)) else {
     raise Refused(IncompatibleCatalog)
   }
   let playback = proposal.at(tempo) catch { e => raise Refused(Unfit(e)) }
@@ -61,6 +39,83 @@ pub fn[S : Source] Player::compile(
     player: self,
     selection: { score, playback, samples: compiled.samples(), },
   }
+}
+
+///|
+/// Mini text, a frozen edit, or a programmatic `@score.Pattern` / `@song.Song`.
+trait Source {
+  fn compile_for(Self, Player) -> Cue raise CompileError
+}
+
+///|
+pub impl Source for String with fn compile_for(self, player) {
+  let input = @mini.PlaybackInput::text(self, catalog=player.catalog()) catch {
+    e => raise Input(e)
+  }
+  let (proposal, compiled) = @local.compile(player.scheduler, input) catch {
+    e => raise Source(e)
+  }
+  player.bind_score(proposal, compiled)
+}
+
+///|
+pub impl Source for @mini.PlaybackInput with fn compile_for(self, player) {
+  let (proposal, compiled) = @local.compile(player.scheduler, self) catch {
+    e => raise Source(e)
+  }
+  player.bind_score(proposal, compiled)
+}
+
+///|
+pub impl Source for @score.Pattern with fn compile_for(self, player) {
+  let (proposal, compiled) = @local.compile_pattern(
+    player.scheduler,
+    self,
+    player.catalog(),
+  ) catch {
+    e => raise Source(e)
+  }
+  player.bind_score(proposal, compiled)
+}
+
+///|
+pub impl Source for @song.Song[@score.Pattern] with fn compile_for(self, player) {
+  let (proposal, compiled) = @local.compile_song(
+    player.scheduler,
+    self,
+    player.catalog(),
+  ) catch {
+    e => raise Source(e)
+  }
+  player.bind_score(proposal, compiled)
+}
+
+///|
+pub impl Source for @song.RepeatingSong[@score.Pattern] with fn compile_for(
+  self,
+  player,
+) {
+  let RepeatingSong(song) = self
+  let (proposal, compiled) = @local.compile_song(
+    player.scheduler,
+    song,
+    repeat=true,
+    player.catalog(),
+  ) catch {
+    e => raise Source(e)
+  }
+  player.bind_score(proposal, compiled)
+}
+
+///|
+/// Compile Mini text, a frozen editor input, or a programmatic pattern/song
+/// against this player's sample catalog. Neither compilation nor a refusal
+/// changes the performance.
+pub fn[S : Source] Player::compile(
+  self : Player,
+  source : S,
+) -> Cue raise CompileError {
+  S::compile_for(source, self)
 }
 
 ///|

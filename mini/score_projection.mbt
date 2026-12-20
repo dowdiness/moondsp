@@ -181,30 +181,44 @@ priv enum MaterialPlacement {
 ///|
 /// Count every placement before following any shared path. One map per
 /// path node bounds extra period operations by member count × path height.
+fn check_projection_node(
+  node : WrittenNode,
+  placement_depth : Int32,
+  at : Int32,
+  remaining : Ref[Int32],
+) -> Unit raise SourceProblem {
+  let summary = node.summary
+  let count = summary.shape.count()
+  guard count <= remaining.val else { raise OverLimit(ScoreCapacity(at)) }
+  guard summary.height + placement_depth <= PROJECTION_DEPTH_LIMIT else {
+    raise OverLimit(Nesting(PROJECTION_DEPTH_LIMIT))
+  }
+  remaining.val -= count
+}
+
+///|
 fn ResolvedScore::check_projection_size(
   self : ResolvedScore,
   nodes : Map[Int32, WrittenNode],
 ) -> Unit raise SourceProblem {
-  let mut remaining = SLOT_MEMBER_LIMIT
-  fn charge(
-    root : ExprId,
-    placement_depth : Int32,
-  ) -> Unit raise SourceProblem {
-    let summary = nodes[root.0].summary
-    let count = summary.shape.count()
-    guard count <= remaining else {
-      raise OverLimit(ScoreCapacity(self.expressions[root.0].span.start))
-    }
-    guard summary.height + placement_depth <= PROJECTION_DEPTH_LIMIT else {
-      raise OverLimit(Nesting(PROJECTION_DEPTH_LIMIT))
-    }
-    remaining -= count
-  }
+  let remaining = Ref(SLOT_MEMBER_LIMIT)
   match self.body {
-    Pattern(root) => charge(root, 0)
+    Pattern(root) =>
+      check_projection_node(
+        nodes[root.0],
+        0,
+        self.expressions[root.0].span.start,
+        remaining,
+      )
     Arrangement(song, _) =>
       for part in song.occurrences() {
-        charge(part.section().layers()[0].content(), 1)
+        let root = part.section().layers()[0].content()
+        check_projection_node(
+          nodes[root.0],
+          1,
+          self.expressions[root.0].span.start,
+          remaining,
+        )
       }
   }
 }

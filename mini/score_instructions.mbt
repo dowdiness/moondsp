@@ -94,15 +94,20 @@ fn ScoreWriter::write_expressions(
         let child = self.notation(counters, syntax, (sound, span) => {
           let id = name("sound", sound.name())
           match sound {
-            Drum(drum) => Hit(drum, origins.atoms[span.start], id)
-            Sample(sample) => Sample(sample, origins.atoms[span.start], id)
+            Drum(drum) => Hit(drum, Some(origins.atoms[span.start]), id)
+            Sample(sample) =>
+              Sample(sample, Some(origins.atoms[span.start]), id)
           }
         })
         Frame(child, origins.frames[syntax.content.start])
       }
       Notes(syntax) => {
         let child = self.notation(counters, syntax, (pitch, span) => {
-          Note(pitch.midi, origins.atoms[span.start], name("note", pitch.text))
+          Note(
+            pitch.midi,
+            Some(origins.atoms[span.start]),
+            name("note", pitch.text),
+          )
         })
         Frame(child, origins.frames[syntax.content.start])
       }
@@ -110,7 +115,7 @@ fn ScoreWriter::write_expressions(
         let child = self.notation(counters, syntax, (chord, span) => {
           Chord(
             chord.notes,
-            origins.atoms[span.start],
+            Some(origins.atoms[span.start]),
             name("chord", chord.name),
           )
         })

@@ -1,6 +1,8 @@
 import {
   "dowdiness/moondsp/transport",
+  "dowdiness/moondsp/score",
   "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/song",
   "dowdiness/moondsp/internal/port",
   "dowdiness/moondsp/internal/compiled_score" @compiled,
   "dowdiness/moondsp/internal/score_program/build",

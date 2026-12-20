@@ -133,7 +133,7 @@ fn PatternScheduler::dispatch(
   if self.mix.is_trigger(row.pool) {
     self.mix.duck_envelope.trigger()
   }
-  if c.observer is Some(report) {
+  if c.observer is Some(report) && row.onset.epoch != 0L {
     report(at, row.onset)
   }
 }

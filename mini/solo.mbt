@@ -69,7 +69,7 @@ pub fn Solo::used_in(self : Solo, section? : String) -> Bool {
 /// Solos for the `let` definitions used by the prepared score, in source order,
 /// then the unnamed solo if the score also contains inline sounds.
 pub fn ScoreInfo::solos(self : ScoreInfo) -> Array[Solo] {
-  let sources = self.sources
+  guard self.sources is Mini(sources) else { return [] }
   if sources.definitions.is_empty() {
     return []
   }
@@ -234,5 +234,8 @@ pub fn Solo::samples(
     None => Inline
     Some(binding) => Named(binding.name)
   }
-  self.score.sources.samples(selection, section?)
+  match self.score.sources {
+    Mini(layers) => layers.samples(selection, section?)
+    Direct(samples) => samples[:]
+  }
 }
