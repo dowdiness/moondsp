@@ -17,7 +17,28 @@ ln -s "$(realpath "$src/.mooncakes")" "$work/.mooncakes"
 mkdir "$work/probe"
 cp "$here/moon.pkg.in" "$work/probe/moon.pkg"
 case "$mode" in
-  baseline) sed 's/max_frames=FrameCount(262144)/max_samples_per_entry=size/;s/capacity=ScalarCount(size)/total_sample_capacity=size/' "$here/main.mbt.in" > "$work/probe/main.mbt" ;;
+  baseline) python3 -c '
+import sys
+s = open(sys.argv[1]).read()
+s = s.replace("max_frames=FrameCount(262144)", "max_samples_per_entry=size")
+s = s.replace("capacity=ScalarCount(size)", "total_sample_capacity=size")
+s = s.replace(
+    """    envelope: @player.Envelope(
+      attack=0.001,
+      decay=0.01,
+      sustain=1.0,
+      release=0.1,
+    ),
+    lowpass: @player.Filter(cutoff_hz=18000.0),""",
+    """    attack: 0.001,
+    decay: 0.01,
+    sustain: 1.0,
+    release: 0.1,
+    lowpass_cutoff_hz: 18000.0,
+    lowpass_q: 0.707,""",
+)
+open(sys.argv[2], "w").write(s)
+' "$here/main.mbt.in" "$work/probe/main.mbt" ;;
   mono) sed 's/store.register(/store.register(layout=Mono, /' "$here/main.mbt.in" > "$work/probe/main.mbt" ;;
   stereo) sed 's/CHANNELS : Int32 = 1/CHANNELS : Int32 = 2/;s/store.register(/store.register(layout=Stereo, /' \
     "$here/main.mbt.in" > "$work/probe/main.mbt" ;;

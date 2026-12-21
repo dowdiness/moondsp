@@ -1025,7 +1025,7 @@ Current semantics:
   only the opposite side linearly to zero. Mono recordings keep equal-power
   pan (about 0.707 per side at center) through mono-preserving stages.
   See [ADR-0046](decisions/0046-stereo-samples.md).
-- The mono `shape_voice_chain` and stereo sampler strip bind Mini `lpf` and `hpf`
+- The mono `shape_voice` and stereo sampler strip bind Mini `lpf` and `hpf`
   controls to each biquad's `Cutoff` and optional second arguments
   (`lpf_resonance`, `hpf_resonance`) to `Q` (default `0.707`), alongside the
   voice frame and envelope controls (`attack`, `decay`, `sustain`, `release`,

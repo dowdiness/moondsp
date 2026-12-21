@@ -48,12 +48,13 @@ fn value(speed : Double, key : @control.Control) -> @control.ControlValue {
 pub fn prepare(voices : Int32, speed : Double) -> Unit {
   let sampler : @player.SamplerVoice = {
     voices,
-    attack: 0.001,
-    decay: 0.01,
-    sustain: 1.0,
-    release: 0.1,
-    lowpass_cutoff_hz: 18000.0,
-    lowpass_q: 0.707,
+    envelope: @player.Envelope(
+      attack=0.001,
+      decay=0.01,
+      sustain=1.0,
+      release=0.1,
+    ),
+    lowpass: @player.Filter(cutoff_hz=18000.0),
     level: 0.05,
   }
   let patch = try! sampler.to_patch()

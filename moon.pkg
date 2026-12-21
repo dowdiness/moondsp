@@ -10,6 +10,7 @@ import {
 
 import {
   "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/render",
   "dowdiness/moondsp/score",
   "moonbitlang/core/debug",
   "moonbitlang/core/quickcheck" @cqc,

@@ -76,7 +76,7 @@ A bridge maintains a prepared registry entry per playable graph template:
 - compiled `AudioPatch[K]`, `LivePatch[K]`, or `VoicePool` prepared from that
   `Patch`.
 
-For `s("bd")`, Mini emits `Hit(Bd)`, and the bridge matches it to the
+For `s("bd")`, Mini emits `Hit(Kick)`, and the bridge matches it to the
 registry entry for the `bd` graph template; `note("C4")` emits a note on the
 default instrument. A host that registers every `Drum` and `Instrument` (as
 the browser host does) selects with one total match and has no failure case.
