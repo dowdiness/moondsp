@@ -10,7 +10,7 @@ fn finish_score(
 ) -> @core.Program raise @mini.SourceProblem {
   let n = 1 + @sound.Drum::all().length() + @sound.Instrument::all().length()
   @compiled.unpack(
-    @mini.compile_for(input, {
+    @mini.PreparedScore::from_input(input).compile({
       window,
       hz: 48000,
       keys: FixedArray::make(n, @control.Control::all()),

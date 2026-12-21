@@ -2,7 +2,7 @@
 
 `mini` turns short text programs into moondsp patterns and songs.
 
-For a recording, [`@render.mini(text)`](../render/README.mbt.md) plays
+For a recording, [`@render.audio(text)`](../render/README.mbt.md) plays
 the whole score. To edit a running performance, use
 [`player.compile(text)`](../player/README.mbt.md).
 
@@ -86,7 +86,7 @@ test "parse a layered mini pattern" {
 }
 ```
 
-Pass `music` directly to `@render.music` or `renderer.play`.
+Pass `music` directly to [`@render.audio`](../render/README.mbt.md) or `player.compile`.
 `music.events()` gives you the notes and drums in the first cycle.
 Use `music.events(during=span)` to choose a different interval. To
 inspect the control signals that keep changing while a note sounds,
@@ -222,8 +222,8 @@ test "parse song layout and tempo" {
 
 A song contains named `section` definitions and ordered `part` placements.
 Write `bpm(96);` before the song or `bpm(96)` inside it. Either form
-travels with the `Song` through `map`, `repeat` and `@render.music(song)`.
-Use `@render.mini(text)` to include a top-level delay or master declaration.
+travels with the `Song` through `map`, `repeat` and `@render.audio(song)`.
+Pass the Mini text directly to `@render.audio(text)` to include a top-level delay or master declaration.
 
 ## Live-editing documents
 

@@ -20,10 +20,7 @@ pub(all) suberror VoicePoolError {
   GateKeyMixConflict(VoiceMixParam)
   CompileRejected(@vocab.PatchCompileError)
 }
-pub fn VoicePoolError::equal(Self, Self) -> Bool
-pub fn VoicePoolError::not_equal(Self, Self) -> Bool
 pub fn VoicePoolError::output(Self, &Logger) -> Unit
-pub fn VoicePoolError::to_repr(Self) -> @debug.Repr
 pub fn VoicePoolError::to_string(Self) -> String
 pub impl Show for VoicePoolError
 
@@ -53,19 +50,13 @@ pub fn[K] VoiceControlBatch::set(Self[K], VoiceControlHandle[K], Double) -> Unit
 pub struct VoiceControlHandle[K] {
   // private fields
 }
-pub fn[K : Eq] VoiceControlHandle::equal(Self[K], Self[K]) -> Bool
-pub fn[K : Eq] VoiceControlHandle::not_equal(Self[K], Self[K]) -> Bool
-pub fn[K : @debug.Debug] VoiceControlHandle::to_repr(Self[K]) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 type VoiceHandle
-pub fn VoiceHandle::equal(Self, Self) -> Bool
 pub fn VoiceHandle::from_parts(slot~ : Int32, generation~ : Int32) -> Self
 pub fn VoiceHandle::generation(Self) -> Int32
-pub fn VoiceHandle::not_equal(Self, Self) -> Bool
 pub fn VoiceHandle::output(Self, &Logger) -> Unit
 pub fn VoiceHandle::slot(Self) -> Int32
-pub fn VoiceHandle::to_repr(Self) -> @debug.Repr
 pub fn VoiceHandle::to_string(Self) -> String
 pub impl Show for VoiceHandle
 
@@ -87,10 +78,7 @@ pub(all) enum VoiceMixParam {
   DelaySend
   Duck
 }
-pub fn VoiceMixParam::equal(Self, Self) -> Bool
-pub fn VoiceMixParam::not_equal(Self, Self) -> Bool
 pub fn VoiceMixParam::output(Self, &Logger) -> Unit
-pub fn VoiceMixParam::to_repr(Self) -> @debug.Repr
 pub fn VoiceMixParam::to_string(Self) -> String
 pub impl Show for VoiceMixParam
 
@@ -152,10 +140,7 @@ pub(all) enum VoiceState {
   Active
   Releasing
 }
-pub fn VoiceState::equal(Self, Self) -> Bool
-pub fn VoiceState::not_equal(Self, Self) -> Bool
 pub fn VoiceState::output(Self, &Logger) -> Unit
-pub fn VoiceState::to_repr(Self) -> @debug.Repr
 pub fn VoiceState::to_string(Self) -> String
 pub impl Show for VoiceState
 
@@ -165,11 +150,8 @@ pub(all) enum VoiceStatus {
   InvalidVoiceHandle
   PatchRejected
 }
-pub fn VoiceStatus::equal(Self, Self) -> Bool
 pub fn VoiceStatus::is_applied(Self) -> Bool
-pub fn VoiceStatus::not_equal(Self, Self) -> Bool
 pub fn VoiceStatus::output(Self, &Logger) -> Unit
-pub fn VoiceStatus::to_repr(Self) -> @debug.Repr
 pub fn VoiceStatus::to_string(Self) -> String
 pub impl Show for VoiceStatus
 

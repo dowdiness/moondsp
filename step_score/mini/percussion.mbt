@@ -13,12 +13,6 @@ pub(all) suberror LoweringError {
 }
 
 ///|
-pub extend LoweringError with Eq::{equal, not_equal}
-
-///|
-pub extend LoweringError with Debug::{to_repr}
-
-///|
 /// Capture drum onsets over the validated grid's cycle span and repeat that
 /// prefix. The capture length is independent of the source pattern's period.
 /// Onsets must land exactly on the grid and may not share a slot. Note

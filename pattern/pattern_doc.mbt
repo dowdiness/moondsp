@@ -940,18 +940,6 @@ pub fn[A, O] SnapshotEvent::pattern_nodes(
 }
 
 ///|
-pub extend EventOrigin with Eq::{equal, not_equal}
-
-///|
-pub extend EventOrigin with Debug::{to_repr}
-
-///|
-pub extend ReferenceBinding with Eq::{equal, not_equal}
-
-///|
-pub extend ReferenceBinding with Debug::{to_repr}
-
-///|
 fn[A] append_reachable_pattern_source_ids(
   nodes : Map[String, PatternDocEntry[A]],
   id : @identity.PatternNodeId,
@@ -2138,9 +2126,6 @@ pub struct PatternSnapshot[A, O] {
   priv revision : @identity.Revision
   priv pat : Pat[A]
   priv compiled : CompiledPattern[A, O]
-  // Lowering knows whether each entry can trace onsets. Keep that choice
-  // here so callers can prepare any snapshot without an origin constraint.
-  priv for_renderer : (PlaybackEntry[A, O]) -> PlaybackSource[A]
 }
 
 ///|
@@ -2148,10 +2133,8 @@ fn[A : WithControls, O] PatternSnapshot::PatternSnapshot(
   root : @identity.PatternNodeId,
   revision : @identity.Revision,
   compiled : CompiledPattern[A, O],
-  for_renderer : (PlaybackEntry[A, O]) -> PlaybackSource[A],
 ) -> PatternSnapshot[A, O] {
   {
-    for_renderer,
     root,
     revision,
     pat: compiled.pat
@@ -2200,12 +2183,7 @@ pub fn[A : WithControls, O] PatternSnapshot::entered(
 ) -> PatternSnapshot[A, O] {
   let compiled = self.compiled
   guard delayed_buses(compiled.buses, delay) is Some(buses) else { return self }
-  PatternSnapshot(
-    self.root,
-    self.revision,
-    { ..compiled, buses, },
-    self.for_renderer,
-  )
+  PatternSnapshot(self.root, self.revision, { ..compiled, buses, })
 }
 
 ///|
@@ -2265,7 +2243,6 @@ pub fn[A] PatternSnapshot::without_origins(
     root: self.root,
     revision: self.revision,
     pat: self.pat,
-    for_renderer: entry => Untracked(entry),
     compiled: CompiledPattern(
       self.compiled.pat.map_payload(erase_origin),
       self.compiled.entries.map(entry => {
@@ -2289,7 +2266,7 @@ pub fn[A : WithControls] PatternDoc::lower_tracked(
     {},
     End,
   )
-  PatternSnapshot(self.root, self.revision, compiled, entry => Tracked(entry))
+  PatternSnapshot(self.root, self.revision, compiled)
 }
 
 ///|
@@ -2629,7 +2606,7 @@ pub fn[A : WithControls] PatternDoc::lower_with_cache(
     {},
     End,
   )
-  PatternSnapshot(self.root, self.revision, compiled, entry => Untracked(entry))
+  PatternSnapshot(self.root, self.revision, compiled)
 }
 
 ///|
@@ -3018,15 +2995,3 @@ pub extend PatternDoc with @types.BackdateEq::{backdate_equal}
 
 ///|
 pub extend PatternDoc with @types.HasChangedAt::{changed_at}
-
-///|
-pub extend PatternDocError with Debug::{to_repr}
-
-///|
-pub extend PatternDocError with Eq::{not_equal, equal}
-
-///|
-pub extend PatternNodePath with Debug::{to_repr}
-
-///|
-pub extend PatternNodePath with Eq::{not_equal, equal}

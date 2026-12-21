@@ -97,11 +97,11 @@ fn Costing::follower_maxima(
         }
     }
   }
-  let count = if w[14] == 0 { 1 } else { w[w[15] + 4] }
-  for i in 0..<count {
-    let m = if w[14] == 0 { w[15] } else { w[w[song_row(w, i) + 1]] }
-    if w[m + 1] != 0 {
-      visit(w[m], @build.route_root(w, m), 1UL)
+  let image = ScoreImage(w)
+  for part_index in 0..<image.part_count() {
+    let material = image.material_for_part(part_index)
+    if material.member_count(image) != 0 {
+      visit(material.root_node(image), @build.route_root(w, material.0), 1UL)
     }
   }
   peaks

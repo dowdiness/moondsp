@@ -18,7 +18,6 @@ pub suberror LifecycleError {
   InvalidHandle
   BufferSizeMismatch(expected~ : Int32, actual~ : Int32)
 }
-pub fn LifecycleError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 pub struct Engine[G] {

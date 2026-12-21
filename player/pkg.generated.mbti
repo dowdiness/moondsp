@@ -7,7 +7,6 @@ import {
   "dowdiness/moondsp/graph",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/cuts",
-  "dowdiness/moondsp/internal/master",
   "dowdiness/moondsp/internal/port",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
@@ -22,8 +21,6 @@ import {
 }
 
 // Values
-pub fn apply_mix(@master.Bus, @mini.ScoreInfo, @transport.Tempo) -> Unit
-
 pub fn shape_voice_chain(@graph.PatchBuilder[@control.Control], @graph.Signal[@control.Control], attack~ : Double, decay~ : Double, sustain? : Double, release~ : Double, lowpass_cutoff_hz? : Double, lowpass_q? : Double, highpass_cutoff_hz? : Double, highpass_q? : Double, level? : Double) -> @graph.Signal[@control.Control]
 
 // Errors
@@ -130,10 +127,7 @@ pub fn Cue::start_skipping_leading_silence(Self, max_skip_frames~ : UInt32) -> I
 pub enum FaultReason {
   TransportExhausted
 }
-pub fn FaultReason::equal(Self, Self) -> Bool
 pub fn FaultReason::message(Self) -> String
-pub fn FaultReason::not_equal(Self, Self) -> Bool
-pub fn FaultReason::to_repr(Self) -> @debug.Repr
 
 pub struct InstrumentBuilder {
   // private fields
@@ -188,9 +182,6 @@ pub enum PlayState {
   Ended
   Fault
 }
-pub fn PlayState::equal(Self, Self) -> Bool
-pub fn PlayState::not_equal(Self, Self) -> Bool
-pub fn PlayState::to_repr(Self) -> @debug.Repr
 
 pub struct Player {
   // private fields
@@ -201,6 +192,7 @@ pub fn Player::block_size(Self) -> Int32
 pub fn Player::bpm(Self) -> Double
 pub fn Player::catalog(Self) -> @sound.Catalog
 pub fn[S : Source] Player::compile(Self, S) -> Cue raise CompileError
+pub fn Player::compile_prepared_for_export(Self, @mini.PreparedScore, @transport.Tempo, @time.Rational) -> Cue raise CompileError
 pub fn Player::control(Self, StringView, StringView) -> InstrumentControlHandle raise ControlLookupError
 pub fn Player::cycle_position(Self) -> Double
 pub fn Player::last_sanitized_count(Self) -> Int32
@@ -265,9 +257,6 @@ pub enum ScoreKind {
   Pattern
   Song
 }
-pub fn ScoreKind::equal(Self, Self) -> Bool
-pub fn ScoreKind::not_equal(Self, Self) -> Bool
-pub fn ScoreKind::to_repr(Self) -> @debug.Repr
 
 pub struct Sounds {
   // private fields
@@ -279,7 +268,6 @@ pub fn Sounds::catalog_buffer(Self) -> @sound.CatalogBuffer
 pub fn Sounds::drum(Self, @sound.Drum) -> VoicePatch
 pub fn Sounds::instrument(Self, @sound.Instrument) -> VoicePatch raise SoundsError
 pub fn Sounds::instruments(Self) -> ReadOnlyArray[@sound.Instrument]
-pub fn Sounds::offline_renderer(Self, @dsp.DspContext, tempo? : @transport.Tempo, catalog? : @sound.Catalog, load_sample? : (@sound.Sample) -> Unit raise) -> @scheduler.OfflineRenderer raise SetupError
 pub fn Sounds::replace_instrument(Self, @sound.Instrument, VoicePatch) -> Self raise SoundsError
 pub fn Sounds::resolve_instrument(Self, StringView) -> @sound.Instrument?
 pub fn Sounds::sampler(Self) -> VoicePatch
@@ -303,7 +291,9 @@ pub using @scheduler {type Onset}
 pub using @scheduler {type SampleError}
 
 // Traits
-trait Source
+pub trait Source {
+  fn prepare(Self, @sound.Catalog) -> @mini.PreparedScore raise CompileError
+}
 pub impl Source for String
 pub impl Source for @mini.PlaybackInput
 pub impl Source for @score.Pattern

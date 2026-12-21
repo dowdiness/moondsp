@@ -36,12 +36,6 @@ pub const MAX_EVENTS_PER_QUERY : Int32 = 256
 
 pub fn capture_pattern(String, @pattern.QueryWindow, catalog? : @sound.Catalog) -> PatternSlice raise CaptureError
 
-pub fn compile_for(PlaybackInput, @compiled_score.Request) -> (@compiled_score.Output, ScoreInfo) raise SourceProblem
-
-pub fn compile_pattern(@score.Pattern, @compiled_score.Request, catalog? : @sound.Catalog) -> (@compiled_score.Output, ScoreInfo) raise SourceProblem
-
-pub fn compile_song(@song.Song[@score.Pattern], @compiled_score.Request, repeat? : Bool, catalog? : @sound.Catalog) -> (@compiled_score.Output, ScoreInfo) raise SourceProblem
-
 pub fn methods_after(String, catalog? : @sound.Catalog) -> Array[Call]
 
 pub fn parse(String, catalog? : @sound.Catalog) -> @score.Pattern raise SourceProblem
@@ -51,8 +45,6 @@ pub fn parse_doc(String, catalog? : @sound.Catalog) -> @pattern.PatternDoc[@scor
 pub fn parse_song(String, catalog? : @sound.Catalog) -> @song.Song[@score.Pattern] raise SourceProblem
 
 pub fn project_notation_nodes(String, String, catalog? : @sound.Catalog) -> @json.Json raise SourceProblem
-
-pub fn read_score(String, catalog? : @sound.Catalog) -> PlaySource raise SourceProblem
 
 pub fn sample_root(String) -> @pitch.RootPitch?
 
@@ -65,7 +57,6 @@ pub(all) suberror CaptureError {
   UnsupportedSong
   QueryFailed(@pattern.QueryError)
 }
-pub fn CaptureError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror DraftEditError {
@@ -73,9 +64,6 @@ pub(all) suberror DraftEditError {
   InvalidEdit(String)
   IdentityExhausted
 }
-pub fn DraftEditError::equal(Self, Self) -> Bool
-pub fn DraftEditError::not_equal(Self, Self) -> Bool
-pub fn DraftEditError::to_repr(Self) -> @debug.Repr
 
 pub(all) suberror SignalGraphError {
   InvalidBucketCount
@@ -90,10 +78,7 @@ pub(all) suberror SourceProblem {
   OverLimit(SourceLimit)
   Internal(String)
 }
-pub fn SourceProblem::equal(Self, Self) -> Bool
 pub fn SourceProblem::message(Self) -> String
-pub fn SourceProblem::not_equal(Self, Self) -> Bool
-pub fn SourceProblem::to_repr(Self) -> @debug.Repr
 pub fn SourceProblem::to_string(Self) -> String
 pub impl Show for SourceProblem
 
@@ -161,10 +146,7 @@ pub fn Draft::wire_lookup(Self) -> WireLookup
 pub struct DraftDiagnostic {
   // private fields
 }
-pub fn DraftDiagnostic::equal(Self, Self) -> Bool
-pub fn DraftDiagnostic::not_equal(Self, Self) -> Bool
 pub fn DraftDiagnostic::problem(Self) -> SourceProblem
-pub fn DraftDiagnostic::to_repr(Self) -> @debug.Repr
 pub fn DraftDiagnostic::version(Self) -> DraftVersion
 
 pub struct DraftState {
@@ -179,10 +161,7 @@ pub fn DraftState::warnings(Self) -> Array[SourceWarning]
 pub struct DraftVersion {
   // private fields
 }
-pub fn DraftVersion::equal(Self, Self) -> Bool
-pub fn DraftVersion::not_equal(Self, Self) -> Bool
 pub fn DraftVersion::to_json(Self) -> @json.Json
-pub fn DraftVersion::to_repr(Self) -> @debug.Repr
 pub impl @json.ToJson for DraftVersion
 
 pub struct EditTransaction {
@@ -198,9 +177,6 @@ pub(all) struct ExpansionDetail {
   section : String?
   layer : String?
 }
-pub fn ExpansionDetail::equal(Self, Self) -> Bool
-pub fn ExpansionDetail::not_equal(Self, Self) -> Bool
-pub fn ExpansionDetail::to_repr(Self) -> @debug.Repr
 
 pub struct InstrumentPreview {
   pitch : String
@@ -255,9 +231,6 @@ pub(all) enum OriginLocation {
   Located(SourceRange, Array[SourceRange])
   Unavailable(OriginUnavailable)
 }
-pub fn OriginLocation::equal(Self, Self) -> Bool
-pub fn OriginLocation::not_equal(Self, Self) -> Bool
-pub fn OriginLocation::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum OriginUnavailable {
@@ -265,9 +238,6 @@ pub(all) enum OriginUnavailable {
   AtomRetired
   BrokenReference
 }
-pub fn OriginUnavailable::equal(Self, Self) -> Bool
-pub fn OriginUnavailable::not_equal(Self, Self) -> Bool
-pub fn OriginUnavailable::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct PartOutline {
@@ -283,12 +253,6 @@ pub struct PatternSlice {
   master : MasterConfig
   onsets : ArrayView[(@time.Rational, @sound.Sound, @pattern.Controls)]
 }
-
-pub struct PlaySource {
-  info : ScoreInfo
-  // private fields
-}
-pub fn PlaySource::music(Self, block~ : @time.Rational, until~ : @time.Rational) -> CompiledMaterial[Unit] raise SourceProblem
 
 pub struct PlaybackInput {
   // private fields
@@ -309,6 +273,15 @@ pub enum Position {
   AfterSignal
 }
 pub impl @json.ToJson for Position
+
+pub struct PreparedScore {
+  // private fields
+}
+pub fn PreparedScore::compile(Self, @compiled_score.Request, export_until? : @time.Rational) -> (@compiled_score.Output, ScoreInfo) raise SourceProblem
+pub fn PreparedScore::from_input(PlaybackInput) -> Self raise SourceProblem
+pub fn PreparedScore::from_pattern(@score.Pattern, catalog? : @sound.Catalog) -> Self raise SourceProblem
+pub fn PreparedScore::from_song(@song.Song[@score.Pattern], repeat? : Bool, catalog? : @sound.Catalog) -> Self raise SourceProblem
+pub fn PreparedScore::info(Self) -> ScoreInfo
 
 pub struct SampleTerm {
   name : String
@@ -374,29 +347,20 @@ pub(all) enum SourceLimit {
   EuclideanSteps
   NotationNodes
 }
-pub fn SourceLimit::equal(Self, Self) -> Bool
-pub fn SourceLimit::not_equal(Self, Self) -> Bool
-pub fn SourceLimit::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct SourceRange {
   // private fields
 }
 pub fn SourceRange::end(Self) -> Int32
-pub fn SourceRange::equal(Self, Self) -> Bool
-pub fn SourceRange::not_equal(Self, Self) -> Bool
 pub fn SourceRange::start(Self) -> Int32
-pub fn SourceRange::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct SourceWarning {
   // private fields
 }
 pub fn SourceWarning::at(Self) -> Int32
-pub fn SourceWarning::equal(Self, Self) -> Bool
 pub fn SourceWarning::message(Self) -> String
-pub fn SourceWarning::not_equal(Self, Self) -> Bool
-pub fn SourceWarning::to_repr(Self) -> @debug.Repr
 pub fn SourceWarning::to_string(Self) -> String
 pub impl Show for SourceWarning
 

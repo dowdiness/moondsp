@@ -21,7 +21,6 @@ pub suberror PatchMixerError {
   InvalidPatch(@vocab.PatchCompileError)
   BufferSizeMismatch(expected~ : Int32, actual~ : Int32)
 }
-pub fn PatchMixerError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 pub struct MountedPatch[K] {

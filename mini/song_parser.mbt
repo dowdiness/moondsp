@@ -37,7 +37,7 @@ pub(all) struct PartOutline {
 
 ///|
 /// Read a finite arrangement and its tempo. Render the full source with
-/// `@render.mini` to keep playback directives and mixer settings.
+/// `@render.audio` to keep playback directives and mixer settings.
 ///
 /// Grammar:
 /// - `song(item, ...)`
@@ -61,7 +61,7 @@ pub fn parse_song(
   let header = p.parse_header()
   match (header.delay, header.master) {
     (Some((at, _)), _) | (_, Some((at, _))) =>
-      raise Mistake(at, "use @render.mini(text) to keep the mixer settings")
+      raise Mistake(at, "use @render.audio(text) to keep the mixer settings")
     _ => ()
   }
   guard header.song_at is Some(song_at) else {
@@ -73,14 +73,40 @@ pub fn parse_song(
       at, "remove .repeat() and call song.repeat() on the parsed song",
     )
   }
-  let builder = MiniDocBuilder()
-  builder.build_expressions(
+  let live = reachable_expressions(
     p.expressions,
-    reachable_expressions(p.expressions, Arrangement(parsed.song, false)),
+    Arrangement(parsed.song, false),
   )
-  let docs = parsed.song.map(id => builder.expression_docs[id.0])
-  lower_sections(docs, builder.layers, p.construction, doc => {
-    @score.Pattern::from_snapshot(doc.lower())
+  let builder = MiniDocBuilder()
+  builder.build_expressions(p.expressions, live)
+  let docs = parsed.song.map(id => (id, builder.expression_docs[id.0]))
+  for occurrence in docs.occurrences() {
+    for layer in occurrence.section().layers() {
+      check_doc_lowerable(layer.content().1, builder.layers)
+    }
+  }
+  p.construction.require_lowerable()
+  let nodes = lower_expr_graph_to_compiled(p.expressions, live)
+  let layers = ScoreLayers(
+    [],
+    p.expressions,
+    Arrangement(parsed.song, false),
+    parsed.outline,
+  )
+  let compiled : Array[(ScoreDoc, @score.Pattern)] = []
+  docs.map(pair => {
+    let (id, doc) = pair
+    if compiled.search_by(entry => physical_equal(entry.0, doc)) is Some(index) {
+      return compiled[index].1
+    }
+    let snapshot = doc.lower() catch { error => raise lowering(error) }
+    let pattern = @score.Pattern::from_compiled(
+      nodes[id.0],
+      snapshot,
+      samples=layers.samples_of(id),
+    )
+    compiled.push((doc, pattern))
+    pattern
   })
 }
 
@@ -147,7 +173,7 @@ fn Parser::parse_song_body(
       Some((start, _)) => start
       None => cursor
     }
-    guard start.checked_add(section.length_cycles()) is Some(end_) else {
+    guard start.checked_add(section.duration()) is Some(end_) else {
       raise OverLimit(
         ArrangementExpansion({
           metric: Magnitude,

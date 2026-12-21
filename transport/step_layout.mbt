@@ -15,12 +15,6 @@ pub(all) suberror StepLayoutError {
 }
 
 ///|
-pub extend StepLayoutError with Eq::{not_equal, equal}
-
-///|
-pub extend StepLayoutError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
 /// How many steps repeat and how fast they advance on the shared clock.
 #valtype
 #derive(Eq, Debug)
@@ -28,12 +22,6 @@ pub struct StepLayout {
   loop_length : Int32
   step_rate : StepRate
 }
-
-///|
-pub extend StepLayout with Eq::{equal, not_equal}
-
-///|
-pub extend StepLayout with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 fn checked_length(length : Int64) -> Int32 raise StepLayoutError {

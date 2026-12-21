@@ -4,6 +4,15 @@
 // `parse` reads a name only through `all()`.
 
 ///|
+fn[T] lookup_by_name(
+  items : Array[T],
+  name_of : (T) -> String,
+  target : String,
+) -> T? {
+  items.iter().find_first(item => name_of(item) == target)
+}
+
+///|
 /// A declaration before the score's body, ending in `;`.
 priv enum Declaration {
   Bpm
@@ -27,7 +36,7 @@ fn Declaration::name(self : Declaration) -> String {
 
 ///|
 fn Declaration::parse(name : String) -> Declaration? {
-  Declaration::all().iter().find_first(call => call.name() == name)
+  lookup_by_name(Declaration::all(), Declaration::name, name)
 }
 
 ///|
@@ -50,7 +59,7 @@ fn Arrangement::name(self : Arrangement) -> String {
 
 ///|
 fn Arrangement::parse(name : String) -> Arrangement? {
-  Arrangement::all().iter().find_first(call => call.name() == name)
+  lookup_by_name(Arrangement::all(), Arrangement::name, name)
 }
 
 ///|
@@ -88,7 +97,7 @@ fn PatternCall::opening(self : PatternCall) -> String {
 
 ///|
 fn PatternCall::parse(name : String) -> PatternCall? {
-  PatternCall::all().iter().find_first(call => call.name() == name)
+  lookup_by_name(PatternCall::all(), PatternCall::name, name)
 }
 
 ///|
@@ -664,16 +673,63 @@ pub fn vocabulary(
       description: shape.description(),
     }),
     calls: [
-      ..Declaration::all().map(Declaration::call),
-      ..Arrangement::all().map(Arrangement::call),
-      ..PatternCall::all().map(PatternCall::call),
-      ..SongItem::all().map(SongItem::call),
-      ..ArrangementMethod::all().map(ArrangementMethod::call),
-      ..Method::all().map(Method::call),
-      ..TransformMethod::all().map(m => m.signature().call(m.name(), Callback)),
-      ..SignalMethod::all().map(SignalMethod::call),
+      ..calls_for(
+        Declaration::all(),
+        Declaration,
+        Declaration::name,
+        Declaration::signature,
+      ),
+      ..calls_for(
+        Arrangement::all(),
+        Arrangement,
+        Arrangement::name,
+        Arrangement::signature,
+      ),
+      ..calls_for(
+        PatternCall::all(),
+        Pattern,
+        PatternCall::name,
+        PatternCall::signature,
+      ),
+      ..calls_for(
+        SongItem::all(),
+        SongItem,
+        SongItem::name,
+        SongItem::signature,
+      ),
+      ..calls_for(
+        ArrangementMethod::all(),
+        AfterSong,
+        ArrangementMethod::name,
+        ArrangementMethod::signature,
+      ),
+      ..calls_for(Method::all(), AfterPattern, Method::name, Method::signature),
+      ..calls_for(
+        TransformMethod::all(),
+        Callback,
+        TransformMethod::name,
+        TransformMethod::signature,
+      ),
+      ..calls_for(
+        SignalMethod::all(),
+        AfterSignal,
+        SignalMethod::name,
+        SignalMethod::signature,
+      ),
     ],
   }
+}
+
+///|
+fn[T] calls_for(
+  items : Array[T],
+  position : Position,
+  name_of : (T) -> String,
+  signature_of : (T) -> Signature,
+) -> Array[Call] {
+  [
+    for item in items => signature_of(item).call(name_of(item), position)
+  ]
 }
 
 ///|
@@ -717,11 +773,6 @@ fn Signature::call(
 }
 
 ///|
-fn Declaration::call(self : Declaration) -> Call {
-  self.signature().call(self.name(), Declaration)
-}
-
-///|
 fn Declaration::signature(self : Declaration) -> Signature {
   match self {
     Bpm =>
@@ -748,11 +799,6 @@ fn Declaration::signature(self : Declaration) -> Signature {
 }
 
 ///|
-fn Arrangement::call(self : Arrangement) -> Call {
-  self.signature().call(self.name(), Arrangement)
-}
-
-///|
 fn Arrangement::signature(self : Arrangement) -> Signature {
   match self {
     Song =>
@@ -762,11 +808,6 @@ fn Arrangement::signature(self : Arrangement) -> Signature {
         repeated=argument("item", SongItem),
       )
   }
-}
-
-///|
-fn PatternCall::call(self : PatternCall) -> Call {
-  self.signature().call(self.name(), Pattern)
 }
 
 ///|
@@ -786,11 +827,6 @@ fn PatternCall::signature(self : PatternCall) -> Signature {
         repeated=argument("pattern", Pattern),
       )
   }
-}
-
-///|
-fn SongItem::call(self : SongItem) -> Call {
-  self.signature().call(self.name(), SongItem)
 }
 
 ///|
@@ -961,11 +997,6 @@ fn Method::signature(self : Method) -> Signature {
         argument("instruments", Instruments),
       ])
   }
-}
-
-///|
-fn SignalMethod::call(self : SignalMethod) -> Call {
-  self.signature().call(self.name(), AfterSignal)
 }
 
 ///|

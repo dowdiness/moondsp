@@ -18,12 +18,6 @@ pub(all) suberror StepCompileError {
 }
 
 ///|
-pub extend StepCompileError with Eq::{not_equal, equal}
-
-///|
-pub extend StepCompileError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
 pub fn StepCompileError::message(self : StepCompileError) -> String {
   match self {
     InvalidStepCount =>

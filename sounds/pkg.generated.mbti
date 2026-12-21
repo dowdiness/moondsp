@@ -26,7 +26,6 @@ pub(all) suberror SampleRefused {
   Limit(@sound.Sample, @dsp.SampleLimit)
   NotFinite(@sound.Sample)
 }
-pub fn SampleRefused::to_repr(Self) -> @debug.Repr
 pub impl Show for SampleRefused
 
 // Types and methods

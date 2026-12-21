@@ -97,7 +97,7 @@ fn[C] ScoreWriter::write_arrangement_with(
     self.words[row] = labels[i].0
     self.words[row + 1] = labels[i].1
     self.rational(part.start(), at)
-    self.rational(part.end_(), at)
+    self.rational(part.ends_at(), at)
   }
   table
 }
@@ -107,8 +107,11 @@ fn ScoreWriter::write_header(
   self : ScoreWriter,
   info : ScoreInfo,
   at : Int32,
+  live~ : Bool = true,
 ) -> Unit raise SourceProblem {
-  info.check_playback_layout()
+  if live {
+    info.check_playback_layout()
+  }
   let header = self.reserve(2, at)
   self.words[header] = @build.encode_tempo(info.bpm) catch {
     error => raise Mistake(0, error.message())
@@ -133,11 +136,12 @@ fn ScoreWriter::project_loop(
   self : ScoreWriter,
   root : WrittenNode,
   at : Int32,
+  live~ : Bool = true,
 ) -> MusicGraph raise SourceProblem {
   let body = 14
   let music : MusicGraph = { nodes: [], whole: Map([]), members: [], }
   self.words[body] = 0
-  self.words[body + 1] = self.write_material(root, Loop(music), at)
+  self.words[body + 1] = self.write_material(root, Loop(music), at, live~)
   music
 }
 
@@ -173,10 +177,11 @@ fn ScoreWriter::write_layout(
 fn ScoreWriter::write_body(
   self : ScoreWriter,
   tracked : TrackedScore,
+  live~ : Bool = true,
 ) -> Map[Int32, WrittenNode] raise SourceProblem {
   let score = tracked.score
   score.construction.require_lowerable()
-  self.write_header(score.info, score.body_at)
+  self.write_header(score.info, score.body_at, live~)
   let nodes = self.write_expressions(tracked)
   score.check_projection_size(nodes)
   nodes
@@ -187,10 +192,11 @@ fn ScoreWriter::project_score(
   self : ScoreWriter,
   score : ResolvedScore,
   nodes : Map[Int32, WrittenNode],
+  live~ : Bool = true,
 ) -> MusicGraph? raise SourceProblem {
   let at = score.body_at
   match score.body {
-    Pattern(root) => Some(self.project_loop(nodes[root.0], at))
+    Pattern(root) => Some(self.project_loop(nodes[root.0], at, live~))
     Arrangement(song, repeat) => {
       self.project_arrangement_with(
         song,

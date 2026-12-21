@@ -8,12 +8,6 @@ pub(all) enum ControlUnit {
 }
 
 ///|
-pub extend ControlUnit with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend ControlUnit with Eq::{not_equal, equal}
-
-///|
 /// A score value in this unit, as its target takes it.
 pub fn ControlUnit::convert(self : ControlUnit, value : Double) -> Double {
   match self {
@@ -41,12 +35,6 @@ pub struct GateTarget {
 }
 
 ///|
-pub extend GateTarget with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend GateTarget with Eq::{not_equal, equal}
-
-///|
 /// The authoring index of the target's envelope.
 pub fn GateTarget::node(self : GateTarget) -> Int32 {
   self.node
@@ -60,12 +48,6 @@ pub(all) enum BoundTarget {
   Param(ParamTarget, unit~ : ControlUnit, scale~ : Double)
   Gate(GateTarget)
 }
-
-///|
-pub extend BoundTarget with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend BoundTarget with Eq::{not_equal, equal}
 
 ///|
 /// A live DSP node parameter target. Separated structurally from `GateTarget`
@@ -174,12 +156,6 @@ pub struct BindingMap[K] {
 }
 
 ///|
-pub extend BindingMap with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend BindingMap with Eq::{not_equal, equal}
-
-///|
 /// Each bound key once, in the order of its first binding. Allocates nothing.
 pub fn[K] BindingMap::keys(self : BindingMap[K]) -> ReadOnlyArray[K] {
   self.slots.keys
@@ -215,12 +191,6 @@ pub struct ParamHandle[K] {
 }
 
 ///|
-pub extend ParamHandle with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend ParamHandle with Eq::{not_equal, equal}
-
-///|
 /// Typed zero-cost handle addressing an envelope gate key `K`.
 /// Resolve it once with `Patch::gate_control` (or `PatchRuntime::gate_control`). Gate handles only accept `Bool` (`set_gate`,
 /// `gate_on`, `gate_off`), making invalid gate values unrepresentable.
@@ -230,12 +200,6 @@ pub extend ParamHandle with Eq::{not_equal, equal}
 pub struct GateHandle[K] {
   priv index : Int32
 }
-
-///|
-pub extend GateHandle with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend GateHandle with Eq::{not_equal, equal}
 
 ///|
 /// An analyzed graph and the control bindings validated against it.

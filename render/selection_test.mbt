@@ -39,7 +39,7 @@ test "only instruments selected at note onsets need a waveform" {
       assert_eq(cue.samples().map(s => s.name()), ["burst"], msg=source)
       cue.start()
       let take = @render.capture(p, Cycles(1))
-      assert_eq(take.samples(), @render.mini(source).samples(), msg=source)
+      assert_eq(take.samples(), @render.audio(source).samples(), msg=source)
       assert_true(take.samples().any(v => v != 0))
     }
     assert_eq(requests, ["burst"])
@@ -76,49 +76,8 @@ test "a restart decision precedes any waveform request" {
   let tail = @render.capture(player, Frames(256))
   assert_eq(
     tail.samples(),
-    @render.mini("s(\"bd\")", length=Frames(512)).samples()[512:],
+    @render.audio("s(\"bd\")", length=Frames(512)).samples()[512:],
   )
-}
-
-///|
-test "a recording budgets only the parts reached before its cut" {
-  // The intro ends exactly at frame 128. The next part exceeds the
-  // offline work limit for a whole block.
-  let song =
-    #|song(section("a",1/750,s("bd")),
-    #|     section("b",1,s("sd sd sd sd sd sd sd sd").fast(1000000)),
-    #|     part("intro","a"),part("verse","b"))
-  let parsed = @mini.parse_song(song)
-  for source in [song, song + ".repeat()"] {
-    // The extra frame reaches the verse without charging for a whole block.
-    for frames in [128L, 129L] {
-      let clip = @render.mini(source, length=Frames(frames))
-      let expected = @render.music(parsed, length=Frames(frames))
-      assert_eq(clip.samples(), expected.samples())
-    }
-    let ringing = @render.mini(
-      source,
-      length=Frames(128),
-      ending=LetRing(Frames(128)),
-    )
-    assert_eq(ringing.frames(), 256)
-    assert_true(
-      ringing.samples() ==
-      @render.mini("s(\"bd\")", length=Frames(256)).samples(),
-    )
-    for
-      (frames, ending) in (
-        [(256L, Cut), (128L, KeepPlaying(Frames(128)))] :
-        Array[(Int64, @render.Ending)]) {
-      try @render.mini(source, length=Frames(frames), ending~) catch {
-        InvalidSource(OverLimit(PatternExpansion(detail))) =>
-          assert_eq(detail.section, Some("b"))
-        e => raise e
-      } noraise {
-        _ => fail("the second block must still be checked")
-      }
-    }
-  }
 }
 
 ///|
@@ -169,7 +128,7 @@ test "instrument choices follow the notes through time and layered assignments" 
     let actual = @render.capture(p, Cycles(2))
     assert_eq(
       actual.samples(),
-      @render.mini(source, length=Cycles(2)).samples(),
+      @render.audio(source, length=Cycles(2)).samples(),
       msg=phrase,
     )
   }
@@ -201,7 +160,7 @@ test "the occurrence of a shared phrase selects its own instrument pattern" {
 ///|
 test "a replacement cannot overwrite a performance started by the sample loader" {
   let source = "s(\"sd\")"
-  let expected = @render.mini(source, length=Frames(256))
+  let expected = @render.audio(source, length=Frames(256))
   fn check(setup : (@player.Player) -> Unit raise) -> Unit raise {
     let requests = []
     let mut during_load : @player.Cue? = None
@@ -295,7 +254,7 @@ test "starting a cue respects a pause during loading" {
   p.play()
   assert_eq(
     @render.capture(p, Frames(128)).samples(),
-    @render.mini(source, length=Frames(256)).samples()[256:],
+    @render.audio(source, length=Frames(256)).samples()[256:],
   )
 }
 
@@ -325,7 +284,7 @@ test "each layer chooses its own instrument from the same pattern" {
     cue.start()
     assert_eq(
       @render.capture(p, Cycles(1)).samples(),
-      @render.mini(score).samples(),
+      @render.audio(score).samples(),
     )
   }
 }

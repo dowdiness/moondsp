@@ -3,7 +3,7 @@
 Use [`@render.player()`](../render/README.mbt.md#capture-a-running-performance)
 for the standard voices and bundled recordings. Starting or replacing a cue
 loads any missing waveforms for that selection. For a recording in one call,
-use [`@render.mini(text)`](../render/README.mbt.md).
+use [`@render.audio(text)`](../render/README.mbt.md).
 
 A `Player` owns the clock, voice pools and stereo output for one performance.
 Create it once for the host's sample rate and block size. Pass
@@ -105,6 +105,6 @@ exceeds the [clock's range](../docs/decisions/0047-exact-playback-clocks.md).
 Pause, resume and the end of a song preserve the count. Playing from
 the beginning resets it. A live host can keep playing the other notes.
 
-For MoonBit patterns with custom callbacks, use
-[`OfflineRenderer`](../scheduler/README.mbt.md). For a fixed number of
+For a one-shot recording of Mini text, `@score.Pattern`, or `@song.Song`, use
+[`@render.audio`](../render/README.mbt.md). For a fixed number of
 frames from the player's current position, see [`@render.capture`](../render/README.mbt.md#capture-a-running-performance).

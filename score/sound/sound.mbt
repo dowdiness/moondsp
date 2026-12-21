@@ -10,12 +10,6 @@ pub(all) enum Drum {
 }
 
 ///|
-pub extend Drum with Eq::{not_equal, equal}
-
-///|
-pub extend Drum with Debug::{to_repr}
-
-///|
 /// Every drum, so a host can give each one a voice pool. Blackbox tests check
 /// this list against directly constructed variants with an exhaustive match.
 pub fn Drum::all() -> Array[Drum] {
@@ -68,12 +62,6 @@ struct Instrument {
   description : String?
   controls : ReadOnlyArray[ControlSpec]
 }
-
-///|
-pub extend Instrument with Eq::{not_equal, equal}
-
-///|
-pub extend Instrument with Debug::{to_repr}
 
 ///|
 let triangle_instrument : Instrument = {
@@ -196,12 +184,6 @@ pub enum SampleSource {
 }
 
 ///|
-pub extend SampleSource with Eq::{not_equal, equal}
-
-///|
-pub extend SampleSource with Debug::{to_repr}
-
-///|
 pub fn SampleSource::name(self : SampleSource) -> String {
   match self {
     Generated(_) => "generated"
@@ -219,12 +201,6 @@ pub(all) enum Sound {
   Note(Instrument, pitch~ : Double)
   Play(Sample, pitch~ : Double)
 }
-
-///|
-pub extend Sound with Eq::{not_equal, equal}
-
-///|
-pub extend Sound with Debug::{to_repr}
 
 ///|
 /// Describes the sound for pattern content: equal content, equal sound.

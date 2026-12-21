@@ -9,12 +9,6 @@ pub struct StepRate {
 }
 
 ///|
-pub extend StepRate with Eq::{not_equal, equal}
-
-///|
-pub extend StepRate with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
 /// Bound the tick arithmetic independently of the number of stored steps.
 /// At 384 kHz one period scaled by the numerator fits in 6.04e15 ticks.
 const MAX_RATE_PRODUCT : Int64 = 65536L

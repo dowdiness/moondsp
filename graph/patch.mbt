@@ -19,12 +19,6 @@ pub(all) suberror PatchError {
 }
 
 ///|
-pub extend PatchError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend PatchError with Eq::{not_equal, equal}
-
-///|
 pub impl Show for PatchError with fn output(self, logger) {
   logger.write_string(@debug.to_string(self))
 }

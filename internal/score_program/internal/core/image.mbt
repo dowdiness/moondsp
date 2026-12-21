@@ -46,9 +46,9 @@ fn descriptor(image : Image) -> Program {
 
 ///|
 pub fn seal(words : FixedArray[Int32], prefix : Int32) -> Program {
-  if words[14] == 2 {
-    let table = words[15]
-    words[1] = repeat_ceiling(
+  if words[HEADER_KIND] == KIND_REPEATING_SONG {
+    let table = words[HEADER_TABLE]
+    words[HEADER_REPEAT_CEILING] = repeat_ceiling(
       score_i64(words, table),
       score_i64(words, table + 2),
       score_i64(words, prefix + 2),
@@ -70,9 +70,9 @@ fn bind_slot(p : Program, size : Int32, prefix : Int32) -> Unit {
   let w = p.image
   p.size = size
   p.prefix = prefix
-  p.table = w[15]
-  p.looped = w[14] == 0
-  p.count = if p.looped { 1 } else { w[p.table + 4] }
+  p.table = w[HEADER_TABLE]
+  p.looped = w[HEADER_KIND] == KIND_LOOP
+  p.count = if p.looped { 1 } else { w[p.table + TABLE_OCCURRENCE_COUNT] }
   p.ticks = image_score_i64(w, prefix)
 }
 

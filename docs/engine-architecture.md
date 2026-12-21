@@ -153,7 +153,7 @@ Shared authoring identity:
 | [`transport/`](../transport/README.mbt.md) | One musical clock, exact sample and position conversions, and independent step loops with live edits | `Clock`, `SampleRate`, `Tempo`, `BlockFrames`, `Reachable`, `StepRate`, `StepLayout`, `Steps[T]`, `Track[T]`, `Playhead[T]`, `Cue[T]`, `StepView[T]`, `NextStep[T]`, `LoopView[T]`, `Sequencer[T]`, `InvalidSampleRate`, `InvalidBlockSize`, `StepLayoutError`, `LoopLengthChange`, `ClockExhausted`, `ClockStatus`, `BlockStatus`, `TempoOutOfRange` |
 | [`step_score/`](../step_score/) | Drum grids of up to 64 slots with equal subdivisions in each cycle, for embedded playback | `GridShape`, `GridError`, `StepScore` |
 | [`step_score/mini/`](../step_score/mini/) | Strict offline conversion: capture the Mini prefix described by a checked `GridShape` and repeat it as a drum grid, without a live player or parameter locks | `lower_drums`, `emit_drums` |
-| [`scheduler/`](../scheduler/README.mbt.md) | Audio block quantization on the transport clock, note lifecycle tracking, and voice-scope reconciliation | `PatternScheduler`, `OfflineRenderer`, `PlaybackSnapshot`, `PatternVoiceScope`, `SongVoiceScope` |
+| [`scheduler/`](../scheduler/README.mbt.md) | Audio block quantization on the transport clock, note lifecycle tracking, and voice-scope reconciliation | `PatternScheduler`, `PatternVoiceScope`, `SongVoiceScope` |
 | [`player/`](../player/README.mbt.md) | Compiles scores for a specific clock and voice layout. Drives playback, tempo, gain and effects and renders into owned buffers (ADR-0029, ADR-0047). Each instrument uses a `VoicePatch` with pitch, gate and control bindings (ADR-0035). | `Player`, `Score`, `Cue`, `Sounds`, `SetupError`, `CompileError`, `AdmissionError`, `StartError`, `ReplaceError`, `PlayError`, `FaultReason`, `PlayState`, `ScoreKind`, `VoicePatch`, `NoteVoice`, `SamplerVoice` |
 
 ### Platform Adapters & Native Scaffolding
@@ -166,8 +166,8 @@ Shared authoring identity:
 | [`clap_engine/`](../clap_engine/README.mbt.md) | Polyphonic subtractive synth engine core tailored for CLAP plugins (preallocated voices, note ID / wildcard matching) | `ClapSynth`, `PARAM_*`, `default_patch` |
 | [`clap_host/`](../clap_host/README.mbt.md) | Flat primitive integer-handle C-ABI bridge exposing scalar getters/setters without object leaking | `engine_create`, `engine_destroy`, `engine_note_on`, `engine_process`, `engine_set_param` |
 | [`clap_plugin/`](../clap_plugin/README.md) | Native CLAP plugin payload, C ABI shim, build scripts, and `clap-validator` automation | `moondsp_clap.c`, `moondsp_clap_moonbit.h`, `clap_payload.mbt` |
-| [`render/`](../render/README.mbt.md) | Records Mini or MoonBit music and captures player output as stereo samples or WAV bytes | `mini`, `music`, `capture`, `Audio` |
-| [`internal/recordings/`](../internal/recordings/) | Factory FLAC files shared by the offline renderer and CLI | `file`, `files` |
+| [`render/`](../render/README.mbt.md) | Records Mini or MoonBit music and captures player output as stereo samples or WAV bytes | `audio`, `capture`, `player`, `Audio` |
+| [`internal/recordings/`](../internal/recordings/) | Factory FLAC files shared by `render` and CLI | `file`, `files` |
 | [`cmd/main/`](../cmd/main/), [`cli/`](../cli/), [`cli/check/`](../cli/check/), [`cli/render/`](../cli/render/) | The `moondsp` command line, with behavior in [`tests/cram/cli.md`](../tests/cram/cli.md) | `run_cli`, `@check.check`, `cli/render` |
 
 ---

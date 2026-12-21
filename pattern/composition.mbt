@@ -111,9 +111,7 @@ fn[A : WithControls] PatternSnapshot::anonymous(
   root : @identity.PatternNodeId,
   compiled : CompiledPattern[A, Unit],
 ) -> PatternSnapshot[A, Unit] {
-  PatternSnapshot(root, @identity.Revision::zero(), compiled, entry => {
-    Untracked(entry)
-  })
+  PatternSnapshot(root, @identity.Revision::zero(), compiled)
 }
 
 ///|

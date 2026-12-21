@@ -10,12 +10,6 @@ pub(all) enum PlaybackMode {
 }
 
 ///|
-pub extend PlaybackMode with Eq::{not_equal, equal}
-
-///|
-pub extend PlaybackMode with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
 #export_name("player_init")
 pub fn player_init(block_size : Int32) -> Bool {
   player_init_with_sounds(block_size, @sounds.standard())

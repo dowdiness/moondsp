@@ -45,7 +45,7 @@ fn[O] events_in(
 ) -> Array[@pattern.Event[@score.ScoreEvent]] raise {
   let result = []
   for entry in entries {
-    let occurrence = @pattern.TimeSpan(entry.start(), entry.end_())
+    let occurrence = @pattern.TimeSpan(entry.start(), entry.ends_at())
     guard occurrence.intersect(arc) is Some(clipped) else { continue }
     let within = @pattern.TimeSpan(
       clipped.begin - entry.start(),
@@ -92,7 +92,7 @@ test "parse_song builds sections and implicit parts" {
   assert_true(song.duration() == @time.Rational::from_int(3))
   let occurrence = song_occurrence(song, "verse1")
   assert_true(occurrence.start() == @time.Rational::from_int(1))
-  assert_true(occurrence.end_() == @time.Rational::from_int(3))
+  assert_true(occurrence.ends_at() == @time.Rational::from_int(3))
   @debug.assert_eq(occurrence.section().id().value(), "section:verse")
   let events = song_events(song, song_span(0L, 1L, 3L, 1L))
   @debug.assert_eq(events.length(), 3)
@@ -131,8 +131,8 @@ test "reading an arrangement never silently discards playback directives" {
   let song = "song(section(\"a\",1,s(\"bd\")),part(\"1\",\"a\"))"
   for
     (text, offset, hint) in [
-      ("master(0.4); " + song, 0, "@render.mini"),
-      ("delay(0.5); " + song, 0, "@render.mini"),
+      ("master(0.4); " + song, 0, "@render.audio"),
+      ("delay(0.5); " + song, 0, "@render.audio"),
       (song + ".repeat()", song.length(), "song.repeat()"),
     ] {
     try @mini.parse_song(text) catch {
@@ -207,10 +207,8 @@ test "parse_song applies boundary fill directives" {
   @debug.assert_eq(song.occurrences().length(), 3)
   let occurrence = song_occurrence(song, "fill:0")
   assert_true(occurrence.start() == @time.Rational::from_int(1))
-  assert_true(occurrence.end_() == @time.Rational::from_int(3))
-  assert_true(
-    occurrence.section().length_cycles() == @time.Rational::from_int(2),
-  )
+  assert_true(occurrence.ends_at() == @time.Rational::from_int(3))
+  assert_true(occurrence.section().duration() == @time.Rational::from_int(2))
   @debug.assert_eq(song.gap_spans().length(), 0)
   let events = song_events(song, song_span(1L, 1L, 3L, 1L))
   @debug.assert_eq(events.length(), 2)

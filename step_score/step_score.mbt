@@ -14,12 +14,6 @@ pub(all) suberror GridError {
 }
 
 ///|
-pub extend GridError with Eq::{equal, not_equal}
-
-///|
-pub extend GridError with Debug::{to_repr}
-
-///|
 /// A validated drum grid. Its total size fits in MAX_STEPS.
 pub struct GridShape {
   steps_per_cycle : Int32

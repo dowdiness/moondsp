@@ -34,9 +34,8 @@ import {
 PKG
 probe() {
   cat > "$root/client/probe/probe.mbt" <<MBT
-pub fn probe(player : @player.Player, cue : @player.Cue, play : @scheduler.ExecutableScore, document : @scheduler.PlaybackSnapshot, offline : @scheduler.OfflineRenderer, fast : @transport.Tempo, owner : @scheduler.PatternScheduler, input : @mini.PlaybackInput, session : @session.Session) -> Unit raise {
+pub fn probe(player : @player.Player, cue : @player.Cue, play : @scheduler.ExecutableScore, fast : @transport.Tempo, owner : @scheduler.PatternScheduler, input : @mini.PreparedScore, session : @session.Session) -> Unit raise {
   ignore(player); ignore(cue); ignore(play); ignore(fast); ignore(session)
-  ignore(document); ignore(offline)
   let (score, _) = @compiler.compile(owner, input)
   ignore(score.at(fast))
   $1
@@ -55,10 +54,6 @@ probe 'ignore(@session.profile(@session.destination(owner, session)))' 'Value pr
 probe 'ignore(@session.bind(@session.destination(owner, session), score, input))' 'Value bind not found'
 probe 'ignore(@scheduler.destination(owner))' 'requires 2 arguments'
 probe 'ignore(player.cue(cue.score()))' 'no method cue'
-probe 'ignore(player.compile(document))' 'does not implement.*Source'
-probe '@scheduler.start(document)' 'Type Mismatch'
-probe 'ignore(offline.process())' 'no method process'
-probe 'ignore(owner.accept_playback_snapshot(document))' 'no method accept_playback_snapshot'
 probe 'ignore(cue.start(player))' 'requires 1 argument|requires 0 argument'
 probe 'ignore({ ..play, tempo: fast })' 'Cannot create values|private field'
 probe 'ignore(play.source)' 'no field source|private field|not accessible|not visible'

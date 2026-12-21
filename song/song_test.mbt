@@ -317,7 +317,7 @@ fn query(
 ) -> Array[SongTestEvent] raise @pattern.QueryError {
   let result : Array[SongTestEvent] = []
   for entry in entries {
-    guard span(entry.start(), entry.end_()).intersect(arc) is Some(arc) else {
+    guard span(entry.start(), entry.ends_at()).intersect(arc) is Some(arc) else {
       continue
     }
     let placement = entry.placement()

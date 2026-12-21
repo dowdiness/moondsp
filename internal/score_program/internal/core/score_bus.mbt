@@ -182,7 +182,7 @@ fn BusReader::provider(
       }
       13 | 14 | 18 => {
         let i = enter_slot(t, w, p, self.before)
-        if w[p] == 18 {
+        if w[p] == TAG_EUCLID {
           guard w[p + 5 + i] != 0 else {
             return @control.ControlValue::absent()
           }
@@ -226,8 +226,8 @@ fn image_read_mixed(
     if w[op + 4 + w[op + 1]] != key.encode() {
       continue
     }
-    let scalar = w[op] == 24
-    let once = !scalar && w[w[op + 5]] == 9 && w[w[op + 5] + 5] == RAMP
+    let scalar = w[op] == TAG_SCALAR
+    let once = !scalar && w[w[op + 5]] == TAG_SIGNAL && w[w[op + 5] + 5] == RAMP
     reader.time.mixed(c, num, den)
     if once {
       since(reader.age, reader.time, entry_tick, ticks)

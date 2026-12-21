@@ -24,12 +24,12 @@ pub fn CompileError::message(self : CompileError) -> String {
 }
 
 ///|
-fn Player::bind_score(
+fn Player::bind_score_at(
   self : Player,
   proposal : @local.Score,
   compiled : @mini.ScoreInfo,
+  tempo : @transport.Tempo,
 ) -> Cue raise CompileError {
-  let tempo = @local.tempo(proposal)
   guard self.catalog().extends_layout(@local.catalog(proposal)) else {
     raise Refused(IncompatibleCatalog)
   }
@@ -42,69 +42,78 @@ fn Player::bind_score(
 }
 
 ///|
-/// Mini text, a frozen edit, or a programmatic `@score.Pattern` / `@song.Song`.
-trait Source {
-  fn compile_for(Self, Player) -> Cue raise CompileError
+fn Player::bind_score(
+  self : Player,
+  proposal : @local.Score,
+  compiled : @mini.ScoreInfo,
+) -> Cue raise CompileError {
+  self.bind_score_at(proposal, compiled, @local.tempo(proposal))
 }
 
 ///|
-pub impl Source for String with fn compile_for(self, player) {
-  let input = @mini.PlaybackInput::text(self, catalog=player.catalog()) catch {
+fn Player::export_window(
+  self : Player,
+  tempo : @transport.Tempo,
+) -> @pattern.QueryWindow {
+  let rate = @transport.SampleRate(self.context.sample_rate().hz()) catch {
+    _ => abort("player context has a validated sample rate")
+  }
+  let frames = @transport.BlockFrames(self.context.block_size()) catch {
+    _ => abort("player context has a validated block size")
+  }
+  let span = @transport.Clock::at_start(tempo, rate).block_span(frames)
+  match @pattern.QueryWindow::from_span(span) {
+    Some(window) => window
+    None => abort("a block of at least one frame spans positive musical time")
+  }
+}
+
+///|
+/// Mini text, a frozen edit, or a programmatic `@score.Pattern` / `@song.Song`.
+pub trait Source {
+  fn prepare(Self, @sound.Catalog) -> @mini.PreparedScore raise CompileError
+}
+
+///|
+pub impl Source for String with fn prepare(self, catalog) {
+  let input = @mini.PlaybackInput::text(self, catalog~) catch {
     e => raise Input(e)
   }
-  let (proposal, compiled) = @local.compile(player.scheduler, input) catch {
+  @mini.PreparedScore::from_input(input) catch {
     e => raise Source(e)
   }
-  player.bind_score(proposal, compiled)
 }
 
 ///|
-pub impl Source for @mini.PlaybackInput with fn compile_for(self, player) {
-  let (proposal, compiled) = @local.compile(player.scheduler, self) catch {
+pub impl Source for @mini.PlaybackInput with fn prepare(self, _catalog) {
+  @mini.PreparedScore::from_input(self) catch {
     e => raise Source(e)
   }
-  player.bind_score(proposal, compiled)
 }
 
 ///|
-pub impl Source for @score.Pattern with fn compile_for(self, player) {
-  let (proposal, compiled) = @local.compile_pattern(
-    player.scheduler,
-    self,
-    player.catalog(),
-  ) catch {
+pub impl Source for @score.Pattern with fn prepare(self, catalog) {
+  @mini.PreparedScore::from_pattern(self, catalog~) catch {
     e => raise Source(e)
   }
-  player.bind_score(proposal, compiled)
 }
 
 ///|
-pub impl Source for @song.Song[@score.Pattern] with fn compile_for(self, player) {
-  let (proposal, compiled) = @local.compile_song(
-    player.scheduler,
-    self,
-    player.catalog(),
-  ) catch {
+pub impl Source for @song.Song[@score.Pattern] with fn prepare(self, catalog) {
+  @mini.PreparedScore::from_song(self, catalog~) catch {
     e => raise Source(e)
   }
-  player.bind_score(proposal, compiled)
 }
 
 ///|
-pub impl Source for @song.RepeatingSong[@score.Pattern] with fn compile_for(
+pub impl Source for @song.RepeatingSong[@score.Pattern] with fn prepare(
   self,
-  player,
+  catalog,
 ) {
   let RepeatingSong(song) = self
-  let (proposal, compiled) = @local.compile_song(
-    player.scheduler,
-    song,
-    repeat=true,
-    player.catalog(),
-  ) catch {
+  @mini.PreparedScore::from_song(song, repeat=true, catalog~) catch {
     e => raise Source(e)
   }
-  player.bind_score(proposal, compiled)
 }
 
 ///|
@@ -115,7 +124,34 @@ pub fn[S : Source] Player::compile(
   self : Player,
   source : S,
 ) -> Cue raise CompileError {
-  S::compile_for(source, self)
+  let prepared = S::prepare(source, self.catalog())
+  let (proposal, compiled) = @local.compile(self.scheduler, prepared) catch {
+    e => raise Source(e)
+  }
+  self.bind_score(proposal, compiled)
+}
+
+///|
+/// Compile an already-prepared score for a finite offline export ending at
+/// `until` cycles at a fixed `tempo`, relaxing live-only loop/occurrence
+/// limits while preserving runtime buffer safety.
+#internal(offline_rendering)
+pub fn Player::compile_prepared_for_export(
+  self : Player,
+  prepared : @mini.PreparedScore,
+  tempo : @transport.Tempo,
+  until : @time.Rational,
+) -> Cue raise CompileError {
+  let window = self.export_window(tempo)
+  let (proposal, compiled) = @local.compile_for_export(
+    self.scheduler,
+    prepared,
+    window,
+    until,
+  ) catch {
+    e => raise Source(e)
+  }
+  self.bind_score_at(proposal, compiled, tempo)
 }
 
 ///|

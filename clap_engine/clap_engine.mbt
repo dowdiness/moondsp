@@ -70,12 +70,6 @@ pub(all) suberror ClapSynthError {
 }
 
 ///|
-pub extend ClapSynthError with Eq::{not_equal, equal}
-
-///|
-pub extend ClapSynthError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
 pub impl Show for ClapSynthError with fn output(self, logger) {
   logger.write_string(@debug.to_string(self))
 }

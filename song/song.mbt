@@ -78,7 +78,7 @@ pub fn[C] SectionOccurrence::start(
 }
 
 ///|
-pub fn[C] SectionOccurrence::end_(
+pub fn[C] SectionOccurrence::ends_at(
   self : SectionOccurrence[C],
 ) -> @time.Rational {
   self.span.end_
@@ -94,7 +94,7 @@ pub fn[C] SectionOccurrence::checked_shift(
   guard offset.num != 0L else { return Some(self) }
   guard self.start().checked_add(offset) is Some(start) &&
     start.num >= 0L &&
-    self.end_().checked_add(offset) is Some(end_) else {
+    self.ends_at().checked_add(offset) is Some(end_) else {
     return None
   }
   Some({ ..self, span: @pattern.TimeSpan(start, end_), })
@@ -154,7 +154,7 @@ pub fn[C] Song::Song(
     }
     ids[id] = true
     let start = part.start.unwrap_or(cursor)
-    guard start.checked_add(part.section.length_cycles()) is Some(end_) else {
+    guard start.checked_add(part.section.duration()) is Some(end_) else {
       raise DurationOverflow
     }
     occurrences.push({
@@ -330,7 +330,7 @@ pub fn[O] SongEntry::start(self : SongEntry[O]) -> @time.Rational {
 }
 
 ///|
-pub fn[O] SongEntry::end_(self : SongEntry[O]) -> @time.Rational {
+pub fn[O] SongEntry::ends_at(self : SongEntry[O]) -> @time.Rational {
   self.span.end_
 }
 
@@ -370,21 +370,3 @@ pub fn SongEventOrigin::layer(
 ) -> @identity.SectionLayerId {
   self.layer
 }
-
-///|
-pub extend SongBuildError with Debug::{to_repr}
-
-///|
-pub extend SongBuildError with Eq::{not_equal, equal}
-
-///|
-pub extend NegativeStart with Eq::{not_equal, equal}
-
-///|
-pub extend NegativeStart with Debug::{to_repr}
-
-///|
-pub extend SongEventOrigin with Debug::{to_repr}
-
-///|
-pub extend SongEventOrigin with Eq::{not_equal, equal}

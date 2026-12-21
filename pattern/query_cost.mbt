@@ -437,12 +437,6 @@ pub(all) enum QueryCostMetric {
 }
 
 ///|
-pub extend QueryCostMetric with Eq::{equal, not_equal}
-
-///|
-pub extend QueryCostMetric with Debug::{to_repr}
-
-///|
 /// The dominant contributor to one `QueryCost` dimension of a `PatternDoc`:
 /// either a referenced definition (by its reference node ID) or a 1-based
 /// member index within an unnamed `Stack` (with that stack's node ID).
@@ -451,12 +445,6 @@ pub(all) enum CostCulprit {
   Reference(@identity.PatternNodeId)
   StackBranch(@identity.PatternNodeId, Int32)
 }
-
-///|
-pub extend CostCulprit with Eq::{equal, not_equal}
-
-///|
-pub extend CostCulprit with Debug::{to_repr}
 
 ///|
 fn NodeCost::metric_value(

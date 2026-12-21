@@ -29,13 +29,42 @@ pub(all) suberror UnknownSample {
 pub impl Show for UnknownSample
 
 // Types and methods
+pub(all) enum CompiledExpr {
+  Silence
+  Hit(@sound.Drum)
+  Sample(@sound.Sample)
+  Note(Double)
+  Chord(ArrayView[Int32])
+  VoiceInstrument(@sound.Instrument)
+  VoiceSample(@sound.Sample)
+  Number(@control.Control, Double)
+  SliceIndex(Int32, Int32)
+  Signal(@control.Control, SignalShape, Double, Double, @pattern.TimeScale)
+  Sequence(ArrayView[CompiledExpr])
+  Stack(ArrayView[CompiledExpr])
+  Weighted(@pattern.WeightedSlots[CompiledExpr])
+  Rev(CompiledExpr)
+  Fast(CompiledExpr, @pattern.TimeScale)
+  Slow(CompiledExpr, @pattern.TimeScale)
+  Iter(CompiledExpr, @time.CycleCount)
+  Ply(CompiledExpr, @pattern.PlyCount)
+  Euclid(CompiledExpr, Int32, Int32, Int32)
+  Degrade(CompiledExpr, @pattern.Probability, Int32?)
+  Every(CompiledExpr, CompiledExpr, @time.CycleCount)
+  Jux(CompiledExpr, CompiledExpr)
+  Instruments(CompiledExpr, CompiledExpr)
+  Slice(CompiledExpr, CompiledExpr, Int32)
+  Scalar(CompiledExpr, @control.Control, Double)
+  ControlPattern(CompiledExpr, CompiledExpr, @control.Control)
+}
+
 type Pattern
 pub fn Pattern::delay(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::duck(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::events(Self, during? : @pattern.TimeSpan) -> Array[@pattern.Event[ScoreEvent]] raise @pattern.QueryError
-pub fn Pattern::expr(Self) -> PatternNode?
+pub fn Pattern::expr(Self) -> PatternNode
 pub fn[F : TimeFactor] Pattern::fast(Self, F) -> Self raise @pattern.InvalidTimeScale
-pub fn Pattern::from_snapshot(@pattern.PatternSnapshot[ScoreEvent, Unit]) -> Self
+pub fn Pattern::from_compiled(CompiledExpr, @pattern.PatternSnapshot[ScoreEvent, Unit], samples? : ArrayView[@sound.Sample]) -> Self
 pub fn Pattern::gain(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::pan(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::rev(Self) -> Self
@@ -53,6 +82,7 @@ pub(all) enum PatternExpr {
   Fast(PatternNode, @pattern.TimeScale)
   Slow(PatternNode, @pattern.TimeScale)
   Control(PatternNode, @control.Control, Double)
+  Compiled(CompiledExpr, @pattern.PatternSnapshot[ScoreEvent, Unit], ArrayView[@sound.Sample])
 }
 
 pub struct PatternNode {
@@ -66,10 +96,17 @@ pub(all) struct ScoreEvent {
   controls : @pattern.ControlMap
 }
 pub fn ScoreEvent::ScoreEvent(@sound.Sound) -> Self
-pub fn ScoreEvent::equal(Self, Self) -> Bool
-pub fn ScoreEvent::not_equal(Self, Self) -> Bool
-pub fn ScoreEvent::to_repr(Self) -> @debug.Repr
 pub impl @pattern.WithControls for ScoreEvent
+
+pub(all) enum SignalShape {
+  Ramp
+  Sine
+  Cosine
+  Saw
+  Isaw
+  Tri
+  Square
+}
 
 // Type aliases
 

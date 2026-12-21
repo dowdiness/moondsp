@@ -39,6 +39,7 @@ priv struct ScoreJob {
   ticks : Int64
   keys : FixedArray[FixedArray[@control.Control]]
   buffer : FixedArray[Int32]
+  export_until : @time.Rational?
 }
 
 ///|
@@ -53,8 +54,144 @@ fn ScoreAudit::compare_words(
 }
 
 ///|
-fn song_row(w : FixedArray[Int32], index : Int32) -> Int32 {
-  w[15] + 5 + w[w[15] + 4] + 10 * index
+/// Whether a compiled score image encodes a single looping pattern or a song.
+priv enum ScoreKindTag {
+  SinglePattern
+  OneShotSong
+  RepeatingSong
+}
+
+///|
+/// Unboxed read-only view over a compiled score image's word array.
+priv struct ScoreImage(FixedArray[Int32])
+
+///|
+/// Unboxed offset of one occurrence row in a song's arrangement table.
+priv struct OccurrenceRow(Int32)
+
+///|
+/// Unboxed offset of a material table (root node + member list).
+priv struct MaterialTable(Int32)
+
+///|
+fn ScoreImage::kind(self : ScoreImage) -> ScoreKindTag {
+  match self.0[@build.HEADER_KIND] {
+    @build.KIND_LOOP => SinglePattern
+    @build.KIND_REPEATING_SONG => RepeatingSong
+    _ => OneShotSong
+  }
+}
+
+///|
+fn ScoreImage::body_offset(self : ScoreImage) -> Int32 {
+  self.0[@build.HEADER_TABLE]
+}
+
+///|
+fn ScoreImage::song_duration(self : ScoreImage) -> @time.Rational {
+  score_fraction(self.0, self.body_offset())
+}
+
+///|
+fn ScoreImage::song_period_denominator(self : ScoreImage) -> Int64 {
+  match self.kind() {
+    RepeatingSong => score_i64(self.0, self.body_offset() + 2)
+    SinglePattern | OneShotSong => 1L
+  }
+}
+
+///|
+fn ScoreImage::occurrence_count(self : ScoreImage) -> Int32 {
+  self.0[self.body_offset() + 4]
+}
+
+///|
+fn ScoreImage::part_count(self : ScoreImage) -> Int32 {
+  match self.kind() {
+    SinglePattern => 1
+    OneShotSong | RepeatingSong => self.occurrence_count()
+  }
+}
+
+///|
+fn ScoreImage::material_for_part(
+  self : ScoreImage,
+  index : Int32,
+) -> MaterialTable {
+  match self.kind() {
+    SinglePattern => MaterialTable(self.body_offset())
+    OneShotSong | RepeatingSong =>
+      MaterialTable(self.0[self.occurrence(index).section_offset(self)])
+  }
+}
+
+///|
+fn ScoreImage::occurrence(self : ScoreImage, index : Int32) -> OccurrenceRow {
+  let body = self.body_offset()
+  OccurrenceRow(body + 5 + self.0[body + 4] + 10 * index)
+}
+
+///|
+fn OccurrenceRow::section_offset(
+  self : OccurrenceRow,
+  image : ScoreImage,
+) -> Int32 {
+  image.0[self.0 + 1]
+}
+
+///|
+fn OccurrenceRow::cycle_span(
+  self : OccurrenceRow,
+  image : ScoreImage,
+) -> @pattern.TimeSpan {
+  @pattern.TimeSpan(
+    score_fraction(image.0, self.0 + 2),
+    score_fraction(image.0, self.0 + 6),
+  )
+}
+
+///|
+fn OccurrenceRow::placement_grid(
+  self : OccurrenceRow,
+  image : ScoreImage,
+  period_den : Int64,
+) -> Int64 raise SourceProblem {
+  placement_grid(
+    score_i64(image.0, self.0 + 4),
+    score_i64(image.0, self.0 + 8),
+    period_den,
+  )
+}
+
+///|
+fn OccurrenceRow::comparison_words(
+  self : OccurrenceRow,
+  image : ScoreImage,
+) -> Int32 {
+  let name_length = image.0[image.0[self.0]]
+  1 + (name_length + 3) / 4 + 8
+}
+
+///|
+fn MaterialTable::root_node(self : MaterialTable, image : ScoreImage) -> Int32 {
+  image.0[self.0]
+}
+
+///|
+fn MaterialTable::member_count(
+  self : MaterialTable,
+  image : ScoreImage,
+) -> Int32 {
+  image.0[self.0 + 1]
+}
+
+///|
+fn MaterialTable::member_offset(
+  self : MaterialTable,
+  image : ScoreImage,
+  index : Int32,
+) -> Int32 {
+  image.0[self.0 + 2 + index]
 }
 
 ///|
@@ -62,26 +199,49 @@ fn ScoreAudit::measure(
   self : ScoreAudit,
   window : @pattern.QueryWindow,
   ticks : Int64,
+  export_until? : @time.Rational,
 ) -> Bool raise SourceProblem {
-  let w = self.costing.words
-  let i = self.parts.length()
+  let image = ScoreImage(self.costing.words)
+  let kind = image.kind()
+  let part_index = self.parts.length()
   let mut grid = ticks
-  let (material, rate) = if w[14] == 0 {
-    (w[15], one_cycle)
-  } else {
-    let row = song_row(w, i)
-    let section = w[row + 1]
-    let period = if w[14] == 2 { score_i64(w, w[15] + 2) } else { 1L }
-    let placement = placement_grid(
-      score_i64(w, row + 4),
-      score_i64(w, row + 8),
-      period,
-    )
-    grid = common_grid(grid, placement)
-    self.compare_words(1 + (w[w[row]] + 3) / 4 + 8)
-    (w[section], score_fraction(w, section + 1))
+  let mut eff_span = window.span()
+  if export_until is Some(until) {
+    if until.num == 0L {
+      self.parts.push(empty_cost)
+      return kind is SinglePattern ||
+        self.parts.length() == image.occurrence_count()
+    }
+    if until < eff_span {
+      eff_span = until
+    }
   }
-  guard window.span().checked_mul(rate) is Some(width) else {
+  let (material, rate) = match kind {
+    SinglePattern => (MaterialTable(image.body_offset()), one_cycle)
+    OneShotSong | RepeatingSong => {
+      let row = image.occurrence(part_index)
+      let section = row.section_offset(image)
+      let placement = row.placement_grid(image, image.song_period_denominator())
+      grid = common_grid(grid, placement)
+      self.compare_words(row.comparison_words(image))
+      if export_until is Some(until) {
+        let span = row.cycle_span(image)
+        if span.begin >= until {
+          self.parts.push(empty_cost)
+          return self.parts.length() == image.occurrence_count()
+        }
+        let stop = if span.end_ < until { span.end_ } else { until }
+        guard stop.checked_sub(span.begin) is Some(overlap) else {
+          raise magnitude_limit_error()
+        }
+        if overlap < eff_span {
+          eff_span = overlap
+        }
+      }
+      (MaterialTable(image.0[section]), score_fraction(image.0, section + 1))
+    }
+  }
+  guard eff_span.checked_mul(rate) is Some(width) else {
     raise OverLimit(
       ArrangementExpansion({
         metric: Magnitude,
@@ -92,18 +252,19 @@ fn ScoreAudit::measure(
       }),
     )
   }
-  let mut sum = empty_cost
-  let path : ClockPath = { grid, growth: 1L, }
-  let growth = path.scaled(rate.num, rate.den)
-  for j in 0..<w[material + 1] {
-    let entry = w[material + 2 + j]
-    if w[14] == 0 {
-      self.compare_words(w[w[entry + 4]] + 7)
+  let mut part_cost = empty_cost
+  let clock_path : ClockPath = { grid, growth: 1L, }
+  let growth = clock_path.scaled(rate.num, rate.den)
+  let root = material.root_node(image)
+  for member_index in 0..<material.member_count(image) {
+    let entry = material.member_offset(image, member_index)
+    if kind is SinglePattern {
+      self.compare_words(image.0[image.0[entry + 4]] + 7)
     }
-    sum = sum.plus(
+    part_cost = part_cost.plus(
       self.costing.query(
-        w[material],
-        member_choices(w, entry),
+        root,
+        member_choices(image.0, entry),
         width,
         false,
         1,
@@ -111,8 +272,8 @@ fn ScoreAudit::measure(
       ),
     )
   }
-  self.parts.push(sum)
-  w[14] == 0 || self.parts.length() == w[w[15] + 4]
+  self.parts.push(part_cost)
+  kind is SinglePattern || self.parts.length() == image.occurrence_count()
 }
 
 ///|
@@ -121,25 +282,43 @@ fn ScoreAudit::measure(
 fn ScoreAudit::peak(
   self : ScoreAudit,
   width : @time.Rational,
+  export_until? : @time.Rational,
 ) -> ScoreCost raise SourceProblem {
-  let w = self.costing.words
-  if w[14] == 0 {
-    return self.parts[0]
+  let image = ScoreImage(self.costing.words)
+  guard !(image.kind() is SinglePattern) else { return self.parts[0] }
+  let (eff_width, last_start) = match export_until {
+    None => (width, None)
+    Some(until) => {
+      if until.num == 0L {
+        return empty_cost
+      }
+      let w = if until < width { until } else { width }
+      guard until.checked_sub(w) is Some(last) else {
+        raise magnitude_limit_error()
+      }
+      (w, Some(last))
+    }
   }
   let spans = Array::makei(self.parts.length(), i => {
-    let pos = song_row(w, i)
-    @pattern.TimeSpan(score_fraction(w, pos + 2), score_fraction(w, pos + 6))
+    image.occurrence(i).cycle_span(image)
   })
   let mut peak = empty_cost
-  arrangement_windows(spans, score_fraction(w, w[15]), w[14] == 2, width, counts => {
-    let mut cost = empty_cost
-    for i, count in counts {
-      if count > 0 {
-        cost = cost.plus(self.parts[i].times(count))
+  arrangement_windows(
+    spans,
+    image.song_duration(),
+    image.kind() is RepeatingSong,
+    eff_width,
+    last_start?,
+    counts => {
+      let mut window_cost = empty_cost
+      for i, count in counts {
+        if count > 0 {
+          window_cost = window_cost.plus(self.parts[i].times(count))
+        }
       }
-    }
-    peak = peak.peak(cost)
-  })
+      peak = peak.peak(window_cost)
+    },
+  )
   peak
 }
 
@@ -149,54 +328,39 @@ fn ScoreAudit::seal(
   window : @pattern.QueryWindow,
   ticks : Int64,
   keys : FixedArray[FixedArray[@control.Control]],
+  export_until? : @time.Rational,
 ) -> CompiledScore raise SourceProblem {
   let w = self.costing.words
-  let c = self.peak(window.span())
-  let mut worst = check_bound(
-    None,
-    Events,
-    c.events.to_double(),
-    MAX_EVENTS_PER_QUERY.to_double(),
-    None,
-  )
-  worst = check_bound(
-    worst,
-    Work,
-    c.calls.to_double(),
-    PLAYBACK_WORK_LIMIT,
-    None,
-  )
-  worst = check_bound(
-    worst,
-    Work,
-    c.emitted.to_double(),
-    SCORE_ROWS.to_double(),
-    None,
-  )
-  worst = check_bound(
-    worst,
-    Work,
-    c.reads.to_double(),
-    @build.READ_LIMIT.to_double(),
-    None,
-  )
-  worst = check_bound(
-    worst,
-    Work,
-    c.passes.to_double(),
-    PLAYBACK_WORK_LIMIT,
-    None,
-  )
-  if worst is Some((_, d)) {
-    if w[14] == 0 {
-      raise OverLimit(PatternExpansion(d))
-    }
-    raise OverLimit(ArrangementExpansion(d))
+  let image_view = ScoreImage(w)
+  let peak_cost = self.peak(window.span(), export_until?)
+  let work_limit = match export_until {
+    None => PLAYBACK_WORK_LIMIT
+    Some(_) => CAPTURE_WORK_LIMIT
   }
-  if w[14] == 0 {
-    let table = w[self.used - 1]
-    for i in 0..<w[table] {
-      let row = w[table + i + 1]
+  let limits : ReadOnlyArray[(ExpansionMetric, Double, Double)] = [
+    (Events, peak_cost.events.to_double(), MAX_EVENTS_PER_QUERY.to_double()),
+    (Work, peak_cost.calls.to_double(), work_limit),
+    (Work, peak_cost.emitted.to_double(), SCORE_ROWS.to_double()),
+    (Work, peak_cost.reads.to_double(), @build.READ_LIMIT.to_double()),
+    (Work, peak_cost.passes.to_double(), work_limit),
+  ]
+  let worst = for entry in limits; worst = None {
+    let (metric, measured, limit) = entry
+    continue check_bound(worst, metric, measured, limit, None)
+  } nobreak {
+    worst
+  }
+  if worst is Some((_, detail)) {
+    match image_view.kind() {
+      SinglePattern => raise OverLimit(PatternExpansion(detail))
+      OneShotSong | RepeatingSong =>
+        raise OverLimit(ArrangementExpansion(detail))
+    }
+  }
+  if image_view.kind() is SinglePattern {
+    let rank_table = w[self.used - 1]
+    for i in 0..<w[rank_table] {
+      let row = w[rank_table + i + 1]
       let size = w[row + 2]
       let arity = w[row + 3 + size]
       // A concatenation with k leaves has fewer than k internal nodes.
@@ -218,12 +382,12 @@ fn ScoreAudit::seal(
   writer.rational(window.span(), at)
   for
     field in [
-      c.calls,
-      c.passes,
-      c.emitted,
-      c.events,
-      c.reads,
-      c.depth,
+      peak_cost.calls,
+      peak_cost.passes,
+      peak_cost.emitted,
+      peak_cost.events,
+      peak_cost.reads,
+      peak_cost.depth,
       self.comparison,
     ] {
     let pos = writer.reserve(1, at)
@@ -238,7 +402,7 @@ fn ScoreAudit::seal(
     words: image,
     ticks,
     window,
-    cost: c,
+    cost: peak_cost,
     comparison: self.comparison,
   }
 }
@@ -246,19 +410,20 @@ fn ScoreAudit::seal(
 ///|
 fn ScoreJob::advance(self : ScoreJob) -> CompiledScore? raise SourceProblem {
   let stage = self.stage
+  let live = self.export_until is None
   self.stage = Finished
   self.stage = match stage {
     Resolve(input) => Write(input.resolve())
     Write(tracked) => {
       let writer : ScoreWriter = { words: self.buffer, used: 0, }
-      Project(writer, tracked.score, writer.write_body(tracked))
+      Project(writer, tracked.score, writer.write_body(tracked, live~))
     }
     WriteDirect(direct) => {
       let writer : ScoreWriter = { words: self.buffer, used: 0, }
-      Rank(writer, writer.write_direct(direct), 0)
+      Rank(writer, writer.write_direct(direct, live~), 0)
     }
     Project(writer, score, nodes) =>
-      Rank(writer, writer.project_score(score, nodes), score.body_at)
+      Rank(writer, writer.project_score(score, nodes, live~), score.body_at)
     Rank(writer, music, at) => {
       if music is Some(graph) {
         graph.write_index(writer, at)
@@ -281,7 +446,11 @@ fn ScoreJob::advance(self : ScoreJob) -> CompiledScore? raise SourceProblem {
       }
     }
     Measure(audit) => {
-      let finished = audit.measure(self.window, self.ticks) catch {
+      let finished = audit.measure(
+        self.window,
+        self.ticks,
+        export_until?=self.export_until,
+      ) catch {
         OverLimit(PatternExpansion(detail)) if self.buffer[14] != 0 =>
           raise OverLimit(ArrangementExpansion(detail))
         error => raise error
@@ -292,7 +461,15 @@ fn ScoreJob::advance(self : ScoreJob) -> CompiledScore? raise SourceProblem {
         Measure(audit)
       }
     }
-    Seal(audit) => return Some(audit.seal(self.window, self.ticks, self.keys))
+    Seal(audit) =>
+      return Some(
+        audit.seal(
+          self.window,
+          self.ticks,
+          self.keys,
+          export_until?=self.export_until,
+        ),
+      )
     Finished => abort("score job already consumed")
   }
   None
@@ -314,6 +491,7 @@ fn score_job(
   window : @pattern.QueryWindow,
   hz : Int32,
   keys : FixedArray[FixedArray[@control.Control]],
+  export_until? : @time.Rational,
 ) -> ScoreJob {
   guard hz > 0 && hz <= 384000 else { abort("invalid playback format") }
   {
@@ -322,5 +500,6 @@ fn score_job(
     keys,
     ticks: 240000L * hz.to_int64(),
     buffer: FixedArray::make(SCORE_WORDS, 0),
+    export_until,
   }
 }

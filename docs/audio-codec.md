@@ -61,13 +61,13 @@ last frame are ignored. `decode` does not check STREAMINFO's MD5.
 
 ## Rendering a score to a file (`render`)
 
-[`@render.mini` and `@render.music`](../render/README.mbt.md) produce an
-independent stereo recording from text or MoonBit music. Both provide
-standard instruments, drums, generated sounds and recordings. They render
+[`@render.audio`](../render/README.mbt.md) produces an
+independent stereo recording from Mini text, a frozen draft, or MoonBit music.
+It provides standard instruments, drums, generated sounds and recordings and renders
 at 48 kHz unless you pass `sample_rate`.
 
 ```moonbit
-let take = @render.mini("note(\"60 [64 67]\").s(\"piano_c4\")")
+let take = @render.audio("note(\"60 [64 67]\").s(\"piano_c4\")")
 let wav = take.wav(format=PcmI24)
 ```
 
@@ -109,7 +109,7 @@ Consecutive captures preserve the waveform across the cut. Successive
 `Cycles` requests share the rounding of their musical endpoints.
 `CaptureError::RejectedNotes(count)` reports notes refused during this
 take. The player has advanced by the requested length. Independent calls
-to `mini` and `music` report the same condition as
+to `@render.audio` report the same condition as
 `RenderError::RejectedNotes(count)`. Intentional silence is valid.
 `capture_with_blocks(player, length, after_block)` calls the host after
 each copied block, including a partial final one. It propagates host errors
@@ -137,7 +137,7 @@ sooner. To reproduce the former CLI default use `--play-on 2`. For the
 former `--tail N` use `--play-on N`.
 
 The higher-level `cli/render` package exposes one async `render` function
-with the same `ending` argument as `@render.mini` and `@render.music`.
+with the same `ending` argument as `@render.audio`.
 Each call owns its player, so a nested render cannot replace the outer
 render's observer. Pass `on_onset_json` to receive each main-mix onset as
 a JSON string without the line ending. Omitting it skips event storage and

@@ -112,12 +112,11 @@ pub fn MasterConfig::is_transparent(self : MasterConfig) -> Bool {
 
 ///|
 /// A parsed score exposes its tempo and arrangement before lowering.
-#internal(offline_rendering)
-pub struct PlaySource {
-  priv body : PlayBody[ScoreDoc]
-  priv construction : Construction
+priv struct PlaySource {
+  body : PlayBody[ScoreDoc]
+  construction : Construction
   info : ScoreInfo
-  priv layers : LayerIndex
+  layers : LayerIndex
 }
 
 ///|

@@ -12,9 +12,6 @@ pub suberror PatchMixerError {
 }
 
 ///|
-pub extend PatchMixerError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
 fn lifecycle_error(error : @lifecycle.LifecycleError) -> PatchMixerError {
   match error {
     InvalidConfiguration => InvalidConfiguration

@@ -29,7 +29,7 @@ test "Player::compile(@score.Pattern) matches @render.music bit-for-bit across c
   let p = @render.player(sample_rate=48000, block_size=128)
   p.compile(phrase).start()
   let from_player = @render.capture(p, Frames(4096L))
-  let from_offline = @render.music(
+  let from_offline = @render.audio(
     phrase,
     sample_rate=48000,
     length=Frames(4096L),
@@ -57,14 +57,14 @@ test "Player::compile(@song.Song) and RepeatingSong match @render.music across s
   let p_song = @render.player(sample_rate=48000, block_size=128)
   p_song.compile(song).start()
   let cap_song = @render.capture(p_song, Cycles(2))
-  let ref_song = @render.music(song, sample_rate=48000, length=Cycles(2))
+  let ref_song = @render.audio(song, sample_rate=48000, length=Cycles(2))
   assert_eq(cap_song.samples(), ref_song.samples())
 
   // Repeating song across wrap-around into cycle 3
   let p_rep = @render.player(sample_rate=48000, block_size=128)
   p_rep.compile(song.repeat()).start()
   let cap_rep = @render.capture(p_rep, Cycles(3))
-  let ref_rep = @render.music(
+  let ref_rep = @render.audio(
     song.repeat(),
     sample_rate=48000,
     length=Cycles(3),
@@ -81,7 +81,7 @@ test "same-named distinct sections preserve their own audio in Player::compile" 
   let p = @render.player(sample_rate=48000, block_size=128)
   p.compile(song).start()
   let cap = @render.capture(p, Cycles(2))
-  let offline = @render.music(song, sample_rate=48000, length=Cycles(2))
+  let offline = @render.audio(song, sample_rate=48000, length=Cycles(2))
   assert_eq(cap.samples(), offline.samples())
   // Section 2 begins at frame 80,000 (1 cycle at 144 BPM, 48 kHz) and must be audible
   assert_true(energy(cap.samples(), 80000, 84096) > 0.1)
@@ -93,7 +93,7 @@ test "single-element sequence audio matches @render.music across cycles" {
   let p = @render.player(sample_rate=48000, block_size=128)
   p.compile(phrase).start()
   let cap = @render.capture(p, Cycles(2))
-  let offline = @render.music(phrase, sample_rate=48000, length=Cycles(2))
+  let offline = @render.audio(phrase, sample_rate=48000, length=Cycles(2))
   assert_eq(cap.samples(), offline.samples())
 }
 

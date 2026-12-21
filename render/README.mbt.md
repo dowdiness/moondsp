@@ -10,7 +10,7 @@ an audio device, or a directory of samples.
 ```mbt check
 ///|
 test "a piano phrase to a WAV file" {
-  let audio = @render.mini("note(\"C4 E4 G4\").s(\"piano_c4\")")
+  let audio = @render.audio("note(\"C4 E4 G4\").s(\"piano_c4\")")
   let wav = audio.wav()
   assert_eq(audio.sample_rate(), 48000)
   assert_eq(audio.frames(), 96000)
@@ -19,7 +19,7 @@ test "a piano phrase to a WAV file" {
 }
 ```
 
-`mini` reads the entire score, including tempo, effects and song layout.
+`audio` reads the entire score, including tempo, effects and song layout.
 A source error is available as `InvalidSource(problem)`.
 `samples()` is a read-only view of interleaved stereo floats in left,
 right order. `wav()` returns bytes in 16-bit PCM by default. Use
@@ -44,7 +44,7 @@ test "melody over a beat" {
   ])
   let beat = @score.sequence([@score.hit(Bd), @score.hit(Sd)])
   assert_eq(melody.events().length(), 3)
-  let audio = @render.music(melody + beat, bpm=100)
+  let audio = @render.audio(melody + beat, bpm=100)
   assert_eq(audio.frames(), 115200)
   assert_true(audio.samples().any(sample => sample != 0.0))
 }
@@ -64,7 +64,7 @@ catalog to use with a custom renderer. An unknown standard name raises
 test "record a piano phrase with room reverb" {
   let piano = @score.sample("piano_c4", pitch=60)
   let lead = piano.gain(0.5).fast(2).room(0.3)
-  let take = @render.music(lead + @score.hit(Bd))
+  let take = @render.audio(lead + @score.hit(Bd))
   assert_true(take.samples().any(sample => sample != 0.0))
 }
 ```
@@ -88,11 +88,11 @@ test "arrange a phrase and its answer" {
   let verse = @song.section("verse", phrase, cycles=2)
   let answer = @song.section("answer", phrase.rev() + @score.hit(Bd))
   let song = @song.arrange([verse, answer], bpm=90)
-  let audio = @render.music(song, sample_rate=44100)
+  let audio = @render.audio(song, sample_rate=44100)
   assert_eq(audio.frames(), 8 * 44100)
   let part = song.occurrences()[1]
   let solo = song.solo(part.id()).unwrap()
-  let answer_only = @render.music(solo, sample_rate=44100)
+  let answer_only = @render.audio(solo, sample_rate=44100)
   assert_eq(answer_only.frames(), audio.frames())
   assert_true(answer_only.samples()[:2 * 5 * 44100].all(x => x == 0))
 }
@@ -109,8 +109,8 @@ Open `phrase.wav` to hear the four sections. An optional argument after
 `--` sets the output path.
 
 To read a finite arrangement from Mini, pass `@mini.parse_song(text)`
-directly to `music`. The written tempo stays with the song. Set `bpm` when
-rendering to try another tempo. Use `@render.mini(text)` for a full score
+directly to `audio`. The written tempo stays with the song. Set `bpm` when
+rendering to try another tempo. Use `@render.audio(text)` for a full score
 with a master mix or playback directives.
 
 ```mbt check
@@ -119,8 +119,8 @@ test "try a song at a different tempo" {
   let song = @mini.parse_song(
     "bpm(60); song(section(\"a\",1,note(\"C4 G4\")),part(\"1\",\"a\"))",
   )
-  assert_eq(@render.music(song).frames(), 192000)
-  assert_eq(@render.music(song, bpm=120).frames(), 96000)
+  assert_eq(@render.audio(song).frames(), 192000)
+  assert_eq(@render.audio(song, bpm=120).frames(), 96000)
 }
 ```
 
@@ -141,8 +141,8 @@ A repeating song starts another pass if there is time left.
 ///|
 test "preview a slower phrase" {
   let phrase = @mini.parse("note(\"C4 G4\").slow(2)")
-  let full = @render.music(phrase, length=Cycles(2))
-  let preview = @render.music(phrase, length=Seconds(1.5))
+  let full = @render.audio(phrase, length=Cycles(2))
+  let preview = @render.audio(phrase, length=Seconds(1.5))
   assert_eq(full.frames(), 192000)
   assert_eq(preview.frames(), 72000)
   assert_eq(preview.samples(), full.samples()[:144000])
@@ -159,8 +159,8 @@ next downbeat. Use the same `ending` with Mini and MoonBit music.
 test "keep the last chord of a sample" {
   let text = "chord(\"Dm7 G7\").s(\"piano_c4\").room(0.3)"
   let ending = @render.LetRing(Seconds(2))
-  let sample = @render.mini(text, ending~)
-  let loop_audio = @render.music(@mini.parse(text))
+  let sample = @render.audio(text, ending~)
+  let loop_audio = @render.audio(@mini.parse(text))
   assert_eq(loop_audio.frames(), 96000)
   assert_eq(sample.frames(), 192000)
   assert_true(sample.samples()[:192000] == loop_audio.samples())
@@ -206,7 +206,7 @@ diagnostic. A `Sample(LoadFailed(sample, cause))` retains the original
 error from the decoder or the sample store. `wav()` can also raise a codec error.
 
 A rest is valid audio. If the bank cannot play a requested note, both
-`mini` and `music` raise `RejectedNotes(count)` after recording the
+`audio` and `audio` raise `RejectedNotes(count)` after recording the
 requested interval. The count includes every refused note, even when
 other notes played or the song ended on the last frame.
 

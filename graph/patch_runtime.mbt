@@ -10,9 +10,6 @@ pub(all) suberror PatchSwapError {
 }
 
 ///|
-pub extend PatchSwapError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
 pub impl Show for PatchSwapError with fn output(self, logger) {
   logger.write_string(@debug.to_string(self))
 }

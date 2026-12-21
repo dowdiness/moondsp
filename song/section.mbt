@@ -101,7 +101,7 @@ pub fn[C] Section::id(self : Section[C]) -> @identity.SectionId {
 }
 
 ///|
-pub fn[C] Section::length_cycles(self : Section[C]) -> @time.Rational {
+pub fn[C] Section::duration(self : Section[C]) -> @time.Rational {
   self.length_cycles
 }
 
@@ -114,9 +114,3 @@ pub fn[C] Section::rate(self : Section[C]) -> @pattern.TimeScale {
 pub fn[C] Section::layers(self : Section[C]) -> ArrayView[SectionLayer[C]] {
   self.layers[:]
 }
-
-///|
-pub extend SectionBuildError with Debug::{to_repr}
-
-///|
-pub extend SectionBuildError with Eq::{not_equal, equal}

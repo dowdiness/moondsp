@@ -8,7 +8,10 @@ test "rejected proposal preserves running player and clock" {
   let input = @mini.PlaybackInput::text(
     "bpm(1000); song(section(\"a\",1/256,note(\"60\")),part(\"p\",\"a\")).repeat()",
   )
-  let proposal = @local.compile(p.scheduler, input).0
+  let proposal = @local.compile(
+      p.scheduler,
+      @mini.PreparedScore::from_input(input),
+    ).0
   let refused = try {
     ignore(proposal.at(@transport.Tempo(1000.0)))
     false

@@ -75,13 +75,65 @@ pub fn ScoreInfo::samples(self : ScoreInfo) -> ArrayView[@sound.Sample] {
 }
 
 ///|
+priv enum PreparedBody {
+  Tracked(TrackedScore, @sound.Catalog)
+  Direct(DirectScore, @sound.Catalog)
+}
+
+///|
+/// A parsed, catalog-validated score ready for inspection and compilation
+/// into either a live cue or a finite offline export without re-parsing.
+pub struct PreparedScore {
+  priv body : PreparedBody
+}
+
+///|
+pub fn PreparedScore::info(self : PreparedScore) -> ScoreInfo {
+  match self.body {
+    Tracked(tracked, _) => tracked.score.info
+    Direct(direct, _) => direct.info
+  }
+}
+
+///|
+pub fn PreparedScore::from_input(
+  input : PlaybackInput,
+) -> PreparedScore raise SourceProblem {
+  { body: Tracked(input.resolve(), input.catalog), }
+}
+
+///|
+pub fn PreparedScore::from_pattern(
+  pattern : @score.Pattern,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+) -> PreparedScore raise SourceProblem {
+  { body: Direct(prepare_direct_pattern(pattern, catalog), catalog), }
+}
+
+///|
+pub fn PreparedScore::from_song(
+  song : @song.Song[@score.Pattern],
+  repeat~ : Bool = false,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+) -> PreparedScore raise SourceProblem {
+  { body: Direct(prepare_direct_song(song, repeat, catalog), catalog), }
+}
+
+///|
 fn run_score_job(
   stage : ScoreStage,
   info : ScoreInfo,
   catalog : @sound.Catalog,
   request : @compiled.Request,
+  export_until? : @time.Rational,
 ) -> (@compiled.Output, ScoreInfo) raise SourceProblem {
-  let job = score_job(stage, request.window, request.hz, request.keys)
+  let job = score_job(
+    stage,
+    request.window,
+    request.hz,
+    request.keys,
+    export_until?,
+  )
   let compiled = for result = job.advance() {
     if result is Some(s) {
       break s
@@ -92,35 +144,27 @@ fn run_score_job(
 }
 
 ///|
-pub fn compile_for(
-  input : PlaybackInput,
+pub fn PreparedScore::compile(
+  self : PreparedScore,
   request : @compiled.Request,
+  export_until? : @time.Rational,
 ) -> (@compiled.Output, ScoreInfo) raise SourceProblem {
-  let tracked = input.resolve()
-  run_score_job(Write(tracked), tracked.score.info, input.catalog, request)
-}
-
-///|
-/// Compile a programmatic `@score.Pattern` into a bounded score program for
-/// real-time playback against `catalog`.
-pub fn compile_pattern(
-  pattern : @score.Pattern,
-  request : @compiled.Request,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
-) -> (@compiled.Output, ScoreInfo) raise SourceProblem {
-  let direct = prepare_direct_pattern(pattern, catalog)
-  run_score_job(WriteDirect(direct), direct.info, catalog, request)
-}
-
-///|
-/// Compile a programmatic `@song.Song[@score.Pattern]` into a bounded score
-/// program for real-time playback against `catalog`.
-pub fn compile_song(
-  song : @song.Song[@score.Pattern],
-  request : @compiled.Request,
-  repeat~ : Bool = false,
-  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
-) -> (@compiled.Output, ScoreInfo) raise SourceProblem {
-  let direct = prepare_direct_song(song, repeat, catalog)
-  run_score_job(WriteDirect(direct), direct.info, catalog, request)
+  match self.body {
+    Tracked(tracked, catalog) =>
+      run_score_job(
+        Write(tracked),
+        tracked.score.info,
+        catalog,
+        request,
+        export_until?,
+      )
+    Direct(direct, catalog) =>
+      run_score_job(
+        WriteDirect(direct),
+        direct.info,
+        catalog,
+        request,
+        export_until?,
+      )
+  }
 }

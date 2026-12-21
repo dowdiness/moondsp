@@ -6,12 +6,9 @@ and gate-off splitting on a shared `@transport.Clock`.
 ## Architecture
 
 - **`PatternScheduler`**: The real-time, zero-allocation compiled scheduler used
-  by `player`, `browser`, and `cli`. It renders compiled score programs
+  by `player`, `render`, `browser`, and `cli`. It renders compiled score programs
   (`ExecutableScore` / `Stream`), supports live replacement, tempo changes,
   and onset/signal observation without heap allocation on the audio thread.
-- **`OfflineRenderer`**: A lightweight one-shot offline renderer for MoonBit
-  `@pattern.PatternSnapshot`, `@score.Pattern`, and `@song.Song` values, used
-  by `render::music`.
 - **`compile_steps` / `compile_steps_auto`**: Compiles single-cycle
   `@pattern.Pat[T]` values into fixed `@transport.Steps[T]` tables for
   allocation-free `@transport.Track` playback.

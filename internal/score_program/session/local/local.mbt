@@ -4,11 +4,16 @@ struct Score(@model.BoundScore[@scheduler.PatternScheduler])
 ///|
 fn bind_compiled(
   owner : @scheduler.PatternScheduler,
-  run : (@compiled.Request) -> (@compiled.Output, @mini.ScoreInfo) raise @mini.SourceProblem,
+  prepared : @mini.PreparedScore,
+  window? : @pattern.QueryWindow,
+  export_until? : @time.Rational,
 ) -> (Score, @mini.ScoreInfo) raise @mini.SourceProblem {
   let target = @scheduler.destination(@port.key, owner).0
   let p = @model.profile(target)
-  let (out, settings) = run({ window: p.window, hz: p.hz, keys: p.keys, })
+  let (out, settings) = prepared.compile(
+    { window: window.unwrap_or(p.window), hz: p.hz, keys: p.keys, },
+    export_until?,
+  )
   let (program, catalog) = @compiled.unpack(out)
   (Score(@model.bind(target, program, catalog)), settings)
 }
@@ -16,28 +21,19 @@ fn bind_compiled(
 ///|
 pub fn compile(
   owner : @scheduler.PatternScheduler,
-  input : @mini.PlaybackInput,
+  prepared : @mini.PreparedScore,
 ) -> (Score, @mini.ScoreInfo) raise @mini.SourceProblem {
-  bind_compiled(owner, req => @mini.compile_for(input, req))
+  bind_compiled(owner, prepared)
 }
 
 ///|
-pub fn compile_pattern(
+pub fn compile_for_export(
   owner : @scheduler.PatternScheduler,
-  pattern : @score.Pattern,
-  catalog : @sound.Catalog,
+  prepared : @mini.PreparedScore,
+  window : @pattern.QueryWindow,
+  until : @time.Rational,
 ) -> (Score, @mini.ScoreInfo) raise @mini.SourceProblem {
-  bind_compiled(owner, req => @mini.compile_pattern(pattern, req, catalog~))
-}
-
-///|
-pub fn compile_song(
-  owner : @scheduler.PatternScheduler,
-  song : @song.Song[@score.Pattern],
-  repeat~ : Bool = false,
-  catalog : @sound.Catalog,
-) -> (Score, @mini.ScoreInfo) raise @mini.SourceProblem {
-  bind_compiled(owner, req => @mini.compile_song(song, req, repeat~, catalog~))
+  bind_compiled(owner, prepared, window~, export_until=until)
 }
 
 ///|

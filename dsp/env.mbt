@@ -10,9 +10,6 @@ pub enum EnvStage {
 }
 
 ///|
-pub extend EnvStage with Eq::{not_equal, equal}
-
-///|
 /// An ADSR envelope whose stages are straight lines in whole samples
 /// (ADR-0044 decision 4). A whole stage takes its `StageTime` and ends on
 /// its level exactly: 1 after the attack, the sustain level after the decay

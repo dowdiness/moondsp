@@ -40,9 +40,6 @@ pub impl Eq for AnalyzedGraph with fn equal(self, other) {
 }
 
 ///|
-pub extend AnalyzedGraph with Eq::{not_equal, equal}
-
-///|
 /// Position the already-indexed nodes of `nodes` directly and pair them with
 /// their `optimize_graph` result. Returns the analyzed graph and a mapping
 /// from each input index `0..<nodes.length()` to its analysis position.

@@ -9,12 +9,6 @@ pub enum NextStep[T] {
 }
 
 ///|
-pub extend NextStep with Eq::{equal, not_equal}
-
-///|
-pub extend NextStep with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
 /// A track reuses this view. Read its fields before the next read or
 /// block change. Call `next_step()` for a result you can keep.
 pub struct StepView[T] {

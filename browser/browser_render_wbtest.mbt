@@ -40,11 +40,9 @@ fn browser_plays_offline_render(
     sample_rate=@transport.SampleRate(48000.0),
     frames=@transport.BlockFrames(128),
   )
-  let (compiled, _) = @mini.compile_for(@mini.PlaybackInput::text(source), {
-    hz: 48000,
-    window,
-    keys,
-  })
+  let (compiled, _) = @mini.PreparedScore::from_input(
+    @mini.PlaybackInput::text(source),
+  ).compile({ hz: 48000, window, keys, })
   let (program, _) = @compiled.unpack(compiled)
   @build.write_score(memory, 1, program)
   assert_true(player_decide(1, false, true) is Accepted)

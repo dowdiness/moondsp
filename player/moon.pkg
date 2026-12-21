@@ -13,7 +13,6 @@ import {
   "dowdiness/moondsp/song",
   "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
-  "moonbitlang/core/debug",
 }
 
 import {
