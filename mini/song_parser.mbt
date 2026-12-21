@@ -86,7 +86,7 @@ pub fn parse_song(
     }
   }
   p.construction.require_lowerable()
-  let nodes = lower_expr_graph_to_compiled(p.expressions, live)
+  let nodes = lower_to_pattern_expr(p.expressions, live)
   let layers = ScoreLayers(
     [],
     p.expressions,

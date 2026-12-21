@@ -6,14 +6,14 @@ pub enum ScoreLayout {
 }
 
 ///|
+/// Immutable authoring information shared by the document checker and the
+/// score compiler. Only the latter produces an executable.
 priv enum ScoreSources {
   Mini(ScoreLayers)
   Direct(Array[@sound.Sample])
 }
 
 ///|
-/// Immutable authoring information shared by the document checker and the
-/// score compiler. Only the latter produces an executable.
 pub struct ScoreInfo {
   priv layout : ScoreLayout
   priv bpm : Double
@@ -75,23 +75,24 @@ pub fn ScoreInfo::samples(self : ScoreInfo) -> ArrayView[@sound.Sample] {
 }
 
 ///|
-priv enum PreparedBody {
-  Tracked(TrackedScore, @sound.Catalog)
-  Direct(DirectScore, @sound.Catalog)
+priv enum PendingScore {
+  Text(TrackedScore)
+  Composed(ComposedScore)
 }
 
 ///|
 /// A parsed, catalog-validated score ready for inspection and compilation
 /// into either a live cue or a finite offline export without re-parsing.
 pub struct PreparedScore {
-  priv body : PreparedBody
+  priv pending : PendingScore
+  priv catalog : @sound.Catalog
 }
 
 ///|
 pub fn PreparedScore::info(self : PreparedScore) -> ScoreInfo {
-  match self.body {
-    Tracked(tracked, _) => tracked.score.info
-    Direct(direct, _) => direct.info
+  match self.pending {
+    Text(tracked) => tracked.score.info
+    Composed(composed) => composed.info
   }
 }
 
@@ -99,7 +100,7 @@ pub fn PreparedScore::info(self : PreparedScore) -> ScoreInfo {
 pub fn PreparedScore::from_input(
   input : PlaybackInput,
 ) -> PreparedScore raise SourceProblem {
-  { body: Tracked(input.resolve(), input.catalog), }
+  { pending: Text(input.resolve()), catalog: input.catalog, }
 }
 
 ///|
@@ -107,7 +108,7 @@ pub fn PreparedScore::from_pattern(
   pattern : @score.Pattern,
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> PreparedScore raise SourceProblem {
-  { body: Direct(prepare_direct_pattern(pattern, catalog), catalog), }
+  { pending: Composed(prepare_pattern(pattern, catalog)), catalog, }
 }
 
 ///|
@@ -116,7 +117,7 @@ pub fn PreparedScore::from_song(
   repeat~ : Bool = false,
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> PreparedScore raise SourceProblem {
-  { body: Direct(prepare_direct_song(song, repeat, catalog), catalog), }
+  { pending: Composed(prepare_song(song, repeat, catalog)), catalog, }
 }
 
 ///|
@@ -149,22 +150,11 @@ pub fn PreparedScore::compile(
   request : @compiled.Request,
   export_until? : @time.Rational,
 ) -> (@compiled.Output, ScoreInfo) raise SourceProblem {
-  match self.body {
-    Tracked(tracked, catalog) =>
-      run_score_job(
-        Write(tracked),
-        tracked.score.info,
-        catalog,
-        request,
-        export_until?,
-      )
-    Direct(direct, catalog) =>
-      run_score_job(
-        WriteDirect(direct),
-        direct.info,
-        catalog,
-        request,
-        export_until?,
-      )
-  }
+  run_score_job(
+    Write(self.pending),
+    self.info(),
+    self.catalog,
+    request,
+    export_until?,
+  )
 }

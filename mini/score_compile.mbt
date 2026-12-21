@@ -23,8 +23,7 @@ priv struct ScoreAudit {
 /// at any yield point cancels it; no cancellation is a source diagnostic.
 priv enum ScoreStage {
   Resolve(PlaybackInput)
-  Write(TrackedScore)
-  WriteDirect(DirectScore)
+  Write(PendingScore)
   Project(ScoreWriter, ResolvedScore, Map[Int32, WrittenNode])
   Rank(ScoreWriter, MusicGraph?, Int32)
   Measure(ScoreAudit)
@@ -413,14 +412,14 @@ fn ScoreJob::advance(self : ScoreJob) -> CompiledScore? raise SourceProblem {
   let live = self.export_until is None
   self.stage = Finished
   self.stage = match stage {
-    Resolve(input) => Write(input.resolve())
-    Write(tracked) => {
+    Resolve(input) => Write(Text(input.resolve()))
+    Write(Text(tracked)) => {
       let writer : ScoreWriter = { words: self.buffer, used: 0, }
       Project(writer, tracked.score, writer.write_body(tracked, live~))
     }
-    WriteDirect(direct) => {
+    Write(Composed(composed)) => {
       let writer : ScoreWriter = { words: self.buffer, used: 0, }
-      Rank(writer, writer.write_direct(direct, live~), 0)
+      Rank(writer, writer.write_composed(composed, live~), 0)
     }
     Project(writer, score, nodes) =>
       Rank(writer, writer.project_score(score, nodes, live~), score.body_at)
