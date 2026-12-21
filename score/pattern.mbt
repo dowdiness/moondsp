@@ -142,18 +142,8 @@ pub fn[N, M] PatternStructure::map(
 ) -> PatternStructure[M] raise? {
   match self {
     Silence => Silence
-    Sequence(children) =>
-      Sequence(
-        ReadOnlyArray::from_array(
-          Array::makei(children.length(), i => f(children[i])),
-        ),
-      )
-    Stack(children) =>
-      Stack(
-        ReadOnlyArray::from_array(
-          Array::makei(children.length(), i => f(children[i])),
-        ),
-      )
+    Sequence(children) => Sequence(children.map(f))
+    Stack(children) => Stack(children.map(f))
     Weighted(slots) => Weighted(slots.map(f))
     Reverse(child) => Reverse(f(child))
     Fast(child, scale) => Fast(f(child), scale)
@@ -179,8 +169,8 @@ pub(all) enum PatternTree[L] {
 #internal(score_compilation)
 pub fn[L, R] PatternTree::fold(
   self : PatternTree[L],
-  leaf~ : (L) -> R raise?,
   combine~ : (PatternStructure[R]) -> R raise?,
+  leaf~ : (L) -> R raise?,
 ) -> R raise? {
   match self {
     Leaf(value) => leaf(value)

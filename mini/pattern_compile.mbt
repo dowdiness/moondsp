@@ -358,35 +358,24 @@ let composed_silence_key : @score.PatternExpr = @score.PatternExpr(
 )
 
 ///|
-fn[N] ScoreWriter::write_pattern_structure(
+fn ScoreWriter::write_pattern_structure(
   self : ScoreWriter,
-  structure : @score.PatternStructure[N],
+  structure : @score.PatternStructure[WrittenNode],
   counters : Map[String, Int32],
-  write_child : (N) -> WrittenNode raise SourceProblem,
 ) -> WrittenNode raise SourceProblem {
   match structure {
     Silence => self.emit(Silence(atom_name(counters, "silence", "~")), 0)
-    Sequence(children) =>
-      self.emit(
-        Sequence(Array::makei(children.length(), i => write_child(children[i]))),
-        0,
-      )
-    Stack(children) =>
-      self.emit(
-        Stack(Array::makei(children.length(), i => write_child(children[i]))),
-        0,
-      )
-    Weighted(slots) => self.emit(Weighted(slots.map(write_child)), 0)
-    Reverse(child) => self.emit(Rev(write_child(child)), 0)
-    Fast(child, scale) => self.emit(Fast(write_child(child), scale), 0)
-    Slow(child, scale) => self.emit(Slow(write_child(child), scale), 0)
-    Iter(child, cycles) => self.emit(Iter(write_child(child), cycles), 0)
-    Ply(child, count) => self.emit(Ply(write_child(child), count), 0)
-    Euclid(child, rhythm) => self.emit(Euclid(write_child(child), rhythm), 0)
-    Degrade(child, p, draw) =>
-      self.emit(Degrade(write_child(child), p, draw), 0)
-    Every(base, changed, cycles) =>
-      self.emit(Every(write_child(base), write_child(changed), cycles), 0)
+    Sequence(children) => self.emit(Sequence(children.iter().collect()), 0)
+    Stack(children) => self.emit(Stack(children.iter().collect()), 0)
+    Weighted(slots) => self.emit(Weighted(slots), 0)
+    Reverse(child) => self.emit(Rev(child), 0)
+    Fast(child, scale) => self.emit(Fast(child, scale), 0)
+    Slow(child, scale) => self.emit(Slow(child, scale), 0)
+    Iter(child, cycles) => self.emit(Iter(child, cycles), 0)
+    Ply(child, count) => self.emit(Ply(child, count), 0)
+    Euclid(child, rhythm) => self.emit(Euclid(child, rhythm), 0)
+    Degrade(child, p, draw) => self.emit(Degrade(child, p, draw), 0)
+    Every(base, changed, cycles) => self.emit(Every(base, changed, cycles), 0)
   }
 }
 
@@ -403,9 +392,12 @@ fn[L] ScoreWriter::write_pattern_tree(
     Combine(Silence) =>
       self.write_pattern_expr(composed_silence_key, counters, memo)
     Combine(structure) =>
-      self.write_pattern_structure(structure, counters, child => {
-        self.write_pattern_tree(child, counters, memo, write_leaf)
-      })
+      self.write_pattern_structure(
+        structure.map(child => {
+          self.write_pattern_tree(child, counters, memo, write_leaf)
+        }),
+        counters,
+      )
   }
 }
 
@@ -434,14 +426,14 @@ fn ScoreWriter::write_pattern_expr(
   }
   let written = match expr.kind {
     Combine(structure) =>
-      self.write_pattern_structure(structure, counters, write_child)
+      self.write_pattern_structure(structure.map(write_child), counters)
     Reference(_, target) => write_child(target)
     Hit(drum) => self.emit(Hit(drum, None, name("sound", drum.name())), 0)
     Sample(sample) =>
       self.emit(Sample(sample, None, name("sound", sample.name())), 0)
     Note(pitch) => self.emit(Note(pitch, None, name("note", "\{pitch}")), 0)
     Chord(notes) => {
-      let arr = Array::makei(notes.length(), i => notes[i])
+      let arr = notes.iter().collect()
       self.emit(
         Chord(arr, None, name("chord", arr.map(n => n.to_string()).join(":"))),
         0,

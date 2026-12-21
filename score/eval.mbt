@@ -35,6 +35,7 @@ fn assign_voice(event : ScoreEvent, voice : EvalVoice) -> ScoreEvent {
 /// Abstract payload for `AudibleUpperBound` evaluation.
 /// Tracks the set of candidate sounds an event can produce and whether it can
 /// remain audible (either via an open gate or a hold duration).
+#valtype
 priv struct CandidateEvent {
   sounds : Array[@sound.Sound]
   can_be_open : Bool
@@ -283,45 +284,39 @@ fn[A, B, C] EvalContext::merge_values_doc(
 }
 
 ///|
-fn[A : ScoreValue, N, B] EvalContext::eval_structure(
+/// One-level algebra lowering `PatternStructure[Evaluated[B]]` to `Evaluated[B]`.
+fn[A : ScoreValue, B] EvalContext::eval_structure(
   self : EvalContext[A],
-  structure : PatternStructure[N],
-  eval_child : (N) -> Evaluated[B] raise @pattern.PatternDocError,
+  structure : PatternStructure[Evaluated[B]],
 ) -> Evaluated[B] raise @pattern.PatternDocError {
   match structure {
     Silence => self.silence_doc()
-    Sequence(children) => {
-      let items = Array::makei(children.length(), i => eval_child(children[i]))
+    Sequence(items) =>
       Evaluated::Evaluated(
         @pattern.PatternDoc::sequence(
           id=self.fresh_id(),
-          docs=items.map(item => item.doc),
+          docs=items.iter().map(item => item.doc).collect(),
         ),
         if A::is_exact() {
-          compose_seed("seq", items)
+          compose_seed("seq", items.iter().collect())
         } else {
           unused_seed
         },
       )
-    }
-    Stack(children) =>
-      match Array::makei(children.length(), i => eval_child(children[i])) {
-        [only] => only
-        items =>
-          Evaluated::Evaluated(
-            @pattern.PatternDoc::stack(
-              id=self.fresh_id(),
-              docs=items.map(item => item.doc),
-            ),
-            if A::is_exact() {
-              compose_seed("stack", items)
-            } else {
-              unused_seed
-            },
-          )
-      }
-    Weighted(slots) => {
-      let items = slots.map(eval_child)
+    Stack([only]) => only
+    Stack(items) =>
+      Evaluated::Evaluated(
+        @pattern.PatternDoc::stack(
+          id=self.fresh_id(),
+          docs=items.iter().map(item => item.doc).collect(),
+        ),
+        if A::is_exact() {
+          compose_seed("stack", items.iter().collect())
+        } else {
+          unused_seed
+        },
+      )
+    Weighted(items) => {
       let seed = if A::is_exact() {
         let params = items.weights().map(w => "\{w}").join(":")
         compose_seed("weighted_seq", items.members(), params~)
@@ -336,8 +331,7 @@ fn[A : ScoreValue, N, B] EvalContext::eval_structure(
         seed,
       )
     }
-    Reverse(child) => {
-      let item = eval_child(child)
+    Reverse(item) =>
       Evaluated::Evaluated(
         item.doc.rev(id=self.fresh_id()),
         if A::is_exact() {
@@ -346,10 +340,8 @@ fn[A : ScoreValue, N, B] EvalContext::eval_structure(
           unused_seed
         },
       )
-    }
-    Fast(child, scale) => self.fast_doc(eval_child(child), scale)
-    Slow(child, scale) => {
-      let item = eval_child(child)
+    Fast(item, scale) => self.fast_doc(item, scale)
+    Slow(item, scale) => {
       let seed = if A::is_exact() {
         let factor = scale.factor()
         compose_seed("slow", [item], params="\{factor.num}:\{factor.den}")
@@ -361,8 +353,7 @@ fn[A : ScoreValue, N, B] EvalContext::eval_structure(
         seed,
       )
     }
-    Iter(child, cycles) => {
-      let item = eval_child(child)
+    Iter(item, cycles) =>
       Evaluated::Evaluated(
         item.doc.iter(id=self.fresh_id(), cycles~),
         if A::is_exact() {
@@ -371,9 +362,7 @@ fn[A : ScoreValue, N, B] EvalContext::eval_structure(
           unused_seed
         },
       )
-    }
-    Ply(child, count) => {
-      let item = eval_child(child)
+    Ply(item, count) =>
       Evaluated::Evaluated(
         item.doc.ply(id=self.fresh_id(), count~),
         if A::is_exact() {
@@ -382,9 +371,7 @@ fn[A : ScoreValue, N, B] EvalContext::eval_structure(
           unused_seed
         },
       )
-    }
-    Euclid(child, rhythm) => {
-      let item = eval_child(child)
+    Euclid(item, rhythm) =>
       Evaluated::Evaluated(
         item.doc.euclid(id=self.fresh_id(), rhythm~),
         if A::is_exact() {
@@ -393,9 +380,7 @@ fn[A : ScoreValue, N, B] EvalContext::eval_structure(
           unused_seed
         },
       )
-    }
-    Degrade(child, probability, step) => {
-      let item = eval_child(child)
+    Degrade(item, probability, step) =>
       if A::is_exact() {
         let salt = degrade_salt(step)
         let rng_seed = item.seed
@@ -415,10 +400,7 @@ fn[A : ScoreValue, N, B] EvalContext::eval_structure(
       } else {
         item
       }
-    }
-    Every(base, changed, cycles) => {
-      let left = eval_child(base)
-      let right = eval_child(changed)
+    Every(left, right, cycles) =>
       Evaluated::Evaluated(
         left.doc.every(id=self.fresh_id(), n=cycles, transformed=right.doc),
         if A::is_exact() {
@@ -427,20 +409,6 @@ fn[A : ScoreValue, N, B] EvalContext::eval_structure(
           unused_seed
         },
       )
-    }
-  }
-}
-
-///|
-fn[A : ScoreValue, L, B] EvalContext::eval_tree(
-  self : EvalContext[A],
-  tree : PatternTree[L],
-  eval_leaf : (L) -> Evaluated[B] raise @pattern.PatternDocError,
-) -> Evaluated[B] raise @pattern.PatternDocError {
-  match tree {
-    Leaf(leaf) => eval_leaf(leaf)
-    Combine(structure) =>
-      self.eval_structure(structure, child => self.eval_tree(child, eval_leaf))
   }
 }
 
@@ -460,9 +428,9 @@ fn[L, B] EvalContext::eval_upper_tree(
         self.eval_upper_tree(child, uncertain || p.value() > 0.0, eval_leaf)
       }
     Combine(structure) =>
-      self.eval_structure(structure, child => {
-        self.eval_upper_tree(child, uncertain, eval_leaf)
-      })
+      self.eval_structure(
+        structure.map(child => self.eval_upper_tree(child, uncertain, eval_leaf)),
+      )
   }
 }
 
@@ -471,7 +439,7 @@ fn EvalContext::eval_voice(
   self : EvalContext[ScoreEvent],
   tree : PatternTree[VoiceLeaf],
 ) -> Evaluated[EvalVoice] raise @pattern.PatternDocError {
-  self.eval_tree(tree, leaf => {
+  tree.fold(combine=s => self.eval_structure(s), leaf=leaf => {
     let voice : EvalVoice = match leaf {
       Instrument(instrument) => Instrument(instrument)
       Sample(sample) => Sample(sample)
@@ -555,7 +523,7 @@ fn[A : ScoreValue] EvalContext::eval_slice(
   tree : PatternTree[Int32],
   count : Int32,
 ) -> Evaluated[@pattern.ControlMap] raise @pattern.PatternDocError {
-  self.eval_tree(tree, index => {
+  tree.fold(combine=s => self.eval_structure(s), leaf=index => {
     let begin = index.to_double() / count.to_double()
     let end_ = if index + 1 == count {
       1.0
@@ -581,45 +549,48 @@ fn EvalContext::eval_control(
   tree : PatternTree[ControlInput],
   key : @control.Control,
 ) -> Evaluated[@pattern.ControlMap] raise @pattern.PatternDocError {
-  self.eval_tree(tree, leaf => {
-    match leaf {
-      Value(value) =>
-        Evaluated::Evaluated(
-          @pattern.PatternDoc::control_atom(id=self.fresh_id(), key~, value~),
-          @identity.ContentSeed::from_text("control:\{key}:\{value}"),
-        )
-      Signal(shape, low~, high~, rate~) => {
-        let signature = signal_signature(shape, low, high, rate)
-        let id = self.fresh_id()
-        let shaped_doc = match shape {
-          Ramp =>
-            @pattern.PatternDoc::once(
-              id~,
-              key~,
-              f=scaled_signal(shape, low, high),
-              signature~,
-            )
-          _ =>
-            @pattern.PatternDoc::continuous(
-              id~,
-              key~,
-              f=scaled_signal(shape, low, high),
-              signature~,
-              period=Some(@pattern.Period::one()),
-            )
-        }
-        let shaped = Evaluated::Evaluated(
-          shaped_doc,
-          @identity.ContentSeed::from_text("signal:\{key}:\{signature}"),
-        )
-        if rate == @pattern.TimeScale::unit() {
-          shaped
-        } else {
-          self.fast_doc(shaped, rate)
+  tree.fold(
+    leaf=leaf => {
+      match leaf {
+        Value(value) =>
+          Evaluated::Evaluated(
+            @pattern.PatternDoc::control_atom(id=self.fresh_id(), key~, value~),
+            @identity.ContentSeed::from_text("control:\{key}:\{value}"),
+          )
+        Signal(shape, low~, high~, rate~) => {
+          let signature = signal_signature(shape, low, high, rate)
+          let id = self.fresh_id()
+          let shaped_doc = match shape {
+            Ramp =>
+              @pattern.PatternDoc::once(
+                id~,
+                key~,
+                f=scaled_signal(shape, low, high),
+                signature~,
+              )
+            _ =>
+              @pattern.PatternDoc::continuous(
+                id~,
+                key~,
+                f=scaled_signal(shape, low, high),
+                signature~,
+                period=Some(@pattern.Period::one()),
+              )
+          }
+          let shaped = Evaluated::Evaluated(
+            shaped_doc,
+            @identity.ContentSeed::from_text("signal:\{key}:\{signature}"),
+          )
+          if rate == @pattern.TimeScale::unit() {
+            shaped
+          } else {
+            self.fast_doc(shaped, rate)
+          }
         }
       }
-    }
-  })
+    },
+    combine=s => self.eval_structure(s),
+  )
 }
 
 ///|
@@ -772,8 +743,10 @@ fn[A : ScoreValue] EvalContext::eval_score(
     return cached
   }
   let result = match expr.kind {
+    Combine(Degrade(_, p, _)) if !A::is_exact() && p.value() >= 1.0 =>
+      self.silence_doc()
     Combine(structure) =>
-      self.eval_structure(structure, child => self.eval_score(child))
+      self.eval_structure(structure.map(child => self.eval_score(child)))
     Reference(site, target) => {
       let inner = self.eval_score(target)
       let id = self.claim_reference_id(site)
@@ -787,14 +760,14 @@ fn[A : ScoreValue] EvalContext::eval_score(
       self.sound_doc(Play(sample, pitch=sample.root_pitch().midi()))
     Note(pitch) => self.sound_doc(Note(@sound.Instrument::default(), pitch~))
     Chord(notes) => {
-      let note_docs : Array[@pattern.PatternDoc[A]] = []
-      for midi in notes {
-        note_docs.push(
+      let note_docs = notes
+        .iter()
+        .map(midi => {
           self.sound_doc(
             Note(@sound.Instrument::default(), pitch=midi.to_double()),
-          ).doc,
-        )
-      }
+          ).doc
+        })
+        .collect()
       let seed = if A::is_exact() {
         @identity.ContentSeed::from_text(
           "chord:\{notes.map(n => n.to_string()).join(":")}",
@@ -894,9 +867,7 @@ fn collect_reachable_samples(
   seen_samples : Set[Int32],
   visit : (@sound.Sample) -> Unit,
 ) -> Unit {
-  if !seen_exprs.insert_and_check(expr) {
-    return
-  }
+  guard seen_exprs.insert_and_check(expr) else { return }
   match expr.kind {
     Hit(_) | Note(_) | Chord(_) => ()
     Sample(sample) =>
@@ -930,9 +901,7 @@ fn collect_heard_samples(
   seen_samples : Set[Int32],
   visit : (@sound.Sample) -> Unit,
 ) -> Unit {
-  if !seen_exprs.insert_and_check(expr) {
-    return
-  }
+  guard seen_exprs.insert_and_check(expr) else { return }
   let ctx : EvalContext[CandidateEvent] = EvalContext()
   let events = try {
     let doc = ctx.eval_score(expr).doc
@@ -958,7 +927,9 @@ fn collect_heard_samples(
       }
     None =>
       match expr.kind {
-        Combine(Silence) => ()
+        Combine(Degrade(child, p, _)) if p.value() < 1.0 =>
+          collect_heard_samples(child, seen_exprs, seen_samples, visit)
+        Combine(Silence | Degrade(_, _, _)) => ()
         Combine(Stack(children)) | Combine(Sequence(children)) =>
           for child in children {
             collect_heard_samples(child, seen_exprs, seen_samples, visit)
@@ -973,10 +944,6 @@ fn collect_heard_samples(
           }
           collect_heard_samples(changed, seen_exprs, seen_samples, visit)
         }
-        Combine(Degrade(child, p, _)) =>
-          if p.value() < 1.0 {
-            collect_heard_samples(child, seen_exprs, seen_samples, visit)
-          }
         Combine(
           Reverse(child)
           | Fast(child, _)
@@ -991,18 +958,10 @@ fn collect_heard_samples(
           collect_heard_samples(base, seen_exprs, seen_samples, visit)
           collect_heard_samples(changed, seen_exprs, seen_samples, visit)
         }
-        SetControl(child, setting) =>
-          match setting.key() {
-            GateRatio | Hold =>
-              collect_reachable_samples(expr, Set([]), seen_samples, visit)
-            _ => collect_heard_samples(child, seen_exprs, seen_samples, visit)
-          }
-        ModulateControl(child, _, key) =>
-          match key {
-            GateRatio | Hold =>
-              collect_reachable_samples(expr, Set([]), seen_samples, visit)
-            _ => collect_heard_samples(child, seen_exprs, seen_samples, visit)
-          }
+        SetControl(child, setting) if !(setting.key() is (GateRatio | Hold)) =>
+          collect_heard_samples(child, seen_exprs, seen_samples, visit)
+        ModulateControl(child, _, key) if !(key is (GateRatio | Hold)) =>
+          collect_heard_samples(child, seen_exprs, seen_samples, visit)
         _ => collect_reachable_samples(expr, Set([]), seen_samples, visit)
       }
   }
