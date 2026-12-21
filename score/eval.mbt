@@ -888,23 +888,38 @@ fn collect_reachable_samples(
 }
 
 ///|
-/// Scalar outer audibility constraint propagated across independent branches
-/// when `repeating_controlled_onsets` overflows `ONSET_WORK_LIMIT`.
-#derive(Eq, Hash)
-priv enum OuterAudibility {
-  Open
+/// Outer time transform or scalar audibility control preserved when
+/// decomposing a `Stack` on `ONSET_WORK_LIMIT` overflow.
+/// Stored outermost-first so applying in reverse reconstructs the AST order.
+priv enum OuterOp {
+  Reverse
+  Fast(@pattern.TimeScale)
+  Slow(@pattern.TimeScale)
+  Iter(@time.CycleCount)
+  Ply(@pattern.PlyCount)
+  Euclid(@rhythm.Rhythm)
   ClosedGate
   Held
 }
 
 ///|
-fn OuterAudibility::apply(
-  self : OuterAudibility,
+fn OuterOp::is_time_transform(self : OuterOp) -> Bool {
+  !(self is (ClosedGate | Held))
+}
+
+///|
+fn OuterOp::apply(
+  self : OuterOp,
   ctx : EvalContext[CandidateEvent],
   doc : @pattern.PatternDoc[CandidateEvent],
 ) -> @pattern.PatternDoc[CandidateEvent] raise @pattern.PatternDocError {
   match self {
-    Open => doc
+    Reverse => doc.rev(id=ctx.fresh_id())
+    Fast(scale) => doc.fast(id=ctx.fresh_id(), factor=scale)
+    Slow(scale) => doc.slow(id=ctx.fresh_id(), factor=scale)
+    Iter(cycles) => doc.iter(id=ctx.fresh_id(), cycles~)
+    Ply(count) => doc.ply(id=ctx.fresh_id(), count~)
+    Euclid(rhythm) => doc.euclid(id=ctx.fresh_id(), rhythm~)
     ClosedGate =>
       @pattern.PatternDoc::merge_control(
         id=ctx.fresh_id(),
@@ -929,17 +944,40 @@ fn OuterAudibility::apply(
 }
 
 ///|
+fn apply_outer_ops(
+  outer : Array[OuterOp],
+  ctx : EvalContext[CandidateEvent],
+  doc : @pattern.PatternDoc[CandidateEvent],
+) -> @pattern.PatternDoc[CandidateEvent] raise @pattern.PatternDocError {
+  let mut current = doc
+  for i = outer.length() - 1; i >= 0; i = i - 1 {
+    current = outer[i].apply(ctx, current)
+  }
+  current
+}
+
+///|
+fn has_outer_time_transform(outer : Array[OuterOp]) -> Bool {
+  outer.iter().any(OuterOp::is_time_transform)
+}
+
+///|
+fn with_outer_op(outer : Array[OuterOp], op : OuterOp) -> Array[OuterOp] {
+  let next = outer.copy()
+  next.push(op)
+  next
+}
+
+///|
 fn collect_heard_samples(
   expr : PatternExpr,
-  outer : OuterAudibility,
-  seen_exprs : Set[(PatternExpr, OuterAudibility)],
+  outer : Array[OuterOp],
   seen_samples : Set[Int32],
   visit : (@sound.Sample) -> Unit,
 ) -> Unit {
-  guard seen_exprs.insert_and_check((expr, outer)) else { return }
   let ctx : EvalContext[CandidateEvent] = EvalContext()
   let events = try {
-    let doc = outer.apply(ctx, ctx.eval_score(expr).doc)
+    let doc = apply_outer_ops(outer, ctx, ctx.eval_score(expr).doc)
     doc.repeating_controlled_onsets(within=cost => {
       cost.work <= ONSET_WORK_LIMIT &&
       cost.events <= ONSET_WORK_LIMIT &&
@@ -963,52 +1001,87 @@ fn collect_heard_samples(
     None =>
       match expr.kind {
         Combine(Degrade(child, p, _)) if p.value() < 1.0 =>
-          collect_heard_samples(child, outer, seen_exprs, seen_samples, visit)
+          collect_heard_samples(child, outer, seen_samples, visit)
         Combine(Silence | Degrade(_, _, _)) => ()
-        Combine(Stack(children)) | Combine(Sequence(children)) =>
+        Combine(Stack(children)) =>
           for child in children {
-            collect_heard_samples(child, outer, seen_exprs, seen_samples, visit)
+            collect_heard_samples(child, outer, seen_samples, visit)
           }
-        Combine(Weighted(slots)) =>
+        Combine(Sequence(children)) if !has_outer_time_transform(outer) =>
+          for child in children {
+            collect_heard_samples(child, outer, seen_samples, visit)
+          }
+        Combine(Weighted(slots)) if !has_outer_time_transform(outer) =>
           for child in slots.members() {
-            collect_heard_samples(child, outer, seen_exprs, seen_samples, visit)
+            collect_heard_samples(child, outer, seen_samples, visit)
           }
-        Combine(Every(base, changed, cycles)) => {
+        Combine(Every(base, changed, cycles)) if !has_outer_time_transform(
+            outer,
+          ) => {
           if cycles.count() != 1 {
-            collect_heard_samples(base, outer, seen_exprs, seen_samples, visit)
+            collect_heard_samples(base, outer, seen_samples, visit)
           }
-          collect_heard_samples(changed, outer, seen_exprs, seen_samples, visit)
+          collect_heard_samples(changed, outer, seen_samples, visit)
         }
-        Combine(
-          Reverse(child)
-          | Fast(child, _)
-          | Slow(child, _)
-          | Iter(child, _)
-          | Ply(child, _)
-          | Euclid(child, _),
-        )
-        | Reference(_, child) =>
-          collect_heard_samples(child, outer, seen_exprs, seen_samples, visit)
-        Jux(base, changed) => {
-          collect_heard_samples(base, outer, seen_exprs, seen_samples, visit)
-          collect_heard_samples(changed, outer, seen_exprs, seen_samples, visit)
+        Combine(Reverse(child)) =>
+          collect_heard_samples(
+            child,
+            with_outer_op(outer, Reverse),
+            seen_samples,
+            visit,
+          )
+        Combine(Fast(child, scale)) =>
+          collect_heard_samples(
+            child,
+            with_outer_op(outer, Fast(scale)),
+            seen_samples,
+            visit,
+          )
+        Combine(Slow(child, scale)) =>
+          collect_heard_samples(
+            child,
+            with_outer_op(outer, Slow(scale)),
+            seen_samples,
+            visit,
+          )
+        Combine(Iter(child, cycles)) =>
+          collect_heard_samples(
+            child,
+            with_outer_op(outer, Iter(cycles)),
+            seen_samples,
+            visit,
+          )
+        Combine(Ply(child, count)) =>
+          collect_heard_samples(
+            child,
+            with_outer_op(outer, Ply(count)),
+            seen_samples,
+            visit,
+          )
+        Combine(Euclid(child, rhythm)) =>
+          collect_heard_samples(
+            child,
+            with_outer_op(outer, Euclid(rhythm)),
+            seen_samples,
+            visit,
+          )
+        Reference(_, child) =>
+          collect_heard_samples(child, outer, seen_samples, visit)
+        Jux(base, changed) if !has_outer_time_transform(outer) => {
+          collect_heard_samples(base, outer, seen_samples, visit)
+          collect_heard_samples(changed, outer, seen_samples, visit)
         }
         SetControl(child, setting) => {
           let next_outer = match setting.key() {
-            Hold => Held
+            Hold => with_outer_op(outer, Held)
             GateRatio if setting.value() == 0.0 =>
-              match outer {
-                Held => Held
-                Open | ClosedGate => ClosedGate
-              }
+              with_outer_op(outer, ClosedGate)
             _ => outer
           }
-          collect_heard_samples(
-            child, next_outer, seen_exprs, seen_samples, visit,
-          )
+          collect_heard_samples(child, next_outer, seen_samples, visit)
         }
         ModulateControl(child, _, key) if !(key is (GateRatio | Hold)) =>
-          collect_heard_samples(child, outer, seen_exprs, seen_samples, visit)
+          collect_heard_samples(child, outer, seen_samples, visit)
         _ => collect_reachable_samples(expr, Set([]), seen_samples, visit)
       }
   }
@@ -1022,5 +1095,5 @@ pub fn PatternExpr::each_heard_sample(
   self : PatternExpr,
   visit : (@sound.Sample) -> Unit,
 ) -> Unit {
-  collect_heard_samples(self, Open, Set([]), Set([]), visit)
+  collect_heard_samples(self, [], Set([]), visit)
 }

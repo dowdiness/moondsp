@@ -464,6 +464,18 @@ test "PatternExpr::each_heard_sample decomposes independent layers on onset budg
     "((s(\"piano_c4\") + s(\"burst\").slow(1024)).gate(0)).hold(0.2)",
   )
   assert_eq(heard_sample_names(outer_held), ["piano_c4", "burst"])
+
+  // Outer time transforms remain intact when a Stack decomposes across branches.
+  for
+    source in [
+      "(s(\"burst\").gate(0).hold(\"~ 0.2\") + s(\"bd\").gate(0).slow(512)).ply(2)",
+      "(s(\"burst\").gate(0).hold(\"~ 0.2\") + s(\"bd\").gate(0).slow(512)).rev()",
+      "(s(\"burst\").gate(0).hold(\"~ 0.2\") + s(\"bd\").gate(0).slow(512)).every(2, rev())",
+      "let x = (s(\"burst\").gate(0).hold(\"~ 0.2\") + s(\"bd\").gate(0).slow(512)); x.ply(2)",
+      "(s(\"burst\").gate(0).hold(\"~ 0.2\") + s(\"bd\").gate(0).slow(512)).gain(0.5).ply(2)",
+    ] {
+    assert_eq(heard_sample_names(parse(source)), ["burst"])
+  }
 }
 
 ///|
