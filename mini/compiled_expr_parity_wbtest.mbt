@@ -1,4 +1,254 @@
 ///|
+/// Every variant of `@score.CompiledExpr`, mirrored here so that adding a new
+/// variant to `@score.CompiledExpr` fails compilation of this parity suite
+/// until it is covered, and runtime coverage can verify all 26 variants ran.
+#derive(Eq, Hash, Debug)
+priv enum CompiledExprKind {
+  KSilence
+  KHit
+  KSample
+  KNote
+  KChord
+  KVoiceInstrument
+  KVoiceSample
+  KNumber
+  KSliceIndex
+  KSignal
+  KSequence
+  KStack
+  KWeighted
+  KRev
+  KFast
+  KSlow
+  KIter
+  KPly
+  KEuclid
+  KDegrade
+  KEvery
+  KJux
+  KInstruments
+  KSlice
+  KScalar
+  KControlPattern
+}
+
+///|
+let all_compiled_expr_kinds : Array[CompiledExprKind] = [
+  KSilence,
+  KHit,
+  KSample,
+  KNote,
+  KChord,
+  KVoiceInstrument,
+  KVoiceSample,
+  KNumber,
+  KSliceIndex,
+  KSignal,
+  KSequence,
+  KStack,
+  KWeighted,
+  KRev,
+  KFast,
+  KSlow,
+  KIter,
+  KPly,
+  KEuclid,
+  KDegrade,
+  KEvery,
+  KJux,
+  KInstruments,
+  KSlice,
+  KScalar,
+  KControlPattern,
+]
+
+///|
+fn record_compiled_expr_kinds(
+  expr : @score.CompiledExpr,
+  seen : Set[CompiledExprKind],
+) -> Unit {
+  match expr {
+    Silence => seen.insert(KSilence)
+    Hit(_) => seen.insert(KHit)
+    Sample(_) => seen.insert(KSample)
+    Note(_) => seen.insert(KNote)
+    Chord(_) => seen.insert(KChord)
+    VoiceInstrument(_) => seen.insert(KVoiceInstrument)
+    VoiceSample(_) => seen.insert(KVoiceSample)
+    Number(_, _) => seen.insert(KNumber)
+    SliceIndex(_, _) => seen.insert(KSliceIndex)
+    Signal(_, _, _, _, _) => seen.insert(KSignal)
+    Sequence(children) => {
+      seen.insert(KSequence)
+      for child in children {
+        record_compiled_expr_kinds(child, seen)
+      }
+    }
+    Stack(children) => {
+      seen.insert(KStack)
+      for child in children {
+        record_compiled_expr_kinds(child, seen)
+      }
+    }
+    Weighted(slots) => {
+      seen.insert(KWeighted)
+      for child in slots.members() {
+        record_compiled_expr_kinds(child, seen)
+      }
+    }
+    Rev(child) => {
+      seen.insert(KRev)
+      record_compiled_expr_kinds(child, seen)
+    }
+    Fast(child, _) => {
+      seen.insert(KFast)
+      record_compiled_expr_kinds(child, seen)
+    }
+    Slow(child, _) => {
+      seen.insert(KSlow)
+      record_compiled_expr_kinds(child, seen)
+    }
+    Iter(child, _) => {
+      seen.insert(KIter)
+      record_compiled_expr_kinds(child, seen)
+    }
+    Ply(child, _) => {
+      seen.insert(KPly)
+      record_compiled_expr_kinds(child, seen)
+    }
+    Euclid(child, _, _, _) => {
+      seen.insert(KEuclid)
+      record_compiled_expr_kinds(child, seen)
+    }
+    Degrade(child, _, _) => {
+      seen.insert(KDegrade)
+      record_compiled_expr_kinds(child, seen)
+    }
+    Every(left, right, _) => {
+      seen.insert(KEvery)
+      record_compiled_expr_kinds(left, seen)
+      record_compiled_expr_kinds(right, seen)
+    }
+    Jux(left, right) => {
+      seen.insert(KJux)
+      record_compiled_expr_kinds(left, seen)
+      record_compiled_expr_kinds(right, seen)
+    }
+    Instruments(left, right) => {
+      seen.insert(KInstruments)
+      record_compiled_expr_kinds(left, seen)
+      record_compiled_expr_kinds(right, seen)
+    }
+    Slice(left, right, _) => {
+      seen.insert(KSlice)
+      record_compiled_expr_kinds(left, seen)
+      record_compiled_expr_kinds(right, seen)
+    }
+    Scalar(child, _, _) => {
+      seen.insert(KScalar)
+      record_compiled_expr_kinds(child, seen)
+    }
+    ControlPattern(left, right, _) => {
+      seen.insert(KControlPattern)
+      record_compiled_expr_kinds(left, seen)
+      record_compiled_expr_kinds(right, seen)
+    }
+  }
+}
+
+///|
+fn record_pattern_node_kinds(
+  node : @score.PatternNode,
+  seen : Set[CompiledExprKind],
+) -> Unit {
+  match node.expr {
+    Compiled(expr, _, _) => record_compiled_expr_kinds(expr, seen)
+    Sequence(children) | Stack(children) =>
+      for child in children {
+        record_pattern_node_kinds(child, seen)
+      }
+    Rev(child) | Fast(child, _) | Slow(child, _) | Control(child, _, _) =>
+      record_pattern_node_kinds(child, seen)
+    Silence | Sound(_) => ()
+  }
+}
+
+///|
+#derive(Debug)
+priv suberror ParityMismatch {
+  SampleMismatch(
+    source~ : String,
+    direct~ : Array[Int32],
+    parsed~ : Array[Int32],
+  )
+  MetadataMismatch(source~ : String, field~ : String)
+  LayoutMismatch(source~ : String, detail~ : String)
+  AdmissionMismatch(source~ : String, direct~ : String, parsed~ : String)
+  SpanMismatch(source~ : String, part~ : Int32, entry~ : Int32, row~ : Int32)
+  SoundMismatch(source~ : String, part~ : Int32, entry~ : Int32, row~ : Int32)
+  ControlMismatch(
+    source~ : String,
+    key~ : @control.Control,
+    direct~ : Double?,
+    parsed~ : Double?,
+  )
+  FollowerMismatch(source~ : String, key~ : @control.Control)
+}
+
+///|
+#derive(Debug)
+priv struct SmallFactor(Int32)
+
+///|
+impl @cqc.Arbitrary for SmallFactor with fn arbitrary(size, rs) {
+  SmallFactor(@cqc.int_range(2, 3, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for SmallFactor with fn shrink(self) {
+  if self.0 > 2 {
+    [SmallFactor(2)].iter()
+  } else {
+    Iter::empty()
+  }
+}
+
+///|
+#derive(Debug)
+priv struct SectionCycles(Int32)
+
+///|
+impl @cqc.Arbitrary for SectionCycles with fn arbitrary(size, rs) {
+  SectionCycles(@cqc.int_range(1, 2, inclusive=true).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for SectionCycles with fn shrink(self) {
+  if self.0 > 1 {
+    [SectionCycles(1)].iter()
+  } else {
+    Iter::empty()
+  }
+}
+
+///|
+#derive(Debug)
+priv struct ParityBpm(Int32?)
+
+///|
+impl @cqc.Arbitrary for ParityBpm with fn arbitrary(size, rs) {
+  ParityBpm(@cqc.elements([None, Some(96), Some(120)]).run(size, rs))
+}
+
+///|
+impl @cqc.Shrink for ParityBpm with fn shrink(self) {
+  match self.0 {
+    Some(_) => [ParityBpm(None)].iter()
+    None => Iter::empty()
+  }
+}
+
+///|
 #derive(Debug)
 priv enum ParityLeaf {
   Drums(Array[String])
@@ -10,14 +260,14 @@ priv enum ParityLeaf {
 ///|
 #derive(Debug)
 priv enum ParityOp {
-  Fast(Int32)
-  Slow(Int32)
+  Fast(SmallFactor)
+  Slow(SmallFactor)
   Rev
-  Iter(Int32)
-  Ply(Int32)
+  Iter(SmallFactor)
+  Ply
   Paren
-  EveryRev(Int32)
-  EveryFast(Int32)
+  EveryRev(SmallFactor)
+  EveryFast(SmallFactor)
   JuxRev
   DegradeBy
   VoiceSamples(String)
@@ -32,22 +282,26 @@ priv enum ParityOp {
 
 ///|
 #derive(Debug)
+priv struct ParityOpList(Array[ParityOp])
+
+///|
+#derive(Debug, Arbitrary, Shrink)
 priv struct ParityPatternCase {
   let_prefix : Bool
   leaf : ParityLeaf
-  ops : Array[ParityOp]
+  ops : ParityOpList
   stacked_layer : ParityLeaf?
 }
 
 ///|
-#derive(Debug)
+#derive(Debug, Arbitrary, Shrink)
 priv struct ParitySongCase {
-  bpm : Int32?
+  bpm : ParityBpm
   repeat : Bool
   let_prefix : Bool
-  section_a_cycles : Int32
+  section_a_cycles : SectionCycles
   section_a : ParityPatternCase
-  section_b : (Int32, ParityPatternCase)?
+  section_b : (SectionCycles, ParityPatternCase)?
   use_gap : Bool
 }
 
@@ -87,44 +341,33 @@ let voice_sample_patterns : Array[String] = [
 let voice_instruments : Array[String] = ["pluck", "pad"]
 
 ///|
-fn gen_tokens(
-  pool : Array[String],
-  size : Int32,
-  rs : @cqc.RandomState,
-) -> Array[String] {
-  let count = @cqc.int_range(1, 3, inclusive=true).run(size, rs)
-  let out : Array[String] = []
-  for _ in 0..<count {
-    let idx = @cqc.int_range(0, pool.length(), inclusive=false).run(size, rs)
-    out.push(pool[idx])
-  }
-  out
+fn gen_tokens(pool : Array[String]) -> @cqc.Generator[Array[String]] {
+  @cqc.int_range(1, 3, inclusive=true).flat_map(count => {
+    @cqc.elements(pool).array_with_size(count)
+  })
 }
 
 ///|
 impl @cqc.Arbitrary for ParityLeaf with fn arbitrary(size, rs) {
-  let kind = @cqc.int_range(0, 4, inclusive=false).run(size, rs)
-  match kind {
-    0 => Drums(gen_tokens(drum_tokens, size, rs))
-    1 => Samples(gen_tokens(sample_tokens, size, rs))
-    2 => Notes(gen_tokens(note_tokens, size, rs))
-    _ => {
-      let idx = @cqc.int_range(0, chord_specs.length(), inclusive=false).run(
-        size, rs,
-      )
-      let (sym, range, spacing) = chord_specs[idx]
-      Chord(sym, range, spacing)
-    }
-  }
+  @cqc.frequency([
+    (1, gen_tokens(drum_tokens).map(items => ParityLeaf::Drums(items))),
+    (1, gen_tokens(sample_tokens).map(items => ParityLeaf::Samples(items))),
+    (1, gen_tokens(note_tokens).map(items => ParityLeaf::Notes(items))),
+    (
+      1,
+      @cqc.elements(chord_specs).map(spec => {
+        ParityLeaf::Chord(spec.0, spec.1, spec.2)
+      }),
+    ),
+  ]).run(size, rs)
 }
 
 ///|
 impl @cqc.Shrink for ParityLeaf with fn shrink(self) {
   match self {
-    Drums(items) if items.length() > 1 => [ParityLeaf::Drums([items[0]])].iter()
-    Samples(items) if items.length() > 1 =>
-      [ParityLeaf::Samples([items[0]])].iter()
-    Notes(items) if items.length() > 1 => [ParityLeaf::Notes([items[0]])].iter()
+    Drums([first, _, ..]) => [ParityLeaf::Drums([first])].iter()
+    Samples([first, _, ..]) => [ParityLeaf::Samples([first])].iter()
+    Notes([first, _, ..]) => [ParityLeaf::Notes([first])].iter()
     Chord(sym, Some(_), spacing) =>
       [ParityLeaf::Chord(sym, None, spacing)].iter()
     Chord(sym, range, Some(_)) => [ParityLeaf::Chord(sym, range, None)].iter()
@@ -134,142 +377,69 @@ impl @cqc.Shrink for ParityLeaf with fn shrink(self) {
 
 ///|
 impl @cqc.Arbitrary for ParityOp with fn arbitrary(size, rs) {
-  let kind = @cqc.int_range(0, 22, inclusive=false).run(size, rs)
-  match kind {
-    0 => Fast(@cqc.int_range(2, 3, inclusive=true).run(size, rs))
-    1 => Slow(@cqc.int_range(2, 3, inclusive=true).run(size, rs))
-    2 => Rev
-    3 => Iter(@cqc.int_range(2, 3, inclusive=true).run(size, rs))
-    4 => Ply(2)
-    5 => Paren
-    6 => EveryRev(@cqc.int_range(2, 3, inclusive=true).run(size, rs))
-    7 => EveryFast(@cqc.int_range(2, 3, inclusive=true).run(size, rs))
-    8 => JuxRev
-    9 => DegradeBy
-    10 | 11 | 12 => {
-      let idx = @cqc.int_range(
-        0,
-        voice_sample_patterns.length(),
-        inclusive=false,
-      ).run(size, rs)
-      VoiceSamples(voice_sample_patterns[idx])
-    }
-    13 => {
-      let idx = @cqc.int_range(0, voice_instruments.length(), inclusive=false).run(
-        size, rs,
-      )
-      VoiceInstrument(voice_instruments[idx])
-    }
-    14 => ScalarGain
-    15 => ScalarPan
-    16 => ScalarGate
-    17 => PatternGain
-    18 => SignalLpf
-    _ => Slice(4, "0 2 1 3")
+  let factor : @cqc.Generator[SmallFactor] = @cqc.spawn()
+  @cqc.frequency([
+    (1, factor.map(n => ParityOp::Fast(n))),
+    (1, factor.map(n => ParityOp::Slow(n))),
+    (1, @cqc.pure(ParityOp::Rev)),
+    (1, factor.map(n => ParityOp::Iter(n))),
+    (1, @cqc.pure(ParityOp::Ply)),
+    (1, @cqc.pure(ParityOp::Paren)),
+    (1, factor.map(n => ParityOp::EveryRev(n))),
+    (1, factor.map(n => ParityOp::EveryFast(n))),
+    (1, @cqc.pure(ParityOp::JuxRev)),
+    (1, @cqc.pure(ParityOp::DegradeBy)),
+    (3, @cqc.elements(voice_sample_patterns).map(v => VoiceSamples(v))),
+    (2, @cqc.elements(voice_instruments).map(v => VoiceInstrument(v))),
+    (1, @cqc.pure(ScalarGain)),
+    (1, @cqc.pure(ScalarPan)),
+    (1, @cqc.pure(ScalarGate)),
+    (1, @cqc.pure(PatternGain)),
+    (1, @cqc.pure(SignalLpf)),
+    (3, @cqc.pure(Slice(4, "0 2 1 3"))),
+  ]).run(size, rs)
+}
+
+///|
+impl @cqc.Shrink for ParityOp with fn shrink(self) {
+  match self {
+    Fast(n) => @cqc.Shrink::shrink(n).map(f => Fast(f))
+    Slow(n) => @cqc.Shrink::shrink(n).map(f => Slow(f))
+    Iter(n) => @cqc.Shrink::shrink(n).map(f => Iter(f))
+    EveryRev(n) => @cqc.Shrink::shrink(n).map(f => EveryRev(f))
+    EveryFast(n) => @cqc.Shrink::shrink(n).map(f => EveryFast(f))
+    _ => Iter::empty()
   }
 }
 
 ///|
-impl @cqc.Arbitrary for ParityPatternCase with fn arbitrary(size, rs) {
-  let let_prefix = @cqc.int_range(0, 3, inclusive=false).run(size, rs) == 0
-  let leaf : ParityLeaf = @cqc.Arbitrary::arbitrary(size, rs)
-  let op_count = @cqc.int_range(0, 3, inclusive=true).run(size, rs)
-  let ops : Array[ParityOp] = []
-  for _ in 0..<op_count {
-    ops.push(@cqc.Arbitrary::arbitrary(size, rs))
-  }
-  let stacked_layer = if @cqc.int_range(0, 3, inclusive=false).run(size, rs) ==
-    0 {
-    Some(@cqc.Arbitrary::arbitrary(size, rs))
-  } else {
-    None
-  }
-  { let_prefix, leaf, ops, stacked_layer, }
+impl @cqc.Arbitrary for ParityOpList with fn arbitrary(size, rs) {
+  let op : @cqc.Generator[ParityOp] = @cqc.spawn()
+  @cqc.int_range(0, 3, inclusive=true)
+  .flat_map(count => op.array_with_size(count))
+  .map(ops => ParityOpList(ops))
+  .run(size, rs)
 }
 
 ///|
-impl @cqc.Shrink for ParityPatternCase with fn shrink(self) {
-  let out : Array[ParityPatternCase] = []
-  if self.ops.length() > 0 {
-    let trimmed = self.ops[:self.ops.length() - 1].to_owned()
-    out.push({ ..self, ops: trimmed, })
-  }
-  if self.stacked_layer is Some(_) {
-    out.push({ ..self, stacked_layer: None, })
-  }
-  if self.let_prefix {
-    out.push({ ..self, let_prefix: false, })
-  }
-  for shrunk_leaf in @cqc.Shrink::shrink(self.leaf) {
-    out.push({ ..self, leaf: shrunk_leaf, })
-  }
-  out.iter()
-}
-
-///|
-impl @cqc.Arbitrary for ParitySongCase with fn arbitrary(size, rs) {
-  let bpm = match @cqc.int_range(0, 3, inclusive=false).run(size, rs) {
-    0 => None
-    1 => Some(96)
-    _ => Some(120)
-  }
-  let repeat = @cqc.int_range(0, 2, inclusive=false).run(size, rs) == 0
-  let let_prefix = @cqc.int_range(0, 2, inclusive=false).run(size, rs) == 0
-  let section_a_cycles = @cqc.int_range(1, 2, inclusive=true).run(size, rs)
-  let section_a : ParityPatternCase = @cqc.Arbitrary::arbitrary(size, rs)
-  let section_b = if @cqc.int_range(0, 2, inclusive=false).run(size, rs) == 0 {
-    let cycles = @cqc.int_range(1, 2, inclusive=true).run(size, rs)
-    let pat : ParityPatternCase = @cqc.Arbitrary::arbitrary(size, rs)
-    Some((cycles, pat))
-  } else {
-    None
-  }
-  let use_gap = @cqc.int_range(0, 3, inclusive=false).run(size, rs) == 0
-  { bpm, repeat, let_prefix, section_a_cycles, section_a, section_b, use_gap, }
-}
-
-///|
-impl @cqc.Shrink for ParitySongCase with fn shrink(self) {
-  let out : Array[ParitySongCase] = []
-  if self.section_b is Some(_) {
-    out.push({ ..self, section_b: None, })
-  }
-  if self.use_gap {
-    out.push({ ..self, use_gap: false, })
-  }
-  if self.repeat {
-    out.push({ ..self, repeat: false, })
-  }
-  if self.let_prefix {
-    out.push({ ..self, let_prefix: false, })
-  }
-  for shrunk_a in @cqc.Shrink::shrink(self.section_a) {
-    out.push({ ..self, section_a: shrunk_a, })
-  }
-  out.iter()
+impl @cqc.Shrink for ParityOpList with fn shrink(self) {
+  @cqc.Shrink::shrink(self.0).map(ops => ParityOpList(ops))
 }
 
 ///|
 fn ParityLeaf::is_pitched(self : ParityLeaf) -> Bool {
-  match self {
-    Notes(_) | Chord(_, _, _) => true
-    Drums(_) | Samples(_) => false
-  }
+  self is (Notes(_) | Chord(_, _, _))
 }
 
 ///|
 fn ParityLeaf::is_samples(self : ParityLeaf) -> Bool {
-  match self {
-    Samples(_) => true
-    _ => false
-  }
+  self is Samples(_)
 }
 
 ///|
 fn ParityLeaf::to_expr(self : ParityLeaf) -> String {
   match self {
-    Drums(items) => "s(\"\{items.join(" ")}\")"
-    Samples(items) => "s(\"\{items.join(" ")}\")"
+    Drums(items) | Samples(items) => "s(\"\{items.join(" ")}\")"
     Notes(items) => "note(\"\{items.join(" ")}\")"
     Chord(sym, range, spacing) => {
       let mut expr = "chord(\"\{sym}\")"
@@ -294,14 +464,6 @@ fn ParityLeaf::has_clamped_euclid(self : ParityLeaf) -> Bool {
 }
 
 ///|
-fn ParityLeaf::has_chord_range(self : ParityLeaf) -> Bool {
-  match self {
-    Chord(_, Some(_), _) => true
-    _ => false
-  }
-}
-
-///|
 fn apply_parity_op(
   expr : String,
   op : ParityOp,
@@ -309,14 +471,14 @@ fn apply_parity_op(
   is_samples : Bool,
 ) -> String {
   match op {
-    Fast(n) => "\{expr}.fast(\{n})"
-    Slow(n) => "\{expr}.slow(\{n})"
+    Fast(n) => "\{expr}.fast(\{n.0})"
+    Slow(n) => "\{expr}.slow(\{n.0})"
     Rev => "\{expr}.rev()"
-    Iter(n) => "\{expr}.iter(\{n})"
-    Ply(n) => "\{expr}.ply(\{n})"
+    Iter(n) => "\{expr}.iter(\{n.0})"
+    Ply => "\{expr}.ply(2)"
     Paren => "(\{expr})"
-    EveryRev(n) => "\{expr}.every(\{n}, rev())"
-    EveryFast(n) => "\{expr}.every(\{n}, fast(2))"
+    EveryRev(n) => "\{expr}.every(\{n.0}, rev())"
+    EveryFast(n) => "\{expr}.every(\{n.0}, fast(2))"
     JuxRev => "\{expr}.jux(rev())"
     DegradeBy => "\{expr}.degradeBy(0.35)"
     VoiceSamples(voices) =>
@@ -356,7 +518,7 @@ fn ParityPatternCase::to_inline_expr(
     Some(name) => name
     None => self.leaf.to_expr()
   }
-  for op in self.ops {
+  for op in self.ops.0 {
     expr = apply_parity_op(expr, op, pitched, samples)
   }
   match self.stacked_layer {
@@ -388,17 +550,17 @@ fn ParitySongCase::to_sources(self : ParitySongCase) -> (String, String) {
     self.section_a.to_inline_expr()
   }
   let args : Array[String] = []
-  if self.bpm is Some(b) {
+  if self.bpm.0 is Some(b) {
     args.push("bpm(\{b})")
   }
-  args.push("section(\"a\", \{self.section_a_cycles}, \{body_a})")
+  args.push("section(\"a\", \{self.section_a_cycles.0}, \{body_a})")
   if self.section_b is Some((cycles_b, pat_b)) {
-    args.push("section(\"b\", \{cycles_b}, \{pat_b.to_inline_expr()})")
+    args.push("section(\"b\", \{cycles_b.0}, \{pat_b.to_inline_expr()})")
   }
   args.push("part(\"p1\", \"a\")")
   if self.section_b is Some(_) {
     if self.use_gap {
-      args.push("part(\"p2\", \"b\", \{self.section_a_cycles + 1})")
+      args.push("part(\"p2\", \"b\", \{self.section_a_cycles.0 + 1})")
     } else {
       args.push("part(\"p2\", \"b\")")
     }
@@ -433,8 +595,8 @@ fn compile_prepared_to_score(
 fn check_compiled_parity(
   direct_prepared : PreparedScore,
   parsed_prepared : PreparedScore,
-  label : String,
-) -> Bool raise {
+  source : String,
+) -> Bool raise ParityMismatch {
   let direct_res : Result[(CompiledScore, ScoreInfo), SourceProblem] = Ok(
     compile_prepared_to_score(direct_prepared),
   ) catch {
@@ -450,31 +612,29 @@ fn check_compiled_parity(
     (Ok(d), Ok(p)) => (d, p)
     (Err(OverLimit(_)), Err(OverLimit(_))) => return true
     (Err(e1), Err(e2)) =>
-      fail("unexpected error pair for \{label}: direct=\{e1} parsed=\{e2}")
+      raise AdmissionMismatch(
+        source~,
+        direct=e1.to_string(),
+        parsed=e2.to_string(),
+      )
     (Ok(_), Err(e)) =>
-      fail("direct compiled but parsed failed for \{label}: \{e}")
+      raise AdmissionMismatch(source~, direct="ok", parsed=e.to_string())
     (Err(e), Ok(_)) =>
-      fail("parsed compiled but direct failed for \{label}: \{e}")
+      raise AdmissionMismatch(source~, direct=e.to_string(), parsed="ok")
   }
-  // 1. Sample selection parity (heard-only samples in exact order)
   let direct_samples = direct_info.samples().map(s => s.number())
   let parsed_samples = parsed_info.samples().map(s => s.number())
   guard direct_samples == parsed_samples else {
-    fail(
-      "sample mismatch for \{label}: direct=\{@debug.to_string(direct_samples)} parsed=\{@debug.to_string(parsed_samples)}",
-    )
+    raise SampleMismatch(source~, direct=direct_samples, parsed=parsed_samples)
   }
-  // 2. Metadata & layout parity
   guard direct_info.bpm() == parsed_info.bpm() else {
-    fail(
-      "bpm mismatch for \{label}: direct=\{direct_info.bpm()} parsed=\{parsed_info.bpm()}",
-    )
+    raise MetadataMismatch(source~, field="bpm")
   }
   guard direct_info.end() == parsed_info.end() else {
-    fail("end mismatch for \{label}")
+    raise MetadataMismatch(source~, field="end")
   }
   guard @read.is_song(direct.program) == @read.is_song(parsed.program) else {
-    fail("is_song mismatch for \{label}")
+    raise LayoutMismatch(source~, detail="is_song")
   }
   let direct_parts = if @read.is_song(direct.program) {
     @read.occurrence_count(direct.program)
@@ -487,11 +647,11 @@ fn check_compiled_parity(
     1
   }
   guard direct_parts == parsed_parts else {
-    fail(
-      "part count mismatch for \{label}: direct=\{direct_parts} parsed=\{parsed_parts}",
+    raise LayoutMismatch(
+      source~,
+      detail="parts \{direct_parts} != \{parsed_parts}",
     )
   }
-  // 3. Query parity across multiple cycles and a fractional window
   let windows : Array[(@time.Rational, @time.Rational)] = [
     (@time.Rational::from_int(0), @time.Rational::from_int(1)),
     (@time.Rational::from_int(1), @time.Rational::from_int(2)),
@@ -506,13 +666,12 @@ fn check_compiled_parity(
   let f_direct = @read.follower()
   let f_parsed = @read.follower()
   for part in 0..<direct_parts {
-    let m_direct = @read.material(direct.program, part)
-    let m_parsed = @read.material(parsed.program, part)
-    let n_direct = @read.member_count(m_direct)
-    let n_parsed = @read.member_count(m_parsed)
+    let n_direct = @read.member_count(@read.material(direct.program, part))
+    let n_parsed = @read.member_count(@read.material(parsed.program, part))
     guard n_direct == n_parsed else {
-      fail(
-        "member count mismatch for \{label} part \{part}: direct=\{n_direct} parsed=\{n_parsed}",
+      raise LayoutMismatch(
+        source~,
+        detail="part \{part} members \{n_direct} != \{n_parsed}",
       )
     }
     for entry in 0..<n_direct {
@@ -523,8 +682,9 @@ fn check_compiled_parity(
         let rc_d = @build.row_count(q_direct)
         let rc_p = @build.row_count(q_parsed)
         guard rc_d == rc_p else {
-          fail(
-            "row count mismatch for \{label} part=\{part} entry=\{entry} at \{lo}..\{hi}: direct=\{rc_d} parsed=\{rc_p}",
+          raise LayoutMismatch(
+            source~,
+            detail="part \{part} entry \{entry} rows \{rc_d} != \{rc_p}",
           )
         }
         for i in 0..<rc_d {
@@ -538,31 +698,23 @@ fn check_compiled_parity(
             @build.components(@build.row_lo(rp)) &&
             @build.components(@build.row_hi(rd)) ==
             @build.components(@build.row_hi(rp)) else {
-            fail(
-              "span mismatch for \{label} part=\{part} entry=\{entry} row=\{i} at \{lo}..\{hi}",
-            )
+            raise SpanMismatch(source~, part~, entry~, row=i)
           }
           guard row_sound(rd, direct.words) == row_sound(rp, parsed.words) else {
-            fail(
-              "sound mismatch for \{label} part=\{part} entry=\{entry} row=\{i} at \{lo}..\{hi}",
-            )
+            raise SoundMismatch(source~, part~, entry~, row=i)
           }
           for key in score_controls {
             let vd = @build.control(q_direct, i, bus_direct, key).get()
             let vp = @build.control(q_parsed, i, bus_parsed, key).get()
             guard vd == vp else {
-              fail(
-                "control \{key} mismatch for \{label} part=\{part} entry=\{entry} row=\{i}: direct=\{@debug.to_string(vd)} parsed=\{@debug.to_string(vp)}",
-              )
+              raise ControlMismatch(source~, key~, direct=vd, parsed=vp)
             }
           }
           @read.bind_follower(f_direct, q_direct, i, score_controls)
           @read.bind_follower(f_parsed, q_parsed, i, score_controls)
           for key in score_controls {
             guard @read.follows(f_direct, key) == @read.follows(f_parsed, key) else {
-              fail(
-                "follower binding \{key} mismatch for \{label} part=\{part} entry=\{entry} row=\{i}",
-              )
+              raise FollowerMismatch(source~, key~)
             }
           }
         }
@@ -573,47 +725,150 @@ fn check_compiled_parity(
 }
 
 ///|
-test "property: parsed Mini patterns match direct compilation across CompiledExpr" {
-  @qc.quick_check_fn_error(
-    fn(case : ParityPatternCase) raise {
-      let source = case.to_source()
-      let catalog = @sound.Catalog::standard()
-      let direct = PreparedScore::from_input(
-        PlaybackInput::text(source, catalog~),
-      )
-      let parsed = PreparedScore::from_pattern(
-        parse(source, catalog~),
-        catalog~,
-      )
-      let ok = check_compiled_parity(direct, parsed, source)
-      ok
-      |> @qc.classify(case.leaf.has_clamped_euclid(), "clamped-euclid")
-      |> @qc.classify(case.leaf.has_chord_range(), "chord-range")
-      |> @qc.classify(
-        case.ops.iter().any(op => op is VoiceSamples(_)) &&
-        case.leaf.is_pitched(),
-        "multi-voice-samples",
-      )
-      |> @qc.classify(
-        case.ops.iter().any(op => op is SignalLpf),
-        "signal-control",
-      )
-      |> @qc.classify(
-        case.ops.iter().any(op => op is Slice(_, _)) && case.leaf.is_samples(),
-        "slice",
-      )
-      |> @qc.classify(case.let_prefix, "let-binding")
+#derive(Debug)
+priv struct EuclidBoundaryCase {
+  expr_kind : String
+  atom : String
+  pulses : Int32
+  steps : Int32
+  rotation : Int32
+  in_song : Bool
+}
+
+///|
+impl @feat.Enumerable for EuclidBoundaryCase with fn enumerate() {
+  let cases : Array[EuclidBoundaryCase] = []
+  for pair in [("s", "bd"), ("s", "burst"), ("note", "C4")] {
+    let (expr_kind, atom) = pair
+    for pulses in [0, 1, 3, 4, 5] {
+      for steps in [1, 2, 4] {
+        for rotation in [0, 1, 4] {
+          for in_song in [false, true] {
+            cases.push({ expr_kind, atom, pulses, steps, rotation, in_song, })
+          }
+        }
+      }
+    }
+  }
+  @feat.finite(@list.List(cases))
+}
+
+///|
+#derive(Debug)
+priv struct SampleSelectionBoundaryCase {
+  notes : String
+  voices : String
+  in_song : Bool
+}
+
+///|
+impl @feat.Enumerable for SampleSelectionBoundaryCase with fn enumerate() {
+  let cases : Array[SampleSelectionBoundaryCase] = []
+  for notes in ["C4", "C4 E4", "C4 E4 G4", "~"] {
+    for
+      voices in ["burst", "burst piano_c4", "ping piano_c4", "burst ~ piano_c4"] {
+      for in_song in [false, true] {
+        cases.push({ notes, voices, in_song, })
+      }
+    }
+  }
+  @feat.finite(@list.List(cases))
+}
+
+///|
+test "feat: exhaustive euclidean rhythm boundaries match direct compilation" {
+  let catalog = @sound.Catalog::standard()
+  @feat.small_check_error(
+    (c : EuclidBoundaryCase) => {
+      let body = "\{c.expr_kind}(\"\{c.atom}(\{c.pulses},\{c.steps},\{c.rotation})\")"
+      if c.in_song {
+        let source = "song(section(\"a\", 1, \{body}), part(\"p\", \"a\"))"
+        check_compiled_parity(
+          PreparedScore::from_input(PlaybackInput::text(source, catalog~)),
+          PreparedScore::from_song(parse_song(source, catalog~), catalog~),
+          source,
+        )
+      } else {
+        check_compiled_parity(
+          PreparedScore::from_input(PlaybackInput::text(body, catalog~)),
+          PreparedScore::from_pattern(parse(body, catalog~), catalog~),
+          body,
+        )
+      }
     },
-    max_success=120,
+    max_size=270,
   )
 }
 
 ///|
+test "feat: exhaustive heard-only sample selection boundaries match direct compilation" {
+  let catalog = @sound.Catalog::standard()
+  @feat.small_check_error(
+    (c : SampleSelectionBoundaryCase) => {
+      let body = "note(\"\{c.notes}\").s(\"\{c.voices}\")"
+      if c.in_song {
+        let source = "song(section(\"a\", 1, \{body}), part(\"p\", \"a\"))"
+        check_compiled_parity(
+          PreparedScore::from_input(PlaybackInput::text(source, catalog~)),
+          PreparedScore::from_song(parse_song(source, catalog~), catalog~),
+          source,
+        )
+      } else {
+        check_compiled_parity(
+          PreparedScore::from_input(PlaybackInput::text(body, catalog~)),
+          PreparedScore::from_pattern(parse(body, catalog~), catalog~),
+          body,
+        )
+      }
+    },
+    max_size=32,
+  )
+}
+
+///|
+test "property: parsed Mini patterns match direct compilation across all 26 CompiledExpr variants" {
+  let seen : Set[CompiledExprKind] = Set([])
+  let catalog = @sound.Catalog::standard()
+  @qc.quick_check_fn_error(
+    fn(case : ParityPatternCase) raise {
+      let source = case.to_source()
+      let direct = PreparedScore::from_input(
+        PlaybackInput::text(source, catalog~),
+      )
+      let pattern = parse(source, catalog~)
+      record_pattern_node_kinds(pattern.expr(), seen)
+      let parsed = PreparedScore::from_pattern(pattern, catalog~)
+      check_compiled_parity(direct, parsed, source)
+      |> @qc.counterexample(source)
+      |> @qc.classify(case.leaf.has_clamped_euclid(), "clamped-euclid")
+      |> @qc.classify(case.leaf is Chord(_, Some(_), _), "chord-range")
+      |> @qc.classify(
+        case.ops.0.iter().any(op => op is VoiceSamples(_)) &&
+        case.leaf.is_pitched(),
+        "multi-voice-samples",
+      )
+      |> @qc.classify(
+        case.ops.0.iter().any(op => op is SignalLpf),
+        "signal-control",
+      )
+      |> @qc.classify(
+        case.ops.0.iter().any(op => op is Slice(_, _)) && case.leaf.is_samples(),
+        "slice",
+      )
+      |> @qc.classify(case.let_prefix, "let-binding")
+    },
+    max_success=140,
+  )
+  let missing = all_compiled_expr_kinds.filter(kind => !seen.contains(kind))
+  assert_eq(missing, [])
+}
+
+///|
 test "property: parsed Mini songs match direct compilation across CompiledExpr" {
+  let catalog = @sound.Catalog::standard()
   @qc.quick_check_fn_error(
     fn(case : ParitySongCase) raise {
       let (direct_source, parse_source) = case.to_sources()
-      let catalog = @sound.Catalog::standard()
       let direct = PreparedScore::from_input(
         PlaybackInput::text(direct_source, catalog~),
       )
@@ -622,8 +877,8 @@ test "property: parsed Mini songs match direct compilation across CompiledExpr" 
         repeat=case.repeat,
         catalog~,
       )
-      let ok = check_compiled_parity(direct, parsed, direct_source)
-      ok
+      check_compiled_parity(direct, parsed, direct_source)
+      |> @qc.counterexample(direct_source)
       |> @qc.classify(case.repeat, "repeating-song")
       |> @qc.classify(case.use_gap && case.section_b is Some(_), "explicit-gap")
       |> @qc.classify(case.let_prefix, "song-let-binding")
