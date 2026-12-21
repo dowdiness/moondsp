@@ -315,3 +315,147 @@ test "PatternExpr::each_heard_sample prunes redundant samples across score, voic
   degraded_gate.each_heard_sample(s => degraded_gate_samples.push(s.name()))
   assert_eq(degraded_gate_samples, ["ping"])
 }
+
+///|
+test "PatternExpr::each_heard_sample preserves intermediate voices on probabilistic overlays and prunes overwritten ones" {
+  // Probabilistic overlay: burst is applied deterministically, then piano_c4? may overwrite it.
+  // Over 32 cycles both burst and piano_c4 sound, so both must be required.
+  let overlay = parse("note(\"C4\").s(\"burst, piano_c4?\")")
+  let span = @pattern.TimeSpan(
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(32),
+  )
+  let played : Array[String] = []
+  for e in overlay.node().expr.to_snapshot().pat().query(span) {
+    if e.value.sound is Play(s, ..) && !played.contains(s.name()) {
+      played.push(s.name())
+    }
+  }
+  let required = heard_sample_names(overlay)
+  assert_true(played.contains("burst") && played.contains("piano_c4"))
+  for sample in played {
+    assert_true(required.contains(sample), msg="missing \{sample}")
+  }
+  assert_eq(required, ["burst", "piano_c4"])
+
+  // Deterministic override before an optional parallel choice still erases the prior voice.
+  let covered = parse("note(\"C4\").s(\"piano_c4\").s(\"burst,burst?\")")
+  assert_eq(heard_sample_names(covered), ["burst"])
+
+  // Deterministic override after an optional parallel choice erases both prior and optional voices.
+  let overwritten = parse("note(\"C4\").s(\"ping\").s(\"burst?, piano_c4\")")
+  assert_eq(heard_sample_names(overwritten), ["piano_c4"])
+
+  // Probabilistic gate overlays: (1, 0?) can remain open, while (0, 0?) always closes.
+  let ping = @sound.Catalog::standard().sample("ping").unwrap()
+  let open_then_maybe_closed = @score.PatternExpr(
+    ModulateControl(
+      @score.PatternExpr(
+        SetControl(
+          @score.PatternExpr(Sample(ping)),
+          @pattern.ControlSetting(GateRatio, 0.0),
+        ),
+      ),
+      Combine(
+        Stack(
+          ReadOnlyArray::from_array([
+            Leaf(Value(1.0)),
+            Combine(Degrade(Leaf(Value(0.0)), notation_drop, None)),
+          ]),
+        ),
+      ),
+      GateRatio,
+    ),
+  )
+  let open_samples : Array[String] = []
+  open_then_maybe_closed.each_heard_sample(s => open_samples.push(s.name()))
+  assert_eq(open_samples, ["ping"])
+
+  let closed_then_maybe_closed = @score.PatternExpr(
+    ModulateControl(
+      @score.PatternExpr(Sample(ping)),
+      Combine(
+        Stack(
+          ReadOnlyArray::from_array([
+            Leaf(Value(0.0)),
+            Combine(Degrade(Leaf(Value(0.0)), notation_drop, None)),
+          ]),
+        ),
+      ),
+      GateRatio,
+    ),
+  )
+  let muted_samples : Array[String] = []
+  closed_then_maybe_closed.each_heard_sample(s => muted_samples.push(s.name()))
+  assert_eq(muted_samples, [])
+}
+
+///|
+test "ScoreWriter shares Silence nodes inside PatternTree sub-patterns" {
+  let rests = Array::make(3600, "~").join(" ")
+  let p = parse("note(\"C4\").s(\"burst \{rests}\")")
+  let prepared = PreparedScore::from_pattern(p)
+  let (compiled, _) = compile_prepared_to_score(prepared)
+  assert_true(compiled.words.length() > 0)
+}
+
+///|
+test "PatternExpr::each_heard_sample decomposes independent layers on onset budget overflow" {
+  let slow_1024 = parse("s(\"piano_c4\").gate(0) + s(\"burst\").slow(1024)")
+  let prepared = PreparedScore::from_pattern(slow_1024)
+  ignore(compile_prepared_to_score(prepared))
+  assert_eq(prepared.info().samples().map(s => s.name()), ["burst"])
+  assert_eq(heard_sample_names(slow_1024), ["burst"])
+
+  // Even beyond ONSET_WORK_LIMIT on the slow branch itself, muted siblings stay pruned.
+  let slow_10000 = parse("s(\"piano_c4\").gate(0) + s(\"burst\").slow(10000)")
+  assert_eq(heard_sample_names(slow_10000), ["burst"])
+}
+
+///|
+test "property: PatternExpr::each_heard_sample always contains every sample played over 32 cycles" {
+  let bases = [
+    "note(\"C4\")", "note(\"C4 E4\")", "note(\"C4\").s(\"ping\")", "note(\"C4 E4\").s(\"ping burst\")",
+    "note(\"C4\").s(\"ping?\")", "stack(note(\"C4\"), note(\"E4\").s(\"ping\"))",
+  ]
+  let voice_overlays = [
+    "", ".s(\"burst\")", ".s(\"burst?\")", ".s(\"burst, piano_c4?\")", ".s(\"burst?, piano_c4\")",
+    ".s(\"burst?, piano_c4?\")", ".s(\"burst, burst?\")", ".s(\"sawtooth, burst?\")",
+    ".s(\"burst? piano_c4\")", ".s(\"~ piano_c4?\")",
+  ]
+  let controls = [
+    "", ".gate(0)", ".gate(0.5)", ".hold(0.2)", ".gate(0).hold(0.2)", ".gain(ramp)",
+    ".degradeBy(0.5)", ".every(2, gate(0))",
+  ]
+  let span = @pattern.TimeSpan(
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(32),
+  )
+  let prop = (seed : UInt32) => {
+    let b = bases[(seed % bases.length().reinterpret_as_uint()).reinterpret_as_int()]
+    let v1 = voice_overlays[(seed /
+      7U %
+      voice_overlays.length().reinterpret_as_uint()).reinterpret_as_int()]
+    let c1 = controls[(seed / 71U % controls.length().reinterpret_as_uint()).reinterpret_as_int()]
+    let v2 = voice_overlays[(seed /
+      569U %
+      voice_overlays.length().reinterpret_as_uint()).reinterpret_as_int()]
+    let c2 = controls[(seed / 5693U % controls.length().reinterpret_as_uint()).reinterpret_as_int()]
+    let source = "\{b}\{v1}\{c1}\{v2}\{c2}"
+    let pattern = parse(source) catch { _ => return false }
+    let snapshot = pattern.node().expr.to_snapshot() catch { _ => return false }
+    let required = heard_sample_names(pattern)
+    let events = snapshot.pat().query(span) catch { _ => return false }
+    for e in events {
+      let heard = e.value.controls.get(Hold) is Some(_) ||
+        !(e.value.controls.get(GateRatio) is Some(0.0))
+      if heard && e.value.sound is Play(sample, ..) {
+        if !required.contains(sample.name()) {
+          return false
+        }
+      }
+    }
+    true
+  }
+  @qc.quick_check_fn(prop, max_success=120)
+}

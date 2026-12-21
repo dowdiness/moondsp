@@ -167,32 +167,6 @@ pub fn[N, M] PatternStructure::map(
 }
 
 ///|
-#internal(score_compilation)
-pub fn[N] PatternStructure::any(
-  self : PatternStructure[N],
-  pred : (N) -> Bool,
-) -> Bool {
-  match self {
-    Silence => false
-    Sequence(children) | Stack(children) => children.iter().any(pred)
-    Weighted(slots) => slots.members().iter().any(pred)
-    Reverse(child)
-    | Fast(child, _)
-    | Slow(child, _)
-    | Iter(child, _)
-    | Ply(child, _)
-    | Euclid(child, _)
-    | Degrade(child, _, _) => pred(child)
-    Every(base, changed, cycles) =>
-      if cycles.count() == 1 {
-        pred(changed)
-      } else {
-        pred(base) || pred(changed)
-      }
-  }
-}
-
-///|
 /// Pure structural and timing combinator tree parameterized by its leaf domain
 /// (`VoiceLeaf`, `ControlInput`, or `Int32` slice index).
 #internal(score_compilation)

@@ -395,13 +395,16 @@ fn[L] ScoreWriter::write_pattern_tree(
   self : ScoreWriter,
   tree : @score.PatternTree[L],
   counters : Map[String, Int32],
+  memo : Map[@score.PatternExpr, WrittenNode],
   write_leaf : (L) -> WrittenNode raise SourceProblem,
 ) -> WrittenNode raise SourceProblem {
   match tree {
     Leaf(leaf) => write_leaf(leaf)
+    Combine(Silence) =>
+      self.write_pattern_expr(composed_silence_key, counters, memo)
     Combine(structure) =>
       self.write_pattern_structure(structure, counters, child => {
-        self.write_pattern_tree(child, counters, write_leaf)
+        self.write_pattern_tree(child, counters, memo, write_leaf)
       })
   }
 }
@@ -448,7 +451,7 @@ fn ScoreWriter::write_pattern_expr(
       self.emit(Jux(write_child(base), write_child(changed)), 0)
     Instruments(base, voices) => {
       let base_node = write_child(base)
-      let voices_node = self.write_pattern_tree(voices, counters, leaf => {
+      let voices_node = self.write_pattern_tree(voices, counters, memo, leaf => {
         match leaf {
           Instrument(instrument) =>
             self.emit(
@@ -469,7 +472,7 @@ fn ScoreWriter::write_pattern_expr(
     }
     Slice(base, indices, count) => {
       let base_node = write_child(base)
-      let indices_node = self.write_pattern_tree(indices, counters, index => {
+      let indices_node = self.write_pattern_tree(indices, counters, memo, index => {
         self.emit(
           SliceIndex(count, index, name("slice", "\{count}:\{index}")),
           0,
@@ -481,7 +484,7 @@ fn ScoreWriter::write_pattern_expr(
       self.emit(Scalar(write_child(child), setting.key(), setting.value()), 0)
     ModulateControl(base, values, key) => {
       let base_node = write_child(base)
-      let values_node = self.write_pattern_tree(values, counters, leaf => {
+      let values_node = self.write_pattern_tree(values, counters, memo, leaf => {
         match leaf {
           Value(value) =>
             self.emit(Number(key, value, name("control", "\{key}:\{value}")), 0)
