@@ -45,7 +45,15 @@ pub fn[F : TimeFactor] Pattern::slow(Self, F) -> Self raise @pattern.InvalidTime
 pub fn Pattern::snapshot(Self) -> @pattern.PatternSnapshot[ScoreEvent, Unit]
 pub impl Add for Pattern
 
-pub(all) enum PatternExpr {
+pub struct PatternExpr {
+  kind : PatternExprKind
+  // private fields
+}
+pub fn PatternExpr::PatternExpr(PatternExprKind) -> Self
+pub impl Eq for PatternExpr
+pub impl Hash for PatternExpr
+
+pub(all) enum PatternExprKind {
   Silence
   Hit(@sound.Drum)
   Sample(@sound.Sample)

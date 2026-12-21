@@ -197,28 +197,16 @@ fn check_projection_node(
 }
 
 ///|
-fn ResolvedScore::check_projection_size(
-  self : ResolvedScore,
-  nodes : Map[Int32, WrittenNode],
+fn WrittenScore::check_projection_size(
+  self : WrittenScore,
 ) -> Unit raise SourceProblem {
   let remaining = Ref(SLOT_MEMBER_LIMIT)
   match self.body {
-    Pattern(root) =>
-      check_projection_node(
-        nodes[root.0],
-        0,
-        self.expressions[root.0].span.start,
-        remaining,
-      )
-    Arrangement(song, _) =>
-      for part in song.occurrences() {
-        let root = part.section().layers()[0].content()
-        check_projection_node(
-          nodes[root.0],
-          1,
-          self.expressions[root.0].span.start,
-          remaining,
-        )
+    Loop(root, at) => check_projection_node(root, 0, at, remaining)
+    Arrangement(arrangement) =>
+      for part in arrangement.occurrences {
+        let section = arrangement.sections[part.section_index]
+        check_projection_node(section.root, 1, section.at, remaining)
       }
   }
 }

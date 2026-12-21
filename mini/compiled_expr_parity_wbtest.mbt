@@ -67,7 +67,7 @@ fn record_pattern_node_kinds(
   expr : @score.PatternExpr,
   seen : Set[CompiledExprKind],
 ) -> Unit {
-  match expr {
+  match expr.kind {
     Silence => seen.insert(KSilence)
     Hit(_) => seen.insert(KHit)
     Sample(_) => seen.insert(KSample)
