@@ -104,20 +104,33 @@ pub impl @json.ToJson for ArgumentKind
 #derive(Eq, @debug.Debug)
 pub struct BudgetExceeded {
   budget : PlaybackBudget
-  used : Double?
+  usage : BudgetUsage
   limit : Double
   window : CycleWindow?
   heaviest : ReadOnlyArray[BudgetShare]
 }
-pub fn BudgetExceeded::BudgetExceeded(budget~ : PlaybackBudget, used? : Double, limit~ : Double, window? : CycleWindow, heaviest? : ReadOnlyArray[BudgetShare]) -> Self
+pub fn BudgetExceeded::BudgetExceeded(budget~ : PlaybackBudget, usage~ : BudgetUsage, limit~ : Double, window? : CycleWindow, heaviest? : ReadOnlyArray[BudgetShare]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub struct BudgetShare {
-  section : String?
-  layer : String?
+  source : BudgetSource
   used : Double
 }
-pub fn BudgetShare::BudgetShare(used~ : Double, section? : String, layer? : String) -> Self
+pub fn BudgetShare::BudgetShare(source~ : BudgetSource, used~ : Double) -> Self
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum BudgetSource {
+  Section(name~ : String)
+  Layer(section~ : String?, name~ : String)
+  StackBranch(section~ : String?, index~ : Int32)
+  PoolFollowers(pool~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BudgetUsage {
+  Measured(Double)
+  Overflow
+}
 
 pub struct Call {
   name : String
@@ -372,8 +385,7 @@ pub(all) enum SourceLimit {
   Nesting(Int32)
   ConstructionWork(Int32)
   ScoreCapacity(Int32)
-  PatternBudget(BudgetExceeded)
-  ArrangementBudget(BudgetExceeded)
+  PlaybackBudget(BudgetExceeded)
   EntryPeriod
   Occurrences
   EuclideanSteps

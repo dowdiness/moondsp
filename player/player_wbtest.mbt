@@ -1139,7 +1139,7 @@ test "issue 433: 12 coprime sections (1/3..1/37 and 1/3..1/41) never fault after
     ignore(player.compile(input_41))
     false
   } catch {
-    CompileError::Source(OverLimit(ArrangementBudget(_))) => true
+    CompileError::Source(OverLimit(PlaybackBudget(_))) => true
     _ => false
   }
   assert_true(rejected_41)
@@ -1164,7 +1164,7 @@ test "issue 433: 12 coprime sections (1/3..1/37 and 1/3..1/41) never fault after
     ignore(player.compile(input_37))
     false
   } catch {
-    CompileError::Source(OverLimit(ArrangementBudget(_))) => true
+    CompileError::Source(OverLimit(PlaybackBudget(_))) => true
     _ => false
   }
   assert_true(rejected_37)

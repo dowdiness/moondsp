@@ -219,7 +219,7 @@ fn[W] project_notation(
   // counts the events that query returns; here only its cost is bounded.
   let cost = doc.query_cost(span, from_cycle_start=true)
   if query_excess(cost, work_limit=PLAYBACK_WORK_LIMIT) is Some(detail) {
-    raise OverLimit(PatternBudget(detail))
+    raise OverLimit(PlaybackBudget(detail))
   }
   {
     "roots": Json::array([Json(root)]),

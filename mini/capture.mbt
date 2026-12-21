@@ -44,8 +44,8 @@ pub fn capture_pattern(
   let time_scale = span.num.max(span.den).to_double()
   if query_excess(cost, work_limit=CAPTURE_WORK_LIMIT, time_scale~)
     is Some(detail) {
-    let layer = culprit_layer(doc, source.layers, detail.budget, width)
-    raise InvalidSource(OverLimit(PatternBudget(with_culprit(detail, layer?))))
+    let culprit = culprit_source(doc, source.layers, detail.budget, width)
+    raise InvalidSource(OverLimit(PlaybackBudget(with_source(detail, culprit))))
   }
   source.construction.require_lowerable() catch {
     problem => raise InvalidSource(problem)

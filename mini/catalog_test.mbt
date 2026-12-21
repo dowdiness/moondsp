@@ -206,7 +206,7 @@ test "parsed Mini pattern rejects foreign catalog sample with same name and slot
     window,
     hz: 48000,
     keys: [],
-    pool_voices: [],
+    pool_voices: None,
   }
   let foreign_sample = foreign_catalog.sample("reviewclip").unwrap()
   let score_pat = @score.sample(foreign_sample)

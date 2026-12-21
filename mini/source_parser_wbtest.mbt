@@ -188,7 +188,7 @@ test "bounded play source accounts for cumulative layers and repeated occurrence
       single_heavy + ".repeat()",
       query_window=calibrated_window(),
     )
-    is Err(OverLimit(ArrangementBudget(_))),
+    is Err(OverLimit(PlaybackBudget(_))),
   )
 }
 

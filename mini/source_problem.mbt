@@ -32,21 +32,33 @@ pub(all) enum PlaybackBudget {
 }
 
 ///|
-/// One section or layer's contribution to an exceeded playback budget.
+/// Structured origin of one contribution to an exceeded playback budget.
+#derive(Eq, Hash, Debug)
+pub(all) enum BudgetSource {
+  /// Whole song section contribution (when no single layer is attributed).
+  Section(name~ : String)
+  /// Named `let` binding layer, optionally inside a song section.
+  Layer(section~ : String?, name~ : String)
+  /// Unnamed top-level stack branch (1-based `index`), optionally inside a section.
+  StackBranch(section~ : String?, index~ : Int32)
+  /// Continuous-control follower reads reserved for a voice pool.
+  PoolFollowers(pool~ : String)
+}
+
+///|
+/// One structured source's contribution to an exceeded playback budget.
 #derive(Eq, Debug)
 pub struct BudgetShare {
-  section : String?
-  layer : String?
+  source : BudgetSource
   used : Double
 }
 
 ///|
 pub fn BudgetShare::BudgetShare(
+  source~ : BudgetSource,
   used~ : Double,
-  section? : String,
-  layer? : String,
 ) -> BudgetShare {
-  { section, layer, used, }
+  { source, used, }
 }
 
 ///|
@@ -84,12 +96,20 @@ pub fn CycleWindow::end_text(self : CycleWindow) -> String {
 }
 
 ///|
+/// Measured usage against a playback budget, or `Overflow` when exact-time
+/// rational arithmetic exceeded `Int64`.
+#derive(Eq, Debug)
+pub(all) enum BudgetUsage {
+  Measured(Double)
+  Overflow
+}
+
+///|
 /// Diagnostic detail when a pattern or arrangement exceeds a playback budget.
 #derive(Eq, Debug)
 pub struct BudgetExceeded {
   budget : PlaybackBudget
-  /// Measured usage, or `None` when exact-time arithmetic overflowed `Int64`.
-  used : Double?
+  usage : BudgetUsage
   /// Maximum allowed value for `budget`.
   limit : Double
   /// Peak cycle window in an arrangement, when applicable.
@@ -101,12 +121,12 @@ pub struct BudgetExceeded {
 ///|
 pub fn BudgetExceeded::BudgetExceeded(
   budget~ : PlaybackBudget,
-  used? : Double,
+  usage~ : BudgetUsage,
   limit~ : Double,
   window? : CycleWindow,
   heaviest~ : ReadOnlyArray[BudgetShare] = [],
 ) -> BudgetExceeded {
-  { budget, used, limit, window, heaviest, }
+  { budget, usage, limit, window, heaviest, }
 }
 
 ///|
@@ -120,10 +140,8 @@ pub(all) enum SourceLimit {
   ConstructionWork(Int32)
   /// UTF-16 position of the first record that did not fit in the score slot.
   ScoreCapacity(Int32)
-  /// A pattern could make one query exceed a playback budget.
-  PatternBudget(BudgetExceeded)
-  /// Overlapping song parts could make one player query exceed a playback budget.
-  ArrangementBudget(BudgetExceeded)
+  /// A pattern or arrangement could make one query exceed a playback budget.
+  PlaybackBudget(BudgetExceeded)
   EntryPeriod
   /// More than 128 song occurrences and gaps.
   Occurrences
@@ -184,33 +202,28 @@ fn format_cycle(value : @time.Rational) -> String {
 }
 
 ///|
-fn format_share_target(share : BudgetShare) -> String? {
-  let layer_label = match share.layer {
-    Some(layer) =>
-      if layer.has_prefix("#") {
-        Some("layer \{layer}")
-      } else {
-        Some("layer \"\{layer}\"")
-      }
-    None => None
-  }
-  match (share.section, layer_label) {
-    (Some(section), Some(layer)) => Some("section \"\{section}\" (\{layer})")
-    (Some(section), None) => Some("section \"\{section}\"")
-    (None, Some(layer)) => Some(layer)
-    (None, None) => None
+fn format_budget_source(source : BudgetSource) -> String {
+  match source {
+    Section(name~) => "section \"\{name}\""
+    Layer(section=Some(section), name~) =>
+      "section \"\{section}\" (layer \"\{name}\")"
+    Layer(section=None, name~) => "layer \"\{name}\""
+    StackBranch(section=Some(section), index~) =>
+      "section \"\{section}\" (layer #\{index})"
+    StackBranch(section=None, index~) => "layer #\{index}"
+    PoolFollowers(pool~) => "pool \"\{pool}\" followers"
   }
 }
 
 ///|
-fn write_budget_message(
-  subject : String,
-  detail : BudgetExceeded,
-  buf : StringBuilder,
-) -> Unit {
+fn write_budget_message(detail : BudgetExceeded, buf : StringBuilder) -> Unit {
+  let default_subject = match detail.window {
+    Some(_) => "playback arrangement"
+    None => "playback source"
+  }
   let target = match detail.heaviest[:] {
-    [only] => format_share_target(only).unwrap_or(subject)
-    _ => subject
+    [only] => format_budget_source(only.source)
+    _ => default_subject
   }
   let limit_text = format_bound_number(detail.limit)
   buf
@@ -218,8 +231,8 @@ fn write_budget_message(
   ..write_string(" exceeds ")
   ..write_string(detail.budget.label())
   .write_string(" (")
-  match detail.used {
-    Some(used) => {
+  match detail.usage {
+    Measured(used) => {
       buf
       ..write_string(format_bound_number(used))
       ..write_string(" / ")
@@ -228,7 +241,7 @@ fn write_budget_message(
         buf..write_string(", ").write_string(ratio)
       }
     }
-    None => buf..write_string("overflow, limit ").write_string(limit_text)
+    Overflow => buf..write_string("overflow, limit ").write_string(limit_text)
   }
   buf.write_char(')')
   if detail.window is Some(window) {
@@ -243,10 +256,9 @@ fn write_budget_message(
     [primary, .. others] => {
       buf.write_string("\n  heaviest contributors:")
       fn write_share(share : BudgetShare) -> Unit {
-        let label = format_share_target(share).unwrap_or("unnamed")
         buf
         ..write_string("\n    - ")
-        ..write_string(label)
+        ..write_string(format_budget_source(share.source))
         ..write_string(": ")
         .write_string(format_bound_number(share.used))
       }
@@ -259,9 +271,9 @@ fn write_budget_message(
 }
 
 ///|
-fn format_budget_message(subject : String, detail : BudgetExceeded) -> String {
+fn format_budget_message(detail : BudgetExceeded) -> String {
   let buf = StringBuilder()
-  write_budget_message(subject, detail, buf)
+  write_budget_message(detail, buf)
   buf.to_string()
 }
 
@@ -278,10 +290,7 @@ pub fn SourceProblem::message(self : SourceProblem) -> String {
           "position \{at}: score construction exceeds \{CONSTRUCTION_LIMIT} work units"
         ScoreCapacity(at) =>
           "position \{at}: compiled score exceeds slot capacity"
-        PatternBudget(detail) =>
-          format_budget_message("playback source", detail)
-        ArrangementBudget(detail) =>
-          format_budget_message("playback arrangement", detail)
+        PlaybackBudget(detail) => format_budget_message(detail)
         EntryPeriod =>
           "pattern repeats only after more than \{@pattern.MAX_PERIOD} cycles"
         Occurrences =>

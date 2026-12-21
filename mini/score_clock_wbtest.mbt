@@ -93,7 +93,7 @@ test "subdivision closes at the growth limit on the final tick of a distant cycl
     let input = PlaybackInput::text("note(\"60\").fast(156251).ply(64)")
     let result = Ok(finish_score(input, hz~, window~)) catch { e => Err(e) }
     assert_true(
-      result is Err(OverLimit(PatternBudget({ budget: TimePrecision, .. }))),
+      result is Err(OverLimit(PlaybackBudget({ budget: TimePrecision, .. }))),
     )
   }
 }
@@ -109,7 +109,7 @@ test "reject unsafe placement and provider grids during admission" {
       e => Err(e)
     }
     assert_true(
-      result is Err(OverLimit(ArrangementBudget({ budget: TimePrecision, .. }))),
+      result is Err(OverLimit(PlaybackBudget({ budget: TimePrecision, .. }))),
     )
     ignore(finish_score(PlaybackInput::text(body), hz=384000))
   }
@@ -158,7 +158,7 @@ test "a short chain can exceed row work without exceeding calls or live storage"
       assert_eq(@build.passes(q), 249 * (n + 2))
     } else {
       assert_true(
-        result is Err(OverLimit(PatternBudget({ budget: QueryPasses, .. }))),
+        result is Err(OverLimit(PlaybackBudget({ budget: QueryPasses, .. }))),
       )
     }
   }

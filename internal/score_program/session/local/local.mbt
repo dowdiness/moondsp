@@ -15,7 +15,7 @@ fn bind_compiled(
       window: window.unwrap_or(p.window),
       hz: p.hz,
       keys: p.keys,
-      pool_voices: p.pool_voices,
+      pool_voices: Some(p.pool_voices),
     },
     export_until?,
   )

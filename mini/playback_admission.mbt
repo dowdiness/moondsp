@@ -44,13 +44,28 @@ fn query_metric_for_budget(
 
 ///|
 fn single_share(
-  used : Double?,
-  section? : String,
-  layer? : String,
+  usage : BudgetUsage,
+  source : BudgetSource?,
 ) -> ReadOnlyArray[BudgetShare] {
-  match (section, layer) {
-    (None, None) => []
-    _ => [BudgetShare(used=used.unwrap_or(0.0), section?, layer?)]
+  match source {
+    None => []
+    Some(source) => {
+      let used = match usage {
+        Measured(value) => value
+        Overflow => 0.0
+      }
+      [BudgetShare(source~, used~)]
+    }
+  }
+}
+
+///|
+fn source_sort_key(source : BudgetSource) -> (String, String, Int32) {
+  match source {
+    Section(name~) => (name, "", 0)
+    Layer(section~, name~) => (section.unwrap_or(""), name, 1)
+    StackBranch(section~, index~) => (section.unwrap_or(""), "", index)
+    PoolFollowers(pool~) => ("", pool, 2)
   }
 }
 
@@ -59,28 +74,33 @@ fn top_heaviest(
   shares : Array[BudgetShare],
   max_count~ : Int32 = MAX_HEAVIEST_SHARES,
 ) -> ReadOnlyArray[BudgetShare] {
-  let merged : Map[(String?, String?), Double] = Map([])
+  let merged : Map[BudgetSource, Double] = Map([])
   for share in shares {
-    if share.used > 0.0 || share.section is Some(_) || share.layer is Some(_) {
-      let key = (share.section, share.layer)
-      merged[key] = merged.get(key).unwrap_or(0.0) + share.used
-    }
+    merged[share.source] = merged.get(share.source).unwrap_or(0.0) + share.used
   }
   let ranked : Array[BudgetShare] = []
-  for key, used in merged {
-    let (section, layer) = key
-    ranked.push(BudgetShare(used~, section?, layer?))
+  for source, used in merged {
+    if used > 0.0 {
+      ranked.push(BudgetShare(source~, used~))
+    }
   }
   ranked.sort_by((a, b) => {
     let cmp = b.used.compare(a.used)
     if cmp != 0 {
       cmp
     } else {
-      let s_cmp = a.section.unwrap_or("").compare(b.section.unwrap_or(""))
+      let (as_, an, ai) = source_sort_key(a.source)
+      let (bs, bn, bi) = source_sort_key(b.source)
+      let s_cmp = as_.compare(bs)
       if s_cmp != 0 {
         s_cmp
       } else {
-        a.layer.unwrap_or("").compare(b.layer.unwrap_or(""))
+        let n_cmp = an.compare(bn)
+        if n_cmp != 0 {
+          n_cmp
+        } else {
+          ai.compare(bi)
+        }
       }
     }
   })
@@ -90,14 +110,14 @@ fn top_heaviest(
 
 ///|
 fn detail_ratio(detail : BudgetExceeded) -> Double {
-  match detail.used {
-    Some(used) =>
+  match detail.usage {
+    Measured(used) =>
       if detail.limit > 0.0 {
         used / detail.limit
       } else {
         1.0 / 0.0
       }
-    None => 1.0 / 0.0
+    Overflow => 1.0 / 0.0
   }
 }
 
@@ -119,22 +139,29 @@ fn pick_worse(
 }
 
 ///|
-fn culprit_layer(
+fn culprit_source(
   doc : ScoreDoc,
   layers : LayerIndex,
   budget : PlaybackBudget,
   width : Double,
-) -> String? {
-  guard query_metric_for_budget(budget) is Some(metric) else { return None }
+  section? : String,
+) -> BudgetSource? {
+  guard query_metric_for_budget(budget) is Some(metric) else {
+    return section.map(name => Section(name~))
+  }
   match doc.cost_culprit(metric, width) {
-    Some(Reference(id)) => layers.binding_names.get(id.value())
+    Some(Reference(id)) =>
+      match layers.binding_names.get(id.value()) {
+        Some(name) => Some(Layer(section~, name~))
+        None => section.map(name => Section(name~))
+      }
     Some(StackBranch(stack_id, index)) =>
       if layers.user_stacks.contains(stack_id.value()) {
-        Some("#\{index}")
+        Some(StackBranch(section~, index~))
       } else {
-        None
+        section.map(name => Section(name~))
       }
-    None => None
+    None => section.map(name => Section(name~))
   }
 }
 
@@ -144,18 +171,17 @@ fn check_bound(
   budget : PlaybackBudget,
   used : Double,
   limit : Double,
-  section? : String,
-  layer? : String,
+  source? : BudgetSource,
 ) -> ExceededCandidate? {
   if !(used <= limit) {
-    let used_opt = if used.is_nan() { None } else { Some(used) }
+    let usage = if used.is_nan() { Overflow } else { Measured(used) }
     pick_worse(
       current,
       BudgetExceeded(
         budget~,
-        used?=used_opt,
+        usage~,
         limit~,
-        heaviest=single_share(used_opt, section?, layer?),
+        heaviest=single_share(usage, source),
       ),
     )
   } else {
@@ -172,6 +198,7 @@ fn query_excess(
   work_limit~ : Double,
   time_scale~ : Double = 1.0,
 ) -> BudgetExceeded? {
+  let source = section.map(name => BudgetSource::Section(name~))
   let bounds : ReadOnlyArray[(PlaybackBudget, Double, Double)] = [
     (QueryCalls, cost.work, work_limit),
     (QueryDepth, cost.depth.to_double(), PLAYBACK_DEPTH_LIMIT.to_double()),
@@ -179,7 +206,7 @@ fn query_excess(
   ]
   let worst = for entry in bounds; worst = None {
     let (budget, used, limit) = entry
-    continue check_bound(worst, budget, used, limit, section?)
+    continue check_bound(worst, budget, used, limit, source?)
   } nobreak {
     worst
   }
@@ -187,17 +214,16 @@ fn query_excess(
 }
 
 ///|
-fn with_culprit(
+fn with_source(
   detail : BudgetExceeded,
-  section? : String,
-  layer? : String,
+  source : BudgetSource?,
 ) -> BudgetExceeded {
   BudgetExceeded(
     budget=detail.budget,
-    used?=detail.used,
+    usage=detail.usage,
     limit=detail.limit,
     window?=detail.window,
-    heaviest=single_share(detail.used, section?, layer?),
+    heaviest=single_share(detail.usage, source),
   )
 }
 
@@ -213,19 +239,22 @@ fn check_doc_lowerable(
 ) -> Unit raise SourceProblem {
   if query_excess(doc.query_cost(0.0), work_limit=CAPTURE_WORK_LIMIT)
     is Some(detail) {
-    let layer = culprit_layer(doc, layers, detail.budget, 0.0)
-    raise OverLimit(PatternBudget(with_culprit(detail, layer?)))
+    let source = culprit_source(doc, layers, detail.budget, 0.0)
+    raise OverLimit(PlaybackBudget(with_source(detail, source)))
   }
 }
 
 ///|
-fn live_events_bound(count : Double, section? : String) -> ExceededCandidate? {
+fn live_events_bound(
+  count : Double,
+  source? : BudgetSource,
+) -> ExceededCandidate? {
   check_bound(
     None,
     EventsPerBlock,
     count,
     MAX_EVENTS_PER_QUERY.to_double(),
-    section?,
+    source?,
   )
 }
 
@@ -234,7 +263,8 @@ fn live_query_excess(
   cost : @pattern.QueryCost,
   section? : String,
 ) -> BudgetExceeded? {
-  let worst = live_events_bound(cost.events, section?)
+  let source = section.map(name => BudgetSource::Section(name~))
+  let worst = live_events_bound(cost.events, source?)
   match query_excess(cost, section?, work_limit=PLAYBACK_WORK_LIMIT) {
     Some(detail) => pick_worse(worst, detail).map(c => c.detail)
     None => worst.map(c => c.detail)
@@ -281,8 +311,8 @@ fn PlaySource::check_window(
   match self.body {
     Pattern(doc) =>
       if live_query_excess(doc.query_cost(width)) is Some(detail) {
-        let layer = culprit_layer(doc, self.layers, detail.budget, width)
-        raise OverLimit(PatternBudget(with_culprit(detail, layer?)))
+        let source = culprit_source(doc, self.layers, detail.budget, width)
+        raise OverLimit(PlaybackBudget(with_source(detail, source)))
       }
     Arrangement(song, repeating) =>
       admit_arrangement(song, self.info.outline, self.layers, repeating, span)
@@ -375,15 +405,23 @@ fn exact_arrangement_peak(
 fn magnitude_limit_error(
   used? : Double,
   section? : String,
-  layer? : String,
+  source? : BudgetSource,
 ) -> SourceProblem {
+  let usage = match used {
+    Some(value) if !value.is_nan() => Measured(value)
+    _ => Overflow
+  }
+  let target = match source {
+    Some(_) => source
+    None => section.map(name => Section(name~))
+  }
   OverLimit(
-    ArrangementBudget(
+    PlaybackBudget(
       BudgetExceeded(
         budget=TimePrecision,
-        used?,
+        usage~,
         limit=playback_magnitude_limit,
-        heaviest=single_share(used, section?, layer?),
+        heaviest=single_share(usage, target),
       ),
     ),
   )
@@ -407,17 +445,26 @@ fn admit_section(
     let doc = layer.content()
     let cost = doc.query_cost(local_width)
     if live_query_excess(cost, section=name) is Some(detail) {
-      let culprit = culprit_layer(doc, layers, detail.budget, local_width)
-      raise OverLimit(
-        PatternBudget(with_culprit(detail, section=name, layer?=culprit)),
+      let source = culprit_source(
+        doc,
+        layers,
+        detail.budget,
+        local_width,
+        section=name,
       )
+      raise OverLimit(PlaybackBudget(with_source(detail, source)))
     }
     let magnitude = cost.magnitude * growth
     guard magnitude <= playback_magnitude_limit else {
       raise magnitude_limit_error(
         used=magnitude,
-        section=name,
-        layer?=culprit_layer(doc, layers, TimePrecision, local_width),
+        source?=culprit_source(
+          doc,
+          layers,
+          TimePrecision,
+          local_width,
+          section=name,
+        ),
       )
     }
     events += cost.events
@@ -453,10 +500,14 @@ fn arrangement_shares(
       _ => section.calls
     }
     let used = count.to_double() * weight
-    let layer = section.heaviest_doc.bind(doc => {
-      culprit_layer(doc, layers, budget, section.width)
-    })
-    shares.push(BudgetShare(used~, section=name, layer?))
+    let source = match section.heaviest_doc {
+      Some(doc) =>
+        culprit_source(doc, layers, budget, section.width, section=name).unwrap_or(
+          Section(name~),
+        )
+      None => Section(name~)
+    }
+    shares.push(BudgetShare(source~, used~))
   }
   top_heaviest(shares)
 }
@@ -521,10 +572,10 @@ fn admit_arrangement(
       detail.budget,
     )
     raise OverLimit(
-      ArrangementBudget(
+      PlaybackBudget(
         BudgetExceeded(
           budget=detail.budget,
-          used?=detail.used,
+          usage=detail.usage,
           limit=detail.limit,
           window~,
           heaviest~,

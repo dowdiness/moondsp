@@ -74,21 +74,25 @@ fn gen_report() -> @cqc.Generator[Report] {
     @cqc.int_range(1, 64, inclusive=false).flat_map(depth => {
       let pat_detail = @mini.BudgetExceeded(
         budget=EventsPerBlock,
-        used=512.0,
+        usage=Measured(512.0),
         limit=256.0,
       )
       let arr_detail = @mini.BudgetExceeded(
         budget=BlockReadBudget,
-        used=8212.0,
+        usage=Measured(8212.0),
         limit=8192.0,
         window=@mini.CycleWindow::cycles(0, 16),
         heaviest=[
-          @mini.BudgetShare(used=4550.0, section="aurora", layer="melody"),
-          @mini.BudgetShare(used=3662.0, section="drift", layer="pad"),
+          @mini.BudgetShare(
+            source=Layer(section=Some("aurora"), name="melody"),
+            used=4550.0,
+          ),
+          @mini.BudgetShare(source=PoolFollowers(pool="pad"), used=3662.0),
         ],
       )
       let overflow_detail = @mini.BudgetExceeded(
         budget=TimePrecision,
+        usage=Overflow,
         limit=1.0e7,
       )
       @cqc.elements([
@@ -96,9 +100,9 @@ fn gen_report() -> @cqc.Generator[Report] {
         Nesting(depth),
         ConstructionWork(depth),
         ScoreCapacity(depth),
-        PatternBudget(pat_detail),
-        ArrangementBudget(arr_detail),
-        ArrangementBudget(overflow_detail),
+        PlaybackBudget(pat_detail),
+        PlaybackBudget(arr_detail),
+        PlaybackBudget(overflow_detail),
         Occurrences,
         EuclideanSteps,
         NotationNodes,
@@ -255,10 +259,9 @@ test "prop: the JSON report states the verdict in a fixed key order and parses b
                   p
                   is { "limit": String("nesting"), "depth": Number(d, ..), .. } &&
                   d == depth.to_double()
-                OverLimit(PatternBudget(detail) as limit)
-                | OverLimit(ArrangementBudget(detail) as limit) => {
+                OverLimit(PlaybackBudget(detail) as limit) => {
                   let expected_keys = ["kind", "limit", "budget"]
-                  if detail.used is Some(m) && !m.is_inf() && !m.is_nan() {
+                  if detail.usage is Measured(m) && !m.is_inf() && !m.is_nan() {
                     expected_keys.push("used")
                   }
                   expected_keys.push("maximum")
@@ -299,7 +302,7 @@ test "prop: the JSON report states the verdict in a fixed key order and parses b
 test "prop: over-limit reports name each limit differently" {
   let detail = @mini.BudgetExceeded(
     budget=QueryCalls,
-    used=4000.0,
+    usage=Measured(4000.0),
     limit=3500.0,
   )
   let limits = [
@@ -307,8 +310,7 @@ test "prop: over-limit reports name each limit differently" {
     Nesting(1),
     ConstructionWork(0),
     ScoreCapacity(0),
-    PatternBudget(detail),
-    ArrangementBudget(detail),
+    PlaybackBudget(detail),
     Occurrences,
     EuclideanSteps,
     NotationNodes,

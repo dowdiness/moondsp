@@ -45,7 +45,7 @@ priv struct ScoreJob {
   window : @pattern.QueryWindow
   ticks : Int64
   keys : FixedArray[FixedArray[@control.Control]]
-  pool_voices : FixedArray[Int32]
+  pool_voices : FixedArray[Int32]?
   buffer : FixedArray[Int32]
   target : CompileTarget
 }
@@ -251,12 +251,13 @@ fn MaterialTable::member_offset(
 ///|
 /// Resolve the outermost named `let` binding (or unnamed top-level stack
 /// branch `#N`) for a compiled member on the cold failure path.
-fn ScoreImage::member_layer_name(
+fn ScoreImage::member_source(
   self : ScoreImage,
   root : Int32,
   choice : Int32,
   definitions : Map[Int64, String],
-) -> String? {
+  section? : String,
+) -> BudgetSource? {
   let w = self.0
   let mut p = root
   let mut c = choice
@@ -267,7 +268,7 @@ fn ScoreImage::member_layer_name(
       @build.TAG_REFERENCE => {
         let def_serial = score_i64(w, p + 9)
         if definitions.get(def_serial) is Some(name) {
-          return Some(name)
+          return Some(Layer(section~, name~))
         }
         p = w[p + 4]
       }
@@ -299,7 +300,10 @@ fn ScoreImage::member_layer_name(
       _ => break
     }
   }
-  stack_branch.map(index => "#\{index}")
+  match stack_branch {
+    Some(index) => Some(StackBranch(section~, index~))
+    None => section.map(name => Section(name~))
+  }
 }
 
 ///|
@@ -570,9 +574,9 @@ fn ScoreAudit::attribute_budget(
   window : @pattern.QueryWindow,
   ticks : Int64,
   target : CompileTarget,
-  pool_voices : FixedArray[Int32],
+  pool_voices : FixedArray[Int32]?,
   maxima : FixedArray[Int32],
-) -> ReadOnlyArray[BudgetShare] {
+) -> ReadOnlyArray[BudgetShare] raise SourceProblem {
   let image = ScoreImage(self.costing.words)
   let definitions = self.definition_names()
   let shares : Array[BudgetShare] = []
@@ -586,39 +590,32 @@ fn ScoreAudit::attribute_budget(
       continue
     }
     let section = self.section_name(part_index)
-    let setup = self.part_query_setup(part_index, window, ticks, target) catch {
-      _ => None
+    guard self.part_query_setup(part_index, window, ticks, target)
+      is Some((material, width, growth)) else {
+      continue
     }
-    guard setup is Some((material, width, growth)) else { continue }
     let root = material.root_node(image)
     for member_index in 0..<material.member_count(image) {
       let entry = material.member_offset(image, member_index)
       let choice = member_choices(image.0, entry)
-      let member_cost = scratch.query(root, choice, width, false, 1, growth) catch {
-        _ => empty_cost
-      }
+      let member_cost = scratch.query(root, choice, width, false, 1, growth)
       let used = count.to_double() *
         cost_for_budget(member_cost, budget).to_double()
-      if used > 0.0 {
-        let layer = image.member_layer_name(root, choice, definitions)
-        shares.push(BudgetShare(used~, section?, layer?))
+      if used > 0.0 &&
+        image.member_source(root, choice, definitions, section?) is Some(source) {
+        shares.push(BudgetShare(source~, used~))
       }
     }
   }
-  if budget is BlockReadBudget {
+  if budget is BlockReadBudget && pool_voices is Some(voices) {
     for pool_index, maximum in maxima {
       if maximum > 0 {
-        let voices = if pool_index < pool_voices.length() {
-          pool_voices[pool_index].to_int64()
-        } else {
-          1L
-        }
-        let follower_reads = (voices * maximum.to_int64()).to_double()
+        let follower_reads = (voices[pool_index].to_int64() * maximum.to_int64()).to_double()
         if follower_reads > 0.0 {
           shares.push(
             BudgetShare(
+              source=PoolFollowers(pool=pool_label(pool_index)),
               used=follower_reads,
-              layer="\{pool_label(pool_index)} followers",
             ),
           )
         }
@@ -634,23 +631,27 @@ fn ScoreAudit::seal(
   window : @pattern.QueryWindow,
   ticks : Int64,
   keys : FixedArray[FixedArray[@control.Control]],
-  pool_voices : FixedArray[Int32],
+  pool_voices : FixedArray[Int32]?,
   target : CompileTarget,
 ) -> CompiledScore raise SourceProblem {
+  if pool_voices is Some(voices) {
+    guard voices.length() == keys.length() else {
+      abort("pool_voices length must match keys length")
+    }
+  }
   let w = self.costing.words
   let image_view = ScoreImage(w)
   let peak = self.peak(window.span(), target)
   let peak_cost = peak.cost
   let maxima = self.costing.follower_maxima(keys)
-  let total_reads = for i, maximum in maxima; sum = peak_cost.reads.to_int64() {
-    let voices = if i < pool_voices.length() {
-      pool_voices[i].to_int64()
-    } else {
-      1L
-    }
-    continue sum + voices * maximum.to_int64()
-  } nobreak {
-    sum
+  let total_reads = match pool_voices {
+    Some(voices) =>
+      for i, maximum in maxima; sum = peak_cost.reads.to_int64() {
+        continue sum + voices[i].to_int64() * maximum.to_int64()
+      } nobreak {
+        sum
+      }
+    None => peak_cost.reads.to_int64()
   }
   let work_limit = match target {
     LivePlayback => PLAYBACK_WORK_LIMIT
@@ -706,18 +707,17 @@ fn ScoreAudit::seal(
       pool_voices,
       maxima,
     )
-    let attributed = BudgetExceeded(
-      budget=detail.budget,
-      used?=detail.used,
-      limit=detail.limit,
-      window?=cycle_window,
-      heaviest~,
+    raise OverLimit(
+      PlaybackBudget(
+        BudgetExceeded(
+          budget=detail.budget,
+          usage=detail.usage,
+          limit=detail.limit,
+          window?=cycle_window,
+          heaviest~,
+        ),
+      ),
     )
-    match image_view.kind() {
-      SinglePattern => raise OverLimit(PatternBudget(attributed))
-      OneShotSong | RepeatingSong =>
-        raise OverLimit(ArrangementBudget(attributed))
-    }
   }
   if image_view.kind() is SinglePattern {
     let rank_table = image_view.rank_table(self.used)
@@ -814,11 +814,7 @@ fn ScoreJob::advance(self : ScoreJob) -> CompiledScore? raise SourceProblem {
       }
     }
     Measure(audit) => {
-      let finished = audit.measure(self.window, self.ticks, self.target) catch {
-        OverLimit(PatternBudget(detail)) if ScoreImage(self.buffer).is_arrangement() =>
-          raise OverLimit(ArrangementBudget(detail))
-        error => raise error
-      }
+      let finished = audit.measure(self.window, self.ticks, self.target)
       if finished {
         Seal(audit)
       } else {
@@ -846,9 +842,9 @@ fn compile_score(
   window : @pattern.QueryWindow,
   hz : Int32,
   keys : FixedArray[FixedArray[@control.Control]],
-  pool_voices~ : FixedArray[Int32] = [],
+  pool_voices? : FixedArray[Int32],
 ) -> ScoreJob {
-  score_job(Resolve(input), window, hz, keys, pool_voices~)
+  score_job(Resolve(input), window, hz, keys, pool_voices?)
 }
 
 ///|
@@ -857,7 +853,7 @@ fn score_job(
   window : @pattern.QueryWindow,
   hz : Int32,
   keys : FixedArray[FixedArray[@control.Control]],
-  pool_voices~ : FixedArray[Int32] = [],
+  pool_voices? : FixedArray[Int32],
   target~ : CompileTarget = LivePlayback,
 ) -> ScoreJob {
   guard hz > 0 && hz <= 384000 else { abort("invalid playback format") }

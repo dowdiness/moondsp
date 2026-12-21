@@ -231,7 +231,7 @@ test "check accepts out-of-range control values and reports positioned warnings"
 test "check reports detailed expansion limit diagnostics in text and JSON" {
   // Single-pattern budget refusal.
   let pat_verdict = live("s(\"bd*60000\")")
-  guard pat_verdict is Refused(Unready(OverLimit(PatternBudget(pat_detail)))) else {
+  guard pat_verdict is Refused(Unready(OverLimit(PlaybackBudget(pat_detail)))) else {
     fail("expected PatternBudget refusal")
   }
   assert_eq(pat_detail.budget, EventsPerBlock)
@@ -254,7 +254,7 @@ test "check reports detailed expansion limit diagnostics in text and JSON" {
       "stage": "draft",
       "problem": {
         "kind": "over-limit",
-        "limit": "pattern-budget",
+        "limit": "budget-exceeded",
         "budget": "events-per-block",
         "used": Number(m, ..),
         "maximum": Number(256.0, ..),
@@ -269,11 +269,13 @@ test "check reports detailed expansion limit diagnostics in text and JSON" {
 
   // Multi-section song budget refusal names the heaviest section and cycle window.
   let song_verdict = live(layered_song())
-  guard song_verdict
-    is Refused(Unready(OverLimit(ArrangementBudget(song_detail)))) else {
+  guard song_verdict is Refused(Unready(OverLimit(PlaybackBudget(song_detail)))) else {
     fail("expected ArrangementBudget refusal")
   }
-  assert_eq(song_detail.heaviest[0].section, Some("a"))
+  assert_eq(
+    song_detail.heaviest[0].source,
+    @mini.BudgetSource::Section(name="a"),
+  )
   assert_eq(song_detail.budget, EventsPerBlock)
   let song_report : @check.Report = {
     sample_rate: 48000,
@@ -293,7 +295,7 @@ test "check reports detailed expansion limit diagnostics in text and JSON" {
       "stage": "draft",
       "problem": {
         "kind": "over-limit",
-        "limit": "arrangement-budget",
+        "limit": "budget-exceeded",
         "budget": "events-per-block",
         "used": Number(sm, ..),
         "maximum": Number(256.0, ..),
@@ -319,12 +321,14 @@ test "check reports offending let layer in text and json for time-precision refu
     #|  part("p1", "glitch_bloom")
     #|)
   let verdict = live(source)
-  guard verdict is Refused(Unready(OverLimit(PatternBudget(detail)))) else {
+  guard verdict is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
     fail("expected PatternBudget refusal")
   }
   assert_eq(detail.budget, TimePrecision)
-  assert_eq(detail.heaviest[0].section, Some("glitch_bloom"))
-  assert_eq(detail.heaviest[0].layer, Some("melody"))
+  assert_eq(
+    detail.heaviest[0].source,
+    @mini.BudgetSource::Layer(section=Some("glitch_bloom"), name="melody"),
+  )
   let report : @check.Report = { sample_rate: 48000, block_size: 128, verdict, }
   let text = report.to_text(path="bloom.mini")
   assert_true(
@@ -340,7 +344,7 @@ test "check reports offending let layer in text and json for time-precision refu
       "stage": "draft",
       "problem": {
         "kind": "over-limit",
-        "limit": "pattern-budget",
+        "limit": "budget-exceeded",
         "budget": "time-precision",
         "heaviest": [{ "section": "glitch_bloom", "layer": "melody", .. }, ..],
         "message": String(msg),
@@ -467,17 +471,26 @@ test "check identifies earlier peak cycle window and top contributors in multi-s
     #|  part("end2", "coda", 36)
     #|)
   let verdict = live(source)
-  guard verdict is Refused(Unready(OverLimit(ArrangementBudget(detail)))) else {
+  guard verdict is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
     fail("expected ArrangementBudget refusal")
   }
   assert_eq(detail.window, Some(@mini.CycleWindow::cycles(0, 16)))
   assert_true(detail.heaviest.length() >= 3)
-  assert_eq(detail.heaviest[0].section, Some("prism_lift"))
-  assert_eq(detail.heaviest[0].layer, Some("lead_a"))
-  assert_eq(detail.heaviest[1].section, Some("euclidean_pulse"))
-  assert_eq(detail.heaviest[1].layer, Some("mbira_slice"))
-  assert_eq(detail.heaviest[2].section, Some("orbit_seed"))
-  assert_eq(detail.heaviest[2].layer, Some("kal_motif"))
+  assert_eq(
+    detail.heaviest[0].source,
+    @mini.BudgetSource::Layer(section=Some("prism_lift"), name="lead_a"),
+  )
+  assert_eq(
+    detail.heaviest[1].source,
+    @mini.BudgetSource::Layer(
+      section=Some("euclidean_pulse"),
+      name="mbira_slice",
+    ),
+  )
+  assert_eq(
+    detail.heaviest[2].source,
+    @mini.BudgetSource::Layer(section=Some("orbit_seed"), name="kal_motif"),
+  )
   let report : @check.Report = { sample_rate: 48000, block_size: 128, verdict, }
   let text = report.to_text(path="song.mini")
   assert_true(
@@ -494,7 +507,7 @@ test "check identifies earlier peak cycle window and top contributors in multi-s
       "accepted": False,
       "problem": {
         "kind": "over-limit",
-        "limit": "arrangement-budget",
+        "limit": "budget-exceeded",
         "window": { "start": "0", "end": "16", .. },
         "heaviest": [
           { "section": "prism_lift", "layer": "lead_a", .. },

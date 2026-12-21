@@ -25,8 +25,7 @@ fn limit_name(limit : @mini.SourceLimit) -> String {
     Nesting(_) => "nesting"
     ConstructionWork(_) => "construction-work"
     ScoreCapacity(_) => "score-capacity"
-    PatternBudget(_) => "pattern-budget"
-    ArrangementBudget(_) => "arrangement-budget"
+    PlaybackBudget(_) => "budget-exceeded"
     EntryPeriod => "entry-period"
     Occurrences => "occurrences"
     EuclideanSteps => "euclidean-steps"
@@ -50,12 +49,30 @@ fn budget_name(budget : @mini.PlaybackBudget) -> String {
 
 ///|
 fn budget_share_json(share : @mini.BudgetShare) -> Json {
-  let fields : Map[String, Json] = Map([])
-  if share.section is Some(section) {
-    fields["section"] = Json::string(section)
-  }
-  if share.layer is Some(layer) {
-    fields["layer"] = Json::string(layer)
+  let fields : Map[String, Json] = match share.source {
+    Section(name~) => { "kind": "section", "section": Json::string(name) }
+    Layer(section~, name~) => {
+      let map : Map[String, Json] = {
+        "kind": "layer",
+        "layer": Json::string(name),
+      }
+      if section is Some(section) {
+        map["section"] = Json::string(section)
+      }
+      map
+    }
+    StackBranch(section~, index~) => {
+      let map : Map[String, Json] = {
+        "kind": "stack-branch",
+        "index": Json::number(index.to_double()),
+      }
+      if section is Some(section) {
+        map["section"] = Json::string(section)
+      }
+      map
+    }
+    PoolFollowers(pool~) =>
+      { "kind": "pool-followers", "pool": Json::string(pool) }
   }
   if !share.used.is_inf() && !share.used.is_nan() {
     fields["used"] = Json::number(share.used)
@@ -74,8 +91,10 @@ fn budget_problem_json(
     "limit": Json::string(limit_name(limit)),
     "budget": Json::string(budget_name(detail.budget)),
   }
-  if detail.used is Some(used) && !used.is_inf() && !used.is_nan() {
-    fields["used"] = Json::number(used)
+  match detail.usage {
+    Measured(used) if !used.is_inf() && !used.is_nan() =>
+      fields["used"] = Json::number(used)
+    Measured(_) | Overflow => ()
   }
   fields["maximum"] = Json::number(detail.limit)
   if detail.window is Some(window) {
@@ -122,8 +141,7 @@ fn Problem::to_json(self : Problem) -> Json {
         "depth": Json::number(depth.to_double()),
         "message": message,
       }
-    OverLimit(PatternBudget(detail) as limit)
-    | OverLimit(ArrangementBudget(detail) as limit) =>
+    OverLimit(PlaybackBudget(detail) as limit) =>
       budget_problem_json(limit, detail, message)
     OverLimit(limit) =>
       {

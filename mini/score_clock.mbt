@@ -12,8 +12,12 @@ const SCORE_GROWTH : Int64 = @build.SCORE_GROWTH
 ///|
 fn clock_limit() -> SourceProblem {
   OverLimit(
-    PatternBudget(
-      BudgetExceeded(budget=TimePrecision, limit=playback_magnitude_limit),
+    PlaybackBudget(
+      BudgetExceeded(
+        budget=TimePrecision,
+        usage=Overflow,
+        limit=playback_magnitude_limit,
+      ),
     ),
   )
 }

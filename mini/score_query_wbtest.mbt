@@ -346,7 +346,7 @@ test "sealing depends only on the input and window, even after a cancelled dirty
         window: calibrated_window(),
         ticks: old.ticks,
         keys: old.keys,
-        pool_voices: [],
+        pool_voices: None,
         buffer: old.buffer,
         target: LivePlayback,
       }
@@ -390,7 +390,7 @@ test "the final pool word must fit even when reusing a dirty writer" {
         score.window,
         score.ticks,
         FixedArray::make(pool_count, [Gain]),
-        [],
+        None,
         LivePlayback,
       ),
     ) catch {
@@ -478,7 +478,7 @@ test "query budgets saturate independently before multiplication can wrap" {
           score.window,
           score.ticks,
           FixedArray::make(pool_count, score_controls),
-          [],
+          None,
           LivePlayback,
         ),
       ) catch {
