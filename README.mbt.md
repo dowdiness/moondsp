@@ -53,7 +53,7 @@ Add `"dowdiness/moondsp/score"` to compose with MoonBit values.
 ///|
 pub fn melody() -> @render.Audio raise {
   let tune = @score.sequence([@score.note(60), @score.rest(), @score.note(67)])
-  @render.audio(tune.gain(0.5).fast(2).room(0.3) + @score.hit(Bd))
+  @render.audio(tune.gain(0.5).fast(2).room(0.3) + @score.hit(Kick))
 }
 ```
 
