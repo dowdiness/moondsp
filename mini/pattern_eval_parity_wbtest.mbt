@@ -78,18 +78,22 @@ test "PatternExpr::each_heard_sample respects closed gate" {
 }
 
 ///|
+fn heard_sample_names(pattern : @score.Pattern) -> Array[String] {
+  let names : Array[String] = []
+  pattern.node().expr.each_heard_sample(sample => names.push(sample.name()))
+  names
+}
+
+///|
 fn assert_heard_samples_match(source : String) -> Unit raise {
   let pattern = parse(source)
   let expected = PreparedScore::from_pattern(pattern)
     .info()
     .samples()
     .map(s => s.name())
-  let actual : Array[String] = []
-  pattern.node().expr.each_heard_sample(sample => {
-    if !actual.contains(sample.name()) {
-      actual.push(sample.name())
-    }
-  })
+  let actual = heard_sample_names(pattern)
+  expected.sort()
+  actual.sort()
   assert_eq(actual, expected, msg=source)
 }
 
@@ -159,26 +163,14 @@ test "PatternExpr::each_heard_sample matches PreparedScore across hold, modulati
 }
 
 ///|
-test "PatternExpr::each_heard_sample preserves Mini source order and host composition order" {
-  assert_heard_samples_match(
+test "PatternExpr::each_heard_sample reports samples in deterministic onset evaluation order" {
+  let stacked = parse(
     "let x = note(\"C4\").s(\"burst\"); let y = note(\"E4\").s(\"ping\"); stack(y, x)",
   )
-  assert_heard_samples_match(
-    "stack(s(\"ping\").gate(0), s(\"burst\"), s(\"ping\"))",
-  )
-  let gated_first = parse("s(\"ping\").gate(0)")
-  let active_pair = parse("s(\"burst\")") + parse("s(\"ping\")")
-  let gated_combo = gated_first + active_pair
-  let gated_samples : Array[String] = []
-  gated_combo.node().expr.each_heard_sample(s => gated_samples.push(s.name()))
-  assert_eq(gated_samples, ["burst", "ping"])
+  assert_eq(heard_sample_names(stacked), ["ping", "burst"])
 
-  let independent = @score.stack([parse("s(\"~ ping\")"), parse("s(\"burst\")")])
-  let independent_samples : Array[String] = []
-  independent.node().expr.each_heard_sample(s => {
-    independent_samples.push(s.name())
-  })
-  assert_eq(independent_samples, ["ping", "burst"])
+  let gated = parse("stack(s(\"ping\").gate(0), s(\"burst\"), s(\"ping\"))")
+  assert_eq(heard_sample_names(gated), ["burst", "ping"])
 }
 
 ///|
@@ -262,7 +254,7 @@ test "PatternExpr::to_snapshot keeps Degrade events invariant across reference r
 }
 
 ///|
-test "PatternExpr::each_heard_sample prunes redundant samples through score degrade and ramp controls" {
+test "PatternExpr::each_heard_sample prunes redundant samples across score, voice, and control upper bounds" {
   let parity_sources = [
     "note(\"C4\").degradeBy(0.5).s(\"burst piano_c4\")", "note(\"C4\").s(\"piano_c4\").degradeBy(0.5).s(\"burst\")",
     "note(\"C4\").gain(ramp).s(\"burst piano_c4\")", "note(\"C4\").hold(0.2).degradeBy(0.5).s(\"ping\").gate(0)",
@@ -273,11 +265,17 @@ test "PatternExpr::each_heard_sample prunes redundant samples through score degr
     assert_heard_samples_match(source)
   }
 
+  // Voice-side Degrade stays periodic in AudibleUpperBound, so off-onset piano_c4 is pruned.
+  let voice_degrade = heard_sample_names(
+    parse("note(\"C4\").s(\"ping\").s(\"burst? piano_c4\")"),
+  )
+  assert_eq(voice_degrade, ["ping", "burst"])
+
   let ping = @sound.Catalog::standard().sample("ping").unwrap()
   let descending_gate = @score.PatternExpr(
     ModulateControl(
       @score.PatternExpr(Sample(ping)),
-      @score.PatternExpr(
+      Leaf(
         Signal(
           GateRatio,
           Ramp,
@@ -296,7 +294,7 @@ test "PatternExpr::each_heard_sample prunes redundant samples through score degr
   let closed_ramp = @score.PatternExpr(
     ModulateControl(
       @score.PatternExpr(Sample(ping)),
-      @score.PatternExpr(
+      Leaf(
         Signal(
           GateRatio,
           Ramp,
@@ -311,4 +309,23 @@ test "PatternExpr::each_heard_sample prunes redundant samples through score degr
   let closed_samples : Array[String] = []
   closed_ramp.each_heard_sample(s => closed_samples.push(s.name()))
   assert_eq(closed_samples, [])
+
+  // Chained probabilistic voice overrides preserve every reachable voice.
+  let chained = heard_sample_names(
+    parse("note(\"C4\").s(\"ping\").s(\"burst?\").s(\"piano_c4?\")"),
+  )
+  assert_eq(chained, ["ping", "burst", "piano_c4"])
+
+  // Probabilistic closed gate still keeps the base sample audible.
+  let half = notation_drop
+  let degraded_gate = @score.PatternExpr(
+    ModulateControl(
+      @score.PatternExpr(Sample(ping)),
+      Degrade(Leaf(Value(GateRatio, 0.0)), half, None),
+      GateRatio,
+    ),
+  )
+  let degraded_gate_samples : Array[String] = []
+  degraded_gate.each_heard_sample(s => degraded_gate_samples.push(s.name()))
+  assert_eq(degraded_gate_samples, ["ping"])
 }

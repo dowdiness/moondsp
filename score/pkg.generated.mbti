@@ -31,6 +31,12 @@ pub(all) suberror UnknownSample {
 pub impl Show for UnknownSample
 
 // Types and methods
+pub(all) enum ControlLeaf {
+  Value(@control.Control, Double)
+  SliceIndex(Int32, Int32)
+  Signal(@control.Control, SignalShape, low~ : Double, high~ : Double, rate~ : @pattern.TimeScale)
+}
+
 type Pattern
 pub fn Pattern::delay(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::duck(Self, Double) -> Self raise @pattern.InvalidControl
@@ -50,7 +56,7 @@ pub struct PatternExpr {
   kind : PatternExprKind
   // private fields
 }
-pub fn PatternExpr::PatternExpr(PatternExprKind, source_order? : SourceOrder) -> Self
+pub fn PatternExpr::PatternExpr(PatternExprKind) -> Self
 pub fn PatternExpr::each_heard_sample(Self, (@sound.Sample) -> Unit) -> Unit
 pub fn PatternExpr::to_snapshot(Self) -> @pattern.PatternSnapshot[ScoreEvent, Unit] raise @pattern.PatternDocError
 pub impl Eq for PatternExpr
@@ -62,11 +68,6 @@ pub(all) enum PatternExprKind {
   Sample(@sound.Sample)
   Note(Double)
   Chord(ReadOnlyArray[Int32])
-  VoiceInstrument(@sound.Instrument)
-  VoiceSample(@sound.Sample)
-  ControlValue(@control.Control, Double)
-  SliceIndex(Int32, Int32)
-  Signal(@control.Control, SignalShape, low~ : Double, high~ : Double, rate~ : @pattern.TimeScale)
   Reference(@identity.PatternNodeId, PatternExpr)
   Sequence(ReadOnlyArray[PatternExpr])
   Stack(ReadOnlyArray[PatternExpr])
@@ -80,10 +81,10 @@ pub(all) enum PatternExprKind {
   Degrade(PatternExpr, @pattern.Probability, Int32?)
   Every(PatternExpr, PatternExpr, @time.CycleCount)
   Jux(PatternExpr, PatternExpr)
-  Instruments(PatternExpr, PatternExpr)
-  Slice(PatternExpr, PatternExpr, Int32)
+  Instruments(PatternExpr, PatternTree[VoiceLeaf])
+  Slice(PatternExpr, PatternTree[ControlLeaf], Int32)
   SetControl(PatternExpr, @pattern.ControlSetting)
-  ModulateControl(PatternExpr, PatternExpr, @control.Control)
+  ModulateControl(PatternExpr, PatternTree[ControlLeaf], @control.Control)
 }
 
 pub struct PatternNode {
@@ -93,6 +94,22 @@ pub struct PatternNode {
 pub fn PatternNode::each_heard_sample(Self, (@sound.Sample) -> Unit) -> Unit
 pub impl Eq for PatternNode
 pub impl Hash for PatternNode
+
+pub(all) enum PatternTree[L] {
+  Silence
+  Leaf(L)
+  Sequence(ReadOnlyArray[PatternTree[L]])
+  Stack(ReadOnlyArray[PatternTree[L]])
+  Weighted(@pattern.WeightedSlots[PatternTree[L]])
+  Reverse(PatternTree[L])
+  Fast(PatternTree[L], @pattern.TimeScale)
+  Slow(PatternTree[L], @pattern.TimeScale)
+  Iter(PatternTree[L], @time.CycleCount)
+  Ply(PatternTree[L], @pattern.PlyCount)
+  Euclid(PatternTree[L], @rhythm.Rhythm)
+  Degrade(PatternTree[L], @pattern.Probability, Int32?)
+  Every(PatternTree[L], PatternTree[L], @time.CycleCount)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ScoreEvent {
@@ -116,10 +133,10 @@ pub fn SignalShape::name(Self) -> String
 pub fn SignalShape::parse(String) -> Self?
 pub fn SignalShape::value_at(Self, @pattern.SignalTime) -> Double
 
-pub struct SourceOrder {
-  // private fields
+pub(all) enum VoiceLeaf {
+  Instrument(@sound.Instrument)
+  Sample(@sound.Sample)
 }
-pub fn SourceOrder::SourceOrder(document~ : Int32, offset~ : Int32) -> Self
 
 // Type aliases
 

@@ -86,18 +86,39 @@ pub fn SignalShape::value_at(
 }
 
 ///|
-/// Structural variants of the unified immutable pattern IR shared by
-/// programmatic `@score.Pattern` values and parsed Mini patterns.
+/// Pure structural and timing combinator tree parameterized by its leaf domain
+/// (`VoiceLeaf` or `ControlLeaf`), so voice and control sub-patterns cannot
+/// carry score-domain nodes.
 #internal(score_compilation)
-pub(all) enum PatternExprKind {
+pub(all) enum PatternTree[L] {
   Silence
-  Hit(@sound.Drum)
+  Leaf(L)
+  Sequence(ReadOnlyArray[PatternTree[L]])
+  Stack(ReadOnlyArray[PatternTree[L]])
+  Weighted(@pattern.WeightedSlots[PatternTree[L]])
+  Reverse(PatternTree[L])
+  Fast(PatternTree[L], @pattern.TimeScale)
+  Slow(PatternTree[L], @pattern.TimeScale)
+  Iter(PatternTree[L], @time.CycleCount)
+  Ply(PatternTree[L], @pattern.PlyCount)
+  Euclid(PatternTree[L], @rhythm.Rhythm)
+  Degrade(PatternTree[L], @pattern.Probability, Int32?)
+  Every(PatternTree[L], PatternTree[L], @time.CycleCount)
+}
+
+///|
+/// Leaf payload for a voice sub-pattern (`Instruments`).
+#internal(score_compilation)
+pub(all) enum VoiceLeaf {
+  Instrument(@sound.Instrument)
   Sample(@sound.Sample)
-  Note(Double)
-  Chord(ReadOnlyArray[Int32])
-  VoiceInstrument(@sound.Instrument)
-  VoiceSample(@sound.Sample)
-  ControlValue(@control.Control, Double)
+}
+
+///|
+/// Leaf payload for a control or slice-index sub-pattern (`ModulateControl`, `Slice`).
+#internal(score_compilation)
+pub(all) enum ControlLeaf {
+  Value(@control.Control, Double)
   SliceIndex(Int32, Int32)
   Signal(
     @control.Control,
@@ -106,6 +127,18 @@ pub(all) enum PatternExprKind {
     high~ : Double,
     rate~ : @pattern.TimeScale,
   )
+}
+
+///|
+/// Structural variants of the unified score-domain IR shared by programmatic
+/// `@score.Pattern` values and parsed Mini patterns.
+#internal(score_compilation)
+pub(all) enum PatternExprKind {
+  Silence
+  Hit(@sound.Drum)
+  Sample(@sound.Sample)
+  Note(Double)
+  Chord(ReadOnlyArray[Int32])
   Reference(@identity.PatternNodeId, PatternExpr)
   Sequence(ReadOnlyArray[PatternExpr])
   Stack(ReadOnlyArray[PatternExpr])
@@ -119,10 +152,10 @@ pub(all) enum PatternExprKind {
   Degrade(PatternExpr, @pattern.Probability, Int32?)
   Every(PatternExpr, PatternExpr, @time.CycleCount)
   Jux(PatternExpr, PatternExpr)
-  Instruments(PatternExpr, PatternExpr)
-  Slice(PatternExpr, PatternExpr, Int32)
+  Instruments(PatternExpr, PatternTree[VoiceLeaf])
+  Slice(PatternExpr, PatternTree[ControlLeaf], Int32)
   SetControl(PatternExpr, @pattern.ControlSetting)
-  ModulateControl(PatternExpr, PatternExpr, @control.Control)
+  ModulateControl(PatternExpr, PatternTree[ControlLeaf], @control.Control)
 }
 
 ///|
@@ -142,41 +175,16 @@ fn next_hash_seed() -> Int32 {
 /// Equality is reference identity (`physical_equal`) while hashing uses a
 /// per-node `hash_seed`, so wrap-around of the 32-bit counter is handled safely
 /// as a hash collision rather than aliasing distinct expressions.
-
-///|
-/// Source-document ordering for a parsed sample leaf so `each_heard_sample`
-/// preserves source order within a single Mini document while respecting
-/// host-side composition order across independently parsed documents.
-#internal(score_compilation)
-pub struct SourceOrder {
-  priv document : Int32
-  priv offset : Int32
-}
-
-///|
-#internal(score_compilation)
-pub fn SourceOrder::SourceOrder(
-  document~ : Int32,
-  offset~ : Int32,
-) -> SourceOrder {
-  { document, offset, }
-}
-
-///|
 #internal(score_compilation)
 pub struct PatternExpr {
   kind : PatternExprKind
   priv hash_seed : Int32
-  priv source_order : SourceOrder?
 }
 
 ///|
 #internal(score_compilation)
-pub fn PatternExpr::PatternExpr(
-  kind : PatternExprKind,
-  source_order? : SourceOrder,
-) -> PatternExpr {
-  { kind, hash_seed: next_hash_seed(), source_order, }
+pub fn PatternExpr::PatternExpr(kind : PatternExprKind) -> PatternExpr {
+  { kind, hash_seed: next_hash_seed(), }
 }
 
 ///|
@@ -284,22 +292,14 @@ fn sound_expr(sound : @sound.Sound) -> PatternExpr {
       if pitch == sample.root_pitch().midi() {
         PatternExpr(Sample(sample))
       } else {
-        PatternExpr(
-          Instruments(
-            PatternExpr(Note(pitch)),
-            PatternExpr(VoiceSample(sample)),
-          ),
-        )
+        PatternExpr(Instruments(PatternExpr(Note(pitch)), Leaf(Sample(sample))))
       }
     Note(instrument, pitch~) =>
       if instrument == @sound.Instrument::default() {
         PatternExpr(Note(pitch))
       } else {
         PatternExpr(
-          Instruments(
-            PatternExpr(Note(pitch)),
-            PatternExpr(VoiceInstrument(instrument)),
-          ),
+          Instruments(PatternExpr(Note(pitch)), Leaf(Instrument(instrument))),
         )
       }
   }
