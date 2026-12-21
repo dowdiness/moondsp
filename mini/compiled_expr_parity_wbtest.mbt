@@ -64,10 +64,10 @@ let all_compiled_expr_kinds : Array[CompiledExprKind] = [
 
 ///|
 fn record_pattern_node_kinds(
-  node : @score.PatternNode,
+  expr : @score.PatternExpr,
   seen : Set[CompiledExprKind],
 ) -> Unit {
-  match node.expr {
+  match expr {
     Silence => seen.insert(KSilence)
     Hit(_) => seen.insert(KHit)
     Sample(_) => seen.insert(KSample)
@@ -819,7 +819,7 @@ test "property: parsed Mini patterns match direct compilation across all 26 Comp
         PlaybackInput::text(source, catalog~),
       )
       let pattern = parse(source, catalog~)
-      record_pattern_node_kinds(pattern.expr(), seen)
+      record_pattern_node_kinds(pattern.expr().expr, seen)
       let parsed = PreparedScore::from_pattern(pattern, catalog~)
       check_compiled_parity(direct, parsed, source)
       |> @qc.counterexample(source)

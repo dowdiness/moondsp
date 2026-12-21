@@ -46,7 +46,7 @@ pub fn SignalShape::parse(name : String) -> SignalShape? {
 
 ///|
 /// Unified immutable IR for both programmatic `@score.Pattern` values and
-/// parsed Mini patterns.
+/// parsed Mini patterns. Pure data with no embedded caches or mutable state.
 #internal(score_compilation)
 pub(all) enum PatternExpr {
   Silence
@@ -59,44 +59,96 @@ pub(all) enum PatternExpr {
   Number(@control.Control, Double)
   SliceIndex(Int32, Int32)
   Signal(@control.Control, SignalShape, Double, Double, @pattern.TimeScale)
-  Sequence(ArrayView[PatternNode])
-  Stack(ArrayView[PatternNode])
-  Weighted(@pattern.WeightedSlots[PatternNode])
+  Sequence(ReadOnlyArray[PatternExpr])
+  Stack(ReadOnlyArray[PatternExpr])
+  Weighted(@pattern.WeightedSlots[PatternExpr])
+  Rev(PatternExpr)
+  Fast(PatternExpr, @pattern.TimeScale)
+  Slow(PatternExpr, @pattern.TimeScale)
+  Iter(PatternExpr, @time.CycleCount)
+  Ply(PatternExpr, @pattern.PlyCount)
+  Euclid(PatternExpr, @rhythm.Rhythm)
+  Degrade(PatternExpr, @pattern.Probability, Int32?)
+  Every(PatternExpr, PatternExpr, @time.CycleCount)
+  Jux(PatternExpr, PatternExpr)
+  Instruments(PatternExpr, PatternExpr)
+  Slice(PatternExpr, PatternExpr, Int32)
+  Scalar(PatternExpr, @control.Control, Double)
+  ControlPattern(PatternExpr, PatternExpr, @control.Control)
+}
+
+///|
+/// Closed backing representation for programmatic `PatternNode` values whose
+/// `to_snapshot()` is total by construction (zero `abort` branches).
+priv enum DirectLowering {
+  Silence
+  Sound(@sound.Sound)
+  Sequence(ReadOnlyArray[PatternNode])
+  Stack(ReadOnlyArray[PatternNode])
   Rev(PatternNode)
   Fast(PatternNode, @pattern.TimeScale)
   Slow(PatternNode, @pattern.TimeScale)
-  Iter(PatternNode, @time.CycleCount)
-  Ply(PatternNode, @pattern.PlyCount)
-  Euclid(PatternNode, @rhythm.Rhythm)
-  Degrade(PatternNode, @pattern.Probability, Int32?)
-  Every(PatternNode, PatternNode, @time.CycleCount)
-  Jux(PatternNode, PatternNode)
-  Instruments(PatternNode, PatternNode)
-  Slice(PatternNode, PatternNode, Int32)
-  Scalar(PatternNode, @control.Control, Double)
-  ControlPattern(PatternNode, PatternNode, @control.Control)
+  Control(PatternNode, @pattern.ControlSetting)
 }
 
 ///|
-/// Expression node with a lazy per-node snapshot cache so shared DAGs lower in
-/// linear time in the number of distinct nodes rather than expanding as trees.
+priv enum NodeLowering {
+  Direct(DirectLowering)
+  Precompiled(
+    @pattern.PatternSnapshot[ScoreEvent, Unit],
+    ReadOnlyArray[@sound.Sample],
+  )
+}
+
+///|
+/// Expression node pairing the unified `PatternExpr` IR with a total snapshot
+/// lowering strategy and lazy per-node snapshot cache so shared DAGs lower in
+/// linear time in the number of distinct nodes.
 #internal(score_compilation)
 pub struct PatternNode {
   expr : PatternExpr
+  priv lowering : NodeLowering
   priv mut snapshot : @pattern.PatternSnapshot[ScoreEvent, Unit]?
-  required_samples : ArrayView[@sound.Sample]?
 }
 
 ///|
-fn PatternNode::new(expr : PatternExpr) -> PatternNode {
-  { expr, snapshot: None, required_samples: None, }
-}
-
-///|
-/// Construct a bare IR node (used when lowering parsed Mini subexpressions).
+/// Precomputed distinct samples attached to a precompiled Mini pattern, or
+/// `None` for programmatic patterns whose samples are discovered by traversal.
 #internal(score_compilation)
-pub fn PatternNode::of(expr : PatternExpr) -> PatternNode {
-  { expr, snapshot: None, required_samples: None, }
+pub fn PatternNode::required_samples(
+  self : PatternNode,
+) -> ReadOnlyArray[@sound.Sample]? {
+  match self.lowering {
+    Direct(_) => None
+    Precompiled(_, samples) => Some(samples)
+  }
+}
+
+///|
+fn sound_expr(sound : @sound.Sound) -> PatternExpr {
+  match sound {
+    Hit(drum) => Hit(drum)
+    Play(sample, pitch~) =>
+      if pitch == sample.root_pitch().midi() {
+        Sample(sample)
+      } else {
+        Instruments(Note(pitch), VoiceSample(sample))
+      }
+    Note(instrument, pitch~) =>
+      if instrument == @sound.Instrument::default() {
+        Note(pitch)
+      } else {
+        Instruments(Note(pitch), VoiceInstrument(instrument))
+      }
+  }
+}
+
+///|
+fn PatternNode::direct(
+  expr : PatternExpr,
+  lowering : DirectLowering,
+) -> PatternNode {
+  { expr, lowering: Direct(lowering), snapshot: None, }
 }
 
 ///|
@@ -113,31 +165,26 @@ fn PatternNode::to_snapshot(
   if self.snapshot is Some(cached) {
     return cached
   }
-  let snap = match self.expr {
-    Silence => @pattern.PatternSnapshot::silence()
-    Hit(drum) => sound_snapshot(Hit(drum))
-    Sample(sample) =>
-      sound_snapshot(Play(sample, pitch=sample.root_pitch().midi()))
-    Note(pitch) => sound_snapshot(Note(@sound.Instrument::default(), pitch~))
-    Instruments(
-      { expr: Note(pitch), .. },
-      { expr: VoiceInstrument(instrument), .. },
-    ) => sound_snapshot(Note(instrument, pitch~))
-    Instruments({ expr: Note(pitch), .. }, { expr: VoiceSample(sample), .. }) =>
-      sound_snapshot(Play(sample, pitch~))
-    Sequence(parts) =>
-      @pattern.PatternSnapshot::sequence(parts.map(p => p.to_snapshot()))
-    Stack(parts) =>
-      @pattern.PatternSnapshot::stack(parts.map(p => p.to_snapshot()))
-    Rev(child) => child.to_snapshot().retime(Reverse)
-    Fast(child, scale) => child.to_snapshot().retime(Fast(scale))
-    Slow(child, scale) => child.to_snapshot().retime(Slow(scale))
-    Scalar(child, key, value) =>
-      // Every programmatic `Scalar` node was validated via `key.admits(value)`.
-      child.to_snapshot().with_control(key, value) catch {
-        _ => abort("validated control value rejected during snapshot lowering")
+  let snap = match self.lowering {
+    Precompiled(precomputed, _) => precomputed
+    Direct(direct) =>
+      match direct {
+        Silence => @pattern.PatternSnapshot::silence()
+        Sound(sound) => sound_snapshot(sound)
+        Sequence(parts) =>
+          @pattern.PatternSnapshot::sequence(
+            Array::makei(parts.length(), i => parts[i].to_snapshot()),
+          )
+        Stack(parts) =>
+          @pattern.PatternSnapshot::stack(
+            Array::makei(parts.length(), i => parts[i].to_snapshot()),
+          )
+        Rev(child) => child.to_snapshot().retime(Reverse)
+        Fast(child, scale) => child.to_snapshot().retime(Fast(scale))
+        Slow(child, scale) => child.to_snapshot().retime(Slow(scale))
+        Control(child, setting) =>
+          child.to_snapshot().with_control_setting(setting)
       }
-    _ => abort("precompiled pattern node missing cached snapshot")
   }
   self.snapshot = Some(snap)
   snap
@@ -148,18 +195,19 @@ fn PatternNode::to_snapshot(
 struct Pattern(PatternNode)
 
 ///|
-/// Build a playable pattern from a lowered `PatternNode` and its precomputed
+/// Build a playable pattern from a lowered `PatternExpr` and its precomputed
 /// snapshot so parsed Mini patterns compile directly without re-parsing text.
 #internal(score_compilation)
 pub fn Pattern::from_compiled(
-  node : PatternNode,
+  expr : PatternExpr,
   snapshot : @pattern.PatternSnapshot[ScoreEvent, Unit],
   samples~ : ArrayView[@sound.Sample] = [][:],
 ) -> Pattern {
+  let owned_samples = ReadOnlyArray::from_array(samples.to_owned())
   Pattern({
-    expr: node.expr,
+    expr,
+    lowering: Precompiled(snapshot, owned_samples),
     snapshot: Some(snapshot),
-    required_samples: Some(samples),
   })
 }
 
@@ -195,27 +243,23 @@ pub fn Pattern::events(
 }
 
 ///|
+fn play(sound : @sound.Sound) -> Pattern {
+  Pattern(PatternNode::direct(sound_expr(sound), Sound(sound)))
+}
+
+///|
 /// One note per cycle, pitched in MIDI note numbers.
 pub fn note(
   pitch : Double,
   instrument~ : @sound.Instrument = @sound.Instrument::default(),
 ) -> Pattern {
-  let note_node = PatternNode::new(Note(pitch))
-  if instrument == @sound.Instrument::default() {
-    Pattern(note_node)
-  } else {
-    Pattern(
-      PatternNode::new(
-        Instruments(note_node, PatternNode::new(VoiceInstrument(instrument))),
-      ),
-    )
-  }
+  play(Note(instrument, pitch~))
 }
 
 ///|
 /// One drum hit per cycle.
 pub fn hit(drum : @sound.Drum) -> Pattern {
-  Pattern(PatternNode::new(Hit(drum)))
+  play(Hit(drum))
 }
 
 ///|
@@ -254,53 +298,43 @@ pub fn[S : SampleRef] sample(
   pitch? : Double,
 ) -> Pattern raise UnknownSample {
   let sample = S::resolve_sample(sound)
-  let resolved_pitch = pitch.unwrap_or(sample.root_pitch().midi())
-  if resolved_pitch == sample.root_pitch().midi() {
-    Pattern(PatternNode::new(Sample(sample)))
-  } else {
-    Pattern(
-      PatternNode::new(
-        Instruments(
-          PatternNode::new(Note(resolved_pitch)),
-          PatternNode::new(VoiceSample(sample)),
-        ),
-      ),
-    )
-  }
+  play(Play(sample, pitch=pitch.unwrap_or(sample.root_pitch().midi())))
 }
 
 ///|
 /// Reserve a silent slot in a sequence.
 pub fn rest() -> Pattern {
-  Pattern(PatternNode::new(Silence))
+  Pattern(PatternNode::direct(Silence, Silence))
 }
 
 ///|
 fn combine_parts(
   parts : Array[Pattern],
   unwrap_single : Bool,
-  wrap_expr : (ArrayView[PatternNode]) -> PatternExpr,
+  wrap_expr : (ReadOnlyArray[PatternExpr]) -> PatternExpr,
+  wrap_direct : (ReadOnlyArray[PatternNode]) -> DirectLowering,
 ) -> Pattern {
   if parts.is_empty() {
-    return Pattern(PatternNode::new(Silence))
+    return Pattern(PatternNode::direct(Silence, Silence))
   }
   if unwrap_single && parts.length() == 1 {
     return parts[0]
   }
-  let nodes = parts.map(part => part.0)
-  Pattern(PatternNode::new(wrap_expr(nodes[:])))
+  let nodes = ReadOnlyArray::from_array(parts.map(part => part.0))
+  let exprs = ReadOnlyArray::from_array(parts.map(part => part.0.expr))
+  Pattern(PatternNode::direct(wrap_expr(exprs), wrap_direct(nodes)))
 }
 
 ///|
 /// Give each part an equal share of each cycle.
 pub fn sequence(parts : Array[Pattern]) -> Pattern {
-  combine_parts(parts, false, nodes => Sequence(nodes))
+  combine_parts(parts, false, exprs => Sequence(exprs), nodes => Sequence(nodes))
 }
 
 ///|
 /// Play all parts together, in order. Equivalent to combining them with +.
 pub fn stack(parts : Array[Pattern]) -> Pattern {
-  combine_parts(parts, true, nodes => Stack(nodes))
+  combine_parts(parts, true, exprs => Stack(exprs), nodes => Stack(nodes))
 }
 
 ///|
@@ -311,7 +345,7 @@ pub impl Add for Pattern with fn add(self, other) {
 ///|
 /// Reverse each cycle.
 pub fn Pattern::rev(self : Pattern) -> Pattern {
-  Pattern(PatternNode::new(Rev(self.0)))
+  Pattern(PatternNode::direct(Rev(self.0.expr), Rev(self.0)))
 }
 
 ///|
@@ -342,7 +376,7 @@ pub fn[F : TimeFactor] Pattern::fast(
   factor : F,
 ) -> Pattern raise @pattern.InvalidTimeScale {
   let scale = F::scale(factor)
-  Pattern(PatternNode::new(Fast(self.0, scale)))
+  Pattern(PatternNode::direct(Fast(self.0.expr, scale), Fast(self.0, scale)))
 }
 
 ///|
@@ -352,7 +386,7 @@ pub fn[F : TimeFactor] Pattern::slow(
   factor : F,
 ) -> Pattern raise @pattern.InvalidTimeScale {
   let scale = F::scale(factor)
-  Pattern(PatternNode::new(Slow(self.0, scale)))
+  Pattern(PatternNode::direct(Slow(self.0.expr, scale), Slow(self.0, scale)))
 }
 
 ///|
@@ -361,8 +395,13 @@ fn Pattern::with_control_expr(
   key : @control.Control,
   value : Double,
 ) -> Pattern raise @pattern.InvalidControl {
-  guard key.admits(value) else { raise @pattern.InvalidControl(key, value) }
-  Pattern(PatternNode::new(Scalar(self.0, key, value)))
+  let setting = @pattern.ControlSetting(key, value)
+  Pattern(
+    PatternNode::direct(
+      Scalar(self.0.expr, key, value),
+      Control(self.0, setting),
+    ),
+  )
 }
 
 ///|

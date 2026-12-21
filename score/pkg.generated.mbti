@@ -36,7 +36,7 @@ pub fn Pattern::duck(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::events(Self, during? : @pattern.TimeSpan) -> Array[@pattern.Event[ScoreEvent]] raise @pattern.QueryError
 pub fn Pattern::expr(Self) -> PatternNode
 pub fn[F : TimeFactor] Pattern::fast(Self, F) -> Self raise @pattern.InvalidTimeScale
-pub fn Pattern::from_compiled(PatternNode, @pattern.PatternSnapshot[ScoreEvent, Unit], samples? : ArrayView[@sound.Sample]) -> Self
+pub fn Pattern::from_compiled(PatternExpr, @pattern.PatternSnapshot[ScoreEvent, Unit], samples? : ArrayView[@sound.Sample]) -> Self
 pub fn Pattern::gain(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::pan(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::rev(Self) -> Self
@@ -56,30 +56,29 @@ pub(all) enum PatternExpr {
   Number(@control.Control, Double)
   SliceIndex(Int32, Int32)
   Signal(@control.Control, SignalShape, Double, Double, @pattern.TimeScale)
-  Sequence(ArrayView[PatternNode])
-  Stack(ArrayView[PatternNode])
-  Weighted(@pattern.WeightedSlots[PatternNode])
-  Rev(PatternNode)
-  Fast(PatternNode, @pattern.TimeScale)
-  Slow(PatternNode, @pattern.TimeScale)
-  Iter(PatternNode, @time.CycleCount)
-  Ply(PatternNode, @pattern.PlyCount)
-  Euclid(PatternNode, @rhythm.Rhythm)
-  Degrade(PatternNode, @pattern.Probability, Int32?)
-  Every(PatternNode, PatternNode, @time.CycleCount)
-  Jux(PatternNode, PatternNode)
-  Instruments(PatternNode, PatternNode)
-  Slice(PatternNode, PatternNode, Int32)
-  Scalar(PatternNode, @control.Control, Double)
-  ControlPattern(PatternNode, PatternNode, @control.Control)
+  Sequence(ReadOnlyArray[PatternExpr])
+  Stack(ReadOnlyArray[PatternExpr])
+  Weighted(@pattern.WeightedSlots[PatternExpr])
+  Rev(PatternExpr)
+  Fast(PatternExpr, @pattern.TimeScale)
+  Slow(PatternExpr, @pattern.TimeScale)
+  Iter(PatternExpr, @time.CycleCount)
+  Ply(PatternExpr, @pattern.PlyCount)
+  Euclid(PatternExpr, @rhythm.Rhythm)
+  Degrade(PatternExpr, @pattern.Probability, Int32?)
+  Every(PatternExpr, PatternExpr, @time.CycleCount)
+  Jux(PatternExpr, PatternExpr)
+  Instruments(PatternExpr, PatternExpr)
+  Slice(PatternExpr, PatternExpr, Int32)
+  Scalar(PatternExpr, @control.Control, Double)
+  ControlPattern(PatternExpr, PatternExpr, @control.Control)
 }
 
 pub struct PatternNode {
   expr : PatternExpr
-  required_samples : ArrayView[@sound.Sample]?
   // private fields
 }
-pub fn PatternNode::of(PatternExpr) -> Self
+pub fn PatternNode::required_samples(Self) -> ReadOnlyArray[@sound.Sample]?
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ScoreEvent {

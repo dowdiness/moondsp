@@ -227,17 +227,58 @@ pub impl Show for InvalidControl with fn output(self, logger) {
 }
 
 ///|
+/// A validated `(control, value)` pair that has passed `key.admits(value)`.
+pub struct ControlSetting {
+  priv key : @control.Control
+  priv value : Double
+}
+
+///|
+/// Validate `value` against `key.admits(value)` once at construction time.
+pub fn ControlSetting::ControlSetting(
+  key : @control.Control,
+  value : Double,
+) -> ControlSetting raise InvalidControl {
+  guard key.admits(value) else { raise InvalidControl(key, value) }
+  { key, value, }
+}
+
+///|
+pub fn ControlSetting::key(self : ControlSetting) -> @control.Control {
+  self.key
+}
+
+///|
+pub fn ControlSetting::value(self : ControlSetting) -> Double {
+  self.value
+}
+
+///|
+#internal(composition)
+pub fn[A : WithControls] PatternSnapshot::with_control_setting(
+  self : PatternSnapshot[A, Unit],
+  setting : ControlSetting,
+) -> PatternSnapshot[A, Unit] {
+  let id = anonymous_node("pattern:" + setting.key.name())
+  let bus : ControlBus = {
+    key: setting.key,
+    signal: Const(setting.value),
+    source: None,
+  }
+  let compiled = self.compiled.merge_controls(
+    [bus],
+    control(setting.key, setting.value),
+    path => path.prepend(id),
+  )
+  PatternSnapshot::anonymous(id, compiled)
+}
+
+///|
 #internal(composition)
 pub fn[A : WithControls] PatternSnapshot::with_control(
   self : PatternSnapshot[A, Unit],
   key : @control.Control,
   value : Double,
 ) -> PatternSnapshot[A, Unit] raise InvalidControl {
-  guard key.admits(value) else { raise InvalidControl(key, value) }
-  let id = anonymous_node("pattern:" + key.name())
-  let bus : ControlBus = { key, signal: Const(value), source: None, }
-  let compiled = self.compiled.merge_controls([bus], control(key, value), path => {
-    path.prepend(id)
-  })
-  PatternSnapshot::anonymous(id, compiled)
+  self.with_control_setting(ControlSetting(key, value))
 }
