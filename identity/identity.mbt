@@ -117,6 +117,16 @@ pub fn PatternNodeId::generated(index : Int32) -> PatternNodeId {
 }
 
 ///|
+/// Disambiguate a validated node ID when the same ID appears in multiple
+/// independently parsed trees combined on the host side.
+pub fn PatternNodeId::copy(
+  self : PatternNodeId,
+  index : Int32,
+) -> PatternNodeId {
+  PatternNodeId("copy:\{index}:\{self.0}")
+}
+
+///|
 pub fn PatternNodeId::value(self : PatternNodeId) -> String {
   self.0
 }

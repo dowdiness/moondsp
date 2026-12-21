@@ -75,6 +75,7 @@ fn[A] Evaluated::Evaluated(
 /// `PatternExpr` evaluates directly without an untyped `EvalValue` wrapper.
 priv struct EvalContext {
   mut next_id : Int32
+  reference_counts : Map[String, Int32]
   score_memo : Map[PatternExpr, Evaluated[ScoreEvent]]
   voice_memo : Map[PatternExpr, Evaluated[EvalVoice]]
   control_memo : Map[PatternExpr, Evaluated[@pattern.ControlMap]]
@@ -84,9 +85,25 @@ priv struct EvalContext {
 fn EvalContext::EvalContext() -> EvalContext {
   {
     next_id: 0,
+    reference_counts: Map([]),
     score_memo: Map([]),
     voice_memo: Map([]),
     control_memo: Map([]),
+  }
+}
+
+///|
+fn EvalContext::claim_reference_id(
+  self : EvalContext,
+  site : @identity.PatternNodeId,
+) -> @identity.PatternNodeId {
+  let key = site.value()
+  let index = self.reference_counts.get(key).unwrap_or(0)
+  self.reference_counts[key] = index + 1
+  if index == 0 {
+    site
+  } else {
+    site.copy(index)
   }
 }
 
@@ -391,7 +408,8 @@ fn EvalContext::eval_control(
     | Instruments(_, _)
     | Slice(_, _, _)
     | SetControl(_, _)
-    | ModulateControl(_, _, _) => self.silence_doc()
+    | ModulateControl(_, _, _)
+    | Reference(_, _) => self.silence_doc()
   }
   self.control_memo.set(expr, result)
   result
@@ -457,7 +475,8 @@ fn EvalContext::eval_voice(
     | Instruments(_, _)
     | Slice(_, _, _)
     | SetControl(_, _)
-    | ModulateControl(_, _, _) => self.silence_doc()
+    | ModulateControl(_, _, _)
+    | Reference(_, _) => self.silence_doc()
   }
   self.voice_memo.set(expr, result)
   result
@@ -472,6 +491,14 @@ fn EvalContext::eval_score(
     return cached
   }
   let result = match expr.kind {
+    Reference(site, target) => {
+      let inner = self.eval_score(target)
+      let id = self.claim_reference_id(site)
+      Evaluated::Evaluated(
+        @pattern.PatternDoc::reference(id~, definition=inner.doc),
+        inner.seed,
+      )
+    }
     Silence => self.silence_doc()
     Hit(drum) => self.sound_doc(Hit(drum))
     Sample(sample) =>
@@ -684,7 +711,8 @@ fn has_hold_control(expr : PatternExpr, seen : Set[PatternExpr]) -> Bool {
       children.iter().any(child => has_hold_control(child, seen))
     Weighted(slots) =>
       slots.members().iter().any(child => has_hold_control(child, seen))
-    Reverse(child)
+    Reference(_, child)
+    | Reverse(child)
     | Fast(child, _)
     | Slow(child, _)
     | Iter(child, _)
@@ -738,7 +766,8 @@ fn collect_expr_heard_samples(
         collect_expr_heard_samples(child, gate, seen, visit)
       }
     Degrade(_, p, _) if p.value() >= 1.0 => ()
-    Reverse(child)
+    Reference(_, child)
+    | Reverse(child)
     | Fast(child, _)
     | Slow(child, _)
     | Iter(child, _)

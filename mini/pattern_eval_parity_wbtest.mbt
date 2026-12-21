@@ -175,3 +175,83 @@ test "PatternExpr::each_heard_sample matches PreparedScore across hold, modulati
     assert_heard_sample_set_matches(source)
   }
 }
+
+///|
+test "PatternExpr::to_snapshot keeps stable reference keys across top-level and nested reorders" {
+  let flat_ab = parse(
+    "let a = note(\"60\").slow(3); let b = note(\"72\").slow(4); stack(a, b)",
+  )
+  let flat_ba = parse(
+    "let a = note(\"60\").slow(3); let b = note(\"74\").slow(4); stack(b, a)",
+  )
+  let flat_before = flat_ab.node().expr.to_snapshot().pat().entries()
+  let flat_after = flat_ba.node().expr.to_snapshot().pat().entries()
+  assert_eq(flat_before[0].entry_key(), flat_after[1].entry_key())
+
+  let nested_ab = parse("let a = note(\"C4\"); let b = a.fast(2); stack(a, b)")
+  let nested_ba = parse("let a = note(\"C4\"); let b = a.fast(2); stack(b, a)")
+  let nested_before = nested_ab.node().expr.to_snapshot().pat().entries()
+  let nested_after = nested_ba.node().expr.to_snapshot().pat().entries()
+  assert_eq(nested_before[0].entry_key(), nested_after[1].entry_key())
+  assert_eq(
+    nested_before.map(e => e.entry_key()),
+    nested_ab.snapshot().pat().entries().map(e => e.entry_key()),
+  )
+  assert_eq(
+    nested_after.map(e => e.entry_key()),
+    nested_ba.snapshot().pat().entries().map(e => e.entry_key()),
+  )
+}
+
+///|
+test "PatternExpr::to_snapshot distinguishes three uses of one binding and independent host-stacked parses" {
+  let triple = parse("let a = note(\"C4\"); stack(a, a.fast(2), a)")
+  let triple_keys = triple.node().expr
+    .to_snapshot()
+    .pat()
+    .entries()
+    .map(e => e.entry_key())
+  assert_eq(
+    triple_keys,
+    triple.snapshot().pat().entries().map(e => e.entry_key()),
+  )
+  assert_eq(triple_keys.length(), 3)
+  assert_true(triple_keys[0] != triple_keys[1])
+  assert_true(triple_keys[1] != triple_keys[2])
+  assert_true(triple_keys[0] != triple_keys[2])
+
+  let x = parse("let a = note(\"C4\"); a")
+  let y = parse("let a = note(\"E4\"); a")
+  let combined = @score.stack([x, y])
+  let combined_keys = combined.node().expr
+    .to_snapshot()
+    .pat()
+    .entries()
+    .map(e => e.entry_key())
+  assert_eq(combined_keys.length(), 2)
+  assert_true(combined_keys[0] != combined_keys[1])
+}
+
+///|
+test "PatternExpr::to_snapshot keeps Degrade events invariant across reference renames" {
+  let span = @pattern.TimeSpan(
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(32),
+  )
+  let inline = parse("s(\"bd sd hh cp\").degradeBy(0.5)")
+  let named_a = parse("let a = s(\"bd sd hh cp\"); a.degradeBy(0.5)")
+  let named_z = parse("let z = s(\"bd sd hh cp\"); z.degradeBy(0.5)")
+  let expected = inline.node().expr
+    .to_snapshot()
+    .pat()
+    .query(span)
+    .map(e => (e.whole, e.part, e.value.sound))
+  for candidate in [named_a, named_z] {
+    let actual = candidate.node().expr
+      .to_snapshot()
+      .pat()
+      .query(span)
+      .map(e => (e.whole, e.part, e.value.sound))
+    assert_eq(actual, expected)
+  }
+}

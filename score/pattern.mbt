@@ -106,6 +106,7 @@ pub(all) enum PatternExprKind {
     high~ : Double,
     rate~ : @pattern.TimeScale,
   )
+  Reference(@identity.PatternNodeId, PatternExpr)
   Sequence(ReadOnlyArray[PatternExpr])
   Stack(ReadOnlyArray[PatternExpr])
   Weighted(@pattern.WeightedSlots[PatternExpr])

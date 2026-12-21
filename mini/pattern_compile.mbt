@@ -78,6 +78,7 @@ fn lower_to_pattern_expr(
   expressions : Array[ResolvedMiniExpr],
   live : FixedArray[Bool],
 ) -> Map[Int32, @score.PatternExpr] raise SourceProblem {
+  let counters : Map[String, Int32] = Map([])
   let nodes : Map[Int32, @score.PatternExpr] = Map([])
   for i, expr in expressions {
     if !live[i] {
@@ -106,7 +107,14 @@ fn lower_to_pattern_expr(
             ReadOnlyArray::from_array(children.map(child => nodes[child.0])),
           ),
         )
-      Reference(_, definition) => nodes[definition.body.0]
+      Reference(name, definition) => {
+        let id = @identity.PatternNodeId::from_string(
+          atom_name(counters, "binding", name),
+        ) catch {
+          _ => raise Internal("invalid binding node id")
+        }
+        @score.PatternExpr(Reference(id, nodes[definition.body.0]))
+      }
       Instruments(NoteExpr(base), syntax) => {
         let voices = lower_notation_to_pattern_expr(syntax, voice => {
           match voice {
@@ -215,7 +223,8 @@ fn validate_pattern_expr(
       for child in slots.members() {
         visit_child(child)
       }
-    Reverse(child)
+    Reference(_, child)
+    | Reverse(child)
     | Fast(child, _)
     | Slow(child, _)
     | Iter(child, _)
@@ -341,6 +350,7 @@ fn ScoreWriter::write_pattern_expr(
     self.write_pattern_expr(child, counters, memo)
   }
   let written = match expr.kind {
+    Reference(_, target) => write_child(target)
     Silence => self.emit(Silence(name("silence", "~")), 0)
     Hit(drum) => self.emit(Hit(drum, None, name("sound", drum.name())), 0)
     Sample(sample) =>

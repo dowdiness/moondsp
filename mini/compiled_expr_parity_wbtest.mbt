@@ -68,6 +68,7 @@ fn record_pattern_node_kinds(
   seen : Set[CompiledExprKind],
 ) -> Unit {
   match expr.kind {
+    Reference(_, child) => record_pattern_node_kinds(child, seen)
     Silence => seen.insert(KSilence)
     Hit(_) => seen.insert(KHit)
     Sample(_) => seen.insert(KSample)

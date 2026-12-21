@@ -3,6 +3,7 @@ package "dowdiness/moondsp/score"
 
 import {
   "dowdiness/moondsp/control",
+  "dowdiness/moondsp/identity",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/rhythm",
   "dowdiness/moondsp/score/sound",
@@ -66,6 +67,7 @@ pub(all) enum PatternExprKind {
   ControlValue(@control.Control, Double)
   SliceIndex(Int32, Int32)
   Signal(@control.Control, SignalShape, low~ : Double, high~ : Double, rate~ : @pattern.TimeScale)
+  Reference(@identity.PatternNodeId, PatternExpr)
   Sequence(ReadOnlyArray[PatternExpr])
   Stack(ReadOnlyArray[PatternExpr])
   Weighted(@pattern.WeightedSlots[PatternExpr])
