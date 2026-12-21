@@ -151,7 +151,7 @@ pub struct BudgetExceeded {
   limit : Double
   /// Peak cycle window in an arrangement, when applicable.
   window : CycleWindow?
-  /// Top contributors sorted by `used` descending (empty when unattributed).
+  /// Top contributors sorted by usage descending (empty when unattributed).
   heaviest : ReadOnlyArray[BudgetShare]
 }
 

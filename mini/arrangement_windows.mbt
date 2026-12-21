@@ -75,7 +75,28 @@ fn arrangement_windows(
       i += 1
     }
     if entered {
-      visit(at, active[:])
+      // For positive residual width, `open = start - residual` is an open lower
+      // bound: `[open, open + residual)` touches `start` only at its excluded
+      // upper endpoint. Pick the midpoint to the next sweep event so `[t, t + width)`
+      // genuinely intersects every active occurrence in `active`.
+      let sample_at = if residual.num > 0L && i < points.length() {
+        let next_at = match last_start {
+          Some(last) if last < points[i].time => last
+          _ => points[i].time
+        }
+        if next_at > at {
+          match at.checked_add(next_at) {
+            Some(sum) =>
+              sum.checked_div(@time.Rational::from_int(2)).unwrap_or(at)
+            None => at
+          }
+        } else {
+          at
+        }
+      } else {
+        at
+      }
+      visit(sample_at, active[:])
     }
   }
 }

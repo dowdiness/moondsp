@@ -275,6 +275,8 @@ fn ScoreImage::member_source(
       @build.TAG_STACK =>
         if c != 0 {
           let branch = w[c]
+          let count = w[p + 1]
+          guard branch >= 0 && branch < count else { break }
           if stack_branch is None {
             stack_branch = Some(branch + 1)
           }
@@ -283,6 +285,9 @@ fn ScoreImage::member_source(
         } else {
           break
         }
+      // Mirror `score_projection.mbt`: only descend through nodes that
+      // projection walks through without emitting a standalone member.
+      // `Every`, `Jux`, `Euclid`, and `Slice` terminate a member (choice = 0).
       @build.TAG_FRAME
       | @build.TAG_DEGRADE
       | @build.TAG_FAST
@@ -290,11 +295,7 @@ fn ScoreImage::member_source(
       | @build.TAG_REV
       | @build.TAG_ITER
       | @build.TAG_PLY
-      | @build.TAG_EUCLID
-      | @build.TAG_EVERY
-      | @build.TAG_JUX
       | @build.TAG_INSTRUMENTS
-      | @build.TAG_SLICE
       | @build.TAG_SCALAR
       | @build.TAG_CONTROL => p = w[p + 4]
       _ => break

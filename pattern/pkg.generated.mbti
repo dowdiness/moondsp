@@ -232,6 +232,7 @@ pub fn[A] PatternDoc::contains_node(Self[A], @identity.PatternNodeId) -> Bool
 pub fn PatternDoc::continuous(id~ : @identity.PatternNodeId, key~ : @control.Control, f~ : (SignalTime) -> Double, signature~ : String, period? : Period?, source? : @identity.SourceAtomId?) -> Self[ControlMap]
 pub fn PatternDoc::control_atom(id~ : @identity.PatternNodeId, source_atom? : @identity.SourceAtomId, key~ : @control.Control, value~ : Double) -> Self[ControlMap]
 pub fn[A] PatternDoc::cost_culprit(Self[A], QueryCostMetric, Double, from_cycle_start? : Bool) -> CostCulprit?
+pub fn[A] PatternDoc::cost_shares(Self[A], QueryCostMetric, Double, from_cycle_start? : Bool) -> Array[(CostCulprit, Double)]
 pub fn[A] PatternDoc::degrade_by(Self[A], id~ : @identity.PatternNodeId, p~ : Probability, seed? : Int32) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::euclid(Self[A], id~ : @identity.PatternNodeId, rhythm~ : @rhythm.Rhythm) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::every(Self[A], id~ : @identity.PatternNodeId, n~ : @time.CycleCount, transformed~ : Self[A]) -> Self[A] raise PatternDocError

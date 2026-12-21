@@ -1802,6 +1802,202 @@ pub fn[A] PatternDoc::cost_culprit(
 }
 
 ///|
+fn[A] PatternDoc::is_delegatable_wrapper(self : PatternDoc[A]) -> Bool {
+  let mut cursor = self.root
+  while true {
+    guard self.nodes.get(cursor.value()) is Some(entry) else { return false }
+    match entry.node {
+      Reference(_, _) => return cursor == self.root
+      Stack(_) => return true
+      MergeControl(child, _)
+      | RetriggerControl(child, _, _)
+      | MergeValues(child, _) => cursor = child
+      _ => return false
+    }
+  }
+  false
+}
+
+///|
+fn culprit_key(culprit : CostCulprit) -> String {
+  match culprit {
+    Reference(id) => "r:" + id.value()
+    StackBranch(id, index) => "s:" + id.value() + ":" + index.to_string()
+  }
+}
+
+///|
+fn merge_cost_shares(
+  shares : Array[(CostCulprit, Double)],
+) -> Array[(CostCulprit, Double)] {
+  let merged : Map[String, (CostCulprit, Double)] = Map([])
+  for entry in shares {
+    let (culprit, value) = entry
+    let key = culprit_key(culprit)
+    match merged.get(key) {
+      Some((existing, prev)) => merged[key] = (existing, prev + value)
+      None => merged[key] = (culprit, value)
+    }
+  }
+  let out : Array[(CostCulprit, Double)] = []
+  for _, entry in merged {
+    out.push(entry)
+  }
+  out
+}
+
+///|
+fn[A] walk_cost_shares(
+  nodes : Map[String, PatternDocEntry[A]],
+  id : @identity.PatternNodeId,
+  memo : Map[String, NodeCost],
+  share_memo : Map[String, Array[(CostCulprit, Double)]],
+  metric : QueryCostMetric,
+  width : Double,
+  from_cycle_start : Bool,
+  delegate : Bool,
+) -> Array[(CostCulprit, Double)] {
+  if delegate && share_memo.get(id.value()) is Some(cached) {
+    return cached
+  }
+  guard nodes.get(id.value()) is Some(entry) else { return [] }
+  let result : Array[(CostCulprit, Double)] = match entry.node {
+    Reference(definition, _) => {
+      let mut resolved : Array[(CostCulprit, Double)] = []
+      if delegate && definition.is_delegatable_wrapper() {
+        let inner = definition.cost_shares_memo(
+          share_memo, metric, width, from_cycle_start,
+        )
+        if !inner.is_empty() {
+          resolved = inner
+        }
+      }
+      if resolved.is_empty() {
+        if memo.get(id.value()) is Some(cost) {
+          let value = cost.metric_value(metric, width, from_cycle_start)
+          if value > 0.0 {
+            resolved = [(Reference(id), value)]
+          }
+        }
+      }
+      resolved
+    }
+    Stack(children) => {
+      let combined : Array[(CostCulprit, Double)] = []
+      for i, child_id in children {
+        let child_shares = walk_cost_shares(
+          nodes, child_id, memo, share_memo, metric, width, from_cycle_start, delegate,
+        )
+        if !child_shares.is_empty() {
+          for share in child_shares {
+            combined.push(share)
+          }
+        } else if children.length() > 1 {
+          if memo.get(child_id.value()) is Some(cost) {
+            let value = cost.metric_value(metric, width, from_cycle_start)
+            if value > 0.0 {
+              combined.push((StackBranch(id, i + 1), value))
+            }
+          }
+        }
+      }
+      merge_cost_shares(combined)
+    }
+    // Under a time-scaling transform, do not expand nested `Reference` wrappers:
+    // attribute the scaled cost to the transformed reference itself so DAGs like
+    // `let a_i = stack(a_{i-1}, a_{i-1}.fast(2))` stay linear in node count.
+    Fast(c, scale) =>
+      walk_cost_shares(
+        nodes,
+        c,
+        memo,
+        share_memo,
+        metric,
+        width * scale.factor().to_double(),
+        from_cycle_start,
+        false,
+      )
+    Slow(c, scale) =>
+      walk_cost_shares(
+        nodes,
+        c,
+        memo,
+        share_memo,
+        metric,
+        width / scale.factor().to_double(),
+        from_cycle_start,
+        false,
+      )
+    Rev(c)
+    | Iter(c, _)
+    | FilterMap(c, _, _)
+    | DegradeBy(c, _, _)
+    | MergeControl(c, _)
+    | RetriggerControl(c, _, _)
+    | MergeValues(c, _) =>
+      walk_cost_shares(
+        nodes, c, memo, share_memo, metric, width, from_cycle_start, delegate,
+      )
+    Sequence(_)
+    | WeightedSequence(_)
+    | Ply(_, _)
+    | Euclid(_, _)
+    | Every(_, _, _)
+    | Jux(_, _, _)
+    | Silence
+    | Pure(_)
+    | Atom(_, _, _)
+    | Continuous(_, _, _, _) => []
+  }
+  if delegate {
+    share_memo[id.value()] = result
+  }
+  result
+}
+
+///|
+fn[A] PatternDoc::cost_shares_memo(
+  self : PatternDoc[A],
+  share_memo : Map[String, Array[(CostCulprit, Double)]],
+  metric : QueryCostMetric,
+  width : Double,
+  from_cycle_start : Bool,
+) -> Array[(CostCulprit, Double)] {
+  if share_memo.get(self.root.value()) is Some(cached) {
+    return cached
+  }
+  let memo : Map[String, NodeCost] = Map([])
+  let _ = pattern_node_cost(self.nodes, self.root, memo)
+  walk_cost_shares(
+    self.nodes,
+    self.root,
+    memo,
+    share_memo,
+    metric,
+    width,
+    from_cycle_start,
+    true,
+  )
+}
+
+///|
+/// Attribute additive cost (`Events` or `Work`) across named `Reference` nodes
+/// and unnamed `Stack` branches in this document. Returns an empty array for
+/// non-additive metrics (`Depth`, `Magnitude`) or unattributed leaf expressions.
+pub fn[A] PatternDoc::cost_shares(
+  self : PatternDoc[A],
+  metric : QueryCostMetric,
+  width : Double,
+  from_cycle_start~ : Bool = false,
+) -> Array[(CostCulprit, Double)] {
+  match metric {
+    Events | Work =>
+      self.cost_shares_memo(Map([]), metric, width, from_cycle_start)
+    Depth | Magnitude => []
+  }
+}
+
+///|
 /// What one point evaluation of `compile_signal(nodes, id, _)` may cost.
 /// Follows `compile_signal` and `BusSignal::eval` directly: a slot map
 /// evaluates only the single matching slot, and `source_frame` adds no signal

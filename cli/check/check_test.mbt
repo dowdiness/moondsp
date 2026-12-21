@@ -521,3 +521,74 @@ test "check identifies earlier peak cycle window and top contributors in multi-s
     },
   )
 }
+
+///|
+test "check handles every wrapping stack without out-of-bounds crash" {
+  let source =
+    #|let a = s("bd");
+    #|let b = s("sd*12000");
+    #|stack(a, b).every(2, rev())
+  let verdict = live(source)
+  guard verdict is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
+    fail("expected PlaybackBudget refusal for stack().every()")
+  }
+  assert_eq(detail.budget, EventsPerBlock)
+  assert_true(detail.usage is Measured(_))
+}
+
+///|
+test "check splits additive layer shares and preserves section window on single-section refusal" {
+  let source =
+    #|let a = s("bd*13500");
+    #|let b = s("sd*13500");
+    #|song(
+    #|  section("mix", 4, a + b),
+    #|  part("p1", "mix", 0)
+    #|)
+  let verdict = live(source)
+  guard verdict is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
+    fail("expected PlaybackBudget refusal for section mix")
+  }
+  assert_eq(detail.budget, EventsPerBlock)
+  assert_eq(detail.window, Some(@mini.CycleWindow::cycles(0, 4)))
+  assert_eq(detail.heaviest.length(), 2)
+  assert_eq(
+    detail.heaviest[0].source,
+    @mini.BudgetSource::Layer(section=Some("mix"), name="a"),
+  )
+  assert_eq(
+    detail.heaviest[1].source,
+    @mini.BudgetSource::Layer(section=Some("mix"), name="b"),
+  )
+  guard detail.heaviest[0].usage is Measured(used_a) &&
+    detail.heaviest[1].usage is Measured(used_b) else {
+    fail("expected measured shares for layers a and b")
+  }
+  assert_true(used_a < 200.0 && used_a > 100.0)
+  assert_true(used_b < 200.0 && used_b > 100.0)
+}
+
+///|
+test "check reports seam peak window intersecting both adjacent sections" {
+  let source =
+    #|song(
+    #|  section("a", 4, s("bd*13500")),
+    #|  section("b", 4, s("sd*13500")),
+    #|  part("p1", "a", 0),
+    #|  part("p2", "b", 4)
+    #|)
+  let verdict = live(source)
+  guard verdict is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
+    fail("expected PlaybackBudget refusal at section seam")
+  }
+  assert_eq(detail.budget, EventsPerBlock)
+  guard detail.window is Some(window) else {
+    fail("expected peak cycle window at seam")
+  }
+  let four = @mini.CycleWindow::cycles(4, 4).start
+  // Half-open [window.start, window.end) must intersect both [0, 4) and [4, 8).
+  assert_true(window.start < four && window.end > four)
+  assert_eq(detail.heaviest.length(), 2)
+  assert_eq(detail.heaviest[0].source, @mini.BudgetSource::Section(name="a"))
+  assert_eq(detail.heaviest[1].source, @mini.BudgetSource::Section(name="b"))
+}
