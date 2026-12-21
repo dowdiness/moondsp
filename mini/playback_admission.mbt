@@ -24,9 +24,10 @@ const MAX_HEAVIEST_SHARES : Int32 = 5
 let playback_magnitude_limit : Double = SCORE_GROWTH.to_double()
 
 ///|
-priv struct ExceededCandidate {
+priv struct ExceededCandidate[P] {
   ratio : Double
   detail : BudgetExceeded
+  context : P
 }
 
 ///|
@@ -100,16 +101,17 @@ fn overage_ratio(detail : BudgetExceeded) -> Double {
 }
 
 ///|
-fn pick_worse(
-  current : ExceededCandidate?,
+fn[P] pick_worse(
+  current : ExceededCandidate[P]?,
   candidate : BudgetExceeded,
-) -> ExceededCandidate? {
+  context : P,
+) -> ExceededCandidate[P]? {
   let ratio = overage_ratio(candidate)
   match current {
-    None => Some({ ratio, detail: candidate, })
+    None => Some({ ratio, detail: candidate, context, })
     Some(best) =>
       if ratio > best.ratio {
-        Some({ ratio, detail: candidate, })
+        Some({ ratio, detail: candidate, context, })
       } else {
         current
       }
@@ -166,15 +168,16 @@ fn doc_shares(
 }
 
 ///|
-fn check_bound(
-  current : ExceededCandidate?,
+fn[P] check_bound(
+  current : ExceededCandidate[P]?,
   budget : PlaybackBudget,
   used : Double,
   limit : Double,
+  context : P,
   source? : BudgetSource,
-) -> ExceededCandidate? {
+) -> ExceededCandidate[P]? {
   if !(used <= limit) {
-    let usage = if used.is_nan() { Overflow } else { Measured(used) }
+    let usage = BudgetUsage::from_double(used)
     pick_worse(
       current,
       BudgetExceeded(
@@ -183,6 +186,7 @@ fn check_bound(
         limit~,
         heaviest=single_share(usage, source),
       ),
+      context,
     )
   } else {
     current
@@ -205,7 +209,7 @@ fn query_excess(
     (TimePrecision, cost.magnitude * time_scale, playback_magnitude_limit),
   ]
   let worst = for (budget, used, limit) in bounds; worst = None {
-    continue check_bound(worst, budget, used, limit, source?)
+    continue check_bound(worst, budget, used, limit, (), source?)
   } nobreak {
     worst
   }
@@ -257,28 +261,21 @@ fn check_doc_lowerable(
 }
 
 ///|
-fn live_events_bound(
-  count : Double,
-  source? : BudgetSource,
-) -> ExceededCandidate? {
-  check_bound(
-    None,
-    EventsPerBlock,
-    count,
-    MAX_EVENTS_PER_QUERY.to_double(),
-    source?,
-  )
-}
-
-///|
 fn live_query_excess(
   cost : @pattern.QueryCost,
   section? : String,
 ) -> BudgetExceeded? {
   let source = section.map(name => BudgetSource::Section(name~))
-  let worst = live_events_bound(cost.events, source?)
+  let worst = check_bound(
+    None,
+    EventsPerBlock,
+    cost.events,
+    MAX_EVENTS_PER_QUERY.to_double(),
+    (),
+    source?,
+  )
   match query_excess(cost, section?, work_limit=PLAYBACK_WORK_LIMIT) {
-    Some(detail) => pick_worse(worst, detail).map(c => c.detail)
+    Some(detail) => pick_worse(worst, detail, ()).map(c => c.detail)
     None => worst.map(c => c.detail)
   }
 }
@@ -405,8 +402,8 @@ fn magnitude_limit_error(
   source? : BudgetSource,
 ) -> SourceProblem {
   let usage = match used {
-    Some(value) if !value.is_nan() => Measured(value)
-    _ => Overflow
+    Some(value) => BudgetUsage::from_double(value)
+    None => Overflow
   }
   OverLimit(
     PlaybackBudget(
@@ -453,11 +450,7 @@ fn admit_section(
     }
     let magnitude = cost.magnitude * growth
     guard magnitude <= playback_magnitude_limit else {
-      let usage = if magnitude.is_nan() {
-        Overflow
-      } else {
-        Measured(magnitude)
-      }
+      let usage = BudgetUsage::from_double(magnitude)
       raise OverLimit(
         PlaybackBudget(
           BudgetExceeded(
@@ -580,13 +573,21 @@ fn admit_arrangement(
   let peak = exact_arrangement_peak(
     outline, costs, duration, repeating, window_span,
   )
-  let worst = live_events_bound(peak.events.value)
-  if check_bound(worst, QueryCalls, peak.calls.value, PLAYBACK_WORK_LIMIT)
-    is Some({ detail, .. }) {
-    let winning_peak = match detail.budget {
-      EventsPerBlock => peak.events
-      _ => peak.calls
-    }
+  let worst = check_bound(
+    None,
+    EventsPerBlock,
+    peak.events.value,
+    MAX_EVENTS_PER_QUERY.to_double(),
+    peak.events,
+  )
+  if check_bound(
+      worst,
+      QueryCalls,
+      peak.calls.value,
+      PLAYBACK_WORK_LIMIT,
+      peak.calls,
+    )
+    is Some({ detail, context: winning_peak, .. }) {
     let spans = outline.map(p => p.span)
     let window = peak_cycle_window(
       spans,

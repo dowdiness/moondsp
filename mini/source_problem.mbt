@@ -79,10 +79,19 @@ pub impl Compare for BudgetUsage with fn compare(self, other) {
 }
 
 ///|
+fn BudgetUsage::from_double(value : Double) -> BudgetUsage {
+  if value.is_nan() || value.is_inf() {
+    Overflow
+  } else {
+    Measured(value)
+  }
+}
+
+///|
 pub impl Add for BudgetUsage with fn add(self, other) {
   match (self, other) {
     (Overflow, _) | (_, Overflow) => Overflow
-    (Measured(a), Measured(b)) => Measured(a + b)
+    (Measured(a), Measured(b)) => BudgetUsage::from_double(a + b)
   }
 }
 

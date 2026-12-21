@@ -595,30 +595,36 @@ fn ScoreAudit::seal(
     LivePlayback => PLAYBACK_WORK_LIMIT
     OfflineExport(_) => CAPTURE_WORK_LIMIT
   }
-  let limits : ReadOnlyArray[(PlaybackBudget, Double, Double)] = [
+  let limits : ReadOnlyArray[
+    (PlaybackBudget, Double, Double, PeakWindow[Int32]),
+  ] = [
     (
       EventsPerBlock,
       peak_cost.events.to_double(),
       MAX_EVENTS_PER_QUERY.to_double(),
+      peak.events,
     ),
-    (QueryCalls, peak_cost.calls.to_double(), work_limit),
-    (EmittedRows, peak_cost.emitted.to_double(), SCORE_ROWS.to_double()),
-    (BlockReads, total_reads.to_double(), @build.READ_LIMIT.to_double()),
-    (QueryPasses, peak_cost.passes.to_double(), work_limit),
+    (QueryCalls, peak_cost.calls.to_double(), work_limit, peak.calls),
+    (
+      EmittedRows,
+      peak_cost.emitted.to_double(),
+      SCORE_ROWS.to_double(),
+      peak.emitted,
+    ),
+    (
+      BlockReads,
+      total_reads.to_double(),
+      @build.READ_LIMIT.to_double(),
+      peak.reads,
+    ),
+    (QueryPasses, peak_cost.passes.to_double(), work_limit, peak.passes),
   ]
-  let worst = for (budget, used, limit) in limits; worst = None {
-    continue check_bound(worst, budget, used, limit)
+  let worst = for (budget, used, limit, snapshot) in limits; worst = None {
+    continue check_bound(worst, budget, used, limit, snapshot)
   } nobreak {
     worst
   }
-  if worst is Some({ detail, .. }) {
-    let snapshot = match detail.budget {
-      EventsPerBlock => peak.events
-      QueryCalls => peak.calls
-      EmittedRows => peak.emitted
-      BlockReads => peak.reads
-      _ => peak.passes
-    }
+  if worst is Some({ detail, context: snapshot, .. }) {
     let cycle_window = if image_view.is_arrangement() &&
       !snapshot.active.is_empty() {
       let spans = Array::makei(self.parts.length(), i => {
