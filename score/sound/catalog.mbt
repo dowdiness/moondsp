@@ -326,18 +326,25 @@ fn has_instrument(
 }
 
 ///|
-/// Register a recorded sample in this catalog's single sound namespace.
-pub fn Catalog::add_sample(
-  self : Catalog,
+fn validate_identifier_and_reserved(
   name : StringView,
-  root~ : @pitch.RootPitch,
-) -> Catalog raise SoundNameError {
+) -> Unit raise SoundNameError {
   guard is_valid_identifier(name) else {
     raise InvalidIdentifier(name.to_owned())
   }
   if is_reserved_name(name) {
     raise ReservedName(name.to_owned())
   }
+}
+
+///|
+/// Register a recorded sample in this catalog's single sound namespace.
+pub fn Catalog::add_sample(
+  self : Catalog,
+  name : StringView,
+  root~ : @pitch.RootPitch,
+) -> Catalog raise SoundNameError {
+  validate_identifier_and_reserved(name)
   if has_sample(self.entries, name) ||
     has_instrument(self.instruments, standard_instruments.length(), name) {
     raise DuplicateName(name.to_owned())
@@ -362,12 +369,7 @@ pub fn append_instrument(
   description? : String,
   controls~ : ReadOnlyArray[ControlSpec] = [],
 ) -> Instrument raise SoundNameError {
-  guard is_valid_identifier(name) else {
-    raise InvalidIdentifier(name.to_owned())
-  }
-  if is_reserved_name(name) {
-    raise ReservedName(name.to_owned())
-  }
+  validate_identifier_and_reserved(name)
   if has_instrument(existing, standard_instruments.length(), name) {
     raise DuplicateName(name.to_owned())
   }
@@ -385,15 +387,16 @@ pub fn Catalog::add_instrument(
   description? : String,
   controls~ : ReadOnlyArray[ControlSpec] = [],
 ) -> Catalog raise SoundNameError {
+  validate_identifier_and_reserved(name)
+  if has_sample(self.entries, name) {
+    raise DuplicateName(name.to_owned())
+  }
   let created = append_instrument(
     self.instruments,
     name,
     description?,
     controls~,
   )
-  if has_sample(self.entries, name) {
-    raise DuplicateName(name.to_owned())
-  }
   let next_slot = self.instruments.length()
   let instruments = ReadOnlyArray::makei(next_slot + 1, i => {
     if i < next_slot {
