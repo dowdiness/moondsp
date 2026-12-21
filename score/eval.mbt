@@ -627,10 +627,21 @@ priv enum Gate {
 const ONSET_WORK_LIMIT : Double = 4096.0
 
 ///|
-fn instruments_onset_samples(expr : PatternExpr) -> Array[@sound.Sample]? {
+fn event_is_heard(event : ScoreEvent, outer_gate : Gate) -> Bool {
+  if outer_gate is Held || event.controls.get(Hold) is Some(_) {
+    return true
+  }
+  !(outer_gate is Closed || event.controls.get(GateRatio) is Some(0.0))
+}
+
+///|
+fn repeating_heard_samples(
+  expr : PatternExpr,
+  outer_gate : Gate,
+) -> Array[@sound.Sample]? {
   let ctx = EvalContext()
   let doc = ctx.eval_score(expr).doc catch { _ => return None }
-  let events = doc.repeating_onsets(within=cost => {
+  let events = doc.repeating_controlled_onsets(within=cost => {
     cost.work <= ONSET_WORK_LIMIT &&
     cost.events <= ONSET_WORK_LIMIT &&
     cost.depth <= 64
@@ -642,12 +653,56 @@ fn instruments_onset_samples(expr : PatternExpr) -> Array[@sound.Sample]? {
     Some(events) => {
       let samples : Array[@sound.Sample] = []
       for event in events {
-        if event.sound is Play(sample, ..) {
+        if event_is_heard(event, outer_gate) && event.sound is Play(sample, ..) {
           samples.push(sample)
         }
       }
       Some(samples)
     }
+  }
+}
+
+///|
+fn has_hold_control(expr : PatternExpr, seen : Set[PatternExpr]) -> Bool {
+  if !seen.insert_and_check(expr) {
+    return false
+  }
+  match expr.kind {
+    SetControl(_, setting) if setting.key() is Hold => true
+    ModulateControl(_, _, Hold) => true
+    Silence
+    | Hit(_)
+    | Sample(_)
+    | Note(_)
+    | Chord(_)
+    | VoiceInstrument(_)
+    | VoiceSample(_)
+    | ControlValue(_, _)
+    | SliceIndex(_, _)
+    | Signal(_, _, ..) => false
+    Sequence(children) | Stack(children) =>
+      children.iter().any(child => has_hold_control(child, seen))
+    Weighted(slots) =>
+      slots.members().iter().any(child => has_hold_control(child, seen))
+    Reverse(child)
+    | Fast(child, _)
+    | Slow(child, _)
+    | Iter(child, _)
+    | Ply(child, _)
+    | Euclid(child, _)
+    | Degrade(child, _, _)
+    | Slice(child, _, _)
+    | SetControl(child, _)
+    | ModulateControl(child, _, _)
+    | Instruments(child, _) => has_hold_control(child, seen)
+    Every(base, changed, cycles) =>
+      if cycles.count() == 1 {
+        has_hold_control(changed, seen)
+      } else {
+        has_hold_control(base, seen) || has_hold_control(changed, seen)
+      }
+    Jux(base, changed) =>
+      has_hold_control(base, seen) || has_hold_control(changed, seen)
   }
 }
 
@@ -690,25 +745,35 @@ fn collect_expr_heard_samples(
     | Ply(child, _)
     | Euclid(child, _)
     | Degrade(child, _, _)
-    | Slice(child, _, _)
-    | ModulateControl(child, _, _) =>
-      collect_expr_heard_samples(child, gate, seen, visit)
-    Every(base, changed, _) | Jux(base, changed) => {
+    | Slice(child, _, _) => collect_expr_heard_samples(child, gate, seen, visit)
+    ModulateControl(child, _, key) => {
+      let next_gate = if key is Hold { Held } else { gate }
+      collect_expr_heard_samples(child, next_gate, seen, visit)
+    }
+    Every(base, changed, cycles) =>
+      if cycles.count() == 1 {
+        collect_expr_heard_samples(changed, gate, seen, visit)
+      } else {
+        collect_expr_heard_samples(base, gate, seen, visit)
+        collect_expr_heard_samples(changed, gate, seen, visit)
+      }
+    Jux(base, changed) => {
       collect_expr_heard_samples(base, gate, seen, visit)
       collect_expr_heard_samples(changed, gate, seen, visit)
     }
-    Instruments(base, voices) => {
-      if gate is Closed {
-        return
-      }
-      match instruments_onset_samples(expr) {
+    Instruments(base, voices) =>
+      match repeating_heard_samples(expr, gate) {
         Some(samples) => samples.each(visit)
         None => {
           collect_expr_heard_samples(base, gate, seen, visit)
-          collect_expr_heard_samples(voices, gate, seen, visit)
+          let voice_gate = if gate is Closed && has_hold_control(base, Set([])) {
+            Held
+          } else {
+            gate
+          }
+          collect_expr_heard_samples(voices, voice_gate, seen, visit)
         }
       }
-    }
     SetControl(child, setting) => {
       let next_gate = match setting.key() {
         Hold => Held
@@ -726,14 +791,19 @@ fn collect_expr_heard_samples(
 }
 
 ///|
-/// Visit every sample reachable in `self` that can actually sound: honors
-/// `Hold` overriding a zero `GateRatio`, skips `Degrade` at probability 1.0,
-/// resolves `Instruments` voice choices at repeating onsets when bounded, and
-/// deduplicates `(expr, gate)` visits in O(1).
+/// Visit every sample reachable in `self` that can actually sound.
+/// For bounded periodic patterns, projects repeating onsets directly through
+/// `PatternDoc` so timing transforms (`every`, `iter`, `slow`, `rev`),
+/// voice selection, and `Hold`/`GateRatio` rules match playback exactly;
+/// falls back to a conservative 3-state gate walk for non-periodic or
+/// high-cost expressions.
 #internal(score_compilation)
 pub fn PatternExpr::each_heard_sample(
   self : PatternExpr,
   visit : (@sound.Sample) -> Unit,
 ) -> Unit {
-  collect_expr_heard_samples(self, Natural, Set([]), visit)
+  match repeating_heard_samples(self, Natural) {
+    Some(samples) => samples.each(visit)
+    None => collect_expr_heard_samples(self, Natural, Set([]), visit)
+  }
 }

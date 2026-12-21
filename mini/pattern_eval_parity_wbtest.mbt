@@ -134,3 +134,44 @@ test "PatternExpr::to_snapshot preserves singleton sequence entry count, period,
     slow.snapshot().pat().query(span).map(e => (e.whole, e.part)),
   )
 }
+
+///|
+fn assert_heard_sample_set_matches(source : String) -> Unit raise {
+  let pattern = parse(source)
+  let expected = PreparedScore::from_pattern(pattern)
+    .info()
+    .samples()
+    .map(s => s.name())
+  let actual : Array[String] = []
+  pattern.node().expr.each_heard_sample(sample => {
+    if !actual.contains(sample.name()) {
+      actual.push(sample.name())
+    }
+  })
+  expected.sort()
+  actual.sort()
+  assert_eq(actual, expected, msg=source)
+}
+
+///|
+test "PatternExpr::each_heard_sample matches PreparedScore across hold, modulation, and timing selection cases" {
+  let sources = [
+    "note(\"C4\").hold(0.2).s(\"ping\").gate(0)", "s(\"ping\").gate(0).hold(\"0.1 0.2\")",
+    "s(\"ping\").gate(0).hold(sine.range(0.1, 0.2))", "s(\"ping\").every(1, gate(0))",
+    "note(\"C4\").gate(0).s(\"ping\")", "note(\"C4\").fast(2).s(\"ping burst\")",
+    "note(\"C4\").s(\"ping burst\").fast(2)", "note(\"C4 E4\").s(\"ping piano_c4\").s(\"~ burst\")",
+    "note(\"C4 E4\").s(\"ping burst\").s(\"bass ~\")", "note(\"C4 ~\").rev().s(\"piano_c4 burst\")",
+    "note(\"C4@3 E4\").s(\"ping piano_c4 ~ burst\")", "chord(\"Cmaj7\").s(\"burst piano_c4\")",
+    "note(\"C4\").s(\"ping\").s(\"burst(0,4)\")", "note(\"C4\").s(\"burst ~,~ piano_c4\")",
+    "note(\"C4\").s(\"ping burst\").s(\"~\").s(\"~ piano_c4\")", "note(\"C4\").s(\"ping\").s(\"burst?\")",
+    "note(\"C4\").iter(2).s(\"ping burst\")", "note(\"C4\").slow(2).s(\"ping piano_c4\")",
+    "s(\"[ping burst]/2\").every(2,gate(0))", "s(\"[ping burst]/2\").iter(2)", "s(\"ping\").slow(2).every(2,rev())",
+    "note(\"C4\").slow(2).every(2,rev()).s(\"ping piano_c4\")", "note(\"C4\").s(\"burst\").iter(2).s(\"[ping piano_c4 burst ~]/2\")",
+    "note(\"~ E4\").s(\"burst\").every(1,fast(2)).s(\"ping bass ~ piano_c4\")", "note(\"C4\").slow(2).every(2,fast(2)).s(\"[ping piano_c4]/2\")",
+    "note(\"C4 E4\").slow(2).s(\"ping piano_c4\")", "note(\"C4\").s(\"[ping burst]/2\")",
+    "note(\"C4\").iter(2).s(\"ping piano_c4 burst piano_c4\")",
+  ]
+  for source in sources {
+    assert_heard_sample_set_matches(source)
+  }
+}

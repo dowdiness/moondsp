@@ -2557,12 +2557,11 @@ fn[A] PatternDoc::values(self : PatternDoc[A]) -> Pat[A] raise PatternDocError {
 /// within the caller's budget. A loop clock alone cannot establish that
 /// values repeat. For example, degradation can choose differently each lap.
 #internal(composition)
-pub fn[A] PatternDoc::repeating_onsets(
+fn[A] PatternDoc::project_repeating_onsets(
   self : PatternDoc[A],
+  pat : Pat[A],
   within~ : (QueryCost) -> Bool,
-) -> Array[A]? raise PatternDocError {
-  guard within(self.query_cost(0.0)) else { return None }
-  let pat = self.values()
+) -> Array[A]? {
   guard pat.metadata.repeat_period is Some(period) else { return None }
   let length = period.cycles()
   guard within(self.query_cost(length.to_double(), from_cycle_start=true)) else {
@@ -2578,6 +2577,26 @@ pub fn[A] PatternDoc::repeating_onsets(
       }
     ],
   )
+}
+
+///|
+pub fn[A] PatternDoc::repeating_onsets(
+  self : PatternDoc[A],
+  within~ : (QueryCost) -> Bool,
+) -> Array[A]? raise PatternDocError {
+  guard within(self.query_cost(0.0)) else { return None }
+  self.project_repeating_onsets(self.values(), within~)
+}
+
+///|
+/// Project the onsets of a full repetition with controls lowered into each
+/// payload, when periodicity can be established within the caller's budget.
+pub fn[A : WithControls] PatternDoc::repeating_controlled_onsets(
+  self : PatternDoc[A],
+  within~ : (QueryCost) -> Bool,
+) -> Array[A]? raise PatternDocError {
+  guard within(self.query_cost(0.0)) else { return None }
+  self.project_repeating_onsets(self.lower().pat(), within~)
 }
 
 ///|
