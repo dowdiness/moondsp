@@ -155,23 +155,6 @@ fn resolve_culprit(
 }
 
 ///|
-fn culprit_source(
-  doc : ScoreDoc,
-  layers : LayerIndex,
-  budget : PlaybackBudget,
-  width : Double,
-  section? : String,
-) -> BudgetSource? {
-  guard query_metric_for_budget(budget) is Some(metric) else {
-    return section.map(name => Section(name~))
-  }
-  match doc.cost_culprit(metric, width) {
-    Some(culprit) => resolve_culprit(culprit, layers, section?)
-    None => section.map(name => Section(name~))
-  }
-}
-
-///|
 fn doc_shares(
   doc : ScoreDoc,
   layers : LayerIndex,
@@ -197,7 +180,7 @@ fn doc_shares(
       }
     }
   }
-  single_share(usage, culprit_source(doc, layers, budget, width, section?))
+  single_share(usage, section.map(name => Section(name~)))
 }
 
 ///|
@@ -489,14 +472,27 @@ fn admit_section(
     }
     let magnitude = cost.magnitude * growth
     guard magnitude <= playback_magnitude_limit else {
-      raise magnitude_limit_error(
-        used=magnitude,
-        source?=culprit_source(
-          doc,
-          layers,
-          TimePrecision,
-          local_width,
-          section=name,
+      let usage = if magnitude.is_nan() {
+        Overflow
+      } else {
+        Measured(magnitude)
+      }
+      raise OverLimit(
+        PlaybackBudget(
+          BudgetExceeded(
+            budget=TimePrecision,
+            usage~,
+            limit=playback_magnitude_limit,
+            window~,
+            heaviest=doc_shares(
+              doc,
+              layers,
+              TimePrecision,
+              local_width,
+              usage,
+              section=name,
+            ),
+          ),
         ),
       )
     }
@@ -548,14 +544,7 @@ fn arrangement_shares(
         }
         let used = mult * weight
         if used > 0.0 {
-          let source = culprit_source(
-            layer.doc,
-            layers,
-            budget,
-            section.width,
-            section=name,
-          ).unwrap_or(Section(name~))
-          shares.push(BudgetShare(source~, usage=Measured(used)))
+          shares.push(BudgetShare(source=Section(name~), usage=Measured(used)))
         }
       }
     }

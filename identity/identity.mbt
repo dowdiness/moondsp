@@ -99,7 +99,7 @@ fn validate_id_value(value : String) -> String raise StableIdError {
 }
 
 ///|
-#derive(Eq, Debug)
+#derive(Eq, Hash, Debug)
 pub struct PatternNodeId(String)
 
 ///|

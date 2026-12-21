@@ -24,6 +24,7 @@ priv struct ScoreAudit {
   parts : Array[ScoreCost]
   mut comparison : Int32
   info : ScoreInfo
+  member_origins : Array[Array[MemberOrigin]]
 }
 
 ///|
@@ -33,7 +34,7 @@ priv enum ScoreStage {
   Resolve(PlaybackInput)
   Write(PendingScore)
   Project(ScoreWriter, WrittenScore, ScoreInfo)
-  Rank(ScoreWriter, MusicGraph?, Int32, ScoreInfo)
+  Rank(ScoreWriter, ProjectedScore, Int32, ScoreInfo)
   Measure(ScoreAudit)
   Seal(ScoreAudit)
   Finished
@@ -249,61 +250,19 @@ fn MaterialTable::member_offset(
 }
 
 ///|
-/// Resolve the outermost named `let` binding (or unnamed top-level stack
-/// branch `#N`) for a compiled member on the cold failure path.
-fn ScoreImage::member_source(
-  self : ScoreImage,
-  root : Int32,
-  choice : Int32,
+fn MemberOrigin::to_budget_source(
+  self : MemberOrigin,
   definitions : Map[Int64, String],
   section? : String,
 ) -> BudgetSource? {
-  let w = self.0
-  let mut p = root
-  let mut c = choice
-  let mut stack_branch : Int32? = None
-  for _ in 0..<PLAYBACK_DEPTH_LIMIT {
-    let tag = w[p]
-    match tag {
-      @build.TAG_REFERENCE => {
-        let def_serial = score_i64(w, p + 9)
-        if definitions.get(def_serial) is Some(name) {
-          return Some(Layer(section~, name~))
-        }
-        p = w[p + 4]
+  match self {
+    Definition(serial) =>
+      match definitions.get(serial) {
+        Some(name) => Some(Layer(section~, name~))
+        None => section.map(name => Section(name~))
       }
-      @build.TAG_STACK =>
-        if c != 0 {
-          let branch = w[c]
-          let count = w[p + 1]
-          guard branch >= 0 && branch < count else { break }
-          if stack_branch is None {
-            stack_branch = Some(branch + 1)
-          }
-          p = w[p + 4 + branch]
-          c = c + 1
-        } else {
-          break
-        }
-      // Mirror `score_projection.mbt`: only descend through nodes that
-      // projection walks through without emitting a standalone member.
-      // `Every`, `Jux`, `Euclid`, and `Slice` terminate a member (choice = 0).
-      @build.TAG_FRAME
-      | @build.TAG_DEGRADE
-      | @build.TAG_FAST
-      | @build.TAG_SLOW
-      | @build.TAG_REV
-      | @build.TAG_ITER
-      | @build.TAG_PLY
-      | @build.TAG_INSTRUMENTS
-      | @build.TAG_SCALAR
-      | @build.TAG_CONTROL => p = w[p + 4]
-      _ => break
-    }
-  }
-  match stack_branch {
-    Some(index) => Some(StackBranch(section~, index~))
-    None => section.map(name => Section(name~))
+    StackBranch(index) => Some(StackBranch(section~, index~))
+    Anonymous => section.map(name => Section(name~))
   }
 }
 
@@ -576,8 +535,14 @@ fn ScoreAudit::attribute_budget(
       let member_cost = scratch.query(root, choice, width, false, 1, growth)
       let used = count.to_double() *
         cost_for_budget(member_cost, budget).to_double()
+      let origin = if part_index < self.member_origins.length() &&
+        member_index < self.member_origins[part_index].length() {
+        self.member_origins[part_index][member_index]
+      } else {
+        Anonymous
+      }
       if used > 0.0 &&
-        image.member_source(root, choice, definitions, section?) is Some(source) {
+        origin.to_budget_source(definitions, section?) is Some(source) {
         shares.push(BudgetShare(source~, usage=Measured(used)))
       }
     }
@@ -756,8 +721,8 @@ fn ScoreJob::advance(self : ScoreJob) -> CompiledScore? raise SourceProblem {
     }
     Project(writer, written, info) =>
       Rank(writer, writer.project(written, live~), written.at, info)
-    Rank(writer, music, at, info) => {
-      if music is Some(graph) {
+    Rank(writer, projected, at, info) => {
+      if projected.music is Some(graph) {
         graph.write_index(writer, at)
       }
       let costing : Costing = {
@@ -771,6 +736,7 @@ fn ScoreJob::advance(self : ScoreJob) -> CompiledScore? raise SourceProblem {
         parts: [],
         comparison: 0,
         info,
+        member_origins: projected.member_origins,
       }
       if ScoreImage(self.buffer).has_empty_arrangement() {
         Seal(audit)

@@ -440,7 +440,7 @@ pub(all) enum QueryCostMetric {
 /// The dominant contributor to one `QueryCost` dimension of a `PatternDoc`:
 /// either a referenced definition (by its reference node ID) or a 1-based
 /// member index within an unnamed `Stack` (with that stack's node ID).
-#derive(Eq, Debug)
+#derive(Eq, Hash, Debug)
 pub(all) enum CostCulprit {
   Reference(@identity.PatternNodeId)
   StackBranch(@identity.PatternNodeId, Int32)

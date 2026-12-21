@@ -396,6 +396,7 @@ test "the final pool word must fit even when reusing a dirty writer" {
       parts: [],
       comparison: 0,
       info: blank_score_info(),
+      member_origins: [],
     }
     assert_true(audit.measure(score.window, score.ticks, LivePlayback))
     let result = Ok(
@@ -438,6 +439,7 @@ test "separate image, comparison, window and event limits are inclusive" {
       parts: [],
       comparison: SCORE_COMPARE_WORDS - 7,
       info: blank_score_info(),
+      member_origins: [],
     }
     let fit = Ok(audit.compare_words(7 + delta)) catch { e => Err(e) }
     assert_eq(fit is Ok(_), delta <= 0)
@@ -483,6 +485,7 @@ test "query budgets saturate independently before multiplication can wrap" {
         used: @read.executable_words(score.program),
         comparison: 0,
         info: blank_score_info(),
+        member_origins: [],
       }
       assert_true(audit.measure(score.window, score.ticks, LivePlayback))
       audit.parts[0] = cost

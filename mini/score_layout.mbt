@@ -127,26 +127,28 @@ fn ScoreWriter::write_arrangement(
   self : ScoreWriter,
   arrangement : WrittenArrangement,
   at : Int32,
-) -> Int32 raise SourceProblem {
-  let section_offsets : Array[Int32?] = Array::make(
+) -> (Int32, Array[Array[MemberOrigin]]) raise SourceProblem {
+  let section_entries : Array[(Int32, Array[MemberOrigin])?] = Array::make(
     arrangement.sections.length(),
     None,
   )
   let labels : Array[(Int32, Int32)] = []
+  let part_origins : Array[Array[MemberOrigin]] = []
   for part in arrangement.occurrences {
-    let section_pos = match section_offsets[part.section_index] {
-      Some(pos) => pos
+    let (section_pos, origins) = match section_entries[part.section_index] {
+      Some(entry) => entry
       None => {
         let section = arrangement.sections[part.section_index]
-        let material = self.write_material(section.root, Section, at)
+        let (material, origins) = self.write_material(section.root, Section, at)
         let start = self.reserve(1, at)
         self.words[start] = material
         self.rational(section.rate.factor(), at)
         ignore(self.identity(section.id, at))
-        section_offsets[part.section_index] = Some(start)
-        start
+        section_entries[part.section_index] = Some((start, origins))
+        (start, origins)
       }
     }
+    part_origins.push(origins)
     labels.push((self.identity(part.id, at), section_pos))
   }
   let table = self.used
@@ -169,7 +171,7 @@ fn ScoreWriter::write_arrangement(
     self.rational(part.start, at)
     self.rational(part.ends_at, at)
   }
-  table
+  (table, part_origins)
 }
 
 ///|
@@ -202,17 +204,24 @@ fn ScoreWriter::write_header(
 }
 
 ///|
+priv struct ProjectedScore {
+  music : MusicGraph?
+  member_origins : Array[Array[MemberOrigin]]
+}
+
+///|
 fn ScoreWriter::project_loop(
   self : ScoreWriter,
   root : WrittenNode,
   at : Int32,
   live~ : Bool = true,
-) -> MusicGraph raise SourceProblem {
+) -> ProjectedScore raise SourceProblem {
   let body = 14
   let music : MusicGraph = { nodes: [], whole: Map([]), members: [], }
   self.words[body] = 0
-  self.words[body + 1] = self.write_material(root, Loop(music), at, live~)
-  music
+  let (material, origins) = self.write_material(root, Loop(music), at, live~)
+  self.words[body + 1] = material
+  { music: Some(music), member_origins: [origins], }
 }
 
 ///|
@@ -223,7 +232,7 @@ fn ScoreWriter::write_layout(
   tracked : TrackedScore,
 ) -> Unit raise SourceProblem {
   let written = self.write_text(tracked)
-  if self.project(written) is Some(music) {
+  if self.project(written).music is Some(music) {
     music.write_index(self, written.at)
   }
 }
@@ -258,15 +267,18 @@ fn ScoreWriter::project(
   self : ScoreWriter,
   written : WrittenScore,
   live~ : Bool = true,
-) -> MusicGraph? raise SourceProblem {
+) -> ProjectedScore raise SourceProblem {
   match written.body {
-    Loop(root, _) => Some(self.project_loop(root, written.at, live~))
+    Loop(root, _) => self.project_loop(root, written.at, live~)
     Arrangement(arrangement) => {
       let body = 14
-      let table = self.write_arrangement(arrangement, written.at)
+      let (table, member_origins) = self.write_arrangement(
+        arrangement,
+        written.at,
+      )
       self.words[body] = if arrangement.repeat { 2 } else { 1 }
       self.words[body + 1] = table
-      None
+      { music: None, member_origins, }
     }
   }
 }

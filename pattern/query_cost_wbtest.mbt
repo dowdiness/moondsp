@@ -538,7 +538,7 @@ test "constant-provider MergeValues lowers in one layer and preserves semantics"
 }
 
 ///|
-test "PatternDoc::cost_culprit identifies dominant Reference or StackBranch" {
+test "PatternDoc::cost_shares identifies dominant Reference or StackBranch" {
   @feat.small_check_error(
     (c : CulpritLayoutCase) => {
       let total = c.total
@@ -571,14 +571,11 @@ test "PatternDoc::cost_culprit identifies dominant Reference or StackBranch" {
         id=@identity.PatternNodeId::from_string("top_stack"),
         docs=refs,
       )
-      assert_eq(
-        stacked.cost_culprit(Magnitude, 0.0),
-        Some(
-          CostCulprit::Reference(
-            @identity.PatternNodeId::from_string("ref_heavy"),
-          ),
+      assert_eq(stacked.cost_shares(Magnitude, 0.0).map(e => e.0), [
+        CostCulprit::Reference(
+          @identity.PatternNodeId::from_string("ref_heavy"),
         ),
-      )
+      ])
       let unnamed_docs = Array::makei(total, i => {
         if i == heavy_pos {
           heavy
@@ -593,16 +590,13 @@ test "PatternDoc::cost_culprit identifies dominant Reference or StackBranch" {
         id=@identity.PatternNodeId::from_string("unnamed_stack"),
         docs=unnamed_docs,
       )
-      assert_eq(
-        unnamed.cost_culprit(Magnitude, 0.0),
-        Some(
-          CostCulprit::StackBranch(
-            @identity.PatternNodeId::from_string("unnamed_stack"),
-            heavy_pos + 1,
-          ),
+      assert_eq(unnamed.cost_shares(Magnitude, 0.0).map(e => e.0), [
+        CostCulprit::StackBranch(
+          @identity.PatternNodeId::from_string("unnamed_stack"),
+          heavy_pos + 1,
         ),
-      )
-      assert_eq(heavy.cost_culprit(Magnitude, 0.0), None)
+      ])
+      assert_eq(heavy.cost_shares(Magnitude, 0.0), [])
     },
     max_size=14,
   )

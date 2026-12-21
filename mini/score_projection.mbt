@@ -218,6 +218,15 @@ priv enum MemberClock {
 }
 
 ///|
+/// Attribution origin recorded when projection emits a member, avoiding
+/// post-hoc reconstruction from the compiled word image on refusal paths.
+priv enum MemberOrigin {
+  Definition(Int64)
+  StackBranch(Int32)
+  Anonymous
+}
+
+///|
 /// The root and count precede count+1 offsets. Each adjacent pair delimits
 /// a clock, address offset, ordinal, content group and ordered choices. Unary
 /// operations stay on the shared path and consume no choice words.
@@ -227,7 +236,7 @@ fn ScoreWriter::write_material(
   placement : MaterialPlacement,
   at : Int32,
   live~ : Bool = true,
-) -> Int32 raise SourceProblem {
+) -> (Int32, Array[MemberOrigin]) raise SourceProblem {
   let count = root.summary.shape.count()
   let start = self.reserve(
     4 + count + (if placement is Section { 0 } else { count }),
@@ -241,6 +250,7 @@ fn ScoreWriter::write_material(
   let choices : Array[Int32] = []
   let path : Array[WrittenNode] = []
   let maps : Array[ClockMap] = []
+  let origins : Array[MemberOrigin] = []
   fn clock(summary : MemberSummary) -> MemberClock {
     let mut period = summary.whole
     for i = maps.length() - 1; i >= 0; i = i - 1 {
@@ -256,11 +266,13 @@ fn ScoreWriter::write_material(
     node : WrittenNode,
     index : Int32,
     binding : (WrittenNode, Int32)?,
+    origin : MemberOrigin,
   ) -> Unit raise SourceProblem {
     let (anchor, ordinal) = match binding {
       None => (node, index)
       Some((reference, first)) => (reference, cursor - first)
     }
+    origins.push(origin)
     self.words[cursor] = self.used
     cursor += 1
     if placement is Loop(music) {
@@ -296,6 +308,7 @@ fn ScoreWriter::write_material(
     node : WrittenNode,
     shared : MemberClock?,
     binding : (WrittenNode, Int32)?,
+    origin : MemberOrigin,
   ) -> Unit raise SourceProblem {
     let timing = match (shared, node.summary.shape) {
       (_, Empty) => return
@@ -310,7 +323,7 @@ fn ScoreWriter::write_material(
       if timing is None && map is Some(m) {
         maps.push(m)
       }
-      walk(child, timing, binding)
+      walk(child, timing, binding, origin)
       if timing is None && map is Some(_) {
         ignore(maps.pop())
       }
@@ -322,21 +335,29 @@ fn ScoreWriter::write_material(
           if child.summary.shape is Empty {
             continue
           }
+          let branch_origin = match origin {
+            Anonymous => MemberOrigin::StackBranch(i + 1)
+            _ => origin
+          }
           choices.push(i)
-          walk(child, timing, binding)
+          walk(child, timing, binding, branch_origin)
           ignore(choices.pop())
         }
       Chord(notes, _, _) =>
         for i in 0..<notes.length() {
           choices.push(i)
-          emit(timing.unwrap(), node, i, binding)
+          emit(timing.unwrap(), node, i, binding, origin)
           ignore(choices.pop())
         }
       Fast(child, rate) => through(child, Some(Scale(rate)))
       Slow(child, rate) => through(child, Some(Scale(rate.inverse())))
       Rev(child) => through(child, Some(WholeCycles(1)))
       Iter(child, n) => through(child, Some(WholeCycles(n.count())))
-      Reference(c, _, _) =>
+      Reference(c, edge, _) => {
+        let ref_origin = match origin {
+          Definition(_) => origin
+          _ => Definition(edge.definition.serial())
+        }
         walk(
           c,
           timing,
@@ -344,8 +365,10 @@ fn ScoreWriter::write_material(
             None => Some((node, cursor))
             Some(_) => binding
           },
+          ref_origin,
         )
-      Frame(c, _) => walk(c, timing, binding)
+      }
+      Frame(c, _) => walk(c, timing, binding, origin)
       Instruments(c, _)
       | Ply(c, _)
       | Scalar(c, _, _)
@@ -364,10 +387,19 @@ fn ScoreWriter::write_material(
       | Euclid(_, _)
       | Every(_, _, _)
       | Jux(_, _)
-      | Slice(_, _, _) => emit(timing.unwrap(), node, 0, binding)
+      | Slice(_, _, _) => emit(timing.unwrap(), node, 0, binding, origin)
     }
   }
-  walk(root, if placement is Section { Some(Once) } else { None }, None)
+  walk(
+    root,
+    if placement is Section {
+      Some(Once)
+    } else {
+      None
+    },
+    None,
+    Anonymous,
+  )
   self.words[cursor] = self.used
   // A chord or outer reference contributes one contiguous run. Sort the
   // runs once, leaving their ordinals and the dispatch directory untouched.
@@ -387,5 +419,5 @@ fn ScoreWriter::write_material(
     }
   }
   self.write_routes(root, cursor + 1, at)
-  start
+  (start, origins)
 }

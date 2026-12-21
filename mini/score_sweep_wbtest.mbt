@@ -25,6 +25,7 @@ test "sealed peaks equal direct interval intersections across multiple wraps" {
         parts: costs,
         comparison: 0,
         info: blank_score_info(),
+        member_origins: [],
       }
       for
         width in [period - 1, period, period + 1, 1 + n.to_int() % (4 * period)] {
