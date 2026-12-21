@@ -7,9 +7,8 @@ fn factory_sources() -> Map[String, (Bytes, @sample_assets.ChannelPolicy)] {
 ///|
 #cfg(target="native")
 async test "render reads every recording once, skipping generators even for an unused project sample" {
-  let name = @sound.SampleName::parse("breath").unwrap()
   let root = @moondsp.RootPitch(69.0)
-  let catalog = @sound.Catalog::standard().add(name~, root~).unwrap()
+  let catalog = @sound.Catalog::standard().add_sample("breath", root~)
   let bank = factory_sources()
   let reads = []
   try
@@ -243,11 +242,11 @@ async test "a full block keeps ties, checks order across drains and never emits 
   let n = buffer.frames.length()
   let rows = []
   for _ in 0..<n {
-    buffer.record(10, Hit(Bd))
+    buffer.record(10, Hit(Kick))
   }
   buffer.drain(n, line => rows.push(line))
   assert_eq(rows.length(), n)
-  buffer.record(9, Hit(Bd))
+  buffer.record(9, Hit(Kick))
   try buffer.drain(n + 1, line => rows.push(line)) catch {
     InvalidOnset(index) => assert_eq(index, n)
     error => raise error
@@ -256,7 +255,7 @@ async test "a full block keeps ties, checks order across drains and never emits 
   }
   let overflow = OnsetBlock()
   for _ in 0..<(n + 1) {
-    overflow.record(11, Hit(Bd))
+    overflow.record(11, Hit(Kick))
   }
   try overflow.drain(n + 1, line => rows.push(line)) catch {
     TooManyOnsets(limit) => assert_eq(limit, n)

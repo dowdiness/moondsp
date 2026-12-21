@@ -1,10 +1,6 @@
 ///|
 fn rain_catalog(root~ : Double = 53.0) -> @sound.Catalog raise {
-  let name = @sound.SampleName::parse("rain_1").unwrap()
-  match @sound.Catalog::standard().add(name~, root=@pitch.RootPitch(root)) {
-    Ok(catalog) => catalog
-    Err(message) => fail(message)
-  }
+  @sound.Catalog::standard().add_sample("rain_1", root=@pitch.RootPitch(root))
 }
 
 ///|
@@ -147,10 +143,7 @@ test "song origins survive catalog extension but a different tuning cannot repla
     draft.extend_catalog(@sound.Catalog::standard()) is Err(InvalidEdit(_)),
   )
   assert_eq(draft.state().version(), state.version())
-  assert_eq(
-    draft.catalog().resolve("rain_1").unwrap().root_pitch().midi(),
-    53.0,
-  )
+  assert_eq(draft.catalog().sample("rain_1").unwrap().root_pitch().midi(), 53.0)
 }
 
 ///|
@@ -200,16 +193,17 @@ test "waveform requirements agree with attacks over two complete cycles" {
 
 ///|
 test "parsed Mini pattern rejects foreign catalog sample with same name and slot but different root pitch" {
-  let name = @sound.SampleName::parse("reviewclip").unwrap()
-  let foreign_catalog = @sound.Catalog::standard()
-    .add(name~, root=@pitch.RootPitch(12.0))
-    .unwrap()
-  let playback_catalog = @sound.Catalog::standard()
-    .add(name~, root=@pitch.RootPitch(60.0))
-    .unwrap()
+  let foreign_catalog = @sound.Catalog::standard().add_sample(
+    "reviewclip",
+    root=@pitch.RootPitch(12.0),
+  )
+  let playback_catalog = @sound.Catalog::standard().add_sample(
+    "reviewclip",
+    root=@pitch.RootPitch(60.0),
+  )
   let window = @pattern.QueryWindow::from_span(@time.Rational::from_int(1)).unwrap()
   let request : @compiled.Request = { window, hz: 48000, keys: [], }
-  let foreign_sample = foreign_catalog.resolve("reviewclip").unwrap()
+  let foreign_sample = foreign_catalog.sample("reviewclip").unwrap()
   let score_pat = @score.sample(foreign_sample)
   let from_score = Ok(
     @mini.PreparedScore::from_pattern(score_pat, catalog=playback_catalog).compile(

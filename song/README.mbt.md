@@ -16,7 +16,7 @@ own place on the timeline.
 test "an opening phrase, an answer, then the opening again" {
   let theme = @score.sequence([@score.note(60.0), @score.note(67.0)])
   let verse = @song.section("verse", theme, cycles=2)
-  let answer = @song.section("answer", theme.rev())
+  let answer = @song.section("answer", theme.reverse())
   let song = @song.arrange([verse, answer, verse], bpm=90)
   assert_eq(song.bpm(), Some(90.0))
   assert_eq(song.duration(), @time.Rational::from_int(5))
@@ -71,7 +71,7 @@ between pattern queries and the scheduler:
 | Category | Types | Key operations |
 |---|---|---|
 | **Arrange phrases** | `Section[C]`, `Song[C]` | `section(name, music, cycles?)`, `arrange(sections)` |
-| **Sections** | `Section[C]`, `SectionLayer[C]` | `Section(id~, length_cycles~, rate?, layers~)`, `SectionLayer(id~, content~)`, `layers`, `rate` |
+| **Sections** | `Section[C]`, `SectionLayer[C]` | `Section(id~, duration~, rate?, layers~)`, `SectionLayer(id~, content~)`, `layers`, `rate` |
 | **Songs** | `Song[C]`, `SongPart[C]`, `SectionOccurrence[C]` | `Song(parts~)`, `SongPart(id~, section~)`, `SongPart::at(id~, start~, section~)`, `occurrences`, `solo`, `duration`, `gap_spans` |
 | **Repeating a song** | `RepeatingSong[C]` | `song.repeat()` |
 | **Playback entries** | `SongEntry[O]`, `SongEventOrigin` | `Song::entries`, `Song::entries_from`, `SongEntry::content`, `placement`, `origin` |

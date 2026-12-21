@@ -13,13 +13,15 @@ pub(all) suberror CompileError {
 }
 
 ///|
-pub fn CompileError::message(self : CompileError) -> String {
+pub impl Show for CompileError with fn output(self, logger) {
   match self {
-    Input(IdentityExhausted) => "no more source identities are available"
-    Input(InvalidEdit(message)) => message
-    Input(WrongBase) => "the edit belongs to another version of the source"
-    Source(problem) => problem.to_string()
-    Refused(error) => error.message()
+    Input(IdentityExhausted) =>
+      logger.write_string("no more source identities are available")
+    Input(InvalidEdit(message)) => logger.write_string(message)
+    Input(WrongBase) =>
+      logger.write_string("the edit belongs to another version of the source")
+    Source(problem) => Show::output(problem, logger)
+    Refused(error) => Show::output(error, logger)
   }
 }
 

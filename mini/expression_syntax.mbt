@@ -46,8 +46,8 @@ fn signal_shape_description(shape : @score.SignalShape) -> String {
     Sine => "0–1 sine, one period per cycle"
     Cosine => "sine starting at 1"
     Saw => "rise 0→1 each cycle"
-    Isaw => "fall 1→0 each cycle"
-    Tri => "0→1→0 each cycle"
+    InverseSaw => "fall 1→0 each cycle"
+    Triangle => "0→1→0 each cycle"
     Square => "0, then 1 for the second half"
   }
 }
@@ -59,8 +59,8 @@ fn signal_shape_code(shape : @score.SignalShape) -> Int32 {
     Sine => @build.SINE
     Cosine => @build.COSINE
     Saw => @build.SAW
-    Isaw => @build.ISAW
-    Tri => @build.TRI
+    InverseSaw => @build.ISAW
+    Triangle => @build.TRI
     Square => @build.SQUARE
   }
 }

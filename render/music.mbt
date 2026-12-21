@@ -17,28 +17,31 @@ pub(all) suberror RenderError {
 }
 
 ///|
-pub fn RenderError::message(self : RenderError) -> String {
-  match self {
-    InvalidLength(length) => length.problem()
-    InvalidEnding(ending) => ending.problem()
-    TooLong => "a recording cannot exceed \{MAX_FRAMES} stereo frames"
-    InvalidSampleRate(rate) => "unsupported sample rate: \{rate} Hz"
-    InvalidBlockSize(size) => "unsupported block size: \{size} frames"
-    InvalidTempo(bpm) => "unsupported tempo: \{bpm} BPM"
-    InvalidSource(problem) => problem.to_string()
-    InvalidMusic(problem) => problem.message()
-    Setup(problem) => problem.message()
-    Store(_) => "the sound bank exceeds the sample store's capacity"
-    Sample(problem) => problem.message()
-    TransportExhausted => "the render exceeds the transport's range"
-    RejectedNotes(1) => "the sound bank rejected one note"
-    RejectedNotes(count) => "the sound bank rejected \{count} notes"
-  }
-}
-
-///|
 pub impl Show for RenderError with fn output(self, logger) {
-  logger.write_string(self.message())
+  match self {
+    InvalidLength(length) => logger.write_string(length.problem())
+    InvalidEnding(ending) => logger.write_string(ending.problem())
+    TooLong =>
+      logger.write_string(
+        "a recording cannot exceed \{MAX_FRAMES} stereo frames",
+      )
+    InvalidSampleRate(rate) =>
+      logger.write_string("unsupported sample rate: \{rate} Hz")
+    InvalidBlockSize(size) =>
+      logger.write_string("unsupported block size: \{size} frames")
+    InvalidTempo(bpm) => logger.write_string("unsupported tempo: \{bpm} BPM")
+    InvalidSource(problem) => Show::output(problem, logger)
+    InvalidMusic(problem) => Show::output(problem, logger)
+    Setup(problem) => Show::output(problem, logger)
+    Store(_) =>
+      logger.write_string("the sound bank exceeds the sample store's capacity")
+    Sample(problem) => Show::output(problem, logger)
+    TransportExhausted =>
+      logger.write_string("the render exceeds the transport's range")
+    RejectedNotes(1) => logger.write_string("the sound bank rejected one note")
+    RejectedNotes(count) =>
+      logger.write_string("the sound bank rejected \{count} notes")
+  }
 }
 
 ///|

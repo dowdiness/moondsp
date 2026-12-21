@@ -32,7 +32,7 @@ test "PitchSet membership, union, intersection, and transposition" {
 ///|
 test "Chord::pitch_set and Voicing::pitch_set agree across voicings and transposition" {
   let c_maj7 = @harmony.Chord(@harmony.PitchClass(0), Major7)
-  let voicing = c_maj7.root_position(4)
+  let voicing = c_maj7.root_position(octave=4)
   @debug.assert_eq(c_maj7.pitch_set(), voicing.pitch_set())
   @debug.assert_eq(
     c_maj7.pitch_set(),
@@ -46,7 +46,10 @@ test "Chord::pitch_set and Voicing::pitch_set agree across voicings and transpos
 
   // Transposing a chord rotates its cached PitchSet consistently.
   let d_maj7 = c_maj7.transpose(@pitch.Interval(2))
-  @debug.assert_eq(d_maj7.pitch_set(), d_maj7.root_position(4).pitch_set())
+  @debug.assert_eq(
+    d_maj7.pitch_set(),
+    d_maj7.root_position(octave=4).pitch_set(),
+  )
 
   // Slash chord includes non-chord-tone bass in its pitch set.
   let g_over_c = @harmony.Chord(
@@ -54,6 +57,9 @@ test "Chord::pitch_set and Voicing::pitch_set agree across voicings and transpos
     Major,
     bass=@harmony.PitchClass(0),
   )
-  @debug.assert_eq(g_over_c.pitch_set(), g_over_c.root_position(4).pitch_set())
+  @debug.assert_eq(
+    g_over_c.pitch_set(),
+    g_over_c.root_position(octave=4).pitch_set(),
+  )
   assert_true(g_over_c.pitch_set().contains(@harmony.PitchClass(0)))
 }

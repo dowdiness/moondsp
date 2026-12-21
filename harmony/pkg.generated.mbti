@@ -77,7 +77,7 @@ pub fn Chord::Chord(PitchClass, ChordQuality, modifiers? : ArrayView[ChordModifi
 pub fn Chord::intervals(Self) -> Array[@pitch.Interval]
 pub fn Chord::modifiers(Self) -> Array[ChordModifier]
 pub fn Chord::pitch_set(Self) -> PitchSet
-pub fn Chord::root_position(Self, Int32) -> Voicing raise InvalidVoicing
+pub fn Chord::root_position(Self, octave~ : Int32) -> Voicing raise InvalidVoicing
 pub fn Chord::transpose(Self, @pitch.Interval) -> Self
 pub fn Chord::voice(Self, @pitch.MidiNote) -> Voicing raise InvalidVoicing
 pub fn Chord::voicings(Self, PitchRange, bass? : PitchClass, omit? : PitchClass, spacing? : Spacing) -> Array[Voicing] raise VoicingRequestError

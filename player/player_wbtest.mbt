@@ -12,12 +12,7 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
     name : String,
     midi : Double,
   ) -> @sound.Catalog {
-    base
-    .add(
-      name=@sound.SampleName::parse(name).unwrap(),
-      root=try! @moondsp.RootPitch(midi),
-    )
-    .unwrap()
+    try! base.add_sample(name[:], root=try! @moondsp.RootPitch(midi))
   }
   let base = owner.catalog()
   let catalog = append(base, "air", 69)
@@ -37,7 +32,7 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
     buffer.stage(i, Array::makei(name.length(), j => name[j].to_int()), 69)
   }
   assert_true(stage(0, "air") is Accepted)
-  assert_true(owner.catalog().resolve("air") is None)
+  assert_true(owner.catalog().sample("air") is None)
   try owner.compile("s(\"air\")") catch {
     CompileError::Source(_) => ()
     error => raise error
@@ -54,9 +49,9 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
   assert_true(stage(0, "air") is Accepted)
   assert_true(stage(1, "wind") is Accepted)
   assert_true(buffer.commit(2) is Accepted)
-  assert_true(owner.catalog().resolve("wind") is Some(_))
-  assert_true(first.resolve("wind") is None)
-  let air = first.resolve("air").unwrap()
+  assert_true(owner.catalog().sample("wind") is Some(_))
+  assert_true(first.sample("wind") is None)
+  let air = first.sample("air").unwrap()
   try cue.start() catch {
     Sample(Missing(sample)) => assert_eq(sample, air)
     e => raise e
@@ -85,31 +80,25 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
 ///|
 fn test_drum(drum : @sound.Drum) -> VoicePatch raise VoicePatchError {
   let freq = match drum {
-    Bd => 60.0
-    Sd => 180.0
-    Hh => 8000.0
-    Cp => 1200.0
-    Oh => 6000.0
+    Kick => 60.0
+    Snare => 180.0
+    ClosedHat => 8000.0
+    Clap => 1200.0
+    OpenHat => 6000.0
   }
   VoicePatch::build(voices=8, b => {
-    shape_voice_chain(
+    shape_voice(
       b,
       b.sine(b.constant(freq)),
-      attack=0.0005,
-      decay=0.06,
-      release=0.04,
+      envelope=Envelope(attack=0.0005, decay=0.06, release=0.04),
     )
   })
 }
 
 ///|
 let default_test_sampler : SamplerVoice = {
-  attack: 0.0,
-  decay: 0.0,
-  sustain: 1.0,
-  release: 0.01,
-  lowpass_cutoff_hz: 8000.0,
-  lowpass_q: 0.707,
+  envelope: Envelope(attack=0.0, decay=0.0, sustain=1.0, release=0.01),
+  lowpass: Filter(cutoff_hz=8000.0),
   level: 1.0,
   voices: 4,
 }
@@ -118,12 +107,8 @@ let default_test_sampler : SamplerVoice = {
 fn test_voice(_ : @sound.Instrument) -> NoteVoice {
   {
     waveform: Sine,
-    attack: 0.01,
-    decay: 0.1,
-    sustain: 0.7,
-    release: 0.3,
-    lowpass_cutoff_hz: 8000.0,
-    lowpass_q: 0.707,
+    envelope: Envelope(attack=0.01, decay=0.1, sustain=0.7, release=0.3),
+    lowpass: Filter(cutoff_hz=8000.0),
     level: 1.0,
     voices: 12,
   }
@@ -385,12 +370,8 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
   )
   let sampler = (
     {
-      attack: 0.0,
-      decay: 0.0,
-      sustain: 1.0,
-      release: 0.01,
-      lowpass_cutoff_hz: 8000.0,
-      lowpass_q: 0.707,
+      envelope: Envelope(attack=0.0, decay=0.0, sustain=1.0, release=0.01),
+      lowpass: Filter(cutoff_hz=8000.0),
       level: 1.0,
       voices: 4,
     } : SamplerVoice).to_patch()
@@ -450,7 +431,7 @@ test "a frozen input can start without an editor or retained draft" {
   let input = @mini.PlaybackInput::text("bpm(120);note(\"60 67\")")
   let cue = player.compile(input)
   cue.start()
-  assert_eq(player.mode(), Some(Pattern))
+  assert_eq(player.score_kind(), Some(Pattern))
   render_blocks(player, 1)
   assert_true(output_energy() > 0.01)
 }
@@ -534,10 +515,11 @@ test "a custom note template plays through the player with Note on its oscillato
 
 ///|
 test "a NoteVoice template renders the layout and bindings note instruments always had" {
+  let base_voice = test_voice(@sound.Instrument::all()[0])
   let voice : NoteVoice = {
-    ..test_voice(@sound.Instrument::all()[0]),
+    ..base_voice,
     waveform: Saw,
-    lowpass_q: 2.0,
+    lowpass: { ..base_voice.lowpass, q: 2.0, },
   }
   let spelled = () => {
     try! VoicePatch::build(voices=12, b => {
@@ -657,12 +639,16 @@ test "Sounds parses voice parameters and rejects invalid fields or non-positive 
     p == param &&
     v == value
   }
-  guard sounds_error(only_bass(v => { ..v, sustain: 2.0, }))
+  guard sounds_error(
+      only_bass(v => { ..v, envelope: { ..v.envelope, sustain: 2.0, }, }),
+    )
     is Some(InvalidInstrumentVoice(instrument, error)) else {
     fail("a sustain above 1 parses")
   }
   assert_true(instrument == bass && refused(error, Sustain, 2.0))
-  guard sounds_error(only_bass(v => { ..v, lowpass_q: 0.0, }))
+  guard sounds_error(
+      only_bass(v => { ..v, lowpass: { ..v.lowpass, q: 0.0, }, }),
+    )
     is Some(InvalidInstrumentVoice(instrument, error)) else {
     fail("a low-pass Q of 0 parses")
   }
@@ -672,7 +658,10 @@ test "Sounds parses voice parameters and rejects invalid fields or non-positive 
     fail("zero voices parses")
   }
   assert_eq(instrument, bass)
-  let sampler : SamplerVoice = { ..default_test_sampler, sustain: 2.0, }
+  let sampler : SamplerVoice = {
+    ..default_test_sampler,
+    envelope: { ..default_test_sampler.envelope, sustain: 2.0, },
+  }
   guard sounds_error(i => test_voice(i).to_patch(), sampler~)
     is Some(InvalidSamplerVoice(error)) else {
     fail("a sampler sustain above 1 parses")
@@ -680,8 +669,7 @@ test "Sounds parses voice parameters and rejects invalid fields or non-positive 
   assert_true(refused(error, Sustain, 2.0))
   guard sounds_error(i => test_voice(i).to_patch(), sampler={
       ..sampler,
-      sustain: 1.0,
-      attack: -1.0,
+      envelope: { ..sampler.envelope, sustain: 1.0, attack: -1.0, },
     })
     is Some(InvalidSamplerVoice(error)) else {
     fail("a negative sampler attack parses")
@@ -701,7 +689,10 @@ fn sustained_note_rms(
     drum=test_drum,
     instrument=i => {
       let voice = test_voice(i)
-      let shaped = { ..voice, decay: envelope.0, sustain: envelope.1, }
+      let shaped = {
+        ..voice,
+        envelope: { ..voice.envelope, decay: envelope.0, sustain: envelope.1, },
+      }
       shaped.to_patch()
     },
     sampler=() => default_test_sampler.to_patch(),

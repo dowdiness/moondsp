@@ -14,7 +14,7 @@ fn rate_of(raw : Int32) -> Double {
 
 ///|
 test "prop: with no store, sample_store_init makes one at a valid rate, with what loading put in it" {
-  let ping = @sound.Catalog::standard().resolve("ping").unwrap().number()
+  let ping = @sound.Catalog::standard().sample("ping").unwrap().number()
   @qc.quick_check_fn(
     (input : (Int32, Bool)) => {
       let (raw, load_fails) = input
@@ -91,7 +91,7 @@ test "prop: once there is a store, sample_store_init is refused, says so, and ke
 ///|
 test "the sampler is silent until its sample commits" {
   fresh_store_for_test()
-  let ping = @sound.Catalog::standard().resolve("ping").unwrap().number()
+  let ping = @sound.Catalog::standard().sample("ping").unwrap().number()
   assert_true(!sample_loaded(ping))
   assert_eq(sample_score_energy("s(\"ping\").slow(40)"), 0.0)
   // A noise burst.
@@ -127,7 +127,7 @@ test "sample loads report the limit they exceed" {
 ///|
 test "stereo reservation and atomic transfer count frames but append scalars" {
   fresh_store_for_test(capacity=4)
-  let slot = @sound.Catalog::standard().resolve("piano_c2").unwrap().number()
+  let slot = @sound.Catalog::standard().sample("piano_c2").unwrap().number()
   assert_eq(sample_reserve(slot, 2, 0), 2)
   assert_eq(sample_reserve(slot, 3, 2), 3)
   assert_eq(sample_reserve(slot, 2, 2), 0)
@@ -159,7 +159,7 @@ test "refused appends report the reason and cancel the load" {
   playback_host.state = NoStore
   assert_eq(sample_load_append(0.5), 4)
   fresh_store_for_test()
-  let ping = @sound.Catalog::standard().resolve("ping").unwrap().number()
+  let ping = @sound.Catalog::standard().sample("ping").unwrap().number()
   assert_eq(sample_load_append(0.5), 1)
   assert_eq(sample_load_begin(ping, 1, 1), 0)
   assert_eq(sample_load_append(0.5), 0)
@@ -205,13 +205,11 @@ test "scores play bank samples through s and .s, shaped by lpf and gain" {
   fresh_store_for_test()
   // Nothing has loaded `burst` yet: its notes start and play silence.
   assert_true(
-    !sample_loaded(
-      @sound.Catalog::standard().resolve("burst").unwrap().number(),
-    ),
+    !sample_loaded(@sound.Catalog::standard().sample("burst").unwrap().number()),
   )
   assert_eq(sample_score_energy("s(\"burst\").slow(40)"), 0.0)
   load_sine_for_test(
-    @sound.Catalog::standard().resolve("ping").unwrap().number(),
+    @sound.Catalog::standard().sample("ping").unwrap().number(),
   )
   let one_shot = sample_score_energy("s(\"ping\").slow(40)")
   let pitched = sample_score_energy("note(\"69\").slow(40).s(\"ping\")")
@@ -233,7 +231,7 @@ test "scores play bank samples through s and .s, shaped by lpf and gain" {
 test "begin, end and speed slice and pace a sample from the score" {
   fresh_store_for_test()
   load_sine_for_test(
-    @sound.Catalog::standard().resolve("ping").unwrap().number(),
+    @sound.Catalog::standard().sample("ping").unwrap().number(),
   )
   // The window is 48 blocks, 6,144 samples, of the one-second sine.
   let whole = sample_score_energy("s(\"ping\").slow(40)")
@@ -350,7 +348,7 @@ test "loading scans the sampler pool for the waveform a sounding voice plays" {
   // A store with room for two one-second waveforms, so a third load needs a
   // replaced waveform's memory.
   fresh_store_for_test(capacity=96000)
-  let ping = @sound.Catalog::standard().resolve("ping").unwrap().number()
+  let ping = @sound.Catalog::standard().sample("ping").unwrap().number()
   let load = () => {
     let result = sample_load_begin(ping, 48000, 1)
     if result == 0 {
@@ -378,7 +376,7 @@ test "loading scans the sampler pool for the waveform a sounding voice plays" {
 test "loopAt scales sample playback to cycle duration and slice retriggers slices" {
   fresh_store_for_test()
   load_sine_for_test(
-    @sound.Catalog::standard().resolve("ping").unwrap().number(),
+    @sound.Catalog::standard().sample("ping").unwrap().number(),
   )
   // Default tempo is 120 BPM (1 cycle = 2.0 s = 96,000 samples).
   // `ping` is a 1.0 s (48,000-sample) sine.

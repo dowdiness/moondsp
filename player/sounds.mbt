@@ -1,30 +1,73 @@
 ///|
-/// Shared filter + envelope channel strip for mono voices (`NoteVoice`
-/// and drum patches): binds the envelope (`Gate`, `Attack`,
-/// `Decay`, `Sustain`, `Release`) and filters (`LowpassCutoff`,
-/// `LowpassResonance`, `HighpassCutoff`, `HighpassResonance`).
-pub fn shape_voice_chain(
-  patch : @moondsp.PatchBuilder[@moondsp.Control],
-  source : @moondsp.Signal[@moondsp.Control],
+/// ADSR envelope defaults for a voice channel strip.
+#derive(Eq, Debug)
+pub(all) struct Envelope {
+  attack : Double
+  decay : Double
+  sustain : Double
+  release : Double
+}
+
+///|
+/// Build an ADSR envelope with an optional `sustain` level (defaults to `0.0`).
+pub fn Envelope::Envelope(
   attack~ : Double,
   decay~ : Double,
   sustain~ : Double = 0.0,
   release~ : Double,
-  lowpass_cutoff_hz~ : Double = 18000.0,
-  lowpass_q~ : Double = 0.707,
-  highpass_cutoff_hz~ : Double = 20.0,
-  highpass_q~ : Double = 0.707,
+) -> Envelope {
+  { attack, decay, sustain, release, }
+}
+
+///|
+/// Cutoff and resonance defaults for a voice filter stage.
+#derive(Eq, Debug)
+pub(all) struct Filter {
+  cutoff_hz : Double
+  q : Double
+}
+
+///|
+/// Build a filter setting with cutoff frequency in Hz and optional resonance
+/// `q` (defaults to Butterworth `0.707`).
+pub fn Filter::Filter(cutoff_hz~ : Double, q~ : Double = 0.707) -> Filter {
+  { cutoff_hz, q, }
+}
+
+///|
+/// Wide-open lowpass default (`18000.0` Hz, `q = 0.707`).
+pub fn Filter::open_lowpass() -> Filter {
+  { cutoff_hz: 18000.0, q: 0.707, }
+}
+
+///|
+/// Wide-open highpass default (`20.0` Hz, `q = 0.707`).
+pub fn Filter::open_highpass() -> Filter {
+  { cutoff_hz: 20.0, q: 0.707, }
+}
+
+///|
+/// Shared filter + envelope channel strip for mono voices (`NoteVoice`
+/// and drum patches): binds the envelope (`Gate`, `Attack`,
+/// `Decay`, `Sustain`, `Release`) and filters (`LowpassCutoff`,
+/// `LowpassResonance`, `HighpassCutoff`, `HighpassResonance`).
+pub fn shape_voice(
+  patch : @moondsp.PatchBuilder[@moondsp.Control],
+  source : @moondsp.Signal[@moondsp.Control],
+  envelope~ : Envelope,
+  lowpass~ : Filter = Filter::open_lowpass(),
+  highpass~ : Filter = Filter::open_highpass(),
   level~ : Double = 1.0,
 ) -> @moondsp.Signal[@moondsp.Control] {
-  let env = voice_envelope(patch, attack, decay, sustain, release)
+  let env = voice_envelope(patch, envelope)
   source
   .lowpass(
-    cutoff_hz=patch.bind(LowpassCutoff, default=lowpass_cutoff_hz),
-    q=patch.bind(LowpassResonance, default=lowpass_q),
+    cutoff_hz=patch.bind(LowpassCutoff, default=lowpass.cutoff_hz),
+    q=patch.bind(LowpassResonance, default=lowpass.q),
   )
   .highpass(
-    cutoff_hz=patch.bind(HighpassCutoff, default=highpass_cutoff_hz),
-    q=patch.bind(HighpassResonance, default=highpass_q),
+    cutoff_hz=patch.bind(HighpassCutoff, default=highpass.cutoff_hz),
+    q=patch.bind(HighpassResonance, default=highpass.q),
   )
   .shaped_by(env, level~)
 }
@@ -32,17 +75,14 @@ pub fn shape_voice_chain(
 ///|
 fn voice_envelope(
   patch : @moondsp.PatchBuilder[@moondsp.Control],
-  attack : Double,
-  decay : Double,
-  sustain : Double,
-  release : Double,
+  envelope : Envelope,
 ) -> @moondsp.Signal[@moondsp.Control] {
   patch.adsr(
     gate=patch.gate(Gate),
-    attack=patch.bind(Attack, default=attack),
-    decay=patch.bind(Decay, default=decay),
-    sustain=patch.bind(Sustain, default=sustain),
-    release=patch.bind(Release, default=release),
+    attack=patch.bind(Attack, default=envelope.attack),
+    decay=patch.bind(Decay, default=envelope.decay),
+    sustain=patch.bind(Sustain, default=envelope.sustain),
+    release=patch.bind(Release, default=envelope.release),
   )
 }
 
@@ -62,13 +102,17 @@ pub suberror VoicePatchError {
 }
 
 ///|
-pub fn VoicePatchError::message(self : VoicePatchError) -> String {
+pub impl Show for VoicePatchError with fn output(self, logger) {
   match self {
-    NonPositiveVoices(voices) => "voice count must be at least 1, got \{voices}"
-    InvalidPatch(error) => "patch refused its voice parameters: \{error}"
-    InvalidControl(error) => error.message()
+    NonPositiveVoices(voices) =>
+      logger.write_string("voice count must be at least 1, got \{voices}")
+    InvalidPatch(error) =>
+      logger.write_string("patch refused its voice parameters: \{error}")
+    InvalidControl(error) => Show::output(error, logger)
     UnboundControl(name) =>
-      "declared instrument control '\{name}' is not bound to any DSP target"
+      logger.write_string(
+        "declared instrument control '\{name}' is not bound to any DSP target",
+      )
   }
 }
 
@@ -163,6 +207,24 @@ pub struct InstrumentBuilder {
 pub struct BodyBuilder {
   priv builder : @moondsp.PatchBuilder[@moondsp.Control]
   priv table : @sound.ControlTableBuilder
+}
+
+///|
+/// Read the note pitch in Hz (`Control::Note` converted via `MidiToHz`,
+/// defaulting to A4 = `440.0` Hz).
+pub fn InstrumentBuilder::pitch(
+  self : InstrumentBuilder,
+  default~ : Double = 440.0,
+) -> @moondsp.Signal[@moondsp.Control] {
+  self.builder.param(Note, default~, unit=MidiToHz)
+}
+
+///|
+/// Read the voice gate trigger (`Control::Gate`).
+pub fn InstrumentBuilder::gate(
+  self : InstrumentBuilder,
+) -> @moondsp.GateSignal[@moondsp.Control] {
+  self.builder.gate(Gate)
 }
 
 ///|
@@ -317,12 +379,8 @@ pub fn VoicePatch::voices(self : VoicePatch) -> Int32 {
 /// channel strip. `to_patch` parses it into a `VoicePatch`.
 pub(all) struct NoteVoice {
   waveform : @moondsp.Waveform
-  attack : Double
-  decay : Double
-  sustain : Double
-  release : Double
-  lowpass_cutoff_hz : Double
-  lowpass_q : Double
+  envelope : Envelope
+  lowpass : Filter
   level : Double
   /// How many notes the instrument sounds at once (must be >= 1).
   voices : Int32
@@ -337,15 +395,11 @@ pub fn NoteVoice::to_patch(
   VoicePatch::build(voices=self.voices, b => {
     let freq = b.param(Note, default=440.0, unit=MidiToHz)
     let osc = b.oscillator(freq, waveform=self.waveform)
-    shape_voice_chain(
+    shape_voice(
       b,
       osc,
-      attack=self.attack,
-      decay=self.decay,
-      sustain=self.sustain,
-      release=self.release,
-      lowpass_cutoff_hz=self.lowpass_cutoff_hz,
-      lowpass_q=self.lowpass_q,
+      envelope=self.envelope,
+      lowpass=self.lowpass,
       level=self.level,
     )
   })
@@ -355,12 +409,8 @@ pub fn NoteVoice::to_patch(
 /// The player's standard sampler: a sample player through the shared channel
 /// strip. `to_patch` parses it into a `VoicePatch`.
 pub(all) struct SamplerVoice {
-  attack : Double
-  decay : Double
-  sustain : Double
-  release : Double
-  lowpass_cutoff_hz : Double
-  lowpass_q : Double
+  envelope : Envelope
+  lowpass : Filter
   level : Double
   /// How many samples the sampler sounds at once (must be >= 1).
   voices : Int32
@@ -381,21 +431,16 @@ pub fn SamplerVoice::to_patch(
       end=b.bind(End),
       loop_samples=b.bind(LoopCycles),
     )
-    let env = voice_envelope(
-      b,
-      self.attack,
-      self.decay,
-      self.sustain,
-      self.release,
-    )
+    let env = voice_envelope(b, self.envelope)
+    let highpass = Filter::open_highpass()
     sample
     .lowpass(
-      cutoff_hz=b.bind(LowpassCutoff, default=self.lowpass_cutoff_hz),
-      q=b.bind(LowpassResonance, default=self.lowpass_q),
+      cutoff_hz=b.bind(LowpassCutoff, default=self.lowpass.cutoff_hz),
+      q=b.bind(LowpassResonance, default=self.lowpass.q),
     )
     .highpass(
-      cutoff_hz=b.bind(HighpassCutoff, default=20.0),
-      q=b.bind(HighpassResonance, default=0.707),
+      cutoff_hz=b.bind(HighpassCutoff, default=highpass.cutoff_hz),
+      q=b.bind(HighpassResonance, default=highpass.q),
     )
     .shaped_by(env, level=self.level)
   }) catch {
@@ -416,34 +461,38 @@ pub suberror SoundsError {
   /// The sampler's voice patch failed to build.
   InvalidSamplerVoice(VoicePatchError)
   /// Registering a host instrument name failed validation.
-  InvalidInstrumentName(@sound.InstrumentNameError)
+  InvalidInstrumentName(@sound.SoundNameError)
   /// Replacing an instrument that does not belong to this sound bank.
   UnknownInstrument(@sound.Instrument)
 }
 
 ///|
-pub fn SoundsError::message(self : SoundsError) -> String {
+pub impl Show for SoundsError with fn output(self, logger) {
   match self {
     InvalidDrumVoice(drum, error) =>
-      "the \{drum.name()} drum voice is invalid: \{error.message()}"
+      logger.write_string("the \{drum.name()} drum voice is invalid: \{error}")
     InvalidInstrumentVoice(instrument, error) =>
-      "the \{instrument.name()} instrument voice is invalid: \{error.message()}"
+      logger.write_string(
+        "the \{instrument.name()} instrument voice is invalid: \{error}",
+      )
     InvalidSamplerVoice(error) =>
-      "the sampler voice is invalid: \{error.message()}"
-    InvalidInstrumentName(error) => error.message()
+      logger.write_string("the sampler voice is invalid: \{error}")
+    InvalidInstrumentName(error) => Show::output(error, logger)
     UnknownInstrument(instrument) =>
-      "instrument '\{instrument.name()}' is not registered in this sound bank"
+      logger.write_string(
+        "instrument '\{instrument.name()}' is not registered in this sound bank",
+      )
   }
 }
 
 ///|
 fn drum_index(drum : @sound.Drum) -> Int32 {
   match drum {
-    Bd => 0
-    Sd => 1
-    Cp => 2
-    Hh => 3
-    Oh => 4
+    Kick => 0
+    Snare => 1
+    Clap => 2
+    ClosedHat => 3
+    OpenHat => 4
   }
 }
 
@@ -528,7 +577,7 @@ pub fn Sounds::instruments(self : Sounds) -> ReadOnlyArray[@sound.Instrument] {
 
 ///|
 /// Look up an instrument registered in this sound bank by name.
-pub fn Sounds::resolve_instrument(
+pub fn Sounds::find_instrument(
   self : Sounds,
   name : StringView,
 ) -> @sound.Instrument? {
@@ -602,7 +651,7 @@ pub fn Sounds::catalog(
     @sound.InvalidIdentifier(name)
     | @sound.ReservedName(name)
     | @sound.DuplicateName(name) => raise ConflictingVoiceName(name)
-    err => raise ConflictingVoiceName(err.message())
+    err => raise ConflictingVoiceName("\{err}")
   }
 }
 
@@ -695,7 +744,7 @@ fn scheduler_with_sounds(
     tempo=default_tempo,
     ctx~,
     pools=[sampler] + drums + instruments,
-    duck_trigger=1 + drum_index(Bd),
+    duck_trigger=1 + drum_index(Kick),
   ) catch {
     error => raise Scheduler(error)
   }

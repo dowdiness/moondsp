@@ -109,7 +109,7 @@ check_manifest() {
 check_manifest \
   "moon.pkg" \
   '^(dowdiness/moondsp/(control|dsp|graph|identity|pitch|voice|engine))$' \
-  '^(dowdiness/moondsp/(mini|pattern|score|time))$'
+  '^(dowdiness/moondsp/(mini|pattern|render|score|time))$'
 check_manifest "trig/moon.pkg" '^$'
 check_manifest "pitch/moon.pkg" '^$'
 check_manifest "dsp/moon.pkg" '^(dowdiness/moondsp/(pitch|trig))$'

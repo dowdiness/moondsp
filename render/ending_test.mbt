@@ -53,7 +53,7 @@ test "a rounded onset belongs to its dispatch frame, including block carry" {
 
 ///|
 test "a zero length can record silence or the start of the music" {
-  let phrase = @score.hit(Bd)
+  let phrase = @score.hit(Kick)
   let ring = @render.audio(
     phrase,
     length=Frames(0),
@@ -74,7 +74,7 @@ test "a zero length can record silence or the start of the music" {
 
 ///|
 test "a zero extension is a cut for either ending" {
-  let phrase = @score.hit(Bd)
+  let phrase = @score.hit(Kick)
   let cut = @render.audio(phrase, length=Frames(125))
   for extra in ([Frames(0), Seconds(0), Cycles(0)] : Array[@render.Length]) {
     for ending in ([LetRing(extra), KeepPlaying(extra)] : Array[@render.Ending]) {

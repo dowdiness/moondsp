@@ -176,7 +176,7 @@ fn validate_pattern_expr(
       }
     }
     Sample(sample) | VoiceSample(sample) => {
-      guard catalog.at(sample.number()) == Some(sample) else {
+      guard catalog.sample_at(sample.number()) == Some(sample) else {
         raise Mistake(0, "unknown sample '\{sample.name()}'")
       }
     }

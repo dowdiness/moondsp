@@ -38,7 +38,7 @@ pub fn measure() -> Int32 {
     problem => {
       mark()
       wire.val = input.encode_wire()
-      println(problem.message())
+      println(problem)
       return -wire.val.length()
     }
   }

@@ -2,28 +2,28 @@
 /// A built-in drum, played with `s("name")` or constructed directly by hosts.
 #derive(Eq, Debug)
 pub(all) enum Drum {
-  Bd
-  Sd
-  Cp
-  Hh
-  Oh
+  Kick
+  Snare
+  Clap
+  ClosedHat
+  OpenHat
 }
 
 ///|
 /// Every drum, so a host can give each one a voice pool. Blackbox tests check
 /// this list against directly constructed variants with an exhaustive match.
 pub fn Drum::all() -> Array[Drum] {
-  [Bd, Sd, Cp, Hh, Oh]
+  [Kick, Snare, Clap, ClosedHat, OpenHat]
 }
 
 ///|
 pub fn Drum::name(self : Drum) -> String {
   match self {
-    Bd => "bd"
-    Sd => "sd"
-    Cp => "cp"
-    Hh => "hh"
-    Oh => "oh"
+    Kick => "bd"
+    Snare => "sd"
+    Clap => "cp"
+    ClosedHat => "hh"
+    OpenHat => "oh"
   }
 }
 
@@ -31,11 +31,11 @@ pub fn Drum::name(self : Drum) -> String {
 /// What the drum is, for people choosing one.
 pub fn Drum::description(self : Drum) -> String {
   match self {
-    Bd => "kick drum"
-    Sd => "snare drum"
-    Cp => "hand clap"
-    Hh => "closed hi-hat"
-    Oh => "open hi-hat"
+    Kick => "kick drum"
+    Snare => "snare drum"
+    Clap => "hand clap"
+    ClosedHat => "closed hi-hat"
+    OpenHat => "open hi-hat"
   }
 }
 

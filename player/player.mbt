@@ -194,18 +194,27 @@ pub suberror SetupError {
 }
 
 ///|
-pub fn SetupError::message(self : SetupError) -> String {
+pub impl Show for SetupError with fn output(self, logger) {
   match self {
-    Scheduler(error) => error.message()
+    Scheduler(error) => Show::output(error, logger)
     InvalidDrum(drum, error) =>
-      "the \{drum.name()} drum makes no voice pool: \{error}"
+      logger.write_string(
+        "the \{drum.name()} drum makes no voice pool: \{error}",
+      )
     InvalidInstrument(instrument, error) =>
-      "the \{instrument.name()} instrument makes no voice pool: \{error}"
-    InvalidSampler(error) => "the sampler makes no voice pool: \{error}"
+      logger.write_string(
+        "the \{instrument.name()} instrument makes no voice pool: \{error}",
+      )
+    InvalidSampler(error) =>
+      logger.write_string("the sampler makes no voice pool: \{error}")
     ConflictingVoiceName(name) =>
-      "host instrument '\{name}' collides with a sample in the catalog"
+      logger.write_string(
+        "host instrument '\{name}' collides with a sample in the catalog",
+      )
     IncompatibleCatalog =>
-      "the supplied catalog does not match this sound bank's instruments; derive it via sounds.catalog() or sounds.catalog_buffer()"
+      logger.write_string(
+        "the supplied catalog does not match this sound bank's instruments; derive it via sounds.catalog() or sounds.catalog_buffer()",
+      )
   }
 }
 
@@ -220,11 +229,13 @@ pub suberror AdmissionError {
 }
 
 ///|
-pub fn AdmissionError::message(self : AdmissionError) -> String {
+pub impl Show for AdmissionError with fn output(self, logger) {
   match self {
-    Unfit(error) => error.message()
+    Unfit(error) => Show::output(error, logger)
     IncompatibleCatalog =>
-      "score was compiled for a different sample catalog; compile it for this player"
+      logger.write_string(
+        "score was compiled for a different sample catalog; compile it for this player",
+      )
   }
 }
 
@@ -239,14 +250,18 @@ pub suberror ReplaceError {
 }
 
 ///|
-pub fn ReplaceError::message(self : ReplaceError) -> String {
+pub impl Show for ReplaceError with fn output(self, logger) {
   match self {
-    RestartRequired => "song layout changed; restart required"
-    PlaybackChanged => "playback changed while loading samples"
-    Sample(error) => error.message()
+    RestartRequired =>
+      logger.write_string("song layout changed; restart required")
+    PlaybackChanged =>
+      logger.write_string("playback changed while loading samples")
+    Sample(error) => Show::output(error, logger)
     EvaluationLimit =>
-      "live voices and new score exceed the control evaluation budget"
-    Faulted(reason) => reason.message()
+      logger.write_string(
+        "live voices and new score exceed the control evaluation budget",
+      )
+    Faulted(reason) => Show::output(reason, logger)
   }
 }
 
@@ -259,18 +274,18 @@ pub suberror PlayError {
 }
 
 ///|
-pub fn PlayError::message(self : PlayError) -> String {
+pub impl Show for PlayError with fn output(self, logger) {
   match self {
-    NoSong => "start a cue before resuming playback"
-    MissingSample(sample) => SampleError::Missing(sample).message()
-    Faulted(reason) => reason.message()
+    NoSong => logger.write_string("start a cue before resuming playback")
+    MissingSample(sample) => Show::output(SampleError::Missing(sample), logger)
+    Faulted(reason) => Show::output(reason, logger)
   }
 }
 
 ///|
-pub fn FaultReason::message(self : FaultReason) -> String {
+pub impl Show for FaultReason with fn output(self, logger) {
   match self {
-    TransportExhausted => "transport range exhausted"
+    TransportExhausted => logger.write_string("transport range exhausted")
   }
 }
 
@@ -318,11 +333,12 @@ pub suberror StartError {
 }
 
 ///|
-pub fn StartError::message(self : StartError) -> String {
+pub impl Show for StartError with fn output(self, logger) {
   match self {
-    StartFaulted(reason) => reason.message()
-    PlaybackChanged => "playback changed while loading samples"
-    Sample(error) => error.message()
+    StartFaulted(reason) => Show::output(reason, logger)
+    PlaybackChanged =>
+      logger.write_string("playback changed while loading samples")
+    Sample(error) => Show::output(error, logger)
   }
 }
 
@@ -476,6 +492,38 @@ pub fn Cue::replace(self : Cue) -> Unit raise ReplaceError {
 }
 
 ///|
+/// Zero-allocation transport transition for realtime hosts (avoids WasmGC
+/// `Result` boxing on the happy path when calling `play`/`pause`).
+#internal(realtime_transport)
+pub fn Player::transport(self : Player, playing~ : Bool) -> PlayError? {
+  match self.session {
+    Empty => Some(NoSong)
+    Fault(reason) => Some(Faulted(reason))
+    Selected(choice=Local(selection~), phase=Paused | Ready | Ended) if playing &&
+      self.missing_sample(selection) is Some(sample) =>
+      Some(MissingSample(sample))
+    Selected(phase=Playing | Paused, ..) as run => {
+      run.phase = if playing { Playing } else { Paused }
+      None
+    }
+    Selected(choice=Local(selection~), phase=Ready | Ended) as run => {
+      if playing {
+        self.begin(selection)
+        run.phase = Playing
+      }
+      None
+    }
+    Selected(choice=Shared(stream), phase=Ready | Ended) as run => {
+      if playing {
+        self.install(stream, restart=true)
+        run.phase = Playing
+      }
+      None
+    }
+  }
+}
+
+///|
 /// Resume Paused, or play Ready and Ended from the beginning.
 pub fn Player::play(self : Player) -> Unit raise PlayError {
   if self.transport(playing=true) is Some(error) {
@@ -488,32 +536,6 @@ pub fn Player::pause(self : Player) -> Unit raise PlayError {
   if self.transport(playing=false) is Some(error) {
     raise error
   }
-}
-
-///|
-pub fn Player::transport(self : Player, playing~ : Bool) -> PlayError? {
-  match self.session {
-    Empty => return Some(NoSong)
-    Fault(reason) => return Some(Faulted(reason))
-    Selected(..) as run if !playing =>
-      if run.phase is Playing {
-        run.phase = Paused
-      }
-    Selected(choice=Local(selection~), phase=Paused | Ready | Ended) if self.missing_sample(
-        selection,
-      )
-      is Some(sample) => return Some(MissingSample(sample))
-    Selected(phase=Playing | Paused, ..) as run => run.phase = Playing
-    Selected(choice=Local(selection~), phase=Ready | Ended) as run => {
-      self.begin(selection)
-      run.phase = Playing
-    }
-    Selected(choice=Shared(stream), phase=Ready | Ended) as run => {
-      self.install(stream, restart=true)
-      run.phase = Playing
-    }
-  }
-  None
 }
 
 ///|
@@ -649,7 +671,7 @@ pub fn Player::state(self : Player) -> PlayState {
 
 ///|
 /// Kind of the accepted score; `None` when there is none.
-pub fn Player::mode(self : Player) -> ScoreKind? {
+pub fn Player::score_kind(self : Player) -> ScoreKind? {
   if self.session is Selected(choice=Shared(stream), ..) {
     return if stream.song() { Some(Song) } else { Some(Pattern) }
   }
@@ -743,14 +765,20 @@ pub suberror ControlLookupError {
 }
 
 ///|
-pub fn ControlLookupError::message(self : ControlLookupError) -> String {
+pub impl Show for ControlLookupError with fn output(self, logger) {
   match self {
     UnknownInstrument(name) =>
-      "no instrument named '\{name}' is registered in this player"
+      logger.write_string(
+        "no instrument named '\{name}' is registered in this player",
+      )
     UnknownControl(instrument, name) =>
-      "instrument '\{instrument}' has no control named '\{name}'"
+      logger.write_string(
+        "instrument '\{instrument}' has no control named '\{name}'",
+      )
     NotLiveControl(instrument, name) =>
-      "control '\{name}' on instrument '\{instrument}' is not a live shared-body control"
+      logger.write_string(
+        "control '\{name}' on instrument '\{instrument}' is not a live shared-body control",
+      )
   }
 }
 
@@ -852,12 +880,13 @@ pub fn InstrumentControlBatch::is_overflowed(
 
 ///|
 /// Resolve a live shared-body control handle by instrument name and control
-/// name (e.g. `player.control("plate", "damping")`). Call off the audio
-/// thread and reuse the returned handle for zero-allocation live updates.
+/// name (e.g. `player.control(instrument="plate", name="damping")`). Call off
+/// the audio thread and reuse the returned handle for zero-allocation live
+/// updates.
 pub fn Player::control(
   self : Player,
-  instrument : StringView,
-  name : StringView,
+  instrument~ : StringView,
+  name~ : StringView,
 ) -> InstrumentControlHandle raise ControlLookupError {
   for slot, candidate in self.instruments {
     if candidate.name()[:] == instrument {

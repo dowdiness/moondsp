@@ -19,7 +19,7 @@ remember which chord it came from. One chord has many voicings.
 ///|
 test "one chord, two voicings" {
   let c_major = @harmony.Chord(@harmony.PitchClass(0), Major)
-  let close = c_major.root_position(3)
+  let close = c_major.root_position(octave=3)
   let open = @harmony.Voicing(
     [48, 55, 64, 72].map(pitch => @pitch.MidiNote(pitch)),
   )
@@ -48,7 +48,7 @@ struct ChordButtons {
 /// chord does not fit in the MIDI range at this octave.
 fn ChordButtons::press(self : ChordButtons, button : Int32) -> Array[Int32]? {
   guard self.key.seventh(button + 1) is Some(chord) else { return None }
-  try chord.root_position(self.octave) catch {
+  try chord.root_position(octave=self.octave) catch {
     @harmony.InvalidVoicing => None
   } noraise {
     voicing => Some(voicing.pitches().map(pitch => pitch.number()))
@@ -147,14 +147,16 @@ fn total_displacement(voicings : Array[@harmony.Voicing]) -> Int32 {
 ///|
 test "four strategies for C Am F G7" {
   let root = @harmony.PitchClass(0)
-  let c4 = @harmony.Chord(root, Major).root_position(4)
+  let c4 = @harmony.Chord(root, Major).root_position(octave=4)
   let rest = [
     @harmony.Chord(root.transpose(@pitch.Interval(9)), Minor),
     @harmony.Chord(root.transpose(@pitch.Interval(5)), Major),
     @harmony.Chord(root.transpose(@pitch.Interval(7)), Dominant7),
   ]
   // A: every chord in root position from the octave below C4.
-  let parallel = progression(c4, rest, (_, chord) => chord.root_position(3))
+  let parallel = progression(c4, rest, (_, chord) => {
+    chord.root_position(octave=3)
+  })
   // B: the nearest close voicing in a two-octave window.
   let nearest = progression(c4, rest, (from, chord) => {
     from

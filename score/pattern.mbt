@@ -13,15 +13,15 @@ pub(all) enum SignalShape {
   Sine
   Cosine
   Saw
-  Isaw
-  Tri
+  InverseSaw
+  Triangle
   Square
 }
 
 ///|
 #internal(score_compilation)
 pub fn SignalShape::all() -> Array[SignalShape] {
-  [Ramp, Sine, Cosine, Saw, Isaw, Tri, Square]
+  [Ramp, Sine, Cosine, Saw, InverseSaw, Triangle, Square]
 }
 
 ///|
@@ -32,8 +32,8 @@ pub fn SignalShape::name(self : SignalShape) -> String {
     Sine => "sine"
     Cosine => "cosine"
     Saw => "saw"
-    Isaw => "isaw"
-    Tri => "tri"
+    InverseSaw => "isaw"
+    Triangle => "tri"
     Square => "square"
   }
 }
@@ -310,7 +310,7 @@ trait SampleRef {
 ///|
 pub impl SampleRef for String with fn resolve_sample(self) {
   @sound.Catalog::standard()
-  .resolve(self)
+  .sample(self[:])
   .unwrap_or_else(() => raise UnknownSample(self))
 }
 
@@ -372,7 +372,7 @@ pub impl Add for Pattern with fn add(self, other) {
 
 ///|
 /// Reverse each cycle.
-pub fn Pattern::rev(self : Pattern) -> Pattern {
+pub fn Pattern::reverse(self : Pattern) -> Pattern {
   Pattern(PatternNode::direct(Rev(self.0.expr), Rev(self.0)))
 }
 

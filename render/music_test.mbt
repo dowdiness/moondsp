@@ -29,7 +29,7 @@ test "rendering a separate cut leaves the live performance sample-exact" {
 ///|
 test "each layer keeps its own evolving controls across sequence and reverse" {
   let up = @mini.parse("note(\"60\").gain(saw)")
-  let down = up.rev()
+  let down = up.reverse()
   let left = @score.sequence([up, down])
   let right = @score.sequence([down, up])
   let arc = @pattern.TimeSpan(
@@ -127,7 +127,7 @@ test "MoonBit and Mini use the same drum and instrument routing" {
 test "the same built-in samples sound in Mini and typed compositions" {
   let catalog = @sound.Catalog::standard()
   for name in ["ping", "burst", "piano_c4", "kalimba_g5"] {
-    let sample = catalog.resolve(name).unwrap()
+    let sample = catalog.sample(name[:]).unwrap()
     let direct = @render.audio("s(\"\{name}\")", length=Frames(4096L))
     let typed = @render.audio(@score.sample(sample), length=Frames(4096L))
     assert_true(energy(typed.samples(), 0, 4096) > 0.01)
@@ -158,7 +158,7 @@ test "Mini and MoonBit share the same mix, delay tempo and kick sidechain" {
   let lead = "note(\"C4 E4\").s(\"piano_c4\").delay(0.7).room(0.4).pan(saw)"
   let bass = "note(\"C2 G2\").s(\"bass\").duck(0.95)"
   let direct = @render.audio("bpm(151); s(\"bd sd\") + " + lead + " + " + bass)
-  let beat = @score.sequence([@score.hit(Bd), @score.hit(Sd)])
+  let beat = @score.sequence([@score.hit(Kick), @score.hit(Snare)])
   let music = beat + @mini.parse(lead) + @mini.parse(bass)
   let composed = @render.audio(music, bpm=151)
   assert_true(energy(composed.samples(), 40000, 60000) > 1.0)
@@ -167,14 +167,10 @@ test "Mini and MoonBit share the same mix, delay tempo and kick sidechain" {
 
 ///|
 test "a foreign catalog cannot alias a sample already in the same slot" {
-  let standard = @sound.Catalog::standard().at(0).unwrap()
+  let standard = @sound.Catalog::standard().sample_at(0).unwrap()
   let other = @sound.Catalog::empty()
-    .add(
-      name=@sound.SampleName::parse("outside").unwrap(),
-      root=@moondsp.RootPitch(69.0),
-    )
-    .unwrap()
-    .at(0)
+    .add_sample("outside", root=@moondsp.RootPitch(69.0))
+    .sample_at(0)
     .unwrap()
   let music = @score.sample(standard) + @score.sample(other)
   try @render.audio(music, length=Frames(128L)) catch {
@@ -187,7 +183,7 @@ test "a foreign catalog cannot alias a sample already in the same slot" {
 
 ///|
 test "a non-finite pitch cannot trigger a default note or sample" {
-  let sample = @sound.Catalog::standard().resolve("ping").unwrap()
+  let sample = @sound.Catalog::standard().sample("ping").unwrap()
   for pitch in [@double.not_a_number, @double.neg_infinity, @double.infinity] {
     for music in [@score.note(pitch), @score.sample(sample, pitch~)] {
       try @render.audio(music, length=Frames(128L)) catch {
@@ -310,7 +306,7 @@ test "one-shot render validates sizes and music before rendering" {
     @render.audio("note(\"60\")", sample_rate=36001, length=Frames(1L)).sample_rate(),
     36001,
   )
-  try @render.audio(@score.hit(Bd), bpm=0) catch {
+  try @render.audio(@score.hit(Kick), bpm=0) catch {
     @render.RenderError::InvalidTempo(_) => ()
     error => raise error
   } noraise {
@@ -340,7 +336,7 @@ test "songs carry the written tempo into a recording, even after edits" {
     let once = @render.audio(song)
     assert_eq(once.frames(), 192000)
     assert_true(once.samples() == @render.audio(text).samples())
-    let edited = song.map(music => music.rev())
+    let edited = song.map(music => music.reverse())
     assert_eq(edited.bpm(), Some(60.0))
     assert_eq(@render.audio(edited.repeat()).frames(), 192000)
     assert_eq(@render.audio(song, bpm=120).frames(), 96000)
@@ -355,7 +351,7 @@ test "typing the phrase or writing Mini produces the same sound" {
   let text = "note(\"C4\").gain(0.5).fast(2).room(0.3)"
   assert_true(audio.samples() == @render.audio(text).samples())
   let lead = @mini.parse("note(\"C4 E4\").gain(saw).pan(-1)")
-  let backing = @score.hit(Bd)
+  let backing = @score.hit(Kick)
   let band = (lead + backing).pan(0.4).gain(0.5).duck(0.7).delay(0.25).slow(2)
   let layer = "stack(note(\"C4 E4\").gain(saw).pan(-1),s(\"bd\"))"
   let mix = layer + ".pan(0.4).gain(0.5).duck(0.7).delay(0.25).slow(2)"
@@ -370,7 +366,7 @@ test "typing the phrase or writing Mini produces the same sound" {
 
 ///|
 test "exact fractional speeds and invalid adjustments" {
-  let hit = @score.hit(Sd)
+  let hit = @score.hit(Snare)
   let twice = hit.fast(2)
   let ratio = @time.Rational(3L, 2L)
   let equivalent = hit.fast(3).slow(ratio)
@@ -471,7 +467,7 @@ test "a host can load the needed samples once, outside audio processing" {
   cue.start()
   ignore(@render.capture(p, Frames(256)))
   assert_eq(requested, ["ping"])
-  let burst = @sound.Catalog::standard().resolve("burst").unwrap()
+  let burst = @sound.Catalog::standard().sample("burst").unwrap()
   assert_false(store.has(id=burst.number()))
   let missing = p.compile("s(\"piano_c4\")")
   try missing.replace() catch {
@@ -505,9 +501,9 @@ test "a loader that skips the requested waveform fails before playback" {
 
 ///|
 test "a preview stops before the next onset, even inside a block" {
-  let music = @score.sequence([@score.hit(Bd), @score.hit(Sd)]).fast(100)
+  let music = @score.sequence([@score.hit(Kick), @score.hit(Snare)]).fast(100)
   let preview = @render.audio(music, length=Frames(480))
-  let kick_only = @render.audio(@score.hit(Bd), length=Frames(480))
+  let kick_only = @render.audio(@score.hit(Kick), length=Frames(480))
   assert_eq(preview.samples(), kick_only.samples())
   let ringing = @render.audio(
     music,
@@ -515,7 +511,7 @@ test "a preview stops before the next onset, even inside a block" {
     ending=LetRing(Frames(128)),
   )
   assert_eq(ringing.samples()[:960], preview.samples())
-  let kick_rest = @score.sequence([@score.hit(Bd), @score.rest()]).fast(100)
+  let kick_rest = @score.sequence([@score.hit(Kick), @score.rest()]).fast(100)
   assert_eq(
     ringing.samples(),
     @render.audio(kick_rest, length=Frames(480), ending=LetRing(Frames(128))).samples(),

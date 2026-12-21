@@ -85,7 +85,7 @@ fn SoundName::sound(self : SoundName) -> @sound.Sound {
 fn SoundName::parse(name : String, catalog : @sound.Catalog) -> SoundName? {
   match @sound.Drum::parse(name) {
     Some(drum) => Some(Drum(drum))
-    None => catalog.resolve(name).map(sample => Sample(sample))
+    None => catalog.sample(name[:]).map(sample => Sample(sample))
   }
 }
 
@@ -704,10 +704,10 @@ fn NotationCursor::read_voice_name(
   guard !name.is_empty() else {
     raise self.mistake(start, "expected instrument name")
   }
-  match catalog.resolve_instrument(name[:]) {
+  match catalog.instrument(name[:]) {
     Some(instrument) => Instrument(instrument)
     None =>
-      match catalog.resolve(name) {
+      match catalog.sample(name[:]) {
         Some(sample) => Sample(sample)
         None =>
           raise self.mistake(

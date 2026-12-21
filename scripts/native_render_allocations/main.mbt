@@ -568,7 +568,7 @@ fn probe_euclid_random() -> Double {
     if mask.hit(step) {
       sum = sum + 1.0
     }
-    if mask.hit_rotated(step, i % 5 - 2) {
+    if mask.rotated(i % 5 - 2)[step] {
       sum = sum + 0.5
     }
     if rot_mask.hit(step) {

@@ -35,7 +35,7 @@ pub fn Refusal::message(self : Refusal) -> String {
   match self {
     Unready(problem) => problem.message()
     OffTempo(error) => error.message()
-    Uncued(error) => error.message()
+    Uncued(error) => "\{error}"
   }
 }
 

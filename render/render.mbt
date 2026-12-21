@@ -7,8 +7,8 @@ pub suberror CaptureError {
 }
 
 ///|
-pub fn CaptureError::message(self : CaptureError) -> String {
-  RenderError::from_capture(self).message()
+pub impl Show for CaptureError with fn output(self, logger) {
+  Show::output(RenderError::from_capture(self), logger)
 }
 
 ///|
@@ -133,17 +133,25 @@ pub suberror ReplayError {
 }
 
 ///|
-pub fn ReplayError::message(self : ReplayError) -> String {
+pub impl Show for ReplayError with fn output(self, logger) {
   match self {
-    InvalidFrames(frames) => "capture length must be positive, got \{frames}"
+    InvalidFrames(frames) =>
+      logger.write_string("capture length must be positive, got \{frames}")
     UnorderedEvent(index) =>
-      "control event at index \{index} must have a non-negative, non-decreasing frame offset"
+      logger.write_string(
+        "control event at index \{index} must have a non-negative, non-decreasing frame offset",
+      )
     EventOutOfRange(index, frame, total) =>
-      "control event at index \{index} at frame \{frame} is outside capture window 0..<\{total}"
+      logger.write_string(
+        "control event at index \{index} at frame \{frame} is outside capture window 0..<\{total}",
+      )
     ControlRejected(index, status) =>
-      "control event at index \{index} was rejected: \{status}"
-    Faulted(reason) => reason.message()
-    RejectedNotes(count) => "\{count} note(s) rejected during capture"
+      logger.write_string(
+        "control event at index \{index} was rejected: \{status}",
+      )
+    Faulted(reason) => Show::output(reason, logger)
+    RejectedNotes(count) =>
+      logger.write_string("\{count} note(s) rejected during capture")
   }
 }
 
@@ -153,8 +161,8 @@ pub fn ReplayError::message(self : ReplayError) -> String {
 /// invariant to `player.block_size()`.
 pub fn replay(
   player : @player.Player,
-  frames : Int32,
-  events : ArrayView[ControlEvent],
+  frames~ : Int32,
+  events~ : ArrayView[ControlEvent],
 ) -> Audio raise ReplayError {
   guard frames > 0 else { raise InvalidFrames(frames) }
   let mut prev_frame = 0

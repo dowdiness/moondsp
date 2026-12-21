@@ -1,7 +1,7 @@
 ///|
 /// One request through the public API, including synthesis setup and PCM.
 test "first stereo block" (b : @bench.T) {
-  let melody = @score.note(60.0) + @score.hit(Bd)
+  let melody = @score.note(60.0) + @score.hit(Kick)
   b.bench(name="MoonBit", () => {
     let audio = try! @render.audio(melody, length=Frames(128L))
     b.keep(audio.samples()[100])

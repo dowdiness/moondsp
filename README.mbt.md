@@ -40,20 +40,30 @@ Import `"dowdiness/moondsp/render"` in `moon.pkg` to turn a [Mini](docs/mini-not
 score into WAV bytes. The standard recordings are included. `raise` lets
 your app handle a score or encoding error.
 
-```moonbit nocheck
+```mbt check
 ///|
-pub fn piano() -> Bytes raise {
+fn piano() -> Bytes raise {
   @render.audio("note(\"C4 E4 G4\").s(\"piano_c4\")").wav()
+}
+
+///|
+test "piano example" {
+  assert_true(piano().length() > 44)
 }
 ```
 
 Add `"dowdiness/moondsp/score"` to compose with MoonBit values.
 
-```moonbit nocheck
+```mbt check
 ///|
-pub fn melody() -> @render.Audio raise {
+fn melody() -> @render.Audio raise {
   let tune = @score.sequence([@score.note(60), @score.rest(), @score.note(67)])
-  @render.audio(tune.gain(0.5).fast(2).room(0.3) + @score.hit(Bd))
+  @render.audio(tune.gain(0.5).fast(2).room(0.3) + @score.hit(Kick))
+}
+
+///|
+test "melody example" {
+  assert_true(melody().frames() > 0)
 }
 ```
 

@@ -27,11 +27,11 @@ test "Player::compile accepts @song.Song, multi-layer sections, and @song.Repeat
   )
   let layer_b = @song.SectionLayer(
     id=@identity.SectionLayerId::from_string("drums"),
-    content=@score.sequence([@score.hit(Bd), @score.hit(Sd)]),
+    content=@score.sequence([@score.hit(Kick), @score.hit(Snare)]),
   )
   let multi = @song.Section::Section(
     id=@identity.SectionId::from_name("groove"),
-    length_cycles=@time.Rational::from_int(1),
+    duration=@time.Rational::from_int(1),
     layers=[layer_a, layer_b],
   )
   let verse = @song.section(
@@ -123,13 +123,11 @@ test "Player::compile collects and loads samples for @score.sample" {
 ///|
 test "Player::compile rejects foreign catalog sample, opaque snapshot, and over-limit DAG" {
   let base = @sound.Catalog::standard()
-  let extended = base
-    .add(
-      name=@sound.SampleName::parse("foreign_fx").unwrap(),
-      root=try! @moondsp.RootPitch(60.0),
-    )
-    .unwrap()
-  let foreign_sample = extended.resolve("foreign_fx").unwrap()
+  let extended = base.add_sample(
+    "foreign_fx",
+    root=try! @moondsp.RootPitch(60.0),
+  )
+  let foreign_sample = extended.sample("foreign_fx").unwrap()
   let player = test_player(catalog=base)
 
   // Foreign sample not in player's catalog
@@ -202,7 +200,7 @@ test "parsed Mini patterns and songs request only actually heard samples" {
   let song_text =
     #|song(section("a", 1, note("C4").s("burst piano_c4")), part("p", "a"))
   let catalog = @sound.Catalog::standard()
-  let burst = catalog.resolve("burst").unwrap()
+  let burst = catalog.sample("burst").unwrap()
   let store = @moondsp.SampleStore(
     max_entries=@sound.SAMPLE_ENTRIES,
     max_frames=FrameCount(64),

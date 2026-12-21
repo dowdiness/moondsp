@@ -39,7 +39,7 @@ pub fn[F : TimeFactor] Pattern::fast(Self, F) -> Self raise @pattern.InvalidTime
 pub fn Pattern::from_compiled(PatternExpr, @pattern.PatternSnapshot[ScoreEvent, Unit], samples? : ArrayView[@sound.Sample]) -> Self
 pub fn Pattern::gain(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::pan(Self, Double) -> Self raise @pattern.InvalidControl
-pub fn Pattern::rev(Self) -> Self
+pub fn Pattern::reverse(Self) -> Self
 pub fn Pattern::room(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn[F : TimeFactor] Pattern::slow(Self, F) -> Self raise @pattern.InvalidTimeScale
 pub fn Pattern::snapshot(Self) -> @pattern.PatternSnapshot[ScoreEvent, Unit]
@@ -93,8 +93,8 @@ pub(all) enum SignalShape {
   Sine
   Cosine
   Saw
-  Isaw
-  Tri
+  InverseSaw
+  Triangle
   Square
 }
 pub fn SignalShape::all() -> Array[Self]

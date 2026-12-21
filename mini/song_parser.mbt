@@ -376,7 +376,7 @@ fn Parser::parse_song_section(
   let id = @identity.SectionId::from_name(name) catch {
     _ => raise Mistake(item_start, "empty section name")
   }
-  let section = @song.Section(id~, length_cycles~, layers=[
+  let section = @song.Section(id~, duration=length_cycles, layers=[
     @song.SectionLayer(id=@identity.SectionLayerId::main(), content=syntax),
   ]) catch {
     NonPositiveLength => raise length_error
@@ -633,7 +633,7 @@ fn[C] resized_section(
 ) -> @song.Section[C] raise SourceProblem {
   @song.Section(
     id=section.id(),
-    length_cycles=length,
+    duration=length,
     rate=section.rate(),
     layers=section.layers().to_owned(),
   ) catch {

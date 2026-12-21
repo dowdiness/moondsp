@@ -40,15 +40,15 @@ fn compose() -> @song.Song[@score.Pattern] raise {
     .delay(0.24)
     .gain(0.46)
   let pulse = @score.sequence([
-      @score.hit(Bd),
-      @score.hit(Sd).gain(0.42),
-      @score.sequence([rest, @score.hit(Bd)]),
-      @score.hit(Sd).gain(0.50),
+      @score.hit(Kick),
+      @score.hit(Snare).gain(0.42),
+      @score.sequence([rest, @score.hit(Kick)]),
+      @score.hit(Snare).gain(0.50),
     ]) +
-    @score.hit(Hh).fast(8).pan(0.20).gain(0.17)
+    @score.hit(ClosedHat).fast(8).pan(0.20).gain(0.17)
   let verse = @song.section("呼びかけ", phrase + pulse)
   let reply = @song.section("応答", answer + pulse + echo)
-  let reprise = @song.section("重なり", phrase + pulse + echo.rev())
+  let reprise = @song.section("重なり", phrase + pulse + echo.reverse())
   let closing = @song.section(
     "余韻",
     @score.sequence([

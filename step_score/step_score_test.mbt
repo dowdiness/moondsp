@@ -5,7 +5,7 @@ fn pure_grid(
 ) -> @step_score.StepScore noraise {
   // The original non-raising function type must still accept from_grid.
   let build : (@transport.Tempo, @step_score.GridShape, (Int32) -> @sound.Drum?) -> @step_score.StepScore = @step_score.StepScore::from_grid
-  build(tempo, shape, i => if i == 2 { Some(Sd) } else { None })
+  build(tempo, shape, i => if i == 2 { Some(Snare) } else { None })
 }
 
 ///|
@@ -37,7 +37,14 @@ test "from_grid preserves non-raising calls and function values" {
     @transport.Tempo(137.5),
     @step_score.GridShape(steps_per_cycle=3, cycles=2),
   )
-  assert_eq(score.drums().to_owned(), [None, None, Some(Sd), None, None, None])
+  assert_eq(score.drums().to_owned(), [
+    None,
+    None,
+    Some(Snare),
+    None,
+    None,
+    None,
+  ])
   assert_eq(score.tempo().bpm(), 137.5)
   assert_eq(score.shape().steps_per_cycle, 3)
   assert_eq(score.shape().cycles.count(), 2)
@@ -50,12 +57,12 @@ test "from_grid preserves fallible callback results and concrete errors" {
   let names = ["bd", "~", "hh", "sd", "~", "oh"]
   let score = named_grid(tempo, shape, names[:])
   assert_eq(score.drums().to_owned(), [
-    Some(Bd),
+    Some(Kick),
     None,
-    Some(Hh),
-    Some(Sd),
+    Some(ClosedHat),
+    Some(Snare),
     None,
-    Some(Oh),
+    Some(OpenHat),
   ])
   for bad_index in [0, 4, 5] {
     let invalid = names.copy()
@@ -77,7 +84,7 @@ test "from_grid preserves fallible callback results and concrete errors" {
 ///|
 test "two bars of eight steps keep their subdivision when sent to the transport" {
   let drums : Array[@sound.Drum?] = [
-    for i in 0..<16 => if i % 8 == 0 { Some(Bd) } else { None }
+    for i in 0..<16 => if i % 8 == 0 { Some(Kick) } else { None }
   ]
   let score = @step_score.StepScore(@transport.Tempo(120.0), drums[:], cycles=2)
   let steps = score.to_steps()
@@ -88,7 +95,7 @@ test "two bars of eight steps keep their subdivision when sent to the transport"
   assert_eq(score.shape().slot_count(), 16)
   assert_eq(score.shape().cycles.count(), 2)
   assert_eq(score.shape().steps_per_cycle, 8)
-  assert_eq(score.drums()[0], Some(Bd))
+  assert_eq(score.drums()[0], Some(Kick))
 }
 
 ///|

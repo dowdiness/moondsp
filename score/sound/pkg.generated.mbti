@@ -12,7 +12,7 @@ pub const INSTRUMENT_ENTRIES : Int32 = 56
 
 pub const SAMPLE_ENTRIES : Int32 = 64
 
-pub fn append_instrument(ReadOnlyArray[Instrument], StringView, description? : String, controls? : ReadOnlyArray[ControlSpec]) -> Instrument raise InstrumentNameError
+pub fn append_instrument(ReadOnlyArray[Instrument], StringView, description? : String, controls? : ReadOnlyArray[ControlSpec]) -> Instrument raise SoundNameError
 
 pub fn validate_controls(ReadOnlyArray[ControlSpec]) -> Unit raise ControlSpecError
 
@@ -27,32 +27,32 @@ pub suberror ControlSpecError {
   TooManyFollowControls(Int32)
   IncompatibleControlKey(String, @control.Control, ControlOwnership)
 }
-pub fn ControlSpecError::message(Self) -> String
+pub impl Show for ControlSpecError
 
 #non_exhaustive
 #derive(Eq, @debug.Debug)
-pub suberror InstrumentNameError {
+pub suberror SoundNameError {
   InvalidIdentifier(String)
   ReservedName(String)
   DuplicateName(String)
   BankFull(Int32)
 }
-pub fn InstrumentNameError::message(Self) -> String
+pub impl Show for SoundNameError
 
 // Types and methods
 type Catalog
-pub fn Catalog::add(Self, name~ : SampleName, root~ : @pitch.RootPitch) -> Result[Self, String]
-pub fn Catalog::add_instrument(Self, StringView, description? : String, controls? : ReadOnlyArray[ControlSpec]) -> Self raise InstrumentNameError
-pub fn Catalog::at(Self, Int32) -> Sample?
+pub fn Catalog::add_instrument(Self, StringView, description? : String, controls? : ReadOnlyArray[ControlSpec]) -> Self raise SoundNameError
+pub fn Catalog::add_sample(Self, StringView, root~ : @pitch.RootPitch) -> Self raise SoundNameError
 pub fn Catalog::empty() -> Self
 pub fn Catalog::extends_layout(Self, Self) -> Bool
+pub fn Catalog::instrument(Self, StringView) -> Instrument?
 pub fn Catalog::instrument_at(Self, Int32) -> Instrument?
 pub fn Catalog::instruments(Self) -> ReadOnlyArray[Instrument]
-pub fn Catalog::resolve(Self, String) -> Sample?
-pub fn Catalog::resolve_instrument(Self, StringView) -> Instrument?
+pub fn Catalog::sample(Self, StringView) -> Sample?
+pub fn Catalog::sample_at(Self, Int32) -> Sample?
 pub fn Catalog::samples(Self) -> ArrayView[Sample]
 pub fn Catalog::standard() -> Self
-pub fn Catalog::with_instruments(Self, ReadOnlyArray[Instrument]) -> Self raise InstrumentNameError
+pub fn Catalog::with_instruments(Self, ReadOnlyArray[Instrument]) -> Self raise SoundNameError
 pub impl CatalogReader for Catalog
 
 type CatalogBuffer
@@ -89,11 +89,11 @@ pub fn ControlTableBuilder::finish(Self) -> ReadOnlyArray[ControlSpec]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Drum {
-  Bd
-  Sd
-  Cp
-  Hh
-  Oh
+  Kick
+  Snare
+  Clap
+  ClosedHat
+  OpenHat
 }
 pub fn Drum::all() -> Array[Self]
 pub fn Drum::description(Self) -> String
@@ -142,10 +142,6 @@ pub fn Sample::name(Self) -> String
 pub fn Sample::number(Self) -> Int32
 pub fn Sample::root_pitch(Self) -> @pitch.RootPitch
 pub fn Sample::source(Self) -> SampleSource
-
-#derive(Eq, @debug.Debug)
-pub struct SampleName(String)
-pub fn SampleName::parse(String) -> Result[Self, String]
 
 #derive(Eq, @debug.Debug)
 pub enum SampleSource {
