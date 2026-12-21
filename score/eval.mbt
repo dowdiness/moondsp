@@ -33,50 +33,47 @@ fn assign_voice(event : ScoreEvent, voice : EvalVoice) -> ScoreEvent {
 
 ///|
 /// Abstract payload for `AudibleUpperBound` evaluation.
-/// Tracks the set of candidate sounds an event can produce and whether it can
-/// remain audible (either via an open gate or a hold duration).
+/// Tracks the set of candidate sounds an event can produce while delegating
+/// time-dependent control buses (`GateRatio` multiplication and `Hold`
+/// presence) directly to `@pattern.PatternDoc::merge_control`.
 #valtype
 priv struct CandidateEvent {
   sounds : Array[@sound.Sound]
-  can_be_open : Bool
-  can_have_hold : Bool
+  controls : @pattern.ControlMap
 }
 
 ///|
 fn CandidateEvent::CandidateEvent(sound : @sound.Sound) -> CandidateEvent {
-  { sounds: [sound], can_be_open: true, can_have_hold: false, }
+  { sounds: [sound], controls: @pattern.ControlMap::empty(), }
 }
 
 ///|
 fn CandidateEvent::is_heard(self : CandidateEvent) -> Bool {
-  self.can_have_hold || self.can_be_open
+  self.controls.get(Hold) is Some(_) ||
+  !(self.controls.get(GateRatio) is Some(0.0))
 }
 
 ///|
-/// Audibility controls on `CandidateEvent` are applied in AST order through
-/// `merge_values`; `WithControls` is implemented solely for `Slice`
-/// (`merge_control_right`, which only sets `Begin`/`End`) and
-/// `repeating_controlled_onsets`.
-impl @pattern.WithControls for CandidateEvent with fn controls(_self) {
-  @pattern.ControlMap::empty()
+impl @pattern.WithControls for CandidateEvent with fn controls(self) {
+  self.controls
 }
 
 ///|
 impl @pattern.WithControls for CandidateEvent with fn with_controls(
   self,
-  _controls,
+  controls,
 ) {
-  self
+  { ..self, controls: self.controls.merge(controls), }
 }
 
 ///|
-/// Abstract update in `AudibleUpperBound` mode:
-/// - `Replace(v)`: deterministic update that overwrites prior state.
-/// - `Overlay(v)`: probabilistic update (inside a `0 < p < 1` `Degrade`) that
-///   joins with prior state because the update may drop out at runtime.
-priv enum UpperChange[T] {
-  Replace(T)
-  Overlay(T)
+/// Abstract voice update in `AudibleUpperBound` mode:
+/// - `Replace(v)`: deterministic voice override replacing prior candidates.
+/// - `Overlay(v)`: probabilistic voice override (inside a `0 < p < 1` `Degrade`)
+///   joining with prior candidates because the override may drop out at runtime.
+priv enum VoiceChange {
+  Replace(EvalVoice)
+  Overlay(EvalVoice)
 }
 
 ///|
@@ -92,7 +89,7 @@ fn push_unique_sound(
 ///|
 fn apply_voice_change(
   event : CandidateEvent,
-  change : UpperChange[EvalVoice],
+  change : VoiceChange,
 ) -> CandidateEvent {
   match change {
     Replace(voice) => {
@@ -110,22 +107,6 @@ fn apply_voice_change(
       { ..event, sounds: next, }
     }
   }
-}
-
-///|
-fn apply_gate_change(
-  event : CandidateEvent,
-  change : UpperChange[Bool],
-) -> CandidateEvent {
-  match change {
-    Replace(open) => { ..event, can_be_open: open, }
-    Overlay(open) => { ..event, can_be_open: event.can_be_open || open, }
-  }
-}
-
-///|
-fn apply_hold_change(event : CandidateEvent, _unit : Unit) -> CandidateEvent {
-  { ..event, can_have_hold: true, }
 }
 
 ///|
@@ -413,28 +394,6 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
 }
 
 ///|
-fn[L, B] EvalContext::eval_upper_tree(
-  self : EvalContext[CandidateEvent],
-  tree : PatternTree[L],
-  uncertain : Bool,
-  eval_leaf : (L, Bool) -> Evaluated[B] raise @pattern.PatternDocError,
-) -> Evaluated[B] raise @pattern.PatternDocError {
-  match tree {
-    Leaf(leaf) => eval_leaf(leaf, uncertain)
-    Combine(Degrade(child, p, _)) =>
-      if p.value() >= 1.0 {
-        self.silence_doc()
-      } else {
-        self.eval_upper_tree(child, uncertain || p.value() > 0.0, eval_leaf)
-      }
-    Combine(structure) =>
-      self.eval_structure(
-        structure.map(child => self.eval_upper_tree(child, uncertain, eval_leaf)),
-      )
-  }
-}
-
-///|
 fn EvalContext::eval_voice(
   self : EvalContext[ScoreEvent],
   tree : PatternTree[VoiceLeaf],
@@ -456,62 +415,102 @@ fn EvalContext::eval_voice(
 fn EvalContext::eval_upper_voice(
   self : EvalContext[CandidateEvent],
   tree : PatternTree[VoiceLeaf],
-) -> Evaluated[UpperChange[EvalVoice]] raise @pattern.PatternDocError {
-  self.eval_upper_tree(tree, false, (leaf, uncertain) => {
-    let voice : EvalVoice = match leaf {
-      Instrument(instrument) => Instrument(instrument)
-      Sample(sample) => Sample(sample)
+  uncertain~ : Bool = false,
+) -> Evaluated[VoiceChange] raise @pattern.PatternDocError {
+  match tree {
+    Leaf(leaf) => {
+      let voice : EvalVoice = match leaf {
+        Instrument(instrument) => Instrument(instrument)
+        Sample(sample) => Sample(sample)
+      }
+      let change : VoiceChange = if uncertain {
+        Overlay(voice)
+      } else {
+        Replace(voice)
+      }
+      Evaluated::Evaluated(
+        @pattern.PatternDoc::atom(
+          id=self.fresh_id(),
+          value=change,
+          content="instrument:\{voice.name()}",
+        ),
+        unused_seed,
+      )
     }
-    let change : UpperChange[EvalVoice] = if uncertain {
-      Overlay(voice)
-    } else {
-      Replace(voice)
-    }
-    Evaluated::Evaluated(
-      @pattern.PatternDoc::atom(
-        id=self.fresh_id(),
-        value=change,
-        content="instrument:\{voice.name()}",
-      ),
-      unused_seed,
-    )
-  })
+    Combine(Degrade(child, p, _)) =>
+      if p.value() >= 1.0 {
+        self.silence_doc()
+      } else {
+        self.eval_upper_voice(child, uncertain=uncertain || p.value() > 0.0)
+      }
+    Combine(structure) =>
+      self.eval_structure(
+        structure.map(child => self.eval_upper_voice(child, uncertain~)),
+      )
+  }
 }
 
 ///|
+/// Upper-bound `GateRatio` control bus: because `Control::nesting` multiplies
+/// `GateRatio`, any probabilistic factor (`Degrade` with `p > 0`) can drop out
+/// (multiplying by 1) and therefore cannot deterministically close the gate.
 fn EvalContext::eval_upper_gate(
   self : EvalContext[CandidateEvent],
   tree : PatternTree[ControlInput],
-) -> Evaluated[UpperChange[Bool]] raise @pattern.PatternDocError {
-  self.eval_upper_tree(tree, false, (leaf, uncertain) => {
-    let is_open = match leaf {
-      Value(value) => value != 0.0
-      Signal(_, low~, high~, ..) => low != 0.0 || high != 0.0
+) -> Evaluated[@pattern.ControlMap] raise @pattern.PatternDocError {
+  match tree {
+    Combine(Degrade(_, p, _)) if p.value() > 0.0 => self.silence_doc()
+    Combine(structure) =>
+      self.eval_structure(structure.map(child => self.eval_upper_gate(child)))
+    Leaf(Value(value)) =>
+      Evaluated::Evaluated(
+        @pattern.PatternDoc::control_atom(
+          id=self.fresh_id(),
+          key=GateRatio,
+          value~,
+        ),
+        unused_seed,
+      )
+    Leaf(Signal(shape, low~, high~, rate~)) => {
+      let id = self.fresh_id()
+      let shaped_doc = match shape {
+        Ramp => {
+          let value = if low == 0.0 && high == 0.0 { 0.0 } else { 1.0 }
+          @pattern.PatternDoc::control_atom(id~, key=GateRatio, value~)
+        }
+        _ =>
+          @pattern.PatternDoc::continuous(
+            id~,
+            key=GateRatio,
+            f=scaled_signal(shape, low, high),
+            signature=signal_signature(shape, low, high, rate),
+            period=Some(@pattern.Period::one()),
+          )
+      }
+      let shaped = Evaluated::Evaluated(shaped_doc, unused_seed)
+      if rate == @pattern.TimeScale::unit() {
+        shaped
+      } else {
+        self.fast_doc(shaped, rate)
+      }
     }
-    let change : UpperChange[Bool] = if uncertain {
-      Overlay(is_open)
-    } else {
-      Replace(is_open)
-    }
-    Evaluated::Evaluated(
-      @pattern.PatternDoc::atom(
-        id=self.fresh_id(),
-        value=change,
-        content=if is_open { "gate:open" } else { "gate:closed" },
-      ),
-      unused_seed,
-    )
-  })
+  }
 }
 
 ///|
+/// Upper-bound `Hold` control bus: preserves `Hold` presence across downstream
+/// time transforms (`ply`, `rev`, `slice`, `every`) via `merge_control`.
 fn EvalContext::eval_upper_hold(
   self : EvalContext[CandidateEvent],
   tree : PatternTree[ControlInput],
-) -> Evaluated[Unit] raise @pattern.PatternDocError {
-  self.eval_upper_tree(tree, false, (_leaf, _uncertain) => {
+) -> Evaluated[@pattern.ControlMap] raise @pattern.PatternDocError {
+  tree.fold(combine=s => self.eval_structure(s), leaf=leaf => {
+    let value = match leaf {
+      Value(v) => v
+      Signal(_, ..) => 1.0
+    }
     Evaluated::Evaluated(
-      @pattern.PatternDoc::atom(id=self.fresh_id(), value=(), content="hold"),
+      @pattern.PatternDoc::control_atom(id=self.fresh_id(), key=Hold, value~),
       unused_seed,
     )
   })
@@ -549,48 +548,45 @@ fn EvalContext::eval_control(
   tree : PatternTree[ControlInput],
   key : @control.Control,
 ) -> Evaluated[@pattern.ControlMap] raise @pattern.PatternDocError {
-  tree.fold(
-    leaf=leaf => {
-      match leaf {
-        Value(value) =>
-          Evaluated::Evaluated(
-            @pattern.PatternDoc::control_atom(id=self.fresh_id(), key~, value~),
-            @identity.ContentSeed::from_text("control:\{key}:\{value}"),
-          )
-        Signal(shape, low~, high~, rate~) => {
-          let signature = signal_signature(shape, low, high, rate)
-          let id = self.fresh_id()
-          let shaped_doc = match shape {
-            Ramp =>
-              @pattern.PatternDoc::once(
-                id~,
-                key~,
-                f=scaled_signal(shape, low, high),
-                signature~,
-              )
-            _ =>
-              @pattern.PatternDoc::continuous(
-                id~,
-                key~,
-                f=scaled_signal(shape, low, high),
-                signature~,
-                period=Some(@pattern.Period::one()),
-              )
-          }
-          let shaped = Evaluated::Evaluated(
-            shaped_doc,
-            @identity.ContentSeed::from_text("signal:\{key}:\{signature}"),
-          )
-          if rate == @pattern.TimeScale::unit() {
-            shaped
-          } else {
-            self.fast_doc(shaped, rate)
-          }
+  tree.fold(combine=s => self.eval_structure(s), leaf=leaf => {
+    match leaf {
+      Value(value) =>
+        Evaluated::Evaluated(
+          @pattern.PatternDoc::control_atom(id=self.fresh_id(), key~, value~),
+          @identity.ContentSeed::from_text("control:\{key}:\{value}"),
+        )
+      Signal(shape, low~, high~, rate~) => {
+        let signature = signal_signature(shape, low, high, rate)
+        let id = self.fresh_id()
+        let shaped_doc = match shape {
+          Ramp =>
+            @pattern.PatternDoc::once(
+              id~,
+              key~,
+              f=scaled_signal(shape, low, high),
+              signature~,
+            )
+          _ =>
+            @pattern.PatternDoc::continuous(
+              id~,
+              key~,
+              f=scaled_signal(shape, low, high),
+              signature~,
+              period=Some(@pattern.Period::one()),
+            )
+        }
+        let shaped = Evaluated::Evaluated(
+          shaped_doc,
+          @identity.ContentSeed::from_text("signal:\{key}:\{signature}"),
+        )
+        if rate == @pattern.TimeScale::unit() {
+          shaped
+        } else {
+          self.fast_doc(shaped, rate)
         }
       }
-    },
-    combine=s => self.eval_structure(s),
-  )
+    }
+  })
 }
 
 ///|
@@ -693,22 +689,20 @@ impl ScoreValue for CandidateEvent with fn eval_instruments(ctx, left, voices) {
 ///|
 impl ScoreValue for CandidateEvent with fn eval_set_control(ctx, left, setting) {
   match setting.key() {
-    GateRatio => {
-      let open = setting.value() != 0.0
-      let right = @pattern.PatternDoc::atom(
+    GateRatio | Hold => {
+      let right = @pattern.PatternDoc::control_atom(
         id=ctx.fresh_id(),
-        value=UpperChange::Replace(open),
-        content=if open { "gate:open" } else { "gate:closed" },
+        key=setting.key(),
+        value=setting.value(),
       )
-      ctx.merge_values_doc(left, right, apply_gate_change, unused_seed)
-    }
-    Hold => {
-      let right = @pattern.PatternDoc::atom(
-        id=ctx.fresh_id(),
-        value=(),
-        content="hold",
+      Evaluated::Evaluated(
+        @pattern.PatternDoc::merge_control(
+          id=ctx.fresh_id(),
+          left=left.doc,
+          right~,
+        ),
+        unused_seed,
       )
-      ctx.merge_values_doc(left, right, apply_hold_change, unused_seed)
     }
     _ => left
   }
@@ -724,11 +718,25 @@ impl ScoreValue for CandidateEvent with fn eval_modulate_control(
   match key {
     GateRatio => {
       let right = ctx.eval_upper_gate(values)
-      ctx.merge_values_doc(left, right.doc, apply_gate_change, unused_seed)
+      Evaluated::Evaluated(
+        @pattern.PatternDoc::merge_control(
+          id=ctx.fresh_id(),
+          left=left.doc,
+          right=right.doc,
+        ),
+        unused_seed,
+      )
     }
     Hold => {
       let right = ctx.eval_upper_hold(values)
-      ctx.merge_values_doc(left, right.doc, apply_hold_change, unused_seed)
+      Evaluated::Evaluated(
+        @pattern.PatternDoc::merge_control(
+          id=ctx.fresh_id(),
+          left=left.doc,
+          right=right.doc,
+        ),
+        unused_seed,
+      )
     }
     _ => left
   }
@@ -895,16 +903,58 @@ fn collect_reachable_samples(
 }
 
 ///|
+/// Scalar outer audibility constraint propagated across independent branches
+/// when `repeating_controlled_onsets` overflows `ONSET_WORK_LIMIT`.
+#derive(Eq, Hash)
+priv enum OuterAudibility {
+  Open
+  ClosedGate
+  Held
+}
+
+///|
+fn OuterAudibility::apply(
+  self : OuterAudibility,
+  ctx : EvalContext[CandidateEvent],
+  doc : @pattern.PatternDoc[CandidateEvent],
+) -> @pattern.PatternDoc[CandidateEvent] raise @pattern.PatternDocError {
+  match self {
+    Open => doc
+    ClosedGate =>
+      @pattern.PatternDoc::merge_control(
+        id=ctx.fresh_id(),
+        left=doc,
+        right=@pattern.PatternDoc::control_atom(
+          id=ctx.fresh_id(),
+          key=GateRatio,
+          value=0.0,
+        ),
+      )
+    Held =>
+      @pattern.PatternDoc::merge_control(
+        id=ctx.fresh_id(),
+        left=doc,
+        right=@pattern.PatternDoc::control_atom(
+          id=ctx.fresh_id(),
+          key=Hold,
+          value=1.0,
+        ),
+      )
+  }
+}
+
+///|
 fn collect_heard_samples(
   expr : PatternExpr,
-  seen_exprs : Set[PatternExpr],
+  outer : OuterAudibility,
+  seen_exprs : Set[(PatternExpr, OuterAudibility)],
   seen_samples : Set[Int32],
   visit : (@sound.Sample) -> Unit,
 ) -> Unit {
-  guard seen_exprs.insert_and_check(expr) else { return }
+  guard seen_exprs.insert_and_check((expr, outer)) else { return }
   let ctx : EvalContext[CandidateEvent] = EvalContext()
   let events = try {
-    let doc = ctx.eval_score(expr).doc
+    let doc = outer.apply(ctx, ctx.eval_score(expr).doc)
     doc.repeating_controlled_onsets(within=cost => {
       cost.work <= ONSET_WORK_LIMIT &&
       cost.events <= ONSET_WORK_LIMIT &&
@@ -928,21 +978,21 @@ fn collect_heard_samples(
     None =>
       match expr.kind {
         Combine(Degrade(child, p, _)) if p.value() < 1.0 =>
-          collect_heard_samples(child, seen_exprs, seen_samples, visit)
+          collect_heard_samples(child, outer, seen_exprs, seen_samples, visit)
         Combine(Silence | Degrade(_, _, _)) => ()
         Combine(Stack(children)) | Combine(Sequence(children)) =>
           for child in children {
-            collect_heard_samples(child, seen_exprs, seen_samples, visit)
+            collect_heard_samples(child, outer, seen_exprs, seen_samples, visit)
           }
         Combine(Weighted(slots)) =>
           for child in slots.members() {
-            collect_heard_samples(child, seen_exprs, seen_samples, visit)
+            collect_heard_samples(child, outer, seen_exprs, seen_samples, visit)
           }
         Combine(Every(base, changed, cycles)) => {
           if cycles.count() != 1 {
-            collect_heard_samples(base, seen_exprs, seen_samples, visit)
+            collect_heard_samples(base, outer, seen_exprs, seen_samples, visit)
           }
-          collect_heard_samples(changed, seen_exprs, seen_samples, visit)
+          collect_heard_samples(changed, outer, seen_exprs, seen_samples, visit)
         }
         Combine(
           Reverse(child)
@@ -953,15 +1003,27 @@ fn collect_heard_samples(
           | Euclid(child, _),
         )
         | Reference(_, child) =>
-          collect_heard_samples(child, seen_exprs, seen_samples, visit)
+          collect_heard_samples(child, outer, seen_exprs, seen_samples, visit)
         Jux(base, changed) => {
-          collect_heard_samples(base, seen_exprs, seen_samples, visit)
-          collect_heard_samples(changed, seen_exprs, seen_samples, visit)
+          collect_heard_samples(base, outer, seen_exprs, seen_samples, visit)
+          collect_heard_samples(changed, outer, seen_exprs, seen_samples, visit)
         }
-        SetControl(child, setting) if !(setting.key() is (GateRatio | Hold)) =>
-          collect_heard_samples(child, seen_exprs, seen_samples, visit)
+        SetControl(child, setting) => {
+          let next_outer = match setting.key() {
+            Hold => Held
+            GateRatio if setting.value() == 0.0 =>
+              match outer {
+                Held => Held
+                Open | ClosedGate => ClosedGate
+              }
+            _ => outer
+          }
+          collect_heard_samples(
+            child, next_outer, seen_exprs, seen_samples, visit,
+          )
+        }
         ModulateControl(child, _, key) if !(key is (GateRatio | Hold)) =>
-          collect_heard_samples(child, seen_exprs, seen_samples, visit)
+          collect_heard_samples(child, outer, seen_exprs, seen_samples, visit)
         _ => collect_reachable_samples(expr, Set([]), seen_samples, visit)
       }
   }
@@ -975,5 +1037,5 @@ pub fn PatternExpr::each_heard_sample(
   self : PatternExpr,
   visit : (@sound.Sample) -> Unit,
 ) -> Unit {
-  collect_heard_samples(self, Set([]), Set([]), visit)
+  collect_heard_samples(self, Open, Set([]), Set([]), visit)
 }

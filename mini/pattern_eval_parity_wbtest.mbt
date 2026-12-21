@@ -346,9 +346,39 @@ test "PatternExpr::each_heard_sample preserves intermediate voices on probabilis
   let overwritten = parse("note(\"C4\").s(\"ping\").s(\"burst?, piano_c4\")")
   assert_eq(heard_sample_names(overwritten), ["piano_c4"])
 
-  // Probabilistic gate overlays: (1, 0?) can remain open, while (0, 0?) always closes.
+  // GateRatio multiplies (0 * 1 = 0), so a closed gate cannot be reopened by gate(1).
+  assert_eq(heard_sample_names(parse("s(\"piano_c4\").gate(0).gate(1)")), [])
+
+  // Hold control buses stay live across downstream time transforms.
+  for
+    source in [
+      "s(\"burst\").gate(0).hold(\"~ 0.2\").ply(2)", "s(\"burst\").gate(0).hold(\"~ 0.2\").slice(2, \"0 1\")",
+      "s(\"burst\").gate(0).hold(\"~ 0.2\").rev()", "s(\"burst\").gate(0).hold(\"~ 0.2\").every(2, rev())",
+    ] {
+    assert_eq(heard_sample_names(parse(source)), ["burst"])
+  }
+
+  // Probabilistic gate overlays: (1, 0?) stays open, while gate(0) * (1, 0?) and (0, 0?) stay closed.
   let ping = @sound.Catalog::standard().sample("ping").unwrap()
   let open_then_maybe_closed = @score.PatternExpr(
+    ModulateControl(
+      @score.PatternExpr(Sample(ping)),
+      Combine(
+        Stack(
+          ReadOnlyArray::from_array([
+            Leaf(Value(1.0)),
+            Combine(Degrade(Leaf(Value(0.0)), notation_drop, None)),
+          ]),
+        ),
+      ),
+      GateRatio,
+    ),
+  )
+  let open_samples : Array[String] = []
+  open_then_maybe_closed.each_heard_sample(s => open_samples.push(s.name()))
+  assert_eq(open_samples, ["ping"])
+
+  let closed_then_reopened = @score.PatternExpr(
     ModulateControl(
       @score.PatternExpr(
         SetControl(
@@ -367,9 +397,11 @@ test "PatternExpr::each_heard_sample preserves intermediate voices on probabilis
       GateRatio,
     ),
   )
-  let open_samples : Array[String] = []
-  open_then_maybe_closed.each_heard_sample(s => open_samples.push(s.name()))
-  assert_eq(open_samples, ["ping"])
+  let closed_reopened_samples : Array[String] = []
+  closed_then_reopened.each_heard_sample(s => {
+    closed_reopened_samples.push(s.name())
+  })
+  assert_eq(closed_reopened_samples, [])
 
   let closed_then_maybe_closed = @score.PatternExpr(
     ModulateControl(
@@ -416,6 +448,22 @@ test "PatternExpr::each_heard_sample decomposes independent layers on onset budg
     "(s(\"piano_c4\").gate(0) + s(\"burst\").slow(1024)).gain(0.5)",
   )
   assert_eq(heard_sample_names(wrapped), ["burst"])
+
+  // Outer scalar gate(0) propagates across branches on budget overflow while respecting inner hold.
+  let outer_closed = parse(
+    "(s(\"piano_c4\") + s(\"burst\").slow(1024)).gate(0)",
+  )
+  assert_eq(heard_sample_names(outer_closed), [])
+
+  let outer_closed_inner_hold = parse(
+    "(s(\"piano_c4\").hold(0.2) + s(\"burst\").slow(1024)).gate(0)",
+  )
+  assert_eq(heard_sample_names(outer_closed_inner_hold), ["piano_c4"])
+
+  let outer_held = parse(
+    "((s(\"piano_c4\") + s(\"burst\").slow(1024)).gate(0)).hold(0.2)",
+  )
+  assert_eq(heard_sample_names(outer_held), ["piano_c4", "burst"])
 }
 
 ///|
@@ -430,8 +478,8 @@ test "property: PatternExpr::each_heard_sample always contains every sample play
     ".s(\"burst? piano_c4\")", ".s(\"~ piano_c4?\")",
   ]
   let controls = [
-    "", ".gate(0)", ".gate(0.5)", ".hold(0.2)", ".gate(0).hold(0.2)", ".gain(ramp)",
-    ".degradeBy(0.5)", ".every(2, gate(0))",
+    "", ".gate(0)", ".gate(0.5)", ".gate(0).gate(1)", ".hold(0.2)", ".gate(0).hold(\"~ 0.2\")",
+    ".ply(2)", ".rev()", ".every(2, rev())", ".gain(ramp)", ".degradeBy(0.5)", ".every(2, gate(0))",
   ]
   let span = @pattern.TimeSpan(
     @time.Rational::from_int(0),
