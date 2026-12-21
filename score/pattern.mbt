@@ -142,16 +142,41 @@ fn next_hash_seed() -> Int32 {
 /// Equality is reference identity (`physical_equal`) while hashing uses a
 /// per-node `hash_seed`, so wrap-around of the 32-bit counter is handled safely
 /// as a hash collision rather than aliasing distinct expressions.
+
+///|
+/// Source-document ordering for a parsed sample leaf so `each_heard_sample`
+/// preserves source order within a single Mini document while respecting
+/// host-side composition order across independently parsed documents.
 #internal(score_compilation)
-pub struct PatternExpr {
-  kind : PatternExprKind
-  priv hash_seed : Int32
+pub struct SourceOrder {
+  priv document : Int32
+  priv offset : Int32
 }
 
 ///|
 #internal(score_compilation)
-pub fn PatternExpr::PatternExpr(kind : PatternExprKind) -> PatternExpr {
-  { kind, hash_seed: next_hash_seed(), }
+pub fn SourceOrder::SourceOrder(
+  document~ : Int32,
+  offset~ : Int32,
+) -> SourceOrder {
+  { document, offset, }
+}
+
+///|
+#internal(score_compilation)
+pub struct PatternExpr {
+  kind : PatternExprKind
+  priv hash_seed : Int32
+  priv source_order : SourceOrder?
+}
+
+///|
+#internal(score_compilation)
+pub fn PatternExpr::PatternExpr(
+  kind : PatternExprKind,
+  source_order? : SourceOrder,
+) -> PatternExpr {
+  { kind, hash_seed: next_hash_seed(), source_order, }
 }
 
 ///|

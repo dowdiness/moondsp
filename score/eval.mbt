@@ -2,14 +2,14 @@
 /// Voice payload evaluated for `PatternExprKind::Instruments`.
 priv enum EvalVoice {
   Instrument(@sound.Instrument)
-  Sample(@sound.Sample)
+  Sample(@sound.Sample, SourceOrder?)
 }
 
 ///|
 fn EvalVoice::name(self : EvalVoice) -> String {
   match self {
     Instrument(instrument) => instrument.name()
-    Sample(sample) => sample.name()
+    Sample(sample, _) => sample.name()
   }
 }
 
@@ -19,9 +19,72 @@ fn assign_voice(event : ScoreEvent, voice : EvalVoice) -> ScoreEvent {
     Note(_, pitch~) | Play(_, pitch~) =>
       match voice {
         Instrument(instrument) => { ..event, sound: Note(instrument, pitch~), }
-        Sample(sample) => { ..event, sound: Play(sample, pitch~), }
+        Sample(sample, _) => { ..event, sound: Play(sample, pitch~), }
       }
     Hit(_) => event
+  }
+}
+
+///|
+/// Score payload evaluated by `EvalContext[E]` so both playback lowering
+/// (`ScoreEvent`) and heard-sample analysis (`HeardEvent`) share one evaluator
+/// without duplicating timing, voice, or control semantics.
+priv trait ScorePayload: @pattern.WithControls {
+  fn from_sound(@sound.Sound, SourceOrder?) -> Self
+  fn with_voice(Self, EvalVoice) -> Self
+}
+
+///|
+impl ScorePayload for ScoreEvent with fn from_sound(sound, _) {
+  ScoreEvent(sound)
+}
+
+///|
+impl ScorePayload for ScoreEvent with fn with_voice(self, voice) {
+  assign_voice(self, voice)
+}
+
+///|
+/// Score event paired with the `SourceOrder` of the leaf that supplied its
+/// active sample so `each_heard_sample` preserves source order without adding
+/// metadata to `ScoreEvent`.
+priv struct HeardEvent {
+  event : ScoreEvent
+  source_order : SourceOrder?
+}
+
+///|
+impl @pattern.WithControls for HeardEvent with fn controls(self) {
+  @pattern.WithControls::controls(self.event)
+}
+
+///|
+impl @pattern.WithControls for HeardEvent with fn with_controls(self, controls) {
+  { ..self, event: @pattern.WithControls::with_controls(self.event, controls), }
+}
+
+///|
+impl ScorePayload for HeardEvent with fn from_sound(sound, source_order) {
+  { event: ScoreEvent(sound), source_order, }
+}
+
+///|
+impl ScorePayload for HeardEvent with fn with_voice(self, voice) {
+  match self.event.sound {
+    Note(_, pitch~) | Play(_, pitch~) =>
+      match voice {
+        Instrument(instrument) =>
+          {
+            event: { ..self.event, sound: Note(instrument, pitch~), },
+            source_order: None,
+          }
+        Sample(sample, source_order) =>
+          {
+            event: { ..self.event, sound: Play(sample, pitch~), },
+            source_order,
+          }
+      }
+    Hit(_) => self
   }
 }
 
@@ -73,16 +136,16 @@ fn[A] Evaluated::Evaluated(
 ///|
 /// Per-evaluation state with three statically typed DAG memo tables so
 /// `PatternExpr` evaluates directly without an untyped `EvalValue` wrapper.
-priv struct EvalContext {
+priv struct EvalContext[E] {
   mut next_id : Int32
   reference_counts : Map[String, Int32]
-  score_memo : Map[PatternExpr, Evaluated[ScoreEvent]]
+  score_memo : Map[PatternExpr, Evaluated[E]]
   voice_memo : Map[PatternExpr, Evaluated[EvalVoice]]
   control_memo : Map[PatternExpr, Evaluated[@pattern.ControlMap]]
 }
 
 ///|
-fn EvalContext::EvalContext() -> EvalContext {
+fn[E] EvalContext::EvalContext() -> EvalContext[E] {
   {
     next_id: 0,
     reference_counts: Map([]),
@@ -93,8 +156,8 @@ fn EvalContext::EvalContext() -> EvalContext {
 }
 
 ///|
-fn EvalContext::claim_reference_id(
-  self : EvalContext,
+fn[E] EvalContext::claim_reference_id(
+  self : EvalContext[E],
   site : @identity.PatternNodeId,
 ) -> @identity.PatternNodeId {
   let key = site.value()
@@ -108,14 +171,14 @@ fn EvalContext::claim_reference_id(
 }
 
 ///|
-fn EvalContext::fresh_id(self : EvalContext) -> @identity.PatternNodeId {
+fn[E] EvalContext::fresh_id(self : EvalContext[E]) -> @identity.PatternNodeId {
   let serial = self.next_id
   self.next_id = serial + 1
   @identity.PatternNodeId::generated(serial)
 }
 
 ///|
-fn[A] EvalContext::compose_seed(
+fn[A] compose_seed(
   kind : String,
   children : Array[Evaluated[A]],
   params~ : String = "",
@@ -124,7 +187,7 @@ fn[A] EvalContext::compose_seed(
 }
 
 ///|
-fn[A] EvalContext::silence_doc(self : EvalContext) -> Evaluated[A] {
+fn[E, A] EvalContext::silence_doc(self : EvalContext[E]) -> Evaluated[A] {
   let id = self.fresh_id()
   Evaluated::Evaluated(
     @pattern.PatternDoc::silence(id~),
@@ -133,25 +196,30 @@ fn[A] EvalContext::silence_doc(self : EvalContext) -> Evaluated[A] {
 }
 
 ///|
-fn EvalContext::sound_doc(
-  self : EvalContext,
+fn[E : ScorePayload] EvalContext::sound_doc(
+  self : EvalContext[E],
   sound : @sound.Sound,
-) -> Evaluated[ScoreEvent] {
+  source_order : SourceOrder?,
+) -> Evaluated[E] {
   let id = self.fresh_id()
   let content = sound.content()
   Evaluated::Evaluated(
-    @pattern.PatternDoc::atom(id~, value=ScoreEvent(sound), content~),
+    @pattern.PatternDoc::atom(
+      id~,
+      value=E::from_sound(sound, source_order),
+      content~,
+    ),
     @identity.ContentSeed::from_text(content),
   )
 }
 
 ///|
-fn[A] EvalContext::sequence_doc(
-  self : EvalContext,
+fn[E, A] EvalContext::sequence_doc(
+  self : EvalContext[E],
   items : Array[Evaluated[A]],
 ) -> Evaluated[A] raise @pattern.PatternDocError {
   let id = self.fresh_id()
-  let seed = EvalContext::compose_seed("seq", items)
+  let seed = compose_seed("seq", items)
   Evaluated::Evaluated(
     @pattern.PatternDoc::sequence(id~, docs=items.map(item => item.doc)),
     seed,
@@ -159,15 +227,15 @@ fn[A] EvalContext::sequence_doc(
 }
 
 ///|
-fn[A] EvalContext::stack_doc(
-  self : EvalContext,
+fn[E, A] EvalContext::stack_doc(
+  self : EvalContext[E],
   items : Array[Evaluated[A]],
 ) -> Evaluated[A] raise @pattern.PatternDocError {
   if items.length() == 1 {
     return items[0]
   }
   let id = self.fresh_id()
-  let seed = EvalContext::compose_seed("stack", items)
+  let seed = compose_seed("stack", items)
   Evaluated::Evaluated(
     @pattern.PatternDoc::stack(id~, docs=items.map(item => item.doc)),
     seed,
@@ -175,13 +243,13 @@ fn[A] EvalContext::stack_doc(
 }
 
 ///|
-fn[A] EvalContext::weighted_doc(
-  self : EvalContext,
+fn[E, A] EvalContext::weighted_doc(
+  self : EvalContext[E],
   slots : @pattern.WeightedSlots[Evaluated[A]],
 ) -> Evaluated[A] raise @pattern.PatternDocError {
   let id = self.fresh_id()
   let params = slots.weights().map(w => "\{w}").join(":")
-  let seed = EvalContext::compose_seed("weighted_seq", slots.members(), params~)
+  let seed = compose_seed("weighted_seq", slots.members(), params~)
   let docs = slots.map(item => item.doc)
   Evaluated::Evaluated(
     @pattern.PatternDoc::sequence_weighted(id~, slots=docs),
@@ -190,87 +258,75 @@ fn[A] EvalContext::weighted_doc(
 }
 
 ///|
-fn[A] EvalContext::reverse_doc(
-  self : EvalContext,
+fn[E, A] EvalContext::reverse_doc(
+  self : EvalContext[E],
   item : Evaluated[A],
 ) -> Evaluated[A] raise @pattern.PatternDocError {
   let id = self.fresh_id()
-  let seed = EvalContext::compose_seed("rev", [item])
+  let seed = compose_seed("rev", [item])
   Evaluated::Evaluated(item.doc.rev(id~), seed)
 }
 
 ///|
-fn[A] EvalContext::fast_doc(
-  self : EvalContext,
+fn[E, A] EvalContext::fast_doc(
+  self : EvalContext[E],
   item : Evaluated[A],
   scale : @pattern.TimeScale,
 ) -> Evaluated[A] raise @pattern.PatternDocError {
   let factor = scale.factor()
   let id = self.fresh_id()
-  let seed = EvalContext::compose_seed(
-    "fast",
-    [item],
-    params="\{factor.num}:\{factor.den}",
-  )
+  let seed = compose_seed("fast", [item], params="\{factor.num}:\{factor.den}")
   Evaluated::Evaluated(item.doc.fast(id~, factor=scale), seed)
 }
 
 ///|
-fn[A] EvalContext::slow_doc(
-  self : EvalContext,
+fn[E, A] EvalContext::slow_doc(
+  self : EvalContext[E],
   item : Evaluated[A],
   scale : @pattern.TimeScale,
 ) -> Evaluated[A] raise @pattern.PatternDocError {
   let factor = scale.factor()
   let id = self.fresh_id()
-  let seed = EvalContext::compose_seed(
-    "slow",
-    [item],
-    params="\{factor.num}:\{factor.den}",
-  )
+  let seed = compose_seed("slow", [item], params="\{factor.num}:\{factor.den}")
   Evaluated::Evaluated(item.doc.slow(id~, factor=scale), seed)
 }
 
 ///|
-fn[A] EvalContext::iter_doc(
-  self : EvalContext,
+fn[E, A] EvalContext::iter_doc(
+  self : EvalContext[E],
   item : Evaluated[A],
   cycles : @time.CycleCount,
 ) -> Evaluated[A] raise @pattern.PatternDocError {
   let id = self.fresh_id()
-  let seed = EvalContext::compose_seed(
-    "iter",
-    [item],
-    params="\{cycles.count()}",
-  )
+  let seed = compose_seed("iter", [item], params="\{cycles.count()}")
   Evaluated::Evaluated(item.doc.iter(id~, cycles~), seed)
 }
 
 ///|
-fn[A] EvalContext::ply_doc(
-  self : EvalContext,
+fn[E, A] EvalContext::ply_doc(
+  self : EvalContext[E],
   item : Evaluated[A],
   count : @pattern.PlyCount,
 ) -> Evaluated[A] raise @pattern.PatternDocError {
   let id = self.fresh_id()
-  let seed = EvalContext::compose_seed("ply", [item], params="\{count.value()}")
+  let seed = compose_seed("ply", [item], params="\{count.value()}")
   Evaluated::Evaluated(item.doc.ply(id~, count~), seed)
 }
 
 ///|
-fn[A] EvalContext::euclid_doc(
-  self : EvalContext,
+fn[E, A] EvalContext::euclid_doc(
+  self : EvalContext[E],
   item : Evaluated[A],
   rhythm : @rhythm.Rhythm,
 ) -> Evaluated[A] raise @pattern.PatternDocError {
   let id = self.fresh_id()
-  let seed = EvalContext::compose_seed("euclid", [item], params="\{rhythm}")
+  let seed = compose_seed("euclid", [item], params="\{rhythm}")
   Evaluated::Evaluated(item.doc.euclid(id~, rhythm~), seed)
 }
 
 ///|
-fn[A] EvalContext::degrade_doc(
-  self : EvalContext,
+fn[E, A] EvalContext::degrade_doc(
+  self : EvalContext[E],
   item : Evaluated[A],
   probability : @pattern.Probability,
   step : Int32?,
@@ -280,7 +336,7 @@ fn[A] EvalContext::degrade_doc(
     .then(@identity.ContentSeed::from_text(salt))
     .rng_seed()
   let id = self.fresh_id()
-  let seed = EvalContext::compose_seed(
+  let seed = compose_seed(
     "degrade",
     [item],
     params="\{probability.value()}\{salt}",
@@ -292,18 +348,14 @@ fn[A] EvalContext::degrade_doc(
 }
 
 ///|
-fn[A] EvalContext::every_doc(
-  self : EvalContext,
+fn[E, A] EvalContext::every_doc(
+  self : EvalContext[E],
   base : Evaluated[A],
   changed : Evaluated[A],
   cycles : @time.CycleCount,
 ) -> Evaluated[A] raise @pattern.PatternDocError {
   let id = self.fresh_id()
-  let seed = EvalContext::compose_seed(
-    "every",
-    [base, changed],
-    params="\{cycles.count()}",
-  )
+  let seed = compose_seed("every", [base, changed], params="\{cycles.count()}")
   Evaluated::Evaluated(
     base.doc.every(id~, n=cycles, transformed=changed.doc),
     seed,
@@ -311,8 +363,8 @@ fn[A] EvalContext::every_doc(
 }
 
 ///|
-fn EvalContext::eval_control(
-  self : EvalContext,
+fn[E] EvalContext::eval_control(
+  self : EvalContext[E],
   expr : PatternExpr,
 ) -> Evaluated[@pattern.ControlMap] raise @pattern.PatternDocError {
   if self.control_memo.get(expr) is Some(cached) {
@@ -416,8 +468,8 @@ fn EvalContext::eval_control(
 }
 
 ///|
-fn EvalContext::eval_voice(
-  self : EvalContext,
+fn[E] EvalContext::eval_voice(
+  self : EvalContext[E],
   expr : PatternExpr,
 ) -> Evaluated[EvalVoice] raise @pattern.PatternDocError {
   if self.voice_memo.get(expr) is Some(cached) {
@@ -436,7 +488,7 @@ fn EvalContext::eval_voice(
     }
     VoiceSample(sample) => {
       let id = self.fresh_id()
-      let voice = EvalVoice::Sample(sample)
+      let voice = EvalVoice::Sample(sample, expr.source_order)
       let content = "instrument:\{voice.name()}"
       Evaluated::Evaluated(
         @pattern.PatternDoc::atom(id~, value=voice, content~),
@@ -483,10 +535,10 @@ fn EvalContext::eval_voice(
 }
 
 ///|
-fn EvalContext::eval_score(
-  self : EvalContext,
+fn[E : ScorePayload] EvalContext::eval_score(
+  self : EvalContext[E],
   expr : PatternExpr,
-) -> Evaluated[ScoreEvent] raise @pattern.PatternDocError {
+) -> Evaluated[E] raise @pattern.PatternDocError {
   if self.score_memo.get(expr) is Some(cached) {
     return cached
   }
@@ -500,18 +552,23 @@ fn EvalContext::eval_score(
       )
     }
     Silence => self.silence_doc()
-    Hit(drum) => self.sound_doc(Hit(drum))
+    Hit(drum) => self.sound_doc(Hit(drum), None)
     Sample(sample) =>
-      self.sound_doc(Play(sample, pitch=sample.root_pitch().midi()))
-    Note(pitch) => self.sound_doc(Note(@sound.Instrument::default(), pitch~))
+      self.sound_doc(
+        Play(sample, pitch=sample.root_pitch().midi()),
+        expr.source_order,
+      )
+    Note(pitch) =>
+      self.sound_doc(Note(@sound.Instrument::default(), pitch~), None)
     Chord(notes) => {
       let id = self.fresh_id()
       let content = "chord:\{notes.map(n => n.to_string()).join(":")}"
-      let note_docs : Array[@pattern.PatternDoc[ScoreEvent]] = []
+      let note_docs : Array[@pattern.PatternDoc[E]] = []
       for midi in notes {
         note_docs.push(
           self.sound_doc(
             Note(@sound.Instrument::default(), pitch=midi.to_double()),
+            None,
           ).doc,
         )
       }
@@ -545,7 +602,7 @@ fn EvalContext::eval_score(
       let left = self.eval_score(base)
       let right = self.eval_score(changed)
       let id = self.fresh_id()
-      let seed = EvalContext::compose_seed("jux", [left, right])
+      let seed = compose_seed("jux", [left, right])
       Evaluated::Evaluated(left.doc.jux(id~, transformed=right.doc), seed)
     }
     Instruments(base, voices) => {
@@ -562,7 +619,7 @@ fn EvalContext::eval_score(
           id~,
           left=left.doc,
           right=right.doc,
-          apply=assign_voice,
+          apply=E::with_voice,
         ),
         seed,
       )
@@ -593,11 +650,7 @@ fn EvalContext::eval_score(
       let control_id = self.fresh_id()
       let right = @pattern.PatternDoc::control_atom(id=control_id, key~, value~)
       let id = self.fresh_id()
-      let seed = EvalContext::compose_seed(
-        "merge_control",
-        [left],
-        params="\{key}:\{value}",
-      )
+      let seed = compose_seed("merge_control", [left], params="\{key}:\{value}")
       Evaluated::Evaluated(
         @pattern.PatternDoc::merge_control(id~, left=left.doc, right~),
         seed,
@@ -636,7 +689,7 @@ fn EvalContext::eval_score(
 pub fn PatternExpr::to_snapshot(
   self : PatternExpr,
 ) -> @pattern.PatternSnapshot[ScoreEvent, Unit] raise @pattern.PatternDocError {
-  let ctx = EvalContext()
+  let ctx : EvalContext[ScoreEvent] = EvalContext()
   ctx.eval_score(self).doc.lower()
 }
 
@@ -662,11 +715,74 @@ fn event_is_heard(event : ScoreEvent, outer_gate : Gate) -> Bool {
 }
 
 ///|
+/// Deduplicates heard samples and orders them by source offset within each
+/// parsed Mini document while preserving host-side composition order across
+/// independently parsed documents or programmatic patterns.
+priv struct SampleOrderer {
+  mut next_seen : Int32
+  doc_rank : Map[Int32, Int32]
+  earliest : Map[Int32, (Int32, Int32, @sound.Sample)]
+}
+
+///|
+fn SampleOrderer::SampleOrderer() -> SampleOrderer {
+  { next_seen: 0, doc_rank: Map([]), earliest: Map([]), }
+}
+
+///|
+fn SampleOrderer::record(
+  self : SampleOrderer,
+  sample : @sound.Sample,
+  source_order : SourceOrder?,
+) -> Unit {
+  let seen = self.next_seen
+  self.next_seen = seen + 1
+  let (rank, sub_order) = match source_order {
+    Some({ document, offset, }) => {
+      let group_rank = match self.doc_rank.get(document) {
+        Some(existing) => existing
+        None => {
+          self.doc_rank[document] = seen
+          seen
+        }
+      }
+      (group_rank, offset)
+    }
+    None => (seen, 0)
+  }
+  let key = sample.number()
+  match self.earliest.get(key) {
+    Some((prev_rank, prev_sub, _)) if prev_rank < rank ||
+      (prev_rank == rank && prev_sub <= sub_order) => ()
+    _ => self.earliest[key] = (rank, sub_order, sample)
+  }
+}
+
+///|
+fn SampleOrderer::emit(
+  self : SampleOrderer,
+  visit : (@sound.Sample) -> Unit,
+) -> Unit {
+  let ordered = self.earliest.values().collect()
+  ordered.sort_by((a, b) => {
+    let cmp = a.0.compare(b.0)
+    if cmp != 0 {
+      cmp
+    } else {
+      a.1.compare(b.1)
+    }
+  })
+  for entry in ordered {
+    visit(entry.2)
+  }
+}
+
+///|
 fn repeating_heard_samples(
   expr : PatternExpr,
   outer_gate : Gate,
-) -> Array[@sound.Sample]? {
-  let ctx = EvalContext()
+) -> Array[(@sound.Sample, SourceOrder?)]? {
+  let ctx : EvalContext[HeardEvent] = EvalContext()
   let doc = ctx.eval_score(expr).doc catch { _ => return None }
   let events = doc.repeating_controlled_onsets(within=cost => {
     cost.work <= ONSET_WORK_LIMIT &&
@@ -678,10 +794,11 @@ fn repeating_heard_samples(
   match events {
     None => None
     Some(events) => {
-      let samples : Array[@sound.Sample] = []
-      for event in events {
-        if event_is_heard(event, outer_gate) && event.sound is Play(sample, ..) {
-          samples.push(sample)
+      let samples : Array[(@sound.Sample, SourceOrder?)] = []
+      for heard in events {
+        if event_is_heard(heard.event, outer_gate) &&
+          heard.event.sound is Play(sample, ..) {
+          samples.push((sample, heard.source_order))
         }
       }
       Some(samples)
@@ -739,7 +856,7 @@ fn collect_expr_heard_samples(
   expr : PatternExpr,
   gate : Gate,
   seen : Set[(PatternExpr, Gate)],
-  visit : (@sound.Sample) -> Unit,
+  orderer : SampleOrderer,
 ) -> Unit {
   if !seen.insert_and_check((expr, gate)) {
     return
@@ -755,15 +872,15 @@ fn collect_expr_heard_samples(
     | Signal(_, _, ..) => ()
     Sample(sample) | VoiceSample(sample) =>
       if !(gate is Closed) {
-        visit(sample)
+        orderer.record(sample, expr.source_order)
       }
     Sequence(children) | Stack(children) =>
       for child in children {
-        collect_expr_heard_samples(child, gate, seen, visit)
+        collect_expr_heard_samples(child, gate, seen, orderer)
       }
     Weighted(slots) =>
       for child in slots.members() {
-        collect_expr_heard_samples(child, gate, seen, visit)
+        collect_expr_heard_samples(child, gate, seen, orderer)
       }
     Degrade(_, p, _) if p.value() >= 1.0 => ()
     Reference(_, child)
@@ -774,33 +891,37 @@ fn collect_expr_heard_samples(
     | Ply(child, _)
     | Euclid(child, _)
     | Degrade(child, _, _)
-    | Slice(child, _, _) => collect_expr_heard_samples(child, gate, seen, visit)
+    | Slice(child, _, _) =>
+      collect_expr_heard_samples(child, gate, seen, orderer)
     ModulateControl(child, _, key) => {
       let next_gate = if key is Hold { Held } else { gate }
-      collect_expr_heard_samples(child, next_gate, seen, visit)
+      collect_expr_heard_samples(child, next_gate, seen, orderer)
     }
     Every(base, changed, cycles) =>
       if cycles.count() == 1 {
-        collect_expr_heard_samples(changed, gate, seen, visit)
+        collect_expr_heard_samples(changed, gate, seen, orderer)
       } else {
-        collect_expr_heard_samples(base, gate, seen, visit)
-        collect_expr_heard_samples(changed, gate, seen, visit)
+        collect_expr_heard_samples(base, gate, seen, orderer)
+        collect_expr_heard_samples(changed, gate, seen, orderer)
       }
     Jux(base, changed) => {
-      collect_expr_heard_samples(base, gate, seen, visit)
-      collect_expr_heard_samples(changed, gate, seen, visit)
+      collect_expr_heard_samples(base, gate, seen, orderer)
+      collect_expr_heard_samples(changed, gate, seen, orderer)
     }
     Instruments(base, voices) =>
       match repeating_heard_samples(expr, gate) {
-        Some(samples) => samples.each(visit)
+        Some(samples) =>
+          for item in samples {
+            orderer.record(item.0, item.1)
+          }
         None => {
-          collect_expr_heard_samples(base, gate, seen, visit)
+          collect_expr_heard_samples(base, gate, seen, orderer)
           let voice_gate = if gate is Closed && has_hold_control(base, Set([])) {
             Held
           } else {
             gate
           }
-          collect_expr_heard_samples(voices, voice_gate, seen, visit)
+          collect_expr_heard_samples(voices, voice_gate, seen, orderer)
         }
       }
     SetControl(child, setting) => {
@@ -814,25 +935,27 @@ fn collect_expr_heard_samples(
           }
         _ => gate
       }
-      collect_expr_heard_samples(child, next_gate, seen, visit)
+      collect_expr_heard_samples(child, next_gate, seen, orderer)
     }
   }
 }
 
 ///|
-/// Visit every sample reachable in `self` that can actually sound.
-/// For bounded periodic patterns, projects repeating onsets directly through
-/// `PatternDoc` so timing transforms (`every`, `iter`, `slow`, `rev`),
-/// voice selection, and `Hold`/`GateRatio` rules match playback exactly;
-/// falls back to a conservative 3-state gate walk for non-periodic or
-/// high-cost expressions.
+/// Visit every distinct sample reachable in `self` that can actually sound,
+/// ordered by source position within each Mini document and by host-side
+/// composition order across independently parsed documents.
 #internal(score_compilation)
 pub fn PatternExpr::each_heard_sample(
   self : PatternExpr,
   visit : (@sound.Sample) -> Unit,
 ) -> Unit {
+  let orderer = SampleOrderer()
   match repeating_heard_samples(self, Natural) {
-    Some(samples) => samples.each(visit)
-    None => collect_expr_heard_samples(self, Natural, Set([]), visit)
+    Some(samples) =>
+      for item in samples {
+        orderer.record(item.0, item.1)
+      }
+    None => collect_expr_heard_samples(self, Natural, Set([]), orderer)
   }
+  orderer.emit(visit)
 }

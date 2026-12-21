@@ -50,7 +50,7 @@ pub struct PatternExpr {
   kind : PatternExprKind
   // private fields
 }
-pub fn PatternExpr::PatternExpr(PatternExprKind) -> Self
+pub fn PatternExpr::PatternExpr(PatternExprKind, source_order? : SourceOrder) -> Self
 pub fn PatternExpr::each_heard_sample(Self, (@sound.Sample) -> Unit) -> Unit
 pub fn PatternExpr::to_snapshot(Self) -> @pattern.PatternSnapshot[ScoreEvent, Unit] raise @pattern.PatternDocError
 pub impl Eq for PatternExpr
@@ -115,6 +115,11 @@ pub fn SignalShape::all() -> Array[Self]
 pub fn SignalShape::name(Self) -> String
 pub fn SignalShape::parse(String) -> Self?
 pub fn SignalShape::value_at(Self, @pattern.SignalTime) -> Double
+
+pub struct SourceOrder {
+  // private fields
+}
+pub fn SourceOrder::SourceOrder(document~ : Int32, offset~ : Int32) -> Self
 
 // Type aliases
 

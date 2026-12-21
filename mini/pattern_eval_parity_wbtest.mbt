@@ -136,24 +136,6 @@ test "PatternExpr::to_snapshot preserves singleton sequence entry count, period,
 }
 
 ///|
-fn assert_heard_sample_set_matches(source : String) -> Unit raise {
-  let pattern = parse(source)
-  let expected = PreparedScore::from_pattern(pattern)
-    .info()
-    .samples()
-    .map(s => s.name())
-  let actual : Array[String] = []
-  pattern.node().expr.each_heard_sample(sample => {
-    if !actual.contains(sample.name()) {
-      actual.push(sample.name())
-    }
-  })
-  expected.sort()
-  actual.sort()
-  assert_eq(actual, expected, msg=source)
-}
-
-///|
 test "PatternExpr::each_heard_sample matches PreparedScore across hold, modulation, and timing selection cases" {
   let sources = [
     "note(\"C4\").hold(0.2).s(\"ping\").gate(0)", "s(\"ping\").gate(0).hold(\"0.1 0.2\")",
@@ -172,8 +154,31 @@ test "PatternExpr::each_heard_sample matches PreparedScore across hold, modulati
     "note(\"C4\").iter(2).s(\"ping piano_c4 burst piano_c4\")",
   ]
   for source in sources {
-    assert_heard_sample_set_matches(source)
+    assert_heard_samples_match(source)
   }
+}
+
+///|
+test "PatternExpr::each_heard_sample preserves Mini source order and host composition order" {
+  assert_heard_samples_match(
+    "let x = note(\"C4\").s(\"burst\"); let y = note(\"E4\").s(\"ping\"); stack(y, x)",
+  )
+  assert_heard_samples_match(
+    "stack(s(\"ping\").gate(0), s(\"burst\"), s(\"ping\"))",
+  )
+  let gated_first = parse("s(\"ping\").gate(0)")
+  let active_pair = parse("s(\"burst\")") + parse("s(\"ping\")")
+  let gated_combo = gated_first + active_pair
+  let gated_samples : Array[String] = []
+  gated_combo.node().expr.each_heard_sample(s => gated_samples.push(s.name()))
+  assert_eq(gated_samples, ["burst", "ping"])
+
+  let independent = @score.stack([parse("s(\"~ ping\")"), parse("s(\"burst\")")])
+  let independent_samples : Array[String] = []
+  independent.node().expr.each_heard_sample(s => {
+    independent_samples.push(s.name())
+  })
+  assert_eq(independent_samples, ["ping", "burst"])
 }
 
 ///|

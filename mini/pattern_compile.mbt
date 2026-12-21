@@ -15,9 +15,21 @@ priv struct ComposedScore {
 }
 
 ///|
+
+///|
+let next_mini_source_document : Ref[Int32] = Ref(0)
+
+///|
+fn next_source_document() -> Int32 {
+  let id = next_mini_source_document.val
+  next_mini_source_document.val = id + 1
+  id
+}
+
+///|
 fn[W] lower_notation_to_pattern_expr(
   syntax : NotationSyntax[W],
-  word : (W) -> @score.PatternExpr,
+  word : (W, MiniSpan) -> @score.PatternExpr,
 ) -> @score.PatternExpr {
   fn layers(items : Array[NotationLayer[W]]) -> @score.PatternExpr {
     fn step(s : NotationStep[W]) -> @score.PatternExpr {
@@ -25,7 +37,7 @@ fn[W] lower_notation_to_pattern_expr(
         if count == 0 {
           return match s.body {
             Rest(_) => @score.PatternExpr(Silence)
-            Word(w, _) => word(w)
+            Word(w, span) => word(w, span)
             Group(group, _) => layers(group)
           }
         }
@@ -78,6 +90,7 @@ fn lower_to_pattern_expr(
   expressions : Array[ResolvedMiniExpr],
   live : FixedArray[Bool],
 ) -> Map[Int32, @score.PatternExpr] raise SourceProblem {
+  let document = next_source_document()
   let counters : Map[String, Int32] = Map([])
   let nodes : Map[Int32, @score.PatternExpr] = Map([])
   for i, expr in expressions {
@@ -87,18 +100,22 @@ fn lower_to_pattern_expr(
     let lowered : @score.PatternExpr = match expr.node {
       Silence => @score.PatternExpr(Silence)
       Sounds(syntax) =>
-        lower_notation_to_pattern_expr(syntax, sound => {
+        lower_notation_to_pattern_expr(syntax, (sound, span) => {
           match sound {
             Drum(drum) => @score.PatternExpr(Hit(drum))
-            Sample(sample) => @score.PatternExpr(Sample(sample))
+            Sample(sample) =>
+              @score.PatternExpr(
+                Sample(sample),
+                source_order=@score.SourceOrder(document~, offset=span.start),
+              )
           }
         })
       Notes(syntax) =>
-        lower_notation_to_pattern_expr(syntax, pitch => {
+        lower_notation_to_pattern_expr(syntax, (pitch, _) => {
           @score.PatternExpr(Note(pitch.midi))
         })
       Chords(syntax) =>
-        lower_notation_to_pattern_expr(syntax, chord => {
+        lower_notation_to_pattern_expr(syntax, (chord, _) => {
           @score.PatternExpr(Chord(ReadOnlyArray::from_array(chord.notes)))
         })
       Stack(children) =>
@@ -116,10 +133,14 @@ fn lower_to_pattern_expr(
         @score.PatternExpr(Reference(id, nodes[definition.body.0]))
       }
       Instruments(NoteExpr(base), syntax) => {
-        let voices = lower_notation_to_pattern_expr(syntax, voice => {
+        let voices = lower_notation_to_pattern_expr(syntax, (voice, span) => {
           match voice {
             Instrument(inst) => @score.PatternExpr(VoiceInstrument(inst))
-            Sample(sample) => @score.PatternExpr(VoiceSample(sample))
+            Sample(sample) =>
+              @score.PatternExpr(
+                VoiceSample(sample),
+                source_order=@score.SourceOrder(document~, offset=span.start),
+              )
           }
         })
         @score.PatternExpr(Instruments(nodes[base.0], voices))
@@ -140,7 +161,7 @@ fn lower_to_pattern_expr(
             @score.PatternExpr(Every(base, nodes[changed.0], n))
           Jux(changed) => @score.PatternExpr(Jux(base, nodes[changed.0]))
           Slice(count, syntax) => {
-            let indices = lower_notation_to_pattern_expr(syntax, index => {
+            let indices = lower_notation_to_pattern_expr(syntax, (index, _) => {
               @score.PatternExpr(SliceIndex(count, index))
             })
             @score.PatternExpr(Slice(base, indices, count))
@@ -152,7 +173,7 @@ fn lower_to_pattern_expr(
             @score.PatternExpr(SetControl(base, setting))
           }
           Control(key, Steps(syntax)) => {
-            let values = lower_notation_to_pattern_expr(syntax, n => {
+            let values = lower_notation_to_pattern_expr(syntax, (n, _) => {
               @score.PatternExpr(ControlValue(key, n.value))
             })
             @score.PatternExpr(ModulateControl(base, values, key))
