@@ -384,20 +384,37 @@ fn ScoreWriter::write_pattern_expr(
 }
 
 ///|
+fn ScoreWriter::write_pattern_node(
+  self : ScoreWriter,
+  node : @score.PatternNode,
+  counters : Map[String, Int32],
+  node_memo : Map[@score.PatternNodeId, WrittenNode],
+  expr_memo : Array[(@score.PatternExpr, WrittenNode)],
+) -> WrittenNode raise SourceProblem {
+  if node_memo.get(node.id) is Some(written) {
+    return written
+  }
+  let written = self.write_pattern_expr(node.expr, counters, expr_memo)
+  node_memo.set(node.id, written)
+  written
+}
+
+///|
 fn ScoreWriter::write_composed(
   self : ScoreWriter,
-  direct : ComposedScore,
+  composed : ComposedScore,
   live~ : Bool = true,
 ) -> MusicGraph? raise SourceProblem {
-  self.write_header(direct.info, 0, live~)
+  self.write_header(composed.info, 0, live~)
   // No text source epoch for programmatic scores.
   self.pair(0L, 0)
   let counters : Map[String, Int32] = Map([])
-  let memo : Array[(@score.PatternExpr, WrittenNode)] = []
+  let node_memo : Map[@score.PatternNodeId, WrittenNode] = Map([])
+  let expr_memo : Array[(@score.PatternExpr, WrittenNode)] = []
   let remaining = Ref(SLOT_MEMBER_LIMIT)
-  match direct.body {
+  match composed.body {
     Pattern(node) => {
-      let root = self.write_pattern_expr(node.expr, counters, memo)
+      let root = self.write_pattern_node(node, counters, node_memo, expr_memo)
       check_projection_node(root, 0, 0, remaining)
       Some(self.project_loop(root, 0, live~))
     }
@@ -408,12 +425,22 @@ fn ScoreWriter::write_composed(
         section => {
           let layers = section.layers()
           if layers.length() == 1 {
-            self.write_pattern_expr(layers[0].content().expr, counters, memo)
+            self.write_pattern_node(
+              layers[0].content(),
+              counters,
+              node_memo,
+              expr_memo,
+            )
           } else {
             self.emit(
               Stack(
                 layers.map(layer => {
-                  self.write_pattern_expr(layer.content().expr, counters, memo)
+                  self.write_pattern_node(
+                    layer.content(),
+                    counters,
+                    node_memo,
+                    expr_memo,
+                  )
                 }),
               ),
               0,
