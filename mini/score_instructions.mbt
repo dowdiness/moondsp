@@ -78,14 +78,14 @@ fn ScoreWriter::write_expressions(
 ) -> Map[Int32, WrittenNode] raise SourceProblem {
   let { score, origins, } = tracked
   self.pair(origins.epoch.serial(), 0)
-  self.write_expr_graph(score, origins=Some(origins), Map([]))
+  self.write_expr_graph(score, origins, Map([]))
 }
 
 ///|
 fn ScoreWriter::write_expr_graph(
   self : ScoreWriter,
   score : ResolvedScore,
-  origins~ : ScoreOrigins?,
+  origins : ScoreOrigins,
   counters : Map[String, Int32],
 ) -> Map[Int32, WrittenNode] raise SourceProblem {
   let nodes : Map[Int32, WrittenNode] = Map([])
@@ -93,7 +93,7 @@ fn ScoreWriter::write_expr_graph(
     atom_name(counters, kind, value)
   }
   fn atom_id(pos : Int32) -> @identity.SourceAtomId? {
-    origins.map(o => o.atoms[pos])
+    Some(origins.atoms[pos])
   }
   for i, expr in score.expressions {
     if !score.live[i] {
@@ -110,52 +110,27 @@ fn ScoreWriter::write_expr_graph(
             Sample(sample) => Sample(sample, atom_id(span.start), id)
           }
         })
-        match origins {
-          Some(o) => Frame(child, o.frames[syntax.content.start])
-          None => {
-            nodes[i] = child
-            continue
-          }
-        }
+        Frame(child, origins.frames[syntax.content.start])
       }
       Notes(syntax) => {
         let child = self.notation(counters, syntax, (pitch, span) => {
           Note(pitch.midi, atom_id(span.start), name("note", pitch.text))
         })
-        match origins {
-          Some(o) => Frame(child, o.frames[syntax.content.start])
-          None => {
-            nodes[i] = child
-            continue
-          }
-        }
+        Frame(child, origins.frames[syntax.content.start])
       }
       Chords(syntax) => {
         let child = self.notation(counters, syntax, (chord, span) => {
           Chord(chord.notes, atom_id(span.start), name("chord", chord.name))
         })
-        match origins {
-          Some(o) => Frame(child, o.frames[syntax.content.start])
-          None => {
-            nodes[i] = child
-            continue
-          }
-        }
+        Frame(child, origins.frames[syntax.content.start])
       }
       Stack(children) => Stack(children.map(child => nodes[child.0]))
       Reference(binding, definition) =>
-        match origins {
-          Some(o) =>
-            Reference(
-              nodes[definition.body.0],
-              o.references[at],
-              name("binding", binding),
-            )
-          None => {
-            nodes[i] = nodes[definition.body.0]
-            continue
-          }
-        }
+        Reference(
+          nodes[definition.body.0],
+          origins.references[at],
+          name("binding", binding),
+        )
       Instruments(NoteExpr(base), syntax) =>
         Instruments(
           nodes[base.0],
@@ -195,10 +170,7 @@ fn ScoreWriter::write_expr_graph(
               key,
             )
           Control(key, Signal(signal)) => {
-            let atom = match (origins, signal.span) {
-              (Some(o), Some(span)) => Some(o.atoms[span.start])
-              _ => None
-            }
+            let atom = signal.span.map(span => origins.atoms[span.start])
             let provider = self.emit(
               Signal(
                 key,

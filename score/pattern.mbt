@@ -45,10 +45,10 @@ pub fn SignalShape::parse(name : String) -> SignalShape? {
 }
 
 ///|
-/// Unified immutable IR for both programmatic `@score.Pattern` values and
-/// parsed Mini patterns. Pure data with no embedded caches or mutable state.
+/// Structural variants of the unified immutable pattern IR shared by
+/// programmatic `@score.Pattern` values and parsed Mini patterns.
 #internal(score_compilation)
-pub(all) enum PatternExpr {
+pub(all) enum PatternExprKind {
   Silence
   Hit(@sound.Drum)
   Sample(@sound.Sample)
@@ -78,6 +78,45 @@ pub(all) enum PatternExpr {
 }
 
 ///|
+let next_pattern_expr_hash_seed : Ref[Int32] = Ref(0)
+
+///|
+fn next_hash_seed() -> Int32 {
+  let seed = next_pattern_expr_hash_seed.val
+  next_pattern_expr_hash_seed.val = seed + 1
+  seed
+}
+
+///|
+/// Unified immutable IR node for both programmatic `@score.Pattern` values and
+/// parsed Mini patterns. Pure data with no embedded caches or mutable state.
+///
+/// Equality is reference identity (`physical_equal`) while hashing uses a
+/// per-node `hash_seed`, so wrap-around of the 32-bit counter is handled safely
+/// as a hash collision rather than aliasing distinct expressions.
+#internal(score_compilation)
+pub struct PatternExpr {
+  kind : PatternExprKind
+  priv hash_seed : Int32
+}
+
+///|
+#internal(score_compilation)
+pub fn PatternExpr::PatternExpr(kind : PatternExprKind) -> PatternExpr {
+  { kind, hash_seed: next_hash_seed(), }
+}
+
+///|
+pub impl Eq for PatternExpr with fn equal(self, other) {
+  physical_equal(self, other)
+}
+
+///|
+pub impl Hash for PatternExpr with fn hash_combine(self, hasher) {
+  Hash::hash_combine(self.hash_seed, hasher)
+}
+
+///|
 /// Closed backing representation for programmatic `PatternNode` values whose
 /// `to_snapshot()` is total by construction (zero `abort` branches).
 priv enum DirectLowering {
@@ -101,27 +140,15 @@ priv enum NodeLowering {
 }
 
 ///|
-let next_pattern_node_hash_seed : Ref[Int32] = Ref(0)
-
-///|
-fn next_hash_seed() -> Int32 {
-  let seed = next_pattern_node_hash_seed.val
-  next_pattern_node_hash_seed.val = seed + 1
-  seed
-}
-
-///|
 /// Expression node pairing the unified `PatternExpr` IR with a total snapshot
 /// lowering strategy and lazy per-node snapshot cache so shared DAGs lower in
 /// linear time in the number of distinct nodes.
 ///
-/// Equality is reference identity (`physical_equal`) while hashing uses a
-/// per-node `hash_seed`, so wrap-around of the 32-bit counter is handled safely
-/// as a hash collision rather than aliasing distinct nodes.
+/// Equality is reference identity (`physical_equal`) and hashing delegates to
+/// `self.expr`.
 #internal(score_compilation)
 pub struct PatternNode {
   expr : PatternExpr
-  priv hash_seed : Int32
   priv lowering : NodeLowering
   priv mut snapshot : @pattern.PatternSnapshot[ScoreEvent, Unit]?
 }
@@ -133,7 +160,7 @@ pub impl Eq for PatternNode with fn equal(self, other) {
 
 ///|
 pub impl Hash for PatternNode with fn hash_combine(self, hasher) {
-  Hash::hash_combine(self.hash_seed, hasher)
+  Hash::hash_combine(self.expr, hasher)
 }
 
 ///|
@@ -179,18 +206,28 @@ pub fn PatternNode::each_heard_sample(
 ///|
 fn sound_expr(sound : @sound.Sound) -> PatternExpr {
   match sound {
-    Hit(drum) => Hit(drum)
+    Hit(drum) => PatternExpr(Hit(drum))
     Play(sample, pitch~) =>
       if pitch == sample.root_pitch().midi() {
-        Sample(sample)
+        PatternExpr(Sample(sample))
       } else {
-        Instruments(Note(pitch), VoiceSample(sample))
+        PatternExpr(
+          Instruments(
+            PatternExpr(Note(pitch)),
+            PatternExpr(VoiceSample(sample)),
+          ),
+        )
       }
     Note(instrument, pitch~) =>
       if instrument == @sound.Instrument::default() {
-        Note(pitch)
+        PatternExpr(Note(pitch))
       } else {
-        Instruments(Note(pitch), VoiceInstrument(instrument))
+        PatternExpr(
+          Instruments(
+            PatternExpr(Note(pitch)),
+            PatternExpr(VoiceInstrument(instrument)),
+          ),
+        )
       }
   }
 }
@@ -200,12 +237,7 @@ fn PatternNode::direct(
   expr : PatternExpr,
   lowering : DirectLowering,
 ) -> PatternNode {
-  {
-    expr,
-    hash_seed: next_hash_seed(),
-    lowering: Direct(lowering),
-    snapshot: None,
-  }
+  { expr, lowering: Direct(lowering), snapshot: None, }
 }
 
 ///|
@@ -263,7 +295,6 @@ pub fn Pattern::from_compiled(
   let owned_samples = ReadOnlyArray::from_array(samples.to_owned())
   Pattern({
     expr,
-    hash_seed: next_hash_seed(),
     lowering: Precompiled(snapshot, owned_samples),
     snapshot: Some(snapshot),
   })
@@ -362,7 +393,7 @@ pub fn[S : SampleRef] sample(
 ///|
 /// Reserve a silent slot in a sequence.
 pub fn rest() -> Pattern {
-  Pattern(PatternNode::direct(Silence, Silence))
+  Pattern(PatternNode::direct(PatternExpr(Silence), Silence))
 }
 
 ///|
@@ -373,7 +404,7 @@ fn combine_parts(
   wrap_direct : (ReadOnlyArray[PatternNode]) -> DirectLowering,
 ) -> Pattern {
   if parts.is_empty() {
-    return Pattern(PatternNode::direct(Silence, Silence))
+    return Pattern(PatternNode::direct(PatternExpr(Silence), Silence))
   }
   if unwrap_single && parts.length() == 1 {
     return parts[0]
@@ -386,13 +417,17 @@ fn combine_parts(
 ///|
 /// Give each part an equal share of each cycle.
 pub fn sequence(parts : Array[Pattern]) -> Pattern {
-  combine_parts(parts, false, exprs => Sequence(exprs), nodes => Sequence(nodes))
+  combine_parts(parts, false, exprs => PatternExpr(Sequence(exprs)), nodes => {
+    Sequence(nodes)
+  })
 }
 
 ///|
 /// Play all parts together, in order. Equivalent to combining them with +.
 pub fn stack(parts : Array[Pattern]) -> Pattern {
-  combine_parts(parts, true, exprs => Stack(exprs), nodes => Stack(nodes))
+  combine_parts(parts, true, exprs => PatternExpr(Stack(exprs)), nodes => {
+    Stack(nodes)
+  })
 }
 
 ///|
@@ -403,7 +438,7 @@ pub impl Add for Pattern with fn add(self, other) {
 ///|
 /// Reverse each cycle.
 pub fn Pattern::reverse(self : Pattern) -> Pattern {
-  Pattern(PatternNode::direct(Rev(self.0.expr), Rev(self.0)))
+  Pattern(PatternNode::direct(PatternExpr(Rev(self.0.expr)), Rev(self.0)))
 }
 
 ///|
@@ -434,7 +469,12 @@ pub fn[F : TimeFactor] Pattern::fast(
   factor : F,
 ) -> Pattern raise @pattern.InvalidTimeScale {
   let scale = F::scale(factor)
-  Pattern(PatternNode::direct(Fast(self.0.expr, scale), Fast(self.0, scale)))
+  Pattern(
+    PatternNode::direct(
+      PatternExpr(Fast(self.0.expr, scale)),
+      Fast(self.0, scale),
+    ),
+  )
 }
 
 ///|
@@ -444,7 +484,12 @@ pub fn[F : TimeFactor] Pattern::slow(
   factor : F,
 ) -> Pattern raise @pattern.InvalidTimeScale {
   let scale = F::scale(factor)
-  Pattern(PatternNode::direct(Slow(self.0.expr, scale), Slow(self.0, scale)))
+  Pattern(
+    PatternNode::direct(
+      PatternExpr(Slow(self.0.expr, scale)),
+      Slow(self.0, scale),
+    ),
+  )
 }
 
 ///|
@@ -455,7 +500,10 @@ fn Pattern::with_control_expr(
 ) -> Pattern raise @pattern.InvalidControl {
   let setting = @pattern.ControlSetting(key, value)
   Pattern(
-    PatternNode::direct(Scalar(self.0.expr, setting), Control(self.0, setting)),
+    PatternNode::direct(
+      PatternExpr(Scalar(self.0.expr, setting)),
+      Control(self.0, setting),
+    ),
   )
 }
 
