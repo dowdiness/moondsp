@@ -1,6 +1,6 @@
 ///|
-/// Every variant of `@score.CompiledExpr`, mirrored here so that adding a new
-/// variant to `@score.CompiledExpr` fails compilation of this parity suite
+/// Every variant of `@score.PatternExpr`, mirrored here so that adding a new
+/// variant to `@score.PatternExpr` fails compilation of this parity suite
 /// until it is covered, and runtime coverage can verify all 26 variants ran.
 #derive(Eq, Hash, Debug)
 priv enum CompiledExprKind {
@@ -63,8 +63,8 @@ let all_compiled_expr_kinds : Array[CompiledExprKind] = [
 ]
 
 ///|
-fn record_compiled_expr_kinds(
-  expr : @score.CompiledExpr,
+fn record_pattern_node_kinds(
+  expr : @score.PatternExpr,
   seen : Set[CompiledExprKind],
 ) -> Unit {
   match expr {
@@ -81,95 +81,78 @@ fn record_compiled_expr_kinds(
     Sequence(children) => {
       seen.insert(KSequence)
       for child in children {
-        record_compiled_expr_kinds(child, seen)
+        record_pattern_node_kinds(child, seen)
       }
     }
     Stack(children) => {
       seen.insert(KStack)
       for child in children {
-        record_compiled_expr_kinds(child, seen)
+        record_pattern_node_kinds(child, seen)
       }
     }
     Weighted(slots) => {
       seen.insert(KWeighted)
       for child in slots.members() {
-        record_compiled_expr_kinds(child, seen)
+        record_pattern_node_kinds(child, seen)
       }
     }
     Rev(child) => {
       seen.insert(KRev)
-      record_compiled_expr_kinds(child, seen)
+      record_pattern_node_kinds(child, seen)
     }
     Fast(child, _) => {
       seen.insert(KFast)
-      record_compiled_expr_kinds(child, seen)
+      record_pattern_node_kinds(child, seen)
     }
     Slow(child, _) => {
       seen.insert(KSlow)
-      record_compiled_expr_kinds(child, seen)
+      record_pattern_node_kinds(child, seen)
     }
     Iter(child, _) => {
       seen.insert(KIter)
-      record_compiled_expr_kinds(child, seen)
+      record_pattern_node_kinds(child, seen)
     }
     Ply(child, _) => {
       seen.insert(KPly)
-      record_compiled_expr_kinds(child, seen)
+      record_pattern_node_kinds(child, seen)
     }
-    Euclid(child, _, _, _) => {
+    Euclid(child, _) => {
       seen.insert(KEuclid)
-      record_compiled_expr_kinds(child, seen)
+      record_pattern_node_kinds(child, seen)
     }
     Degrade(child, _, _) => {
       seen.insert(KDegrade)
-      record_compiled_expr_kinds(child, seen)
+      record_pattern_node_kinds(child, seen)
     }
     Every(left, right, _) => {
       seen.insert(KEvery)
-      record_compiled_expr_kinds(left, seen)
-      record_compiled_expr_kinds(right, seen)
+      record_pattern_node_kinds(left, seen)
+      record_pattern_node_kinds(right, seen)
     }
     Jux(left, right) => {
       seen.insert(KJux)
-      record_compiled_expr_kinds(left, seen)
-      record_compiled_expr_kinds(right, seen)
+      record_pattern_node_kinds(left, seen)
+      record_pattern_node_kinds(right, seen)
     }
     Instruments(left, right) => {
       seen.insert(KInstruments)
-      record_compiled_expr_kinds(left, seen)
-      record_compiled_expr_kinds(right, seen)
+      record_pattern_node_kinds(left, seen)
+      record_pattern_node_kinds(right, seen)
     }
     Slice(left, right, _) => {
       seen.insert(KSlice)
-      record_compiled_expr_kinds(left, seen)
-      record_compiled_expr_kinds(right, seen)
+      record_pattern_node_kinds(left, seen)
+      record_pattern_node_kinds(right, seen)
     }
-    Scalar(child, _, _) => {
+    Scalar(child, _) => {
       seen.insert(KScalar)
-      record_compiled_expr_kinds(child, seen)
+      record_pattern_node_kinds(child, seen)
     }
     ControlPattern(left, right, _) => {
       seen.insert(KControlPattern)
-      record_compiled_expr_kinds(left, seen)
-      record_compiled_expr_kinds(right, seen)
+      record_pattern_node_kinds(left, seen)
+      record_pattern_node_kinds(right, seen)
     }
-  }
-}
-
-///|
-fn record_pattern_node_kinds(
-  node : @score.PatternNode,
-  seen : Set[CompiledExprKind],
-) -> Unit {
-  match node.expr {
-    Compiled(expr, _, _) => record_compiled_expr_kinds(expr, seen)
-    Sequence(children) | Stack(children) =>
-      for child in children {
-        record_pattern_node_kinds(child, seen)
-      }
-    Rev(child) | Fast(child, _) | Slow(child, _) | Control(child, _, _) =>
-      record_pattern_node_kinds(child, seen)
-    Silence | Sound(_) => ()
   }
 }
 
@@ -836,7 +819,7 @@ test "property: parsed Mini patterns match direct compilation across all 26 Comp
         PlaybackInput::text(source, catalog~),
       )
       let pattern = parse(source, catalog~)
-      record_pattern_node_kinds(pattern.expr(), seen)
+      record_pattern_node_kinds(pattern.expr().expr, seen)
       let parsed = PreparedScore::from_pattern(pattern, catalog~)
       check_compiled_parity(direct, parsed, source)
       |> @qc.counterexample(source)
@@ -886,4 +869,26 @@ test "property: parsed Mini songs match direct compilation across CompiledExpr" 
     },
     max_success=80,
   )
+}
+
+///|
+test "composed parsed Mini patterns keep only heard required samples" {
+  let catalog = @sound.Catalog::standard()
+  let phrase = parse("note(\"C4\").s(\"burst piano_c4\")", catalog~)
+  let cases : Array[(String, @score.Pattern)] = [
+    ("raw", phrase),
+    ("gain", phrase.gain(0.5)),
+    ("stack_hit", phrase + @score.hit(@sound.Bd)),
+    ("fast", phrase.fast(2)),
+    ("slow", phrase.slow(2)),
+    ("rev", phrase.rev()),
+    ("sequence", @score.sequence([phrase, @score.rest()])),
+    ("stack", @score.stack([phrase, @score.note(60.0)])),
+  ]
+  for entry in cases {
+    let (label, pattern) = entry
+    let prepared = PreparedScore::from_pattern(pattern, catalog~)
+    let names = prepared.info().samples().map(sample => sample.name())
+    assert_eq(names, ["burst"], msg=label)
+  }
 }

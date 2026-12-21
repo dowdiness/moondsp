@@ -246,8 +246,10 @@ fn Parser::read_control_value(
   if name.is_empty() {
     return Number(self.read_number())
   }
-  guard MiniShape::parse(name) is Some(shape) else {
-    let signals = MiniShape::all().map(MiniShape::name).join(", ")
+  guard @score.SignalShape::parse(name) is Some(shape) else {
+    let signals = @score.SignalShape::all()
+      .map(@score.SignalShape::name)
+      .join(", ")
     raise Mistake(
       start,
       "expected a number, a quoted pattern, or a signal (\{signals}), got '\{name}'",

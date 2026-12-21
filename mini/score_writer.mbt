@@ -212,7 +212,7 @@ fn ScoreWriter::emit(
     }
     Signal(key, signal, _, name) => {
       control(key)
-      word(signal.shape.code())
+      word(signal_shape_code(signal.shape))
       number(signal.low)
       number(signal.high)
       scale(signal.rate)
