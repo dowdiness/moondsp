@@ -34,10 +34,10 @@ type Pattern
 pub fn Pattern::delay(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::duck(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::events(Self, during? : @pattern.TimeSpan) -> Array[@pattern.Event[ScoreEvent]] raise @pattern.QueryError
-pub fn Pattern::expr(Self) -> PatternNode
 pub fn[F : TimeFactor] Pattern::fast(Self, F) -> Self raise @pattern.InvalidTimeScale
 pub fn Pattern::from_compiled(PatternExpr, @pattern.PatternSnapshot[ScoreEvent, Unit], samples? : ArrayView[@sound.Sample]) -> Self
 pub fn Pattern::gain(Self, Double) -> Self raise @pattern.InvalidControl
+pub fn Pattern::node(Self) -> PatternNode
 pub fn Pattern::pan(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::rev(Self) -> Self
 pub fn Pattern::room(Self, Double) -> Self raise @pattern.InvalidControl
@@ -75,10 +75,14 @@ pub(all) enum PatternExpr {
 }
 
 pub struct PatternNode {
+  id : PatternNodeId
   expr : PatternExpr
   // private fields
 }
-pub fn PatternNode::each_required_sample(Self, (@sound.Sample) -> Unit) -> Unit
+pub fn PatternNode::each_heard_sample(Self, (@sound.Sample) -> Unit) -> Unit
+
+#derive(Eq, Hash)
+pub struct PatternNodeId(Int32)
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ScoreEvent {

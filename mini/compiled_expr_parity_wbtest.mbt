@@ -560,10 +560,7 @@ fn compile_prepared_to_score(
   let window = calibrated_window()
   let hz = 48000
   let keys = FixedArray::make(pool_count, score_controls)
-  let stage = match prepared.body {
-    Tracked(tracked, _) => Write(tracked)
-    Direct(direct, _) => WriteDirect(direct)
-  }
+  let stage = Write(prepared.pending)
   let job = score_job(stage, window, hz, keys)
   let compiled = for result = job.advance() {
     if result is Some(s) {
@@ -819,7 +816,7 @@ test "property: parsed Mini patterns match direct compilation across all 26 Comp
         PlaybackInput::text(source, catalog~),
       )
       let pattern = parse(source, catalog~)
-      record_pattern_node_kinds(pattern.expr().expr, seen)
+      record_pattern_node_kinds(pattern.node().expr, seen)
       let parsed = PreparedScore::from_pattern(pattern, catalog~)
       check_compiled_parity(direct, parsed, source)
       |> @qc.counterexample(source)

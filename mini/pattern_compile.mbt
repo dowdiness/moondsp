@@ -3,14 +3,14 @@
 const PATTERN_EXPR_MAX_DEPTH : Int32 = 128
 
 ///|
-priv enum DirectBody {
+priv enum ComposedBody {
   Pattern(@score.PatternNode)
   Arrangement(@song.Song[@score.PatternNode], Bool)
 }
 
 ///|
-priv struct DirectScore {
-  body : DirectBody
+priv struct ComposedScore {
+  body : ComposedBody
   info : ScoreInfo
 }
 
@@ -61,7 +61,7 @@ fn[W] lower_notation_to_pattern_expr(
 /// Lower resolved Mini expressions directly into the unified `@score.PatternExpr`
 /// DAG so parsed patterns and songs keep exact parse-time semantics (modifiers,
 /// voiced chords, bindings, and catalog-resolved samples) without re-parsing.
-fn lower_expr_graph_to_compiled(
+fn lower_to_pattern_expr(
   expressions : Array[ResolvedMiniExpr],
   live : FixedArray[Bool],
 ) -> Map[Int32, @score.PatternExpr] raise SourceProblem {
@@ -213,15 +213,12 @@ fn validate_pattern_expr(
 }
 
 ///|
-fn validate_pattern_node(
+fn collect_heard_samples(
   node : @score.PatternNode,
-  catalog : @sound.Catalog,
   seen : Set[Int32],
   samples : Array[@sound.Sample],
-  visits : Ref[Int32],
-) -> Unit raise SourceProblem {
-  validate_pattern_expr(node.expr, catalog, visits, 0)
-  node.each_required_sample(sample => {
+) -> Unit {
+  node.each_heard_sample(sample => {
     if seen.insert_and_check(sample.number()) {
       samples.push(sample)
     }
@@ -229,15 +226,16 @@ fn validate_pattern_node(
 }
 
 ///|
-fn prepare_direct_pattern(
+fn prepare_pattern(
   pattern : @score.Pattern,
   catalog : @sound.Catalog,
-) -> DirectScore raise SourceProblem {
-  let node = pattern.expr()
+) -> ComposedScore raise SourceProblem {
+  let node = pattern.node()
   let seen : Set[Int32] = Set([])
   let samples : Array[@sound.Sample] = []
   let visits = Ref(0)
-  validate_pattern_node(node, catalog, seen, samples, visits)
+  validate_pattern_expr(node.expr, catalog, visits, 0)
+  collect_heard_samples(node, seen, samples)
   {
     body: Pattern(node),
     info: {
@@ -253,23 +251,25 @@ fn prepare_direct_pattern(
 }
 
 ///|
-fn prepare_direct_song(
+fn prepare_song(
   song : @song.Song[@score.Pattern],
   repeat : Bool,
   catalog : @sound.Catalog,
-) -> DirectScore raise SourceProblem {
-  let expr_song = song.map(@score.Pattern::expr)
+) -> ComposedScore raise SourceProblem {
+  let node_song = song.map(@score.Pattern::node)
   let seen : Set[Int32] = Set([])
   let samples : Array[@sound.Sample] = []
   let visits = Ref(0)
   let visited_sections : Array[@song.Section[@score.PatternNode]] = []
   let outline : Array[PartOutline] = []
-  for occurrence in expr_song.occurrences() {
+  for occurrence in node_song.occurrences() {
     let section = occurrence.section()
     if !visited_sections.iter().any(s => same_section_body(s, section)) {
       visited_sections.push(section)
       for layer in section.layers() {
-        validate_pattern_node(layer.content(), catalog, seen, samples, visits)
+        let node = layer.content()
+        validate_pattern_expr(node.expr, catalog, visits, 0)
+        collect_heard_samples(node, seen, samples)
       }
     }
     outline.push({
@@ -280,10 +280,10 @@ fn prepare_direct_song(
     })
   }
   {
-    body: Arrangement(expr_song, repeat),
+    body: Arrangement(node_song, repeat),
     info: {
-      layout: Song(expr_song.duration(), repeat~),
-      bpm: expr_song.bpm().unwrap_or(DEFAULT_BPM),
+      layout: Song(node_song.duration(), repeat~),
+      bpm: node_song.bpm().unwrap_or(DEFAULT_BPM),
       delay: DelayConfig::default(),
       master: MasterConfig::default(),
       outline,
@@ -384,9 +384,9 @@ fn ScoreWriter::write_pattern_expr(
 }
 
 ///|
-fn ScoreWriter::write_direct(
+fn ScoreWriter::write_composed(
   self : ScoreWriter,
-  direct : DirectScore,
+  direct : ComposedScore,
   live~ : Bool = true,
 ) -> MusicGraph? raise SourceProblem {
   self.write_header(direct.info, 0, live~)

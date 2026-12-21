@@ -105,22 +105,37 @@ priv enum NodeLowering {
 /// lowering strategy and lazy per-node snapshot cache so shared DAGs lower in
 /// linear time in the number of distinct nodes.
 #internal(score_compilation)
+#derive(Eq, Hash)
+pub struct PatternNodeId(Int32)
+
+///|
+let next_pattern_node_id : Ref[Int32] = Ref(0)
+
+///|
+fn fresh_pattern_node_id() -> PatternNodeId {
+  let id = next_pattern_node_id.val
+  next_pattern_node_id.val = id + 1
+  PatternNodeId(id)
+}
+
+///|
+#internal(score_compilation)
 pub struct PatternNode {
+  id : PatternNodeId
   expr : PatternExpr
   priv lowering : NodeLowering
   priv mut snapshot : @pattern.PatternSnapshot[ScoreEvent, Unit]?
 }
 
 ///|
-fn PatternNode::collect_required_samples(
+fn PatternNode::collect_heard_samples(
   self : PatternNode,
-  seen_nodes : Array[PatternNode],
+  seen_nodes : Set[PatternNodeId],
   visit : (@sound.Sample) -> Unit,
 ) -> Unit {
-  if seen_nodes.any(node => physical_equal(node, self)) {
+  if !seen_nodes.insert_and_check(self.id) {
     return
   }
-  seen_nodes.push(self)
   match self.lowering {
     Precompiled(_, samples) =>
       for sample in samples {
@@ -132,24 +147,24 @@ fn PatternNode::collect_required_samples(
         Sound(Play(sample, ..)) => visit(sample)
         Sequence(parts) | Stack(parts) =>
           for part in parts {
-            part.collect_required_samples(seen_nodes, visit)
+            part.collect_heard_samples(seen_nodes, visit)
           }
         Rev(child) | Fast(child, _) | Slow(child, _) | Control(child, _) =>
-          child.collect_required_samples(seen_nodes, visit)
+          child.collect_heard_samples(seen_nodes, visit)
       }
   }
 }
 
 ///|
-/// Visit every sample required by `self` in left-to-right order, reusing the
+/// Visit every sample heard in `self` in left-to-right order, reusing the
 /// precomputed heard-sample lists of nested `Precompiled` Mini patterns so
 /// composing them with `@score` combinators never pulls in unused samples.
 #internal(score_compilation)
-pub fn PatternNode::each_required_sample(
+pub fn PatternNode::each_heard_sample(
   self : PatternNode,
   visit : (@sound.Sample) -> Unit,
 ) -> Unit {
-  self.collect_required_samples([], visit)
+  self.collect_heard_samples(Set([]), visit)
 }
 
 ///|
@@ -176,7 +191,12 @@ fn PatternNode::direct(
   expr : PatternExpr,
   lowering : DirectLowering,
 ) -> PatternNode {
-  { expr, lowering: Direct(lowering), snapshot: None, }
+  {
+    id: fresh_pattern_node_id(),
+    expr,
+    lowering: Direct(lowering),
+    snapshot: None,
+  }
 }
 
 ///|
@@ -233,6 +253,7 @@ pub fn Pattern::from_compiled(
 ) -> Pattern {
   let owned_samples = ReadOnlyArray::from_array(samples.to_owned())
   Pattern({
+    id: fresh_pattern_node_id(),
     expr,
     lowering: Precompiled(snapshot, owned_samples),
     snapshot: Some(snapshot),
@@ -248,9 +269,9 @@ pub fn Pattern::snapshot(
 }
 
 ///|
-/// Structural expression backing this playable pattern.
+/// Root expression node backing this playable pattern.
 #internal(score_compilation)
-pub fn Pattern::expr(self : Pattern) -> PatternNode {
+pub fn Pattern::node(self : Pattern) -> PatternNode {
   self.0
 }
 
