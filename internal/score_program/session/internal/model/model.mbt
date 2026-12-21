@@ -35,6 +35,7 @@ pub fn create(
   clock : @transport.Clock,
   frames : @transport.BlockFrames,
   keys : FixedArray[FixedArray[@control.Control]],
+  pool_voices : FixedArray[Int32],
 ) -> Session {
   let window = @pattern.QueryWindow::from_span(
     clock.block_span(frames, tempo=try! @transport.Tempo(1000.0)),
@@ -46,6 +47,7 @@ pub fn create(
       hz,
       window,
       keys: FixedArray::makei(keys.length(), i => keys[i].copy()),
+      pool_voices: pool_voices.copy(),
     },
   }
 }
@@ -82,6 +84,7 @@ pub struct Profile {
   hz : Int32
   window : @pattern.QueryWindow
   keys : FixedArray[FixedArray[@control.Control]]
+  pool_voices : FixedArray[Int32]
 }
 
 ///|

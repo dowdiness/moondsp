@@ -107,7 +107,7 @@ test("while playing, each graph marks where its signal is and shows the value it
 test("a time precision refusal clears the preview and recovers on edit", async ({ page }) => {
   await page.goto("/");
   const graphs = page.locator(".cm-signal-preview");
-  const message = page.getByText(/exceeds the query expansion limit .*time precision/);
+  const message = page.getByText(/exceeds time precision/);
   const source = 'note("60").gain(saw)';
   await replaceCode(page, source);
   await expect(graphs).toHaveCount(1);

@@ -6,18 +6,18 @@ priv struct SweepPoint {
 }
 
 ///|
-/// Visit the occurrence multiplicities at every potential peak of a
-/// half-open query. A window of k periods plus r touches k copies of
-/// each part and one per overlapping interval (start - r, end). This
-/// includes the window straddling a seam when r = 0. Counts saturate
-/// above every admission budget. The view is valid during the call.
+/// Visit the sweep timestamp and occurrence multiplicities at every potential
+/// peak of a half-open query. A window of k periods plus r touches k copies of
+/// each part and one per overlapping interval (start - r, end). This includes
+/// the window straddling a seam when r = 0. Counts saturate above every
+/// admission budget. The view is valid during the call.
 fn arrangement_windows(
   parts : Array[@pattern.TimeSpan],
   duration : @time.Rational,
   repeating : Bool,
   width : @time.Rational,
   last_start? : @time.Rational,
-  visit : (ArrayView[Int32]) -> Unit,
+  visit : (@time.Rational, ArrayView[Int32]) -> Unit,
 ) -> Unit raise SourceProblem {
   let zero = @time.Rational::from_int(0)
   let (copies, residual) = if repeating {
@@ -61,7 +61,7 @@ fn arrangement_windows(
   points.sort_by((a, b) => a.time.compare(b.time))
   let active = Array::make(parts.length(), copies)
   if copies > 0 && points.is_empty() {
-    visit(active[:])
+    visit(zero, active[:])
   }
   let mut i = 0
   while i < points.length() {
@@ -75,7 +75,42 @@ fn arrangement_windows(
       i += 1
     }
     if entered {
-      visit(active[:])
+      visit(at, active[:])
+    }
+  }
+}
+
+///|
+/// Resolve a human-readable cycle interval for an active set of occurrences at
+/// sweep timestamp `at`. When the active parts share a non-empty overlap span,
+/// report that overlap (`cycles start..end`); when they only meet across a
+/// seam or repeat boundary, report `[at, at + width)`.
+fn peak_cycle_window(
+  spans : Array[@pattern.TimeSpan],
+  active : ArrayView[Int32],
+  at : @time.Rational,
+  width : @time.Rational,
+) -> CycleWindow {
+  let mut overlap_start : @time.Rational? = None
+  let mut overlap_end : @time.Rational? = None
+  for i, count in active {
+    if count > 0 {
+      let span = spans[i]
+      overlap_start = match overlap_start {
+        None => Some(span.begin)
+        Some(prev) => Some(if span.begin > prev { span.begin } else { prev })
+      }
+      overlap_end = match overlap_end {
+        None => Some(span.end_)
+        Some(prev) => Some(if span.end_ < prev { span.end_ } else { prev })
+      }
+    }
+  }
+  match (overlap_start, overlap_end) {
+    (Some(start), Some(end)) if start < end => CycleWindow(start~, end~)
+    _ => {
+      let end = at.checked_add(width).unwrap_or(at)
+      CycleWindow(start=at, end~)
     }
   }
 }

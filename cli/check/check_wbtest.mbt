@@ -72,35 +72,33 @@ fn gen_report() -> @cqc.Generator[Report] {
       )
     }),
     @cqc.int_range(1, 64, inclusive=false).flat_map(depth => {
-      let pat_detail : @mini.ExpansionDetail = {
-        metric: Events,
-        measured: Some(512.0),
-        limit: 256.0,
-        section: None,
-        layer: None,
-      }
-      let arr_detail : @mini.ExpansionDetail = {
-        metric: Work,
-        measured: Some(4550.0),
-        limit: 3500.0,
-        section: Some("aurora"),
-        layer: Some("melody"),
-      }
-      let overflow_detail : @mini.ExpansionDetail = {
-        metric: Magnitude,
-        measured: None,
-        limit: 1.0e7,
-        section: None,
-        layer: None,
-      }
+      let pat_detail = @mini.BudgetExceeded(
+        budget=EventsPerBlock,
+        used=512.0,
+        limit=256.0,
+      )
+      let arr_detail = @mini.BudgetExceeded(
+        budget=BlockReadBudget,
+        used=8212.0,
+        limit=8192.0,
+        window=@mini.CycleWindow::cycles(0, 16),
+        heaviest=[
+          @mini.BudgetShare(used=4550.0, section="aurora", layer="melody"),
+          @mini.BudgetShare(used=3662.0, section="drift", layer="pad"),
+        ],
+      )
+      let overflow_detail = @mini.BudgetExceeded(
+        budget=TimePrecision,
+        limit=1.0e7,
+      )
       @cqc.elements([
         @mini.SourceLimit::Length,
         Nesting(depth),
         ConstructionWork(depth),
         ScoreCapacity(depth),
-        PatternExpansion(pat_detail),
-        ArrangementExpansion(arr_detail),
-        ArrangementExpansion(overflow_detail),
+        PatternBudget(pat_detail),
+        ArrangementBudget(arr_detail),
+        ArrangementBudget(overflow_detail),
         Occurrences,
         EuclideanSteps,
         NotationNodes,
@@ -257,18 +255,18 @@ test "prop: the JSON report states the verdict in a fixed key order and parses b
                   p
                   is { "limit": String("nesting"), "depth": Number(d, ..), .. } &&
                   d == depth.to_double()
-                OverLimit(PatternExpansion(detail) as limit)
-                | OverLimit(ArrangementExpansion(detail) as limit) => {
-                  let expected_keys = ["kind", "limit", "metric"]
-                  if detail.measured is Some(m) && !m.is_inf() && !m.is_nan() {
-                    expected_keys.push("measured")
+                OverLimit(PatternBudget(detail) as limit)
+                | OverLimit(ArrangementBudget(detail) as limit) => {
+                  let expected_keys = ["kind", "limit", "budget"]
+                  if detail.used is Some(m) && !m.is_inf() && !m.is_nan() {
+                    expected_keys.push("used")
                   }
                   expected_keys.push("maximum")
-                  if detail.section is Some(_) {
-                    expected_keys.push("section")
+                  if detail.window is Some(_) {
+                    expected_keys.push("window")
                   }
-                  if detail.layer is Some(_) {
-                    expected_keys.push("layer")
+                  if !detail.heaviest.is_empty() {
+                    expected_keys.push("heaviest")
                   }
                   expected_keys.push("message")
                   keys(p) == expected_keys &&
@@ -276,12 +274,12 @@ test "prop: the JSON report states the verdict in a fixed key order and parses b
                   p
                   is {
                     "limit": String(name),
-                    "metric": String(metric),
+                    "budget": String(budget),
                     "maximum": Number(max, ..),
                     ..
                   } &&
                   name == limit_name(limit) &&
-                  metric == expansion_metric_name(detail.metric) &&
+                  budget == budget_name(detail.budget) &&
                   max == detail.limit
                 }
                 OverLimit(_) =>
@@ -299,20 +297,18 @@ test "prop: the JSON report states the verdict in a fixed key order and parses b
 
 ///|
 test "prop: over-limit reports name each limit differently" {
-  let detail : @mini.ExpansionDetail = {
-    metric: Work,
-    measured: Some(4000.0),
-    limit: 3500.0,
-    section: None,
-    layer: None,
-  }
+  let detail = @mini.BudgetExceeded(
+    budget=QueryCalls,
+    used=4000.0,
+    limit=3500.0,
+  )
   let limits = [
     @mini.SourceLimit::Length,
     Nesting(1),
     ConstructionWork(0),
     ScoreCapacity(0),
-    PatternExpansion(detail),
-    ArrangementExpansion(detail),
+    PatternBudget(detail),
+    ArrangementBudget(detail),
     Occurrences,
     EuclideanSteps,
     NotationNodes,

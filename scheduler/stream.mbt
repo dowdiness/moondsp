@@ -81,7 +81,8 @@ pub fn Stream::select(
   guard @read.fits_tempo(p, tempo) else { return RepeatShorterThanBlock }
   let stop = @read.stop_tick(p, self.owner.clock)
   guard stop != @read.END_OUT_OF_RANGE else { return SongEndOutOfRange }
-  guard c.reserved(p, continuing) <= @read.READ_LIMIT.to_int64() else {
+  let mode : ActivationMode = if continuing { LiveReplace } else { FreshStart }
+  guard c.block_read_budget(p, mode~) <= @read.READ_LIMIT.to_int64() else {
     return EvaluationLimit
   }
   @session.select_grant(self.arena)

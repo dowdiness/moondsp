@@ -346,8 +346,9 @@ test "sealing depends only on the input and window, even after a cancelled dirty
         window: calibrated_window(),
         ticks: old.ticks,
         keys: old.keys,
+        pool_voices: [],
         buffer: old.buffer,
-        export_until: None,
+        target: LivePlayback,
       }
       for round = 0; round < 8; round = round + 1 {
         for _ in 0..<batch {
@@ -381,13 +382,16 @@ test "the final pool word must fit even when reusing a dirty writer" {
       used,
       parts: [],
       comparison: 0,
+      info: None,
     }
-    assert_true(audit.measure(score.window, score.ticks))
+    assert_true(audit.measure(score.window, score.ticks, LivePlayback))
     let result = Ok(
       audit.seal(
         score.window,
         score.ticks,
         FixedArray::make(pool_count, [Gain]),
+        [],
+        LivePlayback,
       ),
     ) catch {
       e => Err(e)
@@ -420,6 +424,7 @@ test "separate image, comparison, window and event limits are inclusive" {
       used: @read.executable_words(score.program),
       parts: [],
       comparison: SCORE_COMPARE_WORDS - 7,
+      info: None,
     }
     let fit = Ok(audit.compare_words(7 + delta)) catch { e => Err(e) }
     assert_eq(fit is Ok(_), delta <= 0)
@@ -464,14 +469,17 @@ test "query budgets saturate independently before multiplication can wrap" {
         parts: [],
         used: @read.executable_words(score.program),
         comparison: 0,
+        info: None,
       }
-      assert_true(audit.measure(score.window, score.ticks))
+      assert_true(audit.measure(score.window, score.ticks, LivePlayback))
       audit.parts[0] = cost
       let accepted = Ok(
         audit.seal(
           score.window,
           score.ticks,
           FixedArray::make(pool_count, score_controls),
+          [],
+          LivePlayback,
         ),
       ) catch {
         e => Err(e)

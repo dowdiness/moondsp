@@ -25,8 +25,8 @@ fn limit_name(limit : @mini.SourceLimit) -> String {
     Nesting(_) => "nesting"
     ConstructionWork(_) => "construction-work"
     ScoreCapacity(_) => "score-capacity"
-    PatternExpansion(_) => "pattern-expansion"
-    ArrangementExpansion(_) => "arrangement-expansion"
+    PatternBudget(_) => "pattern-budget"
+    ArrangementBudget(_) => "arrangement-budget"
     EntryPeriod => "entry-period"
     Occurrences => "occurrences"
     EuclideanSteps => "euclidean-steps"
@@ -35,37 +35,61 @@ fn limit_name(limit : @mini.SourceLimit) -> String {
 }
 
 ///|
-fn expansion_metric_name(metric : @mini.ExpansionMetric) -> String {
-  match metric {
-    Events => "events"
-    Work => "work"
-    Depth => "depth"
-    Magnitude => "magnitude"
+fn budget_name(budget : @mini.PlaybackBudget) -> String {
+  match budget {
+    EventsPerBlock => "events-per-block"
+    QueryCalls => "query-calls"
+    EmittedRows => "emitted-rows"
+    BlockReadBudget => "block-read-budget"
+    QueryPasses => "query-passes"
+    QueryDepth => "query-depth"
+    TimePrecision => "time-precision"
+    @mini.PlaybackBudget::.. => budget.label()
   }
 }
 
 ///|
-fn expansion_problem_json(
+fn budget_share_json(share : @mini.BudgetShare) -> Json {
+  let fields : Map[String, Json] = Map([])
+  if share.section is Some(section) {
+    fields["section"] = Json::string(section)
+  }
+  if share.layer is Some(layer) {
+    fields["layer"] = Json::string(layer)
+  }
+  if !share.used.is_inf() && !share.used.is_nan() {
+    fields["used"] = Json::number(share.used)
+  }
+  Json::object(fields)
+}
+
+///|
+fn budget_problem_json(
   limit : @mini.SourceLimit,
-  detail : @mini.ExpansionDetail,
+  detail : @mini.BudgetExceeded,
   message : Json,
 ) -> Json {
   let fields : Map[String, Json] = {
     "kind": "over-limit",
     "limit": Json::string(limit_name(limit)),
-    "metric": Json::string(expansion_metric_name(detail.metric)),
+    "budget": Json::string(budget_name(detail.budget)),
   }
-  if detail.measured is Some(measured) &&
-    !measured.is_inf() &&
-    !measured.is_nan() {
-    fields["measured"] = Json::number(measured)
+  if detail.used is Some(used) && !used.is_inf() && !used.is_nan() {
+    fields["used"] = Json::number(used)
   }
   fields["maximum"] = Json::number(detail.limit)
-  if detail.section is Some(section) {
-    fields["section"] = Json::string(section)
+  if detail.window is Some(window) {
+    fields["window"] = {
+      "start": Json::string(window.start_text()),
+      "end": Json::string(window.end_text()),
+    }
   }
-  if detail.layer is Some(layer) {
-    fields["layer"] = Json::string(layer)
+  if !detail.heaviest.is_empty() {
+    fields["heaviest"] = Json::array(
+      [
+        for share in detail.heaviest => budget_share_json(share)
+      ],
+    )
   }
   fields["message"] = message
   Json::object(fields)
@@ -98,9 +122,9 @@ fn Problem::to_json(self : Problem) -> Json {
         "depth": Json::number(depth.to_double()),
         "message": message,
       }
-    OverLimit(PatternExpansion(detail) as limit)
-    | OverLimit(ArrangementExpansion(detail) as limit) =>
-      expansion_problem_json(limit, detail, message)
+    OverLimit(PatternBudget(detail) as limit)
+    | OverLimit(ArrangementBudget(detail) as limit) =>
+      budget_problem_json(limit, detail, message)
     OverLimit(limit) =>
       {
         "kind": "over-limit",

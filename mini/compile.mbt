@@ -128,12 +128,17 @@ fn run_score_job(
   request : @compiled.Request,
   export_until? : @time.Rational,
 ) -> (@compiled.Output, ScoreInfo) raise SourceProblem {
+  let target : CompileTarget = match export_until {
+    None => LivePlayback
+    Some(until) => OfflineExport(until~)
+  }
   let job = score_job(
     stage,
     request.window,
     request.hz,
     request.keys,
-    export_until?,
+    pool_voices=request.pool_voices,
+    target~,
   )
   let compiled = for result = job.advance() {
     if result is Some(s) {

@@ -133,8 +133,8 @@ test "an expensive query is refused before its events are put on the grid" {
       shape=@step_score.GridShape(steps_per_cycle=16, cycles=1),
     )
   catch {
-    @mini.InvalidScore(OverLimit(PatternExpansion(detail))) =>
-      assert_eq(detail.metric, Work)
+    @mini.InvalidScore(OverLimit(PatternBudget(detail))) =>
+      assert_eq(detail.budget, QueryCalls)
     other => fail("expected query work refusal, got \{Repr(other)}")
   } noraise {
     _ => fail("accepted an oversized query")

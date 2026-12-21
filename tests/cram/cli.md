@@ -176,13 +176,13 @@ $ moondsp check --format json tests/cram/fixtures/mistake.mini
 
 ```mooncram
 $ moondsp check tests/cram/fixtures/over-limit.mini
-tests/cram/fixtures/over-limit.mini: section "a" exceeds the query expansion limit (events: 466, limit 256, 1.8x)
+tests/cram/fixtures/over-limit.mini: section "a" exceeds events per block (466 / 256, 1.8x) in cycles 0..4
 [2]
 ```
 
 ```mooncram
 $ moondsp check --format json tests/cram/fixtures/over-limit.mini
-{"schema":1,"command":"check","path":"tests/cram/fixtures/over-limit.mini","accepted":false,"format":{"sample_rate":48000,"block_size":128},"stage":"draft","problem":{"kind":"over-limit","limit":"arrangement-expansion","metric":"events","measured":465.0666666666667,"maximum":256,"section":"a","message":"section \"a\" exceeds the query expansion limit (events: 466, limit 256, 1.8x)"}}
+{"schema":1,"command":"check","path":"tests/cram/fixtures/over-limit.mini","accepted":false,"format":{"sample_rate":48000,"block_size":128},"stage":"draft","problem":{"kind":"over-limit","limit":"arrangement-budget","budget":"events-per-block","used":465.0666666666667,"maximum":256,"window":{"start":"0","end":"4"},"heaviest":[{"section":"a","used":465.0666666666667}],"message":"section \"a\" exceeds events per block (466 / 256, 1.8x) in cycles 0..4"}}
 [2]
 ```
 

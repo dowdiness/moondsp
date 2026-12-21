@@ -229,13 +229,13 @@ test "check accepts out-of-range control values and reports positioned warnings"
 
 ///|
 test "check reports detailed expansion limit diagnostics in text and JSON" {
-  // Single-pattern expansion refusal.
+  // Single-pattern budget refusal.
   let pat_verdict = live("s(\"bd*60000\")")
-  guard pat_verdict is Refused(Unready(OverLimit(PatternExpansion(pat_detail)))) else {
-    fail("expected PatternExpansion refusal")
+  guard pat_verdict is Refused(Unready(OverLimit(PatternBudget(pat_detail)))) else {
+    fail("expected PatternBudget refusal")
   }
-  assert_eq(pat_detail.metric, Events)
-  assert_eq(pat_detail.section, None)
+  assert_eq(pat_detail.budget, EventsPerBlock)
+  assert_true(pat_detail.heaviest.is_empty())
   let pat_report : @check.Report = {
     sample_rate: 48000,
     block_size: 128,
@@ -243,11 +243,9 @@ test "check reports detailed expansion limit diagnostics in text and JSON" {
   }
   let pat_text = pat_report.to_text(path="dense.mini")
   assert_true(
-    pat_text.contains(
-      "dense.mini: playback source exceeds the query expansion limit (events: ",
-    ),
+    pat_text.contains("dense.mini: playback source exceeds events per block ("),
   )
-  assert_true(pat_text.contains("limit 256, "))
+  assert_true(pat_text.contains(" / 256, "))
   let pat_json = pat_report.to_json(path="dense.mini")
   assert_true(
     pat_json
@@ -256,9 +254,9 @@ test "check reports detailed expansion limit diagnostics in text and JSON" {
       "stage": "draft",
       "problem": {
         "kind": "over-limit",
-        "limit": "pattern-expansion",
-        "metric": "events",
-        "measured": Number(m, ..),
+        "limit": "pattern-budget",
+        "budget": "events-per-block",
+        "used": Number(m, ..),
         "maximum": Number(256.0, ..),
         "message": String(msg),
         ..
@@ -266,17 +264,17 @@ test "check reports detailed expansion limit diagnostics in text and JSON" {
       ..
     } &&
     m > 256.0 &&
-    msg.contains("events:"),
+    msg.contains("events per block"),
   )
 
-  // Multi-section song expansion refusal names the heaviest section.
+  // Multi-section song budget refusal names the heaviest section and cycle window.
   let song_verdict = live(layered_song())
   guard song_verdict
-    is Refused(Unready(OverLimit(ArrangementExpansion(song_detail)))) else {
-    fail("expected ArrangementExpansion refusal")
+    is Refused(Unready(OverLimit(ArrangementBudget(song_detail)))) else {
+    fail("expected ArrangementBudget refusal")
   }
-  assert_eq(song_detail.section, Some("a"))
-  assert_eq(song_detail.metric, Events)
+  assert_eq(song_detail.heaviest[0].section, Some("a"))
+  assert_eq(song_detail.budget, EventsPerBlock)
   let song_report : @check.Report = {
     sample_rate: 48000,
     block_size: 128,
@@ -284,9 +282,8 @@ test "check reports detailed expansion limit diagnostics in text and JSON" {
   }
   let song_text = song_report.to_text(path="song.mini")
   assert_true(
-    song_text.contains(
-      "song.mini: section \"a\" exceeds the query expansion limit (events: ",
-    ),
+    song_text.contains("song.mini: section \"a\" exceeds events per block (") &&
+    song_text.contains(" in cycles 0..4"),
   )
   let song_json = song_report.to_json(path="song.mini")
   assert_true(
@@ -296,11 +293,12 @@ test "check reports detailed expansion limit diagnostics in text and JSON" {
       "stage": "draft",
       "problem": {
         "kind": "over-limit",
-        "limit": "arrangement-expansion",
-        "metric": "events",
-        "measured": Number(sm, ..),
+        "limit": "arrangement-budget",
+        "budget": "events-per-block",
+        "used": Number(sm, ..),
         "maximum": Number(256.0, ..),
-        "section": "a",
+        "window": { "start": "0", "end": "4", .. },
+        "heaviest": [{ "section": "a", "used": Number(_, ..), .. }, ..],
         "message": String(smsg),
         ..
       },
@@ -321,17 +319,17 @@ test "check reports offending let layer in text and json for time-precision refu
     #|  part("p1", "glitch_bloom")
     #|)
   let verdict = live(source)
-  guard verdict is Refused(Unready(OverLimit(PatternExpansion(detail)))) else {
-    fail("expected PatternExpansion refusal")
+  guard verdict is Refused(Unready(OverLimit(PatternBudget(detail)))) else {
+    fail("expected PatternBudget refusal")
   }
-  assert_eq(detail.metric, Magnitude)
-  assert_eq(detail.section, Some("glitch_bloom"))
-  assert_eq(detail.layer, Some("melody"))
+  assert_eq(detail.budget, TimePrecision)
+  assert_eq(detail.heaviest[0].section, Some("glitch_bloom"))
+  assert_eq(detail.heaviest[0].layer, Some("melody"))
   let report : @check.Report = { sample_rate: 48000, block_size: 128, verdict, }
   let text = report.to_text(path="bloom.mini")
   assert_true(
     text.contains(
-      "bloom.mini: section \"glitch_bloom\" (layer \"melody\") exceeds the query expansion limit (time precision: ",
+      "bloom.mini: section \"glitch_bloom\" (layer \"melody\") exceeds time precision (",
     ),
   )
   let json = report.to_json(path="bloom.mini")
@@ -342,10 +340,9 @@ test "check reports offending let layer in text and json for time-precision refu
       "stage": "draft",
       "problem": {
         "kind": "over-limit",
-        "limit": "pattern-expansion",
-        "metric": "magnitude",
-        "section": "glitch_bloom",
-        "layer": "melody",
+        "limit": "pattern-budget",
+        "budget": "time-precision",
+        "heaviest": [{ "section": "glitch_bloom", "layer": "melody", .. }, ..],
         "message": String(msg),
         ..
       },
@@ -396,4 +393,118 @@ test "player rejects a catalog with host-defined instruments as IncompatibleCata
     UnsupportedFormat(..) => ()
   }
   assert_true(incompatible)
+}
+
+///|
+test "check identifies earlier peak cycle window and top contributors in multi-section songs" {
+  let source =
+    #|let lead_a = s("bd*512");
+    #|let mbira_slice = s("sd*384");
+    #|let kal_motif = s("hh*256");
+    #|let calm_pad = note("C4");
+    #|song(
+    #|  section("prism_lift", 16, lead_a),
+    #|  section("euclidean_pulse", 16, mbira_slice),
+    #|  section("orbit_seed", 16, kal_motif),
+    #|  section("coda", 16, calm_pad),
+    #|  part("p1", "prism_lift", 0),
+    #|  part("p2", "prism_lift", 0),
+    #|  part("p3", "prism_lift", 0),
+    #|  part("p4", "prism_lift", 0),
+    #|  part("p5", "prism_lift", 0),
+    #|  part("p6", "prism_lift", 0),
+    #|  part("p7", "prism_lift", 0),
+    #|  part("p8", "prism_lift", 0),
+    #|  part("p9", "prism_lift", 0),
+    #|  part("p10", "prism_lift", 0),
+    #|  part("p11", "prism_lift", 0),
+    #|  part("p12", "prism_lift", 0),
+    #|  part("p13", "prism_lift", 0),
+    #|  part("p14", "prism_lift", 0),
+    #|  part("p15", "prism_lift", 0),
+    #|  part("p16", "prism_lift", 0),
+    #|  part("p17", "prism_lift", 0),
+    #|  part("p18", "prism_lift", 0),
+    #|  part("p19", "prism_lift", 0),
+    #|  part("p20", "prism_lift", 0),
+    #|  part("p21", "prism_lift", 0),
+    #|  part("p22", "prism_lift", 0),
+    #|  part("p23", "prism_lift", 0),
+    #|  part("p24", "prism_lift", 0),
+    #|  part("p25", "prism_lift", 0),
+    #|  part("p26", "prism_lift", 0),
+    #|  part("p27", "prism_lift", 0),
+    #|  part("p28", "prism_lift", 0),
+    #|  part("p29", "prism_lift", 0),
+    #|  part("p30", "prism_lift", 0),
+    #|  part("p31", "prism_lift", 0),
+    #|  part("p32", "prism_lift", 0),
+    #|  part("e1", "euclidean_pulse", 0),
+    #|  part("e2", "euclidean_pulse", 0),
+    #|  part("e3", "euclidean_pulse", 0),
+    #|  part("e4", "euclidean_pulse", 0),
+    #|  part("e5", "euclidean_pulse", 0),
+    #|  part("e6", "euclidean_pulse", 0),
+    #|  part("e7", "euclidean_pulse", 0),
+    #|  part("e8", "euclidean_pulse", 0),
+    #|  part("e9", "euclidean_pulse", 0),
+    #|  part("e10", "euclidean_pulse", 0),
+    #|  part("e11", "euclidean_pulse", 0),
+    #|  part("e12", "euclidean_pulse", 0),
+    #|  part("e13", "euclidean_pulse", 0),
+    #|  part("e14", "euclidean_pulse", 0),
+    #|  part("e15", "euclidean_pulse", 0),
+    #|  part("e16", "euclidean_pulse", 0),
+    #|  part("o1", "orbit_seed", 0),
+    #|  part("o2", "orbit_seed", 0),
+    #|  part("o3", "orbit_seed", 0),
+    #|  part("o4", "orbit_seed", 0),
+    #|  part("o5", "orbit_seed", 0),
+    #|  part("o6", "orbit_seed", 0),
+    #|  part("o7", "orbit_seed", 0),
+    #|  part("o8", "orbit_seed", 0),
+    #|  part("end1", "coda", 20),
+    #|  part("end2", "coda", 36)
+    #|)
+  let verdict = live(source)
+  guard verdict is Refused(Unready(OverLimit(ArrangementBudget(detail)))) else {
+    fail("expected ArrangementBudget refusal")
+  }
+  assert_eq(detail.window, Some(@mini.CycleWindow::cycles(0, 16)))
+  assert_true(detail.heaviest.length() >= 3)
+  assert_eq(detail.heaviest[0].section, Some("prism_lift"))
+  assert_eq(detail.heaviest[0].layer, Some("lead_a"))
+  assert_eq(detail.heaviest[1].section, Some("euclidean_pulse"))
+  assert_eq(detail.heaviest[1].layer, Some("mbira_slice"))
+  assert_eq(detail.heaviest[2].section, Some("orbit_seed"))
+  assert_eq(detail.heaviest[2].layer, Some("kal_motif"))
+  let report : @check.Report = { sample_rate: 48000, block_size: 128, verdict, }
+  let text = report.to_text(path="song.mini")
+  assert_true(
+    text.contains("in cycles 0..16") &&
+    text.contains("heaviest contributors:") &&
+    text.contains("section \"prism_lift\" (layer \"lead_a\")") &&
+    text.contains("section \"euclidean_pulse\" (layer \"mbira_slice\")") &&
+    text.contains("section \"orbit_seed\" (layer \"kal_motif\")"),
+  )
+  let json = report.to_json(path="song.mini")
+  assert_true(
+    json
+    is {
+      "accepted": False,
+      "problem": {
+        "kind": "over-limit",
+        "limit": "arrangement-budget",
+        "window": { "start": "0", "end": "16", .. },
+        "heaviest": [
+          { "section": "prism_lift", "layer": "lead_a", .. },
+          { "section": "euclidean_pulse", "layer": "mbira_slice", .. },
+          { "section": "orbit_seed", "layer": "kal_motif", .. },
+          ..,
+        ],
+        ..
+      },
+      ..
+    },
+  )
 }

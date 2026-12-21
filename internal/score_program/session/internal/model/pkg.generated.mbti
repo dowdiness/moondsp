@@ -22,7 +22,7 @@ pub fn[T] catalog(BoundScore[T]) -> @sound.Catalog
 
 pub fn continue_selected(@core.Arena, @core.Performance) -> Unit
 
-pub fn create(@transport.Clock, @transport.BlockFrames, FixedArray[FixedArray[@control.Control]]) -> Session
+pub fn create(@transport.Clock, @transport.BlockFrames, FixedArray[FixedArray[@control.Control]], FixedArray[Int32]) -> Session
 
 pub fn[T] destination(T, Session) -> Destination[T]
 
@@ -71,6 +71,7 @@ pub struct Profile {
   hz : Int32
   window : @pattern.QueryWindow
   keys : FixedArray[FixedArray[@control.Control]]
+  pool_voices : FixedArray[Int32]
 }
 
 type Session

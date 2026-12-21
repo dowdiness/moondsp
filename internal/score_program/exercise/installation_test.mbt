@@ -14,6 +14,7 @@ fn finish_score(
       window,
       hz: 48000,
       keys: FixedArray::make(n, @control.Control::all()),
+      pool_voices: [],
     }).0,
   ).0
 }

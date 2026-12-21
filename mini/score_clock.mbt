@@ -12,13 +12,9 @@ const SCORE_GROWTH : Int64 = @build.SCORE_GROWTH
 ///|
 fn clock_limit() -> SourceProblem {
   OverLimit(
-    PatternExpansion({
-      metric: Magnitude,
-      measured: None,
-      limit: playback_magnitude_limit,
-      section: None,
-      layer: None,
-    }),
+    PatternBudget(
+      BudgetExceeded(budget=TimePrecision, limit=playback_magnitude_limit),
+    ),
   )
 }
 
@@ -40,7 +36,7 @@ fn placement_grid(
 ) -> Int64 raise SourceProblem {
   let grid = common_grid(common_grid(start_den, end_den), repeat_den)
   guard grid <= SCORE_GROWTH else {
-    raise magnitude_limit_error(measured=grid.to_double(), section?)
+    raise magnitude_limit_error(used=grid.to_double(), section?)
   }
   grid
 }

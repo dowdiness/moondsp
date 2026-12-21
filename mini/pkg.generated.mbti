@@ -101,6 +101,24 @@ pub enum ArgumentKind {
 }
 pub impl @json.ToJson for ArgumentKind
 
+#derive(Eq, @debug.Debug)
+pub struct BudgetExceeded {
+  budget : PlaybackBudget
+  used : Double?
+  limit : Double
+  window : CycleWindow?
+  heaviest : ReadOnlyArray[BudgetShare]
+}
+pub fn BudgetExceeded::BudgetExceeded(budget~ : PlaybackBudget, used? : Double, limit~ : Double, window? : CycleWindow, heaviest? : ReadOnlyArray[BudgetShare]) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct BudgetShare {
+  section : String?
+  layer : String?
+  used : Double
+}
+pub fn BudgetShare::BudgetShare(used~ : Double, section? : String, layer? : String) -> Self
+
 pub struct Call {
   name : String
   position : Position
@@ -115,6 +133,16 @@ pub enum CompiledMaterial[O] {
   Pattern(@pattern.PatternSnapshot[@score.ScoreEvent, O])
   Song(@song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]], Bool)
 }
+
+#derive(Eq, @debug.Debug)
+pub struct CycleWindow {
+  start : @time.Rational
+  end : @time.Rational
+}
+pub fn CycleWindow::CycleWindow(start~ : @time.Rational, end~ : @time.Rational) -> Self
+pub fn CycleWindow::cycles(Int32, Int32) -> Self
+pub fn CycleWindow::end_text(Self) -> String
+pub fn CycleWindow::start_text(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub struct DelayConfig {
@@ -168,15 +196,6 @@ pub struct EditTransaction {
   // private fields
 }
 pub fn EditTransaction::EditTransaction(base~ : DraftVersion, edits~ : Array[TextEdit]) -> Self
-
-#derive(Eq, @debug.Debug)
-pub(all) struct ExpansionDetail {
-  metric : @pattern.QueryCostMetric
-  measured : Double?
-  limit : Double
-  section : String?
-  layer : String?
-}
 
 pub struct InstrumentPreview {
   pitch : String
@@ -253,6 +272,19 @@ pub struct PatternSlice {
   master : MasterConfig
   onsets : ArrayView[(@time.Rational, @sound.Sound, @pattern.Controls)]
 }
+
+#non_exhaustive
+#derive(Eq, @debug.Debug)
+pub(all) enum PlaybackBudget {
+  EventsPerBlock
+  QueryCalls
+  EmittedRows
+  BlockReadBudget
+  QueryPasses
+  QueryDepth
+  TimePrecision
+}
+pub fn PlaybackBudget::label(Self) -> String
 
 pub struct PlaybackInput {
   // private fields
@@ -340,8 +372,8 @@ pub(all) enum SourceLimit {
   Nesting(Int32)
   ConstructionWork(Int32)
   ScoreCapacity(Int32)
-  PatternExpansion(ExpansionDetail)
-  ArrangementExpansion(ExpansionDetail)
+  PatternBudget(BudgetExceeded)
+  ArrangementBudget(BudgetExceeded)
   EntryPeriod
   Occurrences
   EuclideanSteps
@@ -392,6 +424,5 @@ pub fn WireLookup::locate_origin(Self, Int64, Int64, Array[Int64]) -> OriginLoca
 pub fn WireLookup::locate_signal(Self, Int64, Int64) -> SourceRange?
 
 // Type aliases
-pub using @pattern {type QueryCostMetric as ExpansionMetric}
 
 // Traits

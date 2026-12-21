@@ -38,7 +38,7 @@ fn profile(a : FixedArray[Int32]) -> @compiled.Request {
     ]
     FixedArray::from_array(keys[:])
   })
-  { hz, window, keys, }
+  { hz, window, keys, pool_voices: [], }
 }
 
 ///|

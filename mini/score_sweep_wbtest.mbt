@@ -24,6 +24,7 @@ test "sealed peaks equal direct interval intersections across multiple wraps" {
         used: s.words.length(),
         parts: costs,
         comparison: 0,
+        info: None,
       }
       for
         width in [period - 1, period, period + 1, 1 + n.to_int() % (4 * period)] {
@@ -46,7 +47,10 @@ test "sealed peaks equal direct interval intersections across multiple wraps" {
           events = events.max(e)
           reads = reads.max(r)
         }
-        let peak = audit.peak(@time.Rational(width.to_int64(), 16L))
+        let peak = audit.peak(
+            @time.Rational(width.to_int64(), 16L),
+            LivePlayback,
+          ).cost
         assert_eq((peak.events, peak.reads, peak.depth), (events, reads, 4))
       }
       true

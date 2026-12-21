@@ -56,7 +56,8 @@ fn CompiledPlayback::CompiledPlayback(
     FixedArray::from_array(params[:])
   })
   let bus = @read.bus_reader()
-  let session = @session.create(clock, frames, keys)
+  let pool_voices = FixedArray::makei(pools.length(), i => pools[i].max_voices())
+  let session = @session.create(clock, frames, keys, pool_voices)
   {
     keys,
     session,
@@ -127,20 +128,28 @@ pub impl @cuts.Performance for PatternScheduler with fn finish_score(self) {
 }
 
 ///|
-fn CompiledPlayback::reserved(
+
+///|
+priv enum ActivationMode {
+  FreshStart
+  LiveReplace
+}
+
+///|
+fn CompiledPlayback::block_read_budget(
   self : CompiledPlayback,
   program : @read.Program,
-  continuing : Bool,
-) -> Int64 {
+  mode~ : ActivationMode,
+) -> Int64 noraise {
   for i, pool in self.reservations {
     @read.reserve_future(pool, @read.follower_maximum(program, i))
-    if continuing {
+    if mode is LiveReplace {
       for voice in self.voices[i] {
         @read.reserve_follower(pool, voice.binding)
       }
     }
   }
-  if continuing {
+  if mode is LiveReplace {
     for i in 0..<self.carried {
       let row = self.rows[i]
       @read.reserve_follower(self.reservations[row.pool], row.binding)
