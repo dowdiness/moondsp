@@ -180,8 +180,7 @@ test "each expression has the document's musical seed and only backward edges" {
     for i, node in nodes {
       assert_true(starts.contains(node.offset))
       let expected = builder.content(builder.expression_docs[i].root())
-      assert_eq(node.content.seed(), expected.seed(), msg=text)
-      assert_eq(node.content.length(), expected.length(), msg=text)
+      assert_eq(node.content, expected, msg=text)
     }
   }
   for tag in 0..<=25 {
@@ -252,7 +251,7 @@ test "weighted ends, signed values and drop thresholds survive packing" {
       words[seq + 9] == a + 1 + b &&
       value < 0.0 &&
       read_serial(words, pan + 6) == value.reinterpret_as_int64() &&
-      words[drop + 5] == nodes[root.0 - 1].content.to_int() &&
+      words[drop + 5] == nodes[root.0 - 1].content.rng_seed() &&
       read_serial(words, drop + 6) == 1125899906842624L
     },
     max_success=50,

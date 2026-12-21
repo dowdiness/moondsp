@@ -14,7 +14,7 @@ fn EvalVoice::name(self : EvalVoice) -> String {
 }
 
 ///|
-fn apply_voice(event : ScoreEvent, voice : EvalVoice) -> ScoreEvent {
+fn assign_voice(event : ScoreEvent, voice : EvalVoice) -> ScoreEvent {
   match event.sound {
     Note(_, pitch~) | Play(_, pitch~) =>
       match voice {
@@ -26,7 +26,7 @@ fn apply_voice(event : ScoreEvent, voice : EvalVoice) -> ScoreEvent {
 }
 
 ///|
-fn signal_value_fn(
+fn scaled_signal(
   shape : SignalShape,
   low : Double,
   high : Double,
@@ -47,7 +47,7 @@ fn signal_signature(
 }
 
 ///|
-fn drop_salt(step : Int32?) -> String {
+fn degrade_salt(step : Int32?) -> String {
   match step {
     None => ""
     Some(step) => ":step:\{step}"
@@ -57,16 +57,16 @@ fn drop_salt(step : Int32?) -> String {
 ///|
 /// Evaluated `PatternDoc` paired directly with its content seed so `Degrade`
 /// needs no side-channel map keyed by node ID string.
-priv struct EvalResult[A] {
+priv struct Evaluated[A] {
   doc : @pattern.PatternDoc[A]
   seed : @identity.ContentSeed
 }
 
 ///|
-fn[A] EvalResult::EvalResult(
+fn[A] Evaluated::Evaluated(
   doc : @pattern.PatternDoc[A],
   seed : @identity.ContentSeed,
-) -> EvalResult[A] {
+) -> Evaluated[A] {
   { doc, seed, }
 }
 
@@ -75,9 +75,9 @@ fn[A] EvalResult::EvalResult(
 /// `PatternExpr` evaluates directly without an untyped `EvalValue` wrapper.
 priv struct EvalContext {
   mut next_id : Int32
-  score_memo : Map[PatternExpr, EvalResult[ScoreEvent]]
-  voice_memo : Map[PatternExpr, EvalResult[EvalVoice]]
-  control_memo : Map[PatternExpr, EvalResult[@pattern.ControlMap]]
+  score_memo : Map[PatternExpr, Evaluated[ScoreEvent]]
+  voice_memo : Map[PatternExpr, Evaluated[EvalVoice]]
+  control_memo : Map[PatternExpr, Evaluated[@pattern.ControlMap]]
 }
 
 ///|
@@ -94,24 +94,24 @@ fn EvalContext::EvalContext() -> EvalContext {
 fn EvalContext::fresh_id(self : EvalContext) -> @identity.PatternNodeId {
   let serial = self.next_id
   self.next_id = serial + 1
-  @identity.PatternNodeId::from_serial(serial)
+  @identity.PatternNodeId::generated(serial)
 }
 
 ///|
-fn[A] EvalContext::compose(
+fn[A] EvalContext::compose_seed(
   kind : String,
-  children : Array[EvalResult[A]],
-  params : String,
+  children : Array[Evaluated[A]],
+  params~ : String = "",
 ) -> @identity.ContentSeed {
-  @identity.ContentSeed::compose(kind, children, child => child.seed, params)
+  @identity.ContentSeed::compose(kind, children, child => child.seed, params~)
 }
 
 ///|
-fn[A] EvalContext::silence_doc(self : EvalContext) -> EvalResult[A] {
+fn[A] EvalContext::silence_doc(self : EvalContext) -> Evaluated[A] {
   let id = self.fresh_id()
-  EvalResult::EvalResult(
+  Evaluated::Evaluated(
     @pattern.PatternDoc::silence(id~),
-    @identity.ContentSeed::of("silence"),
+    @identity.ContentSeed::from_text("silence"),
   )
 }
 
@@ -119,26 +119,26 @@ fn[A] EvalContext::silence_doc(self : EvalContext) -> EvalResult[A] {
 fn EvalContext::sound_doc(
   self : EvalContext,
   sound : @sound.Sound,
-) -> EvalResult[ScoreEvent] {
+) -> Evaluated[ScoreEvent] {
   let id = self.fresh_id()
   let content = sound.content()
-  EvalResult::EvalResult(
+  Evaluated::Evaluated(
     @pattern.PatternDoc::atom(id~, value=ScoreEvent(sound), content~),
-    @identity.ContentSeed::of(content),
+    @identity.ContentSeed::from_text(content),
   )
 }
 
 ///|
 fn[A] EvalContext::sequence_doc(
   self : EvalContext,
-  items : Array[EvalResult[A]],
-) -> EvalResult[A] raise @pattern.PatternDocError {
+  items : Array[Evaluated[A]],
+) -> Evaluated[A] raise @pattern.PatternDocError {
   if items.length() == 1 {
     return items[0]
   }
   let id = self.fresh_id()
-  let seed = EvalContext::compose("seq", items, "")
-  EvalResult::EvalResult(
+  let seed = EvalContext::compose_seed("seq", items)
+  Evaluated::Evaluated(
     @pattern.PatternDoc::sequence(id~, docs=items.map(item => item.doc)),
     seed,
   )
@@ -147,14 +147,14 @@ fn[A] EvalContext::sequence_doc(
 ///|
 fn[A] EvalContext::stack_doc(
   self : EvalContext,
-  items : Array[EvalResult[A]],
-) -> EvalResult[A] raise @pattern.PatternDocError {
+  items : Array[Evaluated[A]],
+) -> Evaluated[A] raise @pattern.PatternDocError {
   if items.length() == 1 {
     return items[0]
   }
   let id = self.fresh_id()
-  let seed = EvalContext::compose("stack", items, "")
-  EvalResult::EvalResult(
+  let seed = EvalContext::compose_seed("stack", items)
+  Evaluated::Evaluated(
     @pattern.PatternDoc::stack(id~, docs=items.map(item => item.doc)),
     seed,
   )
@@ -163,13 +163,13 @@ fn[A] EvalContext::stack_doc(
 ///|
 fn[A] EvalContext::weighted_doc(
   self : EvalContext,
-  slots : @pattern.WeightedSlots[EvalResult[A]],
-) -> EvalResult[A] raise @pattern.PatternDocError {
+  slots : @pattern.WeightedSlots[Evaluated[A]],
+) -> Evaluated[A] raise @pattern.PatternDocError {
   let id = self.fresh_id()
   let params = slots.weights().map(w => "\{w}").join(":")
-  let seed = EvalContext::compose("weighted_seq", slots.members(), params)
+  let seed = EvalContext::compose_seed("weighted_seq", slots.members(), params~)
   let docs = slots.map(item => item.doc)
-  EvalResult::EvalResult(
+  Evaluated::Evaluated(
     @pattern.PatternDoc::sequence_weighted(id~, slots=docs),
     seed,
   )
@@ -178,86 +178,100 @@ fn[A] EvalContext::weighted_doc(
 ///|
 fn[A] EvalContext::reverse_doc(
   self : EvalContext,
-  item : EvalResult[A],
-) -> EvalResult[A] raise @pattern.PatternDocError {
+  item : Evaluated[A],
+) -> Evaluated[A] raise @pattern.PatternDocError {
   let id = self.fresh_id()
-  let seed = EvalContext::compose("rev", [item], "")
-  EvalResult::EvalResult(item.doc.rev(id~), seed)
+  let seed = EvalContext::compose_seed("rev", [item])
+  Evaluated::Evaluated(item.doc.rev(id~), seed)
 }
 
 ///|
 fn[A] EvalContext::fast_doc(
   self : EvalContext,
-  item : EvalResult[A],
+  item : Evaluated[A],
   scale : @pattern.TimeScale,
-) -> EvalResult[A] raise @pattern.PatternDocError {
+) -> Evaluated[A] raise @pattern.PatternDocError {
   let factor = scale.factor()
   let id = self.fresh_id()
-  let seed = EvalContext::compose("fast", [item], "\{factor.num}:\{factor.den}")
-  EvalResult::EvalResult(item.doc.fast(id~, factor=scale), seed)
+  let seed = EvalContext::compose_seed(
+    "fast",
+    [item],
+    params="\{factor.num}:\{factor.den}",
+  )
+  Evaluated::Evaluated(item.doc.fast(id~, factor=scale), seed)
 }
 
 ///|
 fn[A] EvalContext::slow_doc(
   self : EvalContext,
-  item : EvalResult[A],
+  item : Evaluated[A],
   scale : @pattern.TimeScale,
-) -> EvalResult[A] raise @pattern.PatternDocError {
+) -> Evaluated[A] raise @pattern.PatternDocError {
   let factor = scale.factor()
   let id = self.fresh_id()
-  let seed = EvalContext::compose("slow", [item], "\{factor.num}:\{factor.den}")
-  EvalResult::EvalResult(item.doc.slow(id~, factor=scale), seed)
+  let seed = EvalContext::compose_seed(
+    "slow",
+    [item],
+    params="\{factor.num}:\{factor.den}",
+  )
+  Evaluated::Evaluated(item.doc.slow(id~, factor=scale), seed)
 }
 
 ///|
 fn[A] EvalContext::iter_doc(
   self : EvalContext,
-  item : EvalResult[A],
+  item : Evaluated[A],
   cycles : @time.CycleCount,
-) -> EvalResult[A] raise @pattern.PatternDocError {
+) -> Evaluated[A] raise @pattern.PatternDocError {
   let id = self.fresh_id()
-  let seed = EvalContext::compose("iter", [item], "\{cycles.count()}")
-  EvalResult::EvalResult(item.doc.iter(id~, cycles~), seed)
+  let seed = EvalContext::compose_seed(
+    "iter",
+    [item],
+    params="\{cycles.count()}",
+  )
+  Evaluated::Evaluated(item.doc.iter(id~, cycles~), seed)
 }
 
 ///|
 fn[A] EvalContext::ply_doc(
   self : EvalContext,
-  item : EvalResult[A],
+  item : Evaluated[A],
   count : @pattern.PlyCount,
-) -> EvalResult[A] raise @pattern.PatternDocError {
+) -> Evaluated[A] raise @pattern.PatternDocError {
   let id = self.fresh_id()
-  let seed = EvalContext::compose("ply", [item], "\{count.value()}")
-  EvalResult::EvalResult(item.doc.ply(id~, count~), seed)
+  let seed = EvalContext::compose_seed("ply", [item], params="\{count.value()}")
+  Evaluated::Evaluated(item.doc.ply(id~, count~), seed)
 }
 
 ///|
 fn[A] EvalContext::euclid_doc(
   self : EvalContext,
-  item : EvalResult[A],
+  item : Evaluated[A],
   rhythm : @rhythm.Rhythm,
-) -> EvalResult[A] raise @pattern.PatternDocError {
+) -> Evaluated[A] raise @pattern.PatternDocError {
   let id = self.fresh_id()
-  let seed = EvalContext::compose("euclid", [item], "\{rhythm}")
-  EvalResult::EvalResult(item.doc.euclid(id~, rhythm~), seed)
+  let seed = EvalContext::compose_seed("euclid", [item], params="\{rhythm}")
+  Evaluated::Evaluated(item.doc.euclid(id~, rhythm~), seed)
 }
 
 ///|
 fn[A] EvalContext::degrade_doc(
   self : EvalContext,
-  item : EvalResult[A],
+  item : Evaluated[A],
   probability : @pattern.Probability,
   step : Int32?,
-) -> EvalResult[A] raise @pattern.PatternDocError {
-  let salt = drop_salt(step)
-  let rng_seed = item.seed.then(@identity.ContentSeed::of(salt)).to_int()
+) -> Evaluated[A] raise @pattern.PatternDocError {
+  let salt = degrade_salt(step)
+  let rng_seed = item.seed
+    .then(@identity.ContentSeed::from_text(salt))
+    .rng_seed()
   let id = self.fresh_id()
-  let seed = EvalContext::compose(
+  let seed = EvalContext::compose_seed(
     "degrade",
     [item],
-    "\{probability.value()}\{salt}",
+    params="\{probability.value()}\{salt}",
   )
-  EvalResult::EvalResult(
+  Evaluated::Evaluated(
     item.doc.degrade_by(id~, p=probability, seed=rng_seed),
     seed,
   )
@@ -266,13 +280,17 @@ fn[A] EvalContext::degrade_doc(
 ///|
 fn[A] EvalContext::every_doc(
   self : EvalContext,
-  base : EvalResult[A],
-  changed : EvalResult[A],
+  base : Evaluated[A],
+  changed : Evaluated[A],
   cycles : @time.CycleCount,
-) -> EvalResult[A] raise @pattern.PatternDocError {
+) -> Evaluated[A] raise @pattern.PatternDocError {
   let id = self.fresh_id()
-  let seed = EvalContext::compose("every", [base, changed], "\{cycles.count()}")
-  EvalResult::EvalResult(
+  let seed = EvalContext::compose_seed(
+    "every",
+    [base, changed],
+    params="\{cycles.count()}",
+  )
+  Evaluated::Evaluated(
     base.doc.every(id~, n=cycles, transformed=changed.doc),
     seed,
   )
@@ -282,7 +300,7 @@ fn[A] EvalContext::every_doc(
 fn EvalContext::eval_control(
   self : EvalContext,
   expr : PatternExpr,
-) -> EvalResult[@pattern.ControlMap] raise @pattern.PatternDocError {
+) -> Evaluated[@pattern.ControlMap] raise @pattern.PatternDocError {
   if self.control_memo.get(expr) is Some(cached) {
     return cached
   }
@@ -290,9 +308,9 @@ fn EvalContext::eval_control(
     Silence => self.silence_doc()
     ControlValue(key, value) => {
       let id = self.fresh_id()
-      EvalResult::EvalResult(
+      Evaluated::Evaluated(
         @pattern.PatternDoc::control_atom(id~, key~, value~),
-        @identity.ContentSeed::of("control:\{key}:\{value}"),
+        @identity.ContentSeed::from_text("control:\{key}:\{value}"),
       )
     }
     SliceIndex(count, index) => {
@@ -305,9 +323,9 @@ fn EvalContext::eval_control(
       let id = self.fresh_id()
       let content = "slice:\{count}:\{index}"
       let controls = @pattern.ControlMap::single(Begin, begin).set(End, end_)
-      EvalResult::EvalResult(
+      Evaluated::Evaluated(
         @pattern.PatternDoc::atom(id~, value=controls, content~),
-        @identity.ContentSeed::of(content),
+        @identity.ContentSeed::from_text(content),
       )
     }
     Signal(key, shape, low~, high~, rate~) => {
@@ -318,21 +336,21 @@ fn EvalContext::eval_control(
           @pattern.PatternDoc::once(
             id~,
             key~,
-            f=signal_value_fn(shape, low, high),
+            f=scaled_signal(shape, low, high),
             signature~,
           )
         _ =>
           @pattern.PatternDoc::continuous(
             id~,
             key~,
-            f=signal_value_fn(shape, low, high),
+            f=scaled_signal(shape, low, high),
             signature~,
             period=Some(@pattern.Period::one()),
           )
       }
-      let shaped = EvalResult::EvalResult(
+      let shaped = Evaluated::Evaluated(
         shaped_doc,
-        @identity.ContentSeed::of("signal:\{key}:\{signature}"),
+        @identity.ContentSeed::from_text("signal:\{key}:\{signature}"),
       )
       if rate == @pattern.TimeScale::unit() {
         shaped
@@ -386,7 +404,7 @@ fn EvalContext::eval_control(
 fn EvalContext::eval_voice(
   self : EvalContext,
   expr : PatternExpr,
-) -> EvalResult[EvalVoice] raise @pattern.PatternDocError {
+) -> Evaluated[EvalVoice] raise @pattern.PatternDocError {
   if self.voice_memo.get(expr) is Some(cached) {
     return cached
   }
@@ -396,18 +414,18 @@ fn EvalContext::eval_voice(
       let id = self.fresh_id()
       let voice = EvalVoice::Instrument(instrument)
       let content = "instrument:\{voice.name()}"
-      EvalResult::EvalResult(
+      Evaluated::Evaluated(
         @pattern.PatternDoc::atom(id~, value=voice, content~),
-        @identity.ContentSeed::of(content),
+        @identity.ContentSeed::from_text(content),
       )
     }
     VoiceSample(sample) => {
       let id = self.fresh_id()
       let voice = EvalVoice::Sample(sample)
       let content = "instrument:\{voice.name()}"
-      EvalResult::EvalResult(
+      Evaluated::Evaluated(
         @pattern.PatternDoc::atom(id~, value=voice, content~),
-        @identity.ContentSeed::of(content),
+        @identity.ContentSeed::from_text(content),
       )
     }
     Sequence(children) =>
@@ -452,7 +470,7 @@ fn EvalContext::eval_voice(
 fn EvalContext::eval_score(
   self : EvalContext,
   expr : PatternExpr,
-) -> EvalResult[ScoreEvent] raise @pattern.PatternDocError {
+) -> Evaluated[ScoreEvent] raise @pattern.PatternDocError {
   if self.score_memo.get(expr) is Some(cached) {
     return cached
   }
@@ -473,9 +491,9 @@ fn EvalContext::eval_score(
           ).doc,
         )
       }
-      EvalResult::EvalResult(
+      Evaluated::Evaluated(
         @pattern.PatternDoc::stack(id~, docs=note_docs),
-        @identity.ContentSeed::of(content),
+        @identity.ContentSeed::from_text(content),
       )
     }
     Sequence(children) =>
@@ -503,8 +521,8 @@ fn EvalContext::eval_score(
       let left = self.eval_score(base)
       let right = self.eval_score(changed)
       let id = self.fresh_id()
-      let seed = EvalContext::compose("jux", [left, right], "")
-      EvalResult::EvalResult(left.doc.jux(id~, transformed=right.doc), seed)
+      let seed = EvalContext::compose_seed("jux", [left, right])
+      Evaluated::Evaluated(left.doc.jux(id~, transformed=right.doc), seed)
     }
     Instruments(base, voices) => {
       let left = self.eval_score(base)
@@ -514,14 +532,13 @@ fn EvalContext::eval_score(
         "instruments",
         [left.seed, right.seed],
         s => s,
-        "",
       )
-      EvalResult::EvalResult(
+      Evaluated::Evaluated(
         @pattern.PatternDoc::merge_values(
           id~,
           left=left.doc,
           right=right.doc,
-          apply=apply_voice,
+          apply=assign_voice,
         ),
         seed,
       )
@@ -534,9 +551,9 @@ fn EvalContext::eval_score(
         "slice",
         [left.seed, right.seed],
         s => s,
-        "\{count}",
+        params="\{count}",
       )
-      EvalResult::EvalResult(
+      Evaluated::Evaluated(
         @pattern.PatternDoc::merge_control_right(
           id~,
           left=left.doc,
@@ -552,12 +569,12 @@ fn EvalContext::eval_score(
       let control_id = self.fresh_id()
       let right = @pattern.PatternDoc::control_atom(id=control_id, key~, value~)
       let id = self.fresh_id()
-      let seed = EvalContext::compose(
+      let seed = EvalContext::compose_seed(
         "merge_control",
         [left],
-        "\{key}:\{value}",
+        params="\{key}:\{value}",
       )
-      EvalResult::EvalResult(
+      Evaluated::Evaluated(
         @pattern.PatternDoc::merge_control(id~, left=left.doc, right~),
         seed,
       )
@@ -570,9 +587,9 @@ fn EvalContext::eval_score(
         "merge_control",
         [left.seed, right.seed],
         s => s,
-        key.name(),
+        params=key.name(),
       )
-      EvalResult::EvalResult(
+      Evaluated::Evaluated(
         @pattern.PatternDoc::merge_control(id~, left=left.doc, right=right.doc),
         seed,
       )

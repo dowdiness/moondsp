@@ -16,15 +16,14 @@ pub(all) suberror StableIdError {
 }
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub struct ContentSeed {
   // private fields
 }
-pub fn[A] ContentSeed::compose(String, Array[A], (A) -> Self, String) -> Self
-pub fn ContentSeed::length(Self) -> Int64
-pub fn ContentSeed::of(String) -> Self
-pub fn ContentSeed::seed(Self) -> Int64
+pub fn[A] ContentSeed::compose(String, Array[A], (A) -> Self, params? : String) -> Self
+pub fn ContentSeed::from_text(String) -> Self
+pub fn ContentSeed::rng_seed(Self) -> Int32
 pub fn ContentSeed::then(Self, Self) -> Self
-pub fn ContentSeed::to_int(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub struct DefinitionId {
@@ -46,8 +45,8 @@ pub fn PatchNodeId::value(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub struct PatternNodeId(String)
-pub fn PatternNodeId::from_serial(Int32) -> Self
 pub fn PatternNodeId::from_string(String) -> Self raise StableIdError
+pub fn PatternNodeId::generated(Int32) -> Self
 pub fn PatternNodeId::value(Self) -> String
 
 #derive(Eq, @debug.Debug)

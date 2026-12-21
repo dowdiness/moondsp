@@ -121,7 +121,7 @@ fn MiniDocBuilder::chord_doc_from_notes(
   notes : Array[Int32],
   source_atom? : @identity.SourceAtomId,
 ) -> ScoreDoc raise SourceProblem {
-  self.contents[id.value()] = @identity.ContentSeed::of(
+  self.contents[id.value()] = @identity.ContentSeed::from_text(
     "chord:\{notes.map(note => "\{note}").join(":")}",
   )
   let note_docs : Array[ScoreDoc] = []
@@ -437,7 +437,7 @@ fn MiniDocBuilder::record_content(
     kind,
     inputs,
     input => self.content(input),
-    params,
+    params~,
   )
 }
 
@@ -450,7 +450,7 @@ fn MiniDocBuilder::content(
 ) -> @identity.ContentSeed {
   match self.contents.get(root.value()) {
     Some(content) => content
-    None => @identity.ContentSeed::of("doc:\{root.value()}")
+    None => @identity.ContentSeed::from_text("doc:\{root.value()}")
   }
 }
 
@@ -459,7 +459,7 @@ fn[A] MiniDocBuilder::rest_doc(
   self : MiniDocBuilder,
   id : @identity.PatternNodeId,
 ) -> @pattern.PatternDoc[A] {
-  self.contents[id.value()] = @identity.ContentSeed::of("silence")
+  self.contents[id.value()] = @identity.ContentSeed::from_text("silence")
   @pattern.PatternDoc::silence(id~)
 }
 
@@ -470,7 +470,7 @@ fn MiniDocBuilder::control_doc(
   key : @control.Control,
   value : Double,
 ) -> @pattern.PatternDoc[@pattern.ControlMap] {
-  self.contents[id.value()] = @identity.ContentSeed::of(
+  self.contents[id.value()] = @identity.ContentSeed::from_text(
     "control:\{key}:\{value}",
   )
   @pattern.PatternDoc::control_atom(id~, key~, value~)
@@ -485,7 +485,7 @@ fn MiniDocBuilder::sound_doc(
   source_atom? : @identity.SourceAtomId,
 ) -> ScoreDoc {
   let content = sound.content()
-  self.contents[id.value()] = @identity.ContentSeed::of(content)
+  self.contents[id.value()] = @identity.ContentSeed::from_text(content)
   @pattern.PatternDoc::atom(
     id~,
     source_atom?,
@@ -504,7 +504,7 @@ fn MiniDocBuilder::instrument_doc(
 ) -> @pattern.PatternDoc[VoiceName] raise SourceProblem {
   let id = self.atom_id("instrument", voice.name())
   let content = "instrument:\{voice.name()}"
-  self.contents[id.value()] = @identity.ContentSeed::of(content)
+  self.contents[id.value()] = @identity.ContentSeed::from_text(content)
   @pattern.PatternDoc::atom(id~, value=voice, content~)
 }
 
@@ -673,8 +673,8 @@ fn[A] MiniDocBuilder::degrade_doc(
   let salt = drop_salt(step)
   let seed = self
     .content(doc.root())
-    .then(@identity.ContentSeed::of(salt))
-    .to_int()
+    .then(@identity.ContentSeed::from_text(salt))
+    .rng_seed()
   let id = self.node_id("degrade", [doc.root()], "\{p.value()}\{salt}")
   doc.degrade_by(id~, p~, seed~) catch {
     _ => raise Internal("internal mini PatternDoc construction failed")
@@ -756,7 +756,7 @@ fn[A] MiniDocBuilder::control_value_doc(
     Signal(signal) => {
       let signature = signal.signature()
       let id = self.atom_id("signal", "\{key}:\{signature}")
-      self.contents[id.value()] = @identity.ContentSeed::of(
+      self.contents[id.value()] = @identity.ContentSeed::from_text(
         "signal:\{key}:\{signature}",
       )
       let source = signal.span.bind(span => self.source_atom(span))
@@ -1020,7 +1020,7 @@ fn MiniDocBuilder::slice_index_doc(
   let id = self.atom_id("slice", "\{count}:\{index}")
   let controls = @pattern.ControlMap::single(Begin, begin).set(End, end_)
   let content = "slice:\{count}:\{index}"
-  self.contents[id.value()] = @identity.ContentSeed::of(content)
+  self.contents[id.value()] = @identity.ContentSeed::from_text(content)
   @pattern.PatternDoc::atom(id~, value=controls, content~)
 }
 

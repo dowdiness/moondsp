@@ -1,6 +1,7 @@
 ///|
 /// Rolling content seed used to derive deterministic `Degrade` RNG seeds from
 /// pattern structure across both Mini parsing and direct `PatternExpr` evaluation.
+#derive(Eq, Debug)
 pub struct ContentSeed {
   /// The seed: `17·131^n + Σ c_i·131^(n−1−i)`, mod 2^30, over the n UTF-16 units.
   priv seed : Int64
@@ -14,7 +15,7 @@ pub struct ContentSeed {
 const CONTENT_SEED_MASK : Int64 = 0x3fffffffL
 
 ///|
-pub fn ContentSeed::of(text : String) -> ContentSeed {
+pub fn ContentSeed::from_text(text : String) -> ContentSeed {
   let mut seed = 17L
   let mut power = 1L
   for index in 0..<text.length() {
@@ -25,7 +26,7 @@ pub fn ContentSeed::of(text : String) -> ContentSeed {
 }
 
 ///|
-/// The seed of this text followed by `next`'s.
+/// Append `next`'s content seed to this one in constant time.
 pub fn ContentSeed::then(self : ContentSeed, next : ContentSeed) -> ContentSeed {
   // Shifting this seed past `next` multiplies it by 131^|next|, and `next`
   // contributes its seed less its own initial 17.
@@ -38,36 +39,26 @@ pub fn ContentSeed::then(self : ContentSeed, next : ContentSeed) -> ContentSeed 
 }
 
 ///|
-/// Combine an operator name, its child seeds, and parameter text into the
-/// canonical `kind(len:child;params)` form.
+/// Combine an operator name, its child seeds, and optional parameter text into
+/// the canonical `operator(len:child;params)` form.
 pub fn[A] ContentSeed::compose(
-  kind : String,
-  inputs : Array[A],
+  operator : String,
+  children : Array[A],
   seed_of : (A) -> ContentSeed,
-  params : String,
+  params~ : String = "",
 ) -> ContentSeed {
-  let mut acc = ContentSeed::of("\{kind}(")
-  for input in inputs {
-    let input_seed = seed_of(input)
-    acc = acc.then(ContentSeed::of("\{input_seed.length}:")).then(input_seed)
+  let mut acc = ContentSeed::from_text("\{operator}(")
+  for child in children {
+    let child_seed = seed_of(child)
+    acc = acc
+      .then(ContentSeed::from_text("\{child_seed.length}:"))
+      .then(child_seed)
   }
-  acc.then(ContentSeed::of(";\{params})"))
+  acc.then(ContentSeed::from_text(";\{params})"))
 }
 
 ///|
-/// Return the integer RNG seed derived from this content.
-pub fn ContentSeed::to_int(self : ContentSeed) -> Int32 {
+/// Return the 32-bit RNG seed derived from this content.
+pub fn ContentSeed::rng_seed(self : ContentSeed) -> Int32 {
   self.seed.to_int()
-}
-
-///|
-/// Return the rolling hash seed value (mod 2^30).
-pub fn ContentSeed::seed(self : ContentSeed) -> Int64 {
-  self.seed
-}
-
-///|
-/// Return the number of UTF-16 code units folded into this seed.
-pub fn ContentSeed::length(self : ContentSeed) -> Int64 {
-  self.length
 }
