@@ -1,0 +1,177 @@
+///|
+fn assert_snapshot_events_match(
+  source : String,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+  span~ : @pattern.TimeSpan = @pattern.TimeSpan(
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(4),
+  ),
+) -> Unit raise {
+  let pattern = parse(source, catalog~)
+  let expected = pattern.snapshot().pat().query(span)
+  let actual = pattern.node().expr.to_snapshot().pat().query(span)
+  assert_eq(actual.length(), expected.length())
+  for i in 0..<expected.length() {
+    assert_eq(actual[i].whole, expected[i].whole)
+    assert_eq(actual[i].part, expected[i].part)
+    assert_eq(actual[i].value.sound, expected[i].value.sound)
+    assert_eq(actual[i].value.controls, expected[i].value.controls)
+  }
+}
+
+///|
+test "PatternExpr::to_snapshot matches mini::parse across all pattern forms" {
+  let sources = [
+    "s(\"bd sd ~ hh\")", "s(\"bd, hh*2\")", "s(\"bd@2 sd@1\")", "s(\"bd(3,8,1)\")",
+    "s(\"bd? sd?\")", "note(\"c4 e4 g4\")", "chord(\"Cmaj7 Dm7\")", "note(\"c4 e4 g4\").s(\"pluck bass\")",
+    "s(\"bd sd hh cp\").slice(4, \"0 2 1 3\")", "s(\"bd sd\").fast(2).rev()", "s(\"bd sd\").slow(2).iter(2)",
+    "s(\"bd sd\").ply(3)", "s(\"bd sd\").degradeBy(0.5)", "s(\"bd sd\").every(2, rev())",
+    "s(\"bd sd\").jux(rev())", "s(\"bd sd\").gain(0.5).pan(-0.25).room(0.3).delay(0.2)",
+    "s(\"bd sd\").gain(\"0.2 0.8\")", "let a = s(\"bd sd\"); stack(a, a.fast(2))",
+  ]
+  for source in sources {
+    assert_snapshot_events_match(source)
+  }
+}
+
+///|
+test "PatternExpr::to_snapshot matches mini::parse for all signal shapes" {
+  let shapes = ["ramp", "sine", "cosine", "saw", "isaw", "tri", "square"]
+  let span = @pattern.TimeSpan(
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(2),
+  )
+  for shape in shapes {
+    let source = "s(\"bd sd hh cp\").gain(\{shape}.range(0.1, 0.9).fast(2))"
+    let pattern = parse(source)
+    let expected = pattern.snapshot().pat().query(span)
+    let actual = pattern.node().expr.to_snapshot().pat().query(span)
+    assert_eq(actual.length(), expected.length())
+    for i in 0..<expected.length() {
+      assert_eq(actual[i].whole, expected[i].whole)
+      assert_eq(actual[i].part, expected[i].part)
+      assert_eq(actual[i].value.sound, expected[i].value.sound)
+      let exp_gain = expected[i].value.controls.get(Gain).unwrap()
+      let act_gain = actual[i].value.controls.get(Gain).unwrap()
+      assert_true((act_gain - exp_gain).abs() < 1.0e-12)
+    }
+  }
+}
+
+///|
+test "PatternExpr::each_heard_sample respects closed gate" {
+  let catalog = @sound.Catalog::standard()
+  let ping = catalog.sample("ping").unwrap()
+  let burst = catalog.sample("burst").unwrap()
+  let zero_gate = @pattern.ControlSetting(GateRatio, 0.0)
+  let muted = @score.PatternExpr(
+    SetControl(@score.PatternExpr(Sample(burst)), zero_gate),
+  )
+  let expr = @score.PatternExpr(
+    Sequence(
+      ReadOnlyArray::from_array([@score.PatternExpr(Sample(ping)), muted]),
+    ),
+  )
+  let collected : Array[String] = []
+  expr.each_heard_sample(sample => collected.push(sample.name()))
+  assert_eq(collected, ["ping"])
+}
+
+///|
+fn assert_heard_samples_match(source : String) -> Unit raise {
+  let pattern = parse(source)
+  let expected = PreparedScore::from_pattern(pattern)
+    .info()
+    .samples()
+    .map(s => s.name())
+  let actual : Array[String] = []
+  pattern.node().expr.each_heard_sample(sample => {
+    if !actual.contains(sample.name()) {
+      actual.push(sample.name())
+    }
+  })
+  assert_eq(actual, expected, msg=source)
+}
+
+///|
+test "PatternExpr::each_heard_sample matches PreparedScore for hold, replaced voice, and degradeBy(1)" {
+  assert_heard_samples_match("s(\"ping\").gate(0).hold(0.2)")
+  assert_heard_samples_match("note(\"C4\").s(\"burst piano_c4\")")
+  assert_heard_samples_match("s(\"ping\").degradeBy(1)")
+}
+
+///|
+test "PatternExpr::to_snapshot keeps distinct entry keys for repeated shared motifs" {
+  let pattern = parse("let a = s(\"bd\"); stack(a, a)")
+  let keys = pattern.node().expr
+    .to_snapshot()
+    .pat()
+    .entries()
+    .map(entry => entry.entry_key())
+  assert_eq(keys.length(), 2)
+  assert_true(keys[0] != keys[1])
+}
+
+///|
+test "PatternExpr::to_snapshot preserves singleton sequence entry count, period, and cycle split" {
+  let stacked = @score.sequence([@score.hit(Kick) + @score.hit(Snare)])
+  assert_eq(
+    stacked.node().expr.to_snapshot().entries().length(),
+    stacked.snapshot().entries().length(),
+  )
+  let fast = @score.sequence([@score.hit(Kick).fast(2)])
+  assert_eq(
+    fast.node().expr.to_snapshot().pat().entry_period().map(p => p.cycles()),
+    fast.snapshot().pat().entry_period().map(p => p.cycles()),
+  )
+  let slow = @score.sequence([@score.note(60).slow(2)])
+  let span = @pattern.TimeSpan(
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(2),
+  )
+  assert_eq(
+    slow.node().expr.to_snapshot().pat().query(span).map(e => (e.whole, e.part)),
+    slow.snapshot().pat().query(span).map(e => (e.whole, e.part)),
+  )
+}
+
+///|
+fn assert_heard_sample_set_matches(source : String) -> Unit raise {
+  let pattern = parse(source)
+  let expected = PreparedScore::from_pattern(pattern)
+    .info()
+    .samples()
+    .map(s => s.name())
+  let actual : Array[String] = []
+  pattern.node().expr.each_heard_sample(sample => {
+    if !actual.contains(sample.name()) {
+      actual.push(sample.name())
+    }
+  })
+  expected.sort()
+  actual.sort()
+  assert_eq(actual, expected, msg=source)
+}
+
+///|
+test "PatternExpr::each_heard_sample matches PreparedScore across hold, modulation, and timing selection cases" {
+  let sources = [
+    "note(\"C4\").hold(0.2).s(\"ping\").gate(0)", "s(\"ping\").gate(0).hold(\"0.1 0.2\")",
+    "s(\"ping\").gate(0).hold(sine.range(0.1, 0.2))", "s(\"ping\").every(1, gate(0))",
+    "note(\"C4\").gate(0).s(\"ping\")", "note(\"C4\").fast(2).s(\"ping burst\")",
+    "note(\"C4\").s(\"ping burst\").fast(2)", "note(\"C4 E4\").s(\"ping piano_c4\").s(\"~ burst\")",
+    "note(\"C4 E4\").s(\"ping burst\").s(\"bass ~\")", "note(\"C4 ~\").rev().s(\"piano_c4 burst\")",
+    "note(\"C4@3 E4\").s(\"ping piano_c4 ~ burst\")", "chord(\"Cmaj7\").s(\"burst piano_c4\")",
+    "note(\"C4\").s(\"ping\").s(\"burst(0,4)\")", "note(\"C4\").s(\"burst ~,~ piano_c4\")",
+    "note(\"C4\").s(\"ping burst\").s(\"~\").s(\"~ piano_c4\")", "note(\"C4\").s(\"ping\").s(\"burst?\")",
+    "note(\"C4\").iter(2).s(\"ping burst\")", "note(\"C4\").slow(2).s(\"ping piano_c4\")",
+    "s(\"[ping burst]/2\").every(2,gate(0))", "s(\"[ping burst]/2\").iter(2)", "s(\"ping\").slow(2).every(2,rev())",
+    "note(\"C4\").slow(2).every(2,rev()).s(\"ping piano_c4\")", "note(\"C4\").s(\"burst\").iter(2).s(\"[ping piano_c4 burst ~]/2\")",
+    "note(\"~ E4\").s(\"burst\").every(1,fast(2)).s(\"ping bass ~ piano_c4\")", "note(\"C4\").slow(2).every(2,fast(2)).s(\"[ping piano_c4]/2\")",
+    "note(\"C4 E4\").slow(2).s(\"ping piano_c4\")", "note(\"C4\").s(\"[ping burst]/2\")",
+    "note(\"C4\").iter(2).s(\"ping piano_c4 burst piano_c4\")",
+  ]
+  for source in sources {
+    assert_heard_sample_set_matches(source)
+  }
+}

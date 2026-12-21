@@ -1543,3 +1543,12 @@ priv struct LateFragmentQueryCase {
   cycle : LateCycle
   slot : LateSlot
 }
+
+///|
+test "PatternDoc::stack distinguishes repeated shared docs by occurrence" {
+  let leaf = @pattern.PatternDoc::pure(id=pid("a"), value=n(1))
+  let stacked = @pattern.PatternDoc::stack(id=pid("s"), docs=[leaf, leaf])
+  let keys = stacked.lower().pat().entries().map(entry => entry.entry_key())
+  assert_eq(keys.length(), 2)
+  assert_true(keys[0] != keys[1])
+}

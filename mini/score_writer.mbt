@@ -27,7 +27,7 @@ priv struct ScoreWriter {
 /// compiler scratch; it never decides whether two nodes are equal.
 priv struct WrittenNode {
   offset : Int32
-  content : Content
+  content : @identity.ContentSeed
   address : Address
   op : Instruction
   summary : MemberSummary
@@ -144,32 +144,50 @@ fn ScoreWriter::emit(
     kind : String,
     children : Array[WrittenNode],
     params : String,
-  ) -> (Content, Address) raise SourceProblem {
+  ) -> (@identity.ContentSeed, Address) raise SourceProblem {
     edges(children)
     (
-      Content::compose(kind, children, node => node.content, params),
+      @identity.ContentSeed::compose(
+        kind,
+        children,
+        node => node.content,
+        params~,
+      ),
       Branch("\{kind}:\{params}", children),
     )
   }
   self.words[offset + 1] = 0
   let (tag, (content, address)) = match op {
-    Silence(name) => (@build.TAG_SILENCE, (Content::of("silence"), Atom(name)))
+    Silence(name) =>
+      (
+        @build.TAG_SILENCE,
+        (@identity.ContentSeed::from_text("silence"), Atom(name)),
+      )
     Hit(drum, _, name) => {
       word(score_drums.search(drum).unwrap())
       (
         @build.TAG_HIT,
-        (Content::of(@sound.Sound::Hit(drum).content()), Atom(name)),
+        (
+          @identity.ContentSeed::from_text(@sound.Sound::Hit(drum).content()),
+          Atom(name),
+        ),
       )
     }
     Sample(sample, _, name) => {
       word(sample.number())
       let sound = @sound.Sound::Play(sample, pitch=sample.root_pitch().midi())
-      (@build.TAG_SAMPLE, (Content::of(sound.content()), Atom(name)))
+      (
+        @build.TAG_SAMPLE,
+        (@identity.ContentSeed::from_text(sound.content()), Atom(name)),
+      )
     }
     Note(midi, _, name) => {
       number(midi)
       let sound = @sound.Sound::Note(@sound.Instrument::default(), pitch=midi)
-      (@build.TAG_NOTE, (Content::of(sound.content()), Atom(name)))
+      (
+        @build.TAG_NOTE,
+        (@identity.ContentSeed::from_text(sound.content()), Atom(name)),
+      )
     }
     Chord(notes, _, name) => {
       let start = self.reserve(notes.length(), at)
@@ -179,7 +197,9 @@ fn ScoreWriter::emit(
       (
         @build.TAG_CHORD,
         (
-          Content::of("chord:\{notes.map(n => n.to_string()).join(":")}"),
+          @identity.ContentSeed::from_text(
+            "chord:\{notes.map(n => n.to_string()).join(":")}",
+          ),
           Atom(name),
         ),
       )
@@ -195,19 +215,34 @@ fn ScoreWriter::emit(
           @build.TAG_SAMPLE_VOICE
         }
       }
-      (code, (Content::of("instrument:\{voice.name()}"), Atom(name)))
+      (
+        code,
+        (
+          @identity.ContentSeed::from_text("instrument:\{voice.name()}"),
+          Atom(name),
+        ),
+      )
     }
     Number(key, value, name) => {
       control(key)
       number(value)
-      (@build.TAG_NUMBER, (Content::of("control:\{key}:\{value}"), Atom(name)))
+      (
+        @build.TAG_NUMBER,
+        (
+          @identity.ContentSeed::from_text("control:\{key}:\{value}"),
+          Atom(name),
+        ),
+      )
     }
     SliceIndex(count, index, name) => {
       word(count)
       word(index)
       (
         @build.TAG_SLICE_INDEX,
-        (Content::of("slice:\{count}:\{index}"), Atom(name)),
+        (
+          @identity.ContentSeed::from_text("slice:\{count}:\{index}"),
+          Atom(name),
+        ),
       )
     }
     Signal(key, signal, _, name) => {
@@ -218,11 +253,18 @@ fn ScoreWriter::emit(
       scale(signal.rate)
       let rate = signal.rate.factor()
       let signature = signal.signature()
-      let shaped = Content::of("signal:\{key}:\{signature}")
+      let shaped = @identity.ContentSeed::from_text(
+        "signal:\{key}:\{signature}",
+      )
       let seed = if signal.rate == @pattern.TimeScale::unit() {
         shaped
       } else {
-        Content::compose("fast", [shaped], c => c, "\{rate.num}:\{rate.den}")
+        @identity.ContentSeed::compose(
+          "fast",
+          [shaped],
+          c => c,
+          params="\{rate.num}:\{rate.den}",
+        )
       }
       (@build.TAG_SIGNAL, (seed, Atom(name)))
     }
@@ -285,7 +327,9 @@ fn ScoreWriter::emit(
     Degrade(child, p, step) => {
       let salt = drop_salt(step)
       let seed = branch("degrade", [child], "\{p.value()}\{salt}")
-      word(child.content.then(Content::of(salt)).seed.to_int())
+      word(
+        child.content.then(@identity.ContentSeed::from_text(salt)).rng_seed(),
+      )
       self.pair((p.value() * 9007199254740992.0).ceil().to_int64(), at)
       (@build.TAG_DEGRADE, seed)
     }

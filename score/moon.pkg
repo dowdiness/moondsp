@@ -1,7 +1,9 @@
 import {
   "dowdiness/moondsp/control",
+  "dowdiness/moondsp/identity",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/rhythm",
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/time",
+  "moonbitlang/core/math",
 }

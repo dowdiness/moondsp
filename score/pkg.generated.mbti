@@ -50,6 +50,8 @@ pub struct PatternExpr {
   // private fields
 }
 pub fn PatternExpr::PatternExpr(PatternExprKind) -> Self
+pub fn PatternExpr::each_heard_sample(Self, (@sound.Sample) -> Unit) -> Unit
+pub fn PatternExpr::to_snapshot(Self) -> @pattern.PatternSnapshot[ScoreEvent, Unit] raise @pattern.PatternDocError
 pub impl Eq for PatternExpr
 pub impl Hash for PatternExpr
 
@@ -61,13 +63,13 @@ pub(all) enum PatternExprKind {
   Chord(ReadOnlyArray[Int32])
   VoiceInstrument(@sound.Instrument)
   VoiceSample(@sound.Sample)
-  Number(@control.Control, Double)
+  ControlValue(@control.Control, Double)
   SliceIndex(Int32, Int32)
-  Signal(@control.Control, SignalShape, Double, Double, @pattern.TimeScale)
+  Signal(@control.Control, SignalShape, low~ : Double, high~ : Double, rate~ : @pattern.TimeScale)
   Sequence(ReadOnlyArray[PatternExpr])
   Stack(ReadOnlyArray[PatternExpr])
   Weighted(@pattern.WeightedSlots[PatternExpr])
-  Rev(PatternExpr)
+  Reverse(PatternExpr)
   Fast(PatternExpr, @pattern.TimeScale)
   Slow(PatternExpr, @pattern.TimeScale)
   Iter(PatternExpr, @time.CycleCount)
@@ -78,8 +80,8 @@ pub(all) enum PatternExprKind {
   Jux(PatternExpr, PatternExpr)
   Instruments(PatternExpr, PatternExpr)
   Slice(PatternExpr, PatternExpr, Int32)
-  Scalar(PatternExpr, @pattern.ControlSetting)
-  ControlPattern(PatternExpr, PatternExpr, @control.Control)
+  SetControl(PatternExpr, @pattern.ControlSetting)
+  ModulateControl(PatternExpr, PatternExpr, @control.Control)
 }
 
 pub struct PatternNode {
@@ -110,6 +112,7 @@ pub(all) enum SignalShape {
 pub fn SignalShape::all() -> Array[Self]
 pub fn SignalShape::name(Self) -> String
 pub fn SignalShape::parse(String) -> Self?
+pub fn SignalShape::value_at(Self, @pattern.SignalTime) -> Double
 
 // Type aliases
 

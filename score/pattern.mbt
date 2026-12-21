@@ -45,6 +45,47 @@ pub fn SignalShape::parse(name : String) -> SignalShape? {
 }
 
 ///|
+/// Sample this waveform at `time`, returning a normalized value in `[0, 1]`.
+/// Jumps on `Square`, `Saw`, and `InverseSaw` resolve on the exact phase grid,
+/// including the left-hand limit (`time.before`) of a mirrored query.
+#internal(score_compilation)
+pub fn SignalShape::value_at(
+  self : SignalShape,
+  time : @pattern.SignalTime,
+) -> Double {
+  if self is Ramp {
+    return if time.cycle < 0L {
+      0.0
+    } else if time.cycle > 0L {
+      1.0
+    } else {
+      time.phase.to_double()
+    }
+  }
+  let num = time.phase.num
+  let den = time.phase.den
+  if self is Square {
+    if time.before && num == 0L {
+      return 1.0
+    }
+    return if num < den - num || (time.before && num == den - num) {
+      0.0
+    } else {
+      1.0
+    }
+  }
+  let phase = num.to_double() / den.to_double()
+  match self {
+    Saw => if time.before && num == 0L { 1.0 } else { phase }
+    InverseSaw => if time.before && num == 0L { 0.0 } else { 1.0 - phase }
+    Sine => 0.5 + 0.5 * @math.sin(phase * 2.0 * @math.PI)
+    Cosine => 0.5 + 0.5 * @math.cos(phase * 2.0 * @math.PI)
+    Triangle => if phase < 0.5 { 2.0 * phase } else { 2.0 - 2.0 * phase }
+    Ramp | Square => 0.0
+  }
+}
+
+///|
 /// Structural variants of the unified immutable pattern IR shared by
 /// programmatic `@score.Pattern` values and parsed Mini patterns.
 #internal(score_compilation)
@@ -56,13 +97,19 @@ pub(all) enum PatternExprKind {
   Chord(ReadOnlyArray[Int32])
   VoiceInstrument(@sound.Instrument)
   VoiceSample(@sound.Sample)
-  Number(@control.Control, Double)
+  ControlValue(@control.Control, Double)
   SliceIndex(Int32, Int32)
-  Signal(@control.Control, SignalShape, Double, Double, @pattern.TimeScale)
+  Signal(
+    @control.Control,
+    SignalShape,
+    low~ : Double,
+    high~ : Double,
+    rate~ : @pattern.TimeScale,
+  )
   Sequence(ReadOnlyArray[PatternExpr])
   Stack(ReadOnlyArray[PatternExpr])
   Weighted(@pattern.WeightedSlots[PatternExpr])
-  Rev(PatternExpr)
+  Reverse(PatternExpr)
   Fast(PatternExpr, @pattern.TimeScale)
   Slow(PatternExpr, @pattern.TimeScale)
   Iter(PatternExpr, @time.CycleCount)
@@ -73,8 +120,8 @@ pub(all) enum PatternExprKind {
   Jux(PatternExpr, PatternExpr)
   Instruments(PatternExpr, PatternExpr)
   Slice(PatternExpr, PatternExpr, Int32)
-  Scalar(PatternExpr, @pattern.ControlSetting)
-  ControlPattern(PatternExpr, PatternExpr, @control.Control)
+  SetControl(PatternExpr, @pattern.ControlSetting)
+  ModulateControl(PatternExpr, PatternExpr, @control.Control)
 }
 
 ///|
@@ -438,7 +485,7 @@ pub impl Add for Pattern with fn add(self, other) {
 ///|
 /// Reverse each cycle.
 pub fn Pattern::reverse(self : Pattern) -> Pattern {
-  Pattern(PatternNode::direct(PatternExpr(Rev(self.0.expr)), Rev(self.0)))
+  Pattern(PatternNode::direct(PatternExpr(Reverse(self.0.expr)), Rev(self.0)))
 }
 
 ///|
@@ -501,7 +548,7 @@ fn Pattern::with_control_expr(
   let setting = @pattern.ControlSetting(key, value)
   Pattern(
     PatternNode::direct(
-      PatternExpr(Scalar(self.0.expr, setting)),
+      PatternExpr(SetControl(self.0.expr, setting)),
       Control(self.0, setting),
     ),
   )
