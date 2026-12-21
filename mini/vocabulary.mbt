@@ -668,9 +668,9 @@ pub fn vocabulary(
       description: sample.description(),
       source: sample.source(),
     }),
-    signals: MiniShape::all().map(shape => {
+    signals: @score.SignalShape::all().map(shape => {
       name: shape.name(),
-      description: shape.description(),
+      description: signal_shape_description(shape),
     }),
     calls: [
       ..calls_for(
