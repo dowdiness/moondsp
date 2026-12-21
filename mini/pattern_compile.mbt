@@ -310,13 +310,20 @@ fn prepare_song(
 }
 
 ///|
+/// Shared memoization key for all `Silence` leaves in a composed score so
+/// freshly allocated `@score.rest()` nodes reuse a single emitted silence node
+/// without changing `PatternExpr`'s reference-identity semantics.
+let composed_silence_key : @score.PatternExpr = @score.PatternExpr(Silence)
+
+///|
 fn ScoreWriter::write_pattern_expr(
   self : ScoreWriter,
   expr : @score.PatternExpr,
   counters : Map[String, Int32],
   memo : Map[@score.PatternExpr, WrittenNode],
 ) -> WrittenNode raise SourceProblem {
-  if memo.get(expr) is Some(written) {
+  let key = if expr.kind is Silence { composed_silence_key } else { expr }
+  if memo.get(key) is Some(written) {
     return written
   }
   fn name(kind : String, value : String) -> String {
@@ -395,7 +402,7 @@ fn ScoreWriter::write_pattern_expr(
     ControlPattern(base, values, key) =>
       self.emit(Control(write_child(base), write_child(values), key), 0)
   }
-  memo.set(expr, written)
+  memo.set(key, written)
   written
 }
 
