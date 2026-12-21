@@ -144,7 +144,7 @@ fn record_pattern_node_kinds(
       record_pattern_node_kinds(left, seen)
       record_pattern_node_kinds(right, seen)
     }
-    Scalar(child, _, _) => {
+    Scalar(child, _) => {
       seen.insert(KScalar)
       record_pattern_node_kinds(child, seen)
     }

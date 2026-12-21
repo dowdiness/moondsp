@@ -50,7 +50,7 @@ pub(all) enum PatternExpr {
   Hit(@sound.Drum)
   Sample(@sound.Sample)
   Note(Double)
-  Chord(ArrayView[Int32])
+  Chord(ReadOnlyArray[Int32])
   VoiceInstrument(@sound.Instrument)
   VoiceSample(@sound.Sample)
   Number(@control.Control, Double)
@@ -70,7 +70,7 @@ pub(all) enum PatternExpr {
   Jux(PatternExpr, PatternExpr)
   Instruments(PatternExpr, PatternExpr)
   Slice(PatternExpr, PatternExpr, Int32)
-  Scalar(PatternExpr, @control.Control, Double)
+  Scalar(PatternExpr, @pattern.ControlSetting)
   ControlPattern(PatternExpr, PatternExpr, @control.Control)
 }
 

@@ -305,7 +305,6 @@ pub fn[A, O] PatternSnapshot::root(Self[A, O]) -> @identity.PatternNodeId
 pub fn[A : WithControls] PatternSnapshot::sequence(Array[Self[A, Unit]]) -> Self[A, Unit]
 pub fn[A : WithControls] PatternSnapshot::silence() -> Self[A, Unit]
 pub fn[A : WithControls] PatternSnapshot::stack(Array[Self[A, Unit]]) -> Self[A, Unit]
-pub fn[A : WithControls] PatternSnapshot::with_control(Self[A, Unit], @control.Control, Double) -> Self[A, Unit] raise InvalidControl
 pub fn[A : WithControls] PatternSnapshot::with_control_setting(Self[A, Unit], ControlSetting) -> Self[A, Unit]
 pub fn[A] PatternSnapshot::without_origins(Self[A, EventOrigin]) -> Self[A, Unit]
 

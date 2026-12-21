@@ -64,7 +64,7 @@ fn[W] lower_notation_to_pattern_expr(
 fn lower_expr_graph_to_compiled(
   expressions : Array[ResolvedMiniExpr],
   live : FixedArray[Bool],
-) -> Map[Int32, @score.PatternExpr] {
+) -> Map[Int32, @score.PatternExpr] raise SourceProblem {
   let nodes : Map[Int32, @score.PatternExpr] = Map([])
   for i, expr in expressions {
     if !live[i] {
@@ -82,7 +82,9 @@ fn lower_expr_graph_to_compiled(
       Notes(syntax) =>
         lower_notation_to_pattern_expr(syntax, pitch => Note(pitch.midi))
       Chords(syntax) =>
-        lower_notation_to_pattern_expr(syntax, chord => Chord(chord.notes[:]))
+        lower_notation_to_pattern_expr(syntax, chord => {
+          Chord(ReadOnlyArray::from_array(chord.notes))
+        })
       Stack(children) =>
         Stack(ReadOnlyArray::from_array(children.map(child => nodes[child.0])))
       Reference(_, definition) => nodes[definition.body.0]
@@ -115,7 +117,12 @@ fn lower_expr_graph_to_compiled(
             })
             Slice(base, indices, count)
           }
-          Control(key, Number(value)) => Scalar(base, key, value)
+          Control(key, Number(value)) => {
+            let setting = @pattern.ControlSetting(key, value) catch {
+              error => raise Mistake(0, Show::to_string(error))
+            }
+            Scalar(base, setting)
+          }
           Control(key, Steps(syntax)) => {
             let values = lower_notation_to_pattern_expr(syntax, n => {
               Number(key, n.value)
@@ -208,7 +215,7 @@ fn validate_and_collect_samples(
     | Ply(child, _)
     | Euclid(child, _)
     | Degrade(child, _, _)
-    | Scalar(child, _, _) => visit_child(child)
+    | Scalar(child, _) => visit_child(child)
     Every(left, right, _)
     | Jux(left, right)
     | Instruments(left, right)
@@ -340,7 +347,7 @@ fn ScoreWriter::write_pattern_expr(
       self.emit(Sample(sample, None, name("sound", sample.name())), 0)
     Note(pitch) => self.emit(Note(pitch, None, name("note", "\{pitch}")), 0)
     Chord(notes) => {
-      let arr = notes.to_owned()
+      let arr = Array::makei(notes.length(), i => notes[i])
       self.emit(
         Chord(arr, None, name("chord", arr.map(n => n.to_string()).join(":"))),
         0,
@@ -396,8 +403,8 @@ fn ScoreWriter::write_pattern_expr(
       self.emit(Instruments(write_child(base), write_child(voices)), 0)
     Slice(base, indices, count) =>
       self.emit(Slice(write_child(base), write_child(indices), count), 0)
-    Scalar(child, key, value) =>
-      self.emit(Scalar(write_child(child), key, value), 0)
+    Scalar(child, setting) =>
+      self.emit(Scalar(write_child(child), setting.key(), setting.value()), 0)
     ControlPattern(base, values, key) =>
       self.emit(Control(write_child(base), write_child(values), key), 0)
   }

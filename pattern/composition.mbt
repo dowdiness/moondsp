@@ -272,13 +272,3 @@ pub fn[A : WithControls] PatternSnapshot::with_control_setting(
   )
   PatternSnapshot::anonymous(id, compiled)
 }
-
-///|
-#internal(composition)
-pub fn[A : WithControls] PatternSnapshot::with_control(
-  self : PatternSnapshot[A, Unit],
-  key : @control.Control,
-  value : Double,
-) -> PatternSnapshot[A, Unit] raise InvalidControl {
-  self.with_control_setting(ControlSetting(key, value))
-}

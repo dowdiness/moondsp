@@ -53,7 +53,7 @@ pub(all) enum PatternExpr {
   Hit(@sound.Drum)
   Sample(@sound.Sample)
   Note(Double)
-  Chord(ArrayView[Int32])
+  Chord(ReadOnlyArray[Int32])
   VoiceInstrument(@sound.Instrument)
   VoiceSample(@sound.Sample)
   Number(@control.Control, Double)
@@ -73,7 +73,7 @@ pub(all) enum PatternExpr {
   Jux(PatternExpr, PatternExpr)
   Instruments(PatternExpr, PatternExpr)
   Slice(PatternExpr, PatternExpr, Int32)
-  Scalar(PatternExpr, @control.Control, Double)
+  Scalar(PatternExpr, @pattern.ControlSetting)
   ControlPattern(PatternExpr, PatternExpr, @control.Control)
 }
 
@@ -397,10 +397,7 @@ fn Pattern::with_control_expr(
 ) -> Pattern raise @pattern.InvalidControl {
   let setting = @pattern.ControlSetting(key, value)
   Pattern(
-    PatternNode::direct(
-      Scalar(self.0.expr, key, value),
-      Control(self.0, setting),
-    ),
+    PatternNode::direct(Scalar(self.0.expr, setting), Control(self.0, setting)),
   )
 }
 
