@@ -54,45 +54,28 @@ fn single_share(
 }
 
 ///|
-fn merge_usage(left : BudgetUsage, right : BudgetUsage) -> BudgetUsage {
-  match (left, right) {
-    (Overflow, _) | (_, Overflow) => Overflow
-    (Measured(a), Measured(b)) => Measured(a + b)
-  }
-}
-
-///|
-fn compare_usage_desc(a : BudgetUsage, b : BudgetUsage) -> Int32 {
-  match (a, b) {
-    (Overflow, Overflow) => 0
-    (Overflow, Measured(_)) => -1
-    (Measured(_), Overflow) => 1
-    (Measured(left), Measured(right)) => right.compare(left)
-  }
-}
-
-///|
 fn top_heaviest(
   shares : Array[BudgetShare],
   max_count~ : Int32 = MAX_HEAVIEST_SHARES,
 ) -> ReadOnlyArray[BudgetShare] {
   let merged : Map[BudgetSource, BudgetUsage] = Map([])
   for share in shares {
-    merged[share.source] = match merged.get(share.source) {
-      Some(existing) => merge_usage(existing, share.usage)
-      None => share.usage
-    }
+    merged.update(share.source, prev => {
+      Some(
+        match prev {
+          Some(existing) => existing + share.usage
+          None => share.usage
+        },
+      )
+    })
   }
-  let ranked : Array[BudgetShare] = []
-  for source, usage in merged {
-    match usage {
-      Overflow => ranked.push(BudgetShare(source~, usage~))
-      Measured(used) if used > 0.0 => ranked.push(BudgetShare(source~, usage~))
-      Measured(_) => ()
+  let ranked : Array[BudgetShare] = [
+    for source, usage in merged if !(usage is Measured(used) && used <= 0.0) => {
+      BudgetShare(source~, usage~)
     }
-  }
+  ]
   ranked.sort_by((a, b) => {
-    let cmp = compare_usage_desc(a.usage, b.usage)
+    let cmp = Compare::compare(b.usage, a.usage)
     if cmp != 0 {
       cmp
     } else {
@@ -167,8 +150,7 @@ fn doc_shares(
     let raw = doc.cost_shares(metric, width)
     if !raw.is_empty() {
       let shares : Array[BudgetShare] = []
-      for entry in raw {
-        let (culprit, used) = entry
+      for (culprit, used) in raw {
         if used > 0.0 &&
           resolve_culprit(culprit, layers, section?) is Some(source) {
           shares.push(BudgetShare(source~, usage=Measured(used)))
@@ -222,8 +204,7 @@ fn query_excess(
     (QueryDepth, cost.depth.to_double(), PLAYBACK_DEPTH_LIMIT.to_double()),
     (TimePrecision, cost.magnitude * time_scale, playback_magnitude_limit),
   ]
-  let worst = for entry in bounds; worst = None {
-    let (budget, used, limit) = entry
+  let worst = for (budget, used, limit) in bounds; worst = None {
     continue check_bound(worst, budget, used, limit, source?)
   } nobreak {
     worst
@@ -240,15 +221,13 @@ fn with_doc_attribution(
   section? : String,
   window? : CycleWindow,
 ) -> BudgetExceeded {
-  BudgetExceeded(
-    budget=detail.budget,
-    usage=detail.usage,
-    limit=detail.limit,
-    window?=match window {
+  {
+    ..detail,
+    window: match window {
       Some(_) => window
       None => detail.window
     },
-    heaviest=doc_shares(
+    heaviest: doc_shares(
       doc,
       layers,
       detail.budget,
@@ -256,7 +235,7 @@ fn with_doc_attribution(
       detail.usage,
       section?,
     ),
-  )
+  }
 }
 
 ///|
@@ -399,7 +378,9 @@ fn exact_arrangement_peak(
       for i, count in counts {
         if count > 0 {
           let name = parts[i].section
-          copies[name] = copies.get(name).unwrap_or(0L) + count.to_int64()
+          copies.update(name, prev => {
+            Some(prev.unwrap_or(0L) + count.to_int64())
+          })
         }
       }
       let (window_events, window_calls) = for
@@ -515,7 +496,7 @@ fn arrangement_shares(
   for i, count in peak.active {
     if count > 0 {
       let name = parts[i].section
-      copies[name] = copies.get(name).unwrap_or(0L) + count.to_int64()
+      copies.update(name, prev => Some(prev.unwrap_or(0L) + count.to_int64()))
     }
   }
   let metric = query_metric_for_budget(budget)
@@ -527,8 +508,7 @@ fn arrangement_shares(
       let mut attributed = false
       if metric is Some(metric) {
         let raw = layer.doc.cost_shares(metric, section.width)
-        for entry in raw {
-          let (culprit, value) = entry
+        for (culprit, value) in raw {
           let used = mult * value
           if used > 0.0 &&
             resolve_culprit(culprit, layers, section=name) is Some(source) {
@@ -622,15 +602,7 @@ fn admit_arrangement(
       detail.budget,
     )
     raise OverLimit(
-      PlaybackBudget(
-        BudgetExceeded(
-          budget=detail.budget,
-          usage=detail.usage,
-          limit=detail.limit,
-          window~,
-          heaviest~,
-        ),
-      ),
+      PlaybackBudget({ ..detail, window: Some(window), heaviest, }),
     )
   }
 }

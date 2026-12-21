@@ -48,31 +48,14 @@ pub(all) enum BudgetSource {
 ///|
 pub impl Show for BudgetSource with fn output(self, logger) {
   match self {
-    Section(name~) =>
-      logger..write_string("section \"")..write_string(name).write_char('"')
+    Section(name~) => logger <+ "section \"\{name}\""
     Layer(section=Some(section), name~) =>
-      logger
-      ..write_string("section \"")
-      ..write_string(section)
-      ..write_string("\" (layer \"")
-      ..write_string(name)
-      .write_string("\")")
-    Layer(section=None, name~) =>
-      logger..write_string("layer \"")..write_string(name).write_char('"')
+      logger <+ "section \"\{section}\" (layer \"\{name}\")"
+    Layer(section=None, name~) => logger <+ "layer \"\{name}\""
     StackBranch(section=Some(section), index~) =>
-      logger
-      ..write_string("section \"")
-      ..write_string(section)
-      ..write_string("\" (layer #")
-      ..write_object(index)
-      .write_char(')')
-    StackBranch(section=None, index~) =>
-      logger..write_string("layer #").write_object(index)
-    PoolFollowers(pool~) =>
-      logger
-      ..write_string("pool \"")
-      ..write_string(pool)
-      .write_string("\" followers")
+      logger <+ "section \"\{section}\" (layer #\{index})"
+    StackBranch(section=None, index~) => logger <+ "layer #\{index}"
+    PoolFollowers(pool~) => logger <+ "pool \"\{pool}\" followers"
   }
 }
 
@@ -83,6 +66,24 @@ pub impl Show for BudgetSource with fn output(self, logger) {
 pub(all) enum BudgetUsage {
   Measured(Double)
   Overflow
+}
+
+///|
+pub impl Compare for BudgetUsage with fn compare(self, other) {
+  match (self, other) {
+    (Overflow, Overflow) => 0
+    (Overflow, Measured(_)) => 1
+    (Measured(_), Overflow) => -1
+    (Measured(a), Measured(b)) => a.compare(b)
+  }
+}
+
+///|
+pub impl Add for BudgetUsage with fn add(self, other) {
+  match (self, other) {
+    (Overflow, _) | (_, Overflow) => Overflow
+    (Measured(a), Measured(b)) => Measured(a + b)
+  }
 }
 
 ///|
@@ -99,6 +100,41 @@ pub fn BudgetShare::BudgetShare(
   usage~ : BudgetUsage,
 ) -> BudgetShare {
   { source, usage, }
+}
+
+///|
+pub impl @json.ToJson for BudgetShare with fn to_json(self) {
+  let fields : Map[String, Json] = match self.source {
+    Section(name~) => { "kind": "section", "section": Json::string(name) }
+    Layer(section~, name~) => {
+      let map : Map[String, Json] = {
+        "kind": "layer",
+        "layer": Json::string(name),
+      }
+      if section is Some(section) {
+        map["section"] = Json::string(section)
+      }
+      map
+    }
+    StackBranch(section~, index~) => {
+      let map : Map[String, Json] = {
+        "kind": "stack-branch",
+        "index": Json::number(index.to_double()),
+      }
+      if section is Some(section) {
+        map["section"] = Json::string(section)
+      }
+      map
+    }
+    PoolFollowers(pool~) =>
+      { "kind": "pool-followers", "pool": Json::string(pool) }
+  }
+  match self.usage {
+    Measured(used) if !used.is_inf() && !used.is_nan() =>
+      fields["used"] = Json::number(used)
+    Measured(_) | Overflow => ()
+  }
+  Json::object(fields)
 }
 
 ///|
@@ -127,10 +163,7 @@ pub fn CycleWindow::cycles(start : Int32, end : Int32) -> CycleWindow {
 
 ///|
 pub impl Show for CycleWindow with fn output(self, logger) {
-  logger
-  ..write_string(format_cycle(self.start))
-  ..write_string("..")
-  .write_string(format_cycle(self.end))
+  logger <+ "\{format_cycle(self.start)}..\{format_cycle(self.end)}"
 }
 
 ///|
@@ -221,6 +254,11 @@ pub impl Show for PlaybackBudget with fn output(self, logger) {
 }
 
 ///|
+pub impl @json.ToJson for PlaybackBudget with fn to_json(self) {
+  Json::string(self.slug())
+}
+
+///|
 fn format_bound_number(value : Double) -> String {
   if value.is_nan() || value.is_inf() || value >= 1.0e15 || value <= -1.0e15 {
     value.to_string()
@@ -258,47 +296,51 @@ fn format_cycle(value : @time.Rational) -> String {
 }
 
 ///|
-fn write_budget_message(detail : BudgetExceeded, buf : StringBuilder) -> Unit {
-  match detail.heaviest[:] {
-    [only] => buf.write_object(only.source)
+pub impl Show for BudgetExceeded with fn output(self, logger) {
+  match self.heaviest[:] {
+    [only] => logger.write_object(only.source)
     _ =>
-      buf.write_string(
-        match detail.window {
+      logger.write_string(
+        match self.window {
           Some(_) => "playback arrangement"
           None => "playback source"
         },
       )
   }
-  let limit_text = format_bound_number(detail.limit)
-  buf..write_string(" exceeds ")..write_object(detail.budget).write_string(" (")
-  match detail.usage {
+  let limit_text = format_bound_number(self.limit)
+  logger
+  ..write_string(" exceeds ")
+  ..write_object(self.budget)
+  .write_string(" (")
+  match self.usage {
     Measured(used) => {
-      buf
+      logger
       ..write_string(format_bound_number(used))
       ..write_string(" / ")
       .write_string(limit_text)
-      if format_ratio(used, detail.limit) is Some(ratio) {
-        buf..write_string(", ").write_string(ratio)
+      if format_ratio(used, self.limit) is Some(ratio) {
+        logger..write_string(", ").write_string(ratio)
       }
     }
-    Overflow => buf..write_string("overflow, limit ").write_string(limit_text)
+    Overflow =>
+      logger..write_string("overflow, limit ").write_string(limit_text)
   }
-  buf.write_char(')')
-  if detail.window is Some(window) {
-    buf..write_string(" in cycles ").write_object(window)
+  logger.write_char(')')
+  if self.window is Some(window) {
+    logger..write_string(" in cycles ").write_object(window)
   }
-  match detail.heaviest[:] {
+  match self.heaviest[:] {
     [] | [_] => ()
     [primary, .. others] => {
-      buf.write_string("\n  heaviest contributors:")
+      logger.write_string("\n  heaviest contributors:")
       fn write_share(share : BudgetShare) -> Unit {
-        buf
+        logger
         ..write_string("\n    - ")
         ..write_object(share.source)
         .write_string(": ")
         match share.usage {
-          Measured(used) => buf.write_string(format_bound_number(used))
-          Overflow => buf.write_string("overflow")
+          Measured(used) => logger.write_string(format_bound_number(used))
+          Overflow => logger.write_string("overflow")
         }
       }
       write_share(primary)
@@ -310,11 +352,7 @@ fn write_budget_message(detail : BudgetExceeded, buf : StringBuilder) -> Unit {
 }
 
 ///|
-fn format_budget_message(detail : BudgetExceeded) -> String {
-  let buf = StringBuilder()
-  write_budget_message(detail, buf)
-  buf.to_string()
-}
+pub extend BudgetExceeded with Show::{to_string}
 
 ///|
 /// What the author reads; a mistake's position is reported separately.
@@ -329,7 +367,7 @@ pub fn SourceProblem::message(self : SourceProblem) -> String {
           "position \{at}: score construction exceeds \{CONSTRUCTION_LIMIT} work units"
         ScoreCapacity(at) =>
           "position \{at}: compiled score exceeds slot capacity"
-        PlaybackBudget(detail) => format_budget_message(detail)
+        PlaybackBudget(detail) => detail.to_string()
         EntryPeriod =>
           "pattern repeats only after more than \{@pattern.MAX_PERIOD} cycles"
         Occurrences =>

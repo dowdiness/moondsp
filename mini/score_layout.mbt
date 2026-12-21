@@ -127,13 +127,13 @@ fn ScoreWriter::write_arrangement(
   self : ScoreWriter,
   arrangement : WrittenArrangement,
   at : Int32,
-) -> (Int32, Array[Array[MemberOrigin]]) raise SourceProblem {
-  let section_entries : Array[(Int32, Array[MemberOrigin])?] = Array::make(
+) -> (Int32, ReadOnlyArray[ReadOnlyArray[MemberOrigin]]) raise SourceProblem {
+  let section_entries : Array[(Int32, ReadOnlyArray[MemberOrigin])?] = Array::make(
     arrangement.sections.length(),
     None,
   )
   let labels : Array[(Int32, Int32)] = []
-  let part_origins : Array[Array[MemberOrigin]] = []
+  let part_origins : Array[ReadOnlyArray[MemberOrigin]] = []
   for part in arrangement.occurrences {
     let (section_pos, origins) = match section_entries[part.section_index] {
       Some(entry) => entry
@@ -171,7 +171,7 @@ fn ScoreWriter::write_arrangement(
     self.rational(part.start, at)
     self.rational(part.ends_at, at)
   }
-  (table, part_origins)
+  (table, ReadOnlyArray::from_array(part_origins))
 }
 
 ///|
@@ -206,7 +206,7 @@ fn ScoreWriter::write_header(
 ///|
 priv struct ProjectedScore {
   music : MusicGraph?
-  member_origins : Array[Array[MemberOrigin]]
+  member_origins : ReadOnlyArray[ReadOnlyArray[MemberOrigin]]
 }
 
 ///|

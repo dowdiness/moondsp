@@ -24,7 +24,7 @@ priv struct ScoreAudit {
   parts : Array[ScoreCost]
   mut comparison : Int32
   info : ScoreInfo
-  member_origins : Array[Array[MemberOrigin]]
+  member_origins : ReadOnlyArray[ReadOnlyArray[MemberOrigin]]
 }
 
 ///|
@@ -535,12 +535,10 @@ fn ScoreAudit::attribute_budget(
       let member_cost = scratch.query(root, choice, width, false, 1, growth)
       let used = count.to_double() *
         cost_for_budget(member_cost, budget).to_double()
-      let origin = if part_index < self.member_origins.length() &&
-        member_index < self.member_origins[part_index].length() {
-        self.member_origins[part_index][member_index]
-      } else {
-        Anonymous
-      }
+      let origin = self.member_origins
+        .get(part_index)
+        .bind(row => row.get(member_index))
+        .unwrap_or(Anonymous)
       if used > 0.0 &&
         origin.to_budget_source(definitions, section?) is Some(source) {
         shares.push(BudgetShare(source~, usage=Measured(used)))
@@ -608,8 +606,7 @@ fn ScoreAudit::seal(
     (BlockReads, total_reads.to_double(), @build.READ_LIMIT.to_double()),
     (QueryPasses, peak_cost.passes.to_double(), work_limit),
   ]
-  let worst = for entry in limits; worst = None {
-    let (budget, used, limit) = entry
+  let worst = for (budget, used, limit) in limits; worst = None {
     continue check_bound(worst, budget, used, limit)
   } nobreak {
     worst
@@ -648,15 +645,7 @@ fn ScoreAudit::seal(
       maxima,
     )
     raise OverLimit(
-      PlaybackBudget(
-        BudgetExceeded(
-          budget=detail.budget,
-          usage=detail.usage,
-          limit=detail.limit,
-          window?=cycle_window,
-          heaviest~,
-        ),
-      ),
+      PlaybackBudget({ ..detail, window: cycle_window, heaviest, }),
     )
   }
   if image_view.kind() is SinglePattern {

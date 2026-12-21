@@ -34,41 +34,6 @@ fn limit_name(limit : @mini.SourceLimit) -> String {
 }
 
 ///|
-fn budget_share_json(share : @mini.BudgetShare) -> Json {
-  let fields : Map[String, Json] = match share.source {
-    Section(name~) => { "kind": "section", "section": Json::string(name) }
-    Layer(section~, name~) => {
-      let map : Map[String, Json] = {
-        "kind": "layer",
-        "layer": Json::string(name),
-      }
-      if section is Some(section) {
-        map["section"] = Json::string(section)
-      }
-      map
-    }
-    StackBranch(section~, index~) => {
-      let map : Map[String, Json] = {
-        "kind": "stack-branch",
-        "index": Json::number(index.to_double()),
-      }
-      if section is Some(section) {
-        map["section"] = Json::string(section)
-      }
-      map
-    }
-    PoolFollowers(pool~) =>
-      { "kind": "pool-followers", "pool": Json::string(pool) }
-  }
-  match share.usage {
-    Measured(used) if !used.is_inf() && !used.is_nan() =>
-      fields["used"] = Json::number(used)
-    Measured(_) | Overflow => ()
-  }
-  Json::object(fields)
-}
-
-///|
 fn budget_problem_json(
   limit : @mini.SourceLimit,
   detail : @mini.BudgetExceeded,
@@ -77,7 +42,7 @@ fn budget_problem_json(
   let fields : Map[String, Json] = {
     "kind": "over-limit",
     "limit": Json::string(limit_name(limit)),
-    "budget": Json::string(detail.budget.slug()),
+    "budget": ToJson::to_json(detail.budget),
   }
   match detail.usage {
     Measured(used) if !used.is_inf() && !used.is_nan() =>
@@ -91,7 +56,7 @@ fn budget_problem_json(
   if !detail.heaviest.is_empty() {
     fields["heaviest"] = Json::array(
       [
-        for share in detail.heaviest => budget_share_json(share)
+        for share in detail.heaviest => ToJson::to_json(share)
       ],
     )
   }

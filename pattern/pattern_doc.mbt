@@ -1682,17 +1682,16 @@ fn heaviest_child_index(
 ///|
 fn merge_cost_shares(
   shares : Array[(CostCulprit, Double)],
-) -> Array[(CostCulprit, Double)] {
+) -> ReadOnlyArray[(CostCulprit, Double)] {
   let merged : Map[CostCulprit, Double] = Map([])
-  for entry in shares {
-    let (culprit, value) = entry
-    merged[culprit] = merged.get(culprit).unwrap_or(0.0) + value
+  for (culprit, value) in shares {
+    merged.update(culprit, prev => Some(prev.unwrap_or(0.0) + value))
   }
-  let out : Array[(CostCulprit, Double)] = []
-  for culprit, value in merged {
-    out.push((culprit, value))
-  }
-  out
+  ReadOnlyArray::from_array(
+    [
+      for culprit, value in merged => (culprit, value)
+    ],
+  )
 }
 
 ///|
@@ -1700,19 +1699,19 @@ fn[A] walk_cost_shares(
   nodes : Map[String, PatternDocEntry[A]],
   id : @identity.PatternNodeId,
   memo : Map[String, NodeCost],
-  share_memo : Map[String, Array[(CostCulprit, Double)]],
+  share_memo : Map[String, ReadOnlyArray[(CostCulprit, Double)]],
   metric : QueryCostMetric,
   width : Double,
   from_cycle_start : Bool,
   delegate : Bool,
-) -> Array[(CostCulprit, Double)] {
+) -> ReadOnlyArray[(CostCulprit, Double)] {
   if delegate && share_memo.get(id.value()) is Some(cached) {
     return cached
   }
   guard nodes.get(id.value()) is Some(entry) else { return [] }
-  let result : Array[(CostCulprit, Double)] = match entry.node {
+  let result : ReadOnlyArray[(CostCulprit, Double)] = match entry.node {
     Reference(definition, _) => {
-      let mut resolved : Array[(CostCulprit, Double)] = []
+      let mut resolved : ReadOnlyArray[(CostCulprit, Double)] = []
       if delegate && definition.is_delegatable_wrapper() {
         let inner = definition.cost_shares_memo(
           share_memo, metric, width, from_cycle_start,
@@ -1862,11 +1861,11 @@ fn[A] walk_cost_shares(
 ///|
 fn[A] PatternDoc::cost_shares_memo(
   self : PatternDoc[A],
-  share_memo : Map[String, Array[(CostCulprit, Double)]],
+  share_memo : Map[String, ReadOnlyArray[(CostCulprit, Double)]],
   metric : QueryCostMetric,
   width : Double,
   from_cycle_start : Bool,
-) -> Array[(CostCulprit, Double)] {
+) -> ReadOnlyArray[(CostCulprit, Double)] {
   if share_memo.get(self.root.value()) is Some(cached) {
     return cached
   }
@@ -1894,7 +1893,7 @@ pub fn[A] PatternDoc::cost_shares(
   metric : QueryCostMetric,
   width : Double,
   from_cycle_start~ : Bool = false,
-) -> Array[(CostCulprit, Double)] {
+) -> ReadOnlyArray[(CostCulprit, Double)] {
   self.cost_shares_memo(Map([]), metric, width, from_cycle_start)
 }
 

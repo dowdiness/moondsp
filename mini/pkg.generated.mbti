@@ -110,6 +110,8 @@ pub struct BudgetExceeded {
   heaviest : ReadOnlyArray[BudgetShare]
 }
 pub fn BudgetExceeded::BudgetExceeded(budget~ : PlaybackBudget, usage~ : BudgetUsage, limit~ : Double, window? : CycleWindow, heaviest? : ReadOnlyArray[BudgetShare]) -> Self
+pub fn BudgetExceeded::to_string(Self) -> String
+pub impl Show for BudgetExceeded
 
 #derive(Eq, @debug.Debug)
 pub struct BudgetShare {
@@ -117,6 +119,7 @@ pub struct BudgetShare {
   usage : BudgetUsage
 }
 pub fn BudgetShare::BudgetShare(source~ : BudgetSource, usage~ : BudgetUsage) -> Self
+pub impl @json.ToJson for BudgetShare
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub(all) enum BudgetSource {
@@ -132,6 +135,8 @@ pub(all) enum BudgetUsage {
   Measured(Double)
   Overflow
 }
+pub impl Add for BudgetUsage
+pub impl Compare for BudgetUsage
 
 pub struct Call {
   name : String
@@ -301,6 +306,7 @@ pub(all) enum PlaybackBudget {
 pub fn PlaybackBudget::label(Self) -> String
 pub fn PlaybackBudget::slug(Self) -> String
 pub impl Show for PlaybackBudget
+pub impl @json.ToJson for PlaybackBudget
 
 pub struct PlaybackInput {
   // private fields
