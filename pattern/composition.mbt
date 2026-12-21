@@ -38,11 +38,17 @@ fn[A, O] CompiledPattern::stack(
   children : Array[CompiledPattern[A, O]],
 ) -> CompiledPattern[A, O] {
   let (children, buses) = concat_child_buses(children, (_, signal) => signal)
-  CompiledPattern(
-    stack(children.map(child => child.pat)),
-    children.iter().flat_map(child => child.entries.iter()).collect(),
-    buses~,
-  )
+  let entries = children
+    .iter()
+    .flat_map(child => child.entries.iter())
+    .collect()
+  let counts : Map[String, Int32] = Map([])
+  let entries = entries.map(entry => {
+    let occurrence = counts.get(entry.key).unwrap_or(0)
+    counts[entry.key] = occurrence + 1
+    { ..entry, occurrence, }
+  })
+  CompiledPattern(stack(children.map(child => child.pat)), entries, buses~)
 }
 
 ///|
@@ -191,13 +197,7 @@ pub fn[A : WithControls] PatternSnapshot::stack(
     _ => ()
   }
   let compiled = CompiledPattern::stack(parts.map(part => part.compiled))
-  let counts : Map[String, Int32] = Map([])
-  let entries = compiled.entries.map(entry => {
-    let occurrence = counts.get(entry.key).unwrap_or(0)
-    counts[entry.key] = occurrence + 1
-    { ..entry, occurrence, }
-  })
-  PatternSnapshot::anonymous(stack_id, { ..compiled, entries, })
+  PatternSnapshot::anonymous(stack_id, compiled)
 }
 
 ///|

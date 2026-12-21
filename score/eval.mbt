@@ -133,9 +133,6 @@ fn[A] EvalContext::sequence_doc(
   self : EvalContext,
   items : Array[Evaluated[A]],
 ) -> Evaluated[A] raise @pattern.PatternDocError {
-  if items.length() == 1 {
-    return items[0]
-  }
   let id = self.fresh_id()
   let seed = EvalContext::compose_seed("seq", items)
   Evaluated::Evaluated(
@@ -617,13 +614,51 @@ pub fn PatternExpr::to_snapshot(
 }
 
 ///|
+/// Three-state gate mirroring `mini/solo.mbt`: an explicit `Hold` supplies a
+/// duration and keeps the sound audible even when `GateRatio` is zero.
+#derive(Eq, Hash)
+priv enum Gate {
+  Natural
+  Closed
+  Held
+}
+
+///|
+const ONSET_WORK_LIMIT : Double = 4096.0
+
+///|
+fn instruments_onset_samples(expr : PatternExpr) -> Array[@sound.Sample]? {
+  let ctx = EvalContext()
+  let doc = ctx.eval_score(expr).doc catch { _ => return None }
+  let events = doc.repeating_onsets(within=cost => {
+    cost.work <= ONSET_WORK_LIMIT &&
+    cost.events <= ONSET_WORK_LIMIT &&
+    cost.depth <= 64
+  }) catch {
+    _ => return None
+  }
+  match events {
+    None => None
+    Some(events) => {
+      let samples : Array[@sound.Sample] = []
+      for event in events {
+        if event.sound is Play(sample, ..) {
+          samples.push(sample)
+        }
+      }
+      Some(samples)
+    }
+  }
+}
+
+///|
 fn collect_expr_heard_samples(
   expr : PatternExpr,
-  gate_closed : Bool,
-  seen : Set[(PatternExpr, Bool)],
+  gate : Gate,
+  seen : Set[(PatternExpr, Gate)],
   visit : (@sound.Sample) -> Unit,
 ) -> Unit {
-  if !seen.insert_and_check((expr, gate_closed)) {
+  if !seen.insert_and_check((expr, gate)) {
     return
   }
   match expr.kind {
@@ -635,15 +670,19 @@ fn collect_expr_heard_samples(
     | ControlValue(_, _)
     | SliceIndex(_, _)
     | Signal(_, _, ..) => ()
-    Sample(sample) | VoiceSample(sample) => if !gate_closed { visit(sample) }
+    Sample(sample) | VoiceSample(sample) =>
+      if !(gate is Closed) {
+        visit(sample)
+      }
     Sequence(children) | Stack(children) =>
       for child in children {
-        collect_expr_heard_samples(child, gate_closed, seen, visit)
+        collect_expr_heard_samples(child, gate, seen, visit)
       }
     Weighted(slots) =>
       for child in slots.members() {
-        collect_expr_heard_samples(child, gate_closed, seen, visit)
+        collect_expr_heard_samples(child, gate, seen, visit)
       }
+    Degrade(_, p, _) if p.value() >= 1.0 => ()
     Reverse(child)
     | Fast(child, _)
     | Slow(child, _)
@@ -653,30 +692,48 @@ fn collect_expr_heard_samples(
     | Degrade(child, _, _)
     | Slice(child, _, _)
     | ModulateControl(child, _, _) =>
-      collect_expr_heard_samples(child, gate_closed, seen, visit)
+      collect_expr_heard_samples(child, gate, seen, visit)
     Every(base, changed, _) | Jux(base, changed) => {
-      collect_expr_heard_samples(base, gate_closed, seen, visit)
-      collect_expr_heard_samples(changed, gate_closed, seen, visit)
+      collect_expr_heard_samples(base, gate, seen, visit)
+      collect_expr_heard_samples(changed, gate, seen, visit)
     }
     Instruments(base, voices) => {
-      collect_expr_heard_samples(base, gate_closed, seen, visit)
-      collect_expr_heard_samples(voices, gate_closed, seen, visit)
+      if gate is Closed {
+        return
+      }
+      match instruments_onset_samples(expr) {
+        Some(samples) => samples.each(visit)
+        None => {
+          collect_expr_heard_samples(base, gate, seen, visit)
+          collect_expr_heard_samples(voices, gate, seen, visit)
+        }
+      }
     }
     SetControl(child, setting) => {
-      let next_closed = gate_closed ||
-        (setting.key() is GateRatio && setting.value() == 0.0)
-      collect_expr_heard_samples(child, next_closed, seen, visit)
+      let next_gate = match setting.key() {
+        Hold => Held
+        GateRatio if setting.value() == 0.0 =>
+          if gate is Held {
+            Held
+          } else {
+            Closed
+          }
+        _ => gate
+      }
+      collect_expr_heard_samples(child, next_gate, seen, visit)
     }
   }
 }
 
 ///|
-/// Visit every sample reachable in `self` without entering branches muted by
-/// a zero `GateRatio`, deduplicating `(expr, gate_closed)` visits in O(1).
+/// Visit every sample reachable in `self` that can actually sound: honors
+/// `Hold` overriding a zero `GateRatio`, skips `Degrade` at probability 1.0,
+/// resolves `Instruments` voice choices at repeating onsets when bounded, and
+/// deduplicates `(expr, gate)` visits in O(1).
 #internal(score_compilation)
 pub fn PatternExpr::each_heard_sample(
   self : PatternExpr,
   visit : (@sound.Sample) -> Unit,
 ) -> Unit {
-  collect_expr_heard_samples(self, false, Set([]), visit)
+  collect_expr_heard_samples(self, Natural, Set([]), visit)
 }
