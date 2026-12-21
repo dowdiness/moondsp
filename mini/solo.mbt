@@ -252,6 +252,6 @@ pub fn Solo::samples(
   }
   match self.score.sources {
     Mini(layers) => layers.samples(selection, section?)
-    Direct(samples) => samples[:]
+    Composed(samples) => samples[:]
   }
 }

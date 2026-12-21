@@ -32,7 +32,7 @@ priv struct ScoreAudit {
 priv enum ScoreStage {
   Resolve(PlaybackInput)
   Write(PendingScore)
-  Project(ScoreWriter, ResolvedScore, Map[Int32, WrittenNode])
+  Project(ScoreWriter, WrittenScore, ScoreInfo?)
   Rank(ScoreWriter, MusicGraph?, Int32, ScoreInfo?)
   Measure(ScoreAudit)
   Seal(ScoreAudit)
@@ -773,24 +773,22 @@ fn ScoreJob::advance(self : ScoreJob) -> CompiledScore? raise SourceProblem {
     Resolve(input) => Write(Text(input.resolve()))
     Write(Text(tracked)) => {
       let writer : ScoreWriter = { words: self.buffer, used: 0, }
-      Project(writer, tracked.score, writer.write_body(tracked, live~))
+      Project(
+        writer,
+        writer.write_text(tracked, live~),
+        Some(tracked.score.info),
+      )
     }
     Write(Composed(composed)) => {
       let writer : ScoreWriter = { words: self.buffer, used: 0, }
-      Rank(
+      Project(
         writer,
         writer.write_composed(composed, live~),
-        0,
         Some(composed.info),
       )
     }
-    Project(writer, score, nodes) =>
-      Rank(
-        writer,
-        writer.project_score(score, nodes, live~),
-        score.body_at,
-        Some(score.info),
-      )
+    Project(writer, written, info) =>
+      Rank(writer, writer.project(written, live~), written.at, info)
     Rank(writer, music, at, info) => {
       if music is Some(graph) {
         graph.write_index(writer, at)

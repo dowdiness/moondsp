@@ -46,58 +46,128 @@ fn[C] same_section_body(a : @song.Section[C], b : @song.Section[C]) -> Bool {
 }
 
 ///|
-/// A section owns its root and rate. A part, even a resized fill, owns the
-/// span. Sections with the same emitted body are emitted once and shared.
-fn[C] ScoreWriter::write_arrangement_with(
-  self : ScoreWriter,
+priv struct WrittenSection {
+  id : String
+  rate : @pattern.TimeScale
+  root : WrittenNode
+  at : Int32
+}
+
+///|
+priv struct WrittenOccurrence {
+  id : String
+  section_index : Int32
+  start : @time.Rational
+  ends_at : @time.Rational
+}
+
+///|
+priv struct WrittenArrangement {
+  duration : @time.Rational
+  repeat : Bool
+  sections : Array[WrittenSection]
+  occurrences : Array[WrittenOccurrence]
+}
+
+///|
+priv enum WrittenBody {
+  Loop(WrittenNode, Int32)
+  Arrangement(WrittenArrangement)
+}
+
+///|
+/// Expressions already emitted into a `ScoreWriter` buffer, unified across
+/// text and programmatic scores so projection checks and layout share one path.
+priv struct WrittenScore {
+  body : WrittenBody
+  at : Int32
+}
+
+///|
+fn[C] collect_written_arrangement(
   song : @song.Song[C],
-  emit_section : (@song.Section[C]) -> WrittenNode raise SourceProblem,
-  on_occurrence : (WrittenNode) -> Unit raise SourceProblem,
-  at : Int32,
-) -> Int32 raise SourceProblem {
-  let parts = song.occurrences()
-  let sections : Array[(@song.Section[C], Int32, WrittenNode)] = []
-  let labels : Array[(Int32, Int32)] = []
-  for part in parts {
+  repeat : Bool,
+  emit_section : (@song.Section[C]) -> (WrittenNode, Int32) raise SourceProblem,
+) -> WrittenArrangement raise SourceProblem {
+  let seen : Array[@song.Section[C]] = []
+  let sections : Array[WrittenSection] = []
+  let occurrences : Array[WrittenOccurrence] = []
+  for part in song.occurrences() {
     let section = part.section()
-    let id = section.id().value()
-    let (section_pos, root) = match
-      sections.search_by(entry => same_section_body(entry.0, section)) {
-      Some(idx) => {
-        let (_, pos, root) = sections[idx]
-        (pos, root)
-      }
+    let section_index = match
+      seen.search_by(existing => same_section_body(existing, section)) {
+      Some(idx) => idx
       None => {
-        let root = emit_section(section)
-        let material = self.write_material(root, Section, at)
-        let start = self.reserve(1, at)
-        self.words[start] = material
-        self.rational(section.rate().factor(), at)
-        ignore(self.identity(id, at))
-        sections.push((section, start, root))
-        (start, root)
+        let (root, at) = emit_section(section)
+        let idx = sections.length()
+        seen.push(section)
+        sections.push({
+          id: section.id().value(),
+          rate: section.rate(),
+          root,
+          at,
+        })
+        idx
       }
     }
-    on_occurrence(root)
-    labels.push((self.identity(part.id().value(), at), section_pos))
+    occurrences.push({
+      id: part.id().value(),
+      section_index,
+      start: part.start(),
+      ends_at: part.ends_at(),
+    })
+  }
+  { duration: song.duration(), repeat, sections, occurrences, }
+}
+
+///|
+/// A section owns its root and rate. A part, even a resized fill, owns the
+/// span. Sections with the same emitted body are emitted once and shared.
+fn ScoreWriter::write_arrangement(
+  self : ScoreWriter,
+  arrangement : WrittenArrangement,
+  at : Int32,
+) -> Int32 raise SourceProblem {
+  let section_offsets : Array[Int32?] = Array::make(
+    arrangement.sections.length(),
+    None,
+  )
+  let labels : Array[(Int32, Int32)] = []
+  for part in arrangement.occurrences {
+    let section_pos = match section_offsets[part.section_index] {
+      Some(pos) => pos
+      None => {
+        let section = arrangement.sections[part.section_index]
+        let material = self.write_material(section.root, Section, at)
+        let start = self.reserve(1, at)
+        self.words[start] = material
+        self.rational(section.rate.factor(), at)
+        ignore(self.identity(section.id, at))
+        section_offsets[part.section_index] = Some(start)
+        start
+      }
+    }
+    labels.push((self.identity(part.id, at), section_pos))
   }
   let table = self.used
-  self.rational(song.duration(), at)
+  self.rational(arrangement.duration, at)
   let count = self.reserve(1, at)
-  self.words[count] = parts.length()
+  self.words[count] = arrangement.occurrences.length()
   // The scheduler compares by occurrence ID, but dispatches in source order.
-  let order = Array::makei(parts.length(), i => i)
-  order.sort_by((a, b) => parts[a].id().value().compare(parts[b].id().value()))
+  let order = Array::makei(arrangement.occurrences.length(), i => i)
+  order.sort_by((a, b) => {
+    arrangement.occurrences[a].id.compare(arrangement.occurrences[b].id)
+  })
   let index = self.reserve(order.length(), at)
   for i, row in order {
     self.words[index + i] = row
   }
-  for i, part in parts {
+  for i, part in arrangement.occurrences {
     let row = self.reserve(2, at)
     self.words[row] = labels[i].0
     self.words[row + 1] = labels[i].1
-    self.rational(part.start(), at)
-    self.rational(part.ends_at(), at)
+    self.rational(part.start, at)
+    self.rational(part.ends_at, at)
   }
   table
 }
@@ -146,65 +216,56 @@ fn ScoreWriter::project_loop(
 }
 
 ///|
-fn[C] ScoreWriter::project_arrangement_with(
-  self : ScoreWriter,
-  song : @song.Song[C],
-  repeat : Bool,
-  emit_section : (@song.Section[C]) -> WrittenNode raise SourceProblem,
-  on_occurrence : (WrittenNode) -> Unit raise SourceProblem,
-  at : Int32,
-) -> Unit raise SourceProblem {
-  let body = 14
-  let table = self.write_arrangement_with(song, emit_section, on_occurrence, at)
-  self.words[body] = if repeat { 2 } else { 1 }
-  self.words[body + 1] = table
-}
-
-///|
 /// The header links either a looping expression or a finite/repeating song.
 /// It carries authored settings, never live effect state or a transport origin.
 fn ScoreWriter::write_layout(
   self : ScoreWriter,
   tracked : TrackedScore,
 ) -> Unit raise SourceProblem {
-  let nodes = self.write_body(tracked)
-  if self.project_score(tracked.score, nodes) is Some(music) {
-    music.write_index(self, tracked.score.body_at)
+  let written = self.write_text(tracked)
+  if self.project(written) is Some(music) {
+    music.write_index(self, written.at)
   }
 }
 
 ///|
-fn ScoreWriter::write_body(
+fn ScoreWriter::write_text(
   self : ScoreWriter,
   tracked : TrackedScore,
   live~ : Bool = true,
-) -> Map[Int32, WrittenNode] raise SourceProblem {
+) -> WrittenScore raise SourceProblem {
   let score = tracked.score
   score.construction.require_lowerable()
   self.write_header(score.info, score.body_at, live~)
   let nodes = self.write_expressions(tracked)
-  score.check_projection_size(nodes)
-  nodes
+  let body : WrittenBody = match score.body {
+    Pattern(root) => Loop(nodes[root.0], score.expressions[root.0].span.start)
+    Arrangement(song, repeat) =>
+      Arrangement(
+        collect_written_arrangement(song, repeat, section => {
+          let root = section.layers()[0].content()
+          (nodes[root.0], score.expressions[root.0].span.start)
+        }),
+      )
+  }
+  let written : WrittenScore = { body, at: score.body_at, }
+  written.check_projection_size()
+  written
 }
 
 ///|
-fn ScoreWriter::project_score(
+fn ScoreWriter::project(
   self : ScoreWriter,
-  score : ResolvedScore,
-  nodes : Map[Int32, WrittenNode],
+  written : WrittenScore,
   live~ : Bool = true,
 ) -> MusicGraph? raise SourceProblem {
-  let at = score.body_at
-  match score.body {
-    Pattern(root) => Some(self.project_loop(nodes[root.0], at, live~))
-    Arrangement(song, repeat) => {
-      self.project_arrangement_with(
-        song,
-        repeat,
-        section => nodes[section.layers()[0].content().0],
-        _ => (),
-        at,
-      )
+  match written.body {
+    Loop(root, _) => Some(self.project_loop(root, written.at, live~))
+    Arrangement(arrangement) => {
+      let body = 14
+      let table = self.write_arrangement(arrangement, written.at)
+      self.words[body] = if arrangement.repeat { 2 } else { 1 }
+      self.words[body + 1] = table
       None
     }
   }

@@ -6,14 +6,14 @@ pub enum ScoreLayout {
 }
 
 ///|
-/// Immutable authoring information shared by the document checker and the
-/// score compiler. Only the latter produces an executable.
 priv enum ScoreSources {
   Mini(ScoreLayers)
-  Direct(Array[@sound.Sample])
+  Composed(Array[@sound.Sample])
 }
 
 ///|
+/// Immutable authoring information shared by the document checker and the
+/// score compiler. Only the latter produces an executable.
 pub struct ScoreInfo {
   priv layout : ScoreLayout
   priv bpm : Double
@@ -70,7 +70,7 @@ pub fn ScoreInfo::warnings(self : ScoreInfo) -> ArrayView[SourceWarning] {
 pub fn ScoreInfo::samples(self : ScoreInfo) -> ArrayView[@sound.Sample] {
   match self.sources {
     Mini(layers) => layers.samples(All)
-    Direct(samples) => samples[:]
+    Composed(samples) => samples[:]
   }
 }
 
