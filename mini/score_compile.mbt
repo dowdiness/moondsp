@@ -23,7 +23,7 @@ priv struct ScoreAudit {
   used : Int32
   parts : Array[ScoreCost]
   mut comparison : Int32
-  info : ScoreInfo?
+  info : ScoreInfo
 }
 
 ///|
@@ -32,8 +32,8 @@ priv struct ScoreAudit {
 priv enum ScoreStage {
   Resolve(PlaybackInput)
   Write(PendingScore)
-  Project(ScoreWriter, WrittenScore, ScoreInfo?)
-  Rank(ScoreWriter, MusicGraph?, Int32, ScoreInfo?)
+  Project(ScoreWriter, WrittenScore, ScoreInfo)
+  Rank(ScoreWriter, MusicGraph?, Int32, ScoreInfo)
   Measure(ScoreAudit)
   Seal(ScoreAudit)
   Finished
@@ -400,39 +400,13 @@ fn ScoreAudit::measure(
 }
 
 ///|
-priv struct PeakSnapshot {
-  value : Int32
-  at : @time.Rational
-  active : FixedArray[Int32]
-}
-
-///|
-fn empty_snapshot() -> PeakSnapshot {
-  { value: 0, at: @time.Rational::from_int(0), active: [], }
-}
-
-///|
-fn PeakSnapshot::update(
-  self : PeakSnapshot,
-  value : Int32,
-  at : @time.Rational,
-  counts : ArrayView[Int32],
-) -> PeakSnapshot {
-  if value > self.value {
-    { value, at, active: FixedArray::makei(counts.length(), i => counts[i]), }
-  } else {
-    self
-  }
-}
-
-///|
 priv struct PeakAudit {
   cost : ScoreCost
-  events : PeakSnapshot
-  calls : PeakSnapshot
-  emitted : PeakSnapshot
-  reads : PeakSnapshot
-  passes : PeakSnapshot
+  events : PeakWindow[Int32]
+  calls : PeakWindow[Int32]
+  emitted : PeakWindow[Int32]
+  reads : PeakWindow[Int32]
+  passes : PeakWindow[Int32]
   eff_width : @time.Rational
 }
 
@@ -463,7 +437,7 @@ fn ScoreAudit::peak(
     LivePlayback => (width, None)
     OfflineExport(until~) => {
       if until.num == 0L {
-        let empty = empty_snapshot()
+        let empty = PeakWindow::empty(0)
         return {
           cost: empty_cost,
           events: empty,
@@ -485,11 +459,11 @@ fn ScoreAudit::peak(
     image.occurrence(i).cycle_span(image)
   })
   let mut cost = empty_cost
-  let mut events = empty_snapshot()
-  let mut calls = empty_snapshot()
-  let mut emitted = empty_snapshot()
-  let mut reads = empty_snapshot()
-  let mut passes = empty_snapshot()
+  let mut events = PeakWindow::empty(0)
+  let mut calls = PeakWindow::empty(0)
+  let mut emitted = PeakWindow::empty(0)
+  let mut reads = PeakWindow::empty(0)
+  let mut passes = PeakWindow::empty(0)
   arrangement_windows(
     spans,
     image.song_duration(),
@@ -504,11 +478,11 @@ fn ScoreAudit::peak(
         }
       }
       cost = cost.peak(window_cost)
-      events = events.update(window_cost.events, at, counts)
-      calls = calls.update(window_cost.calls, at, counts)
-      emitted = emitted.update(window_cost.emitted, at, counts)
-      reads = reads.update(window_cost.reads, at, counts)
-      passes = passes.update(window_cost.passes, at, counts)
+      events = events.record(window_cost.events, at, counts)
+      calls = calls.record(window_cost.calls, at, counts)
+      emitted = emitted.record(window_cost.emitted, at, counts)
+      reads = reads.record(window_cost.reads, at, counts)
+      passes = passes.record(window_cost.passes, at, counts)
     },
   )
   { cost, events, calls, emitted, reads, passes, eff_width, }
@@ -547,7 +521,7 @@ fn cost_for_budget(cost : ScoreCost, budget : PlaybackBudget) -> Int32 {
 ///|
 fn ScoreAudit::definition_names(self : ScoreAudit) -> Map[Int64, String] {
   let names : Map[Int64, String] = Map([])
-  if self.info is Some(info) && info.sources is Mini(sources) {
+  if self.info.sources is Mini(sources) {
     for def in sources.definitions {
       names[def.id.serial()] = def.name
     }
@@ -557,10 +531,10 @@ fn ScoreAudit::definition_names(self : ScoreAudit) -> Map[Int64, String] {
 
 ///|
 fn ScoreAudit::section_name(self : ScoreAudit, part_index : Int32) -> String? {
-  match self.info {
-    Some(info) if part_index < info.outline.length() =>
-      Some(info.outline[part_index].section)
-    _ => None
+  if part_index < self.info.outline.length() {
+    Some(self.info.outline[part_index].section)
+  } else {
+    None
   }
 }
 
@@ -570,7 +544,7 @@ fn ScoreAudit::section_name(self : ScoreAudit, part_index : Int32) -> String? {
 fn ScoreAudit::attribute_budget(
   self : ScoreAudit,
   budget : PlaybackBudget,
-  snapshot : PeakSnapshot,
+  snapshot : PeakWindow[Int32],
   window : @pattern.QueryWindow,
   ticks : Int64,
   target : CompileTarget,
@@ -603,7 +577,7 @@ fn ScoreAudit::attribute_budget(
         cost_for_budget(member_cost, budget).to_double()
       if used > 0.0 &&
         image.member_source(root, choice, definitions, section?) is Some(source) {
-        shares.push(BudgetShare(source~, used~))
+        shares.push(BudgetShare(source~, usage=Measured(used)))
       }
     }
   }
@@ -615,7 +589,7 @@ fn ScoreAudit::attribute_budget(
           shares.push(
             BudgetShare(
               source=PoolFollowers(pool=pool_label(pool_index)),
-              used=follower_reads,
+              usage=Measured(follower_reads),
             ),
           )
         }
@@ -773,19 +747,11 @@ fn ScoreJob::advance(self : ScoreJob) -> CompiledScore? raise SourceProblem {
     Resolve(input) => Write(Text(input.resolve()))
     Write(Text(tracked)) => {
       let writer : ScoreWriter = { words: self.buffer, used: 0, }
-      Project(
-        writer,
-        writer.write_text(tracked, live~),
-        Some(tracked.score.info),
-      )
+      Project(writer, writer.write_text(tracked, live~), tracked.score.info)
     }
     Write(Composed(composed)) => {
       let writer : ScoreWriter = { words: self.buffer, used: 0, }
-      Project(
-        writer,
-        writer.write_composed(composed, live~),
-        Some(composed.info),
-      )
+      Project(writer, writer.write_composed(composed, live~), composed.info)
     }
     Project(writer, written, info) =>
       Rank(writer, writer.project(written, live~), written.at, info)

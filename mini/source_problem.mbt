@@ -33,7 +33,7 @@ pub(all) enum PlaybackBudget {
 
 ///|
 /// Structured origin of one contribution to an exceeded playback budget.
-#derive(Eq, Hash, Debug)
+#derive(Eq, Compare, Hash, Debug)
 pub(all) enum BudgetSource {
   /// Whole song section contribution (when no single layer is attributed).
   Section(name~ : String)
@@ -46,19 +46,59 @@ pub(all) enum BudgetSource {
 }
 
 ///|
+pub impl Show for BudgetSource with fn output(self, logger) {
+  match self {
+    Section(name~) =>
+      logger..write_string("section \"")..write_string(name).write_char('"')
+    Layer(section=Some(section), name~) =>
+      logger
+      ..write_string("section \"")
+      ..write_string(section)
+      ..write_string("\" (layer \"")
+      ..write_string(name)
+      .write_string("\")")
+    Layer(section=None, name~) =>
+      logger..write_string("layer \"")..write_string(name).write_char('"')
+    StackBranch(section=Some(section), index~) =>
+      logger
+      ..write_string("section \"")
+      ..write_string(section)
+      ..write_string("\" (layer #")
+      ..write_object(index)
+      .write_char(')')
+    StackBranch(section=None, index~) =>
+      logger..write_string("layer #").write_object(index)
+    PoolFollowers(pool~) =>
+      logger
+      ..write_string("pool \"")
+      ..write_string(pool)
+      .write_string("\" followers")
+  }
+}
+
+///|
+/// Measured usage against a playback budget, or `Overflow` when exact-time
+/// rational arithmetic exceeded `Int64`.
+#derive(Eq, Debug)
+pub(all) enum BudgetUsage {
+  Measured(Double)
+  Overflow
+}
+
+///|
 /// One structured source's contribution to an exceeded playback budget.
 #derive(Eq, Debug)
 pub struct BudgetShare {
   source : BudgetSource
-  used : Double
+  usage : BudgetUsage
 }
 
 ///|
 pub fn BudgetShare::BudgetShare(
   source~ : BudgetSource,
-  used~ : Double,
+  usage~ : BudgetUsage,
 ) -> BudgetShare {
-  { source, used, }
+  { source, usage, }
 }
 
 ///|
@@ -86,22 +126,19 @@ pub fn CycleWindow::cycles(start : Int32, end : Int32) -> CycleWindow {
 }
 
 ///|
-pub fn CycleWindow::start_text(self : CycleWindow) -> String {
-  format_cycle(self.start)
+pub impl Show for CycleWindow with fn output(self, logger) {
+  logger
+  ..write_string(format_cycle(self.start))
+  ..write_string("..")
+  .write_string(format_cycle(self.end))
 }
 
 ///|
-pub fn CycleWindow::end_text(self : CycleWindow) -> String {
-  format_cycle(self.end)
-}
-
-///|
-/// Measured usage against a playback budget, or `Overflow` when exact-time
-/// rational arithmetic exceeded `Int64`.
-#derive(Eq, Debug)
-pub(all) enum BudgetUsage {
-  Measured(Double)
-  Overflow
+pub impl @json.ToJson for CycleWindow with fn to_json(self) {
+  {
+    "start": Json::string(format_cycle(self.start)),
+    "end": Json::string(format_cycle(self.end)),
+  }
 }
 
 ///|
@@ -165,6 +202,25 @@ pub fn PlaybackBudget::label(self : PlaybackBudget) -> String {
 }
 
 ///|
+/// Stable kebab-case identifier for machine-readable output.
+pub fn PlaybackBudget::slug(self : PlaybackBudget) -> String {
+  match self {
+    EventsPerBlock => "events-per-block"
+    QueryCalls => "query-calls"
+    EmittedRows => "emitted-rows"
+    BlockReads => "block-reads"
+    QueryPasses => "query-passes"
+    QueryDepth => "query-depth"
+    TimePrecision => "time-precision"
+  }
+}
+
+///|
+pub impl Show for PlaybackBudget with fn output(self, logger) {
+  logger.write_string(self.label())
+}
+
+///|
 fn format_bound_number(value : Double) -> String {
   if value.is_nan() || value.is_inf() || value >= 1.0e15 || value <= -1.0e15 {
     value.to_string()
@@ -202,35 +258,19 @@ fn format_cycle(value : @time.Rational) -> String {
 }
 
 ///|
-fn format_budget_source(source : BudgetSource) -> String {
-  match source {
-    Section(name~) => "section \"\{name}\""
-    Layer(section=Some(section), name~) =>
-      "section \"\{section}\" (layer \"\{name}\")"
-    Layer(section=None, name~) => "layer \"\{name}\""
-    StackBranch(section=Some(section), index~) =>
-      "section \"\{section}\" (layer #\{index})"
-    StackBranch(section=None, index~) => "layer #\{index}"
-    PoolFollowers(pool~) => "pool \"\{pool}\" followers"
-  }
-}
-
-///|
 fn write_budget_message(detail : BudgetExceeded, buf : StringBuilder) -> Unit {
-  let default_subject = match detail.window {
-    Some(_) => "playback arrangement"
-    None => "playback source"
-  }
-  let target = match detail.heaviest[:] {
-    [only] => format_budget_source(only.source)
-    _ => default_subject
+  match detail.heaviest[:] {
+    [only] => buf.write_object(only.source)
+    _ =>
+      buf.write_string(
+        match detail.window {
+          Some(_) => "playback arrangement"
+          None => "playback source"
+        },
+      )
   }
   let limit_text = format_bound_number(detail.limit)
-  buf
-  ..write_string(target)
-  ..write_string(" exceeds ")
-  ..write_string(detail.budget.label())
-  .write_string(" (")
+  buf..write_string(" exceeds ")..write_object(detail.budget).write_string(" (")
   match detail.usage {
     Measured(used) => {
       buf
@@ -245,11 +285,7 @@ fn write_budget_message(detail : BudgetExceeded, buf : StringBuilder) -> Unit {
   }
   buf.write_char(')')
   if detail.window is Some(window) {
-    buf
-    ..write_string(" in cycles ")
-    ..write_string(format_cycle(window.start))
-    ..write_string("..")
-    .write_string(format_cycle(window.end))
+    buf..write_string(" in cycles ").write_object(window)
   }
   match detail.heaviest[:] {
     [] | [_] => ()
@@ -258,9 +294,12 @@ fn write_budget_message(detail : BudgetExceeded, buf : StringBuilder) -> Unit {
       fn write_share(share : BudgetShare) -> Unit {
         buf
         ..write_string("\n    - ")
-        ..write_string(format_budget_source(share.source))
-        ..write_string(": ")
-        .write_string(format_bound_number(share.used))
+        ..write_object(share.source)
+        .write_string(": ")
+        match share.usage {
+          Measured(used) => buf.write_string(format_bound_number(used))
+          Overflow => buf.write_string("overflow")
+        }
       }
       write_share(primary)
       for other in others {

@@ -49,23 +49,25 @@ fn single_share(
 ) -> ReadOnlyArray[BudgetShare] {
   match source {
     None => []
-    Some(source) => {
-      let used = match usage {
-        Measured(value) => value
-        Overflow => 0.0
-      }
-      [BudgetShare(source~, used~)]
-    }
+    Some(source) => [BudgetShare(source~, usage~)]
   }
 }
 
 ///|
-fn source_sort_key(source : BudgetSource) -> (String, String, Int32) {
-  match source {
-    Section(name~) => (name, "", 0)
-    Layer(section~, name~) => (section.unwrap_or(""), name, 1)
-    StackBranch(section~, index~) => (section.unwrap_or(""), "", index)
-    PoolFollowers(pool~) => ("", pool, 2)
+fn merge_usage(left : BudgetUsage, right : BudgetUsage) -> BudgetUsage {
+  match (left, right) {
+    (Overflow, _) | (_, Overflow) => Overflow
+    (Measured(a), Measured(b)) => Measured(a + b)
+  }
+}
+
+///|
+fn compare_usage_desc(a : BudgetUsage, b : BudgetUsage) -> Int32 {
+  match (a, b) {
+    (Overflow, Overflow) => 0
+    (Overflow, Measured(_)) => -1
+    (Measured(_), Overflow) => 1
+    (Measured(left), Measured(right)) => right.compare(left)
   }
 }
 
@@ -74,34 +76,27 @@ fn top_heaviest(
   shares : Array[BudgetShare],
   max_count~ : Int32 = MAX_HEAVIEST_SHARES,
 ) -> ReadOnlyArray[BudgetShare] {
-  let merged : Map[BudgetSource, Double] = Map([])
+  let merged : Map[BudgetSource, BudgetUsage] = Map([])
   for share in shares {
-    merged[share.source] = merged.get(share.source).unwrap_or(0.0) + share.used
+    merged[share.source] = match merged.get(share.source) {
+      Some(existing) => merge_usage(existing, share.usage)
+      None => share.usage
+    }
   }
   let ranked : Array[BudgetShare] = []
-  for source, used in merged {
-    if used > 0.0 {
-      ranked.push(BudgetShare(source~, used~))
+  for source, usage in merged {
+    match usage {
+      Overflow => ranked.push(BudgetShare(source~, usage~))
+      Measured(used) if used > 0.0 => ranked.push(BudgetShare(source~, usage~))
+      Measured(_) => ()
     }
   }
   ranked.sort_by((a, b) => {
-    let cmp = b.used.compare(a.used)
+    let cmp = compare_usage_desc(a.usage, b.usage)
     if cmp != 0 {
       cmp
     } else {
-      let (as_, an, ai) = source_sort_key(a.source)
-      let (bs, bn, bi) = source_sort_key(b.source)
-      let s_cmp = as_.compare(bs)
-      if s_cmp != 0 {
-        s_cmp
-      } else {
-        let n_cmp = an.compare(bn)
-        if n_cmp != 0 {
-          n_cmp
-        } else {
-          ai.compare(bi)
-        }
-      }
+      Compare::compare(a.source, b.source)
     }
   })
   let count = ranked.length().min(max_count)
@@ -320,29 +315,24 @@ fn PlaySource::check_window(
 }
 
 ///|
+priv struct LayerCost {
+  doc : ScoreDoc
+  events : Double
+  calls : Double
+}
+
+///|
 priv struct SectionCost {
   events : Double
   calls : Double
   width : Double
-  heaviest_doc : ScoreDoc?
-}
-
-///|
-priv struct PeakUsage {
-  total : Double
-  at : @time.Rational
-  active : FixedArray[Int32]
+  layers : Array[LayerCost]
 }
 
 ///|
 priv struct ArrangementPeak {
-  events : PeakUsage
-  calls : PeakUsage
-}
-
-///|
-fn empty_peak_usage() -> PeakUsage {
-  { total: 0.0, at: @time.Rational::from_int(0), active: [], }
+  events : PeakWindow[Double]
+  calls : PeakWindow[Double]
 }
 
 ///|
@@ -357,8 +347,8 @@ fn exact_arrangement_peak(
   window_span : @time.Rational,
   last_start? : @time.Rational,
 ) -> ArrangementPeak raise SourceProblem {
-  let mut events = empty_peak_usage()
-  let mut calls = empty_peak_usage()
+  let mut events = PeakWindow::empty(0.0)
+  let mut calls = PeakWindow::empty(0.0)
   arrangement_windows(
     parts.map(p => p.span),
     duration,
@@ -382,20 +372,8 @@ fn exact_arrangement_peak(
       } nobreak {
         (ev, cl)
       }
-      if window_events > events.total {
-        events = {
-          total: window_events,
-          at,
-          active: FixedArray::makei(counts.length(), i => counts[i]),
-        }
-      }
-      if window_calls > calls.total {
-        calls = {
-          total: window_calls,
-          at,
-          active: FixedArray::makei(counts.length(), i => counts[i]),
-        }
-      }
+      events = events.record(window_events, at, counts)
+      calls = calls.record(window_calls, at, counts)
     },
   )
   { events, calls, }
@@ -404,16 +382,11 @@ fn exact_arrangement_peak(
 ///|
 fn magnitude_limit_error(
   used? : Double,
-  section? : String,
   source? : BudgetSource,
 ) -> SourceProblem {
   let usage = match used {
     Some(value) if !value.is_nan() => Measured(value)
     _ => Overflow
-  }
-  let target = match source {
-    Some(_) => source
-    None => section.map(name => Section(name~))
   }
   OverLimit(
     PlaybackBudget(
@@ -421,7 +394,7 @@ fn magnitude_limit_error(
         budget=TimePrecision,
         usage~,
         limit=playback_magnitude_limit,
-        heaviest=single_share(usage, target),
+        heaviest=single_share(usage, source),
       ),
     ),
   )
@@ -439,8 +412,7 @@ fn admit_section(
   let local_width = width * rate.to_double()
   let mut events = 0.0
   let mut calls = 0.0
-  let mut heaviest = 0.0
-  let mut heaviest_doc = None
+  let layer_costs : Array[LayerCost] = []
   for layer in section.layers() {
     let doc = layer.content()
     let cost = doc.query_cost(local_width)
@@ -469,12 +441,9 @@ fn admit_section(
     }
     events += cost.events
     calls += cost.work
-    if heaviest_doc is None || cost.work > heaviest {
-      heaviest = cost.work
-      heaviest_doc = Some(doc)
-    }
+    layer_costs.push({ doc, events: cost.events, calls: cost.work, })
   }
-  { events, calls, heaviest_doc, width: local_width, }
+  { events, calls, width: local_width, layers: layer_costs, }
 }
 
 ///|
@@ -482,7 +451,7 @@ fn arrangement_shares(
   parts : Array[PartOutline],
   costs : Map[String, SectionCost],
   layers : LayerIndex,
-  peak : PeakUsage,
+  peak : PeakWindow[Double],
   budget : PlaybackBudget,
 ) -> ReadOnlyArray[BudgetShare] {
   let copies : Map[String, Int64] = Map([])
@@ -495,19 +464,24 @@ fn arrangement_shares(
   let shares : Array[BudgetShare] = []
   for name, count in copies {
     let section = costs[name]
-    let weight = match budget {
-      EventsPerBlock => section.events
-      _ => section.calls
+    let mult = count.to_double()
+    for layer in section.layers {
+      let weight = match budget {
+        EventsPerBlock => layer.events
+        _ => layer.calls
+      }
+      let used = mult * weight
+      if used > 0.0 {
+        let source = culprit_source(
+          layer.doc,
+          layers,
+          budget,
+          section.width,
+          section=name,
+        ).unwrap_or(Section(name~))
+        shares.push(BudgetShare(source~, usage=Measured(used)))
+      }
     }
-    let used = count.to_double() * weight
-    let source = match section.heaviest_doc {
-      Some(doc) =>
-        culprit_source(doc, layers, budget, section.width, section=name).unwrap_or(
-          Section(name~),
-        )
-      None => Section(name~)
-    }
-    shares.push(BudgetShare(source~, used~))
   }
   top_heaviest(shares)
 }
@@ -550,8 +524,8 @@ fn admit_arrangement(
   let peak = exact_arrangement_peak(
     outline, costs, duration, repeating, window_span,
   )
-  let worst = live_events_bound(peak.events.total)
-  if check_bound(worst, QueryCalls, peak.calls.total, PLAYBACK_WORK_LIMIT)
+  let worst = live_events_bound(peak.events.value)
+  if check_bound(worst, QueryCalls, peak.calls.value, PLAYBACK_WORK_LIMIT)
     is Some({ detail, .. }) {
     let winning_peak = match detail.budget {
       EventsPerBlock => peak.events

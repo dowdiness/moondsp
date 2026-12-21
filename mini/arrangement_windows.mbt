@@ -114,3 +114,30 @@ fn peak_cycle_window(
     }
   }
 }
+
+///|
+/// Running peak measurement for one metric across swept arrangement windows.
+priv struct PeakWindow[T] {
+  value : T
+  at : @time.Rational
+  active : FixedArray[Int32]
+}
+
+///|
+fn[T] PeakWindow::empty(zero : T) -> PeakWindow[T] {
+  { value: zero, at: @time.Rational::from_int(0), active: [], }
+}
+
+///|
+fn[T : Compare] PeakWindow::record(
+  self : PeakWindow[T],
+  value : T,
+  at : @time.Rational,
+  counts : ArrayView[Int32],
+) -> PeakWindow[T] {
+  if value > self.value {
+    { value, at, active: FixedArray::makei(counts.length(), i => counts[i]), }
+  } else {
+    self
+  }
+}

@@ -85,9 +85,12 @@ fn gen_report() -> @cqc.Generator[Report] {
         heaviest=[
           @mini.BudgetShare(
             source=Layer(section=Some("aurora"), name="melody"),
-            used=4550.0,
+            usage=Measured(4550.0),
           ),
-          @mini.BudgetShare(source=PoolFollowers(pool="pad"), used=3662.0),
+          @mini.BudgetShare(
+            source=PoolFollowers(pool="pad"),
+            usage=Measured(3662.0),
+          ),
         ],
       )
       let overflow_detail = @mini.BudgetExceeded(
@@ -282,7 +285,7 @@ test "prop: the JSON report states the verdict in a fixed key order and parses b
                     ..
                   } &&
                   name == limit_name(limit) &&
-                  budget == budget_name(detail.budget) &&
+                  budget == detail.budget.slug() &&
                   max == detail.limit
                 }
                 OverLimit(_) =>

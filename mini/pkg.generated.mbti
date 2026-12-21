@@ -114,17 +114,18 @@ pub fn BudgetExceeded::BudgetExceeded(budget~ : PlaybackBudget, usage~ : BudgetU
 #derive(Eq, @debug.Debug)
 pub struct BudgetShare {
   source : BudgetSource
-  used : Double
+  usage : BudgetUsage
 }
-pub fn BudgetShare::BudgetShare(source~ : BudgetSource, used~ : Double) -> Self
+pub fn BudgetShare::BudgetShare(source~ : BudgetSource, usage~ : BudgetUsage) -> Self
 
-#derive(Eq, Hash, @debug.Debug)
+#derive(Compare, Eq, Hash, @debug.Debug)
 pub(all) enum BudgetSource {
   Section(name~ : String)
   Layer(section~ : String?, name~ : String)
   StackBranch(section~ : String?, index~ : Int32)
   PoolFollowers(pool~ : String)
 }
+pub impl Show for BudgetSource
 
 #derive(Eq, @debug.Debug)
 pub(all) enum BudgetUsage {
@@ -154,8 +155,8 @@ pub struct CycleWindow {
 }
 pub fn CycleWindow::CycleWindow(start~ : @time.Rational, end~ : @time.Rational) -> Self
 pub fn CycleWindow::cycles(Int32, Int32) -> Self
-pub fn CycleWindow::end_text(Self) -> String
-pub fn CycleWindow::start_text(Self) -> String
+pub impl Show for CycleWindow
+pub impl @json.ToJson for CycleWindow
 
 #derive(Eq, @debug.Debug)
 pub struct DelayConfig {
@@ -298,6 +299,8 @@ pub(all) enum PlaybackBudget {
   TimePrecision
 }
 pub fn PlaybackBudget::label(Self) -> String
+pub fn PlaybackBudget::slug(Self) -> String
+pub impl Show for PlaybackBudget
 
 pub struct PlaybackInput {
   // private fields

@@ -174,7 +174,7 @@ fn Parser::parse_song_body(
       None => cursor
     }
     guard start.checked_add(section.duration()) is Some(end_) else {
-      raise magnitude_limit_error(section=spec.section_name)
+      raise magnitude_limit_error(source=Section(name=spec.section_name))
     }
     if end_ > cursor {
       cursor = end_
@@ -212,7 +212,7 @@ fn Parser::parse_song_body(
       sections_of[identity] = fill.section_name
       guard gap.end_.checked_sub(gap.begin) is Some(gap_duration) &&
         gap.begin.checked_add(gap_duration) is Some(_) else {
-        raise magnitude_limit_error(section=fill.section_name)
+        raise magnitude_limit_error(source=Section(name=fill.section_name))
       }
       let section = resized_section(section, gap_duration)
       // A gap lies inside the song, so it starts at or after 0.

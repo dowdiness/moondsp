@@ -531,7 +531,7 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, a
     }
   }
   fn cost(events : Double, calls : Double) -> SectionCost {
-    { events, calls, width: 1.0, heaviest_doc: None, }
+    { events, calls, width: 1.0, layers: [], }
   }
   let separated = [part(0, "a"), part(2, "b")]
   let peak = exact_arrangement_peak(
@@ -541,8 +541,8 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, a
     false,
     w,
   )
-  assert_eq(peak.events.total, 150.0)
-  assert_eq(peak.calls.total, 1000.0)
+  assert_eq(peak.events.value, 150.0)
+  assert_eq(peak.calls.value, 1000.0)
 
   // 128 sequential repeating occurrences touch at most two adjacent parts.
   let many = Array::makei(128, i => part(i, "s"))
@@ -553,8 +553,8 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, a
     true,
     @time.Rational(1L, 90L),
   )
-  assert_eq(many_peak.events.total, 20.0)
-  assert_eq(many_peak.calls.total, 100.0)
+  assert_eq(many_peak.events.value, 20.0)
+  assert_eq(many_peak.calls.value, 100.0)
 
   // The useful count is exact even when the estimated cost is fractional.
   let per_use = 2.0 + 256.0 / 90.0
@@ -569,7 +569,7 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, a
     false,
     w,
   )
-  assert_eq(copies_peak.events.total, 96.0 * per_use)
+  assert_eq(copies_peak.events.value, 96.0 * per_use)
   assert_eq(copies_peak.events.active.length(), 96)
 
   // Rational arithmetic overflow in exact_arrangement_peak is rejected directly

@@ -1,4 +1,17 @@
 ///|
+fn blank_score_info() -> ScoreInfo {
+  {
+    layout: Loop,
+    bpm: 120.0,
+    delay: DelayConfig::default(),
+    master: MasterConfig::default(),
+    outline: [],
+    sources: Composed([]),
+    warnings: [],
+  }
+}
+
+///|
 fn finish_score(
   input : PlaybackInput,
   window~ : @pattern.QueryWindow = calibrated_window(),
@@ -382,7 +395,7 @@ test "the final pool word must fit even when reusing a dirty writer" {
       used,
       parts: [],
       comparison: 0,
-      info: None,
+      info: blank_score_info(),
     }
     assert_true(audit.measure(score.window, score.ticks, LivePlayback))
     let result = Ok(
@@ -424,7 +437,7 @@ test "separate image, comparison, window and event limits are inclusive" {
       used: @read.executable_words(score.program),
       parts: [],
       comparison: SCORE_COMPARE_WORDS - 7,
-      info: None,
+      info: blank_score_info(),
     }
     let fit = Ok(audit.compare_words(7 + delta)) catch { e => Err(e) }
     assert_eq(fit is Ok(_), delta <= 0)
@@ -469,7 +482,7 @@ test "query budgets saturate independently before multiplication can wrap" {
         parts: [],
         used: @read.executable_words(score.program),
         comparison: 0,
-        info: None,
+        info: blank_score_info(),
       }
       assert_true(audit.measure(score.window, score.ticks, LivePlayback))
       audit.parts[0] = cost
