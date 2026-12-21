@@ -75,14 +75,12 @@ pub(all) enum PatternExpr {
 }
 
 pub struct PatternNode {
-  id : PatternNodeId
   expr : PatternExpr
   // private fields
 }
 pub fn PatternNode::each_heard_sample(Self, (@sound.Sample) -> Unit) -> Unit
-
-#derive(Eq, Hash)
-pub struct PatternNodeId(Int32)
+pub impl Eq for PatternNode
+pub impl Hash for PatternNode
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ScoreEvent {

@@ -101,39 +101,48 @@ priv enum NodeLowering {
 }
 
 ///|
-/// Expression node pairing the unified `PatternExpr` IR with a total snapshot
-/// lowering strategy and lazy per-node snapshot cache so shared DAGs lower in
-/// linear time in the number of distinct nodes.
-#internal(score_compilation)
-#derive(Eq, Hash)
-pub struct PatternNodeId(Int32)
+let next_pattern_node_hash_seed : Ref[Int32] = Ref(0)
 
 ///|
-let next_pattern_node_id : Ref[Int32] = Ref(0)
-
-///|
-fn fresh_pattern_node_id() -> PatternNodeId {
-  let id = next_pattern_node_id.val
-  next_pattern_node_id.val = id + 1
-  PatternNodeId(id)
+fn next_hash_seed() -> Int32 {
+  let seed = next_pattern_node_hash_seed.val
+  next_pattern_node_hash_seed.val = seed + 1
+  seed
 }
 
 ///|
+/// Expression node pairing the unified `PatternExpr` IR with a total snapshot
+/// lowering strategy and lazy per-node snapshot cache so shared DAGs lower in
+/// linear time in the number of distinct nodes.
+///
+/// Equality is reference identity (`physical_equal`) while hashing uses a
+/// per-node `hash_seed`, so wrap-around of the 32-bit counter is handled safely
+/// as a hash collision rather than aliasing distinct nodes.
 #internal(score_compilation)
 pub struct PatternNode {
-  id : PatternNodeId
   expr : PatternExpr
+  priv hash_seed : Int32
   priv lowering : NodeLowering
   priv mut snapshot : @pattern.PatternSnapshot[ScoreEvent, Unit]?
 }
 
 ///|
+pub impl Eq for PatternNode with fn equal(self, other) {
+  physical_equal(self, other)
+}
+
+///|
+pub impl Hash for PatternNode with fn hash_combine(self, hasher) {
+  Hash::hash_combine(self.hash_seed, hasher)
+}
+
+///|
 fn PatternNode::collect_heard_samples(
   self : PatternNode,
-  seen_nodes : Set[PatternNodeId],
+  seen_nodes : Set[PatternNode],
   visit : (@sound.Sample) -> Unit,
 ) -> Unit {
-  if !seen_nodes.insert_and_check(self.id) {
+  if !seen_nodes.insert_and_check(self) {
     return
   }
   match self.lowering {
@@ -192,8 +201,8 @@ fn PatternNode::direct(
   lowering : DirectLowering,
 ) -> PatternNode {
   {
-    id: fresh_pattern_node_id(),
     expr,
+    hash_seed: next_hash_seed(),
     lowering: Direct(lowering),
     snapshot: None,
   }
@@ -253,8 +262,8 @@ pub fn Pattern::from_compiled(
 ) -> Pattern {
   let owned_samples = ReadOnlyArray::from_array(samples.to_owned())
   Pattern({
-    id: fresh_pattern_node_id(),
     expr,
+    hash_seed: next_hash_seed(),
     lowering: Precompiled(snapshot, owned_samples),
     snapshot: Some(snapshot),
   })

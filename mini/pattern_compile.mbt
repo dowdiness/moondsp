@@ -388,14 +388,14 @@ fn ScoreWriter::write_pattern_node(
   self : ScoreWriter,
   node : @score.PatternNode,
   counters : Map[String, Int32],
-  node_memo : Map[@score.PatternNodeId, WrittenNode],
+  node_memo : Map[@score.PatternNode, WrittenNode],
   expr_memo : Array[(@score.PatternExpr, WrittenNode)],
 ) -> WrittenNode raise SourceProblem {
-  if node_memo.get(node.id) is Some(written) {
+  if node_memo.get(node) is Some(written) {
     return written
   }
   let written = self.write_pattern_expr(node.expr, counters, expr_memo)
-  node_memo.set(node.id, written)
+  node_memo.set(node, written)
   written
 }
 
@@ -409,7 +409,7 @@ fn ScoreWriter::write_composed(
   // No text source epoch for programmatic scores.
   self.pair(0L, 0)
   let counters : Map[String, Int32] = Map([])
-  let node_memo : Map[@score.PatternNodeId, WrittenNode] = Map([])
+  let node_memo : Map[@score.PatternNode, WrittenNode] = Map([])
   let expr_memo : Array[(@score.PatternExpr, WrittenNode)] = []
   let remaining = Ref(SLOT_MEMBER_LIMIT)
   match composed.body {
