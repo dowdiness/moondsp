@@ -410,6 +410,12 @@ test "PatternExpr::each_heard_sample decomposes independent layers on onset budg
   // Even beyond ONSET_WORK_LIMIT on the slow branch itself, muted siblings stay pruned.
   let slow_10000 = parse("s(\"piano_c4\").gate(0) + s(\"burst\").slow(10000)")
   assert_eq(heard_sample_names(slow_10000), ["burst"])
+
+  // Non-audibility outer controls decompose transparently on budget overflow.
+  let wrapped = parse(
+    "(s(\"piano_c4\").gate(0) + s(\"burst\").slow(1024)).gain(0.5)",
+  )
+  assert_eq(heard_sample_names(wrapped), ["burst"])
 }
 
 ///|

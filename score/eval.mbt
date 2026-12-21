@@ -52,6 +52,10 @@ fn CandidateEvent::is_heard(self : CandidateEvent) -> Bool {
 }
 
 ///|
+/// Audibility controls on `CandidateEvent` are applied in AST order through
+/// `merge_values`; `WithControls` is implemented solely for `Slice`
+/// (`merge_control_right`, which only sets `Begin`/`End`) and
+/// `repeating_controlled_onsets`.
 impl @pattern.WithControls for CandidateEvent with fn controls(_self) {
   @pattern.ControlMap::empty()
 }
@@ -59,14 +63,9 @@ impl @pattern.WithControls for CandidateEvent with fn controls(_self) {
 ///|
 impl @pattern.WithControls for CandidateEvent with fn with_controls(
   self,
-  controls,
+  _controls,
 ) {
-  let can_have_hold = self.can_have_hold || controls.get(Hold) is Some(_)
-  let can_be_open = match controls.get(GateRatio) {
-    Some(value) => value != 0.0
-    None => self.can_be_open
-  }
-  { ..self, can_be_open, can_have_hold, }
+  self
 }
 
 ///|
@@ -158,6 +157,9 @@ fn degrade_salt(step : Int32?) -> String {
 }
 
 ///|
+let unused_seed : @identity.ContentSeed = @identity.ContentSeed::from_text("")
+
+///|
 /// Evaluated `PatternDoc` paired directly with its content seed so `Degrade`
 /// needs no side-channel map keyed by node ID string.
 #valtype
@@ -178,14 +180,13 @@ fn[A] Evaluated::Evaluated(
 /// Per-evaluation state for lowering a `PatternExpr` DAG to `@pattern.PatternDoc`.
 priv struct EvalContext[A] {
   mut next_id : Int32
-  exact : Bool
   reference_counts : Map[String, Int32]
   score_memo : Map[PatternExpr, Evaluated[A]]
 }
 
 ///|
-fn[A] EvalContext::EvalContext(exact~ : Bool) -> EvalContext[A] {
-  { next_id: 0, exact, reference_counts: Map([]), score_memo: Map([]), }
+fn[A] EvalContext::EvalContext() -> EvalContext[A] {
+  { next_id: 0, reference_counts: Map([]), score_memo: Map([]), }
 }
 
 ///|
@@ -221,9 +222,8 @@ fn[A] compose_seed(
 
 ///|
 fn[A, B] EvalContext::silence_doc(self : EvalContext[A]) -> Evaluated[B] {
-  let id = self.fresh_id()
   Evaluated::Evaluated(
-    @pattern.PatternDoc::silence(id~),
+    @pattern.PatternDoc::silence(id=self.fresh_id()),
     @identity.ContentSeed::from_text("silence"),
   )
 }
@@ -233,212 +233,206 @@ fn[A : ScoreValue] EvalContext::sound_doc(
   self : EvalContext[A],
   sound : @sound.Sound,
 ) -> Evaluated[A] {
-  let id = self.fresh_id()
   let content = sound.content()
   Evaluated::Evaluated(
-    @pattern.PatternDoc::atom(id~, value=A::from_sound(sound), content~),
-    @identity.ContentSeed::from_text(content),
+    @pattern.PatternDoc::atom(
+      id=self.fresh_id(),
+      value=A::from_sound(sound),
+      content~,
+    ),
+    if A::is_exact() {
+      @identity.ContentSeed::from_text(content)
+    } else {
+      unused_seed
+    },
   )
 }
 
 ///|
-fn[A, B] EvalContext::sequence_doc(
-  self : EvalContext[A],
-  items : Array[Evaluated[B]],
-) -> Evaluated[B] raise @pattern.PatternDocError {
-  let id = self.fresh_id()
-  let seed = compose_seed("seq", items)
-  Evaluated::Evaluated(
-    @pattern.PatternDoc::sequence(id~, docs=items.map(item => item.doc)),
-    seed,
-  )
-}
-
-///|
-fn[A, B] EvalContext::stack_doc(
-  self : EvalContext[A],
-  items : Array[Evaluated[B]],
-) -> Evaluated[B] raise @pattern.PatternDocError {
-  match items {
-    [only] => only
-    _ => {
-      let id = self.fresh_id()
-      let seed = compose_seed("stack", items)
-      Evaluated::Evaluated(
-        @pattern.PatternDoc::stack(id~, docs=items.map(item => item.doc)),
-        seed,
-      )
-    }
-  }
-}
-
-///|
-fn[A, B] EvalContext::weighted_doc(
-  self : EvalContext[A],
-  slots : @pattern.WeightedSlots[Evaluated[B]],
-) -> Evaluated[B] raise @pattern.PatternDocError {
-  let id = self.fresh_id()
-  let params = slots.weights().map(w => "\{w}").join(":")
-  let seed = compose_seed("weighted_seq", slots.members(), params~)
-  let docs = slots.map(item => item.doc)
-  Evaluated::Evaluated(
-    @pattern.PatternDoc::sequence_weighted(id~, slots=docs),
-    seed,
-  )
-}
-
-///|
-fn[A, B] EvalContext::reverse_doc(
-  self : EvalContext[A],
-  item : Evaluated[B],
-) -> Evaluated[B] raise @pattern.PatternDocError {
-  let id = self.fresh_id()
-  let seed = compose_seed("rev", [item])
-  Evaluated::Evaluated(item.doc.rev(id~), seed)
-}
-
-///|
-fn[A, B] EvalContext::fast_doc(
+fn[A : ScoreValue, B] EvalContext::fast_doc(
   self : EvalContext[A],
   item : Evaluated[B],
   scale : @pattern.TimeScale,
 ) -> Evaluated[B] raise @pattern.PatternDocError {
-  let factor = scale.factor()
-  let id = self.fresh_id()
-  let seed = compose_seed("fast", [item], params="\{factor.num}:\{factor.den}")
-  Evaluated::Evaluated(item.doc.fast(id~, factor=scale), seed)
-}
-
-///|
-fn[A, B] EvalContext::slow_doc(
-  self : EvalContext[A],
-  item : Evaluated[B],
-  scale : @pattern.TimeScale,
-) -> Evaluated[B] raise @pattern.PatternDocError {
-  let factor = scale.factor()
-  let id = self.fresh_id()
-  let seed = compose_seed("slow", [item], params="\{factor.num}:\{factor.den}")
-  Evaluated::Evaluated(item.doc.slow(id~, factor=scale), seed)
-}
-
-///|
-fn[A, B] EvalContext::iter_doc(
-  self : EvalContext[A],
-  item : Evaluated[B],
-  cycles : @time.CycleCount,
-) -> Evaluated[B] raise @pattern.PatternDocError {
-  let id = self.fresh_id()
-  let seed = compose_seed("iter", [item], params="\{cycles.count()}")
-  Evaluated::Evaluated(item.doc.iter(id~, cycles~), seed)
-}
-
-///|
-fn[A, B] EvalContext::ply_doc(
-  self : EvalContext[A],
-  item : Evaluated[B],
-  count : @pattern.PlyCount,
-) -> Evaluated[B] raise @pattern.PatternDocError {
-  let id = self.fresh_id()
-  let seed = compose_seed("ply", [item], params="\{count.value()}")
-  Evaluated::Evaluated(item.doc.ply(id~, count~), seed)
-}
-
-///|
-fn[A, B] EvalContext::euclid_doc(
-  self : EvalContext[A],
-  item : Evaluated[B],
-  rhythm : @rhythm.Rhythm,
-) -> Evaluated[B] raise @pattern.PatternDocError {
-  let id = self.fresh_id()
-  let seed = compose_seed("euclid", [item], params="\{rhythm}")
-  Evaluated::Evaluated(item.doc.euclid(id~, rhythm~), seed)
-}
-
-///|
-fn[A, B] EvalContext::degrade_doc(
-  self : EvalContext[A],
-  item : Evaluated[B],
-  probability : @pattern.Probability,
-  step : Int32?,
-) -> Evaluated[B] raise @pattern.PatternDocError {
-  let salt = degrade_salt(step)
-  let rng_seed = item.seed
-    .then(@identity.ContentSeed::from_text(salt))
-    .rng_seed()
-  let id = self.fresh_id()
-  let seed = compose_seed(
-    "degrade",
-    [item],
-    params="\{probability.value()}\{salt}",
-  )
-  Evaluated::Evaluated(
-    item.doc.degrade_by(id~, p=probability, seed=rng_seed),
-    seed,
-  )
-}
-
-///|
-fn[A, B] EvalContext::every_doc(
-  self : EvalContext[A],
-  base : Evaluated[B],
-  changed : Evaluated[B],
-  cycles : @time.CycleCount,
-) -> Evaluated[B] raise @pattern.PatternDocError {
-  let id = self.fresh_id()
-  let seed = compose_seed("every", [base, changed], params="\{cycles.count()}")
-  Evaluated::Evaluated(
-    base.doc.every(id~, n=cycles, transformed=changed.doc),
-    seed,
-  )
-}
-
-///|
-fn[A, B] EvalContext::eval_degrade(
-  self : EvalContext[A],
-  item : Evaluated[B],
-  probability : @pattern.Probability,
-  step : Int32?,
-) -> Evaluated[B] raise @pattern.PatternDocError {
-  if self.exact {
-    self.degrade_doc(item, probability, step)
-  } else if probability.value() >= 1.0 {
-    self.silence_doc()
+  let seed = if A::is_exact() {
+    let factor = scale.factor()
+    compose_seed("fast", [item], params="\{factor.num}:\{factor.den}")
   } else {
-    item
+    unused_seed
   }
+  Evaluated::Evaluated(item.doc.fast(id=self.fresh_id(), factor=scale), seed)
 }
 
 ///|
-fn[A, N, B] EvalContext::eval_structure(
+fn[A, B, C] EvalContext::merge_values_doc(
+  self : EvalContext[A],
+  left : Evaluated[B],
+  right : @pattern.PatternDoc[C],
+  apply : (B, C) -> B,
+  seed : @identity.ContentSeed,
+) -> Evaluated[B] raise @pattern.PatternDocError {
+  Evaluated::Evaluated(
+    @pattern.PatternDoc::merge_values(
+      id=self.fresh_id(),
+      left=left.doc,
+      right~,
+      apply~,
+    ),
+    seed,
+  )
+}
+
+///|
+fn[A : ScoreValue, N, B] EvalContext::eval_structure(
   self : EvalContext[A],
   structure : PatternStructure[N],
   eval_child : (N) -> Evaluated[B] raise @pattern.PatternDocError,
 ) -> Evaluated[B] raise @pattern.PatternDocError {
   match structure {
     Silence => self.silence_doc()
-    Sequence(children) =>
-      self.sequence_doc(
-        Array::makei(children.length(), i => eval_child(children[i])),
+    Sequence(children) => {
+      let items = Array::makei(children.length(), i => eval_child(children[i]))
+      Evaluated::Evaluated(
+        @pattern.PatternDoc::sequence(
+          id=self.fresh_id(),
+          docs=items.map(item => item.doc),
+        ),
+        if A::is_exact() {
+          compose_seed("seq", items)
+        } else {
+          unused_seed
+        },
       )
+    }
     Stack(children) =>
-      self.stack_doc(
-        Array::makei(children.length(), i => eval_child(children[i])),
+      match Array::makei(children.length(), i => eval_child(children[i])) {
+        [only] => only
+        items =>
+          Evaluated::Evaluated(
+            @pattern.PatternDoc::stack(
+              id=self.fresh_id(),
+              docs=items.map(item => item.doc),
+            ),
+            if A::is_exact() {
+              compose_seed("stack", items)
+            } else {
+              unused_seed
+            },
+          )
+      }
+    Weighted(slots) => {
+      let items = slots.map(eval_child)
+      let seed = if A::is_exact() {
+        let params = items.weights().map(w => "\{w}").join(":")
+        compose_seed("weighted_seq", items.members(), params~)
+      } else {
+        unused_seed
+      }
+      Evaluated::Evaluated(
+        @pattern.PatternDoc::sequence_weighted(
+          id=self.fresh_id(),
+          slots=items.map(item => item.doc),
+        ),
+        seed,
       )
-    Weighted(slots) => self.weighted_doc(slots.map(eval_child))
-    Reverse(child) => self.reverse_doc(eval_child(child))
+    }
+    Reverse(child) => {
+      let item = eval_child(child)
+      Evaluated::Evaluated(
+        item.doc.rev(id=self.fresh_id()),
+        if A::is_exact() {
+          compose_seed("rev", [item])
+        } else {
+          unused_seed
+        },
+      )
+    }
     Fast(child, scale) => self.fast_doc(eval_child(child), scale)
-    Slow(child, scale) => self.slow_doc(eval_child(child), scale)
-    Iter(child, cycles) => self.iter_doc(eval_child(child), cycles)
-    Ply(child, count) => self.ply_doc(eval_child(child), count)
-    Euclid(child, rhythm) => self.euclid_doc(eval_child(child), rhythm)
-    Degrade(child, p, step) => self.eval_degrade(eval_child(child), p, step)
-    Every(base, changed, cycles) =>
-      self.every_doc(eval_child(base), eval_child(changed), cycles)
+    Slow(child, scale) => {
+      let item = eval_child(child)
+      let seed = if A::is_exact() {
+        let factor = scale.factor()
+        compose_seed("slow", [item], params="\{factor.num}:\{factor.den}")
+      } else {
+        unused_seed
+      }
+      Evaluated::Evaluated(
+        item.doc.slow(id=self.fresh_id(), factor=scale),
+        seed,
+      )
+    }
+    Iter(child, cycles) => {
+      let item = eval_child(child)
+      Evaluated::Evaluated(
+        item.doc.iter(id=self.fresh_id(), cycles~),
+        if A::is_exact() {
+          compose_seed("iter", [item], params="\{cycles.count()}")
+        } else {
+          unused_seed
+        },
+      )
+    }
+    Ply(child, count) => {
+      let item = eval_child(child)
+      Evaluated::Evaluated(
+        item.doc.ply(id=self.fresh_id(), count~),
+        if A::is_exact() {
+          compose_seed("ply", [item], params="\{count.value()}")
+        } else {
+          unused_seed
+        },
+      )
+    }
+    Euclid(child, rhythm) => {
+      let item = eval_child(child)
+      Evaluated::Evaluated(
+        item.doc.euclid(id=self.fresh_id(), rhythm~),
+        if A::is_exact() {
+          compose_seed("euclid", [item], params="\{rhythm}")
+        } else {
+          unused_seed
+        },
+      )
+    }
+    Degrade(child, probability, step) => {
+      let item = eval_child(child)
+      if A::is_exact() {
+        let salt = degrade_salt(step)
+        let rng_seed = item.seed
+          .then(@identity.ContentSeed::from_text(salt))
+          .rng_seed()
+        let seed = compose_seed(
+          "degrade",
+          [item],
+          params="\{probability.value()}\{salt}",
+        )
+        Evaluated::Evaluated(
+          item.doc.degrade_by(id=self.fresh_id(), p=probability, seed=rng_seed),
+          seed,
+        )
+      } else if probability.value() >= 1.0 {
+        self.silence_doc()
+      } else {
+        item
+      }
+    }
+    Every(base, changed, cycles) => {
+      let left = eval_child(base)
+      let right = eval_child(changed)
+      Evaluated::Evaluated(
+        left.doc.every(id=self.fresh_id(), n=cycles, transformed=right.doc),
+        if A::is_exact() {
+          compose_seed("every", [left, right], params="\{cycles.count()}")
+        } else {
+          unused_seed
+        },
+      )
+    }
   }
 }
 
 ///|
-fn[A, L, B] EvalContext::eval_tree(
+fn[A : ScoreValue, L, B] EvalContext::eval_tree(
   self : EvalContext[A],
   tree : PatternTree[L],
   eval_leaf : (L) -> Evaluated[B] raise @pattern.PatternDocError,
@@ -451,8 +445,8 @@ fn[A, L, B] EvalContext::eval_tree(
 }
 
 ///|
-fn[A, L, B] EvalContext::eval_upper_tree(
-  self : EvalContext[A],
+fn[L, B] EvalContext::eval_upper_tree(
+  self : EvalContext[CandidateEvent],
   tree : PatternTree[L],
   uncertain : Bool,
   eval_leaf : (L, Bool) -> Evaluated[B] raise @pattern.PatternDocError,
@@ -482,10 +476,9 @@ fn EvalContext::eval_voice(
       Instrument(instrument) => Instrument(instrument)
       Sample(sample) => Sample(sample)
     }
-    let id = self.fresh_id()
     let content = "instrument:\{voice.name()}"
     Evaluated::Evaluated(
-      @pattern.PatternDoc::atom(id~, value=voice, content~),
+      @pattern.PatternDoc::atom(id=self.fresh_id(), value=voice, content~),
       @identity.ContentSeed::from_text(content),
     )
   })
@@ -506,11 +499,13 @@ fn EvalContext::eval_upper_voice(
     } else {
       Replace(voice)
     }
-    let id = self.fresh_id()
-    let content = "instrument:\{voice.name()}"
     Evaluated::Evaluated(
-      @pattern.PatternDoc::atom(id~, value=change, content~),
-      @identity.ContentSeed::from_text(content),
+      @pattern.PatternDoc::atom(
+        id=self.fresh_id(),
+        value=change,
+        content="instrument:\{voice.name()}",
+      ),
+      unused_seed,
     )
   })
 }
@@ -530,11 +525,13 @@ fn EvalContext::eval_upper_gate(
     } else {
       Replace(is_open)
     }
-    let id = self.fresh_id()
-    let content = if is_open { "gate:open" } else { "gate:closed" }
     Evaluated::Evaluated(
-      @pattern.PatternDoc::atom(id~, value=change, content~),
-      @identity.ContentSeed::from_text(content),
+      @pattern.PatternDoc::atom(
+        id=self.fresh_id(),
+        value=change,
+        content=if is_open { "gate:open" } else { "gate:closed" },
+      ),
+      unused_seed,
     )
   })
 }
@@ -545,16 +542,15 @@ fn EvalContext::eval_upper_hold(
   tree : PatternTree[ControlInput],
 ) -> Evaluated[Unit] raise @pattern.PatternDocError {
   self.eval_upper_tree(tree, false, (_leaf, _uncertain) => {
-    let id = self.fresh_id()
     Evaluated::Evaluated(
-      @pattern.PatternDoc::atom(id~, value=(), content="hold"),
-      @identity.ContentSeed::from_text("hold"),
+      @pattern.PatternDoc::atom(id=self.fresh_id(), value=(), content="hold"),
+      unused_seed,
     )
   })
 }
 
 ///|
-fn[A] EvalContext::eval_slice(
+fn[A : ScoreValue] EvalContext::eval_slice(
   self : EvalContext[A],
   tree : PatternTree[Int32],
   count : Int32,
@@ -566,12 +562,15 @@ fn[A] EvalContext::eval_slice(
     } else {
       (index + 1).to_double() / count.to_double()
     }
-    let id = self.fresh_id()
     let content = "slice:\{count}:\{index}"
     let controls = @pattern.ControlMap::single(Begin, begin).set(End, end_)
     Evaluated::Evaluated(
-      @pattern.PatternDoc::atom(id~, value=controls, content~),
-      @identity.ContentSeed::from_text(content),
+      @pattern.PatternDoc::atom(id=self.fresh_id(), value=controls, content~),
+      if A::is_exact() {
+        @identity.ContentSeed::from_text(content)
+      } else {
+        unused_seed
+      },
     )
   })
 }
@@ -584,13 +583,11 @@ fn EvalContext::eval_control(
 ) -> Evaluated[@pattern.ControlMap] raise @pattern.PatternDocError {
   self.eval_tree(tree, leaf => {
     match leaf {
-      Value(value) => {
-        let id = self.fresh_id()
+      Value(value) =>
         Evaluated::Evaluated(
-          @pattern.PatternDoc::control_atom(id~, key~, value~),
+          @pattern.PatternDoc::control_atom(id=self.fresh_id(), key~, value~),
           @identity.ContentSeed::from_text("control:\{key}:\{value}"),
         )
-      }
       Signal(shape, low~, high~, rate~) => {
         let signature = signal_signature(shape, low, high, rate)
         let id = self.fresh_id()
@@ -629,6 +626,7 @@ fn EvalContext::eval_control(
 /// Evaluation algebra separating exact playback (`ScoreEvent`) from sound
 /// periodic audibility upper-bound analysis (`CandidateEvent`).
 priv trait ScoreValue: @pattern.WithControls {
+  fn is_exact() -> Bool
   fn from_sound(@sound.Sound) -> Self
   fn eval_instruments(
     EvalContext[Self],
@@ -649,6 +647,11 @@ priv trait ScoreValue: @pattern.WithControls {
 }
 
 ///|
+impl ScoreValue for ScoreEvent with fn is_exact() {
+  true
+}
+
+///|
 impl ScoreValue for ScoreEvent with fn from_sound(sound) {
   ScoreEvent(sound)
 }
@@ -656,33 +659,22 @@ impl ScoreValue for ScoreEvent with fn from_sound(sound) {
 ///|
 impl ScoreValue for ScoreEvent with fn eval_instruments(ctx, left, voices) {
   let right = ctx.eval_voice(voices)
-  let id = ctx.fresh_id()
   let seed = @identity.ContentSeed::compose(
     "instruments",
     [left.seed, right.seed],
     s => s,
   )
-  Evaluated::Evaluated(
-    @pattern.PatternDoc::merge_values(
-      id~,
-      left=left.doc,
-      right=right.doc,
-      apply=assign_voice,
-    ),
-    seed,
-  )
+  ctx.merge_values_doc(left, right.doc, assign_voice, seed)
 }
 
 ///|
 impl ScoreValue for ScoreEvent with fn eval_set_control(ctx, left, setting) {
   let key = setting.key()
   let value = setting.value()
-  let control_id = ctx.fresh_id()
-  let right = @pattern.PatternDoc::control_atom(id=control_id, key~, value~)
-  let id = ctx.fresh_id()
+  let right = @pattern.PatternDoc::control_atom(id=ctx.fresh_id(), key~, value~)
   let seed = compose_seed("merge_control", [left], params="\{key}:\{value}")
   Evaluated::Evaluated(
-    @pattern.PatternDoc::merge_control(id~, left=left.doc, right~),
+    @pattern.PatternDoc::merge_control(id=ctx.fresh_id(), left=left.doc, right~),
     seed,
   )
 }
@@ -695,7 +687,6 @@ impl ScoreValue for ScoreEvent with fn eval_modulate_control(
   key,
 ) {
   let right = ctx.eval_control(values, key)
-  let id = ctx.fresh_id()
   let seed = @identity.ContentSeed::compose(
     "merge_control",
     [left.seed, right.seed],
@@ -703,9 +694,18 @@ impl ScoreValue for ScoreEvent with fn eval_modulate_control(
     params=key.name(),
   )
   Evaluated::Evaluated(
-    @pattern.PatternDoc::merge_control(id~, left=left.doc, right=right.doc),
+    @pattern.PatternDoc::merge_control(
+      id=ctx.fresh_id(),
+      left=left.doc,
+      right=right.doc,
+    ),
     seed,
   )
+}
+
+///|
+impl ScoreValue for CandidateEvent with fn is_exact() {
+  false
 }
 
 ///|
@@ -716,21 +716,7 @@ impl ScoreValue for CandidateEvent with fn from_sound(sound) {
 ///|
 impl ScoreValue for CandidateEvent with fn eval_instruments(ctx, left, voices) {
   let right = ctx.eval_upper_voice(voices)
-  let id = ctx.fresh_id()
-  let seed = @identity.ContentSeed::compose(
-    "instruments",
-    [left.seed, right.seed],
-    s => s,
-  )
-  Evaluated::Evaluated(
-    @pattern.PatternDoc::merge_values(
-      id~,
-      left=left.doc,
-      right=right.doc,
-      apply=apply_voice_change,
-    ),
-    seed,
-  )
+  ctx.merge_values_doc(left, right.doc, apply_voice_change, unused_seed)
 }
 
 ///|
@@ -743,21 +729,7 @@ impl ScoreValue for CandidateEvent with fn eval_set_control(ctx, left, setting) 
         value=UpperChange::Replace(open),
         content=if open { "gate:open" } else { "gate:closed" },
       )
-      let id = ctx.fresh_id()
-      let seed = compose_seed(
-        "merge_control",
-        [left],
-        params="\{setting.key()}:\{setting.value()}",
-      )
-      Evaluated::Evaluated(
-        @pattern.PatternDoc::merge_values(
-          id~,
-          left=left.doc,
-          right~,
-          apply=apply_gate_change,
-        ),
-        seed,
-      )
+      ctx.merge_values_doc(left, right, apply_gate_change, unused_seed)
     }
     Hold => {
       let right = @pattern.PatternDoc::atom(
@@ -765,21 +737,7 @@ impl ScoreValue for CandidateEvent with fn eval_set_control(ctx, left, setting) 
         value=(),
         content="hold",
       )
-      let id = ctx.fresh_id()
-      let seed = compose_seed(
-        "merge_control",
-        [left],
-        params="\{setting.key()}:\{setting.value()}",
-      )
-      Evaluated::Evaluated(
-        @pattern.PatternDoc::merge_values(
-          id~,
-          left=left.doc,
-          right~,
-          apply=apply_hold_change,
-        ),
-        seed,
-      )
+      ctx.merge_values_doc(left, right, apply_hold_change, unused_seed)
     }
     _ => left
   }
@@ -795,41 +753,11 @@ impl ScoreValue for CandidateEvent with fn eval_modulate_control(
   match key {
     GateRatio => {
       let right = ctx.eval_upper_gate(values)
-      let id = ctx.fresh_id()
-      let seed = @identity.ContentSeed::compose(
-        "merge_control",
-        [left.seed, right.seed],
-        s => s,
-        params=key.name(),
-      )
-      Evaluated::Evaluated(
-        @pattern.PatternDoc::merge_values(
-          id~,
-          left=left.doc,
-          right=right.doc,
-          apply=apply_gate_change,
-        ),
-        seed,
-      )
+      ctx.merge_values_doc(left, right.doc, apply_gate_change, unused_seed)
     }
     Hold => {
       let right = ctx.eval_upper_hold(values)
-      let id = ctx.fresh_id()
-      let seed = @identity.ContentSeed::compose(
-        "merge_control",
-        [left.seed, right.seed],
-        s => s,
-        params=key.name(),
-      )
-      Evaluated::Evaluated(
-        @pattern.PatternDoc::merge_values(
-          id~,
-          left=left.doc,
-          right=right.doc,
-          apply=apply_hold_change,
-        ),
-        seed,
-      )
+      ctx.merge_values_doc(left, right.doc, apply_hold_change, unused_seed)
     }
     _ => left
   }
@@ -859,8 +787,6 @@ fn[A : ScoreValue] EvalContext::eval_score(
       self.sound_doc(Play(sample, pitch=sample.root_pitch().midi()))
     Note(pitch) => self.sound_doc(Note(@sound.Instrument::default(), pitch~))
     Chord(notes) => {
-      let id = self.fresh_id()
-      let content = "chord:\{notes.map(n => n.to_string()).join(":")}"
       let note_docs : Array[@pattern.PatternDoc[A]] = []
       for midi in notes {
         note_docs.push(
@@ -869,33 +795,48 @@ fn[A : ScoreValue] EvalContext::eval_score(
           ).doc,
         )
       }
+      let seed = if A::is_exact() {
+        @identity.ContentSeed::from_text(
+          "chord:\{notes.map(n => n.to_string()).join(":")}",
+        )
+      } else {
+        unused_seed
+      }
       Evaluated::Evaluated(
-        @pattern.PatternDoc::stack(id~, docs=note_docs),
-        @identity.ContentSeed::from_text(content),
+        @pattern.PatternDoc::stack(id=self.fresh_id(), docs=note_docs),
+        seed,
       )
     }
     Jux(base, changed) => {
       let left = self.eval_score(base)
       let right = self.eval_score(changed)
-      let id = self.fresh_id()
-      let seed = compose_seed("jux", [left, right])
-      Evaluated::Evaluated(left.doc.jux(id~, transformed=right.doc), seed)
+      Evaluated::Evaluated(
+        left.doc.jux(id=self.fresh_id(), transformed=right.doc),
+        if A::is_exact() {
+          compose_seed("jux", [left, right])
+        } else {
+          unused_seed
+        },
+      )
     }
     Instruments(base, voices) =>
       A::eval_instruments(self, self.eval_score(base), voices)
     Slice(base, indices, count) => {
       let left = self.eval_score(base)
       let right = self.eval_slice(indices, count)
-      let id = self.fresh_id()
-      let seed = @identity.ContentSeed::compose(
-        "slice",
-        [left.seed, right.seed],
-        s => s,
-        params="\{count}",
-      )
+      let seed = if A::is_exact() {
+        @identity.ContentSeed::compose(
+          "slice",
+          [left.seed, right.seed],
+          s => s,
+          params="\{count}",
+        )
+      } else {
+        unused_seed
+      }
       Evaluated::Evaluated(
         @pattern.PatternDoc::merge_control_right(
-          id~,
+          id=self.fresh_id(),
           left=left.doc,
           right=right.doc,
         ),
@@ -918,7 +859,7 @@ fn[A : ScoreValue] EvalContext::eval_score(
 pub fn PatternExpr::to_snapshot(
   self : PatternExpr,
 ) -> @pattern.PatternSnapshot[ScoreEvent, Unit] raise @pattern.PatternDocError {
-  let ctx : EvalContext[ScoreEvent] = EvalContext(exact=true)
+  let ctx : EvalContext[ScoreEvent] = EvalContext()
   ctx.eval_score(self).doc.lower()
 }
 
@@ -992,7 +933,7 @@ fn collect_heard_samples(
   if !seen_exprs.insert_and_check(expr) {
     return
   }
-  let ctx : EvalContext[CandidateEvent] = EvalContext(exact=false)
+  let ctx : EvalContext[CandidateEvent] = EvalContext()
   let events = try {
     let doc = ctx.eval_score(expr).doc
     doc.repeating_controlled_onsets(within=cost => {
@@ -1050,6 +991,18 @@ fn collect_heard_samples(
           collect_heard_samples(base, seen_exprs, seen_samples, visit)
           collect_heard_samples(changed, seen_exprs, seen_samples, visit)
         }
+        SetControl(child, setting) =>
+          match setting.key() {
+            GateRatio | Hold =>
+              collect_reachable_samples(expr, Set([]), seen_samples, visit)
+            _ => collect_heard_samples(child, seen_exprs, seen_samples, visit)
+          }
+        ModulateControl(child, _, key) =>
+          match key {
+            GateRatio | Hold =>
+              collect_reachable_samples(expr, Set([]), seen_samples, visit)
+            _ => collect_heard_samples(child, seen_exprs, seen_samples, visit)
+          }
         _ => collect_reachable_samples(expr, Set([]), seen_samples, visit)
       }
   }
