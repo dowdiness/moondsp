@@ -1,12 +1,5 @@
 ///|
-/// Voice payload evaluated for `PatternExprKind::Instruments`.
-priv enum EvalVoice {
-  Instrument(@sound.Instrument)
-  Sample(@sound.Sample)
-}
-
-///|
-fn EvalVoice::name(self : EvalVoice) -> String {
+fn VoiceLeaf::name(self : VoiceLeaf) -> String {
   match self {
     Instrument(instrument) => instrument.name()
     Sample(sample) => sample.name()
@@ -16,7 +9,7 @@ fn EvalVoice::name(self : EvalVoice) -> String {
 ///|
 fn apply_voice_to_sound(
   sound : @sound.Sound,
-  voice : EvalVoice,
+  voice : VoiceLeaf,
 ) -> @sound.Sound {
   match (sound, voice) {
     (Hit(_), _) => sound
@@ -27,7 +20,7 @@ fn apply_voice_to_sound(
 }
 
 ///|
-fn assign_voice(event : ScoreEvent, voice : EvalVoice) -> ScoreEvent {
+fn assign_voice(event : ScoreEvent, voice : VoiceLeaf) -> ScoreEvent {
   { ..event, sound: apply_voice_to_sound(event.sound, voice), }
 }
 
@@ -72,8 +65,8 @@ impl @pattern.WithControls for CandidateEvent with fn with_controls(
 /// - `Overlay(v)`: probabilistic voice override (inside a `0 < p < 1` `Degrade`)
 ///   joining with prior candidates because the override may drop out at runtime.
 priv enum VoiceChange {
-  Replace(EvalVoice)
-  Overlay(EvalVoice)
+  Replace(VoiceLeaf)
+  Overlay(VoiceLeaf)
 }
 
 ///|
@@ -397,12 +390,8 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
 fn EvalContext::eval_voice(
   self : EvalContext[ScoreEvent],
   tree : PatternTree[VoiceLeaf],
-) -> Evaluated[EvalVoice] raise @pattern.PatternDocError {
-  tree.fold(combine=s => self.eval_structure(s), leaf=leaf => {
-    let voice : EvalVoice = match leaf {
-      Instrument(instrument) => Instrument(instrument)
-      Sample(sample) => Sample(sample)
-    }
+) -> Evaluated[VoiceLeaf] raise @pattern.PatternDocError {
+  tree.fold(combine=s => self.eval_structure(s), leaf=voice => {
     let content = "instrument:\{voice.name()}"
     Evaluated::Evaluated(
       @pattern.PatternDoc::atom(id=self.fresh_id(), value=voice, content~),
@@ -418,11 +407,7 @@ fn EvalContext::eval_upper_voice(
   uncertain~ : Bool = false,
 ) -> Evaluated[VoiceChange] raise @pattern.PatternDocError {
   match tree {
-    Leaf(leaf) => {
-      let voice : EvalVoice = match leaf {
-        Instrument(instrument) => Instrument(instrument)
-        Sample(sample) => Sample(sample)
-      }
+    Leaf(voice) => {
       let change : VoiceChange = if uncertain {
         Overlay(voice)
       } else {
