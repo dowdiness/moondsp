@@ -260,3 +260,55 @@ test "PatternExpr::to_snapshot keeps Degrade events invariant across reference r
     assert_eq(actual, expected)
   }
 }
+
+///|
+test "PatternExpr::each_heard_sample prunes redundant samples through score degrade and ramp controls" {
+  let parity_sources = [
+    "note(\"C4\").degradeBy(0.5).s(\"burst piano_c4\")", "note(\"C4\").s(\"piano_c4\").degradeBy(0.5).s(\"burst\")",
+    "note(\"C4\").gain(ramp).s(\"burst piano_c4\")", "note(\"C4\").hold(0.2).degradeBy(0.5).s(\"ping\").gate(0)",
+    "s(\"ping\").gate(0).degradeBy(0.5).hold(\"0.1 0.2\")", "s(\"ping\").gate(0).hold(sine.range(0.1, 0.2)).degradeBy(0.5)",
+    "s(\"ping\").every(1, gate(0)).degradeBy(0.5)", "note(\"C4\").s(\"ping\").s(\"burst?\")",
+  ]
+  for source in parity_sources {
+    assert_heard_samples_match(source)
+  }
+
+  let ping = @sound.Catalog::standard().sample("ping").unwrap()
+  let descending_gate = @score.PatternExpr(
+    ModulateControl(
+      @score.PatternExpr(Sample(ping)),
+      @score.PatternExpr(
+        Signal(
+          GateRatio,
+          Ramp,
+          low=1.0,
+          high=0.0,
+          rate=@pattern.TimeScale::unit(),
+        ),
+      ),
+      GateRatio,
+    ),
+  )
+  let descending_samples : Array[String] = []
+  descending_gate.each_heard_sample(s => descending_samples.push(s.name()))
+  assert_eq(descending_samples, ["ping"])
+
+  let closed_ramp = @score.PatternExpr(
+    ModulateControl(
+      @score.PatternExpr(Sample(ping)),
+      @score.PatternExpr(
+        Signal(
+          GateRatio,
+          Ramp,
+          low=0.0,
+          high=0.0,
+          rate=@pattern.TimeScale::unit(),
+        ),
+      ),
+      GateRatio,
+    ),
+  )
+  let closed_samples : Array[String] = []
+  closed_ramp.each_heard_sample(s => closed_samples.push(s.name()))
+  assert_eq(closed_samples, [])
+}

@@ -138,6 +138,7 @@ fn[A] Evaluated::Evaluated(
 /// `PatternExpr` evaluates directly without an untyped `EvalValue` wrapper.
 priv struct EvalContext[E] {
   mut next_id : Int32
+  upper_bound : Bool
   reference_counts : Map[String, Int32]
   score_memo : Map[PatternExpr, Evaluated[E]]
   voice_memo : Map[PatternExpr, Evaluated[EvalVoice]]
@@ -145,9 +146,10 @@ priv struct EvalContext[E] {
 }
 
 ///|
-fn[E] EvalContext::EvalContext() -> EvalContext[E] {
+fn[E] EvalContext::EvalContext(upper_bound~ : Bool = false) -> EvalContext[E] {
   {
     next_id: 0,
+    upper_bound,
     reference_counts: Map([]),
     score_memo: Map([]),
     voice_memo: Map([]),
@@ -398,6 +400,18 @@ fn[E] EvalContext::eval_control(
       let signature = signal_signature(shape, low, high, rate)
       let id = self.fresh_id()
       let shaped_doc = match shape {
+        Ramp if self.upper_bound => {
+          let value = if key is GateRatio {
+            if low == 0.0 && high == 0.0 {
+              0.0
+            } else {
+              1.0
+            }
+          } else {
+            high
+          }
+          @pattern.PatternDoc::control_atom(id~, key~, value~)
+        }
         Ramp =>
           @pattern.PatternDoc::once(
             id~,
@@ -595,7 +609,16 @@ fn[E : ScorePayload] EvalContext::eval_score(
     Iter(child, cycles) => self.iter_doc(self.eval_score(child), cycles)
     Ply(child, count) => self.ply_doc(self.eval_score(child), count)
     Euclid(child, rhythm) => self.euclid_doc(self.eval_score(child), rhythm)
-    Degrade(child, p, step) => self.degrade_doc(self.eval_score(child), p, step)
+    Degrade(child, p, step) =>
+      if self.upper_bound {
+        if p.value() >= 1.0 {
+          self.silence_doc()
+        } else {
+          self.eval_score(child)
+        }
+      } else {
+        self.degrade_doc(self.eval_score(child), p, step)
+      }
     Every(base, changed, cycles) =>
       self.every_doc(self.eval_score(base), self.eval_score(changed), cycles)
     Jux(base, changed) => {
@@ -782,7 +805,7 @@ fn repeating_heard_samples(
   expr : PatternExpr,
   outer_gate : Gate,
 ) -> Array[(@sound.Sample, SourceOrder?)]? {
-  let ctx : EvalContext[HeardEvent] = EvalContext()
+  let ctx : EvalContext[HeardEvent] = EvalContext(upper_bound=true)
   let doc = ctx.eval_score(expr).doc catch { _ => return None }
   let events = doc.repeating_controlled_onsets(within=cost => {
     cost.work <= ONSET_WORK_LIMIT &&
