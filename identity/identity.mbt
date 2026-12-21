@@ -110,6 +110,13 @@ pub fn PatternNodeId::from_string(
 }
 
 ///|
+/// Construct a synthetic node ID for an internal sequential counter.
+/// Always valid because `'e'`, `'-'`, and ASCII digits are valid ID characters.
+pub fn PatternNodeId::from_serial(serial : Int32) -> PatternNodeId {
+  PatternNodeId("e\{serial}")
+}
+
+///|
 pub fn PatternNodeId::value(self : PatternNodeId) -> String {
   self.0
 }

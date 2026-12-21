@@ -32,49 +32,8 @@ pub struct MiniDocBuilder {
   priv origins : ScoreOrigins?
   /// Musical content by node ID. Unlike IDs it omits occurrences and binding
   /// names, so equal expressions get equal content wherever they are written.
-  priv contents : Map[String, Content]
+  priv contents : Map[String, @identity.ContentSeed]
   priv layers : LayerIndex
-}
-
-///|
-/// A node's content, kept as the seed it gives rather than as text. The text
-/// of a node embeds its children's, so it grows exponentially through
-/// bindings that use each other twice; the seed of a concatenation composes
-/// from its parts in constant time.
-priv struct Content {
-  /// The seed: `17·131^n + Σ c_i·131^(n−1−i)`, mod 2^30, over the n units.
-  seed : Int64
-  /// `131^n` mod 2^30.
-  power : Int64
-  /// The number of UTF-16 units, n.
-  length : Int64
-}
-
-///|
-const CONTENT_MASK : Int64 = 0x3fffffffL
-
-///|
-fn Content::of(text : String) -> Content {
-  let mut seed = 17L
-  let mut power = 1L
-  for index in 0..<text.length() {
-    seed = (seed * 131L + text[index].to_int().to_int64()) & CONTENT_MASK
-    power = (power * 131L) & CONTENT_MASK
-  }
-  { seed, power, length: text.length().to_int64(), }
-}
-
-///|
-/// The content of this text followed by `next`'s.
-fn Content::then(self : Content, next : Content) -> Content {
-  // Shifting this seed past `next` multiplies it by 131^|next|, and `next`
-  // contributes its seed less its own initial 17.
-  let tail = (next.seed - 17L * next.power) & CONTENT_MASK
-  {
-    seed: (self.seed * next.power + tail) & CONTENT_MASK,
-    power: (self.power * next.power) & CONTENT_MASK,
-    length: self.length + next.length,
-  }
 }
 
 ///|
@@ -162,7 +121,7 @@ fn MiniDocBuilder::chord_doc_from_notes(
   notes : Array[Int32],
   source_atom? : @identity.SourceAtomId,
 ) -> ScoreDoc raise SourceProblem {
-  self.contents[id.value()] = Content::of(
+  self.contents[id.value()] = @identity.ContentSeed::of(
     "chord:\{notes.map(note => "\{note}").join(":")}",
   )
   let note_docs : Array[ScoreDoc] = []
@@ -474,7 +433,7 @@ fn MiniDocBuilder::record_content(
   inputs : Array[@identity.PatternNodeId],
   params : String,
 ) -> Unit {
-  self.contents[id.value()] = Content::compose(
+  self.contents[id.value()] = @identity.ContentSeed::compose(
     kind,
     inputs,
     input => self.content(input),
@@ -483,32 +442,15 @@ fn MiniDocBuilder::record_content(
 }
 
 ///|
-fn[A] Content::compose(
-  kind : String,
-  inputs : Array[A],
-  content_of : (A) -> Content,
-  params : String,
-) -> Content {
-  let mut content = Content::of("\{kind}(")
-  for input in inputs {
-    let input_content = content_of(input)
-    content = content
-      .then(Content::of("\{input_content.length}:"))
-      .then(input_content)
-  }
-  content.then(Content::of(";\{params})"))
-}
-
-///|
 /// A document another builder or parser made has no content key here, so its
 /// root ID stands in: its seeds then follow that ID, as before content keys.
 fn MiniDocBuilder::content(
   self : MiniDocBuilder,
   root : @identity.PatternNodeId,
-) -> Content {
+) -> @identity.ContentSeed {
   match self.contents.get(root.value()) {
     Some(content) => content
-    None => Content::of("doc:\{root.value()}")
+    None => @identity.ContentSeed::of("doc:\{root.value()}")
   }
 }
 
@@ -517,7 +459,7 @@ fn[A] MiniDocBuilder::rest_doc(
   self : MiniDocBuilder,
   id : @identity.PatternNodeId,
 ) -> @pattern.PatternDoc[A] {
-  self.contents[id.value()] = Content::of("silence")
+  self.contents[id.value()] = @identity.ContentSeed::of("silence")
   @pattern.PatternDoc::silence(id~)
 }
 
@@ -528,7 +470,9 @@ fn MiniDocBuilder::control_doc(
   key : @control.Control,
   value : Double,
 ) -> @pattern.PatternDoc[@pattern.ControlMap] {
-  self.contents[id.value()] = Content::of("control:\{key}:\{value}")
+  self.contents[id.value()] = @identity.ContentSeed::of(
+    "control:\{key}:\{value}",
+  )
   @pattern.PatternDoc::control_atom(id~, key~, value~)
 }
 
@@ -541,7 +485,7 @@ fn MiniDocBuilder::sound_doc(
   source_atom? : @identity.SourceAtomId,
 ) -> ScoreDoc {
   let content = sound.content()
-  self.contents[id.value()] = Content::of(content)
+  self.contents[id.value()] = @identity.ContentSeed::of(content)
   @pattern.PatternDoc::atom(
     id~,
     source_atom?,
@@ -560,7 +504,7 @@ fn MiniDocBuilder::instrument_doc(
 ) -> @pattern.PatternDoc[VoiceName] raise SourceProblem {
   let id = self.atom_id("instrument", voice.name())
   let content = "instrument:\{voice.name()}"
-  self.contents[id.value()] = Content::of(content)
+  self.contents[id.value()] = @identity.ContentSeed::of(content)
   @pattern.PatternDoc::atom(id~, value=voice, content~)
 }
 
@@ -727,7 +671,10 @@ fn[A] MiniDocBuilder::degrade_doc(
   step? : Int32,
 ) -> @pattern.PatternDoc[A] raise SourceProblem {
   let salt = drop_salt(step)
-  let seed = self.content(doc.root()).then(Content::of(salt)).seed.to_int()
+  let seed = self
+    .content(doc.root())
+    .then(@identity.ContentSeed::of(salt))
+    .to_int()
   let id = self.node_id("degrade", [doc.root()], "\{p.value()}\{salt}")
   doc.degrade_by(id~, p~, seed~) catch {
     _ => raise Internal("internal mini PatternDoc construction failed")
@@ -809,7 +756,9 @@ fn[A] MiniDocBuilder::control_value_doc(
     Signal(signal) => {
       let signature = signal.signature()
       let id = self.atom_id("signal", "\{key}:\{signature}")
-      self.contents[id.value()] = Content::of("signal:\{key}:\{signature}")
+      self.contents[id.value()] = @identity.ContentSeed::of(
+        "signal:\{key}:\{signature}",
+      )
       let source = signal.span.bind(span => self.source_atom(span))
       let shaped = match signal.shape {
         // A ramp rises once, from when its material enters.
@@ -1071,7 +1020,7 @@ fn MiniDocBuilder::slice_index_doc(
   let id = self.atom_id("slice", "\{count}:\{index}")
   let controls = @pattern.ControlMap::single(Begin, begin).set(End, end_)
   let content = "slice:\{count}:\{index}"
-  self.contents[id.value()] = Content::of(content)
+  self.contents[id.value()] = @identity.ContentSeed::of(content)
   @pattern.PatternDoc::atom(id~, value=controls, content~)
 }
 
