@@ -135,7 +135,7 @@ async function replay(Type, wasmModule, rate, trial) {
     const onsets = processor.onsets.statistics().written;
     if (block === 513) {
       const problem = writer.publish(++id, header[13], false, JSON.stringify({ schema: 2, text: fan(75) }));
-      assert.match(problem.message, /query expansion/);
+      assert.match(problem.message, /exceeds block read budget/);
       assert.equal(header[1], base);
       assert(header[0] > 0, 'failed compilation must not publish');
     }
