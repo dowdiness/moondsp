@@ -415,7 +415,7 @@ $ echo 's("piano_c4 breath air pluck2")' | moondsp check --sample-bank "$localba
 
 ```mooncram
 $ moondsp check --sample-bank "$localbank" --sample-bank "$localbank" tests/cram/fixtures/two-layers.mini 2>&1 | sed "s|$localbank|local.json|"
-error: local.json: duplicate or reserved sample name 'breath'
+error: local.json: duplicate sound name 'breath'
 ```
 
 ```mooncram

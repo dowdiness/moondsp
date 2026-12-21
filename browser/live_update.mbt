@@ -3,14 +3,8 @@ fn player_command(playing~ : Bool) -> Bool {
   guard playback_host.state.player() is Some(owner) else {
     return fail_playback("Player is not initialized")
   }
-  try {
-    if playing {
-      owner.play()
-    } else {
-      owner.pause()
-    }
-  } catch {
-    error => return fail_playback("\{error}")
+  if owner.transport(playing~) is Some(error) {
+    return fail_playback("\{error}")
   }
   clear_playback_error()
   true

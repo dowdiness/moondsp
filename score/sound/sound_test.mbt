@@ -102,7 +102,7 @@ test "host instruments preserve typed errors, share namespace, and keep CatalogB
   }
   expect_err(standard, "bd", e => e is ReservedName("bd"))
   expect_err(standard, "piano_c4", e => e is ReservedName("piano_c4"))
-  expect_err(standard, "pluck", e => e is DuplicateName("pluck"))
+  expect_err(standard, "pluck", e => e is ReservedName("pluck"))
   expect_err(standard, "9bad", e => e is InvalidIdentifier("9bad"))
   expect_err(standard, "", e => e is InvalidIdentifier(""))
 

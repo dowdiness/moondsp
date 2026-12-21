@@ -230,6 +230,7 @@ pub fn Player::set_gain(Self, Double) -> Bool
 pub fn Player::set_tempo(Self, @transport.Tempo) -> Unit raise @scheduler.FitError
 pub fn Player::state(Self) -> PlayState
 pub fn Player::tempo(Self) -> @transport.Tempo
+pub fn Player::transport(Self, playing~ : Bool) -> PlayError?
 pub impl @cuts.Cursor for Player
 pub impl @cuts.Performance for Player
 

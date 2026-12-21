@@ -287,49 +287,9 @@ fn Catalog::check_append(self : Catalog, codes : Array[Int32]) -> AppendStatus {
 }
 
 ///|
-/// Register a recorded sample in this catalog's single sound namespace.
-pub fn Catalog::add_sample(
-  self : Catalog,
-  name : StringView,
-  root~ : @pitch.RootPitch,
-) -> Catalog raise SoundNameError {
-  guard is_valid_identifier(name) else {
-    raise InvalidIdentifier(name.to_owned())
-  }
+fn is_reserved_name(name : StringView) -> Bool {
   for reserved in reserved_names {
     if reserved[:] == name {
-      raise ReservedName(name.to_owned())
-    }
-  }
-  for sample in standard_catalog.entries {
-    if matches_view(sample.codes, name) {
-      raise ReservedName(name.to_owned())
-    }
-  }
-  for sample in self.entries {
-    if matches_view(sample.codes, name) {
-      raise DuplicateName(name.to_owned())
-    }
-  }
-  for i in standard_instruments.length()..<self.instruments.length() {
-    if self.instruments[i].name[:] == name {
-      raise DuplicateName(name.to_owned())
-    }
-  }
-  guard self.entries.length() < SAMPLE_ENTRIES else {
-    raise BankFull(SAMPLE_ENTRIES)
-  }
-  let entries = self.entries.to_owned()
-  entries.push(
-    Sample::recording(entries.length(), name_codes(name.to_owned()), root),
-  )
-  { entries: entries[:], instruments: self.instruments, }
-}
-
-///|
-fn is_reserved_drum_or_factory_sample(name : StringView) -> Bool {
-  for drum in Drum::all() {
-    if drum.name()[:] == name {
       return true
     }
   }
@@ -339,6 +299,57 @@ fn is_reserved_drum_or_factory_sample(name : StringView) -> Bool {
     }
   }
   false
+}
+
+///|
+fn has_sample(entries : ArrayView[Sample], name : StringView) -> Bool {
+  for sample in entries {
+    if matches_view(sample.codes, name) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn has_instrument(
+  instruments : ReadOnlyArray[Instrument],
+  start : Int32,
+  name : StringView,
+) -> Bool {
+  for i in start..<instruments.length() {
+    if instruments[i].name[:] == name {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Register a recorded sample in this catalog's single sound namespace.
+pub fn Catalog::add_sample(
+  self : Catalog,
+  name : StringView,
+  root~ : @pitch.RootPitch,
+) -> Catalog raise SoundNameError {
+  guard is_valid_identifier(name) else {
+    raise InvalidIdentifier(name.to_owned())
+  }
+  if is_reserved_name(name) {
+    raise ReservedName(name.to_owned())
+  }
+  if has_sample(self.entries, name) ||
+    has_instrument(self.instruments, standard_instruments.length(), name) {
+    raise DuplicateName(name.to_owned())
+  }
+  guard self.entries.length() < SAMPLE_ENTRIES else {
+    raise BankFull(SAMPLE_ENTRIES)
+  }
+  let entries = self.entries.to_owned()
+  entries.push(
+    Sample::recording(entries.length(), name_codes(name.to_owned()), root),
+  )
+  { entries: entries[:], instruments: self.instruments, }
 }
 
 ///|
@@ -354,13 +365,11 @@ pub fn append_instrument(
   guard is_valid_identifier(name) else {
     raise InvalidIdentifier(name.to_owned())
   }
-  if is_reserved_drum_or_factory_sample(name) {
+  if is_reserved_name(name) {
     raise ReservedName(name.to_owned())
   }
-  for i in 0..<existing.length() {
-    if existing[i].name[:] == name {
-      raise DuplicateName(name.to_owned())
-    }
+  if has_instrument(existing, standard_instruments.length(), name) {
+    raise DuplicateName(name.to_owned())
   }
   guard existing.length() < INSTRUMENT_ENTRIES else {
     raise BankFull(INSTRUMENT_ENTRIES)
@@ -382,10 +391,8 @@ pub fn Catalog::add_instrument(
     description?,
     controls~,
   )
-  for sample in self.entries {
-    if matches_view(sample.codes, name) {
-      raise DuplicateName(name.to_owned())
-    }
+  if has_sample(self.entries, name) {
+    raise DuplicateName(name.to_owned())
   }
   let next_slot = self.instruments.length()
   let instruments = ReadOnlyArray::makei(next_slot + 1, i => {
@@ -418,13 +425,11 @@ pub fn Catalog::with_instruments(
   for i in standard_instruments.length()..<instruments.length() {
     let inst = instruments[i]
     guard inst.slot == i else { raise InvalidIdentifier(inst.name) }
-    if is_reserved_drum_or_factory_sample(inst.name[:]) {
+    if is_reserved_name(inst.name[:]) {
       raise ReservedName(inst.name)
     }
-    for sample in self.entries {
-      if matches_view(sample.codes, inst.name[:]) {
-        raise DuplicateName(inst.name)
-      }
+    if has_sample(self.entries, inst.name[:]) {
+      raise DuplicateName(inst.name)
     }
   }
   { entries: self.entries, instruments, }

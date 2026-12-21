@@ -492,33 +492,49 @@ pub fn Cue::replace(self : Cue) -> Unit raise ReplaceError {
 }
 
 ///|
-/// Resume Paused, or play Ready and Ended from the beginning.
-pub fn Player::play(self : Player) -> Unit raise PlayError {
+/// Zero-allocation transport transition for realtime hosts (avoids WasmGC
+/// `Result` boxing on the happy path when calling `play`/`pause`).
+#internal(realtime_transport)
+pub fn Player::transport(self : Player, playing~ : Bool) -> PlayError? {
   match self.session {
-    Empty => raise NoSong
-    Fault(reason) => raise Faulted(reason)
-    Selected(choice=Local(selection~), phase=Paused | Ready | Ended) if self.missing_sample(
-        selection,
-      )
-      is Some(sample) => raise MissingSample(sample)
-    Selected(phase=Playing | Paused, ..) as run => run.phase = Playing
+    Empty => Some(NoSong)
+    Fault(reason) => Some(Faulted(reason))
+    Selected(choice=Local(selection~), phase=Paused | Ready | Ended) if playing &&
+      self.missing_sample(selection) is Some(sample) =>
+      Some(MissingSample(sample))
+    Selected(phase=Playing | Paused, ..) as run => {
+      run.phase = if playing { Playing } else { Paused }
+      None
+    }
     Selected(choice=Local(selection~), phase=Ready | Ended) as run => {
-      self.begin(selection)
-      run.phase = Playing
+      if playing {
+        self.begin(selection)
+        run.phase = Playing
+      }
+      None
     }
     Selected(choice=Shared(stream), phase=Ready | Ended) as run => {
-      self.install(stream, restart=true)
-      run.phase = Playing
+      if playing {
+        self.install(stream, restart=true)
+        run.phase = Playing
+      }
+      None
     }
   }
 }
 
 ///|
+/// Resume Paused, or play Ready and Ended from the beginning.
+pub fn Player::play(self : Player) -> Unit raise PlayError {
+  if self.transport(playing=true) is Some(error) {
+    raise error
+  }
+}
+
+///|
 pub fn Player::pause(self : Player) -> Unit raise PlayError {
-  match self.session {
-    Empty => raise NoSong
-    Fault(reason) => raise Faulted(reason)
-    Selected(..) as run => if run.phase is Playing { run.phase = Paused }
+  if self.transport(playing=false) is Some(error) {
+    raise error
   }
 }
 
