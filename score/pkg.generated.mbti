@@ -4,6 +4,7 @@ package "dowdiness/moondsp/score"
 import {
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/rhythm",
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
@@ -29,42 +30,13 @@ pub(all) suberror UnknownSample {
 pub impl Show for UnknownSample
 
 // Types and methods
-pub(all) enum CompiledExpr {
-  Silence
-  Hit(@sound.Drum)
-  Sample(@sound.Sample)
-  Note(Double)
-  Chord(ArrayView[Int32])
-  VoiceInstrument(@sound.Instrument)
-  VoiceSample(@sound.Sample)
-  Number(@control.Control, Double)
-  SliceIndex(Int32, Int32)
-  Signal(@control.Control, SignalShape, Double, Double, @pattern.TimeScale)
-  Sequence(ArrayView[CompiledExpr])
-  Stack(ArrayView[CompiledExpr])
-  Weighted(@pattern.WeightedSlots[CompiledExpr])
-  Rev(CompiledExpr)
-  Fast(CompiledExpr, @pattern.TimeScale)
-  Slow(CompiledExpr, @pattern.TimeScale)
-  Iter(CompiledExpr, @time.CycleCount)
-  Ply(CompiledExpr, @pattern.PlyCount)
-  Euclid(CompiledExpr, Int32, Int32, Int32)
-  Degrade(CompiledExpr, @pattern.Probability, Int32?)
-  Every(CompiledExpr, CompiledExpr, @time.CycleCount)
-  Jux(CompiledExpr, CompiledExpr)
-  Instruments(CompiledExpr, CompiledExpr)
-  Slice(CompiledExpr, CompiledExpr, Int32)
-  Scalar(CompiledExpr, @control.Control, Double)
-  ControlPattern(CompiledExpr, CompiledExpr, @control.Control)
-}
-
 type Pattern
 pub fn Pattern::delay(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::duck(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::events(Self, during? : @pattern.TimeSpan) -> Array[@pattern.Event[ScoreEvent]] raise @pattern.QueryError
 pub fn Pattern::expr(Self) -> PatternNode
 pub fn[F : TimeFactor] Pattern::fast(Self, F) -> Self raise @pattern.InvalidTimeScale
-pub fn Pattern::from_compiled(CompiledExpr, @pattern.PatternSnapshot[ScoreEvent, Unit], samples? : ArrayView[@sound.Sample]) -> Self
+pub fn Pattern::from_compiled(PatternExpr, @pattern.PatternSnapshot[ScoreEvent, Unit], samples? : ArrayView[@sound.Sample]) -> Self
 pub fn Pattern::gain(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::pan(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::reverse(Self) -> Self
@@ -75,20 +47,38 @@ pub impl Add for Pattern
 
 pub(all) enum PatternExpr {
   Silence
-  Sound(@sound.Sound)
-  Sequence(ArrayView[PatternNode])
-  Stack(ArrayView[PatternNode])
-  Rev(PatternNode)
-  Fast(PatternNode, @pattern.TimeScale)
-  Slow(PatternNode, @pattern.TimeScale)
-  Control(PatternNode, @control.Control, Double)
-  Compiled(CompiledExpr, @pattern.PatternSnapshot[ScoreEvent, Unit], ArrayView[@sound.Sample])
+  Hit(@sound.Drum)
+  Sample(@sound.Sample)
+  Note(Double)
+  Chord(ReadOnlyArray[Int32])
+  VoiceInstrument(@sound.Instrument)
+  VoiceSample(@sound.Sample)
+  Number(@control.Control, Double)
+  SliceIndex(Int32, Int32)
+  Signal(@control.Control, SignalShape, Double, Double, @pattern.TimeScale)
+  Sequence(ReadOnlyArray[PatternExpr])
+  Stack(ReadOnlyArray[PatternExpr])
+  Weighted(@pattern.WeightedSlots[PatternExpr])
+  Rev(PatternExpr)
+  Fast(PatternExpr, @pattern.TimeScale)
+  Slow(PatternExpr, @pattern.TimeScale)
+  Iter(PatternExpr, @time.CycleCount)
+  Ply(PatternExpr, @pattern.PlyCount)
+  Euclid(PatternExpr, @rhythm.Rhythm)
+  Degrade(PatternExpr, @pattern.Probability, Int32?)
+  Every(PatternExpr, PatternExpr, @time.CycleCount)
+  Jux(PatternExpr, PatternExpr)
+  Instruments(PatternExpr, PatternExpr)
+  Slice(PatternExpr, PatternExpr, Int32)
+  Scalar(PatternExpr, @pattern.ControlSetting)
+  ControlPattern(PatternExpr, PatternExpr, @control.Control)
 }
 
 pub struct PatternNode {
   expr : PatternExpr
   // private fields
 }
+pub fn PatternNode::each_required_sample(Self, (@sound.Sample) -> Unit) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ScoreEvent {
@@ -107,6 +97,9 @@ pub(all) enum SignalShape {
   Triangle
   Square
 }
+pub fn SignalShape::all() -> Array[Self]
+pub fn SignalShape::name(Self) -> String
+pub fn SignalShape::parse(String) -> Self?
 
 // Type aliases
 

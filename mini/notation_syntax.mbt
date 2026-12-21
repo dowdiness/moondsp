@@ -343,7 +343,7 @@ fn NotationCursor::reject_pitch_signal(
   guard SignalMethod::parse(probe.read_ident()) is Some(_) && probe.next_is('(') else {
     return
   }
-  for shape in MiniShape::all() {
+  for shape in @score.SignalShape::all() {
     let name = shape.name()
     let split = dot - name.length()
     if split >= word_start &&

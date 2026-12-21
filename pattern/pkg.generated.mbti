@@ -141,6 +141,13 @@ pub fn ControlMap::to_string(Self) -> String
 pub impl WithControls for ControlMap
 pub impl Show for ControlMap
 
+pub struct ControlSetting {
+  // private fields
+}
+pub fn ControlSetting::ControlSetting(@control.Control, Double) -> Self raise InvalidControl
+pub fn ControlSetting::key(Self) -> @control.Control
+pub fn ControlSetting::value(Self) -> Double
+
 pub struct ControlTrace {
   // private fields
 }
@@ -298,7 +305,7 @@ pub fn[A, O] PatternSnapshot::root(Self[A, O]) -> @identity.PatternNodeId
 pub fn[A : WithControls] PatternSnapshot::sequence(Array[Self[A, Unit]]) -> Self[A, Unit]
 pub fn[A : WithControls] PatternSnapshot::silence() -> Self[A, Unit]
 pub fn[A : WithControls] PatternSnapshot::stack(Array[Self[A, Unit]]) -> Self[A, Unit]
-pub fn[A : WithControls] PatternSnapshot::with_control(Self[A, Unit], @control.Control, Double) -> Self[A, Unit] raise InvalidControl
+pub fn[A : WithControls] PatternSnapshot::with_control_setting(Self[A, Unit], ControlSetting) -> Self[A, Unit]
 pub fn[A] PatternSnapshot::without_origins(Self[A, EventOrigin]) -> Self[A, Unit]
 
 #derive(Eq, @debug.Debug)

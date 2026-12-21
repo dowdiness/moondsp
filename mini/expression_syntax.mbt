@@ -40,65 +40,27 @@ fn MiniFilterKind::resonance_control_key(
 }
 
 ///|
-/// A signal shape with values in [0, 1]. Every shape but `Ramp` repeats each
-/// cycle; `Ramp` rises once over the first cycle after its material enters
-/// (ADR-0025) and holds 0 before it and 1 after it.
-priv enum MiniShape {
-  Ramp
-  Sine
-  Cosine
-  Saw
-  Isaw
-  Tri
-  Square
-}
-
-///|
-/// Every signal shape. Keep this the only expression that constructs one.
-fn MiniShape::all() -> Array[MiniShape] {
-  [Ramp, Sine, Cosine, Saw, Isaw, Tri, Square]
-}
-
-///|
-fn MiniShape::parse(name : String) -> MiniShape? {
-  MiniShape::all().iter().find_first(shape => shape.name() == name)
-}
-
-///|
-fn MiniShape::name(self : MiniShape) -> String {
-  match self {
-    Ramp => "ramp"
-    Sine => "sine"
-    Cosine => "cosine"
-    Saw => "saw"
-    Isaw => "isaw"
-    Tri => "tri"
-    Square => "square"
-  }
-}
-
-///|
-fn MiniShape::description(self : MiniShape) -> String {
-  match self {
+fn signal_shape_description(shape : @score.SignalShape) -> String {
+  match shape {
     Ramp => "rise 0→1 once, then hold 1"
     Sine => "0–1 sine, one period per cycle"
     Cosine => "sine starting at 1"
     Saw => "rise 0→1 each cycle"
-    Isaw => "fall 1→0 each cycle"
-    Tri => "0→1→0 each cycle"
+    InverseSaw => "fall 1→0 each cycle"
+    Triangle => "0→1→0 each cycle"
     Square => "0, then 1 for the second half"
   }
 }
 
 ///|
-fn MiniShape::code(self : MiniShape) -> Int32 {
-  match self {
+fn signal_shape_code(shape : @score.SignalShape) -> Int32 {
+  match shape {
     Ramp => @build.RAMP
     Sine => @build.SINE
     Cosine => @build.COSINE
     Saw => @build.SAW
-    Isaw => @build.ISAW
-    Tri => @build.TRI
+    InverseSaw => @build.ISAW
+    Triangle => @build.TRI
     Square => @build.SQUARE
   }
 }
@@ -106,7 +68,7 @@ fn MiniShape::code(self : MiniShape) -> Int32 {
 ///|
 /// `low + (high - low) × shape(t × rate)`. Only an authored signal has a span.
 priv struct MiniSignal {
-  shape : MiniShape
+  shape : @score.SignalShape
   low : Double
   high : Double
   rate : @pattern.TimeScale
@@ -124,7 +86,7 @@ fn MiniSignal::signature(self : MiniSignal) -> String {
 ///|
 /// The signal before its rate, as `PatternDoc::continuous` takes it.
 fn MiniSignal::function(self : MiniSignal) -> (@pattern.SignalTime) -> Double {
-  let shape = self.shape.code()
+  let shape = signal_shape_code(self.shape)
   let low = self.low
   let span = self.high - self.low
   time => {
