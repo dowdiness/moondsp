@@ -647,7 +647,7 @@ pub fn Chord::voice(
 ///|
 pub fn Chord::root_position(
   self : Chord,
-  octave : Int32,
+  octave~ : Int32,
 ) -> Voicing raise InvalidVoicing {
   let root = self.root.in_octave(octave) catch { _ => raise InvalidVoicing }
   self.voice(root)

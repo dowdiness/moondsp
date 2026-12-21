@@ -218,7 +218,7 @@ test "prop: root position voices from the root in its octave, C4 at 60" {
       let root = (input.1 % 12).abs()
       let octave = (input.2 % 14).abs() - 3
       let c = chord(root, quality) catch { _ => return false }
-      pitches(() => c.root_position(octave)) ==
+      pitches(() => c.root_position(octave~)) ==
       stacked(12 * (octave + 1) + root, intervals)
     },
     max_success=1000,
@@ -427,7 +427,7 @@ test "slash chords place bass below root, preserve harmonic root, and transpose 
   @debug.assert_eq(fmaj7_c.root, f)
   @debug.assert_eq(fmaj7_c.bass, Some(c))
   @debug.assert_eq(
-    pitches(() => fmaj7_c.root_position(4)),
+    pitches(() => fmaj7_c.root_position(octave=4)),
     Some([60, 65, 69, 72, 76]),
   )
 
@@ -435,7 +435,7 @@ test "slash chords place bass below root, preserve harmonic root, and transpose 
   let dbmaj7_c = @harmony.Chord(db, Major7, bass=c)
   @debug.assert_eq(dbmaj7_c.root, db)
   @debug.assert_eq(
-    pitches(() => dbmaj7_c.root_position(4)),
+    pitches(() => dbmaj7_c.root_position(octave=4)),
     Some([60, 61, 65, 68, 72]),
   )
 
@@ -445,7 +445,7 @@ test "slash chords place bass below root, preserve harmonic root, and transpose 
   @debug.assert_eq(g_over_c.bass, Some(c))
   @debug.assert_eq(g_over_c.pitch_set(), pc_set([7, 11, 2, 0]))
   @debug.assert_eq(
-    pitches(() => g_over_c.root_position(4)),
+    pitches(() => g_over_c.root_position(octave=4)),
     Some([60, 67, 71, 74]),
   )
 

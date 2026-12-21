@@ -29,18 +29,28 @@ pub suberror ControlSpecError {
 }
 
 ///|
-pub fn ControlSpecError::message(self : ControlSpecError) -> String {
+pub impl Show for ControlSpecError with fn output(self, logger) {
   match self {
-    InvalidControlName(name) => "invalid control name '\{name}'"
-    DuplicateControlName(name) => "duplicate control name '\{name}'"
+    InvalidControlName(name) =>
+      logger.write_string("invalid control name '\{name}'")
+    DuplicateControlName(name) =>
+      logger.write_string("duplicate control name '\{name}'")
     InvalidRange(name, min, max) =>
-      "control '\{name}' range [\{min}, \{max}] must be finite with min < max"
+      logger.write_string(
+        "control '\{name}' range [\{min}, \{max}] must be finite with min < max",
+      )
     DefaultOutOfRange(name, value) =>
-      "control '\{name}' default \{value} is outside its declared range"
+      logger.write_string(
+        "control '\{name}' default \{value} is outside its declared range",
+      )
     TooManyFollowControls(limit) =>
-      "instrument exceeds \{limit} continuously-followed controls"
+      logger.write_string(
+        "instrument exceeds \{limit} continuously-followed controls",
+      )
     IncompatibleControlKey(name, key, _) =>
-      "control '\{name}' key '\{key}' does not match its ownership"
+      logger.write_string(
+        "control '\{name}' key '\{key}' does not match its ownership",
+      )
   }
 }
 

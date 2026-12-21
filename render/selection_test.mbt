@@ -63,7 +63,7 @@ test "a restart decision precedes any waveform request" {
       )
       try song.replace() catch {
         RestartRequired => ()
-        error => fail(error.message())
+        error => fail("\{error}")
       } noraise {
         _ => fail("a switch to a song requires a restart")
       }

@@ -135,7 +135,7 @@ pub fn sample_load_begin(
     store.abandon()
     return 2
   }
-  guard catalog.at(entry) is Some(sample) else {
+  guard catalog.sample_at(entry) is Some(sample) else {
     store.abandon()
     return 1
   }

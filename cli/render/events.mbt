@@ -17,7 +17,7 @@ fn OnsetBlock::OnsetBlock() -> OnsetBlock {
     used: 0,
     previous: 0,
     frames: FixedArray::make(capacity, 0),
-    sounds: FixedArray::make(capacity, Hit(Bd)),
+    sounds: FixedArray::make(capacity, Hit(Kick)),
   }
 }
 

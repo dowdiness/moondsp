@@ -87,8 +87,7 @@ pub impl Show for RenderFailure with fn to_string(self) {
       "the catalog contains instruments that are not in the standard sound bank"
     Endless => "the score does not end: pass --cycles"
     PastTransport(cycle) => "cycle \{cycle} is past the end of the transport"
-    InvalidEnding(ending) =>
-      @offline.RenderError::InvalidEnding(ending).message()
+    InvalidEnding(ending) => "\{@offline.RenderError::InvalidEnding(ending)}"
     MissingSample(sample) => "missing sample '\{sample.name()}'"
     UndecodableSample(sample, error) =>
       "cannot decode sample '\{sample.name()}': \{@debug.to_string(error)}"
@@ -97,9 +96,9 @@ pub impl Show for RenderFailure with fn to_string(self) {
     UnusableSample(sample, error) =>
       "cannot use sample '\{sample.name()}': \{error}"
     UnloadableBank(error) => "cannot load the samples: \{error}"
-    Start(error) => error.message()
-    Unplayable(error) => error.message()
-    RejectedNotes(n) => @offline.RenderError::RejectedNotes(n).message()
+    Start(error) => "\{error}"
+    Unplayable(error) => "\{error}"
+    RejectedNotes(n) => "\{@offline.RenderError::RejectedNotes(n)}"
     UncuedSolo(name) => "solo '\{name}' is outside the compiled score"
     TooLong => "the render is longer than one array of samples holds"
     TooManyOnsets(limit) => "event export exceeds \{limit} onsets in one block"

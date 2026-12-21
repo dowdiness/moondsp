@@ -16,12 +16,10 @@ fn kick_patch() -> @player.VoicePatch raise @player.VoicePatchError {
       release=0.04,
     )
     let pitch_hz = pitch_envelope.map_unit(min=60.0, max=240.0)
-    @player.shape_voice_chain(
+    @player.shape_voice(
       patch,
       patch.sine(pitch_hz),
-      attack=0.0005,
-      decay=0.12,
-      release=0.08,
+      envelope=@player.Envelope(attack=0.0005, decay=0.12, release=0.08),
     )
   })
 }
@@ -31,12 +29,10 @@ fn snare_patch() -> @player.VoicePatch raise @player.VoicePatchError {
   @player.VoicePatch::build(voices=DRUM_VOICES, patch => {
     let rattle = patch.noise(seed=12345U).bandpass(cutoff_hz=1500.0, q=1.5)
     let body = patch.sine(patch.constant(180.0))
-    @player.shape_voice_chain(
+    @player.shape_voice(
       patch,
       rattle + body,
-      attack=0.0005,
-      decay=0.06,
-      release=0.04,
+      envelope=@player.Envelope(attack=0.0005, decay=0.06, release=0.04),
     )
   })
 }
@@ -45,12 +41,10 @@ fn snare_patch() -> @player.VoicePatch raise @player.VoicePatchError {
 fn closed_hihat_patch() -> @player.VoicePatch raise @player.VoicePatchError {
   @player.VoicePatch::build(voices=DRUM_VOICES, patch => {
     let shimmer = patch.noise(seed=67890U).highpass(cutoff_hz=7000.0, q=1.5)
-    @player.shape_voice_chain(
+    @player.shape_voice(
       patch,
       shimmer,
-      attack=0.0005,
-      decay=0.025,
-      release=0.015,
+      envelope=@player.Envelope(attack=0.0005, decay=0.025, release=0.015),
       level=0.8,
     )
   })
@@ -61,12 +55,10 @@ fn open_hihat_patch() -> @player.VoicePatch raise @player.VoicePatchError {
   // Different noise seed from closed hi-hat so layered hits do not beat phase-coherently.
   @player.VoicePatch::build(voices=DRUM_VOICES, patch => {
     let shimmer = patch.noise(seed=24680U).highpass(cutoff_hz=6000.0, q=1.5)
-    @player.shape_voice_chain(
+    @player.shape_voice(
       patch,
       shimmer,
-      attack=0.0005,
-      decay=0.2,
-      release=0.1,
+      envelope=@player.Envelope(attack=0.0005, decay=0.2, release=0.1),
       level=0.5,
     )
   })
@@ -77,12 +69,10 @@ fn clap_patch() -> @player.VoicePatch raise @player.VoicePatchError {
   // Peak level 3.2 compensates the ~13 dB attenuation of Q=2.0 bandpass white noise.
   @player.VoicePatch::build(voices=DRUM_VOICES, patch => {
     let burst = patch.noise(seed=13579U).bandpass(cutoff_hz=1200.0, q=2.0)
-    @player.shape_voice_chain(
+    @player.shape_voice(
       patch,
       burst,
-      attack=0.0005,
-      decay=0.04,
-      release=0.03,
+      envelope=@player.Envelope(attack=0.0005, decay=0.04, release=0.03),
       level=3.2,
     )
   })
@@ -94,11 +84,11 @@ fn drum_patch(
   drum : @sound.Drum,
 ) -> @player.VoicePatch raise @player.VoicePatchError {
   match drum {
-    Bd => kick_patch()
-    Sd => snare_patch()
-    Cp => clap_patch()
-    Hh => closed_hihat_patch()
-    Oh => open_hihat_patch()
+    Kick => kick_patch()
+    Snare => snare_patch()
+    Clap => clap_patch()
+    ClosedHat => closed_hihat_patch()
+    OpenHat => open_hihat_patch()
   }
 }
 
@@ -115,12 +105,13 @@ pub const MIN_SAMPLE_RATE : Int32 = 2 * SAMPLER_CUTOFF_HZ + 1
 /// its note lasts, then fades over the release, like an instrument note.
 fn sampler_voice() -> @player.SamplerVoice {
   {
-    attack: 0.001,
-    decay: 0.0,
-    sustain: 1.0,
-    release: 0.04,
-    lowpass_cutoff_hz: SAMPLER_CUTOFF_HZ.to_double(),
-    lowpass_q: 0.707,
+    envelope: @player.Envelope(
+      attack=0.001,
+      decay=0.0,
+      sustain=1.0,
+      release=0.04,
+    ),
+    lowpass: @player.Filter(cutoff_hz=SAMPLER_CUTOFF_HZ.to_double()),
     level: 0.8,
     voices: 16,
   }
@@ -135,60 +126,55 @@ let standard_note_voices : ReadOnlyArray[@player.NoteVoice] = [
   // 0: triangle (default: 24 voices for 5-note chord x 4 jux/stereo layers)
   {
     waveform: Triangle,
-    attack: 0.002,
-    decay: 0.8,
-    sustain: 0.08,
-    release: 0.02,
-    lowpass_cutoff_hz: 8000.0,
-    lowpass_q: 0.707,
+    envelope: @player.Envelope(
+      attack=0.002,
+      decay=0.8,
+      sustain=0.08,
+      release=0.02,
+    ),
+    lowpass: @player.Filter(cutoff_hz=8000.0),
     level: 0.5,
     voices: 24,
   },
   // 1: bass
   {
     waveform: Saw,
-    attack: 0.003,
-    decay: 0.3,
-    sustain: 0.6,
-    release: 0.08,
-    lowpass_cutoff_hz: 700.0,
-    lowpass_q: 1.2,
+    envelope: @player.Envelope(
+      attack=0.003,
+      decay=0.3,
+      sustain=0.6,
+      release=0.08,
+    ),
+    lowpass: @player.Filter(cutoff_hz=700.0, q=1.2),
     level: 0.45,
     voices: 12,
   },
   // 2: pad
   {
     waveform: Saw,
-    attack: 0.4,
-    decay: 1.2,
-    sustain: 0.7,
-    release: 0.9,
-    lowpass_cutoff_hz: 1800.0,
-    lowpass_q: 0.707,
+    envelope: @player.Envelope(attack=0.4, decay=1.2, sustain=0.7, release=0.9),
+    lowpass: @player.Filter(cutoff_hz=1800.0),
     level: 0.26,
     voices: 12,
   },
   // 3: pluck
   {
     waveform: Square,
-    attack: 0.001,
-    decay: 0.18,
-    sustain: 0.0,
-    release: 0.12,
-    lowpass_cutoff_hz: 3000.0,
-    lowpass_q: 0.707,
+    envelope: @player.Envelope(attack=0.001, decay=0.18, release=0.12),
+    lowpass: @player.Filter(cutoff_hz=3000.0),
     level: 0.42,
     voices: 12,
   },
   // 4: sawtooth
   {
     waveform: Saw,
-    attack: 0.005,
-    decay: 0.2,
-    sustain: 0.7,
-    release: 0.12,
-    lowpass_cutoff_hz: 6000.0,
-    lowpass_q: 0.707,
+    envelope: @player.Envelope(
+      attack=0.005,
+      decay=0.2,
+      sustain=0.7,
+      release=0.12,
+    ),
+    lowpass: @player.Filter(cutoff_hz=6000.0),
     level: 0.34,
     voices: 12,
   },

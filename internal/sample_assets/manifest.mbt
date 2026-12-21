@@ -130,8 +130,7 @@ pub fn declare_sample(
   guard @mini.sample_root(pitch) is Some(root) else {
     return Err("sample '\{name}' needs a root note such as A4")
   }
-  match @sound.SampleName::parse(name) {
-    Err(reason) => Err(reason)
-    Ok(name) => catalog.add(name~, root~)
+  Ok(catalog.add_sample(name[:], root~)) catch {
+    error => Err("\{error}")
   }
 }

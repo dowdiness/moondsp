@@ -4,20 +4,18 @@ fn test_drum(
   drum : @sound.Drum,
 ) -> @player.VoicePatch raise @player.VoicePatchError {
   let freq = match drum {
-    Bd => 60.0
-    Sd => 180.0
-    Hh => 8000.0
-    Cp => 1200.0
-    Oh => 6000.0
+    Kick => 60.0
+    Snare => 180.0
+    ClosedHat => 8000.0
+    Clap => 1200.0
+    OpenHat => 6000.0
   }
   @player.VoicePatch::build(voices=8, b => {
-    @player.shape_voice_chain(
+    @player.shape_voice(
       b,
       b.sine(b.constant(freq)),
-      attack=0.0005,
-      decay=0.06,
-      release=0.04,
-      lowpass_cutoff_hz=8000.0,
+      envelope=@player.Envelope(attack=0.0005, decay=0.06, release=0.04),
+      lowpass=@player.Filter(cutoff_hz=8000.0),
     )
   })
 }
@@ -26,12 +24,8 @@ fn test_drum(
 fn test_voice(_ : @sound.Instrument) -> @player.NoteVoice {
   {
     waveform: Sine,
-    attack: 0.01,
-    decay: 0.1,
-    sustain: 0.7,
-    release: 0.3,
-    lowpass_cutoff_hz: 8000.0,
-    lowpass_q: 0.707,
+    envelope: @player.Envelope(attack=0.01, decay=0.1, sustain=0.7, release=0.3),
+    lowpass: @player.Filter(cutoff_hz=8000.0),
     level: 1.0,
     voices: 12,
   }
@@ -39,12 +33,8 @@ fn test_voice(_ : @sound.Instrument) -> @player.NoteVoice {
 
 ///|
 let test_sampler : @player.SamplerVoice = {
-  attack: 0.0,
-  decay: 0.0,
-  sustain: 1.0,
-  release: 0.01,
-  lowpass_cutoff_hz: 8000.0,
-  lowpass_q: 0.707,
+  envelope: @player.Envelope(attack=0.0, decay=0.0, sustain=1.0, release=0.01),
+  lowpass: @player.Filter(cutoff_hz=8000.0),
   level: 1.0,
   voices: 4,
 }
@@ -310,7 +300,7 @@ fn plays_at(player : @player.Player, hz : Double) -> Bool {
 ///|
 fn host_matches_model(ops : Array[Int32]) -> Bool {
   playback_host.state = NoStore
-  let ping = @sound.Catalog::standard().resolve("ping").unwrap().number()
+  let ping = @sound.Catalog::standard().sample("ping").unwrap().number()
   let mut store : (@moondsp.SampleStore, Double)? = None
   let mut player : @player.Player? = None
   for op in ops[:ops.length().min(16)] {

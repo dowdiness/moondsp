@@ -76,7 +76,7 @@ fn tracked(
 ///|
 /// A one-layer section of `length` cycles.
 fn[C] section(id : String, length : @time.Rational, content : C) -> Section[C] {
-  Section(id=sid(id), length_cycles=length, layers=[
+  Section(id=sid(id), duration=length, layers=[
     SectionLayer(id=lid("\{id}:main"), content~),
   ]) catch {
     _ => abort("section creation failed")
@@ -265,7 +265,7 @@ test "a section lasts, plays at a positive rate, and has distinct layers" {
     try
       Section(
         id=sid("checked"),
-        length_cycles=length,
+        duration=length,
         rate~,
         layers=layers.map(id => {
           SectionLayer(id=lid(id), content=untracked(id, 60.0))
@@ -335,7 +335,7 @@ fn query(
 
 ///|
 test "entries tag each event with its occurrence, section and layer, in layer order" {
-  let layered = Section(id=sid("section:layered"), length_cycles=cycles(1), layers=[
+  let layered = Section(id=sid("section:layered"), duration=cycles(1), layers=[
     SectionLayer(id=lid("layer:lead"), content=tracked("lead", 60.0)),
     SectionLayer(id=lid("layer:pad"), content=tracked("pad", 67.0)),
   ])
@@ -382,7 +382,7 @@ test "exact entry origins survive a placed, rated section" {
   ).lower_tracked()
   let fast = Section(
     id=sid("section:exact"),
-    length_cycles=cycles(1),
+    duration=cycles(1),
     rate=TimeScale(cycles(2)),
     layers=[SectionLayer(id=lid("layer:exact"), content=exact)],
   )
@@ -429,7 +429,7 @@ test "song events read their buses on the song clock" {
   // Placed at cycle 3 and played twice as fast: local = (t - 3) × 2.
   let fast = Section(
     id=sid("section:bus"),
-    length_cycles=cycles(1),
+    duration=cycles(1),
     rate=TimeScale(cycles(2)),
     layers=[SectionLayer(id=lid("layer:bus"), content=pattern)],
   )

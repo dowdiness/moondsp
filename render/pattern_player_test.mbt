@@ -1,7 +1,7 @@
 ///|
 test "Player::compile(@score.Pattern) matches @render.music bit-for-bit across combinators" {
-  let bass = @sound.Catalog::standard().resolve_instrument("bass").unwrap()
-  let pluck = @sound.Catalog::standard().resolve_instrument("pluck").unwrap()
+  let bass = @sound.Catalog::standard().instrument("bass").unwrap()
+  let pluck = @sound.Catalog::standard().instrument("pluck").unwrap()
   let sample = @sound.Catalog::standard().samples()[0]
   let melody = @score.sequence([
       @score.note(60.0, instrument=pluck),
@@ -9,7 +9,7 @@ test "Player::compile(@score.Pattern) matches @render.music bit-for-bit across c
       @score.note(64.0, instrument=pluck),
       @score.note(67.0, instrument=pluck),
     ])
-    .rev()
+    .reverse()
     .gain(0.8)
     .gain(0.5)
     .pan(-0.35)
@@ -19,8 +19,8 @@ test "Player::compile(@score.Pattern) matches @render.music bit-for-bit across c
     .slow(2)
     .duck(0.25)
   let drums = @score.sequence([
-    @score.hit(Bd),
-    @score.hit(Hh),
+    @score.hit(Kick),
+    @score.hit(ClosedHat),
     @score.sample(sample),
     @score.sample(sample, pitch=sample.root_pitch().midi() + 5.0),
   ]).fast(2)
@@ -43,12 +43,12 @@ test "Player::compile(@song.Song) and RepeatingSong match @render.music across s
   let groove = @song.section(
     "groove",
     @score.sequence([@score.note(60.0), @score.note(67.0)]) +
-    @score.sequence([@score.hit(Bd), @score.hit(Sd)]),
+    @score.sequence([@score.hit(Kick), @score.hit(Snare)]),
     cycles=1,
   )
   let fill = @song.section(
     "fill",
-    @score.sequence([@score.hit(Sd), @score.hit(Cp)]),
+    @score.sequence([@score.hit(Snare), @score.hit(Clap)]),
     cycles=1,
   )
   let song = @song.arrange([groove, fill], bpm=144.0)

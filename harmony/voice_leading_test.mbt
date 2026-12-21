@@ -40,9 +40,9 @@ fn c_major() -> @harmony.Chord raise @harmony.InvalidChord {
 
 ///|
 test "C to F keeps C and moves 3 semitones, not 15 for root position" {
-  let c4 = c_major().root_position(4)
+  let c4 = c_major().root_position(octave=4)
   let f_major = @harmony.Chord(@harmony.PitchClass(5), Major)
-  let parallel = c4.transition_to(f_major.root_position(4))
+  let parallel = c4.transition_to(f_major.root_position(octave=4))
   @debug.assert_eq(parallel.displacement, 15)
   let led = c4.lead_to(f_major.voicings(range(48, 84))).unwrap()
   @debug.assert_eq(numbers(led.target.pitches()), [60, 65, 69])

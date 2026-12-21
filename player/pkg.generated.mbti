@@ -21,7 +21,7 @@ import {
 }
 
 // Values
-pub fn shape_voice_chain(@graph.PatchBuilder[@control.Control], @graph.Signal[@control.Control], attack~ : Double, decay~ : Double, sustain? : Double, release~ : Double, lowpass_cutoff_hz? : Double, lowpass_q? : Double, highpass_cutoff_hz? : Double, highpass_q? : Double, level? : Double) -> @graph.Signal[@control.Control]
+pub fn shape_voice(@graph.PatchBuilder[@control.Control], @graph.Signal[@control.Control], envelope~ : Envelope, lowpass? : Filter, highpass? : Filter, level? : Double) -> @graph.Signal[@control.Control]
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -29,14 +29,14 @@ pub suberror AdmissionError {
   Unfit(@scheduler.FitError)
   IncompatibleCatalog
 }
-pub fn AdmissionError::message(Self) -> String
+pub impl Show for AdmissionError
 
 pub(all) suberror CompileError {
   Input(@mini.DraftEditError)
   Source(@mini.SourceProblem)
   Refused(AdmissionError)
 }
-pub fn CompileError::message(Self) -> String
+pub impl Show for CompileError
 
 #non_exhaustive
 #derive(Eq, @debug.Debug)
@@ -45,7 +45,7 @@ pub suberror ControlLookupError {
   UnknownControl(String, String)
   NotLiveControl(String, String)
 }
-pub fn ControlLookupError::message(Self) -> String
+pub impl Show for ControlLookupError
 
 #derive(Eq, @debug.Debug)
 pub suberror PlayError {
@@ -53,7 +53,7 @@ pub suberror PlayError {
   MissingSample(@sound.Sample)
   Faulted(FaultReason)
 }
-pub fn PlayError::message(Self) -> String
+pub impl Show for PlayError
 
 #derive(@debug.Debug)
 pub suberror ReplaceError {
@@ -63,7 +63,7 @@ pub suberror ReplaceError {
   EvaluationLimit
   Faulted(FaultReason)
 }
-pub fn ReplaceError::message(Self) -> String
+pub impl Show for ReplaceError
 
 #non_exhaustive
 #derive(Eq, @debug.Debug)
@@ -75,7 +75,7 @@ pub suberror SetupError {
   ConflictingVoiceName(String)
   IncompatibleCatalog
 }
-pub fn SetupError::message(Self) -> String
+pub impl Show for SetupError
 
 #non_exhaustive
 #derive(Eq, @debug.Debug)
@@ -83,10 +83,10 @@ pub suberror SoundsError {
   InvalidDrumVoice(@sound.Drum, VoicePatchError)
   InvalidInstrumentVoice(@sound.Instrument, VoicePatchError)
   InvalidSamplerVoice(VoicePatchError)
-  InvalidInstrumentName(@sound.InstrumentNameError)
+  InvalidInstrumentName(@sound.SoundNameError)
   UnknownInstrument(@sound.Instrument)
 }
-pub fn SoundsError::message(Self) -> String
+pub impl Show for SoundsError
 
 #derive(@debug.Debug)
 pub suberror StartError {
@@ -94,7 +94,7 @@ pub suberror StartError {
   PlaybackChanged
   Sample(@scheduler.SampleError)
 }
-pub fn StartError::message(Self) -> String
+pub impl Show for StartError
 
 #non_exhaustive
 #derive(Eq, @debug.Debug)
@@ -104,7 +104,7 @@ pub suberror VoicePatchError {
   InvalidControl(@sound.ControlSpecError)
   UnboundControl(String)
 }
-pub fn VoicePatchError::message(Self) -> String
+pub impl Show for VoicePatchError
 
 // Types and methods
 pub struct BodyBuilder {
@@ -124,16 +124,36 @@ pub fn Cue::start(Self) -> Unit raise StartError
 pub fn Cue::start_skipping_leading_silence(Self, max_skip_frames~ : UInt32) -> Int64 raise StartError
 
 #derive(Eq, @debug.Debug)
+pub(all) struct Envelope {
+  attack : Double
+  decay : Double
+  sustain : Double
+  release : Double
+}
+pub fn Envelope::Envelope(attack~ : Double, decay~ : Double, sustain? : Double, release~ : Double) -> Self
+
+#derive(Eq, @debug.Debug)
 pub enum FaultReason {
   TransportExhausted
 }
-pub fn FaultReason::message(Self) -> String
+pub impl Show for FaultReason
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Filter {
+  cutoff_hz : Double
+  q : Double
+}
+pub fn Filter::Filter(cutoff_hz~ : Double, q? : Double) -> Self
+pub fn Filter::open_highpass() -> Self
+pub fn Filter::open_lowpass() -> Self
 
 pub struct InstrumentBuilder {
   // private fields
 }
 pub fn InstrumentBuilder::follow(Self, String, min? : Double, max? : Double, default? : Double) -> InstrumentControl raise @sound.ControlSpecError
+pub fn InstrumentBuilder::gate(Self) -> @graph.GateSignal[@control.Control]
 pub fn InstrumentBuilder::onset(Self, String, min? : Double, max? : Double, default? : Double) -> InstrumentControl raise @sound.ControlSpecError
+pub fn InstrumentBuilder::pitch(Self, default? : Double) -> @graph.Signal[@control.Control]
 
 pub struct InstrumentControl {
   // private fields
@@ -162,12 +182,8 @@ pub fn InstrumentControlHandle::spec(Self) -> @sound.ControlSpec
 
 pub(all) struct NoteVoice {
   waveform : @dsp.Waveform
-  attack : Double
-  decay : Double
-  sustain : Double
-  release : Double
-  lowpass_cutoff_hz : Double
-  lowpass_q : Double
+  envelope : Envelope
+  lowpass : Filter
   level : Double
   voices : Int32
 }
@@ -193,10 +209,9 @@ pub fn Player::bpm(Self) -> Double
 pub fn Player::catalog(Self) -> @sound.Catalog
 pub fn[S : Source] Player::compile(Self, S) -> Cue raise CompileError
 pub fn Player::compile_prepared_for_export(Self, @mini.PreparedScore, @transport.Tempo, @time.Rational) -> Cue raise CompileError
-pub fn Player::control(Self, StringView, StringView) -> InstrumentControlHandle raise ControlLookupError
+pub fn Player::control(Self, instrument~ : StringView, name~ : StringView) -> InstrumentControlHandle raise ControlLookupError
 pub fn Player::cycle_position(Self) -> Double
 pub fn Player::last_sanitized_count(Self) -> Int32
-pub fn Player::mode(Self) -> ScoreKind?
 pub fn Player::observe_onsets(Self, ((Int64, @scheduler.Onset) -> Unit)?) -> Unit
 pub fn Player::observe_signals(Self, ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?) -> Unit
 pub fn Player::output(Self) -> @dsp.StereoView
@@ -209,22 +224,18 @@ pub fn Player::rejected_notes(Self) -> Int32
 pub fn Player::sample_at(Self, Score, @time.Rational) -> Int64?
 pub fn Player::sample_position(Self) -> Double
 pub fn Player::sample_rate(Self) -> @transport.SampleRate
+pub fn Player::score_kind(Self) -> ScoreKind?
 pub fn Player::set_control(Self, InstrumentControlHandle, Double) -> @graph.ControlStatus
 pub fn Player::set_gain(Self, Double) -> Bool
 pub fn Player::set_tempo(Self, @transport.Tempo) -> Unit raise @scheduler.FitError
 pub fn Player::state(Self) -> PlayState
 pub fn Player::tempo(Self) -> @transport.Tempo
-pub fn Player::transport(Self, playing~ : Bool) -> PlayError?
 pub impl @cuts.Cursor for Player
 pub impl @cuts.Performance for Player
 
 pub(all) struct SamplerVoice {
-  attack : Double
-  decay : Double
-  sustain : Double
-  release : Double
-  lowpass_cutoff_hz : Double
-  lowpass_q : Double
+  envelope : Envelope
+  lowpass : Filter
   level : Double
   voices : Int32
 }
@@ -266,10 +277,10 @@ pub fn Sounds::add_instrument(Self, String, VoicePatch, description? : String) -
 pub fn Sounds::catalog(Self, base? : @sound.Catalog) -> @sound.Catalog raise SetupError
 pub fn Sounds::catalog_buffer(Self) -> @sound.CatalogBuffer
 pub fn Sounds::drum(Self, @sound.Drum) -> VoicePatch
+pub fn Sounds::find_instrument(Self, StringView) -> @sound.Instrument?
 pub fn Sounds::instrument(Self, @sound.Instrument) -> VoicePatch raise SoundsError
 pub fn Sounds::instruments(Self) -> ReadOnlyArray[@sound.Instrument]
 pub fn Sounds::replace_instrument(Self, @sound.Instrument, VoicePatch) -> Self raise SoundsError
-pub fn Sounds::resolve_instrument(Self, StringView) -> @sound.Instrument?
 pub fn Sounds::sampler(Self) -> VoicePatch
 
 pub struct VoicePatch {

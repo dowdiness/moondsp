@@ -2,14 +2,10 @@
 pub const SAMPLE_ENTRIES : Int32 = 64
 
 ///|
-#derive(Eq, Debug)
-pub struct SampleName(String)
-
-///|
-/// Why registering a host instrument name was rejected.
+/// Why registering a sample or host instrument name was rejected.
 #non_exhaustive
 #derive(Eq, Debug)
-pub suberror InstrumentNameError {
+pub suberror SoundNameError {
   InvalidIdentifier(String)
   ReservedName(String)
   DuplicateName(String)
@@ -17,14 +13,18 @@ pub suberror InstrumentNameError {
 }
 
 ///|
-pub fn InstrumentNameError::message(self : InstrumentNameError) -> String {
+pub impl Show for SoundNameError with fn output(self, logger) {
   match self {
     InvalidIdentifier(name) =>
-      "invalid instrument name '\{name}': expected a Mini identifier of at most 64 characters"
-    ReservedName(name) => "reserved instrument name '\{name}'"
-    DuplicateName(name) => "duplicate instrument name '\{name}'"
+      logger.write_string(
+        "invalid sound name '\{name}': expected a Mini identifier of at most 64 characters",
+      )
+    ReservedName(name) => logger.write_string("reserved sound name '\{name}'")
+    DuplicateName(name) => logger.write_string("duplicate sound name '\{name}'")
     BankFull(limit) =>
-      "cannot register more than \{limit} instruments in one catalog"
+      logger.write_string(
+        "cannot register more than \{limit} entries in one catalog",
+      )
   }
 }
 
@@ -96,21 +96,6 @@ fn check_name(codes : Array[Int32]) -> NameStatus {
 ///|
 fn name_codes(name : String) -> Array[Int32] {
   Array::makei(name.length(), i => name[i].to_int())
-}
-
-///|
-pub fn SampleName::parse(name : String) -> Result[SampleName, String] {
-  guard is_valid_identifier(name[:]) else {
-    return Err(
-      "invalid sample name '\{name}': expected a Mini identifier of at most 64 characters",
-    )
-  }
-  for reserved in reserved_names {
-    if reserved == name {
-      return Err("duplicate or reserved sample name '\{name}'")
-    }
-  }
-  Ok(SampleName(name))
 }
 
 ///|
@@ -200,7 +185,7 @@ let standard_catalog : Catalog = {
     source : SampleSource,
   ) -> Unit {
     entries.push({
-      codes: name_codes(SampleName::parse(name).unwrap().0),
+      codes: name_codes(name),
       root: @pitch.RootPitch::assume_valid(midi),
       slot: entries.length(),
       description: Some(description),
@@ -232,14 +217,14 @@ pub fn Catalog::samples(self : Catalog) -> ArrayView[Sample] {
 }
 
 ///|
-pub fn Catalog::at(self : Catalog, slot : Int32) -> Sample? {
+pub fn Catalog::sample_at(self : Catalog, slot : Int32) -> Sample? {
   self.entries.get(slot)
 }
 
 ///|
-pub fn Catalog::resolve(self : Catalog, name : String) -> Sample? {
+pub fn Catalog::sample(self : Catalog, name : StringView) -> Sample? {
   for sample in self.entries {
-    if matches(sample.codes, name) {
+    if matches_view(sample.codes, name) {
       return Some(sample)
     }
   }
@@ -257,10 +242,7 @@ pub fn Catalog::instrument_at(self : Catalog, slot : Int32) -> Instrument? {
 }
 
 ///|
-pub fn Catalog::resolve_instrument(
-  self : Catalog,
-  name : StringView,
-) -> Instrument? {
+pub fn Catalog::instrument(self : Catalog, name : StringView) -> Instrument? {
   for i in 0..<self.instruments.length() {
     let instrument = self.instruments[i]
     if instrument.name[:] == name {
@@ -305,21 +287,43 @@ fn Catalog::check_append(self : Catalog, codes : Array[Int32]) -> AppendStatus {
 }
 
 ///|
-pub fn Catalog::add(
+/// Register a recorded sample in this catalog's single sound namespace.
+pub fn Catalog::add_sample(
   self : Catalog,
-  name~ : SampleName,
+  name : StringView,
   root~ : @pitch.RootPitch,
-) -> Result[Catalog, String] {
-  let codes = name_codes(name.0)
-  match self.check_append(codes) {
-    Duplicate => return Err("duplicate or reserved sample name '\{name.0}'")
-    Full =>
-      return Err("sample '\{name.0}' exceeds the \{SAMPLE_ENTRIES}-entry bank")
-    Available => ()
+) -> Catalog raise SoundNameError {
+  guard is_valid_identifier(name) else {
+    raise InvalidIdentifier(name.to_owned())
+  }
+  for reserved in reserved_names {
+    if reserved[:] == name {
+      raise ReservedName(name.to_owned())
+    }
+  }
+  for sample in standard_catalog.entries {
+    if matches_view(sample.codes, name) {
+      raise ReservedName(name.to_owned())
+    }
+  }
+  for sample in self.entries {
+    if matches_view(sample.codes, name) {
+      raise DuplicateName(name.to_owned())
+    }
+  }
+  for i in standard_instruments.length()..<self.instruments.length() {
+    if self.instruments[i].name[:] == name {
+      raise DuplicateName(name.to_owned())
+    }
+  }
+  guard self.entries.length() < SAMPLE_ENTRIES else {
+    raise BankFull(SAMPLE_ENTRIES)
   }
   let entries = self.entries.to_owned()
-  entries.push(Sample::recording(entries.length(), codes, root))
-  Ok({ entries: entries[:], instruments: self.instruments, })
+  entries.push(
+    Sample::recording(entries.length(), name_codes(name.to_owned()), root),
+  )
+  { entries: entries[:], instruments: self.instruments, }
 }
 
 ///|
@@ -346,7 +350,7 @@ pub fn append_instrument(
   name : StringView,
   description? : String,
   controls~ : ReadOnlyArray[ControlSpec] = [],
-) -> Instrument raise InstrumentNameError {
+) -> Instrument raise SoundNameError {
   guard is_valid_identifier(name) else {
     raise InvalidIdentifier(name.to_owned())
   }
@@ -371,7 +375,7 @@ pub fn Catalog::add_instrument(
   name : StringView,
   description? : String,
   controls~ : ReadOnlyArray[ControlSpec] = [],
-) -> Catalog raise InstrumentNameError {
+) -> Catalog raise SoundNameError {
   let created = append_instrument(
     self.instruments,
     name,
@@ -401,7 +405,7 @@ pub fn Catalog::add_instrument(
 pub fn Catalog::with_instruments(
   self : Catalog,
   instruments : ReadOnlyArray[Instrument],
-) -> Catalog raise InstrumentNameError {
+) -> Catalog raise SoundNameError {
   guard instruments.length() >= standard_instruments.length() else {
     raise InvalidIdentifier("missing standard instruments")
   }

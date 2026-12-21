@@ -36,7 +36,7 @@ test "a change of layout explains why replacement needs a restart" {
   )
   try longer.replace() catch {
     RestartRequired as error =>
-      assert_eq(error.message(), "song layout changed; restart required")
+      assert_eq("\{error}", "song layout changed; restart required")
     error => raise error
   } noraise {
     _ => fail("layout change accepted during playback")

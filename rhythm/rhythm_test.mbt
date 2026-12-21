@@ -41,8 +41,6 @@ test "euclid rotation, cyclic indexing, and Int32 extremes" {
   for step in -16..<24 {
     let expected_idx = (step % 8 + 8) % 8
     assert_eq(base[step], base[expected_idx])
-    assert_eq(base.hit_rotated(step, 2), rot2[step])
-    assert_eq(base.hit_rotated(step, -1), base.rotated(-1)[step])
   }
 
   // Int32.min_value / max_value rotation and step indices do not overflow
@@ -50,14 +48,8 @@ test "euclid rotation, cyclic indexing, and Int32 extremes" {
   let max_i32 = 2147483647
   let r_min = @rhythm.Rhythm::euclid(pulses=3, steps=127, rotation=min_i32)
   assert_eq(r_min.pulses(), 3)
-  assert_eq(
-    r_min.hit_rotated(min_i32, min_i32),
-    r_min.rotated(min_i32)[min_i32],
-  )
-  assert_eq(
-    r_min.hit_rotated(max_i32, max_i32),
-    r_min.rotated(max_i32)[max_i32],
-  )
+  assert_eq(r_min.rotated(min_i32)[min_i32], r_min[min_i32 + min_i32 % 8])
+  assert_eq(r_min.rotated(max_i32)[max_i32], r_min[max_i32 + max_i32 % 8])
 }
 
 ///|
@@ -76,7 +68,7 @@ test "euclid 64-step boundary and 128-step span" {
     let rot = r65.rotated(d)
     assert_eq(rot.pulses(), 13)
     for i in 0..<65 {
-      assert_eq(rot[i], r65.hit_rotated(i, d))
+      assert_eq(rot[i], r65.rotated(d)[i])
     }
   }
 

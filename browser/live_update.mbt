@@ -3,8 +3,14 @@ fn player_command(playing~ : Bool) -> Bool {
   guard playback_host.state.player() is Some(owner) else {
     return fail_playback("Player is not initialized")
   }
-  if owner.transport(playing~) is Some(error) {
-    return fail_playback(error.message())
+  try {
+    if playing {
+      owner.play()
+    } else {
+      owner.pause()
+    }
+  } catch {
+    error => return fail_playback("\{error}")
   }
   clear_playback_error()
   true
@@ -55,7 +61,7 @@ pub fn player_state() -> Int32 {
 
 ///|
 fn player_mode_kind() -> @player.ScoreKind? {
-  playback_host.state.player().bind(@player.Player::mode)
+  playback_host.state.player().bind(@player.Player::score_kind)
 }
 
 ///|

@@ -7,10 +7,10 @@ const SILENT_PATTERN : String = "s(\"bd\").degradeBy(1)"
 ///|
 test "mode and cycle status follow transport without sample-rate approximation" {
   let player = test_player()
-  assert_true(player.mode() is None)
+  assert_true(player.score_kind() is None)
   assert_eq(player.cycle_position(), 0.0)
   assert_true(submit(player, "bpm(120); note(\"60\").slow(8)") is None)
-  assert_true(player.mode() is Some(Pattern))
+  assert_true(player.score_kind() is Some(Pattern))
   assert_eq(player.cycle_position(), 0.0)
   assert_true(play(player) is None)
   render_blocks(player, 4)
@@ -36,11 +36,11 @@ test "finite Ended status reports the accepted song endpoint" {
   assert_true(submit(player, first) is None)
   render_blocks(player, 4)
   assert_eq(player.state(), Ended)
-  assert_true(player.mode() is Some(Song))
+  assert_true(player.score_kind() is Some(Song))
   assert_eq(player.cycle_position(), 0.005)
   assert_true(submit(player, "silence()", restart=false) is None)
   assert_eq(player.state(), Ended)
-  assert_true(player.mode() is Some(Pattern))
+  assert_true(player.score_kind() is Some(Pattern))
   assert_eq(player.cycle_position(), 0.005)
   let second = "song(section(\"a\",1/100,note(\"72\")),part(\"a1\",\"a\"))"
   assert_true(submit(player, second, restart=false) is None)
@@ -56,7 +56,7 @@ test "update rejection preserves mode and cycle status" {
   render_blocks(player, 4)
   let before = player.cycle_position()
   assert_rejected(submit(player, "note(", restart=false))
-  assert_true(player.mode() is Some(Pattern))
+  assert_true(player.score_kind() is Some(Pattern))
   assert_true((player.cycle_position() - before).abs() < 0.000000000001)
 }
 

@@ -42,7 +42,7 @@ test "melody over a beat" {
     @score.note(64.0),
     @score.note(67.0, instrument=@sound.Instrument::pluck()),
   ])
-  let beat = @score.sequence([@score.hit(Bd), @score.hit(Sd)])
+  let beat = @score.sequence([@score.hit(Kick), @score.hit(Snare)])
   assert_eq(melody.events().length(), 3)
   let audio = @render.audio(melody + beat, bpm=100)
   assert_eq(audio.frames(), 115200)
@@ -64,7 +64,7 @@ catalog to use with a custom renderer. An unknown standard name raises
 test "record a piano phrase with room reverb" {
   let piano = @score.sample("piano_c4", pitch=60)
   let lead = piano.gain(0.5).fast(2).room(0.3)
-  let take = @render.audio(lead + @score.hit(Bd))
+  let take = @render.audio(lead + @score.hit(Kick))
   assert_true(take.samples().any(sample => sample != 0.0))
 }
 ```
@@ -86,7 +86,7 @@ them. For this example add `"dowdiness/moondsp/mini"` and
 test "arrange a phrase and its answer" {
   let phrase = @mini.parse("note(\"C4 E4 G4\").gain(saw)")
   let verse = @song.section("verse", phrase, cycles=2)
-  let answer = @song.section("answer", phrase.rev() + @score.hit(Bd))
+  let answer = @song.section("answer", phrase.reverse() + @score.hit(Kick))
   let song = @song.arrange([verse, answer], bpm=90)
   let audio = @render.audio(song, sample_rate=44100)
   assert_eq(audio.frames(), 8 * 44100)
@@ -201,7 +201,7 @@ stereo frames including the ending. An invalid duration in frames, seconds
 or cycles reports `InvalidLength(length)` for the phrase or
 `InvalidEnding(ending)` for the extra time. `TooLong` means the default
 duration or the sum of two valid lengths exceeds the limit.
-Catch `RenderError` and call `error.message()` for a
+Catch `RenderError` and format it with `"\{error}"` or `Show::to_string(error)` for a
 diagnostic. A `Sample(LoadFailed(sample, cause))` retains the original
 error from the decoder or the sample store. `wav()` can also raise a codec error.
 

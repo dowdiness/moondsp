@@ -40,7 +40,7 @@ pub fn[C] SectionLayer::content(self : SectionLayer[C]) -> C {
 /// together, in order.
 pub struct Section[C] {
   priv id : @identity.SectionId
-  priv length_cycles : @time.Rational
+  priv duration : @time.Rational
   priv rate : @pattern.TimeScale
   priv layers : Array[SectionLayer[C]]
 }
@@ -54,22 +54,22 @@ pub fn[C] section(
   cycles~ : Int32 = 1,
 ) -> Section[C] raise SectionBuildError {
   let id = @identity.SectionId::from_name(name) catch { _ => raise EmptyName }
-  Section(id~, length_cycles=@time.Rational::from_int(cycles), layers=[
+  Section(id~, duration=@time.Rational::from_int(cycles), layers=[
     SectionLayer(id=@identity.SectionLayerId::main(), content=music),
   ])
 }
 
 ///|
-/// A section of `layers` lasting `length_cycles`, or `SectionBuildError` when
+/// A section of `layers` lasting `duration` cycles, or `SectionBuildError` when
 /// it does not last, it has no layer, or two layers
 /// share an id.
 pub fn[C] Section::Section(
   id~ : @identity.SectionId,
-  length_cycles~ : @time.Rational,
+  duration~ : @time.Rational,
   rate~ : @pattern.TimeScale = @pattern.TimeScale::unit(),
   layers~ : Array[SectionLayer[C]],
 ) -> Section[C] raise SectionBuildError {
-  guard length_cycles.num > 0L else { raise NonPositiveLength }
+  guard duration.num > 0L else { raise NonPositiveLength }
   guard !layers.is_empty() else { raise EmptyLayers }
   let ids : Map[String, Bool] = Map([])
   for layer in layers {
@@ -79,7 +79,7 @@ pub fn[C] Section::Section(
     }
     ids[id] = true
   }
-  { id, length_cycles, rate, layers: layers.copy(), }
+  { id, duration, rate, layers: layers.copy(), }
 }
 
 ///|
@@ -92,7 +92,7 @@ fn[C, D] Section::map(
   for layer in self.layers {
     layers.push({ id: layer.id, content: f(layer.content), })
   }
-  { id: self.id, length_cycles: self.length_cycles, rate: self.rate, layers, }
+  { id: self.id, duration: self.duration, rate: self.rate, layers, }
 }
 
 ///|
@@ -102,7 +102,7 @@ pub fn[C] Section::id(self : Section[C]) -> @identity.SectionId {
 
 ///|
 pub fn[C] Section::duration(self : Section[C]) -> @time.Rational {
-  self.length_cycles
+  self.duration
 }
 
 ///|

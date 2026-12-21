@@ -17,14 +17,11 @@ fn struck_stone_patch(
     let overtone = p
       .sine(freq * p.constant(2.76))
       .shaped_by(upper_env, level=0.35)
-    @player.shape_voice_chain(
+    @player.shape_voice(
       p,
       fundamental + overtone,
-      attack=0.002,
-      decay=0.45,
-      sustain=0.0,
-      release=0.25,
-      lowpass_cutoff_hz=6000.0,
+      envelope=@player.Envelope(attack=0.002, decay=0.45, release=0.25),
+      lowpass=@player.Filter(cutoff_hz=6000.0),
       level=0.75,
     )
   })
@@ -116,7 +113,7 @@ test "#648 check 2: host voice coexists with built-in pluck, pad, and samples vi
   assert_true(audio_peak(rendered) > 0.01)
 
   // Typed score path: retrieve the host instrument handle directly from Sounds
-  let stone = sounds.resolve_instrument("stone").unwrap()
+  let stone = sounds.find_instrument("stone").unwrap()
   let direct = @render.audio(
     @score.note(69.0, instrument=stone),
     length=Cycles(1),
@@ -248,7 +245,7 @@ test "#648 regression: foreign-bank instrument at the same slot is rejected, nev
     "glass",
     @sounds.standard().instrument(@sound.Instrument::pad()),
   )
-  let stone = bank_a.resolve_instrument("stone").unwrap()
+  let stone = bank_a.find_instrument("stone").unwrap()
 
   // Sounds::instrument rejects foreign instrument at the same slot
   let mut rejected_lookup = false
@@ -299,7 +296,7 @@ test "#648 check 2: add_instrument never silently overwrites; collisions and mis
   fn expect_name_err(
     sounds : @player.Sounds,
     name : String,
-    check : (@sound.InstrumentNameError) -> Bool,
+    check : (@sound.SoundNameError) -> Bool,
   ) -> Unit raise {
     let mut matched = false
     try {
@@ -321,10 +318,10 @@ test "#648 check 2: add_instrument never silently overwrites; collisions and mis
   expect_name_err(sounds, "stone", e => e is DuplicateName("stone"))
 
   // Local sample collision when deriving catalog raises ConflictingVoiceName
-  let sample_name = @sound.SampleName::parse("stone").unwrap()
-  let local_catalog = @sound.Catalog::standard()
-    .add(name=sample_name, root=@mini.sample_root("C4").unwrap())
-    .unwrap()
+  let local_catalog = @sound.Catalog::standard().add_sample(
+    "stone",
+    root=@mini.sample_root("C4").unwrap(),
+  )
   let mut conflicted = false
   try {
     let _ = sounds.catalog(base=local_catalog)
@@ -356,5 +353,5 @@ test "#648 check 2: add_instrument never silently overwrites; collisions and mis
   let stone_codes = Array::makei(5, i => "stone"[i].to_int())
   assert_true(buffer.stage(0, stone_codes, 60.0) is DuplicateName)
   let player = @player.Player(ctx, sounds, catalog=buffer)
-  assert_true(player.catalog().resolve_instrument("stone") is Some(_))
+  assert_true(player.catalog().instrument("stone") is Some(_))
 }

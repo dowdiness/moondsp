@@ -197,7 +197,7 @@ fn Onset::Onset() -> Onset {
     atom: 0L,
     frame: 0L,
     position: 0.0,
-    drum: Bd,
+    drum: Kick,
     instrument: @sound.Instrument::default(),
     sample: None,
     pitch: @double.not_a_number,

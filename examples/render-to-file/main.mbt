@@ -19,7 +19,7 @@ async fn main {
   }
   let audio = @render.audio(source, length?) catch {
     error => {
-      println(error.message())
+      println("\{error}")
       return
     }
   }

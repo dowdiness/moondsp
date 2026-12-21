@@ -14,7 +14,7 @@ fn rate_of(raw : Int32) -> Double {
 
 ///|
 fn sample(name : String) -> @sound.Sample {
-  @sound.Catalog::standard().resolve(name).unwrap()
+  @sound.Catalog::standard().sample(name[:]).unwrap()
 }
 
 ///|

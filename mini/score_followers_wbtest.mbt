@@ -7,7 +7,7 @@ test "whole-score follower maxima respect patch keys, route forks and selector r
   let bass = instrument_base + @sound.Instrument::bass().number()
   let pad = instrument_base + @sound.Instrument::pad().number()
   let plain = instrument_base + @sound.Instrument::default().number()
-  let kick = 1 + score_drums.search(Bd).unwrap()
+  let kick = 1 + score_drums.search(Kick).unwrap()
   keys[bass] = [Pan, Pan]
   keys[pad] = []
   let text =

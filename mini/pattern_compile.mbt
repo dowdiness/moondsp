@@ -21,8 +21,8 @@ fn mini_shape_to_signal_shape(shape : MiniShape) -> @score.SignalShape {
     Sine => Sine
     Cosine => Cosine
     Saw => Saw
-    Isaw => Isaw
-    Tri => Tri
+    Isaw => InverseSaw
+    Tri => Triangle
     Square => Square
   }
 }
@@ -34,8 +34,8 @@ fn signal_shape_to_mini_shape(shape : @score.SignalShape) -> MiniShape {
     Sine => Sine
     Cosine => Cosine
     Saw => Saw
-    Isaw => Isaw
-    Tri => Tri
+    InverseSaw => Isaw
+    Triangle => Tri
     Square => Square
   }
 }
@@ -191,7 +191,7 @@ fn validate_compiled_expr(
     | SliceIndex(_, _)
     | Signal(_, _, _, _, _) => ()
     Sample(sample) | VoiceSample(sample) => {
-      guard catalog.at(sample.number()) == Some(sample) else {
+      guard catalog.sample_at(sample.number()) == Some(sample) else {
         raise Mistake(0, "unknown sample '\{sample.name()}'")
       }
     }
@@ -247,7 +247,7 @@ fn validate_and_collect_samples(
   match node.expr {
     Silence | Sound(Hit(_)) => ()
     Sound(Play(sample, pitch~)) => {
-      guard catalog.at(sample.number()) == Some(sample) else {
+      guard catalog.sample_at(sample.number()) == Some(sample) else {
         raise Mistake(0, "unknown sample '\{sample.name()}'")
       }
       guard !pitch.is_nan() && !pitch.is_inf() else {

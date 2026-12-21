@@ -40,7 +40,7 @@ pub struct RepeatingSong[C](Song[C])
 pub struct Section[C] {
   // private fields
 }
-pub fn[C] Section::Section(id~ : @identity.SectionId, length_cycles~ : @time.Rational, rate? : @pattern.TimeScale, layers~ : Array[SectionLayer[C]]) -> Self[C] raise SectionBuildError
+pub fn[C] Section::Section(id~ : @identity.SectionId, duration~ : @time.Rational, rate? : @pattern.TimeScale, layers~ : Array[SectionLayer[C]]) -> Self[C] raise SectionBuildError
 pub fn[C] Section::duration(Self[C]) -> @time.Rational
 pub fn[C] Section::id(Self[C]) -> @identity.SectionId
 pub fn[C] Section::layers(Self[C]) -> ArrayView[SectionLayer[C]]

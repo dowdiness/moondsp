@@ -169,7 +169,7 @@ pub fn player_process() -> Bool {
   }
   match player.process() {
     None => true
-    Some(error) => fail_playback(error.message())
+    Some(error) => fail_playback("\{error}")
   }
 }
 

@@ -11,16 +11,16 @@ fn struck_plate_patch(
     voices~,
     voice=(b, inst) => {
       let hardness = inst.onset("hardness", default=0.5)
-      let freq = b.param(Note, default=220.0, unit=MidiToHz)
+      let freq = inst.pitch(default=220.0)
       let strike_env = b.adsr(
-        gate=b.gate(Gate),
+        gate=inst.gate(),
         attack=0.001,
         decay=0.18,
         sustain=0.0,
         release=0.12,
       )
       let overtone_env = b.adsr(
-        gate=b.gate(Gate),
+        gate=inst.gate(),
         attack=0.001,
         decay=0.06,
         sustain=0.0,
@@ -133,8 +133,8 @@ test "#650 check 2: shared post-voice body live damping + Mini driving same decl
 
   let p_open = @render.player(sounds~)
   let p_damped = @render.player(sounds~)
-  let damping_open = p_open.control("plate", "damping")
-  let damping_live = p_damped.control("plate", "damping")
+  let damping_open = p_open.control(instrument="plate", name="damping")
+  let damping_live = p_damped.control(instrument="plate", name="damping")
 
   let score = "bpm(120);note(\"C4\").s(\"plate\").param(\"hardness\", 0.9)"
   p_open.compile(@mini.PlaybackInput::text(score, catalog~)).start()
@@ -144,14 +144,14 @@ test "#650 check 2: shared post-voice body live damping + Mini driving same decl
   assert_eq(p_damped.set_control(damping_live, 0.95), Applied)
 
   // First 1024 frames are identical before live tweak.
-  let head_a = @render.replay(p_open, 1024, [])
-  let head_b = @render.replay(p_damped, 1024, [])
+  let head_a = @render.replay(p_open, frames=1024, events=[])
+  let head_b = @render.replay(p_damped, frames=1024, events=[])
   assert_eq(audio_max_diff(head_a, head_b), 0.0)
 
   // Now damp mid-tail on p_damped only.
   assert_eq(p_damped.set_control(damping_live, 0.05), Applied)
-  let tail_open = @render.replay(p_open, 4096, [])
-  let tail_damped = @render.replay(p_damped, 4096, [])
+  let tail_open = @render.replay(p_open, frames=4096, events=[])
+  let tail_damped = @render.replay(p_damped, frames=4096, events=[])
   assert_true(audio_max_diff(tail_open, tail_damped) > 0.01)
 
   // Mini `.param("damping", ...)` drives the exact same SharedLive control.
@@ -191,8 +191,8 @@ test "#650 check 3: pickup stepped vs smoothed on shared body from same declarat
 
   let p_step = @render.player(sounds=stepped_sounds)
   let p_smooth = @render.player(sounds=smooth_sounds)
-  let h_step = p_step.control("plate", "pickup")
-  let h_smooth = p_smooth.control("plate", "pickup")
+  let h_step = p_step.control(instrument="plate", name="pickup")
+  let h_smooth = p_smooth.control(instrument="plate", name="pickup")
   assert_eq(p_step.set_control(h_step, 0.0), Applied)
   assert_eq(p_smooth.set_control(h_smooth, 0.0), Applied)
 
@@ -204,10 +204,10 @@ test "#650 check 3: pickup stepped vs smoothed on shared body from same declarat
   .compile(@mini.PlaybackInput::text(score, catalog=smooth_sounds.catalog()))
   .start()
 
-  let audio_step = @render.replay(p_step, 1024, [
+  let audio_step = @render.replay(p_step, frames=1024, events=[
     { frame: 256, handle: h_step, value: 1.0, },
   ])
-  let audio_smooth = @render.replay(p_smooth, 1024, [
+  let audio_smooth = @render.replay(p_smooth, frames=1024, events=[
     { frame: 256, handle: h_smooth, value: 1.0, },
   ])
   assert_true(audio_max_diff(audio_step, audio_smooth) > 0.01)
@@ -230,11 +230,11 @@ test "#650 check 4: same-name controls on two instruments without collision" {
     #|)
   p.compile(@mini.PlaybackInput::text(score, catalog~)).start()
 
-  let plate_damping = p.control("plate", "damping")
-  let bell_damping = p.control("bell", "damping")
+  let plate_damping = p.control(instrument="plate", name="damping")
+  let bell_damping = p.control(instrument="bell", name="damping")
   assert_eq(p.set_control(plate_damping, 0.9), Applied)
   assert_eq(p.set_control(bell_damping, 0.1), Applied)
-  let out = @render.replay(p, 2048, [])
+  let out = @render.replay(p, frames=2048, events=[])
   assert_true(audio_peak(out) > 0.05)
 }
 
@@ -252,7 +252,7 @@ test "#650 check 5: compile diagnostics, lookup errors, foreign handles, atomic 
     ignore(unknown_input.lower())
     ""
   } catch {
-    err => err.message()
+    err => "\{err}"
   }
   assert_true(unknown_msg.contains("plate"))
   assert_true(unknown_msg.contains("mystery"))
@@ -266,7 +266,7 @@ test "#650 check 5: compile diagnostics, lookup errors, foreign handles, atomic 
     ignore(oor_literal.lower())
     ""
   } catch {
-    err => err.message()
+    err => "\{err}"
   }
   assert_true(oor_lit_msg.contains("hardness"))
   assert_true(oor_lit_msg.contains("plate"))
@@ -287,7 +287,7 @@ test "#650 check 5: compile diagnostics, lookup errors, foreign handles, atomic 
   let p1 = @render.player(sounds~)
   let p2 = @render.player(sounds~)
   let not_live = try {
-    ignore(p1.control("plate", "hardness"))
+    ignore(p1.control(instrument="plate", name="hardness"))
     false
   } catch {
     @player.NotLiveControl(_, name) => name == "hardness"
@@ -296,7 +296,7 @@ test "#650 check 5: compile diagnostics, lookup errors, foreign handles, atomic 
   assert_true(not_live)
 
   let unknown_ctrl = try {
-    ignore(p1.control("plate", "nope"))
+    ignore(p1.control(instrument="plate", name="nope"))
     false
   } catch {
     @player.UnknownControl(_, name) => name == "nope"
@@ -305,7 +305,7 @@ test "#650 check 5: compile diagnostics, lookup errors, foreign handles, atomic 
   assert_true(unknown_ctrl)
 
   let unknown_inst = try {
-    ignore(p1.control("missing_inst", "damping"))
+    ignore(p1.control(instrument="missing_inst", name="damping"))
     false
   } catch {
     @player.UnknownInstrument(name) => name == "missing_inst"
@@ -314,9 +314,9 @@ test "#650 check 5: compile diagnostics, lookup errors, foreign handles, atomic 
   assert_true(unknown_inst)
 
   // 4. Foreign player handle rejected without mutating state.
-  let h1_damp = p1.control("plate", "damping")
-  let h1_pick = p1.control("plate", "pickup")
-  let h2_damp = p2.control("plate", "damping")
+  let h1_damp = p1.control(instrument="plate", name="damping")
+  let h1_pick = p1.control(instrument="plate", name="pickup")
+  let h2_damp = p2.control(instrument="plate", name="damping")
   assert_eq(p1.set_control(h2_damp, 0.5), UnknownHandle)
   assert_eq(p1.set_control(h1_damp, 2.0), InvalidParamValue)
 
@@ -331,8 +331,8 @@ test "#650 check 5: compile diagnostics, lookup errors, foreign handles, atomic 
   batch[h1_pick] = 9.9 // out of range -> entire batch must be rejected!
   assert_eq(p1.apply_controls(batch), InvalidParamValue)
 
-  let a = @render.replay(p1, 1024, [])
-  let b = @render.replay(p_ref, 1024, [])
+  let a = @render.replay(p1, frames=1024, events=[])
+  let b = @render.replay(p_ref, frames=1024, events=[])
   assert_eq(audio_max_diff(a, b), 0.0)
 
   // 6. Batch subscript assignment upserts duplicate handles in place without consuming capacity.
@@ -359,14 +359,14 @@ test "#650 check 6: ORBIT 3 exact-frame replay (0, 49, 50, 127, 128) is block-si
       block_size~,
     )
     let p = @player.Player(ctx, sounds)
-    let damping = p.control("plate", "damping")
-    let pickup = p.control("plate", "pickup")
+    let damping = p.control(instrument="plate", name="damping")
+    let pickup = p.control(instrument="plate", name="pickup")
     let events : Array[@render.ControlEvent] = schedule.map(ev => {
       let handle = if ev.1 == "damping" { damping } else { pickup }
       { frame: ev.0, handle, value: ev.2, }
     })
     p.compile(@mini.PlaybackInput::text(score, catalog~)).start()
-    @render.replay(p, 512, events[:])
+    @render.replay(p, frames=512, events=events[:])
   }
 
   let exact_schedule : Array[(Int32, String, Double)] = [
@@ -425,7 +425,7 @@ test "#650 check 7: stack().param() distributes across different local param ind
     #|  note("G4").s("bell")
     #|).param("hardness", "0.2 0.9")
   p.compile(@mini.PlaybackInput::text(score, catalog~)).start()
-  let out = @render.replay(p, 2048, [])
+  let out = @render.replay(p, frames=2048, events=[])
   assert_true(audio_peak(out) > 0.05)
 
   // More than 4 onset controls on one instrument works with no artificial 4-slot cap.
@@ -536,7 +536,10 @@ test "#650 check 8: follow_control continuous signal, replace_instrument, Unboun
     struck_plate_patch(),
   )
   let replaced_player = @render.player(sounds=replaced_sounds)
-  let tri_damping = replaced_player.control("triangle", "damping")
+  let tri_damping = replaced_player.control(
+    instrument="triangle",
+    name="damping",
+  )
   assert_eq(replaced_player.set_control(tri_damping, 0.8), Applied)
   replaced_player
   .compile(
@@ -546,7 +549,7 @@ test "#650 check 8: follow_control continuous signal, replace_instrument, Unboun
     ),
   )
   .start()
-  let replaced_audio = @render.replay(replaced_player, 2048, [
+  let replaced_audio = @render.replay(replaced_player, frames=2048, events=[
     { frame: 512, handle: tri_damping, value: 0.1, },
   ])
   assert_true(audio_peak(replaced_audio) > 0.05)
@@ -607,7 +610,7 @@ test "#650 check 8: follow_control continuous signal, replace_instrument, Unboun
   // 4. capture_with_controls rejects events at or beyond the capture window.
   let oor_event_failed = try {
     ignore(
-      @render.replay(replaced_player, 256, [
+      @render.replay(replaced_player, frames=256, events=[
         { frame: 256, handle: tri_damping, value: 0.5, },
       ]),
     )
