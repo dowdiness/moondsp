@@ -78,7 +78,7 @@ fn gen_report() -> @cqc.Generator[Report] {
         limit=256.0,
       )
       let arr_detail = @mini.BudgetExceeded(
-        budget=BlockReadBudget,
+        budget=BlockReads,
         usage=Measured(8212.0),
         limit=8192.0,
         window=@mini.CycleWindow::cycles(0, 16),

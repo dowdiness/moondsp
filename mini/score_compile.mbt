@@ -537,7 +537,7 @@ fn cost_for_budget(cost : ScoreCost, budget : PlaybackBudget) -> Int32 {
     EventsPerBlock => cost.events
     QueryCalls => cost.calls
     EmittedRows => cost.emitted
-    BlockReadBudget => cost.reads
+    BlockReads => cost.reads
     QueryPasses => cost.passes
     QueryDepth => cost.depth
     TimePrecision => 0
@@ -607,7 +607,7 @@ fn ScoreAudit::attribute_budget(
       }
     }
   }
-  if budget is BlockReadBudget && pool_voices is Some(voices) {
+  if budget is BlockReads && pool_voices is Some(voices) {
     for pool_index, maximum in maxima {
       if maximum > 0 {
         let follower_reads = (voices[pool_index].to_int64() * maximum.to_int64()).to_double()
@@ -665,7 +665,7 @@ fn ScoreAudit::seal(
     ),
     (QueryCalls, peak_cost.calls.to_double(), work_limit),
     (EmittedRows, peak_cost.emitted.to_double(), SCORE_ROWS.to_double()),
-    (BlockReadBudget, total_reads.to_double(), @build.READ_LIMIT.to_double()),
+    (BlockReads, total_reads.to_double(), @build.READ_LIMIT.to_double()),
     (QueryPasses, peak_cost.passes.to_double(), work_limit),
   ]
   let worst = for entry in limits; worst = None {
@@ -679,7 +679,7 @@ fn ScoreAudit::seal(
       EventsPerBlock => peak.events
       QueryCalls => peak.calls
       EmittedRows => peak.emitted
-      BlockReadBudget => peak.reads
+      BlockReads => peak.reads
       _ => peak.passes
     }
     let cycle_window = if image_view.is_arrangement() &&

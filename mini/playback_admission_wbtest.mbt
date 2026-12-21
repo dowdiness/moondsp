@@ -726,7 +726,7 @@ test "independent occurrence grids need no global denominator" {
 }
 
 ///|
-test "ScoreAudit::seal catches single-score BlockReadBudget with onset plus follower reads" {
+test "ScoreAudit::seal catches single-score BlockReads with onset plus follower reads" {
   let source =
     #|let pad_layer = note("C4 E4 G4").s("pad").lpf(sine.range(400, 2400).slow(4));
     #|let bass_layer = note("C2 G2").s("bass").gain(sine.range(0.4, 0.9));
@@ -753,9 +753,9 @@ test "ScoreAudit::seal catches single-score BlockReadBudget with onset plus foll
     e => Err(e)
   }
   guard outcome is Err(OverLimit(PlaybackBudget(detail)) as problem) else {
-    fail("expected BudgetExceeded(BlockReadBudget) from ScoreAudit::seal")
+    fail("expected BudgetExceeded(BlockReads) from ScoreAudit::seal")
   }
-  assert_eq(detail.budget, BlockReadBudget)
+  assert_eq(detail.budget, BlockReads)
   assert_eq(detail.limit, @build.READ_LIMIT.to_double())
   guard detail.usage is Measured(used) else {
     fail("expected numeric read usage")
@@ -765,7 +765,7 @@ test "ScoreAudit::seal catches single-score BlockReadBudget with onset plus foll
   assert_true(!detail.heaviest.is_empty())
   let msg = problem.message()
   assert_true(
-    msg.contains("exceeds block read budget (") &&
+    msg.contains("exceeds block reads (") &&
     msg.contains(" / 8192") &&
     msg.contains("in cycles 0..16"),
   )

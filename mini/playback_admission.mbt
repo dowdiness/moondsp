@@ -38,7 +38,7 @@ fn query_metric_for_budget(
     QueryCalls => Some(Work)
     QueryDepth => Some(Depth)
     TimePrecision => Some(Magnitude)
-    EmittedRows | BlockReadBudget | QueryPasses => None
+    EmittedRows | BlockReads | QueryPasses => None
   }
 }
 
@@ -109,7 +109,7 @@ fn top_heaviest(
 }
 
 ///|
-fn detail_ratio(detail : BudgetExceeded) -> Double {
+fn overage_ratio(detail : BudgetExceeded) -> Double {
   match detail.usage {
     Measured(used) =>
       if detail.limit > 0.0 {
@@ -126,7 +126,7 @@ fn pick_worse(
   current : ExceededCandidate?,
   candidate : BudgetExceeded,
 ) -> ExceededCandidate? {
-  let ratio = detail_ratio(candidate)
+  let ratio = overage_ratio(candidate)
   match current {
     None => Some({ ratio, detail: candidate, })
     Some(best) =>

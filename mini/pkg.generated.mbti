@@ -292,7 +292,7 @@ pub(all) enum PlaybackBudget {
   EventsPerBlock
   QueryCalls
   EmittedRows
-  BlockReadBudget
+  BlockReads
   QueryPasses
   QueryDepth
   TimePrecision

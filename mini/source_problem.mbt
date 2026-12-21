@@ -22,7 +22,7 @@ pub(all) enum PlaybackBudget {
   /// Intermediate rows emitted in a single audio-block query.
   EmittedRows
   /// Total control-bus reads per block (onset queries plus active voice followers).
-  BlockReadBudget
+  BlockReads
   /// Post-query passes in a single audio-block query.
   QueryPasses
   /// Nested query call depth.
@@ -157,7 +157,7 @@ pub fn PlaybackBudget::label(self : PlaybackBudget) -> String {
     EventsPerBlock => "events per block"
     QueryCalls => "query calls"
     EmittedRows => "emitted rows"
-    BlockReadBudget => "block read budget"
+    BlockReads => "block reads"
     QueryPasses => "query passes"
     QueryDepth => "query depth"
     TimePrecision => "time precision"

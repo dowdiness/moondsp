@@ -136,7 +136,7 @@ priv enum ActivationMode {
 }
 
 ///|
-fn CompiledPlayback::block_read_budget(
+fn CompiledPlayback::required_block_reads(
   self : CompiledPlayback,
   program : @read.Program,
   mode~ : ActivationMode,

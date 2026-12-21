@@ -39,7 +39,7 @@ fn budget_name(budget : @mini.PlaybackBudget) -> String {
     EventsPerBlock => "events-per-block"
     QueryCalls => "query-calls"
     EmittedRows => "emitted-rows"
-    BlockReadBudget => "block-read-budget"
+    BlockReads => "block-reads"
     QueryPasses => "query-passes"
     QueryDepth => "query-depth"
     TimePrecision => "time-precision"

@@ -82,7 +82,7 @@ pub fn Stream::select(
   let stop = @read.stop_tick(p, self.owner.clock)
   guard stop != @read.END_OUT_OF_RANGE else { return SongEndOutOfRange }
   let mode : ActivationMode = if continuing { LiveReplace } else { FreshStart }
-  guard c.block_read_budget(p, mode~) <= @read.READ_LIMIT.to_int64() else {
+  guard c.required_block_reads(p, mode~) <= @read.READ_LIMIT.to_int64() else {
     return EvaluationLimit
   }
   @session.select_grant(self.arena)
