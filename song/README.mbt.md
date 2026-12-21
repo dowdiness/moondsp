@@ -28,7 +28,7 @@ test "an opening phrase, an answer, then the opening again" {
 }
 ```
 
-Pass `song` to [`@render.music`](../render/README.mbt.md) for a recording.
+Pass `song` to [`@render.audio`](../render/README.mbt.md) for a recording.
 Omit `bpm` to leave the tempo to the performer. Mapping the section
 content with `song.map` or playing `song.repeat()` keeps the written tempo.
 To hear the last verse in place, `song.solo(last.id())` silences the
@@ -60,7 +60,7 @@ between pattern queries and the scheduler:
 
 - **Upstream consumers**: [`mini/`](../mini/) builds a `Song` from song
   notation (`parse_song`) and lowers frozen input for inspection.
-  The offline renderer queries the resulting entries.
+  [`player/`](../player/) and [`render/`](../render/) compile songs into the unified scheduler.
 - **Downstream dependencies**: [`time/`](../time/) provides `Rational`; [`pattern/`](../pattern/) provides `Pat`,
   `TimeSpan`, and `Placement`; [`identity/`](../identity/)
   provides the ids. `song` has no dependency on DSP buffers, synthesis graphs,
@@ -100,9 +100,9 @@ a gap or overlap another part. A song needs a part, and its parts need
 distinct occurrence ids. The arrangement lasts from cycle 0 to its latest
 end. A solo retains this duration even when the last part is silent.
 
-With pattern snapshots in the layers, pass the song to the
-[offline renderer](../scheduler/README.mbt.md#play-a-pattern-or-song).
-`renderer.play(song)` plays it once. `renderer.play(song.repeat())` repeats
+With `@score.Pattern` in the layers, pass the song to
+[`@render.audio`](../render/README.mbt.md) or `player.compile`.
+`@render.audio(song)` records it once; `@render.audio(song.repeat())` repeats
 the whole arrangement, including gaps, without changing the original song.
 
 ```mbt check

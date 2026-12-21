@@ -1012,11 +1012,7 @@ Current semantics:
   voice storage, release deadlines and the starts carried over a sample
   boundary. `process` executes only the program compiled for its destination.
   The program supplies the instrument pool, onset and follow bindings.
-- `OfflineRenderer` queries MoonBit snapshots. Its `VoiceOrigin` records a
-  pattern node path or the song occurrence, section and layer. Its route
-  function chooses a pool. It evaluates fallible control traces before
-  publishing updated values to the voice pools.
-- Both paths apply the pool's parameter bindings (`Linear` or `MidiToHz`)
+- The scheduler applies the pool's parameter bindings (`Linear` or `MidiToHz`)
   and voice-frame bindings for gain, pan and the shared send. The pool
   updates active followers at block start, including release tails. The
   browser binds `room` to the voice send in `0..1`. The mixer applies the
@@ -1043,10 +1039,9 @@ Current semantics:
   tempo-following retiming on live BPM edits). An explicit `.hold(s)` remains a
   physical-duration envelope override and does not use the event-derived gate
   endpoint.
-- The offline renderer accepts a pattern, a song, `song.repeat()` or a
-  reusable `PlaybackSnapshot`. `play` starts at zero, `replace` continues the
-  current arrangement and `queue` stages music for the next block. The browser
-  Player selects a sealed score at a block boundary. One score owns all
+- `Player` (used for both live playback and `@render.audio`) accepts Mini
+  text, `PlaybackInput`, `@score.Pattern`, `@song.Song`, and `RepeatingSong`
+  via `@player.Source`, selecting a sealed score at a block boundary. One score owns all
   future starts. A continuing loop member inherits its entry tick; a new or
   changed member enters at the cut. Position still follows the run clock.
   A song member follows its authored occurrence, including when an edit
@@ -1572,17 +1567,8 @@ transport's own finite range can still fault the player with
 endpoints to MoonBit code. If a required time cannot be represented, a
 query raises `QueryError::TimeOverflow` and leaves the caller's output
 prefix intact. A successful empty result means a rest.
-`OfflineRenderer::render` queries the block and samples existing followers
-before dispatching any onset. A query failure silences the voices and
-output, preserves the clock and pending edit, and raises
-`OfflineRenderError::TimeOverflow`. The standard sampler checks waveforms
-for accepted attacks before any voice changes. A skipped gate needs no
-waveform. An attack rounded to the next block first needs it at that block.
-`OfflineRenderError::Sample(error)` preserves the clock, queued edit,
-carried attacks, voices and rejection count for a retry.
-
-[One-shot recordings](decisions/0048-recording-music.md) of Mini text and
-MoonBit music share this renderer. Mini bounds the work for the selected
+[One-shot recordings](decisions/0048-recording-music.md) (`@render.audio`) of Mini text and
+MoonBit music share the unified `Player` / `PatternScheduler` engine. Mini bounds the work for the selected
 tempo and the largest interval the recording queries. Section work is
 limited to the portion before the cut, including the final partial block.
 The entire score still has to pass placement and lowering checks.
