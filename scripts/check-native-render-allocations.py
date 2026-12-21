@@ -124,6 +124,7 @@ METHODS = (
     "enter",
     "move__to",
     "hit",
+    "hit__rotated",
     "rotated",
     "with__seed",
     "with__channel",

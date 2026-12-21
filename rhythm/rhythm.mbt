@@ -23,9 +23,9 @@ priv struct Bits128 {
 /// Fixed-width 128-bit cyclic rhythm mask for `1 <= steps <= 128`.
 ///
 /// Bit `i` (LSB-first across `lo` then `hi`) is `1` when step `i` triggers.
-/// Step queries (`hit`, `rhythm[step]`) wrap modulo `steps`, matching `rotated`.
-/// All queries and `rotated` are O(1) and strictly zero-allocation on native
-/// and WasmGC.
+/// Step queries (`hit`, `hit_rotated`, `rhythm[step]`) wrap modulo `steps`,
+/// matching `rotated`. Queries are O(1), overflow-safe, and strictly
+/// zero-allocation on native and WasmGC; `rotated` is O(1).
 ///
 /// ```mbt check
 /// test {
@@ -219,6 +219,22 @@ pub impl Show for Rhythm with fn output(self, logger) {
 #alias("_[_]")
 pub fn Rhythm::hit(self : Rhythm, step : Int32) -> Bool {
   let idx = normalize_step(step, self.steps)
+  if idx < 64 {
+    ((self.lo >> idx) & 1UL) != 0UL
+  } else {
+    ((self.hi >> (idx - 64)) & 1UL) != 0UL
+  }
+}
+
+///|
+/// O(1) cyclic hit test as if `self` were rotated left by `delta` steps,
+/// without rotating the 128-bit mask or constructing a new `Rhythm`.
+///
+/// Strictly zero-allocation and overflow-safe on both native and WasmGC.
+pub fn Rhythm::hit_rotated(self : Rhythm, step : Int32, delta : Int32) -> Bool {
+  let s = normalize_step(step, self.steps)
+  let d = normalize_step(delta, self.steps)
+  let idx = (s + d) % self.steps
   if idx < 64 {
     ((self.lo >> idx) & 1UL) != 0UL
   } else {

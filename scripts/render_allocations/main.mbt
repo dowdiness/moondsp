@@ -954,7 +954,7 @@ pub fn euclid_random_hot_path(steps : Int32) -> Double {
     if mask.hit(step) {
       sum = sum + 1.0
     }
-    if mask.rotated(i % 7 - 3)[step] {
+    if mask.hit_rotated(step, i % 7 - 3) {
       sum = sum + 0.5
     }
     let pos = (i % 16).to_int64()
