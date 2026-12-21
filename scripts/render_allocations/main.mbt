@@ -935,7 +935,7 @@ pub fn transport_hits_edited(blocks : Int32) -> Double {
 
 ///|
 /// Hot-path Euclidean hit tests (including live index rotation via
-/// `hit_rotated`) and deterministic random draws over pre-constructed masks and
+/// `hit(step, rotated=...)`) and deterministic random draws over pre-constructed masks and
 /// per-channel streams. Must perform zero WasmGC allocations per iteration.
 #export_name("euclid_random_hot_path")
 pub fn euclid_random_hot_path(steps : Int32) -> Double {
@@ -954,7 +954,7 @@ pub fn euclid_random_hot_path(steps : Int32) -> Double {
     if mask.hit(step) {
       sum = sum + 1.0
     }
-    if mask.hit_rotated(step, i % 7 - 3) {
+    if mask.hit(step, rotated=i % 7 - 3) {
       sum = sum + 0.5
     }
     let pos = (i % 16).to_int64()
