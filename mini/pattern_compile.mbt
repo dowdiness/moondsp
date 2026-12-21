@@ -123,7 +123,7 @@ fn lower_to_pattern_expr(
             match timing {
               Fast(scale) => @score.PatternExpr(Fast(base, scale))
               Slow(scale) => @score.PatternExpr(Slow(base, scale))
-              Rev => @score.PatternExpr(Rev(base))
+              Rev => @score.PatternExpr(Reverse(base))
               Iter(n) => @score.PatternExpr(Iter(base, n))
               Ply(n) => @score.PatternExpr(Ply(base, n))
             }
@@ -141,19 +141,25 @@ fn lower_to_pattern_expr(
             let setting = @pattern.ControlSetting(key, value) catch {
               error => raise Mistake(0, Show::to_string(error))
             }
-            @score.PatternExpr(Scalar(base, setting))
+            @score.PatternExpr(SetControl(base, setting))
           }
           Control(key, Steps(syntax)) => {
             let values = lower_notation_to_pattern_expr(syntax, n => {
-              @score.PatternExpr(Number(key, n.value))
+              @score.PatternExpr(ControlValue(key, n.value))
             })
-            @score.PatternExpr(ControlPattern(base, values, key))
+            @score.PatternExpr(ModulateControl(base, values, key))
           }
           Control(key, Signal(signal)) => {
             let provider = @score.PatternExpr(
-              Signal(key, signal.shape, signal.low, signal.high, signal.rate),
+              Signal(
+                key,
+                signal.shape,
+                low=signal.low,
+                high=signal.high,
+                rate=signal.rate,
+              ),
             )
-            @score.PatternExpr(ControlPattern(base, provider, key))
+            @score.PatternExpr(ModulateControl(base, provider, key))
           }
         }
       }
@@ -183,9 +189,9 @@ fn validate_pattern_expr(
     Silence
     | Hit(_)
     | Chord(_)
-    | Number(_, _)
+    | ControlValue(_, _)
     | SliceIndex(_, _)
-    | Signal(_, _, _, _, _) => ()
+    | Signal(_, _, ..) => ()
     Note(pitch) => {
       guard !pitch.is_nan() && !pitch.is_inf() else {
         raise Mistake(0, "pitch must be finite")
@@ -209,19 +215,19 @@ fn validate_pattern_expr(
       for child in slots.members() {
         visit_child(child)
       }
-    Rev(child)
+    Reverse(child)
     | Fast(child, _)
     | Slow(child, _)
     | Iter(child, _)
     | Ply(child, _)
     | Euclid(child, _)
     | Degrade(child, _, _)
-    | Scalar(child, _) => visit_child(child)
+    | SetControl(child, _) => visit_child(child)
     Every(left, right, _)
     | Jux(left, right)
     | Instruments(left, right)
     | Slice(left, right, _)
-    | ControlPattern(left, right, _) => {
+    | ModulateControl(left, right, _) => {
       visit_child(left)
       visit_child(right)
     }
@@ -354,11 +360,11 @@ fn ScoreWriter::write_pattern_expr(
       )
     VoiceSample(sample) =>
       self.emit(Voice(Sample(sample), name("instrument", sample.name())), 0)
-    Number(key, value) =>
+    ControlValue(key, value) =>
       self.emit(Number(key, value, name("control", "\{key}:\{value}")), 0)
     SliceIndex(count, index) =>
       self.emit(SliceIndex(count, index, name("slice", "\{count}:\{index}")), 0)
-    Signal(key, shape, low, high, rate) => {
+    Signal(key, shape, low~, high~, rate~) => {
       let signal : MiniSignal = { shape, low, high, rate, span: None, }
       self.emit(
         Signal(
@@ -381,7 +387,7 @@ fn ScoreWriter::write_pattern_expr(
         0,
       )
     Weighted(slots) => self.emit(Weighted(slots.map(write_child)), 0)
-    Rev(child) => self.emit(Rev(write_child(child)), 0)
+    Reverse(child) => self.emit(Rev(write_child(child)), 0)
     Fast(child, scale) => self.emit(Fast(write_child(child), scale), 0)
     Slow(child, scale) => self.emit(Slow(write_child(child), scale), 0)
     Iter(child, cycles) => self.emit(Iter(write_child(child), cycles), 0)
@@ -397,9 +403,9 @@ fn ScoreWriter::write_pattern_expr(
       self.emit(Instruments(write_child(base), write_child(voices)), 0)
     Slice(base, indices, count) =>
       self.emit(Slice(write_child(base), write_child(indices), count), 0)
-    Scalar(child, setting) =>
+    SetControl(child, setting) =>
       self.emit(Scalar(write_child(child), setting.key(), setting.value()), 0)
-    ControlPattern(base, values, key) =>
+    ModulateControl(base, values, key) =>
       self.emit(Control(write_child(base), write_child(values), key), 0)
   }
   memo.set(key, written)

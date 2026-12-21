@@ -188,19 +188,6 @@ fn[A] insert_pattern_node(
 }
 
 ///|
-fn[A] merge_pattern_nodes(
-  target : Map[String, PatternDocEntry[A]],
-  source : Map[String, PatternDocEntry[A]],
-) -> Unit raise PatternDocError {
-  source.each((id, entry) => {
-    if target.contains(id) {
-      raise DuplicateNodeId(id)
-    }
-    target[id] = entry.snapshot()
-  })
-}
-
-///|
 /// Merge two documents that may share identical ancestor nodes (same generation),
 /// preserving DAG sharing while rejecting colliding distinct nodes.
 fn[A] merge_shared_pattern_nodes(
@@ -2915,7 +2902,7 @@ pub fn[A] PatternDoc::sequence(
   }
   let nodes : Map[String, PatternDocEntry[A]] = Map([])
   for doc in docs {
-    merge_pattern_nodes(nodes, doc.nodes)
+    merge_shared_pattern_nodes(nodes, doc.nodes)
   }
   let children = docs.map(doc => doc.root)
   let revision = aggregate_pattern_revision(docs)
@@ -2931,7 +2918,7 @@ pub fn[A] PatternDoc::sequence_weighted(
   let docs = slots.members
   let nodes : Map[String, PatternDocEntry[A]] = Map([])
   for doc in docs {
-    merge_pattern_nodes(nodes, doc.nodes)
+    merge_shared_pattern_nodes(nodes, doc.nodes)
   }
   let children = docs.map(doc => doc.root)
   let revision = aggregate_pattern_revision(docs)
@@ -2954,7 +2941,7 @@ pub fn[A] PatternDoc::stack(
   }
   let nodes : Map[String, PatternDocEntry[A]] = Map([])
   for doc in docs {
-    merge_pattern_nodes(nodes, doc.nodes)
+    merge_shared_pattern_nodes(nodes, doc.nodes)
   }
   let children = docs.map(doc => doc.root)
   let revision = aggregate_pattern_revision(docs)

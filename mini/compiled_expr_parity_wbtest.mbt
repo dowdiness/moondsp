@@ -75,9 +75,9 @@ fn record_pattern_node_kinds(
     Chord(_) => seen.insert(KChord)
     VoiceInstrument(_) => seen.insert(KVoiceInstrument)
     VoiceSample(_) => seen.insert(KVoiceSample)
-    Number(_, _) => seen.insert(KNumber)
+    ControlValue(_, _) => seen.insert(KNumber)
     SliceIndex(_, _) => seen.insert(KSliceIndex)
-    Signal(_, _, _, _, _) => seen.insert(KSignal)
+    Signal(_, _, ..) => seen.insert(KSignal)
     Sequence(children) => {
       seen.insert(KSequence)
       for child in children {
@@ -96,7 +96,7 @@ fn record_pattern_node_kinds(
         record_pattern_node_kinds(child, seen)
       }
     }
-    Rev(child) => {
+    Reverse(child) => {
       seen.insert(KRev)
       record_pattern_node_kinds(child, seen)
     }
@@ -144,11 +144,11 @@ fn record_pattern_node_kinds(
       record_pattern_node_kinds(left, seen)
       record_pattern_node_kinds(right, seen)
     }
-    Scalar(child, _) => {
+    SetControl(child, _) => {
       seen.insert(KScalar)
       record_pattern_node_kinds(child, seen)
     }
-    ControlPattern(left, right, _) => {
+    ModulateControl(left, right, _) => {
       seen.insert(KControlPattern)
       record_pattern_node_kinds(left, seen)
       record_pattern_node_kinds(right, seen)

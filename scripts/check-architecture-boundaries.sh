@@ -138,8 +138,9 @@ check_manifest \
   "pattern/moon.pkg" \
   '^(dowdiness/moondsp/(control|harmony|identity|internal/clock_grid|pitch|random|rhythm|time))$'
 check_manifest "score/sound/moon.pkg" '^(dowdiness/moondsp/(control|pitch))$'
-# `score` imports leaf `rhythm` so `PatternExpr::Euclid` holds validated `@rhythm.Rhythm` directly.
-check_manifest "score/moon.pkg" '^(dowdiness/moondsp/(control|pattern|rhythm|score/sound|time))$'
+# `score` imports leaf `rhythm` for `PatternExprKind::Euclid` and leaf `identity`
+# so `PatternExpr` evaluates through `@pattern.PatternDoc` without `mini`.
+check_manifest "score/moon.pkg" '^(dowdiness/moondsp/(control|identity|pattern|rhythm|score/sound|time))$'
 check_manifest \
   "song/moon.pkg" \
   '^(dowdiness/moondsp/(identity|pattern|score|time))$' \
