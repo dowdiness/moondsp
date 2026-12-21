@@ -195,3 +195,56 @@ test "untracked programmatic scores do not notify observe_onsets" {
   assert_true(observed.length() >= 1)
   assert_true(observed[0] > 0L)
 }
+
+///|
+test "parsed Mini patterns and songs request only actually heard samples" {
+  let text = "note(\"C4\").s(\"burst piano_c4\")"
+  let song_text =
+    #|song(section("a", 1, note("C4").s("burst piano_c4")), part("p", "a"))
+  let catalog = @sound.Catalog::standard()
+  let burst = catalog.resolve("burst").unwrap()
+  let store = @moondsp.SampleStore(
+    max_entries=@sound.SAMPLE_ENTRIES,
+    max_frames=FrameCount(64),
+    capacity=ScalarCount(64),
+  )
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=128,
+    samples=store,
+  )
+  let sounds = Sounds(
+    drum=test_drum,
+    instrument=i => test_voice(i).to_patch(),
+    sampler=() => default_test_sampler.to_patch(),
+  )
+  let player = Player(ctx, sounds, load_sample=sample => {
+    guard sample == burst else {
+      fail("unexpected sample load: " + sample.name())
+    }
+    assert_true(
+      ctx
+      .samples()
+      .register(
+        id=sample.number(),
+        FixedArray::make(64, (0.25 : Float)),
+        layout=Mono,
+        root_pitch=sample.root_pitch(),
+      )
+      is None,
+    )
+  })
+
+  let cue_text = player.compile(text)
+  let cue_pat = player.compile(@mini.parse(text))
+  let cue_song = player.compile(@mini.parse_song(song_text))
+  assert_eq(cue_text.samples().to_owned(), [burst])
+  assert_eq(cue_pat.samples().to_owned(), [burst])
+  assert_eq(cue_song.samples().to_owned(), [burst])
+
+  // Starting playback must succeed when only `burst` is loadable.
+  cue_pat.start()
+  assert_eq(player.process(), None)
+  cue_song.start()
+  assert_eq(player.process(), None)
+}

@@ -153,6 +153,22 @@ fn ScoreLayers::samples(
       roots.push({ expr, selection, gate: Natural, })
     }
   }
+  self.samples_for_roots(roots)
+}
+
+///|
+fn ScoreLayers::samples_of(
+  self : ScoreLayers,
+  root : ExprId,
+) -> ArrayView[@sound.Sample] {
+  self.samples_for_roots([{ expr: root, selection: All, gate: Natural, }])
+}
+
+///|
+fn ScoreLayers::samples_for_roots(
+  self : ScoreLayers,
+  roots : Array[LayerUse],
+) -> ArrayView[@sound.Sample] {
   let first : Map[Int32, SampleUse] = Map([])
   fn add(word : SampleUse) -> Unit {
     let key = word.sample.number()

@@ -57,11 +57,11 @@ fn[W] lower_notation_to_compiled_expr(
         }
         let modifier = s.modifiers[count - 1]
         match modifier.kind {
-          Euclid(Some(_), written~) =>
+          Euclid(Some(rhythm), written~) =>
             Euclid(
               lower(count - 1),
-              written.pulses,
-              written.steps,
+              rhythm.pulses(),
+              rhythm.steps(),
               written.rotation,
             )
           Euclid(None, ..) => Silence
@@ -174,8 +174,6 @@ fn lower_expr_graph_to_compiled(
 fn validate_compiled_expr(
   expr : @score.CompiledExpr,
   catalog : @sound.Catalog,
-  seen : Set[Int32],
-  samples : Array[@sound.Sample],
   visits : Ref[Int32],
   depth : Int32,
 ) -> Unit raise SourceProblem {
@@ -196,9 +194,6 @@ fn validate_compiled_expr(
       guard catalog.at(sample.number()) == Some(sample) else {
         raise Mistake(0, "unknown sample '\{sample.name()}'")
       }
-      if seen.insert_and_check(sample.number()) {
-        samples.push(sample)
-      }
     }
     VoiceInstrument(instrument) => {
       guard catalog.instrument_at(instrument.number()) == Some(instrument) else {
@@ -207,11 +202,11 @@ fn validate_compiled_expr(
     }
     Sequence(children) | Stack(children) =>
       for child in children {
-        validate_compiled_expr(child, catalog, seen, samples, visits, depth + 1)
+        validate_compiled_expr(child, catalog, visits, depth + 1)
       }
     Weighted(slots) =>
       for child in slots.members() {
-        validate_compiled_expr(child, catalog, seen, samples, visits, depth + 1)
+        validate_compiled_expr(child, catalog, visits, depth + 1)
       }
     Rev(child)
     | Fast(child, _)
@@ -221,14 +216,14 @@ fn validate_compiled_expr(
     | Euclid(child, _, _, _)
     | Degrade(child, _, _)
     | Scalar(child, _, _) =>
-      validate_compiled_expr(child, catalog, seen, samples, visits, depth + 1)
+      validate_compiled_expr(child, catalog, visits, depth + 1)
     Every(left, right, _)
     | Jux(left, right)
     | Instruments(left, right)
     | Slice(left, right, _)
     | ControlPattern(left, right, _) => {
-      validate_compiled_expr(left, catalog, seen, samples, visits, depth + 1)
-      validate_compiled_expr(right, catalog, seen, samples, visits, depth + 1)
+      validate_compiled_expr(left, catalog, visits, depth + 1)
+      validate_compiled_expr(right, catalog, visits, depth + 1)
     }
   }
 }
@@ -290,8 +285,14 @@ fn validate_and_collect_samples(
         visits,
         depth + 1,
       )
-    Compiled(expr, _) =>
-      validate_compiled_expr(expr, catalog, seen, samples, visits, depth + 1)
+    Compiled(expr, _, required_samples) => {
+      validate_compiled_expr(expr, catalog, visits, depth + 1)
+      for sample in required_samples {
+        if seen.insert_and_check(sample.number()) {
+          samples.push(sample)
+        }
+      }
+    }
   }
 }
 
@@ -509,7 +510,8 @@ fn ScoreWriter::write_pattern_node(
     Slow(child, scale) => self.emit(Slow(write_child(child), scale), 0)
     Control(child, key, value) =>
       self.emit(Scalar(write_child(child), key, value), 0)
-    Compiled(expr, _) => self.write_compiled_expr(expr, counters, compiled_memo)
+    Compiled(expr, _, _) =>
+      self.write_compiled_expr(expr, counters, compiled_memo)
   }
 }
 

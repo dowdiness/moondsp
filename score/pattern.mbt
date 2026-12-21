@@ -63,7 +63,11 @@ pub(all) enum PatternExpr {
   Fast(PatternNode, @pattern.TimeScale)
   Slow(PatternNode, @pattern.TimeScale)
   Control(PatternNode, @control.Control, Double)
-  Compiled(CompiledExpr, @pattern.PatternSnapshot[ScoreEvent, Unit])
+  Compiled(
+    CompiledExpr,
+    @pattern.PatternSnapshot[ScoreEvent, Unit],
+    ArrayView[@sound.Sample],
+  )
 }
 
 ///|
@@ -103,7 +107,7 @@ fn PatternNode::to_snapshot(
       child.to_snapshot().with_control(key, value) catch {
         _ => abort("validated control value rejected during snapshot lowering")
       }
-    Compiled(_, snapshot) => snapshot
+    Compiled(_, snapshot, _) => snapshot
   }
   self.snapshot = Some(snap)
   snap
@@ -120,8 +124,9 @@ struct Pattern(PatternNode)
 pub fn Pattern::from_compiled(
   expr : CompiledExpr,
   snapshot : @pattern.PatternSnapshot[ScoreEvent, Unit],
+  samples~ : ArrayView[@sound.Sample] = [][:],
 ) -> Pattern {
-  Pattern({ expr: Compiled(expr, snapshot), snapshot: Some(snapshot), })
+  Pattern({ expr: Compiled(expr, snapshot, samples), snapshot: Some(snapshot), })
 }
 
 ///|

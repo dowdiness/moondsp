@@ -792,3 +792,20 @@ test "render.audio supports offline exports beyond live playback admission limit
   let intro_audio = @render.audio(dense_song, length=Frames(256L))
   assert_eq(intro_audio.frames(), 256)
 }
+
+///|
+test "clamped euclidean rhythms match direct text across parse and parse_song" {
+  let pat_text = "s(\"bd(5,4)\")"
+  let direct_pat = @render.audio(pat_text, length=Frames(4096L))
+  let parsed_pat = @render.audio(@mini.parse(pat_text), length=Frames(4096L))
+  assert_eq(parsed_pat.samples(), direct_pat.samples())
+
+  let song_text =
+    #|song(section("a", 1, s("bd(5,4)")), part("p", "a"))
+  let direct_song = @render.audio(song_text, length=Frames(4096L))
+  let parsed_song = @render.audio(
+    @mini.parse_song(song_text),
+    length=Frames(4096L),
+  )
+  assert_eq(parsed_song.samples(), direct_song.samples())
+}
