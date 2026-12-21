@@ -86,24 +86,133 @@ pub fn SignalShape::value_at(
 }
 
 ///|
+/// One-level structural and timing combinator functor shared across score,
+/// voice, control, and slice sub-patterns.
+#internal(score_compilation)
+pub(all) enum PatternStructure[Node] {
+  Silence
+  Sequence(ReadOnlyArray[Node])
+  Stack(ReadOnlyArray[Node])
+  Weighted(@pattern.WeightedSlots[Node])
+  Reverse(Node)
+  Fast(Node, @pattern.TimeScale)
+  Slow(Node, @pattern.TimeScale)
+  Iter(Node, @time.CycleCount)
+  Ply(Node, @pattern.PlyCount)
+  Euclid(Node, @rhythm.Rhythm)
+  Degrade(Node, @pattern.Probability, Int32?)
+  Every(Node, Node, @time.CycleCount)
+}
+
+///|
+#internal(score_compilation)
+pub fn[N] PatternStructure::each_child(
+  self : PatternStructure[N],
+  visit : (N) -> Unit raise?,
+) -> Unit raise? {
+  match self {
+    Silence => ()
+    Sequence(children) | Stack(children) =>
+      for child in children {
+        visit(child)
+      }
+    Weighted(slots) =>
+      for child in slots.members() {
+        visit(child)
+      }
+    Reverse(child)
+    | Fast(child, _)
+    | Slow(child, _)
+    | Iter(child, _)
+    | Ply(child, _)
+    | Euclid(child, _)
+    | Degrade(child, _, _) => visit(child)
+    Every(base, changed, _) => {
+      visit(base)
+      visit(changed)
+    }
+  }
+}
+
+///|
+#internal(score_compilation)
+pub fn[N, M] PatternStructure::map(
+  self : PatternStructure[N],
+  f : (N) -> M raise?,
+) -> PatternStructure[M] raise? {
+  match self {
+    Silence => Silence
+    Sequence(children) =>
+      Sequence(
+        ReadOnlyArray::from_array(
+          Array::makei(children.length(), i => f(children[i])),
+        ),
+      )
+    Stack(children) =>
+      Stack(
+        ReadOnlyArray::from_array(
+          Array::makei(children.length(), i => f(children[i])),
+        ),
+      )
+    Weighted(slots) => Weighted(slots.map(f))
+    Reverse(child) => Reverse(f(child))
+    Fast(child, scale) => Fast(f(child), scale)
+    Slow(child, scale) => Slow(f(child), scale)
+    Iter(child, cycles) => Iter(f(child), cycles)
+    Ply(child, count) => Ply(f(child), count)
+    Euclid(child, rhythm) => Euclid(f(child), rhythm)
+    Degrade(child, p, step) => Degrade(f(child), p, step)
+    Every(base, changed, cycles) => Every(f(base), f(changed), cycles)
+  }
+}
+
+///|
+#internal(score_compilation)
+pub fn[N] PatternStructure::any(
+  self : PatternStructure[N],
+  pred : (N) -> Bool,
+) -> Bool {
+  match self {
+    Silence => false
+    Sequence(children) | Stack(children) => children.iter().any(pred)
+    Weighted(slots) => slots.members().iter().any(pred)
+    Reverse(child)
+    | Fast(child, _)
+    | Slow(child, _)
+    | Iter(child, _)
+    | Ply(child, _)
+    | Euclid(child, _)
+    | Degrade(child, _, _) => pred(child)
+    Every(base, changed, cycles) =>
+      if cycles.count() == 1 {
+        pred(changed)
+      } else {
+        pred(base) || pred(changed)
+      }
+  }
+}
+
+///|
 /// Pure structural and timing combinator tree parameterized by its leaf domain
-/// (`VoiceLeaf` or `ControlLeaf`), so voice and control sub-patterns cannot
-/// carry score-domain nodes.
+/// (`VoiceLeaf`, `ControlInput`, or `Int32` slice index).
 #internal(score_compilation)
 pub(all) enum PatternTree[L] {
-  Silence
   Leaf(L)
-  Sequence(ReadOnlyArray[PatternTree[L]])
-  Stack(ReadOnlyArray[PatternTree[L]])
-  Weighted(@pattern.WeightedSlots[PatternTree[L]])
-  Reverse(PatternTree[L])
-  Fast(PatternTree[L], @pattern.TimeScale)
-  Slow(PatternTree[L], @pattern.TimeScale)
-  Iter(PatternTree[L], @time.CycleCount)
-  Ply(PatternTree[L], @pattern.PlyCount)
-  Euclid(PatternTree[L], @rhythm.Rhythm)
-  Degrade(PatternTree[L], @pattern.Probability, Int32?)
-  Every(PatternTree[L], PatternTree[L], @time.CycleCount)
+  Combine(PatternStructure[PatternTree[L]])
+}
+
+///|
+#internal(score_compilation)
+pub fn[L, R] PatternTree::fold(
+  self : PatternTree[L],
+  leaf~ : (L) -> R raise?,
+  combine~ : (PatternStructure[R]) -> R raise?,
+) -> R raise? {
+  match self {
+    Leaf(value) => leaf(value)
+    Combine(structure) =>
+      combine(structure.map(child => child.fold(leaf~, combine~)))
+  }
 }
 
 ///|
@@ -115,18 +224,12 @@ pub(all) enum VoiceLeaf {
 }
 
 ///|
-/// Leaf payload for a control or slice-index sub-pattern (`ModulateControl`, `Slice`).
+/// Leaf payload for a control modulation sub-pattern (`ModulateControl`).
+/// The target `@control.Control` key lives once on `ModulateControl`.
 #internal(score_compilation)
-pub(all) enum ControlLeaf {
-  Value(@control.Control, Double)
-  SliceIndex(Int32, Int32)
-  Signal(
-    @control.Control,
-    SignalShape,
-    low~ : Double,
-    high~ : Double,
-    rate~ : @pattern.TimeScale,
-  )
+pub(all) enum ControlInput {
+  Value(Double)
+  Signal(SignalShape, low~ : Double, high~ : Double, rate~ : @pattern.TimeScale)
 }
 
 ///|
@@ -134,28 +237,17 @@ pub(all) enum ControlLeaf {
 /// `@score.Pattern` values and parsed Mini patterns.
 #internal(score_compilation)
 pub(all) enum PatternExprKind {
-  Silence
+  Combine(PatternStructure[PatternExpr])
   Hit(@sound.Drum)
   Sample(@sound.Sample)
   Note(Double)
   Chord(ReadOnlyArray[Int32])
   Reference(@identity.PatternNodeId, PatternExpr)
-  Sequence(ReadOnlyArray[PatternExpr])
-  Stack(ReadOnlyArray[PatternExpr])
-  Weighted(@pattern.WeightedSlots[PatternExpr])
-  Reverse(PatternExpr)
-  Fast(PatternExpr, @pattern.TimeScale)
-  Slow(PatternExpr, @pattern.TimeScale)
-  Iter(PatternExpr, @time.CycleCount)
-  Ply(PatternExpr, @pattern.PlyCount)
-  Euclid(PatternExpr, @rhythm.Rhythm)
-  Degrade(PatternExpr, @pattern.Probability, Int32?)
-  Every(PatternExpr, PatternExpr, @time.CycleCount)
   Jux(PatternExpr, PatternExpr)
   Instruments(PatternExpr, PatternTree[VoiceLeaf])
-  Slice(PatternExpr, PatternTree[ControlLeaf], Int32)
+  Slice(PatternExpr, PatternTree[Int32], Int32)
   SetControl(PatternExpr, @pattern.ControlSetting)
-  ModulateControl(PatternExpr, PatternTree[ControlLeaf], @control.Control)
+  ModulateControl(PatternExpr, PatternTree[ControlInput], @control.Control)
 }
 
 ///|
@@ -466,7 +558,7 @@ pub fn[S : SampleRef] sample(
 ///|
 /// Reserve a silent slot in a sequence.
 pub fn rest() -> Pattern {
-  Pattern(PatternNode::direct(PatternExpr(Silence), Silence))
+  Pattern(PatternNode::direct(PatternExpr(Combine(Silence)), Silence))
 }
 
 ///|
@@ -477,7 +569,7 @@ fn combine_parts(
   wrap_direct : (ReadOnlyArray[PatternNode]) -> DirectLowering,
 ) -> Pattern {
   if parts.is_empty() {
-    return Pattern(PatternNode::direct(PatternExpr(Silence), Silence))
+    return Pattern(PatternNode::direct(PatternExpr(Combine(Silence)), Silence))
   }
   if unwrap_single && parts.length() == 1 {
     return parts[0]
@@ -490,7 +582,7 @@ fn combine_parts(
 ///|
 /// Give each part an equal share of each cycle.
 pub fn sequence(parts : Array[Pattern]) -> Pattern {
-  combine_parts(parts, false, exprs => PatternExpr(Sequence(exprs)), nodes => {
+  combine_parts(parts, false, exprs => PatternExpr(Combine(Sequence(exprs))), nodes => {
     Sequence(nodes)
   })
 }
@@ -498,7 +590,7 @@ pub fn sequence(parts : Array[Pattern]) -> Pattern {
 ///|
 /// Play all parts together, in order. Equivalent to combining them with +.
 pub fn stack(parts : Array[Pattern]) -> Pattern {
-  combine_parts(parts, true, exprs => PatternExpr(Stack(exprs)), nodes => {
+  combine_parts(parts, true, exprs => PatternExpr(Combine(Stack(exprs))), nodes => {
     Stack(nodes)
   })
 }
@@ -511,7 +603,9 @@ pub impl Add for Pattern with fn add(self, other) {
 ///|
 /// Reverse each cycle.
 pub fn Pattern::reverse(self : Pattern) -> Pattern {
-  Pattern(PatternNode::direct(PatternExpr(Reverse(self.0.expr)), Rev(self.0)))
+  Pattern(
+    PatternNode::direct(PatternExpr(Combine(Reverse(self.0.expr))), Rev(self.0)),
+  )
 }
 
 ///|
@@ -544,7 +638,7 @@ pub fn[F : TimeFactor] Pattern::fast(
   let scale = F::scale(factor)
   Pattern(
     PatternNode::direct(
-      PatternExpr(Fast(self.0.expr, scale)),
+      PatternExpr(Combine(Fast(self.0.expr, scale))),
       Fast(self.0, scale),
     ),
   )
@@ -559,7 +653,7 @@ pub fn[F : TimeFactor] Pattern::slow(
   let scale = F::scale(factor)
   Pattern(
     PatternNode::direct(
-      PatternExpr(Slow(self.0.expr, scale)),
+      PatternExpr(Combine(Slow(self.0.expr, scale))),
       Slow(self.0, scale),
     ),
   )

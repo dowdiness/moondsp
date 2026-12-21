@@ -63,77 +63,41 @@ let all_compiled_expr_kinds : Array[CompiledExprKind] = [
 ]
 
 ///|
+fn[N] record_pattern_structure_kinds(
+  structure : @score.PatternStructure[N],
+  seen : Set[CompiledExprKind],
+  record_child : (N) -> Unit,
+) -> Unit {
+  let kind : CompiledExprKind = match structure {
+    Silence => KSilence
+    Sequence(_) => KSequence
+    Stack(_) => KStack
+    Weighted(_) => KWeighted
+    Reverse(_) => KRev
+    Fast(_, _) => KFast
+    Slow(_, _) => KSlow
+    Iter(_, _) => KIter
+    Ply(_, _) => KPly
+    Euclid(_, _) => KEuclid
+    Degrade(_, _, _) => KDegrade
+    Every(_, _, _) => KEvery
+  }
+  seen.insert(kind)
+  structure.each_child(record_child)
+}
+
+///|
 fn[L] record_pattern_tree_kinds(
   tree : @score.PatternTree[L],
   seen : Set[CompiledExprKind],
   record_leaf : (L) -> Unit,
 ) -> Unit {
   match tree {
-    Silence => seen.insert(KSilence)
     Leaf(leaf) => record_leaf(leaf)
-    Sequence(children) => {
-      seen.insert(KSequence)
-      for child in children {
+    Combine(structure) =>
+      record_pattern_structure_kinds(structure, seen, child => {
         record_pattern_tree_kinds(child, seen, record_leaf)
-      }
-    }
-    Stack(children) => {
-      seen.insert(KStack)
-      for child in children {
-        record_pattern_tree_kinds(child, seen, record_leaf)
-      }
-    }
-    Weighted(slots) => {
-      seen.insert(KWeighted)
-      for child in slots.members() {
-        record_pattern_tree_kinds(child, seen, record_leaf)
-      }
-    }
-    Reverse(child) => {
-      seen.insert(KRev)
-      record_pattern_tree_kinds(child, seen, record_leaf)
-    }
-    Fast(child, _) => {
-      seen.insert(KFast)
-      record_pattern_tree_kinds(child, seen, record_leaf)
-    }
-    Slow(child, _) => {
-      seen.insert(KSlow)
-      record_pattern_tree_kinds(child, seen, record_leaf)
-    }
-    Iter(child, _) => {
-      seen.insert(KIter)
-      record_pattern_tree_kinds(child, seen, record_leaf)
-    }
-    Ply(child, _) => {
-      seen.insert(KPly)
-      record_pattern_tree_kinds(child, seen, record_leaf)
-    }
-    Euclid(child, _) => {
-      seen.insert(KEuclid)
-      record_pattern_tree_kinds(child, seen, record_leaf)
-    }
-    Degrade(child, _, _) => {
-      seen.insert(KDegrade)
-      record_pattern_tree_kinds(child, seen, record_leaf)
-    }
-    Every(left, right, _) => {
-      seen.insert(KEvery)
-      record_pattern_tree_kinds(left, seen, record_leaf)
-      record_pattern_tree_kinds(right, seen, record_leaf)
-    }
-  }
-}
-
-///|
-fn record_control_leaf_kind(
-  leaf : @score.ControlLeaf,
-  seen : Set[CompiledExprKind],
-) -> Unit {
-  match leaf {
-    Value(_, _) => seen.insert(KNumber)
-    SliceIndex(_, _) => seen.insert(KSliceIndex)
-    Signal(_, _, ..) => seen.insert(KSignal)
+      })
   }
 }
 
@@ -143,63 +107,15 @@ fn record_pattern_node_kinds(
   seen : Set[CompiledExprKind],
 ) -> Unit {
   match expr.kind {
+    Combine(structure) =>
+      record_pattern_structure_kinds(structure, seen, child => {
+        record_pattern_node_kinds(child, seen)
+      })
     Reference(_, child) => record_pattern_node_kinds(child, seen)
-    Silence => seen.insert(KSilence)
     Hit(_) => seen.insert(KHit)
     Sample(_) => seen.insert(KSample)
     Note(_) => seen.insert(KNote)
     Chord(_) => seen.insert(KChord)
-    Sequence(children) => {
-      seen.insert(KSequence)
-      for child in children {
-        record_pattern_node_kinds(child, seen)
-      }
-    }
-    Stack(children) => {
-      seen.insert(KStack)
-      for child in children {
-        record_pattern_node_kinds(child, seen)
-      }
-    }
-    Weighted(slots) => {
-      seen.insert(KWeighted)
-      for child in slots.members() {
-        record_pattern_node_kinds(child, seen)
-      }
-    }
-    Reverse(child) => {
-      seen.insert(KRev)
-      record_pattern_node_kinds(child, seen)
-    }
-    Fast(child, _) => {
-      seen.insert(KFast)
-      record_pattern_node_kinds(child, seen)
-    }
-    Slow(child, _) => {
-      seen.insert(KSlow)
-      record_pattern_node_kinds(child, seen)
-    }
-    Iter(child, _) => {
-      seen.insert(KIter)
-      record_pattern_node_kinds(child, seen)
-    }
-    Ply(child, _) => {
-      seen.insert(KPly)
-      record_pattern_node_kinds(child, seen)
-    }
-    Euclid(child, _) => {
-      seen.insert(KEuclid)
-      record_pattern_node_kinds(child, seen)
-    }
-    Degrade(child, _, _) => {
-      seen.insert(KDegrade)
-      record_pattern_node_kinds(child, seen)
-    }
-    Every(left, right, _) => {
-      seen.insert(KEvery)
-      record_pattern_node_kinds(left, seen)
-      record_pattern_node_kinds(right, seen)
-    }
     Jux(left, right) => {
       seen.insert(KJux)
       record_pattern_node_kinds(left, seen)
@@ -218,9 +134,7 @@ fn record_pattern_node_kinds(
     Slice(left, right, _) => {
       seen.insert(KSlice)
       record_pattern_node_kinds(left, seen)
-      record_pattern_tree_kinds(right, seen, leaf => {
-        record_control_leaf_kind(leaf, seen)
-      })
+      record_pattern_tree_kinds(right, seen, _ => seen.insert(KSliceIndex))
     }
     SetControl(child, _) => {
       seen.insert(KScalar)
@@ -230,7 +144,10 @@ fn record_pattern_node_kinds(
       seen.insert(KControlPattern)
       record_pattern_node_kinds(left, seen)
       record_pattern_tree_kinds(right, seen, leaf => {
-        record_control_leaf_kind(leaf, seen)
+        match leaf {
+          Value(_) => seen.insert(KNumber)
+          Signal(_, ..) => seen.insert(KSignal)
+        }
       })
     }
   }

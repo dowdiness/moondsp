@@ -68,8 +68,10 @@ test "PatternExpr::each_heard_sample respects closed gate" {
     SetControl(@score.PatternExpr(Sample(burst)), zero_gate),
   )
   let expr = @score.PatternExpr(
-    Sequence(
-      ReadOnlyArray::from_array([@score.PatternExpr(Sample(ping)), muted]),
+    Combine(
+      Sequence(
+        ReadOnlyArray::from_array([@score.PatternExpr(Sample(ping)), muted]),
+      ),
     ),
   )
   let collected : Array[String] = []
@@ -275,15 +277,7 @@ test "PatternExpr::each_heard_sample prunes redundant samples across score, voic
   let descending_gate = @score.PatternExpr(
     ModulateControl(
       @score.PatternExpr(Sample(ping)),
-      Leaf(
-        Signal(
-          GateRatio,
-          Ramp,
-          low=1.0,
-          high=0.0,
-          rate=@pattern.TimeScale::unit(),
-        ),
-      ),
+      Leaf(Signal(Ramp, low=1.0, high=0.0, rate=@pattern.TimeScale::unit())),
       GateRatio,
     ),
   )
@@ -294,15 +288,7 @@ test "PatternExpr::each_heard_sample prunes redundant samples across score, voic
   let closed_ramp = @score.PatternExpr(
     ModulateControl(
       @score.PatternExpr(Sample(ping)),
-      Leaf(
-        Signal(
-          GateRatio,
-          Ramp,
-          low=0.0,
-          high=0.0,
-          rate=@pattern.TimeScale::unit(),
-        ),
-      ),
+      Leaf(Signal(Ramp, low=0.0, high=0.0, rate=@pattern.TimeScale::unit())),
       GateRatio,
     ),
   )
@@ -321,7 +307,7 @@ test "PatternExpr::each_heard_sample prunes redundant samples across score, voic
   let degraded_gate = @score.PatternExpr(
     ModulateControl(
       @score.PatternExpr(Sample(ping)),
-      Degrade(Leaf(Value(GateRatio, 0.0)), half, None),
+      Combine(Degrade(Leaf(Value(0.0)), half, None)),
       GateRatio,
     ),
   )
