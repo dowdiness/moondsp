@@ -112,16 +112,44 @@ pub struct PatternNode {
 }
 
 ///|
-/// Precomputed distinct samples attached to a precompiled Mini pattern, or
-/// `None` for programmatic patterns whose samples are discovered by traversal.
-#internal(score_compilation)
-pub fn PatternNode::required_samples(
+fn PatternNode::collect_required_samples(
   self : PatternNode,
-) -> ReadOnlyArray[@sound.Sample]? {
-  match self.lowering {
-    Direct(_) => None
-    Precompiled(_, samples) => Some(samples)
+  seen_nodes : Array[PatternNode],
+  visit : (@sound.Sample) -> Unit,
+) -> Unit {
+  if seen_nodes.any(node => physical_equal(node, self)) {
+    return
   }
+  seen_nodes.push(self)
+  match self.lowering {
+    Precompiled(_, samples) =>
+      for sample in samples {
+        visit(sample)
+      }
+    Direct(direct) =>
+      match direct {
+        Silence | Sound(Hit(_)) | Sound(Note(_, ..)) => ()
+        Sound(Play(sample, ..)) => visit(sample)
+        Sequence(parts) | Stack(parts) =>
+          for part in parts {
+            part.collect_required_samples(seen_nodes, visit)
+          }
+        Rev(child) | Fast(child, _) | Slow(child, _) | Control(child, _) =>
+          child.collect_required_samples(seen_nodes, visit)
+      }
+  }
+}
+
+///|
+/// Visit every sample required by `self` in left-to-right order, reusing the
+/// precomputed heard-sample lists of nested `Precompiled` Mini patterns so
+/// composing them with `@score` combinators never pulls in unused samples.
+#internal(score_compilation)
+pub fn PatternNode::each_required_sample(
+  self : PatternNode,
+  visit : (@sound.Sample) -> Unit,
+) -> Unit {
+  self.collect_required_samples([], visit)
 }
 
 ///|

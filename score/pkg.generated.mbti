@@ -78,7 +78,7 @@ pub struct PatternNode {
   expr : PatternExpr
   // private fields
 }
-pub fn PatternNode::required_samples(Self) -> ReadOnlyArray[@sound.Sample]?
+pub fn PatternNode::each_required_sample(Self, (@sound.Sample) -> Unit) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ScoreEvent {

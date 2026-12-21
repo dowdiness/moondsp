@@ -148,16 +148,12 @@ fn lower_expr_graph_to_compiled(
 }
 
 ///|
-/// Validate catalog membership, pitch finiteness, and construction limits while
-/// collecting distinct samples in traversal order.
-fn validate_and_collect_samples(
+/// Validate catalog membership, pitch finiteness, and construction limits.
+fn validate_pattern_expr(
   expr : @score.PatternExpr,
   catalog : @sound.Catalog,
-  seen : Set[Int32],
-  samples : Array[@sound.Sample],
   visits : Ref[Int32],
   depth : Int32,
-  collect_samples : Bool,
 ) -> Unit raise SourceProblem {
   guard depth <= PATTERN_EXPR_MAX_DEPTH else { raise OverLimit(Nesting(0)) }
   visits.val = add_visits(visits.val, 1)
@@ -165,15 +161,7 @@ fn validate_and_collect_samples(
     raise OverLimit(ConstructionWork(0))
   }
   fn visit_child(child : @score.PatternExpr) -> Unit raise SourceProblem {
-    validate_and_collect_samples(
-      child,
-      catalog,
-      seen,
-      samples,
-      visits,
-      depth + 1,
-      collect_samples,
-    )
+    validate_pattern_expr(child, catalog, visits, depth + 1)
   }
   match expr {
     Silence
@@ -190,9 +178,6 @@ fn validate_and_collect_samples(
     Sample(sample) | VoiceSample(sample) => {
       guard catalog.at(sample.number()) == Some(sample) else {
         raise Mistake(0, "unknown sample '\{sample.name()}'")
-      }
-      if collect_samples && seen.insert_and_check(sample.number()) {
-        samples.push(sample)
       }
     }
     VoiceInstrument(instrument) => {
@@ -235,26 +220,12 @@ fn validate_pattern_node(
   samples : Array[@sound.Sample],
   visits : Ref[Int32],
 ) -> Unit raise SourceProblem {
-  let collect_samples = match node.required_samples() {
-    Some(precomputed) => {
-      for sample in precomputed {
-        if seen.insert_and_check(sample.number()) {
-          samples.push(sample)
-        }
-      }
-      false
+  validate_pattern_expr(node.expr, catalog, visits, 0)
+  node.each_required_sample(sample => {
+    if seen.insert_and_check(sample.number()) {
+      samples.push(sample)
     }
-    None => true
-  }
-  validate_and_collect_samples(
-    node.expr,
-    catalog,
-    seen,
-    samples,
-    visits,
-    0,
-    collect_samples,
-  )
+  })
 }
 
 ///|

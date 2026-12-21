@@ -870,3 +870,25 @@ test "property: parsed Mini songs match direct compilation across CompiledExpr" 
     max_success=80,
   )
 }
+
+///|
+test "composed parsed Mini patterns keep only heard required samples" {
+  let catalog = @sound.Catalog::standard()
+  let phrase = parse("note(\"C4\").s(\"burst piano_c4\")", catalog~)
+  let cases : Array[(String, @score.Pattern)] = [
+    ("raw", phrase),
+    ("gain", phrase.gain(0.5)),
+    ("stack_hit", phrase + @score.hit(@sound.Bd)),
+    ("fast", phrase.fast(2)),
+    ("slow", phrase.slow(2)),
+    ("rev", phrase.rev()),
+    ("sequence", @score.sequence([phrase, @score.rest()])),
+    ("stack", @score.stack([phrase, @score.note(60.0)])),
+  ]
+  for entry in cases {
+    let (label, pattern) = entry
+    let prepared = PreparedScore::from_pattern(pattern, catalog~)
+    let names = prepared.info().samples().map(sample => sample.name())
+    assert_eq(names, ["burst"], msg=label)
+  }
+}
