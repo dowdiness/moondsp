@@ -4,7 +4,7 @@ fn fnv1a_hex(text : String) -> String {
   for ch in text {
     hash = (hash ^ ch.to_int().reinterpret_as_uint()) * 16777619U
   }
-  hash.to_string(radix=36)
+  hash.to_string(radix=36).pad_start(7, '0')
 }
 
 ///|
