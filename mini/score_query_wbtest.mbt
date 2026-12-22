@@ -496,10 +496,10 @@ test "query budgets saturate independently before multiplication can wrap" {
   for delta in [-1, 0, 1] {
     for
       cost in [
-        { ..empty_cost, calls: 3500 + delta, },
-        { ..empty_cost, passes: 3500 + delta, },
-        { ..empty_cost, emitted: 512 + delta, },
-        { ..empty_cost, reads: 8192 + delta, },
+        { ..empty_cost, calls: Cost(3500 + delta), },
+        { ..empty_cost, passes: Cost(3500 + delta), },
+        { ..empty_cost, emitted: Cost(512 + delta), },
+        { ..empty_cost, reads: Cost(8192 + delta), },
       ] {
       let audit : ScoreAudit = {
         costing: { words: score.words, at: 0, remaining: CONSTRUCTION_LIMIT, },
@@ -518,12 +518,12 @@ test "query budgets saturate independently before multiplication can wrap" {
       }
       assert_eq(accepted is Ok(_), delta <= 0)
       let cap = COST_LIMIT
-      let large = cost.times(cap)
-      for c in [large, large.times(cap), large.plus(cost)] {
-        assert_eq(c.calls, if cost.calls > 0 { cap } else { 0 })
-        assert_eq(c.passes, if cost.passes > 0 { cap } else { 0 })
-        assert_eq(c.emitted, if cost.emitted > 0 { cap } else { 0 })
-        assert_eq(c.reads, if cost.reads > 0 { cap } else { 0 })
+      let large = cost.times(Cost(cap))
+      for c in [large, large.times(Cost(cap)), large + cost] {
+        assert_eq(c.calls.0, if cost.calls > Cost(0) { cap } else { 0 })
+        assert_eq(c.passes.0, if cost.passes > Cost(0) { cap } else { 0 })
+        assert_eq(c.emitted.0, if cost.emitted > Cost(0) { cap } else { 0 })
+        assert_eq(c.reads.0, if cost.reads > Cost(0) { cap } else { 0 })
       }
     }
   }
@@ -534,10 +534,14 @@ test "an export over the counting cap keeps its verdict and its image" {
   // Admission counts to 16385, below the export work limit of 65536. Exact
   // diagnostic totals must not start refusing what an export accepts today.
   let score = finish_score(PlaybackInput::text("note(\"60\")"))
-  for cost in [{ ..empty_cost, calls: 3500, }, { ..empty_cost, passes: 3500, }] {
+  for
+    cost in [
+      { ..empty_cost, calls: Cost(3500), },
+      { ..empty_cost, passes: Cost(3500), },
+    ] {
     let audit : ScoreAudit = {
       costing: { words: score.words, at: 0, remaining: CONSTRUCTION_LIMIT, },
-      parts: [cost.times(20)],
+      parts: [cost.times(Cost(20))],
       used: @read.executable_words(score.program),
       comparison: 0,
       info: blank_score_info(),
@@ -546,12 +550,12 @@ test "an export over the counting cap keeps its verdict and its image" {
     let compiled = audit.seal(
       score.window,
       score.ticks,
-      uniform_pools(keys=[Gain]),
+      uniform_pools(),
       OfflineExport(until=one_cycle),
     )
     let cap = CONSTRUCTION_LIMIT + 1
-    assert_eq(compiled.cost.calls, if cost.calls > 0 { cap } else { 0 })
-    assert_eq(compiled.cost.passes, if cost.passes > 0 { cap } else { 0 })
+    assert_eq(compiled.cost.calls, if cost.calls > Cost(0) { cap } else { 0 })
+    assert_eq(compiled.cost.passes, if cost.passes > Cost(0) { cap } else { 0 })
     let at = audit.used + 6
     assert_eq(compiled.words[at], compiled.cost.calls)
     assert_eq(compiled.words[at + 1], compiled.cost.passes)
@@ -563,19 +567,14 @@ test "a saturated cost is refused as an overflow, not as a measured total" {
   let score = finish_score(PlaybackInput::text("note(\"60\")"))
   let audit : ScoreAudit = {
     costing: { words: score.words, at: 0, remaining: CONSTRUCTION_LIMIT, },
-    parts: [{ ..empty_cost, reads: 8193, }.times(COST_LIMIT)],
+    parts: [{ ..empty_cost, reads: Cost(8193), }.times(Cost(COST_LIMIT))],
     used: @read.executable_words(score.program),
     comparison: 0,
     info: blank_score_info(),
     member_origins: [],
   }
   let outcome = Ok(
-    audit.seal(
-      score.window,
-      score.ticks,
-      uniform_pools(keys=[Gain]),
-      LivePlayback,
-    ),
+    audit.seal(score.window, score.ticks, uniform_pools(), LivePlayback),
   ) catch {
     e => Err(e)
   }
@@ -584,4 +583,27 @@ test "a saturated cost is refused as an overflow, not as a measured total" {
   }
   assert_eq(detail.usage, Overflow)
   assert_true(detail.to_string().contains("(overflow, limit 8192)"))
+}
+
+///|
+/// Why exact totals cannot change a verdict: capping every step, as admission
+/// used to, and capping only the result give the same figure.
+test "prop: capping a cost commutes with adding, scaling and choosing" {
+  let near = @cqc.one_of([
+    @cqc.int_range(0, 5, inclusive=false),
+    @cqc.int_range(16380, 16390, inclusive=false),
+    @cqc.int_range(0, COST_LIMIT, inclusive=true),
+  ])
+  @qc.quick_check(
+    @qc.forall(near.zip(near), pair => {
+      let (a, b) = pair
+      let (x, y) = (Cost(a), Cost(b))
+      let (p, q) = (Cost(x.admitted()), Cost(y.admitted()))
+      (x + y).admitted() == (p + q).admitted() &&
+      (x * y).admitted() == (p * q).admitted() &&
+      x.min(y).admitted() == p.min(q).admitted() &&
+      x.max(y).admitted() == p.max(q).admitted()
+    }),
+    max_success=1000,
+  )
 }
