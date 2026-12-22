@@ -914,3 +914,76 @@ test "non-attributable stack does not emit StackBranch culprits" {
   assert_eq(found_id, ref_id)
   assert_true(value > 0.0)
 }
+
+///|
+test "cost_shares does not collide across independent definitions reusing the same node IDs" {
+  let shared_atom_id = @identity.PatternNodeId::from_string("shared_leaf")
+  let shared_op_id = @identity.PatternNodeId::from_string("shared_op")
+  let shared_inner_ref_id = @identity.PatternNodeId::from_string("shared_inner")
+  let shared_wrap_id = @identity.PatternNodeId::from_string("shared_wrap")
+
+  let drums_def = PatternDoc::atom(id=shared_atom_id, value=1)
+  let bass_def = PatternDoc::atom(id=shared_atom_id, value=2).fast(
+    id=shared_op_id,
+    factor=TimeScale::TimeScale(@time.Rational::from_int(8)),
+  )
+
+  // Two independent delegatable wrapper definitions that reuse identical
+  // internal node IDs ("shared_wrap" and "shared_inner").
+  let drums_inner = PatternDoc::reference(
+    id=shared_inner_ref_id,
+    definition=drums_def,
+    label="drums",
+  )
+  let bass_inner = PatternDoc::reference(
+    id=shared_inner_ref_id,
+    definition=bass_def,
+    label="bass",
+  )
+  let drums_wrap = PatternDoc::stack(id=shared_wrap_id, docs=[drums_inner])
+  let bass_wrap = PatternDoc::stack(id=shared_wrap_id, docs=[bass_inner])
+
+  let outer_drums = PatternDoc::reference(
+    id=@identity.PatternNodeId::from_string("outer_drums"),
+    definition=drums_wrap,
+    label="outer_drums",
+  )
+  let outer_bass = PatternDoc::reference(
+    id=@identity.PatternNodeId::from_string("outer_bass"),
+    definition=bass_wrap,
+    label="outer_bass",
+  )
+
+  let stack_ab = PatternDoc::stack(
+    id=@identity.PatternNodeId::from_string("stack_ab"),
+    docs=[outer_drums, outer_bass],
+  )
+  let stack_ba = PatternDoc::stack(
+    id=@identity.PatternNodeId::from_string("stack_ba"),
+    docs=[outer_bass, outer_drums],
+  )
+
+  for metric in [QueryCostMetric::Events, QueryCostMetric::Work] {
+    let shares_ab = stack_ab.cost_shares(metric, 1.0)
+    let shares_ba = stack_ba.cost_shares(metric, 1.0)
+    assert_eq(shares_ab.length(), 2)
+    assert_eq(shares_ba.length(), 2)
+    let map_ab : Map[String, Double] = Map([])
+    for pair in shares_ab {
+      guard pair.0 is Reference(_, label=Some(name)) else {
+        fail("expected labelled Reference culprit")
+      }
+      map_ab[name] = pair.1
+    }
+    let map_ba : Map[String, Double] = Map([])
+    for pair in shares_ba {
+      guard pair.0 is Reference(_, label=Some(name)) else {
+        fail("expected labelled Reference culprit")
+      }
+      map_ba[name] = pair.1
+    }
+    assert_eq(map_ab["drums"], map_ba["drums"])
+    assert_eq(map_ab["bass"], map_ba["bass"])
+    assert_true(map_ab["bass"] > map_ab["drums"])
+  }
+}

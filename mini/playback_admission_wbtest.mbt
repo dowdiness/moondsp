@@ -824,3 +824,38 @@ test "parse and parse_song attribute lowerability failures via PatternExpr::to_d
   }
   assert_eq(song_detail.heaviest[0].source, Layer(section=None, name="pad"))
 }
+
+///|
+test "parse and parse_song reject deep chained expressions with QueryDepth instead of overflowing stack" {
+  let chain = StringBuilder()
+  chain <+ "let a0=note(\"60\");"
+  for i in 1..<=40 {
+    chain <+ "let a\{i}=a\{i - 1}"
+    for _ in 0..<28 {
+      chain <+ ".rev()"
+    }
+    chain <+ ";"
+  }
+  let prefix = chain.to_string()
+  let parse_result : Result[@score.Pattern, SourceProblem] = Ok(
+    parse("\{prefix}a40"),
+  ) catch {
+    problem => Err(problem)
+  }
+  guard parse_result is Err(OverLimit(PlaybackBudget(parse_detail))) else {
+    fail("expected PlaybackBudget for deep chained parse")
+  }
+  assert_eq(parse_detail.budget, QueryDepth)
+  assert_eq(parse_detail.heaviest[0].source, Layer(section=None, name="a40"))
+
+  let song_result : Result[@song.Song[@score.Pattern], SourceProblem] = Ok(
+    parse_song("\{prefix}song(section(\"s\",1,a40),part(\"p\",\"s\"))"),
+  ) catch {
+    problem => Err(problem)
+  }
+  guard song_result is Err(OverLimit(PlaybackBudget(song_detail))) else {
+    fail("expected PlaybackBudget for deep chained parse_song")
+  }
+  assert_eq(song_detail.budget, QueryDepth)
+  assert_eq(song_detail.heaviest[0].source, Layer(section=None, name="a40"))
+}

@@ -1852,15 +1852,18 @@ fn heaviest_index(len : Int32, score_at : (Int32) -> Double?) -> Int32? {
 ///|
 fn[A] PatternDoc::cost_shares_memo(
   self : PatternDoc[A],
-  share_memo : Map[String, CostShares],
+  share_memo : Map[Int64, CostShares],
   metric : QueryCostMetric,
   width : Double,
   from_cycle_start : Bool,
 ) -> CostShares {
-  if share_memo.get(self.root.value()) is Some(cached) {
+  let nodes = self.nodes
+  guard nodes.get(self.root.value()) is Some(root_entry) else {
+    return CostShares::empty()
+  }
+  if share_memo.get(root_entry.generation) is Some(cached) {
     return cached
   }
-  let nodes = self.nodes
   let memo : Map[String, NodeCost] = Map([])
   let _ = pattern_node_cost(nodes, self.root, memo)
   fn walk(
@@ -1868,11 +1871,11 @@ fn[A] PatternDoc::cost_shares_memo(
     w : Double,
     delegate : Bool,
   ) -> CostShares {
-    if delegate && share_memo.get(id.value()) is Some(cached) {
-      return cached
-    }
     guard nodes.get(id.value()) is Some(entry) else {
       return CostShares::empty()
+    }
+    if delegate && share_memo.get(entry.generation) is Some(cached) {
+      return cached
     }
     let raw = match entry.node.cost_shape() {
       Leaf(_) | Silent => CostShares::empty()
@@ -2043,7 +2046,7 @@ fn[A] PatternDoc::cost_shares_memo(
     }
     let result = if entry.source_frame is Some(_) { raw.layers(1) } else { raw }
     if delegate {
-      share_memo[id.value()] = result
+      share_memo[entry.generation] = result
     }
     result
   }
