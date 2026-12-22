@@ -26,6 +26,9 @@ fn profile(a : FixedArray[Int32]) -> @compiled.Request {
   let hz = a[@build.RATE]
   let frames = a[@build.FRAMES]
   let pools = a[@build.POOLS]
+  guard pools >= 1 && @build.MASKS + pools * 2 <= @build.HEADER_WORDS else {
+    abort("invalid voice layout")
+  }
   let window = try! @scheduler.max_query_window_for(
     sample_rate=@transport.SampleRate(hz.to_double()),
     frames=@transport.BlockFrames(frames),
@@ -38,7 +41,8 @@ fn profile(a : FixedArray[Int32]) -> @compiled.Request {
     ]
     FixedArray::from_array(keys[:])
   })
-  { hz, window, keys, pool_voices: None, }
+  let pool_voices = FixedArray::makei(pools, i => a[@build.MASKS + pools + i])
+  { hz, window, keys, pool_voices, }
 }
 
 ///|
@@ -115,15 +119,21 @@ pub fn warmup_note(
   hz : Int32,
   frames : Int32,
   masks : FixedArray[UInt32],
+  pool_voices : FixedArray[Int32],
 ) -> (Array[Int32], Int32) {
+  guard pool_voices.length() == masks.length() else {
+    abort("pool_voices length must match masks length")
+  }
   let memory = @build.arena_words(@build.HEADER_WORDS + @build.SLOT_WORDS)
   let a = @build.view_words(memory)
   a[0] = 1
   a[@build.RATE] = hz
   a[@build.FRAMES] = frames
-  a[@build.POOLS] = masks.length()
+  let pools = masks.length()
+  a[@build.POOLS] = pools
   for i, mask in masks {
     a[@build.MASKS + i] = mask.reinterpret_as_int()
+    a[@build.MASKS + pools + i] = pool_voices[i]
   }
   let submit = connect_publisher(memory)
   let wire =

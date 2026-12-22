@@ -34,6 +34,12 @@ pub fn ScoreChannel::key_mask(self : ScoreChannel, i : Int32) -> UInt32 {
 
 ///|
 #internal(realtime_transport)
+pub fn ScoreChannel::pool_voices(self : ScoreChannel, i : Int32) -> Int32 {
+  self.stream.pool_voices(i)
+}
+
+///|
+#internal(realtime_transport)
 pub fn ScoreChannel::base(self : ScoreChannel) -> Int32 {
   self.stream.base()
 }

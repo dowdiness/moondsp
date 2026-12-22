@@ -137,7 +137,7 @@ fn run_score_job(
     request.window,
     request.hz,
     request.keys,
-    pool_voices?=request.pool_voices,
+    pool_voices=request.pool_voices,
     target~,
   )
   let compiled = for result = job.advance() {

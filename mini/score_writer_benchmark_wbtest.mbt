@@ -10,6 +10,7 @@ test "bench/score_writer/compiled window" (b : @bench.T) {
       window,
       48000,
       FixedArray::make(pool_count, score_controls),
+      pool_voices=FixedArray::make(pool_count, 1),
     )
     for result = (try! job.advance()) {
       if result is Some(score) {

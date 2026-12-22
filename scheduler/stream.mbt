@@ -47,6 +47,11 @@ pub fn Stream::key_mask(self : Stream, i : Int32) -> UInt32 {
 }
 
 ///|
+pub fn Stream::pool_voices(self : Stream, i : Int32) -> Int32 {
+  self.owner.compiled.voices[i].length()
+}
+
+///|
 pub fn Stream::base(self : Stream) -> Int32 {
   @session.arena_base(self.arena)
 }

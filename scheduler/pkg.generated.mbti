@@ -147,6 +147,7 @@ pub fn Stream::change_tempo(Self, @transport.Tempo, Bool) -> Bool
 pub fn Stream::grant(Self) -> Int32
 pub fn Stream::install(Self, @sound.Catalog, restart~ : Bool) -> Unit
 pub fn Stream::key_mask(Self, Int32) -> UInt32
+pub fn Stream::pool_voices(Self, Int32) -> Int32
 pub fn Stream::pools(Self) -> Int32
 pub fn Stream::select(Self, Int32, Bool) -> @port.Publication
 pub fn Stream::setting(Self, Int32) -> Double

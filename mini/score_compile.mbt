@@ -46,7 +46,7 @@ priv struct ScoreJob {
   window : @pattern.QueryWindow
   ticks : Int64
   keys : FixedArray[FixedArray[@control.Control]]
-  pool_voices : FixedArray[Int32]?
+  pool_voices : FixedArray[Int32]
   buffer : FixedArray[Int32]
   target : CompileTarget
 }
@@ -508,7 +508,7 @@ fn ScoreAudit::attribute_budget(
   window : @pattern.QueryWindow,
   ticks : Int64,
   target : CompileTarget,
-  pool_voices : FixedArray[Int32]?,
+  pool_voices : FixedArray[Int32],
   maxima : FixedArray[Int32],
 ) -> ReadOnlyArray[BudgetShare] raise SourceProblem {
   let image = ScoreImage(self.costing.words)
@@ -545,10 +545,11 @@ fn ScoreAudit::attribute_budget(
       }
     }
   }
-  if budget is BlockReads && pool_voices is Some(voices) {
+  if budget is BlockReads {
     for pool_index, maximum in maxima {
       if maximum > 0 {
-        let follower_reads = (voices[pool_index].to_int64() * maximum.to_int64()).to_double()
+        let follower_reads = (pool_voices[pool_index].to_int64() *
+        maximum.to_int64()).to_double()
         if follower_reads > 0.0 {
           shares.push(
             BudgetShare(
@@ -569,27 +570,21 @@ fn ScoreAudit::seal(
   window : @pattern.QueryWindow,
   ticks : Int64,
   keys : FixedArray[FixedArray[@control.Control]],
-  pool_voices : FixedArray[Int32]?,
+  pool_voices : FixedArray[Int32],
   target : CompileTarget,
 ) -> CompiledScore raise SourceProblem {
-  if pool_voices is Some(voices) {
-    guard voices.length() == keys.length() else {
-      abort("pool_voices length must match keys length")
-    }
+  guard pool_voices.length() == keys.length() else {
+    abort("pool_voices length must match keys length")
   }
   let w = self.costing.words
   let image_view = ScoreImage(w)
   let peak = self.peak(window.span(), target)
   let peak_cost = peak.cost
   let maxima = self.costing.follower_maxima(keys)
-  let total_reads = match pool_voices {
-    Some(voices) =>
-      for i, maximum in maxima; sum = peak_cost.reads.to_int64() {
-        continue sum + voices[i].to_int64() * maximum.to_int64()
-      } nobreak {
-        sum
-      }
-    None => peak_cost.reads.to_int64()
+  let total_reads = for i, maximum in maxima; sum = peak_cost.reads.to_int64() {
+    continue sum + pool_voices[i].to_int64() * maximum.to_int64()
+  } nobreak {
+    sum
   }
   let work_limit = match target {
     LivePlayback => PLAYBACK_WORK_LIMIT
@@ -768,9 +763,9 @@ fn compile_score(
   window : @pattern.QueryWindow,
   hz : Int32,
   keys : FixedArray[FixedArray[@control.Control]],
-  pool_voices? : FixedArray[Int32],
+  pool_voices~ : FixedArray[Int32],
 ) -> ScoreJob {
-  score_job(Resolve(input), window, hz, keys, pool_voices?)
+  score_job(Resolve(input), window, hz, keys, pool_voices~)
 }
 
 ///|
@@ -779,7 +774,7 @@ fn score_job(
   window : @pattern.QueryWindow,
   hz : Int32,
   keys : FixedArray[FixedArray[@control.Control]],
-  pool_voices? : FixedArray[Int32],
+  pool_voices~ : FixedArray[Int32],
   target~ : CompileTarget = LivePlayback,
 ) -> ScoreJob {
   guard hz > 0 && hz <= 384000 else { abort("invalid playback format") }

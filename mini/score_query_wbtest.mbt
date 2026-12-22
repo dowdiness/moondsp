@@ -20,7 +20,13 @@ fn finish_score(
     pool_count, score_controls,
   ),
 ) -> CompiledScore raise SourceProblem {
-  let job = compile_score(input, window, hz, keys)
+  let job = compile_score(
+    input,
+    window,
+    hz,
+    keys,
+    pool_voices=FixedArray::make(keys.length(), 1),
+  )
   for result = job.advance() {
     if result is Some(score) {
       break score
@@ -350,6 +356,7 @@ test "sealing depends only on the input and window, even after a cancelled dirty
         calibrated_window(),
         48000,
         FixedArray::make(pool_count, score_controls),
+        pool_voices=FixedArray::make(pool_count, 1),
       )
       for _ in 0..<stop {
         guard old.advance() is None else { return false }
@@ -359,7 +366,7 @@ test "sealing depends only on the input and window, even after a cancelled dirty
         window: calibrated_window(),
         ticks: old.ticks,
         keys: old.keys,
-        pool_voices: None,
+        pool_voices: old.pool_voices,
         buffer: old.buffer,
         target: LivePlayback,
       }
@@ -404,7 +411,7 @@ test "the final pool word must fit even when reusing a dirty writer" {
         score.window,
         score.ticks,
         FixedArray::make(pool_count, [Gain]),
-        None,
+        FixedArray::make(pool_count, 1),
         LivePlayback,
       ),
     ) catch {
@@ -494,7 +501,7 @@ test "query budgets saturate independently before multiplication can wrap" {
           score.window,
           score.ticks,
           FixedArray::make(pool_count, score_controls),
-          None,
+          FixedArray::make(pool_count, 1),
           LivePlayback,
         ),
       ) catch {

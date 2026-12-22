@@ -40,9 +40,10 @@ fn browser_plays_offline_render(
     sample_rate=@transport.SampleRate(48000.0),
     frames=@transport.BlockFrames(128),
   )
+  let pool_voices = FixedArray::makei(player_pools(), i => player_pool_voices(i))
   let (compiled, _) = @mini.PreparedScore::from_input(
     @mini.PlaybackInput::text(source),
-  ).compile({ hz: 48000, window, keys, pool_voices: None, })
+  ).compile({ hz: 48000, window, keys, pool_voices, })
   let (program, _) = @compiled.unpack(compiled)
   @build.write_score(memory, 1, program)
   assert_true(player_decide(1, false, true) is Accepted)

@@ -86,7 +86,7 @@ class MoonDspSchedulerProcessor extends AudioWorkletProcessor {
         "player_init", "player_process",
         "player_left_sample", "player_right_sample",
         "player_set_gain", "player_bpm",
-        "sample_clear_name", "sample_push_char", "player_connect_scores", "player_pools", "player_key_mask",
+        "sample_clear_name", "sample_push_char", "player_connect_scores", "player_pools", "player_key_mask", "player_pool_voices",
         "player_decide", "player_base", "player_grant", "player_stop_run", "player_play", "player_pause",
         "player_state", "player_rejected_count",
         "player_mode", "player_cycle_position",

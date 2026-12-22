@@ -80,6 +80,7 @@ test "bench/score_writer/joint ranks" (b : @bench.T) {
       window,
       48000,
       FixedArray::make(pool_count, score_controls),
+      pool_voices=FixedArray::make(pool_count, 1),
     )
     for step = job.advance() {
       if step is Some(score) {
@@ -107,6 +108,7 @@ test "bench/score_writer/compiled query" (b : @bench.T) {
       window,
       48000,
       FixedArray::make(pool_count, score_controls),
+      pool_voices=FixedArray::make(pool_count, 1),
     )
     for result = (try! job.advance()) {
       if result is Some(score) {

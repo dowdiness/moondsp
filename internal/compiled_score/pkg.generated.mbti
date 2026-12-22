@@ -22,7 +22,7 @@ pub(all) struct Request {
   window : @pattern.QueryWindow
   hz : Int32
   keys : FixedArray[FixedArray[@control.Control]]
-  pool_voices : FixedArray[Int32]?
+  pool_voices : FixedArray[Int32]
 }
 
 // Type aliases

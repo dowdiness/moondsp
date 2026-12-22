@@ -261,6 +261,7 @@ pub fn ScoreChannel::base(Self) -> Int32
 pub fn ScoreChannel::decide(Self, slot~ : Int32, mode~ : SwitchMode) -> @port.Publication
 pub fn ScoreChannel::grant(Self) -> Int32
 pub fn ScoreChannel::key_mask(Self, Int32) -> UInt32
+pub fn ScoreChannel::pool_voices(Self, Int32) -> Int32
 pub fn ScoreChannel::pools(Self) -> Int32
 pub fn ScoreChannel::stop(Self) -> Unit
 
