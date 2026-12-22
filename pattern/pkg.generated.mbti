@@ -267,6 +267,7 @@ pub fn[A] PatternDoc::silence(id~ : @identity.PatternNodeId) -> Self[A]
 pub fn[A] PatternDoc::slow(Self[A], id~ : @identity.PatternNodeId, factor~ : TimeScale) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::stack(id~ : @identity.PatternNodeId, docs~ : Array[Self[A]], attributable? : Bool) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::subdoc(Self[A], root~ : @identity.PatternNodeId) -> Self[A] raise PatternDocError
+pub fn[A] PatternDoc::with_entry_key(Self[A], String) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::with_root(Self[A], root~ : @identity.PatternNodeId) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::with_source_frame(Self[A], frame~ : @identity.SourceFrameId) -> Self[A] raise PatternDocError
 pub impl[A] @types.BackdateEq for PatternDoc[A]

@@ -144,14 +144,10 @@ pub fn SourceAnchors::atom_for(Self, PatternExpr) -> @identity.SourceAtomId?
 pub fn SourceAnchors::attach_atom(Self, PatternExpr, @identity.SourceAtomId) -> Unit
 pub fn SourceAnchors::attach_binding(Self, PatternExpr, ReferenceBinding) -> Unit
 pub fn SourceAnchors::attach_frame(Self, PatternExpr, @identity.SourceFrameId) -> Unit
-pub fn SourceAnchors::attach_node_id(Self, PatternExpr, @identity.PatternNodeId) -> Unit
 pub fn SourceAnchors::attach_signal(Self, PatternExpr, @identity.SourceAtomId) -> Unit
-pub fn SourceAnchors::attach_tree_ids(Self, PatternExpr, ReadOnlyArray[@identity.PatternNodeId]) -> Unit
 pub fn SourceAnchors::binding_for(Self, PatternExpr) -> ReferenceBinding?
 pub fn SourceAnchors::frame_for(Self, PatternExpr) -> @identity.SourceFrameId?
-pub fn SourceAnchors::node_id_for(Self, PatternExpr) -> @identity.PatternNodeId?
 pub fn SourceAnchors::signal_for(Self, PatternExpr) -> @identity.SourceAtomId?
-pub fn SourceAnchors::tree_ids_for(Self, PatternExpr) -> ReadOnlyArray[@identity.PatternNodeId]?
 
 pub(all) enum VoiceLeaf {
   Instrument(@sound.Instrument)

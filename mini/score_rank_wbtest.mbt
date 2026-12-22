@@ -137,7 +137,13 @@ test "raw overlay concatenation preserves order and duplicates and stops at tran
 ///|
 test "logical overlay width is bounded before reading shared operands" {
   for extra in [-1, 0, 1] {
-    let graph : MusicGraph = { nodes: [], whole: Map([]), members: [], }
+    let graph : MusicGraph = {
+      nodes: [],
+      whole: Map([]),
+      members: [],
+      keys: [],
+      index_start: -1,
+    }
     let leaf = graph.tone(60)
     let mut layer = leaf
     let parts = []

@@ -217,7 +217,13 @@ fn ScoreWriter::project_loop(
   live~ : Bool = true,
 ) -> ProjectedScore raise SourceProblem {
   let body = 14
-  let music : MusicGraph = { nodes: [], whole: Map([]), members: [], }
+  let music : MusicGraph = {
+    nodes: [],
+    whole: Map([]),
+    members: [],
+    keys: [],
+    index_start: -1,
+  }
   self.words[body] = 0
   let (material, origins) = self.write_material(root, Loop(music), at, live~)
   self.words[body + 1] = material

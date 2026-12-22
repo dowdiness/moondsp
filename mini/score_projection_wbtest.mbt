@@ -60,15 +60,13 @@ fn check_material_clocks(text : String) -> Unit raise {
     }
     for i in 1..<keys.length() {
       let index = material + 3 + count + i
-      assert_true(
-        compare_member_keys(
-          words,
-          keys[words[index - 1]],
-          words,
-          keys[words[index]],
-        ) <
-        0,
+      let cmp = compare_member_keys(
+        words,
+        keys[words[index - 1]],
+        words,
+        keys[words[index]],
       )
+      assert_true(cmp <= 0)
     }
   }
   let expected = match input.lower() {

@@ -133,16 +133,44 @@ fn compare_arrangement(base : Program, next : Program) -> Comparison {
       let k = left + 4
       let l = right + 4
       let order = compare_member_keys(a, k, b, l)
-      if order == 0 &&
-        equal_words(left, right, 4) &&
-        old.ranks[a[k + 2]] == candidate.ranks[b[l + 2]] {
-        members[index] = (previous + 1).to_uint16()
-      }
-      if order <= 0 {
+      if order < 0 {
         i += 1
-      }
-      if order >= 0 {
+      } else if order > 0 {
         j += 1
+      } else {
+        let mut i_end = i + 1
+        while i_end < n {
+          let p_row = a[x + 3 + n + i_end]
+          if compare_member_keys(a, k, a, a[x + 2 + p_row] + 4) == 0 {
+            i_end += 1
+          } else {
+            break
+          }
+        }
+        let mut j_end = j + 1
+        while j_end < m {
+          let c_row = b[y + 3 + m + j_end]
+          if compare_member_keys(b, l, b, b[y + 2 + c_row] + 4) == 0 {
+            j_end += 1
+          } else {
+            break
+          }
+        }
+        for q in j..<j_end {
+          let c_idx = b[y + 3 + m + q]
+          let c_pos = b[y + 2 + c_idx]
+          let c_rank = candidate.ranks[b[c_pos + 6]]
+          for p in i..<i_end {
+            let p_idx = a[x + 3 + n + p]
+            let p_pos = a[x + 2 + p_idx]
+            if equal_words(p_pos, c_pos, 4) && old.ranks[a[p_pos + 6]] == c_rank {
+              members[c_idx] = (p_idx + 1).to_uint16()
+              break
+            }
+          }
+        }
+        i = i_end
+        j = j_end
       }
     }
     return LoopPredecessors(Predecessors(members))

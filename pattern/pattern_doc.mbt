@@ -75,6 +75,7 @@ priv struct PatternDocEntry[A] {
   revision : @identity.Revision
   node : PatternDocNode[A]
   source_frame : @identity.SourceFrameId?
+  entry_key : String?
 }
 
 ///|
@@ -141,6 +142,7 @@ fn[A] PatternDocEntry::snapshot(
     revision: self.revision,
     node: self.node.snapshot(),
     source_frame: self.source_frame,
+    entry_key: self.entry_key,
   }
 }
 
@@ -164,6 +166,7 @@ fn[A] singleton_pattern_nodes(
     revision: @identity.Revision::zero(),
     node: node.snapshot(),
     source_frame: None,
+    entry_key: None,
   }
   nodes
 }
@@ -184,6 +187,7 @@ fn[A] insert_pattern_node(
     revision,
     node: node.snapshot(),
     source_frame: None,
+    entry_key: None,
   }
 }
 
@@ -231,6 +235,7 @@ fn[A] replace_pattern_node(
         revision: entry.revision.next(),
         node: node.snapshot(),
         source_frame: None,
+        entry_key: None,
       }
   }
 }
@@ -1073,13 +1078,11 @@ fn[A, O] concat_child_buses(
 ///|
 fn[A, O] CompiledPattern::single_material(
   pat : Pat[ScopedValue[A, O]],
-  id : @identity.PatternNodeId,
+  key : String,
 ) -> CompiledPattern[A, O] {
   CompiledPattern(
     pat,
-    pat
-    .entries()
-    .map(_ => CompiledEntry("\{id.value().length()}:\{id.value()}", pat)),
+    pat.entries().map(_ => CompiledEntry("\{key.length()}:\{key}", pat)),
   )
 }
 
@@ -1098,15 +1101,12 @@ fn[A, O] CompiledPattern::transform(
 ///|
 fn[A, O] opaque_compiled_entries(
   pat : Pat[ScopedValue[A, O]],
-  id : @identity.PatternNodeId,
+  key : String,
 ) -> Array[CompiledEntry[A, O]] {
   pat
   .entries()
   .map(entry => {
-    CompiledEntry(
-      "\{id.value().length()}:\{id.value()}/\{entry.entry_key()}",
-      entry,
-    )
+    CompiledEntry("\{key.length()}:\{key}/\{entry.entry_key()}", entry)
   })
 }
 
@@ -1154,6 +1154,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
   fn prepend(pat : Pat[ScopedValue[A, O]]) -> Pat[ScopedValue[A, O]] {
     pat.map_payload_in_place(value => value.prepend(id))
   }
+  let node_key = entry.entry_key.unwrap_or(id.value())
   let compiled = match entry.node {
     Reference(definition, binding, ..) => {
       let bound_context = O::bind_context(id, binding, context)
@@ -1169,7 +1170,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
         prepend(target.pat),
         Array::makei(target.entries.length(), index => {
           CompiledEntry(
-            "\{id.value().length()}:\{id.value()}/member:\{index}",
+            "\{node_key.length()}:\{node_key}/member:\{index}",
             prepend(target.entries[index].source),
           )
         }),
@@ -1180,22 +1181,22 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       let origin : O = O::make_origin(id, None, context)
       let path = PatternNodePath(id)
       let source = pat.map_payload(value => ScopedValue(value, path, origin))
-      CompiledPattern(source, opaque_compiled_entries(source, id))
+      CompiledPattern(source, opaque_compiled_entries(source, node_key))
     }
-    Silence => CompiledPattern::single_material(Pat::silence(), id)
+    Silence => CompiledPattern::single_material(Pat::silence(), node_key)
     Pure(value) => {
       let origin : O = O::make_origin(id, None, context)
       let path = PatternNodePath(id)
       CompiledPattern::single_material(
         Pat::pure(ScopedValue(value, path, origin)),
-        id,
+        node_key,
       )
     }
     Atom(pat, _, atom) => {
       let origin : O = O::make_origin(id, atom, context)
       let path = PatternNodePath(id)
       let source = pat.map_payload(value => ScopedValue(value, path, origin))
-      CompiledPattern(source, opaque_compiled_entries(source, id))
+      CompiledPattern(source, opaque_compiled_entries(source, node_key))
     }
     Fast(child, scale) => lower(child).retime(id, Fast(scale))
     Slow(child, scale) => lower(child).retime(id, Slow(scale))
@@ -1241,7 +1242,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       let child = lower(child)
       let compiled = CompiledPattern::single_material(
         prepend(child.pat.euclid(rhythm)),
-        id,
+        node_key,
       )
       { ..compiled, buses: child.buses, }.map_buses(signal => {
         euclid_slots(rhythm, signal)
@@ -1275,7 +1276,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       let entries = if unchanged {
         plain.entries.map(entry => { ..entry, source: prepend(entry.source), })
       } else {
-        [CompiledEntry("\{id.value().length()}:\{id.value()}", pat)]
+        [CompiledEntry("\{node_key.length()}:\{node_key}", pat)]
       }
       let buses = if unchanged {
         plain.buses
@@ -1321,7 +1322,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       for bus in transformed.buses {
         buses.push(bus)
       }
-      CompiledPattern(pat, opaque_compiled_entries(pat, id), buses~)
+      CompiledPattern(pat, opaque_compiled_entries(pat, node_key), buses~)
     }
     // Right-structure control merge: `provider` drives event structure and
     // onset controls while sampling `left`'s sound and keeping `left`'s buses
@@ -1357,7 +1358,11 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
           )
         },
       )
-      CompiledPattern(pat, opaque_compiled_entries(pat, id), buses=left.buses)
+      CompiledPattern(
+        pat,
+        opaque_compiled_entries(pat, node_key),
+        buses=left.buses,
+      )
     }
     // One new bus per key the provider sets, after the left side's buses,
     // plus one per inner bus of that key that combines with it: nested
@@ -1429,7 +1434,8 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
         buses=left.buses,
       )
     }
-    Sequence(children) => CompiledPattern::sequence(id, children.map(lower))
+    Sequence(children) =>
+      CompiledPattern::sequence(id, node_key, children.map(lower))
     WeightedSequence(children, weights) => {
       let count = children.length()
       let (children, buses) = concat_child_buses(children.map(lower), (
@@ -1441,7 +1447,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       let pats = children.map(child => child.pat)
       let compiled = CompiledPattern::single_material(
         prepend(sequence_weighted_known(pats, weights)),
-        id,
+        node_key,
       )
       { ..compiled, buses, }
     }
@@ -2955,6 +2961,28 @@ pub fn[A] PatternDoc::with_source_frame(
     revision: entry.revision.next(),
     node: entry.node,
     source_frame: Some(frame),
+    entry_key: entry.entry_key,
+  }
+  PatternDoc(root=self.root, revision=self.revision.next(), nodes~)
+}
+
+///|
+/// Attach an explicit live-reload member key to the root node, decoupling
+/// member identity from the internal DAG `PatternNodeId`.
+pub fn[A] PatternDoc::with_entry_key(
+  self : PatternDoc[A],
+  key : String,
+) -> PatternDoc[A] raise PatternDocError {
+  let nodes = copy_pattern_nodes(self.nodes)
+  guard nodes.get(self.root.value()) is Some(entry) else {
+    raise MissingNode(self.root.value())
+  }
+  nodes[self.root.value()] = {
+    generation: next_pattern_node_generation(),
+    revision: entry.revision.next(),
+    node: entry.node,
+    source_frame: entry.source_frame,
+    entry_key: Some(key),
   }
   PatternDoc(root=self.root, revision=self.revision.next(), nodes~)
 }

@@ -14,6 +14,8 @@ priv struct MusicGraph {
   nodes : Array[MusicNode]
   whole : Map[Int32, Int32]
   members : Array[(Int32, Int32)]
+  keys : Array[Int32]
+  mut index_start : Int32
 }
 
 ///|
@@ -143,6 +145,43 @@ fn MusicGraph::write_index(
   let (ranks, groups) = self.ordered_groups(at)
   for (slot, id) in self.members {
     writer.words[slot] = ranks[id]
+  }
+  if self.index_start >= 0 && !self.keys.is_empty() {
+    // Disambiguate only identical `(address, base_ordinal, period, content_rank)`
+    // duplicates so distinct layers sharing a base address stay independent.
+    let counts : Map[String, Int32] = Map([])
+    for key in self.keys {
+      let addr = writer.words[key]
+      let base_ord = writer.words[key + 1]
+      let rank = writer.words[key + 2]
+      let buf = StringBuilder()
+      let addr_len = writer.words[addr]
+      buf.write_string("\{addr_len}")
+      for k in 1..<=addr_len {
+        buf.write_string(":\{writer.words[addr + k]}")
+      }
+      buf.write_string(
+        "|\{base_ord}|\{writer.words[key - 4]}:\{writer.words[key - 3]}:\{writer.words[key - 2]}:\{writer.words[key - 1]}|\{rank}",
+      )
+      let bucket = buf.to_string()
+      let dup = counts.get(bucket).unwrap_or(0)
+      counts[bucket] = dup + 1
+      if dup > 0 {
+        writer.words[key + 1] = base_ord + dup * (SLOT_MEMBER_LIMIT + 1)
+      }
+    }
+    let order = Array::makei(self.keys.length(), i => i)
+    order.sort_by((a, b) => {
+      compare_member_keys(
+        writer.words,
+        self.keys[a],
+        writer.words,
+        self.keys[b],
+      )
+    })
+    for pos, row in order {
+      writer.words[self.index_start + pos] = row
+    }
   }
   // A negative edge points into a shared concatenation. Nonnegative edges
   // are dense local group numbers, including references to opaque operations.
