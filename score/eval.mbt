@@ -856,11 +856,12 @@ fn collect_voice_tree_samples(
 /// `ONSET_WORK_LIMIT` or overflows rational time on an indivisible expression.
 fn collect_reachable_samples(
   expr : PatternExpr,
-  seen_exprs : Set[PatternExpr],
+  outer_held : Bool,
+  seen_exprs : Set[(PatternExpr, Bool)],
   seen_samples : Set[Int32],
   visit : (@sound.Sample) -> Unit,
 ) -> Unit {
-  guard seen_exprs.insert_and_check(expr) else { return }
+  guard seen_exprs.insert_and_check((expr, outer_held)) else { return }
   match expr.kind {
     Hit(_) | Note(_) | Chord(_) => ()
     Sample(sample) =>
@@ -869,19 +870,48 @@ fn collect_reachable_samples(
       }
     Combine(structure) =>
       structure.each_child(child => {
-        collect_reachable_samples(child, seen_exprs, seen_samples, visit)
+        collect_reachable_samples(
+          child, outer_held, seen_exprs, seen_samples, visit,
+        )
       })
-    Reference(_, child)
-    | Slice(child, _, _)
-    | SetControl(child, _)
-    | ModulateControl(child, _, _) =>
-      collect_reachable_samples(child, seen_exprs, seen_samples, visit)
+    Reference(_, child) | Slice(child, _, _) =>
+      collect_reachable_samples(
+        child, outer_held, seen_exprs, seen_samples, visit,
+      )
+    SetControl(child, setting) =>
+      match setting.key() {
+        Hold =>
+          collect_reachable_samples(
+            child, true, seen_exprs, seen_samples, visit,
+          )
+        GateRatio if setting.value() == 0.0 &&
+          !outer_held &&
+          !expr_may_set_hold(child, Set([])) => ()
+        _ =>
+          collect_reachable_samples(
+            child, outer_held, seen_exprs, seen_samples, visit,
+          )
+      }
+    ModulateControl(child, _, key) =>
+      collect_reachable_samples(
+        child,
+        outer_held || key is Hold,
+        seen_exprs,
+        seen_samples,
+        visit,
+      )
     Jux(base, changed) => {
-      collect_reachable_samples(base, seen_exprs, seen_samples, visit)
-      collect_reachable_samples(changed, seen_exprs, seen_samples, visit)
+      collect_reachable_samples(
+        base, outer_held, seen_exprs, seen_samples, visit,
+      )
+      collect_reachable_samples(
+        changed, outer_held, seen_exprs, seen_samples, visit,
+      )
     }
     Instruments(base, voices) => {
-      collect_reachable_samples(base, seen_exprs, seen_samples, visit)
+      collect_reachable_samples(
+        base, outer_held, seen_exprs, seen_samples, visit,
+      )
       collect_voice_tree_samples(voices, seen_samples, visit)
     }
   }
@@ -890,7 +920,6 @@ fn collect_reachable_samples(
 ///|
 /// Outer time transform or scalar audibility control preserved when
 /// decomposing a `Stack` on `ONSET_WORK_LIMIT` overflow.
-/// Stored outermost-first so applying in reverse reconstructs the AST order.
 priv enum OuterOp {
   Reverse
   Fast(@pattern.TimeScale)
@@ -903,8 +932,23 @@ priv enum OuterOp {
 }
 
 ///|
-fn OuterOp::is_time_transform(self : OuterOp) -> Bool {
-  !(self is (ClosedGate | Held))
+fn OuterOp::key(self : OuterOp) -> String {
+  match self {
+    Reverse => "rev"
+    Fast(scale) => {
+      let f = scale.factor()
+      "fast:\{f.num}:\{f.den}"
+    }
+    Slow(scale) => {
+      let f = scale.factor()
+      "slow:\{f.num}:\{f.den}"
+    }
+    Iter(cycles) => "iter:\{cycles.count()}"
+    Ply(count) => "ply:\{count.value()}"
+    Euclid(rhythm) => "euclid:\{rhythm}"
+    ClosedGate => "gate:0"
+    Held => "hold"
+  }
 }
 
 ///|
@@ -944,40 +988,104 @@ fn OuterOp::apply(
 }
 
 ///|
-fn apply_outer_ops(
-  outer : Array[OuterOp],
+/// Persistent innermost-first chain of outer operations for O(1) push and
+/// direct inside-out application.
+priv enum OuterOps {
+  Empty
+  Wrap(OuterOp, OuterOps)
+}
+
+///|
+fn OuterOps::apply(
+  self : OuterOps,
   ctx : EvalContext[CandidateEvent],
   doc : @pattern.PatternDoc[CandidateEvent],
 ) -> @pattern.PatternDoc[CandidateEvent] raise @pattern.PatternDocError {
-  let mut current = doc
-  for i = outer.length() - 1; i >= 0; i = i - 1 {
-    current = outer[i].apply(ctx, current)
+  match self {
+    Empty => doc
+    Wrap(op, rest) => rest.apply(ctx, op.apply(ctx, doc))
   }
-  current
 }
 
 ///|
-fn has_outer_time_transform(outer : Array[OuterOp]) -> Bool {
-  outer.iter().any(OuterOp::is_time_transform)
+#valtype
+priv struct OuterContext {
+  ops : OuterOps
+  key : String
+  has_time_transform : Bool
+  has_closed_gate : Bool
+  has_held : Bool
 }
 
 ///|
-fn with_outer_op(outer : Array[OuterOp], op : OuterOp) -> Array[OuterOp] {
-  let next = outer.copy()
-  next.push(op)
-  next
+fn OuterContext::empty() -> OuterContext {
+  {
+    ops: Empty,
+    key: "",
+    has_time_transform: false,
+    has_closed_gate: false,
+    has_held: false,
+  }
+}
+
+///|
+fn OuterContext::push(self : OuterContext, op : OuterOp) -> OuterContext {
+  let op_key = op.key()
+  let key = if self.key.is_empty() { op_key } else { "\{self.key}/\{op_key}" }
+  {
+    ops: Wrap(op, self.ops),
+    key,
+    has_time_transform: self.has_time_transform || !(op is (ClosedGate | Held)),
+    has_closed_gate: self.has_closed_gate || op is ClosedGate,
+    has_held: self.has_held || op is Held,
+  }
+}
+
+///|
+fn OuterContext::is_closed(self : OuterContext) -> Bool {
+  self.has_closed_gate && !self.has_held
+}
+
+///|
+fn expr_may_set_hold(expr : PatternExpr, seen : Set[PatternExpr]) -> Bool {
+  guard seen.insert_and_check(expr) else { return false }
+  match expr.kind {
+    Hit(_) | Sample(_) | Note(_) | Chord(_) => false
+    Combine(structure) => {
+      let mut found = false
+      structure.each_child(child => {
+        if !found && expr_may_set_hold(child, seen) {
+          found = true
+        }
+      })
+      found
+    }
+    Reference(_, child) | Slice(child, _, _) | Instruments(child, _) =>
+      expr_may_set_hold(child, seen)
+    Jux(base, changed) =>
+      expr_may_set_hold(base, seen) || expr_may_set_hold(changed, seen)
+    SetControl(child, setting) =>
+      setting.key() is Hold || expr_may_set_hold(child, seen)
+    ModulateControl(child, _, key) =>
+      key is Hold || expr_may_set_hold(child, seen)
+  }
 }
 
 ///|
 fn collect_heard_samples(
   expr : PatternExpr,
-  outer : Array[OuterOp],
+  outer : OuterContext,
+  seen_exprs : Set[(PatternExpr, String)],
   seen_samples : Set[Int32],
   visit : (@sound.Sample) -> Unit,
 ) -> Unit {
+  guard seen_exprs.insert_and_check((expr, outer.key)) else { return }
+  if outer.is_closed() && !expr_may_set_hold(expr, Set([])) {
+    return
+  }
   let ctx : EvalContext[CandidateEvent] = EvalContext()
   let events = try {
-    let doc = apply_outer_ops(outer, ctx, ctx.eval_score(expr).doc)
+    let doc = outer.ops.apply(ctx, ctx.eval_score(expr).doc)
     doc.repeating_controlled_onsets(within=cost => {
       cost.work <= ONSET_WORK_LIMIT &&
       cost.events <= ONSET_WORK_LIMIT &&
@@ -1001,88 +1109,100 @@ fn collect_heard_samples(
     None =>
       match expr.kind {
         Combine(Degrade(child, p, _)) if p.value() < 1.0 =>
-          collect_heard_samples(child, outer, seen_samples, visit)
+          collect_heard_samples(child, outer, seen_exprs, seen_samples, visit)
         Combine(Silence | Degrade(_, _, _)) => ()
         Combine(Stack(children)) =>
           for child in children {
-            collect_heard_samples(child, outer, seen_samples, visit)
+            collect_heard_samples(child, outer, seen_exprs, seen_samples, visit)
           }
-        Combine(Sequence(children)) if !has_outer_time_transform(outer) =>
+        Combine(Sequence(children)) if !outer.has_time_transform =>
           for child in children {
-            collect_heard_samples(child, outer, seen_samples, visit)
+            collect_heard_samples(child, outer, seen_exprs, seen_samples, visit)
           }
-        Combine(Weighted(slots)) if !has_outer_time_transform(outer) =>
+        Combine(Weighted(slots)) if !outer.has_time_transform =>
           for child in slots.members() {
-            collect_heard_samples(child, outer, seen_samples, visit)
+            collect_heard_samples(child, outer, seen_exprs, seen_samples, visit)
           }
-        Combine(Every(base, changed, cycles)) if !has_outer_time_transform(
-            outer,
-          ) => {
+        Combine(Every(base, changed, cycles)) if !outer.has_time_transform => {
           if cycles.count() != 1 {
-            collect_heard_samples(base, outer, seen_samples, visit)
+            collect_heard_samples(base, outer, seen_exprs, seen_samples, visit)
           }
-          collect_heard_samples(changed, outer, seen_samples, visit)
+          collect_heard_samples(changed, outer, seen_exprs, seen_samples, visit)
         }
         Combine(Reverse(child)) =>
           collect_heard_samples(
             child,
-            with_outer_op(outer, Reverse),
+            outer.push(Reverse),
+            seen_exprs,
             seen_samples,
             visit,
           )
         Combine(Fast(child, scale)) =>
           collect_heard_samples(
             child,
-            with_outer_op(outer, Fast(scale)),
+            outer.push(Fast(scale)),
+            seen_exprs,
             seen_samples,
             visit,
           )
         Combine(Slow(child, scale)) =>
           collect_heard_samples(
             child,
-            with_outer_op(outer, Slow(scale)),
+            outer.push(Slow(scale)),
+            seen_exprs,
             seen_samples,
             visit,
           )
         Combine(Iter(child, cycles)) =>
           collect_heard_samples(
             child,
-            with_outer_op(outer, Iter(cycles)),
+            outer.push(Iter(cycles)),
+            seen_exprs,
             seen_samples,
             visit,
           )
         Combine(Ply(child, count)) =>
           collect_heard_samples(
             child,
-            with_outer_op(outer, Ply(count)),
+            outer.push(Ply(count)),
+            seen_exprs,
             seen_samples,
             visit,
           )
         Combine(Euclid(child, rhythm)) =>
           collect_heard_samples(
             child,
-            with_outer_op(outer, Euclid(rhythm)),
+            outer.push(Euclid(rhythm)),
+            seen_exprs,
             seen_samples,
             visit,
           )
         Reference(_, child) =>
-          collect_heard_samples(child, outer, seen_samples, visit)
-        Jux(base, changed) if !has_outer_time_transform(outer) => {
-          collect_heard_samples(base, outer, seen_samples, visit)
-          collect_heard_samples(changed, outer, seen_samples, visit)
+          collect_heard_samples(child, outer, seen_exprs, seen_samples, visit)
+        Jux(base, changed) if !outer.has_time_transform => {
+          collect_heard_samples(base, outer, seen_exprs, seen_samples, visit)
+          collect_heard_samples(changed, outer, seen_exprs, seen_samples, visit)
         }
         SetControl(child, setting) => {
           let next_outer = match setting.key() {
-            Hold => with_outer_op(outer, Held)
-            GateRatio if setting.value() == 0.0 =>
-              with_outer_op(outer, ClosedGate)
+            Hold => outer.push(Held)
+            GateRatio if setting.value() == 0.0 => outer.push(ClosedGate)
             _ => outer
           }
-          collect_heard_samples(child, next_outer, seen_samples, visit)
+          collect_heard_samples(
+            child, next_outer, seen_exprs, seen_samples, visit,
+          )
         }
         ModulateControl(child, _, key) if !(key is (GateRatio | Hold)) =>
-          collect_heard_samples(child, outer, seen_samples, visit)
-        _ => collect_reachable_samples(expr, Set([]), seen_samples, visit)
+          collect_heard_samples(child, outer, seen_exprs, seen_samples, visit)
+        _ =>
+          collect_reachable_samples(
+            expr,
+            outer.has_held,
+            Set([]),
+            seen_samples,
+            visit,
+          )
       }
   }
 }
@@ -1095,5 +1215,5 @@ pub fn PatternExpr::each_heard_sample(
   self : PatternExpr,
   visit : (@sound.Sample) -> Unit,
 ) -> Unit {
-  collect_heard_samples(self, [], Set([]), visit)
+  collect_heard_samples(self, OuterContext::empty(), Set([]), Set([]), visit)
 }

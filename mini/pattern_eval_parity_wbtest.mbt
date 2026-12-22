@@ -476,6 +476,53 @@ test "PatternExpr::each_heard_sample decomposes independent layers on onset budg
     ] {
     assert_eq(heard_sample_names(parse(source)), ["burst"])
   }
+
+  // Muted slow sibling under an outer time transform stays pruned when no Hold is reachable,
+  // while an inner Hold still overrides gate(0).
+  assert_eq(
+    heard_sample_names(
+      parse("(s(\"burst\") + s(\"piano_c4\").slow(512).gate(0)).rev()"),
+    ),
+    ["burst"],
+  )
+  assert_eq(
+    heard_sample_names(
+      parse("(s(\"burst\") + s(\"piano_c4\").gate(0).slow(512)).rev()"),
+    ),
+    ["burst"],
+  )
+  assert_eq(
+    heard_sample_names(
+      parse(
+        "(s(\"burst\") + s(\"piano_c4\").gate(0).slice(2, \"0 1\").slow(512)).rev()",
+      ),
+    ),
+    ["burst"],
+  )
+  assert_eq(
+    heard_sample_names(
+      parse(
+        "(s(\"burst\") + s(\"piano_c4\").hold(\"~ 0.2\").slow(512).gate(0)).rev()",
+      ),
+    ),
+    ["burst", "piano_c4"],
+  )
+
+  // Shared DAG with outer time transforms memoizes (expr, outer_context) instead of
+  // re-evaluating exponentially.
+  let shared_dag = parse(
+    "let a0 = s(\"burst\").slow(512).rev(); " +
+    "let a1 = stack(a0, a0); let a2 = stack(a1, a1); let a3 = stack(a2, a2); " +
+    "let a4 = stack(a3, a3); let a5 = stack(a4, a4); let a6 = stack(a5, a5); a6",
+  )
+  assert_eq(heard_sample_names(shared_dag), ["burst"])
+
+  // Deep shared DAG (2^20 paths) finishes immediately thanks to (expr, outer.key) memoization.
+  let mut deep = parse("s(\"burst\").slow(512).rev()")
+  for _ in 0..<20 {
+    deep = @score.stack([deep, deep])
+  }
+  assert_eq(heard_sample_names(deep), ["burst"])
 }
 
 ///|
