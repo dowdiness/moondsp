@@ -100,6 +100,7 @@ pub(all) enum PatternTree[L] {
   Combine(PatternStructure[PatternTree[L]])
 }
 pub fn[L, R] PatternTree::fold(Self[L], combine~ : (PatternStructure[R]) -> R raise?, leaf~ : (L) -> R raise?) -> R raise?
+pub fn[A] PatternTree::to_doc(Self[A], next_id~ : () -> @identity.PatternNodeId) -> @pattern.PatternDoc[A] raise @pattern.PatternDocError
 
 pub struct ReferenceBinding {
   // private fields

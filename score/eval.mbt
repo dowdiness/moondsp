@@ -1291,6 +1291,53 @@ pub fn PatternExpr::to_snapshot(
 }
 
 ///|
+/// Lower a generic `PatternTree[A]` into a `@pattern.PatternDoc[A]` using the
+/// caller-supplied node ID generator, so multiple trees (e.g. voice-onset
+/// overlays) can share one non-colliding ID sequence without duplicating
+/// `PatternStructure` lowering.
+#internal(score_compilation)
+pub fn[A] PatternTree::to_doc(
+  self : PatternTree[A],
+  next_id~ : () -> @identity.PatternNodeId,
+) -> @pattern.PatternDoc[A] raise @pattern.PatternDocError {
+  self.fold(
+    combine=structure => {
+      match structure {
+        Silence => @pattern.PatternDoc::silence(id=next_id())
+        Sequence([only]) => only
+        Sequence(docs) =>
+          @pattern.PatternDoc::sequence(
+            id=next_id(),
+            docs=docs.iter().collect(),
+          )
+        Stack([only]) => only
+        Stack(docs) =>
+          @pattern.PatternDoc::stack(id=next_id(), docs=docs.iter().collect())
+        Weighted(slots) =>
+          @pattern.PatternDoc::sequence_weighted(id=next_id(), slots~)
+        Reverse(doc) => doc.rev(id=next_id())
+        Fast(doc, factor) => doc.fast(id=next_id(), factor~)
+        Slow(doc, factor) => doc.slow(id=next_id(), factor~)
+        Iter(doc, cycles) => doc.iter(id=next_id(), cycles~)
+        Ply(doc, count) => doc.ply(id=next_id(), count~)
+        Euclid(doc, rhythm) => doc.euclid(id=next_id(), rhythm~)
+        Degrade(doc, p, _) =>
+          if p.value() <= 0.0 {
+            doc
+          } else if p.value() >= 1.0 {
+            @pattern.PatternDoc::silence(id=next_id())
+          } else {
+            doc.degrade_by(id=next_id(), p~)
+          }
+        Every(base, changed, cycles) =>
+          base.every(id=next_id(), n=cycles, transformed=changed)
+      }
+    },
+    leaf=value => @pattern.PatternDoc::pure(id=next_id(), value~),
+  )
+}
+
+///|
 const ONSET_WORK_LIMIT : Double = 4096.0
 
 ///|
