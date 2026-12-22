@@ -224,3 +224,120 @@ test "728 parity edit independent note using named layer" {
     true,
   )
 }
+
+///|
+fn review728_ticks_from(
+  before : String,
+  after : String,
+  old_layer : Int32,
+  new_layer : Int32,
+) -> Unit raise {
+  let a = finish_score(PlaybackInput::text(before))
+  let b = finish_score(PlaybackInput::text(after))
+  let result = @build.compare_scores(a.program, b.program)
+  let active = FixedArray::makei(SLOT_MEMBER_LIMIT, i => {
+    (i.to_int64() + 1L) * 10L
+  })
+  let rows = FixedArray::make(SLOT_MEMBER_LIMIT, -1L)
+  let count = @build.inherit_ticks(
+    @build.loop_predecessors(result).unwrap(),
+    active,
+    rows,
+    99L,
+  )
+  assert_true(count > new_layer)
+  assert_eq(rows[new_layer], active[old_layer])
+}
+
+///|
+test "728 recheck P1 duplicate pure-silence structures compile and match" {
+  for
+    source in [
+      "stack(s(\"~ ~\"), s(\"[~ ~] bd\"))", "stack(s(\"~ ~\"), s(\"~ ~\"))", "stack(s(\"~*2\"), s(\"~*2 sd\"))",
+      "stack(s(\"~ ~\"), s(\"~ ~\"), s(\"bd\"))", "s(\"[~ ~] [~ ~] bd\")", "s(\"~*2 ~*2 bd\")",
+    ] {
+    let input = match Draft(source).prepare_playback() {
+      Ok(input) => input
+      Err(diag) => fail("unexpected error for \{source}: \{diag.problem()}")
+    }
+    ignore(input.lower())
+    check_key_edit(source, source)
+    check_match(source, source, true)
+  }
+  for
+    (before, after) in [
+      (
+        "stack(s(\"~ ~\"), s(\"[~ ~] bd\").fadeIn(4))", "s(\"[~ ~] bd\").fadeIn(4)",
+      ),
+      ("stack(s(\"~*2\"), s(\"~*2 sd\").fadeIn(4))", "s(\"~*2 sd\").fadeIn(4)"),
+      ("stack(s(\"~? bd\"), s(\"~? sd\").fadeIn(4))", "s(\"~? sd\").fadeIn(4)"),
+      ("s(\"[~ ~] [~ ~] bd\")", "stack(s(\"~ ~\"), s(\"[~ ~] [~ ~] bd\"))"),
+    ] {
+    check_key_edit(before, after)
+    check_match(before, after, true)
+  }
+  review728_ticks_from(
+    "stack(s(\"~ ~\"), s(\"[~ ~] bd\").fadeIn(4))", "s(\"[~ ~] bd\").fadeIn(4)",
+    1, 0,
+  )
+  check_key_edit("stack(s(\"~ ~\"), s(\"~ ~\"))", "s(\"~ ~\")")
+  check_match("stack(s(\"~ ~\"), s(\"~ ~\"))", "s(\"~ ~\")", true)
+  review728_ticks_from(
+    "stack(s(\"~*2\"), s(\"~*2 sd\").fadeIn(4))", "s(\"~*2 sd\").fadeIn(4)", 0, 0,
+  )
+  review728_ticks(
+    "stack(s(\"~? bd\"), s(\"~? sd\").fadeIn(4))", "s(\"~? sd\").fadeIn(4)", 0,
+  )
+}
+
+///|
+test "728 recheck P2 comma-separated overlay preserves sibling fadeIn" {
+  for
+    (before, after) in [
+      ("note(\"60,64\").fadeIn(4)", "note(\"62,64\").fadeIn(4)"),
+      ("s(\"bd,sd\").fadeIn(4)", "s(\"hh,sd\").fadeIn(4)"),
+      (
+        "stack(s(\"bd\"), s(\"sd\")).fadeIn(4)", "stack(s(\"hh\"), s(\"sd\")).fadeIn(4)",
+      ),
+    ] {
+    review728_ticks(before, after, 1)
+    check_key_edit(before, after)
+    check_match(before, after, true)
+  }
+}
+
+///|
+test "728 recheck P2 distinct control values and duration weights isolate layers" {
+  for
+    (before, after) in [
+      (
+        "stack(note(\"C4\").fadeIn(2), note(\"60\").fadeIn(4))", "stack(note(\"D4\").fadeIn(2), note(\"60\").fadeIn(4))",
+      ),
+      (
+        "stack(note(\"C4\").pan(-1), note(\"60\").pan(1).fadeIn(4))", "stack(note(\"D4\").pan(-1), note(\"60\").pan(1).fadeIn(4))",
+      ),
+      (
+        "stack(note(\"C4\").gain(0.5), note(\"60\").fadeIn(4))", "stack(note(\"D4\").gain(0.5), note(\"60\").fadeIn(4))",
+      ),
+      (
+        "stack(note(\"C4@2 E4\"), note(\"60@3 64\").fadeIn(4))", "stack(note(\"D4@2 E4\"), note(\"60@3 64\").fadeIn(4))",
+      ),
+    ] {
+    review728_ticks(before, after, 1)
+    check_key_edit(before, after)
+    check_match(before, after, true)
+  }
+}
+
+///|
+test "728 recheck P2 identity iter(1) and ply(1) preserve fadeIn" {
+  for
+    (before, after) in [
+      ("s(\"bd\").fadeIn(4)", "s(\"bd\").iter(1).fadeIn(4)"),
+      ("s(\"bd\").fadeIn(4)", "s(\"bd\").ply(1).fadeIn(4)"),
+    ] {
+    review728_ticks_from(before, after, 0, 0)
+    check_key_edit(before, after)
+    check_match(before, after, true)
+  }
+}

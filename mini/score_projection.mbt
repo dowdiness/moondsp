@@ -403,10 +403,36 @@ fn ScoreWriter::write_material(
   self.words[cursor] = self.used
   // A chord or outer reference contributes one contiguous run. Sort the
   // runs once, leaving their ordinals and the dispatch directory untouched.
+  let seen_addresses : Array[(Int32, Int32)] = []
   for (first, anchor) in anchors {
     let address = self.write_address(anchor, at)
+    let mut dup = 0
+    for j in 0..<seen_addresses.length() {
+      let (prev_addr, prev_count) = seen_addresses[j]
+      if self.words[prev_addr] == self.words[address] {
+        let mut same = true
+        for k in 1..<=self.words[address] {
+          if self.words[prev_addr + k] != self.words[address + k] {
+            same = false
+            break
+          }
+        }
+        if same {
+          dup = prev_count
+          seen_addresses[j] = (prev_addr, prev_count + 1)
+          break
+        }
+      }
+    }
+    if dup == 0 {
+      seen_addresses.push((address, 1))
+    }
     for i in first..<(first + anchor.summary.shape.count()) {
       self.words[keys[i]] = address
+      if dup > 0 {
+        self.words[keys[i] + 1] = self.words[keys[i] + 1] +
+          dup * (SLOT_MEMBER_LIMIT + 1)
+      }
     }
   }
   anchors.sort_by((a, b) => {

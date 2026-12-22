@@ -800,19 +800,27 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
     Degrade(item, probability, step) =>
       if A::is_exact() {
         let salt = degrade_salt(step)
+        let params = "\{probability.value()}\{salt}"
         let rng_seed = item.seed
           .then(@identity.ContentSeed::from_text(salt))
           .rng_seed()
-        let seed = compose_seed(
-          "degrade",
-          [item],
-          params="\{probability.value()}\{salt}",
-        )
-        let id = self.ids.structural_id(
-          "degrade",
-          [item.doc.root()],
-          params="\{probability.value()}\{salt}",
-        )
+        let seed = compose_seed("degrade", [item], params~)
+        if item.is_silence {
+          return self.cached_silence_structure(
+            silence_cache,
+            "degrade",
+            [item.doc.root()],
+            params~,
+            id => {
+              Evaluated::Evaluated(
+                item.doc.degrade_by(id~, p=probability, seed=rng_seed),
+                seed,
+                is_silence=true,
+              )
+            },
+          )
+        }
+        let id = self.ids.structural_id("degrade", [item.doc.root()], params~)
         Evaluated::Evaluated(
           item.doc.degrade_by(id~, p=probability, seed=rng_seed),
           seed,
@@ -1430,7 +1438,7 @@ fn[A : ScoreValue] EvalContext::evaluate_node(
     }
   }
   match anchors.bind(a => a.frame_for(expr)) {
-    Some(frame) if !(expr.kind is Combine(Silence)) =>
+    Some(frame) if !evaluated.is_silence =>
       Evaluated::Evaluated(
         evaluated.doc.with_source_frame(frame~),
         evaluated.seed,
