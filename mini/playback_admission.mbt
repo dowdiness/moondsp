@@ -441,22 +441,21 @@ fn admit_section(
   for layer in section.layers() {
     let doc = layer.content()
     let cost = doc.query_cost(local_width)
-    let depth_excess = check_bound(
-      None,
-      QueryDepth,
-      cost.depth.to_double(),
-      PLAYBACK_DEPTH_LIMIT.to_double(),
-      (),
-      source~,
-    )
-    let structural = check_bound(
-      depth_excess,
-      TimePrecision,
-      cost.magnitude * growth,
-      playback_magnitude_limit,
-      (),
-      source~,
-    )
+    let structural = None
+      |> check_bound(
+        QueryDepth,
+        cost.depth.to_double(),
+        PLAYBACK_DEPTH_LIMIT.to_double(),
+        (),
+        source~,
+      )
+      |> check_bound(
+        TimePrecision,
+        cost.magnitude * growth,
+        playback_magnitude_limit,
+        (),
+        source~,
+      )
     if structural is Some({ detail, .. }) {
       raise OverLimit(
         PlaybackBudget(
@@ -578,21 +577,15 @@ fn admit_arrangement(
   let peak = exact_arrangement_peak(
     outline, costs, duration, repeating, window_span,
   )
-  let worst = check_bound(
-    None,
-    EventsPerBlock,
-    peak.events.value,
-    MAX_EVENTS_PER_QUERY.to_double(),
-    peak.events,
-  )
-  if check_bound(
-      worst,
-      QueryWork,
-      peak.work.value,
-      PLAYBACK_WORK_LIMIT,
-      peak.work,
+  let worst = None
+    |> check_bound(
+      EventsPerBlock,
+      peak.events.value,
+      MAX_EVENTS_PER_QUERY.to_double(),
+      peak.events,
     )
-    is Some({ detail, context: winning_peak, .. }) {
+    |> check_bound(QueryWork, peak.work.value, PLAYBACK_WORK_LIMIT, peak.work)
+  if worst is Some({ detail, context: winning_peak, .. }) {
     let spans = outline.map(p => p.span)
     let window = peak_cycle_window(
       spans,
