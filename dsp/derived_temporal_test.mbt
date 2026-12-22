@@ -166,8 +166,8 @@ fn Turn::Turn() -> Turn {
 }
 
 ///|
-/// Read before moving. Only `step` is ever stored, so a reader may add any
-/// offset to the result without bending the clock.
+/// Read before moving. Only `step` advances the stored phase, so a reader may
+/// add any offset to the result without bending the clock.
 fn Turn::advance(self : Turn, step : UInt32) -> UInt32 {
   let phase = self.phase
   self.phase = phase + step

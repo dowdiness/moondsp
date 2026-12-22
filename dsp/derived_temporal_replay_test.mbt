@@ -180,6 +180,23 @@ test "a leaking decay is Burst, for lengths 0, 1 and longer, restrikes and stops
 }
 
 ///|
+test "a negative decay that underflows ends in +0, where Burst ends in -0" {
+  let burst = Burst(1, 200)
+  let decay = Decay(Leak::over(1.0), 200)
+  burst.start(-1.0F)
+  decay.start(-1.0F)
+  for n in 0..<200 {
+    let expected = burst.tick()
+    let actual = decay.tick()
+    assert_eq(actual, expected)
+    assert_eq(
+      actual.reinterpret_as_uint() == expected.reinterpret_as_uint(),
+      n < 104,
+    )
+  }
+}
+
+///|
 test "a line is Adsr's decay read before its tick, so Adsr's own output is one frame ahead" {
   for length in [1, 2, 3, 48, 4800] {
     let line = Decay(Line(), length)
@@ -434,6 +451,13 @@ test "the derived hit is the direct PM drum, and changing its modulation curve t
     expected[n] = direct.tick()
     actual[n] = derived.tick()
     changed[n] = variant.tick()
+    if n == 12000 {
+      // A stop rewinds too, though nothing is heard of it.
+      assert_eq(direct.tone.carrier.phase(), 0.0)
+      assert_eq(direct.tone.modulator.phase(), 0.0)
+      assert_eq(derived.tone.carrier.phase, 0)
+      assert_eq(derived.tone.modulator.phase, 0)
+    }
     // The voice's clocks, level and pitch do not see the modulation curve.
     assert_eq(derived.tone.carrier.phase, variant.tone.carrier.phase)
     assert_eq(derived.tone.modulator.phase, variant.tone.modulator.phase)

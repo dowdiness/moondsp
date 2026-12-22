@@ -25,7 +25,7 @@ equality within a target unless a row says otherwise.
 |---|---|---|
 | `Leak` ticked with a signal | `Pole` | identical |
 | `Leak` ticked with a held target | `StepSmoother` | **different endings**, below |
-| `Decay[Leak]` | `Burst`, lengths 0, 1, 2, 48, 200 | identical |
+| `Decay[Leak]` | `Burst`, lengths 0, 1, 2, 48, 200 | identical until it underflows: a negative decay then holds +0 here and −0 there |
 | `Decay[Leak]` of 6,632 frames | `DuckEnvelope`, 10 ms | identical |
 | `Decay[Line]` | `Adsr` with only a decay | identical to the level *before* each tick |
 | `Turn` with an offset read | `Oscillator`, sine and saw | identical for finite offsets, either step sign |
@@ -43,8 +43,10 @@ from 440 to 880 Hz at 48 kHz:
 | 1 s | frame 248,959 | −7.0 cents | frame 867,123 |
 | 10 s | frame 1,468,121 | −2.8 cents | frame 8,670,246 |
 
-The 10 s row is a single measurement and is not asserted. Once the update
-is smaller than half a binary32 step, `Leak` rests short of its target.
+The 10 s row is a single measurement and is not asserted. `Leak` rests
+while the exact update is still about 0.8 of a binary32 step (20 ms and 1 s).
+It rounds `retain * v` and `feed * x` separately, and their sum rounds back to
+the same value.
 `StepSmoother` carries the lost fraction. That carry is the
 reason to keep it. The same algebra does not make them interchangeable.
 
@@ -88,16 +90,16 @@ the same change needs a second struct with its own start, countdown and
 idle rule, plus a changed field type.
 
 A second reader of `Turn` adds an offset to the returned phase. It cannot
-move the clock, since only `step` is stored. Another constructor call gives
+move the clock, since only `step` advances the stored phase. Another constructor call gives
 an independent instance.
 
 ## Checks
 
-Thirteen tests pass on Native, JS and Wasm-GC. Generated scores of strikes
+Fourteen tests pass on Native, JS and Wasm-GC. Generated scores of strikes
 on any frames, including shared frames and lengths from 0 to 129, match a
 reference indexed by age in single frames, one block and uneven blocks with
-empty ones. `turn_units` matches `PhaseStep` on 2,000 generated bit patterns
-and the half-turn edges. Thirteen temporary faults were each rejected on
+empty ones. `turn_units` matches `PhaseStep` on the finite values among
+2,000 random bit patterns and on the half-turn edges. Thirteen temporary faults were each rejected on
 Native, among them a phase that keeps the offset, a decay one frame too long, strikes
 applied only at block starts, a missing fold and a rewind that forgets the
 modulator. A fourteenth made the test loop forever and proves nothing.
@@ -113,10 +115,10 @@ done
 The [measurements](../performance/2026-12-19-dsp-composition.md#derived-decays-and-phase-reads-2026-12-22)
 found zero render allocations. The whole derived hit took 1.07 times the
 direct one on Native and 0.79 times on Wasm-GC, with three more objects and
-72 more live bytes. Differences came from arithmetic, not from composing
-the parts: `feed * 0` in the decay, and the checked `Float::to_int` in the
-phase conversion. `PhaseStep` does not expose its units, so code outside
-`dsp` must repeat that conversion and pay for its checks.
+72 more live bytes. In the decay the extra time was `feed * 0`, and in the
+Native PM pair the checked `Float::to_int` of the phase conversion. The
+causes in the whole hit were not separated. `PhaseStep` does not expose its
+units, so code outside `dsp` must repeat that conversion.
 
 ## What this decides
 

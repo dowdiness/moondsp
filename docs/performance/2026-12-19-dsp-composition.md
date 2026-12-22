@@ -187,8 +187,8 @@ mean and worst callback, and underruns before deciding on device use.
 [#396](https://github.com/dowdiness/moondsp/issues/396) rebuilds four direct
 paths from [two updates and a counted life](../development/2026-12-22-dsp-derived-temporal.md).
 `bash scripts/bench-composition/run.sh derived` applies the protocol above
-to them: 48 kHz, 80 sweeps per cell, a restrike every 6,000 frames so no
-frame is idle. Base `a2ce2cd2` with these local sources, same host and
+to them: 48 kHz, two forms and so 40 sweeps per cell, a restrike every
+6,000 frames so no frame is idle. Base `a2ce2cd2` with these local sources, same host and
 tools as above, moonc ca74ebe6d.
 
 Mean ± SD in µs per 128 frames, then the ratio of means.
@@ -207,8 +207,9 @@ Mean ± SD in µs per 128 frames, then the ratio of means.
 The line rows do not compare equal work. `Adsr` also carries four stages,
 and the row reads its level before each tick to line the samples up.
 
-Three temporary edits located the differences. Each changed arithmetic,
-none changed the composition.
+Three temporary edits located the difference in the leaking decay and in the
+Native PM pair. Each changed arithmetic, none changed the composition. The
+other rows, including the whole hit, were not taken apart this way.
 
 | Edit to the derived source | Path | Ratio before | Ratio after |
 |---|---|---:|---:|
