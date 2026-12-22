@@ -780,23 +780,6 @@ fn[A] MiniDocBuilder::control_value_doc(
 }
 
 ///|
-fn parse_doc_internal(
-  input : String,
-  catalog : @sound.Catalog,
-) -> ScoreDoc raise SourceProblem {
-  guard !input.is_empty() else { raise Mistake(0, "empty input") }
-  let p = Parser(input, catalog~)
-  p.parse_bindings()
-  let root = p.resolve_layers()
-  let builder = MiniDocBuilder()
-  builder.build_expressions(
-    p.expressions,
-    reachable_expressions(p.expressions, Pattern(root)),
-  )
-  builder.expression_docs[root.0]
-}
-
-///|
 /// Parse one or more top-level pattern layers separated by newlines.
 /// Each layer may optionally start with `$:`.
 fn Parser::resolve_layers(self : Parser) -> ExprId raise SourceProblem {
@@ -841,7 +824,16 @@ pub fn parse_doc(
   input : String,
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> ScoreDoc raise SourceProblem {
-  parse_doc_internal(input, catalog)
+  guard !input.is_empty() else { raise Mistake(0, "empty input") }
+  let p = Parser(input, catalog~)
+  p.parse_bindings()
+  let root = p.resolve_layers()
+  let builder = MiniDocBuilder()
+  builder.build_expressions(
+    p.expressions,
+    reachable_expressions(p.expressions, Pattern(root)),
+  )
+  builder.expression_docs[root.0]
 }
 
 ///|

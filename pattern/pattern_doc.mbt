@@ -2573,6 +2573,8 @@ pub fn PatternDoc::control_atom(
 }
 
 ///|
+/// Build a binding-tracked reference node. Pass `label` to carry a human-readable
+/// binding name for `cost_shares` diagnostics.
 pub fn[A] PatternDoc::reference_with_binding(
   id~ : @identity.PatternNodeId,
   resolved_reference~ : ResolvedReference[A],
@@ -3234,6 +3236,9 @@ pub fn[A] PatternDoc::sequence_weighted(
 }
 
 ///|
+/// Layer `docs` simultaneously. Set `attributable=false` for internal stacks
+/// (such as expanded chord voicings) that should not emit `StackBranch` culprits
+/// or delegate attribution in `cost_shares`.
 pub fn[A] PatternDoc::stack(
   id~ : @identity.PatternNodeId,
   docs~ : Array[PatternDoc[A]],
@@ -3256,7 +3261,8 @@ pub fn[A] PatternDoc::stack(
 /// A use-site node referencing an immutable definition document. The definition
 /// keeps its own node identities; combining uses does not duplicate its nodes.
 /// References cannot form cycles because construction only accepts existing
-/// immutable documents.
+/// immutable documents. Pass `label` to carry a human-readable binding name for
+/// `cost_shares` diagnostics.
 pub fn[A] PatternDoc::reference(
   id~ : @identity.PatternNodeId,
   definition~ : PatternDoc[A],

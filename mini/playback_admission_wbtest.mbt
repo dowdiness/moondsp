@@ -769,3 +769,58 @@ test "ScoreAudit::seal catches single-score BlockReads with onset plus follower 
     msg.contains("in cycles 0..16"),
   )
 }
+
+///|
+test "parse and parse_song attribute lowerability failures via PatternExpr::to_doc" {
+  // 1. Standalone chord uses attributable=false, so heaviest stays empty.
+  let chord_result : Result[@score.Pattern, SourceProblem] = Ok(
+    parse("chord(\"Cmaj7\").slow(100000000)"),
+  ) catch {
+    problem => Err(problem)
+  }
+  guard chord_result is Err(OverLimit(PlaybackBudget(chord_detail))) else {
+    fail("expected PlaybackBudget for standalone chord via parse")
+  }
+  assert_true(chord_detail.heaviest.is_empty())
+
+  // 2. Named chord binding carries its label through PatternExpr::to_doc.
+  let named_chord =
+    #|let beat = s("bd");
+    #|let pad = chord("Cmaj7").slow(100000000);
+    #|beat + pad
+  let pad_result : Result[@score.Pattern, SourceProblem] = Ok(
+    parse(named_chord),
+  ) catch {
+    problem => Err(problem)
+  }
+  guard pad_result is Err(OverLimit(PlaybackBudget(pad_detail))) else {
+    fail("expected PlaybackBudget for named chord via parse")
+  }
+  assert_eq(pad_detail.heaviest[0].source, Layer(section=None, name="pad"))
+
+  // 3. Unnamed user stack emits 1-based StackBranch index.
+  let stack_result : Result[@score.Pattern, SourceProblem] = Ok(
+    parse("s(\"bd\") + s(\"sd\").slow(100000000)"),
+  ) catch {
+    problem => Err(problem)
+  }
+  guard stack_result is Err(OverLimit(PlaybackBudget(stack_detail))) else {
+    fail("expected PlaybackBudget for anonymous stack via parse")
+  }
+  assert_eq(stack_detail.heaviest[0].source, StackBranch(section=None, index=2))
+
+  // 4. parse_song preserves named binding attribution via PatternExpr::to_doc.
+  let song_source =
+    #|let beat = s("bd");
+    #|let pad = chord("Cmaj7").slow(100000000);
+    #|song(section("a", 1, beat + pad), part("p1", "a"))
+  let song_result : Result[@song.Song[@score.Pattern], SourceProblem] = Ok(
+    parse_song(song_source),
+  ) catch {
+    problem => Err(problem)
+  }
+  guard song_result is Err(OverLimit(PlaybackBudget(song_detail))) else {
+    fail("expected PlaybackBudget for named chord via parse_song")
+  }
+  assert_eq(song_detail.heaviest[0].source, Layer(section=None, name="pad"))
+}
