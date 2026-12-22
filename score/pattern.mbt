@@ -241,7 +241,7 @@ pub(all) enum PatternExprKind {
   Sample(@sound.Sample)
   Note(Double)
   Chord(ReadOnlyArray[Int32])
-  Reference(@identity.PatternNodeId, PatternExpr)
+  Reference(@identity.PatternNodeId, PatternExpr, label~ : String?)
   Jux(PatternExpr, PatternExpr)
   Instruments(PatternExpr, PatternTree[VoiceLeaf])
   Slice(PatternExpr, PatternTree[Int32], Int32)

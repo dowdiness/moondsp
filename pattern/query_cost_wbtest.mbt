@@ -574,6 +574,7 @@ test "PatternDoc::cost_shares identifies dominant Reference or StackBranch" {
       assert_eq(stacked.cost_shares(Magnitude, 0.0).map(e => e.0), [
         CostCulprit::Reference(
           @identity.PatternNodeId::from_string("ref_heavy"),
+          label=None,
         ),
       ])
       let unnamed_docs = Array::makei(total, i => {
@@ -833,7 +834,7 @@ test "single named reference event share matches total query_cost across arbitra
             return false
           }
         } else {
-          guard shares[:] is [(Reference(found_id), value)] else {
+          guard shares[:] is [(Reference(found_id, label=None), value)] else {
             return false
           }
           if found_id != ref_id {
@@ -851,4 +852,138 @@ test "single named reference event share matches total query_cost across arbitra
     }
   }
   @qc.quick_check_fn(prop, max_success=100)
+}
+
+///|
+test "cost_shares propagates reference label from reference and reference_with_binding" {
+  let builder = { docs: [], serial: 0L, }
+  let a = builder.note(0)
+  let id1 = builder.id()
+  let r1 = PatternDoc::reference(id=id1, definition=a, label="drums")
+  let shares1 = r1.cost_shares(Events, 1.0)
+  guard shares1[:] is [(Reference(found1, label=Some("drums")), _)] else {
+    fail(
+      "expected Reference with label Some(\"drums\"), got \{@debug.to_string(shares1)}",
+    )
+  }
+  assert_eq(found1, id1)
+
+  let epoch = @identity.SourceEpoch::SourceEpoch(1L)
+  let resolved = ResolvedReference::ResolvedReference(
+    definition=a,
+    definition_id=@identity.DefinitionId::DefinitionId(epoch, 1L),
+    reference=@identity.ReferenceId::ReferenceId(epoch, 1L),
+    binding=@identity.ReferenceBindingId::ReferenceBindingId(epoch, 1L),
+  )
+  let id2 = builder.id()
+  let r2 = PatternDoc::reference_with_binding(
+    id=id2,
+    resolved_reference=resolved,
+    label="bass",
+  )
+  let shares2 = r2.cost_shares(Events, 1.0)
+  guard shares2[:] is [(Reference(found2, label=Some("bass")), _)] else {
+    fail(
+      "expected Reference with label Some(\"bass\"), got \{@debug.to_string(shares2)}",
+    )
+  }
+  assert_eq(found2, id2)
+}
+
+///|
+test "non-attributable stack does not emit StackBranch culprits" {
+  let builder = { docs: [], serial: 0L, }
+  let a = builder.note(0)
+  let b = builder.note(1)
+  let chord = PatternDoc::stack(
+    id=builder.id(),
+    docs=[a, b],
+    attributable=false,
+  )
+  assert_eq(chord.cost_shares(Events, 1.0).length(), 0)
+  // Wrapped inside a labelled reference, attribution stays on the reference,
+  // not delegated into chord tones.
+  let ref_id = builder.id()
+  let layer = PatternDoc::reference(id=ref_id, definition=chord, label="pad")
+  let shares = layer.cost_shares(Events, 1.0)
+  guard shares[:] is [(Reference(found_id, label=Some("pad")), value)] else {
+    fail(
+      "expected Reference with label Some(\"pad\"), got \{@debug.to_string(shares)}",
+    )
+  }
+  assert_eq(found_id, ref_id)
+  assert_true(value > 0.0)
+}
+
+///|
+test "cost_shares does not collide across independent definitions reusing the same node IDs" {
+  let shared_atom_id = @identity.PatternNodeId::from_string("shared_leaf")
+  let shared_op_id = @identity.PatternNodeId::from_string("shared_op")
+  let shared_inner_ref_id = @identity.PatternNodeId::from_string("shared_inner")
+  let shared_wrap_id = @identity.PatternNodeId::from_string("shared_wrap")
+
+  let drums_def = PatternDoc::atom(id=shared_atom_id, value=1)
+  let bass_def = PatternDoc::atom(id=shared_atom_id, value=2).fast(
+    id=shared_op_id,
+    factor=TimeScale::TimeScale(@time.Rational::from_int(8)),
+  )
+
+  // Two independent delegatable wrapper definitions that reuse identical
+  // internal node IDs ("shared_wrap" and "shared_inner").
+  let drums_inner = PatternDoc::reference(
+    id=shared_inner_ref_id,
+    definition=drums_def,
+    label="drums",
+  )
+  let bass_inner = PatternDoc::reference(
+    id=shared_inner_ref_id,
+    definition=bass_def,
+    label="bass",
+  )
+  let drums_wrap = PatternDoc::stack(id=shared_wrap_id, docs=[drums_inner])
+  let bass_wrap = PatternDoc::stack(id=shared_wrap_id, docs=[bass_inner])
+
+  let outer_drums = PatternDoc::reference(
+    id=@identity.PatternNodeId::from_string("outer_drums"),
+    definition=drums_wrap,
+    label="outer_drums",
+  )
+  let outer_bass = PatternDoc::reference(
+    id=@identity.PatternNodeId::from_string("outer_bass"),
+    definition=bass_wrap,
+    label="outer_bass",
+  )
+
+  let stack_ab = PatternDoc::stack(
+    id=@identity.PatternNodeId::from_string("stack_ab"),
+    docs=[outer_drums, outer_bass],
+  )
+  let stack_ba = PatternDoc::stack(
+    id=@identity.PatternNodeId::from_string("stack_ba"),
+    docs=[outer_bass, outer_drums],
+  )
+
+  for metric in [QueryCostMetric::Events, QueryCostMetric::Work] {
+    let shares_ab = stack_ab.cost_shares(metric, 1.0)
+    let shares_ba = stack_ba.cost_shares(metric, 1.0)
+    assert_eq(shares_ab.length(), 2)
+    assert_eq(shares_ba.length(), 2)
+    let map_ab : Map[String, Double] = Map([])
+    for pair in shares_ab {
+      guard pair.0 is Reference(_, label=Some(name)) else {
+        fail("expected labelled Reference culprit")
+      }
+      map_ab[name] = pair.1
+    }
+    let map_ba : Map[String, Double] = Map([])
+    for pair in shares_ba {
+      guard pair.0 is Reference(_, label=Some(name)) else {
+        fail("expected labelled Reference culprit")
+      }
+      map_ba[name] = pair.1
+    }
+    assert_eq(map_ab["drums"], map_ba["drums"])
+    assert_eq(map_ab["bass"], map_ba["bass"])
+    assert_true(map_ab["bass"] > map_ab["drums"])
+  }
 }

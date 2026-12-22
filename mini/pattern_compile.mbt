@@ -114,7 +114,9 @@ fn lower_to_pattern_expr(
         ) catch {
           _ => raise Internal("invalid binding node id")
         }
-        @score.PatternExpr(Reference(id, nodes[definition.body.0]))
+        @score.PatternExpr(
+          Reference(id, nodes[definition.body.0], label=Some(name)),
+        )
       }
       Instruments(NoteExpr(base), syntax) => {
         let voices : @score.PatternTree[@score.VoiceLeaf] = lower_notation_to_pattern_tree(
@@ -229,7 +231,7 @@ fn validate_pattern_expr(
       }
     }
     Combine(structure) => structure.each_child(visit_child)
-    Reference(_, child) | SetControl(child, _) => visit_child(child)
+    Reference(_, child, ..) | SetControl(child, _) => visit_child(child)
     Jux(left, right) => {
       visit_child(left)
       visit_child(right)
@@ -427,7 +429,7 @@ fn ScoreWriter::write_pattern_expr(
   let written = match expr.kind {
     Combine(structure) =>
       self.write_pattern_structure(structure.map(write_child), counters)
-    Reference(_, target) => write_child(target)
+    Reference(_, target, ..) => write_child(target)
     Hit(drum) => self.emit(Hit(drum, None, name("sound", drum.name())), 0)
     Sample(sample) =>
       self.emit(Sample(sample, None, name("sound", sample.name())), 0)

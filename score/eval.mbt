@@ -730,92 +730,149 @@ impl ScoreValue for CandidateEvent with fn eval_modulate_control(
 ///|
 fn[A : ScoreValue] EvalContext::eval_score(
   self : EvalContext[A],
-  expr : PatternExpr,
+  root : PatternExpr,
 ) -> Evaluated[A] raise @pattern.PatternDocError {
-  if self.score_memo.get(expr) is Some(cached) {
+  if self.score_memo.get(root) is Some(cached) {
     return cached
   }
-  let result = match expr.kind {
-    Combine(Degrade(_, p, _)) if !A::is_exact() && p.value() >= 1.0 =>
-      self.silence_doc()
-    Combine(structure) =>
-      self.eval_structure(structure.map(child => self.eval_score(child)))
-    Reference(site, target) => {
-      let inner = self.eval_score(target)
-      let id = self.claim_reference_id(site)
-      Evaluated::Evaluated(
-        @pattern.PatternDoc::reference(id~, definition=inner.doc),
-        inner.seed,
-      )
+  let stack : Array[(PatternExpr, Bool)] = [(root, false)]
+  while stack.pop() is Some((expr, ready)) {
+    if self.score_memo.contains(expr) {
+      continue
     }
-    Hit(drum) => self.sound_doc(Hit(drum))
-    Sample(sample) =>
-      self.sound_doc(Play(sample, pitch=sample.root_pitch().midi()))
-    Note(pitch) => self.sound_doc(Note(@sound.Instrument::default(), pitch~))
-    Chord(notes) => {
-      let note_docs = notes
-        .iter()
-        .map(midi => {
-          self.sound_doc(
-            Note(@sound.Instrument::default(), pitch=midi.to_double()),
-          ).doc
-        })
-        .collect()
-      let seed = if A::is_exact() {
-        @identity.ContentSeed::from_text(
-          "chord:\{notes.map(n => n.to_string()).join(":")}",
-        )
-      } else {
-        unused_seed
+    if !ready {
+      stack.push((expr, true))
+      match expr.kind {
+        Combine(Degrade(_, p, _)) if !A::is_exact() && p.value() >= 1.0 => ()
+        Combine(structure) => {
+          let children : Array[PatternExpr] = []
+          structure.each_child(child => children.push(child))
+          for i = children.length() - 1; i >= 0; i = i - 1 {
+            let child = children[i]
+            if !self.score_memo.contains(child) {
+              stack.push((child, false))
+            }
+          }
+        }
+        Reference(_, target, ..) =>
+          if !self.score_memo.contains(target) {
+            stack.push((target, false))
+          }
+        Jux(base, changed) => {
+          if !self.score_memo.contains(changed) {
+            stack.push((changed, false))
+          }
+          if !self.score_memo.contains(base) {
+            stack.push((base, false))
+          }
+        }
+        Instruments(base, _)
+        | Slice(base, _, _)
+        | SetControl(base, _)
+        | ModulateControl(base, _, _) =>
+          if !self.score_memo.contains(base) {
+            stack.push((base, false))
+          }
+        Hit(_) | Sample(_) | Note(_) | Chord(_) => ()
       }
-      Evaluated::Evaluated(
-        @pattern.PatternDoc::stack(id=self.fresh_id(), docs=note_docs),
-        seed,
-      )
+      continue
     }
-    Jux(base, changed) => {
-      let left = self.eval_score(base)
-      let right = self.eval_score(changed)
-      Evaluated::Evaluated(
-        left.doc.jux(id=self.fresh_id(), transformed=right.doc),
-        if A::is_exact() {
-          compose_seed("jux", [left, right])
+    let result = match expr.kind {
+      Combine(Degrade(_, p, _)) if !A::is_exact() && p.value() >= 1.0 =>
+        self.silence_doc()
+      Combine(structure) =>
+        self.eval_structure(structure.map(child => self.score_memo[child]))
+      Reference(site, target, label~) => {
+        let inner = self.score_memo[target]
+        let id = self.claim_reference_id(site)
+        Evaluated::Evaluated(
+          @pattern.PatternDoc::reference(id~, definition=inner.doc, label?),
+          inner.seed,
+        )
+      }
+      Hit(drum) => self.sound_doc(Hit(drum))
+      Sample(sample) =>
+        self.sound_doc(Play(sample, pitch=sample.root_pitch().midi()))
+      Note(pitch) => self.sound_doc(Note(@sound.Instrument::default(), pitch~))
+      Chord(notes) => {
+        let note_docs = notes
+          .iter()
+          .map(midi => {
+            self.sound_doc(
+              Note(@sound.Instrument::default(), pitch=midi.to_double()),
+            ).doc
+          })
+          .collect()
+        let seed = if A::is_exact() {
+          @identity.ContentSeed::from_text(
+            "chord:\{notes.map(n => n.to_string()).join(":")}",
+          )
         } else {
           unused_seed
-        },
-      )
-    }
-    Instruments(base, voices) =>
-      A::eval_instruments(self, self.eval_score(base), voices)
-    Slice(base, indices, count) => {
-      let left = self.eval_score(base)
-      let right = self.eval_slice(indices, count)
-      let seed = if A::is_exact() {
-        @identity.ContentSeed::compose(
-          "slice",
-          [left.seed, right.seed],
-          s => s,
-          params="\{count}",
+        }
+        Evaluated::Evaluated(
+          @pattern.PatternDoc::stack(
+            id=self.fresh_id(),
+            docs=note_docs,
+            attributable=false,
+          ),
+          seed,
         )
-      } else {
-        unused_seed
       }
-      Evaluated::Evaluated(
-        @pattern.PatternDoc::merge_control_right(
-          id=self.fresh_id(),
-          left=left.doc,
-          right=right.doc,
-        ),
-        seed,
-      )
+      Jux(base, changed) => {
+        let left = self.score_memo[base]
+        let right = self.score_memo[changed]
+        Evaluated::Evaluated(
+          left.doc.jux(id=self.fresh_id(), transformed=right.doc),
+          if A::is_exact() {
+            compose_seed("jux", [left, right])
+          } else {
+            unused_seed
+          },
+        )
+      }
+      Instruments(base, voices) =>
+        A::eval_instruments(self, self.score_memo[base], voices)
+      Slice(base, indices, count) => {
+        let left = self.score_memo[base]
+        let right = self.eval_slice(indices, count)
+        let seed = if A::is_exact() {
+          @identity.ContentSeed::compose(
+            "slice",
+            [left.seed, right.seed],
+            s => s,
+            params="\{count}",
+          )
+        } else {
+          unused_seed
+        }
+        Evaluated::Evaluated(
+          @pattern.PatternDoc::merge_control_right(
+            id=self.fresh_id(),
+            left=left.doc,
+            right=right.doc,
+          ),
+          seed,
+        )
+      }
+      SetControl(child, setting) =>
+        A::eval_set_control(self, self.score_memo[child], setting)
+      ModulateControl(base, values, key) =>
+        A::eval_modulate_control(self, self.score_memo[base], values, key)
     }
-    SetControl(child, setting) =>
-      A::eval_set_control(self, self.eval_score(child), setting)
-    ModulateControl(base, values, key) =>
-      A::eval_modulate_control(self, self.eval_score(base), values, key)
+    self.score_memo.set(expr, result)
   }
-  self.score_memo.set(expr, result)
-  result
+  self.score_memo[root]
+}
+
+///|
+/// Evaluate this unified `PatternExpr` directly into a `@pattern.PatternDoc`.
+#internal(score_compilation)
+pub fn PatternExpr::to_doc(
+  self : PatternExpr,
+) -> @pattern.PatternDoc[ScoreEvent] raise @pattern.PatternDocError {
+  let ctx : EvalContext[ScoreEvent] = EvalContext()
+  ctx.eval_score(self).doc
 }
 
 ///|
@@ -825,8 +882,7 @@ fn[A : ScoreValue] EvalContext::eval_score(
 pub fn PatternExpr::to_snapshot(
   self : PatternExpr,
 ) -> @pattern.PatternSnapshot[ScoreEvent, Unit] raise @pattern.PatternDocError {
-  let ctx : EvalContext[ScoreEvent] = EvalContext()
-  ctx.eval_score(self).doc.lower()
+  self.to_doc().lower()
 }
 
 ///|
@@ -977,7 +1033,7 @@ pub fn PatternExpr::each_heard_sample(
       match expr.kind {
         Hit(_) | Sample(_) | Note(_) | Chord(_) => false
         Combine(structure) => structure.any_child(may_set_hold)
-        Reference(_, child) | Slice(child, _, _) | Instruments(child, _) =>
+        Reference(_, child, ..) | Slice(child, _, _) | Instruments(child, _) =>
           may_set_hold(child)
         Jux(base, changed) => may_set_hold(base) || may_set_hold(changed)
         SetControl(child, setting) =>
@@ -997,7 +1053,7 @@ pub fn PatternExpr::each_heard_sample(
         }
       Combine(structure) =>
         structure.each_child(child => collect_reachable(child, outer_held))
-      Reference(_, child) | Slice(child, _, _) =>
+      Reference(_, child, ..) | Slice(child, _, _) =>
         collect_reachable(child, outer_held)
       SetControl(child, setting) =>
         match setting.key() {
@@ -1082,7 +1138,7 @@ pub fn PatternExpr::each_heard_sample(
             collect_heard(child, outer.push(Ply(count)))
           Combine(Euclid(child, rhythm)) =>
             collect_heard(child, outer.push(Euclid(rhythm)))
-          Reference(_, child) => collect_heard(child, outer)
+          Reference(_, child, ..) => collect_heard(child, outer)
           Jux(base, changed) if !outer.has_time_transform => {
             collect_heard(base, outer)
             collect_heard(changed, outer)

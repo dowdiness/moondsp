@@ -116,7 +116,6 @@ priv struct PlaySource {
   body : PlayBody[ScoreDoc]
   construction : Construction
   info : ScoreInfo
-  layers : LayerIndex
 }
 
 ///|
@@ -295,12 +294,7 @@ fn parse_source(
     Arrangement(song, repeat) =>
       Arrangement(song.map(id => builder.expression_docs[id.0]), repeat)
   }
-  {
-    body,
-    construction: score.construction,
-    info: score.info,
-    layers: builder.layers,
-  }
+  { body, construction: score.construction, info: score.info, }
 }
 
 ///|

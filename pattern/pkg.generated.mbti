@@ -170,7 +170,7 @@ pub fn Controls::values(Self) -> ControlMap
 
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum CostCulprit {
-  Reference(@identity.PatternNodeId)
+  Reference(@identity.PatternNodeId, label~ : String?)
   StackBranch(@identity.PatternNodeId, Int32)
 }
 
@@ -251,8 +251,8 @@ pub fn PatternDoc::once(id~ : @identity.PatternNodeId, key~ : @control.Control, 
 pub fn[A] PatternDoc::ply(Self[A], id~ : @identity.PatternNodeId, count~ : PlyCount) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::pure(id~ : @identity.PatternNodeId, value~ : A) -> Self[A]
 pub fn[A] PatternDoc::query_cost(Self[A], Double, from_cycle_start? : Bool) -> QueryCost
-pub fn[A] PatternDoc::reference(id~ : @identity.PatternNodeId, definition~ : Self[A]) -> Self[A]
-pub fn[A] PatternDoc::reference_with_binding(id~ : @identity.PatternNodeId, resolved_reference~ : ResolvedReference[A]) -> Self[A]
+pub fn[A] PatternDoc::reference(id~ : @identity.PatternNodeId, definition~ : Self[A], label? : String) -> Self[A]
+pub fn[A] PatternDoc::reference_with_binding(id~ : @identity.PatternNodeId, resolved_reference~ : ResolvedReference[A], label? : String) -> Self[A]
 pub fn[A] PatternDoc::referenced_definition(Self[A], @identity.PatternNodeId) -> Self[A]?
 pub fn[A : WithControls] PatternDoc::repeating_controlled_onsets(Self[A], within~ : (QueryCost) -> Bool) -> Array[A]? raise PatternDocError
 pub fn[A] PatternDoc::repeating_onsets(Self[A], within~ : (QueryCost) -> Bool) -> Array[A]? raise PatternDocError
@@ -265,7 +265,7 @@ pub fn[A] PatternDoc::sequence(id~ : @identity.PatternNodeId, docs~ : Array[Self
 pub fn[A] PatternDoc::sequence_weighted(id~ : @identity.PatternNodeId, slots~ : WeightedSlots[Self[A]]) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::silence(id~ : @identity.PatternNodeId) -> Self[A]
 pub fn[A] PatternDoc::slow(Self[A], id~ : @identity.PatternNodeId, factor~ : TimeScale) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::stack(id~ : @identity.PatternNodeId, docs~ : Array[Self[A]]) -> Self[A] raise PatternDocError
+pub fn[A] PatternDoc::stack(id~ : @identity.PatternNodeId, docs~ : Array[Self[A]], attributable? : Bool) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::subdoc(Self[A], root~ : @identity.PatternNodeId) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::with_root(Self[A], root~ : @identity.PatternNodeId) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::with_source_frame(Self[A], frame~ : @identity.SourceFrameId) -> Self[A] raise PatternDocError
