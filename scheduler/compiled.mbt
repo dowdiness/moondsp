@@ -8,9 +8,31 @@ let drums : Array[@sound.Drum] = @sound.Drum::all()
 let default_instrument : Int32 = @sound.Instrument::default().number()
 
 ///|
+#valtype
+priv struct PoolDefaults {
+  gain : @control.ControlValue
+  pan : @control.ControlValue
+  begin : @control.ControlValue
+  end : @control.ControlValue
+  speed : @control.ControlValue
+}
+
+///|
+fn pool_default(
+  pool : @moondsp.VoicePool[@control.Control],
+  key : @control.Control,
+) -> @control.ControlValue {
+  match pool.default_value(key) {
+    Some(v) => @control.ControlValue(v)
+    None => @control.ControlValue::absent()
+  }
+}
+
+///|
 priv struct CompiledPlayback {
   keys : FixedArray[FixedArray[@control.Control]]
   pool_params : FixedArray[FixedArray[@control.Control]]
+  pool_defaults : FixedArray[PoolDefaults]
   session : @session.Session
   bus : @read.BusReader
   rows : FixedArray[NoteRow]
@@ -66,11 +88,22 @@ fn CompiledPlayback::CompiledPlayback(
       }
     ],
   )
+  let pool_defaults = FixedArray::makei(pools.length(), i => {
+    let pool = pools[i]
+    {
+      gain: pool_default(pool, Gain),
+      pan: pool_default(pool, Pan),
+      begin: pool_default(pool, Begin),
+      end: pool_default(pool, End),
+      speed: pool_default(pool, Speed),
+    }
+  })
   let session = @session.create(clock, frames, pool_profiles)
   {
     keys,
     session,
     pool_params,
+    pool_defaults,
     bus,
     rows: FixedArray::makei(256, _ => NoteRow(clock, bus, max_params)),
     voices: FixedArray::makei(pools.length(), i => {
@@ -194,6 +227,52 @@ pub fn reader_count(input : ExecutableScore) -> Int32 {
 }
 
 ///|
+/// Dispatch-time sample slice bounds (`[0, 1]`) and resolved signed playback
+/// rate (waveform frames per output frame).
+#valtype
+pub struct SampleSlice {
+  start : @control.ControlValue
+  end : @control.ControlValue
+  rate : @control.ControlValue
+}
+
+///|
+/// Dispatch-time playback snapshot captured for a single tracked onset.
+/// Passed by value (`#valtype`) with zero heap allocation on the audio thread.
+#valtype
+pub struct OnsetPlayback {
+  duration_samples : Int64
+  gain : @control.ControlValue
+  pan : @control.ControlValue
+  priv has_slice : Bool
+  priv slice_data : SampleSlice
+}
+
+///|
+/// Empty playback snapshot (zero duration, absent controls, no sample slice).
+pub fn OnsetPlayback::empty() -> OnsetPlayback {
+  let absent = @control.ControlValue::absent()
+  {
+    duration_samples: 0L,
+    gain: absent,
+    pan: absent,
+    has_slice: false,
+    slice_data: { start: absent, end: absent, rate: absent, },
+  }
+}
+
+///|
+/// Sample slice bounds and resolved signed playback rate for sample onsets,
+/// or `None` for non-sample sounds (`Hit`, `Note`).
+pub fn OnsetPlayback::slice(self : OnsetPlayback) -> SampleSlice? {
+  if self.has_slice {
+    Some(self.slice_data)
+  } else {
+    None
+  }
+}
+
+///|
 /// A borrowed observation. Only scalar identities are copied from the query.
 pub struct Onset {
   priv mut epoch : Int64
@@ -204,12 +283,20 @@ pub struct Onset {
   priv mut instrument : @sound.Instrument
   priv mut sample : @sound.Sample?
   priv mut pitch : Double
+  priv mut duration_samples : Int64
+  priv mut gain : @control.ControlValue
+  priv mut pan : @control.ControlValue
+  priv mut has_slice : Bool
+  priv mut slice_start : @control.ControlValue
+  priv mut slice_end : @control.ControlValue
+  priv mut slice_rate : @control.ControlValue
   priv mut count : Int32
   priv bindings : FixedArray[Int64]
 }
 
 ///|
 fn Onset::Onset() -> Onset {
+  let absent = @control.ControlValue::absent()
   {
     epoch: 0L,
     atom: 0L,
@@ -219,6 +306,13 @@ fn Onset::Onset() -> Onset {
     instrument: @sound.Instrument::default(),
     sample: None,
     pitch: @double.not_a_number,
+    duration_samples: 0L,
+    gain: absent,
+    pan: absent,
+    has_slice: false,
+    slice_start: absent,
+    slice_end: absent,
+    slice_rate: absent,
     count: 0,
     bindings: FixedArray::make(3 * @read.DEPTH_LIMIT, 0L),
   }
@@ -257,6 +351,23 @@ pub fn Onset::sound(self : Onset) -> @sound.Sound {
     Play(s, pitch=self.pitch)
   } else {
     Note(self.instrument, pitch=self.pitch)
+  }
+}
+
+///|
+/// Dispatch-time playback snapshot (gate duration, onset gain/pan, and sample
+/// slice bounds + signed playback rate).
+pub fn Onset::playback(self : Onset) -> OnsetPlayback {
+  {
+    duration_samples: self.duration_samples,
+    gain: self.gain,
+    pan: self.pan,
+    has_slice: self.has_slice,
+    slice_data: {
+      start: self.slice_start,
+      end: self.slice_end,
+      rate: self.slice_rate,
+    },
   }
 }
 

@@ -219,7 +219,13 @@ pub impl Show for SetupError with fn output(self, logger) {
 }
 
 ///|
-pub using @scheduler {type FitError, type Onset, type SampleError}
+pub using @scheduler {
+  type FitError,
+  type Onset,
+  type OnsetPlayback,
+  type SampleError,
+  type SampleSlice,
+}
 
 ///|
 #derive(Eq, Debug)

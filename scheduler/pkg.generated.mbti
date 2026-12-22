@@ -3,6 +3,7 @@ package "dowdiness/moondsp/scheduler"
 
 import {
   "dowdiness/moondsp/control",
+  "dowdiness/moondsp/control/value",
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/cuts",
@@ -108,9 +109,19 @@ pub fn Onset::atom(Self) -> Int64
 pub fn Onset::epoch(Self) -> Int64
 pub fn Onset::frame(Self) -> Int64
 pub fn Onset::pitch(Self) -> Double
+pub fn Onset::playback(Self) -> OnsetPlayback
 pub fn Onset::sound(Self) -> @sound.Sound
 pub fn Onset::source_start(Self) -> Double
 pub fn Onset::write_binding_serials(Self, Array[Double], Int32, Int32) -> Int32
+
+pub struct OnsetPlayback {
+  duration_samples : Int64
+  gain : @value.ControlValue
+  pan : @value.ControlValue
+  // private fields
+}
+pub fn OnsetPlayback::empty() -> Self
+pub fn OnsetPlayback::slice(Self) -> SampleSlice?
 
 pub struct PatternScheduler {
   // private fields
@@ -136,6 +147,12 @@ pub struct Replacement {
   // private fields
 }
 pub fn Replacement::commit(Self) -> Bool
+
+pub struct SampleSlice {
+  start : @value.ControlValue
+  end : @value.ControlValue
+  rate : @value.ControlValue
+}
 
 pub struct Stream {
   // private fields

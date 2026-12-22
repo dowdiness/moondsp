@@ -11,7 +11,8 @@ assert report["seconds"] == report["frames"] / 48000
 assert 0 <= report["tail_frames"] <= report["frames"]
 onsets_until = report["frames"] - report["tail_frames"]
 for seq, row in enumerate(rows):
-    assert (row["schema"], row["type"], row["seq"], row["sample_rate"]) == (1, "onset", seq, 48000)
+    assert (row["type"], row["seq"], row["sample_rate"]) == ("onset", seq, 48000)
+    assert "schema" not in row and isinstance(row["playback"], dict)
     assert type(row["sample"]) is int and 0 <= row["sample"] < onsets_until
     assert seq == 0 or rows[seq - 1]["sample"] <= row["sample"]
 

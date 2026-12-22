@@ -80,6 +80,19 @@ fn CompiledPlayback::collect(
 }
 
 ///|
+fn resolve_onset_control(
+  row : NoteRow,
+  key : @control.Control,
+  default : @control.ControlValue,
+) -> @control.ControlValue {
+  if default.is_absent() {
+    default
+  } else {
+    row.value(key).or_else(default)
+  }
+}
+
+///|
 fn PatternScheduler::dispatch(
   self : PatternScheduler,
   index : Int32,
@@ -134,7 +147,44 @@ fn PatternScheduler::dispatch(
     self.mix.duck_envelope.trigger()
   }
   if c.observer is Some(report) && row.onset.epoch != 0L {
-    report(at, row.onset)
+    let onset = row.onset
+    onset.duration_samples = if row.deadline > at {
+      row.deadline - at
+    } else {
+      0L
+    }
+    let defaults = c.pool_defaults[row.pool]
+    onset.gain = resolve_onset_control(row, Gain, defaults.gain)
+    onset.pan = resolve_onset_control(row, Pan, defaults.pan)
+    match onset.sample {
+      Some(sample) => {
+        onset.has_slice = true
+        onset.slice_start = resolve_onset_control(row, Begin, defaults.begin)
+        onset.slice_end = resolve_onset_control(row, End, defaults.end)
+        let speed = resolve_onset_control(row, Speed, defaults.speed)
+        onset.slice_rate = if speed.is_absent() {
+          @control.ControlValue::absent()
+        } else {
+          @control.ControlValue(
+            @moondsp.SamplePlayer::playback_rate(
+              self.ctx.samples(),
+              id=sample.number(),
+              midi_pitch=onset.pitch,
+              speed=speed.unwrap_or(1.0),
+              loop_samples=row.value(LoopCycles).unwrap_or(0.0),
+            ),
+          )
+        }
+      }
+      None => {
+        let absent = @control.ControlValue::absent()
+        onset.has_slice = false
+        onset.slice_start = absent
+        onset.slice_end = absent
+        onset.slice_rate = absent
+      }
+    }
+    report(at, onset)
   }
 }
 

@@ -403,6 +403,7 @@ pub fn SamplePlayer::SamplePlayer(SampleStore) -> Self
 pub fn SamplePlayer::copy_state_from(Self, Self) -> Unit
 pub fn SamplePlayer::fill(Self, StereoBuffer, start? : Int32, end_frame? : Int32, number~ : SampleNumber, pitch~ : Double, speed~ : Double, begin? : SliceFraction, end? : SliceFraction, loop_samples? : Double) -> PcmLayout
 pub fn SamplePlayer::mark_samples(Self) -> Unit
+pub fn SamplePlayer::playback_rate(SampleStore, id~ : Int32, midi_pitch~ : Double, speed~ : Double, loop_samples? : Double) -> Double
 pub fn SamplePlayer::reset(Self) -> Unit
 
 #derive(Eq, @debug.Debug)

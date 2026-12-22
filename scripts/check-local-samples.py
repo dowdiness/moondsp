@@ -82,8 +82,21 @@ def check_root_and_reopen(cli, folder):
     subprocess.run(command, cwd=folder.parent, stdout=subprocess.DEVNULL, check=True)
     assert (wav.read_bytes(), events.read_bytes()) == original
     [event] = map(json.loads, events.read_text().splitlines())
-    assert event == {"schema": 1, "type": "onset", "seq": 0, "sample": 0,
-                     "sample_rate": RATE, "kind": "play", "sound": "breath", "pitch": 69}, event
+    assert event == {
+        "type": "onset",
+        "seq": 0,
+        "sample": 0,
+        "sample_rate": RATE,
+        "kind": "play",
+        "sound": "breath",
+        "pitch": 69,
+        "playback": {
+            "duration_samples": 96000,
+            "gain": 1,
+            "pan": 0,
+            "slice": {"start": 0, "end": 1, "rate": 1},
+        },
+    }, event
 
     raw = read_audio(wav)
     assert raw == render(cli, folder, 'note("A4").s("breath")'), "A4 differs from s()"

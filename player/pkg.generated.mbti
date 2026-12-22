@@ -308,7 +308,11 @@ pub using @scheduler {type FitError}
 
 pub using @scheduler {type Onset}
 
+pub using @scheduler {type OnsetPlayback}
+
 pub using @scheduler {type SampleError}
+
+pub using @scheduler {type SampleSlice}
 
 // Traits
 pub trait Source {
