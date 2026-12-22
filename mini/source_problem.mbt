@@ -62,8 +62,9 @@ pub impl Show for BudgetSource with fn output(self, logger) {
 }
 
 ///|
-/// Measured usage against a playback budget, or `Overflow` when exact-time
-/// rational arithmetic exceeded `Int64`.
+/// Measured usage against a playback budget, or `Overflow` when the figure
+/// exceeded what the measurement can represent. A capped figure is never
+/// reported as `Measured`.
 #derive(Eq, Debug)
 pub(all) enum BudgetUsage {
   Measured(Double)

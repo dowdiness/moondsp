@@ -6,7 +6,7 @@ priv struct CompiledScore {
   words : FixedArray[Int32]
   ticks : Int64
   window : @pattern.QueryWindow
-  cost : ScoreCost
+  cost : ScoreCost[Int32]
   comparison : Int32
 }
 
@@ -21,7 +21,7 @@ priv enum CompileTarget {
 priv struct ScoreAudit {
   costing : Costing
   used : Int32
-  parts : Array[ScoreCost]
+  parts : Array[ScoreCost[Cost]]
   mut comparison : Int32
   info : ScoreInfo
   member_origins : ReadOnlyArray[ReadOnlyArray[MemberOrigin]]
@@ -343,7 +343,7 @@ fn ScoreAudit::measure(
     if kind is SinglePattern {
       self.compare_words(image.0[image.0[entry + 4]] + 7)
     }
-    part_cost = part_cost.plus(
+    part_cost = part_cost +
       self.costing.query(
         root,
         member_choices(image.0, entry),
@@ -351,8 +351,7 @@ fn ScoreAudit::measure(
         false,
         1,
         growth,
-      ),
-    )
+      )
   }
   self.parts.push(part_cost)
   kind is SinglePattern || self.parts.length() == image.occurrence_count()
@@ -360,12 +359,12 @@ fn ScoreAudit::measure(
 
 ///|
 priv struct PeakAudit {
-  cost : ScoreCost
-  events : PeakWindow[Int32]
-  calls : PeakWindow[Int32]
-  emitted : PeakWindow[Int32]
-  reads : PeakWindow[Int32]
-  passes : PeakWindow[Int32]
+  cost : ScoreCost[Cost]
+  events : PeakWindow[Cost]
+  calls : PeakWindow[Cost]
+  emitted : PeakWindow[Cost]
+  reads : PeakWindow[Cost]
+  passes : PeakWindow[Cost]
   eff_width : @time.Rational
 }
 
@@ -396,7 +395,7 @@ fn ScoreAudit::peak(
     LivePlayback => (width, None)
     OfflineExport(until~) => {
       if until.num == 0L {
-        let empty = PeakWindow::empty(0)
+        let empty = PeakWindow::empty(Cost(0))
         return {
           cost: empty_cost,
           events: empty,
@@ -418,11 +417,11 @@ fn ScoreAudit::peak(
     image.occurrence(i).cycle_span(image)
   })
   let mut cost = empty_cost
-  let mut events = PeakWindow::empty(0)
-  let mut calls = PeakWindow::empty(0)
-  let mut emitted = PeakWindow::empty(0)
-  let mut reads = PeakWindow::empty(0)
-  let mut passes = PeakWindow::empty(0)
+  let mut events = PeakWindow::empty(Cost(0))
+  let mut calls = PeakWindow::empty(Cost(0))
+  let mut emitted = PeakWindow::empty(Cost(0))
+  let mut reads = PeakWindow::empty(Cost(0))
+  let mut passes = PeakWindow::empty(Cost(0))
   arrangement_windows(
     spans,
     image.song_duration(),
@@ -433,7 +432,7 @@ fn ScoreAudit::peak(
       let mut window_cost = empty_cost
       for i, count in counts {
         if count > 0 {
-          window_cost = window_cost.plus(self.parts[i].times(count))
+          window_cost = window_cost + self.parts[i].times(Cost(count))
         }
       }
       cost = cost.peak(window_cost)
@@ -465,15 +464,15 @@ fn pool_label(pool : Int32) -> String {
 }
 
 ///|
-fn cost_for_budget(cost : ScoreCost, budget : PlaybackBudget) -> Int32 {
+/// The counts that a compiled score spends on `budget`, if it counts any.
+fn[N] ScoreCost::spent(self : ScoreCost[N], budget : PlaybackBudget) -> N? {
   match budget {
-    EventsPerBlock => cost.events
-    QueryCalls => cost.calls
-    EmittedRows => cost.emitted
-    BlockReads => cost.reads
-    QueryPasses => cost.passes
-    QueryDepth => cost.depth
-    QueryWork | TimePrecision => 0
+    EventsPerBlock => Some(self.events)
+    QueryCalls => Some(self.calls)
+    EmittedRows => Some(self.emitted)
+    BlockReads => Some(self.reads)
+    QueryPasses => Some(self.passes)
+    QueryDepth | QueryWork | TimePrecision => None
   }
 }
 
@@ -518,7 +517,7 @@ fn saturating_add_i64(a : Int64, b : Int64) -> Int64 {
 fn ScoreAudit::attribute_budget(
   self : ScoreAudit,
   budget : PlaybackBudget,
-  snapshot : PeakWindow[Int32],
+  snapshot : PeakWindow[Cost],
   window : @pattern.QueryWindow,
   ticks : Int64,
   target : CompileTarget,
@@ -547,15 +546,16 @@ fn ScoreAudit::attribute_budget(
       let entry = material.member_offset(image, member_index)
       let choice = member_choices(image.0, entry)
       let member_cost = scratch.query(root, choice, width, false, 1, growth)
-      let used = count.to_double() *
-        cost_for_budget(member_cost, budget).to_double()
+      guard member_cost.spent(budget) is Some(spent) && spent > Cost(0) else {
+        continue
+      }
       let origin = self.member_origins
         .get(part_index)
         .bind(row => row.get(member_index))
         .unwrap_or(Anonymous)
-      if used > 0.0 &&
-        origin.to_budget_source(definitions, section?) is Some(source) {
-        shares.push(BudgetShare(source~, usage=Measured(used)))
+      if origin.to_budget_source(definitions, section?) is Some(source) {
+        let usage = (spent * Cost(count)).usage()
+        shares.push(BudgetShare(source~, usage~))
       }
     }
   }
@@ -578,6 +578,23 @@ fn ScoreAudit::attribute_budget(
 }
 
 ///|
+/// Decide on the `admitted` figure, but report the exact one in `peak`: a cap
+/// would make every window beyond it tie, and blame the first. `extra` is
+/// spent in every window.
+fn check_cost(
+  current : ExceededCandidate[PeakWindow[Cost]]?,
+  budget : PlaybackBudget,
+  admitted : Int32,
+  peak : PeakWindow[Cost],
+  limit : Double,
+  extra~ : Double = 0.0,
+) -> ExceededCandidate[PeakWindow[Cost]]? {
+  guard admitted.to_double() + extra > limit else { return current }
+  let usage = peak.value.usage() + Measured(extra)
+  pick_worse(current, BudgetExceeded(budget~, usage~, limit~), peak)
+}
+
+///|
 fn ScoreAudit::seal(
   self : ScoreAudit,
   window : @pattern.QueryWindow,
@@ -588,9 +605,9 @@ fn ScoreAudit::seal(
   let w = self.costing.words
   let image_view = ScoreImage(w)
   let peak = self.peak(window.span(), target)
-  let peak_cost = peak.cost
+  let peak_cost = peak.cost.admitted()
   let maxima = self.costing.follower_maxima(pools)
-  let total_reads = for i, maximum in maxima; sum = peak_cost.reads.to_int64() {
+  let follower_total = for i, maximum in maxima; sum = 0L {
     continue saturating_add_i64(
         sum,
         follower_reads(pools[i].max_voices, maximum),
@@ -602,35 +619,28 @@ fn ScoreAudit::seal(
     LivePlayback => PLAYBACK_WORK_LIMIT
     OfflineExport(_) => CAPTURE_WORK_LIMIT
   }
-  let limits : ReadOnlyArray[
-    (PlaybackBudget, Double, Double, PeakWindow[Int32]),
-  ] = [
-    (
+  let worst = None
+    |> check_cost(
       EventsPerBlock,
-      peak_cost.events.to_double(),
-      MAX_EVENTS_PER_QUERY.to_double(),
+      peak_cost.events,
       peak.events,
-    ),
-    (QueryCalls, peak_cost.calls.to_double(), work_limit, peak.calls),
-    (
+      MAX_EVENTS_PER_QUERY.to_double(),
+    )
+    |> check_cost(QueryCalls, peak_cost.calls, peak.calls, work_limit)
+    |> check_cost(
       EmittedRows,
-      peak_cost.emitted.to_double(),
-      SCORE_ROWS.to_double(),
+      peak_cost.emitted,
       peak.emitted,
-    ),
-    (
+      SCORE_ROWS.to_double(),
+    )
+    |> check_cost(
       BlockReads,
-      total_reads.to_double(),
-      @build.READ_LIMIT.to_double(),
+      peak_cost.reads,
       peak.reads,
-    ),
-    (QueryPasses, peak_cost.passes.to_double(), work_limit, peak.passes),
-  ]
-  let worst = for (budget, used, limit, snapshot) in limits; worst = None {
-    continue check_bound(worst, budget, used, limit, snapshot)
-  } nobreak {
-    worst
-  }
+      @build.READ_LIMIT.to_double(),
+      extra=follower_total.to_double(),
+    )
+    |> check_cost(QueryPasses, peak_cost.passes, peak.passes, work_limit)
   if worst is Some({ detail, context: snapshot, .. }) {
     let cycle_window = if image_view.is_arrangement() &&
       !snapshot.active.is_empty() {

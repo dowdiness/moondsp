@@ -10,39 +10,90 @@ const SCORE_WORDS : Int32 = 16384
 const SCORE_COMPARE_WORDS : Int32 = 32768
 
 ///|
-priv struct ScoreCost {
-  calls : Int32
-  passes : Int32
-  emitted : Int32
-  events : Int32
-  reads : Int32
+/// A count of query work that saturates instead of wrapping. A figure below
+/// `COST_LIMIT` is exact; one that reaches it is only known to be at least that.
+#derive(Eq, Compare)
+priv struct Cost(Int32)
+
+///|
+/// A sum of two saturated costs still fits `Int32`.
+const COST_LIMIT : Int32 = 0x3FFFFFFF
+
+///|
+impl Add for Cost with fn add(self, other) {
+  Cost((self.0 + other.0).min(COST_LIMIT))
+}
+
+///|
+impl Mul for Cost with fn mul(self, other) {
+  let product = self.0.to_int64() * other.0.to_int64()
+  Cost(product.min(COST_LIMIT.to_int64()).to_int())
+}
+
+///|
+fn Cost::max(self : Cost, other : Cost) -> Cost {
+  Cost(self.0.max(other.0))
+}
+
+///|
+fn Cost::min(self : Cost, other : Cost) -> Cost {
+  Cost(self.0.min(other.0))
+}
+
+///|
+/// The figure to report. A saturated one is not a measurement.
+fn Cost::usage(self : Cost) -> BudgetUsage {
+  match self.0 {
+    COST_LIMIT..<_ => Overflow
+    n => Measured(n.to_double())
+  }
+}
+
+///|
+/// The figure admission decides on and a score image records. It stops just
+/// above `CONSTRUCTION_LIMIT`, which is below the work limit of an export.
+fn Cost::admitted(self : Cost) -> Int32 {
+  self.0.min(CONSTRUCTION_LIMIT + 1)
+}
+
+///|
+/// Measured in `Cost`, admitted and recorded in `Int32`.
+priv struct ScoreCost[N] {
+  calls : N
+  passes : N
+  emitted : N
+  events : N
+  reads : N
   depth : Int32
 }
 
 ///|
-let empty_cost : ScoreCost = {
-  calls: 0,
-  passes: 0,
-  emitted: 0,
-  events: 0,
-  reads: 0,
+let empty_cost : ScoreCost[Cost] = {
+  calls: Cost(0),
+  passes: Cost(0),
+  emitted: Cost(0),
+  events: Cost(0),
+  reads: Cost(0),
   depth: 0,
 }
 
 ///|
-fn ScoreCost::plus(self : ScoreCost, b : ScoreCost) -> ScoreCost {
+impl Add for ScoreCost[Cost] with fn add(self, b) {
   {
-    calls: add_visits(self.calls, b.calls),
-    passes: add_visits(self.passes, b.passes),
-    emitted: add_visits(self.emitted, b.emitted),
-    events: add_visits(self.events, b.events),
-    reads: add_visits(self.reads, b.reads),
+    calls: self.calls + b.calls,
+    passes: self.passes + b.passes,
+    emitted: self.emitted + b.emitted,
+    events: self.events + b.events,
+    reads: self.reads + b.reads,
     depth: self.depth.max(b.depth),
   }
 }
 
 ///|
-fn ScoreCost::peak(self : ScoreCost, b : ScoreCost) -> ScoreCost {
+fn ScoreCost::peak(
+  self : ScoreCost[Cost],
+  b : ScoreCost[Cost],
+) -> ScoreCost[Cost] {
   {
     calls: self.calls.max(b.calls),
     passes: self.passes.max(b.passes),
@@ -54,14 +105,25 @@ fn ScoreCost::peak(self : ScoreCost, b : ScoreCost) -> ScoreCost {
 }
 
 ///|
-fn ScoreCost::times(self : ScoreCost, n : Int32) -> ScoreCost {
-  let cap = CONSTRUCTION_LIMIT + 1
+fn ScoreCost::times(self : ScoreCost[Cost], n : Cost) -> ScoreCost[Cost] {
   {
-    calls: (self.calls * n).min(cap),
-    passes: (self.passes * n).min(cap),
-    emitted: (self.emitted * n).min(cap),
-    events: (self.events * n).min(cap),
-    reads: (self.reads * n).min(cap),
+    calls: self.calls * n,
+    passes: self.passes * n,
+    emitted: self.emitted * n,
+    events: self.events * n,
+    reads: self.reads * n,
+    depth: self.depth,
+  }
+}
+
+///|
+fn ScoreCost::admitted(self : ScoreCost[Cost]) -> ScoreCost[Int32] {
+  {
+    calls: self.calls.admitted(),
+    passes: self.passes.admitted(),
+    emitted: self.emitted.admitted(),
+    events: self.events.admitted(),
+    reads: self.reads.admitted(),
     depth: self.depth,
   }
 }
@@ -72,11 +134,9 @@ fn score_fraction(w : FixedArray[Int32], p : Int32) -> @time.Rational {
 }
 
 ///|
-fn count_pieces(width : @time.Rational) -> Int32 {
-  let q = width.floor().min(CONSTRUCTION_LIMIT.to_int64())
-  (q.to_int() + (if width.den == 1L { 1 } else { 2 })).min(
-    CONSTRUCTION_LIMIT + 1,
-  )
+fn count_pieces(width : @time.Rational) -> Cost {
+  let q = width.floor().min(COST_LIMIT.to_int64())
+  Cost(q.to_int()) + Cost(if width.den == 1L { 1 } else { 2 })
 }
 
 ///|
@@ -104,24 +164,24 @@ fn Costing::query(
   contained : Bool,
   depth : Int32,
   growth : ClockPath,
-) -> ScoreCost raise SourceProblem {
+) -> ScoreCost[Cost] raise SourceProblem {
   self.charge(1)
   guard depth <= PLAYBACK_DEPTH_LIMIT else {
     raise OverLimit(Nesting(PLAYBACK_DEPTH_LIMIT))
   }
   let w = self.words
   let tag = w[p]
-  let cycles = if contained { 1 } else { count_pieces(width) }
+  let cycles = if contained { Cost(1) } else { count_pieces(width) }
   let piece = if width > one_cycle { one_cycle } else { width }
   let point = @time.Rational::from_int(0)
-  let unit = { ..empty_cost, calls: 1, depth, }
+  let unit = { ..empty_cost, calls: Cost(1), depth, }
   fn scaled(n : Int64, d : Int64) -> @time.Rational raise SourceProblem {
     guard width.checked_mul(@time.Rational(n, d)) is Some(span) else {
       raise magnitude_limit_error()
     }
     span
   }
-  let children : ScoreCost = match tag {
+  let children : ScoreCost[Cost] = match tag {
     @build.TAG_SILENCE => empty_cost
     @build.TAG_HIT
     | @build.TAG_SAMPLE
@@ -131,9 +191,9 @@ fn Costing::query(
     | @build.TAG_SAMPLE_VOICE
     | @build.TAG_SLICE_INDEX => {
       let tones = if tag == @build.TAG_CHORD && choice == 0 {
-        w[p + 2]
+        Cost(w[p + 2])
       } else {
-        1
+        Cost(1)
       }
       { ..empty_cost, events: tones, emitted: tones, }.times(cycles)
     }
@@ -152,9 +212,8 @@ fn Costing::query(
       } else {
         let mut sum = empty_cost
         for i in 0..<w[p + 1] {
-          sum = sum.plus(
-            self.query(w[p + 4 + i], 0, width, contained, depth + 1, growth),
-          )
+          sum = sum +
+            self.query(w[p + 4 + i], 0, width, contained, depth + 1, growth)
         }
         sum
       }
@@ -184,7 +243,7 @@ fn Costing::query(
           growth.child(w, p, i),
         )
         worst = worst.peak(child)
-        sum = sum.plus(child)
+        sum = sum + child
       }
       let upper = worst.times(k)
       let full = if tag == @build.TAG_EUCLID {
@@ -193,7 +252,7 @@ fn Costing::query(
         sum.times(cycles)
       }
       {
-        calls: add_visits(k, upper.calls.min(full.calls)),
+        calls: k + upper.calls.min(full.calls),
         passes: upper.passes.min(full.passes),
         events: upper.events.min(full.events),
         emitted: upper.emitted.min(full.emitted),
@@ -233,7 +292,7 @@ fn Costing::query(
       )
       .times(cycles)
     @build.TAG_PLY => {
-      let n = w[p + 5]
+      let n = Cost(w[p + 5])
       let child = self.query(
         w[p + 4],
         choice,
@@ -248,8 +307,8 @@ fn Costing::query(
         ..child,
         events: split.events,
         reads: split.reads,
-        passes: add_visits(child.passes, 3 * split.events),
-        emitted: add_visits(child.emitted, (n - 1) * child.events),
+        passes: child.passes + Cost(3) * split.events,
+        emitted: child.emitted + Cost(w[p + 5] - 1) * child.events,
       }
     }
     @build.TAG_EVERY =>
@@ -274,7 +333,7 @@ fn Costing::query(
       let b = self
         .query(w[p + 9 - first], 0, point, true, depth + 1, growth)
         .times(a.events)
-      let both = a.plus(b)
+      let both = a + b
       {
         ..both,
         events: if tag == @build.TAG_INSTRUMENTS {
@@ -285,7 +344,7 @@ fn Costing::query(
         passes: if tag == @build.TAG_INSTRUMENTS {
           both.passes
         } else {
-          add_visits(both.passes, add_visits(a.events, 2 * b.events))
+          both.passes + a.events + Cost(2) * b.events
         },
       }
     }
@@ -301,17 +360,18 @@ fn Costing::query(
       // Every occurrence of the same provider has identical lookup work.
       // Its clock proof, unlike the cost, depends on the enclosing path.
       let provider = if tag == @build.TAG_SCALAR {
-        1
+        Cost(1)
       } else {
         let visits = self.provider(w[p + 5], 1, growth)
-        w[p + 7] = visits
+        // The image keeps the capped figure that it has always recorded.
+        w[p + 7] = visits.admitted()
         visits
       }
       let cost = {
         ..empty_cost,
-        reads: add_visits(score_controls.length() + depth, provider),
+        reads: Cost(score_controls.length() + depth) + provider,
       }
-      base.plus(cost.times(base.events))
+      base + cost.times(base.events)
     }
     _ => abort("not a score expression")
   }
@@ -328,8 +388,8 @@ fn Costing::query(
     | @build.TAG_DEGRADE
     | @build.TAG_JUX
     | @build.TAG_INSTRUMENTS
-    | @build.TAG_ITER => { ..unit, passes: children.events, }.plus(children)
-    _ => unit.plus(children)
+    | @build.TAG_ITER => { ..unit, passes: children.events, } + children
+    _ => unit + children
   }
 }
 
@@ -339,7 +399,7 @@ fn Costing::provider(
   p : Int32,
   depth : Int32,
   growth : ClockPath,
-) -> Int32 raise SourceProblem {
+) -> Cost raise SourceProblem {
   self.charge(1)
   guard depth <= PLAYBACK_DEPTH_LIMIT else {
     raise OverLimit(Nesting(PLAYBACK_DEPTH_LIMIT))
@@ -348,14 +408,10 @@ fn Costing::provider(
   if w[p] == 9 {
     ignore(growth.child(w, p, 0))
   }
-  let mut children = 0
+  let mut children = Cost(0)
   for i in 0..<w[p + 1] {
     let child = self.provider(w[p + 4 + i], depth + 1, growth.child(w, p, i))
-    children = if w[p] == 12 {
-      add_visits(children, child)
-    } else {
-      children.max(child)
-    }
+    children = if w[p] == 12 { children + child } else { children.max(child) }
   }
   // Slot lookup is a binary search followed by just one child. An overlay
   // can visit every child when the last provider with a value is the first.
@@ -366,5 +422,5 @@ fn Costing::provider(
       comparisons += 1
     }
   }
-  add_visits(1 + comparisons, children)
+  Cost(1 + comparisons) + children
 }
