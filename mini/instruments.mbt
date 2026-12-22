@@ -70,20 +70,6 @@ priv struct SampleUse {
 }
 
 ///|
-/// A chord's tones all start together. One onset per word suffices for
-/// asking which instrument is in effect there.
-fn MiniDocBuilder::onset(
-  self : MiniDocBuilder,
-  sample : @sound.Sample?,
-  span : MiniSpan,
-) -> @pattern.PatternDoc[SampleUse?] raise SourceProblem {
-  @pattern.PatternDoc::pure(
-    id=self.atom_id("onset", "word"),
-    value=sample.map(sample => SampleUse::{ at: span.start, sample, }),
-  )
-}
-
-///|
 fn SoundName::sample(self : SoundName) -> @sound.Sample? {
   match self {
     Sample(sample) => Some(sample)
@@ -123,30 +109,106 @@ priv enum NoteStep {
 /// The notation reader and onset merge are shared with playback. Apply
 /// each assignment on its own clock, including earlier ones heard in gaps.
 /// A complete repetition can span several cycles.
+priv struct OnsetDocBuilder {
+  mut next_id : Int32
+}
+
+///|
+fn OnsetDocBuilder::fresh_id(self : OnsetDocBuilder) -> @identity.PatternNodeId {
+  let serial = self.next_id
+  self.next_id = serial + 1
+  @identity.PatternNodeId::generated(serial)
+}
+
+///|
+fn OnsetDocBuilder::lower_structure(
+  self : OnsetDocBuilder,
+  structure : @score.PatternStructure[@pattern.PatternDoc[SampleUse?]],
+) -> @pattern.PatternDoc[SampleUse?] raise @pattern.PatternDocError {
+  match structure {
+    Silence => @pattern.PatternDoc::silence(id=self.fresh_id())
+    Sequence([only]) => only
+    Sequence(docs) =>
+      @pattern.PatternDoc::sequence(
+        id=self.fresh_id(),
+        docs=docs.iter().collect(),
+      )
+    Stack([only]) => only
+    Stack(docs) =>
+      @pattern.PatternDoc::stack(id=self.fresh_id(), docs=docs.iter().collect())
+    Weighted(slots) =>
+      @pattern.PatternDoc::sequence_weighted(id=self.fresh_id(), slots~)
+    Reverse(doc) => doc.rev(id=self.fresh_id())
+    Fast(doc, factor) => doc.fast(id=self.fresh_id(), factor~)
+    Slow(doc, factor) => doc.slow(id=self.fresh_id(), factor~)
+    Iter(doc, cycles) => doc.iter(id=self.fresh_id(), cycles~)
+    Ply(doc, count) => doc.ply(id=self.fresh_id(), count~)
+    Euclid(doc, rhythm) => doc.euclid(id=self.fresh_id(), rhythm~)
+    Degrade(doc, p, _) => doc.degrade_by(id=self.fresh_id(), p~)
+    Every(base, changed, cycles) =>
+      base.every(id=self.fresh_id(), n=cycles, transformed=changed)
+  }
+}
+
+///|
+fn[T] OnsetDocBuilder::lower_notation(
+  self : OnsetDocBuilder,
+  syntax : NotationSyntax[T],
+  sample_of : (T) -> @sound.Sample?,
+) -> @pattern.PatternDoc[SampleUse?] raise SourceProblem {
+  let tree = lower_notation_to_pattern_tree(syntax, (word, span) => {
+    sample_of(word).map(sample => SampleUse::{ at: span.start, sample, })
+  })
+  tree.fold(combine=s => self.lower_structure(s), leaf=value => {
+    @pattern.PatternDoc::pure(id=self.fresh_id(), value~)
+  }) catch {
+    error => raise lowering(error)
+  }
+}
+
+///|
 fn[W] voices_at_onsets(
   words : NotationSyntax[W],
   steps : @list.List[NoteStep],
   sample_of : (W) -> @sound.Sample?,
 ) -> Array[SampleUse]? raise SourceProblem {
-  let builder = MiniDocBuilder()
-  let mut doc = builder.notation_doc(words, (b, word, span) => {
-    b.onset(sample_of(word), span)
-  })
+  let builder : OnsetDocBuilder = { next_id: 0, }
+  let mut doc = builder.lower_notation(words, sample_of)
   for step in steps {
     doc = match step {
       Choose(voices) => {
-        let choices = builder.notation_doc(voices, (b, voice, span) => {
-          b.onset(voice.sample(), span)
-        })
-        builder.play_on(doc, choices, (_, voice) => voice)
+        let choices = builder.lower_notation(voices, VoiceName::sample)
+        @pattern.PatternDoc::merge_values(
+          id=builder.fresh_id(),
+          left=doc,
+          right=choices,
+          apply=(_, voice) => voice,
+        ) catch {
+          error => raise lowering(error)
+        }
       }
-      Retime(timing) => timing.apply(builder, doc)
+      Retime(timing) =>
+        try {
+          match timing {
+            Fast(factor) => doc.fast(id=builder.fresh_id(), factor~)
+            Slow(factor) => doc.slow(id=builder.fresh_id(), factor~)
+            Rev => doc.rev(id=builder.fresh_id())
+            Iter(cycles) => doc.iter(id=builder.fresh_id(), cycles~)
+            Ply(count) => doc.ply(id=builder.fresh_id(), count~)
+          }
+        } catch {
+          error => raise lowering(error)
+        }
       Ordinary(n) | Variation(n) => {
-        let rest = builder.rest_doc(builder.atom_id("rest", "other cycles"))
-        if step is Ordinary(_) {
-          builder.every_doc(doc, n, rest)
-        } else {
-          builder.every_doc(rest, n, doc)
+        let rest = @pattern.PatternDoc::silence(id=builder.fresh_id())
+        try {
+          if step is Ordinary(_) {
+            doc.every(id=builder.fresh_id(), n~, transformed=rest)
+          } else {
+            rest.every(id=builder.fresh_id(), n~, transformed=doc)
+          }
+        } catch {
+          error => raise lowering(error)
         }
       }
     }

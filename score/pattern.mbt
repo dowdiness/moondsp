@@ -289,6 +289,151 @@ pub impl Hash for PatternExpr with fn hash_combine(self, hasher) {
 }
 
 ///|
+/// Exact source-identity binding for one `let` reference use site, validated
+/// at construction so all three IDs share the same source epoch.
+#internal(score_compilation)
+#valtype
+pub struct ReferenceBinding {
+  priv definition_id : @identity.DefinitionId
+  priv reference : @identity.ReferenceId
+  priv binding : @identity.ReferenceBindingId
+}
+
+///|
+#internal(score_compilation)
+pub fn ReferenceBinding::ReferenceBinding(
+  definition_id~ : @identity.DefinitionId,
+  reference~ : @identity.ReferenceId,
+  binding~ : @identity.ReferenceBindingId,
+) -> ReferenceBinding raise @identity.StableIdError {
+  guard definition_id.epoch() == reference.epoch() &&
+    reference.epoch() == binding.epoch() else {
+    raise @identity.InvalidId("reference binding spans source epochs")
+  }
+  { definition_id, reference, binding, }
+}
+
+///|
+/// Side-table attaching editor source identities (atoms, literal frames,
+/// reference bindings, and continuous signal origins) to `PatternExpr` nodes
+/// without polluting the pure musical IR.
+#internal(score_compilation)
+pub struct SourceAnchors {
+  priv atoms : Map[PatternExpr, @identity.SourceAtomId]
+  priv frames : Map[PatternExpr, @identity.SourceFrameId]
+  priv bindings : Map[PatternExpr, ReferenceBinding]
+  priv signals : Map[PatternExpr, @identity.SourceAtomId]
+  priv node_ids : Map[PatternExpr, @identity.PatternNodeId]
+}
+
+///|
+#internal(score_compilation)
+pub fn SourceAnchors::SourceAnchors() -> SourceAnchors {
+  {
+    atoms: Map([]),
+    frames: Map([]),
+    bindings: Map([]),
+    signals: Map([]),
+    node_ids: Map([]),
+  }
+}
+
+///|
+#internal(score_compilation)
+pub fn SourceAnchors::attach_atom(
+  self : SourceAnchors,
+  expr : PatternExpr,
+  atom : @identity.SourceAtomId,
+) -> Unit {
+  self.atoms[expr] = atom
+}
+
+///|
+#internal(score_compilation)
+pub fn SourceAnchors::attach_frame(
+  self : SourceAnchors,
+  expr : PatternExpr,
+  frame : @identity.SourceFrameId,
+) -> Unit {
+  self.frames[expr] = frame
+}
+
+///|
+#internal(score_compilation)
+pub fn SourceAnchors::attach_binding(
+  self : SourceAnchors,
+  expr : PatternExpr,
+  binding : ReferenceBinding,
+) -> Unit {
+  self.bindings[expr] = binding
+}
+
+///|
+#internal(score_compilation)
+pub fn SourceAnchors::attach_signal(
+  self : SourceAnchors,
+  expr : PatternExpr,
+  signal : @identity.SourceAtomId,
+) -> Unit {
+  self.signals[expr] = signal
+}
+
+///|
+#internal(score_compilation)
+pub fn SourceAnchors::atom_for(
+  self : SourceAnchors,
+  expr : PatternExpr,
+) -> @identity.SourceAtomId? {
+  self.atoms.get(expr)
+}
+
+///|
+#internal(score_compilation)
+pub fn SourceAnchors::frame_for(
+  self : SourceAnchors,
+  expr : PatternExpr,
+) -> @identity.SourceFrameId? {
+  self.frames.get(expr)
+}
+
+///|
+#internal(score_compilation)
+pub fn SourceAnchors::binding_for(
+  self : SourceAnchors,
+  expr : PatternExpr,
+) -> ReferenceBinding? {
+  self.bindings.get(expr)
+}
+
+///|
+#internal(score_compilation)
+pub fn SourceAnchors::signal_for(
+  self : SourceAnchors,
+  expr : PatternExpr,
+) -> @identity.SourceAtomId? {
+  self.signals.get(expr)
+}
+
+///|
+#internal(score_compilation)
+pub fn SourceAnchors::attach_node_id(
+  self : SourceAnchors,
+  expr : PatternExpr,
+  node_id : @identity.PatternNodeId,
+) -> Unit {
+  self.node_ids[expr] = node_id
+}
+
+///|
+#internal(score_compilation)
+pub fn SourceAnchors::node_id_for(
+  self : SourceAnchors,
+  expr : PatternExpr,
+) -> @identity.PatternNodeId? {
+  self.node_ids.get(expr)
+}
+
+///|
 fn sound_expr(sound : @sound.Sound) -> PatternExpr {
   match sound {
     Hit(drum) => PatternExpr(Hit(drum))

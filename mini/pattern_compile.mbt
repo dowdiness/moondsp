@@ -17,22 +17,39 @@ priv struct ComposedScore {
 ///|
 fn[W, L] lower_notation_to_pattern_tree(
   syntax : NotationSyntax[W],
-  word : (W) -> L,
-) -> @score.PatternTree[L] {
-  fn layers(items : Array[NotationLayer[W]]) -> @score.PatternTree[L] {
-    fn step(s : NotationStep[W]) -> @score.PatternTree[L] {
-      fn lower(count : Int32) -> @score.PatternTree[L] {
+  word : (W, MiniSpan) -> L raise?,
+) -> @score.PatternTree[L] raise? {
+  // Zero-pulse rhythms erase their operand without shifting the ordinal of
+  // later identical atoms.
+  fn discard(s : NotationStep[W]) -> Unit raise? {
+    match s.body {
+      Rest(_) => ()
+      Word(w, span) => ignore(word(w, span))
+      Group(group, _) =>
+        for layer in group {
+          for child in layer.steps.all() {
+            discard(child)
+          }
+        }
+    }
+  }
+  fn layers(items : Array[NotationLayer[W]]) -> @score.PatternTree[L] raise? {
+    fn step(s : NotationStep[W]) -> @score.PatternTree[L] raise? {
+      fn lower(count : Int32) -> @score.PatternTree[L] raise? {
         if count == 0 {
           return match s.body {
             Rest(_) => Combine(Silence)
-            Word(w, _) => Leaf(word(w))
+            Word(w, span) => Leaf(word(w, span))
             Group(group, _) => layers(group)
           }
         }
         let modifier = s.modifiers[count - 1]
         match modifier.kind {
           Euclid(Some(rhythm), ..) => Combine(Euclid(lower(count - 1), rhythm))
-          Euclid(None, ..) => Combine(Silence)
+          Euclid(None, ..) => {
+            discard(s)
+            Combine(Silence)
+          }
           Repeat(n) =>
             Combine(Fast(lower(count - 1), @pattern.TimeScale::whole(n)))
           Slow(n) =>
@@ -62,8 +79,8 @@ fn[W, L] lower_notation_to_pattern_tree(
 ///|
 fn[W] lower_notation_to_pattern_expr(
   syntax : NotationSyntax[W],
-  word : (W) -> @score.PatternExpr,
-) -> @score.PatternExpr {
+  word : (W, MiniSpan) -> @score.PatternExpr raise?,
+) -> @score.PatternExpr raise? {
   lower_notation_to_pattern_tree(syntax, word).fold(leaf=expr => expr, combine=s => {
     @score.PatternExpr(Combine(s))
   })
@@ -71,35 +88,100 @@ fn[W] lower_notation_to_pattern_expr(
 
 ///|
 /// Lower resolved Mini expressions directly into the unified `@score.PatternExpr`
-/// DAG so parsed patterns and songs keep exact parse-time semantics (modifiers,
-/// voiced chords, bindings, and catalog-resolved samples) without re-parsing.
+/// DAG, optionally populating `@score.SourceAnchors` with exact source atoms,
+/// literal frames, signal origins, and reference bindings for tracked lowering.
 fn lower_to_pattern_expr(
   expressions : Array[ResolvedMiniExpr],
   live : FixedArray[Bool],
-) -> Map[Int32, @score.PatternExpr] raise SourceProblem {
+  origins? : ScoreOrigins,
+) -> (Map[Int32, @score.PatternExpr], @score.SourceAnchors?) raise SourceProblem {
   let counters : Map[String, Int32] = Map([])
   let nodes : Map[Int32, @score.PatternExpr] = Map([])
+  let anchors = origins.map(_ => @score.SourceAnchors())
+
+  fn attach_atom(
+    expr : @score.PatternExpr,
+    span : MiniSpan,
+  ) -> @score.PatternExpr {
+    if (origins, anchors) is (Some(origins), Some(anchors)) {
+      if origins.atoms.get(span.start) is Some(atom) {
+        anchors.attach_atom(expr, atom)
+      }
+    }
+    expr
+  }
+
+  fn attach_frame(
+    expr : @score.PatternExpr,
+    span : MiniSpan,
+  ) -> @score.PatternExpr {
+    if (origins, anchors) is (Some(origins), Some(anchors)) {
+      if origins.frames.get(span.start) is Some(frame) {
+        anchors.attach_frame(expr, frame)
+      }
+    }
+    expr
+  }
+
+  fn attach_leaf_id(
+    expr : @score.PatternExpr,
+    kind : String,
+    value : String,
+  ) -> @score.PatternExpr raise SourceProblem {
+    if anchors is Some(anchors) {
+      let id = @identity.PatternNodeId::from_string(
+        atom_name(counters, kind, value),
+      ) catch {
+        _ => raise Internal("invalid leaf node id")
+      }
+      anchors.attach_node_id(expr, id)
+    }
+    expr
+  }
+
   for i, expr in expressions {
     if !live[i] {
       continue
     }
     let lowered : @score.PatternExpr = match expr.node {
-      Silence => @score.PatternExpr(Combine(Silence))
-      Sounds(syntax) =>
-        lower_notation_to_pattern_expr(syntax, sound => {
-          match sound {
+      Silence =>
+        attach_leaf_id(@score.PatternExpr(Combine(Silence)), "rest", "silence")
+      Sounds(syntax) => {
+        let literal = lower_notation_to_pattern_expr(syntax, (sound, span) => {
+          let leaf = match sound {
             Drum(drum) => @score.PatternExpr(Hit(drum))
             Sample(sample) => @score.PatternExpr(Sample(sample))
           }
+          attach_atom(attach_leaf_id(leaf, "sound", sound.name()), span)
         })
-      Notes(syntax) =>
-        lower_notation_to_pattern_expr(syntax, pitch => {
-          @score.PatternExpr(Note(pitch.midi))
+        attach_frame(literal, syntax.content)
+      }
+      Notes(syntax) => {
+        let literal = lower_notation_to_pattern_expr(syntax, (pitch, span) => {
+          attach_atom(
+            attach_leaf_id(
+              @score.PatternExpr(Note(pitch.midi)),
+              "note",
+              pitch.text,
+            ),
+            span,
+          )
         })
-      Chords(syntax) =>
-        lower_notation_to_pattern_expr(syntax, chord => {
-          @score.PatternExpr(Chord(ReadOnlyArray::from_array(chord.notes)))
+        attach_frame(literal, syntax.content)
+      }
+      Chords(syntax) => {
+        let literal = lower_notation_to_pattern_expr(syntax, (chord, span) => {
+          attach_atom(
+            attach_leaf_id(
+              @score.PatternExpr(Chord(ReadOnlyArray::from_array(chord.notes))),
+              "chord",
+              chord.name,
+            ),
+            span,
+          )
         })
+        attach_frame(literal, syntax.content)
+      }
       Stack(children) =>
         @score.PatternExpr(
           Combine(
@@ -114,14 +196,29 @@ fn lower_to_pattern_expr(
         ) catch {
           _ => raise Internal("invalid binding node id")
         }
-        @score.PatternExpr(
+        let node = @score.PatternExpr(
           Reference(id, nodes[definition.body.0], label=Some(name)),
         )
+        if (origins, anchors) is (Some(origins), Some(anchors)) {
+          let edge = origins.references[expr.span.start]
+          let binding = @score.ReferenceBinding(
+            definition_id=edge.definition,
+            reference=edge.reference,
+            binding=edge.binding,
+          ) catch {
+            _ =>
+              raise Internal(
+                "exact reference epoch mismatch at \{expr.span.start}",
+              )
+          }
+          anchors.attach_binding(node, binding)
+        }
+        node
       }
       Instruments(NoteExpr(base), syntax) => {
         let voices : @score.PatternTree[@score.VoiceLeaf] = lower_notation_to_pattern_tree(
           syntax,
-          voice => {
+          (voice, _) => {
             match voice {
               Instrument(inst) => Instrument(inst)
               Sample(sample) => Sample(sample)
@@ -146,7 +243,8 @@ fn lower_to_pattern_expr(
             @score.PatternExpr(Combine(Every(base, nodes[changed.0], n)))
           Jux(changed) => @score.PatternExpr(Jux(base, nodes[changed.0]))
           Slice(count, syntax) => {
-            let indices = lower_notation_to_pattern_tree(syntax, index => index)
+            let indices = lower_notation_to_pattern_tree(syntax, (index, _) =>
+              index)
             @score.PatternExpr(Slice(base, indices, count))
           }
           Control(key, Number(value)) => {
@@ -158,7 +256,7 @@ fn lower_to_pattern_expr(
           Control(key, Steps(syntax)) => {
             let values : @score.PatternTree[@score.ControlInput] = lower_notation_to_pattern_tree(
               syntax,
-              n => Value(n.value),
+              (n, _) => Value(n.value),
             )
             @score.PatternExpr(ModulateControl(base, values, key))
           }
@@ -171,14 +269,21 @@ fn lower_to_pattern_expr(
                 rate=signal.rate,
               ),
             )
-            @score.PatternExpr(ModulateControl(base, provider, key))
+            let node = @score.PatternExpr(ModulateControl(base, provider, key))
+            if (origins, anchors) is (Some(origins), Some(anchors)) {
+              if signal.span.bind(span => origins.atoms.get(span.start))
+                is Some(atom) {
+                anchors.attach_signal(node, atom)
+              }
+            }
+            node
           }
         }
       }
     }
     nodes[i] = lowered
   }
-  nodes
+  (nodes, anchors)
 }
 
 ///|

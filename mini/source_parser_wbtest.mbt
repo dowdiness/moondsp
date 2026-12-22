@@ -226,7 +226,7 @@ fn pitch_of(event : @score.ScoreEvent) -> Double? {
 fn parse_play_source(
   input : String,
   query_window? : @pattern.QueryWindow,
-) -> Result[PlaySource, SourceProblem] {
+) -> Result[ParsedSource, SourceProblem] {
   let (_, _, sources) = fresh_sources(
     input,
     next_text_epoch(),

@@ -540,8 +540,8 @@ pub fn PlaybackInput::lower(
 }
 
 ///|
-fn[O] PlaySource::lower(
-  self : PlaySource,
+fn[O] ParsedSource::lower(
+  self : ParsedSource,
   lower : (ScoreDoc) -> @pattern.PatternSnapshot[@score.ScoreEvent, O] raise @pattern.PatternDocError,
 ) -> CompiledMaterial[O] raise SourceProblem {
   match self.body() {
@@ -596,7 +596,7 @@ priv enum DraftAnalysis {
 ///|
 priv enum DraftParse {
   Unparsable(DraftDiagnostic)
-  Parsed(PlaySource)
+  Parsed(ParsedSource)
 }
 
 ///|
@@ -605,9 +605,9 @@ priv enum DraftVerdict {
   /// The text does not parse.
   Unparsable(DraftDiagnostic)
   /// It parses, but the player cannot afford it.
-  TooCostly(PlaySource, DraftDiagnostic)
+  TooCostly(ParsedSource, DraftDiagnostic)
   /// It parses and the player can afford it.
-  Affordable(PlaySource)
+  Affordable(ParsedSource)
 }
 
 ///|
