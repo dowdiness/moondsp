@@ -77,7 +77,7 @@ fn Parser::expanded_visits(self : Parser, node : ResolvedMiniExprNode) -> Int32 
           } else {
             2
           }
-        Timing(_) | Degrade(_) => 0
+        Timing(_) | Transpose(_) | Degrade(_) => 0
       }
       add_visits(visits(base), other)
     }

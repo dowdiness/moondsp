@@ -254,6 +254,84 @@ fn build_pattern_expr_graph(
                   @score.PatternExpr(Combine(Ply(base, n)))
                 }
             }
+          Transpose(semitones) =>
+            if semitones == 0 {
+              base
+            } else {
+              let shifted_memo : Map[@score.PatternExpr, @score.PatternExpr] = Map([],
+              )
+              fn shift(
+                node : @score.PatternExpr,
+              ) -> @score.PatternExpr raise SourceProblem {
+                if shifted_memo.get(node) is Some(cached) {
+                  return cached
+                }
+                let result : @score.PatternExpr = match node.kind {
+                  Note(midi) =>
+                    @score.PatternExpr(Note(midi + semitones.to_double()))
+                  Chord(notes) =>
+                    @score.PatternExpr(
+                      Chord(
+                        ReadOnlyArray::makei(notes.length(), i => {
+                          notes[i] + semitones
+                        }),
+                      ),
+                    )
+                  Sample(sample) => {
+                    let note = @score.PatternExpr(
+                      Note(sample.root_pitch().midi() + semitones.to_double()),
+                    )
+                    if leaf_spans.get(node) is Some(span) {
+                      leaf_spans[note] = span
+                    }
+                    if expr_pos.get(node) is Some(pos) {
+                      expr_pos[note] = pos
+                    }
+                    @score.PatternExpr(Instruments(note, Leaf(Sample(sample))))
+                  }
+                  Hit(drum) =>
+                    raise Internal(
+                      "unvalidated transpose reached drum \"\{drum.name()}\"",
+                    )
+                  Combine(structure) =>
+                    @score.PatternExpr(Combine(structure.map(shift)))
+                  Reference(site, target, label~) =>
+                    @score.PatternExpr(Reference(site, shift(target), label~))
+                  Jux(left, right) =>
+                    @score.PatternExpr(Jux(shift(left), shift(right)))
+                  Instruments(inner, voices) =>
+                    @score.PatternExpr(Instruments(shift(inner), voices))
+                  Slice(inner, indices, count) =>
+                    @score.PatternExpr(Slice(shift(inner), indices, count))
+                  SetControl(inner, setting) =>
+                    @score.PatternExpr(SetControl(shift(inner), setting))
+                  ModulateControl(inner, provider, key) =>
+                    @score.PatternExpr(
+                      ModulateControl(shift(inner), provider, key),
+                    )
+                }
+                if !(node.kind is Sample(_)) {
+                  if leaf_spans.get(node) is Some(span) {
+                    leaf_spans[result] = span
+                  }
+                }
+                if frame_spans.get(node) is Some(span) {
+                  frame_spans[result] = span
+                }
+                if ref_spans.get(node) is Some(span) {
+                  ref_spans[result] = span
+                }
+                if signal_spans.get(node) is Some(entry) {
+                  signal_spans[result] = entry
+                }
+                if expr_pos.get(node) is Some(pos) {
+                  expr_pos[result] = pos
+                }
+                shifted_memo[node] = result
+                result
+              }
+              shift(base)
+            }
           Degrade(p) => @score.PatternExpr(Combine(Degrade(base, p, None)))
           Every(n, changed) =>
             @score.PatternExpr(Combine(Every(base, nodes[changed.0], n)))

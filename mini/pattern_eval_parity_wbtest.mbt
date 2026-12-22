@@ -28,6 +28,8 @@ test "PatternExpr::to_snapshot matches mini::parse across all pattern forms" {
     "s(\"bd sd\").ply(3)", "s(\"bd sd\").degradeBy(0.5)", "s(\"bd sd\").every(2, rev())",
     "s(\"bd sd\").jux(rev())", "s(\"bd sd\").gain(0.5).pan(-0.25).room(0.3).delay(0.2)",
     "s(\"bd sd\").gain(\"0.2 0.8\")", "let a = s(\"bd sd\"); stack(a, a.fast(2))",
+    "note(\"c4 e4 g4\").transpose(3)", "s(\"piano_c6\").transpose(3)", "chord(\"Gmaj7 Aadd9\").range(\"F#3 B4\").voiceLead().slow(2).transpose(3)",
+    "let hook = note(\"c4 e4\"); stack(hook, hook.transpose(7))",
   ]
   for source in sources {
     assert_snapshot_events_match(source)
