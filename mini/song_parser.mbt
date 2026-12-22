@@ -79,23 +79,20 @@ pub fn parse_song(
   )
   let builder = MiniDocBuilder()
   builder.build_expressions(p.expressions, live)
-  let docs = parsed.song.map(id => (id, builder.expression_docs[id.0]))
-  for occurrence in docs.occurrences() {
+  for occurrence in parsed.song.occurrences() {
     for layer in occurrence.section().layers() {
-      check_doc_lowerable(layer.content().1, builder.layers)
+      check_doc_lowerable(
+        builder.expression_docs[layer.content().0],
+        builder.layers,
+      )
     }
   }
   p.construction.require_lowerable()
   let nodes = lower_to_pattern_expr(p.expressions, live)
-  let compiled : Array[(ScoreDoc, @score.Pattern)] = []
-  docs.map(pair => {
-    let (id, doc) = pair
-    if compiled.search_by(entry => physical_equal(entry.0, doc)) is Some(index) {
-      return compiled[index].1
-    }
-    let pattern = @score.Pattern::from_compiled(nodes[id.0])
-    compiled.push((doc, pattern))
-    pattern
+  let compiled : Map[@score.PatternExpr, @score.Pattern] = Map([])
+  parsed.song.map(id => {
+    let expr = nodes[id.0]
+    compiled.get_or_init(expr, () => @score.Pattern::from_compiled(expr))
   })
 }
 

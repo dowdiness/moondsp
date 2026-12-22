@@ -815,7 +815,7 @@ test "property: parsed Mini patterns match direct compilation across all 26 Comp
         PlaybackInput::text(source, catalog~),
       )
       let pattern = parse(source, catalog~)
-      record_pattern_node_kinds(pattern.node().expr, seen)
+      record_pattern_node_kinds(pattern.expr(), seen)
       let parsed = PreparedScore::from_pattern(pattern, catalog~)
       check_compiled_parity(direct, parsed, source)
       |> @qc.counterexample(source)

@@ -836,8 +836,8 @@ const ONSET_WORK_LIMIT : Double = 4096.0
 fn collect_voice_tree_samples(
   tree : PatternTree[VoiceLeaf],
   seen_samples : Set[Int32],
-  visit : (@sound.Sample) -> Unit,
-) -> Unit {
+  visit : (@sound.Sample) -> Unit raise?,
+) -> Unit raise? {
   match tree {
     Leaf(Instrument(_)) => ()
     Leaf(Sample(sample)) =>
@@ -965,8 +965,8 @@ fn OuterContext::push(self : OuterContext, op : OuterOp) -> OuterContext {
 #internal(score_compilation)
 pub fn PatternExpr::each_heard_sample(
   self : PatternExpr,
-  visit : (@sound.Sample) -> Unit,
-) -> Unit {
+  visit : (@sound.Sample) -> Unit raise?,
+) -> Unit raise? {
   let seen_heard : Set[(PatternExpr, OuterOps)] = Set([])
   let seen_reachable : Set[(PatternExpr, Bool)] = Set([])
   let hold_memo : Map[PatternExpr, Bool] = Map([])
@@ -987,7 +987,7 @@ pub fn PatternExpr::each_heard_sample(
     })
   }
 
-  fn collect_reachable(expr : PatternExpr, outer_held : Bool) -> Unit {
+  fn collect_reachable(expr : PatternExpr, outer_held : Bool) -> Unit raise? {
     guard seen_reachable.insert_and_check((expr, outer_held)) else { return }
     match expr.kind {
       Hit(_) | Note(_) | Chord(_) => ()
@@ -1020,7 +1020,7 @@ pub fn PatternExpr::each_heard_sample(
     }
   }
 
-  fn collect_heard(expr : PatternExpr, outer : OuterContext) -> Unit {
+  fn collect_heard(expr : PatternExpr, outer : OuterContext) -> Unit raise? {
     guard seen_heard.insert_and_check((expr, outer.ops)) else { return }
     if outer.gate is Closed && !may_set_hold(expr) {
       return

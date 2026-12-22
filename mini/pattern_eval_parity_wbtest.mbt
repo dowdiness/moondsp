@@ -9,7 +9,7 @@ fn assert_snapshot_events_match(
 ) -> Unit raise {
   let pattern = parse(source, catalog~)
   let expected = pattern.snapshot().pat().query(span)
-  let actual = pattern.node().expr.to_snapshot().pat().query(span)
+  let actual = pattern.expr().to_snapshot().pat().query(span)
   assert_eq(actual.length(), expected.length())
   for i in 0..<expected.length() {
     assert_eq(actual[i].whole, expected[i].whole)
@@ -45,7 +45,7 @@ test "PatternExpr::to_snapshot matches mini::parse for all signal shapes" {
     let source = "s(\"bd sd hh cp\").gain(\{shape}.range(0.1, 0.9).fast(2))"
     let pattern = parse(source)
     let expected = pattern.snapshot().pat().query(span)
-    let actual = pattern.node().expr.to_snapshot().pat().query(span)
+    let actual = pattern.expr().to_snapshot().pat().query(span)
     assert_eq(actual.length(), expected.length())
     for i in 0..<expected.length() {
       assert_eq(actual[i].whole, expected[i].whole)
@@ -82,7 +82,7 @@ test "PatternExpr::each_heard_sample respects closed gate" {
 ///|
 fn heard_sample_names(pattern : @score.Pattern) -> Array[String] {
   let names : Array[String] = []
-  pattern.node().expr.each_heard_sample(sample => names.push(sample.name()))
+  pattern.expr().each_heard_sample(sample => names.push(sample.name()))
   names
 }
 
@@ -109,7 +109,8 @@ test "PatternExpr::each_heard_sample matches PreparedScore for hold, replaced vo
 ///|
 test "PatternExpr::to_snapshot keeps distinct entry keys for repeated shared motifs" {
   let pattern = parse("let a = s(\"bd\"); stack(a, a)")
-  let keys = pattern.node().expr
+  let keys = pattern
+    .expr()
     .to_snapshot()
     .pat()
     .entries()
@@ -122,12 +123,12 @@ test "PatternExpr::to_snapshot keeps distinct entry keys for repeated shared mot
 test "PatternExpr::to_snapshot preserves singleton sequence entry count, period, and cycle split" {
   let stacked = @score.sequence([@score.hit(Kick) + @score.hit(Snare)])
   assert_eq(
-    stacked.node().expr.to_snapshot().entries().length(),
+    stacked.expr().to_snapshot().entries().length(),
     stacked.snapshot().entries().length(),
   )
   let fast = @score.sequence([@score.hit(Kick).fast(2)])
   assert_eq(
-    fast.node().expr.to_snapshot().pat().entry_period().map(p => p.cycles()),
+    fast.expr().to_snapshot().pat().entry_period().map(p => p.cycles()),
     fast.snapshot().pat().entry_period().map(p => p.cycles()),
   )
   let slow = @score.sequence([@score.note(60).slow(2)])
@@ -136,7 +137,7 @@ test "PatternExpr::to_snapshot preserves singleton sequence entry count, period,
     @time.Rational::from_int(2),
   )
   assert_eq(
-    slow.node().expr.to_snapshot().pat().query(span).map(e => (e.whole, e.part)),
+    slow.expr().to_snapshot().pat().query(span).map(e => (e.whole, e.part)),
     slow.snapshot().pat().query(span).map(e => (e.whole, e.part)),
   )
 }
@@ -183,14 +184,14 @@ test "PatternExpr::to_snapshot keeps stable reference keys across top-level and 
   let flat_ba = parse(
     "let a = note(\"60\").slow(3); let b = note(\"74\").slow(4); stack(b, a)",
   )
-  let flat_before = flat_ab.node().expr.to_snapshot().pat().entries()
-  let flat_after = flat_ba.node().expr.to_snapshot().pat().entries()
+  let flat_before = flat_ab.expr().to_snapshot().pat().entries()
+  let flat_after = flat_ba.expr().to_snapshot().pat().entries()
   assert_eq(flat_before[0].entry_key(), flat_after[1].entry_key())
 
   let nested_ab = parse("let a = note(\"C4\"); let b = a.fast(2); stack(a, b)")
   let nested_ba = parse("let a = note(\"C4\"); let b = a.fast(2); stack(b, a)")
-  let nested_before = nested_ab.node().expr.to_snapshot().pat().entries()
-  let nested_after = nested_ba.node().expr.to_snapshot().pat().entries()
+  let nested_before = nested_ab.expr().to_snapshot().pat().entries()
+  let nested_after = nested_ba.expr().to_snapshot().pat().entries()
   assert_eq(nested_before[0].entry_key(), nested_after[1].entry_key())
   assert_eq(
     nested_before.map(e => e.entry_key()),
@@ -205,7 +206,8 @@ test "PatternExpr::to_snapshot keeps stable reference keys across top-level and 
 ///|
 test "PatternExpr::to_snapshot distinguishes three uses of one binding and independent host-stacked parses" {
   let triple = parse("let a = note(\"C4\"); stack(a, a.fast(2), a)")
-  let triple_keys = triple.node().expr
+  let triple_keys = triple
+    .expr()
     .to_snapshot()
     .pat()
     .entries()
@@ -222,7 +224,8 @@ test "PatternExpr::to_snapshot distinguishes three uses of one binding and indep
   let x = parse("let a = note(\"C4\"); a")
   let y = parse("let a = note(\"E4\"); a")
   let combined = @score.stack([x, y])
-  let combined_keys = combined.node().expr
+  let combined_keys = combined
+    .expr()
     .to_snapshot()
     .pat()
     .entries()
@@ -240,13 +243,15 @@ test "PatternExpr::to_snapshot keeps Degrade events invariant across reference r
   let inline = parse("s(\"bd sd hh cp\").degradeBy(0.5)")
   let named_a = parse("let a = s(\"bd sd hh cp\"); a.degradeBy(0.5)")
   let named_z = parse("let z = s(\"bd sd hh cp\"); z.degradeBy(0.5)")
-  let expected = inline.node().expr
+  let expected = inline
+    .expr()
     .to_snapshot()
     .pat()
     .query(span)
     .map(e => (e.whole, e.part, e.value.sound))
   for candidate in [named_a, named_z] {
-    let actual = candidate.node().expr
+    let actual = candidate
+      .expr()
       .to_snapshot()
       .pat()
       .query(span)
@@ -326,7 +331,7 @@ test "PatternExpr::each_heard_sample preserves intermediate voices on probabilis
     @time.Rational::from_int(32),
   )
   let played : Array[String] = []
-  for e in overlay.node().expr.to_snapshot().pat().query(span) {
+  for e in overlay.expr().to_snapshot().pat().query(span) {
     if e.value.sound is Play(s, ..) && !played.contains(s.name()) {
       played.push(s.name())
     }
@@ -556,7 +561,7 @@ test "property: PatternExpr::each_heard_sample always contains every sample play
     let c2 = controls[(seed / 5693U % controls.length().reinterpret_as_uint()).reinterpret_as_int()]
     let source = "\{b}\{v1}\{c1}\{v2}\{c2}"
     let pattern = parse(source) catch { _ => return false }
-    let snapshot = pattern.node().expr.to_snapshot() catch { _ => return false }
+    let snapshot = pattern.expr().to_snapshot() catch { _ => return false }
     let required = heard_sample_names(pattern)
     let events = snapshot.pat().query(span) catch { _ => return false }
     for e in events {

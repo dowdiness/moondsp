@@ -289,44 +289,6 @@ pub impl Hash for PatternExpr with fn hash_combine(self, hasher) {
 }
 
 ///|
-/// Expression node pairing the unified `PatternExpr` IR with a lazy per-node
-/// snapshot cache so repeated `.snapshot()` / `.events()` calls reuse lowered
-/// results without re-evaluating `PatternExpr::to_snapshot()`.
-///
-/// Equality is reference identity (`physical_equal`) and hashing delegates to
-/// `self.expr`.
-#internal(score_compilation)
-pub struct PatternNode {
-  expr : PatternExpr
-  priv mut snapshot : @pattern.PatternSnapshot[ScoreEvent, Unit]?
-}
-
-///|
-pub impl Eq for PatternNode with fn equal(self, other) {
-  physical_equal(self, other)
-}
-
-///|
-pub impl Hash for PatternNode with fn hash_combine(self, hasher) {
-  Hash::hash_combine(self.expr, hasher)
-}
-
-///|
-fn PatternNode::from_expr(expr : PatternExpr) -> PatternNode {
-  { expr, snapshot: None, }
-}
-
-///|
-/// Visit every sample heard in `self` in deterministic onset order.
-#internal(score_compilation)
-pub fn PatternNode::each_heard_sample(
-  self : PatternNode,
-  visit : (@sound.Sample) -> Unit,
-) -> Unit {
-  self.expr.each_heard_sample(visit)
-}
-
-///|
 fn sound_expr(sound : @sound.Sound) -> PatternExpr {
   match sound {
     Hit(drum) => PatternExpr(Hit(drum))
@@ -348,28 +310,22 @@ fn sound_expr(sound : @sound.Sound) -> PatternExpr {
 }
 
 ///|
-fn PatternNode::to_snapshot(
-  self : PatternNode,
-) -> @pattern.PatternSnapshot[ScoreEvent, Unit] {
-  if self.snapshot is Some(cached) {
-    return cached
-  }
-  let snap = self.expr.to_snapshot() catch {
-    _ => abort("PatternExpr::to_snapshot failed on valid PatternNode")
-  }
-  self.snapshot = Some(snap)
-  snap
-}
-
-///|
 /// A playable phrase. Its layers keep their own periods and changing controls.
-struct Pattern(PatternNode)
+struct Pattern {
+  expr : PatternExpr
+  mut snapshot : @pattern.PatternSnapshot[ScoreEvent, Unit]?
+}
 
 ///|
 /// Build a playable pattern from a lowered `PatternExpr`.
 #internal(score_compilation)
 pub fn Pattern::from_compiled(expr : PatternExpr) -> Pattern {
-  Pattern(PatternNode::from_expr(expr))
+  { expr, snapshot: None, }
+}
+
+///|
+fn Pattern::from_kind(kind : PatternExprKind) -> Pattern {
+  Pattern::from_compiled(PatternExpr(kind))
 }
 
 ///|
@@ -377,14 +333,24 @@ pub fn Pattern::from_compiled(expr : PatternExpr) -> Pattern {
 pub fn Pattern::snapshot(
   self : Pattern,
 ) -> @pattern.PatternSnapshot[ScoreEvent, Unit] {
-  self.0.to_snapshot()
+  if self.snapshot is Some(cached) {
+    return cached
+  }
+  let snap = self.expr.to_snapshot() catch {
+    err =>
+      abort(
+        "PatternExpr::to_snapshot failed on valid Pattern: \{@debug.to_string(err)}",
+      )
+  }
+  self.snapshot = Some(snap)
+  snap
 }
 
 ///|
-/// Root expression node backing this playable pattern.
+/// Root expression backing this playable pattern.
 #internal(score_compilation)
-pub fn Pattern::node(self : Pattern) -> PatternNode {
-  self.0
+pub fn Pattern::expr(self : Pattern) -> PatternExpr {
+  self.expr
 }
 
 ///|
@@ -405,7 +371,7 @@ pub fn Pattern::events(
 
 ///|
 fn play(sound : @sound.Sound) -> Pattern {
-  Pattern(PatternNode::from_expr(sound_expr(sound)))
+  Pattern::from_compiled(sound_expr(sound))
 }
 
 ///|
@@ -465,7 +431,7 @@ pub fn[S : SampleRef] sample(
 ///|
 /// Reserve a silent slot in a sequence.
 pub fn rest() -> Pattern {
-  Pattern(PatternNode::from_expr(PatternExpr(Combine(Silence))))
+  Pattern::from_kind(Combine(Silence))
 }
 
 ///|
@@ -474,14 +440,14 @@ fn combine_parts(
   unwrap_single : Bool,
   wrap_expr : (ReadOnlyArray[PatternExpr]) -> PatternExpr,
 ) -> Pattern {
-  if parts.is_empty() {
-    return Pattern(PatternNode::from_expr(PatternExpr(Combine(Silence))))
+  match parts {
+    [] => rest()
+    [only] if unwrap_single => only
+    _ =>
+      Pattern::from_compiled(
+        wrap_expr(ReadOnlyArray::makei(parts.length(), i => parts[i].expr)),
+      )
   }
-  if unwrap_single && parts.length() == 1 {
-    return parts[0]
-  }
-  let exprs = ReadOnlyArray::from_array(parts.map(part => part.0.expr))
-  Pattern(PatternNode::from_expr(wrap_expr(exprs)))
 }
 
 ///|
@@ -504,7 +470,7 @@ pub impl Add for Pattern with fn add(self, other) {
 ///|
 /// Reverse each cycle.
 pub fn Pattern::reverse(self : Pattern) -> Pattern {
-  Pattern(PatternNode::from_expr(PatternExpr(Combine(Reverse(self.0.expr)))))
+  Pattern::from_kind(Combine(Reverse(self.expr)))
 }
 
 ///|
@@ -534,10 +500,7 @@ pub fn[F : TimeFactor] Pattern::fast(
   self : Pattern,
   factor : F,
 ) -> Pattern raise @pattern.InvalidTimeScale {
-  let scale = F::scale(factor)
-  Pattern(
-    PatternNode::from_expr(PatternExpr(Combine(Fast(self.0.expr, scale)))),
-  )
+  Pattern::from_kind(Combine(Fast(self.expr, F::scale(factor))))
 }
 
 ///|
@@ -546,10 +509,7 @@ pub fn[F : TimeFactor] Pattern::slow(
   self : Pattern,
   factor : F,
 ) -> Pattern raise @pattern.InvalidTimeScale {
-  let scale = F::scale(factor)
-  Pattern(
-    PatternNode::from_expr(PatternExpr(Combine(Slow(self.0.expr, scale)))),
-  )
+  Pattern::from_kind(Combine(Slow(self.expr, F::scale(factor))))
 }
 
 ///|
@@ -558,8 +518,7 @@ fn Pattern::with_control_expr(
   key : @control.Control,
   value : Double,
 ) -> Pattern raise @pattern.InvalidControl {
-  let setting = @pattern.ControlSetting(key, value)
-  Pattern(PatternNode::from_expr(PatternExpr(SetControl(self.0.expr, setting))))
+  Pattern::from_kind(SetControl(self.expr, @pattern.ControlSetting(key, value)))
 }
 
 ///|

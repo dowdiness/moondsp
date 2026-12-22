@@ -4,8 +4,8 @@ const PATTERN_EXPR_MAX_DEPTH : Int32 = 128
 
 ///|
 priv enum ComposedBody {
-  Pattern(@score.PatternNode)
-  Arrangement(@song.Song[@score.PatternNode], Bool)
+  Pattern(@score.PatternExpr)
+  Arrangement(@song.Song[@score.PatternExpr], Bool)
 }
 
 ///|
@@ -270,11 +270,11 @@ fn validate_pattern_expr(
 
 ///|
 fn collect_heard_samples(
-  node : @score.PatternNode,
+  expr : @score.PatternExpr,
   seen : Set[Int32],
   samples : Array[@sound.Sample],
 ) -> Unit {
-  node.each_heard_sample(sample => {
+  expr.each_heard_sample(sample => {
     if seen.insert_and_check(sample.number()) {
       samples.push(sample)
     }
@@ -286,14 +286,14 @@ fn prepare_pattern(
   pattern : @score.Pattern,
   catalog : @sound.Catalog,
 ) -> ComposedScore raise SourceProblem {
-  let node = pattern.node()
+  let expr = pattern.expr()
   let seen : Set[Int32] = Set([])
   let samples : Array[@sound.Sample] = []
   let visits = Ref(0)
-  validate_pattern_expr(node.expr, catalog, visits, 0)
-  collect_heard_samples(node, seen, samples)
+  validate_pattern_expr(expr, catalog, visits, 0)
+  collect_heard_samples(expr, seen, samples)
   {
-    body: Pattern(node),
+    body: Pattern(expr),
     info: {
       layout: Loop,
       bpm: DEFAULT_BPM,
@@ -312,20 +312,20 @@ fn prepare_song(
   repeat : Bool,
   catalog : @sound.Catalog,
 ) -> ComposedScore raise SourceProblem {
-  let node_song = song.map(@score.Pattern::node)
+  let expr_song = song.map(@score.Pattern::expr)
   let seen : Set[Int32] = Set([])
   let samples : Array[@sound.Sample] = []
   let visits = Ref(0)
-  let visited_sections : Array[@song.Section[@score.PatternNode]] = []
+  let visited_sections : Array[@song.Section[@score.PatternExpr]] = []
   let outline : Array[PartOutline] = []
-  for occurrence in node_song.occurrences() {
+  for occurrence in expr_song.occurrences() {
     let section = occurrence.section()
     if !visited_sections.iter().any(s => same_section_body(s, section)) {
       visited_sections.push(section)
       for layer in section.layers() {
-        let node = layer.content()
-        validate_pattern_expr(node.expr, catalog, visits, 0)
-        collect_heard_samples(node, seen, samples)
+        let expr = layer.content()
+        validate_pattern_expr(expr, catalog, visits, 0)
+        collect_heard_samples(expr, seen, samples)
       }
     }
     outline.push({
@@ -336,10 +336,10 @@ fn prepare_song(
     })
   }
   {
-    body: Arrangement(node_song, repeat),
+    body: Arrangement(expr_song, repeat),
     info: {
-      layout: Song(node_song.duration(), repeat~),
-      bpm: node_song.bpm().unwrap_or(DEFAULT_BPM),
+      layout: Song(expr_song.duration(), repeat~),
+      bpm: expr_song.bpm().unwrap_or(DEFAULT_BPM),
       delay: DelayConfig::default(),
       master: MasterConfig::default(),
       outline,
@@ -513,18 +513,18 @@ fn ScoreWriter::write_composed(
   let counters : Map[String, Int32] = Map([])
   let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
   let body : WrittenBody = match composed.body {
-    Pattern(node) => Loop(self.write_pattern_expr(node.expr, counters, memo), 0)
+    Pattern(expr) => Loop(self.write_pattern_expr(expr, counters, memo), 0)
     Arrangement(song, repeat) =>
       Arrangement(
         collect_written_arrangement(song, repeat, section => {
           let layers = section.layers()
           let root = if layers.length() == 1 {
-            self.write_pattern_expr(layers[0].content().expr, counters, memo)
+            self.write_pattern_expr(layers[0].content(), counters, memo)
           } else {
             self.emit(
               Stack(
                 layers.map(layer => {
-                  self.write_pattern_expr(layer.content().expr, counters, memo)
+                  self.write_pattern_expr(layer.content(), counters, memo)
                 }),
               ),
               0,
