@@ -11,12 +11,7 @@ fn bind_compiled(
   let target = @scheduler.destination(@port.key, owner).0
   let p = @model.profile(target)
   let (out, settings) = prepared.compile(
-    {
-      window: window.unwrap_or(p.window),
-      hz: p.hz,
-      keys: p.keys,
-      pool_voices: p.pool_voices,
-    },
+    @compiled.Request(window=window.unwrap_or(p.window), hz=p.hz, pools=p.pools),
     export_until?,
   )
   let (program, catalog) = @compiled.unpack(out)

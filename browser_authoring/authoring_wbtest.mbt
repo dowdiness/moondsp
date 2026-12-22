@@ -480,12 +480,12 @@ test "browser score ABI forwards per-pool voice counts and rejects BlockReads wi
   a[@build.POOLS] = pools
   for i in 0..<pools {
     a[@build.MASKS + i] = all_controls_mask.reinterpret_as_int()
-    a[@build.MASKS + pools + i] = 5000
+    a[@build.pool_voices_slot(pools, i)] = 5000
   }
   let request = profile(a)
-  assert_eq(request.pool_voices.length(), pools)
-  assert_eq(request.pool_voices[0], 5000)
-  assert_eq(request.pool_voices[pools - 1], 5000)
+  assert_eq(request.pools.length(), pools)
+  assert_eq(request.pools[0].max_voices, 5000)
+  assert_eq(request.pools[pools - 1].max_voices, 5000)
   let source =
     #|let pad_layer = note("C4 E4 G4").s("pad").lpf(sine.range(400, 2400).slow(4));
     #|let bass_layer = note("C2 G2").s("bass").gain(sine.range(0.4, 0.9));

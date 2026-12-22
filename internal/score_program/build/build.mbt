@@ -106,6 +106,8 @@ pub using @core {
   FRAMES,
   POOLS,
   MASKS,
+  header_fits_pools,
+  pool_voices_slot,
   seal,
   type ArenaWords,
   arena_words,

@@ -29,21 +29,27 @@ fn browser_plays_offline_render(
   let memory = @build.arena_words(@build.HEADER_WORDS + @build.SLOT_WORDS)
   let words = @build.view_words(memory)
   connect_test_memory(words)
-  let keys = FixedArray::makei(player_pools(), i => {
-    let mask = player_key_mask(i)
-    let controls = [
-      for j, key in @control.Control::all() if (mask & (1U << j)) != 0U => key
-    ]
-    FixedArray::from_array(controls[:])
-  })
+  let pools = ReadOnlyArray::from_array(
+    [
+      for i in 0..<player_pools() => {
+        let mask = player_key_mask(i)
+        let keys = ReadOnlyArray::from_array(
+          [
+            for j, key in @control.Control::all() if (mask & (1U << j)) != 0U =>
+              key
+          ],
+        )
+        @compiled.PoolProfile(keys~, max_voices=player_pool_voices(i))
+      }
+    ],
+  )
   let window = @scheduler.max_query_window_for(
     sample_rate=@transport.SampleRate(48000.0),
     frames=@transport.BlockFrames(128),
   )
-  let pool_voices = FixedArray::makei(player_pools(), i => player_pool_voices(i))
   let (compiled, _) = @mini.PreparedScore::from_input(
     @mini.PlaybackInput::text(source),
-  ).compile({ hz: 48000, window, keys, pool_voices, })
+  ).compile(@compiled.Request(hz=48000, window~, pools~))
   let (program, _) = @compiled.unpack(compiled)
   @build.write_score(memory, 1, program)
   assert_true(player_decide(1, false, true) is Accepted)

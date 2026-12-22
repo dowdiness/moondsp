@@ -9,13 +9,16 @@ fn finish_score(
   ).unwrap(),
 ) -> @core.Program raise @mini.SourceProblem {
   let n = 1 + @sound.Drum::all().length() + @sound.Instrument::all().length()
+  let all_keys = ReadOnlyArray::from_array(@control.Control::all()[:])
+  let pools = ReadOnlyArray::from_array(
+    [
+      for _ in 0..<n => @compiled.PoolProfile(keys=all_keys, max_voices=1)
+    ],
+  )
   @compiled.unpack(
-    @mini.PreparedScore::from_input(input).compile({
-      window,
-      hz: 48000,
-      keys: FixedArray::make(n, @control.Control::all()),
-      pool_voices: FixedArray::make(n, 1),
-    }).0,
+    @mini.PreparedScore::from_input(input).compile(
+      @compiled.Request(window~, hz=48000, pools~),
+    ).0,
   ).0
 }
 

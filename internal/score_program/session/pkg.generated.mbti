@@ -3,6 +3,7 @@ package "dowdiness/moondsp/internal/score_program/session"
 
 import {
   "dowdiness/moondsp/control",
+  "dowdiness/moondsp/internal/compiled_score",
   "dowdiness/moondsp/internal/score_program/internal/core",
   "dowdiness/moondsp/internal/score_program/session/internal/model",
   "dowdiness/moondsp/score/sound",
@@ -20,7 +21,7 @@ pub fn[T] catalog(@model.BoundScore[T]) -> @sound.Catalog
 
 pub fn continue_selected(@core.Arena, @core.Performance) -> Unit
 
-pub fn create(@transport.Clock, @transport.BlockFrames, FixedArray[FixedArray[@control.Control]], FixedArray[Int32]) -> @model.Session
+pub fn create(@transport.Clock, @transport.BlockFrames, ReadOnlyArray[@compiled_score.PoolProfile]) -> @model.Session
 
 pub fn[T] destination(T, @model.Session) -> @model.Destination[T]
 
@@ -33,6 +34,8 @@ pub fn mark_reader(@core.Arena, @core.Follower) -> Unit
 pub fn next_grant(@core.Arena) -> Int32
 
 pub fn[T] owner(@model.BoundScore[T]) -> T
+
+pub fn pool_profile(keys~ : ReadOnlyArray[@control.Control], max_voices~ : Int32) -> @compiled_score.PoolProfile
 
 pub fn[T] program(@model.BoundScore[T]) -> @core.Program
 

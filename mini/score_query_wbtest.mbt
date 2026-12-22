@@ -12,6 +12,20 @@ fn blank_score_info() -> ScoreInfo {
 }
 
 ///|
+fn uniform_pools(
+  keys~ : ReadOnlyArray[@control.Control] = ReadOnlyArray::from_array(
+    score_controls[:],
+  ),
+  max_voices~ : Int32 = 1,
+) -> ReadOnlyArray[@compiled.PoolProfile] {
+  ReadOnlyArray::from_array(
+    [
+      for _ in 0..<pool_count => @compiled.PoolProfile(keys~, max_voices~)
+    ],
+  )
+}
+
+///|
 fn finish_score(
   input : PlaybackInput,
   window~ : @pattern.QueryWindow = calibrated_window(),
@@ -20,13 +34,17 @@ fn finish_score(
     pool_count, score_controls,
   ),
 ) -> CompiledScore raise SourceProblem {
-  let job = compile_score(
-    input,
-    window,
-    hz,
-    keys,
-    pool_voices=FixedArray::make(keys.length(), 1),
+  let pools = ReadOnlyArray::from_array(
+    [
+      for ks in keys => {
+        @compiled.PoolProfile(
+          keys=ReadOnlyArray::from_array(ks[:]),
+          max_voices=1,
+        )
+      }
+    ],
   )
+  let job = compile_score(input, window, hz, pools)
   for result = job.advance() {
     if result is Some(score) {
       break score
@@ -355,8 +373,7 @@ test "sealing depends only on the input and window, even after a cancelled dirty
         input,
         calibrated_window(),
         48000,
-        FixedArray::make(pool_count, score_controls),
-        pool_voices=FixedArray::make(pool_count, 1),
+        uniform_pools(),
       )
       for _ in 0..<stop {
         guard old.advance() is None else { return false }
@@ -365,8 +382,7 @@ test "sealing depends only on the input and window, even after a cancelled dirty
         stage: Resolve(input),
         window: calibrated_window(),
         ticks: old.ticks,
-        keys: old.keys,
-        pool_voices: old.pool_voices,
+        pools: old.pools,
         buffer: old.buffer,
         target: LivePlayback,
       }
@@ -410,8 +426,7 @@ test "the final pool word must fit even when reusing a dirty writer" {
       audit.seal(
         score.window,
         score.ticks,
-        FixedArray::make(pool_count, [Gain]),
-        FixedArray::make(pool_count, 1),
+        uniform_pools(keys=[Gain]),
         LivePlayback,
       ),
     ) catch {
@@ -497,13 +512,7 @@ test "query budgets saturate independently before multiplication can wrap" {
       assert_true(audit.measure(score.window, score.ticks, LivePlayback))
       audit.parts[0] = cost
       let accepted = Ok(
-        audit.seal(
-          score.window,
-          score.ticks,
-          FixedArray::make(pool_count, score_controls),
-          FixedArray::make(pool_count, 1),
-          LivePlayback,
-        ),
+        audit.seal(score.window, score.ticks, uniform_pools(), LivePlayback),
       ) catch {
         e => Err(e)
       }

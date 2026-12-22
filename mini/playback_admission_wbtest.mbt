@@ -736,10 +736,13 @@ test "ScoreAudit::seal catches single-score BlockReads with onset plus follower 
     #|  part("b", "quiet_outro", 16)
     #|)
   let input = PlaybackInput::text(source)
-  let keys = FixedArray::make(pool_count, score_controls)
   // Large polyphony drives follower_reads past READ_LIMIT while onset reads stay small.
-  let pool_voices = FixedArray::make(pool_count, 5000)
-  let job = compile_score(input, calibrated_window(), 48000, keys, pool_voices~)
+  let job = compile_score(
+    input,
+    calibrated_window(),
+    48000,
+    uniform_pools(max_voices=5000),
+  )
   let outcome = try {
     let compiled = for result = job.advance() {
       if result is Some(s) {

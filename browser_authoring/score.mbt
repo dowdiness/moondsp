@@ -25,24 +25,30 @@ extern "js" fn publish(a : @build.ArenaWords, slot : Int32) -> Unit =
 fn profile(a : FixedArray[Int32]) -> @compiled.Request {
   let hz = a[@build.RATE]
   let frames = a[@build.FRAMES]
-  let pools = a[@build.POOLS]
-  guard pools >= 1 && @build.MASKS + pools * 2 <= @build.HEADER_WORDS else {
-    abort("invalid voice layout")
-  }
+  let count = a[@build.POOLS]
+  guard @build.header_fits_pools(count) else { abort("invalid voice layout") }
   let window = try! @scheduler.max_query_window_for(
     sample_rate=@transport.SampleRate(hz.to_double()),
     frames=@transport.BlockFrames(frames),
   )
   let controls = @control.Control::all()
-  let keys = FixedArray::makei(pools, i => {
-    let bits = a[@build.MASKS + i].reinterpret_as_uint()
-    let keys = [
-      for index, key in controls if (bits & (1U << index)) != 0U => key
-    ]
-    FixedArray::from_array(keys[:])
-  })
-  let pool_voices = FixedArray::makei(pools, i => a[@build.MASKS + pools + i])
-  { hz, window, keys, pool_voices, }
+  let pools = ReadOnlyArray::from_array(
+    [
+      for i in 0..<count => {
+        let bits = a[@build.MASKS + i].reinterpret_as_uint()
+        let keys = ReadOnlyArray::from_array(
+          [
+            for index, key in controls if (bits & (1U << index)) != 0U => key
+          ],
+        )
+        @compiled.PoolProfile(
+          keys~,
+          max_voices=a[@build.pool_voices_slot(count, i)],
+        )
+      }
+    ],
+  )
+  @compiled.Request(hz~, window~, pools~)
 }
 
 ///|
@@ -118,22 +124,20 @@ pub fn connect_publisher(
 pub fn warmup_note(
   hz : Int32,
   frames : Int32,
-  masks : FixedArray[UInt32],
-  pool_voices : FixedArray[Int32],
+  pools : ReadOnlyArray[(UInt32, Int32)],
 ) -> (Array[Int32], Int32) {
-  guard pool_voices.length() == masks.length() else {
-    abort("pool_voices length must match masks length")
-  }
+  let count = pools.length()
+  guard @build.header_fits_pools(count) else { abort("invalid voice layout") }
   let memory = @build.arena_words(@build.HEADER_WORDS + @build.SLOT_WORDS)
   let a = @build.view_words(memory)
   a[0] = 1
   a[@build.RATE] = hz
   a[@build.FRAMES] = frames
-  let pools = masks.length()
-  a[@build.POOLS] = pools
-  for i, mask in masks {
+  a[@build.POOLS] = count
+  for i, entry in pools {
+    let (mask, voices) = entry
     a[@build.MASKS + i] = mask.reinterpret_as_int()
-    a[@build.MASKS + pools + i] = pool_voices[i]
+    a[@build.pool_voices_slot(count, i)] = voices
   }
   let submit = connect_publisher(memory)
   let wire =

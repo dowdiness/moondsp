@@ -5,13 +5,7 @@ test "bench/score_writer/compiled window" (b : @bench.T) {
   )
   let window = @pattern.QueryWindow::from_span(@time.Rational(2L, 45L)).unwrap()
   fn build() -> CompiledScore {
-    let job = compile_score(
-      input,
-      window,
-      48000,
-      FixedArray::make(pool_count, score_controls),
-      pool_voices=FixedArray::make(pool_count, 1),
-    )
+    let job = compile_score(input, window, 48000, uniform_pools())
     for result = (try! job.advance()) {
       if result is Some(score) {
         break score

@@ -216,6 +216,8 @@ pub fn follower_work(Follower) -> Int32
 
 pub fn follows(Follower, @control.Control) -> Bool
 
+pub fn header_fits_pools(Int32) -> Bool
+
 pub fn image_words(Program) -> Int32
 
 pub fn incoming(Arena, Int32) -> Program
@@ -264,6 +266,8 @@ pub fn periodic_value(Int32, Int64, Int64, Bool) -> Double
 
 pub fn pitch(ScoreQuery, Int32) -> Double
 
+pub fn pool_voices_slot(Int32, Int32) -> Int32
+
 pub fn position(Int64, Int64) -> @clock_grid.Position
 
 pub fn project_span(ScoreQuery, Int32, Span) -> @transport.ClockStatus
@@ -298,7 +302,7 @@ pub fn root_sample(ScoreQuery, Int32) -> Int32
 
 pub fn route_root(FixedArray[Int32], Int32) -> Int32
 
-pub fn route_work(FixedArray[Int32], Int32, FixedArray[@control.Control]) -> Int32
+pub fn route_work(FixedArray[Int32], Int32, ArrayView[@control.Control]) -> Int32
 
 pub fn row(ScoreQuery, Int32) -> ScoreRow
 

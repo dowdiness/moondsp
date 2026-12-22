@@ -45,8 +45,7 @@ priv struct ScoreJob {
   mut stage : ScoreStage
   window : @pattern.QueryWindow
   ticks : Int64
-  keys : FixedArray[FixedArray[@control.Control]]
-  pool_voices : FixedArray[Int32]
+  pools : ReadOnlyArray[@compiled.PoolProfile]
   buffer : FixedArray[Int32]
   target : CompileTarget
 }
@@ -501,6 +500,11 @@ fn ScoreAudit::section_name(self : ScoreAudit, part_index : Int32) -> String? {
 ///|
 /// Cold-path attribution: re-measure individual members in the winning peak
 /// window to rank the top contributors for the exceeded budget.
+fn follower_reads(max_voices : Int32, maximum : Int32) -> Int64 {
+  max_voices.to_int64() * maximum.to_int64()
+}
+
+///|
 fn ScoreAudit::attribute_budget(
   self : ScoreAudit,
   budget : PlaybackBudget,
@@ -508,7 +512,7 @@ fn ScoreAudit::attribute_budget(
   window : @pattern.QueryWindow,
   ticks : Int64,
   target : CompileTarget,
-  pool_voices : FixedArray[Int32],
+  pools : ReadOnlyArray[@compiled.PoolProfile],
   maxima : FixedArray[Int32],
 ) -> ReadOnlyArray[BudgetShare] raise SourceProblem {
   let image = ScoreImage(self.costing.words)
@@ -548,13 +552,12 @@ fn ScoreAudit::attribute_budget(
   if budget is BlockReads {
     for pool_index, maximum in maxima {
       if maximum > 0 {
-        let follower_reads = (pool_voices[pool_index].to_int64() *
-        maximum.to_int64()).to_double()
-        if follower_reads > 0.0 {
+        let reads = follower_reads(pools[pool_index].max_voices, maximum).to_double()
+        if reads > 0.0 {
           shares.push(
             BudgetShare(
               source=PoolFollowers(pool=pool_label(pool_index)),
-              usage=Measured(follower_reads),
+              usage=Measured(reads),
             ),
           )
         }
@@ -569,20 +572,16 @@ fn ScoreAudit::seal(
   self : ScoreAudit,
   window : @pattern.QueryWindow,
   ticks : Int64,
-  keys : FixedArray[FixedArray[@control.Control]],
-  pool_voices : FixedArray[Int32],
+  pools : ReadOnlyArray[@compiled.PoolProfile],
   target : CompileTarget,
 ) -> CompiledScore raise SourceProblem {
-  guard pool_voices.length() == keys.length() else {
-    abort("pool_voices length must match keys length")
-  }
   let w = self.costing.words
   let image_view = ScoreImage(w)
   let peak = self.peak(window.span(), target)
   let peak_cost = peak.cost
-  let maxima = self.costing.follower_maxima(keys)
+  let maxima = self.costing.follower_maxima(pools)
   let total_reads = for i, maximum in maxima; sum = peak_cost.reads.to_int64() {
-    continue sum + pool_voices[i].to_int64() * maximum.to_int64()
+    continue sum + follower_reads(pools[i].max_voices, maximum)
   } nobreak {
     sum
   }
@@ -642,7 +641,7 @@ fn ScoreAudit::seal(
       window,
       ticks,
       target,
-      pool_voices,
+      pools,
       maxima,
     )
     raise OverLimit(
@@ -658,7 +657,7 @@ fn ScoreAudit::seal(
     }
   }
   let at = self.costing.at
-  let size = self.used + 13 + keys.length()
+  let size = self.used + 13 + pools.length()
   guard size <= @build.SLOT_WORDS else { raise OverLimit(ScoreCapacity(at)) }
   let image = FixedArray::make(size, 0)
   for i in 0..<self.used {
@@ -743,15 +742,7 @@ fn ScoreJob::advance(self : ScoreJob) -> CompiledScore? raise SourceProblem {
       }
     }
     Seal(audit) =>
-      return Some(
-        audit.seal(
-          self.window,
-          self.ticks,
-          self.keys,
-          self.pool_voices,
-          self.target,
-        ),
-      )
+      return Some(audit.seal(self.window, self.ticks, self.pools, self.target))
     Finished => abort("score job already consumed")
   }
   None
@@ -762,10 +753,9 @@ fn compile_score(
   input : PlaybackInput,
   window : @pattern.QueryWindow,
   hz : Int32,
-  keys : FixedArray[FixedArray[@control.Control]],
-  pool_voices~ : FixedArray[Int32],
+  pools : ReadOnlyArray[@compiled.PoolProfile],
 ) -> ScoreJob {
-  score_job(Resolve(input), window, hz, keys, pool_voices~)
+  score_job(Resolve(input), window, hz, pools)
 }
 
 ///|
@@ -773,16 +763,14 @@ fn score_job(
   stage : ScoreStage,
   window : @pattern.QueryWindow,
   hz : Int32,
-  keys : FixedArray[FixedArray[@control.Control]],
-  pool_voices~ : FixedArray[Int32],
+  pools : ReadOnlyArray[@compiled.PoolProfile],
   target~ : CompileTarget = LivePlayback,
 ) -> ScoreJob {
   guard hz > 0 && hz <= 384000 else { abort("invalid playback format") }
   {
     stage,
     window,
-    keys,
-    pool_voices,
+    pools,
     ticks: 240000L * hz.to_int64(),
     buffer: FixedArray::make(SCORE_WORDS, 0),
     target,
