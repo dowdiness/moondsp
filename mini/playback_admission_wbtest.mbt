@@ -168,7 +168,7 @@ test "exponential alias DAG is rejected before lowering" {
       dag.to_string(),
       query_window=@pattern.QueryWindow::from_span(@time.Rational(1L, 90L)).unwrap(),
     )
-    is Err(OverLimit(PatternExpansion(_))),
+    is Err(OverLimit(PlaybackBudget(_))),
   )
 }
 
@@ -180,7 +180,7 @@ test "MergeControl admission rejects provider magnitude overflow and lowers chai
       "note(\"~ 60\").gain(\"[0.5 0.5]/1073741824/1073741824/16\")",
       query_window=window,
     )
-    is Err(OverLimit(PatternExpansion(_))),
+    is Err(OverLimit(PlaybackBudget(_))),
   )
   let chained = "note(\"60\")" + Array::make(25, ".gain(0.5)").join("")
   let playable = parse_play_source(chained, query_window=window).unwrap()
@@ -206,22 +206,20 @@ test "single-pattern expansion refusals report metric, measured value, and limit
   let window = calibrated_window()
   // Events budget.
   guard parse_play_source("s(\"bd*10000\")", query_window=window)
-    is Err(OverLimit(PatternExpansion(event_detail)) as event_problem) else {
-    fail("expected PatternExpansion for dense pattern")
+    is Err(OverLimit(PlaybackBudget(event_detail)) as event_problem) else {
+    fail("expected PatternBudget for dense pattern")
   }
-  assert_eq(event_detail.metric, Events)
+  assert_eq(event_detail.budget, EventsPerBlock)
   assert_eq(event_detail.limit, MAX_EVENTS_PER_QUERY.to_double())
-  assert_eq(event_detail.section, None)
-  guard event_detail.measured is Some(measured_events) else {
+  assert_true(event_detail.heaviest.is_empty())
+  guard event_detail.usage is Measured(measured_events) else {
     fail("expected measured events")
   }
   assert_true(measured_events > MAX_EVENTS_PER_QUERY.to_double())
   let event_msg = event_problem.message()
   assert_true(
-    event_msg.contains(
-      "playback source exceeds the query expansion limit (events: ",
-    ) &&
-    event_msg.contains("limit 256, ") &&
+    event_msg.contains("playback source exceeds events per block (") &&
+    event_msg.contains(" / 256, ") &&
     event_msg.contains("x)"),
   )
 
@@ -233,15 +231,15 @@ test "single-pattern expansion refusals report metric, measured value, and limit
   }
   chain <+ "a419"
   guard parse_play_source(chain.to_string(), query_window=window)
-    is Err(OverLimit(PatternExpansion(depth_detail)) as depth_problem) else {
-    fail("expected PatternExpansion for deep chain")
+    is Err(OverLimit(PlaybackBudget(depth_detail)) as depth_problem) else {
+    fail("expected PatternBudget for deep chain")
   }
-  assert_eq(depth_detail.metric, Depth)
+  assert_eq(depth_detail.budget, QueryDepth)
   assert_eq(depth_detail.limit, PLAYBACK_DEPTH_LIMIT.to_double())
-  assert_eq(depth_detail.section, None)
+  assert_eq(depth_detail.heaviest[0].source, Layer(section=None, name="a419"))
   assert_true(
-    depth_problem.message().contains("query depth: ") &&
-    depth_problem.message().contains("limit 64, "),
+    depth_problem.message().contains("exceeds query depth (") &&
+    depth_problem.message().contains(" / 64, "),
   )
 
   // Exact-time magnitude budget (huge slow factor vs modest slow factor).
@@ -249,15 +247,15 @@ test "single-pattern expansion refusals report metric, measured value, and limit
       "note(\"60\").every(2, slow(999999937))",
       query_window=window,
     )
-    is Err(OverLimit(PatternExpansion(mag_detail)) as mag_problem) else {
-    fail("expected PatternExpansion for magnitude overflow")
+    is Err(OverLimit(PlaybackBudget(mag_detail)) as mag_problem) else {
+    fail("expected PatternBudget for magnitude overflow")
   }
-  assert_eq(mag_detail.metric, Magnitude)
+  assert_eq(mag_detail.budget, TimePrecision)
   assert_eq(mag_detail.limit, playback_magnitude_limit)
-  assert_eq(mag_detail.section, None)
+  assert_true(mag_detail.heaviest.is_empty())
   assert_true(
-    mag_problem.message().contains("time precision: ") &&
-    mag_problem.message().contains("limit 10000000"),
+    mag_problem.message().contains("exceeds time precision (") &&
+    mag_problem.message().contains(" / 10000000"),
   )
   assert_true(
     parse_play_source("note(\"60\").every(2, slow(1000))", query_window=window)
@@ -284,7 +282,7 @@ test "sequential song sections are admitted while overlapping ones reject in Dra
     ")"
   assert_true(
     parse_play_source(layered, query_window=window)
-    is Err(OverLimit(ArrangementExpansion(_))),
+    is Err(OverLimit(PlaybackBudget(_))),
   )
   guard draft.edit(
       EditTransaction(base=draft.state().version(), edits=[
@@ -297,7 +295,7 @@ test "sequential song sections are admitted while overlapping ones reject in Dra
   guard state.diagnostic() is Some(diagnostic) else {
     fail("expected admission diagnostic")
   }
-  assert_true(diagnostic.problem() is OverLimit(ArrangementExpansion(_)))
+  assert_true(diagnostic.problem() is OverLimit(PlaybackBudget(_)))
   assert_true(draft.prepare_playback() is Err(_))
 
   // A Draft that learns its player later reports the same at the same version.
@@ -372,7 +370,7 @@ test "coprime section lengths whose denominator LCM exceeds magnitude limit are 
   let twelve_primes = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41]
   assert_true(
     parse_play_source(coprime_song_source(twelve_primes), query_window=window)
-    is Err(OverLimit(ArrangementExpansion({ metric: Magnitude, .. }))),
+    is Err(OverLimit(PlaybackBudget({ budget: TimePrecision, .. }))),
   )
   // 16 coprime sections overflow Int64 during Song construction itself.
   let sixteen_primes = [
@@ -380,7 +378,7 @@ test "coprime section lengths whose denominator LCM exceeds magnitude limit are 
   ]
   assert_true(
     parse_play_source(coprime_song_source(sixteen_primes), query_window=window)
-    is Err(OverLimit(ArrangementExpansion({ metric: Magnitude, .. }))),
+    is Err(OverLimit(PlaybackBudget({ budget: TimePrecision, .. }))),
   )
   // Modest coprime sections within budget are admitted.
   assert_true(
@@ -400,40 +398,49 @@ test "multi-section song expansion refusal names the heaviest section and bound"
   )
   let source = "song(section(\"intro\", 4, s(\"bd ~ sd ~\")), section(\"drift\", 4, s(\"hh*32\")), section(\"aurora\", 4, s(\"bd*512\")), part(\"p1\", \"intro\", 0), part(\"p2\", \"drift\", 0), \{aurora_parts})"
   guard parse_play_source(source, query_window=window)
-    is Err(OverLimit(ArrangementExpansion(detail)) as problem) else {
-    fail("expected ArrangementExpansion for multi-section song")
+    is Err(OverLimit(PlaybackBudget(detail)) as problem) else {
+    fail("expected ArrangementBudget for multi-section song")
   }
-  assert_eq(detail.section, Some("aurora"))
-  guard detail.measured is Some(measured) else {
+  assert_eq(detail.heaviest[0].source, Section(name="aurora"))
+  assert_eq(
+    detail.window,
+    Some(
+      CycleWindow(
+        start=@time.Rational::from_int(0),
+        end=@time.Rational::from_int(4),
+      ),
+    ),
+  )
+  guard detail.usage is Measured(measured) else {
     fail("expected measured cost")
   }
   assert_true(measured > detail.limit)
   let msg = problem.message()
   assert_true(
-    msg.contains("section \"aurora\" exceeds the query expansion limit (") &&
-    msg.contains("limit ") &&
-    msg.contains("x)"),
+    msg.contains("playback arrangement exceeds ") &&
+    msg.contains(" in cycles 0..4") &&
+    msg.contains("heaviest contributors:") &&
+    msg.contains("section \"aurora\""),
   )
 
   // A single section or fill exceeding a block names that section.
   let heavy_section = "song(section(\"intro\", 4, s(\"bd\")), section(\"solo\", 4, s(\"bd*10000\")), part(\"p1\", \"intro\"), part(\"p2\", \"solo\"))"
   guard parse_play_source(heavy_section, query_window=window)
-    is Err(OverLimit(PatternExpansion(solo_detail)) as solo_problem) else {
-    fail("expected PatternExpansion for oversized section")
+    is Err(OverLimit(PlaybackBudget(solo_detail)) as solo_problem) else {
+    fail("expected PatternBudget for oversized section")
   }
-  assert_eq(solo_detail.section, Some("solo"))
-  assert_eq(solo_detail.metric, Events)
+  assert_eq(solo_detail.heaviest[0].source, Section(name="solo"))
+  assert_eq(solo_detail.budget, EventsPerBlock)
   assert_true(
-    solo_problem
-    .message()
-    .contains("section \"solo\" exceeds the query expansion limit (events: "),
+    solo_problem.message().contains("exceeds events per block (") &&
+    solo_problem.message().contains("section \"solo\""),
   )
   let fill_song = "song(section(\"a\", 4, s(\"bd\")), section(\"fill.heavy\", 2, s(\"bd*10000\")), part(\"p1\", \"a\", 0), part(\"p2\", \"a\", 8), fill(\"gap\", \"fill.heavy\"))"
   guard parse_play_source(fill_song, query_window=window)
-    is Err(OverLimit(PatternExpansion(fill_detail))) else {
-    fail("expected PatternExpansion for oversized fill section")
+    is Err(OverLimit(PlaybackBudget(fill_detail))) else {
+    fail("expected PatternBudget for oversized fill section")
   }
-  assert_eq(fill_detail.section, Some("fill.heavy"))
+  assert_eq(fill_detail.heaviest[0].source, Section(name="fill.heavy"))
 }
 
 ///|
@@ -453,13 +460,9 @@ test "ExpansionDetail formatting handles NaN, Inf, zero limits, and extreme boun
   assert_eq(format_bound_number(-1.0e20), (-1.0e20).to_string())
   assert_eq(format_bound_number(1.0e20), 1.0e20.to_string())
   let nan_problem = SourceProblem::OverLimit(
-    PatternExpansion({
-      metric: Events,
-      measured: Some(nan),
-      limit: 256.0,
-      section: None,
-      layer: None,
-    }),
+    PlaybackBudget(
+      BudgetExceeded(budget=EventsPerBlock, usage=Measured(nan), limit=256.0),
+    ),
   )
   assert_true(!nan_problem.message().contains("0.0x"))
   assert_true(nan_problem.message().contains("NaN"))
@@ -505,7 +508,7 @@ test "realistic multi-layer song is admitted while sub-block repeating song mult
       short_once + ".repeat()",
       query_window=calibrated_window(),
     )
-    is Err(OverLimit(ArrangementExpansion(_))),
+    is Err(OverLimit(PlaybackBudget(_))),
   )
 }
 
@@ -526,31 +529,31 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, a
       ),
     }
   }
-  fn cost(events : Double, work : Double) -> SectionCost {
-    { events, work, width: 1.0, heaviest_doc: None, }
+  fn cost(events : Double, calls : Double) -> SectionCost {
+    { events, work: calls, width: 1.0, layers: [], }
   }
   let separated = [part(0, "a"), part(2, "b")]
-  let ((peak_events, _), (peak_work, _)) = exact_arrangement_peak(
+  let peak = exact_arrangement_peak(
     separated,
     Map([("a", cost(150.0, 1000.0)), ("b", cost(150.0, 1000.0))]),
     @time.Rational::from_int(3),
     false,
     w,
   )
-  assert_eq(peak_events, 150.0)
-  assert_eq(peak_work, 1000.0)
+  assert_eq(peak.events.value, 150.0)
+  assert_eq(peak.work.value, 1000.0)
 
   // 128 sequential repeating occurrences touch at most two adjacent parts.
   let many = Array::makei(128, i => part(i, "s"))
-  let ((many_events, _), (many_work, _)) = exact_arrangement_peak(
+  let many_peak = exact_arrangement_peak(
     many,
     Map([("s", cost(10.0, 50.0))]),
     @time.Rational::from_int(128),
     true,
     @time.Rational(1L, 90L),
   )
-  assert_eq(many_events, 20.0)
-  assert_eq(many_work, 100.0)
+  assert_eq(many_peak.events.value, 20.0)
+  assert_eq(many_peak.work.value, 100.0)
 
   // The useful count is exact even when the estimated cost is fractional.
   let per_use = 2.0 + 256.0 / 90.0
@@ -558,15 +561,15 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, a
     ..part(i, "s"),
     span: separated[0].span,
   })
-  let ((sum, section), _) = exact_arrangement_peak(
+  let copies_peak = exact_arrangement_peak(
     copies,
     Map([("s", cost(per_use, 1.0))]),
     w,
     false,
     w,
   )
-  assert_eq(sum, 96.0 * per_use)
-  assert_eq(section, Some("s"))
+  assert_eq(copies_peak.events.value, 96.0 * per_use)
+  assert_eq(copies_peak.events.active.length(), 96)
 
   // Rational arithmetic overflow in exact_arrangement_peak is rejected directly
   // as a Magnitude limit error (no approximate fallback).
@@ -576,7 +579,7 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, a
   let fractional_song = "song(section(\"a\", 1/3, s(\"bd\")), section(\"b\", 1/3, s(\"sd\")), part(\"p1\", \"a\"), part(\"p2\", \"b\"))"
   assert_true(
     parse_play_source(fractional_song, query_window=overflow_window)
-    is Err(OverLimit(ArrangementExpansion({ metric: Magnitude, .. }))),
+    is Err(OverLimit(PlaybackBudget({ budget: TimePrecision, .. }))),
   )
 }
 
@@ -604,17 +607,19 @@ test "time-precision and expansion refusals identify the offending layer" {
     #|let melody = note("C4@4 D4@4 E4@4 F4@4").slow(8).fast(1.37).fast(100000);
     #|song(section("glitch_bloom", 8, beat + melody), part("p1", "glitch_bloom"))
   guard parse_play_source(stacked_section, query_window=window)
-    is Err(OverLimit(PatternExpansion(detail)) as problem) else {
-    fail("expected PatternExpansion for over-precision melody layer")
+    is Err(OverLimit(PlaybackBudget(detail)) as problem) else {
+    fail("expected PatternBudget for over-precision melody layer")
   }
-  assert_eq(detail.metric, Magnitude)
-  assert_eq(detail.section, Some("glitch_bloom"))
-  assert_eq(detail.layer, Some("melody"))
+  assert_eq(detail.budget, TimePrecision)
+  assert_eq(
+    detail.heaviest[0].source,
+    Layer(section=Some("glitch_bloom"), name="melody"),
+  )
   assert_true(
     problem
     .message()
     .contains(
-      "section \"glitch_bloom\" (layer \"melody\") exceeds the query expansion limit (time precision: ",
+      "section \"glitch_bloom\" (layer \"melody\") exceeds time precision (",
     ),
   )
 
@@ -625,11 +630,13 @@ test "time-precision and expansion refusals identify the offending layer" {
     #|let mix = (beat + melody).gain(0.8);
     #|song(section("glitch_bloom", 8, mix), part("p1", "glitch_bloom"))
   guard parse_play_source(wrapped_mix, query_window=window)
-    is Err(OverLimit(PatternExpansion(mix_detail))) else {
-    fail("expected PatternExpansion for wrapped mix")
+    is Err(OverLimit(PlaybackBudget(mix_detail))) else {
+    fail("expected PatternBudget for wrapped mix")
   }
-  assert_eq(mix_detail.section, Some("glitch_bloom"))
-  assert_eq(mix_detail.layer, Some("melody"))
+  assert_eq(
+    mix_detail.heaviest[0].source,
+    Layer(section=Some("glitch_bloom"), name="melody"),
+  )
 
   // 3. Transform on an innocent motif blames the outer layer (`melody`).
   let transformed_motif =
@@ -638,45 +645,45 @@ test "time-precision and expansion refusals identify the offending layer" {
     #|let melody = motif.slow(8).fast(10000000);
     #|song(section("glitch_bloom", 8, beat + melody), part("p1", "glitch_bloom"))
   guard parse_play_source(transformed_motif, query_window=window)
-    is Err(OverLimit(PatternExpansion(motif_detail))) else {
-    fail("expected PatternExpansion for transformed motif")
+    is Err(OverLimit(PlaybackBudget(motif_detail))) else {
+    fail("expected PatternBudget for transformed motif")
   }
-  assert_eq(motif_detail.layer, Some("melody"))
+  assert_eq(
+    motif_detail.heaviest[0].source,
+    Layer(section=Some("glitch_bloom"), name="melody"),
+  )
 
   // 4. Unnamed stacked layers report 1-based `#N`.
   let unnamed_stack =
     #|$: s("bd ~ sd ~")
     #|$: note("C4/1000000000/1000000000")
   guard parse_play_source(unnamed_stack, query_window=window)
-    is Err(OverLimit(PatternExpansion(stack_detail)) as stack_problem) else {
-    fail("expected PatternExpansion for unnamed stack")
+    is Err(OverLimit(PlaybackBudget(stack_detail)) as stack_problem) else {
+    fail("expected PatternBudget for unnamed stack")
   }
-  assert_eq(stack_detail.section, None)
-  assert_eq(stack_detail.layer, Some("#2"))
+  assert_eq(stack_detail.heaviest[0].source, StackBranch(section=None, index=2))
   assert_true(
-    stack_problem
-    .message()
-    .contains("layer #2 exceeds the query expansion limit (time precision: "),
+    stack_problem.message().contains("layer #2 exceeds time precision ("),
   )
 
-  // 5. Standalone chord leaves layer as None; named chord reports its binding name.
+  // 5. Standalone chord leaves heaviest empty; named chord reports its binding name.
   guard parse_play_source(
       "chord(\"Cmaj7\").slow(100000000)",
       query_window=window,
     )
-    is Err(OverLimit(PatternExpansion(chord_detail))) else {
-    fail("expected PatternExpansion for standalone chord")
+    is Err(OverLimit(PlaybackBudget(chord_detail))) else {
+    fail("expected PatternBudget for standalone chord")
   }
-  assert_eq(chord_detail.layer, None)
+  assert_true(chord_detail.heaviest.is_empty())
   let named_chord =
     #|let beat = s("bd");
     #|let pad = chord("Cmaj7").slow(100000000);
     #|beat + pad
   guard parse_play_source(named_chord, query_window=window)
-    is Err(OverLimit(PatternExpansion(pad_detail))) else {
-    fail("expected PatternExpansion for named chord layer")
+    is Err(OverLimit(PlaybackBudget(pad_detail))) else {
+    fail("expected PatternBudget for named chord layer")
   }
-  assert_eq(pad_detail.layer, Some("pad"))
+  assert_eq(pad_detail.heaviest[0].source, Layer(section=None, name="pad"))
 }
 
 ///|
@@ -715,4 +722,50 @@ test "independent occurrence grids need no global denominator" {
   let draft = Draft(source)
   let score = finish_score(draft.prepare_playback().unwrap(), hz=48000)
   assert_true(draft.check_playback_within(score.window) is Ok(_))
+}
+
+///|
+test "ScoreAudit::seal catches single-score BlockReads with onset plus follower reads" {
+  let source =
+    #|let pad_layer = note("C4 E4 G4").s("pad").lpf(sine.range(400, 2400).slow(4));
+    #|let bass_layer = note("C2 G2").s("bass").gain(sine.range(0.4, 0.9));
+    #|song(
+    #|  section("dense_intro", 16, pad_layer + bass_layer),
+    #|  section("quiet_outro", 16, note("C4")),
+    #|  part("a", "dense_intro", 0),
+    #|  part("b", "quiet_outro", 16)
+    #|)
+  let input = PlaybackInput::text(source)
+  let keys = FixedArray::make(pool_count, score_controls)
+  // Large polyphony drives follower_reads past READ_LIMIT while onset reads stay small.
+  let pool_voices = FixedArray::make(pool_count, 5000)
+  let job = compile_score(input, calibrated_window(), 48000, keys, pool_voices~)
+  let outcome = try {
+    let compiled = for result = job.advance() {
+      if result is Some(s) {
+        break s
+      }
+      continue job.advance()
+    }
+    Ok(compiled)
+  } catch {
+    e => Err(e)
+  }
+  guard outcome is Err(OverLimit(PlaybackBudget(detail)) as problem) else {
+    fail("expected BudgetExceeded(BlockReads) from ScoreAudit::seal")
+  }
+  assert_eq(detail.budget, BlockReads)
+  assert_eq(detail.limit, @build.READ_LIMIT.to_double())
+  guard detail.usage is Measured(used) else {
+    fail("expected numeric read usage")
+  }
+  assert_true(used > @build.READ_LIMIT.to_double())
+  assert_eq(detail.window, Some(CycleWindow::cycles(0, 16)))
+  assert_true(!detail.heaviest.is_empty())
+  let msg = problem.message()
+  assert_true(
+    msg.contains("exceeds block reads (") &&
+    msg.contains(" / 8192") &&
+    msg.contains("in cycles 0..16"),
+  )
 }

@@ -10,19 +10,6 @@ priv struct ClockPath {
 const SCORE_GROWTH : Int64 = @build.SCORE_GROWTH
 
 ///|
-fn clock_limit() -> SourceProblem {
-  OverLimit(
-    PatternExpansion({
-      metric: Magnitude,
-      measured: None,
-      limit: playback_magnitude_limit,
-      section: None,
-      layer: None,
-    }),
-  )
-}
-
-///|
 fn common_grid(a : Int64, b : Int64) -> Int64 raise SourceProblem {
   let h = a / @clock_grid.gcd(a, b)
   guard h <= @build.BUS_MAX / b else { raise magnitude_limit_error() }
@@ -40,7 +27,10 @@ fn placement_grid(
 ) -> Int64 raise SourceProblem {
   let grid = common_grid(common_grid(start_den, end_den), repeat_den)
   guard grid <= SCORE_GROWTH else {
-    raise magnitude_limit_error(measured=grid.to_double(), section?)
+    raise magnitude_limit_error(
+      used=grid.to_double(),
+      source?=section.map(name => Section(name~)),
+    )
   }
   grid
 }
@@ -55,12 +45,14 @@ fn ClockPath::scaled(
   d : Int64,
 ) -> ClockPath raise SourceProblem {
   let factor = n.max(d)
-  guard factor <= SCORE_GROWTH / self.growth else { raise clock_limit() }
+  guard factor <= SCORE_GROWTH / self.growth else {
+    raise magnitude_limit_error()
+  }
   if factor == 1L {
     return self
   }
   let h = self.grid / @clock_grid.gcd(self.grid, n)
-  guard h <= @build.BUS_MAX / (n + d) else { raise clock_limit() }
+  guard h <= @build.BUS_MAX / (n + d) else { raise magnitude_limit_error() }
   { grid: h * d, growth: self.growth * factor, }
 }
 
@@ -92,7 +84,9 @@ fn ClockPath::child(
     27 => {
       // Only whole boundaries are subdivided. The child's tick window is unchanged.
       let n = w[p + 5].to_int64()
-      guard n <= SCORE_GROWTH / self.growth else { raise clock_limit() }
+      guard n <= SCORE_GROWTH / self.growth else {
+        raise magnitude_limit_error()
+      }
       { ..self, growth: self.growth * n, }
     }
     _ => self

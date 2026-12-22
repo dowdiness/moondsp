@@ -236,7 +236,8 @@ pub fn at(
   guard @read.fits_tempo(program, tempo) else { raise RepeatShorterThanBlock }
   let stop = @read.stop_tick(program, owner.clock)
   guard stop != @read.END_OUT_OF_RANGE else { raise SongEndOutOfRange }
-  if owner.compiled.reserved(program, false) > @read.READ_LIMIT.to_int64() {
+  if owner.compiled.required_block_reads(program, mode=FreshStart) >
+    @read.READ_LIMIT.to_int64() {
     raise FitError::EvaluationLimit
   }
   { source: candidate, tempo, stop, solo: None, }
@@ -355,7 +356,10 @@ pub fn replacement(
 ) -> Replacement raise ReplaceError {
   guard @read.compatible(change.0) else { raise ArrangementChanged }
   let owner = @session.owner(score.source)
-  if owner.compiled.reserved(@session.program(score.source), true) >
+  if owner.compiled.required_block_reads(
+      @session.program(score.source),
+      mode=LiveReplace,
+    ) >
     @read.READ_LIMIT.to_int64() {
     raise EvaluationLimit
   }

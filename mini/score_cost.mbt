@@ -117,7 +117,7 @@ fn Costing::query(
   let unit = { ..empty_cost, calls: 1, depth, }
   fn scaled(n : Int64, d : Int64) -> @time.Rational raise SourceProblem {
     guard width.checked_mul(@time.Rational(n, d)) is Some(span) else {
-      raise clock_limit()
+      raise magnitude_limit_error()
     }
     span
   }

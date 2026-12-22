@@ -202,7 +202,12 @@ test "parsed Mini pattern rejects foreign catalog sample with same name and slot
     root=@pitch.RootPitch(60.0),
   )
   let window = @pattern.QueryWindow::from_span(@time.Rational::from_int(1)).unwrap()
-  let request : @compiled.Request = { window, hz: 48000, keys: [], }
+  let request : @compiled.Request = {
+    window,
+    hz: 48000,
+    keys: [],
+    pool_voices: None,
+  }
   let foreign_sample = foreign_catalog.sample("reviewclip").unwrap()
   let score_pat = @score.sample(foreign_sample)
   let from_score = Ok(

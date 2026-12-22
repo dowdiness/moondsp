@@ -20,7 +20,7 @@ pub fn[T] catalog(@model.BoundScore[T]) -> @sound.Catalog
 
 pub fn continue_selected(@core.Arena, @core.Performance) -> Unit
 
-pub fn create(@transport.Clock, @transport.BlockFrames, FixedArray[FixedArray[@control.Control]]) -> @model.Session
+pub fn create(@transport.Clock, @transport.BlockFrames, FixedArray[FixedArray[@control.Control]], FixedArray[Int32]) -> @model.Session
 
 pub fn[T] destination(T, @model.Session) -> @model.Destination[T]
 

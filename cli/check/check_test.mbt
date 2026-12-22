@@ -229,13 +229,13 @@ test "check accepts out-of-range control values and reports positioned warnings"
 
 ///|
 test "check reports detailed expansion limit diagnostics in text and JSON" {
-  // Single-pattern expansion refusal.
+  // Single-pattern budget refusal.
   let pat_verdict = live("s(\"bd*60000\")")
-  guard pat_verdict is Refused(Unready(OverLimit(PatternExpansion(pat_detail)))) else {
-    fail("expected PatternExpansion refusal")
+  guard pat_verdict is Refused(Unready(OverLimit(PlaybackBudget(pat_detail)))) else {
+    fail("expected PatternBudget refusal")
   }
-  assert_eq(pat_detail.metric, Events)
-  assert_eq(pat_detail.section, None)
+  assert_eq(pat_detail.budget, EventsPerBlock)
+  assert_true(pat_detail.heaviest.is_empty())
   let pat_report : @check.Report = {
     sample_rate: 48000,
     block_size: 128,
@@ -243,11 +243,9 @@ test "check reports detailed expansion limit diagnostics in text and JSON" {
   }
   let pat_text = pat_report.to_text(path="dense.mini")
   assert_true(
-    pat_text.contains(
-      "dense.mini: playback source exceeds the query expansion limit (events: ",
-    ),
+    pat_text.contains("dense.mini: playback source exceeds events per block ("),
   )
-  assert_true(pat_text.contains("limit 256, "))
+  assert_true(pat_text.contains(" / 256, "))
   let pat_json = pat_report.to_json(path="dense.mini")
   assert_true(
     pat_json
@@ -256,9 +254,9 @@ test "check reports detailed expansion limit diagnostics in text and JSON" {
       "stage": "draft",
       "problem": {
         "kind": "over-limit",
-        "limit": "pattern-expansion",
-        "metric": "events",
-        "measured": Number(m, ..),
+        "limit": "budget-exceeded",
+        "budget": "events-per-block",
+        "used": Number(m, ..),
         "maximum": Number(256.0, ..),
         "message": String(msg),
         ..
@@ -266,17 +264,19 @@ test "check reports detailed expansion limit diagnostics in text and JSON" {
       ..
     } &&
     m > 256.0 &&
-    msg.contains("events:"),
+    msg.contains("events per block"),
   )
 
-  // Multi-section song expansion refusal names the heaviest section.
+  // Multi-section song budget refusal names the heaviest section and cycle window.
   let song_verdict = live(layered_song())
-  guard song_verdict
-    is Refused(Unready(OverLimit(ArrangementExpansion(song_detail)))) else {
-    fail("expected ArrangementExpansion refusal")
+  guard song_verdict is Refused(Unready(OverLimit(PlaybackBudget(song_detail)))) else {
+    fail("expected ArrangementBudget refusal")
   }
-  assert_eq(song_detail.section, Some("a"))
-  assert_eq(song_detail.metric, Events)
+  assert_eq(
+    song_detail.heaviest[0].source,
+    @mini.BudgetSource::Section(name="a"),
+  )
+  assert_eq(song_detail.budget, EventsPerBlock)
   let song_report : @check.Report = {
     sample_rate: 48000,
     block_size: 128,
@@ -284,9 +284,8 @@ test "check reports detailed expansion limit diagnostics in text and JSON" {
   }
   let song_text = song_report.to_text(path="song.mini")
   assert_true(
-    song_text.contains(
-      "song.mini: section \"a\" exceeds the query expansion limit (events: ",
-    ),
+    song_text.contains("song.mini: section \"a\" exceeds events per block (") &&
+    song_text.contains(" in cycles 0..4"),
   )
   let song_json = song_report.to_json(path="song.mini")
   assert_true(
@@ -296,11 +295,12 @@ test "check reports detailed expansion limit diagnostics in text and JSON" {
       "stage": "draft",
       "problem": {
         "kind": "over-limit",
-        "limit": "arrangement-expansion",
-        "metric": "events",
-        "measured": Number(sm, ..),
+        "limit": "budget-exceeded",
+        "budget": "events-per-block",
+        "used": Number(sm, ..),
         "maximum": Number(256.0, ..),
-        "section": "a",
+        "window": { "start": "0", "end": "4", .. },
+        "heaviest": [{ "section": "a", "used": Number(_, ..), .. }, ..],
         "message": String(smsg),
         ..
       },
@@ -321,17 +321,19 @@ test "check reports offending let layer in text and json for time-precision refu
     #|  part("p1", "glitch_bloom")
     #|)
   let verdict = live(source)
-  guard verdict is Refused(Unready(OverLimit(PatternExpansion(detail)))) else {
-    fail("expected PatternExpansion refusal")
+  guard verdict is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
+    fail("expected PatternBudget refusal")
   }
-  assert_eq(detail.metric, Magnitude)
-  assert_eq(detail.section, Some("glitch_bloom"))
-  assert_eq(detail.layer, Some("melody"))
+  assert_eq(detail.budget, TimePrecision)
+  assert_eq(
+    detail.heaviest[0].source,
+    @mini.BudgetSource::Layer(section=Some("glitch_bloom"), name="melody"),
+  )
   let report : @check.Report = { sample_rate: 48000, block_size: 128, verdict, }
   let text = report.to_text(path="bloom.mini")
   assert_true(
     text.contains(
-      "bloom.mini: section \"glitch_bloom\" (layer \"melody\") exceeds the query expansion limit (time precision: ",
+      "bloom.mini: section \"glitch_bloom\" (layer \"melody\") exceeds time precision (",
     ),
   )
   let json = report.to_json(path="bloom.mini")
@@ -342,10 +344,9 @@ test "check reports offending let layer in text and json for time-precision refu
       "stage": "draft",
       "problem": {
         "kind": "over-limit",
-        "limit": "pattern-expansion",
-        "metric": "magnitude",
-        "section": "glitch_bloom",
-        "layer": "melody",
+        "limit": "budget-exceeded",
+        "budget": "time-precision",
+        "heaviest": [{ "section": "glitch_bloom", "layer": "melody", .. }, ..],
         "message": String(msg),
         ..
       },
@@ -396,4 +397,429 @@ test "player rejects a catalog with host-defined instruments as IncompatibleCata
     UnsupportedFormat(..) => ()
   }
   assert_true(incompatible)
+}
+
+///|
+test "check identifies earlier peak cycle window and top contributors in multi-section songs" {
+  let source =
+    #|let lead_a = s("bd*512");
+    #|let mbira_slice = s("sd*384");
+    #|let kal_motif = s("hh*256");
+    #|let calm_pad = note("C4");
+    #|song(
+    #|  section("prism_lift", 16, lead_a),
+    #|  section("euclidean_pulse", 16, mbira_slice),
+    #|  section("orbit_seed", 16, kal_motif),
+    #|  section("coda", 16, calm_pad),
+    #|  part("p1", "prism_lift", 0),
+    #|  part("p2", "prism_lift", 0),
+    #|  part("p3", "prism_lift", 0),
+    #|  part("p4", "prism_lift", 0),
+    #|  part("p5", "prism_lift", 0),
+    #|  part("p6", "prism_lift", 0),
+    #|  part("p7", "prism_lift", 0),
+    #|  part("p8", "prism_lift", 0),
+    #|  part("p9", "prism_lift", 0),
+    #|  part("p10", "prism_lift", 0),
+    #|  part("p11", "prism_lift", 0),
+    #|  part("p12", "prism_lift", 0),
+    #|  part("p13", "prism_lift", 0),
+    #|  part("p14", "prism_lift", 0),
+    #|  part("p15", "prism_lift", 0),
+    #|  part("p16", "prism_lift", 0),
+    #|  part("p17", "prism_lift", 0),
+    #|  part("p18", "prism_lift", 0),
+    #|  part("p19", "prism_lift", 0),
+    #|  part("p20", "prism_lift", 0),
+    #|  part("p21", "prism_lift", 0),
+    #|  part("p22", "prism_lift", 0),
+    #|  part("p23", "prism_lift", 0),
+    #|  part("p24", "prism_lift", 0),
+    #|  part("p25", "prism_lift", 0),
+    #|  part("p26", "prism_lift", 0),
+    #|  part("p27", "prism_lift", 0),
+    #|  part("p28", "prism_lift", 0),
+    #|  part("p29", "prism_lift", 0),
+    #|  part("p30", "prism_lift", 0),
+    #|  part("p31", "prism_lift", 0),
+    #|  part("p32", "prism_lift", 0),
+    #|  part("e1", "euclidean_pulse", 0),
+    #|  part("e2", "euclidean_pulse", 0),
+    #|  part("e3", "euclidean_pulse", 0),
+    #|  part("e4", "euclidean_pulse", 0),
+    #|  part("e5", "euclidean_pulse", 0),
+    #|  part("e6", "euclidean_pulse", 0),
+    #|  part("e7", "euclidean_pulse", 0),
+    #|  part("e8", "euclidean_pulse", 0),
+    #|  part("e9", "euclidean_pulse", 0),
+    #|  part("e10", "euclidean_pulse", 0),
+    #|  part("e11", "euclidean_pulse", 0),
+    #|  part("e12", "euclidean_pulse", 0),
+    #|  part("e13", "euclidean_pulse", 0),
+    #|  part("e14", "euclidean_pulse", 0),
+    #|  part("e15", "euclidean_pulse", 0),
+    #|  part("e16", "euclidean_pulse", 0),
+    #|  part("o1", "orbit_seed", 0),
+    #|  part("o2", "orbit_seed", 0),
+    #|  part("o3", "orbit_seed", 0),
+    #|  part("o4", "orbit_seed", 0),
+    #|  part("o5", "orbit_seed", 0),
+    #|  part("o6", "orbit_seed", 0),
+    #|  part("o7", "orbit_seed", 0),
+    #|  part("o8", "orbit_seed", 0),
+    #|  part("end1", "coda", 20),
+    #|  part("end2", "coda", 36)
+    #|)
+  let verdict = live(source)
+  guard verdict is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
+    fail("expected ArrangementBudget refusal")
+  }
+  assert_eq(detail.window, Some(@mini.CycleWindow::cycles(0, 16)))
+  assert_true(detail.heaviest.length() >= 3)
+  assert_eq(
+    detail.heaviest[0].source,
+    @mini.BudgetSource::Layer(section=Some("prism_lift"), name="lead_a"),
+  )
+  assert_eq(
+    detail.heaviest[1].source,
+    @mini.BudgetSource::Layer(
+      section=Some("euclidean_pulse"),
+      name="mbira_slice",
+    ),
+  )
+  assert_eq(
+    detail.heaviest[2].source,
+    @mini.BudgetSource::Layer(section=Some("orbit_seed"), name="kal_motif"),
+  )
+  let report : @check.Report = { sample_rate: 48000, block_size: 128, verdict, }
+  let text = report.to_text(path="song.mini")
+  assert_true(
+    text.contains("in cycles 0..16") &&
+    text.contains("heaviest contributors:") &&
+    text.contains("section \"prism_lift\" (layer \"lead_a\")") &&
+    text.contains("section \"euclidean_pulse\" (layer \"mbira_slice\")") &&
+    text.contains("section \"orbit_seed\" (layer \"kal_motif\")"),
+  )
+  let json = report.to_json(path="song.mini")
+  assert_true(
+    json
+    is {
+      "accepted": False,
+      "problem": {
+        "kind": "over-limit",
+        "limit": "budget-exceeded",
+        "window": { "start": "0", "end": "16", .. },
+        "heaviest": [
+          { "section": "prism_lift", "layer": "lead_a", .. },
+          { "section": "euclidean_pulse", "layer": "mbira_slice", .. },
+          { "section": "orbit_seed", "layer": "kal_motif", .. },
+          ..,
+        ],
+        ..
+      },
+      ..
+    },
+  )
+}
+
+///|
+test "check handles every wrapping stack without out-of-bounds crash" {
+  let source =
+    #|let a = s("bd");
+    #|let b = s("sd*12000");
+    #|stack(a, b).every(2, rev())
+  let verdict = live(source)
+  guard verdict is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
+    fail("expected PlaybackBudget refusal for stack().every()")
+  }
+  assert_eq(detail.budget, EventsPerBlock)
+  assert_true(detail.usage is Measured(_))
+}
+
+///|
+test "check splits additive layer shares and preserves section window on single-section refusal" {
+  let source =
+    #|let a = s("bd*13500");
+    #|let b = s("sd*13500");
+    #|song(
+    #|  section("mix", 4, a + b),
+    #|  part("p1", "mix", 0)
+    #|)
+  let verdict = live(source)
+  guard verdict is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
+    fail("expected PlaybackBudget refusal for section mix")
+  }
+  assert_eq(detail.budget, EventsPerBlock)
+  assert_eq(detail.window, Some(@mini.CycleWindow::cycles(0, 4)))
+  assert_eq(detail.heaviest.length(), 2)
+  assert_eq(
+    detail.heaviest[0].source,
+    @mini.BudgetSource::Layer(section=Some("mix"), name="a"),
+  )
+  assert_eq(
+    detail.heaviest[1].source,
+    @mini.BudgetSource::Layer(section=Some("mix"), name="b"),
+  )
+  guard detail.heaviest[0].usage is Measured(used_a) &&
+    detail.heaviest[1].usage is Measured(used_b) else {
+    fail("expected measured shares for layers a and b")
+  }
+  assert_true(used_a < 200.0 && used_a > 100.0)
+  assert_true(used_b < 200.0 && used_b > 100.0)
+}
+
+///|
+test "check reports seam peak window intersecting both adjacent sections" {
+  let source =
+    #|song(
+    #|  section("a", 4, s("bd*13500")),
+    #|  section("b", 4, s("sd*13500")),
+    #|  part("p1", "a", 0),
+    #|  part("p2", "b", 4)
+    #|)
+  let verdict = live(source)
+  guard verdict is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
+    fail("expected PlaybackBudget refusal at section seam")
+  }
+  assert_eq(detail.budget, EventsPerBlock)
+  guard detail.window is Some(window) else {
+    fail("expected peak cycle window at seam")
+  }
+  let four = @mini.CycleWindow::cycles(4, 4).start
+  // Half-open [window.start, window.end) must intersect both [0, 4) and [4, 8).
+  assert_true(window.start < four && window.end > four)
+  assert_eq(detail.heaviest.length(), 2)
+  assert_eq(detail.heaviest[0].source, @mini.BudgetSource::Section(name="a"))
+  assert_eq(detail.heaviest[1].source, @mini.BudgetSource::Section(name="b"))
+}
+
+///|
+test "check attributes use-site .ply() and .slow() transforms to their layer" {
+  let ply_verdict = live(
+    (
+      #|let kick = s("bd");
+      #|let hats = s("hh*512");
+      #|kick.ply(16).ply(8) + hats
+    ),
+  )
+  guard ply_verdict is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
+    fail("expected events-per-block refusal for ply-heavy layer")
+  }
+  assert_eq(detail.budget, @mini.PlaybackBudget::EventsPerBlock)
+  assert_eq(
+    detail.heaviest[0].source,
+    @mini.BudgetSource::Layer(section=None, name="kick"),
+  )
+  assert_true(detail.heaviest[0].usage is Measured(n) && n > 256.0)
+  let slow_verdict = live(
+    (
+      #|let kick = s("bd");
+      #|let hats = s("hh*512");
+      #|kick.slow(1000000000) + hats
+    ),
+  )
+  guard slow_verdict is Refused(Unready(OverLimit(PlaybackBudget(slow_detail)))) else {
+    fail("expected time-precision refusal for slow-heavy layer")
+  }
+  assert_eq(slow_detail.budget, @mini.PlaybackBudget::TimePrecision)
+  assert_eq(
+    slow_detail.heaviest[0].source,
+    @mini.BudgetSource::Layer(section=None, name="kick"),
+  )
+  assert_true(slow_detail.heaviest[0].usage is Measured(n) && n >= 1000000000.0)
+}
+
+///|
+test "check reports global arrangement peak rather than stopping at first exceeding section" {
+  let verdict = live(
+    (
+      #|let kick = s("bd");
+      #|song(
+      #|  section("hot", 4, kick.ply(16).ply(8)),
+      #|  part("a", "hot", 0),
+      #|  part("b", "hot", 8),
+      #|  part("c", "hot", 8)
+      #|)
+    ),
+  )
+  guard verdict is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
+    fail("expected events-per-block refusal for stacked hot parts")
+  }
+  assert_eq(detail.budget, @mini.PlaybackBudget::EventsPerBlock)
+  assert_eq(detail.window, Some(@mini.CycleWindow::cycles(8, 12)))
+  assert_true(detail.usage is Measured(n) && n > 512.0)
+  assert_eq(
+    detail.heaviest[0].source,
+    @mini.BudgetSource::Layer(section=Some("hot"), name="kick"),
+  )
+  assert_true(detail.heaviest[0].usage is Measured(n) && n > 512.0)
+}
+
+///|
+test "check reports draft composite work as QueryWork rather than compiled QueryCalls" {
+  let source = "s(\"bd\").ply(64)" + Array::make(14, ".degradeBy(0.1)").join("")
+  let verdict = live(source)
+  guard verdict is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
+    fail("expected query-work refusal for chained degradeBy draft")
+  }
+  assert_eq(detail.budget, @mini.PlaybackBudget::QueryWork)
+  let report : @check.Report = { sample_rate: 48000, block_size: 128, verdict, }
+  assert_true(
+    report.to_json(path="work.mini")
+    is {
+      "accepted": False,
+      "stage": "draft",
+      "problem": {
+        "kind": "over-limit",
+        "limit": "budget-exceeded",
+        "budget": "query-work",
+        ..
+      },
+      ..
+    },
+  )
+}
+
+///|
+test "check preserves dominant layer across .rev() placement on stacked layers" {
+  let base =
+    #|let a = s("bd").fast(1.5).ply(64);
+    #|let b = s("sd").fast(2).ply(64);
+    #|
+  assert_true(live(base + "b.rev()") is Accepted(_, ..))
+  guard live(base + "a.rev()")
+    is Refused(Unready(OverLimit(PlaybackBudget(alone)))) else {
+    fail("expected a.rev() alone to exceed events-per-block")
+  }
+  guard live(base + "a.rev() + b.rev()")
+    is Refused(Unready(OverLimit(PlaybackBudget(direct)))) else {
+    fail("expected a.rev() + b.rev() to exceed events-per-block")
+  }
+  guard live(base + "(a + b).rev()")
+    is Refused(Unready(OverLimit(PlaybackBudget(shared)))) else {
+    fail("expected (a + b).rev() to exceed events-per-block")
+  }
+  assert_eq(direct.budget, @mini.PlaybackBudget::EventsPerBlock)
+  assert_eq(shared.budget, @mini.PlaybackBudget::EventsPerBlock)
+  assert_eq(direct.usage, shared.usage)
+  assert_eq(
+    direct.heaviest[0].source,
+    @mini.BudgetSource::Layer(section=None, name="a"),
+  )
+  assert_eq(
+    shared.heaviest[0].source,
+    @mini.BudgetSource::Layer(section=None, name="a"),
+  )
+  assert_eq(shared.heaviest[0].usage, direct.heaviest[0].usage)
+  assert_eq(shared.heaviest[0].usage, alone.usage)
+}
+
+///|
+test "check attributes named anonymous stacks to their binding names without branch collision" {
+  let defs =
+    #|let drums = s("bd, sd");
+    #|let perc = s("hh, cp");
+    #|
+  guard live(defs + "drums.ply(48) + perc.ply(24)")
+    is Refused(Unready(OverLimit(PlaybackBudget(direct)))) else {
+    fail("expected drums.ply(48) + perc.ply(24) to exceed events-per-block")
+  }
+  guard live(defs + "drums.fast(1).ply(48) + perc.fast(1).ply(24)")
+    is Refused(Unready(OverLimit(PlaybackBudget(neutral)))) else {
+    fail("expected neutral fast(1) variant to exceed events-per-block")
+  }
+  assert_eq(direct.budget, @mini.PlaybackBudget::EventsPerBlock)
+  assert_eq(direct.usage, neutral.usage)
+  assert_eq(
+    direct.heaviest[0].source,
+    @mini.BudgetSource::Layer(section=None, name="drums"),
+  )
+  assert_eq(
+    direct.heaviest[1].source,
+    @mini.BudgetSource::Layer(section=None, name="perc"),
+  )
+  assert_eq(direct.heaviest[0].usage, neutral.heaviest[0].usage)
+  assert_eq(direct.heaviest[1].usage, neutral.heaviest[1].usage)
+}
+
+///|
+test "check collapses nested anonymous stacks onto outer branches without collision" {
+  guard live("s(\"bd, sd\").ply(48) + s(\"hh, cp\").ply(24)")
+    is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
+    fail("expected events-per-block refusal for nested anonymous stacks")
+  }
+  assert_eq(detail.budget, @mini.PlaybackBudget::EventsPerBlock)
+  assert_eq(
+    detail.heaviest[0].source,
+    @mini.BudgetSource::StackBranch(section=None, index=1),
+  )
+  assert_eq(
+    detail.heaviest[1].source,
+    @mini.BudgetSource::StackBranch(section=None, index=2),
+  )
+  assert_true(
+    detail.heaviest[0].usage is Measured(first) &&
+    first > 193.0 &&
+    first < 194.0,
+  )
+  assert_true(
+    detail.heaviest[1].usage is Measured(second) &&
+    second > 96.0 &&
+    second < 97.0,
+  )
+}
+
+///|
+test "check preserves dominant layer across .every() boundary cost composition" {
+  let defs =
+    #|let a = s("bd").ply(64);
+    #|let b = s("sd").fast(8).ply(64);
+    #|
+  assert_true(live(defs + "b") is Accepted(_, ..))
+  guard live(defs + "a.every(2, slow(1.5))")
+    is Refused(Unready(OverLimit(PlaybackBudget(alone)))) else {
+    fail("expected a.every(2, slow(1.5)) alone to exceed events-per-block")
+  }
+  guard live(defs + "a.every(2, slow(1.5)) + b")
+    is Refused(Unready(OverLimit(PlaybackBudget(combined)))) else {
+    fail("expected a.every(2, slow(1.5)) + b to exceed events-per-block")
+  }
+  assert_eq(combined.budget, @mini.PlaybackBudget::EventsPerBlock)
+  assert_eq(
+    combined.heaviest[0].source,
+    @mini.BudgetSource::Layer(section=None, name="a"),
+  )
+  assert_eq(combined.heaviest[0].usage, alone.usage)
+}
+
+///|
+test "check reattributes anonymous branches inside mixed named stacks to their parent binding" {
+  let source =
+    #|let kick = s("bd");
+    #|let snare = s("sd");
+    #|let drums = stack(kick, s("hh").ply(64));
+    #|let perc = stack(snare, s("cp").ply(64));
+    #|drums + perc
+  guard live(source) is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
+    fail("expected drums + perc to exceed events-per-block")
+  }
+  assert_eq(detail.budget, @mini.PlaybackBudget::EventsPerBlock)
+  assert_eq(
+    detail.heaviest[0].source,
+    @mini.BudgetSource::Layer(section=None, name="perc"),
+  )
+  assert_eq(
+    detail.heaviest[1].source,
+    @mini.BudgetSource::Layer(section=None, name="drums"),
+  )
+  assert_true(
+    detail.heaviest[0].usage is Measured(first) &&
+    first > 128.0 &&
+    first < 130.0,
+  )
+  assert_true(
+    detail.heaviest[1].usage is Measured(second) &&
+    second > 128.0 &&
+    second < 130.0,
+  )
 }

@@ -101,6 +101,43 @@ pub enum ArgumentKind {
 }
 pub impl @json.ToJson for ArgumentKind
 
+#derive(Eq, @debug.Debug)
+pub struct BudgetExceeded {
+  budget : PlaybackBudget
+  usage : BudgetUsage
+  limit : Double
+  window : CycleWindow?
+  heaviest : ReadOnlyArray[BudgetShare]
+}
+pub fn BudgetExceeded::BudgetExceeded(budget~ : PlaybackBudget, usage~ : BudgetUsage, limit~ : Double, window? : CycleWindow, heaviest? : ReadOnlyArray[BudgetShare]) -> Self
+pub fn BudgetExceeded::to_string(Self) -> String
+pub impl Show for BudgetExceeded
+
+#derive(Eq, @debug.Debug)
+pub struct BudgetShare {
+  source : BudgetSource
+  usage : BudgetUsage
+}
+pub fn BudgetShare::BudgetShare(source~ : BudgetSource, usage~ : BudgetUsage) -> Self
+pub impl @json.ToJson for BudgetShare
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum BudgetSource {
+  Section(name~ : String)
+  Layer(section~ : String?, name~ : String)
+  StackBranch(section~ : String?, index~ : Int32)
+  PoolFollowers(pool~ : String)
+}
+pub impl Show for BudgetSource
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BudgetUsage {
+  Measured(Double)
+  Overflow
+}
+pub impl Add for BudgetUsage
+pub impl Compare for BudgetUsage
+
 pub struct Call {
   name : String
   position : Position
@@ -115,6 +152,16 @@ pub enum CompiledMaterial[O] {
   Pattern(@pattern.PatternSnapshot[@score.ScoreEvent, O])
   Song(@song.Song[@pattern.PatternSnapshot[@score.ScoreEvent, O]], Bool)
 }
+
+#derive(Eq, @debug.Debug)
+pub struct CycleWindow {
+  start : @time.Rational
+  end : @time.Rational
+}
+pub fn CycleWindow::CycleWindow(start~ : @time.Rational, end~ : @time.Rational) -> Self
+pub fn CycleWindow::cycles(Int32, Int32) -> Self
+pub impl Show for CycleWindow
+pub impl @json.ToJson for CycleWindow
 
 #derive(Eq, @debug.Debug)
 pub struct DelayConfig {
@@ -168,15 +215,6 @@ pub struct EditTransaction {
   // private fields
 }
 pub fn EditTransaction::EditTransaction(base~ : DraftVersion, edits~ : Array[TextEdit]) -> Self
-
-#derive(Eq, @debug.Debug)
-pub(all) struct ExpansionDetail {
-  metric : @pattern.QueryCostMetric
-  measured : Double?
-  limit : Double
-  section : String?
-  layer : String?
-}
 
 pub struct InstrumentPreview {
   pitch : String
@@ -253,6 +291,23 @@ pub struct PatternSlice {
   master : MasterConfig
   onsets : ArrayView[(@time.Rational, @sound.Sound, @pattern.Controls)]
 }
+
+#non_exhaustive
+#derive(Eq, @debug.Debug)
+pub(all) enum PlaybackBudget {
+  EventsPerBlock
+  QueryWork
+  QueryCalls
+  EmittedRows
+  BlockReads
+  QueryPasses
+  QueryDepth
+  TimePrecision
+}
+pub fn PlaybackBudget::label(Self) -> String
+pub fn PlaybackBudget::slug(Self) -> String
+pub impl Show for PlaybackBudget
+pub impl @json.ToJson for PlaybackBudget
 
 pub struct PlaybackInput {
   // private fields
@@ -340,8 +395,7 @@ pub(all) enum SourceLimit {
   Nesting(Int32)
   ConstructionWork(Int32)
   ScoreCapacity(Int32)
-  PatternExpansion(ExpansionDetail)
-  ArrangementExpansion(ExpansionDetail)
+  PlaybackBudget(BudgetExceeded)
   EntryPeriod
   Occurrences
   EuclideanSteps
@@ -392,6 +446,5 @@ pub fn WireLookup::locate_origin(Self, Int64, Int64, Array[Int64]) -> OriginLoca
 pub fn WireLookup::locate_signal(Self, Int64, Int64) -> SourceRange?
 
 // Type aliases
-pub using @pattern {type QueryCostMetric as ExpansionMetric}
 
 // Traits

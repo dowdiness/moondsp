@@ -174,15 +174,7 @@ fn Parser::parse_song_body(
       None => cursor
     }
     guard start.checked_add(section.duration()) is Some(end_) else {
-      raise OverLimit(
-        ArrangementExpansion({
-          metric: Magnitude,
-          measured: None,
-          limit: playback_magnitude_limit,
-          section: Some(spec.section_name),
-          layer: None,
-        }),
-      )
+      raise magnitude_limit_error(source=Section(name=spec.section_name))
     }
     if end_ > cursor {
       cursor = end_
@@ -220,15 +212,7 @@ fn Parser::parse_song_body(
       sections_of[identity] = fill.section_name
       guard gap.end_.checked_sub(gap.begin) is Some(gap_duration) &&
         gap.begin.checked_add(gap_duration) is Some(_) else {
-        raise OverLimit(
-          ArrangementExpansion({
-            metric: Magnitude,
-            measured: None,
-            limit: playback_magnitude_limit,
-            section: Some(fill.section_name),
-            layer: None,
-          }),
-        )
+        raise magnitude_limit_error(source=Section(name=fill.section_name))
       }
       let section = resized_section(section, gap_duration)
       // A gap lies inside the song, so it starts at or after 0.
@@ -612,16 +596,7 @@ fn[C] song_of(
     EmptySong => raise Mistake(at, "song() requires at least one part")
     DuplicateOccurrence(id) =>
       raise Internal("song part '\{id}' was not checked for repeats")
-    DurationOverflow =>
-      raise OverLimit(
-        ArrangementExpansion({
-          metric: Magnitude,
-          measured: None,
-          limit: playback_magnitude_limit,
-          section: None,
-          layer: None,
-        }),
-      )
+    DurationOverflow => raise magnitude_limit_error()
   }
 }
 

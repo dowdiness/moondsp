@@ -11,23 +11,203 @@ pub(all) suberror SourceProblem {
 }
 
 ///|
-/// Which playback query-expansion bound was exceeded.
-pub type ExpansionMetric = @pattern.QueryCostMetric
+/// Which playback resource budget was exceeded.
+#non_exhaustive
+#derive(Eq, Debug)
+pub(all) enum PlaybackBudget {
+  /// Events emitted in a single audio-block query.
+  EventsPerBlock
+  /// Composite query work estimate (calls, returned events, and merge steps).
+  QueryWork
+  /// Recursive query evaluations in a single compiled audio-block query.
+  QueryCalls
+  /// Intermediate rows emitted in a single audio-block query.
+  EmittedRows
+  /// Total control-bus reads per block (onset queries plus active voice followers).
+  BlockReads
+  /// Post-query passes in a single audio-block query.
+  QueryPasses
+  /// Nested query call depth.
+  QueryDepth
+  /// Exact rational time denominator/numerator growth.
+  TimePrecision
+}
 
 ///|
-/// What exceeded a playback query expansion limit, and by how much.
+/// Structured origin of one contribution to an exceeded playback budget.
+#derive(Eq, Compare, Hash, Debug)
+pub(all) enum BudgetSource {
+  /// Whole song section contribution (when no single layer is attributed).
+  Section(name~ : String)
+  /// Named `let` binding layer, optionally inside a song section.
+  Layer(section~ : String?, name~ : String)
+  /// Unnamed top-level stack branch (1-based `index`), optionally inside a section.
+  StackBranch(section~ : String?, index~ : Int32)
+  /// Continuous-control follower reads reserved for a voice pool.
+  PoolFollowers(pool~ : String)
+}
+
+///|
+pub impl Show for BudgetSource with fn output(self, logger) {
+  match self {
+    Section(name~) => logger <+ "section \"\{name}\""
+    Layer(section=Some(section), name~) =>
+      logger <+ "section \"\{section}\" (layer \"\{name}\")"
+    Layer(section=None, name~) => logger <+ "layer \"\{name}\""
+    StackBranch(section=Some(section), index~) =>
+      logger <+ "section \"\{section}\" (layer #\{index})"
+    StackBranch(section=None, index~) => logger <+ "layer #\{index}"
+    PoolFollowers(pool~) => logger <+ "pool \"\{pool}\" followers"
+  }
+}
+
+///|
+/// Measured usage against a playback budget, or `Overflow` when exact-time
+/// rational arithmetic exceeded `Int64`.
 #derive(Eq, Debug)
-pub(all) struct ExpansionDetail {
-  /// Which bound was exceeded.
-  metric : ExpansionMetric
-  /// Measured cost, or `None` when exact-time arithmetic overflowed `Int64`.
-  measured : Double?
-  /// Maximum allowed value for `metric`.
+pub(all) enum BudgetUsage {
+  Measured(Double)
+  Overflow
+}
+
+///|
+pub impl Compare for BudgetUsage with fn compare(self, other) {
+  match (self, other) {
+    (Overflow, Overflow) => 0
+    (Overflow, Measured(_)) => 1
+    (Measured(_), Overflow) => -1
+    (Measured(a), Measured(b)) => a.compare(b)
+  }
+}
+
+///|
+fn BudgetUsage::from_double(value : Double) -> BudgetUsage {
+  if value.is_nan() || value.is_inf() {
+    Overflow
+  } else {
+    Measured(value)
+  }
+}
+
+///|
+pub impl Add for BudgetUsage with fn add(self, other) {
+  match (self, other) {
+    (Overflow, _) | (_, Overflow) => Overflow
+    (Measured(a), Measured(b)) => BudgetUsage::from_double(a + b)
+  }
+}
+
+///|
+/// One structured source's contribution to an exceeded playback budget.
+#derive(Eq, Debug)
+pub struct BudgetShare {
+  source : BudgetSource
+  usage : BudgetUsage
+}
+
+///|
+pub fn BudgetShare::BudgetShare(
+  source~ : BudgetSource,
+  usage~ : BudgetUsage,
+) -> BudgetShare {
+  { source, usage, }
+}
+
+///|
+pub impl @json.ToJson for BudgetShare with fn to_json(self) {
+  let fields : Map[String, Json] = match self.source {
+    Section(name~) => { "kind": "section", "section": Json::string(name) }
+    Layer(section~, name~) => {
+      let map : Map[String, Json] = {
+        "kind": "layer",
+        "layer": Json::string(name),
+      }
+      if section is Some(section) {
+        map["section"] = Json::string(section)
+      }
+      map
+    }
+    StackBranch(section~, index~) => {
+      let map : Map[String, Json] = {
+        "kind": "stack-branch",
+        "index": Json::number(index.to_double()),
+      }
+      if section is Some(section) {
+        map["section"] = Json::string(section)
+      }
+      map
+    }
+    PoolFollowers(pool~) =>
+      { "kind": "pool-followers", "pool": Json::string(pool) }
+  }
+  match self.usage {
+    Measured(used) if !used.is_inf() && !used.is_nan() =>
+      fields["used"] = Json::number(used)
+    Measured(_) | Overflow => ()
+  }
+  Json::object(fields)
+}
+
+///|
+/// A half-open cycle interval `[start, end)` where a budget peaked.
+#derive(Eq, Debug)
+pub struct CycleWindow {
+  start : @time.Rational
+  end : @time.Rational
+}
+
+///|
+pub fn CycleWindow::CycleWindow(
+  start~ : @time.Rational,
+  end~ : @time.Rational,
+) -> CycleWindow {
+  { start, end, }
+}
+
+///|
+pub fn CycleWindow::cycles(start : Int32, end : Int32) -> CycleWindow {
+  {
+    start: @time.Rational::from_int(start),
+    end: @time.Rational::from_int(end),
+  }
+}
+
+///|
+pub impl Show for CycleWindow with fn output(self, logger) {
+  logger <+ "\{format_cycle(self.start)}..\{format_cycle(self.end)}"
+}
+
+///|
+pub impl @json.ToJson for CycleWindow with fn to_json(self) {
+  {
+    "start": Json::string(format_cycle(self.start)),
+    "end": Json::string(format_cycle(self.end)),
+  }
+}
+
+///|
+/// Diagnostic detail when a pattern or arrangement exceeds a playback budget.
+#derive(Eq, Debug)
+pub struct BudgetExceeded {
+  budget : PlaybackBudget
+  usage : BudgetUsage
+  /// Maximum allowed value for `budget`.
   limit : Double
-  /// The song section that triggered the refusal, when known.
-  section : String?
-  /// The offending `let` layer name (or `#N` for an unnamed stack branch), when known.
-  layer : String?
+  /// Peak cycle window in an arrangement, when applicable.
+  window : CycleWindow?
+  /// Top contributors sorted by usage descending (empty when unattributed).
+  heaviest : ReadOnlyArray[BudgetShare]
+}
+
+///|
+pub fn BudgetExceeded::BudgetExceeded(
+  budget~ : PlaybackBudget,
+  usage~ : BudgetUsage,
+  limit~ : Double,
+  window? : CycleWindow,
+  heaviest~ : ReadOnlyArray[BudgetShare] = [],
+) -> BudgetExceeded {
+  { budget, usage, limit, window, heaviest, }
 }
 
 ///|
@@ -41,10 +221,8 @@ pub(all) enum SourceLimit {
   ConstructionWork(Int32)
   /// UTF-16 position of the first record that did not fit in the score slot.
   ScoreCapacity(Int32)
-  /// A pattern could make one query expand too far.
-  PatternExpansion(ExpansionDetail)
-  /// Overlapping song parts could make one player query expand too far.
-  ArrangementExpansion(ExpansionDetail)
+  /// A pattern or arrangement could make one query exceed a playback budget.
+  PlaybackBudget(BudgetExceeded)
   EntryPeriod
   /// More than 128 song occurrences and gaps.
   Occurrences
@@ -55,13 +233,42 @@ pub(all) enum SourceLimit {
 }
 
 ///|
-fn expansion_metric_label(metric : @pattern.QueryCostMetric) -> String {
-  match metric {
-    Events => "events"
-    Work => "work"
-    Depth => "query depth"
-    Magnitude => "time precision"
+pub fn PlaybackBudget::label(self : PlaybackBudget) -> String {
+  match self {
+    EventsPerBlock => "events per block"
+    QueryWork => "query work"
+    QueryCalls => "query calls"
+    EmittedRows => "emitted rows"
+    BlockReads => "block reads"
+    QueryPasses => "query passes"
+    QueryDepth => "query depth"
+    TimePrecision => "time precision"
   }
+}
+
+///|
+/// Stable kebab-case identifier for machine-readable output.
+pub fn PlaybackBudget::slug(self : PlaybackBudget) -> String {
+  match self {
+    EventsPerBlock => "events-per-block"
+    QueryWork => "query-work"
+    QueryCalls => "query-calls"
+    EmittedRows => "emitted-rows"
+    BlockReads => "block-reads"
+    QueryPasses => "query-passes"
+    QueryDepth => "query-depth"
+    TimePrecision => "time-precision"
+  }
+}
+
+///|
+pub impl Show for PlaybackBudget with fn output(self, logger) {
+  logger.write_string(self.label())
+}
+
+///|
+pub impl @json.ToJson for PlaybackBudget with fn to_json(self) {
+  Json::string(self.slug())
 }
 
 ///|
@@ -74,15 +281,15 @@ fn format_bound_number(value : Double) -> String {
 }
 
 ///|
-fn format_ratio(measured : Double, limit : Double) -> String? {
-  if measured.is_nan() ||
-    measured.is_inf() ||
+fn format_ratio(used : Double, limit : Double) -> String? {
+  if used.is_nan() ||
+    used.is_inf() ||
     limit.is_nan() ||
     limit.is_inf() ||
     limit <= 0.0 {
     return None
   }
-  let ratio = measured / limit
+  let ratio = used / limit
   if !(ratio >= 1.0 && ratio < 1000.0) {
     return None
   }
@@ -93,40 +300,72 @@ fn format_ratio(measured : Double, limit : Double) -> String? {
 }
 
 ///|
-fn format_expansion_message(
-  subject : String,
-  detail : ExpansionDetail,
-) -> String {
-  let layer_label = match detail.layer {
-    Some(layer) =>
-      if layer.has_prefix("#") {
-        Some("layer \{layer}")
-      } else {
-        Some("layer \"\{layer}\"")
-      }
-    None => None
+fn format_cycle(value : @time.Rational) -> String {
+  if value.den == 1L {
+    value.num.to_string()
+  } else {
+    "\{value.num}/\{value.den}"
   }
-  let target = match (detail.section, layer_label) {
-    (Some(section), Some(layer)) => "section \"\{section}\" (\{layer})"
-    (Some(section), None) => "section \"\{section}\""
-    (None, Some(layer)) => layer
-    (None, None) => subject
+}
+
+///|
+pub impl Show for BudgetExceeded with fn output(self, logger) {
+  match self.heaviest[:] {
+    [only] => logger.write_object(only.source)
+    _ =>
+      logger.write_string(
+        match self.window {
+          Some(_) => "playback arrangement"
+          None => "playback source"
+        },
+      )
   }
-  let metric = expansion_metric_label(detail.metric)
-  let limit_text = format_bound_number(detail.limit)
-  let detail_text = match detail.measured {
-    Some(measured) => {
-      let measured_text = format_bound_number(measured)
-      match format_ratio(measured, detail.limit) {
-        Some(ratio) =>
-          "\{metric}: \{measured_text}, limit \{limit_text}, \{ratio}"
-        None => "\{metric}: \{measured_text}, limit \{limit_text}"
+  let limit_text = format_bound_number(self.limit)
+  logger
+  ..write_string(" exceeds ")
+  ..write_object(self.budget)
+  .write_string(" (")
+  match self.usage {
+    Measured(used) => {
+      logger
+      ..write_string(format_bound_number(used))
+      ..write_string(" / ")
+      .write_string(limit_text)
+      if format_ratio(used, self.limit) is Some(ratio) {
+        logger..write_string(", ").write_string(ratio)
       }
     }
-    None => "\{metric} overflow, limit \{limit_text}"
+    Overflow =>
+      logger..write_string("overflow, limit ").write_string(limit_text)
   }
-  "\{target} exceeds the query expansion limit (\{detail_text})"
+  logger.write_char(')')
+  if self.window is Some(window) {
+    logger..write_string(" in cycles ").write_object(window)
+  }
+  match self.heaviest[:] {
+    [] | [_] => ()
+    [primary, .. others] => {
+      logger.write_string("\n  heaviest contributors:")
+      fn write_share(share : BudgetShare) -> Unit {
+        logger
+        ..write_string("\n    - ")
+        ..write_object(share.source)
+        .write_string(": ")
+        match share.usage {
+          Measured(used) => logger.write_string(format_bound_number(used))
+          Overflow => logger.write_string("overflow")
+        }
+      }
+      write_share(primary)
+      for other in others {
+        write_share(other)
+      }
+    }
+  }
 }
+
+///|
+pub extend BudgetExceeded with Show::{to_string}
 
 ///|
 /// What the author reads; a mistake's position is reported separately.
@@ -141,10 +380,7 @@ pub fn SourceProblem::message(self : SourceProblem) -> String {
           "position \{at}: score construction exceeds \{CONSTRUCTION_LIMIT} work units"
         ScoreCapacity(at) =>
           "position \{at}: compiled score exceeds slot capacity"
-        PatternExpansion(detail) =>
-          format_expansion_message("playback source", detail)
-        ArrangementExpansion(detail) =>
-          format_expansion_message("playback arrangement", detail)
+        PlaybackBudget(detail) => detail.to_string()
         EntryPeriod =>
           "pattern repeats only after more than \{@pattern.MAX_PERIOD} cycles"
         Occurrences =>
@@ -156,7 +392,7 @@ pub fn SourceProblem::message(self : SourceProblem) -> String {
 }
 
 ///|
-/// One line of text for callers that only display the problem.
+/// Human-readable diagnostic text for callers that only display the problem.
 pub impl Show for SourceProblem with fn output(self, logger) {
   match self {
     Mistake(at, message) => logger <+ "position \{at}: \{message}"

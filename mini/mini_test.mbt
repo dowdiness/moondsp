@@ -696,7 +696,7 @@ test "Draft prepares notation that is only over a playback limit and refuses it 
   assert_true(
     match draft.check_playback_within(window) {
       Ok(_) => false
-      Err(diagnostic) => diagnostic.problem() is OverLimit(PatternExpansion(_))
+      Err(diagnostic) => diagnostic.problem() is OverLimit(PlaybackBudget(_))
     },
   )
   // The player stays known while an edit leaves the text unparsable, so
@@ -707,7 +707,7 @@ test "Draft prepares notation that is only over a playback limit and refuses it 
   edit_draft(draft, end - 1, end - 1, ")")
   assert_true(
     draft.state().diagnostic().map(d => d.problem())
-    is Some(OverLimit(PatternExpansion(_))),
+    is Some(OverLimit(PlaybackBudget(_))),
   )
   // A Euclidean rhythm over 128 steps breaks a notation rule, so the Draft
   // refuses it before any player is known.

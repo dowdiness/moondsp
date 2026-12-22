@@ -25,8 +25,7 @@ fn limit_name(limit : @mini.SourceLimit) -> String {
     Nesting(_) => "nesting"
     ConstructionWork(_) => "construction-work"
     ScoreCapacity(_) => "score-capacity"
-    PatternExpansion(_) => "pattern-expansion"
-    ArrangementExpansion(_) => "arrangement-expansion"
+    PlaybackBudget(_) => "budget-exceeded"
     EntryPeriod => "entry-period"
     Occurrences => "occurrences"
     EuclideanSteps => "euclidean-steps"
@@ -35,37 +34,31 @@ fn limit_name(limit : @mini.SourceLimit) -> String {
 }
 
 ///|
-fn expansion_metric_name(metric : @mini.ExpansionMetric) -> String {
-  match metric {
-    Events => "events"
-    Work => "work"
-    Depth => "depth"
-    Magnitude => "magnitude"
-  }
-}
-
-///|
-fn expansion_problem_json(
+fn budget_problem_json(
   limit : @mini.SourceLimit,
-  detail : @mini.ExpansionDetail,
+  detail : @mini.BudgetExceeded,
   message : Json,
 ) -> Json {
   let fields : Map[String, Json] = {
     "kind": "over-limit",
     "limit": Json::string(limit_name(limit)),
-    "metric": Json::string(expansion_metric_name(detail.metric)),
+    "budget": ToJson::to_json(detail.budget),
   }
-  if detail.measured is Some(measured) &&
-    !measured.is_inf() &&
-    !measured.is_nan() {
-    fields["measured"] = Json::number(measured)
+  match detail.usage {
+    Measured(used) if !used.is_inf() && !used.is_nan() =>
+      fields["used"] = Json::number(used)
+    Measured(_) | Overflow => ()
   }
   fields["maximum"] = Json::number(detail.limit)
-  if detail.section is Some(section) {
-    fields["section"] = Json::string(section)
+  if detail.window is Some(window) {
+    fields["window"] = ToJson::to_json(window)
   }
-  if detail.layer is Some(layer) {
-    fields["layer"] = Json::string(layer)
+  if !detail.heaviest.is_empty() {
+    fields["heaviest"] = Json::array(
+      [
+        for share in detail.heaviest => ToJson::to_json(share)
+      ],
+    )
   }
   fields["message"] = message
   Json::object(fields)
@@ -98,9 +91,8 @@ fn Problem::to_json(self : Problem) -> Json {
         "depth": Json::number(depth.to_double()),
         "message": message,
       }
-    OverLimit(PatternExpansion(detail) as limit)
-    | OverLimit(ArrangementExpansion(detail) as limit) =>
-      expansion_problem_json(limit, detail, message)
+    OverLimit(PlaybackBudget(detail) as limit) =>
+      budget_problem_json(limit, detail, message)
     OverLimit(limit) =>
       {
         "kind": "over-limit",

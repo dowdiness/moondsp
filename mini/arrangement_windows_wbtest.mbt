@@ -40,7 +40,9 @@ test "window peaks agree with direct overlap at cuts, between cuts and over seve
               repeat,
               @time.Rational(width.to_int64(), 4L),
               last_start=@time.Rational(t.to_int64(), 8L),
-              counts => bounded = bounded.max(2 * counts[0] + 3 * counts[1]),
+              (_, counts) => {
+                bounded = bounded.max(2 * counts[0] + 3 * counts[1])
+              },
             )
             assert_eq(bounded, expected)
           }
@@ -50,7 +52,7 @@ test "window peaks agree with direct overlap at cuts, between cuts and over seve
             @time.Rational::from_int(1),
             repeat,
             @time.Rational(width.to_int64(), 4L),
-            counts => actual = actual.max(2 * counts[0] + 3 * counts[1]),
+            (_, counts) => actual = actual.max(2 * counts[0] + 3 * counts[1]),
           )
           assert_eq(actual, expected)
         }

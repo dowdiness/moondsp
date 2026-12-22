@@ -416,6 +416,7 @@ fn submit_wire_for_test(wire : String, restart~ : Bool) -> Int32 {
     window: owner.query_window(),
     hz: owner.sample_rate().hz().to_int(),
     keys,
+    pool_voices: None,
   }) catch {
     problem => return fail_submission(problem.to_string())
   }

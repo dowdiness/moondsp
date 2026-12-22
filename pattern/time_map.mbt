@@ -371,6 +371,38 @@ fn TimeMap::cost(self : TimeMap, children : Array[NodeCost]) -> NodeCost {
 }
 
 ///|
+/// What `query` costs for a single slot `index` of a `Slots` map, without
+/// allocating placeholder `NodeCost::silent()` entries for sibling slots.
+fn TimeMap::slot_cost(
+  self : TimeMap,
+  index : Int32,
+  child : NodeCost,
+) -> NodeCost {
+  match self {
+    Slots(bounds) => {
+      let total = bounds[bounds.length() - 1].to_double()
+      let scale = total / (bounds[index + 1] - bounds[index]).to_double()
+      {
+        events: WidthBound::pieces(
+          [(child.events, scale)],
+          per_cycle=false,
+          mirror=false,
+        ),
+        work: WidthBound::pieces(
+          [(child.work, scale)],
+          per_cycle=false,
+          mirror=false,
+        ),
+        depth: child.depth.max(1),
+        magnitude: child.magnitude.max(1.0) * total,
+        has_buses: child.has_buses,
+      }
+    }
+    _ => self.cost([child])
+  }
+}
+
+///|
 /// How much one evaluation of `self` on a point time may grow its rational
 /// numerator or denominator.
 fn TimeMap::signal_magnitude_growth(self : TimeMap) -> Double {

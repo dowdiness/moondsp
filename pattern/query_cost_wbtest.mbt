@@ -538,7 +538,7 @@ test "constant-provider MergeValues lowers in one layer and preserves semantics"
 }
 
 ///|
-test "PatternDoc::cost_culprit identifies dominant Reference or StackBranch" {
+test "PatternDoc::cost_shares identifies dominant Reference or StackBranch" {
   @feat.small_check_error(
     (c : CulpritLayoutCase) => {
       let total = c.total
@@ -571,14 +571,11 @@ test "PatternDoc::cost_culprit identifies dominant Reference or StackBranch" {
         id=@identity.PatternNodeId::from_string("top_stack"),
         docs=refs,
       )
-      assert_eq(
-        stacked.cost_culprit(Magnitude, 0.0),
-        Some(
-          CostCulprit::Reference(
-            @identity.PatternNodeId::from_string("ref_heavy"),
-          ),
+      assert_eq(stacked.cost_shares(Magnitude, 0.0).map(e => e.0), [
+        CostCulprit::Reference(
+          @identity.PatternNodeId::from_string("ref_heavy"),
         ),
-      )
+      ])
       let unnamed_docs = Array::makei(total, i => {
         if i == heavy_pos {
           heavy
@@ -593,16 +590,13 @@ test "PatternDoc::cost_culprit identifies dominant Reference or StackBranch" {
         id=@identity.PatternNodeId::from_string("unnamed_stack"),
         docs=unnamed_docs,
       )
-      assert_eq(
-        unnamed.cost_culprit(Magnitude, 0.0),
-        Some(
-          CostCulprit::StackBranch(
-            @identity.PatternNodeId::from_string("unnamed_stack"),
-            heavy_pos + 1,
-          ),
+      assert_eq(unnamed.cost_shares(Magnitude, 0.0).map(e => e.0), [
+        CostCulprit::StackBranch(
+          @identity.PatternNodeId::from_string("unnamed_stack"),
+          heavy_pos + 1,
         ),
-      )
-      assert_eq(heavy.cost_culprit(Magnitude, 0.0), None)
+      ])
+      assert_eq(heavy.cost_shares(Magnitude, 0.0), [])
     },
     max_size=14,
   )
@@ -743,4 +737,118 @@ impl @feat.Enumerable for CulpritLayoutCase with fn enumerate() {
     }
   }
   @feat.finite(@list.List(cases))
+}
+
+///|
+test "single named reference event share matches total query_cost across arbitrary transforms" {
+  let prop = (ops : Array[Int32]) => {
+    try {
+      let builder = { docs: [], serial: 0L, }
+      let base = builder.note(0)
+      let ref_id = builder.id()
+      let epoch = @identity.SourceEpoch::SourceEpoch(1L)
+      let mut doc = PatternDoc::reference_with_binding(
+        id=ref_id,
+        resolved_reference=ResolvedReference::ResolvedReference(
+          definition=base,
+          definition_id=@identity.DefinitionId::DefinitionId(epoch, 1L),
+          reference=@identity.ReferenceId::ReferenceId(epoch, 1L),
+          binding=@identity.ReferenceBindingId::ReferenceBindingId(epoch, 1L),
+        ),
+      )
+      for raw in ops[:ops.length().min(6)] {
+        let op = raw.abs() / 11
+        doc = match raw.abs() % 11 {
+          0 =>
+            doc.fast(
+              id=builder.id(),
+              factor=cost_factors[op % cost_factors.length()],
+            )
+          1 =>
+            doc.slow(
+              id=builder.id(),
+              factor=cost_factors[op % cost_factors.length()],
+            )
+          2 => doc.rev(id=builder.id())
+          3 => doc.ply(id=builder.id(), count=PlyCount(op % 3 + 1))
+          4 => doc.iter(id=builder.id(), cycles=@time.CycleCount(op % 4 + 1))
+          5 => {
+            let steps = op / 5 % 5 + 1
+            let pulses = op % steps + 1
+            doc.euclid(
+              id=builder.id(),
+              rhythm=@rhythm.Rhythm::euclid(pulses~, steps~, rotation=0) catch {
+                _ => abort("validated euclid arguments")
+              },
+            )
+          }
+          6 =>
+            doc.degrade_by(
+              id=builder.id(),
+              p=Probability((op % 3).to_double() / 2.0),
+            )
+          7 => {
+            let transformed = match cost_transform(op) {
+              Fast(factor) => doc.fast(id=builder.id(), factor~)
+              Slow(factor) => doc.slow(id=builder.id(), factor~)
+              Reverse => doc.rev(id=builder.id())
+            }
+            doc.every(
+              id=builder.id(),
+              n=@time.CycleCount(op % 4 + 1),
+              transformed~,
+            )
+          }
+          8 => {
+            let transformed = match cost_transform(op) {
+              Fast(factor) => doc.fast(id=builder.id(), factor~)
+              Slow(factor) => doc.slow(id=builder.id(), factor~)
+              Reverse => doc.rev(id=builder.id())
+            }
+            doc.jux(id=builder.id(), transformed~)
+          }
+          9 => {
+            let sig = PatternDoc::continuous(
+              id=builder.id(),
+              key=Gain,
+              f=t => t.to_double(),
+              signature="ramp",
+            )
+            PatternDoc::merge_control(id=builder.id(), left=doc, right=sig)
+          }
+          _ =>
+            doc.with_source_frame(
+              frame=@identity.SourceFrameId::SourceFrameId(
+                epoch,
+                builder.serial + 1L,
+              ),
+            )
+        }
+      }
+      for width in [0.0, 1.0 / 375.0, 0.25, 1.0] {
+        let total = doc.query_cost(width).events
+        let shares = doc.cost_shares(Events, width)
+        if total == 0.0 {
+          if !shares.is_empty() {
+            return false
+          }
+        } else {
+          guard shares[:] is [(Reference(found_id), value)] else {
+            return false
+          }
+          if found_id != ref_id {
+            return false
+          }
+          let tol = 1.0e-9 * total.max(1.0)
+          if (value - total).abs() > tol {
+            return false
+          }
+        }
+      }
+      true
+    } catch {
+      _ => false
+    }
+  }
+  @qc.quick_check_fn(prop, max_success=100)
 }
