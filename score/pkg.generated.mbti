@@ -40,10 +40,10 @@ type Pattern
 pub fn Pattern::delay(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::duck(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::events(Self, during? : @pattern.TimeSpan) -> Array[@pattern.Event[ScoreEvent]] raise @pattern.QueryError
+pub fn Pattern::expr(Self) -> PatternExpr
 pub fn[F : TimeFactor] Pattern::fast(Self, F) -> Self raise @pattern.InvalidTimeScale
-pub fn Pattern::from_compiled(PatternExpr, @pattern.PatternSnapshot[ScoreEvent, Unit], samples? : ArrayView[@sound.Sample]) -> Self
+pub fn Pattern::from_expr(PatternExpr) -> Self
 pub fn Pattern::gain(Self, Double) -> Self raise @pattern.InvalidControl
-pub fn Pattern::node(Self) -> PatternNode
 pub fn Pattern::pan(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::reverse(Self) -> Self
 pub fn Pattern::room(Self, Double) -> Self raise @pattern.InvalidControl
@@ -56,7 +56,7 @@ pub struct PatternExpr {
   // private fields
 }
 pub fn PatternExpr::PatternExpr(PatternExprKind) -> Self
-pub fn PatternExpr::each_heard_sample(Self, (@sound.Sample) -> Unit) -> Unit
+pub fn PatternExpr::each_heard_sample(Self, (@sound.Sample) -> Unit raise?) -> Unit raise?
 pub fn PatternExpr::to_snapshot(Self) -> @pattern.PatternSnapshot[ScoreEvent, Unit] raise @pattern.PatternDocError
 pub impl Eq for PatternExpr
 pub impl Hash for PatternExpr
@@ -74,14 +74,6 @@ pub(all) enum PatternExprKind {
   SetControl(PatternExpr, @pattern.ControlSetting)
   ModulateControl(PatternExpr, PatternTree[ControlInput], @control.Control)
 }
-
-pub struct PatternNode {
-  expr : PatternExpr
-  // private fields
-}
-pub fn PatternNode::each_heard_sample(Self, (@sound.Sample) -> Unit) -> Unit
-pub impl Eq for PatternNode
-pub impl Hash for PatternNode
 
 pub(all) enum PatternStructure[Node] {
   Silence

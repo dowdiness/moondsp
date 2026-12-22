@@ -157,14 +157,6 @@ fn ScoreLayers::samples(
 }
 
 ///|
-fn ScoreLayers::samples_of(
-  self : ScoreLayers,
-  root : ExprId,
-) -> ArrayView[@sound.Sample] {
-  self.samples_for_roots([{ expr: root, selection: All, gate: Natural, }])
-}
-
-///|
 fn ScoreLayers::samples_for_roots(
   self : ScoreLayers,
   roots : Array[LayerUse],

@@ -9,7 +9,7 @@ test "shared DAG snapshot() memoizes nodes without exponential re-lowering" {
   let snap2 = phrase.snapshot()
   assert_eq(snap1.entries().length(), 1)
   assert_true(physical_equal(snap1, snap2))
-  // The shared leaf node was lowered and cached during `phrase.snapshot()`.
+  // `leaf.snapshot()` caches its own lowered snapshot across repeated calls.
   assert_true(physical_equal(leaf.snapshot(), leaf.snapshot()))
 }
 

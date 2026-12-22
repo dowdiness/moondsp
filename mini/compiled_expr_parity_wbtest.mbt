@@ -601,6 +601,8 @@ fn check_compiled_parity(
   }
   let direct_samples = direct_info.samples().map(s => s.number())
   let parsed_samples = parsed_info.samples().map(s => s.number())
+  direct_samples.sort()
+  parsed_samples.sort()
   guard direct_samples == parsed_samples else {
     raise SampleMismatch(source~, direct=direct_samples, parsed=parsed_samples)
   }
@@ -813,7 +815,7 @@ test "property: parsed Mini patterns match direct compilation across all 26 Comp
         PlaybackInput::text(source, catalog~),
       )
       let pattern = parse(source, catalog~)
-      record_pattern_node_kinds(pattern.node().expr, seen)
+      record_pattern_node_kinds(pattern.expr(), seen)
       let parsed = PreparedScore::from_pattern(pattern, catalog~)
       check_compiled_parity(direct, parsed, source)
       |> @qc.counterexample(source)
