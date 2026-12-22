@@ -768,3 +768,58 @@ test "check collapses nested anonymous stacks onto outer branches without collis
     second < 97.0,
   )
 }
+
+///|
+test "check preserves dominant layer across .every() boundary cost composition" {
+  let defs =
+    #|let a = s("bd").ply(64);
+    #|let b = s("sd").fast(8).ply(64);
+    #|
+  assert_true(live(defs + "b") is Accepted(_, ..))
+  guard live(defs + "a.every(2, slow(1.5))")
+    is Refused(Unready(OverLimit(PlaybackBudget(alone)))) else {
+    fail("expected a.every(2, slow(1.5)) alone to exceed events-per-block")
+  }
+  guard live(defs + "a.every(2, slow(1.5)) + b")
+    is Refused(Unready(OverLimit(PlaybackBudget(combined)))) else {
+    fail("expected a.every(2, slow(1.5)) + b to exceed events-per-block")
+  }
+  assert_eq(combined.budget, @mini.PlaybackBudget::EventsPerBlock)
+  assert_eq(
+    combined.heaviest[0].source,
+    @mini.BudgetSource::Layer(section=None, name="a"),
+  )
+  assert_eq(combined.heaviest[0].usage, alone.usage)
+}
+
+///|
+test "check reattributes anonymous branches inside mixed named stacks to their parent binding" {
+  let source =
+    #|let kick = s("bd");
+    #|let snare = s("sd");
+    #|let drums = stack(kick, s("hh").ply(64));
+    #|let perc = stack(snare, s("cp").ply(64));
+    #|drums + perc
+  guard live(source) is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
+    fail("expected drums + perc to exceed events-per-block")
+  }
+  assert_eq(detail.budget, @mini.PlaybackBudget::EventsPerBlock)
+  assert_eq(
+    detail.heaviest[0].source,
+    @mini.BudgetSource::Layer(section=None, name="perc"),
+  )
+  assert_eq(
+    detail.heaviest[1].source,
+    @mini.BudgetSource::Layer(section=None, name="drums"),
+  )
+  assert_true(
+    detail.heaviest[0].usage is Measured(first) &&
+    first > 128.0 &&
+    first < 130.0,
+  )
+  assert_true(
+    detail.heaviest[1].usage is Measured(second) &&
+    second > 128.0 &&
+    second < 130.0,
+  )
+}

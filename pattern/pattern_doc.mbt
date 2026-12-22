@@ -1770,6 +1770,47 @@ fn CostShares::merge(entries : Array[(CostCulprit, NodeCost)]) -> CostShares {
 }
 
 ///|
+fn CostShares::max_of(self : CostShares, other : CostShares) -> CostShares {
+  let merged : Map[CostCulprit, NodeCost] = Map([])
+  for (culprit, cost) in self.0 {
+    merged[culprit] = cost
+  }
+  for (culprit, cost) in other.0 {
+    merged.update(culprit, prev => {
+      match prev {
+        Some(existing) => Some(existing.max_of(cost))
+        None => Some(cost)
+      }
+    })
+  }
+  CostShares(
+    ReadOnlyArray::from_array(
+      [
+        for culprit, cost in merged => (culprit, cost)
+      ],
+    ),
+  )
+}
+
+///|
+/// Reattribute anonymous `StackBranch` shares to `parent` while preserving
+/// named `Reference` shares, so sibling stacks never collide on branch indices.
+fn CostShares::reattribute_anonymous(
+  self : CostShares,
+  parent : CostCulprit,
+) -> CostShares {
+  let entries : Array[(CostCulprit, NodeCost)] = [
+    for (culprit, cost) in self.0 => {
+      match culprit {
+        Reference(_) => (culprit, cost)
+        StackBranch(_, _) => (parent, cost)
+      }
+    }
+  ]
+  CostShares::merge(entries)
+}
+
+///|
 fn CostShares::evaluate(
   self : CostShares,
   metric : QueryCostMetric,
@@ -1856,7 +1897,7 @@ fn[A] PatternDoc::cost_shares_memo(
           // references; a named stack of anonymous branches (e.g.
           // `let drums = s("bd, sd")`) keeps attribution on its own name.
           if inner.has_named_reference() {
-            resolved = inner.layers(1)
+            resolved = inner.reattribute_anonymous(Reference(id)).layers(1)
           }
         }
         if resolved.is_empty() {
@@ -1908,7 +1949,12 @@ fn[A] PatternDoc::cost_shares_memo(
             for i, child_id in children {
               let child_shares = walk(child_id, w, delegate)
               if keep_inner(child_shares) {
-                for (culprit, cost) in child_shares.0 {
+                let normalized = if children.length() > 1 {
+                  child_shares.reattribute_anonymous(StackBranch(id, i + 1))
+                } else {
+                  child_shares
+                }
+                for (culprit, cost) in normalized.0 {
                   combined.push((culprit, cost.shifted_if(shifts[i])))
                 }
               } else if children.length() > 1 {
@@ -1936,9 +1982,12 @@ fn[A] PatternDoc::cost_shares_memo(
               Some(idx) => {
                 let child_shares = walk(children[idx], w, delegate)
                 if keep_inner(child_shares) {
-                  child_shares.map_costs(c => {
-                    c.shifted_if(shifts[idx]).layers(2)
-                  })
+                  let normalized = if children.length() > 1 {
+                    child_shares.reattribute_anonymous(StackBranch(id, idx + 1))
+                  } else {
+                    child_shares
+                  }
+                  normalized.map_costs(c => c.shifted_if(shifts[idx]).layers(2))
                 } else if children.length() > 1 &&
                   memo.get(children[idx].value()) is Some(cost) &&
                   cost.metric_value(metric, w, from_cycle_start) > 0.0 {
@@ -1957,20 +2006,15 @@ fn[A] PatternDoc::cost_shares_memo(
         }
       }
       EveryBranch(plain~, transformed~) => {
-        let (shift_changed, base_cost, changed_cost) = every_branch_costs(
-          memo[plain.value()],
-          memo[transformed.value()],
-        )
-        if changed_cost.metric_value(metric, w, from_cycle_start) >
-          base_cost.metric_value(metric, w, from_cycle_start) {
-          walk(transformed, w, delegate).map_costs(cost => {
-            cost.shifted_if(shift_changed).layers(2).per_cycle().layers(1)
-          })
-        } else {
-          walk(plain, w, delegate).map_costs(cost => {
-            cost.layers(1).per_cycle().layers(1)
-          })
-        }
+        let shift_changed = memo[plain.value()].has_buses &&
+          memo[transformed.value()].has_buses
+        let base_shares = walk(plain, w, delegate).layers(1)
+        let changed_shares = walk(transformed, w, delegate).map_costs(cost => {
+          cost.shifted_if(shift_changed).layers(2)
+        })
+        base_shares
+        .max_of(changed_shares)
+        .map_costs(cost => cost.per_cycle().layers(1))
       }
       JuxBranch(plain~, transformed~) => {
         let pan = NodeCost::pure()
