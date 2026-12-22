@@ -144,14 +144,14 @@ test "#650 check 2: shared post-voice body live damping + Mini driving same decl
   assert_eq(p_damped.set_control(damping_live, 0.95), Applied)
 
   // First 1024 frames are identical before live tweak.
-  let head_a = @render.replay(p_open, Frames(1024))
-  let head_b = @render.replay(p_damped, Frames(1024))
+  let head_a = @render.capture(p_open, Frames(1024))
+  let head_b = @render.capture(p_damped, Frames(1024))
   assert_eq(audio_max_diff(head_a, head_b), 0.0)
 
   // Now damp mid-tail on p_damped only.
   assert_eq(p_damped.set_control(damping_live, 0.05), Applied)
-  let tail_open = @render.replay(p_open, Frames(4096))
-  let tail_damped = @render.replay(p_damped, Frames(4096))
+  let tail_open = @render.capture(p_open, Frames(4096))
+  let tail_damped = @render.capture(p_damped, Frames(4096))
   assert_true(audio_max_diff(tail_open, tail_damped) > 0.01)
 
   // Mini `.param("damping", ...)` drives the exact same SharedLive control.
@@ -234,7 +234,7 @@ test "#650 check 4: same-name controls on two instruments without collision" {
   let bell_damping = p.control(instrument="bell", name="damping")
   assert_eq(p.set_control(plate_damping, 0.9), Applied)
   assert_eq(p.set_control(bell_damping, 0.1), Applied)
-  let out = @render.replay(p, Frames(2048))
+  let out = @render.capture(p, Frames(2048))
   assert_true(audio_peak(out) > 0.05)
 }
 
@@ -331,8 +331,8 @@ test "#650 check 5: compile diagnostics, lookup errors, foreign handles, atomic 
   batch[h1_pick] = 9.9 // out of range -> entire batch must be rejected!
   assert_eq(p1.apply_controls(batch), InvalidParamValue)
 
-  let a = @render.replay(p1, Frames(1024))
-  let b = @render.replay(p_ref, Frames(1024))
+  let a = @render.capture(p1, Frames(1024))
+  let b = @render.capture(p_ref, Frames(1024))
   assert_eq(audio_max_diff(a, b), 0.0)
 
   // 6. Batch subscript assignment upserts duplicate handles in place without consuming capacity.
@@ -425,7 +425,7 @@ test "#650 check 7: stack().param() distributes across different local param ind
     #|  note("G4").s("bell")
     #|).param("hardness", "0.2 0.9")
   p.compile(@mini.PlaybackInput::text(score, catalog~)).start()
-  let out = @render.replay(p, Frames(2048))
+  let out = @render.capture(p, Frames(2048))
   assert_true(audio_peak(out) > 0.05)
 
   // More than 4 onset controls on one instrument works with no artificial 4-slot cap.
@@ -635,19 +635,19 @@ test "replay honors Length contract including zero frames and cursor commit" {
   .compile(@mini.PlaybackInput::text(source, catalog=p_capture.catalog()))
   .start()
 
-  let empty = @render.replay(p_replay, Frames(0))
+  let empty = @render.replay(p_replay, Frames(0), events=[])
   assert_eq(empty.frames(), 0)
 
   let negative_rejected = try {
-    ignore(@render.replay(p_replay, Frames(-1)))
+    ignore(@render.replay(p_replay, Frames(-1), events=[]))
     false
   } catch {
-    @render.ReplayError::InvalidLength(Frames(-1)) => true
+    @render.ReplayError::Capture(InvalidLength(Frames(-1))) => true
     _ => false
   }
   assert_true(negative_rejected)
 
-  let a1 = @render.replay(p_replay, Cycles(1))
+  let a1 = @render.replay(p_replay, Cycles(1), events=[])
   let a2 = @render.capture(p_replay, Cycles(1))
   let b1 = @render.capture(p_capture, Cycles(1))
   let b2 = @render.capture(p_capture, Cycles(1))
