@@ -1,13 +1,176 @@
 ///|
+fn fnv1a_hex(text : String) -> String {
+  let mut hash : UInt32 = 2166136261U
+  for ch in text {
+    hash = (hash ^ ch.to_int().reinterpret_as_uint()) * 16777619U
+  }
+  hash.to_string(radix=36)
+}
+
+///|
+fn[W] notation_layers_signature(
+  layers : Array[NotationLayer[W]],
+  word : (W) -> String,
+) -> String {
+  fn step_sig(s : NotationStep[W]) -> String {
+    let mut erased = false
+    let mods : Array[String] = []
+    for m in s.modifiers {
+      match m.kind {
+        Euclid(None, ..) => erased = true
+        Euclid(Some(r), ..) => mods.push("e:\{r}")
+        Repeat(n) => mods.push("x\{n.count()}")
+        Slow(n) => mods.push("/\{n.count()}")
+        Degrade(..) => mods.push("?")
+      }
+    }
+    if erased {
+      return "~"
+    }
+    let body = match s.body {
+      Rest(_) => "~"
+      Word(w, _) => word(w)
+      Group(inner, _) => notation_layers_signature(inner, word)
+    }
+    if mods.is_empty() {
+      body
+    } else {
+      "\{body}[\{mods.join(",")}]"
+    }
+  }
+  let parts = layers.map(layer => {
+    match layer.steps {
+      EqualSlots([only]) => step_sig(only)
+      EqualSlots(steps) => "seq(\{steps.map(step_sig).join(",")})"
+      RelativeDurations(slots) =>
+        "wseq(\{slots.members().map(step_sig).join(",")})"
+    }
+  })
+  if parts.length() == 1 {
+    parts[0]
+  } else {
+    parts.sort()
+    "stack(\{parts.join(",")})"
+  }
+}
+
+///|
+fn[W] notation_signature(
+  syntax : NotationSyntax[W],
+  word : (W) -> String,
+) -> String {
+  notation_layers_signature(syntax.layers, word)
+}
+
+///|
+/// Compute a deterministic, part-level scope hash for every live expression.
+/// Normalized literals in different enclosing parts (e.g. `note("C4")` vs
+/// `note("60").fadeIn(4)`) receive distinct scopes so editing or reordering one
+/// part never shifts occurrence numbers or IDs in an unrelated part.
+fn compute_part_scopes(
+  expressions : Array[ResolvedMiniExpr],
+  live : FixedArray[Bool],
+) -> Map[Int32, String] {
+  let sigs : Map[Int32, String] = Map([])
+  let has_non_stack_parent : FixedArray[Bool] = FixedArray::make(
+    expressions.length(),
+    false,
+  )
+  for i, expr in expressions {
+    if !live[i] {
+      continue
+    }
+    match expr.node {
+      Silence => sigs[i] = "~"
+      Sounds(syntax) =>
+        sigs[i] = "snd:\{notation_signature(syntax, s => s.name())}"
+      Notes(syntax) =>
+        sigs[i] = "note:\{notation_signature(syntax, p => p.midi.to_string())}"
+      Chords(syntax) =>
+        sigs[i] = "chord:\{notation_signature(syntax, c => c.notes.map(n => n.to_string()).join(":"))}"
+      Stack(_) => sigs[i] = "stack"
+      Reference(name, _) => sigs[i] = "ref:\{name}"
+      Instruments(NoteExpr(base), syntax) => {
+        has_non_stack_parent[base.0] = true
+        let b = sigs.get(base.0).unwrap_or("")
+        sigs[i] = "\{b}|inst:\{notation_signature(syntax, v => v.name())}"
+      }
+      Apply(base, transform) => {
+        has_non_stack_parent[base.0] = true
+        let b = sigs.get(base.0).unwrap_or("")
+        let tag = match transform {
+          Timing(Fast(s)) => "fast:\{s.factor().num}:\{s.factor().den}"
+          Timing(Slow(s)) => "slow:\{s.factor().num}:\{s.factor().den}"
+          Timing(Rev) => "rev"
+          Timing(Iter(n)) => "iter:\{n.count()}"
+          Timing(Ply(n)) => "ply:\{n.value()}"
+          Degrade(p) => "deg:\{p.value()}"
+          Every(n, changed) => {
+            has_non_stack_parent[changed.0] = true
+            "every:\{n.count()}"
+          }
+          Jux(changed) => {
+            has_non_stack_parent[changed.0] = true
+            "jux"
+          }
+          Slice(count, _) => "slice:\{count}"
+          Control(key, _) => "ctrl:\{key}"
+        }
+        sigs[i] = "\{b}|\{tag}"
+      }
+    }
+  }
+  let scopes : Map[Int32, String] = Map([])
+  fn assign(idx : Int32, scope : String) -> Unit {
+    if scopes.contains(idx) {
+      return
+    }
+    scopes[idx] = scope
+    match expressions[idx].node {
+      Instruments(NoteExpr(base), _) => assign(base.0, scope)
+      Apply(base, transform) => {
+        assign(base.0, scope)
+        match transform {
+          Every(_, changed) | Jux(changed) => assign(changed.0, scope)
+          _ => ()
+        }
+      }
+      _ => ()
+    }
+  }
+  for i = expressions.length() - 1; i >= 0; i = i - 1 {
+    if !live[i] {
+      continue
+    }
+    if expressions[i].node is Stack(_) {
+      continue
+    }
+    if !has_non_stack_parent[i] && !scopes.contains(i) {
+      assign(i, fnv1a_hex(sigs.get(i).unwrap_or("")))
+    }
+  }
+  scopes
+}
+
+///|
 fn atom_name(
   counters : Map[String, Int32],
   kind : String,
   value : String,
+  scope~ : String = "",
 ) -> String {
-  let key = "\{kind}:\{value}"
+  let key = if scope == "" {
+    "\{kind}:\{value}"
+  } else {
+    "\{scope}:\{kind}:\{value}"
+  }
   let occurrence = counters.get(key).unwrap_or(0)
   counters[key] = occurrence + 1
-  "s:\{kind}:\{@identity.encode_name(value)}:\{occurrence}"
+  if scope == "" {
+    "s:\{kind}:\{@identity.encode_name(value)}:\{occurrence}"
+  } else {
+    "s:\{kind}:\{@identity.encode_name(value)}:\{scope}:\{occurrence}"
+  }
 }
 
 ///|
@@ -90,15 +253,17 @@ fn ScoreWriter::write_expr_graph(
       }
     }
   }
-  fn name(kind : String, value : String) -> String {
-    atom_name(counters, kind, value)
-  }
+  let scopes = compute_part_scopes(score.expressions, score.live)
   fn atom_id(pos : Int32) -> @identity.SourceAtomId? {
     Some(origins.atoms[pos])
   }
   for i, expr in score.expressions {
     if !score.live[i] {
       continue
+    }
+    let part_scope = scopes.get(i).unwrap_or("")
+    fn name(kind : String, value : String) -> String {
+      atom_name(counters, kind, value, scope=part_scope)
     }
     let at = expr.span.start
     if expr.node is Silence {
@@ -154,7 +319,7 @@ fn ScoreWriter::write_expr_graph(
         Reference(
           nodes[definition.body.0],
           origins.references[at],
-          name("binding", binding),
+          atom_name(counters, "binding", binding),
         )
       Instruments(NoteExpr(base), syntax) =>
         Instruments(

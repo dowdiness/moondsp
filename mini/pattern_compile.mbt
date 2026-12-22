@@ -70,26 +70,14 @@ fn[W] lower_notation_to_pattern_expr(
 }
 
 ///|
-fn advance_counter(
-  counters : Map[String, Int32],
-  kind : String,
-  value : String,
-) -> Int32 {
-  let key = "\{kind}:\{value}"
-  let occurrence = counters.get(key).unwrap_or(0)
-  counters[key] = occurrence + 1
-  occurrence
-}
-
-///|
 fn authored_node_id(
   counters : Map[String, Int32],
   kind : String,
   value : String,
+  scope~ : String = "",
 ) -> @identity.PatternNodeId raise SourceProblem {
-  let occurrence = advance_counter(counters, kind, value)
-  let encoded = @identity.encode_name(value)
-  @identity.PatternNodeId::from_string("s:\{kind}:\{encoded}:\{occurrence}") catch {
+  let raw = atom_name(counters, kind, value, scope~)
+  @identity.PatternNodeId::from_string(raw) catch {
     _ => raise Internal("invalid authored node id for \{kind}:\{value}")
   }
 }
@@ -102,6 +90,7 @@ priv struct AnchorRecorder {
   origins : ScoreOrigins
   anchors : @score.SourceAnchors
   counters : Map[String, Int32]
+  mut scope : String
 }
 
 ///|
@@ -109,7 +98,7 @@ fn AnchorRecorder::AnchorRecorder(
   origins : ScoreOrigins,
   counters : Map[String, Int32],
 ) -> AnchorRecorder {
-  { origins, anchors: @score.SourceAnchors(), counters, }
+  { origins, anchors: @score.SourceAnchors(), counters, scope: "", }
 }
 
 ///|
@@ -118,7 +107,7 @@ fn AnchorRecorder::claim_id(
   kind : String,
   value : String,
 ) -> @identity.PatternNodeId raise SourceProblem {
-  authored_node_id(self.counters, kind, value)
+  authored_node_id(self.counters, kind, value, scope=self.scope)
 }
 
 ///|
@@ -247,9 +236,13 @@ fn lower_to_pattern_expr(
     expr
   }
 
+  let scopes = compute_part_scopes(expressions, live)
   for i, expr in expressions {
     if !live[i] {
       continue
+    }
+    if recorder is Some(r) {
+      r.scope = scopes.get(i).unwrap_or("")
     }
     let lowered : @score.PatternExpr = match expr.node {
       Silence => @score.PatternExpr(Combine(Silence))
