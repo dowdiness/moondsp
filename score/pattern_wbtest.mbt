@@ -28,3 +28,18 @@ test "PatternExpr hash_seed collision does not alias distinct values" {
   assert_true(seen.insert_and_check(second.expr()))
   assert_false(seen.insert_and_check(first.expr()))
 }
+
+///|
+priv suberror StopVisit {
+  StopVisit(String)
+}
+
+///|
+test "PatternExpr::each_heard_sample propagates errors raised by visit" {
+  let phrase = sequence([sample("ping"), sample("ping")])
+  let mut caught = ""
+  phrase.expr().each_heard_sample(s => raise StopVisit(s.name())) catch {
+    StopVisit(name) => caught = name
+  }
+  assert_eq(caught, "ping")
+}

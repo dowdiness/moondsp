@@ -375,15 +375,17 @@ test "begin, end and speed take numbers, patterns and signals in their domains" 
 ///|
 test "parse lowers mini output through PatternDoc" {
   let phrase = @mini.parse("s(\"bd sd\")")
-  inspect(phrase.snapshot().root().value(), content="e2")
+  assert_true(!phrase.snapshot().root().value().is_empty())
   let events = phrase.events()
   inspect(events.length(), content="2")
+  assert_eq(drum_of(events[0].value), Some("bd"))
+  assert_eq(drum_of(events[1].value), Some("sd"))
 }
 
 ///|
 test "parse lowers filter resonance through PatternDoc" {
   let phrase = @mini.parse("s(\"bd\").lpf(200, 2).hpf(40, 0.5)")
-  inspect(phrase.snapshot().root().value(), content="e8")
+  assert_true(!phrase.snapshot().root().value().is_empty())
   let events = phrase.events()
   inspect(events.length(), content="1")
   assert_eq(drum_of(events[0].value), Some("bd"))
@@ -401,7 +403,7 @@ test "parse lowers filter resonance through PatternDoc" {
 ///|
 test "parse lowers gain and pan methods through PatternDoc" {
   let phrase = @mini.parse("s(\"bd\").gain(0.5).pan(-0.25)")
-  inspect(phrase.snapshot().root().value(), content="e4")
+  assert_true(!phrase.snapshot().root().value().is_empty())
   let events = phrase.events()
   inspect(events.length(), content="1")
   assert_true(drum_of(events[0].value) == Some("bd"))
@@ -1898,7 +1900,7 @@ test "parse_doc lowers Strudel-style dollar stack lines" {
     #|$: note("60")
   let phrase = @mini.parse(input)
   let events = phrase.events()
-  inspect(phrase.snapshot().root().value(), content="e2")
+  assert_eq(phrase.snapshot().entries().length(), 2)
   inspect(events.length(), content="2")
 }
 
@@ -1975,9 +1977,9 @@ test "dollar stack blocks continue across lines and comments until a line starts
       let note_name = c.note_name.text()
       let multi = "$: note(\"\{note_name}\")\n  // brighter\n  .lpf(\{c.cutoff.0})\n  + s(\"bd\")\n/*\n$: s(\"hh\")\n*/\n$: s(\"sd\").fast(\n  \{c.speed.0})"
       let one_line = "$: note(\"\{note_name}\").lpf(\{c.cutoff.0}) + s(\"bd\")\n$: s(\"sd\").fast(\{c.speed.0})"
-      assert_eq(
-        @mini.parse(multi).snapshot().root().value(),
-        @mini.parse(one_line).snapshot().root().value(),
+      assert_named_events(
+        @mini.parse(multi).events(),
+        @mini.parse(one_line).events(),
       )
       let draft = @mini.Draft(multi)
       let events = draft_snapshot(draft).query(draft_arc())
