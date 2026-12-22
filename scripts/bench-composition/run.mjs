@@ -170,7 +170,16 @@ const rows = readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse
 const mean = xs => xs.reduce((a, b) => a + b) / xs.length;
 const median = sorted => (sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.floor(sorted.length / 2)]) / 2;
 const tickKey = duet ? 'preset' : 'rate';
-const ticks = [`target,${tickKey},form,ordinary_n,ordinary_median_us,tick_n,tick_median_us`];
+function workloadRate(workload) {
+  const match = /^(\d+)(?:-.+)?$/.exec(workload);
+  assert.ok(match, `invalid workload rate: ${workload}`);
+  const rate = Number(match[1]);
+  assert.ok(Number.isSafeInteger(rate) && rate > 0, `invalid workload rate: ${workload}`);
+  return rate;
+}
+const ticks = [duet
+  ? `target,${tickKey},form,ordinary_n,ordinary_median_us,tick_n,tick_median_us`
+  : `target,workload,${tickKey},form,ordinary_n,ordinary_median_us,tick_n,tick_median_us`];
 const summary = ['target,frames,path,form,mean_us,sd_us,median_us,max_sweep_us,ratio,p99_block_us,max_block_us,setup,live_B,cold,reset,hot,code_B,hash'];
 for (const r of rows.filter(r => r.batch === 1 && !r.round)) {
   const group = rows.filter(t => t.size === r.size && t.target === r.target && t.workload === r.workload);
@@ -184,14 +193,27 @@ for (const r of rows.filter(r => r.batch === 1 && !r.round)) {
   const sd = Math.sqrt(sweeps.reduce((sum, x) => sum + (x - avg) ** 2, 0) / (sweeps.length - 1));
   const ratio = avg / mean(group.filter(t => t.form === 'direct').flatMap(t => t.sweeps));
   if (r.size === 1) {
-    const fs = duet ? 48000 : Number(r.workload);
+    const fs = duet ? 48000 : workloadRate(r.workload);
     const ordinary = [], readout = [];
-    for (const run of matches) run.times.forEach((us, i) => {
-      const tick = Math.floor((i + 1) * 1000 / fs) > Math.floor(i * 1000 / fs);
-      (tick ? readout : ordinary).push(us);
-    });
+    const calls = observations(1);
+    for (const run of matches) {
+      assert.equal(run.times.length, calls, `missing calls for ${r.target} ${r.workload} ${r.form}`);
+      run.times.forEach((us, i) => {
+        const tick = Math.floor((i + 1) * 1000 / fs) > Math.floor(i * 1000 / fs);
+        (tick ? readout : ordinary).push(us);
+      });
+    }
+    const expectedTicks = Math.floor(calls * 1000 / fs) * matches.length;
+    assert.ok(ordinary.length > 0 && readout.length > 0,
+      `unpopulated ordinary or tick measurement group: ${r.target} ${r.workload} ${r.form}`);
+    assert.equal(readout.length, expectedTicks,
+      `unexpected tick count for ${r.target} ${r.workload} ${r.form}`);
+    assert.equal(ordinary.length + readout.length, calls * matches.length,
+      `unexpected total call count for ${r.target} ${r.workload} ${r.form}`);
     const split = [ordinary, readout].flatMap(xs => [xs.length, median(xs.sort((a, b) => a - b)).toFixed(6)]);
-    ticks.push([r.target, r.workload, r.form, ...split].join(','));
+    ticks.push(duet
+      ? [r.target, r.workload, r.form, ...split].join(',')
+      : [r.target, r.workload, fs, r.form, ...split].join(','));
   }
   const stats = [avg, sd, median(sweeps), sweeps.at(-1), ratio,
     blocks[Math.ceil(.99 * blocks.length) - 1], blocks.at(-1)];

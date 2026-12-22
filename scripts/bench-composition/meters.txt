@@ -2,3 +2,7 @@
 48000-generic|Chain[ControlMeter, Pole]|Chain(ControlMeter(48000, 3), meter_smoother(48000))
 44100-direct|DirectMeter|DirectMeter::{ detector: ControlMeter(44100, 3), smoother: meter_smoother(44100) }
 44100-generic|Chain[ControlMeter, Pole]|Chain(ControlMeter(44100, 3), meter_smoother(44100))
+48000-ramp-direct|DirectRampMeter|DirectRampMeter::{ detector: RampMeter(48000, 3), smoother: meter_smoother(48000) }
+48000-ramp-generic|Chain[RampMeter, Pole]|Chain(RampMeter(48000, 3), meter_smoother(48000))
+44100-ramp-direct|DirectRampMeter|DirectRampMeter::{ detector: RampMeter(44100, 3), smoother: meter_smoother(44100) }
+44100-ramp-generic|Chain[RampMeter, Pole]|Chain(RampMeter(44100, 3), meter_smoother(44100))

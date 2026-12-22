@@ -31,6 +31,7 @@ case "$mode" in
   meters|detectors|stereo)
     paths="$here/$mode.txt"
     cp dsp/control_meter_test.mbt "$work/probe/control.mbt"
+    cp dsp/control_ramp_test.mbt "$work/probe/control_ramp.mbt"
     if [[ $mode == detectors ]]; then
       stimulus=impulse_train
       cp dsp/attack_detector_test.mbt "$work/probe/detector.mbt"

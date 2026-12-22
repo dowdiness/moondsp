@@ -69,4 +69,44 @@ used four setup allocations (160 live usable bytes) on Native and
 four setup constructors on Wasm-GC (bytes unmeasured). Cold render,
 reset and repeated render counted zero in all 32 cells. The generated
 object text was 3,186 / 3,218 bytes and Wasm modules 3,574 / 3,595.
-Stereo detection, interpolation, onset estimates and device timing remain open.
+Device timing remains open. The stereo calibration and the 2026-12-22 ramp comparison are recorded separately.
+
+## Linear ramp comparison (2026-12-22)
+
+The [causal ramp follow-up](../development/2026-12-22-dsp-mixed-rate-ramp.md)
+keeps the same integer clock, four-slot history and 4 ms pole, but linearly
+moves from the previous target to the new one over the next tick interval
+(44/45 frames at 44.1 kHz, 48 at 48 kHz). Direct and `Chain(RampMeter, Pole)`
+replays matched the indexed reference bit-for-bit across both rates, lags
+0/1/3, reset and uneven blocks, with every tick count/remainder matched.
+
+Re-running `bash scripts/bench-composition/run.sh meters` on the host above
+adds the ramp paths (128-frame mean µs, direct / generic):
+
+| Target | Rate | Hold | Ramp | Ramp setup / live bytes | Ramp code B |
+|---|---:|---:|---:|---:|---:|
+| Native | 48 kHz | 0.979 / 0.970 | 1.018 / 1.028 | 5 / 200 | 3,394 / 3,410 |
+| Native | 44.1 kHz | 0.977 / 0.997 | 1.022 / 1.032 | 5 / 200 | 3,394 / 3,410 |
+| Wasm-GC | 48 kHz | 1.192 / 1.178 | 1.105 / 1.091 | 5 / unmeasured | 3,981 / 4,002 |
+| Wasm-GC | 44.1 kHz | 1.028 / 1.028 | 1.119 / 1.118 | 5 / unmeasured | 3,981 / 4,002 |
+
+Cold render, reset and replay counted zero allocations in every ramp cell;
+all fingerprints matched across targets and schedules. One-frame medians
+(µs, ordinary / tick) and maximum 128-frame blocks (direct / generic) from
+the same run:
+
+| Target | Rate | Ordinary | Tick | Max 128-frame block |
+|---|---:|---:|---:|---:|
+| Native | 48 kHz | 0.029 / 0.029 | 0.059 / 0.059 | 28.169 / 50.082 |
+| Native | 44.1 kHz | 0.029 / 0.029 | 0.059 / 0.059 | 29.740 / 20.100 |
+| Wasm-GC | 48 kHz | 0.068 / 0.068 | 0.098 / 0.098 | 33.905 / 110.584 |
+| Wasm-GC | 44.1 kHz | 0.068 / 0.068 | 0.098 / 0.098 | 47.788 / 42.219 |
+
+The benchmark parses the numeric sample rate independently of the workload
+suffix and verifies that ordinary and tick groups are populated with the
+expected tick count (2,728 at 48 kHz and 2,968 at 44.1 kHz across the eight
+one-frame replays). The ramp reduces the control step before the pole by
+about 48× at 48 kHz and 44× at 44.1 kHz and differs from hold after the pole
+by about 0.013 peak on the gated-tone fixture. It is a sound-choice
+alternative, not a measured speed improvement; hold remains the default.
+Device timing remains open.
