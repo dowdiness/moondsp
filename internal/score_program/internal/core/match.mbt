@@ -106,9 +106,15 @@ fn compare_arrangement(base : Program, next : Program) -> Comparison {
   if a[14] != b[14] {
     return DifferentArrangement
   }
-  fn equal_words(x : Int32, y : Int32, count : Int32) -> Bool {
+  fn equal_words(
+    lhs : FixedArray[Int32],
+    x : Int32,
+    rhs : FixedArray[Int32],
+    y : Int32,
+    count : Int32,
+  ) -> Bool {
     for i in 0..<count {
-      if a[x + i] != b[y + i] {
+      if lhs[x + i] != rhs[y + i] {
         return false
       }
     }
@@ -133,16 +139,58 @@ fn compare_arrangement(base : Program, next : Program) -> Comparison {
       let k = left + 4
       let l = right + 4
       let order = compare_member_keys(a, k, b, l)
-      if order == 0 &&
-        equal_words(left, right, 4) &&
-        old.ranks[a[k + 2]] == candidate.ranks[b[l + 2]] {
-        members[index] = (previous + 1).to_uint16()
-      }
-      if order <= 0 {
+      if order < 0 {
         i += 1
-      }
-      if order >= 0 {
+      } else if order > 0 {
         j += 1
+      } else {
+        let mut i_end = i + 1
+        while i_end < n {
+          let p_row = a[x + 3 + n + i_end]
+          if compare_member_keys(a, k, a, a[x + 2 + p_row] + 4) == 0 {
+            i_end += 1
+          } else {
+            break
+          }
+        }
+        let mut j_end = j + 1
+        while j_end < m {
+          let c_row = b[y + 3 + m + j_end]
+          if compare_member_keys(b, l, b, b[y + 2 + c_row] + 4) == 0 {
+            j_end += 1
+          } else {
+            break
+          }
+        }
+        for q in j..<j_end {
+          let c_idx = b[y + 3 + m + q]
+          let c_pos = b[y + 2 + c_idx]
+          let c_rank = candidate.ranks[b[c_pos + 6]]
+          let mut occ = 0
+          for prev_q in j..<q {
+            let prev_idx = b[y + 3 + m + prev_q]
+            let prev_pos = b[y + 2 + prev_idx]
+            if candidate.ranks[b[prev_pos + 6]] == c_rank &&
+              equal_words(b, prev_pos, b, c_pos, 4) {
+              occ += 1
+            }
+          }
+          let mut seen = 0
+          for p in i..<i_end {
+            let p_idx = a[x + 3 + n + p]
+            let p_pos = a[x + 2 + p_idx]
+            if old.ranks[a[p_pos + 6]] == c_rank &&
+              equal_words(a, p_pos, b, c_pos, 4) {
+              if seen == occ {
+                members[c_idx] = (p_idx + 1).to_uint16()
+                break
+              }
+              seen += 1
+            }
+          }
+        }
+        i = i_end
+        j = j_end
       }
     }
     return LoopPredecessors(Predecessors(members))
@@ -151,14 +199,14 @@ fn compare_arrangement(base : Program, next : Program) -> Comparison {
   let y = b[15] + 5
   let n = a[x - 1]
   let m = b[y - 1]
-  guard n == m && (a[14] != 2 || equal_words(a[15], b[15], 4)) else {
+  guard n == m && (a[14] != 2 || equal_words(a, a[15], b, b[15], 4)) else {
     return DifferentArrangement
   }
   for i in 0..<n {
     let left = x + n + 10 * a[x + i]
     let right = y + m + 10 * b[y + i]
     if compare_occurrence_ids(a, a[left], b, b[right]) != 0 ||
-      !equal_words(left + 2, right + 2, 8) {
+      !equal_words(a, left + 2, b, right + 2, 8) {
       return DifferentArrangement
     }
   }

@@ -10,16 +10,36 @@ fn loop_keys(text : String) -> (FixedArray[Int32], Array[String]) raise {
 }
 
 ///|
+fn strip_copy_prefix(key : String) -> StringView {
+  if key.has_prefix("copy:") {
+    match key.find("/") {
+      Some(slash) => key[slash + 1:]
+      None => key[:]
+    }
+  } else {
+    key[:]
+  }
+}
+
+///|
 /// Check the entire cross-product, including unmatched and reordered members.
+/// `compare_member_keys` compares authored `(address, ordinal)` keys; duplicate
+/// occurrence pairing (`copy:N/`) is resolved in `compare_scores`.
 fn check_key_edit(before : String, after : String) -> Unit raise {
   let (a, old) = loop_keys(before)
   let (b, new) = loop_keys(after)
   for i, x in old {
+    let base_x = strip_copy_prefix(x)
     for j, y in new {
+      let base_y = strip_copy_prefix(y)
       let left = a[a[15] + 2 + i] + 4
       let right = b[b[15] + 2 + j] + 4
       let cmp = compare_member_keys(a, left, b, right)
-      assert_eq(cmp == 0, x == y, msg="\{before} -> \{after}: \{x}, \{y}")
+      assert_eq(
+        cmp == 0,
+        base_x == base_y,
+        msg="\{before} -> \{after}: \{x}, \{y}",
+      )
       assert_eq(cmp, -compare_member_keys(b, right, a, left))
     }
   }

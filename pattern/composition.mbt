@@ -19,6 +19,7 @@ fn[A, O] CompiledPattern::retime(
 /// silent outside that slot, and the complete sequence is one looping entry.
 fn[A, O] CompiledPattern::sequence(
   id : @identity.PatternNodeId,
+  key : String,
   children : Array[CompiledPattern[A, O]],
 ) -> CompiledPattern[A, O] {
   let count = children.length()
@@ -29,11 +30,22 @@ fn[A, O] CompiledPattern::sequence(
   let pat = sequence(children.map(child => child.pat)).map_payload_in_place(value => {
     value.prepend(id)
   })
-  { ..CompiledPattern::single_material(pat, id), buses, }
+  { ..CompiledPattern::single_material(pat, key), buses, }
 }
 
 ///|
 /// Overlay the full queries in order and keep the independent entry clocks.
+/// Occurrence numbers disambiguate only identical `(key, period, content)`
+/// duplicates so distinct layers sharing a base address stay independent.
+#valtype
+#derive(Eq, Hash)
+priv struct EntryBucket {
+  key : String
+  period : Period?
+  content : String
+}
+
+///|
 fn[A, O] CompiledPattern::stack(
   children : Array[CompiledPattern[A, O]],
 ) -> CompiledPattern[A, O] {
@@ -42,10 +54,15 @@ fn[A, O] CompiledPattern::stack(
     .iter()
     .flat_map(child => child.entries.iter())
     .collect()
-  let counts : Map[String, Int32] = Map([])
+  let counts : Map[EntryBucket, Int32] = Map([])
   let entries = entries.map(entry => {
-    let occurrence = counts.get(entry.key).unwrap_or(0)
-    counts[entry.key] = occurrence + 1
+    let bucket : EntryBucket = {
+      key: entry.key,
+      period: entry.source.metadata.period,
+      content: entry.source.entry_signature(),
+    }
+    let occurrence = counts.get(bucket).unwrap_or(0)
+    counts[bucket] = occurrence + 1
     { ..entry, occurrence, }
   })
   CompiledPattern(stack(children.map(child => child.pat)), entries, buses~)
@@ -159,7 +176,7 @@ pub fn[A : WithControls] PatternSnapshot::atom(
   )
   PatternSnapshot::anonymous(
     atom_id,
-    CompiledPattern::single_material(pat, atom_id),
+    CompiledPattern::single_material(pat, atom_id.value()),
   )
 }
 
@@ -179,7 +196,11 @@ pub fn[A : WithControls] PatternSnapshot::sequence(
   guard !parts.is_empty() else { return PatternSnapshot::silence() }
   PatternSnapshot::anonymous(
     sequence_id,
-    CompiledPattern::sequence(sequence_id, parts.map(part => part.compiled)),
+    CompiledPattern::sequence(
+      sequence_id,
+      sequence_id.value(),
+      parts.map(part => part.compiled),
+    ),
   )
 }
 

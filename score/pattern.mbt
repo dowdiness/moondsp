@@ -315,30 +315,20 @@ pub fn ReferenceBinding::ReferenceBinding(
 
 ///|
 /// Side-table attaching editor source identities (atoms, literal frames,
-/// reference bindings, continuous signal origins, authored leaf node IDs, and
-/// authored sub-tree node IDs (voices, slices, control steps, signals, and rests)) to `PatternExpr` nodes without polluting
-/// the pure musical IR.
+/// reference bindings, and continuous signal origins) to `PatternExpr` nodes
+/// without polluting the pure musical IR.
 #internal(score_compilation)
 pub struct SourceAnchors {
   priv atoms : Map[PatternExpr, @identity.SourceAtomId]
   priv frames : Map[PatternExpr, @identity.SourceFrameId]
   priv bindings : Map[PatternExpr, ReferenceBinding]
   priv signals : Map[PatternExpr, @identity.SourceAtomId]
-  priv node_ids : Map[PatternExpr, @identity.PatternNodeId]
-  priv tree_ids : Map[PatternExpr, ReadOnlyArray[@identity.PatternNodeId]]
 }
 
 ///|
 #internal(score_compilation)
 pub fn SourceAnchors::SourceAnchors() -> SourceAnchors {
-  {
-    atoms: Map([]),
-    frames: Map([]),
-    bindings: Map([]),
-    signals: Map([]),
-    node_ids: Map([]),
-    tree_ids: Map([]),
-  }
+  { atoms: Map([]), frames: Map([]), bindings: Map([]), signals: Map([]), }
 }
 
 ///|
@@ -415,44 +405,6 @@ pub fn SourceAnchors::signal_for(
   expr : PatternExpr,
 ) -> @identity.SourceAtomId? {
   self.signals.get(expr)
-}
-
-///|
-#internal(score_compilation)
-pub fn SourceAnchors::attach_node_id(
-  self : SourceAnchors,
-  expr : PatternExpr,
-  node_id : @identity.PatternNodeId,
-) -> Unit {
-  self.node_ids[expr] = node_id
-}
-
-///|
-#internal(score_compilation)
-pub fn SourceAnchors::node_id_for(
-  self : SourceAnchors,
-  expr : PatternExpr,
-) -> @identity.PatternNodeId? {
-  self.node_ids.get(expr)
-}
-
-///|
-#internal(score_compilation)
-pub fn SourceAnchors::attach_tree_ids(
-  self : SourceAnchors,
-  expr : PatternExpr,
-  ids : ReadOnlyArray[@identity.PatternNodeId],
-) -> Unit {
-  self.tree_ids[expr] = ids
-}
-
-///|
-#internal(score_compilation)
-pub fn SourceAnchors::tree_ids_for(
-  self : SourceAnchors,
-  expr : PatternExpr,
-) -> ReadOnlyArray[@identity.PatternNodeId]? {
-  self.tree_ids.get(expr)
 }
 
 ///|

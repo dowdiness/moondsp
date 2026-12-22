@@ -15,31 +15,31 @@ priv struct ComposedScore {
 }
 
 ///|
-fn[W, L] lower_notation_to_pattern_tree(
+fn[W, N] fold_notation(
   syntax : NotationSyntax[W],
-  word : (W, MiniSpan) -> L raise?,
-) -> @score.PatternTree[L] raise? {
-  fn layers(items : Array[NotationLayer[W]]) -> @score.PatternTree[L] raise? {
-    fn step(s : NotationStep[W]) -> @score.PatternTree[L] raise? {
-      fn lower(count : Int32) -> @score.PatternTree[L] raise? {
+  rest~ : (MiniSpan) -> N,
+  word~ : (W, MiniSpan) -> N raise?,
+  combine~ : (@score.PatternStructure[N], MiniSpan) -> N,
+) -> N raise? {
+  fn layers(items : Array[NotationLayer[W]]) -> N raise? {
+    fn step(s : NotationStep[W]) -> N raise? {
+      fn lower(count : Int32) -> N raise? {
         if count == 0 {
           return match s.body {
-            Rest(_) => Combine(Silence)
-            Word(w, span) => Leaf(word(w, span))
+            Rest(span) => rest(span)
+            Word(w, span) => word(w, span)
             Group(group, _) => layers(group)
           }
         }
         let modifier = s.modifiers[count - 1]
-        match modifier.kind {
-          Euclid(Some(rhythm), ..) => Combine(Euclid(lower(count - 1), rhythm))
-          Euclid(None, ..) => Combine(Silence)
-          Repeat(n) =>
-            Combine(Fast(lower(count - 1), @pattern.TimeScale::whole(n)))
-          Slow(n) =>
-            Combine(Slow(lower(count - 1), @pattern.TimeScale::whole(n)))
-          Degrade(draw~) =>
-            Combine(Degrade(lower(count - 1), notation_drop, Some(draw)))
+        let structure : @score.PatternStructure[N] = match modifier.kind {
+          Euclid(Some(rhythm), ..) => Euclid(lower(count - 1), rhythm)
+          Euclid(None, ..) => Silence
+          Repeat(n) => Fast(lower(count - 1), @pattern.TimeScale::whole(n))
+          Slow(n) => Slow(lower(count - 1), @pattern.TimeScale::whole(n))
+          Degrade(draw~) => Degrade(lower(count - 1), notation_drop, Some(draw))
         }
+        combine(structure, modifier.span)
       }
       lower(s.modifiers.length())
     }
@@ -47,16 +47,33 @@ fn[W, L] lower_notation_to_pattern_tree(
       match layer.steps {
         EqualSlots([only]) => step(only)
         EqualSlots(steps) =>
-          Combine(Sequence(ReadOnlyArray::from_array(steps.map(step))))
-        RelativeDurations(slots) => Combine(Weighted(slots.map(step)))
+          combine(
+            Sequence(ReadOnlyArray::from_array(steps.map(step))),
+            layer.span,
+          )
+        RelativeDurations(slots) =>
+          combine(Weighted(slots.map(step)), layer.span)
       }
     })
     match nodes {
       [only] => only
-      _ => Combine(Stack(ReadOnlyArray::from_array(nodes)))
+      _ => combine(Stack(ReadOnlyArray::from_array(nodes)), items[0].span)
     }
   }
   layers(syntax.layers)
+}
+
+///|
+fn[W, L] lower_notation_to_pattern_tree(
+  syntax : NotationSyntax[W],
+  word : (W, MiniSpan) -> L raise?,
+) -> @score.PatternTree[L] raise? {
+  fold_notation(
+    syntax,
+    rest=_ => Combine(Silence),
+    word=fn(w, span) raise? { Leaf(word(w, span)) },
+    combine=(s, _) => Combine(s),
+  )
 }
 
 ///|
@@ -64,168 +81,64 @@ fn[W] lower_notation_to_pattern_expr(
   syntax : NotationSyntax[W],
   word : (W, MiniSpan) -> @score.PatternExpr raise?,
 ) -> @score.PatternExpr raise? {
-  lower_notation_to_pattern_tree(syntax, word).fold(leaf=expr => expr, combine=s => {
-    @score.PatternExpr(Combine(s))
-  })
+  fold_notation(syntax, rest=_ => @score.PatternExpr(Combine(Silence)), word~, combine=(
+    s,
+    _,
+  ) => @score.PatternExpr(Combine(s)))
 }
 
 ///|
-fn authored_node_id(
+fn semantic_atom_name(kind : String, value : String) -> String {
+  "s:\{kind}:\{@identity.encode_name(value)}"
+}
+
+///|
+fn binding_node_id(
   counters : Map[String, Int32],
-  kind : String,
-  value : String,
-  scope~ : String = "",
+  binding : String,
 ) -> @identity.PatternNodeId raise SourceProblem {
-  let raw = atom_name(counters, kind, value, scope~)
+  let occurrence = counters.get(binding).unwrap_or(0)
+  counters[binding] = occurrence + 1
+  let raw = "s:binding:\{@identity.encode_name(binding)}:\{occurrence}"
   @identity.PatternNodeId::from_string(raw) catch {
-    _ => raise Internal("invalid authored node id for \{kind}:\{value}")
+    _ => raise Internal("invalid binding node id for \{binding}")
   }
-}
-
-///|
-fn seed_to_scope(seed : @identity.ContentSeed) -> String {
-  seed.rng_seed().reinterpret_as_uint().to_string(radix=36).pad_start(7, '0')
-}
-
-///|
-fn structure_seed(
-  structure : @score.PatternStructure[@identity.ContentSeed],
-) -> @identity.ContentSeed {
-  match structure {
-    Silence => @identity.ContentSeed::from_text("silence")
-    Sequence(items) =>
-      @identity.ContentSeed::compose("seq", items.iter().collect(), x => x)
-    Stack(items) =>
-      @identity.ContentSeed::compose("stack", items.iter().collect(), x => x)
-    Weighted(slots) =>
-      @identity.ContentSeed::compose(
-        "weighted_seq",
-        slots.members(),
-        x => x,
-        params=slots.weights().map(w => "\{w}").join(":"),
-      )
-    Reverse(item) => @identity.ContentSeed::compose("rev", [item], x => x)
-    Fast(item, scale) => {
-      let f = scale.factor()
-      @identity.ContentSeed::compose(
-        "fast",
-        [item],
-        x => x,
-        params="\{f.num}:\{f.den}",
-      )
-    }
-    Slow(item, scale) => {
-      let f = scale.factor()
-      @identity.ContentSeed::compose(
-        "slow",
-        [item],
-        x => x,
-        params="\{f.num}:\{f.den}",
-      )
-    }
-    Iter(item, cycles) =>
-      if cycles.count() == 1 {
-        item
-      } else {
-        @identity.ContentSeed::compose(
-          "iter",
-          [item],
-          x => x,
-          params="\{cycles.count()}",
-        )
-      }
-    Ply(item, count) =>
-      if count.value() == 1 {
-        item
-      } else {
-        @identity.ContentSeed::compose(
-          "ply",
-          [item],
-          x => x,
-          params="\{count.value()}",
-        )
-      }
-    Euclid(item, rhythm) =>
-      @identity.ContentSeed::compose(
-        "euclid",
-        [item],
-        x => x,
-        params="\{rhythm}",
-      )
-    Degrade(item, probability, step) => {
-      let salt = match step {
-        Some(draw) => ":step:\{draw}"
-        None => ""
-      }
-      @identity.ContentSeed::compose(
-        "degrade",
-        [item],
-        x => x,
-        params="\{probability.value()}\{salt}",
-      )
-    }
-    Every(left, right, cycles) =>
-      @identity.ContentSeed::compose(
-        "every",
-        [left, right],
-        x => x,
-        params="\{cycles.count()}",
-      )
-  }
-}
-
-///|
-fn signal_shape_tag(shape : @score.SignalShape) -> String {
-  match shape {
-    Sine => "sine"
-    Cosine => "cosine"
-    Triangle => "tri"
-    Saw => "saw"
-    InverseSaw => "isaw"
-    Ramp => "ramp"
-    Square => "square"
-  }
-}
-
-///|
-fn[L] pattern_tree_seed(
-  tree : @score.PatternTree[L],
-  leaf_text : (L) -> String,
-) -> @identity.ContentSeed {
-  tree.fold(
-    leaf=v => @identity.ContentSeed::from_text(leaf_text(v)),
-    combine=structure_seed,
-  )
 }
 
 ///|
 priv struct LoweredGraph {
   nodes : Map[Int32, @score.PatternExpr]
-  leaf_entries : Array[(@score.PatternExpr, String, String, MiniSpan)]
-  leaf_pos : Map[@score.PatternExpr, Int32]
-  frame_entries : Array[(@score.PatternExpr, MiniSpan)]
-  ref_entries : Array[(@score.PatternExpr, MiniSpan)]
-  tree_entries : Array[(@score.PatternExpr, Array[(String, String, Int32)])]
-  tree_positions : Map[@score.PatternExpr, Array[Int32]]
-  signal_entries : Array[(@score.PatternExpr, String, String, MiniSpan?, Int32)]
-  signal_pos : Map[@score.PatternExpr, Int32]
+  expr_pos : Map[@score.PatternExpr, Int32]
+  leaf_spans : Map[@score.PatternExpr, MiniSpan]
+  frame_spans : Map[@score.PatternExpr, MiniSpan]
+  ref_spans : Map[@score.PatternExpr, MiniSpan]
+  signal_spans : Map[@score.PatternExpr, (MiniSpan?, Int32)]
 }
 
 ///|
-fn[W, L] lower_tree(
+fn[W] lower_notation_with_positions(
   syntax : NotationSyntax[W],
-  leaf : (W) -> L,
-  word_key : (W) -> (String, String),
-) -> (@score.PatternTree[L], Array[(String, String, Int32)], Array[Int32]) {
-  let entries : Array[(String, String, Int32)] = []
-  let positions : Array[Int32] = []
-  let tree = lower_notation_to_pattern_tree(syntax, (w, span) => {
-    let (kind, value) = word_key(w)
-    entries.push((kind, value, span.start))
-    positions.push(span.start)
-    leaf(w)
-  })
-  (tree, entries, positions)
+  expr_pos : Map[@score.PatternExpr, Int32],
+  word : (W, MiniSpan) -> @score.PatternExpr raise?,
+) -> @score.PatternExpr raise? {
+  fold_notation(
+    syntax,
+    rest=span => {
+      let node = @score.PatternExpr(Combine(Silence))
+      expr_pos[node] = span.start
+      node
+    },
+    word=fn(w, span) raise? {
+      let node = word(w, span)
+      expr_pos[node] = span.start
+      node
+    },
+    combine=(s, span) => {
+      let node = @score.PatternExpr(Combine(s))
+      expr_pos[node] = span.start
+      node
+    },
+  )
 }
 
 ///|
@@ -235,67 +148,64 @@ fn build_pattern_expr_graph(
 ) -> LoweredGraph raise SourceProblem {
   let binding_counters : Map[String, Int32] = Map([])
   let nodes : Map[Int32, @score.PatternExpr] = Map([])
-  let leaf_entries : Array[(@score.PatternExpr, String, String, MiniSpan)] = []
-  let leaf_pos : Map[@score.PatternExpr, Int32] = Map([])
-  let frame_entries : Array[(@score.PatternExpr, MiniSpan)] = []
-  let ref_entries : Array[(@score.PatternExpr, MiniSpan)] = []
-  let tree_entries : Array[(@score.PatternExpr, Array[(String, String, Int32)])] = []
-  let tree_positions : Map[@score.PatternExpr, Array[Int32]] = Map([])
-  let signal_entries : Array[
-    (@score.PatternExpr, String, String, MiniSpan?, Int32),
-  ] = []
-  let signal_pos : Map[@score.PatternExpr, Int32] = Map([])
+  let expr_pos : Map[@score.PatternExpr, Int32] = Map([])
+  let leaf_spans : Map[@score.PatternExpr, MiniSpan] = Map([])
+  let frame_spans : Map[@score.PatternExpr, MiniSpan] = Map([])
+  let ref_spans : Map[@score.PatternExpr, MiniSpan] = Map([])
+  let signal_spans : Map[@score.PatternExpr, (MiniSpan?, Int32)] = Map([])
 
   fn record_leaf(
     expr : @score.PatternExpr,
-    kind : String,
-    value : String,
     span : MiniSpan,
   ) -> @score.PatternExpr {
-    leaf_entries.push((expr, kind, value, span))
-    leaf_pos[expr] = span.start
+    leaf_spans[expr] = span
     expr
+  }
+
+  fn record_frame(expr : @score.PatternExpr, span : MiniSpan) -> Unit {
+    frame_spans[expr] = span
   }
 
   for i, expr in expressions {
     if !live[i] {
       continue
     }
+    let at = expr.span.start
     let lowered : @score.PatternExpr = match expr.node {
       Silence => @score.PatternExpr(Combine(Silence))
       Sounds(syntax) => {
-        let literal = lower_notation_to_pattern_expr(syntax, (sound, span) => {
+        let literal = lower_notation_with_positions(syntax, expr_pos, (
+          sound,
+          span,
+        ) => {
           let leaf = match sound {
             Drum(drum) => @score.PatternExpr(Hit(drum))
             Sample(sample) => @score.PatternExpr(Sample(sample))
           }
-          record_leaf(leaf, "sound", sound.name(), span)
+          record_leaf(leaf, span)
         })
-        frame_entries.push((literal, syntax.content))
+        record_frame(literal, syntax.content)
         literal
       }
       Notes(syntax) => {
-        let literal = lower_notation_to_pattern_expr(syntax, (pitch, span) => {
-          record_leaf(
-            @score.PatternExpr(Note(pitch.midi)),
-            "note",
-            pitch.midi.to_string(),
-            span,
-          )
-        })
-        frame_entries.push((literal, syntax.content))
+        let literal = lower_notation_with_positions(syntax, expr_pos, (
+          pitch,
+          span,
+        ) => record_leaf(@score.PatternExpr(Note(pitch.midi)), span))
+        record_frame(literal, syntax.content)
         literal
       }
       Chords(syntax) => {
-        let literal = lower_notation_to_pattern_expr(syntax, (chord, span) => {
+        let literal = lower_notation_with_positions(syntax, expr_pos, (
+          chord,
+          span,
+        ) => {
           record_leaf(
             @score.PatternExpr(Chord(ReadOnlyArray::from_array(chord.notes))),
-            "chord",
-            chord.notes.map(n => n.to_string()).join(":"),
             span,
           )
         })
-        frame_entries.push((literal, syntax.content))
+        record_frame(literal, syntax.content)
         literal
       }
       Stack(children) =>
@@ -307,28 +217,21 @@ fn build_pattern_expr_graph(
           ),
         )
       Reference(name, definition) => {
-        let id = authored_node_id(binding_counters, "binding", name)
+        let id = binding_node_id(binding_counters, name)
         let node = @score.PatternExpr(
           Reference(id, nodes[definition.body.0], label=Some(name)),
         )
-        ref_entries.push((node, expr.span))
+        ref_spans[node] = expr.span
         node
       }
       Instruments(NoteExpr(base), syntax) => {
-        let (voices, entries, positions) = lower_tree(
-          syntax,
-          voice => {
-            match voice {
-              Instrument(inst) => @score.VoiceLeaf::Instrument(inst)
-              Sample(sample) => Sample(sample)
-            }
-          },
-          voice => ("instrument", voice.name()),
-        )
-        let node = @score.PatternExpr(Instruments(nodes[base.0], voices))
-        tree_entries.push((node, entries))
-        tree_positions[node] = positions
-        node
+        let voices = lower_notation_to_pattern_tree(syntax, (voice, _) => {
+          match voice {
+            Instrument(inst) => @score.VoiceLeaf::Instrument(inst)
+            Sample(sample) => Sample(sample)
+          }
+        })
+        @score.PatternExpr(Instruments(nodes[base.0], voices))
       }
       Apply(id, transform) => {
         let base = nodes[id.0]
@@ -356,15 +259,9 @@ fn build_pattern_expr_graph(
             @score.PatternExpr(Combine(Every(base, nodes[changed.0], n)))
           Jux(changed) => @score.PatternExpr(Jux(base, nodes[changed.0]))
           Slice(count, syntax) => {
-            let (indices, entries, positions) = lower_tree(
-              syntax,
-              index => index,
-              index => ("slice", "\{count}:\{index}"),
-            )
-            let node = @score.PatternExpr(Slice(base, indices, count))
-            tree_entries.push((node, entries))
-            tree_positions[node] = positions
-            node
+            let indices = lower_notation_to_pattern_tree(syntax, (index, _) =>
+              index)
+            @score.PatternExpr(Slice(base, indices, count))
           }
           Control(key, Number(value)) => {
             let setting = @pattern.ControlSetting(key, value) catch {
@@ -373,15 +270,10 @@ fn build_pattern_expr_graph(
             @score.PatternExpr(SetControl(base, setting))
           }
           Control(key, Steps(syntax)) => {
-            let (values, entries, positions) = lower_tree(
-              syntax,
-              n => @score.ControlInput::Value(n.value),
-              n => ("control", "\{key}:\{n.value}"),
-            )
-            let node = @score.PatternExpr(ModulateControl(base, values, key))
-            tree_entries.push((node, entries))
-            tree_positions[node] = positions
-            node
+            let values = lower_notation_to_pattern_tree(syntax, (n, _) => {
+              @score.ControlInput::Value(n.value)
+            })
+            @score.PatternExpr(ModulateControl(base, values, key))
           }
           Control(key, Signal(signal)) => {
             let provider : @score.PatternTree[@score.ControlInput] = Leaf(
@@ -393,367 +285,25 @@ fn build_pattern_expr_graph(
               ),
             )
             let node = @score.PatternExpr(ModulateControl(base, provider, key))
-            let sig_pos = signal.span
-              .map(s => s.start)
-              .unwrap_or(expr.span.start)
-            signal_entries.push(
-              (
-                node,
-                "signal",
-                "\{key}:\{signal.signature()}",
-                signal.span,
-                sig_pos,
-              ),
-            )
-            signal_pos[node] = sig_pos
+            let sig_pos = signal.span.map(s => s.start).unwrap_or(at)
+            signal_spans[node] = (signal.span, sig_pos)
             node
           }
         }
       }
     }
+    if !expr_pos.contains(lowered) {
+      expr_pos[lowered] = at
+    }
     nodes[i] = lowered
   }
-  {
-    nodes,
-    leaf_entries,
-    leaf_pos,
-    frame_entries,
-    ref_entries,
-    tree_entries,
-    tree_positions,
-    signal_entries,
-    signal_pos,
-  }
-}
-
-///|
-priv enum OuterScopeOp {
-  Unary(String, String)
-  Binary(String, @identity.ContentSeed, String)
-}
-
-///|
-fn apply_outer_ops(
-  base : @identity.ContentSeed,
-  ops : Array[OuterScopeOp],
-) -> @identity.ContentSeed {
-  let mut acc = base
-  for i = ops.length() - 1; i >= 0; i = i - 1 {
-    acc = match ops[i] {
-      Unary(kind, params) =>
-        @identity.ContentSeed::compose(kind, [acc], x => x, params~)
-      Binary(kind, side, params) =>
-        @identity.ContentSeed::compose(kind, [acc, side], x => x, params~)
-    }
-  }
-  acc
-}
-
-///|
-/// Derive per-member scope hashes directly from the normalized `PatternExpr`
-/// DAG. Transparent wrappers (`Fast`/`Slow`/`Reverse`/`Iter`/`Ply`/`Degrade`/
-/// `SetControl`/`ModulateControl`/`Instruments`) distribute across `Stack`
-/// boundaries (both explicit `stack(...)` and comma-separated overlays), while
-/// `Reference` boundaries keep each `let` definition's body independent.
-fn compute_expr_scopes(
-  expressions : Array[ResolvedMiniExpr],
-  live : FixedArray[Bool],
-  graph : LoweredGraph,
-) -> Map[Int32, String] {
-  let seed_memo : Map[@score.PatternExpr, @identity.ContentSeed] = Map([])
-  fn expr_seed(expr : @score.PatternExpr) -> @identity.ContentSeed {
-    if seed_memo.get(expr) is Some(cached) {
-      return cached
-    }
-    let seed = match expr.kind {
-      Combine(structure) => structure_seed(structure.map(expr_seed))
-      Hit(drum) =>
-        @identity.ContentSeed::from_text(@sound.Sound::Hit(drum).content())
-      Sample(sample) =>
-        @identity.ContentSeed::from_text(
-          @sound.Sound::Play(sample, pitch=sample.root_pitch().midi()).content(),
-        )
-      Note(midi) =>
-        @identity.ContentSeed::from_text(
-          @sound.Sound::Note(@sound.Instrument::default(), pitch=midi).content(),
-        )
-      Chord(notes) =>
-        @identity.ContentSeed::from_text(
-          "chord:\{notes.iter().map(n => n.to_string()).collect().join(":")}",
-        )
-      Reference(_, _, label~) =>
-        @identity.ContentSeed::from_text("ref:\{label.unwrap_or("")}")
-      Jux(base, changed) =>
-        @identity.ContentSeed::compose("jux", [base, changed], expr_seed)
-      Instruments(base, voices) => {
-        let side = pattern_tree_seed(voices, v => {
-          match v {
-            Instrument(inst) => "instrument:\{inst.name()}"
-            Sample(sample) => "instrument:\{sample.name()}"
-          }
-        })
-        @identity.ContentSeed::compose("instruments", [expr_seed(base), side], x =>
-          x)
-      }
-      Slice(base, indices, count) => {
-        let side = pattern_tree_seed(indices, idx => "slice:\{count}:\{idx}")
-        @identity.ContentSeed::compose(
-          "slice",
-          [expr_seed(base), side],
-          x => x,
-          params="\{count}",
-        )
-      }
-      SetControl(base, setting) =>
-        @identity.ContentSeed::compose(
-          "set_control",
-          [expr_seed(base)],
-          x => x,
-          params="\{setting.key()}:\{setting.value()}",
-        )
-      ModulateControl(base, values, key) => {
-        let side = pattern_tree_seed(values, input => {
-          match input {
-            Value(v) => "control:\{key}:\{v}"
-            Signal(shape, low~, high~, rate~) => {
-              let f = rate.factor()
-              "signal:\{key}:\{signal_shape_tag(shape)}:\{low}:\{high}:\{f.num}:\{f.den}"
-            }
-          }
-        })
-        @identity.ContentSeed::compose(
-          "modulate_control",
-          [expr_seed(base), side],
-          x => x,
-          params="\{key}",
-        )
-      }
-    }
-    seed_memo[expr] = seed
-    seed
-  }
-
-  let scopes : Map[Int32, String] = Map([])
-  let visited_defs : Map[@score.PatternExpr, Unit] = Map([])
-  let pending_defs : Array[@score.PatternExpr] = []
-  fn enqueue_def(target : @score.PatternExpr) -> Unit {
-    if !visited_defs.contains(target) {
-      visited_defs[target] = ()
-      pending_defs.push(target)
-    }
-  }
-
-  fn assign_subtree(
-    expr : @score.PatternExpr,
-    scope : String,
-    seen : Map[@score.PatternExpr, Unit],
-  ) -> Unit {
-    if seen.contains(expr) {
-      return
-    }
-    seen[expr] = ()
-    if graph.leaf_pos.get(expr) is Some(pos) && !scopes.contains(pos) {
-      scopes[pos] = scope
-    }
-    if graph.tree_positions.get(expr) is Some(positions) {
-      for pos in positions {
-        if !scopes.contains(pos) {
-          scopes[pos] = scope
-        }
-      }
-    }
-    if graph.signal_pos.get(expr) is Some(pos) && !scopes.contains(pos) {
-      scopes[pos] = scope
-    }
-    match expr.kind {
-      Combine(structure) =>
-        structure.each_child(child => assign_subtree(child, scope, seen))
-      Reference(_, target, ..) => enqueue_def(target)
-      Jux(base, changed) => {
-        assign_subtree(base, scope, seen)
-        assign_subtree(changed, scope, seen)
-      }
-      Instruments(base, _)
-      | Slice(base, _, _)
-      | SetControl(base, _)
-      | ModulateControl(base, _, _) => assign_subtree(base, scope, seen)
-      Hit(_) | Sample(_) | Note(_) | Chord(_) => ()
-    }
-  }
-
-  fn walk(expr : @score.PatternExpr, outer : Array[OuterScopeOp]) -> Unit {
-    match expr.kind {
-      Combine(Silence) => ()
-      Combine(Stack(children)) =>
-        for child in children {
-          walk(child, outer)
-        }
-      Combine(Fast(child, scale)) => {
-        let f = scale.factor()
-        outer.push(Unary("fast", "\{f.num}:\{f.den}"))
-        walk(child, outer)
-        ignore(outer.pop())
-      }
-      Combine(Slow(child, scale)) => {
-        let f = scale.factor()
-        outer.push(Unary("slow", "\{f.num}:\{f.den}"))
-        walk(child, outer)
-        ignore(outer.pop())
-      }
-      Combine(Reverse(child)) => {
-        outer.push(Unary("rev", ""))
-        walk(child, outer)
-        ignore(outer.pop())
-      }
-      Combine(Iter(child, cycles)) =>
-        if cycles.count() == 1 {
-          walk(child, outer)
-        } else {
-          outer.push(Unary("iter", "\{cycles.count()}"))
-          walk(child, outer)
-          ignore(outer.pop())
-        }
-      Combine(Ply(child, count)) =>
-        if count.value() == 1 {
-          walk(child, outer)
-        } else {
-          outer.push(Unary("ply", "\{count.value()}"))
-          walk(child, outer)
-          ignore(outer.pop())
-        }
-      Combine(Degrade(child, probability, step)) => {
-        let salt = match step {
-          Some(draw) => ":step:\{draw}"
-          None => ""
-        }
-        outer.push(Unary("degrade", "\{probability.value()}\{salt}"))
-        walk(child, outer)
-        ignore(outer.pop())
-      }
-      SetControl(child, setting) => {
-        outer.push(Unary("set_control", "\{setting.key()}:\{setting.value()}"))
-        walk(child, outer)
-        ignore(outer.pop())
-      }
-      ModulateControl(child, values, key) => {
-        let wrapper_scope = seed_to_scope(
-          apply_outer_ops(expr_seed(expr), outer),
-        )
-        if graph.tree_positions.get(expr) is Some(positions) {
-          for pos in positions {
-            if !scopes.contains(pos) {
-              scopes[pos] = wrapper_scope
-            }
-          }
-        }
-        if graph.signal_pos.get(expr) is Some(pos) && !scopes.contains(pos) {
-          scopes[pos] = wrapper_scope
-        }
-        let side = pattern_tree_seed(values, input => {
-          match input {
-            Value(v) => "control:\{key}:\{v}"
-            Signal(shape, low~, high~, rate~) => {
-              let f = rate.factor()
-              "signal:\{key}:\{signal_shape_tag(shape)}:\{low}:\{high}:\{f.num}:\{f.den}"
-            }
-          }
-        })
-        outer.push(Binary("modulate_control", side, "\{key}"))
-        walk(child, outer)
-        ignore(outer.pop())
-      }
-      Instruments(child, voices) => {
-        let wrapper_scope = seed_to_scope(
-          apply_outer_ops(expr_seed(expr), outer),
-        )
-        if graph.tree_positions.get(expr) is Some(positions) {
-          for pos in positions {
-            if !scopes.contains(pos) {
-              scopes[pos] = wrapper_scope
-            }
-          }
-        }
-        let side = pattern_tree_seed(voices, v => {
-          match v {
-            Instrument(inst) => "instrument:\{inst.name()}"
-            Sample(sample) => "instrument:\{sample.name()}"
-          }
-        })
-        outer.push(Binary("instruments", side, ""))
-        walk(child, outer)
-        ignore(outer.pop())
-      }
-      Reference(_, target, ..) => enqueue_def(target)
-      Hit(_)
-      | Sample(_)
-      | Note(_)
-      | Chord(_)
-      | Combine(Sequence(_))
-      | Combine(Weighted(_))
-      | Combine(Euclid(_, _))
-      | Combine(Every(_, _, _))
-      | Jux(_, _)
-      | Slice(_, _, _) => {
-        let member_scope = seed_to_scope(
-          apply_outer_ops(expr_seed(expr), outer),
-        )
-        assign_subtree(expr, member_scope, Map([]))
-      }
-    }
-  }
-
-  let has_parent : FixedArray[Bool] = FixedArray::make(
-    expressions.length(),
-    false,
-  )
-  for i, expr in expressions {
-    if !live[i] {
-      continue
-    }
-    match expr.node {
-      Stack(children) =>
-        for child in children {
-          has_parent[child.0] = true
-        }
-      Reference(_, def) => has_parent[def.body.0] = true
-      Instruments(NoteExpr(base), _) => has_parent[base.0] = true
-      Apply(base, transform) => {
-        has_parent[base.0] = true
-        match transform {
-          Every(_, changed) | Jux(changed) => has_parent[changed.0] = true
-          _ => ()
-        }
-      }
-      _ => ()
-    }
-  }
-  for i = expressions.length() - 1; i >= 0; i = i - 1 {
-    if !live[i] || has_parent[i] {
-      continue
-    }
-    if graph.nodes.get(i) is Some(root) {
-      walk(root, [])
-    }
-  }
-  while pending_defs.pop() is Some(target) {
-    walk(target, [])
-  }
-  scopes
-}
-
-///|
-fn compute_score_scopes(
-  expressions : Array[ResolvedMiniExpr],
-  live : FixedArray[Bool],
-) -> Map[Int32, String] raise SourceProblem {
-  let graph = build_pattern_expr_graph(expressions, live)
-  compute_expr_scopes(expressions, live, graph)
+  { nodes, expr_pos, leaf_spans, frame_spans, ref_spans, signal_spans, }
 }
 
 ///|
 /// Lower resolved Mini expressions directly into the unified `@score.PatternExpr`
 /// DAG, optionally populating `@score.SourceAnchors` with exact source atoms,
-/// literal frames, signal origins, authored node IDs, and reference bindings.
+/// literal frames, signal origins, and reference bindings.
 fn lower_to_pattern_expr(
   expressions : Array[ResolvedMiniExpr],
   live : FixedArray[Bool],
@@ -763,30 +313,20 @@ fn lower_to_pattern_expr(
   let anchors : @score.SourceAnchors? = match origins {
     None => None
     Some(o) => {
-      let scopes = compute_expr_scopes(expressions, live, graph)
-      let counters : Map[String, Int32] = Map([])
       let anchors = @score.SourceAnchors()
-      for entry in graph.leaf_entries {
-        let (expr, kind, value, span) = entry
-        let scope = scopes.get(span.start).unwrap_or("")
-        anchors.attach_node_id(
-          expr,
-          authored_node_id(counters, kind, value, scope~),
-        )
+      for expr, span in graph.leaf_spans {
         guard o.atoms.get(span.start) is Some(atom) else {
           raise Internal("missing source atom at \{span.start}")
         }
         anchors.attach_atom(expr, atom)
       }
-      for entry in graph.frame_entries {
-        let (expr, span) = entry
+      for expr, span in graph.frame_spans {
         guard o.frames.get(span.start) is Some(frame) else {
           raise Internal("missing source frame at \{span.start}")
         }
         anchors.attach_frame(expr, frame)
       }
-      for entry in graph.ref_entries {
-        let (expr, span) = entry
+      for expr, span in graph.ref_spans {
         guard o.references.get(span.start) is Some(edge) else {
           raise Internal("missing reference origin at \{span.start}")
         }
@@ -799,21 +339,8 @@ fn lower_to_pattern_expr(
         }
         anchors.attach_binding(expr, binding)
       }
-      for entry in graph.tree_entries {
-        let (expr, items) = entry
-        let ids : Array[@identity.PatternNodeId] = []
-        for item in items {
-          let (kind, value, pos) = item
-          let scope = scopes.get(pos).unwrap_or("")
-          ids.push(authored_node_id(counters, kind, value, scope~))
-        }
-        anchors.attach_tree_ids(expr, ReadOnlyArray::from_array(ids))
-      }
-      for entry in graph.signal_entries {
-        let (expr, kind, value, span, sig_pos) = entry
-        let scope = scopes.get(sig_pos).unwrap_or("")
-        let sig_id = authored_node_id(counters, kind, value, scope~)
-        anchors.attach_tree_ids(expr, ReadOnlyArray::from_array([sig_id]))
+      for expr, entry in graph.signal_spans {
+        let (span, _) = entry
         if span is Some(span) {
           guard o.atoms.get(span.start) is Some(atom) else {
             raise Internal("missing signal source atom at \{span.start}")
@@ -1035,32 +562,54 @@ fn prepare_song(
 }
 
 ///|
-/// Shared memoization key for all `Silence` leaves in a composed score so
-/// freshly allocated `@score.rest()` nodes reuse a single emitted silence node
-/// without changing `PatternExpr`'s reference-identity semantics.
+/// Shared memoization key for all `Silence` leaves so freshly allocated
+/// `Combine(Silence)` nodes reuse a single emitted silence instruction.
 let composed_silence_key : @score.PatternExpr = @score.PatternExpr(
   Combine(Silence),
 )
 
 ///|
+priv struct TextWriteContext {
+  origins : ScoreOrigins
+  graph : LoweredGraph
+}
+
+///|
+fn ScoreWriter::write_shared_silence(
+  self : ScoreWriter,
+  memo : Map[@score.PatternExpr, WrittenNode],
+  at : Int32,
+) -> WrittenNode raise SourceProblem {
+  match memo.get(composed_silence_key) {
+    Some(node) => node
+    None => {
+      let node = self.emit(Silence("s:silence"), at)
+      memo.set(composed_silence_key, node)
+      node
+    }
+  }
+}
+
+///|
 fn ScoreWriter::write_pattern_structure(
   self : ScoreWriter,
   structure : @score.PatternStructure[WrittenNode],
-  counters : Map[String, Int32],
+  memo : Map[@score.PatternExpr, WrittenNode],
+  at : Int32,
 ) -> WrittenNode raise SourceProblem {
   match structure {
-    Silence => self.emit(Silence(atom_name(counters, "silence", "~")), 0)
-    Sequence(children) => self.emit(Sequence(children.iter().collect()), 0)
-    Stack(children) => self.emit(Stack(children.iter().collect()), 0)
-    Weighted(slots) => self.emit(Weighted(slots), 0)
-    Reverse(child) => self.emit(Rev(child), 0)
-    Fast(child, scale) => self.emit(Fast(child, scale), 0)
-    Slow(child, scale) => self.emit(Slow(child, scale), 0)
-    Iter(child, cycles) => self.emit(Iter(child, cycles), 0)
-    Ply(child, count) => self.emit(Ply(child, count), 0)
-    Euclid(child, rhythm) => self.emit(Euclid(child, rhythm), 0)
-    Degrade(child, p, draw) => self.emit(Degrade(child, p, draw), 0)
-    Every(base, changed, cycles) => self.emit(Every(base, changed, cycles), 0)
+    Silence => self.write_shared_silence(memo, at)
+    Sequence(children) => self.emit(Sequence(children.iter().collect()), at)
+    Stack(children) => self.emit(Stack(children.iter().collect()), at)
+    Weighted(slots) => self.emit(Weighted(slots), at)
+    Reverse(child) => self.emit(Rev(child), at)
+    Fast(child, scale) => self.emit(Fast(child, scale), at)
+    Slow(child, scale) => self.emit(Slow(child, scale), at)
+    Iter(child, cycles) => self.emit(Iter(child, cycles), at)
+    Ply(child, count) => self.emit(Ply(child, count), at)
+    Euclid(child, rhythm) => self.emit(Euclid(child, rhythm), at)
+    Degrade(child, p, draw) => self.emit(Degrade(child, p, draw), at)
+    Every(base, changed, cycles) => self.emit(Every(base, changed, cycles), at)
   }
 }
 
@@ -1068,20 +617,20 @@ fn ScoreWriter::write_pattern_structure(
 fn[L] ScoreWriter::write_pattern_tree(
   self : ScoreWriter,
   tree : @score.PatternTree[L],
-  counters : Map[String, Int32],
   memo : Map[@score.PatternExpr, WrittenNode],
+  at : Int32,
   write_leaf : (L) -> WrittenNode raise SourceProblem,
 ) -> WrittenNode raise SourceProblem {
   match tree {
     Leaf(leaf) => write_leaf(leaf)
-    Combine(Silence) =>
-      self.write_pattern_expr(composed_silence_key, counters, memo)
+    Combine(Silence) => self.write_shared_silence(memo, at)
     Combine(structure) =>
       self.write_pattern_structure(
         structure.map(child => {
-          self.write_pattern_tree(child, counters, memo, write_leaf)
+          self.write_pattern_tree(child, memo, at, write_leaf)
         }),
-        counters,
+        memo,
+        at,
       )
   }
 }
@@ -1090,100 +639,181 @@ fn[L] ScoreWriter::write_pattern_tree(
 fn ScoreWriter::write_pattern_expr(
   self : ScoreWriter,
   expr : @score.PatternExpr,
-  counters : Map[String, Int32],
   memo : Map[@score.PatternExpr, WrittenNode],
+  text? : TextWriteContext,
 ) -> WrittenNode raise SourceProblem {
-  let key = if expr.kind is Combine(Silence) {
-    composed_silence_key
-  } else {
-    expr
-  }
-  if memo.get(key) is Some(written) {
+  if memo.get(expr) is Some(written) {
     return written
   }
-  fn name(kind : String, value : String) -> String {
-    atom_name(counters, kind, value)
+  let at = match text {
+    Some(ctx) => ctx.graph.expr_pos.get(expr).unwrap_or(0)
+    None => 0
+  }
+  let atom : @identity.SourceAtomId? = match text {
+    Some(ctx) =>
+      ctx.graph.leaf_spans.get(expr).map(span => ctx.origins.atoms[span.start])
+    None => None
   }
   fn write_child(
     child : @score.PatternExpr,
   ) -> WrittenNode raise SourceProblem {
-    self.write_pattern_expr(child, counters, memo)
+    self.write_pattern_expr(child, memo, text?)
   }
-  let written = match expr.kind {
+  let raw = match expr.kind {
+    Combine(Silence) => self.write_shared_silence(memo, at)
     Combine(structure) =>
-      self.write_pattern_structure(structure.map(write_child), counters)
-    Reference(_, target, ..) => write_child(target)
-    Hit(drum) => self.emit(Hit(drum, None, name("sound", drum.name())), 0)
+      self.write_pattern_structure(structure.map(write_child), memo, at)
+    Reference(id, target, ..) =>
+      match text {
+        Some(ctx) => {
+          let edge = match ctx.graph.ref_spans.get(expr) {
+            Some(span) => ctx.origins.references[span.start]
+            None => raise Internal("missing reference origin")
+          }
+          self.emit(Reference(write_child(target), edge, id.value()), at)
+        }
+        None => write_child(target)
+      }
+    Hit(drum) =>
+      self.emit(Hit(drum, atom, semantic_atom_name("sound", drum.name())), at)
     Sample(sample) =>
-      self.emit(Sample(sample, None, name("sound", sample.name())), 0)
-    Note(pitch) => self.emit(Note(pitch, None, name("note", "\{pitch}")), 0)
+      self.emit(
+        Sample(sample, atom, semantic_atom_name("sound", sample.name())),
+        at,
+      )
+    Note(pitch) =>
+      self.emit(
+        Note(pitch, atom, semantic_atom_name("note", pitch.to_string())),
+        at,
+      )
     Chord(notes) => {
       let arr = notes.iter().collect()
       self.emit(
-        Chord(arr, None, name("chord", arr.map(n => n.to_string()).join(":"))),
-        0,
+        Chord(
+          arr,
+          atom,
+          semantic_atom_name("chord", arr.map(n => n.to_string()).join(":")),
+        ),
+        at,
       )
     }
     Jux(base, changed) =>
-      self.emit(Jux(write_child(base), write_child(changed)), 0)
+      self.emit(Jux(write_child(base), write_child(changed)), at)
     Instruments(base, voices) => {
       let base_node = write_child(base)
-      let voices_node = self.write_pattern_tree(voices, counters, memo, leaf => {
+      let voices_node = self.write_pattern_tree(voices, memo, at, leaf => {
         match leaf {
           Instrument(instrument) =>
             self.emit(
               Voice(
                 Instrument(instrument),
-                name("instrument", instrument.name()),
+                semantic_atom_name("instrument", instrument.name()),
               ),
-              0,
+              at,
             )
           Sample(sample) =>
             self.emit(
-              Voice(Sample(sample), name("instrument", sample.name())),
-              0,
+              Voice(
+                Sample(sample),
+                semantic_atom_name("instrument", sample.name()),
+              ),
+              at,
             )
         }
       })
-      self.emit(Instruments(base_node, voices_node), 0)
+      self.emit(Instruments(base_node, voices_node), at)
     }
     Slice(base, indices, count) => {
       let base_node = write_child(base)
-      let indices_node = self.write_pattern_tree(indices, counters, memo, index => {
+      let indices_node = self.write_pattern_tree(indices, memo, at, index => {
         self.emit(
-          SliceIndex(count, index, name("slice", "\{count}:\{index}")),
-          0,
+          SliceIndex(
+            count,
+            index,
+            semantic_atom_name("slice", "\{count}:\{index}"),
+          ),
+          at,
         )
       })
-      self.emit(Slice(base_node, indices_node, count), 0)
+      self.emit(Slice(base_node, indices_node, count), at)
     }
     SetControl(child, setting) =>
-      self.emit(Scalar(write_child(child), setting.key(), setting.value()), 0)
+      self.emit(Scalar(write_child(child), setting.key(), setting.value()), at)
     ModulateControl(base, values, key) => {
       let base_node = write_child(base)
-      let values_node = self.write_pattern_tree(values, counters, memo, leaf => {
+      let (sig_span, sig_at) = match text {
+        Some(ctx) => ctx.graph.signal_spans.get(expr).unwrap_or((None, at))
+        None => (None, at)
+      }
+      let sig_atom = match text {
+        Some(ctx) => sig_span.map(span => ctx.origins.atoms[span.start])
+        None => None
+      }
+      let values_node = self.write_pattern_tree(values, memo, at, leaf => {
         match leaf {
           Value(value) =>
-            self.emit(Number(key, value, name("control", "\{key}:\{value}")), 0)
+            self.emit(
+              Number(
+                key,
+                value,
+                semantic_atom_name("control", "\{key}:\{value}"),
+              ),
+              at,
+            )
           Signal(shape, low~, high~, rate~) => {
-            let signal : MiniSignal = { shape, low, high, rate, span: None, }
+            let signal : MiniSignal = {
+              shape,
+              low,
+              high,
+              rate,
+              span: sig_span,
+            }
             self.emit(
               Signal(
                 key,
                 signal,
-                None,
-                name("signal", "\{key}:\{signal.signature()}"),
+                sig_atom,
+                semantic_atom_name("signal", "\{key}:\{signal.signature()}"),
               ),
-              0,
+              sig_at,
             )
           }
         }
       })
-      self.emit(Control(base_node, values_node, key), 0)
+      self.emit(Control(base_node, values_node, key), at)
     }
   }
-  memo.set(key, written)
+  let written = match text {
+    Some(ctx) =>
+      match ctx.graph.frame_spans.get(expr) {
+        Some(frame_span) =>
+          self.emit(Frame(raw, ctx.origins.frames[frame_span.start]), at)
+        None => raw
+      }
+    None => raw
+  }
+  memo.set(expr, written)
   written
+}
+
+///|
+fn ScoreWriter::write_expressions(
+  self : ScoreWriter,
+  tracked : TrackedScore,
+) -> Map[Int32, WrittenNode] raise SourceProblem {
+  let { score, origins, } = tracked
+  self.pair(origins.epoch.serial(), 0)
+  let graph = build_pattern_expr_graph(score.expressions, score.live)
+  let ctx : TextWriteContext = { origins, graph, }
+  let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
+  let nodes : Map[Int32, WrittenNode] = Map([])
+  for i, _ in score.expressions {
+    if !score.live[i] {
+      continue
+    }
+    nodes[i] = self.write_pattern_expr(graph.nodes[i], memo, text=ctx)
+  }
+  nodes
 }
 
 ///|
@@ -1195,21 +825,20 @@ fn ScoreWriter::write_composed(
   self.write_header(composed.info, 0, live~)
   // No text source epoch for programmatic scores.
   self.pair(0L, 0)
-  let counters : Map[String, Int32] = Map([])
   let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
   let body : WrittenBody = match composed.body {
-    Pattern(expr) => Loop(self.write_pattern_expr(expr, counters, memo), 0)
+    Pattern(expr) => Loop(self.write_pattern_expr(expr, memo), 0)
     Arrangement(song, repeat) =>
       Arrangement(
         collect_written_arrangement(song, repeat, section => {
           let layers = section.layers()
           let root = if layers.length() == 1 {
-            self.write_pattern_expr(layers[0].content(), counters, memo)
+            self.write_pattern_expr(layers[0].content(), memo)
           } else {
             self.emit(
               Stack(
                 layers.map(layer => {
-                  self.write_pattern_expr(layer.content(), counters, memo)
+                  self.write_pattern_expr(layer.content(), memo)
                 }),
               ),
               0,

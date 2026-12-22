@@ -68,10 +68,6 @@ test "SourceAnchors propagates atom, frame, signal, and binding without altering
   let anchors = SourceAnchors()
   anchors.attach_atom(chord, atom)
   anchors.attach_frame(chord, frame)
-  anchors.attach_node_id(
-    chord,
-    @identity.PatternNodeId::from_string("chord:C:0"),
-  )
   anchors.attach_binding(
     ref_expr,
     ReferenceBinding(definition_id=def_id, reference=ref_id, binding=bind_id),
@@ -132,7 +128,7 @@ test "ScoreDocCompiler shares DAG evaluation and disambiguates duplicate SetCont
 }
 
 ///|
-test "SourceAnchors applies deterministic structural IDs, control step IDs, and Degrade p>=1 frames" {
+test "SourceAnchors preserves Degrade p>=1 frames and semantic entry keys" {
   let epoch = @identity.SourceEpoch::SourceEpoch(3L)
   let frame = @identity.SourceFrameId::SourceFrameId(epoch, 100L)
   let hit = PatternExpr(Hit(Kick))
@@ -146,12 +142,6 @@ test "SourceAnchors applies deterministic structural IDs, control step IDs, and 
 
   let anchors = SourceAnchors()
   anchors.attach_frame(degraded, frame)
-  let step_a = @identity.PatternNodeId::from_string("s:control:gain.3a.0.5:0")
-  let step_b = @identity.PatternNodeId::from_string("s:control:gain.3a.0.50:0")
-  anchors.attach_tree_ids(
-    modulated,
-    ReadOnlyArray::from_array([step_a, step_b]),
-  )
 
   let compiler = ScoreDocCompiler(anchors~)
   let deg_doc = compiler.compile(degraded)
@@ -160,7 +150,8 @@ test "SourceAnchors applies deterministic structural IDs, control step IDs, and 
   let (plain_doc, plain_seed) = modulated.to_doc_with_seed()
   let (anchored_doc, anchored_seed) = compiler.compile_with_seed(modulated)
   assert_eq(plain_seed, anchored_seed)
-  ignore(plain_doc.lower())
-  assert_true(anchored_doc.root().value().contains(step_a.value()))
-  assert_true(anchored_doc.root().value().contains(step_b.value()))
+  assert_eq(
+    plain_doc.lower().pat().entries().map(e => e.entry_key()),
+    anchored_doc.lower().pat().entries().map(e => e.entry_key()),
+  )
 }

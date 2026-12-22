@@ -123,7 +123,7 @@ test "nested branch IDs contain the binding name just once" {
           }
         }
       ].join("")
-      let id = parse_test_doc(defs + name + chain).root().value()
+      let id = parse_test_doc(defs + name + chain).lower().pat().entries()[0].entry_key()
       guard id.split(name).count() == 2 else { return false }
       let unused = defs + "let x=\{name}\{chain};silence()"
       ignore(parse(unused))
@@ -136,11 +136,17 @@ test "nested branch IDs contain the binding name just once" {
 ///|
 test "branch identity distinguishes where the callback begins" {
   let a = parse_test_doc("note(\"60\").rev().jux(rev())")
+  .lower()
+  .pat()
+  .entries()[0].entry_key()
   let b = parse_test_doc("note(\"60\").jux(rev().rev())")
-  assert_true(a.root() != b.root())
+  .lower()
+  .pat()
+  .entries()[0].entry_key()
+  assert_true(a != b)
   assert_eq(
-    a.root().value(),
-    parse_test_doc("  note(\"60\").rev().jux(rev())  ").root().value(),
+    a,
+    parse_test_doc("  note(\"60\").rev().jux(rev())  ").lower().pat().entries()[0].entry_key(),
   )
 }
 

@@ -341,3 +341,55 @@ test "728 recheck P2 identity iter(1) and ply(1) preserve fadeIn" {
     check_match(before, after, true)
   }
 }
+
+///|
+test "730 review P2: MergeValues preserves duplicate layer occurrence keys" {
+  for
+    code in [
+      "note(\"60,60\").s(\"pad\")", "note(\"60,60\").s(\"pad bass\")", "note(\"60,60,60\").s(\"pad\")",
+      "chord(\"C,C\").s(\"pad\")", "note(\"60,60\").s(\"pad\").s(\"bass\")",
+    ] {
+    guard PlaybackInput::text(code).lower() is Pattern(snapshot) else {
+      fail("expected pattern for \{code}")
+    }
+    let keys = snapshot.pat().entries().map(e => e.entry_key())
+    for i in 0..<keys.length() {
+      review728_ticks_from(code, code, i, i)
+    }
+    let unique : Map[String, Unit] = Map([])
+    for k in keys {
+      unique[k] = ()
+    }
+    let joined = keys.join(", ")
+    assert_eq(
+      unique.length(),
+      keys.length(),
+      msg="duplicate keys in \{code}: \{joined}",
+    )
+  }
+}
+
+///|
+test "730 review P2: structural_key distinguishes nested boundaries" {
+  for
+    (a, b) in [
+      ("s(\"[bd sd] hh cp\")", "s(\"[bd sd hh] cp\")"),
+      ("s(\"[~ ~] ~ ~\")", "s(\"[~ ~ ~] ~\")"),
+      ("s(\"[bd sd] hh cp\").jux(rev())", "s(\"[bd sd hh] cp\").jux(rev())"),
+      (
+        "s(\"[bd sd] hh cp\").every(2, rev())", "s(\"[bd sd hh] cp\").every(2, rev())",
+      ),
+    ] {
+    check_key_edit(a, b)
+    guard PlaybackInput::text(a).lower() is Pattern(sa) else {
+      fail("expected pattern")
+    }
+    guard PlaybackInput::text(b).lower() is Pattern(sb) else {
+      fail("expected pattern")
+    }
+    assert_true(
+      sa.pat().entries()[0].entry_key() != sb.pat().entries()[0].entry_key(),
+      msg="keys collided for \{a} vs \{b}",
+    )
+  }
+}

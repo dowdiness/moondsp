@@ -63,14 +63,6 @@ priv enum SoundName {
 }
 
 ///|
-fn SoundName::name(self : SoundName) -> String {
-  match self {
-    Drum(drum) => drum.name()
-    Sample(sample) => sample.name()
-  }
-}
-
-///|
 fn SoundName::parse(name : String, catalog : @sound.Catalog) -> SoundName? {
   match @sound.Drum::parse(name) {
     Some(drum) => Some(Drum(drum))
