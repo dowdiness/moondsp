@@ -21,10 +21,13 @@ const reader = new WebAssembly.Module(execFileSync('moon-wasm-opt', ['--all-feat
 const pattern = 'note("C4 E4 A4 F4").fast(2)';
 const orbit = 'bpm(120);\n' + readFileSync('examples/light-orbit.mini', 'utf8');
 const fan = n => `bpm(1000);let a=note("60").pan(tri).release(2);stack(${Array(n).fill('a').join(',')})`;
+// Static pan has 0 follower reads, so staticFan(74) compiles alone (8140 <= 8192)
+// but exceeds READ_LIMIT on LiveReplace while fan(73) voices still hold 72 follower reads.
+const staticFan = n => `bpm(1000);let a=note("60").pan(0.25).release(2);stack(${Array(n).fill('a').join(',')})`;
 const schedule = new Map([
   [1, [pattern, true]], [95, [pattern.replace('E4', 'G4'), false]],
   [207, [orbit, false, 'restart-required']], [220, [orbit, true]], [319, [orbit.replace('E4', 'F4'), false]], [501, [pattern, true]],
-  [512, [fan(73), true]], [544, [fan(74), false, 'evaluation-limit']],
+  [512, [fan(73), true]], [544, [staticFan(74), false, 'evaluation-limit']],
   [576, [orbit, true, 'expired']], [608, [fan(72), false]],
   [624, ['note("63").room(0.7).delay(0.4).release(1)', true]],
   [704, ['note("64 ~ 64 ~").attack(0.001).hold(0.005).release(0.002).pan(0.25)', true]],

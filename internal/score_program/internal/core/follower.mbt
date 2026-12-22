@@ -130,11 +130,21 @@ fn plan_follows(
 pub fn route_work(
   w : FixedArray[Int32],
   route : Int32,
-  keys : FixedArray[@control.Control],
+  keys : ReadOnlyArray[@control.Control],
 ) -> Int32 {
-  let scratch = follower()
-  plan_follows(scratch, Local(w), route, keys)
-  scratch.work
+  let mut mask = 0UL
+  let mut work = 0
+  for key in keys {
+    if !key.follows() || (mask & key_bit(key)) != 0UL {
+      continue
+    }
+    let cost = key_work(Local(w), route, key)
+    if cost > 0 {
+      mask = mask | key_bit(key)
+      work += cost
+    }
+  }
+  work
 }
 
 ///|

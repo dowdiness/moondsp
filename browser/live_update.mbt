@@ -174,6 +174,12 @@ pub fn player_key_mask(i : Int32) -> UInt32 {
 }
 
 ///|
+#export_name("player_pool_voices")
+pub fn player_pool_voices(i : Int32) -> Int32 {
+  scores().pool_voices(i)
+}
+
+///|
 #export_name("player_decide")
 pub fn player_decide(
   slot : Int32,

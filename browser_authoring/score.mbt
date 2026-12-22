@@ -25,20 +25,30 @@ extern "js" fn publish(a : @build.ArenaWords, slot : Int32) -> Unit =
 fn profile(a : FixedArray[Int32]) -> @compiled.Request {
   let hz = a[@build.RATE]
   let frames = a[@build.FRAMES]
-  let pools = a[@build.POOLS]
+  let count = a[@build.POOLS]
+  guard @build.header_fits_pools(count) else { abort("invalid voice layout") }
   let window = try! @scheduler.max_query_window_for(
     sample_rate=@transport.SampleRate(hz.to_double()),
     frames=@transport.BlockFrames(frames),
   )
   let controls = @control.Control::all()
-  let keys = FixedArray::makei(pools, i => {
-    let bits = a[@build.MASKS + i].reinterpret_as_uint()
-    let keys = [
-      for index, key in controls if (bits & (1U << index)) != 0U => key
-    ]
-    FixedArray::from_array(keys[:])
-  })
-  { hz, window, keys, pool_voices: None, }
+  let pools = ReadOnlyArray::from_array(
+    [
+      for i in 0..<count => {
+        let bits = a[@build.MASKS + i].reinterpret_as_uint()
+        let keys = ReadOnlyArray::from_array(
+          [
+            for index, key in controls if (bits & (1U << index)) != 0U => key
+          ],
+        )
+        @compiled.PoolProfile(
+          keys~,
+          max_voices=a[@build.pool_voices_slot(count, i)],
+        )
+      }
+    ],
+  )
+  @compiled.Request(hz~, window~, pools~)
 }
 
 ///|
@@ -111,19 +121,37 @@ pub fn connect_publisher(
 }
 
 ///|
+pub struct WarmupPool {
+  mask : UInt32
+  max_voices : Int32
+}
+
+///|
+pub fn WarmupPool::WarmupPool(
+  mask~ : UInt32,
+  max_voices~ : Int32,
+) -> WarmupPool {
+  guard max_voices >= 1 else { abort("pool max_voices must be positive") }
+  { mask, max_voices, }
+}
+
+///|
 pub fn warmup_note(
   hz : Int32,
   frames : Int32,
-  masks : FixedArray[UInt32],
+  pools : ReadOnlyArray[WarmupPool],
 ) -> (Array[Int32], Int32) {
+  let count = pools.length()
+  guard @build.header_fits_pools(count) else { abort("invalid voice layout") }
   let memory = @build.arena_words(@build.HEADER_WORDS + @build.SLOT_WORDS)
   let a = @build.view_words(memory)
   a[0] = 1
   a[@build.RATE] = hz
   a[@build.FRAMES] = frames
-  a[@build.POOLS] = masks.length()
-  for i, mask in masks {
-    a[@build.MASKS + i] = mask.reinterpret_as_int()
+  a[@build.POOLS] = count
+  for i, entry in pools {
+    a[@build.MASKS + i] = entry.mask.reinterpret_as_int()
+    a[@build.pool_voices_slot(count, i)] = entry.max_voices
   }
   let submit = connect_publisher(memory)
   let wire =

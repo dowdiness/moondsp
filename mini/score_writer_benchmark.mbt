@@ -79,7 +79,16 @@ test "bench/score_writer/joint ranks" (b : @bench.T) {
       PlaybackInput::text(source),
       window,
       48000,
-      FixedArray::make(pool_count, score_controls),
+      ReadOnlyArray::from_array(
+        [
+          for _ in 0..<pool_count => {
+            @compiled.PoolProfile(
+              keys=ReadOnlyArray::from_array(score_controls[:]),
+              max_voices=1,
+            )
+          }
+        ],
+      ),
     )
     for step = job.advance() {
       if step is Some(score) {
@@ -106,7 +115,16 @@ test "bench/score_writer/compiled query" (b : @bench.T) {
       input,
       window,
       48000,
-      FixedArray::make(pool_count, score_controls),
+      ReadOnlyArray::from_array(
+        [
+          for _ in 0..<pool_count => {
+            @compiled.PoolProfile(
+              keys=ReadOnlyArray::from_array(score_controls[:]),
+              max_voices=1,
+            )
+          }
+        ],
+      ),
     )
     for result = (try! job.advance()) {
       if result is Some(score) {

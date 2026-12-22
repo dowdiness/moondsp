@@ -10,10 +10,13 @@ let pool_count : Int32 = instrument_base + @sound.Instrument::all().length()
 /// The remaining bits name the pools of possible overrides (up to 63 pools in UInt64).
 fn Costing::follower_maxima(
   self : Costing,
-  keys : FixedArray[FixedArray[@control.Control]],
+  pools : ReadOnlyArray[@compiled.PoolProfile],
 ) -> FixedArray[Int32] raise SourceProblem {
   let w = self.words
-  let pool_count = keys.length()
+  let pool_count = pools.length()
+  guard pool_count <= 63 else {
+    abort("pool count exceeds UInt64 selector bitmask")
+  }
   let peaks = FixedArray::make(pool_count, 0)
   let selectors : Map[Int32, UInt64] = Map([])
   fn selector(p : Int32) -> UInt64 raise SourceProblem {
@@ -73,7 +76,7 @@ fn Costing::follower_maxima(
         }
         for pool in 0..<pool_count {
           if (mask & (1UL << pool)) != 0UL {
-            let cost = @build.route_work(w, route, keys[pool])
+            let cost = @build.route_work(w, route, pools[pool].keys)
             peaks[pool] = peaks[pool].max(cost)
           }
         }

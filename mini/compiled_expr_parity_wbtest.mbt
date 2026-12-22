@@ -556,9 +556,8 @@ fn compile_prepared_to_score(
 ) -> (CompiledScore, ScoreInfo) raise SourceProblem {
   let window = calibrated_window()
   let hz = 48000
-  let keys = FixedArray::make(pool_count, score_controls)
   let stage = Write(prepared.pending)
-  let job = score_job(stage, window, hz, keys)
+  let job = score_job(stage, window, hz, uniform_pools())
   let compiled = for result = job.advance() {
     if result is Some(s) {
       break s

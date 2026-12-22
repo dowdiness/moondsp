@@ -56,8 +56,17 @@ fn CompiledPlayback::CompiledPlayback(
     FixedArray::from_array(params[:])
   })
   let bus = @read.bus_reader()
-  let pool_voices = FixedArray::makei(pools.length(), i => pools[i].max_voices())
-  let session = @session.create(clock, frames, keys, pool_voices)
+  let pool_profiles = ReadOnlyArray::from_array(
+    [
+      for i, pool in pools => {
+        @session.pool_profile(
+          keys=ReadOnlyArray::from_array(keys[i][:]),
+          max_voices=pool.max_voices(),
+        )
+      }
+    ],
+  )
+  let session = @session.create(clock, frames, pool_profiles)
   {
     keys,
     session,

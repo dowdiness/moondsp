@@ -31,25 +31,33 @@ pub fn rewind(a : Arena, run : @core.Performance) -> Unit {
 }
 
 ///|
+/// Kept separate from `internal/compiled_score.PoolProfile` so the score
+/// compiler package is never linked into the AudioWorklet Wasm binary.
+pub struct PoolProfile {
+  keys : ReadOnlyArray[@control.Control]
+  max_voices : Int32
+}
+
+///|
+pub fn pool_profile(
+  keys~ : ReadOnlyArray[@control.Control],
+  max_voices~ : Int32,
+) -> PoolProfile {
+  guard max_voices >= 1 else { abort("pool max_voices must be positive") }
+  { keys, max_voices, }
+}
+
+///|
 pub fn create(
   clock : @transport.Clock,
   frames : @transport.BlockFrames,
-  keys : FixedArray[FixedArray[@control.Control]],
-  pool_voices : FixedArray[Int32],
+  pools : ReadOnlyArray[PoolProfile],
 ) -> Session {
   let window = @pattern.QueryWindow::from_span(
     clock.block_span(frames, tempo=try! @transport.Tempo(1000.0)),
   ).unwrap()
   let hz = (clock.ticks_per_cycle() / 240000L).to_int()
-  {
-    run: @core.performance(clock, frames),
-    profile: {
-      hz,
-      window,
-      keys: FixedArray::makei(keys.length(), i => keys[i].copy()),
-      pool_voices: pool_voices.copy(),
-    },
-  }
+  { run: @core.performance(clock, frames), profile: { hz, window, pools, }, }
 }
 
 ///|
@@ -83,8 +91,7 @@ struct Destination[T] {
 pub struct Profile {
   hz : Int32
   window : @pattern.QueryWindow
-  keys : FixedArray[FixedArray[@control.Control]]
-  pool_voices : FixedArray[Int32]
+  pools : ReadOnlyArray[PoolProfile]
 }
 
 ///|

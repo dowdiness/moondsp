@@ -47,6 +47,16 @@ pub const ROWS = 16
 pub const MASKS : Int32 = ROWS + MEMBER_LIMIT
 
 ///|
+pub fn header_fits_pools(pools : Int32) -> Bool {
+  pools >= 1 && pools <= (HEADER_WORDS - MASKS) / 2
+}
+
+///|
+pub fn pool_voices_slot(pools : Int32, pool : Int32) -> Int32 {
+  MASKS + pools + pool
+}
+
+///|
 struct Arena {
   slots : FixedArray[Program]
   read : Region

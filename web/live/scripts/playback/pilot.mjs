@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 
 export function trials(engine, pattern, orbit, seed) {
   const fan = n => `bpm(1000);let a=note("60").pan(tri).release(2);stack(${Array(n).fill('a').join(',')})`;
+  // Static pan has 0 follower reads, so staticFan(74) compiles alone (8140 <= 8192)
+  // but exceeds READ_LIMIT on LiveReplace while fan(73) voices still hold 72 follower reads.
+  const staticFan = n => `bpm(1000);let a=note("60").pan(0.25).release(2);stack(${Array(n).fill('a').join(',')})`;
   const cases = [
     { name: 'baseline', text: pattern },
     { name: 'republish', text: pattern, edit: pattern + ' ' },
@@ -10,7 +13,7 @@ export function trials(engine, pattern, orbit, seed) {
     { name: 'drums', text: pattern, edit: `stack(${pattern},s("bd*8"))` },
     { name: 'orbit', text: orbit, edit: orbit.replace('E4', 'F4') },
     { name: 'fan', text: fan(73) },
-    { name: 'refusal', text: fan(73), edit: fan(74), refusal: true },
+    { name: 'refusal', text: fan(73), edit: staticFan(74), refusal: true },
   ];
   const matrix = [];
   for (const recorded of [false, true]) {

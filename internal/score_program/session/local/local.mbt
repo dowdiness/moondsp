@@ -11,12 +11,17 @@ fn bind_compiled(
   let target = @scheduler.destination(@port.key, owner).0
   let p = @model.profile(target)
   let (out, settings) = prepared.compile(
-    {
-      window: window.unwrap_or(p.window),
-      hz: p.hz,
-      keys: p.keys,
-      pool_voices: Some(p.pool_voices),
-    },
+    @compiled.Request(
+      window=window.unwrap_or(p.window),
+      hz=p.hz,
+      pools=ReadOnlyArray::from_array(
+        [
+          for pool in p.pools => {
+            @compiled.PoolProfile(keys=pool.keys, max_voices=pool.max_voices)
+          }
+        ],
+      ),
+    ),
     export_until?,
   )
   let (program, catalog) = @compiled.unpack(out)

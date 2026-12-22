@@ -9,6 +9,8 @@ import {
 }
 
 // Values
+pub const MAX_SAMPLE_RATE : Int32 = 384000
+
 pub fn pack(@core.Program, @sound.Catalog) -> Output
 
 pub fn unpack(Output) -> (@core.Program, @sound.Catalog)
@@ -18,12 +20,18 @@ pub fn unpack(Output) -> (@core.Program, @sound.Catalog)
 // Types and methods
 type Output
 
-pub(all) struct Request {
+pub struct PoolProfile {
+  keys : ReadOnlyArray[@control.Control]
+  max_voices : Int32
+}
+pub fn PoolProfile::PoolProfile(keys~ : ReadOnlyArray[@control.Control], max_voices~ : Int32) -> Self
+
+pub struct Request {
   window : @pattern.QueryWindow
   hz : Int32
-  keys : FixedArray[FixedArray[@control.Control]]
-  pool_voices : FixedArray[Int32]?
+  pools : ReadOnlyArray[PoolProfile]
 }
+pub fn Request::Request(window~ : @pattern.QueryWindow, hz~ : Int32, pools~ : ReadOnlyArray[PoolProfile]) -> Self
 
 // Type aliases
 

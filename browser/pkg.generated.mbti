@@ -77,6 +77,8 @@ pub fn player_pause() -> Bool
 
 pub fn player_play() -> Bool
 
+pub fn player_pool_voices(Int32) -> Int32
+
 pub fn player_pools() -> Int32
 
 pub fn player_process() -> Bool

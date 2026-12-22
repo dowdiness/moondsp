@@ -780,7 +780,7 @@ scheduler pattern/song playback (production `browser/`, moonbit_dsp.wasm):
   sample_layout_stage, sample_layout_commit, sample_reserve, sample_load_begin, sample_load_append, sample_load_commit,
   player_left_sample, player_right_sample, player_sample_position, player_cycle_position,
   sample_clear_name, sample_push_char,
-  player_warm_up, player_connect_scores, player_pools, player_key_mask,
+  player_warm_up, player_connect_scores, player_pools, player_key_mask, player_pool_voices,
   player_decide, player_base, player_grant, player_stop_run,
   player_play, player_pause, player_state, player_mode, player_rejected_count,
   player_error_length, player_error_char,
@@ -899,7 +899,7 @@ actual worklet format and writes one sealed score and its comparison rows into
 A source problem never publishes a slot. No automatic Restart follows refusal.
 
 After graph initialization, `player_connect_scores` binds the shared-memory reader.
-`player_pools` and `player_key_mask` describe the voice layout. At a block boundary
+`player_pools`, `player_key_mask`, and `player_pool_voices` describe the voice layout (control masks at `MASKS + i` and positive per-pool voice counts at `MASKS + pools + i` in the shared arena header). At a block boundary
 the reader acquires the negative slot number, reads the Stop fence, calls `player_decide`
 once, records `player_base` and returns `player_grant` as a positive slot number. Never reset a grant
 on resume. An expired publication cannot change the base. A failed graph and

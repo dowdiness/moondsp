@@ -82,6 +82,8 @@ pub fn player_pause() -> Bool
 
 pub fn player_play() -> Bool
 
+pub fn player_pool_voices(Int32) -> Int32
+
 pub fn player_pools() -> Int32
 
 pub fn player_process() -> Bool
@@ -187,6 +189,7 @@ player_onset_enable
 player_onset_field
 player_pause
 player_play
+player_pool_voices
 player_pools
 player_process
 player_rejected_count

@@ -45,8 +45,15 @@ export class ScoreReader {
     this.a[RATE] = rate;
     this.a[FRAMES] = frames;
     const pools = this.a[POOLS] = engine.player_pools();
-    if (pools < 1 || MASKS + pools > header) throw Error("Invalid voice layout");
-    for (let i = 0; i < pools; i++) this.a[MASKS + i] = engine.player_key_mask(i);
+    if (pools < 1 || MASKS + pools * 2 > header) throw Error("Invalid voice layout");
+    for (let i = 0; i < pools; i++) {
+      this.a[MASKS + i] = engine.player_key_mask(i);
+      const voices = engine.player_pool_voices(i);
+      if (!Number.isInteger(voices) || voices < 1) {
+        throw Error("Invalid pool voice count");
+      }
+      this.a[MASKS + pools + i] = voices;
+    }
     this.grant = 1;
     this.run = Atomics.load(this.a, CURRENT_RUN);
     Atomics.store(this.a, GRANT, this.grant);

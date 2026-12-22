@@ -405,19 +405,27 @@ fn submit_wire_for_test(wire : String, restart~ : Bool) -> Int32 {
     connect_test_memory(words)
   }
   let stream = scores()
-  let keys = FixedArray::makei(stream.pools(), i => {
-    let mask = stream.key_mask(i)
-    let controls = [
-      for j, key in @moondsp.Control::all() if (mask & (1U << j)) != 0U => key
-    ]
-    FixedArray::from_array(controls[:])
-  })
-  let (output, _) = @mini.PreparedScore::from_input(input).compile({
-    window: owner.query_window(),
-    hz: owner.sample_rate().hz().to_int(),
-    keys,
-    pool_voices: None,
-  }) catch {
+  let pools = ReadOnlyArray::from_array(
+    [
+      for i in 0..<stream.pools() => {
+        let mask = stream.key_mask(i)
+        let keys = ReadOnlyArray::from_array(
+          [
+            for j, key in @moondsp.Control::all() if (mask & (1U << j)) != 0U =>
+              key
+          ],
+        )
+        @compiled.PoolProfile(keys~, max_voices=stream.pool_voices(i))
+      }
+    ],
+  )
+  let (output, _) = @mini.PreparedScore::from_input(input).compile(
+    @compiled.Request(
+      window=owner.query_window(),
+      hz=owner.sample_rate().hz().to_int(),
+      pools~,
+    ),
+  ) catch {
     problem => return fail_submission(problem.to_string())
   }
   let (program, _) = @compiled.unpack(output)

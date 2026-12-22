@@ -118,3 +118,15 @@ test "player_reset clears sample name errors and last error" {
   assert_eq(submit_for_test(HELD_NOTE), 0)
   assert_eq(playback_host.last_error, "")
 }
+
+///|
+test "player_pool_voices reports positive voice counts for every pool" {
+  assert_true(player_init_for_test())
+  let memory = @build.arena_words(@build.HEADER_WORDS + @build.SLOT_WORDS)
+  connect_test_memory(@build.view_words(memory))
+  let pools = player_pools()
+  assert_true(pools >= 1)
+  for i in 0..<pools {
+    assert_true(player_pool_voices(i) >= 1)
+  }
+}

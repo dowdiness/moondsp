@@ -465,3 +465,105 @@ test "draft signals distinguish an unrepresentable preview from no curves" {
   assert_true(fields.get("ok") is Some(True))
   assert_true(fields.get("graphs") is Some(Array([])))
 }
+
+///|
+test "browser score ABI forwards per-pool voice counts and rejects BlockReads with PoolFollowers" {
+  let pools = 1 +
+    @sound.Drum::all().length() +
+    @sound.Instrument::all().length()
+  let all_controls_mask = (1U << @control.Control::all().length()) - 1U
+  let memory = @build.arena_words(@build.HEADER_WORDS + @build.SLOT_WORDS)
+  let a = @build.view_words(memory)
+  a[0] = 1
+  a[@build.RATE] = 48000
+  a[@build.FRAMES] = 128
+  a[@build.POOLS] = pools
+  for i in 0..<pools {
+    a[@build.MASKS + i] = all_controls_mask.reinterpret_as_int()
+    a[@build.pool_voices_slot(pools, i)] = 5000
+  }
+  let request = profile(a)
+  assert_eq(request.pools.length(), pools)
+  assert_eq(request.pools[0].max_voices, 5000)
+  assert_eq(request.pools[pools - 1].max_voices, 5000)
+  let source =
+    #|let pad_layer = note("C4 E4 G4").s("pad").lpf(sine.range(400, 2400).slow(4));
+    #|let bass_layer = note("C2 G2").s("bass").gain(sine.range(0.4, 0.9));
+    #|song(
+    #|  section("dense_intro", 16, pad_layer + bass_layer),
+    #|  section("quiet_outro", 16, note("C4")),
+    #|  part("a", "dense_intro", 0),
+    #|  part("b", "quiet_outro", 16)
+    #|)
+  let wire : Json = { "schema": 2, "text": Json(source) }
+  let input = @mini.PlaybackInput::decode_wire(
+    wire.stringify(),
+    catalog=factory_catalog(),
+  ).unwrap()
+  let compiled = Ok(@mini.PreparedScore::from_input(input).compile(request)) catch {
+    problem => Err(problem)
+  }
+  guard compiled is Err(OverLimit(PlaybackBudget(detail))) else {
+    fail("expected OverLimit(PlaybackBudget) from browser profile compile")
+  }
+  assert_eq(detail.budget, BlockReads)
+  let has_pool_followers = detail.heaviest
+    .iter()
+    .any(item => item.source is PoolFollowers(..))
+  assert_true(has_pool_followers)
+  let submit = connect_publisher(memory)
+  let response = @json.parse(
+    submit(1, 0, true, wire.stringify(), factory_catalog()),
+  )
+  guard response is Object(fields) &&
+    fields.get("kind") == Some(Json::string("over-limit")) &&
+    fields.get("message") is Some(String(message)) else {
+    fail(
+      "expected over-limit JSON from connect_publisher: \{response.stringify()}",
+    )
+  }
+  assert_true(
+    message.contains("exceeds block reads (") &&
+    message.contains(" / 8192") &&
+    message.contains("followers"),
+  )
+  // Control: the same score publishes cleanly when each pool has 1 voice,
+  // proving rejection above comes from ABI-supplied pool_voices.
+  let small_memory = @build.arena_words(@build.HEADER_WORDS + @build.SLOT_WORDS)
+  let small_a = @build.view_words(small_memory)
+  small_a[0] = 1
+  small_a[@build.RATE] = 48000
+  small_a[@build.FRAMES] = 128
+  small_a[@build.POOLS] = pools
+  for i in 0..<pools {
+    small_a[@build.MASKS + i] = all_controls_mask.reinterpret_as_int()
+    small_a[@build.pool_voices_slot(pools, i)] = 1
+  }
+  let submit_small = connect_publisher(small_memory)
+  assert_eq(
+    submit_small(1, 0, true, wire.stringify(), factory_catalog()),
+    "published",
+  )
+}
+
+///|
+test "header_fits_pools rejects non-positive, oversized, and overflowing pool counts" {
+  assert_false(@build.header_fits_pools(-1))
+  assert_false(@build.header_fits_pools(0))
+  assert_true(@build.header_fits_pools(1))
+  let max_pools = (@build.HEADER_WORDS - @build.MASKS) / 2
+  assert_true(@build.header_fits_pools(max_pools))
+  assert_false(@build.header_fits_pools(max_pools + 1))
+  assert_false(@build.header_fits_pools(0x4000_0000))
+  assert_false(@build.header_fits_pools(0x7fff_ffff))
+}
+
+///|
+test "panic PoolProfile rejects zero max_voices" {
+  ignore(@compiled.PoolProfile(keys=[], max_voices=0))
+}
+
+///|
+test "panic WarmupPool rejects zero max_voices" {
+  ignore(WarmupPool(mask=0U, max_voices=0))
+}
