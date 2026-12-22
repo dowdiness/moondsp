@@ -68,13 +68,22 @@ test "PatternExpr::each_heard_sample respects closed gate" {
     SetControl(@score.PatternExpr(Sample(burst)), zero_gate),
   )
   let expr = @score.PatternExpr(
-    Sequence(
-      ReadOnlyArray::from_array([@score.PatternExpr(Sample(ping)), muted]),
+    Combine(
+      Sequence(
+        ReadOnlyArray::from_array([@score.PatternExpr(Sample(ping)), muted]),
+      ),
     ),
   )
   let collected : Array[String] = []
   expr.each_heard_sample(sample => collected.push(sample.name()))
   assert_eq(collected, ["ping"])
+}
+
+///|
+fn heard_sample_names(pattern : @score.Pattern) -> Array[String] {
+  let names : Array[String] = []
+  pattern.node().expr.each_heard_sample(sample => names.push(sample.name()))
+  names
 }
 
 ///|
@@ -84,12 +93,9 @@ fn assert_heard_samples_match(source : String) -> Unit raise {
     .info()
     .samples()
     .map(s => s.name())
-  let actual : Array[String] = []
-  pattern.node().expr.each_heard_sample(sample => {
-    if !actual.contains(sample.name()) {
-      actual.push(sample.name())
-    }
-  })
+  let actual = heard_sample_names(pattern)
+  expected.sort()
+  actual.sort()
   assert_eq(actual, expected, msg=source)
 }
 
@@ -136,24 +142,6 @@ test "PatternExpr::to_snapshot preserves singleton sequence entry count, period,
 }
 
 ///|
-fn assert_heard_sample_set_matches(source : String) -> Unit raise {
-  let pattern = parse(source)
-  let expected = PreparedScore::from_pattern(pattern)
-    .info()
-    .samples()
-    .map(s => s.name())
-  let actual : Array[String] = []
-  pattern.node().expr.each_heard_sample(sample => {
-    if !actual.contains(sample.name()) {
-      actual.push(sample.name())
-    }
-  })
-  expected.sort()
-  actual.sort()
-  assert_eq(actual, expected, msg=source)
-}
-
-///|
 test "PatternExpr::each_heard_sample matches PreparedScore across hold, modulation, and timing selection cases" {
   let sources = [
     "note(\"C4\").hold(0.2).s(\"ping\").gate(0)", "s(\"ping\").gate(0).hold(\"0.1 0.2\")",
@@ -172,6 +160,415 @@ test "PatternExpr::each_heard_sample matches PreparedScore across hold, modulati
     "note(\"C4\").iter(2).s(\"ping piano_c4 burst piano_c4\")",
   ]
   for source in sources {
-    assert_heard_sample_set_matches(source)
+    assert_heard_samples_match(source)
   }
+}
+
+///|
+test "PatternExpr::each_heard_sample reports samples in deterministic onset evaluation order" {
+  let stacked = parse(
+    "let x = note(\"C4\").s(\"burst\"); let y = note(\"E4\").s(\"ping\"); stack(y, x)",
+  )
+  assert_eq(heard_sample_names(stacked), ["ping", "burst"])
+
+  let gated = parse("stack(s(\"ping\").gate(0), s(\"burst\"), s(\"ping\"))")
+  assert_eq(heard_sample_names(gated), ["burst", "ping"])
+}
+
+///|
+test "PatternExpr::to_snapshot keeps stable reference keys across top-level and nested reorders" {
+  let flat_ab = parse(
+    "let a = note(\"60\").slow(3); let b = note(\"72\").slow(4); stack(a, b)",
+  )
+  let flat_ba = parse(
+    "let a = note(\"60\").slow(3); let b = note(\"74\").slow(4); stack(b, a)",
+  )
+  let flat_before = flat_ab.node().expr.to_snapshot().pat().entries()
+  let flat_after = flat_ba.node().expr.to_snapshot().pat().entries()
+  assert_eq(flat_before[0].entry_key(), flat_after[1].entry_key())
+
+  let nested_ab = parse("let a = note(\"C4\"); let b = a.fast(2); stack(a, b)")
+  let nested_ba = parse("let a = note(\"C4\"); let b = a.fast(2); stack(b, a)")
+  let nested_before = nested_ab.node().expr.to_snapshot().pat().entries()
+  let nested_after = nested_ba.node().expr.to_snapshot().pat().entries()
+  assert_eq(nested_before[0].entry_key(), nested_after[1].entry_key())
+  assert_eq(
+    nested_before.map(e => e.entry_key()),
+    nested_ab.snapshot().pat().entries().map(e => e.entry_key()),
+  )
+  assert_eq(
+    nested_after.map(e => e.entry_key()),
+    nested_ba.snapshot().pat().entries().map(e => e.entry_key()),
+  )
+}
+
+///|
+test "PatternExpr::to_snapshot distinguishes three uses of one binding and independent host-stacked parses" {
+  let triple = parse("let a = note(\"C4\"); stack(a, a.fast(2), a)")
+  let triple_keys = triple.node().expr
+    .to_snapshot()
+    .pat()
+    .entries()
+    .map(e => e.entry_key())
+  assert_eq(
+    triple_keys,
+    triple.snapshot().pat().entries().map(e => e.entry_key()),
+  )
+  assert_eq(triple_keys.length(), 3)
+  assert_true(triple_keys[0] != triple_keys[1])
+  assert_true(triple_keys[1] != triple_keys[2])
+  assert_true(triple_keys[0] != triple_keys[2])
+
+  let x = parse("let a = note(\"C4\"); a")
+  let y = parse("let a = note(\"E4\"); a")
+  let combined = @score.stack([x, y])
+  let combined_keys = combined.node().expr
+    .to_snapshot()
+    .pat()
+    .entries()
+    .map(e => e.entry_key())
+  assert_eq(combined_keys.length(), 2)
+  assert_true(combined_keys[0] != combined_keys[1])
+}
+
+///|
+test "PatternExpr::to_snapshot keeps Degrade events invariant across reference renames" {
+  let span = @pattern.TimeSpan(
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(32),
+  )
+  let inline = parse("s(\"bd sd hh cp\").degradeBy(0.5)")
+  let named_a = parse("let a = s(\"bd sd hh cp\"); a.degradeBy(0.5)")
+  let named_z = parse("let z = s(\"bd sd hh cp\"); z.degradeBy(0.5)")
+  let expected = inline.node().expr
+    .to_snapshot()
+    .pat()
+    .query(span)
+    .map(e => (e.whole, e.part, e.value.sound))
+  for candidate in [named_a, named_z] {
+    let actual = candidate.node().expr
+      .to_snapshot()
+      .pat()
+      .query(span)
+      .map(e => (e.whole, e.part, e.value.sound))
+    assert_eq(actual, expected)
+  }
+}
+
+///|
+test "PatternExpr::each_heard_sample prunes redundant samples across score, voice, and control upper bounds" {
+  let parity_sources = [
+    "note(\"C4\").degradeBy(0.5).s(\"burst piano_c4\")", "note(\"C4\").s(\"piano_c4\").degradeBy(0.5).s(\"burst\")",
+    "note(\"C4\").gain(ramp).s(\"burst piano_c4\")", "note(\"C4\").hold(0.2).degradeBy(0.5).s(\"ping\").gate(0)",
+    "s(\"ping\").gate(0).degradeBy(0.5).hold(\"0.1 0.2\")", "s(\"ping\").gate(0).hold(sine.range(0.1, 0.2)).degradeBy(0.5)",
+    "s(\"ping\").every(1, gate(0)).degradeBy(0.5)", "note(\"C4\").s(\"ping\").s(\"burst?\")",
+  ]
+  for source in parity_sources {
+    assert_heard_samples_match(source)
+  }
+
+  // Voice-side Degrade stays periodic in AudibleUpperBound, so off-onset piano_c4 is pruned.
+  let voice_degrade = heard_sample_names(
+    parse("note(\"C4\").s(\"ping\").s(\"burst? piano_c4\")"),
+  )
+  assert_eq(voice_degrade, ["ping", "burst"])
+
+  let ping = @sound.Catalog::standard().sample("ping").unwrap()
+  let descending_gate = @score.PatternExpr(
+    ModulateControl(
+      @score.PatternExpr(Sample(ping)),
+      Leaf(Signal(Ramp, low=1.0, high=0.0, rate=@pattern.TimeScale::unit())),
+      GateRatio,
+    ),
+  )
+  let descending_samples : Array[String] = []
+  descending_gate.each_heard_sample(s => descending_samples.push(s.name()))
+  assert_eq(descending_samples, ["ping"])
+
+  let closed_ramp = @score.PatternExpr(
+    ModulateControl(
+      @score.PatternExpr(Sample(ping)),
+      Leaf(Signal(Ramp, low=0.0, high=0.0, rate=@pattern.TimeScale::unit())),
+      GateRatio,
+    ),
+  )
+  let closed_samples : Array[String] = []
+  closed_ramp.each_heard_sample(s => closed_samples.push(s.name()))
+  assert_eq(closed_samples, [])
+
+  // Chained probabilistic voice overrides preserve every reachable voice.
+  let chained = heard_sample_names(
+    parse("note(\"C4\").s(\"ping\").s(\"burst?\").s(\"piano_c4?\")"),
+  )
+  assert_eq(chained, ["ping", "burst", "piano_c4"])
+
+  // Probabilistic closed gate still keeps the base sample audible.
+  let half = notation_drop
+  let degraded_gate = @score.PatternExpr(
+    ModulateControl(
+      @score.PatternExpr(Sample(ping)),
+      Combine(Degrade(Leaf(Value(0.0)), half, None)),
+      GateRatio,
+    ),
+  )
+  let degraded_gate_samples : Array[String] = []
+  degraded_gate.each_heard_sample(s => degraded_gate_samples.push(s.name()))
+  assert_eq(degraded_gate_samples, ["ping"])
+}
+
+///|
+test "PatternExpr::each_heard_sample preserves intermediate voices on probabilistic overlays and prunes overwritten ones" {
+  // Probabilistic overlay: burst is applied deterministically, then piano_c4? may overwrite it.
+  // Over 32 cycles both burst and piano_c4 sound, so both must be required.
+  let overlay = parse("note(\"C4\").s(\"burst, piano_c4?\")")
+  let span = @pattern.TimeSpan(
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(32),
+  )
+  let played : Array[String] = []
+  for e in overlay.node().expr.to_snapshot().pat().query(span) {
+    if e.value.sound is Play(s, ..) && !played.contains(s.name()) {
+      played.push(s.name())
+    }
+  }
+  let required = heard_sample_names(overlay)
+  assert_true(played.contains("burst") && played.contains("piano_c4"))
+  for sample in played {
+    assert_true(required.contains(sample), msg="missing \{sample}")
+  }
+  assert_eq(required, ["burst", "piano_c4"])
+
+  // Deterministic override before an optional parallel choice still erases the prior voice.
+  let covered = parse("note(\"C4\").s(\"piano_c4\").s(\"burst,burst?\")")
+  assert_eq(heard_sample_names(covered), ["burst"])
+
+  // Deterministic override after an optional parallel choice erases both prior and optional voices.
+  let overwritten = parse("note(\"C4\").s(\"ping\").s(\"burst?, piano_c4\")")
+  assert_eq(heard_sample_names(overwritten), ["piano_c4"])
+
+  // GateRatio multiplies (0 * 1 = 0), so a closed gate cannot be reopened by gate(1).
+  assert_eq(heard_sample_names(parse("s(\"piano_c4\").gate(0).gate(1)")), [])
+
+  // Hold control buses stay live across downstream time transforms.
+  for
+    source in [
+      "s(\"burst\").gate(0).hold(\"~ 0.2\").ply(2)", "s(\"burst\").gate(0).hold(\"~ 0.2\").slice(2, \"0 1\")",
+      "s(\"burst\").gate(0).hold(\"~ 0.2\").rev()", "s(\"burst\").gate(0).hold(\"~ 0.2\").every(2, rev())",
+    ] {
+    assert_eq(heard_sample_names(parse(source)), ["burst"])
+  }
+
+  // Probabilistic gate overlays: (1, 0?) stays open, while gate(0) * (1, 0?) and (0, 0?) stay closed.
+  let ping = @sound.Catalog::standard().sample("ping").unwrap()
+  let open_then_maybe_closed = @score.PatternExpr(
+    ModulateControl(
+      @score.PatternExpr(Sample(ping)),
+      Combine(
+        Stack(
+          ReadOnlyArray::from_array([
+            Leaf(Value(1.0)),
+            Combine(Degrade(Leaf(Value(0.0)), notation_drop, None)),
+          ]),
+        ),
+      ),
+      GateRatio,
+    ),
+  )
+  let open_samples : Array[String] = []
+  open_then_maybe_closed.each_heard_sample(s => open_samples.push(s.name()))
+  assert_eq(open_samples, ["ping"])
+
+  let closed_then_reopened = @score.PatternExpr(
+    ModulateControl(
+      @score.PatternExpr(
+        SetControl(
+          @score.PatternExpr(Sample(ping)),
+          @pattern.ControlSetting(GateRatio, 0.0),
+        ),
+      ),
+      Combine(
+        Stack(
+          ReadOnlyArray::from_array([
+            Leaf(Value(1.0)),
+            Combine(Degrade(Leaf(Value(0.0)), notation_drop, None)),
+          ]),
+        ),
+      ),
+      GateRatio,
+    ),
+  )
+  let closed_reopened_samples : Array[String] = []
+  closed_then_reopened.each_heard_sample(s => {
+    closed_reopened_samples.push(s.name())
+  })
+  assert_eq(closed_reopened_samples, [])
+
+  let closed_then_maybe_closed = @score.PatternExpr(
+    ModulateControl(
+      @score.PatternExpr(Sample(ping)),
+      Combine(
+        Stack(
+          ReadOnlyArray::from_array([
+            Leaf(Value(0.0)),
+            Combine(Degrade(Leaf(Value(0.0)), notation_drop, None)),
+          ]),
+        ),
+      ),
+      GateRatio,
+    ),
+  )
+  let muted_samples : Array[String] = []
+  closed_then_maybe_closed.each_heard_sample(s => muted_samples.push(s.name()))
+  assert_eq(muted_samples, [])
+}
+
+///|
+test "ScoreWriter shares Silence nodes inside PatternTree sub-patterns" {
+  let rests = Array::make(3600, "~").join(" ")
+  let p = parse("note(\"C4\").s(\"burst \{rests}\")")
+  let prepared = PreparedScore::from_pattern(p)
+  let (compiled, _) = compile_prepared_to_score(prepared)
+  assert_true(compiled.words.length() > 0)
+}
+
+///|
+test "PatternExpr::each_heard_sample decomposes independent layers on onset budget overflow" {
+  let slow_1024 = parse("s(\"piano_c4\").gate(0) + s(\"burst\").slow(1024)")
+  let prepared = PreparedScore::from_pattern(slow_1024)
+  ignore(compile_prepared_to_score(prepared))
+  assert_eq(prepared.info().samples().map(s => s.name()), ["burst"])
+  assert_eq(heard_sample_names(slow_1024), ["burst"])
+
+  // Even beyond ONSET_WORK_LIMIT on the slow branch itself, muted siblings stay pruned.
+  let slow_10000 = parse("s(\"piano_c4\").gate(0) + s(\"burst\").slow(10000)")
+  assert_eq(heard_sample_names(slow_10000), ["burst"])
+
+  // Non-audibility outer controls decompose transparently on budget overflow.
+  let wrapped = parse(
+    "(s(\"piano_c4\").gate(0) + s(\"burst\").slow(1024)).gain(0.5)",
+  )
+  assert_eq(heard_sample_names(wrapped), ["burst"])
+
+  // Outer scalar gate(0) propagates across branches on budget overflow while respecting inner hold.
+  let outer_closed = parse(
+    "(s(\"piano_c4\") + s(\"burst\").slow(1024)).gate(0)",
+  )
+  assert_eq(heard_sample_names(outer_closed), [])
+
+  let outer_closed_inner_hold = parse(
+    "(s(\"piano_c4\").hold(0.2) + s(\"burst\").slow(1024)).gate(0)",
+  )
+  assert_eq(heard_sample_names(outer_closed_inner_hold), ["piano_c4"])
+
+  let outer_held = parse(
+    "((s(\"piano_c4\") + s(\"burst\").slow(1024)).gate(0)).hold(0.2)",
+  )
+  assert_eq(heard_sample_names(outer_held), ["piano_c4", "burst"])
+
+  // Outer time transforms remain intact when a Stack decomposes across branches.
+  for
+    source in [
+      "(s(\"burst\").gate(0).hold(\"~ 0.2\") + s(\"bd\").gate(0).slow(512)).ply(2)",
+      "(s(\"burst\").gate(0).hold(\"~ 0.2\") + s(\"bd\").gate(0).slow(512)).rev()",
+      "(s(\"burst\").gate(0).hold(\"~ 0.2\") + s(\"bd\").gate(0).slow(512)).every(2, rev())",
+      "let x = (s(\"burst\").gate(0).hold(\"~ 0.2\") + s(\"bd\").gate(0).slow(512)); x.ply(2)",
+      "(s(\"burst\").gate(0).hold(\"~ 0.2\") + s(\"bd\").gate(0).slow(512)).gain(0.5).ply(2)",
+    ] {
+    assert_eq(heard_sample_names(parse(source)), ["burst"])
+  }
+
+  // Muted slow sibling under an outer time transform stays pruned when no Hold is reachable,
+  // while an inner Hold still overrides gate(0).
+  assert_eq(
+    heard_sample_names(
+      parse("(s(\"burst\") + s(\"piano_c4\").slow(512).gate(0)).rev()"),
+    ),
+    ["burst"],
+  )
+  assert_eq(
+    heard_sample_names(
+      parse("(s(\"burst\") + s(\"piano_c4\").gate(0).slow(512)).rev()"),
+    ),
+    ["burst"],
+  )
+  assert_eq(
+    heard_sample_names(
+      parse(
+        "(s(\"burst\") + s(\"piano_c4\").gate(0).slice(2, \"0 1\").slow(512)).rev()",
+      ),
+    ),
+    ["burst"],
+  )
+  assert_eq(
+    heard_sample_names(
+      parse(
+        "(s(\"burst\") + s(\"piano_c4\").hold(\"~ 0.2\").slow(512).gate(0)).rev()",
+      ),
+    ),
+    ["burst", "piano_c4"],
+  )
+
+  // Shared DAG with outer time transforms memoizes (expr, outer_context) instead of
+  // re-evaluating exponentially.
+  let shared_dag = parse(
+    "let a0 = s(\"burst\").slow(512).rev(); " +
+    "let a1 = stack(a0, a0); let a2 = stack(a1, a1); let a3 = stack(a2, a2); " +
+    "let a4 = stack(a3, a3); let a5 = stack(a4, a4); let a6 = stack(a5, a5); a6",
+  )
+  assert_eq(heard_sample_names(shared_dag), ["burst"])
+
+  // Deep shared DAG (2^20 paths) finishes immediately thanks to (expr, outer.key) memoization.
+  let mut deep = parse("s(\"burst\").slow(512).rev()")
+  for _ in 0..<20 {
+    deep = @score.stack([deep, deep])
+  }
+  assert_eq(heard_sample_names(deep), ["burst"])
+}
+
+///|
+test "property: PatternExpr::each_heard_sample always contains every sample played over 32 cycles" {
+  let bases = [
+    "note(\"C4\")", "note(\"C4 E4\")", "note(\"C4\").s(\"ping\")", "note(\"C4 E4\").s(\"ping burst\")",
+    "note(\"C4\").s(\"ping?\")", "stack(note(\"C4\"), note(\"E4\").s(\"ping\"))",
+  ]
+  let voice_overlays = [
+    "", ".s(\"burst\")", ".s(\"burst?\")", ".s(\"burst, piano_c4?\")", ".s(\"burst?, piano_c4\")",
+    ".s(\"burst?, piano_c4?\")", ".s(\"burst, burst?\")", ".s(\"sawtooth, burst?\")",
+    ".s(\"burst? piano_c4\")", ".s(\"~ piano_c4?\")",
+  ]
+  let controls = [
+    "", ".gate(0)", ".gate(0.5)", ".gate(0).gate(1)", ".hold(0.2)", ".gate(0).hold(\"~ 0.2\")",
+    ".ply(2)", ".rev()", ".every(2, rev())", ".gain(ramp)", ".degradeBy(0.5)", ".every(2, gate(0))",
+  ]
+  let span = @pattern.TimeSpan(
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(32),
+  )
+  let prop = (seed : UInt32) => {
+    let b = bases[(seed % bases.length().reinterpret_as_uint()).reinterpret_as_int()]
+    let v1 = voice_overlays[(seed /
+      7U %
+      voice_overlays.length().reinterpret_as_uint()).reinterpret_as_int()]
+    let c1 = controls[(seed / 71U % controls.length().reinterpret_as_uint()).reinterpret_as_int()]
+    let v2 = voice_overlays[(seed /
+      569U %
+      voice_overlays.length().reinterpret_as_uint()).reinterpret_as_int()]
+    let c2 = controls[(seed / 5693U % controls.length().reinterpret_as_uint()).reinterpret_as_int()]
+    let source = "\{b}\{v1}\{c1}\{v2}\{c2}"
+    let pattern = parse(source) catch { _ => return false }
+    let snapshot = pattern.node().expr.to_snapshot() catch { _ => return false }
+    let required = heard_sample_names(pattern)
+    let events = snapshot.pat().query(span) catch { _ => return false }
+    for e in events {
+      let heard = e.value.controls.get(Hold) is Some(_) ||
+        !(e.value.controls.get(GateRatio) is Some(0.0))
+      if heard && e.value.sound is Play(sample, ..) {
+        if !required.contains(sample.name()) {
+          return false
+        }
+      }
+    }
+    true
+  }
+  @qc.quick_check_fn(prop, max_success=120)
 }

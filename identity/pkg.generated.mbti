@@ -45,6 +45,7 @@ pub fn PatchNodeId::value(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub struct PatternNodeId(String)
+pub fn PatternNodeId::copy(Self, Int32) -> Self
 pub fn PatternNodeId::from_string(String) -> Self raise StableIdError
 pub fn PatternNodeId::generated(Int32) -> Self
 pub fn PatternNodeId::value(Self) -> String

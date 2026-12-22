@@ -3,6 +3,7 @@ package "dowdiness/moondsp/score"
 
 import {
   "dowdiness/moondsp/control",
+  "dowdiness/moondsp/identity",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/rhythm",
   "dowdiness/moondsp/score/sound",
@@ -30,6 +31,11 @@ pub(all) suberror UnknownSample {
 pub impl Show for UnknownSample
 
 // Types and methods
+pub(all) enum ControlInput {
+  Value(Double)
+  Signal(SignalShape, low~ : Double, high~ : Double, rate~ : @pattern.TimeScale)
+}
+
 type Pattern
 pub fn Pattern::delay(Self, Double) -> Self raise @pattern.InvalidControl
 pub fn Pattern::duck(Self, Double) -> Self raise @pattern.InvalidControl
@@ -56,32 +62,17 @@ pub impl Eq for PatternExpr
 pub impl Hash for PatternExpr
 
 pub(all) enum PatternExprKind {
-  Silence
+  Combine(PatternStructure[PatternExpr])
   Hit(@sound.Drum)
   Sample(@sound.Sample)
   Note(Double)
   Chord(ReadOnlyArray[Int32])
-  VoiceInstrument(@sound.Instrument)
-  VoiceSample(@sound.Sample)
-  ControlValue(@control.Control, Double)
-  SliceIndex(Int32, Int32)
-  Signal(@control.Control, SignalShape, low~ : Double, high~ : Double, rate~ : @pattern.TimeScale)
-  Sequence(ReadOnlyArray[PatternExpr])
-  Stack(ReadOnlyArray[PatternExpr])
-  Weighted(@pattern.WeightedSlots[PatternExpr])
-  Reverse(PatternExpr)
-  Fast(PatternExpr, @pattern.TimeScale)
-  Slow(PatternExpr, @pattern.TimeScale)
-  Iter(PatternExpr, @time.CycleCount)
-  Ply(PatternExpr, @pattern.PlyCount)
-  Euclid(PatternExpr, @rhythm.Rhythm)
-  Degrade(PatternExpr, @pattern.Probability, Int32?)
-  Every(PatternExpr, PatternExpr, @time.CycleCount)
+  Reference(@identity.PatternNodeId, PatternExpr)
   Jux(PatternExpr, PatternExpr)
-  Instruments(PatternExpr, PatternExpr)
-  Slice(PatternExpr, PatternExpr, Int32)
+  Instruments(PatternExpr, PatternTree[VoiceLeaf])
+  Slice(PatternExpr, PatternTree[Int32], Int32)
   SetControl(PatternExpr, @pattern.ControlSetting)
-  ModulateControl(PatternExpr, PatternExpr, @control.Control)
+  ModulateControl(PatternExpr, PatternTree[ControlInput], @control.Control)
 }
 
 pub struct PatternNode {
@@ -91,6 +82,30 @@ pub struct PatternNode {
 pub fn PatternNode::each_heard_sample(Self, (@sound.Sample) -> Unit) -> Unit
 pub impl Eq for PatternNode
 pub impl Hash for PatternNode
+
+pub(all) enum PatternStructure[Node] {
+  Silence
+  Sequence(ReadOnlyArray[Node])
+  Stack(ReadOnlyArray[Node])
+  Weighted(@pattern.WeightedSlots[Node])
+  Reverse(Node)
+  Fast(Node, @pattern.TimeScale)
+  Slow(Node, @pattern.TimeScale)
+  Iter(Node, @time.CycleCount)
+  Ply(Node, @pattern.PlyCount)
+  Euclid(Node, @rhythm.Rhythm)
+  Degrade(Node, @pattern.Probability, Int32?)
+  Every(Node, Node, @time.CycleCount)
+}
+pub fn[N] PatternStructure::any_child(Self[N], (N) -> Bool) -> Bool
+pub fn[N] PatternStructure::each_child(Self[N], (N) -> Unit raise?) -> Unit raise?
+pub fn[N, M] PatternStructure::map(Self[N], (N) -> M raise?) -> Self[M] raise?
+
+pub(all) enum PatternTree[L] {
+  Leaf(L)
+  Combine(PatternStructure[PatternTree[L]])
+}
+pub fn[L, R] PatternTree::fold(Self[L], combine~ : (PatternStructure[R]) -> R raise?, leaf~ : (L) -> R raise?) -> R raise?
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ScoreEvent {
@@ -113,6 +128,11 @@ pub fn SignalShape::all() -> Array[Self]
 pub fn SignalShape::name(Self) -> String
 pub fn SignalShape::parse(String) -> Self?
 pub fn SignalShape::value_at(Self, @pattern.SignalTime) -> Double
+
+pub(all) enum VoiceLeaf {
+  Instrument(@sound.Instrument)
+  Sample(@sound.Sample)
+}
 
 // Type aliases
 

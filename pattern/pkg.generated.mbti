@@ -334,7 +334,7 @@ pub fn[A : WithControls, O] PlaybackEntry::pat(Self[A, O]) -> Pat[A]
 pub fn[A : WithControls, O] PlaybackEntry::query(Self[A, O], TimeSpan, at? : Placement, onsets? : TimeSpan) -> Array[SnapshotEvent[A, O]] raise QueryError
 pub fn[A : WithControls, O, B] PlaybackEntry::query_into(Self[A, O], TimeSpan, at? : Placement, onsets? : TimeSpan, (SnapshotEvent[A, O]) -> B, Array[B]) -> Unit raise QueryError
 
-#derive(Eq, @debug.Debug)
+#derive(Eq, Hash, @debug.Debug)
 pub struct PlyCount {
   // private fields
 }
@@ -411,7 +411,7 @@ pub fn[A, O] SnapshotEvent::placed(Self[A, O], Placement) -> Self[A, O] raise Qu
 pub fn[A] SnapshotEvent::source_frame(Self[A, EventOrigin]) -> @identity.SourceFrameId?
 pub fn[A] SnapshotEvent::source_start(Self[A, EventOrigin]) -> Double
 
-#derive(Eq, @debug.Debug)
+#derive(Eq, Hash, @debug.Debug)
 pub struct TimeScale {
   // private fields
 }

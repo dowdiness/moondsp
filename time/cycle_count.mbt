@@ -4,7 +4,7 @@ pub suberror NonPositiveCycleCount
 ///|
 /// A positive whole number of musical cycles.
 #valtype
-#derive(Eq, Debug)
+#derive(Eq, Hash, Debug)
 pub struct CycleCount {
   priv count : Int32
 }
