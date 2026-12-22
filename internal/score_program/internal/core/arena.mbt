@@ -48,7 +48,7 @@ pub const MASKS : Int32 = ROWS + MEMBER_LIMIT
 
 ///|
 pub fn header_fits_pools(pools : Int32) -> Bool {
-  pools >= 1 && MASKS + pools * 2 <= HEADER_WORDS
+  pools >= 1 && pools <= (HEADER_WORDS - MASKS) / 2
 }
 
 ///|

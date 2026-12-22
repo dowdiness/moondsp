@@ -9,6 +9,8 @@ import {
 }
 
 // Values
+pub const MAX_SAMPLE_RATE : Int32 = 384000
+
 pub fn pack(@core.Program, @sound.Catalog) -> Output
 
 pub fn unpack(Output) -> (@core.Program, @sound.Catalog)

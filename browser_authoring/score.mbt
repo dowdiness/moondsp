@@ -121,10 +121,25 @@ pub fn connect_publisher(
 }
 
 ///|
+pub struct WarmupPool {
+  mask : UInt32
+  max_voices : Int32
+}
+
+///|
+pub fn WarmupPool::WarmupPool(
+  mask~ : UInt32,
+  max_voices~ : Int32,
+) -> WarmupPool {
+  guard max_voices >= 1 else { abort("pool max_voices must be positive") }
+  { mask, max_voices, }
+}
+
+///|
 pub fn warmup_note(
   hz : Int32,
   frames : Int32,
-  pools : ReadOnlyArray[(UInt32, Int32)],
+  pools : ReadOnlyArray[WarmupPool],
 ) -> (Array[Int32], Int32) {
   let count = pools.length()
   guard @build.header_fits_pools(count) else { abort("invalid voice layout") }
@@ -135,9 +150,8 @@ pub fn warmup_note(
   a[@build.FRAMES] = frames
   a[@build.POOLS] = count
   for i, entry in pools {
-    let (mask, voices) = entry
-    a[@build.MASKS + i] = mask.reinterpret_as_int()
-    a[@build.pool_voices_slot(count, i)] = voices
+    a[@build.MASKS + i] = entry.mask.reinterpret_as_int()
+    a[@build.pool_voices_slot(count, i)] = entry.max_voices
   }
   let submit = connect_publisher(memory)
   let wire =

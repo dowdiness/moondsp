@@ -1,4 +1,7 @@
 ///|
+pub const MAX_SAMPLE_RATE : Int32 = 384000
+
+///|
 pub struct PoolProfile {
   keys : ReadOnlyArray[@control.Control]
   max_voices : Int32
@@ -9,7 +12,7 @@ pub fn PoolProfile::PoolProfile(
   keys~ : ReadOnlyArray[@control.Control],
   max_voices~ : Int32,
 ) -> PoolProfile {
-  guard max_voices >= 0 else { abort("pool max_voices must be non-negative") }
+  guard max_voices >= 1 else { abort("pool max_voices must be positive") }
   { keys, max_voices, }
 }
 
@@ -26,7 +29,9 @@ pub fn Request::Request(
   hz~ : Int32,
   pools~ : ReadOnlyArray[PoolProfile],
 ) -> Request {
-  guard hz > 0 && hz <= 384000 else { abort("invalid playback format") }
+  guard hz > 0 && hz <= MAX_SAMPLE_RATE else {
+    abort("invalid playback format")
+  }
   { window, hz, pools, }
 }
 

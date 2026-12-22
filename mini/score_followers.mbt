@@ -14,6 +14,9 @@ fn Costing::follower_maxima(
 ) -> FixedArray[Int32] raise SourceProblem {
   let w = self.words
   let pool_count = pools.length()
+  guard pool_count <= 63 else {
+    abort("pool count exceeds UInt64 selector bitmask")
+  }
   let peaks = FixedArray::make(pool_count, 0)
   let selectors : Map[Int32, UInt64] = Map([])
   fn selector(p : Int32) -> UInt64 raise SourceProblem {

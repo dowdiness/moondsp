@@ -505,6 +505,16 @@ fn follower_reads(max_voices : Int32, maximum : Int32) -> Int64 {
 }
 
 ///|
+fn saturating_add_i64(a : Int64, b : Int64) -> Int64 {
+  let max_i64 = 0x7fff_ffff_ffff_ffffL
+  if b > max_i64 - a {
+    max_i64
+  } else {
+    a + b
+  }
+}
+
+///|
 fn ScoreAudit::attribute_budget(
   self : ScoreAudit,
   budget : PlaybackBudget,
@@ -581,7 +591,10 @@ fn ScoreAudit::seal(
   let peak_cost = peak.cost
   let maxima = self.costing.follower_maxima(pools)
   let total_reads = for i, maximum in maxima; sum = peak_cost.reads.to_int64() {
-    continue sum + follower_reads(pools[i].max_voices, maximum)
+    continue saturating_add_i64(
+        sum,
+        follower_reads(pools[i].max_voices, maximum),
+      )
   } nobreak {
     sum
   }
@@ -766,7 +779,9 @@ fn score_job(
   pools : ReadOnlyArray[@compiled.PoolProfile],
   target~ : CompileTarget = LivePlayback,
 ) -> ScoreJob {
-  guard hz > 0 && hz <= 384000 else { abort("invalid playback format") }
+  guard hz > 0 && hz <= @compiled.MAX_SAMPLE_RATE else {
+    abort("invalid playback format")
+  }
   {
     stage,
     window,

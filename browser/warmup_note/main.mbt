@@ -13,7 +13,10 @@ fn main {
   let pools = ReadOnlyArray::from_array(
     [
       for i in 0..<channel.pools() => {
-        (channel.key_mask(i), channel.pool_voices(i))
+        @author.WarmupPool(
+          mask=channel.key_mask(i),
+          max_voices=channel.pool_voices(i),
+        )
       }
     ],
   )
