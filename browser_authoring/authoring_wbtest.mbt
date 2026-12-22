@@ -557,3 +557,13 @@ test "header_fits_pools rejects non-positive, oversized, and overflowing pool co
   assert_false(@build.header_fits_pools(0x4000_0000))
   assert_false(@build.header_fits_pools(0x7fff_ffff))
 }
+
+///|
+test "panic PoolProfile rejects zero max_voices" {
+  ignore(@compiled.PoolProfile(keys=[], max_voices=0))
+}
+
+///|
+test "panic WarmupPool rejects zero max_voices" {
+  ignore(WarmupPool(mask=0U, max_voices=0))
+}

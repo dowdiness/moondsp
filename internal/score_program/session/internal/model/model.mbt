@@ -31,6 +31,8 @@ pub fn rewind(a : Arena, run : @core.Performance) -> Unit {
 }
 
 ///|
+/// Kept separate from `internal/compiled_score.PoolProfile` so the score
+/// compiler package is never linked into the AudioWorklet Wasm binary.
 pub struct PoolProfile {
   keys : ReadOnlyArray[@control.Control]
   max_voices : Int32
