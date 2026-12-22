@@ -621,3 +621,38 @@ test "#650 check 8: follow_control continuous signal, replace_instrument, Unboun
   }
   assert_true(oor_event_failed)
 }
+
+///|
+test "replay honors Length contract including zero frames and cursor commit" {
+  // 137 BPM at 48 kHz produces a non-integer frames-per-cycle so cursor credit matters.
+  let source = "bpm(137); note(\"C4 E4 G4 C5\")"
+  let p_replay = @render.player(sample_rate=48000, block_size=128)
+  let p_capture = @render.player(sample_rate=48000, block_size=128)
+  p_replay
+  .compile(@mini.PlaybackInput::text(source, catalog=p_replay.catalog()))
+  .start()
+  p_capture
+  .compile(@mini.PlaybackInput::text(source, catalog=p_capture.catalog()))
+  .start()
+
+  let empty = @render.replay(p_replay, Frames(0))
+  assert_eq(empty.frames(), 0)
+
+  let negative_rejected = try {
+    ignore(@render.replay(p_replay, Frames(-1)))
+    false
+  } catch {
+    @render.ReplayError::InvalidLength(Frames(-1)) => true
+    _ => false
+  }
+  assert_true(negative_rejected)
+
+  let a1 = @render.replay(p_replay, Cycles(1))
+  let a2 = @render.capture(p_replay, Cycles(1))
+  let b1 = @render.capture(p_capture, Cycles(1))
+  let b2 = @render.capture(p_capture, Cycles(1))
+  assert_eq(a1.frames(), b1.frames())
+  assert_eq(a2.frames(), b2.frames())
+  assert_eq(a1.samples(), b1.samples())
+  assert_eq(a2.samples(), b2.samples())
+}

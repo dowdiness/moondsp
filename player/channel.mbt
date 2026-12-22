@@ -57,15 +57,20 @@ pub fn ScoreChannel::stop(self : ScoreChannel) -> Unit {
 
 ///|
 #internal(realtime_transport)
+#derive(Eq, Debug)
+pub(all) enum SwitchMode {
+  Replace
+  Restart
+}
+
+///|
+#internal(realtime_transport)
 pub fn ScoreChannel::decide(
   self : ScoreChannel,
   slot~ : Int32,
-  expired~ : Bool,
-  restart~ : Bool,
+  mode~ : SwitchMode,
 ) -> @port.Publication {
-  if expired {
-    return Expired
-  }
+  let restart = mode is Restart
   let p = self.player
   let phase = match p.session {
     Empty => Phase::Ready

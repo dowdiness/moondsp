@@ -258,7 +258,7 @@ pub struct ScoreChannel {
 }
 pub fn ScoreChannel::ScoreChannel(@port.Key, Player, (Int32) -> Int32) -> Self
 pub fn ScoreChannel::base(Self) -> Int32
-pub fn ScoreChannel::decide(Self, slot~ : Int32, expired~ : Bool, restart~ : Bool) -> @port.Publication
+pub fn ScoreChannel::decide(Self, slot~ : Int32, mode~ : SwitchMode) -> @port.Publication
 pub fn ScoreChannel::grant(Self) -> Int32
 pub fn ScoreChannel::key_mask(Self, Int32) -> UInt32
 pub fn ScoreChannel::pools(Self) -> Int32
@@ -283,6 +283,12 @@ pub fn Sounds::instrument(Self, @sound.Instrument) -> VoicePatch raise SoundsErr
 pub fn Sounds::instruments(Self) -> ReadOnlyArray[@sound.Instrument]
 pub fn Sounds::replace_instrument(Self, @sound.Instrument, VoicePatch) -> Self raise SoundsError
 pub fn Sounds::sampler(Self) -> VoicePatch
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SwitchMode {
+  Replace
+  Restart
+}
 
 pub struct VoicePatch {
   // private fields

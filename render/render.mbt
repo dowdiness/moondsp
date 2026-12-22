@@ -57,14 +57,22 @@ fn CaptureError::from_take(error : @take.TakeError) -> CaptureError {
 }
 
 ///|
+fn measure_capture(
+  player : @player.Player,
+  length : Length,
+) -> @cuts.Span raise InvalidDuration {
+  let rate = player.sample_rate()
+  length
+  .endpoint(rate)
+  .measure(rate, player.tempo(), credit=@cuts.Cursor::excess(player))
+}
+
+///|
 fn capture_interval(
   player : @player.Player,
   length : Length,
 ) -> @cuts.Span raise CaptureError {
-  let rate = player.sample_rate()
-  length
-  .endpoint(rate)
-  .measure(rate, player.tempo(), credit=@cuts.Cursor::excess(player)) catch {
+  measure_capture(player, length) catch {
     InvalidDuration(value) => raise InvalidLength(value)
   }
 }
@@ -117,7 +125,7 @@ pub(all) struct ControlEvent {
 #non_exhaustive
 #derive(Eq, Debug)
 pub suberror ReplayError {
-  /// `length` must measure a positive number of frames within `MAX_FRAMES`.
+  /// `length` must measure 0 to `MAX_FRAMES` stereo frames.
   InvalidLength(Length)
   /// Control event at index `i` has a negative frame offset or precedes the
   /// previous event.
@@ -163,14 +171,10 @@ pub fn replay(
   length : Length,
   events~ : ArrayView[ControlEvent] = [][:],
 ) -> Audio raise ReplayError {
-  let rate = player.sample_rate()
-  let span = length
-    .endpoint(rate)
-    .measure(rate, player.tempo(), credit=@cuts.Cursor::excess(player)) catch {
-      InvalidDuration(value) => raise InvalidLength(value)
-    }
+  let span = measure_capture(player, length) catch {
+    InvalidDuration(value) => raise InvalidLength(value)
+  }
   let frames = span.frames
-  guard frames > 0 else { raise InvalidLength(length) }
   let mut prev_frame = 0
   for i in 0..<events.length() {
     let f = events[i].frame
@@ -210,6 +214,7 @@ pub fn replay(
     }
     cursor = next_stop
   }
+  @cuts.Cursor::commit(player, span)
   let rejected = player.rejected_notes() - rejected_before
   if rejected > 0 {
     raise RejectedNotes(rejected)
