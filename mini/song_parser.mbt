@@ -471,22 +471,13 @@ fn Parser::read_song_int(
     self.pos = start
     raise Mistake(err_pos, "\{label} requires an integer")
   }
-  let s = self.input[start:self.pos].to_owned()
-  let mut value = 0
-  let mut index = 0
-  let negative = !s.is_empty() && s[0] == '-'
-  if negative {
-    index = 1
+  guard parse_int32(self.input, start, self.pos) is Some(value) else {
+    raise Mistake(
+      err_pos,
+      "\{label} requires integers from -2147483648 to 2147483647",
+    )
   }
-  while index < s.length() {
-    value = value * 10 + (s[index].to_int() - '0'.to_int())
-    index += 1
-  }
-  if negative {
-    -value
-  } else {
-    value
-  }
+  value
 }
 
 ///|

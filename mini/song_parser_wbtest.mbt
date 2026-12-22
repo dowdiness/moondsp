@@ -68,3 +68,20 @@ test "prop: a pattern plays with an empty outline, and an unparsable source does
     max_success=20,
   )
 }
+
+///|
+test "song integers read exactly up to both 32-bit ends" {
+  for
+    row in [
+      ("2147483647", 2147483647L, 1L),
+      ("-2147483648", -2147483648L, 1L),
+      ("1/2147483647", 1L, 2147483647L),
+      ("1/-2147483648", 1L, -2147483648L),
+      ("0000000000003/0000000000004", 3L, 4L),
+    ] {
+    let (text, num, den) = row
+    let parser = Parser(text, catalog=@sound.Catalog::empty())
+    assert_eq(parser.read_song_rational("n"), @time.Rational(num, den))
+    assert_eq(parser.pos, text.length())
+  }
+}

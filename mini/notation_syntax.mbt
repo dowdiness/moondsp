@@ -645,6 +645,18 @@ fn NotationCursor::require_step_boundary(
 }
 
 ///|
+fn NotationCursor::read_euclid_argument(
+  self : NotationCursor,
+  euclid_start : Int32,
+) -> Int32 raise SourceProblem {
+  self.read_int_signed(
+    euclid_start,
+    missing="expected integer",
+    unfit="euclid (k,n) requires integers from -2147483648 to 2147483647",
+  )
+}
+
+///|
 /// `(k,n[,r])`
 fn NotationCursor::read_euclid_arguments(
   self : NotationCursor,
@@ -652,20 +664,20 @@ fn NotationCursor::read_euclid_arguments(
   let euclid_start = self.pos
   self.pos += 1 // consume '('
   self.skip_spaces()
-  let pulses = self.read_int_signed(euclid_start)
+  let pulses = self.read_euclid_argument(euclid_start)
   self.skip_spaces()
   guard self.next_is(',') else {
     raise self.mistake(self.pos, "expected ',' in euclid (k,n)")
   }
   self.pos += 1 // consume ','
   self.skip_spaces()
-  let steps = self.read_int_signed(euclid_start)
+  let steps = self.read_euclid_argument(euclid_start)
   self.skip_spaces()
   let mut rotation = 0
   if self.next_is(',') {
     self.pos += 1 // consume ','
     self.skip_spaces()
-    rotation = self.read_int_signed(euclid_start)
+    rotation = self.read_euclid_argument(euclid_start)
     self.skip_spaces()
   }
   guard self.next_is(')') else {
@@ -823,17 +835,15 @@ fn NotationCursor::read_positive_count(
   let operator_at = self.pos
   let operator = self.input[operator_at:operator_at + 1].to_owned()
   self.pos += 1
-  let n = self.read_int_signed(operator_at) catch {
-    _ =>
-      raise self.mistake(
-        operator_at,
-        if operator == "*" {
-          "Write the repeat count after '*'. Use *2 to play the step twice."
-        } else {
-          "Write the slowdown factor after '/'. Use /2 to play the step at half speed."
-        },
-      )
-  }
+  let n = self.read_int_signed(
+    operator_at,
+    missing=if operator == "*" {
+      "Write the repeat count after '*'. Use *2 to play the step twice."
+    } else {
+      "Write the slowdown factor after '/'. Use /2 to play the step at half speed."
+    },
+    unfit="'\{operator}' requires an integer from 1 to 2147483647",
+  )
   @time.CycleCount(n) catch {
     @time.NonPositiveCycleCount =>
       raise self.mistake(
@@ -879,9 +889,13 @@ fn NotationCursor::read_relative_duration(
 
 ///|
 /// Read a signed integer at current position (no decimal point allowed).
+/// `missing` is the mistake when there is none, `unfit` when it does not fit
+/// in 32 bits.
 fn NotationCursor::read_int_signed(
   self : NotationCursor,
   err_pos : Int32,
+  missing~ : String,
+  unfit~ : String,
 ) -> Int32 raise SourceProblem {
   let start = self.pos
   if !self.at_end() && self.input[self.pos] == '-' {
@@ -895,17 +909,12 @@ fn NotationCursor::read_int_signed(
   }
   guard self.pos > digits_start else {
     self.pos = start
-    raise self.mistake(err_pos, "expected integer")
+    raise self.mistake(err_pos, missing)
   }
-  let mut value = 0
-  for i in digits_start..<self.pos {
-    value = value * 10 + (self.input[i].to_int() - '0'.to_int())
+  guard parse_int32(self.input, start, self.pos) is Some(value) else {
+    raise self.mistake(err_pos, unfit)
   }
-  if digits_start > start {
-    -value
-  } else {
-    value
-  }
+  value
 }
 
 ///|
