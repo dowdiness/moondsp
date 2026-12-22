@@ -136,6 +136,41 @@ pub fn[N] PatternStructure::each_child(
 
 ///|
 #internal(score_compilation)
+pub fn[N] PatternStructure::any_child(
+  self : PatternStructure[N],
+  pred : (N) -> Bool,
+) -> Bool {
+  match self {
+    Silence => false
+    Sequence(children) | Stack(children) => {
+      for child in children {
+        if pred(child) {
+          return true
+        }
+      }
+      false
+    }
+    Weighted(slots) => {
+      for child in slots.members() {
+        if pred(child) {
+          return true
+        }
+      }
+      false
+    }
+    Reverse(child)
+    | Fast(child, _)
+    | Slow(child, _)
+    | Iter(child, _)
+    | Ply(child, _)
+    | Euclid(child, _)
+    | Degrade(child, _, _) => pred(child)
+    Every(base, changed, _) => pred(base) || pred(changed)
+  }
+}
+
+///|
+#internal(score_compilation)
 pub fn[N, M] PatternStructure::map(
   self : PatternStructure[N],
   f : (N) -> M raise?,

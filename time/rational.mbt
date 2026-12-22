@@ -13,7 +13,7 @@
 /// fit in Int64. Operator traits (`Add`, `Sub`, `Mul`, `Div`) trap on
 /// overflow rather than wrapping; comparisons avoid cross-products entirely.
 #valtype
-#derive(Eq, Debug)
+#derive(Eq, Hash, Debug)
 pub struct Rational {
   num : Int64
   den : Int64

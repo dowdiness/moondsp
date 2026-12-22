@@ -852,74 +852,9 @@ fn collect_voice_tree_samples(
 }
 
 ///|
-/// Conservative leaf sweep used only when `repeating_controlled_onsets` exceeds
-/// `ONSET_WORK_LIMIT` or overflows rational time on an indivisible expression.
-fn collect_reachable_samples(
-  expr : PatternExpr,
-  outer_held : Bool,
-  seen_exprs : Set[(PatternExpr, Bool)],
-  seen_samples : Set[Int32],
-  visit : (@sound.Sample) -> Unit,
-) -> Unit {
-  guard seen_exprs.insert_and_check((expr, outer_held)) else { return }
-  match expr.kind {
-    Hit(_) | Note(_) | Chord(_) => ()
-    Sample(sample) =>
-      if seen_samples.insert_and_check(sample.number()) {
-        visit(sample)
-      }
-    Combine(structure) =>
-      structure.each_child(child => {
-        collect_reachable_samples(
-          child, outer_held, seen_exprs, seen_samples, visit,
-        )
-      })
-    Reference(_, child) | Slice(child, _, _) =>
-      collect_reachable_samples(
-        child, outer_held, seen_exprs, seen_samples, visit,
-      )
-    SetControl(child, setting) =>
-      match setting.key() {
-        Hold =>
-          collect_reachable_samples(
-            child, true, seen_exprs, seen_samples, visit,
-          )
-        GateRatio if setting.value() == 0.0 &&
-          !outer_held &&
-          !expr_may_set_hold(child, Set([])) => ()
-        _ =>
-          collect_reachable_samples(
-            child, outer_held, seen_exprs, seen_samples, visit,
-          )
-      }
-    ModulateControl(child, _, key) =>
-      collect_reachable_samples(
-        child,
-        outer_held || key is Hold,
-        seen_exprs,
-        seen_samples,
-        visit,
-      )
-    Jux(base, changed) => {
-      collect_reachable_samples(
-        base, outer_held, seen_exprs, seen_samples, visit,
-      )
-      collect_reachable_samples(
-        changed, outer_held, seen_exprs, seen_samples, visit,
-      )
-    }
-    Instruments(base, voices) => {
-      collect_reachable_samples(
-        base, outer_held, seen_exprs, seen_samples, visit,
-      )
-      collect_voice_tree_samples(voices, seen_samples, visit)
-    }
-  }
-}
-
-///|
 /// Outer time transform or scalar audibility control preserved when
 /// decomposing a `Stack` on `ONSET_WORK_LIMIT` overflow.
+#derive(Eq, Hash)
 priv enum OuterOp {
   Reverse
   Fast(@pattern.TimeScale)
@@ -929,26 +864,6 @@ priv enum OuterOp {
   Euclid(@rhythm.Rhythm)
   ClosedGate
   Held
-}
-
-///|
-fn OuterOp::key(self : OuterOp) -> String {
-  match self {
-    Reverse => "rev"
-    Fast(scale) => {
-      let f = scale.factor()
-      "fast:\{f.num}:\{f.den}"
-    }
-    Slow(scale) => {
-      let f = scale.factor()
-      "slow:\{f.num}:\{f.den}"
-    }
-    Iter(cycles) => "iter:\{cycles.count()}"
-    Ply(count) => "ply:\{count.value()}"
-    Euclid(rhythm) => "euclid:\{rhythm}"
-    ClosedGate => "gate:0"
-    Held => "hold"
-  }
 }
 
 ///|
@@ -988,8 +903,9 @@ fn OuterOp::apply(
 }
 
 ///|
-/// Persistent innermost-first chain of outer operations for O(1) push and
-/// direct inside-out application.
+/// Persistent innermost-first chain of outer operations for O(1) push,
+/// structural `Eq`/`Hash` memoization, and direct inside-out application.
+#derive(Eq, Hash)
 priv enum OuterOps {
   Empty
   Wrap(OuterOp, OuterOps)
@@ -1008,202 +924,38 @@ fn OuterOps::apply(
 }
 
 ///|
+/// Lattice of outer scalar audibility controls (`Open < Closed < Held`), where
+/// `Hold` always overrides `GateRatio(0)`.
+priv enum GateState {
+  Open
+  Closed
+  Held
+}
+
+///|
 #valtype
 priv struct OuterContext {
   ops : OuterOps
-  key : String
   has_time_transform : Bool
-  has_closed_gate : Bool
-  has_held : Bool
+  gate : GateState
 }
 
 ///|
 fn OuterContext::empty() -> OuterContext {
-  {
-    ops: Empty,
-    key: "",
-    has_time_transform: false,
-    has_closed_gate: false,
-    has_held: false,
-  }
+  { ops: Empty, has_time_transform: false, gate: Open, }
 }
 
 ///|
 fn OuterContext::push(self : OuterContext, op : OuterOp) -> OuterContext {
-  let op_key = op.key()
-  let key = if self.key.is_empty() { op_key } else { "\{self.key}/\{op_key}" }
+  let gate = match (self.gate, op) {
+    (GateState::Held, _) | (_, OuterOp::Held) => GateState::Held
+    (_, ClosedGate) => Closed
+    (gate, _) => gate
+  }
   {
     ops: Wrap(op, self.ops),
-    key,
     has_time_transform: self.has_time_transform || !(op is (ClosedGate | Held)),
-    has_closed_gate: self.has_closed_gate || op is ClosedGate,
-    has_held: self.has_held || op is Held,
-  }
-}
-
-///|
-fn OuterContext::is_closed(self : OuterContext) -> Bool {
-  self.has_closed_gate && !self.has_held
-}
-
-///|
-fn expr_may_set_hold(expr : PatternExpr, seen : Set[PatternExpr]) -> Bool {
-  guard seen.insert_and_check(expr) else { return false }
-  match expr.kind {
-    Hit(_) | Sample(_) | Note(_) | Chord(_) => false
-    Combine(structure) => {
-      let mut found = false
-      structure.each_child(child => {
-        if !found && expr_may_set_hold(child, seen) {
-          found = true
-        }
-      })
-      found
-    }
-    Reference(_, child) | Slice(child, _, _) | Instruments(child, _) =>
-      expr_may_set_hold(child, seen)
-    Jux(base, changed) =>
-      expr_may_set_hold(base, seen) || expr_may_set_hold(changed, seen)
-    SetControl(child, setting) =>
-      setting.key() is Hold || expr_may_set_hold(child, seen)
-    ModulateControl(child, _, key) =>
-      key is Hold || expr_may_set_hold(child, seen)
-  }
-}
-
-///|
-fn collect_heard_samples(
-  expr : PatternExpr,
-  outer : OuterContext,
-  seen_exprs : Set[(PatternExpr, String)],
-  seen_samples : Set[Int32],
-  visit : (@sound.Sample) -> Unit,
-) -> Unit {
-  guard seen_exprs.insert_and_check((expr, outer.key)) else { return }
-  if outer.is_closed() && !expr_may_set_hold(expr, Set([])) {
-    return
-  }
-  let ctx : EvalContext[CandidateEvent] = EvalContext()
-  let events = try {
-    let doc = outer.ops.apply(ctx, ctx.eval_score(expr).doc)
-    doc.repeating_controlled_onsets(within=cost => {
-      cost.work <= ONSET_WORK_LIMIT &&
-      cost.events <= ONSET_WORK_LIMIT &&
-      cost.depth <= 64
-    })
-  } catch {
-    _ => None
-  }
-  match events {
-    Some(events) =>
-      for event in events {
-        if event.is_heard() {
-          for sound in event.sounds {
-            if sound is Play(sample, ..) &&
-              seen_samples.insert_and_check(sample.number()) {
-              visit(sample)
-            }
-          }
-        }
-      }
-    None =>
-      match expr.kind {
-        Combine(Degrade(child, p, _)) if p.value() < 1.0 =>
-          collect_heard_samples(child, outer, seen_exprs, seen_samples, visit)
-        Combine(Silence | Degrade(_, _, _)) => ()
-        Combine(Stack(children)) =>
-          for child in children {
-            collect_heard_samples(child, outer, seen_exprs, seen_samples, visit)
-          }
-        Combine(Sequence(children)) if !outer.has_time_transform =>
-          for child in children {
-            collect_heard_samples(child, outer, seen_exprs, seen_samples, visit)
-          }
-        Combine(Weighted(slots)) if !outer.has_time_transform =>
-          for child in slots.members() {
-            collect_heard_samples(child, outer, seen_exprs, seen_samples, visit)
-          }
-        Combine(Every(base, changed, cycles)) if !outer.has_time_transform => {
-          if cycles.count() != 1 {
-            collect_heard_samples(base, outer, seen_exprs, seen_samples, visit)
-          }
-          collect_heard_samples(changed, outer, seen_exprs, seen_samples, visit)
-        }
-        Combine(Reverse(child)) =>
-          collect_heard_samples(
-            child,
-            outer.push(Reverse),
-            seen_exprs,
-            seen_samples,
-            visit,
-          )
-        Combine(Fast(child, scale)) =>
-          collect_heard_samples(
-            child,
-            outer.push(Fast(scale)),
-            seen_exprs,
-            seen_samples,
-            visit,
-          )
-        Combine(Slow(child, scale)) =>
-          collect_heard_samples(
-            child,
-            outer.push(Slow(scale)),
-            seen_exprs,
-            seen_samples,
-            visit,
-          )
-        Combine(Iter(child, cycles)) =>
-          collect_heard_samples(
-            child,
-            outer.push(Iter(cycles)),
-            seen_exprs,
-            seen_samples,
-            visit,
-          )
-        Combine(Ply(child, count)) =>
-          collect_heard_samples(
-            child,
-            outer.push(Ply(count)),
-            seen_exprs,
-            seen_samples,
-            visit,
-          )
-        Combine(Euclid(child, rhythm)) =>
-          collect_heard_samples(
-            child,
-            outer.push(Euclid(rhythm)),
-            seen_exprs,
-            seen_samples,
-            visit,
-          )
-        Reference(_, child) =>
-          collect_heard_samples(child, outer, seen_exprs, seen_samples, visit)
-        Jux(base, changed) if !outer.has_time_transform => {
-          collect_heard_samples(base, outer, seen_exprs, seen_samples, visit)
-          collect_heard_samples(changed, outer, seen_exprs, seen_samples, visit)
-        }
-        SetControl(child, setting) => {
-          let next_outer = match setting.key() {
-            Hold => outer.push(Held)
-            GateRatio if setting.value() == 0.0 => outer.push(ClosedGate)
-            _ => outer
-          }
-          collect_heard_samples(
-            child, next_outer, seen_exprs, seen_samples, visit,
-          )
-        }
-        ModulateControl(child, _, key) if !(key is (GateRatio | Hold)) =>
-          collect_heard_samples(child, outer, seen_exprs, seen_samples, visit)
-        _ =>
-          collect_reachable_samples(
-            expr,
-            outer.has_held,
-            Set([]),
-            seen_samples,
-            visit,
-          )
-      }
+    gate,
   }
 }
 
@@ -1215,5 +967,140 @@ pub fn PatternExpr::each_heard_sample(
   self : PatternExpr,
   visit : (@sound.Sample) -> Unit,
 ) -> Unit {
-  collect_heard_samples(self, OuterContext::empty(), Set([]), Set([]), visit)
+  let seen_heard : Set[(PatternExpr, OuterOps)] = Set([])
+  let seen_reachable : Set[(PatternExpr, Bool)] = Set([])
+  let hold_memo : Map[PatternExpr, Bool] = Map([])
+  let seen_samples : Set[Int32] = Set([])
+
+  fn may_set_hold(expr : PatternExpr) -> Bool {
+    hold_memo.get_or_init(expr, () => {
+      match expr.kind {
+        Hit(_) | Sample(_) | Note(_) | Chord(_) => false
+        Combine(structure) => structure.any_child(may_set_hold)
+        Reference(_, child) | Slice(child, _, _) | Instruments(child, _) =>
+          may_set_hold(child)
+        Jux(base, changed) => may_set_hold(base) || may_set_hold(changed)
+        SetControl(child, setting) =>
+          setting.key() is Hold || may_set_hold(child)
+        ModulateControl(child, _, key) => key is Hold || may_set_hold(child)
+      }
+    })
+  }
+
+  fn collect_reachable(expr : PatternExpr, outer_held : Bool) -> Unit {
+    guard seen_reachable.insert_and_check((expr, outer_held)) else { return }
+    match expr.kind {
+      Hit(_) | Note(_) | Chord(_) => ()
+      Sample(sample) =>
+        if seen_samples.insert_and_check(sample.number()) {
+          visit(sample)
+        }
+      Combine(structure) =>
+        structure.each_child(child => collect_reachable(child, outer_held))
+      Reference(_, child) | Slice(child, _, _) =>
+        collect_reachable(child, outer_held)
+      SetControl(child, setting) =>
+        match setting.key() {
+          Hold => collect_reachable(child, true)
+          GateRatio if setting.value() == 0.0 &&
+            !outer_held &&
+            !may_set_hold(child) => ()
+          _ => collect_reachable(child, outer_held)
+        }
+      ModulateControl(child, _, key) =>
+        collect_reachable(child, outer_held || key is Hold)
+      Jux(base, changed) => {
+        collect_reachable(base, outer_held)
+        collect_reachable(changed, outer_held)
+      }
+      Instruments(base, voices) => {
+        collect_reachable(base, outer_held)
+        collect_voice_tree_samples(voices, seen_samples, visit)
+      }
+    }
+  }
+
+  fn collect_heard(expr : PatternExpr, outer : OuterContext) -> Unit {
+    guard seen_heard.insert_and_check((expr, outer.ops)) else { return }
+    if outer.gate is Closed && !may_set_hold(expr) {
+      return
+    }
+    let ctx : EvalContext[CandidateEvent] = EvalContext()
+    let events = try {
+      let doc = outer.ops.apply(ctx, ctx.eval_score(expr).doc)
+      doc.repeating_controlled_onsets(within=cost => {
+        cost.work <= ONSET_WORK_LIMIT &&
+        cost.events <= ONSET_WORK_LIMIT &&
+        cost.depth <= 64
+      })
+    } catch {
+      _ => None
+    }
+    match events {
+      Some(events) =>
+        for event in events {
+          if event.is_heard() {
+            for sound in event.sounds {
+              if sound is Play(sample, ..) &&
+                seen_samples.insert_and_check(sample.number()) {
+                visit(sample)
+              }
+            }
+          }
+        }
+      None =>
+        match expr.kind {
+          Combine(Degrade(child, p, _)) if p.value() < 1.0 =>
+            collect_heard(child, outer)
+          Combine(Silence | Degrade(_, _, _)) => ()
+          Combine(Stack(children)) =>
+            for child in children {
+              collect_heard(child, outer)
+            }
+          Combine(Sequence(children)) if !outer.has_time_transform =>
+            for child in children {
+              collect_heard(child, outer)
+            }
+          Combine(Weighted(slots)) if !outer.has_time_transform =>
+            for child in slots.members() {
+              collect_heard(child, outer)
+            }
+          Combine(Every(base, changed, cycles)) if !outer.has_time_transform => {
+            if cycles.count() != 1 {
+              collect_heard(base, outer)
+            }
+            collect_heard(changed, outer)
+          }
+          Combine(Reverse(child)) => collect_heard(child, outer.push(Reverse))
+          Combine(Fast(child, scale)) =>
+            collect_heard(child, outer.push(Fast(scale)))
+          Combine(Slow(child, scale)) =>
+            collect_heard(child, outer.push(Slow(scale)))
+          Combine(Iter(child, cycles)) =>
+            collect_heard(child, outer.push(Iter(cycles)))
+          Combine(Ply(child, count)) =>
+            collect_heard(child, outer.push(Ply(count)))
+          Combine(Euclid(child, rhythm)) =>
+            collect_heard(child, outer.push(Euclid(rhythm)))
+          Reference(_, child) => collect_heard(child, outer)
+          Jux(base, changed) if !outer.has_time_transform => {
+            collect_heard(base, outer)
+            collect_heard(changed, outer)
+          }
+          SetControl(child, setting) => {
+            let next_outer = match setting.key() {
+              Hold => outer.push(Held)
+              GateRatio if setting.value() == 0.0 => outer.push(ClosedGate)
+              _ => outer
+            }
+            collect_heard(child, next_outer)
+          }
+          ModulateControl(child, _, key) if !(key is (GateRatio | Hold)) =>
+            collect_heard(child, outer)
+          _ => collect_reachable(expr, outer.gate is Held)
+        }
+    }
+  }
+
+  collect_heard(self, OuterContext::empty())
 }

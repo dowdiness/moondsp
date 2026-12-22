@@ -97,6 +97,7 @@ pub(all) enum PatternStructure[Node] {
   Degrade(Node, @pattern.Probability, Int32?)
   Every(Node, Node, @time.CycleCount)
 }
+pub fn[N] PatternStructure::any_child(Self[N], (N) -> Bool) -> Bool
 pub fn[N] PatternStructure::each_child(Self[N], (N) -> Unit raise?) -> Unit raise?
 pub fn[N, M] PatternStructure::map(Self[N], (N) -> M raise?) -> Self[M] raise?
 

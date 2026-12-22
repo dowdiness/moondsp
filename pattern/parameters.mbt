@@ -7,7 +7,7 @@ pub(all) suberror InvalidTimeScale {
 ///|
 /// A positive factor by which a pattern's time runs faster or slower.
 #valtype
-#derive(Eq, Debug)
+#derive(Eq, Hash, Debug)
 pub struct TimeScale {
   priv factor : @time.Rational
 }
@@ -97,7 +97,7 @@ pub(all) suberror PlyCountError {
 /// How many equal subspans `ply` divides each event into, from 1 to
 /// `PLY_COUNT_LIMIT`.
 #valtype
-#derive(Eq, Debug)
+#derive(Eq, Hash, Debug)
 pub struct PlyCount {
   priv value : Int32
 }
