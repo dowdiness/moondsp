@@ -97,6 +97,26 @@ def music():
         yield title, score, expr, 16, True
 
 
+def knob():
+    # Sensitivity is a test-local detector threshold scale. Stable and busy
+    # plateaus are wide enough to choose by hand; 1.0 is the Hinge default.
+    for name, expr in [
+        ("hinge-knob-stable", "{ ..hinge_return(20), sensitivity: 0.70 }"),
+        ("hinge-knob-light", "{ ..hinge_return(20), sensitivity: 0.90 }"),
+        ("hinge-knob-normal", "{ ..hinge_return(20), sensitivity: 1.0 }"),
+        ("hinge-knob-busy", "{ ..hinge_return(20), sensitivity: 1.03 }"),
+        ("hinge-knob-live", "{ ..hinge_return(20), sensitivity: 0.8, "
+         "knob_ms: 8000, knob: 1.03, restore_ms: 10000 }"),
+    ]:
+        yield name, "hinge_score", expr, 16, True
+    for name, expr in [
+        ("cistern-knob-stable", "{ ..cistern_return(), sensitivity: 0.05 }"),
+        ("cistern-knob-mid", "{ ..cistern_return(), sensitivity: 0.2 }"),
+        ("cistern-knob-busy", "{ ..cistern_return(), sensitivity: 1.0 }"),
+    ]:
+        yield name, "cistern_score", expr, 16, True
+
+
 def alternatives():
     yield "joinery-loose", "joinery_score", "ReturnPlan(tap=Room, gain=3, lag=0, motion=Anchored)", 16, True
     yield "cistern-wide", "cistern_score", "{ ..cistern_return(), gain: 0.7 }", 16, True
@@ -187,7 +207,7 @@ def read_take(out, stream, name, seconds, stems):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", choices=["native", "js", "wasm-gc"], default="native")
-    suites = ["calibration", "study", "sweep", "music", "alternatives", "all"]
+    suites = ["calibration", "study", "sweep", "music", "alternatives", "knob", "all"]
     parser.add_argument("--suite", choices=suites, default="all")
     parser.add_argument("--take", action="append", help="render a named take (repeat for a comparison)")
     parser.add_argument("--stems", action="store_true",
@@ -198,6 +218,8 @@ def main():
         cases.extend(music())
     if args.suite in ("alternatives", "all"):
         cases.extend(alternatives())
+    if args.suite == "knob":
+        cases.extend(knob())
     if args.take:
         missing = set(args.take) - {c[0] for c in cases}
         if missing:
@@ -233,6 +255,11 @@ def main():
         pairs += [(n, n[:-4], None) for n in names if n.endswith("-off")]
         pairs += [("hinge-19", "hinge", None), ("hinge-19-off", "hinge-off", None)]
         pairs += [(n.split("-")[0], n, None) for n, *_ in alternatives()]
+        pairs += [("hinge-knob-stable", n, None) for n in
+                  ("hinge-knob-light", "hinge-knob-normal", "hinge-knob-busy")]
+        pairs += [("hinge-knob-live", "hinge-knob-stable", None),
+                  ("cistern-knob-stable", "cistern-knob-mid", None),
+                  ("cistern-knob-stable", "cistern-knob-busy", None)]
         analyse(out, cases, pairs)
     meta = dict(target=args.target, fs=FS, suite=args.suite, gain=0.90, fade_frames=4800,
                 source=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),

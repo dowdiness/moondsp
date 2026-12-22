@@ -46,6 +46,10 @@ priv struct ReturnPlan {
   change_at : Int32
   changed : Float
   restore_at : Int32
+  sensitivity : Double
+  knob_ms : Int32
+  knob : Double
+  restore_ms : Int32
 }
 
 ///|
@@ -69,6 +73,10 @@ fn ReturnPlan::ReturnPlan(
     change_at: -1,
     changed: 0.83,
     restore_at: -1,
+    sensitivity: 1.0,
+    knob_ms: -1,
+    knob: 1.0,
+    restore_ms: -1,
   }
 }
 
@@ -89,13 +97,32 @@ priv struct ReturnClock {
 }
 
 ///|
+fn valid_knob_scale(rule : AttackRule, scale : Double) -> Bool {
+  let low = rule.low / scale
+  let high = rule.high / scale
+  scale.is_finite() &&
+  scale > 0 &&
+  low.is_finite() &&
+  low > 0 &&
+  high.is_finite() &&
+  high > low
+}
+
+///|
 fn ReturnClock::ReturnClock(plan : ReturnPlan) -> ReturnClock {
   guard plan.lag >= 0 &&
     plan.lag < 64 &&
     plan.gain.is_finite() &&
     plan.base >= 2000 &&
     plan.base <= 24000 &&
-    plan.cut_ms >= -1 else {
+    plan.cut_ms >= -1 &&
+    valid_knob_scale(plan.rule, plan.sensitivity) &&
+    (plan.knob_ms < 0 || valid_knob_scale(plan.rule, plan.knob)) &&
+    plan.knob_ms >= -1 &&
+    (
+      plan.restore_ms == -1 ||
+      (plan.knob_ms >= 0 && plan.restore_ms > plan.knob_ms)
+    ) else {
     abort("invalid clock setting")
   }
   {
@@ -169,12 +196,24 @@ fn return_rate(
 }
 
 ///|
+fn knob_sensitivity(p : ReturnPlan, ms : Int32) -> Double {
+  if p.knob_ms >= 0 &&
+    ms >= p.knob_ms &&
+    (p.restore_ms < 0 || ms < p.restore_ms) {
+    p.knob
+  } else {
+    p.sensitivity
+  }
+}
+
+///|
 /// Commit after the observation. An age of zero includes the current pulse.
 /// The 20 ms intervention changes gain after the tap. It never gates audio,
 /// the detector, history writes or the smoothing state.
 fn ReturnClock::commit(c : ReturnClock, rms : Double, hz : Double) -> Bool {
   let p = c.plan
-  let pulse = c.detector.read(rms)
+  let sensitivity = knob_sensitivity(p, c.ms)
+  let pulse = c.detector.read_with(rms, sensitivity)
   let amp = rms / (0.13 + rms)
   let power = c.meter.power
   let bright = (hz - 270.0) / (hz + 270.0) * power / (power + 0.00035)

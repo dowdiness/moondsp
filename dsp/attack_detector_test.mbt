@@ -69,7 +69,21 @@ fn AttackDetector::reset(self : AttackDetector) -> Unit {
 /// half the previous level. A timeout clears the estimate without replaying a
 /// missed edge. An above-threshold crossing inside the gap consumes the arm.
 fn AttackDetector::read(self : AttackDetector, rms : Double) -> Bool {
+  self.read_with(rms, 1.0)
+}
+
+///|
+/// An experiment-only sensitivity scale. It divides both thresholds while
+/// leaving the measured rise and its history in their original units, so a
+/// live control change does not rescale past readings.
+fn AttackDetector::read_with(
+  self : AttackDetector,
+  rms : Double,
+  sensitivity : Double,
+) -> Bool {
   let rule = self.rule
+  let low = rule.low / sensitivity
+  let high = rule.high / sensitivity
   let value = rms - rule.past * self.levels[self.write]
   self.levels[self.write] = rms
   self.write = (self.write + 1) % self.levels.length()
@@ -79,10 +93,10 @@ fn AttackDetector::read(self : AttackDetector, rms : Double) -> Bool {
   } else if self.age_ms >= 0 {
     self.age_ms += 1
   }
-  if value < rule.low {
+  if value < low {
     self.armed = true
   }
-  guard self.armed && value > rule.high else { return false }
+  guard self.armed && value > high else { return false }
   self.armed = false
   guard self.age_ms < 0 || self.age_ms > rule.gap_ms else { return false }
   self.interval_ms = self.age_ms.max(0)

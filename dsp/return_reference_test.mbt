@@ -111,7 +111,14 @@ fn verify_return_clock(plan : ReturnPlan, t : ReturnLog) -> Unit raise {
     let p = (a.p + b.p) * 0.5
     levels[k] = p.sqrt()
     let hz = reference_brightness(48000, p, (a.d + b.d) * 0.5)
-    let pulse = hits.crossing(levels, k, plan.rule)
+    let sensitivity = knob_sensitivity(plan, k)
+    let scaled = AttackRule(
+      past=plan.rule.past,
+      low=plan.rule.low / sensitivity,
+      high=plan.rule.high / sensitivity,
+      gap_ms=plan.rule.gap_ms,
+    )
+    let pulse = hits.crossing(levels, k, scaled)
     guard t.at[k] == n &&
       (levels[k] - t.rms[k]).abs() < 1.0e-13 &&
       (hz - t.hz[k]).abs() < 1.0e-8 &&
