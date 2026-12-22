@@ -28,6 +28,16 @@ warnings=-1-9
 frames=262144
 case "$mode" in
   stages) paths="$here/paths.txt" ;;
+  derived)
+    paths="$here/derived.txt"
+    # Each release probe constructs a single path of the four.
+    warnings=-1-6-7-9
+    cp dsp/pm_drum_test.mbt "$work/probe/pm_drum.mbt"
+    cp dsp/derived_temporal_test.mbt "$work/probe/derived.mbt"
+    cp "$here/derived.mbt.in" "$work/probe/struck.mbt"
+    # Its phase reads call the sine without an Oscillator.
+    sed -i 's|"dowdiness/moondsp/dsp",|&\n  "dowdiness/moondsp/trig",|' "$work/probe/moon.pkg"
+    ;;
   meters|detectors|stereo)
     paths="$here/$mode.txt"
     cp dsp/control_meter_test.mbt "$work/probe/control.mbt"
@@ -68,7 +78,7 @@ case "$mode" in
       done
     fi
     ;;
-  *) echo "expected stages, meters, detectors, stereo, duet, attack, music or return" >&2; exit 2 ;;
+  *) echo "expected stages, derived, meters, detectors, stereo, duet, attack, music or return" >&2; exit 2 ;;
 esac
 sed '/^int main(/,$d' scripts/bench-stereo/native.c > "$work/bench.h"
 ccflags=(-O3 -ffp-contract=off -fwrapv -fno-strict-aliasing -I"$home/include" -I"$work")

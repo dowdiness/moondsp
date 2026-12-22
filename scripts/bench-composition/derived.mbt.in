@@ -1,0 +1,107 @@
+// Restrike every 6000 frames, before any 7680-frame tail ends, so every
+// frame runs the whole path. Input drives only the PM pair.
+
+///|
+priv trait Voice {
+  fn strike(Self, Float) -> Unit
+  fn sound(Self) -> Float
+}
+
+///|
+priv struct Struck[V] {
+  voice : V
+  mut frame : Int32
+}
+
+///|
+fn[V] Struck::Struck(voice : V) -> Struck[V] {
+  { voice, frame: 0 }
+}
+
+///|
+impl[V : Voice] TrialStage for Struck[V] with fn tick(self, _x) {
+  if self.frame == 0 {
+    self.voice.strike(1.0)
+  }
+  self.frame = if self.frame == 5999 { 0 } else { self.frame + 1 }
+  self.voice.sound()
+}
+
+///|
+impl[V : Voice] TrialStage for Struck[V] with fn reset(self) {
+  self.voice.strike(0.0)
+  self.frame = 0
+}
+
+///|
+impl Voice for Burst with fn strike(self, peak) { self.start(peak) }
+
+///|
+impl Voice for Burst with fn sound(self) { self.tick() }
+
+///|
+impl[C : Curve] Voice for Decay[C] with fn strike(self, peak) { self.start(peak) }
+
+///|
+impl[C : Curve] Voice for Decay[C] with fn sound(self) { self.tick() }
+
+///|
+/// Read the level a tick will move from, as the derived line does.
+priv struct AdsrLine {
+  env : @dsp.Adsr
+}
+
+///|
+fn AdsrLine::AdsrLine(length : Double) -> AdsrLine {
+  let second = try! @dsp.SampleRate(1.0)
+  let time = t => @dsp.StageTime::assume_valid_seconds(t, second)
+  {
+    env: @dsp.Adsr(
+      attack=time(0.0),
+      decay=time(length),
+      sustain=@dsp.SustainLevel::assume_valid(0.0),
+      release=time(0.0),
+    ),
+  }
+}
+
+///|
+impl Voice for AdsrLine with fn strike(self, peak) {
+  if peak == 0.0F { self.env.reset() } else { self.env.gate_on() }
+}
+
+///|
+impl Voice for AdsrLine with fn sound(self) {
+  let y = self.env.level()
+  ignore(self.env.tick())
+  y
+}
+
+///|
+impl Voice for PmDrum[StraightPM] with fn strike(self, v) { PmDrum::strike(self, v) }
+
+///|
+impl Voice for PmDrum[StraightPM] with fn sound(self) { self.tick() }
+
+///|
+impl[C : Curve] Voice for DerivedHit[C] with fn strike(self, v) {
+  DerivedHit::strike(self, v)
+}
+
+///|
+impl[C : Curve] Voice for DerivedHit[C] with fn sound(self) { self.tick() }
+
+///|
+priv struct Pair[T] {
+  tone : T
+}
+
+///|
+impl[T : DrumTone] TrialStage for Pair[T] with fn tick(self, x) {
+  self.tone.sample(0.00458F + 0.001F * x, 0.1875F, 0.5F)
+}
+
+///|
+impl[T : DrumTone] TrialStage for Pair[T] with fn reset(self) {
+  self.tone.rewind()
+}

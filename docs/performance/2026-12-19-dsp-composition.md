@@ -181,3 +181,53 @@ Use short fixed buffers and stream the comparison checksum. Start
 with 128, repeat 64 and 256, then include control and output conversion.
 Record firmware revision, compiler flags, flash, stack and RAM, allocations,
 mean and worst callback, and underruns before deciding on device use.
+
+## Derived decays and phase reads, 2026-12-22
+
+[#396](https://github.com/dowdiness/moondsp/issues/396) rebuilds four direct
+paths from [two updates and a counted life](../development/2026-12-22-dsp-derived-temporal.md).
+`bash scripts/bench-composition/run.sh derived` applies the protocol above
+to them: 48 kHz, 80 sweeps per cell, a restrike every 6,000 frames so no
+frame is idle. Base `a2ce2cd2` with these local sources, same host and
+tools as above, moonc ca74ebe6d.
+
+Mean ± SD in µs per 128 frames, then the ratio of means.
+
+| Target | Path | direct | derived | derived / direct |
+|---|---|---:|---:|---:|
+| Native | leaking decay (`Burst`) | 0.362 ± 0.017 | 0.457 ± 0.019 | 1.26 |
+| Native | line (`Adsr`, level then tick) | 0.190 ± 0.009 | 0.164 ± 0.020 | 0.86 |
+| Native | PM pair (two `Oscillator`s) | 1.061 ± 0.093 | 1.216 ± 0.040 | 1.15 |
+| Native | whole hit (`PmDrum`) | 1.386 ± 0.048 | 1.488 ± 0.076 | 1.07 |
+| Wasm-GC | leaking decay | 0.385 ± 0.012 | 0.475 ± 0.016 | 1.23 |
+| Wasm-GC | line | 0.713 ± 0.055 | 0.280 ± 0.018 | 0.39 |
+| Wasm-GC | PM pair | 2.576 ± 0.129 | 2.477 ± 0.183 | 0.96 |
+| Wasm-GC | whole hit | 3.741 ± 0.261 | 2.949 ± 0.105 | 0.79 |
+
+The line rows do not compare equal work. `Adsr` also carries four stages,
+and the row reads its level before each tick to line the samples up.
+
+Three temporary edits located the differences. Each changed arithmetic,
+none changed the composition.
+
+| Edit to the derived source | Path | Ratio before | Ratio after |
+|---|---|---:|---:|
+| Drop `feed * 0` from the decay | leaking decay, Native / Wasm-GC | 1.26 / 1.26 | 1.01 / 1.01 |
+| Skip `trunc` below half a turn (kept) | PM pair, Native | 1.55 | 1.16 |
+| Convert with the unchecked `%f32.to_i32` | PM pair, Native | 1.15 | 1.00 |
+
+Setup, live bytes and code at 128 frames, direct / derived:
+
+| Path | Native setup | Native live B | Native code B | Wasm-GC setup | Wasm-GC code B |
+|---|---:|---:|---:|---:|---:|
+| leaking decay | 2 / 3 | 48 / 72 | 1470 / 1766 | 2 / 3 | 2252 / 2480 |
+| line | 4 / 3 | 128 / 72 | 2554 / 1622 | 5 / 3 | 2819 / 1524 |
+| PM pair | 4 / 4 | 96 / 96 | 2410 / 2282 | 4 / 4 | 1816 / 1564 |
+| whole hit | 8 / 11 | 208 / 280 | 4414 / 4934 | 8 / 11 | 3165 / 3154 |
+
+Every cell counted zero allocations in the cold sweep, the reset and the
+second sweep. Direct and derived traces matched bit for bit at 64, 128 and
+256 frames, and their fingerprints matched across Native and Wasm-GC. The
+largest single 128-frame call was 451 µs (Wasm-GC, direct PM pair). The
+Wasm-GC hit ratio moved by 0.18 between batches of an earlier run, so treat
+those ratios as noise-limited. No RP2350, JS timing or callback deadline was measured.
