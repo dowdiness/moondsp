@@ -401,22 +401,26 @@ fn ScoreWriter::write_material(
     Anonymous,
   )
   self.words[cursor] = self.used
-  // Write each anchor's address once. Duplicate `(address, ordinal, period,
-  // content_rank)` disambiguation and final key sorting run in
-  // `MusicGraph::write_index` once content ranks are known.
+  // Write each anchor's address once and sort loop members by key,
+  // preserving appearance order within equal-key blocks for occurrence matching.
   for (first, anchor) in anchors {
     let address = self.write_address(anchor, at)
     for i in first..<(first + anchor.summary.shape.count()) {
       self.words[keys[i]] = address
     }
   }
-  if placement is Loop(music) {
-    music.index_start = cursor + 1
-    for key in keys {
-      music.keys.push(key)
-      cursor += 1
-      self.words[cursor] = 0
+  let order = Array::makei(keys.length(), i => i)
+  order.sort_by((a, b) => {
+    let cmp = compare_member_keys(self.words, keys[a], self.words, keys[b])
+    if cmp != 0 {
+      cmp
+    } else {
+      a.compare(b)
     }
+  })
+  for row in order {
+    cursor += 1
+    self.words[cursor] = row
   }
   self.write_routes(root, cursor + 1, at)
   (start, ReadOnlyArray::from_array(origins))

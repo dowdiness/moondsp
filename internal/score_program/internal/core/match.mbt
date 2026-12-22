@@ -106,9 +106,15 @@ fn compare_arrangement(base : Program, next : Program) -> Comparison {
   if a[14] != b[14] {
     return DifferentArrangement
   }
-  fn equal_words(x : Int32, y : Int32, count : Int32) -> Bool {
+  fn equal_words(
+    lhs : FixedArray[Int32],
+    x : Int32,
+    rhs : FixedArray[Int32],
+    y : Int32,
+    count : Int32,
+  ) -> Bool {
     for i in 0..<count {
-      if a[x + i] != b[y + i] {
+      if lhs[x + i] != rhs[y + i] {
         return false
       }
     }
@@ -160,12 +166,26 @@ fn compare_arrangement(base : Program, next : Program) -> Comparison {
           let c_idx = b[y + 3 + m + q]
           let c_pos = b[y + 2 + c_idx]
           let c_rank = candidate.ranks[b[c_pos + 6]]
+          let mut occ = 0
+          for prev_q in j..<q {
+            let prev_idx = b[y + 3 + m + prev_q]
+            let prev_pos = b[y + 2 + prev_idx]
+            if candidate.ranks[b[prev_pos + 6]] == c_rank &&
+              equal_words(b, prev_pos, b, c_pos, 4) {
+              occ += 1
+            }
+          }
+          let mut seen = 0
           for p in i..<i_end {
             let p_idx = a[x + 3 + n + p]
             let p_pos = a[x + 2 + p_idx]
-            if equal_words(p_pos, c_pos, 4) && old.ranks[a[p_pos + 6]] == c_rank {
-              members[c_idx] = (p_idx + 1).to_uint16()
-              break
+            if old.ranks[a[p_pos + 6]] == c_rank &&
+              equal_words(a, p_pos, b, c_pos, 4) {
+              if seen == occ {
+                members[c_idx] = (p_idx + 1).to_uint16()
+                break
+              }
+              seen += 1
             }
           }
         }
@@ -179,14 +199,14 @@ fn compare_arrangement(base : Program, next : Program) -> Comparison {
   let y = b[15] + 5
   let n = a[x - 1]
   let m = b[y - 1]
-  guard n == m && (a[14] != 2 || equal_words(a[15], b[15], 4)) else {
+  guard n == m && (a[14] != 2 || equal_words(a, a[15], b, b[15], 4)) else {
     return DifferentArrangement
   }
   for i in 0..<n {
     let left = x + n + 10 * a[x + i]
     let right = y + m + 10 * b[y + i]
     if compare_occurrence_ids(a, a[left], b, b[right]) != 0 ||
-      !equal_words(left + 2, right + 2, 8) {
+      !equal_words(a, left + 2, b, right + 2, 8) {
       return DifferentArrangement
     }
   }
