@@ -376,7 +376,28 @@ pub fn append_instrument(
   guard existing.length() < INSTRUMENT_ENTRIES else {
     raise BankFull(INSTRUMENT_ENTRIES)
   }
-  { name: name.to_owned(), slot: existing.length(), description, controls, }
+  let slot = existing.length()
+  {
+    name: name.to_owned(),
+    slot,
+    description,
+    controls: controls_of(slot, controls),
+  }
+}
+
+///|
+/// The declaration behind `key`, when one of this catalog's instruments has it.
+pub fn Catalog::declared_control(
+  self : Catalog,
+  key : @control.Control,
+) -> ControlSpec? {
+  guard key
+    is (OnsetParam(_, instrument=Some(number))
+    | FollowParam(_, instrument=Some(number))) &&
+    self.instrument_at(number) is Some(instrument) else {
+    return None
+  }
+  instrument.controls.iter().find_first(spec => spec.key == key)
 }
 
 ///|

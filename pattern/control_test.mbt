@@ -144,3 +144,18 @@ test "deliverable: sequence c3 e3 g3 fast 2 produces 6 events" {
   @debug.assert_eq(events[5].part.begin, @time.Rational(5L, 6L))
   @debug.assert_eq(events[5].part.end_, @time.Rational(1L, 1L))
 }
+
+///|
+test "controls of different instruments are different content" {
+  let on = (instrument : Int32) => {
+    @control.Control::OnsetParam(0, instrument=Some(instrument))
+  }
+  let set = instrument => @pattern.control(on(instrument), 0.5)
+  assert_true(set(1).same_content(set(1)))
+  assert_false(set(1).same_content(set(2)))
+  let select = instrument => {
+    @pattern.control(Gain, 0.5).select_control(on(instrument))
+  }
+  assert_true(select(1).same_content(select(1)))
+  assert_false(select(1).same_content(select(2)))
+}

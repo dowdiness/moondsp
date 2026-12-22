@@ -528,6 +528,16 @@ fn[A] bind_control_kernel(
 }
 
 ///|
+/// A control's name as content, telling one instrument's from another's.
+fn content_name(key : @control.Control) -> String {
+  match key {
+    OnsetParam(_, instrument=Some(number))
+    | FollowParam(_, instrument=Some(number)) => "\{key}@\{number}"
+    _ => key.name()
+  }
+}
+
+///|
 /// A scalar control source whose content is tracked automatically.
 pub fn control(key : @control.Control, value : Double) -> Pat[ControlMap] {
   controls(ControlMap::single(key, value))
@@ -541,7 +551,7 @@ pub fn controls(values : ControlMap) -> Pat[ControlMap] {
   let pat = Pat::pure(values)
   let parts : Array[String] = []
   values.values.each((key, value) => {
-    let name = key.name()
+    let name = content_name(key)
     parts.push("control:\{name.length()}:\{name}:\{value}")
   })
   make_pat(
@@ -571,6 +581,7 @@ fn[A] select_control_kernel(
   key : @control.Control,
   value : Double?,
 ) -> Pat[A] {
+  let name = content_name(key)
   let condition = match value {
     Some(v) => "equals:\{v}"
     None => "present"
@@ -587,7 +598,7 @@ fn[A] select_control_kernel(
           }
       }
     },
-    "select:\{key.name().length()}:\{key.name()}:" + condition,
+    "select:\{name.length()}:\{name}:" + condition,
   )
 }
 

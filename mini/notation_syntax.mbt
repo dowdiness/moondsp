@@ -80,6 +80,7 @@ fn SoundName::parse(name : String, catalog : @sound.Catalog) -> SoundName? {
 
 ///|
 /// A name `.s("…")` accepts: an instrument or a sample.
+#derive(Eq)
 priv enum VoiceName {
   Instrument(@sound.Instrument)
   Sample(@sound.Sample)

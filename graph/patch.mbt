@@ -60,6 +60,32 @@ pub fn[K] Patch::bindings(self : Patch[K]) -> BindingMap[K] {
 }
 
 ///|
+/// The same patch with every bound key renamed by `rename`, which must keep
+/// different keys different.
+pub fn[K, L : Eq] Patch::rename_keys(
+  self : Patch[K],
+  rename : (K) -> L,
+) -> Patch[L] {
+  let { graph, bindings, } = self.template
+  let keys = bindings.slots.keys.map(rename)
+  for i, key in keys {
+    for j in 0..<i {
+      guard keys[j] != key else { abort("two keys renamed to one") }
+    }
+  }
+  {
+    template: {
+      graph,
+      bindings: {
+        order: bindings.order,
+        slots: { keys, rows: bindings.slots.rows, },
+        defaults: bindings.defaults,
+      },
+    },
+  }
+}
+
+///|
 /// Authoring indices of the ADSR envelope nodes that survived optimization.
 pub fn[K] Patch::adsr_nodes(self : Patch[K]) -> ReadOnlyArray[Int32] {
   self.template.graph().adsr_nodes()

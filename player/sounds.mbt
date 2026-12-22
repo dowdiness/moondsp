@@ -99,6 +99,9 @@ pub suberror VoicePatchError {
   InvalidControl(@sound.ControlSpecError)
   /// A declared instrument control was never bound to any DSP target.
   UnboundControl(String)
+  /// The patch binds the same control of two instruments. The sound bank says
+  /// which instrument a patch plays, so it could not tell them apart.
+  AmbiguousControl(@moondsp.Control)
 }
 
 ///|
@@ -113,6 +116,8 @@ pub impl Show for VoicePatchError with fn output(self, logger) {
       logger.write_string(
         "declared instrument control '\{name}' is not bound to any DSP target",
       )
+    AmbiguousControl(key) =>
+      logger.write_string("patch binds '\{key}' of more than one instrument")
   }
 }
 
@@ -271,6 +276,19 @@ pub fn BodyBuilder::live(
 }
 
 ///|
+/// Whatever instrument plays `patch`, its controls must stay distinct.
+fn check_controls(
+  patch : @moondsp.Patch[@moondsp.Control],
+) -> Unit raise VoicePatchError {
+  let seen : Array[@moondsp.Control] = []
+  for key in patch.bindings().keys() {
+    let own = key.on_instrument(None)
+    guard !seen.contains(own) else { raise AmbiguousControl(own) }
+    seen.push(own)
+  }
+}
+
+///|
 /// Parse a validated `patch` and polyphony `voices` (>= 1) into a `VoicePatch`.
 pub fn VoicePatch::VoicePatch(
   patch : @moondsp.Patch[@moondsp.Control],
@@ -279,6 +297,7 @@ pub fn VoicePatch::VoicePatch(
   if voices <= 0 {
     raise NonPositiveVoices(voices)
   }
+  check_controls(patch)
   { patch, body: None, controls: [], voices, }
 }
 
@@ -333,6 +352,10 @@ pub fn VoicePatch::instrument(
         ),
       )
     None => None
+  }
+  check_controls(patch)
+  if body_patch is Some(body) {
+    check_controls(body)
   }
   let controls = table.finish()
   let voice_keys = patch.bindings().keys()
@@ -671,12 +694,17 @@ pub fn Sounds::sampler(self : Sounds) -> VoicePatch {
 }
 
 ///|
+/// The voices of `instrument`, or of a drum or the sampler. Declared controls
+/// belong to that instrument alone, however many sounds use this patch.
 fn VoicePatch::pool(
   self : VoicePatch,
   ctx : @moondsp.DspContext,
+  instrument? : @sound.Instrument,
 ) -> @moondsp.VoicePool[@moondsp.Control] raise @moondsp.VoicePoolError {
+  let number = instrument.map(i => i.number())
+  let own = (key : @moondsp.Control) => key.on_instrument(number)
   @moondsp.VoicePool(
-    self.patch,
+    self.patch.rename_keys(own),
     ctx,
     max_voices=self.voices,
     gate_key=@moondsp.Control::Gate,
@@ -687,7 +715,7 @@ fn VoicePatch::pool(
       delay_send=@moondsp.Control::DelaySend,
       duck=@moondsp.Control::Duck,
     ),
-    body?=self.body,
+    body?=self.body.map(body => body.rename_keys(own)),
   )
 }
 
@@ -716,7 +744,7 @@ fn Sounds::voices(
   let instruments : Array[@moondsp.VoicePool[@moondsp.Control]] = []
   for entry in self.instruments {
     let (inst, vp) = entry
-    let pool = vp.pool(ctx) catch {
+    let pool = vp.pool(ctx, instrument=inst) catch {
       error => raise InvalidInstrument(inst, error)
     }
     instruments.push(pool)

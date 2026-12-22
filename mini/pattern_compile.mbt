@@ -849,6 +849,27 @@ fn[L] validate_pattern_tree(
 }
 
 ///|
+/// An instrument's own control must be one `catalog` declares, taking `values`.
+fn require_declared(
+  catalog : @sound.Catalog,
+  key : @control.Control,
+  values : Array[Double],
+) -> Unit raise SourceProblem {
+  guard key.is_instrument_param() else { return }
+  guard catalog.declared_control(key) is Some(spec) else {
+    raise Mistake(0, "no instrument declares the control '\{key}'")
+  }
+  for value in values {
+    guard spec.admits(value) else {
+      raise Mistake(
+        0,
+        "control '\{spec.name()}' expects a value between \{spec.min()} and \{spec.max()}, got \{value}",
+      )
+    }
+  }
+}
+
+///|
 /// Validate catalog membership, pitch finiteness, and construction limits.
 fn validate_pattern_expr(
   expr : @score.PatternExpr,
@@ -877,7 +898,11 @@ fn validate_pattern_expr(
       }
     }
     Combine(structure) => structure.each_child(visit_child)
-    Reference(_, child, ..) | SetControl(child, _) => visit_child(child)
+    Reference(_, child, ..) => visit_child(child)
+    SetControl(child, setting) => {
+      visit_child(child)
+      require_declared(catalog, setting.key(), [setting.value()])
+    }
     Jux(left, right) => {
       visit_child(left)
       visit_child(right)
@@ -909,9 +934,21 @@ fn validate_pattern_expr(
       visit_child(base)
       validate_pattern_tree(indices, _ => (), visits, depth + 1)
     }
-    ModulateControl(base, values, _) => {
+    ModulateControl(base, values, key) => {
       visit_child(base)
-      validate_pattern_tree(values, _ => (), visits, depth + 1)
+      require_declared(catalog, key, [])
+      validate_pattern_tree(
+        values,
+        input => {
+          let reached = match input {
+            Value(value) => [value]
+            Signal(_, low~, high~, ..) => [low, high]
+          }
+          require_declared(catalog, key, reached)
+        },
+        visits,
+        depth + 1,
+      )
     }
   }
 }

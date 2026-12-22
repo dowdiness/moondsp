@@ -79,7 +79,7 @@ fn control_domain_message(key : @control.Control) -> String {
     Gate => "\{key}() expects 0 or 1"
     GateRatio => "gate() expects a fraction between 0 and 1"
     Velocity => "\{key}() expects a level between 0 and 1"
-    OnsetParam(_) | FollowParam(_) => "param() expects a finite number"
+    OnsetParam(_, ..) | FollowParam(_, ..) => "param() expects a finite number"
   }
 }
 
@@ -315,91 +315,101 @@ fn ControlArgument::read_spec(
 }
 
 ///|
-fn Parser::collect_selected_voices(
-  self : Parser,
-  id : ExprId,
-  instruments : Array[@sound.Instrument],
-  samples : Array[@sound.Sample],
-) -> Unit {
-  match self.expressions[id.0].node {
-    Sounds(_) | Silence => ()
-    Notes(_) | Chords(_) => {
-      let def = self.catalog.instruments()[0]
-      if !instruments.contains(def) {
-        instruments.push(def)
-      }
-    }
-    Instruments(_, voices) =>
-      voices.each_word((voice, _) => {
-        match voice {
-          Instrument(inst) =>
-            if !instruments.contains(inst) {
-              instruments.push(inst)
-            }
-          Sample(sample) =>
-            if !samples.contains(sample) {
-              samples.push(sample)
-            }
-        }
-      })
-    Stack(children) =>
-      for child in children {
-        self.collect_selected_voices(child, instruments, samples)
-      }
-    Reference(_, definition) =>
-      self.collect_selected_voices(definition.body, instruments, samples)
-    Apply(inner, _) => self.collect_selected_voices(inner, instruments, samples)
-  }
+/// What the notes of one pattern may play.
+priv struct NoteVoices {
+  /// Chosen by the last `.s`, or the default where there is none.
+  chosen : Array[VoiceName]
+  /// Kept from earlier where the last `.s` may rest or a `?` drops it. Layers
+  /// are judged one by one, so two that fill each other's rests still count as
+  /// resting. The value is only ever set on a control of the written name.
+  kept : Array[@sound.Instrument]
 }
 
 ///|
+fn Parser::note_voices(self : Parser, pattern : ExprId) -> NoteVoices {
+  let voices = NoteVoices::{ chosen: [], kept: [], }
+  let seen_chosen = FixedArray::make(pattern.0 + 1, false)
+  let seen_kept = FixedArray::make(pattern.0 + 1, false)
+  fn visit(id : ExprId, is_kept : Bool) -> Unit {
+    let seen = if is_kept { seen_kept } else { seen_chosen }
+    if seen[id.0] {
+      return
+    }
+    seen[id.0] = true
+    fn plays(voice : VoiceName) -> Unit {
+      if !is_kept {
+        if !voices.chosen.contains(voice) {
+          voices.chosen.push(voice)
+        }
+      } else if voice is Instrument(instrument) &&
+        !voices.kept.contains(instrument) {
+        voices.kept.push(instrument)
+      }
+    }
+
+    let node = self.expressions[id.0].node
+    match node {
+      Notes(_) | Chords(_) => plays(Instrument(self.catalog.instruments()[0]))
+      Instruments(NoteExpr(base), notation) =>
+        match notation.coverage((voice, _) => plays(voice)) {
+          Continuous => ()
+          Partial => visit(base, true)
+          Silent => visit(base, is_kept)
+        }
+      Sounds(_) | Silence | Stack(_) | Reference(_, _) | Apply(_, _) =>
+        node.each_child(child => visit(child, is_kept))
+    }
+  }
+
+  visit(pattern, false)
+  voices
+}
+
+///|
+/// The control `param_name` of each instrument that notes of `child` may play.
+/// A chosen instrument must declare it and take the value. One that is only
+/// kept takes the value when it can.
 fn Parser::resolve_named_control(
   self : Parser,
   child : ExprId,
   param_name : String,
   name_at : Int32,
   argument : ControlArgument,
-) -> ResolvedTransform raise SourceProblem {
-  let instruments : Array[@sound.Instrument] = []
-  let samples : Array[@sound.Sample] = []
-  self.collect_selected_voices(child, instruments, samples)
-  if !samples.is_empty() {
-    raise Mistake(
-      name_at,
-      "sample '\{samples[0].name()}' has no instrument control named '\{param_name}'",
-    )
-  }
-  guard !instruments.is_empty() else {
+) -> Array[ResolvedTransform] raise SourceProblem {
+  let { chosen, kept, } = self.note_voices(child)
+  guard !chosen.is_empty() else {
     raise Mistake(
       name_at,
       "param(\"\{param_name}\", ...) requires a note pattern with an instrument; drums and silence have no instrument controls",
     )
   }
-  let first_inst = instruments[0]
-  guard first_inst.resolve_control(param_name[:]) is Some(first_spec) else {
-    raise Mistake(
-      name_at,
-      "instrument '\{first_inst.name()}' has no control named '\{param_name}'",
-    )
-  }
-  let value = argument.read_spec(first_spec, first_inst.name())
-  for i in 1..<instruments.length() {
-    let inst = instruments[i]
-    guard inst.resolve_control(param_name[:]) is Some(spec) else {
-      raise Mistake(
-        name_at,
-        "instrument '\{inst.name()}' has no control named '\{param_name}'",
-      )
+  let steps : Array[ResolvedTransform] = []
+  for voice in chosen {
+    match voice {
+      Sample(sample) =>
+        raise Mistake(
+          name_at,
+          "sample '\{sample.name()}' has no instrument control named '\{param_name}'",
+        )
+      Instrument(inst) => {
+        guard inst.resolve_control(param_name[:]) is Some(spec) else {
+          raise Mistake(
+            name_at,
+            "instrument '\{inst.name()}' has no control named '\{param_name}'",
+          )
+        }
+        steps.push(Control(spec.key(), argument.read_spec(spec, inst.name())))
+      }
     }
-    guard spec.key() == first_spec.key() else {
-      raise Mistake(
-        name_at,
-        "control '\{param_name}' maps to different internal slots on '\{first_inst.name()}' and '\{inst.name()}'; apply .param() to each instrument separately",
-      )
-    }
-    ignore(argument.read_spec(spec, inst.name()))
   }
-  Control(first_spec.key(), value)
+  for inst in kept {
+    if !chosen.contains(Instrument(inst)) &&
+      inst.resolve_control(param_name[:]) is Some(spec) {
+      let value = argument.read_spec(spec, inst.name()) catch { _ => continue }
+      steps.push(Control(spec.key(), value))
+    }
+  }
+  steps
 }
 
 ///|
@@ -428,7 +438,12 @@ fn Parser::resolve_transform(
         })
         return self.append_expression(span, Stack(mapped))
       }
-      self.resolve_named_control(child, param_name, name_at, argument)
+      let steps = self.resolve_named_control(
+        child, param_name, name_at, argument,
+      )
+      return steps.fold(init=child, (base, step) => {
+        self.append_expression(span, Apply(base, step))
+      })
     }
     Filter(kind, frequency_hz, resonance) => {
       let filtered = self.resolve_transform(

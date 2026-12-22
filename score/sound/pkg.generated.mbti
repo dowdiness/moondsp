@@ -43,6 +43,7 @@ pub impl Show for SoundNameError
 type Catalog
 pub fn Catalog::add_instrument(Self, StringView, description? : String, controls? : ReadOnlyArray[ControlSpec]) -> Self raise SoundNameError
 pub fn Catalog::add_sample(Self, StringView, root~ : @pitch.RootPitch) -> Self raise SoundNameError
+pub fn Catalog::declared_control(Self, @control.Control) -> ControlSpec?
 pub fn Catalog::empty() -> Self
 pub fn Catalog::extends_layout(Self, Self) -> Bool
 pub fn Catalog::instrument(Self, StringView) -> Instrument?

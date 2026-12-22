@@ -67,6 +67,10 @@ struct ControlSpec {
 }
 
 ///|
+/// How many indices `Control::encode` can number.
+const ONSET_INDICES : Int32 = 1 << 20
+
+///|
 fn key_matches_ownership(
   key : @control.Control,
   ownership : ControlOwnership,
@@ -74,12 +78,12 @@ fn key_matches_ownership(
   match ownership {
     VoiceOnset | SharedLive =>
       match key {
-        OnsetParam(id) => id >= 0
+        OnsetParam(id, ..) => id >= 0 && id < ONSET_INDICES
         _ => false
       }
     VoiceFollow =>
       match key {
-        FollowParam(id) => id >= 0 && id < MAX_FOLLOW_CONTROLS
+        FollowParam(id, ..) => id >= 0 && id < MAX_FOLLOW_CONTROLS
         _ => false
       }
   }
@@ -143,6 +147,15 @@ pub fn ControlSpec::admits(self : ControlSpec, value : Double) -> Bool {
 }
 
 ///|
+/// `controls` as instrument `number` declares them.
+fn controls_of(
+  number : Int32,
+  controls : ReadOnlyArray[ControlSpec],
+) -> ReadOnlyArray[ControlSpec] {
+  controls.map(spec => { ..spec, key: spec.key.on_instrument(Some(number)), })
+}
+
+///|
 /// Single-source-of-truth builder for one instrument's control table.
 /// Assigns instrument-local `OnsetParam(id)` / `FollowParam(id)` keys and
 /// validates names, duplicates, ranges, and defaults fail-fast.
@@ -172,12 +185,12 @@ pub fn ControlTableBuilder::add(
     }
   }
   let key : @control.Control = match ownership {
-    VoiceOnset | SharedLive => OnsetParam(self.next_onset)
+    VoiceOnset | SharedLive => OnsetParam(self.next_onset, instrument=None)
     VoiceFollow => {
       guard self.next_follow < MAX_FOLLOW_CONTROLS else {
         raise TooManyFollowControls(MAX_FOLLOW_CONTROLS)
       }
-      FollowParam(self.next_follow)
+      FollowParam(self.next_follow, instrument=None)
     }
   }
   let spec = ControlSpec(name, key~, ownership~, min~, max~, default~)

@@ -329,7 +329,10 @@ fn NoteRow::NoteRow(
     ) => @read.sample(f, bus, k, clock)),
     values: FixedArray::make(controls.length(), @control.ControlValue::absent()),
     signals: FixedArray::make(controls.length(), None),
-    param_keys: FixedArray::make(max_params, @control.Control::OnsetParam(0)),
+    param_keys: FixedArray::make(
+      max_params,
+      @control.Control::OnsetParam(0, instrument=None),
+    ),
     param_values: FixedArray::make(max_params, @control.ControlValue::absent()),
     param_signals: FixedArray::make(max_params, None),
     param_count: 0,

@@ -653,3 +653,22 @@ test "oscillator accepts Double directly with identical output to constant signa
   signal_rt.process()
   @debug.assert_eq(literal_rt.output().left(), signal_rt.output().left())
 }
+
+///|
+test "Patch::rename_keys changes only the names of its controls" {
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=8,
+  )
+  let patch : @graph.Patch[String] = @graph.Patch::build(p => {
+    p.param("a", default=0.25) + p.param("b", default=0.5)
+  })
+  let renamed = patch.rename_keys(key => (key, 7))
+  assert_true(renamed.same_topology(patch))
+  assert_true(renamed.control(("a", 8)) is None)
+  guard renamed.control(("b", 7)) is Some(b) else { fail("b keeps its target") }
+  let audio = @graph.PatchRuntime(renamed, context)
+  assert_eq(audio.set_handle(b, 1.0), Applied)
+  audio.process()
+  assert_true(audio.output().left().all(sample => sample == 1.25))
+}
