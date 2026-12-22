@@ -140,6 +140,37 @@ fn resolve_culprit(
 }
 
 ///|
+/// Append attributed shares for one `ScoreDoc` (scaled by `scale`) to `out`,
+/// falling back to `Section(section)` when no finer culprit is available.
+fn append_doc_shares(
+  out : Array[BudgetShare],
+  doc : ScoreDoc,
+  layers : LayerIndex,
+  budget : PlaybackBudget,
+  width : Double,
+  fallback_usage : BudgetUsage,
+  scale~ : Double = 1.0,
+  section? : String,
+) -> Unit {
+  let mut attributed = false
+  if query_metric_for_budget(budget) is Some(metric) {
+    for (culprit, value) in doc.cost_shares(metric, width) {
+      let used = scale * value
+      if used > 0.0 &&
+        resolve_culprit(culprit, layers, section?) is Some(source) {
+        out.push(BudgetShare(source~, usage=BudgetUsage::from_double(used)))
+        attributed = true
+      }
+    }
+  }
+  if !attributed && section is Some(name) {
+    if !(fallback_usage is Measured(used) && used <= 0.0) {
+      out.push(BudgetShare(source=Section(name~), usage=fallback_usage))
+    }
+  }
+}
+
+///|
 fn doc_shares(
   doc : ScoreDoc,
   layers : LayerIndex,
@@ -148,25 +179,9 @@ fn doc_shares(
   usage : BudgetUsage,
   section? : String,
 ) -> ReadOnlyArray[BudgetShare] {
-  if query_metric_for_budget(budget) is Some(metric) {
-    let raw = doc.cost_shares(metric, width)
-    if !raw.is_empty() {
-      let shares : Array[BudgetShare] = []
-      for (culprit, used) in raw {
-        if used > 0.0 &&
-          resolve_culprit(culprit, layers, section?) is Some(source) {
-          shares.push(
-            BudgetShare(source~, usage=BudgetUsage::from_double(used)),
-          )
-        }
-      }
-      let ranked = top_heaviest(shares)
-      if !ranked.is_empty() {
-        return ranked
-      }
-    }
-  }
-  single_share(usage, section.map(name => Section(name~)))
+  let shares : Array[BudgetShare] = []
+  append_doc_shares(shares, doc, layers, budget, width, usage, section?)
+  top_heaviest(shares)
 }
 
 ///|
@@ -205,17 +220,22 @@ fn query_excess(
   time_scale~ : Double = 1.0,
 ) -> BudgetExceeded? {
   let source = section.map(name => BudgetSource::Section(name~))
-  let bounds : ReadOnlyArray[(PlaybackBudget, Double, Double)] = [
-    (QueryWork, cost.work, work_limit),
-    (QueryDepth, cost.depth.to_double(), PLAYBACK_DEPTH_LIMIT.to_double()),
-    (TimePrecision, cost.magnitude * time_scale, playback_magnitude_limit),
-  ]
-  let worst = for (budget, used, limit) in bounds; worst = None {
-    continue check_bound(worst, budget, used, limit, (), source?)
-  } nobreak {
-    worst
-  }
-  worst.map(c => c.detail)
+  (None
+  |> check_bound(QueryWork, cost.work, work_limit, (), source?)
+  |> check_bound(
+    QueryDepth,
+    cost.depth.to_double(),
+    PLAYBACK_DEPTH_LIMIT.to_double(),
+    (),
+    source?,
+  )
+  |> check_bound(
+    TimePrecision,
+    cost.magnitude * time_scale,
+    playback_magnitude_limit,
+    (),
+    source?,
+  )).map(c => c.detail)
 }
 
 ///|
@@ -268,18 +288,29 @@ fn live_query_excess(
   section? : String,
 ) -> BudgetExceeded? {
   let source = section.map(name => BudgetSource::Section(name~))
-  let worst = check_bound(
-    None,
+  (None
+  |> check_bound(
     EventsPerBlock,
     cost.events,
     MAX_EVENTS_PER_QUERY.to_double(),
     (),
     source?,
   )
-  match query_excess(cost, section?, work_limit=PLAYBACK_WORK_LIMIT) {
-    Some(detail) => pick_worse(worst, detail, ()).map(c => c.detail)
-    None => worst.map(c => c.detail)
-  }
+  |> check_bound(QueryWork, cost.work, PLAYBACK_WORK_LIMIT, (), source?)
+  |> check_bound(
+    QueryDepth,
+    cost.depth.to_double(),
+    PLAYBACK_DEPTH_LIMIT.to_double(),
+    (),
+    source?,
+  )
+  |> check_bound(
+    TimePrecision,
+    cost.magnitude,
+    playback_magnitude_limit,
+    (),
+    source?,
+  )).map(c => c.detail)
 }
 
 ///|
@@ -347,9 +378,32 @@ priv struct SectionCost {
 }
 
 ///|
+priv struct StructuralContext {
+  doc : ScoreDoc
+  width : Double
+  section : String
+  window : CycleWindow
+}
+
+///|
 priv struct ArrangementPeak {
   events : PeakWindow[Double]
   work : PeakWindow[Double]
+}
+
+///|
+fn section_copies(
+  parts : Array[PartOutline],
+  counts : ArrayView[Int32],
+) -> Map[String, Int64] {
+  let copies : Map[String, Int64] = Map([])
+  for i, count in counts {
+    if count > 0 {
+      let name = parts[i].section
+      copies.update(name, prev => Some(prev.unwrap_or(0L) + count.to_int64()))
+    }
+  }
+  copies
 }
 
 ///|
@@ -373,15 +427,7 @@ fn exact_arrangement_peak(
     window_span,
     last_start?,
     (at, counts) => {
-      let copies : Map[String, Int64] = Map([])
-      for i, count in counts {
-        if count > 0 {
-          let name = parts[i].section
-          copies.update(name, prev => {
-            Some(prev.unwrap_or(0L) + count.to_int64())
-          })
-        }
-      }
+      let copies = section_copies(parts, counts[:])
       let (window_events, window_work) = for
         name, count in copies
         ev = 0.0, wk = 0.0 {
@@ -420,61 +466,54 @@ fn magnitude_limit_error(
 }
 
 ///|
-/// Measure one section and enforce its non-additive per-layer structural limits
-/// (`QueryDepth` and `TimePrecision`). Additive budgets (`EventsPerBlock` and
-/// `QueryWork`) are checked only after sweeping the full arrangement so a
-/// single section cannot mask a heavier simultaneous overlap later in the song.
-fn admit_section(
+/// Measure one section and fold any per-layer structural excess (`QueryDepth`
+/// and `TimePrecision`) into `worst_structural`. Additive budgets
+/// (`EventsPerBlock` and `QueryWork`) are checked after sweeping the full
+/// arrangement so a single section cannot mask a heavier simultaneous overlap.
+fn measure_section(
   section : @song.Section[ScoreDoc],
   name : String,
   window : CycleWindow,
   width : Double,
-  layers : LayerIndex,
-) -> SectionCost raise SourceProblem {
+  worst_structural : ExceededCandidate[StructuralContext]?,
+) -> (SectionCost, ExceededCandidate[StructuralContext]?) {
   let rate = section.rate().factor()
   let growth = rate.num.max(rate.den).to_double()
   let local_width = width * rate.to_double()
   let source = BudgetSource::Section(name~)
   let mut events = 0.0
   let mut work = 0.0
+  let mut worst = worst_structural
   let layer_costs : Array[LayerCost] = []
   for layer in section.layers() {
     let doc = layer.content()
     let cost = doc.query_cost(local_width)
-    let structural = None
+    let ctx : StructuralContext = {
+      doc,
+      width: local_width,
+      section: name,
+      window,
+    }
+    worst = worst
       |> check_bound(
         QueryDepth,
         cost.depth.to_double(),
         PLAYBACK_DEPTH_LIMIT.to_double(),
-        (),
+        ctx,
         source~,
       )
       |> check_bound(
         TimePrecision,
         cost.magnitude * growth,
         playback_magnitude_limit,
-        (),
+        ctx,
         source~,
       )
-    if structural is Some({ detail, .. }) {
-      raise OverLimit(
-        PlaybackBudget(
-          with_doc_attribution(
-            detail,
-            doc,
-            layers,
-            local_width,
-            section=name,
-            window~,
-          ),
-        ),
-      )
-    }
     events += cost.events
     work += cost.work
     layer_costs.push({ doc, events: cost.events, work: cost.work, })
   }
-  { events, work, width: local_width, layers: layer_costs, }
+  ({ events, work, width: local_width, layers: layer_costs, }, worst)
 }
 
 ///|
@@ -485,48 +524,25 @@ fn arrangement_shares(
   peak : PeakWindow[Double],
   budget : PlaybackBudget,
 ) -> ReadOnlyArray[BudgetShare] {
-  let copies : Map[String, Int64] = Map([])
-  for i, count in peak.active {
-    if count > 0 {
-      let name = parts[i].section
-      copies.update(name, prev => Some(prev.unwrap_or(0L) + count.to_int64()))
-    }
-  }
-  let metric = query_metric_for_budget(budget)
   let shares : Array[BudgetShare] = []
-  for name, count in copies {
+  for name, count in section_copies(parts, peak.active[:]) {
     let section = costs[name]
     let mult = count.to_double()
     for layer in section.layers {
-      let mut attributed = false
-      if metric is Some(metric) {
-        let raw = layer.doc.cost_shares(metric, section.width)
-        for (culprit, value) in raw {
-          let used = mult * value
-          if used > 0.0 &&
-            resolve_culprit(culprit, layers, section=name) is Some(source) {
-            shares.push(
-              BudgetShare(source~, usage=BudgetUsage::from_double(used)),
-            )
-            attributed = true
-          }
-        }
+      let weight = match budget {
+        EventsPerBlock => layer.events
+        _ => layer.work
       }
-      if !attributed {
-        let weight = match budget {
-          EventsPerBlock => layer.events
-          _ => layer.work
-        }
-        let used = mult * weight
-        if used > 0.0 {
-          shares.push(
-            BudgetShare(
-              source=Section(name~),
-              usage=BudgetUsage::from_double(used),
-            ),
-          )
-        }
-      }
+      append_doc_shares(
+        shares,
+        layer.doc,
+        layers,
+        budget,
+        section.width,
+        BudgetUsage::from_double(mult * weight),
+        scale=mult,
+        section=name,
+      )
     }
   }
   top_heaviest(shares)
@@ -558,6 +574,7 @@ fn admit_arrangement(
       ),
     )
   }
+  let mut worst_structural : ExceededCandidate[StructuralContext]? = None
   for i, part in outline {
     let name = part.section
     if !costs.contains(name) {
@@ -565,14 +582,30 @@ fn admit_arrangement(
         start=part.span.begin,
         end=part.span.end_,
       )
-      costs[name] = admit_section(
+      let (section_cost, next_worst) = measure_section(
         occurrences[i].section(),
         name,
         section_window,
         width,
-        layers,
+        worst_structural,
       )
+      costs[name] = section_cost
+      worst_structural = next_worst
     }
+  }
+  if worst_structural is Some({ detail, context, .. }) {
+    raise OverLimit(
+      PlaybackBudget(
+        with_doc_attribution(
+          detail,
+          context.doc,
+          layers,
+          context.width,
+          section=context.section,
+          window=context.window,
+        ),
+      ),
+    )
   }
   let peak = exact_arrangement_peak(
     outline, costs, duration, repeating, window_span,

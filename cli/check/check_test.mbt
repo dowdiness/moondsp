@@ -741,3 +741,30 @@ test "check attributes named anonymous stacks to their binding names without bra
   assert_eq(direct.heaviest[0].usage, neutral.heaviest[0].usage)
   assert_eq(direct.heaviest[1].usage, neutral.heaviest[1].usage)
 }
+
+///|
+test "check collapses nested anonymous stacks onto outer branches without collision" {
+  guard live("s(\"bd, sd\").ply(48) + s(\"hh, cp\").ply(24)")
+    is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
+    fail("expected events-per-block refusal for nested anonymous stacks")
+  }
+  assert_eq(detail.budget, @mini.PlaybackBudget::EventsPerBlock)
+  assert_eq(
+    detail.heaviest[0].source,
+    @mini.BudgetSource::StackBranch(section=None, index=1),
+  )
+  assert_eq(
+    detail.heaviest[1].source,
+    @mini.BudgetSource::StackBranch(section=None, index=2),
+  )
+  assert_true(
+    detail.heaviest[0].usage is Measured(first) &&
+    first > 193.0 &&
+    first < 194.0,
+  )
+  assert_true(
+    detail.heaviest[1].usage is Measured(second) &&
+    second > 96.0 &&
+    second < 97.0,
+  )
+}

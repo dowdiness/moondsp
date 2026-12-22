@@ -1606,6 +1606,33 @@ fn shift_sibling_costs(costs : Array[NodeCost]) -> Array[NodeCost] {
 }
 
 ///|
+fn every_branch_costs(
+  base : NodeCost,
+  raw_changed : NodeCost,
+) -> (Bool, NodeCost, NodeCost) {
+  let shift_changed = base.has_buses && raw_changed.has_buses
+  (
+    shift_changed,
+    base.layers(1),
+    raw_changed.shifted_if(shift_changed).layers(2),
+  )
+}
+
+///|
+fn jux_branch_costs(
+  base : NodeCost,
+  raw_changed : NodeCost,
+) -> (Bool, NodeCost, NodeCost) {
+  let pan = NodeCost::pure()
+  let shift_changed = base.has_buses && raw_changed.has_buses
+  (
+    shift_changed,
+    base.merged_with(pan),
+    raw_changed.shifted_if(shift_changed).merged_with(pan),
+  )
+}
+
+///|
 fn[A] pattern_node_cost(
   nodes : Map[String, PatternDocEntry[A]],
   id : @identity.PatternNodeId,
@@ -1631,21 +1658,18 @@ fn[A] pattern_node_cost(
     Stacked(children) =>
       NodeCost::stacked(shift_sibling_costs(children.map(child))).layers(2)
     EveryBranch(plain~, transformed~) => {
-      let base = child(plain).layers(1)
-      let raw_changed = child(transformed)
-      let changed = raw_changed
-        .shifted_if(base.has_buses && raw_changed.has_buses)
-        .layers(2)
+      let (_, base, changed) = every_branch_costs(
+        child(plain),
+        child(transformed),
+      )
       base.max_of(changed).per_cycle().layers(1)
     }
     JuxBranch(plain~, transformed~) => {
-      let base = child(plain)
-      let raw_changed = child(transformed)
-      let pan = NodeCost::pure()
-      let shifted = raw_changed.shifted_if(
-        base.has_buses && raw_changed.has_buses,
+      let (_, base_panned, changed_panned) = jux_branch_costs(
+        child(plain),
+        child(transformed),
       )
-      (base.merged_with(pan) + shifted.merged_with(pan)).layers(2)
+      (base_panned + changed_panned).layers(2)
     }
   }
   // Tracked lowering captures the source frame in one more layer.
@@ -1853,23 +1877,11 @@ fn[A] PatternDoc::cost_shares_memo(
         }
       Slots(children~, map~) => {
         let shifts = child_shift_flags(children, memo)
-        let count = children.length()
         fn transform(idx : Int32, cost : NodeCost) -> NodeCost {
-          let shifted = cost.shifted_if(shifts[idx])
-          map
-          .cost(
-            Array::makei(count, i => {
-              if i == idx {
-                shifted
-              } else {
-                NodeCost::silent()
-              }
-            }),
-          )
-          .layers(2)
+          map.slot_cost(idx, cost.shifted_if(shifts[idx])).layers(2)
         }
         match
-          heaviest_index(count, i => {
+          heaviest_index(children.length(), i => {
             memo
             .get(children[i].value())
             .map(cost => {
@@ -1883,12 +1895,19 @@ fn[A] PatternDoc::cost_shares_memo(
       }
       Stacked(children) => {
         let shifts = child_shift_flags(children, memo)
+        // Propagate inner shares only when they carry named references (or for
+        // a single-child stack); nested anonymous stacks collapse onto the
+        // outer branch index so sibling anonymous stacks never collide.
+        fn keep_inner(child_shares : CostShares) -> Bool {
+          child_shares.has_named_reference() ||
+          (children.length() == 1 && !child_shares.is_empty())
+        }
         match metric {
           Events | Work => {
             let combined : Array[(CostCulprit, NodeCost)] = []
             for i, child_id in children {
               let child_shares = walk(child_id, w, delegate)
-              if !child_shares.is_empty() {
+              if keep_inner(child_shares) {
                 for (culprit, cost) in child_shares.0 {
                   combined.push((culprit, cost.shifted_if(shifts[i])))
                 }
@@ -1916,7 +1935,7 @@ fn[A] PatternDoc::cost_shares_memo(
               }) {
               Some(idx) => {
                 let child_shares = walk(children[idx], w, delegate)
-                if !child_shares.is_empty() {
+                if keep_inner(child_shares) {
                   child_shares.map_costs(c => {
                     c.shifted_if(shifts[idx]).layers(2)
                   })
@@ -1938,10 +1957,10 @@ fn[A] PatternDoc::cost_shares_memo(
         }
       }
       EveryBranch(plain~, transformed~) => {
-        let base_cost = memo[plain.value()].layers(1)
-        let raw_changed = memo[transformed.value()]
-        let shift_changed = base_cost.has_buses && raw_changed.has_buses
-        let changed_cost = raw_changed.shifted_if(shift_changed).layers(2)
+        let (shift_changed, base_cost, changed_cost) = every_branch_costs(
+          memo[plain.value()],
+          memo[transformed.value()],
+        )
         if changed_cost.metric_value(metric, w, from_cycle_start) >
           base_cost.metric_value(metric, w, from_cycle_start) {
           walk(transformed, w, delegate).map_costs(cost => {
@@ -1954,14 +1973,11 @@ fn[A] PatternDoc::cost_shares_memo(
         }
       }
       JuxBranch(plain~, transformed~) => {
-        let base_cost = memo[plain.value()]
-        let raw_changed = memo[transformed.value()]
         let pan = NodeCost::pure()
-        let shift_changed = base_cost.has_buses && raw_changed.has_buses
-        let base_panned = base_cost.merged_with(pan)
-        let changed_panned = raw_changed
-          .shifted_if(shift_changed)
-          .merged_with(pan)
+        let (shift_changed, base_panned, changed_panned) = jux_branch_costs(
+          memo[plain.value()],
+          memo[transformed.value()],
+        )
         match metric {
           Events | Work => {
             let combined : Array[(CostCulprit, NodeCost)] = []
