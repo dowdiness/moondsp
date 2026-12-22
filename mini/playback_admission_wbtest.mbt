@@ -77,7 +77,8 @@ test "bounded parser nesting, silent rhythm masking, and comment safety" {
     let source = "bpm(120); note(\"64\") " + suffix
     assert_true(parse_play_source(source, query_window=window) is Err(_))
     assert_true(
-      (Ok(parse_doc("note(\"64\") " + suffix)) catch { e => Err(e) }) is Err(_),
+      (Ok(parse_test_doc("note(\"64\") " + suffix)) catch { e => Err(e) })
+      is Err(_),
     )
   }
 }
@@ -137,8 +138,8 @@ test "nested and flat spellings of the same events get the same event bound" {
   let flat = "note(\"" +
     groups.map(group => Array::make(4, group).join(" ")).join(" ") +
     "\").slow(4)"
-  let nested_doc = parse_doc(nested)
-  let flat_doc = parse_doc(flat)
+  let nested_doc = parse_test_doc(nested)
+  let flat_doc = parse_test_doc(flat)
   let span = @pattern.TimeSpan(
     @time.Rational::from_int(0),
     @time.Rational::from_int(4),
@@ -628,11 +629,11 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, a
 ///|
 test "arbitrary decimal .gate(...) never inflates time precision" {
   let window = calibrated_window()
-  let base_mag = parse_doc("note(\"C4@4 D4@4 E4@4 F4@4\").slow(8)").query_cost(
+  let base_mag = parse_test_doc("note(\"C4@4 D4@4 E4@4 F4@4\").slow(8)").query_cost(
       window.span().to_double(),
     ).magnitude
   for ratio in ["0.88", "0.65", "0.123456"] {
-    let gated_mag = parse_doc(
+    let gated_mag = parse_test_doc(
         "note(\"C4@4 D4@4 E4@4 F4@4\").slow(8).gate(\{ratio})",
       ).query_cost(window.span().to_double()).magnitude
     assert_eq(gated_mag, base_mag)

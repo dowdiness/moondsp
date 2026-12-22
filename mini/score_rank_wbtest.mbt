@@ -30,8 +30,8 @@ fn check_joint(before : String, after : String) -> Unit raise {
   let b = rank_score(after)
   // These small expanded trees test identity independently of the player's
   // per-window query budget, which can reject the doubled overlay fixture.
-  let old = parse_doc(before).lower().pat().entries()
-  let new = parse_doc(after).lower().pat().entries()
+  let old = parse_test_doc(before).lower().pat().entries()
+  let new = parse_test_doc(after).lower().pat().entries()
   for reverse in [false, true] {
     if reverse {
       joint_ranks(b, a)

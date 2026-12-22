@@ -1,28 +1,22 @@
 ///|
+fn atom_name(
+  counters : Map[String, Int32],
+  kind : String,
+  value : String,
+) -> String {
+  let key = "\{kind}:\{value}"
+  let occurrence = counters.get(key).unwrap_or(0)
+  counters[key] = occurrence + 1
+  "s:\{kind}:\{@identity.encode_name(value)}:\{occurrence}"
+}
+
+///|
 fn[W] ScoreWriter::notation(
   self : ScoreWriter,
-  counters : Map[String, Int32],
   syntax : NotationSyntax[W],
   word : (W, MiniSpan) -> Instruction,
+  silence : (Int32) -> WrittenNode raise SourceProblem,
 ) -> WrittenNode raise SourceProblem {
-  // Zero pulses erase storage, not the ordinal of a later identical atom.
-  fn discard(step : NotationStep[W], count : Int32) -> Unit {
-    match step.body {
-      Rest(_) => ignore(atom_name(counters, "rest", "~"))
-      Word(w, span) => ignore(word(w, span))
-      Group(group, _) =>
-        for layer in group {
-          for child in layer.steps.all() {
-            discard(child, child.modifiers.length())
-          }
-        }
-    }
-    for i in 0..<count {
-      if step.modifiers[i].kind is Euclid(None, ..) {
-        ignore(atom_name(counters, "rest", "euclid"))
-      }
-    }
-  }
   fn layers(
     items : Array[NotationLayer[W]],
   ) -> WrittenNode raise SourceProblem {
@@ -32,8 +26,7 @@ fn[W] ScoreWriter::notation(
       fn lower(count : Int32) -> WrittenNode raise SourceProblem {
         if count == 0 {
           return match s.body {
-            Rest(span) =>
-              self.emit(Silence(atom_name(counters, "rest", "~")), span.start)
+            Rest(span) => silence(span.start)
             Word(w, span) => self.emit(word(w, span), span.start)
             Group(group, _) => layers(group)
           }
@@ -41,10 +34,7 @@ fn[W] ScoreWriter::notation(
         let modifier = s.modifiers[count - 1]
         let op : Instruction = match modifier.kind {
           Euclid(Some(rhythm), ..) => Euclid(lower(count - 1), rhythm)
-          Euclid(None, ..) => {
-            discard(s, count - 1)
-            Silence(atom_name(counters, "rest", "euclid"))
-          }
+          Euclid(None, ..) => return silence(modifier.span.start)
           Repeat(n) => Fast(lower(count - 1), @pattern.TimeScale::whole(n))
           Slow(n) => Slow(lower(count - 1), @pattern.TimeScale::whole(n))
           Degrade(draw~) => Degrade(lower(count - 1), notation_drop, Some(draw))
@@ -89,6 +79,17 @@ fn ScoreWriter::write_expr_graph(
   counters : Map[String, Int32],
 ) -> Map[Int32, WrittenNode] raise SourceProblem {
   let nodes : Map[Int32, WrittenNode] = Map([])
+  let mut shared_silence : WrittenNode? = None
+  fn silence(at : Int32) -> WrittenNode raise SourceProblem {
+    match shared_silence {
+      Some(node) => node
+      None => {
+        let node = self.emit(Silence("s:silence"), at)
+        shared_silence = Some(node)
+        node
+      }
+    }
+  }
   fn name(kind : String, value : String) -> String {
     atom_name(counters, kind, value)
   }
@@ -100,28 +101,52 @@ fn ScoreWriter::write_expr_graph(
       continue
     }
     let at = expr.span.start
+    if expr.node is Silence {
+      nodes[i] = silence(at)
+      continue
+    }
     let op : Instruction = match expr.node {
-      Silence => Silence(name("silence", "~"))
+      Silence => abort("unreachable")
       Sounds(syntax) => {
-        let child = self.notation(counters, syntax, (sound, span) => {
-          let id = name("sound", sound.name())
-          match sound {
-            Drum(drum) => Hit(drum, atom_id(span.start), id)
-            Sample(sample) => Sample(sample, atom_id(span.start), id)
-          }
-        })
+        let child = self.notation(
+          syntax,
+          (sound, span) => {
+            let id = name("sound", sound.name())
+            match sound {
+              Drum(drum) => Hit(drum, atom_id(span.start), id)
+              Sample(sample) => Sample(sample, atom_id(span.start), id)
+            }
+          },
+          silence,
+        )
         Frame(child, origins.frames[syntax.content.start])
       }
       Notes(syntax) => {
-        let child = self.notation(counters, syntax, (pitch, span) => {
-          Note(pitch.midi, atom_id(span.start), name("note", pitch.text))
-        })
+        let child = self.notation(
+          syntax,
+          (pitch, span) => {
+            Note(
+              pitch.midi,
+              atom_id(span.start),
+              name("note", pitch.midi.to_string()),
+            )
+          },
+          silence,
+        )
         Frame(child, origins.frames[syntax.content.start])
       }
       Chords(syntax) => {
-        let child = self.notation(counters, syntax, (chord, span) => {
-          Chord(chord.notes, atom_id(span.start), name("chord", chord.name))
-        })
+        let child = self.notation(
+          syntax,
+          (chord, span) => {
+            Chord(
+              chord.notes,
+              atom_id(span.start),
+              name("chord", chord.notes.map(n => n.to_string()).join(":")),
+            )
+          },
+          silence,
+        )
         Frame(child, origins.frames[syntax.content.start])
       }
       Stack(children) => Stack(children.map(child => nodes[child.0]))
@@ -134,9 +159,11 @@ fn ScoreWriter::write_expr_graph(
       Instruments(NoteExpr(base), syntax) =>
         Instruments(
           nodes[base.0],
-          self.notation(counters, syntax, (v, _) => {
-            Voice(v, name("instrument", v.name()))
-          }),
+          self.notation(
+            syntax,
+            (v, _) => Voice(v, name("instrument", v.name())),
+            silence,
+          ),
         )
       Apply(id, transform) => {
         let base = nodes[id.0]
@@ -155,18 +182,26 @@ fn ScoreWriter::write_expr_graph(
           Slice(count, syntax) =>
             Slice(
               base,
-              self.notation(counters, syntax, (index, _) => {
-                SliceIndex(count, index, name("slice", "\{count}:\{index}"))
-              }),
+              self.notation(
+                syntax,
+                (index, _) => {
+                  SliceIndex(count, index, name("slice", "\{count}:\{index}"))
+                },
+                silence,
+              ),
               count,
             )
           Control(key, Number(value)) => Scalar(base, key, value)
           Control(key, Steps(syntax)) =>
             Control(
               base,
-              self.notation(counters, syntax, (n, _) => {
-                Number(key, n.value, name("control", "\{key}:\{n.text}"))
-              }),
+              self.notation(
+                syntax,
+                (n, _) => {
+                  Number(key, n.value, name("control", "\{key}:\{n.value}"))
+                },
+                silence,
+              ),
               key,
             )
           Control(key, Signal(signal)) => {

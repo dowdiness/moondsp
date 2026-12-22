@@ -92,3 +92,38 @@ fn Parser::resolve_material(self : Parser) -> ExprId raise SourceProblem {
   self.construction.roots.push((expr.span.start, expr.visits))
   root
 }
+
+///|
+/// Each layer may optionally start with `$:`.
+fn Parser::resolve_layers(self : Parser) -> ExprId raise SourceProblem {
+  let roots : Array[ExprId] = []
+  while true {
+    self.skip_whitespace()
+    if self.at_dollar_prefix() {
+      let dollar_at = self.pos
+      self.pos += 2
+      self.skip_whitespace()
+      guard !self.at_end() && !self.at_dollar_prefix() else {
+        raise Mistake(dollar_at, "$: requires an expression")
+      }
+    }
+    let root = self.resolve_material()
+    roots.push(root)
+    let saw_newline = self.skip_whitespace_saw_newline()
+    if self.at_end() {
+      break
+    }
+    guard saw_newline else {
+      raise Mistake(
+        self.pos,
+        "unexpected trailing input '\{self.input[self.pos:].to_owned()}'",
+      )
+    }
+  }
+  if roots.length() == 1 {
+    roots[0]
+  } else {
+    let start = self.expressions[roots[0].0].span.start
+    self.append_expression({ start, end: self.pos, }, Stack(roots))
+  }
+}

@@ -27,9 +27,9 @@ test "bench/voicing/plan" (b : @bench.T) {
   }
   let s_many_lets = let_lines.join("\n")
 
-  b.bench(name="4_chords", fn() { b.keep(try! parse_doc(s4)) })
-  b.bench(name="32_chords", fn() { b.keep(try! parse_doc(s32)) })
-  b.bench(name="128_chords", fn() { b.keep(try! parse_doc(s128)) })
-  b.bench(name="ab_4_variants", fn() { b.keep(try! parse_doc(s_ab)) })
-  b.bench(name="many_lets_16", fn() { b.keep(try! parse_doc(s_many_lets)) })
+  b.bench(name="4_chords", fn() { b.keep(try! parse(s4)) })
+  b.bench(name="32_chords", fn() { b.keep(try! parse(s32)) })
+  b.bench(name="128_chords", fn() { b.keep(try! parse(s128)) })
+  b.bench(name="ab_4_variants", fn() { b.keep(try! parse(s_ab)) })
+  b.bench(name="many_lets_16", fn() { b.keep(try! parse(s_many_lets)) })
 }

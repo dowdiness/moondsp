@@ -36,7 +36,7 @@ fn chord_step_pitches(
 
 ///|
 fn mini_compile_error(source : String) -> String? {
-  try @mini.parse_doc(source) catch {
+  try @mini.parse(source) catch {
     err => Some(err.to_string())
   } noraise {
     _ => None
@@ -85,8 +85,8 @@ test "mini voicing: let binding preserves harmony for A/B comparison" {
     #|let prog = chord("Cm9 Bmaj9");
     #|$: prog.range("C3 D5").voiceLead()
     #|$: prog.range("C2 C5").spacing("drop2").voiceLead("common")
-  let doc = @mini.parse_doc(src)
-  assert_true(doc.root().value().length() > 0)
+  let pat = @mini.parse(src)
+  assert_true(pat.events().length() > 0)
 
   let close_pitches = chord_step_pitches(
     "let prog = chord(\"Cm9 Bmaj9\");\nprog.range(\"C3 D5\").voiceLead()",

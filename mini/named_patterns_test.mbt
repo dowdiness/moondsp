@@ -22,7 +22,6 @@ test "definitions are scoped to one input" {
   for
     parse in [
       fn(input) { Ok(ignore(@mini.parse(input))) catch { e => Err(e) } },
-      fn(input) { Ok(ignore(@mini.parse_doc(input))) catch { e => Err(e) } },
     ] {
     assert_true(parse(source) is Ok(_))
     assert_true(parse("tone") is Err(_))
@@ -49,9 +48,6 @@ test "binding diagnostics reject duplicates unresolved names and recursive defin
           e => Err(e)
         },
         Ok(ignore(@mini.parse_song(source))) catch {
-          e => Err(e)
-        },
-        Ok(ignore(@mini.parse_doc(source))) catch {
           e => Err(e)
         },
       ] {
@@ -128,20 +124,30 @@ test "Draft definition edits update nested named groups without stale playback" 
 
 ///|
 test "named document events retain distinct references and their shared definition source" {
-  let doc = @mini.parse_doc(
+  let draft = @mini.Draft(
     "let phrase = note(\"60\").slow(3); stack(phrase,phrase)",
   )
-  let snapshot = doc.lower()
+  let input = match draft.prepare_playback() {
+    Ok(input) => input
+    Err(diag) => fail(diag.problem().to_string())
+  }
+  guard input.lower() is Pattern(snapshot) else { fail("expected pattern") }
   let events = snapshot.query(song_span(0L, 1L, 3L, 1L))
   @debug.assert_eq(events.length(), 2)
   let first = events[0].pattern_nodes()
   let second = events[1].pattern_nodes()
   assert_true(first[1] != second[1])
   @debug.assert_eq(first[first.length() - 1], second[second.length() - 1])
-  guard doc.referenced_definition(first[1]) is Some(definition) else {
-    fail("reference became opaque")
-  }
-  assert_true(definition.contains_node(first[first.length() - 1]))
+  @debug.assert_eq(events[0].origin().bindings().length(), 1)
+  @debug.assert_eq(events[1].origin().bindings().length(), 1)
+  assert_eq(
+    events[0].origin().bindings()[0].definition(),
+    events[1].origin().bindings()[0].definition(),
+  )
+  assert_true(
+    events[0].origin().bindings()[0].reference() !=
+    events[1].origin().bindings()[0].reference(),
+  )
 }
 
 ///|
@@ -165,9 +171,6 @@ test "notation mistakes and undefined names are reported in source order" {
       Ok(ignore(@mini.parse(invalid_note_first))) catch {
         e => Err(e)
       },
-      Ok(ignore(@mini.parse_doc(invalid_note_first))) catch {
-        e => Err(e)
-      },
     ] {
     assert_eq(parsed, Err(Mistake(12, "expected note name or number")))
   }
@@ -186,13 +189,6 @@ test "notation mistakes and undefined names are reported in source order" {
     "missing",
     6,
   )
-  assert_undefined_pattern_at(
-    Ok(@mini.parse_doc(undefined_name_first)) catch {
-      e => Err(e)
-    },
-    "missing",
-    6,
-  )
 }
 
 ///|
@@ -201,13 +197,6 @@ test "undefined names are reported before missing declaration terminators" {
   let source = prefix + "missing note(\"60\")"
   assert_undefined_pattern_at(
     Ok(@mini.parse(source)) catch {
-      e => Err(e)
-    },
-    "missing",
-    prefix.length(),
-  )
-  assert_undefined_pattern_at(
-    Ok(@mini.parse_doc(source)) catch {
       e => Err(e)
     },
     "missing",

@@ -78,31 +78,7 @@ priv struct MiniSignal {
 ///|
 fn MiniSignal::signature(self : MiniSignal) -> String {
   let rate = self.rate.factor()
-  mini_doc_id_fragment(
-    "\{self.shape.name()}:\{self.low}:\{self.high}:\{rate.num}:\{rate.den}",
-  )
-}
-
-///|
-/// The signal before its rate, as `PatternDoc::continuous` takes it.
-fn MiniSignal::function(self : MiniSignal) -> (@pattern.SignalTime) -> Double {
-  let shape = signal_shape_code(self.shape)
-  let low = self.low
-  let span = self.high - self.low
-  time => {
-    let value = if shape == @build.RAMP {
-      if time.cycle < 0L {
-        0.0
-      } else if time.cycle > 0L {
-        1.0
-      } else {
-        time.phase.to_double()
-      }
-    } else {
-      @build.periodic_value(shape, time.phase.num, time.phase.den, time.before)
-    }
-    low + span * value
-  }
+  "\{self.shape.name()}:\{self.low}:\{self.high}:\{rate.num}:\{rate.den}"
 }
 
 ///|

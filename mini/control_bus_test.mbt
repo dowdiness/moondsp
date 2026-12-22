@@ -46,15 +46,32 @@ fn bus_with(
 ) -> @pattern.PatternDoc[@score.ScoreEvent] raise {
   @pattern.PatternDoc::merge_control(
     id=bus_id(name),
-    left=bus_doc(source),
+    left=bus_doc(source, prefix=name),
     right~,
   )
 }
 
 ///|
-fn bus_doc(source : String) -> @pattern.PatternDoc[@score.ScoreEvent] {
-  @mini.parse_doc(source) catch {
-    problem => abort(problem.to_string())
+fn bus_doc(
+  source : String,
+  prefix~ : String = "doc",
+) -> @pattern.PatternDoc[@score.ScoreEvent] raise {
+  let pitches : Array[Double] = match source {
+    "note(\"60\")" => [60.0]
+    "note(\"60 64\")" => [60.0, 64.0]
+    "note(\"64\")" => [64.0]
+    "note(\"67\")" => [67.0]
+    _ => fail("unexpected bus_doc fixture: \{source}")
+  }
+  let docs = pitches.mapi((i, pitch) => {
+    @pattern.PatternDoc::pure(
+      id=bus_id("\{prefix}-n\{i}"),
+      value=@score.ScoreEvent(@sound.Note(@sound.Instrument::default(), pitch~)),
+    )
+  })
+  match docs {
+    [only] => only
+    _ => @pattern.PatternDoc::sequence(id=bus_id("\{prefix}-seq"), docs~)
   }
 }
 
@@ -459,15 +476,17 @@ test "Mini control arguments are range-checked and syntax-checked" {
 ///|
 test "step argument spelling does not change identity or degrade drops" {
   fn shape(steps : String) -> (String, Array[@time.Rational]) raise {
-    let doc = @mini.parse_doc(
-      "s(\"bd sd hh cp\").gain(\"" + steps + "\").degradeBy(0.5)",
-    )
-    let kept = doc
-      .lower()
+    let input = match
+      @mini.Draft("s(\"bd sd hh cp\").gain(\"" + steps + "\").degradeBy(0.5)").prepare_playback() {
+      Ok(input) => input
+      Err(diag) => fail(diag.problem().to_string())
+    }
+    guard input.lower() is Pattern(snapshot) else { fail("expected pattern") }
+    let kept = snapshot
       .pat()
       .query(@pattern.TimeSpan(bus_r(0L, 1L), bus_r(8L, 1L)))
       .map(event => event.part.begin)
-    (doc.root().value(), kept)
+    (snapshot.pat().entries()[0].entry_key(), kept)
   }
 
   @cqc.check(

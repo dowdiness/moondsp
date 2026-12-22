@@ -540,3 +540,17 @@ fn Parser::expect_end(self : Parser) -> Unit raise SourceProblem {
   self.skip_whitespace()
   guard self.at_end() else { raise Mistake(self.pos, "trailing input") }
 }
+
+///|
+fn Parser::read_quoted_string_with_start(
+  self : Parser,
+) -> (String, Int32) raise SourceProblem {
+  self.expect_char('"')
+  let start = self.pos
+  while !self.at_end() && self.input[self.pos] != '"' {
+    self.pos += 1
+  }
+  let content = self.input[start:self.pos].to_owned()
+  self.expect_char('"')
+  (content, start)
+}

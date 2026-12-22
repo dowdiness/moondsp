@@ -166,3 +166,36 @@ test "source-ordered rest, slice, instrument, control, and signal IDs survive la
     check_match(before, after, true)
   }
 }
+
+///|
+test "semantic keys and shared silence preserve fadeIn inheritance across spelling and erased-step edits" {
+  for
+    (before, after, expected_predecessor) in [
+      ("note(\"60\").fadeIn(4)", "note(\"C4\").fadeIn(4)", 1),
+      (
+        "s(\"bd\").gain(\"0.5\").fadeIn(4)", "s(\"bd\").gain(\"0.50\").fadeIn(4)",
+        1,
+      ),
+      ("s(\"bd ~\").fadeIn(4)", "stack(silence(), s(\"bd ~\").fadeIn(4))", 1),
+      (
+        "s(\"ping\").slice(4, \"1(0,4) 1\").fadeIn(4)", "s(\"ping\").slice(4, \"2(0,4) 1\").fadeIn(4)",
+        1,
+      ),
+    ] {
+    check_key_edit(before, after)
+    check_match(before, after, true)
+    let a = finish_score(PlaybackInput::text(before))
+    let b = finish_score(PlaybackInput::text(after))
+    let result = @build.compare_scores(a.program, b.program)
+    let active = FixedArray::make(1, 1L)
+    let rows = FixedArray::make(SLOT_MEMBER_LIMIT, -1L)
+    let count = @build.inherit_ticks(
+      @build.loop_predecessors(result).unwrap(),
+      active,
+      rows,
+      0L,
+    )
+    // Last member is always the edited fadeIn layer (index 0 or 1).
+    assert_eq(rows[count - 1].to_int(), expected_predecessor)
+  }
+}

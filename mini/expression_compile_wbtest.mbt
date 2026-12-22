@@ -1,4 +1,21 @@
 ///|
+fn parse_test_doc(
+  input : String,
+  catalog~ : @sound.Catalog = @sound.Catalog::standard(),
+) -> ScoreDoc raise SourceProblem {
+  let (_, _, sources) = try! fresh_sources(
+    input,
+    try! next_text_epoch(),
+    catalog,
+  )
+  let parsed = parse_source(input, origins=sources, catalog~)
+  match parsed.body {
+    Pattern(doc) => doc
+    Arrangement(_) => raise Mistake(0, "expected a pattern, not a song")
+  }
+}
+
+///|
 test "doubling definitions share bodies but keep each reference span" {
   @qc.quick_check_fn_error(
     fn(size : Byte) raise {
@@ -44,7 +61,6 @@ test "every and jux share the base with their transformed branch" {
     "let a=note(\"60\");let b=a; b.every(3, rev()).jux(fast(2))",
     catalog=@sound.Catalog::standard(),
   )
-  let builder = MiniDocBuilder()
   parser.parse_bindings()
   let root = parser.resolve(parser.parse_syntax_expr())
   let nodes = parser.expressions
@@ -66,8 +82,11 @@ test "every and jux share the base with their transformed branch" {
     fail("alias")
   }
   assert_eq(a.body.0, 0)
-  builder.build_expressions(nodes, reachable_expressions(nodes, Pattern(root)))
-  assert_eq(builder.expression_docs.length(), nodes.length())
+  let (exprs, _) = lower_to_pattern_expr(
+    nodes,
+    reachable_expressions(nodes, Pattern(root)),
+  )
+  assert_eq(exprs.length(), nodes.length())
 }
 
 ///|
@@ -102,10 +121,9 @@ test "only dependencies of played roots build documents, once in source order" {
           defs + body,
           catalog=@sound.Catalog::standard(),
         )
-        let builder = MiniDocBuilder()
-        builder.build_expressions(score.expressions, score.live)
+        let (exprs, _) = lower_to_pattern_expr(score.expressions, score.live)
         // One literal, three nodes per step (reference, rev, jux), one use.
-        guard builder.expression_docs.length() == 2 + 3 * ancestors &&
+        guard exprs.length() == 2 + 3 * ancestors &&
           score.construction.roots.length() == 1 else {
           return false
         }
@@ -132,7 +150,7 @@ test "unused declarations cannot shift the IDs of played atoms" {
   let played = "note(\"60\")\n$: note(\"60\").rev()"
   let extra = "let unused=note(\"60\");"
   assert_eq(
-    parse_doc(extra + played).root().value(),
-    parse_doc(played).root().value(),
+    parse_test_doc(extra + played).root().value(),
+    parse_test_doc(played).root().value(),
   )
 }

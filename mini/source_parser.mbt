@@ -1,4 +1,8 @@
 ///|
+/// A document of score events, as Mini builds from a score expression.
+type ScoreDoc = @pattern.PatternDoc[@score.ScoreEvent]
+
+///|
 /// The same layout refers to indexed roots during resolution and documents
 /// during query costing.
 priv enum PlayBody[A] {
