@@ -29,7 +29,11 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
     assert_eq(player.state(), Empty)
   }
   fn stage(i : Int32, name : String) -> @sound.LayoutStatus {
-    buffer.stage(i, Array::makei(name.length(), j => name[j].to_int()), 69)
+    buffer.stage(
+      index=i,
+      name_codes=Array::makei(name.length(), j => name[j].to_int()),
+      root_midi=69,
+    )
   }
   assert_true(stage(0, "air") is Accepted)
   assert_true(owner.catalog().sample("air") is None)
@@ -39,16 +43,16 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
   } noraise {
     _ => fail("unpublished samples must be unavailable")
   }
-  assert_true(buffer.commit(1) is Accepted)
+  assert_true(buffer.commit(count=1) is Accepted)
   ignore(owner.compile("s(\"air\")"))
   let first = owner.catalog()
   let cue = owner.compile(input)
   assert_true(stage(0, "wind") is PrefixMismatch)
-  assert_true(buffer.commit(1) is BatchRejected)
+  assert_true(buffer.commit(count=1) is BatchRejected)
   assert_true(physical_equal(owner.catalog(), first))
   assert_true(stage(0, "air") is Accepted)
   assert_true(stage(1, "wind") is Accepted)
-  assert_true(buffer.commit(2) is Accepted)
+  assert_true(buffer.commit(count=2) is Accepted)
   assert_true(owner.catalog().sample("wind") is Some(_))
   assert_true(first.sample("wind") is None)
   let air = first.sample("air").unwrap()

@@ -117,8 +117,8 @@ pub(all) struct ControlEvent {
 #non_exhaustive
 #derive(Eq, Debug)
 pub suberror ReplayError {
-  /// `frames` must be strictly positive.
-  InvalidFrames(Int32)
+  /// Recording failed (invalid length, playback fault, or rejected notes).
+  Capture(CaptureError)
   /// Control event at index `i` has a negative frame offset or precedes the
   /// previous event.
   UnorderedEvent(Int32)
@@ -126,17 +126,12 @@ pub suberror ReplayError {
   EventOutOfRange(Int32, Int32, Int32)
   /// Control event at index `i` was rejected by `Player::set_control`.
   ControlRejected(Int32, @moondsp.ControlStatus)
-  /// Playback faulted while rendering.
-  Faulted(@player.FaultReason)
-  /// Notes were rejected during the captured window.
-  RejectedNotes(Int32)
 }
 
 ///|
 pub impl Show for ReplayError with fn output(self, logger) {
   match self {
-    InvalidFrames(frames) =>
-      logger.write_string("capture length must be positive, got \{frames}")
+    Capture(error) => Show::output(error, logger)
     UnorderedEvent(index) =>
       logger.write_string(
         "control event at index \{index} must have a non-negative, non-decreasing frame offset",
@@ -149,22 +144,22 @@ pub impl Show for ReplayError with fn output(self, logger) {
       logger.write_string(
         "control event at index \{index} was rejected: \{status}",
       )
-    Faulted(reason) => Show::output(reason, logger)
-    RejectedNotes(count) =>
-      logger.write_string("\{count} note(s) rejected during capture")
   }
 }
 
 ///|
-/// Capture `frames` of stereo audio from `player`, applying each `ControlEvent`
+/// Capture `length` of stereo audio from `player`, applying each `ControlEvent`
 /// at its exact frame offset via block splitting so the rendered PCM is
 /// invariant to `player.block_size()`.
 pub fn replay(
   player : @player.Player,
-  frames~ : Int32,
+  length : Length,
   events~ : ArrayView[ControlEvent],
 ) -> Audio raise ReplayError {
-  guard frames > 0 else { raise InvalidFrames(frames) }
+  let cut = capture_interval(player, length) catch {
+    error => raise Capture(error)
+  }
+  let frames = cut.frames
   let mut prev_frame = 0
   for i in 0..<events.length() {
     let f = events[i].frame
@@ -172,41 +167,27 @@ pub fn replay(
     guard f < frames else { raise EventOutOfRange(i, f, frames) }
     prev_frame = f
   }
-  let rejected_before = player.rejected_notes()
-  let pcm : Array[Float] = Array(capacity=frames * 2)
-  let block_size = player.block_size()
-  let mut cursor = 0
+  let take = @take.Take(player, Capture(cut))
   let mut ev_idx = 0
-  while cursor < frames {
+  while take.written() < frames {
+    let cursor = take.written()
     while ev_idx < events.length() && events[ev_idx].frame == cursor {
       let ev = events[ev_idx]
       let status = player.set_control(ev.handle, ev.value)
       guard status is Applied else { raise ControlRejected(ev_idx, status) }
       ev_idx += 1
     }
-    let mut next_stop = cursor + block_size
-    if next_stop > frames {
-      next_stop = frames
+    let max_frames = if ev_idx < events.length() {
+      Some(events[ev_idx].frame - cursor)
+    } else {
+      None
     }
-    if ev_idx < events.length() && events[ev_idx].frame < next_stop {
-      next_stop = events[ev_idx].frame
+    let _ = take.next_block(max_frames?) catch {
+      error => raise Capture(CaptureError::from_take(error))
     }
-    let chunk = next_stop - cursor
-    if player.process(up_to=chunk) is Some(reason) {
-      raise Faulted(reason)
-    }
-    let out = player.output()
-    let left = out.left()
-    let right = out.right()
-    for i in 0..<out.length() {
-      pcm.push(left[i])
-      pcm.push(right[i])
-    }
-    cursor = next_stop
   }
-  let rejected = player.rejected_notes() - rejected_before
-  if rejected > 0 {
-    raise RejectedNotes(rejected)
+  let pcm = take.finish() catch {
+    error => raise Capture(CaptureError::from_take(error))
   }
-  { rate: player.sample_rate().hz().to_int(), pcm: pcm[:], }
+  { rate: player.sample_rate().hz().to_int(), pcm, }
 }

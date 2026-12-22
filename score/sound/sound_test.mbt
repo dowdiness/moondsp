@@ -3,7 +3,11 @@ test "staged sample layouts publish only complete immutable prefixes" {
   let buffer = @sound.CatalogBuffer()
   let initial = buffer.snapshot()
   fn stage(i : Int32, name : String, root : Double) -> @sound.LayoutStatus {
-    buffer.stage(i, Array::makei(name.length(), j => name[j].to_int()), root)
+    buffer.stage(
+      index=i,
+      name_codes=Array::makei(name.length(), j => name[j].to_int()),
+      root_midi=root,
+    )
   }
   for name in ["bd", "triangle"] {
     assert_true(stage(0, name, 60) is ReservedName)
@@ -15,14 +19,14 @@ test "staged sample layouts publish only complete immutable prefixes" {
   assert_true(stage(-1, "air", 60) is UnexpectedIndex)
   assert_true(stage(0, "air", 60.5) is Accepted)
   assert_true(stage(1, "air", 69) is DuplicateName)
-  assert_true(buffer.commit(1) is BatchRejected)
+  assert_true(buffer.commit(count=1) is BatchRejected)
   assert_true(stage(0, "air", 60.5) is Accepted)
-  assert_true(buffer.commit(2) is CountMismatch)
+  assert_true(buffer.commit(count=2) is CountMismatch)
   assert_true(buffer.snapshot().sample("air") is None)
   assert_true(stage(0, "air", 60.5) is Accepted)
-  assert_true(buffer.commit(1) is Accepted)
+  assert_true(buffer.commit(count=1) is Accepted)
   let first = buffer.snapshot()
-  assert_true(buffer.commit(0) is PrefixMismatch)
+  assert_true(buffer.commit(count=0) is PrefixMismatch)
   assert_true(stage(0, "air", 60) is PrefixMismatch)
   assert_true(stage(0, "wind", 60.5) is PrefixMismatch)
   assert_true(stage(1, "wind", 69) is UnexpectedIndex)
@@ -32,7 +36,7 @@ test "staged sample layouts publish only complete immutable prefixes" {
     for i in 1..<count {
       assert_true(stage(i, "wind\{i}", 69) is Accepted)
     }
-    assert_true(buffer.commit(count) is Accepted)
+    assert_true(buffer.commit(count~) is Accepted)
   }
   assert_true(stage(count, "extra", 69) is UnexpectedIndex)
   assert_true(initial.sample("air") is None)
@@ -124,7 +128,9 @@ test "host instruments preserve typed errors, share namespace, and keep CatalogB
   let buf = @sound.CatalogBuffer(catalog=with_stone)
   assert_eq(buf.snapshot().instrument("stone"), Some(stone))
   let stone_codes = Array::makei(5, i => "stone"[i].to_int())
-  assert_true(buf.stage(0, stone_codes, 60.0) is DuplicateName)
+  assert_true(
+    buf.stage(index=0, name_codes=stone_codes, root_midi=60.0) is DuplicateName,
+  )
 }
 
 ///|
@@ -165,7 +171,12 @@ test "catalog slots never move; invalid entries consume no capacity" {
     let name = "voice_\{i}"
     let codes = Array::makei(name.length(), j => name[j].to_int())
     assert_true(
-      buffer.stage(i - names.length(), codes, root.midi()) is Accepted,
+      buffer.stage(
+        index=i - names.length(),
+        name_codes=codes,
+        root_midi=root.midi(),
+      )
+      is Accepted,
     )
     codes.clear()
     let next = current.add_sample(name[:], root~)
@@ -182,15 +193,20 @@ test "catalog slots never move; invalid entries consume no capacity" {
     assert_true(standard.sample(name[:]) is None)
   }
   let count = @sound.SAMPLE_ENTRIES - names.length()
-  assert_true(buffer.commit(count) is Accepted)
+  assert_true(buffer.commit(count~) is Accepted)
   assert_eq(buffer.snapshot().samples(), current.samples())
   for i in 0..<count {
     let name = "voice_\{i + names.length()}"
     let codes = Array::makei(name.length(), j => name[j].to_int())
-    assert_true(buffer.stage(i, codes, root.midi()) is Accepted)
+    assert_true(
+      buffer.stage(index=i, name_codes=codes, root_midi=root.midi()) is Accepted,
+    )
   }
-  assert_true(buffer.stage(count, [97], root.midi()) is BankFull)
-  assert_true(buffer.commit(count) is BatchRejected)
+  assert_true(
+    buffer.stage(index=count, name_codes=[97], root_midi=root.midi())
+    is BankFull,
+  )
+  assert_true(buffer.commit(count~) is BatchRejected)
   let mut full_rejected = false
   ignore(current.add_sample("overflow", root~)) catch {
     @sound.SoundNameError::BankFull(_) => full_rejected = true
@@ -205,10 +221,16 @@ test "CatalogBuffer::stage preserves fractional and endpoint roots and rejects i
   let codes = (name : String) => {
     Array::makei(name.length(), i => name[i].to_int())
   }
-  assert_true(buffer.stage(0, codes("low"), 0.0) is Accepted)
-  assert_true(buffer.stage(1, codes("frac"), 60.25) is Accepted)
-  assert_true(buffer.stage(2, codes("high"), 127.0) is Accepted)
-  assert_true(buffer.commit(3) is Accepted)
+  assert_true(
+    buffer.stage(index=0, name_codes=codes("low"), root_midi=0.0) is Accepted,
+  )
+  assert_true(
+    buffer.stage(index=1, name_codes=codes("frac"), root_midi=60.25) is Accepted,
+  )
+  assert_true(
+    buffer.stage(index=2, name_codes=codes("high"), root_midi=127.0) is Accepted,
+  )
+  assert_true(buffer.commit(count=3) is Accepted)
 
   let snap = buffer.snapshot()
   assert_eq(snap.sample("low").unwrap().root_pitch().midi(), 0.0)
@@ -225,12 +247,23 @@ test "CatalogBuffer::stage preserves fractional and endpoint roots and rejects i
       @double.infinity,
       -@double.infinity,
     ] {
-    assert_true(buffer.stage(0, codes("low"), 0.0) is Accepted)
-    assert_true(buffer.stage(1, codes("frac"), 60.25) is Accepted)
-    assert_true(buffer.stage(2, codes("high"), 127.0) is Accepted)
-    assert_true(buffer.stage(3, codes("bad"), bad) is InvalidPitch)
-    assert_true(buffer.commit(4) is BatchRejected)
-    assert_true(buffer.commit(3) is CountMismatch)
+    assert_true(
+      buffer.stage(index=0, name_codes=codes("low"), root_midi=0.0) is Accepted,
+    )
+    assert_true(
+      buffer.stage(index=1, name_codes=codes("frac"), root_midi=60.25)
+      is Accepted,
+    )
+    assert_true(
+      buffer.stage(index=2, name_codes=codes("high"), root_midi=127.0)
+      is Accepted,
+    )
+    assert_true(
+      buffer.stage(index=3, name_codes=codes("bad"), root_midi=bad)
+      is InvalidPitch,
+    )
+    assert_true(buffer.commit(count=4) is BatchRejected)
+    assert_true(buffer.commit(count=3) is CountMismatch)
   }
   // Previously published entries remain intact.
   let after = buffer.snapshot()

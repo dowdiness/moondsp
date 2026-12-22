@@ -68,9 +68,9 @@ pub extend CatalogBuffer with CatalogReader::{snapshot}
 /// in place; a rejected row invalidates the entire pending publication.
 pub fn CatalogBuffer::stage(
   self : CatalogBuffer,
-  index : Int32,
-  codes : Array[Int32],
-  midi : Double,
+  index~ : Int32,
+  name_codes~ : Array[Int32],
+  root_midi~ : Double,
   truncated~ : Bool = false,
 ) -> LayoutStatus {
   let batch = self.batch
@@ -85,27 +85,27 @@ pub fn CatalogBuffer::stage(
   let slot = prefix.entries.length()
   if index < self.published {
     let sample = self.prefixes[self.published].entries[slot]
-    guard sample.root.midi() == midi && sample.codes == codes else {
+    guard sample.root.midi() == root_midi && sample.codes == name_codes else {
       return PrefixMismatch
     }
   } else {
-    guard @pitch.RootPitch::is_valid(midi) else { return InvalidPitch }
-    match check_name(codes) {
+    guard @pitch.RootPitch::is_valid(root_midi) else { return InvalidPitch }
+    match check_name(name_codes) {
       Invalid => return InvalidName
       Reserved => return ReservedName
       Valid => ()
     }
-    match prefix.check_append(codes) {
+    match prefix.check_append(name_codes) {
       Duplicate => return DuplicateName
       Full => return BankFull
       Available => ()
     }
     let sample = self.prefixes[index + 1].entries[slot]
     sample.codes.clear()
-    for i in 0..<codes.length() {
-      sample.codes.push(codes[i])
+    for i in 0..<name_codes.length() {
+      sample.codes.push(name_codes[i])
     }
-    sample.root = @pitch.RootPitch::assume_valid(midi)
+    sample.root = @pitch.RootPitch::assume_valid(root_midi)
   }
   self.batch = self.progress[index]
   Accepted
@@ -114,7 +114,7 @@ pub fn CatalogBuffer::stage(
 ///|
 pub fn CatalogBuffer::commit(
   self : CatalogBuffer,
-  count : Int32,
+  count~ : Int32,
 ) -> LayoutStatus {
   let batch = self.batch
   self.batch = Idle

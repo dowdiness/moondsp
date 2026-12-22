@@ -57,9 +57,9 @@ pub impl CatalogReader for Catalog
 
 type CatalogBuffer
 pub fn CatalogBuffer::CatalogBuffer(catalog? : Catalog) -> Self
-pub fn CatalogBuffer::commit(Self, Int32) -> LayoutStatus
+pub fn CatalogBuffer::commit(Self, count~ : Int32) -> LayoutStatus
 pub fn CatalogBuffer::snapshot(Self) -> Catalog
-pub fn CatalogBuffer::stage(Self, Int32, Array[Int32], Double, truncated? : Bool) -> LayoutStatus
+pub fn CatalogBuffer::stage(Self, index~ : Int32, name_codes~ : Array[Int32], root_midi~ : Double, truncated? : Bool) -> LayoutStatus
 pub impl CatalogReader for CatalogBuffer
 
 #derive(Eq, @debug.Debug)
@@ -71,13 +71,13 @@ pub(all) enum ControlOwnership {
 
 #derive(Eq, @debug.Debug)
 type ControlSpec
+pub fn ControlSpec::ControlSpec(String, key~ : @control.Control, ownership~ : ControlOwnership, min~ : Double, max~ : Double, default~ : Double) -> Self raise ControlSpecError
 pub fn ControlSpec::admits(Self, Double) -> Bool
 pub fn ControlSpec::default(Self) -> Double
 pub fn ControlSpec::key(Self) -> @control.Control
 pub fn ControlSpec::max(Self) -> Double
 pub fn ControlSpec::min(Self) -> Double
 pub fn ControlSpec::name(Self) -> String
-pub fn ControlSpec::new(String, key~ : @control.Control, ownership~ : ControlOwnership, min~ : Double, max~ : Double, default~ : Double) -> Self raise ControlSpecError
 pub fn ControlSpec::ownership(Self) -> ControlOwnership
 
 pub struct ControlTableBuilder {

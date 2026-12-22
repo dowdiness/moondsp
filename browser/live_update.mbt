@@ -180,7 +180,10 @@ pub fn player_decide(
   expired : Bool,
   restart : Bool,
 ) -> @port.Publication {
-  scores().decide(slot, expired, restart)
+  if expired {
+    return Expired
+  }
+  scores().decide(slot~, mode=if restart { Restart } else { Replace })
 }
 
 ///|

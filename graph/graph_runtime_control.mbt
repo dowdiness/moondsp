@@ -260,6 +260,7 @@ pub fn[K] ControlBatch::clear(self : ControlBatch[K]) -> Unit {
 /// Stage numeric `value` for `handle`. Writing past capacity poisons the batch
 /// until `clear` (`is_overflowed() == true`), causing `apply` to report
 /// `CapacityExceeded`.
+#alias("_[_]=_")
 pub fn[K] ControlBatch::set(
   self : ControlBatch[K],
   handle : ParamHandle[K],

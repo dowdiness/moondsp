@@ -7,7 +7,7 @@ fn play_warmup_note(sounds : @player.Sounds) -> @player.Player {
   )
   let player = try! @player.Player(ctx, sounds)
   let channel = @player.ScoreChannel(@port.key, player, @port.warmup_region())
-  guard channel.decide(1, false, true) is Accepted else {
+  guard channel.decide(slot=1, mode=Restart) is Accepted else {
     abort("Cannot start warmup note")
   }
   guard player.process() is None else { abort("Cannot render warmup note") }

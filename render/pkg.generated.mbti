@@ -24,7 +24,7 @@ pub async fn capture_with_blocks(@player.Player, Length, async () -> Unit) -> Au
 
 pub fn player(sample_rate? : Int32, block_size? : Int32, sounds? : @player.Sounds) -> @player.Player raise RenderError
 
-pub fn replay(@player.Player, frames~ : Int32, events~ : ArrayView[ControlEvent]) -> Audio raise ReplayError
+pub fn replay(@player.Player, Length, events~ : ArrayView[ControlEvent]) -> Audio raise ReplayError
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -61,12 +61,10 @@ pub impl Show for RenderError
 #non_exhaustive
 #derive(Eq, @debug.Debug)
 pub suberror ReplayError {
-  InvalidFrames(Int32)
+  Capture(CaptureError)
   UnorderedEvent(Int32)
   EventOutOfRange(Int32, Int32, Int32)
   ControlRejected(Int32, @graph.ControlStatus)
-  Faulted(@player.FaultReason)
-  RejectedNotes(Int32)
 }
 pub impl Show for ReplayError
 

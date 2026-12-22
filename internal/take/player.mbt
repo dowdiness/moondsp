@@ -21,15 +21,15 @@ pub(all) suberror TakeError {
 }
 
 ///|
-priv struct Take {
-  player : @player.Player
-  recording : Recording
-  recorder : Recorder
-  initial_rejections : Int32
+pub struct Take {
+  priv player : @player.Player
+  priv recording : Recording
+  priv recorder : Recorder
+  priv initial_rejections : Int32
 }
 
 ///|
-fn Take::Take(player : @player.Player, recording : Recording) -> Take {
+pub fn Take::Take(player : @player.Player, recording : Recording) -> Take {
   let take : Take = {
     player,
     recording,
@@ -43,6 +43,11 @@ fn Take::Take(player : @player.Player, recording : Recording) -> Take {
 }
 
 ///|
+pub fn Take::written(self : Take) -> Int32 {
+  self.recorder.written
+}
+
+///|
 fn Take::commit_if_complete(self : Take) -> Unit {
   if self.recording is Capture(cut) && self.recorder.written == cut.frames {
     @cuts.Cursor::commit(self.player, cut)
@@ -50,13 +55,16 @@ fn Take::commit_if_complete(self : Take) -> Unit {
 }
 
 ///|
-fn Take::next_block(self : Take) -> Bool raise TakeError {
+pub fn Take::next_block(
+  self : Take,
+  max_frames? : Int32,
+) -> Bool raise TakeError {
   let window = self.recording.window()
-  let size = window.next_block(
-    self.player,
-    self.recorder.written,
-    self.player.block_size(),
-  )
+  let capacity = match max_frames {
+    Some(limit) => self.player.block_size().min(limit)
+    None => self.player.block_size()
+  }
+  let size = window.next_block(self.player, self.recorder.written, capacity)
   guard size > 0 else { return false }
   if self.player.process(up_to=size) is Some(reason) {
     raise Faulted(reason)
@@ -69,7 +77,7 @@ fn Take::next_block(self : Take) -> Bool raise TakeError {
 }
 
 ///|
-fn Take::finish(self : Take) -> ArrayView[Float] raise TakeError {
+pub fn Take::finish(self : Take) -> ArrayView[Float] raise TakeError {
   let dropped = self.player.rejected_notes() - self.initial_rejections
   guard dropped == 0 else { raise RejectedNotes(dropped) }
   self.recorder.finish()

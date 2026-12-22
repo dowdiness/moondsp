@@ -32,6 +32,14 @@ pub(all) enum Recording {
   Export(@cuts.Window)
 }
 
+pub struct Take {
+  // private fields
+}
+pub fn Take::Take(@player.Player, Recording) -> Self
+pub fn Take::finish(Self) -> ArrayView[Float] raise TakeError
+pub fn Take::next_block(Self, max_frames? : Int32) -> Bool raise TakeError
+pub fn Take::written(Self) -> Int32
+
 // Type aliases
 
 // Traits
