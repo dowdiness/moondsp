@@ -15,31 +15,31 @@ priv struct ComposedScore {
 }
 
 ///|
-fn[W, L] lower_notation_to_pattern_tree(
+fn[W, N] fold_notation(
   syntax : NotationSyntax[W],
-  word : (W, MiniSpan) -> L raise?,
-) -> @score.PatternTree[L] raise? {
-  fn layers(items : Array[NotationLayer[W]]) -> @score.PatternTree[L] raise? {
-    fn step(s : NotationStep[W]) -> @score.PatternTree[L] raise? {
-      fn lower(count : Int32) -> @score.PatternTree[L] raise? {
+  rest~ : (MiniSpan) -> N,
+  word~ : (W, MiniSpan) -> N raise?,
+  combine~ : (@score.PatternStructure[N], MiniSpan) -> N,
+) -> N raise? {
+  fn layers(items : Array[NotationLayer[W]]) -> N raise? {
+    fn step(s : NotationStep[W]) -> N raise? {
+      fn lower(count : Int32) -> N raise? {
         if count == 0 {
           return match s.body {
-            Rest(_) => Combine(Silence)
-            Word(w, span) => Leaf(word(w, span))
+            Rest(span) => rest(span)
+            Word(w, span) => word(w, span)
             Group(group, _) => layers(group)
           }
         }
         let modifier = s.modifiers[count - 1]
-        match modifier.kind {
-          Euclid(Some(rhythm), ..) => Combine(Euclid(lower(count - 1), rhythm))
-          Euclid(None, ..) => Combine(Silence)
-          Repeat(n) =>
-            Combine(Fast(lower(count - 1), @pattern.TimeScale::whole(n)))
-          Slow(n) =>
-            Combine(Slow(lower(count - 1), @pattern.TimeScale::whole(n)))
-          Degrade(draw~) =>
-            Combine(Degrade(lower(count - 1), notation_drop, Some(draw)))
+        let structure : @score.PatternStructure[N] = match modifier.kind {
+          Euclid(Some(rhythm), ..) => Euclid(lower(count - 1), rhythm)
+          Euclid(None, ..) => Silence
+          Repeat(n) => Fast(lower(count - 1), @pattern.TimeScale::whole(n))
+          Slow(n) => Slow(lower(count - 1), @pattern.TimeScale::whole(n))
+          Degrade(draw~) => Degrade(lower(count - 1), notation_drop, Some(draw))
         }
+        combine(structure, modifier.span)
       }
       lower(s.modifiers.length())
     }
@@ -47,16 +47,33 @@ fn[W, L] lower_notation_to_pattern_tree(
       match layer.steps {
         EqualSlots([only]) => step(only)
         EqualSlots(steps) =>
-          Combine(Sequence(ReadOnlyArray::from_array(steps.map(step))))
-        RelativeDurations(slots) => Combine(Weighted(slots.map(step)))
+          combine(
+            Sequence(ReadOnlyArray::from_array(steps.map(step))),
+            layer.span,
+          )
+        RelativeDurations(slots) =>
+          combine(Weighted(slots.map(step)), layer.span)
       }
     })
     match nodes {
       [only] => only
-      _ => Combine(Stack(ReadOnlyArray::from_array(nodes)))
+      _ => combine(Stack(ReadOnlyArray::from_array(nodes)), items[0].span)
     }
   }
   layers(syntax.layers)
+}
+
+///|
+fn[W, L] lower_notation_to_pattern_tree(
+  syntax : NotationSyntax[W],
+  word : (W, MiniSpan) -> L raise?,
+) -> @score.PatternTree[L] raise? {
+  fold_notation(
+    syntax,
+    rest=_ => Combine(Silence),
+    word=fn(w, span) raise? { Leaf(word(w, span)) },
+    combine=(s, _) => Combine(s),
+  )
 }
 
 ///|
@@ -64,9 +81,10 @@ fn[W] lower_notation_to_pattern_expr(
   syntax : NotationSyntax[W],
   word : (W, MiniSpan) -> @score.PatternExpr raise?,
 ) -> @score.PatternExpr raise? {
-  lower_notation_to_pattern_tree(syntax, word).fold(leaf=expr => expr, combine=s => {
-    @score.PatternExpr(Combine(s))
-  })
+  fold_notation(syntax, rest=_ => @score.PatternExpr(Combine(Silence)), word~, combine=(
+    s,
+    _,
+  ) => @score.PatternExpr(Combine(s)))
 }
 
 ///|
@@ -92,13 +110,9 @@ priv struct LoweredGraph {
   nodes : Map[Int32, @score.PatternExpr]
   expr_pos : Map[@score.PatternExpr, Int32]
   leaf_spans : Map[@score.PatternExpr, MiniSpan]
-  leaf_entries : Array[(@score.PatternExpr, MiniSpan)]
   frame_spans : Map[@score.PatternExpr, MiniSpan]
-  frame_entries : Array[(@score.PatternExpr, MiniSpan)]
   ref_spans : Map[@score.PatternExpr, MiniSpan]
-  ref_entries : Array[(@score.PatternExpr, MiniSpan)]
   signal_spans : Map[@score.PatternExpr, (MiniSpan?, Int32)]
-  signal_entries : Array[(@score.PatternExpr, MiniSpan?)]
 }
 
 ///|
@@ -107,76 +121,24 @@ fn[W] lower_notation_with_positions(
   expr_pos : Map[@score.PatternExpr, Int32],
   word : (W, MiniSpan) -> @score.PatternExpr raise?,
 ) -> @score.PatternExpr raise? {
-  fn layers(items : Array[NotationLayer[W]]) -> @score.PatternExpr raise? {
-    fn step(s : NotationStep[W]) -> @score.PatternExpr raise? {
-      fn lower(count : Int32) -> @score.PatternExpr raise? {
-        if count == 0 {
-          return match s.body {
-            Rest(span) => {
-              let node = @score.PatternExpr(Combine(Silence))
-              expr_pos[node] = span.start
-              node
-            }
-            Word(w, span) => {
-              let node = word(w, span)
-              expr_pos[node] = span.start
-              node
-            }
-            Group(group, _) => layers(group)
-          }
-        }
-        let modifier = s.modifiers[count - 1]
-        let node = match modifier.kind {
-          Euclid(Some(rhythm), ..) =>
-            @score.PatternExpr(Combine(Euclid(lower(count - 1), rhythm)))
-          Euclid(None, ..) => @score.PatternExpr(Combine(Silence))
-          Repeat(n) =>
-            @score.PatternExpr(
-              Combine(Fast(lower(count - 1), @pattern.TimeScale::whole(n))),
-            )
-          Slow(n) =>
-            @score.PatternExpr(
-              Combine(Slow(lower(count - 1), @pattern.TimeScale::whole(n))),
-            )
-          Degrade(draw~) =>
-            @score.PatternExpr(
-              Combine(Degrade(lower(count - 1), notation_drop, Some(draw))),
-            )
-        }
-        expr_pos[node] = modifier.span.start
-        node
-      }
-      lower(s.modifiers.length())
-    }
-    let nodes = items.map(layer => {
-      match layer.steps {
-        EqualSlots([only]) => step(only)
-        EqualSlots(steps) => {
-          let node = @score.PatternExpr(
-            Combine(Sequence(ReadOnlyArray::from_array(steps.map(step)))),
-          )
-          expr_pos[node] = layer.span.start
-          node
-        }
-        RelativeDurations(slots) => {
-          let node = @score.PatternExpr(Combine(Weighted(slots.map(step))))
-          expr_pos[node] = layer.span.start
-          node
-        }
-      }
-    })
-    match nodes {
-      [only] => only
-      _ => {
-        let node = @score.PatternExpr(
-          Combine(Stack(ReadOnlyArray::from_array(nodes))),
-        )
-        expr_pos[node] = items[0].span.start
-        node
-      }
-    }
-  }
-  layers(syntax.layers)
+  fold_notation(
+    syntax,
+    rest=span => {
+      let node = @score.PatternExpr(Combine(Silence))
+      expr_pos[node] = span.start
+      node
+    },
+    word=fn(w, span) raise? {
+      let node = word(w, span)
+      expr_pos[node] = span.start
+      node
+    },
+    combine=(s, span) => {
+      let node = @score.PatternExpr(Combine(s))
+      expr_pos[node] = span.start
+      node
+    },
+  )
 }
 
 ///|
@@ -188,26 +150,20 @@ fn build_pattern_expr_graph(
   let nodes : Map[Int32, @score.PatternExpr] = Map([])
   let expr_pos : Map[@score.PatternExpr, Int32] = Map([])
   let leaf_spans : Map[@score.PatternExpr, MiniSpan] = Map([])
-  let leaf_entries : Array[(@score.PatternExpr, MiniSpan)] = []
   let frame_spans : Map[@score.PatternExpr, MiniSpan] = Map([])
-  let frame_entries : Array[(@score.PatternExpr, MiniSpan)] = []
   let ref_spans : Map[@score.PatternExpr, MiniSpan] = Map([])
-  let ref_entries : Array[(@score.PatternExpr, MiniSpan)] = []
   let signal_spans : Map[@score.PatternExpr, (MiniSpan?, Int32)] = Map([])
-  let signal_entries : Array[(@score.PatternExpr, MiniSpan?)] = []
 
   fn record_leaf(
     expr : @score.PatternExpr,
     span : MiniSpan,
   ) -> @score.PatternExpr {
     leaf_spans[expr] = span
-    leaf_entries.push((expr, span))
     expr
   }
 
   fn record_frame(expr : @score.PatternExpr, span : MiniSpan) -> Unit {
     frame_spans[expr] = span
-    frame_entries.push((expr, span))
   }
 
   for i, expr in expressions {
@@ -266,7 +222,6 @@ fn build_pattern_expr_graph(
           Reference(id, nodes[definition.body.0], label=Some(name)),
         )
         ref_spans[node] = expr.span
-        ref_entries.push((node, expr.span))
         node
       }
       Instruments(NoteExpr(base), syntax) => {
@@ -332,7 +287,6 @@ fn build_pattern_expr_graph(
             let node = @score.PatternExpr(ModulateControl(base, provider, key))
             let sig_pos = signal.span.map(s => s.start).unwrap_or(at)
             signal_spans[node] = (signal.span, sig_pos)
-            signal_entries.push((node, signal.span))
             node
           }
         }
@@ -343,18 +297,7 @@ fn build_pattern_expr_graph(
     }
     nodes[i] = lowered
   }
-  {
-    nodes,
-    expr_pos,
-    leaf_spans,
-    leaf_entries,
-    frame_spans,
-    frame_entries,
-    ref_spans,
-    ref_entries,
-    signal_spans,
-    signal_entries,
-  }
+  { nodes, expr_pos, leaf_spans, frame_spans, ref_spans, signal_spans, }
 }
 
 ///|
@@ -371,22 +314,19 @@ fn lower_to_pattern_expr(
     None => None
     Some(o) => {
       let anchors = @score.SourceAnchors()
-      for entry in graph.leaf_entries {
-        let (expr, span) = entry
+      for expr, span in graph.leaf_spans {
         guard o.atoms.get(span.start) is Some(atom) else {
           raise Internal("missing source atom at \{span.start}")
         }
         anchors.attach_atom(expr, atom)
       }
-      for entry in graph.frame_entries {
-        let (expr, span) = entry
+      for expr, span in graph.frame_spans {
         guard o.frames.get(span.start) is Some(frame) else {
           raise Internal("missing source frame at \{span.start}")
         }
         anchors.attach_frame(expr, frame)
       }
-      for entry in graph.ref_entries {
-        let (expr, span) = entry
+      for expr, span in graph.ref_spans {
         guard o.references.get(span.start) is Some(edge) else {
           raise Internal("missing reference origin at \{span.start}")
         }
@@ -399,8 +339,8 @@ fn lower_to_pattern_expr(
         }
         anchors.attach_binding(expr, binding)
       }
-      for entry in graph.signal_entries {
-        let (expr, span) = entry
+      for expr, entry in graph.signal_spans {
+        let (span, _) = entry
         if span is Some(span) {
           guard o.atoms.get(span.start) is Some(atom) else {
             raise Internal("missing signal source atom at \{span.start}")

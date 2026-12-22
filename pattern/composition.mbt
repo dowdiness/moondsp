@@ -37,6 +37,15 @@ fn[A, O] CompiledPattern::sequence(
 /// Overlay the full queries in order and keep the independent entry clocks.
 /// Occurrence numbers disambiguate only identical `(key, period, content)`
 /// duplicates so distinct layers sharing a base address stay independent.
+#valtype
+#derive(Eq, Hash)
+priv struct EntryBucket {
+  key : String
+  period : Period?
+  content : String
+}
+
+///|
 fn[A, O] CompiledPattern::stack(
   children : Array[CompiledPattern[A, O]],
 ) -> CompiledPattern[A, O] {
@@ -45,13 +54,13 @@ fn[A, O] CompiledPattern::stack(
     .iter()
     .flat_map(child => child.entries.iter())
     .collect()
-  let counts : Map[String, Int32] = Map([])
+  let counts : Map[EntryBucket, Int32] = Map([])
   let entries = entries.map(entry => {
-    let period = match entry.source.metadata.period {
-      Some(p) => "\{p.cycles().num}:\{p.cycles().den}"
-      None => "once"
+    let bucket : EntryBucket = {
+      key: entry.key,
+      period: entry.source.metadata.period,
+      content: entry.source.entry_signature(),
     }
-    let bucket = "\{entry.key}|p:\{period}|c:\{entry.source.entry_signature()}"
     let occurrence = counts.get(bucket).unwrap_or(0)
     counts[bucket] = occurrence + 1
     { ..entry, occurrence, }

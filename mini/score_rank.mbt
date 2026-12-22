@@ -25,6 +25,16 @@ using @build {compare_member_keys, compare_music, member_choices, score_i64}
 const OVERLAY : Int32 = @build.OVERLAY
 
 ///|
+#valtype
+#derive(Eq, Hash)
+priv struct MemberBucket {
+  address : ArrayView[Int32]
+  base_ordinal : Int32
+  period : ArrayView[Int32]
+  rank : Int32
+}
+
+///|
 fn MusicGraph::add(
   self : MusicGraph,
   tag : Int32,
@@ -149,21 +159,18 @@ fn MusicGraph::write_index(
   if self.index_start >= 0 && !self.keys.is_empty() {
     // Disambiguate only identical `(address, base_ordinal, period, content_rank)`
     // duplicates so distinct layers sharing a base address stay independent.
-    let counts : Map[String, Int32] = Map([])
+    let counts : Map[MemberBucket, Int32] = Map([])
     for key in self.keys {
       let addr = writer.words[key]
       let base_ord = writer.words[key + 1]
       let rank = writer.words[key + 2]
-      let buf = StringBuilder()
       let addr_len = writer.words[addr]
-      buf.write_string("\{addr_len}")
-      for k in 1..<=addr_len {
-        buf.write_string(":\{writer.words[addr + k]}")
+      let bucket : MemberBucket = {
+        address: writer.words[addr:addr + 1 + addr_len],
+        base_ordinal: base_ord,
+        period: writer.words[key - 4:key],
+        rank,
       }
-      buf.write_string(
-        "|\{base_ord}|\{writer.words[key - 4]}:\{writer.words[key - 3]}:\{writer.words[key - 2]}:\{writer.words[key - 1]}|\{rank}",
-      )
-      let bucket = buf.to_string()
       let dup = counts.get(bucket).unwrap_or(0)
       counts[bucket] = dup + 1
       if dup > 0 {

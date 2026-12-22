@@ -231,12 +231,10 @@ fn[A] compose_seed(
 }
 
 ///|
-fn[A, B] EvalContext::make_silence_doc(
-  self : EvalContext[A],
-) -> Evaluated[B] raise @pattern.PatternDocError {
+fn[A, B] EvalContext::make_silence_doc(self : EvalContext[A]) -> Evaluated[B] {
   let key = "s:silence"
   Evaluated::Evaluated(
-    @pattern.PatternDoc::silence(id=self.fresh_id()).with_entry_key(key),
+    @pattern.PatternDoc::silence(id=self.fresh_id(), entry_key=key),
     @identity.ContentSeed::from_text("silence"),
     key~,
   )
@@ -248,7 +246,7 @@ fn[A : ScoreValue] EvalContext::sound_doc(
   sound : @sound.Sound,
   key~ : String,
   source_atom? : @identity.SourceAtomId,
-) -> Evaluated[A] raise @pattern.PatternDocError {
+) -> Evaluated[A] {
   let content = sound.content()
   Evaluated::Evaluated(
     @pattern.PatternDoc::atom(
@@ -256,7 +254,8 @@ fn[A : ScoreValue] EvalContext::sound_doc(
       source_atom?,
       value=A::from_sound(sound),
       content~,
-    ).with_entry_key(key),
+      entry_key=key,
+    ),
     if A::is_exact() {
       @identity.ContentSeed::from_text(content)
     } else {
@@ -326,9 +325,7 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
         unused_seed
       }
       Evaluated::Evaluated(
-        @pattern.PatternDoc::sequence(id=self.fresh_id(), docs~).with_entry_key(
-          key,
-        ),
+        @pattern.PatternDoc::sequence(id=self.fresh_id(), docs~, entry_key=key),
         seed,
         key~,
       )
@@ -360,8 +357,10 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
       let keys = items.members().map(item => item.key)
       let key = structural_key("weighted_seq", keys, params~)
       Evaluated::Evaluated(
-        @pattern.PatternDoc::sequence_weighted(id=self.fresh_id(), slots~).with_entry_key(
-          key,
+        @pattern.PatternDoc::sequence_weighted(
+          id=self.fresh_id(),
+          slots~,
+          entry_key=key,
         ),
         seed,
         key~,
@@ -425,7 +424,7 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
       }
       let key = structural_key("euclid", [item.key], params~)
       Evaluated::Evaluated(
-        item.doc.euclid(id=self.fresh_id(), rhythm~).with_entry_key(key),
+        item.doc.euclid(id=self.fresh_id(), rhythm~, entry_key=key),
         seed,
         key~,
       )
@@ -453,9 +452,12 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
       let params = "\{cycles.count()}"
       let key = branch_key("every", left.key, right.key, params~)
       Evaluated::Evaluated(
-        left.doc
-        .every(id=self.fresh_id(), n=cycles, transformed=right.doc)
-        .with_entry_key(key),
+        left.doc.every(
+          id=self.fresh_id(),
+          n=cycles,
+          transformed=right.doc,
+          entry_key=key,
+        ),
         if A::is_exact() {
           compose_seed("every", [left, right], params~)
         } else {
@@ -893,7 +895,12 @@ fn[A : ScoreValue] EvalContext::evaluate_node(
       let id = self.fresh_id()
       let doc = match anchors.bind(a => a.binding_for(expr)) {
         None =>
-          @pattern.PatternDoc::reference(id~, definition=inner.doc, label?)
+          @pattern.PatternDoc::reference(
+            id~,
+            definition=inner.doc,
+            label?,
+            entry_key=key,
+          )
         Some(binding) => {
           let resolved_reference = @pattern.ResolvedReference::ResolvedReference(
             definition=inner.doc,
@@ -907,10 +914,11 @@ fn[A : ScoreValue] EvalContext::evaluate_node(
             id~,
             resolved_reference~,
             label?,
+            entry_key=key,
           )
         }
       }
-      Evaluated::Evaluated(doc.with_entry_key(key), inner.seed, key~)
+      Evaluated::Evaluated(doc, inner.seed, key~)
     }
     Hit(drum) =>
       self.sound_doc(
@@ -968,9 +976,7 @@ fn[A : ScoreValue] EvalContext::evaluate_node(
       let right = self.score_memo[changed]
       let key = branch_key("jux", left.key, right.key)
       Evaluated::Evaluated(
-        left.doc
-        .jux(id=self.fresh_id(), transformed=right.doc)
-        .with_entry_key(key),
+        left.doc.jux(id=self.fresh_id(), transformed=right.doc, entry_key=key),
         if A::is_exact() {
           compose_seed("jux", [left, right])
         } else {
@@ -1004,7 +1010,8 @@ fn[A : ScoreValue] EvalContext::evaluate_node(
           id=self.fresh_id(),
           left=left.doc,
           right=right.doc,
-        ).with_entry_key(key),
+          entry_key=key,
+        ),
         seed,
         key~,
       )

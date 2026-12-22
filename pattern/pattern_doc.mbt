@@ -159,6 +159,7 @@ fn[A] copy_pattern_nodes(
 fn[A] singleton_pattern_nodes(
   id : @identity.PatternNodeId,
   node : PatternDocNode[A],
+  entry_key? : String,
 ) -> Map[String, PatternDocEntry[A]] {
   let nodes : Map[String, PatternDocEntry[A]] = Map([])
   nodes[id.value()] = {
@@ -166,7 +167,7 @@ fn[A] singleton_pattern_nodes(
     revision: @identity.Revision::zero(),
     node: node.snapshot(),
     source_frame: None,
-    entry_key: None,
+    entry_key,
   }
   nodes
 }
@@ -177,6 +178,7 @@ fn[A] insert_pattern_node(
   id : @identity.PatternNodeId,
   node : PatternDocNode[A],
   revision~ : @identity.Revision,
+  entry_key? : String,
 ) -> Unit raise PatternDocError {
   let key = id.value()
   if nodes.contains(key) {
@@ -187,7 +189,7 @@ fn[A] insert_pattern_node(
     revision,
     node: node.snapshot(),
     source_frame: None,
-    entry_key: None,
+    entry_key,
   }
 }
 
@@ -2551,6 +2553,7 @@ pub fn[A] PatternDoc::atom(
   source_atom? : @identity.SourceAtomId,
   value~ : A,
   content~ : String = "",
+  entry_key? : String,
 ) -> PatternDoc[A] {
   PatternDoc(
     root=id,
@@ -2558,6 +2561,7 @@ pub fn[A] PatternDoc::atom(
     nodes=singleton_pattern_nodes(
       id,
       Atom(Pat::pure(value, content~), value, source_atom),
+      entry_key?,
     ),
   )
 }
@@ -2588,6 +2592,7 @@ pub fn[A] PatternDoc::reference_with_binding(
   id~ : @identity.PatternNodeId,
   resolved_reference~ : ResolvedReference[A],
   label? : String,
+  entry_key? : String,
 ) -> PatternDoc[A] {
   PatternDoc(
     root=id,
@@ -2599,6 +2604,7 @@ pub fn[A] PatternDoc::reference_with_binding(
         Some(resolved_reference.binding),
         label~,
       ),
+      entry_key?,
     ),
   )
 }
@@ -2738,11 +2744,14 @@ pub fn PatternDoc::once(
 }
 
 ///|
-pub fn[A] PatternDoc::silence(id~ : @identity.PatternNodeId) -> PatternDoc[A] {
+pub fn[A] PatternDoc::silence(
+  id~ : @identity.PatternNodeId,
+  entry_key? : String,
+) -> PatternDoc[A] {
   PatternDoc(
     root=id,
     revision=@identity.Revision::zero(),
-    nodes=singleton_pattern_nodes(id, Silence),
+    nodes=singleton_pattern_nodes(id, Silence, entry_key?),
   )
 }
 
@@ -2967,27 +2976,6 @@ pub fn[A] PatternDoc::with_source_frame(
 }
 
 ///|
-/// Attach an explicit live-reload member key to the root node, decoupling
-/// member identity from the internal DAG `PatternNodeId`.
-pub fn[A] PatternDoc::with_entry_key(
-  self : PatternDoc[A],
-  key : String,
-) -> PatternDoc[A] raise PatternDocError {
-  let nodes = copy_pattern_nodes(self.nodes)
-  guard nodes.get(self.root.value()) is Some(entry) else {
-    raise MissingNode(self.root.value())
-  }
-  nodes[self.root.value()] = {
-    generation: next_pattern_node_generation(),
-    revision: entry.revision.next(),
-    node: entry.node,
-    source_frame: entry.source_frame,
-    entry_key: Some(key),
-  }
-  PatternDoc(root=self.root, revision=self.revision.next(), nodes~)
-}
-
-///|
 pub fn[A] PatternDoc::fast(
   self : PatternDoc[A],
   id~ : @identity.PatternNodeId,
@@ -3082,6 +3070,7 @@ pub fn[A] PatternDoc::euclid(
   self : PatternDoc[A],
   id~ : @identity.PatternNodeId,
   rhythm~ : @rhythm.Rhythm,
+  entry_key? : String,
 ) -> PatternDoc[A] raise PatternDocError {
   let nodes = copy_pattern_nodes(self.nodes)
   insert_pattern_node(
@@ -3089,6 +3078,7 @@ pub fn[A] PatternDoc::euclid(
     id,
     Euclid(self.root, rhythm),
     revision=self.revision.next(),
+    entry_key?,
   )
   PatternDoc(root=id, revision=self.revision.next(), nodes~)
 }
@@ -3116,6 +3106,7 @@ pub fn[A] PatternDoc::every(
   id~ : @identity.PatternNodeId,
   n~ : @time.CycleCount,
   transformed~ : PatternDoc[A],
+  entry_key? : String,
 ) -> PatternDoc[A] raise PatternDocError {
   let nodes = copy_pattern_nodes(self.nodes)
   merge_shared_pattern_nodes(nodes, transformed.nodes)
@@ -3125,6 +3116,7 @@ pub fn[A] PatternDoc::every(
     id,
     Every(self.root, n, transformed.root),
     revision~,
+    entry_key?,
   )
   PatternDoc(root=id, revision~, nodes~)
 }
@@ -3134,6 +3126,7 @@ pub fn[A : WithControls] PatternDoc::jux(
   self : PatternDoc[A],
   id~ : @identity.PatternNodeId,
   transformed~ : PatternDoc[A],
+  entry_key? : String,
 ) -> PatternDoc[A] raise PatternDocError {
   let nodes = copy_pattern_nodes(self.nodes)
   merge_shared_pattern_nodes(nodes, transformed.nodes)
@@ -3143,6 +3136,7 @@ pub fn[A : WithControls] PatternDoc::jux(
     id,
     Jux(self.root, transformed.root, ControlAccess::of()),
     revision~,
+    entry_key?,
   )
   PatternDoc(root=id, revision~, nodes~)
 }
@@ -3170,6 +3164,7 @@ pub fn[A : WithControls] PatternDoc::merge_control_right(
   id~ : @identity.PatternNodeId,
   left~ : PatternDoc[A],
   right~ : PatternDoc[ControlMap],
+  entry_key? : String,
 ) -> PatternDoc[A] raise PatternDocError {
   let nodes = copy_pattern_nodes(left.nodes)
   let revision = left.revision.combine(right.revision).next()
@@ -3178,6 +3173,7 @@ pub fn[A : WithControls] PatternDoc::merge_control_right(
     id,
     RetriggerControl(left.root, right, ControlAccess::of()),
     revision~,
+    entry_key?,
   )
   PatternDoc(root=id, revision~, nodes~)
 }
@@ -3231,6 +3227,7 @@ pub fn[A, B] PatternDoc::merge_values(
 pub fn[A] PatternDoc::sequence(
   id~ : @identity.PatternNodeId,
   docs~ : Array[PatternDoc[A]],
+  entry_key? : String,
 ) -> PatternDoc[A] raise PatternDocError {
   if docs.is_empty() {
     raise EmptyPatternDocs
@@ -3241,7 +3238,7 @@ pub fn[A] PatternDoc::sequence(
   }
   let children = docs.map(doc => doc.root)
   let revision = aggregate_pattern_revision(docs)
-  insert_pattern_node(nodes, id, Sequence(children), revision~)
+  insert_pattern_node(nodes, id, Sequence(children), revision~, entry_key?)
   PatternDoc(root=id, revision~, nodes~)
 }
 
@@ -3249,6 +3246,7 @@ pub fn[A] PatternDoc::sequence(
 pub fn[A] PatternDoc::sequence_weighted(
   id~ : @identity.PatternNodeId,
   slots~ : WeightedSlots[PatternDoc[A]],
+  entry_key? : String,
 ) -> PatternDoc[A] raise PatternDocError {
   let docs = slots.members
   let nodes : Map[String, PatternDocEntry[A]] = Map([])
@@ -3262,6 +3260,7 @@ pub fn[A] PatternDoc::sequence_weighted(
     id,
     WeightedSequence(children, slots.weights.copy()),
     revision~,
+    entry_key?,
   )
   PatternDoc(root=id, revision~, nodes~)
 }
@@ -3298,11 +3297,16 @@ pub fn[A] PatternDoc::reference(
   id~ : @identity.PatternNodeId,
   definition~ : PatternDoc[A],
   label? : String,
+  entry_key? : String,
 ) -> PatternDoc[A] {
   PatternDoc(
     root=id,
     revision=definition.revision,
-    nodes=singleton_pattern_nodes(id, Reference(definition, None, label~)),
+    nodes=singleton_pattern_nodes(
+      id,
+      Reference(definition, None, label~),
+      entry_key?,
+    ),
   )
 }
 
