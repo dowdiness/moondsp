@@ -148,7 +148,7 @@ test "SourceAnchors applies deterministic structural IDs, control step IDs, and 
   anchors.attach_frame(degraded, frame)
   let step_a = @identity.PatternNodeId::from_string("s:control:gain.3a.0.5:0")
   let step_b = @identity.PatternNodeId::from_string("s:control:gain.3a.0.50:0")
-  anchors.attach_control_ids(
+  anchors.attach_tree_ids(
     modulated,
     ReadOnlyArray::from_array([step_a, step_b]),
   )

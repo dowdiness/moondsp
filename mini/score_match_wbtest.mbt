@@ -117,3 +117,52 @@ test "reordering at the query limit preserves each duplicate's predecessor" {
     assert_eq(rows[i].to_int(), if i == 0 { count } else { i })
   }
 }
+
+///|
+test "source-ordered rest, slice, instrument, control, and signal IDs survive layer reordering and zero-pulse erasure" {
+  for
+    (before, after) in [
+      // Reordering layers with rests
+      (
+        "let a = s(\"bd ~\"); stack(a, s(\"sd ~\").fadeIn(4))", "let a = s(\"bd ~\"); stack(s(\"sd ~\").fadeIn(4), a)",
+      ),
+      // Explicit silence() vs notation rest ~
+      ("s(\"bd ~\").fadeIn(4)", "stack(silence(), s(\"bd ~\").fadeIn(4))"),
+      // Zero-pulse Euclid rest vs notation rest and nested erased rests
+      (
+        "let a = s(\"bd(0,4)\"); stack(a, s(\"sd(0,4) bd ~\").fadeIn(4))", "let a = s(\"bd(0,4)\"); stack(s(\"sd(0,4) bd ~\").fadeIn(4), a)",
+      ),
+      ("s(\"[bd ~](0,4) sd ~\").fadeIn(4)", "s(\"[hh ~](0,4) sd ~\").fadeIn(4)"),
+      (
+        "s(\"bd(0,4)(0,4) sd(0,4)\").fadeIn(4)", "s(\"hh(0,4)(0,4) sd(0,4)\").fadeIn(4)",
+      ),
+      // Reordering layers with slice() and zero-pulse erased slice steps
+      (
+        "let a = s(\"ping\").slice(4, \"0 1\"); stack(a, s(\"burst\").slice(4, \"0 1\").fadeIn(4))",
+        "let a = s(\"ping\").slice(4, \"0 1\"); stack(s(\"burst\").slice(4, \"0 1\").fadeIn(4), a)",
+      ),
+      (
+        "s(\"ping\").slice(4, \"1(0,4) 1\").fadeIn(4)", "s(\"ping\").slice(4, \"2(0,4) 1\").fadeIn(4)",
+      ),
+      (
+        "let a = s(\"ping\").slice(4, \"0 ~ 1\"); stack(a, s(\"burst\").slice(4, \"0 ~ 1\").fadeIn(4))",
+        "let a = s(\"ping\").slice(4, \"0 ~ 1\"); stack(s(\"burst\").slice(4, \"0 ~ 1\").fadeIn(4), a)",
+      ),
+      // Reordering layers with instrument sub-patterns
+      (
+        "let a = note(\"60\").s(\"pad ~\"); stack(a, note(\"62\").s(\"pad ~\").fadeIn(4))",
+        "let a = note(\"60\").s(\"pad ~\"); stack(note(\"62\").s(\"pad ~\").fadeIn(4), a)",
+      ),
+      // Reordering layers with control step patterns and signals
+      (
+        "let a = s(\"bd\").gain(\"0.5 ~\"); stack(a, s(\"sd\").gain(\"0.5 ~\").fadeIn(4))",
+        "let a = s(\"bd\").gain(\"0.5 ~\"); stack(s(\"sd\").gain(\"0.5 ~\").fadeIn(4), a)",
+      ),
+      (
+        "let a = s(\"bd\").pan(sine); stack(a, s(\"sd\").pan(sine).fadeIn(4))", "let a = s(\"bd\").pan(sine); stack(s(\"sd\").pan(sine).fadeIn(4), a)",
+      ),
+    ] {
+    check_key_edit(before, after)
+    check_match(before, after, true)
+  }
+}

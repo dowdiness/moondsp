@@ -458,13 +458,40 @@ fn[A, B, C] EvalContext::merge_values_doc(
 }
 
 ///|
+/// Cursor consuming source-ordered node IDs for the leaves and rests of a
+/// `PatternTree` in exact left-to-right `PatternTree::fold` order.
+priv struct TreeIdCursor {
+  ids : ReadOnlyArray[@identity.PatternNodeId]
+  mut index : Int32
+}
+
+///|
+fn TreeIdCursor::from_opt(
+  ids : ReadOnlyArray[@identity.PatternNodeId]?,
+) -> TreeIdCursor? {
+  ids.map(ids => { ids, index: 0, })
+}
+
+///|
+fn TreeIdCursor::next(self : TreeIdCursor) -> @identity.PatternNodeId? {
+  if self.index < self.ids.length() {
+    let id = self.ids[self.index]
+    self.index = self.index + 1
+    Some(id)
+  } else {
+    None
+  }
+}
+
+///|
 /// One-level algebra lowering `PatternStructure[Evaluated[B]]` to `Evaluated[B]`.
 fn[A : ScoreValue, B] EvalContext::eval_structure(
   self : EvalContext[A],
   structure : PatternStructure[Evaluated[B]],
+  tree_ids? : TreeIdCursor,
 ) -> Evaluated[B] raise @pattern.PatternDocError {
   match structure {
-    Silence => self.silence_doc()
+    Silence => self.silence_doc(node_id?=tree_ids.bind(c => c.next()))
     Sequence(items) => {
       let docs = items.iter().map(item => item.doc).collect()
       let id = self.ids.structural_id("seq", docs.map(doc => doc.root()))
@@ -627,15 +654,17 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
 fn EvalContext::eval_voice(
   self : EvalContext[ScoreEvent],
   tree : PatternTree[VoiceLeaf],
+  tree_ids : ReadOnlyArray[@identity.PatternNodeId]?,
 ) -> Evaluated[VoiceLeaf] raise @pattern.PatternDocError {
-  tree.fold(combine=s => self.eval_structure(s), leaf=voice => {
+  let cursor = TreeIdCursor::from_opt(tree_ids)
+  tree.fold(combine=s => self.eval_structure(s, tree_ids?=cursor), leaf=voice => {
     let content = "instrument:\{voice.name()}"
+    let id = match cursor.bind(c => c.next()) {
+      Some(authored) => authored
+      None => self.ids.atom_id("instrument", voice.name())
+    }
     Evaluated::Evaluated(
-      @pattern.PatternDoc::atom(
-        id=self.ids.atom_id("instrument", voice.name()),
-        value=voice,
-        content~,
-      ),
+      @pattern.PatternDoc::atom(id~, value=voice, content~),
       @identity.ContentSeed::from_text(content),
     )
   })
@@ -747,8 +776,10 @@ fn[A : ScoreValue] EvalContext::eval_slice(
   self : EvalContext[A],
   tree : PatternTree[Int32],
   count : Int32,
+  tree_ids : ReadOnlyArray[@identity.PatternNodeId]?,
 ) -> Evaluated[@pattern.ControlMap] raise @pattern.PatternDocError {
-  tree.fold(combine=s => self.eval_structure(s), leaf=index => {
+  let cursor = TreeIdCursor::from_opt(tree_ids)
+  tree.fold(combine=s => self.eval_structure(s, tree_ids?=cursor), leaf=index => {
     let begin = index.to_double() / count.to_double()
     let end_ = if index + 1 == count {
       1.0
@@ -757,12 +788,12 @@ fn[A : ScoreValue] EvalContext::eval_slice(
     }
     let content = "slice:\{count}:\{index}"
     let controls = @pattern.ControlMap::single(Begin, begin).set(End, end_)
+    let id = match cursor.bind(c => c.next()) {
+      Some(authored) => authored
+      None => self.ids.atom_id("slice", "\{count}:\{index}")
+    }
     Evaluated::Evaluated(
-      @pattern.PatternDoc::atom(
-        id=self.ids.atom_id("slice", "\{count}:\{index}"),
-        value=controls,
-        content~,
-      ),
+      @pattern.PatternDoc::atom(id~, value=controls, content~),
       if A::is_exact() {
         @identity.ContentSeed::from_text(content)
       } else {
@@ -778,19 +809,15 @@ fn EvalContext::eval_control(
   tree : PatternTree[ControlInput],
   key : @control.Control,
   signal_source : @identity.SourceAtomId?,
-  control_ids : ReadOnlyArray[@identity.PatternNodeId]?,
+  tree_ids : ReadOnlyArray[@identity.PatternNodeId]?,
 ) -> Evaluated[@pattern.ControlMap] raise @pattern.PatternDocError {
-  let mut step_index = 0
-  tree.fold(combine=s => self.eval_structure(s), leaf=leaf => {
+  let cursor = TreeIdCursor::from_opt(tree_ids)
+  tree.fold(combine=s => self.eval_structure(s, tree_ids?=cursor), leaf=leaf => {
     match leaf {
       Value(value) => {
-        let id = match control_ids {
-          Some(ids) if step_index < ids.length() => {
-            let authored = ids[step_index]
-            step_index = step_index + 1
-            authored
-          }
-          _ => self.ids.atom_id("control", "\{key}:\{value}")
+        let id = match cursor.bind(c => c.next()) {
+          Some(authored) => authored
+          None => self.ids.atom_id("control", "\{key}:\{value}")
         }
         Evaluated::Evaluated(
           @pattern.PatternDoc::control_atom(id~, key~, value~),
@@ -799,7 +826,10 @@ fn EvalContext::eval_control(
       }
       Signal(shape, low~, high~, rate~) => {
         let signature = signal_signature(shape, low, high, rate)
-        let id = self.ids.atom_id("signal", "\{key}:\{signature}")
+        let id = match cursor.bind(c => c.next()) {
+          Some(authored) => authored
+          None => self.ids.atom_id("signal", "\{key}:\{signature}")
+        }
         let shaped_doc = match shape {
           Ramp =>
             @pattern.PatternDoc::once(
@@ -843,6 +873,7 @@ priv trait ScoreValue: @pattern.WithControls {
     EvalContext[Self],
     Evaluated[Self],
     PatternTree[VoiceLeaf],
+    ReadOnlyArray[@identity.PatternNodeId]?,
   ) -> Evaluated[Self] raise @pattern.PatternDocError
   fn eval_set_control(
     EvalContext[Self],
@@ -870,8 +901,13 @@ impl ScoreValue for ScoreEvent with fn from_sound(sound) {
 }
 
 ///|
-impl ScoreValue for ScoreEvent with fn eval_instruments(ctx, left, voices) {
-  let right = ctx.eval_voice(voices)
+impl ScoreValue for ScoreEvent with fn eval_instruments(
+  ctx,
+  left,
+  voices,
+  tree_ids,
+) {
+  let right = ctx.eval_voice(voices, tree_ids)
   let seed = @identity.ContentSeed::compose(
     "instruments",
     [left.seed, right.seed],
@@ -933,7 +969,12 @@ impl ScoreValue for CandidateEvent with fn from_sound(sound) {
 }
 
 ///|
-impl ScoreValue for CandidateEvent with fn eval_instruments(ctx, left, voices) {
+impl ScoreValue for CandidateEvent with fn eval_instruments(
+  ctx,
+  left,
+  voices,
+  _tree_ids,
+) {
   let right = ctx.eval_upper_voice(voices)
   ctx.merge_values_doc(left, right.doc, apply_voice_change, unused_seed)
 }
@@ -1145,11 +1186,14 @@ fn[A : ScoreValue] EvalContext::evaluate_node(
         },
       )
     }
-    Instruments(base, voices) =>
-      A::eval_instruments(self, self.score_memo[base], voices)
+    Instruments(base, voices) => {
+      let tree_ids = anchors.bind(a => a.tree_ids_for(expr))
+      A::eval_instruments(self, self.score_memo[base], voices, tree_ids)
+    }
     Slice(base, indices, count) => {
       let left = self.score_memo[base]
-      let right = self.eval_slice(indices, count)
+      let tree_ids = anchors.bind(a => a.tree_ids_for(expr))
+      let right = self.eval_slice(indices, count, tree_ids)
       let seed = if A::is_exact() {
         @identity.ContentSeed::compose(
           "slice",
@@ -1178,14 +1222,14 @@ fn[A : ScoreValue] EvalContext::evaluate_node(
       A::eval_set_control(self, self.score_memo[child], setting)
     ModulateControl(base, values, key) => {
       let signal_source = anchors.bind(a => a.signal_for(expr))
-      let control_ids = anchors.bind(a => a.control_ids_for(expr))
+      let tree_ids = anchors.bind(a => a.tree_ids_for(expr))
       A::eval_modulate_control(
         self,
         self.score_memo[base],
         values,
         key,
         signal_source,
-        control_ids,
+        tree_ids,
       )
     }
   }
