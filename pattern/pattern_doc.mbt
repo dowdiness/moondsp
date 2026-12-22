@@ -1431,7 +1431,8 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       CompiledPattern(
         pat,
         Array::makei(entries.length(), index => {
-          CompiledEntry(left.entries[index].key, entries[index])
+          ..left.entries[index],
+          source: entries[index],
         }),
         buses=left.buses,
       )
@@ -2522,7 +2523,9 @@ pub fn[A] PatternSnapshot::without_origins(
     compiled: CompiledPattern(
       self.compiled.pat.map_payload(erase_origin),
       self.compiled.entries.map(entry => {
-        CompiledEntry(entry.key, entry.source.map_payload(erase_origin))
+        key: entry.key,
+        occurrence: entry.occurrence,
+        source: entry.source.map_payload(erase_origin),
       }),
       buses=self.compiled.buses,
     ),

@@ -164,7 +164,7 @@ fn structural_key(
   inputs : Array[String],
   params~ : String = "",
 ) -> String {
-  let parts = inputs.copy()
+  let parts = inputs.map(input => "\{input.length()}:\{input}")
   if params != "" {
     parts.push(@identity.encode_name(params))
   }
