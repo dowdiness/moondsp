@@ -247,3 +247,66 @@ test "a part start before zero is a mistake where it is written" {
     compiled_song("song(section(\"a\",4,note(\"60\")),part(\"p\",\"a\",0))"),
   )
 }
+
+///|
+/// Integers one past either 32-bit end, values that wrap to a small number at
+/// 32 or 64 bits, and one far past both.
+let unfit_integers : ReadOnlyArray[String] = [
+  "2147483648", "-2147483649", "4294967297", "-4294967295", "5000000000", "11520000000",
+  "18446744073709551617", "100000000000000000000000000000",
+]
+
+///|
+test "a song integer past 32 bits is a mistake where its rational is written" {
+  for n in unfit_integers {
+    for text in [n, "\{n}/1", "1/\{n}"] {
+      let (message, at) = song_mistake_of(
+        "song(section(\"a\",\{text},s(\"bd\")),part(\"p\",\"a\"))",
+      )
+      assert_eq(
+        message, "section length requires integers from -2147483648 to 2147483647",
+      )
+      assert_true(at.has_prefix("\{text},s("), msg=text)
+      let (message, at) = song_mistake_of(
+        "song(section(\"a\",4,s(\"bd\")),part(\"p\",\"a\",\{text}))",
+      )
+      assert_eq(
+        message, "part start requires integers from -2147483648 to 2147483647",
+      )
+      assert_true(at.has_prefix("\{text})"), msg=text)
+    }
+  }
+}
+
+///|
+test "a mini-notation count past 32 bits is a mistake at its operator" {
+  for n in unfit_integers {
+    for op in ["*", "/"] {
+      let (found, at) = song_mistake_of("s(\"bd\{op}\{n}\")")
+      assert_eq(found, "'\{op}' requires an integer from 1 to 2147483647")
+      assert_true(at.has_prefix("\{op}\{n}"), msg=n)
+    }
+    for args in ["(\{n},8)", "(3,\{n})", "(3,8,\{n})"] {
+      let (found, at) = song_mistake_of("s(\"bd\{args}\")")
+      assert_eq(
+        found, "euclid (k,n) requires integers from -2147483648 to 2147483647",
+      )
+      assert_true(at.has_prefix(args), msg=args)
+    }
+  }
+}
+
+///|
+test "the other integer arguments refuse values past 32 bits" {
+  for n in unfit_integers {
+    for
+      source in [
+        "s(\"bd@\{n} sd\")",
+        "s(\"bd sd\").every(\{n},rev)",
+        "s(\"bd sd\").iter(\{n})",
+        "s(\"bd sd\").ply(\{n})",
+      ] {
+      ignore(song_mistake_of(source))
+    }
+  }
+}

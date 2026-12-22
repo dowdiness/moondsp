@@ -354,6 +354,22 @@ fn parse_double_manual(s : String, start : Int32, end : Int32) -> Double {
 }
 
 ///|
+/// The integer written in `input[start:end_]`, an optional `-` and then
+/// digits, or `None` when it does not fit in 32 bits.
+fn parse_int32(input : String, start : Int32, end_ : Int32) -> Int32? {
+  let negative = start < end_ && input[start] == '-'
+  let digits_start = if negative { start + 1 } else { start }
+  let limit = if negative { 2147483648L } else { 2147483647L }
+  let mut value = 0L
+  for index in digits_start..<end_ {
+    value = value * 10L + (input[index].to_int() - '0'.to_int()).to_int64()
+    // Checked at every digit, so `value` cannot overflow either.
+    guard value <= limit else { return None }
+  }
+  Some((if negative { -value } else { value }).to_int())
+}
+
+///|
 /// Convert the parser's plain decimal syntax to exact musical time.
 fn parse_decimal_rational(
   input : String,
