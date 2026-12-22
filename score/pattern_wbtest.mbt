@@ -113,3 +113,54 @@ test "ReferenceBinding rejects IDs from different source epochs" {
   }
   assert_true(result is Err(@identity.InvalidId(_)))
 }
+
+///|
+test "ScoreDocCompiler shares DAG evaluation and disambiguates duplicate SetControl nodes" {
+  let base = PatternExpr(Hit(Kick))
+  let left = PatternExpr(SetControl(base, @pattern.ControlSetting(Gain, 0.5)))
+  let right = PatternExpr(SetControl(base, @pattern.ControlSetting(Gain, 0.5)))
+  let stacked = PatternExpr(
+    Combine(Stack(ReadOnlyArray::from_array([left, right]))),
+  )
+
+  let anchors = SourceAnchors()
+  let compiler = ScoreDocCompiler(anchors~)
+  let doc_a = compiler.compile(stacked)
+  let doc_b = compiler.compile(base)
+  assert_true(doc_a.contains_node(doc_b.root()))
+  assert_eq(doc_a.lower().query(first_cycle).length(), 2)
+}
+
+///|
+test "SourceAnchors applies deterministic structural IDs, control step IDs, and Degrade p>=1 frames" {
+  let epoch = @identity.SourceEpoch::SourceEpoch(3L)
+  let frame = @identity.SourceFrameId::SourceFrameId(epoch, 100L)
+  let hit = PatternExpr(Hit(Kick))
+  let degraded = PatternExpr(
+    Combine(Degrade(hit, @pattern.Probability::Probability(1.0), None)),
+  )
+  let steps : PatternTree[ControlInput] = Combine(
+    Sequence(ReadOnlyArray::from_array([Leaf(Value(0.5)), Leaf(Value(0.5))])),
+  )
+  let modulated = PatternExpr(ModulateControl(hit, steps, Gain))
+
+  let anchors = SourceAnchors()
+  anchors.attach_frame(degraded, frame)
+  let step_a = @identity.PatternNodeId::from_string("s:control:gain.3a.0.5:0")
+  let step_b = @identity.PatternNodeId::from_string("s:control:gain.3a.0.50:0")
+  anchors.attach_control_ids(
+    modulated,
+    ReadOnlyArray::from_array([step_a, step_b]),
+  )
+
+  let compiler = ScoreDocCompiler(anchors~)
+  let deg_doc = compiler.compile(degraded)
+  assert_eq(deg_doc.lower().query(first_cycle).length(), 0)
+
+  let (plain_doc, plain_seed) = modulated.to_doc_with_seed()
+  let (anchored_doc, anchored_seed) = compiler.compile_with_seed(modulated)
+  assert_eq(plain_seed, anchored_seed)
+  ignore(plain_doc.lower())
+  assert_true(anchored_doc.root().value().contains(step_a.value()))
+  assert_true(anchored_doc.root().value().contains(step_b.value()))
+}

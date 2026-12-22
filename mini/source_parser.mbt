@@ -293,24 +293,19 @@ fn parse_source(
     score.live,
     origins?=resolved_origins,
   )
+  let compiler = @score.ScoreDocCompiler(anchors?)
   let body : PlayBody[ScoreDoc] = match score.body {
     Pattern(root) => {
-      let doc = exprs[root.0].to_doc(anchors?) catch {
+      let doc = compiler.compile(exprs[root.0]) catch {
         error => raise lowering(error)
       }
       Pattern(doc)
     }
     Arrangement(song, repeat) => {
-      let docs : Map[Int32, ScoreDoc] = Map([])
       let lowered_song = song.map(id => {
-        if docs.get(id.0) is Some(cached) {
-          return cached
-        }
-        let doc = exprs[id.0].to_doc(anchors?) catch {
+        compiler.compile(exprs[id.0]) catch {
           error => raise lowering(error)
         }
-        docs[id.0] = doc
-        doc
       })
       Arrangement(lowered_song, repeat)
     }

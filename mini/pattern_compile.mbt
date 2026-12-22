@@ -21,14 +21,14 @@ fn[W, L] lower_notation_to_pattern_tree(
 ) -> @score.PatternTree[L] raise? {
   // Zero-pulse rhythms erase their operand without shifting the ordinal of
   // later identical atoms.
-  fn discard(s : NotationStep[W]) -> Unit raise? {
+  fn advance_erased_ordinals(s : NotationStep[W]) -> Unit raise? {
     match s.body {
       Rest(_) => ()
       Word(w, span) => ignore(word(w, span))
       Group(group, _) =>
         for layer in group {
           for child in layer.steps.all() {
-            discard(child)
+            advance_erased_ordinals(child)
           }
         }
     }
@@ -47,7 +47,7 @@ fn[W, L] lower_notation_to_pattern_tree(
         match modifier.kind {
           Euclid(Some(rhythm), ..) => Combine(Euclid(lower(count - 1), rhythm))
           Euclid(None, ..) => {
-            discard(s)
+            advance_erased_ordinals(s)
             Combine(Silence)
           }
           Repeat(n) =>
@@ -87,9 +87,120 @@ fn[W] lower_notation_to_pattern_expr(
 }
 
 ///|
+fn authored_node_id(
+  counters : Map[String, Int32],
+  kind : String,
+  value : String,
+) -> @identity.PatternNodeId raise SourceProblem {
+  let key = "\{kind}:\{value}"
+  let occurrence = counters.get(key).unwrap_or(0)
+  counters[key] = occurrence + 1
+  let encoded = @identity.encode_name(value)
+  @identity.PatternNodeId::from_string("s:\{kind}:\{encoded}:\{occurrence}") catch {
+    _ => raise Internal("invalid authored node id for \{kind}:\{value}")
+  }
+}
+
+///|
+/// Couples resolved `ScoreOrigins` with the `@score.SourceAnchors` side-table
+/// so tracked lowering validates every atom, frame, signal, and reference edge.
+priv struct AnchorRecorder {
+  origins : ScoreOrigins
+  anchors : @score.SourceAnchors
+  counters : Map[String, Int32]
+}
+
+///|
+fn AnchorRecorder::AnchorRecorder(
+  origins : ScoreOrigins,
+  counters : Map[String, Int32],
+) -> AnchorRecorder {
+  { origins, anchors: @score.SourceAnchors(), counters, }
+}
+
+///|
+fn AnchorRecorder::record_atom(
+  self : AnchorRecorder,
+  expr : @score.PatternExpr,
+  span : MiniSpan,
+) -> Unit raise SourceProblem {
+  guard self.origins.atoms.get(span.start) is Some(atom) else {
+    raise Internal("missing source atom at \{span.start}")
+  }
+  self.anchors.attach_atom(expr, atom)
+}
+
+///|
+fn AnchorRecorder::record_frame(
+  self : AnchorRecorder,
+  expr : @score.PatternExpr,
+  span : MiniSpan,
+) -> Unit raise SourceProblem {
+  guard self.origins.frames.get(span.start) is Some(frame) else {
+    raise Internal("missing source frame at \{span.start}")
+  }
+  self.anchors.attach_frame(expr, frame)
+}
+
+///|
+fn AnchorRecorder::record_leaf_id(
+  self : AnchorRecorder,
+  expr : @score.PatternExpr,
+  kind : String,
+  value : String,
+) -> Unit raise SourceProblem {
+  self.anchors.attach_node_id(
+    expr,
+    authored_node_id(self.counters, kind, value),
+  )
+}
+
+///|
+fn AnchorRecorder::record_reference(
+  self : AnchorRecorder,
+  expr : @score.PatternExpr,
+  span : MiniSpan,
+) -> Unit raise SourceProblem {
+  guard self.origins.references.get(span.start) is Some(edge) else {
+    raise Internal("missing reference origin at \{span.start}")
+  }
+  let binding = @score.ReferenceBinding(
+    definition_id=edge.definition,
+    reference=edge.reference,
+    binding=edge.binding,
+  ) catch {
+    _ => raise Internal("exact reference epoch mismatch at \{span.start}")
+  }
+  self.anchors.attach_binding(expr, binding)
+}
+
+///|
+fn AnchorRecorder::record_signal(
+  self : AnchorRecorder,
+  expr : @score.PatternExpr,
+  span : MiniSpan?,
+) -> Unit raise SourceProblem {
+  if span is Some(span) {
+    guard self.origins.atoms.get(span.start) is Some(atom) else {
+      raise Internal("missing signal source atom at \{span.start}")
+    }
+    self.anchors.attach_signal(expr, atom)
+  }
+}
+
+///|
+fn AnchorRecorder::claim_control_id(
+  self : AnchorRecorder,
+  key : @control.Control,
+  text : String,
+) -> @identity.PatternNodeId raise SourceProblem {
+  authored_node_id(self.counters, "control", "\{key}:\{text}")
+}
+
+///|
 /// Lower resolved Mini expressions directly into the unified `@score.PatternExpr`
 /// DAG, optionally populating `@score.SourceAnchors` with exact source atoms,
-/// literal frames, signal origins, and reference bindings for tracked lowering.
+/// literal frames, signal origins, authored node IDs, and reference bindings.
 fn lower_to_pattern_expr(
   expressions : Array[ResolvedMiniExpr],
   live : FixedArray[Bool],
@@ -97,44 +208,27 @@ fn lower_to_pattern_expr(
 ) -> (Map[Int32, @score.PatternExpr], @score.SourceAnchors?) raise SourceProblem {
   let counters : Map[String, Int32] = Map([])
   let nodes : Map[Int32, @score.PatternExpr] = Map([])
-  let anchors = origins.map(_ => @score.SourceAnchors())
+  let recorder = origins.map(o => AnchorRecorder(o, counters))
 
-  fn attach_atom(
-    expr : @score.PatternExpr,
-    span : MiniSpan,
-  ) -> @score.PatternExpr {
-    if (origins, anchors) is (Some(origins), Some(anchors)) {
-      if origins.atoms.get(span.start) is Some(atom) {
-        anchors.attach_atom(expr, atom)
-      }
-    }
-    expr
-  }
-
-  fn attach_frame(
-    expr : @score.PatternExpr,
-    span : MiniSpan,
-  ) -> @score.PatternExpr {
-    if (origins, anchors) is (Some(origins), Some(anchors)) {
-      if origins.frames.get(span.start) is Some(frame) {
-        anchors.attach_frame(expr, frame)
-      }
-    }
-    expr
-  }
-
-  fn attach_leaf_id(
+  fn anchor_leaf(
     expr : @score.PatternExpr,
     kind : String,
     value : String,
+    span : MiniSpan,
   ) -> @score.PatternExpr raise SourceProblem {
-    if anchors is Some(anchors) {
-      let id = @identity.PatternNodeId::from_string(
-        atom_name(counters, kind, value),
-      ) catch {
-        _ => raise Internal("invalid leaf node id")
-      }
-      anchors.attach_node_id(expr, id)
+    if recorder is Some(r) {
+      r.record_leaf_id(expr, kind, value)
+      r.record_atom(expr, span)
+    }
+    expr
+  }
+
+  fn anchor_frame(
+    expr : @score.PatternExpr,
+    span : MiniSpan,
+  ) -> @score.PatternExpr raise SourceProblem {
+    if recorder is Some(r) {
+      r.record_frame(expr, span)
     }
     expr
   }
@@ -144,43 +238,44 @@ fn lower_to_pattern_expr(
       continue
     }
     let lowered : @score.PatternExpr = match expr.node {
-      Silence =>
-        attach_leaf_id(@score.PatternExpr(Combine(Silence)), "rest", "silence")
+      Silence => {
+        let node = @score.PatternExpr(Combine(Silence))
+        if recorder is Some(r) {
+          r.record_leaf_id(node, "rest", "silence")
+        }
+        node
+      }
       Sounds(syntax) => {
         let literal = lower_notation_to_pattern_expr(syntax, (sound, span) => {
           let leaf = match sound {
             Drum(drum) => @score.PatternExpr(Hit(drum))
             Sample(sample) => @score.PatternExpr(Sample(sample))
           }
-          attach_atom(attach_leaf_id(leaf, "sound", sound.name()), span)
+          anchor_leaf(leaf, "sound", sound.name(), span)
         })
-        attach_frame(literal, syntax.content)
+        anchor_frame(literal, syntax.content)
       }
       Notes(syntax) => {
         let literal = lower_notation_to_pattern_expr(syntax, (pitch, span) => {
-          attach_atom(
-            attach_leaf_id(
-              @score.PatternExpr(Note(pitch.midi)),
-              "note",
-              pitch.text,
-            ),
+          anchor_leaf(
+            @score.PatternExpr(Note(pitch.midi)),
+            "note",
+            pitch.text,
             span,
           )
         })
-        attach_frame(literal, syntax.content)
+        anchor_frame(literal, syntax.content)
       }
       Chords(syntax) => {
         let literal = lower_notation_to_pattern_expr(syntax, (chord, span) => {
-          attach_atom(
-            attach_leaf_id(
-              @score.PatternExpr(Chord(ReadOnlyArray::from_array(chord.notes))),
-              "chord",
-              chord.name,
-            ),
+          anchor_leaf(
+            @score.PatternExpr(Chord(ReadOnlyArray::from_array(chord.notes))),
+            "chord",
+            chord.name,
             span,
           )
         })
-        attach_frame(literal, syntax.content)
+        anchor_frame(literal, syntax.content)
       }
       Stack(children) =>
         @score.PatternExpr(
@@ -191,27 +286,12 @@ fn lower_to_pattern_expr(
           ),
         )
       Reference(name, definition) => {
-        let id = @identity.PatternNodeId::from_string(
-          atom_name(counters, "binding", name),
-        ) catch {
-          _ => raise Internal("invalid binding node id")
-        }
+        let id = authored_node_id(counters, "binding", name)
         let node = @score.PatternExpr(
           Reference(id, nodes[definition.body.0], label=Some(name)),
         )
-        if (origins, anchors) is (Some(origins), Some(anchors)) {
-          let edge = origins.references[expr.span.start]
-          let binding = @score.ReferenceBinding(
-            definition_id=edge.definition,
-            reference=edge.reference,
-            binding=edge.binding,
-          ) catch {
-            _ =>
-              raise Internal(
-                "exact reference epoch mismatch at \{expr.span.start}",
-              )
-          }
-          anchors.attach_binding(node, binding)
+        if recorder is Some(r) {
+          r.record_reference(node, expr.span)
         }
         node
       }
@@ -254,11 +334,33 @@ fn lower_to_pattern_expr(
             @score.PatternExpr(SetControl(base, setting))
           }
           Control(key, Steps(syntax)) => {
-            let values : @score.PatternTree[@score.ControlInput] = lower_notation_to_pattern_tree(
-              syntax,
-              (n, _) => Value(n.value),
+            let paired : @score.PatternTree[
+              (@score.ControlInput, @identity.PatternNodeId?),
+            ] = lower_notation_to_pattern_tree(syntax, (n, _) => {
+              let step_id = match recorder {
+                Some(r) => Some(r.claim_control_id(key, n.text))
+                None => None
+              }
+              (Value(n.value), step_id)
+            })
+            let step_ids : Array[@identity.PatternNodeId] = []
+            let values : @score.PatternTree[@score.ControlInput] = paired.fold(
+              combine=s => Combine(s),
+              leaf=pair => {
+                if pair.1 is Some(step_id) {
+                  step_ids.push(step_id)
+                }
+                Leaf(pair.0)
+              },
             )
-            @score.PatternExpr(ModulateControl(base, values, key))
+            let node = @score.PatternExpr(ModulateControl(base, values, key))
+            if recorder is Some(r) && !step_ids.is_empty() {
+              r.anchors.attach_control_ids(
+                node,
+                ReadOnlyArray::from_array(step_ids),
+              )
+            }
+            node
           }
           Control(key, Signal(signal)) => {
             let provider : @score.PatternTree[@score.ControlInput] = Leaf(
@@ -270,11 +372,8 @@ fn lower_to_pattern_expr(
               ),
             )
             let node = @score.PatternExpr(ModulateControl(base, provider, key))
-            if (origins, anchors) is (Some(origins), Some(anchors)) {
-              if signal.span.bind(span => origins.atoms.get(span.start))
-                is Some(atom) {
-                anchors.attach_signal(node, atom)
-              }
+            if recorder is Some(r) {
+              r.record_signal(node, signal.span)
             }
             node
           }
@@ -283,7 +382,7 @@ fn lower_to_pattern_expr(
     }
     nodes[i] = lowered
   }
-  (nodes, anchors)
+  (nodes, recorder.map(r => r.anchors))
 }
 
 ///|

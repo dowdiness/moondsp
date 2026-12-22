@@ -106,6 +106,13 @@ pub struct ReferenceBinding {
 }
 pub fn ReferenceBinding::ReferenceBinding(definition_id~ : @identity.DefinitionId, reference~ : @identity.ReferenceId, binding~ : @identity.ReferenceBindingId) -> Self raise @identity.StableIdError
 
+pub struct ScoreDocCompiler {
+  // private fields
+}
+pub fn ScoreDocCompiler::ScoreDocCompiler(anchors? : SourceAnchors) -> Self
+pub fn ScoreDocCompiler::compile(Self, PatternExpr) -> @pattern.PatternDoc[ScoreEvent] raise @pattern.PatternDocError
+pub fn ScoreDocCompiler::compile_with_seed(Self, PatternExpr) -> (@pattern.PatternDoc[ScoreEvent], @identity.ContentSeed) raise @pattern.PatternDocError
+
 #derive(Eq, @debug.Debug)
 pub(all) struct ScoreEvent {
   sound : @sound.Sound
@@ -135,10 +142,12 @@ pub fn SourceAnchors::SourceAnchors() -> Self
 pub fn SourceAnchors::atom_for(Self, PatternExpr) -> @identity.SourceAtomId?
 pub fn SourceAnchors::attach_atom(Self, PatternExpr, @identity.SourceAtomId) -> Unit
 pub fn SourceAnchors::attach_binding(Self, PatternExpr, ReferenceBinding) -> Unit
+pub fn SourceAnchors::attach_control_ids(Self, PatternExpr, ReadOnlyArray[@identity.PatternNodeId]) -> Unit
 pub fn SourceAnchors::attach_frame(Self, PatternExpr, @identity.SourceFrameId) -> Unit
 pub fn SourceAnchors::attach_node_id(Self, PatternExpr, @identity.PatternNodeId) -> Unit
 pub fn SourceAnchors::attach_signal(Self, PatternExpr, @identity.SourceAtomId) -> Unit
 pub fn SourceAnchors::binding_for(Self, PatternExpr) -> ReferenceBinding?
+pub fn SourceAnchors::control_ids_for(Self, PatternExpr) -> ReadOnlyArray[@identity.PatternNodeId]?
 pub fn SourceAnchors::frame_for(Self, PatternExpr) -> @identity.SourceFrameId?
 pub fn SourceAnchors::node_id_for(Self, PatternExpr) -> @identity.PatternNodeId?
 pub fn SourceAnchors::signal_for(Self, PatternExpr) -> @identity.SourceAtomId?

@@ -144,6 +144,8 @@ fn OnsetDocBuilder::lower_structure(
     Iter(doc, cycles) => doc.iter(id=self.fresh_id(), cycles~)
     Ply(doc, count) => doc.ply(id=self.fresh_id(), count~)
     Euclid(doc, rhythm) => doc.euclid(id=self.fresh_id(), rhythm~)
+    // DegradeBy has no repeating period in `repeating_onsets`, so its RNG seed
+    // does not affect periodic onset discovery.
     Degrade(doc, p, _) => doc.degrade_by(id=self.fresh_id(), p~)
     Every(base, changed, cycles) =>
       base.every(id=self.fresh_id(), n=cycles, transformed=changed)

@@ -359,3 +359,33 @@ impl @feat.Enumerable for UnclosedParenCase with fn enumerate() {
   }
   @feat.finite(@list.List(cases))
 }
+
+///|
+test "parse_source shares let definitions across arrangement sections with intact origins" {
+  let input = "let kick = s(\"bd\"); song(section(\"a\",1,kick),section(\"b\",1,kick.fast(2)),part(\"p1\",\"a\",0),part(\"p2\",\"b\",1))"
+  let parsed = match parse_play_source(input) {
+    Ok(source) => source
+    Err(problem) => fail("unexpected parse error: \{problem}")
+  }
+  guard parsed.body() is Arrangement(song, _) else {
+    fail("expected arrangement")
+  }
+  let sections = song.occurrences().map(o => o.section().layers())
+  assert_eq(sections.length(), 2)
+  let cycle = @pattern.TimeSpan(
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
+  )
+  let snap_a = sections[0][0].content().lower_tracked()
+  let snap_b = sections[1][0].content().lower_tracked()
+  let events_a = snap_a.query(cycle)
+  let events_b = snap_b.query(cycle)
+  assert_eq(events_a.length(), 1)
+  assert_eq(events_b.length(), 2)
+  assert_eq(events_a[0].origin().atom(), events_b[0].origin().atom())
+  assert_eq(events_a[0].source_frame(), events_b[0].source_frame())
+  assert_eq(
+    events_a[0].origin().bindings()[0].definition(),
+    events_b[0].origin().bindings()[0].definition(),
+  )
+}

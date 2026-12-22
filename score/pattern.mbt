@@ -315,8 +315,9 @@ pub fn ReferenceBinding::ReferenceBinding(
 
 ///|
 /// Side-table attaching editor source identities (atoms, literal frames,
-/// reference bindings, and continuous signal origins) to `PatternExpr` nodes
-/// without polluting the pure musical IR.
+/// reference bindings, continuous signal origins, authored leaf node IDs, and
+/// authored control-step node IDs) to `PatternExpr` nodes without polluting
+/// the pure musical IR.
 #internal(score_compilation)
 pub struct SourceAnchors {
   priv atoms : Map[PatternExpr, @identity.SourceAtomId]
@@ -324,6 +325,7 @@ pub struct SourceAnchors {
   priv bindings : Map[PatternExpr, ReferenceBinding]
   priv signals : Map[PatternExpr, @identity.SourceAtomId]
   priv node_ids : Map[PatternExpr, @identity.PatternNodeId]
+  priv control_ids : Map[PatternExpr, ReadOnlyArray[@identity.PatternNodeId]]
 }
 
 ///|
@@ -335,6 +337,7 @@ pub fn SourceAnchors::SourceAnchors() -> SourceAnchors {
     bindings: Map([]),
     signals: Map([]),
     node_ids: Map([]),
+    control_ids: Map([]),
   }
 }
 
@@ -431,6 +434,25 @@ pub fn SourceAnchors::node_id_for(
   expr : PatternExpr,
 ) -> @identity.PatternNodeId? {
   self.node_ids.get(expr)
+}
+
+///|
+#internal(score_compilation)
+pub fn SourceAnchors::attach_control_ids(
+  self : SourceAnchors,
+  expr : PatternExpr,
+  ids : ReadOnlyArray[@identity.PatternNodeId],
+) -> Unit {
+  self.control_ids[expr] = ids
+}
+
+///|
+#internal(score_compilation)
+pub fn SourceAnchors::control_ids_for(
+  self : SourceAnchors,
+  expr : PatternExpr,
+) -> ReadOnlyArray[@identity.PatternNodeId]? {
+  self.control_ids.get(expr)
 }
 
 ///|
