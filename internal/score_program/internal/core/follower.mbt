@@ -108,7 +108,7 @@ fn plan_follows(
   out : Follower,
   w : Image,
   route : Int32,
-  keys : ArrayView[@control.Control],
+  keys : FixedArray[@control.Control],
 ) -> Unit {
   let mut mask = 0UL
   let mut work = 0
@@ -130,11 +130,21 @@ fn plan_follows(
 pub fn route_work(
   w : FixedArray[Int32],
   route : Int32,
-  keys : ArrayView[@control.Control],
+  keys : ReadOnlyArray[@control.Control],
 ) -> Int32 {
-  let scratch = follower()
-  plan_follows(scratch, Local(w), route, keys)
-  scratch.work
+  let mut mask = 0UL
+  let mut work = 0
+  for key in keys {
+    if !key.follows() || (mask & key_bit(key)) != 0UL {
+      continue
+    }
+    let cost = key_work(Local(w), route, key)
+    if cost > 0 {
+      mask = mask | key_bit(key)
+      work += cost
+    }
+  }
+  work
 }
 
 ///|
@@ -145,7 +155,7 @@ pub fn bind_follower(
   keys : FixedArray[@control.Control],
 ) -> Unit {
   let route = q.rows[i].route
-  plan_follows(f, q.image, route, keys[:])
+  plan_follows(f, q.image, route, keys)
   if f.keys == 0UL {
     retire(f)
     return

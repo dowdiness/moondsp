@@ -76,7 +76,7 @@ fn Costing::follower_maxima(
         }
         for pool in 0..<pool_count {
           if (mask & (1UL << pool)) != 0UL {
-            let cost = @build.route_work(w, route, pools[pool].keys[:])
+            let cost = @build.route_work(w, route, pools[pool].keys)
             peaks[pool] = peaks[pool].max(cost)
           }
         }
