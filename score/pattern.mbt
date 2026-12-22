@@ -319,13 +319,13 @@ struct Pattern {
 ///|
 /// Build a playable pattern from a lowered `PatternExpr`.
 #internal(score_compilation)
-pub fn Pattern::from_compiled(expr : PatternExpr) -> Pattern {
+pub fn Pattern::from_expr(expr : PatternExpr) -> Pattern {
   { expr, snapshot: None, }
 }
 
 ///|
 fn Pattern::from_kind(kind : PatternExprKind) -> Pattern {
-  Pattern::from_compiled(PatternExpr(kind))
+  Pattern::from_expr(PatternExpr(kind))
 }
 
 ///|
@@ -371,7 +371,7 @@ pub fn Pattern::events(
 
 ///|
 fn play(sound : @sound.Sound) -> Pattern {
-  Pattern::from_compiled(sound_expr(sound))
+  Pattern::from_expr(sound_expr(sound))
 }
 
 ///|
@@ -444,7 +444,7 @@ fn combine_parts(
     [] => rest()
     [only] if unwrap_single => only
     _ =>
-      Pattern::from_compiled(
+      Pattern::from_expr(
         wrap_expr(ReadOnlyArray::makei(parts.length(), i => parts[i].expr)),
       )
   }

@@ -92,7 +92,7 @@ pub fn parse_song(
   let compiled : Map[@score.PatternExpr, @score.Pattern] = Map([])
   parsed.song.map(id => {
     let expr = nodes[id.0]
-    compiled.get_or_init(expr, () => @score.Pattern::from_compiled(expr))
+    compiled.get_or_init(expr, () => @score.Pattern::from_expr(expr))
   })
 }
 

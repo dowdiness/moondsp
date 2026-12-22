@@ -37,5 +37,5 @@ pub fn parse(
   check_doc_lowerable(doc, builder.layers)
   p.construction.require_lowerable()
   let nodes = lower_to_pattern_expr(p.expressions, live)
-  @score.Pattern::from_compiled(nodes[root.0])
+  @score.Pattern::from_expr(nodes[root.0])
 }
