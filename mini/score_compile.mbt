@@ -429,6 +429,7 @@ fn ScoreAudit::peak(
     image.kind() is RepeatingSong,
     eff_width,
     last_start?,
+    max_copies=COST_LIMIT,
     (at, counts) => {
       let mut window_cost = empty_cost
       for i, count in counts {
@@ -547,15 +548,16 @@ fn ScoreAudit::attribute_budget(
       let entry = material.member_offset(image, member_index)
       let choice = member_choices(image.0, entry)
       let member_cost = scratch.query(root, choice, width, false, 1, growth)
-      let used = count.to_double() *
-        cost_for_budget(member_cost, budget).to_double()
+      let used = reported_cost(
+        scale_cost(cost_for_budget(member_cost, budget), count),
+      )
       let origin = self.member_origins
         .get(part_index)
         .bind(row => row.get(member_index))
         .unwrap_or(Anonymous)
       if used > 0.0 &&
         origin.to_budget_source(definitions, section?) is Some(source) {
-        shares.push(BudgetShare(source~, usage=Measured(used)))
+        shares.push(BudgetShare(source~, usage=BudgetUsage::from_double(used)))
       }
     }
   }
@@ -588,9 +590,11 @@ fn ScoreAudit::seal(
   let w = self.costing.words
   let image_view = ScoreImage(w)
   let peak = self.peak(window.span(), target)
-  let peak_cost = peak.cost
+  // Decide on the capped figures but report the exact ones: a cap would make
+  // every window beyond it tie, and blame the first.
+  let peak_cost = peak.cost.admitted()
   let maxima = self.costing.follower_maxima(pools)
-  let total_reads = for i, maximum in maxima; sum = peak_cost.reads.to_int64() {
+  let follower_total = for i, maximum in maxima; sum = 0L {
     continue saturating_add_i64(
         sum,
         follower_reads(pools[i].max_voices, maximum),
@@ -602,31 +606,23 @@ fn ScoreAudit::seal(
     LivePlayback => PLAYBACK_WORK_LIMIT
     OfflineExport(_) => CAPTURE_WORK_LIMIT
   }
-  let limits : ReadOnlyArray[
-    (PlaybackBudget, Double, Double, PeakWindow[Int32]),
-  ] = [
-    (
-      EventsPerBlock,
-      peak_cost.events.to_double(),
-      MAX_EVENTS_PER_QUERY.to_double(),
-      peak.events,
-    ),
-    (QueryCalls, peak_cost.calls.to_double(), work_limit, peak.calls),
-    (
-      EmittedRows,
-      peak_cost.emitted.to_double(),
-      SCORE_ROWS.to_double(),
-      peak.emitted,
-    ),
-    (
-      BlockReads,
-      total_reads.to_double(),
-      @build.READ_LIMIT.to_double(),
-      peak.reads,
-    ),
-    (QueryPasses, peak_cost.passes.to_double(), work_limit, peak.passes),
+  let limits : ReadOnlyArray[(PlaybackBudget, Double, PeakWindow[Int32])] = [
+    (EventsPerBlock, MAX_EVENTS_PER_QUERY.to_double(), peak.events),
+    (QueryCalls, work_limit, peak.calls),
+    (EmittedRows, SCORE_ROWS.to_double(), peak.emitted),
+    (BlockReads, @build.READ_LIMIT.to_double(), peak.reads),
+    (QueryPasses, work_limit, peak.passes),
   ]
-  let worst = for (budget, used, limit, snapshot) in limits; worst = None {
+  let worst = for (budget, limit, snapshot) in limits; worst = None {
+    let extra = if budget is BlockReads {
+      follower_total.to_double()
+    } else {
+      0.0
+    }
+    if cost_for_budget(peak_cost, budget).to_double() + extra <= limit {
+      continue worst
+    }
+    let used = reported_cost(snapshot.value) + extra
     continue check_bound(worst, budget, used, limit, snapshot)
   } nobreak {
     worst

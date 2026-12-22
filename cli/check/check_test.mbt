@@ -823,3 +823,86 @@ test "check reattributes anonymous branches inside mixed named stacks to their p
     second < 130.0,
   )
 }
+
+///|
+fn pad_stack(layers : Int32) -> String {
+  let layer = "chord(\"Cmaj9\").s(\"pad\").attack(0.1).release(0.6).hpf(180).lpf(2400).gain(0.3).room(0.4)"
+  Array::make(layers, layer).join(" + ")
+}
+
+///|
+/// Two pad sections of the given layer counts, separated by a silent one.
+fn two_pad_sections(first : Int32, second : Int32) -> String {
+  "song(section(\"first\", 4, \{pad_stack(first)}), section(\"rest\", 4, silence()), section(\"second\", 4, \{pad_stack(second)}), part(\"p1\", \"first\"), part(\"p2\", \"rest\"), part(\"p3\", \"second\"))"
+}
+
+///|
+fn block_read_refusal(
+  source : String,
+) -> (@check.Report, @mini.BudgetExceeded) raise {
+  let verdict = live(source)
+  guard verdict is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
+    fail("expected a playback budget refusal")
+  }
+  assert_eq(detail.budget, BlockReads)
+  ({ sample_rate: 48000, block_size: 128, verdict, }, detail)
+}
+
+///|
+test "check blames the heavier of two sections far over the read budget" {
+  // One pad layer costs 1710 block reads. The 6/8 pair is the control: both
+  // of its sections stay below the 16385 at which admission stops counting.
+  let (_, control_first) = block_read_refusal(two_pad_sections(8, 6))
+  let (_, control_second) = block_read_refusal(two_pad_sections(6, 8))
+  for
+    row in [
+      (8, 6, "first", "13680", "1.7x"),
+      (6, 8, "second", "13680", "1.7x"),
+      (10, 14, "second", "23940", "2.9x"),
+      (14, 10, "first", "23940", "2.9x"),
+    ] {
+    let (first, second, heavier, used, ratio) = row
+    let (report, detail) = block_read_refusal(two_pad_sections(first, second))
+    let text = report.to_text(path="two.mini")
+    let label = "\{first}/\{second}: \{text}"
+    let window = if heavier == "first" {
+      control_first.window
+    } else {
+      control_second.window
+    }
+    assert_eq(detail.window, window, msg=label)
+    assert_eq(detail.heaviest.length(), 5, msg=label)
+    for i, share in detail.heaviest {
+      assert_eq(
+        share.source,
+        @mini.BudgetSource::StackBranch(section=Some(heavier), index=i + 1),
+        msg=label,
+      )
+    }
+    assert_true(text.contains("(\{used} / 8192, \{ratio})"), msg=text)
+    let json = report.to_json(path="two.mini")
+    assert_true(
+      json
+      is {
+        "problem": {
+          "budget": "block-reads",
+          "used": Number(n, ..),
+          "heaviest": [{ "section": String(section), .. }, ..],
+          ..
+        },
+        ..
+      } &&
+      n.to_int().to_string() == used &&
+      section == heavier,
+      msg=json.stringify(),
+    )
+  }
+}
+
+///|
+test "check's block-read total follows every layer of a dense stack" {
+  for layers in [6, 8, 10, 12, 14] {
+    let (_, detail) = block_read_refusal(pad_stack(layers))
+    assert_eq(detail.usage, Measured(1710.0 * layers.to_double()))
+  }
+}

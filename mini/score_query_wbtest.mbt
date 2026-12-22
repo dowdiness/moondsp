@@ -517,7 +517,7 @@ test "query budgets saturate independently before multiplication can wrap" {
         e => Err(e)
       }
       assert_eq(accepted is Ok(_), delta <= 0)
-      let cap = CONSTRUCTION_LIMIT + 1
+      let cap = COST_LIMIT
       let large = cost.times(cap)
       for c in [large, large.times(cap), large.plus(cost)] {
         assert_eq(c.calls, if cost.calls > 0 { cap } else { 0 })
@@ -527,4 +527,61 @@ test "query budgets saturate independently before multiplication can wrap" {
       }
     }
   }
+}
+
+///|
+test "an export over the counting cap keeps its verdict and its image" {
+  // Admission counts to 16385, below the export work limit of 65536. Exact
+  // diagnostic totals must not start refusing what an export accepts today.
+  let score = finish_score(PlaybackInput::text("note(\"60\")"))
+  for cost in [{ ..empty_cost, calls: 3500, }, { ..empty_cost, passes: 3500, }] {
+    let audit : ScoreAudit = {
+      costing: { words: score.words, at: 0, remaining: CONSTRUCTION_LIMIT, },
+      parts: [cost.times(20)],
+      used: @read.executable_words(score.program),
+      comparison: 0,
+      info: blank_score_info(),
+      member_origins: [],
+    }
+    let compiled = audit.seal(
+      score.window,
+      score.ticks,
+      uniform_pools(keys=[Gain]),
+      OfflineExport(until=one_cycle),
+    )
+    let cap = CONSTRUCTION_LIMIT + 1
+    assert_eq(compiled.cost.calls, if cost.calls > 0 { cap } else { 0 })
+    assert_eq(compiled.cost.passes, if cost.passes > 0 { cap } else { 0 })
+    let at = audit.used + 6
+    assert_eq(compiled.words[at], compiled.cost.calls)
+    assert_eq(compiled.words[at + 1], compiled.cost.passes)
+  }
+}
+
+///|
+test "a saturated cost is refused as an overflow, not as a measured total" {
+  let score = finish_score(PlaybackInput::text("note(\"60\")"))
+  let audit : ScoreAudit = {
+    costing: { words: score.words, at: 0, remaining: CONSTRUCTION_LIMIT, },
+    parts: [{ ..empty_cost, reads: 8193, }.times(COST_LIMIT)],
+    used: @read.executable_words(score.program),
+    comparison: 0,
+    info: blank_score_info(),
+    member_origins: [],
+  }
+  let outcome = Ok(
+    audit.seal(
+      score.window,
+      score.ticks,
+      uniform_pools(keys=[Gain]),
+      LivePlayback,
+    ),
+  ) catch {
+    e => Err(e)
+  }
+  guard outcome is Err(OverLimit(PlaybackBudget(detail))) else {
+    fail("expected a playback budget refusal")
+  }
+  assert_eq(detail.usage, Overflow)
+  assert_true(detail.to_string().contains("(overflow, limit 8192)"))
 }

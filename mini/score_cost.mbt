@@ -30,13 +30,38 @@ let empty_cost : ScoreCost = {
 }
 
 ///|
+/// Costs saturate here, so that a sum of two still fits `Int32`. A figure
+/// below it is exact; one that reaches it is only known to be at least that.
+const COST_LIMIT : Int32 = 0x3FFFFFFF
+
+///|
+fn add_cost(a : Int32, b : Int32) -> Int32 {
+  (a + b).min(COST_LIMIT)
+}
+
+///|
+fn scale_cost(a : Int32, n : Int32) -> Int32 {
+  (a.to_int64() * n.to_int64()).min(COST_LIMIT.to_int64()).to_int()
+}
+
+///|
+/// The figure to report: infinite, hence `Overflow`, when it saturated.
+fn reported_cost(n : Int32) -> Double {
+  if n < COST_LIMIT {
+    n.to_double()
+  } else {
+    1.0 / 0.0
+  }
+}
+
+///|
 fn ScoreCost::plus(self : ScoreCost, b : ScoreCost) -> ScoreCost {
   {
-    calls: add_visits(self.calls, b.calls),
-    passes: add_visits(self.passes, b.passes),
-    emitted: add_visits(self.emitted, b.emitted),
-    events: add_visits(self.events, b.events),
-    reads: add_visits(self.reads, b.reads),
+    calls: add_cost(self.calls, b.calls),
+    passes: add_cost(self.passes, b.passes),
+    emitted: add_cost(self.emitted, b.emitted),
+    events: add_cost(self.events, b.events),
+    reads: add_cost(self.reads, b.reads),
     depth: self.depth.max(b.depth),
   }
 }
@@ -55,13 +80,27 @@ fn ScoreCost::peak(self : ScoreCost, b : ScoreCost) -> ScoreCost {
 
 ///|
 fn ScoreCost::times(self : ScoreCost, n : Int32) -> ScoreCost {
+  {
+    calls: scale_cost(self.calls, n),
+    passes: scale_cost(self.passes, n),
+    emitted: scale_cost(self.emitted, n),
+    events: scale_cost(self.events, n),
+    reads: scale_cost(self.reads, n),
+    depth: self.depth,
+  }
+}
+
+///|
+/// The figures admission decides on and a score image records. They stop just
+/// above `CONSTRUCTION_LIMIT`, which is below the work limit of an export.
+fn ScoreCost::admitted(self : ScoreCost) -> ScoreCost {
   let cap = CONSTRUCTION_LIMIT + 1
   {
-    calls: (self.calls * n).min(cap),
-    passes: (self.passes * n).min(cap),
-    emitted: (self.emitted * n).min(cap),
-    events: (self.events * n).min(cap),
-    reads: (self.reads * n).min(cap),
+    calls: self.calls.min(cap),
+    passes: self.passes.min(cap),
+    emitted: self.emitted.min(cap),
+    events: self.events.min(cap),
+    reads: self.reads.min(cap),
     depth: self.depth,
   }
 }
@@ -73,10 +112,8 @@ fn score_fraction(w : FixedArray[Int32], p : Int32) -> @time.Rational {
 
 ///|
 fn count_pieces(width : @time.Rational) -> Int32 {
-  let q = width.floor().min(CONSTRUCTION_LIMIT.to_int64())
-  (q.to_int() + (if width.den == 1L { 1 } else { 2 })).min(
-    CONSTRUCTION_LIMIT + 1,
-  )
+  let q = width.floor().min(COST_LIMIT.to_int64())
+  add_cost(q.to_int(), if width.den == 1L { 1 } else { 2 })
 }
 
 ///|
@@ -193,7 +230,7 @@ fn Costing::query(
         sum.times(cycles)
       }
       {
-        calls: add_visits(k, upper.calls.min(full.calls)),
+        calls: add_cost(k, upper.calls.min(full.calls)),
         passes: upper.passes.min(full.passes),
         events: upper.events.min(full.events),
         emitted: upper.emitted.min(full.emitted),
@@ -248,8 +285,8 @@ fn Costing::query(
         ..child,
         events: split.events,
         reads: split.reads,
-        passes: add_visits(child.passes, 3 * split.events),
-        emitted: add_visits(child.emitted, (n - 1) * child.events),
+        passes: add_cost(child.passes, scale_cost(split.events, 3)),
+        emitted: add_cost(child.emitted, scale_cost(child.events, n - 1)),
       }
     }
     @build.TAG_EVERY =>
@@ -285,7 +322,7 @@ fn Costing::query(
         passes: if tag == @build.TAG_INSTRUMENTS {
           both.passes
         } else {
-          add_visits(both.passes, add_visits(a.events, 2 * b.events))
+          add_cost(both.passes, add_cost(a.events, scale_cost(b.events, 2)))
         },
       }
     }
@@ -304,12 +341,13 @@ fn Costing::query(
         1
       } else {
         let visits = self.provider(w[p + 5], 1, growth)
-        w[p + 7] = visits
+        // The image keeps the capped figure that it has always recorded.
+        w[p + 7] = visits.min(CONSTRUCTION_LIMIT + 1)
         visits
       }
       let cost = {
         ..empty_cost,
-        reads: add_visits(score_controls.length() + depth, provider),
+        reads: add_cost(score_controls.length() + depth, provider),
       }
       base.plus(cost.times(base.events))
     }
@@ -352,7 +390,7 @@ fn Costing::provider(
   for i in 0..<w[p + 1] {
     let child = self.provider(w[p + 4 + i], depth + 1, growth.child(w, p, i))
     children = if w[p] == 12 {
-      add_visits(children, child)
+      add_cost(children, child)
     } else {
       children.max(child)
     }
@@ -366,5 +404,5 @@ fn Costing::provider(
       comparisons += 1
     }
   }
-  add_visits(1 + comparisons, children)
+  add_cost(1 + comparisons, children)
 }
