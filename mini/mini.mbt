@@ -36,12 +36,6 @@ pub fn parse(
   let doc = builder.expression_docs[root.0]
   check_doc_lowerable(doc, builder.layers)
   p.construction.require_lowerable()
-  let snapshot = doc.lower() catch { error => raise lowering(error) }
   let nodes = lower_to_pattern_expr(p.expressions, live)
-  let layers = ScoreLayers([], p.expressions, Pattern(root), [])
-  @score.Pattern::from_compiled(
-    nodes[root.0],
-    snapshot,
-    samples=layers.samples(All),
-  )
+  @score.Pattern::from_compiled(nodes[root.0])
 }

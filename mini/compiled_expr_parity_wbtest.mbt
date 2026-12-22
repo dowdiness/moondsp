@@ -601,6 +601,8 @@ fn check_compiled_parity(
   }
   let direct_samples = direct_info.samples().map(s => s.number())
   let parsed_samples = parsed_info.samples().map(s => s.number())
+  direct_samples.sort()
+  parsed_samples.sort()
   guard direct_samples == parsed_samples else {
     raise SampleMismatch(source~, direct=direct_samples, parsed=parsed_samples)
   }

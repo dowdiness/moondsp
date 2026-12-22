@@ -289,39 +289,15 @@ pub impl Hash for PatternExpr with fn hash_combine(self, hasher) {
 }
 
 ///|
-/// Closed backing representation for programmatic `PatternNode` values whose
-/// `to_snapshot()` is total by construction (zero `abort` branches).
-priv enum DirectLowering {
-  Silence
-  Sound(@sound.Sound)
-  Sequence(ReadOnlyArray[PatternNode])
-  Stack(ReadOnlyArray[PatternNode])
-  Rev(PatternNode)
-  Fast(PatternNode, @pattern.TimeScale)
-  Slow(PatternNode, @pattern.TimeScale)
-  Control(PatternNode, @pattern.ControlSetting)
-}
-
-///|
-priv enum NodeLowering {
-  Direct(DirectLowering)
-  Precompiled(
-    @pattern.PatternSnapshot[ScoreEvent, Unit],
-    ReadOnlyArray[@sound.Sample],
-  )
-}
-
-///|
-/// Expression node pairing the unified `PatternExpr` IR with a total snapshot
-/// lowering strategy and lazy per-node snapshot cache so shared DAGs lower in
-/// linear time in the number of distinct nodes.
+/// Expression node pairing the unified `PatternExpr` IR with a lazy per-node
+/// snapshot cache so repeated `.snapshot()` / `.events()` calls reuse lowered
+/// results without re-evaluating `PatternExpr::to_snapshot()`.
 ///
 /// Equality is reference identity (`physical_equal`) and hashing delegates to
 /// `self.expr`.
 #internal(score_compilation)
 pub struct PatternNode {
   expr : PatternExpr
-  priv lowering : NodeLowering
   priv mut snapshot : @pattern.PatternSnapshot[ScoreEvent, Unit]?
 }
 
@@ -336,43 +312,18 @@ pub impl Hash for PatternNode with fn hash_combine(self, hasher) {
 }
 
 ///|
-fn PatternNode::collect_heard_samples(
-  self : PatternNode,
-  seen_nodes : Set[PatternNode],
-  visit : (@sound.Sample) -> Unit,
-) -> Unit {
-  if !seen_nodes.insert_and_check(self) {
-    return
-  }
-  match self.lowering {
-    Precompiled(_, samples) =>
-      for sample in samples {
-        visit(sample)
-      }
-    Direct(direct) =>
-      match direct {
-        Silence | Sound(Hit(_)) | Sound(Note(_, ..)) => ()
-        Sound(Play(sample, ..)) => visit(sample)
-        Sequence(parts) | Stack(parts) =>
-          for part in parts {
-            part.collect_heard_samples(seen_nodes, visit)
-          }
-        Rev(child) | Fast(child, _) | Slow(child, _) | Control(child, _) =>
-          child.collect_heard_samples(seen_nodes, visit)
-      }
-  }
+fn PatternNode::from_expr(expr : PatternExpr) -> PatternNode {
+  { expr, snapshot: None, }
 }
 
 ///|
-/// Visit every sample heard in `self` in left-to-right order, reusing the
-/// precomputed heard-sample lists of nested `Precompiled` Mini patterns so
-/// composing them with `@score` combinators never pulls in unused samples.
+/// Visit every sample heard in `self` in deterministic onset order.
 #internal(score_compilation)
 pub fn PatternNode::each_heard_sample(
   self : PatternNode,
   visit : (@sound.Sample) -> Unit,
 ) -> Unit {
-  self.collect_heard_samples(Set([]), visit)
+  self.expr.each_heard_sample(visit)
 }
 
 ///|
@@ -397,47 +348,14 @@ fn sound_expr(sound : @sound.Sound) -> PatternExpr {
 }
 
 ///|
-fn PatternNode::direct(
-  expr : PatternExpr,
-  lowering : DirectLowering,
-) -> PatternNode {
-  { expr, lowering: Direct(lowering), snapshot: None, }
-}
-
-///|
-fn sound_snapshot(
-  sound : @sound.Sound,
-) -> @pattern.PatternSnapshot[ScoreEvent, Unit] {
-  @pattern.PatternSnapshot::atom(ScoreEvent(sound), content=sound.content())
-}
-
-///|
 fn PatternNode::to_snapshot(
   self : PatternNode,
 ) -> @pattern.PatternSnapshot[ScoreEvent, Unit] {
   if self.snapshot is Some(cached) {
     return cached
   }
-  let snap = match self.lowering {
-    Precompiled(precomputed, _) => precomputed
-    Direct(direct) =>
-      match direct {
-        Silence => @pattern.PatternSnapshot::silence()
-        Sound(sound) => sound_snapshot(sound)
-        Sequence(parts) =>
-          @pattern.PatternSnapshot::sequence(
-            Array::makei(parts.length(), i => parts[i].to_snapshot()),
-          )
-        Stack(parts) =>
-          @pattern.PatternSnapshot::stack(
-            Array::makei(parts.length(), i => parts[i].to_snapshot()),
-          )
-        Rev(child) => child.to_snapshot().retime(Reverse)
-        Fast(child, scale) => child.to_snapshot().retime(Fast(scale))
-        Slow(child, scale) => child.to_snapshot().retime(Slow(scale))
-        Control(child, setting) =>
-          child.to_snapshot().with_control_setting(setting)
-      }
+  let snap = self.expr.to_snapshot() catch {
+    _ => abort("PatternExpr::to_snapshot failed on valid PatternNode")
   }
   self.snapshot = Some(snap)
   snap
@@ -448,20 +366,10 @@ fn PatternNode::to_snapshot(
 struct Pattern(PatternNode)
 
 ///|
-/// Build a playable pattern from a lowered `PatternExpr` and its precomputed
-/// snapshot so parsed Mini patterns compile directly without re-parsing text.
+/// Build a playable pattern from a lowered `PatternExpr`.
 #internal(score_compilation)
-pub fn Pattern::from_compiled(
-  expr : PatternExpr,
-  snapshot : @pattern.PatternSnapshot[ScoreEvent, Unit],
-  samples~ : ArrayView[@sound.Sample] = [][:],
-) -> Pattern {
-  let owned_samples = ReadOnlyArray::from_array(samples.to_owned())
-  Pattern({
-    expr,
-    lowering: Precompiled(snapshot, owned_samples),
-    snapshot: Some(snapshot),
-  })
+pub fn Pattern::from_compiled(expr : PatternExpr) -> Pattern {
+  Pattern(PatternNode::from_expr(expr))
 }
 
 ///|
@@ -497,7 +405,7 @@ pub fn Pattern::events(
 
 ///|
 fn play(sound : @sound.Sound) -> Pattern {
-  Pattern(PatternNode::direct(sound_expr(sound), Sound(sound)))
+  Pattern(PatternNode::from_expr(sound_expr(sound)))
 }
 
 ///|
@@ -557,7 +465,7 @@ pub fn[S : SampleRef] sample(
 ///|
 /// Reserve a silent slot in a sequence.
 pub fn rest() -> Pattern {
-  Pattern(PatternNode::direct(PatternExpr(Combine(Silence)), Silence))
+  Pattern(PatternNode::from_expr(PatternExpr(Combine(Silence))))
 }
 
 ///|
@@ -565,33 +473,27 @@ fn combine_parts(
   parts : Array[Pattern],
   unwrap_single : Bool,
   wrap_expr : (ReadOnlyArray[PatternExpr]) -> PatternExpr,
-  wrap_direct : (ReadOnlyArray[PatternNode]) -> DirectLowering,
 ) -> Pattern {
   if parts.is_empty() {
-    return Pattern(PatternNode::direct(PatternExpr(Combine(Silence)), Silence))
+    return Pattern(PatternNode::from_expr(PatternExpr(Combine(Silence))))
   }
   if unwrap_single && parts.length() == 1 {
     return parts[0]
   }
-  let nodes = ReadOnlyArray::from_array(parts.map(part => part.0))
   let exprs = ReadOnlyArray::from_array(parts.map(part => part.0.expr))
-  Pattern(PatternNode::direct(wrap_expr(exprs), wrap_direct(nodes)))
+  Pattern(PatternNode::from_expr(wrap_expr(exprs)))
 }
 
 ///|
 /// Give each part an equal share of each cycle.
 pub fn sequence(parts : Array[Pattern]) -> Pattern {
-  combine_parts(parts, false, exprs => PatternExpr(Combine(Sequence(exprs))), nodes => {
-    Sequence(nodes)
-  })
+  combine_parts(parts, false, exprs => PatternExpr(Combine(Sequence(exprs))))
 }
 
 ///|
 /// Play all parts together, in order. Equivalent to combining them with +.
 pub fn stack(parts : Array[Pattern]) -> Pattern {
-  combine_parts(parts, true, exprs => PatternExpr(Combine(Stack(exprs))), nodes => {
-    Stack(nodes)
-  })
+  combine_parts(parts, true, exprs => PatternExpr(Combine(Stack(exprs))))
 }
 
 ///|
@@ -602,9 +504,7 @@ pub impl Add for Pattern with fn add(self, other) {
 ///|
 /// Reverse each cycle.
 pub fn Pattern::reverse(self : Pattern) -> Pattern {
-  Pattern(
-    PatternNode::direct(PatternExpr(Combine(Reverse(self.0.expr))), Rev(self.0)),
-  )
+  Pattern(PatternNode::from_expr(PatternExpr(Combine(Reverse(self.0.expr)))))
 }
 
 ///|
@@ -636,10 +536,7 @@ pub fn[F : TimeFactor] Pattern::fast(
 ) -> Pattern raise @pattern.InvalidTimeScale {
   let scale = F::scale(factor)
   Pattern(
-    PatternNode::direct(
-      PatternExpr(Combine(Fast(self.0.expr, scale))),
-      Fast(self.0, scale),
-    ),
+    PatternNode::from_expr(PatternExpr(Combine(Fast(self.0.expr, scale)))),
   )
 }
 
@@ -651,10 +548,7 @@ pub fn[F : TimeFactor] Pattern::slow(
 ) -> Pattern raise @pattern.InvalidTimeScale {
   let scale = F::scale(factor)
   Pattern(
-    PatternNode::direct(
-      PatternExpr(Combine(Slow(self.0.expr, scale))),
-      Slow(self.0, scale),
-    ),
+    PatternNode::from_expr(PatternExpr(Combine(Slow(self.0.expr, scale)))),
   )
 }
 
@@ -665,12 +559,7 @@ fn Pattern::with_control_expr(
   value : Double,
 ) -> Pattern raise @pattern.InvalidControl {
   let setting = @pattern.ControlSetting(key, value)
-  Pattern(
-    PatternNode::direct(
-      PatternExpr(SetControl(self.0.expr, setting)),
-      Control(self.0, setting),
-    ),
-  )
+  Pattern(PatternNode::from_expr(PatternExpr(SetControl(self.0.expr, setting))))
 }
 
 ///|

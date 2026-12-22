@@ -87,24 +87,13 @@ pub fn parse_song(
   }
   p.construction.require_lowerable()
   let nodes = lower_to_pattern_expr(p.expressions, live)
-  let layers = ScoreLayers(
-    [],
-    p.expressions,
-    Arrangement(parsed.song, false),
-    parsed.outline,
-  )
   let compiled : Array[(ScoreDoc, @score.Pattern)] = []
   docs.map(pair => {
     let (id, doc) = pair
     if compiled.search_by(entry => physical_equal(entry.0, doc)) is Some(index) {
       return compiled[index].1
     }
-    let snapshot = doc.lower() catch { error => raise lowering(error) }
-    let pattern = @score.Pattern::from_compiled(
-      nodes[id.0],
-      snapshot,
-      samples=layers.samples_of(id),
-    )
+    let pattern = @score.Pattern::from_compiled(nodes[id.0])
     compiled.push((doc, pattern))
     pattern
   })

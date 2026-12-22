@@ -375,10 +375,7 @@ test "begin, end and speed take numbers, patterns and signals in their domains" 
 ///|
 test "parse lowers mini output through PatternDoc" {
   let phrase = @mini.parse("s(\"bd sd\")")
-  inspect(
-    phrase.snapshot().root().value(),
-    content="mini:seq:mini:sound:bd:0:mini:sound:sd:0",
-  )
+  inspect(phrase.snapshot().root().value(), content="e2")
   let events = phrase.events()
   inspect(events.length(), content="2")
 }
@@ -386,10 +383,7 @@ test "parse lowers mini output through PatternDoc" {
 ///|
 test "parse lowers filter resonance through PatternDoc" {
   let phrase = @mini.parse("s(\"bd\").lpf(200, 2).hpf(40, 0.5)")
-  inspect(
-    phrase.snapshot().root().value(),
-    content="mini:merge_control:mini:merge_control:mini:merge_control:mini:merge_control:mini:sound:bd:0:lpf:200:lpf_resonance:2:hpf:40:hpf_resonance:0.5",
-  )
+  inspect(phrase.snapshot().root().value(), content="e8")
   let events = phrase.events()
   inspect(events.length(), content="1")
   assert_eq(drum_of(events[0].value), Some("bd"))
@@ -407,10 +401,7 @@ test "parse lowers filter resonance through PatternDoc" {
 ///|
 test "parse lowers gain and pan methods through PatternDoc" {
   let phrase = @mini.parse("s(\"bd\").gain(0.5).pan(-0.25)")
-  inspect(
-    phrase.snapshot().root().value(),
-    content="mini:merge_control:mini:merge_control:mini:sound:bd:0:gain:0.5:pan:-0.25",
-  )
+  inspect(phrase.snapshot().root().value(), content="e4")
   let events = phrase.events()
   inspect(events.length(), content="1")
   assert_true(drum_of(events[0].value) == Some("bd"))
@@ -1907,10 +1898,7 @@ test "parse_doc lowers Strudel-style dollar stack lines" {
     #|$: note("60")
   let phrase = @mini.parse(input)
   let events = phrase.events()
-  inspect(
-    phrase.snapshot().root().value(),
-    content="mini:stack:mini:sound:bd:0:mini:note:60:0",
-  )
+  inspect(phrase.snapshot().root().value(), content="e2")
   inspect(events.length(), content="2")
 }
 
