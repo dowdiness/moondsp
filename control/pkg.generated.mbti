@@ -37,8 +37,8 @@ pub(all) enum Control {
   Velocity
   GateRatio
   Release
-  OnsetParam(Int32)
-  FollowParam(Int32)
+  OnsetParam(Int32, instrument~ : Int32?)
+  FollowParam(Int32, instrument~ : Int32?)
 }
 pub fn Control::admits(Self, Double) -> Bool
 pub fn Control::all() -> FixedArray[Self]
@@ -48,6 +48,7 @@ pub fn Control::follows(Self) -> Bool
 pub fn Control::is_instrument_param(Self) -> Bool
 pub fn Control::name(Self) -> String
 pub fn Control::nesting(Self) -> Nesting
+pub fn Control::on_instrument(Self, Int32?) -> Self
 pub impl Hash for Control
 pub impl Show for Control
 

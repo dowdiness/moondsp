@@ -239,5 +239,5 @@ pub fn Instrument::with_controls(
   self : Instrument,
   controls : ReadOnlyArray[ControlSpec],
 ) -> Instrument {
-  { ..self, controls, }
+  { ..self, controls: controls_of(self.slot, controls), }
 }

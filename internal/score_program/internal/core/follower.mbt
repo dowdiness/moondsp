@@ -54,11 +54,11 @@ pub fn transfer(source : Follower, target : Follower) -> Unit {
 ///|
 fn key_bit(key : @control.Control) -> UInt64 {
   match key {
-    FollowParam(id) => {
+    FollowParam(id, ..) => {
       guard id >= 0 && id < 41 else { abort("follow param index out of range") }
       1UL << (score_controls.length() + id)
     }
-    OnsetParam(_) => 0UL
+    OnsetParam(_, ..) => 0UL
     _ => 1UL << key.encode()
   }
 }

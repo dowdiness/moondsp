@@ -33,7 +33,7 @@ fn modelled_domain(control : @control.Control, value : Double) -> Bool {
     | LowpassResonance
     | HighpassResonance
     | LoopCycles => finite && value > 0.0
-    Note | Gain | Pan | Speed | OnsetParam(_) | FollowParam(_) => finite
+    Note | Gain | Pan | Speed | OnsetParam(_, ..) | FollowParam(_, ..) => finite
   }
 }
 
@@ -105,9 +105,9 @@ test "documented_range is narrower than domain only for Gain and Pan" {
 ///|
 test "instrument-local OnsetParam and FollowParam keep Control::all at 23 built-ins" {
   assert_eq(@control.Control::all().length(), 23)
-  let o0 = @control.Control::OnsetParam(0)
-  let o5 = @control.Control::OnsetParam(5)
-  let f0 = @control.Control::FollowParam(0)
+  let o0 = @control.Control::OnsetParam(0, instrument=None)
+  let o5 = @control.Control::OnsetParam(5, instrument=None)
+  let f0 = @control.Control::FollowParam(0, instrument=None)
   assert_true(o0.is_instrument_param())
   assert_true(f0.is_instrument_param())
   assert_false(@control.Control::Gain.is_instrument_param())
@@ -117,4 +117,30 @@ test "instrument-local OnsetParam and FollowParam keep Control::all at 23 built-
   assert_true(o0.encode() != o5.encode())
   assert_true(o0.encode() != f0.encode())
   assert_true(o0.encode() >= 1024)
+}
+
+///|
+test "each instrument has its own parameters, and all share the built-in controls" {
+  let keys : Array[@control.Control] = []
+  for id in [0, 1, 40] {
+    for instrument in [None, Some(0), Some(1), Some(55)] {
+      keys.push(OnsetParam(id, instrument~))
+      keys.push(FollowParam(id, instrument~))
+    }
+  }
+  keys.append(@control.Control::all())
+  for i, key in keys {
+    for j in 0..<i {
+      assert_true(keys[j] != key)
+      assert_true(keys[j].encode() != key.encode())
+    }
+  }
+  let onset = @control.Control::OnsetParam(2, instrument=None)
+  assert_eq(onset.on_instrument(Some(3)), OnsetParam(2, instrument=Some(3)))
+  // A patch registered again belongs to its new instrument.
+  assert_eq(
+    onset.on_instrument(Some(3)).on_instrument(Some(4)),
+    OnsetParam(2, instrument=Some(4)),
+  )
+  assert_eq(@control.Control::Gain.on_instrument(Some(3)), Gain)
 }

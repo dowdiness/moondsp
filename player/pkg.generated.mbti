@@ -103,6 +103,7 @@ pub suberror VoicePatchError {
   InvalidPatch(@graph.PatchError)
   InvalidControl(@sound.ControlSpecError)
   UnboundControl(String)
+  AmbiguousControl(@control.Control)
 }
 pub impl Show for VoicePatchError
 

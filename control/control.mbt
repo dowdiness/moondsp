@@ -58,18 +58,32 @@ pub(all) enum Control {
   GateRatio
   /// Seconds.
   Release
-  /// Instrument-local onset-only parameter, identified by a non-negative index.
-  OnsetParam(Int32)
-  /// Instrument-local continuously-followed per-voice parameter,
-  /// identified by a non-negative index.
-  FollowParam(Int32)
+  /// An instrument's own onset-only parameter: its non-negative index there,
+  /// and the number of the instrument. A patch outside a sound bank belongs to
+  /// no instrument yet, so a score cannot address its parameters.
+  OnsetParam(Int32, instrument~ : Int32?)
+  /// An instrument's own continuously-followed per-voice parameter, identified
+  /// as `OnsetParam` is.
+  FollowParam(Int32, instrument~ : Int32?)
 }
 
 ///|
 /// Whether this control is an instrument-local parameter rather than one of
 /// the 23 built-in universal controls.
 pub fn Control::is_instrument_param(self : Control) -> Bool {
-  self is (OnsetParam(_) | FollowParam(_))
+  self is (OnsetParam(_, ..) | FollowParam(_, ..))
+}
+
+///|
+/// This control as instrument number `instrument` has it, or as a sound that is
+/// no instrument has it. The built-in controls mean the same everywhere and
+/// stay as they are.
+pub fn Control::on_instrument(self : Control, instrument : Int32?) -> Control {
+  match self {
+    OnsetParam(id, ..) => OnsetParam(id, instrument~)
+    FollowParam(id, ..) => FollowParam(id, instrument~)
+    _ => self
+  }
 }
 
 ///|
@@ -99,8 +113,8 @@ pub fn Control::name(self : Control) -> String {
     Velocity => "velocity"
     GateRatio => "gate_ratio"
     Release => "release"
-    OnsetParam(id) => "onset_param_\{id}"
-    FollowParam(id) => "follow_param_\{id}"
+    OnsetParam(id, ..) => "onset_param_\{id}"
+    FollowParam(id, ..) => "follow_param_\{id}"
   }
 }
 
@@ -115,9 +129,27 @@ pub impl Show for Control with fn output(self, logger) {
 /// ones on the pattern query path.
 
 ///|
+/// More than any sound bank's instruments, and one for no instrument.
+const INSTRUMENT_POSITIONS : Int32 = 64
+
+///|
+fn param_position(id : Int32, instrument : Int32?) -> Int32 {
+  let position = match instrument {
+    None => 0
+    Some(number) => number + 1
+  }
+  guard instrument.unwrap_or(0) >= 0 && position < INSTRUMENT_POSITIONS else {
+    abort("instrument number out of range")
+  }
+  guard id >= 0 && id < 1 << 20 else { abort("parameter index out of range") }
+  id * INSTRUMENT_POSITIONS + position
+}
+
+///|
 /// Compact injective integer encoding used by compiled score bytecode and
-/// hash tables: built-ins occupy 0..22; instrument-local parameters occupy
-/// `1024 + id * 2` (onset/body) and `1024 + id * 2 + 1` (follow).
+/// hash tables: built-ins occupy 0..22; an instrument's parameter `id` occupies
+/// `1024 + p * 2` (onset/body) or `1024 + p * 2 + 1` (follow), where `p` counts
+/// every instrument's parameter `id` before any parameter `id + 1`.
 pub fn Control::encode(self : Control) -> Int32 {
   match self {
     Note => 0
@@ -143,8 +175,9 @@ pub fn Control::encode(self : Control) -> Int32 {
     Velocity => 20
     GateRatio => 21
     Release => 22
-    OnsetParam(id) => 1024 + id * 2
-    FollowParam(id) => 1024 + id * 2 + 1
+    OnsetParam(id, instrument~) => 1024 + param_position(id, instrument) * 2
+    FollowParam(id, instrument~) =>
+      1024 + param_position(id, instrument) * 2 + 1
   }
 }
 
@@ -234,8 +267,8 @@ pub fn Control::nesting(self : Control) -> Nesting {
     | Gate
     | Velocity
     | Release
-    | OnsetParam(_)
-    | FollowParam(_) => Override
+    | OnsetParam(_, ..)
+    | FollowParam(_, ..) => Override
   }
 }
 
@@ -254,7 +287,7 @@ pub fn Control::follows(self : Control) -> Bool {
     | Gate
     | Velocity
     | GateRatio
-    | OnsetParam(_) => false
+    | OnsetParam(_, ..) => false
     Note
     | Gain
     | Pan
@@ -271,7 +304,7 @@ pub fn Control::follows(self : Control) -> Bool {
     | Hold
     | Speed
     | Release
-    | FollowParam(_) => true
+    | FollowParam(_, ..) => true
   }
 }
 
@@ -311,7 +344,8 @@ fn Control::least(self : Control) -> Double {
     | LowpassResonance
     | HighpassResonance
     | LoopCycles => MIN_POSITIVE
-    Note | Gain | Pan | Speed | OnsetParam(_) | FollowParam(_) => -MAX_FINITE
+    Note | Gain | Pan | Speed | OnsetParam(_, ..) | FollowParam(_, ..) =>
+      -MAX_FINITE
   }
 }
 
@@ -339,8 +373,8 @@ fn Control::greatest(self : Control) -> Double {
     | Pan
     | Speed
     | LoopCycles
-    | OnsetParam(_)
-    | FollowParam(_) => MAX_FINITE
+    | OnsetParam(_, ..)
+    | FollowParam(_, ..) => MAX_FINITE
   }
 }
 
@@ -382,7 +416,7 @@ pub fn Control::documented_range(self : Control) -> (Double, Double)? {
     | Velocity
     | GateRatio
     | Release
-    | OnsetParam(_)
-    | FollowParam(_) => None
+    | OnsetParam(_, ..)
+    | FollowParam(_, ..) => None
   }
 }

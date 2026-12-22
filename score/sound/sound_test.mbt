@@ -270,3 +270,20 @@ test "CatalogBuffer::stage preserves fractional and endpoint roots and rejects i
   assert_eq(after.sample("bad"), None)
   assert_eq(after.sample("frac").unwrap().root_pitch().midi(), 60.25)
 }
+
+///|
+test "a control numbered beyond what a score can hold is refused" {
+  let result : Result[@sound.ControlSpec, @sound.ControlSpecError] = Ok(
+    @sound.ControlSpec(
+      "level",
+      key=OnsetParam(1 << 20, instrument=None),
+      ownership=VoiceOnset,
+      min=0.0,
+      max=1.0,
+      default=0.5,
+    ),
+  ) catch {
+    error => Err(error)
+  }
+  assert_true(result is Err(IncompatibleControlKey("level", _, _)))
+}

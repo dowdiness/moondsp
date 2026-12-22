@@ -577,3 +577,60 @@ test "property: PatternExpr::each_heard_sample always contains every sample play
   }
   @qc.quick_check_fn(prop, max_success=120)
 }
+
+///|
+test "a pattern sets only controls its catalog declares, within their range" {
+  let table = @sound.ControlTableBuilder()
+  ignore(table.add("level", ownership=VoiceOnset, max=0.5, default=0.25))
+  let catalog = @sound.Catalog::standard().add_instrument(
+    "plate",
+    controls=table.finish(),
+  )
+  guard catalog.instrument("plate") is Some(plate) &&
+    plate.resolve_control("level") is Some(level) else {
+    fail("plate declares level")
+  }
+  let refusal = (key : @control.Control, value : Double) => {
+    let note = @score.PatternExpr(
+      Instruments(@score.PatternExpr(Note(60.0)), Leaf(Instrument(plate))),
+    )
+    let set = @score.PatternExpr(
+      SetControl(note, @pattern.ControlSetting(key, value)),
+    )
+    let moved = @score.PatternExpr(
+      ModulateControl(note, Leaf(Value(value)), key),
+    )
+    [set, moved].map(expr => {
+      try {
+        ignore(
+          PreparedScore::from_pattern(@score.Pattern::from_expr(expr), catalog~),
+        )
+        "accepted"
+      } catch {
+        error => "\{error}"
+      }
+    })
+  }
+  assert_eq(refusal(level.key(), 0.4), ["accepted", "accepted"])
+  let range = "control 'level' expects a value between 0 and 0.5, got 0.9"
+  assert_true(refusal(level.key(), 0.9).all(text => text.contains(range)))
+  // The bare number names no instrument, and instrument 0 declares nothing.
+  for
+    key in [
+      @control.Control::OnsetParam(0, instrument=None),
+      OnsetParam(0, instrument=Some(0)),
+    ] {
+    assert_true(
+      refusal(key, 0.4).all(text => text.contains("no instrument declares")),
+    )
+    let silent = @score.PatternExpr(
+      ModulateControl(@score.PatternExpr(Note(60.0)), Combine(Silence), key),
+    )
+    let result : Result[PreparedScore, Error] = Ok(
+      PreparedScore::from_pattern(@score.Pattern::from_expr(silent), catalog~),
+    ) catch {
+      error => Err(error)
+    }
+    assert_true(result is Err(_))
+  }
+}

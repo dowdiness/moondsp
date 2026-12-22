@@ -2689,7 +2689,7 @@ fn signal_pattern(
   repeat_period : Period?,
 ) -> Pat[ControlMap] {
   let pat = continuous(key, f)
-  let name = key.name()
+  let name = content_name(key)
   make_pat(
     pat.append,
     pat.metadata.period,

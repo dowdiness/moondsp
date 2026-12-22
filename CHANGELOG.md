@@ -166,6 +166,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A declared control belongs to one instrument
+  ([ADR-0049](docs/decisions/0049-declared-controls-belong-to-an-instrument.md)):**
+  - Fixed `.param` values reaching another instrument whose control had the same
+    number, without a range check. `.s("plate").param("hardness", 0.9).s("bell")`
+    no longer changes the bell.
+  - `.param` now works across instruments that number the same control
+    differently, as in `.s("plate bell").param("hardness", 0.9)`.
+  - Patterns built in MoonBit are refused if no instrument declares the control
+    or the value is out of range.
+  - **Breaking (`control`):** `OnsetParam` and `FollowParam` carry the
+    instrument: `OnsetParam(0, instrument=Some(1))`. Added
+    `Control::on_instrument`, `Patch::rename_keys` and
+    `Catalog::declared_control`. A `VoicePatch` that binds one control of two
+    instruments raises `AmbiguousControl`.
+
 - **Carry validated fractional `RootPitch` from the catalog to DSP (#627):**
   - Moved `RootPitch` (now `#valtype` wrapping fractional MIDI in `[0.0, 127.0]` with `InvalidRootPitch`, `RootPitch::is_valid`, `RootPitch::assume_valid`, and `RootPitch::midi`) to `pitch/` as the single shared owner and re-exported it from the root `dowdiness/moondsp` facade.
   - **Breaking (`score/sound`, `dsp`):** `Sample::root_pitch()` now returns `@pitch.RootPitch` instead of `Double`; `SampleStore::begin` and `SampleStore::register` accept `root_pitch~ : @pitch.RootPitch` directly, removing `SampleLimit::InvalidRootPitch` and dead downstream error branches while keeping worklet `CatalogBuffer::stage` allocation-free.

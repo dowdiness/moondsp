@@ -656,3 +656,191 @@ test "replay honors Length contract including zero frames and cursor commit" {
   assert_eq(a1.samples(), b1.samples())
   assert_eq(a2.samples(), b2.samples())
 }
+
+///|
+/// A tone whose level and moving cutoff are declared under the given names.
+fn declared_tone_patch(
+  level_name : String,
+  cutoff_name : String,
+) -> @player.VoicePatch raise @player.VoicePatchError {
+  @player.VoicePatch::instrument(voices=4, voice=(b, inst) => {
+    let level = inst.onset(level_name, default=0.5)
+    let cutoff = inst.follow(cutoff_name, min=100.0, max=8000.0, default=2000.0)
+    (b.saw(inst.pitch()) * level.signal())
+    .lowpass(cutoff_hz=cutoff.bind())
+    .shaped_by(b.adsr(gate=inst.gate(), release=0.5))
+  })
+}
+
+///|
+fn two_tones() -> @player.Sounds raise {
+  @sounds.standard()
+  .add_instrument("first", declared_tone_patch("level", "cutoff"))
+  .add_instrument("second", declared_tone_patch("loudness", "edge"))
+}
+
+///|
+fn play_text(
+  sounds : @player.Sounds,
+  score : String,
+  frames~ : Int64 = 48000L,
+) -> @render.Audio raise {
+  let player = @render.player(sounds~)
+  player
+  .compile(@mini.PlaybackInput::text(score, catalog=sounds.catalog()))
+  .start()
+  @render.capture(player, Frames(frames))
+}
+
+///|
+fn assert_same_audio(
+  sounds : @player.Sounds,
+  score : String,
+  expected : String,
+) -> Unit raise {
+  let audio = play_text(sounds, score)
+  assert_true(audio_peak(audio) > 0.01)
+  assert_eq(audio_max_diff(audio, play_text(sounds, expected)), 0.0)
+}
+
+///|
+test "a control reaches only the instrument it was written for" {
+  let sounds = two_tones()
+  // `level` and `loudness` are both the first onset control of their patch,
+  // `cutoff` and `edge` both the first moving one.
+  assert_same_audio(
+    sounds, "note(\"C4\").s(\"first\").param(\"level\", 0.9).s(\"second\")", "note(\"C4\").s(\"second\")",
+  )
+  assert_same_audio(
+    sounds, "note(\"C4\").s(\"first\").param(\"cutoff\", sine.range(200, 8000)).s(\"second\")",
+    "note(\"C4\").s(\"second\")",
+  )
+  // Drums and samples declare no controls.
+  assert_same_audio(
+    sounds, "let both = stack(note(\"C4\").s(\"first\"), s(\"bd\")); both.param(\"level\", 0.9)",
+    "stack(note(\"C4\").s(\"first\").param(\"level\", 0.9), s(\"bd\"))",
+  )
+  // The value stays with its own notes when the other instrument plays some.
+  assert_same_audio(
+    sounds, "note(\"C4 E4\").s(\"first\").param(\"level\", 0.9).s(\"~ second\")",
+    "stack(note(\"C4 ~\").s(\"first\").param(\"level\", 0.9), note(\"~ E4\").s(\"second\"))",
+  )
+}
+
+///|
+test "an instrument that uses a control key without declaring it takes no value" {
+  let undeclared = @player.VoicePatch::build(voices=4, b => {
+    b.sine(b.param(Note, default=440.0, unit=MidiToHz)) *
+    b.param(OnsetParam(0, instrument=None), default=0.25) *
+    b.adsr(gate=b.gate(Gate))
+  })
+  assert_same_audio(
+    two_tones().add_instrument("raw", undeclared),
+    "note(\"C4\").s(\"first\").param(\"level\", 0.9).s(\"raw\")",
+    "note(\"C4\").s(\"raw\")",
+  )
+}
+
+///|
+test "one param sets a control of the same name on every instrument" {
+  let sounds = @sounds.standard()
+    .add_instrument("plate", struck_plate_patch())
+    .add_instrument("bell", struck_bell_patch())
+  // `hardness` is numbered 0 on plate and 1 on bell.
+  assert_same_audio(
+    sounds, "note(\"C4 E4\").s(\"plate bell\").param(\"hardness\", 0.9)", "stack(note(\"C4 ~\").s(\"plate\").param(\"hardness\", 0.9), note(\"~ E4\").s(\"bell\").param(\"hardness\", 0.9))",
+  )
+  // Notes the last `.s` leaves alone keep their instrument and take the value.
+  assert_same_audio(
+    sounds, "note(\"C4 E4\").s(\"plate\").s(\"~ bell\").param(\"hardness\", 0.9)",
+    "note(\"C4 E4\").s(\"plate bell\").param(\"hardness\", 0.9)",
+  )
+}
+
+///|
+test "a replaced instrument keeps its controls to itself" {
+  let sounds = two_tones()
+  guard sounds.find_instrument("second") is Some(second) else {
+    fail("second is registered")
+  }
+  let replaced = sounds.replace_instrument(
+    second,
+    declared_tone_patch("force", "edge"),
+  )
+  assert_same_audio(
+    replaced, "note(\"C4\").s(\"first\").param(\"level\", 0.9).s(\"second\")", "note(\"C4\").s(\"second\")",
+  )
+  let plain = play_text(replaced, "note(\"C4\").s(\"second\")")
+  let forced = play_text(
+    replaced, "note(\"C4\").s(\"second\").param(\"force\", 0.9)",
+  )
+  assert_true(audio_max_diff(plain, forced) > 0.01)
+}
+
+///|
+test "an earlier instrument that cannot take the value does not refuse the score" {
+  let narrow = @player.VoicePatch::instrument(voices=4, voice=(b, inst) => {
+    let level = inst.onset("level", max=0.5, default=0.25)
+    b.sine(inst.pitch()) * level.signal() * b.adsr(gate=inst.gate())
+  })
+  assert_same_audio(
+    two_tones().add_instrument("narrow", narrow),
+    "note(\"C4\").s(\"narrow\").s(\"first\").param(\"level\", 0.9)",
+    "note(\"C4\").s(\"first\").param(\"level\", 0.9)",
+  )
+}
+
+///|
+test "a param reaches only instruments that can play where it is written" {
+  let sounds = two_tones().add_instrument(
+    "third",
+    declared_tone_patch("level", "cutoff"),
+  )
+  // `third` covers every note, so `first` plays none when `level` is set.
+  assert_same_audio(
+    sounds, "note(\"C4\").s(\"first\").s(\"third\").param(\"level\", 0.9).s(\"first\")",
+    "note(\"C4\").s(\"first\")",
+  )
+  // An `.s` that chooses nothing leaves every note as it was.
+  assert_same_audio(
+    sounds, "note(\"C4\").s(\"first\").s(\"~\").param(\"level\", 0.9)", "note(\"C4\").s(\"first\").param(\"level\", 0.9)",
+  )
+}
+
+///|
+test "a param reaches the default instrument where .s leaves it" {
+  let sounds = two_tones().replace_instrument(
+    @sound.Instrument::default(),
+    declared_tone_patch("level", "cutoff"),
+  )
+  assert_same_audio(
+    sounds, "note(\"C4 E4\").s(\"~ first\").param(\"level\", 0.9)", "note(\"C4 E4\").s(\"triangle first\").param(\"level\", 0.9)",
+  )
+}
+
+///|
+test "a drum built from an instrument's patch takes none of its values" {
+  let tones = two_tones()
+  let patch = tones.instrument(tones.find_instrument("first").unwrap())
+  let sounds = @player.Sounds(drum=_ => patch, sampler=() => patch, instrument=_ =>
+    patch).add_instrument("first", patch)
+  assert_same_audio(
+    sounds, "let both = stack(note(\"C4\").s(\"first\"), s(\"bd\")); both.param(\"level\", 0.9)",
+    "stack(note(\"C4\").s(\"first\").param(\"level\", 0.9), s(\"bd\"))",
+  )
+}
+
+///|
+test "a patch that names one control for two instruments is refused" {
+  let result : Result[@player.VoicePatch, @player.VoicePatchError] = Ok(
+    @player.VoicePatch::build(voices=1, b => {
+      b.sine(b.param(Note, default=440.0, unit=MidiToHz)) *
+      b.param(OnsetParam(0, instrument=Some(1)), default=0.25) *
+      b.param(OnsetParam(0, instrument=Some(2)), default=0.5) *
+      b.adsr(gate=b.gate(Gate))
+    }),
+  ) catch {
+    error => Err(error)
+  }
+  assert_true(result is Err(AmbiguousControl(OnsetParam(0, ..))))
+}
