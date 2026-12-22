@@ -266,23 +266,55 @@ fn NodeCost::layers(self : NodeCost, count : Int32) -> NodeCost {
 }
 
 ///|
+/// Apply one extra bus-renumbering layer when `shift` holds.
+fn NodeCost::shifted_if(self : NodeCost, shift : Bool) -> NodeCost {
+  if shift {
+    self.layers(1)
+  } else {
+    self
+  }
+}
+
+///|
+/// Pointwise upper bound of two alternative branches (e.g. `Every`).
+fn NodeCost::max_of(self : NodeCost, other : NodeCost) -> NodeCost {
+  {
+    events: self.events.max_of(other.events),
+    work: self.work.max_of(other.work),
+    depth: self.depth.max(other.depth),
+    magnitude: self.magnitude.max(other.magnitude),
+    has_buses: self.has_buses || other.has_buses,
+  }
+}
+
+///|
+/// Combine two stacked members queried over the same arc.
+impl Add for NodeCost with fn add(self, other) {
+  {
+    events: self.events.plus(other.events),
+    work: self.work.plus(other.work),
+    depth: self.depth.max(other.depth),
+    magnitude: self.magnitude.max(other.magnitude),
+    has_buses: self.has_buses || other.has_buses,
+  }
+}
+
+///|
 /// Members queried over the same arc, their events concatenated.
 fn NodeCost::stacked(members : Array[NodeCost]) -> NodeCost {
-  let mut events = WidthBound::constant(0.0)
-  let mut work = WidthBound::constant(0.0)
-  let mut depth = 0
-  let mut magnitude = 1.0
-  let mut has_buses = false
-  for part in members {
-    events = events.plus(part.events)
-    work = work.plus(part.work)
-    depth = depth.max(part.depth)
-    magnitude = magnitude.max(part.magnitude)
-    if part.has_buses {
-      has_buses = true
-    }
+  for
+    part in members
+    acc = NodeCost::{
+      events: WidthBound::constant(0.0),
+      work: WidthBound::constant(0.0),
+      depth: 0,
+      magnitude: 1.0,
+      has_buses: false,
+    } {
+    continue acc + part
+  } nobreak {
+    acc
   }
-  { events, work, depth, magnitude, has_buses, }
 }
 
 ///|
