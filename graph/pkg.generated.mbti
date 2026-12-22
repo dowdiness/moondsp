@@ -80,6 +80,7 @@ pub fn[K] ControlBatch::gate_on(Self[K], GateHandle[K]) -> Unit
 pub fn[K] ControlBatch::is_full(Self[K]) -> Bool
 pub fn[K] ControlBatch::is_overflowed(Self[K]) -> Bool
 pub fn[K] ControlBatch::length(Self[K]) -> Int32
+#alias("_[_]=_")
 pub fn[K] ControlBatch::set(Self[K], ParamHandle[K], Double) -> Unit
 pub fn[K] ControlBatch::set_gate(Self[K], GateHandle[K], Bool) -> Unit
 

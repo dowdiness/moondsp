@@ -351,7 +351,10 @@ test "#648 check 2: add_instrument never silently overwrites; collisions and mis
   // Live CatalogBuffer derived from Sounds enforces the shared namespace at stage()
   let buffer = sounds.catalog_buffer()
   let stone_codes = Array::makei(5, i => "stone"[i].to_int())
-  assert_true(buffer.stage(0, stone_codes, 60.0) is DuplicateName)
+  assert_true(
+    buffer.stage(index=0, name_codes=stone_codes, root_midi=60.0)
+    is DuplicateName,
+  )
   let player = @player.Player(ctx, sounds, catalog=buffer)
   assert_true(player.catalog().instrument("stone") is Some(_))
 }

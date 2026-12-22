@@ -44,9 +44,9 @@ pub fn sample_layout_stage(index : Int32, root : Double) -> Bool {
   defer sample_clear_name()
   playback_host.state.layout() is Some(layout) &&
   layout.stage(
-    index,
-    playback_host.input.chars,
-    root,
+    index~,
+    name_codes=playback_host.input.chars,
+    root_midi=root,
     truncated=playback_host.input.invalid,
   )
   is Accepted
@@ -56,7 +56,7 @@ pub fn sample_layout_stage(index : Int32, root : Double) -> Bool {
 #export_name("sample_layout_commit")
 pub fn sample_layout_commit(count : Int32) -> Bool {
   playback_host.state.layout() is Some(layout) &&
-  layout.commit(count) is Accepted
+  layout.commit(count~) is Accepted
 }
 
 ///|

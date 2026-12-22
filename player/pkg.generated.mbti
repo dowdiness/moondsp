@@ -258,7 +258,7 @@ pub struct ScoreChannel {
 }
 pub fn ScoreChannel::ScoreChannel(@port.Key, Player, (Int32) -> Int32) -> Self
 pub fn ScoreChannel::base(Self) -> Int32
-pub fn ScoreChannel::decide(Self, Int32, Bool, Bool) -> @port.Publication
+pub fn ScoreChannel::decide(Self, slot~ : Int32, expired~ : Bool, restart~ : Bool) -> @port.Publication
 pub fn ScoreChannel::grant(Self) -> Int32
 pub fn ScoreChannel::key_mask(Self, Int32) -> UInt32
 pub fn ScoreChannel::pools(Self) -> Int32

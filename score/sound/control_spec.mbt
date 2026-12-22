@@ -86,7 +86,7 @@ fn key_matches_ownership(
 }
 
 ///|
-pub fn ControlSpec::new(
+pub fn ControlSpec::ControlSpec(
   name : String,
   key~ : @control.Control,
   ownership~ : ControlOwnership,
@@ -180,7 +180,7 @@ pub fn ControlTableBuilder::add(
       FollowParam(self.next_follow)
     }
   }
-  let spec = ControlSpec::new(name, key~, ownership~, min~, max~, default~)
+  let spec = ControlSpec(name, key~, ownership~, min~, max~, default~)
   match ownership {
     VoiceOnset | SharedLive => self.next_onset += 1
     VoiceFollow => self.next_follow += 1

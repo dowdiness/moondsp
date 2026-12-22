@@ -117,8 +117,8 @@ pub(all) struct ControlEvent {
 #non_exhaustive
 #derive(Eq, Debug)
 pub suberror ReplayError {
-  /// `frames` must be strictly positive.
-  InvalidFrames(Int32)
+  /// `length` must measure a positive number of frames within `MAX_FRAMES`.
+  InvalidLength(Length)
   /// Control event at index `i` has a negative frame offset or precedes the
   /// previous event.
   UnorderedEvent(Int32)
@@ -135,8 +135,7 @@ pub suberror ReplayError {
 ///|
 pub impl Show for ReplayError with fn output(self, logger) {
   match self {
-    InvalidFrames(frames) =>
-      logger.write_string("capture length must be positive, got \{frames}")
+    InvalidLength(value) => logger.write_string(value.problem())
     UnorderedEvent(index) =>
       logger.write_string(
         "control event at index \{index} must have a non-negative, non-decreasing frame offset",
@@ -156,15 +155,22 @@ pub impl Show for ReplayError with fn output(self, logger) {
 }
 
 ///|
-/// Capture `frames` of stereo audio from `player`, applying each `ControlEvent`
+/// Capture `length` of stereo audio from `player`, applying each `ControlEvent`
 /// at its exact frame offset via block splitting so the rendered PCM is
 /// invariant to `player.block_size()`.
 pub fn replay(
   player : @player.Player,
-  frames~ : Int32,
-  events~ : ArrayView[ControlEvent],
+  length : Length,
+  events~ : ArrayView[ControlEvent] = [][:],
 ) -> Audio raise ReplayError {
-  guard frames > 0 else { raise InvalidFrames(frames) }
+  let rate = player.sample_rate()
+  let span = length
+    .endpoint(rate)
+    .measure(rate, player.tempo(), credit=@cuts.Cursor::excess(player)) catch {
+      InvalidDuration(value) => raise InvalidLength(value)
+    }
+  let frames = span.frames
+  guard frames > 0 else { raise InvalidLength(length) }
   let mut prev_frame = 0
   for i in 0..<events.length() {
     let f = events[i].frame

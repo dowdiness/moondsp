@@ -1,4 +1,5 @@
 ///|
+#internal(realtime_transport)
 pub struct ScoreChannel {
   priv player : Player
   priv stream : @scheduler.Stream
@@ -6,6 +7,7 @@ pub struct ScoreChannel {
 }
 
 ///|
+#internal(realtime_transport)
 pub fn ScoreChannel::ScoreChannel(
   key : @port.Key,
   player : Player,
@@ -19,26 +21,31 @@ pub fn ScoreChannel::ScoreChannel(
 }
 
 ///|
+#internal(realtime_transport)
 pub fn ScoreChannel::pools(self : ScoreChannel) -> Int32 {
   self.stream.pools()
 }
 
 ///|
+#internal(realtime_transport)
 pub fn ScoreChannel::key_mask(self : ScoreChannel, i : Int32) -> UInt32 {
   self.stream.key_mask(i)
 }
 
 ///|
+#internal(realtime_transport)
 pub fn ScoreChannel::base(self : ScoreChannel) -> Int32 {
   self.stream.base()
 }
 
 ///|
+#internal(realtime_transport)
 pub fn ScoreChannel::grant(self : ScoreChannel) -> Int32 {
   self.stream.grant()
 }
 
 ///|
+#internal(realtime_transport)
 pub fn ScoreChannel::stop(self : ScoreChannel) -> Unit {
   let p = self.player
   guard p.session is Selected(..) else { return }
@@ -49,11 +56,12 @@ pub fn ScoreChannel::stop(self : ScoreChannel) -> Unit {
 }
 
 ///|
+#internal(realtime_transport)
 pub fn ScoreChannel::decide(
   self : ScoreChannel,
-  slot : Int32,
-  expired : Bool,
-  restart : Bool,
+  slot~ : Int32,
+  expired~ : Bool,
+  restart~ : Bool,
 ) -> @port.Publication {
   if expired {
     return Expired

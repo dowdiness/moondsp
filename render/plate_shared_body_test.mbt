@@ -56,14 +56,14 @@ test "#649 e2e: VoicePatch::instrument body~ preserves tail across 1-voice steal
   // Take 1: baseline pickup stays at default (0.5 -> gain 0.625).
   let p_base = @render.player(sounds~)
   p_base.compile(@mini.PlaybackInput::text(score, catalog~)).start()
-  let base = @render.replay(p_base, frames=24000, events=[])
+  let base = @render.replay(p_base, Frames(24000))
 
   // Take 2: raise pickup to 1.0 at frame 4800 (100 ms, while voice is already
   // finished and only the shared delay body is ringing).
   let p_move = @render.player(sounds~)
   p_move.compile(@mini.PlaybackInput::text(score, catalog~)).start()
   let pickup = p_move.control(instrument="shared_plate", name="pickup")
-  let moved = @render.replay(p_move, frames=24000, events=[
+  let moved = @render.replay(p_move, Frames(24000), events=[
     { frame: 4800, handle: pickup, value: 1.0, },
   ])
 

@@ -68,11 +68,13 @@ pub extend CatalogBuffer with CatalogReader::{snapshot}
 /// in place; a rejected row invalidates the entire pending publication.
 pub fn CatalogBuffer::stage(
   self : CatalogBuffer,
-  index : Int32,
-  codes : Array[Int32],
-  midi : Double,
+  index~ : Int32,
+  name_codes~ : Array[Int32],
+  root_midi~ : Double,
   truncated~ : Bool = false,
 ) -> LayoutStatus {
+  let codes = name_codes
+  let midi = root_midi
   let batch = self.batch
   self.batch = Rejected
   guard !truncated else { return InvalidName }
@@ -114,7 +116,7 @@ pub fn CatalogBuffer::stage(
 ///|
 pub fn CatalogBuffer::commit(
   self : CatalogBuffer,
-  count : Int32,
+  count~ : Int32,
 ) -> LayoutStatus {
   let batch = self.batch
   self.batch = Idle

@@ -44,6 +44,7 @@ pub fn[K] VoiceControlBatch::clear(Self[K]) -> Unit
 pub fn[K] VoiceControlBatch::is_full(Self[K]) -> Bool
 pub fn[K] VoiceControlBatch::is_overflowed(Self[K]) -> Bool
 pub fn[K] VoiceControlBatch::length(Self[K]) -> Int32
+#alias("_[_]=_")
 pub fn[K] VoiceControlBatch::set(Self[K], VoiceControlHandle[K], Double) -> Unit
 
 #derive(Eq, @debug.Debug)

@@ -420,6 +420,7 @@ pub fn[K] VoiceControlBatch::clear(self : VoiceControlBatch[K]) -> Unit {
 /// Stage `value` for `handle`. Writing past capacity poisons the batch until
 /// `clear` (`is_overflowed() == true`), causing `apply` to report
 /// `CapacityExceeded`. Allocates nothing.
+#alias("_[_]=_")
 pub fn[K] VoiceControlBatch::set(
   self : VoiceControlBatch[K],
   handle : VoiceControlHandle[K],

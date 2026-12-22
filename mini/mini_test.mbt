@@ -2527,7 +2527,7 @@ fn sample(argument : @mini.Argument) -> String raise {
 
 ///|
 test "every vocabulary call parses as it describes its arguments" {
-  let param_spec = @sound.ControlSpec::new(
+  let param_spec = @sound.ControlSpec(
     "x",
     key=OnsetParam(0),
     ownership=VoiceOnset,
