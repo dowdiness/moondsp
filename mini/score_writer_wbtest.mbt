@@ -160,8 +160,11 @@ test "each expression has the document's musical seed and only backward edges" {
     ] {
     let tracked = PlaybackInput::text(text).resolve()
     let score = tracked.score
-    let builder = MiniDocBuilder::with_origins(Some(tracked.origins))
-    builder.build_expressions(score.expressions, score.live)
+    let (exprs, anchors) = lower_to_pattern_expr(
+      score.expressions,
+      score.live,
+      origins=tracked.origins,
+    )
     let words = FixedArray::make(1024, -1)
     let writer : ScoreWriter = { words, used: 0, }
     let nodes = writer.write_expressions(tracked)
@@ -179,7 +182,7 @@ test "each expression has the document's musical seed and only backward edges" {
     assert_eq(pos, writer.used)
     for i, node in nodes {
       assert_true(starts.contains(node.offset))
-      let expected = builder.content(builder.expression_docs[i].root())
+      let (_, expected) = exprs[i].to_doc_with_seed(anchors?)
       assert_eq(node.content, expected, msg=text)
     }
   }

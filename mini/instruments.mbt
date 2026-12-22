@@ -70,20 +70,6 @@ priv struct SampleUse {
 }
 
 ///|
-/// A chord's tones all start together. One onset per word suffices for
-/// asking which instrument is in effect there.
-fn MiniDocBuilder::onset(
-  self : MiniDocBuilder,
-  sample : @sound.Sample?,
-  span : MiniSpan,
-) -> @pattern.PatternDoc[SampleUse?] raise SourceProblem {
-  @pattern.PatternDoc::pure(
-    id=self.atom_id("onset", "word"),
-    value=sample.map(sample => SampleUse::{ at: span.start, sample, }),
-  )
-}
-
-///|
 fn SoundName::sample(self : SoundName) -> @sound.Sample? {
   match self {
     Sample(sample) => Some(sample)
@@ -123,30 +109,71 @@ priv enum NoteStep {
 /// The notation reader and onset merge are shared with playback. Apply
 /// each assignment on its own clock, including earlier ones heard in gaps.
 /// A complete repetition can span several cycles.
+fn[T] lower_onset_notation(
+  syntax : NotationSyntax[T],
+  pick_sample : (T) -> @sound.Sample?,
+  next_id~ : () -> @identity.PatternNodeId,
+) -> @pattern.PatternDoc[SampleUse?] raise SourceProblem {
+  let tree = lower_notation_to_pattern_tree(syntax, (word, span) => {
+    pick_sample(word).map(sample => SampleUse::{ at: span.start, sample, })
+  })
+  tree.to_doc(next_id~) catch {
+    error => raise lowering(error)
+  }
+}
+
+///|
 fn[W] voices_at_onsets(
   words : NotationSyntax[W],
   steps : @list.List[NoteStep],
   sample_of : (W) -> @sound.Sample?,
 ) -> Array[SampleUse]? raise SourceProblem {
-  let builder = MiniDocBuilder()
-  let mut doc = builder.notation_doc(words, (b, word, span) => {
-    b.onset(sample_of(word), span)
-  })
+  let mut next_id = 0
+  fn fresh_id() -> @identity.PatternNodeId {
+    let serial = next_id
+    next_id = serial + 1
+    @identity.PatternNodeId::generated(serial)
+  }
+  let mut doc = lower_onset_notation(words, sample_of, next_id=fresh_id)
   for step in steps {
     doc = match step {
       Choose(voices) => {
-        let choices = builder.notation_doc(voices, (b, voice, span) => {
-          b.onset(voice.sample(), span)
-        })
-        builder.play_on(doc, choices, (_, voice) => voice)
+        let choices = lower_onset_notation(
+          voices,
+          VoiceName::sample,
+          next_id=fresh_id,
+        )
+        @pattern.PatternDoc::merge_values(
+          id=fresh_id(),
+          left=doc,
+          right=choices,
+          apply=(_, voice) => voice,
+        ) catch {
+          error => raise lowering(error)
+        }
       }
-      Retime(timing) => timing.apply(builder, doc)
+      Retime(timing) =>
+        try {
+          match timing {
+            Fast(factor) => doc.fast(id=fresh_id(), factor~)
+            Slow(factor) => doc.slow(id=fresh_id(), factor~)
+            Rev => doc.rev(id=fresh_id())
+            Iter(cycles) => doc.iter(id=fresh_id(), cycles~)
+            Ply(count) => doc.ply(id=fresh_id(), count~)
+          }
+        } catch {
+          error => raise lowering(error)
+        }
       Ordinary(n) | Variation(n) => {
-        let rest = builder.rest_doc(builder.atom_id("rest", "other cycles"))
-        if step is Ordinary(_) {
-          builder.every_doc(doc, n, rest)
-        } else {
-          builder.every_doc(rest, n, doc)
+        let rest = @pattern.PatternDoc::silence(id=fresh_id())
+        try {
+          if step is Ordinary(_) {
+            doc.every(id=fresh_id(), n~, transformed=rest)
+          } else {
+            rest.every(id=fresh_id(), n~, transformed=doc)
+          }
+        } catch {
+          error => raise lowering(error)
         }
       }
     }

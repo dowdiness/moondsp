@@ -306,8 +306,8 @@ fn ScoreInfo::check_playback_layout(
 /// This source, admitted for blocks `window` long, or why one query of such a
 /// block could cost more than playback affords. Each document is costed as
 /// `pattern` lowers it, before it is lowered.
-fn PlaySource::admit(
-  self : PlaySource,
+fn ParsedSource::admit(
+  self : ParsedSource,
   window : @pattern.QueryWindow,
 ) -> Unit raise SourceProblem {
   self.info.check_playback_layout()
@@ -320,8 +320,8 @@ fn PlaySource::admit(
 
 ///|
 /// Bound the work of one live playback query.
-fn PlaySource::check_window(
-  self : PlaySource,
+fn ParsedSource::check_window(
+  self : ParsedSource,
   span : @time.Rational,
 ) -> Unit raise SourceProblem {
   let width = span.to_double()

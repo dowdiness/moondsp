@@ -15,24 +15,72 @@ priv struct ComposedScore {
 }
 
 ///|
+priv enum NotationSilence {
+  Rest
+  ZeroPulseEuclid
+}
+
+///|
+priv enum ErasedNotationAtom[W] {
+  ErasedWord(W)
+  ErasedRest
+  ErasedEuclid
+}
+
+///|
 fn[W, L] lower_notation_to_pattern_tree(
   syntax : NotationSyntax[W],
-  word : (W) -> L,
-) -> @score.PatternTree[L] {
-  fn layers(items : Array[NotationLayer[W]]) -> @score.PatternTree[L] {
-    fn step(s : NotationStep[W]) -> @score.PatternTree[L] {
-      fn lower(count : Int32) -> @score.PatternTree[L] {
+  word : (W, MiniSpan) -> L raise?,
+  silence? : (NotationSilence) -> @score.PatternTree[L] raise?,
+  on_erased? : (ErasedNotationAtom[W]) -> Unit raise?,
+) -> @score.PatternTree[L] raise? {
+  // Zero-pulse rhythms erase their operand without shifting the ordinal of
+  // later identical atoms (including rests and nested zero-pulse modifiers).
+  fn advance_erased_ordinals(
+    s : NotationStep[W],
+    count : Int32,
+  ) -> Unit raise? {
+    if on_erased is Some(notify) {
+      match s.body {
+        Rest(_) => notify(ErasedRest)
+        Word(w, _) => notify(ErasedWord(w))
+        Group(group, _) =>
+          for layer in group {
+            for child in layer.steps.all() {
+              advance_erased_ordinals(child, child.modifiers.length())
+            }
+          }
+      }
+      for i in 0..<count {
+        if s.modifiers[i].kind is Euclid(None, ..) {
+          notify(ErasedEuclid)
+        }
+      }
+    }
+  }
+  fn emit_silence(kind : NotationSilence) -> @score.PatternTree[L] raise? {
+    match silence {
+      Some(make_silence) => make_silence(kind)
+      None => Combine(Silence)
+    }
+  }
+  fn layers(items : Array[NotationLayer[W]]) -> @score.PatternTree[L] raise? {
+    fn step(s : NotationStep[W]) -> @score.PatternTree[L] raise? {
+      fn lower(count : Int32) -> @score.PatternTree[L] raise? {
         if count == 0 {
           return match s.body {
-            Rest(_) => Combine(Silence)
-            Word(w, _) => Leaf(word(w))
+            Rest(_) => emit_silence(Rest)
+            Word(w, span) => Leaf(word(w, span))
             Group(group, _) => layers(group)
           }
         }
         let modifier = s.modifiers[count - 1]
         match modifier.kind {
           Euclid(Some(rhythm), ..) => Combine(Euclid(lower(count - 1), rhythm))
-          Euclid(None, ..) => Combine(Silence)
+          Euclid(None, ..) => {
+            advance_erased_ordinals(s, count - 1)
+            emit_silence(ZeroPulseEuclid)
+          }
           Repeat(n) =>
             Combine(Fast(lower(count - 1), @pattern.TimeScale::whole(n)))
           Slow(n) =>
@@ -62,44 +110,315 @@ fn[W, L] lower_notation_to_pattern_tree(
 ///|
 fn[W] lower_notation_to_pattern_expr(
   syntax : NotationSyntax[W],
-  word : (W) -> @score.PatternExpr,
-) -> @score.PatternExpr {
-  lower_notation_to_pattern_tree(syntax, word).fold(leaf=expr => expr, combine=s => {
-    @score.PatternExpr(Combine(s))
-  })
+  word : (W, MiniSpan) -> @score.PatternExpr raise?,
+  silence? : (NotationSilence) -> @score.PatternExpr raise?,
+  on_erased? : (ErasedNotationAtom[W]) -> Unit raise?,
+) -> @score.PatternExpr raise? {
+  let tree = match silence {
+    Some(make_silence) =>
+      lower_notation_to_pattern_tree(
+        syntax,
+        word,
+        silence=kind => Leaf(make_silence(kind)),
+        on_erased?,
+      )
+    None => lower_notation_to_pattern_tree(syntax, word, on_erased?)
+  }
+  tree.fold(leaf=expr => expr, combine=s => @score.PatternExpr(Combine(s)))
+}
+
+///|
+fn advance_counter(
+  counters : Map[String, Int32],
+  kind : String,
+  value : String,
+) -> Int32 {
+  let key = "\{kind}:\{value}"
+  let occurrence = counters.get(key).unwrap_or(0)
+  counters[key] = occurrence + 1
+  occurrence
+}
+
+///|
+fn authored_node_id(
+  counters : Map[String, Int32],
+  kind : String,
+  value : String,
+) -> @identity.PatternNodeId raise SourceProblem {
+  let occurrence = advance_counter(counters, kind, value)
+  let encoded = @identity.encode_name(value)
+  @identity.PatternNodeId::from_string("s:\{kind}:\{encoded}:\{occurrence}") catch {
+    _ => raise Internal("invalid authored node id for \{kind}:\{value}")
+  }
+}
+
+///|
+/// Couples resolved `ScoreOrigins` with the `@score.SourceAnchors` side-table
+/// so tracked lowering deterministically assigns all source-order node IDs and
+/// validates every atom, frame, signal, and reference edge.
+priv struct AnchorRecorder {
+  origins : ScoreOrigins
+  anchors : @score.SourceAnchors
+  counters : Map[String, Int32]
+}
+
+///|
+fn AnchorRecorder::AnchorRecorder(
+  origins : ScoreOrigins,
+  counters : Map[String, Int32],
+) -> AnchorRecorder {
+  { origins, anchors: @score.SourceAnchors(), counters, }
+}
+
+///|
+fn AnchorRecorder::claim_id(
+  self : AnchorRecorder,
+  kind : String,
+  value : String,
+) -> @identity.PatternNodeId raise SourceProblem {
+  authored_node_id(self.counters, kind, value)
+}
+
+///|
+fn AnchorRecorder::claim_silence_id(
+  self : AnchorRecorder,
+  kind : NotationSilence,
+) -> @identity.PatternNodeId raise SourceProblem {
+  match kind {
+    Rest => self.claim_id("rest", "~")
+    ZeroPulseEuclid => self.claim_id("rest", "euclid")
+  }
+}
+
+///|
+fn[W] AnchorRecorder::advance_erased(
+  self : AnchorRecorder,
+  erased : ErasedNotationAtom[W],
+  word_key : (W) -> (String, String),
+) -> Unit {
+  let (kind, value) = match erased {
+    ErasedWord(w) => word_key(w)
+    ErasedRest => ("rest", "~")
+    ErasedEuclid => ("rest", "euclid")
+  }
+  ignore(advance_counter(self.counters, kind, value))
+}
+
+///|
+fn AnchorRecorder::record_atom(
+  self : AnchorRecorder,
+  expr : @score.PatternExpr,
+  span : MiniSpan,
+) -> Unit raise SourceProblem {
+  guard self.origins.atoms.get(span.start) is Some(atom) else {
+    raise Internal("missing source atom at \{span.start}")
+  }
+  self.anchors.attach_atom(expr, atom)
+}
+
+///|
+fn AnchorRecorder::record_frame(
+  self : AnchorRecorder,
+  expr : @score.PatternExpr,
+  span : MiniSpan,
+) -> Unit raise SourceProblem {
+  guard self.origins.frames.get(span.start) is Some(frame) else {
+    raise Internal("missing source frame at \{span.start}")
+  }
+  self.anchors.attach_frame(expr, frame)
+}
+
+///|
+fn AnchorRecorder::record_leaf_id(
+  self : AnchorRecorder,
+  expr : @score.PatternExpr,
+  kind : String,
+  value : String,
+) -> Unit raise SourceProblem {
+  self.anchors.attach_node_id(expr, self.claim_id(kind, value))
+}
+
+///|
+fn AnchorRecorder::record_reference(
+  self : AnchorRecorder,
+  expr : @score.PatternExpr,
+  span : MiniSpan,
+) -> Unit raise SourceProblem {
+  guard self.origins.references.get(span.start) is Some(edge) else {
+    raise Internal("missing reference origin at \{span.start}")
+  }
+  let binding = @score.ReferenceBinding(
+    definition_id=edge.definition,
+    reference=edge.reference,
+    binding=edge.binding,
+  ) catch {
+    _ => raise Internal("exact reference epoch mismatch at \{span.start}")
+  }
+  self.anchors.attach_binding(expr, binding)
+}
+
+///|
+fn AnchorRecorder::record_signal(
+  self : AnchorRecorder,
+  expr : @score.PatternExpr,
+  span : MiniSpan?,
+) -> Unit raise SourceProblem {
+  if span is Some(span) {
+    guard self.origins.atoms.get(span.start) is Some(atom) else {
+      raise Internal("missing signal source atom at \{span.start}")
+    }
+    self.anchors.attach_signal(expr, atom)
+  }
+}
+
+///|
+/// Lower a sub-pattern notation (`Instruments`, `Slice`, `Control(_, Steps)`)
+/// while collecting source-ordered leaf and rest IDs in exact `PatternTree::fold` order.
+fn[W, L] lower_tracked_tree(
+  syntax : NotationSyntax[W],
+  recorder : AnchorRecorder?,
+  leaf : (W) -> L,
+  word_key : (W) -> (String, String),
+) -> (@score.PatternTree[L], ReadOnlyArray[@identity.PatternNodeId]?) raise SourceProblem {
+  match recorder {
+    None => (lower_notation_to_pattern_tree(syntax, (w, _) => leaf(w)), None)
+    Some(r) => {
+      let ids : Array[@identity.PatternNodeId] = []
+      let tree = lower_notation_to_pattern_tree(
+        syntax,
+        (w, _) => {
+          let (kind, value) = word_key(w)
+          ids.push(r.claim_id(kind, value))
+          leaf(w)
+        },
+        silence=kind => {
+          ids.push(r.claim_silence_id(kind))
+          Combine(Silence)
+        },
+        on_erased=erased => r.advance_erased(erased, word_key),
+      )
+      (tree, Some(ReadOnlyArray::from_array(ids)))
+    }
+  }
 }
 
 ///|
 /// Lower resolved Mini expressions directly into the unified `@score.PatternExpr`
-/// DAG so parsed patterns and songs keep exact parse-time semantics (modifiers,
-/// voiced chords, bindings, and catalog-resolved samples) without re-parsing.
+/// DAG, optionally populating `@score.SourceAnchors` with exact source atoms,
+/// literal frames, signal origins, authored node IDs, and reference bindings.
 fn lower_to_pattern_expr(
   expressions : Array[ResolvedMiniExpr],
   live : FixedArray[Bool],
-) -> Map[Int32, @score.PatternExpr] raise SourceProblem {
+  origins? : ScoreOrigins,
+) -> (Map[Int32, @score.PatternExpr], @score.SourceAnchors?) raise SourceProblem {
   let counters : Map[String, Int32] = Map([])
   let nodes : Map[Int32, @score.PatternExpr] = Map([])
+  let recorder = origins.map(o => AnchorRecorder(o, counters))
+
+  fn anchor_leaf(
+    expr : @score.PatternExpr,
+    kind : String,
+    value : String,
+    span : MiniSpan,
+  ) -> @score.PatternExpr raise SourceProblem {
+    if recorder is Some(r) {
+      r.record_leaf_id(expr, kind, value)
+      r.record_atom(expr, span)
+    }
+    expr
+  }
+
+  fn anchor_silence(
+    kind : NotationSilence,
+  ) -> @score.PatternExpr raise SourceProblem {
+    let node = @score.PatternExpr(Combine(Silence))
+    if recorder is Some(r) {
+      r.anchors.attach_node_id(node, r.claim_silence_id(kind))
+    }
+    node
+  }
+
+  fn anchor_frame(
+    expr : @score.PatternExpr,
+    span : MiniSpan,
+  ) -> @score.PatternExpr raise SourceProblem {
+    if recorder is Some(r) {
+      r.record_frame(expr, span)
+    }
+    expr
+  }
+
   for i, expr in expressions {
     if !live[i] {
       continue
     }
     let lowered : @score.PatternExpr = match expr.node {
-      Silence => @score.PatternExpr(Combine(Silence))
-      Sounds(syntax) =>
-        lower_notation_to_pattern_expr(syntax, sound => {
-          match sound {
-            Drum(drum) => @score.PatternExpr(Hit(drum))
-            Sample(sample) => @score.PatternExpr(Sample(sample))
-          }
-        })
-      Notes(syntax) =>
-        lower_notation_to_pattern_expr(syntax, pitch => {
-          @score.PatternExpr(Note(pitch.midi))
-        })
-      Chords(syntax) =>
-        lower_notation_to_pattern_expr(syntax, chord => {
-          @score.PatternExpr(Chord(ReadOnlyArray::from_array(chord.notes)))
-        })
+      Silence => {
+        let node = @score.PatternExpr(Combine(Silence))
+        if recorder is Some(r) {
+          r.record_leaf_id(node, "silence", "~")
+        }
+        node
+      }
+      Sounds(syntax) => {
+        let literal = lower_notation_to_pattern_expr(
+          syntax,
+          (sound, span) => {
+            let leaf = match sound {
+              Drum(drum) => @score.PatternExpr(Hit(drum))
+              Sample(sample) => @score.PatternExpr(Sample(sample))
+            }
+            anchor_leaf(leaf, "sound", sound.name(), span)
+          },
+          silence=anchor_silence,
+          on_erased=erased => {
+            if recorder is Some(r) {
+              r.advance_erased(erased, sound => ("sound", sound.name()))
+            }
+          },
+        )
+        anchor_frame(literal, syntax.content)
+      }
+      Notes(syntax) => {
+        let literal = lower_notation_to_pattern_expr(
+          syntax,
+          (pitch, span) => {
+            anchor_leaf(
+              @score.PatternExpr(Note(pitch.midi)),
+              "note",
+              pitch.text,
+              span,
+            )
+          },
+          silence=anchor_silence,
+          on_erased=erased => {
+            if recorder is Some(r) {
+              r.advance_erased(erased, pitch => ("note", pitch.text))
+            }
+          },
+        )
+        anchor_frame(literal, syntax.content)
+      }
+      Chords(syntax) => {
+        let literal = lower_notation_to_pattern_expr(
+          syntax,
+          (chord, span) => {
+            anchor_leaf(
+              @score.PatternExpr(Chord(ReadOnlyArray::from_array(chord.notes))),
+              "chord",
+              chord.name,
+              span,
+            )
+          },
+          silence=anchor_silence,
+          on_erased=erased => {
+            if recorder is Some(r) {
+              r.advance_erased(erased, chord => ("chord", chord.name))
+            }
+          },
+        )
+        anchor_frame(literal, syntax.content)
+      }
       Stack(children) =>
         @score.PatternExpr(
           Combine(
@@ -109,26 +428,32 @@ fn lower_to_pattern_expr(
           ),
         )
       Reference(name, definition) => {
-        let id = @identity.PatternNodeId::from_string(
-          atom_name(counters, "binding", name),
-        ) catch {
-          _ => raise Internal("invalid binding node id")
-        }
-        @score.PatternExpr(
+        let id = authored_node_id(counters, "binding", name)
+        let node = @score.PatternExpr(
           Reference(id, nodes[definition.body.0], label=Some(name)),
         )
+        if recorder is Some(r) {
+          r.record_reference(node, expr.span)
+        }
+        node
       }
       Instruments(NoteExpr(base), syntax) => {
-        let voices : @score.PatternTree[@score.VoiceLeaf] = lower_notation_to_pattern_tree(
+        let (voices, tree_ids) = lower_tracked_tree(
           syntax,
+          recorder,
           voice => {
             match voice {
-              Instrument(inst) => Instrument(inst)
+              Instrument(inst) => @score.VoiceLeaf::Instrument(inst)
               Sample(sample) => Sample(sample)
             }
           },
+          voice => ("instrument", voice.name()),
         )
-        @score.PatternExpr(Instruments(nodes[base.0], voices))
+        let node = @score.PatternExpr(Instruments(nodes[base.0], voices))
+        if (recorder, tree_ids) is (Some(r), Some(ids)) {
+          r.anchors.attach_tree_ids(node, ids)
+        }
+        node
       }
       Apply(id, transform) => {
         let base = nodes[id.0]
@@ -146,8 +471,17 @@ fn lower_to_pattern_expr(
             @score.PatternExpr(Combine(Every(base, nodes[changed.0], n)))
           Jux(changed) => @score.PatternExpr(Jux(base, nodes[changed.0]))
           Slice(count, syntax) => {
-            let indices = lower_notation_to_pattern_tree(syntax, index => index)
-            @score.PatternExpr(Slice(base, indices, count))
+            let (indices, tree_ids) = lower_tracked_tree(
+              syntax,
+              recorder,
+              index => index,
+              index => ("slice", "\{count}:\{index}"),
+            )
+            let node = @score.PatternExpr(Slice(base, indices, count))
+            if (recorder, tree_ids) is (Some(r), Some(ids)) {
+              r.anchors.attach_tree_ids(node, ids)
+            }
+            node
           }
           Control(key, Number(value)) => {
             let setting = @pattern.ControlSetting(key, value) catch {
@@ -156,11 +490,17 @@ fn lower_to_pattern_expr(
             @score.PatternExpr(SetControl(base, setting))
           }
           Control(key, Steps(syntax)) => {
-            let values : @score.PatternTree[@score.ControlInput] = lower_notation_to_pattern_tree(
+            let (values, tree_ids) = lower_tracked_tree(
               syntax,
-              n => Value(n.value),
+              recorder,
+              n => @score.ControlInput::Value(n.value),
+              n => ("control", "\{key}:\{n.text}"),
             )
-            @score.PatternExpr(ModulateControl(base, values, key))
+            let node = @score.PatternExpr(ModulateControl(base, values, key))
+            if (recorder, tree_ids) is (Some(r), Some(ids)) {
+              r.anchors.attach_tree_ids(node, ids)
+            }
+            node
           }
           Control(key, Signal(signal)) => {
             let provider : @score.PatternTree[@score.ControlInput] = Leaf(
@@ -171,14 +511,23 @@ fn lower_to_pattern_expr(
                 rate=signal.rate,
               ),
             )
-            @score.PatternExpr(ModulateControl(base, provider, key))
+            let node = @score.PatternExpr(ModulateControl(base, provider, key))
+            if recorder is Some(r) {
+              let sig_id = r.claim_id("signal", "\{key}:\{signal.signature()}")
+              r.anchors.attach_tree_ids(
+                node,
+                ReadOnlyArray::from_array([sig_id]),
+              )
+              r.record_signal(node, signal.span)
+            }
+            node
           }
         }
       }
     }
     nodes[i] = lowered
   }
-  nodes
+  (nodes, recorder.map(r => r.anchors))
 }
 
 ///|

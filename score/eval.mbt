@@ -152,16 +152,201 @@ fn[A] Evaluated::Evaluated(
 }
 
 ///|
+priv struct SequentialIds {
+  mut next : Int32
+}
+
+///|
+fn SequentialIds::next_id(self : SequentialIds) -> @identity.PatternNodeId {
+  let serial = self.next
+  self.next = serial + 1
+  @identity.PatternNodeId::generated(serial)
+}
+
+///|
+priv struct StructuralIds {
+  anchors : SourceAnchors
+  atom_counters : Map[String, Int32]
+  used_ids : Map[String, Int32]
+}
+
+///|
+fn encode_structural_id(
+  raw : String,
+) -> @identity.PatternNodeId raise @pattern.PatternDocError {
+  @identity.PatternNodeId::from_string(raw) catch {
+    _ => raise @pattern.MissingNode(raw)
+  }
+}
+
+///|
+fn StructuralIds::claim_unique(
+  self : StructuralIds,
+  id : @identity.PatternNodeId,
+) -> @identity.PatternNodeId {
+  let key = id.value()
+  let count = self.used_ids.get(key).unwrap_or(0)
+  self.used_ids[key] = count + 1
+  if count == 0 {
+    id
+  } else {
+    id.copy(count)
+  }
+}
+
+///|
+fn StructuralIds::atom_id(
+  self : StructuralIds,
+  kind : String,
+  value : String,
+) -> @identity.PatternNodeId raise @pattern.PatternDocError {
+  let key = "\{kind}:\{value}"
+  let occurrence = self.atom_counters.get(key).unwrap_or(0)
+  self.atom_counters[key] = occurrence + 1
+  let encoded = @identity.encode_name(value)
+  self.claim_unique(encode_structural_id("s:\{kind}:\{encoded}:\{occurrence}"))
+}
+
+///|
+/// Strategy for assigning `@identity.PatternNodeId` during `PatternExpr` lowering.
+/// Unanchored `@score.Pattern` evaluation uses cheap sequential IDs; anchored
+/// live-reload compilation uses deterministic structural IDs matching `ScoreWriter`.
+priv enum NodeIdPolicy {
+  Sequential(SequentialIds)
+  Structural(StructuralIds)
+}
+
+///|
+fn NodeIdPolicy::NodeIdPolicy(anchors? : SourceAnchors) -> NodeIdPolicy {
+  match anchors {
+    None => Sequential({ next: 0, })
+    Some(anchors) =>
+      Structural({ anchors, atom_counters: Map([]), used_ids: Map([]), })
+  }
+}
+
+///|
+fn NodeIdPolicy::anchors(self : NodeIdPolicy) -> SourceAnchors? {
+  match self {
+    Sequential(_) => None
+    Structural(state) => Some(state.anchors)
+  }
+}
+
+///|
+fn NodeIdPolicy::fresh_id(
+  self : NodeIdPolicy,
+) -> @identity.PatternNodeId raise @pattern.PatternDocError {
+  match self {
+    Sequential(seq) => seq.next_id()
+    Structural(state) => state.atom_id("gen", "node")
+  }
+}
+
+///|
+fn NodeIdPolicy::leaf_id(
+  self : NodeIdPolicy,
+  expr : PatternExpr,
+  kind~ : String,
+  fallback_value~ : String,
+) -> @identity.PatternNodeId raise @pattern.PatternDocError {
+  match self {
+    Sequential(seq) => seq.next_id()
+    Structural(state) =>
+      match state.anchors.node_id_for(expr) {
+        Some(authored) => state.claim_unique(authored)
+        None => state.atom_id(kind, fallback_value)
+      }
+  }
+}
+
+///|
+fn NodeIdPolicy::atom_id(
+  self : NodeIdPolicy,
+  kind : String,
+  value : String,
+) -> @identity.PatternNodeId raise @pattern.PatternDocError {
+  match self {
+    Sequential(seq) => seq.next_id()
+    Structural(state) => state.atom_id(kind, value)
+  }
+}
+
+///|
+fn NodeIdPolicy::structural_id(
+  self : NodeIdPolicy,
+  kind : String,
+  inputs : Array[@identity.PatternNodeId],
+  params~ : String = "",
+) -> @identity.PatternNodeId raise @pattern.PatternDocError {
+  match self {
+    Sequential(seq) => seq.next_id()
+    Structural(state) => {
+      let parts = inputs.map(input => input.value())
+      if params != "" {
+        parts.push(@identity.encode_name(params))
+      }
+      state.claim_unique(encode_structural_id("s:\{kind}:\{parts.join(":")}"))
+    }
+  }
+}
+
+///|
+fn NodeIdPolicy::branch_id(
+  self : NodeIdPolicy,
+  kind : String,
+  base : @identity.PatternNodeId,
+  changed : @identity.PatternNodeId,
+  params~ : String = "",
+) -> @identity.PatternNodeId raise @pattern.PatternDocError {
+  match self {
+    Sequential(seq) => seq.next_id()
+    Structural(state) => {
+      let left = base.value()
+      let right = changed.value()
+      let pair = match right.find(left) {
+        Some(start) => "range:\{start}:\{left.length()}:\{right}"
+        None => "pair:\{left.length()}:\{left}:\{right}"
+      }
+      let encoded_params = @identity.encode_name(params)
+      state.claim_unique(
+        encode_structural_id("s:\{kind}:\{encoded_params}:\{pair}"),
+      )
+    }
+  }
+}
+
+///|
+fn NodeIdPolicy::chord_tone_id(
+  self : NodeIdPolicy,
+  chord_id : @identity.PatternNodeId,
+  tone_index~ : Int32,
+  midi~ : Int32,
+) -> @identity.PatternNodeId raise @pattern.PatternDocError {
+  match self {
+    Sequential(seq) => seq.next_id()
+    Structural(state) =>
+      state.claim_unique(
+        encode_structural_id("\{chord_id.value()}:tone:\{tone_index}:\{midi}"),
+      )
+  }
+}
+
+///|
 /// Per-evaluation state for lowering a `PatternExpr` DAG to `@pattern.PatternDoc`.
 priv struct EvalContext[A] {
-  mut next_id : Int32
+  ids : NodeIdPolicy
   reference_counts : Map[String, Int32]
   score_memo : Map[PatternExpr, Evaluated[A]]
 }
 
 ///|
-fn[A] EvalContext::EvalContext() -> EvalContext[A] {
-  { next_id: 0, reference_counts: Map([]), score_memo: Map([]), }
+fn[A] EvalContext::EvalContext(anchors? : SourceAnchors) -> EvalContext[A] {
+  {
+    ids: NodeIdPolicy(anchors?),
+    reference_counts: Map([]),
+    score_memo: Map([]),
+  }
 }
 
 ///|
@@ -180,10 +365,10 @@ fn[A] EvalContext::claim_reference_id(
 }
 
 ///|
-fn[A] EvalContext::fresh_id(self : EvalContext[A]) -> @identity.PatternNodeId {
-  let serial = self.next_id
-  self.next_id = serial + 1
-  @identity.PatternNodeId::generated(serial)
+fn[A] EvalContext::fresh_id(
+  self : EvalContext[A],
+) -> @identity.PatternNodeId raise @pattern.PatternDocError {
+  self.ids.fresh_id()
 }
 
 ///|
@@ -196,22 +381,31 @@ fn[A] compose_seed(
 }
 
 ///|
-fn[A, B] EvalContext::silence_doc(self : EvalContext[A]) -> Evaluated[B] {
+fn[A, B] EvalContext::silence_doc(
+  self : EvalContext[A],
+  node_id? : @identity.PatternNodeId,
+) -> Evaluated[B] raise @pattern.PatternDocError {
+  let id = match node_id {
+    Some(id) => id
+    None => self.ids.atom_id("rest", "silence")
+  }
   Evaluated::Evaluated(
-    @pattern.PatternDoc::silence(id=self.fresh_id()),
+    @pattern.PatternDoc::silence(id~),
     @identity.ContentSeed::from_text("silence"),
   )
 }
 
 ///|
-fn[A : ScoreValue] EvalContext::sound_doc(
-  self : EvalContext[A],
+fn[A : ScoreValue] sound_doc(
   sound : @sound.Sound,
+  id~ : @identity.PatternNodeId,
+  source_atom? : @identity.SourceAtomId,
 ) -> Evaluated[A] {
   let content = sound.content()
   Evaluated::Evaluated(
     @pattern.PatternDoc::atom(
-      id=self.fresh_id(),
+      id~,
+      source_atom?,
       value=A::from_sound(sound),
       content~,
     ),
@@ -235,7 +429,13 @@ fn[A : ScoreValue, B] EvalContext::fast_doc(
   } else {
     unused_seed
   }
-  Evaluated::Evaluated(item.doc.fast(id=self.fresh_id(), factor=scale), seed)
+  let factor = scale.factor()
+  let id = self.ids.structural_id(
+    "fast",
+    [item.doc.root()],
+    params="\{factor.num}:\{factor.den}",
+  )
+  Evaluated::Evaluated(item.doc.fast(id~, factor=scale), seed)
 }
 
 ///|
@@ -248,7 +448,7 @@ fn[A, B, C] EvalContext::merge_values_doc(
 ) -> Evaluated[B] raise @pattern.PatternDocError {
   Evaluated::Evaluated(
     @pattern.PatternDoc::merge_values(
-      id=self.fresh_id(),
+      id=self.ids.structural_id("instruments", [left.doc.root(), right.root()]),
       left=left.doc,
       right~,
       apply~,
@@ -258,56 +458,86 @@ fn[A, B, C] EvalContext::merge_values_doc(
 }
 
 ///|
+/// Cursor consuming source-ordered node IDs for the leaves and rests of a
+/// `PatternTree` in exact left-to-right `PatternTree::fold` order.
+priv struct TreeIdCursor {
+  ids : ReadOnlyArray[@identity.PatternNodeId]
+  mut index : Int32
+}
+
+///|
+fn TreeIdCursor::from_opt(
+  ids : ReadOnlyArray[@identity.PatternNodeId]?,
+) -> TreeIdCursor? {
+  ids.map(ids => { ids, index: 0, })
+}
+
+///|
+fn TreeIdCursor::next(self : TreeIdCursor) -> @identity.PatternNodeId? {
+  if self.index < self.ids.length() {
+    let id = self.ids[self.index]
+    self.index = self.index + 1
+    Some(id)
+  } else {
+    None
+  }
+}
+
+///|
 /// One-level algebra lowering `PatternStructure[Evaluated[B]]` to `Evaluated[B]`.
 fn[A : ScoreValue, B] EvalContext::eval_structure(
   self : EvalContext[A],
   structure : PatternStructure[Evaluated[B]],
+  tree_ids? : TreeIdCursor,
 ) -> Evaluated[B] raise @pattern.PatternDocError {
   match structure {
-    Silence => self.silence_doc()
-    Sequence(items) =>
+    Silence => self.silence_doc(node_id?=tree_ids.bind(c => c.next()))
+    Sequence(items) => {
+      let docs = items.iter().map(item => item.doc).collect()
+      let id = self.ids.structural_id("seq", docs.map(doc => doc.root()))
       Evaluated::Evaluated(
-        @pattern.PatternDoc::sequence(
-          id=self.fresh_id(),
-          docs=items.iter().map(item => item.doc).collect(),
-        ),
+        @pattern.PatternDoc::sequence(id~, docs~),
         if A::is_exact() {
           compose_seed("seq", items.iter().collect())
         } else {
           unused_seed
         },
       )
+    }
     Stack([only]) => only
-    Stack(items) =>
+    Stack(items) => {
+      let docs = items.iter().map(item => item.doc).collect()
+      let id = self.ids.structural_id("stack", docs.map(doc => doc.root()))
       Evaluated::Evaluated(
-        @pattern.PatternDoc::stack(
-          id=self.fresh_id(),
-          docs=items.iter().map(item => item.doc).collect(),
-        ),
+        @pattern.PatternDoc::stack(id~, docs~),
         if A::is_exact() {
           compose_seed("stack", items.iter().collect())
         } else {
           unused_seed
         },
       )
+    }
     Weighted(items) => {
+      let params = items.weights().map(w => "\{w}").join(":")
       let seed = if A::is_exact() {
-        let params = items.weights().map(w => "\{w}").join(":")
         compose_seed("weighted_seq", items.members(), params~)
       } else {
         unused_seed
       }
+      let slots = items.map(item => item.doc)
+      let id = self.ids.structural_id(
+        "weighted_seq",
+        slots.members().map(doc => doc.root()),
+        params~,
+      )
       Evaluated::Evaluated(
-        @pattern.PatternDoc::sequence_weighted(
-          id=self.fresh_id(),
-          slots=items.map(item => item.doc),
-        ),
+        @pattern.PatternDoc::sequence_weighted(id~, slots~),
         seed,
       )
     }
     Reverse(item) =>
       Evaluated::Evaluated(
-        item.doc.rev(id=self.fresh_id()),
+        item.doc.rev(id=self.ids.structural_id("rev", [item.doc.root()])),
         if A::is_exact() {
           compose_seed("rev", [item])
         } else {
@@ -316,20 +546,26 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
       )
     Fast(item, scale) => self.fast_doc(item, scale)
     Slow(item, scale) => {
+      let factor = scale.factor()
+      let params = "\{factor.num}:\{factor.den}"
       let seed = if A::is_exact() {
-        let factor = scale.factor()
-        compose_seed("slow", [item], params="\{factor.num}:\{factor.den}")
+        compose_seed("slow", [item], params~)
       } else {
         unused_seed
       }
-      Evaluated::Evaluated(
-        item.doc.slow(id=self.fresh_id(), factor=scale),
-        seed,
-      )
+      let id = self.ids.structural_id("slow", [item.doc.root()], params~)
+      Evaluated::Evaluated(item.doc.slow(id~, factor=scale), seed)
     }
     Iter(item, cycles) =>
       Evaluated::Evaluated(
-        item.doc.iter(id=self.fresh_id(), cycles~),
+        item.doc.iter(
+          id=self.ids.structural_id(
+            "iter",
+            [item.doc.root()],
+            params="\{cycles.count()}",
+          ),
+          cycles~,
+        ),
         if A::is_exact() {
           compose_seed("iter", [item], params="\{cycles.count()}")
         } else {
@@ -338,7 +574,14 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
       )
     Ply(item, count) =>
       Evaluated::Evaluated(
-        item.doc.ply(id=self.fresh_id(), count~),
+        item.doc.ply(
+          id=self.ids.structural_id(
+            "ply",
+            [item.doc.root()],
+            params="\{count.value()}",
+          ),
+          count~,
+        ),
         if A::is_exact() {
           compose_seed("ply", [item], params="\{count.value()}")
         } else {
@@ -347,7 +590,14 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
       )
     Euclid(item, rhythm) =>
       Evaluated::Evaluated(
-        item.doc.euclid(id=self.fresh_id(), rhythm~),
+        item.doc.euclid(
+          id=self.ids.structural_id(
+            "euclid",
+            [item.doc.root()],
+            params="\{rhythm}",
+          ),
+          rhythm~,
+        ),
         if A::is_exact() {
           compose_seed("euclid", [item], params="\{rhythm}")
         } else {
@@ -365,8 +615,13 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
           [item],
           params="\{probability.value()}\{salt}",
         )
+        let id = self.ids.structural_id(
+          "degrade",
+          [item.doc.root()],
+          params="\{probability.value()}\{salt}",
+        )
         Evaluated::Evaluated(
-          item.doc.degrade_by(id=self.fresh_id(), p=probability, seed=rng_seed),
+          item.doc.degrade_by(id~, p=probability, seed=rng_seed),
           seed,
         )
       } else if probability.value() >= 1.0 {
@@ -376,7 +631,16 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
       }
     Every(left, right, cycles) =>
       Evaluated::Evaluated(
-        left.doc.every(id=self.fresh_id(), n=cycles, transformed=right.doc),
+        left.doc.every(
+          id=self.ids.branch_id(
+            "every",
+            left.doc.root(),
+            right.doc.root(),
+            params="\{cycles.count()}",
+          ),
+          n=cycles,
+          transformed=right.doc,
+        ),
         if A::is_exact() {
           compose_seed("every", [left, right], params="\{cycles.count()}")
         } else {
@@ -390,11 +654,17 @@ fn[A : ScoreValue, B] EvalContext::eval_structure(
 fn EvalContext::eval_voice(
   self : EvalContext[ScoreEvent],
   tree : PatternTree[VoiceLeaf],
+  tree_ids : ReadOnlyArray[@identity.PatternNodeId]?,
 ) -> Evaluated[VoiceLeaf] raise @pattern.PatternDocError {
-  tree.fold(combine=s => self.eval_structure(s), leaf=voice => {
+  let cursor = TreeIdCursor::from_opt(tree_ids)
+  tree.fold(combine=s => self.eval_structure(s, tree_ids?=cursor), leaf=voice => {
     let content = "instrument:\{voice.name()}"
+    let id = match cursor.bind(c => c.next()) {
+      Some(authored) => authored
+      None => self.ids.atom_id("instrument", voice.name())
+    }
     Evaluated::Evaluated(
-      @pattern.PatternDoc::atom(id=self.fresh_id(), value=voice, content~),
+      @pattern.PatternDoc::atom(id~, value=voice, content~),
       @identity.ContentSeed::from_text(content),
     )
   })
@@ -506,8 +776,10 @@ fn[A : ScoreValue] EvalContext::eval_slice(
   self : EvalContext[A],
   tree : PatternTree[Int32],
   count : Int32,
+  tree_ids : ReadOnlyArray[@identity.PatternNodeId]?,
 ) -> Evaluated[@pattern.ControlMap] raise @pattern.PatternDocError {
-  tree.fold(combine=s => self.eval_structure(s), leaf=index => {
+  let cursor = TreeIdCursor::from_opt(tree_ids)
+  tree.fold(combine=s => self.eval_structure(s, tree_ids?=cursor), leaf=index => {
     let begin = index.to_double() / count.to_double()
     let end_ = if index + 1 == count {
       1.0
@@ -516,8 +788,12 @@ fn[A : ScoreValue] EvalContext::eval_slice(
     }
     let content = "slice:\{count}:\{index}"
     let controls = @pattern.ControlMap::single(Begin, begin).set(End, end_)
+    let id = match cursor.bind(c => c.next()) {
+      Some(authored) => authored
+      None => self.ids.atom_id("slice", "\{count}:\{index}")
+    }
     Evaluated::Evaluated(
-      @pattern.PatternDoc::atom(id=self.fresh_id(), value=controls, content~),
+      @pattern.PatternDoc::atom(id~, value=controls, content~),
       if A::is_exact() {
         @identity.ContentSeed::from_text(content)
       } else {
@@ -532,17 +808,28 @@ fn EvalContext::eval_control(
   self : EvalContext[ScoreEvent],
   tree : PatternTree[ControlInput],
   key : @control.Control,
+  signal_source : @identity.SourceAtomId?,
+  tree_ids : ReadOnlyArray[@identity.PatternNodeId]?,
 ) -> Evaluated[@pattern.ControlMap] raise @pattern.PatternDocError {
-  tree.fold(combine=s => self.eval_structure(s), leaf=leaf => {
+  let cursor = TreeIdCursor::from_opt(tree_ids)
+  tree.fold(combine=s => self.eval_structure(s, tree_ids?=cursor), leaf=leaf => {
     match leaf {
-      Value(value) =>
+      Value(value) => {
+        let id = match cursor.bind(c => c.next()) {
+          Some(authored) => authored
+          None => self.ids.atom_id("control", "\{key}:\{value}")
+        }
         Evaluated::Evaluated(
-          @pattern.PatternDoc::control_atom(id=self.fresh_id(), key~, value~),
+          @pattern.PatternDoc::control_atom(id~, key~, value~),
           @identity.ContentSeed::from_text("control:\{key}:\{value}"),
         )
+      }
       Signal(shape, low~, high~, rate~) => {
         let signature = signal_signature(shape, low, high, rate)
-        let id = self.fresh_id()
+        let id = match cursor.bind(c => c.next()) {
+          Some(authored) => authored
+          None => self.ids.atom_id("signal", "\{key}:\{signature}")
+        }
         let shaped_doc = match shape {
           Ramp =>
             @pattern.PatternDoc::once(
@@ -550,6 +837,7 @@ fn EvalContext::eval_control(
               key~,
               f=scaled_signal(shape, low, high),
               signature~,
+              source=signal_source,
             )
           _ =>
             @pattern.PatternDoc::continuous(
@@ -558,6 +846,7 @@ fn EvalContext::eval_control(
               f=scaled_signal(shape, low, high),
               signature~,
               period=Some(@pattern.Period::one()),
+              source=signal_source,
             )
         }
         let shaped = Evaluated::Evaluated(
@@ -584,6 +873,7 @@ priv trait ScoreValue: @pattern.WithControls {
     EvalContext[Self],
     Evaluated[Self],
     PatternTree[VoiceLeaf],
+    ReadOnlyArray[@identity.PatternNodeId]?,
   ) -> Evaluated[Self] raise @pattern.PatternDocError
   fn eval_set_control(
     EvalContext[Self],
@@ -595,6 +885,8 @@ priv trait ScoreValue: @pattern.WithControls {
     Evaluated[Self],
     PatternTree[ControlInput],
     @control.Control,
+    @identity.SourceAtomId?,
+    ReadOnlyArray[@identity.PatternNodeId]?,
   ) -> Evaluated[Self] raise @pattern.PatternDocError
 }
 
@@ -609,8 +901,13 @@ impl ScoreValue for ScoreEvent with fn from_sound(sound) {
 }
 
 ///|
-impl ScoreValue for ScoreEvent with fn eval_instruments(ctx, left, voices) {
-  let right = ctx.eval_voice(voices)
+impl ScoreValue for ScoreEvent with fn eval_instruments(
+  ctx,
+  left,
+  voices,
+  tree_ids,
+) {
+  let right = ctx.eval_voice(voices, tree_ids)
   let seed = @identity.ContentSeed::compose(
     "instruments",
     [left.seed, right.seed],
@@ -623,10 +920,13 @@ impl ScoreValue for ScoreEvent with fn eval_instruments(ctx, left, voices) {
 impl ScoreValue for ScoreEvent with fn eval_set_control(ctx, left, setting) {
   let key = setting.key()
   let value = setting.value()
-  let right = @pattern.PatternDoc::control_atom(id=ctx.fresh_id(), key~, value~)
-  let seed = compose_seed("merge_control", [left], params="\{key}:\{value}")
+  let params = "\{key}:\{value}"
+  let control_id = ctx.ids.structural_id("control", [left.doc.root()], params~)
+  let right = @pattern.PatternDoc::control_atom(id=control_id, key~, value~)
+  let seed = compose_seed("merge_control", [left], params~)
+  let id = ctx.ids.structural_id("merge_control", [left.doc.root()], params~)
   Evaluated::Evaluated(
-    @pattern.PatternDoc::merge_control(id=ctx.fresh_id(), left=left.doc, right~),
+    @pattern.PatternDoc::merge_control(id~, left=left.doc, right~),
     seed,
   )
 }
@@ -637,20 +937,23 @@ impl ScoreValue for ScoreEvent with fn eval_modulate_control(
   left,
   values,
   key,
+  signal_source,
+  control_ids,
 ) {
-  let right = ctx.eval_control(values, key)
+  let right = ctx.eval_control(values, key, signal_source, control_ids)
   let seed = @identity.ContentSeed::compose(
     "merge_control",
     [left.seed, right.seed],
     s => s,
     params=key.name(),
   )
+  let id = ctx.ids.structural_id(
+    "merge_control",
+    [left.doc.root(), right.doc.root()],
+    params=key.name(),
+  )
   Evaluated::Evaluated(
-    @pattern.PatternDoc::merge_control(
-      id=ctx.fresh_id(),
-      left=left.doc,
-      right=right.doc,
-    ),
+    @pattern.PatternDoc::merge_control(id~, left=left.doc, right=right.doc),
     seed,
   )
 }
@@ -666,7 +969,12 @@ impl ScoreValue for CandidateEvent with fn from_sound(sound) {
 }
 
 ///|
-impl ScoreValue for CandidateEvent with fn eval_instruments(ctx, left, voices) {
+impl ScoreValue for CandidateEvent with fn eval_instruments(
+  ctx,
+  left,
+  voices,
+  _tree_ids,
+) {
   let right = ctx.eval_upper_voice(voices)
   ctx.merge_values_doc(left, right.doc, apply_voice_change, unused_seed)
 }
@@ -699,6 +1007,8 @@ impl ScoreValue for CandidateEvent with fn eval_modulate_control(
   left,
   values,
   key,
+  _signal_source,
+  _control_ids,
 ) {
   match key {
     GateRatio => {
@@ -728,6 +1038,212 @@ impl ScoreValue for CandidateEvent with fn eval_modulate_control(
 }
 
 ///|
+fn[A : ScoreValue] EvalContext::push_unevaluated_children(
+  self : EvalContext[A],
+  expr : PatternExpr,
+  stack : Array[(PatternExpr, Bool)],
+) -> Unit {
+  fn push_if_missing(child : PatternExpr) -> Unit {
+    if !self.score_memo.contains(child) {
+      stack.push((child, false))
+    }
+  }
+  match expr.kind {
+    Combine(Degrade(_, p, _)) if !A::is_exact() && p.value() >= 1.0 => ()
+    Combine(structure) => {
+      let children : Array[PatternExpr] = []
+      structure.each_child(child => children.push(child))
+      for i = children.length() - 1; i >= 0; i = i - 1 {
+        push_if_missing(children[i])
+      }
+    }
+    Reference(_, target, ..) => push_if_missing(target)
+    Jux(base, changed) => {
+      push_if_missing(changed)
+      push_if_missing(base)
+    }
+    Instruments(base, _)
+    | Slice(base, _, _)
+    | SetControl(base, _)
+    | ModulateControl(base, _, _) => push_if_missing(base)
+    Hit(_) | Sample(_) | Note(_) | Chord(_) => ()
+  }
+}
+
+///|
+fn[A : ScoreValue] EvalContext::evaluate_node(
+  self : EvalContext[A],
+  expr : PatternExpr,
+) -> Evaluated[A] raise @pattern.PatternDocError {
+  let anchors = self.ids.anchors()
+  let source_atom = anchors.bind(a => a.atom_for(expr))
+  let evaluated = match expr.kind {
+    Combine(Silence) =>
+      self.silence_doc(
+        node_id=self.ids.leaf_id(expr, kind="rest", fallback_value="silence"),
+      )
+    Combine(Degrade(_, p, _)) if !A::is_exact() && p.value() >= 1.0 =>
+      self.silence_doc()
+    Combine(structure) =>
+      self.eval_structure(structure.map(child => self.score_memo[child]))
+    Reference(site, target, label~) => {
+      let inner = self.score_memo[target]
+      let id = self.claim_reference_id(site)
+      let doc = match anchors.bind(a => a.binding_for(expr)) {
+        None =>
+          @pattern.PatternDoc::reference(id~, definition=inner.doc, label?)
+        Some(binding) => {
+          let resolved_reference = @pattern.ResolvedReference::ResolvedReference(
+            definition=inner.doc,
+            definition_id=binding.definition_id,
+            reference=binding.reference,
+            binding=binding.binding,
+          ) catch {
+            _ => raise @pattern.MissingReferenceBinding(id)
+          }
+          @pattern.PatternDoc::reference_with_binding(
+            id~,
+            resolved_reference~,
+            label?,
+          )
+        }
+      }
+      Evaluated::Evaluated(doc, inner.seed)
+    }
+    Hit(drum) => {
+      let sound : @sound.Sound = Hit(drum)
+      let id = self.ids.leaf_id(
+        expr,
+        kind="sound",
+        fallback_value=sound.content(),
+      )
+      sound_doc(sound, id~, source_atom?)
+    }
+    Sample(sample) => {
+      let sound : @sound.Sound = Play(sample, pitch=sample.root_pitch().midi())
+      let id = self.ids.leaf_id(
+        expr,
+        kind="sound",
+        fallback_value=sound.content(),
+      )
+      sound_doc(sound, id~, source_atom?)
+    }
+    Note(pitch) => {
+      let sound : @sound.Sound = Note(@sound.Instrument::default(), pitch~)
+      let id = self.ids.leaf_id(
+        expr,
+        kind="note",
+        fallback_value=pitch.to_string(),
+      )
+      sound_doc(sound, id~, source_atom?)
+    }
+    Chord(notes) => {
+      let fallback_chord = notes.map(n => n.to_string()).join("-")
+      let chord_id = self.ids.leaf_id(
+        expr,
+        kind="chord",
+        fallback_value=fallback_chord,
+      )
+      let note_docs : Array[@pattern.PatternDoc[A]] = []
+      for tone_index, midi in notes {
+        let tone_id = self.ids.chord_tone_id(chord_id, tone_index~, midi~)
+        note_docs.push(
+          sound_doc(
+            Note(@sound.Instrument::default(), pitch=midi.to_double()),
+            id=tone_id,
+            source_atom?,
+          ).doc,
+        )
+      }
+      let seed = if A::is_exact() {
+        @identity.ContentSeed::from_text(
+          "chord:\{notes.map(n => n.to_string()).join(":")}",
+        )
+      } else {
+        unused_seed
+      }
+      Evaluated::Evaluated(
+        @pattern.PatternDoc::stack(
+          id=chord_id,
+          docs=note_docs,
+          attributable=false,
+        ),
+        seed,
+      )
+    }
+    Jux(base, changed) => {
+      let left = self.score_memo[base]
+      let right = self.score_memo[changed]
+      Evaluated::Evaluated(
+        left.doc.jux(
+          id=self.ids.branch_id("jux", left.doc.root(), right.doc.root()),
+          transformed=right.doc,
+        ),
+        if A::is_exact() {
+          compose_seed("jux", [left, right])
+        } else {
+          unused_seed
+        },
+      )
+    }
+    Instruments(base, voices) => {
+      let tree_ids = anchors.bind(a => a.tree_ids_for(expr))
+      A::eval_instruments(self, self.score_memo[base], voices, tree_ids)
+    }
+    Slice(base, indices, count) => {
+      let left = self.score_memo[base]
+      let tree_ids = anchors.bind(a => a.tree_ids_for(expr))
+      let right = self.eval_slice(indices, count, tree_ids)
+      let seed = if A::is_exact() {
+        @identity.ContentSeed::compose(
+          "slice",
+          [left.seed, right.seed],
+          s => s,
+          params="\{count}",
+        )
+      } else {
+        unused_seed
+      }
+      let id = self.ids.structural_id(
+        "slice",
+        [left.doc.root(), right.doc.root()],
+        params="\{count}",
+      )
+      Evaluated::Evaluated(
+        @pattern.PatternDoc::merge_control_right(
+          id~,
+          left=left.doc,
+          right=right.doc,
+        ),
+        seed,
+      )
+    }
+    SetControl(child, setting) =>
+      A::eval_set_control(self, self.score_memo[child], setting)
+    ModulateControl(base, values, key) => {
+      let signal_source = anchors.bind(a => a.signal_for(expr))
+      let tree_ids = anchors.bind(a => a.tree_ids_for(expr))
+      A::eval_modulate_control(
+        self,
+        self.score_memo[base],
+        values,
+        key,
+        signal_source,
+        tree_ids,
+      )
+    }
+  }
+  match anchors.bind(a => a.frame_for(expr)) {
+    None => evaluated
+    Some(frame) =>
+      Evaluated::Evaluated(
+        evaluated.doc.with_source_frame(frame~),
+        evaluated.seed,
+      )
+  }
+}
+
+///|
 fn[A : ScoreValue] EvalContext::eval_score(
   self : EvalContext[A],
   root : PatternExpr,
@@ -742,137 +1258,70 @@ fn[A : ScoreValue] EvalContext::eval_score(
     }
     if !ready {
       stack.push((expr, true))
-      match expr.kind {
-        Combine(Degrade(_, p, _)) if !A::is_exact() && p.value() >= 1.0 => ()
-        Combine(structure) => {
-          let children : Array[PatternExpr] = []
-          structure.each_child(child => children.push(child))
-          for i = children.length() - 1; i >= 0; i = i - 1 {
-            let child = children[i]
-            if !self.score_memo.contains(child) {
-              stack.push((child, false))
-            }
-          }
-        }
-        Reference(_, target, ..) =>
-          if !self.score_memo.contains(target) {
-            stack.push((target, false))
-          }
-        Jux(base, changed) => {
-          if !self.score_memo.contains(changed) {
-            stack.push((changed, false))
-          }
-          if !self.score_memo.contains(base) {
-            stack.push((base, false))
-          }
-        }
-        Instruments(base, _)
-        | Slice(base, _, _)
-        | SetControl(base, _)
-        | ModulateControl(base, _, _) =>
-          if !self.score_memo.contains(base) {
-            stack.push((base, false))
-          }
-        Hit(_) | Sample(_) | Note(_) | Chord(_) => ()
-      }
+      self.push_unevaluated_children(expr, stack)
       continue
     }
-    let result = match expr.kind {
-      Combine(Degrade(_, p, _)) if !A::is_exact() && p.value() >= 1.0 =>
-        self.silence_doc()
-      Combine(structure) =>
-        self.eval_structure(structure.map(child => self.score_memo[child]))
-      Reference(site, target, label~) => {
-        let inner = self.score_memo[target]
-        let id = self.claim_reference_id(site)
-        Evaluated::Evaluated(
-          @pattern.PatternDoc::reference(id~, definition=inner.doc, label?),
-          inner.seed,
-        )
-      }
-      Hit(drum) => self.sound_doc(Hit(drum))
-      Sample(sample) =>
-        self.sound_doc(Play(sample, pitch=sample.root_pitch().midi()))
-      Note(pitch) => self.sound_doc(Note(@sound.Instrument::default(), pitch~))
-      Chord(notes) => {
-        let note_docs = notes
-          .iter()
-          .map(midi => {
-            self.sound_doc(
-              Note(@sound.Instrument::default(), pitch=midi.to_double()),
-            ).doc
-          })
-          .collect()
-        let seed = if A::is_exact() {
-          @identity.ContentSeed::from_text(
-            "chord:\{notes.map(n => n.to_string()).join(":")}",
-          )
-        } else {
-          unused_seed
-        }
-        Evaluated::Evaluated(
-          @pattern.PatternDoc::stack(
-            id=self.fresh_id(),
-            docs=note_docs,
-            attributable=false,
-          ),
-          seed,
-        )
-      }
-      Jux(base, changed) => {
-        let left = self.score_memo[base]
-        let right = self.score_memo[changed]
-        Evaluated::Evaluated(
-          left.doc.jux(id=self.fresh_id(), transformed=right.doc),
-          if A::is_exact() {
-            compose_seed("jux", [left, right])
-          } else {
-            unused_seed
-          },
-        )
-      }
-      Instruments(base, voices) =>
-        A::eval_instruments(self, self.score_memo[base], voices)
-      Slice(base, indices, count) => {
-        let left = self.score_memo[base]
-        let right = self.eval_slice(indices, count)
-        let seed = if A::is_exact() {
-          @identity.ContentSeed::compose(
-            "slice",
-            [left.seed, right.seed],
-            s => s,
-            params="\{count}",
-          )
-        } else {
-          unused_seed
-        }
-        Evaluated::Evaluated(
-          @pattern.PatternDoc::merge_control_right(
-            id=self.fresh_id(),
-            left=left.doc,
-            right=right.doc,
-          ),
-          seed,
-        )
-      }
-      SetControl(child, setting) =>
-        A::eval_set_control(self, self.score_memo[child], setting)
-      ModulateControl(base, values, key) =>
-        A::eval_modulate_control(self, self.score_memo[base], values, key)
-    }
-    self.score_memo.set(expr, result)
+    self.score_memo.set(expr, self.evaluate_node(expr))
   }
   self.score_memo[root]
 }
 
 ///|
-/// Evaluate this unified `PatternExpr` directly into a `@pattern.PatternDoc`.
+/// Shared compilation session for lowering one or more `PatternExpr` roots
+/// (for example all sections of an arrangement) while preserving DAG sharing
+/// and consistent structural node IDs across shared `let` definitions.
+#internal(score_compilation)
+pub struct ScoreDocCompiler {
+  priv ctx : EvalContext[ScoreEvent]
+}
+
+///|
+#internal(score_compilation)
+pub fn ScoreDocCompiler::ScoreDocCompiler(
+  anchors? : SourceAnchors,
+) -> ScoreDocCompiler {
+  { ctx: EvalContext(anchors?), }
+}
+
+///|
+#internal(score_compilation)
+pub fn ScoreDocCompiler::compile(
+  self : ScoreDocCompiler,
+  expr : PatternExpr,
+) -> @pattern.PatternDoc[ScoreEvent] raise @pattern.PatternDocError {
+  self.ctx.eval_score(expr).doc
+}
+
+///|
+#internal(score_compilation)
+pub fn ScoreDocCompiler::compile_with_seed(
+  self : ScoreDocCompiler,
+  expr : PatternExpr,
+) -> (@pattern.PatternDoc[ScoreEvent], @identity.ContentSeed) raise @pattern.PatternDocError {
+  let evaluated = self.ctx.eval_score(expr)
+  (evaluated.doc, evaluated.seed)
+}
+
+///|
+/// Evaluate this unified `PatternExpr` directly into a `@pattern.PatternDoc`,
+/// attaching optional `anchors` for tracked source-origin lowering.
 #internal(score_compilation)
 pub fn PatternExpr::to_doc(
   self : PatternExpr,
+  anchors? : SourceAnchors,
 ) -> @pattern.PatternDoc[ScoreEvent] raise @pattern.PatternDocError {
-  let ctx : EvalContext[ScoreEvent] = EvalContext()
-  ctx.eval_score(self).doc
+  ScoreDocCompiler(anchors?).compile(self)
+}
+
+///|
+/// Evaluate this unified `PatternExpr` into both its `@pattern.PatternDoc` and
+/// its content-addressed `ContentSeed`.
+#internal(score_compilation)
+pub fn PatternExpr::to_doc_with_seed(
+  self : PatternExpr,
+  anchors? : SourceAnchors,
+) -> (@pattern.PatternDoc[ScoreEvent], @identity.ContentSeed) raise @pattern.PatternDocError {
+  ScoreDocCompiler(anchors?).compile_with_seed(self)
 }
 
 ///|
@@ -883,6 +1332,53 @@ pub fn PatternExpr::to_snapshot(
   self : PatternExpr,
 ) -> @pattern.PatternSnapshot[ScoreEvent, Unit] raise @pattern.PatternDocError {
   self.to_doc().lower()
+}
+
+///|
+/// Lower a generic `PatternTree[A]` into a `@pattern.PatternDoc[A]` using the
+/// caller-supplied node ID generator, so multiple trees (e.g. voice-onset
+/// overlays) can share one non-colliding ID sequence without duplicating
+/// `PatternStructure` lowering.
+#internal(score_compilation)
+pub fn[A] PatternTree::to_doc(
+  self : PatternTree[A],
+  next_id~ : () -> @identity.PatternNodeId,
+) -> @pattern.PatternDoc[A] raise @pattern.PatternDocError {
+  self.fold(
+    combine=structure => {
+      match structure {
+        Silence => @pattern.PatternDoc::silence(id=next_id())
+        Sequence([only]) => only
+        Sequence(docs) =>
+          @pattern.PatternDoc::sequence(
+            id=next_id(),
+            docs=docs.iter().collect(),
+          )
+        Stack([only]) => only
+        Stack(docs) =>
+          @pattern.PatternDoc::stack(id=next_id(), docs=docs.iter().collect())
+        Weighted(slots) =>
+          @pattern.PatternDoc::sequence_weighted(id=next_id(), slots~)
+        Reverse(doc) => doc.rev(id=next_id())
+        Fast(doc, factor) => doc.fast(id=next_id(), factor~)
+        Slow(doc, factor) => doc.slow(id=next_id(), factor~)
+        Iter(doc, cycles) => doc.iter(id=next_id(), cycles~)
+        Ply(doc, count) => doc.ply(id=next_id(), count~)
+        Euclid(doc, rhythm) => doc.euclid(id=next_id(), rhythm~)
+        Degrade(doc, p, _) =>
+          if p.value() <= 0.0 {
+            doc
+          } else if p.value() >= 1.0 {
+            @pattern.PatternDoc::silence(id=next_id())
+          } else {
+            doc.degrade_by(id=next_id(), p~)
+          }
+        Every(base, changed, cycles) =>
+          base.every(id=next_id(), n=cycles, transformed=changed)
+      }
+    },
+    leaf=value => @pattern.PatternDoc::pure(id=next_id(), value~),
+  )
 }
 
 ///|

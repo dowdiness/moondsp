@@ -183,15 +183,21 @@ pub fn project_notation_nodes(
   guard content.length() <= 8192 else { raise OverLimit(Length) }
   match kind {
     "drum" =>
-      project_notation(
-        content,
-        sound_names(catalog),
-        MiniDocBuilder::sound_name_doc,
-      )
-    "note" => project_notation(content, pitches(), MiniDocBuilder::pitch_doc)
+      project_notation(content, sound_names(catalog), (sound, _) => {
+        match sound {
+          Drum(drum) => @score.PatternExpr(Hit(drum))
+          Sample(sample) => @score.PatternExpr(Sample(sample))
+        }
+      })
+    "note" =>
+      project_notation(content, pitches(), (pitch, _) => {
+        @score.PatternExpr(Note(pitch.midi))
+      })
     "chord" =>
-      project_notation(content, chord_names(), (b, chord, span) => {
-        b.voiced_chord_doc(chord.default_voiced(span), span)
+      project_notation(content, chord_names(), (chord, span) => {
+        @score.PatternExpr(
+          Chord(ReadOnlyArray::from_array(chord.default_voiced(span).notes)),
+        )
       })
     _ => raise Mistake(0, "kind must be note, drum, or chord")
   }
@@ -201,14 +207,15 @@ pub fn project_notation_nodes(
 fn[W] project_notation(
   content : String,
   vocabulary : NotationVocabulary[W],
-  word_doc : (MiniDocBuilder, W, MiniSpan) -> ScoreDoc raise SourceProblem,
+  word_expr : (W, MiniSpan) -> @score.PatternExpr raise SourceProblem,
 ) -> Json raise SourceProblem {
   let syntax = NotationSyntax::parse(content, vocabulary, at=0)
   let projection = NotationProjection::{ content, nodes: [], }
   let root = projection.layers(syntax.layers)
   // A reduced p/q period repeats on the integer-cycle grid after p cycles.
   // Ceil(p/q) is not a repeat span (e.g. 3/2 needs 3 cycles, not 2).
-  let doc = MiniDocBuilder().notation_doc(syntax, word_doc)
+  let expr = lower_notation_to_pattern_expr(syntax, word_expr)
+  let doc = expr.to_doc() catch { error => raise lowering(error) }
   let pattern = doc.lower().pat() catch { error => raise lowering(error) }
   guard pattern.entry_period() is Some(period) &&
     period.cycles().num.to_double().max(1.0) is span &&

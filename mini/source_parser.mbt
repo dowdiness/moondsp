@@ -112,29 +112,29 @@ pub fn MasterConfig::is_transparent(self : MasterConfig) -> Bool {
 
 ///|
 /// A parsed score exposes its tempo and arrangement before lowering.
-priv struct PlaySource {
+priv struct ParsedSource {
   body : PlayBody[ScoreDoc]
   construction : Construction
   info : ScoreInfo
 }
 
 ///|
-fn PlaySource::body(self : PlaySource) -> PlayBody[ScoreDoc] {
+fn ParsedSource::body(self : ParsedSource) -> PlayBody[ScoreDoc] {
   self.body
 }
 
 ///|
-fn PlaySource::bpm(self : PlaySource) -> Double {
+fn ParsedSource::bpm(self : ParsedSource) -> Double {
   self.info.bpm
 }
 
 ///|
-fn PlaySource::delay(self : PlaySource) -> DelayConfig {
+fn ParsedSource::delay(self : ParsedSource) -> DelayConfig {
   self.info.delay
 }
 
 ///|
-fn PlaySource::master(self : PlaySource) -> MasterConfig {
+fn ParsedSource::master(self : ParsedSource) -> MasterConfig {
   self.info.master
 }
 
@@ -278,21 +278,37 @@ fn Parser::parse_master_statement(
 /// is used.
 ///
 /// A tempo can be written once, either before the music or inside the song.
-/// What a player can afford is decided afterwards, by `PlaySource::admit`.
+/// What a player can afford is decided afterwards, by `ParsedSource::admit`.
 fn parse_source(
   input : String,
   origins? : SourceMap,
   catalog~ : @sound.Catalog,
-) -> PlaySource raise SourceProblem {
+) -> ParsedSource raise SourceProblem {
   let score = resolve_score(input, origins?, catalog~)
-  let builder = MiniDocBuilder::with_origins(
-    origins.map(map => map.resolve_origins(score.expressions)),
+  let resolved_origins = origins.map(map => {
+    map.resolve_origins(score.expressions)
+  })
+  let (exprs, anchors) = lower_to_pattern_expr(
+    score.expressions,
+    score.live,
+    origins?=resolved_origins,
   )
-  builder.build_expressions(score.expressions, score.live)
+  let compiler = @score.ScoreDocCompiler(anchors?)
   let body : PlayBody[ScoreDoc] = match score.body {
-    Pattern(root) => Pattern(builder.expression_docs[root.0])
-    Arrangement(song, repeat) =>
-      Arrangement(song.map(id => builder.expression_docs[id.0]), repeat)
+    Pattern(root) => {
+      let doc = compiler.compile(exprs[root.0]) catch {
+        error => raise lowering(error)
+      }
+      Pattern(doc)
+    }
+    Arrangement(song, repeat) => {
+      let lowered_song = song.map(id => {
+        compiler.compile(exprs[id.0]) catch {
+          error => raise lowering(error)
+        }
+      })
+      Arrangement(lowered_song, repeat)
+    }
   }
   { body, construction: score.construction, info: score.info, }
 }

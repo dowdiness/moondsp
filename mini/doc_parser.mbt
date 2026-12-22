@@ -15,7 +15,6 @@ priv struct ScorePlanner {
 pub struct MiniDocBuilder {
   priv counters : Map[String, Int32]
   priv expression_docs : Map[Int32, ScoreDoc]
-  priv origins : ScoreOrigins?
   /// Musical content by node ID. Unlike IDs it omits occurrences and binding
   /// names, so equal expressions get equal content wherever they are written.
   priv contents : Map[String, @identity.ContentSeed]
@@ -47,14 +46,9 @@ fn mini_doc_id_fragment(value : String) -> String {
 }
 
 ///|
-fn MiniDocBuilder::with_origins(origins : ScoreOrigins?) -> MiniDocBuilder {
-  { counters: Map([]), expression_docs: Map([]), origins, contents: Map([]), }
-}
-
-///|
 /// Create a mini `PatternDoc` semantic builder for external frontends.
 pub fn MiniDocBuilder::MiniDocBuilder() -> MiniDocBuilder {
-  MiniDocBuilder::with_origins(None)
+  { counters: Map([]), expression_docs: Map([]), contents: Map([]), }
 }
 
 ///|
@@ -98,7 +92,6 @@ fn MiniDocBuilder::chord_doc_from_notes(
   self : MiniDocBuilder,
   id : @identity.PatternNodeId,
   notes : Array[Int32],
-  source_atom? : @identity.SourceAtomId,
 ) -> ScoreDoc raise SourceProblem {
   self.contents[id.value()] = @identity.ContentSeed::from_text(
     "chord:\{notes.map(note => "\{note}").join(":")}",
@@ -110,7 +103,6 @@ fn MiniDocBuilder::chord_doc_from_notes(
       self.sound_doc(
         note_id,
         Note(@sound.Instrument::default(), pitch=midi.to_double()),
-        source_atom?,
       ),
     )
   }
@@ -359,14 +351,6 @@ fn MiniDocBuilder::atom_id(
 }
 
 ///|
-fn MiniDocBuilder::source_atom(
-  self : MiniDocBuilder,
-  span : MiniSpan,
-) -> @identity.SourceAtomId? {
-  self.origins.map(origins => origins.atoms[span.start])
-}
-
-///|
 fn MiniDocBuilder::node_id(
   self : MiniDocBuilder,
   kind : String,
@@ -461,16 +445,10 @@ fn MiniDocBuilder::sound_doc(
   self : MiniDocBuilder,
   id : @identity.PatternNodeId,
   sound : @sound.Sound,
-  source_atom? : @identity.SourceAtomId,
 ) -> ScoreDoc {
   let content = sound.content()
   self.contents[id.value()] = @identity.ContentSeed::from_text(content)
-  @pattern.PatternDoc::atom(
-    id~,
-    source_atom?,
-    value=@score.ScoreEvent(sound),
-    content~,
-  )
+  @pattern.PatternDoc::atom(id~, value=@score.ScoreEvent(sound), content~)
 }
 
 ///|
@@ -492,29 +470,11 @@ fn MiniDocBuilder::reference_doc(
   self : MiniDocBuilder,
   id : @identity.PatternNodeId,
   name : String,
-  start : Int32,
+  _start : Int32,
   definition : ScoreDoc,
-) -> ScoreDoc raise SourceProblem {
+) -> ScoreDoc {
   self.contents[id.value()] = self.content(definition.root())
-  match self.origins {
-    None => @pattern.PatternDoc::reference(id~, definition~, label=name)
-    Some(origins) => {
-      let edge = origins.references[start]
-      let resolved_reference = @pattern.ResolvedReference::ResolvedReference(
-        definition~,
-        definition_id=edge.definition,
-        reference=edge.reference,
-        binding=edge.binding,
-      ) catch {
-        _ => raise Internal("exact reference epoch mismatch at \{start}")
-      }
-      @pattern.PatternDoc::reference_with_binding(
-        id~,
-        resolved_reference~,
-        label=name,
-      )
-    }
-  }
+  @pattern.PatternDoc::reference(id~, definition~, label=name)
 }
 
 ///|
@@ -740,17 +700,10 @@ fn[A] MiniDocBuilder::control_value_doc(
       self.contents[id.value()] = @identity.ContentSeed::from_text(
         "signal:\{key}:\{signature}",
       )
-      let source = signal.span.bind(span => self.source_atom(span))
       let shaped = match signal.shape {
         // A ramp rises once, from when its material enters.
         Ramp =>
-          @pattern.PatternDoc::once(
-            id~,
-            key~,
-            f=signal.function(),
-            signature~,
-            source~,
-          )
+          @pattern.PatternDoc::once(id~, key~, f=signal.function(), signature~)
         _ =>
           @pattern.PatternDoc::continuous(
             id~,
@@ -758,7 +711,6 @@ fn[A] MiniDocBuilder::control_value_doc(
             f=signal.function(),
             signature~,
             period=Some(@pattern.Period::one()),
-            source~,
           )
       }
       if signal.rate == @pattern.TimeScale::unit() {
@@ -912,58 +864,43 @@ fn[W, A] NotationDocReader::step(
 }
 
 ///|
-/// The document of a quoted pattern literal, framed by its source literal.
+/// The document of a quoted pattern literal.
 fn[W, A] MiniDocBuilder::literal_doc(
   self : MiniDocBuilder,
   notation : NotationSyntax[W],
   word_doc : (MiniDocBuilder, W, MiniSpan) -> @pattern.PatternDoc[A] raise SourceProblem,
 ) -> @pattern.PatternDoc[A] raise SourceProblem {
-  let doc = self.notation_doc(notation, word_doc)
-  match self.origins {
-    Some(origins) =>
-      doc.with_source_frame(frame=origins.frames[notation.content.start]) catch {
-        _ => raise Internal("internal source-frame construction failed")
-      }
-    None => doc
-  }
+  self.notation_doc(notation, word_doc)
 }
 
 ///|
 fn MiniDocBuilder::sound_name_doc(
   self : MiniDocBuilder,
   sound : SoundName,
-  span : MiniSpan,
+  _span : MiniSpan,
 ) -> ScoreDoc raise SourceProblem {
   let id = self.atom_id("sound", sound.name())
-  self.sound_doc(id, sound.sound(), source_atom?=self.source_atom(span))
+  self.sound_doc(id, sound.sound())
 }
 
 ///|
 fn MiniDocBuilder::pitch_doc(
   self : MiniDocBuilder,
   pitch : Pitch,
-  span : MiniSpan,
+  _span : MiniSpan,
 ) -> ScoreDoc raise SourceProblem {
   let id = self.atom_id("note", pitch.text)
-  self.sound_doc(
-    id,
-    Note(@sound.Instrument::default(), pitch=pitch.midi),
-    source_atom?=self.source_atom(span),
-  )
+  self.sound_doc(id, Note(@sound.Instrument::default(), pitch=pitch.midi))
 }
 
 ///|
 fn MiniDocBuilder::voiced_chord_doc(
   self : MiniDocBuilder,
   chord : VoicedChord,
-  span : MiniSpan,
+  _span : MiniSpan,
 ) -> ScoreDoc raise SourceProblem {
   let id = self.atom_id("chord", chord.name)
-  self.chord_doc_from_notes(
-    id,
-    chord.notes,
-    source_atom?=self.source_atom(span),
-  )
+  self.chord_doc_from_notes(id, chord.notes)
 }
 
 ///|

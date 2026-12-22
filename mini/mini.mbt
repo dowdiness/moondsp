@@ -31,7 +31,7 @@ pub fn parse(
   p.parse_bindings()
   let root = p.resolve_layers()
   let live = reachable_expressions(p.expressions, Pattern(root))
-  let nodes = lower_to_pattern_expr(p.expressions, live)
+  let (nodes, _) = lower_to_pattern_expr(p.expressions, live)
   let expr = nodes[root.0]
   let doc = expr.to_doc() catch { error => raise lowering(error) }
   check_doc_lowerable(doc)

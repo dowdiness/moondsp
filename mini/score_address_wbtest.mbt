@@ -48,6 +48,8 @@ test "key equality follows authored addresses, not content, provenance or physic
   for
     (a, b) in [
       ("note(\"60\")", "note(\"C4\")"),
+      ("s(\"bd\").gain(\"0.5\")", "s(\"bd\").gain(\"0.50\")"),
+      ("s(\"bd(0,4) bd\")", "s(\"~ bd\")"),
       ("stack(s(\"bd\"),s(\"bd\"))", "s(\"[bd hh](0,8),bd\")"),
       ("chord(\"C\").gain(0.5)", "chord(\"C\").slow(2)"),
       ("s(\"bd hh\")", "s(\"hh bd\")"),
