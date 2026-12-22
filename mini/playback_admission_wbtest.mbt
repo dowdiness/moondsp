@@ -571,6 +571,48 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, a
   assert_eq(copies_peak.events.value, 96.0 * per_use)
   assert_eq(copies_peak.events.active.length(), 96)
 
+  // Laps past the old cap of 16385 stay exact. Laps that saturate are no
+  // measurement, and leave a cost of zero at zero.
+  let one = [part(0, "s")]
+  for
+    row in [
+      (20000L, 40000.0),
+      (COST_LIMIT.to_int64() - 2L, (COST_LIMIT - 2).to_double() * 2.0),
+      (COST_LIMIT.to_int64() * 2L, 1.0 / 0.0),
+    ] {
+    let (laps, total) = row
+    let lap_peak = exact_arrangement_peak(
+      one,
+      Map([("s", cost(0.0, 2.0))]),
+      w,
+      true,
+      @time.Rational(laps, 1L),
+    )
+    // A window of whole laps also touches the lap across its seam.
+    assert_eq(
+      lap_peak.work.value,
+      if total.is_inf() {
+        total
+      } else {
+        total + 2.0
+      },
+    )
+    assert_eq(lap_peak.events.value, 0.0)
+  }
+  let long_window = @pattern.QueryWindow::from_span(
+    @time.Rational::from_int(200),
+  ).unwrap()
+  guard parse_play_source(
+      "song(section(\"a\", 1/9000000, s(\"bd\")), part(\"p\", \"a\")).repeat()",
+      query_window=long_window,
+    )
+    is Err(OverLimit(PlaybackBudget(detail))) else {
+    fail("expected a playback budget refusal")
+  }
+  assert_eq(detail.usage, Overflow)
+  assert_eq(detail.heaviest[0].usage, Overflow)
+  assert_true(detail.to_string().contains("(overflow, limit "))
+
   // Rational arithmetic overflow in exact_arrangement_peak is rejected directly
   // as a Magnitude limit error (no approximate fallback).
   let overflow_window = @pattern.QueryWindow::from_span(

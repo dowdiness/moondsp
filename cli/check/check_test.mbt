@@ -906,3 +906,42 @@ test "check's block-read total follows every layer of a dense stack" {
     assert_eq(detail.usage, Measured(1710.0 * layers.to_double()))
   }
 }
+
+///|
+test "check counts every lap of a very short repeating song" {
+  // A block spans more than 16385 laps from 1/1800000 on. The draft refuses
+  // these songs, so its totals reach the report without being compiled.
+  for row in [(900000, "20114"), (1800000, "40225"), (3600000, "80447")] {
+    let (length, used) = row
+    let verdict = live(
+      "song(section(\"a\", 1/\{length}, s(\"bd\")), part(\"p\", \"a\")).repeat()",
+    )
+    guard verdict is Refused(Unready(OverLimit(PlaybackBudget(detail)))) else {
+      fail("expected a playback budget refusal")
+    }
+    let report : @check.Report = {
+      sample_rate: 48000,
+      block_size: 128,
+      verdict,
+    }
+    let text = report.to_text(path="short.mini")
+    assert_true(text.contains("(\{used} / 256, "), msg=text)
+    assert_eq(detail.budget, EventsPerBlock)
+    assert_eq(detail.heaviest[0].usage, detail.usage)
+    let json = report.to_json(path="short.mini")
+    assert_true(
+      json
+      is {
+        "problem": {
+          "used": Number(total, ..),
+          "heaviest": [{ "used": Number(share, ..), .. }],
+          ..
+        },
+        ..
+      } &&
+      total == share &&
+      total.ceil().to_int().to_string() == used,
+      msg=json.stringify(),
+    )
+  }
+}

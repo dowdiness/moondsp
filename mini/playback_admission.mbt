@@ -367,18 +367,29 @@ priv struct ArrangementPeak {
 }
 
 ///|
+/// Uses of each section in one window; infinite once a count saturates.
 fn section_copies(
   parts : Array[PartOutline],
   counts : ArrayView[Int32],
-) -> Map[String, Int64] {
-  let copies : Map[String, Int64] = Map([])
+) -> Map[String, Double] {
+  let copies : Map[String, Double] = Map([])
   for i, count in counts {
     if count > 0 {
-      let name = parts[i].section
-      copies.update(name, prev => Some(prev.unwrap_or(0L) + count.to_int64()))
+      let uses = if count < COST_LIMIT { count.to_double() } else { 1.0 / 0.0 }
+      copies.update(parts[i].section, prev => Some(prev.unwrap_or(0.0) + uses))
     }
   }
   copies
+}
+
+///|
+/// What `copies` uses spend. Any number of free ones, even infinite, is free.
+fn repeated_cost(copies : Double, each : Double) -> Double {
+  if each == 0.0 {
+    0.0
+  } else {
+    copies * each
+  }
 }
 
 ///|
@@ -407,8 +418,8 @@ fn exact_arrangement_peak(
         name, count in copies
         ev = 0.0, wk = 0.0 {
         let cost = costs[name]
-        let mult = count.to_double()
-        continue ev + mult * cost.events, wk + mult * cost.work
+        continue ev + repeated_cost(count, cost.events),
+          wk + repeated_cost(count, cost.work)
       } nobreak {
         (ev, wk)
       }
@@ -501,7 +512,6 @@ fn arrangement_shares(
   let shares : Array[BudgetShare] = []
   for name, count in section_copies(parts, peak.active[:]) {
     let section = costs[name]
-    let mult = count.to_double()
     for layer in section.layers {
       let weight = match budget {
         EventsPerBlock => layer.events
@@ -512,8 +522,8 @@ fn arrangement_shares(
         layer.doc,
         budget,
         section.width,
-        BudgetUsage::from_double(mult * weight),
-        scale=mult,
+        BudgetUsage::from_double(repeated_cost(count, weight)),
+        scale=count,
         section=name,
       )
     }

@@ -428,7 +428,6 @@ fn ScoreAudit::peak(
     image.kind() is RepeatingSong,
     eff_width,
     last_start?,
-    max_copies=COST_LIMIT,
     (at, counts) => {
       let mut window_cost = empty_cost
       for i, count in counts {

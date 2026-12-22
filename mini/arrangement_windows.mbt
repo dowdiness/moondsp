@@ -9,15 +9,14 @@ priv struct SweepPoint {
 /// Visit the sweep timestamp and occurrence multiplicities at every potential
 /// peak of a half-open query. A window of k periods plus r touches k copies of
 /// each part and one per overlapping interval (start - r, end). This includes
-/// the window straddling a seam when r = 0. Copies saturate at `max_copies`,
-/// by default just above `CONSTRUCTION_LIMIT`. The view is valid during the call.
+/// the window straddling a seam when r = 0. Copies saturate at
+/// `COST_LIMIT`, like any `Cost`. The view is valid during the call.
 fn arrangement_windows(
   parts : Array[@pattern.TimeSpan],
   duration : @time.Rational,
   repeating : Bool,
   width : @time.Rational,
   last_start? : @time.Rational,
-  max_copies~ : Int32 = CONSTRUCTION_LIMIT + 1,
   visit : (@time.Rational, ArrayView[Int32]) -> Unit,
 ) -> Unit raise SourceProblem {
   let zero = @time.Rational::from_int(0)
@@ -30,7 +29,7 @@ fn arrangement_windows(
       width.checked_sub(full) is Some(rest) else {
       raise magnitude_limit_error()
     }
-    (k.min(max_copies.to_int64()).to_int(), rest)
+    (k.min(COST_LIMIT.to_int64()).to_int(), rest)
   } else {
     (0, width)
   }
