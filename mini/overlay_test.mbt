@@ -81,14 +81,28 @@ test "plus works in song sections" {
 }
 
 ///|
+fn overlay_draft_snapshot(
+  source : String,
+) -> @pattern.PatternSnapshot[@score.ScoreEvent, @pattern.EventOrigin] raise {
+  let input = match @mini.Draft(source).prepare_playback() {
+    Ok(input) => input
+    Err(diagnostic) => fail(diagnostic.problem().to_string())
+  }
+  guard input.lower() is Pattern(snapshot) else {
+    fail("expected tracked pattern")
+  }
+  snapshot
+}
+
+///|
 test "parentheses preserve document events and source paths" {
-  let plus = @mini.parse_doc("s(\"bd\").gain(0.25) + (s(\"sd\").pan(-0.5))")
-  let explicit = @mini.parse_doc(
+  let arc = song_span(0L, 1L, 1L, 1L)
+  let actual = overlay_draft_snapshot(
+    "s(\"bd\").gain(0.25) + (s(\"sd\").pan(-0.5))",
+  )
+  let expected = overlay_draft_snapshot(
     "stack(s(\"bd\").gain(0.25), s(\"sd\").pan(-0.5))",
   )
-  let arc = song_span(0L, 1L, 1L, 1L)
-  let actual = plus.lower()
-  let expected = explicit.lower()
   @debug.assert_eq(
     overlay_event_signatures(actual.pat().query(arc)),
     overlay_event_signatures(expected.pat().query(arc)),
@@ -109,7 +123,6 @@ test "overlay rejects missing operands, unmatched groups, and same-line trailing
       "s(\"bd\")\nbpm(120);", "s(\"bd\")\n/* unterminated", "s(\"bd\ns(\"sd\")",
     ] {
     assert_true((Ok(@mini.parse(source)) catch { e => Err(e) }) is Err(_))
-    assert_true((Ok(@mini.parse_doc(source)) catch { e => Err(e) }) is Err(_))
   }
 }
 
@@ -127,8 +140,8 @@ test "plus inside quoted chord notation remains chord content" {
 
 ///|
 test "editing a binding keeps the playback identity of its use site" {
-  let before = @mini.parse_doc("let motif = note(\"60\").slow(3); motif").lower()
-  let after = @mini.parse_doc("let motif = note(\"72\").slow(4); motif").lower()
+  let before = overlay_draft_snapshot("let motif = note(\"60\").slow(3); motif")
+  let after = overlay_draft_snapshot("let motif = note(\"72\").slow(4); motif")
   @debug.assert_eq(
     before.pat().entries()[0].entry_key(),
     after.pat().entries()[0].entry_key(),
@@ -144,12 +157,12 @@ test "editing a binding keeps the playback identity of its use site" {
 
 ///|
 test "regrouping a shaped document preserves known material content and addresses" {
-  let before = @mini.parse_doc(
+  let before = overlay_draft_snapshot(
     "(stack(note(\"60\"), note(\"72\")) + note(\"84\")).gain(0.3).slow(3).rev()",
-  ).lower()
-  let after = @mini.parse_doc(
+  )
+  let after = overlay_draft_snapshot(
     "(note(\"60\") + (note(\"72\") + note(\"84\"))).gain(0.3).slow(3).rev()",
-  ).lower()
+  )
   assert_true(before.pat().material().same_content(after.pat().material()))
   let old_entries = before.pat().entries()
   let new_entries = after.pat().entries()
@@ -164,14 +177,13 @@ test "regrouping a shaped document preserves known material content and addresse
 
 ///|
 test "implicit newline overlay matches dollar stack, plus, and explicit stack" {
-  let implicit = @mini.parse_doc("s(\"bd\")\ns(\"sd\")")
-  let dollar = @mini.parse_doc("$: s(\"bd\")\n$: s(\"sd\")")
-  let plus = @mini.parse_doc("s(\"bd\") + s(\"sd\")")
-  let explicit = @mini.parse_doc("stack(s(\"bd\"), s(\"sd\"))")
   let arc = song_span(0L, 1L, 1L, 1L)
-  let expected = explicit.lower()
-  for doc in [implicit, dollar, plus] {
-    let actual = doc.lower()
+  let expected = overlay_draft_snapshot("stack(s(\"bd\"), s(\"sd\"))")
+  for
+    source in [
+      "s(\"bd\")\ns(\"sd\")", "$: s(\"bd\")\n$: s(\"sd\")", "s(\"bd\") + s(\"sd\")",
+    ] {
+    let actual = overlay_draft_snapshot(source)
     @debug.assert_eq(
       overlay_event_signatures(actual.pat().query(arc)),
       overlay_event_signatures(expected.pat().query(arc)),

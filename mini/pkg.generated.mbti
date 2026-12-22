@@ -2,13 +2,11 @@
 package "dowdiness/moondsp/mini"
 
 import {
-  "dowdiness/moondsp/control",
   "dowdiness/moondsp/control/value",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/compiled_score",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/pitch",
-  "dowdiness/moondsp/rhythm",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/song",
@@ -39,8 +37,6 @@ pub fn capture_pattern(String, @pattern.QueryWindow, catalog? : @sound.Catalog) 
 pub fn methods_after(String, catalog? : @sound.Catalog) -> Array[Call]
 
 pub fn parse(String, catalog? : @sound.Catalog) -> @score.Pattern raise SourceProblem
-
-pub fn parse_doc(String, catalog? : @sound.Catalog) -> @pattern.PatternDoc[@score.ScoreEvent] raise SourceProblem
 
 pub fn parse_song(String, catalog? : @sound.Catalog) -> @song.Song[@score.Pattern] raise SourceProblem
 
@@ -243,26 +239,6 @@ pub fn MasterConfig::compression(Self) -> Double
 pub fn MasterConfig::default() -> Self
 pub fn MasterConfig::drive(Self) -> Double
 pub fn MasterConfig::is_transparent(Self) -> Bool
-
-pub struct MiniDocBuilder {
-  // private fields
-}
-pub fn MiniDocBuilder::MiniDocBuilder() -> Self
-pub fn MiniDocBuilder::chord_atom(Self, @identity.PatternNodeId, String) -> Result[@pattern.PatternDoc[@score.ScoreEvent], String]
-pub fn[A] MiniDocBuilder::control(Self, @pattern.PatternDoc[A], @control.Control, Double) -> Result[@pattern.PatternDoc[A], String]
-pub fn[A] MiniDocBuilder::degrade(Self, @pattern.PatternDoc[A], @pattern.Probability, step? : Int32) -> Result[@pattern.PatternDoc[A], String]
-pub fn[A] MiniDocBuilder::euclid(Self, @pattern.PatternDoc[A], @rhythm.Rhythm) -> Result[@pattern.PatternDoc[A], String]
-pub fn[A] MiniDocBuilder::every(Self, @pattern.PatternDoc[A], @time.CycleCount, @pattern.PatternDoc[A]) -> Result[@pattern.PatternDoc[A], String]
-pub fn[A] MiniDocBuilder::fast(Self, @pattern.PatternDoc[A], @pattern.TimeScale) -> Result[@pattern.PatternDoc[A], String]
-pub fn[A] MiniDocBuilder::iter(Self, @pattern.PatternDoc[A], @time.CycleCount) -> Result[@pattern.PatternDoc[A], String]
-pub fn[A : @pattern.WithControls] MiniDocBuilder::jux(Self, @pattern.PatternDoc[A], @pattern.PatternDoc[A]) -> Result[@pattern.PatternDoc[A], String]
-pub fn MiniDocBuilder::note_atom(Self, @identity.PatternNodeId, String) -> Result[@pattern.PatternDoc[@score.ScoreEvent], String]
-pub fn[A] MiniDocBuilder::ply(Self, @pattern.PatternDoc[A], @pattern.PlyCount) -> Result[@pattern.PatternDoc[A], String]
-pub fn[A] MiniDocBuilder::rev(Self, @pattern.PatternDoc[A]) -> Result[@pattern.PatternDoc[A], String]
-pub fn[A] MiniDocBuilder::sequence(Self, Array[@pattern.PatternDoc[A]]) -> Result[@pattern.PatternDoc[A], String]
-pub fn[A] MiniDocBuilder::slow(Self, @pattern.PatternDoc[A], @pattern.TimeScale) -> Result[@pattern.PatternDoc[A], String]
-pub fn MiniDocBuilder::sound_atom(Self, @identity.PatternNodeId, String, catalog? : @sound.Catalog) -> Result[@pattern.PatternDoc[@score.ScoreEvent], String]
-pub fn[A] MiniDocBuilder::stack(Self, Array[@pattern.PatternDoc[A]]) -> Result[@pattern.PatternDoc[A], String]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum OriginLocation {

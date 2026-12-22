@@ -98,9 +98,6 @@ test "rest atoms reserve their notation slots without emitting events" {
   let chord_events = @mini.parse("chord(\"C ~ G\")").events()
   assert_eq(chord_events.length(), 6)
   assert_eq(chord_events[3].whole.unwrap().begin, @time.Rational(2L, 3L))
-  let doc = @mini.parse_doc("note(\"C4 ~ E4 ~\")")
-  assert_true(doc.contains_node(pid("mini:rest:_x126_:0")))
-  assert_true(doc.contains_node(pid("mini:rest:_x126_:1")))
 }
 
 ///|
@@ -235,36 +232,6 @@ test "gate rejects fractions outside zero through one" {
 fn try_parse(input : String) -> Result[@score.Pattern, @mini.SourceProblem] {
   Ok(@mini.parse(input)) catch {
     problem => Err(problem)
-  }
-}
-
-///|
-fn try_parse_doc(
-  input : String,
-) -> Result[@pattern.PatternDoc[@score.ScoreEvent], @mini.SourceProblem] {
-  Ok(@mini.parse_doc(input)) catch {
-    problem => Err(problem)
-  }
-}
-
-///|
-fn pid(value : String) -> @identity.PatternNodeId {
-  @identity.PatternNodeId::from_string(value) catch {
-    _ => abort("expected valid pattern node id")
-  }
-}
-
-///|
-fn assert_builder_result_error(
-  result : Result[@pattern.PatternDoc[@score.ScoreEvent], String],
-  expected : String,
-) -> Unit {
-  match result {
-    Err(msg) =>
-      if msg != expected {
-        abort("expected error '\{expected}', got '\{msg}'")
-      }
-    Ok(_) => abort("expected MiniDocBuilder operation to fail")
   }
 }
 
@@ -461,175 +428,13 @@ test "parse pan method is overridden by jux outer pan" {
 }
 
 ///|
-test "MiniDocBuilder::note_atom rejects invalid note text" {
-  let builder = @mini.MiniDocBuilder()
-  assert_builder_result_error(
-    builder.note_atom(pid("mini:note:bad:0"), ""),
-    "invalid note: '' is not a number or note name",
+test "reparsing preserves entry keys across whitespace edits" {
+  let a = draft_snapshot(@mini.Draft("s(\"bd sd\")"))
+  let b = draft_snapshot(@mini.Draft("s(\"  bd   sd  \")"))
+  @debug.assert_eq(
+    a.pat().entries()[0].entry_key(),
+    b.pat().entries()[0].entry_key(),
   )
-  assert_builder_result_error(
-    builder.note_atom(pid("mini:note:bad:1"), "-"),
-    "invalid note: '-' is not a number or note name",
-  )
-  assert_builder_result_error(
-    builder.note_atom(pid("mini:note:bad:2"), "60abc"),
-    "invalid note: '60abc' is not a number or note name",
-  )
-}
-
-///|
-#derive(Debug)
-priv struct MiniDocTransformCase {
-  scale : Int32
-  prob : Double
-}
-
-///|
-impl @feat.Enumerable for MiniDocTransformCase with fn enumerate() {
-  let cases : Array[MiniDocTransformCase] = []
-  for scale in 1..<=4 {
-    for p in 0..<10 {
-      cases.push(MiniDocTransformCase::{ scale, prob: p.to_double() / 10.0, })
-    }
-  }
-  @feat.finite(@list.List(cases))
-}
-
-///|
-test "MiniDocBuilder transforms documents it did not build" {
-  @feat.small_check_error(
-    (c : MiniDocTransformCase) => {
-      let builder = @mini.MiniDocBuilder()
-      let parsed = @mini.parse_doc("note(\"60 62\")")
-      let own = builder.note_atom(pid("mini:note:64:0"), "64").unwrap()
-      let fast = builder
-        .fast(parsed, TimeScale(@time.Rational::from_int(c.scale)))
-        .unwrap()
-      let dropped = builder.degrade(fast, Probability(c.prob)).unwrap()
-      let doc = builder.sequence([dropped, own]).unwrap()
-      assert_true(doc.lower().pat().entries().length() > 0)
-    },
-    max_size=40,
-  )
-}
-
-///|
-test "reparsing preserves ids across whitespace edits" {
-  let doc = @mini.parse_doc("s(\"bd sd\")")
-  let edited = @mini.parse_doc("s(\"  bd   sd  \")")
-  @debug.assert_eq(doc.root().value(), edited.root().value())
-  assert_true(edited.contains_node(pid("mini:sound:bd:0")))
-  assert_true(edited.contains_node(pid("mini:sound:sd:0")))
-}
-
-///|
-test "reparsing lpf edit preserves sound atom id" {
-  let edited = @mini.parse_doc("s(\"bd\").lpf(300)")
-  assert_true(edited.contains_node(pid("mini:sound:bd:0")))
-  assert_true(
-    edited.contains_node(pid("mini:merge_control:mini:sound:bd:0:lpf:300")),
-  )
-  assert_true(
-    !edited.contains_node(pid("mini:merge_control:mini:sound:bd:0:lpf:200")),
-  )
-  let snapshot = edited.lower()
-  let events = snapshot
-    .pat()
-    .query(
-      @pattern.TimeSpan(
-        @time.Rational::from_int(0),
-        @time.Rational::from_int(1),
-      ),
-    )
-  inspect(events.length(), content="1")
-  assert_true(drum_of(events[0].value) == Some("bd"))
-  assert_true(events[0].value.controls.get(LowpassCutoff) == Some(300.0))
-}
-
-///|
-test "reparsing gain edit preserves sound atom id" {
-  let edited = @mini.parse_doc("s(\"bd\").gain(2)")
-  assert_true(edited.contains_node(pid("mini:sound:bd:0")))
-  assert_true(
-    edited.contains_node(pid("mini:merge_control:mini:sound:bd:0:gain:2")),
-  )
-  assert_true(
-    !edited.contains_node(pid("mini:merge_control:mini:sound:bd:0:gain:1")),
-  )
-  let events = edited
-    .lower()
-    .pat()
-    .query(
-      @pattern.TimeSpan(
-        @time.Rational::from_int(0),
-        @time.Rational::from_int(1),
-      ),
-    )
-  inspect(events.length(), content="1")
-  assert_true(drum_of(events[0].value) == Some("bd"))
-  assert_true(events[0].value.controls.get(Gain) == Some(2.0))
-}
-
-///|
-test "reparsing pan edit preserves sound atom id" {
-  let edited = @mini.parse_doc("s(\"bd\").pan(0)")
-  assert_true(edited.contains_node(pid("mini:sound:bd:0")))
-  assert_true(
-    edited.contains_node(pid("mini:merge_control:mini:sound:bd:0:pan:0")),
-  )
-  assert_true(
-    !edited.contains_node(pid("mini:merge_control:mini:sound:bd:0:pan:-1")),
-  )
-  let events = edited
-    .lower()
-    .pat()
-    .query(
-      @pattern.TimeSpan(
-        @time.Rational::from_int(0),
-        @time.Rational::from_int(1),
-      ),
-    )
-  inspect(events.length(), content="1")
-  assert_true(drum_of(events[0].value) == Some("bd"))
-  assert_true(events[0].value.controls.get(Pan) == Some(0.0))
-}
-
-///|
-test "reparsing token replacement preserves unaffected token ids" {
-  let edited = @mini.parse_doc("s(\"bd cp hh\")")
-  assert_true(edited.contains_node(pid("mini:sound:bd:0")))
-  assert_true(!edited.contains_node(pid("mini:sound:sd:0")))
-  assert_true(edited.contains_node(pid("mini:sound:cp:0")))
-  assert_true(edited.contains_node(pid("mini:sound:hh:0")))
-  let snapshot = edited.lower()
-  let events = snapshot
-    .pat()
-    .query(
-      @pattern.TimeSpan(
-        @time.Rational::from_int(0),
-        @time.Rational::from_int(1),
-      ),
-    )
-  let saw_cp = for event in events {
-    if drum_of(event.value) == Some("cp") {
-      break true
-    }
-  } nobreak {
-    false
-  }
-  assert_true(saw_cp)
-}
-
-///|
-test "reparsing insertion and removal keep surviving token ids" {
-  let inserted = @mini.parse_doc("s(\"hh bd sd\")")
-  assert_true(inserted.contains_node(pid("mini:sound:hh:0")))
-  assert_true(inserted.contains_node(pid("mini:sound:bd:0")))
-  assert_true(inserted.contains_node(pid("mini:sound:sd:0")))
-  let removed = @mini.parse_doc("s(\"bd\")")
-  assert_true(removed.contains_node(pid("mini:sound:bd:0")))
-  assert_true(!removed.contains_node(pid("mini:sound:hh:0")))
-  assert_true(!removed.contains_node(pid("mini:sound:sd:0")))
 }
 
 ///|
@@ -1277,15 +1082,6 @@ test "Draft chord tones share one atom and retain separate voice scopes" {
 }
 
 ///|
-test "parse_doc stack chord and numeric note has disjoint node ids" {
-  let doc = @mini.parse_doc("stack(chord(\"C\"), note(\"60\"))")
-  assert_true(doc.contains_node(pid("mini:chord-tone:mini:chord:C:0:0:60")))
-  assert_true(doc.contains_node(pid("mini:chord-tone:mini:chord:C:0:1:64")))
-  assert_true(doc.contains_node(pid("mini:chord-tone:mini:chord:C:0:2:67")))
-  assert_true(doc.contains_node(pid("mini:note:60:0")))
-}
-
-///|
 test "parse drum sequence" {
   let pat = @mini.parse("s(\"bd sd hh sd\")")
   let events = pat.events()
@@ -1894,7 +1690,7 @@ test "parse Strudel-style dollar single line is a no-op stack" {
 }
 
 ///|
-test "parse_doc lowers Strudel-style dollar stack lines" {
+test "parse lowers Strudel-style dollar stack lines" {
   let input =
     #|$: s("bd")
     #|$: note("60")
@@ -2085,8 +1881,8 @@ test "note notation rejects numeric note followed by letters without separator" 
 }
 
 ///|
-test "parse_doc rejects adjacent note names without separator" {
-  match try_parse_doc("note(\"C4E4\")") {
+test "parse rejects adjacent note names without separator" {
+  match try_parse("note(\"C4E4\")") {
     Err(_) => ()
     Ok(_) => fail("expected Err for adjacent note names without separator")
   }
@@ -2120,12 +1916,6 @@ test "note(C-1) parses negative octave note name" {
   let events = pat.events()
   inspect(events.length(), content="1")
   @debug.assert_eq(pitch_of(events[0].value), Some(0.0))
-}
-
-///|
-test "parse_doc note(C-1) preserves full negative octave token" {
-  let doc = @mini.parse_doc("note(\"C-1\")")
-  assert_true(doc.contains_node(pid("mini:note:C-1:0")))
 }
 
 ///|
@@ -2194,8 +1984,8 @@ test "note notation rejects mixed accidentals" {
 }
 
 ///|
-test "parse_doc rejects mixed accidentals" {
-  match try_parse_doc("note(\"C#b\")") {
+test "parse rejects mixed accidentals" {
+  match try_parse("note(\"C#b\")") {
     Err(_) => ()
     Ok(_) => fail("expected Err for mixed accidentals")
   }
@@ -2883,17 +2673,6 @@ test "degrade seeds follow nested content and stay fixed" {
     "15/16 7/8 13/16 11/16 9/16 1/2 7/16 3/8 5/16 3/16 1/8 1/16 15/32 1/4 3/16 1/8 3/32 1/16 31/32 7/8 13/16 25/32 3/4 23/32 11/16 19/32 9/16 9/16 19/32 11/16 23/32 3/4 25/32 13/16 7/8 31/32 1/16 3/32 1/8 3/16 1/4 15/32",
     "11/24 1/2 2/3 3/4 23/24",
   ])
-}
-
-///|
-/// A binding used twice doubles the layers it plays at every level, but
-/// building the document stays proportional to the source.
-test "documents of deeply shared bindings build without copying them" {
-  let defs = ["let a0 = note(\"60 64\")"]
-  for i in 1..<=24 {
-    defs.push("let a\{i} = a\{i - 1} + a\{i - 1}.fast(2)")
-  }
-  assert_true(try_parse_doc(defs.join("; ") + "; a24") is Ok(_))
 }
 
 ///|

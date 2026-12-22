@@ -1,34 +1,4 @@
 ///|
-/// Play each note on the instrument `instruments` has at its onset.
-fn[A, B] MiniDocBuilder::play_on(
-  builder : MiniDocBuilder,
-  doc : @pattern.PatternDoc[A],
-  instruments : @pattern.PatternDoc[B],
-  apply : (A, B) -> A,
-) -> @pattern.PatternDoc[A] raise SourceProblem {
-  let id = builder.node_id("instruments", [doc.root(), instruments.root()], "")
-  @pattern.PatternDoc::merge_values(id~, left=doc, right=instruments, apply~) catch {
-    _ => raise Internal("internal mini PatternDoc construction failed")
-  }
-}
-
-///|
-/// `event` played on `voice`: an instrument, or a sample at the note's pitch.
-fn played_on(event : @score.ScoreEvent, voice : VoiceName) -> @score.ScoreEvent {
-  match event.sound {
-    Note(_, pitch~) | Play(_, pitch~) =>
-      match voice {
-        Instrument(instrument) => { ..event, sound: Note(instrument, pitch~), }
-        Sample(sample) => { ..event, sound: Play(sample, pitch~), }
-      }
-    // Unreachable: a `NoteExpr` holds no hits. Pattern queries run on the
-    // audio thread, so the event stays as it is instead of aborting. A
-    // payload that rules out hits is rejected in ADR-0022.
-    Hit(_) => event
-  }
-}
-
-///|
 /// The methods that may follow `receiver`, a pattern or `song(…)` after the
 /// `let` bindings it uses. Code that does not compile takes none. A signal's
 /// methods do not depend on the signal, so they are its position's calls.

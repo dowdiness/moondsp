@@ -123,7 +123,7 @@ test "nested branch IDs contain the binding name just once" {
           }
         }
       ].join("")
-      let id = parse_doc(defs + name + chain).root().value()
+      let id = parse_test_doc(defs + name + chain).root().value()
       guard id.split(name).count() == 2 else { return false }
       let unused = defs + "let x=\{name}\{chain};silence()"
       ignore(parse(unused))
@@ -135,11 +135,25 @@ test "nested branch IDs contain the binding name just once" {
 
 ///|
 test "branch identity distinguishes where the callback begins" {
-  let a = parse_doc("note(\"60\").rev().jux(rev())")
-  let b = parse_doc("note(\"60\").jux(rev().rev())")
+  let a = parse_test_doc("note(\"60\").rev().jux(rev())")
+  let b = parse_test_doc("note(\"60\").jux(rev().rev())")
   assert_true(a.root() != b.root())
   assert_eq(
     a.root().value(),
-    parse_doc("  note(\"60\").rev().jux(rev())  ").root().value(),
+    parse_test_doc("  note(\"60\").rev().jux(rev())  ").root().value(),
   )
+}
+
+///|
+/// A binding used twice doubles the layers it plays at every level, but
+/// building the document stays proportional to the source.
+test "documents of deeply shared bindings build without copying them" {
+  let defs = ["let a0 = note(\"60 64\")"]
+  for i in 1..<=24 {
+    defs.push("let a\{i} = a\{i - 1} + a\{i - 1}.fast(2)")
+  }
+  let result = Ok(parse_test_doc(defs.join("; ") + "; a24")) catch {
+    e => Err(e)
+  }
+  assert_true(result is Ok(_))
 }

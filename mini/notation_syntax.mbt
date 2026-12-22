@@ -15,7 +15,6 @@ priv struct ChordName {
 ///|
 /// A chord whose voicing has been resolved to concrete ascending MIDI notes.
 priv struct VoicedChord {
-  name : String
   notes : Array[Int32]
 }
 
@@ -31,13 +30,12 @@ fn ChordName::default_voiced(
         "invalid chord '\{self.name}': out of MIDI range",
       )
   }
-  { name: self.name, notes: voicing.pitches().map(pitch => pitch.number()), }
+  { notes: voicing.pitches().map(pitch => pitch.number()), }
 }
 
 ///|
 /// A number of a control pattern as written, as in `.gain("0.5 1")`.
 priv struct ControlNumber {
-  text : String
   value : Double
 }
 
@@ -69,15 +67,6 @@ fn SoundName::name(self : SoundName) -> String {
   match self {
     Drum(drum) => drum.name()
     Sample(sample) => sample.name()
-  }
-}
-
-///|
-/// What the name plays: a drum hit, or the sample at its root pitch.
-fn SoundName::sound(self : SoundName) -> @sound.Sound {
-  match self {
-    Drum(drum) => Hit(drum)
-    Sample(sample) => Play(sample, pitch=sample.root_pitch().midi())
   }
 }
 
@@ -805,9 +794,8 @@ fn NotationCursor::read_chord_name(
 fn NotationCursor::read_control_number(
   self : NotationCursor,
 ) -> ControlNumber raise SourceProblem {
-  let start = self.pos
   let value = self.read_number()
-  { text: self.input[start:self.pos].to_owned(), value, }
+  { value, }
 }
 
 ///|

@@ -389,3 +389,18 @@ fn ScoreWriter::emit(
   let buses = if summary.shape is Empty { NoBuses } else { op.bus_plan(offset) }
   { offset, content, address, op, summary, buses, }
 }
+
+///|
+/// The chance a notation `?` drops each event.
+let notation_drop : @pattern.Probability = try! Probability(0.5)
+
+///|
+fn drop_salt(step : Int32?) -> String {
+  // Seed by content so a named pattern drops the events its inline form does.
+  // Like Strudel, each `?` of a notation string draws its own seed; the seed
+  // never depends on `p`, so a higher probability drops a superset.
+  match step {
+    None => ""
+    Some(step) => ":step:\{step}"
+  }
+}

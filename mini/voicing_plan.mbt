@@ -1,4 +1,17 @@
 ///|
+/// Per-score voicing planning budgets.
+const MAX_SCORE_PLANS : Int32 = 32
+
+///|
+const MAX_SCORE_EVALUATIONS : Int32 = 16384
+
+///|
+priv struct ScorePlanner {
+  mut plans : Int32
+  mut evaluations : Int32
+}
+
+///|
 priv struct VoicingPlanConfig {
   range : @harmony.PitchRange?
   spacing : @harmony.Spacing?
@@ -177,13 +190,7 @@ fn map_chord_layer(
           if realized is Some(plan) {
             let voicing = plan[cursor]
             cursor += 1
-            Word(
-              {
-                name: chord.name,
-                notes: voicing.pitches().map(p => p.number()),
-              },
-              span,
-            )
+            Word({ notes: voicing.pitches().map(p => p.number()), }, span)
           } else {
             Word(chord.default_voiced(span), span)
           }
