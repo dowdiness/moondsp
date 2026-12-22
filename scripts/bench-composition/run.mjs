@@ -18,7 +18,7 @@ const samples = mode === 'return' ? 2 * frames : frames;
 const forms = duet ? ['direct', 'record']
   : stereo ? ['direct', 'inverted']
   : detectors ? ['direct', 'level']
-  : meters ? ['direct', 'generic'] : ['direct', 'generic', 'function', 'wrapped'];
+  : meters || mode === 'derived' ? ['direct', 'generic'] : ['direct', 'generic', 'function', 'wrapped'];
 const paths = readFileSync(process.argv[6], 'utf8').split('\n')
   .filter(row => row.includes('-direct|')).map(row => row.split('-direct|')[0]);
 assert.ok(paths.length > 0 && frames > 0 && frames % 256 === 0);

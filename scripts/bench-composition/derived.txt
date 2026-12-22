@@ -1,0 +1,8 @@
+leak-direct|Struck[Burst]|Struck(Burst(960, 7680))
+leak-generic|Struck[Decay[Leak]]|Struck(Decay(Leak::over(960.0), 7680))
+line-direct|Struck[AdsrLine]|Struck(AdsrLine(7680.0))
+line-generic|Struck[Decay[Line]]|Struck(Decay(Line(), 7680))
+pair-direct|Pair[StraightPM]|Pair::{ tone: StraightPM() }
+pair-generic|Pair[TurnPM]|Pair::{ tone: TurnPM() }
+hit-direct|Struck[PmDrum[StraightPM]]|Struck(PmDrum(StraightPM()))
+hit-generic|Struck[DerivedHit[Leak]]|Struck(DerivedHit(Decay(Leak::over(384.0), 3072)))

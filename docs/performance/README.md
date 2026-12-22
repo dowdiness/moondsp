@@ -5,7 +5,7 @@ Keep decision-bearing results here, not a file per benchmark run. These summarie
 | Summary | Use it for |
 |---|---|
 | [Attack-driven percussion](2026-12-19-dsp-attack-feedback.md) | Dry attack and interval detection, full two-clock performances, tracing and allocation checks (#670). |
-| [Stateful composition](2026-12-19-dsp-composition.md) | Direct calls, typed chains and callback placement on Native and Wasm-GC (#395). |
+| [Stateful composition](2026-12-19-dsp-composition.md) | Direct calls, typed chains and callback placement on Native and Wasm-GC (#395), plus the 2026-12-22 cost of derived decays and phase reads (#396). |
 | [A 1 kHz control stream](2026-12-19-dsp-control-meter.md) | Frame timing, history and the cost of reading a mono detector at two sample rates, plus the 2026-12-22 hold-versus-ramp comparison (#395). |
 | [Independent loops on one clock](2026-12-18-transport-polymeter.md) | Per-track snapshots, live edits, optional displays and allocation checks on native and WasmGC (#666). |
 | [First stereo block from a new score](2026-12-17-first-render.md) | Standard voice setup and the cost of decoding unused recordings for a short render. |
