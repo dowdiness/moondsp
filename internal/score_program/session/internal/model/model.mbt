@@ -31,18 +31,25 @@ pub fn rewind(a : Arena, run : @core.Performance) -> Unit {
 }
 
 ///|
+pub struct PoolProfile {
+  keys : ReadOnlyArray[@control.Control]
+  max_voices : Int32
+}
+
+///|
 pub fn pool_profile(
   keys~ : ReadOnlyArray[@control.Control],
   max_voices~ : Int32,
-) -> @compiled.PoolProfile {
-  @compiled.PoolProfile(keys~, max_voices~)
+) -> PoolProfile {
+  guard max_voices >= 1 else { abort("pool max_voices must be positive") }
+  { keys, max_voices, }
 }
 
 ///|
 pub fn create(
   clock : @transport.Clock,
   frames : @transport.BlockFrames,
-  pools : ReadOnlyArray[@compiled.PoolProfile],
+  pools : ReadOnlyArray[PoolProfile],
 ) -> Session {
   let window = @pattern.QueryWindow::from_span(
     clock.block_span(frames, tempo=try! @transport.Tempo(1000.0)),
@@ -82,7 +89,7 @@ struct Destination[T] {
 pub struct Profile {
   hz : Int32
   window : @pattern.QueryWindow
-  pools : ReadOnlyArray[@compiled.PoolProfile]
+  pools : ReadOnlyArray[PoolProfile]
 }
 
 ///|

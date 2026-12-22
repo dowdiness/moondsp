@@ -3,7 +3,6 @@ package "dowdiness/moondsp/internal/score_program/session/internal/model"
 
 import {
   "dowdiness/moondsp/control",
-  "dowdiness/moondsp/internal/compiled_score",
   "dowdiness/moondsp/internal/score_program/internal/core",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/score/sound",
@@ -23,7 +22,7 @@ pub fn[T] catalog(BoundScore[T]) -> @sound.Catalog
 
 pub fn continue_selected(@core.Arena, @core.Performance) -> Unit
 
-pub fn create(@transport.Clock, @transport.BlockFrames, ReadOnlyArray[@compiled_score.PoolProfile]) -> Session
+pub fn create(@transport.Clock, @transport.BlockFrames, ReadOnlyArray[PoolProfile]) -> Session
 
 pub fn[T] destination(T, Session) -> Destination[T]
 
@@ -37,7 +36,7 @@ pub fn next_grant(@core.Arena) -> Int32
 
 pub fn[T] owner(BoundScore[T]) -> T
 
-pub fn pool_profile(keys~ : ReadOnlyArray[@control.Control], max_voices~ : Int32) -> @compiled_score.PoolProfile
+pub fn pool_profile(keys~ : ReadOnlyArray[@control.Control], max_voices~ : Int32) -> PoolProfile
 
 pub fn[T] profile(Destination[T]) -> Profile
 
@@ -70,10 +69,15 @@ pub struct BoundScore[T] {
 
 type Destination[T]
 
+pub struct PoolProfile {
+  keys : ReadOnlyArray[@control.Control]
+  max_voices : Int32
+}
+
 pub struct Profile {
   hz : Int32
   window : @pattern.QueryWindow
-  pools : ReadOnlyArray[@compiled_score.PoolProfile]
+  pools : ReadOnlyArray[PoolProfile]
 }
 
 type Session

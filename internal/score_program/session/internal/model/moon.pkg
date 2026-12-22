@@ -4,5 +4,4 @@ import {
   "dowdiness/moondsp/transport",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/control",
-  "dowdiness/moondsp/internal/compiled_score" @compiled,
 }
