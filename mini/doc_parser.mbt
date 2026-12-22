@@ -1,18 +1,4 @@
 ///|
-/// Structured layer-name metadata recorded while building a `PatternDoc`, so
-/// admission diagnostics resolve culprit layers directly without parsing node
-/// IDs.
-priv struct LayerIndex {
-  binding_names : Map[String, String]
-  user_stacks : Map[String, Unit]
-}
-
-///|
-fn LayerIndex::empty() -> LayerIndex {
-  { binding_names: Map([]), user_stacks: Map([]), }
-}
-
-///|
 /// Per-score voicing planning budgets.
 const MAX_SCORE_PLANS : Int32 = 32
 
@@ -33,7 +19,6 @@ pub struct MiniDocBuilder {
   /// Musical content by node ID. Unlike IDs it omits occurrences and binding
   /// names, so equal expressions get equal content wherever they are written.
   priv contents : Map[String, @identity.ContentSeed]
-  priv layers : LayerIndex
 }
 
 ///|
@@ -63,13 +48,7 @@ fn mini_doc_id_fragment(value : String) -> String {
 
 ///|
 fn MiniDocBuilder::with_origins(origins : ScoreOrigins?) -> MiniDocBuilder {
-  {
-    counters: Map([]),
-    expression_docs: Map([]),
-    origins,
-    contents: Map([]),
-    layers: LayerIndex::empty(),
-  }
+  { counters: Map([]), expression_docs: Map([]), origins, contents: Map([]), }
 }
 
 ///|
@@ -135,7 +114,7 @@ fn MiniDocBuilder::chord_doc_from_notes(
       ),
     )
   }
-  @pattern.PatternDoc::stack(id~, docs=note_docs) catch {
+  @pattern.PatternDoc::stack(id~, docs=note_docs, attributable=false) catch {
     _ => raise Internal("internal mini PatternDoc construction failed")
   }
 }
@@ -517,9 +496,8 @@ fn MiniDocBuilder::reference_doc(
   definition : ScoreDoc,
 ) -> ScoreDoc raise SourceProblem {
   self.contents[id.value()] = self.content(definition.root())
-  self.layers.binding_names[id.value()] = name
   match self.origins {
-    None => @pattern.PatternDoc::reference(id~, definition~)
+    None => @pattern.PatternDoc::reference(id~, definition~, label=name)
     Some(origins) => {
       let edge = origins.references[start]
       let resolved_reference = @pattern.ResolvedReference::ResolvedReference(
@@ -530,7 +508,11 @@ fn MiniDocBuilder::reference_doc(
       ) catch {
         _ => raise Internal("exact reference epoch mismatch at \{start}")
       }
-      @pattern.PatternDoc::reference_with_binding(id~, resolved_reference~)
+      @pattern.PatternDoc::reference_with_binding(
+        id~,
+        resolved_reference~,
+        label=name,
+      )
     }
   }
 }
@@ -573,7 +555,6 @@ fn[A] MiniDocBuilder::stack_doc(
     return docs[0]
   }
   let id = self.node_id("stack", docs.map(doc => doc.root()), "")
-  self.layers.user_stacks[id.value()] = ()
   @pattern.PatternDoc::stack(id~, docs~) catch {
     _ => raise Internal("internal mini PatternDoc construction failed")
   }
@@ -799,10 +780,10 @@ fn[A] MiniDocBuilder::control_value_doc(
 }
 
 ///|
-fn parse_doc_with_layers(
+fn parse_doc_internal(
   input : String,
   catalog : @sound.Catalog,
-) -> (ScoreDoc, LayerIndex, Construction) raise SourceProblem {
+) -> ScoreDoc raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
   let p = Parser(input, catalog~)
   p.parse_bindings()
@@ -812,7 +793,7 @@ fn parse_doc_with_layers(
     p.expressions,
     reachable_expressions(p.expressions, Pattern(root)),
   )
-  (builder.expression_docs[root.0], builder.layers, p.construction)
+  builder.expression_docs[root.0]
 }
 
 ///|
@@ -860,7 +841,7 @@ pub fn parse_doc(
   input : String,
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> ScoreDoc raise SourceProblem {
-  parse_doc_with_layers(input, catalog).0
+  parse_doc_internal(input, catalog)
 }
 
 ///|

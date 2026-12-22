@@ -121,21 +121,12 @@ fn[P] pick_worse(
 ///|
 fn resolve_culprit(
   culprit : @pattern.CostCulprit,
-  layers : LayerIndex,
   section? : String,
 ) -> BudgetSource? {
   match culprit {
-    Reference(id) =>
-      match layers.binding_names.get(id.value()) {
-        Some(name) => Some(Layer(section~, name~))
-        None => section.map(name => Section(name~))
-      }
-    StackBranch(stack_id, index) =>
-      if layers.user_stacks.contains(stack_id.value()) {
-        Some(StackBranch(section~, index~))
-      } else {
-        section.map(name => Section(name~))
-      }
+    Reference(_, label=Some(name)) => Some(Layer(section~, name~))
+    Reference(_, label=None) => section.map(name => Section(name~))
+    StackBranch(_, index) => Some(StackBranch(section~, index~))
   }
 }
 
@@ -145,7 +136,6 @@ fn resolve_culprit(
 fn append_doc_shares(
   out : Array[BudgetShare],
   doc : ScoreDoc,
-  layers : LayerIndex,
   budget : PlaybackBudget,
   width : Double,
   fallback_usage : BudgetUsage,
@@ -156,8 +146,7 @@ fn append_doc_shares(
   if query_metric_for_budget(budget) is Some(metric) {
     for (culprit, value) in doc.cost_shares(metric, width) {
       let used = scale * value
-      if used > 0.0 &&
-        resolve_culprit(culprit, layers, section?) is Some(source) {
+      if used > 0.0 && resolve_culprit(culprit, section?) is Some(source) {
         out.push(BudgetShare(source~, usage=BudgetUsage::from_double(used)))
         attributed = true
       }
@@ -173,14 +162,13 @@ fn append_doc_shares(
 ///|
 fn doc_shares(
   doc : ScoreDoc,
-  layers : LayerIndex,
   budget : PlaybackBudget,
   width : Double,
   usage : BudgetUsage,
   section? : String,
 ) -> ReadOnlyArray[BudgetShare] {
   let shares : Array[BudgetShare] = []
-  append_doc_shares(shares, doc, layers, budget, width, usage, section?)
+  append_doc_shares(shares, doc, budget, width, usage, section?)
   top_heaviest(shares)
 }
 
@@ -242,7 +230,6 @@ fn query_excess(
 fn with_doc_attribution(
   detail : BudgetExceeded,
   doc : ScoreDoc,
-  layers : LayerIndex,
   width : Double,
   section? : String,
   window? : CycleWindow,
@@ -253,14 +240,7 @@ fn with_doc_attribution(
       Some(_) => window
       None => detail.window
     },
-    heaviest: doc_shares(
-      doc,
-      layers,
-      detail.budget,
-      width,
-      detail.usage,
-      section?,
-    ),
+    heaviest: doc_shares(doc, detail.budget, width, detail.usage, section?),
   }
 }
 
@@ -270,15 +250,10 @@ fn with_doc_attribution(
 /// patterns remain parseable while DAGs that expand entries exponentially
 /// (such as `let b = a + a; ...`) or nest too deeply are rejected before
 /// lowering. Only a live query has to fit the audio callback's deadline.
-fn check_doc_lowerable(
-  doc : ScoreDoc,
-  layers : LayerIndex,
-) -> Unit raise SourceProblem {
+fn check_doc_lowerable(doc : ScoreDoc) -> Unit raise SourceProblem {
   if query_excess(doc.query_cost(0.0), work_limit=CAPTURE_WORK_LIMIT)
     is Some(detail) {
-    raise OverLimit(
-      PlaybackBudget(with_doc_attribution(detail, doc, layers, 0.0)),
-    )
+    raise OverLimit(PlaybackBudget(with_doc_attribution(detail, doc, 0.0)))
   }
 }
 
@@ -354,11 +329,11 @@ fn PlaySource::check_window(
     Pattern(doc) =>
       if live_query_excess(doc.query_cost(width)) is Some(detail) {
         raise OverLimit(
-          PlaybackBudget(with_doc_attribution(detail, doc, self.layers, width)),
+          PlaybackBudget(with_doc_attribution(detail, doc, width)),
         )
       }
     Arrangement(song, repeating) =>
-      admit_arrangement(song, self.info.outline, self.layers, repeating, span)
+      admit_arrangement(song, self.info.outline, repeating, span)
   }
 }
 
@@ -520,7 +495,6 @@ fn measure_section(
 fn arrangement_shares(
   parts : Array[PartOutline],
   costs : Map[String, SectionCost],
-  layers : LayerIndex,
   peak : PeakWindow[Double],
   budget : PlaybackBudget,
 ) -> ReadOnlyArray[BudgetShare] {
@@ -536,7 +510,6 @@ fn arrangement_shares(
       append_doc_shares(
         shares,
         layer.doc,
-        layers,
         budget,
         section.width,
         BudgetUsage::from_double(mult * weight),
@@ -554,7 +527,6 @@ fn arrangement_shares(
 fn admit_arrangement(
   song : @song.Song[ScoreDoc],
   outline : Array[PartOutline],
-  layers : LayerIndex,
   repeating : Bool,
   window_span : @time.Rational,
 ) -> Unit raise SourceProblem {
@@ -599,7 +571,6 @@ fn admit_arrangement(
         with_doc_attribution(
           detail,
           context.doc,
-          layers,
           context.width,
           section=context.section,
           window=context.window,
@@ -629,7 +600,6 @@ fn admit_arrangement(
     let heaviest = arrangement_shares(
       outline,
       costs,
-      layers,
       winning_peak,
       detail.budget,
     )

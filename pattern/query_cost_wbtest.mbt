@@ -574,6 +574,7 @@ test "PatternDoc::cost_shares identifies dominant Reference or StackBranch" {
       assert_eq(stacked.cost_shares(Magnitude, 0.0).map(e => e.0), [
         CostCulprit::Reference(
           @identity.PatternNodeId::from_string("ref_heavy"),
+          label=None,
         ),
       ])
       let unnamed_docs = Array::makei(total, i => {
@@ -833,7 +834,7 @@ test "single named reference event share matches total query_cost across arbitra
             return false
           }
         } else {
-          guard shares[:] is [(Reference(found_id), value)] else {
+          guard shares[:] is [(Reference(found_id, label=None), value)] else {
             return false
           }
           if found_id != ref_id {
@@ -851,4 +852,65 @@ test "single named reference event share matches total query_cost across arbitra
     }
   }
   @qc.quick_check_fn(prop, max_success=100)
+}
+
+///|
+test "cost_shares propagates reference label from reference and reference_with_binding" {
+  let builder = { docs: [], serial: 0L, }
+  let a = builder.note(0)
+  let id1 = builder.id()
+  let r1 = PatternDoc::reference(id=id1, definition=a, label="drums")
+  let shares1 = r1.cost_shares(Events, 1.0)
+  guard shares1[:] is [(Reference(found1, label=Some("drums")), _)] else {
+    fail(
+      "expected Reference with label Some(\"drums\"), got \{@debug.to_string(shares1)}",
+    )
+  }
+  assert_eq(found1, id1)
+
+  let epoch = @identity.SourceEpoch::SourceEpoch(1L)
+  let resolved = ResolvedReference::ResolvedReference(
+    definition=a,
+    definition_id=@identity.DefinitionId::DefinitionId(epoch, 1L),
+    reference=@identity.ReferenceId::ReferenceId(epoch, 1L),
+    binding=@identity.ReferenceBindingId::ReferenceBindingId(epoch, 1L),
+  )
+  let id2 = builder.id()
+  let r2 = PatternDoc::reference_with_binding(
+    id=id2,
+    resolved_reference=resolved,
+    label="bass",
+  )
+  let shares2 = r2.cost_shares(Events, 1.0)
+  guard shares2[:] is [(Reference(found2, label=Some("bass")), _)] else {
+    fail(
+      "expected Reference with label Some(\"bass\"), got \{@debug.to_string(shares2)}",
+    )
+  }
+  assert_eq(found2, id2)
+}
+
+///|
+test "non-attributable stack does not emit StackBranch culprits" {
+  let builder = { docs: [], serial: 0L, }
+  let a = builder.note(0)
+  let b = builder.note(1)
+  let chord = PatternDoc::stack(
+    id=builder.id(),
+    docs=[a, b],
+    attributable=false,
+  )
+  assert_eq(chord.cost_shares(Events, 1.0).length(), 0)
+  // Wrapped inside a labelled reference, attribution stays on the reference,
+  // not delegated into chord tones.
+  let ref_id = builder.id()
+  let layer = PatternDoc::reference(id=ref_id, definition=chord, label="pad")
+  let shares = layer.cost_shares(Events, 1.0)
+  guard shares[:] is [(Reference(found_id, label=Some("pad")), value)] else {
+    fail(
+      "expected Reference with label Some(\"pad\"), got \{@debug.to_string(shares)}",
+    )
+  }
+  assert_eq(found_id, ref_id)
+  assert_true(value > 0.0)
 }

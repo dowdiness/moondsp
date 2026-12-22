@@ -77,18 +77,19 @@ pub fn parse_song(
     p.expressions,
     Arrangement(parsed.song, false),
   )
-  let builder = MiniDocBuilder()
-  builder.build_expressions(p.expressions, live)
+  let nodes = lower_to_pattern_expr(p.expressions, live)
+  let checked : Set[@score.PatternExpr] = Set([])
   for occurrence in parsed.song.occurrences() {
     for layer in occurrence.section().layers() {
-      check_doc_lowerable(
-        builder.expression_docs[layer.content().0],
-        builder.layers,
-      )
+      let expr = nodes[layer.content().0]
+      if !checked.contains(expr) {
+        let doc = expr.to_doc() catch { error => raise lowering(error) }
+        check_doc_lowerable(doc)
+        checked.insert(expr)
+      }
     }
   }
   p.construction.require_lowerable()
-  let nodes = lower_to_pattern_expr(p.expressions, live)
   let compiled : Map[@score.PatternExpr, @score.Pattern] = Map([])
   parsed.song.map(id => {
     let expr = nodes[id.0]
@@ -101,13 +102,12 @@ pub fn parse_song(
 /// Only share the very same document, never two similar source locations.
 fn[T] lower_sections(
   song : @song.Song[ScoreDoc],
-  layers : LayerIndex,
   construction : Construction,
   lower : (ScoreDoc) -> T raise @pattern.PatternDocError,
 ) -> @song.Song[T] raise SourceProblem {
   for occurrence in song.occurrences() {
     for layer in occurrence.section().layers() {
-      check_doc_lowerable(layer.content(), layers)
+      check_doc_lowerable(layer.content())
     }
   }
   construction.require_lowerable()

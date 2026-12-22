@@ -45,9 +45,7 @@ pub fn capture_pattern(
   if query_excess(cost, work_limit=CAPTURE_WORK_LIMIT, time_scale~)
     is Some(detail) {
     raise InvalidSource(
-      OverLimit(
-        PlaybackBudget(with_doc_attribution(detail, doc, source.layers, width)),
-      ),
+      OverLimit(PlaybackBudget(with_doc_attribution(detail, doc, width))),
     )
   }
   source.construction.require_lowerable() catch {

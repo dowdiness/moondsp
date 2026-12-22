@@ -474,7 +474,7 @@ pub(all) enum QueryCostMetric {
 /// member index within an unnamed `Stack` (with that stack's node ID).
 #derive(Eq, Hash, Debug)
 pub(all) enum CostCulprit {
-  Reference(@identity.PatternNodeId)
+  Reference(@identity.PatternNodeId, label~ : String?)
   StackBranch(@identity.PatternNodeId, Int32)
 }
 

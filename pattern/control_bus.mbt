@@ -116,7 +116,8 @@ fn[A] signal_source(
   guard nodes.get(id.value()) is Some(entry) else { return None }
   match entry.node {
     Continuous(_, _, _, source) => source
-    Reference(definition, _) => signal_source(definition.nodes, definition.root)
+    Reference(definition, _, ..) =>
+      signal_source(definition.nodes, definition.root)
     Fast(child, _)
     | Slow(child, _)
     | Rev(child)
@@ -843,7 +844,7 @@ fn[A : WithControls] control_keys(
     }
   }
   match entry.node {
-    Reference(definition, _) =>
+    Reference(definition, _, ..) =>
       control_keys(definition.nodes, definition.root, keys)
     Continuous(_, key, _, _) => add(key)
     Pure(value) | Atom(_, value, _) =>
@@ -868,7 +869,7 @@ fn[A : WithControls] control_keys(
     // Their values are sampled at onsets, so they cannot follow a bus.
     RetriggerControl(_, _, _) | MergeValues(_, _) =>
       raise UnsupportedControl(id)
-    Sequence(children) | Stack(children) | WeightedSequence(children, _) =>
+    Sequence(children) | Stack(children, ..) | WeightedSequence(children, _) =>
       for child in children {
         control_keys(nodes, child, keys)
       }
@@ -891,7 +892,7 @@ fn[A : WithControls] compile_signal(
     compile_signal(nodes, child, key)
   }
   match entry.node {
-    Reference(definition, _) =>
+    Reference(definition, _, ..) =>
       compile_signal(definition.nodes, definition.root, key)
     Continuous(_, k, signal, _) =>
       match key {
@@ -925,7 +926,7 @@ fn[A : WithControls] compile_signal(
       Mapped(TimeMap::sequence(children.length()), children.map(sub))
     WeightedSequence(children, weights) =>
       Mapped(TimeMap::weighted(weights), children.map(sub))
-    Stack(children) => Stack(children.map(sub))
+    Stack(children, ..) => Stack(children.map(sub))
     MergeControl(left, right) =>
       match key {
         None => sub(left)

@@ -57,6 +57,7 @@ pub struct PatternExpr {
 }
 pub fn PatternExpr::PatternExpr(PatternExprKind) -> Self
 pub fn PatternExpr::each_heard_sample(Self, (@sound.Sample) -> Unit raise?) -> Unit raise?
+pub fn PatternExpr::to_doc(Self) -> @pattern.PatternDoc[ScoreEvent] raise @pattern.PatternDocError
 pub fn PatternExpr::to_snapshot(Self) -> @pattern.PatternSnapshot[ScoreEvent, Unit] raise @pattern.PatternDocError
 pub impl Eq for PatternExpr
 pub impl Hash for PatternExpr
@@ -67,7 +68,7 @@ pub(all) enum PatternExprKind {
   Sample(@sound.Sample)
   Note(Double)
   Chord(ReadOnlyArray[Int32])
-  Reference(@identity.PatternNodeId, PatternExpr)
+  Reference(@identity.PatternNodeId, PatternExpr, label~ : String?)
   Jux(PatternExpr, PatternExpr)
   Instruments(PatternExpr, PatternTree[VoiceLeaf])
   Slice(PatternExpr, PatternTree[Int32], Int32)

@@ -740,11 +740,11 @@ fn[A : ScoreValue] EvalContext::eval_score(
       self.silence_doc()
     Combine(structure) =>
       self.eval_structure(structure.map(child => self.eval_score(child)))
-    Reference(site, target) => {
+    Reference(site, target, label~) => {
       let inner = self.eval_score(target)
       let id = self.claim_reference_id(site)
       Evaluated::Evaluated(
-        @pattern.PatternDoc::reference(id~, definition=inner.doc),
+        @pattern.PatternDoc::reference(id~, definition=inner.doc, label?),
         inner.seed,
       )
     }
@@ -769,7 +769,11 @@ fn[A : ScoreValue] EvalContext::eval_score(
         unused_seed
       }
       Evaluated::Evaluated(
-        @pattern.PatternDoc::stack(id=self.fresh_id(), docs=note_docs),
+        @pattern.PatternDoc::stack(
+          id=self.fresh_id(),
+          docs=note_docs,
+          attributable=false,
+        ),
         seed,
       )
     }
@@ -819,14 +823,23 @@ fn[A : ScoreValue] EvalContext::eval_score(
 }
 
 ///|
+/// Evaluate this unified `PatternExpr` directly into a `@pattern.PatternDoc`.
+#internal(score_compilation)
+pub fn PatternExpr::to_doc(
+  self : PatternExpr,
+) -> @pattern.PatternDoc[ScoreEvent] raise @pattern.PatternDocError {
+  let ctx : EvalContext[ScoreEvent] = EvalContext()
+  ctx.eval_score(self).doc
+}
+
+///|
 /// Evaluate this unified `PatternExpr` directly into a `PatternSnapshot`
 /// through `@pattern.PatternDoc`.
 #internal(score_compilation)
 pub fn PatternExpr::to_snapshot(
   self : PatternExpr,
 ) -> @pattern.PatternSnapshot[ScoreEvent, Unit] raise @pattern.PatternDocError {
-  let ctx : EvalContext[ScoreEvent] = EvalContext()
-  ctx.eval_score(self).doc.lower()
+  self.to_doc().lower()
 }
 
 ///|
@@ -977,7 +990,7 @@ pub fn PatternExpr::each_heard_sample(
       match expr.kind {
         Hit(_) | Sample(_) | Note(_) | Chord(_) => false
         Combine(structure) => structure.any_child(may_set_hold)
-        Reference(_, child) | Slice(child, _, _) | Instruments(child, _) =>
+        Reference(_, child, ..) | Slice(child, _, _) | Instruments(child, _) =>
           may_set_hold(child)
         Jux(base, changed) => may_set_hold(base) || may_set_hold(changed)
         SetControl(child, setting) =>
@@ -997,7 +1010,7 @@ pub fn PatternExpr::each_heard_sample(
         }
       Combine(structure) =>
         structure.each_child(child => collect_reachable(child, outer_held))
-      Reference(_, child) | Slice(child, _, _) =>
+      Reference(_, child, ..) | Slice(child, _, _) =>
         collect_reachable(child, outer_held)
       SetControl(child, setting) =>
         match setting.key() {
@@ -1082,7 +1095,7 @@ pub fn PatternExpr::each_heard_sample(
             collect_heard(child, outer.push(Ply(count)))
           Combine(Euclid(child, rhythm)) =>
             collect_heard(child, outer.push(Euclid(rhythm)))
-          Reference(_, child) => collect_heard(child, outer)
+          Reference(_, child, ..) => collect_heard(child, outer)
           Jux(base, changed) if !outer.has_time_transform => {
             collect_heard(base, outer)
             collect_heard(changed, outer)

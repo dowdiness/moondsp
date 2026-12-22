@@ -31,11 +31,10 @@ pub fn parse(
   p.parse_bindings()
   let root = p.resolve_layers()
   let live = reachable_expressions(p.expressions, Pattern(root))
-  let builder = MiniDocBuilder()
-  builder.build_expressions(p.expressions, live)
-  let doc = builder.expression_docs[root.0]
-  check_doc_lowerable(doc, builder.layers)
-  p.construction.require_lowerable()
   let nodes = lower_to_pattern_expr(p.expressions, live)
-  @score.Pattern::from_expr(nodes[root.0])
+  let expr = nodes[root.0]
+  let doc = expr.to_doc() catch { error => raise lowering(error) }
+  check_doc_lowerable(doc)
+  p.construction.require_lowerable()
+  @score.Pattern::from_expr(expr)
 }

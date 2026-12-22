@@ -16,7 +16,7 @@ priv enum PatternDocNode[A] {
   /// A continuous control as both its query form and its allocation-free
   /// bus signal for one key, and the authored signal it compiles.
   Continuous(Pat[A], @control.Control, BusSignal, @identity.SourceAtomId?)
-  Reference(PatternDoc[A], ReferenceBinding?)
+  Reference(PatternDoc[A], ReferenceBinding?, label~ : String?)
   Silence
   Pure(A)
   /// A pure value; the pattern carries its content signature. Without a
@@ -49,7 +49,7 @@ priv enum PatternDocNode[A] {
   Sequence(Array[@identity.PatternNodeId])
   /// The weights `WeightedSlots` bounds.
   WeightedSequence(Array[@identity.PatternNodeId], Array[Int32])
-  Stack(Array[@identity.PatternNodeId])
+  Stack(Array[@identity.PatternNodeId], attributable~ : Bool)
 }
 
 ///|
@@ -92,7 +92,7 @@ fn[A] PatternDocNode::snapshot(self : PatternDocNode[A]) -> PatternDocNode[A] {
     Sequence(children) => Sequence(children.copy())
     WeightedSequence(children, weights) =>
       WeightedSequence(children.copy(), weights.copy())
-    Stack(children) => Stack(children.copy())
+    Stack(children, attributable~) => Stack(children.copy(), attributable~)
     _ => self
   }
 }
@@ -106,7 +106,7 @@ fn[A] PatternDocNode::for_each_local_child(
 ) -> Unit raise? {
   match self {
     Continuous(_, _, _, _)
-    | Reference(_, _)
+    | Reference(_, _, ..)
     | Silence
     | Pure(_)
     | Atom(_, _, _) => ()
@@ -125,7 +125,7 @@ fn[A] PatternDocNode::for_each_local_child(
       visit(plain)
       visit(transformed)
     }
-    Sequence(children) | Stack(children) | WeightedSequence(children, _) =>
+    Sequence(children) | Stack(children, ..) | WeightedSequence(children, _) =>
       for child in children {
         visit(child)
       }
@@ -278,7 +278,7 @@ fn[A] pattern_node_cache_token_memoized(
     )
   })
   match entry.node {
-    Reference(definition, _) =>
+    Reference(definition, _, ..) =>
       append_pattern_cache_token(
         token,
         pattern_node_cache_token_memoized(definition.nodes, definition.root, {}),
@@ -340,7 +340,8 @@ fn[A] pattern_node_revision_memoized(
     )
   })
   match entry.node {
-    Reference(definition, _) => revision = revision.combine(definition.revision)
+    Reference(definition, _, ..) =>
+      revision = revision.combine(definition.revision)
     MergeControl(_, right) | RetriggerControl(_, right, _) =>
       revision = revision.combine(right.revision)
     MergeValues(_, provided) => revision = revision.combine(provided.revision)
@@ -944,7 +945,7 @@ fn[A] append_reachable_pattern_source_ids(
     append_reachable_pattern_source_ids(nodes, child, result, seen)
   })
   match entry.node {
-    Reference(definition, _) =>
+    Reference(definition, _, ..) =>
       append_reachable_pattern_source_ids(
         definition.nodes,
         definition.root,
@@ -1154,7 +1155,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
     pat.map_payload_in_place(value => value.prepend(id))
   }
   let compiled = match entry.node {
-    Reference(definition, binding) => {
+    Reference(definition, binding, ..) => {
       let bound_context = O::bind_context(id, binding, context)
       let target = lower_pattern_node_cached(
         definition.nodes,
@@ -1444,7 +1445,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       )
       { ..compiled, buses, }
     }
-    Stack(children) =>
+    Stack(children, ..) =>
       CompiledPattern::stack(children.map(lower)).transform(prepend)
   }
   if O::carries_origins() && entry.source_frame is Some(_) {
@@ -1467,7 +1468,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
 /// variant keeps both passes in sync.
 priv enum NodeCostShape[A] {
   Leaf(NodeCost)
-  Ref(PatternDoc[A])
+  Ref(PatternDoc[A], label~ : String?)
   Silent
   Unary(
     child~ : @identity.PatternNodeId,
@@ -1475,7 +1476,7 @@ priv enum NodeCostShape[A] {
     apply~ : (NodeCost) -> NodeCost,
   )
   Slots(children~ : Array[@identity.PatternNodeId], map~ : TimeMap)
-  Stacked(Array[@identity.PatternNodeId])
+  Stacked(Array[@identity.PatternNodeId], attributable~ : Bool)
   EveryBranch(
     plain~ : @identity.PatternNodeId,
     transformed~ : @identity.PatternNodeId,
@@ -1489,7 +1490,7 @@ priv enum NodeCostShape[A] {
 ///|
 fn[A] PatternDocNode::cost_shape(self : PatternDocNode[A]) -> NodeCostShape[A] {
   match self {
-    Reference(definition, _) => Ref(definition)
+    Reference(definition, _, label~) => Ref(definition, label~)
     Silence => Silent
     Pure(_) => Leaf(NodeCost::pure())
     Atom(_, _, _) => Leaf(NodeCost::pure().layers(1))
@@ -1571,7 +1572,7 @@ fn[A] PatternDocNode::cost_shape(self : PatternDocNode[A]) -> NodeCostShape[A] {
       Slots(children~, map=TimeMap::sequence(children.length()))
     WeightedSequence(children, weights) =>
       Slots(children~, map=TimeMap::weighted(weights))
-    Stack(children) => Stacked(children)
+    Stack(children, attributable~) => Stacked(children, attributable~)
     Every(plain, _, transformed) => EveryBranch(plain~, transformed~)
     Jux(plain, transformed, _) => JuxBranch(plain~, transformed~)
   }
@@ -1638,11 +1639,11 @@ fn[A] pattern_node_cost(
   let cost = match entry.node.cost_shape() {
     Leaf(cost) => cost
     Silent => NodeCost::silent()
-    Ref(definition) => definition.root_cost().layers(1)
+    Ref(definition, ..) => definition.root_cost().layers(1)
     Unary(child=c, apply~, ..) => apply(child(c))
     Slots(children~, map~) =>
       map.cost(shift_sibling_costs(children.map(child))).layers(2)
-    Stacked(children) =>
+    Stacked(children, ..) =>
       NodeCost::stacked(shift_sibling_costs(children.map(child))).layers(2)
     EveryBranch(plain~, transformed~) => {
       let (_, base, changed) = every_branch_costs(
@@ -1688,8 +1689,9 @@ fn[A] PatternDoc::is_delegatable_wrapper(self : PatternDoc[A]) -> Bool {
   while true {
     guard self.nodes.get(cursor.value()) is Some(entry) else { return false }
     match entry.node {
-      Reference(_, _) => return cursor == self.root
-      Stack(_) => return true
+      Reference(_, _, ..) => return cursor == self.root
+      Stack(_, attributable=true) => return true
+      Stack(_, attributable=false) => return false
       MergeControl(child, _)
       | RetriggerControl(child, _, _)
       | MergeValues(child, _) => cursor = child
@@ -1733,7 +1735,7 @@ fn CostShares::layers(self : CostShares, count : Int32) -> CostShares {
 
 ///|
 fn CostShares::has_named_reference(self : CostShares) -> Bool {
-  self.0.iter().any(item => item.0 is Reference(_))
+  self.0.iter().any(item => item.0 is Reference(_, ..))
 }
 
 ///|
@@ -1789,7 +1791,7 @@ fn CostShares::reattribute_anonymous(
   let entries : Array[(CostCulprit, NodeCost)] = [
     for (culprit, cost) in self.0 => {
       match culprit {
-        Reference(_) => (culprit, cost)
+        Reference(_, ..) => (culprit, cost)
         StackBranch(_, _) => (parent, cost)
       }
     }
@@ -1874,7 +1876,7 @@ fn[A] PatternDoc::cost_shares_memo(
     }
     let raw = match entry.node.cost_shape() {
       Leaf(_) | Silent => CostShares::empty()
-      Ref(definition) => {
+      Ref(definition, label~) => {
         let mut resolved = CostShares::empty()
         if delegate && definition.is_delegatable_wrapper() {
           let inner = definition.cost_shares_memo(
@@ -1884,13 +1886,15 @@ fn[A] PatternDoc::cost_shares_memo(
           // references; a named stack of anonymous branches (e.g.
           // `let drums = s("bd, sd")`) keeps attribution on its own name.
           if inner.has_named_reference() {
-            resolved = inner.reattribute_anonymous(Reference(id)).layers(1)
+            resolved = inner
+              .reattribute_anonymous(Reference(id, label~))
+              .layers(1)
           }
         }
         if resolved.is_empty() {
           let ref_cost = definition.root_cost().layers(1)
           if ref_cost.metric_value(metric, w, from_cycle_start) > 0.0 {
-            resolved = CostShares([(Reference(id), ref_cost)])
+            resolved = CostShares([(Reference(id, label~), ref_cost)])
           }
         }
         resolved
@@ -1921,7 +1925,7 @@ fn[A] PatternDoc::cost_shares_memo(
           None => CostShares::empty()
         }
       }
-      Stacked(children) => {
+      Stacked(children, attributable~) => {
         let shifts = child_shift_flags(children, memo)
         // Propagate inner shares only when they carry named references (or for
         // a single-child stack); nested anonymous stacks collapse onto the
@@ -1936,7 +1940,7 @@ fn[A] PatternDoc::cost_shares_memo(
             for i, child_id in children {
               let child_shares = walk(child_id, w, delegate)
               if keep_inner(child_shares) {
-                let normalized = if children.length() > 1 {
+                let normalized = if attributable && children.length() > 1 {
                   child_shares.reattribute_anonymous(StackBranch(id, i + 1))
                 } else {
                   child_shares
@@ -1944,7 +1948,7 @@ fn[A] PatternDoc::cost_shares_memo(
                 for (culprit, cost) in normalized.0 {
                   combined.push((culprit, cost.shifted_if(shifts[i])))
                 }
-              } else if children.length() > 1 {
+              } else if attributable && children.length() > 1 {
                 if memo.get(child_id.value()) is Some(cost) &&
                   cost.metric_value(metric, w, from_cycle_start) > 0.0 {
                   combined.push(
@@ -1969,13 +1973,14 @@ fn[A] PatternDoc::cost_shares_memo(
               Some(idx) => {
                 let child_shares = walk(children[idx], w, delegate)
                 if keep_inner(child_shares) {
-                  let normalized = if children.length() > 1 {
+                  let normalized = if attributable && children.length() > 1 {
                     child_shares.reattribute_anonymous(StackBranch(id, idx + 1))
                   } else {
                     child_shares
                   }
                   normalized.map_costs(c => c.shifted_if(shifts[idx]).layers(2))
-                } else if children.length() > 1 &&
+                } else if attributable &&
+                  children.length() > 1 &&
                   memo.get(children[idx].value()) is Some(cost) &&
                   cost.metric_value(metric, w, from_cycle_start) > 0.0 {
                   CostShares([
@@ -2081,7 +2086,7 @@ fn[A] pattern_signal_cost(
     pattern_signal_cost(nodes, child, memo)
   }
   let cost = match entry.node {
-    Reference(definition, _) => definition.signal_cost()
+    Reference(definition, _, ..) => definition.signal_cost()
     Continuous(_, _, _, _) | Silence | Pure(_) | Atom(_, _, _) =>
       SignalCost::leaf()
     Fast(c, scale) => child(c).mapped(TimeTransform::Fast(scale).time_map())
@@ -2115,7 +2120,7 @@ fn[A] pattern_signal_cost(
       )
     WeightedSequence(children, weights) =>
       SignalCost::slots(children.map(child), TimeMap::weighted(weights))
-    Stack(children) => {
+    Stack(children, ..) => {
       let mut work = 1.0
       let mut depth = 0
       let mut magnitude = 1.0
@@ -2571,13 +2576,18 @@ pub fn PatternDoc::control_atom(
 pub fn[A] PatternDoc::reference_with_binding(
   id~ : @identity.PatternNodeId,
   resolved_reference~ : ResolvedReference[A],
+  label? : String,
 ) -> PatternDoc[A] {
   PatternDoc(
     root=id,
     revision=resolved_reference.definition.revision,
     nodes=singleton_pattern_nodes(
       id,
-      Reference(resolved_reference.definition, Some(resolved_reference.binding)),
+      Reference(
+        resolved_reference.definition,
+        Some(resolved_reference.binding),
+        label~,
+      ),
     ),
   )
 }
@@ -3148,7 +3158,7 @@ fn[B] constant_doc_value(doc : PatternDoc[B]) -> B? {
     match current.nodes.get(current.root.value()) {
       Some({ node: Pure(value), .. }) | Some({ node: Atom(_, value, _), .. }) =>
         return Some(value)
-      Some({ node: Reference(definition, _), .. }) => current = definition
+      Some({ node: Reference(definition, _, ..), .. }) => current = definition
       _ => return None
     }
   }
@@ -3227,6 +3237,7 @@ pub fn[A] PatternDoc::sequence_weighted(
 pub fn[A] PatternDoc::stack(
   id~ : @identity.PatternNodeId,
   docs~ : Array[PatternDoc[A]],
+  attributable~ : Bool = true,
 ) -> PatternDoc[A] raise PatternDocError {
   if docs.is_empty() {
     raise EmptyPatternDocs
@@ -3237,7 +3248,7 @@ pub fn[A] PatternDoc::stack(
   }
   let children = docs.map(doc => doc.root)
   let revision = aggregate_pattern_revision(docs)
-  insert_pattern_node(nodes, id, Stack(children), revision~)
+  insert_pattern_node(nodes, id, Stack(children, attributable~), revision~)
   PatternDoc(root=id, revision~, nodes~)
 }
 
@@ -3249,11 +3260,12 @@ pub fn[A] PatternDoc::stack(
 pub fn[A] PatternDoc::reference(
   id~ : @identity.PatternNodeId,
   definition~ : PatternDoc[A],
+  label? : String,
 ) -> PatternDoc[A] {
   PatternDoc(
     root=id,
     revision=definition.revision,
-    nodes=singleton_pattern_nodes(id, Reference(definition, None)),
+    nodes=singleton_pattern_nodes(id, Reference(definition, None, label~)),
   )
 }
 
@@ -3264,7 +3276,7 @@ pub fn[A] PatternDoc::referenced_definition(
   id : @identity.PatternNodeId,
 ) -> PatternDoc[A]? {
   match self.nodes.get(id.value()) {
-    Some({ node: Reference(definition, _), .. }) => Some(definition)
+    Some({ node: Reference(definition, _, ..), .. }) => Some(definition)
     _ => None
   }
 }

@@ -546,12 +546,12 @@ fn[O] PlaySource::lower(
 ) -> CompiledMaterial[O] raise SourceProblem {
   match self.body() {
     Pattern(doc) => {
-      check_doc_lowerable(doc, self.layers)
+      check_doc_lowerable(doc)
       self.construction.require_lowerable()
       Pattern(lower(doc) catch { error => raise lowering(error) })
     }
     Arrangement(song, repeat) =>
-      Song(lower_sections(song, self.layers, self.construction, lower), repeat)
+      Song(lower_sections(song, self.construction, lower), repeat)
   }
 }
 

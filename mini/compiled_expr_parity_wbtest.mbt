@@ -111,7 +111,7 @@ fn record_pattern_node_kinds(
       record_pattern_structure_kinds(structure, seen, child => {
         record_pattern_node_kinds(child, seen)
       })
-    Reference(_, child) => record_pattern_node_kinds(child, seen)
+    Reference(_, child, ..) => record_pattern_node_kinds(child, seen)
     Hit(_) => seen.insert(KHit)
     Sample(_) => seen.insert(KSample)
     Note(_) => seen.insert(KNote)
