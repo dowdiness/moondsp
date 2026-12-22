@@ -1659,213 +1659,327 @@ fn[A] PatternDoc::is_delegatable_wrapper(self : PatternDoc[A]) -> Bool {
 }
 
 ///|
-fn heaviest_child_index(
-  children : Array[@identity.PatternNodeId],
-  memo : Map[String, NodeCost],
-  metric : QueryCostMetric,
-  width : Double,
-  from_cycle_start : Bool,
-) -> Int32? {
-  let mut best_idx : Int32? = None
-  let mut best_score = -1.0
-  for i, child_id in children {
-    guard memo.get(child_id.value()) is Some(cost) else { continue }
-    let score = cost.metric_value(metric, width, from_cycle_start)
-    if best_idx is None || !(score <= best_score) {
-      best_score = score
-      best_idx = Some(i)
-    }
+fn merge_node_shares(
+  shares : Array[(CostCulprit, NodeCost)],
+) -> ReadOnlyArray[(CostCulprit, NodeCost)] {
+  let merged : Map[CostCulprit, NodeCost] = Map([])
+  for (culprit, cost) in shares {
+    merged.update(culprit, prev => {
+      match prev {
+        Some(existing) => Some(NodeCost::stacked([existing, cost]))
+        None => Some(cost)
+      }
+    })
   }
-  best_idx
+  ReadOnlyArray::from_array([ for culprit, cost in merged => (culprit, cost) ])
 }
 
 ///|
-fn merge_cost_shares(
-  shares : Array[(CostCulprit, Double)],
-) -> ReadOnlyArray[(CostCulprit, Double)] {
-  let merged : Map[CostCulprit, Double] = Map([])
-  for (culprit, value) in shares {
-    merged.update(culprit, prev => Some(prev.unwrap_or(0.0) + value))
-  }
+fn map_cost_shares(
+  shares : ReadOnlyArray[(CostCulprit, NodeCost)],
+  f : (NodeCost) -> NodeCost,
+) -> ReadOnlyArray[(CostCulprit, NodeCost)] {
   ReadOnlyArray::from_array(
     [
-      for culprit, value in merged => (culprit, value)
+      for (culprit, cost) in shares => (culprit, f(cost))
     ],
   )
 }
 
 ///|
-/// Lift child shares to `target` (this node's own `NodeCost` value from
-/// `pattern_node_cost`), preserving exact attribution across enclosing
-/// transforms (`Ply`, `Fast`, `Slow`, `Rev`, `Iter`, `Euclid`, `Jux`, etc.).
-fn scale_cost_shares(
-  shares : ReadOnlyArray[(CostCulprit, Double)],
-  target : Double,
-  metric : QueryCostMetric,
-) -> ReadOnlyArray[(CostCulprit, Double)] {
-  guard target > 0.0 else { return [] }
-  match shares[:] {
-    [] => []
-    [(culprit, _)] => [(culprit, target)]
-    [(first, _), ..] if metric is (Depth | Magnitude) => [(first, target)]
-    _ => {
-      let total = for entry in shares; sum = 0.0 {
-        continue sum + entry.1
-      } nobreak {
-        sum
-      }
-      guard total > 0.0 else { return [] }
-      let factor = target / total
-      ReadOnlyArray::from_array(
-        [
-          for (culprit, value) in shares => (culprit, value * factor)
-        ],
-      )
+fn child_shift_flags(
+  children : Array[@identity.PatternNodeId],
+  memo : Map[String, NodeCost],
+) -> Array[Bool] {
+  let mut earlier_buses = false
+  children.map(c => {
+    let has_buses = match memo.get(c.value()) {
+      Some(cost) => cost.has_buses
+      None => false
     }
-  }
+    let shift = earlier_buses && has_buses
+    if has_buses {
+      earlier_buses = true
+    }
+    shift
+  })
 }
 
 ///|
 fn[A] PatternDoc::cost_shares_memo(
   self : PatternDoc[A],
-  share_memo : Map[String, ReadOnlyArray[(CostCulprit, Double)]],
+  share_memo : Map[String, ReadOnlyArray[(CostCulprit, NodeCost)]],
   metric : QueryCostMetric,
   width : Double,
   from_cycle_start : Bool,
-) -> ReadOnlyArray[(CostCulprit, Double)] {
+) -> ReadOnlyArray[(CostCulprit, NodeCost)] {
   if share_memo.get(self.root.value()) is Some(cached) {
     return cached
   }
   let nodes = self.nodes
   let memo : Map[String, NodeCost] = Map([])
   let _ = pattern_node_cost(nodes, self.root, memo)
-  fn lift(
-    shares : ReadOnlyArray[(CostCulprit, Double)],
-    target : Double,
-  ) -> ReadOnlyArray[(CostCulprit, Double)] {
-    scale_cost_shares(shares, target, metric)
-  }
-  fn pick_heavier(
-    a : @identity.PatternNodeId,
-    b : @identity.PatternNodeId,
-    w : Double,
-  ) -> @identity.PatternNodeId {
-    let a_val = memo[a.value()].metric_value(metric, w, from_cycle_start)
-    let b_val = memo[b.value()].metric_value(metric, w, from_cycle_start)
-    if b_val > a_val {
-      b
-    } else {
-      a
-    }
-  }
   fn walk(
     id : @identity.PatternNodeId,
     w : Double,
     delegate : Bool,
-  ) -> ReadOnlyArray[(CostCulprit, Double)] {
+  ) -> ReadOnlyArray[(CostCulprit, NodeCost)] {
     if delegate && share_memo.get(id.value()) is Some(cached) {
       return cached
     }
     guard nodes.get(id.value()) is Some(entry) else { return [] }
-    let node_value = match memo.get(id.value()) {
-      Some(cost) => cost.metric_value(metric, w, from_cycle_start)
-      None => 0.0
+    fn slot_shares(
+      children : Array[@identity.PatternNodeId],
+      map : TimeMap,
+    ) -> ReadOnlyArray[(CostCulprit, NodeCost)] {
+      let shifts = child_shift_flags(children, memo)
+      let count = children.length()
+      fn transform(idx : Int32, cost : NodeCost) -> NodeCost {
+        let shifted = if shifts[idx] { cost.layers(1) } else { cost }
+        map
+        .cost(
+          Array::makei(count, i => {
+            if i == idx {
+              shifted
+            } else {
+              NodeCost::silent()
+            }
+          }),
+        )
+        .layers(2)
+      }
+      let mut best_idx : Int32? = None
+      let mut best_score = -1.0
+      for i, child_id in children {
+        guard memo.get(child_id.value()) is Some(cost) else { continue }
+        let score = transform(i, cost).metric_value(metric, w, from_cycle_start)
+        if best_idx is None || !(score <= best_score) {
+          best_score = score
+          best_idx = Some(i)
+        }
+      }
+      match best_idx {
+        Some(idx) =>
+          walk(children[idx], w, delegate)
+          |> map_cost_shares(c => transform(idx, c))
+        None => []
+      }
     }
-    let result : ReadOnlyArray[(CostCulprit, Double)] = match entry.node {
+    let raw : ReadOnlyArray[(CostCulprit, NodeCost)] = match entry.node {
       Reference(definition, _) => {
-        let mut resolved : ReadOnlyArray[(CostCulprit, Double)] = []
+        let mut resolved : ReadOnlyArray[(CostCulprit, NodeCost)] = []
         if delegate && definition.is_delegatable_wrapper() {
           let inner = definition.cost_shares_memo(
             share_memo, metric, w, from_cycle_start,
           )
-          if !inner.is_empty() {
-            resolved = inner |> lift(node_value)
+          // Delegate only when the wrapped definition contains named
+          // references; a named stack of anonymous branches (e.g.
+          // `let drums = s("bd, sd")`) keeps attribution on its own name.
+          if inner.iter().any(item => item.0 is Reference(_)) {
+            resolved = inner |> map_cost_shares(c => c.layers(1))
           }
         }
-        if resolved.is_empty() && node_value > 0.0 {
-          resolved = [(Reference(id), node_value)]
+        if resolved.is_empty() {
+          let ref_cost = definition.root_cost().layers(1)
+          if ref_cost.metric_value(metric, w, from_cycle_start) > 0.0 {
+            resolved = [(Reference(id), ref_cost)]
+          }
         }
         resolved
       }
-      Stack(children) =>
+      Stack(children) => {
+        let shifts = child_shift_flags(children, memo)
+        fn shift_at(idx : Int32, cost : NodeCost) -> NodeCost {
+          if shifts[idx] {
+            cost.layers(1)
+          } else {
+            cost
+          }
+        }
         match metric {
           Events | Work => {
-            let combined : Array[(CostCulprit, Double)] = []
+            let combined : Array[(CostCulprit, NodeCost)] = []
             for i, child_id in children {
               let child_shares = walk(child_id, w, delegate)
               if !child_shares.is_empty() {
-                for share in child_shares {
-                  combined.push(share)
+                for (culprit, cost) in child_shares {
+                  combined.push((culprit, shift_at(i, cost)))
                 }
               } else if children.length() > 1 {
-                if memo.get(child_id.value()) is Some(cost) {
-                  let value = cost.metric_value(metric, w, from_cycle_start)
-                  if value > 0.0 {
-                    combined.push((StackBranch(id, i + 1), value))
-                  }
+                if memo.get(child_id.value()) is Some(cost) &&
+                  cost.metric_value(metric, w, from_cycle_start) > 0.0 {
+                  combined.push((StackBranch(id, i + 1), shift_at(i, cost)))
                 }
               }
             }
-            merge_cost_shares(combined)
+            merge_node_shares(combined) |> map_cost_shares(c => c.layers(2))
           }
-          Depth | Magnitude =>
-            match
-              heaviest_child_index(children, memo, metric, w, from_cycle_start) {
-              Some(best_idx) => {
-                let child_shares = walk(children[best_idx], w, delegate)
+          Depth | Magnitude => {
+            let mut best_idx : Int32? = None
+            let mut best_score = -1.0
+            for i, child_id in children {
+              guard memo.get(child_id.value()) is Some(cost) else { continue }
+              let score = shift_at(i, cost).metric_value(
+                metric, w, from_cycle_start,
+              )
+              if best_idx is None || !(score <= best_score) {
+                best_score = score
+                best_idx = Some(i)
+              }
+            }
+            match best_idx {
+              Some(idx) => {
+                let child_shares = walk(children[idx], w, delegate)
                 if !child_shares.is_empty() {
-                  child_shares |> lift(node_value)
-                } else if children.length() > 1 && node_value > 0.0 {
-                  [(StackBranch(id, best_idx + 1), node_value)]
+                  child_shares
+                  |> map_cost_shares(c => shift_at(idx, c).layers(2))
+                } else if children.length() > 1 &&
+                  memo.get(children[idx].value()) is Some(cost) &&
+                  cost.metric_value(metric, w, from_cycle_start) > 0.0 {
+                  [(StackBranch(id, idx + 1), shift_at(idx, cost).layers(2))]
                 } else {
                   []
                 }
               }
               None => []
             }
+          }
         }
-      Sequence(children) | WeightedSequence(children, _) =>
-        match
-          heaviest_child_index(children, memo, metric, w, from_cycle_start) {
-          Some(best_idx) =>
-            walk(children[best_idx], w, delegate) |> lift(node_value)
-          None => []
-        }
+      }
+      Sequence(children) =>
+        slot_shares(children, TimeMap::sequence(children.length()))
+      WeightedSequence(children, weights) =>
+        slot_shares(children, TimeMap::weighted(weights))
       // Under a time-scaling transform, do not expand nested `Reference` wrappers:
       // attribute the scaled cost to the transformed reference itself so DAGs like
       // `let a_i = stack(a_{i-1}, a_{i-1}.fast(2))` stay linear in node count.
-      Fast(c, scale) =>
-        walk(c, w * scale.factor().to_double(), false) |> lift(node_value)
-      Slow(c, scale) =>
-        walk(c, w / scale.factor().to_double(), false) |> lift(node_value)
-      Rev(c)
-      | Iter(c, _)
-      | Ply(c, _)
-      | FilterMap(c, _, _)
-      | Euclid(c, _)
-      | DegradeBy(c, _, _)
-      | MergeControl(c, _)
-      | RetriggerControl(c, _, _)
-      | MergeValues(c, _) => walk(c, w, delegate) |> lift(node_value)
-      Every(plain, _, transformed) =>
-        walk(pick_heavier(plain, transformed, w), w, delegate)
-        |> lift(node_value)
-      Jux(plain, transformed, _) =>
+      Fast(c, scale) => {
+        let map = TimeMap::scaled(scale)
+        walk(c, w * scale.factor().to_double(), false)
+        |> map_cost_shares(cost => map.cost([cost]).layers(2))
+      }
+      Slow(c, scale) => {
+        let map = TimeMap::scaled(scale.inverse())
+        walk(c, w / scale.factor().to_double(), false)
+        |> map_cost_shares(cost => map.cost([cost]).layers(2))
+      }
+      Rev(c) =>
+        walk(c, w, delegate)
+        |> map_cost_shares(cost => MirrorCycles.cost([cost]).layers(2))
+      Iter(c, cycles) =>
+        match TimeMap::rotate(cycles) {
+          Some(map) =>
+            walk(c, w, delegate)
+            |> map_cost_shares(cost => map.cost([cost]).layers(2))
+          None => walk(c, w, delegate)
+        }
+      Ply(c, count) =>
+        walk(c, w, delegate)
+        |> map_cost_shares(cost => cost.plied(count).layers(1))
+      FilterMap(c, _, _) | DegradeBy(c, _, _) =>
+        walk(c, w, delegate) |> map_cost_shares(cost => cost.layers(2))
+      Euclid(c, rhythm) =>
+        if rhythm.is_silent() {
+          []
+        } else {
+          let map = TimeMap::sequence(rhythm.steps())
+          walk(c, w, delegate)
+          |> map_cost_shares(cost => {
+            map
+            .cost(
+              Array::makei(rhythm.steps(), i => {
+                if rhythm[i] {
+                  cost
+                } else {
+                  NodeCost::silent()
+                }
+              }),
+            )
+            .layers(2)
+          })
+        }
+      MergeControl(c, provider) => {
+        let signal = provider.signal_cost()
+        walk(c, w, delegate)
+        |> map_cost_shares(cost => cost.merged_control(signal))
+      }
+      RetriggerControl(c, provider, _) => {
+        let trigger = provider.root_cost().layers(1)
+        walk(c, w, delegate)
+        |> map_cost_shares(cost => cost.retriggered_by(trigger))
+      }
+      MergeValues(c, provided) =>
+        walk(c, w, delegate)
+        |> map_cost_shares(cost => {
+          match provided.constant {
+            Some(_) => cost.layers(1)
+            None => cost.merged_at_onset(provided.cost)
+          }
+        })
+      Every(plain, _, transformed) => {
+        let base_cost = memo[plain.value()].layers(1)
+        let raw_changed = memo[transformed.value()]
+        let shift_changed = base_cost.has_buses && raw_changed.has_buses
+        let changed_cost = (if shift_changed {
+          raw_changed.layers(1)
+        } else {
+          raw_changed
+        }).layers(2)
+        if changed_cost.metric_value(metric, w, from_cycle_start) >
+          base_cost.metric_value(metric, w, from_cycle_start) {
+          walk(transformed, w, delegate)
+          |> map_cost_shares(cost => {
+            let shifted = if shift_changed { cost.layers(1) } else { cost }
+            shifted.layers(2).per_cycle().layers(1)
+          })
+        } else {
+          walk(plain, w, delegate)
+          |> map_cost_shares(cost => cost.layers(1).per_cycle().layers(1))
+        }
+      }
+      Jux(plain, transformed, _) => {
+        let base_cost = memo[plain.value()]
+        let raw_changed = memo[transformed.value()]
+        let pan = NodeCost::pure()
+        let shift_changed = base_cost.has_buses && raw_changed.has_buses
+        let base_panned = base_cost.merged_with(pan)
+        let changed_panned = (if shift_changed {
+          raw_changed.layers(1)
+        } else {
+          raw_changed
+        }).merged_with(pan)
         match metric {
           Events | Work => {
-            let combined : Array[(CostCulprit, Double)] = []
-            for branch in [plain, transformed] {
-              for share in walk(branch, w, delegate) {
-                combined.push(share)
-              }
+            let combined : Array[(CostCulprit, NodeCost)] = []
+            for (culprit, cost) in walk(plain, w, delegate) {
+              combined.push((culprit, cost.merged_with(pan)))
             }
-            merge_cost_shares(combined) |> lift(node_value)
+            for (culprit, cost) in walk(transformed, w, delegate) {
+              let shifted = if shift_changed { cost.layers(1) } else { cost }
+              combined.push((culprit, shifted.merged_with(pan)))
+            }
+            merge_node_shares(combined) |> map_cost_shares(c => c.layers(2))
           }
           Depth | Magnitude =>
-            walk(pick_heavier(plain, transformed, w), w, delegate)
-            |> lift(node_value)
+            if changed_panned.metric_value(metric, w, from_cycle_start) >
+              base_panned.metric_value(metric, w, from_cycle_start) {
+              walk(transformed, w, delegate)
+              |> map_cost_shares(cost => {
+                let shifted = if shift_changed { cost.layers(1) } else { cost }
+                shifted.merged_with(pan).layers(2)
+              })
+            } else {
+              walk(plain, w, delegate)
+              |> map_cost_shares(cost => cost.merged_with(pan).layers(2))
+            }
         }
+      }
       Silence | Pure(_) | Atom(_, _, _) | Continuous(_, _, _, _) => []
+    }
+    let result = if entry.source_frame is Some(_) {
+      raw |> map_cost_shares(c => c.layers(1))
+    } else {
+      raw
     }
     if delegate {
       share_memo[id.value()] = result
@@ -1886,7 +2000,15 @@ pub fn[A] PatternDoc::cost_shares(
   width : Double,
   from_cycle_start~ : Bool = false,
 ) -> ReadOnlyArray[(CostCulprit, Double)] {
-  self.cost_shares_memo(Map([]), metric, width, from_cycle_start)
+  let raw = self.cost_shares_memo(Map([]), metric, width, from_cycle_start)
+  let out : Array[(CostCulprit, Double)] = []
+  for (culprit, cost) in raw {
+    let value = cost.layers(1).metric_value(metric, width, from_cycle_start)
+    if value > 0.0 {
+      out.push((culprit, value))
+    }
+  }
+  ReadOnlyArray::from_array(out)
 }
 
 ///|

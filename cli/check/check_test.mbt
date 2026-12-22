@@ -679,3 +679,65 @@ test "check reports draft composite work as QueryWork rather than compiled Query
     },
   )
 }
+
+///|
+test "check preserves dominant layer across .rev() placement on stacked layers" {
+  let base =
+    #|let a = s("bd").fast(1.5).ply(64);
+    #|let b = s("sd").fast(2).ply(64);
+    #|
+  assert_true(live(base + "b.rev()") is Accepted(_, ..))
+  guard live(base + "a.rev()")
+    is Refused(Unready(OverLimit(PlaybackBudget(alone)))) else {
+    fail("expected a.rev() alone to exceed events-per-block")
+  }
+  guard live(base + "a.rev() + b.rev()")
+    is Refused(Unready(OverLimit(PlaybackBudget(direct)))) else {
+    fail("expected a.rev() + b.rev() to exceed events-per-block")
+  }
+  guard live(base + "(a + b).rev()")
+    is Refused(Unready(OverLimit(PlaybackBudget(shared)))) else {
+    fail("expected (a + b).rev() to exceed events-per-block")
+  }
+  assert_eq(direct.budget, @mini.PlaybackBudget::EventsPerBlock)
+  assert_eq(shared.budget, @mini.PlaybackBudget::EventsPerBlock)
+  assert_eq(direct.usage, shared.usage)
+  assert_eq(
+    direct.heaviest[0].source,
+    @mini.BudgetSource::Layer(section=None, name="a"),
+  )
+  assert_eq(
+    shared.heaviest[0].source,
+    @mini.BudgetSource::Layer(section=None, name="a"),
+  )
+  assert_eq(shared.heaviest[0].usage, direct.heaviest[0].usage)
+  assert_eq(shared.heaviest[0].usage, alone.usage)
+}
+
+///|
+test "check attributes named anonymous stacks to their binding names without branch collision" {
+  let defs =
+    #|let drums = s("bd, sd");
+    #|let perc = s("hh, cp");
+    #|
+  guard live(defs + "drums.ply(48) + perc.ply(24)")
+    is Refused(Unready(OverLimit(PlaybackBudget(direct)))) else {
+    fail("expected drums.ply(48) + perc.ply(24) to exceed events-per-block")
+  }
+  guard live(defs + "drums.fast(1).ply(48) + perc.fast(1).ply(24)")
+    is Refused(Unready(OverLimit(PlaybackBudget(neutral)))) else {
+    fail("expected neutral fast(1) variant to exceed events-per-block")
+  }
+  assert_eq(direct.budget, @mini.PlaybackBudget::EventsPerBlock)
+  assert_eq(direct.usage, neutral.usage)
+  assert_eq(
+    direct.heaviest[0].source,
+    @mini.BudgetSource::Layer(section=None, name="drums"),
+  )
+  assert_eq(
+    direct.heaviest[1].source,
+    @mini.BudgetSource::Layer(section=None, name="perc"),
+  )
+  assert_eq(direct.heaviest[0].usage, neutral.heaviest[0].usage)
+  assert_eq(direct.heaviest[1].usage, neutral.heaviest[1].usage)
+}
