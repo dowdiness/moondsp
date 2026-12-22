@@ -308,7 +308,7 @@ test "OnePoleLowPass and OnePoleHighPass step, frequency, set_rate, reset, and c
 ///|
 test "DcBlocker rejects DC offset while preserving audio-band sine amplitude" {
   let rate = @dsp.SampleRate(48000.0)
-  let dc = @dsp.DcBlocker(rate)
+  let dc = @dsp.DcBlocker::default(rate)
 
   // Constant DC offset of 0.75 converges near 0.
   let mut last : Float = 1.0
@@ -318,23 +318,23 @@ test "DcBlocker rejects DC offset while preserving audio-band sine amplitude" {
   assert_true(last.to_double().abs() < 1.0e-4)
 
   // 440 Hz sine wave amplitude is preserved (> 0.99).
-  let sine_dc = @dsp.DcBlocker(rate)
+  let sine_dc = @dsp.DcBlocker::default(rate)
   let peak_440 = measure_sine_peak(48000.0, 440.0, 4096, 1024, x => {
     sine_dc.tick(x)
   })
   assert_true((peak_440 - 1.0).abs() < 0.01)
 
   // Explicit cutoff constructor, set_cutoff, copy_state_from, reset, process_in_place.
-  let custom = @dsp.DcBlocker::with_cutoff(@dsp.CutoffFrequency::hz(20.0, rate))
+  let custom = @dsp.DcBlocker(@dsp.CutoffFrequency::hz(20.0, rate))
   for _ in 0..<64 {
     ignore(custom.tick(0.5))
   }
-  let cloned = @dsp.DcBlocker::with_cutoff(@dsp.CutoffFrequency::hz(20.0, rate))
+  let cloned = @dsp.DcBlocker(@dsp.CutoffFrequency::hz(20.0, rate))
   cloned.copy_state_from(custom)
   assert_eq(cloned.tick(0.25), custom.tick(0.25))
 
   cloned.reset()
-  let fresh = @dsp.DcBlocker::with_cutoff(@dsp.CutoffFrequency::hz(20.0, rate))
+  let fresh = @dsp.DcBlocker(@dsp.CutoffFrequency::hz(20.0, rate))
   assert_eq(cloned.tick(0.25), fresh.tick(0.25))
 
   cloned.set_cutoff(@dsp.CutoffFrequency::hz(10.0, rate))
@@ -348,6 +348,6 @@ test "DcBlocker rejects DC offset while preserving audio-band sine amplitude" {
   // Non-finite input resets state safely and low sample rate stays finite.
   let nan = Float::from_double(@double.not_a_number)
   assert_eq(cloned.tick(nan), (0.0 : Float))
-  let low_rate_dc = @dsp.DcBlocker(@dsp.SampleRate(1.0))
+  let low_rate_dc = @dsp.DcBlocker::default(@dsp.SampleRate(1.0))
   assert_true(low_rate_dc.tick(1.0).is_finite())
 }

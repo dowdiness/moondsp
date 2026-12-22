@@ -33,8 +33,18 @@ pub struct DcBlocker {
 }
 
 ///|
+/// Create a DC blocker with an explicit validated `CutoffFrequency`.
+pub fn DcBlocker::DcBlocker(cutoff : CutoffFrequency) -> DcBlocker {
+  {
+    pole: dc_blocker_pole_from_turns(Float::from_double(cutoff.turns)),
+    prev_input: 0.0,
+    prev_output: 0.0,
+  }
+}
+
+///|
 /// Create a DC blocker for `sample_rate` using the default ~15 Hz cutoff.
-pub fn DcBlocker::DcBlocker(sample_rate : SampleRate) -> DcBlocker {
+pub fn DcBlocker::default(sample_rate : SampleRate) -> DcBlocker {
   let raw_turns = Float::from_double(
     DEFAULT_DC_BLOCKER_CUTOFF_HZ / sample_rate.hz(),
   )
@@ -45,16 +55,6 @@ pub fn DcBlocker::DcBlocker(sample_rate : SampleRate) -> DcBlocker {
   }
   {
     pole: dc_blocker_pole_from_turns(turns),
-    prev_input: 0.0,
-    prev_output: 0.0,
-  }
-}
-
-///|
-/// Create a DC blocker with an explicit validated `CutoffFrequency`.
-pub fn DcBlocker::with_cutoff(cutoff : CutoffFrequency) -> DcBlocker {
-  {
-    pole: dc_blocker_pole_from_turns(Float::from_double(cutoff.turns)),
     prev_input: 0.0,
     prev_output: 0.0,
   }

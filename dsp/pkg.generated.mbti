@@ -165,13 +165,13 @@ pub impl OnePoleRate for CutoffFrequency
 pub struct DcBlocker {
   // private fields
 }
-pub fn DcBlocker::DcBlocker(SampleRate) -> Self
+pub fn DcBlocker::DcBlocker(CutoffFrequency) -> Self
 pub fn DcBlocker::copy_state_from(Self, Self) -> Unit
+pub fn DcBlocker::default(SampleRate) -> Self
 pub fn DcBlocker::process_in_place(Self, MutArrayView[Float]) -> Unit
 pub fn DcBlocker::reset(Self) -> Unit
 pub fn DcBlocker::set_cutoff(Self, CutoffFrequency) -> Unit
 pub fn DcBlocker::tick(Self, Float) -> Float
-pub fn DcBlocker::with_cutoff(CutoffFrequency) -> Self
 
 pub struct DelayLine {
   // private fields

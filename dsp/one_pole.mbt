@@ -87,7 +87,7 @@ pub fn OnePoleLowPass::tick(self : OnePoleLowPass, sample : Float) -> Float {
     return 0.0
   }
   self.smoothed = flush_denormal(smoothed)
-  smoothed
+  self.smoothed
 }
 
 ///|
